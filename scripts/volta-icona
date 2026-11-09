@@ -1,15 +1,13 @@
 #!/bin/bash
-# Volta Celeste: draws the app icon from assets/icons/volta-celeste.svg with
-# macOS's own tools (Quick Look, sips, iconutil).
+# Volta Celeste: builds the app icon from assets/icons/volta-celeste.png (1024 px, the Codex
+# icon of assets/icons/codex inset to the 824 px body of the macOS grid) with sips and iconutil.
 #   scripts/volta-icona <out.icns>
 set -euo pipefail
 out=${1:?usage: volta-icona out.icns}
-svg="$(cd "$(dirname "$0")/.." && pwd)/assets/icons/volta-celeste.svg"
+png="$(cd "$(dirname "$0")/.." && pwd)/assets/icons/volta-celeste.png"
+[[ $(sips -g pixelWidth "$png" | awk '/pixelWidth/ {print $2}') == 1024 ]] || { echo "volta-icona: $png is not 1024 px" >&2; exit 1; }
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
-qlmanage -t -s 1024 -o "$t" "$svg" >/dev/null 2>&1
-png="$t/volta-celeste.svg.png"
-[[ -f $png ]] || { echo "volta-icona: Quick Look drew nothing from $svg" >&2; exit 1; }
 mkdir -p "$t/VoltaCeleste.iconset"
 for s in 16 32 128 256 512; do
   sips -z $s $s "$png" --out "$t/VoltaCeleste.iconset/icon_${s}x${s}.png" >/dev/null

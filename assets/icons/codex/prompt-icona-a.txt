@@ -1,0 +1,4 @@
+Generate a square 1024x1024 PNG app icon for a desktop app called "Volta Celeste" (Italian for "celestial vault"): a window that gathers all running AI coding sessions like stars under one sky.
+Design: a rounded-square icon (macOS/Windows style, about 18% corner radius) on a deep night background, near-black navy gradient (#05080c at the edges to #10151c at the center). Inside, a subtle dome of the sky: a few thin curved meridian lines in muted blue (#2b8cff at low opacity) suggesting a vault. At the center a single bold eight-pointed star in warm amber (#f2a24a) with a small cream core (#fff4e6) and a soft, restrained glow. Two or three tiny faint secondary stars.
+Style: flat, precise, geometric, calm, premium. No text, no letters, no people, no 3D chrome, no lens flare, no busy starfield. Must stay legible at 32 px.
+Save the result as ~/vc-icone/icona-a.png
