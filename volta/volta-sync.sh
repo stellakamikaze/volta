@@ -80,13 +80,17 @@ bin=target/release/herdr-app
 [[ $($bin --version) == "herdr-app $versione" ]] || fine "ERRORE: il binario non dice herdr-app $versione" 1
 
 # I mod di Arturo (ramo herdr): devono caricarsi con la versione nuova.
+# Dal 9/11 i mod stanno in shared/volta-celeste/mods (prima shared/herdr/mods): la cartella del
+# clone sparso si rimette a ogni giro, così un clone vecchio segue lo spostamento.
+cartella_mod=shared/volta-celeste/mods
 if [[ -d $mods/.git ]]; then
   git -C "$mods" fetch -q origin herdr && git -C "$mods" reset -q --hard origin/herdr
 else
   git clone -q --depth 1 --branch herdr --filter=blob:none --sparse git@github.com:stellakamikaze/arturo.git "$mods"
-  git -C "$mods" sparse-checkout set shared/herdr/mods
 fi
-for mod in "$mods"/shared/herdr/mods/*/; do
+git -C "$mods" sparse-checkout set "$cartella_mod"
+compgen -G "$mods/$cartella_mod/*/main.js" >/dev/null || fine "ERRORE: nessun mod in $mods/$cartella_mod" 1
+for mod in "$mods/$cartella_mod"/*/; do
   $bin check "$mod" >/dev/null || fine "ERRORE: il mod $(basename "$mod") non si carica con $versione" 1
 done
 
