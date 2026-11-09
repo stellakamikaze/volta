@@ -5,7 +5,19 @@ set -euo pipefail
 
 app=${1:?usage: mac-sign app-or-dmg}
 if [[ $app != *.dmg && -z ${APPLE_CERTIFICATE_P12:-} && -z ${APPLE_CERTIFICATE_PASSWORD:-} ]]; then
-  codesign --force --sign - "$app"
+  # Volta Celeste: the local identity of our Macs when the keychain has it
+  # (shared/herdr/firma-locale.sh in Arturo), so macOS keeps the permissions
+  # across updates; VOLTA_FIRMA=adhoc forces the ad hoc signature.
+  local_identity="Arturo firma locale"
+  if [[ ${VOLTA_FIRMA:-} != adhoc ]] && security find-identity -v -p codesigning | grep -q "\"$local_identity\""; then
+    codesign --force --options runtime --entitlements "$(dirname "$0")/macos-entitlements.plist" --sign "$local_identity" "$app"
+    codesign --verify --deep --strict "$app"
+  elif [[ ${VOLTA_FIRMA:-} == locale ]]; then
+    echo "mac-sign: VOLTA_FIRMA=locale but no \"$local_identity\" identity in the keychain" >&2
+    exit 1
+  else
+    codesign --force --sign - "$app"
+  fi
   exit 0
 fi
 : "${APPLE_CERTIFICATE_P12:?missing certificate}"
