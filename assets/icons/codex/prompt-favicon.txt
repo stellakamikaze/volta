@@ -1,0 +1,3 @@
+Generate a square 512x512 PNG favicon for "Volta Celeste". It must read clearly at 16 and 32 pixels.
+Design: a solid rounded square in deep night navy (#0b1016) filling the canvas, with one bold eight-pointed star in warm amber (#f2a24a) centered and large (about 70% of the width), with a small cream center dot (#fff4e6). No thin lines, no glow, no extra stars, no text. Flat, high contrast, crisp edges.
+Save the result as ~/vc-icone/favicon.png
