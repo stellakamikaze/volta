@@ -50,7 +50,7 @@ target="$os-$arch"
 sha256() { if command -v sha256sum >/dev/null; then sha256sum "$1" | cut -d' ' -f1; else shasum -a 256 "$1" | cut -d' ' -f1; fi; }
 
 echo "package: herdr-app $version for $target"
-for notice in LICENSE THIRD-PARTY-NOTICES; do
+for notice in LICENSE NOTICE THIRD-PARTY-NOTICES; do
   [[ -s $notice ]] || { echo "package: $notice is missing or empty" >&2; exit 1; }
 done
 # Only release builds update themselves (src/update.rs).
@@ -66,7 +66,7 @@ if [[ $os == linux || $os == windows ]]; then
   mkdir -p "$dir"
   if [[ $os == windows ]]; then cp "$bin/herdr-app.exe" "$dir/"; else cp "$bin/herdr-app" "$dir/"; fi
   cp assets/icons/herdr-ui-icon-clean.svg "$dir/herdr-app.svg"
-  cp LICENSE THIRD-PARTY-NOTICES "$dir/"
+  cp LICENSE NOTICE THIRD-PARTY-NOTICES "$dir/"
   notices_path=herdr-app/THIRD-PARTY-NOTICES
   tar -czf "$out" -C "$work" herdr-app
 else
@@ -76,7 +76,7 @@ else
   mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
   cp "$bin/herdr-app" "$app/Contents/MacOS/$name"
   scripts/volta-icona "$app/Contents/Resources/VoltaCeleste.icns"
-  cp LICENSE THIRD-PARTY-NOTICES "$app/Contents/Resources/"
+  cp LICENSE NOTICE THIRD-PARTY-NOTICES "$app/Contents/Resources/"
   notices_path="$name.app/Contents/Resources/THIRD-PARTY-NOTICES"
   cat > "$app/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
