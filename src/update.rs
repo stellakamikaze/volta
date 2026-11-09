@@ -354,8 +354,11 @@ fn prepare_macos_bundle(app: &Path, signature: &std::process::Output) -> Result<
     Ok(())
 }
 
+/// Volta Celeste: the identity its releases are signed with on our own Macs.
+const LOCAL_AUTHORITY: &str = "Authority=Arturo firma locale";
+
 fn release_signature(success: bool, signature: &str) -> Result<bool, String> {
-    if success && signature.lines().any(|line| line.starts_with("Authority=Developer ID Application:")) {
+    if success && signature.lines().any(|line| line.starts_with("Authority=Developer ID Application:") || line == LOCAL_AUTHORITY) {
         Ok(true)
     } else if (success && signature.lines().any(|line| line == "Signature=adhoc"))
         || (!success && signature.lines().any(|line| line.ends_with(": code object is not signed at all")))
@@ -706,6 +709,10 @@ mod tests {
         let adhoc = include_str!("../scripts/fixtures/codesign/adhoc.txt");
         let unsigned = include_str!("../scripts/fixtures/codesign/unsigned.txt");
         assert_eq!(release_signature(true, release), Ok(true));
+        let local = "Executable=/x\nIdentifier=org.stellakamikaze.volta-celeste\nAuthority=Arturo firma locale\nSignature size=1234";
+        assert_eq!(release_signature(true, local), Ok(true));
+        let lookalike = "Executable=/x\nAuthority=Arturo firma locale falsa\nSignature size=1234";
+        assert!(release_signature(true, lookalike).is_err());
         assert_eq!(release_signature(true, adhoc), Ok(false));
         assert_eq!(release_signature(false, unsigned), Ok(false));
         for (success, output) in [(false, release), (false, adhoc), (true, unsigned), (true, ""), (false, "codesign: internal error"), (true, "Authority=Apple Development: Someone")] {
