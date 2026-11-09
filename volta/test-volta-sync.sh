@@ -63,8 +63,8 @@ g remote add upstream "$t/up"
 g tag -d v0.2.0 v0.3.0 >/dev/null
 
 # I mod finti: un repo con il ramo herdr.
-mkdir -p "$t/mods-src/shared/herdr/mods/arturo" && cd "$t/mods-src" && git init -q -b herdr
-echo '{}' > shared/herdr/mods/arturo/mod.json && g add -A && g commit -qm mod
+mkdir -p "$t/mods-src/shared/volta-celeste/mods/arturo" && cd "$t/mods-src" && git init -q -b herdr
+echo '{}' > shared/volta-celeste/mods/arturo/mod.json && echo 'export default class {}' > shared/volta-celeste/mods/arturo/main.js && g add -A && g commit -qm mod
 git clone -q "$t/mods-src" "$t/mods"
 
 export HOME="$t/casa" VOLTA_REPO="$t/fork" VOLTA_CANALE="$t/canale" VOLTA_MODS="$t/mods"
