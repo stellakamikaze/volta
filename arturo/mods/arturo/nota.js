@@ -82,6 +82,7 @@ export const NOMI_BLOCCO = { marchio: "Marchio", progetti: "Barra dei progetti",
 // I nomi degli elementi come li legge la persona. Un elemento è un pezzo di una parte con un id suo: la
 // finestra dice dove sta (window.elements() di Volta Celeste), qui prende il nome. Prima gli id fissi, poi
 // i prefissi degli id che portano una chiave (una sessione, un progetto, un todo).
+// Nessun prefisso è l'inizio di un altro: l'ordine non conta.
 export const NOMI_ELEMENTO = {
   nuova: "Nuova richiesta", apri: "Apri un progetto", trova: "Trova i miei progetti", "progetti-elenco": "Elenco dei progetti",
   "volta-testa": "Tutte le sessioni", "volta-macchina": "Vista per macchina", "volta-progetto": "Vista per progetto",
@@ -102,7 +103,7 @@ const PREFISSI = [
   ["vg-", "Gesto della sessione"], ["vl-", "Anteprima della sessione"], ["v-", "Sessione"],
   ["p-", "Progetto"], ["g-", "Gruppo di todo"], ["t-", "Cosa da fare"], ["c-", "Spunta del todo"],
   ["l-", "Lavoraci"], ["m-", "Altro sul todo"], ["s-", "Suggerimento"],
-].sort((a, b) => b[0].length - a[0].length);
+];
 
 // Il nome di un elemento dal suo id, o null se l'id non è fra quelli di Arturo.
 export function nomeElemento(id) {
