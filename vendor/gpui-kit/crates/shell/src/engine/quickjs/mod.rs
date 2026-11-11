@@ -6736,6 +6736,9 @@ globalThis.__gpui = (() => {
     viewport_size: () => __window_viewport_size(),
     bounds: () => __window_bounds(),
     mouse_position: () => __window_mouse_position(),
+    // VOLTA: where the elements with an id are drawn.
+    elements: (at) => __window_elements(at ?? undefined),
+    track_elements: (on) => __window_track_elements(on ?? true),
     appearance: () => __window_appearance(),
     is_window_active: () => __window_is_active(),
     is_fullscreen: () => __window_is_fullscreen(),

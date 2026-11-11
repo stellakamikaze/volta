@@ -44,6 +44,16 @@ pub(super) fn install(ctx: &Ctx<'_>) -> JsResult<()> {
     globals.set("__window_viewport_size", Func::from(viewport_size))?;
     globals.set("__window_bounds", Func::from(bounds))?;
     globals.set("__window_mouse_position", Func::from(mouse_position))?;
+    // VOLTA: where the elements with an id are drawn.
+    globals.set("__window_elements", Func::from(elements))?;
+    globals.set(
+        "__window_track_elements",
+        Func::from(|ctx: Ctx<'_>, on: bool| -> JsResult<()> {
+            write(&ctx, "window.track_elements()", |window, app| {
+                crate::materialize::element_registry::set_tracking(window, app, on);
+            })
+        }),
+    )?;
     globals.set(
         "__window_appearance",
         Func::from(|ctx: Ctx<'_>| -> JsResult<String> {
@@ -283,6 +293,38 @@ fn mouse_position<'js>(ctx: Ctx<'js>) -> JsResult<Object<'js>> {
     object.set("x", f32::from(position.x))?;
     object.set("y", f32::from(position.y))?;
     Ok(object)
+}
+
+/// VOLTA: the elements with an id drawn in this window, each with the view that
+/// drew it. With a point, only the ones that contain it.
+fn elements<'js>(ctx: Ctx<'js>, at: rquickjs::Value<'js>) -> JsResult<Vec<Object<'js>>> {
+    let at = match at.as_object() {
+        Some(at) => {
+            let x: f32 = at.get("x")?;
+            let y: f32 = at.get("y")?;
+            Some(gpui::point(gpui::px(x), gpui::px(y)))
+        }
+        None => None,
+    };
+    let own = scope::current_view().map(|view| view.entity_id());
+    let found = read(&ctx, "window.elements()", |window| {
+        crate::materialize::element_registry::elements(window, at)
+    })?;
+    found
+        .into_iter()
+        .map(|found| {
+            let object = Object::new(ctx.clone())?;
+            object.set("id", found.id.to_string())?;
+            object.set("x", f32::from(found.bounds.origin.x))?;
+            object.set("y", f32::from(found.bounds.origin.y))?;
+            object.set("width", f32::from(found.bounds.size.width))?;
+            object.set("height", f32::from(found.bounds.size.height))?;
+            object.set("view", found.view.as_u64() as f64)?;
+            object.set("own", own == Some(found.view))?;
+            object.set("order", found.order as f64)?;
+            Ok(object)
+        })
+        .collect()
 }
 
 /// The four platform appearances, as the two a script can act on.

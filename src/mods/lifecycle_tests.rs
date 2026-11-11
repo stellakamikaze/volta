@@ -321,3 +321,66 @@ export default class extends View {
     cx.run_until_parked();
     window.update(cx, |_, window, _| window.remove_window()).unwrap();
 }
+
+// VOLTA: `window.elements()` reports where the elements with an id are drawn.
+#[gpui::test]
+fn elements_report_clipped_rects_of_ids(cx: &mut TestAppContext) {
+    cx.update(gpui_shell::init);
+    let fixture = Fixture::new(r#"
+import { View, div } from "gpui-kit";
+import { v_flex } from "gpui-base";
+import { note } from "fixture";
+const NAMES = ["radice", "riga", "scorre", "nascosta", "spenta"];
+export default class extends View {
+  init() { window.track_elements(true); }
+  report() {
+    const all = window.elements();
+    NAMES.forEach((name, i) => {
+      const e = all.find((x) => x.id === name);
+      if (e) note(i, e.x, e.y, e.width, e.height, e.own ? 1 : 0);
+      else note(i, -1, -1, -1, -1, -1);
+    });
+    const at = window.elements({ x: 15, y: 15 });
+    note(100, at.length, at.filter((x) => x.id === "riga").length,
+      all.filter((x) => x.id === "riga").length, all.length, 0);
+  }
+  render() {
+    return div().id("radice").size_full().p(10)
+      .on_size_change(() => this.report())
+      .child(div().id("riga").w(100).h(20))
+      .child(v_flex().id("scorre").h(30).overflow_hidden()
+        .child(div().h(30).flex_none())
+        .child(div().id("nascosta").h(20).flex_none()))
+      .child(div().id("spenta").w(50).h(10).invisible())
+      .child(div().w(50).h(10));
+  }
+}"#);
+    let notes = Rc::new(RefCell::new(Vec::new()));
+    let calls = notes.clone();
+    gpui_shell::policy::set_default(Policy::new().with_host_module(
+        HostModule::new("fixture").function("note", move |a| {
+            calls.borrow_mut().push([a.number(0)?, a.number(1)?, a.number(2)?, a.number(3)?, a.number(4)?, a.number(5)?]);
+            Ok(HostValue::Null)
+        })
+    ).unwrap());
+    let runtime = ShellRuntime::new_isolated().unwrap();
+    let window = cx.add_window(|window, cx| Mounted(runtime.try_load(&fixture.0, window, cx).unwrap()));
+    let mut visual = VisualTestContext::from_window(*window.deref(), cx);
+    visual.simulate_resize(gpui::size(gpui::px(400.), gpui::px(300.)));
+    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.run_until_parked();
+    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.run_until_parked();
+    let last = |code: f64| notes.borrow().iter().rev().find(|n| n[0] == code).copied().expect("no report");
+    assert_eq!(last(0.), [0., 0., 0., 400., 300., 1.], "the root fills the window and is the view's own");
+    assert_eq!(last(1.), [1., 10., 10., 100., 20., 1.], "a row sits inside the root's padding");
+    assert_eq!(last(2.), [2., 10., 30., 380., 30., 1.]);
+    assert_eq!(last(3.)[1], -1., "an element clipped away by its parent is not reported");
+    assert_eq!(last(4.)[1], -1., "an invisible element is not reported");
+    assert_eq!(last(100.), [100., 2., 1., 1., 3., 0.], "a point finds the root and the row, once each");
+    visual.simulate_resize(gpui::size(gpui::px(500.), gpui::px(300.)));
+    visual.update(|window, cx| window.draw(cx).clear(cx));
+    visual.run_until_parked();
+    assert_eq!(last(2.), [2., 10., 30., 480., 30., 1.]);
+    assert_eq!(last(100.), [100., 2., 1., 1., 3., 0.], "a redrawn view replaces its entries");
+}

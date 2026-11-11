@@ -136,6 +136,8 @@ use gpui_base::{
 };
 
 mod components;
+// VOLTA: where the elements with an id are drawn, for `window.elements()`.
+pub(crate) mod element_registry;
 mod text_view;
 
 use crate::{
@@ -679,6 +681,8 @@ pub fn materialize(
     cx: &mut App,
 ) -> AnyElement {
     let ambient = window.text_style().color;
+    // VOLTA: this view's recorded elements are replaced by the ones built now.
+    element_registry::begin_view(window);
     // Counted and timed because this is the native half of rebuilding a dirty
     // script view. Clean window frames reuse ShellRoot's cached subtree and do
     // not enter here at all.
@@ -2170,6 +2174,8 @@ fn flex_element(
     // toolbar, a composite whose keyboard focus stays on its container.
     let focus = tracked_focus(runtime, &behavior, "div");
     let identity = element_id(id, behavior.key.clone());
+    // VOLTA: an element with an id of its own is recorded for `window.elements()`.
+    let marked = element_registry::wants(&behavior.key, &refinement, window);
     let stateful = element.id(identity.clone());
     let stateful = with_gpui_focus(stateful, &behavior, focus.as_ref());
     let stateful = with_input_handlers(stateful, &behavior, runtime);
@@ -2217,7 +2223,8 @@ fn flex_element(
                 .into_any_element(),
             (false, false) => stateful.into_any_element(),
         };
-        return observe_size(element, identity, behavior.on_size_change, runtime, window, cx);
+        let element = observe_size(element, identity, behavior.on_size_change, runtime, window, cx);
+        return element_registry::mark(element, marked); // VOLTA
     }
     // The scroll position lives in window element state under this element's
     // own identity, which is the slot an explicit `Scrollbar` elsewhere in the
@@ -2239,7 +2246,8 @@ fn flex_element(
         }
         (false, false) => stateful,
     };
-    observe_size(finish(stateful, refinement, children), identity, behavior.on_size_change, runtime, window, cx)
+    let element = observe_size(finish(stateful, refinement, children), identity, behavior.on_size_change, runtime, window, cx);
+    element_registry::mark(element, marked) // VOLTA
 }
 
 fn observe_size(
