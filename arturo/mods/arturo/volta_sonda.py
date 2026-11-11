@@ -860,7 +860,7 @@ def cambia(nome, verbo, sid, valore="", portato=False):
             rc, out, err = lancia(argv, timeout=ATTESA_AZIONE)
         except (OSError, subprocess.SubprocessError) as e:
             return {"errore": "%s non risponde: %s" % (nome or "questa macchina", str(e)[:160])}
-        if rc != 0 and (non_parte(out, err) or rc == 9009):
+        if rc != 0 and (rc == 9009 or non_parte(out, err)):  # il Python non è partito: si prova l'altro
             continue
         try:
             return leggi_json(out)
