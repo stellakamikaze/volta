@@ -9,7 +9,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, notify, setShared, shared, spaces, writeTextFile, layout, focused, panes, hc,
   exec, home } from "herdr";
 import { todo, gestoNota, config } from "./dati.js";
-import { nota, progettoNota, regione, evidenza, misureDaLayout, ultimeRighe, TIPI, TIPO_PREDEFINITO, etichettaTipo,
+import { nota, progettoNota, evidenza, misureDaLayout, ultimeRighe, TIPI, TIPO_PREDEFINITO, etichettaTipo,
   leggiNota, noteAperte, prossimoNumero, segno, cartellaNote, LEGGI_NOTE } from "./nota.js";
 
 // I bottoni della scheda e i verbi di arturo note.
@@ -22,15 +22,32 @@ const ARANCIO = "#f2a24a";
 const VELO = "#05080c66";
 const PARTI = ["marchio", "barra", "piede", "testata", "todo", "stato", "benvenuto"];
 
-// Su cosa è la nota: la parte della finestra sotto il punto e, se è la sessione, il terminale attivo con le
-// sue ultime 40 righe. Senza regione (misure assenti o vecchie) restano terminale e cwd.
 const misure = (finestra) => misureDaLayout(layout(),
   Object.fromEntries(PARTI.map((x) => [x, shared(`arturo.misura.${x}`) ?? null])), finestra);
 
+// Gli elementi sotto un punto, da Volta Celeste: window.elements() dice dove sta ogni elemento con un id,
+// di qualunque parte. Herdr e una Volta più vecchia non ce l'hanno: lì il velo segue le parti, come prima.
+const W = globalThis.window;
+const ELEMENTI = typeof W?.elements === "function" && typeof W?.track_elements === "function";
+function segui(acceso) {
+  if (!ELEMENTI) return;
+  try { W.track_elements(acceso); } catch { /* il velo segue le parti */ }
+}
+function elementi(punto) {
+  if (!ELEMENTI || !punto) return [];
+  try { return W.elements({ x: punto.x, y: punto.y }) ?? []; } catch { return []; }
+}
+// Ciò che sta sotto un punto: l'elemento se la finestra lo riporta, altrimenti la parte.
+const sotto = (punto, finestra) => (punto && finestra ? evidenza(punto, misure(finestra), elementi(punto)) : null);
+const chiave = (ev) => (ev ? `${ev.elemento?.id ?? ""}|${ev.blocco}|${ev.rettangolo.x},${ev.rettangolo.y},${ev.rettangolo.larghezza},${ev.rettangolo.altezza}` : "");
+
+// Su cosa è la nota: l'elemento e la parte della finestra sotto il punto e, se è la sessione, il terminale
+// attivo con le sue ultime 40 righe. Senza regione (misure assenti o vecchie) restano terminale e cwd.
 async function doveNota(punto, misura) {
-  const r = regione(punto, misure(misura));
-  const dove = { blocco: r?.blocco ?? null, parte: r?.parte ?? null, terminale: null, titolo: null, cwd: null, testo_terminale: null };
-  if (r && r.blocco !== "main") return dove;
+  const ev = sotto(punto, misura);
+  const dove = { blocco: ev?.blocco ?? null, parte: ev?.parte ?? null, elemento: ev?.elemento ?? null,
+    terminale: null, titolo: null, cwd: null, testo_terminale: null };
+  if (dove.blocco && dove.blocco !== "main") return dove;
   const f = focused();
   if (!f?.terminal) return dove;
   dove.terminale = f.terminal;
@@ -61,7 +78,8 @@ const json = (d) => JSON.stringify(d, null, 2);
 export class Nota {
   init(_p, cx) {
     this.punto = null;
-    this.sopra = null;      // il punto sotto il puntatore: la sua parte prende il riquadro, come in Agentation
+    this.sopra = null;      // il punto sotto il puntatore: ciò che ha sotto prende il riquadro, come in Agentation
+    this.vista = "";        // la chiave di ciò che il riquadro mostra: il velo si ridisegna solo quando cambia
     this.misura = null;
     this.dim = null;        // la misura del velo, da on_size_change: serve ai segni prima di ogni clic
     this.invio = false;
@@ -75,6 +93,7 @@ export class Nota {
     this.input.on("submit", (_e, cx) => this.manda(cx));
     this.risposta = InputState.new({ placeholder: "Rispondi, o scrivi perché la chiudi" });
     this.risposta.on("submit", (_e, cx) => this.azione(cx, "rispondi"));
+    segui(true);
     cx.spawn(async (cx) => {
       const c = await config();
       this.py = c.arturo[0];
@@ -95,6 +114,8 @@ export class Nota {
   }
 
   chiudi() { closeOverlay(props().overlay); }
+  // Esc e ogni altra chiusura passano di qui (main.js): la finestra smette di annotare gli elementi.
+  close() { segui(false); }
 
   manda(cx) {
     if (this.invio || !this.punto) return;
@@ -167,16 +188,16 @@ export class Nota {
     return { x, y };
   }
 
-  // La parte da mettere in luce: quella della nota aperta, poi quella del punto scelto, poi quella sotto il
-  // puntatore. null se le misure delle parti mancano: il velo resta intero.
+  // Cosa mettere in luce: ciò che sta sotto la nota aperta, poi sotto il punto scelto, poi sotto il
+  // puntatore. null se mancano sia gli elementi sia le misure delle parti: il velo resta intero.
   inLuce() {
     const f = this.misura?.larghezza ? this.misura : this.dim;
     if (!f) return null;
     const p = this.aperta ? segno(this.aperta, this.dim) : (this.punto ?? this.sopra);
-    return evidenza(p, misure(f));
+    return sotto(p, f);
   }
 
-  // Il riquadro e l'etichetta della parte in luce. Niente id né gestori: i clic passano al velo.
+  // Il riquadro e l'etichetta di ciò che è in luce. Niente id né gestori: i clic passano al velo.
   riquadro(t, ev) {
     const q = ev.rettangolo, e = ev.etichetta;
     return [
@@ -250,16 +271,15 @@ export class Nota {
     const campo = this.accanto(p, CAMPO, 150);
     const quante = this.aperte.length;
     const ev = this.inLuce();
-    const invito = (ev ? "Passa su una parte e clicca il punto di cui vuoi parlare" : "Clicca il punto di cui vuoi parlare") +
+    this.vista = chiave(ev);
+    const invito = (ev ? (ELEMENTI ? "Passa su un elemento e clicca quello di cui vuoi parlare" : "Passa su una parte e clicca il punto di cui vuoi parlare") : "Clicca il punto di cui vuoi parlare") +
       (quante ? ` · ${quante === 1 ? "1 nota aperta" : `${quante} note aperte`}: clicca un numero per leggerla` : "") +
       " · Esc annulla";
     return v_flex().id("nota-velo").size_full().relative().cursor_crosshair().when(!ev, (el) => el.bg(VELO))
       .on_mouse_move((e, cx) => {
         if (this.punto || this.aperta) return;
-        const prima = this.sopra ? regione(this.sopra, misure(this.dim))?.blocco ?? null : null;
         this.sopra = { x: e.position.x, y: e.position.y };
-        const ora = this.dim ? regione(this.sopra, misure(this.dim))?.blocco ?? null : null;
-        if (ora !== prima) cx.notify();
+        if (chiave(sotto(this.sopra, this.dim)) !== this.vista) cx.notify();
       })
       .on_size_change((m, cx) => {
         const d = { larghezza: Math.round(m.width), altezza: Math.round(m.height) };
