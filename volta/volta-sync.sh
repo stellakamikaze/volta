@@ -16,7 +16,7 @@ set -euo pipefail
 repo=${VOLTA_REPO:-$HOME/src/volta-celeste}
 canale=${VOLTA_CANALE:-$HOME/volta-canale}
 url=${VOLTA_RELEASES_URL:-https://amaltea.tail29c508.ts.net/volta}
-mods=${VOLTA_MODS:-$HOME/src/arturo-mods}
+mods=${VOLTA_MODS:-$repo/arturo/mods}
 zig_dir=$(ls -d "$HOME"/opt/zig-aarch64-macos-0.16.* 2>/dev/null | tail -1 || true)
 export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:${zig_dir:+$zig_dir:}/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 export ZIG=${ZIG:-${zig_dir:+$zig_dir/zig}}
@@ -79,18 +79,10 @@ pacco=dist/herdr-app-macos-aarch64.tar.gz
 bin=target/release/herdr-app
 [[ $($bin --version) == "herdr-app $versione" ]] || fine "ERRORE: il binario non dice herdr-app $versione" 1
 
-# I mod di Arturo (ramo herdr): devono caricarsi con la versione nuova.
-# Dal 9/11 i mod stanno in shared/volta-celeste/mods (prima shared/herdr/mods): la cartella del
-# clone sparso si rimette a ogni giro, così un clone vecchio segue lo spostamento.
-cartella_mod=shared/volta-celeste/mods
-if [[ -d $mods/.git ]]; then
-  git -C "$mods" fetch -q origin herdr && git -C "$mods" reset -q --hard origin/herdr
-else
-  git clone -q --depth 1 --branch herdr --filter=blob:none --sparse git@github.com:stellakamikaze/arturo.git "$mods"
-fi
-git -C "$mods" sparse-checkout set "$cartella_mod"
-compgen -G "$mods/$cartella_mod/*/main.js" >/dev/null || fine "ERRORE: nessun mod in $mods/$cartella_mod" 1
-for mod in "$mods/$cartella_mod"/*/; do
+# I mod di Arturo devono caricarsi con la versione nuova. Dall'11/11 la loro fonte è la cartella
+# arturo/mods di questo repository (prima un clone sparso del repository di Arturo, ramo herdr).
+compgen -G "$mods/*/main.js" >/dev/null || fine "ERRORE: nessun mod in $mods" 1
+for mod in "$mods"/*/; do
   $bin check "$mod" >/dev/null || fine "ERRORE: il mod $(basename "$mod") non si carica con $versione" 1
 done
 
