@@ -91,10 +91,10 @@ export class Volta {
       const c = await config();
       this.py = c.arturo[0];
       controllaMod(this.py);
+      const sc = await script(c);
       // Un ponte rimasto da prima (mod ricaricato, Volta riaperta) si chiude: lo riaccende il primo giro.
       this.micScript = await esiste(`${appHome()}/mods/arturo/volta_microfono.py`);
       if (this.micScript) { try { await exec(this.py, [this.micScript, "spegni"], { timeout: 20000 }); } catch { /* niente ponte */ } }
-      const sc = await script(c);
       this.script = sc.elenco;
       this.sposta = sc.sposta;
       if (!this.script) return cx.notify();
