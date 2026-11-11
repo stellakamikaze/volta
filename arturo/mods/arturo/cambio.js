@@ -27,10 +27,11 @@ export class Cambio {
     this.cosa = p.cosa === "progetto" ? "progetto" : "nome";
     this.noti = Array.isArray(p.noti) ? p.noti : [];
     this.at = -1;   // la voce scelta con le frecce fra i progetti noti; -1 = ciò che è scritto
+    this.scritto = false;   // finché la persona non scrive, l'elenco mostra tutti i progetti e non solo quello di adesso
     const valore = this.cosa === "nome" ? titolo(this.s) : String(this.s.progetto ?? "");
     this.input = InputState.new({ value: valore, placeholder: TESTI[this.cosa].campo });
     if (valore) this.input.set_selected_range({ start: 0, end: valore.length });
-    this.input.on("change", (_e, cx) => { this.at = -1; cx.notify(); });
+    this.input.on("change", (_e, cx) => { this.at = -1; this.scritto = true; cx.notify(); });
     this.input.on("submit", () => this.conferma());
     this.input.focus();
     cx.timer.after(300, () => this.input.focus());
@@ -46,7 +47,7 @@ export class Cambio {
     return this.at >= 0 && scelte[this.at] ? scelte[this.at] : progettoNuovo(this.input.value());
   }
 
-  scelte() { return this.cosa === "progetto" ? filtraProgetti(this.noti, this.input.value()) : []; }
+  scelte() { return this.cosa === "progetto" ? filtraProgetti(this.noti, this.scritto ? this.input.value() : "") : []; }
 
   pronto() { return this.cosa === "nome" || Boolean(this.valore()); }
 
@@ -84,7 +85,7 @@ export class Cambio {
       .child(h_flex().h(40).px(12).items_center().rounded(9).border_1().border_color(t.accent).bg(t.raised)
         .child(Input.new(this.input).flex_1().h_full().text_size(14).text_color(t.foreground)))
       .when(scelte.length > 0, (el) => el.child(v_flex().gap(1).children(scelte.map(voce))))
-      .when(this.cosa === "progetto" && Boolean(progettoNuovo(this.input.value())) && this.at < 0, (el) =>
+      .when(this.cosa === "progetto" && this.at < 0 && ![ "", this.input.value().trim() ].includes(progettoNuovo(this.input.value())), (el) =>
         el.child(div().text_size(12).text_color(t.dim).child(`Diventa: ${progettoNuovo(this.input.value())}`)))
       .child(div().whitespace_normal().text_size(12).text_color(t.dim).child(x.nota))
       .child(h_flex().gap(10).items_center()
