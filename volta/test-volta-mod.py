@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco di arturo/volta_mod.py su un repository git finto: niente rete, niente Volta vera.
 
-  python3 volta/test-volta-mod.py              VM01-VM19 sullo script vero
+  python3 volta/test-volta-mod.py              VM01-VM20 sullo script vero
   python3 volta/test-volta-mod.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 VM01 spento senza mod_sorgente: niente clone, exit 0
@@ -26,6 +26,10 @@ VM16 la copia file per file che si rompe a metà rimette il mod di prima, intero
 VM17 un lucchetto di git rimasto nel clone non blocca gli aggiornamenti: il clone si rifà
 VM18 un lanciatore si sostituisce con una rinomina: chi lo sta leggendo tiene il file di prima
 VM19 il LaunchAgent parte con /usr/bin/env python3, non col Python di chi l'ha acceso
+VM20 un tasto di Arturo rimasto su un mod tolto (mod.open:arturo-progetti, -chrome, -stato) prende il comando
+     della fonte a ogni installazione; un tasto che la persona usa per altro, un valore solo simile, un
+     tasto che non è di Arturo e i tasti dell'altro sistema restano; senza tasti da riallineare keys.json
+     non si riscrive
 """
 from __future__ import annotations
 
@@ -40,7 +44,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 20)]
+CASI = ["VM%02d" % i for i in range(1, 21)]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -500,11 +504,67 @@ def vm19(b: Banco):
         return f"il LaunchAgent non lancia volta_mod.py controlla: {testo[:300]!r}"
 
 
-PROVE = {"VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def vm20(b: Banco):
+    a = b.repo / "arturo"
+    mac = {"cmd-o": "arturo.apri", "cmd-t": "arturo.volta-nuova", "cmd-shift-n": "arturo.nota", "cmd-shift-e": "arturo.note",
+           "cmd-shift-down": "agent.next"}
+    altri = {"ctrl-shift-a": "arturo.apri", "ctrl-shift-t": "arturo.volta-nuova", "ctrl-shift-m": "arturo.nota",
+             "ctrl-shift-i": "arturo.note", "ctrl-shift-down": "agent.next"}
+    (a / "keys.json").write_text(json.dumps({"global": mac}), encoding="utf-8")
+    (a / "keys-ctrl.json").write_text(json.dumps({"global": altri}), encoding="utf-8")
+    b.salva("tasti")
+    miei, non_miei = (mac, altri) if sys.platform == "darwin" else (altri, mac)
+    apri, nuova, nota, note, giu = list(miei)
+    straniero = list(non_miei)[0]
+    prima = {"global": {apri: "mod.open:arturo-progetti", nuova: "pane.split:right", nota: "mod.open:arturo-chrome",
+                        note: "mod.open:arturo-stato", giu: "mod.open:arturo-stato-mio", "f5": "mod.open:arturo-progetti",
+                        straniero: "mod.open:arturo-chrome"},
+             "terminal": {apri: "mod.open:arturo-stato"}}
+    (b.app / "keys.json").write_text(json.dumps(prima), encoding="utf-8")
+    rc, out = b.lancia("controlla")
+    if rc != 0:
+        return f"controlla: rc {rc}, {out}"
+    attesi = json.loads(json.dumps(prima))
+    attesi["global"].update({apri: miei[apri], nota: miei[nota], note: miei[note]})
+    avuti = json.loads((b.app / "keys.json").read_text(encoding="utf-8"))
+    for k in sorted(set(attesi["global"]) | set(avuti.get("global", {}))):
+        if avuti.get("global", {}).get(k) != attesi["global"].get(k):
+            return f"tasto {k}: {avuti.get('global', {}).get(k)}, atteso {attesi['global'].get(k)}"
+    if avuti != attesi:
+        return f"keys.json fuori dai tasti di Arturo è cambiato: {avuti}"
+    # senza tasti da riallineare il file della persona resta byte per byte, anche a un'installazione nuova
+    strano = '{"global":   {"%s": "arturo.apri", "f5": "mio"}}' % apri
+    (b.app / "keys.json").write_text(strano, encoding="utf-8")
+    (a / "mods/arturo/main.js").write_text("// due\n", encoding="utf-8")
+    b.salva("due")
+    rc, out = b.lancia("controlla")
+    if rc != 0 or b.stato().get("esito") != "aggiornato":
+        return f"seconda installazione: rc {rc}, {b.stato().get('esito')}, {out}"
+    if (b.app / "keys.json").read_text(encoding="utf-8") != strano:
+        return "keys.json riscritto senza un tasto da riallineare"
+    # installa --da fa lo stesso
+    (b.app / "keys.json").write_text(json.dumps({"global": {apri: "mod.open:arturo-stato"}}), encoding="utf-8")
+    rc, out = b.lancia("installa", "--da", str(a))
+    if rc != 0:
+        return f"installa --da: rc {rc}, {out}"
+    if json.loads((b.app / "keys.json").read_text(encoding="utf-8")) != {"global": {apri: miei[apri]}}:
+        return "installa --da non riallinea il tasto rimasto su un mod tolto"
+
+
+PROVE = {"VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ('VM20', 'if mia.get(tasto) in TASTI_VECCHI:', 'if False:'),
+    ('VM20', 'if mia.get(tasto) in TASTI_VECCHI:', 'if tasto in mia:'),
+    ('VM20', 'if mia.get(tasto) in TASTI_VECCHI:', 'if str(mia.get(tasto)).startswith("mod.open:arturo-"):'),
+    ('VM20', '    try:\n        tasti(fonte)\n', '    try:\n        pass\n'),
+    ('VM20', '    if quanti:\n        scrivi(f, miei)', '    if True:\n        scrivi(f, miei)'),
+    ('VM20', 'TASTI_VECCHI = ("mod.open:arturo-progetti", "mod.open:arturo-chrome", "mod.open:arturo-stato")', 'TASTI_VECCHI = ("mod.open:arturo-chrome", "mod.open:arturo-stato")'),
+    ('VM20', 'TASTI_VECCHI = ("mod.open:arturo-progetti", "mod.open:arturo-chrome", "mod.open:arturo-stato")', 'TASTI_VECCHI = ("mod.open:arturo-progetti", "mod.open:arturo-stato")'),
+    ('VM20', 'TASTI_VECCHI = ("mod.open:arturo-progetti", "mod.open:arturo-chrome", "mod.open:arturo-stato")', 'TASTI_VECCHI = ("mod.open:arturo-progetti", "mod.open:arturo-chrome")'),
+    ('VM20', '"keys.json" if sys.platform == "darwin" else "keys-ctrl.json"', '"keys-ctrl.json" if sys.platform == "darwin" else "keys.json"'),
     ("VM13", 'ssh_di_git() + " -o BatchMode=yes -o ConnectTimeout=15"', '"ssh -o BatchMode=yes -o ConnectTimeout=15"'),
     ("VM01", 'if not isinstance(url, str) or not url:', 'if False:'),
     ("VM02", '_, albero = git(["rev-parse", "HEAD:" + CARTELLA], cwd=clone)', '_, albero = git(["rev-parse", "HEAD"], cwd=clone)'),
