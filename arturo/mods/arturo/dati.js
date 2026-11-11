@@ -555,16 +555,20 @@ export function rinominaSchede(s, nome) {
 // alla lettura dopo.
 export async function portaNome(s) {
   const nome = daPortare(s);
-  const a = nome ? terminaliDi(s)[0] : null;
-  if (!a || (await nuda(a))) return false;
-  try {
-    const schermo = await hc(["read", a]);
-    if (schermo.code !== 0 || !casellaVuota(schermo.stdout)) return false;
-    const r = await hc(["send", a, `/rename ${nome}`]);
-    if (r.code !== 0) return false;
-  } catch {
-    return false;
+  if (!nome) return false;
+  let scritto = false;
+  // la prima scheda buona: una sessione può averne più d'una, e una può essere rimasta con la shell
+  for (const a of terminaliDi(s)) {
+    if (await nuda(a)) continue;
+    try {
+      const schermo = await hc(["read", a]);
+      if (schermo.code !== 0 || !casellaVuota(schermo.stdout)) continue;
+      const r = await hc(["send", a, `/rename ${nome}`]);
+      scritto = r.code === 0;
+    } catch { /* si prova la scheda dopo */ }
+    break;
   }
+  if (!scritto) return false;
   const esito = await cambiaSessione(s, "nome", nome, ["--portato"]);
   return Boolean(esito.ok);
 }
