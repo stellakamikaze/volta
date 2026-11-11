@@ -75,6 +75,27 @@ export function regione(punto, m) {
   return { blocco: "main", parte: null, rettangolo: main };
 }
 
+// I nomi delle parti come li legge la persona: l'etichetta del riquadro che segue il puntatore.
+export const NOMI_BLOCCO = { marchio: "Marchio", progetti: "Barra dei progetti", piede: "Piede della barra",
+  testata: "Testata", stato: "Barra di stato", benvenuto: "Benvenuto", main: "Sessione", pannello: "Da fare" };
+
+// Il riquadro da disegnare attorno alla parte sotto il puntatore, alla maniera di Agentation: { blocco, nome,
+// rettangolo, fasce, etichetta }. Le fasce sono i quattro rettangoli del velo attorno alla parte, che resta
+// così in piena luce; l'etichetta sta sopra il riquadro, o dentro quando sopra non c'è posto. null senza
+// regione: il velo resta intero e il clic sceglie comunque il punto.
+const ALTEZZA_ETICHETTA = 22;
+export function evidenza(punto, m) {
+  const r = punto ? regione(punto, m) : null;
+  if (!r?.rettangolo) return null;
+  const q = r.rettangolo, W = m.finestra.larghezza, H = m.finestra.altezza;
+  const fasce = [rett(0, 0, W, q.y), rett(0, q.y + q.altezza, W, H - q.y - q.altezza),
+    rett(0, q.y, q.x, q.altezza), rett(q.x + q.larghezza, q.y, W - q.x - q.larghezza, q.altezza)]
+    .filter((f) => f.larghezza > 0 && f.altezza > 0);
+  const sopra = q.y >= ALTEZZA_ETICHETTA + 2;
+  return { blocco: r.blocco, parte: r.parte, nome: NOMI_BLOCCO[r.blocco] ?? r.blocco, rettangolo: q, fasce,
+    etichetta: { x: q.x, y: sopra ? q.y - ALTEZZA_ETICHETTA - 2 : q.y + 4, dentro: !sopra } };
+}
+
 // Il terminale sotto la nota, quando il punto cade sulla sessione: le ultime `n` righe non vuote del testo.
 export function ultimeRighe(testo, n = 40) {
   const righe = String(testo ?? "").replace(/\r/g, "").split("\n");
