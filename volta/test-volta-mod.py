@@ -16,6 +16,8 @@ VM09 rinomina rifiutata: i file si sostituiscono uno alla volta, main.js per ult
 VM10 installa --da: mod a mano con versione locale, che il controllo tiene per TENUTA_LOCALE ore e poi sostituisce
 VM11 keys.json e arturo.json della persona restano com'erano
 VM12 lo script si sostituisce solo con una copia che parte; la versione non cambia se il ramo viene ribasato
+VM13 git parla con l'ssh che la macchina ha scelto (core.sshCommand), con BatchMode: su Windows quello di serie
+     non vede l'agente dove sta la chiave
 """
 from __future__ import annotations
 
@@ -30,7 +32,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 13)]
+CASI = ["VM%02d" % i for i in range(1, 14)]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 HERDR_FINTO = r"""import os, sys
@@ -313,11 +315,31 @@ def vm12(b: Banco):
         return f"un ramo riscritto con la stessa cartella ha fatto reinstallare: {out}"
 
 
+def vm13(b: Banco):
+    # Un ssh finto scelto con core.sshCommand: segna come è stato chiamato ed esce 1, come un accesso rifiutato.
+    spia = b.t / "ssh-chiamato.txt"
+    finto = b.t / "ssh_finto.py"
+    finto.write_text("import sys\nopen(%r, 'a', encoding='utf-8').write(' '.join(sys.argv[1:]) + '\\n')\nsys.exit(1)\n"
+                     % str(spia), encoding="utf-8")
+    globale = b.t / "gitconfig"
+    globale.write_text('[core]\n\tsshCommand = "\\"%s\\" \\"%s\\""\n'
+                       % (Path(sys.executable).as_posix(), finto.as_posix()), encoding="utf-8")
+    c = json.loads((b.app / "arturo.json").read_text(encoding="utf-8"))
+    c["mod_sorgente"] = "git@example.invalid:nessuno/niente.git"
+    (b.app / "arturo.json").write_text(json.dumps(c), encoding="utf-8")
+    env = {"GIT_CONFIG_GLOBAL": str(globale), "GIT_CONFIG_NOSYSTEM": "1"}
+    rc, out = b.lancia("controlla", **env)
+    chiamate = spia.read_text(encoding="utf-8") if spia.exists() else ""
+    if rc != 1 or "BatchMode=yes" not in chiamate or "example.invalid" not in chiamate:
+        return f"l'ssh di core.sshCommand non è stato usato: rc {rc}, {out}, chiamate {chiamate[:160]!r}"
+
+
 PROVE = {"VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
-         "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12}
+         "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ("VM13", 'ssh_di_git() + " -o BatchMode=yes -o ConnectTimeout=15"', '"ssh -o BatchMode=yes -o ConnectTimeout=15"'),
     ("VM01", 'if not isinstance(url, str) or not url:', 'if False:'),
     ("VM02", '_, albero = git(["rev-parse", "HEAD:" + CARTELLA], cwd=clone)', '_, albero = git(["rev-parse", "HEAD"], cwd=clone)'),
     ("VM02", 'rc, out = git(["sparse-checkout", "set", "--no-cone", "/" + CARTELLA + "/"], cwd=clone)', 'rc, out = 0, ""'),
