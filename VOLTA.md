@@ -27,6 +27,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   di Arturo con `ORIGINE` e lancia il suo banco), poi push qui e commit e push della copia là.
 - Banchi: `python3 volta/test-volta-mod.py` (e `--avvelena`) qui; `tests/test_herdr_2026_11_08.py` nel
   repository di Arturo, sulla copia.
+- Il microfono (11/11/2026): Claude Code registra la dettatura dall'ingresso audio predefinito della
+  macchina dove gira la sessione. `arturo/mods/arturo/volta_microfono.py` porta là il microfono di
+  questa macchina: ffmpeg lo cattura, ssh lo manda, il ricevitore lo suona in BlackHole 2ch e per la
+  durata del ponte mette BlackHole come ingresso predefinito, poi rimette quello di prima. Lo accende
+  `volta.js` (decisioni in `microfono.js`) quando la scheda in primo piano aggancia con ssh una sessione
+  di un'altra macchina. Solo fra Mac; la macchina della sessione deve avere BlackHole e ffmpeg.
 
 ## Build e aggiornamenti (Mac mini, `amaltea`)
 
