@@ -12,6 +12,8 @@ upstream release tag:
     comes from Herdr's releases;
   - releases signed with the local identity "Arturo firma locale" keep their
     signature across updates;
+  - mods can ask the window where the elements with an id are drawn
+    (window.track_elements, window.elements), for the notes veil;
   - this NOTICE and VOLTA.md.
 
 The command line (herdr-app), herdr-core, ~/.config/herdr-app, mods and
