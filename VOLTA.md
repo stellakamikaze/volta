@@ -11,6 +11,23 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   l'API dei mod e i layout. `volta` è un alias di `herdr-app`.
 - Versione: la stessa del tag di Herdr da cui parte (`herdr-app --version`).
 
+## Il mod di Arturo (cartella `arturo/`)
+
+- `arturo/` è la fonte del mod `arturo`, del layout, dei temi e dei lanciatori. Fino al 10/11/2026 stava
+  nel repository di Arturo (`shared/volta-celeste/`, ramo `herdr`), dove ora resta una copia.
+- Ogni macchina con `mod_sorgente` in `~/.config/herdr-app/arturo.json` lo scarica da sola:
+  `arturo/volta_mod.py controlla` gira all'apertura di Volta, ogni ora dal mod e ogni ora da un'attività
+  del sistema (LaunchAgent `org.stellakamikaze.volta.mod`, o `VoltaCelesteMod` su Windows). Tiene un clone
+  leggero in `~/.cache/volta/mod-git`, passa `herdr-app check` sulla copia e scambia; il mod di prima resta
+  in `~/.config/herdr-app/volta-mod/prima`. Si accende con `python3 arturo/volta_mod.py attiva <url>`, si
+  spegne con `volta_mod.py manuale`; `volta_mod.py stato` dice versione ed ultimo esito.
+- Per provare un mod non ancora pubblicato: `volta_mod.py installa --da <cartella arturo/>`. Resta sei ore,
+  poi torna quello del repository.
+- Pubblicare: salva in `arturo/`, lancia `python3 volta/pubblica-mod.py` (riscrive la copia nel repository
+  di Arturo con `ORIGINE` e lancia il suo banco), poi push qui e commit e push della copia là.
+- Banchi: `python3 volta/test-volta-mod.py` (e `--avvelena`) qui; `tests/test_herdr_2026_11_08.py` nel
+  repository di Arturo, sulla copia.
+
 ## Build e aggiornamenti (Mac mini, `amaltea`)
 
 - `volta/volta-sync.sh`: se Herdr ha un tag nuovo, rebase del ramo `volta`, build con
