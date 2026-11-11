@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco di arturo/volta_mod.py su un repository git finto: niente rete, niente Volta vera.
 
-  python3 volta/test-volta-mod.py              VM01-VM12 sullo script vero
+  python3 volta/test-volta-mod.py              VM01-VM19 sullo script vero
   python3 volta/test-volta-mod.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 VM01 spento senza mod_sorgente: niente clone, exit 0
@@ -18,6 +18,14 @@ VM11 keys.json e arturo.json della persona restano com'erano
 VM12 lo script si sostituisce solo con una copia che parte; la versione non cambia se il ramo viene ribasato
 VM13 git parla con l'ssh che la macchina ha scelto (core.sshCommand), con BatchMode: su Windows quello di serie
      non vede l'agente dove sta la chiave
+VM14 un controllo che non è girato (Volta non risponde, herdr-app assente) è un errore e si riprova al giro
+     dopo; una versione bocciata davvero si riprova dopo RIPROVA_RIFIUTATA ore; un'installazione riuscita chiude il rifiuto
+VM15 lo stato dice il vero anche con un mod a mano e con una versione rifiutata; installa --da rispetta il
+     lucchetto, e una copia che si rompe lascia esito errore e lucchetto libero
+VM16 la copia file per file che si rompe a metà rimette il mod di prima, intero; VERSIONE è l'ultimo file scritto
+VM17 un lucchetto di git rimasto nel clone non blocca gli aggiornamenti: il clone si rifà
+VM18 un lanciatore si sostituisce con una rinomina: chi lo sta leggendo tiene il file di prima
+VM19 il LaunchAgent parte con /usr/bin/env python3, non col Python di chi l'ha acceso
 """
 from __future__ import annotations
 
@@ -32,12 +40,16 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 14)]
+CASI = ["VM%02d" % i for i in range(1, 20)]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
+# Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
 HERDR_FINTO = r"""import os, sys
 with open(os.environ["VM_LOG"], "a", encoding="utf-8") as fh:
     fh.write(" ".join(sys.argv[1:]) + "\n")
+if os.environ.get("VM_HERDR") == "muta":
+    print("herdr-app: isolated checker failed: checker job did not connect within 10 seconds")
+    sys.exit(1)
 sys.exit(1 if os.path.exists(os.path.join(sys.argv[2], "ROTTO")) else 0)
 """
 
@@ -334,7 +346,161 @@ def vm13(b: Banco):
         return f"l'ssh di core.sshCommand non è stato usato: rc {rc}, {out}, chiamate {chiamate[:160]!r}"
 
 
-PROVE = {"VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def nuova_versione(b: Banco, testo: str, **file: str) -> None:
+    (b.repo / "arturo/mods/arturo/main.js").write_text("// %s\n" % testo, encoding="utf-8")
+    for nome, contenuto in file.items():
+        (b.repo / "arturo/mods/arturo" / nome.replace("_", ".")).write_text(contenuto, encoding="utf-8")
+    b.salva(testo)
+
+
+def vm14(b: Banco):
+    b.lancia("controlla")
+    nuova_versione(b, "due")
+    rc, out = b.lancia("controlla", VM_HERDR="muta")
+    s = b.stato()
+    if rc != 1 or "ERRORE" not in out or s.get("esito") != "errore" or "rifiutata" in s:
+        return f"Volta che non risponde al controllo: rc {rc}, {out}, {s}"
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "AGGIORNATO" not in out:
+        return f"dopo un controllo non girato la versione non si riprova: rc {rc}, {out}"
+    nuova_versione(b, "tre")
+    rc, out = b.lancia("controlla", VOLTA_HERDR_APP=json.dumps([str(b.t / "non-c-e")]))
+    s = b.stato()
+    if rc != 1 or s.get("esito") != "errore" or "rifiutata" in s:
+        return f"herdr-app assente: rc {rc}, {out}, {s}"
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "AGGIORNATO" not in out:
+        return f"dopo herdr-app assente la versione non si riprova: rc {rc}, {out}"
+    # Un rifiuto vero scade: dopo RIPROVA_RIFIUTATA ore il controllo si rifà.
+    nuova_versione(b, "rotto", ROTTO="x")
+    rc, out = b.lancia("controlla")
+    s = b.stato()
+    if rc != 1 or "RIFIUTATO" not in out or not s.get("rifiutata") or not s.get("rifiutata_il"):
+        return f"mod bocciato: rc {rc}, {out}, {s}"
+    n = b.controlli()
+    b.lancia("controlla")
+    if b.controlli() != n:
+        return "una versione appena bocciata è stata riprovata subito"
+    s = b.stato()
+    s["rifiutata_il"] = time.time() - 25 * 3600
+    (b.cache / "mod-stato.json").write_text(json.dumps(s), encoding="utf-8")
+    b.lancia("controlla")
+    if b.controlli() != n + 1:
+        return "dopo 25 ore la versione bocciata non è stata riprovata"
+    (b.repo / "arturo/mods/arturo/ROTTO").unlink()
+    b.salva("riparato")
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "rifiutata" in b.stato():
+        return f"un'installazione riuscita non chiude il rifiuto: rc {rc}, {out}, {b.stato()}"
+
+
+def vm15(b: Banco):
+    b.lancia("controlla")
+    mano = b.t / "mano/arturo"
+    (mano / "mods/arturo").mkdir(parents=True)
+    (mano / "mods/arturo/main.js").write_text("// a mano\n", encoding="utf-8")
+    rc, out = b.lancia("installa", "--da", str(mano))
+    s = b.stato()
+    if rc != 0 or s.get("esito") != "locale" or not s.get("fino"):
+        return f"dopo installa --da lo stato non dice locale: rc {rc}, {out}, {s}"
+    (b.cache / "mod-stato.json").write_text(json.dumps({"esito": "allineato", "controllato": 1.0}), encoding="utf-8")
+    b.lancia("controlla")
+    s = b.stato()
+    if s.get("esito") != "locale" or s.get("controllato", 0) < time.time() - 60:
+        return f"il controllo che tiene un mod a mano non scrive lo stato: {s}"
+    # Lucchetto preso: installa --da aspetta il suo turno.
+    l = b.cache / "mod.lucchetto"
+    l.mkdir()
+    (mano / "mods/arturo/main.js").write_text("// a mano, due\n", encoding="utf-8")
+    rc, out = b.lancia("installa", "--da", str(mano))
+    if rc != 1 or "OCCUPATO" not in out or (b.mod() / "main.js").read_text(encoding="utf-8") != "// a mano\n":
+        return f"installa --da col lucchetto preso: rc {rc}, {out}"
+    l.rmdir()
+    # Una copia che si rompe: esito errore, lucchetto libero, niente cartella di lavoro.
+    rc, out = b.lancia("installa", "--da", str(mano), VOLTA_RINOMINA_NEGATA="1", VOLTA_COPIA_ROTTA="main.js")
+    s = b.stato()
+    if rc != 1 or s.get("esito") != "errore" or l.exists() or (b.app / "volta-mod/nuovo").exists():
+        return f"installa --da con la copia rotta: rc {rc}, {out}, {s}, lucchetto {l.exists()}"
+    # Una versione rifiutata: lo stato segue ogni giro.
+    v = b.versione()
+    v["installato"] = time.time() - 7 * 3600
+    (b.mod() / "VERSIONE").write_text(json.dumps(v), encoding="utf-8")
+    nuova_versione(b, "rotto", ROTTO="x")
+    b.lancia("controlla")
+    s = b.stato()
+    s["controllato"] = 1.0
+    (b.cache / "mod-stato.json").write_text(json.dumps(s), encoding="utf-8")
+    rc, out = b.lancia("controlla")
+    s = b.stato()
+    if "RIFIUTATA" not in out or s.get("esito") != "rifiutato" or s.get("controllato", 0) < time.time() - 60 or not s.get("motivo"):
+        return f"il giro su una versione rifiutata non scrive lo stato: {out}, {s}"
+
+
+def vm16(b: Banco):
+    b.lancia("controlla")
+    prima = b.versione()
+    nuova_versione(b, "due", alfa_js="// alfa\n", nuovo_js="// nuovo\n")
+    rc, out = b.lancia("controlla", VOLTA_RINOMINA_NEGATA="1", VOLTA_COPIA_ROTTA="nuovo.js")
+    m = b.mod()
+    s = b.stato()
+    if rc != 1 or s.get("esito") != "errore":
+        return f"copia rotta a metà: rc {rc}, {out}, {s}"
+    if b.versione() != prima or (m / "main.js").read_text(encoding="utf-8") != "// uno\n":
+        return f"dopo la copia rotta il mod non è quello di prima: {b.versione()}"
+    if (m / "alfa.js").exists() or not (m / "vecchio.js").exists():
+        return f"dopo la copia rotta restano file della versione nuova: {sorted(p.name for p in m.iterdir())}"
+    if (b.app / "volta-mod/nuovo").exists():
+        return "la copia di lavoro è rimasta in volta-mod/nuovo"
+    rc, out = b.lancia("controlla", VOLTA_RINOMINA_NEGATA="1")
+    if rc != 0 or "AGGIORNATO" not in out or (m / "main.js").read_text(encoding="utf-8") != "// due\n":
+        return f"il giro dopo non installa: rc {rc}, {out}"
+    if (m / "VERSIONE").stat().st_mtime_ns < (m / "main.js").stat().st_mtime_ns:
+        return "VERSIONE è scritta prima di main.js: una copia rotta a metà si dichiarerebbe nuova"
+
+
+def vm17(b: Banco):
+    b.lancia("controlla")
+    (b.cache / "mod-git/.git/index.lock").write_text("", encoding="utf-8")
+    nuova_versione(b, "due")
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "AGGIORNATO" not in out or (b.mod() / "main.js").read_text(encoding="utf-8") != "// due\n":
+        return f"con index.lock rimasto nel clone: rc {rc}, {out}"
+    if (b.cache / "mod-git/.git/index.lock").exists():
+        return "il clone col lucchetto rimasto non è stato rifatto"
+
+
+def vm18(b: Banco):
+    b.lancia("controlla")
+    lanciatore = b.app / "volta-claude"
+    with open(lanciatore, encoding="utf-8") as aperto:
+        inode = os.fstat(aperto.fileno()).st_ino
+        (b.repo / "arturo/volta-claude.sh").write_text("#!/bin/sh\necho nuovo\n", encoding="utf-8")
+        nuova_versione(b, "due")
+        rc, out = b.lancia("controlla")
+        if rc != 0 or "nuovo" not in lanciatore.read_text(encoding="utf-8"):
+            return f"il lanciatore nuovo non è arrivato: rc {rc}, {out}"
+        if aperto.read() != "#!/bin/sh\n":
+            return "chi teneva aperto il lanciatore di prima ne legge uno cambiato sotto i piedi"
+        if lanciatore.stat().st_ino == inode:
+            return "il lanciatore è stato sovrascritto sul posto: una shell che lo esegue leggerebbe pezzi del nuovo"
+    if [p.name for p in b.app.iterdir() if p.name.endswith(".nuovo")]:
+        return "restano file .nuovo accanto ai lanciatori"
+
+
+def vm19(b: Banco):
+    dove = b.t / "agenti"
+    rc, out = b.lancia("attiva", b.url(), VOLTA_AGENTE_PROVA=str(dove))
+    plist = dove / "org.stellakamikaze.volta.mod.plist"
+    testo = plist.read_text(encoding="utf-8") if plist.exists() else ""
+    if rc != 0 or "<string>/usr/bin/env</string><string>python3</string>" not in testo:
+        return f"il LaunchAgent non parte con /usr/bin/env python3: rc {rc}, {out}, {testo[:200]!r}"
+    if "python@" in testo or "<string>%s</string>" % sys.executable in testo:
+        return "il LaunchAgent punta al Python di chi l'ha acceso"
+    if str(b.app / "volta_mod.py") not in testo or "<string>controlla</string>" not in testo:
+        return f"il LaunchAgent non lancia volta_mod.py controlla: {testo[:300]!r}"
+
+
+PROVE = {"VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -345,17 +511,32 @@ VELENI = [
     ("VM02", 'rc, out = git(["sparse-checkout", "set", "--no-cone", "/" + CARTELLA + "/"], cwd=clone)', 'rc, out = 0, ""'),
     ("VM03", '        if versione["versione"] == v:', '        if False:'),
     ("VM04", '        os.replace(str(mod), str(prima))\n    except OSError:', '        shutil.rmtree(str(mod))\n    except OSError:'),
-    ("VM05", '    if motivo:\n        shutil.rmtree(nuovo.parent, ignore_errors=True)\n        return False, motivo', '    if False:\n        return False, motivo'),
-    ("VM05", 'if leggi(stato_file()).get("rifiutata") == versione["versione"]:', 'if False:'),
+    ("VM05", '        if motivo:\n            return False, motivo, rosso', '        if False:\n            return False, motivo, rosso'),
+    ("VM05", 'if prima.get("rifiutata") == versione["versione"]:', 'if False:'),
     ("VM06", '        d["giu_da"] = prima.get("giu_da") or d["controllato"]', '        d["giu_da"] = d["controllato"]'),
     ("VM07", '    if c.get("mod_modo") == "manuale":', '    if False:'),
     ("VM08", '        l.mkdir()\n        return l', '        l.mkdir(exist_ok=True)\n        return l'),
     ("VM08", 'if l.exists() and time.time() - l.stat().st_mtime > LUCCHETTO_VECCHIO:', 'if False:'),
     ("VM09", '        if rel not in nuovi and "__pycache__" not in rel:', '        if False:'),
-    ("VM09", 'for rel in sorted(nuovi, key=lambda r: (r == "main.js", r)):', 'for rel in sorted(nuovi, key=lambda r: (r != "main.js", r)):'),
-    ("VM10", 'if v.startswith("locale") and time.time() - float(installato.get("installato") or 0) < TENUTA_LOCALE * 3600:', 'if False:'),
+    ("VM09", 'for rel in sorted(nuovi, key=lambda r: (r == "VERSIONE", r == "main.js", r)):', 'for rel in sorted(nuovi, key=lambda r: (r == "VERSIONE", r != "main.js", r)):'),
+    ("VM10", 'if v.startswith("locale") and time.time() - messo < TENUTA_LOCALE * 3600:', 'if False:'),
     ("VM11", '    c.pop("mod_modo", None)\n    scrivi(app / "arturo.json", c)\n    qui', '    c = {"mod_sorgente": argv[0]}\n    scrivi(app / "arturo.json", c)\n    qui'),
-    ("VM12", '        if parte:\n            tmp = app / "volta_mod.py.nuovo"', '        if True:\n            tmp = app / "volta_mod.py.nuovo"'),
+    ("VM12", '        if parte:\n            sostituisci(io_nuovo', '        if True:\n            sostituisci(io_nuovo'),
+    ("VM14", 'return motivo, not any(x in motivo.lower() for x in NON_GIRATO)', 'return motivo, True'),
+    ("VM14", 'return "herdr-app check non parte: %s" % str(e)[:160], False', 'return "herdr-app check non parte: %s" % str(e)[:160], True'),
+    ("VM14", 'if time.time() - il < RIPROVA_RIFIUTATA * 3600:', 'if True:'),
+    ("VM14", 'if esito != "aggiornato":  # un\'installazione riuscita', 'if True:  # un\'installazione riuscita'),
+    ("VM15", '            segna("locale", versione="locale", fino=messo + TENUTA_LOCALE * 3600)\n', ''),
+    ("VM15", '            segna("locale", versione="locale", fino=adesso + TENUTA_LOCALE * 3600)\n', '            pass\n'),
+    ("VM15", '    if l is None:\n        print("OCCUPATO: un controllo è in corso, riprova fra poco")\n        return 1\n', ''),
+    ("VM15", '        segna("errore", motivo="installa --da: %s: %s" % (type(e).__name__, str(e)[:160]))\n', ''),
+    ("VM15", '                segna("rifiutato", versione=versione["corta"], motivo=prima.get("motivo") or "", rifiutata_il=il)\n', ''),
+    ("VM16", 'for rel in sorted(nuovi, key=lambda r: (r == "VERSIONE", r == "main.js", r)):', 'for rel in sorted(nuovi, key=lambda r: (r == "main.js", r)):'),
+    ("VM16", '            un_file_alla_volta(prima, mod)  # torna il mod di prima, intero\n', '            pass\n'),
+    ("VM16", '    except Exception as e:  # noqa: BLE001 lo stato deve dire anche il guasto che nessuno aveva previsto\n        segna("errore", motivo="%s: %s" % (type(e).__name__, str(e)[:160]))\n', '    except Exception as e:  # noqa: BLE001\n'),
+    ("VM17", '            motivo = clona()\n    else:', '            pass\n    else:'),
+    ("VM18", '    try:\n        os.replace(str(tmp), str(arrivo))\n    except OSError:\n        # Windows', '    try:\n        raise OSError("veleno")\n    except OSError:\n        # Windows'),
+    ("VM19", '<string>/usr/bin/env</string><string>python3</string>', '<string>/opt/homebrew/opt/python@3.14/bin/python3.14</string>'),
     ("VM12", '_, albero = git(["rev-parse", "HEAD:" + CARTELLA], cwd=clone)', '_, albero = git(["rev-parse", "HEAD"], cwd=clone)'),
 ]
 
