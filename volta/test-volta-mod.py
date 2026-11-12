@@ -66,6 +66,10 @@ VM39 ~/.claude e una cartella dentro un altro repository non si toccano; senza r
 VM40 le tessere di ⌘T (#5371): la copia scrive immagini/elenco.json con gli slug arrivati, solo quando
      cambia e senza file a metà; il tasto che porta ancora arturo.volta-nuova passa al comando della fonte
      (arturo.casa), un tasto della persona che la fonte non nomina resta suo
+VM41 una finestra di prova non scrive i file della vera (#5449): con HERDR_APP_HOME di serie (anche con la
+     barra finale) la cartella è ~/.cache/volta, con un'altra cartella di Herdr è <cartella>/cache/volta,
+     VOLTA_CACHE vince; cache() di volta_mod.py e di volta_microfono.py e cacheVolta() di dati.js (con
+     node, se c'è) dicono lo stesso
 """
 from __future__ import annotations
 
@@ -80,7 +84,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 35)] + ["VM37", "VM38", "VM39", "VM40"]
+CASI = ["VM%02d" % i for i in range(1, 35)] + ["VM37", "VM38", "VM39", "VM40", "VM41"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -1260,8 +1264,81 @@ def vm40(b: Banco):
         return f"tasti dopo il controllo: rc {rc}, {avuti}"
 
 
+# cacheVolta() di dati.js con un herdr finto: casa e cartella di Herdr dall'ambiente (VM41).
+HERDR_CACHE = """export const appHome = () => process.env.VM_APP;
+export const home = () => process.env.VM_CASA;
+const niente = () => null;
+export const exec = niente, readTextFile = niente, hc = niente, spaces = niente, agents = niente, run = niente,
+  notify = niente, shared = niente, setShared = niente, terminals = niente, panes = niente;
+"""
+PROVA_CACHE = """const d = await import(process.argv[1]);
+console.log(JSON.stringify([d.cacheVolta(), d.cacheVolta("volta-note")]));
+"""
+LEGGI_CACHE = """import importlib.util, sys
+for i, f in enumerate(sys.argv[1:]):
+    s = importlib.util.spec_from_file_location("m%d" % i, f)
+    m = importlib.util.module_from_spec(s)
+    s.loader.exec_module(m)
+    print(m.cache())
+"""
 
-PROVE = {"VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+
+def vm41(b: Banco):
+    casa = b.t / "casa"
+    serie = casa / ".config" / "herdr-app"
+    prova = b.t / "hzp" / "app"
+    mic = QUI.parent / "arturo" / "mods" / "arturo" / "volta_microfono.py"
+    attese = [
+        ("senza HERDR_APP_HOME", None, None, casa / ".cache" / "volta"),
+        ("HERDR_APP_HOME di serie", str(serie), None, casa / ".cache" / "volta"),
+        ("HERDR_APP_HOME di serie con la barra", str(serie) + os.sep, None, casa / ".cache" / "volta"),
+        ("finestra di prova", str(prova), None, prova / "cache" / "volta"),
+        ("VOLTA_CACHE", str(prova), str(b.t / "banco"), b.t / "banco"),
+    ]
+    for nome, app, vc, attesa in attese:
+        env = {k: v for k, v in b.env.items() if k not in ("HERDR_APP_HOME", "VOLTA_CACHE")}
+        env.update(HOME=str(casa), USERPROFILE=str(casa))
+        if app:
+            env["HERDR_APP_HOME"] = app
+        if vc:
+            env["VOLTA_CACHE"] = vc
+        r = subprocess.run([sys.executable, "-c", LEGGI_CACHE, str(b.script), str(mic)], env=env,
+                           capture_output=True, text=True, timeout=30)
+        righe = r.stdout.split()
+        if r.returncode != 0 or len(righe) != 2:
+            return f"{nome}: cache() non si legge: {(r.stderr or r.stdout).strip()[-200:]}"
+        for chi, riga in zip(("volta_mod.py", "volta_microfono.py"), righe):
+            if Path(riga) != attesa:
+                return f"{nome}: cache() di {chi} dice {riga}, attesa {attesa}"
+    node = shutil.which("node")
+    if not node:
+        return None
+    js = b.t / "js"
+    (js / "node_modules" / "herdr").mkdir(parents=True)
+    (js / "node_modules" / "herdr" / "package.json").write_text('{"name":"herdr","type":"module","main":"index.js"}', encoding="utf-8")
+    (js / "node_modules" / "herdr" / "index.js").write_text(HERDR_CACHE, encoding="utf-8")
+    (js / "package.json").write_text('{"type":"module"}', encoding="utf-8")
+    mod = QUI.parent / "arturo" / "mods" / "arturo"
+    for f in ("dati.js", "sessioni.js"):
+        shutil.copy2(str(mod / f), str(js / f))
+    windows = str(casa).replace("/", "\\") + "\\.config\\herdr-app"
+    for nome, app, attesa in (("di serie", f"{casa}/.config/herdr-app", f"{casa}/.cache"),
+                              ("di serie con la barra", f"{casa}/.config/herdr-app/", f"{casa}/.cache"),
+                              ("di serie alla Windows", windows, f"{casa}/.cache"),
+                              ("di prova", str(prova), f"{prova}/cache")):
+        env = dict(b.env, VM_APP=app, VM_CASA=str(casa))
+        r = subprocess.run([node, "--input-type=module", "-e", PROVA_CACHE, (js / "dati.js").as_uri()], env=env,
+                           capture_output=True, text=True, timeout=30, cwd=str(js))
+        if r.returncode != 0:
+            errore = [x for x in (r.stderr or r.stdout).splitlines() if "Error" in x]
+            return f"dati.js non gira: {(errore or [(r.stderr or r.stdout).strip()])[0][:200]}"
+        avuto = json.loads(r.stdout.strip().splitlines()[-1])
+        if avuto != [f"{attesa}/volta", f"{attesa}/volta-note"]:
+            return f"cacheVolta() {nome} dice {avuto}, attesa {attesa}/volta"
+    return None
+
+
+PROVE = {"VM41": vm41, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -1270,6 +1347,8 @@ VELENI = [
     ('VM40', '    if prima != testo:\n', '    if True:\n'),
     ('VM40', 'json.dumps(sorted(Path(n).stem for n in nuove)', 'json.dumps(sorted(n for n in nuove)'),
     ('VM40', 'TASTI_SPOSTATI = ("arturo.volta-nuova",)', 'TASTI_SPOSTATI = ()'),
+    ('VM41', '        return app / "cache" / "volta"\n', '        return Path.home() / ".cache" / "volta"\n'),
+    ('VM41', 'os.path.normcase(os.path.abspath(app)) != os.path.normcase(os.path.abspath(serie))', 'str(app) != str(serie)'),
     ('VM23', 'nuove = {f.name: f for f in fonte.glob("*.webp") if f.is_file()}', 'nuove = {f.name: f for f in fonte.rglob("*") if f.is_file()}'),
     ('VM23', 'if d.st_size == s.st_size and int(d.st_mtime) == int(s.st_mtime):\n                continue', 'if False:\n                continue'),
     ('VM23', '    try:\n        passo_immagini()\n        passo_genera()', '    try:\n        passo_genera()'),
