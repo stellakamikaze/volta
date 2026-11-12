@@ -103,6 +103,7 @@ export class Barra {
     else if (c === "volta-altro") this.volta.altroId(arg, cx);
     else if (c === "volta-cambia") this.volta.cambiaComando(arg, cx);
     else if (c === "volta-gesto") this.volta.gestoId(arg.verbo, arg.id, cx);
+    else if (c === "volta-sposta") this.volta.spostaId(arg.macchina, arg.id, cx);
     else if (c === "volta") this.volta.premiId(arg, cx);
   }
 
