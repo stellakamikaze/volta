@@ -1,5 +1,5 @@
 #!/bin/bash
-# Volta Celeste: installa sul Mac mini i due LaunchAgent del canale, nel dominio della sessione grafica.
+# Volta: installa sul Mac mini i due LaunchAgent del canale, nel dominio della sessione grafica.
 #
 #   volta-agente.sh            org.stellakamikaze.volta.sync   (volta-sync.sh ogni giorno alle 5:30)
 #                              org.stellakamikaze.volta.canale (la cartella del canale su 127.0.0.1:9792)

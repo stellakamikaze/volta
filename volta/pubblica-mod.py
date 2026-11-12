@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Porta la cartella arturo/ di questo repository nel repository di Arturo, come shared/volta-celeste/.
+"""Porta la cartella arturo/ di questo repository nel repository di Arturo, come shared/volta/ (shared/volta-celeste/ fino al 12/11/2026).
 
   python3 volta/pubblica-mod.py [--arturo <worktree di Arturo>] [--senza-banco]
 
@@ -27,7 +27,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 FONTE = "arturo"
-ARRIVO = "shared/volta-celeste"
+ARRIVO = "shared/volta"
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -58,7 +58,7 @@ def main(argv: list) -> int:
         (arrivo / rel).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(str(REPO / FONTE / rel), str(arrivo / rel))
         impronte[rel] = hashlib.sha256((arrivo / rel).read_bytes()).hexdigest()
-    origine = {"repository": "volta-celeste", "cartella": FONTE, "albero": git(REPO, "rev-parse", "HEAD:" + FONTE),
+    origine = {"repository": "volta", "cartella": FONTE, "albero": git(REPO, "rev-parse", "HEAD:" + FONTE),
                "file": impronte}
     (arrivo / "ORIGINE").write_text(json.dumps(origine, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print("copiati %d file in %s, tolti %d, ORIGINE %s" % (len(file), arrivo, tolti, origine["albero"][:7]))

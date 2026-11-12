@@ -5,7 +5,7 @@ set -euo pipefail
 
 app=${1:?usage: mac-sign app-or-dmg}
 if [[ $app != *.dmg && -z ${APPLE_CERTIFICATE_P12:-} && -z ${APPLE_CERTIFICATE_PASSWORD:-} ]]; then
-  # Volta Celeste: the local identity of our Macs when the keychain has it
+  # Volta: the local identity of our Macs when the keychain has it
   # (shared/herdr/firma-locale.sh in Arturo), so macOS keeps the permissions
   # across updates; VOLTA_FIRMA=adhoc forces the ad hoc signature.
   local_identity="Arturo firma locale"

@@ -1,5 +1,5 @@
 //! The app's own updates. An installed app (Linux: `~/.local/share/herdr-app`,
-//! macOS: `Volta Celeste.app`) checks `<VOLTA_RELEASES>/app/latest.json` a little
+//! macOS: `Volta.app`) checks `<VOLTA_RELEASES>/app/latest.json` a little
 //! after it opens and every hour, downloads a newer build for this
 //! machine, checks its sha256 and unpacks it next to itself (`<install>.new`).
 //! The frame then shows "Restart"; the swap happens on restart or the next
@@ -45,9 +45,13 @@ fn find_root() -> Option<PathBuf> {
 }
 
 /// The folder or bundle name inside a release tarball.
-/// Volta Celeste: the bundle's executable (scripts/package).
-const MACOS_EXE: &str = "Contents/MacOS/Volta Celeste";
-const PACKED: &str = if cfg!(target_os = "macos") { "Volta Celeste.app" } else { "herdr-app" };
+/// Volta: the bundle's executable (scripts/package).
+const MACOS_EXE: &str = "Contents/MacOS/Volta";
+const PACKED: &str = if cfg!(target_os = "macos") { "Volta.app" } else { "herdr-app" };
+/// Volta: releases before 12/11/2026 were `Volta Celeste.app`, with this executable.
+/// An install keeps its folder name until it moves, so both shapes are read.
+const MACOS_EXE_OLD: &str = "Contents/MacOS/Volta Celeste";
+const PACKED_OLD: &str = "Volta Celeste.app";
 
 fn beside(root: &Path, suffix: &str) -> PathBuf {
     let mut name = root.file_name().unwrap_or_default().to_os_string();
@@ -75,7 +79,7 @@ fn releases() -> String {
     std::env::var("HERDR_RELEASES_URL").unwrap_or_else(|_| "https://releases.herdr.dev".into())
 }
 
-/// Volta Celeste: the app comes from its own channel, the core still from Herdr's.
+/// Volta: the app comes from its own channel, the core still from Herdr's.
 /// `VOLTA_RELEASES_URL` at run time (tests), else at build time, else the Mac mini.
 const VOLTA_RELEASES: &str = match option_env!("VOLTA_RELEASES_URL") {
     Some(url) => url,
@@ -331,7 +335,7 @@ fn unpack(url: &str, sha: &str, work: &Path) -> Result<PathBuf, String> {
         return Err("the download is damaged (checksum mismatch)".into());
     }
     run(crate::spawn::command(system("tar")).arg("-xzf").arg(&tarball).arg("-C").arg(work))?;
-    let app = work.join(PACKED);
+    let app = packed_in(work);
     if cfg!(target_os = "macos") {
         // Authority is absent at -dv, even for a Developer ID release.
         let signature = Command::new("/usr/bin/codesign").arg("-dvv").arg(&app).output().map_err(|e| format!("codesign: {e}"))?;
@@ -354,7 +358,7 @@ fn prepare_macos_bundle(app: &Path, signature: &std::process::Output) -> Result<
     Ok(())
 }
 
-/// Volta Celeste: the identity its releases are signed with on our own Macs.
+/// Volta: the identity its releases are signed with on our own Macs.
 const LOCAL_AUTHORITY: &str = "Authority=Arturo firma locale";
 
 fn release_signature(success: bool, signature: &str) -> Result<bool, String> {
@@ -400,9 +404,16 @@ fn run(cmd: &mut Command) -> Result<(), String> {
     }
 }
 
+/// The app inside an unpacked release: `Volta.app`, or `Volta Celeste.app` from an older one.
+fn packed_in(work: &Path) -> PathBuf {
+    let old = work.join(PACKED_OLD);
+    if cfg!(target_os = "macos") && !work.join(PACKED).exists() && old.exists() { old } else { work.join(PACKED) }
+}
+
 fn exe_in(app: &Path) -> PathBuf {
     if cfg!(target_os = "macos") {
-        app.join(MACOS_EXE)
+        let old = app.join(MACOS_EXE_OLD);
+        if !app.join(MACOS_EXE).exists() && old.exists() { old } else { app.join(MACOS_EXE) }
     } else {
         app.join(format!("herdr-app{}", std::env::consts::EXE_SUFFIX))
     }
@@ -566,7 +577,7 @@ fn relaunch_expected(expected: Option<&str>) -> bool {
     let Some(root) = root() else { return false };
     // LaunchServices need not preserve the startup guard or an isolated home.
     let open = if cfg!(target_os = "macos") {
-        if expected.is_some() { "exec \"$1/Contents/MacOS/Volta Celeste\"" } else { "open \"$1\"" }
+        if expected.is_some() { "exec \"$2\"" } else { "open \"$1\"" }
     } else {
         "exec \"$1/herdr-app\""
     };
@@ -582,6 +593,7 @@ fn relaunch_expected(expected: Option<&str>) -> bool {
             .arg(script)
             .arg(std::process::id().to_string())
             .arg(&root)
+            .arg(exe_in(&root))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null())
@@ -719,6 +731,27 @@ mod tests {
         std::fs::remove_dir_all(work).unwrap();
     }
 
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn reads_both_bundle_names() {
+        // Volta: a release from before 12/11/2026 is `Volta Celeste.app`, a new one `Volta.app`.
+        let work = std::env::temp_dir().join(format!("volta-names-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&work);
+        let old = work.join(PACKED_OLD);
+        std::fs::create_dir_all(old.join("Contents/MacOS")).unwrap();
+        std::fs::write(old.join(MACOS_EXE_OLD), "").unwrap();
+        assert_eq!(packed_in(&work), old);
+        assert_eq!(exe_in(&old), old.join(MACOS_EXE_OLD));
+        // The new executable inside the old folder (an install updated in place) wins.
+        std::fs::write(old.join(MACOS_EXE), "").unwrap();
+        assert_eq!(exe_in(&old), old.join(MACOS_EXE));
+        let new = work.join(PACKED);
+        std::fs::create_dir_all(new.join("Contents/MacOS")).unwrap();
+        assert_eq!(packed_in(&work), new);
+        assert_eq!(exe_in(&new), new.join(MACOS_EXE));
+        std::fs::remove_dir_all(work).unwrap();
+    }
+
     #[test]
     fn signature_inspection_fails_closed() {
         let release = include_str!("../scripts/fixtures/codesign/developer-id.txt");
@@ -772,7 +805,7 @@ mod tests {
         assert_eq!(release_signature(signature.status.success(), &String::from_utf8_lossy(&signature.stderr)), Ok(true));
         run(Command::new("/usr/bin/codesign").args(["--verify", "--deep", "--strict"]).arg(&app)).unwrap();
         run(Command::new("tar").arg("-xzf").arg(signed.join("app.tar.gz")).arg("-C").arg(&reference)).unwrap();
-        for file in ["Contents/Info.plist", "Contents/MacOS/Volta Celeste", "Contents/_CodeSignature/CodeResources"] {
+        for file in ["Contents/Info.plist", MACOS_EXE, "Contents/_CodeSignature/CodeResources"] {
             assert_eq!(std::fs::read(app.join(file)).unwrap(), std::fs::read(reference.join(PACKED).join(file)).unwrap(), "{file} was modified");
         }
         for kind in ["adhoc", "unsigned"] {

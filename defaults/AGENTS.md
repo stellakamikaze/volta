@@ -907,7 +907,7 @@ Rules:
   on the root `div()`, `h_flex()` or `v_flex()`. It reports `{width, height}`
   in logical pixels after the first layout and whenever the size changes,
   even with the pointer elsewhere. It does not change `props()`.
-- Position (Volta Celeste only, check `typeof window.track_elements`): after
+- Position (Volta only, check `typeof window.track_elements`): after
   `window.track_elements(true)`, `window.elements(point?)` lists every `div`,
   `h_flex` or `v_flex` with an `.id()` drawn in the window by any mod, as
   `{id, x, y, width, height, view, own, order}` in window coordinates, clipped
