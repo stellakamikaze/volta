@@ -78,12 +78,12 @@ export class Impostazioni {
         .child(div().text_size(12).text_color(t.dim).child(tasti().impostazioni)));
   }
 }
-export const PULSA = { from: 0.35, to: 1, period: 2000 };
+export const PULSA = { from: 0.45, to: 1, period: 2000 };
 export function segno(colore, moto = null, d = 8) {
   if (!moto || !movimento()) return punto(colore, d);
   if (moto === "pulsa") return punto(colore, d).loop("opacity", PULSA);
   return div().size(d).flex_none().flex().items_center().justify_center()
-    .child(svg("mods/arturo/stella-lavora.svg").size(d + 3).flex_none().text_color(colore).spin(GIRO_MS));
+    .child(svg("mods/arturo/stella-lavora.svg").size(d + 4).flex_none().text_color(colore).spin(GIRO_MS));
 }
 
 // Un pulsante con icona e testo. `forte`: il pulsante principale della barra.
