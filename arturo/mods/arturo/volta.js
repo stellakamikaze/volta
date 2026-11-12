@@ -16,9 +16,9 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, exec, readTextFile, appHome, home, shared, setShared, watchFolder, notify, focused, terminals } from "herdr";
-import { gruppi, mostrate, ordineGiro, statoGiro, passoGiro, sessioneDi, titolo, dettaglio, clic, MODI, azioni, anteprima, nuoveInAttesa, statiCorti, menu, SOLO_MENU, CAMBIA, leggiCambio, progettiNoti, daPortare, nomeProgetto, tetti, GESTI_MAX } from "./sessioni.js";
+import { gruppi, mostrate, ordineGiro, statoGiro, passoGiro, sessioneDi, titolo, dettaglio, clic, MODI, azioni, anteprima, nuoveInAttesa, statiCorti, menu, SOLO_MENU, CAMBIA, leggiCambio, progettiNoti, daPortare, nomeProgetto, tetti, GESTI_MAX, visibili, sparite, passoCongedo, chiusa } from "./sessioni.js";
 import { ICONA, punto, colore } from "./comuni.js";
-import { config, apriSessione, mostra, azioneSessione, copiaSessione, chiudiSchede, cambiaSessione, rinominaSchede, portaNome, spostaScheda, nomiProgetti, esito, altrove, stacca } from "./dati.js";
+import { config, apriSessione, mostra, azioneSessione, copiaSessione, chiudiSchede, cambiaSessione, rinominaSchede, portaNome, spostaScheda, nomiProgetti, esito, altrove, stacca, schedeAgganciate, congedaSessione } from "./dati.js";
 import { schedeDi } from "./dati.js";
 import { apriMenuSessione } from "./menusessione.js";
 import { apriCambio } from "./cambio.js";
@@ -29,6 +29,8 @@ const OGNI = 30000;
 const OGNI_MOD = 3600000;
 // Ogni quanto si guarda se la scheda in primo piano aggancia una sessione di un'altra macchina (microfono.js).
 const OGNI_MICROFONO = 2000;
+// Ogni quanto si guarda se una scheda che agganciava una sessione è stata chiusa (⌘W, la X): il congedo.
+const OGNI_SCHEDE = 3000;
 // La sessione è già agganciata in un Terminale fuori dalla finestra: la frase del primo clic, e per
 // quanto resta sulla riga. Finché c'è, il clic dopo stacca quel Terminale e apre la scheda qui.
 const ALTROVE = "È aperta in un Terminale. Un altro clic la porta qui.";
@@ -58,7 +60,7 @@ export async function controllaMod(py) {
 // La frase della riga mentre un gesto del menu lavora, e quella che resta qualche secondo a gesto fatto.
 const LAVORO = { chiudi: "La chiudo…", duplica: "La duplico…", fork: "Copio la conversazione…", nome: "Cambio il nome…", progetto: "Cambio il progetto…" };
 const FATTO = { stop: "Fermata: un clic la riapre.", respawn: "Riavviata.", rm: "Eliminata.",
-  chiudi: "Chiusa: Apri la fa ripartire.", duplica: "Duplicata: la sessione nuova è nella sua scheda.",
+  chiudi: "Chiusa: Claude salva con /fine, poi si ferma.", duplica: "Duplicata: la sessione nuova è nella sua scheda.",
   fork: "Copiata: la copia è nella sua scheda." };
 
 async function esiste(p) {
@@ -92,6 +94,8 @@ export class Volta {
     this.mic = null;       // il ponte del microfono acceso da questa finestra (passo di microfono.js)
     this.micScript = null; // volta_microfono.py, se c'è
     this.micLavora = false;
+    this.schede = null;    // { indirizzo: sessione } al giro di prima: una che sparisce è una scheda chiusa
+    this.congedo = {};     // sessionId -> true mentre un passo del congedo lavora
     cx.spawn(async (cx) => {
       // Il Python che installa-herdr.sh ha trovato e scritto in arturo.json: su Windows può essere "python".
       const c = await config();
@@ -115,6 +119,76 @@ export class Volta {
     cx.timer.every(OGNI, (cx) => this.aggiorna(cx));
     cx.timer.every(OGNI_MOD, () => controllaMod(this.py));
     cx.timer.every(OGNI_MICROFONO, (cx) => this.microfono(cx));
+    cx.timer.every(OGNI_SCHEDE, (cx) => this.guardaSchede(cx));
+  }
+
+  // Le sessioni in congedo (shared, così restano anche se il mod si ricarica): { sessionId: c }.
+  congedi() {
+    return shared("arturo.volta.congedi") ?? {};
+  }
+
+  // L'elenco come lo vede chi usa la finestra: senza chiuse e senza sessioni in congedo.
+  vis() {
+    return visibili(this.dati, this.congedi());
+  }
+
+  // Una scheda che agganciava una sessione e non c'è più, chiusa da chi usa la finestra (⌘W, la X,
+  // un'uscita della shell): la sessione va in congedo. Il primo giro dopo l'apertura solo guarda.
+  guardaSchede(cx) {
+    if (!this.dati) return;
+    const adesso = schedeAgganciate(this.dati.sessioni);
+    const via = sparite(this.schede, adesso, shared("arturo.volta.tolti") ?? {});
+    this.schede = adesso;
+    for (const c of via) this.congeda(c, cx);
+    if (Object.keys(this.congedi()).length) this.passiCongedo(cx);
+  }
+
+  // Mette una sessione in congedo: /fine, poi claude stop (decisione di Federico, 12/11/2026). Se lavora
+  // aspetta che finisca il turno. Una sessione già chiusa non ha niente da salvare.
+  congeda(c, cx) {
+    const s = (this.dati?.sessioni ?? []).find((x) => x.sessionId === c.sessionId);
+    if (!s || s.tipo !== "background" || chiusa(s) || this.congedi()[c.sessionId]) return;
+    const ora = Date.now();
+    setShared("arturo.volta.congedi", { ...this.congedi(), [c.sessionId]: { sessionId: s.sessionId, id: s.id, host: s.host, macchina: s.macchina,
+      cartella: s.cartella ?? null, titolo: titolo(s), fase: "attende", da: ora, dal: ora } });
+    if (this.menu === s.sessionId) this.menu = null;
+    cx.notify();
+    this.passiCongedo(cx);
+  }
+
+  // Un passo per ogni sessione in congedo, dallo stato dell'ultima lettura (passoCongedo di sessioni.js).
+  passiCongedo(cx) {
+    const tutti = this.congedi();
+    for (const c of Object.values(tutti)) {
+      if (this.congedo[c.sessionId]) continue;
+      const s = (this.dati?.sessioni ?? []).find((x) => x.sessionId === c.sessionId || (c.id && x.id === c.id));
+      const p = passoCongedo(c, s, Date.now());
+      if (p.avviso) notify({ title: `${c.titolo ?? "Sessione"}: chiusa`, body: p.avviso, level: "warning" });
+      if (p.fai === "attendi") continue;
+      const scrivi = (cambio) => {
+        const ora = this.congedi();
+        if (!ora[c.sessionId]) return;
+        if (cambio === null) { const { [c.sessionId]: _, ...resto } = ora; setShared("arturo.volta.congedi", resto); }
+        else setShared("arturo.volta.congedi", { ...ora, [c.sessionId]: { ...ora[c.sessionId], ...cambio } });
+      };
+      if (p.fai === "togli") { scrivi(null); continue; }
+      this.congedo[c.sessionId] = true;
+      cx.spawn(async (cx) => {
+        let r;
+        try {
+          r = p.fai === "fine" ? await congedaSessione({ ...c, id: s?.id ?? c.id }) : await azioneSessione({ ...s, ...c, id: s?.id ?? c.id }, "stop");
+        } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 120) }; }
+        delete this.congedo[c.sessionId];
+        if (r?.errore && p.fai === "fine") {
+          // la ripresa con /fine non parte: la sessione si ferma comunque, e lo si dice
+          notify({ title: `${c.titolo ?? "Sessione"}: chiusa senza /fine`, body: r.errore, level: "warning" });
+          await azioneSessione({ ...s, ...c, id: s?.id ?? c.id }, "stop").catch(() => null);
+          scrivi({ fase: "ferma", dal: Date.now() });
+        } else scrivi({ fase: p.fase ?? c.fase, dal: Date.now() });
+        this.aggiorna(cx);
+        cx.notify();
+      });
+    }
   }
 
   // Il ponte del microfono: acceso finché la scheda in primo piano aggancia una sessione di un'altra
@@ -188,6 +262,7 @@ export class Volta {
       setShared("arturo.volta.errore", this.errore ?? null);
       await this.leggi();
       this.inCorso = false;
+      this.passiCongedo(cx);
       cx.notify();
     });
   }
@@ -291,7 +366,7 @@ export class Volta {
     const sessioni = this.dati?.sessioni ?? [];
     // Una ferma entra nel giro solo se ha una scheda qui: aggancio (schedeDi) o shell della scheda stessa.
     const conScheda = new Set(sessioni.filter((s) => (s.questa && s.terminale) || schedeDi(s).length).map((s) => s.sessionId));
-    const st = statoGiro(this.giroSt, ordineGiro(gruppi(this.dati, this.modo()), this.aperti, conScheda), Date.now());
+    const st = statoGiro(this.giroSt, ordineGiro(gruppi(this.vis(), this.modo()), this.aperti, conScheda), Date.now());
     const f = focused();
     const scheda = f?.terminal ? terminals().find((x) => x.address === f.terminal) : null;
     const id = passoGiro(st.ids, st.ultimo ?? sessioneDi(scheda, sessioni)?.sessionId ?? null, verso);
@@ -319,7 +394,7 @@ export class Volta {
 
   // Una sessione ferma sta dietro "N ferme": il comando che ne apre i gesti apre anche il suo gruppo.
   scopri(s) {
-    const g = gruppi(this.dati, this.modo()).find((x) => x.sessioni.some((y) => y.sessionId === s.sessionId));
+    const g = gruppi(this.vis(), this.modo()).find((x) => x.sessioni.some((y) => y.sessionId === s.sessionId));
     if (g && s.stato === "ferma") this.aperti[g.chiave] = true;
   }
 
@@ -389,10 +464,11 @@ export class Volta {
     });
   }
 
-  // Chiudi: via la scheda, poi claude stop. La conversazione resta, e Apri la fa ripartire.
-  async chiudi(s) {
+  // Chiudi del menu: via la scheda, poi il congedo (/fine e claude stop), come ⌘W sulla scheda.
+  async chiudi(s, cx) {
     chiudiSchede(s);
-    return azioneSessione(s, "stop");
+    this.congeda(s, cx);
+    return { ok: true };
   }
 
   // Un gesto di "Altro" o del menu: l'anteprima resta sotto la riga, gli altri rileggono l'elenco.
@@ -411,7 +487,7 @@ export class Volta {
     cx.spawn(async (cx) => {
       let r;
       try {
-        r = a.verbo === "chiudi" ? await this.chiudi(s)
+        r = a.verbo === "chiudi" ? await this.chiudi(s, cx)
           : a.verbo === "duplica" || a.verbo === "fork" ? await copiaSessione(s, a.verbo)
           : await azioneSessione(s, a.verbo);
       } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 120) }; }
@@ -563,8 +639,8 @@ export class Volta {
     const t = theme();
     const chiusa = shared("arturo.volta.chiusa") === true;
     const modo = this.modo();
-    const lista = gruppi(this.dati, modo);
-    const tot = (this.dati?.sessioni ?? []).length;
+    const lista = gruppi(this.vis(), modo);
+    const tot = (this.vis()?.sessioni ?? []).length;
     const testa = h_flex().px(18).pb(4).gap(8).items_center()
       .child(h_flex().id("volta-testa").flex_1().gap(6).items_center().cursor_pointer()
         .on_click(() => setShared("arturo.volta.chiusa", !chiusa))
