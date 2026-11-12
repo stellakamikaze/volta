@@ -294,7 +294,7 @@ export class Volta {
     const id = passoGiro(st.ids, st.ultimo ?? sessioneDi(scheda, sessioni)?.sessionId ?? null, verso);
     this.giroSt = { ...st, ultimo: id };
     const s = id ? sessioni.find((x) => x.sessionId === id) : null;
-    if (s) this.premi(s, cx);
+    if (s) { this.scopri(s); this.premi(s, cx); }
     else notify({ title: "Nessuna sessione da aprire", body: "L'elenco non ha sessioni che un tasto può mostrare.", level: "info", timeout: 3000 });
   }
 
