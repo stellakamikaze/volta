@@ -116,7 +116,7 @@ export class Barra {
         // Per la testata e il pannello Da fare: il nome per la fonte, il titolo e la riga di ogni progetto.
         const mappa = {};
         for (const p of progetti(this.vista, this.extra())) {
-          mappa[p.chiave] = { nome: p.nome ?? p.chiave, titolo: p.titolo, riga: p.calcolato ? "" : (p.riga ?? "") };
+          mappa[p.chiave] = { chiave: p.chiave, nome: p.nome ?? p.chiave, titolo: p.titolo, riga: p.calcolato ? "" : (p.riga ?? "") };
           // Uno spazio aperto col nome alternativo trova lo stesso progetto.
           for (const a of p.alias ?? []) if (!(a in mappa)) mappa[a] = mappa[p.chiave];
         }
