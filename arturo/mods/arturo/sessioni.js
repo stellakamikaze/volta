@@ -143,7 +143,7 @@ export function visibili(dati, congedi = {}) {
 // Cambia progetto, Stacca) negli ultimi TOLTI_MS. `prima` e `adesso`: { indirizzo: sessione }.
 export const TOLTI_MS = 60000;
 export function sparite(prima, adesso, tolti = {}, ora = Date.now()) {
-  if (!prima) return [];
+  if (prima == null) return [];  // il primo giro dopo l'apertura solo guarda
   const viste = new Set();
   const out = [];
   for (const [ind, s] of Object.entries(prima)) {
