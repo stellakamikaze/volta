@@ -53,7 +53,8 @@ export async function controllaMod(py) {
     const r = await exec(py, [script, "stato"], { timeout: 20000 });
     const d = JSON.parse((r.stdout || "").trim().split("\n").pop() || "{}");
     if (d.sorgente) setShared("arturo.mod", { corta: d.installato?.corta ?? null, installato: d.installato?.installato ?? null,
-      esito: d.esito ?? null, giu_da: d.giu_da ?? null, motivo: d.motivo ?? null, modo: d.modo ?? null });
+      esito: d.esito ?? null, giu_da: d.giu_da ?? null, motivo: d.motivo ?? null, modo: d.modo ?? null,
+      programmi: d.programmi ?? null });
   } catch { /* resta l'ultimo stato letto */ }
   controlloMod = false;
 }

@@ -42,6 +42,17 @@ VM24 un WebP cambiato arriva (anche con la stessa dimensione), uno tolto dalla f
 VM25 senza fonte, o con la fonte vuota, le immagini di prima restano; una copia che non riesce va nello
      stato ma non ferma l'aggiornamento del mod, e `immagini` da solo esce 1
 VM26 installa --da porta anche le immagini, e `stato` dice l'esito della copia
+VM27 core, plugin e app si aggiornano solo quando lancia il sistema (controlla --sistema, o il LaunchAgent):
+     dal mod niente hc, niente plugin, niente programmi-stato.json
+VM28 core: hc update --version <ultima> --json solo verso una versione più nuova del core che gira, mai
+     --force; un core di Homebrew resta suo; un secondo giro entro 6 ore non chiama hc
+VM29 plugin: aggiornamenti.py applica del plugin installato, con ARTURO_ATTESA_MAX=0; una possibile
+     compromissione resta compromessa e non si riprova per 24 ore; senza plugin non parte niente
+VM30 app: herdr-app do app.update solo fra le 2 e le 6, a computer fermo da 30 minuti e con una versione
+     scaricata (la ricevuta accanto al pacchetto); altrimenti resta l'esito di prima con il motivo dell'attesa
+VM31 la prima volta Volta Celeste.app diventa Volta.app: pacchetto dal canale con sha256, firma e versione
+     controllati, collegamento herdr-app spostato, il vecchio in volta-prima-<v>; uno sha diverso, una
+     firma rifiutata o un Volta.app già presente non toccano niente
 """
 from __future__ import annotations
 
@@ -56,7 +67,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 27)]
+CASI = ["VM%02d" % i for i in range(1, 32)]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -774,7 +785,198 @@ def vm26(b: Banco):
         return f"stato non dice le immagini: {d.get('immagini')}"
 
 
-PROVE = {"VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+
+# --- VM27-VM31: core, plugin e app (passo 5, #5370) ---
+
+HC_FINTO = r"""import json, os, sys
+with open(os.environ["VM_HC_LOG"], "a", encoding="utf-8") as fh:
+    fh.write(" ".join(sys.argv[1:]) + "\n")
+if sys.argv[1:3] == ["server", "status"]:
+    print(json.dumps({"version": os.environ.get("VM_HC_GIRA", "0.1.18"), "installed_by": os.environ.get("VM_HC_DA") or None}))
+"""
+
+AGG_FINTO = r"""import os, sys
+with open(os.environ["VM_PL_LOG"], "a", encoding="utf-8") as fh:
+    fh.write(" ".join(sys.argv[1:]) + " attesa=" + os.environ.get("ARTURO_ATTESA_MAX", "-") + "\n")
+esito = os.environ.get("VM_PL_ESITO", "")
+if esito == "compromesso":
+    print("POSSIBILE COMPROMISSIONE: il tag non è firmato (prova). Non applico.")
+    sys.exit(1)
+if esito == "applicato":
+    print("APPLICATO: v0.2.12. Riavvia Claude Code per usarlo.")
+sys.exit(0)
+"""
+
+APP_FINTA = r"""import os, sys
+with open(os.environ["VM_APP_LOG"], "a", encoding="utf-8") as fh:
+    fh.write(" ".join(sys.argv[1:]) + "\n")
+if sys.argv[1:2] == ["status"]:
+    sys.exit(0 if os.environ.get("VM_APERTA") else 1)
+sys.exit(0)
+"""
+
+
+def programmi_banco(b: Banco) -> dict:
+    """hc, plugin e herdr-app finti accanto al banco, e le variabili che li indicano."""
+    t = b.t
+    (t / "hc.py").write_text(HC_FINTO, encoding="utf-8")
+    (t / "app.py").write_text(APP_FINTA, encoding="utf-8")
+    plugin = t / "plugin" / "0.2.11" / "bin"
+    plugin.mkdir(parents=True)
+    (plugin / "aggiornamenti.py").write_text(AGG_FINTO, encoding="utf-8")
+    (t / "installed_plugins.json").write_text(json.dumps({"plugins": {"arturo@arturo": [
+        {"installPath": str(plugin.parent), "version": "0.2.11"}]}}), encoding="utf-8")
+    (t / "rel" / "core").mkdir(parents=True)
+    (t / "rel" / "core" / "latest.json").write_text('{"version": "0.1.20", "generation": 1}', encoding="utf-8")
+    (t / "home").mkdir()
+    return {"VOLTA_HC": json.dumps([sys.executable, str(t / "hc.py")]), "VM_HC_LOG": str(t / "hc.log"),
+            "VOLTA_PLUGINS": str(t / "installed_plugins.json"), "VM_PL_LOG": str(t / "pl.log"),
+            "HERDR_RELEASES_URL": (t / "rel").as_uri(), "VM_APP_LOG": str(t / "app.log"),
+            "VOLTA_APP_PACCHETTO": str(t / "nessuna" / "Volta.app"), "VOLTA_ORA": "14", "HOME": str(t / "home")}
+
+
+def righe(f: Path) -> list:
+    return f.read_text(encoding="utf-8").splitlines() if f.exists() else []
+
+
+def vm27(b: Banco):
+    env = programmi_banco(b)
+    rc, out = b.lancia("controlla", **env)
+    if rc != 0 or righe(b.t / "hc.log") or righe(b.t / "pl.log") or (b.cache / "programmi-stato.json").exists():
+        return f"dal mod sono partiti i programmi: rc {rc}, hc {righe(b.t / 'hc.log')}, plugin {righe(b.t / 'pl.log')}"
+    rc, out = b.lancia("controlla", "--sistema", **env)
+    if rc != 0 or not righe(b.t / "hc.log") or not righe(b.t / "pl.log") or "CORE: aggiornato" not in out:
+        return f"dal sistema i programmi non sono partiti: rc {rc}, {out}"
+    rc, out = b.lancia("controlla", **dict(env, XPC_SERVICE_NAME="org.stellakamikaze.volta.mod"))
+    if "CORE:" not in out:
+        return f"dal LaunchAgent (XPC_SERVICE_NAME) il giro non c'è: {out}"
+
+
+def vm28(b: Banco):
+    env = programmi_banco(b)
+    rc, out = b.lancia("programmi", "--subito", **env)
+    log = righe(b.t / "hc.log")
+    if "update --version 0.1.20 --json" not in log or any("--force" in x or "stop" in x for x in log):
+        return f"core 0.1.18 con 0.1.20 sul canale: hc chiamato con {log}"
+    st = json.loads(out)
+    if st["core"].get("esito") != "aggiornato":
+        return f"esito del core {st['core']}"
+    (b.t / "hc.log").unlink()
+    b.lancia("programmi", **env)
+    if righe(b.t / "hc.log"):
+        return f"un secondo giro entro 6 ore ha chiamato hc: {righe(b.t / 'hc.log')}"
+    for gira, da, atteso in (("0.1.20", "", "allineato"), ("0.1.21", "", "allineato"), ("0.1.18", "homebrew", "gestito")):
+        (b.t / "hc.log").unlink(missing_ok=True)
+        rc, out = b.lancia("programmi", "--subito", **dict(env, VM_HC_GIRA=gira, VM_HC_DA=da))
+        if any(x.startswith("update") for x in righe(b.t / "hc.log")) or json.loads(out)["core"].get("esito") != atteso:
+            return f"core {gira} {da or ''}: {righe(b.t / 'hc.log')}, {json.loads(out)['core']}"
+
+
+def vm29(b: Banco):
+    env = programmi_banco(b)
+    rc, out = b.lancia("programmi", "--subito", **dict(env, VM_PL_ESITO="applicato"))
+    if righe(b.t / "pl.log") != ["applica attesa=0"] or json.loads(out)["plugin"].get("esito") != "aggiornato":
+        return f"plugin: chiamato con {righe(b.t / 'pl.log')}, esito {json.loads(out)['plugin']}"
+    rc, out = b.lancia("programmi", "--subito", **dict(env, VM_PL_ESITO="compromesso"))
+    if json.loads(out)["plugin"].get("esito") != "compromesso":
+        return f"compromissione non vista: {json.loads(out)['plugin']}"
+    (b.t / "pl.log").unlink()
+    rc, out = b.lancia("programmi", "--subito", **env)
+    if righe(b.t / "pl.log") or json.loads(out)["plugin"].get("esito") != "compromesso":
+        return f"dopo una compromissione il plugin si è riprovato subito: {righe(b.t / 'pl.log')}"
+    stato = json.loads(b.lancia("stato", **env)[1])
+    if stato.get("programmi", {}).get("plugin", {}).get("esito") != "compromesso":
+        return f"stato senza il plugin compromesso: {stato.get('programmi')}"
+    (b.t / "installed_plugins.json").write_text("{}", encoding="utf-8")
+    (b.cache / "programmi-stato.json").unlink()
+    rc, out = b.lancia("programmi", "--subito", **env)
+    if righe(b.t / "pl.log") or json.loads(out)["plugin"].get("esito") != "assente":
+        return f"senza plugin: {righe(b.t / 'pl.log')}, {json.loads(out)['plugin']}"
+
+
+def vm30(b: Banco):
+    env = programmi_banco(b)
+    pacchetto = b.t / "Applications" / "Volta.app"
+    (pacchetto / "Contents" / "MacOS").mkdir(parents=True)
+    exe = pacchetto / "Contents" / "MacOS" / "Volta"
+    exe.write_text("#!/bin/sh\necho herdr-app 0.1.16\n", encoding="utf-8")
+    exe.chmod(0o755)
+    (b.t / "Applications" / "Volta.app.new.json.noindex").write_text('{"version": "0.1.17"}', encoding="utf-8")
+    env.update(VOLTA_APP_PACCHETTO=str(pacchetto), VOLTA_HERDR_APP=json.dumps([sys.executable, str(b.t / "app.py")]),
+               VM_APERTA="1")
+    def update() -> bool:
+        return "do app.update" in righe(b.t / "app.log")
+    for ora, fermo in (("14", "7200"), ("3", "60"), ("6", "7200"), ("1", "7200")):
+        rc, out = b.lancia("programmi", **dict(env, VOLTA_ORA=ora, VOLTA_FERMO=fermo))
+        if update():
+            return f"app.update alle {ora} con {fermo} s di riposo"
+    if not json.loads(out)["app"].get("attesa"):
+        return f"fuori fascia l'esito non dice l'attesa: {json.loads(out)['app']}"
+    rc, out = b.lancia("programmi", **dict(env, VOLTA_ORA="3", VOLTA_FERMO="7200"))
+    if not update() or json.loads(out)["app"].get("esito") != "riavviata":
+        return f"alle 3 a computer fermo e con 0.1.17 pronta: {righe(b.t / 'app.log')}, {json.loads(out)['app']}"
+    (b.t / "app.log").unlink()
+    (b.t / "Applications" / "Volta.app.new.json.noindex").unlink()
+    rc, out = b.lancia("programmi", **dict(env, VOLTA_ORA="3", VOLTA_FERMO="7200"))
+    if update() or json.loads(out)["app"].get("esito") != "allineato":
+        return f"senza versione scaricata: {righe(b.t / 'app.log')}, {json.loads(out)['app']}"
+
+
+def canale_app(b: Banco, versione: str, sha_rotto: bool = False) -> str:
+    import hashlib
+    import tarfile
+    lavoro = b.t / "pacco"
+    exe = lavoro / "Volta.app" / "Contents" / "MacOS" / "Volta"
+    exe.parent.mkdir(parents=True, exist_ok=True)
+    exe.write_text("#!/bin/sh\necho herdr-app %s\n" % versione, encoding="utf-8")
+    exe.chmod(0o755)
+    cartella = b.t / "canale" / "app" / versione
+    cartella.mkdir(parents=True, exist_ok=True)
+    tgz = cartella / "herdr-app-macos-aarch64.tar.gz"
+    with tarfile.open(tgz, "w:gz") as t:
+        t.add(str(lavoro / "Volta.app"), arcname="Volta.app")
+    sha = hashlib.sha256(tgz.read_bytes()).hexdigest()
+    (b.t / "canale" / "app" / "latest.json").write_text(json.dumps({"version": versione, "targets": {"macos-aarch64": {
+        "url": tgz.as_uri(), "sha256": ("0" * 64) if sha_rotto else sha}}}), encoding="utf-8")
+    return (b.t / "canale").as_uri()
+
+
+def vm31(b: Banco):
+    env = programmi_banco(b)
+    app = b.t / "Applications"
+    vecchio = app / "Volta Celeste.app"
+    (vecchio / "Contents" / "MacOS").mkdir(parents=True)
+    exe = vecchio / "Contents" / "MacOS" / "Volta Celeste"
+    exe.write_text("#!/bin/sh\necho herdr-app 0.1.15\n", encoding="utf-8")
+    exe.chmod(0o755)
+    bin_ = b.t / "home" / ".local" / "bin"
+    bin_.mkdir(parents=True)
+    os.symlink(str(exe), str(bin_ / "herdr-app"))
+    env.update(VOLTA_APP_PACCHETTO=str(vecchio), VOLTA_HERDR_APP=json.dumps([sys.executable, str(b.t / "app.py")]),
+               VOLTA_ORA="3", VOLTA_FERMO="7200", VOLTA_NO_APRI="1")
+    for rotto, firma, prima in ((True, "ok", False), (False, "no", False), (False, "ok", True)):
+        if prima:
+            (app / "Volta.app").mkdir()
+        rc, out = b.lancia("programmi", **dict(env, VOLTA_RELEASES_URL=canale_app(b, "0.1.16", rotto), VOLTA_FIRMA_FINTA=firma))
+        if not vecchio.is_dir() or (app / "Volta.app" / "Contents").exists() or json.loads(out)["app"].get("esito") != "errore":
+            return f"sha rotto {rotto}, firma {firma}, Volta.app già lì {prima}: {json.loads(out)['app']}"
+        if os.path.realpath(str(bin_ / "herdr-app")) != str(exe.resolve()):
+            return "il collegamento herdr-app si è spostato su un pacchetto rifiutato"
+        if prima:
+            (app / "Volta.app").rmdir()
+    rc, out = b.lancia("programmi", **dict(env, VOLTA_RELEASES_URL=canale_app(b, "0.1.16"), VOLTA_FIRMA_FINTA="ok"))
+    nuovo = app / "Volta.app" / "Contents" / "MacOS" / "Volta"
+    if json.loads(out)["app"].get("esito") != "spostato" or not nuovo.is_file() or vecchio.exists():
+        return f"primo spostamento: {json.loads(out)['app']}, {sorted(x.name for x in app.iterdir())}"
+    if os.path.realpath(str(bin_ / "herdr-app")) != str(nuovo.resolve()):
+        return f"herdr-app porta a {os.path.realpath(str(bin_ / 'herdr-app'))}"
+    if not (app / "volta-prima-0.1.15" / "Volta Celeste.app").is_dir():
+        return f"il pacchetto vecchio non sta in volta-prima-0.1.15: {sorted(x.name for x in app.iterdir())}"
+    if any(x.name.endswith(".scarico.noindex") for x in app.iterdir()):
+        return "la cartella di lavoro dello scarico è rimasta"
+
+
+PROVE = {"VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -845,6 +1047,19 @@ VELENI = [
     ("VM18", '    try:\n        os.replace(str(tmp), str(arrivo))\n    except OSError:\n        # Windows', '    try:\n        raise OSError("veleno")\n    except OSError:\n        # Windows'),
     ("VM19", '<string>/usr/bin/env</string><string>python3</string>', '<string>/opt/homebrew/opt/python@3.14/bin/python3.14</string>'),
     ("VM12", '_, albero = git(["rev-parse", "HEAD:" + CARTELLA], cwd=clone)', '_, albero = git(["rev-parse", "HEAD"], cwd=clone)'),
+    ("VM27", '    return os.environ.get("XPC_SERVICE_NAME") == ETICHETTA or "--sistema" in argv', '    return True'),
+    ("VM28", '    if not ultima or not piu_nuova(ultima, gira):', '    if not ultima:'),
+    ("VM28", '        if forza or adesso - float(stato.get("giro") or 0) >= OGNI_PROGRAMMI:', '        if True:'),
+    ("VM28", '    if s.get("installed_by"):', '    if False:'),
+    ("VM29", 'env=dict(os.environ, ARTURO_ATTESA_MAX="0")', 'env=None'),
+    ("VM29", '    if prima.get("esito") == "compromesso" and time.time() - float(prima.get("il") or 0) < RIPROVA_RIFIUTATA * 3600:', '    if False:'),
+    ("VM30", '    if not FASCIA_APP[0] <= ora < FASCIA_APP[1]:', '    if False:'),
+    ("VM30", '    if fermo_da() < FERMO_APP:', '    if False:'),
+    ("VM30", '    if not pronta:\n', '    if False:\n'),
+    ("VM31", '        if hashlib.sha256(pacco.read_bytes()).hexdigest() != sha.lower():', '        if False:'),
+    ("VM31", '        if motivo:\n            return {"esito": "errore", "motivo": motivo}', '        if False:\n            return {"esito": "errore", "motivo": motivo}'),
+    ("VM31", '    if nuovo.exists():\n', '    if False:\n'),
+    ("VM31", '            os.replace(str(tmp), str(collegamento))', '            pass'),
 ]
 
 
