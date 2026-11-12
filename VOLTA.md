@@ -34,8 +34,16 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   poi torna quello del repository.
 - Pubblicare: salva in `arturo/`, lancia `python3 volta/pubblica-mod.py` (riscrive la copia nel repository
   di Arturo con `ORIGINE` e lancia il suo banco), poi push qui e commit e push della copia là.
-- Banchi: `python3 volta/test-volta-mod.py` (e `--avvelena`) qui; `tests/test_herdr_2026_11_08.py` nel
-  repository di Arturo, sulla copia.
+- Banchi qui: `python3 volta/test-volta-mod.py` e `python3 volta/test-volta-note.py` (tutti e due anche con
+  `--avvelena`), `python3 volta/test-volta-microfono.py`, `bash volta/test-volta-sync.sh`. Nel repository di
+  Arturo, sulla copia: `tests/test_herdr_2026_11_08.py` (HZ97 prova che `volta_note.py` parte accanto a
+  `volta_sonda.py` e che `volta.js` lo lancia).
+- Le note sulla finestra fra le macchine (12/11/2026): dopo ogni giro dell'elenco `volta.js` lancia
+  `arturo/mods/arturo/volta_note.py sincronizza`. Per ogni macchina di `hc machine ls` legge le note di là,
+  scarica le mancanti, porta di là quelle di qui e sulle comuni scrive l'unione (`unisci`: filo unito,
+  stato più avanti, niente orologi), ogni scrittura solo se il file è ancora quello letto. Prende `hc()`,
+  `macchine()` e le altre funzioni da `volta_sonda.py`. L'esito sta in `~/.cache/volta-note/stato.json`,
+  fuori da `~/.cache/volta` che la finestra guarda. Le note non si cancellano: una cartella tolta torna.
 - Il microfono (11/11/2026): Claude Code registra la dettatura dall'ingresso audio predefinito della
   macchina dove gira la sessione. `arturo/mods/arturo/volta_microfono.py` porta là il microfono di
   questa macchina: ffmpeg lo cattura, ssh lo manda, il ricevitore lo suona in BlackHole 2ch e per la
