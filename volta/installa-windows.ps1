@@ -1,5 +1,5 @@
-# Volta Celeste su Windows: costruisce questo checkout e lo installa accanto a Herdr.
-# Cartella: %LOCALAPPDATA%\Programs\volta-celeste. Voce "Volta Celeste" nel menu Start.
+# Volta su Windows: costruisce questo checkout e lo installa accanto a Herdr.
+# Cartella: %LOCALAPPDATA%\Programs\volta-celeste (nome di prima del 12/11, resta). Voce "Volta" nel menu Start.
 # Non tocca Herdr in Programs\herdr-app né il PATH: config, core e mod restano quelli di Herdr.
 $ErrorActionPreference = "Stop"
 if ($env:OS -ne "Windows_NT") { throw "Questo installatore vuole Windows." }
@@ -23,11 +23,14 @@ try {
     Pop-Location
 }
 
-$menu = Join-Path ([Environment]::GetFolderPath("Programs")) "Volta Celeste.lnk"
+$programmi = [Environment]::GetFolderPath("Programs")
+# La voce di prima del 12/11/2026 si chiamava "Volta Celeste": la tolgo, così nel menu ce n'è una sola.
+Remove-Item -LiteralPath (Join-Path $programmi "Volta Celeste.lnk") -ErrorAction SilentlyContinue
+$menu = Join-Path $programmi "Volta.lnk"
 $link = (New-Object -ComObject WScript.Shell).CreateShortcut($menu)
 $link.TargetPath = Join-Path $dir "herdr-app.exe"
 $link.WorkingDirectory = $env:USERPROFILE
 $link.IconLocation = Join-Path $dir "volta-celeste.ico"
 $link.Description = "La finestra di Arturo: le sessioni di tutte le macchine"
 $link.Save()
-Write-Host "Volta Celeste installata in $dir"
+Write-Host "Volta installata in $dir"

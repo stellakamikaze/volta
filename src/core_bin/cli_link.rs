@@ -4,8 +4,13 @@ use std::io;
 use std::path::Path;
 
 fn herdr_bundle(exe: &Path) -> bool {
-    // Volta Celeste: its own bundle owns the CLI link too, and takes it over from Herdr's.
-    exe.is_absolute() && (exe.ends_with("Herdr.app/Contents/MacOS/Herdr") || exe.ends_with("Volta Celeste.app/Contents/MacOS/Volta Celeste"))
+    // Volta: its own bundle owns the CLI link too, and takes it over from Herdr's. Before 12/11/2026
+    // the bundle was `Volta Celeste.app`; an install updated in place keeps that folder with the new executable.
+    exe.is_absolute()
+        && (exe.ends_with("Herdr.app/Contents/MacOS/Herdr")
+            || exe.ends_with("Volta.app/Contents/MacOS/Volta")
+            || exe.ends_with("Volta Celeste.app/Contents/MacOS/Volta Celeste")
+            || exe.ends_with("Volta Celeste.app/Contents/MacOS/Volta"))
 }
 
 fn installed_bundle(exe: &Path) -> bool {
@@ -108,10 +113,14 @@ mod tests {
         std::fs::create_dir_all(home.join(".local/bin")).unwrap();
         let link = home.join(".local/bin/herdr-app");
         symlink(home.join("Applications/Herdr.app/Contents/MacOS/Herdr"), &link).unwrap();
-        let volta = home.join("Applications/Volta Celeste.app/Contents/MacOS/Volta Celeste");
-        ensure(&home, &volta).unwrap();
-        assert_eq!(std::fs::read_link(&link).unwrap(), volta);
+        let celeste = home.join("Applications/Volta Celeste.app/Contents/MacOS/Volta Celeste");
+        ensure(&home, &celeste).unwrap();
+        assert_eq!(std::fs::read_link(&link).unwrap(), celeste);
         ensure(&home, Path::new("/Applications/Volta Celeste.app/Contents/MacOS/Herdr")).unwrap();
+        assert_eq!(std::fs::read_link(&link).unwrap(), celeste);
+        // The renamed bundle takes the link over from the old one.
+        let volta = home.join("Applications/Volta.app/Contents/MacOS/Volta");
+        ensure(&home, &volta).unwrap();
         assert_eq!(std::fs::read_link(&link).unwrap(), volta);
         std::fs::remove_dir_all(home).unwrap();
     }
