@@ -166,7 +166,8 @@ export function progetti(vista, extra = {}) {
   for (const m of memoria ?? []) {
     if (!m?.slug) continue;
     const v = per.get(m.slug);
-    if (v) { v.alias = m.alias ?? []; v.data = m.data || ""; continue; }
+    // il titolo della memoria (scheda del progetto, poi fonte) vince sul nome ricavato dallo slug
+    if (v) { v.alias = m.alias ?? []; v.data = m.data || ""; if (m.titolo) v.titolo = m.titolo; continue; }
     const noto = Boolean(m.handoff || m.riga || m.titolo);
     per.set(m.slug, { chiave: m.slug, nome: m.cartella ? m.nome : m.slug, titolo: m.titolo || bello(m.nome || m.slug),
       categoria: m.categoria || (noto || !conCategorie ? "" : "Altre cartelle"), riga: m.riga ?? "", calcolato: !m.riga,
