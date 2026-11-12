@@ -23,7 +23,8 @@ import { impostaProgetti, gruppi, mostrate, inAttesa, daCongedare, restanti, reg
 import { entrate, motoRiga, ritardo, fase, ENTRA, ESCE, SCALA_MAX, occupanti } from "./sessioni.js";
 import { ICONA, punto, colore, segno, motoDi, movimento } from "./comuni.js";
 import { config, apri as apriProgetto, slug, apriSessione, mostra, azioneSessione, copiaSessione, chiudiSchede, cambiaSessione, rinominaSchede, portaNome, spostaScheda, nomiProgetti, esito, altrove, stacca, schedeAgganciate, congedaSessione } from "./dati.js";
-import { schedeDi, cacheVolta } from "./dati.js";
+import { schedeDi, cacheVolta, spostaSessione, nomeMacchina } from "./dati.js";
+import { nonSiSposta } from "./sposta.js";
 import { apriMenuSessione } from "./menusessione.js";
 import { apriCambio } from "./cambio.js";
 import { bersaglio, passo, rigaMicrofono } from "./microfono.js";
@@ -152,6 +153,7 @@ export class Volta {
     cx.timer.every(OGNI_FUOCO, (cx) => {
       const k = focused()?.terminal ?? null;
       if (k !== this.fuoco) { this.fuoco = k; cx.notify(); }
+      this.davanti(k);
     });
     cx.timer.every(OGNI_AUTO, (cx) => this.congedaFerme(cx));
   }
@@ -528,6 +530,43 @@ export class Volta {
     else notify({ title: "Nessuna sessione da aprire", body: "L'elenco non ha sessioni che un tasto può mostrare.", level: "info", timeout: 3000 });
   }
 
+  // La sessione della scheda in primo piano, per "Sposta su" della testata (testata.js e sposta.js, che
+  // sono altre copie del mod): shared arturo.volta.davanti, null se la scheda non mostra una sessione.
+  davanti(indirizzo) {
+    const t = indirizzo ? terminals().find((x) => x.address === indirizzo) ?? { address: indirizzo } : null;
+    const s = sessioneDavanti(t, this.dati?.sessioni ?? []);
+    const v = s ? { id: s.id, sessionId: s.sessionId, host: s.host ?? "qui", macchina: s.macchina, tipo: s.tipo,
+      stato: s.stato, titolo: titolo(s), progetto: s.progetto ?? null,
+      sposto: this.faccio?.[s.sessionId] === "sposta" } : null;
+    if (JSON.stringify(v) !== JSON.stringify(shared("arturo.volta.davanti") ?? null)) setShared("arturo.volta.davanti", v);
+  }
+
+  // "arturo.volta-sposta-<macchina>-<id>": "Sposta su" della testata (sposta.js) o herdr-app do. La
+  // sessione riparte sull'altra macchina con la stessa conversazione (volta_sposta.py); intanto la riga
+  // dice dove va, e a fine lavoro un avviso dice com'è andata.
+  spostaId(macchina, id, cx) {
+    // Dopo uno spostamento lo stesso id c'è su due macchine: vale la copia che l'elenco mostra.
+    const s = (this.vis()?.sessioni ?? []).find((x) => x.id === id) ?? this.trovaId(id);
+    if (!s) return;
+    const no = nonSiSposta(s) ?? ((s.host ?? "qui") === macchina ? `È già su ${nomeMacchina(macchina)}.` : null);
+    if (no) return notify({ title: "Non la sposto", body: no, level: "warning" });
+    const k = s.sessionId;
+    if (this.faccio[k]) return;
+    this.faccio[k] = "sposta";
+    this.spostoSu = { ...(this.spostoSu ?? {}), [k]: macchina };
+    cx.notify();
+    cx.spawn(async (cx) => {
+      let r;
+      try { r = await spostaSessione(s, macchina); } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 160) }; }      delete this.faccio[k];
+      if (r.errore) {
+        notify({ title: `Non la sposto su ${nomeMacchina(macchina)}`, body: r.errore, level: "error" });
+        this.avvisa(s, `Non la sposto: ${r.errore}`, cx);
+      } else notify({ title: `Spostata su ${nomeMacchina(macchina)}`, body: titolo(s), level: "info", timeout: 5000 });
+      this.aggiorna(cx);
+      cx.notify();
+    });
+  }
+
   premiId(id, cx) {
     const s = this.trovaId(id);
     if (s) this.premi(s, cx);
@@ -704,7 +743,7 @@ export class Volta {
   riga(t, s, modo, cx) {
     const sposto = this.sposto[s.sessionId];
     const apro = this.apro[s.sessionId];
-    const lavoro = LAVORO[this.faccio[s.sessionId]];
+    const lavoro = this.faccio[s.sessionId] === "sposta" ? `La sposto su ${nomeMacchina(this.spostoSu?.[s.sessionId] ?? "qui")}…` : LAVORO[this.faccio[s.sessionId]];
     const d = sposto ? { testo: "La sposto nella finestra…", colore: "working" }
       : apro ? { testo: "La apro…", colore: "working" }
       : this.veglio[s.sessionId] ? { testo: "Aperta: guardo se Claude resta nella scheda…", colore: "working" }
