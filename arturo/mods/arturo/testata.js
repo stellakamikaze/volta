@@ -10,7 +10,8 @@ import { PING, daRimandare } from "./comandi.js";
 import { ICONA, punto, pulsante, colore, apriFinestra, apriElenco, tasti, nasceSu, segno, motoDi, vociMacchina } from "./comuni.js";
 import { apriSposta, ICONA_SPOSTA } from "./sposta.js";
 import { leggiTutte } from "./notaui.js";
-import { macchinaBreve } from "./sessioni.js";
+import { macchinaBreve, sintesiTestata } from "./sessioni.js";
+import { apriContesto } from "./contestoui.js";
 import { cartellaNote, progettoNota, contaNote, noteAperte, risposteClaude, risposteNuove } from "./nota.js";
 
 const ARANCIO = "#f2a24a";
@@ -28,23 +29,21 @@ function trova(nodo, id) {
   return null;
 }
 
+// La testata (12/11/2026 sera, Federico: "si affastellano tante cose, non si capisce"): a sinistra il
+// titolo del progetto, che non si taglia, e sotto cosa succede adesso nella sessione aperta, in al più
+// cinque parole (la sintesi di titolo-sessione.py, sintesiTestata di sessioni.js), con macchina e stato.
+// A destra solo icone: Sposta su, Contesto del progetto, Da fare. Le schede stanno nella fila sotto
+// (Schede), non più qui.
 export class Testata {
   render() {
     const t = theme();
     const s = spaces().find((x) => x.active);
     const tab = s?.tabs.find((x) => x.active);
-    const st = statoSpazio(s);
+    // lo stato della scheda aperta, non quello dello spazio: uno spazio "ti aspetta" se una sola delle
+    // sue schede aspetta, e la testata lo diceva sopra una sessione che lavorava
+    const st = tab?.status ?? statoSpazio(s);
     const f = st ? frase(st) : null;
     const pannello = trova(layout(), "pannello");
-    const schede = (s?.tabs ?? []).length > 1
-      ? h_flex().gap(4).children(s.tabs.map((x, i) => h_flex().id(`scheda-${x.id}`).h(28).px(10).gap(7).items_center().rounded(7).cursor_pointer()
-          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .when(x.active, (el) => el.bg(t.selected).text_color(t.foreground))
-          .when(!x.active, (el) => el.text_color(t.muted).hover((st) => st.bg(t.hover)))
-          .on_click(() => run("tab.select", { id: x.id }))
-          .when(Boolean(x.status), (el) => el.child(segno(colore(t, frase(x.status).colore), motoDi(frase(x.status).colore, x.status === "blocked"), 7)))
-          .child(div().text_size(12.5).child(x.named ? x.name : `Conversazione ${i + 1}`))))
-      : null;
     // La macchina dove gira la sessione della scheda aperta (shared arturo.volta.dove di volta.js): una
     // scheda che aggancia una sessione di un'altra macchina dice quella; le altre sono di questa macchina.
     const f2 = focused();
@@ -53,32 +52,94 @@ export class Testata {
     const dv = shared("arturo.volta.dove");
     const macchina = tab ? (dv?.schede?.[term] ?? dv?.qui ?? null) : null;
     const davanti = shared("arturo.volta.davanti");
-    // "Cosa posso chiedere" sta nel piede e "Altra conversazione" è Nuova richiesta (⌘T): qui resta solo il
-    // pannello Da fare, come icona (12/11/2026, la testata era affollata).
-    const bottone = (id, icona, testo, azione) => h_flex().id(id).h(30).w(30).justify_center().items_center().rounded(7).cursor_pointer()
+    const sintesi = tab ? sintesiTestata(davanti, tab.named ? tab.name : null) : null;
+    const progetto = s ? (shared("arturo.progetti")?.[slug(s.name)]?.titolo ?? s.name) : "Volta";
+    const bottone = (id, icona, testo, azione) => h_flex().id(id).flex_none().h(30).w(30).justify_center().items_center().rounded(7).cursor_pointer()
       .text_color(t.muted).hover((st) => st.bg(t.hover).text_color(t.foreground))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation()).on_click(azione)
       .tooltip(testo)
       .child(svg(icona.includes("/") ? icona : ICONA(icona)).size(15));
-    return h_flex().size_full().bg(t.chrome).border_b(1).border_color(t.border).pl(20).pr(12).gap(16).items_center()
-      .child(v_flex().min_w(0).gap(1)
-        .child(div().id("testata-titolo").truncate().font_family("Arturo Archivo").text_size(16).text_color(t.foreground)
-          .child(s ? (shared("arturo.progetti")?.[slug(s.name)]?.titolo ?? s.name) : "Volta"))
-        .when(Boolean(f) || Boolean(macchina), (el) => el.child(h_flex().id("testata-stato").gap(7).items_center()
+    return h_flex().size_full().bg(t.chrome).pl(20).pr(12).gap(12).items_center()
+      .child(v_flex().flex_1().min_w(0).gap(2)
+        .child(div().id("testata-titolo").flex_none().font_family("Arturo Archivo").text_size(16).text_color(t.foreground).child(progetto))
+        .when(Boolean(sintesi) || Boolean(f) || Boolean(macchina), (el) => el.child(h_flex().id("testata-stato").min_w(0).gap(7).items_center()
           .when(Boolean(f), (e) => e.child(segno(colore(t, f.colore), motoDi(f.colore, st === "blocked"), 7)))
-          .when(Boolean(macchina), (e) => e.child(div().id("testata-macchina").text_size(12).text_color(t.foreground).child(macchinaBreve(macchina))))
-          .when(Boolean(macchina) && Boolean(f), (e) => e.child(div().text_size(12).text_color(t.dim).child("·")))
-          .when(Boolean(f), (e) => e.child(div().text_size(12).text_color(colore(t, f.colore)).child(f.testo))))))
-      .child(div().flex_1())
-      .when(Boolean(schede), (el) => el.child(schede))
+          .when(Boolean(sintesi), (e) => e.child(div().id("testata-sintesi").flex_none().text_size(12.5).text_color(t.foreground).child(sintesi)))
+          .child(div().id("testata-dove").min_w(0).truncate().text_size(12).text_color(t.dim)
+            .child(rigaDove(Boolean(sintesi), macchina ? macchinaBreve(macchina) : null, f ? f.testo : null))))))
       // "Sposta su un'altra macchina" (sposta.js): per la sessione in background della scheda in primo
       // piano, quando Volta conosce un'altra macchina. Durante lo spostamento resta acceso e non riapre.
       .when(Boolean(davanti) && davanti.tipo === "background" && vociMacchina().length > 1, (el) => el.child(davanti.sposto
-        ? h_flex().id("sposta-in-corso").h(30).px(8).gap(6).items_center().text_size(12).text_color(t.working)
+        ? h_flex().id("sposta-in-corso").flex_none().h(30).px(8).gap(6).items_center().text_size(12).text_color(t.working)
           .child(svg(ICONA_SPOSTA).size(15)).child(div().child("La sposto…"))
         : bottone("sposta", ICONA_SPOSTA, "Sposta la sessione su un'altra macchina", () => apriSposta(davanti))))
+      // il contesto del progetto aperto: cosa legge Claude quando lo apri (contestoui.js)
+      .when(Boolean(s) && !s.machine && Boolean(s.named), (el) => el.child(bottone("contesto", "layers", "Contesto del progetto", () => apriContesto(s.name))))
       .child(bottone("dafare", "panel-right", pannello?.hidden ? "Mostra Da fare" : "Nascondi Da fare", () => run("layout.toggle", { id: "pannello" })));
   }
+}
+
+// La fila delle schede sotto la testata (parte "schede" del layout), disegnata come schede vere: la
+// scheda aperta ha il fondo del terminale e si attacca alla linea sotto, le altre restano sul fondo della
+// finestra. Ogni scheda ha il segno del suo stato e, col puntatore sopra o da aperta, la X che la chiude
+// come ⌘W (arturo.volta-chiudi: una sessione di Volta va in congedo). In fondo il + delle tessere (⌘T).
+export class Schede {
+  init() { this.sopra = null; }
+
+  render() {
+    const t = theme();
+    const s = spaces().find((x) => x.active);
+    const tabs = s?.tabs ?? [];
+    const fondo = t.background ?? t.surface;
+    const scheda = (x, i) => {
+      const fx = x.status ? frase(x.status) : null;
+      const vediX = x.active || this.sopra === x.id;
+      return h_flex().id(`scheda-${x.id}`).flex_none().max_w(LARGA).min_w(0).h(32).pl(12).pr(6).gap(7).items_center().rounded_t(8).cursor_pointer()
+        .border_t(1).border_l(1).border_r(1)
+        .when(x.active, (el) => el.relative().bg(fondo).border_color(t.border).text_color(t.foreground)
+          // la linea accesa in alto: la scheda aperta si vede anche con la coda dell'occhio
+          .child(div().id(`scheda-acc-${x.id}`).absolute().top(0).left(8).right(8).h(2).rounded_full().bg(t.accent)))
+        .when(!x.active, (el) => el.border_color(t.chrome).text_color(t.muted).hover((st) => st.bg(t.hover)))
+        .on_hover((h, cx) => { if (h) this.sopra = x.id; else if (this.sopra === x.id) this.sopra = null; cx.notify(); })
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click(() => run("tab.select", { id: x.id }))
+        .when(Boolean(fx), (el) => el.child(segno(colore(t, fx.colore), motoDi(fx.colore, x.status === "blocked"), 7)))
+        .child(div().min_w(0).truncate().text_size(12.5).child(nomeScheda(x, i)))
+        .child(div().id(`scheda-x-${x.id}`).flex_none().p(3).rounded(5)
+          .when(!vediX, (el) => el.invisible())
+          .when(vediX, (el) => el.cursor_pointer().hover((st) => st.bg(t.selected))
+            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+            .on_click((_e, cx) => { cx.stop_propagation(); chiudiScheda(x); }))
+          .tooltip("Chiudi la scheda")
+          .child(svg(ICONA("x")).size(11).text_color(t.dim)));
+    };
+    return h_flex().size_full().bg(t.chrome).pl(14).pr(12).gap(2).items_end().border_b(1).border_color(t.border)
+      .children(tabs.map(scheda))
+      .child(h_flex().id("scheda-nuova").flex_none().mb(4).h(26).w(26).justify_center().items_center().rounded(6).cursor_pointer()
+        .text_color(t.dim).hover((st) => st.bg(t.hover).text_color(t.foreground))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click(() => run("arturo.casa"))
+        .tooltip("Nuova scheda")
+        .child(svg(ICONA("plus")).size(13)));
+  }
+}
+
+// La larghezza massima di una scheda: oltre, il nome si taglia.
+const LARGA = 240;
+
+// Il nome di una scheda: quello che le ha dato Herdr o Volta (il titolo della sessione), altrimenti un numero.
+export const nomeScheda = (x, i) => (x.named && x.name ? x.name : `Scheda ${i + 1}`);
+
+// La X di una scheda: la porta davanti e manda il comando di ⌘W, così fa lo stesso (congedo di una
+// sessione di Volta, chiusura di Herdr per il resto).
+function chiudiScheda(x) {
+  run(`arturo.volta-chiudi-${x.id}`);
+}
+
+// Dopo la sintesi, macchina e stato in grigio: "· MacBook Air · Claude sta lavorando".
+export function rigaDove(conSintesi, macchina, stato) {
+  const r = [macchina, stato].filter(Boolean).join(" · ");
+  return r && conSintesi ? `· ${r}` : r;
 }
 
 export class Stato {
