@@ -462,10 +462,13 @@ export function statiCorti(dati) {
 
 // La versione del mod accanto a "Impostazioni" (shared arturo.mod, lo scrive controllaMod di volta.js; la disegna il piede di barra.js):
 // "mod abc1234 · 09:52", l'ora dell'ultima installazione (col giorno se non è oggi). Dopo un giorno
-// senza riuscire a controllare lo dice, col motivo. Il piede è alto 190 px: niente riga in più.
+// senza riuscire a controllare lo dice, col motivo; così un plugin di Arturo bloccato perché forse manomesso. Il piede è alto 190 px: niente riga in più.
 export function rigaMod(m, adesso = Date.now()) {
   if (!m?.corta) return null;
   const due = (n) => String(n).padStart(2, "0");
+  // Un aggiornamento di Arturo fermato per una possibile compromissione (volta_mod.py programmi): non si riprova da solo.
+  const plugin = m.programmi?.plugin;
+  if (plugin?.esito === "compromesso") return { testo: `mod ${m.corta} · Arturo non si aggiorna`, avviso: plugin.motivo || "possibile compromissione: non aggiornare e segnalalo" };
   if (m.esito === "errore" && m.giu_da && adesso / 1000 - m.giu_da > 86400) {
     const giorni = Math.floor((adesso / 1000 - m.giu_da) / 86400);
     return { testo: `mod ${m.corta} · non controllo da ${giorni} ${giorni === 1 ? "giorno" : "giorni"}`, avviso: m.motivo ?? "" };
