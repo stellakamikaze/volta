@@ -2,7 +2,7 @@
 // Tutte le parti del mod leggono da qui, così dicono le stesse cose con le stesse parole.
 
 import { exec, readTextFile, appHome, home, hc, spaces, agents, run, notify, shared, setShared, terminals, panes } from "herdr";
-import { titolo, agganciata, titoloFork, casellaVuota, daPortare, argvScheda, motivoUscita, percorsoWindows, shellPowerShell, promptPowerShell, occupanti } from "./sessioni.js";
+import { titolo, agganciata, titoloFork, casellaVuota, daPortare, argvScheda, motivoUscita, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio } from "./sessioni.js";
 
 // arturo.json nella cartella di Herdr: lo scrive installa-herdr.sh.
 // { "arturo": ["python3", "/Users/x/.claude/bin/arturo"], "radice": "/Users/x/.claude", "base": "/Users/x/Documents/ClaudeCode", "note_progetto": "arturo" }
@@ -252,9 +252,8 @@ export function schedaAgganciata(s) {
     if (!tabs.has(p.tab)) continue;
     const t = terminals().find((x) => x.address === p.terminal);
     if (shared("arturo.volta.dove")?.occupate?.[p.terminal]) continue;  // ci gira un'altra sessione: occupataDaAltra
-    if (Array.isArray(t?.argv) && t.argv.includes("attach")) {
-      return { terminal: t.address, tab: p.tab, id: String(t.argv[t.argv.indexOf("attach") + 1] ?? "") };
-    }
+    const id = idAggancio(t?.argv);
+    if (id) return { terminal: t.address, tab: p.tab, id };
   }
   return null;
 }
