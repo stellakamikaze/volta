@@ -598,6 +598,13 @@ def vm20(b: Banco):
     avuti = json.loads((b.app / "keys.json").read_text(encoding="utf-8"))
     if avuti != {"global": {apri: miei[apri], "cmd-up": "mio", "cmd-down": giro["cmd-down"]}}:
         return f"i tasti del giro non entrano solo dove il tasto è libero: {avuti}"
+    # su Windows gli stessi gesti del Mac: Ctrl+↓ e Ctrl+↑ girano, Ctrl+W chiude col congedo (12/11 sera)
+    win = json.loads((SCRIPT.parent / "keys-ctrl.json").read_text(encoding="utf-8")).get("global", {})
+    voluti = {"ctrl-down": "arturo.volta-giro-avanti", "ctrl-up": "arturo.volta-giro-indietro", "ctrl-w": "tab.close"}
+    if {k: win.get(k) for k in voluti} != voluti:
+        return f"keys-ctrl.json non ha i tasti di Windows del giro e della chiusura: {win}"
+    if '"arturo.volta-giro-avanti", "arturo.volta-giro-indietro", "tab.close")' not in b.script.read_text(encoding="utf-8"):
+        return "TASTI_NUOVI non porta Ctrl+W alle installazioni Windows che ci sono già"
 
 
 # Un git finto che non risponde: lancia un figlio che eredita l'uscita (come l'ssh di un fetch) e resta lì.
@@ -1259,6 +1266,7 @@ PROVE = {"VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ('VM20', '"arturo.volta-giro-indietro", "tab.close")', '"arturo.volta-giro-indietro")'),
     ('VM40', '    if prima != testo:\n', '    if True:\n'),
     ('VM40', 'json.dumps(sorted(Path(n).stem for n in nuove)', 'json.dumps(sorted(n for n in nuove)'),
     ('VM40', 'TASTI_SPOSTATI = ("arturo.volta-nuova",)', 'TASTI_SPOSTATI = ()'),
