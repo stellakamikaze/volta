@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco di arturo/volta_mod.py su un repository git finto: niente rete, niente Volta vera.
 
-  python3 volta/test-volta-mod.py              VM01-VM21 sullo script vero
+  python3 volta/test-volta-mod.py              VM01-VM22 sullo script vero
   python3 volta/test-volta-mod.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 VM01 spento senza mod_sorgente: niente clone, exit 0
@@ -33,6 +33,8 @@ VM20 un tasto di Arturo rimasto su un mod tolto (mod.open:arturo-progetti, -chro
 VM21 un git che non risponde scade davvero: git() torna 124 entro pochi secondi e chiude anche il figlio
      che git aveva lanciato (l'ssh), invece di lasciarlo vivo con l'uscita aperta; un git che risponde
      passa com'è, con uscita e codice
+VM22 un clone da rifare con dentro file e cartelle di sola lettura (come gli oggetti di git su Windows) si
+     toglie per intero e si rifà: prima restava a metà e ogni giro dava "already exists"
 """
 from __future__ import annotations
 
@@ -47,7 +49,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 22)]
+CASI = ["VM%02d" % i for i in range(1, 23)]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -639,11 +641,35 @@ def vm21(b: Banco):
                 pass
 
 
-PROVE = {"VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def vm22(b: Banco):
+    b.lancia("controlla")
+    git_dir = b.cache / "mod-git/.git"
+    (git_dir / "index.lock").write_text("", encoding="utf-8")
+    chiusa = git_dir / "sola-lettura"
+    chiusa.mkdir()
+    (chiusa / "oggetto").write_text("x", encoding="utf-8")
+    os.chmod(chiusa / "oggetto", 0o444)
+    os.chmod(chiusa, 0o555)
+    try:
+        nuova_versione(b, "due")
+        rc, out = b.lancia("controlla")
+        if rc != 0 or "AGGIORNATO" not in out or (b.mod() / "main.js").read_text(encoding="utf-8") != "// due\n":
+            return f"un clone con file di sola lettura non si rifà: rc {rc}, {out[-200:]}"
+        if chiusa.exists() or (git_dir / "index.lock").exists():
+            return "il clone di prima non è stato tolto per intero"
+    finally:
+        if chiusa.exists():
+            os.chmod(chiusa, 0o755)
+
+
+PROVE = {"VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ('VM22', '    def clona() -> str:\n        togli(clone)\n', '    def clona() -> str:\n        shutil.rmtree(clone, ignore_errors=True)\n'),
+    ('VM22', '            os.chmod(os.path.dirname(percorso), stat.S_IRWXU)\n', ''),
+    ('VM22', '            funzione(percorso)\n        except OSError:\n            pass\n    if sys.version_info', '            pass\n        except OSError:\n            pass\n    if sys.version_info'),
     ('VM21', '            os.killpg(p.pid, signal.SIGKILL)\n', '            p.kill()\n'),
     ('VM21', '{"start_new_session": True}', '{}'),
     ('VM21', '        ferma(p)\n        return 124,', '        p.kill()\n        return 124,'),
