@@ -17,8 +17,35 @@ qui=$(cd "$(dirname "$0")" && pwd)
 say() { printf '%s\n' "$*"; }
 [ "$(uname -s)" = Darwin ] || { say "Serve solo su macOS."; exit 0; }
 
+# 0 se codesign firma con l'identità senza chiedere niente: lo fanno gli aggiornamenti, di notte.
+firma_di_prova() {
+  p=$(mktemp -d)
+  cp /usr/bin/true "$p/prova"
+  codesign --force --sign "$NOME" "$p/prova" </dev/null >/dev/null 2>&1
+  esito=$?
+  rm -rf "$p"
+  return $esito
+}
+
+# La chiave si lascia usare a codesign senza conferma: chiede la password del Mac.
+permesso_codesign() {
+  printf 'Password del Mac (non si vede mentre scrivi): '
+  stty -echo; read -r pwmac; stty echo; printf '\n'
+  security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pwmac" -l "$NOME" "$portachiavi" >/dev/null 2>&1 \
+    || say "Attenzione: il permesso per codesign non è passato. Al primo aggiornamento macOS ti chiederà di consentire l'accesso alla chiave: scegli Consenti sempre."
+  pwmac=""
+}
+
+portachiavi="$HOME/Library/Keychains/login.keychain-db"
 if security find-identity -v -p codesigning | grep -q "\"$NOME\""; then
   say "L'identità \"$NOME\" c'è già."
+  # Sul Mac mini c'era, ma codesign non la usava senza conferma (errSecInternalComponent, 12/11/2026):
+  # gli aggiornamenti notturni di Volta non avrebbero potuto firmare.
+  if ! firma_di_prova; then
+    say "Però codesign non la può usare da solo. Serve la password del Mac, una volta."
+    permesso_codesign
+    firma_di_prova && say "Ora codesign firma da solo." || { say "codesign non firma ancora: scrivi a Claude cosa vedi."; exit 1; }
+  fi
 else
   t=$(mktemp -d)
   chmod 700 "$t"
@@ -39,17 +66,17 @@ EOF
   pw=$(openssl rand -hex 16)
   openssl pkcs12 -export -legacy -inkey "$t/k.pem" -in "$t/c.pem" -name "$NOME" -out "$t/id.p12" -passout "pass:$pw" 2>/dev/null \
     || openssl pkcs12 -export -inkey "$t/k.pem" -in "$t/c.pem" -name "$NOME" -out "$t/id.p12" -passout "pass:$pw"
-  portachiavi="$HOME/Library/Keychains/login.keychain-db"
   security import "$t/id.p12" -k "$portachiavi" -P "$pw" -T /usr/bin/codesign >/dev/null
   say "Certificato aggiunto al portachiavi. Ora macOS chiede la password per segnarlo come affidabile."
   security add-trusted-cert -r trustRoot -p codeSign -k "$portachiavi" "$t/c.pem"
   say "Ora la password del Mac una seconda volta: serve perché la firma riparta da sola dopo ogni aggiornamento."
-  printf 'Password del Mac (non si vede mentre scrivi): '
-  stty -echo; read -r pwmac; stty echo; printf '\n'
-  security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pwmac" -l "$NOME" "$portachiavi" >/dev/null 2>&1 \
-    || say "Attenzione: il permesso per codesign non è passato. Al primo aggiornamento macOS ti chiederà di consentire l'accesso alla chiave: scegli Consenti sempre."
-  pwmac=""
+  permesso_codesign
   security find-identity -v -p codesigning | grep -q "\"$NOME\"" || { say "L'identità non risulta valida: Arturo.app resta con la firma ad hoc."; exit 1; }
   say "Identità \"$NOME\" pronta."
 fi
-sh "$qui/arturo-app.sh" --firma
+# Arturo.app esiste solo accanto a Herdr.app; con Volta la firma serve alle build del canale (volta-sync.sh).
+if [ -d "${ARTURO_HERDR_APP:-$HOME/Applications/Herdr.app}" ]; then
+  sh "$qui/arturo-app.sh" --firma
+else
+  say "Niente Herdr.app qui: la firma servirà alle build di Volta. Puoi chiudere il Terminale."
+fi
