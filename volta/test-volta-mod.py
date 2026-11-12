@@ -613,13 +613,33 @@ def vm20(b: Banco):
     avuti = json.loads((b.app / "keys.json").read_text(encoding="utf-8"))
     if avuti != {"global": {apri: miei[apri], "cmd-up": "mio", "cmd-down": giro["cmd-down"]}}:
         return f"i tasti del giro non entrano solo dove il tasto è libero: {avuti}"
-    # su Windows gli stessi gesti del Mac: Ctrl+↓ e Ctrl+↑ girano, Ctrl+W chiude col congedo (12/11 sera)
+    # su Windows gli stessi gesti del Mac: Ctrl+↓ e Ctrl+↑ girano, Ctrl+W chiude col congedo (12/11 sera);
+    # ⌘W e Ctrl+W fanno arturo.volta-chiudi: la sessione davanti esce subito da elenco e giro (12/11 notte)
     win = json.loads((SCRIPT.parent / "keys-ctrl.json").read_text(encoding="utf-8")).get("global", {})
-    voluti = {"ctrl-down": "arturo.volta-giro-avanti", "ctrl-up": "arturo.volta-giro-indietro", "ctrl-w": "tab.close"}
+    voluti = {"ctrl-down": "arturo.volta-giro-avanti", "ctrl-up": "arturo.volta-giro-indietro", "ctrl-w": "arturo.volta-chiudi"}
     if {k: win.get(k) for k in voluti} != voluti:
         return f"keys-ctrl.json non ha i tasti di Windows del giro e della chiusura: {win}"
-    if '"arturo.volta-giro-avanti", "arturo.volta-giro-indietro", "tab.close")' not in b.script.read_text(encoding="utf-8"):
-        return "TASTI_NUOVI non porta Ctrl+W alle installazioni Windows che ci sono già"
+    mac_vero = json.loads((SCRIPT.parent / "keys.json").read_text(encoding="utf-8")).get("global", {})
+    if mac_vero.get("cmd-w") != "arturo.volta-chiudi":
+        return f"keys.json non dà ⌘W ad arturo.volta-chiudi: {mac_vero.get('cmd-w')}"
+    # il tasto di chiusura prende il tab.close di Herdr anche dove il registro segna già quel tasto (Windows,
+    # dove Ctrl+W era tab.close di TASTI_NUOVI), e una volta sola: rimesso a tab.close dalla persona resta suo
+    w = "cmd-w" if sys.platform == "darwin" else "ctrl-w"
+    (a / "keys.json").write_text(json.dumps({"global": {**mac, **giro, "cmd-w": "arturo.volta-chiudi"}}), encoding="utf-8")
+    (a / "keys-ctrl.json").write_text(json.dumps({"global": {**altri, **giro, "ctrl-w": "arturo.volta-chiudi"}}), encoding="utf-8")
+    b.salva("chiudi")
+    registro = b.app / "volta-mod" / "tasti-offerti.json"
+    registro.write_text(json.dumps({"tasti": sorted(set(json.loads(registro.read_text(encoding="utf-8")).get("tasti", [])) | {f"global {w}"})}), encoding="utf-8")
+    (b.app / "keys.json").write_text(json.dumps({"global": {apri: miei[apri], w: "tab.close"}}), encoding="utf-8")
+    rc, out = b.lancia("installa", "--da", str(a))
+    if rc != 0:
+        return f"installa --da con la chiusura: rc {rc}, {out}"
+    if json.loads((b.app / "keys.json").read_text(encoding="utf-8")).get("global", {}).get(w) != "arturo.volta-chiudi":
+        return f"{w} non passa da tab.close ad arturo.volta-chiudi: {(b.app / 'keys.json').read_text(encoding='utf-8')}"
+    (b.app / "keys.json").write_text(json.dumps({"global": {apri: miei[apri], w: "tab.close"}}), encoding="utf-8")
+    rc, out = b.lancia("installa", "--da", str(a))
+    if json.loads((b.app / "keys.json").read_text(encoding="utf-8")).get("global", {}).get(w) != "tab.close":
+        return f"{w} rimesso a tab.close dalla persona torna ad arturo.volta-chiudi"
 
 
 # Un git finto che non risponde: lancia un figlio che eredita l'uscita (come l'ssh di un fetch) e resta lì.
@@ -1478,7 +1498,8 @@ VELENI = [
     ('VM42', ' < TENUTA_LOCALE * 3600 and not forza:', ' < TENUTA_LOCALE * 3600:'),
     ('VM42', 'rc = cmd_controlla(forza="--forza" in argv)', 'rc = cmd_controlla()'),
     ('VM42', '            try:\n                tasti(fonte)\n            except OSError:\n                pass\n            segna("allineato"', '            segna("allineato"'),
-    ('VM20', '"arturo.volta-giro-indietro", "tab.close")', '"arturo.volta-giro-indietro")'),
+    ('VM20', 'REGISTRO_PER_COMANDO = ("arturo.volta-chiudi",)', 'REGISTRO_PER_COMANDO = ()'),
+    ('VM20', 'PRENDE = {"arturo.casa": ("tab.new",), "arturo.volta-chiudi": ("tab.close",)}', 'PRENDE = {"arturo.casa": ("tab.new",)}'),
     ('VM40', '    if prima != testo:\n', '    if True:\n'),
     ('VM40', 'json.dumps(sorted(Path(n).stem for n in nuove)', 'json.dumps(sorted(n for n in nuove)'),
     ('VM40', 'TASTI_SPOSTATI = ("arturo.volta-nuova",)', 'TASTI_SPOSTATI = ()'),
