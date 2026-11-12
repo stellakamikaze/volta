@@ -72,6 +72,9 @@ VM41 una finestra di prova non scrive i file della vera (#5449): con HERDR_APP_H
      node, se c'è) dicono lo stesso
 VM42 un mod installato a mano tiene fermo `controlla` per le sue ore, non `controlla --forza` (volta/dirama.py la
      usa per portare una prova su tutte le macchine); un controllo già allineato riallinea i tasti (#5470)
+VM43 il nome di un gruppo "Per progetto" apre /inizio solo per un progetto noto (progettoApribile di
+     sessioni.js, con node se c'è): un worktree come "arturo-inizio-5465" no, un alias sì, senza elenco sì;
+     l'intestazione di volta.js usa quel controllo
 VM35 i tasti di serie di Herdr in arturo/ (keys-herdr-macos.json, keys-herdr.json) sono uguali a defaults/:
      una copia rimasta indietro offrirebbe tasti che Herdr non ha più (#5369)
 VM36 i tasti di serie che mancano a un keys.json scritto coi soli tasti di Arturo entrano, ⌘K entra se è
@@ -92,7 +95,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -1432,7 +1435,42 @@ def vm42(b: Banco):
         return f"un controllo allineato non riallinea i tasti: {avuti}"
 
 
-PROVE = {"VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+PROVA_APRIBILE = r"""
+const m = await import(process.argv[1]);
+const esiti = [];
+esiti.push(m.progettoApribile("arturo"));
+m.impostaProgetti({ arturo: { chiave: "arturo" }, volta: { chiave: "herdr-arturo" }, "herdr-arturo": { chiave: "herdr-arturo" } });
+for (const p of ["arturo", "Volta", "herdr-arturo", "arturo-inizio-5465", "", null]) esiti.push(m.progettoApribile(p));
+console.log(JSON.stringify(esiti));
+"""
+
+
+def vm43(b: Banco):
+    mod = QUI.parent / "arturo" / "mods" / "arturo"
+    volta = (mod / "volta.js").read_text(encoding="utf-8")
+    if 'const progetto = modo === "progetto" && progettoApribile(g.chiave);' not in volta:
+        return "l'intestazione del gruppo in volta.js non chiede progettoApribile"
+    node = shutil.which("node")
+    if not node:
+        return None
+    # Una copia con il suo package.json: il caso non dipende da dove sta il repo.
+    js = b.t / "js"
+    js.mkdir(parents=True)
+    (js / "package.json").write_text('{"type":"module"}', encoding="utf-8")
+    shutil.copy2(str(mod / "sessioni.js"), str(js / "sessioni.js"))
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_APRIBILE, (js / "sessioni.js").as_uri()],
+                       capture_output=True, text=True, timeout=30, cwd=str(js))
+    if r.returncode != 0:
+        return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+    avuto = json.loads(r.stdout.strip().splitlines()[-1])
+    atteso = [True, True, True, True, False, False, False]
+    if avuto != atteso:
+        return (f"progettoApribile dice {avuto}, atteso {atteso} (senza elenco, arturo, Volta, herdr-arturo, "
+                "arturo-inizio-5465, vuoto, null)")
+    return None
+
+
+PROVE = {"VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
