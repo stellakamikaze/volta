@@ -87,9 +87,17 @@ export function fraseStato(s, adesso = Date.now()) {
   return { testo: q ? `Ferma ${q}` : "Ferma", colore: "muted" };
 }
 
+// Il nome di una macchina in una riga stretta: senza il proprietario e senza la coda fra parentesi che
+// macOS aggiunge ("MacBook Air di Federico (156)" → "MacBook Air"). Il nome intero resta nei gruppi.
+export function macchinaBreve(nome) {
+  const s = String(nome ?? "").trim();
+  const b = s.replace(/\s*\([^)]*\)\s*$/, "").replace(/\s+(di|de|of)\s+\S+$/i, "").replace(/^\S+['’]s\s+/, "").trim();
+  return b || s;
+}
+
 // La seconda riga: ciò che il gruppo non dice già (il progetto per macchina, la macchina per progetto).
 export function dettaglio(s, modo, adesso = Date.now()) {
-  const dove = modo === "progetto" ? s.macchina : (s.progetto ? nomeProgetto(s.progetto) : "");
+  const dove = modo === "progetto" ? macchinaBreve(s.macchina) : (s.progetto ? nomeProgetto(s.progetto) : "");
   const f = fraseStato(s, adesso);
   return { testo: dove ? `${dove} · ${f.testo}` : f.testo, colore: f.colore };
 }
