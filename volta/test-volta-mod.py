@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco di arturo/volta_mod.py su un repository git finto: niente rete, niente Volta vera.
 
-  python3 volta/test-volta-mod.py              VM01-VM26 sullo script vero
+  python3 volta/test-volta-mod.py              VM01-VM34 sullo script vero
   python3 volta/test-volta-mod.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 VM01 spento senza mod_sorgente: niente clone, exit 0
@@ -53,6 +53,10 @@ VM30 app: herdr-app do app.update solo fra le 2 e le 6, a computer fermo da 30 m
 VM31 la prima volta Volta Celeste.app diventa Volta.app: pacchetto dal canale con sha256, firma e versione
      controllati, collegamento herdr-app spostato, il vecchio in volta-prima-<v>; uno sha diverso, una
      firma rifiutata o un Volta.app già presente non toccano niente
+VM32 senza immagini_genera in arturo.json il controllo non lancia niente e non scrive lo stato del generatore
+VM33 con immagini_genera il controllo lancia il generatore staccato (sessione sua, ~ espansa) e non lo
+     aspetta; immagini-genera.json e `stato` dicono il lancio
+VM34 una voce che non è un elenco, o un generatore che non parte, va nello stato e non ferma il mod
 """
 from __future__ import annotations
 
@@ -67,7 +71,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 32)]
+CASI = ["VM%02d" % i for i in range(1, 35)]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -976,14 +980,99 @@ def vm31(b: Banco):
         return "la cartella di lavoro dello scarico è rimasta"
 
 
-PROVE = {"VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+# --- VM32-VM34: il generatore delle immagini dei progetti nuovi (#5371) ---
+
+# Generatore finto: aspetta un po', poi scrive argv e sessione nel file indicato dal primo argomento.
+GEN_FINTO = r"""import json, os, sys, time
+time.sleep(float(os.environ.get("VM_GEN_ATTESA", "2.5")))
+with open(sys.argv[1], "w", encoding="utf-8") as fh:
+    json.dump({"argv": sys.argv[1:], "sessione": os.getsid(0) if hasattr(os, "getsid") else None, "pid": os.getpid()}, fh)
+"""
+
+
+def genera_banco(b: Banco, voce) -> Path:
+    """Il generatore finto e la voce immagini_genera in arturo.json; torna il file che il generatore scrive."""
+    (b.t / "gen.py").write_text(GEN_FINTO, encoding="utf-8")
+    c = json.loads((b.app / "arturo.json").read_text(encoding="utf-8"))
+    c["immagini_genera"] = voce
+    (b.app / "arturo.json").write_text(json.dumps(c), encoding="utf-8")
+    return b.t / "gen.json"
+
+
+def aspetta_file(f: Path, secondi: float) -> bool:
+    fine = time.time() + secondi
+    while time.time() < fine:
+        if f.is_file() and f.stat().st_size:
+            return True
+        time.sleep(0.2)
+    return False
+
+
+def stato_genera(b: Banco) -> dict:
+    try:
+        return json.loads((b.cache / "immagini-genera.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def vm32(b: Banco):
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "AGGIORNATO" not in out or "GENERA" in out:
+        return f"senza immagini_genera: rc {rc}, {out[-200:]}"
+    if (b.cache / "immagini-genera.json").exists() or (b.cache / "immagini-genera.log").exists():
+        return "senza immagini_genera il controllo ha scritto lo stato o il log del generatore"
+    rc, out = b.lancia("stato")
+    if rc != 0 or json.loads(out).get("genera") != {}:
+        return f"stato senza generatore: {out[-200:]}"
+
+
+def vm33(b: Banco):
+    (b.t / "casa").mkdir()
+    genera_banco(b, [sys.executable, str(b.t / "gen.py"), "~/segno.json", "nuovi", "--max", "3"])
+    inizio = time.time()
+    rc, out = b.lancia("controlla", HOME=str(b.t / "casa"), USERPROFILE=str(b.t / "casa"))
+    durata = time.time() - inizio
+    if rc != 0 or "AGGIORNATO" not in out:
+        return f"controlla col generatore: rc {rc}, {out[-200:]}"
+    if (b.t / "casa" / "segno.json").exists() or durata > 2.4:
+        return f"il controllo ha aspettato il generatore ({durata:.1f} s)"
+    s = stato_genera(b)
+    if s.get("esito") != "lanciato" or not s.get("pid"):
+        return f"immagini-genera.json dice {s}"
+    if not aspetta_file(b.t / "casa" / "segno.json", 10):
+        return "il generatore non è partito, o ~ non è diventata la casa"
+    d = json.loads((b.t / "casa" / "segno.json").read_text(encoding="utf-8"))
+    if d["argv"][1:] != ["nuovi", "--max", "3"]:
+        return f"il generatore ha ricevuto {d['argv']}"
+    if os.name != "nt" and d["sessione"] != d["pid"]:
+        return "il generatore non ha una sessione sua: chiudere Volta lo fermerebbe"
+    rc, out = b.lancia("stato")
+    if json.loads(out).get("genera", {}).get("esito") != "lanciato":
+        return f"stato non dice il generatore: {out[-200:]}"
+
+
+def vm34(b: Banco):
+    genera_banco(b, "volta-immagini.py nuovi")  # una stringa, non un elenco
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "AGGIORNATO" not in out or "GENERA: errore" not in out or "elenco" not in str(stato_genera(b).get("motivo")):
+        return f"voce sbagliata: rc {rc}, {out[-200:]}, stato {stato_genera(b)}"
+    genera_banco(b, [str(b.t / "non-esiste")])
+    nuova_versione(b, "due")
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "AGGIORNATO" not in out or (b.mod() / "main.js").read_text(encoding="utf-8") != "// due\n":
+        return f"un generatore che non parte ha fermato il mod: rc {rc}, {out[-200:]}"
+    if stato_genera(b).get("esito") != "errore" or "non-esiste" not in str(stato_genera(b).get("motivo")) + out:
+        return f"il generatore che non parte non è nello stato: {stato_genera(b)}"
+
+
+PROVE = {"VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
     ('VM23', 'nuove = {f.name: f for f in fonte.glob("*.webp") if f.is_file()}', 'nuove = {f.name: f for f in fonte.rglob("*") if f.is_file()}'),
     ('VM23', 'if d.st_size == s.st_size and int(d.st_mtime) == int(s.st_mtime):\n                continue', 'if False:\n                continue'),
-    ('VM23', '    try:\n        passo_immagini()\n        installato', '    try:\n        installato'),
+    ('VM23', '    try:\n        passo_immagini()\n        passo_genera()', '    try:\n        passo_genera()'),
     ('VM23', '    shutil.copy2(str(origine), str(tmp))', '    shutil.copyfile(str(origine), str(tmp))'),
     ('VM24', 'if d.st_size == s.st_size and int(d.st_mtime) == int(s.st_mtime):', 'if d.st_size == s.st_size:'),
     ('VM24', 'for vecchia in sorted(arrivo.glob("*.webp")):', 'for vecchia in []:'),
@@ -997,7 +1086,7 @@ VELENI = [
     ('VM22', '            os.chmod(os.path.dirname(percorso), stat.S_IRWXU)\n', ''),
     ('VM22', '            funzione(percorso)\n        except OSError:\n            pass\n    if sys.version_info', '            pass\n        except OSError:\n            pass\n    if sys.version_info'),
     ('VM21', '            os.killpg(p.pid, signal.SIGKILL)\n', '            p.kill()\n'),
-    ('VM21', '{"start_new_session": True}', '{}'),
+    ('VM21', 'if os.name == "nt" else {"start_new_session": True}\n', 'if os.name == "nt" else {}\n'),
     ('VM21', '        ferma(p)\n        return 124,', '        p.kill()\n        return 124,'),
     ('VM21', '        out, err = p.communicate(timeout=timeout)\n', '        out, err = p.communicate()\n'),
     ('VM21', '        return 124, "git %s non ha risposto in %d s" % (args[0], timeout)\n    return p.returncode', '        return 1, "git %s non ha risposto in %d s" % (args[0], timeout)\n    return p.returncode'),
@@ -1060,6 +1149,13 @@ VELENI = [
     ("VM31", '        if motivo:\n            return {"esito": "errore", "motivo": motivo}', '        if False:\n            return {"esito": "errore", "motivo": motivo}'),
     ("VM31", '    if nuovo.exists():\n', '    if False:\n'),
     ("VM31", '            os.replace(str(tmp), str(collegamento))', '            pass'),
+    ("VM32", '    if not argv:\n        return {"esito": "spento"}', '    if False:\n        return {"esito": "spento"}'),
+    ("VM33", '        passo_immagini()\n        passo_genera()\n', '        passo_immagini()\n'),
+    ("VM33", '            d = {"esito": "lanciato", "pid": p.pid, "argv": argv}', '            p.wait()\n            d = {"esito": "lanciato", "pid": p.pid, "argv": argv}'),
+    ("VM33", 'argv = [os.path.expanduser(x) for x in argv]', 'argv = list(argv)'),
+    ("VM33", 'if os.name == "nt" else {"start_new_session": True})', 'if os.name == "nt" else {})'),
+    ("VM34", '        except OSError as e:\n            d = {"esito": "errore", "motivo"', '        except ValueError as e:\n            d = {"esito": "errore", "motivo"'),
+    ("VM34", '    if not isinstance(argv, list) or not all(isinstance(x, str) and x for x in argv):', '    if not argv:'),
 ]
 
 
