@@ -3,4 +3,4 @@
 - volta-celeste-1024.png e volta-celeste.ico: icona dell'app, da prompt-icona-a.txt (Codex, gpt-image), ridotta a 1024 e .ico 16-256.
 - favicon-*.png e favicon.ico: da prompt-favicon.txt. Il fondo generato aveva macchie grigie: è stato rifatto pieno (#0b1016, angoli al 20%) tenendo solo stella e centro dell'immagine di Codex.
 - Scelte da Claude su Balthasar fra tre generazioni; l'icona b (stella piccola con arco di costellazione) è stata scartata perché a 32 px non si legge.
-- assets/icons/volta-celeste.png: l'icona dell'app ridotta a 824 px dentro 1024 (griglia delle icone macOS), da cui scripts/volta-icona ricava il .icns del pacchetto.
+- assets/icons/volta-celeste.png: l'icona dell'app a tutta superficie (12/11/2026). Il disegno di Codex aveva il suo quadrato arrotondato, un bordo nero e il corpo un po' trasparente: macOS 26 e successivi lo chiudevano in un riquadro grigio. scripts/volta-icona-forma.py prende l'interno del disegno, riempie i 824 px del corpo dentro 1024 e lo taglia con la forma di sistema (l'alfa di Herdr.icns, che macOS accetta). Da lì scripts/volta-icona ricava il .icns del pacchetto e la finestra di setup prende la stessa immagine.
