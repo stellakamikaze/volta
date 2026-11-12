@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco di arturo/volta_mod.py su un repository git finto: niente rete, niente Volta vera.
 
-  python3 volta/test-volta-mod.py              VM01-VM34 sullo script vero
+  python3 volta/test-volta-mod.py              VM01-VM34 e VM37-VM39 sullo script vero
   python3 volta/test-volta-mod.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 VM01 spento senza mod_sorgente: niente clone, exit 0
@@ -45,7 +45,7 @@ VM26 installa --da porta anche le immagini, e `stato` dice l'esito della copia
 VM27 core, plugin e app si aggiornano solo quando lancia il sistema (controlla --sistema, o il LaunchAgent):
      dal mod niente hc, niente plugin, niente programmi-stato.json
 VM28 core: hc update --version <ultima> --json solo verso una versione più nuova del core che gira, mai
-     --force; un core di Homebrew resta suo; un secondo giro entro 6 ore non chiama hc
+     --force; un core di Homebrew resta suo; un secondo giro entro l'ora non chiama hc
 VM29 plugin: aggiornamenti.py applica del plugin installato, con ARTURO_ATTESA_MAX=0; una possibile
      compromissione resta compromessa e non si riprova per 24 ore; senza plugin non parte niente
 VM30 app: herdr-app do app.update solo fra le 2 e le 6, a computer fermo da 30 minuti e con una versione
@@ -57,6 +57,12 @@ VM32 senza immagini_genera in arturo.json il controllo non lancia niente e non s
 VM33 con immagini_genera il controllo lancia il generatore staccato (sessione sua, ~ espansa) e non lo
      aspetta; immagini-genera.json e `stato` dicono il lancio
 VM34 una voce che non è un elenco, o un generatore che non parte, va nello stato e non ferma il mod
+VM37 la copia di Arturo che Volta legge (radice di arturo.json) va avanti con un fast-forward solo dal
+     sistema; una seconda corsa è allineata; un file non tracciato non la ferma
+VM38 un file tracciato modificato, un commit suo, un HEAD staccato o un ramo senza remoto la lasciano dov'è,
+     con esito "ferma"
+VM39 ~/.claude e una cartella dentro un altro repository non si toccano; senza radice vale il bin di
+     arturo; senza voci è assente; core, plugin e copia girano ogni ora (un giro di un'ora fa riparte)
 """
 from __future__ import annotations
 
@@ -71,7 +77,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 35)]
+CASI = ["VM%02d" % i for i in range(1, 35)] + ["VM37", "VM38", "VM39"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -868,7 +874,7 @@ def vm28(b: Banco):
     (b.t / "hc.log").unlink()
     b.lancia("programmi", **env)
     if righe(b.t / "hc.log"):
-        return f"un secondo giro entro 6 ore ha chiamato hc: {righe(b.t / 'hc.log')}"
+        return f"un secondo giro entro l'ora ha chiamato hc: {righe(b.t / 'hc.log')}"
     for gira, da, atteso in (("0.1.20", "", "allineato"), ("0.1.21", "", "allineato"), ("0.1.18", "homebrew", "gestito")):
         (b.t / "hc.log").unlink(missing_ok=True)
         rc, out = b.lancia("programmi", "--subito", **dict(env, VM_HC_GIRA=gira, VM_HC_DA=da))
@@ -1068,7 +1074,146 @@ def vm34(b: Banco):
         return f"il generatore che non parte non è nello stato: {stato_genera(b)}"
 
 
-PROVE = {"VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+# --- VM37-VM39: la copia di Arturo che Volta legge va avanti da sola (#5442) ---
+# VM35 e VM36 li usa la ricerca con ⌘K (#5369), su un altro ramo.
+
+def copia_banco(b: Banco, radice: Path | None = None) -> tuple[dict, Path, Path]:
+    """Un Arturo finto (ramo herdr) e la sua copia, indietro di un commit che tocca b.txt. arturo.json
+    nomina la copia come `radice`."""
+    env = programmi_banco(b)
+    origine = b.t / "arturo-origine"
+    origine.mkdir()
+    g(origine, "init", "-q", "-b", "herdr")
+    (origine / "a.txt").write_text("a\n", encoding="utf-8")
+    (origine / "b.txt").write_text("b\n", encoding="utf-8")
+    g(origine, "add", "-A")
+    g(origine, "commit", "-q", "-m", "uno")
+    copia = radice or b.t / "copia"
+    copia.parent.mkdir(parents=True, exist_ok=True)
+    g(b.t, "clone", "-q", "-b", "herdr", origine.as_uri(), str(copia))
+    nuovo_commit(origine, "due")
+    c = json.loads((b.app / "arturo.json").read_text(encoding="utf-8"))
+    c["radice"] = str(copia)
+    (b.app / "arturo.json").write_text(json.dumps(c), encoding="utf-8")
+    return env, origine, copia
+
+
+def nuovo_commit(repo: Path, testo: str) -> str:
+    (repo / "b.txt").write_text(testo + "\n", encoding="utf-8")
+    g(repo, "add", "-A")
+    g(repo, "commit", "-q", "-m", testo)
+    return g(repo, "rev-parse", "HEAD")
+
+
+def testa(repo: Path) -> str:
+    return g(repo, "rev-parse", "HEAD")
+
+
+def esito_copia(out: str) -> dict:
+    try:
+        return json.loads(out).get("copia") or {}
+    except ValueError:
+        return {"errore": out[-200:]}
+
+
+def vm37(b: Banco):
+    env, origine, copia = copia_banco(b)
+    rc, out = b.lancia("controlla", **env)
+    if testa(copia) == testa(origine):
+        return "dal mod (senza --sistema) la copia di Arturo si è mossa"
+    rc, out = b.lancia("controlla", "--sistema", **env)
+    if rc != 0 or testa(copia) != testa(origine) or "COPIA: aggiornato" not in out:
+        return f"copia pulita e indietro, dal sistema: rc {rc}, {out[-300:]}"
+    if (copia / "b.txt").read_text(encoding="utf-8") != "due\n":
+        return "la copia ha la testa nuova ma non i file"
+    rc, out = b.lancia("programmi", "--subito", **env)
+    if esito_copia(out).get("esito") != "allineato":
+        return f"seconda corsa senza novità: {esito_copia(out)}"
+    stato = json.loads(b.lancia("stato", **env)[1])
+    if stato.get("programmi", {}).get("copia", {}).get("esito") != "allineato":
+        return f"stato senza la copia: {stato.get('programmi')}"
+    # Un file non tracciato non è lavoro di nessuno da proteggere: la copia va avanti lo stesso.
+    (copia / "appunti.txt").write_text("x\n", encoding="utf-8")
+    nuovo_commit(origine, "tre")
+    rc, out = b.lancia("programmi", "--subito", **env)
+    if testa(copia) != testa(origine) or esito_copia(out).get("esito") != "aggiornato":
+        return f"con un solo file non tracciato la copia non è andata avanti: {esito_copia(out)}"
+
+
+def vm38(b: Banco):
+    env, origine, copia = copia_banco(b)
+    ferma = testa(copia)
+    # Un file tracciato modificato: niente fast-forward, anche se il commit nuovo tocca un altro file.
+    (copia / "a.txt").write_text("a mano\n", encoding="utf-8")
+    rc, out = b.lancia("programmi", "--subito", **env)
+    if testa(copia) != ferma or (copia / "a.txt").read_text(encoding="utf-8") != "a mano\n":
+        return "una copia con un file modificato è andata avanti"
+    if esito_copia(out).get("esito") != "ferma" or "modificat" not in str(esito_copia(out).get("motivo")):
+        return f"file modificato: {esito_copia(out)}"
+    g(copia, "checkout", "-q", "--", "a.txt")
+    # Un commit suo, non sul remoto: niente fast-forward, niente rebase.
+    (copia / "a.txt").write_text("suo\n", encoding="utf-8")
+    g(copia, "commit", "-q", "-am", "suo")
+    suo = testa(copia)
+    rc, out = b.lancia("programmi", "--subito", **env)
+    if testa(copia) != suo or esito_copia(out).get("esito") != "ferma" or "commit suoi" not in str(esito_copia(out).get("motivo")):
+        return f"copia con un commit suo: testa {testa(copia) == suo}, {esito_copia(out)}"
+    # HEAD staccato e ramo senza remoto: restano dove sono.
+    g(copia, "checkout", "-q", "--detach", "HEAD~1")
+    staccata = testa(copia)
+    rc, out = b.lancia("programmi", "--subito", **env)
+    if testa(copia) != staccata or esito_copia(out).get("esito") != "ferma" or "staccato" not in str(esito_copia(out).get("motivo")):
+        return f"HEAD staccato: {esito_copia(out)}"
+    g(copia, "checkout", "-q", "-b", "locale")
+    rc, out = b.lancia("programmi", "--subito", **env)
+    if testa(copia) != staccata or esito_copia(out).get("esito") != "ferma" or "remoto" not in str(esito_copia(out).get("motivo")):
+        return f"ramo senza remoto: {esito_copia(out)}"
+
+
+def vm39(b: Banco):
+    # ~/.claude non si tocca, anche se è una copia git pulita e indietro.
+    env, origine, copia = copia_banco(b, radice=b.t / "home" / ".claude")
+    ferma = testa(copia)
+    rc, out = b.lancia("programmi", "--subito", **env)
+    if testa(copia) != ferma or esito_copia(out).get("esito") != "assente":
+        return f"~/.claude è andata avanti: {esito_copia(out)}"
+    # Una cartella dentro un altro repository: quel repository non si tocca.
+    (copia / "dentro").mkdir()
+    c = json.loads((b.app / "arturo.json").read_text(encoding="utf-8"))
+    c["radice"] = str(copia / "dentro")
+    (b.app / "arturo.json").write_text(json.dumps(c), encoding="utf-8")
+    rc, out = b.lancia("programmi", "--subito", **env)
+    if testa(copia) != ferma or esito_copia(out).get("esito") != "assente":
+        return f"una cartella dentro un repository ha mosso il repository: {esito_copia(out)}"
+    # Senza radice la copia viene dal bin di `arturo`, come in dati.js.
+    altra = b.t / "altra"
+    g(b.t, "clone", "-q", "-b", "herdr", origine.as_uri(), str(altra))
+    g(altra, "reset", "-q", "--hard", "HEAD~1")
+    c.pop("radice")
+    c["arturo"] = ["python3", str(altra / "bin" / "arturo")]
+    (b.app / "arturo.json").write_text(json.dumps(c), encoding="utf-8")
+    rc, out = b.lancia("programmi", "--subito", **env)
+    if testa(altra) != testa(origine) or esito_copia(out).get("esito") != "aggiornato":
+        return f"la copia dal bin di arturo non è andata avanti: {esito_copia(out)}"
+    # Senza voci la copia è assente e git non parte.
+    c.pop("arturo")
+    (b.app / "arturo.json").write_text(json.dumps(c), encoding="utf-8")
+    rc, out = b.lancia("programmi", "--subito", **env)
+    if esito_copia(out).get("esito") != "assente":
+        return f"senza radice né arturo: {esito_copia(out)}"
+    # Ogni ora: un giro di un'ora fa riparte, uno di dieci minuti fa no.
+    for fa, parte in ((3600, True), (600, False)):
+        f = b.cache / "programmi-stato.json"
+        s = json.loads(f.read_text(encoding="utf-8"))
+        s["giro"] = time.time() - fa
+        f.write_text(json.dumps(s), encoding="utf-8")
+        (b.t / "hc.log").unlink(missing_ok=True)
+        b.lancia("programmi", **env)
+        if bool(righe(b.t / "hc.log")) != parte:
+            return f"giro di {fa} s fa: hc {'non ' if parte else ''}chiamato"
+
+
+PROVE = {"VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -1160,6 +1305,19 @@ VELENI = [
     ("VM33", 'if os.name == "nt" else {"start_new_session": True})', 'if os.name == "nt" else {})'),
     ("VM34", '        except OSError as e:\n            d = {"esito": "errore", "motivo"', '        except ValueError as e:\n            d = {"esito": "errore", "motivo"'),
     ("VM34", '    if not isinstance(argv, list) or not all(isinstance(x, str) and x for x in argv):', '    if not argv:'),
+    ("VM37", '    rc, out = git(["merge", "--ff-only", "--quiet", "@{upstream}"], cwd=radice, timeout=60)', '    rc, out = 0, ""'),
+    ("VM37", '("copia", copia_arturo)):', '):'),
+    ("VM37", '"status", "--porcelain", "--untracked-files=no"]', '"status", "--porcelain"]'),
+    ("VM37", 'if k in ("core", "plugin", "copia", "app")}', 'if k in ("core", "plugin", "app")}'),
+    ("VM38", '        return "%d file modificati" % len(righe_) if righe_ else ""', '        return ""'),
+    ("VM38", '    if suoi:\n', '    if False:\n'),
+    ("VM38", '    if rc_r != 0 or rc_u != 0 or not remoto or not unione or remoto == ".":', '    if False:'),
+    ("VM38", '    if rc != 0 or not ramo:\n        return {"esito": "ferma", "motivo": "HEAD staccato"}', '    if False:\n        return {"esito": "ferma", "motivo": "HEAD staccato"}'),
+    ("VM39", '    if radice.resolve() == (Path.home() / ".claude").resolve():', '    if False:'),
+    ("VM39", '    if rc != 0 or Path(cima).resolve() != radice.resolve():', '    if rc != 0:'),
+    ("VM39", 'r = str(bin_.parent.parent) if bin_ and bin_.name == "arturo" and bin_.parent.name == "bin" else ""', 'r = ""'),
+    ("VM39", 'OGNI_PROGRAMMI = 50 * 60', 'OGNI_PROGRAMMI = 6 * 3600'),
+    ("VM39", 'OGNI_PROGRAMMI = 50 * 60', 'OGNI_PROGRAMMI = 0'),
 ]
 
 
