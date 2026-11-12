@@ -628,9 +628,15 @@ def corri(argv: list, timeout: int, env: dict | None = None) -> tuple[int, str]:
     return r.returncode, ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
 
 
-def scarica_testo(url: str, timeout: int = 30) -> str:
+def apri_url(url: str, timeout: int):
+    """Un indirizzo col nome di questo script: il canale di Herdr rifiuta con 403 il client di Python
+    senza nome (Python-urllib), e il core non si aggiornava mai (Mac mini, 12/11/2026)."""
     import urllib.request
-    with urllib.request.urlopen(url, timeout=timeout) as r:  # noqa: S310 l'indirizzo è nostro o del banco
+    return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "volta-mod"}), timeout=timeout)  # noqa: S310
+
+
+def scarica_testo(url: str, timeout: int = 30) -> str:
+    with apri_url(url, timeout) as r:
         return r.read().decode("utf-8")
 
 
@@ -794,8 +800,7 @@ def sposta_app(vecchio: Path, app: list) -> dict:
     lavoro.mkdir(parents=True)
     try:
         pacco = lavoro / "app.tar.gz"
-        import urllib.request
-        with urllib.request.urlopen(url, timeout=600) as r, open(pacco, "wb") as f:  # noqa: S310
+        with apri_url(url, 600) as r, open(pacco, "wb") as f:
             shutil.copyfileobj(r, f)
         if hashlib.sha256(pacco.read_bytes()).hexdigest() != sha.lower():
             return {"esito": "errore", "motivo": "il pacchetto scaricato è rovinato (sha256 diverso)"}
