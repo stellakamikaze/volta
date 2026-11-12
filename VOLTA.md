@@ -25,6 +25,11 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   leggero in `~/.cache/volta/mod-git`, passa `herdr-app check` sulla copia e scambia; il mod di prima resta
   in `~/.config/herdr-app/volta-mod/prima`. Si accende con `python3 arturo/volta_mod.py attiva <url>`, si
   spegne con `volta_mod.py manuale`; `volta_mod.py stato` dice versione ed ultimo esito.
+- Le immagini dei progetti (12/11/2026): a ogni controllo `volta_mod.py` copia i WebP di
+  `~/.claude/data/volta-immagini` (repo della config, `scripts/volta-immagini.py`) in
+  `~/.config/herdr-app/immagini/<slug>.webp`, dove il mod li apre con `image("immagini/<slug>.webp")`.
+  Solo i nuovi e i cambiati; si tolgono quelli spariti dalla fonte, e senza fonte non si tocca niente.
+  L'esito sta in `~/.cache/volta/immagini-stato.json`; `volta_mod.py immagini` copia subito.
 - Per provare un mod non ancora pubblicato: `volta_mod.py installa --da <cartella arturo/>`. Resta sei ore,
   poi torna quello del repository.
 - Pubblicare: salva in `arturo/`, lancia `python3 volta/pubblica-mod.py` (riscrive la copia nel repository

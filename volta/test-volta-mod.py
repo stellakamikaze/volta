@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco di arturo/volta_mod.py su un repository git finto: niente rete, niente Volta vera.
 
-  python3 volta/test-volta-mod.py              VM01-VM22 sullo script vero
+  python3 volta/test-volta-mod.py              VM01-VM26 sullo script vero
   python3 volta/test-volta-mod.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 VM01 spento senza mod_sorgente: niente clone, exit 0
@@ -35,6 +35,13 @@ VM21 un git che non risponde scade davvero: git() torna 124 entro pochi secondi 
      passa com'è, con uscita e codice
 VM22 un clone da rifare con dentro file e cartelle di sola lettura (come gli oggetti di git su Windows) si
      toglie per intero e si rifà: prima restava a metà e ogni giro dava "already exists"
+VM23 le immagini dei progetti: il controllo copia in immagini/ solo i WebP della fonte (niente prompt, niente
+     prove), uguali byte per byte; una seconda corsa senza novità non riscrive niente
+VM24 un WebP cambiato arriva (anche con la stessa dimensione), uno tolto dalla fonte sparisce, uno nuovo
+     arriva; un file della cartella che non è un WebP resta
+VM25 senza fonte, o con la fonte vuota, le immagini di prima restano; una copia che non riesce va nello
+     stato ma non ferma l'aggiornamento del mod, e `immagini` da solo esce 1
+VM26 installa --da porta anche le immagini, e `stato` dice l'esito della copia
 """
 from __future__ import annotations
 
@@ -49,7 +56,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 23)]
+CASI = ["VM%02d" % i for i in range(1, 27)]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -83,7 +90,8 @@ class Banco:
         finto = t / "herdr_finto.py"
         finto.write_text(HERDR_FINTO, encoding="utf-8")
         self.env = dict(os.environ, HERDR_APP_HOME=str(self.app), VOLTA_CACHE=str(self.cache), VM_LOG=str(self.log),
-                        VOLTA_HERDR_APP=json.dumps([sys.executable, str(finto)]), VOLTA_NO_AGENTE="1")
+                        VOLTA_HERDR_APP=json.dumps([sys.executable, str(finto)]), VOLTA_NO_AGENTE="1",
+                        VOLTA_IMMAGINI=str(t / "immagini-fonte"))
         self.env.pop("VOLTA_RINOMINA_NEGATA", None)
         a = self.repo / "arturo"
         (a / "mods/arturo").mkdir(parents=True)
@@ -662,11 +670,127 @@ def vm22(b: Banco):
             os.chmod(chiusa, 0o755)
 
 
-PROVE = {"VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def fonte_immagini(b: Banco, **file: bytes) -> Path:
+    """La cartella dei WebP della config, con dentro i file dati, più un prompt e una prova da non copiare."""
+    f = b.t / "immagini-fonte"
+    (f / "prove").mkdir(parents=True, exist_ok=True)
+    for nome, dati in file.items():
+        (f / (nome + ".webp")).write_bytes(dati)
+        os.utime(f / (nome + ".webp"), (1767225600, 1767225600))  # 1/1/2026: una data diversa da quella della copia
+    (f / "arturo.prompt.txt").write_text("prompt\n", encoding="utf-8")
+    (f / "prove/prova.webp").write_bytes(b"prova")
+    return f
+
+
+def stato_immagini(b: Banco) -> dict:
+    try:
+        return json.loads((b.cache / "immagini-stato.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def vm23(b: Banco):
+    f = fonte_immagini(b, arturo=b"uno", celestiale=b"due-due", **{"sei-ore": b"tre"})
+    rc, out = b.lancia("controlla")
+    arrivo = b.app / "immagini"
+    if rc != 0 or "AGGIORNATO" not in out or "IMMAGINI: 3 copiate" not in out:
+        return f"prima copia: rc {rc}, {out[-200:]}"
+    if sorted(p.name for p in arrivo.iterdir()) != ["arturo.webp", "celestiale.webp", "sei-ore.webp"]:
+        return f"in immagini/ c'è {sorted(p.name for p in arrivo.iterdir())}, attesi solo i tre WebP"
+    if (arrivo / "celestiale.webp").read_bytes() != b"due-due":
+        return "il WebP copiato non è uguale alla fonte"
+    s = stato_immagini(b)
+    if s.get("esito") != "ok" or s.get("copiate") != 3 or s.get("totale") != 3:
+        return f"immagini-stato.json dice {s}"
+    prima = (arrivo / "arturo.webp").stat().st_mtime_ns
+    time.sleep(1.1)
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "IMMAGINI" in out or stato_immagini(b).get("copiate") != 0:
+        return f"seconda corsa senza novità: rc {rc}, {out[-200:]}, stato {stato_immagini(b)}"
+    if (arrivo / "arturo.webp").stat().st_mtime_ns != prima:
+        return "un WebP uguale è stato riscritto"
+    if (f / "arturo.webp").read_bytes() != b"uno":
+        return "la fonte è cambiata"
+
+
+def vm24(b: Banco):
+    f = fonte_immagini(b, arturo=b"uno", celestiale=b"due", vecchio=b"via")
+    b.lancia("controlla")
+    arrivo = b.app / "immagini"
+    (arrivo / "LEGGIMI.txt").write_text("della persona\n", encoding="utf-8")
+    time.sleep(1.1)
+    (f / "arturo.webp").write_bytes(b"uno, rifatta")
+    (f / "celestiale.webp").write_bytes(b"tre")  # stessa dimensione, data nuova
+    (f / "vecchio.webp").unlink()
+    (f / "nuovo.webp").write_bytes(b"nuovo")
+    rc, out = b.lancia("immagini")
+    if rc != 0 or "IMMAGINI: 3 copiate, 1 tolte, 3 in tutto" not in out:
+        return f"immagini cambiate: rc {rc}, {out[-200:]}"
+    if (arrivo / "arturo.webp").read_bytes() != b"uno, rifatta" or (arrivo / "celestiale.webp").read_bytes() != b"tre":
+        return "un WebP cambiato nella fonte non è arrivato"
+    if (arrivo / "vecchio.webp").exists() or not (arrivo / "nuovo.webp").is_file():
+        return "un WebP tolto è rimasto o uno nuovo non è arrivato"
+    if not (arrivo / "LEGGIMI.txt").is_file():
+        return "la copia ha tolto un file che non è un WebP"
+
+
+def vm25(b: Banco):
+    arrivo = b.app / "immagini"
+    arrivo.mkdir(parents=True)
+    (arrivo / "arturo.webp").write_bytes(b"di prima")
+    rc, out = b.lancia("immagini")
+    if rc != 0 or not (arrivo / "arturo.webp").is_file() or stato_immagini(b).get("esito") != "nessuna fonte":
+        return f"senza fonte: rc {rc}, {out}, stato {stato_immagini(b)}"
+    (b.t / "immagini-fonte").mkdir()
+    rc, out = b.lancia("controlla")
+    if rc != 0 or not (arrivo / "arturo.webp").is_file() or stato_immagini(b).get("esito") != "fonte vuota":
+        return f"con la fonte vuota le immagini di prima sono sparite: rc {rc}, {out[-200:]}"
+    # Una copia che non riesce (immagini/ è un file) non ferma l'aggiornamento del mod.
+    shutil.rmtree(arrivo)
+    arrivo.write_text("non una cartella", encoding="utf-8")
+    fonte_immagini(b, arturo=b"uno")
+    nuova_versione(b, "due")
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "AGGIORNATO" not in out or (b.mod() / "main.js").read_text(encoding="utf-8") != "// due\n":
+        return f"una copia delle immagini rotta ha fermato il mod: rc {rc}, {out[-200:]}"
+    if stato_immagini(b).get("esito") != "errore" or "IMMAGINI: errore" not in out:
+        return f"la copia rotta non è nello stato: {stato_immagini(b)}"
+    rc, out = b.lancia("immagini")
+    if rc != 1:
+        return f"volta_mod.py immagini con la copia rotta esce {rc}, atteso 1"
+
+
+def vm26(b: Banco):
+    fonte_immagini(b, arturo=b"uno")
+    rc, out = b.lancia("installa", "--da", str(b.repo / "arturo"))
+    if rc != 0 or not (b.app / "immagini/arturo.webp").is_file():
+        return f"installa --da non ha portato le immagini: rc {rc}, {out[-200:]}"
+    rc, out = b.lancia("stato")
+    try:
+        d = json.loads(out)
+    except ValueError:
+        return f"stato non è JSON: {out[-200:]}"
+    if (d.get("immagini") or {}).get("copiate") != 1:
+        return f"stato non dice le immagini: {d.get('immagini')}"
+
+
+PROVE = {"VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ('VM23', 'nuove = {f.name: f for f in fonte.glob("*.webp") if f.is_file()}', 'nuove = {f.name: f for f in fonte.rglob("*") if f.is_file()}'),
+    ('VM23', 'if d.st_size == s.st_size and int(d.st_mtime) == int(s.st_mtime):\n                continue', 'if False:\n                continue'),
+    ('VM23', '    try:\n        passo_immagini()\n        installato', '    try:\n        installato'),
+    ('VM23', '    shutil.copy2(str(origine), str(tmp))', '    shutil.copyfile(str(origine), str(tmp))'),
+    ('VM24', 'if d.st_size == s.st_size and int(d.st_mtime) == int(s.st_mtime):', 'if d.st_size == s.st_size:'),
+    ('VM24', 'for vecchia in sorted(arrivo.glob("*.webp")):', 'for vecchia in []:'),
+    ('VM24', 'for vecchia in sorted(arrivo.glob("*.webp")):', 'for vecchia in sorted(arrivo.glob("*")):'),
+    ('VM25', '    if not nuove:\n        return', '    if False:\n        return'),
+    ('VM25', '    try:\n        d = immagini()\n    except Exception as e:', '    if True:\n        d = immagini()\n    else:'),
+    ('VM25', 'return 1 if passo_immagini()["esito"] == "errore" else 0', 'return 0 if passo_immagini() else 0'),
+    ('VM26', '            segna("locale", versione="locale", fino=adesso + TENUTA_LOCALE * 3600)\n            passo_immagini()\n', '            segna("locale", versione="locale", fino=adesso + TENUTA_LOCALE * 3600)\n'),
+    ('VM26', '        d["immagini"] = leggi(cache() / "immagini-stato.json")\n', ''),
     ('VM22', '    def clona() -> str:\n        togli(clone)\n', '    def clona() -> str:\n        shutil.rmtree(clone, ignore_errors=True)\n'),
     ('VM22', '            os.chmod(os.path.dirname(percorso), stat.S_IRWXU)\n', ''),
     ('VM22', '            funzione(percorso)\n        except OSError:\n            pass\n    if sys.version_info', '            pass\n        except OSError:\n            pass\n    if sys.version_info'),
