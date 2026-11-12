@@ -31,6 +31,7 @@ const OGNI_MOD = 3600000;
 const OGNI_MICROFONO = 2000;
 // Ogni quanto si guarda se una scheda che agganciava una sessione è stata chiusa (⌘W, la X): il congedo.
 const OGNI_SCHEDE = 3000;
+const SPARITE_MAX = 3;
 // La sessione è già agganciata in un Terminale fuori dalla finestra: la frase del primo clic, e per
 // quanto resta sulla riga. Finché c'è, il clic dopo stacca quel Terminale e apre la scheda qui.
 const ALTROVE = "È aperta in un Terminale. Un altro clic la porta qui.";
@@ -134,10 +135,26 @@ export class Volta {
 
   // Una scheda che agganciava una sessione e non c'è più, chiusa da chi usa la finestra (⌘W, la X,
   // un'uscita della shell): la sessione va in congedo. Il primo giro dopo l'apertura solo guarda.
+  // Sicure contro un congedo per sbaglio: un core che non risponde (nessun terminale, anche per un
+  // attimo durante un aggiornamento) non chiude niente; una scheda conta come chiusa solo se manca per
+  // due giri di fila; più di SPARITE_MAX schede sparite insieme non sono il gesto di chiudere una
+  // sessione: dopo tre giri le si lascia andare senza congedo, e lo si dice.
   guardaSchede(cx) {
-    if (!this.dati) return;
+    if (!this.dati || !terminals().length) return;
     const adesso = schedeAgganciate(this.dati.sessioni);
-    const via = sparite(this.schede, adesso, shared("arturo.volta.tolti") ?? {});
+    const ora = sparite(this.schede, adesso, shared("arturo.volta.tolti") ?? {});
+    if (ora.length > SPARITE_MAX) {
+      this.troppe = (this.troppe ?? 0) + 1;
+      if (this.troppe < 3) return;
+      notify({ title: `${ora.length} schede chiuse insieme`, body: "Le sessioni restano aperte in background: per chiuderle usa Chiudi dal menu di ognuna.", level: "info" });
+      ora.length = 0;
+    }
+    this.troppe = 0;
+    const forse = this.forse ?? {};
+    const via = ora.filter((c) => forse[c.sessionId]);
+    this.forse = Object.fromEntries(ora.filter((c) => !forse[c.sessionId]).map((c) => [c.sessionId, c]));
+    // una scheda vista sparire una volta sola resta nel giro di prima: al prossimo, se manca ancora, chiude
+    for (const [ind, s] of Object.entries(this.schede ?? {})) if (this.forse[s.sessionId] && !(ind in adesso)) adesso[ind] = s;
     this.schede = adesso;
     // Per la testata: la macchina di ogni scheda di questa finestra che mostra una sessione, anche
     // un'interattiva partita nella shell di una scheda; le altre schede sono di questa macchina.
