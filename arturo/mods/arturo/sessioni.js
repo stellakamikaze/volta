@@ -135,11 +135,15 @@ export function mostrate(g, aperto) {
   return (!vive.length && ferme <= 2) || aperto ? g.sessioni : vive;
 }
 
-// Il giro fra le sessioni (⌘↓ e ⌘↑): le righe dell'elenco dall'alto in basso, senza quelle che un tasto
-// non può mostrare subito. Restano fuori le sessioni che stanno in un Terminale: il clic lì dice dove
-// stanno, oppure le sposta con /bg, e un giro di tasti non deve spostare niente.
+// Il giro fra le sessioni (⌘↓ e ⌘↑): tutte le sessioni dell'elenco dall'alto in basso, anche le ferme
+// nascoste dietro "N ferme", che vengono dopo le righe a vista del loro gruppo (Federico, 12/11: "deve
+// ciclare tra tutte le sessioni"). Restano fuori le sessioni che stanno in un Terminale: il clic lì dice
+// dove stanno, oppure le sposta con /bg, e un giro di tasti non deve spostare niente.
 export function ordineGiro(lista, aperti = {}) {
-  return (lista ?? []).flatMap((g) => mostrate(g, aperti[g.chiave]))
+  return (lista ?? []).flatMap((g) => {
+    const vista = mostrate(g, aperti[g.chiave]);
+    return vista.concat(g.sessioni.filter((s) => !vista.includes(s)));
+  })
     .filter((s) => ["aggancia", "mostra"].includes(clic(s).azione)).map((s) => s.sessionId);
 }
 
