@@ -70,6 +70,12 @@ VM41 una finestra di prova non scrive i file della vera (#5449): con HERDR_APP_H
      barra finale) la cartella è ~/.cache/volta, con un'altra cartella di Herdr è <cartella>/cache/volta,
      VOLTA_CACHE vince; cache() di volta_mod.py e di volta_microfono.py e cacheVolta() di dati.js (con
      node, se c'è) dicono lo stesso
+VM35 i tasti di serie di Herdr in arturo/ (keys-herdr-macos.json, keys-herdr.json) sono uguali a defaults/:
+     una copia rimasta indietro offrirebbe tasti che Herdr non ha più (#5369)
+VM36 i tasti di serie che mancano a un keys.json scritto coi soli tasti di Arturo entrano, ⌘K entra se è
+     libero, ⌘T passa alla sessione nuova solo se fa ancora la scheda di Herdr; ognuno si offre una volta
+     sola (volta-mod/tasti-offerti.json): un tasto tolto o rimesso dalla persona resta com'è; senza
+     keys.json non si scrive niente (#5369)
 """
 from __future__ import annotations
 
@@ -84,7 +90,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 35)] + ["VM37", "VM38", "VM39", "VM40", "VM41"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -1338,7 +1344,63 @@ def vm41(b: Banco):
     return None
 
 
-PROVE = {"VM41": vm41, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def vm35(b: Banco):
+    repo = QUI.parent
+    for copia, originale in (("keys-herdr-macos.json", "keys.macos.json"), ("keys-herdr.json", "keys.json")):
+        a, d = repo / "arturo" / copia, repo / "defaults" / originale
+        if not a.is_file() or a.read_bytes() != d.read_bytes():
+            return f"arturo/{copia} non è uguale a defaults/{originale}: ricopialo"
+
+
+def vm36(b: Banco):
+    a = b.repo / "arturo"
+    arturo = {"global": {"cmd-o": "arturo.apri", "cmd-k": "arturo.apri", "cmd-t": "arturo.casa"}}
+    serie = {"global": {"cmd-w": "tab.close", "cmd-t": "tab.new", "cmd-c": "copy", "cmd-o": "app.open", "f5": "app.reload"},
+             "terminal": {"cmd-c": "terminal.copy"}}
+    for nome, dati in (("keys.json", arturo), ("keys-ctrl.json", arturo), ("keys-herdr-macos.json", serie), ("keys-herdr.json", serie)):
+        (a / nome).write_text(json.dumps(dati), encoding="utf-8")
+    b.salva("tasti di serie")
+    chiavi = b.app / "keys.json"
+    # senza keys.json non si scrive niente: al primo avvio Herdr scrive i suoi
+    chiavi.unlink(missing_ok=True)
+    rc, out = b.lancia("installa", "--da", str(a))
+    if rc != 0:
+        return f"installa --da senza keys.json: rc {rc}, {out}"
+    if chiavi.exists():
+        return f"senza keys.json il controllo ne ha scritto uno: {chiavi.read_text(encoding='utf-8')}"
+    # il file rotto: i soli tasti di Arturo, ⌘T sulla scheda di Herdr, un tasto della persona
+    chiavi.write_text(json.dumps({"global": {"cmd-o": "arturo.apri", "cmd-t": "tab.new", "f5": "mio"}}), encoding="utf-8")
+    rc, out = b.lancia("installa", "--da", str(a))
+    if rc != 0:
+        return f"installa --da col file rotto: rc {rc}, {out}"
+    attesi = {"global": {"cmd-o": "arturo.apri", "cmd-t": "arturo.casa", "f5": "mio", "cmd-k": "arturo.apri",
+                         "cmd-w": "tab.close", "cmd-c": "copy"},
+              "terminal": {"cmd-c": "terminal.copy"}}
+    avuti = json.loads(chiavi.read_text(encoding="utf-8"))
+    if avuti != attesi:
+        return f"tasti dopo il file rotto: {avuti}, attesi {attesi}"
+    # la persona toglie ⌘W e ⌘K e rimette ⌘T sulla scheda di Herdr: un secondo giro non li tocca
+    scelta = '{"global": {"cmd-o": "arturo.apri", "cmd-t": "tab.new", "f5": "mio", "cmd-c": "copy"}, "terminal": {"cmd-c": "terminal.copy"}}'
+    chiavi.write_text(scelta, encoding="utf-8")
+    rc, out = b.lancia("installa", "--da", str(a))
+    if rc != 0:
+        return f"secondo installa --da: rc {rc}, {out}"
+    if chiavi.read_text(encoding="utf-8") != scelta:
+        return f"un tasto già offerto è tornato: {chiavi.read_text(encoding='utf-8')}"
+    registro = json.loads((b.app / "volta-mod" / "tasti-offerti.json").read_text(encoding="utf-8"))
+    if not {"global cmd-w", "global cmd-k", "global cmd-t", "terminal cmd-c"} <= set(registro.get("tasti", [])):
+        return f"il registro dei tasti offerti non li segna: {registro}"
+    # un keys.json senza ⌘T: ⌘T arriva sulle tessere dei progetti, non sulla scheda di Herdr
+    (b.app / "volta-mod" / "tasti-offerti.json").unlink()
+    chiavi.write_text(json.dumps({"global": {"f5": "mio"}}), encoding="utf-8")
+    rc, out = b.lancia("installa", "--da", str(a))
+    if rc != 0:
+        return f"installa --da senza ⌘T: rc {rc}, {out}"
+    if json.loads(chiavi.read_text(encoding="utf-8"))["global"].get("cmd-t") != "arturo.casa":
+        return f"senza ⌘T ⌘T non porta alle tessere: {chiavi.read_text(encoding='utf-8')}"
+
+
+PROVE = {"VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -1349,6 +1411,14 @@ VELENI = [
     ('VM40', 'TASTI_SPOSTATI = ("arturo.volta-nuova",)', 'TASTI_SPOSTATI = ()'),
     ('VM41', '        return app / "cache" / "volta"\n', '        return Path.home() / ".cache" / "volta"\n'),
     ('VM41', 'os.path.normcase(os.path.abspath(app)) != os.path.normcase(os.path.abspath(serie))', 'str(app) != str(serie)'),
+    ('VM36', '                if chiave not in visti:\n                    mia[tasto] = comando', '                if True:\n                    mia[tasto] = comando'),
+    ('VM36', '            elif comando in PRENDE and mia.get(tasto, PRENDE[comando][0]) in PRENDE[comando] and chiave not in visti:', '            elif False:'),
+    ('VM36', 'mia.get(tasto, PRENDE[comando][0]) in PRENDE[comando]', 'mia.get(tasto) in PRENDE[comando]'),
+    ('VM36', '            if chiave in visti:\n                continue\n            visti.add(chiave)', '            visti.add(chiave)'),
+    ('VM36', "    for sezione, voci in serie.items() if miei else ():", "    for sezione, voci in serie.items():"),
+    ('VM36', '            if tasto not in miei.get(sezione, {}):', '            if True:'),
+    ('VM36', '    if visti != prima:\n        scrivi(registro, {"tasti": sorted(visti)})', '    pass'),
+    ('VM36', 'TASTI_NUOVI = ("arturo.volta-giro-avanti", "arturo.volta-giro-indietro", "arturo.apri")', 'TASTI_NUOVI = ("arturo.volta-giro-avanti", "arturo.volta-giro-indietro")'),
     ('VM23', 'nuove = {f.name: f for f in fonte.glob("*.webp") if f.is_file()}', 'nuove = {f.name: f for f in fonte.rglob("*") if f.is_file()}'),
     ('VM23', 'if d.st_size == s.st_size and int(d.st_mtime) == int(s.st_mtime):\n                continue', 'if False:\n                continue'),
     ('VM23', '    try:\n        passo_immagini()\n        passo_genera()', '    try:\n        passo_genera()'),
