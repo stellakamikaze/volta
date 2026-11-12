@@ -26,11 +26,25 @@ export function tetti(altezzaBarra, altezzaCima) {
 
 const tempo = (s) => Date.parse(s.ultimo || "") || 0;
 
-// Il nome di un progetto per le persone: "due-mondi" → "Due mondi", "uf" → "UF". Un progetto fatto di
-// soli separatori ("-") non ha parole: vale come senza progetto, invece di far cadere la barra.
+// I progetti noti, da shared arturo.progetti della barra: { slug o nome alternativo: { chiave, titolo } }.
+// Il titolo vero ("Volta", "Post Office") sta nella scheda del progetto (arturo progetti, campo titolo:) o
+// nella fonte dei task; un nome alternativo porta alla chiave del suo progetto. Ogni parte del mod gira
+// in una sua copia: chi mostra nomi di progetto li imposta prima del disegno (progettiNoti di volta.js e
+// cambio.js). Senza, vale il nome ricavato dallo slug.
+let NOTI = {};
+export function impostaProgetti(mappa) { NOTI = mappa && typeof mappa === "object" ? mappa : {}; }
+const slugDi = (p) => String(p ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+// La chiave del progetto: quella del suo gruppo anche quando la sessione porta un nome alternativo.
+export const chiaveProgetto = (p) => (p ? NOTI[slugDi(p)]?.chiave ?? String(p) : "");
+
+// Il nome di un progetto per le persone: il titolo noto, altrimenti "due-mondi" → "Due mondi", "uf" → "UF".
+// Un progetto fatto di soli separatori ("-") non ha parole: vale come senza progetto, invece di far
+// cadere la barra.
 export function nomeProgetto(p) {
   const s = String(p ?? "").trim();
   if (!s) return SENZA;
+  const noto = NOTI[slugDi(s)]?.titolo;
+  if (noto) return noto;
   if (/[A-Z]/.test(s)) return s;
   const t = s.split(/[-_\s]+/).filter(Boolean).map((w) => (w.length <= 2 ? w.toUpperCase() : w)).join(" ");
   return t ? t[0].toUpperCase() + t.slice(1) : SENZA;
@@ -116,7 +130,7 @@ export function gruppi(dati, modo = "macchina") {
     if (s) per.get(chiave).sessioni.push(s);
   };
   if (modo === "progetto") {
-    for (const s of righe) metti(s.progetto ? String(s.progetto) : "", nomeProgetto(s.progetto), s);
+    for (const s of righe) metti(chiaveProgetto(s.progetto), nomeProgetto(s.progetto), s);
     const out = [...per.values()];
     out.sort((a, b) => recente(b) - recente(a) || a.titolo.localeCompare(b.titolo));
     const giu = (dati?.macchine ?? []).filter((m) => m.irraggiungibile).map((m) => m.macchina);
@@ -374,7 +388,9 @@ export function progettiNoti(dati, altri = []) {
 export function filtraProgetti(noti, testo, quanti = 8) {
   const f = progettoNuovo(testo);
   const l = noti ?? [];
-  const presi = f ? [...l.filter((p) => p.startsWith(f)), ...l.filter((p) => !p.startsWith(f) && p.includes(f))] : l;
+  // cerca nello slug e nel titolo ("volta" trova herdr-arturo, che si chiama Volta)
+  const nomi = (p) => [p, slugDi(nomeProgetto(p))];
+  const presi = f ? [...l.filter((p) => nomi(p).some((x) => x.startsWith(f))), ...l.filter((p) => !nomi(p).some((x) => x.startsWith(f)) && nomi(p).some((x) => x.includes(f)))] : l;
   return presi.slice(0, quanti);
 }
 

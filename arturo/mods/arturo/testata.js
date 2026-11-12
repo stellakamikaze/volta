@@ -61,7 +61,7 @@ export class Testata {
     return h_flex().size_full().bg(t.chrome).border_b(1).border_color(t.border).pl(20).pr(12).gap(16).items_center()
       .child(v_flex().min_w(0).gap(1)
         .child(div().id("testata-titolo").truncate().font_family("Arturo Archivo").text_size(16).text_color(t.foreground)
-          .child(s ? (shared("arturo.progetti")?.[slug(s.name)]?.titolo ?? s.name) : "Volta Celeste"))
+          .child(s ? (shared("arturo.progetti")?.[slug(s.name)]?.titolo ?? s.name) : "Volta"))
         .when(Boolean(f) || Boolean(macchina), (el) => el.child(h_flex().id("testata-stato").gap(7).items_center()
           .when(Boolean(f), (e) => e.child(punto(colore(t, f.colore), 7)))
           .when(Boolean(macchina), (e) => e.child(div().id("testata-macchina").text_size(12).text_color(t.foreground).child(macchinaBreve(macchina))))
