@@ -15,10 +15,10 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, exec, readTextFile, appHome, home, shared, setShared, watchFolder, notify, focused, terminals } from "herdr";
-import { gruppi, mostrate, ordineGiro, statoGiro, passoGiro, sessioneDi, titolo, dettaglio, clic, MODI, azioni, anteprima, nuoveInAttesa, statiCorti, menu, SOLO_MENU, CAMBIA, leggiCambio, progettiNoti, daPortare, nomeProgetto, tetti, GESTI_MAX, visibili, sparite, passoCongedo, chiusa } from "./sessioni.js";
+import { theme, exec, readTextFile, appHome, home, shared, setShared, watchFolder, notify, focused, terminals, spaces } from "herdr";
+import { gruppi, mostrate, ordineGiro, statoGiro, passoGiro, sessioneDi, titolo, dettaglio, clic, MODI, azioni, anteprima, nuoveInAttesa, statiCorti, menu, SOLO_MENU, CAMBIA, leggiCambio, progettiNoti, daPortare, nomeProgetto, GESTI_MAX, visibili, sparite, passoCongedo, chiusa } from "./sessioni.js";
 import { ICONA, punto, colore } from "./comuni.js";
-import { config, apriSessione, mostra, azioneSessione, copiaSessione, chiudiSchede, cambiaSessione, rinominaSchede, portaNome, spostaScheda, nomiProgetti, esito, altrove, stacca, schedeAgganciate, congedaSessione } from "./dati.js";
+import { config, apri as apriProgetto, slug, apriSessione, mostra, azioneSessione, copiaSessione, chiudiSchede, cambiaSessione, rinominaSchede, portaNome, spostaScheda, nomiProgetti, esito, altrove, stacca, schedeAgganciate, congedaSessione } from "./dati.js";
 import { schedeDi } from "./dati.js";
 import { apriMenuSessione } from "./menusessione.js";
 import { apriCambio } from "./cambio.js";
@@ -139,6 +139,13 @@ export class Volta {
     const adesso = schedeAgganciate(this.dati.sessioni);
     const via = sparite(this.schede, adesso, shared("arturo.volta.tolti") ?? {});
     this.schede = adesso;
+    // Per la testata: la macchina di ogni scheda di questa finestra che mostra una sessione, anche
+    // un'interattiva partita nella shell di una scheda; le altre schede sono di questa macchina.
+    const qui = (this.dati.macchine ?? []).find((x) => x.questa)?.macchina ?? null;
+    const dove = Object.fromEntries(Object.entries(adesso).map(([a, s]) => [a, s.questa ? qui : s.macchina]));
+    for (const s of this.dati.sessioni ?? []) if (s.questa && s.terminale && !(s.terminale in dove)) dove[s.terminale] = qui;
+    const m = { qui, schede: dove };
+    if (JSON.stringify(m) !== JSON.stringify(shared("arturo.volta.dove") ?? null)) setShared("arturo.volta.dove", m);
     for (const c of via) this.congeda(c, cx);
     if (Object.keys(this.congedi()).length) this.passiCongedo(cx);
   }
@@ -620,9 +627,16 @@ export class Volta {
     const vive = g.sessioni.filter((s) => s.stato !== "ferma");
     const ferme = g.sessioni.filter((s) => s.stato === "ferma");
     const mostra = mostrate(g, this.aperti[g.chiave]);
+    // Per progetto l'intestazione è il progetto: un clic lo apre (il suo spazio, con /inizio), come la
+    // riga di "Adesso" che c'era sotto. Quello dello spazio aperto ha il fondo della selezione.
+    const progetto = modo === "progetto" && Boolean(g.chiave);
+    const attivo = progetto && slug(spaces().find((x) => x.active)?.name) === slug(g.chiave);
     return v_flex().gap(1)
-      .child(h_flex().px(18).pb(2).gap(6).items_center()
-        .child(div().id(`vgt-${g.chiave || "senza"}`).flex_1().truncate().text_size(12).text_color(t.foreground).child(g.titolo))
+      .child(h_flex().id(`vgh-${g.chiave || "senza"}`).mx(8).px(10).py(5).gap(6).items_center().rounded(8)
+        .when(attivo, (el) => el.bg(t.selected))
+        .when(progetto && !attivo, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)))
+        .when(progetto, (el) => el.on_click(() => apriProgetto(g.chiave)))
+        .child(div().id(`vgt-${g.chiave || "senza"}`).flex_1().truncate().font_family("Arturo Archivo").text_size(13.5).text_color(t.foreground).child(g.titolo))
         .when(g.sessioni.length > 0, (el) => el.child(div().id(`vgn-${g.chiave || "senza"}`).text_size(12).text_color(t.dim).child(String(g.sessioni.length)))))
       .when(Boolean(g.nota), (el) => el.child(div().id(`vgo-${g.chiave || "senza"}`).px(18).pb(2).text_size(12).text_color(t.dim).child(g.nota)))
       .children(mostra.map((s) => this.riga(t, s, modo, cx)))
@@ -633,42 +647,31 @@ export class Volta {
         .child(div().text_size(12.5).text_color(t.muted).child(this.aperti[g.chiave] ? "Nascondi le ferme" : `${ferme.length} ${ferme.length > 1 ? "ferme" : "ferma"}`))));
   }
 
-  // null quando la sezione non serve (manca lo script dell'elenco).
+  // null quando la sezione non serve (manca lo script dell'elenco). La sezione prende tutta l'altezza
+  // della colonna sotto i pulsanti (12/11/2026): l'interruttore in cima, poi i gruppi che scorrono, poi
+  // il riquadro dei gesti di "Altro" quando è aperto.
   render(cx) {
     if (!this.script) return null;
     const t = theme();
-    const chiusa = shared("arturo.volta.chiusa") === true;
     const modo = this.modo();
     const lista = gruppi(this.vis(), modo);
-    const tot = (this.vis()?.sessioni ?? []).length;
-    const testa = h_flex().px(18).pb(4).gap(8).items_center()
-      .child(h_flex().id("volta-testa").flex_1().gap(6).items_center().cursor_pointer()
-        .on_click(() => setShared("arturo.volta.chiusa", !chiusa))
-        .child(div().id("volta-titolo").text_size(12.5).font_semibold().text_color(t.muted).child("Tutte le sessioni"))
-        .when(tot > 0, (el) => el.child(div().id("volta-conto").text_size(12).text_color(t.dim).child(String(tot))))
-        .child(svg(ICONA(chiusa ? "chevron-right" : "chevron-down")).size(12).text_color(t.dim)));
-    const tt = tetti(shared("arturo.misura.barra")?.altezza, (shared("arturo.misura.cima")?.altezza ?? NaN) + (this.menu ? GESTI_MAX : 0));
     let corpo;
-    if (chiusa) corpo = null;
-    else if (!this.dati) corpo = div().id("volta-vuoto").px(18).py(4).text_size(13).text_color(t.muted).child(this.errore ? "Non riesco a leggere le sessioni delle macchine." : "Leggo le sessioni delle macchine…");
-    else if (!lista.length) corpo = div().id("volta-vuoto").px(18).py(4).text_size(13).text_color(t.muted).child("Nessuna sessione aperta.");
-    // Un elenco suo, col tetto di tetti() (sessioni.js): i progetti sotto restano a vista. Con "Altro"
-    // aperto il riquadro dei gesti sta sotto l'elenco: il suo tetto si toglie da quello dell'elenco.
-    // overflow_y_scroll e non overflow_y_scrollbar, che avvolge l'elenco in un contenitore a cui max_h
+    if (!this.dati) corpo = div().id("volta-vuoto").px(18).py(4).text_size(13).text_color(t.muted).child(this.errore ? "Non riesco a leggere le sessioni delle macchine." : "Leggo le sessioni delle macchine…");
+    else if (!lista.length) corpo = div().id("volta-vuoto").px(18).py(4).text_size(13).text_color(t.muted).whitespace_normal().child("Nessuna sessione aperta. Nuova richiesta ne apre una; un progetto si apre da Apri un progetto.");
+    // overflow_y_scroll e non overflow_y_scrollbar, che avvolge l'elenco in un contenitore a cui l'altezza
     // non arriva: lì non scorreva.
-    else corpo = v_flex().id("volta-elenco").max_h(tt.elencoMax).min_h(0).flex_shrink(1).overflow_y_scroll().gap(10).children(lista.map((g) => this.gruppo(t, g, modo, cx)));
+    else corpo = v_flex().id("volta-elenco").flex_1().min_h(0).overflow_y_scroll().pb(12).gap(12).children(lista.map((g) => this.gruppo(t, g, modo, cx)));
     const vecchio = this.dati && this.errore && this.dati.letto ? `Non riesco ad aggiornare: lettura delle ${String(this.dati.letto).slice(11, 16)}.` : null;
-    const gesti = chiusa || !corpo ? null : this.pannello(t);
-    return v_flex().id("volta").pb(12).mb(12).gap(4).border_b(1).border_color(t.border)
-      .child(testa)
-      .when(!chiusa, (el) => el.child(this.interruttore(t)))
+    const gesti = this.pannello(t);
+    return v_flex().id("volta").flex_1().min_h(0).gap(6)
+      .child(this.interruttore(t))
       // Il ponte del microfono (microfono.js): dove va la voce adesso. Un clic lo spegne o lo riaccende.
       .when(Boolean(rigaMicrofono(shared("arturo.microfono"))), (el) => { const r = rigaMicrofono(shared("arturo.microfono")); return el.child(h_flex().id("volta-microfono").px(18).gap(6).items_center().cursor_pointer()
         .on_click(() => setShared("arturo.microfono.spento", shared("arturo.microfono.spento") !== true))
         .child(svg("mods/arturo/microfono.svg").size(12).text_color(r.avviso ? t.blocked : t.accent))
         .child(div().text_size(12).text_color(r.avviso ? t.blocked : t.muted).child(r.testo))); })
-      .when(Boolean(vecchio) && !chiusa, (el) => el.child(div().id("volta-vecchio").px(18).text_size(12).text_color(t.blocked).child(vecchio)))
-      .when(Boolean(corpo), (el) => el.child(corpo))
-      .when(Boolean(gesti), (el) => el.child(gesti));
+      .when(Boolean(vecchio), (el) => el.child(div().id("volta-vecchio").px(18).text_size(12).text_color(t.blocked).child(vecchio)))
+      .child(corpo)
+      .when(Boolean(gesti), (el) => el.child(gesti.mb(10)));
   }
 }
