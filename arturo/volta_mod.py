@@ -409,7 +409,7 @@ def tasti(fonte: Path) -> int:
             if mia.get(tasto) in TASTI_VECCHI or (mia.get(tasto) in TASTI_SPOSTATI and comando != mia.get(tasto)):
                 mia[tasto] = comando
                 quanti += 1
-            elif tasto not in mia and comando in TASTI_NUOVI:
+            elif tasto not in mia and (comando in TASTI_NUOVI or (tasto, comando) in TASTI_AGGIUNTI):
                 if chiave not in visti:
                     mia[tasto] = comando
                     quanti += 1
@@ -417,7 +417,7 @@ def tasti(fonte: Path) -> int:
                 # anche col tasto che manca: quello di serie sarebbe il comando di Herdr che si prende
                 mia[tasto] = comando
                 quanti += 1
-            if comando in TASTI_NUOVI or comando in PRENDE:
+            if comando in TASTI_NUOVI or (tasto, comando) in TASTI_AGGIUNTI or comando in PRENDE:
                 visti.add(chiave)
     for sezione, voci in serie.items() if miei else ():
         if not isinstance(voci, dict) or not isinstance(miei.get(sezione, {}), dict):
