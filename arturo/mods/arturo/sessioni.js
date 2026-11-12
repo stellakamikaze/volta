@@ -127,6 +127,66 @@ export function gruppi(dati, modo = "macchina") {
   return out.concat([...per.values()].filter((g) => g.sessioni.length)).sort((a, b) => recente(b) - recente(a));
 }
 
+// Chiudere una sessione (12/11/2026, decisione di Federico): ⌘W, la X della scheda o Chiudi del menu
+// fanno il congedo, cioè /fine e poi claude stop. Una sessione chiusa o in congedo non compare più
+// nell'elenco: si ritrova con Apri un progetto. Chiusa = in background, senza processo e senza status
+// (claude agents dopo claude stop: sonda S1 dell'11/11); una in errore resta, perché Riavvia serve.
+export const chiusa = (s) => Boolean(s) && s.tipo === "background" && s.chiusa === true;
+export function visibili(dati, congedi = {}) {
+  if (!dati) return dati;
+  const via = new Set(Object.values(congedi ?? {}).flatMap((c) => [c.sessionId, c.id].filter(Boolean)));
+  return { ...dati, sessioni: (dati.sessioni ?? []).filter((s) => !chiusa(s) && !via.has(s.sessionId) && !via.has(s.id)) };
+}
+
+// Le schede chiuse da chi usa la finestra: i terminali che agganciavano una sessione al giro di prima e
+// ora non ci sono più, tolti quelli che ha chiuso Volta stessa (`tolti`: indirizzo → ms, per Sposta,
+// Cambia progetto, Stacca) negli ultimi TOLTI_MS. `prima` e `adesso`: { indirizzo: sessione }.
+export const TOLTI_MS = 60000;
+export function sparite(prima, adesso, tolti = {}, ora = Date.now()) {
+  if (!prima) return [];
+  const viste = new Set();
+  const out = [];
+  for (const [ind, s] of Object.entries(prima)) {
+    if (ind in (adesso ?? {}) || (tolti?.[ind] && ora - tolti[ind] < TOLTI_MS) || !s?.sessionId || viste.has(s.sessionId)) continue;
+    // un'altra scheda aggancia ancora la stessa sessione: chiusa una copia, la sessione resta aperta
+    if (Object.values(adesso ?? {}).some((x) => x?.sessionId === s.sessionId)) continue;
+    viste.add(s.sessionId);
+    out.push(s);
+  }
+  return out;
+}
+
+// Un passo del congedo, deciso dallo stato di adesso. `c`: { sessionId, id, host, fase, da, dal } con fase
+// "attende" (lavorava quando l'hai chiusa: finisce il turno), "fine" (ripresa con /fine), "ferma" (claude
+// stop chiesto). `s`: la sua riga dell'elenco, o undefined. Torna { fai, fase?, avviso? } con fai:
+// "attendi" | "fine" (stop e ripresa con /fine) | "stop" | "togli" (via dal registro).
+// Tetti: CONGEDO_MAX_MS per il turno in corso e per /fine; dopo, la sessione si ferma lo stesso e Volta lo
+// dice. Una macchina che non risponde tiene il congedo fino a CONGEDO_VECCHIO_MS.
+export const CONGEDO_MAX_MS = 20 * 60000, CONGEDO_AVVIO_MS = 20000, CONGEDO_SENZA_FINE_MS = 3 * 60000, CONGEDO_VECCHIO_MS = 6 * 3600000;
+export function passoCongedo(c, s, ora = Date.now()) {
+  const da = Number(c?.da) || ora, dal = Number(c?.dal) || da;
+  const nome = s ? titolo(s) : "La sessione";
+  if (!s || s.vecchia) return ora - da > (s ? CONGEDO_VECCHIO_MS : 3600000) ? { fai: "togli" } : { fai: "attendi" };
+  if (c.fase === "attende") {
+    if (chiusa(s)) return { fai: "togli" };
+    if (s.stato === "lavora" && ora - da < CONGEDO_MAX_MS) return { fai: "attendi" };
+    return { fai: "fine", fase: "fine" };
+  }
+  if (c.fase === "fine") {
+    if (ora - dal < CONGEDO_AVVIO_MS) return { fai: "attendi" };
+    if (s.stato === "errore") return { fai: "togli", avviso: `${nome}: /fine si è fermato con un errore. La sessione resta ferma.` };
+    if (chiusa(s)) return ora - dal > CONGEDO_SENZA_FINE_MS ? { fai: "togli", avviso: `${nome} non è ripartita per /fine: l'ho lasciata chiusa senza salvataggio.` } : { fai: "attendi" };
+    if (s.stato === "aspetta") return { fai: "stop", fase: "ferma", avviso: `${nome} ha chiesto qualcosa durante /fine: l'ho fermata lo stesso.` };
+    if (s.stato === "lavora") return ora - dal > CONGEDO_MAX_MS ? { fai: "stop", fase: "ferma", avviso: `${nome}: /fine non ha finito in 20 minuti, l'ho fermata.` } : { fai: "attendi" };
+    // ferma e viva: /fine ha finito il turno se la trascrizione è andata avanti dopo la ripresa
+    if (tempo(s) > dal - 5000) return { fai: "stop", fase: "ferma" };
+    return ora - dal > CONGEDO_SENZA_FINE_MS ? { fai: "stop", fase: "ferma", avviso: `${nome} non ha fatto /fine: l'ho fermata senza salvataggio.` } : { fai: "attendi" };
+  }
+  // fase "ferma": aspetta che claude agents la dica chiusa, e riprova lo stop dopo due minuti
+  if (chiusa(s)) return { fai: "togli" };
+  return ora - dal > 120000 ? { fai: "stop", fase: "ferma" } : { fai: "attendi" };
+}
+
 // Le sessioni di un gruppo che l'elenco mostra: le vive sempre; le ferme solo se il gruppo è aperto, o se
 // non ha vive e le ferme sono due o meno.
 export function mostrate(g, aperto) {
