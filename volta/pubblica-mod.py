@@ -9,7 +9,10 @@ vede questo repository. La copia non si modifica a mano: questo script la riscri
 i file che qui non ci sono più e scrive ORIGINE (impronta della cartella e sha256 di ogni file), che
 il banco di Arturo confronta coi file (caso HZ54).
 
-Poi lancia il banco di Arturo sulla copia (tests/test_herdr_2026_11_08.py). Il commit e il push nei
+Poi lancia il banco di Arturo sulla copia (tests/test_herdr_2026_11_08.py). Il banco controlla anche
+che ogni veleno trovi ancora il suo testo da rompere (veleni_senza_testo, #5468): un "ROSSO HZnn veleno
+senza testo" vuol dire che la copia ha cambiato quel testo, e il veleno va riallineato nel banco.
+Lanciare tutti i veleni (--avvelena) dura circa 15 minuti e lo fa il gate. Il commit e il push nei
 due repository restano a chi lancia: prima qui, poi là, con la copia verde.
 
 Regole: arturo/ deve essere salvata in git (niente modifiche in sospeso), così ORIGINE dice un commit
