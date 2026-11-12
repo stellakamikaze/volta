@@ -5,7 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, run, agents, spaces, panes, focused, layout, shared, setShared, watchFolder, notify, home, nextCommand } from "herdr";
-import { frase, slug, config, statoSpazio, SUGGERIMENTI } from "./dati.js";
+import { frase, slug, config, statoSpazio, statoScheda, SUGGERIMENTI } from "./dati.js";
 import { PING, daRimandare } from "./comandi.js";
 import { ICONA, punto, pulsante, colore, apriFinestra, apriElenco, tasti, nasceSu, segno, motoDi, vociMacchina } from "./comuni.js";
 import { apriSposta, ICONA_SPOSTA } from "./sposta.js";
@@ -41,7 +41,7 @@ export class Testata {
     const tab = s?.tabs.find((x) => x.active);
     // lo stato della scheda aperta, non quello dello spazio: uno spazio "ti aspetta" se una sola delle
     // sue schede aspetta, e la testata lo diceva sopra una sessione che lavorava
-    const st = tab?.status ?? statoSpazio(s);
+    const st = statoScheda(s, tab);
     const f = st ? frase(st) : null;
     const pannello = trova(layout(), "pannello");
     // La macchina dove gira la sessione della scheda aperta (shared arturo.volta.dove di volta.js): una
