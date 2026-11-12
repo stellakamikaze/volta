@@ -31,6 +31,10 @@ export const chiaveProgetto = (p) => (p ? NOTI[slugDi(p)]?.chiave ?? String(p) :
 // Il titolo vero del progetto se è noto ("Volta" per herdr-arturo), altrimenti null: chi ha un suo modo
 // di scrivere il nome ricavato dallo slug (bello() di dati.js) lo usa solo quando il titolo manca.
 export const titoloNoto = (p) => (p ? NOTI[slugDi(p)]?.titolo ?? null : null);
+// Il nome di un gruppo "Per progetto" apre il progetto (/inizio) solo se il progetto è noto: un nome
+// nato da una cartella che non è un progetto ("arturo-inizio-5465", un worktree) aprirebbe una sessione
+// su un progetto che non esiste (12/11/2026). Senza elenco dei progetti non si sa: resta apribile.
+export const progettoApribile = (p) => Boolean(p) && (Object.keys(NOTI).length === 0 || Boolean(NOTI[slugDi(p)]));
 
 // Il nome di un progetto per le persone: il titolo noto, altrimenti "due-mondi" → "Due mondi", "uf" → "UF".
 // Un progetto fatto di soli separatori ("-") non ha parole: vale come senza progetto, invece di far
