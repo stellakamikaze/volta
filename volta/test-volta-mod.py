@@ -549,6 +549,18 @@ def vm20(b: Banco):
         return f"installa --da: rc {rc}, {out}"
     if json.loads((b.app / "keys.json").read_text(encoding="utf-8")) != {"global": {apri: miei[apri]}}:
         return "installa --da non riallinea il tasto rimasto su un mod tolto"
+    # un tasto nuovo del giro fra le sessioni entra se è libero, mai sopra un tasto che la persona usa
+    giro = {"cmd-down": "arturo.volta-giro-avanti", "cmd-up": "arturo.volta-giro-indietro"}
+    (a / "keys.json").write_text(json.dumps({"global": {**mac, **giro}}), encoding="utf-8")
+    (a / "keys-ctrl.json").write_text(json.dumps({"global": {**altri, **giro}}), encoding="utf-8")
+    b.salva("giro")
+    (b.app / "keys.json").write_text(json.dumps({"global": {apri: miei[apri], "cmd-up": "mio"}}), encoding="utf-8")
+    rc, out = b.lancia("installa", "--da", str(a))  # dopo un'installazione a mano controlla aspetta sei ore
+    if rc != 0:
+        return f"installa --da col giro: rc {rc}, {out}"
+    avuti = json.loads((b.app / "keys.json").read_text(encoding="utf-8"))
+    if avuti != {"global": {apri: miei[apri], "cmd-up": "mio", "cmd-down": giro["cmd-down"]}}:
+        return f"i tasti del giro non entrano solo dove il tasto è libero: {avuti}"
 
 
 PROVE = {"VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
@@ -557,6 +569,8 @@ PROVE = {"VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
     ('VM20', 'if mia.get(tasto) in TASTI_VECCHI:', 'if False:'),
+    ('VM20', 'elif tasto not in mia and comando in TASTI_NUOVI:', 'elif comando in TASTI_NUOVI:'),
+    ('VM20', 'elif tasto not in mia and comando in TASTI_NUOVI:', 'elif False:'),
     ('VM20', 'if mia.get(tasto) in TASTI_VECCHI:', 'if tasto in mia:'),
     ('VM20', 'if mia.get(tasto) in TASTI_VECCHI:', 'if str(mia.get(tasto)).startswith("mod.open:arturo-"):'),
     ('VM20', '    try:\n        tasti(fonte)\n', '    try:\n        pass\n'),
