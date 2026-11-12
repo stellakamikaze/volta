@@ -129,7 +129,7 @@ export function frase(stato, p) {
     if (p.io) return { testo: "Va avanti con Claude", colore: "muted" };
     if (p.fermo) return { testo: "Fermo", colore: "muted" };
   }
-  if (stato === "idle") return { testo: "Conversazione aperta", colore: "muted" };
+  if (stato === "idle") return { testo: "Aspetta un tuo comando", colore: "muted" };
   return { testo: "Niente da fare", colore: "dim" };
 }
 
@@ -462,7 +462,7 @@ export function schedeAgganciate(sessioni) {
   for (const x of terminals()) {
     if (String(x.address).includes("/") || (x.state ?? "live") !== "live") continue;
     const s = fondo.find((y) => x.labels?.[ETICHETTA] === y.id) ?? fondo.find((y) => agganciata(x.argv, y));
-    if (s) out[x.address] = { sessionId: s.sessionId, id: s.id, host: s.host, macchina: s.macchina, cartella: s.cartella ?? null, titolo: titolo(s) };
+    if (s) out[x.address] = { sessionId: s.sessionId, id: s.id, host: s.host, macchina: s.macchina, questa: Boolean(s.questa), cartella: s.cartella ?? null, titolo: titolo(s) };
   }
   return out;
 }
