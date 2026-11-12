@@ -1,14 +1,14 @@
-Volta Celeste
+Volta
 Copyright 2026 Federico Nejrotti
 
-Volta Celeste is a modified version of Herdr (https://github.com/herdrdev/herdr-app),
+Volta is a modified version of Herdr (https://github.com/herdrdev/herdr-app),
 licensed under the Apache License, Version 2.0 (see LICENSE).
 
 Changes from Herdr, each one a commit on the "volta" branch on top of an
 upstream release tag:
-  - the macOS bundle is named "Volta Celeste" (id org.stellakamikaze.volta-celeste)
+  - the macOS bundle is named "Volta" (Volta Celeste until 12/11/2026; id org.stellakamikaze.volta-celeste)
     with its own icon, menu and window title;
-  - the app updates itself from the Volta Celeste channel; herdr-core still
+  - the app updates itself from the Volta channel; herdr-core still
     comes from Herdr's releases;
   - releases signed with the local identity "Arturo firma locale" keep their
     signature across updates;

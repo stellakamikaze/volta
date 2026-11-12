@@ -1,6 +1,6 @@
-# Volta Celeste
+# Volta
 
-Volta Celeste è la finestra di Arturo: una versione di [Herdr](https://github.com/herdrdev/herdr-app)
+Volta è la finestra di Arturo (fino al 12/11/2026 Volta Celeste): una versione di [Herdr](https://github.com/herdrdev/herdr-app)
 che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Herdr, Apache 2.0.
 
 ## Come è fatta
@@ -9,12 +9,16 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (nome e icona, canale di aggiornamento, firma locale, NOTICE). L'elenco sta in `NOTICE`.
 - Restano di Herdr, per compatibilità: la CLI `herdr-app`, `herdr-core` e `hc`, `~/.config/herdr-app`,
   l'API dei mod e i layout. `volta` è un alias di `herdr-app`.
+- Restano col nome vecchio, perché macOS e Windows ci legano permessi e attività: l'id del pacchetto
+  `org.stellakamikaze.volta-celeste`, le etichette dei LaunchAgent, l'attività `VoltaCelesteMod`, la cartella
+  `Programs\volta-celeste` su Windows e il segnaposto `>>> Volta Celeste` nel file di avvio della shell.
+  Herdr compare davanti alla persona solo come "core di Volta".
 - Versione: la stessa del tag di Herdr da cui parte (`herdr-app --version`).
 
 ## Il mod di Arturo (cartella `arturo/`)
 
 - `arturo/` è la fonte del mod `arturo`, del layout, dei temi e dei lanciatori. Fino al 10/11/2026 stava
-  nel repository di Arturo (`shared/volta-celeste/`, ramo `herdr`), dove ora resta una copia.
+  nel repository di Arturo (`shared/volta/`, ramo `herdr`; `shared/volta-celeste/` fino al 12/11/2026), dove ora resta una copia.
 - Ogni macchina con `mod_sorgente` in `~/.config/herdr-app/arturo.json` lo scarica da sola:
   `arturo/volta_mod.py controlla` gira all'apertura di Volta, ogni ora dal mod e ogni ora da un'attività
   del sistema (LaunchAgent `org.stellakamikaze.volta.mod`, o `VoltaCelesteMod` su Windows). Tiene un clone

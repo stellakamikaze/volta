@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Volta Celeste: rebuilds assets/icons/volta-celeste.png at full surface in the macOS icon shape.
+"""Volta: rebuilds assets/icons/volta-celeste.png at full surface in the macOS icon shape.
 
 macOS 26+ puts an app icon whose outline does not match the system shape inside a grey tile. The
 Codex drawing (assets/icons/codex/volta-celeste-1024.png) has its own rounded square, a dark

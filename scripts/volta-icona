@@ -1,5 +1,5 @@
 #!/bin/bash
-# Volta Celeste: builds the app icon from assets/icons/volta-celeste.png (1024 px: the Codex
+# Volta: builds the app icon from assets/icons/volta-celeste.png (1024 px: the Codex
 # drawing of assets/icons/codex filling the 824 px body of the macOS grid in the system shape,
 # written by scripts/volta-icona-forma.py) with sips and iconutil.
 #   scripts/volta-icona <out.icns>

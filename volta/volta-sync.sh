@@ -1,5 +1,5 @@
 #!/bin/bash
-# Volta Celeste: tiene la fork allineata a Herdr e pubblica la build sul canale.
+# Volta: tiene la fork allineata a Herdr e pubblica la build sul canale.
 # Gira sul Mac mini (amaltea), di solito dal LaunchAgent giornaliero (volta-agente.sh).
 #
 #   volta-sync.sh              se Herdr ha un tag nuovo: rebase del ramo volta, build, controllo
@@ -62,7 +62,7 @@ if [[ $base != "$nuovo" ]]; then
     if [[ ! -e $segno ]]; then
       mkdir -p "$canale" && touch "$segno"
       python3 "$HOME/.claude/pm/tasks/tasks.py" add herdr-arturo med \
-        "Risolvere il conflitto delle patch di Volta Celeste sul tag $nuovo di Herdr" >/dev/null 2>&1 \
+        "Risolvere il conflitto delle patch di Volta sul tag $nuovo di Herdr" >/dev/null 2>&1 \
         || say "task non creato: NocoDB non risponde da qui"
     fi
     fine "CONFLITTO: le patch non si applicano su $nuovo; resta pubblicata ${pubblicata:-nessuna}" 2
@@ -117,4 +117,4 @@ tmp = os.path.join(cartella, "..", "latest.json.tmp")
 open(tmp, "w").write(testo)
 os.replace(tmp, os.path.join(cartella, "..", "latest.json"))
 PY
-fine "OK: Volta Celeste $versione pubblicata in $url/app/latest.json"
+fine "OK: Volta $versione pubblicata in $url/app/latest.json"

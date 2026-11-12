@@ -26,7 +26,7 @@ native valgono quelle del Mac: Dock, Finder, ⌘Tab, tasti col ⌘, semafori del
 
 ## Product Purpose
 
-Volta Celeste è la finestra di Arturo, la configurazione di Claude Code in italiano di Federico. È una
+Volta è la finestra di Arturo, la configurazione di Claude Code in italiano di Federico. È una
 fork di Herdr che raccoglie in un solo elenco le sessioni di Claude Code di tutte le macchine e le apre
 in un terminale. Successo: Federico trova in pochi secondi la sessione che gli serve e capisce da lontano
 chi aspetta una sua risposta, senza aprire i Terminali delle altre macchine.
@@ -60,7 +60,8 @@ le aggancia, non le sposta.
 
 ## Brand Commitments
 
-- Nome: Volta Celeste, "la finestra di Arturo". Il nome viene dalla volta del cielo: lo sfondo
+- Nome: Volta, "la finestra di Arturo" (Volta Celeste fino al 12/11/2026, scelta di Federico). Herdr compare
+  solo come "core di Volta". Il nome viene dalla volta del cielo: lo sfondo
   dell'area di lavoro è una volta stellata (`arturo/mods/arturo/img/volta.svg`).
 - Icona: il disegno fatto con Codex resta (scelta di Federico del 12/11/2026). Deve apparire giusta nel
   Dock, nel Finder e in ⌘Tab come un'icona del Mac.
