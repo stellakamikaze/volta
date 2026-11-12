@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco di arturo/volta_mod.py su un repository git finto: niente rete, niente Volta vera.
 
-  python3 volta/test-volta-mod.py              VM01-VM20 sullo script vero
+  python3 volta/test-volta-mod.py              VM01-VM21 sullo script vero
   python3 volta/test-volta-mod.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 VM01 spento senza mod_sorgente: niente clone, exit 0
@@ -30,6 +30,9 @@ VM20 un tasto di Arturo rimasto su un mod tolto (mod.open:arturo-progetti, -chro
      della fonte a ogni installazione; un tasto che la persona usa per altro, un valore solo simile, un
      tasto che non è di Arturo e i tasti dell'altro sistema restano; senza tasti da riallineare keys.json
      non si riscrive
+VM21 un git che non risponde scade davvero: git() torna 124 entro pochi secondi e chiude anche il figlio
+     che git aveva lanciato (l'ssh), invece di lasciarlo vivo con l'uscita aperta; un git che risponde
+     passa com'è, con uscita e codice
 """
 from __future__ import annotations
 
@@ -44,7 +47,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 21)]
+CASI = ["VM%02d" % i for i in range(1, 22)]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -563,11 +566,91 @@ def vm20(b: Banco):
         return f"i tasti del giro non entrano solo dove il tasto è libero: {avuti}"
 
 
-PROVE = {"VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+# Un git finto che non risponde: lancia un figlio che eredita l'uscita (come l'ssh di un fetch) e resta lì.
+GIT_MUTO = r"""import os, subprocess, sys, time
+if sys.argv[1:2] == ["config"]:
+    sys.exit(1)
+if sys.argv[1:2] == ["version"]:
+    print("git finto 1")
+    sys.stderr.write("avviso\n")
+    sys.exit(0 if len(sys.argv) == 2 else 3)
+p = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(40)"])
+with open(os.environ["VM_NIPOTE"], "w") as fh:
+    fh.write(str(p.pid))
+time.sleep(40)
+"""
+PROVA_GIT = """import json, sys, time
+sys.path.insert(0, sys.argv[1])
+import volta_mod
+t0 = time.time()
+rc, out = volta_mod.git(["fetch"], timeout=2)
+print(json.dumps({"rc": rc, "out": out, "secondi": time.time() - t0, "buono": volta_mod.git(["version"]), "storto": volta_mod.git(["version", "x"])}))
+"""
+
+
+def vivo(pid: int) -> bool:
+    if os.name == "nt":
+        r = subprocess.run(["tasklist", "/FI", "PID eq %d" % pid, "/NH"], capture_output=True, text=True)
+        return str(pid) in r.stdout
+    try:
+        os.kill(pid, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def vm21(b: Banco):
+    finto = b.t / "git_muto.py"
+    finto.write_text(GIT_MUTO, encoding="utf-8")
+    nipote = b.t / "nipote.pid"
+    env = {**b.env, "VOLTA_GIT": json.dumps([sys.executable, str(finto)]), "VM_NIPOTE": str(nipote)}
+    pid = 0
+    try:
+        try:
+            r = subprocess.run([sys.executable, "-c", PROVA_GIT, str(b.script.parent)], capture_output=True, text=True, env=env, timeout=25)
+        except subprocess.TimeoutExpired:
+            return "git() non torna quando git non risponde: resta appeso oltre il suo tempo"
+        finally:
+            if nipote.exists():
+                pid = int(nipote.read_text() or 0)
+        if r.returncode != 0:
+            return f"git() non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+        d = json.loads(r.stdout.strip().splitlines()[-1])
+        if d["rc"] != 124 or "non ha risposto in 2 s" not in d["out"]:
+            return f"git scaduto: rc {d['rc']}, {d['out']}"
+        if d["secondi"] > 12:
+            return f"git() ha aspettato {d['secondi']:.0f} secondi dopo un tempo di 2"
+        if d["buono"] != [0, "git finto 1"] or d["storto"] != [3, "avviso"]:
+            return f"un git che risponde non passa com'è: {d['buono']}, {d['storto']}"
+        if not pid:
+            return "il git finto non ha lanciato il figlio"
+        fine = time.time() + 5
+        while vivo(pid) and time.time() < fine:
+            time.sleep(0.2)
+        if vivo(pid):
+            return "il figlio di git è rimasto vivo dopo la scadenza"
+    finally:
+        if pid and vivo(pid):
+            try:
+                os.kill(pid, 9)
+            except OSError:
+                pass
+
+
+PROVE = {"VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ('VM21', '            os.killpg(p.pid, signal.SIGKILL)\n', '            p.kill()\n'),
+    ('VM21', '{"start_new_session": True}', '{}'),
+    ('VM21', '        ferma(p)\n        return 124,', '        p.kill()\n        return 124,'),
+    ('VM21', '        out, err = p.communicate(timeout=timeout)\n', '        out, err = p.communicate()\n'),
+    ('VM21', '        return 124, "git %s non ha risposto in %d s" % (args[0], timeout)\n    return p.returncode', '        return 1, "git %s non ha risposto in %d s" % (args[0], timeout)\n    return p.returncode'),
+    ('VM21', '    return p.returncode, (out or "").strip() if p.returncode == 0', '    return p.returncode, (err or "").strip() if p.returncode == 0'),
+    ('VM21', 'GIT = [str(x) for x in json.loads(os.environ.get("VOLTA_GIT") or \'["git"]\')] or ["git"]', 'GIT = ["git"]'),
     ('VM20', 'if mia.get(tasto) in TASTI_VECCHI:', 'if False:'),
     ('VM20', 'elif tasto not in mia and comando in TASTI_NUOVI:', 'elif comando in TASTI_NUOVI:'),
     ('VM20', 'elif tasto not in mia and comando in TASTI_NUOVI:', 'elif False:'),
