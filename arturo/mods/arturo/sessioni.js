@@ -222,7 +222,15 @@ export const chiusa = (s) => Boolean(s) && s.tipo === "background" && s.chiusa =
 export function visibili(dati, congedi = {}) {
   if (!dati) return dati;
   const via = new Set(Object.values(congedi ?? {}).flatMap((c) => [c.sessionId, c.id].filter(Boolean)));
-  return { ...dati, sessioni: (dati.sessioni ?? []).filter((s) => !chiusa(s) && !via.has(s.sessionId) && !via.has(s.id)) };
+  const l = (dati.sessioni ?? []).filter((s) => !chiusa(s) && !via.has(s.sessionId) && !via.has(s.id));
+  return { ...dati, sessioni: unaPerConversazione(l) };
+}
+
+// Una conversazione spostata su un'altra macchina (Sposta su, 12/11/2026) ha lo stesso sessionId su due
+// macchine: resta quella che non è ferma, cioè la copia viva. Fra due ferme, o due vive, restano tutte e due.
+export function unaPerConversazione(l) {
+  const vive = new Set(l.filter((s) => s.sessionId && s.stato !== "ferma").map((s) => s.sessionId));
+  return l.filter((s) => s.stato !== "ferma" || !vive.has(s.sessionId));
 }
 
 // Le schede chiuse da chi usa la finestra: i terminali che agganciavano una sessione al giro di prima e
