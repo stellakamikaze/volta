@@ -45,7 +45,7 @@ Regole:
 Variabili per i banchi: HERDR_APP_HOME, VOLTA_CACHE, VOLTA_IMMAGINI (la cartella dei WebP), VOLTA_HERDR_APP (JSON: l'argv di herdr-app),
 VOLTA_NO_AGENTE=1 (niente LaunchAgent né schtasks), VOLTA_HC (JSON: l'argv di hc), VOLTA_PLUGINS
 (installed_plugins.json), VOLTA_APP_PACCHETTO, VOLTA_ORA, VOLTA_FERMO, VOLTA_FIRMA_FINTA, VOLTA_NO_APRI,
-VOLTA_RELEASES_URL e HERDR_RELEASES_URL (i canali), VOLTA_RINOMINA_NEGATA=1 (finge il rifiuto della
+VOLTA_RELEASES_URL e HERDR_RELEASES_URL (i canali; quello dell'app di solito da arturo.json, app_canale), VOLTA_RINOMINA_NEGATA=1 (finge il rifiuto della
 rinomina), VOLTA_COPIA_ROTTA=<file> (la copia file per file si rompe su quel file), VOLTA_AGENTE_PROVA=<cartella>
 (scrive lì il plist, senza launchctl). Solo libreria standard, Python 3.8+.
 """
@@ -629,7 +629,8 @@ FASCIA_APP = (2, 6)               # ore locali in cui l'app può riavviarsi
 FERMO_APP = 30 * 60               # secondi senza tastiera né mouse prima di riavviare l'app
 APP_NUOVA = "Volta.app"           # il nome del pacchetto dal 12/11/2026
 APP_VECCHIA = "Volta Celeste.app"
-CANALE = "https://amaltea.tail29c508.ts.net/volta"   # come VOLTA_RELEASES in src/update.rs
+# Il canale dell'app sta in arturo.json (`app_canale`), come VOLTA_RELEASES in src/update.rs: è un indirizzo
+# della rete privata e non va scritto in un repository pubblico.
 
 
 def programmi_file() -> Path:
@@ -666,7 +667,7 @@ def corri(argv: list, timeout: int, env: dict | None = None) -> tuple[int, str]:
 
 def apri_url(url: str, timeout: int):
     """Un indirizzo col nome di questo script: il canale di Herdr rifiuta con 403 il client di Python
-    senza nome (Python-urllib), e il core non si aggiornava mai (Mac mini, 12/11/2026)."""
+    senza nome (Python-urllib), e il core non si aggiornava mai (12/11/2026)."""
     import urllib.request
     return urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "volta-mod"}), timeout=timeout)  # noqa: S310
 
@@ -815,7 +816,9 @@ def sposta_app(vecchio: Path, app: list) -> dict:
     Dopo, gli aggiornamenti li scarica l'app da sola."""
     import hashlib
     import tarfile
-    canale = (os.environ.get("VOLTA_RELEASES_URL") or CANALE).rstrip("/")
+    canale = str(os.environ.get("VOLTA_RELEASES_URL") or config().get("app_canale") or "").rstrip("/")
+    if not canale:
+        return {"esito": "attesa", "motivo": "arturo.json non ha app_canale: lo spostamento in Volta.app aspetta"}
     try:
         m = json.loads(scarica_testo(canale + "/app/latest.json"))
         voce = (m.get("targets") or {}).get("macos-aarch64") or {}

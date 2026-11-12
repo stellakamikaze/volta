@@ -51,8 +51,8 @@ VM29 plugin: aggiornamenti.py applica del plugin installato, con ARTURO_ATTESA_M
 VM30 app: herdr-app do app.update solo fra le 2 e le 6, a computer fermo da 30 minuti e con una versione
      scaricata (la ricevuta accanto al pacchetto); altrimenti resta l'esito di prima con il motivo dell'attesa
 VM31 la prima volta Volta Celeste.app diventa Volta.app: pacchetto dal canale con sha256, firma e versione
-     controllati, collegamento herdr-app spostato, il vecchio in volta-prima-<v>; uno sha diverso, una
-     firma rifiutata o un Volta.app già presente non toccano niente
+     controllati, collegamento herdr-app spostato, il vecchio in volta-prima-<v>; senza app_canale in
+     arturo.json aspetta; uno sha diverso, una firma rifiutata o un Volta.app già presente non toccano niente
 VM32 senza immagini_genera in arturo.json il controllo non lancia niente e non scrive lo stato del generatore
 VM33 con immagini_genera il controllo lancia il generatore staccato (sessione sua, ~ espansa) e non lo
      aspetta; immagini-genera.json e `stato` dicono il lancio
@@ -958,6 +958,9 @@ def vm31(b: Banco):
     os.symlink(str(exe), str(bin_ / "herdr-app"))
     env.update(VOLTA_APP_PACCHETTO=str(vecchio), VOLTA_HERDR_APP=json.dumps([sys.executable, str(b.t / "app.py")]),
                VOLTA_ORA="3", VOLTA_FERMO="7200", VOLTA_NO_APRI="1")
+    rc, out = b.lancia("programmi", **dict(env, VOLTA_FIRMA_FINTA="ok"))
+    if json.loads(out)["app"].get("esito") != "attesa" or not vecchio.is_dir():
+        return f"senza app_canale in arturo.json lo spostamento è partito: {json.loads(out)['app']}"
     for rotto, firma, prima in ((True, "ok", False), (False, "no", False), (False, "ok", True)):
         if prima:
             (app / "Volta.app").mkdir()
@@ -1148,6 +1151,7 @@ VELENI = [
     ("VM31", '        if hashlib.sha256(pacco.read_bytes()).hexdigest() != sha.lower():', '        if False:'),
     ("VM31", '        if motivo:\n            return {"esito": "errore", "motivo": motivo}', '        if False:\n            return {"esito": "errore", "motivo": motivo}'),
     ("VM31", '    if nuovo.exists():\n', '    if False:\n'),
+    ("VM31", '    if not canale:\n', '    if False:\n'),
     ("VM31", '            os.replace(str(tmp), str(collegamento))', '            pass'),
     ("VM32", '    if not argv:\n        return {"esito": "spento"}', '    if False:\n        return {"esito": "spento"}'),
     ("VM33", '        passo_immagini()\n        passo_genera()\n', '        passo_immagini()\n'),

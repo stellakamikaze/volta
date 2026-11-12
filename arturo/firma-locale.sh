@@ -39,7 +39,7 @@ permesso_codesign() {
 portachiavi="$HOME/Library/Keychains/login.keychain-db"
 if security find-identity -v -p codesigning | grep -q "\"$NOME\""; then
   say "L'identità \"$NOME\" c'è già."
-  # Sul Mac mini c'era, ma codesign non la usava senza conferma (errSecInternalComponent, 12/11/2026):
+  # Su un Mac c'era, ma codesign non la usava senza conferma (errSecInternalComponent, 12/11/2026):
   # gli aggiornamenti notturni di Volta non avrebbero potuto firmare.
   if ! firma_di_prova; then
     say "Però codesign non la può usare da solo. Serve la password del Mac, una volta."
