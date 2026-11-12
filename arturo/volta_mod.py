@@ -35,6 +35,9 @@ Regole:
     image("immagini/<slug>.webp"). Si copiano solo le nuove e le cambiate, e si tolgono quelle sparite
     dalla fonte; senza fonte, o con la fonte vuota, non si tocca niente. Una copia che non riesce va in
     immagini-stato.json e non ferma l'aggiornamento del mod. `volta_mod.py immagini` la lancia da sola;
+  - se arturo.json ha `immagini_genera` (un argv), ogni controllo lancia quel generatore staccato, senza
+    aspettarlo: fa le immagini dei progetti nuovi, e la copia del giro dopo le porta nell'app. La voce sta
+    su una macchina sola; l'esito del lancio va in immagini-genera.json;
   - quando lo lancia il sistema (LaunchAgent, attività `controlla --sistema`) aggiorna anche core, plugin
     e app (programmi(), 12/11/2026): core e plugin al più ogni 6 ore, l'app di notte a computer fermo.
     Dal mod no: un `hc update` o un riavvio dell'app fermerebbero la finestra che lo chiede.
@@ -457,6 +460,38 @@ def passo_immagini() -> dict:
     return d
 
 
+def passo_genera() -> dict:
+    """Lancia staccato il generatore delle immagini dei progetti nuovi, se arturo.json lo indica con
+    `immagini_genera` (l'argv, con ~ per la casa: per esempio volta-immagini.py nuovi --max 3). Non lo
+    aspetta: le immagini nuove arrivano nell'app al giro dopo. Il generatore tiene il suo lucchetto, così
+    due giri vicini (mod e sistema) non lo fanno girare due volte. Senza la voce non parte niente: la voce
+    va solo sulla macchina che genera, perché due macchine farebbero due immagini dello stesso progetto."""
+    argv = config().get("immagini_genera")
+    if not argv:
+        return {"esito": "spento"}
+    if not isinstance(argv, list) or not all(isinstance(x, str) and x for x in argv):
+        d = {"esito": "errore", "motivo": "immagini_genera non è un elenco di parole: %s" % str(argv)[:80]}
+    else:
+        argv = [os.path.expanduser(x) for x in argv]
+        staccato = ({"creationflags": getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
+                    if os.name == "nt" else {"start_new_session": True})
+        try:
+            cache().mkdir(parents=True, exist_ok=True)
+            with open(cache() / "immagini-genera.log", "ab") as log:
+                p = subprocess.Popen(argv, stdout=log, stderr=log, stdin=subprocess.DEVNULL, close_fds=True, **staccato)
+            d = {"esito": "lanciato", "pid": p.pid, "argv": argv}
+        except OSError as e:
+            d = {"esito": "errore", "motivo": "%s: %s" % (type(e).__name__, str(e)[:160])}
+    d["controllato"] = time.time()
+    try:
+        scrivi(cache() / "immagini-genera.json", d)
+    except OSError:
+        pass
+    if d["esito"] == "errore":
+        print("GENERA: errore, %s" % d["motivo"])
+    return d
+
+
 def installa(fonte: Path, versione: dict) -> tuple[bool, str, bool]:
     """Copia, controlla e scambia. Torna (riuscito, come o motivo, rosso): `rosso` è vero solo se il
     controllo del mod è girato e l'ha bocciato."""
@@ -507,6 +542,7 @@ def cmd_controlla() -> int:
         return 0
     try:
         passo_immagini()
+        passo_genera()
         installato = leggi(app_home() / "mods" / "arturo" / "VERSIONE")
         v = str(installato.get("versione") or "")
         messo = float(installato.get("installato") or 0)
@@ -1060,6 +1096,7 @@ def main(argv: list) -> int:
         d["sorgente"] = config().get("mod_sorgente")
         d["modo"] = config().get("mod_modo") or "automatico"
         d["immagini"] = leggi(cache() / "immagini-stato.json")
+        d["genera"] = leggi(cache() / "immagini-genera.json")
         d["programmi"] = {k: v for k, v in leggi(programmi_file()).items() if k in ("core", "plugin", "app")}
         print(json.dumps(d, ensure_ascii=False))
         return 0
