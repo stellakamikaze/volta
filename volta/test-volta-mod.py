@@ -70,6 +70,8 @@ VM41 una finestra di prova non scrive i file della vera (#5449): con HERDR_APP_H
      barra finale) la cartella è ~/.cache/volta, con un'altra cartella di Herdr è <cartella>/cache/volta,
      VOLTA_CACHE vince; cache() di volta_mod.py e di volta_microfono.py e cacheVolta() di dati.js (con
      node, se c'è) dicono lo stesso
+VM42 un mod installato a mano tiene fermo `controlla` per le sue ore, non `controlla --forza` (volta/dirama.py la
+     usa per portare una prova su tutte le macchine); un controllo già allineato riallinea i tasti (#5470)
 VM35 i tasti di serie di Herdr in arturo/ (keys-herdr-macos.json, keys-herdr.json) sono uguali a defaults/:
      una copia rimasta indietro offrirebbe tasti che Herdr non ha più (#5369)
 VM36 i tasti di serie che mancano a un keys.json scritto coi soli tasti di Arturo entrano, ⌘K entra se è
@@ -90,7 +92,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -1400,11 +1402,42 @@ def vm36(b: Banco):
         return f"senza ⌘T ⌘T non porta alle tessere: {chiavi.read_text(encoding='utf-8')}"
 
 
-PROVE = {"VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def vm42(b: Banco):
+    a = b.repo / "arturo"
+    (a / "keys.json").write_text(json.dumps({"global": {"cmd-o": "arturo.apri", "cmd-k": "arturo.apri"}}), encoding="utf-8")
+    b.salva("con cmd-k")
+    rc, out = b.lancia("controlla")
+    if rc != 0:
+        return f"primo controllo: rc {rc}, {out}"
+    # un mod installato a mano tiene fermo il controllo normale, non quello forzato (volta/dirama.py)
+    rc, out = b.lancia("installa", "--da", str(a))
+    if rc != 0 or not str(b.versione().get("versione", "")).startswith("locale"):
+        return f"installa --da: rc {rc}, versione {b.versione()}, {out}"
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "LOCALE" not in out or not str(b.versione().get("versione", "")).startswith("locale"):
+        return f"il controllo normale non rispetta il mod installato a mano: rc {rc}, {b.versione()}, {out}"
+    rc, out = b.lancia("controlla", "--forza")
+    if rc != 0 or "AGGIORNATO" not in out or str(b.versione().get("versione", "")).startswith("locale"):
+        return f"controlla --forza non riporta il mod del ramo: rc {rc}, {b.versione()}, {out}"
+    # già allineato: i tasti si riallineano lo stesso (prima solo all'installazione, #5470)
+    (b.app / "keys.json").write_text(json.dumps({"global": {"cmd-o": "arturo.apri", "f5": "mio"}}), encoding="utf-8")
+    (b.app / "volta-mod" / "tasti-offerti.json").unlink(missing_ok=True)
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "ALLINEATO" not in out:
+        return f"controllo allineato: rc {rc}, {out}"
+    avuti = json.loads((b.app / "keys.json").read_text(encoding="utf-8"))["global"]
+    if avuti != {"cmd-o": "arturo.apri", "f5": "mio", "cmd-k": "arturo.apri"}:
+        return f"un controllo allineato non riallinea i tasti: {avuti}"
+
+
+PROVE = {"VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ('VM42', ' < TENUTA_LOCALE * 3600 and not forza:', ' < TENUTA_LOCALE * 3600:'),
+    ('VM42', 'rc = cmd_controlla(forza="--forza" in argv)', 'rc = cmd_controlla()'),
+    ('VM42', '            try:\n                tasti(fonte)\n            except OSError:\n                pass\n            segna("allineato"', '            segna("allineato"'),
     ('VM20', '"arturo.volta-giro-indietro", "tab.close")', '"arturo.volta-giro-indietro")'),
     ('VM40', '    if prima != testo:\n', '    if True:\n'),
     ('VM40', 'json.dumps(sorted(Path(n).stem for n in nuove)', 'json.dumps(sorted(n for n in nuove)'),
@@ -1466,7 +1499,7 @@ VELENI = [
     ("VM08", 'if l.exists() and time.time() - l.stat().st_mtime > LUCCHETTO_VECCHIO:', 'if False:'),
     ("VM09", '        if rel not in nuovi and "__pycache__" not in rel:', '        if False:'),
     ("VM09", 'for rel in sorted(nuovi, key=lambda r: (r == "VERSIONE", r == "main.js", r)):', 'for rel in sorted(nuovi, key=lambda r: (r == "VERSIONE", r != "main.js", r)):'),
-    ("VM10", 'if v.startswith("locale") and time.time() - messo < TENUTA_LOCALE * 3600:', 'if False:'),
+    ("VM10", 'if v.startswith("locale") and time.time() - messo < TENUTA_LOCALE * 3600 and not forza:', 'if False:'),
     ("VM11", '    c.pop("mod_modo", None)\n    scrivi(app / "arturo.json", c)\n    qui', '    c = {"mod_sorgente": argv[0]}\n    scrivi(app / "arturo.json", c)\n    qui'),
     ("VM12", '        if parte:\n            sostituisci(io_nuovo', '        if True:\n            sostituisci(io_nuovo'),
     ("VM14", 'return motivo, not any(x in motivo.lower() for x in NON_GIRATO)', 'return motivo, True'),
