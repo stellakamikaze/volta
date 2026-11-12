@@ -316,6 +316,25 @@ export function statoGiro(prima, adesso, ora) {
   return { ids: ids.length ? ids : adesso, ultimo: tiene ? prima.ultimo ?? null : null, quando: ora };
 }
 
+// La sessione che l'elenco accende a sinistra (Federico, 12/11/2026: "evidenziarmi su quale sto
+// lavorando"). Dentro una raffica di ⌘↓ e ⌘↑ è l'ultima chiesta col giro, perché la scheda ci mette
+// qualche secondo ad aprirsi; fuori dalla raffica è quella della scheda in primo piano. null se nessuna.
+export function corrente(giroSt, idScheda, ora) {
+  if (giroSt?.ultimo && ora - giroSt.quando <= GIRO_MS) return giroSt.ultimo;
+  return idScheda ?? null;
+}
+
+// La sessione che una scheda mostra, anche quando la scheda sta in uno spazio di un'altra macchina
+// (indirizzo "balthasar/t13"): là Claude gira nel terminale t13 di balthasar, che la sonda di quella
+// macchina scrive nel campo terminale. Chi gira nel terminale vince sull'etichetta, come in occupanti:
+// una scheda nata per una sessione può ospitarne dopo un'altra. Poi vale sessioneDi.
+export function sessioneDavanti(terminale, sessioni) {
+  if (!terminale) return null;
+  const [m, t] = String(terminale.address ?? "").split("/");
+  const li = t ? (sessioni ?? []).find((s) => s.host === m && s.terminale === t && s.tipo !== "background") : null;
+  return li ?? sessioneDi(terminale, sessioni);
+}
+
 // La sessione dopo (verso 1) o prima (verso -1) di `corrente`, in tondo. Senza corrente, o con una
 // corrente fuori dal giro: la prima andando avanti, l'ultima andando indietro. null a giro vuoto.
 export function passoGiro(ids, corrente, verso) {
