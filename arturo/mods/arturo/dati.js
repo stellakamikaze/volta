@@ -459,7 +459,9 @@ export function segnaTolto(indirizzo) {
 // non il pannello: cambiare spazio non chiude niente. Per etichetta, poi per argv (come schedeDi).
 export function schedeAgganciate(sessioni) {
   const out = {};
-  const fondo = (sessioni ?? []).filter((s) => s.tipo === "background" && s.id && !s.vecchia);
+  // anche le righe vecchie (macchina che non risponde): la scheda resta aperta, e senza la sua riga
+  // la guardia del congedo la prenderebbe per chiusa
+  const fondo = (sessioni ?? []).filter((s) => s.tipo === "background" && s.id);
   for (const x of terminals()) {
     if (String(x.address).includes("/") || (x.state ?? "live") !== "live") continue;
     const s = fondo.find((y) => x.labels?.[ETICHETTA] === y.id) ?? fondo.find((y) => agganciata(x.argv, y));

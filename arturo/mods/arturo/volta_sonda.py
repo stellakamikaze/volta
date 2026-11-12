@@ -392,11 +392,44 @@ nome = str(a.get("nome") or "").lstrip("-").strip()[:60]
 if nome:
     argv += ["-n", nome]
 argv += [a["prompt"]] if a.get("prompt") else []
-try:
-    r = subprocess.run(argv, cwd=base, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                       stdin=subprocess.DEVNULL, timeout=90)
-except subprocess.TimeoutExpired:
-    esci(errore="claude --bg non ha risposto in 90 s: claude agents dice se è nata")
+#ELENCO#
+def processo(sid):
+    """Il pid della sessione `sid` secondo claude agents, None se non gira, False se non si legge."""
+    try:
+        r = subprocess.run([cl, "agents", "--json", "--all"], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", stdin=subprocess.DEVNULL, timeout=15)
+        for s in elenco(r.stdout) or []:
+            if s.get("sessionId") == sid or s.get("id") == sid:
+                return s.get("pid")
+        return None
+    except (OSError, subprocess.SubprocessError):
+        return False
+def lancia():
+    try:
+        return subprocess.run(argv, cwd=base, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              stdin=subprocess.DEVNULL, timeout=90)
+    except subprocess.TimeoutExpired:
+        esci(errore="claude --bg non ha risposto in 90 s: claude agents dice se è nata")
+if a.get("stessa"):
+    # la ripresa subito dopo claude stop non sveglia niente (12/11/2026): prima la sessione deve essere
+    # ferma davvero, e dopo il lancio deve avere un processo; se no, un secondo tentativo
+    for _ in range(15):
+        if not processo(a["riprendi"]):
+            break
+        time.sleep(1)
+    for tentativo in range(2):
+        r = lancia()
+        for _ in range(15):
+            time.sleep(1)
+            if processo(a["riprendi"]):
+                break
+        else:
+            continue
+        break
+    else:
+        esci(errore="ripresa lanciata, ma la sessione non riparte")
+else:
+    r = lancia()
 uscita = (r.stdout or "") + "\n" + (r.stderr or "")
 m = re.search(r"claude attach ([0-9A-Za-z-]+)", uscita)
 if not m:
@@ -406,7 +439,6 @@ if not m:
     esci(errore="non parte in background: " + (righe[0][:160] if righe else "rc %d" % r.returncode))
 corto = m.group(1)
 sid = corto
-#ELENCO#
 # il sessionId intero serve per scrivere il progetto: claude agents può non elencarla subito
 for giro in range(3):
     try:
@@ -1123,8 +1155,10 @@ def azione(nome, verbo, sid):
 # tempo: claude stop (se gira ancora), poi la stessa conversazione ripresa in background col solo /fine.
 # Il secondo stop lo chiede volta.js quando /fine ha finito il turno (passoCongedo di sessioni.js).
 # Mai claude rm. "è partita, ma non ho letto il suo id" vale come ripresa: --resume non stampa l'aggancio.
-PROMPT_CONGEDO = ("/fine congedo da Volta: la persona ha chiuso questa sessione. Niente rotazione, "
-                  "nessuna domanda e nessun menu: salva e chiudi.")
+# VOLTA_PROMPT_CONGEDO sostituisce il testo solo per le prove dal vivo, su una sessione usa e getta.
+PROMPT_CONGEDO = os.environ.get("VOLTA_PROMPT_CONGEDO") or (
+    "/fine congedo da Volta: la persona ha chiuso questa sessione. Niente rotazione, "
+    "nessuna domanda e nessun menu: salva e chiudi.")
 
 
 def congeda(nome, sid_lavoro, session_id, cartella=None):
