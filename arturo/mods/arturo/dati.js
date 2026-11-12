@@ -306,8 +306,19 @@ export function statiQui() {
   return out;
 }
 
+// Lo stato della scheda aperta di uno spazio, per la testata (12/11/2026 notte): quello di Volta se la
+// scheda aggancia una sessione (Herdr lì vede solo attach o ssh, e il suo stato resta vecchio), poi
+// quello di Herdr per la scheda, e solo per ultimo quello dello spazio, che somma tutte le schede: uno
+// spazio "ti aspetta" se una sola scheda aspetta, e la testata lo diceva sopra una sessione che lavorava.
+export function statoScheda(s, tab) {
+  if (!s) return null;
+  const g = schedaAgganciata(s);
+  const volta = g && g.tab === tab?.id ? statoAgganciata(g) : null;
+  return volta ?? tab?.status ?? s.status ?? null;
+}
+
 // Lo stato di uno spazio: quello di Herdr, oppure, per una scheda che aggancia una sessione in background
-// (dove Herdr non vede un agente), quello che legge Volta. Lo usano barra, testata e todo.
+// (dove Herdr non vede un agente), quello che legge Volta. Lo usano barra e todo.
 export function statoSpazio(s) {
   if (!s) return null;
   return s.status ?? statoAgganciata(schedaAgganciata(s));
