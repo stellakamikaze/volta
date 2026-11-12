@@ -63,6 +63,9 @@ VM38 un file tracciato modificato, un commit suo, un HEAD staccato o un ramo sen
      con esito "ferma"
 VM39 ~/.claude e una cartella dentro un altro repository non si toccano; senza radice vale il bin di
      arturo; senza voci è assente; core, plugin e copia girano ogni ora (un giro di un'ora fa riparte)
+VM40 le tessere di ⌘T (#5371): la copia scrive immagini/elenco.json con gli slug arrivati, solo quando
+     cambia e senza file a metà; il tasto che porta ancora arturo.volta-nuova passa al comando della fonte
+     (arturo.casa), un tasto della persona che la fonte non nomina resta suo
 """
 from __future__ import annotations
 
@@ -77,7 +80,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 35)] + ["VM37", "VM38", "VM39"]
+CASI = ["VM%02d" % i for i in range(1, 35)] + ["VM37", "VM38", "VM39", "VM40"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -716,8 +719,8 @@ def vm23(b: Banco):
     arrivo = b.app / "immagini"
     if rc != 0 or "AGGIORNATO" not in out or "IMMAGINI: 3 copiate" not in out:
         return f"prima copia: rc {rc}, {out[-200:]}"
-    if sorted(p.name for p in arrivo.iterdir()) != ["arturo.webp", "celestiale.webp", "sei-ore.webp"]:
-        return f"in immagini/ c'è {sorted(p.name for p in arrivo.iterdir())}, attesi solo i tre WebP"
+    if sorted(p.name for p in arrivo.iterdir()) != ["arturo.webp", "celestiale.webp", "elenco.json", "sei-ore.webp"]:
+        return f"in immagini/ c'è {sorted(p.name for p in arrivo.iterdir())}, attesi solo i tre WebP e l'elenco (VM40)"
     if (arrivo / "celestiale.webp").read_bytes() != b"due-due":
         return "il WebP copiato non è uguale alla fonte"
     s = stato_immagini(b)
@@ -1213,11 +1216,52 @@ def vm39(b: Banco):
             return f"giro di {fa} s fa: hc {'non ' if parte else ''}chiamato"
 
 
-PROVE = {"VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def vm40(b: Banco):
+    # le tessere: l'elenco degli slug arrivati, riscritto solo se cambia
+    f = fonte_immagini(b, arturo=b"uno", **{"sei-ore": b"tre"})
+    rc, out = b.lancia("controlla")
+    elenco = b.app / "immagini" / "elenco.json"
+    if rc != 0 or not elenco.is_file():
+        return f"prima copia senza elenco.json: rc {rc}, {out[-200:]}"
+    if json.loads(elenco.read_text(encoding="utf-8")) != ["arturo", "sei-ore"]:
+        return f"elenco.json dice {elenco.read_text(encoding='utf-8')}, attesi arturo e sei-ore"
+    prima = elenco.stat().st_mtime_ns
+    time.sleep(1.1)
+    b.lancia("immagini")
+    if elenco.stat().st_mtime_ns != prima:
+        return "elenco.json riscritto senza novità"
+    (f / "arturo.webp").unlink()
+    (f / "celestiale.webp").write_bytes(b"due")
+    rc, out = b.lancia("immagini")
+    if rc != 0 or json.loads(elenco.read_text(encoding="utf-8")) != ["celestiale", "sei-ore"]:
+        return f"elenco.json dopo un'immagine tolta e una nuova: {elenco.read_text(encoding='utf-8')}"
+    if list((b.app / "immagini").glob("*.nuovo")):
+        return "resta un file a metà accanto a elenco.json"
+    # ⌘T passa alle tessere: il tasto che porta ancora volta-nuova prende il comando della fonte, un tasto
+    # della persona con volta-nuova che la fonte non nomina resta suo
+    a = b.repo / "arturo"
+    mac = {"cmd-t": "arturo.casa", "cmd-o": "arturo.apri"}
+    altri = {"ctrl-shift-t": "arturo.casa", "ctrl-shift-a": "arturo.apri"}
+    (a / "keys.json").write_text(json.dumps({"global": mac}), encoding="utf-8")
+    (a / "keys-ctrl.json").write_text(json.dumps({"global": altri}), encoding="utf-8")
+    b.salva("tasti casa")
+    t = "cmd-t" if sys.platform == "darwin" else "ctrl-shift-t"
+    (b.app / "keys.json").write_text(json.dumps({"global": {t: "arturo.volta-nuova", "f9": "arturo.volta-nuova"}}), encoding="utf-8")
+    rc, out = b.lancia("controlla")
+    avuti = json.loads((b.app / "keys.json").read_text(encoding="utf-8"))
+    if rc != 0 or avuti != {"global": {t: "arturo.casa", "f9": "arturo.volta-nuova"}}:
+        return f"tasti dopo il controllo: rc {rc}, {avuti}"
+
+
+
+PROVE = {"VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ('VM40', '    if prima != testo:\n', '    if True:\n'),
+    ('VM40', 'json.dumps(sorted(Path(n).stem for n in nuove)', 'json.dumps(sorted(n for n in nuove)'),
+    ('VM40', 'TASTI_SPOSTATI = ("arturo.volta-nuova",)', 'TASTI_SPOSTATI = ()'),
     ('VM23', 'nuove = {f.name: f for f in fonte.glob("*.webp") if f.is_file()}', 'nuove = {f.name: f for f in fonte.rglob("*") if f.is_file()}'),
     ('VM23', 'if d.st_size == s.st_size and int(d.st_mtime) == int(s.st_mtime):\n                continue', 'if False:\n                continue'),
     ('VM23', '    try:\n        passo_immagini()\n        passo_genera()', '    try:\n        passo_genera()'),
@@ -1240,11 +1284,11 @@ VELENI = [
     ('VM21', '        return 124, "git %s non ha risposto in %d s" % (args[0], timeout)\n    return p.returncode', '        return 1, "git %s non ha risposto in %d s" % (args[0], timeout)\n    return p.returncode'),
     ('VM21', '    return p.returncode, (out or "").strip() if p.returncode == 0', '    return p.returncode, (err or "").strip() if p.returncode == 0'),
     ('VM21', 'GIT = [str(x) for x in json.loads(os.environ.get("VOLTA_GIT") or \'["git"]\')] or ["git"]', 'GIT = ["git"]'),
-    ('VM20', 'if mia.get(tasto) in TASTI_VECCHI:', 'if False:'),
+    ('VM20', 'if mia.get(tasto) in TASTI_VECCHI or (mia.get(tasto) in TASTI_SPOSTATI and comando != mia.get(tasto)):','if False:'),
     ('VM20', 'elif tasto not in mia and comando in TASTI_NUOVI:', 'elif comando in TASTI_NUOVI:'),
     ('VM20', 'elif tasto not in mia and comando in TASTI_NUOVI:', 'elif False:'),
-    ('VM20', 'if mia.get(tasto) in TASTI_VECCHI:', 'if tasto in mia:'),
-    ('VM20', 'if mia.get(tasto) in TASTI_VECCHI:', 'if str(mia.get(tasto)).startswith("mod.open:arturo-"):'),
+    ('VM20', 'if mia.get(tasto) in TASTI_VECCHI or (mia.get(tasto) in TASTI_SPOSTATI and comando != mia.get(tasto)):','if tasto in mia:'),
+    ('VM20', 'if mia.get(tasto) in TASTI_VECCHI or (mia.get(tasto) in TASTI_SPOSTATI and comando != mia.get(tasto)):','if str(mia.get(tasto)).startswith("mod.open:arturo-"):'),
     ('VM20', '    try:\n        tasti(fonte)\n', '    try:\n        pass\n'),
     ('VM20', '    if quanti:\n        scrivi(f, miei)', '    if True:\n        scrivi(f, miei)'),
     ('VM20', 'TASTI_VECCHI = ("mod.open:arturo-progetti", "mod.open:arturo-chrome", "mod.open:arturo-stato")', 'TASTI_VECCHI = ("mod.open:arturo-chrome", "mod.open:arturo-stato")'),
