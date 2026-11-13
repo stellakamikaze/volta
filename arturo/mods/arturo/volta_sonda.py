@@ -1299,7 +1299,7 @@ def claude_remoto(nome, args, entro):
         if t < 10:
             break
         rc, out, err = lancia(hc() + ["exec", "--on", nome, "--timeout", str(t - 5)] + prog + args, timeout=t)
-        if rc != 0 and (non_parte(out, err) or rc == 9009):  # il programma non è partito: il prossimo
+        if rc != 0 and (rc == 9009 or non_parte(out, err)):  # il programma non è partito: il prossimo
             primo = primo or (rc, out, err)
             continue
         return rc, out, err
