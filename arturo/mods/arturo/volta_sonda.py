@@ -203,8 +203,20 @@ if sessioni is None:
     print(json.dumps({"errore": guasto[0] or "claude agents non risponde"})); raise SystemExit
 tutte = list(sessioni)
 soglia = (time.time() - CHIUSE_GIORNI * 86400) * 1000
+def usata(s):
+    # Nata da più di CHIUSE_GIORNI giorni ma usata da poco: il servizio di Claude ritira da solo una
+    # sessione ferma da un'ora (#5495) e la lascia "done", anche se è nata una settimana fa. Conta
+    # l'ultima scrittura della trascrizione.
+    if (s.get("startedAt") or 0) >= soglia:
+        return True
+    sid = s.get("sessionId")
+    f = glob.glob(os.path.join(radice, "projects", "*", sid + ".jsonl")) if isinstance(sid, str) and re.fullmatch(r"[0-9A-Za-z-]{4,64}", sid) else []
+    try:
+        return bool(f) and os.path.getmtime(f[0]) * 1000 >= soglia
+    except OSError:
+        return False
 sessioni = [s for s in sessioni if s.get("kind") != "background" or (s.get("state") or s.get("status")) not in CHIUSE
-            or (s.get("startedAt") or 0) >= soglia]
+            or usata(s)]
 def testo(c):
     if isinstance(c, str):
         return c
@@ -905,6 +917,7 @@ def righe(voci):
             if not sid:
                 continue
             fondo = s.get("kind") == "background"
+            senza = fondo and not s.get("pid") and not s.get("status") and stato(s) != "errore"
             # claude attach, stop, logs e respawn vogliono l'id del lavoro in background, che resta
             # quello della nascita: dopo /clear o una rotazione il sessionId cambia e il suo inizio
             # non aggancia più ("No job matching"). Un'interattiva non ha lavoro: l'inizio del sessionId.
@@ -927,9 +940,14 @@ def righe(voci):
                 "chi": s.get("chi") or "", "fineFatta": s.get("fineFatta") is True,
                 "daPortare": s.get("daPortare") if isinstance(s.get("daPortare"), str) else None,
                 "daIniziare": s.get("daIniziare") if isinstance(s.get("daIniziare"), str) else None,
-                # chiusa: in background, senza processo e senza status (dopo claude stop, sonda S1
-                # dell'11/11/2026). Volta non la mostra più; una in errore resta, per Riavvia.
-                "chiusa": fondo and not s.get("pid") and not s.get("status") and stato(s) != "errore",
+                # In background senza processo e senza status ci sono due casi (#5495, 13/11/2026).
+                # chiusa: fermata con claude stop ("stopped") o dopo /fine come ultimo messaggio, cioè
+                # il congedo di ⌘W. Volta non la mostra più; una in errore resta, per Riavvia.
+                # dorme: ritirata dal servizio di Claude (ferma da un'ora, 8 con Remote Control, 60 s
+                # con poca memoria) o rimasta senza processo dopo un riavvio. Resta nell'elenco e nel
+                # giro: claude attach la riprende.
+                "chiusa": senza and (s.get("state") == "stopped" or s.get("fineFatta") is True),
+                "dorme": senza and not (s.get("state") == "stopped" or s.get("fineFatta") is True),
             })
     return out
 
