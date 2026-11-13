@@ -92,24 +92,3 @@ function hex(tono, s, l) {
 export function immagine(chiave, arrivate) {
   return chiave && arrivate instanceof Set && arrivate.has(chiave) ? `immagini/${chiave}.webp` : null;
 }
-
-// La macchina dove nasce un progetto aperto da Volta (revisione Melchior, 13/11/2026). La scheda del progetto
-// dice in `macchina:` dove sta la sua cartella (air, macmini, balthasar); Volta conosce le macchine coi nomi di
-// Herdr (host e nome, per esempio "amaltea" per il Mac mini). Torna l'host della prima macchina della scheda
-// che risponde, oppure null: la cartella c'è anche qui, la scheda non lo dice, o nessuna risponde. Con null
-// vale "Nasce su", come prima.
-const SEGNI = { air: /air|macbook/i, macmini: /mini|amaltea/i, balthasar: /balthasar/i };
-export function macchinaDelProgetto(etichette, macchine) {
-  const voglio = (etichette ?? []).map((e) => String(e).toLowerCase()).filter(Boolean);
-  const tutte = Array.isArray(macchine) ? macchine : [];
-  const questa = tutte.find((m) => m?.questa);
-  if (!voglio.length || !questa) return null;
-  const tocca = (m, e) => (SEGNI[e] ?? { test: (x) => x.toLowerCase().split(/\s+/).includes(e) }).test(`${m?.host ?? ""} ${m?.macchina ?? ""}`);
-  if (voglio.some((e) => tocca(questa, e))) return null;
-  for (const e of voglio) {
-    const m = tutte.find((x) => x && !x.questa && !x.giu && x.host && tocca(x, e));
-    if (m) return m.host;
-  }
-  return null;
-}
-
