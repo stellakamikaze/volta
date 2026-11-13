@@ -75,7 +75,7 @@ VM42 un mod installato a mano tiene fermo `controlla` per le sue ore, non `contr
 VM43 il nome di un gruppo "Per progetto" apre /inizio solo per un progetto noto (progettoApribile di
      sessioni.js, con node se c'è): un worktree come "arturo-inizio-5465" no, un alias sì, senza elenco sì;
      l'intestazione di volta.js usa quel controllo
-VM44 un progetto la cui scheda dice `macchina: [macmini]` nasce sul Mac mini (amaltea) quando "Nasce su" è su
+VM44 un progetto la cui scheda dice `macchina: [macmini]` nasce sul Mac mini quando "Nasce su" è su
      questa macchina; resta qui se la cartella c'è anche qui, se la macchina giusta non risponde o se la
      scheda non lo dice (macchinaDelProgetto di sessioni.js, con node se c'è; apri di dati.js la usa)
 VM35 i tasti di serie di Herdr in arturo/ (keys-herdr-macos.json, keys-herdr.json) sono uguali a defaults/:
@@ -1495,10 +1495,10 @@ def vm43(b: Banco):
 
 PROVA_MACCHINA = """
 const t = await import(process.argv[1]);
-const M = [{ host: "qui", macchina: "MacBook Air di Federico", questa: true },
-           { host: "amaltea", macchina: "Mac mini di Ufficio" }, { host: "balthasar", macchina: "balthasar", giu: true }];
-console.log(JSON.stringify([t.macchinaDelProgetto(["macmini"], M), t.macchinaDelProgetto(["air", "macmini"], M),
-  t.macchinaDelProgetto(["balthasar"], M), t.macchinaDelProgetto([], M), t.macchinaDelProgetto(["macmini"], [])]));
+const M = [{ host: "qui", macchina: "Portatile di casa", questa: true },
+           { host: "studio", macchina: "Mac mini dello studio" }, { host: "torre", macchina: "torre", giu: true }];
+console.log(JSON.stringify([t.macchinaDelProgetto(["macmini"], M), t.macchinaDelProgetto(["portatile", "macmini"], M),
+  t.macchinaDelProgetto(["torre"], M), t.macchinaDelProgetto([], M), t.macchinaDelProgetto(["macmini"], [])]));
 """
 
 
@@ -1518,9 +1518,9 @@ def vm44(b: Banco):
     if r.returncode != 0:
         return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
     avuto = json.loads(r.stdout.strip().splitlines()[-1])
-    atteso = ["amaltea", None, None, None, None]
+    atteso = ["studio", None, None, None, None]
     if avuto != atteso:
-        return f"macchinaDelProgetto dice {avuto}, atteso {atteso} (macmini, air+macmini da qui, balthasar giù, vuoto, senza macchine)"
+        return f"macchinaDelProgetto dice {avuto}, atteso {atteso} (macmini, portatile+macmini da qui, torre giù, vuoto, senza macchine)"
     return None
 
 
