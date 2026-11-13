@@ -681,9 +681,9 @@ export function statiCorti(dati) {
   return out;
 }
 
-// La versione del mod accanto a "Impostazioni" (shared arturo.mod, lo scrive controllaMod di volta.js; la disegna il piede di barra.js):
+// La versione del mod nel menu di "Impostazioni" (shared arturo.mod, lo scrive controllaMod di volta.js; la disegna Impostazioni di comuni.js):
 // "mod abc1234 · 09:52", l'ora dell'ultima installazione (col giorno se non è oggi). Dopo un giorno
-// senza riuscire a controllare lo dice, col motivo; così un plugin di Arturo bloccato perché forse manomesso. Il piede è alto 190 px: niente riga in più.
+// senza riuscire a controllare lo dice, col motivo; così un plugin di Arturo bloccato perché forse manomesso. Dal 13/11 la riga sta nel menu di Impostazioni, e il piede ne mostra solo il pallino (#5371).
 export function rigaMod(m, adesso = Date.now()) {
   if (!m?.corta) return null;
   const due = (n) => String(n).padStart(2, "0");

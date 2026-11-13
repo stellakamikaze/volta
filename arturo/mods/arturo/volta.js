@@ -18,10 +18,11 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, exec, readTextFile, writeTextFile, appHome, home, shared, setShared, watchFolder, notify, focused, terminals, spaces, window } from "herdr";
+import { theme, exec, readTextFile, writeTextFile, appHome, home, shared, setShared, watchFolder, notify, focused, terminals, spaces, window, settings } from "herdr";
 import { impostaProgetti, gruppi, mostrate, inAttesa, daCongedare, restanti, registroProva, daQuanto, ordineGiro, statoGiro, passoGiro, corrente, GIRO_MS, sessioneDi, sessioneDavanti, titolo, dettaglio, clic, MODI, azioni, anteprima, nuoveInAttesa, statiCorti, menu, SOLO_MENU, CAMBIA, leggiCambio, progettiNoti, daPortare, daIniziare, mosso, arrivoTrascino, nomeProgetto, progettoApribile, GESTI_MAX, visibili, sparite, passoCongedo, chiusa } from "./sessioni.js";
 import { entrate, motoRiga, ritardo, fase, ENTRA, ESCE, SCALA_MAX, occupanti } from "./sessioni.js";
-import { ICONA, punto, colore, segno, motoDi, movimento } from "./comuni.js";
+import { ICONA, punto, colore, segno, motoDi, movimento, tasti } from "./comuni.js";
+import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE } from "./misure.js";
 import { config, apri as apriProgetto, slug, apriSessione, mostra, azioneSessione, copiaSessione, chiudiSchede, cambiaSessione, rinominaSchede, portaNome, portaInizio, spostaScheda, nomiProgetti, esito, altrove, stacca, schedeAgganciate, congedaSessione } from "./dati.js";
 import { schedeDi, cacheVolta, spostaSessione, nomeMacchina } from "./dati.js";
 import { nonSiSposta, aFineTurno, spostabili, apriSposta, perSposta } from "./sposta.js";
@@ -37,6 +38,11 @@ const OGNI_MICROFONO = 2000;
 // Ogni quanto si guarda se una scheda che agganciava una sessione è stata chiusa (⌘W, la X): il congedo.
 const OGNI_SCHEDE = 3000;
 const SPARITE_MAX = 3;
+// Il font del terminale come lo dicono le impostazioni (font del layout), per lo schermo di claude logs
+// nel riquadro dei gesti: prima era scritto qui fisso (fase 4, #5371).
+const fontTerminale = () => {
+  try { const f = settings()?.font; return typeof f === "string" && f ? f : "Atkinson Hyperlegible Mono"; } catch { return "Atkinson Hyperlegible Mono"; }
+};
 // Ogni quanto si guarda se la scheda in primo piano è cambiata, per la riga accesa dell'elenco.
 const OGNI_FUOCO = 1000;
 // Ogni quanto si guarda se c'è una sessione da chiudere da sola (#5366): una ferma da un'ora non ha fretta.
@@ -797,7 +803,7 @@ export class Volta {
     const vista = this.anteprime[k];
     const blocchi = vista === true ? anteprima(s) : vista ? [{ schermo: true, righe: vista }] : null;
     const rigo = (b, r, id) => b.schermo
-      ? div().id(id).truncate().font_family("Atkinson Hyperlegible Mono").text_size(11.5).text_color(t.muted).child(r || " ")
+      ? div().id(id).truncate().font_family(fontTerminale()).text_size(11.5).text_color(t.muted).child(r || " ")
       : div().id(id).whitespace_normal().text_size(12.5).text_color(t.foreground).child(r);
     return v_flex().gap(6)
       .child(h_flex().gap(6).flex_wrap().children(az.map(bottone)))
@@ -816,7 +822,7 @@ export class Volta {
     if (!az.length) return null;
     const avviso = this.avvisi[s.sessionId];
     // Al più 160 px (GESTI_MAX): un'anteprima lunga scorre nel riquadro e non spinge via i progetti.
-    return v_flex().id("volta-gesti").max_h(GESTI_MAX).flex_none().overflow_y_scroll().mx(8).mt(2).px(10).py(8).gap(6).rounded(8).border_1().border_color(t.border)
+    return v_flex().id("volta-gesti").max_h(GESTI_MAX).flex_none().overflow_y_scroll().mx(MARGINE).mt(SPAZIO.xs).px(SPAZIO.m + 2).py(SPAZIO.m).gap(SPAZIO.s + 2).rounded(RAGGIO.riga).border_1().border_color(t.border)
       .child(h_flex().gap(6).items_start()
         .child(div().id("volta-gesti-titolo").flex_1().min_w(0).truncate().text_size(12.5).font_semibold().text_color(t.foreground).child(titolo(s)))
         .child(div().id("volta-gesti-chiudi").px(6).rounded(6).cursor_pointer().text_size(12).text_color(t.dim)
@@ -863,8 +869,8 @@ export class Volta {
     // della selezione. La barra sta sopra il padding, così il testo non si sposta.
     const acceso = this.acceso === k;
     const trascinata = Boolean(this.trascino?.mosso) && this.trascino.s.sessionId === k;
-    return v_flex().id(`vr-${s.host}-${s.id}`).relative().mx(8).px(10).py(7).gap(2).rounded(8).when(aperto, (el) => el.bg(t.hover))
-      .when(acceso, (el) => el.bg(t.selected).child(div().id(`vacc-${s.host}-${s.id}`).absolute().left(2).top(7).bottom(7).w(3).rounded_full().bg(t.accent)))
+    return v_flex().id(`vr-${s.host}-${s.id}`).relative().mx(MARGINE).px(SPAZIO.m).py(SPAZIO.m).gap(SPAZIO.xs).rounded(RAGGIO.riga).when(aperto, (el) => el.bg(t.hover))
+      .when(acceso, (el) => el.bg(t.selected).child(div().id(`vacc-${s.host}-${s.id}`).absolute().left(2).top(SPAZIO.m).bottom(SPAZIO.m).w(3).rounded_full().bg(t.accent)))
       .when(Boolean(mr), (el) => el.opacity(mr.opacita))
       .when(Boolean(mr?.politica), (el) => el.transition("opacity", mr.politica))
       .when(trascinata, (el) => el.opacity(0.5))
@@ -892,14 +898,14 @@ export class Volta {
           .child(div().pt(6).child(vivo || sposto || apro || lavoro || this.veglio[s.sessionId] ? segno(colore(t, d.colore), motoDi(d.colore, !sposto && !apro && !lavoro && !this.veglio[s.sessionId] && fase(s) === "stasi")) : div().size(8).flex_none()))
           .child(v_flex().flex_1().min_w(0).gap(2)
             // Un titolo scritto (al più 60 caratteri) va a capo su due righe; gli altri si tagliano.
-            .child((s.titolo ? div().whitespace_normal() : div().truncate()).id(`vt-${s.host}-${s.id}`).text_size(14).text_color(s.vecchia ? t.muted : t.foreground).child(titolo(s)))
-            .child(div().id(`vd-${s.host}-${s.id}`).truncate().text_size(12.5).text_color(colore(t, d.colore)).child(d.testo))))
-        .when(az.length > 0, (el) => el.child(div().id(`va-${s.host}-${s.id}`).mt(2).px(6).py(1).rounded(6).cursor_pointer()
-          .text_size(12).text_color(aperto ? t.foreground : t.dim).hover((st) => st.bg(t.selected))
+            .child((s.titolo ? div().whitespace_normal() : div().truncate()).id(`vt-${s.host}-${s.id}`).text_size(TESTO.riga).text_color(s.vecchia ? t.muted : t.foreground).child(titolo(s)))
+            .child(div().id(`vd-${s.host}-${s.id}`).truncate().text_size(TESTO.etichetta).text_color(colore(t, d.colore)).child(d.testo))))
+        .when(az.length > 0, (el) => el.child(div().id(`va-${s.host}-${s.id}`).mt(SPAZIO.xs).px(SPAZIO.s + 2).py(1).rounded(RAGGIO.controllo).cursor_pointer()
+          .text_size(TESTO.nota).text_color(aperto ? t.foreground : t.dim).hover((st) => st.bg(t.selected))
           .on_click((_e, cx) => { this.menu = aperto ? null : s.sessionId; cx.notify(); })
           .child("Altro")))
         .when(Boolean(x), (el) => el.child(x)))
-      .when(Boolean(avviso) && !aperto, (el) => el.child(div().id(`vw-${s.host}-${s.id}`).pl(19).whitespace_normal().text_size(12.5).text_color(t.foreground).child(avviso)));
+      .when(Boolean(avviso) && !aperto, (el) => el.child(div().id(`vw-${s.host}-${s.id}`).pl(19).whitespace_normal().text_size(TESTO.etichetta).text_color(t.foreground).child(avviso)));
   }
 
   // Fine di un trascinamento. Lasciata su un gruppo che la può ricevere (arrivoTrascino), la sessione
@@ -916,13 +922,13 @@ export class Volta {
 
   interruttore(t) {
     const m = this.modo();
-    const voce = (k) => div().id(`volta-${k}`).flex_1().py(4).rounded(6).cursor_pointer().text_size(12.5).text_center()
+    const voce = (k) => h_flex().id(`volta-${k}`).flex_1().h_full().justify_center().items_center().rounded(RAGGIO.controllo).cursor_pointer().text_size(TESTO.etichetta)
       .when(m === k, (el) => el.bg(t.selected).text_color(t.foreground))
       .when(m !== k, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover)))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click(() => setShared("arturo.volta.gruppi", k))
       .child(MODI[k]);
-    return h_flex().mx(14).mb(4).p(2).gap(2).rounded(8).border_1().border_color(t.border).child(voce("macchina")).child(voce("progetto"));
+    return h_flex().mx(MARGINE).mb(SPAZIO.s).h(PULSANTE.piccolo).p(SPAZIO.xs).gap(SPAZIO.xs).rounded(RAGGIO.riga).border_1().border_color(t.border).child(voce("macchina")).child(voce("progetto"));
   }
 
   // Un gruppo: le sessioni che lavorano o ti aspettano sempre; quelle che aspettano un comando dietro
@@ -950,17 +956,17 @@ export class Volta {
         this.finisciTrascino(g, modo, cx);
         cx.stop_propagation();
       })
-      .child(h_flex().id(`vgh-${g.chiave || "senza"}`).mx(8).px(10).py(5).gap(6).items_center().rounded(8)
+      .child(h_flex().id(`vgh-${g.chiave || "senza"}`).mx(MARGINE).px(SPAZIO.m).py(SPAZIO.s + 1).gap(SPAZIO.s + 2).items_center().rounded(RAGGIO.riga)
         .when(attivo, (el) => el.bg(t.selected))
         .when(progetto && !attivo, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)))
         .when(progetto, (el) => el.on_click(() => apriProgetto(g.chiave)))
-        .child(div().id(`vgt-${g.chiave || "senza"}`).flex_1().truncate().font_family("Arturo Archivo").text_size(13.5).text_color(t.foreground).child(g.titolo))
-        .when(g.sessioni.length > 0, (el) => el.child(div().id(`vgn-${g.chiave || "senza"}`).text_size(12).text_color(t.dim).child(String(g.sessioni.length)))))
-      .when(Boolean(arrivo), (el) => el.child(div().id(`vgl-${g.chiave || "senza"}`).px(18).pb(2).text_size(12).text_color(t.accent)
+        .child(div().id(`vgt-${g.chiave || "senza"}`).flex_1().truncate().font_family("Arturo Archivo").text_size(TESTO.corpo).text_color(t.foreground).child(g.titolo))
+        .when(g.sessioni.length > 0, (el) => el.child(div().id(`vgn-${g.chiave || "senza"}`).text_size(TESTO.nota).text_color(t.dim).child(String(g.sessioni.length)))))
+      .when(Boolean(arrivo), (el) => el.child(div().id(`vgl-${g.chiave || "senza"}`).px(MARGINE + SPAZIO.m).pb(SPAZIO.xs).text_size(TESTO.nota).text_color(t.accent)
         .child(`Lascia qui per spostarla in ${g.titolo}`)))
-      .when(Boolean(g.nota), (el) => el.child(div().id(`vgo-${g.chiave || "senza"}`).px(18).pb(2).text_size(12).text_color(t.dim).child(g.nota)))
+      .when(Boolean(g.nota), (el) => el.child(div().id(`vgo-${g.chiave || "senza"}`).px(MARGINE + SPAZIO.m).pb(SPAZIO.xs).text_size(TESTO.nota).text_color(t.dim).child(g.nota)))
       .children(mostra.map((s) => this.riga(t, s, modo, cx)))
-      .when(ferme.length > 0 && (vive.length > 0 || ferme.length > 2), (el) => el.child(h_flex().id(`vf-${g.chiave || "senza"}`).mx(8).px(10).py(5).gap(8).items_center().rounded(8).cursor_pointer()
+      .when(ferme.length > 0 && (vive.length > 0 || ferme.length > 2), (el) => el.child(h_flex().id(`vf-${g.chiave || "senza"}`).mx(MARGINE).px(SPAZIO.m).py(SPAZIO.s + 1).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).cursor_pointer()
         .hover((st) => st.bg(t.hover))
         .on_click((_e, cx) => {
           const prima = new Set(mostrate(g, this.aperti[g.chiave]).map((s) => s.sessionId));
@@ -970,7 +976,7 @@ export class Volta {
           cx.notify();
         })
         .child(svg(ICONA(this.aperti[g.chiave] ? "chevron-down" : "chevron-right")).size(12).text_color(t.dim))
-        .child(div().text_size(12.5).text_color(t.muted).child(this.aperti[g.chiave] ? "Nascondi quelle in attesa" : `${ferme.length} in attesa di comando`))));
+        .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(this.aperti[g.chiave] ? "Nascondi quelle in attesa" : `${ferme.length} in attesa di comando`))));
   }
 
   // null quando la sezione non serve (manca lo script dell'elenco). La sezione prende tutta l'altezza
@@ -990,8 +996,8 @@ export class Volta {
     const scheda = f?.terminal ? terminals().find((x) => x.address === f.terminal) ?? { address: f.terminal } : null;
     this.acceso = corrente(this.giroSt, sessioneDavanti(scheda, this.dati?.sessioni ?? [])?.sessionId ?? null, Date.now());
     let corpo;
-    if (!this.dati) corpo = div().id("volta-vuoto").px(18).py(4).text_size(13).text_color(t.muted).child(this.errore ? "Non riesco a leggere le sessioni delle macchine." : "Leggo le sessioni delle macchine…");
-    else if (!lista.length) corpo = div().id("volta-vuoto").px(18).py(4).text_size(13).text_color(t.muted).whitespace_normal().child("Nessuna sessione aperta. Nuova richiesta ne apre una; un progetto si apre da Apri un progetto.");
+    if (!this.dati) corpo = div().id("volta-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s).text_size(TESTO.corpo).text_color(t.muted).child(this.errore ? "Non riesco a leggere le sessioni delle macchine." : "Leggo le sessioni delle macchine…");
+    else if (!lista.length) corpo = div().id("volta-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s).text_size(TESTO.corpo).text_color(t.muted).whitespace_normal().child(`Nessuna sessione aperta. Nuova richiesta ne apre una; un progetto si apre da Cerca (${tasti().apri}) o dalle tessere (${tasti().tessere}).`);
     // overflow_y_scroll e non overflow_y_scrollbar, che avvolge l'elenco in un contenitore a cui l'altezza
     // non arriva: lì non scorreva.
     else corpo = v_flex().id("volta-elenco").flex_1().min_h(0).overflow_y_scroll().pb(12).gap(12)
@@ -1008,11 +1014,11 @@ export class Volta {
     return v_flex().id("volta").flex_1().min_h(0).gap(6)
       .child(this.interruttore(t))
       // Il ponte del microfono (microfono.js): dove va la voce adesso. Un clic lo spegne o lo riaccende.
-      .when(Boolean(rigaMicrofono(shared("arturo.microfono"))), (el) => { const r = rigaMicrofono(shared("arturo.microfono")); return el.child(h_flex().id("volta-microfono").px(18).gap(6).items_center().cursor_pointer()
+      .when(Boolean(rigaMicrofono(shared("arturo.microfono"))), (el) => { const r = rigaMicrofono(shared("arturo.microfono")); return el.child(h_flex().id("volta-microfono").px(MARGINE + SPAZIO.m).gap(SPAZIO.s + 2).items_center().cursor_pointer()
         .on_click(() => setShared("arturo.microfono.spento", shared("arturo.microfono.spento") !== true))
         .child(svg("mods/arturo/microfono.svg").size(12).text_color(r.avviso ? t.blocked : t.accent))
-        .child(div().text_size(12).text_color(r.avviso ? t.blocked : t.muted).child(r.testo))); })
-      .when(Boolean(vecchio), (el) => el.child(div().id("volta-vecchio").px(18).text_size(12).text_color(t.blocked).child(vecchio)))
+        .child(div().text_size(TESTO.nota).text_color(r.avviso ? t.blocked : t.muted).child(r.testo))); })
+      .when(Boolean(vecchio), (el) => el.child(div().id("volta-vecchio").px(MARGINE + SPAZIO.m).text_size(TESTO.nota).text_color(t.blocked).child(vecchio)))
       .child(corpo)
       .when(Boolean(gesti), (el) => el.child(gesti.mb(10)));
   }
