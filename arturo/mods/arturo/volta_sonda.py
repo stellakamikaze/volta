@@ -295,7 +295,7 @@ def passa(st, righe):
                 if b.get("type") == "text" and b.get("text", "").strip():
                     tx = b["text"].strip()
                     # tagliata a una parola intera, col segno: l'Anteprima di Volta la mostra (#5240)
-                    st["risposta"] = tx if len(tx) <= 400 else tx[:400].rsplit(None, 1)[0] + "…"
+                    st["risposta"] = tx if len(tx) <= 400 else tx[:400].rsplit(None, 1)[0] + "\u2026"
                     st["coda"] = tx[-300:]
                     st["chi"], st["interazione"] = "claude", d.get("timestamp", st["interazione"])
                 elif b.get("type") == "tool_use":
@@ -457,6 +457,9 @@ print(json.dumps({"claude": cl, "sessioni": sessioni}))
 '''
 SONDA = SONDA.replace("#TERMINALE#", TERMINALE.strip())
 SONDA = SONDA.replace("#ELENCO#", ELENCO.strip())
+# Le righe di solo commento restano qui e non viaggiano: verso Windows la SONDA compressa sta in una riga
+# di cmd.exe, che regge 8191 caratteri (HZ60), e con i commenti era a 8768 (13/11/2026, #5489).
+SONDA = "\n".join(r for r in SONDA.splitlines() if not r.lstrip().startswith("#")) + "\n"
 
 # Gira sulla macchina dove nasce la sessione (anche con hc exec). L'argomento è un JSON in base64
 # ({"prompt", "progetto"}, e per Duplica e Fork anche "cartella", "riprendi", "nome"): passa intero anche
