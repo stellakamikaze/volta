@@ -1599,12 +1599,16 @@ def gira(script: Path, casi: list) -> dict:
     esiti = {}
     for nome in casi:
         t = Path(tempfile.mkdtemp(prefix="vm-"))
+        inizio = time.time()
         try:
             esiti[nome] = PROVE[nome](Banco(t, script))
         except Exception as e:  # noqa: BLE001 un caso che scoppia è rosso, col motivo
             esiti[nome] = "eccezione: %s" % e
         finally:
             shutil.rmtree(t, ignore_errors=True)
+        if esiti[nome]:
+            # La durata dice se il rosso viene da una macchina lenta (VM21 e VM33 hanno limiti di secondi).
+            esiti[nome] += " (caso durato %.1f s)" % (time.time() - inizio)
     return esiti
 
 
@@ -1633,7 +1637,8 @@ def main() -> int:
     for nome in CASI:
         print(f"{nome} VERDE" if not esiti[nome] else f"{nome} ROSSO: {esiti[nome]}")
     rossi = [n for n in CASI if esiti[n]]
-    print(f"volta-mod: {len(CASI) - len(rossi)}/{len(CASI)} casi verdi")
+    # I rossi stanno anche nell'ultima riga: un `| tail` non li perde (#5483, il 12/11 un 41/42 senza nome).
+    print(f"volta-mod: {len(CASI) - len(rossi)}/{len(CASI)} casi verdi" + (f" · rossi: {', '.join(rossi)}" if rossi else ""))
     return 1 if rossi else 0
 
 
