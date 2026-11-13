@@ -61,7 +61,7 @@
           "id": "piede",
           "type": "block",
           "size": {
-            "px": 192
+            "px": 44
           },
           "content": {
             "mod": "arturo",
