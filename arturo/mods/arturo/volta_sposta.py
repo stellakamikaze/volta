@@ -141,20 +141,33 @@ if not qui:
 rel = relativo(cartella)
 if rel is None:
     esci(errore="la cartella %s non sta nella base dei progetti (%s)" % (cartella, base))
+# Il lavoro git sta dove la sessione era all'ultimo messaggio: una sessione nata nella base ed entrata in un
+# worktree (EnterWorktree, cd) tiene la trascrizione e la cartella di claude agents nella base, ma l'ultimo
+# cwd della trascrizione è il worktree (provato il 13/11/2026, #5500).
+ultima = None
+with open(tr, encoding="utf-8", errors="replace") as fh:
+    for riga in fh:
+        for m in re.finditer(r'"cwd":\s*"((?:[^"\\]|\\.)*)"', riga):
+            ultima = json.loads('"%s"' % m.group(1))
+dove_git = None
+for c in (os.path.normpath(os.path.abspath(a["cartella"])), cartella, ultima):
+    if c and os.path.isdir(c) and relativo(c) is not None and g(c, "rev-parse", "--is-inside-work-tree")[0] == 0:
+        dove_git = c
+        break
 git = None
-if g(cartella, "rev-parse", "--is-inside-work-tree")[0] == 0:
-    top = os.path.normpath(g(cartella, "rev-parse", "--show-toplevel")[1])
-    comune = g(cartella, "rev-parse", "--path-format=absolute", "--git-common-dir")[1]
+if dove_git:
+    top = os.path.normpath(g(dove_git, "rev-parse", "--show-toplevel")[1])
+    comune = g(dove_git, "rev-parse", "--path-format=absolute", "--git-common-dir")[1]
     principale = os.path.normpath(os.path.dirname(comune)) if comune.endswith(".git") else top
     if relativo(top) is None or relativo(principale) is None:
-        esci(errore="il repository di %s non sta nella base dei progetti (%s)" % (cartella, base))
-    ramo = g(cartella, "rev-parse", "--abbrev-ref", "HEAD")[1]
-    rc, url = g(cartella, "remote", "get-url", "origin")
-    rcl, lr = g(cartella, "ls-remote", "origin", "refs/heads/" + ramo) if rc == 0 and ramo != "HEAD" else (1, "")
+        esci(errore="il repository di %s non sta nella base dei progetti (%s)" % (dove_git, base))
+    ramo = g(dove_git, "rev-parse", "--abbrev-ref", "HEAD")[1]
+    rc, url = g(dove_git, "remote", "get-url", "origin")
+    rcl, lr = g(dove_git, "ls-remote", "origin", "refs/heads/" + ramo) if rc == 0 and ramo != "HEAD" else (1, "")
     git = {"top": relativo(top), "principale": relativo(principale), "worktree": principale != top,
-           "ramo": ramo, "testa": g(cartella, "rev-parse", "HEAD")[1], "url": url if rc == 0 else None,
+           "ramo": ramo, "testa": g(dove_git, "rev-parse", "HEAD")[1], "url": url if rc == 0 else None,
            "remoto": lr.split()[0] if rcl == 0 and lr.split() else None,
-           "sporchi": len([x for x in g(cartella, "status", "--porcelain")[1].splitlines() if x.strip()])}
+           "sporchi": len([x for x in g(dove_git, "status", "--porcelain")[1].splitlines() if x.strip()])}
 esci(ok=True, rel=rel, trascrizione=tr, byte=os.path.getsize(tr), git=git)
 '''
 
