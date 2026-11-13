@@ -2,6 +2,7 @@
 // Tutte le parti del mod leggono da qui, così dicono le stesse cose con le stesse parole.
 
 import { exec, readTextFile, appHome, home, hc, spaces, agents, run, notify, shared, setShared, terminals, panes } from "herdr";
+import { macchinaDelProgetto } from "./tessere.js";
 import { titolo, agganciata, titoloFork, casellaVuota, daPortare, daIniziare, argvScheda, motivoUscita, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio } from "./sessioni.js";
 
 // arturo.json nella cartella di Herdr: lo scrive installa-herdr.sh.
@@ -204,11 +205,11 @@ export function progetti(vista, extra = {}) {
     if (!m?.slug) continue;
     const v = per.get(m.slug);
     // il titolo della memoria (scheda del progetto, poi fonte) vince sul nome ricavato dallo slug
-    if (v) { v.alias = m.alias ?? []; v.data = m.data || ""; if (m.titolo) v.titolo = m.titolo; continue; }
+    if (v) { v.alias = m.alias ?? []; v.data = m.data || ""; v.macchine = m.macchine ?? []; if (m.titolo) v.titolo = m.titolo; continue; }
     const noto = Boolean(m.handoff || m.riga || m.titolo);
     per.set(m.slug, { chiave: m.slug, nome: m.cartella ? m.nome : m.slug, titolo: m.titolo || bello(m.nome || m.slug),
       categoria: m.categoria || (noto || !conCategorie ? "" : "Altre cartelle"), riga: m.riga ?? "", calcolato: !m.riga,
-      tu: 0, decidi: 0, io: 0, fermo: 0, cartella: Boolean(m.cartella), alias: m.alias ?? [], data: m.data || "",
+      tu: 0, decidi: 0, io: 0, fermo: 0, cartella: Boolean(m.cartella), alias: m.alias ?? [], data: m.data || "", macchine: m.macchine ?? [],
       ferma: noto && Boolean(limite) && (m.data || "") < limite });
   }
   // Con un Arturo senza il comando: le cartelle della base dei progetti senza todo, come prima.
@@ -395,7 +396,11 @@ export async function apri(nome, todoScelto) {
     return;
   }
   const prompt = todoScelto ? `/inizio ${nome} -- #${todoScelto.id} ${pulito(todoScelto.titolo)}` : `/inizio ${nome}`;
-  return nasciSu(dove(), prompt, nome);
+  // Con "Nasce su" su questa macchina, un progetto la cui cartella sta solo altrove nasce lì (campo
+  // macchina: della scheda di Melchior). Una scelta esplicita in "Nasce su" vince sempre.
+  const d = dove();
+  const sua = d === "qui" ? macchinaDelProgetto(shared("arturo.progetti")?.[nome]?.macchine, shared("arturo.volta.macchine")) : null;
+  return nasciSu(sua ?? d, prompt, nome);
 }
 
 // Una richiesta nuova, senza progetto: Claude nella cartella dei progetti, sulla macchina scelta in

@@ -75,6 +75,9 @@ VM42 un mod installato a mano tiene fermo `controlla` per le sue ore, non `contr
 VM43 il nome di un gruppo "Per progetto" apre /inizio solo per un progetto noto (progettoApribile di
      sessioni.js, con node se c'è): un worktree come "arturo-inizio-5465" no, un alias sì, senza elenco sì;
      l'intestazione di volta.js usa quel controllo
+VM44 un progetto la cui scheda dice `macchina: [macmini]` nasce sul Mac mini (amaltea) quando "Nasce su" è su
+     questa macchina; resta qui se la cartella c'è anche qui, se la macchina giusta non risponde o se la
+     scheda non lo dice (macchinaDelProgetto di tessere.js, con node se c'è; apri di dati.js la usa)
 VM35 i tasti di serie di Herdr in arturo/ (keys-herdr-macos.json, keys-herdr.json) sono uguali a defaults/:
      una copia rimasta indietro offrirebbe tasti che Herdr non ha più (#5369)
 VM36 i tasti di serie che mancano a un keys.json scritto coi soli tasti di Arturo entrano, ⌘K entra se è
@@ -95,7 +98,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -1352,7 +1355,7 @@ def vm41(b: Banco):
     (js / "node_modules" / "herdr" / "index.js").write_text(HERDR_CACHE, encoding="utf-8")
     (js / "package.json").write_text('{"type":"module"}', encoding="utf-8")
     mod = QUI.parent / "arturo" / "mods" / "arturo"
-    for f in ("dati.js", "sessioni.js"):
+    for f in ("dati.js", "sessioni.js", "tessere.js"):
         shutil.copy2(str(mod / f), str(js / f))
     windows = str(casa).replace("/", "\\") + "\\.config\\herdr-app"
     for nome, app, attesa in (("di serie", f"{casa}/.config/herdr-app", f"{casa}/.cache"),
@@ -1490,7 +1493,38 @@ def vm43(b: Banco):
     return None
 
 
-PROVE = {"VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+PROVA_MACCHINA = """
+const t = await import(process.argv[1]);
+const M = [{ host: "qui", macchina: "MacBook Air di Federico", questa: true },
+           { host: "amaltea", macchina: "Mac mini di Ufficio" }, { host: "balthasar", macchina: "balthasar", giu: true }];
+console.log(JSON.stringify([t.macchinaDelProgetto(["macmini"], M), t.macchinaDelProgetto(["air", "macmini"], M),
+  t.macchinaDelProgetto(["balthasar"], M), t.macchinaDelProgetto([], M), t.macchinaDelProgetto(["macmini"], [])]));
+"""
+
+
+def vm44(b: Banco):
+    mod = QUI.parent / "arturo" / "mods" / "arturo"
+    if "macchinaDelProgetto(shared(\"arturo.progetti\")?.[nome]?.macchine" not in (mod / "dati.js").read_text(encoding="utf-8"):
+        return "apri di dati.js non chiede macchinaDelProgetto"
+    node = shutil.which("node")
+    if not node:
+        return None
+    js = b.t / "js44"
+    js.mkdir(parents=True)
+    (js / "package.json").write_text('{"type":"module"}', encoding="utf-8")
+    shutil.copy2(str(mod / "tessere.js"), str(js / "tessere.js"))
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_MACCHINA, (js / "tessere.js").as_uri()],
+                       capture_output=True, text=True, timeout=30, cwd=str(js))
+    if r.returncode != 0:
+        return f"tessere.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+    avuto = json.loads(r.stdout.strip().splitlines()[-1])
+    atteso = ["amaltea", None, None, None, None]
+    if avuto != atteso:
+        return f"macchinaDelProgetto dice {avuto}, atteso {atteso} (macmini, air+macmini da qui, balthasar giù, vuoto, senza macchine)"
+    return None
+
+
+PROVE = {"VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
