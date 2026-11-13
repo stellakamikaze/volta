@@ -210,7 +210,10 @@ export function gruppi(dati, modo = "macchina") {
     const out = [...per.values()];
     out.sort((a, b) => recente(b) - recente(a) || a.titolo.localeCompare(b.titolo));
     const giu = (dati?.macchine ?? []).filter((m) => m.irraggiungibile).map((m) => m.macchina);
-    if (giu.length && out.length) out[out.length - 1].nota = `${giu.join(", ")} non ${giu.length > 1 ? "rispondono" : "risponde"}`;
+    const rotte = (dati?.macchine ?? []).filter((m) => !m.irraggiungibile && m.nascita?.rotta === true).map((m) => m.macchina);
+    const note = [giu.length ? `${giu.join(", ")} non ${giu.length > 1 ? "rispondono" : "risponde"}` : "",
+      rotte.length ? `${rotte.join(", ")} non fa${rotte.length > 1 ? "nno" : ""} partire sessioni` : ""].filter(Boolean);
+    if (note.length && out.length) out[out.length - 1].nota = note.join(" · ");
     return out;
   }
   for (const m of dati?.macchine ?? []) metti(m.host, m.macchina, null);
@@ -219,6 +222,7 @@ export function gruppi(dati, modo = "macchina") {
   for (const m of dati?.macchine ?? []) {
     const g = per.get(m.host);
     if (m.irraggiungibile) g.nota = g.sessioni.length ? "Non risponde: mostro l'ultima lettura" : "Non risponde";
+    else if (m.nascita?.rotta === true) g.nota = "Non fa partire sessioni nuove";
     if (g.sessioni.length || g.nota) out.push(g);
     per.delete(m.host);
   }
@@ -325,6 +329,69 @@ export function passoCongedo(c, s, ora = Date.now()) {
   // Lo stop l'ha chiesto Volta: anche "done" senza processo (dorme) vuol dire fermata.
   if (chiusa(s) || dorme(s)) return c.salvata ? { fai: "rm" } : { fai: "togli" };
   return ora - dal > 120000 ? { fai: "stop", fase: "ferma" } : { fai: "attendi" };
+}
+
+// Le nascite che cadono su una macchina (13/11/2026): la sonda scrive `nascita` nella voce della macchina
+// quando le sessioni nuove escono prima di iniziare ("exit 1 before init"), come sul Mac mini con
+// Documenti bloccato da macOS. Volta lo dice una volta per episodio e non fa ripartire al clic una
+// sessione in errore di quella macchina: ogni ripartenza cadeva di nuovo, due volte per clic.
+export function nascitaDi(dati, host) {
+  const m = (dati?.macchine ?? []).find((x) => (x.host ?? "qui") === (host ?? "qui"));
+  if (m?.nascita?.rotta !== true) return null;
+  return { ...m.nascita, macchina: m.questa ? "questa macchina" : (m.macchina ?? m.host) };
+}
+const oraCorta = (iso) => {
+  const d = new Date(iso ?? "");
+  return Number.isNaN(d.getTime()) ? null : `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+export function avvisoNascita(n) {
+  if (!n) return null;
+  const m = n.macchina ?? "quella macchina", da = oraCorta(n.da);
+  const volte = Number.isInteger(n.quante) && n.quante > 0 ? `${n.quante} volte` : "più volte";
+  return `Su ${m} le sessioni non partono${da ? ` dalle ${da}` : ""}: Claude esce prima di iniziare (${volte}). Spesso macOS aspetta un permesso sullo schermo di ${m}: rispondi lì, o riavvia ${m}.`;
+}
+// Il clic su una sessione in errore la fa ripartire (claude respawn) solo se la sua macchina fa partire
+// sessioni. Riavvia del menu resta: è un gesto esplicito.
+export function riparteAlClic(s, dati) {
+  if (s?.stato !== "errore") return { riparte: false };
+  const n = nascitaDi(dati, s.host);
+  return n ? { riparte: false, errore: avvisoNascita(n) } : { riparte: true };
+}
+// Gli avvisi da dare: una macchina che ha appena smesso di far partire sessioni. `viste`: le macchine già
+// avvisate in questo episodio ({ host: true }); torna anche le viste nuove, senza quelle tornate a posto.
+export function nascitePerAvviso(dati, viste = {}) {
+  const avvisi = [], tieni = {};
+  for (const m of dati?.macchine ?? []) {
+    if (m?.irraggiungibile || m?.nascita?.rotta !== true) continue;
+    const k = m.host ?? "qui";
+    tieni[k] = true;
+    if (!viste?.[k]) avvisi.push(avvisoNascita(nascitaDi(dati, k)));
+  }
+  return { avvisi, viste: tieni };
+}
+
+// I congedi rimasti a metà (13/11/2026): una sessione ripresa con /fine da un congedo (la sonda la segna
+// `congedo`) che il registro non ha più, ferma da più di CONGEDO_ORFANO_MS e senza scheda aperta qui.
+// Solo questa macchina, come la chiusura automatica. Torna [{ s, fai, avviso? }]: "rm" se /fine ha finito
+// e la sessione non ha più processo; "stop" se è ancora viva con /fine come ultimo messaggio (poi, ferma,
+// diventa "rm"); "rm" con avviso se è in errore o chiusa senza /fine: la persona l'aveva chiusa, la
+// trascrizione resta su disco. Una viva usata dopo il congedo non si tocca.
+export const CONGEDO_ORFANO_MS = 10 * 60000;
+export function congediOrfani(dati, congedi = {}, ora = Date.now(), conScheda = new Set()) {
+  const via = new Set(Object.values(congedi ?? {}).flatMap((c) => [c?.sessionId, c?.id].filter(Boolean)));
+  const out = [];
+  for (const s of dati?.sessioni ?? []) {
+    if (!s?.questa || s.tipo !== "background" || s.vecchia || s.congedo !== true) continue;
+    if (via.has(s.sessionId) || via.has(s.id) || conScheda.has(s.sessionId) || conScheda.has(s.id)) continue;
+    if (s.stato === "lavora") continue;
+    if (!(tempo(s) > 0) || ora - tempo(s) < CONGEDO_ORFANO_MS) continue;
+    const morta = chiusa(s) || dorme(s) || s.stato === "errore";
+    // viva: si ferma solo se /fine è ancora l'ultimo messaggio; riaperta e usata dopo il congedo, resta
+    if (!morta) { if (s.fineFatta) out.push({ s, fai: "stop" }); }
+    else if (s.fineFatta && s.stato !== "errore") out.push({ s, fai: "rm" });
+    else out.push({ s, fai: "rm", avviso: `${titolo(s)}: chiusa senza salvataggio, /fine non era finito. La conversazione resta su disco.` });
+  }
+  return out;
 }
 
 // Le sessioni di un gruppo che l'elenco mostra: quelle che lavorano, ti aspettano o sono in errore
