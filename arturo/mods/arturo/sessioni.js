@@ -807,18 +807,19 @@ export function contoTutto(sessioni, dest) {
   return { n: l.length, testo: `${l.length === 1 ? "1 sessione" : `${l.length} sessioni`}${dopo ? `, ${dopo} a turno finito` : ""}` };
 }
 
-// La macchina dove nasce un progetto aperto da Volta (revisione Melchior, 13/11/2026). La scheda del progetto
-// dice in `macchina:` dove sta la sua cartella (air, macmini, balthasar); Volta conosce le macchine coi nomi di
-// Herdr (host e nome, per esempio "amaltea" per il Mac mini). Torna l'host della prima macchina della scheda
-// che risponde, oppure null: la cartella c'è anche qui, la scheda non lo dice, o nessuna risponde. Con null
-// vale "Nasce su", come prima.
-const SEGNI = { air: /air|macbook/i, macmini: /mini|amaltea/i, balthasar: /balthasar/i };
+// La macchina dove nasce un progetto aperto da Volta. La scheda del progetto nella memoria dice in
+// `macchina:` dove sta la sua cartella, con etichette corte scelte dalla persona ("macmini", "portatile").
+// Volta conosce le macchine coi nomi di Herdr (host e nome leggibile). Un'etichetta vale per una macchina
+// quando, tolti spazi e segni, sta dentro il suo host o il suo nome. Torna l'host della prima macchina della
+// scheda che risponde, oppure null: la cartella c'è anche qui, la scheda non lo dice, o nessuna risponde.
+// Con null vale "Nasce su", come prima.
+const compatto = (x) => String(x ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
 export function macchinaDelProgetto(etichette, macchine) {
-  const voglio = (etichette ?? []).map((e) => String(e).toLowerCase()).filter(Boolean);
+  const voglio = (etichette ?? []).map(compatto).filter(Boolean);
   const tutte = Array.isArray(macchine) ? macchine : [];
   const questa = tutte.find((m) => m?.questa);
   if (!voglio.length || !questa) return null;
-  const tocca = (m, e) => (SEGNI[e] ?? { test: (x) => x.toLowerCase().split(/\s+/).includes(e) }).test(`${m?.host ?? ""} ${m?.macchina ?? ""}`);
+  const tocca = (m, e) => compatto(m?.host).includes(e) || compatto(m?.macchina).includes(e);
   if (voglio.some((e) => tocca(questa, e))) return null;
   for (const e of voglio) {
     const m = tutte.find((x) => x && !x.questa && !x.giu && x.host && tocca(x, e));
@@ -826,4 +827,3 @@ export function macchinaDelProgetto(etichette, macchine) {
   }
   return null;
 }
-
