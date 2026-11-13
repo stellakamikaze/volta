@@ -60,7 +60,7 @@ print(json.dumps({"esito": stato.get("esito"), "commit": inst.get("commit") or i
 
 
 def macchine() -> list[dict]:
-    r = subprocess.run(["hc", "machine", "ls", "--json"], capture_output=True, text=True, timeout=60)
+    r = subprocess.run(["hc", "machine", "ls", "--json"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     try:
         return json.loads(r.stdout).get("machines", [])
     except ValueError:
@@ -73,10 +73,10 @@ def gira(nome: str | None) -> dict:
         argv = [sys.executable, "-"]
     else:
         argv = ["hc", "exec", "--on", nome, "--timeout", "600", "-i", "--", "python3", "-"]
-    r = subprocess.run(argv, input=PROGRAMMA, capture_output=True, text=True, timeout=660)
+    r = subprocess.run(argv, input=PROGRAMMA, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=660)
     if nome is not None and r.returncode != 0 and "python3" in (r.stderr + r.stdout).lower():
         argv[-2] = "python"
-        r = subprocess.run(argv, input=PROGRAMMA, capture_output=True, text=True, timeout=660)
+        r = subprocess.run(argv, input=PROGRAMMA, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=660)
     righe = [x for x in r.stdout.strip().splitlines() if x.startswith("{")]
     if not righe:
         return {"errore": (r.stderr or r.stdout).strip()[-200:] or "nessuna risposta"}
