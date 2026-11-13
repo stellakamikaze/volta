@@ -134,7 +134,10 @@ export function fraseStato(s, adesso = Date.now()) {
   if (f === "attiva") return { testo: "Sta lavorando", colore: "working" };
   if (f === "errore") return { testo: "Si è fermata con un errore", colore: "blocked" };
   const q = daQuanto(s.interazione || s.ultimo, adesso);
-  if (f === "stasi") return { testo: q ? `Ti aspetta ${q}` : "Ti aspetta", colore: "blocked" };
+  // addormentata (#5495): il servizio di Claude l'ha ritirata, il clic o il giro la riprendono
+  const zz = dorme(s) ? ", addormentata" : "";
+  if (f === "stasi") return { testo: (q ? `Ti aspetta ${q}` : "Ti aspetta") + zz, colore: "blocked" };
+  if (zz) return { testo: q ? `Addormentata ${q}` : "Addormentata", colore: "dim" };
   return { testo: q ? `Aspetta un comando ${q}` : "Aspetta un comando", colore: "muted" };
 }
 
@@ -224,9 +227,12 @@ export function gruppi(dati, modo = "macchina") {
 
 // Chiudere una sessione (12/11/2026, decisione di Federico): ⌘W, la X della scheda o Chiudi del menu
 // fanno il congedo, cioè /fine e poi claude stop. Una sessione chiusa o in congedo non compare più
-// nell'elenco: si ritrova con Apri un progetto. Chiusa = in background, senza processo e senza status
-// (claude agents dopo claude stop: sonda S1 dell'11/11); una in errore resta, perché Riavvia serve.
+// nell'elenco: si ritrova con Apri un progetto. Chiusa = in background, senza processo e senza status,
+// fermata con claude stop o dopo /fine (il campo `chiusa` di volta_sonda.py); una in errore resta,
+// perché Riavvia serve. Addormentata = senza processo per altro, di solito ritirata dal servizio di
+// Claude dopo un'ora ferma (#5495, 13/11/2026): resta nell'elenco e nel giro, e claude attach la riprende.
 export const chiusa = (s) => Boolean(s) && s.tipo === "background" && s.chiusa === true;
+export const dorme = (s) => Boolean(s) && s.tipo === "background" && s.dorme === true && !chiusa(s);
 export function visibili(dati, congedi = {}) {
   if (!dati) return dati;
   const via = new Set(Object.values(congedi ?? {}).flatMap((c) => [c.sessionId, c.id].filter(Boolean)));
@@ -307,15 +313,17 @@ export function passoCongedo(c, s, ora = Date.now()) {
   if (c.fase === "fine") {
     if (ora - dal < CONGEDO_AVVIO_MS) return { fai: "attendi" };
     if (s.stato === "errore") return { fai: "togli", avviso: `${nome}: /fine si è fermato con un errore. La sessione resta ferma.` };
-    if (chiusa(s)) return ora - dal > CONGEDO_SENZA_FINE_MS ? { fai: "togli", avviso: `${nome} non è ripartita per /fine: l'ho lasciata chiusa senza salvataggio.` } : { fai: "attendi" };
+    // senza processo dopo lo stop di Volta: claude agents la dice "stopped" o la lascia "done" (dorme)
+    if (chiusa(s) || dorme(s)) return ora - dal > CONGEDO_SENZA_FINE_MS ? { fai: "togli", avviso: `${nome} non è ripartita per /fine: l'ho lasciata chiusa senza salvataggio.` } : { fai: "attendi" };
     if (s.stato === "aspetta") return { fai: "stop", fase: "ferma", avviso: `${nome} ha chiesto qualcosa durante /fine: l'ho fermata lo stesso.` };
     if (s.stato === "lavora") return ora - dal > CONGEDO_MAX_MS ? { fai: "stop", fase: "ferma", avviso: `${nome}: /fine non ha finito in 20 minuti, l'ho fermata.` } : { fai: "attendi" };
     // ferma e viva: /fine ha finito il turno se la trascrizione è andata avanti dopo la ripresa
     if (tempo(s) > dal - 5000) return { fai: "stop", fase: "ferma", salvata: true };
     return ora - dal > CONGEDO_SENZA_FINE_MS ? { fai: "stop", fase: "ferma", avviso: `${nome} non ha fatto /fine: l'ho fermata senza salvataggio.` } : { fai: "attendi" };
   }
-  // fase "ferma": aspetta che claude agents la dica chiusa, e riprova lo stop dopo due minuti
-  if (chiusa(s)) return c.salvata ? { fai: "rm" } : { fai: "togli" };
+  // fase "ferma": aspetta che claude agents la dica senza processo, e riprova lo stop dopo due minuti.
+  // Lo stop l'ha chiesto Volta: anche "done" senza processo (dorme) vuol dire fermata.
+  if (chiusa(s) || dorme(s)) return c.salvata ? { fai: "rm" } : { fai: "togli" };
   return ora - dal > 120000 ? { fai: "stop", fase: "ferma" } : { fai: "attendi" };
 }
 
