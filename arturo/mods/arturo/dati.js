@@ -396,7 +396,7 @@ export async function apri(nome, todoScelto) {
   }
   const prompt = todoScelto ? `/inizio ${nome} -- #${todoScelto.id} ${pulito(todoScelto.titolo)}` : `/inizio ${nome}`;
   // Con "Nasce su" su questa macchina, un progetto la cui cartella sta solo altrove nasce lì (campo
-  // macchina: della scheda di Melchior). Una scelta esplicita in "Nasce su" vince sempre.
+  // macchina: della scheda del progetto). Una scelta esplicita in "Nasce su" vince sempre.
   const d = dove();
   const sua = d === "qui" ? macchinaDelProgetto(shared("arturo.progetti")?.[nome]?.macchine, shared("arturo.volta.macchine")) : null;
   return nasciSu(sua ?? d, prompt, nome);
