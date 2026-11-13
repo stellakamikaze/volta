@@ -77,7 +77,7 @@ VM43 il nome di un gruppo "Per progetto" apre /inizio solo per un progetto noto 
      l'intestazione di volta.js usa quel controllo
 VM44 un progetto la cui scheda dice `macchina: [macmini]` nasce sul Mac mini (amaltea) quando "Nasce su" è su
      questa macchina; resta qui se la cartella c'è anche qui, se la macchina giusta non risponde o se la
-     scheda non lo dice (macchinaDelProgetto di tessere.js, con node se c'è; apri di dati.js la usa)
+     scheda non lo dice (macchinaDelProgetto di sessioni.js, con node se c'è; apri di dati.js la usa)
 VM35 i tasti di serie di Herdr in arturo/ (keys-herdr-macos.json, keys-herdr.json) sono uguali a defaults/:
      una copia rimasta indietro offrirebbe tasti che Herdr non ha più (#5369)
 VM36 i tasti di serie che mancano a un keys.json scritto coi soli tasti di Arturo entrano, ⌘K entra se è
@@ -1355,7 +1355,7 @@ def vm41(b: Banco):
     (js / "node_modules" / "herdr" / "index.js").write_text(HERDR_CACHE, encoding="utf-8")
     (js / "package.json").write_text('{"type":"module"}', encoding="utf-8")
     mod = QUI.parent / "arturo" / "mods" / "arturo"
-    for f in ("dati.js", "sessioni.js", "tessere.js"):
+    for f in ("dati.js", "sessioni.js"):
         shutil.copy2(str(mod / f), str(js / f))
     windows = str(casa).replace("/", "\\") + "\\.config\\herdr-app"
     for nome, app, attesa in (("di serie", f"{casa}/.config/herdr-app", f"{casa}/.cache"),
@@ -1512,11 +1512,11 @@ def vm44(b: Banco):
     js = b.t / "js44"
     js.mkdir(parents=True)
     (js / "package.json").write_text('{"type":"module"}', encoding="utf-8")
-    shutil.copy2(str(mod / "tessere.js"), str(js / "tessere.js"))
-    r = subprocess.run([node, "--input-type=module", "-e", PROVA_MACCHINA, (js / "tessere.js").as_uri()],
+    shutil.copy2(str(mod / "sessioni.js"), str(js / "sessioni.js"))
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_MACCHINA, (js / "sessioni.js").as_uri()],
                        capture_output=True, text=True, timeout=30, cwd=str(js))
     if r.returncode != 0:
-        return f"tessere.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+        return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
     avuto = json.loads(r.stdout.strip().splitlines()[-1])
     atteso = ["amaltea", None, None, None, None]
     if avuto != atteso:
