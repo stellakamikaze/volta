@@ -15,6 +15,10 @@ senza testo" vuol dire che la copia ha cambiato quel testo, e il veleno va riall
 Lanciare tutti i veleni (--avvelena) dura circa 15 minuti e lo fa il gate. Il commit e il push nei
 due repository restano a chi lancia: prima qui, poi là, con la copia verde.
 
+Prima della copia il mod passa `herdr-app check`, lo stesso controllo che fa ogni macchina prima di
+installarlo (controlla_mod di volta_mod.py): un mod che il controllo boccia non si pubblica. Il 13/11/2026
+un import tolto per sbaglio ha passato il banco ed è stato rifiutato da tutte le macchine. Senza herdr-app,
+o con un controllo che non gira, lo script lo dice e va avanti.
 Regole: arturo/ deve essere salvata in git (niente modifiche in sospeso), così ORIGINE dice un commit
 vero. Il worktree di Arturo predefinito è $ARTURO_HERDR o ~/Documents/ClaudeCode/arturo-herdr.
 """
@@ -26,6 +30,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
@@ -40,6 +45,20 @@ def git(cwd: Path, *args: str) -> str:
     return r.stdout.strip()
 
 
+def controlla(file: list) -> tuple[str, bool]:
+    """herdr-app check sul mod com'è in git, in una cartella pulita (senza __pycache__ né i file che check
+    lascia): ("", False) se passa, altrimenti (motivo, rosso) come controlla_mod di volta_mod.py."""
+    sys.path.insert(0, str(REPO / FONTE))
+    import volta_mod  # noqa: PLC0415
+    mod = "mods/arturo/"
+    with tempfile.TemporaryDirectory() as tmp:
+        dentro = Path(tmp) / "arturo"
+        for rel in (f for f in file if f.startswith(mod)):
+            (dentro / rel[len(mod):]).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(str(REPO / FONTE / rel), str(dentro / rel[len(mod):]))
+        return volta_mod.controlla_mod(dentro)
+
+
 def main(argv: list) -> int:
     arturo = Path(os.environ.get("ARTURO_HERDR") or Path.home() / "Documents/ClaudeCode/arturo-herdr")
     if "--arturo" in argv:
@@ -50,6 +69,10 @@ def main(argv: list) -> int:
     if git(REPO, "status", "--porcelain", "--", FONTE):
         sys.exit("%s/ ha modifiche non salvate in git: salva prima, così ORIGINE dice un commit vero" % FONTE)
     file = [f[len(FONTE) + 1:] for f in git(REPO, "ls-files", FONTE).splitlines() if f]
+    motivo, rosso = controlla(file)
+    if rosso:
+        sys.exit("herdr-app check boccia il mod, non lo pubblico: %s" % motivo)
+    print("herdr-app check: %s" % ("verde" if not motivo else "non girato (%s)" % motivo))
     arrivo = arturo / ARRIVO
     tolti = 0
     for vecchio in [f[len(ARRIVO) + 1:] for f in git(arturo, "ls-files", ARRIVO).splitlines() if f]:
