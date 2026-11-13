@@ -1,0 +1,859 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-11-13T08:50:19+00:00",
+  "title": "Design System: Volta",
+  "extensions": {
+    "colorMeta": {
+      "accent": {
+        "role": "primary",
+        "displayName": "Azzurro Osservatorio",
+        "canonical": "#8cc2ff",
+        "tonalRamp": [
+          "#151d26",
+          "#2a3a4c",
+          "#466180",
+          "#6992bf",
+          "#a3ceff",
+          "#c0ddff",
+          "#dcedff",
+          "#f4f9ff"
+        ]
+      },
+      "accent-foreground": {
+        "role": "primary",
+        "displayName": "Testo sull'Accento",
+        "canonical": "#0b0d10",
+        "tonalRamp": [
+          "#020202",
+          "#030405",
+          "#060608",
+          "#080a0c",
+          "#3c3d40",
+          "#797a7c",
+          "#b6b6b7",
+          "#e7e7e7"
+        ]
+      },
+      "ring": {
+        "role": "primary",
+        "displayName": "Anello del Fuoco",
+        "canonical": "#8cc2ff",
+        "tonalRamp": [
+          "#151d26",
+          "#2a3a4c",
+          "#466180",
+          "#6992bf",
+          "#a3ceff",
+          "#c0ddff",
+          "#dcedff",
+          "#f4f9ff"
+        ]
+      },
+      "working": {
+        "role": "primary",
+        "displayName": "Al Lavoro",
+        "canonical": "#8cc2ff",
+        "tonalRamp": [
+          "#151d26",
+          "#2a3a4c",
+          "#466180",
+          "#6992bf",
+          "#a3ceff",
+          "#c0ddff",
+          "#dcedff",
+          "#f4f9ff"
+        ]
+      },
+      "blocked": {
+        "role": "secondary",
+        "displayName": "Arancio Attesa",
+        "canonical": "#f2a24a",
+        "tonalRamp": [
+          "#24180b",
+          "#493116",
+          "#795125",
+          "#b67a38",
+          "#f5b56e",
+          "#f8cc9b",
+          "#fbe3c9",
+          "#fef6ed"
+        ]
+      },
+      "done": {
+        "role": "secondary",
+        "displayName": "Verde Finito",
+        "canonical": "#7fd39b",
+        "tonalRamp": [
+          "#132017",
+          "#263f2e",
+          "#406a4e",
+          "#5f9e74",
+          "#99dcaf",
+          "#b9e7c8",
+          "#d9f2e1",
+          "#f2fbf5"
+        ]
+      },
+      "idle": {
+        "role": "secondary",
+        "displayName": "Fermo",
+        "canonical": "#59606a",
+        "tonalRamp": [
+          "#0d0e10",
+          "#1b1d20",
+          "#2c3035",
+          "#434850",
+          "#7a8088",
+          "#a4a8ad",
+          "#cdcfd2",
+          "#eeeff0"
+        ]
+      },
+      "background": {
+        "role": "neutral",
+        "displayName": "Fondo del Terminale",
+        "canonical": "#0a111c",
+        "tonalRamp": [
+          "#020304",
+          "#030508",
+          "#05080e",
+          "#080d15",
+          "#3b4149",
+          "#787c82",
+          "#b6b8bb",
+          "#e6e7e8"
+        ]
+      },
+      "terminal-foreground": {
+        "role": "neutral",
+        "displayName": "Testo del Terminale",
+        "canonical": "#e2eaf4",
+        "tonalRamp": [
+          "#222325",
+          "#444649",
+          "#71757a",
+          "#aab0b7",
+          "#e8eef6",
+          "#eff3f9",
+          "#f6f9fc",
+          "#fcfdfe"
+        ]
+      },
+      "cursor": {
+        "role": "secondary",
+        "displayName": "Cursore",
+        "canonical": "#f2a24a",
+        "tonalRamp": [
+          "#24180b",
+          "#493116",
+          "#795125",
+          "#b67a38",
+          "#f5b56e",
+          "#f8cc9b",
+          "#fbe3c9",
+          "#fef6ed"
+        ]
+      },
+      "selection": {
+        "role": "neutral",
+        "displayName": "Selezione",
+        "canonical": "#1f4478",
+        "tonalRamp": [
+          "#050a12",
+          "#091424",
+          "#10223c",
+          "#17335a",
+          "#4c6993",
+          "#8498b5",
+          "#bcc7d6",
+          "#e9ecf2"
+        ]
+      },
+      "canvas": {
+        "role": "neutral",
+        "displayName": "Notte Profonda",
+        "canonical": "#05080c",
+        "tonalRamp": [
+          "#010102",
+          "#020204",
+          "#020406",
+          "#040609",
+          "#37393d",
+          "#767779",
+          "#b4b5b6",
+          "#e6e6e7"
+        ]
+      },
+      "chrome": {
+        "role": "neutral",
+        "displayName": "Strumentazione",
+        "canonical": "#10151c",
+        "tonalRamp": [
+          "#020304",
+          "#050608",
+          "#080a0e",
+          "#0c1015",
+          "#404449",
+          "#7c7e82",
+          "#b7b9bb",
+          "#e7e8e8"
+        ]
+      },
+      "popover": {
+        "role": "neutral",
+        "displayName": "Popover",
+        "canonical": "#151b23",
+        "tonalRamp": [
+          "#030405",
+          "#06080a",
+          "#0a0e12",
+          "#10141a",
+          "#44494f",
+          "#7e8286",
+          "#b9bbbd",
+          "#e8e8e9"
+        ]
+      },
+      "raised": {
+        "role": "neutral",
+        "displayName": "Rialzo",
+        "canonical": "#1b2430",
+        "tonalRamp": [
+          "#040507",
+          "#080b0e",
+          "#0e1218",
+          "#141b24",
+          "#495059",
+          "#82878d",
+          "#bbbdc1",
+          "#e8e9ea"
+        ]
+      },
+      "selected": {
+        "role": "neutral",
+        "displayName": "Riga Scelta",
+        "canonical": "#132036",
+        "tonalRamp": [
+          "#030508",
+          "#060a10",
+          "#0a101b",
+          "#0e1828",
+          "#424d5e",
+          "#7d8490",
+          "#b8bcc3",
+          "#e7e9eb"
+        ]
+      },
+      "hover": {
+        "role": "neutral",
+        "displayName": "Velo di Passaggio",
+        "canonical": "#ffffff0f",
+        "tonalRamp": [
+          "#262626",
+          "#4c4c4c",
+          "#808080",
+          "#bfbfbf",
+          "#ffffff",
+          "#ffffff",
+          "#ffffff",
+          "#ffffff"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Filo",
+        "canonical": "#1b2c44",
+        "tonalRamp": [
+          "#04070a",
+          "#080d14",
+          "#0e1622",
+          "#142133",
+          "#495669",
+          "#828b98",
+          "#bbc0c7",
+          "#e8eaec"
+        ]
+      },
+      "input": {
+        "role": "neutral",
+        "displayName": "Casella",
+        "canonical": "#3a4553",
+        "tonalRamp": [
+          "#090a0c",
+          "#111519",
+          "#1d222a",
+          "#2c343e",
+          "#616a75",
+          "#9399a0",
+          "#c4c7cb",
+          "#ebecee"
+        ]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Inchiostro",
+        "canonical": "#e8ecf1",
+        "tonalRamp": [
+          "#232324",
+          "#464748",
+          "#747678",
+          "#aeb1b5",
+          "#edf0f4",
+          "#f2f5f7",
+          "#f8f9fb",
+          "#fdfdfe"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Grigio Strumento",
+        "canonical": "#9ba5b1",
+        "tonalRamp": [
+          "#17191b",
+          "#2e3235",
+          "#4e5258",
+          "#747c85",
+          "#afb7c1",
+          "#c8ced4",
+          "#e1e4e8",
+          "#f5f6f7"
+        ]
+      },
+      "dim": {
+        "role": "neutral",
+        "displayName": "Grigio Lontano",
+        "canonical": "#6b7684",
+        "tonalRamp": [
+          "#101214",
+          "#202328",
+          "#363b42",
+          "#505863",
+          "#89919d",
+          "#aeb4bb",
+          "#d3d6da",
+          "#f0f1f3"
+        ]
+      },
+      "carta-accent": {
+        "role": "primary",
+        "displayName": "Blu Carta",
+        "canonical": "#0b5fff",
+        "tonalRamp": [
+          "#020e26",
+          "#031c4c",
+          "#063080",
+          "#0847bf",
+          "#3c7fff",
+          "#79a7ff",
+          "#b6cfff",
+          "#e7efff"
+        ]
+      },
+      "carta-accent-foreground": {
+        "role": "primary",
+        "displayName": "Testo sull'Accento (carta)",
+        "canonical": "#ffffff",
+        "tonalRamp": [
+          "#262626",
+          "#4c4c4c",
+          "#808080",
+          "#bfbfbf",
+          "#ffffff",
+          "#ffffff",
+          "#ffffff",
+          "#ffffff"
+        ]
+      },
+      "carta-ring": {
+        "role": "primary",
+        "displayName": "Anello del Fuoco (carta)",
+        "canonical": "#0b5fff",
+        "tonalRamp": [
+          "#020e26",
+          "#031c4c",
+          "#063080",
+          "#0847bf",
+          "#3c7fff",
+          "#79a7ff",
+          "#b6cfff",
+          "#e7efff"
+        ]
+      },
+      "carta-working": {
+        "role": "primary",
+        "displayName": "Al Lavoro (carta)",
+        "canonical": "#0b5fff",
+        "tonalRamp": [
+          "#020e26",
+          "#031c4c",
+          "#063080",
+          "#0847bf",
+          "#3c7fff",
+          "#79a7ff",
+          "#b6cfff",
+          "#e7efff"
+        ]
+      },
+      "carta-blocked": {
+        "role": "secondary",
+        "displayName": "Arancio Attesa (carta)",
+        "canonical": "#e8892b",
+        "tonalRamp": [
+          "#231506",
+          "#46290d",
+          "#744416",
+          "#ae6720",
+          "#eda155",
+          "#f2be8a",
+          "#f8dcbf",
+          "#fdf3ea"
+        ]
+      },
+      "carta-done": {
+        "role": "secondary",
+        "displayName": "Verde Finito (carta)",
+        "canonical": "#1f7a45",
+        "tonalRamp": [
+          "#05120a",
+          "#092515",
+          "#103d22",
+          "#175c34",
+          "#4c956a",
+          "#84b699",
+          "#bcd7c7",
+          "#e9f2ec"
+        ]
+      },
+      "carta-idle": {
+        "role": "secondary",
+        "displayName": "Fermo (carta)",
+        "canonical": "#a3abb5",
+        "tonalRamp": [
+          "#181a1b",
+          "#313336",
+          "#52565a",
+          "#7a8088",
+          "#b5bcc4",
+          "#ccd1d6",
+          "#e3e6e9",
+          "#f6f7f8"
+        ]
+      },
+      "carta-background": {
+        "role": "neutral",
+        "displayName": "Fondo del Terminale (carta)",
+        "canonical": "#fbfbfa",
+        "tonalRamp": [
+          "#262626",
+          "#4b4b4b",
+          "#7e7e7d",
+          "#bcbcbc",
+          "#fcfcfb",
+          "#fdfdfc",
+          "#fefefe",
+          "#fffffe"
+        ]
+      },
+      "carta-terminal-foreground": {
+        "role": "neutral",
+        "displayName": "Testo del Terminale (carta)",
+        "canonical": "#2a2e35",
+        "tonalRamp": [
+          "#060708",
+          "#0d0e10",
+          "#15171a",
+          "#202228",
+          "#55585d",
+          "#8a8c90",
+          "#bfc0c2",
+          "#eaeaeb"
+        ]
+      },
+      "carta-cursor": {
+        "role": "secondary",
+        "displayName": "Cursore (carta)",
+        "canonical": "#e8892b",
+        "tonalRamp": [
+          "#231506",
+          "#46290d",
+          "#744416",
+          "#ae6720",
+          "#eda155",
+          "#f2be8a",
+          "#f8dcbf",
+          "#fdf3ea"
+        ]
+      },
+      "carta-selection": {
+        "role": "neutral",
+        "displayName": "Selezione (carta)",
+        "canonical": "#d7ebff",
+        "tonalRamp": [
+          "#202326",
+          "#40464c",
+          "#6c7680",
+          "#a1b0bf",
+          "#dfefff",
+          "#e9f4ff",
+          "#f3f9ff",
+          "#fbfdff"
+        ]
+      },
+      "carta-canvas": {
+        "role": "neutral",
+        "displayName": "Notte Profonda (carta)",
+        "canonical": "#ebebe8",
+        "tonalRamp": [
+          "#232323",
+          "#464646",
+          "#767674",
+          "#b0b0ae",
+          "#efefed",
+          "#f4f4f2",
+          "#f9f9f8",
+          "#fdfdfd"
+        ]
+      },
+      "carta-chrome": {
+        "role": "neutral",
+        "displayName": "Strumentazione (carta)",
+        "canonical": "#f5f5f3",
+        "tonalRamp": [
+          "#252524",
+          "#4a4a49",
+          "#7a7a7a",
+          "#b8b8b6",
+          "#f7f7f5",
+          "#fafaf8",
+          "#fcfcfb",
+          "#fefefe"
+        ]
+      },
+      "carta-popover": {
+        "role": "neutral",
+        "displayName": "Popover (carta)",
+        "canonical": "#fbfbfa",
+        "tonalRamp": [
+          "#262626",
+          "#4b4b4b",
+          "#7e7e7d",
+          "#bcbcbc",
+          "#fcfcfb",
+          "#fdfdfc",
+          "#fefefe",
+          "#fffffe"
+        ]
+      },
+      "carta-raised": {
+        "role": "neutral",
+        "displayName": "Rialzo (carta)",
+        "canonical": "#f2f2f1",
+        "tonalRamp": [
+          "#242424",
+          "#494948",
+          "#797978",
+          "#b6b6b5",
+          "#f5f5f4",
+          "#f8f8f7",
+          "#fbfbfb",
+          "#fefefe"
+        ]
+      },
+      "carta-selected": {
+        "role": "neutral",
+        "displayName": "Riga Scelta (carta)",
+        "canonical": "#e3efff",
+        "tonalRamp": [
+          "#222426",
+          "#44484c",
+          "#727880",
+          "#aab3bf",
+          "#e9f2ff",
+          "#f0f6ff",
+          "#f7faff",
+          "#fcfdff"
+        ]
+      },
+      "carta-hover": {
+        "role": "neutral",
+        "displayName": "Velo di Passaggio (carta)",
+        "canonical": "#0000000c",
+        "tonalRamp": [
+          "#000000",
+          "#000000",
+          "#000000",
+          "#000000",
+          "#333333",
+          "#737373",
+          "#b2b2b2",
+          "#e6e6e6"
+        ]
+      },
+      "carta-border": {
+        "role": "neutral",
+        "displayName": "Filo (carta)",
+        "canonical": "#d6d8d4",
+        "tonalRamp": [
+          "#202020",
+          "#404140",
+          "#6b6c6a",
+          "#a0a29f",
+          "#dee0dd",
+          "#e8eae7",
+          "#f3f3f2",
+          "#fbfbfb"
+        ]
+      },
+      "carta-input": {
+        "role": "neutral",
+        "displayName": "Casella (carta)",
+        "canonical": "#00000026",
+        "tonalRamp": [
+          "#000000",
+          "#000000",
+          "#000000",
+          "#000000",
+          "#333333",
+          "#737373",
+          "#b2b2b2",
+          "#e6e6e6"
+        ]
+      },
+      "carta-foreground": {
+        "role": "neutral",
+        "displayName": "Inchiostro (carta)",
+        "canonical": "#1b1b1e",
+        "tonalRamp": [
+          "#040404",
+          "#080809",
+          "#0e0e0f",
+          "#141416",
+          "#49494b",
+          "#828283",
+          "#bbbbbc",
+          "#e8e8e8"
+        ]
+      },
+      "carta-muted": {
+        "role": "neutral",
+        "displayName": "Grigio Strumento (carta)",
+        "canonical": "#676769",
+        "tonalRamp": [
+          "#0f0f10",
+          "#1f1f20",
+          "#343434",
+          "#4d4d4f",
+          "#858587",
+          "#ababac",
+          "#d1d1d2",
+          "#f0f0f0"
+        ]
+      },
+      "carta-dim": {
+        "role": "neutral",
+        "displayName": "Grigio Lontano (carta)",
+        "canonical": "#949495",
+        "tonalRamp": [
+          "#161616",
+          "#2c2c2d",
+          "#4a4a4a",
+          "#6f6f70",
+          "#a9a9aa",
+          "#c4c4c5",
+          "#dfdfdf",
+          "#f4f4f4"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "titolo": {
+        "displayName": "Titolo",
+        "purpose": "Titolo di una finestra o di una vista: Cerca, Progetti, Note sulla finestra. TESTO.titolo."
+      },
+      "testata": {
+        "displayName": "Testata",
+        "purpose": "Titolo del progetto in testata e Da fare. TESTO.testata."
+      },
+      "riga": {
+        "displayName": "Riga",
+        "purpose": "Titolo di sessione, tessera, riga di Cerca; testo nei campi. TESTO.riga."
+      },
+      "corpo": {
+        "displayName": "Corpo",
+        "purpose": "Testo dei pulsanti grandi, titolo di un todo, stati vuoti. TESTO.corpo."
+      },
+      "etichetta": {
+        "displayName": "Etichetta",
+        "purpose": "Frase di stato, pulsanti piccoli, nomi delle schede, righe di aiuto. TESTO.etichetta."
+      },
+      "nota": {
+        "displayName": "Nota",
+        "purpose": "Tasti, conti, macchina sotto un titolo, versione del mod. TESTO.nota."
+      },
+      "terminale": {
+        "displayName": "Terminale",
+        "purpose": "Il terminale: font e font_size di layouts/arturo.json; l'altezza di riga 1,15 sta nel Rust di Herdr."
+      }
+    },
+    "shadows": [
+      {
+        "name": "md",
+        "value": "shadow_md() di GPUI",
+        "purpose": "Riquadro del terminale e blocco delle tessere (shadow: \"md\" in layouts/arturo.json). Il mod non disegna ombre."
+      }
+    ],
+    "motion": [
+      {
+        "name": "giro",
+        "value": "rotate 360deg, 2400ms, linear, infinite",
+        "purpose": "La stella a quattro punte su chi lavora (GIRO_MS, comuni.js)."
+      },
+      {
+        "name": "pulsa",
+        "value": "opacity 0.45 -> 1, periodo 2000ms",
+        "purpose": "Il pallino di chi aspetta (PULSA, comuni.js)."
+      },
+      {
+        "name": "marchio-chiama",
+        "value": "opacity 0.3 -> 1, periodo 1100ms",
+        "purpose": "La stella del marchio se una sessione aspetta (barra.js)."
+      },
+      {
+        "name": "levetta",
+        "value": "left, 140ms, ease-out",
+        "purpose": "L'interruttore del movimento in Impostazioni (comuni.js)."
+      },
+      {
+        "name": "movimento-spento",
+        "value": "shared arturo.movimento === false oppure arturo.movimento.ridotto === true",
+        "purpose": "Loop e rotazioni si fermano e torna il pallino fermo (movimento(), comuni.js)."
+      }
+    ],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "Pulsante grande forte",
+      "kind": "button",
+      "refersTo": "pulsante-grande-forte",
+      "description": "Il pulsante principale di una zona: Nuova richiesta, Lavoraci.",
+      "html": "<button class=\"ds-btn-forte\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\"/><path d=\"M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z\"/></svg><span>Nuova richiesta</span></button>",
+      "css": ".ds-btn-forte{display:inline-flex;align-items:center;gap:9px;height:36px;padding:0 12px;border:none;border-radius:8px;background:#8cc2ff;color:#0b0d10;font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif;font-size:13.5px;font-weight:600;cursor:pointer;transition:opacity .12s}.ds-btn-forte:hover{opacity:.9}.ds-btn-forte:focus-visible{outline:1px solid #8cc2ff;outline-offset:2px}"
+    },
+    {
+      "name": "Pulsante grande",
+      "kind": "button",
+      "refersTo": "pulsante-grande",
+      "description": "Azione della colonna con bordo, fondo velato al passaggio.",
+      "html": "<button class=\"ds-btn\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"11\" cy=\"11\" r=\"6.5\"/><path d=\"m20 20-4-4\"/></svg><span>Trova i miei progetti</span></button>",
+      "css": ".ds-btn{display:inline-flex;align-items:center;gap:9px;height:36px;padding:0 12px;border:1px solid #1b2c44;border-radius:8px;background:transparent;color:#e8ecf1;font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif;font-size:13.5px;cursor:pointer}.ds-btn:hover{background:#ffffff0f}.ds-btn:focus-visible{outline:1px solid #8cc2ff;outline-offset:2px}"
+    },
+    {
+      "name": "Pulsante piccolo",
+      "kind": "button",
+      "refersTo": "pulsante-piccolo",
+      "description": "Dentro una riga o un pannello: Lavoraci, Altro, Aggiungi.",
+      "html": "<button class=\"ds-btn-piccolo\">Lavoraci</button>",
+      "css": ".ds-btn-piccolo{display:inline-flex;align-items:center;gap:7px;height:28px;padding:0 10px;border:1px solid #1b2c44;border-radius:6px;background:transparent;color:#e8ecf1;font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif;font-size:12.5px;cursor:pointer}.ds-btn-piccolo:hover{background:#ffffff0f}.ds-btn-piccolo:focus-visible{outline:1px solid #8cc2ff;outline-offset:2px}"
+    },
+    {
+      "name": "Pulsante di sola icona",
+      "kind": "button",
+      "refersTo": "pulsante-icona",
+      "description": "Quadrato con icona 16, nome nel suggerimento: piede e testata.",
+      "html": "<button class=\"ds-btn-icona\" aria-label=\"Nuova richiesta\" title=\"Nuova richiesta\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><path d=\"M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7\"/><path d=\"M18.4 2.6a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4Z\"/></svg></button>",
+      "css": ".ds-btn-icona{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border:none;border-radius:8px;background:transparent;color:#9ba5b1;cursor:pointer}.ds-btn-icona:hover{background:#ffffff0f;color:#e8ecf1}.ds-btn-icona:focus-visible{outline:1px solid #8cc2ff;outline-offset:2px}"
+    },
+    {
+      "name": "Cerca o chiedi",
+      "kind": "input",
+      "refersTo": "campo-cerca",
+      "description": "Il campo finto in cima alla colonna: il clic apre Cerca (⌘K).",
+      "html": "<div class=\"ds-cerca\" tabindex=\"0\"><svg width=\"15\" height=\"15\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><circle cx=\"11\" cy=\"11\" r=\"6.5\"/><path d=\"m20 20-4-4\"/></svg><span class=\"ds-cerca-t\">Cerca o chiedi</span><span class=\"ds-cerca-k\">⌘K</span></div>",
+      "css": ".ds-cerca{display:flex;align-items:center;gap:8px;width:240px;height:36px;padding:0 12px;border:1px solid #1b2c44;border-radius:8px;background:#1b2430;color:#9ba5b1;font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif;cursor:pointer}.ds-cerca:hover{background:#ffffff0f}.ds-cerca:focus-visible{border-color:#8cc2ff;outline:none}.ds-cerca-t{flex:1;font-size:13.5px}.ds-cerca-k{font-size:11.5px;color:#6b7684}"
+    },
+    {
+      "name": "Riga di sessione",
+      "kind": "nav",
+      "refersTo": "riga-sessione",
+      "description": "Una sessione nella colonna: segno di stato, titolo, frase di stato.",
+      "html": "<div class=\"ds-riga ds-riga-scelta\"><span class=\"ds-riga-acc\"></span><span class=\"ds-stella\"><svg width=\"11\" height=\"11\" viewBox=\"0 0 24 24\"><path fill=\"currentColor\" d=\"M12 1Q15 9 23 12Q15 15 12 23Q9 15 1 12Q9 9 12 1Z\"/></svg></span><div><div class=\"ds-riga-t\">Rivedi la figura vuota</div><div class=\"ds-riga-s\">Claude sta lavorando</div></div></div><div class=\"ds-riga\"><span class=\"ds-pallino\"></span><div><div class=\"ds-riga-t\">Controlla il tema chiaro</div><div class=\"ds-riga-s ds-attesa\">Ti aspetta</div></div></div>",
+      "css": ".ds-riga{position:relative;display:flex;align-items:flex-start;gap:11px;width:268px;padding:8px;border-radius:8px;font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif;cursor:pointer}.ds-riga:hover{background:#ffffff0f}.ds-riga-scelta{background:#132036}.ds-riga-acc{position:absolute;left:2px;top:8px;bottom:8px;width:3px;border-radius:9999px;background:#8cc2ff}.ds-stella{display:inline-flex;margin-top:6px;color:#8cc2ff;animation:ds-giro 2.4s linear infinite}.ds-pallino{flex:none;width:7px;height:7px;margin-top:8px;border-radius:9999px;background:#f2a24a;animation:ds-pulsa 1s ease-in-out infinite alternate}.ds-riga-t{font-size:14px;color:#e8ecf1}.ds-riga-s{font-size:12.5px;color:#8cc2ff}.ds-attesa{color:#f2a24a}@keyframes ds-giro{to{transform:rotate(360deg)}}@keyframes ds-pulsa{from{opacity:.45}to{opacity:1}}@media (prefers-reduced-motion:reduce){.ds-stella,.ds-pallino{animation:none}}"
+    },
+    {
+      "name": "Tessera di progetto",
+      "kind": "card",
+      "refersTo": "tessera",
+      "description": "Una tessera di ⌘T: immagine 16:10 o iniziali, titolo e stato.",
+      "html": "<div class=\"ds-tessera\" tabindex=\"0\"><div class=\"ds-tessera-img\">VO</div><div class=\"ds-tessera-c\"><div class=\"ds-tessera-t\">Volta</div><div class=\"ds-tessera-s\"><span class=\"ds-p\"></span>Ha finito</div></div></div>",
+      "css": ".ds-tessera{width:190px;border:1px solid #1b2c44;border-radius:10px;overflow:hidden;background:#0a111c;font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif;cursor:pointer}.ds-tessera:hover{border-color:#9ba5b1}.ds-tessera:focus-visible{border-color:#8cc2ff;outline:none}.ds-tessera-img{height:119px;display:flex;align-items:center;justify-content:center;background:#253255;font-family:'Arturo Archivo','Archivo',sans-serif;font-weight:600;font-size:30px;color:#e8ecf1;opacity:.85}.ds-tessera-c{padding:8px 12px 12px;display:flex;flex-direction:column;gap:2px}.ds-tessera-t{font-size:14px;color:#e8ecf1}.ds-tessera-s{display:flex;align-items:center;gap:8px;font-size:12.5px;color:#7fd39b}.ds-p{width:7px;height:7px;border-radius:9999px;background:#7fd39b}"
+    },
+    {
+      "name": "Scheda",
+      "kind": "nav",
+      "refersTo": "scheda-aperta",
+      "description": "La fila delle schede: l'aperta prende il fondo del terminale e la linea d'accento.",
+      "html": "<div class=\"ds-schede\"><div class=\"ds-scheda ds-aperta\"><span class=\"ds-acc\"></span>Scheda 1</div><div class=\"ds-scheda\">Scheda 2</div></div>",
+      "css": ".ds-schede{display:flex;align-items:flex-end;gap:2px;height:38px;padding:0 12px;background:#10151c;border-bottom:1px solid #1b2c44;font-family:'Atkinson Hyperlegible Next',system-ui,sans-serif;}.ds-scheda{position:relative;display:flex;align-items:center;height:32px;max-width:240px;padding:0 6px 0 12px;border:1px solid #10151c;border-bottom:none;border-radius:8px 8px 0 0;font-size:12.5px;color:#9ba5b1;cursor:pointer}.ds-scheda:hover{background:#ffffff0f}.ds-aperta{background:#0a111c;border-color:#1b2c44;color:#e8ecf1;margin-bottom:-1px}.ds-acc{position:absolute;top:0;left:8px;right:8px;height:2px;border-radius:9999px;background:#8cc2ff}"
+    }
+  ],
+  "narrative": {
+    "northStar": "L'osservatorio",
+    "overview": "Volta è una sala di osservazione notturna. Il terminale è il telescopio: sta al centro, in un riquadro arrotondato con la sua cornice, sopra un fondo di cielo stellato (`arturo/mods/arturo/img/volta.svg`, sfondo di `work-body` in `arturo/layouts/arturo.json`). Attorno al riquadro gli strumenti restano scuri e quieti: la colonna di sinistra, la testata, la fila delle schede, il pannello Da fare e la barra di stato stanno tutti sul fondo `chrome`. Il nome \"Osservatorio\" è il nome di lavoro del tema scuro: nel codice il tema si chiama `arturo`.\n\nLa densità è quella di uno strumento da usare tutto il giorno. Il testo va da 11,5 a 20 px, le righe sono strette e ogni cosa sta su una scala a base 4 (`arturo/mods/arturo/misure.js`). Il colore porta lo stato delle sessioni, non la decorazione: blu per chi lavora, arancio per chi aspetta, verde per chi ha finito, grigio per chi è fermo. Il movimento ha lo stesso compito: la stella gira su chi lavora, il pallino pulsa su chi aspetta, e tutto si ferma con l'interruttore o con \"Riduci movimento\".\n\nIl tema chiaro `arturo-carta` (`arturo/themes/arturo-carta.json`) è lo stesso osservatorio di giorno: carta calda al posto del cielo, accento blu pieno. Ogni regola qui vale nei due temi.",
+    "keyCharacteristics": [
+      "Il terminale al centro, in un riquadro di raggio 10 con bordo `border` e anello `ring` al fuoco.",
+      "Una sola scala per spazi, raggi, testo, pulsanti e icone: `misure.js`.",
+      "Colore e movimento dicono lo stato, e lo dicono nello stesso posto del pallino.",
+      "Titoli in Arturo Archivo, tutto il resto in Atkinson Hyperlegible.",
+      "Due temi con gli stessi nomi di token: il mod legge sempre `theme()`, mai un colore scritto."
+    ],
+    "rules": [
+      {
+        "name": "The Stato Parla Rule",
+        "body": "`working`, `blocked`, `done` e `idle` servono solo a dire lo stato di una sessione o di un todo. Un pulsante, un titolo o una decorazione non li prende in prestito.",
+        "section": "colors"
+      },
+      {
+        "name": "The Theme Only Rule",
+        "body": "Ogni colore del mod arriva da `theme()` col nome del token. Un colore scritto nel codice non cambia col tema chiaro.",
+        "section": "colors"
+      },
+      {
+        "name": "The Two Themes Rule",
+        "body": "Un colore nuovo si prova in `arturo` e in `arturo-carta` prima di entrare.",
+        "section": "colors"
+      },
+      {
+        "name": "The Archivo Per I Nomi Rule",
+        "body": "Arturo Archivo scrive solo nomi: il marchio, il titolo di una vista, di un progetto, di un gruppo. Una frase non usa mai Archivo.",
+        "section": "typography"
+      },
+      {
+        "name": "The Grassetto Per Le Intestazioni Rule",
+        "body": "Il semibold di Atkinson segna il testo del pulsante forte e un'intestazione breve: il titolo di un gruppo di Da fare, di una carta, di una nota, di un suggerimento. Una frase di testo resta regular: la gerarchia la fanno corpo e colore.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tono Prima Dell'Ombra Rule",
+        "body": "Un livello nuovo si separa col fondo e col filo `border`. Un'ombra nuova non entra nel mod.",
+        "section": "elevation"
+      }
+    ],
+    "dos": [
+      "Do prendi spazi, raggi, corpi, pulsanti e icone da `misure.js`. Un numero fuori scala ha accanto il commento che lo spiega.",
+      "Do fai partire ogni pezzo della colonna e del pannello da `MARGINE` (12), e il testo delle righe da `MARGINE + SPAZIO.m` (20).",
+      "Do usa `segno()` per lo stato di una sessione, così stella e pallino stanno nello stesso posto e seguono l'interruttore del movimento.",
+      "Do dai a ogni pulsante di sola icona il suo nome in `tooltip` e `accessibility_label`.",
+      "Do prova ogni colore nuovo in `arturo` e in `arturo-carta`.",
+      "Do genera un disegno a colori in una copia per tema, con i colori scritti dentro."
+    ],
+    "donts": [
+      "Don't scrivere un colore nel codice del mod: passa da `theme()`.",
+      "Don't usare `working`, `blocked`, `done` o `idle` per cose che non sono uno stato.",
+      "Don't mettere un loop o una rotazione senza `movimento()`: \"Riduci movimento\" non li ferma da solo.",
+      "Don't aggiungere ombre nel mod o patch al Rust per cambiare il terminale.",
+      "Don't usare Arturo Archivo per una frase.",
+      "Don't coprire il riquadro del terminale con pannelli fissi: gli strumenti stanno attorno."
+    ]
+  }
+}
