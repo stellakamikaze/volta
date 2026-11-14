@@ -377,9 +377,8 @@ esci(ok=True)
 
 # Su una macchina: il lavoro di claude agents che tiene la conversazione `sid`, e il percorso di claude.
 # {"id", "pid", "claude"} oppure {"nessuno": true}. Con "vivo" aspetta fino a 30 s che abbia un processo.
-TROVA = COMUNE + "\n" + vs.ELENCO.strip() + r'''
-fine = ".exe" if os.name == "nt" else ""
-cl = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude" + fine)
+TROVA = COMUNE + "\n" + vs.ELENCO.strip() + "\n" + vs.CERCA_CLAUDE.strip() + r'''
+cl = trova_claude()
 visto = None
 for giro in range(15 if a.get("vivo") else 1):
     try:

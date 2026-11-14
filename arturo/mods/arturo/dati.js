@@ -683,8 +683,19 @@ export async function svuotaRegistro(py) {
   }
 }
 
-// Un'attesa: il mod non ha un orologio fuori da cx.timer, e qui cx non c'è.
-async function pausa(ms) {
+// L'orologio del mod: cx.sleep del contesto che main.js riceve in init e che vale anche dopo un await
+// (#5579, 14/11/2026). Prima ogni attesa lanciava un processo Python, fino a dieci per apertura, e senza
+// Python la ricerca della scheda finiva subito. Senza orologio, o con il contesto di una copia ricaricata
+// che non vale più, resta l'attesa con Python.
+/** @type {((ms: number) => Promise<void>) | null} */
+let orologio = null;
+/** @param {((ms: number) => Promise<void>) | null} f */
+export function impostaDormi(f) { orologio = typeof f === "function" ? f : null; }
+
+export async function pausa(ms) {
+  if (orologio) {
+    try { return await orologio(ms); } catch (e) { orologio = null; registra("pausa", { esito: "orologio", errore: String(e instanceof Error ? e.message : e) }); }
+  }
   try {
     const c = await config();
     await exec(c.arturo[0], ["-c", "import sys,time;time.sleep(float(sys.argv[1]))", String(ms / 1000)], { timeout: ms + 10000 });
