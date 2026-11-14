@@ -81,6 +81,10 @@ VM44 un progetto la cui scheda dice `macchina: [macmini]` nasce sul Mac mini qua
 VM45 il giro della sonda in volta.js riparte dopo un errore nella lettura dell'elenco: aggiorna e
      leggiSenzaFermarsi, presi dal file e lanciati con node se c'è, con una leggi che scoppia, lasciano
      inCorso falso, tengono l'errore in erroreLettura e il secondo giro parte (#5550)
+VM46 i core di prova rimasti (prove di volta_mod.py, 14/11/2026): `prove` li elenca senza chiudere niente;
+     `prove --chiudi` manda SIGTERM al core di prova vecchio e al suo hold, e lascia vivi il core default, un core di
+     prova con un claude dentro, uno acceso da poco, uno senza socket leggibile e una riga che nomina solo
+     --hc-launchd; il giro del sistema in programmi() chiude davvero
 VM35 i tasti di serie di Herdr in arturo/ (keys-herdr-macos.json, keys-herdr.json) sono uguali a defaults/:
      una copia rimasta indietro offrirebbe tasti che Herdr non ha più (#5369)
 VM36 i tasti di serie che mancano a un keys.json scritto coi soli tasti di Arturo entrano, ⌘K entra se è
@@ -101,7 +105,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -1585,11 +1589,66 @@ def vm45(b: Banco):
     return None
 
 
-PROVE = {"VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+
+def vm46(b: Banco):
+    if 'stato["prove"] = dict(prove(chiudi=True), il=time.time())' not in b.script.read_text(encoding="utf-8"):
+        return "il giro del sistema in programmi() non chiude i core di prova"
+    nomi = ["a1", "a2", "b1", "b2", "c1", "c2", "d1", "e1", "f1"]
+    vivi = {n: subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"]) for n in nomi}
+    try:
+        pid = {n: str(pr.pid) for n, pr in vivi.items()}
+        core = "/Users/x/.local/share/herdr-core/active/Herdr Core.app/Contents/MacOS/herdr-core --hc-launchd /tmp/r"
+        hold = "/Users/x/.local/bin/herdr-core hold --socket /tmp/s.holder.1.sock"
+        righe = [
+            (pid["a1"], "1", "07:00:00", core), (pid["a2"], pid["a1"], "06:59:00", hold),
+            ("990001", pid["a2"], "06:59:00", "/bin/zsh -li"),
+            (pid["b1"], "1", "2-02:00:00", "/Users/x/.local/bin/hc --hc-launchd /tmp/r"), (pid["b2"], pid["b1"], "1-00:00:00", hold),
+            (pid["c1"], "1", "07:00:00", core), (pid["c2"], pid["c1"], "07:00:00", hold),
+            ("990002", pid["c2"], "01:00:00", "/bin/zsh -lic claude"), ("990003", "990002", "01:00:00", "/Users/x/.local/bin/claude attach 1"),
+            (pid["d1"], "1", "01:00:00", core),
+            (pid["e1"], "1", "09:00:00", core),
+            (pid["f1"], "1", "09:00:00", "/bin/zsh -c echo herdr-core --hc-launchd"),
+        ]
+        ps = b.t / "ps.txt"
+        ps.write_text("\n".join("%7s %7s %12s %s" % r for r in righe) + "\n", encoding="utf-8")
+        prova = "/Users/x/.local/state/herdr-core/hzp/hzp.sock"
+        socket = {pid["a1"]: [prova, "/x/hzp.holder.1.sock"], pid["b1"]: ["/x/default/default.sock"], pid["c1"]: [prova],
+                  pid["d1"]: [prova], pid["f1"]: [prova]}
+        env = {"VOLTA_PS": str(ps), "VOLTA_SOCKET": json.dumps(socket)}
+        rc, out = b.lancia("prove", **env)
+        d = json.loads(out.splitlines()[-1]) if rc == 0 and out else {}
+        if [t.get("pid") for t in d.get("prove", [])] != [int(pid["a1"])] or d.get("chiusi"):
+            return f"prove senza --chiudi dice {out[-300:]}, atteso il solo core a1 trovato e niente chiuso"
+        if [t.get("hold") for t in d["prove"]] != [[int(pid["a2"])]]:
+            return f"il hold del core di prova è {d['prove'][0].get('hold')}, atteso [a2]"
+        time.sleep(0.3)
+        if any(pr.poll() is not None for pr in vivi.values()):
+            return "prove senza --chiudi ha chiuso un processo"
+        rc, out = b.lancia("prove", "--chiudi", **env)
+        fine = time.time() + 10
+        while time.time() < fine and (vivi["a1"].poll() is None or vivi["a2"].poll() is None):
+            time.sleep(0.1)
+        morti = sorted(n for n, pr in vivi.items() if pr.poll() is not None)
+        if morti != ["a1", "a2"]:
+            return f"prove --chiudi ha chiuso {morti}, attesi solo a1 e a2 ({out[-200:]})"
+        return None
+    finally:
+        for pr in vivi.values():
+            if pr.poll() is None:
+                pr.kill()
+            pr.wait()
+
+PROVE = {"VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ('VM46', 'if not sessioni or "default.sock" in sessioni:', 'if not sessioni:'),
+    ('VM46', 'if eta < PROVA_VECCHIA * 3600 or con_claude:', 'if con_claude:'),
+    ('VM46', 'if eta < PROVA_VECCHIA * 3600 or con_claude:', 'if eta < PROVA_VECCHIA * 3600:'),
+    ('VM46', 'if not opzione or Path(eseguibile).name not in ("herdr-core", "hc"):', 'if not opzione:'),
+    ('VM46', 'for p in t["hold"] + [t["pid"]]:', 'for p in [t["pid"]]:'),
+    ('VM46', 'stato["prove"] = dict(prove(chiudi=True), il=time.time())', 'stato["prove"] = dict(prove(), il=time.time())'),
     ('VM42', ' < TENUTA_LOCALE * 3600 and not forza:', ' < TENUTA_LOCALE * 3600:'),
     ('VM42', 'rc = cmd_controlla(forza="--forza" in argv)', 'rc = cmd_controlla()'),
     ('VM42', '            try:\n                tasti(fonte)\n            except OSError:\n                pass\n            segna("allineato"', '            segna("allineato"'),
@@ -1698,7 +1757,7 @@ VELENI = [
     ("VM37", '    rc, out = git(["merge", "--ff-only", "--quiet", "@{upstream}"], cwd=radice, timeout=60)', '    rc, out = 0, ""'),
     ("VM37", '("copia", copia_arturo)):', '):'),
     ("VM37", '"status", "--porcelain", "--untracked-files=no"]', '"status", "--porcelain"]'),
-    ("VM37", 'if k in ("core", "plugin", "copia", "app")}', 'if k in ("core", "plugin", "app")}'),
+    ("VM37", 'if k in ("core", "plugin", "copia", "app", "prove")}', 'if k in ("core", "plugin", "app", "prove")}'),
     ("VM38", '        return "%d file modificati" % len(righe_) if righe_ else ""', '        return ""'),
     ("VM38", '    if suoi:\n', '    if False:\n'),
     ("VM38", '    if rc_r != 0 or rc_u != 0 or not remoto or not unione or remoto == ".":', '    if False:'),
