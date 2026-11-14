@@ -71,7 +71,8 @@ export async function controllaMod(py) {
   } catch { /* l'esito sta in mod-stato.json */ }
   try {
     const r = await exec(py, [script, "stato"], { timeout: 20000 });
-    const d = JSON.parse((r.stdout || "").trim().split("\n").pop() || "{}");
+    // l'ultima riga JSON, come dati.js (#5578): un avviso stampato dopo il JSON non perde lo stato
+    const d = esito(r);
     if (d.sorgente) setShared("arturo.mod", { corta: d.installato?.corta ?? null, installato: d.installato?.installato ?? null,
       esito: d.esito ?? null, giu_da: d.giu_da ?? null, motivo: d.motivo ?? null, modo: d.modo ?? null,
       programmi: d.programmi ?? null });
@@ -402,13 +403,15 @@ export class Volta {
     this.mic = st;
     if (!azione) return this.dicoMicrofono(spento, cx);
     this.micLavora = true;
-    let esito = null;
+    let risposta = null;
     try {
       const r = await exec(this.py, [this.micScript, azione.verbo, ...(azione.target ? [azione.target] : [])], { timeout: 20000 });
-      esito = JSON.parse((r.stdout || "").trim().split("\n").pop() || "{}");
-    } catch { esito = { stato: "errore", motivo: "non riesco a lanciare il ponte" }; }
+      // l'ultima riga JSON, come dati.js (#5578): prima un avviso dopo il JSON dava "non riesco a lanciare il ponte"
+      const d = esito(r);
+      risposta = d.errore && !d.stato ? { stato: "errore", motivo: d.errore } : d;
+    } catch { risposta = { stato: "errore", motivo: "non riesco a lanciare il ponte" }; }
     this.micLavora = false;
-    if (this.mic && azione.verbo === "accendi") this.mic = { ...this.mic, stato: esito.stato ?? "avvio", motivo: esito.motivo ?? null };
+    if (this.mic && azione.verbo === "accendi") this.mic = { ...this.mic, stato: risposta.stato ?? "avvio", motivo: risposta.motivo ?? null };
     this.dicoMicrofono(spento, cx);
   }
 
@@ -1153,8 +1156,11 @@ export class Volta {
     const f = focused();
     const scheda = f?.terminal ? terminals().find((x) => x.address === f.terminal) ?? { address: f.terminal } : null;
     this.acceso = corrente(this.giroSt, sessioneDavanti(scheda, this.dati?.sessioni ?? [])?.sessionId ?? null, Date.now());
+    // il guasto del giro della sonda, o quello della lettura dell'elenco dopo il giro (#5575): prima il
+    // secondo restava nel registro, e la colonna mostrava un elenco vecchio come se fosse fresco
+    const guasto = this.errore || this.erroreLettura;
     let corpo;
-    if (!this.dati) corpo = div().id("volta-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s).text_size(TESTO.corpo).text_color(t.muted).child(this.errore ? "Non riesco a leggere le sessioni delle macchine." : "Leggo le sessioni delle macchine…");
+    if (!this.dati) corpo = div().id("volta-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s).text_size(TESTO.corpo).text_color(t.muted).child(guasto ? "Non riesco a leggere le sessioni delle macchine." : "Leggo le sessioni delle macchine…");
     else if (!lista.length) corpo = div().id("volta-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s).text_size(TESTO.corpo).text_color(t.muted).whitespace_normal().child(`Nessuna sessione aperta. Nuova richiesta ne apre una; un progetto si apre da Cerca (${tasti().apri}) o dalle tessere (${tasti().tessere}).`);
     // overflow_y_scroll e non overflow_y_scrollbar, che avvolge l'elenco in un contenitore a cui l'altezza
     // non arriva: lì non scorreva.
@@ -1167,7 +1173,7 @@ export class Volta {
       .on_mouse_up("left", (_e, cx) => { if (this.trascino) this.finisciTrascino(null, modo, cx); })
       .on_hover((h, cx) => { if (!h && this.trascino) this.finisciTrascino(null, modo, cx); })
       .children(lista.map((g) => this.gruppo(t, g, modo, cx, aperto)));
-    const vecchio = this.dati && this.errore && this.dati.letto ? `Non riesco ad aggiornare: lettura delle ${String(this.dati.letto).slice(11, 16)}.` : null;
+    const vecchio = this.dati && guasto && this.dati.letto ? `Non riesco ad aggiornare: lettura delle ${String(this.dati.letto).slice(11, 16)}.` : null;
     const gesti = this.pannello(t);
     return v_flex().id("volta").flex_1().min_h(0).gap(6)
       .child(this.interruttore(t))
