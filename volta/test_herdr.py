@@ -516,6 +516,11 @@ HZ117 le correzioni piccole della fase F2 (14/11/2026): la colonna di Volta dice
      di un id che compare due volte, in tutti e due gli ordini (#5577); volta.js legge le risposte dei
      Python con esito() (#5578); pausa() di dati.js aspetta con l'orologio di main.js (cx.sleep) e torna a
      Python solo senza orologio o se l'orologio getta (#5579).
+HZ118 lo stacco delle schede ferme (F3.2 di #5587, 14/11/2026): daStaccare sceglie le schede in un pannello
+     che agganciano una sessione ferma da 45 minuti, per macchina e id insieme, prima la più vecchia, mai
+     quella in primo piano, una che lavora, aspetta o ha un lavoro in corso; staccaAggancio manda Ctrl+Z solo
+     se in primo piano gira l'aggancio di quella sessione (anche via ssh) e dice ok solo se la shell torna;
+     volta.js stacca ogni minuto e riaggancia la scheda staccata quando torna in primo piano.
 """
 from __future__ import annotations
 
@@ -531,7 +536,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -8637,6 +8642,83 @@ def hz117(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_STACCO = r"""
+import { daStaccare, STACCA_DOPO_MS } from "./sessioni.mjs";
+import { staccaAggancio, impostaDormi } from "./dati.mjs";
+import { inviati } from "./herdr.mjs";
+impostaDormi(async () => {});
+const ora = Date.now(), fa = (min) => new Date(ora - min * 60000).toISOString();
+const bg = (id, host, min, extra = {}) => ({ id, sessionId: `s-${id}-${host}`, host, tipo: "background", stato: "ferma", chi: "claude", interazione: fa(min), attach: ["claude", "attach", id], ...extra });
+const sessioni = [bg("a1", "qui", 50), bg("a2", "qui", 30), bg("a3", "qui", 90, { stato: "lavora" }), bg("a4", "qui", 90, { stato: "aspetta" }),
+  bg("a5", "qui", 90), bg("a6", "qui", 90), bg("a7", "qui", 90, { coda: "Lo lancio in background: ti aggiorno appena finisce." }),
+  bg("b1", "qui", 90), bg("b1", "studio", 90, { stato: "lavora" }), bg("a9", "qui", 70), bg("a10", "qui", 90), bg("a11", "qui", 90, { chiusa: true })];
+const scheda = (id, host) => ({ id, sessionId: `s-${id}-${host}`, host });
+const schede = { t1: scheda("a1", "qui"), t2: scheda("a2", "qui"), t3: scheda("a3", "qui"), t4: scheda("a4", "qui"), t5: scheda("a5", "qui"),
+  t6: scheda("a6", "qui"), t7: scheda("a7", "qui"), t8: scheda("b1", "studio"), t9: scheda("a9", "qui"), t10: scheda("a10", "qui"), t11: scheda("a11", "qui") };
+const visti = new Set(Object.keys(schede).filter((k) => k !== "t6"));
+const scelte = daStaccare(schede, sessioni, ora, { davanti: "t5", visti, no: new Set(["t10"]) }).map((x) => x.indirizzo);
+const s = bg("a1", "qui", 50), sr = bg("b1", "studio", 90, { attach: ["ssh", "-t", "studio", "/x/claude", "attach", "b1"] });
+const esiti = {};
+for (const [t, x] of [["fg", s], ["altro", s], ["gia", s], ["resta", s], ["ssh", sr]]) {
+  const prima = inviati.length;
+  esiti[t] = { r: await staccaAggancio(t, x), tasti: inviati.slice(prima).filter((a) => a[0] === "keys") };
+}
+console.log(JSON.stringify({ scelte, dopo: STACCA_DOPO_MS, esiti }));
+process.exit(0);
+"""
+
+
+def hz118(repo: Path, casa: Path) -> str | None:
+    """Lo stacco delle schede ferme da 45 minuti e il riaggancio al clic (F3.2 di #5587)."""
+    mod = repo / "shared/volta/mods/arturo"
+    vj = (mod / "volta.js").read_text(encoding="utf-8")
+    for pezzo, perche in (("    cx.timer.every(OGNI_AUTO, (cx) => this.staccaFerme(cx));\n", "Volta non stacca le schede ferme a ogni giro"),
+                          (" cx.notify(); this.riaggancia(k, cx); }", "la scheda staccata che torna in primo piano non si riaggancia"),
+                          ("    this.apri(s, s.attach, false, cx);\n  }\n\n  // Il ponte del microfono", "il riaggancio non passa dalla strada del clic (apri)"),
+                          ('davanti: focused()?.terminal ?? null, visti, no', "lo stacco non salta la scheda in primo piano o quelle fuori dai pannelli")):
+        if pezzo not in vj:
+            return f"volta.js: {perche}"
+    node = shutil.which("node")
+    if not node:
+        return None
+    m = casa / "mod"
+    m.mkdir()
+    mod_dati(repo, m, (mod / "dati.js").read_text(encoding="utf-8"))
+    (m / "prova.mjs").write_text(PROVA_STACCO, encoding="utf-8")
+    app = casa / "app"
+    app.mkdir()
+    (app / "arturo.json").write_text(json.dumps({"arturo": ["python9", "/a/bin/arturo"], "radice": str(repo), "base": "/base"}), encoding="utf-8")
+    vivo = lambda fg: {"state": "live", "pid": 10, "argv": ["claude", "attach", "a1"], "foreground": fg}  # noqa: E731
+    shell = {"pid": 10, "argv": ["zsh"]}
+    aggancio = {"pid": 11, "argv": ["claude", "attach", "a1"]}
+    letture = {"fg": [vivo(aggancio), vivo(shell)], "altro": [vivo({"pid": 11, "argv": ["vim", "note.md"]})], "gia": [vivo(shell)],
+               "resta": [vivo(aggancio), vivo(aggancio)],
+               "ssh": [vivo({"pid": 12, "argv": ["ssh", "-t", "-o", "ConnectTimeout=10", "studio", "/x/claude", "attach", "b1"]}), vivo(shell)]}
+    e = {**os.environ, "HZ_APP": str(app), "HZ_CASA": str(casa / "casa"), "HZ_SHARED": "{}", "HZ_HERDR": "{}", "HZ_EXEC": "{}",
+         "HZ_HC_GET": json.dumps(letture)}
+    r = subprocess.run([node, str(m / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=60, env=e)
+    if r.returncode != 0:
+        return f"dati.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d["dopo"] != 45 * 60000:
+        return f"la soglia dello stacco non è 45 minuti: {d['dopo']}"
+    if d["scelte"] != ["t9", "t1"]:
+        return f"daStaccare sceglie male (attese t9 poi t1, ferme da 70 e 50 minuti): {d['scelte']}"
+    es = d["esiti"]
+    ctrlz = [["keys", "fg", "ctrl+z"]]
+    if es["fg"] != {"r": {"ok": True}, "tasti": ctrlz}:
+        return f"lo stacco di un aggancio in primo piano non manda Ctrl+Z o non dice ok: {es['fg']}"
+    if es["altro"]["tasti"] or "errore" not in es["altro"]["r"]:
+        return f"lo stacco manda Ctrl+Z a un programma che non è l'aggancio: {es['altro']}"
+    if es["gia"] != {"r": {"gia": True}, "tasti": []}:
+        return f"una scheda che ha già la shell riceve Ctrl+Z: {es['gia']}"
+    if "errore" not in es["resta"]["r"]:
+        return f"lo stacco dice ok anche se claude attach resta in primo piano: {es['resta']}"
+    if es["ssh"] != {"r": {"ok": True}, "tasti": [["keys", "ssh", "ctrl+z"]]}:
+        return f"lo stacco non riconosce l'aggancio dentro ssh: {es['ssh']}"
+    return None
+
+
 PROVA_VOLO_SPOSTA = r"""
 import { spostaSessione, riprendiSposta, spostamentiInVolo } from "./dati.mjs";
 import { voloSposta, VOLO_FRESCO_MS, VOLO_MAX_MS } from "./sessioni.mjs";
@@ -8730,7 +8812,7 @@ def hz116(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117}
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -8775,6 +8857,13 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ('HZ118', 'shared/volta/mods/arturo/sessioni.js', '    if (!c || indirizzo === opz.davanti || opz.no?.has(indirizzo)', '    if (!c || opz.no?.has(indirizzo)'),
+    ('HZ118', 'shared/volta/mods/arturo/sessioni.js', '    const s = l.find((x) => x.id === c.id && x.host === c.host);', '    const s = l.find((x) => x.id === c.id);'),
+    ('HZ118', 'shared/volta/mods/arturo/sessioni.js', ' || s.aspetta || lavoroInCorso(s.coda)) continue;\n    const t = interazione(s);', ' || s.aspetta) continue;\n    const t = interazione(s);'),
+    ('HZ118', 'shared/volta/mods/arturo/dati.js', '    if (!agganciata(f.argv, s)) return { errore: "in primo piano non c\'è l\'aggancio di questa sessione" };\n', ''),
+    ('HZ118', 'shared/volta/mods/arturo/dati.js', '  return (await nuda(indirizzo)) ? { ok: true } : { errore: "claude attach non si è staccato" };', '  return { ok: true };'),
+    ('HZ118', 'shared/volta/mods/arturo/volta.js', ' cx.notify(); this.riaggancia(k, cx); }', ' cx.notify(); }'),
+    ('HZ118', 'shared/volta/mods/arturo/volta.js', '    cx.timer.every(OGNI_AUTO, (cx) => this.staccaFerme(cx));\n', ''),
     ('HZ117', 'shared/volta/mods/arturo/volta.js', '    const guasto = this.errore || this.erroreLettura;\n', '    const guasto = this.errore;\n'),
     ('HZ117', 'shared/volta/mods/arturo/volta_sonda.py', '            rc, out, err = lancia([trova_claude(), verbo, sid], timeout=ATTESA_AZIONE)', '            rc, out, err = lancia([shutil.which("claude") or "claude", verbo, sid], timeout=ATTESA_AZIONE)'),
     ('HZ117', 'shared/volta/mods/arturo/volta_sonda.py', 'SERVIZIO = SERVIZIO.replace("#CLAUDE#", CERCA_CLAUDE.strip())\n', ''),
