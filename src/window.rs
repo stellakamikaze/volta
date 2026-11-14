@@ -114,7 +114,8 @@ pub fn shell() -> String {
 /// bracketed paste (2004) and the kitty keyboard flags. Without it the shell
 /// that stays in the terminal receives every mouse move as typed text
 /// ("35;16;1M"). The shell turns back on what it uses at its next prompt.
-pub(crate) const RESET_INPUT_MODES: &str = "printf '\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1006l\\033[?1015l\\033[?1004l\\033[?2004l\\033[<u'";
+/// Only on a terminal: piped output (checks, tests) stays exactly the program's.
+pub(crate) const RESET_INPUT_MODES: &str = "test -t 1 && printf '\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1006l\\033[?1015l\\033[?1004l\\033[?2004l\\033[<u'";
 
 fn unix_agent_argv(sh: String, cmd: Vec<String>, login: bool) -> Vec<String> {
     let fish = std::path::Path::new(&sh).file_name().and_then(|s| s.to_str()) == Some("fish");
