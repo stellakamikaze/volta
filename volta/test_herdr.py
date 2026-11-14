@@ -6635,6 +6635,7 @@ const g = [{ chiave: "a", sessioni: [bg("a1"), bg("a2", "ferma", false), bg("a3"
 const viste = new Set(["qui:a1", "qui:a2", "qui:h1", "qui:t1", "qui:f1"]);
 const o = n.ordineGiro(g, {}, viste);
 console.log(JSON.stringify({ o, aperto: n.ordineGiro(g, { a: true }, viste), vuoto: n.ordineGiro(null), senza: n.ordineGiro(g, {}),
+  attese: n.ordineGiro([{ chiave: "c", sessioni: [bg("w1", "aspetta"), bg("w2", "ferma", false), { ...bg("w3", "aspetta"), vecchia: true }] }], {}),
   scheda: n.ordineGiro(g, {}, new Set(["qui:a3", "qui:b1"])),
   nuovo: n.statoGiro(null, o, 1000),
   raffica: n.statoGiro({ ids: ["x", "qui:h1", "qui:a1"], ultimo: "qui:h1", quando: 1000 }, o, 1000 + n.GIRO_MS),
@@ -6681,15 +6682,18 @@ def hz86(repo: Path, casa: Path) -> str | None:
     if r.returncode != 0:
         return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[:160]}"
     g = json.loads(r.stdout.strip().splitlines()[-1])
-    # Dal 14/11/2026 entrano solo le sessioni con una scheda (Federico: "mi apre schede chiuse"), in ogni
-    # stato; t1 (un'interattiva in un Terminale) e f1 (macchina giù) restano fuori anche con la scheda.
+    # Dal 14/11/2026 entrano le sessioni con una scheda, in ogni stato, e quelle in background senza scheda
+    # che lavorano o ti aspettano; una ferma senza scheda resta fuori (Federico: "mi apre schede chiuse",
+    # poi "non mi apre Eseguire S4"). t1 (un'interattiva in un Terminale) e f1 (macchina giù) restano fuori.
     if g["o"] != ["qui:a1", "qui:a2", "qui:h1"]:
         return f"ordineGiro() lascia fuori una sessione con la scheda, o prende una in un Terminale o di una macchina giù: {g['o']}"
     if g["aperto"] != ["qui:a1", "qui:a2", "qui:h1"] or g["vuoto"] != []:
         return f"ordineGiro() col gruppo aperto cambia il giro: {g['aperto']}"
-    if g["senza"] != []:
-        return f"ordineGiro() prende sessioni senza una scheda in questa finestra: il tasto riaprirebbe una scheda chiusa: {g['senza']}"
-    if g["scheda"] != ["qui:a3", "qui:b1"]:
+    if g["senza"] != ["qui:a1"]:
+        return f"senza schede ordineGiro() deve prendere solo la sessione che lavora (a1), non le ferme che hai chiuso: {g['senza']}"
+    if g["attese"] != ["qui:w1"]:
+        return f"senza schede ordineGiro() deve prendere la sessione che ti aspetta (w1), non la ferma né quella di una macchina giù: {g['attese']}"
+    if g["scheda"] != ["qui:a1", "qui:a3", "qui:b1"]:
         return f"ordineGiro() lascia fuori una ferma che ha una scheda aperta, anche nascosta: {g['scheda']}"
     if g["nuovo"] != {"ids": g["o"], "ultimo": None, "quando": 1000}:
         return f"statoGiro() senza un giro prima non parte dall'elenco: {g['nuovo']}"
@@ -9687,7 +9691,9 @@ VELENI = [
     ("HZ86", "shared/volta/mods/arturo/sessioni.js", "const tiene = prima && ora - prima.quando <= GIRO_MS;", "const tiene = Boolean(prima);"),
     ("HZ86", "shared/volta/mods/arturo/sessioni.js", "  return ids[(i + (verso < 0 ? -1 : 1) + ids.length) % ids.length];", "  return ids[Math.min(ids.length - 1, Math.max(0, i + (verso < 0 ? -1 : 1)))];"),
     ("HZ86", "shared/volta/mods/arturo/sessioni.js", "    return vista.concat(g.sessioni.filter((s) => !vista.includes(s)));", "    return vista;"),
-    ("HZ86", "shared/volta/mods/arturo/sessioni.js", '    .filter((s) => conScheda.has(chiave(s)))\n', ""),
+    ("HZ86", "shared/volta/mods/arturo/sessioni.js", '    .filter((s) => conScheda.has(chiave(s)) || (s.tipo === "background" && ["attiva", "stasi"].includes(fase(s))))\n', ""),
+    ("HZ86", "shared/volta/mods/arturo/sessioni.js", '    .filter((s) => conScheda.has(chiave(s)) || (s.tipo === "background" && ["attiva", "stasi"].includes(fase(s))))', '    .filter((s) => conScheda.has(chiave(s)))'),
+    ("HZ86", "shared/volta/mods/arturo/sessioni.js", '(s.tipo === "background" && ["attiva", "stasi"].includes(fase(s))))', '(s.tipo === "background" && fase(s) !== "chiusa"))'),
     ("HZ22", "shared/volta/keys-ctrl.json", '"ctrl-w": "arturo.volta-chiudi"', '"ctrl-w": "tab.close"'),
     ("HZ86", "shared/volta/mods/arturo/volta.js", "    if (s) { this.scopri(s); this.premi(s, cx); }", "    if (s) this.premi(s, cx);"),
     ("HZ86", "shared/volta/mods/arturo/sessioni.js", '  return occupanti(l)[terminale.address]\n    ?? l.find(', '  return l.find('),

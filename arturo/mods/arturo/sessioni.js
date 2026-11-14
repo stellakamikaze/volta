@@ -548,20 +548,21 @@ export function mostrate(g, aperto) {
   return (!vive.length && ferme <= 2) || aperto ? g.sessioni : vive;
 }
 
-// Il giro fra le sessioni (⌘↓ e ⌘↑, Ctrl+↓ e Ctrl+↑ su Windows): le sessioni che hanno una scheda in
-// questa finestra (`conScheda`, le chiavi), nell'ordine dell'elenco, in ogni stato. Il tasto porta
-// davanti una scheda che c'è, e non ne apre mai una nuova (Federico, 14/11/2026: "quando faccio
-// cmd+freccia mi apre schede chiuse"). Fino al 14/11 entravano tutte le sessioni accese (12/11: "voglio
-// che cicli tra tutte le sessioni che sono accese"): una senza scheda riapriva una scheda chiusa, e una
-// interattiva in un terminale senza pannello (un hc run di un'altra macchina) dava un tasto a vuoto. Le
-// ferme nascoste dietro "N in attesa" vengono dopo le righe a vista del loro gruppo. Le schede delle
-// sessioni chiuse o di una macchina che non risponde le aggiunge schedeSpente().
+// Il giro fra le sessioni (⌘↓ e ⌘↑, Ctrl+↓ e Ctrl+↑ su Windows), nell'ordine dell'elenco: le sessioni
+// che hanno una scheda in questa finestra (`conScheda`, le chiavi), in ogni stato, e quelle in
+// background senza scheda che lavorano o ti aspettano (fase attiva o stasi), che il tasto apre. Una
+// ferma senza scheda resta fuori: l'hai chiusa, e il tasto la riaprirebbe (Federico, 14/11/2026: "mi apre
+// schede chiuse"). Alle 20:27 dello stesso giorno, con le sole schede, il tasto non arrivava a una
+// sessione che lavorava ("non mi apre Eseguire S4") e saltava quelle di un'altra macchina che ti
+// aspettavano. Un'interattiva entra solo con la scheda: in un terminale senza pannello (un hc run) il
+// tasto non la mostra. Le ferme nascoste dietro "N in attesa" vengono dopo le righe a vista del loro
+// gruppo. Le schede delle sessioni chiuse o di una macchina che non risponde le aggiunge schedeSpente().
 export function ordineGiro(lista, aperti = {}, conScheda = new Set()) {
   return (lista ?? []).flatMap((g) => {
     const vista = mostrate(g, aperti[g.chiave]);
     return vista.concat(g.sessioni.filter((s) => !vista.includes(s)));
   })
-    .filter((s) => conScheda.has(chiave(s)))
+    .filter((s) => conScheda.has(chiave(s)) || (s.tipo === "background" && ["attiva", "stasi"].includes(fase(s))))
     .filter((s) => ["aggancia", "mostra"].includes(clic(s).azione)).map(chiave);
 }
 
