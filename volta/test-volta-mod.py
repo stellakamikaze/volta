@@ -1533,7 +1533,10 @@ PROVA_GIRO = r"""
 const [aggiorna, leggiSenzaFermarsi] = JSON.parse(process.argv[1]);
 let chiamate = 0;
 const exec = async () => { chiamate++; return { code: 0, stdout: "", stderr: "" }; };
-const C = new Function("exec", `return class {\n${leggiSenzaFermarsi}\n${aggiorna}\n}`)(exec);
+const registrati = [];
+const registra = (evento, campi = {}) => registrati.push({ evento, ...campi });
+const svuotaRegistro = () => {};
+const C = new Function("exec", "registra", "svuotaRegistro", `return class {\n${leggiSenzaFermarsi}\n${aggiorna}\n}`)(exec, registra, svuotaRegistro);
 const o = new C();
 o.script = "sonda"; o.py = "python3"; o.file = "sessioni.json";
 o.leggi = async () => { throw new Error("veleno di prova"); };
@@ -1543,7 +1546,7 @@ const cx = { spawn: (fn) => { corse.push(Promise.resolve().then(() => fn(cx)).th
 o.aggiorna(cx); await Promise.all(corse);
 o.aggiorna(cx);
 const scoppi = (await Promise.all(corse)).filter(Boolean);
-console.log(JSON.stringify({ chiamate, inCorso: o.inCorso, erroreLettura: o.erroreLettura ?? null, scoppi }));
+console.log(JSON.stringify({ chiamate, inCorso: o.inCorso, erroreLettura: o.erroreLettura ?? null, scoppi, registrati: registrati.map((x) => x.evento) }));
 """
 
 
@@ -1576,6 +1579,9 @@ def vm45(b: Banco):
         return f"dopo una lettura che scoppia il giro resta fermo: {avuto}"
     if "veleno di prova" not in (avuto["erroreLettura"] or "") or avuto["scoppi"]:
         return f"l'errore della lettura non resta in erroreLettura: {avuto}"
+    # il registro eventi (#5549): ogni giro e ogni lettura che scoppia lasciano una riga
+    if avuto["registrati"].count("giro") != 2 or avuto["registrati"].count("lettura elenco") != 2:
+        return f"il giro non scrive nel registro il giro e la lettura che scoppia: {avuto['registrati']}"
     return None
 
 
