@@ -47,7 +47,8 @@ nuovo=$(ultimo_tag)
 pubblicata=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$canale/app/latest.json" 2>/dev/null || true)
 say "volta su $base · Herdr ultimo $nuovo · canale ${pubblicata:-vuoto}"
 
-if [[ $base == "$nuovo" && $modo == sync && $pubblicata == "${nuovo#v}" ]]; then
+# il canale dice 0.1.15.<build>: conta il tag, cioè i primi tre numeri
+if [[ $base == "$nuovo" && $modo == sync && $(echo "$pubblicata" | cut -d. -f1-3) == "${nuovo#v}" ]]; then
   fine "ALLINEATA: $nuovo già pubblicata"
 fi
 
@@ -72,12 +73,18 @@ git submodule update -q --init --depth 1
 
 versione=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 [[ v$versione == "$(git describe --tags --abbrev=0 --match 'v[0-9]*')" ]] || fine "ERRORE: Cargo.toml dice $versione, il tag è un altro" 1
+# La versione dell'app è quella del tag più il numero di build di Volta (#5631, 14/11/2026): 0.1.15.<n>,
+# con n i commit del ramo. build.rs la scrive nel binario da VOLTA_BUILD; senza, due build dello
+# stesso tag avevano la stessa versione e le app installate non scaricavano la seconda.
+build=$(git rev-list --count HEAD)
+export VOLTA_BUILD=$build
+app="$versione.$build"
 
-say "build di $versione"
+say "build di $app (Herdr $versione)"
 scripts/package
 pacco=dist/herdr-app-macos-aarch64.tar.gz
 bin=target/release/herdr-app
-[[ $($bin --version) == "herdr-app $versione" ]] || fine "ERRORE: il binario non dice herdr-app $versione" 1
+[[ $($bin --version) == "herdr-app $app" ]] || fine "ERRORE: il binario non dice herdr-app $app" 1
 
 # I mod di Arturo devono caricarsi con la versione nuova. Dall'11/11 la loro fonte è la cartella
 # arturo/mods di questo repository (prima un clone sparso del repository di Arturo, ramo herdr).
@@ -88,7 +95,7 @@ done
 
 if [[ $modo == build ]]; then
   git checkout -q volta
-  fine "OK: build $versione pronta in $repo/$pacco (non pubblicata)"
+  fine "OK: build $app pronta in $repo/$pacco (non pubblicata)"
 fi
 
 # Il ramo nuovo diventa volta, su GitHub solo se nessuno l'ha spostato nel frattempo.
@@ -97,13 +104,13 @@ git reset -q --hard volta-nuova
 git branch -D volta-nuova >/dev/null
 git push -q --force-with-lease="volta:$prima" origin volta
 
-cartella="$canale/app/$versione"
+cartella="$canale/app/$app"
 mkdir -p "$cartella"
 cp "$pacco" "$cartella/herdr-app-macos-aarch64.tar.gz.tmp"
 mv "$cartella/herdr-app-macos-aarch64.tar.gz.tmp" "$cartella/herdr-app-macos-aarch64.tar.gz"
 awk -v v="$versione" '/^## \[/ { dentro = index($0, "## [" v "]") == 1 } dentro' CHANGELOG.md > "$cartella/changelog.md"
 git rev-parse HEAD > "$cartella/commit"
-python3 - "$cartella" "$versione" "$url" <<'PY'
+python3 - "$cartella" "$app" "$url" <<'PY'
 import hashlib, json, os, sys
 cartella, versione, url = sys.argv[1:]
 pacco = os.path.join(cartella, "herdr-app-macos-aarch64.tar.gz")
@@ -117,4 +124,4 @@ tmp = os.path.join(cartella, "..", "latest.json.tmp")
 open(tmp, "w").write(testo)
 os.replace(tmp, os.path.join(cartella, "..", "latest.json"))
 PY
-fine "OK: Volta $versione pubblicata in $url/app/latest.json"
+fine "OK: Volta $app pubblicata in $url/app/latest.json"

@@ -34,7 +34,7 @@ jobs:
         with:
           node-version: "22"
       - name: Banco del mod (HZ)
-        run: python3 volta/test_herdr.py
+        run: python3 volta/test_herdr.py --ripeti-rossi
       - name: Aggiornamento del mod (VM)
         run: python3 volta/test-volta-mod.py
       - name: Note (NS)
