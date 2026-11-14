@@ -43,7 +43,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 - Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ116, il banco del mod; dal 14/11/2026 la fonte sta qui e
   `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
   che chiedono file di Arturo), `python3 volta/test-volta-mod.py` e `python3 volta/test-volta-note.py` (tutti
-  anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `bash volta/test-volta-sync.sh`. La CI li
+  anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
+  `bash volta/test-volta-sync.sh`. La CI li
   lancia a ogni push sul ramo `volta` (`.github/workflows/volta.yml`).
 - Le note sulla finestra fra le macchine (12/11/2026): dopo ogni giro dell'elenco `volta.js` lancia
   `arturo/mods/arturo/volta_note.py sincronizza`. Per ogni macchina di `hc machine ls` legge le note di là,

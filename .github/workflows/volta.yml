@@ -39,5 +39,7 @@ jobs:
         run: python3 volta/test-volta-mod.py
       - name: Note (NS)
         run: python3 volta/test-volta-note.py
+      - name: Registro eventi (RG)
+        run: python3 volta/test-volta-registro.py
       - name: Microfono
         run: python3 volta/test-volta-microfono.py
