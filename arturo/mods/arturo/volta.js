@@ -1292,7 +1292,7 @@ export class Volta {
     const mostra = mostrate(g, this.aperti[g.chiave]);
     // Per progetto l'intestazione è il progetto: un clic lo apre (il suo spazio, con /inizio), come la
     // riga di "Adesso" che c'era sotto. Quello dello spazio aperto ha il fondo della selezione.
-    const progetto = modo === "progetto" && progettoApribile(g.chiave);
+    const progetto = modo === "progetto" && !g.raccolta && progettoApribile(g.chiave);
     const attivo = progetto && aperto === slug(g.chiave);
     // Il gruppo dove una sessione trascinata può finire, col puntatore sopra: bordo acceso e la frase.
     const arrivo = this.trascino?.sopra === g.chiave ? arrivoTrascino(this.trascino, g, modo) : null;

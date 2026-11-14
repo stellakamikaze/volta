@@ -288,15 +288,29 @@ export function gruppi(dati, modo = "macchina", ora = Date.now()) {
     if (s) per.get(chiave).sessioni.push(s);
   };
   if (modo === "progetto") {
-    for (const s of righe) metti(chiaveProgetto(s.progetto), nomeProgetto(s.progetto), s);
+    // le sessioni di una macchina giù da DIMENTICA_MS escono dai progetti e vanno in fondo, in un gruppo
+    // piegato per macchina: il menu si pulisce anche per progetto (Federico, 14/11/2026, vista Per progetto)
+    const via = new Set((dati?.macchine ?? []).filter((m) => m.irraggiungibile && dimenticata(dati?.giuDa, m.host, ora)).map((m) => m.host));
+    const ferme = new Map();
+    for (const s of righe) {
+      if (via.has(s.host)) {
+        if (!ferme.has(s.host)) ferme.set(s.host, { chiave: `giu:${s.host}`, titolo: s.macchina ?? s.host, sessioni: [], raccolta: true });
+        ferme.get(s.host).sessioni.push(s);
+      } else metti(chiaveProgetto(s.progetto), nomeProgetto(s.progetto), s);
+    }
+    for (const g of ferme.values()) {
+      const q = daQuanto(new Date(dati.giuDa[g.sessioni[0].host]).toISOString(), ora);
+      g.nota = `Non risponde${q ? ` ${q}` : ""}: ${g.sessioni.length === 1 ? "una sessione salvata" : `${g.sessioni.length} sessioni salvate`}, da riprendere su un'altra macchina`;
+    }
     const out = [...per.values()];
     out.sort((a, b) => recente(b) - recente(a) || a.titolo.localeCompare(b.titolo));
-    const giu = (dati?.macchine ?? []).filter((m) => m.irraggiungibile).map((m) => m.macchina);
+    // una macchina col suo gruppo piegato lo dice lì: la nota in fondo ai progetti nomina le altre
+    const giu = (dati?.macchine ?? []).filter((m) => m.irraggiungibile && !via.has(m.host)).map((m) => m.macchina);
     const rotte = (dati?.macchine ?? []).filter((m) => !m.irraggiungibile && m.nascita?.rotta === true).map((m) => m.macchina);
     const note = [giu.length ? `${giu.join(", ")} non ${giu.length > 1 ? "rispondono" : "risponde"}` : "",
       rotte.length ? `${rotte.join(", ")} non fa${rotte.length > 1 ? "nno" : ""} partire sessioni` : ""].filter(Boolean);
     if (note.length && out.length) out[out.length - 1].nota = note.join(" · ");
-    return out;
+    return out.concat([...ferme.values()]);
   }
   for (const m of dati?.macchine ?? []) metti(m.host, m.macchina, null);
   for (const s of righe) metti(s.host, s.macchina, s);
