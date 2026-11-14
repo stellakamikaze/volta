@@ -78,6 +78,9 @@ VM43 il nome di un gruppo "Per progetto" apre /inizio solo per un progetto noto 
 VM44 un progetto la cui scheda dice `macchina: [macmini]` nasce sul Mac mini quando "Nasce su" è su
      questa macchina; resta qui se la cartella c'è anche qui, se la macchina giusta non risponde o se la
      scheda non lo dice (macchinaDelProgetto di sessioni.js, con node se c'è; apri di dati.js la usa)
+VM45 il giro della sonda in volta.js riparte dopo un errore nella lettura dell'elenco: aggiorna e
+     leggiSenzaFermarsi, presi dal file e lanciati con node se c'è, con una leggi che scoppia, lasciano
+     inCorso falso, tengono l'errore in erroreLettura e il secondo giro parte (#5550)
 VM35 i tasti di serie di Herdr in arturo/ (keys-herdr-macos.json, keys-herdr.json) sono uguali a defaults/:
      una copia rimasta indietro offrirebbe tasti che Herdr non ha più (#5369)
 VM36 i tasti di serie che mancano a un keys.json scritto coi soli tasti di Arturo entrano, ⌘K entra se è
@@ -98,7 +101,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -1302,7 +1305,7 @@ def vm40(b: Banco):
 HERDR_CACHE = """export const appHome = () => process.env.VM_APP;
 export const home = () => process.env.VM_CASA;
 const niente = () => null;
-export const exec = niente, readTextFile = niente, hc = niente, spaces = niente, agents = niente, run = niente,
+export const exec = niente, readTextFile = niente, writeTextFile = niente, hc = niente, spaces = niente, agents = niente, run = niente,
   notify = niente, shared = niente, setShared = niente, terminals = niente, panes = niente;
 """
 PROVA_CACHE = """const d = await import(process.argv[1]);
@@ -1524,7 +1527,57 @@ def vm44(b: Banco):
     return None
 
 
-PROVE = {"VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+PROVA_GIRO = r"""
+const [aggiorna, leggiSenzaFermarsi] = JSON.parse(process.argv[1]);
+let chiamate = 0;
+const exec = async () => { chiamate++; return { code: 0, stdout: "", stderr: "" }; };
+const C = new Function("exec", `return class {\n${leggiSenzaFermarsi}\n${aggiorna}\n}`)(exec);
+const o = new C();
+o.script = "sonda"; o.py = "python3"; o.file = "sessioni.json";
+o.leggi = async () => { throw new Error("veleno di prova"); };
+o.passiCongedo = o.giraCoda = o.sincronizzaNote = () => {};
+const corse = [];
+const cx = { spawn: (fn) => { corse.push(Promise.resolve().then(() => fn(cx)).then(() => null, (e) => String(e?.message ?? e))); }, notify() {} };
+o.aggiorna(cx); await Promise.all(corse);
+o.aggiorna(cx);
+const scoppi = (await Promise.all(corse)).filter(Boolean);
+console.log(JSON.stringify({ chiamate, inCorso: o.inCorso, erroreLettura: o.erroreLettura ?? null, scoppi }));
+"""
+
+
+def metodo(testo: str, testa: str) -> str:
+    """Il corpo di un metodo di classe di volta.js, dalla sua riga fino alla graffa a due spazi."""
+    i = testo.find("\n  " + testa)
+    if i < 0:
+        return ""
+    j = testo.find("\n  }\n", i)
+    return testo[i + 1:j + 4] if j > 0 else ""
+
+
+def vm45(b: Banco):
+    volta = (QUI.parent / "arturo" / "mods" / "arturo" / "volta.js").read_text(encoding="utf-8")
+    if volta.count("this.leggi(cx)") != 1:
+        return f"volta.js chiama leggi {volta.count('this.leggi(cx)')} volte: fuori da leggiSenzaFermarsi un errore ferma chi la chiama"
+    aggiorna = metodo(volta, "aggiorna(cx) {")
+    lsf = metodo(volta, "async leggiSenzaFermarsi(cx) {")
+    if not aggiorna or not lsf:
+        return "in volta.js mancano aggiorna o leggiSenzaFermarsi"
+    node = shutil.which("node")
+    if not node:
+        return None
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_GIRO, json.dumps([aggiorna, lsf])],
+                       capture_output=True, text=True, timeout=30, cwd=str(b.t))
+    if r.returncode != 0:
+        return f"il giro di volta.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+    avuto = json.loads(r.stdout.strip().splitlines()[-1])
+    if avuto["inCorso"] or avuto["chiamate"] != 2:
+        return f"dopo una lettura che scoppia il giro resta fermo: {avuto}"
+    if "veleno di prova" not in (avuto["erroreLettura"] or "") or avuto["scoppi"]:
+        return f"l'errore della lettura non resta in erroreLettura: {avuto}"
+    return None
+
+
+PROVE = {"VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
