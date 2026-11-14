@@ -8959,7 +8959,7 @@ const host = (s) => (s ? s.host : null);
 // dopo Sposta su: a1 c'è qui (ferma) e su amaltea (viva)
 const qui = { id: "a1", sessionId: "a1-x", host: "qui", stato: "ferma" };
 const la = { id: "a1", sessionId: "c9-y", host: "amaltea", stato: "lavora" };
-const mini = { id: "b2", sessionId: "b2-z", host: "mac-mini", stato: "ferma" };
+const mini = { id: "b2", sessionId: "b2-z", host: "torre-tre", stato: "ferma" };
 const arg = (c) => instrada(c.slice("arturo.".length)).arg;
 const tutte = volta([qui, la], [qui, la]), una = volta([la], [qui, la]), sola = volta([], [qui]);
 const r = {
@@ -9007,7 +9007,7 @@ def hz120(repo: Path, casa: Path) -> str | None:
     if d["gesto"] != ["arturo.volta-gesto-elimina-amaltea:a1", {"verbo": "elimina", "id": "amaltea:a1"}]:
         return f"il gesto del menu non porta la chiave macchina:id: {d['gesto']}"
     if d["sposta"] != ["arturo.volta-sposta-amaltea:a1-torre-due", {"macchina": "torre-due", "id": "amaltea:a1"},
-                       {"macchina": "torre-due", "id": "mac-mini:b2"}, {"macchina": "amaltea", "id": "qui:a1"},
+                       {"macchina": "torre-due", "id": "torre-tre:b2"}, {"macchina": "amaltea", "id": "qui:a1"},
                        {"macchina": "torre-due", "id": "a1b2"}]:
         return f"Sposta su non porta la chiave, o comandi.js la legge storta: {d['sposta']}"
     if d["cambio"] != "amaltea:a1":
