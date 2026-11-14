@@ -1480,7 +1480,8 @@ console.log(JSON.stringify(esiti));
 def vm43(b: Banco):
     mod = QUI.parent / "arturo" / "mods" / "arturo"
     volta = (mod / "volta.js").read_text(encoding="utf-8")
-    if 'const progetto = modo === "progetto" && progettoApribile(g.chiave);' not in volta:
+    # dal 14/11/2026 il gruppo piegato di una macchina giù (g.raccolta) non apre un progetto (HZ128)
+    if 'const progetto = modo === "progetto" && !g.raccolta && progettoApribile(g.chiave);' not in volta:
         return "l'intestazione del gruppo in volta.js non chiede progettoApribile"
     node = shutil.which("node")
     if not node:

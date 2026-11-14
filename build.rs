@@ -34,6 +34,14 @@ fn embed(base: &Path, folder: &str, name: &str, file: &str) {
 }
 
 fn main() {
+    // Volta (#5631, 14/11/2026): the version stays Herdr's tag, so two Volta builds of one tag looked equal
+    // and installed apps never downloaded the second. volta-sync.sh passes VOLTA_BUILD (the commit count
+    // of the volta branch); the app's own version becomes 0.1.15.<build>, which `newer` already orders
+    // after 0.1.15 and before 0.1.16. Without VOLTA_BUILD it is the plain package version.
+    println!("cargo:rerun-if-env-changed=VOLTA_BUILD");
+    let pacchetto = std::env::var("CARGO_PKG_VERSION").unwrap();
+    let build = std::env::var("VOLTA_BUILD").ok().filter(|b| !b.is_empty() && b.chars().all(|c| c.is_ascii_digit()));
+    println!("cargo:rustc-env=VOLTA_VERSIONE={}", build.map_or(pacchetto.clone(), |b| format!("{pacchetto}.{b}")));
     let base = std::path::PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     embed(&base, "defaults/mods", "DEFAULT_MODS", "default_mods.rs");
     embed(&base, "defaults/icons", "DEFAULT_ICONS", "default_icons.rs");
