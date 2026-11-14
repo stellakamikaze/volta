@@ -41,5 +41,7 @@ jobs:
         run: python3 volta/test-volta-note.py
       - name: Registro eventi (RG)
         run: python3 volta/test-volta-registro.py
+      - name: Controllo prima dei gesti forti (VS)
+        run: python3 volta/test-volta-sonda.py
       - name: Microfono
         run: python3 volta/test-volta-microfono.py

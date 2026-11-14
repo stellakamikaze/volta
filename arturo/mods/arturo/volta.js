@@ -211,7 +211,8 @@ export class Volta {
     if (!p) return;
     this.orfaniLavora = true;
     try {
-      const r = await azioneSessione(p.s, p.fai).catch((e) => ({ errore: String(e?.message ?? e).slice(0, 160) }));
+      // lo stesso controllo fresco del congedo (#5636): rm e stop si rifiutano se la sessione gira o è agganciata
+      const r = await azioneSessione(p.s, p.fai, { congedo: true }).catch((e) => ({ errore: String(e?.message ?? e).slice(0, 160) }));
       if (r?.errore) {
         this.orfaniNo.add(chiave(p.s));
         notify({ title: `${titolo(p.s)}: non riesco a chiuderla`, body: r.errore, level: "warning" });
@@ -342,10 +343,16 @@ export class Volta {
       cx.spawn(async (cx) => {
         let r;
         try {
-          r = p.fai === "fine" ? await congedaSessione({ ...c, id: s?.id ?? c.id }) : await azioneSessione({ ...s, ...c, id: s?.id ?? c.id }, p.fai === "rm" ? "rm" : "stop");
+          r = p.fai === "fine" ? await congedaSessione({ ...c, id: s?.id ?? c.id }) : await azioneSessione({ ...s, ...c, id: s?.id ?? c.id }, p.fai === "rm" ? "rm" : "stop", { congedo: true });
         } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 120) }; }
         delete this.congedo[kc];
-        if (p.fai === "rm") {
+        if (r?.rifiutata && p.fai !== "rm") {
+          // il controllo fresco sulla macchina (#5636): un'altra scheda la aggancia ancora, o l'hai riaperta
+          // tu. La sessione resta aperta e il congedo finisce qui: niente stop dopo il rifiuto.
+          notify({ title: `${c.titolo ?? "Sessione"}: resta aperta`, body: r.errore, level: "info" });
+          registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "rifiutato", errore: r.errore });
+          scrivi(null);
+        } else if (p.fai === "rm") {
           // /fine ha salvato e la sessione è ferma: claude rm la toglie anche da claude agents (#5401).
           // Se rm non va, la sessione resta lì, già fuori dall'elenco di Volta, e lo si dice.
           if (r?.errore) notify({ title: `${c.titolo ?? "Sessione"}: chiusa`, body: `Salvata con /fine, ma non riesco a eliminarla: ${r.errore}`, level: "warning" });
@@ -698,7 +705,6 @@ export class Volta {
       if (v?.errore) registra("scheda vuota", { macchina: s.host, sid: s.id, ms: Date.now() - t0, esito: "errore", errore: v.errore });
       delete this.veglio[k];
       if (v?.errore) this.nonApre(s, v.errore, cx);
-      if (v?.riavviata) this.aggiorna(cx);
       cx.notify();
     });
   }
