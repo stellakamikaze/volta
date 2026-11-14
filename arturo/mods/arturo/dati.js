@@ -810,7 +810,8 @@ export function aggancia(s, argv) {
   // quello libero e rinominato "Senza progetto" (#5487)
   const nomeSpazio = s.progetto ? canonico(s.progetto) : SPAZIO_LIBERO;
   const sp = s.progetto ? spazio(nomeSpazio) : spaces().find((x) => !x.machine && libero(x.name));
-  const cartella = s.questa && s.cartella ? s.cartella : home();
+  // una cartella che non c'è più (un worktree tolto) non apre la scheda: la sonda dà la più vicina che c'è (#5669)
+  const cartella = s.questa && s.cartella ? (s.cartellaViva || s.cartella) : home();
   if (sp) {
     run("space.select", { id: sp.id });
     run("tab.new", { name: nome, space: sp.id, folder: cartella, argv: argvScheda(argv) });
@@ -858,7 +859,9 @@ export async function apriSessione(s, argv, pronta = false) {
     aggancia(s, argv);
     // run() non dice quale terminale ha creato: lo si cerca per argv appena Herdr lo elenca.
     for (let i = 0; i < 10 && !scheda; i++) { scheda = schedeDi(s)[0] ?? null; if (!scheda) await pausa(400); }
-    if (scheda) await etichetta(scheda, s);
+    // run() non dice gli errori di Herdr: senza scheda dopo l'attesa il clic lo dice, non finisce in silenzio (#5669)
+    if (!scheda) return { errore: "Herdr non ha aperto la scheda: riprova fra poco." };
+    await etichetta(scheda, s);
   }
   return { come: rilancia ? "rilanciata" : "nuova", riavviata, veglia: scheda ? veglia(s, argv, scheda.address, riavviata) : Promise.resolve({}) };
 }
