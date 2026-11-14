@@ -5756,7 +5756,7 @@ def hz126(repo: Path, casa: Path) -> str | None:
     titolo("bbbb2222-b", "herdr-arturo")
     scheda5(cache, "cccc3333-c", "belleville", "inizio")
     titolo("cccc3333-c", "herdr-arturo")
-    scheda5(cache, "dddd4444-d", "sansecondo", "persona")
+    scheda5(cache, "dddd4444-d", "saggio", "persona")
     titolo("dddd4444-d", "herdr-arturo")
     scheda5(cache, "eeee5555-e", "post-studio", "file")
     titolo("eeee5555-e", "Due Mondi; rm -rf")
@@ -5766,7 +5766,7 @@ def hz126(repo: Path, casa: Path) -> str | None:
                                   fondo5("dddd4444", "dddd4444-d"), fondo5("eeee5555", "eeee5555-e"), fondo5("ffff6666", "ffff6666-f")])
     except RuntimeError as e:
         return str(e)
-    attesi = {"aaaa1111": "due-mondi-myway", "bbbb2222": "herdr-arturo", "cccc3333": "belleville", "dddd4444": "sansecondo",
+    attesi = {"aaaa1111": "due-mondi-myway", "bbbb2222": "herdr-arturo", "cccc3333": "belleville", "dddd4444": "saggio",
               "eeee5555": "post-studio", "ffff6666": "herdr-arturo"}
     visti = {k: per[k]["progetto"] for k in attesi}
     if visti != attesi:
