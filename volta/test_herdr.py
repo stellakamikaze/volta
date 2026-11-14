@@ -470,7 +470,7 @@ HZ104 Sposta su dal menu e Sposta tutto su (12/11/2026, Federico: "senza interro
      lascia fuori interattive, chiuse, in errore e di macchine giù; contoTutto() dice quante e quante a
      turno finito; menu() ha Sposta su… solo in background; comandi.js legge volta-spostatutto-<macchina>.
      volta_sposta.py rifiuta con lavora: true se la sessione fa un turno, prima di leggere e prima di
-     fermarla; volta.js fa girare la coda a ogni giro e non parte su chi lavora; barra, menu e main.js
+     fermarla, e si ferma se claude stop fallisce e la sessione ha ancora un processo (#5574); volta.js fa girare la coda a ogni giro e non parte su chi lavora; barra, menu e main.js
      hanno la pastiglia, la voce e il popup.
 HZ105 la colonna di sinistra sulla scala comune (13/11/2026, #5371, fase 4 del piano di design): misure.js
      dà spazi, margine, raggi, testo, pulsanti e l'altezza del piede; la cima ha il campo "Cerca o chiedi"
@@ -7891,12 +7891,16 @@ import json, sys
 sys.path.insert(0, sys.argv[1])
 import volta_sposta as v
 esiti = {}
-for nome, stati in (("subito", ["busy"]), ("dopo", ["idle", "busy"]), ("libera", ["idle", "idle", "idle"])):
+# viva: claude stop fallisce e la sessione ha ancora un processo; ferma: fallisce perché è già ferma (#5574)
+for nome, stati, stop, pid in (("subito", ["busy"], {}, None), ("dopo", ["idle", "busy"], {}, None),
+                               ("libera", ["idle", "idle", "idle"], {}, None),
+                               ("viva", ["idle", "idle", "idle"], {"errore": "rc 1"}, 4242),
+                               ("ferma", ["idle", "idle", "idle"], {"errore": "No job matching"}, None)):
     giro, chiamate = iter(stati), []
     def finto(macchina, codice, dati, entrata=None, timeout=0):
         if codice is v.TROVA:
             chiamate.append("trova")
-            return {"ok": True, "id": "abcd1234", "claude": "claude", "stato": next(giro, "idle")}
+            return {"ok": True, "id": "abcd1234", "claude": "claude", "stato": next(giro, "idle"), "pid": pid}
         if codice is v.LEGGI:
             chiamate.append("leggi")
             return {"rel": "p", "trascrizione": "t", "git": None}
@@ -7906,10 +7910,10 @@ for nome, stati in (("subito", ["busy"]), ("dopo", ["idle", "busy"]), ("libera",
         chiamate.append("altro")
         return {"errore": "fine della prova"}
     v.esegui = finto
-    v.vs.azione = lambda m, verbo, i: chiamate.append(verbo) or {}
+    v.vs.azione = lambda m, verbo, i, stop=stop: chiamate.append(verbo) or dict(stop)
     v.vs.nasci = lambda *a, **k: {"errore": "fine della prova"}
     r = v.sposta("qui", "studio", "abcd1234", "abcd1234-0000", "/x")
-    esiti[nome] = {"lavora": r.get("lavora") is True, "chiamate": chiamate}
+    esiti[nome] = {"lavora": r.get("lavora") is True, "chiamate": chiamate, "errore": r.get("errore")}
 print(json.dumps(esiti))
 '''
 
@@ -7935,12 +7939,17 @@ def hz104(repo: Path, casa: Path) -> str | None:
     if r.returncode != 0:
         return f"volta_sposta.py non gira: {(r.stderr or r.stdout).strip()[-200:]}"
     t = json.loads(r.stdout.strip().splitlines()[-1])
-    if t["subito"] != {"lavora": True, "chiamate": ["trova"]}:
+    if {k: t["subito"][k] for k in ("lavora", "chiamate")} != {"lavora": True, "chiamate": ["trova"]}:
         return f"una sessione che lavora non si ferma prima di leggere: {t['subito']}"
     if not t["dopo"]["lavora"] or "stop" in t["dopo"]["chiamate"]:
         return f"un turno partito mentre la cartella si prepara viene interrotto: {t['dopo']}"
     if t["libera"]["lavora"] or "stop" not in t["libera"]["chiamate"]:
         return f"una sessione ferma non si sposta: {t['libera']}"
+    viva = t["viva"]
+    if viva["chiamate"][-2:] != ["stop", "trova"] or "altro" in viva["chiamate"] or "non ferma" not in (viva["errore"] or ""):
+        return f"Sposta va avanti anche se claude stop lascia viva la sessione di partenza: {viva}"
+    if "altro" not in t["ferma"]["chiamate"]:
+        return f"Sposta si ferma su una sessione già ferma, a cui claude stop risponde con un errore: {t['ferma']}"
     node = shutil.which("node")
     if not node:
         return None
@@ -8713,6 +8722,8 @@ VELENI = [
     ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', '    occupata = lavora(da, sid)\n    if occupata:\n        return occupata\n    # Da qui', '    # Da qui'),
     ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', '    occupata = lavora(da, sid)\n    if occupata:\n        return occupata\n    letto', '    letto'),
     ('HZ104', 'shared/volta/mods/arturo/volta.js', '      this.passiCongedo(cx);\n      this.giraCoda(cx);', '      this.passiCongedo(cx);'),
+    ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', '        if ora.get("errore") or ora.get("pid"):\n', '        if False:\n'),
+    ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', '    if fermata.get("errore"):\n', '    if False:\n'),
     ("HZ103", "shared/volta/mods/arturo/sessioni.js", "export const MOSSA_PX = 6;", "export const MOSSA_PX = 0;"),
     ("HZ103", "shared/volta/mods/arturo/sessioni.js", "Math.hypot(a.x - da.x, a.y - da.y) >= MOSSA_PX", "Math.hypot(a.x - da.x, a.y - da.y) > 99"),
     ("HZ103", "shared/volta/mods/arturo/sessioni.js", "  if (chiaveProgetto(t.s.progetto) === g.chiave) return null;\n", ""),
