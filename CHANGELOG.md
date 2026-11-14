@@ -107,6 +107,7 @@
 - An agent title starting with a bracket keeps it. (#935, thanks @fryorcraken)
 - The Herdr 98 date and time dialog works. (#940, thanks @renny-ren)
 - Mods: `tab.move` with a pane id fails instead of crashing Herdr, and a list's `scroll_to_bottom` lands on the last row. (#752, #973, thanks @abhijit-s and @jaklimoff)
+- **Volta: a machine that has not answered for 10 minutes leaves this window.** Its tabs could not even be closed (tab.close needs the machine). The window forgets its spaces locally, without touching the machine: its terminals keep running there, and the tabs come back when it answers again. `VOLTA_DIMENTICA_SECONDI` changes the delay.
 
 ## [0.1.15] - 2026-11-10
 
