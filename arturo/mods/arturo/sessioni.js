@@ -357,6 +357,35 @@ export function daStaccare(schede, sessioni, adesso, opz = {}) {
   return out.sort((a, b) => a.t - b.t).map(({ indirizzo, s }) => ({ indirizzo, s }));
 }
 
+// La scheda che va nello spazio del suo progetto (14/11/2026, Federico: "il progetto associato alle sessioni
+// non viene aggiornato in tempo reale"). aggancia() di dati.js sceglie lo spazio solo quando apre la scheda:
+// se il progetto arriva dopo (un file scritto, il progetto dedotto dal contenuto), la scheda restava in
+// "Senza progetto" o nello spazio di prima. `voci`: [{ indirizzo, s, spazio: { nome, libero } }], una per
+// scheda che aggancia una sessione. `prima`: { chiave: { progetto, letto } } del giro di prima, `letto`
+// quello dell'elenco di adesso. Una scheda si sposta solo se il progetto è lo stesso in due letture
+// diverse dell'elenco, è un progetto noto, la scheda non è quella in primo piano (dove la persona
+// scrive) e quello spostamento non è già stato fatto (`fatti`: "chiave|progetto"). Un progetto vuoto
+// non sposta mai: una lettura che lo perde per un attimo non deve svuotare lo spazio. Al più una
+// scheda per giro. Torna { sposta: [{ indirizzo, s, progetto }], visti } con `visti` da ridare come `prima`.
+export function daAllineare(voci, opz = {}) {
+  const prima = opz.prima ?? {}, letto = opz.letto ?? "", fatti = opz.fatti ?? new Set();
+  const sposta = [], visti = {};
+  for (const { indirizzo, s, spazio } of voci ?? []) {
+    if (!s?.id || s.vecchia || s.tipo !== "background" || !Array.isArray(s.attach)) continue;
+    const p = String(s.progetto ?? "").trim();
+    if (!p) continue;
+    const k = chiave(s), v = prima[k];
+    const uguale = Boolean(v) && v.progetto === p;
+    visti[k] = uguale ? v : { progetto: p, letto };
+    if (!uguale || v.letto === letto || indirizzo === opz.davanti || !spazio || !progettoApribile(p)) continue;
+    const kp = chiaveProgetto(p);
+    if (!spazio.libero && chiaveProgetto(spazio.nome) === kp) continue;
+    if (fatti.has(`${k}|${kp}`)) continue;
+    sposta.push({ indirizzo, s, progetto: p });
+  }
+  return { sposta: sposta.slice(0, 1), visti };
+}
+
 // Un passo del congedo, deciso dallo stato di adesso. `c`: { sessionId, id, host, fase, da, dal } con fase
 // "attende" (lavorava quando l'hai chiusa: finisce il turno), "fine" (ripresa con /fine), "ferma" (claude
 // stop chiesto). `s`: la sua riga dell'elenco, o undefined. Torna { fai, fase?, salvata?, avviso? } con fai:
