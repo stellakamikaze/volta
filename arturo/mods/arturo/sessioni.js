@@ -827,10 +827,32 @@ export function promptPowerShell(schermo) {
   return righe.length > 0 && /^PS [^>]*>\s*$/.test(righe[righe.length - 1]);
 }
 
+// Il rilancio dell'aggancio nella shell rimasta in una scheda (#5637). Prima si pulisce la riga
+// (tastiPulizia: fine riga e Ctrl-U, Esc in PowerShell): un mouse rimasto acceso o un testo a metà
+// finirebbero davanti al comando. Poi la riga scrive il segno, spegne i modi d'ingresso e lancia
+// l'aggancio; quando l'aggancio esce (ssh caduto) li rispegne, come il wrapper delle schede di Herdr.
+// motivoUscita legge solo il testo dopo l'ultimo segno.
+export const SEGNO_AGGANCIO = "[volta-aggancio]";
+// Copia di RESET_INPUT_MODES di src/window.rs (il banco le confronta): mouse, fuoco, incolla e tastiera kitty.
+export const RESET_MODI = "test -t 1 && printf '\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1006l\\033[?1015l\\033[?1004l\\033[?2004l\\033[<u'";
+export const tastiPulizia = (powershell) => (powershell ? ["esc"] : ["ctrl+e", "ctrl+u"]);
+export function rigaRilancio(riga, powershell) {
+  if (powershell) return `Write-Host '${SEGNO_AGGANCIO}'; ${riga}`;
+  return `printf '%s\\n' '${SEGNO_AGGANCIO}'; ${RESET_MODI}; ${riga}; ${RESET_MODI}`;
+}
+// Il programma claude dell'argv di aggancio: la parola prima di "attach" ("claude" se l'argv non c'è).
+export function programmaClaude(argv) {
+  const a = Array.isArray(argv) ? argv.map(String) : [];
+  const i = a.indexOf("attach");
+  return i > 0 ? a[i - 1] : "claude";
+}
+
 // Perché Claude è uscito dalla scheda appena agganciata, dallo schermo della scheda (hc read): la
 // frase per la riga della sessione, e `fermo` quando riprovare o riavviare non cambia niente (la causa
 // sta nella macchina o nella connessione). null se lo schermo non dice niente di riconoscibile.
-// Conta solo l'ultimo tentativo: il testo dopo l'ultimo comando di aggancio scritto nella shell.
+// Conta solo l'ultimo tentativo: il testo dopo l'ultimo segno del rilancio, o senza segno dopo l'ultimo
+// comando di aggancio scritto nella shell. "Non trovo claude" vale solo se la riga dell'errore nomina il
+// programma claude dell'argv (#5629): un "No such file or directory" nel testo di Claude non è quello.
 const USCITE = [
   [/EINTR|Interrupted system call/, (m) => `Su ${m} Claude non riesce a leggere la cartella della sessione (Interrupted system call): finché ${m} non torna a posto le sessioni ferme non ripartono.`],
   [/Host key verification failed/, (m) => `ssh non riconosce ${m} (Host key verification failed): collegati una volta a mano da un terminale.`],
@@ -839,16 +861,23 @@ const USCITE = [
   [/No job matching/, (m) => `Su ${m} questa sessione non c'è più: eliminala da Altro.`],
   [/Not logged in/, (m) => `Su ${m} Claude non è collegato all'account (Not logged in): apri Claude su ${m} e fai /login.`],
   [/Workspace not trusted/, (m) => `Su ${m} la cartella della sessione non è fra quelle fidate di Claude (Workspace not trusted).`],
-  [/command not found|No such file or directory|is not recognized as/, (m) => `Su ${m} non trovo il programma claude dove lo cerca l'aggancio.`],
+  [/command not found|No such file or directory|is not recognized as/i, (m) => `Su ${m} non trovo il programma claude dove lo cerca l'aggancio.`, true],
 ];
-export function motivoUscita(schermo, s) {
+export function motivoUscita(schermo, s, argv = s?.attach) {
   const m = s?.questa ? "questa macchina" : (s?.macchina ?? s?.host ?? "quella macchina");
-  const righe = String(schermo ?? "").replace(/\u001b\[[0-9;?]*[A-Za-z]/g, "").split("\n");
-  let da = 0;
+  const righe = String(schermo ?? "").replace(/\u001b\[[0-9;?<>]*[A-Za-z]/g, "").split("\n");
+  let da = -1;
+  righe.forEach((r, i) => { if (r.trim() === SEGNO_AGGANCIO) da = i; });
   // anche la riga di PowerShell, dove ogni argomento sta fra apici: "& '…ssh.exe' … 'attach' 'a8ee6d5e'"
-  righe.forEach((r, i) => { if (/[%$#>]\s.*\battach['"]?\s+['"]?[\w-]{4,}/.test(r)) da = i; });
-  const coda = righe.slice(da).join("\n");
-  for (const [re, frase] of USCITE) if (re.test(coda)) return { testo: frase(m), fermo: true };
+  if (da < 0) { da = 0; righe.forEach((r, i) => { if (/[%$#>]\s.*\battach['"]?\s+['"]?[\w-]{4,}/.test(r)) da = i; }); }
+  const dopo = righe.slice(da);
+  const coda = dopo.join("\n");
+  const claude = programmaClaude(argv).toLowerCase();
+  for (const [re, frase, nomina] of USCITE) {
+    if (!re.test(coda)) continue;
+    if (nomina && !dopo.some((r) => re.test(r) && r.toLowerCase().includes(claude))) continue;
+    return { testo: frase(m), fermo: true };
+  }
   const u = [...coda.matchAll(/Session \S+ (?:has exited|can't start)\s*(?:\(|—|-)?\s*([^\n]*)/g)].pop();
   const perche = (u?.[1] ?? "").replace(/^[\s(—-]+|[\s).]+$/g, "").slice(0, 90);
   // "before init": il processo della sessione muore prima di caricare la conversazione; il resto del
