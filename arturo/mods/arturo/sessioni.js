@@ -292,6 +292,17 @@ export function sintesiTestata(davanti, nomeScheda = null) {
   return t ? cinqueParole(t) || null : null;
 }
 
+// Il titolo della testata: il progetto della sessione in primo piano, se l'elenco gliene dà uno, altrimenti
+// lo spazio (14/11/2026, Federico: "a sinistra è correttamente sistemato, mentre in alto no"). La scheda in
+// primo piano non cambia spazio sotto le mani (daAllineare), quindi lo spazio può restare "Senza progetto"
+// mentre la colonna dice già il progetto. `noti` è la mappa di shared arturo.progetti.
+export function titoloTestata(nomeSpazio, davanti, noti) {
+  const p = typeof davanti?.progetto === "string" ? davanti.progetto.trim() : "";
+  const nome = p || nomeSpazio || "";
+  if (!nome) return "Volta";
+  return progettoDi(nome, noti).titolo ?? nome;
+}
+
 // Le sessioni che il giro ⌘↓/⌘↑ salta, nella forma dei congedi di visibili(): quelle in congedo, quelle
 // la cui riga si sta dissolvendo (`escono`: { chiave: true }) e quelle con la scheda appena sparita
 // (`forse`: { chiave: sessione }). Le chiavi bastano: visibili() le legge con chiaviDi.
