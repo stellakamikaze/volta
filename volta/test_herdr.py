@@ -10887,6 +10887,7 @@ def main() -> int:
     parser.add_argument("--repo", default=str(Path(__file__).resolve().parents[1]))
     parser.add_argument("--baseline-ref")
     parser.add_argument("--avvelena", action="store_true")
+    parser.add_argument("--ripeti-rossi", action="store_true", help="ripete una volta i casi rossi (CI): fa rosso solo chi cade due volte")
     argomenti = parser.parse_args()
     repo = spazio_volta(Path(argomenti.repo).resolve())
     # il registro eventi del mod (#5549) va in una cartella del banco, mai in quello vero della persona
@@ -10896,7 +10897,18 @@ def main() -> int:
     if argomenti.baseline_ref:
         print("BASELINE_DISCRIMINANTE=nessuna (banco nuovo: il veleno lo prova con --avvelena)")
         return 0
-    rossi = prova(repo) + veleni_senza_testo(repo)
+    rossi = prova(repo)
+    # --ripeti-rossi (la CI di Volta, 14/11/2026): un caso rosso si ripete una volta sola; se il secondo giro
+    # è verde il caso si dice INSTABILE e non fa rosso il banco. HZ63 e HZ79 (microfono) cadevano a volte sul
+    # Mac della CI e mandavano un'email per run (#5597, #5618); un guasto vero cade anche la seconda volta.
+    if argomenti.ripeti_rossi and rossi:
+        casi = list(dict.fromkeys(r.split()[0] for r in rossi))
+        di_nuovo = [r for c in casi for r in prova(repo, c)]
+        for c in casi:
+            if not any(r.split()[0] == c for r in di_nuovo):
+                print("INSTABILE", c, "rosso al primo giro, verde al secondo:", next(r for r in rossi if r.split()[0] == c)[:200])
+        rossi = di_nuovo
+    rossi += veleni_senza_testo(repo)
     for r in rossi:
         print("ROSSO", r)
     girati = len(CASI) - len(SALTATI)

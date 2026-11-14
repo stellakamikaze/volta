@@ -36,6 +36,8 @@ cat > scripts/package <<'EOF'
 #!/bin/bash
 set -e
 v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
+# come build.rs: con VOLTA_BUILD la versione dell'app ha il quarto numero (#5631)
+[ -n "$VOLTA_BUILD" ] && v="$v.$VOLTA_BUILD"
 mkdir -p dist target/release
 printf '#!/bin/bash\n[ "$1" = --version ] && echo "herdr-app %s"; exit 0\n' "$v" > target/release/herdr-app
 chmod +x target/release/herdr-app
@@ -90,19 +92,23 @@ git -C "$t/fork" checkout -q volta 2>/dev/null; git -C "$t/fork" rebase --abort 
 corri
 rc=$(cat "$t/rc")
 latest="$t/canale/app/latest.json"
+# la versione dell'app è il tag più il numero di build di Volta, i commit del ramo (#5631)
+app="0.2.0.$(git -C "$t/origin.git" rev-list --count volta 2>/dev/null)"
 if [[ $rc != 0 ]]; then ko VS02 "exit $rc: $(tail -1 "$t/out")"
 elif [[ $(git -C "$t/origin.git" rev-parse volta~1) != "$(git -C "$t/up" rev-parse v0.2.0)" ]]; then ko VS02 "origin/volta non è v0.2.0 più la patch"
 elif [[ $(git -C "$t/origin.git" show volta:nome.txt) != "nome = Volta Celeste" ]]; then ko VS02 "patch persa nel rebase"
-elif ! python3 - "$latest" "$t/canale/app/0.2.0/herdr-app-macos-aarch64.tar.gz" <<'PY'
+elif ! python3 - "$latest" "$t/canale/app/$app/herdr-app-macos-aarch64.tar.gz" "$app" <<'PY'
 import hashlib, json, sys
 m = json.load(open(sys.argv[1]))
 e = m["targets"]["macos-aarch64"]
-assert m["version"] == "0.2.0", m
+app = sys.argv[3]
+assert app.startswith("0.2.0.") and app.split(".")[3].isdigit(), app
+assert m["version"] == app, m
 assert e["sha256"] == hashlib.sha256(open(sys.argv[2], "rb").read()).hexdigest()
-assert e["url"] == "https://canale.invalid/volta/app/0.2.0/herdr-app-macos-aarch64.tar.gz", e
+assert e["url"] == f"https://canale.invalid/volta/app/{app}/herdr-app-macos-aarch64.tar.gz", e
 PY
-then ko VS02 "latest.json sbagliato"
-elif ! grep -q "seconda" "$t/canale/app/0.2.0/changelog.md"; then ko VS02 "changelog senza la sezione 0.2.0"
+then ko VS02 "latest.json sbagliato (versione dell'app senza il numero di build?)"
+elif ! grep -q "seconda" "$t/canale/app/$app/changelog.md"; then ko VS02 "changelog senza la sezione 0.2.0"
 else ok VS02; fi
 
 # VS03: niente di nuovo.

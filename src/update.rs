@@ -148,7 +148,7 @@ fn checks_core() -> bool {
 /// For the settings screen: both programs, what's waiting, when we last looked.
 pub fn status() -> serde_json::Value {
     serde_json::json!({
-        "app": { "version": env!("CARGO_PKG_VERSION"), "ready": ready(), "updates": checks_app().is_some() },
+        "app": { "version": env!("VOLTA_VERSIONE"), "ready": ready(), "updates": checks_app().is_some() },
         "notes": crate::update_notes::notes(ready().as_deref()),
         "core": core(),
         "checked": *CHECKED.lock().unwrap(),
@@ -288,7 +288,7 @@ fn check_from(root: &Path, releases: &str) -> Result<Option<String>, String> {
     let text = curl_text(&format!("{releases}/{path}"))?;
     let manifest: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
     let version = manifest["version"].as_str().ok_or(format!("{path}: no version"))?;
-    if !newer(version, env!("CARGO_PKG_VERSION")) {
+    if !newer(version, env!("VOLTA_VERSIONE")) {
         return Ok(None);
     }
     // Notes are optional: a missing feed must never hold up the update.
@@ -491,14 +491,14 @@ pub fn apply_on_startup() -> bool {
         // SAFETY: startup runs before any app threads. Do not leak the guard
         // into the core's environment and every terminal it later starts.
         unsafe { std::env::remove_var("HERDR_APP_UPDATE_EXPECTED") };
-        if expected != env!("CARGO_PKG_VERSION") {
-            tracing::warn!("update: relaunched as {}, expected {expected}; not retrying", env!("CARGO_PKG_VERSION"));
+        if expected != env!("VOLTA_VERSIONE") {
+            tracing::warn!("update: relaunched as {}, expected {expected}; not retrying", env!("VOLTA_VERSIONE"));
         }
         return false;
     }
     let Some(root) = checks_app() else { return false };
     let staged = staged_version(&root);
-    let Some(version) = startup_target(env!("CARGO_PKG_VERSION"), staged.as_deref(), expected.as_deref()) else { return false };
+    let Some(version) = startup_target(env!("VOLTA_VERSIONE"), staged.as_deref(), expected.as_deref()) else { return false };
     if swap(&root).is_err() {
         return false;
     }
@@ -512,7 +512,7 @@ pub fn apply_on_startup() -> bool {
 pub fn apply() -> std::io::Result<bool> {
     let Some(root) = root() else { return Ok(false) };
     let staged = staged_version(&root);
-    if ready().as_deref() != staged.as_deref() || !staged.as_deref().is_some_and(|version| newer(version, env!("CARGO_PKG_VERSION"))) {
+    if ready().as_deref() != staged.as_deref() || !staged.as_deref().is_some_and(|version| newer(version, env!("VOLTA_VERSIONE"))) {
         return Ok(false);
     }
     swap(&root).map(|()| true)
@@ -930,6 +930,17 @@ mod tests {
         assert!(!newer("1.0.0-rc.1", "1.0.0"));
         assert!(!newer("0.1.0", "0.1.0"));
         assert!(!newer("0.0.9", "0.1.0"));
+    }
+
+    // Volta (#5631): a build of the same Herdr tag carries a fourth number, VOLTA_BUILD from volta-sync.sh.
+    #[test]
+    fn volta_builds_of_one_tag_are_ordered_and_the_next_tag_wins() {
+        assert!(newer("0.1.15.1201", "0.1.15"), "an app without a build number does not take the first Volta build");
+        assert!(newer("0.1.15.1201", "0.1.15.1199"), "a later Volta build of the same tag is not newer");
+        assert!(!newer("0.1.15.1199", "0.1.15.1201"));
+        assert!(!newer("0.1.15.1201", "0.1.15.1201"));
+        assert!(newer("0.1.16", "0.1.15.1201"), "the next Herdr tag does not win over a Volta build");
+        assert!(!newer("0.1.15", "0.1.15.1201"), "a plain build replaces a Volta build of its own tag");
     }
 
     #[test]
