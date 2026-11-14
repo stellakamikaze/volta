@@ -1,5 +1,10 @@
 # Herdr changelog
 
+## [0.1.16] - 2026-11-14
+
+### New
+- **Volta: a machine that has not answered for 10 minutes leaves this window.** Its tabs could not even be closed (tab.close needs the machine). The window forgets its spaces locally, without touching the machine: its terminals keep running there, and the tabs come back when it answers again. `VOLTA_DIMENTICA_SECONDI` changes the delay.
+
 ## [0.1.15] - 2026-11-10
 
 ### New

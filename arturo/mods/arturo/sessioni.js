@@ -226,13 +226,61 @@ export function dettaglio(s, modo, adesso = Date.now()) {
   return { testo: dove ? `${dove} · ${f.testo}` : f.testo, colore: f.colore };
 }
 
+// Le macchine che non rispondono (14/11/2026, Federico: le schede di una macchina spenta non si chiudono,
+// "deve dimenticarle automaticamente, salvando però un handoff di quelle sessioni"). Dopo DIMENTICA_MS il
+// core di Volta toglie le sue schede da questa finestra (mirror_sync.rs, stessa soglia), il mod salva un
+// handoff per ogni sua sessione dall'ultima lettura e piega il suo gruppo in una riga. Al ritorno tutto
+// riappare da solo. `giuDa`: { host: ms della prima lettura che l'ha vista giù }, tenuto fra un giro e
+// l'altro (prima) e ripartito a ogni caduta.
+export const DIMENTICA_MS = 10 * 60000;
+export function giuDa(prima, macchine, ora = Date.now()) {
+  const out = {};
+  for (const m of macchine ?? []) if (m?.irraggiungibile && m.host) out[m.host] = Number(prima?.[m.host]) || ora;
+  return out;
+}
+export const dimenticata = (giu, host, ora = Date.now()) => Boolean(giu?.[host]) && ora - giu[host] >= DIMENTICA_MS;
+
+// L'handoff di una sessione rimasta su una macchina che non risponde: quello che Volta ha letto per ultimo
+// (la conversazione vera resta sul disco di quella macchina). Markdown, in ~/.cache/volta-handoff/<macchina>/.
+// La riga "Giù da" dice la caduta: un handoff della stessa caduta non si riscrive.
+const ora8601 = (ms) => (ms ? new Date(ms).toISOString().replace(/\.\d+Z$/, "Z") : "");
+export function testoHandoff(s, giuDaMs) {
+  const righe = [`# ${titolo(s)}`, "",
+    `- Macchina: ${s.macchina ?? s.host ?? "?"} (non risponde)`,
+    `- Giù da: ${ora8601(giuDaMs)}`,
+    `- Progetto: ${s.progetto || "nessuno"}`,
+    `- Cartella: ${s.cartella || "?"}`,
+    `- Sessione: ${s.sessionId ?? ""} (${s.id ?? ""})`,
+    `- Ultimo messaggio: ${s.interazione || s.ultimo || "?"}`,
+    `- Stato all'ultima lettura: ${s.stato ?? "?"}${s.aspetta ? ", ti aspettava" : ""}`];
+  if (s.azione) righe.push(`- Ultima azione: ${s.azione}`);
+  righe.push("", "## Ultima risposta di Claude", "", String(s.risposta || s.coda || "(nessun testo letto)").trim());
+  righe.push("", "## Come riprenderla", "",
+    "La conversazione intera è sul disco di quella macchina: quando torna, la sessione riprende da sola.",
+    "Per andare avanti subito altrove: \"Riprendi su…\" nel menu della riga, che fa nascere su un'altra macchina una sessione nuova con questo handoff.");
+  return righe.join("\n") + "\n";
+}
+
+// Il prompt della sessione nuova di "Riprendi su…": con Arturo parte da /inizio del progetto, e il resto
+// della riga è il compito; senza, il solo testo. Sta sotto PROMPT_RIPRESA_MAX caratteri: il prompt viaggia
+// come argomento (base64 dentro hc exec), e su Windows la riga di comando ha un tetto.
+export const PROMPT_RIPRESA_MAX = 3500;
+export function promptRipresa(s, testo, conArturo) {
+  const dove = s.macchina ?? s.host ?? "un'altra macchina";
+  const testa = `Riprendi il lavoro della sessione "${titolo(s)}", rimasta su ${dove} che non risponde. Quello che Volta ha letto per ultimo:`;
+  const inizio = conArturo && s.progetto ? `/inizio ${s.progetto} -- ` : "";
+  const corpo = String(testo ?? "").replace(/\s+/g, " ").trim();
+  const resto = PROMPT_RIPRESA_MAX - inizio.length - testa.length - 2;
+  return `${inizio}${testa} ${corpo.length > resto ? `${corpo.slice(0, Math.max(0, resto - 1))}…` : corpo}`;
+}
+
 // I gruppi: [{ chiave, titolo, nota?, sessioni }]. L'ordine è quello dell'ultima interazione (campo
 // "ultimo"): dentro ogni gruppo la sessione toccata per ultima sta in cima, e viene per primo il gruppo
 // che contiene la più recente. Lo stato non sposta le righe: lo dicono pallino e frase. A pari tempo
 // l'ordine del file per le macchine (questa per prima) e l'alfabeto per i progetti; la macchina che
 // non risponde porta una nota.
 const recente = (g) => Math.max(0, ...g.sessioni.map(tempo));
-export function gruppi(dati, modo = "macchina") {
+export function gruppi(dati, modo = "macchina", ora = Date.now()) {
   const righe = [...(dati?.sessioni ?? [])].sort((a, b) => tempo(b) - tempo(a) || titolo(a).localeCompare(titolo(b)));
   const per = new Map();
   const metti = (chiave, tit, s) => {
@@ -255,7 +303,12 @@ export function gruppi(dati, modo = "macchina") {
   const out = [];
   for (const m of dati?.macchine ?? []) {
     const g = per.get(m.host);
-    if (m.irraggiungibile) g.nota = g.sessioni.length ? "Non risponde: mostro l'ultima lettura" : "Non risponde";
+    // giù da DIMENTICA_MS: le schede le ha tolte Volta, gli handoff ci sono, il gruppo si piega in una riga
+    if (m.irraggiungibile && dimenticata(dati?.giuDa, m.host, ora)) {
+      g.raccolta = true;
+      const q = daQuanto(new Date(dati.giuDa[m.host]).toISOString(), ora);
+      g.nota = `Non risponde${q ? ` ${q}` : ""}: ${g.sessioni.length === 1 ? "una sessione salvata" : `${g.sessioni.length} sessioni salvate`}, da riprendere su un'altra macchina`;
+    } else if (m.irraggiungibile) g.nota = g.sessioni.length ? "Non risponde: mostro l'ultima lettura" : "Non risponde";
     else if (m.nascita?.rotta === true) g.nota = "Non fa partire sessioni nuove";
     if (g.sessioni.length || g.nota) out.push(g);
     per.delete(m.host);
@@ -554,6 +607,8 @@ export function congediOrfani(dati, congedi = {}, ora = Date.now(), conScheda = 
 // ne sono altre e sono due o meno.
 export const inAttesa = (s) => fase(s) === "attesa";
 export function mostrate(g, aperto) {
+  // il gruppo di una macchina giù da DIMENTICA_MS si piega tutto (giuDa, più sotto)
+  if (g.raccolta) return aperto ? g.sessioni : [];
   const vive = g.sessioni.filter((s) => !inAttesa(s));
   const ferme = g.sessioni.length - vive.length;
   return (!vive.length && ferme <= 2) || aperto ? g.sessioni : vive;
@@ -810,7 +865,10 @@ export function azioni(s) {
 // ⌘W) e i gesti di "Altro", senza Ferma: qui la ferma Chiudi. Un'interattiva non ha un lavoro in
 // background da fermare: resta senza Chiudi. Una riga vecchia non ha menu.
 export function menu(s) {
-  if (!s || s.vecchia) return [];
+  // una sessione di una macchina che non risponde: solo Riprendi su… (14/11/2026), una sessione nuova su
+  // un'altra macchina dall'ultima lettura (promptRipresa); la conversazione vera resta là
+  if (s?.vecchia) return s.tipo === "background" && !chiusa(s) ? [{ verbo: "riprendi", testo: "Riprendi su…" }] : [];
+  if (!s) return [];
   const out = [{ verbo: "apri", testo: "Apri" }, { verbo: "duplica", testo: "Duplica" }, { verbo: "fork", testo: "Fork" },
     { verbo: "progetto", testo: "Sposta in un progetto…" }];
   // Sposta su… (12/11/2026): la stessa conversazione su un'altra macchina, col popup di sposta.js. Solo in
@@ -824,7 +882,7 @@ export function menu(s) {
 }
 
 // I primi due gruppi del menu (copiare e spostare, nome e contesto); il resto va nel terzo, chiudere.
-export const GRUPPI_MENU = [["apri", "duplica", "fork", "progetto", "sposta"], ["rinomina", "contesto"]];
+export const GRUPPI_MENU = [["apri", "duplica", "fork", "progetto", "sposta", "riprendi"], ["rinomina", "contesto"]];
 
 // La X della riga (Federico, 12/11/2026: "la X per chiudere e innescare il processo di fine"): su una
 // sessione in background viva è Chiudi con /fine, con la conferma; su una chiusa o in errore è Elimina.
@@ -837,7 +895,7 @@ export function xRiga(s) {
 }
 
 // I gesti che stanno solo nel menu: lavorano sulla riga, senza aprire il riquadro di "Altro".
-export const SOLO_MENU = new Set(["apri", "chiudi", "duplica", "fork", "rinomina", "progetto", "sposta", "contesto"]);
+export const SOLO_MENU = new Set(["apri", "chiudi", "duplica", "fork", "rinomina", "progetto", "sposta", "contesto", "riprendi"]);
 
 // Le voci del menu che aprono il dialogo, e che cosa cambiano.
 export const CAMBIA = { rinomina: "nome", progetto: "progetto" };

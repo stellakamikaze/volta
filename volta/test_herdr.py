@@ -563,6 +563,13 @@ HZ127 la testata dice il progetto della sessione in primo piano (14/11/2026, Fed
      della sessione davanti anche se la scheda sta ancora in "Senza progetto", e lo spazio quando la scheda
      non mostra una sessione o la sessione non ha progetto; testata.js lo usa, non per le schede di
      un'altra macchina.
+HZ128 le macchine che non rispondono (14/11/2026, Federico: "deve dimenticarle automaticamente, salvando però
+     un handoff di quelle sessioni offline"): giuDa tiene l'ora della prima caduta e riparte a ogni caduta;
+     dopo DIMENTICA_MS (10 minuti) gruppi() piega il gruppo della macchina con la nota "N sessioni salvate",
+     mostrate() lo nasconde finché non lo apri; testoHandoff scrive l'ultima lettura con la riga "Giù da";
+     promptRipresa parte da /inizio del progetto solo con Arturo e sta sotto PROMPT_RIPRESA_MAX; il menu di
+     una riga vecchia ha solo "Riprendi su…"; instrada() legge volta-riprendi-<chiave>-<macchina>; volta.js
+     salva gli handoff a ogni lettura e riprende con riprendiSu.
 """
 from __future__ import annotations
 
@@ -578,7 +585,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ125", "HZ126", "HZ127")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ125", "HZ126", "HZ127", "HZ128")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -3834,8 +3841,8 @@ def hz54(repo: Path, casa: Path) -> str | None:
     voci = {"lavora": [*primi, "sposta", "rinomina", "chiudi", "logs"], "ferma": [*primi, "sposta", "rinomina", "chiudi", "logs"],
             "errore": [*primi, "sposta", "rinomina", "logs", "respawn", "rm!"], "interattiva": [*primi, "rinomina"],
             "conProgetto": [*primi, "sposta", "rinomina", "contesto", "chiudi", "logs"],
-            "vecchia": [], "niente": [], "testi": ["Apri", "Duplica", "Fork", "Sposta in un progetto…", "Sposta su…", "Rinomina…", "Anteprima", "Elimina"],
-            "solo": ["apri", "chiudi", "contesto", "duplica", "fork", "progetto", "rinomina", "sposta"], "fork": ["Rifare il deck (fork)", 60],
+            "vecchia": ["riprendi"], "niente": [], "testi": ["Apri", "Duplica", "Fork", "Sposta in un progetto…", "Sposta su…", "Rinomina…", "Anteprima", "Elimina"],
+            "solo": ["apri", "chiudi", "contesto", "duplica", "fork", "progetto", "rinomina", "riprendi", "sposta"], "fork": ["Rifare il deck (fork)", 60],
             "x": ["chiudi!", "rm!", None, None]}
     for k, v in voci.items():
         if d.get(k) != v:
@@ -8826,6 +8833,95 @@ def hz123(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_GIU = r"""
+import * as n from "./sessioni.mjs";
+import { instrada } from "./comandi.mjs";
+import { conArturo, nomeFile } from "./dati.mjs";
+const ora = Date.parse("2026-11-14T20:00:00Z");
+const s = { id: "d0a9ddff", sessionId: "d0a9ddff-lungo", host: "torre", macchina: "Torre", tipo: "background", stato: "aspetta",
+  vecchia: true, progetto: "prova-volta", cartella: "/x/prova", titolo: "Passo 5 del piano", interazione: "2026-11-14T18:00:00Z",
+  risposta: "Ho finito il passo 4. ".repeat(200), azione: "Bash: lancia il banco" };
+const macchine = [{ host: "qui", macchina: "Studio", questa: true }, { host: "torre", macchina: "Torre", irraggiungibile: "non risponde" }];
+const g1 = n.giuDa({}, macchine, ora - 11 * 60000);
+const g2 = n.giuDa(g1, macchine, ora);
+const dati = { macchine, sessioni: [s, { ...s, id: "a1", sessionId: "a1-lungo", vecchia: false, host: "qui", macchina: "Studio", stato: "lavora" }], giuDa: g2 };
+const gr = n.gruppi(dati, "macchina", ora);
+const torre = gr.find((g) => g.chiave === "torre");
+const presto = n.gruppi({ ...dati, giuDa: n.giuDa({}, macchine, ora - 5 * 60000) }, "macchina", ora).find((g) => g.chiave === "torre");
+const testo = n.testoHandoff(s, g2.torre);
+const lungo = n.promptRipresa(s, testo, true);
+console.log(JSON.stringify({
+  g1, g2, tornata: n.giuDa(g2, [{ host: "torre", macchina: "Torre" }], ora), soglia: n.DIMENTICA_MS,
+  dim: [n.dimenticata(g2, "torre", ora), n.dimenticata(g2, "torre", g2.torre + n.DIMENTICA_MS - 1), n.dimenticata({}, "torre", ora)],
+  raccolta: Boolean(torre?.raccolta), nota: torre?.nota ?? "", presto: Boolean(presto?.raccolta), prestoNota: presto?.nota ?? "",
+  chiuso: n.mostrate(torre, false).length, aperto: n.mostrate(torre, true).length,
+  testo, lungo: lungo.length, max: n.PROMPT_RIPRESA_MAX, conA: lungo.slice(0, 40), senzaA: n.promptRipresa(s, "breve", false),
+  senzaProgetto: n.promptRipresa({ ...s, progetto: null }, "breve", true).slice(0, 12),
+  menu: n.menu(s).map((v) => v.verbo), menuChiusa: n.menu({ ...s, chiusa: true }).map((v) => v.verbo),
+  cmd: instrada("volta-riprendi-torre:d0a9ddff-studio"),
+  arturo: [conArturo({ arturo: ["python3", "/x/bin/arturo"] }), conArturo({ arturo: ["python", "C:/x/bin/arturo.cmd"] }), conArturo({ arturo: ["python3", "/x/volta_sonda.py"] }), conArturo(null)],
+  file: [nomeFile("Mac mini/ufficio"), nomeFile("")],
+}));
+process.exit(0);
+"""
+
+
+def hz128(repo: Path, casa: Path) -> str | None:
+    """Macchine che non rispondono: giù da, gruppo piegato, handoff, Riprendi su…"""
+    mod = repo / "shared/volta/mods/arturo"
+    vj = (mod / "volta.js").read_text(encoding="utf-8")
+    for pezzo, perche in (("      this.salvaHandoff();\n", "la lettura non salva gli handoff delle macchine giù"),
+                          ("const giu = giuDa(this.giu, this.dati.macchine, Date.now());", "la lettura non tiene l'ora della caduta"),
+                          ("r = await riprendiSu(macchina, prompt, s.progetto ?? null,", "Riprendi su… non fa nascere la sessione nuova"),
+                          ('if (verbo === "riprendi") return apriSposta(perSposta(s), "riprendi");', "il menu non apre il popup di Riprendi su…"),
+                          ("if (prima && prima.includes(", "un handoff della stessa caduta si riscrive a ogni lettura")):
+        if pezzo not in vj:
+            return f"volta.js: {perche}"
+    if "run(this.riprendi ? comandoRiprendi(m.host, this.s) : comandoSposta(m.host, this.s));" not in (mod / "sposta.js").read_text(encoding="utf-8"):
+        return "sposta.js: il popup in modo riprendi manda il comando di Sposta"
+    if 'else if (c === "volta-riprendi") this.volta.riprendiId(arg.macchina, arg.id, cx);' not in (mod / "barra.js").read_text(encoding="utf-8"):
+        return "barra.js non porta volta-riprendi a riprendiId"
+    node = shutil.which("node")
+    if not node:
+        return None
+    m = casa / "mod"
+    m.mkdir()
+    mod_dati(repo, m, (mod / "dati.js").read_text(encoding="utf-8"))
+    shutil.copyfile(mod / "comandi.js", m / "comandi.mjs")
+    (m / "prova.mjs").write_text(PROVA_GIU, encoding="utf-8")
+    e = {**os.environ, "HZ_APP": str(casa / "app"), "HZ_CASA": str(casa / "casa"), "HZ_SHARED": "{}", "HZ_HERDR": "{}", "HZ_EXEC": "{}"}
+    r = subprocess.run([node, str(m / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=60, env=e)
+    if r.returncode != 0:
+        return f"i moduli non girano: {(r.stderr or r.stdout).strip()[-200:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    t0 = 1794686400000 - 11 * 60000
+    if d["g1"] != {"torre": t0} or d["g2"] != {"torre": t0} or d["tornata"] != {}:
+        return f"giuDa non tiene la prima caduta, o non riparte quando la macchina torna: {d['g1']} {d['g2']} {d['tornata']}"
+    if d["soglia"] != 600000 or d["dim"] != [True, False, False]:
+        return f"la soglia di dieci minuti non vale: {d['soglia']} {d['dim']}"
+    if not d["raccolta"] or "una sessione salvata" not in d["nota"] or "da 11 min" not in d["nota"]:
+        return f"il gruppo di una macchina giù da dieci minuti non si piega, o la nota non dice da quanto e quante: {d['nota']!r}"
+    if d["presto"] or "mostro l'ultima lettura" not in d["prestoNota"]:
+        return f"il gruppo si piega prima dei dieci minuti: {d['prestoNota']!r}"
+    if d["chiuso"] != 0 or d["aperto"] != 1:
+        return f"il gruppo piegato mostra le righe, o aperto non le mostra: {d['chiuso']} {d['aperto']}"
+    for pezzo in ("# Passo 5 del piano", "- Macchina: Torre (non risponde)", "- Giù da: 2026-11-14T19:49:00Z", "- Progetto: prova-volta",
+                  "- Cartella: /x/prova", "- Ultima azione: Bash: lancia il banco", "## Ultima risposta di Claude", "Ho finito il passo 4."):
+        if pezzo not in d["testo"]:
+            return f"l'handoff non ha {pezzo!r}"
+    if d["lungo"] > d["max"] or d["max"] > 4000 or not d["conA"].startswith("/inizio prova-volta -- Riprendi"):
+        return f"il prompt di ripresa sfora il tetto o non parte da /inizio del progetto: {d['lungo']} {d['conA']!r}"
+    if d["senzaA"].startswith("/inizio") or "breve" not in d["senzaA"] or d["senzaProgetto"].startswith("/inizio"):
+        return f"senza Arturo o senza progetto il prompt parte da /inizio: {d['senzaA'][:60]!r}"
+    if d["menu"] != ["riprendi"] or d["menuChiusa"] != []:
+        return f"il menu di una riga vecchia non è solo Riprendi su…: {d['menu']} {d['menuChiusa']}"
+    if d["cmd"] != {"verbo": "volta-riprendi", "arg": {"macchina": "studio", "id": "torre:d0a9ddff"}, "lungo": False}:
+        return f"instrada() non legge volta-riprendi: {d['cmd']}"
+    if d["arturo"] != [True, True, False, False] or d["file"] != ["Mac-mini-ufficio", "senza-nome"]:
+        return f"conArturo o nomeFile sbagliano: {d['arturo']} {d['file']}"
+    return None
+
+
 PROVA_STACCO = r"""
 import { daStaccare, STACCA_DOPO_MS } from "./sessioni.mjs";
 import { staccaAggancio, impostaDormi } from "./dati.mjs";
@@ -9472,7 +9568,7 @@ def hz122(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127}
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -9517,6 +9613,13 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ('HZ128', 'shared/volta/mods/arturo/sessioni.js', 'out[m.host] = Number(prima?.[m.host]) || ora;', 'out[m.host] = ora;'),
+    ('HZ128', 'shared/volta/mods/arturo/sessioni.js', 'export const DIMENTICA_MS = 10 * 60000;', 'export const DIMENTICA_MS = 60 * 60000;'),
+    ('HZ128', 'shared/volta/mods/arturo/sessioni.js', '  if (g.raccolta) return aperto ? g.sessioni : [];\n', ''),
+    ('HZ128', 'shared/volta/mods/arturo/sessioni.js', 'const inizio = conArturo && s.progetto ?', 'const inizio = s.progetto ?'),
+    ('HZ128', 'shared/volta/mods/arturo/sessioni.js', 'corpo.length > resto ?', 'false ?'),
+    ('HZ128', 'shared/volta/mods/arturo/sessioni.js', '`- Giù da: ${ora8601(giuDaMs)}`,', '`- Giù da: adesso`,'),
+    ('HZ128', 'shared/volta/mods/arturo/volta.js', '      this.salvaHandoff();\n', ''),
     ('HZ122', 'shared/volta/mods/arturo/volta.js', '    if (this.faccio[chiave(s)] === "sposta") return this.avvisa(s, `La sposto su ', '    if (false) return this.avvisa(s, `La sposto su '),
     ('HZ122', 'shared/volta/mods/arturo/volta.js', 'this.veglio[chiave(s)] || this.faccio[chiave(s)] === "sposta") return;\n    registra("riaggancio"', 'this.veglio[chiave(s)]) return;\n    registra("riaggancio"'),
     ('HZ122', 'shared/volta/mods/arturo/volta.js', '|| this.apro[k] || this.veglio[k] || this.sposto[k]) continue;', ') continue;'),
@@ -10280,7 +10383,7 @@ VELENI = [
     ('HZ54', 'shared/volta/mods/arturo/sessioni.js', 'if (s.tipo === "background" && !chiusa(s) && s.stato !== "errore") out.push({ verbo: "chiudi", testo: "Chiudi con /fine" });', 'out.push({ verbo: "chiudi", testo: "Chiudi con /fine" });'),
     ('HZ54', 'shared/volta/mods/arturo/sessioni.js', '  if (rm) return { ...rm, aiuto: "Elimina la sessione" };\n', ''),
     ('HZ54', 'shared/volta/mods/arturo/sessioni.js', '  if (s.progetto) out.push({ verbo: "contesto", testo: "Contesto del progetto" });\n', ''),
-    ('HZ54', 'shared/volta/mods/arturo/sessioni.js', 'if (!s || s.vecchia) return [];\n  const out = [{ verbo: "apri"', 'if (!s) return [];\n  const out = [{ verbo: "apri"'),
+    ('HZ54', 'shared/volta/mods/arturo/sessioni.js', '  if (s?.vecchia) return s.tipo === "background" && !chiusa(s) ? [{ verbo: "riprendi", testo: "Riprendi su…" }] : [];\n', ''),
     ('HZ54', 'shared/volta/mods/arturo/sessioni.js', 'return out.concat(azioni(s).filter((a) => a.verbo !== "stop"));', 'return out.concat(azioni(s));'),
     ('HZ54', 'shared/volta/mods/arturo/sessioni.js', '.slice(0, 53).trim()} (fork)`', '.slice(0, 53).trim()} (copia)`'),
     ('HZ54', 'shared/volta/mods/arturo/sessioni.js', '`${titolo(s).slice(0, 53).trim()} (fork)`', '`${titolo(s)} (fork)`'),

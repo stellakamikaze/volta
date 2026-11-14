@@ -4,7 +4,7 @@ use crate::{
     mirror::Document,
 };
 use serde_json::json;
-use std::{sync::mpsc, time::Duration};
+use std::{sync::mpsc, time::{Duration, Instant}};
 
 #[derive(Default)]
 pub struct Slot {
@@ -19,6 +19,10 @@ pub struct Slot {
     pub blocked: bool,
     pub error: Option<String>,
     pub notified_error: Option<String>,
+    /// Volta: since when the machine has not answered (the first drop of this outage). None while connected.
+    giu_da: Option<Instant>,
+    /// Volta: this outage already took the machine's spaces out of this window (da_dimenticare).
+    pub dimenticata: bool,
 }
 
 impl Slot {
@@ -43,9 +47,30 @@ impl Slot {
             self.available = false;
             self.error = reason;
         }
+        if connected {
+            self.giu_da = None;
+            self.dimenticata = false;
+        } else if self.giu_da.is_none() {
+            self.giu_da = Some(Instant::now());
+        }
         self.connected = connected;
         self.connected_since = since;
     }
+
+    /// Volta (14/11/2026, Federico: a tab on a machine that is off cannot be closed): the machine has not
+    /// answered for at least `dopo`, and this outage has not forgotten its spaces yet. The window then
+    /// takes them out locally, without touching the machine; they come back with the next read when
+    /// it answers again (connection(true) clears both fields).
+    pub fn da_dimenticare(&self, ora: Instant, dopo: Duration) -> bool {
+        !self.connected && !self.dimenticata && self.giu_da.is_some_and(|t| ora.saturating_duration_since(t) >= dopo)
+    }
+}
+
+/// Volta: how long a machine stays silent before the window forgets its spaces. 10 minutes (Federico,
+/// 14/11/2026); VOLTA_DIMENTICA_SECONDI changes it for tests.
+pub fn dimentica_dopo() -> Duration {
+    std::env::var("VOLTA_DIMENTICA_SECONDI").ok().and_then(|s| s.trim().parse::<u64>().ok())
+        .map(Duration::from_secs).unwrap_or(Duration::from_secs(600))
 }
 
 pub struct Work {
@@ -113,6 +138,26 @@ pub fn round_timeout(core: &Core, work: Work, timeout: Duration) -> (String, Out
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_silent_machine_is_forgotten_once_per_outage_and_cleared_on_return() {
+        let dieci = Duration::from_secs(600);
+        let mut slot = Slot::default();
+        slot.connection(true, Some(1), None);
+        assert!(!slot.da_dimenticare(Instant::now() + Duration::from_secs(3600), dieci), "a connected machine is never forgotten");
+        slot.connection(false, Some(1), Some("cannot reach".into()));
+        let caduta = Instant::now();
+        assert!(!slot.da_dimenticare(caduta + Duration::from_secs(599), dieci), "forgotten before ten minutes");
+        // a later poll while still down keeps the first drop
+        slot.connection(false, Some(1), Some("cannot reach".into()));
+        assert!(slot.da_dimenticare(caduta + Duration::from_secs(601), dieci), "not forgotten after ten minutes down");
+        slot.dimenticata = true;
+        assert!(!slot.da_dimenticare(caduta + Duration::from_secs(3600), dieci), "forgotten twice in one outage");
+        slot.connection(true, Some(2), None);
+        assert!(!slot.dimenticata && slot.dirty, "the return does not clear the outage or ask for a read");
+        slot.connection(false, Some(2), Some("cannot reach".into()));
+        assert!(!slot.da_dimenticare(Instant::now() + Duration::from_secs(10), dieci), "a new outage starts from its own drop");
+    }
 
     #[test]
     fn layout_loading_ends_on_read_failure_and_restarts_on_reconnect() {

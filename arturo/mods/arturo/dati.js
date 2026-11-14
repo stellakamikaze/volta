@@ -596,6 +596,29 @@ export function stacca(s) {
   return l.length;
 }
 
+// Gli handoff delle macchine che non rispondono (salvaHandoff di volta.js): ~/.cache/volta-handoff per la
+// finestra vera, <appHome>/cache/volta-handoff per una copia di prova. Fuori da cacheVolta(): un file
+// nuovo lì fa rileggere l'elenco. giu.json tiene l'ora della caduta di ogni macchina fra una ricarica
+// del mod e l'altra. writeTextFile vuole la cartella: la crea il Python di arturo.json.
+export const cartellaHandoff = () => cacheVolta("volta-handoff");
+export const nomeFile = (x) => String(x ?? "").replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "") || "senza-nome";
+export async function creaCartella(cartella, py) {
+  try { await exec(py ?? (await config()).arturo[0], ["-c", "import os,sys; os.makedirs(sys.argv[1], exist_ok=True)", cartella], { timeout: 15000 }); }
+  catch (e) { registra("cartella", { esito: "errore", errore: String(e?.message ?? e).slice(0, 120) }); }
+}
+export async function leggiGiu() {
+  try { const d = JSON.parse((await readTextFile(`${cartellaHandoff()}/giu.json`)) ?? "{}"); return d && typeof d === "object" ? d : {}; }
+  catch { return {}; }
+}
+export async function scriviGiu(giu, py) {
+  const file = `${cartellaHandoff()}/giu.json`;
+  try {
+    await creaCartella(cartellaHandoff(), py);
+    const prima = await readTextFile(file).catch(() => null);
+    await writeTextFile(file, JSON.stringify(giu), prima ?? null);
+  } catch { /* un'altra finestra l'ha scritto nel frattempo: vale il giro dopo */ }
+}
+
 // Stacca l'aggancio di una scheda ferma e lascia la scheda (F3.2 di #5587, daStaccare di sessioni.js):
 // Ctrl+Z, che claude attach legge come "torna alla shell". La sessione continua, la bozza resta, e
 // all'uscita claude attach spegne mouse, schermo alternativo e tastiera kitty. Un segnale invece (TERM,
@@ -880,6 +903,13 @@ export const nomeMacchina = (m) => nomeMacchinaDi(m, shared("arturo.volta.macchi
 // sessione (#5291): stessa strada e stesse attese, coi verbi duplica e fork della sonda. Torna { ok } o
 // { errore }; l'errore di una copia lo mostra la riga di Volta, ogni errore di una nascita un avviso
 // (chi chiama non guarda l'esito: il clic nella barra, Lavoraci, i comandi).
+// Riprendi su… (14/11/2026): una sessione nuova su `macchina` col prompt dell'handoff (promptRipresa di
+// sessioni.js), nella cartella del progetto se c'è. Torna { ok, id } o { errore }, come nasciSu.
+export const riprendiSu = (macchina, prompt, progetto, nome) => nasciSu(macchina, prompt, progetto, nome);
+// Arturo c'è se arturo.json nomina la sua CLI: allora la ripresa parte da /inizio del progetto (F5: senza
+// Arturo Volta funziona, e il prompt è il solo testo).
+export const conArturo = (c) => (c?.arturo ?? []).some((a) => /(^|[\\/])arturo(\.cmd|\.exe)?$/.test(String(a)));
+
 async function nasciSu(macchina, prompt, progetto, nomeScheda = null, copia = null) {
   const dico = (titolo, errore, level = "error") => {
     if (!copia) notify({ title: titolo, body: errore, level });
