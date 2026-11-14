@@ -1049,6 +1049,21 @@ def nascita(s):
         return ""
 
 
+def cartella_viva(c):
+    """La cartella in cui aprire la scheda di una sessione di questa macchina: la sua, oppure, se non c'è più
+    (un worktree tolto), la madre più vicina che c'è. Herdr non apre una scheda in una cartella che manca,
+    e il clic restava su "La apro…" senza dire niente (#5669, 14/11/2026). Fino alla radice: la casa."""
+    if not isinstance(c, str) or not c:
+        return None
+    p = c
+    while not os.path.isdir(p):
+        q = os.path.dirname(p)
+        if q == p:
+            return os.path.expanduser("~")
+        p = q
+    return p
+
+
 def righe(voci):
     """Da raccogli() all'elenco piatto: una riga per sessione."""
     out = []
@@ -1075,6 +1090,8 @@ def righe(voci):
                 # la scheda di Herdr che la ospita, se è partita lì dentro: il clic la porta davanti
                 "terminale": ospite if isinstance(ospite, str) and re.fullmatch(r"t[0-9a-z]{1,12}", ospite) else None,
                 "cartella": s.get("cwd"), "ultimo": s.get("ultimo") or nascita(s),
+                # dove si apre la scheda (cartella_viva): solo qui, la cartella di un'altra macchina non si guarda
+                "cartellaViva": cartella_viva(s.get("cwd")) if v["questa"] else None,
                 "risposta": (s.get("risposta") or "")[:420], "azione": s.get("azione") or "",
                 # le fasi di Volta (#5366): ultimo messaggio vero, fine dell'ultimo testo, chi ha parlato
                 "interazione": s.get("interazione") or "", "coda": (s.get("coda") or "")[-300:],
