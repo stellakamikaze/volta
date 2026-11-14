@@ -863,9 +863,16 @@ export function nuoveInAttesa(prima, dopo) {
 
 // Lo stato di ogni sessione per id corto, per le parti che agganciano una sessione in background in
 // una scheda: lì Herdr non ha lo stato del terminale, e lo prendono da qui (shared arturo.volta.stati).
+// Lo stesso id su due macchine (una sessione spostata, #5577): resta la copia che non è ferma, come in
+// unaPerConversazione; prima vinceva l'ultima dell'elenco, e la scheda mostrava ferma la copia viva.
 export function statiCorti(dati) {
+  /** @type {Record<string, { stato: string, host: string }>} */
   const out = {};
-  for (const s of dati?.sessioni ?? []) if (s.id && !s.vecchia) out[s.id] = { stato: s.stato, host: s.host };
+  for (const s of dati?.sessioni ?? []) {
+    if (!s.id || s.vecchia) continue;
+    if (out[s.id] && out[s.id].stato !== "ferma" && s.stato === "ferma") continue;
+    out[s.id] = { stato: s.stato, host: s.host };
+  }
   return out;
 }
 
