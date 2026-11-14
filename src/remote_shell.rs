@@ -6,7 +6,13 @@ pub fn check(commands: &[String]) -> Vec<String> {
 }
 
 pub fn launch(command: Vec<String>) -> Vec<String> {
-    in_shell("\"$@\"; exec \"$0\" -li", "command $argv[2..]; exec $argv[1] -li", "\"$@\"; exec \"${SHELL:-sh}\" -i", command)
+    let reset = crate::window::RESET_INPUT_MODES;
+    in_shell(
+        &format!("\"$@\"; {reset}; exec \"$0\" -li"),
+        &format!("command $argv[2..]; {reset}; exec $argv[1] -li"),
+        &format!("\"$@\"; {reset}; exec \"${{SHELL:-sh}}\" -i"),
+        command,
+    )
 }
 
 /// Select the shell there, not the viewer's shell. The core may have started

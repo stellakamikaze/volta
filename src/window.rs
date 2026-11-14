@@ -108,15 +108,23 @@ pub fn shell() -> String {
     std::env::var("SHELL").unwrap_or_else(|_| "/bin/sh".into())
 }
 
+/// Turns off the input modes a program can leave on when it dies without its
+/// own cleanup (an ssh link that drops under `claude attach`, a crash): mouse
+/// reporting (1000/1002/1003, SGR 1006, urxvt 1015), focus events (1004),
+/// bracketed paste (2004) and the kitty keyboard flags. Without it the shell
+/// that stays in the terminal receives every mouse move as typed text
+/// ("35;16;1M"). The shell turns back on what it uses at its next prompt.
+pub(crate) const RESET_INPUT_MODES: &str = "printf '\\033[?1000l\\033[?1002l\\033[?1003l\\033[?1006l\\033[?1015l\\033[?1004l\\033[?2004l\\033[<u'";
+
 fn unix_agent_argv(sh: String, cmd: Vec<String>, login: bool) -> Vec<String> {
     let fish = std::path::Path::new(&sh).file_name().and_then(|s| s.to_str()) == Some("fish");
     let script = match (fish, login) {
-        (true, true) => "command $argv[2..]; exec $argv[1] -li",
-        (true, false) => "command $argv[2..]; exec $argv[1] -i",
-        (false, true) => "\"$@\"; exec \"$0\" -li",
-        (false, false) => "\"$@\"; exec \"$0\" -i",
+        (true, true) => format!("command $argv[2..]; {RESET_INPUT_MODES}; exec $argv[1] -li"),
+        (true, false) => format!("command $argv[2..]; {RESET_INPUT_MODES}; exec $argv[1] -i"),
+        (false, true) => format!("\"$@\"; {RESET_INPUT_MODES}; exec \"$0\" -li"),
+        (false, false) => format!("\"$@\"; {RESET_INPUT_MODES}; exec \"$0\" -i"),
     };
-    let mut run = vec![sh.clone(), if login { "-lic" } else { "-ic" }.into(), script.into(), sh];
+    let mut run = vec![sh.clone(), if login { "-lic" } else { "-ic" }.into(), script, sh];
     run.extend(cmd);
     run
 }
@@ -5451,11 +5459,12 @@ mod tests {
                 assert_eq!(run[1], if login { "-lic" } else { "-ic" });
                 assert_eq!(run[3], sh);
                 assert_eq!(run[4..], cmd);
+                let reset = super::RESET_INPUT_MODES;
                 let expected = match (sh.ends_with("/fish"), login) {
-                    (true, true) => "command $argv[2..]; exec $argv[1] -li",
-                    (true, false) => "command $argv[2..]; exec $argv[1] -i",
-                    (false, true) => "\"$@\"; exec \"$0\" -li",
-                    (false, false) => "\"$@\"; exec \"$0\" -i",
+                    (true, true) => format!("command $argv[2..]; {reset}; exec $argv[1] -li"),
+                    (true, false) => format!("command $argv[2..]; {reset}; exec $argv[1] -i"),
+                    (false, true) => format!("\"$@\"; {reset}; exec \"$0\" -li"),
+                    (false, false) => format!("\"$@\"; {reset}; exec \"$0\" -i"),
                 };
                 assert_eq!(run[2], expected);
             }
