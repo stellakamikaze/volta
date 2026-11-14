@@ -603,7 +603,7 @@ export function stacca(s) {
 // Il tasto parte solo se in primo piano gira davvero l'aggancio di `s` (anche dentro ssh): mai dentro
 // un altro programma, a cui Ctrl+Z sospenderebbe il lavoro. Su Windows il primo piano resta pwsh:
 // lì decide lo schermo, come in nuda(). Torna { ok }, { gia } se la scheda ha già la shell, o { errore }.
-const STACCO_ATTESA = 1500;
+const STACCO_ATTESA = 500, STACCO_MAX_MS = 8000;
 export async function staccaAggancio(indirizzo, s) {
   let d;
   try {
@@ -624,8 +624,13 @@ export async function staccaAggancio(indirizzo, s) {
   }
   const k = await hc(["keys", indirizzo, "ctrl+z"]);
   if (k.code !== 0) return { errore: "il tasto non arriva alla scheda" };
-  await pausa(STACCO_ATTESA);
-  return (await nuda(indirizzo)) ? { ok: true } : { errore: "claude attach non si è staccato" };
+  // la shell torna in circa un secondo con un aggancio fresco, ma alla prova vera del 14/11 (sessione
+  // ferma da 45 minuti) non era tornata dopo 1,5 s: si guarda più volte, fino a STACCO_MAX_MS
+  for (let t = 0; t < STACCO_MAX_MS; t += STACCO_ATTESA) {
+    await pausa(STACCO_ATTESA);
+    if (await nuda(indirizzo)) return { ok: true };
+  }
+  return { errore: "claude attach non si è staccato" };
 }
 
 // I terminali che chiude Volta stessa (Stacca, Sposta, Cambia progetto, Chiudi del menu): la guardia del

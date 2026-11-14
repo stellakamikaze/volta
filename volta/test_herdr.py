@@ -8738,7 +8738,7 @@ const visti = new Set(Object.keys(schede).filter((k) => k !== "t6"));
 const scelte = daStaccare(schede, sessioni, ora, { davanti: "t5", visti, no: new Set(["t10"]) }).map((x) => x.indirizzo);
 const s = bg("a1", "qui", 50), sr = bg("b1", "studio", 90, { attach: ["ssh", "-t", "studio", "/x/claude", "attach", "b1"] });
 const esiti = {};
-for (const [t, x] of [["fg", s], ["altro", s], ["gia", s], ["resta", s], ["ssh", sr]]) {
+for (const [t, x] of [["fg", s], ["altro", s], ["gia", s], ["resta", s], ["ssh", sr], ["lento", s]]) {
   const prima = inviati.length;
   esiti[t] = { r: await staccaAggancio(t, x), tasti: inviati.slice(prima).filter((a) => a[0] === "keys") };
 }
@@ -8772,6 +8772,8 @@ def hz118(repo: Path, casa: Path) -> str | None:
     aggancio = {"pid": 11, "argv": ["claude", "attach", "a1"]}
     letture = {"fg": [vivo(aggancio), vivo(shell)], "altro": [vivo({"pid": 11, "argv": ["vim", "note.md"]})], "gia": [vivo(shell)],
                "resta": [vivo(aggancio), vivo(aggancio)],
+               # la shell torna solo alla quarta lettura (la prova vera del 14/11: oltre 1,5 s)
+               "lento": [vivo(aggancio), vivo(aggancio), vivo(aggancio), vivo(aggancio), vivo(shell)],
                "ssh": [vivo({"pid": 12, "argv": ["ssh", "-t", "-o", "ConnectTimeout=10", "studio", "/x/claude", "attach", "b1"]}), vivo(shell)]}
     e = {**os.environ, "HZ_APP": str(app), "HZ_CASA": str(casa / "casa"), "HZ_SHARED": "{}", "HZ_HERDR": "{}", "HZ_EXEC": "{}",
          "HZ_HC_GET": json.dumps(letture)}
@@ -8791,6 +8793,8 @@ def hz118(repo: Path, casa: Path) -> str | None:
         return f"lo stacco manda Ctrl+Z a un programma che non è l'aggancio: {es['altro']}"
     if es["gia"] != {"r": {"gia": True}, "tasti": []}:
         return f"una scheda che ha già la shell riceve Ctrl+Z: {es['gia']}"
+    if es["lento"]["r"] != {"ok": True}:
+        return f"lo stacco guarda la scheda una volta sola: una shell che torna dopo qualche secondo diventa un errore: {es['lento']}"
     if "errore" not in es["resta"]["r"]:
         return f"lo stacco dice ok anche se claude attach resta in primo piano: {es['resta']}"
     if es["ssh"] != {"r": {"ok": True}, "tasti": [["keys", "ssh", "ctrl+z"]]}:
@@ -9388,7 +9392,8 @@ VELENI = [
     ('HZ118', 'shared/volta/mods/arturo/sessioni.js', '    const s = l.find((x) => x.id === c.id && x.host === c.host);', '    const s = l.find((x) => x.id === c.id);'),
     ('HZ118', 'shared/volta/mods/arturo/sessioni.js', ' || s.aspetta || lavoroInCorso(s.coda)) continue;\n    const t = interazione(s);', ' || s.aspetta) continue;\n    const t = interazione(s);'),
     ('HZ118', 'shared/volta/mods/arturo/dati.js', '    if (!agganciata(f.argv, s)) return { errore: "in primo piano non c\'è l\'aggancio di questa sessione" };\n', ''),
-    ('HZ118', 'shared/volta/mods/arturo/dati.js', '  return (await nuda(indirizzo)) ? { ok: true } : { errore: "claude attach non si è staccato" };', '  return { ok: true };'),
+    ('HZ118', 'shared/volta/mods/arturo/dati.js', '  return { errore: "claude attach non si è staccato" };', '  return { ok: true };'),
+    ('HZ118', 'shared/volta/mods/arturo/dati.js', '  for (let t = 0; t < STACCO_MAX_MS; t += STACCO_ATTESA) {', '  for (let t = 0; t < STACCO_ATTESA; t += STACCO_ATTESA) {'),
     ('HZ118', 'shared/volta/mods/arturo/volta.js', ' cx.notify(); this.riaggancia(k, cx); }', ' cx.notify(); }'),
     ('HZ118', 'shared/volta/mods/arturo/volta.js', '    cx.timer.every(OGNI_AUTO, (cx) => this.staccaFerme(cx));\n', ''),
     ('HZ117', 'shared/volta/mods/arturo/volta.js', '    const guasto = this.errore || this.erroreLettura;\n', '    const guasto = this.errore;\n'),
