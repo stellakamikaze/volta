@@ -5930,7 +5930,7 @@ const S = m.SEGNO_AGGANCIO;
 const argv = ["ssh", "-t", "amaltea", "/Users/u/.local/bin/claude", "attach", "fff4bfc6"];
 const amaltea = { macchina: "Amaltea", host: "amaltea" };
 const qui = { questa: true, macchina: "MacBook", attach: ["/Users/f/.local/bin/claude", "attach", "3e1b2459"] };
-const win = ["C:\\Windows\\System32\\OpenSSH\\ssh.exe", "-t", "balthasar", "C:\\Users\\f\\.local\\bin\\claude.EXE", "attach", "d0a9ddff"];
+const win = ["C:\\Windows\\System32\\OpenSSH\\ssh.exe", "-t", "torre-win", "C:\\Users\\f\\.local\\bin\\claude.EXE", "attach", "d0a9ddff"];
 const vedi = (schermo, s = amaltea, a = argv) => m.motivoUscita(schermo, s, a);
 const enoent = "  Error: ENOENT: no such file or directory, open '/tmp/manca.txt'\n";
 console.log(JSON.stringify({
@@ -5940,7 +5940,7 @@ console.log(JSON.stringify({
   remoto: vedi(S + "\nbash: /Users/u/.local/bin/claude: No such file or directory\n"),
   zsh: vedi(S + "\nzsh: no such file or directory: /Users/f/.local/bin/claude\n", qui, qui.attach),
   dallaSessione: m.motivoUscita(S + "\nbash: /Users/u/.local/bin/claude: No such file or directory\n", { ...amaltea, attach: argv }),
-  windows: vedi(S + "\nC:\\Users\\f\\.local\\bin\\claude.exe : The term 'C:\\Users\\f\\.local\\bin\\claude.exe' is not recognized as the name of a cmdlet\n", { macchina: "Balthasar" }, win),
+  windows: vedi(S + "\nC:\\Users\\f\\.local\\bin\\claude.exe : The term 'C:\\Users\\f\\.local\\bin\\claude.exe' is not recognized as the name of a cmdlet\n", { macchina: "Torre" }, win),
   altroProgramma: vedi(S + "\nbash: /opt/altro/bin/strumento: No such file or directory\n"),
   programma: [m.programmaClaude(argv), m.programmaClaude(null)],
   riga: m.rigaRilancio("ssh -t h claude attach x", false),
