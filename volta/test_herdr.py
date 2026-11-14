@@ -210,7 +210,8 @@ HZ52 una sessione aperta mostra Claude già avviato (#5290, dati.js apriSessione
      davanti senza comandi; se è rimasta la shell nuda (primo piano = la shell del terminale, argv cambiato)
      il servizio si accende e claude attach riparte lì con hc send; se manca nasce una scheda nuova, anche
      accanto a una con lo stesso nome. Una sessione in errore passa da --riavvia. La veglia guarda dopo
-     qualche secondo: se Claude è uscito riavvia una volta e rilancia, se esce ancora lo dice. Una shell
+     qualche secondo: se Claude è uscito rilancia l'aggancio una volta, senza riavviare la sessione
+     (#5636), se esce ancora lo dice. Una shell
      che si sta ancora avviando non è nuda. Una sessione appena nata non ripassa dal servizio. Su Windows
      nuda la decide lo schermo (prompt PS), e comando() scrive per PowerShell (& e apici raddoppiati).
 HZ53 il verbo apri della sonda e la scheda nuova (#5290): apri accende il servizio prima e senza servizio
@@ -372,8 +373,8 @@ HZ86 ⌘↓ e ⌘↑ girano fra tutte le sessioni dell'elenco (12/11/2026): keys
 HZ87 il motivo di una sessione che non si apre (11/11/2026, #5358): motivoUscita di sessioni.js (con node)
      legge dallo schermo della scheda perché Claude è uscito, guarda solo l'ultimo aggancio scritto nella
      shell, e dice `fermo` quando riprovare non serve (macchina che non si raggiunge, cartella illeggibile,
-     sessione che non c'è più). La veglia di dati.js (con node) mette quella frase sulla riga, non riavvia
-     per una causa ferma e riavvia una volta sola per le altre. Una scheda che vive su un'altra macchina
+     sessione che non c'è più). La veglia di dati.js (con node) mette quella frase sulla riga, non riprova
+     per una causa ferma e rilancia l'aggancio una volta sola per le altre, mai con un riavvio. Una scheda che vive su un'altra macchina
      (indirizzo "macchina/t7") non conta come scheda di questa finestra: il clic ne apre una qui.
 HZ88 il terminale si legge (12/11/2026, #5365): nei due temi (notte e carta) il testo e ogni colore della
      shell che porta testo (ansi 1-15) reggono 4,5:1 sul fondo, il testo regge 4,5:1 sulla selezione, e la
@@ -2763,6 +2764,7 @@ sys.exit(subprocess.call([prog] + a[4:], env=env))
 CLAUDE_FINTO_AZIONE = r"""#!/bin/sh
 printf '%s\n' "$*" >> "$HZ_LOG"
 if [ "$1" = logs ]; then printf 'Sta\033[5Glavorando\033[15Gsul\033[19Gdeck\n\033[2Cpronto\nChecking for updates\n'; exit 0; fi
+if [ "$1" = agents ]; then echo '[]'; exit 0; fi
 if [ "$1" = rm ] && [ -n "${HZ_RIFIUTA:-}" ]; then echo "has unpushed commits" >&2; exit 1; fi
 echo "$1 ok"
 """
@@ -2852,7 +2854,7 @@ def hz40(repo: Path, casa: Path) -> str | None:
     for pezzo in ("azioni(s)", "nuoveInAttesa(prima, this.dati)", 'setShared("arturo.volta.stati"', "azioneSessione(s, a.verbo)"):
         if pezzo not in vj:
             return f"volta.js non usa {pezzo}"
-    if '[c.volta, "azione", s.host, verbo, s.id]' not in (mod / "dati.js").read_text(encoding="utf-8"):
+    if '[c.volta, "azione", s.host, verbo, s.id, ...(congedo ? ["--congedo"] : [])]' not in (mod / "dati.js").read_text(encoding="utf-8"):
         return "dati.js non passa da volta_sonda.py azione"
     return None
 
@@ -2947,10 +2949,11 @@ def hz41(repo: Path, casa: Path) -> str | None:
     rc, d, ch = lancia("azione", "Rotto", "stop", "ffff1111")
     if rc != 0 or any(c[-1] == "remoto" for c in ch):
         return f"Ferma non deve passare dal servizio: rc {rc}, {d}, {ch}"
-    # sul Mac hc exec non trova claude nel PATH (#5555): Riavvia riprova con python3, che lo cerca in ~/.local/bin
+    # sul Mac hc exec non trova claude nel PATH (#5555): Riavvia passa da python3, che lo cerca in ~/.local/bin;
+    # dal 14/11 sempre da Python, che porta il controllo fresco prima del gesto (PRIMA, #5636)
     rc, d, ch = lancia("azione", "Mac", "respawn", "ffff1111")
     gesti = [c[3] for c in ch if c[:2] == ["exec", "--on"] and c[-1] != "remoto"]
-    if rc != 0 or d.get("ok") is not True or gesti != ["claude", "python3"] or ch[-1][-2:] != ["respawn", "ffff1111"]:
+    if rc != 0 or d.get("ok") is not True or gesti != ["python3"] or ch[-1][-3:] != ["respawn", "respawn", "ffff1111"]:
         return f"Riavvia sul Mac senza claude nel PATH di hc exec: rc {rc}, {d}, {ch}"
     # SERVIZIO vero su questa macchina, con un claude finto (script con shebang: su Windows si salta)
     if os.name == "nt":
@@ -3609,11 +3612,12 @@ def hz52(repo: Path, casa: Path) -> str | None:
         v = volta(herdr=omonima, HZ_PRONTA="1")
         if sonda(v) or len(nuove(v)) != 1:
             return f"una sessione appena nata ripassa dal servizio: {sonda(v)}"
-        # la veglia: Claude esce subito dalla scheda nuova, la sessione si riavvia una volta e riparte
+        # la veglia: Claude esce subito dalla scheda nuova, l'aggancio riparte una volta col servizio acceso.
+        # Niente riavvio della sessione (#5636): da un elenco vecchio riavviava anche una sessione che lavorava.
         v = volta(herdr=omonima, HZ_NASCE="t9", letture={"t9": [nuda, viva]})
-        if sonda(v) != [["apri", "Torre", "ffff1111"], ["apri", "Torre", "ffff1111", "--riavvia"]] or invii(v) != [["send", "t9", riga]]:
-            return f"la veglia non riavvia e non rilancia: {sonda(v)}, {invii(v)}"
-        if v["veglia"] != {"riavviata": True} or ["label", "t9", "arturo.sessione=Torre:ffff1111"] not in v["inviati"]:
+        if sonda(v) != [["apri", "Torre", "ffff1111"], ["apri", "Torre", "ffff1111"]] or invii(v) != [["send", "t9", riga]]:
+            return f"la veglia riavvia la sessione o non rilancia l'aggancio: {sonda(v)}, {invii(v)}"
+        if v["veglia"] != {"rilanciata": True} or ["label", "t9", "arturo.sessione=Torre:ffff1111"] not in v["inviati"]:
             return f"la veglia riuscita non lo dice, o la scheda nuova resta senza etichetta: {v['veglia']}, {v['inviati']}"
         v = volta(herdr=omonima, HZ_NASCE="t9", letture={"t9": [nuda]})
         if "non resta aperto" not in (v["veglia"] or {}).get("errore", "") or len(invii(v)) != 1:
@@ -3717,9 +3721,10 @@ def hz53(repo: Path, casa: Path) -> str | None:
     if rc == 0 or "servizio di Claude non parte su Rotto" not in d.get("errore", ""):
         return f"apri su Rotto senza servizio non dà errore: rc {rc}, {d}"
     rc, d, ch = lancia("apri", "Torre", "ffff1111", "--riavvia")
-    if rc != 0 or d != {"ok": True, "riavviata": True} or len(riavvii(ch)) != 1:
+    if rc != 0 or d != {"ok": True, "riavviata": True} or not riavvii(ch):
         return f"apri --riavvia su Torre: rc {rc}, {d}, {riavvii(ch)}"
-    if riavvii(ch)[0][-3:] != ["claude", "respawn", "ffff1111"] or ch.index(riavvii(ch)[0]) < ch.index(servizi(ch)[0]):
+    # claude respawn passa dal controllo fresco (PRIMA, #5636): python3, e su Torre python
+    if riavvii(ch)[-1][3] != "python" or riavvii(ch)[-1][-3:] != ["respawn", "respawn", "ffff1111"] or ch.index(riavvii(ch)[0]) < ch.index(servizi(ch)[0]):
         return f"apri --riavvia non accende il servizio prima di claude respawn: {ch}"
     rc, d, ch = lancia("apri", "Rotto", "ffff1111", "--riavvia")
     if rc == 0 or "non si riavvia" not in d.get("errore", "") or riavvii(ch):
@@ -6800,11 +6805,12 @@ def hz87(repo: Path, casa: Path) -> str | None:
             return f"la riga non dice perché la sessione non si apre: {v['veglia']}"
         if any("--riavvia" in x for x in sonda(v)) or invii(v):
             return f"una macchina che non si raggiunge viene riavviata e riprovata: {sonda(v)}, {invii(v)}"
-        # una causa che può passare: un riavvio solo, e se non basta la riga dice il motivo letto
+        # una causa che può passare: l'aggancio riparte una volta, senza riavviare la sessione (#5636), e se
+        # non basta la riga dice il motivo letto
         v = volta(letture={"t9": [nuda]}, schermo=aggancio + "Session ffff1111 has exited (boom)\n")
         errore = (v["veglia"] or {}).get("errore", "")
-        if [x for x in sonda(v) if "--riavvia" in x] != [["Torre", "ffff1111", "--riavvia"]] or len(invii(v)) != 1:
-            return f"una sessione uscita per un motivo che può passare non si riavvia una volta sola: {sonda(v)}, {invii(v)}"
+        if any("--riavvia" in x for x in sonda(v)) or len(invii(v)) != 1:
+            return f"una sessione uscita per un motivo che può passare si riavvia, o l'aggancio non riparte una volta sola: {sonda(v)}, {invii(v)}"
         if "Su Torre Claude esce appena parte (boom)." not in errore:
             return f"dopo il riavvio fallito la riga non dice il motivo: {v['veglia']}"
         # uno schermo che non dice niente: la frase generica di prima
@@ -8247,9 +8253,10 @@ def hz107(repo: Path, casa: Path) -> str | None:
     prepara = dj.find('const a = await prepara(s, s.stato === "errore");', a)
     if a < 0 or guardia < 0 or prepara < 0 or guardia > prepara:
         return "apriSessione fa ripartire una sessione in errore prima di guardare la sua macchina"
+    # la veglia non riavvia più (#5636): niente prepara(s, true), così niente ripartenza su una macchina rotta
     v = dj.find("async function veglia(")
-    g_v, p_v = dj.find("if (rotta.errore) return { errore: rotta.errore };", v), dj.find("const a = await prepara(s, true);", v)
-    if v < 0 or g_v < 0 or p_v < 0 or g_v > p_v:
+    corpo = dj[v:dj.find("\n}\n", v)] if v >= 0 else ""
+    if v < 0 or "prepara(s, true)" in corpo or "prepara(s);" not in corpo:
         return "la veglia fa ripartire la sessione anche su una macchina che non fa partire sessioni"
     if "{ cwd: c.base, timeout: ARTURO_MAX_MS }" not in dj or "errore: ARTURO_APPESO" not in dj:
         return "arturo() non ha un tempo massimo, o non dice che è rimasto appeso"
@@ -8304,7 +8311,7 @@ def hz108(repo: Path, casa: Path) -> str | None:
     for pezzo, perche in (("this.chiudiOrfani(cx); });", "nessun giro chiude i congedi rimasti a metà"),
                           ("congediOrfani(this.dati, this.congedi(), Date.now(), conScheda).find((x) => !this.orfaniNo.has(chiave(x.s)))", "il giro non salta le sessioni già rifiutate"),
                           ("this.orfaniNo.add(chiave(p.s));", "un rm rifiutato si riprova e si ridice a ogni giro"),
-                          ("await azioneSessione(p.s, p.fai)", "il giro non usa l'azione della sonda")):
+                          ("await azioneSessione(p.s, p.fai, { congedo: true })", "il giro non usa l'azione della sonda col controllo del congedo")):
         if pezzo not in vj:
             return f"volta.js: {perche}"
     node = shutil.which("node")
@@ -8626,7 +8633,9 @@ def hz115(repo: Path, casa: Path) -> str | None:
     mod_dir = repo / "shared/volta/mods/arturo"
     copia = casa / "mod-py"
     copia.mkdir()
-    for nome in ("volta_sonda.py", "volta_sposta.py", "volta_note.py", "volta_microfono.py"):
+    # anche volta_registro.py: la sonda lo importa all'avvio (#5549), e senza cadeva prima di scrivere un .pyc,
+    # così il veleno su dont_write_bytecode della sonda non attaccava più
+    for nome in ("volta_sonda.py", "volta_sposta.py", "volta_note.py", "volta_microfono.py", "volta_registro.py"):
         shutil.copyfile(mod_dir / nome, copia / nome)
     env = {k: v for k, v in os.environ.items() if k != "PYTHONDONTWRITEBYTECODE"}
     for argv in (["volta_sonda.py", "sposta"], ["volta_note.py"]):
@@ -9663,8 +9672,8 @@ VELENI = [
     ('HZ89', 'shared/volta/mods/arturo/dati.js', 'const x = await fineSposta(s, macchina, p.errore ? { errore: p.errore, nonSiSa: p.nonSiSa === true } : p.fatto, v.chiuse);', 'const x = p.errore ? { errore: p.errore } : await fineSposta(s, macchina, p.fatto, v.chiuse);'),
     ('HZ89', 'shared/volta/mods/arturo/volta.js', '    const l = [this.vis()?.sessioni, this.dati?.sessioni].map(tra).find((x) => x.length) ?? [];', '    const l = [this.dati?.sessioni].map(tra).find((x) => x.length) ?? [];'),
     ('HZ89', 'shared/volta/mods/arturo/dati.js', ' &&\n    !(tolti[x.address] && Date.now() - tolti[x.address] < TOLTI_MS));', ');'),
-    ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '    fermata = azione(nome, "stop", sid_lavoro)', '    fermata = {}'),
-    ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '    ferma = azione(nome, "stop", sid_lavoro)  # già ferma', '    ferma = {}  # già ferma'),
+    ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '    fermata = azione(nome, "stop", sid_lavoro, congedo=True)', '    fermata = {}'),
+    ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '    ferma = azione(nome, "stop", sid_lavoro, congedo=True)  # già ferma', '    ferma = {}  # già ferma'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', 'r = nasci(nome, "/inizio %s" % slug, None, cartella, riprendi=session_id, stessa=True)', 'r = nasci(nome, "/inizio %s" % slug, None, cartella, riprendi=session_id)'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '    if argv and argv[0] == "inizia":\n', '    if False:\n'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '"chiusa": senza and (s.get("state") == "stopped" or s.get("fineFatta") is True or s.get("spostata") is True),', '"chiusa": False,'),
@@ -10105,7 +10114,7 @@ VELENI = [
     ("HZ38", "shared/volta/volta-claude.ps1", "$_ -and $_ -notmatch '^Starting background service'", "$_"),
     ("HZ39", "shared/volta/mods/arturo/volta_sonda.py", "\n        if rc != 0 and (non_parte(out, err) or rc == 9009):", "\n        if True:"),  # quella di nasci, non di servizio
     ("HZ40", "shared/volta/mods/arturo/volta_sonda.py", '        rc, out, err = lancia(hc() + ["exec", "--on", nome, "--timeout", str(t - 5)] + prog + args, timeout=t)', '        rc, out, err = lancia(hc() + ["exec", nome, "--timeout", str(t - 5)] + prog + args, timeout=t)'),
-    ("HZ41", "shared/volta/mods/arturo/volta_sonda.py", '    for prog in (["claude"], ["python3", "-c", codice], ["python", "-c", codice]):', '    for prog in (["claude"],):'),
+    ("HZ41", "shared/volta/mods/arturo/volta_sonda.py", '    progs = [["python3", "-c", codice], ["python", "-c", codice]]', '    progs = []'),
     ("HZ41", "shared/volta/mods/arturo/volta_sonda.py", '            primo = primo or (rc, out, err)\n            continue', '            primo = primo or (rc, out, err)\n            break'),
     ("HZ40", "shared/volta/mods/arturo/volta_sonda.py", '    if not ID.fullmatch(sid or ""):  # mai', "    if False:  # mai"),
     ("HZ40", "shared/volta/mods/arturo/volta_sonda.py", "    if verbo not in VERBI:", "    if False:"),
