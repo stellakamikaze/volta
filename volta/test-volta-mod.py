@@ -1435,7 +1435,9 @@ def vm36(b: Banco):
 
 def vm42(b: Banco):
     a = b.repo / "arturo"
-    (a / "keys.json").write_text(json.dumps({"global": {"cmd-o": "arturo.apri", "cmd-k": "arturo.apri"}}), encoding="utf-8")
+    # i tasti del mod stanno in keys.json sul Mac e in keys-ctrl.json altrove, come tasti() di volta_mod.py
+    fonte = "keys.json" if sys.platform == "darwin" else "keys-ctrl.json"
+    (a / fonte).write_text(json.dumps({"global": {"cmd-o": "arturo.apri", "cmd-k": "arturo.apri"}}), encoding="utf-8")
     b.salva("con cmd-k")
     rc, out = b.lancia("controlla")
     if rc != 0:
