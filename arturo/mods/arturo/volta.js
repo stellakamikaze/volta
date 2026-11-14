@@ -24,14 +24,14 @@ import { entrate, motoRiga, ritardo, fase, ENTRA, ESCE, SCALA_MAX, occupanti } f
 import { ICONA, colore, segno, motoDi, movimento, tasti } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE } from "./misure.js";
 import { config, apri as apriProgetto, slug, apriSessione, mostra, azioneSessione, copiaSessione, chiudiSchede, cambiaSessione, rinominaSchede, portaNome, portaInizio, spostaScheda, nomiProgetti, esito, altrove, stacca, schedeAgganciate, congedaSessione } from "./dati.js";
-import { schedeDi, cacheVolta, spostaSessione, tracciaSposta, nomeMacchina, riprendiSposta, spostamentiInVolo, togliVolo, registra, svuotaRegistro, staccaAggancio, nuda } from "./dati.js";
+import { libero, schedeDi, cacheVolta, spostaSessione, tracciaSposta, nomeMacchina, riprendiSposta, spostamentiInVolo, togliVolo, registra, svuotaRegistro, staccaAggancio, nuda } from "./dati.js";
 import { voloSposta, VOLO_FRESCO_MS } from "./sessioni.js";
 import { nonSiSposta, aFineTurno, spostabili, apriSposta, perSposta } from "./sposta.js";
 import { apriMenuSessione } from "./menusessione.js";
 import { apriCambio } from "./cambio.js";
 import { bersaglio, passo, rigaMicrofono } from "./microfono.js";
 import { run, panes } from "herdr";
-import { xRiga, uscenti, nascitePerAvviso, congediOrfani, tocca, daStaccare, schedeSpente, SCHEDA } from "./sessioni.js";
+import { xRiga, uscenti, nascitePerAvviso, congediOrfani, tocca, daStaccare, schedeSpente, SCHEDA, daAllineare } from "./sessioni.js";
 import { apriContesto } from "./contestoui.js";
 import { apriMenuProgetto } from "./menusessione.js";
 
@@ -187,6 +187,7 @@ export class Volta {
     });
     cx.timer.every(OGNI_AUTO, (cx) => this.congedaFerme(cx));
     cx.timer.every(OGNI_AUTO, (cx) => this.staccaFerme(cx));
+    cx.timer.every(OGNI_AUTO, (cx) => this.allineaSpazi(cx));
     cx.timer.every(OGNI_AUTO, (cx) => { this.avvisaNascite(); this.chiudiOrfani(cx); });
   }
 
@@ -429,6 +430,35 @@ export class Volta {
       }
       if (JSON.stringify(tieni) !== JSON.stringify(prima)) setShared("arturo.volta.staccate", tieni);
     } finally { this.staccoLavora = false; }
+  }
+
+  // Lo spazio della scheda segue il progetto della sessione (daAllineare di sessioni.js, 14/11/2026): ogni
+  // minuto, una scheda in "Senza progetto" o nello spazio di un altro progetto passa a quello del progetto
+  // che l'elenco le dà da due letture. Lo spostamento è quello di "Cambia progetto" (spostaScheda): chiude
+  // l'aggancio senza congedo e lo riapre nello spazio giusto. Uno spostamento fatto non si ripete finché il
+  // mod non si ricarica, anche se non riesce: lo dice il registro.
+  async allineaSpazi(cx) {
+    if (this.allineaLavora || !this.dati || !this.schede) return;
+    this.allineaLavora = true;
+    try {
+      const sp = spaces();
+      const voci = [];
+      for (const [indirizzo, c] of Object.entries(this.schede)) {
+        const s = c && this.dati.sessioni.find((x) => x.id === c.id && x.host === c.host);
+        const p = panes().find((x) => x.terminal === indirizzo);
+        const dove = p ? sp.find((x) => !x.machine && x.tabs.some((tb) => tb.id === p.tab)) : null;
+        if (s) voci.push({ indirizzo, s, spazio: dove ? { nome: dove.name, libero: libero(dove.name) } : null });
+      }
+      this.allineati = this.allineati ?? new Set();
+      const r = daAllineare(voci, { prima: this.visteProgetti, letto: this.dati.letto, davanti: focused()?.terminal ?? null, fatti: this.allineati });
+      this.visteProgetti = r.visti;
+      for (const { indirizzo, s, progetto } of r.sposta) {
+        this.allineati.add(`${chiave(s)}|${progettoDi(progetto).chiave}`);
+        const esito = await spostaScheda(s, progetto).catch((e) => ({ errore: String(e?.message ?? e).slice(0, 120) }));
+        registra("allinea", { macchina: s.host, sid: s.id, terminale: indirizzo, progetto, esito: esito.errore ? "errore" : esito.spostata ? "ok" : "niente", errore: esito.errore });
+      }
+      if (r.sposta.length) cx.notify();
+    } finally { this.allineaLavora = false; }
   }
 
   // Una scheda staccata da staccaFerme torna in primo piano (un clic sulla scheda, ⌘⇧↓): l'aggancio
