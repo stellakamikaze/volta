@@ -2107,6 +2107,33 @@ impl AppWindow {
                 }));
                 self.documents.entry(name.to_owned()).or_default().connection(state == "connected", machine["since_ms"].as_u64(), reason);
             }
+            // Volta (14/11/2026): a machine silent for dimentica_dopo() loses its spaces in this window, as
+            // if it had left machine.list, but its slot stays to see it come back. Nothing is killed: the
+            // terminals keep running there, and the next read on its return puts the spaces back (the
+            // document is cleared, so no "Layout changed elsewhere"). Its tabs could not even be closed:
+            // tab.close needs the machine's document.
+            let (ora, dopo) = (Instant::now(), crate::mirror_sync::dimentica_dopo());
+            let via = self.documents.iter().filter(|(m, s)| !m.is_empty() && s.da_dimenticare(ora, dopo)).map(|(m, _)| m.clone()).collect::<Vec<_>>();
+            if !via.is_empty() {
+                let mut view = crate::mirror::View::capture(&self.model);
+                if let Some(saved) = &self.initial_view {
+                    view.preserve_unloaded(saved, |m| self.documents.get(m.unwrap_or("")).is_some_and(|s| s.document.is_some()));
+                }
+                self.initial_view = Some(view);
+                for m in via {
+                    if let Some(slot) = self.documents.get_mut(&m) {
+                        slot.document = None;
+                        slot.dimenticata = true;
+                    }
+                    let before = self.model.spaces.len();
+                    self.model.spaces.retain(|s| s.machine.as_deref() != Some(m.as_str()));
+                    if before != self.model.spaces.len() {
+                        changed = true;
+                        tracing::info!("forgot the spaces of {m:?}: silent for {}s", dopo.as_secs());
+                        self.layout_notice(&format!("{m} non risponde"), &format!("Da {} minuti: ho tolto le sue schede da questa finestra. Le sessioni restano là, e le schede tornano quando risponde.", dopo.as_secs() / 60), window, cx);
+                    }
+                }
+            }
             if self.model.spaces.iter().any(|s| s.machine.as_deref().is_some_and(|m| !states.contains_key(m))) {
                 let mut view = crate::mirror::View::capture(&self.model);
                 if let Some(saved) = &self.initial_view {
