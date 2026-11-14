@@ -450,7 +450,8 @@ export function esitoSposta(testo, dal, ora, macchina = "l'altra macchina") {
   let d = null;
   try { d = testo ? JSON.parse(testo) : null; } catch { d = null; }
   if (d && typeof d === "object" && d.finito === true) { const { finito: _, ...resto } = d; return { fatto: resto }; }
-  if (ora - dal > SPOSTA_MAX_MS) return { errore: `${macchina} non ha finito in 25 minuti: guarda fra le sessioni dove è rimasta` };
+  // senza esito non si sa dove sia la sessione: fineSposta non riapre la scheda di partenza (#5635)
+  if (ora - dal > SPOSTA_MAX_MS) return { errore: `${macchina} non ha finito in 25 minuti: guarda fra le sessioni dove è rimasta`, nonSiSa: true };
   return { attendi: true };
 }
 
