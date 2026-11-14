@@ -9064,7 +9064,7 @@ console.log(JSON.stringify({
   perProgetto, menu: n.menu(s).map((v) => v.verbo), menuChiusa: n.menu({ ...s, chiusa: true }).map((v) => v.verbo),
   cmd: instrada("volta-riprendi-torre:d0a9ddff-studio"),
   arturo: [conArturo({ arturo: ["python3", "/x/bin/arturo"] }), conArturo({ arturo: ["python", "C:/x/bin/arturo.cmd"] }), conArturo({ arturo: ["python3", "/x/volta_sonda.py"] }), conArturo(null)],
-  file: [nomeFile("Mac mini/ufficio"), nomeFile("")],
+  file: [nomeFile("Torre grande/studio"), nomeFile("")],
 }));
 process.exit(0);
 """
@@ -9127,7 +9127,7 @@ def hz128(repo: Path, casa: Path) -> str | None:
         return f"il menu di una riga vecchia non è solo Riprendi su…: {d['menu']} {d['menuChiusa']}"
     if d["cmd"] != {"verbo": "volta-riprendi", "arg": {"macchina": "studio", "id": "torre:d0a9ddff"}, "lungo": False}:
         return f"instrada() non legge volta-riprendi: {d['cmd']}"
-    if d["arturo"] != [True, True, False, False] or d["file"] != ["Mac-mini-ufficio", "senza-nome"]:
+    if d["arturo"] != [True, True, False, False] or d["file"] != ["Torre-grande-studio", "senza-nome"]:
         return f"conArturo o nomeFile sbagliano: {d['arturo']} {d['file']}"
     return None
 
