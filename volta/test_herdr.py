@@ -573,6 +573,12 @@ HZ128 le macchine che non rispondono (14/11/2026, Federico: "deve dimenticarle a
 HZ129 una sessione con la cartella sparita si apre (#5669, 14/11/2026): righe() di volta_sonda.py dà in
      cartellaViva la madre più vicina che c'è, solo per questa macchina; aggancia() apre lì la scheda; se la
      scheda non compare, apriSessione torna un errore invece di "ok".
+HZ124 il rilancio pulito e la diagnosi giusta (S5 del piano F3·S, #5637 e #5629, 14/11/2026): il rilancio
+     dell'aggancio nella shell di una scheda pulisce prima la riga (fine riga e Ctrl-U, Esc in PowerShell),
+     poi scrive il segno [volta-aggancio], il reset dei modi uguale a RESET_INPUT_MODES di src/window.rs,
+     l'aggancio e di nuovo il reset. motivoUscita legge solo dopo l'ultimo segno, e "non trovo claude"
+     vale solo se la riga dell'errore nomina il programma claude dell'argv: un "no such file or directory"
+     nel testo di Claude non ferma la veglia, che riprova l'aggancio una volta.
 """
 from __future__ import annotations
 
@@ -588,12 +594,24 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
 # tetto alla connessione e battito, perché una connessione morta non tenga la scheda ferma.
 OPZIONI_SSH = ["-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"]
+# Il rilancio dell'aggancio in una scheda (rigaRilancio di sessioni.js, #5637): segno, reset dei modi
+# (RESET_INPUT_MODES di src/window.rs), aggancio, reset. In PowerShell solo il segno.
+SEGNO_AGGANCIO = "[volta-aggancio]"
+RESET_MODI = r"test -t 1 && printf '\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?1015l\033[?1004l\033[?2004l\033[<u'"
+
+
+def rilancio_atteso(riga: str, powershell: bool = False) -> str:
+    if powershell:
+        return f"Write-Host '{SEGNO_AGGANCIO}'; {riga}"
+    return rf"printf '%s\n' '{SEGNO_AGGANCIO}'; {RESET_MODI}; {riga}; {RESET_MODI}"
+
+
 ATTESI = {  # evento: (matcher o None, stato)
     "SessionStart": ("", "idle"),
     "UserPromptSubmit": (None, "working"),
@@ -3553,7 +3571,7 @@ def hz52(repo: Path, casa: Path) -> str | None:
     app.mkdir()
     (app / "arturo.json").write_text(json.dumps({"arturo": ["python9", "/a/bin/arturo"], "radice": str(repo), "base": "/base"}), encoding="utf-8")
     attach = ["ssh", "-t", "torre.lan", "claude", "attach", "ffff1111"]
-    riga = "ssh -t %s torre.lan claude attach ffff1111" % " ".join(OPZIONI_SSH)
+    riga = rilancio_atteso("ssh -t %s torre.lan claude attach ffff1111" % " ".join(OPZIONI_SSH))
     nascita = ["/bin/zsh", "-lic", '"$@"; exec "$0" -li', "/bin/zsh", *attach]
     viva = {"state": "live", "pid": 10, "argv": nascita, "foreground": {"pid": 77, "argv": attach}}
     nuda = {"state": "live", "pid": 10, "argv": nascita, "foreground": {"pid": 10, "argv": ["/bin/zsh", "-li"]}}
@@ -3672,7 +3690,7 @@ def hz52(repo: Path, casa: Path) -> str | None:
             return f"Windows: una scheda pwsh con Claude acceso riceve l'aggancio dentro Claude: {v['esito']}, {invii(v)}"
         prompt = "Session ffff1111 has exited.\n" + r"PS C:\Users\x>" + "\n"
         v = volta(herdr=herdr_win, letture={"t7": [get_win]}, HZ_ATTACH=json.dumps(attach_win), HZ_HC_READ=json.dumps({"t7": prompt}))
-        riga_win = "& " + " ".join("'%s'" % x for x in [ssh_win, "-t", *OPZIONI_SSH, "torre.lan", "claude", "attach", "ffff1111"])
+        riga_win = rilancio_atteso("& " + " ".join("'%s'" % x for x in [ssh_win, "-t", *OPZIONI_SSH, "torre.lan", "claude", "attach", "ffff1111"]), True)
         if v["esito"].get("come") != "rilanciata" or not invii(v) or invii(v)[0] != ["send", "t7", riga_win]:
             return f"Windows: il prompt PS non rilancia l'aggancio scritto per PowerShell: {v['esito']}, {invii(v)[:1]}"
         # la scheda nuova: una sessione senza prompt nel progetto dello spazio aperto
@@ -4969,7 +4987,7 @@ def hz65(repo: Path, casa: Path) -> str | None:
     app.mkdir()
     (app / "arturo.json").write_text(json.dumps({"arturo": ["python9", "/a/bin/arturo"], "radice": str(repo), "base": "/base"}), encoding="utf-8")
     attach = ["ssh", "-t", "torre.lan", "claude", "attach", "ffff1111"]
-    riga = "ssh -t %s torre.lan claude attach ffff1111" % " ".join(OPZIONI_SSH)
+    riga = rilancio_atteso("ssh -t %s torre.lan claude attach ffff1111" % " ".join(OPZIONI_SSH))
     nascita = ["/bin/zsh", "-lic", '"$@"; exec "$0" -li', "/bin/zsh", *attach]
     viva = {"state": "live", "pid": 10, "argv": nascita, "foreground": {"pid": 77, "argv": attach}}
     nuda = {"state": "live", "pid": 10, "argv": nascita, "foreground": {"pid": 10, "argv": ["/bin/zsh", "-li"]}}
@@ -5903,6 +5921,118 @@ def hz127(repo: Path, casa: Path) -> str | None:
               "senzaProgetto": "Senza progetto", "ignoto": "romanzo", "niente": "Volta"}
     if d != attesi:
         return f"titoloTestata sbaglia: {d} (attesi {attesi})"
+    return None
+
+
+PROVA_RILANCIO = r"""
+import * as m from "./sessioni.mjs";
+const S = m.SEGNO_AGGANCIO;
+const argv = ["ssh", "-t", "amaltea", "/Users/u/.local/bin/claude", "attach", "fff4bfc6"];
+const amaltea = { macchina: "Amaltea", host: "amaltea" };
+const qui = { questa: true, macchina: "MacBook", attach: ["/Users/f/.local/bin/claude", "attach", "3e1b2459"] };
+const win = ["C:\\Windows\\System32\\OpenSSH\\ssh.exe", "-t", "balthasar", "C:\\Users\\f\\.local\\bin\\claude.EXE", "attach", "d0a9ddff"];
+const vedi = (schermo, s = amaltea, a = argv) => m.motivoUscita(schermo, s, a);
+const enoent = "  Error: ENOENT: no such file or directory, open '/tmp/manca.txt'\n";
+console.log(JSON.stringify({
+  testo: vedi("⏺ Read(/tmp/manca.txt)\n" + enoent + "federico@mac ~ % printf '%s\\n' '" + S + "'; ssh -t amaltea claude attach fff4bfc6\n" + S + "\nSession fff4bfc6 has exited (boom)\n"),
+  soloTesto: vedi(S + "\n" + enoent),
+  vecchio: vedi("federico@amaltea: Permission denied (publickey).\n" + S + "\nSession fff4bfc6 has exited (boom)\n"),
+  remoto: vedi(S + "\nbash: /Users/u/.local/bin/claude: No such file or directory\n"),
+  zsh: vedi(S + "\nzsh: no such file or directory: /Users/f/.local/bin/claude\n", qui, qui.attach),
+  dallaSessione: m.motivoUscita(S + "\nbash: /Users/u/.local/bin/claude: No such file or directory\n", { ...amaltea, attach: argv }),
+  windows: vedi(S + "\nC:\\Users\\f\\.local\\bin\\claude.exe : The term 'C:\\Users\\f\\.local\\bin\\claude.exe' is not recognized as the name of a cmdlet\n", { macchina: "Balthasar" }, win),
+  altroProgramma: vedi(S + "\nbash: /opt/altro/bin/strumento: No such file or directory\n"),
+  programma: [m.programmaClaude(argv), m.programmaClaude(null)],
+  riga: m.rigaRilancio("ssh -t h claude attach x", false),
+  rigaWin: m.rigaRilancio("& 'ssh.exe' 'attach' 'x'", true),
+  tasti: [m.tastiPulizia(false), m.tastiPulizia(true)],
+  reset: m.RESET_MODI, segno: S,
+}));
+"""
+
+
+def hz124(repo: Path, casa: Path) -> str | None:
+    node = shutil.which("node")
+    if not node:
+        return None
+    mod = repo / "shared/volta/mods/arturo"
+    puro = casa / "puro"
+    puro.mkdir()
+    shutil.copyfile(mod / "sessioni.js", puro / "sessioni.mjs")
+    (puro / "prova.mjs").write_text(PROVA_RILANCIO, encoding="utf-8")
+    r = subprocess.run([node, str(puro / "prova.mjs")], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    # il reset è quello del wrapper di Herdr: lo si confronta col sorgente quando c'è (qui sì, in Arturo no)
+    window = Path(__file__).resolve().parent.parent / "src/window.rs"
+    if window.is_file():
+        trovato = re.search(r'RESET_INPUT_MODES: &str = "(.*)";', window.read_text(encoding="utf-8"))
+        if not trovato or trovato.group(1).replace("\\\\", "\\") != d["reset"]:
+            return f"il reset dei modi di sessioni.js non è RESET_INPUT_MODES di src/window.rs: {d['reset']!r}"
+    if d["reset"] != RESET_MODI or d["segno"] != SEGNO_AGGANCIO:
+        return f"segno o reset dei modi cambiati: {d['segno']!r}, {d['reset']!r}"
+    if d["riga"] != rilancio_atteso("ssh -t h claude attach x") or d["rigaWin"] != rilancio_atteso("& 'ssh.exe' 'attach' 'x'", True):
+        return f"la riga del rilancio non porta segno e reset intorno all'aggancio: {d['riga']!r}, {d['rigaWin']!r}"
+    if d["tasti"] != [["ctrl+e", "ctrl+u"], ["esc"]]:
+        return f"il rilancio non pulisce la riga prima di scrivere: {d['tasti']}"
+    if d["programma"] != ["/Users/u/.local/bin/claude", "claude"]:
+        return f"programmaClaude non trova claude nell'argv: {d['programma']}"
+    for k in ("remoto", "zsh", "dallaSessione", "windows"):
+        v = d[k]
+        if not v or v.get("fermo") is not True or "non trovo il programma claude" not in v.get("testo", ""):
+            return f"un claude che manca davvero non dà la frase su claude, caso {k}: {v}"
+    if "questa macchina" not in d["zsh"]["testo"]:
+        return f"il claude che manca qui non dice questa macchina: {d['zsh']}"
+    for k in ("testo", "vecchio"):
+        v = d[k]
+        if not v or v.get("fermo") is not False or "(boom)" not in v.get("testo", ""):
+            return f"motivoUscita legge prima dell'ultimo segno, caso {k}: {v}"
+    if d["soloTesto"] is not None or d["altroProgramma"] is not None:
+        return f"un no such file nel testo di Claude o di un altro programma dà un motivo: {d['soloTesto']}, {d['altroProgramma']}"
+    # dati.js: il rilancio pulisce la riga prima di scrivere, e la veglia riprova dopo un ENOENT nel testo
+    m = casa / "mod"
+    m.mkdir()
+    mod_dati(repo, m, (mod / "dati.js").read_text(encoding="utf-8"))
+    (m / "prova.mjs").write_text(PROVA_APRI, encoding="utf-8")
+    app = casa / "app"
+    app.mkdir()
+    (app / "arturo.json").write_text(json.dumps({"arturo": ["python9", "/a/bin/arturo"], "radice": str(repo), "base": "/base"}), encoding="utf-8")
+    attach = ["ssh", "-t", "torre.lan", "claude", "attach", "ffff1111"]
+    nascita = ["/bin/zsh", "-lic", '"$@"; exec "$0" -li', "/bin/zsh", *attach]
+    viva = {"state": "live", "pid": 10, "argv": nascita, "foreground": {"pid": 77, "argv": attach}}
+    nuda = {"state": "live", "pid": 10, "argv": nascita, "foreground": {"pid": 10, "argv": ["/bin/zsh", "-li"]}}
+    spazio = {"id": "s1", "name": "progetto-x", "named": True, "active": True, "tabs": [{"id": "tb0", "name": "Shell"}, {"id": "tb1", "name": "Progetto x"}]}
+    herdr = {"spaces": [spazio], "panes": [{"terminal": "t3", "tab": "tb0"}, {"terminal": "t7", "tab": "tb1"}],
+             "terminals": [{"address": "t3", "argv": ["zsh"]}, {"address": "t7", "argv": nascita, "labels": {"arturo.sessione": "Torre:ffff1111"}}]}
+
+    def volta(letture, schermo=None):
+        e = {**os.environ, "HZ_APP": str(app), "HZ_CASA": str(casa / "casa"), "HZ_CASO": "apri", "HZ_EXEC": '{"ok": true}',
+             "HZ_SHARED": json.dumps({"arturo.volta.macchine": [], "arturo.dove": "qui"}),
+             "HZ_HERDR": json.dumps(herdr), "HZ_HC_GET": json.dumps(letture), "HZ_HC_READ": json.dumps(schermo or {})}
+        for k in ("HZ_NASCE", "HZ_STATO", "HZ_PRONTA", "HZ_HC_ROTTO", "HZ_ATTACH"):
+            e.pop(k, None)
+        r = subprocess.run([node, str(m / "prova.mjs")], capture_output=True, text=True, timeout=30, env=e)
+        if r.returncode != 0:
+            raise RuntimeError((r.stderr or r.stdout).strip()[:200])
+        return json.loads(r.stdout.strip().splitlines()[-1])
+
+    riga = rilancio_atteso("ssh -t %s torre.lan claude attach ffff1111" % " ".join(OPZIONI_SSH))
+    scritti = lambda v: [x for x in v["inviati"] if x[0] in ("keys", "send")]  # noqa: E731
+    try:
+        # la shell nuda: prima la riga pulita, poi l'aggancio col segno
+        v = volta({"t7": [nuda, viva]})
+        if v["esito"].get("come") != "rilanciata" or scritti(v) != [["keys", "t7", "ctrl+e", "ctrl+u"], ["send", "t7", riga]]:
+            return f"il rilancio non pulisce la riga prima di scrivere l'aggancio: {v['esito']}, {scritti(v)}"
+        # Claude esce subito e lo schermo ha un ENOENT nel testo di Claude prima del segno: la veglia riprova
+        # una volta, e la riga non dice "non trovo claude"
+        schermo = "⏺ Read(/tmp/x)\n  Error: ENOENT: no such file or directory, open '/tmp/x'\n" + SEGNO_AGGANCIO + "\n"
+        v = volta({"t7": [nuda, nuda]}, {"t7": schermo})
+        errore = (v["veglia"] or {}).get("errore", "")
+        if scritti(v) != [["keys", "t7", "ctrl+e", "ctrl+u"], ["send", "t7", riga]] * 2 or "non trovo il programma claude" in errore:
+            return f"un no such file nel testo di Claude ferma la veglia: {scritti(v)}, {v['veglia']}"
+    except RuntimeError as e:
+        return f"dati.js non gira: {e}"
     return None
 
 
@@ -9648,7 +9778,7 @@ def hz122(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129}
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -9764,6 +9894,15 @@ VELENI = [
     ('HZ129', 'shared/volta/mods/arturo/volta_sonda.py', '"cartellaViva": cartella_viva(s.get("cwd")) if v["questa"] else None,', '"cartellaViva": cartella_viva(s.get("cwd")),'),
     ('HZ129', 'shared/volta/mods/arturo/dati.js', '(s.cartellaViva || s.cartella)', 's.cartella'),
     ('HZ129', 'shared/volta/mods/arturo/dati.js', '    if (!scheda) return { errore: "Herdr non ha aperto la scheda', '    if (false) return { errore: "Herdr non ha aperto la scheda'),
+    ('HZ124', 'shared/volta/mods/arturo/sessioni.js', '    if (nomina && !dopo.some((r) => re.test(r) && r.toLowerCase().includes(claude))) continue;\n', ''),
+    ('HZ124', 'shared/volta/mods/arturo/sessioni.js', '  righe.forEach((r, i) => { if (r.trim() === SEGNO_AGGANCIO) da = i; });\n', ''),
+    ('HZ124', 'shared/volta/mods/arturo/sessioni.js', 'export const tastiPulizia = (powershell) => (powershell ? ["esc"] : ["ctrl+e", "ctrl+u"]);', 'export const tastiPulizia = (powershell) => (powershell ? ["esc"] : []);'),
+    ('HZ124', 'shared/volta/mods/arturo/sessioni.js', "  return `printf '%s\\\\n' '${SEGNO_AGGANCIO}'; ${RESET_MODI}; ${riga}; ${RESET_MODI}`;", "  return `printf '%s\\\\n' '${SEGNO_AGGANCIO}'; ${riga}`;"),
+    ('HZ124', 'shared/volta/mods/arturo/sessioni.js', '  return i > 0 ? a[i - 1] : "claude";', '  return "claude";'),
+    ('HZ124', 'shared/volta/mods/arturo/sessioni.js', '\\\\033[?1000l\\\\033[?1002l', '\\\\033[?1002l'),
+    ('HZ124', 'shared/volta/mods/arturo/dati.js', '  await hc(["keys", indirizzo, ...tastiPulizia(powershell)]);\n', ''),
+    ('HZ124', 'shared/volta/mods/arturo/dati.js', '  return hc(["send", indirizzo, rigaRilancio(comando(a), powershell)]);', '  return hc(["send", indirizzo, comando(a)]);'),
+    ('HZ124', 'shared/volta/mods/arturo/dati.js', '  const r = await rilanciaAggancio(indirizzo, argv);\n  if (r.code !== 0) return fallita(m);', '  const r = await hc(["send", indirizzo, comando(argvScheda(argv))]);\n  if (r.code !== 0) return fallita(m);'),
     ('HZ117', 'shared/volta/mods/arturo/volta.js', '    const guasto = this.errore || this.erroreLettura;\n', '    const guasto = this.errore;\n'),
     ('HZ117', 'shared/volta/mods/arturo/volta_sonda.py', '            rc, out, err = lancia([trova_claude(), verbo, sid], timeout=ATTESA_AZIONE)', '            rc, out, err = lancia([shutil.which("claude") or "claude", verbo, sid], timeout=ATTESA_AZIONE)'),
     ('HZ117', 'shared/volta/mods/arturo/volta_sonda.py', 'SERVIZIO = SERVIZIO.replace("#CLAUDE#", CERCA_CLAUDE.strip())\n', ''),
@@ -9919,15 +10058,15 @@ VELENI = [
     ('HZ87', 'shared/volta/mods/arturo/dati.js', '  if (riavviata || m?.fermo) return fallita(m);', '  if (riavviata) return fallita(m);'),
     ('HZ87', 'shared/volta/mods/arturo/dati.js', '  if (riavviata || m?.fermo) return fallita(m);', '  if (riavviata || m) return fallita(m);'),
     ('HZ87', 'shared/volta/mods/arturo/dati.js', '({ errore: m?.testo ?? "Claude non resta aperto', '({ errore: "Claude non resta aperto'),
-    ('HZ87', 'shared/volta/mods/arturo/dati.js', '    return r.code === 0 ? motivoUscita(r.stdout, s) : null;', '    return null;'),
-    ('HZ87', 'shared/volta/mods/arturo/dati.js', 'fallita((await perche(s, indirizzo)) ?? m)', 'fallita(null)'),
-    ('HZ87', 'shared/volta/mods/arturo/sessioni.js', '  righe.forEach((r, i) => { if (/[%$#>]\\s.*\\battach[\'"]?\\s+[\'"]?[\\w-]{4,}/.test(r)) da = i; });\n', ''),
+    ('HZ87', 'shared/volta/mods/arturo/dati.js', '    return r.code === 0 ? motivoUscita(r.stdout, s, argv) : null;', '    return null;'),
+    ('HZ87', 'shared/volta/mods/arturo/dati.js', 'fallita((await perche(s, indirizzo, argv)) ?? m)', 'fallita(null)'),
+    ('HZ87', 'shared/volta/mods/arturo/sessioni.js', 'da = 0; righe.forEach((r, i) => { if (/[%$#>]', 'da = 0; [].forEach((r, i) => { if (/[%$#>]'),
     ('HZ87', 'shared/volta/mods/arturo/sessioni.js', 'return { testo: frase(m), fermo: true };', 'return { testo: frase(m), fermo: false };'),
     ('HZ87', 'shared/volta/mods/arturo/sessioni.js', '  const m = s?.questa ? "questa macchina" : (s?.macchina', '  const m = !s?.questa ? "questa macchina" : (s?.macchina'),
     ('HZ87', 'shared/volta/mods/arturo/sessioni.js', '  if (/before init/.test(perche)) return', '  if (false) return'),
     ('HZ87', 'shared/volta/mods/arturo/sessioni.js', 'Claude esce appena parte (${perche}).`, fermo: false };', 'Claude esce appena parte (${perche}).`, fermo: true };'),
     ('HZ87', 'shared/volta/mods/arturo/sessioni.js', '  [/No job matching/, (m)', '  [/No job matchingX/, (m)'),
-    ('HZ87', 'shared/volta/mods/arturo/sessioni.js', '.replace(/\\u001b\\[[0-9;?]*[A-Za-z]/g, "").split("\\n");', '.split("\\n");'),
+    ('HZ87', 'shared/volta/mods/arturo/sessioni.js', '.replace(/\\u001b\\[[0-9;?<>]*[A-Za-z]/g, "").split("\\n");', '.split("\\n");'),
     ('HZ87', 'shared/volta/mods/arturo/sessioni.js', '  if (perche) return { testo:', '  if (false) return { testo:'),
     ("HZ86", "shared/volta/keys.json", '"cmd-down": "arturo.volta-giro-avanti"', '"cmd-down": "agent.next"'),
     ("HZ86", "shared/volta/mods/arturo/barra.js", 'else if (c === "volta-giro") this.volta.giro(arg, cx);', ""),
@@ -10449,7 +10588,7 @@ VELENI = [
     ('HZ52', 'shared/volta/mods/arturo/dati.js', '(/^[\\w@%+=:,./-]+$/.test(x) ? x', '(true ? x'),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', '!libero(s.name) ? canonico(s.name) : null;', '!libero(s.name) ? canonico(s.name) : canonico(s.name);'),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', '    await etichetta(scheda, s);\n  }\n  return { come: rilancia', '  }\n  return { come: rilancia'),
-    ('HZ52', 'shared/volta/mods/arturo/dati.js', 'const r = await hc(["send", scheda.address, comando(argvScheda(argv))]);', 'const r = { code: 0 };'),
+    ('HZ52', 'shared/volta/mods/arturo/dati.js', '    const r = await rilanciaAggancio(scheda.address, argv);', '    const r = { code: 0 };'),
     ('HZ52', 'shared/volta/mods/arturo/sessioni.js', 'return [a[0], "-t", ...OPZIONI_SSH, ...a.slice(2)];', 'return a;'),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', 'return nasciSu(dove(), "", progetto, "Nuova sessione");', 'return nasciSu(dove(), "", progetto);'),
     ('HZ52', 'shared/volta/mods/arturo/volta.js', '      if (v?.errore) this.nonApre(s, v.errore, cx);\n', ''),

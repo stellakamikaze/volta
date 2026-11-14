@@ -2,7 +2,7 @@
 // Tutte le parti del mod leggono da qui, così dicono le stesse cose con le stesse parole.
 
 import { exec, readTextFile, writeTextFile, appHome, home, hc, spaces, agents, run, notify, shared, setShared, terminals, panes } from "herdr";
-import { TOLTI_MS, macchinaDelProgetto, riparteAlClic, voloArturo, esitoSposta, SPOSTA_OGNI_MS, titolo, agganciata, chiave as chiaveSessione, etichettaDice, suaScheda, doppio, unaPerConversazione, titoloFork, casellaVuota, daPortare, daIniziare, argvScheda, motivoUscita, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi } from "./sessioni.js";
+import { TOLTI_MS, macchinaDelProgetto, riparteAlClic, voloArturo, esitoSposta, SPOSTA_OGNI_MS, titolo, agganciata, chiave as chiaveSessione, etichettaDice, suaScheda, doppio, unaPerConversazione, titoloFork, casellaVuota, daPortare, daIniziare, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi } from "./sessioni.js";
 
 // arturo.json nella cartella di Herdr: lo scrive installa-herdr.sh.
 // { "arturo": ["python3", "/Users/x/.claude/bin/arturo"], "radice": "/Users/x/.claude", "base": "/Users/x/Documents/ClaudeCode", "note_progetto": "arturo" }
@@ -852,7 +852,7 @@ export async function apriSessione(s, argv, pronta = false) {
   }
   if (rilancia) {
     mostra(scheda.address);
-    const r = await hc(["send", scheda.address, comando(argvScheda(argv))]);
+    const r = await rilanciaAggancio(scheda.address, argv);
     if (r.code !== 0) return { errore: "Non riesco a rilanciare Claude nella sua scheda: chiudi la scheda e riprova." };
     await etichetta(scheda, s);
   } else {
@@ -866,11 +866,22 @@ export async function apriSessione(s, argv, pronta = false) {
   return { come: rilancia ? "rilanciata" : "nuova", riavviata, veglia: scheda ? veglia(s, argv, scheda.address, riavviata) : Promise.resolve({}) };
 }
 
-// Perché Claude è uscito dalla scheda: lo dice lo schermo della scheda (motivoUscita di sessioni.js).
-async function perche(s, indirizzo) {
+// Il rilancio dell'aggancio nella shell rimasta in una scheda (#5637): prima pulisce la riga (un mouse
+// rimasto acceso ci scrive "35;16;1M"), poi scrive l'aggancio col segno e il reset dei modi
+// (rigaRilancio di sessioni.js). Il codice d'uscita è quello di hc send.
+async function rilanciaAggancio(indirizzo, argv) {
+  const a = argvScheda(argv);
+  const powershell = percorsoWindows(a[0]);
+  await hc(["keys", indirizzo, ...tastiPulizia(powershell)]);
+  return hc(["send", indirizzo, rigaRilancio(comando(a), powershell)]);
+}
+
+// Perché Claude è uscito dalla scheda: lo dice lo schermo della scheda (motivoUscita di sessioni.js),
+// letto con l'argv dell'aggancio che la scheda ha lanciato.
+async function perche(s, indirizzo, argv) {
   try {
     const r = await hc(["read", indirizzo]);
-    return r.code === 0 ? motivoUscita(r.stdout, s) : null;
+    return r.code === 0 ? motivoUscita(r.stdout, s, argv) : null;
   } catch {
     return null;
   }
@@ -884,14 +895,14 @@ async function veglia(s, argv, indirizzo, riavviata) {
   await pausa(VEGLIA);
   if (!(await nuda(indirizzo))) return {};
   const fallita = (m) => ({ errore: m?.testo ?? "Claude non resta aperto in questa sessione: riprova, oppure eliminala da Altro." });
-  const m = await perche(s, indirizzo);
+  const m = await perche(s, indirizzo, argv);
   if (riavviata || m?.fermo) return fallita(m);
   const a = await prepara(s);
   if (a.errore) return { errore: `Claude non si riapre: ${a.errore}.` };
-  const r = await hc(["send", indirizzo, comando(argvScheda(argv))]);
+  const r = await rilanciaAggancio(indirizzo, argv);
   if (r.code !== 0) return fallita(m);
   await pausa(VEGLIA);
-  return (await nuda(indirizzo)) ? fallita((await perche(s, indirizzo)) ?? m) : { rilanciata: true };
+  return (await nuda(indirizzo)) ? fallita((await perche(s, indirizzo, argv)) ?? m) : { rilanciata: true };
 }
 
 // Il nome di una macchina di "Nasce su" per le persone: "qui" è il nome vero di questa macchina, letto
