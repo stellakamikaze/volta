@@ -852,20 +852,20 @@ async function perche(s, indirizzo) {
 
 // Se Claude è uscito, la riga dice il motivo letto nella scheda. Una causa che sta nella macchina o
 // nella connessione (`fermo`) non si riprova: il riavvio non la toglie, e terrebbe la riga occupata.
+// La veglia non riavvia la sessione (#5636): da un elenco vecchio riavviava anche una sessione che
+// lavorava. Rilancia solo l'aggancio, una volta, col servizio acceso; Riavvia resta un gesto del menu.
 async function veglia(s, argv, indirizzo, riavviata) {
   await pausa(VEGLIA);
   if (!(await nuda(indirizzo))) return {};
   const fallita = (m) => ({ errore: m?.testo ?? "Claude non resta aperto in questa sessione: riprova, oppure eliminala da Altro." });
   const m = await perche(s, indirizzo);
   if (riavviata || m?.fermo) return fallita(m);
-  const rotta = riparteAlClic({ ...s, stato: "errore" }, await elencoVolta());
-  if (rotta.errore) return { errore: rotta.errore };
-  const a = await prepara(s, true);
+  const a = await prepara(s);
   if (a.errore) return { errore: `Claude non si riapre: ${a.errore}.` };
   const r = await hc(["send", indirizzo, comando(argvScheda(argv))]);
   if (r.code !== 0) return fallita(m);
   await pausa(VEGLIA);
-  return (await nuda(indirizzo)) ? fallita((await perche(s, indirizzo)) ?? m) : { riavviata: true };
+  return (await nuda(indirizzo)) ? fallita((await perche(s, indirizzo)) ?? m) : { rilanciata: true };
 }
 
 // Il nome di una macchina di "Nasce su" per le persone: "qui" è il nome vero di questa macchina, letto
@@ -1274,10 +1274,12 @@ export async function cartelle() {
 // Torna { righe } per l'anteprima, { ok, testo } per gli altri, { errore } se non va.
 // Riavvia accende prima il servizio di Claude (#5215): aspetta ATTESA_SERVIZIO più ATTESA_AZIONE di
 // volta_sonda.py, più 30 s; gli altri gesti ATTESA_AZIONE più 30 s (il banco HZ42 tiene i conti).
-export async function azioneSessione(s, verbo) {
+// `congedo`: lo stop o l'rm li chiede il congedo, non la persona. Lo stop passa allora dal controllo fresco
+// di volta_sonda.py (#5636): con un'altra scheda che la aggancia torna { errore, rifiutata }.
+export async function azioneSessione(s, verbo, { congedo = false } = {}) {
   const c = await config();
   try {
-    const r = await exec(c.arturo[0], [c.volta, "azione", s.host, verbo, s.id], { timeout: verbo === "respawn" ? 210000 : 90000 });
+    const r = await exec(c.arturo[0], [c.volta, "azione", s.host, verbo, s.id, ...(congedo ? ["--congedo"] : [])], { timeout: verbo === "respawn" ? 210000 : 90000 });
     return esito(r);
   } catch (e) {
     return { errore: `${s.macchina} non risponde (${String(e?.message ?? e).slice(0, 120)})` };

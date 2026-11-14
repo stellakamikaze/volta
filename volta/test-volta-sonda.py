@@ -1,0 +1,340 @@
+#!/usr/bin/env python3
+"""Banco del controllo fresco prima dei gesti forti (volta_sonda.py, PRIMA, #5636, 14/11/2026).
+
+  python3 volta/test-volta-sonda.py              i casi VS01-VS08
+  python3 volta/test-volta-sonda.py --avvelena   ogni veleno rompe una copia del mod: il suo caso deve uscire rosso
+
+Un claude finto in PATH risponde a `agents --json --all` con l'elenco di VS_AGENTI e scrive nel log gli
+altri gesti. I processi `claude attach` vengono da VOLTA_PROCESSI, tranne VS07, che legge ps vero.
+VS01 rm: rifiutato su una sessione che lavora, agganciata o con l'elenco che non si legge; passa su
+     stopped e done senza pid, e su un id che l'elenco non ha (lo dice claude rm).
+VS02 respawn: rifiutato su busy e waiting (viva) e su done (non viva); passa su failed.
+VS03 stop del congedo (--congedo): rifiutato con un claude attach vivo, anche nella forma di Windows; un
+     ssh verso un'altra macchina e un id più lungo non contano; Ferma senza --congedo non si controlla.
+VS04 congeda con un aggancio vivo: torna rifiutata, niente stop e niente ripresa con /fine.
+VS05 apri --riavvia su una sessione che il controllo trova accesa: niente respawn, solo il servizio.
+VS06 su un'altra macchina il gesto passa da hc exec python3 col controllo, e il rifiuto va nel registro.
+VS07 ps vero (non Windows): un processo `.../claude attach ID` ferma lo stop del congedo.
+VS08 volta.js e dati.js: il congedo e chiudiOrfani chiedono --congedo, un rifiuto chiude il congedo
+     senza stop, la veglia non riavvia più (niente prepara(s, true)).
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+REPO = Path(__file__).resolve().parent.parent
+MOD = "arturo/mods/arturo"
+ID = "ab12cd34"
+
+CLAUDE_FINTO = r"""#!PY
+import json, os, sys
+a = sys.argv[1:]
+if a[:3] == ["agents", "--json", "--all"]:
+    if os.environ.get("VS_AGENTI_ROTTO"):
+        sys.stderr.write("boom\n"); sys.exit(1)
+    print(os.environ.get("VS_AGENTI", "[]")); sys.exit(0)
+if a[:2] == ["daemon", "status"]:
+    print("control.sock: reachable"); sys.exit(0)
+with open(os.environ["VS_LOG"], "a", encoding="utf-8") as fh:
+    fh.write(json.dumps(a) + "\n")
+print(a[0] + " ok")
+"""
+
+# Un hc che esegue davvero il comando di hc exec su questa macchina: python3 è il Python del banco.
+HC_ESEGUE = r"""import json, os, shutil, subprocess, sys
+a = sys.argv[1:]
+if "--timeout" in a[:6]:
+    i = a.index("--timeout"); del a[i:i + 2]
+with open(os.environ["VS_HC_LOG"], "a", encoding="utf-8") as fh:
+    fh.write(json.dumps(a[:4]) + "\n")
+if a[:2] != ["exec", "--on"]:
+    sys.exit(2)
+prog = sys.executable if a[3] in ("python3", "python") else shutil.which(a[3])
+sys.exit(subprocess.call([prog] + a[4:]))
+"""
+
+
+class Banco:
+    def __init__(self, mod: Path, tmp: Path):
+        self.mod, self.tmp = mod, tmp
+        self.bin = tmp / "bin"
+        self.bin.mkdir()
+        cl = self.bin / "claude"
+        cl.write_text(CLAUDE_FINTO.replace("#!PY", "#!" + sys.executable), encoding="utf-8")
+        cl.chmod(0o755)
+        self.log, self.hclog, self.proc, self.reg = tmp / "claude.log", tmp / "hc.log", tmp / "processi", tmp / "reg"
+        (tmp / "hc.py").write_text(HC_ESEGUE, encoding="utf-8")
+        self.env = {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}", "VS_LOG": str(self.log),
+                    "VS_HC_LOG": str(self.hclog), "VOLTA_REGISTRO": str(self.reg), "PYTHONIOENCODING": "utf-8",
+                    "VOLTA_HC": json.dumps([sys.executable, str(tmp / "hc.py")]), "HOME": str(tmp / "casa")}
+        self.env.pop("VS_AGENTI_ROTTO", None)
+
+    def sonda(self, *args, agenti=None, processi=None, **extra):
+        """(json dell'ultima riga, gesti arrivati a claude)."""
+        self.log.write_text("", encoding="utf-8")
+        self.hclog.write_text("", encoding="utf-8")
+        env = dict(self.env, VS_AGENTI=json.dumps(agenti or []), **extra)
+        if processi is not None:
+            self.proc.write_text("\n".join(processi) + "\n", encoding="utf-8")
+            env["VOLTA_PROCESSI"] = str(self.proc)
+        r = subprocess.run([sys.executable, str(self.mod / "volta_sonda.py"), *args], capture_output=True, text=True,
+                           encoding="utf-8", timeout=120, env=env)
+        try:
+            d = json.loads(r.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            d = {"uscita": (r.stderr or r.stdout).strip()[-200:]}
+        gesti = [json.loads(x) for x in self.log.read_text(encoding="utf-8").splitlines() if x.strip()]
+        return d, gesti
+
+    def hc(self):
+        return [json.loads(x) for x in self.hclog.read_text(encoding="utf-8").splitlines() if x.strip()]
+
+    def registro(self):
+        out = []
+        for f in sorted(self.reg.glob("eventi-*.jsonl")):
+            out += [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
+        return out
+
+
+def riga(state=None, status=None, pid=None, sid=ID):
+    r = {"id": sid, "sessionId": sid + "-aaaa-bbbb", "kind": "background", "cwd": "/tmp"}
+    if state:
+        r["state"] = state
+    if status:
+        r["status"] = status
+    if pid:
+        r["pid"] = pid
+    return r
+
+
+AGGANCIO = f"/Users/u/.local/bin/claude attach {ID}"
+
+
+def vs01(mod: Path, tmp: Path) -> str | None:
+    b = Banco(mod, tmp)
+    d, g = b.sonda("azione", "qui", "rm", ID, agenti=[riga("working", "busy", 42)], processi=[])
+    if not d.get("rifiutata") or d.get("viva") is not True or g:
+        return f"rm su una sessione che lavora: {d}, claude ha ricevuto {g}"
+    if "sta lavorando" not in d.get("errore", ""):
+        return f"il rifiuto non dice il motivo: {d}"
+    for nome, r in (("stopped", riga("stopped")), ("done", riga("done"))):
+        d, g = b.sonda("azione", "qui", "rm", ID, agenti=[r], processi=[])
+        if d.get("ok") is not True or g != [["rm", ID]]:
+            return f"rm su una sessione {nome} senza pid: {d}, {g}"
+    d, g = b.sonda("azione", "qui", "rm", ID, agenti=[riga("stopped")], processi=[AGGANCIO])
+    if not d.get("rifiutata") or g:
+        return f"rm su una sessione agganciata: {d}, {g}"
+    d, g = b.sonda("azione", "qui", "rm", ID, agenti=[riga("stopped", pid=7)], processi=[])
+    if not d.get("rifiutata") or g:
+        return f"rm su una sessione stopped con un pid: {d}, {g}"
+    d, g = b.sonda("azione", "qui", "rm", ID, processi=[], VS_AGENTI_ROTTO="1")
+    if not d.get("rifiutata") or "non riesco a leggere" not in d.get("errore", "") or g:
+        return f"rm con l'elenco che non si legge: {d}, {g}"
+    d, g = b.sonda("azione", "qui", "rm", ID, agenti=[riga("working", "busy", 42, sid="ff00ff00")], processi=[])
+    if g != [["rm", ID]]:
+        return f"rm su un id che l'elenco non ha non arriva a claude: {d}, {g}"
+    return None
+
+
+def vs02(mod: Path, tmp: Path) -> str | None:
+    b = Banco(mod, tmp)
+    for nome, r in (("busy", riga("working", "busy", 42)), ("waiting", riga("waiting", "waiting", 42))):
+        d, g = b.sonda("azione", "qui", "respawn", ID, agenti=[r], processi=[])
+        if not d.get("rifiutata") or d.get("viva") is not True or g:
+            return f"respawn su una sessione {nome}: {d}, claude ha ricevuto {g}"
+    d, g = b.sonda("azione", "qui", "respawn", ID, agenti=[riga("done")], processi=[])
+    if not d.get("rifiutata") or d.get("viva") is not False or g:
+        return f"respawn su una sessione done: {d}, {g}"
+    for stato in ("failed", "stopped"):
+        d, g = b.sonda("azione", "qui", "respawn", ID, agenti=[riga(stato)], processi=[])
+        if d.get("ok") is not True or g != [["respawn", ID]]:
+            return f"respawn su una sessione {stato}: {d}, {g}"
+    return None
+
+
+def vs03(mod: Path, tmp: Path) -> str | None:
+    b = Banco(mod, tmp)
+    viva = [riga("idle", "idle", 42)]
+    win = f'"C:\\Users\\u\\.local\\bin\\claude.exe" attach {ID}'
+    for nome, linee in (("claude attach", [AGGANCIO]), ("Windows", [win]), ("claude nudo", [f"claude attach {ID} --x"])):
+        d, g = b.sonda("azione", "qui", "stop", ID, "--congedo", agenti=viva, processi=linee)
+        if not d.get("rifiutata") or g:
+            return f"stop del congedo con un aggancio vivo ({nome}): {d}, claude ha ricevuto {g}"
+    altre = [f"ssh -t -o ConnectTimeout=10 amaltea /Users/u/.local/bin/claude attach {ID}",
+             f"/bin/zsh -lic \"$@\"; exec \"$0\" -li /bin/zsh /Users/u/.local/bin/claude attach {ID}",
+             f"/Users/u/.local/bin/claude attach {ID}99"]
+    d, g = b.sonda("azione", "qui", "stop", ID, "--congedo", agenti=viva, processi=altre)
+    if d.get("ok") is not True or g != [["stop", ID]]:
+        return f"un ssh, una shell o un id più lungo fermano lo stop del congedo: {d}, {g}"
+    d, g = b.sonda("azione", "qui", "stop", ID, agenti=viva, processi=[AGGANCIO])
+    if d.get("ok") is not True or g != [["stop", ID]]:
+        return f"Ferma dal menu passa dal controllo: {d}, {g}"
+    return None
+
+
+def vs04(mod: Path, tmp: Path) -> str | None:
+    b = Banco(mod, tmp)
+    d, g = b.sonda("congeda", "qui", ID, ID + "-aaaa-bbbb", agenti=[riga("idle", "idle", 42)], processi=[AGGANCIO])
+    if not d.get("rifiutata") or "aperta" not in d.get("errore", "") or g:
+        return f"congeda con un aggancio vivo: {d}, claude ha ricevuto {g}"
+    return None
+
+
+def vs05(mod: Path, tmp: Path) -> str | None:
+    b = Banco(mod, tmp)
+    d, g = b.sonda("apri", "qui", ID, "--riavvia", agenti=[riga("working", "busy", 42)], processi=[])
+    if d.get("ok") is not True or d.get("riavviata") is not False or g:
+        return f"apri --riavvia su una sessione già accesa: {d}, claude ha ricevuto {g}"
+    d, g = b.sonda("apri", "qui", ID, "--riavvia", agenti=[riga("failed")], processi=[])
+    if d.get("riavviata") is not True or g != [["respawn", ID]]:
+        return f"apri --riavvia su una sessione in errore: {d}, {g}"
+    return None
+
+
+def vs06(mod: Path, tmp: Path) -> str | None:
+    b = Banco(mod, tmp)
+    d, g = b.sonda("azione", "Torre", "rm", ID, agenti=[riga("working", "busy", 42)], processi=[])
+    passi = b.hc()
+    if not d.get("rifiutata") or g:
+        return f"rm su Torre su una sessione che lavora: {d}, {g}"
+    if not passi or passi[0][:4] != ["exec", "--on", "Torre", "python3"]:
+        return f"il gesto su un'altra macchina non passa da hc exec python3: {passi}"
+    eventi = [e for e in b.registro() if e.get("evento") == "prima"]
+    if not eventi or eventi[-1].get("esito") != "rifiutata" or eventi[-1].get("macchina") != "Torre":
+        return f"il rifiuto non va nel registro: {b.registro()}"
+    d, g = b.sonda("azione", "Torre", "stop", ID, "--congedo", agenti=[riga("idle", "idle", 42)], processi=[])
+    if d.get("ok") is not True or g != [["stop", ID]]:
+        return f"stop del congedo su Torre senza aggancio: {d}, {g}"
+    return None
+
+
+def vs07(mod: Path, tmp: Path) -> str | None:
+    if os.name == "nt":
+        return None
+    b = Banco(mod, tmp)
+    sid = "fe%06d" % (os.getpid() % 1000000)
+    cartella = tmp / "aggancio"
+    cartella.mkdir()
+    (cartella / "attach").write_text("sleep 60\n", encoding="utf-8")
+    # un processo che ps mostra come `.../bin/claude attach <sid>`: sh lancia lo script "attach". Python no:
+    # sul Mac si rilancia da Python.app e l'argv cambia
+    p = subprocess.Popen([str(b.bin / "claude"), "attach", sid], executable="/bin/sh", cwd=cartella,
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    try:
+        for _ in range(50):
+            ps = subprocess.run(["ps", "ax", "-o", "command="], capture_output=True, text=True).stdout
+            if f"claude attach {sid}" in ps:
+                break
+            time.sleep(0.1)
+        else:
+            return "il processo finto non compare in ps come claude attach"
+        d, g = b.sonda("azione", "qui", "stop", sid, "--congedo", agenti=[riga("idle", "idle", 42, sid=sid)])
+        if not d.get("rifiutata") or g:
+            return f"ps vero: lo stop del congedo non vede l'aggancio: {d}, {g}"
+    finally:
+        os.killpg(p.pid, 9)
+        p.wait()
+    d, g = b.sonda("azione", "qui", "stop", sid, "--congedo", agenti=[riga("idle", "idle", 42, sid=sid)])
+    if d.get("ok") is not True or g != [["stop", sid]]:
+        return f"ps vero: senza aggancio lo stop del congedo non parte: {d}, {g}"
+    return None
+
+
+def vs08(mod: Path, tmp: Path) -> str | None:
+    volta = (mod / "volta.js").read_text(encoding="utf-8")
+    dati = (mod / "dati.js").read_text(encoding="utf-8")
+    if volta.count("{ congedo: true }") < 2:
+        return "il congedo o chiudiOrfani non chiedono il controllo (--congedo)"
+    if 'if (r?.rifiutata && p.fai !== "rm")' not in volta:
+        return "un rifiuto del controllo non chiude il congedo"
+    if '...(congedo ? ["--congedo"] : [])' not in dati:
+        return "azioneSessione non passa --congedo a volta_sonda.py"
+    corpo = dati[dati.index("async function veglia("):]
+    corpo = corpo[:corpo.index("\n}\n")]
+    if "prepara(s, true)" in corpo or "--riavvia" in corpo:
+        return "la veglia riavvia ancora la sessione"
+    return None
+
+
+CASI = {"VS01": vs01, "VS02": vs02, "VS03": vs03, "VS04": vs04, "VS05": vs05, "VS06": vs06, "VS07": vs07, "VS08": vs08}
+
+S = MOD + "/volta_sonda.py"
+VELENI = [
+    ("VS01", S, '    if s and (s.get("pid") or stato not in ferme):', '    if s and stato not in ferme:'),
+    ("VS01", S, '    if s and agganci():\n        no("è aperta in una scheda", True)', '    if False:\n        pass'),
+    ("VS01", S, '    if s is False:\n        no("non riesco a leggere lo stato della sessione")\n    if s and (s.get', '    if s and (s.get'),
+    ("VS02", S, '    if s and stato not in ("failed", "crashed", "stopped"):', '    if s and stato in ("busy",):'),
+    ("VS03", S, '    if agganci():\n        no("è aperta in un\'altra scheda", True)', '    if False:\n        pass'),
+    ("VS03", S, r'''r'^(?:"[^"]*[\\/]claude(?:\.exe)?"|(?:\S*[\\/])?claude(?:\.exe)?)\s+attach\s+' ''', r'''r'claude(?:\.exe)?"?\s+attach\s+' '''),
+    ("VS03", S, "+ re.escape(sid) + r'(?:\\s|$)'", "+ re.escape(sid)"),
+    ("VS03", S, 'regola = verbo if verbo in CONTROLLATI else "congedo" if congedo and verbo == "stop" else None',
+     'regola = verbo if verbo in CONTROLLATI else "congedo" if verbo == "stop" else None'),
+    ("VS04", S, '    if fermata.get("rifiutata"):', '    if False:'),
+    ("VS05", S, '        if r.get("rifiutata") and r.get("viva"):', '        if False:'),
+    ("VS06", S, '        registro.registra("prima"', '        (lambda *a, **k: None)("prima"'),
+    ("VS06", S, "    if prima:\n        args = [prima] + list(args)\n    else:\n        progs.insert(0, [\"claude\"])",
+     "    progs.insert(0, [\"claude\"])"),
+    ("VS08", MOD + "/volta.js", '      const r = await azioneSessione(p.s, p.fai, { congedo: true })', '      const r = await azioneSessione(p.s, p.fai)'),
+    ("VS08", MOD + "/volta.js", 'if (r?.rifiutata && p.fai !== "rm")', 'if (false)'),
+    ("VS08", MOD + "/dati.js", "  const a = await prepara(s);\n  if (a.errore) return { errore: `Claude non si riapre",
+     "  const a = await prepara(s, true);\n  if (a.errore) return { errore: `Claude non si riapre"),
+]
+
+
+def prova(repo: Path, solo: str | None = None) -> list:
+    rossi = []
+    for codice, f in CASI.items():
+        if solo and codice != solo:
+            continue
+        with tempfile.TemporaryDirectory() as tmp:
+            try:
+                motivo = f(repo / MOD, Path(tmp))
+            except Exception as e:  # noqa: BLE001 un caso che si rompe è rosso
+                motivo = f"eccezione {type(e).__name__}: {e}"
+        if motivo:
+            rossi.append(f"{codice} {motivo}")
+    return rossi
+
+
+def avvelena(repo: Path) -> int:
+    for caso, rel, giusto, rotto in VELENI:
+        with tempfile.TemporaryDirectory() as tmp:
+            copia = Path(tmp) / "repo"
+            shutil.copytree(repo / "arturo", copia / "arturo", ignore=shutil.ignore_patterns("__pycache__", "cache"))
+            f = copia / rel
+            testo = f.read_text(encoding="utf-8")
+            if testo.count(giusto) != 1:
+                print(f"VELENO {caso} SENZA TESTO: {giusto[:60]!r} c'è {testo.count(giusto)} volte in {rel}")
+                return 1
+            f.write_text(testo.replace(giusto, rotto), encoding="utf-8")
+            rossi = prova(copia, caso)
+            if not rossi:
+                print(f"VELENO {caso} NON ATTACCA: {rotto[:60]!r}")
+                return 1
+            print(f"VELENO {caso} ROSSO: {rossi[0][:110]}")
+    print(f"veleni: {len(VELENI)} rossi")
+    return 0
+
+
+def main(argv: list) -> int:
+    if os.name == "nt":
+        print("volta-sonda: il claude finto è uno script con shebang, su Windows il banco si salta")
+        return 0
+    if "--avvelena" in argv:
+        return avvelena(REPO)
+    rossi = prova(REPO)
+    for r in rossi:
+        print("ROSSO", r)
+    print(f"volta-sonda: {len(CASI) - len(rossi)}/{len(CASI)} casi verdi")
+    return 1 if rossi else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv[1:]))
