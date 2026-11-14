@@ -8846,6 +8846,8 @@ const g1 = n.giuDa({}, macchine, ora - 11 * 60000);
 const g2 = n.giuDa(g1, macchine, ora);
 const dati = { macchine, sessioni: [s, { ...s, id: "a1", sessionId: "a1-lungo", vecchia: false, host: "qui", macchina: "Studio", stato: "lavora" }], giuDa: g2 };
 const gr = n.gruppi(dati, "macchina", ora);
+const gp = n.gruppi(dati, "progetto", ora);
+const perProgetto = gp.map((g) => ({ chiave: g.chiave, raccolta: Boolean(g.raccolta), ids: g.sessioni.map((x) => x.id), nota: g.nota ?? "" }));
 const torre = gr.find((g) => g.chiave === "torre");
 const presto = n.gruppi({ ...dati, giuDa: n.giuDa({}, macchine, ora - 5 * 60000) }, "macchina", ora).find((g) => g.chiave === "torre");
 const testo = n.testoHandoff(s, g2.torre);
@@ -8857,7 +8859,7 @@ console.log(JSON.stringify({
   chiuso: n.mostrate(torre, false).length, aperto: n.mostrate(torre, true).length,
   testo, lungo: lungo.length, max: n.PROMPT_RIPRESA_MAX, conA: lungo.slice(0, 40), senzaA: n.promptRipresa(s, "breve", false),
   senzaProgetto: n.promptRipresa({ ...s, progetto: null }, "breve", true).slice(0, 12),
-  menu: n.menu(s).map((v) => v.verbo), menuChiusa: n.menu({ ...s, chiusa: true }).map((v) => v.verbo),
+  perProgetto, menu: n.menu(s).map((v) => v.verbo), menuChiusa: n.menu({ ...s, chiusa: true }).map((v) => v.verbo),
   cmd: instrada("volta-riprendi-torre:d0a9ddff-studio"),
   arturo: [conArturo({ arturo: ["python3", "/x/bin/arturo"] }), conArturo({ arturo: ["python", "C:/x/bin/arturo.cmd"] }), conArturo({ arturo: ["python3", "/x/volta_sonda.py"] }), conArturo(null)],
   file: [nomeFile("Mac mini/ufficio"), nomeFile("")],
@@ -8903,6 +8905,12 @@ def hz128(repo: Path, casa: Path) -> str | None:
         return f"il gruppo di una macchina giù da dieci minuti non si piega, o la nota non dice da quanto e quante: {d['nota']!r}"
     if d["presto"] or "mostro l'ultima lettura" not in d["prestoNota"]:
         return f"il gruppo si piega prima dei dieci minuti: {d['prestoNota']!r}"
+    pp = d["perProgetto"]
+    if not pp or pp[-1]["chiave"] != "giu:torre" or not pp[-1]["raccolta"] or pp[-1]["ids"] != ["d0a9ddff"] \
+            or any("d0a9ddff" in g["ids"] for g in pp[:-1]) or "una sessione salvata" not in pp[-1]["nota"]:
+        return f"per progetto le sessioni di una macchina giù da dieci minuti non vanno nel gruppo piegato in fondo: {pp}"
+    if any("non risponde" in g["nota"] for g in pp[:-1]):
+        return f"per progetto la nota in fondo ai progetti nomina ancora la macchina che ha il suo gruppo: {pp}"
     if d["chiuso"] != 0 or d["aperto"] != 1:
         return f"il gruppo piegato mostra le righe, o aperto non le mostra: {d['chiuso']} {d['aperto']}"
     for pezzo in ("# Passo 5 del piano", "- Macchina: Torre (non risponde)", "- Giù da: 2026-11-14T19:49:00Z", "- Progetto: prova-volta",
@@ -9615,6 +9623,7 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 VELENI = [
     ('HZ128', 'shared/volta/mods/arturo/sessioni.js', 'out[m.host] = Number(prima?.[m.host]) || ora;', 'out[m.host] = ora;'),
     ('HZ128', 'shared/volta/mods/arturo/sessioni.js', 'export const DIMENTICA_MS = 10 * 60000;', 'export const DIMENTICA_MS = 60 * 60000;'),
+    ('HZ128', 'shared/volta/mods/arturo/sessioni.js', '      if (via.has(s.host)) {', '      if (false) {'),
     ('HZ128', 'shared/volta/mods/arturo/sessioni.js', '  if (g.raccolta) return aperto ? g.sessioni : [];\n', ''),
     ('HZ128', 'shared/volta/mods/arturo/sessioni.js', 'const inizio = conArturo && s.progetto ?', 'const inizio = s.progetto ?'),
     ('HZ128', 'shared/volta/mods/arturo/sessioni.js', 'corpo.length > resto ?', 'false ?'),
@@ -9808,7 +9817,7 @@ VELENI = [
     ('HZ90', 'shared/volta/mods/arturo/testata.js', '    const macchina = tab ? (dv?.schede?.[term] ?? dv?.qui ?? null) : null;', '    const macchina = null;'),
     ('HZ90', 'shared/volta/mods/arturo/volta.js', '(el) => el.on_click(() => apriProgetto(g.chiave))\n', '(el) => el\n'),
     ('HZ91', 'shared/volta/mods/arturo/sessioni.js', '  if (noto) return noto;', ''),
-    ('HZ91', 'shared/volta/mods/arturo/sessioni.js', '    for (const s of righe) metti(chiaveProgetto(s.progetto), nomeProgetto(s.progetto), s);', '    for (const s of righe) metti(s.progetto ? String(s.progetto) : "", nomeProgetto(s.progetto), s);'),
+    ('HZ91', 'shared/volta/mods/arturo/sessioni.js', '      } else metti(chiaveProgetto(s.progetto), nomeProgetto(s.progetto), s);', '      } else metti(s.progetto ? String(s.progetto) : "", nomeProgetto(s.progetto), s);'),
     ('HZ91', 'shared/volta/mods/arturo/sessioni.js', '  const nomi = (p) => [p, slugDi(nomeProgetto(p))];', '  const nomi = (p) => [p];'),
     ('HZ91', 'shared/volta/mods/arturo/dati.js', ' if (m.titolo) v.titolo = m.titolo; continue; }', ' continue; }'),
     ('HZ89', 'shared/volta/mods/arturo/sessioni.js', 'const l = (dati.sessioni ?? []).filter((s) => !chiusa(s) && !via.has(chiave(s)));', 'const l = (dati.sessioni ?? []).filter((s) => !via.has(chiave(s)));'),
