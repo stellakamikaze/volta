@@ -519,21 +519,35 @@ export function mostrate(g, aperto) {
   return (!vive.length && ferme <= 2) || aperto ? g.sessioni : vive;
 }
 
-// Il giro fra le sessioni (⌘↓ e ⌘↑, Ctrl+↓ e Ctrl+↑ su Windows): tutte le sessioni accese, nell'ordine
-// dell'elenco, anche quelle che aspettano un comando (Federico, 12/11 sera: "voglio che cicli tra tutte
-// le sessioni che sono accese in questo momento"). Resta fuori solo una ferma che ha già fatto /fine e
-// non ha una scheda in questa finestra (`conScheda`, le chiavi): è chiusa, e il tasto la riaggancerebbe
-// (Federico, 12/11: "ha aperto piano gare bergamo che avevo chiuso"). Le chiuse davvero (claude stop)
-// le toglie già visibili(). Le ferme nascoste dietro "N in attesa" vengono dopo le righe a vista del
-// loro gruppo. Restano fuori anche le sessioni che stanno in un Terminale: il clic lì le sposta con
-// /bg, e un giro di tasti non deve spostare niente.
+// Il giro fra le sessioni (⌘↓ e ⌘↑, Ctrl+↓ e Ctrl+↑ su Windows): le sessioni che hanno una scheda in
+// questa finestra (`conScheda`, le chiavi), nell'ordine dell'elenco, in ogni stato. Il tasto porta
+// davanti una scheda che c'è, e non ne apre mai una nuova (Federico, 14/11/2026: "quando faccio
+// cmd+freccia mi apre schede chiuse"). Fino al 14/11 entravano tutte le sessioni accese (12/11: "voglio
+// che cicli tra tutte le sessioni che sono accese"): una senza scheda riapriva una scheda chiusa, e una
+// interattiva in un terminale senza pannello (un hc run di un'altra macchina) dava un tasto a vuoto. Le
+// ferme nascoste dietro "N in attesa" vengono dopo le righe a vista del loro gruppo. Le schede delle
+// sessioni chiuse o di una macchina che non risponde le aggiunge schedeSpente().
 export function ordineGiro(lista, aperti = {}, conScheda = new Set()) {
   return (lista ?? []).flatMap((g) => {
     const vista = mostrate(g, aperti[g.chiave]);
     return vista.concat(g.sessioni.filter((s) => !vista.includes(s)));
   })
-    .filter((s) => s.stato !== "ferma" || !s.fineFatta || conScheda.has(chiave(s)))
+    .filter((s) => conScheda.has(chiave(s)))
     .filter((s) => ["aggancia", "mostra"].includes(clic(s).azione)).map(chiave);
+}
+
+// Le schede di questa finestra che mostrano una sessione chiusa o di una macchina che non risponde: nel
+// giro vengono dopo le sessioni, nell'ordine dei pannelli, come "scheda:<indirizzo>", e il tasto le porta
+// davanti senza riagganciare niente (Federico, 14/11/2026: "non va su determinate schede"). Prima il giro
+// le saltava: restavano aperte e non si raggiungevano coi tasti. `terminali`: quelli dei pannelli, in ordine.
+export const SCHEDA = "scheda:";
+export function schedeSpente(terminali, sessioni) {
+  const out = [];
+  for (const t of terminali ?? []) {
+    const s = sessioneDi(t, sessioni);
+    if (s && (s.vecchia || chiusa(s)) && !out.includes(SCHEDA + t.address)) out.push(SCHEDA + t.address);
+  }
+  return out;
 }
 
 // L'ordine vale per tutta una raffica di tasti: l'elenco è per attività, e una sessione che lavora
