@@ -9,6 +9,8 @@ vede questo repository. La copia non si modifica a mano: questo script la riscri
 i file che qui non ci sono più e scrive ORIGINE (impronta della cartella e sha256 di ogni file), che
 il banco di Arturo confronta coi file (caso HZ54).
 
+Copia anche il banco: volta/test_herdr.py qui diventa tests/test_herdr_2026_11_08.py là (dal 14/11/2026 la
+fonte del banco è qui). Se la copia di là ha modifiche che qui mancano, si ferma: vanno portate qui prima.
 Poi lancia il banco di Arturo sulla copia (tests/test_herdr_2026_11_08.py). Il banco controlla anche
 che ogni veleno trovi ancora il suo testo da rompere (veleni_senza_testo, #5468): un "ROSSO HZnn veleno
 senza testo" vuol dire che la copia ha cambiato quel testo, e il veleno va riallineato nel banco.
@@ -36,6 +38,7 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 FONTE = "arturo"
 ARRIVO = "shared/volta"
+BANCO, BANCO_ARRIVO = "volta/test_herdr.py", "tests/test_herdr_2026_11_08.py"
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -88,6 +91,11 @@ def main(argv: list) -> int:
                "file": impronte}
     (arrivo / "ORIGINE").write_text(json.dumps(origine, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     print("copiati %d file in %s, tolti %d, ORIGINE %s" % (len(file), arrivo, tolti, origine["albero"][:7]))
+    banco = arturo / BANCO_ARRIVO
+    if banco.is_file() and git(arturo, "status", "--porcelain", "--", BANCO_ARRIVO):
+        sys.exit("%s ha modifiche non salvate là: portale in %s qui, poi rilancia" % (BANCO_ARRIVO, BANCO))
+    shutil.copy2(str(REPO / BANCO), str(banco))
+    print("banco copiato in %s" % banco)
     if "--senza-banco" in argv:
         return 0
     r = subprocess.run([sys.executable, "tests/test_herdr_2026_11_08.py"], cwd=str(arturo), capture_output=True, text=True)
