@@ -31,7 +31,7 @@ import { apriMenuSessione } from "./menusessione.js";
 import { apriCambio } from "./cambio.js";
 import { bersaglio, passo, rigaMicrofono } from "./microfono.js";
 import { run, panes } from "herdr";
-import { xRiga, uscenti, nascitePerAvviso, congediOrfani, tocca, daStaccare } from "./sessioni.js";
+import { xRiga, uscenti, nascitePerAvviso, congediOrfani, tocca, daStaccare, schedeSpente, SCHEDA } from "./sessioni.js";
 import { apriContesto } from "./contestoui.js";
 import { apriMenuProgetto } from "./menusessione.js";
 
@@ -695,18 +695,27 @@ export class Volta {
   giro(verso, cx) {
     impostaProgetti(shared("arturo.progetti"));
     const sessioni = this.dati?.sessioni ?? [];
-    // Una ferma entra nel giro solo se ha una scheda qui: aggancio (schedeDi) o shell della scheda stessa.
-    const conScheda = new Set(sessioni.filter((s) => (s.questa && s.terminale) || schedeDi(s).length).map(chiave));
-    const st = statoGiro(this.giroSt, ordineGiro(gruppi(this.visGiro(), this.modo()), this.aperti, conScheda), Date.now());
+    // Nel giro solo le sessioni con una scheda in un pannello di questa finestra (ordineGiro): l'aggancio
+    // (schedeDi) o il terminale dove gira l'interattiva, qui o su un'altra macchina ("amaltea/t2s"). Un
+    // terminale senza pannello (hc run) non è una scheda: il tasto lì non mostrava niente (14/11/2026).
+    const pannelli = [...new Set(panes().map((p) => p.terminal))];
+    const visti = new Set(pannelli);
+    const conScheda = new Set(sessioni.filter((s) => (s.terminale && s.tipo !== "background" && visti.has(s.questa ? s.terminale : `${s.host}/${s.terminale}`))
+      || schedeDi(s).length).map(chiave));
+    const spente = schedeSpente(pannelli.map((a) => terminals().find((x) => x.address === a) ?? { address: a }), sessioni);
+    const st = statoGiro(this.giroSt, ordineGiro(gruppi(this.visGiro(), this.modo()), this.aperti, conScheda).concat(spente), Date.now());
     const f = focused();
     const scheda = f?.terminal ? terminals().find((x) => x.address === f.terminal) : null;
     const qui = sessioneDi(scheda, sessioni);
-    const id = passoGiro(st.ids, st.ultimo ?? (qui ? chiave(qui) : null), verso);
+    const daQui = f?.terminal && st.ids.includes(SCHEDA + f.terminal) ? SCHEDA + f.terminal : qui ? chiave(qui) : null;
+    const id = passoGiro(st.ids, st.ultimo ?? daQui, verso);
     this.giroSt = { ...st, ultimo: id };
-    const s = id ? sessioni.find((x) => chiave(x) === id) : null;
     // la riga accesa (corrente) segue il tasto subito, e a raffica finita torna alla scheda in primo piano
     cx.notify();
     cx.timer.after(GIRO_MS + 50, (cx) => cx.notify());
+    // la scheda di una sessione chiusa o di una macchina giù: davanti e basta, niente da riagganciare
+    if (id?.startsWith(SCHEDA)) { mostra(id.slice(SCHEDA.length)); return; }
+    const s = id ? sessioni.find((x) => chiave(x) === id) : null;
     if (s) { this.scopri(s); this.premi(s, cx); }
     else notify({ title: "Nessuna sessione da aprire", body: "L'elenco non ha sessioni che un tasto può mostrare.", level: "info", timeout: 3000 });
   }
@@ -976,7 +985,10 @@ export class Volta {
     const indirizzo = scheda ? panes().find((p) => p.tab === scheda)?.terminal : f?.terminal;
     const t = indirizzo ? terminals().find((x) => x.address === indirizzo) ?? null : null;
     const s = t ? sessioneDi(t, this.dati?.sessioni ?? []) : null;
-    if (s && s.tipo === "background" && !s.vecchia && !chiusa(s)) return this.fare(s, { verbo: "chiudi", testo: "Chiudi" }, cx);
+    // anche la sessione di una macchina che non risponde: il congedo aspetta che torni (passoCongedo, fino a
+    // CONGEDO_VECCHIO_MS). Prima ⌘W chiudeva solo la scheda, e la sessione restava accesa su quella macchina
+    // e tornava nell'elenco (Federico, 14/11/2026: "con CMD + W non chiude davvero alcune schede").
+    if (s && s.tipo === "background" && !chiusa(s)) return this.fare(s, { verbo: "chiudi", testo: "Chiudi" }, cx);
     run("tab.close", tab ? { id: tab } : {});
   }
 
@@ -1019,7 +1031,8 @@ export class Volta {
       else {
         this.avvisa(s, FATTO[a.verbo], cx);
         // la riga di una sessione chiusa sparisce subito: l'esito va in un avviso
-        if (a.verbo === "chiudi") notify({ title: titolo(s), body: FATTO.chiudi, level: "info", timeout: 5000 });
+        if (a.verbo === "chiudi") notify({ title: titolo(s), level: "info", timeout: 5000,
+          body: s.vecchia ? `Chiusa: ${s.macchina ?? "la sua macchina"} non risponde, Claude salva con /fine e si ferma quando torna.` : FATTO.chiudi });
         if (a.verbo === "rm") this.menu = null;
         this.aggiorna(cx);
       }

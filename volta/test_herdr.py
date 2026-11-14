@@ -366,8 +366,8 @@ HZ85 la spunta di un todo e /rename (revisione dell'11/11/2026): ancoraFatti di 
      un'altra sessione e i 5 minuti passati lo riscrivono; un /rename non riuscito non conta come scritto.
 HZ86 ⌘↓ e ⌘↑ girano fra tutte le sessioni dell'elenco (12/11/2026): keys.json li lega ad
      arturo.volta-giro-avanti e -indietro, instrada() li legge prima di volta-<id>, la barra li porta a
-     Volta.giro(). sessioni.js con node: ordineGiro() prende le sessioni che lavorano o aspettano e le ferme
-     con una scheda aperta, anche nascoste, e lascia fuori quelle che stanno in un Terminale; statoGiro() tiene l'ordine dentro una raffica di tasti; passoGiro() gira
+     Volta.giro(). sessioni.js con node: ordineGiro() prende solo le sessioni con una scheda in questa
+     finestra, in ogni stato e anche nascoste (dal 14/11), e lascia fuori quelle che stanno in un Terminale; statoGiro() tiene l'ordine dentro una raffica di tasti; passoGiro() gira
      in tondo; sessioneDi() riconosce la scheda in primo piano per etichetta, argv o terminale.
 HZ87 il motivo di una sessione che non si apre (11/11/2026, #5358): motivoUscita di sessioni.js (con node)
      legge dallo schermo della scheda perché Claude è uscito, guarda solo l'ultimo aggancio scritto nella
@@ -543,6 +543,11 @@ HZ122 niente aggancio durante uno Sposta (S3 del piano F3·S, #5635, 14/11/2026)
      alla macchina se la sessione lavora prima di chiudere le schede, e stacca anche gli agganci fuori dalle
      schede. Senza esito (25 minuti) la scheda di partenza resta chiusa. SEGNA si riprova una volta, e un
      segno mancato arriva come avviso: la sessione è già di là, e un errore riaprirebbe la partenza.
+HZ123 ⌘↓ e ⌘W sulle schede che ci sono (14/11/2026, Federico: "mi apre schede chiuse, non va su
+     determinate schede", "con CMD + W non chiude davvero alcune schede"): schedeSpente di sessioni.js (con
+     node) dà le schede di sessioni chiuse o di una macchina giù, una volta sola, nell'ordine dei pannelli;
+     giro() conta come scheda solo un terminale in un pannello, le aggiunge in coda e le porta davanti senza
+     riagganciare; ⌘W manda in congedo anche la sessione di una macchina che non risponde.
 """
 from __future__ import annotations
 
@@ -558,7 +563,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -6581,8 +6586,9 @@ const bg = (id, stato = "lavora", fine = true) => ({ sessionId: id + "-lungo", i
 const g = [{ chiave: "a", sessioni: [bg("a1"), bg("a2", "ferma", false), bg("a3", "ferma"), bg("a4", "ferma"),
     { sessionId: "t1", id: "t1", tipo: "interattiva", stato: "aspetta" }, { sessionId: "f1", id: "f1", tipo: "interattiva", stato: "lavora", vecchia: true }] },
   { chiave: "b", sessioni: [bg("b1", "ferma"), { sessionId: "h1", id: "h1", tipo: "interattiva", terminale: "t9", questa: true, stato: "lavora" }] }];
-const o = n.ordineGiro(g, {});
-console.log(JSON.stringify({ o, aperto: n.ordineGiro(g, { a: true }), vuoto: n.ordineGiro(null),
+const viste = new Set(["qui:a1", "qui:a2", "qui:h1", "qui:t1", "qui:f1"]);
+const o = n.ordineGiro(g, {}, viste);
+console.log(JSON.stringify({ o, aperto: n.ordineGiro(g, { a: true }, viste), vuoto: n.ordineGiro(null), senza: n.ordineGiro(g, {}),
   scheda: n.ordineGiro(g, {}, new Set(["qui:a3", "qui:b1"])),
   nuovo: n.statoGiro(null, o, 1000),
   raffica: n.statoGiro({ ids: ["x", "qui:h1", "qui:a1"], ultimo: "qui:h1", quando: 1000 }, o, 1000 + n.GIRO_MS),
@@ -6611,8 +6617,8 @@ def hz86(repo: Path, casa: Path) -> str | None:
     if 'else if (c === "volta-giro") this.volta.giro(arg, cx);' not in (mod / "barra.js").read_text(encoding="utf-8"):
         return "barra.js non porta arturo.volta-giro-* a Volta.giro()"
     volta = (mod / "volta.js").read_text(encoding="utf-8")
-    for pezzo in ('const conScheda = new Set(sessioni.filter((s) => (s.questa && s.terminale) || schedeDi(s).length).map(chiave));',
-                  "const id = passoGiro(st.ids, st.ultimo ?? (qui ? chiave(qui) : null), verso);",
+    for pezzo in ("const conScheda = new Set(sessioni.filter((s) => (s.terminale && s.tipo !== \"background\" && visti.has(s.questa ? s.terminale : `${s.host}/${s.terminale}`))",
+                  "const id = passoGiro(st.ids, st.ultimo ?? daQui, verso);",
                   "if (s) { this.scopri(s); this.premi(s, cx); }", "const mostra = mostrate(g, this.aperti[g.chiave]);"):
         if pezzo not in volta:
             return f"volta.js non ha più: {pezzo}"
@@ -6629,13 +6635,15 @@ def hz86(repo: Path, casa: Path) -> str | None:
     if r.returncode != 0:
         return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[:160]}"
     g = json.loads(r.stdout.strip().splitlines()[-1])
-    # a2 aspetta un comando ed è accesa: entra (Federico, 12/11 sera). a3, a4 e b1 hanno fatto /fine:
-    # senza una scheda restano fuori, il tasto riaprirebbe una sessione chiusa.
+    # Dal 14/11/2026 entrano solo le sessioni con una scheda (Federico: "mi apre schede chiuse"), in ogni
+    # stato; t1 (un'interattiva in un Terminale) e f1 (macchina giù) restano fuori anche con la scheda.
     if g["o"] != ["qui:a1", "qui:a2", "qui:h1"]:
-        return f"ordineGiro() lascia fuori una sessione accesa che aspetta un comando, o prende una chiusa con /fine o una in un Terminale: {g['o']}"
+        return f"ordineGiro() lascia fuori una sessione con la scheda, o prende una in un Terminale o di una macchina giù: {g['o']}"
     if g["aperto"] != ["qui:a1", "qui:a2", "qui:h1"] or g["vuoto"] != []:
-        return f"ordineGiro() col gruppo aperto prende le ferme chiuse con /fine senza scheda: {g['aperto']}"
-    if g["scheda"] != ["qui:a1", "qui:a2", "qui:a3", "qui:h1", "qui:b1"]:
+        return f"ordineGiro() col gruppo aperto cambia il giro: {g['aperto']}"
+    if g["senza"] != []:
+        return f"ordineGiro() prende sessioni senza una scheda in questa finestra: il tasto riaprirebbe una scheda chiusa: {g['senza']}"
+    if g["scheda"] != ["qui:a3", "qui:b1"]:
         return f"ordineGiro() lascia fuori una ferma che ha una scheda aperta, anche nascosta: {g['scheda']}"
     if g["nuovo"] != {"ids": g["o"], "ultimo": None, "quando": 1000}:
         return f"statoGiro() senza un giro prima non parte dall'elenco: {g['nuovo']}"
@@ -8675,6 +8683,44 @@ def hz117(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_SPENTE = r"""
+const n = await import(%s);
+const bg = (id, host, extra = {}) => ({ id, sessionId: `${id}-lungo`, host, tipo: "background", stato: "ferma", ...extra });
+const sessioni = [bg("c1", "qui", { chiusa: true }), bg("v1", "torre", { vecchia: true }), bg("a1", "qui"), bg("v1", "qui", { chiusa: true })];
+const t = (address, sessione) => ({ address, argv: ["zsh"], labels: sessione ? { "arturo.sessione": sessione } : {} });
+console.log(JSON.stringify({
+  spente: n.schedeSpente([t("t1", "qui:c1"), t("t2", "torre:v1"), t("t3", "qui:a1"), t("t4"), t("t1", "qui:c1")], sessioni),
+  vuote: n.schedeSpente(null, sessioni), prefisso: n.SCHEDA,
+}));
+"""
+
+
+def hz123(repo: Path, casa: Path) -> str | None:
+    """⌘↓ gira fra le schede che ci sono, anche spente; ⌘W chiude anche la sessione di una macchina giù."""
+    mod = repo / "shared/volta/mods/arturo"
+    vj = (mod / "volta.js").read_text(encoding="utf-8")
+    for pezzo, perche in ((" && visti.has(s.questa ? s.terminale : `${s.host}/${s.terminale}`))", "giro() conta come scheda anche un terminale senza pannello (un hc run)"),
+                          (".concat(spente), Date.now());", "giro() non aggiunge le schede delle sessioni chiuse o di una macchina giù"),
+                          ("    if (id?.startsWith(SCHEDA)) { mostra(id.slice(SCHEDA.length)); return; }\n", "giro() non porta davanti la scheda spenta, o la riaggancia"),
+                          ("const daQui = f?.terminal && st.ids.includes(SCHEDA + f.terminal) ? SCHEDA + f.terminal", "dalla scheda di una sessione chiusa il giro non sa da dove ripartire"),
+                          ('    if (s && s.tipo === "background" && !chiusa(s)) return this.fare(s, { verbo: "chiudi"', "⌘W su una sessione di una macchina giù chiude solo la scheda, e la sessione resta accesa"),
+                          ("s.vecchia ? `Chiusa: ${s.macchina ?? \"la sua macchina\"} non risponde", "l'avviso di ⌘W non dice che il congedo aspetta la macchina")):
+        if pezzo not in vj:
+            return f"volta.js: {perche}"
+    node = shutil.which("node")
+    if not node:
+        return None
+    shutil.copyfile(mod / "sessioni.js", casa / "sessioni.mjs")
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_SPENTE % json.dumps((casa / "sessioni.mjs").as_uri())],
+                       capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[:160]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d["spente"] != ["scheda:t1", "scheda:t2"] or d["vuote"] != [] or d["prefisso"] != "scheda:":
+        return f"schedeSpente sbaglia (attese le schede t1 chiusa e t2 di una macchina giù, una volta sola): {d}"
+    return None
+
+
 PROVA_STACCO = r"""
 import { daStaccare, STACCA_DOPO_MS } from "./sessioni.mjs";
 import { staccaAggancio, impostaDormi } from "./dati.mjs";
@@ -9253,7 +9299,7 @@ def hz122(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122}
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -9311,6 +9357,11 @@ VELENI = [
     ('HZ122', 'shared/volta/mods/arturo/volta_sposta.py', '    for _ in range(2):\n        r = esegui(nome, SEGNA, dati)', '    for _ in range(1):\n        r = esegui(nome, SEGNA, dati)'),
     ('HZ122', 'shared/volta/mods/arturo/volta_sposta.py', '    return dict(fatto, avviso="; ".join(avvisi)) if avvisi else fatto', '    return fatto'),
     ('HZ122', 'shared/volta/mods/arturo/volta_sposta.py', '        print(json.dumps(lavora(resto[0], resto[3]) or {"ok": True}, ensure_ascii=True))', '        print(json.dumps({"ok": True}))'),
+    ('HZ123', 'shared/volta/mods/arturo/sessioni.js', '    if (s && (s.vecchia || chiusa(s)) && !out.includes(SCHEDA + t.address))', '    if (s && chiusa(s))'),
+    ('HZ123', 'shared/volta/mods/arturo/volta.js', '.concat(spente), Date.now());', ', Date.now());'),
+    ('HZ123', 'shared/volta/mods/arturo/volta.js', '    if (id?.startsWith(SCHEDA)) { mostra(id.slice(SCHEDA.length)); return; }\n', ''),
+    ('HZ123', 'shared/volta/mods/arturo/volta.js', '    if (s && s.tipo === "background" && !chiusa(s)) return this.fare(s, { verbo: "chiudi"', '    if (s && s.tipo === "background" && !s.vecchia && !chiusa(s)) return this.fare(s, { verbo: "chiudi"'),
+    ('HZ123', 'shared/volta/mods/arturo/volta.js', ' && visti.has(s.questa ? s.terminale : `${s.host}/${s.terminale}`))', ')'),
     ('HZ121', 'shared/volta/mods/arturo/dati.js', '    if (!visti.has(x.address) || String(x.address).includes("/") || (x.state', '    if (String(x.address).includes("/") || (x.state'),
     ('HZ121', 'shared/volta/mods/arturo/sessioni.js', 'if (ind in (adesso ?? {}) || occupate?.[ind] ||', 'if (ind in (adesso ?? {}) ||'),
     ('HZ121', 'shared/volta/mods/arturo/volta.js', '    const ora = sparite(this.schede, adesso, shared("arturo.volta.tolti") ?? {}, Date.now(), dentro);', '    const ora = sparite(this.schede, adesso, shared("arturo.volta.tolti") ?? {});'),
@@ -9512,8 +9563,7 @@ VELENI = [
     ("HZ86", "shared/volta/mods/arturo/sessioni.js", "const tiene = prima && ora - prima.quando <= GIRO_MS;", "const tiene = Boolean(prima);"),
     ("HZ86", "shared/volta/mods/arturo/sessioni.js", "  return ids[(i + (verso < 0 ? -1 : 1) + ids.length) % ids.length];", "  return ids[Math.min(ids.length - 1, Math.max(0, i + (verso < 0 ? -1 : 1)))];"),
     ("HZ86", "shared/volta/mods/arturo/sessioni.js", "    return vista.concat(g.sessioni.filter((s) => !vista.includes(s)));", "    return vista;"),
-    ("HZ86", "shared/volta/mods/arturo/sessioni.js", '    .filter((s) => s.stato !== "ferma" || !s.fineFatta || conScheda.has(chiave(s)))\n', ""),
-    ("HZ86", "shared/volta/mods/arturo/sessioni.js", '.filter((s) => s.stato !== "ferma" || !s.fineFatta || conScheda.has(chiave(s)))', '.filter((s) => s.stato !== "ferma" || conScheda.has(chiave(s)))'),
+    ("HZ86", "shared/volta/mods/arturo/sessioni.js", '    .filter((s) => conScheda.has(chiave(s)))\n', ""),
     ("HZ22", "shared/volta/keys-ctrl.json", '"ctrl-w": "arturo.volta-chiudi"', '"ctrl-w": "tab.close"'),
     ("HZ86", "shared/volta/mods/arturo/volta.js", "    if (s) { this.scopri(s); this.premi(s, cx); }", "    if (s) this.premi(s, cx);"),
     ("HZ86", "shared/volta/mods/arturo/sessioni.js", '  return occupanti(l)[terminale.address]\n    ?? l.find(', '  return l.find('),
