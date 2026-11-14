@@ -443,7 +443,7 @@ export class Volta {
     setShared("arturo.volta.staccate", resto);
     const s = (this.dati?.sessioni ?? []).find((x) => x.id === v.id && x.host === v.host);
     if (!s || chiusa(s) || !Array.isArray(s.attach) || !s.attach.length) return;
-    if (this.sposto[chiave(s)] || this.apro[chiave(s)] || this.veglio[chiave(s)]) return;
+    if (this.sposto[chiave(s)] || this.apro[chiave(s)] || this.veglio[chiave(s)] || this.faccio[chiave(s)] === "sposta") return;
     registra("riaggancio", { macchina: s.host, sid: s.id, terminale: indirizzo });
     this.apri(s, s.attach, false, cx);
   }
@@ -606,6 +606,9 @@ export class Volta {
   premi(s, cx) {
     // un secondo clic mentre il primo lavora non lancia un secondo aggancio nella stessa scheda
     if (this.sposto[chiave(s)] || this.apro[chiave(s)] || this.veglio[chiave(s)]) return;
+    // Durante uno Sposta l'aggancio riaccenderebbe la copia di partenza dopo claude stop: la stessa
+    // conversazione resterebbe viva su due macchine (#5635). La scheda d'arrivo la apre la fine di Sposta.
+    if (this.faccio[chiave(s)] === "sposta") return this.avvisa(s, `La sposto su ${nomeMacchina(this.spostoSu?.[chiave(s)] ?? "qui")}…`, cx);
     const secondo = this.avvisi[chiave(s)] === ALTROVE;
     delete this.avvisi[chiave(s)];
     let d = clic(s);
@@ -777,15 +780,19 @@ export class Volta {
   // Una sessione sparita dall'elenco, chiusa o già altrove esce dalla coda. La coda vive in questa
   // finestra: chiudere Volta la svuota, e le sessioni restano dove sono.
   giraCoda(cx) {
+    this.pubblicaSposto();
     if (this.spostando) return;
     const vive = this.vis()?.sessioni ?? [];
     const ora = Date.now();
     for (const [k, v] of Object.entries(this.codaSposta)) {
       const s = vive.find((x) => chiave(x) === k);
       if (!s || nonSiSposta(s)) { delete this.codaSposta[k]; continue; }
-      if (aFineTurno(s) || v.dopo > ora) continue;
+      // un aggancio che si sta aprendo (clic in coda, veglia) non ha ancora la scheda che Sposta chiude:
+      // partirebbe dopo claude stop e riaccenderebbe la copia di partenza (#5635). Si aspetta il giro dopo.
+      if (aFineTurno(s) || v.dopo > ora || this.apro[k] || this.veglio[k] || this.sposto[k]) continue;
       this.spostando = true;
       this.faccio[k] = "sposta";
+      this.pubblicaSposto();
       cx.notify();
       cx.spawn(async (cx) => {
         let r;
@@ -798,6 +805,15 @@ export class Volta {
       });
       return;
     }
+    this.pubblicaSposto();
+  }
+
+  // Le sessioni che si spostano o aspettano in coda, in shared arturo.volta.sposto ({ chiave: macchina }):
+  // tornataShell di dati.js gira anche nelle altre copie del mod, e non riapre la copia di partenza (#5635).
+  pubblicaSposto() {
+    const m = Object.fromEntries(Object.entries(this.codaSposta ?? {}).map(([k, v]) => [k, v.macchina]));
+    for (const [k, v] of Object.entries(this.faccio ?? {})) if (v === "sposta") m[k] = this.spostoSu?.[k] ?? m[k] ?? "?";
+    if (JSON.stringify(m) !== JSON.stringify(shared("arturo.volta.sposto") ?? {})) setShared("arturo.volta.sposto", m);
   }
 
   // Dopo uno spostamento (dalla coda o ripreso): libera la coda, dice com'è andata e passa al prossimo.
@@ -812,7 +828,8 @@ export class Volta {
       if (r.errore) {
         notify({ title: `Non la sposto su ${nomeMacchina(v.macchina)}`, body: r.errore, level: "error" });
         this.avvisa(s, `Non la sposto: ${r.errore}`, cx);
-      } else notify({ title: `Spostata su ${nomeMacchina(v.macchina)}`, body: titolo(s), level: "info", timeout: 5000 });
+      } else if (r.avviso) notify({ title: `Spostata su ${nomeMacchina(v.macchina)}, con un problema`, body: r.avviso, level: "warning" });
+      else notify({ title: `Spostata su ${nomeMacchina(v.macchina)}`, body: titolo(s), level: "info", timeout: 5000 });
     }
     this.aggiorna(cx);
     cx.notify();
@@ -838,6 +855,7 @@ export class Volta {
             this.spostando = true;
             this.faccio[k2] = "sposta";
             this.spostoSu = { ...(this.spostoSu ?? {}), [k2]: v.macchina };
+            this.pubblicaSposto();
             cx.notify();
             let r;
             try { r = await riprendiSposta(v, (ms) => cx.sleep(ms)); } catch (e) {
