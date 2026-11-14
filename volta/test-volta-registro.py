@@ -13,6 +13,8 @@ RG04 riassunto: volte, errori, mediana e p95 col rango più vicino, messaggi pi�
 RG05 registra() non solleva quando la cartella non si crea.
 RG06 lottiRegistro di dati.js (node): ogni lotto sotto il tetto, l'ordine tenuto, un evento troppo lungo
      scartato. Senza node il caso si salta.
+RG08 riassunto --tutte: questa macchina più quelle collegate di hc machine ls, lette con hc exec; una
+     macchina scollegata dice perché; il riassunto di un'altra macchina non cita la cartella di questa.
 RG07 la sonda registra le chiamate a hc: verbo, programma e macchina, il codice d'uscita e la scadenza
      del tetto; un comando che non è hc non si registra.
 """
@@ -230,7 +232,45 @@ def rg07(mod: Path, tmp: Path) -> str | None:
     return None
 
 
-CASI = {"RG01": rg01, "RG02": rg02, "RG03": rg03, "RG04": rg04, "RG05": rg05, "RG06": rg06, "RG07": rg07}
+HC_TUTTE = r"""import json, os, subprocess, sys
+a = sys.argv[1:]
+if a[:3] == ["machine", "ls", "--json"]:
+    print(json.dumps({"machines": [{"name": "m1", "target": "m1", "state": "connected"},
+                                   {"name": "m2", "target": "m2", "state": "disconnected"},
+                                   {"name": "m3", "target": "m3", "state": "connected"}]})); sys.exit(0)
+if a[:2] == ["exec", "--on"] and a[2] in ("m1", "m3"):
+    reg = os.environ["RG_LA"] if a[2] == "m1" else os.environ["RG_LA"] + "-vuoto"
+    i = a.index("--timeout"); del a[i:i + 2]
+    env = dict(os.environ, VOLTA_REGISTRO=reg)
+    sys.exit(subprocess.call([sys.executable] + a[4:], env=env))
+sys.exit(1)
+"""
+
+
+def rg08(mod: Path, tmp: Path) -> str | None:
+    finto = tmp / "hc_tutte.py"
+    finto.write_text(HC_TUTTE, encoding="utf-8")
+    qui, la = tmp / "qui", tmp / "la"
+    cli(mod, la, "scrivi", "--righe", json.dumps([{"t": int(time.time() * 1000), "evento": "giro", "fonte": "sonda", "ms": 700}] * 2))
+    env = {**os.environ, "VOLTA_REGISTRO": str(qui), "VOLTA_HC": json.dumps([sys.executable, str(finto)]), "RG_LA": str(la)}
+    r = subprocess.run([sys.executable, str(mod / "volta_registro.py"), "riassunto", "--tutte"], capture_output=True,
+                       text=True, encoding="utf-8", timeout=60, env=env)
+    out = r.stdout
+    if r.returncode != 0 or "== questa macchina" not in out or "== m1" not in out or "== m2" not in out:
+        return f"--tutte non elenca le tre macchine: rc {r.returncode}, {(out or r.stderr)[:200]}"
+    m1 = out.split("== m1")[1].split("== m2")[0]
+    if "2 eventi" not in m1:
+        return f"il registro di m1 non arriva con hc exec: {m1[:160]}"
+    if "Herdr non la raggiunge" not in out.split("== m2")[1].split("== m3")[0]:
+        return f"una macchina scollegata non dice perché: {out.split('== m2')[1][:120]}"
+    if "nessun evento" not in out.split("== m3")[1]:
+        return f"una macchina col registro vuoto non lo dice: {out.split('== m3')[1][:120]}"
+    if str(qui) in out.split("== m1")[1]:
+        return "il riassunto delle altre macchine cita la cartella di questa"
+    return None
+
+
+CASI = {"RG08": rg08, "RG01": rg01, "RG02": rg02, "RG03": rg03, "RG04": rg04, "RG05": rg05, "RG06": rg06, "RG07": rg07}
 
 R = MOD + "/volta_registro.py"
 VELENI = [
@@ -246,6 +286,9 @@ VELENI = [
     ("RG06", MOD + "/dati.js", "    if (l + 2 > tetto) continue;", "    if (false) continue;"),
     ("RG07", MOD + "/volta_sonda.py", '        if ev:  # il registro (#5549): le chiamate a hc che scadono\n', "        if False:\n"),
     ("RG07", MOD + "/volta_sonda.py", '        prog = " " + os.path.basename(resto[i])', '        prog = " " + resto[i]'),
+    ("RG08", R, '        if m.get("stato") != "connected":\n', '        if False:\n'),
+    ("RG08", R, '" (%s)" % cartella() if qui else ""', '" (%s)" % cartella()'),
+    ("RG08", R, '    for m in vs.macchine() or []:', '    for m in []:'),
 ]
 
 
