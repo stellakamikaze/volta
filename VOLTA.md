@@ -38,11 +38,13 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 - Per provare un mod non ancora pubblicato: `volta_mod.py installa --da <cartella arturo/>`. Resta sei ore,
   poi torna quello del repository.
 - Pubblicare: salva in `arturo/`, lancia `python3 volta/pubblica-mod.py` (riscrive la copia nel repository
-  di Arturo con `ORIGINE` e lancia il suo banco), poi push qui e commit e push della copia là.
-- Banchi qui: `python3 volta/test-volta-mod.py` e `python3 volta/test-volta-note.py` (tutti e due anche con
-  `--avvelena`), `python3 volta/test-volta-microfono.py`, `bash volta/test-volta-sync.sh`. Nel repository di
-  Arturo, sulla copia: `tests/test_herdr_2026_11_08.py` (HZ97 prova che `volta_note.py` parte accanto a
-  `volta_sonda.py` e che `volta.js` lo lancia).
+  di Arturo con `ORIGINE`, ci copia il banco e lo lancia), poi push qui e commit e push della copia là. Poi
+  `python3 volta/dirama.py` porta il mod su tutte le macchine.
+- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ116, il banco del mod; dal 14/11/2026 la fonte sta qui e
+  `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
+  che chiedono file di Arturo), `python3 volta/test-volta-mod.py` e `python3 volta/test-volta-note.py` (tutti
+  anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `bash volta/test-volta-sync.sh`. La CI li
+  lancia a ogni push sul ramo `volta` (`.github/workflows/volta.yml`).
 - Le note sulla finestra fra le macchine (12/11/2026): dopo ogni giro dell'elenco `volta.js` lancia
   `arturo/mods/arturo/volta_note.py sincronizza`. Per ogni macchina di `hc machine ls` legge le note di là,
   scarica le mancanti, porta di là quelle di qui e sulle comuni scrive l'unione (`unisci`: filo unito,
