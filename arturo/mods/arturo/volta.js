@@ -35,7 +35,8 @@ import { run, panes } from "herdr";
 import { xRiga, uscenti, nascitePerAvviso, congediOrfani, tocca, daStaccare, schedeSpente, SCHEDA, daAllineare } from "./sessioni.js";
 import { apriContesto } from "./contestoui.js";
 import { apriMenuProgetto } from "./menusessione.js";
-import { carte, ordineCoda } from "./sessioni.js";
+import { carte, ordineCoda, canaleRisposta, rigaRisposta, senzaRisposte } from "./sessioni.js";
+import { schedeRisposta, rispondiSessione, registraRisposta } from "./dati.js";
 import { terminale } from "./casa.js";
 
 const OGNI = 30000;
@@ -590,9 +591,7 @@ export class Volta {
         notify({ title: `${titolo(s)} ti aspetta`, body: `Su ${s.macchina}: aprila da Tutte le sessioni.`, level: "info" });
       const st = statiCorti(this.dati);
       if (JSON.stringify(st) !== JSON.stringify(shared("arturo.volta.stati") ?? {})) setShared("arturo.volta.stati", st);
-      // Le carte della Coda (#5720), già in ordine: la parte coda.js e la barra di stato le leggono da qui.
-      const cc = ordineCoda(carte(this.dati?.sessioni));
-      if (JSON.stringify(cc) !== JSON.stringify(shared("arturo.coda") ?? [])) setShared("arturo.coda", cc);
+      this.aggiornaCoda();
     }
     this.portaNomi();
     this.portaInizi();
@@ -989,15 +988,49 @@ export class Volta {
     if (s) this.premi(s, cx);
   }
 
-  // "arturo.coda-rispondi-<chiave>-<esadecimale>": la risposta scelta su una carta della Coda (#5720).
-  // Per ora apre la sessione e dice cosa scrivere; il ritorno diretto alla sessione (scheda aperta,
-  // background fermo, dialogo) è lo step 4 del piano della Coda (#5721).
+  // Le carte della Coda (#5720), già in ordine, senza quelle appena risposte (senzaRisposte): la parte
+  // coda.js e la barra di stato le leggono da shared arturo.coda.
+  aggiornaCoda() {
+    const cc = senzaRisposte(ordineCoda(carte(this.dati?.sessioni)), this.risposte);
+    if (JSON.stringify(cc) !== JSON.stringify(shared("arturo.coda") ?? [])) setShared("arturo.coda", cc);
+  }
+
+  // "arturo.coda-rispondi-<chiave>-<esadecimale>": la risposta scelta su una carta della Coda (#5720),
+  // che torna alla sessione su qualunque macchina (#5721). Il canale lo sceglie canaleRisposta() di
+  // sessioni.js: un dialogo aperto o un'interattiva fuori da Herdr si aprono nella scheda con un avviso
+  // che dice il testo; con una scheda qui la risposta si scrive lì; in background la sonda ferma la
+  // sessione e la riprende con la risposta. Se non arriva, la sessione si apre come per il dialogo.
+  // Ogni risposta va nel registro (volta_carte.py risposta). La carta esce subito dalla Coda.
   rispondiCoda(k, testo, cx) {
     const s = this.trovaId(k);
-    if (!s) return;
-    terminale();
-    this.premi(s, cx);
-    if (testo) notify({ title: `Scrivi in ${titolo(s)}`, body: testo, level: "info", timeout: 12000 });
+    if (!s || !testo) return;
+    const c = (shared("arturo.coda") ?? []).find((x) => x?.chiave === k) ?? { chiave: k, macchina: s.macchina, progetto: s.progetto ?? null };
+    const canale = canaleRisposta(s, c, schedeRisposta(s));
+    const apri = (perche) => {
+      terminale();
+      this.premi(s, cx);
+      notify({ title: perche ? `Scrivi tu in ${titolo(s)}: ${perche}` : `Scrivi in ${titolo(s)}`, body: testo, level: perche ? "warning" : "info", timeout: 12000 });
+    };
+    this.risposte = { ...(this.risposte ?? {}), [k]: Date.now() };
+    this.aggiornaCoda();
+    if (canale === "dialogo" || canale === "apri") {
+      apri(null);
+      registraRisposta(rigaRisposta(c, testo, canale, "aperta"));
+      return;
+    }
+    cx.spawn(async (cx) => {
+      let r;
+      try { r = await rispondiSessione(s, testo, canale); } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 160) }; }
+      registraRisposta(rigaRisposta(c, testo, canale, r?.ok ? "ok" : "errore", r?.errore));
+      registra("risposta", { macchina: s.host ?? "qui", sid: s.id, esito: r?.ok ? "ok" : "errore", errore: r?.errore });
+      if (r?.ok) return notify({ title: `Risposta a ${titolo(s)}`, body: testo, level: "info", timeout: 6000 });
+      // non è arrivata: la carta torna in Coda e la sessione si apre, col testo da scrivere
+      this.risposte = { ...(this.risposte ?? {}) };
+      delete this.risposte[k];
+      this.aggiornaCoda();
+      apri(r?.errore ?? "non ha risposto");
+      cx.notify();
+    });
   }
 
   // "arturo.volta-altro-<chiave>" e "arturo.volta-gesto-<verbo>-<chiave>": il clic su "Altro" e su un suo
