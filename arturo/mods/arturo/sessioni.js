@@ -296,6 +296,50 @@ export const etichettaOpzione = (o, i) => testoPiano(o).replace(new RegExp(`^\\s
 // Il conteggio della testata: "Coda · 3", o null con la coda vuota.
 export const rigaCoda = (n) => (Number(n) > 0 ? `Coda · ${Number(n)}` : null);
 
+// La risposta della Coda torna alla sessione (#5721, step 4 del piano). Il canale, dalla sessione `s`,
+// dalla sua carta `c` e dal numero di schede che la mostrano in questa finestra:
+//   dialogo    la sessione è ferma in un dialogo (AskUserQuestion, un permesso): si apre la sua scheda,
+//              perché un testo scritto o uno stop perderebbero la domanda;
+//   scheda     una scheda qui la mostra: la risposta si scrive lì, a casella vuota (scriviComando);
+//   background nessuna scheda: volta_sonda.py rispondi, cioè claude stop e la stessa conversazione ripresa
+//              con la risposta come prompt;
+//   apri       un'interattiva in un Terminale fuori da Herdr: non si raggiunge, si apre e si dice il testo.
+export function canaleRisposta(s, c, schede = 0) {
+  if (!s) return "apri";
+  if (c?.menu || c?.blocco || s.stato === "aspetta" || s.aspetta) return "dialogo";
+  if (Number(schede) > 0) return "scheda";
+  if (s.tipo === "background" && s.id && s.sessionId) return "background";
+  return "apri";
+}
+// Quale opzione è la risposta `testo` sulla carta `c` e se segue la raccomandazione: { numero, accettata }.
+// numero 0 = una risposta libera o la raccomandazione senza un'opzione. Per il registro delle risposte.
+export function sceltaRisposta(c, testo) {
+  const t = piana(testo);
+  const oo = (Array.isArray(c?.opzioni) ? c.opzioni : []).slice(0, CODA_OPZIONI).map(piana);
+  const i = t ? oo.indexOf(t) : -1;
+  if (i >= 0) return { numero: i + 1, accettata: i === raccomandata(c) };
+  const r = piana(c?.raccomandazione);
+  return { numero: 0, accettata: Boolean(r) && r === t };
+}
+// La riga del registro delle risposte (volta_carte.py risposta), senza il testo della domanda.
+export function rigaRisposta(c, testo, canale, esito, errore = null) {
+  const { numero, accettata } = sceltaRisposta(c, testo);
+  return { chiave: c?.chiave ?? null, macchina: c?.macchina ?? null, progetto: c?.progetto ?? null,
+    tipo: c?.tipo ?? null, canale, esito, raccomandazione: c?.raccomandazione || null,
+    scelta: String(testo ?? "").trim().slice(0, 200), numero, accettata, ...(errore ? { errore: String(errore).slice(0, 160) } : {}) };
+}
+// Una carta appena risposta esce dalla Coda subito, senza aspettare la sonda dopo: altrimenti la vista
+// la rimostra e un secondo tasto risponde due volte. Torna se la sessione scrive una carta nuova (quando
+// più recente) o dopo RISPOSTA_MS, se la risposta non l'ha raggiunta. `risposte`: chiave → istante.
+export const RISPOSTA_MS = 3 * 60 * 1000;
+export function senzaRisposte(lista, risposte, ora = Date.now()) {
+  const rr = risposte && typeof risposte === "object" ? risposte : {};
+  return (lista ?? []).filter((c) => {
+    const q = Number(rr[c?.chiave]);
+    return !(q > 0 && ora - q < RISPOSTA_MS && !(Number(c?.quando) > q));
+  });
+}
+
 // La chiusura automatica (#5366): le sessioni di questa macchina in background che aspettano un comando
 // da più di `dopoMin` minuti, senza un lavoro lasciato in corso, senza una scheda aperta in questa
 // finestra (chi la guarda la sta usando) e non già in congedo. Prima la più vecchia.

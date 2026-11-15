@@ -53,6 +53,10 @@ distribuire (#5172, 10/11/2026).
       una sessione in background spostata in un progetto riparte da /inizio SLUG (#5465): claude stop ID,
       poi la stessa conversazione ripresa col solo /inizio, come congeda. Stampa {ok, fermata} oppure
       {errore}.
+  python3 volta_sonda.py rispondi MACCHINA ID SESSIONID [--cartella DIR] -- TESTO
+      la risposta della Coda a una sessione in background ferma senza scheda (#5721): claude stop ID col
+      controllo "risposta" (rifiuta se lavora, aspetta in un dialogo o un'altra scheda la aggancia), poi
+      la stessa conversazione ripresa con TESTO come prompt. Stampa {ok, fermata} oppure {errore}.
   python3 volta_sonda.py servizio MACCHINA
       accende il servizio di Claude (claude daemon run) su MACCHINA se manca, dove sopravvive: il
       LaunchAgent di servizi-gui.sh o l'attività di servizio-claude.ps1 se ci sono; altrimenti staccato,
@@ -1440,7 +1444,9 @@ CLAUDE_FUORI_PATH = CLAUDE_FUORI_PATH.replace("#CLAUDE#", CERCA_CLAUDE.strip())
 # gesto oppure rifiuta. Argomenti: REGOLA VERBO ID. Le regole:
 #   rm       solo se la sessione non gira (stopped, done, failed, crashed, senza pid) e nessuno la aggancia;
 #   respawn  solo se è in errore (failed, crashed) o stopped: mai una sessione che lavora o è accesa;
-#   congedo  (lo stop del congedo) solo se nessuna scheda la aggancia ancora.
+#   congedo  (lo stop del congedo) solo se nessuna scheda la aggancia ancora;
+#   risposta (lo stop della risposta della Coda, #5721) solo se nessuna scheda la aggancia e la sessione
+#            non lavora e non aspetta in un dialogo: lo stop perderebbe il lavoro o la domanda aperta.
 # Un elenco che non si legge ferma rm e respawn; un elenco di processi che non si legge non ferma niente.
 # Il rifiuto esce con codice RIFIUTO e una riga "volta-prima {json}" su stderr: {"motivo", "viva"}.
 # Un ssh verso un'altra macchina non conta come aggancio: aggancia la copia di là (#5634).
@@ -1507,6 +1513,13 @@ elif regola == "respawn":
 elif regola == "congedo":
     if agganci():
         no("è aperta in un'altra scheda", True)
+elif regola == "risposta":
+    if s is False:
+        no("non riesco a leggere lo stato della sessione")
+    if s and stato in ("busy", "working", "running", "starting", "waiting", "blocked"):
+        no(detto, True)
+    if agganci():
+        no("è aperta in un'altra scheda", True)
 else:
     no("regola sconosciuta: %s" % regola)
 raise SystemExit(subprocess.call([cl, verbo, sid], stdin=subprocess.DEVNULL))
@@ -1559,7 +1572,7 @@ def claude_remoto(nome, args, entro, prima=None):
     return primo or (1, "", "nessuna risposta in %d s" % ATTESA_AZIONE)
 
 
-def azione(nome, verbo, sid, congedo=False):
+def azione(nome, verbo, sid, congedo=False, regola=None):
     """Un comando di claude su una sessione di `nome` ("qui" = questa macchina): logs (l'anteprima,
     come righe di schermo), stop, respawn, rm. Le altre macchine passano da herdr-core (hc exec --on).
 
@@ -1569,13 +1582,15 @@ def azione(nome, verbo, sid, congedo=False):
     fanno nascere processi: non lo toccano.
 
     rm e respawn, e stop con `congedo`, passano dal controllo fresco di PRIMA sulla macchina della
-    sessione (#5636). Un rifiuto torna {errore, rifiutata: True, viva} e va nel registro."""
+    sessione (#5636). Un rifiuto torna {errore, rifiutata: True, viva} e va nel registro. `regola` sceglie
+    un altro controllo di PRIMA per lo stop (risposta, #5721)."""
     if verbo not in VERBI:
         return {"errore": "azione sconosciuta: %s" % verbo}
     if not ID.fullmatch(sid or ""):  # mai un'opzione come --all
         return {"errore": "id di sessione non valido"}
     qui = nome in (None, "", "qui")
-    regola = verbo if verbo in CONTROLLATI else "congedo" if congedo and verbo == "stop" else None
+    regola = (regola if regola and verbo == "stop" else verbo if verbo in CONTROLLATI
+              else "congedo" if congedo and verbo == "stop" else None)
     if verbo == "respawn":
         s = servizio(nome)
         if s.get("errore"):
@@ -1618,35 +1633,61 @@ PROMPT_CONGEDO_AUTO = os.environ.get("VOLTA_PROMPT_CONGEDO") or (
     "Niente rotazione, nessuna domanda e nessun menu: salva e chiudi.")
 
 
-def congeda(nome, sid_lavoro, session_id, cartella=None, auto=False):
+def riprendi_con(nome, sid_lavoro, session_id, prompt, cartella=None, regola="congedo"):
+    """claude stop, poi la stessa conversazione ripresa in background con `prompt`: il congedo, /inizio
+    di un progetto nuovo e la risposta della Coda. Lo stop passa dal controllo fresco di PRIMA con
+    `regola`: un rifiuto (un'altra scheda la aggancia, #5636; la sessione lavora) lascia la sessione
+    com'è, senza ripresa. Il progetto non passa a nasci, che riscriverebbe la scheda."""
     if not ID.fullmatch(sid_lavoro or "") or not ID.fullmatch(session_id or ""):
         return {"errore": "id di sessione non valido"}
-    fermata = azione(nome, "stop", sid_lavoro, congedo=True)  # già ferma risponde con un errore: si va avanti
+    fermata = azione(nome, "stop", sid_lavoro, congedo=True, regola=regola)  # già ferma risponde con un errore: si va avanti
     if fermata.get("rifiutata"):
-        # un'altra scheda la aggancia ancora (#5636): la sessione resta aperta, niente /fine
         return {"errore": fermata["errore"], "rifiutata": True, "fermata": False}
-    r = nasci(nome, PROMPT_CONGEDO_AUTO if auto else PROMPT_CONGEDO, None, cartella, riprendi=session_id, stessa=True)
+    r = nasci(nome, prompt, None, cartella, riprendi=session_id, stessa=True)
     if r.get("errore") and not str(r["errore"]).startswith("è partita"):
         return {"errore": r["errore"], "fermata": bool(fermata.get("ok"))}
     return {"ok": True, "fermata": bool(fermata.get("ok"))}
+
+
+def congeda(nome, sid_lavoro, session_id, cartella=None, auto=False):
+    return riprendi_con(nome, sid_lavoro, session_id, PROMPT_CONGEDO_AUTO if auto else PROMPT_CONGEDO, cartella)
 
 
 def inizia(nome, sid_lavoro, session_id, slug, cartella=None):
     """Una sessione in background spostata in un altro progetto riparte da /inizio di quel progetto
     (#5465, Federico 12/11/2026). Come il congedo: claude stop, poi la stessa conversazione ripresa
     col solo /inizio. Volta lo chiede solo a sessione ferma e senza una scheda che la mostri: con la
-    scheda aperta scrive /inizio lì dentro. Il progetto non passa a nasci, che riscriverebbe la scheda."""
+    scheda aperta scrive /inizio lì dentro."""
     if not ID.fullmatch(sid_lavoro or "") or not ID.fullmatch(session_id or ""):
         return {"errore": "id di sessione non valido"}
     if not SLUG.fullmatch(slug or ""):
         return {"errore": "il progetto è uno slug: minuscole, numeri e trattini, al più 40 caratteri"}
-    ferma = azione(nome, "stop", sid_lavoro, congedo=True)  # già ferma risponde con un errore: si va avanti
-    if ferma.get("rifiutata"):
-        return {"errore": ferma["errore"], "rifiutata": True, "fermata": False}
-    r = nasci(nome, "/inizio %s" % slug, None, cartella, riprendi=session_id, stessa=True)
-    if r.get("errore") and not str(r["errore"]).startswith("è partita"):
-        return {"errore": r["errore"], "fermata": bool(ferma.get("ok"))}
-    return {"ok": True, "fermata": bool(ferma.get("ok"))}
+    return riprendi_con(nome, sid_lavoro, session_id, "/inizio %s" % slug, cartella)
+
+
+# La risposta della Coda (#5721, step 4 del piano della Coda di Volta): come TESTO_NUOVA_MAX di sessioni.js.
+TESTO_RISPOSTA_MAX = 400
+
+
+def testo_risposta(testo):
+    """La risposta come la riceve la sessione: una riga, senza caratteri di controllo, al più
+    TESTO_RISPOSTA_MAX caratteri."""
+    t = "".join(" " if ord(c) < 32 or 127 <= ord(c) < 160 else c for c in str(testo or ""))
+    return re.sub(r"\s+", " ", t).strip()[:TESTO_RISPOSTA_MAX].strip()
+
+
+def rispondi(nome, sid_lavoro, session_id, testo, cartella=None):
+    """La risposta scelta su una carta della Coda arriva a una sessione in background ferma, senza una
+    scheda in questa finestra: claude stop, poi la stessa conversazione ripresa con la risposta come
+    prompt. Con la scheda aperta Volta la scrive lì (scriviComando di dati.js), e una sessione ferma in
+    un dialogo (AskUserQuestion, un permesso) si apre nella sua scheda: lo stop perderebbe la domanda.
+    Il controllo fresco di PRIMA (regola risposta) rifiuta lo stop se la sessione lavora o aspetta."""
+    if not ID.fullmatch(sid_lavoro or "") or not ID.fullmatch(session_id or ""):
+        return {"errore": "id di sessione non valido"}
+    t = testo_risposta(testo)
+    if not t:
+        return {"errore": "la risposta è vuota"}
+    return riprendi_con(nome, sid_lavoro, session_id, t, cartella, regola="risposta")
 
 
 CAMBI = {"rinomina": "titolo", "progetto": "scheda"}
@@ -1834,6 +1875,17 @@ def main(argv):
             print("uso: volta_sonda.py inizia <macchina> <id> <sessionId> <progetto> [--cartella <dir>]")
             return 2
         esito = inizia(resto[0], resto[1], resto[2], resto[3], cartella)
+        print(json.dumps(esito, ensure_ascii=True))
+        return 0 if "errore" not in esito else 1
+    if argv and argv[0] == "rispondi":
+        testo = " ".join(argv[argv.index("--") + 1:]) if "--" in argv else ""
+        resto = argv[1:argv.index("--")] if "--" in argv else argv[1:]
+        cartella = resto[resto.index("--cartella") + 1] if "--cartella" in resto[:-1] else None
+        resto = [a for i, a in enumerate(resto) if a != "--cartella" and (i == 0 or resto[i - 1] != "--cartella")]
+        if len(resto) != 3 or any(x.startswith("--") for x in resto):
+            print("uso: volta_sonda.py rispondi <macchina> <id> <sessionId> [--cartella <dir>] -- <testo>")
+            return 2
+        esito = rispondi(resto[0], resto[1], resto[2], testo, cartella)
         print(json.dumps(esito, ensure_ascii=True))
         return 0 if "errore" not in esito else 1
     if argv and argv[0] == "azione":
