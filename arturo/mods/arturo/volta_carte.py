@@ -5,8 +5,14 @@ screenshot e video. La vista Coda (coda.js) mostra solo le immagini che stanno n
 Herdr (gpui-kit assets.rs), quindi questo script ne fa una copia lì, anche da un'altra macchina.
 
   python3 volta_carte.py prova <macchina|qui> <percorso> <destinazione>
+  python3 volta_carte.py risposta <riga JSON>
 
 Stampa una riga JSON: {"ok": true, "byte": N} oppure {"errore": "..."}. Una copia che c'è già non si rifà.
+
+`risposta` (#5721, step 4 del piano): ogni risposta data dalla Coda va in una riga di registro.jsonl, per
+la misura delle raccomandazioni accettate (step 6). Il file sta in ~/.cache/volta-carte/ per la finestra
+vera, in <HERDR_APP_HOME>/cache/volta-carte/ per una finestra di prova, in VOLTA_CARTE_REGISTRO per i
+banchi. Una riga tiene solo i campi di CAMPI_RISPOSTA, tagliati, più `quando`. Stampa {"ok": true}.
 Le altre macchine passano da herdr-core (hc exec --on, come volta_note.py), con python3 e poi python.
 Tetto MAX_BYTE: una prova più grande resta dov'è, e la carta mostra il percorso.
 """
@@ -15,6 +21,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 # Niente .pyc nella cartella del mod: Herdr ricarica il mod a ogni file nuovo (#5556, come volta_note.py).
 sys.dont_write_bytecode = True
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -91,9 +98,62 @@ def prova(macchina, percorso, dest):
     return {"errore": errore} if errore else scrivi(dest, dati)
 
 
+# I campi di una riga del registro delle risposte, col tetto dei caratteri; numero e accettata a parte.
+CAMPI_RISPOSTA = {"chiave": 80, "macchina": 60, "progetto": 40, "tipo": 20, "canale": 20, "esito": 20,
+                  "raccomandazione": 200, "scelta": 200, "errore": 160}
+
+
+def registro_risposte():
+    if os.environ.get("VOLTA_CARTE_REGISTRO"):
+        return os.environ["VOLTA_CARTE_REGISTRO"]
+    serie = os.path.join(os.path.expanduser("~"), ".config", "herdr-app")
+    app = os.environ.get("HERDR_APP_HOME") or serie
+    if os.path.normcase(os.path.abspath(app)) != os.path.normcase(os.path.abspath(serie)):
+        return os.path.join(app, "cache", "volta-carte", "registro.jsonl")
+    return os.path.join(os.path.expanduser("~"), ".cache", "volta-carte", "registro.jsonl")
+
+
+def riga_risposta(d, quando=None):
+    """La riga come entra nel registro, o None se non è una risposta (manca la chiave)."""
+    if not isinstance(d, dict) or not isinstance(d.get("chiave"), str) or not d["chiave"]:
+        return None
+    r = {"quando": quando or time.strftime("%Y-%m-%dT%H:%M:%S%z")}
+    for k, n in CAMPI_RISPOSTA.items():
+        v = d.get(k)
+        if v is None or isinstance(v, (dict, list, bool)):
+            continue
+        r[k] = " ".join(str(v).split())[:n]
+    if isinstance(d.get("numero"), int) and not isinstance(d["numero"], bool) and 0 <= d["numero"] <= 9:
+        r["numero"] = d["numero"]
+    if isinstance(d.get("accettata"), bool):
+        r["accettata"] = d["accettata"]
+    return r
+
+
+def risposta(testo):
+    try:
+        d = json.loads(testo)
+    except ValueError:
+        return {"errore": "la riga non è JSON"}
+    r = riga_risposta(d)
+    if r is None:
+        return {"errore": "manca la chiave della carta"}
+    f = registro_risposte()
+    try:
+        os.makedirs(os.path.dirname(f) or ".", exist_ok=True)
+        with open(f, "a", encoding="utf-8") as fh:  # una riga corta in append: niente lock
+            fh.write(json.dumps(r, ensure_ascii=False) + "\n")
+    except OSError as e:
+        return {"errore": "non scrivo il registro: %s" % str(e)[:120]}
+    return {"ok": True}
+
+
 def main(argv):
+    if len(argv) == 2 and argv[0] == "risposta":
+        print(json.dumps(risposta(argv[1]), ensure_ascii=True))
+        return 0
     if len(argv) != 4 or argv[0] != "prova":
-        print(json.dumps({"errore": "uso: volta_carte.py prova <macchina|qui> <percorso> <destinazione>"}))
+        print(json.dumps({"errore": "uso: volta_carte.py prova <macchina|qui> <percorso> <destinazione> | risposta <riga JSON>"}))
         return 2
     print(json.dumps(prova(argv[1], argv[2], argv[3]), ensure_ascii=False))
     return 0

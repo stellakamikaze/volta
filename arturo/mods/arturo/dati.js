@@ -1220,6 +1220,36 @@ async function scriviComando(s, testo) {
 }
 const scriviNome = (s, nome) => scriviComando(s, `/rename ${nome}`);
 
+// Quante schede di questa finestra mostrano la sessione: per canaleRisposta() di sessioni.js.
+export const schedeRisposta = (s) => terminaliDi(s).length;
+
+// La risposta della Coda alla sessione (#5721), sul canale scelto da canaleRisposta(): "scheda" la scrive
+// nella scheda a casella vuota, "background" passa da volta_sonda.py rispondi (stop e ripresa con la
+// risposta). Gli altri canali li apre chi chiama. Torna { ok } oppure { errore, rifiutata? }.
+// Attesa: ATTESA_AZIONE più ATTESA_NASCITA della sonda, come iniziaSessione.
+export async function rispondiSessione(s, testo, canale) {
+  if (canale === "scheda")
+    return (await scriviComando(s, testo)) ? { ok: true } : { errore: "la scheda non ha la casella vuota" };
+  if (canale !== "background") return { errore: `canale ${canale}: la risposta non parte da qui` };
+  const cfg = await config();
+  try {
+    const r = await exec(cfg.arturo[0], [cfg.volta, "rispondi", s.host ?? "qui", s.id, s.sessionId,
+      ...(s.cartella ? ["--cartella", s.cartella] : []), "--", testo], { timeout: 400000 });
+    return esito(r);
+  } catch (e) {
+    return { errore: `${s.macchina ?? nomeMacchina(s.host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
+  }
+}
+
+// Una riga nel registro delle risposte (volta_carte.py risposta, rigaRisposta() di sessioni.js): per la
+// misura delle raccomandazioni accettate. Una scrittura che non riesce non ferma la Coda.
+export async function registraRisposta(riga) {
+  try {
+    const cfg = await config();
+    await exec(cfg.arturo[0], [`${appHome()}/mods/arturo/volta_carte.py`, "risposta", JSON.stringify(riga)], { timeout: 15000 });
+  } catch { /* il registro non ferma la Coda */ }
+}
+
 export async function portaNome(s) {
   const nome = daPortare(s);
   if (!nome) return false;
