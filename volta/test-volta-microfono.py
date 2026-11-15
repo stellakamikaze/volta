@@ -42,5 +42,15 @@ with tempfile.TemporaryDirectory() as d:
 if m.sorgente(None) is not None:
     rossi += 1
     print("ROSSO senza audio leggibile: atteso None")
-print("%d casi, %d rossi" % (len(CASI) + 1, rossi))
+# la cattura riempie i buchi di avfoundation: senza, l'altra macchina suona silenzio (15/11/2026)
+for nome in (None, "Microfono MacBook Air"):
+    argv = m.comando_cattura("ffmpeg", nome)
+    af = argv[argv.index("-af") + 1] if "-af" in argv else ""
+    if "aresample=async" not in af:
+        rossi += 1
+        print("ROSSO cattura %r: manca aresample=async, avuto %r" % (nome, argv))
+    if argv[argv.index("-i") + 1] != ":" + (nome or "default"):
+        rossi += 1
+        print("ROSSO cattura %r: ingresso sbagliato" % nome)
+print("%d casi, %d rossi" % (len(CASI) + 3, rossi))
 sys.exit(1 if rossi else 0)
