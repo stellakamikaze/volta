@@ -3,6 +3,7 @@
     "cmd-o": "arturo.apri",
     "cmd-k": "arturo.apri",
     "cmd-t": "arturo.casa",
+    "cmd-shift-j": "arturo.coda",
     "cmd-shift-n": "arturo.nota",
     "cmd-shift-e": "arturo.note",
     "cmd-w": "arturo.volta-chiudi",

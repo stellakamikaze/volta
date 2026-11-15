@@ -222,6 +222,80 @@ export function ordineCoda(lista) {
     .sort((a, b) => a.r - b.r || a.q - b.q || a.i - b.i).map((x) => x.c);
 }
 
+// La vista Coda (#5720, step 3 del piano): una carta per volta, risposta in un tasto. Qui stanno le
+// decisioni senza Herdr (coda.js disegna): quale opzione è la raccomandata, cosa fa un tasto, dove va una
+// prova. Al più CODA_OPZIONI opzioni, come i tetti della sonda.
+export const CODA_OPZIONI = 6;
+const piana = (t) => String(t ?? "").toLowerCase().replace(/[*_`"'.!?:;,()]+/g, " ").replace(/\s+/g, " ").trim();
+// L'indice dell'opzione che la raccomandazione indica, o -1: prima l'opzione uguale, poi quella che la
+// raccomandazione nomina per intero ("1 tutte" in "Raccomando 1 tutte perché..."), la più lunga.
+export function raccomandata(c) {
+  const r = piana(c?.raccomandazione);
+  const oo = (Array.isArray(c?.opzioni) ? c.opzioni : []).slice(0, CODA_OPZIONI).map(piana);
+  if (!r || !oo.length) return -1;
+  const uguale = oo.indexOf(r);
+  if (uguale >= 0) return uguale;
+  const dentro = oo.map((o, i) => ({ o, i })).filter((x) => x.o && ` ${r} `.includes(` ${x.o} `))
+    .sort((a, b) => b.o.length - a.o.length);
+  return dentro.length ? dentro[0].i : -1;
+}
+// Cosa fa il tasto `k` (nome di Herdr: "1", "enter", "escape", "right", "t") sulla carta `c`:
+// { azione: "rispondi", testo, scelta, accettata } | { azione: "salta"|"indietro"|"apri"|"esci"|"scrivi" } | null.
+// Invio accetta la raccomandazione: l'opzione che indica, oppure il suo testo se non ne indica nessuna.
+export function tastoCoda(k, c) {
+  const oo = (Array.isArray(c?.opzioni) ? c.opzioni : []).slice(0, CODA_OPZIONI);
+  const ri = raccomandata(c);
+  if (/^[1-6]$/.test(k ?? "")) {
+    const n = Number(k) - 1;
+    if (!c || n >= oo.length) return null;
+    return { azione: "rispondi", testo: String(oo[n]), scelta: n + 1, accettata: n === ri };
+  }
+  if (k === "enter") {
+    if (!c) return null;
+    if (ri >= 0) return { azione: "rispondi", testo: String(oo[ri]), scelta: ri + 1, accettata: true };
+    const r = String(c.raccomandazione ?? "").trim();
+    return r ? { azione: "rispondi", testo: r, scelta: 0, accettata: true } : null;
+  }
+  if (k === "right" || k === "down") return { azione: "salta" };
+  if (k === "left" || k === "up") return { azione: "indietro" };
+  if (k === "t") return c ? { azione: "apri" } : null;
+  if (k === "r") return c ? { azione: "scrivi" } : null;
+  if (k === "escape") return { azione: "esci" };
+  return null;
+}
+// La carta davanti dopo un salto: in giro, così dall'ultima si torna alla prima.
+export const passoCoda = (at, verso, n) => (n > 0 ? (((Number(at) || 0) + verso) % n + n) % n : 0);
+// La carta da mostrare: la stessa di prima se c'è ancora (per chiave), altrimenti quella al suo posto.
+export function cartaDavanti(lista, chiavePrima, at) {
+  const l = lista ?? [];
+  if (!l.length) return 0;
+  const i = chiavePrima ? l.findIndex((c) => c?.chiave === chiavePrima) : -1;
+  return i >= 0 ? i : Math.max(0, Math.min(Number(at) || 0, l.length - 1));
+}
+// Le prove di una carta: le immagini si mostrano nella vista, i video si aprono col programma del sistema.
+export const tipoProva = (p) => (/\.(png|jpe?g|gif|webp)$/i.test(String(p ?? "")) ? "immagine" : /\.(mp4|mov)$/i.test(String(p ?? "")) ? "video" : null);
+// Dove arriva la copia di una prova, relativa alla cartella dell'app: Herdr mostra solo le immagini che
+// stanno lì dentro (gpui-kit assets.rs). Una cartella per macchina e sessione, il nome del file ripulito.
+export function copiaProva(c, p) {
+  const pulito = (x) => String(x ?? "").replace(/[^0-9A-Za-z._-]+/g, "_").replace(/^\.+/, "_").slice(0, 80) || "_";
+  const nome = String(p ?? "").split(/[\\/]/).filter(Boolean).pop();
+  if (!nome || !tipoProva(nome)) return null;
+  return `carte/${pulito(c?.host ?? "qui")}/${pulito(String(c?.sessionId || c?.id || "").slice(0, 36))}/${pulito(nome)}`;
+}
+// La risposta della Coda torna alla barra come comando (lo stesso di herdr-app do), col testo in
+// esadecimale: "arturo.coda-rispondi-<chiave>-<esadecimale>". Al più TESTO_NUOVA_MAX caratteri.
+export const comandoRisposta = (chiaveCarta, testo) => `arturo.coda-rispondi-${chiaveCarta}-${codifica(String(testo ?? "").trim().slice(0, TESTO_NUOVA_MAX))}`;
+// Il testo di una carta come si legge: un link markdown "[testo](url)" resta il solo testo, o l'indirizzo se
+// il testo è "link"; via il grassetto e il codice. Il testo scritto dall'hook è markdown di Claude.
+export const testoPiano = (t) => String(t ?? "")
+  .replace(/\[([^\]]*)\]\((\S+?)\)/g, (_m, x, u) => (!x.trim() || /^(link|qui)$/i.test(x.trim()) ? u : x))
+  .replace(/\*\*(.+?)\*\*/g, "$1").replace(/`([^`]+)`/g, "$1");
+// L'etichetta dell'opzione `i` (da 0): senza il numero davanti se è già il suo ("1 tutte" accanto al tasto 1).
+// La risposta che torna alla sessione resta il testo intero.
+export const etichettaOpzione = (o, i) => testoPiano(o).replace(new RegExp(`^\\s*${i + 1}[\\s.):-]+(?=\\S)`), "");
+// Il conteggio della testata: "Coda · 3", o null con la coda vuota.
+export const rigaCoda = (n) => (Number(n) > 0 ? `Coda · ${Number(n)}` : null);
+
 // La chiusura automatica (#5366): le sessioni di questa macchina in background che aspettano un comando
 // da più di `dopoMin` minuti, senza un lavoro lasciato in corso, senza una scheda aperta in questa
 // finestra (chi la guarda la sta usando) e non già in congedo. Prima la più vecchia.

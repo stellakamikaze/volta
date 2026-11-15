@@ -59,6 +59,11 @@ export function instrada(c) {
   // "casa": le tessere dei progetti al posto del terminale (⌘T dal 12/11/2026, #5371); "casa-chiudi" torna
   // al terminale (prove senza clic, herdr-app do).
   if (c === "casa" || c === "casa-chiudi") return { verbo: c, arg: null, lungo: false };
+  // "coda": la Coda delle decisioni al posto del terminale (⌘⇧J, #5720); "coda-rispondi-<chiave>-<esadecimale>":
+  // la risposta scelta su una carta (comandoRisposta di sessioni.js), per macchina:id.
+  if (c === "coda") return { verbo: "coda", arg: null, lungo: false };
+  const cr = /^coda-rispondi-([^:]+:[0-9A-Za-z]+)-((?:[0-9a-f]{4})+)$/.exec(c);
+  if (cr) return { verbo: "coda-rispondi", arg: { chiave: cr[1], testo: cr[2] }, lungo: false };
   // "volta-nuova": la scheda nuova (la prima tessera di ⌘T) è una sessione di Claude, non una shell (#5290).
   if (c === "volta-nuova") return { verbo: "volta-nuova", arg: null, lungo: true };
   // "volta-giro-avanti" e "volta-giro-indietro": ⌘↓ e ⌘↑, la sessione dopo o prima nell'elenco.
