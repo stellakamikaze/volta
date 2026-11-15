@@ -35,6 +35,8 @@ import { run, panes } from "herdr";
 import { xRiga, uscenti, nascitePerAvviso, congediOrfani, tocca, daStaccare, schedeSpente, SCHEDA, daAllineare } from "./sessioni.js";
 import { apriContesto } from "./contestoui.js";
 import { apriMenuProgetto } from "./menusessione.js";
+import { carte, ordineCoda } from "./sessioni.js";
+import { terminale } from "./casa.js";
 
 const OGNI = 30000;
 // Ogni quanto il mod chiede a volta_mod.py se nel repository c'è un mod nuovo (anche all'apertura).
@@ -588,6 +590,9 @@ export class Volta {
         notify({ title: `${titolo(s)} ti aspetta`, body: `Su ${s.macchina}: aprila da Tutte le sessioni.`, level: "info" });
       const st = statiCorti(this.dati);
       if (JSON.stringify(st) !== JSON.stringify(shared("arturo.volta.stati") ?? {})) setShared("arturo.volta.stati", st);
+      // Le carte della Coda (#5720), già in ordine: la parte coda.js e la barra di stato le leggono da qui.
+      const cc = ordineCoda(carte(this.dati?.sessioni));
+      if (JSON.stringify(cc) !== JSON.stringify(shared("arturo.coda") ?? [])) setShared("arturo.coda", cc);
     }
     this.portaNomi();
     this.portaInizi();
@@ -982,6 +987,17 @@ export class Volta {
   premiId(id, cx) {
     const s = this.trovaId(id);
     if (s) this.premi(s, cx);
+  }
+
+  // "arturo.coda-rispondi-<chiave>-<esadecimale>": la risposta scelta su una carta della Coda (#5720).
+  // Per ora apre la sessione e dice cosa scrivere; il ritorno diretto alla sessione (scheda aperta,
+  // background fermo, dialogo) è lo step 4 del piano della Coda (#5721).
+  rispondiCoda(k, testo, cx) {
+    const s = this.trovaId(k);
+    if (!s) return;
+    terminale();
+    this.premi(s, cx);
+    if (testo) notify({ title: `Scrivi in ${titolo(s)}`, body: testo, level: "info", timeout: 12000 });
   }
 
   // "arturo.volta-altro-<chiave>" e "arturo.volta-gesto-<verbo>-<chiave>": il clic su "Altro" e su un suo

@@ -4,7 +4,7 @@ import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, run, agents, window, shared, setShared, nextCommand, updates, notify, layout } from "herdr";
 import { todo, progetti, apri, nuova, nuovaScheda, conversazione, libera, cartelle, progettiMemoria, statiQui, frase, SUGGERIMENTI } from "./dati.js";
-import { STACK, CASA, senzaTessere } from "./tessere.js";
+import { STACK, CASA, CODA, senzaTessere, senzaCoda } from "./tessere.js";
 import { terminale } from "./casa.js";
 import { ICONA, pulsante, pulsanteIcona, segnaleImpostazioni, apriFinestra, apriNota, apriElenco, nasceSu, apriSceltaMacchina, tasti, movimento, giraMovimento, apriImpostazioni } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE } from "./misure.js";
@@ -105,6 +105,11 @@ export class Barra {
     else if (c === "casa" && senzaTessere(layout())) this.lungo("volta-nuova", cx, () => nuovaScheda());
     else if (c === "casa") { run("layout.select", { stack: STACK, child: CASA }); setShared("arturo.casa.apri", Date.now()); }
     else if (c === "casa-chiudi") terminale();
+    // ⌘⇧J: la Coda delle decisioni al posto del terminale (#5720); il segno dice alla parte di ripartire
+    // dalla prima carta. Un layout di prima del 15/11 non ha la Coda: lo dice, senza avviso d'errore.
+    else if (c === "coda" && senzaCoda(layout())) notify({ title: "La Coda non c'è in questa finestra", body: "Il layout è di prima della Coda: aggiorna Volta e riaprila.", level: "warning" });
+    else if (c === "coda") { run("layout.select", { stack: STACK, child: CODA }); setShared("arturo.coda.apri", Date.now()); }
+    else if (c === "coda-rispondi") this.volta.rispondiCoda(arg.chiave, decodifica(arg.testo), cx);
     else if (c === "volta-nuova") this.lungo(c, cx, () => nuovaScheda());
     else if (c === "volta-giro") this.volta.giro(arg, cx);
     else if (c === "volta-chiudi") this.volta.chiudiDavanti(cx, arg);
