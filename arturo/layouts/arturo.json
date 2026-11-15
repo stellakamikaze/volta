@@ -166,6 +166,18 @@
                       "parte": "casa"
                     }
                   }
+                },
+                {
+                  "id": "coda",
+                  "type": "block",
+                  "shadow": "md",
+                  "radius": 10,
+                  "content": {
+                    "mod": "arturo",
+                    "props": {
+                      "parte": "coda"
+                    }
+                  }
                 }
               ]
             },
