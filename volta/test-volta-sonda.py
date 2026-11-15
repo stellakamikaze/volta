@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco del controllo fresco prima dei gesti forti (volta_sonda.py, PRIMA, #5636, 14/11/2026).
 
-  python3 volta/test-volta-sonda.py              i casi VS01-VS08
+  python3 volta/test-volta-sonda.py              i casi VS01-VS09
   python3 volta/test-volta-sonda.py --avvelena   ogni veleno rompe una copia del mod: il suo caso deve uscire rosso
 
 Un claude finto in PATH risponde a `agents --json --all` con l'elenco di VS_AGENTI e scrive nel log gli
@@ -15,6 +15,8 @@ VS04 congeda con un aggancio vivo: torna rifiutata, niente stop e niente ripresa
 VS05 apri --riavvia su una sessione che il controllo trova accesa: niente respawn, solo il servizio.
 VS06 su un'altra macchina il gesto passa da hc exec python3 col controllo, e il rifiuto va nel registro.
 VS07 ps vero (non Windows): un processo `.../claude attach ID` ferma lo stop del congedo.
+VS09 (15/11/2026, #5728) un lanciatore con il PATH minimo di launchd passa a claude anche ~/.local/bin e
+     ~/.local/node/bin, se esistono; su Windows non tocca il PATH.
 VS08 volta.js e dati.js: il congedo e chiudiOrfani chiedono --congedo, un rifiuto chiude il congedo
      senza stop, la veglia non riavvia più (niente prepara(s, true)).
 """
@@ -263,7 +265,34 @@ def vs08(mod: Path, tmp: Path) -> str | None:
     return None
 
 
-CASI = {"VS01": vs01, "VS02": vs02, "VS03": vs03, "VS04": vs04, "VS05": vs05, "VS06": vs06, "VS07": vs07, "VS08": vs08}
+def vs09(mod: Path, tmp: Path) -> str | None:
+    if os.name == "nt":
+        return None
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("volta_sonda_vs09", mod / "volta_sonda.py")
+    vs = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(vs)
+    casa = tmp / "casa"
+    for d in (".local/bin", ".local/node/bin"):
+        (casa / d).mkdir(parents=True)
+    cl = casa / ".local" / "bin" / "claude"
+    cl.write_text("#!/bin/sh\nprintf '%s' \"$PATH\"\n", encoding="utf-8")
+    cl.chmod(0o755)
+    env = {"HOME": str(casa), "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "PYTHONIOENCODING": "utf-8"}
+    r = subprocess.run([sys.executable, "-c", vs.CLAUDE_FUORI_PATH], capture_output=True, text=True, encoding="utf-8",
+                       timeout=60, env=env)
+    voci = r.stdout.split(os.pathsep)
+    if r.returncode != 0:
+        return f"il lanciatore non parte: rc {r.returncode} {r.stderr.strip()[-160:]}"
+    mancano = [d for d in (str(casa / ".local/bin"), str(casa / ".local/node/bin")) if d not in voci]
+    if mancano:
+        return f"claude parte senza {mancano} nel PATH: {r.stdout}"
+    if voci[:4] != ["/usr/bin", "/bin", "/usr/sbin", "/sbin"]:
+        return f"il PATH di prima non resta in testa: {r.stdout}"
+    return None
+
+
+CASI = {"VS01": vs01, "VS02": vs02, "VS03": vs03, "VS04": vs04, "VS05": vs05, "VS06": vs06, "VS07": vs07, "VS08": vs08, "VS09": vs09}
 
 S = MOD + "/volta_sonda.py"
 VELENI = [
@@ -281,6 +310,7 @@ VELENI = [
     ("VS06", S, '        registro.registra("prima"', '        (lambda *a, **k: None)("prima"'),
     ("VS06", S, "    if prima:\n        args = [prima] + list(args)\n    else:\n        progs.insert(0, [\"claude\"])",
      "    progs.insert(0, [\"claude\"])"),
+    ("VS09", S, "\n\ncompleta_path()\n", "\n\n"),
     ("VS08", MOD + "/volta.js", '      const r = await azioneSessione(p.s, p.fai, { congedo: true })', '      const r = await azioneSessione(p.s, p.fai)'),
     ("VS08", MOD + "/volta.js", 'if (r?.rifiutata && p.fai !== "rm")', 'if (false)'),
     ("VS08", MOD + "/dati.js", "  const a = await prepara(s);\n  if (a.errore) return { errore: `Claude non si riapre",

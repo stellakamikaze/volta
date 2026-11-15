@@ -176,6 +176,24 @@ exec(ELENCO)
 # script che girano sulle macchine al posto di #CLAUDE#. Prima i gesti su questa macchina cercavano solo
 # nel PATH, che sul Mac non ha ~/.local/bin quando Herdr parte dal Dock.
 CERCA_CLAUDE = r'''
+def completa_path():
+    """Sui Mac herdr-core passa sé stesso a launchd e perde il PATH del suo LaunchAgent: i terminali e hc exec
+    partono con /usr/bin:/bin:/usr/sbin:/sbin, e una sessione nata lì non trova node né claude (barra in basso
+    spenta, hook in node fermi, 15/11/2026, #5728). Le cartelle di Homebrew e di ~/.local che esistono e mancano
+    si aggiungono in coda: claude e ogni programma lanciato da qui le ereditano. Su Windows niente."""
+    if os.name == "nt":
+        return
+    voci = [v for v in os.environ.get("PATH", "").split(os.pathsep) if v]
+    nuove = [d for d in (os.path.expanduser("~/.local/bin"), os.path.expanduser("~/.local/node/bin"),
+                         "/opt/homebrew/bin", "/opt/homebrew/sbin", "/usr/local/bin")
+             if d not in voci and os.path.isdir(d)]
+    if nuove:
+        os.environ["PATH"] = os.pathsep.join(voci + nuove)
+
+
+completa_path()
+
+
 def trova_claude():
     """claude come lo trova il PATH, altrimenti dove lo mette l'installatore (~/.local/bin)."""
     fine = ".exe" if os.name == "nt" else ""
