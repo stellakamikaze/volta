@@ -8,6 +8,7 @@ Herdr (gpui-kit assets.rs), quindi questo script ne fa una copia lì, anche da u
   python3 volta_carte.py risposta <riga JSON>
   python3 volta_carte.py scarta <riga JSON>     {chiave, quando}: la carta resta fuori dalla Coda
   python3 volta_carte.py scartate               le carte scartate di questa macchina, {chiave: quando}
+  python3 volta_carte.py recenti                le risposte UF delle ultime 48 ore, {chiave: ms} (#5742)
 
 Stampa una riga JSON: {"ok": true, "byte": N} oppure {"errore": "..."}. Una copia che c'è già non si rifà.
 
@@ -24,6 +25,7 @@ import os
 import subprocess
 import sys
 import time
+from datetime import datetime
 # Niente .pyc nella cartella del mod: Herdr ricarica il mod a ogni file nuovo (#5556, come volta_note.py).
 sys.dont_write_bytecode = True
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -105,6 +107,9 @@ CAMPI_RISPOSTA = {"chiave": 80, "macchina": 60, "progetto": 40, "tipo": 20, "can
                   "raccomandazione": 200, "scelta": 200, "nota": 300, "errore": 160}
 # Le carte scartate dalla Coda (16/11/2026): {chiave: istante della carta}, al più SCARTATE_MAX, le più recenti.
 SCARTATE_MAX = 500
+# Le risposte UF che Volta rilegge dopo un riavvio (#5742): le ultime RECENTI_ORE ore del registro.
+RECENTI_ORE = 48
+RIMANDA_MS = 24 * 3600 * 1000
 
 
 def registro_risposte():
@@ -197,7 +202,35 @@ def scarta(testo):
     return {"ok": True, "scartate": len(tutte)}
 
 
+def recenti(ora=None, ore=RECENTI_ORE):
+    """Le risposte alle carte UF delle ultime `ore` ore, dal registro: {chiave: istante in ms}. Dopo un riavvio
+    Volta le rimette nelle sue risposte, e una carta già risposta resta fuori fino al giro dopo del capo
+    (#5742). Rimanda su una bozza vale fino a 24 ore dopo, come in volta.js (RIMANDA_MS)."""
+    ora = ora if ora is not None else time.time()
+    fuori = {}
+    try:
+        with open(registro_risposte(), encoding="utf-8") as fh:
+            righe = fh.readlines()[-5000:]
+    except OSError:
+        return fuori
+    for x in righe:
+        try:
+            d = json.loads(x)
+            q = datetime.strptime(str(d.get("quando")), "%Y-%m-%dT%H:%M:%S%z").timestamp()
+        except (ValueError, TypeError):
+            continue
+        k = d.get("chiave") if isinstance(d, dict) else None
+        if d.get("canale") != "uf" or d.get("esito") == "errore" or not isinstance(k, str) or ora - q > ore * 3600:
+            continue
+        ms = int(q * 1000) + (RIMANDA_MS if k.startswith("bozza:") and d.get("scelta") == "Rimanda" else 0)
+        fuori[k] = max(fuori.get(k, 0), ms)
+    return fuori
+
+
 def main(argv):
+    if argv == ["recenti"]:
+        print(json.dumps(recenti(), ensure_ascii=True))
+        return 0
     if len(argv) == 2 and argv[0] == "risposta":
         print(json.dumps(risposta(argv[1]), ensure_ascii=True))
         return 0

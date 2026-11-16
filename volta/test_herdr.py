@@ -625,6 +625,11 @@ HZ143 i gesti di ogni carta della Coda (16/11/2026, con node): F Già fatto, X S
      intero; volta.js, coda.js, barra.js e dati.js li collegano.
 HZ144 volta_carte.py scarta e scartate (file accanto al registro, tetto, righe storte rifiutate) e la nota
      nella riga del registro; il report della domenica mostra la nota accanto alla scelta corretta.
+HZ145 i lead a orario (step 7 della Coda): il giro fa nascere al più tre lead vivi, dalle 8 alle 20 e solo con
+     l'interruttore acceso, sui progetti col primo passo di Claude e nessuna sessione accesa (a rischio prima,
+     poi scadenza e priorità), con /inizio sul task; un lead vivo tiene il posto. Il giro rifà la rilettura dei
+     task se un'altra tiene il lucchetto (#5743). volta_carte.py recenti rende le risposte UF delle ultime 48
+     ore per il riavvio di Volta (#5742), con Rimanda di una bozza a 24 ore dopo.
 """
 from __future__ import annotations
 
@@ -640,7 +645,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -6415,7 +6420,7 @@ def hz137(repo: Path, casa: Path) -> str | None:
     env = {**os.environ, "VOLTA_CACHE": str(capo_home / ".cache/volta"), "VOLTA_CAPO_TODO": str(casa / "todo.json"),
            "VOLTA_CAPO_BOZZE": str(bozze), "VOLTA_CAPO_GMAIL": str(gm), "VOLTA_CAPO_ORA": str(ora),
            # il capo di gabinetto (HZ139) qui è spento: niente modello, sessioni e registri veri
-           "VOLTA_CAPO_MODELLO": "spento", "VOLTA_CAPO_SESSIONI": str(casa / "nessuna.json"),
+           "VOLTA_CAPO_MODELLO": "spento", "VOLTA_CAPO_SESSIONI": str(casa / "nessuna.json"), "VOLTA_CAPO_LEAD": "0",
            "VOLTA_CARTE_REGISTRO": str(casa / "registro.jsonl"), "VOLTA_CAPO_REPORT": str(casa / "report")}
 
     def via(*argv, **extra):
@@ -6628,7 +6633,7 @@ def hz139(repo: Path, casa: Path) -> str | None:
     env = {**os.environ, "VOLTA_CACHE": str(cache_capo), "VOLTA_CAPO_TODO": str(casa / "todo.json"), "VOLTA_CAPO_BOZZE": str(casa / "bozze"),
            "VOLTA_CAPO_GMAIL": str(casa / "gmail.json"), "VOLTA_CAPO_ORA": str(domenica), "VOLTA_CAPO_SESSIONI": str(casa / "sessioni.json"),
            "VOLTA_CAPO_MODELLO": str(casa / "modello.txt"), "VOLTA_CARTE_REGISTRO": str(reg), "VOLTA_CAPO_REPORT": str(casa / "report"),
-           "VOLTA_HC": json.dumps([sys.executable, str(finto)])}
+           "VOLTA_HC": json.dumps([sys.executable, str(finto)]), "VOLTA_CAPO_LEAD": "0"}
 
     def via(**extra):
         r = subprocess.run([sys.executable, str(script), "giro"], capture_output=True, text=True, encoding="utf-8", timeout=60, env={**env, **extra})
@@ -6908,6 +6913,112 @@ def hz144(repo: Path, casa: Path) -> str | None:
     testo = capo.report(righe, capo.misura(righe, 0), 1794700000000)
     if 'scelta "Scarta" con la nota "il cliente ha cambiato idea"' not in testo:
         return f"il report della domenica non mostra la nota: {testo[-200:]!r}"
+    return None
+
+
+def hz145(repo: Path, casa: Path) -> str | None:
+    """I lead a orario del capo, la rilettura che aspetta il lucchetto e le risposte recenti."""
+    if os.name == "nt":
+        return None  # l'arturo finto gira con sys.executable, ma i tempi del lucchetto sono da Mac e Linux
+    from datetime import datetime as _dt  # noqa: PLC0415
+    mod = repo / "shared/volta/mods/arturo"
+    script = mod / "volta_capo.py"
+
+    def t(i, gruppo, **k):
+        return {"id": i, "titolo": f"Task {i}", "progetto": "x", "giorni": None, "scadenza_testo": None, "quando": "settimana",
+                "chi": gruppo, "perche": None, "gruppo": gruppo, "priorita": "media", **k}
+    # d ha la stessa priorità di f e un numero più basso: senza il controllo delle sessioni accese passerebbe prima
+    io = [t(1, "io"), t(2, "io", giorni=2), t(4, "io", priorita="alta"), t(5, "io", quando="più avanti"), t(6, "io", priorita="alta"), t(7, "io")]
+    vista = {"gruppi": [{"tipo": "io", "todo": io}, {"tipo": "tu", "todo": [t(3, "tu")]}],
+             "progetti": [{"slug": "a", "nome": "a", "parola": "a rischio", "da_dove": {"id": 1}},
+                          {"slug": "b", "nome": "b", "da_dove": {"id": 2}}, {"slug": "c", "nome": "c", "da_dove": {"id": 3}},
+                          {"slug": "d", "nome": "Dì", "da_dove": {"id": 4}}, {"slug": "e", "nome": "e", "da_dove": {"id": 5}},
+                          {"slug": "f", "nome": "f", "da_dove": {"id": 6}}, {"slug": "g", "nome": "g", "da_dove": {"id": 7}}]}
+    (casa / "todo.json").write_text(json.dumps(vista), encoding="utf-8")
+    (casa / "bozze").mkdir()
+    elenco = {"sessioni": [{"progetto": "dì", "stato": "ferma", "id": "x1", "questa": False},
+                           {"progetto": "g", "stato": "ferma", "id": "x2", "questa": True, "chiusa": True}], "macchine": []}
+    sess = casa / "sessioni.json"
+    sess.write_text(json.dumps(elenco), encoding="utf-8")
+    nasci = casa / "nasci.json"
+    ore = lambda h: str(int(_dt(2026, 11, 16, h, 0).timestamp() * 1000))  # noqa: E731
+    env = {**os.environ, "VOLTA_CACHE": str(casa / "cache"), "VOLTA_CAPO_TODO": str(casa / "todo.json"), "VOLTA_CAPO_BOZZE": str(casa / "bozze"),
+           "VOLTA_CAPO_GMAIL": str(casa / "gmail.json"), "VOLTA_CAPO_SESSIONI": str(sess), "VOLTA_CAPO_MODELLO": "spento",
+           "VOLTA_CARTE_REGISTRO": str(casa / "registro.jsonl"), "VOLTA_CAPO_REPORT": str(casa / "report"),
+           "VOLTA_CAPO_NASCI": str(nasci), "VOLTA_CAPO_LEAD": "1", "VOLTA_CAPO_ORA": ore(10)}
+
+    def giro(**extra):
+        r = subprocess.run([sys.executable, str(script), "giro"], capture_output=True, text=True, encoding="utf-8", timeout=120, env={**env, **extra})
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"rotto": (r.stderr or r.stdout)[-300:]}
+    g = giro()
+    if g.get("lead") != ["a", "b", "f"]:
+        return f"i lead del primo giro: a rischio, poi scadenza e priorità, al più tre, mai su un progetto acceso o senza passo di Claude: {g}"
+    fatte = json.loads(nasci.read_text(encoding="utf-8"))
+    if [x["progetto"] for x in fatte] != ["a", "b", "f"] or not fatte[0]["prompt"].startswith("/inizio a -- #1 Task 1."):
+        return f"la nascita di un lead parte da /inizio sul task: {fatte[:1]}"
+    # i tre lead sono vivi: nessun lead in più
+    elenco["sessioni"] += [{"progetto": x, "stato": "lavora", "id": "lead%04d" % i, "questa": True} for i, x in enumerate("abf", 1)]
+    sess.write_text(json.dumps(elenco), encoding="utf-8")
+    if giro(VOLTA_CAPO_ORA=ore(12)).get("lead") != []:
+        return "con tre lead vivi il giro ne fa nascere un altro"
+    # il lead di b è finito (sessione chiusa): il suo posto va al progetto dopo, g è chiuso quindi libero
+    elenco["sessioni"] = [s for s in elenco["sessioni"] if s.get("id") != "lead0002"]
+    sess.write_text(json.dumps(elenco), encoding="utf-8")
+    if giro(VOLTA_CAPO_ORA=ore(13)).get("lead") != ["b"]:
+        return f"un posto libero non va al primo progetto senza sessione: {json.loads(nasci.read_text(encoding='utf-8'))[-1]}"
+    for quando, extra in (("di sera", {"VOLTA_CAPO_ORA": ore(21)}), ("spento", {"VOLTA_CAPO_LEAD": "0", "VOLTA_CAPO_ORA": ore(15)})):
+        elenco["sessioni"] = elenco["sessioni"][:2]
+        sess.write_text(json.dumps(elenco), encoding="utf-8")
+        (casa / "cache/capo-lead.json").write_text("{}", encoding="utf-8")
+        if giro(**extra).get("lead") != []:
+            return f"un lead nasce {quando}"
+    # #5743: la rilettura col lucchetto di un'altra esce subito; il giro aspetta e riprova
+    finto = casa / "arturo_finto.py"
+    finto.write_text("import json, os, sys, time\nc = os.environ['HZ_CASA']\nn = os.path.join(c, 'tentativi')\n"
+                     "if sys.argv[1:] == ['todo', '--rileggi']:\n"
+                     "    k = int(open(n).read()) if os.path.exists(n) else 0\n    open(n, 'w').write(str(k + 1))\n"
+                     "    if k < int(os.environ['HZ_PRESO']):\n        sys.exit(0)\n"
+                     "    time.sleep(0.4)\n    open(os.path.join(c, 'riletto'), 'w').write('1')\n    sys.exit(0)\n"
+                     "fresco = os.path.exists(os.path.join(c, 'riletto'))\n"
+                     "print(json.dumps({'gruppi': [{'tipo': 'tu', 'todo': [{'id': 9 if fresco else 8, 'titolo': 'T', 'quando': 'oggi', 'gruppo': 'tu'}]}], 'progetti': []}))\n",
+                     encoding="utf-8")
+    app = casa / "app"
+    app.mkdir()
+    (app / "arturo.json").write_text(json.dumps({"arturo": [sys.executable, str(finto)]}), encoding="utf-8")
+    e2 = {k: v for k, v in env.items() if k != "VOLTA_CAPO_TODO"}
+    e2.update(HERDR_APP_HOME=str(app), HZ_CASA=str(casa), VOLTA_CAPO_LEAD="0", VOLTA_CAPO_RILETTURA_MIN_S="0.2", VOLTA_CAPO_RILETTURA_ATTESA_S="0.05")
+    for preso, chiave, avviso in (("2", "uf:9", False), ("99", "uf:8", True)):
+        for f in ("tentativi", "riletto"):
+            (casa / f).unlink(missing_ok=True)
+        r = subprocess.run([sys.executable, str(script), "giro"], capture_output=True, text=True, encoding="utf-8", timeout=120, env={**e2, "HZ_PRESO": preso})
+        g = json.loads(r.stdout.strip().splitlines()[-1])
+        d = json.loads((casa / "cache/carte-uf.json").read_text(encoding="utf-8"))
+        chiavi = [c["chiave"] for c in d["carte"]]
+        detto = any("un'altra rilettura" in a for a in g.get("avvisi") or [])
+        if chiavi != [chiave] or detto != avviso:
+            return f"col lucchetto preso {preso} volte il giro legge {chiavi} (atteso {chiave}), avviso {detto}: {g.get('avvisi')}"
+    # #5742: le risposte UF recenti dal registro
+    adesso = time.time()
+    iso = lambda dt: time.strftime("%Y-%m-%dT%H:%M:%S+0000", time.gmtime(adesso - dt))  # noqa: E731
+    righe = [{"quando": iso(3600), "chiave": "uf:1", "canale": "uf", "esito": "ok", "scelta": "Fatto"},
+             {"quando": iso(600), "chiave": "bozza:ab", "canale": "uf", "esito": "ok", "scelta": "Rimanda"},
+             {"quando": iso(3 * 86400), "chiave": "uf:2", "canale": "uf", "esito": "ok"},
+             {"quando": iso(60), "chiave": "uf:3", "canale": "uf", "esito": "errore"},
+             {"quando": iso(60), "chiave": "qui:s1", "canale": "scheda", "esito": "ok"}]
+    reg = casa / "reg2.jsonl"
+    reg.write_text("\n".join(json.dumps(x) for x in righe) + "\nstorta\n", encoding="utf-8")
+    r = subprocess.run([sys.executable, str(mod / "volta_carte.py"), "recenti"], capture_output=True, text=True, encoding="utf-8", timeout=30,
+                       env={**os.environ, "VOLTA_CARTE_REGISTRO": str(reg)})
+    rc = json.loads(r.stdout.strip().splitlines()[-1])
+    giorno = 24 * 3600 * 1000
+    if sorted(rc) != ["bozza:ab", "uf:1"] or abs(rc["uf:1"] - (adesso - 3600) * 1000) > 2000 or abs(rc["bozza:ab"] - ((adesso - 600) * 1000 + giorno)) > 2000:
+        return f"recenti: solo le risposte UF riuscite delle ultime 48 ore, Rimanda di una bozza a 24 ore dopo: {rc}"
+    volta = (mod / "volta.js").read_text(encoding="utf-8")
+    if "this.risposte = { ...(await leggiRecenti()), ...(this.risposte ?? {}) };" not in volta or '"recenti"]' not in (mod / "dati.js").read_text(encoding="utf-8"):
+        return "volta.js non rilegge le risposte recenti all'avvio"
     return None
 
 
@@ -10838,7 +10949,7 @@ def hz122(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144}
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -10883,6 +10994,13 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '            if len(nati) >= LEAD_MAX:', '            if len(nati) >= 99:'),
+    ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '    if LEAD_DALLE <= ore < LEAD_ALLE:', '    if True:'),
+    ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '        if not t or not slug or {chiave_progetto(slug), chiave_progetto(p.get("nome"))} & accesi:', '        if not t or not slug:'),
+    ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '    if not lead_acceso() or vista is None:', '    if vista is None:'),
+    ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '            time.sleep(RILETTURA_ATTESA_S)', '            break'),
+    ('HZ145', 'shared/volta/mods/arturo/volta_carte.py', '        ms = int(q * 1000) + (RIMANDA_MS if k.startswith("bozza:") and d.get("scelta") == "Rimanda" else 0)', '        ms = int(q * 1000)'),
+    ('HZ145', 'shared/volta/mods/arturo/volta_carte.py', 'if d.get("canale") != "uf" or d.get("esito") == "errore" or', 'if'),
     ('HZ143', 'shared/volta/mods/arturo/sessioni.js', '  if (k === "x") return c ? { azione: "gesto", gesto: SCARTA } : null;\n', ''),
     ('HZ143', 'shared/volta/mods/arturo/sessioni.js', '  if (g === SCARTA && (!uf || c.fonte === "bozza")) return', '  if (g === SCARTA && !uf) return'),
     ('HZ143', 'shared/volta/mods/arturo/sessioni.js', 'testo: n ? `${base} · Nota: ${n}` : base,', 'testo: base,'),
@@ -11044,7 +11162,9 @@ VELENI = [
     ('HZ124', 'shared/volta/mods/arturo/dati.js', '  return hc(["send", indirizzo, rigaRilancio(comando(a), powershell)]);', '  return hc(["send", indirizzo, comando(a)]);'),
     ('HZ124', 'shared/volta/mods/arturo/dati.js', '  const r = await rilanciaAggancio(indirizzo, argv);\n  if (r.code !== 0) return fallita(m);', '  const r = await hc(["send", indirizzo, comando(argvScheda(argv))]);\n  if (r.code !== 0) return fallita(m);'),
     ('HZ117', 'shared/volta/mods/arturo/volta.js', '    const guasto = this.errore || this.erroreLettura;\n', '    const guasto = this.errore;\n'),
-    ('HZ117', 'shared/volta/mods/arturo/volta_sonda.py', '            rc, out, err = lancia([trova_claude(), verbo, sid], timeout=ATTESA_AZIONE)', '            rc, out, err = lancia([shutil.which("claude") or "claude", verbo, sid], timeout=ATTESA_AZIONE)'),
+    ('HZ117', 'shared/volta/mods/arturo/volta_sonda.py', '            rc, out, err = lancia([trova_claude(), verbo, sid], timeout=ATTESA_AZIONE)', '            rc, out, err = lancia(["/nessun-claude/claude", verbo, sid], timeout=ATTESA_AZIONE)'),
+    # 16/11/2026 (#5744): col PATH completato dai lanciatori (#5728) anche shutil.which("claude") trova
+    # ~/.local/bin, e il veleno di prima non rompeva niente: questo toglie davvero il claude trovato.
     ('HZ117', 'shared/volta/mods/arturo/volta_sonda.py', 'SERVIZIO = SERVIZIO.replace("#CLAUDE#", CERCA_CLAUDE.strip())\n', ''),
     ('HZ117', 'shared/volta/mods/arturo/sessioni.js', '    if (out[s.id] && out[s.id].stato !== "ferma" && s.stato === "ferma") continue;\n', ''),
     ('HZ117', 'shared/volta/mods/arturo/volta.js', '      risposta = d.errore && !d.stato ? { stato: "errore", motivo: d.errore } : d;', '      risposta = d;'),

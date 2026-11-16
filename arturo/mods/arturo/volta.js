@@ -39,6 +39,7 @@ import { apriMenuProgetto } from "./menusessione.js";
 import { carte, ordineCoda, canaleRisposta, rigaRisposta, senzaRisposte, carteUf, LETTURA_UF_MS, RIMANDA_MS, conCapo, fondiDoppie, testoPerSessione, rigaMisura } from "./sessioni.js";
 import { gestoCoda, senzaScartate } from "./sessioni.js";
 import { schedeRisposta, rispondiSessione, registraRisposta, prendiCarteUf, apriLink, todo, nuova, scartaCarta, leggiScartate } from "./dati.js";
+import { leggiRecenti } from "./dati.js";
 import { gestoUf } from "./azioni.js";
 import { terminale } from "./casa.js";
 
@@ -201,6 +202,8 @@ export class Volta {
     cx.timer.every(LETTURA_UF_MS, (cx) => this.leggiUf(cx));
     // le carte scartate dalla Coda restano fuori anche dopo un riavvio (scartate.json, 16/11/2026)
     cx.spawn(async (cx) => { this.scartate = { ...(await leggiScartate()), ...(this.scartate ?? {}) }; this.aggiornaCoda(); cx.notify(); });
+    // e le carte UF già risposte restano fuori fino al giro dopo del capo, anche dopo un riavvio (#5742)
+    cx.spawn(async (cx) => { this.risposte = { ...(await leggiRecenti()), ...(this.risposte ?? {}) }; this.aggiornaCoda(); cx.notify(); });
   }
 
   // Una macchina che smette di far partire sessioni (13/11/2026): un avviso solo per episodio, in shared
