@@ -9538,7 +9538,8 @@ const dati = { sessioni: [b({ id: "viva", fineFatta: true }), b({ id: "riaperta"
   b({ id: "salvata", chiusa: true, fineFatta: true }), b({ id: "fresca", ultimo: "2026-11-13T12:55:00Z", fineFatta: true }),
   b({ id: "lavora", stato: "lavora", fineFatta: true }), b({ id: "altrove", questa: false, fineFatta: true }),
   b({ id: "normale", congedo: false, fineFatta: true }), b({ id: "interattiva", tipo: "interattiva", fineFatta: true }),
-  b({ id: "ritirata", dorme: true, fineFatta: false }), b({ id: "fermata", chiusa: true, fineFatta: false })] };
+  b({ id: "ritirata", dorme: true, fineFatta: false }), b({ id: "fermata", chiusa: true, fineFatta: false }),
+  b({ id: "chiesta", chiusa: true, fineFatta: true, stato: "aspetta" })] };
 console.log(JSON.stringify({
   tutti: S.congediOrfani(dati, {}, ora).map((p) => [p.s.id, p.fai, Boolean(p.avviso)]),
   filtrati: S.congediOrfani(dati, { "qui:errore": { sessionId: "errore-s", id: "errore", host: "qui" } }, ora, new Set(["qui:viva", "qui:salvata"])).map((p) => p.s.id),
@@ -9547,7 +9548,8 @@ console.log(JSON.stringify({
 
 
 def hz108(repo: Path, casa: Path) -> str | None:
-    """I congedi rimasti a metà: stop se vivi con /fine in fondo, rm se fermi, niente su chi è stato riaperto."""
+    """I congedi rimasti a metà: stop se vivi con /fine in fondo, rm se fermi, niente su chi è stato riaperto
+    né su chi aspetta una risposta senza processo (#5757: PRIMA ne rifiuta l'rm)."""
     mod = repo / "shared/volta/mods/arturo"
     vj = (mod / "volta.js").read_text(encoding="utf-8")
     for pezzo, perche in (("this.chiudiOrfani(cx); });", "nessun giro chiude i congedi rimasti a metà"),
