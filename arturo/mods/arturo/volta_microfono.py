@@ -33,6 +33,8 @@ Regole:
     delle sessioni (volta_sonda.py) a ogni lettura, finché trova microfono.json;
   - un ingresso Bluetooth non si cattura mai (`sorgente`): porta cassa o cuffia al profilo telefonata e
     ovatta la musica. Se il predefinito è Bluetooth il ponte prende il microfono integrato, o uno USB;
+  - col coperchio chiuso il microfono integrato è muto: il ponte prende uno USB (la webcam), e un ponte
+    già acceso si rifà al primo `accendi` dopo il cambio;
   - `spegni` chiude tutto il gruppo del ponte, anche quando il ponte è morto e restano cattura e ssh.
 
 Sta nella cartella del mod, come volta_sonda.py: arriva su ogni macchina con l'aggiornamento del mod, e
@@ -40,7 +42,7 @@ il ponte lo trova là allo stesso posto (~/.config/herdr-app/mods/arturo).
 
 Solo macOS per ora: su Windows `accendi` e `ricevi` rispondono che manca il supporto.
 Variabili per i banchi: VOLTA_CACHE, VOLTA_MIC_AUDIO (un file JSON al posto di CoreAudio:
-{"predefinito": uid, "ingressi": [{"uid", "nome", "trasporto"}]}), VOLTA_MIC_CATTURA, VOLTA_MIC_SUONA e
+{"predefinito": uid, "ingressi": [{"uid", "nome", "trasporto"}], "coperchio_chiuso": bool}), VOLTA_MIC_CATTURA, VOLTA_MIC_SUONA e
 VOLTA_MIC_SSH (JSON: l'argv che sostituisce ffmpeg di cattura, ffmpeg di uscita e ssh col comando),
 VOLTA_MIC_SCADENZA e VOLTA_MIC_SILENZIO (secondi).
 Solo libreria standard, Python 3.8+.
@@ -203,6 +205,16 @@ class Audio:
         return [{"uid": self._testo(i, "uid "), "nome": self._testo(i, "lnam"), "trasporto": self._trasporto(i)}
                 for i in self._dispositivi()]
 
+    def coperchio_chiuso(self) -> bool:
+        """Il MacBook col coperchio chiuso (monitor esterno): il microfono integrato c'è ma registra
+        silenzio. Un Mac senza coperchio non ha la voce AppleClamshellState e risponde False."""
+        try:
+            r = subprocess.run(["/usr/sbin/ioreg", "-r", "-k", "AppleClamshellState", "-d", "4"],
+                               capture_output=True, text=True, timeout=5)
+        except (OSError, subprocess.SubprocessError):
+            return False
+        return bool(re.search(r'"AppleClamshellState"\s*=\s*Yes', r.stdout))
+
     def predefinito(self) -> str:
         b = self._dato(1, "dIn ")
         return self._testo(self.s.unpack("@I", b)[0], "uid ") if len(b) == 4 else ""
@@ -228,6 +240,9 @@ class AudioFinto:
 
     def predefinito(self) -> str:
         return leggi(self.f).get("predefinito") or ""
+
+    def coperchio_chiuso(self) -> bool:
+        return bool(leggi(self.f).get("coperchio_chiuso"))
 
     def metti(self, uid: str) -> bool:
         d = leggi(self.f)
@@ -261,14 +276,24 @@ def sorgente(a) -> str | None:
     Un ingresso Bluetooth non si cattura: aprire il microfono di una cassa o di una cuffia la porta dal
     profilo musica (A2DP) a quello telefonata (HFP, 16 kHz mono), e la musica che sta suonando là
     diventa ovattata finché il ponte resta acceso. Se il predefinito è Bluetooth si prende il microfono
-    integrato, o in mancanza uno USB. Senza alternativa resta il predefinito."""
+    integrato, o in mancanza uno USB. Senza alternativa resta il predefinito.
+
+    Col coperchio chiuso il microfono integrato registra silenzio, anche se resta il predefinito: il
+    MacBook attaccato a monitor e webcam mandava -91 dB all'altra macchina (16/11/2026). Allora si
+    prende uno USB (la webcam), e l'integrato non vale come alternativa al Bluetooth."""
     if a is None:
         return None
     ingressi = a.ingressi()
     pre = a.predefinito()
-    if next((x.get("trasporto") for x in ingressi if x.get("uid") == pre), "") not in BLUETOOTH:
+    tipo = next((x.get("trasporto") for x in ingressi if x.get("uid") == pre), "")
+    chiuso = bool(getattr(a, "coperchio_chiuso", lambda: False)())
+    if tipo in BLUETOOTH:
+        ordine = ("usb ",) if chiuso else ("bltn", "usb ")
+    elif tipo == "bltn" and chiuso:
+        ordine = ("usb ",)
+    else:
         return None
-    for trasporto in ("bltn", "usb "):
+    for trasporto in ordine:
         for x in ingressi:
             if x.get("trasporto") == trasporto and x.get("nome") and VIRTUALE.lower() not in x["nome"].lower():
                 return x["nome"]
@@ -569,6 +594,15 @@ def ferma_locale() -> None:
     file_locale().unlink(missing_ok=True)
 
 
+def da_cambiare(d: dict) -> bool:
+    """True se il ponte attivo cattura un ingresso diverso da quello giusto adesso: il coperchio si è
+    chiuso, la webcam è arrivata, la cuffia Bluetooth è diventata il predefinito. Il ponte sceglie
+    l'ingresso solo all'avvio, quindi va rifatto."""
+    if d.get("stato") != "attivo" or "ingresso" not in d or finto("VOLTA_MIC_CATTURA"):
+        return False
+    return d.get("ingresso") != (sorgente(audio()) or "predefinito")
+
+
 def cmd_accendi(argv: list) -> int:
     if len(argv) != 1 or argv[0].startswith("-"):
         print("uso: volta_microfono.py accendi <target ssh>")
@@ -581,7 +615,7 @@ def cmd_accendi(argv: list) -> int:
     file_rinnovo().write_text(str(time.time()), encoding="utf-8")
     d = leggi(file_locale())
     stesso = d.get("target") == target
-    if stesso and d.get("stato") in ("avvio", "attivo") and nostro(d.get("pid"), "ponte"):
+    if stesso and d.get("stato") in ("avvio", "attivo") and nostro(d.get("pid"), "ponte") and not da_cambiare(d):
         print(json.dumps(stato_locale(), ensure_ascii=False))
         return 0
     # dopo un errore sullo stesso target si riprova solo dopo mezzo minuto: niente raffica di ssh
