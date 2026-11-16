@@ -58,6 +58,9 @@ SCADUTI_GG = 7
 FRA_GG = 3
 BOZZA_VECCHIA_GG = 3
 ATTESA_TODO = 120
+RILETTURA_MIN_S = float(os.environ.get("VOLTA_CAPO_RILETTURA_MIN_S") or 2)   # sotto: lucchetto di un'altra rilettura
+RILETTURA_ATTESA_S = float(os.environ.get("VOLTA_CAPO_RILETTURA_ATTESA_S") or 15)
+RILETTURA_TENTATIVI = 6
 ATTESA_GMAIL = 60
 ATTESA_CAPO = 40
 ATTESA_SONDA = 120
@@ -65,6 +68,8 @@ ATTESA_MODELLO = 300
 SESSIONI_FRESCHE_S = 15 * 60   # sessioni.json scritto dalla Volta di qui: oltre, il capo rilegge con la sonda
 MAX_GIUDIZIO = 50              # carte al modello per giro (prima le sessioni): le altre al giro dopo
 REPORT_ORA = 20                # la domenica il report si scrive dal giro delle 20 in poi
+LEAD_MAX = 3                   # lead vivi insieme, al più (step 7)
+LEAD_DALLE, LEAD_ALLE = 8, 20  # ore in cui un lead può nascere
 ETICHETTA = "org.stellakamikaze.volta.capo"   # LaunchAgent, accanto a org.stellakamikaze.volta.mod
 OGNI_S = 3600
 # Le categorie umane di A20 come le scrive Chi su NocoDB, col tipo della carta di hooks/carta-sessione.py.
@@ -149,8 +154,19 @@ def leggi_todo(avvisi):
         return d if isinstance(d, dict) else None
     base = argv_arturo() + ["todo"]
     try:
-        r = subprocess.run(base + ["--rileggi"], capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           timeout=ATTESA_TODO, stdin=subprocess.DEVNULL, env=con_path())
+        # #5743: con un'altra rilettura in corso `--rileggi` esce 0 subito, senza rileggere, e il giro leggeva
+        # la copia di prima. Una rilettura vera dura secondi (NocoDB): una che finisce prima di RILETTURA_MIN_S
+        # vuol dire lucchetto preso, e il giro aspetta e riprova finché la prende, al più RILETTURA_TENTATIVI volte.
+        for tentativo in range(RILETTURA_TENTATIVI):
+            inizio = time.monotonic()
+            r = subprocess.run(base + ["--rileggi"], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               timeout=ATTESA_TODO, stdin=subprocess.DEVNULL, env=con_path())
+            if r.returncode != 0 or time.monotonic() - inizio >= RILETTURA_MIN_S:
+                break
+            if tentativo == RILETTURA_TENTATIVI - 1:
+                avvisi.append("un'altra rilettura dei task non è finita: uso la lettura di prima")
+                break
+            time.sleep(RILETTURA_ATTESA_S)
         if r.returncode != 0:
             avvisi.append("i task non si rileggono: %s" % taglia(r.stderr or r.stdout or "uscita %d" % r.returncode, 160))
         r = subprocess.run(base + ["--json"], capture_output=True, text=True, encoding="utf-8", errors="replace",
@@ -634,6 +650,98 @@ def scrivi_report(righe, m, ora, avvisi):
     return f
 
 
+# --- i lead a orario (step 7) ---------------------------------------------------------------------
+# Federico, 16/11/2026: "procedi su tutti gli altri step". Per ogni progetto il cui primo passo è di Claude
+# (da_dove fra i task "io") e che non ha una sessione accesa su nessuna macchina, il capo fa nascere qui una
+# sessione in background che parte da /inizio <progetto> sul task. La rotazione la porta avanti; le domande
+# arrivano come carte nella Coda. Interruttore: la voce "lead": true di arturo.json (spento senza). Tetti: al
+# più LEAD_MAX lead vivi insieme, solo dalle LEAD_DALLE alle LEAD_ALLE. I lead nati stanno in capo-lead.json.
+
+def lead_acceso():
+    v = os.environ.get("VOLTA_CAPO_LEAD")
+    if v in ("0", "1"):
+        return v == "1"
+    return (leggi_json(os.path.join(app_home(), "arturo.json"), {}) or {}).get("lead") is True
+
+
+def chiave_progetto(x):
+    return str(x or "").strip().lower()
+
+
+def candidati_lead(vista, elenco):
+    """I progetti dove un lead serve, nell'ordine: a rischio prima, poi scadenza più vicina, poi priorità."""
+    io = {t["id"]: t for g in (vista or {}).get("gruppi") or [] if isinstance(g, dict) and g.get("tipo") == "io"
+          for t in g.get("todo") or [] if isinstance(t, dict) and t.get("quando") != "più avanti" and isinstance(t.get("id"), int)}
+    accesi = {chiave_progetto(s.get("progetto")) for s in (elenco or {}).get("sessioni") or []
+              if isinstance(s, dict) and s.get("progetto") and not s.get("chiusa")}
+    fuori = []
+    for p in (vista or {}).get("progetti") or []:
+        if not isinstance(p, dict):
+            continue
+        t = io.get(((p.get("da_dove") or {}).get("id")))
+        slug = p.get("slug") or p.get("nome")
+        if not t or not slug or {chiave_progetto(slug), chiave_progetto(p.get("nome"))} & accesi:
+            continue
+        g = t.get("giorni")
+        fuori.append(((0 if p.get("parola") == "a rischio" else 1, g if isinstance(g, int) else 999,
+                       {"alta": 0, "media": 1}.get(t.get("priorita"), 2), t["id"]), slug, t))
+    fuori.sort(key=lambda x: x[0])
+    return [(slug, t) for _, slug, t in fuori]
+
+
+def prompt_lead(slug, t):
+    return ("/inizio %s -- #%d %s. Sei un lead nato dal capo di Volta: esegui i passi tuoi e reversibili, "
+            "fermati ai freni e alle scelte di Federico, che gli arrivano come carte nella Coda." % (slug, t["id"], taglia(t.get("titolo"), 200)))
+
+
+def nasci_lead(slug, prompt):
+    """{id, sessionId} o {errore}: volta_sonda.nasci su questa macchina (VOLTA_CAPO_NASCI: un file dove il banco
+    scrive le richieste al posto di far nascere sessioni vere)."""
+    finto = os.environ.get("VOLTA_CAPO_NASCI")
+    if finto:
+        fatte = leggi_json(finto, []) or []
+        fatte.append({"progetto": slug, "prompt": prompt})
+        scrivi_json(finto, fatte)
+        return {"id": "lead%04d" % len(fatte), "sessionId": "s-lead-%d" % len(fatte)}
+    from volta_sonda import nasci  # noqa: PLC0415
+    try:
+        return nasci("qui", prompt, slug)
+    except Exception as e:  # una nascita rotta non ferma il giro
+        return {"errore": taglia(e, 160)}
+
+
+def lead(vista, elenco, avvisi, ora):
+    """Fa nascere i lead che mancano. Rende gli slug nati in questo giro."""
+    if not lead_acceso() or vista is None:
+        return []
+    f = os.path.join(cache(), "capo-lead.json")
+    nati = leggi_json(f, {}) or {}
+    nati = nati if isinstance(nati, dict) else {}
+    vive = {s.get("id") for s in (elenco or {}).get("sessioni") or []
+            if isinstance(s, dict) and s.get("questa") and not s.get("chiusa") and s.get("stato") != "errore"}
+    # un lead resta finché la sua sessione è viva; uno appena nato vale vivo per un giro anche se la sonda non lo vede
+    nati = {k: v for k, v in nati.items() if isinstance(v, dict) and (v.get("id") in vive or ora - (v.get("nato") or 0) < 3600 * 1000)}
+    ore = datetime.fromtimestamp(ora / 1000).hour
+    fatti = []
+    if LEAD_DALLE <= ore < LEAD_ALLE:
+        for slug, t in candidati_lead(vista, elenco):
+            if len(nati) >= LEAD_MAX:
+                break
+            if slug in nati:
+                continue
+            r = nasci_lead(slug, prompt_lead(slug, t))
+            if r.get("errore") or not r.get("id"):
+                avvisi.append("il lead di %s non nasce: %s" % (slug, taglia(r.get("errore") or "nessun id", 140)))
+                break
+            nati[slug] = {"id": r["id"], "sessionId": r.get("sessionId"), "task": t["id"], "nato": ora}
+            fatti.append(slug)
+    try:
+        scrivi_json(f, nati)
+    except OSError as e:
+        avvisi.append("i lead nati non si scrivono: %s" % taglia(e, 120))
+    return fatti
+
+
 # --- i verbi --------------------------------------------------------------------------------------
 
 def file_carte():
@@ -660,12 +768,13 @@ def giro():
     righe = righe_registri(elenco, dal, avvisi)
     m = misura(righe, dal)
     fatto = scrivi_report(righe, m, letto, avvisi)
+    nuovi_lead = lead(vista, elenco, avvisi, letto)
     d = {"versione": VERSIONE, "letto": letto, "macchina": socket.gethostname(), "carte": carte, "avvisi": avvisi,
          "giudizi": {k: g for k, g in giudizi.items() if k.startswith("s:")}, "misura": m}
     scrivi_json(file_carte(), d)
     return {"ok": True, "carte": len(carte), "task": sum(c.get("fonte") == "task" for c in carte),
             "bozze": sum(c.get("fonte") == "bozza" for c in carte), "giudicate": len(giudizi),
-            "misura": "%d su %d" % (m["accettate"], m["su"]), "report": fatto, "avvisi": avvisi}
+            "misura": "%d su %d" % (m["accettate"], m["su"]), "report": fatto, "lead": nuovi_lead, "avvisi": avvisi}
 
 
 def valido(d):
