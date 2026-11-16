@@ -589,20 +589,30 @@ def lancia():
                               stdin=subprocess.DEVNULL, timeout=90)
     except subprocess.TimeoutExpired:
         esci(errore="claude --bg non ha risposto in 90 s: claude agents dice se è nata")
+# L'id del lavoro che claude --bg ha stampato ("claude attach <id>"), se non è quello ripreso: la ripresa
+# di una sessione fermata con claude stop nasce come copia con un id nuovo (16/11/2026, SessionStart
+# "fork"). Volta aspettava l'id vecchio, dava la ripresa per fallita e non fermava mai la copia.
+def copia_di(r):
+    m_ = re.search(r"claude attach ([0-9A-Za-z-]+)", (r.stdout or "") + "\n" + (r.stderr or ""))
+    return m_.group(1) if m_ and not str(a["riprendi"]).startswith(m_.group(1)) else None
 if a.get("stessa"):
     # la ripresa subito dopo claude stop non sveglia niente (12/11/2026): prima la sessione deve essere
-    # ferma davvero, e dopo il lancio deve avere un processo; se no, un secondo tentativo
+    # ferma davvero, e dopo il lancio deve avere un processo, lei o la sua copia; se no, un secondo
+    # tentativo. Una copia già nata non si rilancia: due riprese farebbero due copie.
     for _ in range(15):
         if not processo(a["riprendi"]):
             break
         time.sleep(1)
     for tentativo in range(2):
         r = lancia()
-        for _ in range(15):
+        nuovo = copia_di(r)
+        for _ in range(30 if nuovo else 15):
             time.sleep(1)
-            if processo(a["riprendi"]):
+            if processo(a["riprendi"]) or (nuovo and processo(nuovo)):
                 break
         else:
+            if nuovo:
+                esci(errore="ripresa lanciata, ma la copia %s non parte" % nuovo, copia=nuovo)
             continue
         break
     else:
@@ -1291,7 +1301,8 @@ def nasci(nome, prompt="", progetto=None, cartella=None, riprendi=None, titolo=N
         if m["stato"] not in (None, "connected"):
             return {"errore": "%s non risponde: %s" % (nome, (m["perche"] or "Herdr non la raggiunge")[:160])}
         voce = {"questa": False, "target": m["target"]}
-        codice = "import base64;exec(base64.b64decode('%s'))" % base64.b64encode(NASCI.encode()).decode()
+        # compressa come la SONDA: senza, NASCI in base64 supera gli 8191 caratteri di una riga di cmd.exe
+        codice = "import base64,zlib;exec(zlib.decompress(base64.b64decode('%s')))" % base64.b64encode(zlib.compress(senza_commenti(NASCI).encode(), 9)).decode()
         tentativi = [hc() + ["exec", "--on", nome, "--timeout", str(ATTESA_NASCITA - 30), py, "-c", codice, arg]
                      for py in ("python3", "python")]
     # prima il servizio, acceso dove sopravvive: un claude --bg senza servizio lo farebbe nascere a
@@ -1645,8 +1656,14 @@ def riprendi_con(nome, sid_lavoro, session_id, prompt, cartella=None, regola="co
         return {"errore": fermata["errore"], "rifiutata": True, "fermata": False}
     r = nasci(nome, prompt, None, cartella, riprendi=session_id, stessa=True)
     if r.get("errore") and not str(r["errore"]).startswith("è partita"):
-        return {"errore": r["errore"], "fermata": bool(fermata.get("ok"))}
-    return {"ok": True, "fermata": bool(fermata.get("ok"))}
+        # una copia nata ma senza processo resta da fermare: Volta la ferma con l'originale
+        copia = {"copia": {"id": r["copia"], "sessionId": r["copia"]}} if ID.fullmatch(str(r.get("copia") or "")) else {}
+        return dict({"errore": r["errore"], "fermata": bool(fermata.get("ok"))}, **copia)
+    out = {"ok": True, "fermata": bool(fermata.get("ok"))}
+    # la ripresa è nata come copia con un id nuovo: Volta segue lei fino allo stop (16/11/2026)
+    if ID.fullmatch(str(r.get("id") or "")) and r["id"] != sid_lavoro:
+        out["copia"] = {"id": r["id"], "sessionId": str(r.get("sessionId") or r["id"])}
+    return out
 
 
 def congeda(nome, sid_lavoro, session_id, cartella=None, auto=False):

@@ -32,6 +32,7 @@ import { apriMenuSessione } from "./menusessione.js";
 import { apriCambio } from "./cambio.js";
 import { bersaglio, passo, rigaMicrofono } from "./microfono.js";
 import { run, panes } from "herdr";
+import { congedoSullaCopia } from "./sessioni.js";
 import { xRiga, uscenti, nascitePerAvviso, congediOrfani, tocca, daStaccare, schedeSpente, SCHEDA, daAllineare } from "./sessioni.js";
 import { apriContesto } from "./contestoui.js";
 import { apriMenuProgetto } from "./menusessione.js";
@@ -371,7 +372,15 @@ export class Volta {
           registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "senza fine", errore: r.errore });
           const ferma = await azioneSessione({ ...s, ...c, id: s?.id ?? c.id }, "stop").catch((e) => ({ errore: String(e?.message ?? e) }));
           if (ferma?.errore) registra("congedo stop", { macchina: s?.host, sid: s?.id ?? c.id, esito: "errore", errore: ferma.errore });
+          // una copia nata dalla ripresa e rimasta senza processo si ferma anche lei
+          if (congedoSullaCopia(c, r?.copia)) await azioneSessione({ ...c, id: r.copia.id, sessionId: r.copia.sessionId }, "stop").catch(() => null);
           scrivi({ fase: "ferma", dal: Date.now() });
+        } else if (p.fai === "fine" && congedoSullaCopia(c, r?.copia)) {
+          // la ripresa è nata come copia con un id nuovo: il congedo segue lei, che fa /fine e poi si ferma
+          const nuovo = congedoSullaCopia(c, r.copia, Date.now());
+          const { [kc]: _, ...resto } = this.congedi();
+          setShared("arturo.volta.congedi", { ...resto, [nuovo.chiave]: nuovo.voce });
+          registra("congedo copia", { macchina: c.host, sid: c.id, copia: nuovo.voce.id, esito: "ok" });
         } else scrivi({ fase: p.fase ?? c.fase, dal: Date.now(), ...(p.salvata ? { salvata: true } : {}) });
         this.aggiorna(cx);
         cx.notify();
