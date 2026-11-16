@@ -634,10 +634,17 @@ export const dorme = (s) => Boolean(s) && s.tipo === "background" && s.dorme ===
 // la sua domanda, così la persona risponde (clic, claude attach) o la chiude (il congedo la ferma e la
 // elimina, senza un secondo /fine).
 export const chiestaInFine = (s) => dorme(s) && s.fineFatta === true && s.stato === "aspetta";
+// Una sessione chiusa non riappare mentre fa il /fine di chiusura (16/11/2026, Federico: "mentre fanno il
+// fine di chiusura non devono riapparire"). Restano fuori: la sessione nata da un congedo di Volta (la
+// sonda la segna `congedo`) finché /fine è il suo ultimo messaggio, anche mentre lavora, salvo errore
+// (Riavvia) o una domanda di /fine (#5760); riaperta e usata dopo, torna. E l'originale di un congedo
+// passato alla copia (`copiaDi`), finché quel congedo c'è.
+export const inChiusura = (s) => Boolean(s) && s.congedo === true && s.fineFatta === true && s.stato !== "errore" && !chiestaInFine(s);
 export function visibili(dati, congedi = {}) {
   if (!dati) return dati;
   const via = chiaviDi(congedi);
-  const l = (dati.sessioni ?? []).filter((s) => !chiusa(s) && !via.has(chiave(s)));
+  for (const c of Object.values(congedi ?? {})) if (c?.copiaDi) via.add(chiave({ host: c.host, id: c.copiaDi }));
+  const l = (dati.sessioni ?? []).filter((s) => !chiusa(s) && !inChiusura(s) && !via.has(chiave(s)));
   return { ...dati, sessioni: unaPerConversazione(l) };
 }
 
@@ -787,9 +794,10 @@ export function passoCongedo(c, s, ora = Date.now()) {
   if (c.fase === "attende") {
     if (chiusa(s)) return { fai: "togli" };
     // la chiusura automatica di una sessione che ha già fatto /fine (#5366): niente secondo /fine
-    // ferma su una domanda di /fine (#5760): /fine c'è già, chiuderla vuol dire lasciar cadere la domanda.
-    // Prima lo stop, poi l'rm: il controllo di PRIMA rifiuta l'rm di chi aspetta una risposta.
-    if ((c.fineFatta || chiestaInFine(s)) && s.stato !== "lavora") return { fai: "stop", fase: "ferma", salvata: true };
+    // /fine è già l'ultimo messaggio (un /fine di prima, una ripresa già partita, una domanda di /fine,
+    // #5760): niente secondo /fine, la sessione si ferma. Prima lo stop, poi l'rm: il controllo di PRIMA
+    // rifiuta l'rm di chi aspetta una risposta. Una ricarica del mod a metà congedo rifaceva /fine (16/11).
+    if ((c.fineFatta || s.fineFatta === true) && s.stato !== "lavora") return { fai: "stop", fase: "ferma", salvata: true };
     if (s.stato === "lavora" && ora - da < CONGEDO_MAX_MS) return { fai: "attendi" };
     return { fai: "fine", fase: "fine" };
   }
