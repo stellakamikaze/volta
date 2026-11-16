@@ -127,6 +127,9 @@ def riga_risposta(d, quando=None):
         r["numero"] = d["numero"]
     if isinstance(d.get("accettata"), bool):
         r["accettata"] = d["accettata"]
+    # capo: la raccomandazione l'ha data il capo di gabinetto (#5723), non la sessione
+    if d.get("capo") is True:
+        r["capo"] = True
     return r
 
 

@@ -326,7 +326,8 @@ export function rigaRisposta(c, testo, canale, esito, errore = null) {
   const { numero, accettata } = sceltaRisposta(c, testo);
   return { chiave: c?.chiave ?? null, macchina: c?.macchina ?? null, progetto: c?.progetto ?? null,
     tipo: c?.tipo ?? null, canale, esito, raccomandazione: c?.raccomandazione || null,
-    scelta: String(testo ?? "").trim().slice(0, 200), numero, accettata, ...(errore ? { errore: String(errore).slice(0, 160) } : {}) };
+    scelta: String(testo ?? "").trim().slice(0, 200), numero, accettata, capo: Boolean(c?.capoRac),
+    ...(errore ? { errore: String(errore).slice(0, 160) } : {}) };
 }
 // Una carta appena risposta esce dalla Coda subito, senza aspettare la sonda dopo: altrimenti la vista
 // la rimostra e un secondo tasto risponde due volte. Torna se la sessione scrive una carta nuova (quando
@@ -358,6 +359,46 @@ export function carteUf(d) {
       prove: [], menu: false, minima: false, blocco: false, host: null, macchina: null,
       quando: Number(c.quando) > 0 ? Number(c.quando) : 0, letto, vecchia: Boolean(d.vecchia) }));
 }
+
+// Il capo di gabinetto (#5723, step 6 del piano): il giro del capo giudica col modello le carte nuove e
+// scrive i giudizi delle sessioni in carte-uf.json (`giudizi`, per "s:<sessionId>", con l'istante della carta
+// giudicata); le carte UF arrivano già giudicate. conCapo mette il giudizio solo sulla stessa carta: una
+// carta nuova della sessione aspetta il giro dopo. Una carta reversibile, che non sia di quelle che solo
+// la persona fa, ha "Lascia a Claude" come prima opzione; il segno non agisce da solo.
+export const LASCIA = "Lascia a Claude";
+export const TESTO_LASCIA = "Scegli tu e vai avanti: il passo è reversibile. Fallo e riportalo come fatto.";
+export const idCapo = (c) => (c?.origine === "uf" ? String(c?.chiave ?? "") : `s:${c?.sessionId ?? ""}`);
+export function conCapo(lista, d) {
+  const gg = d?.giudizi && typeof d.giudizi === "object" ? d.giudizi : {};
+  return (lista ?? []).map((c) => {
+    const g = c?.sessionId ? gg[idCapo(c)] : null;
+    if (!g || typeof g !== "object" || Math.abs(Number(g.quando) - Number(c.quando)) >= 1000) return c;
+    const rac = String(c.raccomandazione ?? "").trim() ? "" : String(g.raccomandazione ?? "").slice(0, 200);
+    const reversibile = g.reversibile === true && !UMANI.includes(c.tipo);
+    const oo = Array.isArray(c.opzioni) ? c.opzioni : [];
+    return { ...c, riassunto: String(g.riassunto ?? "").slice(0, 140), reversibile,
+      doppia: typeof g.doppia === "string" ? g.doppia : null,
+      ...(rac ? { raccomandazione: rac, capoRac: true } : {}),
+      ...(reversibile ? { opzioni: [LASCIA, ...oo.filter((o) => o !== LASCIA)].slice(0, CODA_OPZIONI) } : {}) };
+  });
+}
+// Il testo che arriva alla sessione: "Lascia a Claude" diventa l'istruzione intera, il resto com'è.
+export const testoPerSessione = (t) => (String(t ?? "").trim() === LASCIA ? TESTO_LASCIA : String(t ?? ""));
+// Le carte doppie (il capo dice quale altra carta chiede la stessa decisione): esce la doppia se la sua
+// principale è in Coda e non è a sua volta una doppia; la principale porta i titoli delle doppie. Due
+// carte che si indicano a vicenda restano tutte e due.
+export function fondiDoppie(lista) {
+  const l = (lista ?? []).filter(Boolean);
+  const per = new Map(l.map((c) => [idCapo(c), c]));
+  const radice = (c) => !(c?.doppia && per.has(c.doppia) && c.doppia !== idCapo(c));
+  const via = new Set(l.filter((c) => !radice(c) && radice(per.get(c.doppia))).map(idCapo));
+  const doppie = {};
+  for (const c of l) if (via.has(idCapo(c))) (doppie[c.doppia] ??= []).push(String(c.titolo ?? c.domanda ?? "").slice(0, 80));
+  return l.filter((c) => !via.has(idCapo(c))).map((c) => (doppie[idCapo(c)] ? { ...c, doppie: doppie[idCapo(c)] } : c));
+}
+// La misura in testata della Coda: "Raccomandazioni accettate: 3 su 5 questa settimana", o null senza
+// raccomandazioni nel registro della settimana.
+export const rigaMisura = (m) => (Number(m?.su) > 0 ? `Raccomandazioni accettate: ${Number(m.accettate) || 0} su ${Number(m.su)} questa settimana` : null);
 
 // La chiusura automatica (#5366): le sessioni di questa macchina in background che aspettano un comando
 // da più di `dopoMin` minuti, senza un lavoro lasciato in corso, senza una scheda aperta in questa
