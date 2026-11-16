@@ -44,8 +44,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
   che chiedono file di Arturo), `python3 volta/test-volta-mod.py` e `python3 volta/test-volta-note.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
-  `bash volta/test-volta-sync.sh`. La CI li
-  lancia a ogni push sul ramo `volta` (`.github/workflows/volta.yml`).
+  `bash volta/test-volta-sync.sh`. Lanciali in locale prima di ogni push. La CI
+  (`.github/workflows/volta.yml`) dal 16/11/2026 parte solo a mano e sulle pull request: a ogni push
+  il runner macOS bruciava circa 40 minuti della quota di Actions, e la quota è finita.
 - Le note sulla finestra fra le macchine (12/11/2026): dopo ogni giro dell'elenco `volta.js` lancia
   `arturo/mods/arturo/volta_note.py sincronizza`. Per ogni macchina di `hc machine ls` legge le note di là,
   scarica le mancanti, porta di là quelle di qui e sulle comuni scrive l'unione (`unisci`: filo unito,
