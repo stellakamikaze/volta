@@ -1053,10 +1053,73 @@ export function occupanti(sessioni) {
 export function sessioneDi(terminale, sessioni) {
   if (!terminale) return null;
   const l = sessioni ?? [];
-  const e = terminale.labels?.[ETICHETTA];
+  const e = etichettaVista(terminale);
   return occupanti(l)[terminale.address]
     ?? l.find((s) => etichettaDice(e, s, doppio(l, s.id)) === true)
-    ?? l.find((s) => etichettaDice(e, s, doppio(l, s.id)) === null && agganciata(terminale.argv, s)) ?? null;
+    ?? l.find((s) => etichettaDice(e, s, doppio(l, s.id)) === null && agganciataDa(terminale.argv, s, terminale.address)) ?? null;
+}
+
+// Le schede nel core della macchina della sessione (#5802, 16/11/2026). Una sessione di un'altra macchina
+// si apriva in una scheda di qui con ssh -t <macchina> claude attach: a portatile chiuso la scheda spariva,
+// e il telefono, che parla col core di quella macchina, non vedeva la sessione. Ora la scheda nasce in uno
+// spazio di quella macchina e aggancia in locale. Da qui il suo indirizzo è "<macchina>/tNN".
+// La macchina di un indirizzo di Herdr: "amaltea/t21" dà "amaltea", un indirizzo di qui dà null.
+export function macchinaIndirizzo(a) {
+  const s = String(a ?? "");
+  const i = s.indexOf("/");
+  return i > 0 ? s.slice(0, i) : null;
+}
+// L'etichetta come la legge questa macchina. Sul core di un'altra macchina l'etichetta è scritta con le
+// chiavi di là: "qui:<id>" (la chiave che quella macchina dà alle sue sessioni), così la finestra di là
+// riconosce la scheda come sua. Da qui vale "<macchina>:<id>". Il solo id di prima vale per la sua macchina.
+export function etichettaVista(t) {
+  const v = t?.labels?.[ETICHETTA];
+  const m = macchinaIndirizzo(t?.address);
+  if (!v || !m) return v;
+  const x = String(v);
+  if (x.startsWith("qui:")) return `${m}:${x.slice(4)}`;
+  return x.includes(":") ? x : `${m}:${x}`;
+}
+// L'aggancio sul core della macchina della sessione: dall'argv della sonda (ssh, -t, opzioni, target,
+// claude, attach, id) resta claude attach <id>. null se l'argv non passa da ssh o non finisce con attach.
+export function attachLocale(argv) {
+  const a = Array.isArray(argv) ? argv.map(String) : [];
+  if (a.length < 4 || !/(^|[\\/])ssh(\.exe)?$/i.test(a[0]) || a[1] !== "-t") return null;
+  let j = 2;
+  while (j < a.length && a[j].startsWith("-")) j += a[j].length === 2 && OPZIONI_CON_VALORE.has(a[j][1]) ? 2 : 1;
+  const resto = a.slice(j + 1);
+  return resto.length === 3 && resto[1] === "attach" && resto[2] ? resto : null;
+}
+// L'argv aggancia `s` dal terminale `indirizzo`: un terminale di un'altra macchina aggancia in locale, e
+// vale solo per una sessione di quella macchina; uno di qui come sempre (agganciata).
+export function agganciataDa(argv, s, indirizzo) {
+  const m = macchinaIndirizzo(indirizzo);
+  if (!m) return agganciata(argv, s);
+  const loc = (s?.host ?? "qui") === m ? attachLocale(s.attach) : null;
+  return Boolean(loc) && agganciata(argv, { ...s, attach: loc });
+}
+// Chi ha aperto la scheda: la finestra di quella macchina la guarda, la stacca e la manda in congedo
+// quando sparisce. Lo dice l'argv di nascita, che il core tiene: env VOLTA_DA=<macchina> davanti a
+// claude attach. Un'etichetta arriverebbe dopo la nascita, e nel frattempo la finestra della macchina
+// della sessione la prenderebbe per sua e la manderebbe in congedo quando cambia padrone.
+export const SEGNO_DA = "VOLTA_DA=";
+export function daDi(argv) {
+  for (const a of Array.isArray(argv) ? argv : []) if (typeof a === "string" && a.startsWith(SEGNO_DA)) return a.slice(SEGNO_DA.length) || null;
+  return null;
+}
+// La scheda è di questa finestra (`io`: il nome di questa macchina, ioQui di dati.js): una scheda di qui
+// senza segno, come prima del 16/11/2026, o col segno di qui; una scheda di un'altra macchina solo col segno di qui.
+export function mia(t, io) {
+  const d = daDi(t?.argv);
+  return macchinaIndirizzo(t?.address) ? Boolean(io) && d === io : !d || d === io;
+}
+// L'argv della scheda nel core della macchina della sessione: env col segno di chi la apre, poi claude
+// attach in locale. null quando la scheda resta qui con ssh: senza il nome di questa macchina, senza un
+// aggancio ssh, o con una macchina Windows (lì env non c'è, e la scheda ha PowerShell).
+export function argvRemoto(argv, io) {
+  const loc = attachLocale(argv);
+  if (!io || !loc || percorsoWindows(loc[0])) return null;
+  return ["/usr/bin/env", SEGNO_DA + io, ...loc];
 }
 
 // L'etichetta di Herdr sul terminale che aggancia una sessione (hc label): dal 14/11/2026 la chiave
@@ -1074,8 +1137,8 @@ export function etichettaDice(valore, s, ambiguo = false) {
 }
 // Il terminale `t` mostra la sessione `s`: per etichetta, poi per argv.
 export const suaScheda = (t, s, ambiguo = false) => {
-  const e = etichettaDice(t?.labels?.[ETICHETTA], s, ambiguo);
-  return e ?? agganciata(t?.argv, s);
+  const e = etichettaDice(etichettaVista(t), s, ambiguo);
+  return e ?? agganciataDa(t?.argv, s, t?.address);
 };
 
 // Cosa fa il clic: { azione: "aggancia", argv } per una sessione in background, { azione: "porta" }

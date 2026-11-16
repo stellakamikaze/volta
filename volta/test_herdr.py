@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HZ01-HZ148: Herdr, la finestra di Arturo (8/11/2026, ramo di prova `herdr`).
+"""HZ01-HZ149: Herdr, la finestra di Arturo (8/11/2026, ramo di prova `herdr`).
 
 La fonte del banco sta nel repository di Volta (volta/test_herdr.py, dal 14/11/2026): volta/pubblica-mod.py
 lo copia nel repository di Arturo come tests/test_herdr_2026_11_08.py, insieme al mod. La copia non si
@@ -646,6 +646,12 @@ HZ148 una sessione chiusa resta chiusa dopo il congedo (16/11/2026, Federico: "c
      claude agents, e visibili() la tiene fuori con il registro arturo.volta.chiuse (anche l'originale di un
      congedo passato alla copia) finché nessuno la riusa; torna se lavora, se la trascrizione va avanti o se la
      riapri (apri() toglie la voce); una domanda di /fine resta visibile; le voci scadono dopo sette giorni.
+HZ149 la scheda di una sessione di un'altra macchina nasce nel core di quella macchina (#5802, 16/11/2026, Federico:
+     il telefono vede le sessioni di Amaltea solo a MacBook aperto; con node): aggancia() apre la scheda in uno spazio
+     di Amaltea con env VOLTA_DA=<questa macchina> e claude attach in locale, etichetta "qui:<id>" con le chiavi di là;
+     resta qui con ssh se Amaltea è giù o il nome di questa macchina manca; la scheda nuda rilancia l'aggancio in
+     locale; schedeDi la ritrova anche aperta da un'altra finestra, ma chiudiSchede, schedeAgganciate (congedo e
+     stacco) e ⌘W col congedo valgono solo per le schede di questa finestra (mia); il ponte del microfono la segue.
 """
 from __future__ import annotations
 
@@ -661,7 +667,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -1451,8 +1457,8 @@ def hz19(repo: Path, casa: Path) -> str | None:
         if pezzo not in volta:
             return f"volta.js senza {pezzo}"
     dati = (mod / "dati.js").read_text(encoding="utf-8")
-    if "agganciata(x.argv, s)" not in dati:
-        return "dati.js senza agganciata(x.argv, s): una scheda già aperta non si riconosce"
+    if "agganciataDa(x.argv, s, x.address)" not in dati:
+        return "dati.js senza agganciataDa(x.argv, s, x.address): una scheda già aperta non si riconosce"
     return None
 
 
@@ -2755,8 +2761,10 @@ def hz39(repo: Path, casa: Path) -> str | None:
             return f"Nuova richiesta su Torre non chiama volta_sonda.py nasci: {v['eseguiti']}"
         if not v["eseguiti"][0][1].endswith("mods/arturo/volta_sonda.py"):
             return f"Nuova richiesta lancia {v['eseguiti'][0][1]}, non volta_sonda.py del mod"
-        if len(v["lanciati"]) != 1 or v["lanciati"][0].get("argv") != ["ssh", "-t", *OPZIONI_SSH, "torre.lan", "claude", "attach", "ffff1111"]:
-            return f"la sessione nata su Torre non si aggancia qui: {v['lanciati']}"
+        # dal 16/11/2026 (#5802) la scheda nasce nel core di Torre e aggancia là, col segno di chi l'ha aperta
+        if len(v["lanciati"]) != 1 or v["lanciati"][0].get("machine") != "Torre" \
+                or v["lanciati"][0].get("argv") != ["/usr/bin/env", "VOLTA_DA=Questa", "claude", "attach", "ffff1111"]:
+            return f"la sessione nata su Torre non si aggancia nel core di Torre: {v['lanciati']}"
         v = volta("apri", "Torre")
         if not v["eseguiti"] or v["eseguiti"][0][2:] != ["nasci", "Torre", "--progetto", "progetto-x", "--", "/inizio progetto-x"]:
             return f"Apri un progetto su Torre: {v['eseguiti']}"
@@ -7240,6 +7248,166 @@ def hz148(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_REMOTE = r"""
+import * as d from "./dati.mjs";
+import * as s from "./sessioni.mjs";
+import { bersaglio } from "./microfono.mjs";
+import { lanciati, inviati } from "./herdr.mjs";
+const CL = "/Users/u/.local/bin/claude";
+const ATT = ["ssh", "-t", "amaltea", CL, "attach", "a1b2c3d4"];
+const ses = { id: "a1b2c3d4", sessionId: "a1b2c3d4-x", host: "amaltea", macchina: "Amaltea", nome: "Prova", progetto: "progetto-x",
+              stato: "ferma", tipo: "background", attach: ATT };
+const caso = process.env.HZ_CASO;
+const out = {};
+if (caso === "puro") {
+  out.locale = [s.attachLocale(ATT), s.attachLocale(["ssh", "-t", "-o", "ConnectTimeout=10", "-p", "22", "amaltea", CL, "attach", "x1"]),
+    s.attachLocale([CL, "attach", "x1"]), s.attachLocale(["ssh", "-t", "amaltea", "bash"])];
+  out.vista = [s.etichettaVista({ address: "amaltea/t3", labels: { "arturo.sessione": "qui:a1" } }),
+    s.etichettaVista({ address: "amaltea/t3", labels: { "arturo.sessione": "a1" } }),
+    s.etichettaVista({ address: "amaltea/t3", labels: { "arturo.sessione": "torre:a1" } }),
+    s.etichettaVista({ address: "t3", labels: { "arturo.sessione": "qui:a1" } })];
+  const t = (address, da) => ({ address, argv: da ? ["/usr/bin/env", s.SEGNO_DA + da, CL, "attach", "a1"] : [CL, "attach", "a1"] });
+  out.mia = [s.mia(t("t1"), "MB"), s.mia(t("t1", "MB"), "MB"), s.mia(t("t1", "Altra"), "MB"),
+    s.mia(t("amaltea/t1", "MB"), "MB"), s.mia(t("amaltea/t1"), "MB"), s.mia(t("amaltea/t1", "MB"), null)];
+  out.remoto = [s.argvRemoto(ATT, "MB"), s.argvRemoto(ATT, null), s.argvRemoto([CL, "attach", "a1"], "MB"),
+    s.argvRemoto(["C:\\ssh.exe", "-t", "torre", "C:\\claude.exe", "attach", "a1"], "MB")];
+  out.da = [s.agganciataDa(["/usr/bin/env", "VOLTA_DA=MB", CL, "attach", "a1b2c3d4"], ses, "amaltea/t9"),
+    s.agganciataDa([CL, "attach", "a1b2c3d4"], { ...ses, host: "torre" }, "amaltea/t9"),
+    s.agganciataDa(ATT, ses, "amaltea/t9"), s.agganciataDa(ATT, ses, "t9")];
+  // lo stesso id anche su Torre: decide la macchina dell'indirizzo
+  const l = [ses, { ...ses, host: "torre", macchina: "Torre", attach: ["ssh", "-t", "torre", CL, "attach", "a1b2c3d4"] }];
+  out.mic = [bersaglio({ address: "amaltea/t9", argv: ["/bin/zsh", "-lic", "x", "/bin/zsh", "/usr/bin/env", "VOLTA_DA=MB", CL, "attach", "a1b2c3d4"],
+    labels: { "arturo.sessione": "qui:a1b2c3d4" } }, l),
+    bersaglio({ address: "amaltea/t9", argv: ["/usr/bin/env", "VOLTA_DA=MB", CL, "attach", "a1b2c3d4"] }, l),
+    bersaglio({ address: "amaltea/t8", argv: ["ssh", "-t", "torre", CL, "attach", "a1b2c3d4"] }, l)];
+} else {
+  // HZ_QUI: la stessa sessione vista dalla finestra di Amaltea, dove è di qui
+  if (process.env.HZ_QUI === "1") Object.assign(ses, { host: "qui", questa: true, attach: [CL, "attach", "a1b2c3d4"] });
+  const r = await d.apriSessione(ses, ses.attach, true);
+  const v = r.veglia ? await r.veglia : null;
+  out.esito = { ...r, veglia: undefined };
+  out.veglia = v;
+  out.schede = d.schedeDi(ses).map((x) => x.address);
+  out.mie = d.mie(ses).map((x) => x.address);
+  out.agganciate = Object.keys(d.schedeAgganciate([ses]));
+  out.chiuse = d.chiudiSchede(ses);
+}
+console.log(JSON.stringify({ ...out, lanciati, inviati }));
+"""
+
+
+def hz149(repo: Path, casa: Path) -> str | None:
+    """La scheda di una sessione di un'altra macchina nasce nel core di quella macchina (#5802, 16/11/2026)."""
+    node = shutil.which("node")
+    if not node:
+        return None
+    mod = repo / "shared/volta/mods/arturo"
+    m = casa / "mod"
+    m.mkdir()
+    mod_dati(repo, m, (mod / "dati.js").read_text(encoding="utf-8"))
+    shutil.copyfile(mod / "microfono.js", m / "microfono.mjs")
+    (m / "prova.mjs").write_text(PROVA_REMOTE, encoding="utf-8")
+    app = casa / "app"
+    app.mkdir()
+    (app / "arturo.json").write_text(json.dumps({"arturo": ["python9", "/a/bin/arturo"], "radice": str(repo), "base": "/base"}), encoding="utf-8")
+    cl = "/Users/u/.local/bin/claude"
+    locale = [cl, "attach", "a1b2c3d4"]
+    ATT_SSH = ["ssh", "-t", *OPZIONI_SSH, "amaltea", cl, "attach", "a1b2c3d4"]  # noqa: N806
+    macchine = [{"host": "qui", "macchina": "MacBook", "questa": True}, {"host": "amaltea", "macchina": "Amaltea", "giu": False}]
+
+    def nascita(da):
+        return ["/bin/zsh", "-lic", '"$@"; exec "$0" -li', "/bin/zsh", "/usr/bin/env", f"VOLTA_DA={da}", *locale]
+
+    def viva(da):
+        return {"state": "live", "pid": 10, "argv": nascita(da), "foreground": {"pid": 77, "argv": locale}}
+
+    def volta(caso, herdr=None, letture=None, macchine=macchine, **extra):
+        e = {**os.environ, "HZ_APP": str(app), "HZ_CASA": str(casa / "casa"), "HZ_CASO": caso, "HZ_EXEC": '{"ok": true}',
+             "HZ_SHARED": json.dumps({"arturo.volta.macchine": macchine, "arturo.dove": "qui"}),
+             "HZ_HERDR": json.dumps(herdr or {}), "HZ_HC_GET": json.dumps(letture or {}), **extra}
+        for k in ("HZ_NASCE", "HZ_CHIUDE", "HZ_HC_ROTTO", "HZ_HC_READ", "HZ_QUI"):
+            if k not in extra:
+                e.pop(k, None)
+        r = subprocess.run([node, str(m / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=60, env=e)
+        if r.returncode != 0:
+            raise RuntimeError((r.stderr or r.stdout).strip()[:300])
+        return json.loads(r.stdout.strip().splitlines()[-1])
+
+    nuove = lambda v: [x for x in v["lanciati"] if x["cmd"] in ("tab.new", "space.new")]  # noqa: E731
+    try:
+        p = volta("puro")
+        if p["locale"] != [locale, [cl, "attach", "x1"], None, None]:
+            return f"attachLocale non toglie ssh, opzioni e macchina dall'aggancio della sonda: {p['locale']}"
+        if p["vista"] != ["amaltea:a1", "amaltea:a1", "torre:a1", "qui:a1"]:
+            return f"l'etichetta di una scheda di un'altra macchina non si legge con le chiavi di qui: {p['vista']}"
+        if p["mia"] != [True, True, False, True, False, False]:
+            return f"di chi è la scheda (segno VOLTA_DA): {p['mia']}"
+        if p["remoto"] != [["/usr/bin/env", "VOLTA_DA=MB", *locale], None, None, None]:
+            return f"argvRemoto sbaglia l'aggancio nel core dell'altra macchina, o lo dà a Windows o senza nome: {p['remoto']}"
+        if p["da"] != [True, False, False, True]:
+            return f"agganciataDa non lega la scheda di un'altra macchina solo alle sessioni di quella macchina: {p['da']}"
+        mic = p["mic"]
+        if not mic[0] or mic[0].get("target") != "amaltea" or not mic[1] or mic[1].get("target") != "amaltea" or mic[2] is not None:
+            return f"il ponte del microfono non segue la scheda nel core di Amaltea: {mic}"
+
+        # la sessione di Amaltea apre la scheda in uno spazio di Amaltea, con claude attach in locale e l'etichetta di là
+        v = volta("apri", letture={"amaltea/t9": [viva("MacBook")]}, HZ_NASCE="amaltea/t9")
+        n = nuove(v)
+        if len(n) != 1 or n[0]["cmd"] != "space.new" or n[0].get("machine") != "amaltea" or n[0].get("argv") != ["/usr/bin/env", "VOLTA_DA=MacBook", *locale] \
+                or n[0].get("name") != "progetto-x" or "folder" in n[0]:
+            return f"la scheda della sessione di Amaltea non nasce nel core di Amaltea: {n}"
+        if v["esito"].get("come") != "nuova" or ["label", "amaltea/t9", "arturo.sessione=qui:a1b2c3d4"] not in v["inviati"]:
+            return f"la scheda nel core di Amaltea non riceve l'etichetta con le chiavi di là: {v['esito']}, {v['inviati']}"
+        if v["schede"] != ["amaltea/t9"] or v["mie"] != ["amaltea/t9"] or v["agganciate"] != ["amaltea/t9"] or v["chiuse"] != 1:
+            return f"la scheda aperta da qui nel core di Amaltea non è di questa finestra: {v}"
+        # lo spazio del progetto su Amaltea c'è già: la scheda va lì
+        spazio = {"id": "sA", "name": "progetto-x", "named": True, "machine": "amaltea", "tabs": [{"id": "tbX"}]}
+        v = volta("apri", herdr={"spaces": [spazio]}, letture={"amaltea/t9": [viva("MacBook")]}, HZ_NASCE="amaltea/t9")
+        n = nuove(v)
+        if len(n) != 1 or n[0]["cmd"] != "tab.new" or n[0].get("space") != "sA":
+            return f"la scheda non va nello spazio del progetto che c'è già su Amaltea: {n}"
+        # Amaltea giù, o il nome di questa macchina ancora ignoto: la scheda resta qui con ssh
+        for cosa, mm in (("con Amaltea giù", [macchine[0], {**macchine[1], "giu": True}]), ("senza il nome di questa macchina", [macchine[1]])):
+            v = volta("apri", macchine=mm, letture={"t9": [{"state": "live", "pid": 10, "argv": ATT_SSH, "foreground": {"pid": 77, "argv": ATT_SSH}}]}, HZ_NASCE="t9")
+            n = nuove(v)
+            if len(n) != 1 or n[0].get("machine") != "" or (n[0].get("argv") or [""])[0] != "ssh":
+                return f"{cosa} la scheda non resta qui con ssh: {n}"
+
+        # una scheda della sessione nel core di Amaltea, aperta da un'altra finestra: davanti, ma non è di questa
+        altrui = {"spaces": [spazio], "panes": [{"terminal": "amaltea/t4", "tab": "tbX"}, {"terminal": "torre/t5", "tab": "tbT"}],
+                  "terminals": [{"address": "torre/t5", "argv": locale, "labels": {"arturo.sessione": "qui:a1b2c3d4"}},
+                                {"address": "amaltea/t4", "argv": nascita("Studio")}]}
+        v = volta("davanti", herdr=altrui, letture={"amaltea/t4": [viva("Studio")]})
+        if v["esito"].get("come") != "davanti" or nuove(v) or {"cmd": "pane.focus", "terminal": "amaltea/t4"} not in v["lanciati"]:
+            return f"la scheda della sessione nel core di Amaltea non va davanti, o se ne apre un'altra: {v['esito']}, {nuove(v)}"
+        if v["schede"] != ["amaltea/t4"] or v["mie"] or v["agganciate"] or v["chiuse"] != 0:
+            return f"la scheda aperta da un'altra finestra la chiude o la manda in congedo anche questa: {v}"
+        # la stessa scheda aperta da questa finestra è sua; con la shell nuda rilancia claude attach in locale
+        mia = {**altrui, "terminals": [{"address": "amaltea/t4", "argv": nascita("MacBook")}]}
+        nuda = {"state": "live", "pid": 10, "argv": nascita("MacBook"), "foreground": {"pid": 10, "argv": ["/bin/zsh", "-li"]}}
+        v = volta("rilancia", herdr=mia, letture={"amaltea/t4": [nuda, viva("MacBook")]})
+        invii = [x for x in v["inviati"] if x[0] == "send"]
+        if v["esito"].get("come") != "rilanciata" or len(invii) != 1 or invii[0][1] != "amaltea/t4" \
+                or f"{cl} attach a1b2c3d4" not in invii[0][2] or "ssh" in invii[0][2]:
+            return f"la scheda nuda nel core di Amaltea non rilancia claude attach in locale: {v['esito']}, {invii}"
+        if v["mie"] != ["amaltea/t4"] or v["agganciate"] != ["amaltea/t4"] or v["chiuse"] != 1:
+            return f"la scheda aperta da questa finestra nel core di Amaltea non è sua: {v}"
+        # sul core di Amaltea la finestra di Amaltea vede la scheda della sua sessione aperta dal MacBook:
+        # la porta davanti, ma non la chiude, non la stacca e non la manda in congedo
+        casa_a = {"spaces": [{**spazio, "machine": None}], "panes": [{"terminal": "t4", "tab": "tbX"}],
+                  "terminals": [{"address": "t4", "argv": nascita("MacBook"), "labels": {"arturo.sessione": "qui:a1b2c3d4"}}]}
+        v = volta("davanti", herdr=casa_a, letture={"t4": [viva("MacBook")]}, HZ_QUI="1",
+                  macchine=[{"host": "qui", "macchina": "Amaltea", "questa": True}, {"host": "macbook", "macchina": "MacBook"}])
+        if v["esito"].get("come") != "davanti" or nuove(v) or v["schede"] != ["t4"] or v["mie"] or v["agganciate"] or v["chiuse"] != 0:
+            return f"la finestra di Amaltea prende per sua la scheda aperta dal MacBook: {v}"
+    except RuntimeError as e:
+        return f"dati.js non gira: {e}"
+    vj = (mod / "volta.js").read_text(encoding="utf-8")
+    if "&& mia(t, ioQui())) return this.fare(s" not in vj:
+        return "⌘W su una scheda aperta da un'altra finestra fa il congedo anche qui: due /fine della stessa sessione"
+    return None
+
+
 PROVA_RILANCIO = r"""
 import * as m from "./sessioni.mjs";
 const S = m.SEGNO_AGGANCIO;
@@ -8349,7 +8517,7 @@ def hz87(repo: Path, casa: Path) -> str | None:
     herdr = {"spaces": [spazio], "panes": [{"terminal": "t3", "tab": "tb0"}], "terminals": [{"address": "t3", "argv": ["zsh"]}]}
     remota = {"spaces": [spazio], "panes": [{"terminal": "t3", "tab": "tb0"}, {"terminal": "torre/t7", "tab": "tbR"}],
               "terminals": [{"address": "t3", "argv": ["zsh"]},
-                            {"address": "torre/t7", "argv": ["claude", "attach", "ffff1111"], "labels": {"arturo.sessione": "ffff1111"}}]}
+                            {"address": "torre/t7", "argv": ["claude", "attach", "ffff1111"], "labels": {"arturo.sessione": "Torre:ffff1111"}}]}
     aggancio = "federico@mac ~ % ssh -t torre.lan claude attach ffff1111\n"
 
     def volta(herdr=herdr, letture=None, schermo=None, **extra):
@@ -10336,7 +10504,7 @@ def hz123(repo: Path, casa: Path) -> str | None:
                           (".concat(spente), Date.now());", "giro() non aggiunge le schede delle sessioni chiuse o di una macchina giù"),
                           ("    if (id?.startsWith(SCHEDA)) { mostra(id.slice(SCHEDA.length)); return; }\n", "giro() non porta davanti la scheda spenta, o la riaggancia"),
                           ("const daQui = f?.terminal && st.ids.includes(SCHEDA + f.terminal) ? SCHEDA + f.terminal", "dalla scheda di una sessione chiusa il giro non sa da dove ripartire"),
-                          ('    if (s && s.tipo === "background" && !chiusa(s)) return this.fare(s, { verbo: "chiudi"', "⌘W su una sessione di una macchina giù chiude solo la scheda, e la sessione resta accesa"),
+                          ('    if (s && s.tipo === "background" && !chiusa(s) && mia(t, ioQui())) return this.fare(s, { verbo: "chiudi"', "⌘W su una sessione di una macchina giù chiude solo la scheda, e la sessione resta accesa"),
                           ("s.vecchia ? `Chiusa: ${s.macchina ?? \"la sua macchina\"} non risponde", "l'avviso di ⌘W non dice che il congedo aspetta la macchina")):
         if pezzo not in vj:
             return f"volta.js: {perche}"
@@ -11167,7 +11335,7 @@ def hz122(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148}
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -11220,6 +11388,19 @@ VELENI = [
     ('HZ148', 'shared/volta/mods/arturo/volta.js', ', ...(c.copiaDi ? [{ host: c.host, id: c.copiaDi }] : [])', ''),
     ('HZ148', 'shared/volta/mods/arturo/volta.js', '    this.riapri(s);\n    this.apro[k] = true;', '    this.apro[k] = true;'),
     ('HZ148', 'shared/volta/mods/arturo/volta.js', 'visibili(this.dati, this.congedi(), this.chiuse())', 'visibili(this.dati, this.congedi())'),
+    ('HZ149', 'shared/volta/mods/arturo/dati.js', '  const remoto = !s.questa && altreMacchine().some((m) => m.host === s.host && !m.giu) ? argvRemoto(argv, ioQui()) : null;', '  const remoto = null;'),
+    ('HZ149', 'shared/volta/mods/arturo/dati.js', '  const remoto = !s.questa && altreMacchine().some((m) => m.host === s.host && !m.giu) ?', '  const remoto = !s.questa ?'),
+    ('HZ149', 'shared/volta/mods/arturo/dati.js', '  const v = macchinaIndirizzo(t?.address) ? `qui:${s.id}` : chiaveSessione(s);', '  const v = chiaveSessione(s);'),
+    ('HZ149', 'shared/volta/mods/arturo/dati.js', 'const argvPer = (indirizzo, argv) => (macchinaIndirizzo(indirizzo) ? attachLocale(argv) ?? argv : argv);', 'const argvPer = (indirizzo, argv) => argv;'),
+    ('HZ149', 'shared/volta/mods/arturo/dati.js', '    if (!visti.has(x.address) || !mia(x, io) || (x.state', '    if (!visti.has(x.address) || (x.state'),
+    ('HZ149', 'shared/volta/mods/arturo/dati.js', '  for (const t of mie(s)) {', '  for (const t of schedeDi(s)) {'),
+    ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '  return macchinaIndirizzo(t?.address) ? Boolean(io) && d === io : !d || d === io;', '  return !macchinaIndirizzo(t?.address) || d === io;'),
+    ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '  if (x.startsWith("qui:")) return `${m}:${x.slice(4)}`;\n', ''),
+    ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '  const loc = (s?.host ?? "qui") === m ? attachLocale(s.attach) : null;', '  const loc = attachLocale(s.attach);'),
+    ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '  if (!io || !loc || percorsoWindows(loc[0])) return null;', '  if (!loc) return null;'),
+    ('HZ149', 'shared/volta/mods/arturo/microfono.js', '    host = remota;\n', ''),
+    ('HZ149', 'shared/volta/mods/arturo/microfono.js', '    if (argv.some((a) => /(^|[\\\\/])ssh(\\.exe)?$/i.test(String(a)))) return null;\n', ''),
+    ('HZ149', 'shared/volta/mods/arturo/volta.js', ' && !chiusa(s) && mia(t, ioQui())) return this.fare(s', ' && !chiusa(s)) return this.fare(s'),
     ('HZ146', 'shared/volta/mods/arturo/volta_sonda.py', '    return s.get("fineFatta") is True and stato(s) != "aspetta"', '    return s.get("fineFatta") is True'),
     ('HZ146', 'shared/volta/mods/arturo/sessioni.js', '    if ((c.fineFatta || s.fineFatta === true) && s.stato !== "lavora")', '    if (c.fineFatta && s.stato !== "lavora")'),
     ('HZ147', 'shared/volta/mods/arturo/sessioni.js', '    if ((c.fineFatta || s.fineFatta === true) && s.stato !== "lavora")', '    if ((c.fineFatta || chiestaInFine(s)) && s.stato !== "lavora")'),
@@ -11310,9 +11491,9 @@ VELENI = [
     ('HZ123', 'shared/volta/mods/arturo/sessioni.js', '    if (s && (s.vecchia || chiusa(s)) && !out.includes(SCHEDA + t.address))', '    if (s && chiusa(s))'),
     ('HZ123', 'shared/volta/mods/arturo/volta.js', '.concat(spente), Date.now());', ', Date.now());'),
     ('HZ123', 'shared/volta/mods/arturo/volta.js', '    if (id?.startsWith(SCHEDA)) { mostra(id.slice(SCHEDA.length)); return; }\n', ''),
-    ('HZ123', 'shared/volta/mods/arturo/volta.js', '    if (s && s.tipo === "background" && !chiusa(s)) return this.fare(s, { verbo: "chiudi"', '    if (s && s.tipo === "background" && !s.vecchia && !chiusa(s)) return this.fare(s, { verbo: "chiudi"'),
+    ('HZ123', 'shared/volta/mods/arturo/volta.js', '    if (s && s.tipo === "background" && !chiusa(s) && mia(t, ioQui())) return this.fare(s, { verbo: "chiudi"', '    if (s && s.tipo === "background" && !s.vecchia && !chiusa(s) && mia(t, ioQui())) return this.fare(s, { verbo: "chiudi"'),
     ('HZ123', 'shared/volta/mods/arturo/volta.js', ' && visti.has(s.questa ? s.terminale : `${s.host}/${s.terminale}`))', ')'),
-    ('HZ121', 'shared/volta/mods/arturo/dati.js', '    if (!visti.has(x.address) || String(x.address).includes("/") || (x.state', '    if (String(x.address).includes("/") || (x.state'),
+    ('HZ121', 'shared/volta/mods/arturo/dati.js', '    if (!visti.has(x.address) || !mia(x, io) || (x.state', '    if (!mia(x, io) || (x.state'),
     ('HZ121', 'shared/volta/mods/arturo/sessioni.js', 'if (ind in (adesso ?? {}) || occupate?.[ind] ||', 'if (ind in (adesso ?? {}) ||'),
     ('HZ121', 'shared/volta/mods/arturo/volta.js', '    const ora = sparite(this.schede, adesso, shared("arturo.volta.tolti") ?? {}, Date.now(), dentro);', '    const ora = sparite(this.schede, adesso, shared("arturo.volta.tolti") ?? {});'),
     ('HZ120', 'shared/volta/mods/arturo/comandi.js', '  if (sk) return { verbo: "volta-sposta", arg: { macchina: sk[2], id: sk[1] }, lungo: false };\n', ''),
@@ -11331,13 +11512,13 @@ VELENI = [
     ('HZ119', 'shared/volta/mods/arturo/sessioni.js', "    if (x.startsWith(\"-\")) { if (x.length === 2 && OPZIONI_CON_VALORE.has(x[1])) j++; continue; }", "    if (x.startsWith(\"-\")) continue;"),
     ('HZ119', 'shared/volta/mods/arturo/microfono.js', ' && (host === null || (x.host ?? "qui") === host));', ');'),
     ('HZ119', 'shared/volta/mods/arturo/dati.js', 'const ambiguo = (id) => Boolean(shared("arturo.volta.stati")?.[id]?.doppio);', 'const ambiguo = (id) => false;'),
-    ('HZ119', 'shared/volta/mods/arturo/dati.js', "    const dice = (y) => etichettaDice(x.labels?.[ETICHETTA], y, doppio(sessioni, y.id));", "    const dice = (y) => (x.labels?.[ETICHETTA] === y.id ? true : null);"),
+    ('HZ119', 'shared/volta/mods/arturo/dati.js', "    const dice = (y) => etichettaDice(etichettaVista(x), y, doppio(sessioni, y.id));","    const dice = (y) => (x.labels?.[ETICHETTA] === y.id ? true : null);"),
     ('HZ119', 'shared/volta/mods/arturo/volta.js', '      const s = trova(this.dati?.sessioni, c) ?? undefined;', '      const s = (this.dati?.sessioni ?? []).find((x) => x.sessionId === c.sessionId || (c.id && x.id === c.id));'),
-    ('HZ52', 'shared/volta/mods/arturo/dati.js', '  try { await hc(["label", t.address, `${ETICHETTA}=${chiaveSessione(s)}`]); }', '  try { await hc(["label", t.address, `${ETICHETTA}=${s.id}`]); }'),
+    ('HZ52', 'shared/volta/mods/arturo/dati.js', '  const v = macchinaIndirizzo(t?.address) ? `qui:${s.id}` : chiaveSessione(s);', '  const v = s.id;'),
     ('HZ118', 'shared/volta/mods/arturo/sessioni.js', '    if (!c || indirizzo === opz.davanti || opz.no?.has(indirizzo)', '    if (!c || opz.no?.has(indirizzo)'),
     ('HZ118', 'shared/volta/mods/arturo/sessioni.js', '    const s = l.find((x) => x.id === c.id && x.host === c.host);', '    const s = l.find((x) => x.id === c.id);'),
     ('HZ118', 'shared/volta/mods/arturo/sessioni.js', ' || s.aspetta || lavoroInCorso(s.coda)) continue;\n    const t = interazione(s);', ' || s.aspetta) continue;\n    const t = interazione(s);'),
-    ('HZ118', 'shared/volta/mods/arturo/dati.js', '    if (!agganciata(f.argv, s)) return { errore: "in primo piano non c\'è l\'aggancio di questa sessione" };\n', ''),
+    ('HZ118', 'shared/volta/mods/arturo/dati.js', '    if (!agganciataDa(f.argv, s, indirizzo)) return { errore: "in primo piano non c\'è l\'aggancio di questa sessione" };\n', ''),
     ('HZ118', 'shared/volta/mods/arturo/dati.js', '  return { errore: "claude attach non si è staccato" };', '  return { ok: true };'),
     ('HZ118', 'shared/volta/mods/arturo/dati.js', '  for (let t = 0; t < STACCO_MAX_MS; t += STACCO_ATTESA) {', '  for (let t = 0; t < STACCO_ATTESA; t += STACCO_ATTESA) {'),
     ('HZ118', 'shared/volta/mods/arturo/volta.js', ' cx.notify(); this.riaggancia(k, cx); }', ' cx.notify(); }'),
@@ -11549,7 +11730,7 @@ VELENI = [
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '"chiusa": senza and chiusa_senza(s),', '"chiusa": False,'),
     ('HZ89', 'shared/volta/mods/arturo/volta.js', '    chiudiSchede(s);\n    this.congeda(s, cx);', '    chiudiSchede(s);\n    azioneSessione(s, "stop");'),
     ('HZ89', 'shared/volta/mods/arturo/dati.js', '    segnaTolto(t.address);\n    // confirmed:', '    // confirmed:'),
-    ('HZ87', 'shared/volta/mods/arturo/dati.js', 'const l = terminals().filter((x) => visti.has(x.address) && !String(x.address).includes("/") && !occupataDaAltra(x, s) &&', 'const l = terminals().filter((x) => visti.has(x.address) && !occupataDaAltra(x, s) &&'),
+    ('HZ87', 'shared/volta/mods/arturo/dati.js', 'const l = terminals().filter((x) => visti.has(x.address) && [null, casa].includes(macchinaIndirizzo(x.address)) && !occupataDaAltra(x, s) &&','const l = terminals().filter((x) => visti.has(x.address) && !occupataDaAltra(x, s) &&'),
     ('HZ87', 'shared/volta/mods/arturo/dati.js', '  if (riavviata || m?.fermo) return fallita(m);', '  if (riavviata) return fallita(m);'),
     ('HZ87', 'shared/volta/mods/arturo/dati.js', '  if (riavviata || m?.fermo) return fallita(m);', '  if (riavviata || m) return fallita(m);'),
     ('HZ87', 'shared/volta/mods/arturo/dati.js', '({ errore: m?.testo ?? "Claude non resta aperto', '({ errore: "Claude non resta aperto'),
@@ -12082,8 +12263,8 @@ VELENI = [
     ('HZ52', 'shared/volta/mods/arturo/dati.js', '    run("space.select", { id: sp.id });\n    run("tab.new", { name: nome, space: sp.id, folder: cartella, argv: argvScheda(argv) });', '    const tab = sp.tabs.find((tb) => tb.name === nome);\n    if (tab) return run("tab.select", { id: tab.id });\n    run("tab.new", { name: nome, space: sp.id, folder: cartella, argv: argvScheda(argv) });'),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', '(/^[\\w@%+=:,./-]+$/.test(x) ? x', '(true ? x'),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', '!libero(s.name) ? canonico(s.name) : null;', '!libero(s.name) ? canonico(s.name) : canonico(s.name);'),
-    ('HZ52', 'shared/volta/mods/arturo/dati.js', '    await etichetta(scheda, s);\n  }\n  return { come: rilancia', '  }\n  return { come: rilancia'),
-    ('HZ52', 'shared/volta/mods/arturo/dati.js', '    const r = await rilanciaAggancio(scheda.address, argv);', '    const r = { code: 0 };'),
+    ('HZ52', 'shared/volta/mods/arturo/dati.js', '    await etichetta(scheda, s);\n  }\n  const a = argvPer(', '  }\n  const a = argvPer('),
+    ('HZ52', 'shared/volta/mods/arturo/dati.js', '    const r = await rilanciaAggancio(scheda.address, argvPer(scheda.address, argv));', '    const r = { code: 0 };'),
     ('HZ52', 'shared/volta/mods/arturo/sessioni.js', 'return [a[0], "-t", ...OPZIONI_SSH, ...a.slice(2)];', 'return a;'),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', 'return nasciSu(dove(), "", progetto, "Nuova sessione");', 'return nasciSu(dove(), "", progetto);'),
     ('HZ52', 'shared/volta/mods/arturo/volta.js', '      if (v?.errore) this.nonApre(s, v.errore, cx);\n', ''),
