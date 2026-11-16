@@ -618,6 +618,13 @@ HZ141 il congedo segue la copia nata dalla ripresa (16/11/2026, Federico: "ho us
      la sonda riconosce la copia, non rilancia una seconda ripresa e la restituisce in `copia`;
      congedoSullaCopia di sessioni.js sposta il congedo sulla copia (fase fine, copiaDi), null senza copia o
      con lo stesso id; volta.js lo usa dopo la ripresa e ferma la copia anche quando la ripresa fallisce.
+HZ143 i gesti di ogni carta della Coda (16/11/2026, con node): F Già fatto, X Scarta, N Note, C commento sul
+     pulsante sotto il cursore; gestoCoda per sessione (testo con la nota, "L'ho già fatto io.", Scarta senza
+     scrivere), task (nota prima del gesto, Scarta col motivo, Già fatto = Fatto) e bozza (Già fatto fuori fino
+     al giro, Scarta per sempre, Riscrivi con le indicazioni); senzaScartate; il comando coda-gesto viaggia
+     intero; volta.js, coda.js, barra.js e dati.js li collegano.
+HZ144 volta_carte.py scarta e scartate (file accanto al registro, tetto, righe storte rifiutate) e la nota
+     nella riga del registro; il report della domenica mostra la nota accanto alla scelta corretta.
 """
 from __future__ import annotations
 
@@ -633,7 +640,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -6078,7 +6085,7 @@ console.log(JSON.stringify({
     m.raccomandata({ opzioni: ["no", "no grazie"], raccomandazione: "direi no grazie" }), m.raccomandata({ opzioni: [], raccomandazione: "x" })],
   uno: t("2"), sette: t("7"), quattro: t("4"), invio: t("enter"),
   invioTesto: t("enter", { opzioni: [], raccomandazione: "Pubblica stasera" }), invioNiente: t("enter", { opzioni: ["a"] }),
-  altri: ["right", "left", "t", "r", "escape", "x"].map((k) => t(k)?.azione ?? null), senza: [t("1", null), t("t", null), t("escape", null)?.azione],
+  altri: ["right", "left", "t", "r", "escape", "q"].map((k) => t(k)?.azione ?? null), senza: [t("1", null), t("t", null), t("escape", null)?.azione],
   passo: [m.passoCoda(2, 1, 3), m.passoCoda(0, -1, 3), m.passoCoda(5, 1, 0)],
   davanti: [m.cartaDavanti([{ chiave: "a" }, { chiave: "b" }], "b", 0), m.cartaDavanti([{ chiave: "a" }], "z", 4), m.cartaDavanti([], "a", 2)],
   prove: [m.tipoProva("/x/a.PNG"), m.tipoProva("v.mov"), m.tipoProva("n.txt"), m.copiaProva(c, "/Users/f/Desktop/scatto 1.png"),
@@ -6155,7 +6162,7 @@ def hz133(repo: Path, casa: Path) -> str | None:
         if pezzo not in barra:
             return f"la barra non esegue i comandi della Coda: manca {pezzo[:70]}"
     volta = (mod / "volta.js").read_text(encoding="utf-8")
-    if 'const cc = fondiDoppie(senzaRisposte(ordineCoda([...conCapo(carte(this.dati?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte));' not in volta or 'setShared("arturo.coda", cc)' not in volta:
+    if 'const cc = fondiDoppie(senzaScartate(senzaRisposte(ordineCoda([...conCapo(carte(this.dati?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte), this.scartate));' not in volta or 'setShared("arturo.coda", cc)' not in volta:
         return "volta.js non pubblica le carte in ordine in shared arturo.coda"
     coda = (mod / "coda.js").read_text(encoding="utf-8")
     for pezzo in ('shared("arturo.coda")', 'const a = tastoCoda(e.key, c);', 'run(comandoRisposta(c.chiave, testo));', 'if (a.azione === "esci") return terminale();'):
@@ -6515,9 +6522,9 @@ def hz138(repo: Path, casa: Path) -> str | None:
     dopo del capo, i gesti di gestoUf e il collegamento in volta.js, coda.js e dati.js."""
     mod = repo / "shared/volta/mods/arturo"
     volta = (mod / "volta.js").read_text(encoding="utf-8")
-    for pezzo in ('if (/^(uf|bozza):/.test(String(k))) return this.rispondiUf(k, testo, cx);', '...carteUf(this.uf)',
+    for pezzo in ('if (/^(uf|bozza):/.test(String(k))) return this.rispondiUf(k, testo, cx, p);', '...carteUf(this.uf)',
                   'cx.timer.every(LETTURA_UF_MS, (cx) => this.leggiUf(cx));', 'const r = await todo(g.argv);',
-                  'const g = gestoUf(c, testo);', '[k]: Date.now() + (g.azione === "rimanda" ? RIMANDA_MS : 0)'):
+                  'const g = gestoUf(c, testo, { nota: p?.nota });', '[k]: Date.now() + (g.azione === "rimanda" ? RIMANDA_MS : 0)'):
         if pezzo not in volta:
             return f"volta.js non porta le carte UF nella Coda o non ne esegue i gesti: manca {pezzo[:70]}"
     if 'if (c.origine === "uf") return this.rispondi(c, "Apri");' not in (mod / "coda.js").read_text(encoding="utf-8"):
@@ -6725,7 +6732,7 @@ def hz140(repo: Path, casa: Path) -> str | None:
     collegamento in volta.js e coda.js."""
     mod = repo / "shared/volta/mods/arturo"
     volta = (mod / "volta.js").read_text(encoding="utf-8")
-    for pezzo in ("fondiDoppie(senzaRisposte(ordineCoda([...conCapo(carte(this.dati?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte))",
+    for pezzo in ("fondiDoppie(senzaScartate(senzaRisposte(ordineCoda([...conCapo(carte(this.dati?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte), this.scartate))",
                   'setShared("arturo.coda.misura", m)', "rispondiSessione(s, testoPerSessione(testo), canale)"):
         if pezzo not in volta:
             return f"volta.js non porta i giudizi del capo nella Coda: manca {pezzo[:70]}"
@@ -6760,6 +6767,147 @@ def hz140(repo: Path, casa: Path) -> str | None:
         return f"la misura in testata: {d['misura']}"
     if d["riga"] != [True, True, False]:
         return f"il registro non segna le raccomandazioni del capo: {d['riga']}"
+    return None
+
+
+PROVA_GESTI_CODA = r"""
+import * as m from "./sessioni.mjs";
+import * as a from "./azioni.mjs";
+import { instrada } from "./comandi.mjs";
+const gesti = ["Fatto", "Rimanda", "A Claude", "Scarta", "Apri"];
+const sess = { origine: "sessione", chiave: "amaltea:s1", quando: 5000, opzioni: ["1 tutte", "2 orario"], domanda: "Quale?" };
+const task = { origine: "uf", fonte: "task", chiave: "uf:12", opzioni: gesti, domanda: "Mandare X", progetto: "uf", todo: { id: 12, titolo: "Mandare X" } };
+const bozza = { origine: "uf", fonte: "bozza", chiave: "bozza:abc1", opzioni: ["Apri", "Rimanda", "Riscrivi"], domanda: "Re: Z",
+  bozza: { thread: "abc1", account: "gws-uf", link: "https://x", oggetto: "Re: Z", creato: "2026-11-10T10:00" } };
+const g = (c, x, n) => m.gestoCoda(c, x, n);
+const uf = (c, x, n) => { const p = m.gestoCoda(c, x, n); return p ? a.gestoUf(c, p.testo, { nota: p.nota }) : null; };
+const cmd = m.comandoGesto("uf:12", "Già fatto", "  chiamato   ieri ");
+const r = instrada(cmd.replace(/^arturo\./, ""));
+const t = (k, c = sess) => m.tastoCoda(k, c);
+console.log(JSON.stringify({
+  tasti: [t("f"), t("x"), t("n")?.azione, t("r")?.azione, t("c")?.azione, t("f", null), t("c", null)],
+  sess: [g(sess, "2 orario", "ma solo oggi"), g(sess, "2 orario", ""), g(sess, "Già fatto", "ieri"), g(sess, "Già fatto"), g(sess, "Note", "vedi tu"),
+         g(sess, "Note", "  "), g(sess, "Scarta", "inutile")],
+  lascia: m.testoPerSessione("Lascia a Claude · Nota: con calma"),
+  task: [uf(task, "Già fatto", "chiamato"), uf(task, "Scarta", "non serve più"), uf(task, "Scarta", ""), uf(task, "Note", "da sentire"),
+         uf(task, "Rimanda", "dopo il 20"), uf(task, "Apri", "guarda il doc"), g(task, "Scarta", "x")?.azione],
+  bozza: [g(bozza, "Scarta", "mai"), uf(bozza, "Già fatto", ""), uf(bozza, "Riscrivi", "più corta"), uf(bozza, "Note", "tono più caldo"), uf(bozza, "Apri", "dopo")],
+  nulli: [g(null, "Scarta"), g(sess, ""), g(task, "Note", "")],
+  comando: [r.verbo, r.arg?.chiave, m.leggiGesto(r.arg?.dati), m.leggiGesto("zz"), m.leggiGesto(m.comandoGesto("uf:1", "", "x").split("-").pop())],
+  riga: m.rigaRisposta(sess, "Già fatto", "scheda", "ok", null, "ieri").nota ?? null,
+  scartate: m.senzaScartate([{ ...sess, quando: 5000 }, { ...sess, chiave: "amaltea:s2", quando: 9000 }, { ...sess, chiave: "amaltea:s3", quando: 7000 }, bozza, task],
+    { "amaltea:s1": 5000, "amaltea:s2": 8000, "bozza:abc1": 1 }).map((c) => c.chiave),
+}));
+"""
+
+
+def hz143(repo: Path, casa: Path) -> str | None:
+    """I gesti di ogni carta della Coda (16/11/2026): Già fatto, Scarta, Note e il commento con C."""
+    mod = repo / "shared/volta/mods/arturo"
+    volta = (mod / "volta.js").read_text(encoding="utf-8")
+    for pezzo in ("const p = gestoCoda(c, gesto, commento);", "if (p.azione !== \"scarta\") return this.rispondiCoda(k, p.testo, cx, p);",
+                  "await scartaCarta(k, quando);", "this.scartate = { ...(await leggiScartate()), ...(this.scartate ?? {}) };",
+                  "for (const argv of g.prima ?? []) {", "rigaRisposta(c, p?.scelta ?? testo, \"uf\", \"ok\", null, p?.nota)"):
+        if pezzo not in volta:
+            return f"volta.js non esegue i gesti nuovi della Coda: manca {pezzo[:70]}"
+    coda = (mod / "coda.js").read_text(encoding="utf-8")
+    for pezzo in ('"Già fatto · F"', '"Scarta · X"', '"Note · N"', "this.passa(o, h, cx)", 'if (a.azione === "commenta")', "run(comandoGesto(c.chiave, gesto, commento));"):
+        if pezzo not in coda:
+            return f"coda.js non mostra i gesti nuovi o il commento con C: manca {pezzo}"
+    if "this.volta.gestoDaCoda(arg.chiave, x.gesto, x.commento, cx)" not in (mod / "barra.js").read_text(encoding="utf-8") \
+            or '"scartate"]' not in (mod / "dati.js").read_text(encoding="utf-8"):
+        return "barra.js o dati.js non portano il gesto o le scartate"
+    node = shutil.which("node")
+    if not node:
+        return None
+    for n in ("sessioni", "azioni", "comandi"):
+        shutil.copyfile(mod / f"{n}.js", casa / f"{n}.mjs")
+    (casa / "prova.mjs").write_text(PROVA_GESTI_CODA, encoding="utf-8")
+    r = subprocess.run([node, str(casa / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=30)
+    if r.returncode != 0:
+        return f"sessioni.js o azioni.js non girano: {(r.stderr or r.stdout).strip()[-200:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d["tasti"] != [{"azione": "gesto", "gesto": "Già fatto"}, {"azione": "gesto", "gesto": "Scarta"}, "scrivi", "scrivi", "commenta", None, None]:
+        return f"i tasti F, X, N, R e C: {d['tasti']}"
+    s1, s2, s3, s4, s5, s6, s7 = d["sess"]
+    if s1 != {"azione": "rispondi", "testo": "2 orario · Nota: ma solo oggi", "scelta": "2 orario", "nota": "ma solo oggi"} or s2["testo"] != "2 orario":
+        return f"un'opzione col commento su una sessione: {s1}, {s2}"
+    if s3["testo"] != "L'ho già fatto io. · Nota: ieri" or s4["testo"] != "L'ho già fatto io." or s5["testo"] != "vedi tu" or s6 is not None:
+        return f"Già fatto e Note su una sessione: {[s3, s4, s5, s6]}"
+    if s7 != {"azione": "scarta", "scelta": "Scarta", "nota": "inutile"}:
+        return f"Scarta su una sessione deve togliere la carta senza scrivere: {s7}"
+    if not d["lascia"].startswith("Scegli tu e vai avanti") or not d["lascia"].endswith("· Nota: con calma"):
+        return f"Lascia a Claude col commento non diventa l'istruzione intera: {d['lascia']}"
+    atteso = "--titolo-atteso=Mandare X"
+    nota = lambda x: [["nota", "12", atteso, "--", x]]  # noqa: E731
+    fatto, scarta, scarta0, note, rimanda, apri, scartaUf = d["task"]
+    if fatto.get("argv") != ["fatto", "12", atteso] or fatto.get("prima") != nota("chiamato"):
+        return f"Già fatto con commento su un task: la nota prima del Fatto: {fatto}"
+    if scarta.get("argv") != ["scarta", "12", atteso, "--", "non serve più"] or "prima" in scarta or scarta0["argv"][-1] != "Scartato dalla Coda di Volta":
+        return f"Scarta con commento usa il commento come motivo: {scarta}, {scarta0}"
+    if note.get("argv") != ["nota", "12", atteso, "--", "da sentire"] or "prima" in note:
+        return f"Note su un task: {note}"
+    if rimanda.get("prima") != nota("dopo il 20") or apri.get("azione") != "apri" or apri.get("prima") != nota("guarda il doc") or scartaUf != "uf":
+        return f"il commento sugli altri gesti di un task: {[rimanda, apri, scartaUf]}"
+    b1, b2, b3, b4, b5 = d["bozza"]
+    if b1 != {"azione": "scarta", "scelta": "Scarta", "nota": "mai"} or b2 != {"azione": "giafatto", "esito": "Tolta dalla Coda"}:
+        return f"Scarta e Già fatto su una bozza: {b1}, {b2}"
+    if "Indicazioni di Federico: più corta" not in b3.get("prompt", "") or "Indicazioni di Federico: tono più caldo" not in b4.get("prompt", "") or b5.get("azione") != "link":
+        return f"Riscrivi e Note su una bozza portano le indicazioni: {[b3, b4, b5]}"
+    if d["nulli"] != [None, None, None]:
+        return f"un gesto parte senza carta, senza nome o con una nota vuota: {d['nulli']}"
+    if d["comando"] != ["coda-gesto", "uf:12", {"gesto": "Già fatto", "commento": "chiamato ieri"}, None, None]:
+        return f"il comando coda-gesto non porta gesto e commento: {d['comando']}"
+    if d["riga"] != "ieri":
+        return f"la nota non entra nella riga del registro: {d['riga']}"
+    if d["scartate"] != ["amaltea:s2", "amaltea:s3", "uf:12"]:
+        return f"senzaScartate: una sessione torna solo con una carta nuova, una bozza mai, un task non si tocca: {d['scartate']}"
+    return None
+
+
+def hz144(repo: Path, casa: Path) -> str | None:
+    """volta_carte.py scarta e scartate, la nota nel registro e nel report della domenica."""
+    mod = repo / "shared/volta/mods/arturo"
+    reg = casa / "carte/registro.jsonl"
+    env = {**os.environ, "VOLTA_CARTE_REGISTRO": str(reg)}
+
+    def via(*argv):
+        r = subprocess.run([sys.executable, str(mod / "volta_carte.py"), *argv], capture_output=True, text=True, encoding="utf-8", timeout=30, env=env)
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"rotto": (r.stderr or r.stdout)[-200:]}
+    if via("scartate") != {}:
+        return "senza file le scartate devono essere vuote"
+    if not via("scarta", json.dumps({"chiave": "bozza:abc1", "quando": 1})).get("ok") or not via("scarta", json.dumps({"chiave": "qui:s1", "quando": 5000.5})).get("ok"):
+        return "scarta non scrive una carta"
+    if via("scartate") != {"bozza:abc1": 1, "qui:s1": 5000.5} or not (casa / "carte/scartate.json").is_file():
+        return f"scartate non rende le carte scritte, o il file non sta accanto al registro: {via('scartate')}"
+    for storta in ("non json", json.dumps({"chiave": "", "quando": 1}), json.dumps({"chiave": "x:y", "quando": True}), json.dumps(["x"])):
+        if "errore" not in via("scarta", storta):
+            return f"scarta accetta una riga storta: {storta}"
+    (casa / "carte/scartate.json").write_text(json.dumps({f"k:{i}": i for i in range(600)}), encoding="utf-8")
+    via("scarta", json.dumps({"chiave": "k:nuova", "quando": 1}))
+    tutte = via("scartate")
+    if len(tutte) != 500 or "k:nuova" not in tutte or "k:0" in tutte:
+        return f"il tetto delle scartate non tiene le più recenti: {len(tutte)}"
+    if not via("risposta", json.dumps({"chiave": "uf:1", "scelta": "Scarta", "nota": "  non   serve " + "x" * 400, "accettata": False})).get("ok"):
+        return "la risposta con la nota non entra nel registro"
+    riga = json.loads(reg.read_text(encoding="utf-8").strip().splitlines()[-1])
+    if not riga.get("nota", "").startswith("non serve x") or len(riga["nota"]) != 300:
+        return f"la nota nel registro: spazi uniti e tetto di 300: {riga.get('nota', '')[:40]!r} ({len(riga.get('nota', ''))})"
+    sys.path.insert(0, str(mod))
+    try:
+        import importlib  # noqa: PLC0415
+        capo = importlib.import_module("volta_capo")
+        importlib.reload(capo)
+    finally:
+        sys.path.remove(str(mod))
+    righe = [{"quando": "2026-11-12T09:00:00+0100", "chiave": "uf:1", "progetto": "uf", "raccomandazione": "Fatto", "scelta": "Scarta",
+              "accettata": False, "nota": "il cliente ha cambiato idea"}]
+    testo = capo.report(righe, capo.misura(righe, 0), 1794700000000)
+    if 'scelta "Scarta" con la nota "il cliente ha cambiato idea"' not in testo:
+        return f"il report della domenica non mostra la nota: {testo[-200:]!r}"
     return None
 
 
@@ -10688,7 +10836,7 @@ def hz122(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141}
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -10733,6 +10881,17 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ('HZ143', 'shared/volta/mods/arturo/sessioni.js', '  if (k === "x") return c ? { azione: "gesto", gesto: SCARTA } : null;\n', ''),
+    ('HZ143', 'shared/volta/mods/arturo/sessioni.js', '  if (g === SCARTA && (!uf || c.fonte === "bozza")) return', '  if (g === SCARTA && !uf) return'),
+    ('HZ143', 'shared/volta/mods/arturo/sessioni.js', 'testo: n ? `${base} · Nota: ${n}` : base,', 'testo: base,'),
+    ('HZ143', 'shared/volta/mods/arturo/sessioni.js', '    return Number(c.quando) > Number(ss[c.chiave]);', '    return false;'),
+    ('HZ143', 'shared/volta/mods/arturo/azioni.js', ' "--", nota || SCARTATA_DALLA_CODA]', ' "--", SCARTATA_DALLA_CODA]'),
+    ('HZ143', 'shared/volta/mods/arturo/azioni.js', '    ? { ...g, prima: [["nota", String(t.id), atteso(t), "--", nota]] } : g;', '    ? g : g;'),
+    ('HZ143', 'shared/volta/mods/arturo/azioni.js', '    if (r === "Già fatto") return { azione: "giafatto", esito: "Tolta dalla Coda" };\n', ''),
+    ('HZ143', 'shared/volta/mods/arturo/volta.js', '      for (const argv of g.prima ?? []) {', '      for (const argv of []) {'),
+    ('HZ144', 'shared/volta/mods/arturo/volta_carte.py', '    tutte = dict(list(tutte.items())[-SCARTATE_MAX:])', '    pass'),
+    ('HZ144', 'shared/volta/mods/arturo/volta_carte.py', '"scelta": 200, "nota": 300,', '"scelta": 200,'),
+    ('HZ144', 'shared/volta/mods/arturo/volta_capo.py', ' con la nota \\"%s\\"" % taglia(r.get("nota"), 200) if r.get("nota") else ""', ' " if False else ""'),
     ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '    conto = "?authuser=%s" % quote(email, safe="@") if email else "u/0/"', '    conto = "u/%s/" % (email or "0")'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'reversibile": g.get("reversibile") is True and c["tipo"] not in SOLO_PERSONA,', 'reversibile": g.get("reversibile") is True,'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or (c["opzioni"] and rac not in c["opzioni"]) or', ' or'),
@@ -10763,7 +10922,7 @@ VELENI = [
     ('HZ138', 'shared/volta/mods/arturo/azioni.js', '"--quando", "più avanti"], esito', '"--quando", "settimana"], esito'),
     ('HZ138', 'shared/volta/mods/arturo/azioni.js', '  return { azione: "todo", argv: ["nota", String(t.id), atteso(t), "--", r], esito: "Nota aggiunta" };', '  return null;'),
     ('HZ138', 'shared/volta/mods/arturo/azioni.js', '  if (!t || !Number.isInteger(t.id) || typeof t.titolo !== "string") return null;', '  if (!t) return null;'),
-    ('HZ138', 'shared/volta/mods/arturo/volta.js', '    if (/^(uf|bozza):/.test(String(k))) return this.rispondiUf(k, testo, cx);\n', ''),
+    ('HZ138', 'shared/volta/mods/arturo/volta.js', '    if (/^(uf|bozza):/.test(String(k))) return this.rispondiUf(k, testo, cx, p);\n', ''),
     ('HZ135', 'shared/volta/mods/arturo/sessioni.js', '  if (c?.menu || c?.blocco || s.stato === "aspetta" || s.aspetta) return "dialogo";', '  if (c?.menu) return "dialogo";'),
     ('HZ135', 'shared/volta/mods/arturo/sessioni.js', 'return !(q > 0 && ora - q < RISPOSTA_MS && !(Number(c?.quando) > q));', 'return !(q > 0 && !(Number(c?.quando) > q));'),
     ('HZ135', 'shared/volta/mods/arturo/sessioni.js', 'if (i >= 0) return { numero: i + 1, accettata: i === raccomandata(c) };', 'if (i >= 0) return { numero: i + 1, accettata: true };'),
