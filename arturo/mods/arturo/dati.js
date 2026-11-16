@@ -2,7 +2,7 @@
 // Tutte le parti del mod leggono da qui, così dicono le stesse cose con le stesse parole.
 
 import { exec, readTextFile, writeTextFile, appHome, home, hc, spaces, agents, run, notify, shared, setShared, terminals, panes } from "herdr";
-import { TOLTI_MS, macchinaDelProgetto, riparteAlClic, voloArturo, esitoSposta, SPOSTA_OGNI_MS, titolo, agganciata, chiave as chiaveSessione, etichettaDice, suaScheda, doppio, unaPerConversazione, titoloFork, casellaVuota, daPortare, daIniziare, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi } from "./sessioni.js";
+import { TOLTI_MS, macchinaDelProgetto, riparteAlClic, voloArturo, esitoSposta, SPOSTA_OGNI_MS, titolo, chiave as chiaveSessione, etichettaDice, suaScheda, doppio, unaPerConversazione, titoloFork, casellaVuota, daPortare, daIniziare, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, argvRemoto, attachLocale } from "./sessioni.js";
 
 // arturo.json nella cartella di Herdr: lo scrive installa-herdr.sh.
 // { "arturo": ["python3", "/Users/x/.claude/bin/arturo"], "radice": "/Users/x/.claude", "base": "/Users/x/Documents/ClaudeCode", "note_progetto": "arturo" }
@@ -151,10 +151,12 @@ export function libera() {
 // Lo spazio di Herdr di un progetto: quello su questo computer col nome del progetto, anche se lo spazio
 // porta un nome alternativo ("volta-celeste" per herdr-arturo). Lo spazio libero non è mai di un progetto,
 // nemmeno quando il suo nome di prima ("Volta") è un nome alternativo. La mappa dei progetti si legge una volta.
-export function spazio(nome) {
+// `macchina`: lo spazio del progetto su quella macchina di Herdr (aggancia, #5802), invece che qui.
+export function spazio(nome, macchina = null) {
   const m = shared("arturo.progetti");
   const k = progettoDi(nome, m).chiave;
-  return k ? spaces().find((s) => !s.machine && !libero(s.name) && progettoDi(s.name, m).chiave === k) : undefined;
+  const dove = (s) => (macchina ? s.machine === macchina : !s.machine);
+  return k ? spaces().find((s) => dove(s) && !libero(s.name) && progettoDi(s.name, m).chiave === k) : undefined;
 }
 
 export const PAROLE = {
@@ -425,7 +427,8 @@ export async function tornataShell(g) {
 // un progetto). `todoScelto` ({id, titolo}) porta Claude direttamente su quel todo.
 export async function apri(nome, todoScelto) {
   nome = canonico(nome);
-  const s = spazio(nome);
+  // senza uno spazio qui, quello del progetto nel core di un'altra macchina (aggancia, #5802)
+  const s = spazio(nome) ?? spaces().map((x) => x.machine).filter(Boolean).map((m) => spazio(nome, m)).find(Boolean);
   if (s) {
     run("space.select", { id: s.id });
     if (!todoScelto) return;
@@ -476,7 +479,8 @@ export async function conversazione(nome) {
 // in background sulla macchina di "Nasce su" e si aggancia nello spazio che la persona sta guardando,
 // col suo progetto; dallo spazio libero, o senza spazio, nasce senza progetto.
 export async function nuovaScheda() {
-  const s = spaces().find((x) => x.active && !x.machine);
+  // anche uno spazio di un'altra macchina dà il progetto: lì Volta apre le sessioni di quella macchina (#5802)
+  const s = spaces().find((x) => x.active);
   const progetto = s?.named && !libero(s.name) ? canonico(s.name) : null;
   return nasciSu(dove(), "", progetto, "Nuova sessione");
 }
@@ -556,21 +560,38 @@ export const comando = (argv) => {
 };
 
 // I terminali che agganciano la sessione e che un pannello mostra: per etichetta, poi per argv.
-// Solo quelli di questa macchina: la finestra mostra anche le schede delle altre macchine di Herdr
-// ("amaltea/t21"), ma lì l'argv dell'aggancio non vale (è scritto per partire da qui: sarebbe un ssh
-// dalla macchina verso sé stessa), e chiudere o rinominare da qui le schede di un'altra finestra non
-// è il gesto chiesto. Un terminale che Volta ha appena chiuso (segnaTolto) non conta: Herdr lo elenca
+// Quelli di questa macchina e, dal 16/11/2026 (#5802), quelli del core della macchina della sessione
+// ("amaltea/t21"), dove la scheda aggancia in locale: le schede di un'altra macchina valgono solo per le
+// sessioni di quella macchina (etichettaVista, agganciataDa). Chiudere, staccare e mandare in congedo resta
+// di chi l'ha aperta (mie). Un terminale che Volta ha appena chiuso (segnaTolto) non conta: Herdr lo elenca
 // ancora per un attimo, e dopo Sposta la sessione arrivata ha lo stesso id della partita, quindi la
 // scheda vecchia passava per la nuova e la nuova non si apriva (13/11/2026, #5537).
 export function schedeDi(s) {
   if (!s?.id) return [];
   const visti = new Set(panes().map((p) => p.terminal));
   const tolti = shared("arturo.volta.tolti") ?? {};
-  const l = terminals().filter((x) => visti.has(x.address) && !String(x.address).includes("/") && !occupataDaAltra(x, s) &&
+  const casa = s.host ?? "qui";
+  const l = terminals().filter((x) => visti.has(x.address) && [null, casa].includes(macchinaIndirizzo(x.address)) && !occupataDaAltra(x, s) &&
     !(tolti[x.address] && Date.now() - tolti[x.address] < TOLTI_MS));
-  const dice = (x) => etichettaDice(x.labels?.[ETICHETTA], s, ambiguo(s.id));
+  const dice = (x) => etichettaDice(etichettaVista(x), s, ambiguo(s.id));
   const etichetta = l.filter((x) => dice(x) === true);
-  return etichetta.concat(l.filter((x) => !etichetta.includes(x) && dice(x) === null && agganciata(x.argv, s)));
+  return etichetta.concat(l.filter((x) => !etichetta.includes(x) && dice(x) === null && agganciataDa(x.argv, s, x.address)));
+}
+
+// Le schede della sessione aperte da questa finestra (mia di sessioni.js): quelle che chiude, stacca e
+// manda in congedo. Una scheda aperta dalla finestra di un'altra macchina la guarda quella: se la chiudesse
+// questa, l'altra la vedrebbe sparire e manderebbe la sessione in congedo una seconda volta.
+export function mie(s) {
+  const io = ioQui();
+  return schedeDi(s).filter((t) => mia(t, io));
+}
+
+// Il nome di questa macchina per il segno delle schede (SEGNO_DA di sessioni.js), dall'elenco che volta.js
+// pubblica in shared arturo.volta.macchine. null prima della prima lettura: le schede restano qui, con ssh.
+export function ioQui() {
+  const l = shared("arturo.volta.macchine");
+  const q = Array.isArray(l) ? l.find((m) => m?.questa && m.macchina) : null;
+  return q ? nomeFile(q.macchina) : null;
 }
 
 // I terminali di questa macchina che agganciano la sessione fuori dalla finestra: il core li tiene e
@@ -642,11 +663,11 @@ export async function staccaAggancio(indirizzo, s) {
   if (d.state !== "live") return { errore: "la scheda non è viva" };
   if (shellPowerShell(d.argv?.[0])) {
     if (await nuda(indirizzo)) return { gia: true };
-    if (!agganciata(d.argv, s)) return { errore: "la scheda non è nata per agganciare questa sessione" };
+    if (!agganciataDa(d.argv, s, indirizzo)) return { errore: "la scheda non è nata per agganciare questa sessione" };
   } else {
     const f = d.foreground;
     if (!f || f.pid === d.pid) return { gia: true };
-    if (!agganciata(f.argv, s)) return { errore: "in primo piano non c'è l'aggancio di questa sessione" };
+    if (!agganciataDa(f.argv, s, indirizzo)) return { errore: "in primo piano non c'è l'aggancio di questa sessione" };
   }
   const k = await hc(["keys", indirizzo, "ctrl+z"]);
   if (k.code !== 0) return { errore: "il tasto non arriva alla scheda" };
@@ -675,7 +696,8 @@ export function segnaTolto(indirizzo) {
 // cambiare spazio non chiude niente. Un terminale del core senza pannello (un claude attach aperto con
 // hc run, o col lanciatore volta-claude) non è una scheda: chiuderlo non manda la sessione in congedo
 // (#5630). Per etichetta, poi per argv (come schedeDi), con la macchina: lo stesso id su due macchine è di
-// due sessioni (#5634).
+// due sessioni (#5634). Dal 16/11/2026 (#5802) solo le schede aperte da questa finestra (mia), anche nel
+// core di un'altra macchina: quella che ha aperto un'altra finestra la guarda l'altra.
 export function schedeAgganciate(sessioni) {
   const out = {};
   // anche le righe vecchie (macchina che non risponde): la scheda resta aperta, e senza la sua riga
@@ -683,10 +705,11 @@ export function schedeAgganciate(sessioni) {
   const fondo = (sessioni ?? []).filter((s) => s.tipo === "background" && s.id);
   const dentro = occupanti(sessioni);
   const visti = new Set(panes().map((p) => p.terminal));
+  const io = ioQui();
   for (const x of terminals()) {
-    if (!visti.has(x.address) || String(x.address).includes("/") || (x.state ?? "live") !== "live" || dentro[x.address]) continue;
-    const dice = (y) => etichettaDice(x.labels?.[ETICHETTA], y, doppio(sessioni, y.id));
-    const s = fondo.find((y) => dice(y) === true) ?? fondo.find((y) => dice(y) === null && agganciata(x.argv, y));
+    if (!visti.has(x.address) || !mia(x, io) || (x.state ?? "live") !== "live" || dentro[x.address]) continue;
+    const dice = (y) => etichettaDice(etichettaVista(x), y, doppio(sessioni, y.id));
+    const s = fondo.find((y) => dice(y) === true) ?? fondo.find((y) => dice(y) === null && agganciataDa(x.argv, y, x.address));
     if (s) out[x.address] = { sessionId: s.sessionId, id: s.id, host: s.host, macchina: s.macchina, questa: Boolean(s.questa), cartella: s.cartella ?? null, titolo: titolo(s) };
   }
   return out;
@@ -730,9 +753,12 @@ export async function nuda(indirizzo) {
   }
 }
 
+// Sul core di un'altra macchina l'etichetta usa la chiave di là, "qui:<id>" (etichettaVista di sessioni.js):
+// così anche la finestra di quella macchina riconosce la scheda della sua sessione.
 async function etichetta(t, s) {
-  if (!t || t.labels?.[ETICHETTA] === chiaveSessione(s)) return;
-  try { await hc(["label", t.address, `${ETICHETTA}=${chiaveSessione(s)}`]); } catch { /* resta l'argv */ }
+  const v = macchinaIndirizzo(t?.address) ? `qui:${s.id}` : chiaveSessione(s);
+  if (!t || t.labels?.[ETICHETTA] === v) return;
+  try { await hc(["label", t.address, `${ETICHETTA}=${v}`]); } catch { /* resta l'argv */ }
 }
 
 // Il registro eventi (#5549): gli eventi della finestra si accodano qui e svuotaRegistro li scrive a lotti
@@ -807,11 +833,25 @@ export async function prepara(s, riavvia = false) {
 // La scheda nuova che aggancia una sessione: nello spazio del progetto (lo stesso della barra) o nello
 // spazio libero ("Senza progetto") per le sessioni senza progetto. Mai una scheda ritrovata per nome: quella la cerca
 // apriSessione, per etichetta e per argv.
+// Una sessione di un'altra macchina (#5802, 16/11/2026) apre la scheda in uno spazio di quella macchina, con
+// claude attach in locale (argvRemoto): resta aperta anche a questa macchina spenta, e il telefono la vede.
+// Resta qui con ssh se quella macchina non è fra le macchine di Volta o non risponde, se è Windows, o se
+// non si sa ancora il nome di questa. Torna l'argv che la scheda lancia: lo rilanciano apriSessione e veglia.
 export function aggancia(s, argv) {
   const nome = titolo(s).slice(0, 40);
   // lo spazio prende la chiave del progetto, mai il nome alternativo: uno spazio "volta" sarebbe preso per
   // quello libero e rinominato "Senza progetto" (#5487)
   const nomeSpazio = s.progetto ? canonico(s.progetto) : SPAZIO_LIBERO;
+  const remoto = !s.questa && altreMacchine().some((m) => m.host === s.host && !m.giu) ? argvRemoto(argv, ioQui()) : null;
+  if (remoto) {
+    const sp = s.progetto ? spazio(nomeSpazio, s.host) : spaces().find((x) => x.machine === s.host && libero(x.name));
+    // la cartella di un'altra macchina non si guarda da qui: la scheda parte dalla casa di là
+    if (sp) {
+      run("space.select", { id: sp.id });
+      run("tab.new", { name: nome, space: sp.id, argv: remoto });
+    } else run("space.new", { name: nomeSpazio, machine: s.host, tab: nome, argv: remoto });
+    return remoto;
+  }
   const sp = s.progetto ? spazio(nomeSpazio) : spaces().find((x) => !x.machine && libero(x.name));
   // una cartella che non c'è più (un worktree tolto) non apre la scheda: la sonda dà la più vicina che c'è (#5669)
   const cartella = s.questa && s.cartella ? (s.cartellaViva || s.cartella) : home();
@@ -819,7 +859,12 @@ export function aggancia(s, argv) {
     run("space.select", { id: sp.id });
     run("tab.new", { name: nome, space: sp.id, folder: cartella, argv: argvScheda(argv) });
   } else run("space.new", { name: nomeSpazio, folder: cartella, machine: "", tab: nome, argv: argvScheda(argv) });
+  return argv;
 }
+
+// L'aggancio da rilanciare nella scheda `indirizzo`: una scheda nel core della macchina della sessione
+// aggancia in locale (attachLocale), una di qui con l'argv della sonda.
+const argvPer = (indirizzo, argv) => (macchinaIndirizzo(indirizzo) ? attachLocale(argv) ?? argv : argv);
 
 // Quanto si aspetta prima di guardare se claude attach è rimasto in piedi nella scheda (veglia).
 const VEGLIA = 6000;
@@ -855,18 +900,20 @@ export async function apriSessione(s, argv, pronta = false) {
   }
   if (rilancia) {
     mostra(scheda.address);
-    const r = await rilanciaAggancio(scheda.address, argv);
+    const r = await rilanciaAggancio(scheda.address, argvPer(scheda.address, argv));
     if (r.code !== 0) return { errore: "Non riesco a rilanciare Claude nella sua scheda: chiudi la scheda e riprova." };
     await etichetta(scheda, s);
   } else {
     aggancia(s, argv);
-    // run() non dice quale terminale ha creato: lo si cerca per argv appena Herdr lo elenca.
-    for (let i = 0; i < 10 && !scheda; i++) { scheda = schedeDi(s)[0] ?? null; if (!scheda) await pausa(400); }
+    // run() non dice quale terminale ha creato: lo si cerca per argv appena Herdr lo elenca. Una scheda
+    // nel core di un'altra macchina compare quando quella macchina risponde: l'attesa è più lunga.
+    for (let i = 0; i < 20 && !scheda; i++) { scheda = schedeDi(s)[0] ?? null; if (!scheda) await pausa(400); }
     // run() non dice gli errori di Herdr: senza scheda dopo l'attesa il clic lo dice, non finisce in silenzio (#5669)
     if (!scheda) return { errore: "Herdr non ha aperto la scheda: riprova fra poco." };
     await etichetta(scheda, s);
   }
-  return { come: rilancia ? "rilanciata" : "nuova", riavviata, veglia: scheda ? veglia(s, argv, scheda.address, riavviata) : Promise.resolve({}) };
+  const a = argvPer(scheda.address, argv);
+  return { come: rilancia ? "rilanciata" : "nuova", riavviata, veglia: scheda ? veglia(s, a, scheda.address, riavviata) : Promise.resolve({}) };
 }
 
 // Il rilancio dell'aggancio nella shell rimasta in una scheda (#5637): prima pulisce la riga (un mouse
@@ -1143,10 +1190,10 @@ export async function tracciaSposta(s, passo, dati = {}, nuova = false) {
 
 // Chiude le schede che agganciano la sessione: la prima metà di "Chiudi", prima di claude stop. La
 // scheda intera se dentro c'è solo quel terminale, altrimenti il solo terminale: i pannelli accanto
-// restano. Torna quante ne ha chiuse.
+// restano. Solo quelle aperte da questa finestra (mie), anche nel core di un'altra macchina. Torna quante ne ha chiuse.
 export function chiudiSchede(s) {
   let n = 0;
-  for (const t of schedeDi(s)) {
+  for (const t of mie(s)) {
     const p = panes().find((x) => x.terminal === t.address);
     if (!p) continue;
     segnaTolto(t.address);
