@@ -354,6 +354,10 @@ export class Volta {
         else setShared("arturo.volta.congedi", { ...ora, [kc]: { ...ora[kc], ...cambio } });
       };
       if (p.fai === "togli") { scrivi(null); continue; }
+      // la ripresa con /fine si segna prima di lanciarla (16/11/2026): una ricarica del mod durante la
+      // ripresa perdeva this.congedo, e la copia nuova del mod trovava ancora "attende". Toglieva il congedo
+      // della sessione ferma (la ripresa poi la riaccendeva fuori dal registro, visibile) o rifaceva /fine.
+      if (p.fai === "fine") scrivi({ fase: "fine", dal: Date.now() });
       this.congedo[kc] = true;
       cx.spawn(async (cx) => {
         let r;
