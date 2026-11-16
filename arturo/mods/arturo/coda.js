@@ -138,12 +138,15 @@ export class Coda {
         .child(c ? this.carta(t, c) : this.vuota(t)));
   }
 
+  // La testata: il conteggio e, se il capo l'ha contata (#5723), la quota di raccomandazioni accettate.
   testa(t, l) {
     const quante = l.length;
+    const misura = shared("arturo.coda.misura");
     return h_flex().flex_none().px(SPAZIO.xxl).pt(SPAZIO.xxl).pb(SPAZIO.xl).gap(SPAZIO.l).items_center()
       .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Coda"))
       .when(quante > 0, (el) => el.child(div().text_size(TESTO.etichetta).text_color(t.muted)
         .child(`${this.at + 1} di ${quante}`)))
+      .when(typeof misura === "string" && misura.length > 0, (el) => el.child(div().text_size(TESTO.etichetta).text_color(t.dim).child(misura)))
       .child(div().flex_1())
       .child(div().text_size(TESTO.etichetta).text_color(t.dim)
         .child(quante ? "1-6 scegli · Invio accetta · → salta · T apri · R scrivi · Esc torna" : "Esc torna alla sessione"));
@@ -176,13 +179,15 @@ export class Coda {
           .when(umano, (el) => el.child(div().px(SPAZIO.m).py(SPAZIO.xs).rounded(RAGGIO.controllo).border_1().border_color(t.blocked)
             .text_size(TESTO.nota).text_color(t.blocked).child(`Solo tu: ${c.tipo}`))))
         .child(div().text_size(TESTO.riga).text_color(t.foreground).child(c.titolo ?? "")))
-      .when(Boolean(c.esito), (el) => el.child(div().w_full().whitespace_normal().text_size(TESTO.corpo).text_color(t.muted).child(testoPiano(c.esito))))
+      .when(Boolean(c.riassunto || c.esito), (el) => el.child(div().w_full().whitespace_normal().text_size(TESTO.corpo).text_color(t.muted).child(testoPiano(c.riassunto || c.esito))))
+      .when((c.doppie ?? []).length > 0, (el) => el.child(div().w_full().whitespace_normal().text_size(TESTO.etichetta).text_color(t.dim)
+        .child(`Chiede la stessa cosa anche: ${c.doppie.join(" · ")}`)))
       .child(div().w_full().whitespace_normal().text_size(TESTO.testata).text_color(t.foreground).child(testoPiano(c.domanda) || "Ti aspetta"))
       .when(oo.length > 0, (el) => el.child(v_flex().gap(SPAZIO.m).children(oo.map((o, i) => this.opzione(t, c, o, i, i === ri)))))
       .when(Boolean(r) && ri < 0, (el) => el.child(h_flex().gap(SPAZIO.m).items_center().cursor_pointer()
         .on_click(() => this.rispondi(c, r))
         .child(div().text_size(TESTO.etichetta).text_color(t.accent).child("Invio"))
-        .child(div().flex_1().whitespace_normal().text_size(TESTO.corpo).text_color(t.foreground).child(`Raccomandata: ${testoPiano(r)}`))))
+        .child(div().flex_1().whitespace_normal().text_size(TESTO.corpo).text_color(t.foreground).child(`${c.capoRac ? "Raccomandata dal capo" : "Raccomandata"}: ${testoPiano(r)}`))))
       .when(!oo.length && !r, (el) => el.child(div().text_size(TESTO.etichetta).text_color(t.muted)
         .child("Nessuna opzione: R per scrivere la risposta, T per aprire la sessione.")))
       .when((c.prove ?? []).length > 0, (el) => el.child(this.prove(t, c)))
@@ -209,7 +214,7 @@ export class Coda {
         .items_center().justify_center().flex()
         .text_size(TESTO.etichetta).text_color(consigliata ? t.accent_foreground : t.muted).child(String(i + 1)))
       .child(div().flex_1().whitespace_normal().text_size(TESTO.riga).text_color(t.foreground).child(etichettaOpzione(o, i)))
-      .when(consigliata, (el) => el.child(div().text_size(TESTO.nota).text_color(t.accent).child("Raccomandata · Invio")));
+      .when(consigliata, (el) => el.child(div().text_size(TESTO.nota).text_color(t.accent).child(c.capoRac ? "Raccomandata dal capo · Invio" : "Raccomandata · Invio")));
   }
 
   gesto(t, id, icona, testo, azione) {
