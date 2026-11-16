@@ -75,8 +75,10 @@ export class Coda {
     run(comandoRisposta(c.chiave, testo));
   }
 
-  // T: la sessione nella sua scheda, con lo stesso gesto del clic sull'elenco.
+  // T: la sessione nella sua scheda, con lo stesso gesto del clic sull'elenco. Su una carta UF (#5722) è
+  // il gesto Apri: Claude sul task, Gmail per una bozza.
   apri(c) {
+    if (c.origine === "uf") return this.rispondi(c, "Apri");
     terminale();
     run(`arturo.volta-${c.chiave}`);
   }
@@ -159,7 +161,11 @@ export class Coda {
     const oo = (c.opzioni ?? []).slice(0, CODA_OPZIONI);
     const ri = raccomandata(c);
     const quando = c.quando ? daQuanto(new Date(c.quando).toISOString()) : "";
-    const dove = [c.progetto ? nomeProgetto(c.progetto) : "Senza progetto", nomeMacchina(c.host), quando].filter(Boolean).join(" · ");
+    // una carta UF dice da dove viene (Da fare o Gmail) al posto della macchina, e se il capo non risponde
+    const uf = c.origine === "uf";
+    const dove = [c.progetto ? nomeProgetto(c.progetto) : uf ? "Posta" : "Senza progetto",
+      uf ? (c.fonte === "bozza" ? "Gmail" : "Da fare") : nomeMacchina(c.host), quando,
+      uf && c.vecchia ? "il capo non risponde, lettura vecchia" : ""].filter(Boolean).join(" · ");
     const umano = ["invio", "pagamento", "segreto", "otp", "oauth", "gesto"].includes(c.tipo);
     const r = String(c.raccomandazione ?? "").trim();
     return v_flex().id(`coda-carta-${c.chiave}`).w_full().max_w(760).gap(SPAZIO.xl)
@@ -185,7 +191,7 @@ export class Coda {
         .child(svg(ICONA("square-pen")).size(ICONA_MISURA.grande).text_color(t.muted))
         .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground))))
       .child(h_flex().gap(SPAZIO.m).pt(SPAZIO.s)
-        .child(this.gesto(t, "coda-apri", "terminal", "Apri la sessione · T", () => this.apri(c)))
+        .child(this.gesto(t, "coda-apri", "terminal", uf ? "Apri · T" : "Apri la sessione · T", () => this.apri(c)))
         .child(this.gesto(t, "coda-scrivi", "square-pen", "Scrivi · R", () => { this.scrivo = true; this.input.focus(); }))
         .child(this.gesto(t, "coda-salta", "chevron-right", "Salta · →", () => {
           this.at = passoCoda(this.at, 1, this.elenco().length);
