@@ -859,8 +859,11 @@ def evento_hc(argv):
     return "hc %s%s" % (verbo, prog), macchina
 
 
-def lancia(argv, timeout=60):
+def lancia(argv, timeout=60, prova=False):
     # stdin chiuso: senza, ssh.exe e hc su Windows restano appesi
+    # `prova`: un tentativo con un ripiego dopo (claude_remoto, #5758). Se il programma non parte, nel
+    # registro va "ripiego", non un errore: sui Mac `claude` nudo non parte mai con il PATH di hc exec, e
+    # il registro del 15/11 lo contava come guasto mentre python3 lo trovava 26 ms dopo.
     ev = evento_hc(argv)
     t = time.monotonic()
     try:
@@ -873,8 +876,9 @@ def lancia(argv, timeout=60):
         raise
     if ev:
         testo = (r.stderr or r.stdout or "").strip() if r.returncode else ""
+        ripiego = prova and r.returncode != 0 and (r.returncode == 9009 or non_parte(r.stdout, r.stderr))
         registro.registra(ev[0], macchina=ev[1], ms=(time.monotonic() - t) * 1000,
-                          esito="ok" if r.returncode == 0 else "rc %d" % r.returncode,
+                          esito="ok" if r.returncode == 0 else "ripiego" if ripiego else "rc %d" % r.returncode,
                           errore=testo.splitlines()[-1] if testo else None)
     return r.returncode, r.stdout, r.stderr
 
@@ -1571,11 +1575,12 @@ def claude_remoto(nome, args, entro, prima=None):
     else:
         progs.insert(0, ["claude"])
     primo = None
-    for prog in progs:
+    for n, prog in enumerate(progs):
         t = round(entro - time.monotonic())
         if t < 10:
             break
-        rc, out, err = lancia(hc() + ["exec", "--on", nome, "--timeout", str(t - 5)] + prog + args, timeout=t)
+        rc, out, err = lancia(hc() + ["exec", "--on", nome, "--timeout", str(t - 5)] + prog + args, timeout=t,
+                              prova=n < len(progs) - 1)
         if rc != 0 and (rc == 9009 or non_parte(out, err)):  # il programma non è partito: il prossimo
             primo = primo or (rc, out, err)
             continue
