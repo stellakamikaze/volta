@@ -35,7 +35,7 @@ import { run, panes } from "herdr";
 import { xRiga, uscenti, nascitePerAvviso, congediOrfani, tocca, daStaccare, schedeSpente, SCHEDA, daAllineare } from "./sessioni.js";
 import { apriContesto } from "./contestoui.js";
 import { apriMenuProgetto } from "./menusessione.js";
-import { carte, ordineCoda, canaleRisposta, rigaRisposta, senzaRisposte, carteUf, LETTURA_UF_MS, RIMANDA_MS } from "./sessioni.js";
+import { carte, ordineCoda, canaleRisposta, rigaRisposta, senzaRisposte, carteUf, LETTURA_UF_MS, RIMANDA_MS, conCapo, fondiDoppie, testoPerSessione, rigaMisura } from "./sessioni.js";
 import { schedeRisposta, rispondiSessione, registraRisposta, prendiCarteUf, apriLink, todo, nuova } from "./dati.js";
 import { gestoUf } from "./azioni.js";
 import { terminale } from "./casa.js";
@@ -993,10 +993,14 @@ export class Volta {
   }
 
   // Le carte della Coda (#5720), già in ordine, senza quelle appena risposte (senzaRisposte): la parte
-  // coda.js e la barra di stato le leggono da shared arturo.coda.
+  // coda.js e la barra di stato le leggono da shared arturo.coda. Il capo (#5723) mette i suoi giudizi
+  // sulle carte delle sessioni (conCapo) e fonde le doppie; la misura della settimana va in
+  // arturo.coda.misura, per la testata della Coda.
   aggiornaCoda() {
-    const cc = senzaRisposte(ordineCoda([...carte(this.dati?.sessioni), ...carteUf(this.uf)]), this.risposte);
+    const cc = fondiDoppie(senzaRisposte(ordineCoda([...conCapo(carte(this.dati?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte));
     if (JSON.stringify(cc) !== JSON.stringify(shared("arturo.coda") ?? [])) setShared("arturo.coda", cc);
+    const m = rigaMisura(this.uf?.misura);
+    if (m !== (shared("arturo.coda.misura") ?? null)) setShared("arturo.coda.misura", m);
   }
 
   // "arturo.coda-rispondi-<chiave>-<esadecimale>": la risposta scelta su una carta della Coda (#5720),
@@ -1014,7 +1018,7 @@ export class Volta {
     const apri = (perche) => {
       terminale();
       this.premi(s, cx);
-      notify({ title: perche ? `Scrivi tu in ${titolo(s)}: ${perche}` : `Scrivi in ${titolo(s)}`, body: testo, level: perche ? "warning" : "info", timeout: 12000 });
+      notify({ title: perche ? `Scrivi tu in ${titolo(s)}: ${perche}` : `Scrivi in ${titolo(s)}`, body: testoPerSessione(testo), level: perche ? "warning" : "info", timeout: 12000 });
     };
     this.risposte = { ...(this.risposte ?? {}), [k]: Date.now() };
     this.aggiornaCoda();
@@ -1025,7 +1029,7 @@ export class Volta {
     }
     cx.spawn(async (cx) => {
       let r;
-      try { r = await rispondiSessione(s, testo, canale); } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 160) }; }
+      try { r = await rispondiSessione(s, testoPerSessione(testo), canale); } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 160) }; }
       registraRisposta(rigaRisposta(c, testo, canale, r?.ok ? "ok" : "errore", r?.errore));
       registra("risposta", { macchina: s.host ?? "qui", sid: s.id, esito: r?.ok ? "ok" : "errore", errore: r?.errore });
       if (r?.ok) return notify({ title: `Risposta a ${titolo(s)}`, body: testo, level: "info", timeout: 6000 });

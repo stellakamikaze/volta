@@ -604,6 +604,15 @@ HZ138 le carte UF nella Coda (#5722, con node): carteUf tiene le sole chiavi uf:
      le sessioni, una carta risposta resta fuori fino al giro dopo del capo (una bozza rimandata fino a domani),
      i gesti Fatto, Rimanda, A Claude, Scarta, Apri, la nota libera e Riscrivi con /posta; volta.js, coda.js e
      dati.js li collegano.
+HZ139 il capo di gabinetto (#5723): il giro manda al modello solo le carte nuove o cambiate (task, bozze e
+     sessioni che aspettano, con la carta), tiene riassunto, raccomandazione fra le opzioni, doppia verso una
+     carta che c'è e reversibile mai su un invio; un task reversibile raccomanda "A Claude". Conta le
+     raccomandazioni accettate della settimana dai registri di tutte le macchine e la domenica sera scrive
+     il report una volta sola, con le scelte che correggono la raccomandazione per progetto.
+HZ140 i giudizi del capo nella Coda (#5723, con node): conCapo li mette solo sulla stessa carta, "Lascia a
+     Claude" prima opzione di una carta reversibile e mai su un invio, fondiDoppie toglie la doppia finché la
+     principale è in Coda, la misura in testata, il testo che arriva alla sessione e il segno capo nel
+     registro; volta.js e coda.js li collegano.
 """
 from __future__ import annotations
 
@@ -619,7 +628,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -6141,7 +6150,7 @@ def hz133(repo: Path, casa: Path) -> str | None:
         if pezzo not in barra:
             return f"la barra non esegue i comandi della Coda: manca {pezzo[:70]}"
     volta = (mod / "volta.js").read_text(encoding="utf-8")
-    if 'const cc = senzaRisposte(ordineCoda([...carte(this.dati?.sessioni), ...carteUf(this.uf)]), this.risposte);' not in volta or 'setShared("arturo.coda", cc)' not in volta:
+    if 'const cc = fondiDoppie(senzaRisposte(ordineCoda([...conCapo(carte(this.dati?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte));' not in volta or 'setShared("arturo.coda", cc)' not in volta:
         return "volta.js non pubblica le carte in ordine in shared arturo.coda"
     coda = (mod / "coda.js").read_text(encoding="utf-8")
     for pezzo in ('shared("arturo.coda")', 'const a = tastoCoda(e.key, c);', 'run(comandoRisposta(c.chiave, testo));', 'if (a.azione === "esci") return terminale();'):
@@ -6227,9 +6236,9 @@ def hz135(repo: Path, casa: Path) -> str | None:
     mod = repo / "shared/volta/mods/arturo"
     volta = (mod / "volta.js").read_text(encoding="utf-8")
     dati = (mod / "dati.js").read_text(encoding="utf-8")
-    if "const canale = canaleRisposta(s, c, schedeRisposta(s));" not in volta or "await rispondiSessione(s, testo, canale)" not in volta:
+    if "const canale = canaleRisposta(s, c, schedeRisposta(s));" not in volta or "await rispondiSessione(s, testoPerSessione(testo), canale)" not in volta:
         return "rispondiCoda non sceglie il canale né porta la risposta alla sessione (#5721)"
-    if volta.count("this.aggiornaCoda();") < 3 or "senzaRisposte(ordineCoda([...carte(this.dati?.sessioni), ...carteUf(this.uf)]), this.risposte)" not in volta:
+    if "    this.risposte = { ...(this.risposte ?? {}), [k]: Date.now() };\n    this.aggiornaCoda();\n" not in volta or "senzaRisposte(ordineCoda([...conCapo(carte(this.dati?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte)" not in volta:
         return "la carta risposta non esce subito dalla Coda, o non torna se la risposta non arriva"
     if volta.count("registraRisposta(rigaRisposta(") < 2:
         return "rispondiCoda non scrive ogni risposta nel registro (dialogo e canali con esito)"
@@ -6392,7 +6401,10 @@ def hz137(repo: Path, casa: Path) -> str | None:
                                                                        {"id": "d3", "message": {"id": "m3", "threadId": "ccc3"}}]}}), encoding="utf-8")
     capo_home = casa / "capo-home"
     env = {**os.environ, "VOLTA_CACHE": str(capo_home / ".cache/volta"), "VOLTA_CAPO_TODO": str(casa / "todo.json"),
-           "VOLTA_CAPO_BOZZE": str(bozze), "VOLTA_CAPO_GMAIL": str(gm), "VOLTA_CAPO_ORA": str(ora)}
+           "VOLTA_CAPO_BOZZE": str(bozze), "VOLTA_CAPO_GMAIL": str(gm), "VOLTA_CAPO_ORA": str(ora),
+           # il capo di gabinetto (HZ139) qui è spento: niente modello, sessioni e registri veri
+           "VOLTA_CAPO_MODELLO": "spento", "VOLTA_CAPO_SESSIONI": str(casa / "nessuna.json"),
+           "VOLTA_CARTE_REGISTRO": str(casa / "registro.jsonl"), "VOLTA_CAPO_REPORT": str(casa / "report")}
 
     def via(*argv, **extra):
         r = subprocess.run([sys.executable, str(script), *argv], capture_output=True, text=True, encoding="utf-8", timeout=60, env={**env, **extra})
@@ -6542,6 +6554,207 @@ def hz138(repo: Path, casa: Path) -> str | None:
         return f"un gesto parte su una carta che non è UF, senza testo o senza numero di task: {d['nulli']}"
     if d["porta"] != ["uf:12", "bozza:abc1"]:
         return f"il comando della risposta non porta le chiavi delle carte UF: {d['porta']}"
+    return None
+
+
+def hz139(repo: Path, casa: Path) -> str | None:
+    """Il capo di gabinetto (#5723): giudizi del modello sulle carte nuove, memoria, misura e report della domenica."""
+    if os.name == "nt":
+        return None  # l'hc finto è uno script con shebang
+    from datetime import datetime as _dt  # noqa: PLC0415
+    script = repo / "shared/volta/mods/arturo/volta_capo.py"
+    domenica = int(_dt(2026, 11, 15, 21, 0).timestamp() * 1000)
+
+    def task(i, gruppo, **k):
+        return {"id": i, "titolo": f"Task {i}", "progetto": "uf", "giorni": None, "scadenza_testo": None, "quando": "oggi",
+                "chi": gruppo, "perche": None, "gruppo": gruppo, "priorita": "media", **k}
+    (casa / "todo.json").write_text(json.dumps({"gruppi": [
+        {"tipo": "tu", "todo": [task(1, "tu"), task(2, "tu", perche="invio a terzi"), task(4, "tu", perche="persone")]},
+        {"tipo": "decidi", "todo": [task(3, "decidi")]}], "progetti": []}), encoding="utf-8")
+    (casa / "bozze").mkdir()
+
+    def sess(sid, **k):
+        carta = {"tipo": "scelta", "quando": 1794779374.05317, "esito": "Fatto il passo", "domanda": "Quale strada?",
+                 "opzioni": ["1 tutte", "2 orario"], "raccomandazione": "", **k.pop("carta", {})}
+        return {"host": "qui", "id": sid[:8], "sessionId": sid, "titolo": f"Sessione {sid}", "progetto": "herdr-arturo",
+                "stato": "ferma", "carta": carta, **k}
+    elenco = {"sessioni": [sess("S1"), sess("S2", stato="lavora"), sess("S3", vecchia=True), sess("S4", carta={"quando": 0}),
+                           sess("S5", carta={"domanda": "Quale strada prendo?"}), {**sess("S6"), "carta": None}],
+              "macchine": [{"host": "qui", "questa": True}, {"host": "altra", "macchina": "Altra"},
+                           {"host": "giu", "irraggiungibile": "timeout"}]}
+    (casa / "sessioni.json").write_text(json.dumps(elenco), encoding="utf-8")
+    risposta = {"carte": [
+        {"id": "uf:1", "riassunto": "Chiudere il task 1", "raccomandazione": "", "reversibile": True, "doppia": None},
+        {"id": "uf:2", "riassunto": "Mandare la mail", "raccomandazione": "Fatto", "reversibile": True, "doppia": "uf:99"},
+        {"id": "uf:3", "riassunto": "Decidere il 3", "raccomandazione": "Scarta", "reversibile": False},
+        {"id": "uf:4", "riassunto": "Sentire Ada", "raccomandazione": "A Claude", "reversibile": False},
+        {"id": "s:S1", "riassunto": "Scegliere la strada " + "x" * 300, "raccomandazione": "2 orario", "reversibile": True},
+        {"id": "s:S5", "riassunto": "La stessa strada", "raccomandazione": "una che non c'è", "doppia": "s:S1"},
+        {"id": "s:intrusa", "riassunto": "non è una carta"}, "storta"]}
+    (casa / "modello.txt").write_text("Ecco il giudizio:\n```json\n" + json.dumps(risposta) + "\n```\n", encoding="utf-8")
+    # i registri: questa macchina e "altra" (hc finto con la HOME di altra); "giu" non risponde e resta fuori
+    reg = casa / "registro.jsonl"
+    reg.write_text("\n".join(json.dumps(r) for r in [
+        {"quando": "2026-11-10T10:00:00+0100", "chiave": "uf:7", "progetto": "uf", "tipo": "scelta", "raccomandazione": "A Claude",
+         "scelta": "A Claude", "accettata": True, "capo": True, "esito": "ok"},
+        {"quando": "2026-11-08T10:00:00+0100", "chiave": "uf:8", "raccomandazione": "Fatto", "scelta": "Scarta", "accettata": False},
+        {"quando": "2026-11-11T10:00:00+0100", "chiave": "uf:9", "raccomandazione": "Fatto", "scelta": "Scarta", "accettata": False, "esito": "errore"},
+    ]) + "\nnon json\n", encoding="utf-8")
+    altra = casa / "altra-home/.cache/volta-carte"
+    altra.mkdir(parents=True)
+    (altra / "registro.jsonl").write_text("\n".join(json.dumps(r) for r in [
+        {"quando": "2026-11-12T09:00:00+0100", "chiave": "qui:ab12", "progetto": "herdr-arturo", "tipo": "scelta",
+         "raccomandazione": "1 tutte", "scelta": "2 orario", "accettata": False, "esito": "ok"},
+        {"quando": "2026-11-12T09:30:00+0100", "chiave": "qui:cd34", "scelta": "va bene", "accettata": False, "esito": "ok"},
+    ]) + "\n", encoding="utf-8")
+    finto = casa / "hc_finto.py"
+    finto.write_text("import os, subprocess, sys\na = sys.argv[1:]\nm = a[a.index('--on') + 1]\n"
+                     "if m != 'altra':\n    print('{\"error\": {\"message\": \"machine ' + m + ' is not connected\"}}'); sys.exit(1)\n"
+                     f"i = a.index('-c')\nsys.exit(subprocess.run([sys.executable, '-c', a[i + 1], *a[i + 2:]], env={{**os.environ, 'HOME': {str(casa / 'altra-home')!r}}}).returncode)\n",
+                     encoding="utf-8")
+    cache_capo = casa / "cache"
+    env = {**os.environ, "VOLTA_CACHE": str(cache_capo), "VOLTA_CAPO_TODO": str(casa / "todo.json"), "VOLTA_CAPO_BOZZE": str(casa / "bozze"),
+           "VOLTA_CAPO_GMAIL": str(casa / "gmail.json"), "VOLTA_CAPO_ORA": str(domenica), "VOLTA_CAPO_SESSIONI": str(casa / "sessioni.json"),
+           "VOLTA_CAPO_MODELLO": str(casa / "modello.txt"), "VOLTA_CARTE_REGISTRO": str(reg), "VOLTA_CAPO_REPORT": str(casa / "report"),
+           "VOLTA_HC": json.dumps([sys.executable, str(finto)])}
+
+    def via(**extra):
+        r = subprocess.run([sys.executable, str(script), "giro"], capture_output=True, text=True, encoding="utf-8", timeout=60, env={**env, **extra})
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"rotto": (r.stderr or r.stdout)[-300:]}
+    g = via()
+    if not g.get("ok") or g.get("avvisi") != []:
+        return f"il giro del capo non riesce o non dice i registri: {g}"
+    d = json.loads((cache_capo / "carte-uf.json").read_text(encoding="utf-8"))
+    k = {c["chiave"]: c for c in d["carte"]}
+    if k["uf:1"].get("raccomandazione") != "A Claude" or not k["uf:1"].get("capoRac") or k["uf:1"].get("reversibile") is not True \
+            or k["uf:1"].get("riassunto") != "Chiudere il task 1":
+        return f"un task reversibile non raccomanda A Claude col riassunto: {k['uf:1']}"
+    if k["uf:2"].get("reversibile") is not False or k["uf:2"].get("doppia") is not None or k["uf:2"].get("raccomandazione") != "Fatto":
+        return f"un invio a terzi risulta reversibile, o una doppia verso una carta che non c'è resta: {k['uf:2']}"
+    if k["uf:4"].get("raccomandazione") != "" or k["uf:4"].get("capoRac"):
+        return f"il capo raccomanda A Claude su un task che solo la persona fa: {k['uf:4']}"
+    if k["uf:3"].get("raccomandazione") != "Scarta" or k["uf:3"].get("reversibile") is not False:
+        return f"la raccomandazione del capo su un task: {k['uf:3']}"
+    gg = d.get("giudizi") or {}
+    if sorted(gg) != ["s:S1", "s:S5"]:
+        return f"i giudizi delle sessioni: solo le carte che aspettano, con l'istante, per sessionId: {sorted(gg)}"
+    s1, s5 = gg["s:S1"], gg["s:S5"]
+    if s1.get("raccomandazione") != "2 orario" or s1.get("reversibile") is not True or len(s1.get("riassunto", "")) > 140 \
+            or abs(s1.get("quando", 0) - 1794779374053.17) > 1:
+        return f"il giudizio di una sessione: raccomandazione fra le opzioni, tetto del riassunto, istante della carta: {s1}"
+    if s5.get("doppia") != "s:S1" or s5.get("raccomandazione") != "":
+        return f"la doppia di una sessione, o una raccomandazione fuori dalle opzioni: {s5}"
+    if d.get("misura") != {"dal": int(_dt(2026, 11, 9).timestamp() * 1000), "accettate": 1, "su": 2, "capo_accettate": 1, "capo_su": 1}:
+        return f"la misura della settimana dai registri di tutte le macchine: {d.get('misura')}"
+    rep = casa / "report/coda-2026-11-15.md"
+    testo = rep.read_text(encoding="utf-8") if rep.is_file() else ""
+    if g.get("report") != str(rep) or "Raccomandazioni accettate: 1 su 2 (50%)." not in testo or "### herdr-arturo" not in testo \
+            or 'raccomandata "1 tutte", scelta "2 orario"' not in testo or "uf:9" in testo or "uf:8" in testo:
+        return f"il report della domenica: {g.get('report')} {testo[:300]!r}"
+    # secondo giro, niente di nuovo: il modello non si chiama (un file che manca darebbe un avviso), il report non si riscrive
+    rep.write_text("tenuto", encoding="utf-8")
+    g2 = via(VOLTA_CAPO_MODELLO=str(casa / "manca.txt"))
+    d2 = json.loads((cache_capo / "carte-uf.json").read_text(encoding="utf-8"))
+    if g2.get("avvisi") != [] or d2.get("giudizi") != gg or rep.read_text(encoding="utf-8") != "tenuto" or g2.get("report") is not None:
+        return f"un giro senza carte nuove richiama il modello o riscrive il report: {g2}"
+    # la carta di S1 cambia: torna al modello, e senza risposta perde il giudizio vecchio; il lunedì niente report
+    elenco["sessioni"][0]["carta"]["domanda"] = "Un'altra domanda?"
+    (casa / "sessioni.json").write_text(json.dumps(elenco), encoding="utf-8")
+    lunedi = int(_dt(2026, 11, 16, 21, 0).timestamp() * 1000)
+    g3 = via(VOLTA_CAPO_MODELLO=str(casa / "manca.txt"), VOLTA_CAPO_ORA=str(lunedi))
+    d3 = json.loads((cache_capo / "carte-uf.json").read_text(encoding="utf-8"))
+    if not any("modello" in a for a in g3.get("avvisi") or []) or "s:S1" in (d3.get("giudizi") or {}) or "s:S5" not in (d3.get("giudizi") or {}):
+        return f"una carta cambiata non torna al modello, o tiene il giudizio vecchio: {g3}, {sorted(d3.get('giudizi') or {})}"
+    if g3.get("report") is not None or (casa / "report/coda-2026-11-16.md").exists() or d3["misura"]["su"] != 0:
+        return f"il lunedì il report non si scrive e la misura riparte: {g3}"
+    return None
+
+
+PROVA_CAPO_CODA = r"""
+import * as m from "./sessioni.mjs";
+const sess = m.carte([
+  { host: "amaltea", id: "s1", sessionId: "S1", tipo: "background", stato: "ferma", titolo: "Uno", interazione: "2026-11-15T20:00:00Z",
+    carta: { tipo: "scelta", quando: 1794779374.05317, domanda: "Quale?", opzioni: ["1 tutte", "2 orario"], raccomandazione: "" } },
+  { host: "amaltea", id: "s5", sessionId: "S5", tipo: "background", stato: "ferma", titolo: "Cinque", interazione: "2026-11-15T20:00:00Z",
+    carta: { tipo: "scelta", quando: 1794779375, domanda: "Quale strada?", opzioni: [], raccomandazione: "" } },
+  { host: "amaltea", id: "s7", sessionId: "S7", tipo: "background", stato: "ferma", titolo: "Sette", interazione: "2026-11-15T20:00:00Z",
+    carta: { tipo: "invio", quando: 1794779376, domanda: "Mando?", opzioni: ["Sì", "No"], raccomandazione: "No" } },
+  { host: "amaltea", id: "s8", sessionId: "S8", tipo: "background", stato: "ferma", titolo: "Otto", interazione: "2026-11-15T20:00:00Z",
+    carta: { tipo: "scelta", quando: 1794779377, domanda: "Nuova?", opzioni: ["a"], raccomandazione: "" } },
+]);
+const d = { giudizi: {
+  "s:S1": { quando: 1794779374053.17, riassunto: "Scegliere", raccomandazione: "2 orario", reversibile: true, doppia: null },
+  "s:S5": { quando: 1794779375000, riassunto: "Come la 1", raccomandazione: "vai", reversibile: false, doppia: "s:S1" },
+  "s:S7": { quando: 1794779376000, riassunto: "Mandare", raccomandazione: "Sì", reversibile: true },
+  "s:S8": { quando: 1794779300000, riassunto: "vecchio", reversibile: true } } };
+const cc = m.conCapo(sess, d);
+const per = Object.fromEntries(cc.map((c) => [c.sessionId, c]));
+const a = { origine: "uf", chiave: "uf:1", titolo: "Task 1", doppia: "uf:2" };
+const b = { origine: "uf", chiave: "uf:2", titolo: "Task 2", doppia: "uf:1" };
+const x = { origine: "uf", chiave: "uf:3", titolo: "Task 3", doppia: "uf:9" };
+const cat = [{ origine: "uf", chiave: "uf:4", titolo: "Quattro", doppia: "uf:5" }, { origine: "uf", chiave: "uf:5", titolo: "Cinque", doppia: "uf:6" }, { origine: "uf", chiave: "uf:6", titolo: "Sei" }];
+const fusa = m.fondiDoppie(cc);
+console.log(JSON.stringify({
+  s1: [per.S1.riassunto, per.S1.raccomandazione, per.S1.capoRac, per.S1.reversibile, per.S1.opzioni, m.raccomandata(per.S1)],
+  s5: [per.S5.raccomandazione, per.S5.capoRac, per.S5.doppia, per.S5.opzioni],
+  s7: [per.S7.raccomandazione, per.S7.capoRac ?? null, per.S7.reversibile, per.S7.opzioni],
+  s8: [per.S8.riassunto ?? null, per.S8.opzioni],
+  vuoto: m.conCapo(sess, null).map((c) => c.riassunto ?? null),
+  fusa: fusa.map((c) => [c.sessionId, c.doppie ?? null]),
+  vicenda: m.fondiDoppie([a, b]).map((c) => c.chiave), assente: m.fondiDoppie([x]).map((c) => c.chiave),
+  catena: m.fondiDoppie(cat).map((c) => [c.chiave, c.doppie ?? null]),
+  dopoRisposta: m.fondiDoppie(cc.filter((c) => c.sessionId !== "S1")).map((c) => c.sessionId),
+  testi: [m.testoPerSessione("Lascia a Claude"), m.testoPerSessione(" 2 orario ")],
+  misura: [m.rigaMisura({ accettate: 3, su: 5 }), m.rigaMisura({ accettate: 0, su: 0 }), m.rigaMisura(null)],
+  riga: [m.rigaRisposta(per.S1, "2 orario", "scheda", "ok").capo, m.rigaRisposta(per.S1, "2 orario", "scheda", "ok").accettata,
+         m.rigaRisposta(sess[0], "1 tutte", "scheda", "ok").capo],
+}));
+"""
+
+
+def hz140(repo: Path, casa: Path) -> str | None:
+    """I giudizi del capo nella Coda (#5723, con node): conCapo, fondiDoppie, rigaMisura, testoPerSessione e il
+    collegamento in volta.js e coda.js."""
+    mod = repo / "shared/volta/mods/arturo"
+    volta = (mod / "volta.js").read_text(encoding="utf-8")
+    for pezzo in ("fondiDoppie(senzaRisposte(ordineCoda([...conCapo(carte(this.dati?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte))",
+                  'setShared("arturo.coda.misura", m)', "rispondiSessione(s, testoPerSessione(testo), canale)"):
+        if pezzo not in volta:
+            return f"volta.js non porta i giudizi del capo nella Coda: manca {pezzo[:70]}"
+    coda = (mod / "coda.js").read_text(encoding="utf-8")
+    for pezzo in ('shared("arturo.coda.misura")', "testoPiano(c.riassunto || c.esito)", "c.doppie.join", '"Raccomandata dal capo · Invio"'):
+        if pezzo not in coda:
+            return f"coda.js non mostra riassunto, doppie, misura o la raccomandazione del capo: manca {pezzo}"
+    node = shutil.which("node")
+    if not node:
+        return None
+    shutil.copyfile(mod / "sessioni.js", casa / "sessioni.mjs")
+    (casa / "prova.mjs").write_text(PROVA_CAPO_CODA, encoding="utf-8")
+    r = subprocess.run([node, str(casa / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=30)
+    if r.returncode != 0:
+        return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d["s1"] != ["Scegliere", "2 orario", True, True, ["Lascia a Claude", "1 tutte", "2 orario"], 2]:
+        return f"una carta reversibile senza raccomandazione: riassunto, raccomandazione del capo, Lascia a Claude primo: {d['s1']}"
+    if d["s5"] != ["vai", True, "s:S1", []]:
+        return f"una carta senza opzioni prende la raccomandazione del capo e la doppia: {d['s5']}"
+    if d["s7"] != ["No", None, False, ["Sì", "No"]]:
+        return f"un invio diventa reversibile, o il capo copre la raccomandazione della sessione: {d['s7']}"
+    if d["s8"] != [None, ["a"]] or d["vuoto"] != [None] * 4:
+        return f"un giudizio vecchio finisce su una carta nuova, o senza capo cambia qualcosa: {d['s8']}, {d['vuoto']}"
+    if d["fusa"] != [["S1", ["Cinque"]], ["S7", None], ["S8", None]] or d["dopoRisposta"] != ["S5", "S7", "S8"]:
+        return f"la doppia non esce finché la principale è in Coda, o non torna dopo: {d['fusa']}, {d['dopoRisposta']}"
+    if d["vicenda"] != ["uf:1", "uf:2"] or d["assente"] != ["uf:3"] or d["catena"] != [["uf:4", None], ["uf:6", ["Cinque"]]]:
+        return f"doppie a vicenda, verso una carta assente o in catena: {d['vicenda']}, {d['assente']}, {d['catena']}"
+    if d["testi"][0] != "Scegli tu e vai avanti: il passo è reversibile. Fallo e riportalo come fatto." or d["testi"][1] != " 2 orario ":
+        return f"il testo che arriva alla sessione: {d['testi']}"
+    if d["misura"] != ["Raccomandazioni accettate: 3 su 5 questa settimana", None, None]:
+        return f"la misura in testata: {d['misura']}"
+    if d["riga"] != [True, True, False]:
+        return f"il registro non segna le raccomandazioni del capo: {d['riga']}"
     return None
 
 
@@ -10400,7 +10613,7 @@ def hz122(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138}
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -10445,6 +10658,22 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'reversibile": g.get("reversibile") is True and c["tipo"] not in SOLO_PERSONA,', 'reversibile": g.get("reversibile") is True,'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or (c["opzioni"] and rac not in c["opzioni"]) or', ' or'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or (rac == "A Claude" and c["tipo"] in SOLO_PERSONA):', ':'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'and g.get("doppia") in ids and', 'and'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ').get("impronta") != impronta(c)][:MAX_GIUDIZIO]', ') is None or True][:MAX_GIUDIZIO]'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '        if m and m.get("impronta") == impronta(c) and isinstance(m.get("giudizio"), dict):', '        if m and isinstance(m.get("giudizio"), dict):'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '    con = [r for r in righe if r.get("raccomandazione") and r.get("esito") != "errore"]', '    con = [r for r in righe if r.get("raccomandazione")]'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '    if os.path.isfile(f):\n        return None\n    try:\n        os.makedirs(cartella', '    try:\n        os.makedirs(cartella'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '        righe += [dict(x, da=m["host"]) for x in lista if isinstance(x, dict)]', '        pass'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or s.get("stato") in ("lavora", "errore") or', ' or'),
+    ('HZ140', 'shared/volta/mods/arturo/sessioni.js', '    const reversibile = g.reversibile === true && !UMANI.includes(c.tipo);', '    const reversibile = g.reversibile === true;'),
+    ('HZ140', 'shared/volta/mods/arturo/sessioni.js', ' || Math.abs(Number(g.quando) - Number(c.quando)) >= 1000) return c;', ') return c;'),
+    ('HZ140', 'shared/volta/mods/arturo/sessioni.js', 'const rac = String(c.raccomandazione ?? "").trim() ? "" : ', 'const rac = '),
+    ('HZ140', 'shared/volta/mods/arturo/sessioni.js', '.filter((c) => !radice(c) && radice(per.get(c.doppia)))', '.filter((c) => !radice(c))'),
+    ('HZ140', 'shared/volta/mods/arturo/sessioni.js', 'capo: Boolean(c?.capoRac),', 'capo: false,'),
+    ('HZ140', 'shared/volta/mods/arturo/volta.js', 'rispondiSessione(s, testoPerSessione(testo), canale)', 'rispondiSessione(s, testo, canale)'),
     ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '        if t["id"] in primi or t.get("quando") == "oggi" or scade:', '        if True:'),
     ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', ' and t.get("quando") != "più avanti"}', '}'),
     ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '    vecchia = giorni > BOZZA_VECCHIA_GG', '    vecchia = False'),
