@@ -35,8 +35,9 @@ import { run, panes } from "herdr";
 import { xRiga, uscenti, nascitePerAvviso, congediOrfani, tocca, daStaccare, schedeSpente, SCHEDA, daAllineare } from "./sessioni.js";
 import { apriContesto } from "./contestoui.js";
 import { apriMenuProgetto } from "./menusessione.js";
-import { carte, ordineCoda, canaleRisposta, rigaRisposta, senzaRisposte } from "./sessioni.js";
-import { schedeRisposta, rispondiSessione, registraRisposta } from "./dati.js";
+import { carte, ordineCoda, canaleRisposta, rigaRisposta, senzaRisposte, carteUf, LETTURA_UF_MS, RIMANDA_MS } from "./sessioni.js";
+import { schedeRisposta, rispondiSessione, registraRisposta, prendiCarteUf, apriLink, todo, nuova } from "./dati.js";
+import { gestoUf } from "./azioni.js";
 import { terminale } from "./casa.js";
 
 const OGNI = 30000;
@@ -193,6 +194,9 @@ export class Volta {
     cx.timer.every(OGNI_AUTO, (cx) => this.staccaFerme(cx));
     cx.timer.every(OGNI_AUTO, (cx) => this.allineaSpazi(cx));
     cx.timer.every(OGNI_AUTO, (cx) => { this.avvisaNascite(); this.chiudiOrfani(cx); });
+    // le carte UF della Coda dal capo (#5722): subito e ogni cinque minuti; il capo le rifà ogni ora
+    this.leggiUf(cx);
+    cx.timer.every(LETTURA_UF_MS, (cx) => this.leggiUf(cx));
   }
 
   // Una macchina che smette di far partire sessioni (13/11/2026): un avviso solo per episodio, in shared
@@ -991,7 +995,7 @@ export class Volta {
   // Le carte della Coda (#5720), già in ordine, senza quelle appena risposte (senzaRisposte): la parte
   // coda.js e la barra di stato le leggono da shared arturo.coda.
   aggiornaCoda() {
-    const cc = senzaRisposte(ordineCoda(carte(this.dati?.sessioni)), this.risposte);
+    const cc = senzaRisposte(ordineCoda([...carte(this.dati?.sessioni), ...carteUf(this.uf)]), this.risposte);
     if (JSON.stringify(cc) !== JSON.stringify(shared("arturo.coda") ?? [])) setShared("arturo.coda", cc);
   }
 
@@ -1002,6 +1006,7 @@ export class Volta {
   // sessione e la riprende con la risposta. Se non arriva, la sessione si apre come per il dialogo.
   // Ogni risposta va nel registro (volta_carte.py risposta). La carta esce subito dalla Coda.
   rispondiCoda(k, testo, cx) {
+    if (/^(uf|bozza):/.test(String(k))) return this.rispondiUf(k, testo, cx);
     const s = this.trovaId(k);
     if (!s || !testo) return;
     const c = (shared("arturo.coda") ?? []).find((x) => x?.chiave === k) ?? { chiave: k, macchina: s.macchina, progetto: s.progetto ?? null };
@@ -1030,6 +1035,55 @@ export class Volta {
       this.aggiornaCoda();
       apri(r?.errore ?? "non ha risposto");
       cx.notify();
+    });
+  }
+
+  // Le carte UF dal capo (volta_capo.py prendi, #5722). Un capo che non risponde lascia le carte di prima,
+  // segnate vecchie dallo script; uno script che non risponde lascia le carte com'erano.
+  leggiUf(cx) {
+    if (this.leggoUf) return;
+    this.leggoUf = true;
+    cx.spawn(async (cx) => {
+      try {
+        const d = await prendiCarteUf();
+        if (d) { this.uf = d; this.aggiornaCoda(); cx.notify(); }
+      } finally { this.leggoUf = false; }
+    });
+  }
+
+  // La risposta su una carta UF (#5722): il gesto di gestoUf() di azioni.js. Un task si scrive con
+  // `arturo todo` su questa macchina (il titolo atteso ferma il gesto se il task è cambiato); Apri porta
+  // Claude sul task, o Gmail in Firefox per una bozza; Riscrivi fa nascere Claude con /posta. La carta
+  // resta fuori dalla Coda fino al giro dopo del capo (senzaRisposte); se il gesto non riesce, torna.
+  rispondiUf(k, testo, cx) {
+    const c = (shared("arturo.coda") ?? []).find((x) => x?.chiave === k);
+    const g = gestoUf(c, testo);
+    if (!g) return notify({ title: "Questa carta non c'è più", body: "La Coda si rilegge fra poco.", level: "warning" });
+    const torna = (titoloAvviso, body) => {
+      this.risposte = { ...(this.risposte ?? {}) };
+      delete this.risposte[k];
+      this.aggiornaCoda();
+      notify({ title: titoloAvviso, body, level: "warning", timeout: 8000 });
+      cx.notify();
+    };
+    this.risposte = { ...(this.risposte ?? {}), [k]: Date.now() + (g.azione === "rimanda" ? RIMANDA_MS : 0) };
+    this.aggiornaCoda();
+    registraRisposta(rigaRisposta(c, testo, "uf", "ok"));
+    if (g.azione === "rimanda") return notify({ title: g.esito, body: c.domanda, level: "info", timeout: 4000 });
+    cx.spawn(async () => {
+      if (g.azione === "link") { if (!(await apriLink(g.url))) torna("Gmail non si apre", c.domanda); return; }
+      if (g.azione === "nuova") { terminale(); await nuova(g.prompt); return; }
+      if (g.azione === "apri") {
+        terminale();
+        if (g.progetto) await apriProgetto(g.progetto, g.todo);
+        else await nuova(`Lavoriamo sul todo #${g.todo.id}: ${g.todo.titolo}`);
+        return;
+      }
+      const r = await todo(g.argv);
+      setShared("arturo.scritto", Date.now());
+      if (r.ok) return notify({ title: g.esito, body: c.domanda, level: "success", timeout: 4000 });
+      torna(r.codice === 2 ? "Questo task è cambiato nel frattempo" : "Non sono riuscito a scrivere il task",
+        r.codice === 2 ? "La carta torna in Coda: riprova dopo il giro del capo." : r.errore);
     });
   }
 

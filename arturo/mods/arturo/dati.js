@@ -25,6 +25,9 @@ export async function config() {
     // volta_sonda.py: "volta" in arturo.json (una copia di prova), altrimenti quello del mod. L'unico
     // punto che lo dice: lo usano l'elenco di Volta (volta.js) e la nascita su un'altra macchina.
     volta: typeof c.volta === "string" && c.volta ? c.volta : `${appHome()}/mods/arturo/volta_sonda.py`,
+    // La macchina del capo (#5722): quella dove il giro orario di volta_capo.py scrive le carte UF della
+    // Coda (task e bozze). Il suo nome in herdr-core ("amaltea"); senza voce, o "qui", questa macchina.
+    capo: typeof c.capo === "string" && c.capo ? c.capo : "qui",
     // La chiusura automatica delle sessioni che aspettano un comando (#5366): "prova" (scrive solo cosa
     // chiuderebbe, in congedo-auto.json di cacheVolta()), "acceso" o "spento". Senza voce vale "prova".
     congedo: {
@@ -1365,6 +1368,34 @@ export async function azioneSessione(s, verbo, { congedo = false } = {}) {
 // risponde con un errore che la finestra mostra.
 export async function contestoProgetto(progetto) {
   return arturo("contesto", [String(progetto ?? ""), "--json"], "Arturo non risponde");
+}
+
+// Le carte UF della Coda (#5722): `volta_capo.py prendi <capo>` le legge dal capo con herdr-core, ne
+// tiene una copia e, col capo giù, rende l'ultima con vecchia: true. { letto, carte, vecchia?, errore? }
+// oppure null se lo script non risponde.
+export async function prendiCarteUf() {
+  try {
+    const c = await config();
+    const r = await exec(c.arturo[0], [`${appHome()}/mods/arturo/volta_capo.py`, "prendi", c.capo], { timeout: 60000 });
+    const d = JSON.parse(String(r.stdout ?? "").trim().split("\n").pop() || "null");
+    return d && Array.isArray(d.carte) ? d : null;
+  } catch {
+    return null;
+  }
+}
+
+// "Apri" di una bozza della Coda: Gmail in Firefox, che è il browser delle schede da leggere; senza
+// Firefox il browser di sistema.
+export async function apriLink(url) {
+  if (!/^https:\/\//.test(String(url ?? ""))) return false;
+  const win = home().includes("\\") || /^[A-Za-z]:/.test(home());
+  const prove = win ? [["cmd", ["/c", "start", "", "firefox", url]], ["cmd", ["/c", "start", "", url]]]
+    : [["open", ["-a", "Firefox", url]], ["open", [url]]];
+  for (const [cmd, args] of prove) {
+    try { if ((await exec(cmd, args, { timeout: 10000 })).code === 0) return true; } catch { /* la prossima */ }
+  }
+  notify({ title: "Non riesco ad aprire il link", body: url, level: "warning" });
+  return false;
 }
 
 // "Apri" di una fonte del contesto: il file nel programma di sistema (open sul Mac, start su Windows).

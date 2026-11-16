@@ -336,8 +336,27 @@ export function senzaRisposte(lista, risposte, ora = Date.now()) {
   const rr = risposte && typeof risposte === "object" ? risposte : {};
   return (lista ?? []).filter((c) => {
     const q = Number(rr[c?.chiave]);
+    // una carta UF (#5722) resta fuori finché il capo non la rilegge dopo la risposta: un giro all'ora,
+    // con i task riletti da NocoDB. Rimanda di una bozza mette l'istante a domani (RIMANDA_MS).
+    if (c?.origine === "uf" && q > 0) return Number(c?.letto) > q;
     return !(q > 0 && ora - q < RISPOSTA_MS && !(Number(c?.quando) > q));
   });
+}
+
+// Le carte UF della Coda (#5722, step 5 del piano): i task che aspettano la persona e le bozze email non
+// partite, scritte dal giro orario del capo (volta_capo.py giro) e lette da ogni Volta con `volta_capo.py
+// prendi` ogni LETTURA_UF_MS. `d`: { letto (ms), carte, vecchia?, errore? }. Una carta tiene solo le chiavi
+// "uf:<numero>" e "bozza:<thread>", le sole che il comando della risposta sa portare (comandi.js).
+export const LETTURA_UF_MS = 5 * 60 * 1000;
+export const RIMANDA_MS = 24 * 3600 * 1000;
+export function carteUf(d) {
+  if (!d || !Array.isArray(d.carte)) return [];
+  const letto = Number(d.letto) || 0;
+  return d.carte.filter((c) => c && typeof c === "object" && /^(uf|bozza):[0-9A-Za-z]+$/.test(String(c.chiave ?? "")))
+    .map((c) => ({ ...c, origine: "uf", gruppo: c.gruppo === "tu" ? "tu" : "decidi",
+      opzioni: Array.isArray(c.opzioni) ? c.opzioni.map(String).slice(0, CODA_OPZIONI) : [],
+      prove: [], menu: false, minima: false, blocco: false, host: null, macchina: null,
+      quando: Number(c.quando) > 0 ? Number(c.quando) : 0, letto, vecchia: Boolean(d.vecchia) }));
 }
 
 // La chiusura automatica (#5366): le sessioni di questa macchina in background che aspettano un comando
