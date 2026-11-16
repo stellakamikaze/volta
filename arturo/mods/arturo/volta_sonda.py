@@ -592,15 +592,25 @@ def lancia():
 # L'id del lavoro che claude --bg ha stampato ("claude attach <id>"), se non è quello ripreso: la ripresa
 # di una sessione fermata con claude stop nasce come copia con un id nuovo (16/11/2026, SessionStart
 # "fork"). Volta aspettava l'id vecchio, dava la ripresa per fallita e non fermava mai la copia.
+# Il lavoro ripreso è lo stesso se claude attach stampa il suo id (a["lavoro"]) o l'inizio del sessionId:
+# dopo /clear o una rotazione l'id del lavoro non è l'inizio del sessionId, e prima passava per copia.
 def copia_di(r):
     m_ = re.search(r"claude attach ([0-9A-Za-z-]+)", (r.stdout or "") + "\n" + (r.stderr or ""))
-    return m_.group(1) if m_ and not str(a["riprendi"]).startswith(m_.group(1)) else None
+    if not m_ or str(a["riprendi"]).startswith(m_.group(1)) or m_.group(1) == a.get("lavoro"):
+        return None
+    return m_.group(1)
+# Ha un processo la sessione ripresa: per sessionId o per id del lavoro (16/11/2026, Federico: le sessioni
+# chiuse riapparivano). Una sessione ruotata svegliata dalla ripresa ha il processo sotto l'id del lavoro:
+# cercata solo per sessionId sembrava ferma, partiva una seconda ripresa e nasceva una copia che faceva
+# un altro /fine; Volta seguiva la copia, e l'originale restava aperta nell'elenco.
+def ripresa_viva():
+    return processo(a["riprendi"]) or (bool(a.get("lavoro")) and processo(a["lavoro"]))
 if a.get("stessa"):
     # la ripresa subito dopo claude stop non sveglia niente (12/11/2026): prima la sessione deve essere
     # ferma davvero, e dopo il lancio deve avere un processo, lei o la sua copia; se no, un secondo
     # tentativo. Una copia già nata non si rilancia: due riprese farebbero due copie.
     for _ in range(15):
-        if not processo(a["riprendi"]):
+        if not ripresa_viva():
             break
         time.sleep(1)
     for tentativo in range(2):
@@ -608,7 +618,7 @@ if a.get("stessa"):
         nuovo = copia_di(r)
         for _ in range(30 if nuovo else 15):
             time.sleep(1)
-            if processo(a["riprendi"]) or (nuovo and processo(nuovo)):
+            if ripresa_viva() or (nuovo and processo(nuovo)):
                 break
         else:
             if nuovo:
@@ -1288,7 +1298,7 @@ def servizio(nome):
     return {"errore": d.get("errore") or "nessuna risposta"}
 
 
-def nasci(nome, prompt="", progetto=None, cartella=None, riprendi=None, titolo=None, stessa=False):
+def nasci(nome, prompt="", progetto=None, cartella=None, riprendi=None, titolo=None, stessa=False, lavoro=None):
     """Una sessione nuova in background su `nome` ("qui" o vuoto = questa macchina).
 
     Duplica e Fork (#5291) passano da qui: `cartella` è quella della sessione di partenza, `riprendi`
@@ -1301,7 +1311,10 @@ def nasci(nome, prompt="", progetto=None, cartella=None, riprendi=None, titolo=N
     if riprendi is not None and not ID.fullmatch(riprendi or ""):  # mai un'opzione come --all
         return {"errore": "id di sessione non valido"}
     dati = {"prompt": prompt or "", "progetto": progetto}
-    dati.update({k: v for k, v in (("cartella", cartella), ("riprendi", riprendi), ("nome", titolo), ("stessa", stessa)) if v})
+    # `lavoro`: l'id del lavoro in background della ripresa (il congedo). Dopo /clear o una rotazione il
+    # sessionId non è più quello della nascita, e solo l'id dice che la ripresa ha svegliato la sessione.
+    dati.update({k: v for k, v in (("cartella", cartella), ("riprendi", riprendi), ("nome", titolo), ("stessa", stessa),
+                                   ("lavoro", lavoro if lavoro and ID.fullmatch(lavoro) else None)) if v})
     arg = base64.b64encode(json.dumps(dati).encode()).decode()
     if questa:
         voce = {"questa": True, "target": None}
@@ -1670,7 +1683,7 @@ def riprendi_con(nome, sid_lavoro, session_id, prompt, cartella=None, regola="co
     fermata = azione(nome, "stop", sid_lavoro, congedo=True, regola=regola)  # già ferma risponde con un errore: si va avanti
     if fermata.get("rifiutata"):
         return {"errore": fermata["errore"], "rifiutata": True, "fermata": False}
-    r = nasci(nome, prompt, None, cartella, riprendi=session_id, stessa=True)
+    r = nasci(nome, prompt, None, cartella, riprendi=session_id, stessa=True, lavoro=sid_lavoro)
     if r.get("errore") and not str(r["errore"]).startswith("è partita"):
         # una copia nata ma senza processo resta da fermare: Volta la ferma con l'originale
         copia = {"copia": {"id": r["copia"], "sessionId": r["copia"]}} if ID.fullmatch(str(r.get("copia") or "")) else {}
