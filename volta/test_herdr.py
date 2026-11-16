@@ -6430,7 +6430,7 @@ def hz137(repo: Path, casa: Path) -> str | None:
         return f"la carta di un task non porta titolo atteso, gesti, motivo e progetto: {k['uf:5']}"
     a, c3 = k["bozza:aaa1"], k["bozza:ccc3"]
     if a["domanda"] != "Re: nuova" or a["raccomandazione"] != "Apri" or a["titolo"] != "Bozza email a Ada Rossi" \
-            or a["bozza"]["link"] != "https://mail.google.com/mail/u/f@uf.it/#drafts?compose=m1":
+            or a["bozza"]["link"] != "https://mail.google.com/mail/?authuser=f@uf.it#drafts?compose=m1":
         return f"la bozza viva: copia più recente, link a Gmail, destinatario: {a}"
     if c3["raccomandazione"] != "Riscrivi" or "5 giorni" not in c3["esito"] or c3["opzioni"] != ["Apri", "Rimanda", "Riscrivi"]:
         return f"una bozza ferma da più di tre giorni non propone di riscriverla: {c3}"
@@ -10658,6 +10658,7 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '    conto = "?authuser=%s" % quote(email, safe="@") if email else "u/0/"', '    conto = "u/%s/" % (email or "0")'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'reversibile": g.get("reversibile") is True and c["tipo"] not in SOLO_PERSONA,', 'reversibile": g.get("reversibile") is True,'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or (c["opzioni"] and rac not in c["opzioni"]) or', ' or'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or (rac == "A Claude" and c["tipo"] in SOLO_PERSONA):', ':'),
