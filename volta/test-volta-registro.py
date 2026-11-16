@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco del registro eventi di Volta (arturo/mods/arturo/volta_registro.py, #5549, 14/11/2026).
 
-  python3 volta/test-volta-registro.py              i casi RG01-RG07
+  python3 volta/test-volta-registro.py              i casi RG01-RG09
   python3 volta/test-volta-registro.py --avvelena   ogni veleno rompe una copia del mod: il suo caso deve uscire rosso
 
 RG01 scrivi tiene solo i campi ammessi: niente prompt, errore alla prima riga e tagliato, id ripulito,
@@ -17,6 +17,8 @@ RG08 riassunto --tutte: questa macchina più quelle collegate di hc machine ls, 
      macchina scollegata dice perché; il riassunto di un'altra macchina non cita la cartella di questa.
 RG07 la sonda registra le chiamate a hc: verbo, programma e macchina, il codice d'uscita e la scadenza
      del tetto; un comando che non è hc non si registra.
+RG09 claude_remoto (#5758): il tentativo che non parte (spawn_failed) e ha un ripiego dopo va nel registro
+     come "ripiego", e il riassunto non lo conta fra gli errori; l'ultimo tentativo che non parte resta un errore.
 """
 from __future__ import annotations
 
@@ -232,6 +234,46 @@ def rg07(mod: Path, tmp: Path) -> str | None:
     return None
 
 
+HC_RIPIEGO = r"""import json, sys
+a = sys.argv[1:]
+i = a.index("--timeout"); del a[i:i + 2]
+prog = a[3]
+if a[2] == "m2" or prog == "claude":
+    print(json.dumps({"error": {"kind": "spawn_failed", "message": "cannot start %s: No such file or directory" % prog}}))
+    sys.exit(1)
+print("fermata"); sys.exit(0)
+"""
+
+
+def rg09(mod: Path, tmp: Path) -> str | None:
+    finto = tmp / "hc_ripiego.py"
+    finto.write_text(HC_RIPIEGO, encoding="utf-8")
+    reg = tmp / "reg"
+    prima = {k: os.environ.get(k) for k in ("VOLTA_HC", "VOLTA_REGISTRO")}
+    os.environ.update(VOLTA_HC=json.dumps([sys.executable, str(finto)]), VOLTA_REGISTRO=str(reg))
+    try:
+        vs = carica(mod, "volta_sonda")
+        rc1, out1, _ = vs.claude_remoto("m1", ["stop", "abcd"], time.monotonic() + 60)
+        rc2, _, _ = vs.claude_remoto("m2", ["stop", "abcd"], time.monotonic() + 60)
+        reg_mod = carica(mod, "volta_registro")
+    finally:
+        for k, v in prima.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+    if rc1 != 0 or "fermata" not in out1:
+        return f"il ripiego con python3 non risponde: rc {rc1}, {out1[:80]!r}"
+    if rc2 == 0:
+        return "senza nessun programma claude_remoto dice ok"
+    r = [(x.get("evento"), x.get("macchina"), x.get("esito")) for x in righe(reg)]
+    attese = [("hc exec claude", "m1", "ripiego"), ("hc exec python3", "m1", "ok"),
+              ("hc exec claude", "m2", "ripiego"), ("hc exec python3", "m2", "ripiego"), ("hc exec python", "m2", "rc 1")]
+    if r != attese:
+        return f"tentativi registrati: {r}, attesi {attese}"
+    errori = {(v["evento"], v["macchina"]): v["errori"] for v in reg_mod.riassunto(righe(reg))["voci"]}
+    if errori.get(("hc exec claude", "m1")) != 0 or errori.get(("hc exec python", "m2")) != 1:
+        return f"errori del riassunto: {errori}"
+    return None
+
+
 HC_TUTTE = r"""import json, os, subprocess, sys
 a = sys.argv[1:]
 if a[:3] == ["machine", "ls", "--json"]:
@@ -270,7 +312,7 @@ def rg08(mod: Path, tmp: Path) -> str | None:
     return None
 
 
-CASI = {"RG08": rg08, "RG01": rg01, "RG02": rg02, "RG03": rg03, "RG04": rg04, "RG05": rg05, "RG06": rg06, "RG07": rg07}
+CASI = {"RG08": rg08, "RG01": rg01, "RG02": rg02, "RG03": rg03, "RG04": rg04, "RG05": rg05, "RG06": rg06, "RG07": rg07, "RG09": rg09}
 
 R = MOD + "/volta_registro.py"
 VELENI = [
@@ -289,6 +331,9 @@ VELENI = [
     ("RG08", R, '        if m.get("stato") != "connected":\n', '        if False:\n'),
     ("RG08", R, '" (%s)" % cartella() if qui else ""', '" (%s)" % cartella()'),
     ("RG08", R, '    for m in vs.macchine() or []:', '    for m in []:'),
+    ("RG09", MOD + "/volta_sonda.py", "                              prova=n < len(progs) - 1)", "                              prova=True)"),
+    ("RG09", MOD + "/volta_sonda.py", '"ok" if r.returncode == 0 else "ripiego" if ripiego else', '"ok" if r.returncode == 0 else'),
+    ("RG09", R, '        if r.get("esito") not in (None, "ok", "ripiego"):', '        if r.get("esito") not in (None, "ok"):'),
 ]
 
 
