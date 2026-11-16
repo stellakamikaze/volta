@@ -822,6 +822,14 @@ def stato(s):
     return "ferma"
 
 
+def chiusa_senza(s):
+    """Una sessione in background senza processo è chiusa se è stata fermata (claude stop), spostata su
+    un'altra macchina, o ha /fine in fondo e non aspetta una risposta (#5760)."""
+    if s.get("state") == "stopped" or s.get("spostata") is True:
+        return True
+    return s.get("fineFatta") is True and stato(s) != "aspetta"
+
+
 def hc():
     """Il comando hc come argv. VOLTA_HC (prove) può essere un argv JSON: ["python3", "hc_finto.py"]."""
     finto = os.environ.get("VOLTA_HC")
@@ -1175,8 +1183,11 @@ def righe(voci):
                 # con poca memoria) o rimasta senza processo dopo un riavvio. Resta nell'elenco e nel
                 # giro: claude attach la riprende. Spostata su un'altra macchina (volta_sposta.py): chiusa,
                 # perché claude stop lascia "done" una sessione che aveva finito il turno (#5537).
-                "chiusa": senza and (s.get("state") == "stopped" or s.get("fineFatta") is True or s.get("spostata") is True),
-                "dorme": senza and not (s.get("state") == "stopped" or s.get("fineFatta") is True or s.get("spostata") is True),
+                # Una che aspetta una risposta dopo /fine (state "blocked" o "waiting", #5760, 16/11/2026) non è
+                # chiusa: /fine ha chiesto qualcosa e non ha finito. Prima Volta la nascondeva e la domanda
+                # restava senza risposta; ora dorme, e l'elenco e la Coda la mostrano con la domanda.
+                "chiusa": senza and chiusa_senza(s),
+                "dorme": senza and not chiusa_senza(s),
             })
     return out
 
