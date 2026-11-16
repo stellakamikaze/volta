@@ -640,11 +640,31 @@ export const chiestaInFine = (s) => dorme(s) && s.fineFatta === true && s.stato 
 // (Riavvia) o una domanda di /fine (#5760); riaperta e usata dopo, torna. E l'originale di un congedo
 // passato alla copia (`copiaDi`), finché quel congedo c'è.
 export const inChiusura = (s) => Boolean(s) && s.congedo === true && s.fineFatta === true && s.stato !== "errore" && !chiestaInFine(s);
-export function visibili(dati, congedi = {}) {
+// Le sessioni chiuse da chi usa la finestra e rimaste in claude agents (16/11/2026, Federico: "continua ad
+// aprire schede che ho chiuso", a sinistra, dopo un po'). Un congedo che finisce senza claude rm (la ripresa
+// che non parte, /fine senza salvataggio, un errore, un tetto, un rm che non va) lascia la sessione ferma
+// ma non chiusa, e appena il congedo usciva dal registro l'elenco la rimostrava; così anche l'originale di
+// un congedo passato alla copia, quando la copia aveva finito. `chiuse`: { chiave: { da } } in shared
+// arturo.volta.chiuse. Resta fuori finché nessuno la riusa: torna se lavora o se la trascrizione va avanti
+// dopo `da` (oltre CHIUSE_MARGINE_MS), e Volta toglie la voce quando la riapri tu (clic, ⌘K). Una domanda
+// di /fine resta visibile (#5760): la persona risponde o la richiude. Le voci durano CHIUSE_TENUTA_MS.
+export const CHIUSE_TENUTA_MS = 7 * 86400000, CHIUSE_MARGINE_MS = 60000;
+export function chiusaDaTe(s, chiuse = {}) {
+  const v = chiuse?.[chiave(s)];
+  if (!v || s.stato === "lavora" || chiestaInFine(s)) return false;
+  return tempo(s) <= (Number(v.da) || 0) + CHIUSE_MARGINE_MS;
+}
+// Il registro delle chiuse con le sessioni `voci` ({ host, id }) segnate ad `ora`, senza le voci scadute.
+export function ricordaChiuse(chiuse = {}, voci = [], ora = Date.now()) {
+  const out = Object.fromEntries(Object.entries(chiuse ?? {}).filter(([, v]) => ora - (Number(v?.da) || 0) < CHIUSE_TENUTA_MS));
+  for (const v of voci) if (v?.id) out[chiave(v)] = { da: ora };
+  return out;
+}
+export function visibili(dati, congedi = {}, chiuse = {}) {
   if (!dati) return dati;
   const via = chiaviDi(congedi);
   for (const c of Object.values(congedi ?? {})) if (c?.copiaDi) via.add(chiave({ host: c.host, id: c.copiaDi }));
-  const l = (dati.sessioni ?? []).filter((s) => !chiusa(s) && !inChiusura(s) && !via.has(chiave(s)));
+  const l = (dati.sessioni ?? []).filter((s) => !chiusa(s) && !inChiusura(s) && !via.has(chiave(s)) && !chiusaDaTe(s, chiuse));
   return { ...dati, sessioni: unaPerConversazione(l) };
 }
 
