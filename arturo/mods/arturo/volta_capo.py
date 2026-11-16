@@ -43,6 +43,7 @@ import socket
 import subprocess
 import sys
 import time
+from urllib.parse import quote
 from datetime import datetime, timedelta
 # Niente .pyc nella cartella del mod: Herdr ricarica il mod a ogni file nuovo (#5556, come volta_note.py).
 sys.dont_write_bytecode = True
@@ -276,8 +277,9 @@ def carta_bozza(c, viva, email, letto, ora):
     a = a if isinstance(a, list) else [a]
     chi = taglia(", ".join(str(x).split("<")[0].strip() or str(x) for x in a[:2]), 80)
     msg = (viva.get("message") or {}).get("id") or ""
-    link = "https://mail.google.com/mail/u/%s/#drafts?compose=%s" % (email or "0", msg) if msg else \
-        "https://mail.google.com/mail/u/%s/#drafts" % (email or "0")
+    # l'account si sceglie con ?authuser=<email>: /mail/u/<email>/ risponde "Temporary Error (404)" (16/11/2026)
+    conto = "?authuser=%s" % quote(email, safe="@") if email else "u/0/"
+    link = "https://mail.google.com/mail/%s#drafts%s" % (conto, "?compose=%s" % msg if msg else "")
     esito = ("Ferma da %d giorni: forse va riscritta" % giorni) if vecchia else \
         ("Pronta da %d giorni" % giorni if giorni > 1 else "Pronta da ieri" if giorni == 1 else "Pronta da oggi")
     return {"origine": "uf", "fonte": "bozza", "gruppo": "tu", "tipo": "invio",
