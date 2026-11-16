@@ -706,6 +706,16 @@ export function daAllineare(voci, opz = {}) {
 // Tetti: CONGEDO_MAX_MS per il turno in corso e per /fine; dopo, la sessione si ferma lo stesso e Volta lo
 // dice. Una macchina che non risponde tiene il congedo fino a CONGEDO_VECCHIO_MS.
 export const CONGEDO_MAX_MS = 20 * 60000, CONGEDO_AVVIO_MS = 20000, CONGEDO_SENZA_FINE_MS = 3 * 60000, CONGEDO_VECCHIO_MS = 6 * 3600000;
+// La ripresa di un congedo nata come copia (16/11/2026): claude --bg --resume di una sessione fermata con
+// claude stop apre una conversazione nuova con un id suo, e la sonda lo restituisce in `copia`. Il congedo
+// passa alla copia, che fa /fine e poi si ferma; prima Volta aspettava l'id vecchio e la copia restava
+// aperta. { chiave, voce } della voce nuova, o null se non c'è una copia diversa dalla sessione.
+export function congedoSullaCopia(c, copia, ora = Date.now()) {
+  if (!c || !copia?.id || copia.id === c.id) return null;
+  const voce = { ...c, id: copia.id, sessionId: copia.sessionId || copia.id, fase: "fine", da: ora, dal: ora, copiaDi: c.id };
+  return { chiave: chiave(voce), voce };
+}
+
 export function passoCongedo(c, s, ora = Date.now()) {
   const da = Number(c?.da) || ora, dal = Number(c?.dal) || da;
   const nome = s ? titolo(s) : "La sessione";
