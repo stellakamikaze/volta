@@ -6928,12 +6928,14 @@ def hz145(repo: Path, casa: Path) -> str | None:
         return {"id": i, "titolo": f"Task {i}", "progetto": "x", "giorni": None, "scadenza_testo": None, "quando": "settimana",
                 "chi": gruppo, "perche": None, "gruppo": gruppo, "priorita": "media", **k}
     # d ha la stessa priorità di f e un numero più basso: senza il controllo delle sessioni accese passerebbe prima
-    io = [t(1, "io"), t(2, "io", giorni=2), t(4, "io", priorita="alta"), t(5, "io", quando="più avanti"), t(6, "io", priorita="alta"), t(7, "io")]
+    io = [t(1, "io"), t(2, "io", giorni=2), t(4, "io", priorita="alta"), t(5, "io", quando="più avanti"), t(6, "io", priorita="alta"), t(7, "io"), t(8, "io", priorita="alta")]
     vista = {"gruppi": [{"tipo": "io", "todo": io}, {"tipo": "tu", "todo": [t(3, "tu")]}],
              "progetti": [{"slug": "a", "nome": "a", "parola": "a rischio", "da_dove": {"id": 1}},
                           {"slug": "b", "nome": "b", "da_dove": {"id": 2}}, {"slug": "c", "nome": "c", "da_dove": {"id": 3}},
                           {"slug": "d", "nome": "Dì", "da_dove": {"id": 4}}, {"slug": "e", "nome": "e", "da_dove": {"id": 5}},
-                          {"slug": "f", "nome": "f", "da_dove": {"id": 6}}, {"slug": "g", "nome": "g", "da_dove": {"id": 7}}]}
+                          {"slug": "f", "nome": "f", "da_dove": {"id": 6}}, {"slug": "g", "nome": "g", "da_dove": {"id": 7}},
+                          # senza slug: il nome con gli spazi non è una cartella, il lead non nasce
+                          {"nome": "Gara X", "parola": "a rischio", "da_dove": {"id": 8}}]}
     (casa / "todo.json").write_text(json.dumps(vista), encoding="utf-8")
     (casa / "bozze").mkdir()
     elenco = {"sessioni": [{"progetto": "dì", "stato": "ferma", "id": "x1", "questa": False},
@@ -10994,6 +10996,7 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '        slug = p.get("slug") if isinstance(p.get("slug"), str) and re.fullmatch(r"[0-9a-z][0-9a-z._-]*", p.get("slug") or "") else None', '        slug = p.get("slug") or p.get("nome")'),
     ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '            if len(nati) >= LEAD_MAX:', '            if len(nati) >= 99:'),
     ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '    if LEAD_DALLE <= ore < LEAD_ALLE:', '    if True:'),
     ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '        if not t or not slug or {chiave_progetto(slug), chiave_progetto(p.get("nome"))} & accesi:', '        if not t or not slug:'),

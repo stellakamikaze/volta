@@ -39,6 +39,7 @@ import glob
 import hashlib
 import json
 import os
+import re
 import socket
 import subprocess
 import sys
@@ -679,7 +680,8 @@ def candidati_lead(vista, elenco):
         if not isinstance(p, dict):
             continue
         t = io.get(((p.get("da_dove") or {}).get("id")))
-        slug = p.get("slug") or p.get("nome")
+        # solo i progetti con lo slug: un nome con gli spazi ("Gara Fondazione Torino Musei") non è una cartella
+        slug = p.get("slug") if isinstance(p.get("slug"), str) and re.fullmatch(r"[0-9a-z][0-9a-z._-]*", p.get("slug") or "") else None
         if not t or not slug or {chiave_progetto(slug), chiave_progetto(p.get("nome"))} & accesi:
             continue
         g = t.get("giorni")
