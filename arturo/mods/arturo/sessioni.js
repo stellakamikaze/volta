@@ -847,6 +847,9 @@ export function nascitePerAvviso(dati, viste = {}) {
 // e la sessione non ha più processo; "stop" se è ancora viva con /fine come ultimo messaggio (poi, ferma,
 // diventa "rm"); "rm" con avviso se è in errore senza /fine (la ripresa è caduta): la persona l'aveva
 // chiusa, la trascrizione resta su disco. Una viva, ferma o ritirata usata dopo il congedo non si tocca.
+// Una senza processo che aspetta una risposta (state "blocked" o "waiting") non si elimina (#5757, 16/11):
+// /fine ha chiesto qualcosa e non ha finito, come in passoCongedo. Il controllo fresco di PRIMA rifiutava
+// il suo rm, e Volta lo ritentava e lo ridiceva a ogni ricarica del mod (11 volte in un giorno sul MacBook).
 export const CONGEDO_ORFANO_MS = 10 * 60000;
 
 // Lo spostamento staccato (13/11/2026): volta_sposta.py scrive l'esito in un file e Volta lo legge a giri.
@@ -909,7 +912,7 @@ export function congediOrfani(dati, congedi = {}, ora = Date.now(), conScheda = 
     if (!morta && conScheda.has(chiave(s))) continue;
     // viva: si ferma solo se /fine è ancora l'ultimo messaggio; riaperta e usata dopo il congedo, resta
     if (!morta) { if (s.fineFatta) out.push({ s, fai: "stop" }); }
-    else if (s.fineFatta && s.stato !== "errore") out.push({ s, fai: "rm" });
+    else if (s.fineFatta && s.stato !== "errore" && s.stato !== "aspetta") out.push({ s, fai: "rm" });
     // ferma o ritirata senza /fine in fondo: riaperta e usata dopo il congedo, poi lasciata. Resta.
     else if (s.stato === "errore") out.push({ s, fai: "rm", avviso: `${titolo(s)}: chiusa senza salvataggio, /fine non era finito. La conversazione resta su disco.` });
   }
