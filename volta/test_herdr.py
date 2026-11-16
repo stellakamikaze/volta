@@ -11494,7 +11494,7 @@ VELENI = [
     ('HZ78', 'shared/volta/mods/arturo/volta_sonda.py', '        subprocess.run([sys.executable, mic, "ripara"], capture_output=True, stdin=subprocess.DEVNULL, timeout=10)', '        pass'),
     ('HZ78', 'shared/volta/mods/arturo/volta_sonda.py', 'if os.path.exists(os.path.join(vc, "microfono.json")) and os.path.exists(mic):', 'if os.path.exists(os.path.join(vc, "microfono-locale.json")) and os.path.exists(mic):'),
     ('HZ78', 'shared/volta/mods/arturo/volta_sonda.py', '        subprocess.run([sys.executable, mic, "ripara"], capture_output=True, stdin=subprocess.DEVNULL, timeout=10)', '        subprocess.run([sys.executable, mic, "stato"], capture_output=True, stdin=subprocess.DEVNULL, timeout=10)'),
-    ('HZ79', 'shared/volta/mods/arturo/volta_microfono.py', '            if not scrivi_entro(uscita, pezzo, SILENZIO):\n                break', '            os.set_blocking(uscita, True)\n            os.write(uscita, pezzo)'),
+    ('HZ79', 'shared/volta/mods/arturo/volta_microfono.py', '            if not scrivi_entro(uscita, allinea.passa(pezzo), SILENZIO):\n                break', '            os.set_blocking(uscita, True)\n            os.write(uscita, allinea.passa(pezzo))'),
     ('HZ79', 'shared/volta/mods/arturo/volta_microfono.py', '        resta = fine - time.time()\n        if resta <= 0:\n            return False', '        resta = 3600'),
     ('HZ79', 'shared/volta/mods/arturo/volta_microfono.py', '        suo = nostro(pid, "ponte") or (not vivo(pid) and gruppo_vivo(pid))', '        suo = nostro(pid, "ponte")'),
     ('HZ79', 'shared/volta/mods/arturo/volta_microfono.py', '        suo = nostro(pid, "ponte") or (not vivo(pid) and gruppo_vivo(pid))', '        suo = True'),

@@ -35,6 +35,9 @@ Regole:
     ovatta la musica. Se il predefinito è Bluetooth il ponte prende il microfono integrato, o uno USB;
   - col coperchio chiuso il microfono integrato è muto: il ponte prende uno USB (la webcam), e un ponte
     già acceso si rifà al primo `accendi` dopo il cambio;
+  - `ricevi` tiene il PCM allineato ai campioni (`Allineamento`): un flusso arrivato sfasato di un byte
+    suonerebbe come rumore forte e costante, e la dettatura direbbe "No audio detected"; il byte tolto
+    finisce in ~/.cache/volta/microfono-ricevi.log;
   - `spegni` chiude tutto il gruppo del ponte, anche quando il ponte è morto e restano cattura e ssh.
 
 Sta nella cartella del mod, come volta_sonda.py: arriva su ogni macchina con l'aggiornamento del mod, e
@@ -50,6 +53,7 @@ Solo libreria standard, Python 3.8+.
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import select
@@ -373,6 +377,71 @@ def scrivi_entro(fd: int, dati: bytes, secondi: float) -> bool:
     return True
 
 
+class Allineamento:
+    """Tiene il PCM a 16 bit allineato ai campioni: se il flusso arriva sfasato di un byte, lo riallinea.
+
+    Il 16/11/2026 un avvio del ponte è nato sfasato: in BlackHole arrivava un rumore costante a -15 dB al posto
+    della stanza a -60, e Claude rispondeva "No audio detected". Il PCM grezzo non dice dove comincia un campione,
+    ma il segnale sì: letto al passo giusto un microfono vero ha energia bassa, letto un byte più avanti il byte
+    basso finisce in quello alto e diventa rumore forte. Ogni FINESTRA byte si misurano tutte e due le letture:
+    se quella spostata è più bassa di SCARTO dB per DI_FILA finestre, si toglie un byte e lo si scrive nel log.
+    Il silenzio digitale e la voce forte restano come sono: lì la lettura giusta è già la più bassa."""
+
+    FINESTRA = 2 * FREQUENZA // 2   # mezzo secondo di audio
+    SCARTO = 15.0
+    DI_FILA = 2
+
+    def __init__(self, registro=None):
+        self.finestra = bytearray()
+        self.sospetti = 0
+        self.tolti = 0
+        self.inviati = 0
+        self.registro = registro
+
+    @staticmethod
+    def livello(b: bytes) -> float:
+        b = b[:len(b) // 2 * 2]
+        if not b:
+            return -120.0
+        import array
+        a = array.array("h", b)
+        if sys.byteorder != "little":
+            a.byteswap()
+        campioni = a[::4] or a
+        q = sum(x * x for x in campioni) / len(campioni)
+        return 20 * math.log10(max(1.0, math.sqrt(q)) / 32768)
+
+    def passa(self, pezzo: bytes) -> bytes:
+        """Il pezzo da mandare avanti: uguale a quello arrivato, o senza il primo byte se il flusso era sfasato."""
+        if self.sospetti >= self.DI_FILA and pezzo:
+            pezzo = pezzo[1:]
+            self.sospetti = 0
+            self.tolti += 1
+            self.finestra.clear()
+            if self.registro:
+                self.registro("riallineato: tolto un byte (volta %d)" % self.tolti)
+        # la finestra comincia sempre all'inizio di un campione del flusso mandato avanti: dopo un byte tolto
+        # può ripartire da un punto dispari, e allora il suo primo byte non si misura
+        self.finestra += pezzo[1:] if not self.finestra and self.inviati % 2 else pezzo
+        self.inviati += len(pezzo)
+        while len(self.finestra) >= self.FINESTRA + 1:
+            f = bytes(self.finestra[:self.FINESTRA + 1])
+            del self.finestra[:self.FINESTRA]
+            giusto, spostato = self.livello(f[:-1]), self.livello(f[1:])
+            self.sospetti = self.sospetti + 1 if spostato < giusto - self.SCARTO else 0
+        return pezzo
+
+
+def registro_ricevi(riga: str) -> None:
+    """Una riga in ~/.cache/volta/microfono-ricevi.log: qui si vede se il ricevitore ha dovuto riallineare."""
+    try:
+        cache().mkdir(parents=True, exist_ok=True)
+        with open(cache() / "microfono-ricevi.log", "a", encoding="utf-8") as f:
+            f.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), riga))
+    except OSError:
+        pass
+
+
 def cmd_ricevi() -> int:
     def esci(codice: int, **d) -> int:
         print(json.dumps(d, ensure_ascii=False), flush=True)
@@ -421,6 +490,7 @@ def cmd_ricevi() -> int:
         # accorgerebbe dopo ore, e intanto l'ingresso resterebbe quello virtuale.
         entrata, uscita = sys.stdin.fileno(), figlio.stdin.fileno()
         os.set_blocking(uscita, False)
+        allinea = Allineamento(registro_ricevi)
         while figlio.poll() is None:
             pronto, _, _ = select.select([entrata], [], [], SILENZIO)
             if not pronto:
@@ -428,7 +498,7 @@ def cmd_ricevi() -> int:
             pezzo = os.read(entrata, 8192)
             if not pezzo:
                 break
-            if not scrivi_entro(uscita, pezzo, SILENZIO):
+            if not scrivi_entro(uscita, allinea.passa(pezzo), SILENZIO):
                 break
         return 0
     finally:

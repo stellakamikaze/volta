@@ -76,5 +76,77 @@ with tempfile.TemporaryDirectory() as d:
         if avuto != atteso:
             rossi += 1
             print("ROSSO %s: atteso %r, avuto %r" % (nome, atteso, avuto))
-print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI), rossi))
+# il ricevitore riallinea un flusso arrivato sfasato di un byte (16/11/2026: rumore a -15 dB, "No audio detected")
+import array
+import math
+import random
+import subprocess
+
+
+def stanza(secondi: float, ampiezza: int = 40, seme: int = 1) -> bytes:
+    """Un microfono vero in una stanza: un tono basso e un po' di rumore, PCM 16 bit mono a 16 kHz."""
+    r = random.Random(seme)
+    n = int(secondi * m.FREQUENZA)
+    a = array.array("h", (max(-32768, min(32767, int(ampiezza * math.sin(i / 9.0)) + r.randint(-ampiezza // 4, ampiezza // 4)))
+                          for i in range(n)))
+    return a.tobytes()
+
+
+def a_pezzi(b: bytes, seme: int = 2):
+    r = random.Random(seme)
+    i = 0
+    while i < len(b):
+        n = r.choice([1, 7, 333, 4097, 8192])
+        yield b[i:i + n]
+        i += n
+
+
+def coda(b: bytes) -> float:
+    """Il livello dell'ultimo secondo, letto al passo del flusso che ffmpeg riceve: dall'inizio, non dalla fine."""
+    b = b[:len(b) // 2 * 2]
+    return m.Allineamento.livello(b[-32000:])
+
+
+def attraverso(b: bytes) -> tuple:
+    al = m.Allineamento()
+    return b"".join(al.passa(x) for x in a_pezzi(b)), al.tolti
+
+
+voce = stanza(4, ampiezza=12000)
+quieto = stanza(4)
+ALLINEA = [
+    ("flusso giusto: passa identico", quieto, quieto, 0),
+    ("voce forte giusta: passa identica", voce, voce, 0),
+    ("silenzio digitale: passa identico", bytes(64000), bytes(64000), 0),
+    ("flusso sfasato di un byte: tolto un byte", b"\x07" + quieto, None, 1),
+    # un tono forte e continuo ha la stessa energia letto nei due modi: la correzione aspetta la prima pausa
+    ("voce forte sfasata, poi una pausa: tolto un byte", b"\x07" + voce[:32000] + quieto, None, 1),
+    ("voce forte e pause, giusta: passa identica", voce[:32000] + quieto + voce[:32000], voce[:32000] + quieto + voce[:32000], 0),
+]
+for nome, entra, atteso, tolti in ALLINEA:
+    uscito, t = attraverso(entra)
+    ok = t == tolti and (uscito == atteso if atteso is not None else coda(uscito) < coda(entra) - 15)
+    if not ok:
+        rossi += 1
+        print("ROSSO %s: tolti %d (attesi %d), livello coda %.1f dB" % (nome, t, tolti, coda(uscito)))
+
+# lo stesso dentro `ricevi`, con audio e uscita finti: il file scritto dall'uscita torna allineato e il log lo dice
+with tempfile.TemporaryDirectory() as d:
+    d = Path(d)
+    audio_f = d / "audio.json"
+    audio_f.write_text(json.dumps({"predefinito": "usb", "ingressi": [USB, BUCO]}), encoding="utf-8")
+    uscita = d / "uscita.pcm"
+    env = dict(os.environ, VOLTA_CACHE=str(d / "cache"), VOLTA_MIC_AUDIO=str(audio_f), VOLTA_MIC_SILENZIO="3",
+               VOLTA_MIC_SUONA=json.dumps(["/bin/sh", "-c", "cat > '%s'" % uscita]))
+    r = subprocess.run([sys.executable, str(QUI / "arturo/mods/arturo/volta_microfono.py"), "ricevi"],
+                       input=b"\x07" + quieto, capture_output=True, env=env, timeout=30)
+    registro = (d / "cache" / "microfono-ricevi.log")
+    scritto = uscita.read_bytes() if uscita.exists() else b""
+    tornato = json.loads(audio_f.read_text(encoding="utf-8")).get("predefinito")
+    if (r.returncode != 0 or coda(scritto) > -40 or not registro.exists()
+            or "riallineato" not in registro.read_text(encoding="utf-8") or tornato != "usb"):
+        rossi += 1
+        print("ROSSO ricevi su flusso sfasato: rc %d, livello coda %.1f dB, log %s, ingresso tornato %r, stderr %r" % (
+            r.returncode, coda(scritto), registro.exists(), tornato, r.stderr[-200:]))
+print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA) + 1, rossi))
 sys.exit(1 if rossi else 0)
