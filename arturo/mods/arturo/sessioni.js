@@ -167,6 +167,7 @@ export function fraseStato(s, adesso = Date.now()) {
   const q = daQuanto(s.interazione || s.ultimo, adesso);
   // addormentata (#5495): il servizio di Claude l'ha ritirata, il clic o il giro la riprendono
   const zz = dorme(s) ? ", addormentata" : "";
+  if (f === "stasi" && chiestaInFine(s)) return { testo: q ? `Ha chiesto qualcosa durante /fine ${q}` : "Ha chiesto qualcosa durante /fine", colore: "blocked" };
   if (f === "stasi") return { testo: (q ? `Ti aspetta ${q}` : "Ti aspetta") + zz, colore: "blocked" };
   if (zz) return { testo: q ? `Addormentata ${q}` : "Addormentata", colore: "dim" };
   return { testo: q ? `Aspetta un comando ${q}` : "Aspetta un comando", colore: "muted" };
@@ -628,6 +629,11 @@ export function gruppi(dati, modo = "macchina", ora = Date.now()) {
 // Claude dopo un'ora ferma (#5495, 13/11/2026): resta nell'elenco e nel giro, e claude attach la riprende.
 export const chiusa = (s) => Boolean(s) && s.tipo === "background" && s.chiusa === true;
 export const dorme = (s) => Boolean(s) && s.tipo === "background" && s.dorme === true && !chiusa(s);
+// Ferma su una domanda di /fine (#5760, 16/11/2026, Federico: sì): senza processo, /fine in fondo e
+// claude agents la dice in attesa. La sonda non la segna più chiusa: resta nell'elenco e nella Coda con
+// la sua domanda, così la persona risponde (clic, claude attach) o la chiude (il congedo la ferma e la
+// elimina, senza un secondo /fine).
+export const chiestaInFine = (s) => dorme(s) && s.fineFatta === true && s.stato === "aspetta";
 export function visibili(dati, congedi = {}) {
   if (!dati) return dati;
   const via = chiaviDi(congedi);
@@ -781,7 +787,9 @@ export function passoCongedo(c, s, ora = Date.now()) {
   if (c.fase === "attende") {
     if (chiusa(s)) return { fai: "togli" };
     // la chiusura automatica di una sessione che ha già fatto /fine (#5366): niente secondo /fine
-    if (c.fineFatta && s.stato !== "lavora") return { fai: "stop", fase: "ferma", salvata: true };
+    // ferma su una domanda di /fine (#5760): /fine c'è già, chiuderla vuol dire lasciar cadere la domanda.
+    // Prima lo stop, poi l'rm: il controllo di PRIMA rifiuta l'rm di chi aspetta una risposta.
+    if ((c.fineFatta || chiestaInFine(s)) && s.stato !== "lavora") return { fai: "stop", fase: "ferma", salvata: true };
     if (s.stato === "lavora" && ora - da < CONGEDO_MAX_MS) return { fai: "attendi" };
     return { fai: "fine", fase: "fine" };
   }
