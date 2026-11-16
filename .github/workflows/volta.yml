@@ -1,10 +1,12 @@
-# I banchi del mod di Volta (arturo/): girano a ogni push sul ramo volta e su ogni pull request verso volta.
+# I banchi del mod di Volta (arturo/): dal 16/11/2026 partono solo a mano (Actions > volta > Run workflow,
+# oppure `gh workflow run volta.yml -R stellakamikaze/volta --ref volta`) e sulle pull request verso volta.
+# A ogni push consumavano la quota di Actions del repo privato: il runner macOS conta 10 minuti per minuto,
+# circa 40 minuti di quota a push, e il 16/11 la quota è finita. I banchi girano in locale prima del push.
 # ci.yml di Herdr prova l'app Rust e parte solo su master.
 name: volta
 
 on:
-  push:
-    branches: [volta]
+  workflow_dispatch:
   pull_request:
     branches: [volta]
 
