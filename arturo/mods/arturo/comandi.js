@@ -64,6 +64,9 @@ export function instrada(c) {
   if (c === "coda") return { verbo: "coda", arg: null, lungo: false };
   const cr = /^coda-rispondi-([^:]+:[0-9A-Za-z]+)-((?:[0-9a-f]{4})+)$/.exec(c);
   if (cr) return { verbo: "coda-rispondi", arg: { chiave: cr[1], testo: cr[2] }, lungo: false };
+  // "coda-gesto-<chiave>-<esadecimale>": un gesto della carta col suo commento (comandoGesto di sessioni.js).
+  const cg = /^coda-gesto-([^:]+:[0-9A-Za-z]+)-((?:[0-9a-f]{4})+)$/.exec(c);
+  if (cg) return { verbo: "coda-gesto", arg: { chiave: cg[1], dati: cg[2] }, lungo: false };
   // "volta-nuova": la scheda nuova (la prima tessera di ⌘T) è una sessione di Claude, non una shell (#5290).
   if (c === "volta-nuova") return { verbo: "volta-nuova", arg: null, lungo: true };
   // "volta-giro-avanti" e "volta-giro-indietro": ⌘↓ e ⌘↑, la sessione dopo o prima nell'elenco.

@@ -15,6 +15,7 @@ import { apriRevisione } from "./revisione.js";
 import { revisione, settimanaDi } from "./settimana.js";
 import { Volta } from "./volta.js";
 import { rigaMod, decodifica } from "./sessioni.js";
+import { leggiGesto } from "./sessioni.js";
 import { instrada } from "./comandi.js";
 import { pastigliaTutto } from "./sposta.js";
 import { apriContesto } from "./contestoui.js";
@@ -110,6 +111,7 @@ export class Barra {
     else if (c === "coda" && senzaCoda(layout())) notify({ title: "La Coda non c'è in questa finestra", body: "Il layout è di prima della Coda: aggiorna Volta e riaprila.", level: "warning" });
     else if (c === "coda") { run("layout.select", { stack: STACK, child: CODA }); setShared("arturo.coda.apri", Date.now()); }
     else if (c === "coda-rispondi") this.volta.rispondiCoda(arg.chiave, decodifica(arg.testo), cx);
+    else if (c === "coda-gesto") { const x = leggiGesto(arg.dati); if (x) this.volta.gestoDaCoda(arg.chiave, x.gesto, x.commento, cx); }
     else if (c === "volta-nuova") this.lungo(c, cx, () => nuovaScheda());
     else if (c === "volta-giro") this.volta.giro(arg, cx);
     else if (c === "volta-chiudi") this.volta.chiudiDavanti(cx, arg);

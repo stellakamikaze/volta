@@ -37,7 +37,8 @@ import { xRiga, uscenti, nascitePerAvviso, congediOrfani, tocca, daStaccare, sch
 import { apriContesto } from "./contestoui.js";
 import { apriMenuProgetto } from "./menusessione.js";
 import { carte, ordineCoda, canaleRisposta, rigaRisposta, senzaRisposte, carteUf, LETTURA_UF_MS, RIMANDA_MS, conCapo, fondiDoppie, testoPerSessione, rigaMisura } from "./sessioni.js";
-import { schedeRisposta, rispondiSessione, registraRisposta, prendiCarteUf, apriLink, todo, nuova } from "./dati.js";
+import { gestoCoda, senzaScartate } from "./sessioni.js";
+import { schedeRisposta, rispondiSessione, registraRisposta, prendiCarteUf, apriLink, todo, nuova, scartaCarta, leggiScartate } from "./dati.js";
 import { gestoUf } from "./azioni.js";
 import { terminale } from "./casa.js";
 
@@ -198,6 +199,8 @@ export class Volta {
     // le carte UF della Coda dal capo (#5722): subito e ogni cinque minuti; il capo le rifà ogni ora
     this.leggiUf(cx);
     cx.timer.every(LETTURA_UF_MS, (cx) => this.leggiUf(cx));
+    // le carte scartate dalla Coda restano fuori anche dopo un riavvio (scartate.json, 16/11/2026)
+    cx.spawn(async (cx) => { this.scartate = { ...(await leggiScartate()), ...(this.scartate ?? {}) }; this.aggiornaCoda(); cx.notify(); });
   }
 
   // Una macchina che smette di far partire sessioni (13/11/2026): un avviso solo per episodio, in shared
@@ -1006,7 +1009,7 @@ export class Volta {
   // sulle carte delle sessioni (conCapo) e fonde le doppie; la misura della settimana va in
   // arturo.coda.misura, per la testata della Coda.
   aggiornaCoda() {
-    const cc = fondiDoppie(senzaRisposte(ordineCoda([...conCapo(carte(this.dati?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte));
+    const cc = fondiDoppie(senzaScartate(senzaRisposte(ordineCoda([...conCapo(carte(this.dati?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte), this.scartate));
     if (JSON.stringify(cc) !== JSON.stringify(shared("arturo.coda") ?? [])) setShared("arturo.coda", cc);
     const m = rigaMisura(this.uf?.misura);
     if (m !== (shared("arturo.coda.misura") ?? null)) setShared("arturo.coda.misura", m);
@@ -1018,8 +1021,8 @@ export class Volta {
   // che dice il testo; con una scheda qui la risposta si scrive lì; in background la sonda ferma la
   // sessione e la riprende con la risposta. Se non arriva, la sessione si apre come per il dialogo.
   // Ogni risposta va nel registro (volta_carte.py risposta). La carta esce subito dalla Coda.
-  rispondiCoda(k, testo, cx) {
-    if (/^(uf|bozza):/.test(String(k))) return this.rispondiUf(k, testo, cx);
+  rispondiCoda(k, testo, cx, p = null) {
+    if (/^(uf|bozza):/.test(String(k))) return this.rispondiUf(k, testo, cx, p);
     const s = this.trovaId(k);
     if (!s || !testo) return;
     const c = (shared("arturo.coda") ?? []).find((x) => x?.chiave === k) ?? { chiave: k, macchina: s.macchina, progetto: s.progetto ?? null };
@@ -1033,13 +1036,13 @@ export class Volta {
     this.aggiornaCoda();
     if (canale === "dialogo" || canale === "apri") {
       apri(null);
-      registraRisposta(rigaRisposta(c, testo, canale, "aperta"));
+      registraRisposta(rigaRisposta(c, p?.scelta ?? testo, canale, "aperta", null, p?.nota));
       return;
     }
     cx.spawn(async (cx) => {
       let r;
       try { r = await rispondiSessione(s, testoPerSessione(testo), canale); } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 160) }; }
-      registraRisposta(rigaRisposta(c, testo, canale, r?.ok ? "ok" : "errore", r?.errore));
+      registraRisposta(rigaRisposta(c, p?.scelta ?? testo, canale, r?.ok ? "ok" : "errore", r?.errore, p?.nota));
       registra("risposta", { macchina: s.host ?? "qui", sid: s.id, esito: r?.ok ? "ok" : "errore", errore: r?.errore });
       if (r?.ok) return notify({ title: `Risposta a ${titolo(s)}`, body: testo, level: "info", timeout: 6000 });
       // non è arrivata: la carta torna in Coda e la sessione si apre, col testo da scrivere
@@ -1049,6 +1052,22 @@ export class Volta {
       apri(r?.errore ?? "non ha risposto");
       cx.notify();
     });
+  }
+
+  // "arturo.coda-gesto-<chiave>-<esadecimale>" (16/11/2026): Già fatto, Scarta, Note o un'opzione col
+  // commento di C. gestoCoda() di sessioni.js dice cosa fa il gesto; Scarta di una sessione o di una bozza
+  // toglie la carta da questa macchina (scartate.json), il resto passa da rispondiCoda e rispondiUf.
+  gestoDaCoda(k, gesto, commento, cx) {
+    const c = (shared("arturo.coda") ?? []).find((x) => x?.chiave === k);
+    const p = gestoCoda(c, gesto, commento);
+    if (!p) return notify({ title: c ? "Scrivi la nota prima di Invio" : "Questa carta non c'è più", body: c ? c.domanda : "La Coda si rilegge fra poco.", level: "warning" });
+    if (p.azione !== "scarta") return this.rispondiCoda(k, p.testo, cx, p);
+    const quando = Number(c.quando) || Date.now();
+    this.scartate = { ...(this.scartate ?? {}), [k]: quando };
+    this.aggiornaCoda();
+    cx.spawn(async () => { await scartaCarta(k, quando); });
+    registraRisposta(rigaRisposta(c, p.scelta, "scarta", "ok", null, p.nota));
+    notify({ title: "Tolta dalla Coda", body: c.domanda, level: "info", timeout: 4000 });
   }
 
   // Le carte UF dal capo (volta_capo.py prendi, #5722). Un capo che non risponde lascia le carte di prima,
@@ -1068,9 +1087,9 @@ export class Volta {
   // `arturo todo` su questa macchina (il titolo atteso ferma il gesto se il task è cambiato); Apri porta
   // Claude sul task, o Gmail in Firefox per una bozza; Riscrivi fa nascere Claude con /posta. La carta
   // resta fuori dalla Coda fino al giro dopo del capo (senzaRisposte); se il gesto non riesce, torna.
-  rispondiUf(k, testo, cx) {
+  rispondiUf(k, testo, cx, p = null) {
     const c = (shared("arturo.coda") ?? []).find((x) => x?.chiave === k);
-    const g = gestoUf(c, testo);
+    const g = gestoUf(c, testo, { nota: p?.nota });
     if (!g) return notify({ title: "Questa carta non c'è più", body: "La Coda si rilegge fra poco.", level: "warning" });
     const torna = (titoloAvviso, body) => {
       this.risposte = { ...(this.risposte ?? {}) };
@@ -1081,11 +1100,16 @@ export class Volta {
     };
     this.risposte = { ...(this.risposte ?? {}), [k]: Date.now() + (g.azione === "rimanda" ? RIMANDA_MS : 0) };
     this.aggiornaCoda();
-    registraRisposta(rigaRisposta(c, testo, "uf", "ok"));
-    if (g.azione === "rimanda") return notify({ title: g.esito, body: c.domanda, level: "info", timeout: 4000 });
+    registraRisposta(rigaRisposta(c, p?.scelta ?? testo, "uf", "ok", null, p?.nota));
+    if (g.azione === "rimanda" || g.azione === "giafatto") return notify({ title: g.esito, body: c.domanda, level: "info", timeout: 4000 });
     cx.spawn(async () => {
       if (g.azione === "link") { if (!(await apriLink(g.url))) torna("Gmail non si apre", c.domanda); return; }
       if (g.azione === "nuova") { terminale(); await nuova(g.prompt); return; }
+      // il commento della Coda va sul task prima del gesto: un gesto che chiude il task non lo perde
+      for (const argv of g.prima ?? []) {
+        const n = await todo(argv);
+        if (!n.ok) return torna("Il commento non è arrivato sul task", n.errore ?? c.domanda);
+      }
       if (g.azione === "apri") {
         terminale();
         if (g.progetto) await apriProgetto(g.progetto, g.todo);
