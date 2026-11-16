@@ -6,6 +6,8 @@ Herdr (gpui-kit assets.rs), quindi questo script ne fa una copia lì, anche da u
 
   python3 volta_carte.py prova <macchina|qui> <percorso> <destinazione>
   python3 volta_carte.py risposta <riga JSON>
+  python3 volta_carte.py scarta <riga JSON>     {chiave, quando}: la carta resta fuori dalla Coda
+  python3 volta_carte.py scartate               le carte scartate di questa macchina, {chiave: quando}
 
 Stampa una riga JSON: {"ok": true, "byte": N} oppure {"errore": "..."}. Una copia che c'è già non si rifà.
 
@@ -100,7 +102,9 @@ def prova(macchina, percorso, dest):
 
 # I campi di una riga del registro delle risposte, col tetto dei caratteri; numero e accettata a parte.
 CAMPI_RISPOSTA = {"chiave": 80, "macchina": 60, "progetto": 40, "tipo": 20, "canale": 20, "esito": 20,
-                  "raccomandazione": 200, "scelta": 200, "errore": 160}
+                  "raccomandazione": 200, "scelta": 200, "nota": 300, "errore": 160}
+# Le carte scartate dalla Coda (16/11/2026): {chiave: istante della carta}, al più SCARTATE_MAX, le più recenti.
+SCARTATE_MAX = 500
 
 
 def registro_risposte():
@@ -151,12 +155,60 @@ def risposta(testo):
     return {"ok": True}
 
 
+def file_scartate():
+    return os.path.join(os.path.dirname(registro_risposte()) or ".", "scartate.json")
+
+
+def scartate():
+    """Le carte scartate di questa macchina, {chiave: istante}; {} se il file manca o è storto."""
+    try:
+        with open(file_scartate(), encoding="utf-8") as fh:
+            d = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(d, dict):
+        return {}
+    return {k: v for k, v in d.items() if isinstance(k, str) and isinstance(v, (int, float)) and not isinstance(v, bool)}
+
+
+def scarta(testo):
+    """Aggiunge una carta alle scartate: {chiave, quando}. Scrittura atomica, tetto SCARTATE_MAX."""
+    try:
+        d = json.loads(testo)
+    except ValueError:
+        return {"errore": "la riga non è JSON"}
+    k = d.get("chiave") if isinstance(d, dict) else None
+    q = d.get("quando") if isinstance(d, dict) else None
+    if not isinstance(k, str) or not k or len(k) > 80 or not isinstance(q, (int, float)) or isinstance(q, bool):
+        return {"errore": "servono chiave e quando"}
+    tutte = scartate()
+    tutte.pop(k, None)
+    tutte[k] = q
+    tutte = dict(list(tutte.items())[-SCARTATE_MAX:])
+    f = file_scartate()
+    try:
+        os.makedirs(os.path.dirname(f) or ".", exist_ok=True)
+        tmp = "%s.%d.tmp" % (f, os.getpid())
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(tutte, fh, ensure_ascii=False)
+        os.replace(tmp, f)
+    except OSError as e:
+        return {"errore": "non scrivo le scartate: %s" % str(e)[:120]}
+    return {"ok": True, "scartate": len(tutte)}
+
+
 def main(argv):
     if len(argv) == 2 and argv[0] == "risposta":
         print(json.dumps(risposta(argv[1]), ensure_ascii=True))
         return 0
+    if len(argv) == 2 and argv[0] == "scarta":
+        print(json.dumps(scarta(argv[1]), ensure_ascii=True))
+        return 0
+    if argv == ["scartate"]:
+        print(json.dumps(scartate(), ensure_ascii=True))
+        return 0
     if len(argv) != 4 or argv[0] != "prova":
-        print(json.dumps({"errore": "uso: volta_carte.py prova <macchina|qui> <percorso> <destinazione> | risposta <riga JSON>"}))
+        print(json.dumps({"errore": "uso: volta_carte.py prova <macchina|qui> <percorso> <destinazione> | risposta <riga JSON> | scarta <riga JSON> | scartate"}))
         return 2
     print(json.dumps(prova(argv[1], argv[2], argv[3]), ensure_ascii=False))
     return 0

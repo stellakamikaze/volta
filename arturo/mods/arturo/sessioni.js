@@ -259,7 +259,12 @@ export function tastoCoda(k, c) {
   if (k === "right" || k === "down") return { azione: "salta" };
   if (k === "left" || k === "up") return { azione: "indietro" };
   if (k === "t") return c ? { azione: "apri" } : null;
-  if (k === "r") return c ? { azione: "scrivi" } : null;
+  // i gesti di ogni carta (16/11/2026): F Già fatto, X Scarta, N Note (R resta la sua vecchia lettera),
+  // C il commento sul pulsante sotto il cursore (Tab lo prende il motore per spostare il fuoco)
+  if (k === "r" || k === "n") return c ? { azione: "scrivi" } : null;
+  if (k === "f") return c ? { azione: "gesto", gesto: GIA_FATTO } : null;
+  if (k === "x") return c ? { azione: "gesto", gesto: SCARTA } : null;
+  if (k === "c") return c ? { azione: "commenta" } : null;
   if (k === "escape") return { azione: "esci" };
   return null;
 }
@@ -322,11 +327,12 @@ export function sceltaRisposta(c, testo) {
   return { numero: 0, accettata: Boolean(r) && r === t };
 }
 // La riga del registro delle risposte (volta_carte.py risposta), senza il testo della domanda.
-export function rigaRisposta(c, testo, canale, esito, errore = null) {
+export function rigaRisposta(c, testo, canale, esito, errore = null, nota = "") {
   const { numero, accettata } = sceltaRisposta(c, testo);
   return { chiave: c?.chiave ?? null, macchina: c?.macchina ?? null, progetto: c?.progetto ?? null,
     tipo: c?.tipo ?? null, canale, esito, raccomandazione: c?.raccomandazione || null,
     scelta: String(testo ?? "").trim().slice(0, 200), numero, accettata, capo: Boolean(c?.capoRac),
+    ...(nota ? { nota: String(nota).slice(0, COMMENTO_MAX) } : {}),
     ...(errore ? { errore: String(errore).slice(0, 160) } : {}) };
 }
 // Una carta appena risposta esce dalla Coda subito, senza aspettare la sonda dopo: altrimenti la vista
@@ -383,7 +389,59 @@ export function conCapo(lista, d) {
   });
 }
 // Il testo che arriva alla sessione: "Lascia a Claude" diventa l'istruzione intera, il resto com'è.
-export const testoPerSessione = (t) => (String(t ?? "").trim() === LASCIA ? TESTO_LASCIA : String(t ?? ""));
+export function testoPerSessione(t) {
+  const x = String(t ?? "");
+  if (x.trim() === LASCIA) return TESTO_LASCIA;
+  return x.startsWith(`${LASCIA} · `) ? TESTO_LASCIA + x.slice(LASCIA.length) : x;
+}
+
+// I gesti di ogni carta (16/11/2026, Federico): Già fatto, Scarta e Note, più il commento che C apre sul
+// pulsante sotto il cursore. Il comando porta gesto e commento insieme, in JSON esadecimale:
+// "arturo.coda-gesto-<chiave>-<esadecimale>". gestoCoda() dice cosa fa il gesto su ogni tipo di carta:
+//   sessione  un'opzione o la raccomandazione col commento "· Nota: …"; Già fatto scrive "L'ho già fatto io.";
+//             Note scrive il commento; Scarta toglie la carta senza scrivere (torna con una carta nuova);
+//   task UF   il gesto di gestoUf (Già fatto = Fatto), col commento come nota prima del gesto; Scarta col
+//             commento lo usa come motivo; Note è la nota;
+//   bozza     Già fatto la toglie fino al giro dopo del capo; Scarta la toglie per sempre da questa
+//             macchina; Note e Riscrivi col commento fanno riscrivere a Claude con le indicazioni.
+// Torna { azione: "rispondi"|"uf"|"scarta", testo?, scelta, nota } o null.
+export const GIA_FATTO = "Già fatto";
+export const SCARTA = "Scarta";
+export const NOTE = "Note";
+export const COMMENTO_MAX = 300;
+export const comandoGesto = (chiaveCarta, gesto, commento = "") => `arturo.coda-gesto-${chiaveCarta}-${codifica(JSON.stringify({
+  g: String(gesto ?? "").trim().slice(0, 120), n: String(commento ?? "").replace(/\s+/g, " ").trim().slice(0, COMMENTO_MAX) }))}`;
+export function leggiGesto(hex) {
+  try {
+    const d = JSON.parse(decodifica(hex));
+    return typeof d?.g === "string" && d.g.trim() ? { gesto: d.g.trim(), commento: typeof d.n === "string" ? d.n.trim() : "" } : null;
+  } catch { return null; }
+}
+export function gestoCoda(c, gesto, commento = "") {
+  const g = String(gesto ?? "").trim();
+  const n = String(commento ?? "").replace(/\s+/g, " ").trim().slice(0, COMMENTO_MAX);
+  if (!c || !g) return null;
+  const uf = c.origine === "uf";
+  if (g === NOTE && !n) return null;
+  if (g === SCARTA && (!uf || c.fonte === "bozza")) return { azione: "scarta", scelta: g, nota: n };
+  if (!uf) {
+    if (g === NOTE) return { azione: "rispondi", testo: n, scelta: g, nota: n };
+    const base = g === GIA_FATTO ? "L'ho già fatto io." : g;
+    return { azione: "rispondi", testo: n ? `${base} · Nota: ${n}` : base, scelta: g, nota: n };
+  }
+  if (g === NOTE) return { azione: "uf", testo: n, scelta: g, nota: "" };
+  return { azione: "uf", testo: g === GIA_FATTO && c.fonte !== "bozza" ? "Fatto" : g, scelta: g, nota: n };
+}
+// Le carte scartate restano fuori: una bozza per sempre, una sessione finché non scrive una carta nuova.
+// `scartate`: chiave → istante della carta scartata (volta_carte.py scartate).
+export function senzaScartate(lista, scartate) {
+  const ss = scartate && typeof scartate === "object" ? scartate : {};
+  return (lista ?? []).filter((c) => {
+    if (!c || !Object.prototype.hasOwnProperty.call(ss, c.chiave)) return true;
+    if (c.origine === "uf") return false;
+    return Number(c.quando) > Number(ss[c.chiave]);
+  });
+}
 // Le carte doppie (il capo dice quale altra carta chiede la stessa decisione): esce la doppia se la sua
 // principale è in Coda e non è a sua volta una doppia; la principale porta i titoli delle doppie. Due
 // carte che si indicano a vicenda restano tutte e due.

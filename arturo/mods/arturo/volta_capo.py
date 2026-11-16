@@ -608,10 +608,10 @@ def report(righe, m, ora):
     for p in sorted(per):
         testo += ["", "### %s" % p, ""]
         for r in sorted(per[p], key=lambda x: str(x.get("quando"))):
-            testo.append("- %s · raccomandata \"%s\", scelta \"%s\" · %s%s · %s" % (
+            testo.append("- %s · raccomandata \"%s\", scelta \"%s\"%s · %s%s · %s" % (
                 str(r.get("quando"))[8:10] + "/" + str(r.get("quando"))[5:7], taglia(r.get("raccomandazione"), 120),
-                taglia(r.get("scelta"), 120), r.get("tipo") or "scelta", " · del capo" if r.get("capo") is True else "",
-                r.get("chiave")))
+                taglia(r.get("scelta"), 120), " con la nota \"%s\"" % taglia(r.get("nota"), 200) if r.get("nota") else "",
+                r.get("tipo") or "scelta", " · del capo" if r.get("capo") is True else "", r.get("chiave")))
     return "\n".join(testo) + "\n"
 
 

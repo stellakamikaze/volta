@@ -1246,6 +1246,21 @@ export async function rispondiSessione(s, testo, canale) {
 
 // Una riga nel registro delle risposte (volta_carte.py risposta, rigaRisposta() di sessioni.js): per la
 // misura delle raccomandazioni accettate. Una scrittura che non riesce non ferma la Coda.
+// Le carte scartate dalla Coda (16/11/2026): volta_carte.py le tiene in scartate.json accanto al registro.
+export async function scartaCarta(chiaveCarta, quando) {
+  try {
+    const cfg = await config();
+    await exec(cfg.arturo[0], [`${appHome()}/mods/arturo/volta_carte.py`, "scarta", JSON.stringify({ chiave: chiaveCarta, quando })], { timeout: 15000 });
+  } catch { /* resta scartata fino al riavvio */ }
+}
+export async function leggiScartate() {
+  try {
+    const cfg = await config();
+    const d = esito(await exec(cfg.arturo[0], [`${appHome()}/mods/arturo/volta_carte.py`, "scartate"], { timeout: 15000 }));
+    return d.errore ? {} : d;
+  } catch { return {}; }
+}
+
 export async function registraRisposta(riga) {
   try {
     const cfg = await config();
