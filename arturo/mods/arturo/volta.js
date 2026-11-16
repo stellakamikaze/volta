@@ -34,6 +34,7 @@ import { bersaglio, passo, rigaMicrofono } from "./microfono.js";
 import { run, panes } from "herdr";
 import { congedoSullaCopia } from "./sessioni.js";
 import { xRiga, uscenti, nascitePerAvviso, congediOrfani, tocca, daStaccare, schedeSpente, SCHEDA, daAllineare } from "./sessioni.js";
+import { ricordaChiuse } from "./sessioni.js";
 import { apriContesto } from "./contestoui.js";
 import { apriMenuProgetto } from "./menusessione.js";
 import { carte, ordineCoda, canaleRisposta, rigaRisposta, senzaRisposte, carteUf, LETTURA_UF_MS, RIMANDA_MS, conCapo, fondiDoppie, testoPerSessione, rigaMisura } from "./sessioni.js";
@@ -246,14 +247,36 @@ export class Volta {
 
   // L'elenco come lo vede chi usa la finestra: senza chiuse e senza sessioni in congedo.
   vis() {
-    return visibili(this.dati, this.congedi());
+    return visibili(this.dati, this.congedi(), this.chiuse());
+  }
+
+  // Le sessioni chiuse da chi usa la finestra e rimaste in claude agents (chiusaDaTe di sessioni.js, 16/11/2026):
+  // shared arturo.volta.chiuse, così restano fuori anche se il mod si ricarica.
+  chiuse() {
+    return shared("arturo.volta.chiuse") ?? {};
+  }
+
+  // Segna chiuse le sessioni di un congedo finito: la sessione e, se il congedo era passato alla copia,
+  // l'originale. Senza claude rm restano in claude agents, e l'elenco le rimostrava (Federico, 16/11/2026).
+  ricorda(c) {
+    if (!c?.id) return;
+    const voci = [{ host: c.host, id: c.id }, ...(c.copiaDi ? [{ host: c.host, id: c.copiaDi }] : [])];
+    setShared("arturo.volta.chiuse", ricordaChiuse(this.chiuse(), voci, Date.now()));
+  }
+
+  // Riaperta da chi usa la finestra (clic, ⌘K): via dalle chiuse, torna nell'elenco.
+  riapri(s) {
+    const ch = this.chiuse();
+    if (!s || !ch[chiave(s)]) return;
+    const { [chiave(s)]: _, ...resto } = ch;
+    setShared("arturo.volta.chiuse", resto);
   }
 
   // L'elenco del giro ⌘↓/⌘↑: come vis(), e in più fuori le sessioni che stanno uscendo (la dissolvenza
   // prima del congedo) e quelle con la scheda appena sparita (`forse` di guardaSchede), così un ⌘↓ subito
   // dopo ⌘W non riaggancia la sessione che si sta chiudendo.
   visGiro() {
-    return visibili(this.dati, uscenti(this.congedi(), this.escono, this.forse));
+    return visibili(this.dati, uscenti(this.congedi(), this.escono, this.forse), this.chiuse());
   }
 
   // Una scheda che agganciava una sessione e non c'è più, chiusa da chi usa la finestra (⌘W, la X,
@@ -353,7 +376,8 @@ export class Volta {
         if (cambio === null) { const { [kc]: _, ...resto } = ora; setShared("arturo.volta.congedi", resto); }
         else setShared("arturo.volta.congedi", { ...ora, [kc]: { ...ora[kc], ...cambio } });
       };
-      if (p.fai === "togli") { scrivi(null); continue; }
+      // il congedo finisce e la sessione resta in claude agents: fuori dall'elenco lo stesso (chiuse)
+      if (p.fai === "togli") { scrivi(null); this.ricorda(c); continue; }
       // la ripresa con /fine si segna prima di lanciarla (16/11/2026): una ricarica del mod durante la
       // ripresa perdeva this.congedo, e la copia nuova del mod trovava ancora "attende". Toglieva il congedo
       // della sessione ferma (la ripresa poi la riaccendeva fuori dal registro, visibile) o rifaceva /fine.
@@ -376,6 +400,7 @@ export class Volta {
           // Se rm non va, la sessione resta lì, già fuori dall'elenco di Volta, e lo si dice.
           if (r?.errore) notify({ title: `${c.titolo ?? "Sessione"}: chiusa`, body: `Salvata con /fine, ma non riesco a eliminarla: ${r.errore}`, level: "warning" });
           scrivi(null);
+          this.ricorda(c);
         } else if (r?.errore && p.fai === "fine") {
           // la ripresa con /fine non parte: la sessione si ferma comunque, e lo si dice
           notify({ title: `${c.titolo ?? "Sessione"}: chiusa senza /fine`, body: r.errore, level: "warning" });
@@ -777,6 +802,7 @@ export class Volta {
   // il riavvio se era in errore, poi la scheda. Se Claude esce subito dalla scheda, lo dice la riga.
   apri(s, argv, pronta, cx) {
     const k = chiave(s);
+    this.riapri(s);
     this.apro[k] = true;
     cx.notify();
     cx.spawn(async (cx) => {
