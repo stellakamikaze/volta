@@ -78,7 +78,7 @@ export function gestoUf(c, testo, extra = {}) {
     const indicazioni = r === "Riscrivi" ? nota : r;
     const come = indicazioni ? ` Indicazioni di Federico: ${indicazioni}` : "";
     return { azione: "nuova", esito: "Claude la riscrive",
-      prompt: `/posta riscrivi la bozza "${b.oggetto ?? c.domanda ?? ""}" (thread ${b.thread}, account ${b.account ?? "gws-uf"}): è in Gmail dal ${b.creato ?? "?"} e non è partita.${come}` };
+      prompt: `/posta riscrivi la bozza "${b.oggetto ?? c.domanda ?? ""}" (thread ${b.thread}${b.account ? `, account ${b.account}` : ""}): è in Gmail dal ${b.creato ?? "?"} e non è partita.${come}` };
   }
   const t = c.todo;
   if (!t || !Number.isInteger(t.id) || typeof t.titolo !== "string") return null;

@@ -6495,14 +6495,14 @@ def hz137(repo: Path, casa: Path) -> str | None:
     (casa / "todo.json").write_text(json.dumps(vista), encoding="utf-8")
     bozze = casa / "bozze"
     bozze.mkdir()
-    copie = {"A-1.json": {"threadId": "aaa1", "draftId": "d1", "account": "gws-uf", "subject": "Re: nuova", "to": ["Ada Rossi <ada@x.it>"], "creato": "2026-11-15T09:00"},
-             "A-2.json": {"threadId": "aaa1", "draftId": "d0", "account": "gws-uf", "subject": "Re: vecchia", "to": ["ada@x.it"], "creato": "2026-11-14T09:00"},
-             "B.json": {"threadId": "bbb2", "draftId": "d2", "account": "gws-uf", "subject": "Partita", "to": ["b@x.it"], "creato": "2026-11-15T08:00"},
-             "C.json": {"threadId": "ccc3", "draftId": "d3", "account": "gws-uf", "subject": "Ferma", "to": ["c@x.it"], "creato": "2026-11-10T08:00"}}
+    copie = {"A-1.json": {"threadId": "aaa1", "draftId": "d1", "account": "posta-lavoro", "subject": "Re: nuova", "to": ["Ada Rossi <ada@x.it>"], "creato": "2026-11-15T09:00"},
+             "A-2.json": {"threadId": "aaa1", "draftId": "d0", "account": "posta-lavoro", "subject": "Re: vecchia", "to": ["ada@x.it"], "creato": "2026-11-14T09:00"},
+             "B.json": {"threadId": "bbb2", "draftId": "d2", "account": "posta-lavoro", "subject": "Partita", "to": ["b@x.it"], "creato": "2026-11-15T08:00"},
+             "C.json": {"threadId": "ccc3", "draftId": "d3", "account": "posta-lavoro", "subject": "Ferma", "to": ["c@x.it"], "creato": "2026-11-10T08:00"}}
     for n, c in copie.items():
         (bozze / n).write_text(json.dumps(c), encoding="utf-8")
     gm = casa / "gmail.json"
-    gm.write_text(json.dumps({"gws-uf": {"email": "f@uf.it", "bozze": [{"id": "d1", "message": {"id": "m1", "threadId": "aaa1"}},
+    gm.write_text(json.dumps({"posta-lavoro": {"email": "f@uf.it", "bozze": [{"id": "d1", "message": {"id": "m1", "threadId": "aaa1"}},
                                                                        {"id": "d3", "message": {"id": "m3", "threadId": "ccc3"}}]}}), encoding="utf-8")
     capo_home = casa / "capo-home"
     env = {**os.environ, "VOLTA_CACHE": str(capo_home / ".cache/volta"), "VOLTA_CAPO_TODO": str(casa / "todo.json"),
@@ -6583,7 +6583,7 @@ const d = { letto: 5000, carte: [
   { chiave: "uf:12", fonte: "task", gruppo: "tu", tipo: "invio", domanda: "Mandare X", opzioni: gesti, progetto: "uf", todo: { id: 12, titolo: "Mandare X" } },
   { chiave: "uf:13", fonte: "task", gruppo: "decidi", tipo: "scelta", domanda: "Decidere Y", opzioni: gesti, progetto: null, todo: { id: 13, titolo: "Decidere Y" } },
   { chiave: "bozza:abc1", fonte: "bozza", gruppo: "tu", tipo: "invio", quando: 1000, domanda: "Re: Z", opzioni: ["Apri", "Rimanda", "Riscrivi"], raccomandazione: "Riscrivi",
-    bozza: { thread: "abc1", account: "gws-uf", link: "https://mail.google.com/mail/u/f@uf.it/#drafts?compose=m1", oggetto: "Re: Z", creato: "2026-11-10T10:00" } },
+    bozza: { thread: "abc1", account: "posta-lavoro", link: "https://mail.google.com/mail/u/f@uf.it/#drafts?compose=m1", oggetto: "Re: Z", creato: "2026-11-10T10:00" } },
   { chiave: "qui:sess1", domanda: "intrusa" },
   { chiave: "uf:../x", domanda: "storta" },
   null,
@@ -6871,7 +6871,7 @@ const gesti = ["Fatto", "Rimanda", "A Claude", "Scarta", "Apri"];
 const sess = { origine: "sessione", chiave: "amaltea:s1", quando: 5000, opzioni: ["1 tutte", "2 orario"], domanda: "Quale?" };
 const task = { origine: "uf", fonte: "task", chiave: "uf:12", opzioni: gesti, domanda: "Mandare X", progetto: "uf", todo: { id: 12, titolo: "Mandare X" } };
 const bozza = { origine: "uf", fonte: "bozza", chiave: "bozza:abc1", opzioni: ["Apri", "Rimanda", "Riscrivi"], domanda: "Re: Z",
-  bozza: { thread: "abc1", account: "gws-uf", link: "https://x", oggetto: "Re: Z", creato: "2026-11-10T10:00" } };
+  bozza: { thread: "abc1", account: "posta-lavoro", link: "https://x", oggetto: "Re: Z", creato: "2026-11-10T10:00" } };
 const g = (c, x, n) => m.gestoCoda(c, x, n);
 const uf = (c, x, n) => { const p = m.gestoCoda(c, x, n); return p ? a.gestoUf(c, p.testo, { nota: p.nota }) : null; };
 const cmd = m.comandoGesto("uf:12", "Già fatto", "  chiamato   ieri ");
@@ -11907,7 +11907,7 @@ const testo = m.testoChecklist(r, { 9: { spunta: true }, 2: { spunta: true }, 7:
 const giro = instrada(m.comandoRisposta("amaltea:abc123", testo).replace(/^arturo\./, ""));
 const s = { sessionId: "s1", ripartenza: r };
 const carta = m.carte([{ id: "abc123", sessionId: "s1", host: "amaltea", stato: "aspetta", tipo: "background", ripartenza: r, risposta: "Scegli?", interazione: "2026-11-17T10:00:00Z" }]);
-const vista = { gruppi: [{ tipo: "io", todo: [{ id: 22, titolo: "Portare su Balthasar la checklist della ripartenza", chi: "io" }] },
+const vista = { gruppi: [{ tipo: "io", todo: [{ id: 22, titolo: "Portare sul PC la checklist della ripartenza", chi: "io" }] },
   { tipo: "tu", todo: [{ id: 11, titolo: "Provare il clic", chi: "tu" }, { id: 12, titolo: "Altro", chi: "tu" }] }] };
 const lp = m.listaChecklist(null, vista);
 const sp = { 1: { spunta: true }, 2: { gesto: "scarta", nota: "superato" }, 3: { gesto: "chi" } };
@@ -11977,14 +11977,14 @@ def hz155(repo: Path, casa: Path) -> str | None:
     attesa = ["progetto", [["Tocca a te", [[1, 11, 11], [2, 12, 12]]], ["Ci pensa Claude", [[3, 22, 22]]]]]
     if d["progetto"] != attesa:
         return f"senza ripartenza la lista non sono i task del progetto per chi agisce, numerati e legati: {d['progetto']}"
-    if d["testoProgetto"] != "Lavora su #11 Provare il clic. Scartati: #12 Altro. A me: #22 Portare su Balthasar la checklist della. Note: #12 Altro: superato.":
+    if d["testoProgetto"] != "Lavora su #11 Provare il clic. Scartati: #12 Altro. A me: #22 Portare sul PC la checklist della. Note: #12 Altro: superato.":
         return f"il testo coi task del progetto non dice #ID, titolo corto e gesti: {d['testoProgetto']}"
     if d["gestiProgetto"] != [["scarta", "12", "--titolo-atteso=Altro", "--", "superato"],
-                              ["modifica", "22", "--titolo-atteso=Portare su Balthasar la checklist della ripartenza", "--chi", "tu"]]:
+                              ["modifica", "22", "--titolo-atteso=Portare sul PC la checklist della ripartenza", "--chi", "tu"]]:
         return f"i gesti della checklist non danno gli argv di arturo todo col titolo atteso: {d['gestiProgetto']}"
-    if d["ripartenza"] != ["ripartenza", [[4, "Portare su Balthasar la checklist della ripartenza"], [5, None]]]:
+    if d["ripartenza"] != ["ripartenza", [[4, "Portare sul PC la checklist della ripartenza"], [5, None]]]:
         return f"con la ripartenza la lista non tiene i suoi numeri o non lega le voci ai todo: {d['ripartenza']}"
-    if d["testoRipartenza"] != "Già fatto: 4. Rimandati: 5." or d["gestiRipartenza"] != [["fatto", "22", "--titolo-atteso=Portare su Balthasar la checklist della ripartenza"]]:
+    if d["testoRipartenza"] != "Già fatto: 4. Rimandati: 5." or d["gestiRipartenza"] != [["fatto", "22", "--titolo-atteso=Portare sul PC la checklist della ripartenza"]]:
         return f"i gesti sulla ripartenza (numeri nel testo, argv solo per le voci legate): {[d['testoRipartenza'], d['gestiRipartenza']]}"
     if d["vuota"] is not None or d["tetto"] != [1000, 1000, 400]:
         return f"lista vuota o tetto della checklist: {[d['vuota'], d['tetto']]}"

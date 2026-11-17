@@ -74,7 +74,10 @@ LEAD_DALLE, LEAD_ALLE = 8, 20  # ore in cui un lead può nascere
 LEAD_FINESTRA_H = 24           # al più un lead per task in questa finestra (#5876)
 ETICHETTA = "org.stellakamikaze.volta.capo"   # LaunchAgent, accanto a org.stellakamikaze.volta.mod
 OGNI_S = 3600
-# Le categorie umane di A20 come le scrive Chi su NocoDB, col tipo della carta di hooks/carta-sessione.py.
+# L'account di una copia di bozza che non lo dice: nessuno, salvo VOLTA_CAPO_ACCOUNT. Le copie di posta.py
+# lo scrivono sempre; senza account la copia non si legge.
+ACCOUNT = os.environ.get("VOLTA_CAPO_ACCOUNT") or ""
+# Le categorie umane di A20 come le scrive il campo Chi dei task, col tipo della carta di hooks/carta-sessione.py.
 TIPI = {"invio a terzi": "invio", "pagamento": "pagamento", "segreto": "segreto", "OTP/2FA": "otp",
         "consenso OAuth": "oauth", "gesto fisico": "gesto", "persone": "persone"}
 # I tipi di carta che solo la persona fa: il capo non li segna mai reversibili.
@@ -157,7 +160,7 @@ def leggi_todo(avvisi):
     base = argv_arturo() + ["todo"]
     try:
         # #5743: con un'altra rilettura in corso `--rileggi` esce 0 subito, senza rileggere, e il giro leggeva
-        # la copia di prima. Una rilettura vera dura secondi (NocoDB): una che finisce prima di RILETTURA_MIN_S
+        # la copia di prima. Una rilettura vera dura secondi (l'archivio dei task): una che finisce prima di RILETTURA_MIN_S
         # vuol dire lucchetto preso, e il giro aspetta e riprova finché la prende, al più RILETTURA_TENTATIVI volte.
         for tentativo in range(RILETTURA_TENTATIVI):
             inizio = time.monotonic()
@@ -306,20 +309,20 @@ def carta_bozza(c, viva, email, letto, ora):
             "domanda": taglia(c.get("subject") or "(senza oggetto)", 600), "esito": esito,
             "opzioni": list(GESTI_BOZZA), "raccomandazione": "Riscrivi" if vecchia else "Apri",
             "prove": [], "menu": False, "progetto": None, "quando": creato, "letto": letto,
-            "bozza": {"thread": c["threadId"], "account": c.get("account") or "gws-uf", "link": link,
+            "bozza": {"thread": c["threadId"], "account": c.get("account") or ACCOUNT, "link": link,
                       "oggetto": taglia(c.get("subject"), 200), "creato": str(c.get("creato") or "")[:16]}}
 
 
 def carte_bozze(avvisi, letto, ora):
     copie = copie_bozze()
     fuori, conti = [], {}
-    for account in sorted({c.get("account") or "gws-uf" for c in copie}):
+    for account in sorted({c.get("account") or ACCOUNT for c in copie} - {""}):
         try:
             conti[account] = gmail(account)
         except (OSError, ValueError, RuntimeError, subprocess.TimeoutExpired) as e:
             avvisi.append("bozze di %s non lette: %s" % (account, taglia(e, 140)))
     for c in copie:
-        g = conti.get(c.get("account") or "gws-uf")
+        g = conti.get(c.get("account") or ACCOUNT)
         if not g:
             continue
         viva = next((b for b in g.get("bozze") or [] if isinstance(b, dict)

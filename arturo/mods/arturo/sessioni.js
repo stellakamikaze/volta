@@ -347,7 +347,7 @@ export function senzaRisposte(lista, risposte, ora = Date.now()) {
   return (lista ?? []).filter((c) => {
     const q = Number(rr[c?.chiave]);
     // una carta UF (#5722) resta fuori finché il capo non la rilegge dopo la risposta: un giro all'ora,
-    // con i task riletti da NocoDB. Rimanda di una bozza mette l'istante a domani (RIMANDA_MS).
+    // con i task riletti dall'archivio. Rimanda di una bozza mette l'istante a domani (RIMANDA_MS).
     if (c?.origine === "uf" && q > 0) return Number(c?.letto) > q;
     return !(q > 0 && ora - q < RISPOSTA_MS && !(Number(c?.quando) > q));
   });
