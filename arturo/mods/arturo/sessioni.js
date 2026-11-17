@@ -1729,6 +1729,19 @@ export function testoChecklist(lista, scelte = {}, generale = "") {
 // Un /inizio nuovo scrive un quando nuovo: la checklist torna.
 export const checklistMandata = (s, mandate) => Boolean(s?.ripartenza && mandate?.[s.sessionId] === s.ripartenza.quando);
 
+// La prova senza mouse della checklist sovrapposta (17/11/2026): `passi` sono i gesti di una persona, in ordine,
+// ognuno { id | n, fai: "spunta" | "gesto" | "nota", gesto?, testo? }; con `manda` alla fine preme Manda. La parte
+// li esegue nel suo timer, con lo stesso codice dei clic (checklist.js provaChecklist).
+export const comandoProvaChecklist = (passi, manda = true) => `arturo.checklist-prova-${codifica(JSON.stringify({ passi, manda }))}`;
+export function leggiProvaChecklist(hex) {
+  try {
+    const d = JSON.parse(decodifica(hex));
+    const passi = (Array.isArray(d?.passi) ? d.passi : []).filter((p) => p && ["spunta", "gesto", "nota"].includes(p.fai)
+      && (Number.isInteger(p.id) || Number.isInteger(p.n)) && (p.fai !== "gesto" || GESTI_CHECKLIST.some((g) => g[0] === p.gesto))).slice(0, 60);
+    return { passi, manda: d?.manda === true };
+  } catch { return null; }
+}
+
 // Il comando che apre la checklist: senza chiave quella della sessione davanti, con la chiave (dalla Coda)
 // quella della sessione macchina:id.
 export const comandoChecklist = (k = null) => (k ? `arturo.checklist-${k}` : "arturo.checklist");

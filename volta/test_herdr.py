@@ -688,7 +688,8 @@ HZ155 la checklist (con node): testoChecklist dà "Lavora su 2 5. Note: 7: …" 
      vanno nel testo (coi task del progetto come "#ID titolo corto" fermo a una parola intera) e
      gestiChecklist ne dà gli argv di arturo todo col titolo atteso; il tetto della checklist è 1000.
      riportaScelte tiene le scelte per ID del task quando la lista si rifà (un task nuovo cambia i numeri),
-     e non tiene niente con un'altra sessione, fonte o ripartenza.
+     e non tiene niente con un'altra sessione, fonte o ripartenza. comandoProvaChecklist (la prova senza mouse)
+     fa il giro con instrada e leggiProvaChecklist, che scarta passi e gesti sconosciuti.
 HZ156 la checklist è collegata: ⌘⇧S e Ctrl+Shift+S liberi da Herdr, arturo.checklist in TASTI_NUOVI, le parti
      checklist (dialogo) e ripartenza (blocco sovrapposto alla sessione, in basso a destra nel layout) nei PARTI
      di main.js, la barra chiama volta.checklist, volta.js apre il dialogo e pubblica conteggio ed elenco della
@@ -9423,7 +9424,7 @@ def hz99(repo: Path, casa: Path) -> str | None:
     if win.get("ctrl-shift-a") != "arturo.apri":
         return f"su Windows Ctrl+Shift+A non apre Cerca: {win}"
     mod = vc / "mods/arturo"
-    if "import { rigaMod, decodifica } from \"./sessioni.js\";" not in (mod / "barra.js").read_text(encoding="utf-8"):
+    if not re.search(r'import \{[^}]*\bdecodifica\b[^}]*\} from "\./sessioni\.js";', (mod / "barra.js").read_text(encoding="utf-8")):
         return "barra.js non decodifica il testo di Nuova richiesta"
     cj = (mod / "comuni.js").read_text(encoding="utf-8")
     if '{ apri: "⌘K", giro: "⌘↓ ⌘↑",' not in cj or 'giro: "Ctrl+↓ Ctrl+↑",' not in cj:
@@ -11898,6 +11899,11 @@ console.log(JSON.stringify({
   testoRipartenza: m.testoChecklist(lr, { 4: { gesto: "fatto" }, 5: { gesto: "rimanda" } }),
   gestiRipartenza: a.gestiChecklist(lr, { 4: { gesto: "fatto" }, 5: { gesto: "rimanda" } }).map((g) => g.argv),
   vuota: m.listaChecklist(null, { gruppi: [] }),
+  prova: (() => {
+    const c = instrada(m.comandoProvaChecklist([{ id: 5, fai: "gesto", gesto: "fatto" }, { n: 2, fai: "spunta" }, { id: 6, fai: "gesto", gesto: "vola" },
+      { fai: "spunta" }, { id: 7, fai: "boh" }]).replace(/^arturo\./, ""));
+    return [c.verbo, m.leggiProvaChecklist(c.arg), m.leggiProvaChecklist("zz")];
+  })(),
   riporta: (() => {
     const prima = { ...lp, sessione: "s1", quando: null };
     const vista2 = { gruppi: [{ tipo: "tu", todo: [{ id: 99, titolo: "Nuovo", chi: "tu" }, ...vista.gruppi[1].todo] }, vista.gruppi[0]] };
@@ -11959,6 +11965,8 @@ def hz155(repo: Path, casa: Path) -> str | None:
         return f"i gesti sulla ripartenza (numeri nel testo, argv solo per le voci legate): {[d['testoRipartenza'], d['gestiRipartenza']]}"
     if d["vuota"] is not None or d["tetto"] != [1000, 1000, 400]:
         return f"lista vuota o tetto della checklist: {[d['vuota'], d['tetto']]}"
+    if d["prova"] != ["checklist-prova", {"passi": [{"id": 5, "fai": "gesto", "gesto": "fatto"}, {"n": 2, "fai": "spunta"}], "manda": True}, None]:
+        return f"il comando di prova della checklist non fa il giro o tiene passi sbagliati: {d['prova']}"
     if d["riporta"] != [{"2": {"spunta": True}, "3": {"gesto": "scarta", "nota": "x"}}, {}, {}]:
         return f"le scelte non seguono l'ID del task quando la lista si rifà, o restano su un'altra sessione o fonte: {d['riporta']}"
     return None
@@ -11985,7 +11993,8 @@ def hz156(repo: Path, casa: Path) -> str | None:
         return f"il blocco main del layout non ha la checklist sovrapposta in basso a destra: {sopra}"
     pezzi = {
         "main.js": ('import { Checklist } from "./checklist.js";', "checklist: Checklist, ripartenza: Checklist,"),
-        "barra.js": ('else if (c === "checklist") this.volta.checklist(arg);',),
+        "barra.js": ('else if (c === "checklist") this.volta.checklist(arg);',
+                     'else if (c === "checklist-prova") { const p = leggiProvaChecklist(arg); if (p) setShared("arturo.checklist.prova", { ...p, quando: Date.now() }); }'),
         "volta.js": ("apriChecklist({ chiave: chiave(s), sessionId: s.sessionId,",
                      "if (!vociRipartenza(s.ripartenza).length && !s.progetto) return notify(",
                      'checklist: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? vociRipartenza(s.ripartenza).length : 0',
@@ -11996,7 +12005,8 @@ def hz156(repo: Path, casa: Path) -> str | None:
                          'return this.lista?.fonte === "ripartenza";', 'if (ripartenza) segna("mandate", s.sessionId, ripartenza);',
                          'props: { parte: "checklist", sessione: s }, kind: "dialog"',
                          # il cx del gesto che manda, mai uno tenuto da render(): con quello restava su "Mando…"
-                         ".on_click((_e, cx) => this.manda(cx))", '(_e, cx) => this.manda(cx));', "cx.spawn(async (cx) => {\n      const errori = [];"),
+                         ".on_click((_e, cx) => this.manda(cx))", '(_e, cx) => this.manda(cx));', "cx.spawn(async (cx) => {\n      const errori = [];",
+                         "if (k === this.chi) { if (s) this.s = s; this.provaChecklist(cx); return; }", "if (p.manda) this.manda(cx);"),
         "testata.js": ('run("arturo.checklist")',),
         "coda.js": ("run(comandoChecklist(c.chiave))",),
     }
@@ -12227,6 +12237,7 @@ VELENI = [
     ('HZ155', 'shared/volta/mods/arturo/azioni.js', '    if (g === "fatto") out.push({ n: v.n, ...fatto(t) });', '    if (false) out.push({ n: v.n, ...fatto(t) });'),
     ('HZ155', 'shared/volta/mods/arturo/sessioni.js', 'const rif = (v) => (l.fonte === "progetto" && Number.isInteger(v.id) ?', 'const rif = (v) => (false ?'),
     ('HZ155', 'shared/volta/mods/arturo/sessioni.js', 'export const TESTO_CHECKLIST_MAX = 1000;', 'export const TESTO_CHECKLIST_MAX = 400;'),
+    ('HZ155', 'shared/volta/mods/arturo/sessioni.js', ' && (p.fai !== "gesto" || GESTI_CHECKLIST.some((g) => g[0] === p.gesto))).slice(0, 60);', ').slice(0, 60);'),
     ('HZ155', 'shared/volta/mods/arturo/sessioni.js', '  const chi = (v) => (Number.isInteger(v.id) ? `#${v.id}` : `n${v.n}`);', '  const chi = (v) => `n${v.n}`;'),
     ('HZ155', 'shared/volta/mods/arturo/sessioni.js', 'prima.fonte !== dopo.fonte || prima.sessione !== dopo.sessione ||', 'prima.fonte !== dopo.fonte ||'),
     ('HZ156', 'shared/volta/mods/arturo/checklist.js', 'return this.lista?.fonte === "ripartenza";', 'return false;'),

@@ -10,6 +10,8 @@
 # VS02 tag nuovo senza conflitto: exit 0, volta su v0.2.0 su GitHub finto, latest.json col sha giusto
 # VS03 seconda corsa: ALLINEATA, exit 0
 # VS04 --solo-build: exit 0, niente push né pubblicazione
+# VS06 ramo volta-v0.3.0-da-<commit> con un commit che non sta in volta: ignorato, CONFLITTO
+# VS05 ramo risolto valido: volta diventa il ramo risolto più i commit arrivati dopo, pubblicata 0.3.0
 set -uo pipefail
 
 qui=$(cd "$(dirname "$0")" && pwd)
@@ -22,7 +24,7 @@ if [[ ${1:-} == --avvelena ]]; then
 fi
 
 rossi=0
-CASI=(VS01 VS02 VS03 VS04)
+CASI=(VS01 VS02 VS03 VS04 VS05 VS06)
 ok() { echo "$1 VERDE"; }
 ko() { echo "$1 ROSSO: $2"; rossi=$((rossi + 1)); }
 g() { git -c user.name=banco -c user.email=banco@example.invalid "$@"; }
@@ -69,8 +71,8 @@ mkdir -p "$t/mods/arturo"
 echo '{}' > "$t/mods/arturo/mod.json" && echo 'export default class {}' > "$t/mods/arturo/main.js"
 
 export HOME="$t/casa" VOLTA_REPO="$t/fork" VOLTA_CANALE="$t/canale" VOLTA_MODS="$t/mods"
-export VOLTA_RELEASES_URL="https://canale.invalid/volta" VOLTA_FIRMA=adhoc
-mkdir -p "$HOME"
+export VOLTA_RELEASES_URL="https://canale.invalid/volta" VOLTA_FIRMA=adhoc TMPDIR="$t/tmp"
+mkdir -p "$HOME" "$TMPDIR"
 corri() { bash "$script" "$@" > "$t/out" 2>&1; echo $? > "$t/rc"; }
 
 # VS01: solo v0.3.0 è nuovo e va in conflitto.
@@ -124,6 +126,37 @@ if [[ $(cat "$t/rc") != 0 ]]; then ko VS04 "exit $(cat "$t/rc"): $(tail -1 "$t/o
 elif [[ -e $t/canale/app/latest.json ]]; then ko VS04 "ha pubblicato"
 elif [[ $(git -C "$t/origin.git" rev-parse volta) != "$prima" ]]; then ko VS04 "ha spinto"
 else ok VS04; fi
+
+# VS06 e VS05: v0.3.0 torna e va in conflitto con la patch; il conflitto si risolve a mano in un clone.
+git -C "$t/up" tag v0.3.0 tre
+da=$(git -C "$t/origin.git" rev-parse volta)
+git clone -q "$t/origin.git" "$t/mano" && cd "$t/mano"
+g fetch -q "$t/up" --tags
+g checkout -q -b risolto v0.3.0
+echo "nome = Volta Celeste" > nome.txt && g commit -qam "volta: nome"
+estraneo=$(git -C "$t/up" rev-parse tre)
+g push -q origin "risolto:refs/heads/volta-v0.3.0-da-$estraneo"
+corri
+if [[ $(cat "$t/rc") != 2 ]]; then ko VS06 "exit $(cat "$t/rc"), atteso 2: $(tail -1 "$t/out")"
+elif ! grep -q "ramo origin/volta-v0.3.0-da-$estraneo ignorato" "$t/out"; then ko VS06 "manca la riga del ramo ignorato"
+elif [[ $(git -C "$t/origin.git" rev-parse volta) != "$da" ]]; then ko VS06 "ramo volta spostato"
+else ok VS06; fi
+
+# un commit arrivato su volta dopo la risoluzione, poi il ramo risolto valido
+g checkout -q -b dopo origin/volta
+echo "arrivato dopo" > dopo.txt && g add dopo.txt && g commit -qm "volta: dopo"
+g push -q origin dopo:volta
+g push -q origin "risolto:refs/heads/volta-v0.3.0-da-$da"
+cd "$t"
+corri
+rc=$(cat "$t/rc")
+app="0.3.0.$(git -C "$t/origin.git" rev-list --count volta 2>/dev/null)"
+if [[ $rc != 0 ]]; then ko VS05 "exit $rc: $(tail -1 "$t/out")"
+elif [[ $(git -C "$t/origin.git" rev-parse volta~1) != "$(git -C "$t/mano" rev-parse risolto)" ]]; then ko VS05 "origin/volta non è il ramo risolto più il commit arrivato dopo"
+elif [[ $(git -C "$t/origin.git" show volta:dopo.txt 2>/dev/null) != "arrivato dopo" ]]; then ko VS05 "commit arrivato dopo perso"
+elif ! grep -q '"version": "'"$app"'"' "$t/canale/app/latest.json" 2>/dev/null; then ko VS05 "latest.json non dice $app"
+elif [[ -n $(ls "$TMPDIR") ]]; then ko VS05 "copia dello script rimasta in TMPDIR: $(ls "$TMPDIR")"
+else ok VS05; fi
 
 echo "BANCO VOLTA-SYNC: $(( ${#CASI[@]} - rossi ))/${#CASI[@]} verdi"
 [[ $rossi == 0 ]]

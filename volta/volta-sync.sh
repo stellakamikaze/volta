@@ -9,9 +9,21 @@
 #
 # Esito: l'ultima riga dice VOLTA SYNC OK, ALLINEATA, CONFLITTO o ERRORE. Exit 0 = ok o allineata,
 # 2 = conflitto di rebase (la versione pubblicata resta quella di prima), 1 = errore.
+# Conflitto risolto a mano: si pubblica su GitHub il ramo volta-<tag>-da-<commit>, cioè le patch di
+# Volta già portate su <tag> a partire da <commit> di volta. Alla corsa dopo lo script prende quel ramo
+# e ci riapplica sopra i commit arrivati su volta dopo <commit> (17/11/2026, tag v0.1.16).
 # Variabili: VOLTA_REPO, VOLTA_CANALE (cartella servita), VOLTA_RELEASES_URL (indirizzo del canale),
 # VOLTA_MODS (clone del ramo herdr di Arturo coi mod), VOLTA_FIRMA (locale|adhoc), ZIG.
 set -euo pipefail
+
+# Lo script sta nel repository che fa avanzare con git: bash lo legge a pezzi, e un checkout che lo
+# cambia a metà corsa gli farebbe eseguire righe sbagliate. Gira quindi da una copia.
+if [[ -z ${VOLTA_SYNC_COPIA:-} ]]; then
+  copia=$(mktemp "${TMPDIR:-/tmp}/volta-sync.XXXXXX")
+  cp "$0" "$copia"
+  VOLTA_SYNC_COPIA=$copia exec /bin/bash "$copia" "$@"
+fi
+trap 'rm -f "$VOLTA_SYNC_COPIA"' EXIT
 
 repo=${VOLTA_REPO:-$HOME/src/volta-celeste}
 canale=${VOLTA_CANALE:-$HOME/volta-canale}
@@ -54,7 +66,28 @@ fi
 
 prima=$(git rev-parse volta)
 git checkout -q -B volta-nuova volta
+# Un ramo volta-<tag>-da-<commit> vale solo se <commit> sta nella storia di volta e il ramo parte dal tag.
+risolto=""
 if [[ $base != "$nuovo" ]]; then
+  for ramo in $(git for-each-ref --format='%(refname:short)' "refs/remotes/origin/volta-$nuovo-da-*"); do
+    da=${ramo##*-da-}
+    if git merge-base --is-ancestor "$da" volta 2>/dev/null && git merge-base --is-ancestor "$nuovo" "$ramo"; then
+      risolto=$ramo
+    else
+      say "ramo $ramo ignorato: non parte da $nuovo o da un commit di volta"
+    fi
+  done
+fi
+if [[ -n $risolto ]]; then
+  da=${risolto##*-da-}
+  say "uso il ramo risolto $risolto, più $(git rev-list --count "$da..volta") commit di volta arrivati dopo"
+  if ! git rebase -q --onto "$risolto" "$da" volta-nuova; then
+    git rebase --abort || true
+    git checkout -q volta
+    git branch -D volta-nuova >/dev/null
+    fine "CONFLITTO: i commit nuovi di volta non si applicano su $risolto; resta pubblicata ${pubblicata:-nessuna}" 2
+  fi
+elif [[ $base != "$nuovo" ]]; then
   if ! git rebase -q --onto "$nuovo" "$base" volta-nuova; then
     git rebase --abort || true
     git checkout -q volta
@@ -63,7 +96,7 @@ if [[ $base != "$nuovo" ]]; then
     if [[ ! -e $segno ]]; then
       mkdir -p "$canale" && touch "$segno"
       python3 "$HOME/.claude/pm/tasks/tasks.py" add volta med \
-        "Risolvere il conflitto delle patch di Volta sul tag $nuovo di Herdr" >/dev/null 2>&1 \
+        "Risolvere il conflitto delle patch di Volta sul tag $nuovo di Herdr (poi ramo volta-$nuovo-da-<commit>)" >/dev/null 2>&1 \
         || say "task non creato: NocoDB non risponde da qui"
     fi
     fine "CONFLITTO: le patch non si applicano su $nuovo; resta pubblicata ${pubblicata:-nessuna}" 2
