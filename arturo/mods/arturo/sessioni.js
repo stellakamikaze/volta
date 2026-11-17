@@ -1673,6 +1673,20 @@ export function listaChecklist(ripartenza, vista) {
   return filoni.length ? { fonte: "progetto", partenza: null, filoni } : null;
 }
 
+// Le scelte che restano quando la lista si rifà: un task nuovo nel progetto, uno chiuso altrove, una rilettura
+// che cambia l'ordine. `vecchie`: { [n]: { spunta, gesto, nota, aperta } } sulla lista di prima. Una voce si
+// riconosce dall'ID del task, o dal numero se non ne ha; con un'altra sessione, un'altra fonte o un'altra
+// ripartenza non resta niente. Torna le scelte sui numeri della lista nuova.
+export function riportaScelte(prima, dopo, vecchie = {}) {
+  const out = {};
+  if (!prima || !dopo || prima.fonte !== dopo.fonte || prima.sessione !== dopo.sessione || prima.quando !== dopo.quando) return out;
+  const chi = (v) => (Number.isInteger(v.id) ? `#${v.id}` : `n${v.n}`);
+  const per = new Map();
+  for (const v of (prima.filoni ?? []).flatMap((f) => f?.voci ?? [])) if (vecchie?.[v.n]) per.set(chi(v), vecchie[v.n]);
+  for (const v of (dopo.filoni ?? []).flatMap((f) => f?.voci ?? [])) if (per.has(chi(v))) out[v.n] = per.get(chi(v));
+  return out;
+}
+
 // I gesti di una riga, oltre alla casella "lavoraci adesso": l'etichetta e la parola nel testo per la sessione.
 // "chi" passa il task a Claude, o alla persona se è già di Claude.
 export const GESTI_CHECKLIST = [["fatto", "Già fatto", "Già fatto"], ["scarta", "Scarta", "Scartati"], ["rimanda", "Rimanda", "Rimandati"], ["chi", "A Claude", "A Claude"]];

@@ -24,7 +24,7 @@ import { theme, props, closeOverlay, openOverlay, run, shared, setShared, notify
 import { ICONA } from "./comuni.js";
 import { todo } from "./dati.js";
 import { gestiChecklist } from "./azioni.js";
-import { listaChecklist, testoChecklist, comandoRisposta, nomeProgetto, etichettaGesto, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
+import { listaChecklist, riportaScelte, testoChecklist, comandoRisposta, nomeProgetto, etichettaGesto, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE } from "./misure.js";
 
 // La casella è un bersaglio da cliccare, come quella dei todo (todo.js, DESIGN.md: 18 px, raggio 5).
@@ -94,25 +94,39 @@ export class Checklist {
   }
 
   // Le scelte di una lista: casella, gesto e nota per riga, e la nota in fondo.
+  // Se la lista si rifà sulla stessa sessione e fonte (un task nuovo, una rilettura), scelte, note aperte, gruppi
+  // chiusi e nota in fondo restano (riportaScelte). Dopo "Manda" (this.azzera) ripartono da zero.
   prepara(s, l) {
+    const id = (x, y) => ({ ...y, sessione: x?.sessionId, quando: x?.ripartenza?.quando ?? null });
+    const vecchie = {};
+    for (const v of (this.lista?.filoni ?? []).flatMap((f) => f.voci)) {
+      const x = this.scelte?.[v.n];
+      const nota = this.campi[v.n]?.value() ?? "";
+      if (x?.spunta || x?.gesto || nota || this.aperte?.has(v.n)) vecchie[v.n] = { ...x, nota, aperta: this.aperte?.has(v.n) };
+    }
+    const resta = this.azzera ? {} : riportaScelte(this.lista && id(this.s, this.lista), id(s, l), vecchie);
+    const stessa = !this.azzera && this.lista && this.s?.sessionId === s.sessionId && this.lista.fonte === l.fonte;
+    this.azzera = false;
     this.s = s;
     this.lista = l;
     this.chi = chiaveLista(s, l);
     this.scelte = {};
     this.aperte = new Set();
     // coi task del progetto i gruppi di Claude e dei fermi partono chiusi, come nel pannello Da fare
-    this.chiusi = new Set(l.fonte === "progetto" ? ["Ci pensa Claude", "Fermi"] : []);
+    if (!stessa) this.chiusi = new Set(l.fonte === "progetto" ? ["Ci pensa Claude", "Fermi"] : []);
     this.esci = false;
-    this.generale.set_value("");
+    if (!stessa) this.generale.set_value("");
     for (const v of l.filoni.flatMap((f) => f.voci)) {
-      this.scelte[v.n] = { spunta: false, gesto: null };
+      const p = resta[v.n];
+      this.scelte[v.n] = { spunta: Boolean(p?.spunta), gesto: p?.gesto ?? null };
+      if (p?.aperta) this.aperte.add(v.n);
       if (!this.campi[v.n]) {
         const x = InputState.new({ placeholder: "Nota per questa riga" });
         x.on("change", (_e, cx) => { this.esci = false; cx.notify(); });
         x.on("submit", (_e, cx) => this.manda(cx));
         this.campi[v.n] = x;
       }
-      this.campi[v.n].set_value("");
+      this.campi[v.n].set_value(p?.nota ?? "");
     }
   }
 
@@ -168,7 +182,8 @@ export class Checklist {
         notify({ title: "La checklist non è partita", body: String(e?.message ?? e).slice(0, 200), level: "warning" });
       } finally {
         this.mando = false;
-        this.chi = null;   // la lista si rifà al giro dopo, coi task riletti
+        this.chi = null;   // la lista si rifà al giro dopo, coi task riletti, e le scelte ripartono da zero
+        this.azzera = true;
         cx.notify();
       }
       this.chiudi();
