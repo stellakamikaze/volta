@@ -71,6 +71,7 @@ MAX_GIUDIZIO = 50              # carte al modello per giro (prima le sessioni): 
 REPORT_ORA = 20                # la domenica il report si scrive dal giro delle 20 in poi
 LEAD_MAX = 3                   # lead vivi insieme, al più (step 7)
 LEAD_DALLE, LEAD_ALLE = 8, 20  # ore in cui un lead può nascere
+LEAD_FINESTRA_H = 24           # al più un lead per task in questa finestra (#5876)
 ETICHETTA = "org.stellakamikaze.volta.capo"   # LaunchAgent, accanto a org.stellakamikaze.volta.mod
 OGNI_S = 3600
 # Le categorie umane di A20 come le scrive Chi su NocoDB, col tipo della carta di hooks/carta-sessione.py.
@@ -657,6 +658,13 @@ def scrivi_report(righe, m, ora, avvisi):
 # sessione in background che parte da /inizio <progetto> sul task. La rotazione la porta avanti; le domande
 # arrivano come carte nella Coda. Interruttore: la voce "lead": true di arturo.json (spento senza). Tetti: al
 # più LEAD_MAX lead vivi insieme, solo dalle LEAD_DALLE alle LEAD_ALLE. I lead nati stanno in capo-lead.json.
+#
+# #5876 (prima /revisione, 17/11/2026; assorbe #5788): il #5748 di stellakamikaze rinasceva ogni ora, perché un
+# lead fermo ad aspettare Federico lasciava il posto libero; e contaspiccioli, messo in pausa da Federico alle
+# 12:46 del 16/11, ha avuto un lead alle 12:49. Adesso il lead non nasce su un progetto fermo (parola "fermo",
+# la pausa di stati.json), su un task fermo o che aspetta un altro task, né su un task che ha già avuto un lead
+# nelle ultime LEAD_FINESTRA_H ore: la chiave è "task:<id>", nella storia di capo-lead.json. Un lucchetto sul
+# file tiene fuori un secondo giro partito insieme (RunAtLoad più un giro a mano).
 
 def lead_acceso():
     v = os.environ.get("VOLTA_CAPO_LEAD")
@@ -669,10 +677,21 @@ def chiave_progetto(x):
     return str(x or "").strip().lower()
 
 
+def chiave_lead(t):
+    """La chiave di deduplicazione di un lead: il task, non il progetto (#5876)."""
+    return "task:%d" % t["id"]
+
+
+def lead_possibile(t):
+    """Un task su cui un lead può partire: né più avanti, né fermo, né in attesa di un altro task (#5876)."""
+    return (isinstance(t, dict) and isinstance(t.get("id"), int) and t.get("quando") != "più avanti"
+            and t.get("stato") != "fermo" and not t.get("attende"))
+
+
 def candidati_lead(vista, elenco):
     """I progetti dove un lead serve, nell'ordine: a rischio prima, poi scadenza più vicina, poi priorità."""
     io = {t["id"]: t for g in (vista or {}).get("gruppi") or [] if isinstance(g, dict) and g.get("tipo") == "io"
-          for t in g.get("todo") or [] if isinstance(t, dict) and t.get("quando") != "più avanti" and isinstance(t.get("id"), int)}
+          for t in g.get("todo") or [] if lead_possibile(t)}
     accesi = {chiave_progetto(s.get("progetto")) for s in (elenco or {}).get("sessioni") or []
               if isinstance(s, dict) and s.get("progetto") and not s.get("chiusa")}
     fuori = []
@@ -683,6 +702,8 @@ def candidati_lead(vista, elenco):
         # solo i progetti con lo slug: un nome con gli spazi ("Gara Fondazione Torino Musei") non è una cartella
         slug = p.get("slug") if isinstance(p.get("slug"), str) and re.fullmatch(r"[0-9a-z][0-9a-z._-]*", p.get("slug") or "") else None
         if not t or not slug or {chiave_progetto(slug), chiave_progetto(p.get("nome"))} & accesi:
+            continue
+        if p.get("parola") == "fermo":  # progetto in pausa o fermo (#5788): nessun lead
             continue
         g = t.get("giorni")
         fuori.append(((0 if p.get("parola") == "a rischio" else 1, g if isinstance(g, int) else 999,
@@ -712,36 +733,81 @@ def nasci_lead(slug, prompt):
         return {"errore": taglia(e, 160)}
 
 
+def leggi_lead(f):
+    """capo-lead.json come (vivi per slug, storia per chiave del task). Il file di prima del #5876 era solo
+    {slug: lead}: quei lead diventano vivi e la loro nascita entra nella storia."""
+    d = leggi_json(f, {}) or {}
+    d = d if isinstance(d, dict) else {}
+    if "vivi" in d or "storia" in d:
+        vivi, storia = d.get("vivi"), d.get("storia")
+    else:
+        vivi, storia = d, {}
+    vivi = {k: v for k, v in (vivi if isinstance(vivi, dict) else {}).items() if isinstance(v, dict)}
+    storia = {k: v for k, v in (storia if isinstance(storia, dict) else {}).items() if isinstance(v, int)}
+    for v in vivi.values():
+        if isinstance(v.get("task"), int) and isinstance(v.get("nato"), int):
+            k = "task:%d" % v["task"]
+            storia[k] = max(storia.get(k, 0), v["nato"])
+    return vivi, storia
+
+
+def lucchetto(f):
+    """Il lucchetto del giro dei lead (un file accanto a capo-lead.json), o None se un altro giro lo tiene.
+    Senza fcntl (Windows, dove il capo non gira) rende un file aperto senza lucchetto."""
+    os.makedirs(os.path.dirname(f) or ".", exist_ok=True)
+    fh = open(f, "a", encoding="utf-8")
+    try:
+        import fcntl  # noqa: PLC0415
+    except ImportError:
+        return fh
+    try:
+        fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        fh.close()
+        return None
+    return fh
+
+
 def lead(vista, elenco, avvisi, ora):
     """Fa nascere i lead che mancano. Rende gli slug nati in questo giro."""
     if not lead_acceso() or vista is None:
         return []
     f = os.path.join(cache(), "capo-lead.json")
-    nati = leggi_json(f, {}) or {}
-    nati = nati if isinstance(nati, dict) else {}
-    vive = {s.get("id") for s in (elenco or {}).get("sessioni") or []
-            if isinstance(s, dict) and s.get("questa") and not s.get("chiusa") and s.get("stato") != "errore"}
-    # un lead resta finché la sua sessione è viva; uno appena nato vale vivo per un giro anche se la sonda non lo vede
-    nati = {k: v for k, v in nati.items() if isinstance(v, dict) and (v.get("id") in vive or ora - (v.get("nato") or 0) < 3600 * 1000)}
-    ore = datetime.fromtimestamp(ora / 1000).hour
-    fatti = []
-    if LEAD_DALLE <= ore < LEAD_ALLE:
-        for slug, t in candidati_lead(vista, elenco):
-            if len(nati) >= LEAD_MAX:
-                break
-            if slug in nati:
-                continue
-            r = nasci_lead(slug, prompt_lead(slug, t))
-            if r.get("errore") or not r.get("id"):
-                avvisi.append("il lead di %s non nasce: %s" % (slug, taglia(r.get("errore") or "nessun id", 140)))
-                break
-            nati[slug] = {"id": r["id"], "sessionId": r.get("sessionId"), "task": t["id"], "nato": ora}
-            fatti.append(slug)
+    chiuso = lucchetto(f + ".lock")
+    if chiuso is None:
+        avvisi.append("un altro giro sta facendo nascere i lead: questo giro non ne fa nascere")
+        return []
     try:
-        scrivi_json(f, nati)
-    except OSError as e:
-        avvisi.append("i lead nati non si scrivono: %s" % taglia(e, 120))
-    return fatti
+        vivi, storia = leggi_lead(f)
+        sessioni = (elenco or {}).get("sessioni") or []
+        vive = {s.get("id") for s in sessioni
+                if isinstance(s, dict) and s.get("questa") and not s.get("chiusa") and s.get("stato") != "errore"}
+        # un lead resta finché la sua sessione è viva; uno appena nato vale vivo per un giro anche se la sonda non lo vede
+        vivi = {k: v for k, v in vivi.items() if v.get("id") in vive or ora - (v.get("nato") or 0) < 3600 * 1000}
+        # la storia tiene un task per LEAD_FINESTRA_H ore dalla nascita del suo ultimo lead (#5876)
+        storia = {k: v for k, v in storia.items() if ora - v < LEAD_FINESTRA_H * 3600 * 1000}
+        ore = datetime.fromtimestamp(ora / 1000).hour
+        fatti = []
+        if LEAD_DALLE <= ore < LEAD_ALLE:
+            for slug, t in candidati_lead(vista, elenco):
+                if len(vivi) >= LEAD_MAX:
+                    break
+                if slug in vivi or chiave_lead(t) in storia:
+                    continue
+                r = nasci_lead(slug, prompt_lead(slug, t))
+                if r.get("errore") or not r.get("id"):
+                    avvisi.append("il lead di %s non nasce: %s" % (slug, taglia(r.get("errore") or "nessun id", 140)))
+                    break
+                vivi[slug] = {"id": r["id"], "sessionId": r.get("sessionId"), "task": t["id"], "nato": ora}
+                storia[chiave_lead(t)] = ora
+                fatti.append(slug)
+        try:
+            scrivi_json(f, {"vivi": vivi, "storia": storia})
+        except OSError as e:
+            avvisi.append("i lead nati non si scrivono: %s" % taglia(e, 120))
+        return fatti
+    finally:
+        chiuso.close()
 
 
 # --- i verbi --------------------------------------------------------------------------------------
