@@ -1888,3 +1888,64 @@ export function leggiProvaChecklist(hex) {
 // Il comando che apre la checklist: senza chiave quella della sessione davanti, con la chiave (dalla Coda)
 // quella della sessione macchina:id.
 export const comandoChecklist = (k = null) => (k ? `arturo.checklist-${k}` : "arturo.checklist");
+
+// I tetti di tempo di Volta, in secondi: una tabella sola per il mod JS e per gli script Python (#5581,
+// 17/11/2026). Sta qui perché sessioni.js lo caricano tutti, banchi compresi. volta_sonda.py legge
+// l'oggetto TETTI di questo file come JSON: fra le due graffe di TETTI
+// solo JSON, chiavi fra virgolette e niente commenti.
+//
+// `comandi`: quanto Volta aspetta un comando Python (exec di Herdr). Allo scadere Herdr uccide solo il
+// figlio diretto (src/mods.rs): hc, ssh e claude lanciati da Python restavano orfani e si accumulavano.
+// Per questo Volta passa a ogni comando `--entro`, il tetto meno `margine`: Python si ferma prima e
+// chiude da sé i suoi figli.
+// `fasi`: i tetti dentro Python. Le somme stanno sotto i comandi (il banco HZ42 tiene i conti):
+// nasci aspetta macchine + servizio + nascita, Riavvia servizio + azione, gli altri gesti azione.
+// `dorme` e `riprova`: una macchina che non ha risposto all'ultima lettura si legge col tetto corto
+// `dorme` (il giro non aspetta 40 s un Mac che dorme), e col tetto pieno solo ogni `riprova` secondi.
+export const TETTI = {
+  "margine": 5,
+  "fasi": {
+    "macchine": 15,
+    "servizio": 120,
+    "nascita": 180,
+    "azione": 60,
+    "lettura": 45,
+    "margine_lettura": 3,
+    "chiamata_note": 25,
+    "giro_note": 50,
+    "giro_davanti": 40,
+    "remoto": 40,
+    "pacco": 300,
+    "dorme": 2,
+    "riprova": 600
+  },
+  "comandi": {
+    "volta": 60,
+    "note": 60,
+    "davanti": 60,
+    "prova": 60,
+    "capo": 60,
+    "apri": 150,
+    "apri_riavvia": 210,
+    "azione": 90,
+    "respawn": 210,
+    "cambia": 90,
+    "ripresa": 90,
+    "nasci": 360,
+    "sposta": 60,
+    "congeda": 400,
+    "rispondi": 400,
+    "inizia": 400
+  }
+};
+
+// Il tetto di un comando in millisecondi, per exec.
+export function tettoDi(nome) {
+  return TETTI.comandi[nome] * 1000;
+}
+
+// Gli argomenti `--entro` per lo script: il tetto del comando meno il margine, in secondi. Vanno subito
+// dopo il percorso dello script, prima del sottocomando.
+export function entroDi(nome) {
+  return ["--entro", String(TETTI.comandi[nome] - TETTI.margine)];
+}
