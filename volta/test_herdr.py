@@ -8177,9 +8177,10 @@ def hz82(repo: Path, casa: Path) -> str | None:
         return f"volta_mod.py: l'elenco dei mod tolti è {d['elenco']}"
     dopo = leggi(app2 / "keys.json")
     attesi2 = dict(miei, **{fonte[i][0]: fonte[i][1] for i in range(3)})
-    # i due tasti del giro fra le sessioni (HZ86) entrano perché in questo keys.json sono liberi
+    # i due tasti del giro fra le sessioni (HZ86) e quello della checklist (HZ156) entrano perché in questo
+    # keys.json sono liberi; un tasto preso dalla persona resta suo
     giro = {k: v for k, v in leggi(vc / ("keys.json" if sys.platform == "darwin" else "keys-ctrl.json")).get("global", {}).items()
-            if v.startswith("arturo.volta-giro-") or v == "arturo.volta-chiudi"}
+            if (v.startswith("arturo.volta-giro-") or v in ("arturo.volta-chiudi", "arturo.checklist")) and k not in miei}
     attesi2.update(giro)
     # i tasti di serie di Herdr che questo keys.json non ha entrano, sotto quelli già presenti (#5369)
     serie = leggi(vc / ("keys-herdr-macos.json" if sys.platform == "darwin" else "keys-herdr.json"))
@@ -12091,7 +12092,7 @@ VELENI = [
     ('HZ132', 'shared/volta/mods/arturo/sessioni.js', 'new RegExp(`^\\\\s*${i + 1}[\\\\s.):-]+(?=\\\\S)`)', 'new RegExp(`^\\\\s*\\\\d+[\\\\s.):-]*`)'),
     ('HZ133', 'shared/volta/layouts/arturo.json', '"parte": "coda"', '"parte": "casa"'),
     ('HZ133', 'shared/volta/keys.json', '"cmd-shift-j": "arturo.coda"', '"cmd-shift-d": "arturo.coda"'),
-    ('HZ133', 'shared/volta/volta_mod.py', '"arturo.volta-giro-indietro", "arturo.coda")', '"arturo.volta-giro-indietro")'),
+    ('HZ133', 'shared/volta/volta_mod.py', '"arturo.volta-giro-indietro", "arturo.coda", "arturo.checklist")', '"arturo.volta-giro-indietro", "arturo.checklist")'),
     ('HZ133', 'shared/volta/mods/arturo/volta.js', '    if (JSON.stringify(cc) !== JSON.stringify(shared("arturo.coda") ?? [])) setShared("arturo.coda", cc);\n', ''),
     ('HZ134', 'shared/volta/mods/arturo/volta_carte.py', '        if not isinstance(d, dict) or not ({"manca", "grande", "b64"} & set(d)):', '        if not isinstance(d, dict):'),
     ('HZ134', 'shared/volta/mods/arturo/volta_carte.py', '    if os.path.isfile(dest):\n', '    if False:\n'),
