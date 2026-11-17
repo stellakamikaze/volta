@@ -77,6 +77,7 @@ Una lettura dura al più ATTESA_LETTURA secondi, macchine lente comprese (VOLTA_
 Per le prove: VOLTA_HC (il comando hc), VOLTA_SONDA_LOCALE (un JSON al posto della sonda di questa macchina).
 """
 import base64
+import io
 import json
 import re
 import os
@@ -85,6 +86,7 @@ import shutil
 import subprocess
 import sys
 import time
+import tokenize
 import zlib
 # Niente .pyc nella cartella del mod: Herdr ricarica il mod a ogni file nuovo che vi compare, anche in
 # __pycache__, e la ricarica ferma per sempre le attese di Volta (cx.sleep di Sposta, #5556, 13/11/2026).
@@ -311,6 +313,101 @@ def scrivi(f, d):
         os.replace(tmp, f)
     except OSError:
         pass
+# Le code delle trascrizioni (#5489): ogni 30 secondi la sonda rileggeva fino a 3 MB per sessione, 38 MB
+# a giro. Ora tiene per sessione il file, il punto fin dove ha letto (la fine dell'ultima riga intera) e
+# lo stato del calcolo a quel punto: un file fermo non si rilegge, uno cresciuto si legge dal punto.
+# Un file più corto, un altro file o un'altra identità (ino) ripartono dagli ultimi CODA_MAX byte.
+CODA_MAX = 3000000
+fletture = os.path.join(radice, "cache", "volta-letture.json")
+letture = leggi(fletture)
+letture = letture if isinstance(letture, dict) else {}
+prima_letture = json.dumps(letture, sort_keys=True)
+VUOTO = {"risposta": "", "azione": "", "ultimo": "", "interazione": "", "coda": "", "chi": "", "fineFatta": False, "persona": ""}
+def passa(st, righe):
+    # Per le fasi di Volta (#5366): `interazione` è l'ora dell'ultimo messaggio vero (della persona o di
+    # Claude, non le righe di sistema), `coda` la fine dell'ultimo testo di Claude, `chi` chi ha parlato
+    # per ultimo ("claude" a turno chiuso con un testo, "azione" se l'ultima cosa è un comando, "persona"
+    # per un messaggio senza risposta), `fineFatta` se l'ultimo messaggio della persona è /fine.
+    # `persona` (#5633, 17/11/2026): l'ora dell'ultimo messaggio della persona che non è /fine, senza i
+    # messaggi di un'altra sessione. Dopo l'ora di un congedo vuol dire che qualcuno l'ha riaperta.
+    for l in righe:
+        try:
+            d = json.loads(l)
+        except ValueError:
+            continue
+        if not isinstance(d, dict):  # una riga tagliata a metà può essere un numero o una stringa
+            continue
+        st["ultimo"] = d.get("timestamp", st["ultimo"])
+        m = d.get("message") or {}
+        if not isinstance(m, dict):
+            continue
+        if d.get("type") == "assistant":
+            for b in m.get("content", []) or []:
+                if not isinstance(b, dict):
+                    continue
+                if b.get("type") == "text" and b.get("text", "").strip():
+                    tx = b["text"].strip()
+                    # tagliata a una parola intera, col segno: l'Anteprima di Volta la mostra (#5240)
+                    st["risposta"] = tx if len(tx) <= 400 else tx[:400].rsplit(None, 1)[0] + "\u2026"
+                    st["coda"] = tx[-300:]
+                    st["chi"], st["interazione"] = "claude", d.get("timestamp", st["interazione"])
+                elif b.get("type") == "tool_use":
+                    i = b.get("input") or {}
+                    st["azione"] = b.get("name", "") + ": " + str(i.get("description") or i.get("command") or i.get("file_path") or "")[:150]
+                    st["chi"], st["interazione"] = "azione", d.get("timestamp", st["interazione"])
+        elif d.get("type") == "user" and not d.get("isMeta"):
+            c = m.get("content")
+            if isinstance(c, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):
+                st["interazione"] = d.get("timestamp", st["interazione"])  # l'esito di un comando: Claude lavora ancora
+                continue
+            tx = testo(c).strip()
+            if not tx or tx.startswith(("<local-command", "<system-reminder>", "Caveat:", "<task-notification>")):
+                continue
+            st["chi"], st["interazione"], st["coda"] = "persona", d.get("timestamp", st["interazione"]), ""
+            st["fineFatta"] = bool(re.match(r"\s*(<command-message>[^<]*</command-message>\s*)?(<command-name>)?/fine\b", tx))
+            if not st["fineFatta"] and not tx.startswith(("Another Claude session sent a message", "<agent-message")):
+                st["persona"] = d.get("timestamp", st["persona"])
+def coda_di(sid):
+    """I campi della coda della trascrizione di `sid`, o None senza trascrizione."""
+    v = letture.get(sid) if isinstance(letture.get(sid), dict) else {}
+    f = v.get("file") if isinstance(v.get("file"), str) and os.path.basename(v["file"]) == sid + ".jsonl" else None
+    if not f or not os.path.exists(f):
+        g = glob.glob(os.path.join(radice, "projects", "*", sid + ".jsonl"))
+        f = g[0] if g else None
+    if not f:
+        letture.pop(sid, None)
+        return None
+    try:
+        info = os.stat(f)
+    except OSError:
+        return None
+    pos, stato_v = v.get("pos"), v.get("stato")
+    if v.get("file") == f and v.get("ino") == info.st_ino and isinstance(pos, int) and 0 <= pos <= info.st_size \
+            and isinstance(stato_v, dict) and set(stato_v) == set(VUOTO):
+        if pos == info.st_size:
+            return dict(stato_v)
+        da, taglio, base = pos, False, dict(stato_v)
+    else:
+        da = max(0, info.st_size - CODA_MAX)
+        taglio, base = da > 0, dict(VUOTO)
+    try:
+        with open(f, "rb") as fh:
+            fh.seek(da)
+            dati = fh.read()
+    except OSError:
+        return None
+    fine = dati.rfind(b"\n")
+    righe = dati[:fine + 1].decode("utf-8", "replace").splitlines() if fine >= 0 else []
+    if taglio:
+        righe = righe[1:]  # la prima riga dopo il taglio è a metà
+    passa(base, righe)
+    letture[sid] = {"file": f, "ino": info.st_ino, "pos": da + fine + 1 if fine >= 0 else da, "stato": base}
+    # un pezzo dopo l'ultimo a capo (una riga che si sta scrivendo) conta adesso, ma non entra nel registro
+    out = dict(base)
+    resto = dati[fine + 1:]
+    if resto.strip() and not (taglio and fine < 0):
+        passa(out, [resto.decode("utf-8", "replace")])
+    return out
 for s in sessioni:
     sid = s.get("sessionId") or "-"
     k = lavoro_di(s)
@@ -397,57 +494,16 @@ for s in sessioni:
     # La ripartenza di /inizio (17/11/2026): la scrive scripts/ripartenza-scrivi.py della config, e la
     # vista Checklist la mostra con una casella e una nota per riga. I tetti li mette ripartenza_di().
     s["ripartenza"] = leggi(os.path.join(radice, "cache", "ripartenza", sid + ".json")) or None
-    f = glob.glob(os.path.join(radice, "projects", "*", sid + ".jsonl"))
-    if not f:
+    st = coda_di(sid) if re.fullmatch(r"[0-9A-Za-z-]{4,64}", sid) else None
+    if st is None:
         continue
-    with open(f[0], "rb") as fh:
-        fh.seek(0, 2); fh.seek(max(0, fh.tell() - 3000000))
-        righe = fh.read().decode("utf-8", "replace").splitlines()[1:]
-    # Per le fasi di Volta (#5366): `interazione` è l'ora dell'ultimo messaggio vero (della persona o di
-    # Claude, non le righe di sistema), `coda` la fine dell'ultimo testo di Claude, `chi` chi ha parlato
-    # per ultimo ("claude" a turno chiuso con un testo, "azione" se l'ultima cosa è un comando, "persona"
-    # per un messaggio senza risposta), `fineFatta` se l'ultimo messaggio della persona è /fine.
-    # `persona` (#5633, 17/11/2026): l'ora dell'ultimo messaggio della persona che non è /fine, senza i
-    # messaggi di un'altra sessione. Dopo l'ora di un congedo vuol dire che qualcuno l'ha riaperta.
-    risposta, azione, ultimo, interazione, coda, chi, fine_fatta, persona = "", "", "", "", "", "", False, ""
-    for l in righe:
-        try:
-            d = json.loads(l)
-        except ValueError:
-            continue
-        if not isinstance(d, dict):  # una riga tagliata a metà può essere un numero o una stringa
-            continue
-        ultimo = d.get("timestamp", ultimo)
-        m = d.get("message") or {}
-        if not isinstance(m, dict):
-            continue
-        if d.get("type") == "assistant":
-            for b in m.get("content", []) or []:
-                if not isinstance(b, dict):
-                    continue
-                if b.get("type") == "text" and b.get("text", "").strip():
-                    tx = b["text"].strip()
-                    # tagliata a una parola intera, col segno: l'Anteprima di Volta la mostra (#5240)
-                    risposta = tx if len(tx) <= 400 else tx[:400].rsplit(None, 1)[0] + "\u2026"
-                    coda = tx[-300:]
-                    chi, interazione = "claude", d.get("timestamp", interazione)
-                elif b.get("type") == "tool_use":
-                    i = b.get("input") or {}
-                    azione = b.get("name", "") + ": " + str(i.get("description") or i.get("command") or i.get("file_path") or "")[:150]
-                    chi, interazione = "azione", d.get("timestamp", interazione)
-        elif d.get("type") == "user" and not d.get("isMeta"):
-            c = m.get("content")
-            if isinstance(c, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):
-                interazione = d.get("timestamp", interazione)  # l'esito di un comando: Claude lavora ancora
-                continue
-            tx = testo(c).strip()
-            if not tx or tx.startswith(("<local-command", "<system-reminder>", "Caveat:", "<task-notification>")):
-                continue
-            chi, interazione, coda = "persona", d.get("timestamp", interazione), ""
-            fine_fatta = bool(re.match(r"\s*(<command-message>[^<]*</command-message>\s*)?(<command-name>)?/fine\b", tx))
-            if not fine_fatta and not tx.startswith(("Another Claude session sent a message", "<agent-message")):
-                persona = d.get("timestamp", persona)
-    s.update(risposta=risposta, azione=azione, ultimo=ultimo, interazione=interazione, coda=coda, chi=chi, fineFatta=fine_fatta, persona=persona)
+    s.update(st)
+# il registro delle code: solo le sessioni di questo giro, e lo si scrive solo se è cambiato
+viste = {s.get("sessionId") for s in sessioni}
+for k_ in [k_ for k_ in letture if k_ not in viste]:
+    letture.pop(k_)
+if json.dumps(letture, sort_keys=True) != prima_letture:
+    scrivi(fletture, letture)
 # La pulizia del registro: il pid di un'interattiva sparita torna libero per un altro processo, quindi la
 # sua voce va via subito; quella di un lavoro che claude agents non elenca più dopo LAVORI_GIORNI giorni.
 vivi = {lavoro_di(s) for s in tutte}
@@ -533,8 +589,19 @@ SONDA = SONDA.replace("#ELENCO#", ELENCO.strip()).replace("#CLAUDE#", CERCA_CLAU
 def senza_commenti(codice):
     """Il codice senza le righe di solo commento: la sonda verso un'altra macchina viaggia in una riga
     di cmd.exe (8191 caratteri), e i commenti ne prendevano quasi metà (13/11/2026). Un # dentro una
-    riga di codice resta: si tolgono solo le righe che cominciano con #."""
-    return "\n".join(r for r in codice.split("\n") if not r.lstrip().startswith("#"))
+    riga di codice resta: si tolgono solo le righe che cominciano con #. Dal 17/11/2026 (#5489, la
+    lettura incrementale portava la riga a 8075) va via anche il commento in fondo a una riga di codice,
+    trovato da tokenize: un # dentro una stringa resta."""
+    righe = codice.split("\n")
+    try:
+        for t in tokenize.generate_tokens(io.StringIO(codice).readline):
+            if t.type == tokenize.COMMENT:
+                r, c = t.start
+                prima = righe[r - 1][:c].rstrip()
+                righe[r - 1] = prima if prima.strip() else None
+    except (tokenize.TokenError, SyntaxError):
+        pass  # codice che tokenize non legge: restano i commenti in linea, come prima
+    return "\n".join(r for r in righe if r is not None and not r.lstrip().startswith("#"))
 
 # Gira sulla macchina dove nasce la sessione (anche con hc exec). L'argomento è un JSON in base64
 # ({"prompt", "progetto"}, e per Duplica e Fork anche "cartella", "riprendi", "nome"): passa intero anche
