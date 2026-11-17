@@ -1,129 +1,190 @@
-// La checklist della ripartenza (17/11/2026). Federico: "voglio poter vedere una checklist con spazio per
-// eventuali note per poter indicare ad Arturo e Volta su cosa lavorare", e poi "vorrei si vedesse in
-// sovrimpressione con un pulsante cliccabile, in maniera semplice". /inizio scrive l'elenco numerato
-// (ripartenza-scrivi.py della config), la sonda lo porta in s.ripartenza, e la checklist compare da sola:
+// La checklist di Volta (17/11/2026). Federico: "voglio poter vedere una checklist con spazio per eventuali
+// note per poter indicare ad Arturo e Volta su cosa lavorare"; "vorrei si vedesse in sovrimpressione con un
+// pulsante cliccabile, in maniera semplice"; "deve funzionare associandola a tutte le convo e i progetti,
+// inoltre la lista dei todo deve prevedere uno scarta e un già fatto e simili".
 //
-//   ripartenza  blocco sovrapposto alla sessione (floating del blocco "main" in layouts/arturo.json, in basso a
-//               destra), per la sessione davanti finché la scelta non parte o la persona non la nasconde.
-//               I dati arrivano da shared arturo.volta.davanti (volta.js davanti()).
-//   checklist   lo stesso elenco come dialogo, da ⌘⇧S, dal pulsante della testata e dalla carta della Coda,
-//               anche dopo "Nascondi". I dati arrivano nei props (volta.js checklist()).
+// La lista (listaChecklist di sessioni.js) viene dalla ripartenza di /inizio, se la sessione l'ha scritta
+// (ripartenza-scrivi.py della config, portata dalla sonda), altrimenti dai task aperti del progetto della
+// sessione (`arturo todo --progetto X --json`, come il pannello Da fare). Due parti:
 //
-// Una riga: casella, numero e testo sono un bersaglio solo; "Nota" apre il campo sotto. "Manda alla sessione"
-// scrive la scelta nella sessione come se l'avesse scritta la persona ("Lavora su 2 5. Note: 7: …"), con lo
-// stesso comando della Coda (comandoRisposta): la barra sceglie il canale. NocoDB non cambia. Invio manda;
-// nel dialogo Esc con qualcosa di scelto avvisa e solo la seconda chiude.
+//   ripartenza  blocco sovrapposto alla sessione davanti (floating del blocco "main" in layouts/arturo.json,
+//               in basso a destra). Chiuso è una barra "Su cosa lavoro adesso? · N · Apri"; dopo /inizio si
+//               apre da solo. Lo stato aperto o chiuso resta per sessione (shared arturo.checklist.aperte).
+//   checklist   lo stesso elenco come dialogo: ⌘⇧S, il pulsante della testata, la carta della Coda.
+//
+// Una riga: casella "lavoraci adesso" (casella, numero e testo sono un bersaglio solo), poi i gesti Già fatto,
+// Scarta, Rimanda, A Claude (A te se è già di Claude) e "+ Nota". Niente parte finché non si preme "Manda":
+// prima i gesti sui todo con `arturo todo` (gestiChecklist di azioni.js), poi il messaggio alla sessione col
+// comando della Coda (comandoRisposta). Invio manda; nel dialogo Esc con qualcosa di scelto avvisa e solo la
+// seconda chiude. I campi (InputState) nascono in init o nei timer: dentro render() non nascono.
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { theme, props, closeOverlay, openOverlay, run, shared, setShared } from "herdr";
+import { theme, props, closeOverlay, openOverlay, run, shared, setShared, notify } from "herdr";
 import { ICONA } from "./comuni.js";
-import { vociRipartenza, testoChecklist, comandoRisposta, nomeProgetto, TESTO_NUOVA_MAX } from "./sessioni.js";
+import { todo } from "./dati.js";
+import { gestiChecklist } from "./azioni.js";
+import { listaChecklist, testoChecklist, comandoRisposta, nomeProgetto, etichettaGesto, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE } from "./misure.js";
 
 // La casella è un bersaglio da cliccare, come quella dei todo (todo.js, DESIGN.md: 18 px, raggio 5).
 const CASELLA = 18;
 // Il blocco sovrapposto: largo quanto una colonna di lettura, l'elenco scorre oltre ALTO px.
-const LARGO = 440;
+const LARGO = 460;
 const ALTO = 420;
 
 // `s`: { chiave, sessionId, titolo, progetto, ripartenza }, da checklist() di volta.js.
 export function apriChecklist(s) {
-  openOverlay({ mod: "arturo", props: { parte: "checklist", sessione: s }, kind: "dialog", width: 720, height: 0.82 });
+  openOverlay({ mod: "arturo", props: { parte: "checklist", sessione: s }, kind: "dialog", width: 760, height: 0.82 });
 }
 
-// Il segno su una sessione (shared arturo.checklist.<chi>): { [sessionId]: quando della ripartenza }.
-const segna = (chi, s) => setShared(`arturo.checklist.${chi}`, { ...(shared(`arturo.checklist.${chi}`) ?? {}), [s.sessionId]: s.ripartenza?.quando });
+// Un segno per sessione in shared arturo.checklist.<chi>: { [sessionId]: valore }.
+const segna = (chi, sid, valore) => setShared(`arturo.checklist.${chi}`, { ...(shared(`arturo.checklist.${chi}`) ?? {}), [sid]: valore });
+const chiaveLista = (s, l) => (l ? `${s.sessionId}|${l.fonte}|${s.ripartenza?.quando ?? ""}|${l.filoni.flatMap((f) => f.voci.map((v) => `${v.n}:${v.id ?? ""}`)).join(",")}` : null);
 
 export class Checklist {
   init(_p, cx) {
     this.galleggia = props()?.parte === "ripartenza";
-    this.chi = null;      // sessionId + quando della ripartenza mostrata: se cambia, le scelte ripartono
+    this.s = null;
+    this.lista = null;
+    this.chi = null;          // la lista mostrata (chiaveLista): se cambia, le scelte ripartono
+    this.vista = null;        // i task del progetto, da arturo todo
+    this.vistaDi = null;      // "progetto|letto": quando cambia, la vista si rilegge
+    this.mando = false;
     this.handle = cx.focus_handle();
-    // il campo della nota in fondo nasce qui: InputState.new dentro render() non dà un campo
     this.generale = InputState.new({ placeholder: "Una nota per tutto l'elenco (facoltativa)" });
     this.generale.on("change", (_e, cx) => { this.esci = false; cx.notify(); });
     this.generale.on("submit", () => this.manda());
-    if (!this.galleggia) {
-      this.prepara(props()?.sessione ?? {});
-      cx.timer.after(150, () => this.handle.focus());
-    } else {
-      // la sessione davanti cambia sotto il blocco: le scelte ripartono qui, nel timer, perché i campi
-      // (InputState) nascono solo fuori da render()
-      cx.timer.every(500, (cx) => {
-        const s = this.davanti();
-        const chi = s ? `${s.sessionId}:${s.ripartenza.quando}` : null;
-        if (chi === this.chi) return;
-        if (s) this.prepara(s);
-        else this.chi = null;
-        cx.notify();
-      });
-    }
+    this.campi = {};          // i campi nota, per numero di riga; nascono nel timer
+    const giro = (cx) => {
+      const s = this.galleggia ? this.davanti() : props()?.sessione ?? null;
+      this.carica(s, cx);
+      const l = s ? listaChecklist(s.ripartenza, this.vista) : null;
+      const k = s ? chiaveLista(s, l) : null;
+      if (k === this.chi) { if (s) this.s = s; return; }
+      if (s && l) this.prepara(s, l);
+      else { this.s = s; this.lista = null; this.chi = null; }
+      cx.notify();
+    };
+    giro(cx);
+    cx.timer.every(500, giro);
+    if (!this.galleggia) cx.timer.after(150, () => this.handle.focus());
   }
 
-  // Le scelte di una sessione: caselle, un campo nota per riga (si vede dopo "+ Nota") e la nota in fondo.
-  prepara(s) {
-    this.s = s;
-    this.r = s.ripartenza ?? {};
-    this.voci = vociRipartenza(this.r);
-    this.chi = `${s.sessionId}:${this.r.quando}`;
-    this.spunte = new Set();
-    this.aperte = new Set();
-    this.esci = false;
-    this.generale.set_value("");
-    this.note = {};
-    for (const v of this.voci) {
-      const x = InputState.new({ placeholder: "Nota per questa riga" });
-      x.on("change", (_e, cx) => { this.esci = false; cx.notify(); });
-      x.on("submit", () => this.manda());
-      this.note[v.n] = x;
-    }
-  }
-
-  // Il blocco sovrapposto: la sessione davanti, se ha una ripartenza non mandata né nascosta.
+  // La sessione davanti, da volta.js davanti(): chiave, progetto e ripartenza ancora da mandare.
   davanti() {
     const d = shared("arturo.volta.davanti");
-    const r = d?.ripartenza;
-    if (!d?.sessionId || !r || !vociRipartenza(r).length) return null;
-    for (const chi of ["mandate", "nascoste"]) if (shared(`arturo.checklist.${chi}`)?.[d.sessionId] === r.quando) return null;
-    return { chiave: d.chiave, sessionId: d.sessionId, titolo: d.titolo, progetto: d.progetto, ripartenza: r };
+    if (!d?.sessionId || !d.chiave) return null;
+    return { chiave: d.chiave, sessionId: d.sessionId, titolo: d.titolo, progetto: d.progetto ?? null, ripartenza: d.ripartenza ?? null };
+  }
+
+  // La vista del progetto della sessione: si rilegge quando cambia il progetto o dopo un gesto (arturo.scritto).
+  carica(s, cx) {
+    const p = s?.progetto ?? null;
+    const di = `${p}|${shared("arturo.letto")}:${shared("arturo.scritto")}`;
+    if (di === this.vistaDi) return;
+    this.vistaDi = di;
+    if (!p) { this.vista = null; return; }
+    cx.spawn(async (cx) => {
+      const r = await todo(["--progetto", shared("arturo.progetti")?.[p]?.nome ?? p, "--json"]);
+      if (!this.vistaDi?.startsWith(`${p}|`)) return;
+      this.vista = r.ok ? r.json : null;
+      cx.notify();
+    });
+  }
+
+  // Le scelte di una lista: casella, gesto e nota per riga, e la nota in fondo.
+  prepara(s, l) {
+    this.s = s;
+    this.lista = l;
+    this.chi = chiaveLista(s, l);
+    this.scelte = {};
+    this.aperte = new Set();
+    // coi task del progetto i gruppi di Claude e dei fermi partono chiusi, come nel pannello Da fare
+    this.chiusi = new Set(l.fonte === "progetto" ? ["Ci pensa Claude", "Fermi"] : []);
+    this.esci = false;
+    this.generale.set_value("");
+    for (const v of l.filoni.flatMap((f) => f.voci)) {
+      this.scelte[v.n] = { spunta: false, gesto: null };
+      if (!this.campi[v.n]) {
+        const x = InputState.new({ placeholder: "Nota per questa riga" });
+        x.on("change", (_e, cx) => { this.esci = false; cx.notify(); });
+        x.on("submit", () => this.manda());
+        this.campi[v.n] = x;
+      }
+      this.campi[v.n].set_value("");
+    }
+  }
+
+  // Aperto o chiuso: dopo /inizio si apre da solo (una ripartenza non ancora mandata); poi decide la persona.
+  aperto() {
+    if (!this.galleggia) return true;
+    const scelto = shared("arturo.checklist.aperte")?.[this.s?.sessionId];
+    if (typeof scelto === "boolean") return scelto;
+    return this.lista?.fonte === "ripartenza";
+  }
+
+  apri(si, cx) {
+    if (this.s?.sessionId) segna("aperte", this.s.sessionId, si);
+    cx.notify();
   }
 
   chiudi() { if (!this.galleggia) closeOverlay(props().overlay); }
 
-  scelte() {
+  scelteConNote() {
     const out = {};
-    for (const v of this.voci) out[v.n] = { spunta: this.spunte.has(v.n), nota: this.note[v.n]?.value() ?? "" };
+    for (const [n, x] of Object.entries(this.scelte ?? {})) out[n] = { ...x, nota: this.campi[n]?.value() ?? "" };
     return out;
   }
 
-  testo() { return testoChecklist(this.r, this.scelte(), this.generale?.value() ?? ""); }
+  testo() { return this.lista ? testoChecklist(this.lista, this.scelteConNote(), this.generale?.value() ?? "") : ""; }
 
-  // Prima il comando e il segno "mandata", poi la chiusura: un overlay chiuso ferma il suo codice.
+  // "Manda": prima i gesti sui todo, uno per volta, poi il messaggio alla sessione. Un gesto che non riesce lo
+  // dice un avviso. Il dialogo si chiude solo alla fine: un overlay chiuso ferma il suo codice.
   manda() {
     const testo = this.testo();
-    if (!testo || testo.length > TESTO_NUOVA_MAX || !this.s.chiave) return;
-    run(comandoRisposta(this.s.chiave, testo));
-    if (this.s.sessionId) segna("mandate", this.s);
-    this.chiudi();
-  }
-
-  nascondi(cx) {
-    if (this.s?.sessionId) segna("nascoste", this.s);
-    cx.notify();
+    if (this.mando || !testo || testo.length > TESTO_CHECKLIST_MAX || !this.s?.chiave) return;
+    const s = this.s;
+    const gesti = gestiChecklist(this.lista, this.scelteConNote());
+    const ripartenza = this.lista.fonte === "ripartenza" ? s.ripartenza?.quando : null;
+    this.mando = true;
+    const fai = async () => {
+      const errori = [];
+      for (const g of gesti) {
+        const r = await todo(g.argv);
+        if (!r.ok) errori.push(`${g.n}: ${r.codice === 2 ? "il todo è cambiato nel frattempo" : r.errore}`);
+      }
+      if (gesti.length) setShared("arturo.scritto", Date.now());
+      run(comandoRisposta(s.chiave, testo, TESTO_CHECKLIST_MAX));
+      if (ripartenza) segna("mandate", s.sessionId, ripartenza);
+      segna("aperte", s.sessionId, false);
+      if (errori.length) notify({ title: "Alcuni gesti non sono riusciti", body: errori.join(" · ").slice(0, 300), level: "warning" });
+      this.mando = false;
+      this.chi = null;   // la lista si rifà al giro dopo, coi task riletti
+      this.chiudi();
+    };
+    this.spawn(fai);
   }
 
   gira(n, cx) {
-    if (this.spunte.has(n)) this.spunte.delete(n);
-    else this.spunte.add(n);
+    const x = this.scelte[n];
+    x.spunta = !x.spunta;
+    if (x.spunta && (x.gesto === "fatto" || x.gesto === "scarta")) x.gesto = null;
     this.esci = false;
     cx.notify();
   }
 
-  // "+ Nota" sulla riga: mostra il campo e gli dà la tastiera.
+  gesto(n, g, cx) {
+    const x = this.scelte[n];
+    x.gesto = x.gesto === g ? null : g;
+    if (x.gesto === "fatto" || x.gesto === "scarta") x.spunta = false;
+    this.esci = false;
+    cx.notify();
+  }
+
   apriNota(n, cx) {
     this.aperte.add(n);
-    this.note[n]?.focus();
+    this.campi[n]?.focus();
     cx.notify();
   }
 
@@ -134,24 +195,29 @@ export class Checklist {
     cx.notify();
   }
 
-  render() {
+  render(cx) {
     const t = theme();
-    if (this.galleggia) {
-      // niente da mostrare, o scelte non ancora pronte (il timer le prepara): il blocco sparisce
-      const s = this.davanti();
-      if (!s || `${s.sessionId}:${s.ripartenza.quando}` !== this.chi) return div();
+    this.spawn = (f) => cx.spawn(f);
+    if (!this.s || !this.lista) {
+      if (this.galleggia) return div();   // niente sessione con un progetto o niente da fare: niente blocco
+      return v_flex().id("checklist").size_full().bg(t.popover).p(SPAZIO.xxl).gap(SPAZIO.m)
+        .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Su cosa lavoro adesso?"))
+        .child(div().text_size(TESTO.corpo).text_color(t.muted).child(this.s?.progetto ? "Leggo i task del progetto…" : "Questa sessione non ha un progetto né una ripartenza di /inizio."));
     }
-    const testo = this.testo();
-    const troppo = testo.length > TESTO_NUOVA_MAX;
-    const pronto = Boolean(testo) && !troppo;
+    const quante = this.lista.filoni.reduce((a, f) => a + f.voci.length, 0);
     const testa = [this.s.progetto ? nomeProgetto(this.s.progetto) : "", this.s.titolo].filter(Boolean).join(" · ");
-    const elenco = v_flex().gap(SPAZIO.m).children((this.r.filoni ?? []).map((f, i) => this.filone(t, f, i)));
+    if (!this.aperto()) return this.barra(t, quante, testa);
+    const testo = this.testo();
+    const troppo = testo.length > TESTO_CHECKLIST_MAX;
+    const pronto = Boolean(testo) && !troppo && !this.mando;
+    const elenco = v_flex().gap(SPAZIO.m).children(this.lista.filoni.map((f, i) => this.filone(t, f, i)));
     const corpo = this.galleggia
       ? div().id("ripartenza-corpo").max_h(ALTO).overflow_y_scroll().child(elenco)
       : div().id("checklist-corpo").flex_1().overflow_y_scroll().px(SPAZIO.xxl - SPAZIO.m).pb(SPAZIO.l).child(elenco);
     const radice = this.galleggia
       ? v_flex().id("ripartenza").w(LARGO).px(SPAZIO.l).pt(SPAZIO.m).pb(SPAZIO.s).gap(SPAZIO.m)
       : v_flex().id("checklist").size_full().bg(t.popover);
+    const fonte = this.lista.fonte === "ripartenza" ? "La ripartenza di /inizio" : `I task del progetto · ${quante}`;
     return radice.track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "escape" && !this.galleggia) this.esc(cx);
@@ -163,33 +229,60 @@ export class Checklist {
         ? h_flex().gap(SPAZIO.m).items_center()
           .child(v_flex().flex_1().min_w(0)
             .child(div().font_family("Arturo Archivo").text_size(TESTO.testata).text_color(t.foreground).child("Su cosa lavoro adesso?"))
-            .child(div().truncate().text_size(TESTO.nota).text_color(t.muted).child(testa || "La ripartenza di /inizio")))
-          .child(div().id("ripartenza-nascondi").flex_none().px(SPAZIO.m).h(PULSANTE.piccolo).flex().items_center().rounded(RAGGIO.controllo)
-            .cursor_pointer().text_size(TESTO.etichetta).text_color(t.muted).hover((st) => st.bg(t.hover))
-            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .on_click((_e, cx) => this.nascondi(cx))
-            .child("Nascondi"))
+            .child(div().truncate().text_size(TESTO.nota).text_color(t.muted).child(`${testa} · ${fonte}`)))
+          .child(this.piccolo(t, "ripartenza-riduci", "Riduci", (_e, cx) => this.apri(false, cx)))
         : v_flex().flex_none().px(SPAZIO.xxl).pt(SPAZIO.xxl).pb(SPAZIO.l).gap(SPAZIO.xs + 1)
           .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Su cosa lavoro adesso?"))
-          .child(div().truncate().text_size(TESTO.etichetta).text_color(t.muted).child(testa || "La ripartenza di /inizio")))
+          .child(div().truncate().text_size(TESTO.etichetta).text_color(t.muted).child(`${testa} · ${fonte}`)))
       .child(corpo)
       .child(this.piede(t, testo, troppo, pronto));
   }
 
+  // Il blocco chiuso: una barra sola, cliccabile tutta, col pulsante Apri.
+  barra(t, quante, testa) {
+    return h_flex().id("ripartenza-barra").w(LARGO).px(SPAZIO.l).py(SPAZIO.s).gap(SPAZIO.m).items_center().cursor_pointer()
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => this.apri(true, cx))
+      .child(svg(ICONA("circle-check")).size(16).flex_none().text_color(t.accent))
+      .child(v_flex().flex_1().min_w(0)
+        .child(div().text_size(TESTO.corpo).font_semibold().text_color(t.foreground).child(`Su cosa lavoro adesso? · ${quante}`))
+        .child(div().truncate().text_size(TESTO.nota).text_color(t.muted).child(testa)))
+      .child(div().id("ripartenza-apri").flex_none().px(SPAZIO.l).h(PULSANTE.piccolo).flex().items_center().rounded(RAGGIO.controllo)
+        .bg(t.accent).text_color(t.accent_foreground).text_size(TESTO.etichetta).font_semibold().child("Apri"));
+  }
+
+  piccolo(t, id, testo, azione, acceso = false) {
+    return div().id(id).flex_none().px(SPAZIO.m).h(24).flex().items_center().rounded(RAGGIO.controllo).cursor_pointer()
+      .text_size(TESTO.nota).border_1().border_color(acceso ? t.accent : t.border)
+      .bg(acceso ? t.accent : t.background).text_color(acceso ? t.accent_foreground : t.muted)
+      .hover((st) => st.border_color(t.accent))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(azione)
+      .child(testo);
+  }
+
+  // Un gruppo: l'intestazione apre e chiude, col numero delle righe.
   filone(t, f, i) {
+    const chiuso = this.chiusi.has(f.nome);
     return v_flex().id(`ck-f-${i}`).gap(SPAZIO.xs)
-      .when(Boolean(f.nome), (el) => el.child(div().px(SPAZIO.m).pt(SPAZIO.s).text_size(TESTO.nota).font_semibold().text_color(t.muted).child(f.nome)))
-      .children((f.voci ?? []).map((v) => this.riga(t, v)));
+      .when(Boolean(f.nome), (el) => el.child(h_flex().id(`ck-fn-${i}`).px(SPAZIO.m).pt(SPAZIO.s).gap(SPAZIO.s + 2).items_center().cursor_pointer()
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => { if (chiuso) this.chiusi.delete(f.nome); else this.chiusi.add(f.nome); cx.notify(); })
+        .child(svg(ICONA(chiuso ? "chevron-right" : "chevron-down")).size(12).text_color(t.dim))
+        .child(div().text_size(TESTO.nota).font_semibold().text_color(t.muted).child(`${f.nome} · ${f.voci.length}`))))
+      .when(!chiuso, (el) => el.children(f.voci.map((v) => this.riga(t, v))));
   }
 
   riga(t, v) {
-    const preso = this.spunte.has(v.n);
-    const nota = this.aperte.has(v.n) ? this.note[v.n] : null;
-    const parto = this.r.partenza?.n === v.n;
-    // il rientro di marca e nota: casella + spazio + numero, così stanno sotto il testo
+    const x = this.scelte[v.n] ?? {};
+    const preso = Boolean(x.spunta);
+    const via = x.gesto === "fatto" || x.gesto === "scarta";
+    const nota = this.aperte.has(v.n) ? this.campi[v.n] : null;
+    const parto = this.lista.partenza?.n === v.n;
+    // il rientro di marca, gesti e nota: casella + spazio + numero, così stanno sotto il testo
     const rientro = CASELLA + SPAZIO.m + 2 + 22 + SPAZIO.m;
-    return v_flex().id(`ck-${v.n}`).w_full().px(SPAZIO.m).py(SPAZIO.s + 2).gap(SPAZIO.xs + 1).rounded(RAGGIO.riga)
-      .when(preso, (el) => el.bg(t.raised))
+    return v_flex().id(`ck-${v.n}`).w_full().px(SPAZIO.m).py(SPAZIO.s + 2).gap(SPAZIO.xs + 2).rounded(RAGGIO.riga)
+      .when(preso || Boolean(x.gesto), (el) => el.bg(t.raised))
       // casella, numero e testo: un bersaglio solo, senza zone morte fra la casella e il testo
       .child(h_flex().id(`ck-t-${v.n}`).w_full().gap(SPAZIO.m + 2).items_start().cursor_pointer()
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -199,38 +292,39 @@ export class Checklist {
           .flex().items_center().justify_center()
           .when(preso, (el) => el.child(svg(ICONA("check")).size(CASELLA - 5).text_color(t.accent_foreground))))
         .child(div().w(22).flex_none().text_size(TESTO.corpo).text_color(t.muted).child(`${v.n}.`))
-        .child(div().flex_1().min_w(0).whitespace_normal().text_size(TESTO.corpo).text_color(t.foreground).child(v.testo)))
-      .child(h_flex().pl(rientro).gap(SPAZIO.m).items_center().flex_wrap()
+        .child(div().flex_1().min_w(0).whitespace_normal().text_size(TESTO.corpo).text_color(via ? t.dim : t.foreground).child(v.testo)))
+      .when(Boolean(v.marca) || parto || Boolean(x.gesto), (el) => el.child(h_flex().pl(rientro).gap(SPAZIO.m).items_center().flex_wrap()
         .when(Boolean(v.marca), (e) => e.child(div().text_size(TESTO.nota).text_color(t.muted).child(v.marca)))
         .when(parto, (e) => e.child(div().text_size(TESTO.nota).text_color(t.accent).child("Da dove partirei")))
-        .when(!nota, (e) => e.child(div().id(`ck-n-${v.n}`).text_size(TESTO.nota).text_color(t.accent).cursor_pointer()
-          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .on_click((_e, cx) => this.apriNota(v.n, cx))
-          .child("+ Nota"))))
-      .when(Boolean(nota), (el) => el.child(div().pl(rientro).pt(SPAZIO.xs).child(h_flex().h(30).px(SPAZIO.m).items_center().rounded(RAGGIO.controllo)
+        .when(Boolean(x.gesto), (e) => e.child(div().text_size(TESTO.nota).font_semibold().text_color(t.accent).child(`Scelto: ${etichettaGesto(x.gesto, v)}`)))))
+      .child(h_flex().pl(rientro).gap(SPAZIO.s + 2).items_center().flex_wrap()
+        .children(GESTI_CHECKLIST.map(([g]) => this.piccolo(t, `ck-g-${v.n}-${g}`, etichettaGesto(g, v), (_e, cx) => this.gesto(v.n, g, cx), x.gesto === g)))
+        .when(!nota, (e) => e.child(this.piccolo(t, `ck-n-${v.n}`, "+ Nota", (_e, cx) => this.apriNota(v.n, cx)))))
+      .when(Boolean(nota), (el) => el.child(div().pl(rientro).child(h_flex().h(30).px(SPAZIO.m).items_center().rounded(RAGGIO.controllo)
         .border_1().border_color(t.accent).bg(t.background)
         .child(Input.new(nota).flex_1().h_full().text_size(TESTO.etichetta).text_color(t.foreground)))));
   }
 
   piede(t, testo, troppo, pronto) {
-    const prese = this.spunte.size;
-    const avviso = this.esci ? "Le scelte non sono partite. Esc di nuovo chiude senza mandarle."
-      : troppo ? `Troppo lungo: ${testo.length} caratteri su ${TESTO_NUOVA_MAX}. Accorcia le note.`
-        : testo ? `Arriva alla sessione: ${testo}` : "Spunta le righe su cui lavorare.";
+    const scelte = Object.values(this.scelte ?? {}).filter((x) => x.spunta || x.gesto).length;
+    const avviso = this.mando ? "Mando…"
+      : this.esci ? "Le scelte non sono partite. Esc di nuovo chiude senza mandarle."
+        : troppo ? `Troppo lungo: ${testo.length} caratteri su ${TESTO_CHECKLIST_MAX}. Accorcia le note.`
+          : testo ? `Arriva alla sessione: ${testo}` : "Spunta su cosa lavorare, o scegli Già fatto, Scarta, Rimanda.";
     return v_flex().flex_none().gap(SPAZIO.m)
       .when(!this.galleggia, (el) => el.px(SPAZIO.xxl).pt(SPAZIO.l).pb(SPAZIO.xl).border_t(1).border_color(t.border))
       .when(this.galleggia, (el) => el.pt(SPAZIO.s))
       .when(!this.galleggia, (el) => el.child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).items_center().rounded(RAGGIO.riga).border_1().border_color(t.border).bg(t.raised)
         .child(Input.new(this.generale).flex_1().h_full().text_size(TESTO.corpo).text_color(t.foreground))))
       .child(div().whitespace_normal().text_size(TESTO.nota).text_color(troppo || this.esci ? t.blocked : t.dim).child(avviso))
-      // il pulsante: grande e pieno, largo quanto il blocco, perché è l'unico gesto che serve
+      // il pulsante: grande e pieno, largo quanto il blocco, perché è il gesto che conta
       .child(div().id("checklist-manda").w_full().h(PULSANTE.grande).flex().items_center().justify_center().rounded(RAGGIO.riga)
         .cursor_pointer().text_size(TESTO.riga).font_semibold()
         .bg(pronto ? t.accent : t.raised).text_color(pronto ? t.accent_foreground : t.dim)
         .when(pronto, (el) => el.hover((st) => st.opacity(0.9)))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => this.manda())
-        .child(prese ? `Manda alla sessione · ${prese}` : "Manda alla sessione"))
+        .child(scelte ? `Manda · ${scelte}` : "Manda alla sessione"))
       .when(!this.galleggia, (el) => el.child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Invio manda · Esc chiude")));
   }
 }

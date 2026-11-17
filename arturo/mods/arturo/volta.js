@@ -1069,8 +1069,10 @@ export class Volta {
     const davanti = shared("arturo.volta.davanti");
     const s = k ? this.trovaId(k) : davanti ? this.trovaId(`${davanti.host ?? "qui"}:${davanti.id}`) : null;
     if (!s) return notify({ title: "Nessuna sessione davanti", body: "La checklist è quella della sessione nella scheda in primo piano.", level: "info", timeout: 4000 });
-    if (!vociRipartenza(s.ripartenza).length) return notify({ title: `${titolo(s)} non ha una checklist`, body: "La checklist nasce con la ripartenza di /inizio, e dura due giorni.", level: "info", timeout: 5000 });
-    apriChecklist({ chiave: chiave(s), sessionId: s.sessionId, titolo: titolo(s), progetto: s.progetto ?? null, ripartenza: s.ripartenza });
+    // senza ripartenza la lista sono i task del progetto della sessione (checklist.js); senza progetto non c'è
+    if (!vociRipartenza(s.ripartenza).length && !s.progetto) return notify({ title: `${titolo(s)} non ha una checklist`, body: "La checklist viene dalla ripartenza di /inizio o dai task del progetto: questa sessione non ha un progetto.", level: "info", timeout: 5000 });
+    const mandata = checklistMandata(s, shared("arturo.checklist.mandate"));
+    apriChecklist({ chiave: chiave(s), sessionId: s.sessionId, titolo: titolo(s), progetto: s.progetto ?? null, ripartenza: mandata ? null : s.ripartenza });
   }
 
   // "arturo.coda-rispondi-<chiave>-<esadecimale>": la risposta scelta su una carta della Coda (#5720),

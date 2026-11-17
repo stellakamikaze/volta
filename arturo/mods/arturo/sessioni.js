@@ -292,7 +292,7 @@ export function copiaProva(c, p) {
 }
 // La risposta della Coda torna alla barra come comando (lo stesso di herdr-app do), col testo in
 // esadecimale: "arturo.coda-rispondi-<chiave>-<esadecimale>". Al più TESTO_NUOVA_MAX caratteri.
-export const comandoRisposta = (chiaveCarta, testo) => `arturo.coda-rispondi-${chiaveCarta}-${codifica(String(testo ?? "").trim().slice(0, TESTO_NUOVA_MAX))}`;
+export const comandoRisposta = (chiaveCarta, testo, tetto = TESTO_NUOVA_MAX) => `arturo.coda-rispondi-${chiaveCarta}-${codifica(String(testo ?? "").trim().slice(0, tetto))}`;
 // Il testo di una carta come si legge: un link markdown "[testo](url)" resta il solo testo, o l'indirizzo se
 // il testo è "link"; via il grassetto e il codice. Il testo scritto dall'hook è markdown di Claude.
 export const testoPiano = (t) => String(t ?? "")
@@ -1439,6 +1439,8 @@ export function cerca(sessioni, progetti, testo, quanti = 12) {
 // Il comando di "Nuova richiesta" dalla ricerca: il testo viaggia in esadecimale come in comandoCambio,
 // al più TESTO_NUOVA_MAX caratteri (il resto la persona lo scrive nella sessione).
 export const TESTO_NUOVA_MAX = 400;
+// La checklist manda più righe e più note: il suo tetto è più largo (17/11/2026, provato sul canale background).
+export const TESTO_CHECKLIST_MAX = 1000;
 export const comandoNuova = (testo) => `arturo.nuova-${codifica(String(testo ?? "").trim().slice(0, TESTO_NUOVA_MAX))}`;
 
 // Il dialogo è un'altra copia del mod: manda il cambio alla barra come comando, lo stesso di herdr-app
@@ -1649,18 +1651,62 @@ export function macchinaDelProgetto(etichette, macchine) {
 // Le voci della ripartenza, in fila come nel terminale.
 export const vociRipartenza = (r) => (Array.isArray(r?.filoni) ? r.filoni : []).flatMap((f) => (Array.isArray(f?.voci) ? f.voci : []));
 
-// Il testo che torna alla sessione. `scelte`: { [n]: { spunta, nota } }; `generale`: la nota in fondo.
-// Solo le righe spuntate o con una nota, nell'ordine dell'elenco: "Lavora su 2 5. Note: 7: testo; 9: testo.
-// Nota generale". Niente di scelto né scritto: "". È la grammatica dei numeri di FASE 3 di /inizio.
-export function testoChecklist(r, scelte = {}, generale = "") {
+// La lista della checklist, da due fonti (Federico, 17/11: "deve funzionare associandola a tutte le convo e i
+// progetti"). Con la ripartenza di /inizio vale quella, coi suoi numeri. Senza, le voci sono i task aperti del
+// progetto della sessione (`vista`: l'uscita di `arturo todo --progetto X --json`, la stessa del pannello Da
+// fare), divisi per chi agisce e numerati da 1. Ogni voce con un ID si lega al todo della vista (`todo`): da lì
+// vengono titolo esatto e chi lo fa, che servono ai gesti. Torna { fonte, filoni, partenza } o null.
+export const GRUPPI_CHECKLIST = [["tu", "Tocca a te"], ["decidi", "Decidi tu"], ["io", "Ci pensa Claude"], ["fermo", "Fermi"]];
+export function listaChecklist(ripartenza, vista) {
+  const todi = new Map();
+  for (const g of vista?.gruppi ?? []) for (const t of g?.todo ?? []) if (Number.isInteger(t?.id)) todi.set(t.id, t);
+  const lega = (v) => ({ ...v, todo: Number.isInteger(v.id) ? todi.get(v.id) ?? null : null });
+  if (vociRipartenza(ripartenza).length) {
+    return { fonte: "ripartenza", partenza: ripartenza.partenza ?? null,
+      filoni: ripartenza.filoni.map((f) => ({ nome: f.nome ?? "", voci: (f.voci ?? []).map(lega) })).filter((f) => f.voci.length) };
+  }
+  let n = 0;
+  const filoni = GRUPPI_CHECKLIST.map(([tipo, nome]) => ({ nome,
+    voci: ((vista?.gruppi ?? []).find((g) => g?.tipo === tipo)?.todo ?? []).filter((t) => Number.isInteger(t?.id))
+      .map((t) => ({ n: ++n, id: t.id, testo: String(t.titolo ?? ""), marca: "", sotto: "", todo: t })) }))
+    .filter((f) => f.voci.length);
+  return filoni.length ? { fonte: "progetto", partenza: null, filoni } : null;
+}
+
+// I gesti di una riga, oltre alla casella "lavoraci adesso": l'etichetta e la parola nel testo per la sessione.
+// "chi" passa il task a Claude, o alla persona se è già di Claude.
+export const GESTI_CHECKLIST = [["fatto", "Già fatto", "Già fatto"], ["scarta", "Scarta", "Scartati"], ["rimanda", "Rimanda", "Rimandati"], ["chi", "A Claude", "A Claude"]];
+export const etichettaGesto = (g, v) => (g === "chi" && v?.todo?.chi === "io" ? "A te" : GESTI_CHECKLIST.find((x) => x[0] === g)?.[1] ?? "");
+
+// Il testo che torna alla sessione. `lista`: quella di listaChecklist, oppure la sola ripartenza (le prove di
+// prima). `scelte`: { [n]: { spunta, gesto, nota } }; `generale`: la nota in fondo. Solo le righe scelte, in
+// ordine: "Lavora su 2 5. Già fatto: 3. Scartati: 4. Note: 7: testo. Nota generale". Con la ripartenza si
+// usano i numeri, che la sessione conosce (FASE 3 di /inizio); coi task del progetto "#ID titolo corto",
+// perché la sessione quei numeri non li ha visti. Niente di scelto né scritto: "".
+export function testoChecklist(lista, scelte = {}, generale = "") {
   const pulito = (x) => String(x ?? "").replace(/\s+/g, " ").trim();
-  const voci = vociRipartenza(r);
-  const prese = voci.filter((v) => scelte?.[v.n]?.spunta).map((v) => v.n);
-  const note = voci.map((v) => [v.n, pulito(scelte?.[v.n]?.nota)]).filter(([, t]) => t).map(([n, t]) => `${n}: ${t}`);
-  const g = pulito(generale);
+  const l = lista?.fonte ? lista : { fonte: "ripartenza", filoni: lista?.filoni ?? [] };
+  const voci = (l.filoni ?? []).flatMap((f) => f?.voci ?? []);
+  // il titolo corto si ferma a una parola intera, senza puntini: la frase chiude col suo punto
+  const corto = (t) => (t.length > 40 ? t.slice(0, 41).replace(/\s+\S*$/, "").replace(/[\s,;:.(–-]+$/, "") : t);
+  const rif = (v) => (l.fonte === "progetto" && Number.isInteger(v.id) ? `#${v.id} ${corto(pulito(v.testo))}` : String(v.n));
+  const sep = l.fonte === "progetto" ? "; " : " ";
+  const elenco = (filtro) => voci.filter(filtro).map(rif);
   const parti = [];
-  if (prese.length) parti.push(`Lavora su ${prese.join(" ")}.`);
+  const prese = elenco((v) => scelte?.[v.n]?.spunta);
+  if (prese.length) parti.push(`Lavora su ${prese.join(sep)}.`);
+  for (const [g, , parola] of GESTI_CHECKLIST) {
+    const x = voci.filter((v) => scelte?.[v.n]?.gesto === g);
+    if (g === "chi") {
+      const a = x.filter((v) => v.todo?.chi !== "io").map(rif);
+      const b = x.filter((v) => v.todo?.chi === "io").map(rif);
+      if (a.length) parti.push(`A Claude: ${a.join(sep)}.`);
+      if (b.length) parti.push(`A me: ${b.join(sep)}.`);
+    } else if (x.length) parti.push(`${parola}: ${x.map(rif).join(sep)}.`);
+  }
+  const note = voci.map((v) => [v, pulito(scelte?.[v.n]?.nota)]).filter(([, t]) => t).map(([v, t]) => `${rif(v)}: ${t}`);
   if (note.length) parti.push(`Note: ${note.join("; ")}.`);
+  const g = pulito(generale);
   if (g) parti.push(g);
   return parti.join(" ");
 }

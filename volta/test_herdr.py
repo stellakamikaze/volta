@@ -682,7 +682,10 @@ HZ154 la sonda porta la ripartenza di /inizio (17/11/2026): legge cache/riparten
 HZ155 la checklist (con node): testoChecklist dà "Lavora su 2 5. Note: 7: …" con le sole righe spuntate o con
      nota, nell'ordine dell'elenco; niente scelto = ""; checklistMandata guarda il quando della ripartenza;
      comandoChecklist fa il giro con instrada; carte() porta il conteggio; il testo torna intero con
-     comandoRisposta.
+     comandoRisposta. listaChecklist prende la ripartenza se c'è, altrimenti i task del progetto (tu, decidi,
+     io, fermo, numerati da 1) e lega ogni voce al suo todo; i gesti Già fatto, Scarta, Rimanda, A Claude/A te
+     vanno nel testo (coi task del progetto come "#ID titolo corto" fermo a una parola intera) e
+     gestiChecklist ne dà gli argv di arturo todo col titolo atteso; il tetto della checklist è 1000.
 HZ156 la checklist è collegata: ⌘⇧S e Ctrl+Shift+S liberi da Herdr, arturo.checklist in TASTI_NUOVI, le parti
      checklist (dialogo) e ripartenza (blocco sovrapposto alla sessione, in basso a destra nel layout) nei PARTI
      di main.js, la barra chiama volta.checklist, volta.js apre il dialogo e pubblica conteggio ed elenco della
@@ -11826,13 +11829,30 @@ def hz154(repo: Path, casa: Path) -> str | None:
 
 PROVA_CHECKLIST = r"""
 import * as m from "./sessioni.mjs";
+import * as a from "./azioni.mjs";
 import { instrada } from "./comandi.mjs";
 const r = { quando: 1794776839.5, filoni: [{ nome: "a", voci: [{ n: 1, testo: "x" }, { n: 2, testo: "y" }] }, { nome: "b", voci: [{ n: 7, testo: "z" }, { n: 9, testo: "w" }] }] };
 const testo = m.testoChecklist(r, { 9: { spunta: true }, 2: { spunta: true }, 7: { nota: "  rivedi\n il  testo " }, 1: { spunta: false, nota: "" } }, " grazie ");
 const giro = instrada(m.comandoRisposta("amaltea:abc123", testo).replace(/^arturo\./, ""));
 const s = { sessionId: "s1", ripartenza: r };
 const carta = m.carte([{ id: "abc123", sessionId: "s1", host: "amaltea", stato: "aspetta", tipo: "background", ripartenza: r, risposta: "Scegli?", interazione: "2026-11-17T10:00:00Z" }]);
+const vista = { gruppi: [{ tipo: "io", todo: [{ id: 22, titolo: "Portare su Balthasar la checklist della ripartenza", chi: "io" }] },
+  { tipo: "tu", todo: [{ id: 11, titolo: "Provare il clic", chi: "tu" }, { id: 12, titolo: "Altro", chi: "tu" }] }] };
+const lp = m.listaChecklist(null, vista);
+const sp = { 1: { spunta: true }, 2: { gesto: "scarta", nota: "superato" }, 3: { gesto: "chi" } };
+const rl = { quando: 1, filoni: [{ nome: "A", voci: [{ n: 4, id: 22, testo: "riscritto" }, { n: 5, id: null, testo: "x" }] }] };
+const lr = m.listaChecklist(rl, vista);
+const lungo = "x".repeat(1200);
 console.log(JSON.stringify({
+  progetto: [lp.fonte, lp.filoni.map((f) => [f.nome, f.voci.map((v) => [v.n, v.id, v.todo?.id])])],
+  testoProgetto: m.testoChecklist(lp, sp, ""),
+  gestiProgetto: a.gestiChecklist(lp, sp).map((g) => g.argv),
+  ripartenza: [lr.fonte, lr.filoni[0].voci.map((v) => [v.n, v.todo?.titolo ?? null])],
+  testoRipartenza: m.testoChecklist(lr, { 4: { gesto: "fatto" }, 5: { gesto: "rimanda" } }),
+  gestiRipartenza: a.gestiChecklist(lr, { 4: { gesto: "fatto" }, 5: { gesto: "rimanda" } }).map((g) => g.argv),
+  vuota: m.listaChecklist(null, { gruppi: [] }),
+  tetto: [m.TESTO_CHECKLIST_MAX, m.decodifica(instrada(m.comandoRisposta("q:a", lungo, m.TESTO_CHECKLIST_MAX).replace(/^arturo\./, "")).arg.testo).length,
+    m.decodifica(instrada(m.comandoRisposta("q:a", lungo).replace(/^arturo\./, "")).arg.testo).length],
   testo, vuoto: m.testoChecklist(r, {}, "  "), solonote: m.testoChecklist(r, { 1: { nota: "dopo" } }), senza: m.testoChecklist(null, { 1: { spunta: true } }),
   voci: m.vociRipartenza(r).map((v) => v.n), vociNulla: m.vociRipartenza({ filoni: "x" }).length,
   mandata: [m.checklistMandata(s, { s1: 1794776839.5 }), m.checklistMandata(s, { s1: 1 }), m.checklistMandata(s, {}), m.checklistMandata({ sessionId: "s1" }, { s1: undefined })],
@@ -11851,6 +11871,7 @@ def hz155(repo: Path, casa: Path) -> str | None:
     mod = repo / "shared/volta/mods/arturo"
     shutil.copyfile(mod / "sessioni.js", casa / "sessioni.mjs")
     shutil.copyfile(mod / "comandi.js", casa / "comandi.mjs")
+    shutil.copyfile(mod / "azioni.js", casa / "azioni.mjs")
     (casa / "prova.mjs").write_text(PROVA_CHECKLIST, encoding="utf-8")
     r = subprocess.run([node, str(casa / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=30)
     if r.returncode != 0:
@@ -11870,6 +11891,20 @@ def hz155(repo: Path, casa: Path) -> str | None:
         return f"la scelta non torna intera alla sessione col comando della Coda: {d['giro']}"
     if d["carta"] != [[4, 1794776839.5]]:
         return f"la carta della Coda non porta il conteggio della checklist: {d['carta']}"
+    attesa = ["progetto", [["Tocca a te", [[1, 11, 11], [2, 12, 12]]], ["Ci pensa Claude", [[3, 22, 22]]]]]
+    if d["progetto"] != attesa:
+        return f"senza ripartenza la lista non sono i task del progetto per chi agisce, numerati e legati: {d['progetto']}"
+    if d["testoProgetto"] != "Lavora su #11 Provare il clic. Scartati: #12 Altro. A me: #22 Portare su Balthasar la checklist della. Note: #12 Altro: superato.":
+        return f"il testo coi task del progetto non dice #ID, titolo corto e gesti: {d['testoProgetto']}"
+    if d["gestiProgetto"] != [["scarta", "12", "--titolo-atteso=Altro", "--", "superato"],
+                              ["modifica", "22", "--titolo-atteso=Portare su Balthasar la checklist della ripartenza", "--chi", "tu"]]:
+        return f"i gesti della checklist non danno gli argv di arturo todo col titolo atteso: {d['gestiProgetto']}"
+    if d["ripartenza"] != ["ripartenza", [[4, "Portare su Balthasar la checklist della ripartenza"], [5, None]]]:
+        return f"con la ripartenza la lista non tiene i suoi numeri o non lega le voci ai todo: {d['ripartenza']}"
+    if d["testoRipartenza"] != "Già fatto: 4. Rimandati: 5." or d["gestiRipartenza"] != [["fatto", "22", "--titolo-atteso=Portare su Balthasar la checklist della ripartenza"]]:
+        return f"i gesti sulla ripartenza (numeri nel testo, argv solo per le voci legate): {[d['testoRipartenza'], d['gestiRipartenza']]}"
+    if d["vuota"] is not None or d["tetto"] != [1000, 1000, 400]:
+        return f"lista vuota o tetto della checklist: {[d['vuota'], d['tetto']]}"
     return None
 
 
@@ -11896,10 +11931,13 @@ def hz156(repo: Path, casa: Path) -> str | None:
         "main.js": ('import { Checklist } from "./checklist.js";', "checklist: Checklist, ripartenza: Checklist,"),
         "barra.js": ('else if (c === "checklist") this.volta.checklist(arg);',),
         "volta.js": ("apriChecklist({ chiave: chiave(s), sessionId: s.sessionId,",
+                     "if (!vociRipartenza(s.ripartenza).length && !s.progetto) return notify(",
                      'checklist: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? vociRipartenza(s.ripartenza).length : 0',
                      'chiave: chiave(s), ripartenza: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? s.ripartenza : null'),
-        "checklist.js": ("run(comandoRisposta(this.s.chiave, testo));", 'if (this.s.sessionId) segna("mandate", this.s);',
-                         'segna("nascoste", this.s)', 'for (const chi of ["mandate", "nascoste"]) if (shared(`arturo.checklist.${chi}`)?.[d.sessionId] === r.quando) return null;',
+        "checklist.js": ("run(comandoRisposta(s.chiave, testo, TESTO_CHECKLIST_MAX));", "const gesti = gestiChecklist(this.lista, this.scelteConNote());",
+                         "const r = await todo(g.argv);", "listaChecklist(s.ripartenza, this.vista)",
+                         'const r = await todo(["--progetto", shared("arturo.progetti")?.[p]?.nome ?? p, "--json"]);',
+                         'return this.lista?.fonte === "ripartenza";', 'if (ripartenza) segna("mandate", s.sessionId, ripartenza);',
                          'props: { parte: "checklist", sessione: s }, kind: "dialog"'),
         "testata.js": ('run("arturo.checklist")',),
         "coda.js": ("run(comandoChecklist(c.chiave))",),
@@ -11964,13 +12002,18 @@ VELENI = [
     ('HZ154', 'shared/volta/mods/arturo/volta_sonda.py', '                "ripartenza": ripartenza_di(s.get("ripartenza")),', '                "ripartenza": None,'),
     ('HZ154', 'shared/volta/mods/arturo/volta_sonda.py', '    if not q or (adesso or time.time()) - q > RIPARTENZA_VECCHIA:', '    if not q:'),
     ('HZ154', 'shared/volta/mods/arturo/volta_sonda.py', '            if quante >= RIPARTENZA_VOCI:', '            if False:'),
-    ('HZ155', 'shared/volta/mods/arturo/sessioni.js', '  if (prese.length) parti.push(`Lavora su ${prese.join(" ")}.`);', ''),
+    ('HZ155', 'shared/volta/mods/arturo/sessioni.js', '  if (prese.length) parti.push(`Lavora su ${prese.join(sep)}.`);', ''),
     ('HZ155', 'shared/volta/mods/arturo/sessioni.js', 'mandate?.[s.sessionId] === s.ripartenza.quando', 'Boolean(mandate?.[s.sessionId])'),
-    ('HZ155', 'shared/volta/mods/arturo/sessioni.js', '  const prese = voci.filter((v) => scelte?.[v.n]?.spunta).map((v) => v.n);', '  const prese = voci.map((v) => v.n);'),
+    ('HZ155', 'shared/volta/mods/arturo/sessioni.js', '  const prese = elenco((v) => scelte?.[v.n]?.spunta);', '  const prese = elenco(() => true);'),
     ('HZ156', 'shared/volta/keys.json', '"cmd-shift-s": "arturo.checklist"', '"cmd-shift-l": "arturo.checklist"'),
     ('HZ156', 'shared/volta/mods/arturo/main.js', 'checklist: Checklist, ', ''),
     ('HZ156', 'shared/volta/mods/arturo/main.js', 'ripartenza: Checklist, ', ''),
-    ('HZ156', 'shared/volta/mods/arturo/checklist.js', 'for (const chi of ["mandate", "nascoste"])', 'for (const chi of ["mandate"])'),
+    ('HZ155', 'shared/volta/mods/arturo/sessioni.js', '  if (vociRipartenza(ripartenza).length) {', '  if (false) {'),
+    ('HZ155', 'shared/volta/mods/arturo/azioni.js', '    if (g === "fatto") out.push({ n: v.n, ...fatto(t) });', '    if (false) out.push({ n: v.n, ...fatto(t) });'),
+    ('HZ155', 'shared/volta/mods/arturo/sessioni.js', 'const rif = (v) => (l.fonte === "progetto" && Number.isInteger(v.id) ?', 'const rif = (v) => (false ?'),
+    ('HZ155', 'shared/volta/mods/arturo/sessioni.js', 'export const TESTO_CHECKLIST_MAX = 1000;', 'export const TESTO_CHECKLIST_MAX = 400;'),
+    ('HZ156', 'shared/volta/mods/arturo/checklist.js', 'return this.lista?.fonte === "ripartenza";', 'return false;'),
+    ('HZ156', 'shared/volta/mods/arturo/checklist.js', 'const r = await todo(g.argv);', 'const r = { ok: true };'),
     ('HZ156', 'shared/volta/layouts/arturo.json', '"edge": "bottom",\n                      "align": "end"', '"edge": "top",\n                      "align": "end"'),
     ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '  if (riaperta(c, s)) return { fai: "togli", riaperta: true };\n', ''),
     ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '(Date.parse(s.persona || "") || 0) > Number(c.da) + RIAPERTA_MARGINE_MS', '(Date.parse(s.persona || "") || 0) > 0'),
