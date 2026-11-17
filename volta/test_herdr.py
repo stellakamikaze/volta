@@ -11975,10 +11975,12 @@ def hz156(repo: Path, casa: Path) -> str | None:
                      'checklist: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? vociRipartenza(s.ripartenza).length : 0',
                      'chiave: chiave(s), ripartenza: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? s.ripartenza : null'),
         "checklist.js": ("run(comandoRisposta(s.chiave, testo, TESTO_CHECKLIST_MAX));", "const gesti = gestiChecklist(this.lista, this.scelteConNote());",
-                         "const r = await todo(g.argv);", "listaChecklist(s.ripartenza, this.vista)",
+                         "try { r = await todo(g.argv); }", "listaChecklist(s.ripartenza, this.vista)",
                          'const r = await todo(["--progetto", shared("arturo.progetti")?.[p]?.nome ?? p, "--json"]);',
                          'return this.lista?.fonte === "ripartenza";', 'if (ripartenza) segna("mandate", s.sessionId, ripartenza);',
-                         'props: { parte: "checklist", sessione: s }, kind: "dialog"'),
+                         'props: { parte: "checklist", sessione: s }, kind: "dialog"',
+                         # il cx del gesto che manda, mai uno tenuto da render(): con quello restava su "Mando…"
+                         ".on_click((_e, cx) => this.manda(cx))", '(_e, cx) => this.manda(cx));', "cx.spawn(async (cx) => {\n      const errori = [];"),
         "testata.js": ('run("arturo.checklist")',),
         "coda.js": ("run(comandoChecklist(c.chiave))",),
     }
@@ -11987,6 +11989,9 @@ def hz156(repo: Path, casa: Path) -> str | None:
         for pezzo in cc:
             if pezzo not in testo:
                 return f"{f} non collega la checklist: manca {pezzo[:70]}"
+    tenuti = re.findall(r"this\.\w+\s*=\s*(?:\(?\w*\)?\s*=>\s*)?cx\b(?!\.focus_handle)", (mod / "checklist.js").read_text(encoding="utf-8"))
+    if tenuti:
+        return f"checklist.js tiene un cx per usarlo dopo (Herdr lo vieta, l'invio resta fermo): {tenuti}"
     return None
 
 
@@ -12121,7 +12126,9 @@ VELENI = [
     ('HZ155', 'shared/volta/mods/arturo/sessioni.js', 'const rif = (v) => (l.fonte === "progetto" && Number.isInteger(v.id) ?', 'const rif = (v) => (false ?'),
     ('HZ155', 'shared/volta/mods/arturo/sessioni.js', 'export const TESTO_CHECKLIST_MAX = 1000;', 'export const TESTO_CHECKLIST_MAX = 400;'),
     ('HZ156', 'shared/volta/mods/arturo/checklist.js', 'return this.lista?.fonte === "ripartenza";', 'return false;'),
-    ('HZ156', 'shared/volta/mods/arturo/checklist.js', 'const r = await todo(g.argv);', 'const r = { ok: true };'),
+    ('HZ156', 'shared/volta/mods/arturo/checklist.js', 'try { r = await todo(g.argv); }', 'try { r = { ok: true }; }'),
+    ('HZ156', 'shared/volta/mods/arturo/checklist.js', '  render() {\n', '  render(cx) {\n    this.tienimi = (f) => cx.spawn(f);\n'),
+    ('HZ156', 'shared/volta/mods/arturo/checklist.js', '        .on_click((_e, cx) => this.manda(cx))', '        .on_click(() => this.manda())'),
     ('HZ156', 'shared/volta/layouts/arturo.json', '"edge": "bottom",\n                      "align": "end"', '"edge": "top",\n                      "align": "end"'),
     ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '  if (riaperta(c, s)) return { fai: "togli", riaperta: true };\n', ''),
     ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '(Date.parse(s.persona || "") || 0) > Number(c.da) + RIAPERTA_MARGINE_MS', '(Date.parse(s.persona || "") || 0) > 0'),
