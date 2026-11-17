@@ -70,6 +70,10 @@ export function instrada(c) {
   // "checklist" (⌘⇧S): la ripartenza di /inizio della sessione davanti come checklist con le note
   // (checklist.js, 17/11/2026); "checklist-<chiave>" quella della sessione macchina:id, dalla Coda.
   if (c === "checklist") return { verbo: "checklist", arg: null, lungo: false };
+  // "checklist-prova-<esadecimale>": i gesti di una persona sulla checklist sovrapposta, senza mouse (comandoProvaChecklist
+  // di sessioni.js): Herdr non simula i clic, e così una prova vera passa dallo stesso codice del pulsante.
+  const cp = /^checklist-prova-((?:[0-9a-f]{4})+)$/.exec(c);
+  if (cp) return { verbo: "checklist-prova", arg: cp[1], lungo: false };
   const ck = /^checklist-([^:]+:[0-9A-Za-z-]+)$/.exec(c);
   if (ck) return { verbo: "checklist", arg: ck[1], lungo: false };
   // "volta-nuova": la scheda nuova (la prima tessera di ⌘T) è una sessione di Claude, non una shell (#5290).
