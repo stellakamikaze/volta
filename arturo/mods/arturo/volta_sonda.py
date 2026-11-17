@@ -1721,6 +1721,26 @@ def documento(voci, precedente=None, adesso=None):
     return {"letto": adesso, "macchine": elenco, "sessioni": sessioni}
 
 
+# sessioni.json si riscrive solo se cambia qualcosa oltre a `letto` (step 5 del piano di revisione, 17/11/2026):
+# ogni scrittura fa rileggere e ridisegnare l'elenco a ogni Volta della macchina, e col giro a 10 s quasi
+# tutti i giri non cambiano niente. Almeno ogni RISCRIVI_S si riscrive lo stesso: `letto` e l'ora del file
+# restano freschi per chi li guarda (il capo rilegge con la sonda un file più vecchio di 15 minuti).
+RISCRIVI_S = 300
+
+
+def da_riscrivere(percorso, dati, precedente, adesso=None):
+    """Vero se sessioni.json va riscritto: senza file, con un contenuto diverso a parte `letto`, o vecchio."""
+    if not isinstance(precedente, dict):
+        return True
+    togli = lambda d: {k: v for k, v in d.items() if k != "letto"}  # noqa: E731
+    if json.dumps(togli(dati), sort_keys=True) != json.dumps(togli(precedente), sort_keys=True):
+        return True
+    try:
+        return (adesso or time.time()) - os.path.getmtime(os.path.expanduser(percorso)) >= RISCRIVI_S
+    except OSError:
+        return True
+
+
 def scrivi_atomico(percorso, dati):
     percorso = os.path.expanduser(percorso)
     os.makedirs(os.path.dirname(percorso) or ".", exist_ok=True)
@@ -2478,7 +2498,8 @@ def main(argv):
         if giu:
             dura.esito, dura.errore = "parziale", "non rispondono: " + ", ".join(giu)
     if percorso:
-        scrivi_atomico(percorso, dati)
+        if da_riscrivere(percorso, dati, precedente):
+            scrivi_atomico(percorso, dati)
         giu = [m["macchina"] for m in dati["macchine"] if "irraggiungibile" in m]
         print("volta: %d sessioni%s" % (len(dati["sessioni"]), (", non rispondono: " + ", ".join(giu)) if giu else ""))
     else:

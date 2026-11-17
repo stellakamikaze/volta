@@ -982,6 +982,27 @@ export function riparteAlClic(s, dati) {
   const n = nascitaDi(dati, s.host);
   return n ? { riparte: false, errore: avvisoNascita(n) } : { riparte: true };
 }
+// Il clic svelto (step 5 del piano di revisione, 17/11/2026): prima di ogni aggancio prepara chiedeva alla
+// macchina se il servizio di Claude era acceso, e su un'altra macchina costava un giro di hc exec (1-2 s).
+// Il servizio risulta acceso su `host` se prepara o una nascita l'hanno trovato acceso da meno di
+// SERVIZIO_VISTO_MS (`visti`: { host: ms }), o se nell'elenco una sessione in background di quella macchina,
+// letta da una macchina che risponde, lavora o aspetta: gira dentro il servizio. Allora il clic salta prepara;
+// se il servizio fosse caduto nel frattempo, la veglia trova la scheda nuda e lo riaccende.
+export const SERVIZIO_VISTO_MS = 5 * 60 * 1000;
+export function servizioAcceso(dati, host, visti = {}, ora = Date.now()) {
+  const h = host ?? "qui";
+  if (ora - (Number(visti?.[h]) || 0) < SERVIZIO_VISTO_MS) return true;
+  return (dati?.sessioni ?? []).some((s) => (s?.host ?? "qui") === h && s.tipo === "background" && !s.vecchia
+    && !s.dorme && !s.chiusa && (s.stato === "lavora" || s.stato === "aspetta"));
+}
+// Claude è davanti nella scheda (l'evento apri, step 5): `t` è la voce di terminals() di Herdr, come la dà
+// hc ls --json. Vale quando Herdr riconosce Claude Code nel programma della scheda (agent, app o program),
+// anche su Windows, dove il primo piano resta pwsh.
+export function claudeDavanti(t) {
+  if (!t || t.state !== "live") return false;
+  return t.agent === "claude-code" || t.app === "claude-code" || t.program?.key === "claude";
+}
+
 // Gli avvisi da dare: una macchina che ha appena smesso di far partire sessioni. `viste`: le macchine già
 // avvisate in questo episodio ({ host: true }); torna anche le viste nuove, senza quelle tornate a posto.
 export function nascitePerAvviso(dati, viste = {}) {

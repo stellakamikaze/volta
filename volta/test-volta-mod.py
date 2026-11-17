@@ -1548,7 +1548,10 @@ const svuotaRegistro = () => {};
 // i tetti di TETTI (sessioni.js, #5581): qui bastano due funzioni che danno un numero e un --entro
 const tettoDi = () => 60000;
 const entroDi = () => ["--entro", "55"];
-const C = new Function("exec", "registra", "svuotaRegistro", "tettoDi", "entroDi", `return class {\n${leggiSenzaFermarsi}\n${aggiorna}\n}`)(exec, registra, svuotaRegistro, tettoDi, entroDi);
+// il giro a 10 s (step 5 del piano, 17/11/2026): il registro si scrive al più ogni REGISTRO_MS, l'ora del giro buono con oraQui
+const REGISTRO_MS = 30000;
+const oraQui = () => "2026-11-17T10:00:00";
+const C = new Function("exec", "registra", "svuotaRegistro", "tettoDi", "entroDi", "REGISTRO_MS", "oraQui", `return class {\n${leggiSenzaFermarsi}\n${aggiorna}\n}`)(exec, registra, svuotaRegistro, tettoDi, entroDi, REGISTRO_MS, oraQui);
 const o = new C();
 o.script = "sonda"; o.py = "python3"; o.file = "sessioni.json";
 o.riprendiFerme = () => {};  // la ripresa da sola (#5882) gira dopo la lettura: qui non c'entra
@@ -1576,7 +1579,7 @@ def vm45(b: Banco):
     volta = (QUI.parent / "arturo" / "mods" / "arturo" / "volta.js").read_text(encoding="utf-8")
     if volta.count("this.leggi(cx)") != 1:
         return f"volta.js chiama leggi {volta.count('this.leggi(cx)')} volte: fuori da leggiSenzaFermarsi un errore ferma chi la chiama"
-    aggiorna = metodo(volta, "aggiorna(cx) {")
+    aggiorna = metodo(volta, "aggiorna(cx, gesto = true) {")
     lsf = metodo(volta, "async leggiSenzaFermarsi(cx) {")
     if not aggiorna or not lsf:
         return "in volta.js mancano aggiorna o leggiSenzaFermarsi"
