@@ -12962,6 +12962,13 @@ def hz164(repo: Path, casa: Path) -> str | None:
         return f"la sonda non riscrive un sessioni.json fermo da più di RISCRIVI_S: {vs.RISCRIVI_S}"
     if "        if da_riscrivere(percorso, dati, precedente):\n            scrivi_atomico(percorso, dati)" not in (mod / "volta_sonda.py").read_text(encoding="utf-8"):
         return "il giro della sonda scrive sessioni.json senza guardare se è cambiato"
+    # il registro tiene i campi nuovi dell'evento apri: come, servizio e visibile (in ms)
+    sp = importlib.util.spec_from_file_location("volta_registro_hz164", mod / "volta_registro.py")
+    vr = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(vr)
+    riga = vr.pulisci({"evento": "apri", "ms": 869, "visibile": 1430.6, "come": "nuova", "servizio": "acceso", "testo": "segreto"})
+    if (riga or {}).get("visibile") != 1430 or riga.get("come") != "nuova" or riga.get("servizio") != "acceso" or "testo" in riga:
+        return f"il registro non tiene come, servizio e visibile dell'evento apri, o tiene altro: {riga}"
     return None
 
 
@@ -13019,6 +13026,8 @@ VELENI = [
     ('HZ164', 'shared/volta/mods/arturo/dati.js', 'const CERCA_OGNI = 120, CERCA_ENTRO = 8000;', 'const CERCA_OGNI = 400, CERCA_ENTRO = 8000;'),
     ('HZ164', 'shared/volta/mods/arturo/dati.js', '    if (claudeDavanti(t)) {', '    if (false) {'),
     ('HZ164', 'shared/volta/mods/arturo/volta.js', 'const OGNI = 10000;', 'const OGNI = 30000;'),
+    ('HZ164', 'shared/volta/mods/arturo/volta_registro.py', 'DURATE = ("ms", "visibile")', 'DURATE = ("ms",)'),
+    ('HZ164', 'shared/volta/mods/arturo/volta_registro.py', ', "come": 20, "servizio": 20}', '}'),
     ('HZ164', 'shared/volta/mods/arturo/volta.js', 'cx.timer.every(OGNI, (cx) => this.aggiorna(cx, false));', 'cx.timer.every(OGNI, (cx) => this.aggiorna(cx));'),
     ('HZ164', 'shared/volta/mods/arturo/volta.js', '      if (this.ancora) this.aggiorna(cx);\n', ''),
     ('HZ164', 'shared/volta/mods/arturo/volta_sonda.py', '    if json.dumps(togli(dati), sort_keys=True) != json.dumps(togli(precedente), sort_keys=True):', '    if json.dumps(dati, sort_keys=True) != json.dumps(precedente, sort_keys=True):'),
