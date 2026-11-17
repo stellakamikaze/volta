@@ -85,6 +85,10 @@ VM46 i core di prova rimasti (prove di volta_mod.py, 14/11/2026): `prove` li ele
      `prove --chiudi` manda SIGTERM al core di prova vecchio e al suo hold, e lascia vivi il core default, un core di
      prova con un claude dentro, uno acceso da poco, uno senza socket leggibile e una riga che nomina solo
      --hc-launchd; il giro del sistema in programmi() chiude davvero
+VM47 la telemetria di Herdr spenta (#5932, 17/11/2026): controlla e installa --da scrivono "telemetry": false in
+     settings.json quando la voce manca (anche senza file), lasciano le altre voci, non riscrivono alla seconda
+     corsa; un valore della persona e un file che non è JSON restano; src/telemetry.rs e src/feedback.rs non
+     nominano telemetry.herdr.dev, src/settings.rs e le Impostazioni la tengono spenta quando manca la voce
 VM35 i tasti di serie di Herdr in arturo/ (keys-herdr-macos.json, keys-herdr.json) sono uguali a defaults/:
      una copia rimasta indietro offrirebbe tasti che Herdr non ha più (#5369)
 VM36 i tasti di serie che mancano a un keys.json scritto coi soli tasti di Arturo entrano, ⌘K entra se è
@@ -105,7 +109,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -1639,7 +1643,51 @@ def vm46(b: Banco):
                 pr.kill()
             pr.wait()
 
-PROVE = {"VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+
+def vm47(b: Banco):
+    impostazioni = b.app / "settings.json"
+    # 1. senza settings.json: il controllo lo scrive con la telemetria spenta
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "TELEMETRIA" not in out:
+        return f"senza settings.json il controllo non spegne la telemetria: rc {rc}, {out[-200:]}"
+    if not impostazioni.exists() or json.loads(impostazioni.read_text(encoding="utf-8")) != {"telemetry": False}:
+        return f"settings.json dopo il controllo: {impostazioni.read_text(encoding='utf-8') if impostazioni.exists() else 'assente'}"
+    # 2. un settings.json senza la voce la riceve, le altre voci restano
+    impostazioni.write_text('{\n  "zoom": 1.2,\n  "sounds": {"enabled": true}\n}\n', encoding="utf-8")
+    rc, out = b.lancia("controlla")
+    if json.loads(impostazioni.read_text(encoding="utf-8")) != {"zoom": 1.2, "sounds": {"enabled": True}, "telemetry": False}:
+        return f"settings.json con altre voci: {impostazioni.read_text(encoding='utf-8')}"
+    # 3. una seconda corsa non riscrive niente
+    prima = impostazioni.read_bytes()
+    rc, out = b.lancia("controlla")
+    if impostazioni.read_bytes() != prima or "TELEMETRIA" in out:
+        return f"la seconda corsa riscrive settings.json: {out[-200:]}"
+    # 4. un valore scritto dalla persona e un file che non è JSON restano com'erano
+    for testo in ('{"telemetry": true, "zoom": 1}', '{"telemetry": false}', '{rotto', '[1, 2]'):
+        impostazioni.write_text(testo, encoding="utf-8")
+        rc, out = b.lancia("controlla")
+        if impostazioni.read_text(encoding="utf-8") != testo or "TELEMETRIA" in out:
+            return f"settings.json {testo!r} della persona è diventato {impostazioni.read_text(encoding='utf-8')!r}"
+    # 5. anche installa --da la spegne
+    impostazioni.unlink()
+    rc, out = b.lancia("installa", "--da", str(b.repo / "arturo"))
+    if rc != 0 or not impostazioni.exists() or json.loads(impostazioni.read_text(encoding="utf-8")).get("telemetry") is not False:
+        return f"installa --da non spegne la telemetria: rc {rc}, {out[-200:]}"
+    # 6. le build di Volta non parlano con herdr.dev: né telemetria né feedback, e la voce manca = spenta
+    src = QUI.parent / "src"
+    dominio = "https://telemetry." + "herdr.dev"  # l'indirizzo, non i commenti che lo nominano
+    for nome in ("telemetry.rs", "feedback.rs"):
+        if dominio in (src / nome).read_text(encoding="utf-8"):
+            return f"src/{nome} nomina ancora {dominio}: una build di Volta ci manderebbe i dati"
+    impo = (src / "settings.rs").read_text(encoding="utf-8")
+    if "            telemetry: false,\n" not in impo or 'as_bool)).unwrap_or(false)' not in impo:
+        return "src/settings.rs tiene la telemetria accesa quando settings.json non dice niente"
+    pagina = (QUI.parent / "defaults/frame/settings/main.js").read_text(encoding="utf-8")
+    if "this.person.telemetry === true" not in pagina or "else p.telemetry = true;" not in pagina:
+        return "le Impostazioni non seguono la telemetria spenta di serie: accenderla non scriverebbe niente"
+    return None
+
+PROVE = {"VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -1768,6 +1816,11 @@ VELENI = [
     ("VM39", 'r = str(bin_.parent.parent) if bin_ and bin_.name == "arturo" and bin_.parent.name == "bin" else ""', 'r = ""'),
     ("VM39", 'OGNI_PROGRAMMI = 50 * 60', 'OGNI_PROGRAMMI = 6 * 3600'),
     ("VM39", 'OGNI_PROGRAMMI = 50 * 60', 'OGNI_PROGRAMMI = 0'),
+    ("VM47", '        passo_genera()\n        telemetria()\n', '        passo_genera()\n'),
+    ("VM47", '            passo_immagini()\n            telemetria()\n', '            passo_immagini()\n'),
+    ("VM47", '    if not isinstance(dati, dict) or "telemetry" in dati:', '    if not isinstance(dati, dict):'),
+    ("VM47", 'testo = f.read_text(encoding="utf-8") if f.exists() else "{}"', 'testo = f.read_text(encoding="utf-8")'),
+    ("VM47", '    except (OSError, ValueError):\n        return False\n    if not isinstance', '    except OSError:\n        return False\n    except ValueError:\n        dati = {}\n    if not isinstance'),
 ]
 
 

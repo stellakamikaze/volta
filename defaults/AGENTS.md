@@ -857,8 +857,9 @@ What's about the user, never a look:
   scrollback — never on the alternate screen (editors, pagers) — and
   drags to move through it.
 - `telemetry`: `false` stops anonymous usage data and deletes what wasn't
-  sent (on when absent; Settings → Privacy shows each report word for
-  word, and `telemetry()` in mods). Once a day the app sends counts:
+  sent (Volta: off when absent, and never sent to herdr.dev, so `true`
+  only collects; Settings → Privacy shows each report word for
+  word, and `telemetry()` in mods). Once a day a release of Herdr sends counts:
   version, OS, which known agents ran, how many spaces, tabs and
   terminals, which layouts, shipped mods and commands were used. Never
   terminal content, names of files, folders, spaces or the person's own

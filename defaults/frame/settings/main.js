@@ -843,7 +843,8 @@ export default class Settings extends View {
 
   privacy(t) {
     const s = telemetry();
-    const on = s ? s.setting : this.person.telemetry !== false;
+    // Volta: off unless settings.json says true, and never sent to herdr.dev (#5932).
+    const on = s ? s.setting : this.person.telemetry === true;
     const at = (secs) => new Date(secs * 1000).toLocaleString();
     const why = s?.off_because ? `Off for now: ${s.off_because} is set where Herdr started.` : null;
     const body = v_flex()
@@ -857,7 +858,7 @@ export default class Settings extends View {
           this.toggle(t, "st-telemetry", on, (_e, cx) =>
             this.change((p) => {
               if (on) p.telemetry = false;
-              else delete p.telemetry;
+              else p.telemetry = true;
             }, cx),
           ),
         ),
@@ -866,7 +867,7 @@ export default class Settings extends View {
         this.row(
           t,
           "What we send",
-          s && !s.sends ? "This build never sends: it's built from source. You can still see what a release would send." : "Exactly what leaves your computer, word for word.",
+          s && !s.sends ? "Volta never sends Herdr's usage data. You can still see what it would contain." : "Exactly what leaves your computer, word for word.",
           this.button(t, "st-telemetry-show", this.showData ? "Hide" : "Show", (_e, cx) => {
             this.showData = !this.showData;
             cx.notify();
