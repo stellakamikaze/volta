@@ -575,18 +575,36 @@ def righe_registri(elenco, dal, avvisi):
                     righe.append(dict(d, da="qui"))
     except OSError:
         pass
+    # #5767 (17/11/2026): la misura passava da "2 su 9" a "1 su 1" a ogni giro col MacBook spento, perché una
+    # macchina irraggiungibile restava fuori. Le righe lette di ogni macchina stanno in capo-registri.json, e
+    # una macchina che non risponde conta con le righe dell'ultima lettura della settimana.
+    f = os.path.join(cache(), "capo-registri.json")
+    lette = leggi_json(f, {}) or {}
+    lette = lette if isinstance(lette, dict) else {}
+    nuove = {}
     for m in (elenco or {}).get("macchine") or []:
-        if not isinstance(m, dict) or m.get("questa") or m.get("irraggiungibile") or not m.get("host"):
+        if not isinstance(m, dict) or m.get("questa") or not m.get("host"):
             continue
-        riga, errore = py_su(m["host"], REGISTRO, "~/.cache/volta-carte/registro.jsonl", iso(dal))
-        try:
-            lista = json.loads(riga) if riga and not errore else None
-        except ValueError:
-            lista = None
-        if not isinstance(lista, list):
-            avvisi.append("il registro di %s non si legge: %s" % (m.get("macchina") or m["host"], errore or "uscita storta"))
-            continue
-        righe += [dict(x, da=m["host"]) for x in lista if isinstance(x, dict)]
+        lista, errore = None, None
+        if not m.get("irraggiungibile"):
+            riga, errore = py_su(m["host"], REGISTRO, "~/.cache/volta-carte/registro.jsonl", iso(dal))
+            try:
+                lista = json.loads(riga) if riga and not errore else None
+            except ValueError:
+                lista = None
+        if isinstance(lista, list):
+            nuove[m["host"]] = [x for x in lista if isinstance(x, dict)]
+        else:
+            if not m.get("irraggiungibile"):
+                avvisi.append("il registro di %s non si legge: %s" % (m.get("macchina") or m["host"], errore or "uscita storta"))
+            prima = lette.get(m["host"])
+            nuove[m["host"]] = [x for x in (prima if isinstance(prima, list) else [])
+                                if isinstance(x, dict) and str(x.get("quando", ""))[:19] >= iso(dal)]
+        righe += [dict(x, da=m["host"]) for x in nuove[m["host"]]]
+    try:
+        scrivi_json(f, nuove)
+    except OSError as e:
+        avvisi.append("le righe dei registri non si scrivono: %s" % taglia(e, 120))
     return righe
 
 
@@ -714,7 +732,9 @@ def candidati_lead(vista, elenco):
 
 def prompt_lead(slug, t):
     return ("/inizio %s -- #%d %s. Sei un lead nato dal capo di Volta: esegui i passi tuoi e reversibili, "
-            "fermati ai freni e alle scelte di Federico, che gli arrivano come carte nella Coda." % (slug, t["id"], taglia(t.get("titolo"), 200)))
+            "fermati ai freni e alle scelte di Federico, che gli arrivano come carte nella Coda. Se il passo dopo "
+            "aspetta una persona o una risposta, segna il task bloccato col motivo, non da fare: così il capo non "
+            "fa nascere un altro lead sullo stesso task." % (slug, t["id"], taglia(t.get("titolo"), 200)))
 
 
 def nasci_lead(slug, prompt):
