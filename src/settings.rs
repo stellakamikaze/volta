@@ -383,8 +383,9 @@ pub struct Person {
     /// The panels' font (their sizes follow zoom).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ui_font: Option<String>,
-    /// Anonymous usage data (telemetry.rs). On unless set to false.
-    #[serde(skip_serializing_if = "is_true")]
+    /// Anonymous usage data (telemetry.rs). Volta: off unless set to true, and
+    /// even then only collected and shown, never sent (telemetry.rs `endpoint`).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub telemetry: bool,
     /// Allow terminal programs (including remote ones) to copy text locally.
     #[serde(skip_serializing_if = "is_true")]
@@ -452,7 +453,7 @@ impl Default for Person {
             font_size: None,
             font_ligatures: false,
             ui_font: None,
-            telemetry: true,
+            telemetry: false,
             clipboard_write: true,
             pane_scrollbars: true,
             minimum_contrast: 1.0,
@@ -681,7 +682,7 @@ pub fn telemetry_setting(person: &Result<Person, String>) -> bool {
         Ok(p) => p.telemetry,
         Err(_) => {
             let raw = std::fs::read_to_string(path()).ok().and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
-            raw.and_then(|v| v.get("telemetry").and_then(serde_json::Value::as_bool)).unwrap_or(true)
+            raw.and_then(|v| v.get("telemetry").and_then(serde_json::Value::as_bool)).unwrap_or(false)
         }
     }
 }
@@ -916,6 +917,17 @@ mod tests {
         assert_eq!(serde_json::to_value(off).unwrap()["clipboard_write"], false);
     }
 
+    /// Volta (#5932): Herdr's usage data is off unless settings.json says
+    /// true, and a `true` the person chose survives a rewrite of the file.
+    #[test]
+    fn telemetry_defaults_off_and_a_chosen_true_round_trips() {
+        let default: Person = serde_json::from_str("{}").unwrap();
+        assert!(!default.telemetry);
+        assert!(serde_json::to_value(&default).unwrap().get("telemetry").is_none());
+        let on: Person = serde_json::from_str(r#"{"telemetry":true}"#).unwrap();
+        assert_eq!(serde_json::to_value(on).unwrap()["telemetry"], true);
+    }
+
     #[test]
     fn shipped_looks_and_theme_clicks_have_the_same_precedence() {
         use crate::layout::{Node, ThemeChoice};
@@ -941,7 +953,7 @@ mod tests {
     /// settings.json key.
     #[test]
     fn the_guide_explains_every_setting() {
-        let all = Person { core: Some(String::new()), font: Some(String::new()), font_size: Some(1.0), ui_font: Some(String::new()), telemetry: false, clipboard_write: false, appearance: Appearance::Light, theme: Some(crate::layout::ThemeChoice::One(String::new())), colors: [("text".into(), String::new())].into(), ..Person::default() };
+        let all = Person { core: Some(String::new()), font: Some(String::new()), font_size: Some(1.0), ui_font: Some(String::new()), telemetry: true, clipboard_write: false, appearance: Appearance::Light, theme: Some(crate::layout::ThemeChoice::One(String::new())), colors: [("text".into(), String::new())].into(), ..Person::default() };
         let keys: Vec<String> = serde_json::to_value(&all).unwrap().as_object().unwrap().keys().cloned().collect();
         let guide = include_str!("../defaults/AGENTS.md");
         let section = guide.split("## The person").nth(1).and_then(|s| s.split("\n## ").next()).unwrap_or_default();
