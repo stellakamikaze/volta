@@ -61,7 +61,7 @@ export class Checklist {
       this.carica(s, cx);
       const l = s ? listaChecklist(s.ripartenza, this.vista) : null;
       const k = s ? chiaveLista(s, l) : null;
-      if (k === this.chi) { if (s) this.s = s; return; }
+      if (k === this.chi) { if (s) this.s = s; this.provaChecklist(cx); return; }
       if (s && l) this.prepara(s, l);
       else { this.s = s; this.lista = null; this.chi = null; }
       cx.notify();
@@ -210,6 +210,26 @@ export class Checklist {
     this.aperte.add(n);
     this.campi[n]?.focus();
     cx.notify();
+  }
+
+  // "arturo.checklist-prova-…" (barra.js, shared arturo.checklist.prova): i passi di una persona eseguiti con gli
+  // stessi metodi dei clic (gira, gesto, apriNota, manda) e col cx del timer, una volta per segno. Solo il blocco
+  // sovrapposto, sulla lista già pronta.
+  provaChecklist(cx) {
+    const p = shared("arturo.checklist.prova");
+    if (!this.galleggia || !p?.quando || p.quando === this.provata || !this.lista) return;
+    this.provata = p.quando;
+    const voci = this.lista.filoni.flatMap((f) => f.voci);
+    if (this.s?.sessionId) segna("aperte", this.s.sessionId, true);
+    for (const x of p.passi ?? []) {
+      const v = voci.find((y) => (Number.isInteger(x.id) ? y.id === x.id : y.n === x.n));
+      if (!v) continue;
+      if (x.fai === "spunta") this.gira(v.n, cx);
+      else if (x.fai === "gesto") this.gesto(v.n, x.gesto, cx);
+      else if (x.fai === "nota") { this.apriNota(v.n, cx); this.campi[v.n]?.set_value(String(x.testo ?? "")); }
+    }
+    cx.notify();
+    if (p.manda) this.manda(cx);
   }
 
   // Esc nel dialogo: chiude subito se non c'è niente da perdere, altrimenti la prima volta avvisa.

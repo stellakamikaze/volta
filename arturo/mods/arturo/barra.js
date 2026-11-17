@@ -14,7 +14,7 @@ import { apriSuggerimenti, esegui } from "./suggerimenti.js";
 import { apriRevisione } from "./revisione.js";
 import { revisione, settimanaDi } from "./settimana.js";
 import { Volta } from "./volta.js";
-import { rigaMod, decodifica } from "./sessioni.js";
+import { rigaMod, decodifica, leggiProvaChecklist } from "./sessioni.js";
 import { leggiGesto } from "./sessioni.js";
 import { instrada } from "./comandi.js";
 import { pastigliaTutto } from "./sposta.js";
@@ -111,6 +111,7 @@ export class Barra {
     else if (c === "coda-rispondi") this.volta.rispondiCoda(arg.chiave, decodifica(arg.testo), cx);
     // ⌘⇧S: la checklist della ripartenza (checklist.js); dalla Coda con la chiave della sessione.
     else if (c === "checklist") this.volta.checklist(arg);
+    else if (c === "checklist-prova") { const p = leggiProvaChecklist(arg); if (p) setShared("arturo.checklist.prova", { ...p, quando: Date.now() }); }
     else if (c === "coda-gesto") { const x = leggiGesto(arg.dati); if (x) this.volta.gestoDaCoda(arg.chiave, x.gesto, x.commento, cx); }
     else if (c === "volta-nuova") this.lungo(c, cx, () => nuovaScheda());
     else if (c === "volta-giro") this.volta.giro(arg, cx);
