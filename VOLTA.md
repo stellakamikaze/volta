@@ -40,7 +40,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 - Pubblicare: salva in `arturo/`, lancia `python3 volta/pubblica-mod.py` (riscrive la copia nel repository
   di Arturo con `ORIGINE`, ci copia il banco e lo lancia), poi push qui e commit e push della copia là. Poi
   `python3 volta/dirama.py` porta il mod su tutte le macchine.
-- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ162, il banco del mod; dal 14/11/2026 la fonte sta qui e
+- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ163, il banco del mod; dal 14/11/2026 la fonte sta qui e
   `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
   che chiedono file di Arturo), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
@@ -65,6 +65,21 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   e dice "Si chiude fra N s · Annulla"; Sposta, il giro ⌘↓/⌘↑ e la ricerca usano `vis()` e non la vedono.
   Il clic sulla riga o ⌘Z (Ctrl+Alt+Z su Windows, comando `arturo.volta-annulla`) toglie il congedo e
   riapre la sessione con lo stesso gesto del clic. Niente conferma prima. Banco HZ159.
+- La ripresa da sola (17/11/2026, #5882): una sessione riparte da sola solo se il turno è finito con un
+  errore. La sonda legge dalla trascrizione l'ultimo messaggio di errore di Claude Code (`errore_api`):
+  `rate_limit` è il limite d'uso, con l'ora di sblocco (`resetsAt`), e `server_error` è la connessione persa,
+  anche col Mac andato in stop. Il login scaduto e gli altri errori aspettano la persona. Un messaggio dopo
+  l'errore lo toglie. `daRiprendere` di `sessioni.js` sceglie l'ora: lo sblocco più un minuto, oppure uno e
+  poi cinque minuti dopo la connessione persa. Mai se la sessione aspetta la persona (dialogo, carta della
+  Coda), lavora, è in congedo, è vecchia o è un'interattiva fuori da Herdr. Prima di riprendere,
+  `volta_sonda.py ripresa` (lo script `RIPRESA`) gira sulla macchina della sessione e conta il tentativo in
+  `cache/volta-ripresa/<sessionId>.json`. Rifiuta con la rete che non arriva ad Anthropic (si riprova dopo,
+  senza contare), con un tentativo già fatto per quell'errore (due finestre vedono la stessa sessione) e
+  oltre due tentativi per fermata. La fermata finisce con un turno riuscito dopo l'ultimo tentativo. Poi il
+  testo arriva come la risposta della Coda: nella scheda di questa finestra, o con stop e ripresa in
+  background. La riga dice "Limite d'uso: riparte da sola alle HH:MM", poi "ripresa da sola alle HH:MM" per
+  un'ora, e dopo due tentativi a vuoto "riprendila tu". La chiusura automatica lascia stare le sessioni
+  ferme per errore. `"ripresa": "spenta"` in `arturo.json` la toglie. Banco HZ163.
 - Le schede delle sessioni di un'altra macchina (16/11/2026, #5802): nascono in uno spazio di quella macchina
   (`space.new` con `machine`), con `/usr/bin/env VOLTA_DA=<questa macchina> claude attach <id>` lanciato là
   (`argvRemoto` di `sessioni.js`). Così restano aperte a questa macchina spenta, e l'app Herdr del telefono,
