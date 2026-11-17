@@ -54,7 +54,7 @@ export class Checklist {
     this.handle = cx.focus_handle();
     this.generale = InputState.new({ placeholder: "Una nota per tutto l'elenco (facoltativa)" });
     this.generale.on("change", (_e, cx) => { this.esci = false; cx.notify(); });
-    this.generale.on("submit", () => this.manda());
+    this.generale.on("submit", (_e, cx) => this.manda(cx));
     this.campi = {};          // i campi nota, per numero di riga; nascono nel timer
     const giro = (cx) => {
       const s = this.galleggia ? this.davanti() : props()?.sessione ?? null;
@@ -109,7 +109,7 @@ export class Checklist {
       if (!this.campi[v.n]) {
         const x = InputState.new({ placeholder: "Nota per questa riga" });
         x.on("change", (_e, cx) => { this.esci = false; cx.notify(); });
-        x.on("submit", () => this.manda());
+        x.on("submit", (_e, cx) => this.manda(cx));
         this.campi[v.n] = x;
       }
       this.campi[v.n].set_value("");
@@ -140,30 +140,39 @@ export class Checklist {
   testo() { return this.lista ? testoChecklist(this.lista, this.scelteConNote(), this.generale?.value() ?? "") : ""; }
 
   // "Manda": prima i gesti sui todo, uno per volta, poi il messaggio alla sessione. Un gesto che non riesce lo
-  // dice un avviso. Il dialogo si chiude solo alla fine: un overlay chiuso ferma il suo codice.
-  manda() {
+  // dice un avviso. Il dialogo si chiude solo alla fine: un overlay chiuso ferma il suo codice. `cx` è quello del
+  // gesto che manda (clic, Invio): Herdr vieta di tenere un cx e usarlo dopo, e con quello di render() l'invio
+  // restava fermo su "Mando…" (17/11/2026).
+  manda(cx) {
     const testo = this.testo();
-    if (this.mando || !testo || testo.length > TESTO_CHECKLIST_MAX || !this.s?.chiave) return;
+    if (!cx?.spawn || this.mando || !testo || testo.length > TESTO_CHECKLIST_MAX || !this.s?.chiave) return;
     const s = this.s;
     const gesti = gestiChecklist(this.lista, this.scelteConNote());
     const ripartenza = this.lista.fonte === "ripartenza" ? s.ripartenza?.quando : null;
     this.mando = true;
-    const fai = async () => {
+    cx.notify();
+    cx.spawn(async (cx) => {
       const errori = [];
-      for (const g of gesti) {
-        const r = await todo(g.argv);
-        if (!r.ok) errori.push(`${g.n}: ${r.codice === 2 ? "il todo è cambiato nel frattempo" : r.errore}`);
+      try {
+        for (const g of gesti) {
+          let r;
+          try { r = await todo(g.argv); } catch (e) { r = { ok: false, errore: String(e?.message ?? e) }; }
+          if (!r.ok) errori.push(`${g.n}: ${r.codice === 2 ? "il todo è cambiato nel frattempo" : r.errore}`);
+        }
+        if (gesti.length) setShared("arturo.scritto", Date.now());
+        run(comandoRisposta(s.chiave, testo, TESTO_CHECKLIST_MAX));
+        if (ripartenza) segna("mandate", s.sessionId, ripartenza);
+        segna("aperte", s.sessionId, false);
+        if (errori.length) notify({ title: "Alcuni gesti non sono riusciti", body: errori.join(" · ").slice(0, 300), level: "warning" });
+      } catch (e) {
+        notify({ title: "La checklist non è partita", body: String(e?.message ?? e).slice(0, 200), level: "warning" });
+      } finally {
+        this.mando = false;
+        this.chi = null;   // la lista si rifà al giro dopo, coi task riletti
+        cx.notify();
       }
-      if (gesti.length) setShared("arturo.scritto", Date.now());
-      run(comandoRisposta(s.chiave, testo, TESTO_CHECKLIST_MAX));
-      if (ripartenza) segna("mandate", s.sessionId, ripartenza);
-      segna("aperte", s.sessionId, false);
-      if (errori.length) notify({ title: "Alcuni gesti non sono riusciti", body: errori.join(" · ").slice(0, 300), level: "warning" });
-      this.mando = false;
-      this.chi = null;   // la lista si rifà al giro dopo, coi task riletti
       this.chiudi();
-    };
-    this.spawn(fai);
+    });
   }
 
   gira(n, cx) {
@@ -195,9 +204,8 @@ export class Checklist {
     cx.notify();
   }
 
-  render(cx) {
+  render() {
     const t = theme();
-    this.spawn = (f) => cx.spawn(f);
     if (!this.s || !this.lista) {
       if (this.galleggia) return div();   // niente sessione con un progetto o niente da fare: niente blocco
       return v_flex().id("checklist").size_full().bg(t.popover).p(SPAZIO.xxl).gap(SPAZIO.m)
@@ -221,7 +229,7 @@ export class Checklist {
     return radice.track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "escape" && !this.galleggia) this.esc(cx);
-        else if (e.key === "enter" && (e.modifiers?.platform || e.modifiers?.control)) this.manda();
+        else if (e.key === "enter" && (e.modifiers?.platform || e.modifiers?.control)) this.manda(cx);
         else return;
         cx.stop_propagation();
       })
@@ -323,7 +331,7 @@ export class Checklist {
         .bg(pronto ? t.accent : t.raised).text_color(pronto ? t.accent_foreground : t.dim)
         .when(pronto, (el) => el.hover((st) => st.opacity(0.9)))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click(() => this.manda())
+        .on_click((_e, cx) => this.manda(cx))
         .child(scelte ? `Manda · ${scelte}` : "Manda alla sessione"))
       .when(!this.galleggia, (el) => el.child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Invio manda · Esc chiude")));
   }
