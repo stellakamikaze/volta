@@ -3,6 +3,7 @@
 
 import { exec, readTextFile, writeTextFile, appHome, home, hc, spaces, agents, run, notify, shared, setShared, terminals, panes } from "herdr";
 import { TOLTI_MS, macchinaDelProgetto, riparteAlClic, voloArturo, esitoSposta, SPOSTA_OGNI_MS, titolo, chiave as chiaveSessione, etichettaDice, suaScheda, doppio, unaPerConversazione, titoloFork, casellaVuota, percheNonEntra, daPortare, daIniziare, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, argvRemoto, attachLocale } from "./sessioni.js";
+import { tettoDi, entroDi } from "./sessioni.js";
 
 // arturo.json nella cartella di Herdr: lo scrive installa-herdr.sh.
 // { "arturo": ["python3", "/Users/x/.claude/bin/arturo"], "radice": "/Users/x/.claude", "base": "/Users/x/Documents/ClaudeCode", "note_progetto": "arturo" }
@@ -721,7 +722,7 @@ export function schedeAgganciate(sessioni) {
 export async function congedaSessione(c) {
   const cfg = await config();
   try {
-    const r = await exec(cfg.arturo[0], [cfg.volta, "congeda", c.host ?? "qui", c.id, c.sessionId, ...(c.cartella ? ["--cartella", c.cartella] : []), ...(c.auto ? ["--auto"] : [])], { timeout: 400000 });
+    const r = await exec(cfg.arturo[0], [cfg.volta, ...entroDi("congeda"), "congeda", c.host ?? "qui", c.id, c.sessionId, ...(c.cartella ? ["--cartella", c.cartella] : []), ...(c.auto ? ["--auto"] : [])], { timeout: tettoDi("congeda") });
     return esito(r);
   } catch (e) {
     return { errore: `${c.macchina ?? nomeMacchina(c.host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
@@ -824,7 +825,7 @@ export async function pausa(ms) {
 export async function prepara(s, riavvia = false) {
   const c = await config();
   try {
-    const r = await exec(c.arturo[0], [c.volta, "apri", s.host ?? "qui", s.id, ...(riavvia ? ["--riavvia"] : [])], { timeout: riavvia ? 210000 : 150000 });
+    const r = await exec(c.arturo[0], [c.volta, ...entroDi(riavvia ? "apri_riavvia" : "apri"), "apri", s.host ?? "qui", s.id, ...(riavvia ? ["--riavvia"] : [])], { timeout: tettoDi(riavvia ? "apri_riavvia" : "apri") });
     return esito(r);
   } catch (e) {
     return { errore: `${s.macchina ?? nomeMacchina(s.host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
@@ -988,15 +989,15 @@ async function nasciSu(macchina, prompt, progetto, nomeScheda = null, copia = nu
   setShared("arturo.nascita", { macchina, da });
   try {
     const c = await config();
-    const args = [c.volta, copia ? copia.verbo : "nasci", macchina, ...(copia?.verbo === "fork" ? [copia.sessionId] : []),
+    const args = [c.volta, ...entroDi("nasci"), copia ? copia.verbo : "nasci", macchina, ...(copia?.verbo === "fork" ? [copia.sessionId] : []),
       ...(progetto ? ["--progetto", progetto] : []), ...(copia?.cartella ? ["--cartella", copia.cartella] : []),
       ...(copia?.titolo ? ["--titolo", copia.titolo] : []), ...(prompt ? ["--", prompt] : [])];
     let nata = {};
     const t0 = Date.now();
     try {
-      // 6 minuti: le attese di volta_sonda.py (macchine 15 s, servizio 120 s, nascita 180 s) più un margine,
-      // così Volta non dice "non risponde" mentre la sessione sta ancora nascendo (#5214)
-      nata = esito(await exec(c.arturo[0], args, { timeout: 360000 }));
+      // TETTI.comandi.nasci (sessioni.js): le attese di volta_sonda.py (macchine, servizio, nascita) più un
+      // margine, così Volta non dice "non risponde" mentre la sessione sta ancora nascendo (#5214)
+      nata = esito(await exec(c.arturo[0], args, { timeout: tettoDi("nasci") }));
     } catch (e) {
       registra("nascita", { macchina, ms: Date.now() - t0, esito: "eccezione", errore: String(e?.message ?? e) });
       nata = { errore: `${nomeMacchina(macchina)} non ha risposto in 6 minuti: se la sessione è nata, la trovi fra le sessioni` };
@@ -1051,12 +1052,12 @@ export async function spostaSessione(s, macchina, dormi = null) {
   const c = await config();
   const file = `${cacheVolta()}/sposta/${nomeSposta(s)}.json`;
   const traccia = (passo, dati) => tracciaSposta(s, passo, dati);
-  const argv = [c.volta, "sposta", s.host ?? "qui", macchina, s.id, s.sessionId, "--cartella", s.cartella || ""];
+  const argv = [c.volta, ...entroDi("sposta"), "sposta", s.host ?? "qui", macchina, s.id, s.sessionId, "--cartella", s.cartella || ""];
   // Prima di chiudere le schede, la macchina della sessione dice se ha appena cominciato un turno (#5635):
   // lo spostamento aspetta il turno finito, e la scheda resta aperta. Una macchina che non risponde non
   // ferma niente: volta_sposta.py lo ricontrolla prima di claude stop.
   let prima = null;
-  try { prima = esito(await exec(c.arturo[0], [...argv, "--controlla"], { timeout: 60000 })); } catch { prima = null; }
+  try { prima = esito(await exec(c.arturo[0], [...argv, "--controlla"], { timeout: tettoDi("sposta") })); } catch { prima = null; }
   if (prima?.lavora) {
     await traccia("lavora", { da: s.host ?? "qui", a: macchina, id: s.id });
     return { errore: prima.errore || "sta lavorando: la sposto a turno finito", lavora: true };
@@ -1073,7 +1074,7 @@ export async function spostaSessione(s, macchina, dormi = null) {
   let r;
   try {
     r = esito(await exec(c.arturo[0], [...argv, ...(s.progetto ? ["--progetto", String(s.progetto)] : []),
-      "--titolo", titolo(s).slice(0, 60), "--esito", file], { timeout: 60000 }));
+      "--titolo", titolo(s).slice(0, 60), "--esito", file], { timeout: tettoDi("sposta") }));
   } catch (e) {
     // exec è caduto dopo aver forse lanciato lo spostamento: non si sa dove sia la sessione (nonSiSa)
     return fineSposta(s, macchina, { errore: `non riesco a far partire lo spostamento su ${nomeMacchina(macchina)} (${String(e?.message ?? e).slice(0, 80)})`, nonSiSa: true }, chiuse);
@@ -1239,8 +1240,8 @@ export function chiudiAltrui(s) {
 export async function cambiaSessione(s, cosa, valore, opzioni = []) {
   const c = await config();
   try {
-    const r = await exec(c.arturo[0], [c.volta, cosa === "nome" ? "rinomina" : "progetto", s.host ?? "qui", s.sessionId, ...opzioni,
-      ...(valore ? ["--", valore] : [])], { timeout: 90000 });
+    const r = await exec(c.arturo[0], [c.volta, ...entroDi("cambia"), cosa === "nome" ? "rinomina" : "progetto", s.host ?? "qui", s.sessionId, ...opzioni,
+      ...(valore ? ["--", valore] : [])], { timeout: tettoDi("cambia") });
     return esito(r);
   } catch (e) {
     return { errore: `${s.macchina ?? nomeMacchina(s.host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
@@ -1336,8 +1337,8 @@ export async function rispondiSessione(s, testo, canale) {
   if (canale !== "background") return { errore: `canale ${canale}: la risposta non parte da qui` };
   const cfg = await config();
   try {
-    const r = await exec(cfg.arturo[0], [cfg.volta, "rispondi", s.host ?? "qui", s.id, s.sessionId,
-      ...(s.cartella ? ["--cartella", s.cartella] : []), "--", testo], { timeout: 400000 });
+    const r = await exec(cfg.arturo[0], [cfg.volta, ...entroDi("rispondi"), "rispondi", s.host ?? "qui", s.id, s.sessionId,
+      ...(s.cartella ? ["--cartella", s.cartella] : []), "--", testo], { timeout: tettoDi("rispondi") });
     return esito(r);
   } catch (e) {
     return { errore: `${s.macchina ?? nomeMacchina(s.host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
@@ -1355,8 +1356,8 @@ export async function riprendiDaSola(s, testo) {
   const cfg = await config();
   let r;
   try {
-    r = esito(await exec(cfg.arturo[0], [cfg.volta, "ripresa", s.host ?? "qui", s.sessionId, "--errore", s.errore.quando,
-      "--tipo", s.errore.tipo, ...(s.riuscita ? ["--riuscita", s.riuscita] : [])], { timeout: 90000 }));
+    r = esito(await exec(cfg.arturo[0], [cfg.volta, ...entroDi("ripresa"), "ripresa", s.host ?? "qui", s.sessionId, "--errore", s.errore.quando,
+      "--tipo", s.errore.tipo, ...(s.riuscita ? ["--riuscita", s.riuscita] : [])], { timeout: tettoDi("ripresa") }));
   } catch (e) {
     return { errore: `${s.macchina ?? nomeMacchina(s.host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
   }
@@ -1426,7 +1427,7 @@ const iniziati = new Map(); // sessionId → { slug, quando, come }
 export async function iniziaSessione(s, slug) {
   const cfg = await config();
   try {
-    const r = await exec(cfg.arturo[0], [cfg.volta, "inizia", s.host ?? "qui", s.id, s.sessionId, slug, ...(s.cartella ? ["--cartella", s.cartella] : [])], { timeout: 400000 });
+    const r = await exec(cfg.arturo[0], [cfg.volta, ...entroDi("inizia"), "inizia", s.host ?? "qui", s.id, s.sessionId, slug, ...(s.cartella ? ["--cartella", s.cartella] : [])], { timeout: tettoDi("inizia") });
     return esito(r);
   } catch (e) {
     return { errore: `${s.macchina ?? nomeMacchina(s.host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
@@ -1503,7 +1504,7 @@ export async function cartelle() {
 export async function azioneSessione(s, verbo, { congedo = false } = {}) {
   const c = await config();
   try {
-    const r = await exec(c.arturo[0], [c.volta, "azione", s.host, verbo, s.id, ...(congedo ? ["--congedo"] : [])], { timeout: verbo === "respawn" ? 210000 : 90000 });
+    const r = await exec(c.arturo[0], [c.volta, ...entroDi(verbo === "respawn" ? "respawn" : "azione"), "azione", s.host, verbo, s.id, ...(congedo ? ["--congedo"] : [])], { timeout: tettoDi(verbo === "respawn" ? "respawn" : "azione") });
     return esito(r);
   } catch (e) {
     return { errore: `${s.macchina} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
@@ -1523,7 +1524,7 @@ export async function contestoProgetto(progetto) {
 export async function prendiCarteUf() {
   try {
     const c = await config();
-    const r = await exec(c.arturo[0], [`${appHome()}/mods/arturo/volta_capo.py`, "prendi", c.capo], { timeout: 60000 });
+    const r = await exec(c.arturo[0], [`${appHome()}/mods/arturo/volta_capo.py`, ...entroDi("capo"), "prendi", c.capo], { timeout: tettoDi("capo") });
     const d = JSON.parse(String(r.stdout ?? "").trim().split("\n").pop() || "null");
     return d && Array.isArray(d.carte) ? d : null;
   } catch {

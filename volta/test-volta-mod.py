@@ -1545,9 +1545,13 @@ const exec = async () => { chiamate++; return { code: 0, stdout: "", stderr: "" 
 const registrati = [];
 const registra = (evento, campi = {}) => registrati.push({ evento, ...campi });
 const svuotaRegistro = () => {};
-const C = new Function("exec", "registra", "svuotaRegistro", `return class {\n${leggiSenzaFermarsi}\n${aggiorna}\n}`)(exec, registra, svuotaRegistro);
+// i tetti di TETTI (sessioni.js, #5581): qui bastano due funzioni che danno un numero e un --entro
+const tettoDi = () => 60000;
+const entroDi = () => ["--entro", "55"];
+const C = new Function("exec", "registra", "svuotaRegistro", "tettoDi", "entroDi", `return class {\n${leggiSenzaFermarsi}\n${aggiorna}\n}`)(exec, registra, svuotaRegistro, tettoDi, entroDi);
 const o = new C();
 o.script = "sonda"; o.py = "python3"; o.file = "sessioni.json";
+o.riprendiFerme = () => {};  // la ripresa da sola (#5882) gira dopo la lettura: qui non c'entra
 o.leggi = async () => { throw new Error("veleno di prova"); };
 o.passiCongedo = o.giraCoda = o.sincronizzaNote = o.giraDavanti = () => {};
 const corse = [];

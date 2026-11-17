@@ -48,6 +48,7 @@ import { leggiRecenti, riprendiDaSola } from "./dati.js";
 import { daRiprendere, testoRipresa } from "./sessioni.js";
 import { gestoUf } from "./azioni.js";
 import { terminale } from "./casa.js";
+import { tettoDi, entroDi } from "./sessioni.js";
 
 const OGNI = 30000;
 // Ogni quanto il mod chiede a volta_mod.py se nel repository c'è un mod nuovo (anche all'apertura).
@@ -801,7 +802,7 @@ export class Volta {
       const t0 = Date.now();
       try {
         try {
-          const r = await exec(this.py, [this.script, "volta", "--scrivi", this.file], { timeout: 60000 });
+          const r = await exec(this.py, [this.script, ...entroDi("volta"), "volta", "--scrivi", this.file], { timeout: tettoDi("volta") });
           this.errore = r.code === 0 ? null : (r.stderr || r.stdout || "").trim().split("\n").pop();
         } catch (e) {
           this.errore = String(e?.message ?? e);
@@ -831,7 +832,7 @@ export class Volta {
     this.noteInCorso = true;
     cx.spawn(async () => {
       try {
-        await exec(this.py, [this.noteScript, "sincronizza", "--scrivi", `${cacheVolta("volta-note")}/stato.json`], { timeout: 60000 });
+        await exec(this.py, [this.noteScript, ...entroDi("note"), "sincronizza", "--scrivi", `${cacheVolta("volta-note")}/stato.json`], { timeout: tettoDi("note") });
       } catch { /* il giro dopo riprova; l'esito sta in stato.json */ }
       this.noteInCorso = false;
     });
@@ -846,7 +847,7 @@ export class Volta {
     this.davantiUltimo = Date.now();
     cx.spawn(async () => {
       try {
-        await exec(this.py, [this.davantiScript, "giro", "--scrivi", `${cacheVolta("volta-davanti")}/stato.json`], { timeout: 60000 });
+        await exec(this.py, [this.davantiScript, ...entroDi("davanti"), "giro", "--scrivi", `${cacheVolta("volta-davanti")}/stato.json`], { timeout: tettoDi("davanti") });
       } catch { /* il giro dopo riprova; l'esito sta in stato.json */ }
       this.davantiInCorso = false;
     });

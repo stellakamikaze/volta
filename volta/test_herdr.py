@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HZ01-HZ156: Herdr, la finestra di Arturo (8/11/2026, ramo di prova `herdr`).
+"""HZ01-HZ163: Herdr, la finestra di Arturo (8/11/2026, ramo di prova `herdr`).
 
 La fonte del banco sta nel repository di Volta (volta/test_herdr.py, dal 14/11/2026): volta/pubblica-mod.py
 lo copia nel repository di Arturo come tests/test_herdr_2026_11_08.py, insieme al mod. La copia non si
@@ -167,7 +167,7 @@ HZ41 il servizio di Claude prima della nascita (#5208, volta_sonda.py servizio c
 HZ42 le attese della nascita (#5214): Volta (dati.js nasciSu) aspetta più della somma dei tetti di
      volta_sonda.py, con 30 s di margine; il servizio che non risponde si ferma al suo tetto, anche
      dopo hc run. Riavvia aspetta servizio più azione più il margine, gli altri gesti azione più il
-     margine (#5215).
+     margine (#5215). I tetti stanno in TETTI di sessioni.js, una tabella sola per JS e Python (#5581).
 HZ43 il servizio fisso con un nome solo (#5213): l'etichetta del LaunchAgent di servizi-gui.sh e il nome
      dell'attività di servizio-claude.ps1 sono gli stessi in installa-herdr.sh e in volta_sonda.py; ogni
      riga HERDR che l'installazione stampa ha la sua istruzione in shared/setup-herdr.md.
@@ -699,9 +699,9 @@ HZ156 la checklist è collegata: ⌘⇧S e Ctrl+Shift+S liberi da Herdr, arturo.
      nascono fuori da render(), testata e Coda la offrono.
 HZ157 il lancio remoto della sonda non spreca il tetto del giro (17/11/2026, revisione della velocità): con
      un errore di connessione di hc exec (macchina che dorme) sonda_remota si ferma al primo Python, senza
-     riprovare con python; con python3 assente (spawn_failed o 9009) passa a python e lo dice nella
-     risposta; il documento tiene il Python buono per macchina, anche quando la macchina non risponde, e
-     il giro dopo lo prova per primo.
+     riprovare con python, e la memoria di remoto() la segna giù; con python3 assente (spawn_failed o 9009)
+     passa a python e lo ricorda, e il lancio dopo (sonda o altro) lo prova per primo. Nelle prove la
+     memoria resta nel processo; VOLTA_REMOTI la scrive nel file del banco (#5580).
 HZ160 la checklist non si perde (17/11/2026, Federico: "in tante sessioni la lista dei todo inviati non arriva",
      "la sezione Note non funziona"): Manda tiene scelte e note in bozza; dopoRisposta segna la ripartenza
      mandata solo con la risposta arrivata e col testo della bozza (una carta della Coda non conta); persa,
@@ -735,6 +735,11 @@ HZ163 la ripresa da sola (#5882, 17/11/2026, prima /revisione: "Riprendi" dopo C
      cinque minuti; mai se aspetta la persona, in congedo, vecchia o fuori da Herdr; la riga dice "riparte
      da sola alle HH:MM", poi "ripresa da sola alle HH:MM", e "riprendila tu" dopo due tentativi; la
      chiusura automatica lascia stare le sessioni ferme per errore. volta.js e dati.js la collegano.
+HZ161 il lancio remoto unico e i tetti in una tabella (17/11/2026, #5580 e #5581): nel mod un solo hc exec,
+     dentro remoto() di volta_sonda.py, e nessuna copia di "python3, poi python"; ogni script che Volta
+     chiama toglie --entro, e ogni chiamata JS lo passa con un nome di TETTI (sessioni.js). Con --entro 3 un hc appeso
+     si ferma prima e non resta vivo; --entro dopo `--` resta testo. Una macchina che non ha risposto si
+     legge col tetto corto, e il giro sta sotto 3 s; passato FASI["riprova"] si riprova col tetto pieno.
 """
 from __future__ import annotations
 
@@ -750,7 +755,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ162", "HZ163")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -1550,7 +1555,7 @@ def hz20(repo: Path, casa: Path) -> str | None:
     volta = (repo / "shared/volta/mods/arturo/volta.js").read_text(encoding="utf-8")
     if "this.py = c.arturo[0];" not in volta or "const c = await config();" not in volta:
         return "volta.js non prende Python da arturo.json"
-    for pezzo in ('exec(this.py, [this.script, "volta"', 'exec(this.py, [this.sposta, "porta-volta"'):
+    for pezzo in ('exec(this.py, [this.script, ...entroDi("volta"), "volta"', 'exec(this.py, [this.sposta, "porta-volta"'):
         if pezzo not in volta:
             return f"volta.js senza {pezzo}"
     if 'exec("python' in volta:
@@ -2177,7 +2182,9 @@ export const avvisi = [];
 const condivisi = JSON.parse(process.env.HZ_SHARED || "{}");
 export const nascite = [];
 export const exec = async (cmd, args) => {
-  eseguiti.push([cmd, ...args]);
+  // la scadenza di Volta (--entro di TETTI, #5581) sta fra lo script e il verbo: i casi guardano il resto,
+  // HZ159 controlla che ogni chiamata la passi
+  eseguiti.push(args[1] === "--entro" ? [cmd, args[0], ...args.slice(3)] : [cmd, ...args]);
   nascite.push(condivisi["arturo.nascita"] ?? null);
   // HZ_EXEC_CODICE e HZ_EXEC_ERR: il codice d'uscita e lo stderr, per chi legge l'esito (HZ73)
   if (process.env.HZ_EXEC_CODICE !== undefined)
@@ -2773,9 +2780,11 @@ def hz39(repo: Path, casa: Path) -> str | None:
         return f"nasci su Torre: aggancio {d['attach']}"
     if (d["sessionId"], d["macchina"], d["progetto"]) != ("ffff1111-aaaa", "Torre", "progetto-x"):
         return f"nasci su Torre: {d}"
+    # il servizio prova python3 poi python; la nascita usa subito il Python che il servizio ha trovato (#5580)
     exe = [c for c in ch if c[:2] == ["exec", "--on"] and c[-1] != "remoto"]
-    if [c[3] for c in exe] != ["python3", "python"] or any(c[2] != "Torre" for c in exe):
-        return f"nasci su Torre: chiamate {[c[:4] for c in exe]}, attese python3 poi python su Torre"
+    srv = [c for c in ch if c[:2] == ["exec", "--on"] and c[-1] == "remoto"]
+    if [c[3] for c in srv] != ["python3", "python"] or [c[3] for c in exe] != ["python"] or any(c[2] != "Torre" for c in exe + srv):
+        return f"nasci su Torre: servizio {[c[:4] for c in srv]}, nascita {[c[:4] for c in exe]}: attesi python3 e python, poi python"
     arg = json.loads(base64.b64decode(exe[-1][-1]).decode("utf-8"))
     if arg != {"prompt": 'ciao "Volta" àccenti', "progetto": "progetto-x"}:
         return f"prompt e progetto non arrivano intatti: {arg}"
@@ -3046,7 +3055,7 @@ def hz40(repo: Path, casa: Path) -> str | None:
     for pezzo in ("azioni(s)", "nuoveInAttesa(prima, this.dati)", 'setShared("arturo.volta.stati"', "azioneSessione(s, a.verbo)"):
         if pezzo not in vj:
             return f"volta.js non usa {pezzo}"
-    if '[c.volta, "azione", s.host, verbo, s.id, ...(congedo ? ["--congedo"] : [])]' not in (mod / "dati.js").read_text(encoding="utf-8"):
+    if '[c.volta, ...entroDi(verbo === "respawn" ? "respawn" : "azione"), "azione", s.host, verbo, s.id, ...(congedo ? ["--congedo"] : [])]' not in (mod / "dati.js").read_text(encoding="utf-8"):
         return "dati.js non passa da volta_sonda.py azione"
     return None
 
@@ -3207,28 +3216,29 @@ print(json.dumps({"esito": d, "secondi": time.monotonic() - t0}))
 def hz42(repo: Path, casa: Path) -> str | None:
     mod = repo / "shared/volta/mods/arturo"
     sonda = mod / "volta_sonda.py"
-    import ast  # noqa: PLC0415
-    costanti = {n.targets[0].id: n.value.value for n in ast.parse(sonda.read_text(encoding="utf-8")).body
-                if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)
-                and n.targets[0].id.startswith("ATTESA_") and isinstance(n.value, ast.Constant)}
-    if set(costanti) != {"ATTESA_MACCHINE", "ATTESA_SERVIZIO", "ATTESA_NASCITA", "ATTESA_AZIONE", "ATTESA_LETTURA"}:
-        return f"le attese della nascita in volta_sonda.py: {costanti}"
+    # i tetti stanno in TETTI di sessioni.js (#5581): una tabella sola, letta da dati.js e da volta_sonda.py
+    testo = (mod / "sessioni.js").read_text(encoding="utf-8")
+    i = testo.index("export const TETTI = ")
+    tetti = json.loads(testo[testo.index("{", i):testo.index("\n};", i) + 2])
+    f, c = tetti["fasi"], tetti["comandi"]
     dati = (mod / "dati.js").read_text(encoding="utf-8")
     # i gesti (#5215): Riavvia aspetta servizio più azione più 30 s, gli altri azione più 30 s
     gesto = dati[dati.index("async function azioneSessione("):]
     gesto = gesto[:gesto.index("\n}\n")]
-    t = re.search(r'timeout:\s*verbo === "respawn" \? (\d+) : (\d+)', gesto)
-    if not t:
-        return "dati.js (azioneSessione) non dà a Riavvia un'attesa sua"
-    if int(t.group(1)) < (costanti["ATTESA_SERVIZIO"] + costanti["ATTESA_AZIONE"] + 30) * 1000 or int(t.group(2)) < (costanti["ATTESA_AZIONE"] + 30) * 1000:
-        return f"Volta aspetta i gesti {t.groups()} ms, ma la sonda può metterci di più"
+    if 'timeout: tettoDi(verbo === "respawn" ? "respawn" : "azione")' not in gesto:
+        return "dati.js (azioneSessione) non dà a Riavvia un'attesa sua da sessioni.js (TETTI)"
+    if c["respawn"] < f["servizio"] + f["azione"] + 30 or c["azione"] < f["azione"] + 30:
+        return f"Volta aspetta i gesti {c['respawn']} e {c['azione']} s, ma la sonda può metterci di più"
     corpo = dati[dati.index("async function nasciSu("):]
     corpo = corpo[:corpo.index("\n}\n")]
-    attese = [int(x) for x in re.findall(r"timeout:\s*(\d+)", corpo)]
-    somma = costanti["ATTESA_MACCHINE"] + costanti["ATTESA_SERVIZIO"] + costanti["ATTESA_NASCITA"]
+    attese = re.findall(r"timeout:\s*([^ }]+)", corpo)
+    somma = f["macchine"] + f["servizio"] + f["nascita"]
     # 30 s di margine: avvio dei Python, il secondo Python dopo uno che non parte, le pause del servizio
-    if len(attese) != 1 or attese[0] < (somma + 30) * 1000:
-        return f"Volta aspetta la nascita {attese} ms, ma la sonda può metterci fino a {somma} s"
+    if attese != ['tettoDi("nasci")'] or c["nasci"] < somma + 30:
+        return f"Volta aspetta la nascita {attese} ({c['nasci']} s), ma la sonda può metterci fino a {somma} s"
+    # la lettura dell'elenco: il tetto di Python sta sotto quello che Volta passa con --entro
+    if f["lettura"] > c["volta"] - tetti["margine"]:
+        return f"la lettura ({f['lettura']} s) supera la scadenza che Volta le dà ({c['volta'] - tetti['margine']} s)"
     conf = {"macchine": [{"name": "Muto", "target": "muto", "state": "connected"}],
             "exec": {"Muto": {"python3": {}}}, "servizio": {"Muto": {"serve": "hc-run"}}}
     finto = casa / "hc_finto.py"
@@ -4765,7 +4775,7 @@ def hz60(repo: Path, casa: Path) -> str | None:
         return f"la SONDA non è Python valido: {e}"
     righe: list = []
     m.hc = lambda: ["hc"]
-    m.lancia = lambda argv, timeout=60: (righe.append(argv), (0, '{"claude": null, "sessioni": []}', ""))[1]
+    m.lancia = lambda argv, timeout=60, **k: (righe.append(argv), (0, '{"claude": null, "sessioni": []}', ""))[1]
     m.sonda_remota("amaltea")
     codice = righe[0][-1] if righe else ""
     if len(codice) >= 8000:
@@ -5516,18 +5526,16 @@ def lotto4(casa: Path, conf: dict, hc_finto: str = HC_LENTO) -> tuple[dict, Path
 def hz69(repo: Path, casa: Path) -> str | None:
     mod = repo / "shared/volta/mods/arturo"
     sonda = mod / "volta_sonda.py"
-    import ast  # noqa: PLC0415
     testo = sonda.read_text(encoding="utf-8")
-    costanti = {n.targets[0].id: n.value.value for n in ast.parse(testo).body
-                if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)
-                and isinstance(n.value, ast.Constant)}
     volta = (mod / "volta.js").read_text(encoding="utf-8")
-    m = re.search(r'\[this\.script, "volta", "--scrivi", this\.file\], \{ timeout: (\d+) \}', volta)
-    if not m:
+    if '[this.script, ...entroDi("volta"), "volta", "--scrivi", this.file], { timeout: tettoDi("volta") }' not in volta:
         return "volta.js (aggiorna) non lancia più la lettura con un'attesa sua"
-    tetto = costanti.get("ATTESA_LETTURA")
-    if not isinstance(tetto, int) or tetto * 1000 > int(m.group(1)) - 10000:
-        return f"la lettura ha un tetto di {tetto} s, ma volta.js la taglia a {m.group(1)} ms: servono 10 s di margine"
+    js = (mod / "sessioni.js").read_text(encoding="utf-8")
+    i = js.index("export const TETTI = ")
+    tetti = json.loads(js[js.index("{", i):js.index("\n};", i) + 2])
+    tetto, volta_ms = tetti["fasi"]["lettura"], tetti["comandi"]["volta"] * 1000
+    if not isinstance(tetto, int) or tetto * 1000 > volta_ms - 10000:
+        return f"la lettura ha un tetto di {tetto} s, ma volta.js la taglia a {volta_ms} ms: servono 10 s di margine"
     sessione = lambda sid, **k: dict({"sessionId": sid, "kind": "background", "state": "done"}, **k)  # noqa: E731
     conf = {"macchine": [{"name": "Svelta", "target": "svelta", "state": "connected"},
                          {"name": "Lenta", "target": "lenta", "state": "connected"}],
@@ -6373,7 +6381,7 @@ def hz135(repo: Path, casa: Path) -> str | None:
         return "la carta risposta non esce subito dalla Coda, o non torna se la risposta non arriva"
     if volta.count("registraRisposta(rigaRisposta(") < 2:
         return "rispondiCoda non scrive ogni risposta nel registro (dialogo e canali con esito)"
-    if '[cfg.volta, "rispondi", s.host ?? "qui", s.id, s.sessionId,' not in dati or '"--", testo]' not in dati:
+    if '[cfg.volta, ...entroDi("rispondi"), "rispondi", s.host ?? "qui", s.id, s.sessionId,' not in dati or '"--", testo]' not in dati:
         return "rispondiSessione non passa dal verbo rispondi della sonda, col testo dopo --"
     if 'if (canale === "scheda") return scriviRisposta(s, testo);' not in dati:
         return "con la scheda aperta la risposta non si scrive nella scheda (scriviComando)"
@@ -10264,7 +10272,7 @@ def hz111(repo: Path, casa: Path) -> str | None:
     """Lo spostamento parte staccato e scrive l'esito in un file: Volta non dipende più dai 10 minuti di exec."""
     mod = repo / "shared/volta/mods/arturo"
     dj = (mod / "dati.js").read_text(encoding="utf-8")
-    for pezzo, perche in (('"--titolo", titolo(s).slice(0, 60), "--esito", file], { timeout: 60000 }));', "lo spostamento non parte staccato, o aspetta più di un minuto la partenza"),
+    for pezzo, perche in (('"--titolo", titolo(s).slice(0, 60), "--esito", file], { timeout: tettoDi("sposta") }));', "lo spostamento non parte staccato, o aspetta più di un minuto la partenza"),
                           ("const p = esitoSposta(await readTextFile(file).catch(() => null), dal, Date.now(), nomeMacchina(macchina));", "Volta non legge l'esito dal file"),
                           ("await (dormi ? dormi(SPOSTA_OGNI_MS) : pausa(SPOSTA_OGNI_MS));", "le letture dell'esito non aspettano fra loro")):
         if pezzo not in dj:
@@ -12107,11 +12115,11 @@ def hz157(repo: Path, casa: Path) -> str | None:
         vs = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(vs)
 
-        def giro(modo, primo=None):
+        def giro(modo):
             log.write_text("", encoding="utf-8")
             os.environ["HZ_HC_MODO"] = modo
             try:
-                esito = vs.sonda_remota("torre", time.monotonic() + 30, primo)
+                esito = vs.sonda_remota("torre", time.monotonic() + 30)
             except RuntimeError as e:
                 esito = "errore: " + str(e)
             return esito, log.read_text(encoding="utf-8").split()
@@ -12119,20 +12127,33 @@ def hz157(repo: Path, casa: Path) -> str | None:
         esito, provati = giro("dorme")
         if provati != ["python3"] or not str(esito).startswith("errore"):
             return f"con la macchina che dorme sonda_remota prova {provati} ({esito}): atteso il solo python3 e un errore"
+        if not vs.memoria("torre").get("giu") or not vs.dorme("torre"):
+            return f"la macchina che dorme non resta nella memoria di remoto(): {vs.memoria()}"
         # lo stub dello Store esce 9009 solo su Windows: altrove un codice d'uscita sta in un byte
         for modo in ("senza-python3", "stub") if os.name == "nt" else ("senza-python3",):
+            vs.ricorda("torre", python=None)
             esito, provati = giro(modo)
-            if provati != ["python3", "python"] or not isinstance(esito, dict) or esito.get("python") != "python":
-                return f"con python3 assente ({modo}) sonda_remota prova {provati} e risponde {esito}"
-        esito, provati = giro("ok", "python")
-        if provati != ["python"] or esito.get("python") != "python":
-            return f"col Python dell'ultima lettura sonda_remota prova {provati} ({esito}), atteso python per primo"
-        d = vs.documento([{"macchina": "torre", "host": "torre", "questa": False, "claude": "/x/claude", "sessioni": [], "python": "python"}])
-        if d["macchine"][0].get("python") != "python":
-            return f"il documento non tiene il Python buono della macchina: {d['macchine']}"
-        d2 = vs.documento([{"macchina": "torre", "host": "torre", "questa": False, "irraggiungibile": "dorme"}], d)
-        if d2["macchine"][0].get("python") != "python":
-            return f"una macchina che non risponde perde il Python buono dell'ultima lettura: {d2['macchine']}"
+            if provati != ["python3", "python"] or not isinstance(esito, dict) or vs.memoria("torre") != {"python": "python"}:
+                return f"con python3 assente ({modo}) sonda_remota prova {provati}, risponde {esito}, ricorda {vs.memoria()}"
+        esito, provati = giro("ok")
+        if provati != ["python"] or not isinstance(esito, dict):
+            return f"col Python della volta prima sonda_remota prova {provati} ({esito}), atteso python per primo"
+        # la memoria vale per ogni lancio, non solo per la sonda: anche un cambio prova prima python
+        log.write_text("", encoding="utf-8")
+        vs.remoto("torre", "print(1)")
+        if log.read_text(encoding="utf-8").split() != ["python"]:
+            return f"remoto() fuori dalla sonda non usa il Python ricordato: {log.read_text(encoding='utf-8').split()}"
+        # nelle prove (VOLTA_HC) la memoria non tocca il file vero; VOLTA_REMOTI la mette dove dice il banco
+        if vs.file_remoti() is not None:
+            return f"con VOLTA_HC la memoria finisce in un file: {vs.file_remoti()}"
+        os.environ["VOLTA_REMOTI"] = str(casa / "remoti.json")
+        try:
+            giro("dorme")
+            scritto = json.loads((casa / "remoti.json").read_text(encoding="utf-8"))
+        finally:
+            os.environ.pop("VOLTA_REMOTI", None)
+        if not scritto.get("torre", {}).get("giu"):
+            return f"VOLTA_REMOTI non tiene la macchina caduta: {scritto}"
     finally:
         sys.path.remove(str(mod_dir))
         for k, v in vecchio.items():
@@ -12472,7 +12493,7 @@ def hz163(repo: Path, casa: Path) -> str | None:
                      'if ((await config()).ripresa === "spenta") return;', "r = await riprendiDaSola(s, testoRipresa(s));",
                      'registra("ripresa", {'),
         "dati.js": ('const canale = terminaliDi(s, true).length ? "scheda" : terminaliDi(s).length ? null : s.tipo === "background" ? "background" : null;',
-                    '[cfg.volta, "ripresa", s.host ?? "qui", s.sessionId, "--errore", s.errore.quando,',
+                    '[cfg.volta, ...entroDi("ripresa"), "ripresa", s.host ?? "qui", s.sessionId, "--errore", s.errore.quando,',
                     "if (r.errore) return r;\n  const m = await rispondiSessione(s, testo, canale);",
                     'ripresa: c.ripresa === "spenta" ? "spenta" : "accesa",'),
     }
@@ -12672,7 +12693,114 @@ def hz160(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ162": hz162, "HZ163": hz163}
+
+# hc finto di HZ161: scrive pid e argv di ogni chiamata; `giu` risponde come una macchina irraggiungibile,
+# `lento` non risponde per 30 s (un Mac che dorme, una linea appesa).
+HC_APPESO = r"""import json, os, sys, time
+a = sys.argv[1:]
+with open(os.environ["HZ_HC_LOG"], "a", encoding="utf-8") as fh:
+    fh.write(json.dumps({"pid": os.getpid(), "argv": a}) + "\n")
+if a[:2] == ["machine", "ls"]:
+    print(json.dumps({"machines": [{"name": "torre", "target": "torre", "state": "connected"}]})); sys.exit(0)
+if os.environ.get("HZ_HC_MODO") == "giu":
+    sys.stderr.write('{"error":{"kind":"unavailable","message":"torre is unreachable"}}\n'); sys.exit(5)
+time.sleep(30)
+"""
+
+
+def hz161(repo: Path, casa: Path) -> str | None:
+    import importlib.util  # noqa: PLC0415
+    mod = repo / "shared/volta/mods/arturo"
+    # una funzione sola (#5580): nessuna copia di "python3, poi python", nessun hc exec fuori da remoto()
+    for f in sorted(mod.glob("*.py")):
+        t = f.read_text(encoding="utf-8")
+        if re.search(r"""for py in [(\[]["']python3""", t):
+            return f"{f.name} ha ancora una copia del lancio python3, poi python"
+        n = t.count('"exec", "--on"')
+        if n != (1 if f.name == "volta_sonda.py" else 0):
+            return f"{f.name}: {n} hc exec --on, atteso uno solo, dentro remoto() di volta_sonda.py"
+    # ogni script che Volta chiama toglie --entro prima di leggere gli argomenti (#5581)
+    for nome in ("volta_sonda.py", "volta_note.py", "volta_davanti.py", "volta_carte.py", "volta_capo.py"):
+        if "main(togli_entro(sys.argv[1:]))" not in (mod / nome).read_text(encoding="utf-8"):
+            return f"{nome} non toglie --entro dagli argomenti"
+    testo = (mod / "sessioni.js").read_text(encoding="utf-8")
+    i = testo.index("export const TETTI = ")
+    comandi = json.loads(testo[testo.index("{", i):testo.index("\n};", i) + 2])["comandi"]
+    # ogni chiamata JS a uno script di Volta passa --entro, coi nomi della tabella
+    chiamata = re.compile(r"""\[(c|cfg)\.volta,|\[this\.(script|noteScript|davantiScript),|volta_capo\.py`,""")
+    for f in ("dati.js", "volta.js", "coda.js"):
+        t = (mod / f).read_text(encoding="utf-8")
+        for riga in t.splitlines():
+            if chiamata.search(riga) and "...entroDi(" not in riga:
+                return f"{f}: una chiamata a uno script di Volta senza --entro: {riga.strip()[:90]}"
+        for dentro in re.findall(r"\b(?:entroDi|tettoDi)\(([^()]*)\)", t):
+            for nome in re.findall(r'"(\w+)"', dentro):
+                if nome not in comandi:
+                    return f"{f} chiede il tetto {nome!r}, che TETTI di sessioni.js non ha"
+    (casa / "hc_lento.py").write_text(HC_APPESO, encoding="utf-8")
+    log = casa / "hc_lento.log"
+    vecchio = {k: os.environ.get(k) for k in ("VOLTA_HC", "HZ_HC_LOG", "HZ_HC_MODO", "VOLTA_REGISTRO", "VOLTA_SONDA_LOCALE")}
+    os.environ.update({"VOLTA_HC": json.dumps([sys.executable, str(casa / "hc_lento.py")]), "HZ_HC_LOG": str(log),
+                       "VOLTA_REGISTRO": str(casa / "registro"), "HZ_HC_MODO": "lento",
+                       "VOLTA_SONDA_LOCALE": json.dumps({"claude": "claude", "sessioni": []})})
+    sys.path.insert(0, str(mod))
+    try:
+        # la scadenza del comando: con --entro 3 hc appeso si ferma prima, e il suo processo non resta orfano
+        log.write_text("", encoding="utf-8")
+        t0 = time.monotonic()
+        r = subprocess.run([sys.executable, str(mod / "volta_sonda.py"), "--entro", "3", "rinomina", "torre",
+                            "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "--", "nome"],
+                           capture_output=True, text=True, timeout=40, env=os.environ)
+        durata = time.monotonic() - t0
+        if durata > 6 or "errore" not in r.stdout:
+            return f"con --entro 3 il cambio su una macchina appesa dura {durata:.1f} s: {(r.stdout or r.stderr).strip()[-160:]}"
+        pid = [json.loads(x)["pid"] for x in log.read_text(encoding="utf-8").splitlines() if '"exec"' in x]
+        for p in pid:
+            try:
+                os.kill(p, 0)
+                return f"hc appeso resta vivo dopo la scadenza del comando (pid {p})"
+            except ProcessLookupError:
+                pass
+            except PermissionError:
+                return f"hc appeso resta vivo dopo la scadenza del comando (pid {p})"
+        if not pid:
+            return "con --entro 3 il cambio non ha chiamato hc exec"
+        spec = importlib.util.spec_from_file_location("volta_sonda_hz159", mod / "volta_sonda.py")
+        vs = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(vs)
+        # --entro solo in testa: dopo -- è testo libero
+        if vs.togli_entro(["rinomina", "x", "--", "--entro", "5"]) != ["rinomina", "x", "--", "--entro", "5"] or vs.SCADENZA:
+            return "togli_entro toglie --entro anche dal testo dopo --"
+        # una macchina che non ha risposto si legge col tetto corto: il giro non la aspetta
+        os.environ["HZ_HC_MODO"] = "giu"
+        vs.raccogli(entro=time.monotonic() + 20)
+        if not vs.dorme("torre"):
+            return f"la macchina irraggiungibile non risulta giù: {vs.memoria()}"
+        os.environ["HZ_HC_MODO"] = "lento"
+        t0 = time.monotonic()
+        voci = vs.raccogli(entro=time.monotonic() + 20, viste={"torre"})
+        durata = time.monotonic() - t0
+        torre = next((v for v in voci if v["host"] == "torre"), {})
+        if durata >= 3 or "irraggiungibile" not in torre:
+            return f"con la macchina che dorme il giro dura {durata:.1f} s ({torre}): atteso sotto 3 s"
+        # passati FASI["riprova"] secondi si riprova col tetto pieno, e la prova si segna
+        vs.ricorda("torre", piena=time.time() - vs.FASI["riprova"] - 1)
+        if vs.dorme("torre"):
+            return "dopo FASI['riprova'] secondi la macchina giù non si riprova col tetto pieno"
+        vs.raccogli(entro=time.monotonic() + 3, viste={"torre"})
+        if time.time() - vs.memoria("torre").get("piena", 0) > 10:
+            return f"la prova col tetto pieno non si segna: {vs.memoria()}"
+    finally:
+        sys.path.remove(str(mod))
+        for k, v in vecchio.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
+    return None
+
+
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -12984,7 +13112,7 @@ VELENI = [
     ('HZ133', 'shared/volta/keys.json', '"cmd-shift-j": "arturo.coda"', '"cmd-shift-d": "arturo.coda"'),
     ('HZ133', 'shared/volta/volta_mod.py', '"arturo.volta-giro-indietro", "arturo.coda", "arturo.checklist", "arturo.volta-annulla")', '"arturo.volta-giro-indietro", "arturo.checklist", "arturo.volta-annulla")'),
     ('HZ133', 'shared/volta/mods/arturo/volta.js', '    if (JSON.stringify(cc) !== JSON.stringify(shared("arturo.coda") ?? [])) setShared("arturo.coda", cc);\n', ''),
-    ('HZ134', 'shared/volta/mods/arturo/volta_carte.py', '        if not isinstance(d, dict) or not ({"manca", "grande", "b64"} & set(d)):', '        if not isinstance(d, dict):'),
+    ('HZ134', 'shared/volta/mods/arturo/volta_carte.py', '    except NonRisponde as e:\n        return None, str(e)[:200]', '    except NonRisponde:\n        return b"x", None'),
     ('HZ134', 'shared/volta/mods/arturo/volta_carte.py', '    if os.path.isfile(dest):\n', '    if False:\n'),
     ('HZ134', 'shared/volta/mods/arturo/volta_carte.py', '    if os.path.getsize(p) > MAX_BYTE:\n', '    if False:\n'),
     ('HZ115', 'shared/volta/mods/arturo/volta_carte.py', 'sys.dont_write_bytecode = True\n', ''),
@@ -13088,7 +13216,7 @@ VELENI = [
     ('HZ96', 'shared/volta/mods/arturo/comuni.js', 'tessere: "Ctrl+Shift+T",', 'tessere: "⌘T",'),
     ('HZ96', 'shared/volta/mods/arturo/guida.js', '${tasti().tessere} mostra le tessere dei progetti', 'Altra conversazione mostra le tessere dei progetti'),
     ('HZ96', 'shared/volta/mods/arturo/main.js', '"benvenuto", "casa"]);', '"benvenuto"]);'),
-    ('HZ97', 'shared/volta/mods/arturo/volta_note.py', 'from volta_sonda import errore_hc, hc, leggi_json,', 'from volta_sonda import errore_hc, hc_vecchio as hc, leggi_json,'),
+    ('HZ97', 'shared/volta/mods/arturo/volta_note.py', 'from volta_sonda import FASI, leggi_json, macchine, remoto,', 'from volta_sonda import FASI, leggi_json, macchine, remoto_vecchio as remoto,'),
     ('HZ97', 'shared/volta/mods/arturo/volta.js', '`${cacheVolta("volta-note")}/stato.json`', '`${cacheVolta()}/note.json`'),
     ('HZ97', 'shared/volta/mods/arturo/volta.js', '      cx.notify();\n      this.sincronizzaNote(cx);', '      cx.notify();'),
     ('HZ94', 'shared/volta/mods/arturo/sessioni.js', '.map(chiave).filter((k) => !viste.has(k));', '.map(chiave);'),
@@ -13196,12 +13324,19 @@ VELENI = [
     ('HZ84', 'shared/volta/mods/arturo/dati.js', 'export const eProgetto = (s) => Boolean(s) && !s.machine && Boolean(s.named) && !libero(s.name);', 'export const eProgetto = (s) => Boolean(s) && Boolean(s.named) && !libero(s.name);'),
     ('HZ84', 'shared/volta/mods/arturo/dati.js', 'export const eProgetto = (s) => Boolean(s) && !s.machine && Boolean(s.named) && !libero(s.name);', 'export const eProgetto = (s) => Boolean(s) && !s.machine && !libero(s.name);'),
     ('HZ84', 'shared/volta/mods/arturo/dati.js', 'export const libero = (nome) => slug(nome) === "senza-progetto";', 'export const libero = (nome) => nome === "senza-progetto";'),
-    ('HZ157', 'shared/volta/mods/arturo/volta_sonda.py', '        raise RuntimeError(errore_hc((err or out).strip().splitlines()[-1]) if (err or out).strip() else "rc %d" % rc)\n    if senza < 2:', '        ultimo = errore_hc((err or out).strip().splitlines()[-1]) if (err or out).strip() else "rc %d" % rc\n    if senza < 2:'),
+    ('HZ157', 'shared/volta/mods/arturo/volta_sonda.py', '        if riga:\n            caduta(nome)\n            raise NonRisponde(', '        if False:\n            caduta(nome)\n            raise NonRisponde('),
+    ('HZ157', 'shared/volta/mods/arturo/volta_sonda.py', '    ordine = ([buono] + [p for p in PYTHON if p != buono]) if buono in PYTHON else list(PYTHON)', '    ordine = list(PYTHON)'),
+    ('HZ157', 'shared/volta/mods/arturo/volta_sonda.py', '        ricorda(nome, giu=None, piena=None, **({"python": prog} if prog in PYTHON else {}))', '        ricorda(nome, giu=None, piena=None)'),
+    ('HZ157', 'shared/volta/mods/arturo/volta_sonda.py', '    if os.environ.get("VOLTA_HC"):\n        return None\n    return str(registro.cartella() / "remoti.json")', '    return str(registro.cartella() / "remoti.json")'),
+    ('HZ161', 'shared/volta/mods/arturo/volta_sonda.py', '        if secondi > 0:\n            SCADENZA = time.time() + secondi', '        if False:\n            SCADENZA = time.time() + secondi'),
+    ('HZ161', 'shared/volta/mods/arturo/volta_sonda.py', '            if dorme(v["host"]):\n', '            if False:\n'),
+    ('HZ161', 'shared/volta/mods/arturo/volta_sonda.py', '            elif memoria(v["host"]).get("giu"):\n', '            elif False:\n'),
+    ('HZ161', 'shared/volta/mods/arturo/volta.js', '[this.noteScript, ...entroDi("note"), "sincronizza",', '[this.noteScript, "sincronizza",'),
+    ('HZ161', 'shared/volta/mods/arturo/volta_note.py', 'main(togli_entro(sys.argv[1:]))', 'main(sys.argv[1:])'),
+    ('HZ161', 'shared/volta/mods/arturo/volta_carte.py', '        rc, out, err, py = remoto(macchina, LEGGI, [percorso], attesa=ATTESA)', '        rc, out, err, py = remoto(macchina, LEGGI, [percorso], attesa=ATTESA)\n        hc() + ["exec", "--on", macchina]'),
     ('HZ85', 'shared/volta/mods/arturo/dati.js', '  for (const a of terminaliDi(s, true)) {', '  for (const a of terminaliDi(s)) {'),
     ('HZ77', 'shared/volta/mods/arturo/dati.js', '  if (!s?.id || mie(s).length) return [];', '  if (!s?.id || schedeDi(s).length) return [];'),
     ('HZ77', 'shared/volta/mods/arturo/dati.js', 'includes("/") && !visti.has(x.address) && (x.state', 'includes("/") && (x.state'),
-    ('HZ157', 'shared/volta/mods/arturo/volta_sonda.py', '    for py in ((primo,) + tuple(p for p in PYTHON if p != primo)) if primo in PYTHON else PYTHON:', '    for py in PYTHON:'),
-    ('HZ157', 'shared/volta/mods/arturo/volta_sonda.py', '        if py in PYTHON:\n            voce["python"] = py\n', ''),
     ('HZ120', 'shared/volta/mods/arturo/volta.js', '    const esatti = (l) => (l ?? []).filter((x) => (nudo ? x.id === id : chiave(x) === id));','    const esatti = (l) => (l ?? []).filter((x) => (nudo ? x.id === id || String(x.sessionId).startsWith(id) : chiave(x) === id));'),
     ('HZ120', 'shared/volta/mods/arturo/volta.js', '    const prefisso = (l) => (nudo ? (l ?? []).filter((x) => String(x.sessionId).startsWith(id)) : []);', '    const prefisso = (l) => [];'),
     ('HZ113', 'shared/volta/mods/arturo/dati.js', 'export const libero = (nome) => slug(nome) === "senza-progetto";', 'export const libero = (nome) => ["senza-progetto", "volta"].includes(slug(nome));'),
@@ -13325,13 +13460,13 @@ VELENI = [
     ('HZ76', 'shared/volta/mods/arturo/volta_sonda.py', '        scrivi(ftit, {"titolo": s["titolo"], "fonte": "persona", "quando": time.time(), "peso": 0, "portato": True})\n', ''),
     ('HZ76', 'shared/volta/mods/arturo/volta_sonda.py', '            scritto = tit.get("fonte") == "persona"', '            scritto = True'),
     ('HZ76', 'shared/volta/mods/arturo/volta_sonda.py', '        nuovo.pop("titolo", None)', '        pass'),
-    ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", "ATTESA_LETTURA = 45", "ATTESA_LETTURA = 55"),
-    ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", "        return lancia(argv(t), timeout=t + margine)", "        return lancia(argv(t), timeout=90)"),
-    ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", "    return int(entro - time.monotonic()) if entro is not None else", "    return 30 if entro is not None else"),
-    ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", 'lambda t: hc() + ["exec", "--on", nome, "--timeout", str(t), py, "-c",', 'lambda t: hc() + ["exec", "--on", nome, py, "-c",'),
-    ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", "% (max(2, t - 3), compressa)],", "% (40, compressa)],"),
+    ("HZ69", "shared/volta/mods/arturo/sessioni.js", '"lettura": 45,', '"lettura": 55,'),
+    ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", "            rc, out, err = lancia(argv, timeout=t, prova=n < len(progs) - 1, entrata=entrata)", "            rc, out, err = lancia(argv, timeout=90, prova=n < len(progs) - 1, entrata=entrata)"),
+    ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", "            t = min(t, entro - time.monotonic())", "            t = min(t, 30)"),
+    ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", '        argv = hc() + ["exec", "--on", nome, "--timeout", str(th)] +', '        argv = hc() + ["exec", "--on", nome] +'),
+    ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", "% (max(2, t - 3), compressa))", "% (40, compressa))"),
     ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", "timeout=max(2, min(40, scade - time.time())))", "timeout=40)"),
-    ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", '        raise RuntimeError("non ha risposto in %d s" % t) from None', "        raise"),
+    ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", '            raise NonRisponde("%s non ha risposto in %d s" % (chi(nome), t)) from None', "            raise"),
     ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", '        guasto[0] = "claude agents non ha risposto in tempo"\n        return None', "        return []"),
     ("HZ70", "shared/volta/mods/arturo/volta_sonda.py", 'voci = json.loads(out).get("machines", []) if rc == 0 else None', 'voci = json.loads(out).get("machines", []) if rc == 0 else []'),
     ("HZ70", "shared/volta/mods/arturo/volta_sonda.py", "    except (ValueError, AttributeError):\n        voci = None\n    if not isinstance(voci, list):\n        return None", "    except (ValueError, AttributeError):\n        voci = []\n    if not isinstance(voci, list):\n        return None"),
@@ -13363,10 +13498,10 @@ VELENI = [
     ("HZ73", "shared/volta/mods/arturo/dati.js", 'const detto = d ? "" : prima(r?.stdout);', 'const detto = prima(r?.stdout);'),
     ("HZ73", "shared/volta/mods/arturo/dati.js", '(r?.code ? `uscita ${r.code}` : "nessuna risposta")).slice(0, 200) };', '(r?.code ? `uscita ${r.code}` : "nessuna risposta")) };'),
     ("HZ73", "shared/volta/mods/arturo/dati.js", '(motivo || (r?.code ? `uscita ${r.code}` : "nessuna risposta"))', '(motivo || "nessuna risposta")'),
-    ("HZ73", "shared/volta/mods/arturo/dati.js", "{ timeout: riavvia ? 210000 : 150000 });\n    return esito(r);", '{ timeout: riavvia ? 210000 : 150000 });\n    return JSON.parse((r.stdout || "").trim() || "{}");'),
-    ("HZ73", "shared/volta/mods/arturo/dati.js", '...(valore ? ["--", valore] : [])], { timeout: 90000 });\n    return esito(r);', '...(valore ? ["--", valore] : [])], { timeout: 90000 });\n    return JSON.parse((r.stdout || "").trim() || "{}");'),
-    ("HZ73", "shared/volta/mods/arturo/dati.js", '{ timeout: verbo === "respawn" ? 210000 : 90000 });\n    return esito(r);', '{ timeout: verbo === "respawn" ? 210000 : 90000 });\n    return JSON.parse((r.stdout || "").trim() || "{}");'),
-    ("HZ73", "shared/volta/mods/arturo/dati.js", "      nata = esito(await exec(c.arturo[0], args, { timeout: 360000 }));", '      nata = JSON.parse(((await exec(c.arturo[0], args, { timeout: 360000 })).stdout || "").trim() || "{}");'),
+    ("HZ73", "shared/volta/mods/arturo/dati.js", '{ timeout: tettoDi(riavvia ? "apri_riavvia" : "apri") });\n    return esito(r);', '{ timeout: tettoDi(riavvia ? "apri_riavvia" : "apri") });\n    return JSON.parse((r.stdout || "").trim() || "{}");'),
+    ("HZ73", "shared/volta/mods/arturo/dati.js", '...(valore ? ["--", valore] : [])], { timeout: tettoDi("cambia") });\n    return esito(r);', '...(valore ? ["--", valore] : [])], { timeout: tettoDi("cambia") });\n    return JSON.parse((r.stdout || "").trim() || "{}");'),
+    ("HZ73", "shared/volta/mods/arturo/dati.js", '{ timeout: tettoDi(verbo === "respawn" ? "respawn" : "azione") });\n    return esito(r);', '{ timeout: tettoDi(verbo === "respawn" ? "respawn" : "azione") });\n    return JSON.parse((r.stdout || "").trim() || "{}");'),
+    ("HZ73", "shared/volta/mods/arturo/dati.js", '      nata = esito(await exec(c.arturo[0], args, { timeout: tettoDi("nasci") }));', '      nata = JSON.parse(((await exec(c.arturo[0], args, { timeout: tettoDi("nasci") })).stdout || "").trim() || "{}");'),
     ("HZ73", "shared/volta/mods/arturo/volta.js", 'portata = esito(await exec(this.py, [this.sposta, "porta-volta", s.host, s.sessionId], { timeout: 60000 }));', 'portata = JSON.parse((await exec(this.py, [this.sposta, "porta-volta", s.host, s.sessionId], { timeout: 60000 })).stdout || "{}");'),
     ("HZ66", "shared/volta/mods/arturo/dati.js", "  return ora - n.da < NASCITA_MAX ? n.macchina : null;", "  return n.macchina;"),
     ("HZ66", "shared/volta/mods/arturo/dati.js", "const NASCITA_MAX = 420000;", "const NASCITA_MAX = 360000;"),
@@ -13466,12 +13601,12 @@ VELENI = [
     ("HZ38", "shared/volta/volta-claude.ps1", "if (-not $env:SSH_CONNECTION -and $py", "if ($py"),
     ("HZ41", "shared/volta/mods/arturo/volta_sonda.py", '    if verbo == "respawn":\n        s = servizio(nome)', '    if False:\n        s = servizio(nome)'),
     ("HZ41", "shared/volta/mods/arturo/volta_sonda.py", '            return {"errore": "il servizio di Claude non parte su %s: %s" % (chi(nome), s["errore"])}\n    try:', '            pass\n    try:'),
-    ("HZ42", "shared/volta/mods/arturo/dati.js", 'verbo === "respawn" ? 210000 : 90000', 'verbo === "respawn" ? 150000 : 90000'),
+    ("HZ42", "shared/volta/mods/arturo/sessioni.js", '"respawn": 210,', '"respawn": 150,'),
     ("HZ43", "shared/volta/mods/arturo/volta_sonda.py", 'etichetta = "org.stellakamikaze.arturo.claude-daemon"', 'etichetta = "org.stellakamikaze.arturo.claude"'),
     ("HZ43", "shared/volta/installa-herdr.sh", "schtasks /query /tn ArturoServizioClaude ", "schtasks /query /tn ArturoServizio "),
     ("HZ43", "shared/setup-herdr.md", "`HERDR SERVIZIO`", "la riga del servizio"),
-    ("HZ42", "shared/volta/mods/arturo/dati.js", "{ timeout: 360000 }", "{ timeout: 200000 }"),
-    ("HZ42", "shared/volta/mods/arturo/volta_sonda.py", "            t = min(90, int(entro - time.monotonic()))", "            t = 90"),
+    ("HZ42", "shared/volta/mods/arturo/sessioni.js", '"nasci": 360,', '"nasci": 200,'),
+    ("HZ42", "shared/volta/mods/arturo/volta_sonda.py", "        t = min(90, int(entro - time.monotonic()))", "        t = 90"),
     ("HZ41", "shared/volta/mods/arturo/volta_sonda.py", "if acceso():\n    esci(acceso=True, come=\"già acceso\")", "if False:\n    pass"),
     ("HZ41", "shared/volta/mods/arturo/volta_sonda.py", "(#5208)\n    s = servizio(nome)\n", "(#5208)\n    s = {}\n"),
     ("HZ41", "shared/volta/mods/arturo/volta_sonda.py", '"--name", "servizio-claude", "--no-parent", "--rm",', '"--name", "servizio-claude", "--rm",'),
@@ -13513,7 +13648,7 @@ VELENI = [
     ("HZ18", "shared/volta/mods/arturo/sessioni.js", "\\\\battach['\"]?\\\\s+['\"]?", "\\\\battach\\\\s+"),
     ("HZ19", "shared/volta/mods/arturo/barra.js", 'else if (c === "volta") this.volta.premiId(arg, cx);', ""),
     ("HZ19", "shared/volta/mods/arturo/volta.js", "if (!this.script) return null;", ""),
-    ("HZ20", "shared/volta/mods/arturo/volta.js", 'exec(this.py, [this.script, "volta"', 'exec("python3", [this.script, "volta"'),
+    ("HZ20", "shared/volta/mods/arturo/volta.js", 'exec(this.py, [this.script, ...entroDi("volta"), "volta"', 'exec("python3", [this.script, ...entroDi("volta"), "volta"'),
     ("HZ21", "shared/volta/installa-herdr.sh", "app_home=${HERDR_APP_HOME:-$HOME/.config/herdr-app}",
      'if [ "$sistema" = windows ]; then app_home=${HERDR_APP_HOME:-${APPDATA:-$HOME/AppData/Roaming}/herdr-app}; '
      "else app_home=${HERDR_APP_HOME:-$HOME/.config/herdr-app}; fi"),
@@ -13594,10 +13729,10 @@ VELENI = [
     ("HZ38", "shared/volta/volta-claude.ps1", "if ($env:CLAUDE_QUI -eq '1') { Qui }", "#"),
     ("HZ38", "shared/volta/volta-claude.ps1", "if ($senzaId) { Qui }", "#"),
     ("HZ38", "shared/volta/volta-claude.ps1", "$_ -and $_ -notmatch '^Starting background service'", "$_"),
-    ("HZ39", "shared/volta/mods/arturo/volta_sonda.py", "\n        if rc != 0 and (non_parte(out, err) or rc == 9009):", "\n        if True:"),  # quella di nasci, non di servizio
-    ("HZ40", "shared/volta/mods/arturo/volta_sonda.py", '        rc, out, err = lancia(hc() + ["exec", "--on", nome, "--timeout", str(t - 5)] + prog + args, timeout=t,', '        rc, out, err = lancia(hc() + ["exec", nome, "--timeout", str(t - 5)] + prog + args, timeout=t,'),
-    ("HZ41", "shared/volta/mods/arturo/volta_sonda.py", '    progs = [["python3", "-c", codice], ["python", "-c", codice]]', '    progs = []'),
-    ("HZ41", "shared/volta/mods/arturo/volta_sonda.py", '            primo = primo or (rc, out, err)\n            continue', '            primo = primo or (rc, out, err)\n            break'),
+    ("HZ39", "shared/volta/mods/arturo/volta_sonda.py", "        if rc != 0 and (rc == 9009 or non_parte(out, err)):\n            fermo = fermo or", "        if True:\n            fermo = fermo or"),  # remoto(): un Python partito non si ripete
+    ("HZ40", "shared/volta/mods/arturo/volta_sonda.py", '        argv = hc() + ["exec", "--on", nome, "--timeout", str(th)] +', '        argv = hc() + ["exec", nome, "--timeout", str(th)] +'),
+    ("HZ41", "shared/volta/mods/arturo/volta_sonda.py", '    rc, out, err, _ = remoto(nome, codice, ([prima] if prima else []) + list(args), entro=entro,', '    rc, out, err, _ = remoto(nome, None, ([prima] if prima else []) + list(args), entro=entro,'),
+    ("HZ41", "shared/volta/mods/arturo/volta_sonda.py", '            fermo = fermo or (rc, out, err)\n            continue', '            fermo = fermo or (rc, out, err)\n            break'),
     ("HZ40", "shared/volta/mods/arturo/volta_sonda.py", '    if not ID.fullmatch(sid or ""):  # mai', "    if False:  # mai"),
     ("HZ40", "shared/volta/mods/arturo/volta_sonda.py", "    if verbo not in VERBI:", "    if False:"),
     ("HZ40", "shared/volta/mods/arturo/volta_sonda.py", '            if fin == "G":\n                c = n - 1', '            if fin == "G":\n                pass'),
@@ -13626,7 +13761,7 @@ VELENI = [
     ("HZ39", "shared/volta/mods/arturo/todo.js", '    const st = statoSpazio(s);', '    const st = s.status;'),
     ("HZ39", "shared/volta/mods/arturo/barra.js", '`|${JSON.stringify(statiQui())}|', '`|'),
     ("HZ39", "shared/volta/mods/arturo/volta_sonda.py", 'app = os.environ.get("HERDR_APP_HOME") or ', "app = "),
-    ("HZ39", "shared/volta/mods/arturo/dati.js", 'const args = [c.volta, copia ? copia.verbo : "nasci", macchina,', 'const args = [`${appHome()}/mods/arturo/volta_sonda.py`, copia ? copia.verbo : "nasci", macchina,'),
+    ("HZ39", "shared/volta/mods/arturo/dati.js", 'const args = [c.volta, ...entroDi("nasci"), copia ? copia.verbo : "nasci", macchina,', 'const args = [`${appHome()}/mods/arturo/volta_sonda.py`, ...entroDi("nasci"), copia ? copia.verbo : "nasci", macchina,'),
     ("HZ39", "shared/volta/mods/arturo/dati.js", "const g = a ? null : schedaAgganciata(s);", "const g = null;"),
     ("HZ39", "shared/volta/mods/arturo/dati.js", "if (id) return { terminal: p.terminal, tab: p.tab, id };", "if (false) return { terminal: p.terminal, tab: p.tab, id };"),
     ("HZ39", "shared/volta/mods/arturo/dati.js", 'if (sug.dove === "nuova") return nuova(prompt, true);', 'if (sug.dove === "nuova") return nuova(prompt);'),
@@ -13804,7 +13939,7 @@ VELENI = [
     ("HZ59", "shared/volta/mods/arturo/sessioni.js", '(s && !s.vecchia && s.stato === "ferma" && typeof s.daPortare', '(s && s.stato === "ferma" && typeof s.daPortare'),
     ("HZ59", "shared/volta/mods/arturo/dati.js", 'cosa === "nome" ? "rinomina" : "progetto", s.host ?? "qui", s.sessionId, ...opzioni,', 'cosa === "nome" ? "rinomina" : "progetto", s.host ?? "qui", s.id, ...opzioni,'),
     ("HZ59", "shared/volta/mods/arturo/dati.js", 'cosa === "nome" ? "rinomina" : "progetto", s.host ?? "qui", s.sessionId, ...opzioni,', 'cosa === "nome" ? "rinomina" : "progetto", "qui", s.sessionId, ...opzioni,'),
-    ("HZ59", "shared/volta/mods/arturo/dati.js", '      ...(valore ? ["--", valore] : [])], { timeout: 90000 });', '      "--", valore], { timeout: 90000 });'),
+    ("HZ59", "shared/volta/mods/arturo/dati.js", '      ...(valore ? ["--", valore] : [])], { timeout: tettoDi("cambia") });', '      "--", valore], { timeout: tettoDi("cambia") });'),
     ("HZ59", "shared/volta/mods/arturo/dati.js", '    if (!p || panes().filter((x) => x.tab === p.tab).length !== 1) continue;', '    if (!p) continue;'),
     ("HZ59", "shared/volta/mods/arturo/dati.js", 'run("tab.rename", { id: p.tab, name: String(nome).slice(0, 40) });', 'run("tab.rename", { id: p.tab, name: String(nome) });'),
     ("HZ59", "shared/volta/mods/arturo/dati.js", '    if (await nuda(a)) continue;\n    try {\n      const schermo = await hc(["read", a]);\n      if (schermo.code !== 0 || !casellaVuota', '    try {\n      const schermo = await hc(["read", a]);\n      if (schermo.code !== 0 || !casellaVuota'),

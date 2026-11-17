@@ -32,7 +32,7 @@ sys.dont_write_bytecode = True
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from volta_sonda import errore_hc, hc, leggi_json, macchine, non_parte, scrivi_atomico  # noqa: E402
+from volta_sonda import FASI, leggi_json, macchine, remoto, scrivi_atomico, togli_entro, ultima_riga  # noqa: E402
 
 # Il codice che gira da tutte e due le parti: qui con exec(), di là compresso dentro hc exec. Legge e
 # scrive solo la cartella delle note; MODO e il pacco arrivano dal chiamante.
@@ -115,8 +115,8 @@ def esegui(modo, arg):
     return {"errore": "modo sconosciuto: %s" % modo}
 '''
 
-ATTESA_GIRO = 50      # tutto il giro: sta sotto i 60 s che volta.js aspetta
-ATTESA_CHIAMATA = 25  # una chiamata a un'altra macchina
+ATTESA_GIRO = FASI["giro_note"]  # tutto il giro: sta sotto il tetto "note" di tetti.js
+ATTESA_CHIAMATA = FASI["chiamata_note"]  # una chiamata a un'altra macchina
 RANGO = {"aperta": 0, "presa": 1, "risolta": 2, "scartata": 2}
 CHIUSURA = ("stato", "chiusa_quando", "riassunto", "motivo")
 
@@ -178,41 +178,24 @@ def testo(d):
 
 
 class Remota:
-    """Le tre chiamate a un'altra macchina, con python3 e poi python (Windows: python3 può essere lo stub
-    dello Store). Il primo Python che parte resta per il giro."""
+    """Le tre chiamate a un'altra macchina, con remoto() di volta_sonda.py: il Python buono lo ricorda lui."""
 
     def __init__(self, nome, entro):
-        self.nome, self.entro, self.py = nome, entro, None
+        self.nome, self.entro = nome, entro
         self.compresso = base64.b64encode(zlib.compress(CODICE.encode(), 9)).decode()
 
     def chiama(self, modo, arg="", stdin=None):
-        ultimo = "nessun Python"
-        for py in ([self.py] if self.py else ["python3", "python"]):
-            t = int(min(ATTESA_CHIAMATA, self.entro - time.monotonic()))
-            if t < 2:
-                raise RuntimeError("non ha risposto in tempo")
-            codice = ("import base64,zlib,json;exec(zlib.decompress(base64.b64decode('%s')));"
-                      "print(json.dumps(esegui(%r,%r)))" % (self.compresso, modo, arg))
-            argv = hc() + ["exec", "--on", self.nome, "--timeout", str(t)] + (["-i"] if stdin is not None else []) \
-                + [py, "-c", codice]
-            try:
-                r = subprocess.run(argv, input=stdin if stdin is not None else "", capture_output=True, text=True,
-                                   encoding="utf-8", errors="replace", timeout=t + 2,
-                                   env=dict(os.environ, PYTHONIOENCODING="utf-8"))
-            except subprocess.TimeoutExpired:
-                raise RuntimeError("non ha risposto in %d s" % t) from None
-            if r.returncode == 0:
-                self.py = py
-                d = leggi_json(r.stdout)
-                if d.get("errore"):
-                    raise RuntimeError(str(d["errore"])[:200])
-                return d
-            if non_parte(r.stdout, r.stderr):
-                continue
-            righe = (r.stderr or r.stdout).strip().splitlines()
-            ultimo = errore_hc(righe[-1]) if righe else "rc %d" % r.returncode
-            break
-        raise RuntimeError(ultimo)
+        codice = ("import base64,zlib,json;exec(zlib.decompress(base64.b64decode('%s')));"
+                  "print(json.dumps(esegui(%r,%r)))" % (self.compresso, modo, arg))
+        rc, out, err, py = remoto(self.nome, codice, attesa=ATTESA_CHIAMATA, entro=self.entro, entrata=stdin)
+        if py is None:
+            raise RuntimeError("nessun Python")
+        if rc != 0:
+            raise RuntimeError(ultima_riga(out, err, rc))
+        d = leggi_json(out)
+        if d.get("errore"):
+            raise RuntimeError(str(d["errore"])[:200])
+        return d
 
 
 def giro(qui, remota):
@@ -286,4 +269,4 @@ def main(argv):
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(sys.argv[1:]))
+    raise SystemExit(main(togli_entro(sys.argv[1:])))
