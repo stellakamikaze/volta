@@ -12042,8 +12042,9 @@ def hz156(repo: Path, casa: Path) -> str | None:
     main = next((n for n in _nodi(leggi(v / "layouts/arturo.json")) if n.get("id") == "main"), None)
     sopra = [(f.get("id"), (f.get("content") or {}).get("props", {}).get("parte"), f.get("edge"), f.get("align"))
              for f in (main or {}).get("floating", [])]
-    if ("ripartenza", "ripartenza", "bottom", "end") not in sopra:
-        return f"il blocco main del layout non ha la checklist sovrapposta in basso a destra: {sopra}"
+    # Federico, 17/11 sera: "Elimina da in basso a dx il pulsante su cosa lavorare, teniamolo solo in alto a dx".
+    if any(p == "ripartenza" for _, p, _, _ in sopra):
+        return f"il blocco main del layout ha ancora la checklist sovrapposta in basso a destra: {sopra}"
     pezzi = {
         "main.js": ('import { Checklist } from "./checklist.js";', "checklist: Checklist, ripartenza: Checklist,"),
         "barra.js": ('else if (c === "checklist") this.volta.checklist(arg);',
@@ -12782,7 +12783,8 @@ VELENI = [
     ('HZ156', 'shared/volta/mods/arturo/checklist.js', 'try { r = await todo(g.argv); }', 'try { r = { ok: true }; }'),
     ('HZ156', 'shared/volta/mods/arturo/checklist.js', '  render() {\n', '  render(cx) {\n    this.tienimi = (f) => cx.spawn(f);\n'),
     ('HZ156', 'shared/volta/mods/arturo/checklist.js', '        .on_click((_e, cx) => this.manda(cx))', '        .on_click(() => this.manda())'),
-    ('HZ156', 'shared/volta/layouts/arturo.json', '"edge": "bottom",\n                      "align": "end"', '"edge": "top",\n                      "align": "end"'),
+    ('HZ156', 'shared/volta/layouts/arturo.json', '"edge": "top",\n                      "align": "center"\n                    }\n',
+     '"edge": "top",\n                      "align": "center"\n                    },\n                    {"id": "ripartenza", "content": {"mod": "arturo", "props": {"parte": "ripartenza"}}, "edge": "bottom", "align": "end"}\n'),
     ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '  if (riaperta(c, s)) return { fai: "togli", riaperta: true };\n', ''),
     ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '(Date.parse(s.persona || "") || 0) > Number(c.da) + RIAPERTA_MARGINE_MS', '(Date.parse(s.persona || "") || 0) > 0'),
     ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '  if (!c || !copia?.id || copia.id === c.id) return null;', '  return null;'),
