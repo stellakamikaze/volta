@@ -3,8 +3,9 @@
 // tessere di ⌘T, nello stack "lavoro" accanto al terminale), coda (la Coda delle decisioni di ⌘⇧J, terzo
 // figlio dello stesso stack).
 // "Apri un progetto" (apri), la guida (guida), "Cosa posso chiedere" (chiedi), "La settimana"
-// (settimana), "Aggiungi un todo" (nuovo), il velo delle note (nota, ⌘⇧N) e l'elenco delle note (note, ⌘⇧E) si
-// aprono come dialoghi, e così il nome o il progetto di una sessione di Volta (cambio); il menu di un todo
+// (settimana), "Aggiungi un todo" (nuovo), il velo delle note (nota, ⌘⇧N), l'elenco delle note (note, ⌘⇧E) e la
+// checklist della ripartenza (checklist, ⌘⇧S) si aprono come dialoghi, e così il nome o il progetto di una
+// sessione di Volta (cambio); il menu di un todo
 // (azioni), quello di una sessione di Volta (sessione), il selettore di "Nasce su" (macchina) e il menu di
 // "Impostazioni" col movimento (impostazioni) come popup, e così "Sposta su" (sposta) e "Sposta tutto su" (spostatutto).
 
@@ -25,6 +26,7 @@ import { Nota } from "./notaui.js";
 import { Note } from "./noteui.js";
 import { Casa } from "./casa.js";
 import { Coda } from "./coda.js";
+import { Checklist } from "./checklist.js";
 import { SceltaSposta, SceltaSpostaTutto } from "./sposta.js";
 import { Contesto } from "./contestoui.js";
 import { impostaDormi } from "./dati.js";
@@ -33,7 +35,7 @@ import { impostaDormi } from "./dati.js";
 // una nota, nota.js ne ricava su quale parte della finestra cade il punto.
 const MISURATE = new Set(["marchio", "barra", "piede", "testata", "schede", "todo", "stato", "benvenuto", "casa"]);
 
-const PARTI = { impostazioni: Impostazioni, marchio: Marchio, barra: Barra, piede: Piede, testata: Testata, stato: Stato, benvenuto: Benvenuto, todo: Todo, apri: Apri, guida: Guida, chiedi: Chiedi, settimana: Settimana, azioni: Azioni, sessione: MenuSessione, macchina: SceltaMacchina, cambio: Cambio, nuovo: Nuovo, nota: Nota, note: Note, casa: Casa, coda: Coda, sposta: SceltaSposta, spostatutto: SceltaSpostaTutto, contesto: Contesto, menuprogetto: MenuProgetto, schede: Schede };
+const PARTI = { impostazioni: Impostazioni, marchio: Marchio, barra: Barra, piede: Piede, testata: Testata, stato: Stato, benvenuto: Benvenuto, todo: Todo, apri: Apri, guida: Guida, chiedi: Chiedi, settimana: Settimana, azioni: Azioni, sessione: MenuSessione, macchina: SceltaMacchina, cambio: Cambio, nuovo: Nuovo, nota: Nota, note: Note, casa: Casa, coda: Coda, checklist: Checklist, sposta: SceltaSposta, spostatutto: SceltaSpostaTutto, contesto: Contesto, menuprogetto: MenuProgetto, schede: Schede };
 
 export default class Arturo extends View {
   init(p, cx) {

@@ -67,6 +67,11 @@ export function instrada(c) {
   // "coda-gesto-<chiave>-<esadecimale>": un gesto della carta col suo commento (comandoGesto di sessioni.js).
   const cg = /^coda-gesto-([^:]+:[0-9A-Za-z]+)-((?:[0-9a-f]{4})+)$/.exec(c);
   if (cg) return { verbo: "coda-gesto", arg: { chiave: cg[1], dati: cg[2] }, lungo: false };
+  // "checklist" (⌘⇧S): la ripartenza di /inizio della sessione davanti come checklist con le note
+  // (checklist.js, 17/11/2026); "checklist-<chiave>" quella della sessione macchina:id, dalla Coda.
+  if (c === "checklist") return { verbo: "checklist", arg: null, lungo: false };
+  const ck = /^checklist-([^:]+:[0-9A-Za-z-]+)$/.exec(c);
+  if (ck) return { verbo: "checklist", arg: ck[1], lungo: false };
   // "volta-nuova": la scheda nuova (la prima tessera di ⌘T) è una sessione di Claude, non una shell (#5290).
   if (c === "volta-nuova") return { verbo: "volta-nuova", arg: null, lungo: true };
   // "volta-giro-avanti" e "volta-giro-indietro": ⌘↓ e ⌘↑, la sessione dopo o prima nell'elenco.

@@ -15,7 +15,7 @@ import { ICONA, punto, tasti } from "./comuni.js";
 import { terminale } from "./casa.js";
 import { config, apriFile, nomeMacchina } from "./dati.js";
 import { tastoCoda, passoCoda, cartaDavanti, raccomandata, tipoProva, copiaProva, comandoRisposta, daQuanto, nomeProgetto, testoPiano, etichettaOpzione, CODA_OPZIONI } from "./sessioni.js";
-import { comandoGesto, GIA_FATTO, SCARTA, NOTE } from "./sessioni.js";
+import { comandoGesto, comandoChecklist, GIA_FATTO, SCARTA, NOTE } from "./sessioni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 
 // Altezza massima di uno screenshot nella carta: il resto della carta deve restare in vista.
@@ -235,6 +235,9 @@ export class Coda {
         .child(this.gesto(t, "coda-fatto", "circle-check", "Già fatto · F", () => this.esegui(c, GIA_FATTO), GIA_FATTO))
         .child(this.gesto(t, "coda-scarta", "x", "Scarta · X", () => this.esegui(c, SCARTA), SCARTA))
         .child(this.gesto(t, "coda-note", "square-pen", "Note · N", () => this.apriCampo(NOTE), NOTE))
+        // la ripartenza di /inizio ancora da mandare: la checklist con le note (checklist.js)
+        .when(c.checklist > 0 && shared("arturo.checklist.mandate")?.[c.sessionId] !== c.ripQuando, (el) => el.child(this.gesto(t, "coda-checklist", "circle-check",
+          `Su cosa lavorare · ${c.checklist}`, () => run(comandoChecklist(c.chiave)))))
         .child(this.gesto(t, "coda-apri", "terminal", uf ? "Apri · T" : "Apri la sessione · T", () => this.apri(c)))
         .child(this.gesto(t, "coda-salta", "chevron-right", "Salta · →", () => {
           this.at = passoCoda(this.at, 1, this.elenco().length);

@@ -111,6 +111,8 @@ export class Barra {
     else if (c === "coda" && senzaCoda(layout())) notify({ title: "La Coda non c'è in questa finestra", body: "Il layout è di prima della Coda: aggiorna Volta e riaprila.", level: "warning" });
     else if (c === "coda") { run("layout.select", { stack: STACK, child: CODA }); setShared("arturo.coda.apri", Date.now()); }
     else if (c === "coda-rispondi") this.volta.rispondiCoda(arg.chiave, decodifica(arg.testo), cx);
+    // ⌘⇧S: la checklist della ripartenza (checklist.js); dalla Coda con la chiave della sessione.
+    else if (c === "checklist") this.volta.checklist(arg);
     else if (c === "coda-gesto") { const x = leggiGesto(arg.dati); if (x) this.volta.gestoDaCoda(arg.chiave, x.gesto, x.commento, cx); }
     else if (c === "volta-nuova") this.lungo(c, cx, () => nuovaScheda());
     else if (c === "volta-giro") this.volta.giro(arg, cx);
