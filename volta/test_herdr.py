@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HZ01-HZ163: Herdr, la finestra di Arturo (8/11/2026, ramo di prova `herdr`).
+"""HZ01-HZ164: Herdr, la finestra di Arturo (8/11/2026, ramo di prova `herdr`).
 
 La fonte del banco sta nel repository di Volta (volta/test_herdr.py, dal 14/11/2026): volta/pubblica-mod.py
 lo copia nel repository di Arturo come tests/test_herdr_2026_11_08.py, insieme al mod. La copia non si
@@ -740,6 +740,14 @@ HZ161 il lancio remoto unico e i tetti in una tabella (17/11/2026, #5580 e #5581
      chiama toglie --entro, e ogni chiamata JS lo passa con un nome di TETTI (sessioni.js). Con --entro 3 un hc appeso
      si ferma prima e non resta vivo; --entro dopo `--` resta testo. Una macchina che non ha risposto si
      legge col tetto corto, e il giro sta sotto 3 s; passato FASI["riprova"] si riprova col tetto pieno.
+HZ164 il clic svelto e l'elenco fresco (17/11/2026, step 5 del piano di revisione; con node): servizioAcceso dice
+     acceso il servizio di una macchina vista da prepara o da una nascita da meno di SERVIZIO_VISTO_MS, o con
+     una sessione in background che lavora o aspetta (non vecchia, non dorme, non chiusa); allora apriSessione
+     salta prepara, e una sessione in errore passa sempre da --riavvia. prepara riuscito segna la macchina, e
+     il clic dopo la salta. La ricerca della scheda guarda ogni 120 ms fino a 8 s, e la veglia segna `visto`
+     quando terminals() mostra Claude nella scheda. volta.js gira ogni 10 s, rilancia il giro chiesto durante
+     un giro, porta davanti la scheda in veglia al clic e registra apri con `visibile`. La sonda riscrive
+     sessioni.json solo se cambia qualcosa oltre a `letto`, o se il file ha più di RISCRIVI_S.
 """
 from __future__ import annotations
 
@@ -755,7 +763,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -1541,7 +1549,7 @@ def hz19(repo: Path, casa: Path) -> str | None:
                         ("this.volta.render(cx)", "barra.js"), ('else if (c === "volta") this.volta.premiId(arg, cx);', "barra.js")):
         if pezzo not in barra:
             return f"{dove} senza {pezzo}"
-    for pezzo in ('"volta", "--scrivi"', '"porta-volta"', "if (!this.script) return null;", "if (!this.script || this.inCorso) return;",
+    for pezzo in ('"volta", "--scrivi"', '"porta-volta"', "if (!this.script) return null;", "if (this.inCorso) { if (gesto) this.ancora = true; return; }",
                   'from "./sessioni.js"', "this.apri(s, d.argv, false, cx);", "await apriSessione(s, argv, pronta)"):
         if pezzo not in volta:
             return f"volta.js senza {pezzo}"
@@ -2222,7 +2230,8 @@ export const run = (cmd, a) => {
   }
   // HZ_NASCE: la scheda creata compare fra i terminali, come in Herdr dopo tab.new e space.new
   if (process.env.HZ_NASCE && (cmd === "tab.new" || cmd === "space.new") && a?.argv) {
-    (finti.terminals ??= []).push({ address: process.env.HZ_NASCE, argv: a.argv });
+    (finti.terminals ??= []).push({ address: process.env.HZ_NASCE, argv: a.argv,
+      ...(process.env.HZ_NASCE_AGENTE ? { state: "live", agent: "claude-code" } : {}) });
     (finti.panes ??= []).push({ terminal: process.env.HZ_NASCE, tab: "tb-nuova" });
   }
 };
@@ -10567,7 +10576,7 @@ def hz117(repo: Path, casa: Path) -> str | None:
     vj = (mod / "volta.js").read_text(encoding="utf-8")
     for pezzo, perche in (("const guasto = this.errore || this.erroreLettura;", "la colonna non guarda l'errore della lettura dell'elenco (#5575)"),
                           ('.child(guasto ? "Non riesco a leggere le sessioni delle macchine."', "senza elenco l'errore della lettura non si vede (#5575)"),
-                          ("const vecchio = this.dati && guasto && this.dati.letto ?", "con un elenco vecchio l'errore della lettura non si vede (#5575)")):
+                          ("const vecchio = this.dati && guasto && ultima ?", "con un elenco vecchio l'errore della lettura non si vede (#5575)")):
         if pezzo not in vj:
             return f"volta.js: {perche}"
     if 'JSON.parse((r.stdout || "").trim().split("\\n").pop()' in vj or vj.count("const d = esito(r);") != 2:
@@ -12801,7 +12810,162 @@ def hz161(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163}
+PROVA_CLIC = r"""
+import { servizioAcceso, claudeDavanti, SERVIZIO_VISTO_MS } from "./sessioni.mjs";
+const T = 1800000000000;
+const bg = (o) => ({ host: "torre", tipo: "background", stato: "lavora", ...o });
+const el = (o) => servizioAcceso({ sessioni: [bg(o)] }, "torre", {}, T);
+console.log(JSON.stringify({
+  visto: [servizioAcceso({}, "torre", { torre: T - 1000 }, T), servizioAcceso({}, "torre", { torre: T - SERVIZIO_VISTO_MS }, T),
+          servizioAcceso({}, "torre", { altra: T }, T), servizioAcceso(null, undefined, { qui: T - 5 }, T)],
+  elenco: [el({}), el({ stato: "aspetta" }), el({ stato: "ferma" }), el({ dorme: true }), el({ vecchia: true }), el({ chiusa: true }),
+           el({ tipo: "interattiva" }), el({ host: "altra" })],
+  davanti: [claudeDavanti({ state: "live", agent: "claude-code" }), claudeDavanti({ state: "live", program: { key: "claude" } }),
+            claudeDavanti({ state: "live", agent: "zsh", program: { key: "shell" } }), claudeDavanti({ state: "finished", agent: "claude-code" }),
+            claudeDavanti(null)],
+  ms: SERVIZIO_VISTO_MS,
+}));
+"""
+
+PROVA_CLIC_APRI = r"""
+import { apriSessione, impostaDormi } from "./dati.mjs";
+import { eseguiti } from "./herdr.mjs";
+const pause = [];
+impostaDormi(async (ms) => { pause.push(ms); });
+const giri = [];
+for (const g of JSON.parse(process.env.HZ_GIRI)) {
+  const s = { id: g.id, sessionId: g.id + "-aaaa", host: "Torre", macchina: "Torre", nome: "Progetto x", progetto: "progetto-x", stato: g.stato, tipo: "background" };
+  const prima = eseguiti.length, p0 = pause.length;
+  const r = await apriSessione(s, ["ssh", "-t", "torre.lan", "claude", "attach", g.id], false);
+  const v = r.veglia ? await r.veglia : null;
+  giri.push({ servizio: r.servizio ?? null, come: r.come ?? null, errore: r.errore ?? null, visto: typeof v?.visto === "number",
+              apri: eseguiti.slice(prima).filter((x) => x[2] === "apri").map((x) => x.slice(2)), pause: pause.slice(p0) });
+}
+console.log(JSON.stringify(giri));
+"""
+
+
+def hz164(repo: Path, casa: Path) -> str | None:
+    """Il clic svelto su una sessione e l'elenco fresco (step 5 del piano di revisione, 17/11/2026)."""
+    import importlib.util  # noqa: PLC0415
+    mod = repo / "shared/volta/mods/arturo"
+    vj = (mod / "volta.js").read_text(encoding="utf-8")
+    for pezzo, perche in (("const OGNI = 10000;", "il giro dell'elenco non parte ogni 10 s"),
+                          ("if (this.inCorso) { if (gesto) this.ancora = true; return; }", "un giro chiesto durante un giro si perde"),
+                          ("if (this.ancora) this.aggiorna(cx);", "il giro chiesto durante un giro non riparte alla fine"),
+                          ("cx.timer.every(OGNI, (cx) => this.aggiorna(cx, false));", "il timer mette in coda i giri: con un giro lungo andrebbero di fila"),
+                          ("if (this.veglio[chiave(s)]) {", "il clic durante la veglia si perde ancora"),
+                          ('mostra(this.veglio[chiave(s)])', "il clic durante la veglia non porta davanti la scheda"),
+                          ("this.veglio[k] = r.indirizzo || true;", "la veglia non tiene l'indirizzo della scheda"),
+                          ('registra("apri", { ...apri, visibile: v?.visto ? v.visto - t0 : null });', "l'evento apri non dice quando Claude è visibile"),
+                          ("if (!r.errore) this.aggiorna(cx);", "dopo un'apertura l'elenco non si rilegge subito"),
+                          ("Date.now() - (this.noteUltimo ?? 0) < NOTE_MS", "le note girano a ogni giro da 10 s"),
+                          ("Date.now() - (this.registroUltimo ?? 0) >= REGISTRO_MS", "il registro si scrive a ogni giro da 10 s"),
+                          ("letto: this.giroBuono ?? this.dati.letto,", "lo spostamento delle schede legge `letto`, che ora può restare fermo")):
+        if pezzo not in vj:
+            return f"volta.js: {perche}"
+    node = shutil.which("node")
+    if node:
+        shutil.copyfile(mod / "sessioni.js", casa / "sessioni.mjs")
+        (casa / "prova.mjs").write_text(PROVA_CLIC, encoding="utf-8")
+        r = subprocess.run([node, str(casa / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=30)
+        if r.returncode != 0:
+            return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+        d = json.loads(r.stdout.strip().splitlines()[-1])
+        if d["visto"] != [True, False, False, True] or d["ms"] != 300000:
+            return f"servizioAcceso non conta il servizio visto da poco, per macchina: {d['visto']}, {d['ms']}"
+        if d["elenco"] != [True, True, False, False, False, False, False, False]:
+            return f"servizioAcceso non legge il servizio acceso dalle sessioni che lavorano o aspettano: {d['elenco']}"
+        if d["davanti"] != [True, True, False, False, False]:
+            return f"claudeDavanti non riconosce Claude nella scheda: {d['davanti']}"
+        m = casa / "mod"
+        m.mkdir()
+        mod_dati(repo, m, (mod / "dati.js").read_text(encoding="utf-8"))
+        (m / "prova.mjs").write_text(PROVA_CLIC_APRI, encoding="utf-8")
+        app = casa / "app"
+        (app / "cache" / "volta").mkdir(parents=True)
+        (app / "arturo.json").write_text(json.dumps({"arturo": ["python9", "/a/bin/arturo"], "radice": str(repo), "base": "/base"}), encoding="utf-8")
+        herdr = {"spaces": [{"id": "s1", "name": "progetto-x", "named": True, "active": True, "tabs": [{"id": "tb0", "name": "Shell"}]}],
+                 "panes": [{"terminal": "t3", "tab": "tb0"}], "terminals": [{"address": "t3", "argv": ["zsh"]}]}
+        viva = {"state": "live", "pid": 10, "argv": ["zsh"], "foreground": {"pid": 77, "argv": ["claude", "attach", "x"]}}
+        ora = int(time.time() * 1000)
+
+        def giri(lista, servizio=None, elenco=None, **extra):
+            (app / "cache" / "volta" / "sessioni.json").write_text(json.dumps(elenco or {"sessioni": []}), encoding="utf-8")
+            e = {**os.environ, "HZ_APP": str(app), "HZ_CASA": str(casa / "casa"), "HZ_EXEC": '{"ok": true}', "HZ_GIRI": json.dumps(lista),
+                 "HZ_SHARED": json.dumps({"arturo.volta.macchine": [], "arturo.dove": "qui", **({"arturo.volta.servizio": servizio} if servizio else {})}),
+                 "HZ_HERDR": json.dumps(herdr), "HZ_HC_GET": json.dumps({"t9": [viva]}), "HZ_NASCE": "t9", **extra}
+            for k in ("HZ_NASCE_AGENTE", "HZ_STATO", "HZ_PRONTA", "HZ_HC_ROTTO", "HZ_CHIUDE"):
+                if k not in extra:
+                    e.pop(k, None)
+            if "HZ_NASCE" in extra and extra["HZ_NASCE"] is None:
+                e.pop("HZ_NASCE")
+            r = subprocess.run([node, str(m / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=60, env=e)
+            if r.returncode != 0:
+                raise RuntimeError((r.stderr or r.stdout).strip()[-200:])
+            return json.loads(r.stdout.strip().splitlines()[-1])
+
+        apri = ["apri", "Torre", "a1"]
+        try:
+            # servizio mai visto: prepara, e il clic dopo sulla stessa macchina lo salta
+            v = giri([{"id": "a1", "stato": "ferma"}, {"id": "b2", "stato": "ferma"}])
+            if [x["servizio"] for x in v] != ["chiesto", "acceso"] or v[0]["apri"] != [apri] or v[1]["apri"]:
+                return f"prepara riuscito non segna la macchina, o il clic dopo ripassa dal servizio: {v}"
+            # visto da meno di 5 minuti: niente prepara; da più di 5 minuti: prepara
+            v = giri([{"id": "a1", "stato": "ferma"}], servizio={"Torre": ora - 1000})
+            if v[0]["servizio"] != "acceso" or v[0]["apri"] or v[0]["come"] != "nuova":
+                return f"col servizio visto da poco il clic passa ancora da prepara: {v}"
+            v = giri([{"id": "a1", "stato": "ferma"}], servizio={"Torre": ora - 400000})
+            if v[0]["servizio"] != "chiesto" or v[0]["apri"] != [apri]:
+                return f"col servizio visto da più di 5 minuti il clic non passa da prepara: {v}"
+            # una sessione della macchina che lavora nell'elenco: acceso
+            el = {"sessioni": [{"host": "Torre", "tipo": "background", "stato": "lavora", "id": "z9"}]}
+            v = giri([{"id": "a1", "stato": "ferma"}], elenco=el)
+            if v[0]["servizio"] != "acceso" or v[0]["apri"]:
+                return f"con una sessione che lavora su quella macchina il clic passa ancora da prepara: {v}"
+            # in errore riparte sempre da prepara con --riavvia
+            v = giri([{"id": "a1", "stato": "errore"}], servizio={"Torre": ora - 1000})
+            if v[0]["apri"] != [apri + ["--riavvia"]]:
+                return f"una sessione in errore salta il riavvio col servizio acceso: {v}"
+            # la ricerca della scheda ogni 120 ms fino a 8 s
+            v = giri([{"id": "a1", "stato": "ferma"}], servizio={"Torre": ora - 1000}, HZ_NASCE=None)
+            pp = v[0]["pause"]
+            if "non ha aperto la scheda" not in (v[0]["errore"] or "") or set(pp) != {120} or not 7900 <= sum(pp) <= 8200:
+                return f"la ricerca della scheda non guarda ogni 120 ms fino a 8 s: {v[0]['errore']}, {len(pp)} pause, {sorted(set(pp))}"
+            # la veglia: Claude visibile subito, poi il resto dell'attesa in una pausa; senza Claude 24 pause da 250
+            v = giri([{"id": "a1", "stato": "ferma"}], servizio={"Torre": ora - 1000}, HZ_NASCE_AGENTE="1")
+            if not v[0]["visto"] or v[0]["pause"] != [6000]:
+                return f"la veglia non segna Claude visibile nella scheda: {v}"
+            v = giri([{"id": "a1", "stato": "ferma"}], servizio={"Torre": ora - 1000})
+            if v[0]["visto"] or v[0]["pause"] != [250] * 24:
+                return f"la veglia senza Claude visibile non guarda ogni 250 ms per 6 s: {v}"
+        except RuntimeError as e:
+            return f"dati.js non gira: {e}"
+    # la sonda: sessioni.json riscritto solo se cambia qualcosa oltre a letto, o se è vecchio
+    sp = importlib.util.spec_from_file_location("volta_sonda_hz164", mod / "volta_sonda.py")
+    vs = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(vs)
+    f = casa / "sessioni.json"
+    d1 = {"letto": "2026-11-17T10:00:00", "macchine": [{"host": "qui"}], "sessioni": [{"id": "a", "stato": "ferma"}]}
+    d2 = {**d1, "letto": "2026-11-17T10:00:10"}
+    d3 = {**d2, "sessioni": [{"id": "a", "stato": "lavora"}]}
+    if not vs.da_riscrivere(str(f), d1, None):
+        return "la sonda non scrive sessioni.json la prima volta"
+    vs.scrivi_atomico(str(f), d1)
+    if vs.da_riscrivere(str(f), d2, d1):
+        return "la sonda riscrive sessioni.json quando cambia solo letto"
+    if not vs.da_riscrivere(str(f), d3, d1):
+        return "la sonda non riscrive sessioni.json quando cambia una sessione"
+    vecchio = time.time() - vs.RISCRIVI_S - 5
+    os.utime(f, (vecchio, vecchio))
+    if not vs.da_riscrivere(str(f), d2, d1) or vs.RISCRIVI_S != 300:
+        return f"la sonda non riscrive un sessioni.json fermo da più di RISCRIVI_S: {vs.RISCRIVI_S}"
+    if "        if da_riscrivere(percorso, dati, precedente):\n            scrivi_atomico(percorso, dati)" not in (mod / "volta_sonda.py").read_text(encoding="utf-8"):
+        return "il giro della sonda scrive sessioni.json senza guardare se è cambiato"
+    return None
+
+
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -12846,6 +13010,19 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ('HZ164', 'shared/volta/mods/arturo/sessioni.js', '  if (ora - (Number(visti?.[h]) || 0) < SERVIZIO_VISTO_MS) return true;', ''),
+    ('HZ164', 'shared/volta/mods/arturo/sessioni.js', '(s?.host ?? "qui") === h && s.tipo === "background" && !s.vecchia', '(s?.host ?? "qui") === h && s.tipo === "background"'),
+    ('HZ164', 'shared/volta/mods/arturo/sessioni.js', '!s.chiusa && (s.stato === "lavora" || s.stato === "aspetta")', '!s.chiusa && (s.stato !== "errore")'),
+    ('HZ164', 'shared/volta/mods/arturo/sessioni.js', '  return t.agent === "claude-code" || t.app === "claude-code" || t.program?.key === "claude";', '  return Boolean(t.program);'),
+    ('HZ164', 'shared/volta/mods/arturo/dati.js', 'const servizio = pronta ? "pronta" : s.stato !== "errore" && servizioAcceso(', 'const servizio = pronta ? "pronta" : servizioAcceso('),
+    ('HZ164', 'shared/volta/mods/arturo/dati.js', '    if (!e.errore) servizioVisto(s.host);\n', ''),
+    ('HZ164', 'shared/volta/mods/arturo/dati.js', 'const CERCA_OGNI = 120, CERCA_ENTRO = 8000;', 'const CERCA_OGNI = 400, CERCA_ENTRO = 8000;'),
+    ('HZ164', 'shared/volta/mods/arturo/dati.js', '    if (claudeDavanti(t)) {', '    if (false) {'),
+    ('HZ164', 'shared/volta/mods/arturo/volta.js', 'const OGNI = 10000;', 'const OGNI = 30000;'),
+    ('HZ164', 'shared/volta/mods/arturo/volta.js', 'cx.timer.every(OGNI, (cx) => this.aggiorna(cx, false));', 'cx.timer.every(OGNI, (cx) => this.aggiorna(cx));'),
+    ('HZ164', 'shared/volta/mods/arturo/volta.js', '      if (this.ancora) this.aggiorna(cx);\n', ''),
+    ('HZ164', 'shared/volta/mods/arturo/volta_sonda.py', '    if json.dumps(togli(dati), sort_keys=True) != json.dumps(togli(precedente), sort_keys=True):', '    if json.dumps(dati, sort_keys=True) != json.dumps(precedente, sort_keys=True):'),
+    ('HZ164', 'shared/volta/mods/arturo/volta_sonda.py', '        if da_riscrivere(percorso, dati, precedente):\n            scrivi_atomico(percorso, dati)', '        if True:\n            scrivi_atomico(percorso, dati)'),
     ('HZ162', 'shared/volta/mods/arturo/volta_sonda.py', 'sessioni = da_cache(k_ag) if con_cache else None', 'sessioni = None'),
     ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', 'if e not in ("rate_limit", "server_error"):', 'if e not in ("rate_limit", "server_error", "authentication_failed"):'),
     ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', 'st["chi"], st["interazione"], st["coda"], st["errore"] = "persona", d.get("timestamp", st["interazione"]), "", None', 'st["chi"], st["interazione"], st["coda"] = "persona", d.get("timestamp", st["interazione"]), ""'),
@@ -13500,7 +13677,7 @@ VELENI = [
     ("HZ73", "shared/volta/mods/arturo/dati.js", 'const detto = d ? "" : prima(r?.stdout);', 'const detto = prima(r?.stdout);'),
     ("HZ73", "shared/volta/mods/arturo/dati.js", '(r?.code ? `uscita ${r.code}` : "nessuna risposta")).slice(0, 200) };', '(r?.code ? `uscita ${r.code}` : "nessuna risposta")) };'),
     ("HZ73", "shared/volta/mods/arturo/dati.js", '(motivo || (r?.code ? `uscita ${r.code}` : "nessuna risposta"))', '(motivo || "nessuna risposta")'),
-    ("HZ73", "shared/volta/mods/arturo/dati.js", '{ timeout: tettoDi(riavvia ? "apri_riavvia" : "apri") });\n    return esito(r);', '{ timeout: tettoDi(riavvia ? "apri_riavvia" : "apri") });\n    return JSON.parse((r.stdout || "").trim() || "{}");'),
+    ("HZ73", "shared/volta/mods/arturo/dati.js", '{ timeout: tettoDi(riavvia ? "apri_riavvia" : "apri") });\n    const e = esito(r);', '{ timeout: tettoDi(riavvia ? "apri_riavvia" : "apri") });\n    const e = JSON.parse((r.stdout || "").trim() || "{}");'),
     ("HZ73", "shared/volta/mods/arturo/dati.js", '...(valore ? ["--", valore] : [])], { timeout: tettoDi("cambia") });\n    return esito(r);', '...(valore ? ["--", valore] : [])], { timeout: tettoDi("cambia") });\n    return JSON.parse((r.stdout || "").trim() || "{}");'),
     ("HZ73", "shared/volta/mods/arturo/dati.js", '{ timeout: tettoDi(verbo === "respawn" ? "respawn" : "azione") });\n    return esito(r);', '{ timeout: tettoDi(verbo === "respawn" ? "respawn" : "azione") });\n    return JSON.parse((r.stdout || "").trim() || "{}");'),
     ("HZ73", "shared/volta/mods/arturo/dati.js", '      nata = esito(await exec(c.arturo[0], args, { timeout: tettoDi("nasci") }));', '      nata = JSON.parse(((await exec(c.arturo[0], args, { timeout: tettoDi("nasci") })).stdout || "").trim() || "{}");'),
@@ -13824,10 +14001,10 @@ VELENI = [
     ('HZ52', 'shared/volta/mods/arturo/dati.js', 'for (const x of schede) if (!(await nuda(x.address))) { scheda = x; break; }', 'for (const x of schede) { scheda = x; break; }'),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', 'f.pid === d.pid && JSON.stringify(f.argv) !== JSON.stringify(d.argv);', 'f.pid === d.pid;'),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', 'const a = await prepara(s, s.stato === "errore");', 'const a = await prepara(s, false);'),
-    ('HZ52', 'shared/volta/mods/arturo/dati.js', '  if (!pronta) {', '  if (true) {'),
+    ('HZ52', 'shared/volta/mods/arturo/dati.js', '  if (servizio === "chiesto") {', '  if (true) {'),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', '    if (a.errore) return { errore: `Non la apro: ${a.errore}.` };\n', ''),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', '  if (riavviata || m?.fermo) return fallita(m);\n', ''),
-    ('HZ52', 'shared/volta/mods/arturo/dati.js', '  if (!(await nuda(indirizzo))) return {};\n  const fallita', '  const fallita'),
+    ('HZ52', 'shared/volta/mods/arturo/dati.js', '  if (!(await nuda(indirizzo))) return visto ? { visto } : {};\n  const fallita', '  const fallita'),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', '    run("space.select", { id: sp.id });\n    run("tab.new", { name: nome, space: sp.id, folder: cartella, argv: argvScheda(argv) });', '    const tab = sp.tabs.find((tb) => tb.name === nome);\n    if (tab) return run("tab.select", { id: tab.id });\n    run("tab.new", { name: nome, space: sp.id, folder: cartella, argv: argvScheda(argv) });'),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', '(/^[\\w@%+=:,./-]+$/.test(x) ? x', '(true ? x'),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', '!libero(s.name) ? canonico(s.name) : null;', '!libero(s.name) ? canonico(s.name) : canonico(s.name);'),

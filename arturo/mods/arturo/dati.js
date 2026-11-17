@@ -3,7 +3,7 @@
 
 import { exec, readTextFile, writeTextFile, appHome, home, hc, spaces, agents, run, notify, shared, setShared, terminals, panes } from "herdr";
 import { TOLTI_MS, macchinaDelProgetto, riparteAlClic, voloArturo, esitoSposta, SPOSTA_OGNI_MS, titolo, chiave as chiaveSessione, etichettaDice, suaScheda, doppio, unaPerConversazione, titoloFork, casellaVuota, percheNonEntra, daPortare, daIniziare, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, argvRemoto, attachLocale } from "./sessioni.js";
-import { tettoDi, entroDi } from "./sessioni.js";
+import { tettoDi, entroDi, servizioAcceso, claudeDavanti } from "./sessioni.js";
 
 // arturo.json nella cartella di Herdr: lo scrive installa-herdr.sh.
 // { "arturo": ["python3", "/Users/x/.claude/bin/arturo"], "radice": "/Users/x/.claude", "base": "/Users/x/Documents/ClaudeCode", "note_progetto": "arturo" }
@@ -359,7 +359,7 @@ export function statoSpazio(s) {
 }
 
 // Le sessioni di tutte le macchine come le elenca Volta (sessioni.json in cacheVolta(), scritto da
-// volta_sonda.py ogni 30 s), chiuse comprese: la ricerca di ⌘K (apri.js) le legge da qui, perché la
+// volta_sonda.py ogni 10 s), chiuse comprese: la ricerca di ⌘K (apri.js) le legge da qui, perché la
 // finestra è un'altra copia del mod e non vede l'elenco della barra. Senza file: [].
 export async function sessioniVolta() {
   return (await elencoVolta()).sessioni;
@@ -826,10 +826,20 @@ export async function prepara(s, riavvia = false) {
   const c = await config();
   try {
     const r = await exec(c.arturo[0], [c.volta, ...entroDi(riavvia ? "apri_riavvia" : "apri"), "apri", s.host ?? "qui", s.id, ...(riavvia ? ["--riavvia"] : [])], { timeout: tettoDi(riavvia ? "apri_riavvia" : "apri") });
-    return esito(r);
+    const e = esito(r);
+    if (!e.errore) servizioVisto(s.host);
+    return e;
   } catch (e) {
     return { errore: `${s.macchina ?? nomeMacchina(s.host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
   }
+}
+
+// Il servizio di Claude trovato acceso su `host` adesso (prepara, una nascita): per SERVIZIO_VISTO_MS il clic
+// su una sessione di quella macchina salta prepara (servizioAcceso di sessioni.js). In shared, così vale per
+// tutte le copie del mod della finestra e resta dopo una ricarica.
+export function servizioVisto(host, ora = Date.now()) {
+  const v = shared("arturo.volta.servizio") ?? {};
+  setShared("arturo.volta.servizio", { ...v, [host ?? "qui"]: ora });
 }
 
 // La scheda nuova che aggancia una sessione: nello spazio del progetto (lo stesso della barra) o nello
@@ -870,6 +880,11 @@ const argvPer = (indirizzo, argv) => (macchinaIndirizzo(indirizzo) ? attachLocal
 
 // Quanto si aspetta prima di guardare se claude attach è rimasto in piedi nella scheda (veglia).
 const VEGLIA = 6000;
+// La ricerca della scheda appena chiesta a Herdr (step 5, 17/11/2026): ogni CERCA_OGNI ms, fino a CERCA_ENTRO.
+// Con 400 ms il clic aspettava in media 200 ms di troppo; il tetto resta quello di prima (20 giri da 400).
+const CERCA_OGNI = 120, CERCA_ENTRO = 8000;
+// Quanto la veglia guarda la scheda per dire quando Claude è davanti (l'evento apri): ogni VISIBILE_OGNI ms.
+const VISIBILE_OGNI = 250;
 
 // Apre una sessione in una scheda con Claude dentro (#5290). La usano il clic di Volta, la sessione
 // spostata da un Terminale e quella appena nata (`pronta`: il servizio è già acceso, niente prepara).
@@ -887,14 +902,18 @@ export async function apriSessione(s, argv, pronta = false) {
   if (scheda) {
     await etichetta(scheda, s);
     mostra(scheda.address);
-    return { come: "davanti" };
+    return { come: "davanti", indirizzo: scheda.address };
   }
   if (schede.length) { scheda = schede[0]; rilancia = true; }
   let riavviata = false;
+  const elenco = await elencoVolta();
   // in errore su una macchina che non fa partire sessioni: niente respawn, cadrebbe ancora (13/11/2026)
-  const rc = s.stato === "errore" ? riparteAlClic(s, await elencoVolta()) : { riparte: false };
+  const rc = s.stato === "errore" ? riparteAlClic(s, elenco) : { riparte: false };
   if (rc.errore) return { errore: rc.errore };
-  if (!pronta) {
+  // il servizio già acceso su quella macchina (servizioAcceso di sessioni.js): niente prepara, che su un'altra
+  // macchina costava un giro di hc exec prima della scheda (step 5). Una sessione in errore riparte sempre da lì.
+  const servizio = pronta ? "pronta" : s.stato !== "errore" && servizioAcceso(elenco, s.host, shared("arturo.volta.servizio") ?? {}) ? "acceso" : "chiesto";
+  if (servizio === "chiesto") {
     const a = await prepara(s, s.stato === "errore");
     if (a.errore) return { errore: `Non la apro: ${a.errore}.` };
     // conta il riavvio chiesto, non la risposta: la veglia non deve mai riavviare due volte
@@ -909,13 +928,38 @@ export async function apriSessione(s, argv, pronta = false) {
     aggancia(s, argv);
     // run() non dice quale terminale ha creato: lo si cerca per argv appena Herdr lo elenca. Una scheda
     // nel core di un'altra macchina compare quando quella macchina risponde: l'attesa è più lunga.
-    for (let i = 0; i < 20 && !scheda; i++) { scheda = schedeDi(s)[0] ?? null; if (!scheda) await pausa(400); }
+    // a giri contati, non a orologio: una pausa che torna subito (l'orologio caduto, il banco) non gira a vuoto
+    for (let i = 0; i <= CERCA_ENTRO / CERCA_OGNI && !scheda; i++) {
+      scheda = schedeDi(s)[0] ?? null;
+      if (!scheda) await pausa(CERCA_OGNI);
+    }
     // run() non dice gli errori di Herdr: senza scheda dopo l'attesa il clic lo dice, non finisce in silenzio (#5669)
     if (!scheda) return { errore: "Herdr non ha aperto la scheda: riprova fra poco." };
     await etichetta(scheda, s);
   }
   const a = argvPer(scheda.address, argv);
-  return { come: rilancia ? "rilanciata" : "nuova", riavviata, veglia: scheda ? veglia(s, a, scheda.address, riavviata) : Promise.resolve({}) };
+  return { come: rilancia ? "rilanciata" : "nuova", servizio, riavviata, indirizzo: scheda.address, veglia: veglia(s, a, scheda.address, riavviata) };
+}
+
+// Aspetta `ms` guardando la scheda ogni VISIBILE_OGNI ms finché Claude non compare davanti (claudeDavanti di
+// sessioni.js): torna l'istante in cui l'ha visto, o null. Legge terminals() di Herdr, in memoria: niente
+// processi. Il giudizio su una scheda nuda resta a veglia, dopo tutta l'attesa: all'avvio la shell cambia
+// argv (sh -c, poi zsh -lic) e una lettura presto la darebbe nuda con claude attach in arrivo.
+async function aspettaClaude(indirizzo, ms) {
+  // a giri contati, come la ricerca della scheda: con una pausa che torna subito il ciclo finisce lo stesso
+  const giri = Math.ceil(ms / VISIBILE_OGNI);
+  for (let i = 0; i < giri; i++) {
+    let t = null;
+    try { t = terminals().find((x) => x.address === indirizzo) ?? null; } catch { t = null; }
+    if (claudeDavanti(t)) {
+      const visto = Date.now();
+      // il resto dell'attesa in una pausa sola: la veglia guarda dopo `ms`, come prima
+      if (giri - i > 0) await pausa((giri - i) * VISIBILE_OGNI);
+      return visto;
+    }
+    await pausa(VISIBILE_OGNI);
+  }
+  return null;
 }
 
 // Il rilancio dell'aggancio nella shell rimasta in una scheda (#5637): prima pulisce la riga (un mouse
@@ -944,8 +988,9 @@ async function perche(s, indirizzo, argv) {
 // La veglia non riavvia la sessione (#5636): da un elenco vecchio riavviava anche una sessione che
 // lavorava. Rilancia solo l'aggancio, una volta, col servizio acceso; Riavvia resta un gesto del menu.
 async function veglia(s, argv, indirizzo, riavviata) {
-  await pausa(VEGLIA);
-  if (!(await nuda(indirizzo))) return {};
+  // `visto`: quando Claude è comparso nella scheda, per l'evento apri (step 5)
+  const visto = await aspettaClaude(indirizzo, VEGLIA);
+  if (!(await nuda(indirizzo))) return visto ? { visto } : {};
   const fallita = (m) => ({ errore: m?.testo ?? "Claude non resta aperto in questa sessione: riprova, oppure eliminala da Altro." });
   const m = await perche(s, indirizzo, argv);
   if (riavviata || m?.fermo) return fallita(m);
@@ -1004,6 +1049,8 @@ async function nasciSu(macchina, prompt, progetto, nomeScheda = null, copia = nu
     }
     registra("nascita", { macchina, sid: nata.id, ms: Date.now() - t0, esito: nata.errore ? "errore" : "ok", errore: nata.errore });
     if (nata.attach?.length) {
+      // la nascita accende il servizio di Claude su quella macchina: il clic dopo salta prepara (step 5)
+      servizioVisto(macchina);
       const nome = nomeScheda ?? progetto ?? (prompt ? pulito(prompt) : `Richiesta su ${nomeMacchina(macchina)}`);
       // La scheda parte dalla home anche qui: claude attach non ha bisogno della cartella della sessione.
       const v = await apriSessione({ id: nata.id, sessionId: nata.sessionId, nome, progetto, questa: macchina === "qui", host: macchina }, nata.attach, true);
