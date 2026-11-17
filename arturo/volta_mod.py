@@ -90,7 +90,8 @@ TASTI_VECCHI = ("mod.open:arturo-progetti", "mod.open:arturo-chrome", "mod.open:
 # Comandi nati dopo le prime installazioni: il giro fra le sessioni (⌘↓ e ⌘↑, 12/11/2026). Ctrl+W su
 # Windows e ⌘W sul Mac stanno in PRENDE (arturo.volta-chiudi). Ctrl+Maiusc+W di Herdr resta.
 # La Coda delle decisioni (⌘⇧J, Ctrl+Shift+J su Windows, #5720, 15/11/2026).
-TASTI_NUOVI = ("arturo.volta-giro-avanti", "arturo.volta-giro-indietro", "arturo.coda")
+# La checklist della ripartenza (⌘⇧S, Ctrl+Shift+S su Windows, 17/11/2026).
+TASTI_NUOVI = ("arturo.volta-giro-avanti", "arturo.volta-giro-indietro", "arturo.coda", "arturo.checklist")
 # Tasti nuovi di un comando che c'era già: ⌘K apre la stessa ricerca di ⌘O (#5369). Si offre il solo tasto:
 # un ⌘O tolto dalla persona non torna.
 TASTI_AGGIUNTI = (("cmd-k", "arturo.apri"),)
