@@ -592,7 +592,7 @@ AGENTI_CACHE = r'''
 # e dal roster del servizio: se nessuno di quei file è cambiato, e nemmeno il programma claude,
 # l'elenco di prima vale. Dei file conta il contenuto senza VOLATILI: una sessione che lavora riscrive
 # detail, tokens e fan (i subagent) ogni pochi secondi, e con l'mtime la cache non serviva mai a un giro
-# di 30 s. claude agents non mostra nessuno di quei campi. Prova del 17/11/2026 sul Mac mini: stessa
+# di 30 s. claude agents non mostra nessuno di quei campi. Prova del 17/11/2026 su una macchina: stessa
 # chiave e uscita diversa 0 volte su 79 letture. Una voce con un pid che non c'è più, o più di
 # AGENTI_MAX secondi, rileggono. Su Windows niente cache: os.kill(pid, 0) lì termina il processo.
 AGENTI_MAX = 120
