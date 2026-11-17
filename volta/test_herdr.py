@@ -12070,7 +12070,7 @@ def hz156(repo: Path, casa: Path) -> str | None:
                          # il cx del gesto che manda, mai uno tenuto da render(): con quello restava su "Mando…"
                          ".on_click((_e, cx) => this.manda(cx))", '(_e, cx) => this.manda(cx));', "cx.spawn(async (cx) => {\n      const errori = [];",
                          "if (k === this.chi) { if (s) this.s = s; if (this.riprendi()) cx.notify(); this.provaChecklist(cx); return; }", "if (p.manda) this.manda(cx);"),
-        "testata.js": ('run("arturo.checklist")',),
+        "testata.js": ('run("arturo.checklist")', "Boolean(davanti?.checklist) || Boolean(davanti?.progetto)"),
         "coda.js": ("run(comandoChecklist(c.chiave))",),
     }
     for f, cc in pezzi.items():
@@ -12912,6 +12912,7 @@ VELENI = [
     ('HZ156', 'shared/volta/mods/arturo/checklist.js', 'try { r = await todo(g.argv); }', 'try { r = { ok: true }; }'),
     ('HZ156', 'shared/volta/mods/arturo/checklist.js', '  render() {\n', '  render(cx) {\n    this.tienimi = (f) => cx.spawn(f);\n'),
     ('HZ156', 'shared/volta/mods/arturo/checklist.js', '        .on_click((_e, cx) => this.manda(cx))', '        .on_click(() => this.manda())'),
+    ('HZ156', 'shared/volta/mods/arturo/testata.js', 'Boolean(davanti?.checklist) || Boolean(davanti?.progetto)', 'Boolean(davanti?.checklist)'),
     ('HZ156', 'shared/volta/layouts/arturo.json', '"edge": "top",\n                      "align": "center"\n                    }\n',
      '"edge": "top",\n                      "align": "center"\n                    },\n                    {"id": "ripartenza", "content": {"mod": "arturo", "props": {"parte": "ripartenza"}}, "edge": "bottom", "align": "end"}\n'),
     ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '  if (riaperta(c, s)) return { fai: "togli", riaperta: true };\n', ''),
