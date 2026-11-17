@@ -3,7 +3,7 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, run, agents, window, shared, setShared, nextCommand, updates, notify, layout } from "herdr";
-import { todo, progetti, apri, nuova, nuovaScheda, conversazione, libera, cartelle, progettiMemoria, statiQui, frase, SUGGERIMENTI } from "./dati.js";
+import { todo, progetti, apri, nuova, nuovaScheda, conversazione, cartelle, progettiMemoria, statiQui, frase, SUGGERIMENTI } from "./dati.js";
 import { STACK, CASA, CODA, senzaTessere, senzaCoda } from "./tessere.js";
 import { terminale } from "./casa.js";
 import { ICONA, pulsante, pulsanteIcona, segnaleImpostazioni, apriFinestra, apriNota, apriElenco, nasceSu, apriSceltaMacchina, tasti, movimento, giraMovimento, apriImpostazioni } from "./comuni.js";
@@ -42,8 +42,6 @@ export class Barra {
     this.volta.init(cx);
     // All'avvio lo stack "lavoro" mostra il terminale anche se .state/ ha salvato le tessere (sonda D2 del
     // 12/11): la barra c'è sempre, la parte Casa nasce solo a ⌘T.
-    // lo spazio delle sessioni senza progetto si chiama "Senza progetto" (12/11/2026): rinomina quelli "Volta"
-    libera();
     terminale();
     this.carica(cx);
     // La guida si apre da sola la prima volta, per chi arriva da /setup e per chi usa già Arturo.

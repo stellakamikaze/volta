@@ -839,9 +839,14 @@ export class Volta {
   // Sposta la copia chiusa di partenza ha lo stesso id, e il clic (o ⌘K) la riaprirebbe lì (#5537). Vale
   // anche la chiave macchina:id (#5634), che dice da sola quale copia.
   trovaId(id) {
-    const tra = (l) => (l ?? []).filter((x) => (String(id).includes(":") ? chiave(x) === id : x.id === id || String(x.sessionId).startsWith(id)));
+    // Un id nudo vale prima come id del lavoro, poi come inizio del sessionId: la prima conversazione di un
+    // lavoro che rinasce come lavoro suo ha il sessionId che comincia con l'id del lavoro (#5907).
+    const nudo = !String(id).includes(":");
+    const esatti = (l) => (l ?? []).filter((x) => (nudo ? x.id === id : chiave(x) === id));
+    const prefisso = (l) => (nudo ? (l ?? []).filter((x) => String(x.sessionId).startsWith(id)) : []);
     // Prima la riga visibile: la copia chiusa di partenza ha lo stesso id (#5537).
-    const l = [this.vis()?.sessioni, this.dati?.sessioni].map(tra).find((x) => x.length) ?? [];
+    const liste = [this.vis()?.sessioni, this.dati?.sessioni];
+    const l = liste.map(esatti).find((x) => x.length) ?? liste.map(prefisso).find((x) => x.length) ?? [];
     const copie = [...new Set(l.map(chiave))];
     if (!l.length) notify({ title: `Non trovo la sessione ${id}`, body: "L'elenco si aggiorna fra pochi secondi: riprova.", level: "warning" });
     // Il solo id che sta su due macchine non dice quale copia (#5643): i comandi di Volta portano la chiave

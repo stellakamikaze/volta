@@ -1471,7 +1471,7 @@ PROVA_APRIBILE = r"""
 const m = await import(process.argv[1]);
 const esiti = [];
 esiti.push(m.progettoApribile("arturo"));
-m.impostaProgetti({ arturo: { chiave: "arturo" }, volta: { chiave: "herdr-arturo" }, "herdr-arturo": { chiave: "herdr-arturo" } });
+m.impostaProgetti({ arturo: { chiave: "arturo" }, volta: { chiave: "volta" }, "herdr-arturo": { chiave: "volta" } });
 for (const p of ["arturo", "Volta", "herdr-arturo", "arturo-inizio-5465", "", null]) esiti.push(m.progettoApribile(p));
 console.log(JSON.stringify(esiti));
 """
