@@ -807,12 +807,19 @@ export function congedoSullaCopia(c, copia, ora = Date.now()) {
   return { chiave: chiave(voce), voce };
 }
 
+// Le sessioni di prova (#5877, 17/11/2026): nate da una sonda o da un banco col nome prova- (bin/prova.py di
+// Arturo, stesso prefisso). Alla chiusura non hanno niente da salvare: niente /fine, stop subito anche se
+// lavorano, poi claude rm come una salvata. Sul MacBook erano circa 30 sessioni su 143 in una settimana.
+export const PROVA = /^\s*prova-/i;
+export const diProva = (s) => PROVA.test(String(s?.nome ?? ""));
+
 export function passoCongedo(c, s, ora = Date.now()) {
   const da = Number(c?.da) || ora, dal = Number(c?.dal) || da;
   const nome = s ? titolo(s) : "La sessione";
   if (!s || s.vecchia) return ora - da > (s ? CONGEDO_VECCHIO_MS : 3600000) ? { fai: "togli" } : { fai: "attendi" };
   if (c.fase === "attende") {
     if (chiusa(s)) return { fai: "togli" };
+    if (diProva(s)) return { fai: "stop", fase: "ferma", salvata: true };
     // la chiusura automatica di una sessione che ha già fatto /fine (#5366): niente secondo /fine
     // /fine è già l'ultimo messaggio (un /fine di prima, una ripresa già partita, una domanda di /fine,
     // #5760): niente secondo /fine, la sessione si ferma. Prima lo stop, poi l'rm: il controllo di PRIMA
