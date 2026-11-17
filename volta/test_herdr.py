@@ -683,9 +683,11 @@ HZ155 la checklist (con node): testoChecklist dà "Lavora su 2 5. Note: 7: …" 
      nota, nell'ordine dell'elenco; niente scelto = ""; checklistMandata guarda il quando della ripartenza;
      comandoChecklist fa il giro con instrada; carte() porta il conteggio; il testo torna intero con
      comandoRisposta.
-HZ156 la checklist è collegata: ⌘⇧S e Ctrl+Shift+S liberi da Herdr, arturo.checklist in TASTI_NUOVI, la parte
-     nei PARTI di main.js, la barra chiama volta.checklist, volta.js apre il dialogo e pubblica il conteggio,
-     il dialogo manda con comandoRisposta e segna la ripartenza mandata, testata e Coda la offrono.
+HZ156 la checklist è collegata: ⌘⇧S e Ctrl+Shift+S liberi da Herdr, arturo.checklist in TASTI_NUOVI, le parti
+     checklist (dialogo) e ripartenza (blocco sovrapposto alla sessione, in basso a destra nel layout) nei PARTI
+     di main.js, la barra chiama volta.checklist, volta.js apre il dialogo e pubblica conteggio ed elenco della
+     sessione davanti, la checklist manda con comandoRisposta e segna la ripartenza mandata o nascosta, i campi
+     nascono fuori da render(), testata e Coda la offrono.
 """
 from __future__ import annotations
 
@@ -11885,12 +11887,19 @@ def hz156(repo: Path, casa: Path) -> str | None:
         return f"il tasto della checklist è già di Herdr: {presi}"
     if '"arturo.checklist"' not in re.search(r"TASTI_NUOVI = \((.*?)\)\n", (v / "volta_mod.py").read_text(encoding="utf-8")).group(1):
         return "arturo.checklist non è in TASTI_NUOVI: chi ha già Volta non riceve il tasto"
+    main = next((n for n in _nodi(leggi(v / "layouts/arturo.json")) if n.get("id") == "main"), None)
+    sopra = [(f.get("id"), (f.get("content") or {}).get("props", {}).get("parte"), f.get("edge"), f.get("align"))
+             for f in (main or {}).get("floating", [])]
+    if ("ripartenza", "ripartenza", "bottom", "end") not in sopra:
+        return f"il blocco main del layout non ha la checklist sovrapposta in basso a destra: {sopra}"
     pezzi = {
-        "main.js": ('import { Checklist } from "./checklist.js";', "checklist: Checklist,"),
+        "main.js": ('import { Checklist } from "./checklist.js";', "checklist: Checklist, ripartenza: Checklist,"),
         "barra.js": ('else if (c === "checklist") this.volta.checklist(arg);',),
         "volta.js": ("apriChecklist({ chiave: chiave(s), sessionId: s.sessionId,",
-                     'checklist: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? vociRipartenza(s.ripartenza).length : 0'),
-        "checklist.js": ("run(comandoRisposta(this.s.chiave, testo));", 'setShared("arturo.checklist.mandate",',
+                     'checklist: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? vociRipartenza(s.ripartenza).length : 0',
+                     'chiave: chiave(s), ripartenza: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? s.ripartenza : null'),
+        "checklist.js": ("run(comandoRisposta(this.s.chiave, testo));", 'if (this.s.sessionId) segna("mandate", this.s);',
+                         'segna("nascoste", this.s)', 'for (const chi of ["mandate", "nascoste"]) if (shared(`arturo.checklist.${chi}`)?.[d.sessionId] === r.quando) return null;',
                          'props: { parte: "checklist", sessione: s }, kind: "dialog"'),
         "testata.js": ('run("arturo.checklist")',),
         "coda.js": ("run(comandoChecklist(c.chiave))",),
@@ -11960,6 +11969,9 @@ VELENI = [
     ('HZ155', 'shared/volta/mods/arturo/sessioni.js', '  const prese = voci.filter((v) => scelte?.[v.n]?.spunta).map((v) => v.n);', '  const prese = voci.map((v) => v.n);'),
     ('HZ156', 'shared/volta/keys.json', '"cmd-shift-s": "arturo.checklist"', '"cmd-shift-l": "arturo.checklist"'),
     ('HZ156', 'shared/volta/mods/arturo/main.js', 'checklist: Checklist, ', ''),
+    ('HZ156', 'shared/volta/mods/arturo/main.js', 'ripartenza: Checklist, ', ''),
+    ('HZ156', 'shared/volta/mods/arturo/checklist.js', 'for (const chi of ["mandate", "nascoste"])', 'for (const chi of ["mandate"])'),
+    ('HZ156', 'shared/volta/layouts/arturo.json', '"edge": "bottom",\n                      "align": "end"', '"edge": "top",\n                      "align": "end"'),
     ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '  if (riaperta(c, s)) return { fai: "togli", riaperta: true };\n', ''),
     ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '(Date.parse(s.persona || "") || 0) > Number(c.da) + RIAPERTA_MARGINE_MS', '(Date.parse(s.persona || "") || 0) > 0'),
     ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '  if (!c || !copia?.id || copia.id === c.id) return null;', '  return null;'),
