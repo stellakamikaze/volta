@@ -24,7 +24,7 @@ import { theme, props, closeOverlay, openOverlay, run, shared, setShared, notify
 import { ICONA } from "./comuni.js";
 import { todo } from "./dati.js";
 import { gestiChecklist } from "./azioni.js";
-import { listaChecklist, riportaScelte, testoChecklist, comandoRisposta, nomeProgetto, etichettaGesto, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
+import { listaChecklist, riportaScelte, testoChecklist, comandoRisposta, nomeProgetto, etichettaGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE } from "./misure.js";
 
 // La casella è un bersaglio da cliccare, come quella dei todo (todo.js, DESIGN.md: 18 px, raggio 5).
@@ -40,6 +40,8 @@ export function apriChecklist(s) {
 
 // Un segno per sessione in shared arturo.checklist.<chi>: { [sessionId]: valore }.
 const segna = (chi, sid, valore) => setShared(`arturo.checklist.${chi}`, { ...(shared(`arturo.checklist.${chi}`) ?? {}), [sid]: valore });
+// La lista col segno di sessione e ripartenza, per riportaScelte e per la bozza di "Manda".
+const idLista = (s, l) => (l ? { ...l, sessione: s?.sessionId, quando: s?.ripartenza?.quando ?? null } : null);
 const chiaveLista = (s, l) => (l ? `${s.sessionId}|${l.fonte}|${s.ripartenza?.quando ?? ""}|${l.filoni.flatMap((f) => f.voci.map((v) => `${v.n}:${v.id ?? ""}`)).join(",")}` : null);
 
 export class Checklist {
@@ -61,9 +63,11 @@ export class Checklist {
       this.carica(s, cx);
       const l = s ? listaChecklist(s.ripartenza, this.vista) : null;
       const k = s ? chiaveLista(s, l) : null;
-      if (k === this.chi) { if (s) this.s = s; this.provaChecklist(cx); return; }
+      if (this.fuoco != null) { this.campi[this.fuoco]?.focus(); this.fuoco = null; }
+      if (k === this.chi) { if (s) this.s = s; if (this.riprendi()) cx.notify(); this.provaChecklist(cx); return; }
       if (s && l) this.prepara(s, l);
       else { this.s = s; this.lista = null; this.chi = null; }
+      this.riprendi();
       cx.notify();
     };
     giro(cx);
@@ -97,7 +101,7 @@ export class Checklist {
   // Se la lista si rifà sulla stessa sessione e fonte (un task nuovo, una rilettura), scelte, note aperte, gruppi
   // chiusi e nota in fondo restano (riportaScelte). Dopo "Manda" (this.azzera) ripartono da zero.
   prepara(s, l) {
-    const id = (x, y) => ({ ...y, sessione: x?.sessionId, quando: x?.ripartenza?.quando ?? null });
+    const id = (x, y) => idLista(x, y);
     const vecchie = {};
     for (const v of (this.lista?.filoni ?? []).flatMap((f) => f.voci)) {
       const x = this.scelte?.[v.n];
@@ -163,6 +167,10 @@ export class Checklist {
     const s = this.s;
     const gesti = gestiChecklist(this.lista, this.scelteConNote());
     const ripartenza = this.lista.fonte === "ripartenza" ? s.ripartenza?.quando : null;
+    // la bozza: se la risposta non arriva, volta.js la segna persa e la checklist rimette tutto (dopoRisposta)
+    const bozza = { quando: Date.now(), ripartenza, lista: idLista(s, this.lista), scelte: this.scelteConNote(),
+      generale: this.generale?.value() ?? "", testo: String(testo).trim().slice(0, TESTO_CHECKLIST_MAX) };
+    this.persa = null;
     this.mando = true;
     cx.notify();
     cx.spawn(async (cx) => {
@@ -174,8 +182,8 @@ export class Checklist {
           if (!r.ok) errori.push(`${g.n}: ${r.codice === 2 ? "il todo è cambiato nel frattempo" : r.errore}`);
         }
         if (gesti.length) setShared("arturo.scritto", Date.now());
+        segna("bozze", s.sessionId, bozza);
         run(comandoRisposta(s.chiave, testo, TESTO_CHECKLIST_MAX));
-        if (ripartenza) segna("mandate", s.sessionId, ripartenza);
         segna("aperte", s.sessionId, false);
         if (errori.length) notify({ title: "Alcuni gesti non sono riusciti", body: errori.join(" · ").slice(0, 300), level: "warning" });
       } catch (e) {
@@ -206,10 +214,29 @@ export class Checklist {
     cx.notify();
   }
 
+  // Il campo nasce col render dopo: il fuoco dato subito non resta, e i tasti andavano al terminale sotto
+  // (17/11/2026, Federico: "la sezione Note non funziona"). Si ridà al giro dopo, come in cambio.js.
   apriNota(n, cx) {
     this.aperte.add(n);
     this.campi[n]?.focus();
+    this.fuoco = n;
     cx.notify();
+  }
+
+  // Una bozza persa (dopoRisposta di sessioni.js): rimette scelte, note e nota generale sulla lista di
+  // adesso e dice perché non è arrivata. Una volta per bozza. Torna true se ha rimesso qualcosa.
+  riprendi() {
+    const r = bozzaPersa(shared("arturo.checklist.bozze")?.[this.s?.sessionId], idLista(this.s, this.lista), this.ripresa);
+    if (!r) return false;
+    this.ripresa = r.quando;
+    for (const [n, p] of Object.entries(r.scelte)) {
+      if (!this.scelte?.[n]) continue;
+      this.scelte[n] = { spunta: Boolean(p.spunta), gesto: p.gesto ?? null };
+      if (p.nota) { this.aperte.add(Number(n)); this.campi[n]?.set_value(p.nota); }
+    }
+    if (r.generale) this.generale.set_value(r.generale);
+    this.persa = r.errore;
+    return true;
   }
 
   // "arturo.checklist-prova-…" (barra.js, shared arturo.checklist.prova): i passi di una persona eseguiti con gli
@@ -353,13 +380,14 @@ export class Checklist {
     const avviso = this.mando ? "Mando…"
       : this.esci ? "Le scelte non sono partite. Esc di nuovo chiude senza mandarle."
         : troppo ? `Troppo lungo: ${testo.length} caratteri su ${TESTO_CHECKLIST_MAX}. Accorcia le note.`
+          : this.persa ? `Non è arrivata: ${this.persa}. Le scelte sono rimaste: premi Manda per riprovare.`
           : testo ? `Arriva alla sessione: ${testo}` : "Spunta su cosa lavorare, o scegli Già fatto, Scarta, Rimanda.";
     return v_flex().flex_none().gap(SPAZIO.m)
       .when(!this.galleggia, (el) => el.px(SPAZIO.xxl).pt(SPAZIO.l).pb(SPAZIO.xl).border_t(1).border_color(t.border))
       .when(this.galleggia, (el) => el.pt(SPAZIO.s))
       .when(!this.galleggia, (el) => el.child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).items_center().rounded(RAGGIO.riga).border_1().border_color(t.border).bg(t.raised)
         .child(Input.new(this.generale).flex_1().h_full().text_size(TESTO.corpo).text_color(t.foreground))))
-      .child(div().whitespace_normal().text_size(TESTO.nota).text_color(troppo || this.esci ? t.blocked : t.dim).child(avviso))
+      .child(div().whitespace_normal().text_size(TESTO.nota).text_color(troppo || this.esci || this.persa ? t.blocked : t.dim).child(avviso))
       // il pulsante: grande e pieno, largo quanto il blocco, perché è il gesto che conta
       .child(div().id("checklist-manda").w_full().h(PULSANTE.grande).flex().items_center().justify_center().rounded(RAGGIO.riga)
         .cursor_pointer().text_size(TESTO.riga).font_semibold()
