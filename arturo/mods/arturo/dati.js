@@ -2,7 +2,7 @@
 // Tutte le parti del mod leggono da qui, così dicono le stesse cose con le stesse parole.
 
 import { exec, readTextFile, writeTextFile, appHome, home, hc, spaces, agents, run, notify, shared, setShared, terminals, panes } from "herdr";
-import { TOLTI_MS, macchinaDelProgetto, riparteAlClic, voloArturo, esitoSposta, SPOSTA_OGNI_MS, titolo, chiave as chiaveSessione, etichettaDice, suaScheda, doppio, unaPerConversazione, titoloFork, casellaVuota, daPortare, daIniziare, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, argvRemoto, attachLocale } from "./sessioni.js";
+import { TOLTI_MS, macchinaDelProgetto, riparteAlClic, voloArturo, esitoSposta, SPOSTA_OGNI_MS, titolo, chiave as chiaveSessione, etichettaDice, suaScheda, doppio, unaPerConversazione, titoloFork, casellaVuota, daPortare, daIniziare, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, argvRemoto, attachLocale } from "./sessioni.js";
 
 // arturo.json nella cartella di Herdr: lo scrive installa-herdr.sh.
 // { "arturo": ["python3", "/Users/x/.claude/bin/arturo"], "radice": "/Users/x/.claude", "base": "/Users/x/Documents/ClaudeCode", "note_progetto": "arturo" }
@@ -1192,16 +1192,42 @@ export async function tracciaSposta(s, passo, dati = {}, nuova = false) {
 export function chiudiSchede(s) {
   let n = 0;
   for (const t of mie(s)) {
-    const p = panes().find((x) => x.terminal === t.address);
-    if (!p) continue;
+    if (!panes().some((x) => x.terminal === t.address)) continue;
     segnaTolto(t.address);
-    // confirmed: sull'ultima scheda di uno spazio Herdr chiederebbe "Close space?", e annullare lasciava
-    // la scheda aperta col congedo già partito (12/11/2026)
-    if (panes().filter((x) => x.tab === p.tab).length === 1) run("tab.close", { id: p.tab, confirmed: true });
-    else run("terminal.kill", { terminal: t.address });
+    chiudiTerminale(t.address);
     n++;
   }
   return n;
+}
+
+// confirmed: sull'ultima scheda di uno spazio Herdr chiederebbe "Close space?", e annullare lasciava
+// la scheda aperta col congedo già partito (12/11/2026)
+function chiudiTerminale(indirizzo) {
+  const p = panes().find((x) => x.terminal === indirizzo);
+  if (!p) return;
+  if (panes().filter((x) => x.tab === p.tab).length === 1) run("tab.close", { id: p.tab, confirmed: true });
+  else run("terminal.kill", { terminal: indirizzo });
+}
+
+// Chiudi del menu su una sessione con la scheda aperta dalla finestra di un'altra macchina (#5811, 17/11/2026):
+// prima questa finestra mandava la sessione in congedo e la scheda dell'altra restava aperta. Ora chiude anche
+// quella scheda, senza segnarla tolta: la finestra che l'ha aperta la vede sparire e manda lei la sessione in
+// congedo (guardaSchede di volta.js), come col ⌘W. Due congedi farebbero due /fine. Se la macchina di una di
+// quelle finestre non risponde, nessuno vedrebbe sparire la scheda: allora non chiude niente e torna 0, e il
+// congedo lo fa questa finestra. Una scheda senza segno nel core di un'altra macchina non la guarda nessuno: si
+// chiude come una di qui. Torna quante schede di altre finestre ha chiuso.
+export function chiudiAltrui(s) {
+  const io = ioQui();
+  const l = schedeDi(s).filter((t) => !mia(t, io));
+  const giu = new Set((shared("arturo.volta.macchine") ?? []).filter((m) => m?.giu && m.macchina).map((m) => nomeFile(m.macchina)));
+  const note = new Set((shared("arturo.volta.macchine") ?? []).filter((m) => m?.macchina).map((m) => nomeFile(m.macchina)));
+  const padroni = l.filter((t) => daDi(t.argv));
+  if (padroni.some((t) => giu.has(daDi(t.argv)) || !note.has(daDi(t.argv)))) return 0;
+  for (const t of l) {
+    if (!daDi(t.argv)) segnaTolto(t.address);
+    chiudiTerminale(t.address);
+  }
+  return padroni.length;
 }
 
 // Rinomina e Cambia progetto (#5292): volta_sonda.py rinomina o progetto scrive il nome o il progetto
