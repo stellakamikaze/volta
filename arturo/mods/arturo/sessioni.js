@@ -47,7 +47,7 @@ const slugDi = slug;
 
 // Il progetto di un nome (il progetto di una sessione, il nome di uno spazio di Herdr, una tessera): la
 // chiave del suo progetto e il titolo noto, o null (#5487). Un nome alternativo ("volta", "volta-celeste")
-// porta alla chiave della scheda ("herdr-arturo"): colonna, spazi, testata, Da fare e tessere passano tutti
+// porta alla chiave della scheda ("volta"): colonna, spazi, testata, Da fare e tessere passano tutti
 // da qui, così una sessione e il suo spazio non si separano. `noti` è la mappa di shared arturo.progetti:
 // chi non chiama impostaProgetti (dati.js, testata.js) la passa letta da shared.
 export function progettoDi(p, noti = NOTI) {
@@ -57,7 +57,7 @@ export function progettoDi(p, noti = NOTI) {
 }
 // La chiave del progetto: quella del suo gruppo anche quando la sessione porta un nome alternativo.
 export const chiaveProgetto = (p) => progettoDi(p).chiave;
-// Il titolo vero del progetto se è noto ("Volta" per herdr-arturo), altrimenti null: chi ha un suo modo
+// Il titolo vero del progetto se è noto ("Volta" per volta), altrimenti null: chi ha un suo modo
 // di scrivere il nome ricavato dallo slug (bello() di dati.js) lo usa solo quando il titolo manca.
 export const titoloNoto = (p) => progettoDi(p).titolo;
 // Il nome di un gruppo "Per progetto" apre il progetto (/inizio) solo se il progetto è noto: un nome
@@ -1375,7 +1375,7 @@ export const progettoNuovo = (testo) => String(testo ?? "").toLowerCase().normal
 
 // I progetti fra cui scegliere nel dialogo: quelli delle sessioni dell'elenco e quelli che passa chi
 // chiama (spazi aperti, cartelle della base), senza doppi, in ordine alfabetico. Un nome alternativo vale
-// la chiave del suo progetto: una sessione nata nella cartella volta-celeste e il progetto herdr-arturo
+// la chiave del suo progetto: una sessione nata nella cartella volta-celeste e il progetto volta
 // sono una riga sola, "Volta" (#5506).
 export function progettiNoti(dati, altri = []) {
   const visti = new Set();
@@ -1390,7 +1390,7 @@ export function progettiNoti(dati, altri = []) {
 export function filtraProgetti(noti, testo, quanti = 8) {
   const f = progettoNuovo(testo);
   const l = noti ?? [];
-  // cerca nello slug e nel titolo ("volta" trova herdr-arturo, che si chiama Volta)
+  // cerca nello slug e nel titolo ("celeste" trova volta-celeste, che si chiama Volta)
   const nomi = (p) => [p, slugDi(nomeProgetto(p))];
   const presi = f ? [...l.filter((p) => nomi(p).some((x) => x.startsWith(f))), ...l.filter((p) => !nomi(p).some((x) => x.startsWith(f)) && nomi(p).some((x) => x.includes(f)))] : l;
   return presi.slice(0, quanti);
