@@ -1545,7 +1545,7 @@ const C = new Function("exec", "registra", "svuotaRegistro", `return class {\n${
 const o = new C();
 o.script = "sonda"; o.py = "python3"; o.file = "sessioni.json";
 o.leggi = async () => { throw new Error("veleno di prova"); };
-o.passiCongedo = o.giraCoda = o.sincronizzaNote = () => {};
+o.passiCongedo = o.giraCoda = o.sincronizzaNote = o.giraDavanti = () => {};
 const corse = [];
 const cx = { spawn: (fn) => { corse.push(Promise.resolve().then(() => fn(cx)).then(() => null, (e) => String(e?.message ?? e))); }, notify() {} };
 o.aggiorna(cx); await Promise.all(corse);
