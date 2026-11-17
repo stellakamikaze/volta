@@ -4776,6 +4776,7 @@ def hz60(repo: Path, casa: Path) -> str | None:
     righe: list = []
     m.hc = lambda: ["hc"]
     m.lancia = lambda argv, timeout=60, **k: (righe.append(argv), (0, '{"claude": null, "sessioni": []}', ""))[1]
+    m.file_remoti = lambda: None  # la memoria delle macchine resta nel processo, non nel file vero (#5580)
     m.sonda_remota("amaltea")
     codice = righe[0][-1] if righe else ""
     if len(codice) >= 8000:
