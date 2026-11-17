@@ -2,7 +2,7 @@
 // Tutte le parti del mod leggono da qui, così dicono le stesse cose con le stesse parole.
 
 import { exec, readTextFile, writeTextFile, appHome, home, hc, spaces, agents, run, notify, shared, setShared, terminals, panes } from "herdr";
-import { TOLTI_MS, macchinaDelProgetto, riparteAlClic, voloArturo, esitoSposta, SPOSTA_OGNI_MS, titolo, chiave as chiaveSessione, etichettaDice, suaScheda, doppio, unaPerConversazione, titoloFork, casellaVuota, daPortare, daIniziare, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, argvRemoto, attachLocale } from "./sessioni.js";
+import { TOLTI_MS, macchinaDelProgetto, riparteAlClic, voloArturo, esitoSposta, SPOSTA_OGNI_MS, titolo, chiave as chiaveSessione, etichettaDice, suaScheda, doppio, unaPerConversazione, titoloFork, casellaVuota, percheNonEntra, daPortare, daIniziare, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, argvRemoto, attachLocale } from "./sessioni.js";
 
 // arturo.json nella cartella di Herdr: lo scrive installa-herdr.sh.
 // { "arturo": ["python3", "/Users/x/.claude/bin/arturo"], "radice": "/Users/x/.claude", "base": "/Users/x/Documents/ClaudeCode", "note_progetto": "arturo" }
@@ -1296,6 +1296,31 @@ async function scriviComando(s, testo) {
 }
 const scriviNome = (s, nome) => scriviComando(s, `/rename ${nome}`);
 
+// La risposta della Coda e della checklist nella scheda, come scriviComando, ma dice perché non entra:
+// l'errore va nel registro e nell'avviso (17/11/2026). La casella vuota sullo schermo vuol dire che non
+// c'è un dialogo aperto: se hc send rifiuta la scheda perché la conversazione aspetta la persona
+// (stato blocked dopo una domanda), si riprova una volta con --force.
+async function scriviRisposta(s, testo) {
+  const schede = terminaliDi(s, true);
+  if (!schede.length) return { errore: "la scheda della sessione l'ha aperta un'altra finestra" };
+  let errore = "la scheda ha solo la shell, senza Claude";
+  for (const a of schede) {
+    if (await nuda(a)) continue;
+    try {
+      const schermo = await hc(["read", a]);
+      if (schermo.code !== 0) { errore = "hc read non legge la scheda"; continue; }
+      const perche = percheNonEntra(schermo.stdout);
+      if (perche) { errore = perche; continue; }
+      let r = await hc(["send", a, testo]);
+      if (r.code !== 0) r = await hc(["send", "--force", a, testo]);
+      return r.code === 0 ? { ok: true } : { errore: `hc send non scrive: ${String(r.stderr || r.stdout || "").trim().slice(0, 120)}` };
+    } catch (e) {
+      errore = `la scheda non risponde (${String(e?.message ?? e).slice(0, 80)})`;
+    }
+  }
+  return { errore };
+}
+
 // Quante schede di questa finestra mostrano la sessione: per canaleRisposta() di sessioni.js.
 export const schedeRisposta = (s) => terminaliDi(s).length;
 
@@ -1304,8 +1329,7 @@ export const schedeRisposta = (s) => terminaliDi(s).length;
 // risposta). Gli altri canali li apre chi chiama. Torna { ok } oppure { errore, rifiutata? }.
 // Attesa: ATTESA_AZIONE più ATTESA_NASCITA della sonda, come iniziaSessione.
 export async function rispondiSessione(s, testo, canale) {
-  if (canale === "scheda")
-    return (await scriviComando(s, testo)) ? { ok: true } : { errore: "la scheda non ha la casella vuota" };
+  if (canale === "scheda") return scriviRisposta(s, testo);
   if (canale !== "background") return { errore: `canale ${canale}: la risposta non parte da qui` };
   const cfg = await config();
   try {
