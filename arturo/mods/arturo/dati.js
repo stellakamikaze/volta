@@ -593,9 +593,13 @@ export function ioQui() {
 // (hc run sh -c "claude attach <id>"). Vuoto se la sessione ha già una scheda qui (schedeDi): il clic
 // porta davanti quella, e ogni altro terminale che la aggancia è per forza fuori dai pannelli. Senza
 // questo controllo il clic apre un secondo aggancio, e i due si contendono la larghezza del terminale.
+// Una scheda aperta dalla finestra di un'altra macchina (non mie) non conta come scheda di qui, e i terminali
+// che un pannello mostra non sono mai fuori: così il Terminale fuori si trova e si stacca anche quando
+// la sessione ha la scheda di un'altra finestra in questo core (#5811, 17/11/2026).
 export function altrove(s) {
-  if (!s?.id || schedeDi(s).length) return [];
-  return terminals().filter((x) => !String(x.address).includes("/") && (x.state ?? "live") === "live" &&
+  if (!s?.id || mie(s).length) return [];
+  const visti = new Set(panes().map((p) => p.terminal));
+  return terminals().filter((x) => !String(x.address).includes("/") && !visti.has(x.address) && (x.state ?? "live") === "live" &&
     !occupataDaAltra(x, s) && suaScheda(x, s, ambiguo(s.id)));
 }
 
@@ -1216,8 +1220,10 @@ export async function cambiaSessione(s, cosa, valore, opzioni = []) {
 
 // I terminali di questa finestra che mostrano la sessione: le schede che la agganciano e, per
 // un'interattiva partita in una scheda di Herdr su questa macchina, quella scheda.
-function terminaliDi(s) {
-  const l = schedeDi(s).map((t) => t.address);
+// `solo_mie`: solo le schede aperte da questa finestra (mie). Una scheda nel core di un'altra macchina la
+// vedono due finestre, e /rename e /inizio li scrive solo chi l'ha aperta (#5810, 17/11/2026).
+function terminaliDi(s, soloMie = false) {
+  const l = (soloMie ? mie(s) : schedeDi(s)).map((t) => t.address);
   if (s?.questa && s.terminale && !l.includes(s.terminale) && panes().some((p) => p.terminal === s.terminale)) l.push(s.terminale);
   return l;
 }
@@ -1250,7 +1256,7 @@ const portati = new Map(); // sessionId → { nome, quando }
 async function scriviComando(s, testo) {
   let scritto = false;
   // la prima scheda buona: una sessione può averne più d'una, e una può essere rimasta con la shell
-  for (const a of terminaliDi(s)) {
+  for (const a of terminaliDi(s, true)) {
     if (await nuda(a)) continue;
     try {
       const schermo = await hc(["read", a]);
@@ -1359,7 +1365,9 @@ export async function portaInizio(s, ripresa = true) {
   const p = iniziati.get(s.sessionId);
   let come = p && p.slug === slug && Date.now() - p.quando < PORTA_MS ? p.come : null;
   if (!come) {
-    if (terminaliDi(s).length) come = (await scriviComando(s, `/inizio ${slug}`)) ? "scheda" : null;
+    if (terminaliDi(s, true).length) come = (await scriviComando(s, `/inizio ${slug}`)) ? "scheda" : null;
+    // una scheda c'è ma l'ha aperta un'altra finestra: /inizio lo scrive quella (#5810)
+    else if (terminaliDi(s).length) return { fatto: false };
     else if (!ripresa) return { fatto: false };
     else if (s.tipo === "background") come = (await iniziaSessione(s, slug)).ok ? "ripresa" : null;
     else come = "terminale";
