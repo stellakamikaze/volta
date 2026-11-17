@@ -28,7 +28,10 @@ from pathlib import Path
 sys.dont_write_bytecode = True  # come gli altri script del mod: niente __pycache__ nella cartella (#5556)
 
 TENUTA = 14
-CAMPI = {"ora": 32, "fonte": 20, "evento": 40, "macchina": 60, "sid": 12, "esito": 20, "errore": 160}
+# come e servizio dell'evento apri (step 5 del piano, 17/11/2026): com'è andato il clic e se prepara è servito
+CAMPI = {"ora": 32, "fonte": 20, "evento": 40, "macchina": 60, "sid": 12, "esito": 20, "errore": 160, "come": 20, "servizio": 20}
+# i campi in millisecondi: ms (la durata) e visibile (dal clic a Claude nella scheda, evento apri)
+DURATE = ("ms", "visibile")
 ID = re.compile(r"[^0-9A-Za-z-]")
 
 
@@ -57,9 +60,10 @@ def pulisci(d) -> dict | None:
         if k == "sid":
             v = ID.sub("", v)
         r[k] = v[:n]
-    ms = d.get("ms")
-    if isinstance(ms, (int, float)) and not isinstance(ms, bool) and ms >= 0:
-        r["ms"] = int(ms)
+    for k in DURATE:
+        ms = d.get(k)
+        if isinstance(ms, (int, float)) and not isinstance(ms, bool) and ms >= 0:
+            r[k] = int(ms)
     quando = d.get("t")  # dal JS: millisecondi dall'epoca; l'ora si scrive qui, nell'ora locale
     if isinstance(quando, (int, float)) and not isinstance(quando, bool) and quando > 0:
         r["ora"] = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(quando / 1000))
