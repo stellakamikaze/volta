@@ -40,7 +40,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 - Pubblicare: salva in `arturo/`, lancia `python3 volta/pubblica-mod.py` (riscrive la copia nel repository
   di Arturo con `ORIGINE`, ci copia il banco e lo lancia), poi push qui e commit e push della copia là. Poi
   `python3 volta/dirama.py` porta il mod su tutte le macchine.
-- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ156, il banco del mod; dal 14/11/2026 la fonte sta qui e
+- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ162, il banco del mod; dal 14/11/2026 la fonte sta qui e
   `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
   che chiedono file di Arturo), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
@@ -58,6 +58,13 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   lavora in un worktree: `claude --bg` parte solo da una cartella fidata per nome, e un worktree non lo è mai
   ("Workspace not trusted", 17/11/2026). Il banco unico è HZ152: sette linee del tempo dai casi veri, più la
   sonda, gli orfani, le schede occupate e Sposta.
+- ⌘W da annullare (17/11/2026, #5883): la scheda si chiude subito, ma /fine, stop e rm aspettano 10 secondi
+  (`ANNULLA_MS` di `sessioni.js`). La voce del congedo di un gesto della persona porta `annulla`, l'ora in cui
+  il congedo parte, e `passoCongedo` aspetta fino ad allora; la chiusura automatica non ha l'attesa. Nei 10
+  secondi la riga resta nell'elenco disegnato (`visLista` di `volta.js`, con `senzaAnnullo` e `conAnnullo`)
+  e dice "Si chiude fra N s · Annulla"; Sposta, il giro ⌘↓/⌘↑ e la ricerca usano `vis()` e non la vedono.
+  Il clic sulla riga o ⌘Z (Ctrl+Alt+Z su Windows, comando `arturo.volta-annulla`) toglie il congedo e
+  riapre la sessione con lo stesso gesto del clic. Niente conferma prima. Banco HZ159.
 - Le schede delle sessioni di un'altra macchina (16/11/2026, #5802): nascono in uno spazio di quella macchina
   (`space.new` con `machine`), con `/usr/bin/env VOLTA_DA=<questa macchina> claude attach <id>` lanciato là
   (`argvRemoto` di `sessioni.js`). Così restano aperte a questa macchina spenta, e l'app Herdr del telefono,
