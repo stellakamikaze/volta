@@ -52,8 +52,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `claude stop` e `claude rm`; la copia nata dalla ripresa riceve il congedo (`congedoSullaCopia`). Una
   sessione riaperta durante il congedo resta aperta e torna nell'elenco: la sonda dà in `persona` l'ora
   dell'ultimo messaggio della persona che non è /fine, senza i messaggi di un'altra sessione, e un messaggio
-  dopo il gesto di chiusura (oltre 30 secondi) toglie il congedo senza stop. Il banco unico è HZ152: sette linee
-  del tempo dai casi veri, più la sonda, gli orfani e le schede occupate.
+  dopo il gesto di chiusura (oltre 30 secondi) toglie il congedo senza stop. A spostamento fatto
+  `spegni_partenza` di `volta_sposta.py` guarda la copia di partenza e la ferma di nuovo se un aggancio aperto
+  altrove l'ha riaccesa. La ripresa su A parte dalla cartella della trascrizione anche per una sessione che
+  lavora in un worktree: `claude --bg` parte solo da una cartella fidata per nome, e un worktree non lo è mai
+  ("Workspace not trusted", 17/11/2026). Il banco unico è HZ152: sette linee del tempo dai casi veri, più la
+  sonda, gli orfani, le schede occupate e Sposta.
 - Le schede delle sessioni di un'altra macchina (16/11/2026, #5802): nascono in uno spazio di quella macchina
   (`space.new` con `machine`), con `/usr/bin/env VOLTA_DA=<questa macchina> claude attach <id>` lanciato là
   (`argvRemoto` di `sessioni.js`). Così restano aperte a questa macchina spenta, e l'app Herdr del telefono,
