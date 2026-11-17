@@ -403,7 +403,9 @@ for s in sessioni:
     # Claude, non le righe di sistema), `coda` la fine dell'ultimo testo di Claude, `chi` chi ha parlato
     # per ultimo ("claude" a turno chiuso con un testo, "azione" se l'ultima cosa è un comando, "persona"
     # per un messaggio senza risposta), `fineFatta` se l'ultimo messaggio della persona è /fine.
-    risposta, azione, ultimo, interazione, coda, chi, fine_fatta = "", "", "", "", "", "", False
+    # `persona` (#5633, 17/11/2026): l'ora dell'ultimo messaggio della persona che non è /fine, senza i
+    # messaggi di un'altra sessione. Dopo l'ora di un congedo vuol dire che qualcuno l'ha riaperta.
+    risposta, azione, ultimo, interazione, coda, chi, fine_fatta, persona = "", "", "", "", "", "", False, ""
     for l in righe:
         try:
             d = json.loads(l)
@@ -439,7 +441,9 @@ for s in sessioni:
                 continue
             chi, interazione, coda = "persona", d.get("timestamp", interazione), ""
             fine_fatta = bool(re.match(r"\s*(<command-message>[^<]*</command-message>\s*)?(<command-name>)?/fine\b", tx))
-    s.update(risposta=risposta, azione=azione, ultimo=ultimo, interazione=interazione, coda=coda, chi=chi, fineFatta=fine_fatta)
+            if not fine_fatta and not tx.startswith(("Another Claude session sent a message", "<agent-message")):
+                persona = d.get("timestamp", persona)
+    s.update(risposta=risposta, azione=azione, ultimo=ultimo, interazione=interazione, coda=coda, chi=chi, fineFatta=fine_fatta, persona=persona)
 # La pulizia del registro: il pid di un'interattiva sparita torna libero per un altro processo, quindi la
 # sua voce va via subito; quella di un lavoro che claude agents non elenca più dopo LAVORI_GIORNI giorni.
 vivi = {lavoro_di(s) for s in tutte}
@@ -1180,6 +1184,8 @@ def righe(voci):
                 # le fasi di Volta (#5366): ultimo messaggio vero, fine dell'ultimo testo, chi ha parlato
                 "interazione": s.get("interazione") or "", "coda": (s.get("coda") or "")[-300:],
                 "chi": s.get("chi") or "", "fineFatta": s.get("fineFatta") is True,
+                # l'ultimo messaggio della persona che non è /fine: una sessione riaperta durante il congedo
+                "persona": s.get("persona") if isinstance(s.get("persona"), str) else "",
                 # ripresa da un congedo di Volta (/fine dopo ⌘W): la persona l'aveva chiusa
                 "congedo": s.get("congedo") is True,
                 "daPortare": s.get("daPortare") if isinstance(s.get("daPortare"), str) else None,

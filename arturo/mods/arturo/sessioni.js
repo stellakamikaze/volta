@@ -813,10 +813,19 @@ export function congedoSullaCopia(c, copia, ora = Date.now()) {
 export const PROVA = /^\s*prova-/i;
 export const diProva = (s) => PROVA.test(String(s?.nome ?? ""));
 
+// Riaperta durante il congedo (#5633, 14/11/2026: quattro sessioni chiuse per sbaglio, riprese a mano con
+// claude --bg --resume e richiuse da Volta due minuti dopo). La sonda dà in `persona` l'ora dell'ultimo
+// messaggio della persona che non è /fine, senza i messaggi di un'altra sessione: se viene dopo il gesto
+// di chiusura (oltre RIAPERTA_MARGINE_MS, per gli orologi di due macchine), qualcuno la sta usando. Il
+// congedo finisce senza stop e senza rm, e la sessione torna nell'elenco.
+export const RIAPERTA_MARGINE_MS = 30000;
+export const riaperta = (c, s) => Boolean(s) && Number(c?.da) > 0 && (Date.parse(s.persona || "") || 0) > Number(c.da) + RIAPERTA_MARGINE_MS;
+
 export function passoCongedo(c, s, ora = Date.now()) {
   const da = Number(c?.da) || ora, dal = Number(c?.dal) || da;
   const nome = s ? titolo(s) : "La sessione";
   if (!s || s.vecchia) return ora - da > (s ? CONGEDO_VECCHIO_MS : 3600000) ? { fai: "togli" } : { fai: "attendi" };
+  if (riaperta(c, s)) return { fai: "togli", riaperta: true };
   if (c.fase === "attende") {
     if (chiusa(s)) return { fai: "togli" };
     if (diProva(s)) return { fai: "stop", fase: "ferma", salvata: true };
