@@ -687,6 +687,8 @@ HZ155 la checklist (con node): testoChecklist dà "Lavora su 2 5. Note: 7: …" 
      io, fermo, numerati da 1) e lega ogni voce al suo todo; i gesti Già fatto, Scarta, Rimanda, A Claude/A te
      vanno nel testo (coi task del progetto come "#ID titolo corto" fermo a una parola intera) e
      gestiChecklist ne dà gli argv di arturo todo col titolo atteso; il tetto della checklist è 1000.
+     riportaScelte tiene le scelte per ID del task quando la lista si rifà (un task nuovo cambia i numeri),
+     e non tiene niente con un'altra sessione, fonte o ripartenza.
 HZ156 la checklist è collegata: ⌘⇧S e Ctrl+Shift+S liberi da Herdr, arturo.checklist in TASTI_NUOVI, le parti
      checklist (dialogo) e ripartenza (blocco sovrapposto alla sessione, in basso a destra nel layout) nei PARTI
      di main.js, la barra chiama volta.checklist, volta.js apre il dialogo e pubblica conteggio ed elenco della
@@ -11891,6 +11893,13 @@ console.log(JSON.stringify({
   testoRipartenza: m.testoChecklist(lr, { 4: { gesto: "fatto" }, 5: { gesto: "rimanda" } }),
   gestiRipartenza: a.gestiChecklist(lr, { 4: { gesto: "fatto" }, 5: { gesto: "rimanda" } }).map((g) => g.argv),
   vuota: m.listaChecklist(null, { gruppi: [] }),
+  riporta: (() => {
+    const prima = { ...lp, sessione: "s1", quando: null };
+    const vista2 = { gruppi: [{ tipo: "tu", todo: [{ id: 99, titolo: "Nuovo", chi: "tu" }, ...vista.gruppi[1].todo] }, vista.gruppi[0]] };
+    const dopo = { ...m.listaChecklist(null, vista2), sessione: "s1", quando: null };
+    const v = { 1: { spunta: true }, 2: { gesto: "scarta", nota: "x" } };
+    return [m.riportaScelte(prima, dopo, v), m.riportaScelte(prima, { ...dopo, sessione: "s2" }, v), m.riportaScelte(prima, { ...dopo, fonte: "ripartenza" }, v)];
+  })(),
   tetto: [m.TESTO_CHECKLIST_MAX, m.decodifica(instrada(m.comandoRisposta("q:a", lungo, m.TESTO_CHECKLIST_MAX).replace(/^arturo\./, "")).arg.testo).length,
     m.decodifica(instrada(m.comandoRisposta("q:a", lungo).replace(/^arturo\./, "")).arg.testo).length],
   testo, vuoto: m.testoChecklist(r, {}, "  "), solonote: m.testoChecklist(r, { 1: { nota: "dopo" } }), senza: m.testoChecklist(null, { 1: { spunta: true } }),
@@ -11945,6 +11954,8 @@ def hz155(repo: Path, casa: Path) -> str | None:
         return f"i gesti sulla ripartenza (numeri nel testo, argv solo per le voci legate): {[d['testoRipartenza'], d['gestiRipartenza']]}"
     if d["vuota"] is not None or d["tetto"] != [1000, 1000, 400]:
         return f"lista vuota o tetto della checklist: {[d['vuota'], d['tetto']]}"
+    if d["riporta"] != [{"2": {"spunta": True}, "3": {"gesto": "scarta", "nota": "x"}}, {}, {}]:
+        return f"le scelte non seguono l'ID del task quando la lista si rifà, o restano su un'altra sessione o fonte: {d['riporta']}"
     return None
 
 
@@ -12125,6 +12136,8 @@ VELENI = [
     ('HZ155', 'shared/volta/mods/arturo/azioni.js', '    if (g === "fatto") out.push({ n: v.n, ...fatto(t) });', '    if (false) out.push({ n: v.n, ...fatto(t) });'),
     ('HZ155', 'shared/volta/mods/arturo/sessioni.js', 'const rif = (v) => (l.fonte === "progetto" && Number.isInteger(v.id) ?', 'const rif = (v) => (false ?'),
     ('HZ155', 'shared/volta/mods/arturo/sessioni.js', 'export const TESTO_CHECKLIST_MAX = 1000;', 'export const TESTO_CHECKLIST_MAX = 400;'),
+    ('HZ155', 'shared/volta/mods/arturo/sessioni.js', '  const chi = (v) => (Number.isInteger(v.id) ? `#${v.id}` : `n${v.n}`);', '  const chi = (v) => `n${v.n}`;'),
+    ('HZ155', 'shared/volta/mods/arturo/sessioni.js', 'prima.fonte !== dopo.fonte || prima.sessione !== dopo.sessione ||', 'prima.fonte !== dopo.fonte ||'),
     ('HZ156', 'shared/volta/mods/arturo/checklist.js', 'return this.lista?.fonte === "ripartenza";', 'return false;'),
     ('HZ156', 'shared/volta/mods/arturo/checklist.js', 'try { r = await todo(g.argv); }', 'try { r = { ok: true }; }'),
     ('HZ156', 'shared/volta/mods/arturo/checklist.js', '  render() {\n', '  render(cx) {\n    this.tienimi = (f) => cx.spawn(f);\n'),
