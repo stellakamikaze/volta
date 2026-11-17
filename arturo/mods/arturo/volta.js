@@ -377,6 +377,14 @@ export class Volta {
         else setShared("arturo.volta.congedi", { ...ora, [kc]: { ...ora[kc], ...cambio } });
       };
       // il congedo finisce e la sessione resta in claude agents: fuori dall'elenco lo stesso (chiuse)
+      if (p.fai === "togli" && p.riaperta) {
+        // riaperta durante il congedo (#5633): resta aperta, niente stop, e torna nell'elenco
+        scrivi(null);
+        this.riapri(s);
+        registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "riaperta" });
+        notify({ title: `${c.titolo ?? "Sessione"}: resta aperta`, body: "L'hai riaperta durante la chiusura: non la fermo.", level: "info" });
+        continue;
+      }
       if (p.fai === "togli") { scrivi(null); this.ricorda(c); continue; }
       // la ripresa con /fine si segna prima di lanciarla (16/11/2026): una ricarica del mod durante la
       // ripresa perdeva this.congedo, e la copia nuova del mod trovava ancora "attende". Toglieva il congedo

@@ -40,13 +40,20 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 - Pubblicare: salva in `arturo/`, lancia `python3 volta/pubblica-mod.py` (riscrive la copia nel repository
   di Arturo con `ORIGINE`, ci copia il banco e lo lancia), poi push qui e commit e push della copia là. Poi
   `python3 volta/dirama.py` porta il mod su tutte le macchine.
-- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ151, il banco del mod; dal 14/11/2026 la fonte sta qui e
+- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ152, il banco del mod; dal 14/11/2026 la fonte sta qui e
   `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
   che chiedono file di Arturo), `python3 volta/test-volta-mod.py` e `python3 volta/test-volta-note.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
   `bash volta/test-volta-sync.sh`. Lanciali in locale prima di ogni push. La CI
   (`.github/workflows/volta.yml`) dal 16/11/2026 parte solo a mano e sulle pull request: a ogni push
   il runner macOS bruciava circa 40 minuti della quota di Actions, e la quota è finita.
+- Il ciclo di vita di una sessione chiusa (17/11/2026, #5875): ⌘W, la X o Chiudi fanno il congedo
+  (`passoCongedo` di `sessioni.js`, applicato da `passiCongedo` di `volta.js`): /fine una volta sola, poi
+  `claude stop` e `claude rm`; la copia nata dalla ripresa riceve il congedo (`congedoSullaCopia`). Una
+  sessione riaperta durante il congedo resta aperta e torna nell'elenco: la sonda dà in `persona` l'ora
+  dell'ultimo messaggio della persona che non è /fine, senza i messaggi di un'altra sessione, e un messaggio
+  dopo il gesto di chiusura (oltre 30 secondi) toglie il congedo senza stop. Il banco unico è HZ152: sette linee
+  del tempo dai casi veri, più la sonda, gli orfani e le schede occupate.
 - Le schede delle sessioni di un'altra macchina (16/11/2026, #5802): nascono in uno spazio di quella macchina
   (`space.new` con `machine`), con `/usr/bin/env VOLTA_DA=<questa macchina> claude attach <id>` lanciato là
   (`argvRemoto` di `sessioni.js`). Così restano aperte a questa macchina spenta, e l'app Herdr del telefono,
