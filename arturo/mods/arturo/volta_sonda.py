@@ -64,7 +64,8 @@ distribuire (#5172, 10/11/2026).
       risponde non si tocca. Stampa {come} oppure {errore} (#5208).
 
 Una riga di "sessioni": { macchina, host, questa, sessionId, id, nome, progetto, titolo, stato, aspetta, tipo,
-attach, cartella, ultimo, risposta, azione, daPortare, carta }. `carta` è la carta della Coda (#5719):
+attach, cartella, ultimo, risposta, azione, daPortare, carta, ripartenza }. `ripartenza` è l'elenco di /inizio
+per la Checklist: { quando, progetto, titolo, filoni: [{ nome, voci: [{ n, id, testo, marca, sotto }] }], partenza }. `carta` è la carta della Coda (#5719):
 { tipo, fonte, quando, esito, domanda, opzioni, raccomandazione, prove, link, menu } oppure null. `host` è il nome della macchina in Herdr ("qui" per
 questa). Una macchina senza Claude Code resta fuori; una che non risponde tiene le righe dell'ultima
 lettura buona, segnate `vecchia`; così anche tutte le macchine di prima, se è Herdr a non rispondere.
@@ -393,6 +394,9 @@ for s in sessioni:
     # Claude chiude il turno chiedendo qualcosa alla persona, e la toglie al messaggio dopo. I tetti li
     # mette carta_di() di qua, sulla macchina che legge: nella SONDA resta una riga sola.
     s["carta"] = leggi(os.path.join(radice, "cache", "carte", sid + ".json")) or None
+    # La ripartenza di /inizio (17/11/2026): la scrive scripts/ripartenza-scrivi.py della config, e la
+    # vista Checklist la mostra con una casella e una nota per riga. I tetti li mette ripartenza_di().
+    s["ripartenza"] = leggi(os.path.join(radice, "cache", "ripartenza", sid + ".json")) or None
     f = glob.glob(os.path.join(radice, "projects", "*", sid + ".jsonl"))
     if not f:
         continue
@@ -1152,6 +1156,51 @@ def carta_di(c):
     return out if out["domanda"] or out["opzioni"] else None
 
 
+# I tetti della ripartenza: voci in tutto, caratteri per campo, età massima in secondi.
+RIPARTENZA_VOCI = 60
+RIPARTENZA_VECCHIA = 2 * 24 * 3600
+
+
+def ripartenza_di(r, adesso=None):
+    """La ripartenza di /inizio (ripartenza-scrivi.py) coi tetti di Volta: 60 voci, testo e riga sotto 200,
+    marca 60, nomi 80. Una ripartenza senza voci, o più vecchia di due giorni, non c'è."""
+    if not isinstance(r, dict):
+        return None
+
+    def corto(x, n):
+        return " ".join(x.split())[:n] if isinstance(x, str) else ""
+
+    def intero(x):
+        return x if isinstance(x, int) and not isinstance(x, bool) else None
+    q = r.get("quando")
+    q = q if isinstance(q, (int, float)) and not isinstance(q, bool) and q > 0 else 0
+    if not q or (adesso or time.time()) - q > RIPARTENZA_VECCHIA:
+        return None
+    filoni, quante, visti = [], 0, set()
+    for f in (r.get("filoni") if isinstance(r.get("filoni"), list) else [])[:12]:
+        if not isinstance(f, dict):
+            continue
+        voci = []
+        for v in (f.get("voci") if isinstance(f.get("voci"), list) else []):
+            if quante >= RIPARTENZA_VOCI:
+                break
+            n, testo = intero(v.get("n")) if isinstance(v, dict) else None, corto(v.get("testo"), 200) if isinstance(v, dict) else ""
+            if n is None or n in visti or not testo:
+                continue
+            visti.add(n)
+            quante += 1
+            voci.append({"n": n, "id": intero(v.get("id")), "testo": testo,
+                         "marca": corto(v.get("marca"), 60), "sotto": corto(v.get("sotto"), 200)})
+        if voci:
+            filoni.append({"nome": corto(f.get("nome"), 80), "voci": voci})
+    if not filoni:
+        return None
+    p = r.get("partenza") if isinstance(r.get("partenza"), dict) else {}
+    return {"quando": q, "progetto": corto(r.get("progetto"), 80), "titolo": corto(r.get("titolo"), 200),
+            "filoni": filoni, "partenza": {"n": intero(p.get("n")), "motivo": corto(p.get("motivo"), 200)}
+            if intero(p.get("n")) is not None else None}
+
+
 def righe(voci):
     """Da raccogli() all'elenco piatto: una riga per sessione."""
     out = []
@@ -1192,6 +1241,8 @@ def righe(voci):
                 "daIniziare": s.get("daIniziare") if isinstance(s.get("daIniziare"), str) else None,
                 # la carta della Coda (#5719): cosa chiede la sessione, con opzioni e raccomandazione
                 "carta": carta_di(s.get("carta")),
+                # la ripartenza di /inizio, per la checklist con le note (17/11/2026)
+                "ripartenza": ripartenza_di(s.get("ripartenza")),
                 # In background senza processo e senza status ci sono due casi (#5495, 13/11/2026).
                 # chiusa: fermata con claude stop ("stopped") o dopo /fine come ultimo messaggio, cioè
                 # il congedo di ⌘W. Volta non la mostra più; una in errore resta, per Riavvia.

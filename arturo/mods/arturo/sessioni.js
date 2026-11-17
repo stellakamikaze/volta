@@ -203,7 +203,9 @@ export function carte(lista) {
     return { ...c, opzioni: Array.isArray(c.opzioni) ? c.opzioni : [], origine: "sessione",
       chiave: chiave(s), id: s.id, sessionId: s.sessionId, host: s.host ?? "qui", macchina: s.macchina,
       progetto: s.progetto ?? null, titolo: titolo(s), quando,
-      minima: !s.carta, blocco: s.stato === "aspetta" || Boolean(s.aspetta) };
+      minima: !s.carta, blocco: s.stato === "aspetta" || Boolean(s.aspetta),
+      // la ripartenza di /inizio (17/11/2026): la carta offre la checklist con le note
+      checklist: vociRipartenza(s.ripartenza).length, ripQuando: s.ripartenza?.quando ?? null };
   });
 }
 // L'ordine della Coda: prima ciò che solo la persona fa (invio, pagamento, segreto...), poi le sessioni
@@ -1638,3 +1640,35 @@ export function macchinaDelProgetto(etichette, macchine) {
   }
   return null;
 }
+
+// La checklist della ripartenza (17/11/2026). /inizio scrive l'elenco numerato (ripartenza-scrivi.py della
+// config), la sonda lo porta in s.ripartenza, il dialogo di checklist.js lo mostra con una casella e una
+// nota per riga. Federico: "voglio poter vedere una checklist con spazio per eventuali note per poter
+// indicare ad Arturo e Volta su cosa lavorare".
+
+// Le voci della ripartenza, in fila come nel terminale.
+export const vociRipartenza = (r) => (Array.isArray(r?.filoni) ? r.filoni : []).flatMap((f) => (Array.isArray(f?.voci) ? f.voci : []));
+
+// Il testo che torna alla sessione. `scelte`: { [n]: { spunta, nota } }; `generale`: la nota in fondo.
+// Solo le righe spuntate o con una nota, nell'ordine dell'elenco: "Lavora su 2 5. Note: 7: testo; 9: testo.
+// Nota generale". Niente di scelto né scritto: "". È la grammatica dei numeri di FASE 3 di /inizio.
+export function testoChecklist(r, scelte = {}, generale = "") {
+  const pulito = (x) => String(x ?? "").replace(/\s+/g, " ").trim();
+  const voci = vociRipartenza(r);
+  const prese = voci.filter((v) => scelte?.[v.n]?.spunta).map((v) => v.n);
+  const note = voci.map((v) => [v.n, pulito(scelte?.[v.n]?.nota)]).filter(([, t]) => t).map(([n, t]) => `${n}: ${t}`);
+  const g = pulito(generale);
+  const parti = [];
+  if (prese.length) parti.push(`Lavora su ${prese.join(" ")}.`);
+  if (note.length) parti.push(`Note: ${note.join("; ")}.`);
+  if (g) parti.push(g);
+  return parti.join(" ");
+}
+
+// La ripartenza è già stata mandata? `mandate`: { [sessionId]: quando } (shared arturo.checklist.mandate).
+// Un /inizio nuovo scrive un quando nuovo: la checklist torna.
+export const checklistMandata = (s, mandate) => Boolean(s?.ripartenza && mandate?.[s.sessionId] === s.ripartenza.quando);
+
+// Il comando che apre la checklist: senza chiave quella della sessione davanti, con la chiave (dalla Coda)
+// quella della sessione macchina:id.
+export const comandoChecklist = (k = null) => (k ? `arturo.checklist-${k}` : "arturo.checklist");
