@@ -129,28 +129,22 @@ export function esito(r) {
 // Lo slug come lo fa Arturo: la copia sola sta in sessioni.js (slug, progettoDi).
 export { slug };
 
-// Lo spazio che raccoglie le sessioni senza progetto (aggancia). Fino al 12/11/2026 si chiamava "Volta" e si
-// scontrava col progetto Volta (herdr-arturo, nome alternativo volta): la tessera Volta di ⌘T portava qui.
-// Uno spazio "Volta" di prima vale ancora come libero, e libera() lo rinomina.
+// Lo spazio che raccoglie le sessioni senza progetto (aggancia). Fino al 12/11/2026 si chiamava "Volta";
+// dal 17/11/2026 "volta" è lo slug del progetto Volta (prima herdr-arturo), e uno spazio "Volta" è il suo.
 export const SPAZIO_LIBERO = "Senza progetto";
-export const libero = (nome) => ["senza-progetto", "volta"].includes(slug(nome));
+export const libero = (nome) => slug(nome) === "senza-progetto";
 
 // Uno spazio è un progetto se sta su questo computer, ha un nome scritto e non è lo spazio libero: quello
 // non ha todo e non va fra i progetti della barra.
 export const eProgetto = (s) => Boolean(s) && !s.machine && Boolean(s.named) && !libero(s.name);
 
-// La chiave di un progetto: un nome alternativo ("volta") porta alla chiave della scheda ("herdr-arturo"),
+// La chiave di un progetto: un nome alternativo ("volta-celeste") porta alla chiave della scheda ("volta"),
 // così il progetto trova il suo spazio e non uno che ha per nome l'alternativo (progettoDi di sessioni.js).
 export const canonico = (nome) => progettoDi(nome, shared("arturo.progetti")).chiave;
 
-// Rinomina in "Senza progetto" gli spazi "Volta" di prima su questo computer (una volta, all'avvio della barra).
-export function libera() {
-  for (const s of spaces()) if (!s.machine && slug(s.name) === "volta") run("space.rename", { id: s.id, name: SPAZIO_LIBERO });
-}
-
 // Lo spazio di Herdr di un progetto: quello su questo computer col nome del progetto, anche se lo spazio
-// porta un nome alternativo ("volta-celeste" per herdr-arturo). Lo spazio libero non è mai di un progetto,
-// nemmeno quando il suo nome di prima ("Volta") è un nome alternativo. La mappa dei progetti si legge una volta.
+// porta un nome alternativo ("herdr-arturo" o "volta-celeste" per volta). Lo spazio libero non è mai di un
+// progetto. La mappa dei progetti si legge una volta.
 // `macchina`: lo spazio del progetto su quella macchina di Herdr (aggancia, #5802), invece che qui.
 export function spazio(nome, macchina = null) {
   const m = shared("arturo.progetti");

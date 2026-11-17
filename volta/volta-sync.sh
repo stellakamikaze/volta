@@ -62,7 +62,7 @@ if [[ $base != "$nuovo" ]]; then
     segno="$canale/.conflitto-$nuovo"
     if [[ ! -e $segno ]]; then
       mkdir -p "$canale" && touch "$segno"
-      python3 "$HOME/.claude/pm/tasks/tasks.py" add herdr-arturo med \
+      python3 "$HOME/.claude/pm/tasks/tasks.py" add volta med \
         "Risolvere il conflitto delle patch di Volta sul tag $nuovo di Herdr" >/dev/null 2>&1 \
         || say "task non creato: NocoDB non risponde da qui"
     fi

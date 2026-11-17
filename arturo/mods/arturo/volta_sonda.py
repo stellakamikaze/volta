@@ -987,27 +987,33 @@ def sonda_locale(entro=None):
     return risposta(leggi_json(out))
 
 
-def sonda_remota(nome, entro=None):
+PYTHON = ("python3", "python")
+
+
+def sonda_remota(nome, entro=None, primo=None):
     """La sonda su un'altra macchina via herdr-core: prima python3, poi python (Windows, dove python3
     può essere lo stub dello Store, che esce 9009). I due tentativi e l'elenco nudo dividono lo stesso
-    tetto (`entro`), che vale anche per hc exec e per claude agents dentro la sonda."""
+    tetto (`entro`), che vale anche per hc exec e per claude agents dentro la sonda.
+    `primo`: il Python che ha risposto all'ultima lettura di quella macchina, provato per primo (17/11/2026).
+    Un errore che non è "programma assente" (macchina che dorme, rete giù, hc unavailable) ferma subito:
+    il secondo Python non lo aggiusta, e prima costava altri 10-30 s del tetto del giro."""
     # compressa: con terminale_di la sonda in base64 supererebbe gli 8191 caratteri di una riga di cmd.exe
     compressa = base64.b64encode(zlib.compress(senza_commenti(SONDA).encode(), 9)).decode()
     ultimo, senza = "nessun Python", 0
-    for py in ("python3", "python"):
+    for py in ((primo,) + tuple(p for p in PYTHON if p != primo)) if primo in PYTHON else PYTHON:
         rc, out, err = entro_il_tetto(lambda t: hc() + ["exec", "--on", nome, "--timeout", str(t), py, "-c",
                                                         "T=%d;import base64,zlib;exec(zlib.decompress(base64.b64decode('%s')))" % (max(2, t - 3), compressa)],
                                       entro, 1)
         if rc == 0:
             try:
-                return risposta(leggi_json(out))
+                return dict(risposta(leggi_json(out)), python=py)
             except ValueError:
                 ultimo = "risposta senza JSON"
                 continue
-        if non_parte(out, err):
+        if non_parte(out, err) or rc == 9009:
             senza += 1
             continue
-        ultimo = errore_hc((err or out).strip().splitlines()[-1]) if (err or out).strip() else "rc %d" % rc
+        raise RuntimeError(errore_hc((err or out).strip().splitlines()[-1]) if (err or out).strip() else "rc %d" % rc)
     if senza < 2:
         raise RuntimeError(ultimo)
     # senza Python: l'elenco nudo di claude agents, senza progetto né ultime parole
@@ -1072,6 +1078,9 @@ def raccogli(viste=None, prima=None, entro=None):
         altre = [{"macchina": m["nome"], "host": m["nome"], "questa": False, "target": m["target"],
                   "stato_hc": m["stato"], "perche": m["perche"]} for m in note]
 
+    # il Python che ha risposto all'ultima lettura di ogni macchina (sonda_remota lo prova per primo)
+    python_di = {m["host"]: m.get("python") for m in (prima or []) if isinstance(m, dict) and isinstance(m.get("host"), str)}
+
     def una(v):
         if "irraggiungibile" in v:
             return v
@@ -1080,13 +1089,15 @@ def raccogli(viste=None, prima=None, entro=None):
             return v
         with registro.Durata("lettura", macchina="qui" if v["questa"] else v["host"]) as dura:
             try:
-                d = sonda_locale(entro) if v["questa"] else sonda_remota(v["host"], entro)
+                d = sonda_locale(entro) if v["questa"] else sonda_remota(v["host"], entro, python_di.get(v["host"]))
             except Exception as e:  # spenta, in stop, rete giù: lo si dice e si va avanti
                 v["irraggiungibile"] = str(e)[:200]
                 dura.esito, dura.errore = "irraggiungibile", v["irraggiungibile"]
                 return v
         v["claude"] = d.get("claude")
         v["sessioni"] = d.get("sessioni") or []
+        if d.get("python") in PYTHON:
+            v["python"] = d["python"]
         if isinstance(d.get("nascita"), dict):
             v["nascita"] = d["nascita"]
         return v
@@ -1266,6 +1277,11 @@ def documento(voci, precedente=None, adesso=None):
     elenco = []
     for v in voci:
         voce = {"macchina": v["macchina"], "host": v["host"], "questa": v["questa"]}
+        # il Python buono di quella macchina, per il giro dopo; senza lettura resta quello dell'ultima buona
+        py = v.get("python") or next((m.get("python") for m in (precedente or {}).get("macchine", [])
+                                      if isinstance(m, dict) and m.get("host") == v["host"]), None)
+        if py in PYTHON:
+            voce["python"] = py
         if isinstance(v.get("nascita"), dict):
             voce["nascita"] = v["nascita"]
         if "irraggiungibile" in v:
