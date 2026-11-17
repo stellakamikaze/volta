@@ -334,7 +334,7 @@ export function rigaRisposta(c, testo, canale, esito, errore = null, nota = "") 
   const { numero, accettata } = sceltaRisposta(c, testo);
   return { chiave: c?.chiave ?? null, macchina: c?.macchina ?? null, progetto: c?.progetto ?? null,
     tipo: c?.tipo ?? null, canale, esito, raccomandazione: c?.raccomandazione || null,
-    scelta: String(testo ?? "").trim().slice(0, 200), numero, accettata, capo: Boolean(c?.capoRac),
+    scelta: String(testo ?? "").trim().slice(0, TESTO_CHECKLIST_MAX), numero, accettata, capo: Boolean(c?.capoRac),
     ...(nota ? { nota: String(nota).slice(0, COMMENTO_MAX) } : {}),
     ...(errore ? { errore: String(errore).slice(0, 160) } : {}) };
 }
@@ -1465,16 +1465,30 @@ export function leggiCambio(c) {
 // La casella di Claude Code è vuota, cioè si può scrivere un comando senza toccare una bozza: fra le
 // ultime due righe di bordo c'è il solo segno del prompt, o il suggerimento (Try "..."). Come
 // casella_vuota di teletrasporto.py. `schermo` è il testo di hc read.
-export function casellaVuota(schermo) {
+export const casellaVuota = (schermo) => testoCasella(schermo) === "";
+
+// Il testo nella casella di Claude Code: "" se \u00e8 vuota (o col suggerimento Try "..."), null se lo schermo
+// non mostra la casella (un dialogo, la shell). Per casellaVuota e per dire perch\u00e9 una risposta non entra.
+export function testoCasella(schermo) {
   const testo = String(schermo ?? "").replace(/\u001b\[[0-9;]*m/g, "").replace(/\u00a0/g, " ")
     .replace(/(\u2500{20,})(\u276f|>|  )/g, "$1\n$2");
   const righe = testo.split("\n").map((r) => r.trim());
   const bordi = righe.map((r, i) => (r.startsWith("\u2500".repeat(20)) && r.endsWith("\u2500") ? i : -1)).filter((i) => i >= 0);
-  if (bordi.length < 2) return false;
+  if (bordi.length < 2) return null;
   const dentro = righe.slice(bordi[bordi.length - 2] + 1, bordi[bordi.length - 1]).filter(Boolean);
-  if (dentro.length !== 1 || !["\u276f", ">"].includes(dentro[0][0])) return false;
+  if (!dentro.length) return null;
+  if (dentro.length !== 1 || !["\u276f", ">"].includes(dentro[0][0])) return dentro.join(" ").replace(/^[\u276f>]\s*/, "") || null;
   const t = dentro[0].slice(1).trim();
-  return t === "" || /^Try ".*"$/.test(t);
+  return t === "" || /^Try ".*"$/.test(t) ? "" : t;
+}
+
+// Perch\u00e9 una risposta non entra nella scheda, in parole della persona; null se la casella \u00e8 vuota.
+// "la scheda non ha la casella vuota" non diceva cosa c'era (17/11/2026, la checklist di belleville persa).
+export function percheNonEntra(schermo) {
+  const t = testoCasella(schermo);
+  if (t === "") return null;
+  if (t === null) return "la scheda non mostra la casella di Claude Code (un dialogo, o la sessione non \u00e8 pronta)";
+  return `nella casella c'\u00e8 gi\u00e0 un testo: "${t.slice(0, 80)}"`;
 }
 
 // Il nome scritto dalla persona va portato in Claude Code con /rename (campo daPortare della sonda):
@@ -1728,6 +1742,34 @@ export function testoChecklist(lista, scelte = {}, generale = "") {
 // La ripartenza è già stata mandata? `mandate`: { [sessionId]: quando } (shared arturo.checklist.mandate).
 // Un /inizio nuovo scrive un quando nuovo: la checklist torna.
 export const checklistMandata = (s, mandate) => Boolean(s?.ripartenza && mandate?.[s.sessionId] === s.ripartenza.quando);
+
+// La checklist mandata resta in bozza finché la risposta non arriva (17/11/2026, Federico: "in tante
+// sessioni la lista dei todo inviati non arriva"). Prima "Manda" segnava la ripartenza come mandata e
+// azzerava scelte e note anche quando rispondiCoda falliva: la lista spariva. `stato`: { bozze, mandate,
+// aperte } di shared arturo.checklist.*; `bozza` di una sessione: { quando, ripartenza, lista, scelte,
+// generale, testo }. `esito`: { ok, errore, testo } di rispondiCoda: vale solo col testo della bozza, perché
+// anche le carte della Coda passano di lì. Arrivata: la bozza esce e la ripartenza è mandata.
+// Persa: la bozza resta con l'errore e il blocco si riapre, così la checklist rimette scelte e note.
+export function dopoRisposta(stato, sid, esito, ora = Date.now()) {
+  const bozze = { ...(stato?.bozze ?? {}) }, mandate = { ...(stato?.mandate ?? {}) }, aperte = { ...(stato?.aperte ?? {}) };
+  const b = bozze[sid];
+  if (!sid || !b || b.errore || String(b.testo ?? "").trim() !== String(esito?.testo ?? "").trim()) return null;
+  if (esito?.ok) {
+    delete bozze[sid];
+    if (b.ripartenza) mandate[sid] = b.ripartenza;
+  } else {
+    bozze[sid] = { ...b, errore: String(esito?.errore || "la sessione non ha risposto").slice(0, 200), persa: ora };
+    aperte[sid] = true;
+  }
+  return { bozze, mandate, aperte };
+}
+
+// Le scelte di una bozza persa sulla lista mostrata adesso, per numero di riga (riportaScelte: per ID del
+// task), con la nota generale e il motivo. null se la bozza non è persa o è già stata ripresa.
+export function bozzaPersa(bozza, lista, ripresa = null) {
+  if (!bozza?.errore || !lista || bozza.quando === ripresa) return null;
+  return { scelte: riportaScelte(bozza.lista, lista, bozza.scelte ?? {}), generale: String(bozza.generale ?? ""), errore: bozza.errore, quando: bozza.quando };
+}
 
 // La prova senza mouse della checklist sovrapposta (17/11/2026): `passi` sono i gesti di una persona, in ordine,
 // ognuno { id | n, fai: "spunta" | "gesto" | "nota", gesto?, testo? }; con `manda` alla fine preme Manda. La parte
