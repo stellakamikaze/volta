@@ -42,7 +42,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `python3 volta/dirama.py` porta il mod su tutte le macchine.
 - Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ156, il banco del mod; dal 14/11/2026 la fonte sta qui e
   `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
-  che chiedono file di Arturo), `python3 volta/test-volta-mod.py` e `python3 volta/test-volta-note.py` (tutti
+  che chiedono file di Arturo), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
   `bash volta/test-volta-sync.sh`. Lanciali in locale prima di ogni push. La CI
   (`.github/workflows/volta.yml`) dal 16/11/2026 parte solo a mano e sulle pull request: a ogni push
@@ -71,6 +71,16 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   stato più avanti, niente orologi), ogni scrittura solo se il file è ancora quello letto. Prende `hc()`,
   `macchine()` e le altre funzioni da `volta_sonda.py`. L'esito sta in `~/.cache/volta-note/stato.json`,
   fuori da `~/.cache/volta` che la finestra guarda. Le note non si cancellano: una cartella tolta torna.
+- La macchina davanti (17/11/2026, #5881): una sessione in background, o agganciata da un'altra macchina, non
+  sa dove sta la persona. Al più ogni minuto, dopo il giro delle note, `volta.js` lancia
+  `arturo/mods/arturo/volta_davanti.py giro`: ogni macchina di `hc machine ls` dice da quanto nessuno tocca
+  tastiera o mouse (HIDIdleTime sul Mac, GetLastInputInfo su Windows fuori dalla sessione 0), e su ognuna va lo
+  stesso `~/.cache/volta-davanti/davanti.json`, con l'ultimo tocco per host. L'unione tiene il tocco più recente
+  di ogni host, così una Volta che non raggiunge una macchina non cancella quello che sa l'altra. La sessione
+  lancia `python3 ~/.config/herdr-app/mods/arturo/volta_davanti.py leggi`: dice "qui", "un'altra" col nome
+  `hc exec --on` per raggiungerla, o "ignota" senza file o con l'ultimo tocco oltre 15 minuti, e allora Claude
+  chiede una volta. Il disegno sta in `docs/browser-e-macchina.md` di Arturo. Banco DV in
+  `volta/test-volta-davanti.py`.
 - Il microfono (11/11/2026): Claude Code registra la dettatura dall'ingresso audio predefinito della
   macchina dove gira la sessione. `arturo/mods/arturo/volta_microfono.py` porta là il microfono di
   questa macchina: ffmpeg lo cattura, ssh lo manda, il ricevitore lo suona in BlackHole 2ch e per la

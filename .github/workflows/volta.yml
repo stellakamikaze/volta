@@ -41,6 +41,8 @@ jobs:
         run: python3 volta/test-volta-mod.py
       - name: Note (NS)
         run: python3 volta/test-volta-note.py
+      - name: Macchina davanti (DV)
+        run: python3 volta/test-volta-davanti.py
       - name: Registro eventi (RG)
         run: python3 volta/test-volta-registro.py
       - name: Controllo prima dei gesti forti (VS)
