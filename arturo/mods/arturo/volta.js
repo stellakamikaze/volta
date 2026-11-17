@@ -15,6 +15,8 @@
 // e, appena la sessione è ferma, in Claude Code con /rename.
 // Dopo ogni giro dell'elenco volta_note.py (accanto a questo file) porta le note della finestra (⌘⇧N)
 // fra le macchine di Herdr, con l'esito in ~/.cache/volta-note/stato.json (sincronizzaNote, cacheVolta("volta-note")).
+// Al più ogni minuto volta_davanti.py scrive su ogni macchina quale ha davanti la persona (l'ultima toccata, #5881),
+// in ~/.cache/volta-davanti/davanti.json: le sessioni lo leggono prima di aprire una pagina (giraDavanti).
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -62,6 +64,8 @@ const fontTerminale = () => {
 const OGNI_FUOCO = 1000;
 // Ogni quanto si guarda se c'è una sessione da chiudere da sola (#5366): una ferma da un'ora non ha fretta.
 const OGNI_AUTO = 60000;
+// il giro della macchina davanti (#5881): al più uno al minuto
+const DAVANTI_MS = 60000;
 // La sessione è già agganciata in un Terminale fuori dalla finestra: la frase del primo clic, e per
 // quanto resta sulla riga. Finché c'è, il clic dopo stacca quel Terminale e apre la scheda qui.
 const ALTROVE = "È aperta in un Terminale. Un altro clic la porta qui.";
@@ -158,6 +162,9 @@ export class Volta {
     this.escono = {};      // chiave -> true mentre la riga di una sessione in congedo si dissolve
     this.noteScript = null; // volta_note.py, se c'è: le note della finestra uguali su tutte le macchine
     this.noteInCorso = false;
+    this.davantiScript = null; // volta_davanti.py, se c'è: la macchina davanti alla persona (#5881)
+    this.davantiInCorso = false;
+    this.davantiUltimo = 0;
     // "Riduci movimento" del sistema: sul Mac subito, su Windows col Python di arturo.json (sotto)
     cx.spawn(async (cx) => {
       // Il Python che installa-herdr.sh ha trovato e scritto in arturo.json: su Windows può essere "python".
@@ -170,6 +177,7 @@ export class Volta {
       this.micScript = await esiste(`${appHome()}/mods/arturo/volta_microfono.py`);
       if (this.micScript) { try { await exec(this.py, [this.micScript, "spegni"], { timeout: 20000 }); } catch { /* niente ponte */ } }
       this.noteScript = await esiste(`${appHome()}/mods/arturo/volta_note.py`);
+      this.davantiScript = await esiste(`${appHome()}/mods/arturo/volta_davanti.py`);
       this.script = sc.elenco;
       this.sposta = sc.sposta;
       if (!this.script) return cx.notify();
@@ -726,6 +734,7 @@ export class Volta {
       this.giraCoda(cx);
       cx.notify();
       this.sincronizzaNote(cx);
+      this.giraDavanti(cx);
     });
   }
 
@@ -741,6 +750,21 @@ export class Volta {
         await exec(this.py, [this.noteScript, "sincronizza", "--scrivi", `${cacheVolta("volta-note")}/stato.json`], { timeout: 60000 });
       } catch { /* il giro dopo riprova; l'esito sta in stato.json */ }
       this.noteInCorso = false;
+    });
+  }
+
+  // La macchina davanti (17/11/2026, #5881): volta_davanti.py chiede a ogni macchina da quanto nessuno tocca
+  // tastiera o mouse e scrive su tutte il file con l'ultimo tocco. Il giro dell'elenco dura 8 s: questo al più
+  // ogni DAVANTI_MS, mai due insieme. Il tocco vale 15 minuti, quindi un minuto di ritardo non sposta niente.
+  giraDavanti(cx) {
+    if (!this.davantiScript || this.davantiInCorso || Date.now() - this.davantiUltimo < DAVANTI_MS) return;
+    this.davantiInCorso = true;
+    this.davantiUltimo = Date.now();
+    cx.spawn(async () => {
+      try {
+        await exec(this.py, [this.davantiScript, "giro", "--scrivi", `${cacheVolta("volta-davanti")}/stato.json`], { timeout: 60000 });
+      } catch { /* il giro dopo riprova; l'esito sta in stato.json */ }
+      this.davantiInCorso = false;
     });
   }
 
