@@ -668,7 +668,9 @@ HZ152 il ciclo di vita di una sessione chiusa, in un banco solo (#5875, 17/11/20
      /fine; riaperta durante il congedo o dopo lo stop chiesto resta aperta e torna nell'elenco; un messaggio
      di un'altra sessione non la tiene aperta. La sonda dà `persona`, l'ora dell'ultimo messaggio della persona
      che non è /fine; congediOrfani e sparite() coi loro casi; volta.js toglie il congedo di una riaperta senza
-     segnarla chiusa.
+     segnarla chiusa. Sposta: una copia di partenza riaccesa dopo lo stop (un aggancio aperto altrove) si
+     ferma di nuovo, una che resta accesa arriva come avviso; la ripresa su A parte dalla cartella della
+     trascrizione anche per una sessione in un worktree, perché claude --bg rifiuta un worktree non fidato.
 HZ153 la misura della Coda con una macchina spenta e il lead che aspetta (#5767, 17/11/2026, lettura dei primi
      lead: la misura passava da "2 su 9" a "1 su 1" a MacBook spento, e il #5748 rinasceva perché il lead lo
      rimetteva da fare): le righe lette di ogni macchina stanno in capo-registri.json e contano anche a macchina
@@ -11283,6 +11285,65 @@ print(json.dumps(esiti))
 """
 
 
+# HZ152, Sposta (#5875) con gli script finti: dove riparte la sessione e la copia di partenza riaccesa.
+# La ripresa su A parte dalla cartella della trascrizione anche per una sessione che lavora in un worktree:
+# claude --bg rifiuta un worktree ("Workspace not trusted", 17/11/2026), e la sessione ci rientra da sé.
+PROVA_SPOSTA_FINE = r'''
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import volta_sposta as v
+v.PAUSA_PARTENZA = 0
+def caso(riaccese):
+    st = {"stop": [], "riprendi": None, "riaccese": riaccese}
+    def finto(macchina, codice, dati, entrata=None, timeout=0):
+        if codice is v.TROVA:
+            if st["stop"] and st["riaccese"] > 0:
+                st["riaccese"] -= 1
+                return {"ok": True, "id": "abcd1234", "pid": 77, "claude": "claude", "stato": "idle"}
+            return {"ok": True, "id": "abcd1234", "claude": "claude", "stato": "idle"}
+        if codice is v.LEGGI:
+            return {"rel": ".", "trascrizione": "t", "git": None}
+        if codice is v.PREPARA:
+            return {"cartella": "/a", "progetti": "/y"}
+        if codice is v.PACCO:
+            return {"pacco": "QUJD", "byte": 3}
+        if codice is v.SCARICA:
+            return {"byte": 3}
+        if codice is v.SEGNA:
+            return {"ok": True}
+        return {"errore": "inatteso"}
+    v.esegui = finto
+    v.vs.azione = lambda m, verbo, i: st["stop"].append(m) or {}
+    def riprendi(nome, sid, cartella, titolo):
+        st["riprendi"] = cartella
+        return {"id": "n1", "attach": ["claude", "attach", "n1"]}
+    v.riprendi_su = riprendi
+    r = v.sposta("qui", "studio", "abcd1234", "abcd1234-0000", "/qui/prova/.claude/worktrees/w", "prova")
+    return {"r": r, "stop": st["stop"], "riprendi": st["riprendi"]}
+print(json.dumps({"spenta": caso(0), "riaccesa": caso(1), "sempre": caso(99)}))
+'''
+
+
+def hz152_sposta(mod: Path, casa: Path) -> str | None:
+    """La parte di Sposta di HZ152 (#5875): nessuna copia viva sulla partenza, ripresa da una cartella fidata."""
+    r = subprocess.run([sys.executable, "-I", "-c", PROVA_SPOSTA_FINE, str(mod)], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    if r.returncode != 0:
+        return f"volta_sposta.py non gira con gli script finti: {(r.stderr or r.stdout).strip()[-200:]}"
+    t = json.loads(r.stdout.strip().splitlines()[-1])
+    sp = t["spenta"]
+    if sp["riprendi"] != "/a" or sp["r"].get("cartella") != "/a":
+        return f"Sposta riprende la sessione fuori dalla cartella della trascrizione (un worktree non è fidato per claude --bg): {sp}"
+    if sp["stop"] != ["qui"] or "avviso" in sp["r"]:
+        return f"Sposta con la partenza spenta ferma più volte o avvisa: {sp}"
+    ri = t["riaccesa"]
+    if ri["stop"] != ["qui", "qui"] or "avviso" in ri["r"] or not ri["r"].get("attach"):
+        return f"una copia di partenza riaccesa dopo lo stop non si ferma di nuovo: {ri}"
+    se = t["sempre"]
+    if len(se["stop"]) != 1 + 3 or "si riaccende ancora" not in (se["r"].get("avviso") or "") or not se["r"].get("attach"):
+        return f"una copia di partenza che resta accesa non arriva come avviso (o Sposta fallisce con la sessione già su A): {se}"
+    return None
+
+
 def hz122(repo: Path, casa: Path) -> str | None:
     """Niente aggancio durante uno Sposta (S3 del piano F3·S, #5635)."""
     mod = repo / "shared/volta/mods/arturo"
@@ -11681,6 +11742,9 @@ def hz152(repo: Path, casa: Path) -> str | None:
             return f"la sonda conta come persona /fine o il messaggio di un'altra sessione: {voci.get('sid-uno', {}).get('persona')!r}"
         if voci.get("sid-due", {}).get("persona") != "2026-11-17T09:30:00Z":
             return f"la sonda non vede il messaggio della persona dopo /fine: {voci.get('sid-due', {}).get('persona')!r}"
+    perche = hz152_sposta(mod, casa)
+    if perche:
+        return perche
     node = shutil.which("node")
     if not node:
         return None
