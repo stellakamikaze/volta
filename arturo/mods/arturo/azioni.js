@@ -101,3 +101,26 @@ export function aggiungi({ titolo, progetto, chi = "tu", quando = "settimana" })
   if (!testo || !progetto) return null;
   return { argv: ["aggiungi", "--progetto", progetto, "--chi", chi, "--quando", quando, "--", testo], esito: "Aggiunto" };
 }
+
+// I gesti della checklist di Volta (checklist.js, 17/11/2026) sulle righe legate a un todo: gli argv di
+// `arturo todo`, gli stessi del pannello e del menu Altro. `scelte`: { [n]: { gesto, nota } }. Scarta porta la
+// nota della riga come motivo, altrimenti SCARTATA_DALLA_CHECKLIST. Una riga senza todo legato non ha gesti qui:
+// la sua scelta arriva solo alla sessione, nel testo.
+export const SCARTATA_DALLA_CHECKLIST = "Scartato dalla checklist di Volta";
+export function gestiChecklist(lista, scelte = {}) {
+  const out = [];
+  for (const v of (lista?.filoni ?? []).flatMap((f) => f?.voci ?? [])) {
+    const t = v.todo;
+    const g = scelte?.[v.n]?.gesto;
+    if (!g || !t || !Number.isInteger(t.id) || typeof t.titolo !== "string") continue;
+    const nota = String(scelte?.[v.n]?.nota ?? "").replace(/\s+/g, " ").trim();
+    if (g === "fatto") out.push({ n: v.n, ...fatto(t) });
+    else if (g === "scarta") out.push({ n: v.n, argv: ["scarta", String(t.id), atteso(t), "--", nota || SCARTATA_DALLA_CHECKLIST], esito: "Scartato" });
+    else if (g === "rimanda") out.push({ n: v.n, esito: "Spostato a più avanti", argv: ["modifica", String(t.id), atteso(t), "--quando", "più avanti"] });
+    else if (g === "chi") {
+      const chi = t.chi === "io" ? "tu" : "io";
+      out.push({ n: v.n, argv: ["modifica", String(t.id), atteso(t), "--chi", chi], esito: chi === "io" ? "Ora lo fa: Claude" : "Ora lo fai tu" });
+    }
+  }
+  return out;
+}
