@@ -7766,6 +7766,13 @@ def hz77(repo: Path, casa: Path) -> str | None:
         v = volta([shell, scheda, fuori], pannelli=("t3", "t7"))
         if v["prima"] != []:
             return f"con una scheda della sessione nella finestra risulta ancora aperta altrove: {v['prima']}"
+        # #5811: la scheda nella finestra l'ha aperta la finestra di un'altra macchina (VOLTA_DA): il Terminale
+        # fuori dai pannelli si trova e si stacca lo stesso, e la scheda dell'altra non si tocca
+        altrui = {**scheda, "argv": ["/usr/bin/env", "VOLTA_DA=altra", "claude", "attach", "ffff1111"]}
+        io = json.dumps({"arturo.volta.macchine": [{"macchina": "io", "host": "qui", "questa": True}], "arturo.dove": "qui"})
+        v = volta([shell, altrui, fuori], pannelli=("t3", "t7"), caso="stacca", HZ_SHARED=io)
+        if v["prima"] != ["t9"] or v["staccati"] != 1:
+            return f"con la scheda di un'altra finestra il Terminale fuori non si stacca: {v['prima']}, staccati {v['staccati']} (#5811)"
         # chiuso, di un'altra macchina, di un'altra sessione, senza argv: non contano
         for cosa, x in (("un terminale già chiuso", {**fuori, "state": "exited"}),
                         ("un terminale di un'altra macchina", {**fuori, "address": "amaltea/t9"}),
@@ -8412,6 +8419,15 @@ def hz85(repo: Path, casa: Path) -> str | None:
         v = giro(HZ_HC_ROTTO="send")
         if [p[1:] for p in v["passi"][:2]] != [[False, 1, 0], [False, 2, 0]]:
             return f"un /rename non riuscito conta come scritto: {v['passi'][:2]}"
+        # #5810: la scheda nel core di Torre aperta dalla finestra di un'altra macchina la vedono due finestre;
+        # /rename lo scrive solo quella col segno VOLTA_DA giusto
+        for da, attesi in (("altra", ["prima", False, 0, 0]), ("io", ["prima", True, 1, 1])):
+            remota = {"address": "Torre/t7", "argv": ["/usr/bin/env", f"VOLTA_DA={da}", "claude", "attach", "ffff1111"]}
+            h = {**herdr, "panes": [{"terminal": "Torre/t7", "tab": "tb1"}], "terminals": [remota]}
+            v = giro(HZ_HERDR=json.dumps(h), HZ_HC_READ=json.dumps({"Torre/t7": vuota}),
+                     HZ_SHARED=json.dumps({"arturo.volta.macchine": [{"macchina": "io", "host": "qui", "questa": True}]}))
+            if v["passi"][0] != attesi:
+                return f"/rename con la scheda remota aperta da {da}: {v['passi'][0]}, atteso {attesi} (#5810)"
     except RuntimeError as e:
         return f"dati.js non gira: {e}"
     return None
@@ -12518,6 +12534,9 @@ VELENI = [
     ('HZ84', 'shared/volta/mods/arturo/dati.js', 'export const eProgetto = (s) => Boolean(s) && !s.machine && Boolean(s.named) && !libero(s.name);', 'export const eProgetto = (s) => Boolean(s) && !s.machine && !libero(s.name);'),
     ('HZ84', 'shared/volta/mods/arturo/dati.js', 'export const libero = (nome) => slug(nome) === "senza-progetto";', 'export const libero = (nome) => nome === "senza-progetto";'),
     ('HZ157', 'shared/volta/mods/arturo/volta_sonda.py', '        raise RuntimeError(errore_hc((err or out).strip().splitlines()[-1]) if (err or out).strip() else "rc %d" % rc)\n    if senza < 2:', '        ultimo = errore_hc((err or out).strip().splitlines()[-1]) if (err or out).strip() else "rc %d" % rc\n    if senza < 2:'),
+    ('HZ85', 'shared/volta/mods/arturo/dati.js', '  for (const a of terminaliDi(s, true)) {', '  for (const a of terminaliDi(s)) {'),
+    ('HZ77', 'shared/volta/mods/arturo/dati.js', '  if (!s?.id || mie(s).length) return [];', '  if (!s?.id || schedeDi(s).length) return [];'),
+    ('HZ77', 'shared/volta/mods/arturo/dati.js', 'includes("/") && !visti.has(x.address) && (x.state', 'includes("/") && (x.state'),
     ('HZ157', 'shared/volta/mods/arturo/volta_sonda.py', '    for py in ((primo,) + tuple(p for p in PYTHON if p != primo)) if primo in PYTHON else PYTHON:', '    for py in PYTHON:'),
     ('HZ157', 'shared/volta/mods/arturo/volta_sonda.py', '        if py in PYTHON:\n            voce["python"] = py\n', ''),
     ('HZ120', 'shared/volta/mods/arturo/volta.js', '    const esatti = (l) => (l ?? []).filter((x) => (nudo ? x.id === id : chiave(x) === id));','    const esatti = (l) => (l ?? []).filter((x) => (nudo ? x.id === id || String(x.sessionId).startsWith(id) : chiave(x) === id));'),
@@ -12605,9 +12624,8 @@ VELENI = [
     ('HZ80', 'shared/volta/mods/arturo/microfono.js', '/\\.exe$/i.test(String(a[3]))', '/\\.exe$/.test(String(a[3]))'),
     ('HZ80', 'shared/volta/mods/arturo/microfono.js', '/^[a-z]:[\\\\/]/i.test(String(a[3]))', '/^[a-z]:\\\\/i.test(String(a[3]))'),
     ('HZ80', 'shared/volta/mods/arturo/microfono.js', '/\\.exe$/i.test(String(a[3]))', '/exe/i.test(String(a[3]))'),
-    ('HZ77', 'shared/volta/mods/arturo/dati.js', '  if (!s?.id || schedeDi(s).length) return [];\n  return terminals().filter(', '  if (!s?.id) return [];\n  return terminals().filter('),
-    ('HZ77', 'shared/volta/mods/arturo/dati.js', 'return terminals().filter((x) => !String(x.address).includes("/") && (x.state ?? "live") === "live" &&', 'return terminals().filter((x) => (x.state ?? "live") === "live" &&'),
-    ('HZ77', 'shared/volta/mods/arturo/dati.js', '!String(x.address).includes("/") && (x.state ?? "live") === "live" &&', '!String(x.address).includes("/") &&'),
+    ('HZ77', 'shared/volta/mods/arturo/dati.js', '  if (!s?.id || mie(s).length) return [];\n  const visti', '  if (!s?.id) return [];\n  const visti'),
+    ('HZ77', 'shared/volta/mods/arturo/dati.js', '!String(x.address).includes("/") && !visti.has(x.address) && (x.state ?? "live") === "live" &&', '!String(x.address).includes("/") && !visti.has(x.address) &&'),
     ('HZ77', 'shared/volta/mods/arturo/dati.js', '(x.state ?? "live") === "live" &&', 'x.state === "live" &&'),
     ('HZ77', 'shared/volta/mods/arturo/dati.js', '!occupataDaAltra(x, s) && suaScheda(x, s, ambiguo(s.id)));', '!occupataDaAltra(x, s) && agganciata(x.argv, s));'),
     ('HZ77', 'shared/volta/mods/arturo/dati.js', '!occupataDaAltra(x, s) && suaScheda(x, s, ambiguo(s.id)));', '!occupataDaAltra(x, s) && etichettaDice(x.labels?.[ETICHETTA], s, ambiguo(s.id)) === true);'),
@@ -13133,7 +13151,7 @@ VELENI = [
     ("HZ59", "shared/volta/mods/arturo/dati.js", '    } catch { /* si prova la scheda dopo */ }\n    break;\n', '    } catch { /* si prova la scheda dopo */ }\n'),
     ("HZ59", "shared/volta/mods/arturo/dati.js", 'const esito = await cambiaSessione(s, "nome", nome, ["--portato"]);', 'const esito = { ok: true };'),
     ("HZ59", "shared/volta/mods/arturo/dati.js", 'const scriviNome = (s, nome) => scriviComando(s, `/rename ${nome}`);', 'const scriviNome = (s, nome) => scriviComando(s, nome);'),
-    ("HZ59", "shared/volta/mods/arturo/dati.js", 'if (terminaliDi(s).length) come = (await scriviComando(s, `/inizio ${slug}`)) ? "scheda" : null;', 'if (terminaliDi(s).length) come = (await scriviComando(s, slug)) ? "scheda" : null;'),
+    ("HZ59", "shared/volta/mods/arturo/dati.js", 'if (terminaliDi(s, true).length) come = (await scriviComando(s, `/inizio ${slug}`)) ? "scheda" : null;', 'if (terminaliDi(s, true).length) come = (await scriviComando(s, slug)) ? "scheda" : null;'),
     ("HZ59", "shared/volta/mods/arturo/dati.js", '    else if (!ripresa) return { fatto: false };\n', ''),
     ("HZ59", "shared/volta/mods/arturo/dati.js", '  const esito = await cambiaSessione(s, "progetto", slug, ["--iniziato"]);', '  const esito = await cambiaSessione(s, "progetto", slug, []);'),
     ("HZ59", "shared/volta/mods/arturo/sessioni.js", 'export const daIniziare = (s) => (s && !s.vecchia && s.stato === "ferma" && typeof s.daIniziare === "string"', 'export const daIniziare = (s) => (s && !s.vecchia && typeof s.daIniziare === "string"'),
