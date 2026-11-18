@@ -53,8 +53,9 @@ import { tettoDi, entroDi } from "./sessioni.js";
 // Il giro dell'elenco (step 5 del piano di revisione, 17/11/2026): ogni 10 s, e subito dopo un gesto (aggiorna
 // chiesto durante un giro ne fa partire un altro alla fine). Con 30 s un cambio arrivava fino a 30 s dopo.
 const OGNI = 10000;
-// Le note e la scrittura del registro restano ogni 30 s: col giro a 10 s sarebbero tre volte tanti processi.
-const NOTE_MS = 30000, REGISTRO_MS = 30000;
+// La scrittura del registro resta ogni 30 s: col giro a 10 s sarebbero tre volte tanti processi. Le note
+// ogni 2 minuti (step 6, #5583): volta_note.py va su tutte le macchine insieme, e una nota nuova non ha fretta.
+const NOTE_MS = 120000, REGISTRO_MS = 30000;
 // L'ora di adesso come la scrive la sonda in `letto` (ora locale, "AAAA-MM-GGTHH:MM:SS").
 const oraQui = (d = new Date()) => {
   const p = (n) => String(n).padStart(2, "0");
@@ -815,7 +816,9 @@ export class Volta {
       const t0 = Date.now();
       try {
         try {
-          const r = await exec(this.py, [this.script, ...entroDi("volta"), "volta", "--scrivi", this.file], { timeout: tettoDi("volta") });
+          // un giro chiesto da un gesto vuole le altre macchine lette adesso; quello del timer accetta la loro
+          // lettura di pochi secondi fa (step 6, #5583): con tre Volta aperte ogni macchina si legge una volta
+          const r = await exec(this.py, [this.script, ...entroDi("volta"), "volta", ...(gesto ? ["--fresca"] : []), "--scrivi", this.file], { timeout: tettoDi("volta") });
           this.errore = r.code === 0 ? null : (r.stderr || r.stdout || "").trim().split("\n").pop();
           // l'ora dell'ultimo giro riuscito: la sonda riscrive sessioni.json solo se cambia qualcosa (step 5),
           // quindi `letto` del file può essere più vecchio del giro

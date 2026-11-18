@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HZ01-HZ164: Herdr, la finestra di Arturo (8/11/2026, ramo di prova `herdr`).
+"""HZ01-HZ165: Herdr, la finestra di Arturo (8/11/2026, ramo di prova `herdr`).
 
 La fonte del banco sta nel repository di Volta (volta/test_herdr.py, dal 14/11/2026): volta/pubblica-mod.py
 lo copia nel repository di Arturo come tests/test_herdr_2026_11_08.py, insieme al mod. La copia non si
@@ -748,6 +748,13 @@ HZ164 il clic svelto e l'elenco fresco (17/11/2026, step 5 del piano di revision
      quando terminals() mostra Claude nella scheda. volta.js gira ogni 10 s, rilancia il giro chiesto durante
      un giro, porta davanti la scheda in veglia al clic e registra apri con `visibile`. La sonda riscrive
      sessioni.json solo se cambia qualcosa oltre a `letto`, o se il file ha più di RISCRIVI_S.
+HZ165 una lettura per macchina con tre Volta aperte (18/11/2026, step 6, #5583): la SONDA legge sotto un blocco
+     (volta-lettura.json.blocco) e lascia l'esito in volta-lettura.json; con C (l'età accettata) una lettura
+     più giovane di C secondi vale senza claude agents, senza C si legge sempre. Tre sonde insieme fanno una
+     lettura; una sonda aspetta il blocco di un'altra e prende la sua lettura; un blocco morto si toglie; con
+     claude agents rotto il blocco va via e niente si scrive. sonda_remota passa C=LETTURA_S, C=0 con fresca;
+     il registro dice condivisa o nuova; volta.js chiede --fresca dopo un gesto. Le note vanno su tutte le
+     macchine insieme, col tempo di ognuna nel registro, ogni 2 minuti.
 """
 from __future__ import annotations
 
@@ -763,7 +770,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -1549,7 +1556,7 @@ def hz19(repo: Path, casa: Path) -> str | None:
                         ("this.volta.render(cx)", "barra.js"), ('else if (c === "volta") this.volta.premiId(arg, cx);', "barra.js")):
         if pezzo not in barra:
             return f"{dove} senza {pezzo}"
-    for pezzo in ('"volta", "--scrivi"', '"porta-volta"', "if (!this.script) return null;", "if (this.inCorso) { if (gesto) this.ancora = true; return; }",
+    for pezzo in ('"volta", ...(gesto ? ["--fresca"] : []), "--scrivi"', '"porta-volta"', "if (!this.script) return null;", "if (this.inCorso) { if (gesto) this.ancora = true; return; }",
                   'from "./sessioni.js"', "this.apri(s, d.argv, false, cx);", "await apriSessione(s, argv, pronta)"):
         if pezzo not in volta:
             return f"volta.js senza {pezzo}"
@@ -2311,6 +2318,8 @@ conf = json.loads(os.environ["HZ_HC"])
 a = sys.argv[1:]
 if "--timeout" in a[:6]:
     i = a.index("--timeout"); del a[i:i + 2]
+if a[3:4] == ["-i"]:  # hc exec -i: lo stdin passa al programma (la sonda, step 6)
+    del a[3]
 if os.environ.get("HZ_HC_LOG"):
     with open(os.environ["HZ_HC_LOG"], "a", encoding="utf-8") as fh:
         fh.write(json.dumps(a) + "\n")
@@ -2962,6 +2971,8 @@ HC_ESEGUE = r"""import json, os, shutil, subprocess, sys
 a = sys.argv[1:]
 if "--timeout" in a[:6]:
     i = a.index("--timeout"); del a[i:i + 2]
+if a[3:4] == ["-i"]:  # hc exec -i: lo stdin passa al programma (la sonda, step 6)
+    del a[3]
 with open(os.environ["HZ_HC_LOG"], "a", encoding="utf-8") as fh:
     fh.write(json.dumps(a) + "\n")
 env = dict(os.environ, PATH="/usr/bin:/bin", HOME=os.environ["HZ_CASA"])
@@ -4783,19 +4794,29 @@ def hz60(repo: Path, casa: Path) -> str | None:
     except SyntaxError as e:
         return f"la SONDA non è Python valido: {e}"
     righe: list = []
+    entrate: list = []
     m.hc = lambda: ["hc"]
-    m.lancia = lambda argv, timeout=60, **k: (righe.append(argv), (0, '{"claude": null, "sessioni": []}', ""))[1]
+    m.lancia = lambda argv, timeout=60, entrata=None, **k: (righe.append(argv), entrate.append(entrata),
+                                                           (0, '{"claude": null, "sessioni": []}', ""))[2]
     m.file_remoti = lambda: None  # la memoria delle macchine resta nel processo, non nel file vero (#5580)
     m.sonda_remota("amaltea")
     codice = righe[0][-1] if righe else ""
-    if len(codice) >= 8000:
-        return f"la sonda verso un'altra macchina è una riga di {len(codice)} caratteri: cmd.exe ne regge 8191"
+    # step 6 (18/11/2026): la sonda viaggia su stdin (hc exec -i); nella riga di cmd.exe resta l'avvio
+    if len(codice) >= 400:
+        return f"la riga della sonda verso un'altra macchina è di {len(codice)} caratteri: la sonda deve viaggiare su stdin"
+    if "-i" not in righe[0][:righe[0].index("python3")] or not entrate[0]:
+        return "la sonda verso un'altra macchina non passa da stdin (hc exec -i)"
     try:
-        dentro_riga = codice.split("'")[1]
-        if zlib.decompress(base64.b64decode(dentro_riga)).decode("utf-8") != m.senza_commenti(m.SONDA_REMOTA):
-            return "la riga compressa non torna la SONDA (senza le righe di commento)"
-        spazio = {"exec": lambda testo: righe.append(testo)}
-        exec(codice, spazio)  # noqa: S102
+        if zlib.decompress(base64.b64decode(entrate[0])).decode("utf-8") != m.senza_commenti(m.SONDA_REMOTA):
+            return "lo stdin compresso non torna la SONDA (senza le righe di commento)"
+        import io as _io
+        vero = sys.stdin
+        sys.stdin = _io.StringIO(entrate[0])
+        try:
+            spazio = {"exec": lambda testo: righe.append(testo)}
+            exec(codice, spazio)  # noqa: S102
+        finally:
+            sys.stdin = vero
     except Exception as e:  # noqa: BLE001
         return f"la riga della sonda remota non si apre: {type(e).__name__}: {e}"
     if righe[-1] != m.senza_commenti(m.SONDA_REMOTA).encode("utf-8"):
@@ -5475,6 +5496,8 @@ if a[:2] == ["exec", "--on"]:
     nome = a[2]
     if "--timeout" in a[:6]:
         i = a.index("--timeout"); del a[i:i + 2]
+    if a[3:4] == ["-i"]:  # hc exec -i: lo stdin passa al programma (la sonda, step 6)
+        del a[3]
     v = conf.get("exec", {}).get(nome, {}).get(a[3])
     if v is None:
         print(json.dumps({"error": {"kind": "spawn_failed", "message": "cannot start %s" % a[3]}})); sys.exit(1)
@@ -5538,7 +5561,7 @@ def hz69(repo: Path, casa: Path) -> str | None:
     sonda = mod / "volta_sonda.py"
     testo = sonda.read_text(encoding="utf-8")
     volta = (mod / "volta.js").read_text(encoding="utf-8")
-    if '[this.script, ...entroDi("volta"), "volta", "--scrivi", this.file], { timeout: tettoDi("volta") }' not in volta:
+    if '[this.script, ...entroDi("volta"), "volta", ...(gesto ? ["--fresca"] : []), "--scrivi", this.file], { timeout: tettoDi("volta") }' not in volta:
         return "volta.js (aggiorna) non lancia più la lettura con un'attesa sua"
     js = (mod / "sessioni.js").read_text(encoding="utf-8")
     i = js.index("export const TETTI = ")
@@ -12097,6 +12120,8 @@ HC_PYTHON = r"""import json, os, sys
 a = sys.argv[1:]
 if "--timeout" in a[:6]:
     i = a.index("--timeout"); del a[i:i + 2]
+if a[3:4] == ["-i"]:  # hc exec -i: lo stdin passa al programma (la sonda, step 6)
+    del a[3]
 with open(os.environ["HZ_HC_LOG"], "a", encoding="utf-8") as fh:
     fh.write(a[3] + "\n")
 modo = os.environ["HZ_HC_MODO"]
@@ -12972,7 +12997,162 @@ def hz164(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164}
+
+def hz165(repo: Path, casa: Path) -> str | None:
+    """Una lettura per macchina con tre Volta aperte (18/11/2026, step 6, #5583)."""
+    mod = repo / "shared/volta/mods/arturo"
+    sonda = mod / "volta_sonda.py"
+    if os.name != "nt":
+        radice = casa / ".claude"
+        radice.mkdir()
+        chiamate = casa / "chiamate.log"
+        finto = casa / "claude"
+        voci = [{"id": "lav1", "sessionId": "sid-c", "kind": "background", "state": "idle", "status": "idle",
+                 "startedAt": 9999999999999, "cwd": "/tmp"}]
+        # claude agents lento (0,4 s): tre sonde insieme si sovrappongono davvero
+        finto.write_text("#!/bin/sh\necho x >> '%s'\nsleep 0.4\necho '%s'\n" % (chiamate, json.dumps(voci)), encoding="utf-8")
+        finto.chmod(0o755)
+        codice = ("import importlib.util, json, sys\n"
+                  "spec = importlib.util.spec_from_file_location('vs', sys.argv[1]); vs = importlib.util.module_from_spec(spec); spec.loader.exec_module(vs)\n"
+                  "g = {'T': 20, '__name__': 'sonda'}\n"
+                  "if sys.argv[3] != '-': g['C'] = int(sys.argv[3])\n"
+                  "src = vs.SONDA_REMOTA.replace('cl = trova_claude()', 'cl = sys.argv[1] or trova_claude()')\n"
+                  "sys.argv = [sys.argv[0], sys.argv[2]]\n"
+                  "exec(compile(src, 'sonda', 'exec'), g)\n")
+        env = {**os.environ, "HOME": str(casa), "USERPROFILE": str(casa), "CLAUDE_CONFIG_DIR": str(radice), "HERDR_APP_HOME": str(casa / "app")}
+        flet = radice / "cache" / "volta-lettura.json"
+        blocco = radice / "cache" / "volta-lettura.json.blocco"
+
+        def lancia(c):
+            return subprocess.Popen([sys.executable, "-c", codice, str(sonda), str(finto), c], stdout=subprocess.PIPE,
+                                    stderr=subprocess.PIPE, text=True, env=env)
+
+        def giro(c="12", insieme=1, prima=None):
+            """Quante volte claude agents è partito, e le uscite delle sonde lanciate insieme."""
+            n0 = len(chiamate.read_text().splitlines()) if chiamate.exists() else 0
+            pp = [lancia(c) for _ in range(insieme)]
+            if prima:
+                prima()
+            usc = []
+            for x in pp:
+                out, err = x.communicate(timeout=60)
+                try:
+                    usc.append(json.loads(out.strip().splitlines()[-1]))
+                except (ValueError, IndexError):
+                    return None, f"la sonda non risponde: {err.strip()[-200:]}"
+            return len(chiamate.read_text().splitlines()) - n0, usc
+
+        n, u = giro()
+        if n is None:
+            return u
+        if n != 1 or u[0].get("condivisa") or u[0]["sessioni"][0]["id"] != "lav1":
+            return f"primo giro: claude agents {n} volte, uscita {u}"
+        if not flet.exists() or blocco.exists():
+            return "dopo la lettura manca volta-lettura.json, o il blocco è rimasto"
+        n, u = giro()
+        if n != 0 or u[0].get("condivisa") is not True or u[0]["sessioni"][0]["id"] != "lav1":
+            return f"con una lettura di pochi secondi fa e C=12 claude agents parte {n} volte: {u}"
+        n, u = giro("-")
+        if n != 1 or u[0].get("condivisa"):
+            return f"senza C (la lettura di questa macchina, un gesto) la sonda deve leggere: claude agents {n} volte"
+        d = json.loads(flet.read_text(encoding="utf-8"))
+        d["inizio"] -= 20
+        flet.write_text(json.dumps(d), encoding="utf-8")
+        n, u = giro()
+        if n != 1:
+            return f"con una lettura di 20 s fa e C=12 la sonda deve rileggere: claude agents {n} volte"
+        # tre Volta insieme, con la lettura vecchia: una sola lettura, le altre due la aspettano e la prendono
+        d = json.loads(flet.read_text(encoding="utf-8"))
+        d["inizio"] -= 20
+        flet.write_text(json.dumps(d), encoding="utf-8")
+        n, u = giro(insieme=3)
+        if n != 1 or sorted(bool(x.get("condivisa")) for x in u) != [False, True, True]:
+            return f"tre sonde insieme: claude agents {n} volte (attesa 1), condivise {[x.get('condivisa') for x in u]}"
+        if blocco.exists():
+            return "dopo tre sonde insieme il blocco è rimasto"
+        # un blocco di un'altra sonda: si aspetta, e la lettura che arriva intanto vale
+        d = json.loads(flet.read_text(encoding="utf-8"))
+        d["inizio"] -= 20
+        flet.write_text(json.dumps(d), encoding="utf-8")
+        blocco.mkdir()
+
+        def arriva():
+            time.sleep(0.6)
+            flet.write_text(json.dumps(dict(d, inizio=time.time())), encoding="utf-8")
+        n, u = giro(prima=arriva)
+        if n != 0 or u[0].get("condivisa") is not True:
+            return f"con un'altra lettura in corso la sonda non la aspetta: claude agents {n} volte, {u}"
+        if not blocco.exists():
+            return "la sonda ha tolto il blocco di un'altra sonda"
+        # un blocco di una sonda morta (più vecchio di BLOCCO_MAX) si toglie, e si legge
+        os.utime(blocco, (time.time() - 200, time.time() - 200))
+        flet.unlink()
+        n, u = giro()
+        if n != 1 or blocco.exists():
+            return f"un blocco vecchio ferma la lettura: claude agents {n} volte, blocco rimasto {blocco.exists()}"
+        # claude agents che non risponde: l'errore, e il blocco va via lo stesso
+        flet.unlink()
+        finto.write_text("#!/bin/sh\necho x >> '%s'\necho boom >&2\nexit 1\n" % chiamate, encoding="utf-8")
+        n, u = giro()
+        if not u or not u[0].get("errore") or blocco.exists() or flet.exists():
+            return f"con claude agents rotto: {u}, blocco {blocco.exists()}, lettura scritta {flet.exists()}"
+    # sonda_remota: C=LETTURA_S nel giro del timer, C=0 con fresca; il registro dice condivisa o nuova
+    import importlib.util
+    sp = importlib.util.spec_from_file_location("volta_sonda_hz165", sonda)
+    m = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(m)
+    if m.LETTURA_S < 10 or m.LETTURA_S > 15:
+        return f"LETTURA_S = {m.LETTURA_S}: deve stare fra il giro di 10 s e 15 s"
+    righe: list = []
+    m.hc = lambda: ["hc"]
+    m.file_remoti = lambda: None
+    m.lancia = lambda argv, timeout=60, entrata=None, **k: (righe.append(argv), (0, '{"claude": "c", "sessioni": [], "condivisa": true}', ""))[1]
+    m.sonda_remota("amaltea")
+    m.sonda_remota("amaltea", fresca=True)
+    if ";C=12;" not in righe[0][-1].replace("C=%d" % m.LETTURA_S, "C=12") or ";C=0;" not in righe[1][-1]:
+        return f"sonda_remota non passa C: {[r[-1][:40] for r in righe]}"
+    reg = casa / "registro"
+    os.environ["VOLTA_REGISTRO"], prima = str(reg), os.environ.get("VOLTA_REGISTRO")
+    try:
+        m.macchine = lambda attesa=0: [{"nome": "amaltea", "target": "amaltea", "stato": "connected", "perche": None}]
+        m.sonda_locale = lambda entro=None: {"claude": "c", "sessioni": []}
+        fatte = []
+        m.sonda_remota = lambda nome, entro=None, fresca=False: (fatte.append(fresca), {"claude": "c", "sessioni": [], "condivisa": not fresca})[1]
+        m.raccogli(entro=time.monotonic() + 20)
+        m.raccogli(entro=time.monotonic() + 20, fresca=True)
+        eventi = [json.loads(x) for f in reg.glob("eventi-*.jsonl") for x in f.read_text(encoding="utf-8").splitlines()]
+        come = [e.get("come") for e in eventi if e.get("evento") == "lettura" and e.get("macchina") == "amaltea"]
+        if fatte != [False, True] or come != ["condivisa", "nuova"]:
+            return f"raccogli: fresca passata {fatte}, registro {come}"
+        # le note: tutte le macchine insieme, col tempo di ognuna nel registro
+        sn = importlib.util.spec_from_file_location("volta_note_hz165", mod / "volta_note.py")
+        vn = importlib.util.module_from_spec(sn)
+        sn.loader.exec_module(vn)
+        vn.macchine = lambda: [{"nome": x, "stato": "connected"} for x in ("a1", "a2", "a3")]
+        vn.giro = lambda qui, r: (time.sleep(0.5), {"scaricate": 0, "spinte": 0, "unite": 0, "saltate": 0})[1]
+        t0 = time.monotonic()
+        d = vn.sincronizza()
+        ms = time.monotonic() - t0
+        if ms > 1.2 or d["esito"] != "ok" or sorted(d["macchine"]) != ["a1", "a2", "a3"]:
+            return f"note: tre macchine da 0,5 s in {ms:.2f} s ({d}): devono andare insieme"
+        eventi = [json.loads(x) for f in reg.glob("eventi-*.jsonl") for x in f.read_text(encoding="utf-8").splitlines()]
+        note = sorted(e.get("macchina") for e in eventi if e.get("evento") == "note" and isinstance(e.get("ms"), int))
+        if note != ["a1", "a2", "a3"]:
+            return f"le note non scrivono il tempo di ogni macchina nel registro: {note}"
+    finally:
+        if prima is None:
+            os.environ.pop("VOLTA_REGISTRO", None)
+        else:
+            os.environ["VOLTA_REGISTRO"] = prima
+    volta = (mod / "volta.js").read_text(encoding="utf-8")
+    if "const NOTE_MS = 120000" not in volta:
+        return "volta.js non porta le note ogni 2 minuti (NOTE_MS)"
+    if '...(gesto ? ["--fresca"] : [])' not in volta:
+        return "volta.js non chiede la lettura fresca dopo un gesto"
+    return None
+
+
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -13017,6 +13197,19 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ('HZ165', 'shared/volta/mods/arturo/volta_sonda.py', "        atexit.register(libera)\n        dalla_condivisa()", "        atexit.register(libera)"),
+    ('HZ165', 'shared/volta/mods/arturo/volta_sonda.py', "        time.sleep(0.1)\n        dalla_condivisa()\n", "        time.sleep(0.1)\n"),
+    ('HZ165', 'shared/volta/mods/arturo/volta_sonda.py', "        os.mkdir(fblocco)\n        preso = True", "        preso = True"),
+    ('HZ165', 'shared/volta/mods/arturo/volta_sonda.py', "            if time.time() - os.path.getmtime(fblocco) > BLOCCO_MAX:", "            if False:"),
+    ('HZ165', 'shared/volta/mods/arturo/volta_sonda.py', "        atexit.register(libera)", "        pass"),
+    ('HZ165', 'shared/volta/mods/arturo/volta_sonda.py', '<= time.time() - c["inizio"] <= eta', '<= time.time() - c["inizio"]'),
+    ('HZ165', 'shared/volta/mods/arturo/volta_sonda.py', "    eta = 0 if fresca else LETTURA_S", "    eta = LETTURA_S"),
+    ('HZ165', 'shared/volta/mods/arturo/volta_sonda.py', 'sonda_remota(v["host"], fine, fresca)', 'sonda_remota(v["host"], fine)'),
+    ('HZ165', 'shared/volta/mods/arturo/volta_sonda.py', 'dura.campi["come"] = "condivisa" if d.get("condivisa") is True else "nuova"', 'pass'),
+    ('HZ165', 'shared/volta/mods/arturo/volta_note.py', "ex.map(lambda m: una(qui, m, entro), lista)", "map(lambda m: una(qui, m, entro), lista)"),
+    ('HZ165', 'shared/volta/mods/arturo/volta_note.py', 'with registro.Durata("note", fonte="note", macchina=m["nome"]) as dura:', 'with registro.Durata("note", fonte="note") as dura:'),
+    ('HZ165', 'shared/volta/mods/arturo/volta.js', "const NOTE_MS = 120000,", "const NOTE_MS = 30000,"),
+    ('HZ165', 'shared/volta/mods/arturo/volta.js', '"volta", ...(gesto ? ["--fresca"] : []), "--scrivi"', '"volta", "--scrivi"'),
     ('HZ164', 'shared/volta/mods/arturo/sessioni.js', '  if (ora - (Number(visti?.[h]) || 0) < SERVIZIO_VISTO_MS) return true;', ''),
     ('HZ164', 'shared/volta/mods/arturo/sessioni.js', '(s?.host ?? "qui") === h && s.tipo === "background" && !s.vecchia', '(s?.host ?? "qui") === h && s.tipo === "background"'),
     ('HZ164', 'shared/volta/mods/arturo/sessioni.js', '!s.chiusa && (s.stato === "lavora" || s.stato === "aspetta")', '!s.chiusa && (s.stato !== "errore")'),
@@ -13652,7 +13845,7 @@ VELENI = [
     ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", "            rc, out, err = lancia(argv, timeout=t, prova=n < len(progs) - 1, entrata=entrata)", "            rc, out, err = lancia(argv, timeout=90, prova=n < len(progs) - 1, entrata=entrata)"),
     ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", "            t = min(t, entro - time.monotonic())", "            t = min(t, 30)"),
     ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", '        argv = hc() + ["exec", "--on", nome, "--timeout", str(th)] +', '        argv = hc() + ["exec", "--on", nome] +'),
-    ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", "% (max(2, t - 3), compressa))", "% (40, compressa))"),
+    ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", "% (max(2, t - 3), eta))", "% (40, eta))"),
     ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", "timeout=max(2, min(40, scade - time.time())))", "timeout=40)"),
     ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", '            raise NonRisponde("%s non ha risposto in %d s" % (chi(nome), t)) from None', "            raise"),
     ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", '        guasto[0] = "claude agents non ha risposto in tempo"\n        return None', "        return []"),
@@ -13665,7 +13858,7 @@ VELENI = [
     ("HZ70", "shared/volta/mods/arturo/volta_sonda.py", '        if "irraggiungibile" in v:\n            return v\n        if not v["questa"]', '        if not v["questa"]'),
     ("HZ70", "shared/volta/mods/arturo/volta_sonda.py", '        if note is None:\n            return {"errore": "Herdr non dice le macchine: riprova fra poco"}\n', "        note = note or []\n"),
     ("HZ70", "shared/volta/mods/arturo/volta_sonda.py", '"~/.local/bin/hc" + (".exe" if os.name == "nt" else "")', '"~/.local/bin/hc"'),
-    ("HZ70", "shared/volta/mods/arturo/volta_sonda.py", '(precedente or {}).get("macchine"), entro), precedente)', "None, entro), precedente)"),
+    ("HZ70", "shared/volta/mods/arturo/volta_sonda.py", '(precedente or {}).get("macchine"), entro, "--fresca" in argv), precedente)', 'None, entro, "--fresca" in argv), precedente)'),
     ("HZ71", "shared/volta/mods/arturo/volta_sonda.py", "    v = elenco(r.stdout)\n    if v is None:", "    try:\n        v = json.loads(r.stdout)\n    except ValueError:\n        v = None\n    if v is None:"),
     ("HZ71", "shared/volta/mods/arturo/volta_sonda.py", '    print(json.dumps({"errore": guasto[0] or "claude agents non risponde"})); raise SystemExit', "    sessioni = []"),
     ("HZ71", "shared/volta/mods/arturo/volta_sonda.py", '        guasto[0] = "claude agents: " + (righe[0][:140] if righe else "uscita %d" % r.returncode)\n        return None', "        return []"),
