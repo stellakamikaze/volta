@@ -38,12 +38,14 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 - Per provare un mod non ancora pubblicato: `volta_mod.py installa --da <cartella arturo/>`. Resta sei ore,
   poi torna quello del repository.
 - Pubblicare: salva in `arturo/`, lancia `python3 volta/pubblica-mod.py` (riscrive la copia nel repository
-  di Arturo con `ORIGINE`, ci copia il banco e lo lancia), poi push qui e commit e push della copia là. Poi
+  di Arturo con `ORIGINE`, ci copia il banco e lo lancia con python3.13; esce 0 solo col riassunto del banco
+  tutto verde, #6041), poi push qui e commit e push della copia là. Poi
   `python3 volta/dirama.py` porta il mod su tutte le macchine.
 - Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ166, il banco del mod; dal 14/11/2026 la fonte sta qui e
   `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
   che chiedono file di Arturo), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
+  `python3 volta/test-volta-pubblica.py` (PB, l'esito di pubblica-mod.py),
   `bash volta/test-volta-sync.sh`. Lanciali in locale prima di ogni push. La CI
   (`.github/workflows/volta.yml`) dal 16/11/2026 parte solo a mano e sulle pull request: a ogni push
   il runner macOS bruciava circa 40 minuti della quota di Actions, e la quota è finita.

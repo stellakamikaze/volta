@@ -14,6 +14,8 @@ fonte del banco è qui). Se la copia di là ha modifiche che qui mancano, si fer
 Poi lancia il banco di Arturo sulla copia (tests/test_herdr_2026_11_08.py). Il banco controlla anche
 che ogni veleno trovi ancora il suo testo da rompere (veleni_senza_testo, #5468): un "ROSSO HZnn veleno
 senza testo" vuol dire che la copia ha cambiato quel testo, e il veleno va riallineato nel banco.
+Il banco gira con python3.13, o con questo Python se è almeno 3.10 (#6041). Lo script esce 0 solo se il
+banco esce 0 e il suo riassunto "herdr: N/N casi verdi" è tutto verde: ogni altro esito è rosso, e lo dice.
 Lanciare tutti i veleni (--avvelena) dura circa 15 minuti e lo fa il gate. Il commit e il push nei
 due repository restano a chi lancia: prima qui, poi là, con la copia verde.
 
@@ -29,6 +31,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -39,6 +42,8 @@ REPO = Path(__file__).resolve().parent.parent
 FONTE = "arturo"
 ARRIVO = "shared/volta"
 BANCO, BANCO_ARRIVO = "volta/test_herdr.py", "tests/test_herdr_2026_11_08.py"
+MINIMO = (3, 10)  # il banco usa Path.write_text(newline=), che c'è da Python 3.10
+RIASSUNTO = re.compile(r"^herdr: (\d+)/(\d+) casi verdi")
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -98,11 +103,47 @@ def main(argv: list) -> int:
     print("banco copiato in %s" % banco)
     if "--senza-banco" in argv:
         return 0
-    r = subprocess.run([sys.executable, "tests/test_herdr_2026_11_08.py"], cwd=str(arturo), capture_output=True, text=True)
-    righe = (r.stdout + r.stderr).strip().splitlines()
-    print("\n".join(x for x in righe if "ROSSO" in x) or "")
-    print(righe[-1] if righe else "il banco non ha scritto niente")
-    return r.returncode
+    return lancia_banco(arturo, interprete_banco())
+
+
+def interprete_banco(versione: tuple = tuple(sys.version_info[:2]), eseguibile: str = sys.executable) -> str:
+    """Il Python del banco: python3.13 se c'è, altrimenti questo Python se è almeno MINIMO. Il 18/11/2026 il
+    Python 3.9 di macOS faceva cadere HZ23, HZ35 e HZ36 su write_text(newline=), che c'è da Python 3.10, e la
+    copia si fermava per un rosso che non era del mod (#6041)."""
+    trovato = shutil.which("python3.13")
+    if trovato:
+        return trovato
+    if versione >= MINIMO:
+        return eseguibile
+    sys.exit("il banco chiede Python %d.%d o più, e qui c'è %d.%d senza python3.13: installa python@3.13 con brew"
+             % (*MINIMO, *versione))
+
+
+def esito_banco(codice: int, out: str, err: str) -> tuple[int, list]:
+    """L'esito vero del banco: (codice d'uscita da restituire, righe da stampare). Verde solo con uscita 0, il
+    riassunto "herdr: N/N casi verdi" e nessun ROSSO. Il riassunto si legge da stdout: prima l'ultima riga
+    di stdout e stderr insieme era spesso un BrokenPipeError di un figlio, e il conto dei verdi non si vedeva."""
+    righe = [x for x in out.splitlines() if x.startswith("ROSSO")]
+    riassunti = [m for m in map(RIASSUNTO.match, out.splitlines()) if m]
+    if not riassunti:
+        coda = [x for x in err.strip().splitlines() if x.strip()][-3:] or ["niente su stderr"]
+        return codice or 1, righe + ["il banco non ha scritto il riassunto (uscita %d): %s" % (codice, " | ".join(coda))]
+    m = riassunti[-1]
+    righe.append(m.string)
+    if codice != 0:
+        return codice, righe + ["banco rosso (uscita %d): la copia non si salva" % codice]
+    if righe[:-1] or m.group(1) != m.group(2):
+        return 1, righe + ["il banco esce 0 ma il riassunto non è tutto verde: lo tratto come rosso"]
+    return 0, righe
+
+
+def lancia_banco(arturo: Path, interprete: str) -> int:
+    """Lancia il banco di Arturo sulla copia con `interprete`, stampa i rossi e il riassunto, e dà l'esito vero."""
+    r = subprocess.run([interprete, BANCO_ARRIVO], cwd=str(arturo), capture_output=True, text=True)
+    codice, righe = esito_banco(r.returncode, r.stdout, r.stderr)
+    print("banco con %s" % interprete)
+    print("\n".join(righe))
+    return codice
 
 
 if __name__ == "__main__":
