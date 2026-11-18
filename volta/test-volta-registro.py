@@ -5,7 +5,7 @@
   python3 volta/test-volta-registro.py --avvelena   ogni veleno rompe una copia del mod: il suo caso deve uscire rosso
 
 RG01 scrivi tiene solo i campi ammessi: niente prompt, errore alla prima riga e tagliato, id ripulito,
-     durata negativa scartata, una riga senza evento scartata.
+     durata negativa scartata, una riga senza evento scartata, scheda (terminale) e progetto tenuti.
 RG02 --righe (il lotto di volta.js): l'ora viene da t, in millisecondi, scritta nell'ora locale.
 RG03 tenuta: alla prima scrittura del giorno i file oltre TENUTA giorni si tolgono, quelli recenti restano.
 RG04 riassunto: volte, errori, mediana e p95 col rango più vicino, messaggi più frequenti; --ore lascia
@@ -65,7 +65,7 @@ def rg01(mod: Path, tmp: Path) -> str | None:
     testo = "\n".join(json.dumps(x) for x in (
         {"evento": "giro", "macchina": "m1", "ms": 1200, "esito": "ok", "prompt": "testo della persona"},
         {"evento": "giro", "esito": "tetto", "errore": "prima riga\nseconda riga", "ms": -5},
-        {"evento": "apri", "sid": "ab;rm -rf /x" + "9" * 30},
+        {"evento": "apri", "sid": "ab;rm -rf /x" + "9" * 30, "terminale": "amaltea/t13", "progetto": "volta"},
         {"evento": "", "ms": 3}, {"ms": 3})) + "\nnon json\n"
     rc, out = cli(mod, reg, "scrivi", stdin=testo)
     if rc != 0 or json.loads(out).get("scritte") != 3:
@@ -77,6 +77,8 @@ def rg01(mod: Path, tmp: Path) -> str | None:
         return f"errore non alla prima riga o durata negativa tenuta: {r[1]}"
     if r[2].get("sid") != "abrm-rfx9999":
         return f"id della sessione non ripulito o non tagliato: {r[2].get('sid')}"
+    if r[2].get("terminale") != "amaltea/t13" or r[2].get("progetto") != "volta":
+        return f"la scheda o il progetto di stacco, riaggancio e allinea non entrano nel registro: {r[2]}"
     if "errore" in r[0] or "sid" in r[0]:
         return f"un campo che manca entra come testo: {r[0]}"
     if r[0].get("ms") != 1200 or not r[0].get("ora"):
@@ -318,6 +320,7 @@ R = MOD + "/volta_registro.py"
 VELENI = [
     ("RG01", R, "        if v is None or isinstance(v, (dict, list)):\n", "        if False:\n"),
     ("RG01", R, "    for k, n in CAMPI.items():", "    for k, n in {**CAMPI, **{x: 999 for x in d}}.items():"),
+    ("RG01", R, '"servizio": 20,\n         "terminale": 40, "progetto": 40}', '"servizio": 20}'),
     ("RG01", R, '            v = (v.strip().splitlines() or [""])[0]', "            pass"),
     ("RG02", R, '        r["ora"] = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(quando / 1000))', "        pass"),
     ("RG03", R, "        if not f.exists():\n            togli_vecchi(c, adesso)", "        if False:\n            togli_vecchi(c, adesso)"),
@@ -331,7 +334,7 @@ VELENI = [
     ("RG08", R, '        if m.get("stato") != "connected":\n', '        if False:\n'),
     ("RG08", R, '" (%s)" % cartella() if qui else ""', '" (%s)" % cartella()'),
     ("RG08", R, '    for m in vs.macchine() or []:', '    for m in []:'),
-    ("RG09", MOD + "/volta_sonda.py", "                              prova=n < len(progs) - 1)", "                              prova=True)"),
+    ("RG09", MOD + "/volta_sonda.py", "prova=n < len(progs) - 1, entrata=entrata)", "prova=True, entrata=entrata)"),
     ("RG09", MOD + "/volta_sonda.py", '"ok" if r.returncode == 0 else "ripiego" if ripiego else', '"ok" if r.returncode == 0 else'),
     ("RG09", R, '        if r.get("esito") not in (None, "ok", "ripiego"):', '        if r.get("esito") not in (None, "ok"):'),
 ]
