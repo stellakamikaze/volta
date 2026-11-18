@@ -218,6 +218,24 @@ exec(CERCA_CLAUDE)
 # {"claude": percorso o null, "sessioni": [...]} con progetto e ultime parole letti dai file di Claude,
 # oppure {"errore"} se claude agents non dà l'elenco: la macchina è irraggiungibile, non vuota.
 # Chi la lancia mette davanti T, i secondi che ha: claude agents non aspetta oltre.
+# Documenti appeso (18/11/2026, Amaltea): un dialogo dei permessi di macOS senza risposta fa scadere ogni
+# accesso a Documenti dopo circa 20-40 s con EINTR ("Interrupted system call"), ssh compreso. Una nascita
+# aspettava 42 s e poi falliva con "Can't read the current directory". La prova legge la cartella con un
+# tetto: torna il motivo se è appesa, None se risponde (o se non è macOS, o se la cartella non c'è).
+PERMESSO = r'''
+def cartella_appesa(cartella, tetto=5):
+    if sys.platform != "darwin" or not os.path.isdir(cartella):
+        return None
+    try:
+        r = subprocess.run(["ls", "-A", cartella], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True,
+                           errors="replace", stdin=subprocess.DEVNULL, timeout=tetto)
+    except subprocess.TimeoutExpired:
+        return "oltre %d s" % tetto
+    except OSError:
+        return None
+    return "Interrupted system call" if "Interrupted system call" in (r.stderr or "") else None
+'''
+
 SONDA = r'''
 import glob, json, os, re, shutil, subprocess, sys, time
 scade =time.time() + (T if "T" in globals() else 40)
@@ -653,6 +671,16 @@ for s in sessioni:
 # solo ASCII: la console di Windows stampa in cp1252 e una freccia nel testo rompeva la riga
 uscita = {"claude": cl, "sessioni": sessioni}
 rotta = nascite()
+# Documenti appeso: al più una prova al minuto, e "da" resta l'ora della prima volta finché dura
+#PERMESSO#
+fp = os.path.join(radice, "cache", "volta-permesso.json")
+pr = leggi(fp)
+if time.time() - float(pr.get("quando") or 0) > 60:
+    ap = cartella_appesa(os.path.join(os.path.expanduser("~"), "Documents"))
+    pr = {"quando": time.time(), "appesa": ap, "da": (pr.get("da") or time.strftime("%Y-%m-%dT%H:%M:%S")) if ap else None}
+    scrivi(fp, pr)
+if pr.get("appesa"):
+    rotta = {"rotta": True, "permesso": True, "da": pr.get("da"), "motivo": "Documenti non si legge: " + str(pr["appesa"])}
 if rotta:
     uscita["nascita"] = rotta
 if preso:  # l'esito per le altre Volta, poi via il blocco
@@ -661,6 +689,7 @@ if preso:  # l'esito per le altre Volta, poi via il blocco
 print(json.dumps(uscita))
 '''
 SONDA = SONDA.replace("#TERMINALE#", TERMINALE.strip())
+SONDA = SONDA.replace("#PERMESSO#", PERMESSO.strip())
 SONDA = SONDA.replace("#ELENCO#", ELENCO.strip()).replace("#CLAUDE#", CERCA_CLAUDE.strip())
 # La cache di claude agents entra solo nella lettura di questa macchina (#5946, 17/11/2026): verso le
 # altre la SONDA viaggia in una riga di cmd.exe (8191 caratteri), e la cache la portava a 8100.
@@ -782,6 +811,12 @@ if a.get("riprendi") and not qui:
     esci(errore="la cartella della sessione non c'è più: " + str(cartella or "sconosciuta")[:120])
 if qui:
     base = cartella
+# Documenti appeso (18/11/2026): esce subito col motivo, invece di 42 s e "Can't read the current directory"
+#PERMESSO#
+appesa = cartella_appesa(base)
+if appesa:
+    esci(errore="un permesso di macOS aspetta una risposta sullo schermo di questa macchina: %s non si legge (%s)"
+         % (base, appesa), permesso=True)
 argv = [cl, "--bg"]
 if a.get("riprendi"):
     # "stessa": la ripresa della stessa conversazione (il congedo, /fine), senza copia
@@ -890,6 +925,7 @@ if a.get("progetto"):
 esci(id=corto, sessionId=sid, claude=cl, cartella=base)
 '''
 NASCI = NASCI.replace("#ELENCO#", ELENCO.strip()).replace("#CLAUDE#", CERCA_CLAUDE.strip())
+NASCI = NASCI.replace("#PERMESSO#", PERMESSO.strip())
 
 # Gira sulla macchina della sessione (anche con hc exec): scrive il nome o il progetto che la persona le
 # ha dato dalla finestra (#5292). L'argomento è un JSON in base64: {"cosa": "titolo" | "scheda",
