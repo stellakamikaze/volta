@@ -278,8 +278,29 @@ export function tastoCoda(k, c) {
   if (k === "escape") return { azione: "esci" };
   return null;
 }
+// La Coda come elenco (18/11/2026, Federico: "non mi permette di capire chiaramente quali sono le cose
+// pending, come nella schermata Su cosa lavorare"): i gruppi per chi agisce, come la checklist, e dentro
+// l'ordine di ordineCoda. Un gruppo vuoto non c'è. Torna [{ chiave, nome, carte }].
+export const GRUPPI_CODA = [
+  ["sessioni", "Sessioni che ti aspettano"],
+  ["bozze", "Bozze da mandare"],
+  ["tu", "Tocca a te"],
+  ["decidi", "Decidi tu"],
+];
+export function gruppoCarta(c) {
+  if (c?.origine !== "uf") return "sessioni";
+  if (c.fonte === "bozza") return "bozze";
+  return c.gruppo === "tu" ? "tu" : "decidi";
+}
+export function gruppiCoda(lista) {
+  const per = new Map(GRUPPI_CODA.map(([k]) => [k, []]));
+  for (const c of lista ?? []) if (c) per.get(gruppoCarta(c)).push(c);
+  return GRUPPI_CODA.map(([chiave, nome]) => ({ chiave, nome, carte: per.get(chiave) })).filter((g) => g.carte.length);
+}
+// Le carte nell'ordine in cui l'elenco le mostra, senza i gruppi chiusi: è l'ordine delle frecce.
+export const ordineVisto = (gruppi, chiusi = new Set()) => (gruppi ?? []).flatMap((g) => (chiusi.has(g.chiave) ? [] : g.carte));
 // La carta davanti dopo un salto: in giro, così dall'ultima si torna alla prima.
-export const passoCoda = (at, verso, n) => (n > 0 ? (((Number(at) || 0) + verso) % n + n) % n : 0);
+export const passoCoda =(at, verso, n) => (n > 0 ? (((Number(at) || 0) + verso) % n + n) % n : 0);
 // La carta da mostrare: la stessa di prima se c'è ancora (per chiave), altrimenti quella al suo posto.
 export function cartaDavanti(lista, chiavePrima, at) {
   const l = lista ?? [];

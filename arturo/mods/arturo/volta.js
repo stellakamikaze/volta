@@ -1337,6 +1337,14 @@ export class Volta {
       }
       const r = await todo(g.argv);
       setShared("arturo.scritto", Date.now());
+      // "A Claude": il task passa a Claude e Claude ci lavora subito, nella sessione del progetto se c'è,
+      // altrimenti in una nuova con /inizio. Federico resta nella Coda.
+      if (r.ok && g.poi) {
+        notify({ title: g.esito, body: c.domanda, level: "success", timeout: 5000 });
+        if (g.poi.progetto) await apriProgetto(g.poi.progetto, g.poi.todo);
+        else await nuova(`Lavoriamo sul todo #${g.poi.todo.id}: ${g.poi.todo.titolo}`);
+        return;
+      }
       if (r.ok) return notify({ title: g.esito, body: c.domanda, level: "success", timeout: 4000 });
       torna(r.codice === 2 ? "Questo task è cambiato nel frattempo" : "Non sono riuscito a scrivere il task",
         r.codice === 2 ? "La carta torna in Coda: riprova dopo il giro del capo." : r.errore);
