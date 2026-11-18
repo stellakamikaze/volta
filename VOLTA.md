@@ -40,7 +40,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 - Pubblicare: salva in `arturo/`, lancia `python3 volta/pubblica-mod.py` (riscrive la copia nel repository
   di Arturo con `ORIGINE`, ci copia il banco e lo lancia), poi push qui e commit e push della copia là. Poi
   `python3 volta/dirama.py` porta il mod su tutte le macchine.
-- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ163, il banco del mod; dal 14/11/2026 la fonte sta qui e
+- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ166, il banco del mod; dal 14/11/2026 la fonte sta qui e
   `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
   che chiedono file di Arturo), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
@@ -121,3 +121,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (`VOLTA_RELEASES_URL` lo cambia al build o a runtime).
 - Firma: identità "Arturo firma locale" del portachiavi (`firma-locale.sh` del ramo `herdr` di Arturo);
   `VOLTA_FIRMA=adhoc` firma ad hoc.
+- NON lanciare la build di prova non firmata (`target/release/herdr-app`) con Documenti a portata: cwd, mod o
+  casa di Herdr sotto `~/Documents`. macOS apre il dialogo dei permessi, e senza risposta ogni accesso a
+  Documenti della macchina scade con EINTR, ssh compreso (18/11/2026, due ore). Usa la build firmata, oppure
+  `check` da `~/src`. Nelle sessioni di Claude lo ferma `hooks/herdr-dev-guard.py` della config; la barra dice
+  "Un permesso di macOS aspetta una risposta sullo schermo" (HZ166).

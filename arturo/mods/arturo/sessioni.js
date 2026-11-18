@@ -690,7 +690,8 @@ export function gruppi(dati, modo = "macchina", ora = Date.now()) {
       const q = daQuanto(new Date(dati.giuDa[m.host]).toISOString(), ora);
       g.nota = `Non risponde${q ? ` ${q}` : ""}: ${g.sessioni.length === 1 ? "una sessione salvata" : `${g.sessioni.length} sessioni salvate`}, da riprendere su un'altra macchina`;
     } else if (m.irraggiungibile) g.nota = g.sessioni.length ? "Non risponde: mostro l'ultima lettura" : "Non risponde";
-    else if (m.nascita?.rotta === true) g.nota = "Non fa partire sessioni nuove";
+    else if (m.nascita?.rotta === true)
+      g.nota = m.nascita.permesso === true ? "Un permesso di macOS aspetta una risposta sullo schermo" : "Non fa partire sessioni nuove";
     if (g.sessioni.length || g.nota) out.push(g);
     per.delete(m.host);
   }
@@ -972,6 +973,9 @@ const oraCorta = (iso) => {
 export function avvisoNascita(n) {
   if (!n) return null;
   const m = n.macchina ?? "quella macchina", da = oraCorta(n.da);
+  // Documenti appeso (18/11/2026): la sonda ha visto che la cartella non si legge
+  if (n.permesso === true)
+    return `Su ${m} un permesso di macOS aspetta una risposta sullo schermo${da ? ` dalle ${da}` : ""}: Documenti non si legge e le sessioni non partono. Rispondi lì, o riavvia ${m}.`;
   const volte = Number.isInteger(n.quante) && n.quante > 0 ? `${n.quante} volte` : "più volte";
   return `Su ${m} le sessioni non partono${da ? ` dalle ${da}` : ""}: Claude esce prima di iniziare (${volte}). Spesso macOS aspetta un permesso sullo schermo di ${m}: rispondi lì, o riavvia ${m}.`;
 }
