@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco del registro eventi di Volta (arturo/mods/arturo/volta_registro.py, #5549, 14/11/2026).
 
-  python3 volta/test-volta-registro.py              i casi RG01-RG09
+  python3 volta/test-volta-registro.py              i casi RG01-RG10
   python3 volta/test-volta-registro.py --avvelena   ogni veleno rompe una copia del mod: il suo caso deve uscire rosso
 
 RG01 scrivi tiene solo i campi ammessi: niente prompt, errore alla prima riga e tagliato, id ripulito,
@@ -19,6 +19,9 @@ RG07 la sonda registra le chiamate a hc: verbo, programma e macchina, il codice 
      del tetto; un comando che non è hc non si registra.
 RG09 claude_remoto (#5758): il tentativo che non parte (spawn_failed) e ha un ripiego dopo va nel registro
      come "ripiego", e il riassunto non lo conta fra gli errori; l'ultimo tentativo che non parte resta un errore.
+RG10 livello (step 7, 18/11/2026): una riga senza livello lo prende dall'esito (ok info, ripiego avviso, il resto
+     errore), un livello dato e ammesso resta, uno sconosciuto si rifà dall'esito; riassunto --livello avviso
+     tiene avvisi ed errori, anche delle righe di prima senza il campo; un livello sconosciuto esce 2.
 """
 from __future__ import annotations
 
@@ -314,18 +317,43 @@ def rg08(mod: Path, tmp: Path) -> str | None:
     return None
 
 
-CASI = {"RG08": rg08, "RG01": rg01, "RG02": rg02, "RG03": rg03, "RG04": rg04, "RG05": rg05, "RG06": rg06, "RG07": rg07, "RG09": rg09}
+def rg10(mod: Path, tmp: Path) -> str | None:
+    reg = tmp / "reg"
+    rc, out = cli(mod, reg, "scrivi", stdin="\n".join(json.dumps(x) for x in (
+        {"evento": "giro", "esito": "ok"}, {"evento": "giro"}, {"evento": "exec", "esito": "ripiego"},
+        {"evento": "giro", "esito": "tetto", "errore": "scaduto"}, {"evento": "giro", "esito": "ok", "livello": "debug"},
+        {"evento": "giro", "esito": "ok", "livello": "grave"})))
+    if rc != 0:
+        return f"scrivi: rc {rc}, {out[:120]}"
+    lv = [x.get("livello") for x in righe(reg)]
+    if lv != ["info", "info", "avviso", "errore", "debug", "info"]:
+        return f"livelli scritti male: {lv}"
+    # una riga di prima del 18/11, senza il campo
+    f = next(reg.glob("eventi-*.jsonl"))
+    with open(f, "a", encoding="utf-8") as fh:
+        fh.write(json.dumps({"ora": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "evento": "vecchio", "esito": "eccezione"}) + "\n")
+    rc, out = cli(mod, reg, "riassunto", "--json", "--livello", "avviso")
+    d = json.loads(out) if rc == 0 else {}
+    if d.get("righe") != 3 or sorted(v["evento"] for v in d.get("voci", [])) != ["exec", "giro", "vecchio"]:
+        return f"--livello avviso deve tenere tre righe (ripiego, tetto, la vecchia): rc {rc}, {out[:200]}"
+    rc, out = cli(mod, reg, "riassunto", "--livello", "grave")
+    if rc != 2:
+        return f"un livello sconosciuto deve uscire 2: rc {rc}"
+    return None
+
+
+CASI = {"RG08": rg08, "RG01": rg01, "RG02": rg02, "RG03": rg03, "RG04": rg04, "RG05": rg05, "RG06": rg06, "RG07": rg07, "RG09": rg09, "RG10": rg10}
 
 R = MOD + "/volta_registro.py"
 VELENI = [
     ("RG01", R, "        if v is None or isinstance(v, (dict, list)):\n", "        if False:\n"),
     ("RG01", R, "    for k, n in CAMPI.items():", "    for k, n in {**CAMPI, **{x: 999 for x in d}}.items():"),
-    ("RG01", R, '"servizio": 20,\n         "terminale": 40, "progetto": 40}', '"servizio": 20}'),
+    ("RG01", R, '"servizio": 20,\n         "terminale": 40, "progetto": 40, "livello": 8}', '"servizio": 20,\n         "livello": 8}'),
     ("RG01", R, '            v = (v.strip().splitlines() or [""])[0]', "            pass"),
     ("RG02", R, '        r["ora"] = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(quando / 1000))', "        pass"),
     ("RG03", R, "        if not f.exists():\n            togli_vecchi(c, adesso)", "        if False:\n            togli_vecchi(c, adesso)"),
     ("RG04", R, "    return s[min(len(s) - 1, max(0, math.ceil(q * len(s)) - 1))] if s else 0", "    return s[min(len(s) - 1, int(q * len(s)))] if s else 0"),
-    ("RG04", R, "            if t >= dal:\n", "            if True:\n"),
+    ("RG04", R, "            if t >= dal and livello(d) >= soglia:\n", "            if livello(d) >= soglia:\n"),
     ("RG05", R, "    except (OSError, ValueError, TypeError):\n        return 0", "    except ValueError:\n        return 0"),
     ("RG06", MOD + "/dati.js", "    if (n + l > tetto) { lotti.push(lotto); lotto = []; n = 2; }\n", ""),
     ("RG06", MOD + "/dati.js", "    if (l + 2 > tetto) continue;", "    if (false) continue;"),
@@ -337,6 +365,11 @@ VELENI = [
     ("RG09", MOD + "/volta_sonda.py", "prova=n < len(progs) - 1, entrata=entrata)", "prova=True, entrata=entrata)"),
     ("RG09", MOD + "/volta_sonda.py", '"ok" if r.returncode == 0 else "ripiego" if ripiego else', '"ok" if r.returncode == 0 else'),
     ("RG09", R, '        if r.get("esito") not in (None, "ok", "ripiego"):', '        if r.get("esito") not in (None, "ok"):'),
+    ("RG10", R, '    if r.get("livello") not in LIVELLI:\n        esito', '    if "livello" not in r:\n        esito'),
+    ("RG10", R, '        r["livello"] = "info" if esito in (None, "ok") else "avviso" if esito == "ripiego" else "errore"',
+     '        r["livello"] = "info" if esito in (None, "ok") else "errore"'),
+    ("RG10", R, '        v = "info" if e in (None, "ok") else "avviso" if e == "ripiego" else "errore"', '        v = "info"'),
+    ("RG10", R, '            if minimo not in LIVELLI:\n                print', '            if False:\n                print'),
 ]
 
 

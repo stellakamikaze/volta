@@ -1,6 +1,7 @@
 // Windows: a window app, but tests inherit Cargo's console for their child processes.
 #![cfg_attr(all(windows, not(test)), windows_subsystem = "windows")]
 
+mod applog;
 mod badge;
 mod bench;
 mod commands;
@@ -142,12 +143,27 @@ fn main() {
 
     #[cfg(target_os = "macos")]
     core_bin::fill_path();
+    // Volta: every line also goes to volta.log in the system's log folder, with rotation (applog.rs).
+    let log_file = applog::dir(std::env::var_os("HERDR_APP_HOME").map(|_| mods::app_dir())).map(applog::init);
     tracing_subscriber::fmt()
         .with_env_filter(
             tracing_subscriber::EnvFilter::try_from_env("HERDR_APP_LOG")
                 .unwrap_or_else(|_| "warn,herdr_app=info,gpui_shell=info".into()),
         )
+        .with_ansi(false)
+        .with_writer(|| applog::Writer)
         .init();
+    match log_file {
+        Some(Ok(path)) => tracing::info!("Volta {} ({}) starts, log in {}", env!("VOLTA_VERSIONE"), std::env::consts::OS, path.display()),
+        Some(Err(e)) => tracing::warn!("Volta {}: no log file ({e}), stderr only", env!("VOLTA_VERSIONE")),
+        None => tracing::warn!("Volta {}: no log folder, stderr only", env!("VOLTA_VERSIONE")),
+    }
+    // A panic reaches the log before the default hook prints it and the app goes down.
+    let previous = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        tracing::error!("panic: {info}");
+        previous(info);
+    }));
 
     update::leave_install_folder();
     if update::apply_on_startup() {

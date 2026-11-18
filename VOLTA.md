@@ -318,6 +318,25 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
 - Gli accenti composti con un tasto tenuto e la dettatura.
 - L'unione di un doppione vero e la nascita di una sessione Claude vera: la prova lavora solo sulla casa finta.
 
+## Log e diagnosi (18/11/2026, step 7 della revisione)
+
+- L'app scrive ogni riga di `tracing` anche in `volta.log` (`src/applog.rs`): `~/Library/Logs/Volta/` sul
+  Mac, `%LOCALAPPDATA%\Volta\Logs\` su Windows, `<HERDR_APP_HOME>/logs` per una casa di prova,
+  `VOLTA_LOG_DIR` sopra tutte. Oltre 2 MB passa a `volta.1.log`, fino a `volta.4.log`. Ore in UTC. Il livello
+  si sceglie con `HERDR_APP_LOG` (di serie `warn,herdr_app=info,gpui_shell=info`); un panic entra nel log.
+- I log dei LaunchAgent (`volta-mod.log`, `volta-sync.log`, `volta-canale.log` in `~/Library/Logs`) si
+  ruotano a ogni `volta_mod.py controlla`: oltre 1 MB la copia va in `<nome>.1.log`, fino a `.3`, e il file
+  si svuota sul posto, perché launchd lo tiene aperto in coda.
+- Ogni riga del registro (`volta_registro.py`) porta `livello`: debug, info, avviso, errore. Senza, viene
+  dall'esito (ok è info, ripiego è avviso, il resto è errore). `riassunto --livello avviso` tiene avvisi ed
+  errori, anche sulle altre macchine con `--tutte`.
+- `volta diagnosi` (o `python3 ~/.config/herdr-app/volta_mod.py diagnosi [--uscita DIR]`) scrive sulla
+  Scrivania `volta-diagnosi-<data>.zip`: versioni di app, mod, core e claude, gli stati dei controlli, tre
+  giorni di registro con gli errori a parte, la coda dei log. Non entrano sessioni, titoli, progetti né
+  valori delle impostazioni; la casa diventa `~`, i segreti `<segreto>`, le email `<email>`. Il comando
+  `volta` lo scrive `volta_mod.py` in `~/.local/bin` (Mac e Linux): i sottocomandi di `volta_mod.py` vanno
+  a lui, il resto a `herdr-app`. Su Windows si lancia `volta_mod.py` con Python.
+
 ## Build e aggiornamenti (Mac mini, `amaltea`)
 
 - `volta/volta-sync.sh`: se Herdr ha un tag nuovo, rebase del ramo `volta`, build con

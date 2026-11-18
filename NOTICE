@@ -14,6 +14,7 @@ upstream release tag:
     signature across updates;
   - mods can ask the window where the elements with an id are drawn
     (window.track_elements, window.elements), for the notes veil;
+  - the app's log also goes to a rotated volta.log in the system's log folder (src/applog.rs);
   - this NOTICE and VOLTA.md.
 
 The command line (herdr-app), herdr-core, ~/.config/herdr-app, mods and
