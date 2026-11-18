@@ -11,7 +11,8 @@
 # 2 = conflitto di rebase (la versione pubblicata resta quella di prima), 1 = errore.
 # Conflitto risolto a mano: si pubblica su GitHub il ramo volta-<tag>-da-<commit>, cioè le patch di
 # Volta già portate su <tag> a partire da <commit> di volta. Alla corsa dopo lo script prende quel ramo
-# e ci riapplica sopra i commit arrivati su volta dopo <commit> (17/11/2026, tag v0.1.16).
+# (il più vicino alla punta, se sono più d'uno) e ci riapplica sopra con cherry-pick i commit arrivati
+# su volta dopo <commit>, merge compresi (17/11/2026, tag v0.1.16; merge dal 18/11).
 # Variabili: VOLTA_REPO, VOLTA_CANALE (cartella servita), VOLTA_RELEASES_URL (indirizzo del canale),
 # VOLTA_MODS (clone del ramo herdr di Arturo coi mod), VOLTA_FIRMA (locale|adhoc), ZIG.
 set -euo pipefail
@@ -67,12 +68,15 @@ fi
 prima=$(git rev-parse volta)
 git checkout -q -B volta-nuova volta
 # Un ramo volta-<tag>-da-<commit> vale solo se <commit> sta nella storia di volta e il ramo parte dal tag.
+# Con più rami validi vince quello con meno commit di volta da riapplicare, cioè il più vicino alla punta.
 risolto=""
 if [[ $base != "$nuovo" ]]; then
+  meno=""
   for ramo in $(git for-each-ref --format='%(refname:short)' "refs/remotes/origin/volta-$nuovo-da-*"); do
     da=${ramo##*-da-}
     if git merge-base --is-ancestor "$da" volta 2>/dev/null && git merge-base --is-ancestor "$nuovo" "$ramo"; then
-      risolto=$ramo
+      quanti=$(git rev-list --count "$da..volta")
+      if [[ -z $meno ]] || (( quanti < meno )); then risolto=$ramo; meno=$quanti; fi
     else
       say "ramo $ramo ignorato: non parte da $nuovo o da un commit di volta"
     fi
@@ -81,12 +85,44 @@ fi
 if [[ -n $risolto ]]; then
   da=${risolto##*-da-}
   say "uso il ramo risolto $risolto, più $(git rev-list --count "$da..volta") commit di volta arrivati dopo"
-  if ! git rebase -q --onto "$risolto" "$da" volta-nuova; then
-    git rebase --abort || true
+  # Niente rebase: un rebase linearizza, butta i merge e riapplica i commit di un ramo laterale nato
+  # prima di <da> sul contenuto di <da>, e va in conflitto anche con file identici (18/11/2026, merge
+  # cedef4c, aa07e7d su volta_sonda.py). Si prendono solo i commit che discendono da <da>; di un merge
+  # si prende il diff verso il genitore che discende da <da>, che porta dentro il ramo laterale con la
+  # sua risoluzione già fatta.
+  git checkout -q -B volta-nuova "$risolto"
+  riapplicati=0
+  for c in $(git rev-list --reverse --topo-order --ancestry-path "$da..volta"); do
+    genitori=($(git rev-list --parents -n 1 "$c")); genitori=("${genitori[@]:1}")
+    opz=()
+    if (( ${#genitori[@]} > 1 )); then
+      for i in "${!genitori[@]}"; do
+        if git merge-base --is-ancestor "$da" "${genitori[$i]}"; then opz=(-m $((i + 1))); break; fi
+      done
+    fi
+    if ! git -c core.editor=true cherry-pick --empty=drop ${opz[@]+"${opz[@]}"} "$c" >/dev/null; then
+      git cherry-pick --abort || true
+      git checkout -q volta
+      git branch -D volta-nuova >/dev/null
+      segno="$canale/.conflitto-risolto-$da"
+      if [[ ! -e $segno ]]; then
+        mkdir -p "$canale" && touch "$segno"
+        python3 "$HOME/.claude/pm/tasks/tasks.py" add volta med \
+          "Rifare il ramo risolto di Volta su $nuovo: il commit ${c:0:7} non si applica (poi ramo volta-$nuovo-da-<commit>)" >/dev/null 2>&1 \
+          || say "task non creato: NocoDB non risponde da qui"
+      fi
+      fine "CONFLITTO: il commit ${c:0:7} di volta non si applica su $risolto; resta pubblicata ${pubblicata:-nessuna}" 2
+    fi
+    riapplicati=$((riapplicati + 1))
+  done
+  # I file di Volta (arturo/, volta/) non esistono in Herdr: dopo la riapplicazione devono essere
+  # uguali a quelli di volta. Se differiscono, la riapplicazione ha perso o cambiato qualcosa.
+  if ! git diff --quiet volta volta-nuova -- arturo volta; then
     git checkout -q volta
     git branch -D volta-nuova >/dev/null
-    fine "CONFLITTO: i commit nuovi di volta non si applicano su $risolto; resta pubblicata ${pubblicata:-nessuna}" 2
+    fine "ERRORE: dopo la riapplicazione su $risolto i file di Volta (arturo/, volta/) differiscono da volta" 1
   fi
+  say "riapplicati $riapplicati commit su $risolto"
 elif [[ $base != "$nuovo" ]]; then
   if ! git rebase -q --onto "$nuovo" "$base" volta-nuova; then
     git rebase --abort || true

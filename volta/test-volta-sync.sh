@@ -12,6 +12,10 @@
 # VS04 --solo-build: exit 0, niente push né pubblicazione
 # VS06 ramo volta-v0.3.0-da-<commit> con un commit che non sta in volta: ignorato, CONFLITTO
 # VS05 ramo risolto valido: volta diventa il ramo risolto più i commit arrivati dopo, pubblicata 0.3.0
+# VS07 dopo <da> un merge di un ramo laterale nato prima di <da>: la risoluzione del merge arriva, 0.4.0
+# VS08 due rami risolti validi: vince quello dalla punta di volta, pubblicata 0.5.0
+#
+#   VECCHIO_SCRIPT=<file> test-volta-sync.sh  gli stessi casi su un'altra versione dello script
 set -uo pipefail
 
 qui=$(cd "$(dirname "$0")" && pwd)
@@ -23,8 +27,10 @@ if [[ ${1:-} == --avvelena ]]; then
   script="${VELENO_DIR:-$t}/veleno-volta-sync.sh"
 fi
 
+[[ -n ${VECCHIO_SCRIPT:-} ]] && script=$VECCHIO_SCRIPT
+
 rossi=0
-CASI=(VS01 VS02 VS03 VS04 VS05 VS06)
+CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08)
 ok() { echo "$1 VERDE"; }
 ko() { echo "$1 ROSSO: $2"; rossi=$((rossi + 1)); }
 g() { git -c user.name=banco -c user.email=banco@example.invalid "$@"; }
@@ -157,6 +163,71 @@ elif [[ $(git -C "$t/origin.git" show volta:dopo.txt 2>/dev/null) != "arrivato d
 elif ! grep -q '"version": "'"$app"'"' "$t/canale/app/latest.json" 2>/dev/null; then ko VS05 "latest.json non dice $app"
 elif [[ -n $(ls "$TMPDIR") ]]; then ko VS05 "copia dello script rimasta in TMPDIR: $(ls "$TMPDIR")"
 else ok VS05; fi
+
+# VS07: la forma della corsa del 18/11/2026. Un ramo laterale nato prima di <da> cambia la stessa riga
+# che volta cambia in <da>; un merge con la risoluzione lo riporta in volta dopo <da>. Un rebase
+# riapplica il commit laterale sul contenuto di <da> e va in conflitto: la riapplicazione no.
+cd "$t/up"
+g checkout -q -b quattro tre
+sed -i '' 's/0.3.0/0.4.0/' Cargo.toml && echo "nome = Herdr 4" > nome.txt && printf '## [0.4.0]\nquarta\n' >> CHANGELOG.md
+g commit -qam "0.4.0" && g tag v0.4.0
+cd "$t/mano"
+g fetch -q origin && g fetch -q "$t/up" --tags
+g checkout -q -B lavoro origin/volta
+printf 'uno\ndue\ntre\n' > f.txt && g add f.txt && g commit -qm "volta: f"
+a=$(git rev-parse HEAD)
+sed -i '' 's/^uno$/UNO/' f.txt && g commit -qam "volta: UNO"
+da7=$(git rev-parse HEAD)
+g push -q origin lavoro:volta
+g checkout -q -b laterale "$a"
+sed -i '' 's/^uno$/uno bis/' f.txt && g commit -qam "laterale: uno bis"
+g merge -q "$da7" >/dev/null 2>&1
+printf 'UNO bis\ndue\ntre\n' > f.txt && g add f.txt && g commit -qm "Merge volta into laterale" --no-edit
+g push -q origin laterale:volta
+g checkout -q -b risolto4 v0.4.0
+echo "nome = Volta Celeste" > nome.txt && g checkout "$da7" -- dopo.txt f.txt && g add -A && g commit -qm "volta: nome, dopo, f"
+g push -q origin "risolto4:refs/heads/volta-v0.4.0-da-$da7"
+cd "$t"
+corri
+rc=$(cat "$t/rc")
+if [[ $rc != 0 ]]; then ko VS07 "exit $rc, atteso 0: $(tail -1 "$t/out")"
+elif [[ $(git -C "$t/origin.git" show volta:f.txt 2>/dev/null) != $'UNO bis\ndue\ntre' ]]; then ko VS07 "f.txt non porta la risoluzione del merge"
+elif ! git -C "$t/origin.git" merge-base --is-ancestor "$(git -C "$t/mano" rev-parse risolto4)" volta; then ko VS07 "origin/volta non parte dal ramo risolto"
+elif ! grep -q '"version": "0.4.0\.' "$t/canale/app/latest.json" 2>/dev/null; then ko VS07 "latest.json non dice 0.4.0"
+else ok VS07; fi
+
+# VS08: due rami risolti validi su v0.5.0, uno da volta~1 e uno dalla punta: vince quello dalla punta.
+# La punta si rifà finché il suo hash comincia per 0, così in ordine alfabetico il ramo dalla punta
+# viene per primo: lo script vecchio, che teneva l'ultimo della lista, sceglie l'altro e il caso è rosso.
+cd "$t/up"
+g checkout -q -b cinque quattro
+sed -i '' 's/0.4.0/0.5.0/' Cargo.toml && echo "nome = Herdr 5" > nome.txt && printf '## [0.5.0]\nquinta\n' >> CHANGELOG.md
+g commit -qam "0.5.0" && g tag v0.5.0
+cd "$t/mano"
+g fetch -q origin && g fetch -q "$t/up" --tags
+g checkout -q -B lavoro origin/volta
+vecchio=$(git rev-parse HEAD)
+echo 0 > punta.txt && g add punta.txt && g commit -qm "volta: punta"
+i=0
+until [[ $(git rev-parse HEAD) == 0* && $vecchio != 0* ]] || (( i > 400 )); do
+  i=$((i + 1)); echo "$i" > punta.txt && g add punta.txt && g commit -q --amend -m "volta: punta $i"
+done
+punta=$(git rev-parse HEAD)
+g push -q origin lavoro:volta
+g checkout -q -b risolto5v v0.5.0
+echo "nome = Volta Celeste" > nome.txt && g checkout "$vecchio" -- dopo.txt f.txt && g add -A && g commit -qm "volta: da volta~1"
+g push -q origin "risolto5v:refs/heads/volta-v0.5.0-da-$vecchio"
+g checkout -q -b risolto5p risolto5v
+g checkout "$punta" -- punta.txt && g add -A && g commit -qm "volta: dalla punta"
+g push -q origin "risolto5p:refs/heads/volta-v0.5.0-da-$punta"
+cd "$t"
+corri
+rc=$(cat "$t/rc")
+if [[ $punta != 0* ]]; then ko VS08 "banco: la punta non comincia per 0 dopo $i tentativi"
+elif [[ $rc != 0 ]]; then ko VS08 "exit $rc, atteso 0: $(tail -1 "$t/out")"
+elif ! grep -q "uso il ramo risolto origin/volta-v0.5.0-da-$punta, più 0 commit" "$t/out"; then ko VS08 "non ha scelto il ramo dalla punta: $(grep 'uso il ramo' "$t/out")"
+elif [[ $(git -C "$t/origin.git" rev-parse volta) != "$(git -C "$t/mano" rev-parse risolto5p)" ]]; then ko VS08 "origin/volta non è il ramo dalla punta"
+else ok VS08; fi
 
 echo "BANCO VOLTA-SYNC: $(( ${#CASI[@]} - rossi ))/${#CASI[@]} verdi"
 [[ $rossi == 0 ]]
