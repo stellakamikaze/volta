@@ -5,7 +5,8 @@ un'altra macchina passano da herdr-core (`hc exec --on <macchina>`), che gira ne
 grafica e conosce già ssh, chiavi e Windows. Niente nomi di macchine scritti qui: Volta è un'app da
 distribuire (#5172, 10/11/2026).
 
-  python3 volta_sonda.py volta [--scrivi FILE]   l'elenco, nel formato di ~/.cache/volta/sessioni.json
+  python3 volta_sonda.py volta [--fresca] [--scrivi FILE]   l'elenco, nel formato di ~/.cache/volta/sessioni.json;
+      --fresca (un gesto) non accetta le letture già fatte sulle altre macchine (LETTURA_S, #5583)
   python3 volta_sonda.py nasci MACCHINA [--progetto SLUG] [-- PROMPT]
       una sessione nuova in background (claude --bg) su MACCHINA ("qui" per questa), nella base dei
       progetti di quella macchina, dopo aver acceso il servizio di Claude. Stampa {id, sessionId, attach,
@@ -226,6 +227,56 @@ cl = trova_claude()
 if not os.path.exists(cl):
     print(json.dumps({"claude": None, "sessioni": []})); raise SystemExit
 radice = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+# La lettura condivisa (step 6 del piano di revisione, #5583, 18/11/2026): con tre Volta aperte ogni macchina
+# era letta tre volte a giro, e tre sonde insieme riscrivevano volta-lavori, titolo e volta-letture.json.
+# Ora una lettura sola per volta, sotto il blocco (una cartella: os.mkdir è atomico anche su Windows), e
+# l'esito resta in volta-lettura.json. Chi lo chiama mette davanti C, l'età in secondi che accetta: il giro
+# di un'altra Volta accetta l'esito di un'altra lettura di meno di C secondi, e così la sonda non rilegge.
+# Senza C (la lettura di questa macchina, un gesto) si legge sempre; se un'altra lettura è in corso la si
+# aspetta, poi si legge. Un blocco più vecchio di BLOCCO_MAX è di una sonda morta e si toglie.
+import atexit
+BLOCCO_MAX = 50
+flet = os.path.join(radice, "cache", "volta-lettura.json")
+fblocco = flet + ".blocco"
+eta = globals().get("C") or 0
+def condivisa():
+    try:
+        with open(flet, encoding="utf-8") as fh:
+            c = json.load(fh)
+        return c["uscita"] if isinstance(c["uscita"], dict) and 0 <= time.time() - c["inizio"] <= eta else None
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+def dalla_condivisa():
+    u = condivisa() if eta else None
+    if u:
+        print(json.dumps(dict(u, condivisa=True))); raise SystemExit
+def libera():
+    try:
+        os.rmdir(fblocco)
+    except OSError:
+        pass
+preso = False
+while not preso:
+    try:
+        os.makedirs(os.path.dirname(flet), exist_ok=True)
+        os.mkdir(fblocco)
+        preso = True
+        atexit.register(libera)
+        dalla_condivisa()  # una lettura giovane, anche scritta mentre si aspettava il blocco
+    except FileExistsError:
+        try:
+            if time.time() - os.path.getmtime(fblocco) > BLOCCO_MAX:
+                os.rmdir(fblocco)
+                continue
+        except OSError:
+            continue
+        if time.time() > scade - 3:
+            break  # il blocco non si libera in tempo: si legge senza
+        time.sleep(0.1)
+        dalla_condivisa()
+    except OSError:
+        break  # una cartella che non si scrive: si legge senza blocco e senza esito condiviso
+inizio = time.time()
 # Senza --all claude agents nasconde le sessioni in background fermate (stopped) e quelle in errore
 # (failed): Volta non le mostrerebbe, e Riavvia non comparirebbe mai (#5203). Delle chiuse tiene quelle
 # nate negli ultimi CHIUSE_GIORNI giorni; un Claude senza --all dà l'elenco di prima.
@@ -604,6 +655,9 @@ uscita = {"claude": cl, "sessioni": sessioni}
 rotta = nascite()
 if rotta:
     uscita["nascita"] = rotta
+if preso:  # l'esito per le altre Volta, poi via il blocco
+    scrivi(flet, {"inizio": inizio, "uscita": uscita})
+    libera()
 print(json.dumps(uscita))
 '''
 SONDA = SONDA.replace("#TERMINALE#", TERMINALE.strip())
@@ -1406,17 +1460,27 @@ def ultima_riga(out, err, rc):
     return errore_hc(testo.splitlines()[-1]) if testo else "rc %d" % rc
 
 
-def sonda_remota(nome, entro=None):
+# L'età in secondi di una lettura che il giro di un'altra Volta accetta (step 6, #5583): la Volta della macchina
+# la rifà ogni 10 s (OGNI di volta.js), e con 12 s le altre la trovano quasi sempre fatta.
+LETTURA_S = 12
+
+
+def sonda_remota(nome, entro=None, fresca=False):
     """La sonda su un'altra macchina, con remoto(). Python e l'elenco nudo di claude agents dividono lo
-    stesso tetto (`entro`), che vale anche per hc exec e per claude agents dentro la sonda."""
+    stesso tetto (`entro`), che vale anche per hc exec e per claude agents dentro la sonda. Senza `fresca`
+    la macchina può rispondere con una lettura di meno di LETTURA_S secondi (C nella SONDA); un gesto
+    vuole una lettura nuova."""
     if entro is None:
         entro = time.monotonic() + resta(None)
-    # compressa: con terminale_di la sonda in base64 supererebbe gli 8191 caratteri di una riga di cmd.exe
+    # La sonda viaggia su stdin (hc exec -i, come le note e Sposta), compressa; nella riga resta l'avvio. Nella
+    # riga la sonda era arrivata a 7940 caratteri dei 8191 di cmd.exe, e la lettura condivisa la portava a
+    # 8316 (step 6, 18/11/2026): neanche lzma la teneva sotto 8000.
     compressa = base64.b64encode(zlib.compress(senza_commenti(SONDA_REMOTA).encode(), 9)).decode()
-    sonda = lambda t: ("T=%d;import base64,zlib;exec(zlib.decompress(base64.b64decode('%s')))"  # noqa: E731
-                       % (max(2, t - 3), compressa))
+    eta = 0 if fresca else LETTURA_S
+    sonda = lambda t: ("T=%d;C=%d;import sys,base64,zlib;exec(zlib.decompress(base64.b64decode(sys.stdin.read())))"  # noqa: E731
+                       % (max(2, t - 3), eta))
     try:
-        rc, out, err, py = remoto(nome, sonda, entro=entro, attesa=ATTESA_LETTURA)
+        rc, out, err, py = remoto(nome, sonda, entro=entro, attesa=ATTESA_LETTURA, entrata=compressa)
         if py:
             if rc != 0:
                 raise RuntimeError(ultima_riga(out, err, rc))
@@ -1468,13 +1532,14 @@ def argv_attach(voce, corto):
     return [ssh_bin(), "-t", voce["target"], voce["claude"], "attach", corto]
 
 
-def raccogli(viste=None, prima=None, entro=None):
+def raccogli(viste=None, prima=None, entro=None, fresca=False):
     """Le voci per macchina, interrogate in parallelo: questa per prima, poi quelle di Herdr.
     `viste`: gli host in cui Volta ha già visto Claude (dal documento di prima). Una macchina che non
     risponde e dove Claude non si è mai visto resta fuori: può essere un server senza Claude.
     `prima`: le macchine del documento di prima. Se Herdr non dice le macchine restano quelle,
     irraggiungibili, con le righe dell'ultima lettura: prima sparivano tutte, sessioni comprese.
-    `entro`: la scadenza della lettura (time.monotonic), la stessa per Herdr e per ogni macchina."""
+    `entro`: la scadenza della lettura (time.monotonic), la stessa per Herdr e per ogni macchina.
+    `fresca`: un giro chiesto da un gesto, che non accetta le letture già fatte sulle altre macchine."""
     if entro is None:
         entro = time.monotonic() + attesa_lettura() - MARGINE_LETTURA
     qui = {"macchina": nome_qui(), "host": "qui", "questa": True, "target": None}
@@ -1504,11 +1569,13 @@ def raccogli(viste=None, prima=None, entro=None):
                 ricorda(v["host"], piena=time.time())
         with registro.Durata("lettura", macchina="qui" if v["questa"] else v["host"]) as dura:
             try:
-                d = sonda_locale(entro) if v["questa"] else sonda_remota(v["host"], fine)
+                d = sonda_locale(entro) if v["questa"] else sonda_remota(v["host"], fine, fresca)
             except Exception as e:  # spenta, in stop, rete giù: lo si dice e si va avanti
                 v["irraggiungibile"] = str(e)[:200]
                 dura.esito, dura.errore = "irraggiungibile", v["irraggiungibile"]
                 return v
+            # nel registro: la macchina ha dato una lettura già fatta (condivisa) o l'ha rifatta (nuova)
+            dura.campi["come"] = "condivisa" if d.get("condivisa") is True else "nuova"
         v["claude"] = d.get("claude")
         v["sessioni"] = d.get("sessioni") or []
         if isinstance(d.get("nascita"), dict):
@@ -2493,7 +2560,7 @@ def main(argv):
         precedente = None
     entro = time.monotonic() + attesa_lettura() - MARGINE_LETTURA
     with registro.Durata("giro") as dura:
-        dati = documento(raccogli(gia_viste(precedente), (precedente or {}).get("macchine"), entro), precedente)
+        dati = documento(raccogli(gia_viste(precedente), (precedente or {}).get("macchine"), entro, "--fresca" in argv), precedente)
         giu = [m["macchina"] for m in dati["macchine"] if "irraggiungibile" in m]
         if giu:
             dura.esito, dura.errore = "parziale", "non rispondono: " + ", ".join(giu)
