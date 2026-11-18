@@ -123,6 +123,12 @@ VM56 il programma di Volta prima di herdr-app nel PATH (#6233, 20/11/2026): herd
      installata (Volta.app nelle Applicazioni della persona, Programs\\volta-celeste su Windows), poi herdr-app
      nel PATH, poi ~/.local/bin, e `stato` lo dice; con un Herdr nel PATH che boccia il mod, il controllo e
      il riavvio dell'app passano dalla Volta installata e l'altro non viene chiamato
+VM57 i log dei LaunchAgent oltre VOLTA_LOG_MAX passano a <nome>.1.log e si svuotano sul posto (#6029): chi tiene
+     il file aperto in coda scrive nel file vuoto; un log piccolo resta; al più LOG_TENUTI vecchi, il nuovo in .1
+VM58 `diagnosi` scrive lo zip con versioni, stati, registro, errori a parte e coda dei log: un guasto provocato
+     si ritrova, e non entrano segreti, email, la casa, sessioni.json né i valori delle impostazioni
+VM59 il controllo scrive il comando `volta` eseguibile: `volta stato` va a volta_mod.py, `volta status` a
+     herdr-app, e un `volta` che non è suo resta com'è
 """
 from __future__ import annotations
 
@@ -137,7 +143,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -172,7 +178,8 @@ class Banco:
         finto.write_text(HERDR_FINTO, encoding="utf-8")
         self.env = dict(os.environ, HERDR_APP_HOME=str(self.app), VOLTA_CACHE=str(self.cache), VM_LOG=str(self.log),
                         VOLTA_HERDR_APP=json.dumps([sys.executable, str(finto)]), VOLTA_NO_AGENTE="1",
-                        VOLTA_IMMAGINI=str(t / "immagini-fonte"))
+                        VOLTA_IMMAGINI=str(t / "immagini-fonte"), VOLTA_LOGS=str(t / "logs"), VOLTA_BIN=str(t / "bin"),
+                        VOLTA_REGISTRO=str(t / "reg"), VOLTA_LOG_DIR=str(t / "applog"))
         self.env.pop("VOLTA_RINOMINA_NEGATA", None)
         a = self.repo / "arturo"
         (a / "mods/arturo").mkdir(parents=True)
@@ -2432,7 +2439,116 @@ def vm56(b: Banco):
     return None
 
 
-PROVE = {"VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def vm57(b: Banco):
+    logs = b.t / "logs"
+    logs.mkdir()
+    mod, sync = logs / "volta-mod.log", logs / "volta-sync.log"
+    env = {"VOLTA_LOGS": str(logs), "VOLTA_LOG_MAX": "1000"}
+    mod.write_text("a" * 2000, encoding="utf-8")
+    sync.write_text("b" * 100, encoding="utf-8")
+    # launchd tiene il log aperto in coda: dopo la rotazione deve scrivere nel file vuoto, non nel .1
+    tenuto = open(mod, "a", encoding="utf-8")  # noqa: SIM115
+    try:
+        rc, out = b.lancia("log", **env)
+        if rc != 0 or json.loads(out.splitlines()[-1]).get("ruotati") != ["volta-mod.log"]:
+            return f"log: rc {rc}, {out[-200:]}"
+        tenuto.write("dopo\n")
+        tenuto.flush()
+    finally:
+        tenuto.close()
+    if mod.read_text(encoding="utf-8") != "dopo\n":
+        return f"dopo la rotazione chi tiene il file aperto non scrive in testa al file vuoto: {mod.read_bytes()[:40]!r}"
+    if (logs / "volta-mod.1.log").read_text(encoding="utf-8") != "a" * 2000:
+        return "volta-mod.1.log non ha il log di prima"
+    if sync.read_text(encoding="utf-8") != "b" * 100 or (logs / "volta-sync.1.log").exists():
+        return "un log sotto LOG_MAX è stato ruotato"
+    # altre quattro rotazioni: restano al più LOG_TENUTI vecchi, il più nuovo in .1
+    for i in range(4):
+        mod.write_text(str(i) * 1500, encoding="utf-8")
+        rc, out = b.lancia("controlla", **env)
+        if "LOG: volta-mod.log ruotato" not in out:
+            return f"il controllo non ruota i log: {out[-200:]}"
+    if (logs / "volta-mod.4.log").exists() or not (logs / "volta-mod.3.log").exists():
+        return f"vecchi tenuti: {sorted(x.name for x in logs.iterdir())}"
+    if (logs / "volta-mod.1.log").read_text(encoding="utf-8")[:1] != "3":
+        return "volta-mod.1.log non è il log più recente"
+    return None
+
+
+def vm58(b: Banco):
+    """Un guasto provocato si ritrova nell'archivio, senza segreti né la casa della persona."""
+    import zipfile  # noqa: PLC0415
+    reg, applog, logs, uscita = b.t / "reg", b.t / "applog", b.t / "logs", b.t / "uscita"
+    for d in (reg, applog, logs):
+        d.mkdir()
+    casa = str(Path.home())
+    ora = time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    (reg / ("eventi-%s.jsonl" % time.strftime("%Y-%m-%d"))).write_text(
+        json.dumps({"ora": ora, "fonte": "sonda", "evento": "giro", "esito": "ok", "ms": 300}) + "\n"
+        + json.dumps({"ora": ora, "fonte": "sonda", "evento": "exec", "macchina": "m1", "esito": "tetto",
+                      "errore": "hc exec scaduto token=abc123456789", "livello": "errore"}) + "\n", encoding="utf-8")
+    (applog / "volta.log").write_text(
+        "INFO Volta parte\nERROR panic: guasto-provocato at %s/src/x.rs\n" % casa
+        + "WARN Authorization: Bearer abcdefghijk12345 per federico@example.com da /Users/federico/y\n", encoding="utf-8")
+    (logs / "volta-mod.log").write_text("ERRORE: clone https://utente:pw-segreta@github.com/r ghp_ABCDEFGHIJKLMNOP1234\n", encoding="utf-8")
+    b.cache.mkdir(exist_ok=True)
+    (b.cache / "mod-stato.json").write_text('{"esito": "errore", "motivo": "guasto-dello-stato"}', encoding="utf-8")
+    (b.cache / "sessioni.json").write_text('{"titolo": "conversazione-privata"}', encoding="utf-8")
+    (b.app / "settings.json").write_text('{"telemetry": false, "secret_x": "valore-privato"}', encoding="utf-8")
+    env = {"VOLTA_REGISTRO": str(reg), "VOLTA_LOG_DIR": str(applog), "VOLTA_LOGS": str(logs),
+           "VOLTA_HC": json.dumps(["false"]), "VOLTA_CLAUDE": json.dumps(["false"])}
+    rc, out = b.lancia("diagnosi", "--uscita", str(uscita), **env)
+    archivi = list(uscita.glob("volta-diagnosi-*.zip"))
+    if rc != 0 or len(archivi) != 1 or "DIAGNOSI:" not in out:
+        return f"diagnosi: rc {rc}, archivi {archivi}, {out[-200:]}"
+    with zipfile.ZipFile(str(archivi[0])) as z:
+        dentro = {n: z.read(n).decode("utf-8") for n in z.namelist()}
+    tutto = "\n".join(dentro.values())
+    for nome in ("versioni.json", "impostazioni.json", "indice.json", "stati/mod-stato.json", "registro/errori.jsonl",
+                 "log/volta.log", "log/volta-mod.log"):
+        if nome not in dentro:
+            return f"manca {nome} nell'archivio: {sorted(dentro)}"
+    if "tetto" not in dentro["registro/errori.jsonl"] or '"esito":"ok"' in dentro["registro/errori.jsonl"].replace(" ", ""):
+        return f"errori.jsonl deve tenere solo avvisi ed errori: {dentro['registro/errori.jsonl'][:200]}"
+    if "panic: guasto-provocato" not in dentro["log/volta.log"] or "guasto-dello-stato" not in dentro["stati/mod-stato.json"]:
+        return "il guasto provocato non si ritrova nei log o negli stati dell'archivio"
+    for segreto in ("abc123456789", "abcdefghijk12345", "federico@example.com", "pw-segreta", "ghp_ABCDEFGHIJKLMNOP",
+                    "valore-privato", "conversazione-privata", casa, "/Users/federico"):
+        if segreto in tutto:
+            return f"nell'archivio c'è {segreto!r}"
+    if "~/src/x.rs" not in dentro["log/volta.log"] or "/Users/<utente>/y" not in dentro["log/volta.log"]:
+        return f"la casa non diventa ~ o il nome utente non diventa <utente>: {dentro['log/volta.log'][:300]}"
+    return None
+
+
+def vm59(b: Banco):
+    bin_ = b.t / "bin"
+    rc, out = b.lancia("controlla", VOLTA_BIN=str(bin_))
+    f = bin_ / "volta"
+    if not f.is_file() or not os.access(str(f), os.X_OK):
+        return f"il controllo non scrive il comando volta eseguibile: rc {rc}, {out[-200:]}"
+    testo = f.read_text(encoding="utf-8")
+    if str(b.app / "volta_mod.py") not in testo or "# volta:" not in testo:
+        return f"il comando volta non passa a volta_mod.py della casa: {testo}"
+    # volta stato va a volta_mod.py, volta status a herdr-app (finto accanto, nella stessa cartella)
+    shutil.copy2(str(b.script), str(b.app / "volta_mod.py"))
+    (bin_ / "herdr-app").write_text("#!/bin/sh\necho herdr-app \"$@\"\n", encoding="utf-8")
+    (bin_ / "herdr-app").chmod(0o755)
+    r = subprocess.run([str(f), "stato"], capture_output=True, text=True, env=b.env, timeout=60)
+    if r.returncode != 0 or '"modo"' not in r.stdout:
+        return f"volta stato non arriva a volta_mod.py: rc {r.returncode}, {(r.stdout + r.stderr)[-200:]}"
+    r = subprocess.run([str(f), "status", "--json"], capture_output=True, text=True, env=b.env, timeout=60)
+    if r.stdout.strip() != "herdr-app status --json":
+        return f"volta status non arriva a herdr-app: {(r.stdout + r.stderr)[-200:]}"
+    altro = "#!/bin/sh\necho un altro volta\n"
+    f.write_text(altro, encoding="utf-8")
+    b.lancia("controlla", VOLTA_BIN=str(bin_))
+    if f.read_text(encoding="utf-8") != altro:
+        return "il controllo ha scritto sopra un volta che non è suo"
+    return None
+
+
+PROVE = {"VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -2612,6 +2728,20 @@ VELENI = [
     ("VM47", '    if not isinstance(dati, dict) or "telemetry" in dati:', '    if not isinstance(dati, dict):'),
     ("VM47", 'testo = f.read_text(encoding="utf-8") if f.exists() else "{}"', 'testo = f.read_text(encoding="utf-8")'),
     ("VM47", '    except (OSError, ValueError):\n        return False\n    if not isinstance', '    except OSError:\n        return False\n    except ValueError:\n        dati = {}\n    if not isinstance'),
+    ("VM57", '            shutil.copyfile(str(f), str(vecchio_log(f, 1)))', '            os.replace(str(f), str(vecchio_log(f, 1)))'),
+    ("VM57", '            vecchio_log(f, LOG_TENUTI).unlink(missing_ok=True)\n            for n in range(LOG_TENUTI - 1, 0, -1):',
+     '            for n in range(LOG_TENUTI, 0, -1):'),
+    ("VM57", '            if not f.is_file() or f.stat().st_size <= massimo:', '            if not f.is_file():'),
+    ("VM57", '        for nome in ruota_log():\n            print', '        for nome in []:\n            print'),
+    ("VM58", '    for schema, al_posto in SEGRETI:\n        testo = re.sub(schema, al_posto, testo)', '    pass'),
+    ("VM58", '            testo = testo.replace(c, "~")', '            pass'),
+    ("VM58", ', r"\\1<utente>", testo)', ', r"\\1<utente>", "") or testo'),
+    ("VM58", '            if liv in ("avviso", "errore"):', '            if True:'),
+    ("VM58", '        metti("log/" + nome, coda_di(f))', '        pass'),
+    ("VM59", '            if SEGNO_COMANDO not in prima:', '            if False:'),
+    ("VM59", '        tmp.chmod(0o755)', '        pass'),
+    ("VM59", 'exec "$(dirname "$0")/herdr-app" "$@"', 'exit 0'),
+    ("VM59", '        comando_volta()\n        installato', '        installato'),
 ]
 
 
