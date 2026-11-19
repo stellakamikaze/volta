@@ -120,6 +120,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   "attesa appesa". `lascia` spegne un'attesa solo se è ancora la sua: una vecchia tornata tardi non spegne
   la nuova. Uno Sposta appeso libera anche la sessione e la sua voce in coda. La barra dei progetti, le
   note della testata e il controllo del mod hanno lo stesso tetto all'ingresso. Banco VM50.
+- "Non letto" vale "occupato" (19/11/2026, #6110). `TROVA` di `volta_sposta.py` dice "nessuno" solo dopo un
+  elenco di `claude agents` letto davvero; se cade, scade o stampa altro risponde `{errore, nonLetto}`. Sposta
+  tratta quel turno come in corso: non chiude le schede e non lancia `claude stop`. `riprovaSposta` di
+  `sessioni.js` lo riprova ogni minuto, al più `SPOSTA_NON_LETTO_MAX` volte, poi avvisa. Il capo, con l'elenco
+  delle sessioni illeggibile o con questa macchina irraggiungibile, non fa nascere lead e lascia
+  `capo-lead.json` com'è. Banco HZ168.
 
 ## Build e aggiornamenti (Mac mini, `amaltea`)
 
