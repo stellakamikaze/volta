@@ -3912,7 +3912,7 @@ def hz52(repo: Path, casa: Path) -> str | None:
     except RuntimeError as e:
         return f"dati.js non gira: {e}"
     vj = (mod / "volta.js").read_text(encoding="utf-8")
-    for pezzo in ("this.apro[k] = true;", "if (r.errore) this.nonApre(s, r.errore, cx);", "if (v?.errore) this.nonApre(s, v.errore, cx);",
+    for pezzo in ("const mio = (this.apro[k] = Date.now());", "if (r.errore) this.nonApre(s, r.errore, cx);", "if (v?.errore) this.nonApre(s, v.errore, cx);",
                   "this.apri({ ...s, id: portata.id ?? s.id }, portata.attach, true, cx);", '{ testo: "La apro…", colore: "working" }'):
         if pezzo not in vj:
             return f"volta.js senza {pezzo}"
@@ -4243,7 +4243,7 @@ def hz57(repo: Path, casa: Path) -> str | None:
     vc = repo / "shared/volta"
     mod = vc / "mods/arturo"
     vj = (mod / "volta.js").read_text(encoding="utf-8")
-    for pezzo in ("const script = `${appHome()}/volta_mod.py`;", "if (controlloMod || !(await esiste(script))) return;",
+    for pezzo in ("const script = `${appHome()}/volta_mod.py`;", "if ((controlloMod && !appesa(controlloMod, TETTO_MOD)) || !(await esiste(script))) return;",
                   'await exec(py, [script, "controlla"], { timeout: 300000 });', 'setShared("arturo.mod", {',
                   "      controllaMod(this.py);\n      const sc = await script(c);",
                   "cx.timer.every(OGNI_MOD, () => controllaMod(this.py));"):
@@ -7368,7 +7368,7 @@ def hz148(repo: Path, casa: Path) -> str | None:
         return "un congedo che finisce senza claude rm non segna la sessione fra le chiuse: l'elenco la rimostra"
     if "...(c.copiaDi ? [{ host: c.host, id: c.copiaDi }] : [])" not in vj:
         return "a congedo finito l'originale di un congedo passato alla copia torna nell'elenco"
-    if "    this.riapri(s);\n    this.apro[k] = true;" not in vj:
+    if "    this.riapri(s);\n    const mio = (this.apro[k] = Date.now());" not in vj:
         return "una sessione chiusa riaperta col clic o con ⌘K resta fuori dall'elenco"
     # vis(), visGiro() e visLista() (l'elenco disegnato, #5883): tutte e tre col registro delle chiuse
     for pezzo in ("return visibili(this.dati, this.congedi(), this.chiuse());",
@@ -13532,7 +13532,7 @@ VELENI = [
     ('HZ148', 'shared/volta/mods/arturo/sessioni.js', '.filter(([, v]) => ora - (Number(v?.da) || 0) < CHIUSE_TENUTA_MS)', ''),
     ('HZ148', 'shared/volta/mods/arturo/volta.js', '      if (p.fai === "togli") { scrivi(null); this.ricorda(c); continue; }', '      if (p.fai === "togli") { scrivi(null); continue; }'),
     ('HZ148', 'shared/volta/mods/arturo/volta.js', ', ...(c.copiaDi ? [{ host: c.host, id: c.copiaDi }] : [])', ''),
-    ('HZ148', 'shared/volta/mods/arturo/volta.js', '    this.riapri(s);\n    this.apro[k] = true;', '    this.apro[k] = true;'),
+    ('HZ148', 'shared/volta/mods/arturo/volta.js', '    this.riapri(s);\n    const mio = (this.apro[k] = Date.now());', '    const mio = (this.apro[k] = Date.now());'),
     ('HZ148', 'shared/volta/mods/arturo/volta.js', 'visibili(this.dati, this.congedi(), this.chiuse())', 'visibili(this.dati, this.congedi())'),
     ('HZ148', 'shared/volta/mods/arturo/volta.js', 'visibili(this.dati, senzaAnnullo(tutti, ora), this.chiuse())', 'visibili(this.dati, senzaAnnullo(tutti, ora))'),
     ('HZ149', 'shared/volta/mods/arturo/dati.js', '  const remoto = !s.questa && altreMacchine().some((m) => m.host === s.host && !m.giu) ? argvRemoto(argv, ioQui()) : null;', '  const remoto = null;'),
@@ -14191,7 +14191,7 @@ VELENI = [
     ("HZ60", "shared/volta/mods/arturo/volta_sonda.py", '                if riga.startswith("HC_TERMINAL_ID="):', '                if riga.startswith("HC_TERMINALE="):', "windows"),
     ("HZ60", "shared/volta/mods/arturo/volta_sonda.py", "            blocco = numero(parametri + 0x80) if parametri else 0", "            blocco = numero(parametri + 0x70) if parametri else 0", "windows"),
     ("HZ56", "shared/volta/keys.json", '"cmd-o": "arturo.apri",', '"cmd-o":  "arturo.apri",'),
-    ("HZ57", "shared/volta/mods/arturo/volta.js", "  if (controlloMod || !(await esiste(script))) return;", "  if (!(await esiste(script))) return;"),
+    ("HZ57", "shared/volta/mods/arturo/volta.js", "  if ((controlloMod && !appesa(controlloMod, TETTO_MOD)) || !(await esiste(script))) return;", "  if (!(await esiste(script))) return;"),
     ("HZ57", "shared/volta/mods/arturo/volta.js", "    cx.timer.every(OGNI_MOD, () => controllaMod(this.py));", ""),
     ("HZ57", "shared/volta/mods/arturo/sessioni.js", "adesso / 1000 - m.giu_da > 86400", "adesso / 1000 - m.giu_da > 0"),
     ("HZ57", "shared/volta/mods/arturo/sessioni.js", "d.toDateString() === oggi.toDateString() ? \"\" :", "true ? \"\" :"),
