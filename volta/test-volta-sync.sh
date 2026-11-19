@@ -15,6 +15,8 @@
 # VS07 dopo <da> un merge di un ramo laterale nato prima di <da>: la risoluzione del merge arriva, 0.4.0
 # VS08 due rami risolti validi: vince quello dalla punta di volta, pubblicata 0.5.0
 # VS09 la build gira con Documenti negato dalla sandbox: nessun dialogo dei permessi di notte
+# VS10 push rifiutato: volta qui resta com'era, niente pubblicazione; la corsa dopo pubblica
+# VS11 un ramo risolto cancellato su GitHub non si sceglie più (fetch --prune)
 #
 #   VECCHIO_SCRIPT=<file> test-volta-sync.sh  gli stessi casi su un'altra versione dello script
 set -uo pipefail
@@ -31,7 +33,7 @@ fi
 [[ -n ${VECCHIO_SCRIPT:-} ]] && script=$VECCHIO_SCRIPT
 
 rossi=0
-CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08 VS09)
+CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08 VS09 VS10 VS11)
 ok() { echo "$1 VERDE"; }
 ko() { echo "$1 ROSSO: $2"; rossi=$((rossi + 1)); }
 g() { git -c user.name=banco -c user.email=banco@example.invalid "$@"; }
@@ -233,6 +235,50 @@ elif [[ $rc != 0 ]]; then ko VS08 "exit $rc, atteso 0: $(tail -1 "$t/out")"
 elif ! grep -q "uso il ramo risolto origin/volta-v0.5.0-da-$punta, più 0 commit" "$t/out"; then ko VS08 "non ha scelto il ramo dalla punta: $(grep 'uso il ramo' "$t/out")"
 elif [[ $(git -C "$t/origin.git" rev-parse volta) != "$(git -C "$t/mano" rev-parse risolto5p)" ]]; then ko VS08 "origin/volta non è il ramo dalla punta"
 else ok VS08; fi
+
+# VS10: tag nuovo v0.6.0 senza conflitto, ma GitHub rifiuta il push: volta qui resta com'era, il canale
+# pure, e la corsa dopo (push di nuovo accettato) pubblica senza "divergono".
+cd "$t/up"
+g checkout -q -b sei cinque
+sed -i '' 's/0.5.0/0.6.0/' Cargo.toml && printf '## [0.6.0]\nsesta\n' >> CHANGELOG.md
+g commit -qam "0.6.0" && g tag v0.6.0
+cd "$t"
+locale=$(git -C "$t/fork" rev-parse volta)
+printf '#!/bin/sh\nexit 1\n' > "$t/origin.git/hooks/pre-receive" && chmod +x "$t/origin.git/hooks/pre-receive"
+corri
+rc=$(cat "$t/rc")
+if [[ $rc != 1 ]]; then ko VS10 "push rifiutato: exit $rc, atteso 1: $(tail -1 "$t/out")"
+elif [[ $(git -C "$t/fork" rev-parse volta) != "$locale" ]]; then ko VS10 "volta riscritto qui nonostante il push rifiutato"
+elif grep -q '"version": "0.6.0' "$t/canale/app/latest.json" 2>/dev/null; then ko VS10 "pubblicata 0.6.0 senza push"
+else
+  rm -f "$t/origin.git/hooks/pre-receive"
+  corri
+  rc=$(cat "$t/rc")
+  if [[ $rc != 0 ]]; then ko VS10 "corsa dopo il push rifiutato: exit $rc: $(tail -1 "$t/out")"
+  elif ! grep -q '"version": "0.6.0\.' "$t/canale/app/latest.json" 2>/dev/null; then ko VS10 "latest.json non dice 0.6.0"
+  else ok VS10; fi
+fi
+
+# VS11: un ramo risolto cancellato su GitHub non si sceglie più (fetch --prune). Tag v0.7.0 in conflitto,
+# ramo risolto valido spinto e poi cancellato: la corsa finisce in CONFLITTO, non lo pubblica.
+cd "$t/up"
+g checkout -q -b sette sei
+sed -i '' 's/0.6.0/0.7.0/' Cargo.toml && echo "nome = Herdr 7" > nome.txt && printf '## [0.7.0]\nsettima\n' >> CHANGELOG.md
+g commit -qam "0.7.0" && g tag v0.7.0
+cd "$t/mano"
+g fetch -q origin && g fetch -q "$t/up" --tags
+punta7=$(git rev-parse origin/volta)
+g checkout -q -b risolto7 v0.7.0
+g checkout "$punta7" -- . && git checkout v0.7.0 -- Cargo.toml CHANGELOG.md && echo "nome = Volta Celeste" > nome.txt && g add -A && g commit -qm "volta su 0.7.0"
+g push -q origin "risolto7:refs/heads/volta-v0.7.0-da-$punta7"
+cd "$t"
+git -C "$t/fork" fetch -q origin
+git -C "$t/origin.git" branch -D "volta-v0.7.0-da-$punta7" >/dev/null
+corri
+rc=$(cat "$t/rc")
+if [[ $rc != 2 ]]; then ko VS11 "ramo risolto cancellato: exit $rc, atteso 2 (CONFLITTO): $(tail -1 "$t/out")"
+elif grep -q '"version": "0.7.0' "$t/canale/app/latest.json" 2>/dev/null; then ko VS11 "pubblicato il ramo cancellato"
+else ok VS11; fi
 
 echo "BANCO VOLTA-SYNC: $(( ${#CASI[@]} - rossi ))/${#CASI[@]} verdi"
 [[ $rossi == 0 ]]
