@@ -113,6 +113,13 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   di un'altra macchina. Solo fra Mac; la macchina della sessione deve avere BlackHole e ffmpeg.
   La cattura passa da `aresample=async` (`comando_cattura`, 15/11/2026): avfoundation lascia buchi nei
   campioni, il PCM grezzo non porta i tempi, e senza il filtro l'altra macchina suona solo silenzio.
+- Le attese del mod (19/11/2026, #6109): ogni lavoro "in corso" di `volta.js` (note, macchina davanti,
+  microfono, carte UF, chiusura automatica, ripresa, handoff, stacco, allinea, orfani, Sposta, apri, porta,
+  nomi, inizi) salva l'ora di partenza al posto di `true`. A ogni giro dell'elenco `sciogliAppese` spegne
+  quelle accese da due tetti (`TETTI_ATTESE`, con `liberaAppese` di `sessioni.js`) e il registro scrive
+  "attesa appesa". `lascia` spegne un'attesa solo se è ancora la sua: una vecchia tornata tardi non spegne
+  la nuova. Uno Sposta appeso libera anche la sessione e la sua voce in coda. La barra dei progetti, le
+  note della testata e il controllo del mod hanno lo stesso tetto all'ingresso. Banco VM50.
 
 ## Build e aggiornamenti (Mac mini, `amaltea`)
 

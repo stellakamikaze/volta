@@ -2025,3 +2025,33 @@ export function tettoDi(nome) {
 export function entroDi(nome) {
   return ["--entro", String(TETTI.comandi[nome] - TETTI.margine)];
 }
+
+// Le attese del mod (#6109, 19/11/2026). Un lavoro "in corso" (un exec, una lettura, uno Sposta) tiene un
+// campo acceso finché non torna. Se non torna mai (un exec appeso, un cx.sleep cancellato da un ricarico) il
+// campo restava acceso, e quel lavoro non ripartiva più fino al ricarico del mod: è successo il 18/11 al giro
+// della barra (VM48). Ogni attesa vale l'ora di partenza: un campo (`this.x = ora`) o una mappa
+// (`this.x[k] = ora`). liberaAppese spegne quelle accese da due tetti o più e le elenca per il registro.
+// lascia spegne un'attesa solo se è ancora la sua: un'attesa vecchia che torna tardi non spegne la nuova.
+// Un valore che non è un numero (true, un indirizzo) non scade mai.
+export const appesa = (da, tetto, ora = Date.now()) => typeof da === "number" && ora - da >= 2 * tetto;
+
+// `tetti`: { campo: ms } con il tetto di ogni attesa. Torna [{ attesa, chiave?, ms }] delle attese spente.
+export function liberaAppese(o, tetti, ora = Date.now()) {
+  const via = [];
+  for (const [campo, tetto] of Object.entries(tetti)) {
+    const v = o?.[campo];
+    if (v && typeof v === "object") {
+      for (const [k, da] of Object.entries(v)) if (appesa(da, tetto, ora)) { delete v[k]; via.push({ attesa: campo, chiave: k, ms: ora - da }); }
+    } else if (appesa(v, tetto, ora)) {
+      o[campo] = false;
+      via.push({ attesa: campo, ms: ora - v });
+    }
+  }
+  return via;
+}
+
+// Spegne l'attesa `campo` (o la voce `k` della mappa `campo`) se vale ancora `mio`, l'ora con cui è partita.
+export function lascia(o, campo, mio, k = undefined) {
+  if (k === undefined) { if (o[campo] === mio) o[campo] = false; }
+  else if (o[campo]?.[k] === mio) delete o[campo][k];
+}

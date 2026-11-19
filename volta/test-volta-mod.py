@@ -98,6 +98,10 @@ VM36 i tasti di serie che mancano a un keys.json scritto coi soli tasti di Artur
 VM48 un giro della sonda che non torna (18/11/2026, 23:00) si lascia andare dopo due tetti: la barra riparte,
      un giro in corso da 30 s invece si aspetta, e il registro scrive "giro appeso"
 VM49 in sandbox (VOLTA_SANDBOX) la copia di Arturo in Documenti si ferma col motivo, senza entrarci; fuori no
+VM50 ogni attesa del mod ha il tetto del giro appeso (#6109): liberaAppese spegne un campo o una voce di mappa
+     accesi da due tetti, e solo quelli; lascia spegne solo la sua; le note ripartono dopo un exec che non
+     torna, e quello vecchio tornato tardi non spegne il nuovo; uno Sposta appeso libera la sessione e la coda;
+     ogni campo di TETTI_ATTESE parte con l'ora e si spegne con lascia
 """
 from __future__ import annotations
 
@@ -112,7 +116,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -1569,7 +1573,7 @@ const o = new C();
 o.script = "sonda"; o.py = "python3"; o.file = "sessioni.json";
 o.riprendiFerme = () => {};  // la ripresa da sola (#5882) gira dopo la lettura: qui non c'entra
 o.leggi = async () => { throw new Error("veleno di prova"); };
-o.passiCongedo = o.giraCoda = o.sincronizzaNote = o.giraDavanti = () => {};
+o.passiCongedo = o.giraCoda = o.sincronizzaNote = o.giraDavanti = o.sciogliAppese = () => {};
 const corse = [];
 const cx = { spawn: (fn) => { corse.push(Promise.resolve().then(() => fn(cx)).then(() => null, (e) => String(e?.message ?? e))); }, notify() {} };
 o.aggiorna(cx); await Promise.all(corse);
@@ -1628,7 +1632,7 @@ const C = new Function("exec", "registra", "svuotaRegistro", "tettoDi", "entroDi
 const o = new C();
 o.script = "sonda"; o.py = "python3"; o.file = "sessioni.json";
 o.leggi = async () => {};
-o.riprendiFerme = o.passiCongedo = o.giraCoda = o.sincronizzaNote = o.giraDavanti = () => {};
+o.riprendiFerme = o.passiCongedo = o.giraCoda = o.sincronizzaNote = o.giraDavanti = o.sciogliAppese = () => {};
 const corse = [];
 const cx = { spawn: (fn) => { corse.push(Promise.resolve().then(() => fn(cx))); }, notify() {} };
 let ora = 1_000_000;
@@ -1663,6 +1667,108 @@ def vm48(b: Banco):
         return f"un giro in corso da 30 s viene già scavalcato: {avuto}"
     if avuto["chiamate"] != 2 or avuto["inCorso"] or "giro appeso" not in avuto["registrati"]:
         return f"un giro appeso da oltre due tetti ferma la barra per sempre: {avuto}"
+    return None
+
+
+PROVA_ATTESE = r"""
+const [url, note, sciogli, finito] = JSON.parse(process.argv[1]);
+const { liberaAppese, lascia, appesa } = await import(url);
+const esiti = {};
+// l'aiuto da solo: due tetti, campi e mappe, valori che non sono numeri
+const ora = 1_000_000;
+const o = { a: ora - 130000, b: ora - 30000, c: true, m: { x: ora - 200000, y: ora - 1000, z: "indirizzo" }, n: false };
+const via = liberaAppese(o, { a: 60000, b: 60000, c: 60000, m: 60000, n: 60000, manca: 60000 }, ora);
+esiti.via = via.map((v) => [v.attesa, v.chiave ?? null, v.ms]);
+esiti.dopo = [o.a, o.b, o.c, Object.keys(o.m).sort(), o.n];
+esiti.limite = [appesa(ora - 120000, 60000, ora), appesa(ora - 119999, 60000, ora)];
+const l = { f: 5, m: { k: 7 } };
+lascia(l, "f", 4); lascia(l, "m", 6, "k");
+const prima = [l.f, l.m.k];
+lascia(l, "f", 5); lascia(l, "m", 7, "k");
+esiti.lascia = [prima, [l.f, "k" in l.m]];
+// le note: il primo exec non torna finché la prova non lo fa tornare, dopo che il secondo è partito
+let adesso = 5_000_000;
+Date.now = () => adesso;
+const registrati = [];
+let chiamate = 0, sciogliPrimo;
+const exec = () => { chiamate++; return chiamate === 1 ? new Promise((r) => { sciogliPrimo = r; }) : new Promise(() => {}); };
+const C = new Function("exec", "registra", "liberaAppese", "lascia", "TETTI_ATTESE", "entroDi", "tettoDi", "cacheVolta", "NOTE_MS", "chiave",
+  `return class {\n${note}\n${sciogli}\n${finito}\n}`)(exec, (e, c = {}) => registrati.push({ evento: e, ...c }), liberaAppese, lascia,
+  () => ({ noteInCorso: 60000, spostando: 1500000 }), () => [], () => 60000, () => "/tmp", 120000, (s) => s.k);
+const v = new C();
+v.noteScript = "note.py"; v.py = "python3"; v.faccio = {}; v.codaSposta = {}; v.pubblicato = 0;
+v.pubblicaSposto = () => { v.pubblicato++; };
+const cx = { spawn: (fn) => { fn(cx); }, notify() {} };
+v.sincronizzaNote(cx);
+adesso += 130000;
+v.sincronizzaNote(cx);
+esiti.ferme = chiamate;          // 1: l'attesa appesa non è ancora stata sciolta
+v.sciogliAppese();
+v.sincronizzaNote(cx);
+esiti.ripartite = chiamate;      // 2
+const nuova = v.noteInCorso;
+sciogliPrimo({ code: 0 });
+await new Promise((r) => setTimeout(r, 20));
+esiti.nuovaTiene = v.noteInCorso === nuova && nuova !== false;
+esiti.registro = registrati.map((x) => [x.evento, x.attesa]);
+// Sposta: appeso oltre due volte SPOSTA_MAX_MS libera la sessione e la coda; il vecchio tornato tardi non tocca il nuovo
+v.spostando = adesso - 3_100_000; v.faccio = { "m:s1": "sposta", "m:s2": "apri" }; v.codaSposta = { "m:s1": { macchina: "b" }, "m:s3": { macchina: "b" } };
+v.sciogliAppese();
+esiti.sposta = [v.spostando, Object.keys(v.faccio), Object.keys(v.codaSposta), v.pubblicato];
+v.spostando = 42; v.faccio = { "m:s4": "sposta" };
+v.finitoSposta({ k: "m:s4" }, { macchina: "b" }, {}, cx, 41);
+esiti.tardi = [v.spostando, Object.keys(v.faccio)];
+console.log(JSON.stringify(esiti));
+"""
+
+
+def vm50(b: Banco):
+    import re
+    mod = QUI.parent / "arturo" / "mods" / "arturo"
+    volta = (mod / "volta.js").read_text(encoding="utf-8")
+    m = re.search(r"const TETTI_ATTESE = \(\) => \(\{(.*?)\}\);", volta, re.S)
+    if not m:
+        return "volta.js non ha TETTI_ATTESE, i tetti delle attese"
+    campi = re.findall(r"(\w+): ", m.group(1))
+    for c in campi:
+        accesi = len(re.findall(r"\(this\.%s(\[[^\]]+\])? = (Date\.now\(\)|adesso)\)" % c, volta))
+        if not accesi or f'lascia(this, "{c}", ' not in volta and not (c == "spostando" and "if (this.spostando !== mio) return;" in volta):
+            return f"l'attesa {c} non parte con l'ora o non si spegne con lascia: un'attesa che non torna la tiene accesa"
+    if "this.sciogliAppese();\n    if (!this.script) return;" not in volta:
+        return "il giro dell'elenco non scioglie le attese appese"
+    for nome, testo in (("barra.js", "if (this.inCorso && !appesa(this.inCorso, LETTURA_MS)) return;"),
+                        ("testata.js", "if (this.leggo && !appesa(this.leggo, LETTURA_NOTE_MS)) { this.ancora = true; return; }")):
+        if testo not in (mod / nome).read_text(encoding="utf-8"):
+            return f"{nome}: la lettura non ha il tetto del giro appeso"
+    pezzi = [metodo(volta, "sincronizzaNote(cx) {"), metodo(volta, "sciogliAppese() {"), metodo(volta, "finitoSposta(s, v, r, cx, mio) {")]
+    if not all(pezzi):
+        return "in volta.js mancano sincronizzaNote, sciogliAppese o finitoSposta"
+    node = shutil.which("node")
+    if not node:
+        return None
+    sess = b.t / "sessioni.mjs"
+    shutil.copyfile(mod / "sessioni.js", sess)
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_ATTESE, json.dumps([sess.as_uri(), *pezzi])],
+                       capture_output=True, text=True, timeout=30, cwd=str(b.t))
+    if r.returncode != 0:
+        return f"la prova delle attese non gira: {(r.stderr or r.stdout).strip()[-300:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d["via"] != [["a", None, 130000], ["m", "x", 200000]] or d["dopo"] != [False, 970000, True, ["y", "z"], False]:
+        return f"liberaAppese spegne le attese sbagliate: {d['via']}, {d['dopo']}"
+    if d["limite"] != [True, False]:
+        return f"il limite dei due tetti è sbagliato: {d['limite']}"
+    if d["lascia"] != [[5, 7], [False, False]]:
+        return f"lascia spegne un'attesa non sua o non spegne la sua: {d['lascia']}"
+    if d["ferme"] != 1 or d["ripartite"] != 2:
+        return f"le note non ripartono dopo un exec che non torna: {d['ferme']}, {d['ripartite']}"
+    if not d["nuovaTiene"]:
+        return "un exec vecchio tornato tardi spegne l'attesa delle note partita dopo"
+    if ["attesa appesa", "noteInCorso"] not in d["registro"]:
+        return f"il registro non dice dell'attesa appesa: {d['registro']}"
+    if d["sposta"] != [False, ["m:s2"], ["m:s3"], 1]:
+        return f"uno Sposta appeso non libera la sessione e la coda: {d['sposta']}"
+    if d["tardi"] != [42, ["m:s4"]]:
+        return f"uno Sposta vecchio tornato tardi tocca quello partito dopo: {d['tardi']}"
     return None
 
 
@@ -1790,7 +1896,7 @@ def vm47(b: Banco):
         return "le Impostazioni non seguono la telemetria spenta di serie: accenderla non scriverebbe niente"
     return None
 
-PROVE = {"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+PROVE = {"VM50": vm50, "VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
