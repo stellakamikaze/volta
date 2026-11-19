@@ -143,3 +143,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   Documenti della macchina scade con EINTR, ssh compreso (18/11/2026, due ore). Usa la build firmata, oppure
   `check` da `~/src`. Nelle sessioni di Claude lo ferma `hooks/herdr-dev-guard.py` della config; la barra dice
   "Un permesso di macOS aspetta una risposta sullo schermo" (HZ166).
+- Con Documenti appeso anche `os.path.isdir` aspetta 20-40 s e poi dà False (19/11/2026, #6111). La nascita
+  prova con `ls` la cartella e la base dei progetti prima di ogni `isdir`, così non nasce nella casa. Il giro
+  guarda le cartelle delle sessioni tutte insieme entro `CARTELLE_S` (3 s, `cartelle_vive`): oltre il tetto
+  segna la macchina col permesso. Con il permesso già noto dalla SONDA non le guarda. Banco HZ169.
