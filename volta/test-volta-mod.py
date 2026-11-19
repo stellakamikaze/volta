@@ -97,6 +97,7 @@ VM36 i tasti di serie che mancano a un keys.json scritto coi soli tasti di Artur
      keys.json non si scrive niente (#5369)
 VM48 un giro della sonda che non torna (18/11/2026, 23:00) si lascia andare dopo due tetti: la barra riparte,
      un giro in corso da 30 s invece si aspetta, e il registro scrive "giro appeso"
+VM49 in sandbox (VOLTA_SANDBOX) la copia di Arturo in Documenti si ferma col motivo, senza entrarci; fuori no
 """
 from __future__ import annotations
 
@@ -111,7 +112,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -570,6 +571,16 @@ def vm19(b: Banco):
         return "il LaunchAgent punta al Python di chi l'ha acceso"
     if str(b.app / "volta_mod.py") not in testo or "<string>controlla</string>" not in testo:
         return f"il LaunchAgent non lancia volta_mod.py controlla: {testo[:300]!r}"
+    # la sandbox del 19/11/2026: Documenti negato, così da launchd nessun dialogo dei permessi
+    if "<string>/usr/bin/sandbox-exec</string>" not in testo or '%s/Documents"' % os.path.realpath(str(Path.home())) not in testo:
+        return f"il LaunchAgent non gira in sandbox con Documenti negato: {testo[:400]!r}"
+    if "<key>VOLTA_SANDBOX</key><string>1</string>" not in testo:
+        return "il LaunchAgent non dice allo script che gira in sandbox"
+    import plistlib  # noqa: PLC0415
+    try:
+        plistlib.loads(testo.encode())
+    except Exception as e:  # noqa: BLE001
+        return f"il plist del LaunchAgent non è valido: {e}"
 
 
 def vm20(b: Banco):
@@ -1655,6 +1666,38 @@ def vm48(b: Banco):
     return None
 
 
+PROVA_PROTETTA = r"""
+import importlib.util, json, os, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("vm", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+casa = Path.home()
+fuori = casa / "src" / "arturo-herdr"
+esiti = {}
+for nome, r in (("documenti", casa / "Documents" / "ClaudeCode" / "arturo-herdr"), ("fuori", fuori)):
+    m.radice_arturo = lambda r=r: r
+    esiti[nome] = m.copia_arturo()
+esiti["protetta"] = [m.in_protetta(casa / "Documents"), m.in_protetta(casa / "Desktop" / "x"), m.in_protetta(fuori), m.in_protetta(casa / "Documentsbis")]
+print(json.dumps(esiti))
+"""
+
+
+def vm49(b: Banco):
+    casa = b.t / "casa49"
+    (casa / "src" / "arturo-herdr").mkdir(parents=True)
+    r = subprocess.run([sys.executable, "-c", PROVA_PROTETTA, str(b.script)], capture_output=True, text=True, timeout=60,
+                       env=dict(os.environ, HOME=str(casa), VOLTA_SANDBOX="1"))
+    if r.returncode != 0:
+        return f"la prova non gira: {(r.stderr or r.stdout)[-300:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d["documenti"].get("esito") != "ferma" or "protetta" not in d["documenti"].get("motivo", ""):
+        return f"in sandbox una copia in Documenti non si ferma col motivo: {d['documenti']}"
+    if d["fuori"].get("esito") == "ferma" and "protetta" in d["fuori"].get("motivo", ""):
+        return f"una copia fuori da Documenti viene fermata: {d['fuori']}"
+    if d["protetta"] != [True, True, False, False]:
+        return f"in_protetta sbaglia: {d['protetta']}, atteso Documents sì, Desktop/x sì, src no, Documentsbis no"
+    return None
+
+
 def vm46(b: Banco):
     if 'stato["prove"] = dict(prove(chiudi=True), il=time.time())' not in b.script.read_text(encoding="utf-8"):
         return "il giro del sistema in programmi() non chiude i core di prova"
@@ -1747,7 +1790,7 @@ def vm47(b: Banco):
         return "le Impostazioni non seguono la telemetria spenta di serie: accenderla non scriverebbe niente"
     return None
 
-PROVE = {"VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+PROVE = {"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -1876,6 +1919,8 @@ VELENI = [
     ("VM39", 'r = str(bin_.parent.parent) if bin_ and bin_.name == "arturo" and bin_.parent.name == "bin" else ""', 'r = ""'),
     ("VM39", 'OGNI_PROGRAMMI = 50 * 60', 'OGNI_PROGRAMMI = 6 * 3600'),
     ("VM39", 'OGNI_PROGRAMMI = 50 * 60', 'OGNI_PROGRAMMI = 0'),
+    ("VM49", '    if os.environ.get("VOLTA_SANDBOX") and in_protetta(radice):', '    if False:'),
+    ("VM19", '<key>ProgramArguments</key><array><string>/usr/bin/sandbox-exec</string><string>-p</string><string>%s</string><string>/usr/bin/env</string>', '<key>ProgramArguments</key><array><string>/usr/bin/nice</string><string>-p</string><string>%s</string><string>/usr/bin/env</string>'),
     ("VM47", '        passo_genera()\n        telemetria()\n', '        passo_genera()\n'),
     ("VM47", '            passo_immagini()\n            telemetria()\n', '            passo_immagini()\n'),
     ("VM47", '    if not isinstance(dati, dict) or "telemetry" in dati:', '    if not isinstance(dati, dict):'),
