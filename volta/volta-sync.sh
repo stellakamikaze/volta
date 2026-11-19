@@ -80,6 +80,17 @@ if [[ $base == "$nuovo" && $modo == sync && $(echo "$pubblicata" | cut -d. -f1-3
   fine "ALLINEATA: $nuovo già pubblicata"
 fi
 
+# I file di Volta (arturo/, volta/) non esistono in Herdr: dopo il rebase o la riapplicazione devono
+# essere uguali a quelli di volta. Se differiscono, il passaggio ha perso o cambiato qualcosa.
+file_di_volta_uguali() {
+  git diff --quiet volta volta-nuova -- arturo volta && return 0
+  local quali
+  quali=$(git diff --name-only volta volta-nuova -- arturo volta | head -3 | tr '\n' ' ')
+  git checkout -q volta
+  git branch -D volta-nuova >/dev/null
+  fine "ERRORE: dopo $1 i file di Volta (arturo/, volta/) differiscono da volta: $quali; resta pubblicata ${pubblicata:-nessuna}" 1
+}
+
 prima=$(git rev-parse volta)
 git checkout -q -B volta-nuova volta
 # Un ramo volta-<tag>-da-<commit> vale solo se <commit> sta nella storia di volta e il ramo parte dal tag.
@@ -130,13 +141,7 @@ if [[ -n $risolto ]]; then
     fi
     riapplicati=$((riapplicati + 1))
   done
-  # I file di Volta (arturo/, volta/) non esistono in Herdr: dopo la riapplicazione devono essere
-  # uguali a quelli di volta. Se differiscono, la riapplicazione ha perso o cambiato qualcosa.
-  if ! git diff --quiet volta volta-nuova -- arturo volta; then
-    git checkout -q volta
-    git branch -D volta-nuova >/dev/null
-    fine "ERRORE: dopo la riapplicazione su $risolto i file di Volta (arturo/, volta/) differiscono da volta" 1
-  fi
+  file_di_volta_uguali "la riapplicazione su $risolto"
   say "riapplicati $riapplicati commit su $risolto"
 elif [[ $base != "$nuovo" ]]; then
   if ! git rebase -q --onto "$nuovo" "$base" volta-nuova; then
@@ -152,6 +157,9 @@ elif [[ $base != "$nuovo" ]]; then
     fi
     fine "CONFLITTO: le patch non si applicano su $nuovo; resta pubblicata ${pubblicata:-nessuna}" 2
   fi
+  # Il rebase linearizza e butta i merge: una riga scritta dentro un merge sparisce senza conflitto
+  # (19/11/2026, #6112). Lo stesso controllo della riapplicazione lo trova.
+  file_di_volta_uguali "il rebase su $nuovo"
 fi
 git submodule update -q --init --depth 1
 

@@ -17,6 +17,7 @@
 # VS09 la build gira con Documenti negato dalla sandbox: nessun dialogo dei permessi di notte
 # VS10 push rifiutato: volta qui resta com'era, niente pubblicazione; la corsa dopo pubblica
 # VS11 un ramo risolto cancellato su GitHub non si sceglie più (fetch --prune)
+# VS12 il rebase butta un merge con una riga sua in volta/: ERRORE, volta e canale fermi
 #
 #   VECCHIO_SCRIPT=<file> test-volta-sync.sh  gli stessi casi su un'altra versione dello script
 set -uo pipefail
@@ -33,7 +34,7 @@ fi
 [[ -n ${VECCHIO_SCRIPT:-} ]] && script=$VECCHIO_SCRIPT
 
 rossi=0
-CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08 VS09 VS10 VS11)
+CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08 VS09 VS10 VS11 VS12)
 ok() { echo "$1 VERDE"; }
 ko() { echo "$1 ROSSO: $2"; rossi=$((rossi + 1)); }
 g() { git -c user.name=banco -c user.email=banco@example.invalid "$@"; }
@@ -279,6 +280,36 @@ rc=$(cat "$t/rc")
 if [[ $rc != 2 ]]; then ko VS11 "ramo risolto cancellato: exit $rc, atteso 2 (CONFLITTO): $(tail -1 "$t/out")"
 elif grep -q '"version": "0.7.0' "$t/canale/app/latest.json" 2>/dev/null; then ko VS11 "pubblicato il ramo cancellato"
 else ok VS11; fi
+
+# VS12: tag v0.8.0 senza conflitto (nato da v0.6.0, tocca solo Cargo.toml e CHANGELOG). Su volta un ramo
+# laterale e un merge che scrive una riga sua in volta/m.txt: il rebase lineare applica i due lati e
+# butta il merge, senza conflitto. Il controllo dei file di Volta deve fermare la corsa.
+cd "$t/up"
+g checkout -q -b otto sei
+sed -i '' 's/0.6.0/0.8.0/' Cargo.toml && printf '## [0.8.0]\nottava\n' >> CHANGELOG.md
+g commit -qam "0.8.0" && g tag v0.8.0
+cd "$t/mano"
+g fetch -q origin && g fetch -q "$t/up" --tags
+g checkout -q -B lavoro origin/volta
+mkdir -p volta && printf 'uno\ndue\ntre\n' > volta/m.txt && g add volta/m.txt && g commit -qm "volta: m"
+g checkout -q -b laterale12 lavoro
+sed -i '' 's/^uno$/UNO/' volta/m.txt && g commit -qam "laterale: UNO"
+g checkout -q lavoro
+sed -i '' 's/^tre$/TRE/' volta/m.txt && g commit -qam "volta: TRE"
+g merge -q --no-commit laterale12 >/dev/null 2>&1
+sed -i '' 's/^due$/DUE dal merge/' volta/m.txt && g add volta/m.txt && g commit -qm "Merge laterale12" --no-edit
+g push -q origin lavoro:volta
+cd "$t"
+prima12=$(git -C "$t/origin.git" rev-parse volta)
+corri
+rc=$(cat "$t/rc")
+if [[ $rc != 1 ]]; then ko VS12 "merge buttato dal rebase: exit $rc, atteso 1: $(tail -1 "$t/out")"
+elif ! grep -q "differiscono da volta: volta/m.txt" "$t/out"; then ko VS12 "manca la riga dei file di Volta: $(tail -1 "$t/out")"
+elif [[ $(git -C "$t/origin.git" rev-parse volta) != "$prima12" ]]; then ko VS12 "origin/volta spostato"
+elif [[ $(git -C "$t/fork" rev-parse volta) != "$prima12" ]]; then ko VS12 "volta qui non è origin/volta"
+elif git -C "$t/fork" rev-parse -q --verify volta-nuova >/dev/null; then ko VS12 "ramo volta-nuova rimasto"
+elif grep -q '"version": "0.8.0' "$t/canale/app/latest.json" 2>/dev/null; then ko VS12 "pubblicata 0.8.0"
+else ok VS12; fi
 
 echo "BANCO VOLTA-SYNC: $(( ${#CASI[@]} - rossi ))/${#CASI[@]} verdi"
 [[ $rossi == 0 ]]
