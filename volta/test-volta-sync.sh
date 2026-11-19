@@ -14,6 +14,7 @@
 # VS05 ramo risolto valido: volta diventa il ramo risolto più i commit arrivati dopo, pubblicata 0.3.0
 # VS07 dopo <da> un merge di un ramo laterale nato prima di <da>: la risoluzione del merge arriva, 0.4.0
 # VS08 due rami risolti validi: vince quello dalla punta di volta, pubblicata 0.5.0
+# VS09 la build gira con Documenti negato dalla sandbox: nessun dialogo dei permessi di notte
 #
 #   VECCHIO_SCRIPT=<file> test-volta-sync.sh  gli stessi casi su un'altra versione dello script
 set -uo pipefail
@@ -30,7 +31,7 @@ fi
 [[ -n ${VECCHIO_SCRIPT:-} ]] && script=$VECCHIO_SCRIPT
 
 rossi=0
-CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08)
+CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08 VS09)
 ok() { echo "$1 VERDE"; }
 ko() { echo "$1 ROSSO: $2"; rossi=$((rossi + 1)); }
 g() { git -c user.name=banco -c user.email=banco@example.invalid "$@"; }
@@ -46,6 +47,8 @@ set -e
 v=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml)
 # come build.rs: con VOLTA_BUILD la versione dell'app ha il quarto numero (#5631)
 [ -n "$VOLTA_BUILD" ] && v="$v.$VOLTA_BUILD"
+# VS09: la build non deve poter leggere Documenti (la sandbox del 19/11/2026)
+if ls "$HOME/Documents" >/dev/null 2>&1; then echo letto > "$HOME/esito-documenti"; else echo negato > "$HOME/esito-documenti"; fi
 mkdir -p dist target/release
 printf '#!/bin/bash\n[ "$1" = --version ] && echo "herdr-app %s"; exit 0\n' "$v" > target/release/herdr-app
 chmod +x target/release/herdr-app
@@ -78,7 +81,7 @@ echo '{}' > "$t/mods/arturo/mod.json" && echo 'export default class {}' > "$t/mo
 
 export HOME="$t/casa" VOLTA_REPO="$t/fork" VOLTA_CANALE="$t/canale" VOLTA_MODS="$t/mods"
 export VOLTA_RELEASES_URL="https://canale.invalid/volta" VOLTA_FIRMA=adhoc TMPDIR="$t/tmp"
-mkdir -p "$HOME" "$TMPDIR"
+mkdir -p "$HOME/Documents" "$TMPDIR"
 corri() { bash "$script" "$@" > "$t/out" 2>&1; echo $? > "$t/rc"; }
 
 # VS01: solo v0.3.0 è nuovo e va in conflitto.
@@ -118,6 +121,8 @@ PY
 then ko VS02 "latest.json sbagliato (versione dell'app senza il numero di build?)"
 elif ! grep -q "seconda" "$t/canale/app/$app/changelog.md"; then ko VS02 "changelog senza la sezione 0.2.0"
 else ok VS02; fi
+if [[ $(cat "$HOME/esito-documenti" 2>/dev/null) != negato ]]; then ko VS09 "la build legge Documenti: $(cat "$HOME/esito-documenti" 2>/dev/null || echo 'build non partita')"
+else ok VS09; fi
 
 # VS03: niente di nuovo.
 corri

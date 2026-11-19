@@ -19,9 +19,23 @@ set -euo pipefail
 
 # Lo script sta nel repository che fa avanzare con git: bash lo legge a pezzi, e un checkout che lo
 # cambia a metà corsa gli farebbe eseguire righe sbagliate. Gira quindi da una copia.
+#
+# La copia gira dentro sandbox-exec, con Documenti, Scrivania e Download negati (19/11/2026). Alle 05:30
+# cargo, che non è un programma di sistema, ha toccato Documenti: macOS ha aperto il dialogo del permesso
+# su uno schermo senza nessuno, e Documenti è rimasto bloccato per tutta la macchina fino alle 08:17
+# (sessioni, hook, Volta). Negato dalla sandbox, lo stesso accesso fallisce subito e nessun dialogo si apre.
+# VOLTA_SYNC_SENZA_SANDBOX=1 la toglie, per una prova a mano.
 if [[ -z ${VOLTA_SYNC_COPIA:-} ]]; then
   copia=$(mktemp "${TMPDIR:-/tmp}/volta-sync.XXXXXX")
   cp "$0" "$copia"
+  if [[ $(uname -s) == Darwin && -x /usr/bin/sandbox-exec && -z ${VOLTA_SYNC_SENZA_SANDBOX:-} ]]; then
+    profilo="(version 1)(allow default)(deny file-read* file-write*"
+    # la sandbox confronta i percorsi reali: $HOME risolto (cd e pwd -P, senza entrare nelle cartelle protette)
+    for casa in "$HOME" "$(cd "$HOME" && pwd -P)"; do
+      for cartella in Documents Desktop Downloads; do profilo+=" (subpath \"$casa/$cartella\")"; done
+    done
+    VOLTA_SYNC_COPIA=$copia exec /usr/bin/sandbox-exec -p "$profilo)" /bin/bash "$copia" "$@"
+  fi
   VOLTA_SYNC_COPIA=$copia exec /bin/bash "$copia" "$@"
 fi
 trap 'rm -f "$VOLTA_SYNC_COPIA"' EXIT
