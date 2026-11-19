@@ -300,16 +300,16 @@ VELENI = [
     ("VS01", S, '    if s and agganci():\n        no("è aperta in una scheda", True)', '    if False:\n        pass'),
     ("VS01", S, '    if s is False:\n        no("non riesco a leggere lo stato della sessione")\n    if s and (s.get', '    if s and (s.get'),
     ("VS02", S, '    if s and stato not in ("failed", "crashed", "stopped"):', '    if s and stato in ("busy",):'),
-    ("VS03", S, '    if agganci():\n        no("è aperta in un\'altra scheda", True)', '    if False:\n        pass'),
+    ("VS03", S, 'elif regola == "congedo":\n    if agganci():\n        no("è aperta in un\'altra scheda", True)', 'elif regola == "congedo":\n    if False:\n        pass'),
     ("VS03", S, r'''r'^(?:"[^"]*[\\/]claude(?:\.exe)?"|(?:\S*[\\/])?claude(?:\.exe)?)\s+attach\s+' ''', r'''r'claude(?:\.exe)?"?\s+attach\s+' '''),
     ("VS03", S, "+ re.escape(sid) + r'(?:\\s|$)'", "+ re.escape(sid)"),
-    ("VS03", S, 'regola = verbo if verbo in CONTROLLATI else "congedo" if congedo and verbo == "stop" else None',
-     'regola = verbo if verbo in CONTROLLATI else "congedo" if verbo == "stop" else None'),
+    ("VS03", S, '              else "congedo" if congedo and verbo == "stop" else None)',
+     '              else "congedo" if verbo == "stop" else None)'),
     ("VS04", S, '    if fermata.get("rifiutata"):', '    if False:'),
     ("VS05", S, '        if r.get("rifiutata") and r.get("viva"):', '        if False:'),
     ("VS06", S, '        registro.registra("prima"', '        (lambda *a, **k: None)("prima"'),
-    ("VS06", S, "    if prima:\n        args = [prima] + list(args)\n    else:\n        progs.insert(0, [\"claude\"])",
-     "    progs.insert(0, [\"claude\"])"),
+    ("VS06", S, "    rc, out, err, _ = remoto(nome, codice, ([prima] if prima else []) + list(args), entro=entro,",
+     "    rc, out, err, _ = remoto(nome, codice, list(args), entro=entro,"),
     ("VS09", S, "\n\ncompleta_path()\n", "\n\n"),
     ("VS08", MOD + "/volta.js", '      const r = await azioneSessione(p.s, p.fai, { congedo: true })', '      const r = await azioneSessione(p.s, p.fai)'),
     ("VS08", MOD + "/volta.js", 'if (r?.rifiutata && p.fai !== "rm")', 'if (false)'),
@@ -360,6 +360,12 @@ def main(argv: list) -> int:
     if "--avvelena" in argv:
         return avvelena(REPO)
     rossi = prova(REPO)
+    # i veleni senza testo da rompere si vedono a ogni giro, non solo con --avvelena (#6112): il 19/11/2026
+    # VS03 e VS06 non trovavano più il loro testo e l'avvelena si fermava al primo
+    for caso, rel, giusto, _ in VELENI:
+        n = (REPO / rel).read_text(encoding="utf-8").count(giusto)
+        if n != 1:
+            rossi.append(f"{caso} veleno senza testo da rompere: {giusto[:60]!r} c'è {n} volte in {rel}")
     for r in rossi:
         print("ROSSO", r)
     print(f"volta-sonda: {len(CASI) - len(rossi)}/{len(CASI)} casi verdi")
