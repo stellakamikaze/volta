@@ -41,7 +41,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   di Arturo con `ORIGINE`, ci copia il banco e lo lancia con python3.13; esce 0 solo col riassunto del banco
   tutto verde, #6041), poi push qui e commit e push della copia là. Poi
   `python3 volta/dirama.py` porta il mod su tutte le macchine.
-- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ167, il banco del mod; dal 14/11/2026 la fonte sta qui e
+- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ168, il banco del mod; dal 14/11/2026 la fonte sta qui e
   `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
   che chiedono file di Arturo), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
@@ -125,7 +125,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   tratta quel turno come in corso: non chiude le schede e non lancia `claude stop`. `riprovaSposta` di
   `sessioni.js` lo riprova ogni minuto, al più `SPOSTA_NON_LETTO_MAX` volte, poi avvisa. Il capo, con l'elenco
   delle sessioni illeggibile o con questa macchina irraggiungibile, non fa nascere lead e lascia
-  `capo-lead.json` com'è. Banco HZ168.
+  `capo-lead.json` com'è. Banco HZ168. Dal 19/11 (#6126) il segno arriva alla coda anche dal secondo controllo
+  (`fineSposta` di `dati.js`, dopo la preparazione della cartella), e un errore certo di `--controlla` (`certo`,
+  l'id non valido) esce subito invece di tornare in coda. Banchi HZ122 e HZ168.
 
 ## Build e aggiornamenti (Mac mini, `amaltea`)
 
