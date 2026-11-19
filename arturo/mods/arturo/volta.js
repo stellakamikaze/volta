@@ -810,9 +810,18 @@ export class Volta {
   // Un giro di volta_sonda.py volta, mai due insieme: con una macchina lenta un giro dura qualche secondo.
   aggiorna(cx, gesto = true) {
     if (!this.script) return;
+    // Un giro appeso si lascia andare dopo due tetti (19/11/2026): il 18/11 alle 23:00 un giro non è più
+    // tornato, nonostante il timeout di exec, e la barra è rimasta ferma sull'elenco della sera fino al
+    // mattino dopo. Il giro vecchio, se torna, non tocca più inCorso (giroN).
+    if (this.inCorso && Date.now() - (this.inCorsoDa ?? 0) > 2 * tettoDi("volta")) {
+      registra("giro appeso", { ms: Date.now() - (this.inCorsoDa ?? 0) });
+      this.inCorso = false;
+    }
     // un gesto durante un giro (apri, Riavvia, Sposta): il giro dopo parte appena questo finisce, non fra 10 s
     if (this.inCorso) { if (gesto) this.ancora = true; return; }
     this.inCorso = true;
+    this.inCorsoDa = Date.now();
+    const giro = (this.giroN = (this.giroN ?? 0) + 1);
     this.ancora = false;
     cx.spawn(async (cx) => {
       // inCorso torna falso in ogni caso: un errore nella lettura dell'elenco fermava il giro per sempre (#5550)
@@ -831,7 +840,7 @@ export class Volta {
         }
         await this.leggiSenzaFermarsi(cx);
       } finally {
-        this.inCorso = false;
+        if (this.giroN === giro) this.inCorso = false;
       }
       // il giro visto dalla finestra (#5549): la sonda registra il suo, qui anche l'attesa di exec
       registra("giro", { ms: Date.now() - t0, esito: this.errore ? "errore" : "ok", errore: this.errore });

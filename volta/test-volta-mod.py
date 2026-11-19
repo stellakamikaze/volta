@@ -95,6 +95,8 @@ VM36 i tasti di serie che mancano a un keys.json scritto coi soli tasti di Artur
      libero, ⌘T passa alla sessione nuova solo se fa ancora la scheda di Herdr; ognuno si offre una volta
      sola (volta-mod/tasti-offerti.json): un tasto tolto o rimesso dalla persona resta com'è; senza
      keys.json non si scrive niente (#5369)
+VM48 un giro della sonda che non torna (18/11/2026, 23:00) si lascia andare dopo due tetti: la barra riparte,
+     un giro in corso da 30 s invece si aspetta, e il registro scrive "giro appeso"
 """
 from __future__ import annotations
 
@@ -109,7 +111,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -1602,6 +1604,57 @@ def vm45(b: Banco):
 
 
 
+PROVA_APPESO = r"""
+const [aggiorna, leggiSenzaFermarsi] = JSON.parse(process.argv[1]);
+let chiamate = 0;
+// il primo giro non torna mai (18/11/2026, 23:00), il secondo sì
+const exec = () => { chiamate++; return chiamate === 1 ? new Promise(() => {}) : Promise.resolve({ code: 0, stdout: "", stderr: "" }); };
+const registrati = [];
+const registra = (evento, campi = {}) => registrati.push({ evento, ...campi });
+const tettoDi = () => 60000;
+const entroDi = () => ["--entro", "55"];
+const C = new Function("exec", "registra", "svuotaRegistro", "tettoDi", "entroDi", "REGISTRO_MS", "oraQui", `return class {\n${leggiSenzaFermarsi}\n${aggiorna}\n}`)(exec, registra, () => {}, tettoDi, entroDi, 30000, () => "2026-11-19T08:00:00");
+const o = new C();
+o.script = "sonda"; o.py = "python3"; o.file = "sessioni.json";
+o.leggi = async () => {};
+o.riprendiFerme = o.passiCongedo = o.giraCoda = o.sincronizzaNote = o.giraDavanti = () => {};
+const corse = [];
+const cx = { spawn: (fn) => { corse.push(Promise.resolve().then(() => fn(cx))); }, notify() {} };
+let ora = 1_000_000;
+Date.now = () => ora;
+o.aggiorna(cx, false);
+await new Promise((r) => setTimeout(r, 20));
+ora += 30_000;  // 30 s dopo: il giro è ancora in corso, si aspetta
+o.aggiorna(cx, false);
+const dopo30 = chiamate;
+ora += 100_000;  // 130 s: oltre due tetti, il giro appeso si lascia andare
+o.aggiorna(cx, false);
+await corse[1];
+console.log(JSON.stringify({ dopo30, chiamate, inCorso: o.inCorso, registrati: registrati.map((x) => x.evento) }));
+"""
+
+
+def vm48(b: Banco):
+    volta = (QUI.parent / "arturo" / "mods" / "arturo" / "volta.js").read_text(encoding="utf-8")
+    aggiorna = metodo(volta, "aggiorna(cx, gesto = true) {")
+    lsf = metodo(volta, "async leggiSenzaFermarsi(cx) {")
+    if not aggiorna or not lsf:
+        return "in volta.js mancano aggiorna o leggiSenzaFermarsi"
+    node = shutil.which("node")
+    if not node:
+        return None
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_APPESO, json.dumps([aggiorna, lsf])],
+                       capture_output=True, text=True, timeout=30, cwd=str(b.t))
+    if r.returncode != 0:
+        return f"il giro di volta.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+    avuto = json.loads(r.stdout.strip().splitlines()[-1])
+    if avuto["dopo30"] != 1:
+        return f"un giro in corso da 30 s viene già scavalcato: {avuto}"
+    if avuto["chiamate"] != 2 or avuto["inCorso"] or "giro appeso" not in avuto["registrati"]:
+        return f"un giro appeso da oltre due tetti ferma la barra per sempre: {avuto}"
+    return None
+
+
 def vm46(b: Banco):
     if 'stato["prove"] = dict(prove(chiudi=True), il=time.time())' not in b.script.read_text(encoding="utf-8"):
         return "il giro del sistema in programmi() non chiude i core di prova"
@@ -1694,7 +1747,7 @@ def vm47(b: Banco):
         return "le Impostazioni non seguono la telemetria spenta di serie: accenderla non scriverebbe niente"
     return None
 
-PROVE = {"VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+PROVE = {"VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
