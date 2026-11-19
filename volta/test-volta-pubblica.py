@@ -13,6 +13,9 @@ PB05 interprete_banco: python3.13 nel PATH vince; senza, questo Python se è alm
      python3.13 lo script si ferma e dice perché.
 PB06 lancia_banco gira davvero un banco finto in una cartella di Arturo finta: uscita 0 senza riassunto
      dà 1, Traceback dà 1, tutto verde dà 0.
+PB07 arturo_predefinito (#6117, 19/11/2026): senza ARTURO_HERDR vince la copia di Arturo in ~/src/arturo-herdr,
+     anche se c'è quella dentro Documenti; con la sola copia dentro Documenti resta quella; ARTURO_HERDR vince
+     su tutte e due.
 """
 from __future__ import annotations
 
@@ -117,7 +120,33 @@ def pb06() -> str:
     return ""
 
 
-CASI = {"PB01": pb01, "PB02": pb02, "PB03": pb03, "PB04": pb04, "PB05": pb05, "PB06": pb06}
+def pb07() -> str:
+    with tempfile.TemporaryDirectory() as tmp:
+        casa = Path(tmp)
+        src, doc = casa / "src/arturo-herdr", casa / "Documents/ClaudeCode/arturo-herdr"
+        prima = {k: os.environ.get(k) for k in ("HOME", "ARTURO_HERDR")}
+        try:
+            os.environ["HOME"] = str(casa)
+            os.environ.pop("ARTURO_HERDR", None)
+            (doc / pm.ARRIVO).mkdir(parents=True)
+            if pm.arturo_predefinito() != doc:
+                return "con la sola copia dentro Documenti non sceglie quella: %s" % pm.arturo_predefinito()
+            (src / pm.ARRIVO).mkdir(parents=True)
+            if pm.arturo_predefinito() != src:
+                return "con tutte e due le copie sceglie %s invece di ~/src/arturo-herdr" % pm.arturo_predefinito()
+            os.environ["ARTURO_HERDR"] = str(casa / "altrove")
+            if pm.arturo_predefinito() != casa / "altrove":
+                return "ARTURO_HERDR non vince: %s" % pm.arturo_predefinito()
+        finally:
+            for k, v in prima.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+    return ""
+
+
+CASI = {"PB01": pb01, "PB02": pb02, "PB03": pb03, "PB04": pb04, "PB05": pb05, "PB06": pb06, "PB07": pb07}
 
 
 def main() -> int:

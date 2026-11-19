@@ -24,7 +24,8 @@ installarlo (controlla_mod di volta_mod.py): un mod che il controllo boccia non 
 un import tolto per sbaglio ha passato il banco ed è stato rifiutato da tutte le macchine. Senza herdr-app,
 o con un controllo che non gira, lo script lo dice e va avanti.
 Regole: arturo/ deve essere salvata in git (niente modifiche in sospeso), così ORIGINE dice un commit
-vero. Il worktree di Arturo predefinito è $ARTURO_HERDR o ~/Documents/ClaudeCode/arturo-herdr.
+vero. Il worktree di Arturo predefinito è $ARTURO_HERDR, poi ~/src/arturo-herdr (fuori da Documenti dal
+19/11/2026, #6117), poi ~/Documents/ClaudeCode/arturo-herdr se è la sola copia.
 """
 from __future__ import annotations
 
@@ -67,8 +68,17 @@ def controlla(file: list) -> tuple[str, bool]:
         return volta_mod.controlla_mod(dentro)
 
 
+def arturo_predefinito() -> Path:
+    """La copia di Arturo senza --arturo: $ARTURO_HERDR, poi ~/src/arturo-herdr, poi quella dentro Documenti se
+    è la sola (#6117). Il 19/11/2026 senza ARTURO_HERDR lo script ha scritto nella copia vecchia dentro Documenti."""
+    if os.environ.get("ARTURO_HERDR"):
+        return Path(os.environ["ARTURO_HERDR"])
+    src, doc = Path.home() / "src/arturo-herdr", Path.home() / "Documents/ClaudeCode/arturo-herdr"
+    return doc if (doc / ARRIVO).is_dir() and not (src / ARRIVO).is_dir() else src
+
+
 def main(argv: list) -> int:
-    arturo = Path(os.environ.get("ARTURO_HERDR") or Path.home() / "Documents/ClaudeCode/arturo-herdr")
+    arturo = arturo_predefinito()
     if "--arturo" in argv:
         arturo = Path(argv[argv.index("--arturo") + 1])
     arturo = arturo.resolve()
