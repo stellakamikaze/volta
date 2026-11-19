@@ -309,11 +309,13 @@ fn resolve(t: &Table, app: Option<&str>, argv: &[String]) -> Value {
     }
     // The app starts commands in the person's shell: `zsh -ic '"$@"; exec "$0" -i' zsh <cmd>...`,
     // or fish's `command $argv[2..]; exec $argv[1] -i`; on macOS both as login shells (`-lic`, `-li`).
+    // Between the command and exec the wrapper may reset the input modes (window::RESET_INPUT_MODES).
+    let fish_wrapper = |s: &str| s.starts_with("command $argv[2..]; ") && (s.ends_with("exec $argv[1] -i") || s.ends_with("exec $argv[1] -li"));
     if argv.len() > 4
         && t.shells.iter().any(|s| s == base(&argv[0]))
         && argv[1].starts_with('-')
         && argv[1].ends_with('c')
-        && (argv[2].contains("\"$@\"") || matches!(argv[2].as_str(), "command $argv[2..]; exec $argv[1] -i" | "command $argv[2..]; exec $argv[1] -li"))
+        && (argv[2].contains("\"$@\"") || fish_wrapper(&argv[2]))
     {
         return resolve(t, None, &argv[4..]);
     }
