@@ -1088,7 +1088,10 @@ export const ARTURO_PAUSA_MS = 5 * 60000;
 export function voloArturo(v, ora, tetto) {
   if (!v) return { fai: "lancia" };
   if (v.appeso) return ora - v.appeso < ARTURO_PAUSA_MS ? { fai: "appeso" } : { fai: "lancia" };
-  return ora - v.da < tetto ? { fai: "aspetta" } : { fai: "appeso" };
+  if (ora - v.da < tetto) return { fai: "aspetta" };
+  // una promessa che non torna mai (19/11/2026): la voce resta {da, p} per sempre e rispondeva "appeso" a
+  // vita, con i todo e la barra dei progetti fermi fino al ricarico. Oltre tetto + pausa si rilancia.
+  return ora - v.da < tetto + ARTURO_PAUSA_MS ? { fai: "appeso" } : { fai: "lancia" };
 }
 
 // Un lotto di watchFolder tocca l'elenco se contiene il file (o la cartella intera: rileggi tutto).
