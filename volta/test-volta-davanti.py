@@ -230,6 +230,13 @@ VELENI = [
 ]
 
 
+def copia_mod():
+    """Una copia dell'intera cartella del mod, dove un veleno rompe volta_davanti.py senza toccare l'originale."""
+    t = Path(tempfile.mkdtemp(prefix="vd-veleno-"))
+    shutil.copytree(MOD, t, dirs_exist_ok=True, ignore=shutil.ignore_patterns("__pycache__"))
+    return t
+
+
 def gira(script, nomi):
     esiti = {}
     for n in nomi:
@@ -247,15 +254,23 @@ def gira(script, nomi):
 def main():
     if "--avvelena" in sys.argv:
         testo = SCRIPT.read_text(encoding="utf-8")
+        # a vuoto (#6112): la copia senza veleno deve essere verde, se no ogni veleno è rosso per la copia rotta.
+        # Fino al 19/11/2026 la copia aveva tre file e la sonda non trovava sessioni.js: rossi tutti, nessuno vero.
+        t = copia_mod()
+        vuoto = {k: v for k, v in gira(t / "volta_davanti.py", list(CASI)).items() if v}
+        shutil.rmtree(t, ignore_errors=True)
+        if vuoto:
+            for k, v in vuoto.items():
+                print("COPIA ROTTA %s rosso senza veleno: %s" % (k, v[:120]))
+            print("veleni: non provati, la copia del mod senza veleno è rossa")
+            return 1
         buchi = 0
         for caso, vecchio, nuovo in VELENI:
             if testo.count(vecchio) != 1:
                 print("VELENO %s NON ATTACCA: il testo da rompere c'è %d volte: %s" % (caso, testo.count(vecchio), vecchio[:60]))
                 buchi += 1
                 continue
-            t = Path(tempfile.mkdtemp(prefix="vd-veleno-"))
-            for nome in ACCANTO:
-                shutil.copy(str(MOD / nome), str(t / nome))
+            t = copia_mod()
             rotto = t / "volta_davanti.py"
             rotto.write_text(testo.replace(vecchio, nuovo), encoding="utf-8")
             motivo = gira(rotto, [caso])[caso]
@@ -268,6 +283,11 @@ def main():
         print("veleni: %d/%d rossi" % (len(VELENI) - buchi, len(VELENI)))
         return 1 if buchi else 0
     esiti = gira(SCRIPT, list(CASI))
+    # i veleni senza testo da rompere si vedono a ogni giro, non solo con --avvelena (#6112)
+    testo = SCRIPT.read_text(encoding="utf-8")
+    for caso, vecchio, _ in VELENI:
+        if testo.count(vecchio) != 1 and not esiti.get(caso):
+            esiti[caso] = "veleno senza testo da rompere: %r c'è %d volte" % (vecchio[:60], testo.count(vecchio))
     for n in CASI:
         print("%s VERDE" % n if not esiti[n] else "%s ROSSO: %s" % (n, esiti[n]))
     rossi = [n for n in CASI if esiti[n]]
