@@ -7284,7 +7284,7 @@ def hz147(repo: Path, casa: Path) -> str | None:
     """Una sessione chiusa non riappare mentre fa il /fine di chiusura (16/11/2026, Federico)."""
     mod = repo / "shared/volta/mods/arturo"
     vj = (mod / "volta.js").read_text(encoding="utf-8")
-    i, j = vj.find('      if (p.fai === "fine") scrivi({ fase: "fine", dal: Date.now() });'), vj.find("      this.congedo[kc] = true;")
+    i, j = vj.find('      if (p.fai === "fine") scrivi({ fase: "fine", dal: Date.now() });'), vj.find("      const mio = (this.congedo[kc] = Date.now());")
     if i < 0 or j < 0 or i > j:
         return "volta.js non segna la ripresa con /fine prima di lanciarla: una ricarica del mod la perde"
     node = shutil.which("node")
@@ -10263,6 +10263,7 @@ console.log(JSON.stringify({
   niente: S.voloArturo(undefined, ora, T), gira: S.voloArturo({ da: ora - 1000, p: 1 }, ora, T),
   oltre: S.voloArturo({ da: ora - 50000, p: 1 }, ora, T), appeso: S.voloArturo({ da: 0, appeso: ora - 60000 }, ora, T),
   riprova: S.voloArturo({ da: 0, appeso: ora - S.ARTURO_PAUSA_MS - 1 }, ora, T),
+  mai: S.voloArturo({ da: ora - T - S.ARTURO_PAUSA_MS - 1, p: 1 }, ora, T),
   win: S.tocca([String.raw`C:\Users\f\.cache\volta\sessioni.json`], "C:/Users/f/.cache/volta", "C:/Users/f/.cache/volta/sessioni.json"),
   mic: S.tocca(["/h/.cache/volta/microfono-rinnovo", "/h/.cache/volta/mod-git/arturo/volta.js"], "/h/.cache/volta", "/h/.cache/volta/sessioni.json"),
   radice: S.tocca(["/h/.cache/volta/"], "/h/.cache/volta", "/h/.cache/volta/sessioni.json"),
@@ -10295,9 +10296,18 @@ def hz110(repo: Path, casa: Path) -> str | None:
     if r.returncode != 0:
         return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[:200]}"
     g = json.loads(r.stdout.strip().splitlines()[-1])
-    passi = [g[k]["fai"] for k in ("niente", "gira", "oltre", "appeso", "riprova")]
-    if passi != ["lancia", "aspetta", "appeso", "appeso", "lancia"]:
-        return f"voloArturo sbaglia: {passi}, atteso lancia aspetta appeso appeso lancia"
+    passi = [g[k]["fai"] for k in ("niente", "gira", "oltre", "appeso", "riprova", "mai")]
+    # "mai": una promessa che non torna più (19/11/2026) non blocca il comando per sempre
+    if passi != ["lancia", "aspetta", "appeso", "appeso", "lancia", "lancia"]:
+        return f"voloArturo sbaglia: {passi}, atteso lancia aspetta appeso appeso lancia lancia"
+    # le guardie del 19/11/2026 sui passi che non tornano: congedo e registro
+    for pezzo, perche in (('if (this.congedo[kc] && Date.now() - this.congedo[kc] < 2 * tettoDi("congeda")) continue;', "un congedo appeso ferma la sessione per sempre"),
+                          ("if (this.congedo[kc] !== mio) return;", "un congedo lasciato andare cancella il passo nuovo"),
+                          ("cx.timer.every(REGISTRO_MS, () => svuotaRegistro(this.py));", "il registro si scrive solo a giro finito")):
+        if pezzo not in vj:
+            return f"volta.js: {perche}"
+    if 'if (registroInCorso && Date.now() - registroInCorso < 2 * tettoDi("registro")) return;' not in dj:
+        return "dati.js: una scrittura del registro appesa lo ferma per sempre"
     if [g["win"], g["mic"], g["radice"], g["vuoto"]] != [True, False, True, False]:
         return f"tocca sbaglia: windows {g['win']}, microfono {g['mic']}, cartella {g['radice']}, vuoto {g['vuoto']}"
     return None
@@ -13750,7 +13760,8 @@ VELENI = [
     ('HZ111', 'shared/volta/mods/arturo/volta.js', 'r = await spostaSessione(s, v.macchina, (ms) => cx.sleep(ms));', 'r = await spostaSessione(s, v.macchina);'),
     ('HZ110', 'shared/volta/mods/arturo/sessioni.js', '  return (percorsi ?? []).some((p) => { const x = n(p); return x === c || x === f; });', '  return (percorsi ?? []).length > 0;'),
     ('HZ110', 'shared/volta/mods/arturo/sessioni.js', '  if (v.appeso) return ora - v.appeso < ARTURO_PAUSA_MS ? { fai: "appeso" } : { fai: "lancia" };', '  if (v.appeso) return { fai: "lancia" };'),
-    ('HZ110', 'shared/volta/mods/arturo/sessioni.js', '  return ora - v.da < tetto ? { fai: "aspetta" } : { fai: "appeso" };', '  return { fai: "lancia" };'),
+    ('HZ110', 'shared/volta/mods/arturo/sessioni.js', '  if (ora - v.da < tetto) return { fai: "aspetta" };', '  return { fai: "lancia" };'),
+    ('HZ110', 'shared/volta/mods/arturo/sessioni.js', '  return ora - v.da < tetto + ARTURO_PAUSA_MS ? { fai: "appeso" } : { fai: "lancia" };', '  return { fai: "appeso" };'),
     ('HZ110', 'shared/volta/mods/arturo/dati.js', '  if (passo.fai === "aspetta") return voli[chiave].p;\n', ''),
     ('HZ108', 'shared/volta/mods/arturo/sessioni.js', '    else if (s.stato === "errore") out.push({ s, fai: "rm", avviso:', '    else out.push({ s, fai: "rm", avviso:'),
     ('HZ106', 'shared/volta/mods/arturo/volta_sonda.py', '    if any(x > crash[-1][0] for x in nati):\n        return None', '    if False:\n        return None'),

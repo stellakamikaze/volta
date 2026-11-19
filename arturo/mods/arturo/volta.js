@@ -217,6 +217,9 @@ export class Volta {
     });
     // il timer non mette in coda: con un giro più lungo di OGNI i giri andrebbero di fila
     cx.timer.every(OGNI, (cx) => this.aggiorna(cx, false));
+    // il registro su disco anche quando il giro dell'elenco resta appeso (19/11/2026): prima si scriveva solo
+    // a giro finito, e nelle 9 ore del giro appeso del 18/11 non ha scritto niente
+    cx.timer.every(REGISTRO_MS, () => svuotaRegistro(this.py));
     cx.timer.every(OGNI_MOD, () => controllaMod(this.py));
     cx.timer.every(OGNI_MICROFONO, (cx) => this.microfono(cx));
     cx.timer.every(OGNI_SCHEDE, (cx) => this.guardaSchede(cx));
@@ -444,7 +447,10 @@ export class Volta {
   passiCongedo(cx) {
     const tutti = this.congedi();
     for (const [kc, c] of Object.entries(tutti)) {
-      if (this.congedo[kc]) continue;
+      // un congedo che non torna (19/11/2026) si lascia andare dopo due tetti: prima la sessione restava
+      // fuori dall'elenco e accesa sulla sua macchina, senza /fine, fino al ricarico del mod
+      if (this.congedo[kc] && Date.now() - this.congedo[kc] < 2 * tettoDi("congeda")) continue;
+      if (this.congedo[kc]) registra("congedo appeso", { sid: c.id, ms: Date.now() - this.congedo[kc] });
       // la riga della stessa macchina e dello stesso id: prima bastava il sessionId o l'id, e dopo Sposta su
       // il congedo prendeva la copia ferma (#5634)
       const s = trova(this.dati?.sessioni, c) ?? undefined;
@@ -471,12 +477,13 @@ export class Volta {
       // ripresa perdeva this.congedo, e la copia nuova del mod trovava ancora "attende". Toglieva il congedo
       // della sessione ferma (la ripresa poi la riaccendeva fuori dal registro, visibile) o rifaceva /fine.
       if (p.fai === "fine") scrivi({ fase: "fine", dal: Date.now() });
-      this.congedo[kc] = true;
+      const mio = (this.congedo[kc] = Date.now());
       cx.spawn(async (cx) => {
         let r;
         try {
           r = p.fai === "fine" ? await congedaSessione({ ...c, id: s?.id ?? c.id }) : await azioneSessione({ ...s, ...c, id: s?.id ?? c.id }, p.fai === "rm" ? "rm" : "stop", { congedo: true });
         } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 120) }; }
+        if (this.congedo[kc] !== mio) return;  // lasciato andare per appeso: un altro passo l'ha già ripreso
         delete this.congedo[kc];
         if (r?.rifiutata && p.fai !== "rm") {
           // il controllo fresco sulla macchina (#5636): un'altra scheda la aggancia ancora, o l'hai riaperta
