@@ -2,7 +2,7 @@
 """Banco di arturo/mods/arturo/volta_note.py: due cartelle al posto di due macchine, un hc finto che esegue in
 locale il codice mandato con hc exec. Niente rete, niente Volta vera.
 
-  python3 volta/test-volta-note.py              NS01-NS11 sullo script vero
+  python3 volta/test-volta-note.py              NS01-NS13 sullo script vero
   python3 volta/test-volta-note.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 NS01 una nota solo di là arriva qui: nota.json e finestra.png uguali byte per byte
@@ -16,6 +16,8 @@ NS08 unisci() è commutativa e idempotente
 NS09 una macchina che Herdr dà irraggiungibile si salta senza errore; le altre si sincronizzano
 NS10 la nota c'è da tutte e due le parti ma il png manca qui: arriva
 NS11 un secondo giro dopo la convergenza non scrive niente
+NS12 note oltre il limite di hc su stdin (8 MB): si spingono a lotti e arrivano tutte
+NS13 una nota il cui png da solo supera il lotto parte senza png, e il giro non fallisce
 """
 import importlib.util
 import json
@@ -45,6 +47,10 @@ stdin = None
 if "-i" in resto:
     resto.remove("-i")
     stdin = sys.stdin.read()
+    # come hc vero: oltre il limite su stdin rifiuta la chiamata (8 MB; qui lo dice la prova)
+    if len(stdin.encode()) > int(os.environ.get("VOLTA_PROVA_LIMITE") or 8 * 1024 * 1024):
+        print(json.dumps({"error": {"kind": "invalid_params", "message": "at most 8 MB piped in"}}))
+        sys.exit(6)
 i = resto.index("-c")
 codice = resto[i + 1]
 tocca = prova[nome].get("tocca")
@@ -78,6 +84,7 @@ class Banco:
         self.qui, self.la = self.t / "qui", self.t / "la"
         (self.t / "hc_finto.py").write_text(HC_FINTO, encoding="utf-8")
         self.prova = {"la": {"dir": str(self.la)}}
+        self.env = {}
 
     def cartella(self, lato):
         return (self.qui if lato == "qui" else self.la) / "data" / "note-finestra"
@@ -101,7 +108,7 @@ class Banco:
         return f.read_bytes() if f.exists() else None
 
     def giro(self):
-        env = dict(os.environ, VOLTA_HC=json.dumps([sys.executable, str(self.t / "hc_finto.py")]),
+        env = dict(os.environ, VOLTA_HC=json.dumps([sys.executable, str(self.t / "hc_finto.py")]), **self.env,
                    VOLTA_PROVA=json.dumps(self.prova), CLAUDE_CONFIG_DIR=str(self.qui), PYTHONIOENCODING="utf-8")
         r = subprocess.run([sys.executable, str(self.script), "sincronizza"], capture_output=True, text=True,
                            encoding="utf-8", env=env, timeout=120)
@@ -256,8 +263,33 @@ def ns11(b):
     vero({(l, x): (b.byte(l, x), b.ora(l, x)) for l in ("qui", "la") for x in (i, j)} == prima, "il secondo giro ha riscritto")
 
 
+def ns12(b):
+    # il 18/11/2026: le note di qua, coi png, superano il limite di hc su stdin verso una macchina vuota
+    b.env["VOLTA_PROVA_LIMITE"] = "30000"
+    b.env["VOLTA_PACCO_MAX"] = "20000"
+    idents = ["2026-11-18_10-0%d-00" % k for k in range(5)]
+    for i in idents:
+        b.metti("qui", i, nota(i))
+    d = b.giro()
+    vero(d["esito"] == "ok", "pacco oltre il limite di hc: %s" % d)
+    for i in idents:
+        vero(b.byte("la", i) == b.byte("qui", i) and b.byte("la", i, "finestra.png") == PNG, "nota %s non arrivata intera" % i)
+
+
+def ns13(b):
+    # una nota il cui png da solo supera il lotto: parte il testo, senza screenshot, e il giro non fallisce
+    b.env["VOLTA_PROVA_LIMITE"] = "30000"
+    b.env["VOLTA_PACCO_MAX"] = "20000"
+    i = "2026-11-18_11-00-00"
+    b.metti("qui", i, nota(i))
+    (b.cartella("qui") / i / "finestra.png").write_bytes(PNG * 3)
+    d = b.giro()
+    vero(d["esito"] == "ok", "nota troppo grande: %s" % d)
+    vero(b.byte("la", i) == b.byte("qui", i), "il testo della nota troppo grande non è arrivato")
+
+
 CASI = {"NS01": ns01, "NS02": ns02, "NS03": ns03, "NS04": ns04, "NS05": ns05, "NS06": ns06,
-        "NS07": ns07, "NS08": ns08, "NS09": ns09, "NS10": ns10, "NS11": ns11}
+        "NS07": ns07, "NS08": ns08, "NS09": ns09, "NS10": ns10, "NS11": ns11, "NS12": ns12, "NS13": ns13}
 
 VELENI = [
     ("NS01", "            pacco_qua.append({\"id\": ident, \"atteso\": None, \"json\": b[\"json\"], \"png\": png})",
@@ -271,10 +303,12 @@ VELENI = [
     ("NS06", "        if ora != v.get(\"atteso\"):", "        if False:"),
     ("NS07", "        if u != da or png_qua:", "        if True:"),
     ("NS08", "    base, altra = sorted((a, b), key=_canonico)", "    base, altra = a, b"),
-    ("NS09", "        if m.get(\"stato\") not in (None, \"connected\"):", "        if False:"),
+    ("NS09", "    if m.get(\"stato\") not in (None, \"connected\"):", "    if False:"),
     ("NS10", "        png_qua = remota.chiama(\"png\", ident)[\"png\"] if b.get(\"png\") and not a.get(\"png\") else None",
      "        png_qua = None"),
     ("NS11", "        if u != db or png_la:", "        if True:"),
+    ("NS12", "        if lotto and peso + n > limite:", "        if False:"),
+    ("NS13", "        if n > limite and v.get(\"png\"):", "        if False:"),
 ]
 
 
@@ -302,7 +336,9 @@ def main():
                 buchi += 1
                 continue
             t = Path(tempfile.mkdtemp(prefix="vn-veleno-"))
-            shutil.copy(str(SCRIPT.parent / "volta_sonda.py"), str(t / "volta_sonda.py"))
+            # i moduli e i .js accanto (volta_sonda, volta_registro, sessioni.js coi tetti): senza, ogni veleno usciva rosso per l'import
+            for vicino in [*SCRIPT.parent.glob("*.py"), *SCRIPT.parent.glob("*.js")]:
+                shutil.copy(str(vicino), str(t / vicino.name))
             rotto = t / "volta_note.py"
             rotto.write_text(testo.replace(vecchio, nuovo), encoding="utf-8")
             motivo = gira(rotto, [caso])[caso]
