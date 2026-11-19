@@ -64,7 +64,8 @@ trap 'say "VOLTA SYNC ERRORE: riga $LINENO ($BASH_COMMAND)"' ERR
 cd "$repo"
 [[ -z $(git status --porcelain --untracked-files=no) ]] || fine "ERRORE: $repo ha modifiche non committate" 1
 git fetch -q upstream --tags --force
-git fetch -q origin
+# --prune: un ramo risolto cancellato su GitHub non resta fra i candidati (19/11/2026)
+git fetch -q --prune origin
 git checkout -q volta
 git merge -q --ff-only origin/volta || fine "ERRORE: volta locale e origin/volta divergono" 1
 
@@ -182,10 +183,16 @@ if [[ $modo == build ]]; then
 fi
 
 # Il ramo nuovo diventa volta, su GitHub solo se nessuno l'ha spostato nel frattempo.
+# Prima il push, poi volta qui (19/11/2026): un push rifiutato (rete, o volta spostato da un'altra macchina)
+# lasciava volta già riscritto qui, e da lì ogni corsa finiva in "volta locale e origin/volta divergono".
+if ! git push -q --force-with-lease="volta:$prima" origin volta-nuova:volta; then
+  git checkout -q volta
+  git branch -D volta-nuova >/dev/null
+  fine "ERRORE: push di volta rifiutato; volta resta com'era e resta pubblicata ${pubblicata:-nessuna}" 1
+fi
 git checkout -q volta
 git reset -q --hard volta-nuova
 git branch -D volta-nuova >/dev/null
-git push -q --force-with-lease="volta:$prima" origin volta
 
 cartella="$canale/app/$app"
 mkdir -p "$cartella"
