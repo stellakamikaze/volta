@@ -425,11 +425,44 @@ mod tests {
         fs::remove_file(path).unwrap();
     }
 
+    unsafe extern "C" {
+        fn sandbox_check(pid: libc::pid_t, operation: *const libc::c_char, filter: libc::c_int, ...) -> libc::c_int;
+    }
+
+    /// launchd refuses `bootstrap` from any sandboxed requester (error 5), even
+    /// under `(allow default)`: volta-sync.sh runs cargo inside sandbox-exec.
+    fn sandboxed() -> bool {
+        unsafe { sandbox_check(libc::getpid(), std::ptr::null(), 0) != 0 }
+    }
+
+    #[test]
+    fn sandbox_detection_sees_sandbox_exec() {
+        if sandboxed() {
+            eprintln!("skipping: already sandboxed");
+            return;
+        }
+        let exe = std::env::current_exe().unwrap();
+        let status = Command::new("/usr/bin/sandbox-exec").args(["-p", "(version 1)(allow default)"]).arg(exe)
+            .args(["--exact", "macos_check::tests::sandbox_detection_child", "--ignored", "--nocapture"])
+            .env("HERDR_SANDBOX_PROBE", "1").status().unwrap();
+        assert!(status.success());
+    }
+
+    #[test]
+    #[ignore = "run by sandbox_detection_sees_sandbox_exec inside sandbox-exec"]
+    fn sandbox_detection_child() {
+        if std::env::var_os("HERDR_SANDBOX_PROBE").is_some() { assert!(sandboxed()); }
+    }
+
     #[test]
     fn checker_job_waits_for_demand_and_runs_once() {
         let domain = format!("gui/{}", unsafe { libc::getuid() });
         if !Command::new("/bin/launchctl").args(["print", &domain]).stdout(Stdio::null()).stderr(Stdio::null()).status().unwrap().success() {
             eprintln!("skipping: no GUI launchd domain");
+            return;
+        }
+        if sandboxed() {
+            eprintln!("skipping: launchd does not bootstrap jobs for a sandboxed process");
             return;
         }
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
