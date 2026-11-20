@@ -13,6 +13,7 @@ il mod installato in ~/.config/herdr-app/mods/arturo (file VERSIONE).
   python3 volta_mod.py stato                l'ultimo esito, in JSON (anche immagini, core, plugin e app)
   python3 volta_mod.py immagini             copia le immagini dei progetti nella cartella dell'app
   python3 volta_mod.py programmi [--subito] il giro di core, plugin e app, come lo fa il sistema
+  python3 volta_mod.py specchio             porta l'ultima release dell'app nello specchio locale (app_specchio)
   python3 volta_mod.py prove [--chiudi]     i core di prova rimasti accesi (HC_SESSION diversa da default); --chiudi li chiude
   python3 volta_mod.py --prova              esce 0: lo usa la copia vecchia prima di sostituirsi
 
@@ -53,10 +54,15 @@ Regole:
   - nello stesso giro del sistema si chiudono i core di prova rimasti (prove(), 14/11/2026): un core
     `--hc-launchd` con un socket di sessione diverso da default.sock (le istanze hzp delle prove), acceso da
     più di PROVA_VECCHIA ore e senza un claude fra i suoi discendenti. SIGTERM ai suoi `hold`, poi al core.
-    Il core vero (default) non si tocca mai; un core di cui non si legge il socket nemmeno. Solo macOS e Linux.
+    Il core vero (default) non si tocca mai; un core di cui non si legge il socket nemmeno. Solo macOS e Linux;
+  - se arturo.json ha `app_specchio` (il repository GitHub delle release, "proprietario/nome"), lo stesso giro
+    del sistema fa da specchio (specchio(), 20/11/2026): `gh release download` porta l'ultima release in
+    <cache>/canale/app/<versione>/, controlla sha256 e contenuto, e scrive <cache>/canale/app/latest.json
+    con l'indirizzo file://. L'app legge da lì (`app_canale`: file://<cache>/canale). Serve a chi sta fuori
+    dalla rete privata; senza la voce è spento e non lascia traccia nello stato.
 
 Variabili per i banchi: HERDR_APP_HOME, VOLTA_CACHE, VOLTA_IMMAGINI (la cartella dei WebP), VOLTA_HERDR_APP (JSON: l'argv di herdr-app),
-VOLTA_NO_AGENTE=1 (niente LaunchAgent né schtasks), VOLTA_HC (JSON: l'argv di hc), VOLTA_PLUGINS
+VOLTA_NO_AGENTE=1 (niente LaunchAgent né schtasks), VOLTA_HC (JSON: l'argv di hc), VOLTA_GH (JSON: l'argv di gh), VOLTA_PLUGINS
 (installed_plugins.json), VOLTA_APP_PACCHETTO, VOLTA_ORA, VOLTA_FERMO, VOLTA_FIRMA_FINTA, VOLTA_NO_APRI,
 VOLTA_PS (file con l'uscita di ps al posto di ps), VOLTA_SOCKET (JSON pid -> socket al posto di lsof),
 VOLTA_RELEASES_URL e HERDR_RELEASES_URL (i canali; quello dell'app di solito da arturo.json, app_canale), VOLTA_RINOMINA_NEGATA=1 (finge il rifiuto della
@@ -1005,13 +1011,113 @@ def firma_buona(pacchetto: Path) -> str:
     return "" if rc == 0 else "firma non valida: " + ultima_riga(out)
 
 
+def pacco_buono(pacco: Path, sha: str) -> str:
+    """"" se il pacchetto dell'app ha lo sha256 atteso, nessun percorso fuori posto e dentro l'eseguibile di
+    Volta.app; altrimenti il motivo. Lo usano lo spostamento in Volta.app e lo specchio."""
+    import hashlib
+    import tarfile
+    if hashlib.sha256(pacco.read_bytes()).hexdigest() != sha.lower():
+        return "il pacchetto scaricato è rovinato (sha256 diverso)"
+    try:
+        with tarfile.open(pacco) as t:
+            nomi = [membro.name for membro in t.getmembers()]
+    except (tarfile.TarError, OSError, EOFError) as e:
+        return "il pacchetto scaricato non si apre: %s" % str(e)[:120]
+    for nome in nomi:
+        if nome.startswith(("/", "..")) or "/../" in nome:
+            return "il pacchetto ha un percorso fuori posto: %s" % nome
+    if not any(nome in (APP_NUOVA + "/Contents/MacOS/Volta", "./" + APP_NUOVA + "/Contents/MacOS/Volta") for nome in nomi):
+        return "nel pacchetto non c'è %s/Contents/MacOS/Volta" % APP_NUOVA
+    return ""
+
+
+SPECCHIO_PACCO = "herdr-app-macos-aarch64.tar.gz"
+
+
+def specchio() -> dict:
+    """Lo specchio delle release per chi sta fuori dalla rete privata (#6217, 20/11/2026). `app_specchio` di
+    arturo.json è il repository GitHub delle release ("proprietario/nome"); senza quella voce è spento.
+    `gh release download` (l'accesso è di gh, nessun token passa da qui) porta l'ultima release in
+    <cache>/canale/app/<versione>/, il pacchetto passa pacco_buono, e per ultimo si scrive
+    <cache>/canale/app/latest.json con l'indirizzo file:// del pacchetto. L'app lo legge da lì: il suo
+    `app_canale` è file://<cache>/canale. Mai verso una versione più vecchia; restano la versione nuova e
+    quella di prima."""
+    import re
+    repo = config().get("app_specchio")
+    if not isinstance(repo, str) or not repo.strip():
+        return {"esito": "spento"}
+    repo = repo.strip()
+    gh = argv_di("VOLTA_GH", "gh")
+    if not gh:
+        return {"esito": "errore", "motivo": "gh non c'è: installa GitHub CLI (brew install gh) e lancia gh auth login"}
+    canale = cache() / "canale"
+    lavoro = canale / "scarico.noindex"
+    if lavoro.exists():
+        togli(lavoro)
+    lavoro.mkdir(parents=True)
+    try:
+        scarico = gh + ["release", "download", "--repo", repo, "--dir", str(lavoro)]
+        rc, out = corri(scarico + ["--pattern", "latest.json"], 120)
+        if rc != 0:
+            return {"esito": "errore", "motivo": "gh release download di latest.json: %s" % (ultima_riga(out) or "rc %d" % rc)}
+        m = leggi(lavoro / "latest.json")
+        bersagli = m.get("targets") if isinstance(m.get("targets"), dict) else {}
+        voce = bersagli.get("macos-aarch64") if isinstance(bersagli.get("macos-aarch64"), dict) else {}
+        versione, sha = str(m.get("version") or ""), str(voce.get("sha256") or "").lower()
+        # la versione diventa il nome di una cartella: solo lettere, cifre, punto, più e trattino
+        if not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z.+-]*", versione) or not re.fullmatch(r"[0-9a-f]{64}", sha):
+            return {"esito": "errore", "motivo": "latest.json della release senza versione o sha256 leggibili"}
+        qui = leggi(canale / "app" / "latest.json")
+        qui_voce = (qui.get("targets") or {}).get("macos-aarch64") or {} if isinstance(qui.get("targets"), dict) else {}
+        qui_versione = str(qui.get("version") or "")
+        arrivo = canale / "app" / versione
+        if qui_versione == versione and str(qui_voce.get("sha256") or "") == sha and (arrivo / SPECCHIO_PACCO).is_file():
+            return {"esito": "allineato", "versione": versione}
+        if qui_versione and piu_nuova(qui_versione, versione):
+            return {"esito": "allineato", "versione": qui_versione, "motivo": "la release è %s, più vecchia" % versione}
+        rc, out = corri(scarico + ["--pattern", SPECCHIO_PACCO, "--pattern", "changelog.md"], 900)
+        pacco = lavoro / SPECCHIO_PACCO
+        if rc != 0 or not pacco.is_file():
+            return {"esito": "errore", "verso": versione, "motivo": "gh release download del pacchetto: %s" % (ultima_riga(out) or "rc %d" % rc)}
+        guasto = pacco_buono(pacco, sha)
+        if guasto:
+            return {"esito": "errore", "verso": versione, "motivo": guasto}
+        arrivo.mkdir(parents=True, exist_ok=True)
+        os.replace(str(pacco), str(arrivo / SPECCHIO_PACCO))
+        if (lavoro / "changelog.md").is_file():
+            os.replace(str(lavoro / "changelog.md"), str(arrivo / "changelog.md"))
+        # latest.json per ultimo e in modo atomico: l'app trova sempre un pacchetto completo
+        scrivi(canale / "app" / "latest.json", {"version": versione, "targets": {"macos-aarch64": {
+            "url": (arrivo / SPECCHIO_PACCO).resolve().as_uri(), "sha256": sha}}})
+        for vecchia in (canale / "app").iterdir():
+            if vecchia.is_dir() and vecchia.name not in (versione, qui_versione):
+                togli(vecchia)
+        return {"esito": "aggiornato", "versione": versione, "prima": qui_versione}
+    finally:
+        if lavoro.exists():
+            togli(lavoro)
+
+
+def passo_specchio(stato: dict) -> dict:
+    """Un giro dello specchio dentro lo stato dei programmi. Spento non lascia traccia: sulle macchine che
+    hanno il canale in rete la voce non compare."""
+    try:
+        d = specchio()
+    except Exception as e:  # noqa: BLE001 un pezzo rotto non ferma gli altri
+        d = {"esito": "errore", "motivo": "%s: %s" % (type(e).__name__, str(e)[:160])}
+    if d.get("esito") == "spento":
+        stato.pop("specchio", None)
+    else:
+        stato["specchio"] = dict(d, il=time.time())
+    return d
+
+
 def sposta_app(vecchio: Path, app: list) -> dict:
     """La prima volta: `Volta Celeste.app` diventa `Volta.app`. Un'app 0.1.15 non sa leggere un pacchetto
     `Volta.app` (src/update.rs prima del 12/11/2026), quindi la prima reinstallazione la fa questo script:
     scarica dal canale, controlla sha256, firma e versione, chiude l'app, mette il pacchetto nuovo accanto,
     sposta il collegamento ~/.local/bin/herdr-app e riapre. Il pacchetto vecchio resta in volta-prima-<v>.
     Dopo, gli aggiornamenti li scarica l'app da sola."""
-    import hashlib
     import tarfile
     canale = str(os.environ.get("VOLTA_RELEASES_URL") or config().get("app_canale") or "").rstrip("/")
     if not canale:
@@ -1038,12 +1144,10 @@ def sposta_app(vecchio: Path, app: list) -> dict:
         pacco = lavoro / "app.tar.gz"
         with apri_url(url, 600) as r, open(pacco, "wb") as f:
             shutil.copyfileobj(r, f)
-        if hashlib.sha256(pacco.read_bytes()).hexdigest() != sha.lower():
-            return {"esito": "errore", "motivo": "il pacchetto scaricato è rovinato (sha256 diverso)"}
+        guasto = pacco_buono(pacco, sha)
+        if guasto:
+            return {"esito": "errore", "motivo": guasto}
         with tarfile.open(pacco) as t:
-            for membro in t.getmembers():
-                if membro.name.startswith(("/", "..")) or "/../" in membro.name:
-                    return {"esito": "errore", "motivo": "il pacchetto ha un percorso fuori posto: %s" % membro.name}
             if hasattr(tarfile, "data_filter"):
                 t.extractall(str(lavoro), filter="data")  # niente link né permessi fuori posto
             else:
@@ -1228,6 +1332,7 @@ def programmi(forza: bool = False) -> dict:
                 except Exception as e:  # noqa: BLE001 un pezzo rotto non ferma gli altri
                     stato[nome] = {"esito": "errore", "motivo": "%s: %s" % (type(e).__name__, str(e)[:160])}
             stato["giro"] = adesso
+        passo_specchio(stato)  # prima dell'app: la notte l'app trova già la release nuova
         try:
             stato["app"] = dict(app_volta(stato.get("app") or {}), il=time.time())
         except Exception as e:  # noqa: BLE001
@@ -1399,6 +1504,13 @@ def main(argv: list) -> int:
         # A mano, per le prove: lo stesso giro del sistema, subito (--subito salta l'attesa di OGNI_PROGRAMMI).
         print(json.dumps(programmi(forza="--subito" in argv), ensure_ascii=False))
         return 0
+    if argv[:1] == ["specchio"]:
+        stato = leggi(programmi_file())
+        d = passo_specchio(stato)
+        if d.get("esito") != "spento":
+            scrivi(programmi_file(), stato)
+        print(json.dumps(d, ensure_ascii=False))
+        return 1 if d.get("esito") == "errore" else 0
     if argv[:1] == ["prove"]:
         print(json.dumps(prove(chiudi="--chiudi" in argv), ensure_ascii=False))
         return 0
@@ -1417,7 +1529,7 @@ def main(argv: list) -> int:
         d["modo"] = config().get("mod_modo") or "automatico"
         d["immagini"] = leggi(cache() / "immagini-stato.json")
         d["genera"] = leggi(cache() / "immagini-genera.json")
-        d["programmi"] = {k: v for k, v in leggi(programmi_file()).items() if k in ("core", "plugin", "copia", "app", "prove")}
+        d["programmi"] = {k: v for k, v in leggi(programmi_file()).items() if k in ("core", "plugin", "copia", "specchio", "app", "prove")}
         print(json.dumps(d, ensure_ascii=False))
         return 0
     print(__doc__.strip())
