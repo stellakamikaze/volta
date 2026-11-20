@@ -46,9 +46,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   di Arturo con `ORIGINE`, ci copia il banco e lo lancia con python3.13; esce 0 solo col riassunto del banco
   tutto verde, #6041), poi push qui e commit e push della copia là. Poi
   `python3 volta/dirama.py` porta il mod su tutte le macchine.
-- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ179, il banco del mod; dal 14/11/2026 la fonte sta qui e
+- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ184, il banco del mod; dal 14/11/2026 la fonte sta qui e
   `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
-  che chiedono file di Arturo), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
+  che chiedono file di Arturo), `python3 volta/test-volta-beta.py` (VB, l'installazione dei tester), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
   `python3 volta/test-volta-pubblica.py` (PB, l'esito di pubblica-mod.py),
   `bash volta/test-volta-sync.sh`. Lanciali in locale prima di ogni push. La CI
@@ -313,3 +313,47 @@ Arturo. Senza la variabile lo script fa quello che faceva prima.
   `/setup` del clone. I file della nascita si copiano lo stesso.
 
 Banco: HZ182 in `volta/test_herdr.py`. Su Windows il caso si salta: la prima versione è solo per il Mac.
+
+**`ARTURO_HERDR_PROGRAMMA=<eseguibile>`.** Chi chiama ha già installato l'app e passa il suo eseguibile.
+Herdr non si scarica e `Arturo.app` non si costruisce. La versione e il controllo del mod (`check`) li dà
+quell'eseguibile, non l'`herdr-app` del PATH. L'app non si apre: la apre chi chiama. Banco HZ184.
+
+### Installatore, disinstallatore e `volta-beta` (#6217)
+
+I tre file stanno in `volta/beta/`. Nel repository dei tester stanno alla radice, accanto ad `arturo/`.
+
+- **Comando di una riga:**
+  `gh release download --repo stellakamikaze/volta-beta --pattern installa.sh --output - | sh`
+- **`installa.sh`, nell'ordine.** Controlla i prerequisiti e li dice tutti insieme, ognuno col rimedio: Mac
+  con processore Apple, strumenti da riga di comando, `python3`, `gh` con l'accesso, accesso al repository,
+  Claude Code, plugin Arturo 0.2.20 o successivo con `~/.claude/arturo/radice`. Con un prerequisito rosso
+  non scrive niente. Poi clona il repository con l'accesso di `gh`, scrive le voci di `arturo.json` che
+  mancano, scarica l'app con `volta_mod.py specchio`, controlla la firma, mette `~/Applications/Volta.app`,
+  installa il core di Herdr se manca, lancia `arturo/installa-herdr.sh` in modo plugin, accende il controllo
+  orario (`attiva` e `controlla --forza`), mette `volta-beta` e apre Volta.
+- **Voci di `arturo.json`, solo se mancano:** `ripresa: "spenta"`, `compito_modello: "spento"`,
+  `congedo: "spento"`, `chi` (il nome utente del Mac, minuscolo), `app_specchio` (il repository) e
+  `app_canale` (`file://<casa>/.cache/volta/canale`). Una `base` già scritta resta.
+- **Firma.** `codesign --verify --deep --strict -R=<requisito>`, dove il requisito è l'identificatore
+  `org.stellakamikaze.volta-celeste` più l'impronta del certificato del Mac mini (`cb7b0dbe…`, costante
+  `REQUISITO`). Un'app firmata da un altro certificato non si installa. Se il certificato cambia, cambia
+  anche la costante. Poi `xattr -dr com.apple.quarantine`.
+- **Un'app già installata resta.** Una seconda corsa non la sostituisce: le versioni nuove le prende l'app.
+- **`~/.local/bin/herdr-app`.** Nasce solo se manca. Se porta a un altro programma (Herdr ufficiale) resta
+  com'è: il riavvio notturno non parte e la versione nuova entra alla riapertura.
+- **`volta-beta`** (Python, in `~/.local/share/volta-beta`, collegamento in `~/.local/bin`): `stato` dice
+  app, mod, scarico, controllo orario e Arturo, ed esce 1 con un guasto (`--json` per le macchine);
+  `aggiorna` lancia subito `specchio` e `controlla --forza`; `segnala [testo]` apre
+  `gh issue create --web` sul repository dei tester, col corpo già compilato e senza percorsi della casa;
+  `disinstalla [--si]` lancia `disinstalla.sh`.
+- **`disinstalla.sh`.** Senza `--si` chiede conferma, e senza terminale non toglie niente. Toglie app,
+  ricevute degli aggiornamenti, controllo orario, `~/.cache/volta`, registro e collegamenti (`herdr-app`
+  solo se porta a Volta). Sposta `~/.config/herdr-app` in `~/.config/herdr-app.tolta-<data>`. Lascia Claude
+  Code, Arturo e il core.
+- **Variabili del banco:** `VOLTA_BETA_SORGENTE` (indirizzo git al posto di GitHub), `VOLTA_BETA_SISTEMA`,
+  `VOLTA_BETA_NON_APRIRE=1`, più `VOLTA_AGENTE_PROVA` di `volta_mod.py`.
+
+Banco: `python3 volta/test-volta-beta.py` (VB01-VB05, anche con `--avvelena`): casa finta, `gh`, `codesign`,
+`curl` e `open` finti, il repository dei tester in una cartella git locale. Solo sul Mac. Sonda dal vero del
+20/11/2026 sul Mac mini: i prerequisiti passano tutti e l'installatore si ferma sull'accesso a un
+repository che non esiste, senza scrivere niente. La prova intera è quella su utente pulito.

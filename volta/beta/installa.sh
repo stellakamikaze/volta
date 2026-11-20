@@ -1,0 +1,256 @@
+#!/bin/sh
+# Installa Volta sul Mac di un tester (#6217). Nel repository dei tester sta alla radice, accanto ad arturo/,
+# disinstalla.sh e volta-beta. Si lancia con una riga:
+#
+#   gh release download --repo stellakamikaze/volta-beta --pattern installa.sh --output - | sh
+#
+# Cosa fa, nell'ordine: controlla i prerequisiti (e li dice tutti insieme, col rimedio), clona il repository
+# dei tester con l'accesso di gh, scrive in arturo.json le voci che mancano, scarica l'app con lo specchio
+# di volta_mod.py, controlla la firma e la mette in ~/Applications/Volta.app, installa il core di Herdr se
+# manca, mette layout, tema, mod e tasti (arturo/installa-herdr.sh in modo plugin), accende il controllo
+# orario, mette il comando volta-beta e apre Volta. Si può rilanciare: un'app già installata e le voci di
+# arturo.json già scritte restano com'erano.
+#
+# Variabili: VOLTA_BETA_REPO (proprietario/nome del repository dei tester), VOLTA_BETA_RAMO (main).
+# Per il banco (volta/test-volta-beta.py): VOLTA_BETA_SORGENTE (l'indirizzo git da clonare al posto di
+# GitHub), VOLTA_BETA_SISTEMA (mac-arm, mac-intel, altro), VOLTA_BETA_NON_APRIRE=1, HERDR_RELEASES_URL (il
+# canale del core), più quelle di volta_mod.py (VOLTA_AGENTE_PROVA, VOLTA_NO_AGENTE).
+set -eu
+
+# La firma delle build di Volta: identificatore e impronta del certificato "Arturo firma locale" del Mac che
+# le costruisce (VOLTA.md, "Distribuzione beta"). Un'app firmata da un altro certificato non si installa.
+REQUISITO='identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"cb7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"'
+ARTURO_MINIMO=0.2.20
+
+say() { printf '%s\n' "$*"; }
+
+# Tutto dentro una funzione: letto da una pipe, lo script parte solo quando è arrivato per intero.
+principale() {
+  repo=${VOLTA_BETA_REPO:-stellakamikaze/volta-beta}
+  ramo=${VOLTA_BETA_RAMO:-main}
+  sorgente=${VOLTA_BETA_SORGENTE:-https://github.com/$repo.git}
+  releases=${HERDR_RELEASES_URL:-https://releases.herdr.dev}
+  # Volta vera, non una finestra di prova: le cartelle sono quelle di serie.
+  unset HERDR_APP_HOME VOLTA_CACHE 2>/dev/null || true
+  app_home=$HOME/.config/herdr-app
+  apps=$HOME/Applications
+  app=$apps/Volta.app
+  eseguibile=$app/Contents/MacOS/Volta
+  cache=$HOME/.cache/volta
+  fonte=$cache/beta-fonte
+  casa_beta=$HOME/.local/share/volta-beta
+  lavoro=$apps/Volta.app.installa.noindex
+
+  # --- 1. Prerequisiti -----------------------------------------------------------------------------------
+  sistema=${VOLTA_BETA_SISTEMA:-}
+  if [ -z "$sistema" ]; then
+    if [ "$(uname -s)" != Darwin ]; then sistema=altro
+    elif [ "$(sysctl -n hw.optional.arm64 2>/dev/null || echo 0)" = 1 ]; then sistema=mac-arm
+    else sistema=mac-intel; fi
+  fi
+  if [ "$sistema" != mac-arm ]; then
+    say "VOLTA NO: questa versione di Volta gira solo sui Mac con processore Apple (M1 o successivi)."
+    exit 1
+  fi
+
+  mancano=0
+  manca() { mancano=$((mancano + 1)); say "MANCA: $1"; say "  Rimedio: $2"; }
+
+  strumenti=1
+  if ! xcode-select -p >/dev/null 2>&1; then
+    strumenti=0
+    manca "gli strumenti da riga di comando di Apple (portano git e python3)" "xcode-select --install"
+  fi
+  # Senza gli strumenti /usr/bin/python3 e /usr/bin/git sono segnaposto che aprono il dialogo di
+  # installazione: non si provano.
+  py=""
+  if [ "$strumenti" = 1 ] || [ "$(command -v python3 2>/dev/null || true)" != /usr/bin/python3 ]; then
+    if python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 8) else 1)' >/dev/null 2>&1; then py=python3; fi
+  fi
+  if [ -z "$py" ] && [ "$strumenti" = 1 ]; then
+    manca "Python 3.8 o successivo (il comando python3)" "brew install python"
+  fi
+  if ! command -v gh >/dev/null 2>&1; then
+    manca "GitHub CLI (il comando gh): Volta si scarica col tuo account GitHub" "brew install gh, poi gh auth login"
+  elif ! gh auth status >/dev/null 2>&1; then
+    manca "l'accesso di gh al tuo account GitHub" "gh auth login"
+  elif ! gh api "repos/$repo" --jq .full_name >/dev/null 2>&1; then
+    manca "l'accesso del tuo account GitHub a $repo" "accetta l'invito che GitHub ti ha mandato per email, poi rilancia questo comando"
+  fi
+  if ! command -v claude >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/claude" ]; then
+    manca "Claude Code (il comando claude)" "installa Claude Code, apri una sessione, poi rilancia questo comando"
+  fi
+  if [ -n "$py" ]; then
+    arturo=$("$py" - "$ARTURO_MINIMO" <<'PY'
+import json, os, sys
+casa = os.path.expanduser("~")
+def numeri(v):
+    esce = []
+    for x in str(v).lstrip("v").split("-")[0].split("."):
+        try:
+            esce.append(int(x))
+        except ValueError:
+            esce.append(0)
+    return esce
+try:
+    with open(os.path.join(casa, ".claude", "plugins", "installed_plugins.json"), encoding="utf-8") as f:
+        voci = (json.load(f).get("plugins") or {}).get("arturo@arturo") or []
+    versione = str(voci[0].get("version") or "") if voci and isinstance(voci[0], dict) else ""
+except (OSError, ValueError, AttributeError):
+    versione = ""
+if not versione:
+    print("assente")
+elif numeri(versione) < numeri(sys.argv[1]):
+    print("vecchio " + versione)
+else:
+    try:
+        with open(os.path.join(casa, ".claude", "arturo", "radice"), encoding="utf-8") as f:
+            r = os.path.expanduser(f.read().strip())
+    except (OSError, ValueError):
+        r = ""
+    print("ok" if r and os.path.isfile(os.path.join(r, "bin", "arturo")) else "senza-radice")
+PY
+    )
+    case "$arturo" in
+      ok) ;;
+      assente) manca "il plugin Arturo di Claude Code" "in Claude Code: /plugin marketplace add stellakamikaze/arturo, poi /plugin install arturo@arturo" ;;
+      vecchio*) manca "il plugin Arturo $ARTURO_MINIMO o successivo (hai ${arturo#vecchio })" "in Claude Code apri /plugin, aggiorna Arturo, poi riapri Claude Code" ;;
+      *) manca "la prima sessione di Claude Code col plugin Arturo" "apri Claude Code una volta, chiudilo, poi rilancia questo comando" ;;
+    esac
+  fi
+  if [ "$mancano" != 0 ]; then
+    say "VOLTA NO: sistema quello che manca qui sopra e rilancia. Non ho installato niente."
+    exit 1
+  fi
+
+  # --- 2. La fonte: il repository dei tester -----------------------------------------------------------------
+  say "VOLTA: scarico l'installazione da $repo..."
+  mkdir -p "$cache" "$apps" "$HOME/.local/bin"
+  rm -rf "$fonte"
+  trap 'rm -rf "$fonte" "$lavoro"' EXIT
+  case "$sorgente" in
+    https://github.com/*)
+      # l'accesso è quello di gh, passato a git per questo solo comando: ~/.gitconfig non si tocca
+      clone=$(GIT_TERMINAL_PROMPT=0 git -c credential.https://github.com.helper= \
+        -c "credential.https://github.com.helper=!gh auth git-credential" \
+        clone --quiet --depth 1 --branch "$ramo" "$sorgente" "$fonte" 2>&1 </dev/null) || {
+        say "VOLTA ERRORE: non riesco a clonare $sorgente: $clone"; exit 1; } ;;
+    *)
+      clone=$(GIT_TERMINAL_PROMPT=0 git clone --quiet --depth 1 --branch "$ramo" "$sorgente" "$fonte" 2>&1 </dev/null) || {
+        say "VOLTA ERRORE: non riesco a clonare $sorgente: $clone"; exit 1; } ;;
+  esac
+  for f in arturo/installa-herdr.sh arturo/volta_mod.py volta-beta disinstalla.sh installa.sh; do
+    [ -f "$fonte/$f" ] || { say "VOLTA ERRORE: nel repository manca $f. Segnalalo a chi ti ha invitato."; exit 1; }
+  done
+
+  # --- 3. Le voci prudenti di arturo.json, solo se mancano -----------------------------------------------------
+  # Ripresa da sola, titolo dal modello e chiusura automatica nascono spenti: un tester li accende quando
+  # li conosce. `chi` è il nome di chi usa la finestra; app_specchio e app_canale dicono da dove arriva l'app.
+  mkdir -p "$app_home"
+  base=$(VOLTA_BETA_REPO_SCELTO="$repo" "$py" - "$app_home/arturo.json" "$cache" <<'PY'
+import getpass, json, os, re, sys
+from pathlib import Path
+f, cache = Path(sys.argv[1]), Path(sys.argv[2])
+try:
+    c = json.loads(f.read_text(encoding="utf-8"))
+    if not isinstance(c, dict):
+        c = {}
+except (OSError, ValueError):
+    c = {}
+try:
+    chi = re.sub(r"[^a-z0-9-]+", "-", getpass.getuser().lower()).strip("-")[:32]
+except Exception:  # noqa: BLE001 senza nome utente la voce non si scrive
+    chi = ""
+voci = (("ripresa", "spenta"), ("compito_modello", "spento"), ("congedo", "spento"), ("chi", chi),
+        ("app_specchio", os.environ["VOLTA_BETA_REPO_SCELTO"]), ("app_canale", (cache / "canale").as_uri()))
+for k, v in voci:
+    if k not in c and v:
+        c[k] = v
+tmp = f.with_name(f.name + ".volta-beta-tmp")
+tmp.write_text(json.dumps(c, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+os.replace(str(tmp), str(f))
+print(c["base"] if isinstance(c.get("base"), str) else "")
+PY
+  )
+
+  # --- 4. L'app -----------------------------------------------------------------------------------------------
+  if [ -x "$eseguibile" ]; then
+    versione=$("$eseguibile" --version 2>/dev/null </dev/null | sed -n 's/^herdr-app //p' || true)
+    say "VOLTA: l'app c'è già (${versione:-versione non letta}). Le versioni nuove le prende da sola."
+  else
+    say "VOLTA: scarico l'app..."
+    specchio=$("$py" "$fonte/arturo/volta_mod.py" specchio 2>&1 </dev/null) || {
+      say "VOLTA ERRORE: non riesco a scaricare l'app: $specchio"; exit 1; }
+    pacco=$("$py" -c 'import json, sys
+from urllib.parse import urlparse
+from urllib.request import url2pathname
+m = json.load(open(sys.argv[1], encoding="utf-8"))
+print(url2pathname(urlparse(m["targets"]["macos-aarch64"]["url"]).path))' "$cache/canale/app/latest.json" 2>/dev/null) || pacco=""
+    [ -n "$pacco" ] && [ -f "$pacco" ] || { say "VOLTA ERRORE: lo scarico non ha lasciato il pacchetto dell'app: $specchio"; exit 1; }
+    rm -rf "$lavoro"
+    mkdir -p "$lavoro"
+    # percorsi e sha256 del pacchetto li ha già controllati lo specchio (pacco_buono)
+    tar -xzf "$pacco" -C "$lavoro"
+    [ -x "$lavoro/Volta.app/Contents/MacOS/Volta" ] || { say "VOLTA ERRORE: nel pacchetto non c'è Volta.app."; exit 1; }
+    if ! firma=$(codesign --verify --deep --strict -R="$REQUISITO" "$lavoro/Volta.app" 2>&1); then
+      say "VOLTA ERRORE: la firma dell'app scaricata non è quella di Volta. Non la installo."
+      say "  $firma"
+      exit 1
+    fi
+    # un'app con la quarantena di macOS non si apre (Gatekeeper): la build non è notarizzata
+    xattr -dr com.apple.quarantine "$lavoro/Volta.app" 2>/dev/null || true
+    mv "$lavoro/Volta.app" "$app"
+    rm -rf "$lavoro"
+    versione=$("$eseguibile" --version 2>/dev/null </dev/null | sed -n 's/^herdr-app //p' || true)
+  fi
+  # Il collegamento herdr-app: lo usa il riavvio notturno per trovare il pacchetto. Uno che porta altrove
+  # (Herdr ufficiale) è della persona e resta.
+  collegamento=$HOME/.local/bin/herdr-app
+  if [ ! -e "$collegamento" ] && [ ! -L "$collegamento" ]; then
+    ln -s "$eseguibile" "$collegamento"
+  elif [ "$(readlink "$collegamento" 2>/dev/null || true)" != "$eseguibile" ]; then
+    say "VOLTA NOTA: ~/.local/bin/herdr-app porta a un altro programma e resta com'è. Volta si aggiorna lo stesso: la versione nuova entra quando la riapri."
+  fi
+
+  # --- 5. Il core di Herdr (i terminali), se manca ---------------------------------------------------------------
+  if ! command -v hc >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/hc" ] && [ ! -x "$HOME/.local/bin/herdr-core" ]; then
+    say "VOLTA: installo il core di Herdr, che tiene vivi i terminali..."
+    if curl -fsSL "$releases/core/install.sh" -o "$cache/core-install.sh" && sh "$cache/core-install.sh" </dev/null >/dev/null 2>&1; then :
+    else say "VOLTA NOTA: il core non si è installato. Volta lo propone alla prima apertura."; fi
+    rm -f "$cache/core-install.sh"
+  fi
+
+  # --- 6. Layout, tema, mod e tasti ------------------------------------------------------------------------------
+  # La cartella dei progetti già scritta in arturo.json resta: installa-herdr.sh la riscrive da PROJECTS_BASE.
+  if [ -n "$base" ] && [ -z "${PROJECTS_BASE:-}" ]; then PROJECTS_BASE=$base; export PROJECTS_BASE; fi
+  layout=$(ARTURO_HERDR_PLUGIN=1 ARTURO_HERDR_PROGRAMMA="$eseguibile" ARTURO_HERDR_NON_APRIRE=1 \
+    sh "$fonte/arturo/installa-herdr.sh" 2>&1 </dev/null) || {
+    say "VOLTA ERRORE: la finestra di Arturo non si è installata:"; say "$layout"; exit 1; }
+  printf '%s\n' "$layout" | grep '^tasto ' || true
+
+  # --- 7. Gli aggiornamenti: il mod dal repository dei tester, ogni ora ------------------------------------------
+  attivo=$("$py" "$fonte/arturo/volta_mod.py" attiva "$sorgente" --ramo "$ramo" 2>&1 </dev/null) || {
+    say "VOLTA ERRORE: il controllo orario non si è acceso: $attivo"; exit 1; }
+  case "$attivo" in *"non caricato"*) say "VOLTA NOTA: $attivo" ;; esac
+  controllo=$("$py" "$app_home/volta_mod.py" controlla --forza 2>&1 </dev/null) || {
+    say "VOLTA ERRORE: il primo aggiornamento del mod non è riuscito: $controllo"; exit 1; }
+
+  # --- 8. Il comando volta-beta ----------------------------------------------------------------------------------
+  mkdir -p "$casa_beta"
+  cp "$fonte/volta-beta" "$fonte/disinstalla.sh" "$fonte/installa.sh" "$casa_beta/"
+  chmod +x "$casa_beta/volta-beta"
+  ln -sf "$casa_beta/volta-beta" "$HOME/.local/bin/volta-beta"
+  case ":$PATH:" in
+    *":$HOME/.local/bin:"*) comando=volta-beta ;;
+    *) comando="~/.local/bin/volta-beta" ;;
+  esac
+
+  # --- 9. Apertura ------------------------------------------------------------------------------------------------
+  if [ "${VOLTA_BETA_NON_APRIRE:-0}" != 1 ]; then
+    say "VOLTA: apro Volta. Se macOS chiede l'accesso alla cartella Documenti, rispondi Consenti: finché il dialogo resta aperto, Documenti è bloccata per tutto il Mac."
+    open "$app" || say "VOLTA NOTA: Volta non si è aperta da sola. Aprila da ~/Applications."
+  fi
+  say "VOLTA OK: Volta ${versione:-} è installata. Comandi: $comando stato, aggiorna, segnala, disinstalla."
+}
+
+principale "$@"

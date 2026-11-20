@@ -1,0 +1,614 @@
+#!/usr/bin/env python3
+"""Banco dell'installazione dei tester (volta/beta): casa finta, programmi finti, niente rete, niente Volta vera.
+
+  python3 volta/test-volta-beta.py              VB01-VB05 sugli script veri
+  python3 volta/test-volta-beta.py --avvelena   ogni veleno rompe una copia degli script: il suo caso deve uscire rosso
+
+VB01 prerequisiti: su un Mac Intel si ferma subito; quello che manca (gh, l'accesso di gh, l'accesso al
+     repository, Claude Code, il plugin Arturo assente o vecchio, la prima sessione, gli strumenti di Apple)
+     esce tutto insieme, ognuno col suo rimedio, e nella casa non nasce niente
+VB02 installazione buona: Volta.app in ~/Applications dopo la verifica della firma col requisito di Volta e
+     senza quarantena; arturo.json con le voci prudenti, `chi`, lo specchio, la voce arturo del plugin e la
+     sorgente del mod; mod installato dal repository; controllo orario; core; comando volta-beta; una apertura
+VB03 seconda corsa e rifiuti: l'app e le scelte della persona restano, il core non si reinstalla; una firma
+     rifiutata o un pacchetto rovinato non lasciano niente; un herdr-app di un altro programma resta suo
+VB04 volta-beta: stato dice versioni ed esiti ed esce 1 con un guasto; aggiorna porta app e mod nuovi;
+     segnala apre la segnalazione sul repository dei tester senza percorsi della casa; un comando ignoto esce 2
+VB05 disinstalla: senza --si e senza terminale non toglie niente; con --si toglie app, ricevute, controllo
+     orario, scarichi e collegamenti, sposta la configurazione e lascia Arturo, Claude Code e il core; poi
+     l'installatore riparte da capo
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+RADICE = Path(__file__).resolve().parents[1]
+CASI = ["VB01", "VB02", "VB03", "VB04", "VB05"]
+REPO = "tester/volta-beta"
+REQUISITO = '-R=identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"cb7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"'
+
+VOLTA_FINTA = """#!/bin/sh
+printf '%s\\n' "$*" >> "$HOME/volta-chiamate.log"
+case "${1:-}" in
+  --version) echo "herdr-app VERSIONE" ;;
+  status) exit 1 ;;
+esac
+exit 0
+"""
+
+FINTI = {
+    "gh": """#!/bin/sh
+printf '%s\\n' "$*" >> "$VB_DATI/gh.log"
+case "${1:-} ${2:-}" in
+  "auth status") [ ! -f "$VB_DATI/gh-senza-accesso" ] || { echo "You are not logged into any GitHub hosts" >&2; exit 1; } ;;
+  "api "*) [ ! -f "$VB_DATI/gh-senza-repo" ] || { echo "HTTP 404: Not Found" >&2; exit 1; }; echo "tester/volta-beta" ;;
+  "release download")
+    dir=""
+    shift 2
+    while [ $# -gt 0 ]; do
+      case "$1" in
+        --dir) dir=$2; shift ;;
+        --repo) shift ;;
+        --pattern) if [ -f "$VB_DATI/release/$2" ]; then cp "$VB_DATI/release/$2" "$dir/"; fi; shift ;;
+      esac
+      shift
+    done ;;
+esac
+exit 0
+""",
+    "codesign": """#!/bin/sh
+printf '%s\\n' "$*" >> "$VB_DATI/codesign.log"
+[ ! -f "$VB_DATI/firma-rifiutata" ] || { echo "test-requirement: code failed to satisfy specified code requirement(s)" >&2; exit 3; }
+exit 0
+""",
+    "xattr": "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$VB_DATI/xattr.log\"\n",
+    "open": "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$VB_DATI/open.log\"\n",
+    "launchctl": "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$VB_DATI/launchctl.log\"\n",
+    "claude": "#!/bin/sh\nexit 0\n",
+    "xcode-select": "#!/bin/sh\n[ ! -f \"$VB_DATI/senza-strumenti\" ] || exit 2\necho /Library/Developer/CommandLineTools\n",
+    # il canale del core: l'installer scaricato lascia hc in ~/.local/bin e una riga nel registro
+    "curl": """#!/bin/sh
+printf '%s\\n' "$*" >> "$VB_DATI/curl.log"
+esce=""
+while [ $# -gt 0 ]; do
+  [ "$1" = -o ] && esce=$2
+  shift
+done
+[ -n "$esce" ] || exit 0
+cat > "$esce" <<'CORE'
+echo installato >> "$VB_DATI/core.log"
+mkdir -p "$HOME/.local/bin"
+printf '#!/bin/sh\\nexit 0\\n' > "$HOME/.local/bin/hc"
+chmod +x "$HOME/.local/bin/hc"
+CORE
+""",
+}
+
+
+def g(cwd: Path, *args: str) -> str:
+    r = subprocess.run(["/usr/bin/git", "-c", "user.name=banco", "-c", "user.email=banco@example.invalid", *args],
+                       cwd=cwd, capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, "git %s: %s" % (" ".join(args), r.stderr)
+    return r.stdout.strip()
+
+
+class Banco:
+    """Una casa finta con Claude Code e il plugin Arturo, il repository dei tester in una cartella git e una
+    release finta che gh "scarica". `radice` è la cartella con arturo/ e volta/beta/ da provare."""
+
+    def __init__(self, t: Path, radice: Path):
+        self.t, self.radice = t, radice
+        self.casa, self.dati, self.finti, self.dist = t / "casa", t / "dati", t / "finti", t / "dist"
+        for d in (self.casa, self.dati / "release", self.finti):
+            d.mkdir(parents=True)
+        for nome, testo in FINTI.items():
+            self.finto(nome, testo)
+        self.finto("python3", '#!/bin/sh\nexec "%s" "$@"\n' % sys.executable)
+        # il repository dei tester: arturo/ e, alla radice, i tre file di volta/beta
+        shutil.copytree(radice / "arturo", self.dist / "arturo", ignore=shutil.ignore_patterns("__pycache__", "node_modules", "cache", ".git"))
+        for nome in ("installa.sh", "disinstalla.sh", "volta-beta"):
+            shutil.copy2(radice / "volta" / "beta" / nome, self.dist / nome)
+        g(self.dist, "init", "-q", "-b", "main")
+        self.salva("prima versione")
+        self.arturo("0.2.20")
+        self.release("0.9.1")
+        self.env = {
+            "HOME": str(self.casa), "PATH": "%s:/usr/bin:/bin:/usr/sbin:/sbin" % self.finti, "VB_DATI": str(self.dati),
+            "USER": "Prova.Tester", "LOGNAME": "Prova.Tester", "LANG": "it_IT.UTF-8", "TMPDIR": str(t),
+            "VOLTA_BETA_REPO": REPO, "VOLTA_BETA_SORGENTE": self.dist.as_uri(), "VOLTA_AGENTE_PROVA": str(self.dati / "agenti"),
+            "HERDR_RELEASES_URL": "https://canale.finto",
+        }
+
+    def finto(self, nome: str, testo: str) -> None:
+        f = self.finti / nome
+        f.write_text(testo, encoding="utf-8")
+        f.chmod(0o755)
+
+    def salva(self, messaggio: str) -> None:
+        g(self.dist, "add", "-A")
+        g(self.dist, "commit", "-q", "-m", messaggio)
+
+    def arturo(self, versione: str | None, radice: bool = True) -> None:
+        """Il plugin Arturo nella casa: la voce di Claude Code e il file che il plugin scrive a ogni sessione."""
+        plugin = self.casa / "arturo-plugin"
+        (plugin / "bin").mkdir(parents=True, exist_ok=True)
+        (plugin / "bin" / "arturo").write_text("print('arturo finto')\n", encoding="utf-8")
+        elenco = self.casa / ".claude" / "plugins" / "installed_plugins.json"
+        elenco.parent.mkdir(parents=True, exist_ok=True)
+        voci = {"arturo@arturo": [{"version": versione, "installPath": str(plugin)}]} if versione else {}
+        elenco.write_text(json.dumps({"version": 2, "plugins": voci}), encoding="utf-8")
+        f = self.casa / ".claude" / "arturo" / "radice"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        if radice:
+            f.write_text(str(plugin) + "\n", encoding="utf-8")
+        else:
+            f.unlink(missing_ok=True)
+
+    def release(self, versione: str, sha_rotto: bool = False) -> None:
+        """La release che gh scarica: pacchetto con Volta.app finta, latest.json con versione e sha256."""
+        dove = self.dati / "release"
+        testo = VOLTA_FINTA.replace("VERSIONE", versione).encode("utf-8")
+        with tarfile.open(dove / "herdr-app-macos-aarch64.tar.gz", "w:gz") as tar:
+            info = tarfile.TarInfo("Volta.app/Contents/MacOS/Volta")
+            info.size, info.mode = len(testo), 0o755
+            tar.addfile(info, io.BytesIO(testo))
+        sha = hashlib.sha256((dove / "herdr-app-macos-aarch64.tar.gz").read_bytes()).hexdigest()
+        if sha_rotto:
+            sha = "0" * 64
+        (dove / "latest.json").write_text(json.dumps({"version": versione, "targets": {"macos-aarch64": {"sha256": sha}}}), encoding="utf-8")
+        (dove / "changelog.md").write_text("## %s\n- prova\n" % versione, encoding="utf-8")
+
+    def lancia(self, argv: list, **env: str) -> tuple[int, str]:
+        r = subprocess.run([str(a) for a in argv], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           stdin=subprocess.DEVNULL, timeout=300, env=dict(self.env, **env), cwd=self.t)
+        return r.returncode, (r.stdout or "") + (r.stderr or "")
+
+    def installa(self, **env: str) -> tuple[int, str]:
+        return self.lancia(["/bin/sh", self.dist / "installa.sh"], **env)
+
+    def beta(self, *args: str, **env: str) -> tuple[int, str]:
+        return self.lancia([self.casa / ".local" / "bin" / "volta-beta", *args], **env)
+
+    def registro(self, nome: str) -> list:
+        f = self.dati / (nome + ".log")
+        return f.read_text(encoding="utf-8").splitlines() if f.is_file() else []
+
+    def config(self) -> dict:
+        f = self.app_home / "arturo.json"
+        return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+
+    @property
+    def app_home(self) -> Path:
+        return self.casa / ".config" / "herdr-app"
+
+    @property
+    def app(self) -> Path:
+        return self.casa / "Applications" / "Volta.app"
+
+    @property
+    def eseguibile(self) -> Path:
+        return self.app / "Contents" / "MacOS" / "Volta"
+
+    @property
+    def plist(self) -> Path:
+        return self.dati / "agenti" / "org.stellakamikaze.volta.mod.plist"
+
+    def niente(self) -> str | None:
+        """Vero motivo se l'installatore ha lasciato qualcosa nella casa."""
+        for p in (self.app_home, self.app, self.casa / ".cache" / "volta", self.casa / ".local" / "share" / "volta-beta",
+                  self.casa / ".local" / "bin" / "volta-beta", self.plist, self.casa / "Applications" / "Volta.app.installa.noindex"):
+            if p.exists() or p.is_symlink():
+                return "nella casa è rimasto %s" % p.relative_to(self.t)
+        return None
+
+
+def nuovo(radice: Path) -> Banco:
+    return Banco(Path(tempfile.mkdtemp(prefix="banco-beta-")), radice)
+
+
+def vb01(radice: Path) -> str | None:
+    b = nuovo(radice)
+    rc, out = b.installa(VOLTA_BETA_SISTEMA="mac-intel")
+    if rc != 1 or "solo sui Mac con processore Apple" not in out:
+        return "su un Mac Intel non si ferma con la sua frase: rc %d, %s" % (rc, out[-200:])
+    if b.registro("gh") or b.niente():
+        return "su un Mac Intel ha già chiamato gh o scritto nella casa: %s" % (b.niente() or b.registro("gh"))
+    # tutto quello che manca, insieme
+    (b.finti / "gh").unlink()
+    (b.finti / "claude").unlink()
+    b.arturo("0.2.19")
+    rc, out = b.installa()
+    attesi = ("MANCA: GitHub CLI", "Rimedio: brew install gh, poi gh auth login", "MANCA: Claude Code",
+              "MANCA: il plugin Arturo 0.2.20 o successivo (hai 0.2.19)", "Non ho installato niente")
+    if rc != 1 or any(a not in out for a in attesi):
+        return "tre prerequisiti mancanti non escono insieme col rimedio: rc %d, %s" % (rc, out[-400:])
+    if out.count("MANCA: ") != 3:
+        return "attese tre righe MANCA, uscite %d: %s" % (out.count("MANCA: "), out[-400:])
+    if b.niente():
+        return "con i prerequisiti rossi: " + str(b.niente())
+    # gh senza accesso, poi senza repository
+    b = nuovo(radice)
+    (b.dati / "gh-senza-accesso").touch()
+    rc, out = b.installa()
+    if rc != 1 or "MANCA: l'accesso di gh al tuo account GitHub" not in out or "Rimedio: gh auth login" not in out:
+        return "gh senza accesso non dice gh auth login: rc %d, %s" % (rc, out[-300:])
+    if any(r.startswith("api ") for r in b.registro("gh")):
+        return "senza accesso chiede lo stesso il repository a gh"
+    (b.dati / "gh-senza-accesso").unlink()
+    (b.dati / "gh-senza-repo").touch()
+    rc, out = b.installa()
+    if rc != 1 or "MANCA: l'accesso del tuo account GitHub a %s" % REPO not in out or "accetta l'invito" not in out:
+        return "senza accesso al repository non parla dell'invito: rc %d, %s" % (rc, out[-300:])
+    if "api repos/%s --jq .full_name" % REPO not in b.registro("gh"):
+        return "l'accesso al repository non si chiede a gh api: %s" % b.registro("gh")
+    (b.dati / "gh-senza-repo").unlink()
+    # il plugin: assente, poi senza la prima sessione
+    b.arturo(None)
+    rc, out = b.installa()
+    if rc != 1 or "MANCA: il plugin Arturo di Claude Code" not in out or "/plugin install arturo@arturo" not in out:
+        return "senza plugin Arturo non dice come installarlo: rc %d, %s" % (rc, out[-300:])
+    b.arturo("0.2.21", radice=False)
+    rc, out = b.installa()
+    if rc != 1 or "MANCA: la prima sessione di Claude Code col plugin Arturo" not in out:
+        return "senza ~/.claude/arturo/radice non chiede la prima sessione: rc %d, %s" % (rc, out[-300:])
+    # gli strumenti di Apple: una riga sola, python3 di sistema non si prova
+    b.arturo("0.2.20")
+    (b.dati / "senza-strumenti").touch()
+    rc, out = b.installa()
+    if rc != 1 or "Rimedio: xcode-select --install" not in out or out.count("MANCA: ") != 1:
+        return "senza gli strumenti di Apple non esce il solo rimedio xcode-select: rc %d, %s" % (rc, out[-300:])
+    return b.niente()
+
+
+def vb02(radice: Path) -> str | None:
+    b = nuovo(radice)
+    rc, out = b.installa()
+    if rc != 0 or "VOLTA OK: Volta 0.9.1 è installata" not in out:
+        return "l'installazione buona non esce 0 con VOLTA OK: rc %d, %s" % (rc, out[-500:])
+    if not os.access(b.eseguibile, os.X_OK):
+        return "Volta.app non sta in ~/Applications"
+    firme = b.registro("codesign")
+    if len(firme) != 1 or not firme[0].startswith("--verify --deep --strict " + REQUISITO + " ") \
+            or not firme[0].endswith("Volta.app.installa.noindex/Volta.app"):
+        return "la firma non si verifica col requisito di Volta prima di spostare l'app: %s" % firme
+    if not any(r.startswith("-dr com.apple.quarantine ") for r in b.registro("xattr")):
+        return "la quarantena non si toglie: %s" % b.registro("xattr")
+    c = b.config()
+    attese = {"ripresa": "spenta", "compito_modello": "spento", "congedo": "spento", "chi": "prova-tester", "app_specchio": REPO,
+              "app_canale": (b.casa / ".cache" / "volta" / "canale").as_uri(), "mod_sorgente": b.dist.as_uri(), "mod_ramo": "main"}
+    storte = {k: c.get(k) for k, v in attese.items() if c.get(k) != v}
+    if storte:
+        return "arturo.json non ha le voci attese: %s" % storte
+    voce = c.get("arturo")
+    if not (isinstance(voce, list) and len(voce) == 4 and voce[1] == "-c" and voce[3] == "arturo") or "radice" in c or "mod_modo" in c:
+        return "arturo.json non ha la voce arturo del plugin, o ha radice o mod_modo: %s" % {k: c.get(k) for k in ("arturo", "radice", "mod_modo")}
+    try:
+        versione = json.loads((b.app_home / "mods" / "arturo" / "VERSIONE").read_text(encoding="utf-8"))
+        stato = json.loads((b.casa / ".cache" / "volta" / "mod-stato.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        return "il mod non è installato dal repository: %s" % e
+    if not versione.get("versione") or str(versione["versione"]).startswith("locale") or stato.get("esito") != "aggiornato":
+        return "il mod non arriva dal repository dei tester: %s, %s" % (versione.get("versione"), stato.get("esito"))
+    if not (b.app_home / "volta_mod.py").is_file() or not b.plist.is_file() or "<string>controlla</string>" not in b.plist.read_text(encoding="utf-8"):
+        return "il controllo orario non è acceso"
+    chiamate = (b.casa / "volta-chiamate.log").read_text(encoding="utf-8").splitlines()
+    if "check %s" % (b.app_home / "mods" / "arturo") not in chiamate:
+        return "il mod non si controlla col programma di Volta: %s" % chiamate
+    comando = b.casa / ".local" / "bin" / "volta-beta"
+    dove = b.casa / ".local" / "share" / "volta-beta"
+    if not comando.is_symlink() or Path(os.readlink(comando)) != dove / "volta-beta" or not os.access(dove / "volta-beta", os.X_OK) \
+            or not (dove / "disinstalla.sh").is_file() or not (dove / "installa.sh").is_file():
+        return "il comando volta-beta e i suoi file non sono al loro posto"
+    collegamento = b.casa / ".local" / "bin" / "herdr-app"
+    if not collegamento.is_symlink() or Path(os.readlink(collegamento)) != b.eseguibile:
+        return "il collegamento herdr-app non porta a Volta"
+    if b.registro("core") != ["installato"] or not any("https://canale.finto/core/install.sh" in r for r in b.registro("curl")):
+        return "il core non si installa dal canale di Herdr: %s, %s" % (b.registro("core"), b.registro("curl"))
+    if b.registro("open") != [str(b.app)] or "rispondi Consenti" not in out:
+        return "Volta non si apre una volta sola con l'avviso su Documenti: %s" % b.registro("open")
+    for resto in (b.casa / ".cache" / "volta" / "beta-fonte", b.casa / "Applications" / "Volta.app.installa.noindex", b.casa / "Applications" / "Herdr.app"):
+        if resto.exists():
+            return "dopo l'installazione resta %s" % resto.name
+    if any(r.startswith(("auth git-credential", "repo clone")) for r in b.registro("gh")) or b.registro("launchctl"):
+        return "il banco ha toccato gh o launchctl dove non doveva: %s %s" % (b.registro("gh"), b.registro("launchctl"))
+    return None
+
+
+def vb03(radice: Path) -> str | None:
+    b = nuovo(radice)
+    rc, out = b.installa(VOLTA_BETA_NON_APRIRE="1")
+    if rc != 0:
+        return "la prima installazione non riesce: %s" % out[-400:]
+    if b.registro("open"):
+        return "con VOLTA_BETA_NON_APRIRE=1 apre lo stesso Volta"
+    # le scelte della persona e l'app già installata restano
+    c = b.config()
+    progetti = b.casa / "Progetti"
+    c.update(ripresa="accesa", chi="filippo", congedo="prova", base=str(progetti))
+    (b.app_home / "arturo.json").write_text(json.dumps(c), encoding="utf-8")
+    (b.app / "segno").write_text("mio", encoding="utf-8")
+    b.release("0.9.2")
+    rc, out = b.installa(VOLTA_BETA_NON_APRIRE="1")
+    if rc != 0 or "l'app c'è già (0.9.1)" not in out:
+        return "la seconda corsa non riconosce l'app già installata: rc %d, %s" % (rc, out[-400:])
+    c = b.config()
+    if (c.get("ripresa"), c.get("chi"), c.get("congedo"), c.get("base")) != ("accesa", "filippo", "prova", str(progetti)):
+        return "la seconda corsa riscrive le scelte della persona: %s" % {k: c.get(k) for k in ("ripresa", "chi", "congedo", "base")}
+    if not (b.app / "segno").is_file() or len(b.registro("codesign")) != 1 or b.registro("core") != ["installato"]:
+        return "la seconda corsa rimette l'app o il core: codesign %d, core %s" % (len(b.registro("codesign")), b.registro("core"))
+    # firma rifiutata: niente app, niente finestra, niente controllo orario
+    b = nuovo(radice)
+    (b.dati / "firma-rifiutata").touch()
+    rc, out = b.installa()
+    if rc != 1 or "la firma dell'app scaricata non è quella di Volta" not in out:
+        return "una firma rifiutata non ferma l'installazione: rc %d, %s" % (rc, out[-300:])
+    for p in (b.app, b.casa / "Applications" / "Volta.app.installa.noindex", b.app_home / "mods", b.plist,
+              b.casa / ".local" / "bin" / "herdr-app", b.casa / ".local" / "bin" / "volta-beta", b.casa / ".cache" / "volta" / "beta-fonte"):
+        if p.exists() or p.is_symlink():
+            return "dopo una firma rifiutata resta %s" % p.name
+    if b.registro("open") or b.registro("xattr"):
+        return "dopo una firma rifiutata apre l'app o le toglie la quarantena"
+    # pacchetto rovinato
+    b = nuovo(radice)
+    b.release("0.9.1", sha_rotto=True)
+    rc, out = b.installa()
+    if rc != 1 or "non riesco a scaricare l'app" not in out or "sha256" not in out or b.app.exists() or b.registro("codesign"):
+        return "un pacchetto con lo sha256 sbagliato non ferma l'installazione: rc %d, %s" % (rc, out[-300:])
+    # un herdr-app di un altro programma e un core già presente restano
+    b = nuovo(radice)
+    altro = b.casa / "altro-herdr"
+    altro.write_text("#!/bin/sh\nexit 7\n", encoding="utf-8")
+    altro.chmod(0o755)
+    (b.casa / ".local" / "bin").mkdir(parents=True)
+    os.symlink(str(altro), str(b.casa / ".local" / "bin" / "herdr-app"))
+    (b.casa / ".local" / "bin" / "herdr-core").write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+    (b.casa / ".local" / "bin" / "herdr-core").chmod(0o755)
+    rc, out = b.installa(VOLTA_BETA_NON_APRIRE="1")
+    if rc != 0 or "VOLTA NOTA: ~/.local/bin/herdr-app porta a un altro programma" not in out:
+        return "con un herdr-app di un altro programma non installa o non lo dice: rc %d, %s" % (rc, out[-400:])
+    if os.readlink(b.casa / ".local" / "bin" / "herdr-app") != str(altro):
+        return "l'herdr-app di un altro programma è stato spostato"
+    if b.registro("curl") or b.registro("core"):
+        return "con il core già presente lo scarica di nuovo"
+    return None
+
+
+def vb04(radice: Path) -> str | None:
+    b = nuovo(radice)
+    rc, out = b.installa(VOLTA_BETA_NON_APRIRE="1")
+    if rc != 0:
+        return "l'installazione non riesce: %s" % out[-400:]
+    rc, out = b.beta("stato")
+    attese = ("App: Volta 0.9.1", "Scarico dell'app: aggiornato 0.9.1", "Controllo orario: acceso", "Arturo: %s" % (b.casa / "arturo-plugin"), "Volta è a posto.")
+    if rc != 0 or any(a not in out for a in attese) or "NON VA" in out:
+        return "stato non dice che Volta è a posto: rc %d, %s" % (rc, out[-500:])
+    rc, out = b.beta("stato", "--json")
+    try:
+        d = json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return "stato --json non è JSON: %s" % out[-200:]
+    if rc != 0 or d.get("guasti") != [] or d["mod"]["esito"] != "aggiornato" or not d["mod"]["versione"]:
+        return "stato --json non porta esiti e versioni: %s" % d
+    # un guasto alla volta: esce 1 e lo nomina
+    salvato = b.plist.read_text(encoding="utf-8")
+    b.plist.unlink()
+    rc, out = b.beta("stato")
+    if rc != 1 or "NON VA: il controllo orario è spento" not in out:
+        return "senza controllo orario stato non esce 1: rc %d, %s" % (rc, out[-300:])
+    b.plist.write_text(salvato, encoding="utf-8")
+    (b.casa / ".claude" / "arturo" / "radice").unlink()
+    (b.casa / ".claude" / "plugins" / "installed_plugins.json").unlink()
+    rc, out = b.beta("stato")
+    if rc != 1 or "NON VA: Volta non trova Arturo" not in out:
+        return "senza Arturo stato non esce 1: rc %d, %s" % (rc, out[-300:])
+    b.arturo("0.2.20")
+    # aggiorna: niente di nuovo, poi app e mod nuovi, poi una release guasta
+    rc, out = b.beta("aggiorna")
+    if rc != 0 or "App: hai già l'ultima versione scaricata (0.9.1)" not in out or "Mod: hai già l'ultima versione." not in out:
+        return "aggiorna senza novità non lo dice: rc %d, %s" % (rc, out[-300:])
+    b.release("0.9.2")
+    (b.dist / "arturo" / "mods" / "arturo" / "nuovo-del-banco.txt").write_text("nuovo\n", encoding="utf-8")
+    b.salva("mod nuovo")
+    rc, out = b.beta("aggiorna")
+    if rc != 0 or "App: scaricata la versione 0.9.2" not in out or "Mod: aggiornato" not in out:
+        return "aggiorna non porta app e mod nuovi: rc %d, %s" % (rc, out[-300:])
+    if not (b.app_home / "mods" / "arturo" / "nuovo-del-banco.txt").is_file() \
+            or not (b.casa / ".cache" / "volta" / "canale" / "app" / "0.9.2" / "herdr-app-macos-aarch64.tar.gz").is_file():
+        return "dopo aggiorna il mod o il pacchetto nuovo non ci sono"
+    b.release("0.9.3", sha_rotto=True)
+    rc, out = b.beta("aggiorna")
+    if rc != 1 or "App: lo scarico non è riuscito" not in out or "sha256" not in out:
+        return "aggiorna con una release guasta non esce 1: rc %d, %s" % (rc, out[-300:])
+    rc, out = b.beta("stato")
+    if rc != 1 or "NON VA: lo scarico dell'app non riesce" not in out:
+        return "dopo uno scarico fallito stato non lo dice: rc %d, %s" % (rc, out[-300:])
+    # segnala: sul repository dei tester, nel browser, senza percorsi della casa
+    (b.dati / "gh.log").unlink()
+    rc, out = b.beta("segnala", "La", "finestra", "resta", "vuota")
+    gh = (b.dati / "gh.log").read_text(encoding="utf-8")
+    if rc != 0 or not gh.startswith("issue create --repo %s --web --body " % REPO) or "--title La finestra resta vuota" not in gh:
+        return "segnala non apre la segnalazione sul repository dei tester: rc %d, %s" % (rc, gh[:300])
+    if str(b.casa) in gh or "App: Volta 0.9.1" not in gh or "Cosa è successo:" not in gh:
+        return "il corpo della segnalazione porta percorsi della casa o non porta le versioni: %s" % gh[:400]
+    rc, out = b.beta("niente")
+    if rc != 2 or "volta-beta stato" not in out:
+        return "un comando ignoto non esce 2 con l'uso: rc %d" % rc
+    return None
+
+
+def vb05(radice: Path) -> str | None:
+    b = nuovo(radice)
+    rc, out = b.installa(VOLTA_BETA_NON_APRIRE="1")
+    if rc != 0:
+        return "l'installazione non riesce: %s" % out[-400:]
+    ricevuta = b.casa / "Applications" / "Volta.app.new.json.noindex"
+    ricevuta.write_text("{}", encoding="utf-8")
+    registro = b.casa / "Library" / "Logs" / "volta-mod.log"
+    registro.parent.mkdir(parents=True)
+    registro.write_text("riga\n", encoding="utf-8")
+    rc, out = b.beta("disinstalla")
+    if rc != 1 or "non ho tolto niente" not in out or not b.eseguibile.is_file() or not b.plist.is_file() or not b.app_home.is_dir():
+        return "senza --si e senza terminale la disinstallazione parte lo stesso: rc %d, %s" % (rc, out[-300:])
+    rc, out = b.beta("disinstalla", "--si")
+    if rc != 0 or "VOLTA TOLTA" not in out:
+        return "disinstalla --si non esce 0: rc %d, %s" % (rc, out[-400:])
+    for p in (b.app, ricevuta, b.plist, b.casa / ".cache" / "volta", b.casa / ".local" / "bin" / "volta-beta", b.casa / ".local" / "bin" / "herdr-app",
+              b.casa / ".local" / "share" / "volta-beta", registro, b.app_home):
+        if p.exists() or p.is_symlink():
+            return "dopo la disinstallazione resta %s" % p.name
+    tolte = sorted((b.casa / ".config").glob("herdr-app.tolta-*"))
+    if len(tolte) != 1 or not (tolte[0] / "arturo.json").is_file() or not (tolte[0] / "keys.json").is_file() or str(tolte[0]) not in out:
+        return "la configurazione non è spostata in herdr-app.tolta-<data>: %s" % [t.name for t in tolte]
+    for p in (b.casa / ".claude" / "plugins" / "installed_plugins.json", b.casa / ".claude" / "arturo" / "radice", b.casa / ".local" / "bin" / "hc", b.casa / "arturo-plugin" / "bin" / "arturo"):
+        if not p.is_file():
+            return "la disinstallazione ha tolto %s" % p.relative_to(b.casa)
+    if "do app.quit" not in (b.casa / "volta-chiamate.log").read_text(encoding="utf-8").splitlines() or b.registro("launchctl"):
+        return "la disinstallazione non chiude l'app, o chiama launchctl nel banco"
+    # da capo: l'installatore riparte su una casa ripulita
+    rc, out = b.installa(VOLTA_BETA_NON_APRIRE="1")
+    if rc != 0 or not b.eseguibile.is_file() or not b.plist.is_file() or b.config().get("chi") != "prova-tester":
+        return "dopo la disinstallazione l'installatore non riparte: rc %d, %s" % (rc, out[-400:])
+    # un herdr-app di un altro programma resta anche dopo la disinstallazione
+    b = nuovo(radice)
+    altro = b.casa / "altro-herdr"
+    altro.write_text("#!/bin/sh\nexit 7\n", encoding="utf-8")
+    altro.chmod(0o755)
+    (b.casa / ".local" / "bin").mkdir(parents=True)
+    os.symlink(str(altro), str(b.casa / ".local" / "bin" / "herdr-app"))
+    rc, out = b.installa(VOLTA_BETA_NON_APRIRE="1")
+    if rc != 0:
+        return "l'installazione accanto a un altro herdr-app non riesce: %s" % out[-300:]
+    rc, out = b.lancia(["/bin/sh", b.casa / ".local" / "share" / "volta-beta" / "disinstalla.sh", "--si"])
+    collegamento = b.casa / ".local" / "bin" / "herdr-app"
+    if rc != 0 or not collegamento.is_symlink() or os.readlink(collegamento) != str(altro) or b.app.exists():
+        return "la disinstallazione toglie l'herdr-app di un altro programma, o lascia l'app: rc %d" % rc
+    return None
+
+
+PROVE = {"VB01": vb01, "VB02": vb02, "VB03": vb03, "VB04": vb04, "VB05": vb05}
+
+# (caso, file, testo giusto, testo rotto): il caso deve uscire rosso sulla copia rotta
+VELENI = [
+    ('VB01', 'volta/beta/installa.sh', 'if [ "$sistema" != mac-arm ]; then', 'if [ "$sistema" = nessuno ]; then'),
+    ('VB01', 'volta/beta/installa.sh', '  elif ! gh auth status >/dev/null 2>&1; then', '  elif false; then'),
+    ('VB01', 'volta/beta/installa.sh', '  elif ! gh api "repos/$repo" --jq .full_name >/dev/null 2>&1; then', '  elif false; then'),
+    ('VB01', 'volta/beta/installa.sh', '  if ! command -v claude >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/claude" ]; then', '  if false; then'),
+    ('VB01', 'volta/beta/installa.sh', 'elif numeri(versione) < numeri(sys.argv[1]):', 'elif False:'),
+    ('VB01', 'volta/beta/installa.sh', '    print("ok" if r and os.path.isfile(os.path.join(r, "bin", "arturo")) else "senza-radice")', '    print("ok")'),
+    ('VB01', 'volta/beta/installa.sh', '  if [ "$mancano" != 0 ]; then', '  if false; then'),
+    ('VB01', 'volta/beta/installa.sh', '    manca "gli strumenti da riga di comando di Apple (portano git e python3)" "xcode-select --install"\n', ''),
+    ('VB01', 'volta/beta/installa.sh', '      assente) manca "il plugin Arturo di Claude Code"', '      assente) : "il plugin Arturo di Claude Code"'),
+    ('VB02', 'volta/beta/installa.sh', 'codesign --verify --deep --strict -R="$REQUISITO" "$lavoro/Volta.app"', 'codesign --verify --deep --strict "$lavoro/Volta.app"'),
+    ('VB02', 'volta/beta/installa.sh', 'certificate leaf = H"cb7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"', 'certificate leaf = H"ab7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"'),
+    ('VB02', 'volta/beta/installa.sh', '    xattr -dr com.apple.quarantine "$lavoro/Volta.app" 2>/dev/null || true\n', ''),
+    ('VB02', 'volta/beta/installa.sh', '("ripresa", "spenta"), ', ''),
+    ('VB02', 'volta/beta/installa.sh', '("congedo", "spento"), ', ''),
+    ('VB02', 'volta/beta/installa.sh', '("chi", chi),', '("chi", "federico"),'),
+    ('VB02', 'volta/beta/installa.sh', '("app_canale", (cache / "canale").as_uri())', '("app_canale", str(cache / "canale"))'),
+    ('VB02', 'volta/beta/installa.sh', 'ARTURO_HERDR_PLUGIN=1 ARTURO_HERDR_PROGRAMMA', 'ARTURO_HERDR_PLUGIN=0 ARTURO_HERDR_PROGRAMMA'),
+    ('VB02', 'volta/beta/installa.sh', 'ARTURO_HERDR_PROGRAMMA="$eseguibile" ', ''),
+    ('VB02', 'volta/beta/installa.sh', 'attiva "$sorgente" --ramo "$ramo"', 'attiva "$sorgente"'),
+    ('VB02', 'volta/beta/installa.sh', '  controllo=$("$py" "$app_home/volta_mod.py" controlla --forza 2>&1 </dev/null) || {', '  controllo=$(true) || {'),
+    ('VB02', 'volta/beta/installa.sh', '  ln -sf "$casa_beta/volta-beta" "$HOME/.local/bin/volta-beta"\n', ''),
+    ('VB02', 'volta/beta/installa.sh', 'if curl -fsSL "$releases/core/install.sh"', 'if curl -fsSL "https://releases.herdr.dev/core/install.sh"'),
+    ('VB02', 'volta/beta/installa.sh', '  trap \'rm -rf "$fonte" "$lavoro"\' EXIT\n', ''),
+    ('VB02', 'volta/beta/installa.sh', '    ln -s "$eseguibile" "$collegamento"\n', '    :\n'),
+    ('VB02', 'volta/beta/installa.sh', '    open "$app" || say', '    open "$app"; open "$app" || say'),
+    ('VB02', 'arturo/installa-herdr.sh', 'if [ -n "$programma" ]; then\n  "$programma" check', 'if false; then\n  "$programma" check'),
+    ('VB03', 'volta/beta/installa.sh', '  if [ -x "$eseguibile" ]; then\n    versione=', '  if false; then\n    versione='),
+    ('VB03', 'volta/beta/installa.sh', '    if k not in c and v:', '    if v:'),
+    ('VB03', 'volta/beta/installa.sh', '  if [ -n "$base" ] && [ -z "${PROJECTS_BASE:-}" ]; then PROJECTS_BASE=$base; export PROJECTS_BASE; fi\n', ''),
+    ('VB03', 'volta/beta/installa.sh', '      say "  $firma"\n      exit 1\n', '      say "  $firma"\n'),
+    ('VB03', 'volta/beta/installa.sh', '  if [ ! -e "$collegamento" ] && [ ! -L "$collegamento" ]; then', '  if true; then'),
+    ('VB03', 'volta/beta/installa.sh', ' && [ ! -x "$HOME/.local/bin/herdr-core" ]; then', '; then'),
+    ('VB03', 'volta/beta/installa.sh', '  if [ "${VOLTA_BETA_NON_APRIRE:-0}" != 1 ]; then', '  if true; then'),
+    ('VB04', 'volta/beta/volta-beta', '    print("Volta è a posto." if not g else "Per riprovare subito: volta-beta aggiorna")\n    return 1 if g else 0', '    print("Volta è a posto." if not g else "Per riprovare subito: volta-beta aggiorna")\n    return 0'),
+    ('VB04', 'volta/beta/volta-beta', '    if not s["orario"]["acceso"]:', '    if False:'),
+    ('VB04', 'volta/beta/volta-beta', '    if not s["arturo"]["radice"]:', '    if False:'),
+    ('VB04', 'volta/beta/volta-beta', '    if s["scarico"].get("esito") == "errore":', '    if False:'),
+    ('VB04', 'volta/beta/volta-beta', '    if rc != 0 or esito == "errore":\n        rosso = True', '    if False:\n        rosso = True'),
+    ('VB04', 'volta/beta/volta-beta', '    elif riga.startswith("AGGIORNATO"):', '    elif False:'),
+    ('VB04', 'volta/beta/volta-beta', '        corpo += [r for r in righe(s) if not r.startswith("Arturo:")]', '        corpo += righe(s)'),
+    ('VB04', 'volta/beta/volta-beta', '"--web", ', ''),
+    ('VB04', 'volta/beta/volta-beta', '        comando += ["--title", titolo]', '        pass'),
+    ('VB04', 'volta/beta/volta-beta', '    print(__doc__.strip())\n    return 2', '    print(__doc__.strip())\n    return 0'),
+    ('VB05', 'volta/beta/disinstalla.sh', 'if [ "$si" != 1 ]; then', 'if false; then'),
+    ('VB05', 'volta/beta/disinstalla.sh', '  if [ -e "$resto" ]; then rm -rf "$resto"; fi', '  :'),
+    ('VB05', 'volta/beta/disinstalla.sh', 'if [ -L "$collegamento" ] && [ "$(readlink "$collegamento")" = "$eseguibile" ]; then rm -f "$collegamento"; fi', 'if [ -L "$collegamento" ]; then rm -f "$collegamento"; fi'),
+    ('VB05', 'volta/beta/disinstalla.sh', '  mv "$app_home" "$dove"', '  rm -rf "$app_home"'),
+    ('VB05', 'volta/beta/disinstalla.sh', 'if [ -d "$HOME/.cache/volta" ]; then rm -rf "$HOME/.cache/volta"; tolti="$tolti gli scarichi,"; fi', ':'),
+    ('VB05', 'volta/beta/disinstalla.sh', '  "$eseguibile" do app.quit >/dev/null 2>&1 </dev/null || true', '  :'),
+    ('VB05', 'volta/beta/disinstalla.sh', '"$py" "$app_home/volta_mod.py" disattiva >/dev/null', '"$py" "$app_home/volta_mod.py" stato >/dev/null'),
+    ('VB05', 'volta/beta/disinstalla.sh', 'rm -rf "$HOME/.local/share/volta-beta"', ':'),
+    ('VB05', 'volta/beta/disinstalla.sh', 'rm -f "$HOME/Library/Logs/volta-mod.log"', ':'),
+    ('VB05', 'volta/beta/disinstalla.sh', 'rm -f "$HOME/.local/bin/volta-beta"', ':'),
+    ('VB05', 'volta/beta/disinstalla.sh', 'if [ -d "$app" ]; then rm -rf "$app"; tolti="$tolti l\'app,"; fi', ':'),
+]
+
+
+def gira(radice: Path, casi: list) -> dict:
+    esiti = {}
+    for caso in casi:
+        prima = set(Path(tempfile.gettempdir()).glob("banco-beta-*"))
+        try:
+            esiti[caso] = PROVE[caso](radice)
+        except Exception as e:  # noqa: BLE001 un caso che si rompe è rosso, col motivo
+            esiti[caso] = "%s: %s" % (type(e).__name__, str(e)[:300])
+        for t in set(Path(tempfile.gettempdir()).glob("banco-beta-*")) - prima:
+            shutil.rmtree(t, ignore_errors=True)
+    return esiti
+
+
+def copia(radice: Path, dove: Path) -> Path:
+    shutil.copytree(radice / "arturo", dove / "arturo", ignore=shutil.ignore_patterns("__pycache__", "node_modules", "cache", ".git"))
+    shutil.copytree(radice / "volta" / "beta", dove / "volta" / "beta")
+    return dove
+
+
+def avvelena() -> int:
+    rossi = 0
+    for caso, rel, giusto, rotto in VELENI:
+        with tempfile.TemporaryDirectory(prefix="veleno-beta-") as tmp:
+            radice = copia(RADICE, Path(tmp) / "repo")
+            testo = (radice / rel).read_text(encoding="utf-8")
+            assert testo.count(giusto) == 1, "veleno %s: il testo da rompere c'è %d volte in %s: %r" % (caso, testo.count(giusto), rel, giusto[:60])
+            (radice / rel).write_text(testo.replace(giusto, rotto), encoding="utf-8")
+            motivo = gira(radice, [caso])[caso]
+            if not motivo:
+                print("VELENO %s NON ATTACCA: %r in %s" % (caso, giusto[:70], rel))
+                return 1
+            print("VELENO %s ROSSO: %s" % (caso, motivo[:120]))
+            rossi += 1
+    print("VELENI_ROSSI=%d veleni=%d" % (rossi, len(VELENI)))
+    return 0
+
+
+def main() -> int:
+    if sys.platform != "darwin":
+        print("volta-beta: banco saltato, l'installazione dei tester è solo per il Mac")
+        return 0
+    if "--avvelena" in sys.argv:
+        return avvelena()
+    senza = [v for v in VELENI if (RADICE / v[1]).read_text(encoding="utf-8").count(v[2]) != 1]
+    esiti = gira(RADICE, CASI)
+    for caso, motivo in esiti.items():
+        if motivo:
+            print("ROSSO %s %s" % (caso, motivo))
+    for v in senza:
+        print("ROSSO %s veleno senza testo da rompere: %r in %s" % (v[0], v[2][:60], v[1]))
+    verdi = sum(1 for m in esiti.values() if not m)
+    print("volta-beta: %d/%d casi verdi" % (verdi, len(CASI)))
+    return 0 if verdi == len(CASI) and not senza else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

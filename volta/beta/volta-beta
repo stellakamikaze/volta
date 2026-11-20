@@ -1,0 +1,241 @@
+#!/usr/bin/env python3
+"""volta-beta: il comando di chi prova Volta (#6217).
+
+  volta-beta stato        cosa è installato e se gli aggiornamenti girano; esce 1 se qualcosa non va
+  volta-beta aggiorna     scarica adesso l'ultima versione dell'app e del mod, senza aspettare l'ora
+  volta-beta segnala [testo]   apre nel browser una segnalazione già compilata con le tue versioni
+  volta-beta disinstalla [--si]   toglie Volta; la configurazione resta in una cartella a parte
+
+Lo mette l'installatore in ~/.local/share/volta-beta, con un collegamento in ~/.local/bin. Legge lo stato
+da ~/.config/herdr-app/volta_mod.py, lo stesso script del controllo orario. Solo libreria standard.
+Per il banco: VOLTA_AGENTE_PROVA (la cartella del LaunchAgent di prova, come in volta_mod.py).
+"""
+from __future__ import annotations
+
+import json
+import os
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+CASA = Path.home()
+APP_HOME = CASA / ".config" / "herdr-app"
+MOD = APP_HOME / "volta_mod.py"
+APP = CASA / "Applications" / "Volta.app"
+CASA_BETA = CASA / ".local" / "share" / "volta-beta"
+ETICHETTA = "org.stellakamikaze.volta.mod"
+NON_INSTALLATA = "Volta non è installata su questo Mac (manca %s). Rilancia l'installatore." % MOD
+
+
+def corri(argv: list, timeout: int = 900) -> tuple[int, str]:
+    try:
+        r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           stdin=subprocess.DEVNULL, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return 124, "%s non ha risposto in %d s" % (Path(str(argv[0])).name, timeout)
+    except OSError as e:
+        return 127, "%s non parte: %s" % (Path(str(argv[0])).name, e)
+    return r.returncode, ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
+
+
+def ultimo_json(testo: str) -> dict:
+    for riga in reversed(testo.splitlines()):
+        try:
+            d = json.loads(riga)
+        except ValueError:
+            continue
+        if isinstance(d, dict):
+            return d
+    return {}
+
+
+def fa(quando) -> str:
+    try:
+        s = max(0, int(time.time() - float(quando)))
+    except (TypeError, ValueError):
+        return "mai"
+    if s < 120:
+        return "adesso"
+    if s < 7200:
+        return "%d minuti fa" % (s // 60)
+    if s < 172800:
+        return "%d ore fa" % (s // 3600)
+    return "%d giorni fa" % (s // 86400)
+
+
+def controllo_orario() -> tuple[bool, str]:
+    """Il LaunchAgent: il file c'è e launchd lo conosce."""
+    prova = os.environ.get("VOLTA_AGENTE_PROVA")
+    plist = Path(prova or CASA / "Library" / "LaunchAgents") / (ETICHETTA + ".plist")
+    if not plist.is_file():
+        return False, "spento (manca %s)" % plist.name
+    if prova:
+        return True, "acceso"
+    rc, _ = corri(["launchctl", "print", "gui/%d/%s" % (os.getuid(), ETICHETTA)], 20)
+    return (True, "acceso") if rc == 0 else (False, "il file c'è ma macOS non lo ha caricato: rilancia l'installatore")
+
+
+def leggi_stato() -> dict:
+    """Lo stato di Volta in una forma sola: la usano `stato` e `segnala`."""
+    rc, out = corri([sys.executable, str(MOD), "stato"], 60)
+    d = ultimo_json(out) if rc == 0 else {}
+    eseguibile = APP / "Contents" / "MacOS" / "Volta"
+    versione = ""
+    if eseguibile.is_file():
+        rc, v = corri([str(eseguibile), "--version"], 30)
+        versione = v.strip().splitlines()[-1].replace("herdr-app ", "").strip() if rc == 0 and v.strip() else ""
+    installato = d.get("installato") if isinstance(d.get("installato"), dict) else {}
+    programmi = d.get("programmi") if isinstance(d.get("programmi"), dict) else {}
+    arturo = d.get("arturo") if isinstance(d.get("arturo"), dict) else {}
+    acceso, orario = controllo_orario()
+    return {
+        "app": {"c'è": eseguibile.is_file(), "versione": versione},
+        "mod": {"versione": str(installato.get("corta") or ""), "esito": str(d.get("esito") or ""),
+                "motivo": str(d.get("motivo") or ""), "controllato": d.get("controllato"), "modo": str(d.get("modo") or "")},
+        "scarico": programmi.get("specchio") if isinstance(programmi.get("specchio"), dict) else {},
+        "orario": {"acceso": acceso, "dice": orario},
+        "arturo": {"radice": arturo.get("radice"), "fonte": str(arturo.get("fonte") or "")},
+        "sorgente": d.get("sorgente"),
+    }
+
+
+def guasti(s: dict) -> list:
+    """Cosa non va, una frase per guasto. Vuoto se Volta è a posto."""
+    g = []
+    if not s["app"]["c'è"]:
+        g.append("l'app non c'è in %s" % APP)
+    if s["mod"]["esito"] in ("errore", "rifiutato"):
+        g.append("il mod non si aggiorna: %s" % (s["mod"]["motivo"] or s["mod"]["esito"]))
+    if s["mod"]["modo"] == "manuale":
+        g.append("gli aggiornamenti sono spenti")
+    if s["scarico"].get("esito") == "errore":
+        g.append("lo scarico dell'app non riesce: %s" % (s["scarico"].get("motivo") or "errore"))
+    if not s["orario"]["acceso"]:
+        g.append("il controllo orario è %s" % s["orario"]["dice"])
+    if not s["arturo"]["radice"]:
+        g.append("Volta non trova Arturo: apri una sessione di Claude Code")
+    return g
+
+
+def righe(s: dict) -> list:
+    scarico = s["scarico"]
+    return [
+        "App: %s" % (("Volta " + (s["app"]["versione"] or "senza versione letta")) if s["app"]["c'è"] else "non installata"),
+        "Mod: %s, %s, controllato %s" % (s["mod"]["versione"] or "senza versione", s["mod"]["esito"] or "mai controllato", fa(s["mod"]["controllato"])),
+        "Scarico dell'app: %s" % ("%s%s, %s" % (scarico.get("esito"), (" " + str(scarico["versione"])) if scarico.get("versione") else "", fa(scarico.get("il")))
+                                  if scarico else "non ancora girato"),
+        "Controllo orario: %s" % s["orario"]["dice"],
+        "Arturo: %s" % (s["arturo"]["radice"] or "non trovato"),
+    ]
+
+
+def cmd_stato(argv: list) -> int:
+    if not MOD.is_file():
+        print(NON_INSTALLATA)
+        return 1
+    s = leggi_stato()
+    g = guasti(s)
+    if "--json" in argv:
+        print(json.dumps(dict(s, guasti=g), ensure_ascii=False))
+        return 1 if g else 0
+    for r in righe(s):
+        print(r)
+    for x in g:
+        print("NON VA: " + x)
+    print("Volta è a posto." if not g else "Per riprovare subito: volta-beta aggiorna")
+    return 1 if g else 0
+
+
+def cmd_aggiorna() -> int:
+    if not MOD.is_file():
+        print(NON_INSTALLATA)
+        return 1
+    rosso = False
+    rc, out = corri([sys.executable, str(MOD), "specchio"])
+    d = ultimo_json(out)
+    esito = str(d.get("esito") or "errore")
+    if rc != 0 or esito == "errore":
+        rosso = True
+        print("App: lo scarico non è riuscito: %s" % (d.get("motivo") or out.strip()[-200:] or "errore"))
+    elif esito == "aggiornato":
+        print("App: scaricata la versione %s. Entra da sola alla prossima apertura di Volta, o di notte." % d.get("versione"))
+    elif esito == "spento":
+        print("App: lo scarico è spento (arturo.json non ha app_specchio).")
+    else:
+        print("App: hai già l'ultima versione scaricata (%s)." % d.get("versione"))
+    rc, out = corri([sys.executable, str(MOD), "controlla", "--forza"])
+    riga = out.strip().splitlines()[-1] if out.strip() else ""
+    if rc != 0:
+        rosso = True
+        print("Mod: l'aggiornamento non è riuscito: %s" % (riga or "errore"))
+    elif riga.startswith("AGGIORNATO"):
+        print("Mod: aggiornato. Volta lo carica da sola.")
+    elif riga.startswith(("SPENTO", "MANUALE")):
+        rosso = True
+        print("Mod: gli aggiornamenti sono spenti. Rilancia l'installatore per riaccenderli.")
+    else:
+        print("Mod: hai già l'ultima versione.")
+    return 1 if rosso else 0
+
+
+def cmd_segnala(argv: list) -> int:
+    try:
+        c = json.loads((APP_HOME / "arturo.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        c = {}
+    repo = c.get("app_specchio") if isinstance(c, dict) else None
+    if not isinstance(repo, str) or not repo.strip():
+        print("Non so a quale repository mandare la segnalazione (arturo.json non ha app_specchio).")
+        return 1
+    gh = shutil.which("gh")
+    if not gh:
+        print("Manca GitHub CLI (gh). Scrivi la segnalazione su https://github.com/%s/issues/new" % repo.strip())
+        return 1
+    s = leggi_stato() if MOD.is_file() else None
+    # nel corpo vanno solo versioni ed esiti: niente percorsi della casa, niente nomi di progetti
+    corpo = ["Cosa stavi facendo:", "", "Cosa è successo:", "", "Cosa ti aspettavi:", "", "---"]
+    if s:
+        corpo += [r for r in righe(s) if not r.startswith("Arturo:")]
+        corpo += ["Arturo: %s" % ("trovato" if s["arturo"]["radice"] else "non trovato")]
+        corpo += ["NON VA: " + x for x in guasti(s) if str(CASA) not in x]
+    else:
+        corpo.append("Volta non risulta installata.")
+    rc, mac = corri(["sw_vers", "-productVersion"], 10)
+    corpo.append("macOS: %s" % (mac.strip() if rc == 0 else "non letto"))
+    titolo = " ".join(argv).strip()
+    comando = [gh, "issue", "create", "--repo", repo.strip(), "--web", "--body", "\n".join(corpo)]
+    if titolo:
+        comando += ["--title", titolo]
+    rc, out = corri(comando, 60)
+    if rc != 0:
+        print("La segnalazione non si è aperta: %s" % (out.strip()[-200:] or "errore di gh"))
+        return 1
+    print("Ho aperto la segnalazione nel browser: completala e premi Submit.")
+    return 0
+
+
+def cmd_disinstalla(argv: list) -> int:
+    script = CASA_BETA / "disinstalla.sh"
+    if not script.is_file():
+        print("Manca %s. Rilancia l'installatore, poi riprova." % script)
+        return 1
+    return subprocess.call(["/bin/sh", str(script)] + [a for a in argv if a == "--si"])
+
+
+def main(argv: list) -> int:
+    if argv[:1] == ["stato"]:
+        return cmd_stato(argv[1:])
+    if argv[:1] == ["aggiorna"]:
+        return cmd_aggiorna()
+    if argv[:1] == ["segnala"]:
+        return cmd_segnala(argv[1:])
+    if argv[:1] == ["disinstalla"]:
+        return cmd_disinstalla(argv[1:])
+    print(__doc__.strip())
+    return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
