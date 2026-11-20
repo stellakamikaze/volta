@@ -50,7 +50,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
   che chiedono file di Arturo), `python3 volta/test-volta-beta.py` (VB, l'installazione dei tester), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
-  `python3 volta/test-volta-pubblica.py` (PB, l'esito di pubblica-mod.py),
+  `python3 volta/test-volta-pubblica.py` (PB, l'esito di pubblica-mod.py e pubblica-beta.py, anche con `--avvelena`),
   `bash volta/test-volta-sync.sh`. Lanciali in locale prima di ogni push. La CI
   (`.github/workflows/volta.yml`) dal 16/11/2026 parte solo a mano e sulle pull request: a ogni push
   il runner macOS bruciava circa 40 minuti della quota di Actions, e la quota è finita.
@@ -365,3 +365,35 @@ Banco: `python3 volta/test-volta-beta.py` (VB01-VB06, anche con `--avvelena`): c
 `curl` e `open` finti, il repository dei tester in una cartella git locale. Solo sul Mac. Sonda dal vero del
 20/11/2026 sul Mac mini: i prerequisiti passano tutti e l'installatore si ferma sull'accesso a un
 repository che non esiste, senza scrivere niente. La prova intera è quella su utente pulito.
+
+### La pubblicazione per i tester (#6217)
+
+`python3 volta/pubblica-beta.py [--commit <commit>] [--prova]` porta build e mod nel repository dei tester.
+Gira sul Mac mini dal terzo LaunchAgent di `volta/volta-agente.sh`, `org.stellakamikaze.volta.beta`, ogni
+giorno alle 6:30: un'ora dopo `volta-sync.sh`. Registro: `~/Library/Logs/volta-beta.log`.
+
+- **Su `main`, solo i file ammessi.** La cartella `arturo/` e, alla radice, `installa.sh`, `disinstalla.sh`,
+  `volta-beta`, `GUIDA.md` e `README.md` di `volta/beta/`. Vengono da `git archive <commit>`, mai dal disco.
+  Il commit è `origin/volta` dopo un fetch, oppure quello di `--commit`. Ogni altro file di `main` si toglie.
+  Un giro senza differenze non salva niente.
+- **La release `v<versione>`** porta la build del canale (`~/volta-canale`): il pacchetto, `latest.json` con
+  versione e `sha256` e senza indirizzo, `changelog.md` se non è vuoto, `installa.sh`. Punta al commit di
+  `main` appena pubblicato.
+- **Si ferma senza scrivere niente** se: il canale non ha una build leggibile o il pacchetto non passa
+  `pacco_buono`; `herdr-app check` boccia il mod; su `main` c'è un commit che non è suo (autore
+  "Volta pubblicazione" e oggetto "Pubblicazione da volta <commit>"); il controllo dei nomi privati
+  (`~/src/arturo-herdr/tests/igiene.py --repo <clone>`) è rosso o manca; `gh` manca o non dice se la release
+  esiste. Il controllo dei nomi legge i file di `main`, il messaggio del commit e il changelog della release.
+- **Non cancella e non riscrive.** Il push è senza forza. Una release che c'è già non si rifà: si
+  sostituisce solo l'asset `installa.sh`, quando è cambiato, perché il comando di una riga lo scarica da lì.
+- **`--prova`** fa tutti i controlli e dice cosa pubblicherebbe, senza push e senza toccare le release.
+- **Ultima riga:** `VOLTA BETA OK`, `ALLINEATA`, `PROVA` o `ERRORE` (esce 1).
+- **L'agente gira dentro `sandbox-exec`** con Documenti, Scrivania e Download negati, come `volta-sync.sh`.
+- **Variabili:** `VOLTA_REPO`, `VOLTA_CANALE`, `VOLTA_BETA_REPO`, `VOLTA_BETA_SORGENTE` (un indirizzo git al
+  posto di GitHub), `VOLTA_IGIENE`, più `VOLTA_GH` e `VOLTA_HERDR_APP` di `volta_mod.py`.
+- **Un nome privato in `arturo/` ferma ogni pubblicazione**, finché non si toglie alla fonte. Il 21/11/2026 la
+  sonda dal vero ha trovato un nome di macchina in un commento di `sessioni.js`, già tolto su `volta`.
+
+Banco: PB08-PB12 in `volta/test-volta-pubblica.py` (repository git finti, `gh`, `herdr-app` e controllo dei
+nomi finti; 20 veleni con `--avvelena`) e VS13 in `volta/test-volta-sync.sh` (i tre LaunchAgent, con
+`launchctl` finto).

@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
-"""Banco dell'esito di volta/pubblica-mod.py (#6041, 18/11/2026).
+"""Banco di volta/pubblica-mod.py (#6041, 18/11/2026) e di volta/pubblica-beta.py (#6217, 21/11/2026).
 
-  python3 volta/test-volta-pubblica.py
+  python3 volta/test-volta-pubblica.py              tutti i casi
+  python3 volta/test-volta-pubblica.py --avvelena   ogni veleno rompe una copia di pubblica-beta.py: il suo
+                                                    caso deve uscire rosso
 
 PB01 esito_banco: uscita 0, riassunto tutto verde e nessun ROSSO danno 0, e il riassunto si stampa.
 PB02 un banco rosso (uscita 1, righe ROSSO, riassunto) dà 1 con i rossi e il riassunto, anche quando
@@ -16,14 +18,32 @@ PB06 lancia_banco gira davvero un banco finto in una cartella di Arturo finta: u
 PB07 arturo_predefinito (#6117, 19/11/2026): senza ARTURO_HERDR vince la copia di Arturo in ~/src/arturo-herdr,
      anche se c'è quella dentro Documenti; con la sola copia dentro Documenti resta quella; ARTURO_HERDR vince
      su tutte e due.
+
+pubblica-beta.py, su repository git finti, con gh, herdr-app e il controllo dei nomi privati finti:
+PB08 giro buono: su main del repository dei tester arrivano solo arturo/ e i cinque file alla radice, presi
+     dal commit e non dal disco; la release ha pacchetto, latest.json senza indirizzo, changelog.md e
+     installa.sh, e punta al commit di main. Il secondo giro dice ALLINEATA e non scrive niente.
+PB09 controllo dei nomi privati: un nome in un file di arturo/, un nome nel changelog della release, o il
+     controllo che manca fermano tutto; main e release non nascono.
+PB10 un commit su main scritto da altri ferma la pubblicazione, anche se copia l'oggetto dei commit dello
+     script; main resta com'era.
+PB11 le release non si cancellano e non si rifanno: un cambio al solo mod va su main senza release nuova (e
+     un file tolto alla fonte sparisce da main); un installa.sh cambiato sostituisce solo quell'asset; una
+     build nuova fa una release nuova e lascia la vecchia intera.
+PB12 guardie: --prova non scrive; pacchetto rovinato, canale vuoto, mod bocciato da herdr-app check e gh
+     che non risponde fermano prima del push; --commit pubblica quel commit.
 """
 from __future__ import annotations
 
 import contextlib
 import importlib.util
+import hashlib
 import io
+import json
 import os
+import subprocess
 import sys
+import tarfile
 import tempfile
 from pathlib import Path
 
@@ -146,11 +166,446 @@ def pb07() -> str:
     return ""
 
 
-CASI = {"PB01": pb01, "PB02": pb02, "PB03": pb03, "PB04": pb04, "PB05": pb05, "PB06": pb06, "PB07": pb07}
+# --- pubblica-beta.py -----------------------------------------------------------------------------------------
+
+BETA_SCRIPT = QUI / "pubblica-beta.py"
+
+
+def carica_beta(script: Path):
+    s = importlib.util.spec_from_file_location("pubblica_beta", script)
+    m = importlib.util.module_from_spec(s)
+    s.loader.exec_module(m)
+    return m
+
+
+PB = carica_beta(BETA_SCRIPT)
+NOME_PRIVATO = "nomeprivatofinto"
+
+GH_FINTO = r"""
+import json, os, shutil, sys
+from pathlib import Path
+stato, a = Path(os.environ["GH_STATO"]), sys.argv[1:]
+with open(str(stato / "log"), "a") as f:
+    f.write(json.dumps(a) + "\n")
+def opzione(nome):
+    return a[a.index(nome) + 1] if nome in a else ""
+if a[:1] != ["release"] or len(a) < 3:
+    sys.exit(2)
+cartella = stato / "release" / a[2]
+if a[1] == "view":
+    if os.environ.get("GH_GUASTO"):
+        print("error connecting to api.github.com", file=sys.stderr)
+        sys.exit(1)
+    if cartella.is_dir():
+        print(json.dumps({"tagName": a[2]}))
+        sys.exit(0)
+    print("release not found", file=sys.stderr)
+    sys.exit(1)
+if a[1] == "create":
+    if cartella.is_dir():
+        print("a release with the same tag name already exists", file=sys.stderr)
+        sys.exit(1)
+    cartella.mkdir(parents=True)
+    for x in a[3:]:
+        if x.startswith("--"):
+            break
+        shutil.copyfile(x, str(cartella / Path(x).name))
+    (cartella / ".target").write_text(opzione("--target"))
+    (cartella / ".note").write_text(Path(opzione("--notes-file")).read_text())
+    sys.exit(0)
+if a[1] == "download":
+    f = cartella / opzione("--pattern")
+    if not f.is_file():
+        print("no assets match the file pattern", file=sys.stderr)
+        sys.exit(1)
+    Path(opzione("--dir")).mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(str(f), str(Path(opzione("--dir")) / f.name))
+    sys.exit(0)
+if a[1] == "upload" and "--clobber" in a and cartella.is_dir():
+    shutil.copyfile(a[3], str(cartella / Path(a[3]).name))
+    sys.exit(0)
+sys.exit(2)
+"""
+
+# Il controllo finto: rosso se un file del repository (anche non tracciato) porta il nome privato finto.
+IGIENE_FINTA = r"""
+import sys
+from pathlib import Path
+repo = Path(sys.argv[sys.argv.index("--repo") + 1])
+for p in repo.rglob("*"):
+    if p.is_file() and ".git" not in p.relative_to(repo).parts and "%s" in p.read_text(errors="replace"):
+        print("I03 igiene: nomi della config privata nel repository pubblico:\n  " + p.name, file=sys.stderr)
+        sys.exit(1)
+print("I03 igiene: pulito")
+""" % NOME_PRIVATO
+
+# herdr-app finto: `check <cartella>` boccia un mod che ha ROTTO in main.js.
+HERDR_FINTO = r"""
+import sys
+from pathlib import Path
+if sys.argv[1] == "check" and "ROTTO" in (Path(sys.argv[2]) / "main.js").read_text():
+    print("mod rotto: main.js non si carica", file=sys.stderr)
+    sys.exit(1)
+"""
+
+FILE_ATTESI = ["GUIDA.md", "README.md", "arturo/installa-herdr.sh", "arturo/mods/arturo/main.js",
+               "arturo/volta_mod.py", "disinstalla.sh", "installa.sh", "volta-beta"]
+
+
+def g(cwd: Path, *args: str) -> str:
+    env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+    r = subprocess.run(["git", "-c", "user.name=banco", "-c", "user.email=banco@example.invalid", *args],
+                       cwd=str(cwd), capture_output=True, text=True, env=env)
+    if r.returncode != 0:
+        raise RuntimeError("git %s: %s" % (" ".join(args), r.stderr.strip()))
+    return r.stdout.strip()
+
+
+class Banco:
+    """Una fonte di Volta finta (con file privati che non devono uscire), il suo origin, un canale con una
+    build, il repository dei tester vuoto e i programmi finti."""
+
+    def __init__(self, tmp: Path):
+        self.t = tmp
+        self.src, self.origine, self.beta, self.canale = tmp / "src", tmp / "origine.git", tmp / "beta.git", tmp / "canale"
+        self.stato = tmp / "gh"
+        for d in (self.stato, tmp / "casa", tmp / "finti"):
+            d.mkdir()
+        for nome, corpo in (("gh.py", GH_FINTO), ("igiene.py", IGIENE_FINTA), ("herdr.py", HERDR_FINTO)):
+            (tmp / "finti" / nome).write_text(corpo, encoding="utf-8")
+        self.env = {
+            "HOME": str(tmp / "casa"), "USERPROFILE": str(tmp / "casa"),
+            "GIT_CONFIG_GLOBAL": os.devnull, "GIT_CONFIG_NOSYSTEM": "1",
+            "VOLTA_REPO": str(self.src), "VOLTA_CANALE": str(self.canale), "VOLTA_BETA_REPO": "prova/volta-beta",
+            "VOLTA_BETA_SORGENTE": str(self.beta), "VOLTA_IGIENE": str(tmp / "finti" / "igiene.py"),
+            "VOLTA_GH": json.dumps([sys.executable, str(tmp / "finti" / "gh.py")]),
+            "VOLTA_HERDR_APP": json.dumps([sys.executable, str(tmp / "finti" / "herdr.py")]),
+            "GH_STATO": str(self.stato), "GH_GUASTO": "",
+        }
+        g(tmp, "init", "-q", "--bare", "-b", "main", str(self.beta))
+        g(tmp, "init", "-q", "--bare", str(self.origine))
+        g(tmp, "init", "-q", "-b", "volta", str(self.src))
+        g(self.src, "remote", "add", "origin", str(self.origine))
+        self.scrivi("arturo/volta_mod.py", (QUI.parent / "arturo" / "volta_mod.py").read_text(encoding="utf-8"))
+        self.scrivi("arturo/installa-herdr.sh", "#!/bin/sh\necho layout\n", True)
+        self.scrivi("arturo/mods/arturo/main.js", "export default class {}\n")
+        for nome in ("installa.sh", "disinstalla.sh", "volta-beta"):
+            self.scrivi("volta/beta/" + nome, "#!/bin/sh\necho %s uno\n" % nome, True)
+        self.scrivi("volta/beta/GUIDA.md", "# Guida\n")
+        self.scrivi("volta/beta/README.md", "Leggi [la guida](GUIDA.md).\n")
+        # file della fonte che i tester non devono vedere
+        self.scrivi("VOLTA.md", "note interne\n")
+        self.scrivi("volta/test-interno.py", "print('banco')\n")
+        self.scrivi("volta/beta/appunti.md", "non ammesso\n")
+        self.scrivi("src/main.rs", "fn main() {}\n")
+        self.salva("primo")
+        self.build("0.1.16.700")
+
+    def scrivi(self, rel: str, testo: str, eseguibile: bool = False) -> None:
+        f = self.src / rel
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(testo, encoding="utf-8")
+        if eseguibile:
+            f.chmod(0o755)
+
+    def salva(self, messaggio: str) -> str:
+        g(self.src, "add", "-A")
+        g(self.src, "commit", "-q", "-m", messaggio)
+        g(self.src, "push", "-q", "origin", "volta")
+        return g(self.src, "rev-parse", "HEAD")
+
+    def build(self, versione: str, changelog: str = "## [0.1.16]\nnovità della versione\n") -> Path:
+        cartella = self.canale / "app" / versione
+        cartella.mkdir(parents=True)
+        eseguibile = self.t / ("Volta-" + versione)
+        eseguibile.write_text("#!/bin/sh\necho herdr-app %s\n" % versione, encoding="utf-8")
+        with tarfile.open(str(cartella / PB.PACCO), "w:gz") as tar:
+            tar.add(str(eseguibile), arcname="Volta.app/Contents/MacOS/Volta")
+        (cartella / "changelog.md").write_text(changelog, encoding="utf-8")
+        sha = hashlib.sha256((cartella / PB.PACCO).read_bytes()).hexdigest()
+        manifest = {"version": versione, "targets": {"macos-aarch64": {
+            "url": "https://canale.invalid/volta/app/%s/%s" % (versione, PB.PACCO), "sha256": sha}}}
+        (self.canale / "app" / "latest.json").write_text(json.dumps(manifest), encoding="utf-8")
+        return cartella / PB.PACCO
+
+    def corri(self, *argv: str, **env: str) -> tuple:
+        prima = {k: os.environ.get(k) for k in list(self.env) + list(env)}
+        os.environ.update(dict(self.env, **env))
+        uscita = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(uscita):
+                rc = PB.main(list(argv))
+        finally:
+            for k, v in prima.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
+        return rc, uscita.getvalue().strip().splitlines()[-1] if uscita.getvalue().strip() else ""
+
+    def main_beta(self) -> str:
+        r = subprocess.run(["git", "rev-parse", "-q", "--verify", "refs/heads/main"], cwd=str(self.beta), capture_output=True, text=True)
+        return r.stdout.strip() if r.returncode == 0 else ""
+
+    def file_beta(self) -> list:
+        return sorted(g(self.beta, "ls-tree", "-r", "--name-only", "main").splitlines())
+
+    def mostra(self, rel: str) -> str:
+        return g(self.beta, "show", "main:" + rel)
+
+    def gh(self, verbo: str) -> list:
+        f = self.stato / "log"
+        righe = [json.loads(x) for x in f.read_text().splitlines()] if f.is_file() else []
+        return [a for a in righe if a[1:2] == [verbo]]
+
+    def release(self, tag: str) -> Path:
+        return self.stato / "release" / tag
+
+    def intatto(self) -> str:
+        """"" se nel repository dei tester non è nato niente: né main, né release, né asset caricati."""
+        if self.main_beta():
+            return "main è nato lo stesso"
+        if self.gh("create") or self.gh("upload"):
+            return "gh ha scritto una release lo stesso"
+        return ""
+
+
+def pb08() -> str:
+    with tempfile.TemporaryDirectory() as tmp:
+        b = Banco(Path(tmp))
+        commit = g(b.src, "rev-parse", "HEAD")
+        # sul disco, non in git: non devono uscire
+        b.scrivi("arturo/mods/arturo/main.js", "SPORCO\n")
+        b.scrivi("arturo/non-tracciato.txt", "appunti\n")
+        rc, riga = b.corri()
+        if rc != 0 or not riga.startswith("VOLTA BETA OK"):
+            return "giro buono: uscita %d, %r" % (rc, riga)
+        if b.file_beta() != FILE_ATTESI:
+            return "su main ci sono %r" % b.file_beta()
+        if "SPORCO" in b.mostra("arturo/mods/arturo/main.js"):
+            return "main.js viene dal disco e non dal commit"
+        if b.mostra("README.md") != "Leggi [la guida](GUIDA.md)." or b.mostra("installa.sh") != "#!/bin/sh\necho installa.sh uno":
+            return "i file alla radice non sono quelli di volta/beta"
+        if not g(b.beta, "ls-tree", "main", "installa.sh").startswith("100755"):
+            return "installa.sh ha perso il permesso di esecuzione"
+        if g(b.beta, "log", "--format=%an|%s", "main") != "%s|Pubblicazione da volta %s" % (PB.NOME, commit):
+            return "commit di main: %r" % g(b.beta, "log", "--format=%an|%s", "main")
+        r = b.release("v0.1.16.700")
+        asset = sorted(p.name for p in r.iterdir() if not p.name.startswith(".")) if r.is_dir() else []
+        if asset != ["changelog.md", PB.PACCO, "installa.sh", "latest.json"]:
+            return "asset della release: %r" % asset
+        m = json.loads((r / "latest.json").read_text())
+        voce = m["targets"]["macos-aarch64"]
+        if m["version"] != "0.1.16.700" or voce != {"sha256": hashlib.sha256((r / PB.PACCO).read_bytes()).hexdigest()}:
+            return "latest.json della release: %r" % m
+        if (r / ".target").read_text() != b.main_beta():
+            return "la release punta a %r e non al commit di main" % (r / ".target").read_text()
+        if "novità della versione" not in (r / ".note").read_text() or (r / "installa.sh").read_text() != "#!/bin/sh\necho installa.sh uno\n":
+            return "note o installa.sh della release sbagliati"
+        prima = b.main_beta()
+        rc, riga = b.corri()
+        if rc != 0 or not riga.startswith("VOLTA BETA ALLINEATA"):
+            return "secondo giro: uscita %d, %r" % (rc, riga)
+        if b.main_beta() != prima or len(b.gh("create")) != 1 or b.gh("upload"):
+            return "il secondo giro ha scritto qualcosa"
+    return ""
+
+
+def pb09() -> str:
+    with tempfile.TemporaryDirectory() as tmp:
+        b = Banco(Path(tmp))
+        rc, riga = b.corri(VOLTA_IGIENE=str(Path(tmp) / "non-c-e" / "igiene.py"))
+        if rc != 1 or "non trovo il controllo dei nomi privati" not in riga or b.intatto():
+            return "senza il controllo: uscita %d, %r, %s" % (rc, riga, b.intatto())
+        b.build("0.1.16.701", "## [0.1.16]\nlavoro per %s\n" % NOME_PRIVATO)
+        rc, riga = b.corri()
+        if rc != 1 or "nomi privati è rosso" not in riga or b.intatto():
+            return "nome privato nel changelog: uscita %d, %r, %s" % (rc, riga, b.intatto())
+        b.build("0.1.16.702")
+        b.scrivi("arturo/mods/arturo/dati.js", "// %s\n" % NOME_PRIVATO)
+        b.salva("nome privato nel mod")
+        rc, riga = b.corri()
+        if rc != 1 or "nomi privati è rosso" not in riga or b.intatto():
+            return "nome privato in arturo/: uscita %d, %r, %s" % (rc, riga, b.intatto())
+    return ""
+
+
+def pb10() -> str:
+    with tempfile.TemporaryDirectory() as tmp:
+        b = Banco(Path(tmp))
+        rc, riga = b.corri()
+        if rc != 0:
+            return "giro buono: uscita %d, %r" % (rc, riga)
+        nostro = b.main_beta()
+        mano = Path(tmp) / "mano"
+        g(Path(tmp), "clone", "-q", str(b.beta), str(mano))
+        # un commit che copia l'oggetto dello script, ma con un altro autore
+        (mano / "estraneo.txt").write_text("a mano\n")
+        g(mano, "add", "-A")
+        g(mano, "commit", "-q", "-m", "Pubblicazione da volta %s" % ("0" * 40))
+        g(mano, "push", "-q", "origin", "main")
+        copiato = b.main_beta()
+        b.scrivi("arturo/mods/arturo/main.js", "export default class { nuovo() {} }\n")
+        b.salva("mod nuovo")
+        b.build("0.1.16.701")
+        rc, riga = b.corri()
+        if rc != 1 or "non ha scritto questo script" not in riga:
+            return "commit di un altro autore con l'oggetto copiato: uscita %d, %r" % (rc, riga)
+        if b.main_beta() != copiato or len(b.gh("create")) != 1:
+            return "ha pubblicato sopra il commit di un altro"
+        # un commit con l'autore dello script, ma con un oggetto suo
+        g(mano, "-c", "user.name=" + PB.NOME, "-c", "user.email=" + PB.POSTA, "commit", "-q", "--amend", "--reset-author", "-m", "correzione a mano")
+        g(mano, "push", "-q", "--force", "origin", "main")
+        fermo = b.main_beta()
+        rc, riga = b.corri()
+        if rc != 1 or "non ha scritto questo script" not in riga or b.main_beta() != fermo or fermo == nostro:
+            return "commit con un oggetto non suo: uscita %d, %r" % (rc, riga)
+    return ""
+
+
+def pb11() -> str:
+    with tempfile.TemporaryDirectory() as tmp:
+        b = Banco(Path(tmp))
+        b.scrivi("arturo/vecchio.txt", "si toglie\n")
+        b.salva("file che poi si toglie")
+        rc, riga = b.corri()
+        if rc != 0 or "arturo/vecchio.txt" not in b.file_beta():
+            return "giro buono: uscita %d, %r" % (rc, riga)
+        primo = b.release("v0.1.16.700")
+        pacco = (primo / PB.PACCO).read_bytes()
+        # solo il mod: main cambia, la release no
+        (b.src / "arturo/vecchio.txt").unlink()
+        b.scrivi("arturo/mods/arturo/main.js", "export default class { nuovo() {} }\n")
+        b.salva("mod nuovo")
+        rc, riga = b.corri()
+        if rc != 0 or not riga.startswith("VOLTA BETA OK"):
+            return "cambio al solo mod: uscita %d, %r" % (rc, riga)
+        if b.file_beta() != FILE_ATTESI or "nuovo()" not in b.mostra("arturo/mods/arturo/main.js"):
+            return "main dopo il cambio al mod: %r" % b.file_beta()
+        if len(b.gh("create")) != 1 or b.gh("upload"):
+            return "un cambio al solo mod ha toccato le release"
+        # installa.sh cambia: si sostituisce solo quell'asset
+        b.scrivi("volta/beta/installa.sh", "#!/bin/sh\necho installa.sh due\n", True)
+        b.salva("installatore nuovo")
+        rc, riga = b.corri()
+        caricati = b.gh("upload")
+        if rc != 0 or len(caricati) != 1 or "--clobber" not in caricati[0] or Path(caricati[0][3]).name != "installa.sh":
+            return "installa.sh nuovo: uscita %d, %r, upload %r" % (rc, riga, caricati)
+        if (primo / "installa.sh").read_text() != "#!/bin/sh\necho installa.sh due\n" or (primo / PB.PACCO).read_bytes() != pacco:
+            return "l'asset installa.sh non è quello nuovo, o il pacchetto è cambiato"
+        if len(b.gh("create")) != 1:
+            return "la release è stata rifatta"
+        # build nuova: release nuova, la vecchia resta intera
+        b.build("0.1.16.701")
+        rc, riga = b.corri()
+        if rc != 0 or len(b.gh("create")) != 2 or not (b.release("v0.1.16.701") / PB.PACCO).is_file():
+            return "build nuova: uscita %d, %r" % (rc, riga)
+        if (primo / PB.PACCO).read_bytes() != pacco or not (primo / "latest.json").is_file():
+            return "la release vecchia non è più intera"
+        if b.gh("delete") or any("delete" in " ".join(a) for a in b.gh("create") + b.gh("upload")):
+            return "gh ha ricevuto un comando che cancella"
+    return ""
+
+
+def pb12() -> str:
+    with tempfile.TemporaryDirectory() as tmp:
+        b = Banco(Path(tmp))
+        primo = g(b.src, "rev-parse", "HEAD")
+        rc, riga = b.corri("--prova")
+        if rc != 0 or not riga.startswith("VOLTA BETA PROVA") or b.intatto():
+            return "--prova: uscita %d, %r, %s" % (rc, riga, b.intatto())
+        rc, riga = b.corri(GH_GUASTO="1")
+        if rc != 1 or "non dice se la release" not in riga or b.intatto():
+            return "gh che non risponde: uscita %d, %r, %s" % (rc, riga, b.intatto())
+        pacco = b.canale / "app" / "0.1.16.700" / PB.PACCO
+        buono = pacco.read_bytes()
+        pacco.write_bytes(buono + b"x")
+        rc, riga = b.corri()
+        if rc != 1 or "non è buono" not in riga or b.intatto():
+            return "pacchetto rovinato: uscita %d, %r, %s" % (rc, riga, b.intatto())
+        pacco.write_bytes(buono)
+        manifest = (b.canale / "app" / "latest.json").read_text()
+        (b.canale / "app" / "latest.json").unlink()
+        rc, riga = b.corri()
+        if rc != 1 or "non ha una build leggibile" not in riga or b.intatto():
+            return "canale vuoto: uscita %d, %r, %s" % (rc, riga, b.intatto())
+        (b.canale / "app" / "latest.json").write_text(manifest)
+        b.scrivi("arturo/mods/arturo/main.js", "ROTTO\n")
+        b.salva("mod rotto")
+        rc, riga = b.corri()
+        if rc != 1 or "boccia il mod" not in riga or b.intatto():
+            return "mod bocciato: uscita %d, %r, %s" % (rc, riga, b.intatto())
+        rc, riga = b.corri("--commit", primo)
+        if rc != 0 or "ROTTO" in b.mostra("arturo/mods/arturo/main.js"):
+            return "--commit: uscita %d, %r" % (rc, riga)
+        if not g(b.beta, "log", "--format=%s", "main").endswith(primo):
+            return "--commit non ha pubblicato quel commit"
+    return ""
+
+
+# (caso, testo giusto di pubblica-beta.py, testo rotto): il caso deve uscire rosso sulla copia rotta.
+VELENI = [
+    ("PB08", '"volta-beta", "GUIDA.md", "README.md")', '"volta-beta", "README.md")'),
+    ("PB08", '{"sha256": build["sha"]}}}', '{"sha256": build["sha"], "url": "https://canale.invalid/x"}}}'),
+    ("PB08", '"--target", sha_main,', '"--target", RAMO,'),
+    ("PB08", 'if not git(clone, "status", "--porcelain"):', 'if False:'),
+    ("PB08", 'archivio, estratto = tmp / "fonte.tar", tmp / "estratto"',
+     'archivio, estratto = tmp / "fonte.tar", tmp / "estratto"; git(repo, "add", "-A"); commit = git(repo, "stash", "create")'),
+    ("PB09", 'if rc != 0:\n        raise Fermo("il controllo dei nomi privati', 'if False:\n        raise Fermo("il controllo dei nomi privati'),
+    ("PB09", "if changelog:\n            appoggio.write_text", "if False:\n            appoggio.write_text"),
+    ("PB09", "if not script.is_file():", "if False:"),
+    ("PB10", "estranei = [r for r in righe if not nostro(r)]", "estranei = []"),
+    ("PB10", "parti[0] == NOME and parti[1] == POSTA and ", ""),
+    ("PB10", " and bool(OGGETTO.match(parti[2]))", ""),
+    ("PB11", "    if not c_e:\n        crea_release(", "    if True:\n        crea_release("),
+    ("PB11", "installa_cambia = c_e and installa_pubblicato(gh, nome_repo, tag, tmp) != nuovo", "installa_cambia = False"),
+    ("PB11", '        if vecchio.name == ".git":\n            continue\n', '        if vecchio.name in (".git", "arturo"):\n            continue\n'),
+    ("PB12", "    if prova:\n        return", "    if False:\n        return"),
+    ("PB12", "guasto = vm.pacco_buono(pacco, sha)", 'guasto = ""'),
+    ("PB12", '    if rosso:\n        raise Fermo("herdr-app check', '    if False:\n        raise Fermo("herdr-app check'),
+    ("PB12", 'raise Fermo("gh non dice', 'return False; raise Fermo("gh non dice'),
+    ("PB12", 'riferimento = argv[argv.index("--commit") + 1]', 'riferimento = "origin/volta"'),
+    ("PB12", "if not VERSIONE.fullmatch(versione) or not re.fullmatch", "if False and not re.fullmatch"),
+]
+
+
+def avvelena() -> int:
+    global PB
+    giusto = BETA_SCRIPT.read_text(encoding="utf-8")
+    rossi = 0
+    try:
+        for caso, vecchio, rotto in VELENI:
+            if giusto.count(vecchio) != 1:
+                print("VELENO %s SENZA TESTO: %r" % (caso, vecchio[:70]))
+                return 1
+            with tempfile.TemporaryDirectory(prefix="veleno-pubblica-") as tmp:
+                copia = Path(tmp) / "pubblica-beta.py"
+                copia.write_text(giusto.replace(vecchio, rotto), encoding="utf-8")
+                PB = carica_beta(copia)
+                try:
+                    motivo = CASI[caso]()
+                except Exception as e:  # noqa: BLE001
+                    motivo = "eccezione %s: %s" % (type(e).__name__, e)
+            if not motivo:
+                print("VELENO %s NON ATTACCA: %r" % (caso, vecchio[:70]))
+                return 1
+            print("VELENO %s ROSSO: %s" % (caso, motivo[:120]))
+            rossi += 1
+    finally:
+        PB = carica_beta(BETA_SCRIPT)
+    print("VELENI_ROSSI=%d veleni=%d" % (rossi, len(VELENI)))
+    return 0
+
+
+CASI = {"PB01": pb01, "PB02": pb02, "PB03": pb03, "PB04": pb04, "PB05": pb05, "PB06": pb06, "PB07": pb07,
+        "PB08": pb08, "PB09": pb09, "PB10": pb10, "PB11": pb11, "PB12": pb12}
 
 
 def main() -> int:
-    rossi = []
+    if "--avvelena" in sys.argv:
+        return avvelena()
+    rossi = ["%s veleno senza testo: %r" % (v[0], v[1][:60]) for v in VELENI
+             if BETA_SCRIPT.read_text(encoding="utf-8").count(v[1]) != 1]
     for nome, caso in CASI.items():
         try:
             motivo = caso()
