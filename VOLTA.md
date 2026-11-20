@@ -82,6 +82,15 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   background. La riga dice "Limite d'uso: riparte da sola alle HH:MM", poi "ripresa da sola alle HH:MM" per
   un'ora, e dopo due tentativi a vuoto "riprendila tu". La chiusura automatica lascia stare le sessioni
   ferme per errore. `"ripresa": "spenta"` in `arturo.json` la toglie. Banco HZ163.
+- L'Orchestratore (20/11/2026, #6185): ⌘⇧J apre al posto della Coda tutte le sessioni per stato. In cima "Ti
+  aspettano" (le carte, coi permessi lasciati a te in cima), poi "Lavorano", "Aspettano un comando" ed
+  "Errori", poi bozze, tocca a te e decidi tu, in fondo "Approvati da Arturo (oggi)", chiuso di serie. Le
+  chiuse e le addormentate restano fuori. I gruppi li fa `gruppiOrchestra` di `sessioni.js` dalle carte
+  (shared `arturo.coda`) e dalle righe di `righeOrchestra` (shared `arturo.orchestra`, scritto da
+  `aggiornaCoda` di `volta.js`). La sonda legge per sessione i giudizi di oggi da
+  `cache/giudizi/<sessionId>.jsonl` (hook `giudice-permessi.py` della config) e per macchina lo stato del
+  giudice (`cache/giudice-spento`). G, o il clic sulla riga "Permessi", lo spegne o lo accende su tutte le
+  macchine con `volta_sonda.py giudice <macchina> acceso|spento`. Banchi HZ173 e HZ174.
 - Le schede delle sessioni di un'altra macchina (16/11/2026, #5802): nascono in uno spazio di quella macchina
   (`space.new` con `machine`), con `/usr/bin/env VOLTA_DA=<questa macchina> claude attach <id>` lanciato là
   (`argvRemoto` di `sessioni.js`). Così restano aperte a questa macchina spenta, e l'app Herdr del telefono,
