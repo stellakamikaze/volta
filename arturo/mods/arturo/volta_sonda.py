@@ -703,8 +703,10 @@ for s in sessioni:
             s["congedo"] = True
 # solo ASCII: la console di Windows stampa in cp1252 e una freccia nel testo rompeva la riga
 uscita = {"claude": cl, "sessioni": sessioni}
-# il giudice dei permessi di questa macchina: spento dal file cache/giudice-spento (tasto G dell'Orchestratore)
-uscita["giudice"] = "spento" if os.path.exists(os.path.join(radice, "cache", "giudice-spento")) else "acceso"
+# il giudice dei permessi di questa macchina: spento dal file cache/giudice-spento (tasto G dell'Orchestratore).
+# Il campo c'e solo dove l'hook esiste (#6217): senza hook nessuno giudica, e la riga Permessi non compare.
+if os.path.exists(os.path.join(radice, "hooks", "giudice-permessi.py")):
+    uscita["giudice"] = "spento" if os.path.exists(os.path.join(radice, "cache", "giudice-spento")) else "acceso"
 rotta = nascite()
 # Documenti appeso: al più una prova al minuto, e "da" resta l'ora della prima volta finché dura
 #PERMESSO#
