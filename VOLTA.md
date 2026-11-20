@@ -237,3 +237,24 @@ sistema in `programmi()`, prima dell'app, e a mano `python3 volta_mod.py specchi
 
 Banco: VM51 (giro buono) e VM52 (release guaste, `gh` assente, spento) in `volta/test-volta-mod.py`, con
 `gh` finto in `VOLTA_GH`.
+
+### Il mod via https, `disattiva`, Arturo dal plugin (#6217)
+
+- **Clone https con `gh`.** Se `mod_sorgente` comincia con `https://github.com/`, `scarica()` passa a clone e
+  fetch gli argomenti di `accesso_gh()`: un `-c credential.https://github.com.helper=` vuoto, che toglie gli
+  aiutanti della macchina, e uno con `!<gh> auth git-credential`. `~/.gitconfig` non cambia. Le sorgenti ssh
+  e `file://` girano come prima, senza argomenti in più. Senza `gh` il motivo di git porta in coda il rimedio.
+  Sonda del 20/11/2026 sul Mac mini, con la config globale di git vuota: `git ls-remote` https sul repo
+  privato esce 0 con `accesso_gh()` e 128 senza.
+- **`volta_mod.py disattiva`.** Toglie il LaunchAgent (o l'attività di Windows) e scrive `mod_modo:
+  "manuale"`. Da lì il controllo si ferma, e con lui core, plugin, specchio e app. Sorgente, mod installato e
+  le altre voci di `arturo.json` restano. `volta_mod.py attiva <url>` riaccende tutto.
+- **Dove sta Arturo.** `radice_di()` guarda nell'ordine: `radice` di `arturo.json` (o la voce `arturo`), il
+  file `~/.claude/arturo/radice` che il plugin riscrive a ogni sessione, `installPath` di
+  `installed_plugins.json`. `volta_mod.py stato` lo mostra alla voce `arturo`, con la fonte. Il
+  fast-forward orario tocca solo la copia che `arturo.json` nomina: l'Arturo installato come plugin si
+  aggiorna con la sua procedura.
+- **`trova-progetti.md`** arriva accanto al mod (`~/.config/herdr-app/trova-progetti.md`) a ogni
+  installazione: il plugin pubblico non lo porta.
+
+Banco: VM53 (git https), VM54 (`disattiva`), VM55 (Arturo e `trova-progetti.md`).
