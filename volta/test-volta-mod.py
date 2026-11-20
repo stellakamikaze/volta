@@ -119,6 +119,10 @@ VM54 `disattiva` toglie il controllo orario e mette "manuale", le altre voci di 
 VM55 dove sta Arturo: `radice` di arturo.json, la voce `arturo`, ~/.claude/arturo/radice, installPath del
      plugin, in quest'ordine, e `stato` lo dice; una copia git detta dal file del plugin non si porta avanti,
      quella di arturo.json sì; trova-progetti.md arriva accanto al mod e si aggiorna
+VM56 il programma di Volta prima di herdr-app nel PATH (#6233, 20/11/2026): herdr_app() sceglie la Volta
+     installata (Volta.app nelle Applicazioni della persona, Programs\\volta-celeste su Windows), poi herdr-app
+     nel PATH, poi ~/.local/bin, e `stato` lo dice; con un Herdr nel PATH che boccia il mod, il controllo e
+     il riavvio dell'app passano dalla Volta installata e l'altro non viene chiamato
 """
 from __future__ import annotations
 
@@ -133,7 +137,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -2347,11 +2351,98 @@ def vm55(b: Banco):
     return None
 
 
-PROVE = {"VM55": vm55, "VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+# --- VM56: il programma di Volta prima di herdr-app nel PATH (#6233) ---
+# Herdr ufficiale finto: boccia il mod di Volta come lo 0.1.14 su Balthasar il 20/11/2026.
+UFFICIALE_FINTO = """#!/bin/sh
+echo "$@" >> "$VM_UFFICIALE_LOG"
+echo "herdr-app: Could not find export 'ScrollHandle' in module 'gpui-base'"
+exit 1
+"""
+VOLTA_FINTA = """#!/bin/sh
+echo "$@" >> "$VM_VOLTA_LOG"
+[ "$1" = check ] && [ -e "$2/ROTTO" ] && exit 1
+exit 0
+"""
+
+
+def vm56(b: Banco):
+    env = programmi_banco(b)
+    casa = Path(env["HOME"])
+    windows = os.name == "nt"
+    nome = "herdr-app.exe" if windows else "herdr-app"
+    # Il PATH del banco senza le cartelle che hanno già un herdr-app: decide solo quello finto.
+    puliti = [d for d in os.environ.get("PATH", "").split(os.pathsep)
+              if d and not any((Path(d) / n).exists() for n in ("herdr-app", "herdr-app.exe", "herdr-app.cmd"))]
+    nel_path = b.t / "herdr-ufficiale"
+    nel_path.mkdir()
+    locale = casa / "AppData" / "Local"
+    ufficiale_log, volta_log = b.t / "ufficiale.log", b.t / "volta.log"
+    env.update(VOLTA_HERDR_APP="", USERPROFILE=str(casa), LOCALAPPDATA=str(locale),
+               PATH=os.pathsep.join([str(nel_path)] + puliti), VM_UFFICIALE_LOG=str(ufficiale_log),
+               VM_VOLTA_LOG=str(volta_log))
+    volta = (locale / "Programs" / "volta-celeste" / "herdr-app.exe" if windows
+             else casa / "Applications" / "Volta.app" / "Contents" / "MacOS" / "Volta")
+
+    def finto(dove: Path, testo: str) -> Path:
+        dove.parent.mkdir(parents=True, exist_ok=True)
+        dove.write_text(testo, encoding="utf-8")
+        dove.chmod(0o755)
+        return dove
+
+    def scelto(**altro: str):
+        return ultimo_json(b.lancia("stato", **dict(env, **altro))[1]).get("herdr_app", "manca")
+
+    def e(scelta, atteso: Path) -> bool:
+        return (isinstance(scelta, list) and len(scelta) == 1
+                and os.path.normcase(str(scelta[0])) == os.path.normcase(str(atteso)))
+
+    # 1. l'ordine: niente, ~/.local/bin, il PATH, la Volta installata
+    if scelto() is not None:
+        return f"senza Volta e senza herdr-app sceglie {scelto()}"
+    in_casa = finto(casa / ".local" / "bin" / nome, UFFICIALE_FINTO)
+    if not e(scelto(), in_casa):
+        return f"con herdr-app solo in ~/.local/bin sceglie {scelto()}"
+    ufficiale = finto(nel_path / nome, UFFICIALE_FINTO)
+    if not e(scelto(), ufficiale):
+        return f"con herdr-app nel PATH e senza Volta sceglie {scelto()}"
+    volta.parent.mkdir(parents=True)
+    if not e(scelto(), ufficiale):
+        return f"con la cartella di Volta vuota sceglie {scelto()}"
+    finto(volta, VOLTA_FINTA)
+    if not e(scelto(), volta):
+        return f"con Volta installata e un herdr-app nel PATH sceglie {scelto()}"
+    if windows:
+        if not e(scelto(LOCALAPPDATA=""), volta):
+            return f"senza LOCALAPPDATA non cerca in AppData\\Local della casa: {scelto(LOCALAPPDATA='')}"
+        return None
+    # 2. il controllo del mod passa dalla Volta installata: l'Herdr del PATH lo boccerebbe
+    rc, out = b.lancia("controlla", **env)
+    if rc != 0 or "AGGIORNATO" not in out or b.stato().get("rifiutata"):
+        return f"il mod non entra con un Herdr nel PATH che lo boccia: rc {rc}, {out[-200:]}, {b.stato()}"
+    if [r.split()[0] for r in righe(volta_log)] != ["check"] or righe(ufficiale_log):
+        return f"il controllo non è passato dalla sola Volta: Volta {righe(volta_log)}, Herdr {righe(ufficiale_log)}"
+    # 3. anche il riavvio dell'app parla con la Volta installata
+    volta_log.unlink()
+    (casa / "Applications" / "Volta.app.new.json.noindex").write_text('{"version": "0.1.17"}', encoding="utf-8")
+    rc, out = b.lancia("programmi", **dict(env, VOLTA_APP_PACCHETTO=str(casa / "Applications" / "Volta.app"),
+                                           VOLTA_ORA="3", VOLTA_FERMO="7200"))
+    app = ultimo_json(out).get("app") or {}
+    if app.get("esito") != "riavviata" or "do app.update" not in righe(volta_log) or righe(ufficiale_log):
+        return f"il riavvio non è passato dalla sola Volta: {app}, Volta {righe(volta_log)}, Herdr {righe(ufficiale_log)}"
+    return None
+
+
+PROVE = {"VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ("VM56", '    for exe in volta_installata():\n        if exe.is_file():\n            return [str(exe)]\n', ''),
+    ("VM56", '        if exe.is_file():\n            return [str(exe)]', '        if True:\n            return [str(exe)]'),
+    ("VM56", 'return [Path.home() / "Applications" / APP_NUOVA / "Contents" / "MacOS" / "Volta"]', 'return [Path("/Applications") / APP_NUOVA / "Contents" / "MacOS" / "Volta"]'),
+    ("VM56", '"Contents" / "MacOS" / "Volta"]', '"Contents" / "MacOS" / "herdr-app"]'),
+    ("VM56", '    app = herdr_app()\n    if pacchetto is None or not app:', '    app = argv_di("VOLTA_HERDR_APP", "herdr-app")\n    if pacchetto is None or not app:'),
+    ("VM56", '        d["herdr_app"] = herdr_app()\n', ''),
     ("VM53", '    if not url.lower().startswith(GITHUB_HTTPS):\n        return []', '    if False:\n        return []'),
     ("VM53", '    return ["-c", "credential.%s.helper=" % GITHUB_HTTPS.rstrip("/"),\n', '    return ["-c", "credential.%s.username=banco" % GITHUB_HTTPS.rstrip("/"),\n'),
     ("VM53", 'url, str(clone)], timeout=ATTESA_GIT * 2, prima=accesso)', 'url, str(clone)], timeout=ATTESA_GIT * 2)'),
