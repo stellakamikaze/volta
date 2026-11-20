@@ -80,14 +80,27 @@ fn releases() -> String {
 }
 
 /// Volta: the app comes from its own channel, the core still from Herdr's.
-/// `VOLTA_RELEASES_URL` at run time (tests), else at build time, else the Mac mini.
+/// `VOLTA_RELEASES_URL` at run time (tests), else `app_canale` in the app home's
+/// `arturo.json` (a beta tester's local mirror), else at build time, else the Mac mini.
 const VOLTA_RELEASES: &str = match option_env!("VOLTA_RELEASES_URL") {
     Some(url) => url,
     None => "https://amaltea.tail29c508.ts.net/volta",
 };
 
 fn app_releases() -> String {
-    std::env::var("VOLTA_RELEASES_URL").unwrap_or_else(|_| VOLTA_RELEASES.into())
+    app_channel(std::env::var("VOLTA_RELEASES_URL").ok(), &crate::mods::app_dir().join("arturo.json"))
+}
+
+fn app_channel(env: Option<String>, config: &Path) -> String {
+    env.or_else(|| channel_in(config)).unwrap_or_else(|| VOLTA_RELEASES.into())
+}
+
+/// `app_canale` of an `arturo.json`. Read at every check: the mod may write it while the app runs.
+/// A missing or broken file, or an empty value, is no channel.
+fn channel_in(path: &Path) -> Option<String> {
+    let config: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(path).ok()?).ok()?;
+    let url = config["app_canale"].as_str()?.trim().trim_end_matches('/');
+    (!url.is_empty()).then(|| url.to_owned())
 }
 
 /// The version downloaded and waiting for a restart.
@@ -739,6 +752,43 @@ mod tests {
         checked = checked_at(recovered.is_ok(), 300);
         assert_eq!(checked, Some(300));
         server.join().unwrap();
+    }
+
+    // Volta (#6217): one build serves Federico's machines and the beta testers.
+    #[test]
+    fn app_channel_env_wins_then_arturo_json_then_build() {
+        let work = std::env::temp_dir().join(format!("volta-channel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&work);
+        std::fs::create_dir_all(&work).unwrap();
+        let config = work.join("arturo.json");
+        assert_eq!(app_channel(None, &config), VOLTA_RELEASES, "no file: the build's channel");
+        std::fs::write(&config, r#"{"app_canale":" file:///tmp/canale/ ","ripresa":false}"#).unwrap();
+        assert_eq!(app_channel(None, &config), "file:///tmp/canale");
+        assert_eq!(app_channel(Some("http://env".into()), &config), "http://env");
+        for broken in ["", "{", "[]", r#"{"ripresa":true}"#, r#"{"app_canale":""}"#, r#"{"app_canale":"  "}"#, r#"{"app_canale":7}"#] {
+            std::fs::write(&config, broken).unwrap();
+            assert_eq!(app_channel(None, &config), VOLTA_RELEASES, "{broken}");
+        }
+        std::fs::remove_dir_all(work).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn check_from_reads_a_file_channel() {
+        let work = std::env::temp_dir().join(format!("volta-file-channel-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&work);
+        let mirror = work.join("canale");
+        std::fs::create_dir_all(mirror.join("app")).unwrap();
+        let config = work.join("arturo.json");
+        std::fs::write(&config, serde_json::json!({ "app_canale": format!("file://{}", mirror.display()) }).to_string()).unwrap();
+        let channel = app_channel(None, &config);
+        // No manifest yet: the check fails, so it did look in the mirror.
+        assert!(check_from(&work.join("home"), &channel).is_err());
+        std::fs::write(mirror.join("app/latest.json"), r#"{"generation":1}"#).unwrap();
+        assert_eq!(check_from(&work.join("home"), &channel), Err("app/latest.json: no version".into()));
+        std::fs::write(mirror.join("app/latest.json"), serde_json::json!({ "version": env!("VOLTA_VERSIONE") }).to_string()).unwrap();
+        assert_eq!(check_from(&work.join("home"), &channel), Ok(None));
+        std::fs::remove_dir_all(work).unwrap();
     }
 
     #[test]
