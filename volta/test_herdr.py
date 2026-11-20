@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HZ01-HZ182: Herdr, la finestra di Arturo (8/11/2026, ramo di prova `herdr`).
+"""HZ01-HZ183: Herdr, la finestra di Arturo (8/11/2026, ramo di prova `herdr`).
 
 La fonte del banco sta nel repository di Volta (volta/test_herdr.py, dal 14/11/2026): volta/pubblica-mod.py
 lo copia nel repository di Arturo come tests/test_herdr_2026_11_08.py, insieme al mod. La copia non si
@@ -820,10 +820,6 @@ HZ178 Unisci a… (#6187): unione() di dati.js chiama Arturo con --prova e tiene
      l'unione vera, una alla volta, mai fra due nomi dello stesso progetto, e non dà per riuscita una risposta che
      non è un'unione. La voce "Unisci a…" sta nel menu del progetto e della tessera di ⌘T; nel dialogo l'unione
      vera parte solo dal clic sul pulsante Unisci, con l'anteprima pronta, e nessun tasto la manda.
-HZ179 il mod fuori dalle macchine di chi l'ha scritto (#6217, step 4 del piano dei tester): config() di dati.js
-     trova Arturo da `radice` o dal bin di arturo.json, poi da ~/.claude/arturo/radice, poi dalla voce del plugin;
-     `chi` vale "federico" senza chiave o con una chiave storta; le capacità (note, unisci, tasks) vengono dai
-     file dell'Arturo installato; "Trova i miei progetti" segue la prima guida che esiste, anche accanto al mod.
 HZ180 autore e nome da `chi` (#6217): la nota nuova e una nota di prima portano l'autore configurato, gestoNota
      passa --chi a arturo note, chiede() cerca in "Prossimo passo:" il nome configurato (impostaChi, da main.js),
      e un progetto nuovo di ⌘N senza la skill dei task chiede solo la cartella.
@@ -835,6 +831,10 @@ HZ182 installa-herdr.sh per chi ha Arturo come plugin (#6217, step 5): con ARTUR
      chiamata (argomenti e uscita passano com'erano, "~/" si apre, senza file lo dice ed esce diversa da 0);
      `radice` non si scrive e una di prima se ne va; HERDR NASCITA e HERDR SERVIZIO non si propongono. Senza la
      variabile, o con 0, la voce resta il bin di Arturo con `radice` e le due proposte.
+HZ183 il mod fuori dalle macchine di chi l'ha scritto (#6217, step 4 del piano dei tester): config() di dati.js
+     trova Arturo da `radice` o dal bin di arturo.json, poi da ~/.claude/arturo/radice, poi dalla voce del plugin;
+     `chi` vale "federico" senza chiave o con una chiave storta; le capacità (note, unisci, tasks) vengono dai
+     file dell'Arturo installato; "Trova i miei progetti" segue la prima guida che esiste, anche accanto al mod.
 """
 from __future__ import annotations
 
@@ -850,7 +850,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ180", "HZ181", "HZ182", "HZ183")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -14549,7 +14549,7 @@ def dati_fuori(repo: Path, casa: Path):
     return gira
 
 
-def hz179(repo: Path, casa: Path) -> str | None:
+def hz183(repo: Path, casa: Path) -> str | None:
     """Il mod fuori dalle macchine di chi l'ha scritto (#6217): dove sta Arturo, chi, capacità, guida dei progetti."""
     gira = dati_fuori(repo, casa)
     if gira is None:
@@ -14840,7 +14840,7 @@ def hz182(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182}
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -14899,18 +14899,18 @@ VELENI = [
     ('HZ182', 'shared/volta/installa-herdr.sh', 'os.path.join(os.path.expanduser(r), "bin", "arturo") if r else ""', 'os.path.join(r, "bin", "arturo") if r else ""'),
     ('HZ182', 'shared/volta/installa-herdr.sh', 'if not os.path.isfile(b):', 'if False:'),
     ('HZ182', 'shared/volta/installa-herdr.sh', 'if not os.path.isfile(b):', 'if not r:'),
-    ('HZ179', 'shared/volta/mods/arturo/dati.js', '    ?? (await radicePlugin())\n', ''),
-    ('HZ179', 'shared/volta/mods/arturo/dati.js', '    if (r) return casa(r);\n', ''),
-    ('HZ179', 'shared/volta/mods/arturo/dati.js', '    ?? RADICE_BIN.exec(String(arturo[arturo.length - 1] ?? ""))?.[1]\n', ''),
-    ('HZ179', 'shared/volta/mods/arturo/dati.js', '  const radice = (typeof c.radice === "string" && c.radice ? c.radice : null)\n', '  const radice = null\n'),
-    ('HZ179', 'shared/volta/mods/arturo/dati.js', '    if (typeof p === "string" && p) return casa(p);\n', ''),
-    ('HZ179', 'shared/volta/mods/arturo/dati.js', '    chi: nomeChi(c.chi),', '    chi: c.chi ?? "federico",'),
-    ('HZ179', 'shared/volta/mods/arturo/dati.js', '  try { return (await readTextFile(p)) != null; } catch { return false; }', '  return true;'),
-    ('HZ179', 'shared/volta/mods/arturo/dati.js', '  const valore = { note, unisci, tasks: sue || diArturo };', '  const valore = { note, unisci: note, tasks: sue || diArturo };'),
-    ('HZ179', 'shared/volta/mods/arturo/dati.js', '  const valore = { note, unisci, tasks: sue || diArturo };', '  const valore = { note, unisci, tasks: diArturo };'),
-    ('HZ179', 'shared/volta/mods/arturo/dati.js', '  for (const p of candidati) if (await esiste(p)) return p;\n', ''),
-    ('HZ179', 'shared/volta/mods/arturo/dati.js', '  return candidati[0];\n}', '  return candidati[candidati.length - 1];\n}'),
-    ('HZ179', 'shared/volta/mods/arturo/dati.js', '"{radice}/shared/volta-celeste/trova-progetti.md", "{app}/trova-progetti.md"];', '"{app}/trova-progetti.md", "{radice}/shared/volta-celeste/trova-progetti.md"];'),
+    ('HZ183', 'shared/volta/mods/arturo/dati.js', '    ?? (await radicePlugin())\n', ''),
+    ('HZ183', 'shared/volta/mods/arturo/dati.js', '    if (r) return casa(r);\n', ''),
+    ('HZ183', 'shared/volta/mods/arturo/dati.js', '    ?? RADICE_BIN.exec(String(arturo[arturo.length - 1] ?? ""))?.[1]\n', ''),
+    ('HZ183', 'shared/volta/mods/arturo/dati.js', '  const radice = (typeof c.radice === "string" && c.radice ? c.radice : null)\n', '  const radice = null\n'),
+    ('HZ183', 'shared/volta/mods/arturo/dati.js', '    if (typeof p === "string" && p) return casa(p);\n', ''),
+    ('HZ183', 'shared/volta/mods/arturo/dati.js', '    chi: nomeChi(c.chi),', '    chi: c.chi ?? "federico",'),
+    ('HZ183', 'shared/volta/mods/arturo/dati.js', '  try { return (await readTextFile(p)) != null; } catch { return false; }', '  return true;'),
+    ('HZ183', 'shared/volta/mods/arturo/dati.js', '  const valore = { note, unisci, tasks: sue || diArturo };', '  const valore = { note, unisci: note, tasks: sue || diArturo };'),
+    ('HZ183', 'shared/volta/mods/arturo/dati.js', '  const valore = { note, unisci, tasks: sue || diArturo };', '  const valore = { note, unisci, tasks: diArturo };'),
+    ('HZ183', 'shared/volta/mods/arturo/dati.js', '  for (const p of candidati) if (await esiste(p)) return p;\n', ''),
+    ('HZ183', 'shared/volta/mods/arturo/dati.js', '  return candidati[0];\n}', '  return candidati[candidati.length - 1];\n}'),
+    ('HZ183', 'shared/volta/mods/arturo/dati.js', '"{radice}/shared/volta-celeste/trova-progetti.md", "{app}/trova-progetti.md"];', '"{app}/trova-progetti.md", "{radice}/shared/volta-celeste/trova-progetti.md"];'),
     ('HZ180', 'shared/volta/mods/arturo/sessioni.js', '  MOSSA = mossaDi(nomeChi(chi));\n', ''),
     ('HZ180', 'shared/volta/mods/arturo/sessioni.js', '  MOSSA = mossaDi(nomeChi(chi));\n', '  MOSSA = mossaDi(chi);\n'),
     ('HZ180', 'shared/volta/mods/arturo/sessioni.js', '/^[a-z][a-z0-9-]{0,31}$/.test(chi) ? chi : CHI_DI_SERIE);', '/^[a-z]/.test(chi) ? chi : CHI_DI_SERIE);'),

@@ -286,7 +286,7 @@ Banco: VM53 (git https), VM54 (`disattiva`), VM55 (Arturo e `trova-progetti.md`)
   `hooks/giudice-permessi.py` nella config di Claude. Senza campo la riga "Permessi" dell'Orchestratore non
   compare e il tasto G avvisa che nessuna macchina dice lo stato del giudice.
 
-Banco: HZ179 (Arturo, `chi`, capacità, guida), HZ180 (autore e nome), HZ181 (gesti senza capacità), HZ09 e
+Banco: HZ183 (Arturo, `chi`, capacità, guida), HZ180 (autore e nome), HZ181 (gesti senza capacità), HZ09 e
 HZ174 aggiornati in `volta/test_herdr.py`; VS10 in `volta/test-volta-sonda.py`.
 
 ### `installa-herdr.sh` per chi ha Arturo come plugin (#6217)
