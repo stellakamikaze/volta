@@ -1911,7 +1911,7 @@ VELENI = [
     ('VM42', 'rc = cmd_controlla(forza="--forza" in argv)', 'rc = cmd_controlla()'),
     ('VM42', '            try:\n                tasti(fonte)\n            except OSError:\n                pass\n            segna("allineato"', '            segna("allineato"'),
     ('VM20', 'REGISTRO_PER_COMANDO = ("arturo.volta-chiudi",)', 'REGISTRO_PER_COMANDO = ()'),
-    ('VM20', 'PRENDE = {"arturo.casa": ("tab.new",), "arturo.volta-chiudi": ("tab.close",)}', 'PRENDE = {"arturo.casa": ("tab.new",)}'),
+    ('VM20', 'PRENDE = {"arturo.casa": ("tab.new",), "arturo.volta-chiudi": ("tab.close",), "arturo.compito": ("space.new",)}', 'PRENDE = {"arturo.casa": ("tab.new",), "arturo.compito": ("space.new",)}'),
     ('VM40', '    if prima != testo:\n', '    if True:\n'),
     ('VM40', 'json.dumps(sorted(Path(n).stem for n in nuove)', 'json.dumps(sorted(n for n in nuove)'),
     ('VM40', 'TASTI_SPOSTATI = ("arturo.volta-nuova",)', 'TASTI_SPOSTATI = ()'),

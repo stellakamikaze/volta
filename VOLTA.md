@@ -41,7 +41,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   di Arturo con `ORIGINE`, ci copia il banco e lo lancia con python3.13; esce 0 solo col riassunto del banco
   tutto verde, #6041), poi push qui e commit e push della copia là. Poi
   `python3 volta/dirama.py` porta il mod su tutte le macchine.
-- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ172, il banco del mod; dal 14/11/2026 la fonte sta qui e
+- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ176, il banco del mod; dal 14/11/2026 la fonte sta qui e
   `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
   che chiedono file di Arturo), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
@@ -91,6 +91,21 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `cache/giudizi/<sessionId>.jsonl` (hook `giudice-permessi.py` della config) e per macchina lo stato del
   giudice (`cache/giudice-spento`). G, o il clic sulla riga "Permessi", lo spegne o lo accende su tutte le
   macchine con `volta_sonda.py giudice <macchina> acceso|spento`. Banchi HZ173 e HZ174.
+- Il compito nuovo (20/11/2026, #6186): ⌘N (Ctrl+Shift+N su Windows, comando `arturo.compito`) apre il dialogo
+  di `compito.js`; lo apre anche "+ Compito" nella testata dell'Orchestratore. Scrivi il compito e Volta propone
+  il progetto mentre scrivi (`scelteCompito` di `sessioni.js`): prima i progetti che il testo nomina (slug,
+  titolo, nomi alternativi, riga di stato), poi il progetto aperto, "Progetto nuovo" e "Senza progetto".
+  "nome: compito" dice il progetto a mano. Se il testo non nomina un progetto, dopo un secondo di pausa
+  `volta_compito.py` chiede a Haiku (senza strumenti, hook e MCP) e la sua risposta va in cima, solo se è un
+  progetto dell'elenco e finché la persona non ha usato le frecce; `"compito_modello": "spento"` in
+  `arturo.json` lo toglie. Invio fa nascere la sessione in background, senza scheda, e la finestra resta dov'è;
+  ⌘Invio la fa nascere e la apre. Il dialogo manda `arturo.compito-<slug|nuovo-slug|senza-progetto>-<testo
+  esadecimale>` (`compitoapri-` con ⌘Invio, al più 1.000 caratteri) e la barra fa nascere la sessione
+  (`compito` di `dati.js`): un progetto noto parte da `/inizio <slug> -- <compito>` sulla macchina del
+  progetto, gli altri sulla macchina di "Nasce su". Il tasto prende lo spazio nuovo di Herdr (`space.new`,
+  `PRENDE` di `volta_mod.py` e di `installa-herdr.sh`), che resta nel menu File. Per le prove senza tastiera:
+  `herdr-app do arturo.compitoscritto-<testo esadecimale>` apre il dialogo col testo già scritto. Il campo è
+  su una riga sola: l'`Input` dei mod non va a capo. Banchi HZ175 e HZ176.
 - Le schede delle sessioni di un'altra macchina (16/11/2026, #5802): nascono in uno spazio di quella macchina
   (`space.new` con `machine`), con `/usr/bin/env VOLTA_DA=<questa macchina> claude attach <id>` lanciato là
   (`argvRemoto` di `sessioni.js`). Così restano aperte a questa macchina spenta, e l'app Herdr del telefono,
