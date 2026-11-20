@@ -1910,7 +1910,7 @@ VELENI = [
     ('VM42', ' < TENUTA_LOCALE * 3600 and not forza:', ' < TENUTA_LOCALE * 3600:'),
     ('VM42', 'rc = cmd_controlla(forza="--forza" in argv)', 'rc = cmd_controlla()'),
     ('VM42', '            try:\n                tasti(fonte)\n            except OSError:\n                pass\n            segna("allineato"', '            segna("allineato"'),
-    ('VM20', 'REGISTRO_PER_COMANDO = ("arturo.volta-chiudi",)', 'REGISTRO_PER_COMANDO = ()'),
+    ('VM20', 'REGISTRO_PER_COMANDO = ("arturo.volta-chiudi", "arturo.compito")', 'REGISTRO_PER_COMANDO = ("arturo.compito",)'),
     ('VM20', 'PRENDE = {"arturo.casa": ("tab.new",), "arturo.volta-chiudi": ("tab.close",), "arturo.compito": ("space.new",)}', 'PRENDE = {"arturo.casa": ("tab.new",), "arturo.compito": ("space.new",)}'),
     ('VM40', '    if prima != testo:\n', '    if True:\n'),
     ('VM40', 'json.dumps(sorted(Path(n).stem for n in nuove)', 'json.dumps(sorted(n for n in nuove)'),
