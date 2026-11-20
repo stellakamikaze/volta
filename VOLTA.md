@@ -258,3 +258,28 @@ Banco: VM51 (giro buono) e VM52 (release guaste, `gh` assente, spento) in `volta
   installazione: il plugin pubblico non lo porta.
 
 Banco: VM53 (git https), VM54 (`disattiva`), VM55 (Arturo e `trova-progetti.md`).
+
+### Il mod fuori dalle macchine di Federico (#6217)
+
+- **Dove sta Arturo.** `config()` di `mods/arturo/dati.js` usa lo stesso ordine di `radice_di()`: `radice` di
+  `arturo.json`, la cartella sopra `bin/arturo` della voce `arturo`, il file `~/.claude/arturo/radice`,
+  `installPath` di `installed_plugins.json`, poi `~/.claude`.
+- **`chi` in `arturo.json`.** È il nome di chi usa la finestra: lettere minuscole, cifre e trattini. Senza
+  chiave vale `federico`. Lo usano l'autore delle note (`nota.js`), `arturo note --chi` (`gestoNota`) e
+  `chiede()` di `sessioni.js`, che cerca quel nome in "Prossimo passo:". Ogni copia del mod lo imposta
+  all'avvio con `impostaChi` (`main.js`).
+- **Capacità.** `config().capacita` dice cosa sa fare l'Arturo installato: `note` (`bin/note_finestra.py`),
+  `unisci` (`bin/unisci.py`), `tasks` (`skills/tasks/SKILL.md` della persona o di Arturo). Si rilegge al più
+  una volta al minuto. `main.js` la pubblica in shared `arturo.capacita`; `sa()` di `sessioni.js` la legge, e
+  una capacità non ancora letta vale sì.
+- **Senza capacità il gesto non si mostra.** Senza `note`: niente pulsante Note nel piede, niente Rispondi,
+  Risolta e Scarta nella scheda di una nota, e ⌘⇧N e ⌘⇧E dicono che le note non ci sono. Senza `unisci`:
+  niente "Unisci a…" nel menu del progetto. Senza `tasks`: un progetto nuovo di ⌘N chiede solo la cartella.
+- **"Trova i miei progetti"** segue la prima guida che esiste (`TROVA_PROGETTI`): quella dell'Arturo
+  installato, quella di un Arturo di prima del 12/11/2026, poi la copia accanto al mod.
+- **Giudice dei permessi.** `volta_sonda.py` mette il campo `giudice` solo dove esiste
+  `hooks/giudice-permessi.py` nella config di Claude. Senza campo la riga "Permessi" dell'Orchestratore non
+  compare e il tasto G avvisa che nessuna macchina dice lo stato del giudice.
+
+Banco: HZ179 (Arturo, `chi`, capacità, guida), HZ180 (autore e nome), HZ181 (gesti senza capacità), HZ09 e
+HZ174 aggiornati in `volta/test_herdr.py`; VS10 in `volta/test-volta-sonda.py`.

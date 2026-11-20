@@ -123,18 +123,34 @@ export function daQuanto(iso, adesso = Date.now()) {
 // "ferma" della sonda tiene insieme due casi: Claude ha chiuso il turno chiedendo qualcosa alla persona
 // (stasi: ti aspetta) oppure ha finito e aspetta un comando nuovo (attesa). Lo dice la fine dell'ultimo
 // testo di Claude (campo coda). Nel dubbio vale stasi: una sessione in stasi non si chiude da sola.
-// "Prossimo passo:" conta solo se la mossa è della persona ("tu", "Federico"); "Niente da fare per te" no.
+// "Prossimo passo:" conta solo se la mossa è della persona ("tu", o il suo nome); "Niente da fare per te" no.
 const CHIEDE = [
   /\?[\s*_`)]*$/,
   /\?\s*\n/,
   /^\s*!\s*\S/m,
   /\b(scrivimi|scrivi|dimmi|dimmelo|rispondi|rispondimi|fammi sapere|conferma|confermi|scegli|decidi|lancia|tocca a te|serve il tuo|il tuo s[iì]|aspetto la tua|attendo la tua)\b/i,
-  /prossimo passo:[^\n]*(\btu\b|\btuo\b|\btua\b|\bfederico\b|\(tu\))/i,
 ];
+// Chi usa la finestra (#6217): la chiave `chi` di arturo.json, lettere minuscole, cifre e trattini. Senza
+// chiave, o con una chiave storta, vale il nome di prima che la chiave esistesse.
+export const CHI_DI_SERIE = "federico";
+export const nomeChi = (chi) => (typeof chi === "string" && /^[a-z][a-z0-9-]{0,31}$/.test(chi) ? chi : CHI_DI_SERIE);
+const mossaDi = (nome) => new RegExp(`prossimo passo:[^\\n]*(\\btu\\b|\\btuo\\b|\\btua\\b|\\b${nome}\\b|\\(tu\\))`, "i");
+let MOSSA = mossaDi(CHI_DI_SERIE);
+// Ogni copia del mod lo chiama all'avvio (main.js) col `chi` di config(): da lì chiede() cerca quel nome.
+export function impostaChi(chi) {
+  MOSSA = mossaDi(nomeChi(chi));
+  return nomeChi(chi);
+}
 export function chiede(coda) {
   const c = String(coda ?? "").slice(-220);
-  return CHIEDE.some((re) => re.test(c));
+  return CHIEDE.some((re) => re.test(c)) || MOSSA.test(c);
 }
+
+// Cosa sa fare l'Arturo installato (capacita di config() in dati.js, che main.js pubblica in shared
+// arturo.capacita): note, unisci, tasks. Una voce che manca vale sì: prima della prima lettura i gesti restano.
+export const sa = (capacita, cosa) => capacita?.[cosa] !== false;
+// Le voci del menu di un progetto senza quelle che l'Arturo installato non sa fare ("Unisci a…").
+export const vociCon = (voci, capacita) => (voci ?? []).filter((v) => v?.verbo !== "unisci" || sa(capacita, "unisci"));
 
 // Un lavoro lasciato in corso: Claude aspetta l'esito di qualcosa che gira da solo (un comando in
 // background, un altro agente) e riprenderà da sé. Una sessione così non va chiusa, anche se tace.
@@ -1880,9 +1896,11 @@ export function leggiCompito(c, noti = NOTI) {
 }
 // L'avviso dopo Invio: dove è nata la sessione che lavora dietro.
 export const avvisoCompito = (progetto, macchina) => `${progetto || "Senza progetto"} · ${macchina}. Claude ci lavora: la trovi nell'elenco e nell'Orchestratore.`;
-// Il primo messaggio della sessione nata da ⌘N.
-export function promptCompito(x) {
+// Il primo messaggio della sessione nata da ⌘N. `conTasks`: l'Arturo di questa macchina ha la skill dei task
+// (capacita.tasks di config()); senza, un progetto nuovo è la sua cartella (#6217).
+export function promptCompito(x, conTasks = true) {
   if (x?.tipo === "progetto") return `/inizio ${x.slug} -- ${x.testo}`;
+  if (x?.tipo === "nuovo" && !conTasks) return `Progetto nuovo ${x.slug}: crea la cartella del progetto, poi esegui: ${x.testo}`;
   if (x?.tipo === "nuovo") return `Progetto nuovo ${x.slug}: crea la scheda e la voce dei task (procedura Nuovo progetto di /tasks), poi esegui: ${x.testo}`;
   return String(x?.testo ?? "");
 }

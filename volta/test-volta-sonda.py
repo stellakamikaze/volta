@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco del controllo fresco prima dei gesti forti (volta_sonda.py, PRIMA, #5636, 14/11/2026).
 
-  python3 volta/test-volta-sonda.py              i casi VS01-VS09
+  python3 volta/test-volta-sonda.py              i casi VS01-VS10
   python3 volta/test-volta-sonda.py --avvelena   ogni veleno rompe una copia del mod: il suo caso deve uscire rosso
 
 Un claude finto in PATH risponde a `agents --json --all` con l'elenco di VS_AGENTI e scrive nel log gli
@@ -19,6 +19,8 @@ VS09 (15/11/2026, #5728) un lanciatore con il PATH minimo di launchd passa a cla
      ~/.local/node/bin, se esistono; su Windows non tocca il PATH.
 VS08 volta.js e dati.js: il congedo e chiudiOrfani chiedono --congedo, un rifiuto chiude il congedo
      senza stop, la veglia non riavvia più (niente prepara(s, true)).
+VS10 (20/11/2026, #6217) il campo `giudice` della voce di questa macchina c'è solo dove esiste
+     hooks/giudice-permessi.py: senza hook manca, con l'hook dice acceso, o spento con cache/giudice-spento.
 """
 from __future__ import annotations
 
@@ -292,7 +294,42 @@ def vs09(mod: Path, tmp: Path) -> str | None:
     return None
 
 
-CASI = {"VS01": vs01, "VS02": vs02, "VS03": vs03, "VS04": vs04, "VS05": vs05, "VS06": vs06, "VS07": vs07, "VS08": vs08, "VS09": vs09}
+def vs10(mod: Path, tmp: Path) -> str | None:
+    b = Banco(mod, tmp)
+    conf = tmp / "conf"
+    (conf / "cache").mkdir(parents=True)
+
+    def qui():
+        # il claude finto cambia risposta con l'ambiente: la cache di claude agents va tolta a ogni lettura
+        (conf / "cache" / "volta-agenti.json").unlink(missing_ok=True)
+        # l'elenco è un JSON su più righe: b.sonda() legge solo l'ultima
+        r = subprocess.run([sys.executable, str(mod / "volta_sonda.py"), "volta"], capture_output=True, text=True, encoding="utf-8",
+                           timeout=120, env=dict(b.env, VS_AGENTI="[]", CLAUDE_CONFIG_DIR=str(conf)))
+        try:
+            d = json.loads(r.stdout)
+        except ValueError:
+            d = {"uscita": (r.stderr or r.stdout).strip()[-200:]}
+        return next((m for m in d.get("macchine") or [] if m.get("host") == "qui"), None), d
+
+    m, d = qui()
+    if m is None:
+        return f"l'elenco non porta la voce di questa macchina: {str(d)[:200]}"
+    if "giudice" in m:
+        return f"senza hooks/giudice-permessi.py la sonda dice lo stesso lo stato del giudice: {m.get('giudice')}"
+    (conf / "hooks").mkdir()
+    (conf / "hooks" / "giudice-permessi.py").write_text("", encoding="utf-8")
+    m, _ = qui()
+    if (m or {}).get("giudice") != "acceso":
+        return f"con l'hook la sonda non dice che il giudice è acceso: {m}"
+    (conf / "cache" / "giudice-spento").write_text("", encoding="utf-8")
+    m, _ = qui()
+    if (m or {}).get("giudice") != "spento":
+        return f"con l'hook e cache/giudice-spento la sonda non dice che il giudice è spento: {m}"
+    return None
+
+
+CASI = {"VS01": vs01, "VS02": vs02, "VS03": vs03, "VS04": vs04, "VS05": vs05, "VS06": vs06, "VS07": vs07, "VS08": vs08, "VS09": vs09,
+        "VS10": vs10}
 
 S = MOD + "/volta_sonda.py"
 VELENI = [
@@ -311,6 +348,9 @@ VELENI = [
     ("VS06", S, "    rc, out, err, _ = remoto(nome, codice, ([prima] if prima else []) + list(args), entro=entro,",
      "    rc, out, err, _ = remoto(nome, codice, list(args), entro=entro,"),
     ("VS09", S, "\n\ncompleta_path()\n", "\n\n"),
+    ("VS10", S, 'if os.path.exists(os.path.join(radice, "hooks", "giudice-permessi.py")):\n    uscita["giudice"]', 'if True:\n    uscita["giudice"]'),
+    ("VS10", S, 'uscita["giudice"] = "spento" if os.path.exists(os.path.join(radice, "cache", "giudice-spento")) else "acceso"',
+     'uscita["giudice"] = "acceso"'),
     ("VS08", MOD + "/volta.js", '      const r = await azioneSessione(p.s, p.fai, { congedo: true })', '      const r = await azioneSessione(p.s, p.fai)'),
     ("VS08", MOD + "/volta.js", 'if (r?.rifiutata && p.fai !== "rm")', 'if (false)'),
     ("VS08", MOD + "/dati.js", "  const a = await prepara(s);\n  if (a.errore) return { errore: `Claude non si riapre",

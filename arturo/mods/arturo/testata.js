@@ -162,6 +162,7 @@ export class Stato {
     cx.spawn(async (cx) => {
       const c = await config();
       this.py = c.arturo[0];
+      this.chi = c.chi;
       this.scelto = c.note_progetto;
       await this.leggi();
       cx.notify();
@@ -214,7 +215,7 @@ export class Stato {
     try {
       do {
         this.ancora = false;
-        const tutte = await leggiTutte(this.py);
+        const tutte = await leggiTutte(this.py, this.chi);
         if (!tutte) continue;
         const note = tutte.map((x) => ({ ...x.nota, dove: { ...x.nota.dove, testo_terminale: null } }));
         const nuove = risposteNuove(this.viste, note);
