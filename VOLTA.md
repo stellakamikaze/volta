@@ -106,6 +106,16 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `PRENDE` di `volta_mod.py` e di `installa-herdr.sh`), che resta nel menu File. Per le prove senza tastiera:
   `herdr-app do arturo.compitoscritto-<testo esadecimale>` apre il dialogo col testo già scritto. Il campo è
   su una riga sola: l'`Input` dei mod non va a capo. Banchi HZ175 e HZ176.
+- Unisci a… (20/11/2026, #6187): il tasto destro su una tessera di ⌘T e sull'intestazione di un progetto nella
+  colonna ha la voce "Unisci a…" (`menusessione.js`), che apre il dialogo di `unisci.js`: scegli il progetto che
+  resta, poi l'anteprima di `arturo progetti unisci PERDENTE VINCITORE --prova --json` (`unione` di `dati.js`,
+  letta da `vistaUnione` di `sessioni.js`), che non scrive niente. L'unione vera parte solo dal clic sul
+  pulsante Unisci, che è il sì della persona: il dialogo manda `arturo.uniscivai-<perdente esadecimale>-<vincitore
+  esadecimale>` e la barra la esegue (`unisci` di `dati.js`), una alla volta; lo stato sta in shared
+  `arturo.unione` e a fine lavoro la barra rilegge i progetti. Serve un Arturo che conosce `progetti unisci`
+  (dev dal 20/11/2026): con uno più vecchio il dialogo dice che va aggiornato. Per le prove senza tastiera:
+  `herdr-app do arturo.unisci-<slug>` apre il dialogo, `arturo.unisciprova-<esadecimale>-<esadecimale>` lo apre
+  già sull'anteprima. Mai `uniscivai` in una prova sui dati veri. Banchi HZ177 e HZ178.
 - Le schede delle sessioni di un'altra macchina (16/11/2026, #5802): nascono in uno spazio di quella macchina
   (`space.new` con `machine`), con `/usr/bin/env VOLTA_DA=<questa macchina> claude attach <id>` lanciato là
   (`argvRemoto` di `sessioni.js`). Così restano aperte a questa macchina spenta, e l'app Herdr del telefono,
