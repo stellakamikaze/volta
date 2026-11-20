@@ -283,3 +283,23 @@ Banco: VM53 (git https), VM54 (`disattiva`), VM55 (Arturo e `trova-progetti.md`)
 
 Banco: HZ179 (Arturo, `chi`, capacità, guida), HZ180 (autore e nome), HZ181 (gesti senza capacità), HZ09 e
 HZ174 aggiornati in `volta/test_herdr.py`; VS10 in `volta/test-volta-sonda.py`.
+
+### `installa-herdr.sh` per chi ha Arturo come plugin (#6217)
+
+`ARTURO_HERDR_PLUGIN=1 sh arturo/installa-herdr.sh` scrive un `arturo.json` che non nomina una cartella di
+Arturo. Senza la variabile lo script fa quello che faceva prima.
+
+- **La voce `arturo`** diventa `[<python>, "-c", <codice>, "arturo"]`. A ogni chiamata il codice legge
+  `~/.claude/arturo/radice`, il file che il plugin riscrive a ogni sessione, e lancia `bin/arturo` di quella
+  cartella con gli stessi argomenti e la stessa uscita. Così un aggiornamento del plugin non lascia la voce
+  puntata a una versione tolta. Se il file manca o la cartella non c'è più, esce diversa da 0 e scrive
+  "Arturo non trovato".
+- **Tre vincoli sulla voce.** Comincia col Python, perché il mod lancia i suoi script con `arturo[0]`.
+  Nomina `arturo`, perché `conArturo` di `dati.js` lo cerca per far partire la ripresa da `/inizio`. Non
+  finisce in `bin/arturo`, perché lì `config()` e `radice_di()` leggerebbero una cartella.
+- **Niente `radice`.** Non si scrive, e una `radice` di un giro di prima si toglie: la cartella la dà il file
+  del plugin, per il mod e per `volta_mod.py`.
+- **Niente proposte.** Le righe `HERDR NASCITA` e `HERDR SERVIZIO` non escono: i loro comandi li conosce
+  `/setup` del clone. I file della nascita si copiano lo stesso.
+
+Banco: HZ182 in `volta/test_herdr.py`. Su Windows il caso si salta: la prima versione è solo per il Mac.

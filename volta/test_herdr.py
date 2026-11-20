@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HZ01-HZ181: Herdr, la finestra di Arturo (8/11/2026, ramo di prova `herdr`).
+"""HZ01-HZ182: Herdr, la finestra di Arturo (8/11/2026, ramo di prova `herdr`).
 
 La fonte del banco sta nel repository di Volta (volta/test_herdr.py, dal 14/11/2026): volta/pubblica-mod.py
 lo copia nel repository di Arturo come tests/test_herdr_2026_11_08.py, insieme al mod. La copia non si
@@ -830,6 +830,11 @@ HZ180 autore e nome da `chi` (#6217): la nota nuova e una nota di prima portano 
 HZ181 senza capacità il gesto sparisce (#6217): "Unisci a…" esce dal menu del progetto, il pulsante Note dal
      piede, Rispondi, Risolta e Scarta dalla scheda di una nota, e ⌘⇧N dice che le note non ci sono. Una capacità
      non ancora letta vale sì. Senza il campo `giudice` la riga Permessi non ha niente da dire.
+HZ182 installa-herdr.sh per chi ha Arturo come plugin (#6217, step 5): con ARTURO_HERDR_PLUGIN=1 la voce arturo
+     di arturo.json comincia col Python, nomina "arturo" e cerca la cartella in ~/.claude/arturo/radice a ogni
+     chiamata (argomenti e uscita passano com'erano, "~/" si apre, senza file lo dice ed esce diversa da 0);
+     `radice` non si scrive e una di prima se ne va; HERDR NASCITA e HERDR SERVIZIO non si propongono. Senza la
+     variabile, o con 0, la voce resta il bin di Arturo con `radice` e le due proposte.
 """
 from __future__ import annotations
 
@@ -845,7 +850,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -14739,7 +14744,103 @@ def hz181(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181}
+def hz182(repo: Path, casa: Path) -> str | None:
+    """installa-herdr.sh per chi ha Arturo come plugin (#6217, step 5): la voce arturo, niente radice, niente proposte."""
+    if os.name == "nt":
+        return None  # i tester della prima versione hanno un Mac: non_gira_qui lo dichiara
+    fisso = {"ARTURO_HERDR_FIRMA": "presente", "SHELL": "/bin/zsh"}
+    proposte = ("HERDR NASCITA", "HERDR SERVIZIO")
+    senza, zero, con = casa / "senza", casa / "zero", casa / "con"
+    esiti = {}
+    for c, extra in ((senza, {}), (zero, {"ARTURO_HERDR_PLUGIN": "0"}), (con, {"ARTURO_HERDR_PLUGIN": "1"})):
+        c.mkdir()
+        r = installa(repo, c, "mac-arm", {**fisso, **extra})
+        if r.returncode != 0 or "HERDR OK" not in r.stdout:
+            return f"{c.name}: installazione fallita rc={r.returncode}: {(r.stdout + r.stderr)[-200:]}"
+        esiti[c.name] = (r, leggi(c / "app" / "arturo.json"))
+    for nome in ("senza", "zero"):
+        r, conf = esiti[nome]
+        voce = conf["arturo"]
+        if len(voce) != 2 or not str(voce[1]).endswith("/bin/arturo") or Path(conf.get("radice") or "/x").resolve() != repo.resolve():
+            return f"{nome} la variabile la voce o la radice non sono quelle del clone: {voce} {conf.get('radice')}"
+        for riga in proposte:
+            if f"{riga}:" not in r.stdout:
+                return f"{nome} la variabile manca la proposta {riga}: {r.stdout[-300:]}"
+    r, conf = esiti["con"]
+    voce = conf["arturo"]
+    if "radice" in conf:
+        return f"col plugin arturo.json dice una radice: {conf['radice']}"
+    for riga in proposte:
+        if riga in r.stdout:
+            return f"col plugin c'è la proposta {riga}"
+    # il resto dell'uscita e degli altri file è quello di sempre
+    resto = [x for x in esiti["senza"][0].stdout.splitlines() if not x.startswith(proposte)]
+    if r.stdout.splitlines() != resto:
+        return f"col plugin l'uscita cambia oltre le due proposte: {r.stdout[-300:]}"
+    if Path(conf.get("base") or "/x").resolve() != (con / "progetti").resolve() or not (con / "app/volta-claude").exists():
+        return "col plugin mancano la base dei progetti o i file della nascita"
+    for nome in ("keys.json", "settings.json", "shared.json", "update-notes.json"):
+        if (con / "app" / nome).read_bytes() != (senza / "app" / nome).read_bytes():
+            return f"col plugin {nome} non è quello di sempre"
+    # la voce: il mod lancia i suoi script con arturo[0], conArturo cerca "arturo", e nessuno ci legge una cartella
+    if voce[0] != esiti["senza"][1]["arturo"][0]:
+        return f"col plugin la voce non comincia col Python: {voce[0]}"
+    if not any(re.search(r"(^|[\\/])arturo(\.cmd|\.exe)?$", str(a)) for a in voce):
+        return "col plugin la voce non nomina arturo: la ripresa di Volta non partirebbe da /inizio"
+    if re.search(r"[\\/]bin[\\/]arturo$", str(voce[-1])):
+        return "col plugin la voce finisce in bin/arturo: il mod ci leggerebbe la cartella"
+    home = con / "home"
+
+    def finto(d: Path) -> Path:
+        (d / "bin").mkdir(parents=True)
+        (d / "bin" / "arturo").write_text(
+            f"import json, sys\nprint(json.dumps([{d.name!r}] + sys.argv[1:]))\nsys.exit(3 if 'esci' in sys.argv else 0)\n", encoding="utf-8")
+        return d
+
+    def chiama(*a):
+        env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home)}
+        return subprocess.run([*voce, *a], capture_output=True, text=True, timeout=30, env=env)
+
+    uno, due, tre = finto(casa / "plugin-uno"), finto(casa / "plugin-due"), finto(home / "plugin-tre")
+    r = chiama("todo", "--json")
+    if r.returncode == 0 or "Arturo non trovato" not in r.stderr:
+        return f"senza ~/.claude/arturo/radice la voce non dice che Arturo manca: rc={r.returncode} {r.stderr[-160:]}"
+    file = home / ".claude" / "arturo" / "radice"
+    file.parent.mkdir(parents=True)
+    for scritto, atteso in ((f"{uno}\n", uno.name), (str(due), due.name), ("~/plugin-tre\n", tre.name)):
+        file.write_text(scritto, encoding="utf-8")
+        r = chiama("todo", "lista", "--json", "due parole")
+        try:
+            avuto = json.loads(r.stdout)
+        except ValueError:
+            avuto = None
+        if r.returncode != 0 or avuto != [atteso, "todo", "lista", "--json", "due parole"]:
+            return f"con {scritto.strip()!r} nel file la voce non chiama quell'Arturo coi suoi argomenti: rc={r.returncode} {(r.stdout + r.stderr)[-200:]}"
+    if chiama("esci").returncode != 3:
+        return "l'uscita di Arturo non passa dalla voce"
+    file.write_text(f"{casa / 'tolto'}\n", encoding="utf-8")
+    r = chiama("todo")
+    if r.returncode == 0 or "Arturo non trovato" not in r.stderr:
+        return f"con una cartella tolta nel file la voce non dice che Arturo manca: rc={r.returncode} {r.stderr[-160:]}"
+    # una radice scritta da un giro di prima se ne va, le altre chiavi della persona restano
+    conf = leggi(senza / "app" / "arturo.json")
+    (senza / "app" / "arturo.json").write_text(json.dumps({**conf, "note_progetto": "orto"}), encoding="utf-8")
+    installa(repo, senza, "mac-arm", {**fisso, "ARTURO_HERDR_PLUGIN": "1"})
+    conf = leggi(senza / "app" / "arturo.json")
+    if "radice" in conf or conf.get("note_progetto") != "orto" or conf["arturo"] != voce:
+        return f"sopra un giro del clone il plugin lascia la radice o perde una chiave: {sorted(conf)}"
+    # il mod, con quell'arturo.json, prende la cartella dal file del plugin
+    gira = dati_fuori(repo, casa)
+    if gira is not None:
+        (casa / "casa/.claude/arturo").mkdir(parents=True)
+        (casa / "casa/.claude/arturo/radice").write_text(f"{uno}\n", encoding="utf-8")
+        d = gira(leggi(con / "app" / "arturo.json"))
+        if d["radice"] != str(uno):
+            return f"con la voce del plugin il mod non prende la cartella dal file: {d['radice']}"
+    return None
+
+
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -14784,6 +14885,20 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ('HZ182', 'shared/volta/installa-herdr.sh', 'if os.environ.get("ARTURO_HERDR_PLUGIN") == "1":', 'if False:'),
+    ('HZ182', 'shared/volta/installa-herdr.sh', 'if os.environ.get("ARTURO_HERDR_PLUGIN") == "1":', 'if os.environ.get("ARTURO_HERDR_PLUGIN") != "0":'),
+    ('HZ182', 'shared/volta/installa-herdr.sh', 'if os.environ.get("ARTURO_HERDR_PLUGIN") == "1":', 'if os.environ.get("ARTURO_HERDR_PLUGIN"):'),
+    ('HZ182', 'shared/volta/installa-herdr.sh', '    arturo.pop("radice", None)\n', ''),
+    ('HZ182', 'shared/volta/installa-herdr.sh', '[os.environ["ARTURO_PY"], "-c", LANCIA, "arturo"]', '["sh", "-c", LANCIA, "arturo"]'),
+    ('HZ182', 'shared/volta/installa-herdr.sh', '[os.environ["ARTURO_PY"], "-c", LANCIA, "arturo"]', '[os.environ["ARTURO_PY"], "-c", LANCIA, "volta"]'),
+    ('HZ182', 'shared/volta/installa-herdr.sh', '  [ "$plugin" = 1 ] && stato_nascita=""\n', ''),
+    ('HZ182', 'shared/volta/installa-herdr.sh', '  if [ "$plugin" = 1 ]; then\n    : #', '  if false; then\n    : #'),
+    ('HZ182', 'shared/volta/installa-herdr.sh', 'plugin=${ARTURO_HERDR_PLUGIN:-0}', 'plugin=${ARTURO_HERDR_PLUGIN:-1}'),
+    ('HZ182', 'shared/volta/installa-herdr.sh', 'plugin=${ARTURO_HERDR_PLUGIN:-0}', 'plugin=1'),
+    ('HZ182', 'shared/volta/installa-herdr.sh', 'argv = [sys.executable, b] + sys.argv[2:]', 'argv = [sys.executable, b] + sys.argv[1:]'),
+    ('HZ182', 'shared/volta/installa-herdr.sh', 'os.path.join(os.path.expanduser(r), "bin", "arturo") if r else ""', 'os.path.join(r, "bin", "arturo") if r else ""'),
+    ('HZ182', 'shared/volta/installa-herdr.sh', 'if not os.path.isfile(b):', 'if False:'),
+    ('HZ182', 'shared/volta/installa-herdr.sh', 'if not os.path.isfile(b):', 'if not r:'),
     ('HZ179', 'shared/volta/mods/arturo/dati.js', '    ?? (await radicePlugin())\n', ''),
     ('HZ179', 'shared/volta/mods/arturo/dati.js', '    if (r) return casa(r);\n', ''),
     ('HZ179', 'shared/volta/mods/arturo/dati.js', '    ?? RADICE_BIN.exec(String(arturo[arturo.length - 1] ?? ""))?.[1]\n', ''),
@@ -16116,6 +16231,8 @@ def non_gira_qui(caso: str) -> str | None:
     if caso == "HZ08" and not (mac and subprocess.run(["sysctl", "-n", "hw.optional.arm64"],
                                                       capture_output=True, text=True).stdout.strip() == "1"):
         return "l'invito a Herdr parte solo sui Mac Apple Silicon"
+    if caso == "HZ182" and os.name == "nt":
+        return "Arturo come plugin si installa per ora solo sul Mac"
     if caso == "HZ36" and os.name == "nt":
         return "su Windows la nascita va nel profilo di PowerShell, non nei file di zsh e bash"
     if caso == "HZ38" and not (shutil.which("pwsh") or shutil.which("powershell")):
