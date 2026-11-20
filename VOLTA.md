@@ -200,7 +200,7 @@ Apple Silicon con Claude Code e il plugin pubblico di Arturo, senza Tailscale.
 - **Gatekeeper.** `spctl -a -vv` sulla stessa app dice `rejected`: un'app scaricata con la quarantena non
   si apre. L'installatore scarica con `gh` e toglie `com.apple.quarantine`.
 - **Il certificato del Mac mini non si rigenera.** Se cambia, il requisito designato cambia e ogni tester
-  perde i permessi di macOS. La copia `.p12` sta al sicuro fuori dalla macchina.
+  perde i permessi di macOS. Serve una copia `.p12` fuori dalla macchina: al 20/11/2026 non c'è ancora.
 - **`gh` e git https dal LaunchAgent in sandbox.** Un LaunchAgent di prova nel dominio `gui`, col profilo di
   `profilo_sandbox()`, ha dato: `gh auth status` 0, `gh api repos/stellakamikaze/volta --jq .private` =
   `true`, `gh release list` 0, e un clone https sparso del repo privato riuscito con
