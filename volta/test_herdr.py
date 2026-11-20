@@ -3046,7 +3046,7 @@ if a[3:4] == ["-i"]:  # hc exec -i: lo stdin passa al programma (la sonda, step 
     del a[3]
 with open(os.environ["HZ_HC_LOG"], "a", encoding="utf-8") as fh:
     fh.write(json.dumps(a) + "\n")
-env = dict(os.environ, PATH="/usr/bin:/bin", HOME=os.environ["HZ_CASA"])
+env = dict(os.environ, PATH="/usr/bin:/bin", HOME=os.environ["HZ_CASA"], USERPROFILE=os.environ["HZ_CASA"])
 prog = sys.executable if a[3] == "python3" else shutil.which(a[3], path=env["PATH"])
 if a[:2] != ["exec", "--on"] or prog is None:
     print(json.dumps({"error": {"kind": "spawn_failed", "message": "cannot start %s: No such file or directory" % a[3]}})); sys.exit(1)
@@ -6547,7 +6547,7 @@ def hz136(repo: Path, casa: Path) -> str | None:
     # la finestra di prova scrive nella sua cartella, non in quella vera
     app = casa / "app-prova"
     r = subprocess.run([sys.executable, str(carte_py), "risposta", json.dumps({"chiave": "k"})], capture_output=True, text=True,
-                       timeout=30, env={k: v for k, v in {**os.environ, "HERDR_APP_HOME": str(app), "HOME": str(casa)}.items() if k != "VOLTA_CARTE_REGISTRO"})
+                       timeout=30, env={k: v for k, v in {**os.environ, "HERDR_APP_HOME": str(app), "HOME": str(casa), "USERPROFILE": str(casa)}.items() if k != "VOLTA_CARTE_REGISTRO"})
     if r.returncode != 0 or not (app / "cache/volta-carte/registro.jsonl").exists():
         return f"la finestra di prova non scrive il registro in <app>/cache/volta-carte: {(r.stdout or r.stderr)[-200:]}"
     if os.name == "nt":
@@ -7225,7 +7225,7 @@ def hz145(repo: Path, casa: Path) -> str | None:
     app.mkdir()
     (app / "arturo.json").write_text(json.dumps({"arturo": [sys.executable, str(finto)]}), encoding="utf-8")
     e2 = {k: v for k, v in env.items() if k != "VOLTA_CAPO_TODO"}
-    e2.update(HERDR_APP_HOME=str(app), HZ_CASA=str(casa), VOLTA_CAPO_LEAD="0", VOLTA_CAPO_RILETTURA_MIN_S="0.2", VOLTA_CAPO_RILETTURA_ATTESA_S="0.05")
+    e2.update(HERDR_APP_HOME=str(app), USERPROFILE=str(casa), HZ_CASA=str(casa), VOLTA_CAPO_LEAD="0", VOLTA_CAPO_RILETTURA_MIN_S="0.2", VOLTA_CAPO_RILETTURA_ATTESA_S="0.05")
     for preso, chiave, avviso in (("2", "uf:9", False), ("99", "uf:8", True)):
         for f in ("tentativi", "riletto"):
             (casa / f).unlink(missing_ok=True)
@@ -8996,7 +8996,7 @@ def hz89(repo: Path, casa: Path) -> str | None:
                  "    return json.load(open(os.path.join(sys.argv[2],'cache','scheda','s1.json'),encoding='utf-8'))\n"
                  "a=segna({'sid':'s1','spostata':'torre'}); b=segna({'sid':'s1','progetto':'x'}); c=segna({'sid':'s1','progetto':None})\n"
                  "print(json.dumps([a.get('spostata',{}).get('su'), 'spostata' in b, b.get('progetto'), 'spostata' in c, c.get('progetto')]))")
-        env = dict(os.environ, CLAUDE_CONFIG_DIR=t, HERDR_APP_HOME=t)
+        env = dict(os.environ, CLAUDE_CONFIG_DIR=t, HERDR_APP_HOME=t, USERPROFILE=t)
         r = subprocess.run([sys.executable, "-c", prova, str(mod), t], capture_output=True, text=True, timeout=60, env=env)
         if r.returncode != 0 or json.loads(r.stdout.strip().splitlines()[-1]) != ["torre", False, "x", False, "x"]:
             return f"SEGNA non segna e non toglie spostata come deve: {(r.stdout or r.stderr).strip()[-200:]}"
@@ -10709,7 +10709,7 @@ def hz117(repo: Path, casa: Path) -> str | None:
              "fuori += [] if 'def trova_claude' in s.TROVA else ['TROVA']\n"
              "print(json.dumps({'gesto': v.azione('qui', 'stop', 'abcd1234'), 'fuori': fuori}))")
     # su Windows l'installatore mette claude.exe, e il claude finto è un .cmd: lì il gesto non si prova
-    env = {**os.environ, "HOME": str(casa / "casa"), "PATH": "/usr/bin:/bin"}
+    env = {**os.environ, "HOME": str(casa / "casa"), "USERPROFILE": str(casa / "casa"), "PATH": "/usr/bin:/bin"}
     if os.name == "nt":
         prova = prova.replace("v.azione('qui', 'stop', 'abcd1234')", "{'ok': True, 'testo': 'fermata stop abcd1234'}")
     r = subprocess.run([sys.executable, "-I", "-c", prova, str(mod)], capture_output=True, text=True, encoding="utf-8", timeout=60, env=env)
@@ -13351,7 +13351,7 @@ def hz166(repo: Path, casa: Path) -> str | None:
     # la nascita: ls appeso come Documenti dietro un dialogo senza risposta
     ls.write_text("#!/bin/sh\nsleep 30\n", encoding="utf-8")
     os.chmod(ls, 0o755)
-    env = {"HOME": str(casa), "PATH": f"{bindir}{os.pathsep}/usr/bin:/bin", "PYTHONIOENCODING": "utf-8", "HZ_NATA": str(nata)}
+    env = {"HOME": str(casa), "USERPROFILE": str(casa), "PATH": f"{bindir}{os.pathsep}/usr/bin:/bin", "PYTHONIOENCODING": "utf-8", "HZ_NATA": str(nata)}
     arg = base64.b64encode(json.dumps({"prompt": "ciao", "cartella": str(doc)}).encode()).decode()
     t0 = time.monotonic()
     r = subprocess.run([sys.executable, "-c", vs.NASCI, arg], capture_output=True, text=True, encoding="utf-8", timeout=60, env=env)
@@ -13449,7 +13449,7 @@ def hz169(repo: Path, casa: Path) -> str | None:
     app.mkdir(parents=True)
     (app / "arturo.json").write_text(json.dumps({"base": str(doc / "ClaudeCode")}), encoding="utf-8")
     nata = casa / "nata"
-    env = {"HOME": str(casa), "PATH": f"{bindir}{os.pathsep}/usr/bin:/bin", "PYTHONIOENCODING": "utf-8", "HZ_NATA": str(nata),
+    env = {"HOME": str(casa), "USERPROFILE": str(casa), "PATH": f"{bindir}{os.pathsep}/usr/bin:/bin", "PYTHONIOENCODING": "utf-8", "HZ_NATA": str(nata),
            "PYTHONPATH": str(site), "HZ_APPESA": str(doc), "HZ_APPESA_S": "3"}
     for dati in ({"prompt": "ciao"}, {"prompt": "ciao", "cartella": str(doc / "ClaudeCode" / "volta")}):
         arg = base64_json(dati)
@@ -13632,7 +13632,7 @@ def hz168(repo: Path, casa: Path) -> str | None:
         import base64  # noqa: PLC0415
         arg = base64.b64encode(json.dumps({"sid": "s1", "t": 1}).encode()).decode()
         for caso, atteso in (("rotto", "boom"), ("storto", "ciao"), ("lento", "timed out"), ("vuoto", None), ("sua", None)):
-            env = {**os.environ, "PATH": f"{bin_}:/usr/bin:/bin", "HZ_AGENTI": caso, "HOME": str(casa), "HERDR_APP_HOME": str(casa / "app")}
+            env = {**os.environ, "PATH": f"{bin_}:/usr/bin:/bin", "HZ_AGENTI": caso, "HOME": str(casa), "USERPROFILE": str(casa), "HERDR_APP_HOME": str(casa / "app")}
             r = subprocess.run([sys.executable, "-c", trova_codice, arg], capture_output=True, text=True, encoding="utf-8", timeout=30, env=env)
             try:
                 d = json.loads(r.stdout.strip().splitlines()[-1])
@@ -14008,7 +14008,7 @@ import { instrada } from "./comandi.mjs";
 const mappa = {
   volta: { chiave: "volta", titolo: "Volta", riga: "Orchestratore attivo; prossimo il tasto Cmd+N" },
   "sito-uf": { chiave: "sito-uf", titolo: "Sito UF", riga: "homepage nuova in bozza" },
-  uf: { chiave: "uf", titolo: "Ufficio Furore", riga: "amministrazione" },
+  uf: { chiave: "uf", titolo: "Ufficio", riga: "amministrazione" },
   arturo: { chiave: "arturo", titolo: "Arturo", riga: "rilascio quotidiano della versione" },
   "fiscale-personale": { chiave: "fiscale-personale", titolo: "Fiscale personale", riga: "dichiarazione dei redditi" },
   "nuovo-mondo": { chiave: "nuovo-mondo", titolo: "Nuovo Mondo", riga: "" },
@@ -14052,7 +14052,7 @@ out.prompt = [l(c1), l(c2), l(c3)].map(m.promptCompito);
 out.lungo = l(m.comandoCompito({ tipo: "progetto", slug: "volta" }, "a".repeat(1500))).testo.length;
 out.strada = [instrada("compitoscritto-00610062"), instrada("compito"), instrada(c1.replace(/^arturo\./, "")), instrada(c2.replace(/^arturo\./, "")), instrada("compito-volta-zz")]
   .map((x) => [x.verbo, x.lungo, typeof x.arg === "string" ? x.arg.split("-").slice(0, 2).join("-") : x.arg]);
-out.avviso = [m.avvisoCompito("Volta", "Mac mini"), m.avvisoCompito(null, "MacBook")];
+out.avviso = [m.avvisoCompito("Volta", "Mac di casa"), m.avvisoCompito(null, "MacBook")];
 console.log(JSON.stringify(out));
 """
 
@@ -14112,7 +14112,7 @@ def hz175(repo: Path, casa: Path) -> str | None:
             return f"il compito non ha il tetto di 1.000 caratteri: {d['lungo']}"
         if d["strada"] != [["compito", False, "00610062"], ["compito", False, None], ["compito-vai", True, "compito-volta"], ["compito-vai", True, "compitoapri-nuovo"], [None, False, None]]:
             return f"instrada non porta i comandi del compito, o prende un comando senza testo: {d['strada']}"
-        if d["avviso"] != ["Volta · Mac mini. Claude ci lavora: la trovi nell'elenco e nell'Orchestratore.",
+        if d["avviso"] != ["Volta · Mac di casa. Claude ci lavora: la trovi nell'elenco e nell'Orchestratore.",
                            "Senza progetto · MacBook. Claude ci lavora: la trovi nell'elenco e nell'Orchestratore."]:
             return f"avvisoCompito: {d['avviso']}"
     # i tasti: ⌘N e Ctrl+Shift+N, presi allo spazio nuovo di Herdr
@@ -14209,7 +14209,7 @@ def hz176(repo: Path, casa: Path) -> str | None:
 
     def gira(risposta, rc=0, file=progetti, testo=compito, claude=finto):
         env = {**{k: v for k, v in os.environ.items() if k != "PYTHONDONTWRITEBYTECODE"}, "VOLTA_COMPITO_CLAUDE": str(claude), "FINTO_DIR": str(casa),
-               "FINTO_RISPOSTA": risposta, "FINTO_RC": str(rc), "HOME": str(casa)}
+               "FINTO_RISPOSTA": risposta, "FINTO_RC": str(rc), "HOME": str(casa), "USERPROFILE": str(casa)}
         for f in ("argv", "stdin"):
             (casa / f).unlink(missing_ok=True)
         r = subprocess.run([sys.executable, str(mod / "volta_compito.py"), "proponi", str(file), esa(testo)], capture_output=True, text=True,
