@@ -181,3 +181,31 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   prova con `ls` la cartella e la base dei progetti prima di ogni `isdir`, così non nasce nella casa. Il giro
   guarda le cartelle delle sessioni tutte insieme entro `CARTELLE_S` (3 s, `cartelle_vive`): oltre il tetto
   segna la macchina col permesso. Con il permesso già noto dalla SONDA non le guarda. Banco HZ169.
+
+## Distribuzione beta (tester fuori dalla rete)
+
+Piano del 20/11/2026: i tester ricevono Volta dal repo privato di distribuzione `stellakamikaze/volta-beta`
+(release con l'app, installatore, copia di `arturo/`, guida). Non vedono questo repo. Primo tester: un Mac
+Apple Silicon con Claude Code e il plugin pubblico di Arturo, senza Tailscale.
+
+### Spike del 20/11/2026: firma e `gh` nel LaunchAgent
+
+- **Firma, caso A.** Una build firmata sul Mac mini con "Arturo firma locale" passa la verifica su un Mac che
+  non ha quel certificato. Prova sul MacBook Air: il suo portachiavi ha un'identità con lo stesso nome ma
+  un'altra chiave (SHA-1 `AD5F404D…`), e il certificato del Mac mini (`CB7B0DBE…`) non c'è. Sull'app
+  arrivata dal canale: `codesign --verify --deep --strict ~/Applications/Volta.app` esce 0. Il requisito
+  designato è `identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"cb7b0dbe…"`, senza
+  `anchor`: è legato alla chiave del Mac mini e resta uguale fra le build. Quindi il codice di firma non
+  cambia per i tester e `release_signature` (`src/update.rs`) accetta le build così come sono.
+- **Gatekeeper.** `spctl -a -vv` sulla stessa app dice `rejected`: un'app scaricata con la quarantena non
+  si apre. L'installatore scarica con `gh` e toglie `com.apple.quarantine`.
+- **Il certificato del Mac mini non si rigenera.** Se cambia, il requisito designato cambia e ogni tester
+  perde i permessi di macOS. La copia `.p12` sta al sicuro fuori dalla macchina.
+- **`gh` e git https dal LaunchAgent in sandbox.** Un LaunchAgent di prova nel dominio `gui`, col profilo di
+  `profilo_sandbox()`, ha dato: `gh auth status` 0, `gh api repos/stellakamikaze/volta --jq .private` =
+  `true`, `gh release list` 0, e un clone https sparso del repo privato riuscito con
+  `-c credential.https://github.com.helper= -c credential.https://github.com.helper='!gh auth git-credential'`.
+  Documenti negato come atteso. Lo specchio delle release e il clone del mod girano quindi dentro la
+  sandbox, senza `gh auth setup-git`.
+- **Non provato qui:** un utente macOS nuovo senza nessuna identità "Arturo firma locale" nel portachiavi,
+  e i dialoghi dei permessi fra due build su quell'utente. Li copre la prova su ambiente pulito.
