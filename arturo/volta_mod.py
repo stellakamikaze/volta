@@ -347,10 +347,25 @@ def versione_di(clone: Path) -> dict:
     return {"versione": albero, "corta": albero[:7], "commit": commit, "data": data}
 
 
+def volta_installata() -> list:
+    """Dove sta l'eseguibile di Volta quando è installata: `Volta.app` nelle Applicazioni della persona sui
+    Mac, `Programs\\volta-celeste` su Windows (volta/installa-windows.ps1)."""
+    if os.name == "nt":
+        locale = os.environ.get("LOCALAPPDATA") or str(Path.home() / "AppData" / "Local")
+        return [Path(locale) / "Programs" / "volta-celeste" / "herdr-app.exe"]
+    return [Path.home() / "Applications" / APP_NUOVA / "Contents" / "MacOS" / "Volta"]
+
+
 def herdr_app() -> list | None:
+    """Il programma di Volta come elenco di argomenti: la variabile del banco, poi la Volta installata, poi
+    `herdr-app` nel PATH o in ~/.local/bin. La Volta installata viene prima del PATH: dove c'è anche Herdr,
+    il suo `herdr-app` boccia il mod di Volta e la versione resta rifiutata per un giorno (#6233)."""
     finto = os.environ.get("VOLTA_HERDR_APP")
     if finto:
         return json.loads(finto)
+    for exe in volta_installata():
+        if exe.is_file():
+            return [str(exe)]
     fine = ".exe" if os.name == "nt" else ""
     trovato = shutil.which("herdr-app") or str(Path.home() / ".local" / "bin" / ("herdr-app" + fine))
     return [trovato] if os.path.exists(trovato) else None
@@ -1260,7 +1275,7 @@ def app_volta(prima: dict) -> dict:
     if sys.platform != "darwin" and not os.environ.get("VOLTA_APP_PACCHETTO"):
         return {"esito": "assente", "motivo": "solo sul Mac"}
     pacchetto = pacchetto_app()
-    app = argv_di("VOLTA_HERDR_APP", "herdr-app")
+    app = herdr_app()
     if pacchetto is None or not app:
         return {"esito": "assente"}
     ora = ora_locale()
@@ -1608,6 +1623,7 @@ def main(argv: list) -> int:
         d["modo"] = config().get("mod_modo") or "automatico"
         radice, fonte = radice_di()
         d["arturo"] = {"radice": str(radice) if radice else None, "fonte": fonte}
+        d["herdr_app"] = herdr_app()
         d["immagini"] = leggi(cache() / "immagini-stato.json")
         d["genera"] = leggi(cache() / "immagini-genera.json")
         d["programmi"] = {k: v for k, v in leggi(programmi_file()).items() if k in ("core", "plugin", "copia", "specchio", "app", "prove")}

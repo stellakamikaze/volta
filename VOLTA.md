@@ -25,6 +25,11 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   leggero in `~/.cache/volta/mod-git`, passa `herdr-app check` sulla copia e scambia; il mod di prima resta
   in `~/.config/herdr-app/volta-mod/prima`. Si accende con `python3 arturo/volta_mod.py attiva <url>`, si
   spegne con `volta_mod.py manuale`; `volta_mod.py stato` dice versione ed ultimo esito.
+- Il controllo usa il programma di Volta, non il primo `herdr-app` del PATH (#6233, 20/11/2026): prima
+  `~/Applications/Volta.app` sui Mac e `%LOCALAPPDATA%\Programs\volta-celeste\herdr-app.exe` su Windows,
+  poi il PATH, poi `~/.local/bin`. Dove c'è anche Herdr, il suo `herdr-app` boccia il mod di Volta e la
+  versione restava rifiutata per 24 ore (Balthasar, Herdr 0.1.14). `volta_mod.py stato` dice quale programma
+  ha scelto alla voce `herdr_app`. Lo stesso programma riceve `do app.update` del riavvio notturno.
 - Le immagini dei progetti (12/11/2026): a ogni controllo `volta_mod.py` copia i WebP di
   `~/.claude/data/volta-immagini` (repo della config, `scripts/volta-immagini.py`) in
   `~/.config/herdr-app/immagini/<slug>.webp`, dove il mod li apre con `image("immagini/<slug>.webp")`.
