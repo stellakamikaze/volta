@@ -1,0 +1,298 @@
+#!/usr/bin/env python3
+"""Pubblica Volta sul repository dei tester (#6217, 21/11/2026).
+
+  python3 volta/pubblica-beta.py [--commit <commit>] [--prova]
+
+Gira sul Mac che costruisce Volta, di solito dal LaunchAgent delle 6:30 (volta-agente.sh), un'ora dopo
+volta-sync.sh. Porta due cose nel repository dei tester (VOLTA.md, "Distribuzione beta"):
+
+1. Sul ramo main, solo i file ammessi: la cartella arturo/ e, alla radice, installa.sh, disinstalla.sh,
+   volta-beta, GUIDA.md e README.md (qui stanno in volta/beta/). Vengono da `git archive <commit>`, mai dal
+   disco: un file non salvato o non tracciato non esce. Il commit è origin/volta dopo un fetch, oppure
+   quello di --commit. Ogni altro file di main si toglie.
+2. Una release v<versione> con la build che volta-sync.sh ha lasciato nel canale: il pacchetto, latest.json
+   (versione e sha256, senza indirizzo: lo specchio di volta_mod.py scrive il suo), changelog.md se non è
+   vuoto, installa.sh. Il comando di una riga dei tester scarica installa.sh dall'ultima release.
+
+Si ferma, senza scrivere niente nel repository dei tester, se:
+- il canale non ha una build leggibile, o il pacchetto non passa pacco_buono (sha256, Volta.app dentro);
+- `herdr-app check` boccia il mod;
+- su main c'è un commit che non ha scritto questo script (autore e oggetto diversi dai suoi);
+- il controllo dei nomi privati (tests/igiene.py di Arturo) è rosso o non si trova. Il controllo legge i
+  file di main, il messaggio del commit nuovo e il changelog della release;
+- gh manca o non dice se la release esiste.
+
+Non cancella mai una release e non riscrive main (push senza forza). Se la release della versione c'è
+già, non la ricrea: sostituisce solo l'asset installa.sh, quando è cambiato.
+--prova fa tutti i controlli e dice cosa pubblicherebbe, senza push e senza toccare le release.
+
+Ultima riga: VOLTA BETA OK, ALLINEATA, PROVA o ERRORE. Esce 0, oppure 1 con ERRORE.
+Variabili: VOLTA_REPO (il clone di Volta, ~/src/volta-celeste), VOLTA_CANALE (~/volta-canale),
+VOLTA_BETA_REPO (stellakamikaze/volta-beta), VOLTA_BETA_SORGENTE (l'indirizzo git al posto di GitHub, per il
+banco), VOLTA_IGIENE (~/src/arturo-herdr/tests/igiene.py), più VOLTA_GH e VOLTA_HERDR_APP di volta_mod.py.
+"""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+PACCO = "herdr-app-macos-aarch64.tar.gz"
+CARTELLA = "arturo"
+BETA = "volta/beta"
+# I file che nel repository dei tester stanno alla radice. installa.sh li cerca lì, e il README linka GUIDA.md.
+RADICE = ("installa.sh", "disinstalla.sh", "volta-beta", "GUIDA.md", "README.md")
+RAMO = "main"
+NOME, POSTA = "Volta pubblicazione", "pubblicazione@volta.invalid"
+OGGETTO = re.compile(r"^Pubblicazione da volta [0-9a-f]{40}$")
+VERSIONE = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]*")
+
+
+class Fermo(Exception):
+    """La pubblicazione si ferma: il messaggio dice perché."""
+
+
+def corri(argv: list, cwd: Path | None = None, timeout: int = 900) -> tuple[int, str]:
+    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+    try:
+        r = subprocess.run([str(x) for x in argv], cwd=str(cwd) if cwd else None, capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=timeout, env=env)
+    except subprocess.TimeoutExpired:
+        return 124, "%s non ha risposto in %d s" % (Path(str(argv[0])).name, timeout)
+    except OSError as e:
+        return 127, "%s non parte: %s" % (Path(str(argv[0])).name, e)
+    return r.returncode, ((r.stdout or "") + "\n" + (r.stderr or "")).strip()
+
+
+def git(cwd: Path, *args: str) -> str:
+    rc, out = corri(["git", *args], cwd)
+    if rc != 0:
+        raise Fermo("git %s in %s: %s" % (" ".join(args[:3]), cwd, out.splitlines()[-1] if out else "rc %d" % rc))
+    return out
+
+
+def leggi(f: Path) -> dict:
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return d if isinstance(d, dict) else {}
+
+
+def estrai(repo: Path, commit: str, tmp: Path) -> Path:
+    """I file ammessi com'erano nel commit, in una cartella nuova: arturo/ e i file di volta/beta/."""
+    archivio, estratto = tmp / "fonte.tar", tmp / "estratto"
+    git(repo, "archive", "--format=tar", "-o", str(archivio), commit, CARTELLA, *("%s/%s" % (BETA, f) for f in RADICE))
+    estratto.mkdir()
+    rc, out = corri(["tar", "-xf", archivio, "-C", estratto])
+    if rc != 0:
+        raise Fermo("l'archivio del commit %s non si apre: %s" % (commit[:7], out[-160:]))
+    for rel in ["%s/volta_mod.py" % CARTELLA, "%s/installa-herdr.sh" % CARTELLA, *("%s/%s" % (BETA, f) for f in RADICE)]:
+        if not (estratto / rel).is_file():
+            raise Fermo("nel commit %s manca %s" % (commit[:7], rel))
+    return estratto
+
+
+def carica_mod(estratto: Path):
+    """volta_mod.py del commit che si pubblica: pacco_buono, controlla_mod, accesso_gh e argv_di sono i suoi."""
+    spec = importlib.util.spec_from_file_location("volta_mod_pubblicato", estratto / CARTELLA / "volta_mod.py")
+    vm = importlib.util.module_from_spec(spec)
+    sys.dont_write_bytecode = True  # niente __pycache__ accanto ai file che si copiano
+    spec.loader.exec_module(vm)
+    return vm
+
+
+def build_del_canale(canale: Path, vm) -> dict:
+    m = leggi(canale / "app" / "latest.json")
+    bersagli = m.get("targets") if isinstance(m.get("targets"), dict) else {}
+    voce = bersagli.get("macos-aarch64") if isinstance(bersagli.get("macos-aarch64"), dict) else {}
+    versione, sha = str(m.get("version") or ""), str(voce.get("sha256") or "").lower()
+    if not VERSIONE.fullmatch(versione) or not re.fullmatch(r"[0-9a-f]{64}", sha):
+        raise Fermo("il canale %s non ha una build leggibile (latest.json senza versione o sha256)" % canale)
+    pacco = canale / "app" / versione / PACCO
+    if not pacco.is_file():
+        raise Fermo("nel canale manca il pacchetto della versione %s" % versione)
+    guasto = vm.pacco_buono(pacco, sha)
+    if guasto:
+        raise Fermo("il pacchetto %s del canale non è buono: %s" % (versione, guasto))
+    try:
+        changelog = (canale / "app" / versione / "changelog.md").read_text(encoding="utf-8")
+    except (OSError, ValueError):
+        changelog = ""
+    return {"versione": versione, "sha": sha, "pacco": pacco, "changelog": changelog.strip()}
+
+
+def prepara_main(clone: Path, estratto: Path, commit: str, nome_repo: str) -> bool:
+    """Mette su main del clone solo i file ammessi e, se cambia qualcosa, salva un commit. Vero se l'ha salvato."""
+    rc, _ = corri(["git", "rev-parse", "-q", "--verify", "refs/remotes/origin/" + RAMO], clone)
+    if rc == 0:
+        git(clone, "checkout", "-q", "-B", RAMO, "origin/" + RAMO)
+        righe = git(clone, "log", "--format=%an%x09%ae%x09%s", "origin/" + RAMO).splitlines()
+        estranei = [r for r in righe if not nostro(r)]
+        if estranei:
+            raise Fermo("su %s di %s ci sono %d commit che non ha scritto questo script (il più recente: \"%s\"): "
+                        "non pubblico sopra" % (RAMO, nome_repo, len(estranei), estranei[0].split("\t")[-1][:60]))
+    else:
+        git(clone, "symbolic-ref", "HEAD", "refs/heads/" + RAMO)  # repository vuoto: main nasce col primo commit
+    for vecchio in clone.iterdir():
+        if vecchio.name == ".git":
+            continue
+        if vecchio.is_dir() and not vecchio.is_symlink():
+            shutil.rmtree(str(vecchio))
+        else:
+            vecchio.unlink()
+    shutil.copytree(str(estratto / CARTELLA), str(clone / CARTELLA), symlinks=True)
+    for f in RADICE:
+        shutil.copy2(str(estratto / BETA / f), str(clone / f))
+    git(clone, "add", "-A")
+    if not git(clone, "status", "--porcelain"):
+        return False
+    git(clone, "-c", "user.name=" + NOME, "-c", "user.email=" + POSTA, "-c", "commit.gpgsign=false",
+        "commit", "-q", "-m", "Pubblicazione da volta %s" % commit)
+    return True
+
+
+def nostro(riga: str) -> bool:
+    parti = riga.split("\t")
+    return len(parti) == 3 and parti[0] == NOME and parti[1] == POSTA and bool(OGGETTO.match(parti[2]))
+
+
+def igiene(clone: Path, changelog: str) -> None:
+    """Il controllo dei nomi privati sul clone: file di main, messaggio del commit nuovo e changelog della
+    release, che per il tempo del controllo sta nel clone come file non tracciato. Senza controllo non si pubblica."""
+    script = Path(os.environ.get("VOLTA_IGIENE") or Path.home() / "src/arturo-herdr/tests/igiene.py")
+    if not script.is_file():
+        raise Fermo("non trovo il controllo dei nomi privati (%s): senza non pubblico" % script)
+    appoggio = clone / "changelog-della-release.md"
+    try:
+        if changelog:
+            appoggio.write_text(changelog + "\n", encoding="utf-8")
+        rc, out = corri([sys.executable, script, "--repo", clone], timeout=300)
+    finally:
+        if appoggio.exists():
+            appoggio.unlink()
+    if rc != 0:
+        raise Fermo("il controllo dei nomi privati è rosso, non pubblico: %s" % " | ".join(out.splitlines()[-3:])[:300])
+
+
+def release_esiste(gh: list, nome_repo: str, tag: str) -> bool:
+    rc, out = corri(gh + ["release", "view", tag, "--repo", nome_repo, "--json", "tagName"], timeout=120)
+    if rc == 0:
+        return True
+    if "not found" in out.lower():
+        return False
+    raise Fermo("gh non dice se la release %s esiste: %s" % (tag, out.splitlines()[-1][:200] if out else "rc %d" % rc))
+
+
+def installa_pubblicato(gh: list, nome_repo: str, tag: str, tmp: Path) -> bytes | None:
+    """L'asset installa.sh della release, o None se la release non lo ha."""
+    dove = tmp / "asset"
+    dove.mkdir(exist_ok=True)
+    rc, _ = corri(gh + ["release", "download", tag, "--repo", nome_repo, "--pattern", "installa.sh", "--dir", dove], timeout=120)
+    f = dove / "installa.sh"
+    return f.read_bytes() if rc == 0 and f.is_file() else None
+
+
+def crea_release(gh: list, nome_repo: str, tag: str, sha_main: str, build: dict, installa: Path, tmp: Path) -> None:
+    asset = tmp / "release"
+    asset.mkdir()
+    shutil.copyfile(str(build["pacco"]), str(asset / PACCO))
+    manifest = {"version": build["versione"], "targets": {"macos-aarch64": {"sha256": build["sha"]}}}
+    (asset / "latest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    shutil.copyfile(str(installa), str(asset / "installa.sh"))
+    file = [asset / PACCO, asset / "latest.json", asset / "installa.sh"]
+    if build["changelog"]:  # GitHub rifiuta un asset vuoto
+        (asset / "changelog.md").write_text(build["changelog"] + "\n", encoding="utf-8")
+        file.append(asset / "changelog.md")
+    note = tmp / "note.md"
+    note.write_text((build["changelog"] or "Volta %s" % build["versione"]) + "\n", encoding="utf-8")
+    rc, out = corri(gh + ["release", "create", tag, *file, "--repo", nome_repo, "--target", sha_main,
+                          "--title", "Volta %s" % build["versione"], "--notes-file", note, "--latest"])
+    if rc != 0:
+        raise Fermo("gh release create %s: %s" % (tag, out.splitlines()[-1][:200] if out else "rc %d" % rc))
+
+
+def pubblica(argv: list, tmp: Path) -> str:
+    prova = "--prova" in argv
+    repo = Path(os.environ.get("VOLTA_REPO") or Path.home() / "src/volta-celeste")
+    canale = Path(os.environ.get("VOLTA_CANALE") or Path.home() / "volta-canale")
+    nome_repo = os.environ.get("VOLTA_BETA_REPO") or "stellakamikaze/volta-beta"
+    url = os.environ.get("VOLTA_BETA_SORGENTE") or "https://github.com/%s.git" % nome_repo
+
+    if "--commit" in argv:
+        riferimento = argv[argv.index("--commit") + 1]
+    else:
+        git(repo, "fetch", "-q", "origin")
+        riferimento = "origin/volta"
+    commit = git(repo, "rev-parse", "--verify", riferimento + "^{commit}")
+    estratto = estrai(repo, commit, tmp)
+    vm = carica_mod(estratto)
+    build = build_del_canale(canale, vm)
+    tag = "v" + build["versione"]
+
+    # il mod passa lo stesso controllo che ogni macchina fa prima di installarlo, su una copia: check lascia file
+    copia = tmp / "controllo" / "arturo"
+    shutil.copytree(str(estratto / CARTELLA / "mods" / "arturo"), str(copia))
+    motivo, rosso = vm.controlla_mod(copia)
+    if rosso:
+        raise Fermo("herdr-app check boccia il mod del commit %s, non lo pubblico: %s" % (commit[:7], motivo))
+    print("herdr-app check: %s" % ("verde" if not motivo else "non girato (%s)" % motivo))
+
+    gh = vm.argv_di("VOLTA_GH", "gh")
+    if not gh:
+        raise Fermo("non trovo gh: serve per le release di %s" % nome_repo)
+    accesso = vm.accesso_gh(url)
+    clone = tmp / "beta"
+    rc, out = corri(["git", *accesso, "clone", "--quiet", url, clone])
+    if rc != 0:
+        raise Fermo("non riesco a clonare %s: %s" % (url, out.splitlines()[-1][:200] if out else "rc %d" % rc))
+    salvato = prepara_main(clone, estratto, commit, nome_repo)
+    igiene(clone, build["changelog"])
+    c_e = release_esiste(gh, nome_repo, tag)
+    nuovo = (estratto / BETA / "installa.sh").read_bytes()
+    installa_cambia = c_e and installa_pubblicato(gh, nome_repo, tag, tmp) != nuovo
+
+    fatti = []
+    if salvato:
+        fatti.append("mod e installatore del commit %s su %s" % (commit[:7], RAMO))
+    if not c_e:
+        fatti.append("release %s" % tag)
+    elif installa_cambia:
+        fatti.append("installa.sh nuovo nella release %s" % tag)
+    if not fatti:
+        return "ALLINEATA: la release %s e il commit %s sono già in %s" % (tag, commit[:7], nome_repo)
+    if prova:
+        return "PROVA: pubblicherei in %s: %s. Non ho scritto niente" % (nome_repo, "; ".join(fatti))
+
+    if salvato:
+        rc, out = corri(["git", *accesso, "push", "-q", "origin", "HEAD:refs/heads/" + RAMO], clone)
+        if rc != 0:
+            raise Fermo("push su %s di %s rifiutato: %s" % (RAMO, nome_repo, out.splitlines()[-1][:200] if out else "rc %d" % rc))
+    if not c_e:
+        crea_release(gh, nome_repo, tag, git(clone, "rev-parse", "HEAD"), build, estratto / BETA / "installa.sh", tmp)
+    elif installa_cambia:
+        rc, out = corri(gh + ["release", "upload", tag, estratto / BETA / "installa.sh", "--repo", nome_repo, "--clobber"])
+        if rc != 0:
+            raise Fermo("gh release upload di installa.sh su %s: %s" % (tag, out.splitlines()[-1][:200] if out else "rc %d" % rc))
+    return "OK: in %s: %s" % (nome_repo, "; ".join(fatti))
+
+
+def main(argv: list) -> int:
+    with tempfile.TemporaryDirectory(prefix="volta-beta.") as tmp:
+        try:
+            esito = pubblica(argv, Path(tmp))
+        except Fermo as e:
+            print("VOLTA BETA ERRORE: %s" % e)
+            return 1
+    print("VOLTA BETA %s" % esito)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

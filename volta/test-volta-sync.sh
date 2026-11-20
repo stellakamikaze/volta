@@ -18,7 +18,10 @@
 # VS10 push rifiutato: volta qui resta com'era, niente pubblicazione; la corsa dopo pubblica
 # VS11 un ramo risolto cancellato su GitHub non si sceglie più (fetch --prune)
 # VS12 il rebase butta un merge con una riga sua in volta/: ERRORE, volta e canale fermi
+# VS13 volta-agente.sh (launchctl finto) scrive tre LaunchAgent: il terzo lancia pubblica-beta.py alle 6:30
+#      dentro la sandbox, con Documenti negato; --togli li toglie tutti e tre (#6217)
 #
+#   AGENTE_SCRIPT=<file> test-volta-sync.sh   VS13 su un'altra versione di volta-agente.sh
 #   VECCHIO_SCRIPT=<file> test-volta-sync.sh  gli stessi casi su un'altra versione dello script
 set -uo pipefail
 
@@ -34,7 +37,7 @@ fi
 [[ -n ${VECCHIO_SCRIPT:-} ]] && script=$VECCHIO_SCRIPT
 
 rossi=0
-CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08 VS09 VS10 VS11 VS12)
+CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08 VS09 VS10 VS11 VS12 VS13)
 ok() { echo "$1 VERDE"; }
 ko() { echo "$1 ROSSO: $2"; rossi=$((rossi + 1)); }
 g() { git -c user.name=banco -c user.email=banco@example.invalid "$@"; }
@@ -310,6 +313,49 @@ elif [[ $(git -C "$t/fork" rev-parse volta) != "$prima12" ]]; then ko VS12 "volt
 elif git -C "$t/fork" rev-parse -q --verify volta-nuova >/dev/null; then ko VS12 "ramo volta-nuova rimasto"
 elif grep -q '"version": "0.8.0' "$t/canale/app/latest.json" 2>/dev/null; then ko VS12 "pubblicata 0.8.0"
 else ok VS12; fi
+
+# VS13: i LaunchAgent del canale. launchctl è finto e scrive i suoi argomenti: nessun agente vero si tocca.
+agente=${AGENTE_SCRIPT:-$qui/volta-agente.sh}
+mkdir -p "$t/finti"
+printf '#!/bin/sh\necho "$@" >> "%s/launchctl.log"\nexit 0\n' "$t" > "$t/finti/launchctl" && chmod +x "$t/finti/launchctl"
+PATH="$t/finti:$PATH" VOLTA_AGENTI="$t/agenti" bash "$agente" > "$t/out" 2>&1
+rc=$?
+if [[ $rc != 0 ]]; then ko VS13 "exit $rc: $(tail -1 "$t/out")"
+elif [[ ! -f $qui/pubblica-beta.py ]]; then ko VS13 "accanto a volta-agente.sh manca pubblica-beta.py"
+elif ! esito=$(python3 - "$t/agenti" "$(cd "$(dirname "$agente")" && pwd)" "$HOME" "$t/canale" "$t/launchctl.log" 2>&1 <<'PY'
+import os, plistlib, sys
+agenti, qui, casa, canale, registro = sys.argv[1:]
+def leggi(etichetta):
+    with open(os.path.join(agenti, etichetta + ".plist"), "rb") as f:
+        return plistlib.load(f)
+sync, servi, beta = (leggi("org.stellakamikaze.volta." + x) for x in ("sync", "canale", "beta"))
+assert sync["ProgramArguments"][-1] == os.path.join(qui, "volta-sync.sh"), sync["ProgramArguments"]
+assert sync["StartCalendarInterval"] == {"Hour": 5, "Minute": 30}, sync["StartCalendarInterval"]
+assert servi["ProgramArguments"][-1] == canale, servi["ProgramArguments"]
+assert beta["Label"] == "org.stellakamikaze.volta.beta", beta["Label"]
+argv = beta["ProgramArguments"]
+assert argv[-2:] == ["/usr/bin/python3", os.path.join(qui, "pubblica-beta.py")], argv
+assert argv[:2] == ["/usr/bin/sandbox-exec", "-p"] and len(argv) == 5, argv
+profilo = argv[2]
+assert "(deny file-read* file-write*" in profilo, profilo
+for cartella in ("Documents", "Desktop", "Downloads"):
+    for c in {casa, os.path.realpath(casa)}:
+        assert '(subpath "%s/%s")' % (c, cartella) in profilo, "la sandbox non nega %s/%s" % (c, cartella)
+assert beta["StartCalendarInterval"] == {"Hour": 6, "Minute": 30}, beta["StartCalendarInterval"]
+assert beta["EnvironmentVariables"]["VOLTA_CANALE"] == canale, beta["EnvironmentVariables"]
+assert "/opt/homebrew/bin" in beta["EnvironmentVariables"]["PATH"].split(":"), "gh non è nel PATH dell'agente"
+assert beta["StandardOutPath"].endswith("/Library/Logs/volta-beta.log"), beta["StandardOutPath"]
+righe = open(registro).read().splitlines()
+for x in ("sync", "canale", "beta"):
+    assert any(r.startswith("bootstrap ") and r.endswith("org.stellakamikaze.volta.%s.plist" % x) for r in righe), "manca il bootstrap di " + x
+PY
+); then ko VS13 "$(echo "$esito" | tail -1)"
+else
+  PATH="$t/finti:$PATH" VOLTA_AGENTI="$t/agenti" bash "$agente" --togli > "$t/out" 2>&1
+  if [[ -n $(ls "$t/agenti") ]]; then ko VS13 "--togli lascia $(ls "$t/agenti" | tr '\n' ' ')"
+  elif ! grep -q "^bootout .*/org.stellakamikaze.volta.beta$" "$t/launchctl.log"; then ko VS13 "--togli non ferma l'agente della pubblicazione"
+  else ok VS13; fi
+fi
 
 echo "BANCO VOLTA-SYNC: $(( ${#CASI[@]} - rossi ))/${#CASI[@]} verdi"
 [[ $rossi == 0 ]]
