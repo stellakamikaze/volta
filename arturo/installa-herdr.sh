@@ -13,8 +13,14 @@
 # ogni chiamata in ~/.claude/arturo/radice, che il plugin riscrive a ogni sessione, così un aggiornamento
 # del plugin non la lascia puntata a una versione tolta. Niente radice, e niente proposte HERDR NASCITA e
 # HERDR SERVIZIO: i loro comandi li conosce /setup del clone. Senza la variabile non cambia niente.
+#
+# ARTURO_HERDR_PROGRAMMA=<eseguibile> (#6217): l'app è già installata da chi chiama (l'installatore dei
+# tester mette Volta.app) e questo è il suo eseguibile. Herdr non si scarica, Arturo.app non si costruisce,
+# la versione e il controllo del mod li dà quell'eseguibile e non l'herdr-app del PATH, e l'app non si apre:
+# la apre chi chiama. Senza la variabile non cambia niente.
 set -eu
 plugin=${ARTURO_HERDR_PLUGIN:-0}
+programma=${ARTURO_HERDR_PROGRAMMA:-}
 
 qui=$(cd "$(dirname "$0")" && pwd)
 # La cartella di Arturo (clone in ~/.claude o plugin): shared/volta sta due livelli sotto.
@@ -43,6 +49,7 @@ app_home=${HERDR_APP_HOME:-$HOME/.config/herdr-app}
 
 # 1. Herdr, dall'installer ufficiale (verifica sha256 e firma), solo se manca.
 ha_herdr() {
+  [ -n "$programma" ] && return 0
   [ -n "${ARTURO_HERDR_INSTALLER:-}" ] && return 1
   command -v herdr-app >/dev/null 2>&1 || [ -x "$HOME/.local/bin/herdr-app" ] || [ -d "$HOME/Applications/Herdr.app" ] || [ -d /Applications/Herdr.app ]
 }
@@ -86,8 +93,10 @@ serie=keys-herdr-macos.json
 [ "$sistema" = mac-arm ] || { tasti=keys-ctrl.json; serie=keys-herdr.json; }
 base=${PROJECTS_BASE:-$HOME/Documents/ClaudeCode}
 mkdir -p "$base"
-versione=$(herdr-app --version 2>/dev/null | sed -n 's/^herdr-app //p' || true)
-[ -n "$versione" ] || versione=$("$HOME/.local/bin/herdr-app" --version 2>/dev/null | sed -n 's/^herdr-app //p' || true)
+versione=""
+[ -z "$programma" ] || versione=$("$programma" --version 2>/dev/null | sed -n 's/^herdr-app //p' || true)
+[ -n "$versione" ] || [ -n "$programma" ] || versione=$(herdr-app --version 2>/dev/null | sed -n 's/^herdr-app //p' || true)
+[ -n "$versione" ] || [ -n "$programma" ] || versione=$("$HOME/.local/bin/herdr-app" --version 2>/dev/null | sed -n 's/^herdr-app //p' || true)
 ARTURO_HERDR_VERSIONE="${ARTURO_HERDR_VERSIONE:-$versione}" ARTURO_TASTI="$tasti" ARTURO_SERIE="$serie" ARTURO_PY="$py" ARTURO_BIN="$(percorso "$radice/bin/arturo")" ARTURO_RADICE="$(percorso "$radice")" ARTURO_BASE="$(percorso "$base")" \
 "$py" - "$qui" "$app_home" <<'PY'
 import json, os, sys
@@ -191,7 +200,7 @@ fi
 
 # 5. Sul Mac, Arturo.app: Herdr col nome e l'icona di Arturo, riallineata dopo ogni aggiornamento.
 app_arturo=""
-if [ "$sistema" = mac-arm ] && [ -z "${ARTURO_HERDR_INSTALLER:-}" ] && [ -d "$HOME/Applications/Herdr.app" ]; then
+if [ "$sistema" = mac-arm ] && [ -z "$programma" ] && [ -z "${ARTURO_HERDR_INSTALLER:-}" ] && [ -d "$HOME/Applications/Herdr.app" ]; then
   sh "$qui/arturo-app.sh" --agente || say "Arturo.app non è pronta: Herdr funziona lo stesso col suo nome."
   [ -d "$HOME/Applications/Arturo.app" ] && app_arturo="$HOME/Applications/Arturo.app"
 fi
@@ -251,10 +260,12 @@ if [ "$sistema" = mac-arm ] || [ "$sistema" = windows ]; then
 fi
 
 # 6. Controllo del mod e apertura.
-if command -v herdr-app >/dev/null 2>&1 && [ -z "${ARTURO_HERDR_INSTALLER:-}" ]; then
+if [ -n "$programma" ]; then
+  "$programma" check "$app_home/mods/arturo" >/dev/null || { say "HERDR ERRORE: il mod di Arturo non si carica ($(basename "$programma") check)."; exit 1; }
+elif command -v herdr-app >/dev/null 2>&1 && [ -z "${ARTURO_HERDR_INSTALLER:-}" ]; then
   herdr-app check "$app_home/mods/arturo" >/dev/null || { say "HERDR ERRORE: il mod di Arturo non si carica (herdr-app check)."; exit 1; }
 fi
-if [ "${ARTURO_HERDR_NON_APRIRE:-0}" != 1 ]; then
+if [ "${ARTURO_HERDR_NON_APRIRE:-0}" != 1 ] && [ -z "$programma" ]; then
   if [ "$sistema" = mac-arm ]; then
     if [ -n "$app_arturo" ]; then open "$app_arturo" 2>/dev/null || true
     else open -a Herdr 2>/dev/null || open "$HOME/Applications/Herdr.app" 2>/dev/null || true; fi

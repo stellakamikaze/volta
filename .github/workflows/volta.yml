@@ -39,6 +39,8 @@ jobs:
         run: python3 volta/test_herdr.py --ripeti-rossi
       - name: Aggiornamento del mod (VM)
         run: python3 volta/test-volta-mod.py
+      - name: Installazione dei tester (VB, solo sul Mac)
+        run: python3 volta/test-volta-beta.py
       - name: Note (NS)
         run: python3 volta/test-volta-note.py
       - name: Macchina davanti (DV)
