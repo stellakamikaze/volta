@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco dell'installazione dei tester (volta/beta): casa finta, programmi finti, niente rete, niente Volta vera.
 
-  python3 volta/test-volta-beta.py              VB01-VB05 sugli script veri
+  python3 volta/test-volta-beta.py              VB01-VB06 sugli script veri
   python3 volta/test-volta-beta.py --avvelena   ogni veleno rompe una copia degli script: il suo caso deve uscire rosso
 
 VB01 prerequisiti: su un Mac Intel si ferma subito; quello che manca (gh, l'accesso di gh, l'accesso al
@@ -17,6 +17,9 @@ VB04 volta-beta: stato dice versioni ed esiti ed esce 1 con un guasto; aggiorna 
 VB05 disinstalla: senza --si e senza terminale non toglie niente; con --si toglie app, ricevute, controllo
      orario, scarichi e collegamenti, sposta la configurazione e lascia Arturo, Claude Code e il core; poi
      l'installatore riparte da capo
+VB06 guida e README dei tester: ogni comando, percorso, tasto e frase citati stanno negli script; il comando
+     di una riga è quello dell'installatore; i numeri (versione di Arturo, riavvio notturno) sono quelli veri;
+     nessun nome interno (persone, macchine, file, task); virgolette dritte, niente lineetta, niente punto e virgola
 """
 from __future__ import annotations
 
@@ -32,7 +35,7 @@ import tempfile
 from pathlib import Path
 
 RADICE = Path(__file__).resolve().parents[1]
-CASI = ["VB01", "VB02", "VB03", "VB04", "VB05"]
+CASI = ["VB01", "VB02", "VB03", "VB04", "VB05", "VB06"]
 REPO = "tester/volta-beta"
 REQUISITO = '-R=identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"cb7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"'
 
@@ -494,7 +497,108 @@ def vb05(radice: Path) -> str | None:
     return None
 
 
-PROVE = {"VB01": vb01, "VB02": vb02, "VB03": vb03, "VB04": vb04, "VB05": vb05}
+GUIDE = ("volta/beta/GUIDA.md", "volta/beta/README.md")
+# gli script da cui la guida prende comandi, percorsi e frasi
+FONTI_GUIDA = ("volta/beta/installa.sh", "volta/beta/disinstalla.sh", "volta/beta/volta-beta", "arturo/installa-herdr.sh")
+# il primo pezzo di una riga che è un comando da scrivere nel Terminale o in Claude Code
+PROGRAMMI = ("gh", "sh", "brew", "xcode-select", "python3", "open", "curl", "git", "/plugin")
+# codice che la guida cita senza che gli script lo nominino: il comando di Arturo da non usare per Volta
+AMMESSI = ("/segnala",)
+# nomi che un tester non deve leggere: persone, macchine, servizi e file interni, numeri di task e di caso
+INTERNI = (r"#\d{3,}", r"\b(?:HZ|VM|VB|VS|PB)\d+\b", r"stellakamikaze/volta(?!-beta)", r"federico", r"nejrotti", r"ufficio furore",
+           r"filippo", r"\bmoia\b", r"tailscale", r"amaltea", r"balthasar", r"ganimede", r"nocodb", r"melchior", r"mac ?mini",
+           r"macbook", r"volta[- ]celeste", r"herdr-arturo", r"arturo-herdr", r"volta_mod", r"installa-herdr", r"volta-sync",
+           r"pubblica-", r"test-volta", r"beta-tester", r"launchagent")
+TASTI = {"⇧": "shift", "⌃": "ctrl", "⌥": "alt", "↓": "down", "↑": "up", "←": "left", "→": "right"}
+# quello che la guida deve dire per forza (handoff del 21/11/2026, "In sospeso")
+DOVUTI = ("~/.config/herdr-app.tolta-<data>", "~/Documents/ClaudeCode", '"Update Volta"', "riaccende il controllo orario",
+          "Permessi di macOS", "Consenti", "`volta-beta disinstalla --si`")
+
+
+def vb06(radice: Path) -> str | None:
+    import re
+    testi = {}
+    for rel in GUIDE:
+        f = radice / rel
+        if not f.is_file():
+            return "VB06: manca %s" % rel
+        testi[rel] = f.read_text(encoding="utf-8")
+    guida, leggimi = testi[GUIDE[0]], testi[GUIDE[1]]
+    fonti = "\n".join((radice / rel).read_text(encoding="utf-8") for rel in FONTI_GUIDA).replace("$HOME/", "~/")
+    comando = (radice / "volta" / "beta" / "volta-beta").read_text(encoding="utf-8")
+    sotto = set(re.findall(r'argv\[:1\] == \["([a-z]+)"\]', comando))
+    if len(sotto) < 4:
+        return "VB06: non leggo i sottocomandi di volta-beta: %s" % sorted(sotto)
+    # il comando di una riga: quello dell'intestazione dell'installatore, uguale nei due file
+    riga = re.search(r"^#   (gh release download .+)$", (radice / "volta" / "beta" / "installa.sh").read_text(encoding="utf-8"), re.M)
+    if not riga:
+        return "VB06: installa.sh non porta più il comando di una riga nell'intestazione"
+    for rel, testo in testi.items():
+        if riga.group(1) not in [r.strip() for r in testo.splitlines()]:
+            return "%s non porta il comando di una riga dell'installatore" % rel
+    tasti = json.loads((radice / "arturo" / "keys.json").read_text(encoding="utf-8")).get("global") or {}
+    for rel, testo in testi.items():
+        # ogni pezzo di codice citato: le righe dei blocchi e i tratti fra accenti gravi
+        blocchi = re.findall(r"```[a-z]*\n(.*?)```", testo, re.S)
+        citati = [r.strip() for b in blocchi for r in b.splitlines() if r.strip()]
+        citati += re.findall(r"`([^`\n]+)`", re.sub(r"```.*?```", "", testo, flags=re.S))
+        for c in citati:
+            pezzi = c.split()
+            if pezzi[0] in ("volta-beta", "~/.local/bin/volta-beta"):
+                if len(pezzi) > 1 and pezzi[1] not in sotto:
+                    return "%s cita `%s`, ma volta-beta non ha il comando %s" % (rel, c, pezzi[1])
+                if any(p.startswith("--") and '"%s"' % p not in comando for p in pezzi[2:]):
+                    return "%s cita `%s` con un'opzione che volta-beta non conosce" % (rel, c)
+            elif pezzi[0] in PROGRAMMI:
+                if c not in fonti:
+                    return "%s cita il comando `%s`, che gli script non nominano" % (rel, c)
+            elif c.startswith("~/"):
+                sopra, _, nome = c.rpartition("/")
+                if c not in fonti and not (sopra in fonti and re.search(r"(?<![\w.-])%s(?![\w-])" % re.escape(nome), fonti)):
+                    return "%s cita il percorso `%s`, che gli script non nominano" % (rel, c)
+            elif c not in fonti and c not in AMMESSI:
+                return "%s cita `%s`, che gli script non nominano" % (rel, c)
+        # i tasti: ognuno sta nei tasti che l'installatore mette
+        for t in re.findall(r"⌘[⇧⌃⌥]*[A-Z↓↑←→]", testo):
+            nome = "-".join(["cmd"] + [TASTI.get(x, x.lower()) for x in t[1:]])
+            if nome not in tasti:
+                return "%s cita il tasto %s, che arturo/keys.json non ha (%s)" % (rel, t, nome)
+        for schema in INTERNI:
+            trovato = re.search(schema, testo, re.I)
+            if trovato:
+                return "%s porta un nome interno: %r" % (rel, trovato.group(0))
+        # la forma: virgolette dritte, niente lineetta lunga, niente punto e virgola fuori dal codice
+        prosa = re.sub(r"`[^`\n]*`", "", re.sub(r"```.*?```", "", testo, flags=re.S))
+        for segno in "“”«»—;":
+            if segno in prosa:
+                return "%s porta il segno %r fuori dal codice" % (rel, segno)
+        if re.search(r"\b(?:e|piu|puo|cioe|perche|gia|cosi)'(?!\w)", prosa, re.I):
+            return "%s porta un apostrofo al posto di un accento" % rel
+    # la guida dice tutto quello che deve: i quattro comandi, i tasti presi, le frasi dovute, i numeri veri
+    for s in sorted(sotto):
+        if "`volta-beta %s`" % s not in guida or "`volta-beta %s`" % s not in leggimi:
+            return "guida o README non citano `volta-beta %s`" % s
+    for t in ("⌘T", "⌘W", "⌘N"):
+        if t not in guida:
+            return "la guida non dice che Volta prende %s" % t
+    for d in DOVUTI:
+        if d not in guida:
+            return "la guida non dice più: %s" % d
+    minimo = re.search(r"^ARTURO_MINIMO=(\S+)$", fonti, re.M)
+    if not minimo or any("Arturo, versione %s o successiva" % minimo.group(1) not in t and "Arturo %s o successivo" % minimo.group(1) not in t
+                         for t in testi.values()):
+        return "guida o README non dicono la versione minima di Arturo dell'installatore (%s)" % (minimo.group(1) if minimo else "non letta")
+    mod = (radice / "arturo" / "volta_mod.py").read_text(encoding="utf-8")
+    fascia = re.search(r"^FASCIA_APP = \((\d+), (\d+)\)", mod, re.M)
+    fermo = re.search(r"^FERMO_APP = (\d+) \* 60\b", mod, re.M)
+    if not fascia or not fermo:
+        return "VB06: non leggo FASCIA_APP e FERMO_APP in arturo/volta_mod.py"
+    if "fra le %s e le %s" % fascia.groups() not in guida or "fermo da %s minuti" % fermo.group(1) not in guida:
+        return "la guida non dice il riavvio notturno vero: fra le %s e le %s, fermo da %s minuti" % (fascia.groups() + (fermo.group(1),))
+    return None
+
+
+PROVE = {"VB01": vb01, "VB02": vb02, "VB03": vb03, "VB04": vb04, "VB05": vb05, "VB06": vb06}
 
 # (caso, file, testo giusto, testo rotto): il caso deve uscire rosso sulla copia rotta
 VELENI = [
@@ -552,6 +656,24 @@ VELENI = [
     ('VB05', 'volta/beta/disinstalla.sh', 'rm -f "$HOME/Library/Logs/volta-mod.log"', ':'),
     ('VB05', 'volta/beta/disinstalla.sh', 'rm -f "$HOME/.local/bin/volta-beta"', ':'),
     ('VB05', 'volta/beta/disinstalla.sh', 'if [ -d "$app" ]; then rm -rf "$app"; tolti="$tolti l\'app,"; fi', ':'),
+    ('VB06', 'volta/beta/volta-beta', '    if argv[:1] == ["segnala"]:', '    if argv[:1] == ["segnalazione"]:'),
+    ('VB06', 'volta/beta/volta-beta', '[a for a in argv if a == "--si"]', '[a for a in argv if a == "--certo"]'),
+    ('VB06', 'arturo/keys.json', '"cmd-n": "arturo.compito"', '"cmd-m": "arturo.compito"'),
+    ('VB06', 'arturo/volta_mod.py', 'FASCIA_APP = (2, 6)', 'FASCIA_APP = (1, 5)'),
+    ('VB06', 'volta/beta/installa.sh', 'ARTURO_MINIMO=0.2.20', 'ARTURO_MINIMO=0.2.21'),
+    ('VB06', 'volta/beta/installa.sh', '"xcode-select --install"', '"xcode-select --reset"'),
+    ('VB06', 'volta/beta/README.md', '--pattern installa.sh --output - | sh', '--pattern installa.sh | sh'),
+    ('VB06', 'volta/beta/README.md', '| `volta-beta segnala` | ', '| `volta-beta scrivi` | '),
+    ('VB06', 'volta/beta/GUIDA.md', '~/.config/herdr-app.tolta-<data>', '~/.config/volta.tolta-<data>'),
+    ('VB06', 'volta/beta/GUIDA.md', 'Ogni ora Volta cerca', 'Ogni ora (#6217) Volta cerca'),
+    ('VB06', 'volta/beta/GUIDA.md', 'Volta gira sopra Herdr e', 'Volta gira sopra Herdr, come sul Mac mini, e'),
+    ('VB06', 'volta/beta/GUIDA.md', 'fermo da 30 minuti', 'fermo da 10 minuti'),
+    ('VB06', 'volta/beta/GUIDA.md', '| `volta-beta aggiorna` | ', '| `volta-beta rinnova` | '),
+    ('VB06', 'volta/beta/GUIDA.md', 'non seguirlo. Quell\'avviso', 'non seguirlo — quell\'avviso'),
+    ('VB06', 'volta/beta/GUIDA.md', '"Update Volta"', '"Aggiorna"'),
+    ('VB06', 'volta/beta/GUIDA.md', 'cambia la voce `base` nel file `~/.config/herdr-app/arturo.json`', 'cambia la voce `base` nel file `~/.config/herdr-app/volta.json`'),
+    ('VB06', 'volta/beta/GUIDA.md', 'per esempio ⌘K per', 'per esempio ⌘J per'),
+    ('VB06', 'volta/beta/GUIDA.md', 'Nessun altro comando riaccende il controllo orario.\n', ''),
 ]
 
 

@@ -353,7 +353,15 @@ I tre file stanno in `volta/beta/`. Nel repository dei tester stanno alla radice
 - **Variabili del banco:** `VOLTA_BETA_SORGENTE` (indirizzo git al posto di GitHub), `VOLTA_BETA_SISTEMA`,
   `VOLTA_BETA_NON_APRIRE=1`, più `VOLTA_AGENTE_PROVA` di `volta_mod.py`.
 
-Banco: `python3 volta/test-volta-beta.py` (VB01-VB05, anche con `--avvelena`): casa finta, `gh`, `codesign`,
+- **Guida e README dei tester** (`volta/beta/GUIDA.md`, `volta/beta/README.md`, 21/11/2026): prerequisiti,
+  comando di una riga, permessi di macOS, cartella dei progetti, tasti presi, cosa funziona e cosa no,
+  aggiornamenti, `volta-beta`, disinstallazione. Sono scritti in Italiano Tecnico Semplificato. Il caso VB06
+  li lega agli script: ogni comando, percorso, tasto e frase fra accenti gravi deve stare in `installa.sh`,
+  `disinstalla.sh`, `volta-beta` o `arturo/installa-herdr.sh`; la versione minima di Arturo e la fascia del
+  riavvio notturno sono quelle delle costanti; nessun nome interno. Chi cambia un comando, un tasto o una
+  costante aggiorna anche la guida, altrimenti VB06 esce rosso.
+
+Banco: `python3 volta/test-volta-beta.py` (VB01-VB06, anche con `--avvelena`): casa finta, `gh`, `codesign`,
 `curl` e `open` finti, il repository dei tester in una cartella git locale. Solo sul Mac. Sonda dal vero del
 20/11/2026 sul Mac mini: i prerequisiti passano tutti e l'installatore si ferma sull'accesso a un
 repository che non esiste, senza scrivere niente. La prova intera è quella su utente pulito.
