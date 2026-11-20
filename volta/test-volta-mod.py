@@ -110,6 +110,15 @@ VM51 lo specchio delle release (#6217, 20/11/2026): con app_specchio in arturo.j
 VM52 lo specchio non si fida: sha256 diverso, percorso fuori posto, pacchetto senza Volta.app, versione che
      esce dalla cartella e gh che fallisce danno errore e lasciano lo specchio di prima; senza gh lo dice;
      senza app_specchio è spento, non chiama gh e non lascia traccia nello stato
+VM53 una sorgente https di GitHub si clona con l'accesso di gh (#6217): clone e fetch portano davanti al comando
+     l'aiutante `gh auth git-credential`, col vuoto prima che toglie quelli della macchina (git vero prende la
+     credenziale da gh e non da un aiutante della macchina); senza gh resta il motivo di git più il rimedio;
+     ssh, file e un altro sito girano com'erano
+VM54 `disattiva` toglie il controllo orario e mette "manuale", le altre voci di arturo.json e il mod restano;
+     dopo, controllo e giro del sistema non fanno niente; due volte non rompe; `attiva` riaccende
+VM55 dove sta Arturo: `radice` di arturo.json, la voce `arturo`, ~/.claude/arturo/radice, installPath del
+     plugin, in quest'ordine, e `stato` lo dice; una copia git detta dal file del plugin non si porta avanti,
+     quella di arturo.json sì; trova-progetti.md arriva accanto al mod e si aggiorna
 """
 from __future__ import annotations
 
@@ -124,7 +133,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -2105,11 +2114,263 @@ def vm52(b: Banco):
     return None
 
 
-PROVE = {"VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+# --- VM53-VM55: git https con gh, disattiva, Arturo dal plugin (#6217, step 3) ---
+
+SORGENTE_HTTPS = "https://github.com/tester/volta-beta.git"
+
+# git spia: segna gli argomenti (una riga JSON per chiamata), poi passa a git vero con l'indirizzo https del
+# repository dei tester cambiato in quello del banco. Un indirizzo https senza l'aiutante delle credenziali
+# fallisce come un repository privato senza accesso.
+GIT_SPIA = r"""import json, os, subprocess, sys
+a = sys.argv[1:]
+with open(os.environ["VM_GIT_LOG"], "a", encoding="utf-8") as fh:
+    fh.write(json.dumps(a) + "\n")
+https = os.environ["VM_HTTPS"]
+if https in a and "clone" in a and not any(x.startswith("credential.https://github.com.helper=!") for x in a):
+    sys.stderr.write("fatal: could not read Username for 'https://github.com': terminal prompts disabled\n")
+    sys.exit(128)
+sys.exit(subprocess.run([os.environ["VM_GIT_VERO"]] + [os.environ["VM_VERO"] if x == https else x for x in a]).returncode)
+"""
+
+# gh finto per l'aiutante delle credenziali: segna la chiamata e risponde a `auth git-credential get`.
+GH_CREDENZIALI = r"""import os, sys
+with open(os.environ["VM_GH_LOG"], "a", encoding="utf-8") as fh:
+    fh.write(" ".join(sys.argv[1:]) + "\n")
+if sys.argv[1:] == ["auth", "git-credential", "get"]:
+    print("username=banco")
+    print("password=da-gh")
+"""
+
+PROVA_ACCESSO = r"""
+import importlib.util, json, sys
+spec = importlib.util.spec_from_file_location("vm", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+print(json.dumps({u: m.accesso_gh(u) for u in sys.argv[2:]}))
+"""
+
+
+def chiamate_git(f: Path, comando: str) -> list:
+    """Le chiamate a git segnate dalla spia che portano quel comando."""
+    return [a for a in (json.loads(x) for x in righe(f)) if comando in a]
+
+
+def vm53(b: Banco):
+    (b.t / "git_spia.py").write_text(GIT_SPIA, encoding="utf-8")
+    (b.t / "gh53.py").write_text(GH_CREDENZIALI, encoding="utf-8")
+    gh = [sys.executable, str(b.t / "gh53.py")]
+    log = b.t / "git.log"
+    env = {"VOLTA_GIT": json.dumps([sys.executable, str(b.t / "git_spia.py")]), "VM_GIT_LOG": str(log),
+           "VM_GIT_VERO": shutil.which("git") or "git", "VM_HTTPS": SORGENTE_HTTPS, "VM_VERO": b.url(),
+           "VOLTA_GH": json.dumps(gh), "VM_GH_LOG": str(b.t / "gh.log")}
+    # 1. gli argomenti: solo per un https di GitHub, e solo con gh
+    altri = ["git@github.com:tester/volta-beta.git", b.url(), "https://example.invalid/tester/volta-beta.git",
+             "ssh://git@github.com/tester/volta-beta.git"]
+    r = subprocess.run([sys.executable, "-c", PROVA_ACCESSO, str(b.script), SORGENTE_HTTPS, *altri],
+                       capture_output=True, text=True, env={**b.env, **env}, timeout=60)
+    if r.returncode != 0:
+        return f"accesso_gh non gira: {(r.stderr or r.stdout)[-300:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    accesso = d[SORGENTE_HTTPS]
+    if len(accesso) != 4 or accesso[0] != "-c" or accesso[2] != "-c" or accesso[1] != "credential.https://github.com.helper=":
+        return f"per un https di GitHub git non riceve l'aiutante di gh, col vuoto prima: {accesso}"
+    if not accesso[3].startswith("credential.https://github.com.helper=!") or not accesso[3].endswith(" auth git-credential"):
+        return f"l'aiutante non è `gh auth git-credential`: {accesso[3]}"
+    if any(d[u] for u in altri):
+        return f"un indirizzo che non è https di GitHub riceve l'aiutante: { {u: d[u] for u in altri if d[u]} }"
+    # 2. git vero, con un aiutante della macchina che risponde sbagliato: vince quello di gh
+    if os.name != "nt":
+        globale = b.t / "gitconfig53"
+        globale.write_text('[credential]\n\thelper = "!f() { echo username=vecchio; echo password=della-macchina; }; f"\n', encoding="utf-8")
+        r = subprocess.run(["git", *accesso, "credential", "fill"], input="protocol=https\nhost=github.com\n\n",
+                           capture_output=True, text=True, timeout=60,
+                           env=dict(os.environ, GIT_CONFIG_GLOBAL=str(globale), GIT_CONFIG_NOSYSTEM="1",
+                                    GIT_TERMINAL_PROMPT="0", VM_GH_LOG=str(b.t / "gh.log")))
+        if "password=da-gh" not in r.stdout:
+            return f"git non prende la credenziale da gh: rc {r.returncode}, {(r.stdout + r.stderr)[-300:]}"
+        if "auth git-credential get" not in righe(b.t / "gh.log"):
+            return f"git non ha chiamato `gh auth git-credential get`: {righe(b.t / 'gh.log')}"
+    # 3. il controllo con la sorgente https: clone e fetch portano l'aiutante, davanti al comando
+    c = json.loads((b.app / "arturo.json").read_text(encoding="utf-8"))
+    c["mod_sorgente"] = SORGENTE_HTTPS
+    (b.app / "arturo.json").write_text(json.dumps(c), encoding="utf-8")
+    rc, out = b.lancia("controlla", **env)
+    if rc != 0 or "AGGIORNATO" not in out:
+        return f"sorgente https con gh: rc {rc}, {out[-300:]}"
+    cloni = chiamate_git(log, "clone")
+    if len(cloni) != 1 or cloni[0][:4] != accesso or cloni[0][4] != "clone":
+        return f"il clone https non porta l'aiutante di gh davanti al comando: {cloni}"
+    nuova_versione(b, "due")
+    log.unlink()
+    rc, out = b.lancia("controlla", **env)
+    prese = chiamate_git(log, "fetch")
+    if rc != 0 or "AGGIORNATO" not in out or len(prese) != 1 or prese[0][:4] != accesso or prese[0][4] != "fetch":
+        return f"il fetch https non porta l'aiutante di gh: rc {rc}, {out[-200:]}, {prese}"
+    if chiamate_git(log, "clone"):
+        return "al secondo giro il clone https è stato rifatto"
+    # 4. senza gh: il motivo di git, più il rimedio
+    vuota = b.t / "vuota"
+    vuota.mkdir()
+    (b.t / "casa53").mkdir()
+    shutil.rmtree(b.cache / "mod-git")
+    nuova_versione(b, "tre")
+    rc, out = b.lancia("controlla", **dict(env, VOLTA_GH="", PATH=str(vuota), HOME=str(b.t / "casa53"), USERPROFILE=str(b.t / "casa53")))
+    motivo = b.stato().get("motivo", "")
+    if rc != 1 or "could not read Username" not in motivo or "gh non c'è" not in motivo:
+        return f"https senza gh: rc {rc}, {out[-200:]}, motivo {motivo!r}"
+    # 5. una sorgente che non è https di GitHub gira com'era: nessun argomento in più
+    c["mod_sorgente"] = b.url()
+    (b.app / "arturo.json").write_text(json.dumps(c), encoding="utf-8")
+    log.unlink()
+    rc, out = b.lancia("controlla", **env)
+    if rc != 0 or "AGGIORNATO" not in out:
+        return f"sorgente file dopo quella https: rc {rc}, {out[-200:]}"
+    if any("credential" in x for a in (json.loads(x) for x in righe(log)) for x in a):
+        return "una sorgente file riceve l'aiutante delle credenziali"
+    if not chiamate_git(log, "clone") or chiamate_git(log, "clone")[0][0] != "clone":
+        return f"il clone di una sorgente file non parte col comando: {chiamate_git(log, 'clone')}"
+    return None
+
+
+def vm54(b: Banco):
+    dove = b.t / "agenti"
+    plist = dove / "org.stellakamikaze.volta.mod.plist"
+    ag = {"VOLTA_AGENTE_PROVA": str(dove)}
+    c = json.loads((b.app / "arturo.json").read_text(encoding="utf-8"))
+    c.update(app_specchio="tester/volta-beta", mod_ramo="volta")
+    (b.app / "arturo.json").write_text(json.dumps(c), encoding="utf-8")
+    rc, out = b.lancia("attiva", b.url(), **ag)
+    if rc != 0 or not plist.is_file():
+        return f"attiva non mette il controllo orario: rc {rc}, {out}"
+    b.lancia("controlla", **ag)
+    if not b.mod().is_dir():
+        return "il mod di partenza non è installato"
+    rc, out = b.lancia("disattiva", **ag)
+    dopo = json.loads((b.app / "arturo.json").read_text(encoding="utf-8"))
+    if rc != 0 or "DISATTIVO" not in out or plist.exists():
+        return f"disattiva non toglie il controllo orario: rc {rc}, {out}, plist {plist.exists()}"
+    if dopo != dict(c, mod_sorgente=b.url(), mod_modo="manuale"):
+        return f"disattiva: arturo.json {dopo}, attese le voci di prima più mod_modo manuale"
+    if "attiva " + b.url() not in out:
+        return f"disattiva non dice come riaccendere: {out}"
+    if not (b.mod() / "main.js").is_file():
+        return "disattiva ha tolto il mod installato"
+    # spento davvero: una versione nuova non entra, e il giro del sistema non tocca core, plugin e specchio
+    prima = b.versione()
+    nuova_versione(b, "due")
+    env = dict(programmi_banco(b), **specchio_banco(b), **ag)
+    rc, out = b.lancia("controlla", "--sistema", **env)
+    if rc != 0 or "MANUALE" not in out or b.versione() != prima:
+        return f"dopo disattiva il controllo gira ancora: rc {rc}, {out[-200:]}"
+    if righe(b.t / "hc.log") or righe(b.t / "pl.log") or righe(b.t / "gh.log") or (b.cache / "programmi-stato.json").exists():
+        return f"dopo disattiva il giro del sistema gira: hc {righe(b.t / 'hc.log')}, gh {righe(b.t / 'gh.log')}"
+    if plist.exists():
+        return "un controllo dopo disattiva ha rimesso il controllo orario"
+    # due volte di fila non rompe, e attiva riaccende tutto
+    rc, out = b.lancia("disattiva", **ag)
+    if rc != 0:
+        return f"disattiva due volte: rc {rc}, {out}"
+    rc, out = b.lancia("attiva", b.url(), **ag)
+    dopo = json.loads((b.app / "arturo.json").read_text(encoding="utf-8"))
+    if rc != 0 or not plist.is_file() or "mod_modo" in dopo:
+        return f"attiva dopo disattiva non riaccende: rc {rc}, {out}, {dopo}"
+    rc, out = b.lancia("controlla", **ag)
+    if rc != 0 or "AGGIORNATO" not in out:
+        return f"dopo attiva la versione nuova non entra: rc {rc}, {out[-200:]}"
+    # senza arturo.json: lo scrive e non scoppia
+    (b.app / "arturo.json").unlink()
+    rc, out = b.lancia("disattiva", **ag)
+    if rc != 0 or json.loads((b.app / "arturo.json").read_text(encoding="utf-8")) != {"mod_modo": "manuale"}:
+        return f"disattiva senza arturo.json: rc {rc}, {out}"
+    return None
+
+
+def arturo_di(b: Banco, env: dict) -> dict:
+    return ultimo_json(b.lancia("stato", **env)[1]).get("arturo") or {}
+
+
+def vm55(b: Banco):
+    env, origine, copia = copia_banco(b)
+    casa = Path(env["HOME"])
+    env["USERPROFILE"] = str(casa)
+    plugin = b.t / "plugin" / "0.2.11"
+    c = json.loads((b.app / "arturo.json").read_text(encoding="utf-8"))
+
+    def config(**voci) -> None:
+        (b.app / "arturo.json").write_text(json.dumps({k: v for k, v in dict(c, **voci).items() if v is not None}), encoding="utf-8")
+
+    def file_radice(testo: str | None) -> None:
+        f = casa / ".claude" / "arturo" / "radice"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        if testo is None:
+            f.unlink(missing_ok=True)
+        else:
+            f.write_text(testo, encoding="utf-8")
+
+    # 1. l'ordine: radice di arturo.json, la voce arturo, il file del plugin, installPath
+    file_radice(str(b.t / "dal-file") + "\n")
+    if arturo_di(b, env) != {"radice": str(copia), "fonte": "config"}:
+        return f"con radice in arturo.json: {arturo_di(b, env)}"
+    config(radice=None, arturo=["python3", str(b.t / "dalla-voce" / "bin" / "arturo")])
+    if arturo_di(b, env) != {"radice": str(b.t / "dalla-voce"), "fonte": "config"}:
+        return f"con la voce arturo: {arturo_di(b, env)}"
+    config(radice=None, arturo=["python3", "-c", "un lanciatore che non è bin/arturo"])
+    if arturo_di(b, env) != {"radice": str(b.t / "dal-file"), "fonte": "file"}:
+        return f"senza radice in arturo.json non legge ~/.claude/arturo/radice: {arturo_di(b, env)}"
+    file_radice("~/arturo-in-casa\n")
+    if arturo_di(b, env).get("radice") != str(casa / "arturo-in-casa"):
+        return f"la tilde del file non diventa la casa: {arturo_di(b, env)}"
+    for vuoto in ("", "  \n", None):
+        file_radice(vuoto)
+        if arturo_di(b, env) != {"radice": str(plugin), "fonte": "plugin"}:
+            return f"col file {vuoto!r} non ripiega su installPath del plugin: {arturo_di(b, env)}"
+    (b.t / "installed_plugins.json").write_text('{"plugins": {}}', encoding="utf-8")
+    if arturo_di(b, env) != {"radice": None, "fonte": ""}:
+        return f"senza nessuna fonte: {arturo_di(b, env)}"
+    # 2. una copia git che arturo.json non nomina non si porta avanti: è l'Arturo installato
+    ferma = testa(copia)
+    file_radice(str(copia) + "\n")
+    rc, out = b.lancia("programmi", "--subito", **env)
+    d = esito_copia(out)
+    if testa(copia) != ferma or d.get("esito") != "assente" or "Arturo installato" not in d.get("motivo", ""):
+        return f"la copia detta dal file del plugin si è mossa o non lo dice: {d}"
+    config()
+    rc, out = b.lancia("programmi", "--subito", **env)
+    if testa(copia) != testa(origine) or esito_copia(out).get("esito") != "aggiornato":
+        return f"la copia nominata da arturo.json non va più avanti: {esito_copia(out)}"
+    # 3. trova-progetti.md arriva accanto al mod, e si aggiorna
+    for testo in ("# Trova i progetti\n", "# Trova i progetti, due\n"):
+        (b.repo / "arturo" / "trova-progetti.md").write_text(testo, encoding="utf-8")
+        nuova_versione(b, testo.strip())
+        rc, out = b.lancia("controlla", **env)
+        arrivato = b.app / "trova-progetti.md"
+        if rc != 0 or not arrivato.is_file() or arrivato.read_text(encoding="utf-8") != testo:
+            return f"trova-progetti.md non arriva accanto al mod: rc {rc}, {out[-200:]}"
+    return None
+
+
+PROVE = {"VM55": vm55, "VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ("VM53", '    if not url.lower().startswith(GITHUB_HTTPS):\n        return []', '    if False:\n        return []'),
+    ("VM53", '    return ["-c", "credential.%s.helper=" % GITHUB_HTTPS.rstrip("/"),\n', '    return ["-c", "credential.%s.username=banco" % GITHUB_HTTPS.rstrip("/"),\n'),
+    ("VM53", 'url, str(clone)], timeout=ATTESA_GIT * 2, prima=accesso)', 'url, str(clone)], timeout=ATTESA_GIT * 2)'),
+    ("VM53", 'origin", ramo], cwd=clone, prima=accesso)', 'origin", ramo], cwd=clone)'),
+    ("VM53", 'GIT + (prima or []) + args', 'GIT + args + (prima or [])'),
+    ("VM53", '            motivo += " · " + SENZA_GH', '            pass'),
+    ("VM53", '    gh = argv_di("VOLTA_GH", "gh")\n    if not gh:\n        return []', '    gh = argv_di("VOLTA_GH", "gh") or ["gh"]\n    if not gh:\n        return []'),
+    ("VM54", '    c.update(mod_modo="manuale")', '    pass'),
+    ("VM54", '(agente(False), c.get(', '(agente(True), c.get('),
+    ("VM54", '    if argv[:1] == ["disattiva"]:\n        return cmd_disattiva()\n', ''),
+    ("VM54", '        if not accendi:\n            (Path(prova) / (ETICHETTA + ".plist")).unlink(missing_ok=True)\n            return "prova tolta"\n', ''),
+    ("VM55", '              ("trova-progetti.md", "trova-progetti.md"))', '              )'),
+    ("VM55", '    if radice_di()[1] in ("file", "plugin"):', '    if False:'),
+    ("VM55", 'r = (Path.home() / ".claude" / "arturo" / "radice").read_text(encoding="utf-8").strip()', 'r = ""'),
+    ("VM55", '"radice").read_text(encoding="utf-8").strip()', '"radice").read_text(encoding="utf-8")'),
+    ("VM55", '        r = str(voce_plugin().get("installPath") or "")', '        r = ""'),
+    ("VM55", 'return (Path(os.path.expanduser(r)), fonte) if r else (None, "")', 'return (Path(r), fonte) if r else (None, "")'),
+    ("VM55", '    fonte = "config"\n    if not r:\n        fonte = "file"', '    fonte = "config"\n    if False:\n        fonte = "file"'),
+    ("VM55", "        d[\"arturo\"] = {\"radice\": str(radice) if radice else None, \"fonte\": fonte}", "        pass"),
     ('VM46', 'if not sessioni or "default.sock" in sessioni:', 'if not sessioni:'),
     ('VM46', 'if eta < PROVA_VECCHIA * 3600 or con_claude:', 'if con_claude:'),
     ('VM46', 'if eta < PROVA_VECCHIA * 3600 or con_claude:', 'if eta < PROVA_VECCHIA * 3600:'),
@@ -2217,7 +2478,7 @@ VELENI = [
     ("VM52", '    if not any(nome in (APP_NUOVA + "/Contents/MacOS/Volta", "./" + APP_NUOVA + "/Contents/MacOS/Volta") for nome in nomi):', '    if False:'),
     ("VM52", '    if not isinstance(repo, str) or not repo.strip():', '    if not repo:'),
     ("VM52", '    if d.get("esito") == "spento":\n        stato.pop("specchio", None)\n    else:', '    if False:\n        pass\n    else:'),
-    ("VM52", '    if not gh:\n        return {"esito": "errore", "motivo": "gh non c\'è', '    if False:\n        return {"esito": "errore", "motivo": "gh non c\'è'),
+    ("VM52", '    if not gh:\n        return {"esito": "errore", "motivo": SENZA_GH}', '    if False:\n        return {"esito": "errore", "motivo": SENZA_GH}'),
     ("VM52", 'if not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z.+-]*", versione) or', 'if not versione or'),
     ("VM52", '        if d.get("esito") != "spento":\n            scrivi(programmi_file(), stato)', '        if False:\n            pass'),
     ("VM51", 'if qui_versione == versione and str(qui_voce.get("sha256") or "") == sha and (arrivo / SPECCHIO_PACCO).is_file():', 'if False:'),
