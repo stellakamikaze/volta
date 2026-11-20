@@ -209,3 +209,11 @@ Apple Silicon con Claude Code e il plugin pubblico di Arturo, senza Tailscale.
   sandbox, senza `gh auth setup-git`.
 - **Non provato qui:** un utente macOS nuovo senza nessuna identità "Arturo firma locale" nel portachiavi,
   e i dialoghi dei permessi fra due build su quell'utente. Li copre la prova su ambiente pulito.
+
+### Il canale dell'app (#6217)
+
+`app_releases()` in `src/update.rs` sceglie il canale a ogni controllo, in quest'ordine: la variabile
+`VOLTA_RELEASES_URL`, poi `app_canale` di `arturo.json` nella casa dell'app, poi l'indirizzo scritto nella
+build. Un file assente o rotto, o un valore vuoto, vale come nessun canale. La stessa build serve le
+macchine di Federico e i tester: a un tester `app_canale` indica lo specchio locale (`file://…`). Test:
+`app_channel_env_wins_then_arturo_json_then_build`, `check_from_reads_a_file_channel`.
