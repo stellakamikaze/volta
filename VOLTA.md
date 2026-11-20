@@ -217,3 +217,23 @@ Apple Silicon con Claude Code e il plugin pubblico di Arturo, senza Tailscale.
 build. Un file assente o rotto, o un valore vuoto, vale come nessun canale. La stessa build serve le
 macchine di Federico e i tester: a un tester `app_canale` indica lo specchio locale (`file://…`). Test:
 `app_channel_env_wins_then_arturo_json_then_build`, `check_from_reads_a_file_channel`.
+
+### Lo specchio delle release (#6217)
+
+`specchio()` in `arturo/volta_mod.py` porta l'ultima release del repo dei tester sul Mac del tester. È
+acceso solo se `arturo.json` ha `app_specchio` (il repo, `proprietario/nome`). Lo lancia il giro orario del
+sistema in `programmi()`, prima dell'app, e a mano `python3 volta_mod.py specchio` (esce 1 se c'è un errore).
+
+- Scarica con `gh release download --repo <repo>`: prima `latest.json`, poi il pacchetto e `changelog.md`
+  solo se la versione è nuova. L'accesso è quello di `gh`: nessun token passa dallo script né dall'app.
+- `latest.json` della release porta versione e `sha256` (`targets.macos-aarch64.sha256`), senza indirizzo.
+- Il pacchetto entra solo se passa `pacco_buono`: sha256 uguale, nessun percorso fuori posto, dentro c'è
+  `Volta.app/Contents/MacOS/Volta`. Una release guasta lascia lo specchio di prima.
+- Arrivo: `~/.cache/volta/canale/app/<versione>/`. Per ultimo si scrive `canale/app/latest.json` con
+  l'indirizzo `file://` del pacchetto. Il tester ha `app_canale` = `file://<casa>/.cache/volta/canale`.
+- Mai verso una versione più vecchia. Restano la versione nuova e quella di prima.
+- L'esito sta in `programmi-stato.json` alla voce `specchio` e in `volta_mod.py stato`. Spento non lascia
+  traccia: le macchine col canale in rete non lo vedono.
+
+Banco: VM51 (giro buono) e VM52 (release guaste, `gh` assente, spento) in `volta/test-volta-mod.py`, con
+`gh` finto in `VOLTA_GH`.

@@ -102,6 +102,14 @@ VM50 ogni attesa del mod ha il tetto del giro appeso (#6109): liberaAppese spegn
      accesi da due tetti, e solo quelli; lascia spegne solo la sua; le note ripartono dopo un exec che non
      torna, e quello vecchio tornato tardi non spegne il nuovo; uno Sposta appeso libera la sessione e la coda;
      ogni campo di TETTI_ATTESE parte con l'ora e si spegne con lascia
+VM51 lo specchio delle release (#6217, 20/11/2026): con app_specchio in arturo.json `specchio` porta con gh
+     l'ultima release in <cache>/canale/app/<versione>/ e scrive latest.json con l'indirizzo file://, che si
+     apre e ha lo sha atteso; il secondo giro è "allineato" e non riscarica il pacchetto; una release nuova
+     entra e resta solo quella di prima; una più vecchia non entra; un pacchetto sparito torna; il giro dei
+     programmi lo fa e `stato` lo mostra
+VM52 lo specchio non si fida: sha256 diverso, percorso fuori posto, pacchetto senza Volta.app, versione che
+     esce dalla cartella e gh che fallisce danno errore e lasciano lo specchio di prima; senza gh lo dice;
+     senza app_specchio è spento, non chiama gh e non lascia traccia nello stato
 """
 from __future__ import annotations
 
@@ -116,7 +124,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -1896,7 +1904,208 @@ def vm47(b: Banco):
         return "le Impostazioni non seguono la telemetria spenta di serie: accenderla non scriverebbe niente"
     return None
 
-PROVE = {"VM50": vm50, "VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+# --- VM51-VM52: lo specchio delle release per i tester (#6217) ---
+
+# gh finto: `release download --repo R --dir D --pattern P…` copia in D i file della release finta che
+# corrispondono a un motivo, e segna la chiamata. Con VM_GH_ROTTO risponde come un repo che non si vede.
+GH_FINTO = r"""import fnmatch, os, shutil, sys
+a = sys.argv[1:]
+with open(os.environ["VM_GH_LOG"], "a", encoding="utf-8") as fh:
+    fh.write(" ".join(a) + "\n")
+if os.environ.get("VM_GH_ROTTO"):
+    sys.stderr.write("HTTP 404: Not Found (https://api.github.com/repos/tester/volta-beta/releases/latest)\n")
+    sys.exit(1)
+if a[:2] != ["release", "download"]:
+    sys.exit(2)
+arrivo = a[a.index("--dir") + 1]
+motivi = [a[i + 1] for i, x in enumerate(a) if x == "--pattern"]
+presi = 0
+for nome in os.listdir(os.environ["VM_GH_RELEASE"]):
+    if any(fnmatch.fnmatch(nome, m) for m in motivi):
+        shutil.copy2(os.path.join(os.environ["VM_GH_RELEASE"], nome), os.path.join(arrivo, nome))
+        presi += 1
+if not presi:
+    sys.stderr.write("no assets match the file pattern\n")
+    sys.exit(1)
+"""
+PACCO_BETA = "herdr-app-macos-aarch64.tar.gz"
+
+
+def specchio_banco(b: Banco, repo="tester/volta-beta") -> dict:
+    """gh finto e, se `repo` non è None, la voce app_specchio in arturo.json."""
+    (b.t / "gh.py").write_text(GH_FINTO, encoding="utf-8")
+    (b.t / "release").mkdir(exist_ok=True)
+    if repo is not None:
+        c = json.loads((b.app / "arturo.json").read_text(encoding="utf-8"))
+        c["app_specchio"] = repo
+        (b.app / "arturo.json").write_text(json.dumps(c), encoding="utf-8")
+    return {"VOLTA_GH": json.dumps([sys.executable, str(b.t / "gh.py")]), "VM_GH_LOG": str(b.t / "gh.log"),
+            "VM_GH_RELEASE": str(b.t / "release")}
+
+
+def release_beta(b: Banco, versione: str, dentro: str = "buono", sha_rotto: bool = False) -> str:
+    """La release finta sul repo dei tester: pacchetto, latest.json con versione e sha (senza indirizzo) e
+    changelog.md. `dentro`: buono, fuori (un percorso che esce), senza (niente Volta.app). Torna lo sha vero."""
+    import hashlib
+    import tarfile
+    lavoro = b.t / "pacco-beta"
+    shutil.rmtree(lavoro, ignore_errors=True)
+    exe = lavoro / "Volta.app" / "Contents" / "MacOS" / "Volta"
+    exe.parent.mkdir(parents=True)
+    exe.write_text("#!/bin/sh\necho herdr-app %s\n" % versione, encoding="utf-8")
+    exe.chmod(0o755)
+    rel = b.t / "release"
+    shutil.rmtree(rel, ignore_errors=True)
+    rel.mkdir()
+    with tarfile.open(rel / PACCO_BETA, "w:gz") as t:
+        if dentro == "senza":
+            t.add(str(exe), arcname="Altro.app/Contents/MacOS/Volta")
+        else:
+            t.add(str(lavoro / "Volta.app"), arcname="Volta.app")
+        if dentro == "fuori":
+            t.add(str(exe), arcname="../fuori")
+    sha = hashlib.sha256((rel / PACCO_BETA).read_bytes()).hexdigest()
+    (rel / "latest.json").write_text(json.dumps({"version": versione, "targets": {"macos-aarch64": {
+        "sha256": ("0" * 64) if sha_rotto else sha}}}), encoding="utf-8")
+    (rel / "changelog.md").write_text("## [%s]\n\n- prova\n" % versione, encoding="utf-8")
+    return sha
+
+
+def specchio_locale(b: Banco) -> dict:
+    try:
+        return json.loads((b.cache / "canale" / "app" / "latest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+
+
+def ultimo_json(out: str) -> dict:
+    try:
+        return json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return {}
+
+
+def vm51(b: Banco):
+    import hashlib
+    import urllib.request
+    env = specchio_banco(b)
+    app = b.cache / "canale" / "app"
+    sha = release_beta(b, "0.1.30")
+    rc, out = b.lancia("specchio", **env)
+    d = ultimo_json(out)
+    if rc != 0 or d.get("esito") != "aggiornato" or d.get("versione") != "0.1.30":
+        return f"primo giro dello specchio: rc {rc}, {out[-300:]}"
+    if not all("--repo tester/volta-beta" in x and x.startswith("release download") for x in righe(b.t / "gh.log")):
+        return f"gh chiamato senza il repo di app_specchio: {righe(b.t / 'gh.log')}"
+    voce = specchio_locale(b).get("targets", {}).get("macos-aarch64", {})
+    if specchio_locale(b).get("version") != "0.1.30" or voce.get("sha256") != sha or not str(voce.get("url", "")).startswith("file://"):
+        return f"latest.json dello specchio: {specchio_locale(b)}"
+    with urllib.request.urlopen(voce["url"]) as r:  # noqa: S310 l'app lo apre così, con curl file://
+        if hashlib.sha256(r.read()).hexdigest() != sha:
+            return "l'indirizzo file:// di latest.json non porta al pacchetto con quello sha"
+    if not (app / "0.1.30" / "changelog.md").is_file():
+        return "il changelog della release non è nello specchio (l'app lo legge da <canale>/app/<v>/changelog.md)"
+    if (b.cache / "canale" / "scarico.noindex").exists():
+        return "la cartella di lavoro dello scarico è rimasta"
+    # secondo giro: allineato, e il pacchetto non si riscarica
+    (b.t / "gh.log").unlink()
+    rc, out = b.lancia("specchio", **env)
+    if rc != 0 or ultimo_json(out).get("esito") != "allineato" or any(PACCO_BETA in x for x in righe(b.t / "gh.log")):
+        return f"secondo giro: rc {rc}, {out[-200:]}, gh {righe(b.t / 'gh.log')}"
+    # due release nuove: entra l'ultima, resta quella di prima, la più vecchia si toglie
+    for v in ("0.1.31", "0.1.32"):
+        release_beta(b, v)
+        rc, out = b.lancia("specchio", **env)
+        if ultimo_json(out).get("esito") != "aggiornato" or specchio_locale(b).get("version") != v:
+            return f"la release {v} non è entrata: {out[-200:]}"
+    if sorted(x.name for x in app.iterdir() if x.is_dir()) != ["0.1.31", "0.1.32"]:
+        return f"nello specchio restano {sorted(x.name for x in app.iterdir())}, attese 0.1.31 e 0.1.32"
+    # un pacchetto sparito dallo specchio torna (stessa release, stesso sha: lo dice solo il file che manca)
+    (app / "0.1.32" / PACCO_BETA).unlink()
+    rc, out = b.lancia("specchio", **env)
+    if ultimo_json(out).get("esito") != "aggiornato" or not (app / "0.1.32" / PACCO_BETA).is_file():
+        return f"il pacchetto sparito non è tornato: {out[-200:]}"
+    # una release più vecchia non entra
+    release_beta(b, "0.1.29")
+    rc, out = b.lancia("specchio", **env)
+    if rc != 0 or ultimo_json(out).get("esito") != "allineato" or specchio_locale(b).get("version") != "0.1.32":
+        return f"una release più vecchia è entrata: {out[-200:]}, {specchio_locale(b).get('version')}"
+    # il giro dei programmi fa lo specchio, e stato lo mostra
+    release_beta(b, "0.1.33")
+    env.update(programmi_banco(b))
+    rc, out = b.lancia("programmi", **env)
+    if ultimo_json(out).get("specchio", {}).get("esito") != "aggiornato" or specchio_locale(b).get("version") != "0.1.33":
+        return f"il giro dei programmi non fa lo specchio: {ultimo_json(out).get('specchio')}"
+    stato = ultimo_json(b.lancia("stato", **env)[1])
+    if stato.get("programmi", {}).get("specchio", {}).get("versione") != "0.1.33":
+        return f"stato senza lo specchio: {stato.get('programmi')}"
+    return None
+
+
+def vm52(b: Banco):
+    env = specchio_banco(b, repo=None)
+    canale = b.cache / "canale"
+    # spento: senza la voce, o con una voce che non è un nome
+    for voce in (None, "", "  ", True, 7):
+        c = json.loads((b.app / "arturo.json").read_text(encoding="utf-8"))
+        c.pop("app_specchio", None)
+        if voce is not None:
+            c["app_specchio"] = voce
+        (b.app / "arturo.json").write_text(json.dumps(c), encoding="utf-8")
+        release_beta(b, "0.1.30")
+        rc, out = b.lancia("specchio", **env)
+        if rc != 0 or ultimo_json(out).get("esito") != "spento" or righe(b.t / "gh.log") or canale.exists():
+            return f"app_specchio {voce!r}: rc {rc}, {out[-200:]}, gh {righe(b.t / 'gh.log')}"
+    rc, out = b.lancia("programmi", **dict(env, **programmi_banco(b)))
+    if "specchio" in ultimo_json(out) or righe(b.t / "gh.log"):
+        return f"spento, il giro dei programmi lascia traccia dello specchio: {ultimo_json(out).get('specchio')}"
+    env = specchio_banco(b)
+    # senza gh: lo dice, col rimedio
+    vuota = b.t / "vuota"
+    vuota.mkdir()
+    (b.t / "casa52").mkdir()
+    senza = {k: v for k, v in env.items() if k != "VOLTA_GH"}
+    rc, out = b.lancia("specchio", **dict(senza, VOLTA_GH="", PATH=str(vuota), HOME=str(b.t / "casa52")))
+    if rc != 1 or "gh non c'è" not in ultimo_json(out).get("motivo", ""):
+        return f"senza gh: rc {rc}, {out[-200:]}"
+    # gh che fallisce: errore col suo motivo
+    rc, out = b.lancia("specchio", **dict(env, VM_GH_ROTTO="1"))
+    if rc != 1 or "404" not in ultimo_json(out).get("motivo", ""):
+        return f"gh che risponde 404: rc {rc}, {out[-200:]}"
+    # uno specchio buono, poi le release guaste: resta quello di prima
+    release_beta(b, "0.1.30")
+    rc, out = b.lancia("specchio", **env)
+    if ultimo_json(out).get("esito") != "aggiornato":
+        return f"lo specchio buono di partenza non c'è: {out[-200:]}"
+    prima = specchio_locale(b)
+    guaste = (("sha256 diverso", dict(versione="0.1.31", sha_rotto=True)),
+              ("percorso fuori posto", dict(versione="0.1.31", dentro="fuori")),
+              ("non c'è Volta.app", dict(versione="0.1.31", dentro="senza")))
+    for atteso, come in guaste:
+        release_beta(b, **come)
+        rc, out = b.lancia("specchio", **env)
+        d = ultimo_json(out)
+        if rc != 1 or d.get("esito") != "errore" or atteso not in d.get("motivo", ""):
+            return f"release guasta ({atteso}): rc {rc}, {out[-250:]}"
+        if specchio_locale(b) != prima or (canale / "app" / "0.1.31").exists() or (canale / "scarico.noindex").exists():
+            return f"release guasta ({atteso}): lo specchio è cambiato, {sorted(x.name for x in (canale / 'app').iterdir())}"
+        if (b.cache / "fuori").exists() or (canale / "fuori").exists():
+            return "un percorso fuori posto del pacchetto è stato scritto"
+    # una versione che esce dalla cartella dello specchio
+    release_beta(b, "0.1.31")
+    m = json.loads((b.t / "release" / "latest.json").read_text(encoding="utf-8"))
+    m["version"] = "../../fuori"
+    (b.t / "release" / "latest.json").write_text(json.dumps(m), encoding="utf-8")
+    rc, out = b.lancia("specchio", **env)
+    if rc != 1 or ultimo_json(out).get("esito") != "errore" or (b.cache / "fuori").exists() or specchio_locale(b) != prima:
+        return f"versione ../../fuori: rc {rc}, {out[-200:]}, fuori {(b.cache / 'fuori').exists()}"
+    stato = ultimo_json(b.lancia("stato", **env)[1])
+    if stato.get("programmi", {}).get("specchio", {}).get("esito") != "errore":
+        return f"l'errore dello specchio non sta nello stato: {stato.get('programmi')}"
+    return None
+
+
+PROVE = {"VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -2000,7 +2209,26 @@ VELENI = [
     ("VM30", '    if not FASCIA_APP[0] <= ora < FASCIA_APP[1]:', '    if False:'),
     ("VM30", '    if fermo_da() < FERMO_APP:', '    if False:'),
     ("VM30", '    if not pronta:\n', '    if False:\n'),
-    ("VM31", '        if hashlib.sha256(pacco.read_bytes()).hexdigest() != sha.lower():', '        if False:'),
+    ("VM31", '    if hashlib.sha256(pacco.read_bytes()).hexdigest() != sha.lower():', '    if False:'),
+    ("VM31", '        guasto = pacco_buono(pacco, sha)\n        if guasto:\n            return {"esito": "errore", "motivo": guasto}', '        guasto = ""'),
+    ("VM52", '    if hashlib.sha256(pacco.read_bytes()).hexdigest() != sha.lower():', '    if False:'),
+    ("VM52", '        if guasto:\n            return {"esito": "errore", "verso": versione, "motivo": guasto}', '        if False:\n            pass'),
+    ("VM52", '        if nome.startswith(("/", "..")) or "/../" in nome:', '        if False:'),
+    ("VM52", '    if not any(nome in (APP_NUOVA + "/Contents/MacOS/Volta", "./" + APP_NUOVA + "/Contents/MacOS/Volta") for nome in nomi):', '    if False:'),
+    ("VM52", '    if not isinstance(repo, str) or not repo.strip():', '    if not repo:'),
+    ("VM52", '    if d.get("esito") == "spento":\n        stato.pop("specchio", None)\n    else:', '    if False:\n        pass\n    else:'),
+    ("VM52", '    if not gh:\n        return {"esito": "errore", "motivo": "gh non c\'è', '    if False:\n        return {"esito": "errore", "motivo": "gh non c\'è'),
+    ("VM52", 'if not re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z.+-]*", versione) or', 'if not versione or'),
+    ("VM52", '        if d.get("esito") != "spento":\n            scrivi(programmi_file(), stato)', '        if False:\n            pass'),
+    ("VM51", 'if qui_versione == versione and str(qui_voce.get("sha256") or "") == sha and (arrivo / SPECCHIO_PACCO).is_file():', 'if False:'),
+    ("VM51", 'if qui_versione == versione and str(qui_voce.get("sha256") or "") == sha and (arrivo / SPECCHIO_PACCO).is_file():', 'if qui_versione == versione and str(qui_voce.get("sha256") or "") == sha:'),
+    ("VM51", '        if qui_versione and piu_nuova(qui_versione, versione):', '        if False:'),
+    ("VM51", '            if vecchia.is_dir() and vecchia.name not in (versione, qui_versione):', '            if False:'),
+    ("VM51", '            if vecchia.is_dir() and vecchia.name not in (versione, qui_versione):', '            if vecchia.is_dir() and vecchia.name != versione:'),
+    ("VM51", "        passo_specchio(stato)  # prima dell'app", "        pass  # prima dell'app"),
+    ("VM51", 'if k in ("core", "plugin", "copia", "specchio", "app", "prove")}', 'if k in ("core", "plugin", "copia", "app", "prove")}'),
+    ("VM51", '            os.replace(str(lavoro / "changelog.md"), str(arrivo / "changelog.md"))', '            pass'),
+    ("VM51", '"url": (arrivo / SPECCHIO_PACCO).resolve().as_uri(), "sha256": sha}}})', '"url": str(arrivo / SPECCHIO_PACCO), "sha256": sha}}})'),
     ("VM31", '        if motivo:\n            return {"esito": "errore", "motivo": motivo}', '        if False:\n            return {"esito": "errore", "motivo": motivo}'),
     ("VM31", '    if nuovo.exists():\n', '    if False:\n'),
     ("VM31", '    if not canale:\n', '    if False:\n'),
@@ -2015,7 +2243,7 @@ VELENI = [
     ("VM37", '    rc, out = git(["merge", "--ff-only", "--quiet", "@{upstream}"], cwd=radice, timeout=60)', '    rc, out = 0, ""'),
     ("VM37", '("copia", copia_arturo)):', '):'),
     ("VM37", '"status", "--porcelain", "--untracked-files=no"]', '"status", "--porcelain"]'),
-    ("VM37", 'if k in ("core", "plugin", "copia", "app", "prove")}', 'if k in ("core", "plugin", "app", "prove")}'),
+    ("VM37", 'if k in ("core", "plugin", "copia", "specchio", "app", "prove")}', 'if k in ("core", "plugin", "specchio", "app", "prove")}'),
     ("VM38", '        return "%d file modificati" % len(righe_) if righe_ else ""', '        return ""'),
     ("VM38", '    if suoi:\n', '    if False:\n'),
     ("VM38", '    if rc_r != 0 or rc_u != 0 or not remoto or not unione or remoto == ".":', '    if False:'),
