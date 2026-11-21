@@ -50,7 +50,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   il repository di Arturo è pubblico, e in `arturo/` non va nessun nome della config privata (macchine,
   vault, servizi). Dal 20/11 il workflow igiene di GitHub dava rosso a ogni copia con un nome nuovo.
   Il messaggio del commit della copia là resta da controllare a mano: `tests/igiene.py` dopo il commit.
-- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ196, il banco del mod; dal 14/11/2026 la fonte sta qui e
+- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ197, il banco del mod; dal 14/11/2026 la fonte sta qui e
   `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
   che chiedono file di Arturo), `python3 volta/test-volta-beta.py` (VB, l'installazione dei tester), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
@@ -75,6 +75,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   della sessione (`daRinominare` di `sessioni.js`). Rinomina un segnaposto della nascita ("/inizio x",
   "Richiesta su …") o, dopo un /clear, un nome dato da Volta; un nome scelto dalla persona resta, e un
   titolo rifatto a metà lavoro non cambia la scheda. Banco HZ179.
+  Dal 21/11/2026 (#6339) i nomi dati da Volta sopravvivono alla ricarica del mod: stanno in
+  `~/.cache/volta/nomi-schede.json` (`leggiNomiSchede` e `salvaNomiSchede` di `dati.js`), e l'ultimo nome dato
+  resta fuori dalla finestra degli otto titoli visti. Prima un aggiornamento del mod, o sette titoli rifatti
+  dal modello, lasciava la scheda col nome di prima per sempre. Banco HZ197.
 - ⌘W da annullare (17/11/2026, #5883): la scheda si chiude subito, ma /fine, stop e rm aspettano 10 secondi
   (`ANNULLA_MS` di `sessioni.js`). La voce del congedo di un gesto della persona porta `annulla`, l'ora in cui
   il congedo parte, e `passoCongedo` aspetta fino ad allora; la chiusura automatica non ha l'attesa. Nei 10
