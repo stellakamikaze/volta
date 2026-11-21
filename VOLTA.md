@@ -208,6 +208,18 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   "attesa appesa". `lascia` spegne un'attesa solo se è ancora la sua: una vecchia tornata tardi non spegne
   la nuova. Uno Sposta appeso libera anche la sessione e la sua voce in coda. La barra dei progetti, le
   note della testata e il controllo del mod hanno lo stesso tetto all'ingresso. Banco VM50.
+- Il sonno del Mac non è un'attesa appesa (21/11/2026, #6107). Col coperchio chiuso il MacBook dorme e si
+  sveglia pochi secondi ogni tanto: l'orologio salta, il giro in corso no, e torna da sé al risveglio. Dal
+  19 al 21/11 sul MacBook 18 "giro appeso" su 25 erano sonni (confronto con `pmset -g log`), e a ogni
+  risveglio partiva un secondo giro accanto al primo. `battito` di `volta.js` gira a ogni `aggiorna`: un
+  salto fra due battiti oltre `OGNI` più `SONNO_MS` (`dormito` di `sessioni.js`) è un sonno, va nel registro
+  come "sonno" e in `this.sonni`. Il giro e `liberaAppese` tolgono dall'età i sonni finiti dopo la partenza
+  (`dormitiDa`): i due tetti si contano da svegli. L'ora di partenza non cambia, perché `lascia` la usa per
+  riconoscere la sua attesa. "giro appeso" e "attesa appesa" hanno il livello avviso, e "attesa appesa"
+  dice quale attesa nel campo `errore`: `volta riassunto --livello avviso` li mostra, e da qui un "giro
+  appeso" vuol dire appeso da sveglio. Banco VM60 e VM48, coi veleni sui file JS (`VELENI_JS`).
+  Dal vero: `python3 volta/sonno-dal-vero.py rotto corretto` ferma con SIGSTOP una finestra di prova per 150 s
+  durante un giro; col conto del sonno spento il registro scrive "giro appeso", col mod com'è scrive "sonno".
 - "Non letto" vale "occupato" (19/11/2026, #6110). `TROVA` di `volta_sposta.py` dice "nessuno" solo dopo un
   elenco di `claude agents` letto davvero; se cade, scade o stampa altro risponde `{errore, nonLetto}`. Sposta
   tratta quel turno come in corso: non chiude le schede e non lancia `claude stop`. `riprovaSposta` di
