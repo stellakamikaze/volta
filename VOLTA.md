@@ -22,9 +22,28 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 - Ogni macchina con `mod_sorgente` in `~/.config/herdr-app/arturo.json` lo scarica da sola:
   `arturo/volta_mod.py controlla` gira all'apertura di Volta, ogni ora dal mod e ogni ora da un'attività
   del sistema (LaunchAgent `org.stellakamikaze.volta.mod`, o `VoltaCelesteMod` su Windows). Tiene un clone
-  leggero in `~/.cache/volta/mod-git`, passa `herdr-app check` sulla copia e scambia; il mod di prima resta
+  leggero in `~/.cache/volta/mod-git`, prende il tag firmato `volta-mod-<N>` più alto (vedi "La firma del
+  mod"), passa `herdr-app check` sulla copia e scambia; il mod di prima resta
   in `~/.config/herdr-app/volta-mod/prima`. Si accende con `python3 arturo/volta_mod.py attiva <url>`, si
-  spegne con `volta_mod.py manuale`; `volta_mod.py stato` dice versione ed ultimo esito.
+  spegne con `volta_mod.py manuale`; `volta_mod.py stato` dice versione ed ultimo esito, e alla voce `firma`
+  l'ultimo tag verificato e installato.
+- **La firma del mod (21/11/2026, #6244).** Il mod arriva solo da un tag annotato `volta-mod-<N>` firmato
+  SSH, non più dalla punta del ramo `volta`. `scarica()` di `volta_mod.py` legge i tag del remoto
+  (`ls-remote --tags`), porta il più alto con `fetch --depth 1` e lo verifica con `verifica_tag()` (copiata
+  da `bin/aggiornamenti.py` di Arturo) e con `firme/volta.allowed_signers` della copia già installata. Solo
+  dopo prende i file.
+  - Chi firma: le chiavi `~/.ssh/volta-rilasci` del Mac mini (`volta-fisso` dal 21/11, #6196: il file
+    finisce nel repository pubblico di Arturo) e del MacBook (`volta-macbook`), elencate in `arturo/firme/volta.allowed_signers`. Balthasar non firma.
+  - Esito `compromesso` in `mod-stato.json`, mod invariato, "possibile compromissione" nel piede e in
+    Impostazioni: tag leggero, nome dentro il tag diverso dal ref, chiave fuori elenco, N più basso di quello
+    installato (`mod-tag.json` nella cache), stesso N con un altro oggetto. Si ricontrolla a ogni giro, e il mod
+    riparte da solo quando il tag più alto torna firmato.
+  - Una verifica che non parte (git prima della 2.34, OpenSSH prima della 8.2) è un errore, non una
+    compromissione: il mod resta fermo e si riprova.
+  - Una chiave nuova entra solo dentro un mod firmato da una chiave già in elenco. Persa una chiave, l'altra
+    firma il mod che porta la sostituta; perse tutte e due, il mod si reinstalla a mano.
+  - Primo passaggio: le macchine col `volta_mod.py` di prima prendono la versione che porta la verifica
+    ancora dalla punta del ramo, una volta sola. Da lì vale il tag.
 - Il controllo usa il programma di Volta, non il primo `herdr-app` del PATH (#6233, 20/11/2026): prima
   `~/Applications/Volta.app` sui Mac e `%LOCALAPPDATA%\Programs\volta-celeste\herdr-app.exe` su Windows,
   poi il PATH, poi `~/.local/bin`. Dove c'è anche Herdr, il suo `herdr-app` boccia il mod di Volta e la
@@ -50,7 +69,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 - Pubblicare: salva in `arturo/`, lancia `python3 volta/pubblica-mod.py` (riscrive la copia nel repository
   di Arturo con `ORIGINE`, ci copia il banco e lo lancia con python3.13; esce 0 solo col riassunto del banco
   tutto verde, #6041), poi push qui e commit e push della copia là. Poi
-  `python3 volta/dirama.py` porta il mod su tutte le macchine.
+  `python3 volta/dirama.py`, da un clone di Volta sul Mac mini o sul MacBook: firma sulla punta di
+  `origin/volta` il tag `volta-mod-<N>` (N uno più dell'ultimo del remoto), lo pubblica e porta il mod su
+  tutte le macchine. **Pubblicare il mod vuol dire lanciare `dirama.py`: un push sul ramo da solo non arriva
+  alle macchine.** Se la cartella `arturo/` della punta è già quella dell'ultimo tag, non firma niente. Si
+  ferma (exit 3) se il mod del checkout non è sul ramo `volta` o se la chiave della macchina non è in
+  elenco. Su una macchina senza chiave, o con `--senza-tag`, dirama l'ultimo tag senza firmare.
 - Prima del banco la copia passa `tests/igiene.py` di Arturo, anche con `--senza-banco` (#6196, 21/11/2026):
   il repository di Arturo è pubblico, e in `arturo/` non va nessun nome della config privata (macchine,
   vault, servizi). Dal 20/11 il workflow igiene di GitHub dava rosso a ogni copia con un nome nuovo.
@@ -396,7 +420,9 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
 - Canale: `https://amaltea.tail29c508.ts.net/volta`, solo sulla rete Tailscale
   (`VOLTA_RELEASES_URL` lo cambia al build o a runtime).
 - Firma: identità "Arturo firma locale" del portachiavi (`firma-locale.sh` del ramo `herdr` di Arturo);
-  `VOLTA_FIRMA=adhoc` firma ad hoc.
+  `VOLTA_FIRMA=adhoc` firma ad hoc, solo per le prove. Dal 21/11/2026 (#6244) l'app di rilascio installa solo
+  una build che soddisfa `arturo/firme/volta-app.requisito`, cioè l'impronta del certificato del Mac mini:
+  una build ad hoc o non firmata non entra dal canale, e l'app non la rifirma più.
 - NON lanciare la build di prova non firmata (`target/release/herdr-app`) con Documenti a portata: cwd, mod o
   casa di Herdr sotto `~/Documents`. macOS apre il dialogo dei permessi, e senza risposta ogni accesso a
   Documenti della macchina scade con EINTR, ssh compreso (18/11/2026, due ore). Usa la build firmata, oppure
@@ -552,9 +578,11 @@ I tre file stanno in `volta/beta/`. Nel repository dei tester stanno alla radice
   `congedo: "spento"`, `chi` (il nome utente del Mac, minuscolo), `app_specchio` (il repository) e
   `app_canale` (`file://<casa>/.cache/volta/canale`). Una `base` già scritta resta.
 - **Firma.** `codesign --verify --deep --strict -R=<requisito>`, dove il requisito è l'identificatore
-  `org.stellakamikaze.volta-celeste` più l'impronta del certificato del Mac mini (`cb7b0dbe…`, costante
-  `REQUISITO`). Un'app firmata da un altro certificato non si installa. Se il certificato cambia, cambia
-  anche la costante. Poi `xattr -dr com.apple.quarantine`.
+  `org.stellakamikaze.volta-celeste` più l'impronta del certificato del Mac mini (`cb7b0dbe…`), letto da
+  `arturo/firme/volta-app.requisito` del clone (#6244). Un'app firmata da un altro certificato non si
+  installa. Se il certificato cambia, cambia quel file. Poi `xattr -dr com.apple.quarantine`.
+- **Firme del mod.** Prima del primo controllo `installa.sh` copia `arturo/firme/` accanto a `volta_mod.py`:
+  il mod del tester arriva solo da un tag `volta-mod-<N>` firmato (vedi "La firma del mod").
 - **Un'app già installata resta.** Una seconda corsa non la sostituisce: le versioni nuove le prende l'app.
 - **`~/.local/bin/herdr-app`.** Nasce solo se manca. Se porta a un altro programma (Herdr ufficiale) resta
   com'è: il riavvio notturno non parte e la versione nuova entra alla riapertura.
@@ -593,6 +621,10 @@ giorno alle 6:30: un'ora dopo `volta-sync.sh`. Registro: `~/Library/Logs/volta-b
   `volta-beta`, `GUIDA.md` e `README.md` di `volta/beta/`. Vengono da `git archive <commit>`, mai dal disco.
   Il commit è `origin/volta` dopo un fetch, oppure quello di `--commit`. Ogni altro file di `main` si toglie.
   Un giro senza differenze non salva niente.
+- **Il tag del mod (#6244).** Sul commit di `main` va lo stesso `volta-mod-<N>` della fonte: il tag più alto
+  di `origin` con la stessa cartella `arturo/`, verificato con le firme del commit e firmato di nuovo con
+  `~/.ssh/volta-rilasci`. Se la cartella non ha ancora un tag firmato, lo script si ferma: prima va lanciato
+  `volta/dirama.py`. Senza la chiave si ferma anche lui, perché senza tag i tester non prendono il mod.
 - **La release `v<versione>`** porta la build del canale (`~/volta-canale`): il pacchetto, `latest.json` con
   versione e `sha256` e senza indirizzo, `changelog.md` se non è vuoto, `installa.sh`. Punta al commit di
   `main` appena pubblicato.
