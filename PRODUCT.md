@@ -4,7 +4,9 @@
 
 <!-- Scritto il 12/11/2026 con `impeccable init` senza intervista: le risposte vengono dalla scheda del
 progetto e dal piano di design approvato da Federico (~/.claude/plans/eventual-enchanting-simon.md).
-Le righe marcate (assunzione) aspettano una conferma di Federico. -->
+Le righe marcate (assunzione) aspettano una conferma di Federico.
+Aggiornato il 21/11/2026 dopo il passaggio a Herdr 0.1.16 (#5588): fonti VOLTA.md, Cargo.toml e
+arturo/keys.json. -->
 
 ## Platform
 
@@ -21,8 +23,10 @@ native valgono quelle del Mac: Dock, Finder, ⌘Tab, tasti col ⌘, semafori del
   Mac mini dell'ufficio e un PC Windows dello studio.
 - Il compito tipico: vedere quali sessioni lavorano, quali aspettano lui e quali sono ferme, aprirne
   una con un clic o con la tastiera, chiedere una cosa nuova, lasciare una nota sulla finestra.
-- Le persone che usano Arturo fuori dallo studio (cinque al 12/11/2026) ricevono Volta dal ramo di
-  Arturo. (assunzione) Per loro vale lo stesso compito, con una sola macchina.
+- Le persone che usano Arturo fuori dallo studio (cinque al 12/11/2026) hanno Arturo come plugin. Dal
+  20/11/2026 i tester esterni ricevono Volta dal repo privato `stellakamikaze/volta-beta` (app,
+  installatore, copia di `arturo/`, guida) e non vedono questo repo. Il primo tester ha un Mac Apple
+  Silicon senza Tailscale. (assunzione) Per loro vale lo stesso compito, con una sola macchina.
 
 ## Product Purpose
 
@@ -43,6 +47,10 @@ le aggancia, non le sposta.
 - Le richieste partono da `/inizio <progetto>` e chiudono con `/fine`. Le sessioni ruotano da sole a
   ogni compito chiuso.
 - Note sulla finestra: ⌘⇧N scatta la finestra e lascia a Claude una richiesta su un punto preciso.
+- Orchestratore (⌘⇧J, dal 20/11/2026): tutte le sessioni per stato, in cima quelle che aspettano
+  Federico. ⌘N apre un compito nuovo nel progetto che Volta propone.
+- Progetti (⌘T): "Unisci a…" unisce due progetti doppioni con un'anteprima prima del sì, e "Cerca
+  doppioni" (dal 21/11/2026) propone le coppie da unire.
 - Lingua dell'interfaccia: italiano.
 
 ## Capabilities and Constraints
@@ -54,9 +62,15 @@ le aggancia, non le sposta.
   cornice del riquadro. Altezza di riga (1,15), lampeggio del cursore e barra di scorrimento stanno nel
   Rust di Herdr: il design non li tocca senza una patch della fork.
 - Nei mod un'immagine si legge solo da dentro `~/.config/herdr-app`, fino a 16 MiB.
-- La fork segue i tag di Herdr: ogni patch al Rust aumenta i conflitti di `volta-sync.sh`.
-- Il mod arriva da solo sulle macchine con `volta_mod.py` (ogni ora e all'apertura).
+- La fork segue i tag di Herdr: oggi parte da Herdr 0.1.16, e la versione di Volta è quella del tag.
+  Ogni patch al Rust aumenta i conflitti di `volta-sync.sh`. La telemetria di Herdr è spenta.
+- Il mod arriva da solo sulle macchine con `volta_mod.py` (ogni ora e all'apertura). Dal 21/11/2026
+  l'app e il mod riconoscono la build dall'impronta del certificato di Volta: un pacchetto firmato
+  con un altro certificato non si installa (piano della firma in corso, #6244).
+- L'app scrive i suoi log in `~/Library/Logs/Volta/volta.log`, e `volta diagnosi` prepara un pacchetto
+  senza segreti.
 - Il repository di Arturo è pubblico: niente nomi privati, cifre o immagini dei progetti di Federico.
+  Nel codice di `arturo/` niente nomi di macchina né il nome di Federico: la copia in Arturo li boccia.
 
 ## Brand Commitments
 
