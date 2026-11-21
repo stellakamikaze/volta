@@ -40,6 +40,11 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   sessione vuota (`arturo.volta-nuova`). Elenco, filtro e tastiera stanno in `tessere.js`, il disegno in
   `casa.js`. Un layout senza lo stack `lavoro` col figlio `casa` non ha tessere: lì ⌘T apre subito la
   sessione vuota. Una nota (⌘⇧N) sulle tessere va alla parte "Tessere dei progetti", non al terminale.
+- Il muto (21/11/2026): ⌘⇧M (Ctrl+Alt+M su Windows, `arturo.muto`) o la voce Muto di Impostazioni nel
+  piede spengono e riaccendono i suoni di Herdr quando una sessione aspetta o finisce. Gli avvisi a schermo
+  restano. Lo stato sta in `sounds.enabled` di `~/.config/herdr-app/settings.json` (`conMuto` di
+  `sessioni.js`, `giraMuto` di `comuni.js`), quindi resta dopo un riavvio e lo vede anche Impostazioni
+  dell'app. `herdr-app do arturo.muto-acceso` e `arturo.muto-spento` lo mettono senza tasti.
 - Per provare un mod non ancora pubblicato: `volta_mod.py installa --da <cartella arturo/>`. Resta sei ore,
   poi torna quello del repository.
 - Pubblicare: salva in `arturo/`, lancia `python3 volta/pubblica-mod.py` (riscrive la copia nel repository

@@ -423,7 +423,9 @@ HZ94 le animazioni di Volta (12/11/2026, #5410): sessioni.js e comandi.js con no
      entro 300 ms; i comandi arturo.movimento e arturo.impostazioni. comuni.js: senza movimento il segno
      torna il pallino fermo, la stella gira e il pallino pulsa solo col movimento acceso, anche "Riduci
      movimento" del Mac lo spegne. volta.js: la riga in congedo si dissolve prima del congedo, che parte
-     una volta sola; col movimento spento niente ritardo.
+     una volta sola; col movimento spento niente ritardo. Il muto (21/11/2026): i comandi arturo.muto,
+     conMuto() gira o mette sounds.enabled di settings.json e lascia il resto, comuni.js scrive il file solo
+     se non è cambiato, Impostazioni ha la voce Muto e barra.js esegue il comando.
 HZ95 la scheda mostra chi ci gira (12/11/2026, volta a12c0dd): una scheda nata per agganciare una sessione
      di un'altra macchina (argv ed etichetta) che ora ospita un'interattiva di questa macchina (campo
      terminale della sonda) è dell'interattiva: sessioneDi dà l'interattiva, schedeAgganciate non la conta,
@@ -8469,10 +8471,10 @@ def hz82(repo: Path, casa: Path) -> str | None:
         return f"volta_mod.py: l'elenco dei mod tolti è {d['elenco']}"
     dopo = leggi(app2 / "keys.json")
     attesi2 = dict(miei, **{fonte[i][0]: fonte[i][1] for i in range(3)})
-    # i due tasti del giro fra le sessioni (HZ86), quello della checklist (HZ156) e ⌘Z (HZ159) entrano perché in questo
+    # i due tasti del giro fra le sessioni (HZ86), quello della checklist (HZ156), ⌘Z (HZ159) e il muto (HZ94) entrano perché in questo
     # keys.json sono liberi; un tasto preso dalla persona resta suo
     giro = {k: v for k, v in leggi(vc / ("keys.json" if sys.platform == "darwin" else "keys-ctrl.json")).get("global", {}).items()
-            if (v.startswith("arturo.volta-giro-") or v in ("arturo.volta-chiudi", "arturo.checklist", "arturo.volta-annulla", "arturo.compito")) and k not in miei}
+            if (v.startswith("arturo.volta-giro-") or v in ("arturo.volta-chiudi", "arturo.checklist", "arturo.volta-annulla", "arturo.compito", "arturo.muto")) and k not in miei}
     attesi2.update(giro)
     # i tasti di serie di Herdr che questo keys.json non ha entrano, sotto quelli già presenti (#5369)
     serie = leggi(vc / ("keys-herdr-macos.json" if sys.platform == "darwin" else "keys-herdr.json"))
@@ -9422,6 +9424,16 @@ const out = {
   scala: [0, 1, 2, 3, 4, 9].map(m.ritardo),
   tempi: [m.ENTRA.duration, m.ESCE.duration, m.SCALA_MAX],
   comandi: ["movimento", "movimento-acceso", "movimento-spento", "impostazioni"].map((c) => instrada(c)),
+  comandiMuto: ["muto", "muto-acceso", "muto-spento"].map((c) => instrada(c)),
+  muto: [
+    m.conMuto({}, null),
+    m.conMuto({ telemetry: false, sounds: { enabled: true, done: "a.mp3" } }, null),
+    m.conMuto({ sounds: { enabled: false, blocked: "b.mp3" } }, null),
+    m.conMuto({ sounds: { enabled: false } }, true),
+    m.conMuto({ zoom: 2 }, false),
+    m.conMuto({ sounds: "rotto" }, true),
+  ],
+  inMuto: [m.inMuto({}), m.inMuto(null), m.inMuto({ sounds: { enabled: false } }), m.inMuto({ sounds: { enabled: true } })],
 };
 console.log(JSON.stringify(out));
 """
@@ -9492,6 +9504,38 @@ def hz94(repo: Path, casa: Path) -> str | None:
               {"verbo": "movimento", "arg": False, "lungo": False}, {"verbo": "impostazioni", "arg": None, "lungo": False}]
     if o["comandi"] != attesi:
         return f"instrada() non conosce i comandi del movimento: {o['comandi']}"
+    # il muto (21/11/2026): i comandi, poi conMuto() che gira o mette sounds.enabled e lascia il resto
+    attesi = [{"verbo": "muto", "arg": None, "lungo": False}, {"verbo": "muto", "arg": True, "lungo": False},
+              {"verbo": "muto", "arg": False, "lungo": False}]
+    if o["comandiMuto"] != attesi:
+        return f"instrada() non conosce i comandi del muto: {o['comandiMuto']}"
+    attesi = [{"sounds": {"enabled": False}},
+              {"telemetry": False, "sounds": {"enabled": False, "done": "a.mp3"}},
+              {"sounds": {"enabled": True, "blocked": "b.mp3"}},
+              {"sounds": {"enabled": False}},
+              {"zoom": 2, "sounds": {"enabled": True}},
+              {"sounds": {"enabled": False}}]
+    if o["muto"] != attesi:
+        return f"conMuto() non gira o non mette il muto lasciando il resto di settings.json: {o['muto']}"
+    if o["inMuto"] != [False, False, True, False]:
+        return f"inMuto() sbaglia: senza il campo i suoni sono accesi: {o['inMuto']}"
+    for pezzo in ('await writeTextFile(file, JSON.stringify(dopo, null, 2) + "\\n", prima ?? null);',
+                  'const dopo = conMuto(persona, v);', 'voce("imp-muto")', 'export const muto = () => settings()?.sounds?.enabled === false;'):
+        if pezzo not in cj:
+            return f"comuni.js non ha più: {pezzo}"
+    if 'else if (c === "muto") giraMuto(arg);' not in bj:
+        return "barra.js non esegue il comando arturo.muto"
+    # il tasto del muto: ⌘⇧M e Ctrl+Alt+M, liberi da Herdr, e in TASTI_NUOVI per chi ha già Volta
+    mac, win = leggi(mod.parent.parent / "keys.json")["global"], leggi(mod.parent.parent / "keys-ctrl.json")["global"]
+    if mac.get("cmd-shift-m") != "arturo.muto" or win.get("ctrl-alt-m") != "arturo.muto":
+        return f"⌘⇧M e Ctrl+Alt+M non mettono il muto: {mac.get('cmd-shift-m')}, {win.get('ctrl-alt-m')}"
+    for serie in ("keys-herdr-macos.json", "keys-herdr.json"):
+        if {"cmd-shift-m", "ctrl-alt-m"} & set(leggi(mod.parent.parent / serie).get("global", {})):
+            return f"il tasto del muto è già di Herdr in {serie}"
+    if '"arturo.muto"' not in re.search(r"TASTI_NUOVI = \((.*?)\)\n", (mod.parent.parent / "volta_mod.py").read_text(encoding="utf-8")).group(1):
+        return "arturo.muto non è in TASTI_NUOVI: chi ha già Volta non riceve il tasto"
+    if 'muto: "⌘⇧M"' not in cj or 'muto: "Ctrl+Alt+M"' not in cj:
+        return "tasti() non dice il tasto del muto"
     return None
 
 
@@ -16869,6 +16913,11 @@ VELENI = [
     ('HZ94', 'shared/volta/mods/arturo/barra.js', '      .child(stella)', '      .child(stella.loop("opacity", { from: 0.3, to: 1, period: 1100 }))'),
     ('HZ94', 'shared/volta/mods/arturo/volta.js', 'if (!annulla && !c.uscita && this.esce(s, c, cx)) return;', 'if (!annulla && this.esce(s, c, cx)) return;'),
     ('HZ94', 'shared/volta/mods/arturo/volta.js', '    if (!movimento()) return false;\n    const k = chiave(s);', '    const k = chiave(s);'),
+    ('HZ94', 'shared/volta/mods/arturo/sessioni.js', 'return { ...p, sounds: { ...(oggetto(p.sounds) ?? {}), enabled: !v } };', 'return { sounds: { enabled: !v } };'),
+    ('HZ94', 'shared/volta/mods/arturo/sessioni.js', 'const v = muto === null ? !inMuto(p) : Boolean(muto);', 'const v = muto === null ? inMuto(p) : Boolean(muto);'),
+    ('HZ94', 'shared/volta/mods/arturo/barra.js', '    else if (c === "muto") giraMuto(arg);\n', ''),
+    ('HZ94', 'shared/volta/keys.json', '"cmd-shift-m": "arturo.muto"', '"cmd-m": "arturo.muto"'),
+    ('HZ94', 'shared/volta/volta_mod.py', 'TASTI_NUOVI = ("arturo.muto", ', 'TASTI_NUOVI = ('),
     ('HZ92', 'shared/volta/mods/arturo/sessioni.js', '  if (s.chi !== "claude" || chiede(s.coda)) return "stasi";', '  if (chiede(s.coda)) return "stasi";'),
     ('HZ92', 'shared/volta/mods/arturo/sessioni.js', '  /\\b(scrivimi|scrivi|dimmi|', '  /\\b(xscrivimi|xscrivi|dimmi|'),
     ('HZ92', 'shared/volta/mods/arturo/sessioni.js', '  return CHIEDE.some((re) => re.test(c)) || MOSSA.test(c);', '  return CHIEDE.some((re) => re.test(c));'),

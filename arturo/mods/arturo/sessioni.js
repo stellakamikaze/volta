@@ -2556,3 +2556,15 @@ export function percheNonUnire(perdente, vincitore, noti = NOTI) {
   if (!noti?.[v]) return `Non conosco il progetto ${vincitore}.`;
   return null;
 }
+
+// Il muto di Volta (21/11/2026): i suoni di Herdr quando una sessione ti aspetta o finisce stanno in
+// settings.json, campo sounds.enabled (false = muto), che Herdr rilegge da solo. `persona` è settings.json
+// letto; `muto` true o false lo mette, null lo gira. Il resto del file, e i suoni scelti a mano in
+// sounds.done e sounds.blocked, restano com'erano. Senza il campo i suoni sono accesi.
+const oggetto = (x) => (x && typeof x === "object" && !Array.isArray(x) ? x : null);
+export const inMuto = (persona) => oggetto(oggetto(persona)?.sounds)?.enabled === false;
+export function conMuto(persona, muto = null) {
+  const p = oggetto(persona) ?? {};
+  const v = muto === null ? !inMuto(p) : Boolean(muto);
+  return { ...p, sounds: { ...(oggetto(p.sounds) ?? {}), enabled: !v } };
+}

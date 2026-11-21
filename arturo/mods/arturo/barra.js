@@ -6,7 +6,7 @@ import { theme, run, agents, window, shared, setShared, nextCommand, updates, no
 import { todo, progetti, apri, nuova, nuovaScheda, conversazione, cartelle, progettiMemoria, statiQui, frase, SUGGERIMENTI } from "./dati.js";
 import { STACK, CASA, CODA, senzaTessere, senzaCoda } from "./tessere.js";
 import { terminale } from "./casa.js";
-import { ICONA, pulsante, pulsanteIcona, segnaleImpostazioni, apriFinestra, apriNota, apriElenco, nasceSu, apriSceltaMacchina, tasti, movimento, giraMovimento, apriImpostazioni } from "./comuni.js";
+import { ICONA, pulsante, pulsanteIcona, segnaleImpostazioni, apriFinestra, apriNota, apriElenco, nasceSu, apriSceltaMacchina, tasti, movimento, giraMovimento, giraMuto, apriImpostazioni } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE } from "./misure.js";
 import { APERTE } from "./nota.js";
 import { apriGuida } from "./guida.js";
@@ -122,6 +122,7 @@ export class Barra {
     else if (c === "versione") { const m = shared("arturo.mod"); notify({ title: rigaMod(m)?.testo ?? "Il mod non ha una versione", body: m?.motivo ?? `Ultimo controllo: ${m?.esito ?? "mai"}.`, level: "info" }); }
     else if (c === "gruppi") setShared("arturo.volta.gruppi", arg);
     else if (c === "movimento") giraMovimento(arg);
+    else if (c === "muto") giraMuto(arg);
     else if (c === "impostazioni") apriImpostazioni();
     // ⌘T: le tessere al posto del terminale; il segno dice alla parte Casa di ripartire dal campo vuoto.
     // Un layout senza tessere (fatto a mano, di Herdr) apre la sessione nuova, la prima tessera (#5456).
@@ -286,7 +287,7 @@ export class Piede {
       .child(pulsanteIcona("note", "pin", `Note · ${tasti().nota} nuova · ${tasti().elenco} elenco`, () => apriElenco(), { misura: "piccolo", numero: note })))
       .child(pulsanteIcona("guida", "mods/arturo/guida.svg", "Guida", () => apriGuida(), { misura: "piccolo" }))
       .child(div().flex_1())
-      // Un clic apre il menu col movimento, le impostazioni dell'app (⌘, le apre dirette) e la versione del mod.
+      // Un clic apre il menu col movimento, il muto, le impostazioni dell'app (⌘, le apre dirette) e la versione del mod.
       .child(pulsanteIcona("impostazioni", "settings", `Impostazioni · ${rigaMod(shared("arturo.mod"))?.testo ?? tasti().impostazioni}`, () => apriImpostazioni(),
         { misura: "piccolo", segnale: segnaleImpostazioni(Boolean(updates().app.ready)) }));
   }
