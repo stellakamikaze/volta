@@ -4,7 +4,8 @@
 La finestra di prova la chiama al posto di volta_sonda.py (chiave `volta` di arturo.json), con gli stessi
 argomenti:
 
-  volta …    l'elenco delle sessioni: passa alla sonda vera del mod di prova, che legge soltanto;
+  volta …    l'elenco delle sessioni: passa alla sonda vera del mod di prova, che legge soltanto; all'elenco
+             si aggiungono le sessioni nate per finta, così la colonna mostra il loro progetto;
   nasci …    non fa nascere niente: scrive una riga in nascite.jsonl e risponde come la sonda vera
              ({"id", "sessionId", "attach", "macchina", "progetto", "cartella"});
   il resto   (apri, azione, congeda, sposta, rinomina, fork, duplica, servizio, …) agisce su sessioni vere:
@@ -47,8 +48,70 @@ def nasci(argv: list, finti: dict) -> dict:
     corto = "pv" + uuid.uuid4().hex[:6]
     nata = {"id": corto, "sessionId": str(uuid.uuid4()), "macchina": testa[0] or "qui", "progetto": progetto, "cartella": None,
             "attach": ["/bin/sh", "-c", "echo 'sessione finta %s'; exec sleep %d" % (corto, SCHEDA_FINTA)]}
-    annota(Path(finti["nascite"]), {"id": corto, "macchina": nata["macchina"], "progetto": progetto, "prompt": prompt})
+    annota(Path(finti["nascite"]), {"id": corto, "sessionId": nata["sessionId"], "macchina": nata["macchina"], "progetto": progetto, "prompt": prompt})
     return nata
+
+
+def nate(finti: dict) -> list:
+    try:
+        return [json.loads(r) for r in Path(finti["nascite"]).read_text(encoding="utf-8").splitlines() if r.strip()]
+    except (OSError, ValueError):
+        return []
+
+
+def con_le_finte(elenco: dict, finti: dict) -> dict:
+    """L'elenco della sonda vera più le sessioni nate per finta: così la colonna della finestra di prova mostra
+    il loro progetto, e il tasto destro sull'intestazione si può provare. Le sessioni finte hanno la forma di
+    quelle vere (documento di volta_sonda.py) e non hanno un terminale."""
+    if not isinstance(elenco, dict) or not isinstance(elenco.get("sessioni"), list):
+        return elenco
+    questa = next((m.get("macchina") for m in elenco.get("macchine") or [] if isinstance(m, dict) and m.get("questa")), None) or "qui"
+    gia = {s.get("id") for s in elenco["sessioni"] if isinstance(s, dict)}
+    for n in nate(finti):
+        if n.get("id") in gia:
+            continue
+        # l'ora della nascita, non quella di adesso: l'elenco non cambia da un giro all'altro
+        try:
+            nata = time.mktime(time.strptime(str(n.get("quando")), "%Y-%m-%d %H:%M:%S"))
+        except ValueError:
+            nata = time.time()
+        adesso = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(nata))
+        # `ultimo` un giorno avanti: la colonna mette in cima il progetto toccato per ultimo, e la prova non sa
+        # scorrere. Così il progetto finto sta sopra quelli delle sessioni vere della macchina.
+        in_cima = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(nata + 86400))
+        elenco["sessioni"].append({
+            "macchina": questa, "host": "qui", "questa": True, "sessionId": n.get("sessionId") or n.get("id"), "id": n.get("id"),
+            "nome": None, "progetto": n.get("progetto"), "titolo": str(n.get("prompt") or "sessione finta")[:60], "sintesi": None,
+            "stato": "lavora", "aspetta": None, "tipo": "background",
+            "attach": ["/bin/sh", "-c", "echo 'sessione finta %s'; exec sleep %d" % (n.get("id"), SCHEDA_FINTA)],
+            "terminale": None, "cartella": None, "ultimo": in_cima, "cartellaViva": None, "risposta": None, "azione": None,
+            "interazione": adesso, "coda": None, "chi": "azione", "fineFatta": False, "persona": adesso, "errore": None,
+            "riuscita": adesso, "ripresa": [], "congedo": False, "daPortare": None, "daIniziare": None, "carta": None,
+            "ripartenza": None, "giudizi": None, "chiusa": False, "dorme": False})
+    return elenco
+
+
+def elenco(argv: list, vera: str, finti: dict) -> int:
+    """`volta`: la sonda vera legge, poi all'elenco si aggiungono le sessioni finte. Con --scrivi FILE l'elenco sta
+    nel file, altrimenti sull'uscita. Un elenco che non si legge passa com'è."""
+    r = subprocess.run([sys.executable, vera, *argv], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    sys.stderr.write(r.stderr)
+    file = Path(argv[argv.index("--scrivi") + 1]) if "--scrivi" in argv[:-1] else None
+    if r.returncode != 0 or not nate(finti):
+        sys.stdout.write(r.stdout)
+        return r.returncode
+    try:
+        if file:
+            dati = con_le_finte(json.loads(file.read_text(encoding="utf-8")), finti)
+            tmp = file.with_name(file.name + ".finta")
+            tmp.write_text(json.dumps(dati, ensure_ascii=False), encoding="utf-8")
+            os.replace(tmp, file)
+            sys.stdout.write(r.stdout)
+        else:
+            print(json.dumps(con_le_finte(json.loads(r.stdout), finti), ensure_ascii=False))
+    except (OSError, ValueError):
+        sys.stdout.write(r.stdout)
+    return 0
 
 
 def main(argv: list) -> int:
@@ -63,7 +126,7 @@ def main(argv: list) -> int:
     verbo = resto[0] if resto else ""
     if verbo == "volta":
         annota(registro, {"verbo": verbo, "argv": resto[1:], "esito": "passata alla sonda vera"})
-        return subprocess.call([sys.executable, vera, *argv], stdin=subprocess.DEVNULL)
+        return elenco(argv, vera, finti)
     if verbo == "nasci":
         esito = nasci(resto[1:], finti)
         annota(registro, {"verbo": verbo, "argv": resto[1:], "esito": "errore" if "errore" in esito else "finta"})

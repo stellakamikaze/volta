@@ -11,6 +11,9 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      prova click --id X, do app.quit, shot f.png
   python3 volta/prova-dal-vero.py chiudi                             chiude finestra e core, toglie la corsa
   python3 volta/prova-dal-vero.py fumo [--app build|installata]      tutto il giro una volta, esce 0 se regge
+  python3 volta/prova-dal-vero.py tutto [--app build|installata]     i tre scenari: S1 un compito da ⌘N, S2 Cerca
+                                                                     doppioni col mouse, S3 Unisci a… dal tasto
+                                                                     destro; uno scatto per passo, esce 0 se verdi
   python3 volta/prova-dal-vero.py finta                              le quattro prove della casa finta, senza finestra
   python3 volta/prova-dal-vero.py resti                              processi e cartelle di prova rimasti
 
@@ -39,6 +42,7 @@ Solo libreria standard, Python 3.9+, solo macOS.
 """
 from __future__ import annotations
 
+import datetime
 import hashlib
 import json
 import os
@@ -78,6 +82,8 @@ NON_COPIARE = ("herdr-app.sock", "__pycache__", "*.prima*", "view.json", "shared
 FINTI = ("arturo-finto.py", "sonda-finta.py")
 ARTURO_COPIA = ("bin", "hooks")
 PERDENTE, VINCITORE = "fenice-vecchia", "fenice"
+REPO_FINTO = "prova/fenice"
+COPPIA = "|".join(sorted((PERDENTE, VINCITORE)))   # chiaveCoppia di doppioni.js
 HANDOFF = ("# Session Handoff - {data}\n## Progetto\n- Nome: {nome} / Branch: nessuno / Status: in progress\n"
            "- Filone: {nome}/stampa\n\n## Ripartenza\n**Prossimo passo:** {passo}\n")
 ATTESA_FINESTRA = 40   # secondi perché la finestra risponda
@@ -332,11 +338,12 @@ def casa_finta(c: dict) -> None:
         .format(p=PERDENTE, v=VINCITORE), encoding="utf-8")
     schede = cl / "data" / "memory" / "progetti"
     schede.mkdir(parents=True)
+    # Lo stesso repository nelle due schede: è il segno per cui Cerca doppioni propone la coppia (doppioni.js).
     (schede / ("progetto-%s.md" % PERDENTE)).write_text(
         "---\nname: progetto-%s\ndescription: la rivista, vecchia\nalias: [rivista]\ncartella: ~/Documents/ClaudeCode/fenice-codice\n"
-        "status: active\n---\nLa tipografia è a Torino.\n" % PERDENTE, encoding="utf-8")
+        "repo: %s\nstatus: active\n---\nLa tipografia è a Torino.\n" % (PERDENTE, REPO_FINTO), encoding="utf-8")
     (schede / ("progetto-%s.md" % VINCITORE)).write_text(
-        "---\nname: progetto-%s\ndescription: la rivista\nstatus: active\n---\nCorpo del vincitore.\n" % VINCITORE, encoding="utf-8")
+        "---\nname: progetto-%s\ndescription: la rivista\nrepo: %s\nstatus: active\n---\nCorpo del vincitore.\n" % (VINCITORE, REPO_FINTO), encoding="utf-8")
     (schede / "persona-tipografo.md").write_text(
         "---\nname: persona-tipografo\n---\nStampa [[progetto-%s]] e [[progetto-altro]].\n" % PERDENTE, encoding="utf-8")
     sessioni = cl / "cache" / "scheda"
@@ -372,8 +379,11 @@ def casa_di_prova(c: dict) -> None:
                   volta=str(Path(c["finti"]) / FINTI[1]), base=str(base), lead=False, congedo="spento", ripresa="spenta",
                   mod_modo="manuale", compito_modello="spento")
     scrivi_json(casa / "arturo.json", arturo)
-    # Senza i due benvenuti: sono finestre a parte, e un tasto finirebbe lì.
-    scrivi_json(casa / "shared.json", {"layout": "arturo", "frame.welcomed": "skipped", "arturo.guida": "vista"})
+    # Senza i due benvenuti: sono finestre a parte, e un tasto finirebbe lì. Senza la revisione della settimana,
+    # che si apre da sola alla prima lettura di ogni settimana (settimana() di barra.js) e coprirebbe la finestra.
+    anno, settimana, _giorno = datetime.date.today().isocalendar()
+    scrivi_json(casa / "shared.json", {"layout": "arturo", "frame.welcomed": "skipped", "arturo.guida": "vista",
+                                       "arturo.settimana": "%d-W%02d" % (anno, settimana)})
 
 
 def bundle_di_prova(bundle: Path, lavoro: Path, app: str) -> None:
@@ -744,6 +754,330 @@ def senza_finestra() -> dict:
     return fatto
 
 
+# I dialoghi che possono coprire la finestra: la radice di ognuno (l'id del suo `div` più esterno).
+DIALOGHI = ("settimana-elenco", "compito", "doppioni", "unisci", "menu-progetto", "menu-sessione", "azioni", "nuovo")
+ATTESA_PASSO = 20      # secondi perché l'effetto di un gesto si veda
+ATTESA_REGISTRO = 60   # secondi perché la finestra scriva i suoi eventi nel registro
+
+
+class Banco:
+    """I gesti di uno scenario sulla finestra di prova aperta, e gli scatti: uno per passo, numerati."""
+
+    def __init__(self, c: dict, esiti: Path):
+        self.c, self.esiti, self.scenario, self.n, self.scatti = c, esiti, "", 0, []
+
+    def prova(self, *argomenti: str) -> dict:
+        rc, out = comando(self.c, ["prova", *argomenti])
+        d = risposta(out)
+        if rc != 0 or not d or d.get("error"):
+            raise Errore("%s: `prova %s` risponde %s" % (self.scenario, " ".join(argomenti), (d.get("error") if d else out[-200:]) or "codice %s" % rc))
+        return d
+
+    def tasto(self, *tasti: str) -> None:
+        d = self.prova("key", *tasti)
+        if d.get("keys") != list(tasti):
+            raise Errore("%s: i tasti %s non sono arrivati: %s" % (self.scenario, " ".join(tasti), d))
+
+    def scrivi(self, testo: str) -> None:
+        d = self.prova("type", testo)
+        if d.get("typed") != len(testo):
+            raise Errore("%s: di \"%s\" sono entrati %s caratteri su %s" % (self.scenario, testo, d.get("typed"), len(testo)))
+
+    def clic(self, ident: str, destro: bool = False) -> None:
+        self.prova("click", "--id", ident, *(["--right"] if destro else []))
+
+    def ids(self, prefisso: str = "") -> list:
+        return [e["id"] for e in self.prova("elements", *(["--prefix", prefisso] if prefisso else [])).get("elements") or []]
+
+    def visibile(self, ident: str) -> bool:
+        return bool(self.prova("elements", "--id", ident).get("elements"))
+
+    def aspetta(self, vero, cosa: str, tetto: float = ATTESA_PASSO):
+        """Aspetta che `vero()` dia un valore vero e lo restituisce; oltre il tetto è un errore che dice `cosa`."""
+        fine = time.time() + tetto
+        while True:
+            valore = vero()
+            if valore:
+                return valore
+            if time.time() >= fine:
+                self.scatto("rosso")
+                raise Errore("%s: dopo %s s non vedo %s" % (self.scenario, tetto, cosa))
+            time.sleep(0.3)
+
+    def c_e(self, *ident: str, tetto: float = ATTESA_PASSO) -> None:
+        self.aspetta(lambda: all(self.visibile(i) for i in ident), "a schermo: %s" % ", ".join(ident), tetto)
+
+    def non_c_e(self, *ident: str, tetto: float = ATTESA_PASSO) -> None:
+        self.aspetta(lambda: not any(self.visibile(i) for i in ident), "sparire: %s" % ", ".join(ident), tetto)
+
+    def scatto(self, nome: str) -> None:
+        self.n += 1
+        file = self.esiti / ("%s-%02d-%s.png" % (self.scenario or "prova", self.n, nome))
+        rc, out = comando(self.c, ["shot", file])
+        if rc != 0 or not file.is_file() or file.stat().st_size < 1000:
+            raise Errore("%s: lo scatto %s non c'è: %s" % (self.scenario, file.name, out[-200:]))
+        self.scatti.append(file.name)
+
+    def sgombra(self) -> None:
+        """Chiude i dialoghi rimasti aperti: uno scenario parte dalla finestra libera."""
+        for _ in range(6):
+            aperti = [d for d in DIALOGHI if self.visibile(d)]
+            if not aperti:
+                return
+            self.tasto("escape")
+            time.sleep(0.4)
+        raise Errore("%s: non riesco a chiudere %s" % (self.scenario, ", ".join(aperti)))
+
+    # Cosa ha lasciato la finestra fuori da sé.
+    def nascite(self) -> list:
+        return righe(self.c["nascite"])
+
+    def arturo(self, *inizio: str) -> list:
+        """Gli argomenti delle chiamate ad Arturo che cominciano con `inizio`."""
+        return [r["argv"] for r in righe(self.c["arturo_log"]) if r.get("argv", [])[:len(inizio)] == list(inizio)]
+
+    def registro(self, evento: str) -> list:
+        trovati = []
+        for f in sorted((Path(self.c["casa"]) / "cache" / "volta-registro").glob("eventi-*.jsonl")):
+            trovati += [r for r in righe(f) if r.get("evento") == evento and r.get("fonte") == "finestra"]
+        return trovati
+
+    def scarti(self) -> int:
+        """Il conto dei gesti sulla coppia in doppioni-scartati.json: dispari = scartata, pari = rimessa."""
+        try:
+            voce = json.loads((Path(self.c["casa"]) / "doppioni-scartati.json").read_text()).get(COPPIA)
+        except (OSError, ValueError):
+            return 0
+        return voce.get("n", 0) if isinstance(voce, dict) else int(bool(voce))
+
+    def handoff(self, progetto: str) -> int:
+        return len(list((Path(self.c["home"]) / ".claude" / "data" / "handoffs" / progetto).glob("HANDOFF_*.md")))
+
+
+def compito_nuovo(b: Banco, testo: str, riga: str) -> None:
+    """⌘N, il testo, e la riga del progetto proposto a schermo."""
+    b.tasto("cmd-n")
+    b.c_e("compito")
+    b.scrivi(testo)
+    b.c_e(riga)
+
+
+def nata(b: Banco, quante: int, progetto: str, testo: str) -> dict:
+    """Aspetta la nascita numero `quante` e controlla progetto e compito."""
+    b.aspetta(lambda: len(b.nascite()) >= quante, "la nascita numero %s in nascite.jsonl" % quante)
+    b.non_c_e("compito")
+    tutte = b.nascite()
+    ultima = tutte[-1]
+    if len(tutte) != quante or ultima.get("progetto") != progetto or testo not in str(ultima.get("prompt")):
+        raise Errore("%s: attesa la nascita %s in %s con \"%s\", trovate %s: %s" % (b.scenario, quante, progetto, testo, len(tutte), ultima))
+    return ultima
+
+
+def scenario_compito(b: Banco) -> None:
+    """S1, ⌘N con la tastiera (#6197): Esc non fa nascere niente, Invio fa nascere nel progetto proposto, le
+    frecce cambiano progetto, ⌘Invio fa nascere e apre la scheda. Ogni nascita lascia un evento nel registro."""
+    prima = len(b.nascite())
+    b.tasto("cmd-n")
+    b.c_e("compito")
+    b.scatto("dialogo-vuoto")
+    b.scrivi("%s: questo non parte" % VINCITORE)
+    b.c_e("compito-r-progetto-%s" % VINCITORE)
+    b.tasto("escape")
+    b.non_c_e("compito")
+    time.sleep(2)
+    if len(b.nascite()) != prima:
+        raise Errore("S1: Esc ha fatto nascere una sessione")
+    b.scatto("esc-chiude")
+
+    compito_nuovo(b, "%s: scrivi il sommario è-ok" % VINCITORE, "compito-r-progetto-%s" % VINCITORE)
+    b.scatto("compito-scritto")
+    b.tasto("enter")
+    nata(b, prima + 1, VINCITORE, "scrivi il sommario è-ok")
+    b.scatto("invio-parte")
+
+    compito_nuovo(b, "%s: impagina il numero" % VINCITORE, "compito-r-progetto-%s" % PERDENTE)
+    b.tasto("down", "down", "up")   # dalla proposta alla seconda riga
+    b.scatto("frecce")
+    b.tasto("enter")
+    nata(b, prima + 2, PERDENTE, "impagina il numero")
+
+    schede = len([i for i in b.ids("scheda-") if i.startswith("scheda-t")])
+    compito_nuovo(b, "%s: apri la scheda" % VINCITORE, "compito-r-progetto-%s" % VINCITORE)
+    b.tasto("cmd-enter")
+    nata(b, prima + 3, VINCITORE, "apri la scheda")
+    b.aspetta(lambda: len([i for i in b.ids("scheda-") if i.startswith("scheda-t")]) == schede + 1, "la scheda aperta da ⌘Invio")
+    b.scatto("cmd-invio-apre")
+
+    ids = {n["id"] for n in b.nascite()[prima:]}
+    b.aspetta(lambda: ids <= {e.get("sid") for e in b.registro("nascita") if e.get("esito") == "ok"},
+              "i tre eventi `nascita` nel registro della finestra", ATTESA_REGISTRO)
+
+
+def scenario_doppioni(b: Banco) -> None:
+    """S2, Cerca doppioni col mouse (#6267): scarta la coppia, la rivede fra le scartate, la rimette, la gira e
+    apre l'anteprima dell'unione. Niente viene unito."""
+    argv_prova = lambda p, v: ["progetti", "unisci", p, v, "--prova", "--json"]
+    b.tasto("cmd-t")
+    b.c_e("casa-doppioni", "casa-%s" % PERDENTE, "casa-%s" % VINCITORE)
+    b.scatto("progetti")
+    b.clic("casa-doppioni")
+    b.c_e("doppioni", "dp-%s" % COPPIA)
+    b.scatto("coppia-proposta")
+
+    conto = b.scarti()
+    b.clic("dp-scarta-%s" % COPPIA)
+    b.aspetta(lambda: b.scarti() == conto + 1, "lo scarto in doppioni-scartati.json")
+    b.non_c_e("dp-%s" % COPPIA)
+    b.c_e("dp-rivedi")
+    b.scatto("scartata")
+
+    b.clic("dp-rivedi")
+    b.c_e("dp-via-%s" % COPPIA)
+    b.scatto("scartate")
+    time.sleep(0.8)   # SCARTO_PAUSA_MS di doppioniui.js: dopo uno scarto il pulsante resta sordo mezzo secondo
+    b.clic("dp-riprendi-%s" % COPPIA)
+    b.aspetta(lambda: b.scarti() == conto + 2, "la coppia rimessa in doppioni-scartati.json")
+    b.c_e("dp-%s" % COPPIA)
+    b.scatto("rimessa")
+
+    # Volta propone che resti fenice-vecchia, che ha l'handoff più recente: "Al contrario" fa restare fenice.
+    prima = len(b.arturo("progetti", "unisci"))
+    b.clic("dp-gira-%s" % COPPIA)
+    time.sleep(0.4)
+    b.scatto("al-contrario")
+    b.clic("dp-guarda-%s" % COPPIA)
+    b.c_e("unisci")
+    b.non_c_e("doppioni")
+    b.aspetta(lambda: len(b.arturo("progetti", "unisci")) > prima, "la chiamata dell'anteprima nel registro di Arturo")
+    b.c_e("un-vai", "un-r-0")
+    chiamate = b.arturo("progetti", "unisci")[prima:]
+    if chiamate != [argv_prova(PERDENTE, VINCITORE)]:
+        raise Errore("S2: dopo Al contrario l'anteprima doveva essere %s in %s, Arturo ha ricevuto %s" % (PERDENTE, VINCITORE, chiamate))
+    b.scatto("anteprima")
+    b.tasto("escape")
+    b.non_c_e("unisci")
+    if b.handoff(PERDENTE) != 2 or b.handoff(VINCITORE) != 1:
+        raise Errore("S2: Cerca doppioni ha spostato degli handoff senza il clic su Unisci")
+
+
+def scenario_unisci(b: Banco) -> None:
+    """S3, Unisci a… dal tasto destro (#6214): dal progetto nella colonna il menu apre il dialogo; dalla tessera
+    di ⌘T si sceglie il progetto che resta, si guarda l'anteprima e il clic su Unisci unisce nella HOME finta."""
+    unioni = lambda: [a for a in b.arturo("progetti", "unisci") if "--prova" not in a]
+    if unioni():
+        raise Errore("S3: un'unione è già partita prima dello scenario")
+    # La colonna: il progetto c'è perché S1 ci ha fatto nascere una sessione finta.
+    b.c_e("vgh-%s" % VINCITORE, tetto=45)
+    b.clic("vgh-%s" % VINCITORE, destro=True)
+    b.c_e("menu-progetto", "mp-apri", "mp-contesto", "mp-unisci")
+    b.scatto("menu-colonna")
+    b.clic("mp-unisci")
+    b.c_e("unisci", "un-%s" % PERDENTE)
+    b.non_c_e("menu-progetto")
+    b.scatto("unisci-dalla-colonna")
+    b.tasto("escape")
+    b.non_c_e("unisci")
+
+    # La tessera di ⌘T: il menu non ha "Apri il progetto", perché il clic apre già.
+    b.tasto("cmd-t")
+    b.c_e("casa-%s" % PERDENTE)
+    b.clic("casa-%s" % PERDENTE, destro=True)
+    b.c_e("menu-progetto", "mp-contesto", "mp-unisci")
+    if b.visibile("mp-apri"):
+        raise Errore("S3: il menu della tessera mostra anche Apri il progetto")
+    b.scatto("menu-tessera")
+    b.clic("mp-unisci")
+    b.c_e("unisci", "un-%s" % VINCITORE)
+    b.scatto("scegli")
+    # Il campo del dialogo prende il fuoco entro 300 ms dall'apertura (init di unisci.js): prima, il testo
+    # finirebbe nel campo di ricerca delle tessere. Un nome che non esiste svuota l'elenco: il testo è entrato lì.
+    time.sleep(0.6)
+    b.scrivi("zzz")
+    b.non_c_e("un-%s" % VINCITORE)
+    b.tasto("backspace", "backspace", "backspace")
+    b.scrivi(VINCITORE[:3])
+    b.c_e("un-%s" % VINCITORE)
+    b.scatto("filtro")
+    prove = len(b.arturo("progetti", "unisci"))
+    b.clic("un-%s" % VINCITORE)
+    b.aspetta(lambda: len(b.arturo("progetti", "unisci")) > prove, "la chiamata dell'anteprima nel registro di Arturo")
+    b.c_e("un-vai", "un-r-0")
+    if b.arturo("progetti", "unisci")[prove:] != [["progetti", "unisci", PERDENTE, VINCITORE, "--prova", "--json"]] or unioni():
+        raise Errore("S3: l'anteprima non è una chiamata con --prova: %s" % b.arturo("progetti", "unisci")[prove:])
+    if b.handoff(PERDENTE) != 2:
+        raise Errore("S3: l'anteprima ha già spostato gli handoff")
+    b.scatto("anteprima")
+
+    b.clic("un-vai")
+    b.aspetta(lambda: unioni(), "la chiamata dell'unione vera nel registro di Arturo")
+    b.aspetta(lambda: b.handoff(PERDENTE) == 0 and b.handoff(VINCITORE) == 3, "i tre handoff nella cartella di %s" % VINCITORE, 60)
+    # L'esito, non "Arturo copia tutto…": anche lì c'è Chiudi, ma le righe di cosa è passato tornano solo a unione fatta.
+    b.c_e("un-chiudi", "un-r-0", tetto=60)
+    if unioni() != [["progetti", "unisci", PERDENTE, VINCITORE, "--json"]]:
+        raise Errore("S3: le unioni partite sono %s" % unioni())
+    if titoli(b.c, VINCITORE) != ["Chiamare la tipografia", "Lavoro del vincitore", "Mandare le bozze"]:
+        raise Errore("S3: dopo l'unione i todo di %s sono %s" % (VINCITORE, titoli(b.c, VINCITORE)))
+    b.scatto("unito")
+    b.clic("un-chiudi")
+    b.non_c_e("unisci")
+    # Il doppione sparisce dalle tessere: la barra rilegge i progetti dopo l'unione.
+    b.non_c_e("casa-%s" % PERDENTE, tetto=45)
+    b.c_e("casa-%s" % VINCITORE)
+    b.scatto("tessere-dopo")
+
+
+SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci))
+
+
+def tutto(app: str = "build") -> dict:
+    """I tre scenari di fila in una finestra di prova, sulla casa finta: tasti e clic veri, effetti controllati
+    fuori dalla finestra, uno scatto per passo. Uno scenario rosso non ferma gli altri, ma S3 vuole le nascite
+    di S1. Alla fine la HOME della persona è uguale a prima e non resta niente della prova."""
+    esiti = ESITI / time.strftime("%Y-%m-%d_%H%M%S")
+    fatto: dict = {"esiti": str(esiti), "app": app, "scenari": {}, "scatti": 0}
+    prima = impronta_vera()
+    try:
+        c = prepara(app)
+        esiti.mkdir(parents=True, exist_ok=True)
+        lancia()
+        b = Banco(c, esiti)
+        for nome, sigla, scenario in SCENARI:
+            b.scenario, b.n = sigla, 0
+            try:
+                b.sgombra()
+                scenario(b)
+                fatto["scenari"][nome] = "verde"
+            except Errore as e:
+                fatto["scenari"][nome] = "rosso: %s" % e
+        fatto["scatti"] = len(b.scatti)
+        rifiuti = [r for r in righe(c["sonda_log"]) if r.get("esito") == "rifiutato"]
+        if rifiuti:
+            fatto["errore"] = "la finestra ha chiesto alla sonda un gesto che agisce: %s" % rifiuti[:3]
+    except Errore as e:
+        fatto["errore"] = str(e)
+    finally:
+        c = leggi_corsa()
+        if c and esiti.is_dir():
+            for nome in ("finestra.log", "arturo.jsonl", "sonda.jsonl", "nascite.jsonl"):
+                try:
+                    shutil.copyfile(Path(c["cartella"]) / nome, esiti / nome)
+                except OSError:
+                    pass
+        rimasti = chiudi()
+    dopo = impronta_vera()
+    cambiati = sorted(k for k in prima if prima[k] != dopo.get(k)) or [k for k, v in dopo.items() if v is True]
+    if cambiati:
+        fatto.setdefault("errore", "nella HOME vera è cambiato %s" % ", ".join(cambiati))
+    if rimasti["processi"] or rimasti["cartelle"]:
+        fatto["resti"] = rimasti
+        fatto.setdefault("errore", "la pulizia ha lasciato dei resti")
+    verdi = len(fatto["scenari"]) == len(SCENARI) and all(v == "verde" for v in fatto["scenari"].values())
+    fatto["esito"] = "verde" if verdi and "errore" not in fatto else "rosso"
+    if esiti.is_dir():
+        scrivi_json(esiti / "esito.json", fatto)
+    return fatto
+
+
 def _segnale(numero, _quadro):
     raise KeyboardInterrupt("segnale %s" % numero)
 
@@ -784,12 +1118,16 @@ def main(argv: list) -> int:
                 fuori = fumo(app)
                 print(json.dumps(fuori, ensure_ascii=False, indent=2))
                 return 0 if fuori["esito"] == "verde" else 1
+            elif verbo == "tutto":
+                fuori = tutto(app)
+                print(json.dumps(fuori, ensure_ascii=False, indent=2))
+                return 0 if fuori["esito"] == "verde" else 1
             elif verbo == "finta":
                 fuori = senza_finestra()
                 print(json.dumps(fuori, ensure_ascii=False, indent=2))
                 return 0 if fuori["esito"] == "verde" else 1
             else:
-                raise Errore("comando sconosciuto %r: prepara, lancia, passo, chiudi, fumo, finta, resti" % verbo)
+                raise Errore("comando sconosciuto %r: prepara, lancia, passo, chiudi, fumo, tutto, finta, resti" % verbo)
         print(json.dumps(fuori, ensure_ascii=False, indent=2))
         return 0
     except Errore as e:
