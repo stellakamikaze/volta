@@ -18,6 +18,10 @@ PB06 lancia_banco gira davvero un banco finto in una cartella di Arturo finta: u
 PB07 arturo_predefinito (#6117, 19/11/2026): senza ARTURO_HERDR vince la copia di Arturo in ~/src/arturo-herdr,
      anche se c'è quella dentro Documenti; con la sola copia dentro Documenti resta quella; ARTURO_HERDR vince
      su tutte e due.
+PB13 igiene_copia (#6196, 21/11/2026): un worktree di Arturo finto pulito dà verde; un nome privato nella copia
+     dà rosso col nome del file; senza tests/igiene.py è rosso.
+PB14 main con --senza-banco su un worktree di Arturo finto: un nome privato nel worktree ferma la copia col
+     motivo; tolto il nome, la copia esce 0, scrive ORIGINE e dice che il controllo è verde.
 
 pubblica-beta.py, su repository git finti, con gh, herdr-app e il controllo dei nomi privati finti:
 PB08 giro buono: su main del repository dei tester arrivano solo arturo/ e i cinque file alla radice, presi
@@ -543,6 +547,75 @@ def pb12() -> str:
     return ""
 
 
+@contextlib.contextmanager
+def senza_volta_igiene():
+    vecchio = os.environ.pop("VOLTA_IGIENE", None)
+    try:
+        yield
+    finally:
+        if vecchio is not None:
+            os.environ["VOLTA_IGIENE"] = vecchio
+
+
+def arturo_finto(radice: Path) -> Path:
+    """Un worktree di Arturo finto: shared/volta salvata in git e il controllo finto in tests/igiene.py."""
+    arturo = radice / "arturo"
+    (arturo / pm.ARRIVO).mkdir(parents=True)
+    (arturo / pm.ARRIVO / "vecchio.txt").write_text("copia di prima\n")
+    (arturo / "tests").mkdir()
+    # Dentro il worktree il controllo finto non porta il nome intero, se no troverebbe sé stesso.
+    spezzato = IGIENE_FINTA.replace('"%s"' % NOME_PRIVATO, '("%s" + "%s")' % (NOME_PRIVATO[:6], NOME_PRIVATO[6:]))
+    if spezzato == IGIENE_FINTA:
+        raise RuntimeError("IGIENE_FINTA non ha più il nome privato fra virgolette")
+    (arturo / "tests" / "igiene.py").write_text(spezzato, encoding="utf-8")
+    g(radice, "init", "-q", str(arturo))
+    g(arturo, "add", "-A")
+    g(arturo, "commit", "-q", "-m", "arturo finto")
+    return arturo
+
+
+def pb13() -> str:
+    with tempfile.TemporaryDirectory() as tmp, senza_volta_igiene():
+        arturo = arturo_finto(Path(tmp))
+        if pm.igiene_copia(arturo):
+            return "copia pulita: %r" % pm.igiene_copia(arturo)
+        (arturo / pm.ARRIVO / "firme.txt").write_text("chiave di %s\n" % NOME_PRIVATO)
+        motivo = pm.igiene_copia(arturo)
+        if "nomi privati è rosso" not in motivo or "firme.txt" not in motivo:
+            return "nome privato nella copia: %r" % motivo
+        (arturo / "tests" / "igiene.py").unlink()
+        if "non trovo il controllo" not in pm.igiene_copia(arturo):
+            return "senza tests/igiene.py: %r" % pm.igiene_copia(arturo)
+    return ""
+
+
+def pb14() -> str:
+    with tempfile.TemporaryDirectory() as tmp, senza_volta_igiene():
+        arturo = arturo_finto(Path(tmp))
+        (arturo / "appunti.txt").write_text("lavoro per %s\n" % NOME_PRIVATO)
+        uscita = io.StringIO()
+        try:
+            with contextlib.redirect_stdout(uscita):
+                pm.main(["--arturo", str(arturo), "--senza-banco"])
+            return "main con un nome privato nel worktree non si ferma"
+        except SystemExit as e:
+            if "nomi privati è rosso" not in str(e.code) or "appunti.txt" not in str(e.code):
+                return "main si ferma col motivo sbagliato: %r" % e.code
+        (arturo / "appunti.txt").unlink()
+        g(arturo, "add", "-A")
+        g(arturo, "commit", "-q", "-m", "copia di prima")
+        try:
+            with contextlib.redirect_stdout(uscita):
+                codice = pm.main(["--arturo", str(arturo), "--senza-banco"])
+        except SystemExit as e:
+            return "main con la copia pulita si ferma: %r" % e.code
+        if codice != 0 or "controllo dei nomi privati: verde" not in uscita.getvalue():
+            return "main con la copia pulita: %r, %r" % (codice, uscita.getvalue()[-200:])
+        if not (arturo / pm.ARRIVO / "ORIGINE").is_file():
+            return "main non ha scritto la copia"
+    return ""
+
+
 # (caso, testo giusto di pubblica-beta.py, testo rotto): il caso deve uscire rosso sulla copia rotta.
 VELENI = [
     ("PB08", '"volta-beta", "GUIDA.md", "README.md")', '"volta-beta", "README.md")'),
@@ -598,7 +671,7 @@ def avvelena() -> int:
 
 
 CASI = {"PB01": pb01, "PB02": pb02, "PB03": pb03, "PB04": pb04, "PB05": pb05, "PB06": pb06, "PB07": pb07,
-        "PB08": pb08, "PB09": pb09, "PB10": pb10, "PB11": pb11, "PB12": pb12}
+        "PB08": pb08, "PB09": pb09, "PB10": pb10, "PB11": pb11, "PB12": pb12, "PB13": pb13, "PB14": pb14}
 
 
 def main() -> int:
