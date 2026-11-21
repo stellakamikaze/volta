@@ -214,6 +214,10 @@ capture or permissions. It needs a running window that has drawn a frame;
 If Herdr misbehaves, `herdr-app feedback "<what happened>"` drafts a report.
 The person reviews and sends it; it does not silently send feedback.
 
+`herdr-app prova` sends real keys and clicks into a TEST window only: it needs
+`HERDR_PROVA=1`, a `HERDR_APP_HOME` other than the person's and an `HC_SESSION`
+of its own, and the person's window always refuses. See `herdr-app prova --help`.
+
 Never experiment with pointer/key automation on the person's real display.
 When developing the app on Linux, its `scripts/sandbox` provides an isolated
 home, core and display: `up`, `do`, `status`, `shot`, then `down` when done.

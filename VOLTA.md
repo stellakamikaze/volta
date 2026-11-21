@@ -51,7 +51,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   che chiedono file di Arturo), `python3 volta/test-volta-beta.py` (VB, l'installazione dei tester), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
   `python3 volta/test-volta-pubblica.py` (PB, l'esito di pubblica-mod.py e pubblica-beta.py, anche con `--avvelena`),
-  `bash volta/test-volta-sync.sh`. Lanciali in locale prima di ogni push. La CI
+  `python3 volta/test-volta-prova.py` (PV, gli script della prova dal vero senza aprire finestre, anche con
+  `--avvelena`; solo macOS, vedi "Prova dal vero"), `bash volta/test-volta-sync.sh`. Lanciali in locale prima di ogni push. La CI
   (`.github/workflows/volta.yml`) dal 16/11/2026 parte solo a mano e sulle pull request: a ogni push
   il runner macOS bruciava circa 40 minuti della quota di Actions, e la quota è finita.
 - Il ciclo di vita di una sessione chiusa (17/11/2026, #5875): ⌘W, la X o Chiudi fanno il congedo
@@ -211,6 +212,105 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `capo-lead.json` com'è. Banco HZ168. Dal 19/11 (#6126) il segno arriva alla coda anche dal secondo controllo
   (`fineSposta` di `dati.js`, dopo la preparazione della cartella), e un errore certo di `--controlla` (`certo`,
   l'id non valido) esce subito invece di tornare in coda. Banchi HZ122 e HZ168.
+
+## Prova dal vero (tasti e clic veri in una finestra di prova)
+
+Dal 21/11/2026 (#6197, #6267, #6214) Volta si prova da sola con tasti e clic veri. macOS rifiuta l'input
+finto a un processo senza il permesso di Accessibilità, quindi l'input entra da dentro l'app:
+`herdr-app prova` (`src/prova.rs`) lo consegna a GPUI nello stesso punto in cui arriva un tasto vero. Nessun
+permesso di macOS, nessun input sulla Volta della persona.
+
+- Il verbo: `herdr-app prova elements [--id ID | --prefix P]`, `prova key <tasto>...` (sintassi di
+  `keys.json`: `cmd-n`, `down`, `enter`, `cmd-enter`, `escape`), `prova type <testo>`,
+  `prova click --id ID [--right]`, `prova click <x> <y> [--right]`. Ogni risposta è JSON, e un `error` esce 1.
+  Al più 20 tasti e 200 caratteri per richiesta. `herdr-app prova --help` dà l'elenco.
+- La guardia: la finestra risponde solo con tre condizioni insieme, lette a ogni richiesta: `HERDR_PROVA=1`,
+  una `HERDR_APP_HOME` diversa da `~/.config/herdr-app`, una `HC_SESSION` non vuota. La Volta della persona
+  rifiuta sempre.
+- **Un bersaglio ha un id sul suo `div`.** `prova elements` e `prova click --id` vedono solo un `div`, un
+  `h_flex` o un `v_flex` con un `.id("…")` suo. Non vedono l'id di un componente (`Button`, `Input`) né le
+  righe di un elenco virtuale. Chi aggiunge un pulsante, una riga o una voce di menu al mod mette l'id sul
+  `div` che riceve il clic, come `bottone()` di `unisci.js` e di `doppioniui.js`. Senza id il bersaglio si
+  raggiunge solo con le coordinate, e la prova si rompe al primo cambio di disegno. Un clic su un id coperto
+  risponde `is covered by <id>`, su un id fuori dal fotogramma `is not visible`.
+
+### La ricetta
+
+1. **Il binario di prova.** `cargo` non gira mai dentro `~/Documents`, worktree compreso: build e test Rust
+   stanno nel clone `~/src/volta-celeste`, con `volta/prova-build.sh`. Un comando per chiamata:
+   ```
+   bash volta/prova-build.sh stato                          # ramo e punta del clone
+   bash volta/prova-build.sh entra <commit>...              # ramo prova-dalvero da origin/volta, coi commit sopra
+   bash volta/prova-build.sh copia <worktree> <file>...     # i file ancora in lavorazione
+   bash volta/prova-build.sh cargo test --locked prova::
+   bash volta/prova-build.sh cargo build --release --locked
+   cp ~/src/volta-celeste/target/release/herdr-app ~/.cache/prova-dal-vero-build/herdr-app-prova
+   bash volta/prova-build.sh esci                           # il clone torna al ramo di prima, pulito
+   ```
+   `esci` è obbligatorio: la build notturna usa lo stesso clone. I veleni del verbo stanno in
+   `python3 volta/prova-veleni-rust.py`, da lanciare fra `entra` ed `esci`.
+2. **Il giro corto.** `python3 volta/prova-dal-vero.py fumo` prepara la corsa, apre la finestra, manda un
+   tasto e uno scatto, chiude e pulisce. Esce 0 se regge.
+3. **Gli scenari.** `python3 volta/prova-dal-vero.py tutto` esegue S1 (un compito da ⌘N), S2 (Cerca doppioni
+   col mouse) e S3 (Unisci a… dal tasto destro). Ogni passo lascia uno scatto. Esce 0 se i tre sono verdi.
+4. **I veleni dal vero.** `python3 volta/prova-dal-vero.py avvelena` (anche `--avvelena`) rilancia ogni
+   scenario su una copia rotta del mod. Ogni veleno deve dare "rosso giusto"; "NON ATTACCA" vuol dire che lo
+   scenario non sorveglia quel punto.
+5. **La casa finta.** `python3 volta/prova-dal-vero.py finta` esegue le quattro prove della casa finta, senza
+   finestra.
+6. **I resti.** `python3 volta/prova-dal-vero.py resti` elenca processi e cartelle di prova rimasti. Esce 0
+   solo se non c'è niente.
+
+`fumo`, `tutto` e `avvelena` prendono `--app build` (di serie: il binario del punto 1) o `--app installata`
+(`~/Applications/Volta.app`, valida solo quando la Volta installata ha il verbo `prova`). Per lavorare a
+mano, un passo alla volta: `prepara`, `lancia`, `passo <argomenti di herdr-app>` (`passo prova key cmd-n`,
+`passo prova click --id X`, `passo shot f.png`), `chiudi`.
+
+### Dove sta tutto
+
+- La corsa: `~/.cache/prova-dal-vero/<corsa>/`, con `app` (la casa della finestra), `base` (dove nascono le
+  sessioni), `lavoro`, `Volta Prova.app` (il bundle), `home` (la HOME finta di Arturo) e `finti`. Alla
+  chiusura la corsa sparisce.
+- Gli esiti: `~/.cache/prova-dal-vero/esiti/<data_ora>/`, con gli scatti, `esito.json` e i registri della
+  corsa. Restano, e si guardano dopo ogni `tutto`: uno scenario verde con uno scatto sbagliato non è provato.
+- La casa finta: in `arturo.json` della casa di prova la chiave `arturo` punta a `volta/arturo-finto.py`, che
+  lancia una copia di Arturo con HOME = `<corsa>/home`. Lì ci sono due progetti doppioni, `fenice-vecchia` e
+  `fenice`. La chiave `volta` punta a `volta/sonda-finta.py`: una nascita diventa una riga di
+  `<corsa>/nascite.jsonl`, l'elenco passa alla sonda vera, ogni altro gesto è rifiutato. Le chiamate stanno in
+  `<corsa>/arturo.jsonl` e `<corsa>/sonda.jsonl`. A fine `tutto` lo script controlla che la HOME vera sia
+  uguale a prima.
+
+### Regole
+
+- Casa, base, cartella di lavoro e bundle stanno fuori da Documenti, Scrivania e Download. `prepara` passa
+  ogni percorso dalla guardia e rifiuta anche la casa vera di Volta.
+- Il binario di prova non è firmato e non si lancia mai da solo, nemmeno per `--version`. Entra in una copia
+  di `Volta.app`, firmata con "Arturo firma locale" e verificata prima del lancio.
+- Il bundle si chiama "Volta Prova.app": con `Volta.app` nel percorso l'app sposta `~/.local/bin/herdr-app`
+  sul bundle di prova, che poi sparisce.
+- `hc server status` accende un core spento: lo stato del core di prova (`HC_SESSION=hzp-dalvero`) si legge
+  dai processi.
+- Una corsa alla volta (`corsa.json`) e un comando alla volta (`lucchetto`). La pulizia gira sempre: in
+  `finally`, e su SIGINT e SIGTERM.
+- La finestra risponde prima di avere caricato l'elenco: uno scenario aspetta l'elemento che gli serve
+  (`c_e`, `aspetta` di `Banco`) e giudica dagli effetti (file, registri), non dal disegno.
+- Uno scenario nuovo entra in `SCENARI` con almeno un veleno in `VELENI`; il testo da rompere sta una volta
+  sola nel mod (lo controlla PV06).
+
+### Il banco PV
+
+`python3 volta/test-volta-prova.py` (PV01-PV06, `--solo PV03` per un caso, `--avvelena` per i veleni) prova
+gli script senza aprire finestre: la guardia di `prepara`, il contratto della sonda finta, l'involucro di
+Arturo, l'ambiente di lancio, la pulizia, e che ogni scenario abbia il suo veleno. Lavora in una cartella
+temporanea; solo PV03 usa `~/.cache/prova-dal-vero`, col lucchetto. Non è nella CI: gira solo su macOS e va
+lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `arturo-finto.py` o
+`sonda-finta.py`.
+
+### Cosa la prova non copre
+
+- Il livello di macOS: la barra dei menu nativa, il primo piano della finestra, hover e trackpad veri.
+- Gli accenti composti con un tasto tenuto e la dettatura.
+- L'unione di un doppione vero e la nascita di una sessione Claude vera: la prova lavora solo sulla casa finta.
 
 ## Build e aggiornamenti (Mac mini, `amaltea`)
 
