@@ -2831,7 +2831,7 @@ VELENI = [
     ("VM13", 'ssh_di_git() + " -o BatchMode=yes -o ConnectTimeout=15"', '"ssh -o BatchMode=yes -o ConnectTimeout=15"'),
     ("VM01", 'if not isinstance(url, str) or not url:', 'if False:'),
     ("VM02", '_, albero = git(["rev-parse", "HEAD:" + CARTELLA], cwd=clone)', '_, albero = git(["rev-parse", "HEAD"], cwd=clone)'),
-    ("VM02", 'rc, out = git(["sparse-checkout", "set", "--no-cone", "/" + CARTELLA + "/"], cwd=clone)', 'rc, out = 0, ""'),
+    ("VM02", 'rc, out = git(["sparse-checkout", "set", "--no-cone", "/" + CARTELLA + "/"], cwd=clone, prima=accesso)', 'rc, out = 0, ""'),
     ("VM03", '        if versione["versione"] == v:', '        if False:'),
     ("VM04", '        os.replace(str(mod), str(prima))\n    except OSError:', '        shutil.rmtree(str(mod))\n    except OSError:'),
     ("VM05", '        if motivo:\n            return False, motivo, rosso', '        if False:\n            return False, motivo, rosso'),
