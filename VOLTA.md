@@ -46,7 +46,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   di Arturo con `ORIGINE`, ci copia il banco e lo lancia con python3.13; esce 0 solo col riassunto del banco
   tutto verde, #6041), poi push qui e commit e push della copia là. Poi
   `python3 volta/dirama.py` porta il mod su tutte le macchine.
-- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ189, il banco del mod; dal 14/11/2026 la fonte sta qui e
+- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ191, il banco del mod; dal 14/11/2026 la fonte sta qui e
   `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
   che chiedono file di Arturo), `python3 volta/test-volta-beta.py` (VB, l'installazione dei tester), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
@@ -140,9 +140,19 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   i due, "Non sono doppioni" scarta la coppia. La revisione non unisce mai: l'unione vera resta al pulsante
   Unisci dell'anteprima. Le coppie scartate stanno in `~/.config/herdr-app/doppioni-scartati.json`
   (`scartaDoppione` di `dati.js`, lo scrive la barra con `arturo.doppioniscarta-<esadecimale>-<esadecimale>`) e
-  non tornano; valgono per questa macchina, e per rivederle si toglie la riga dal file. Un file che non si legge
-  più come JSON non viene riscritto: lo scarto avvisa e non si salva. Senza un Arturo che
-  sa unire il pulsante non c'è. Banchi HZ187, HZ188 e HZ189.
+  non tornano. Un file che non si legge più come JSON non viene riscritto: lo scarto avvisa e non si salva.
+  Senza un Arturo che sa unire il pulsante non c'è. Banchi HZ187, HZ188 e HZ189.
+- Le coppie scartate su tutte le macchine, e ripensarci (21/11/2026, #6268): ogni voce del file è
+  `{ "n": N, "quando": ms }`, dove `n` conta i gesti sulla coppia: dispari è scartata, pari è rimessa fra i
+  doppioni. Un numero solo (il file del 21/11) vale `n` 1. Il giro delle note (`volta_note.py sincronizza`, ogni
+  2 minuti) porta il file fra le macchine collegate: la lettura delle note porta anche quello, senza una chiamata
+  in più, e se le due copie dicono cose diverse su ogni lato va l'unione (`unisci_scarti`: vale il conto più
+  alto, non l'orologio), con un compare-and-swap. Un file rotto non si unisce e non si riscrive; una macchina
+  senza la cartella di Volta non riceve niente; una finestra di prova (`HERDR_APP_HOME` fuori da
+  `~/.config/herdr-app`) non manda i suoi scarti. Per ripensarci, nel dialogo: "Rivedi le scartate" mostra
+  l'elenco, "Rimetti fra i doppioni" alza il conto (`riprendiDoppione`, comando
+  `arturo.doppioniriprendi-<esadecimale>-<esadecimale>`) e la coppia torna fra le probabili su tutte le macchine.
+  La voce non si toglie mai dal file: tolta a mano, tornerebbe da un'altra macchina. Banchi HZ190 e HZ191.
 - Le schede delle sessioni di un'altra macchina (16/11/2026, #5802): nascono in uno spazio di quella macchina
   (`space.new` con `machine`), con `/usr/bin/env VOLTA_DA=<questa macchina> claude attach <id>` lanciato là
   (`argvRemoto` di `sessioni.js`). Così restano aperte a questa macchina spenta, e l'app Herdr del telefono,
