@@ -697,6 +697,14 @@ impl AppWindow {
             while let Ok(req) = requests.recv().await {
                 let req = match req {
                     Request::Control { cmd, reply } => {
+                        // VOLTA: input for a test window, outside `update_in` like `shot`.
+                        if let Some(prova) = cmd.get("prova") {
+                            if this.upgrade().is_none() {
+                                break;
+                            }
+                            let _ = reply.send(crate::prova::serve(prova, cx));
+                            continue;
+                        }
                         if let Some(path) = cmd.get("shot").and_then(Value::as_str) {
                             if this.upgrade().is_none() {
                                 break;
