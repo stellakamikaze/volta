@@ -46,6 +46,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   di Arturo con `ORIGINE`, ci copia il banco e lo lancia con python3.13; esce 0 solo col riassunto del banco
   tutto verde, #6041), poi push qui e commit e push della copia là. Poi
   `python3 volta/dirama.py` porta il mod su tutte le macchine.
+- Prima del banco la copia passa `tests/igiene.py` di Arturo, anche con `--senza-banco` (#6196, 21/11/2026):
+  il repository di Arturo è pubblico, e in `arturo/` non va nessun nome della config privata (macchine,
+  vault, servizi). Dal 20/11 il workflow igiene di GitHub dava rosso a ogni copia con un nome nuovo.
+  Il messaggio del commit della copia là resta da controllare a mano: `tests/igiene.py` dopo il commit.
 - Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ196, il banco del mod; dal 14/11/2026 la fonte sta qui e
   `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
   che chiedono file di Arturo), `python3 volta/test-volta-beta.py` (VB, l'installazione dei tester), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti

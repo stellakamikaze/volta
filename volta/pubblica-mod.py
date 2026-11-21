@@ -16,6 +16,8 @@ che ogni veleno trovi ancora il suo testo da rompere (veleni_senza_testo, #5468)
 senza testo" vuol dire che la copia ha cambiato quel testo, e il veleno va riallineato nel banco.
 Il banco gira con python3.13, o con questo Python se è almeno 3.10 (#6041). Lo script esce 0 solo se il
 banco esce 0 e il suo riassunto "herdr: N/N casi verdi" è tutto verde: ogni altro esito è rosso, e lo dice.
+Prima del banco la copia passa il controllo dei nomi privati di Arturo (tests/igiene.py), anche con
+--senza-banco: un nome della config privata nella copia si ferma qui, non sul workflow igiene di GitHub (#6196).
 Lanciare tutti i veleni (--avvelena) dura circa 15 minuti e lo fa il gate. Il commit e il push nei
 due repository restano a chi lancia: prima qui, poi là, con la copia verde.
 
@@ -111,6 +113,10 @@ def main(argv: list) -> int:
         sys.exit("%s ha modifiche non salvate là: portale in %s qui, poi rilancia" % (BANCO_ARRIVO, BANCO))
     shutil.copy2(str(REPO / BANCO), str(banco))
     print("banco copiato in %s" % banco)
+    motivo = igiene_copia(arturo)
+    if motivo:
+        sys.exit("%s: la copia non si pubblica, togli il nome qui in %s/ e rilancia" % (motivo, FONTE))
+    print("controllo dei nomi privati: verde")
     if "--senza-banco" in argv:
         return 0
     return lancia_banco(arturo, interprete_banco())
@@ -145,6 +151,25 @@ def esito_banco(codice: int, out: str, err: str) -> tuple[int, list]:
     if righe[:-1] or m.group(1) != m.group(2):
         return 1, righe + ["il banco esce 0 ma il riassunto non è tutto verde: lo tratto come rosso"]
     return 0, righe
+
+
+def igiene_copia(arturo: Path) -> str:
+    """Il controllo dei nomi privati di Arturo (tests/igiene.py, I03) sul worktree di Arturo con la copia appena
+    scritta: lo stesso che il workflow igiene fa su GitHub a ogni push. Dal 20/11/2026 il ramo herdr era rosso a
+    ogni copia con un nome nuovo, l'ultimo in firme/volta.allowed_signers (#6196). Vuoto se è verde, altrimenti
+    il motivo; un controllo che manca o non gira è rosso. VOLTA_IGIENE sceglie un altro script (il banco PB)."""
+    script = Path(os.environ.get("VOLTA_IGIENE") or arturo / "tests" / "igiene.py")
+    if not script.is_file():
+        return "non trovo il controllo dei nomi privati (%s)" % script
+    try:
+        r = subprocess.run([sys.executable, str(script), "--repo", str(arturo)], capture_output=True, text=True,
+                           timeout=300)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return "il controllo dei nomi privati non gira (%s)" % e
+    if r.returncode != 0:
+        coda = [x.strip() for x in (r.stdout + r.stderr).strip().splitlines()[-6:] if x.strip()]
+        return "il controllo dei nomi privati è rosso: %s" % " | ".join(coda)[:500]
+    return ""
 
 
 def lancia_banco(arturo: Path, interprete: str) -> int:
