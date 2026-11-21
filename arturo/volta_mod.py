@@ -320,15 +320,17 @@ def scarica(url: str, ramo: str) -> tuple[Path | None, str]:
         if rc != 0:
             togli(clone)
             return ultima_riga(out) or "clone fallito"
-        # --no-cone: solo la cartella della fonte, senza i file della radice del repository
-        rc, out = git(["sparse-checkout", "set", "--no-cone", "/" + CARTELLA + "/"], cwd=clone)
+        # --no-cone: solo la cartella della fonte, senza i file della radice del repository. Col clone
+        # --filter=blob:none sparse-checkout e reset scaricano i file dal remoto: su un repository privato
+        # anche loro vogliono l'accesso di gh, o un tester senza `gh auth setup-git` si ferma qui (#6352).
+        rc, out = git(["sparse-checkout", "set", "--no-cone", "/" + CARTELLA + "/"], cwd=clone, prima=accesso)
         return "" if rc == 0 else (ultima_riga(out) or "sparse-checkout fallito")
 
     def allinea() -> str:
         git(["remote", "set-url", "origin", url], cwd=clone)
         rc, out = git(["fetch", "--quiet", "--depth", "1", "origin", ramo], cwd=clone, prima=accesso)
         if rc == 0:
-            rc, out = git(["reset", "--quiet", "--hard", "FETCH_HEAD"], cwd=clone)
+            rc, out = git(["reset", "--quiet", "--hard", "FETCH_HEAD"], cwd=clone, prima=accesso)
         return "" if rc == 0 else (ultima_riga(out) or "fetch fallito")
 
     if (clone / ".git").exists():

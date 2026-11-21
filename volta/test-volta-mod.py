@@ -2387,6 +2387,11 @@ def vm53(b: Banco):
     cloni = chiamate_git(log, "clone")
     if len(cloni) != 1 or cloni[0][:4] != accesso or cloni[0][4] != "clone":
         return f"il clone https non porta l'aiutante di gh davanti al comando: {cloni}"
+    # col clone parziale sparse-checkout scarica i file dal remoto: senza l'aiutante un repository privato
+    # lo rifiuta, se gh non ha configurato git (#6352, prova in una casa finta del 22/11/2026)
+    rade = chiamate_git(log, "sparse-checkout")
+    if len(rade) != 1 or rade[0][:4] != accesso or rade[0][4] != "sparse-checkout":
+        return f"sparse-checkout dopo il clone https non porta l'aiutante di gh: {rade}"
     nuova_versione(b, "due")
     log.unlink()
     rc, out = b.lancia("controlla", **env)
@@ -2395,6 +2400,9 @@ def vm53(b: Banco):
         return f"il fetch https non porta l'aiutante di gh: rc {rc}, {out[-200:]}, {prese}"
     if chiamate_git(log, "clone"):
         return "al secondo giro il clone https è stato rifatto"
+    allineo = chiamate_git(log, "reset")
+    if len(allineo) != 1 or allineo[0][:4] != accesso or allineo[0][4] != "reset":
+        return f"reset dopo il fetch https non porta l'aiutante di gh: {allineo}"
     # 4. senza gh: il motivo di git, più il rimedio
     vuota = b.t / "vuota"
     vuota.mkdir()
@@ -2749,6 +2757,8 @@ VELENI = [
     ("VM53", 'GIT + (prima or []) + args', 'GIT + args + (prima or [])'),
     ("VM53", '            motivo += " · " + SENZA_GH', '            pass'),
     ("VM53", '    gh = argv_di("VOLTA_GH", "gh")\n    if not gh:\n        return []', '    gh = argv_di("VOLTA_GH", "gh") or ["gh"]\n    if not gh:\n        return []'),
+    ("VM53", '"/" + CARTELLA + "/"], cwd=clone, prima=accesso)', '"/" + CARTELLA + "/"], cwd=clone)'),
+    ("VM53", '"--hard", "FETCH_HEAD"], cwd=clone, prima=accesso)', '"--hard", "FETCH_HEAD"], cwd=clone)'),
     ("VM54", '    c.update(mod_modo="manuale")', '    pass'),
     ("VM54", '(agente(False), c.get(', '(agente(True), c.get('),
     ("VM54", '    if argv[:1] == ["disattiva"]:\n        return cmd_disattiva()\n', ''),
