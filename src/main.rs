@@ -26,6 +26,7 @@ mod mods;
 mod mod_files;
 mod process_cwd;
 mod programs;
+mod prova; // VOLTA
 mod remote_shell;
 mod settings;
 mod setup;
@@ -54,6 +55,7 @@ Usage:
   herdr-app commands               every command, its arguments, what it does
   herdr-app status                 what the window shows, and any errors
   herdr-app shot [file.png]        save the current window frame (default: herdr-shot.png)
+  herdr-app prova --help           keys and clicks inside a test window (never the person's)
   herdr-app check <mod folder>     load a mod once and report what's wrong
   herdr-app --skill                Agent Skill: driving the window, and where hc fits
   herdr-app --version
@@ -97,6 +99,9 @@ fn main() {
         mods::install_check_policy();
         gpui_shell::host::main_with_components(gpui_shell::FrozenComponentRegistry::default());
         return;
+    }
+    if args.get(1).is_some_and(|v| v == "prova") {
+        std::process::exit(prova::client(&args[2..])); // VOLTA
     }
     if matches!(args.get(1).map(String::as_str), Some("do" | "status" | "ls" | "commands" | "feedback" | "shot")) {
         std::process::exit(control::client(&args[1..]));

@@ -50,7 +50,7 @@ struct Entry {
 
 /// One element as `window.elements()` reports it.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Found {
+pub struct Found {
     pub id: SharedString,
     pub bounds: Bounds<Pixels>,
     /// The view that drew it: two views may use the same `id`.
@@ -63,7 +63,7 @@ pub(crate) struct Found {
 ///
 /// Starting forgets what the window had and refreshes it, so the next frame
 /// materializes every view and the registry describes all of them.
-pub(crate) fn set_tracking(window: &mut Window, cx: &mut App, on: bool) -> bool {
+pub fn set_tracking(window: &mut Window, cx: &mut App, on: bool) -> bool {
     let id = window.window_handle().window_id();
     let changed = REGISTRY.with(|registry| {
         let mut registry = registry.borrow_mut();
@@ -122,7 +122,7 @@ pub(crate) fn mark(element: AnyElement, id: Option<SharedString>) -> AnyElement 
 }
 
 /// The recorded elements of `window`, optionally only those containing `at`.
-pub(crate) fn elements(window: &Window, at: Option<Point<Pixels>>) -> Vec<Found> {
+pub fn elements(window: &Window, at: Option<Point<Pixels>>) -> Vec<Found> {
     let id = window.window_handle().window_id();
     REGISTRY.with(|registry| {
         let registry = registry.borrow();

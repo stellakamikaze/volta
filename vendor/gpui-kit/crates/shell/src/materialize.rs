@@ -137,7 +137,7 @@ use gpui_base::{
 
 mod components;
 // VOLTA: where the elements with an id are drawn, for `window.elements()`.
-pub(crate) mod element_registry;
+pub mod element_registry;
 mod text_view;
 
 use crate::{
