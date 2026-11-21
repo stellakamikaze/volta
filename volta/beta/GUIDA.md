@@ -99,7 +99,7 @@ Non c'è in questa versione:
 - le sessioni di altri computer. Volta mostra solo questo Mac.
 - lo spostamento di una sessione da un computer a un altro.
 - le note sulla finestra. I tasti ⌘⇧N e ⌘⇧E avvisano che le note non ci sono.
-- "Unisci a…" nel menu del progetto. Arriva con una prossima versione del plugin Arturo.
+- "Unisci a…" nel menu del progetto e "Cerca doppioni" nella schermata dei progetti. Arrivano con una prossima versione del plugin Arturo.
 - la riga "Permessi" nell'elenco di tutte le sessioni.
 - Windows, Linux e i Mac con processore Intel.
 

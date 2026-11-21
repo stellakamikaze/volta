@@ -46,7 +46,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   di Arturo con `ORIGINE`, ci copia il banco e lo lancia con python3.13; esce 0 solo col riassunto del banco
   tutto verde, #6041), poi push qui e commit e push della copia là. Poi
   `python3 volta/dirama.py` porta il mod su tutte le macchine.
-- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ186, il banco del mod; dal 14/11/2026 la fonte sta qui e
+- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ189, il banco del mod; dal 14/11/2026 la fonte sta qui e
   `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
   che chiedono file di Arturo), `python3 volta/test-volta-beta.py` (VB, l'installazione dei tester), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
@@ -126,6 +126,23 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (dev dal 20/11/2026): con uno più vecchio il dialogo dice che va aggiornato. Per le prove senza tastiera:
   `herdr-app do arturo.unisci-<slug>` apre il dialogo, `arturo.unisciprova-<esadecimale>-<esadecimale>` lo apre
   già sull'anteprima. Mai `uniscivai` in una prova sui dati veri. Banchi HZ177 e HZ178.
+- Cerca doppioni (21/11/2026, #6188): nella schermata Progetti (⌘T), accanto al titolo, il pulsante "Cerca
+  doppioni" apre la revisione di `doppioniui.js` (`arturo.doppioni`). Legge `arturo progetti --json` e mostra le
+  coppie che `doppioni()` di `doppioni.js` dà per probabili: un nome alternativo che è anche un progetto, lo
+  stesso nome scritto in due modi, lo stesso titolo, la stessa riga di stato dello stesso giorno, lo stesso
+  repository, una o due lettere di differenza, un nome dentro l'altro quando uno dei due ha handoff ma non ha la
+  scheda. Un progetto senza scheda e senza handoff non entra in nessuna coppia: `arturo progetti unisci` lo
+  rifiuta, perché non ha niente da unire (prova del 21/11: erano 18 coppie su 22). Un nome contenuto non vale
+  se lega lo stesso progetto a più candidati o se quel progetto ha già una coppia forte; due nomi che cambiano
+  solo nelle cifre sono due edizioni; un repository condiviso da più di due progetti non conta. Ogni riga dice perché e
+  quale resta (`vincitoreProposto`: nome alternativo, scheda, filoni, handoff, data, cartella, nome corto). Tre
+  gesti: "Guarda l'unione" apre "Unisci a…" già sull'anteprima (`arturo.unisciprova-…`), "Al contrario" scambia
+  i due, "Non sono doppioni" scarta la coppia. La revisione non unisce mai: l'unione vera resta al pulsante
+  Unisci dell'anteprima. Le coppie scartate stanno in `~/.config/herdr-app/doppioni-scartati.json`
+  (`scartaDoppione` di `dati.js`, lo scrive la barra con `arturo.doppioniscarta-<esadecimale>-<esadecimale>`) e
+  non tornano; valgono per questa macchina, e per rivederle si toglie la riga dal file. Un file che non si legge
+  più come JSON non viene riscritto: lo scarto avvisa e non si salva. Senza un Arturo che
+  sa unire il pulsante non c'è. Banchi HZ187, HZ188 e HZ189.
 - Le schede delle sessioni di un'altra macchina (16/11/2026, #5802): nascono in uno spazio di quella macchina
   (`space.new` con `machine`), con `/usr/bin/env VOLTA_DA=<questa macchina> claude attach <id>` lanciato là
   (`argvRemoto` di `sessioni.js`). Così restano aperte a questa macchina spenta, e l'app Herdr del telefono,
