@@ -10,6 +10,11 @@ volta-sync.sh. Porta due cose nel repository dei tester (VOLTA.md, "Distribuzion
    volta-beta, GUIDA.md e README.md (qui stanno in volta/beta/). Vengono da `git archive <commit>`, mai dal
    disco: un file non salvato o non tracciato non esce. Il commit è origin/volta dopo un fetch, oppure
    quello di --commit. Ogni altro file di main si toglie.
+   Sul commit di main va lo stesso tag annotato `volta-mod-<N>` della fonte (#6244): il tag più alto di origin
+   con la stessa cartella arturo/, verificato con arturo/firme/volta.allowed_signers del commit, firmato di nuovo
+   con ~/.ssh/volta-rilasci (VOLTA_CHIAVE_FIRMA) e pubblicato dopo main. I tester prendono il mod solo da lì.
+   Si ferma se la cartella non ha un tag firmato nella fonte (prima volta/dirama.py), se manca la chiave, se
+   nel repository dei tester quel numero porta un altro mod o se ce n'è uno più nuovo.
 2. Una release v<versione> con la build che volta-sync.sh ha lasciato nel canale: il pacchetto, latest.json
    (versione e sha256, senza indirizzo: lo specchio di volta_mod.py scrive il suo), changelog.md se non è
    vuoto, installa.sh. Il comando di una riga dei tester scarica installa.sh dall'ultima release.
@@ -50,6 +55,14 @@ BETA = "volta/beta"
 RADICE = ("installa.sh", "disinstalla.sh", "volta-beta", "GUIDA.md", "README.md")
 RAMO = "main"
 NOME, POSTA = "Volta pubblicazione", "pubblicazione@volta.invalid"
+# La firma del mod (#6244): lo stesso tag volta-mod-<N> della fonte, firmato di nuovo sul commit dei tester.
+def chiave() -> Path:
+    """Si legge al momento: il banco mette VOLTA_CHIAVE_FIRMA dopo aver caricato lo script."""
+    return Path(os.environ.get("VOLTA_CHIAVE_FIRMA") or Path.home() / ".ssh" / "volta-rilasci")
+
+
+FIRMATARI = "arturo/firme/volta.allowed_signers"
+TAG_MOD = re.compile(r"^volta-mod-([1-9][0-9]*)$")
 OGGETTO = re.compile(r"^Pubblicazione da volta [0-9a-f]{40}$")
 VERSIONE = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]*")
 
@@ -181,6 +194,55 @@ def igiene(clone: Path, changelog: str) -> None:
         raise Fermo("il controllo dei nomi privati è rosso, non pubblico: %s" % " | ".join(out.splitlines()[-3:])[:300])
 
 
+def tag_mod(cwd: Path) -> list:
+    """I tag volta-mod-<N> di un clone, come (N, nome), dal più basso al più alto."""
+    elenco = []
+    for t in git(cwd, "tag", "-l", "volta-mod-*").split():
+        m = TAG_MOD.match(t)
+        if m:
+            elenco.append((int(m.group(1)), t))
+    return sorted(elenco)
+
+
+def albero(cwd: Path, riferimento: str) -> str:
+    rc, out = corri(["git", "rev-parse", "%s:%s" % (riferimento, CARTELLA)], cwd)
+    return out.strip() if rc == 0 else ""
+
+
+def verifica(cwd: Path, tag: str, firmatari: Path) -> None:
+    rc, out = corri(["git", "-c", "gpg.format=ssh", "-c", "gpg.ssh.allowedSignersFile=%s" % firmatari, "verify-tag", tag], cwd)
+    if rc != 0 or corri(["git", "cat-file", "-t", "refs/tags/" + tag], cwd)[1].strip() != "tag":
+        raise Fermo("il tag %s non ha la firma di Volta: %s" % (tag, out.splitlines()[-1][:200] if out else "rc %d" % rc))
+
+
+def tag_della_fonte(repo: Path, commit: str, estratto: Path) -> str:
+    """Il tag volta-mod-<N> più alto della fonte con la stessa cartella arturo/ del commit, verificato con le firme
+    del commit. volta-sync.sh ribasa il ramo volta: il tag resta sul commit di prima, con la stessa cartella."""
+    git(repo, "fetch", "-q", "origin", "+refs/tags/volta-mod-*:refs/tags/volta-mod-*")
+    cercato = albero(repo, commit)
+    for _, tag in reversed(tag_mod(repo)):
+        if albero(repo, tag) == cercato:
+            verifica(repo, tag, estratto / FIRMATARI)
+            return tag
+    raise Fermo("la cartella arturo/ del commit %s non ha un tag volta-mod firmato: prima volta/dirama.py" % commit[:7])
+
+
+def tag_dei_tester(clone: Path, tag: str, cercato: str) -> bool:
+    """Vero se il tag va messo sul main dei tester; Fermo se lì c'è già un mod diverso con quel numero o più nuovo.
+    `cercato`: l'impronta della cartella arturo/ del tag della fonte, che il main dei tester deve avere uguale."""
+    if albero(clone, "HEAD") != cercato:
+        raise Fermo("la cartella %s del main dei tester non è quella del tag %s" % (CARTELLA, tag))
+    n = int(TAG_MOD.match(tag).group(1))
+    esistenti = tag_mod(clone)
+    if any(t == tag for _, t in esistenti):
+        if albero(clone, tag) != albero(clone, "HEAD"):
+            raise Fermo("nel repository dei tester %s porta un altro mod: non lo sposto" % tag)
+        return False
+    if esistenti and esistenti[-1][0] > n:
+        raise Fermo("nel repository dei tester c'è già %s, più nuovo di %s: non pubblico un mod vecchio" % (esistenti[-1][1], tag))
+    return True
+
+
 def release_esiste(gh: list, nome_repo: str, tag: str) -> bool:
     rc, out = corri(gh + ["release", "view", tag, "--repo", nome_repo, "--json", "tagName"], timeout=120)
     if rc == 0:
@@ -252,7 +314,11 @@ def pubblica(argv: list, tmp: Path) -> str:
     rc, out = corri(["git", *accesso, "clone", "--quiet", url, clone])
     if rc != 0:
         raise Fermo("non riesco a clonare %s: %s" % (url, out.splitlines()[-1][:200] if out else "rc %d" % rc))
+    tag_mod_fonte = tag_della_fonte(repo, commit, estratto)
     salvato = prepara_main(clone, estratto, commit, nome_repo)
+    nuovo_tag = tag_dei_tester(clone, tag_mod_fonte, albero(repo, commit))
+    if nuovo_tag and not chiave().is_file():
+        raise Fermo("manca la chiave di firma %s: senza il tag %s i tester non prendono il mod" % (chiave(), tag_mod_fonte))
     igiene(clone, build["changelog"])
     c_e = release_esiste(gh, nome_repo, tag)
     nuovo = (estratto / BETA / "installa.sh").read_bytes()
@@ -261,6 +327,8 @@ def pubblica(argv: list, tmp: Path) -> str:
     fatti = []
     if salvato:
         fatti.append("mod e installatore del commit %s su %s" % (commit[:7], RAMO))
+    if nuovo_tag:
+        fatti.append("tag %s firmato" % tag_mod_fonte)
     if not c_e:
         fatti.append("release %s" % tag)
     elif installa_cambia:
@@ -274,6 +342,14 @@ def pubblica(argv: list, tmp: Path) -> str:
         rc, out = corri(["git", *accesso, "push", "-q", "origin", "HEAD:refs/heads/" + RAMO], clone)
         if rc != 0:
             raise Fermo("push su %s di %s rifiutato: %s" % (RAMO, nome_repo, out.splitlines()[-1][:200] if out else "rc %d" % rc))
+    if nuovo_tag:
+        # Dopo main: il tag nomina il commit che i tester hanno già. Prima si verifica qui, poi si pubblica.
+        git(clone, "-c", "user.name=" + NOME, "-c", "user.email=" + POSTA, "-c", "gpg.format=ssh",
+            "-c", "user.signingkey=%s" % chiave(), "tag", "-s", "-m", tag_mod_fonte, tag_mod_fonte, "HEAD")
+        verifica(clone, tag_mod_fonte, estratto / FIRMATARI)
+        rc, out = corri(["git", *accesso, "push", "-q", "origin", "refs/tags/" + tag_mod_fonte], clone)
+        if rc != 0:
+            raise Fermo("push del tag %s su %s rifiutato: %s" % (tag_mod_fonte, nome_repo, out.splitlines()[-1][:200] if out else "rc %d" % rc))
     if not c_e:
         crea_release(gh, nome_repo, tag, git(clone, "rev-parse", "HEAD"), build, estratto / BETA / "installa.sh", tmp)
     elif installa_cambia:

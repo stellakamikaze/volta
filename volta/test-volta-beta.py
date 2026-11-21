@@ -120,6 +120,12 @@ class Banco:
         shutil.copytree(radice / "arturo", self.dist / "arturo", ignore=shutil.ignore_patterns("__pycache__", "node_modules", "cache", ".git"))
         for nome in ("installa.sh", "disinstalla.sh", "volta-beta"):
             shutil.copy2(radice / "volta" / "beta" / nome, self.dist / nome)
+        # Il mod arriva solo da un tag volta-mod-<N> firmato (#6244): una chiave di prova fatta al volo, in elenco.
+        self.chiave = self.dati / "chiave-prova"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "banco", "-f", str(self.chiave)], check=True)
+        pubblica = " ".join(self.chiave.with_name("chiave-prova.pub").read_text(encoding="utf-8").split()[:2])
+        (self.dist / "arturo" / "firme" / "volta.allowed_signers").write_text('banco namespaces="git" %s\n' % pubblica, encoding="utf-8")
+        self.n = 0
         g(self.dist, "init", "-q", "-b", "main")
         self.salva("prima versione")
         self.arturo("0.2.20")
@@ -139,6 +145,9 @@ class Banco:
     def salva(self, messaggio: str) -> None:
         g(self.dist, "add", "-A")
         g(self.dist, "commit", "-q", "-m", messaggio)
+        self.n += 1
+        g(self.dist, "-c", "gpg.format=ssh", "-c", "user.signingkey=" + str(self.chiave), "tag", "-s", "-m",
+          "volta-mod-%d" % self.n, "volta-mod-%d" % self.n)
 
     def arturo(self, versione: str | None, radice: bool = True) -> None:
         """Il plugin Arturo nella casa: la voce di Claude Code e il file che il plugin scrive a ogni sessione."""
@@ -612,7 +621,9 @@ VELENI = [
     ('VB01', 'volta/beta/installa.sh', '    manca "gli strumenti da riga di comando di Apple (portano git e python3)" "xcode-select --install"\n', ''),
     ('VB01', 'volta/beta/installa.sh', '      assente) manca "il plugin Arturo di Claude Code"', '      assente) : "il plugin Arturo di Claude Code"'),
     ('VB02', 'volta/beta/installa.sh', 'codesign --verify --deep --strict -R="$REQUISITO" "$lavoro/Volta.app"', 'codesign --verify --deep --strict "$lavoro/Volta.app"'),
-    ('VB02', 'volta/beta/installa.sh', 'certificate leaf = H"cb7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"', 'certificate leaf = H"ab7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"'),
+    ('VB02', 'volta/beta/installa.sh', '  REQUISITO=$(cat "$fonte/$REQUISITO_FILE")\n',
+     '  REQUISITO=\'identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"ab7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"\'\n'),
+    ('VB02', 'volta/beta/installa.sh', '  cp "$fonte/arturo/firme/volta.allowed_signers" "$fonte/$REQUISITO_FILE" "$app_home/firme/"\n', ''),
     ('VB02', 'volta/beta/installa.sh', '    xattr -dr com.apple.quarantine "$lavoro/Volta.app" 2>/dev/null || true\n', ''),
     ('VB02', 'volta/beta/installa.sh', '("ripresa", "spenta"), ', ''),
     ('VB02', 'volta/beta/installa.sh', '("congedo", "spento"), ', ''),

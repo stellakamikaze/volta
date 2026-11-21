@@ -18,8 +18,10 @@
 set -eu
 
 # La firma delle build di Volta: identificatore e impronta del certificato "Arturo firma locale" del Mac che
-# le costruisce (VOLTA.md, "Distribuzione beta"). Un'app firmata da un altro certificato non si installa.
-REQUISITO='identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"cb7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"'
+# le costruisce (VOLTA.md, "Distribuzione beta"). Un'app firmata da un altro certificato non si installa. Il
+# requisito sta in un file solo, arturo/firme/volta-app.requisito del repository (#6244): lo leggono anche
+# volta_mod.py e l'app.
+REQUISITO_FILE=arturo/firme/volta-app.requisito
 ARTURO_MINIMO=0.2.20
 
 say() { printf '%s\n' "$*"; }
@@ -139,9 +141,15 @@ PY
       clone=$(GIT_TERMINAL_PROMPT=0 git clone --quiet --depth 1 --branch "$ramo" "$sorgente" "$fonte" 2>&1 </dev/null) || {
         say "VOLTA ERRORE: non riesco a clonare $sorgente: $clone"; exit 1; } ;;
   esac
-  for f in arturo/installa-herdr.sh arturo/volta_mod.py volta-beta disinstalla.sh installa.sh; do
+  for f in arturo/installa-herdr.sh arturo/volta_mod.py "$REQUISITO_FILE" arturo/firme/volta.allowed_signers \
+      volta-beta disinstalla.sh installa.sh; do
     [ -f "$fonte/$f" ] || { say "VOLTA ERRORE: nel repository manca $f. Segnalalo a chi ti ha invitato."; exit 1; }
   done
+  REQUISITO=$(cat "$fonte/$REQUISITO_FILE")
+  case "$REQUISITO" in
+    *'certificate leaf = H"'*) ;;
+    *) say "VOLTA ERRORE: $REQUISITO_FILE non dice l'impronta del certificato di Volta. Segnalalo a chi ti ha invitato."; exit 1 ;;
+  esac
 
   # --- 3. Le voci prudenti di arturo.json, solo se mancano -----------------------------------------------------
   # Ripresa da sola, titolo dal modello e chiusura automatica nascono spenti: un tester li accende quando
@@ -229,6 +237,10 @@ print(url2pathname(urlparse(m["targets"]["macos-aarch64"]["url"]).path))' "$cach
   printf '%s\n' "$layout" | grep '^tasto ' || true
 
   # --- 7. Gli aggiornamenti: il mod dal repository dei tester, ogni ora ------------------------------------------
+  # Le firme vanno accanto a volta_mod.py prima del primo controllo: il mod arriva solo da un tag volta-mod-<N>
+  # firmato da una chiave di volta.allowed_signers, e quelle dopo arrivano solo dentro un mod firmato (#6244).
+  mkdir -p "$app_home/firme"
+  cp "$fonte/arturo/firme/volta.allowed_signers" "$fonte/$REQUISITO_FILE" "$app_home/firme/"
   attivo=$("$py" "$fonte/arturo/volta_mod.py" attiva "$sorgente" --ramo "$ramo" 2>&1 </dev/null) || {
     say "VOLTA ERRORE: il controllo orario non si è acceso: $attivo"; exit 1; }
   case "$attivo" in *"non caricato"*) say "VOLTA NOTA: $attivo" ;; esac

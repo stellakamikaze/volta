@@ -36,6 +36,11 @@ PB11 le release non si cancellano e non si rifanno: un cambio al solo mod va su 
      build nuova fa una release nuova e lascia la vecchia intera.
 PB12 guardie: --prova non scrive; pacchetto rovinato, canale vuoto, mod bocciato da herdr-app check e gh
      che non risponde fermano prima del push; --commit pubblica quel commit.
+PB13 il tag del mod (#6244): main dei tester riceve lo stesso volta-mod-<N> della fonte, firmato e verificabile
+     con le firme del commit, e un secondo giro non lo rifà; una cartella arturo/ senza tag firmato nella fonte,
+     un tag leggero nella fonte, la chiave che manca, un numero più nuovo o lo stesso numero con un altro mod
+     dai tester fermano senza scrivere niente; dopo volta-sync.sh (stessa cartella, commit nuovo) vale il tag
+     di prima.
 """
 from __future__ import annotations
 
@@ -252,7 +257,7 @@ if sys.argv[1] == "check" and "ROTTO" in (Path(sys.argv[2]) / "main.js").read_te
     sys.exit(1)
 """
 
-FILE_ATTESI = ["GUIDA.md", "README.md", "arturo/installa-herdr.sh", "arturo/mods/arturo/main.js",
+FILE_ATTESI = ["GUIDA.md", "README.md", "arturo/firme/volta.allowed_signers", "arturo/installa-herdr.sh", "arturo/mods/arturo/main.js",
                "arturo/volta_mod.py", "disinstalla.sh", "installa.sh", "volta-beta"]
 
 
@@ -286,6 +291,11 @@ class Banco:
             "VOLTA_HERDR_APP": json.dumps([sys.executable, str(tmp / "finti" / "herdr.py")]),
             "GH_STATO": str(self.stato), "GH_GUASTO": "",
         }
+        # La firma del mod (#6244): una chiave di prova, in elenco nelle firme della fonte.
+        self.chiave = tmp / "finti" / "chiave-prova"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "banco", "-f", str(self.chiave)], check=True)
+        self.env["VOLTA_CHIAVE_FIRMA"] = str(self.chiave)
+        self.n = 0
         g(tmp, "init", "-q", "--bare", "-b", "main", str(self.beta))
         g(tmp, "init", "-q", "--bare", str(self.origine))
         g(tmp, "init", "-q", "-b", "volta", str(self.src))
@@ -293,6 +303,8 @@ class Banco:
         self.scrivi("arturo/volta_mod.py", (QUI.parent / "arturo" / "volta_mod.py").read_text(encoding="utf-8"))
         self.scrivi("arturo/installa-herdr.sh", "#!/bin/sh\necho layout\n", True)
         self.scrivi("arturo/mods/arturo/main.js", "export default class {}\n")
+        pubblica = " ".join(self.chiave.with_name("chiave-prova.pub").read_text(encoding="utf-8").split()[:2])
+        self.scrivi("arturo/firme/volta.allowed_signers", 'banco namespaces="git" %s\n' % pubblica)
         for nome in ("installa.sh", "disinstalla.sh", "volta-beta"):
             self.scrivi("volta/beta/" + nome, "#!/bin/sh\necho %s uno\n" % nome, True)
         self.scrivi("volta/beta/GUIDA.md", "# Guida\n")
@@ -312,11 +324,27 @@ class Banco:
         if eseguibile:
             f.chmod(0o755)
 
-    def salva(self, messaggio: str) -> str:
+    def salva(self, messaggio: str, tag: bool = True) -> str:
+        """Commit e push sul ramo volta; poi il tag volta-mod-<N+1> firmato, come volta/dirama.py."""
         g(self.src, "add", "-A")
         g(self.src, "commit", "-q", "-m", messaggio)
         g(self.src, "push", "-q", "origin", "volta")
+        if tag:
+            self.tagga()
         return g(self.src, "rev-parse", "HEAD")
+
+    def tagga(self, firmato: bool = True) -> str:
+        self.n += 1
+        nome = "volta-mod-%d" % self.n
+        if firmato:
+            g(self.src, "-c", "gpg.format=ssh", "-c", "user.signingkey=" + str(self.chiave), "tag", "-s", "-m", nome, nome)
+        else:
+            g(self.src, "tag", nome)
+        g(self.src, "push", "-q", "origin", "refs/tags/" + nome)
+        return nome
+
+    def tag_beta(self) -> list:
+        return sorted(g(self.beta, "tag", "-l", "volta-mod-*").split())
 
     def build(self, versione: str, changelog: str = "## [0.1.16]\nnovità della versione\n") -> Path:
         cartella = self.canale / "app" / versione
@@ -616,8 +644,78 @@ def pb14() -> str:
     return ""
 
 
+def pb15() -> str:
+    with tempfile.TemporaryDirectory() as tmp:
+        b = Banco(Path(tmp))
+        rc, riga = b.corri()
+        if rc != 0 or b.tag_beta() != ["volta-mod-1"]:
+            return "giro buono: uscita %d, %r, tag %r" % (rc, riga, b.tag_beta())
+        if g(b.beta, "rev-parse", "volta-mod-1^{commit}") != b.main_beta() or g(b.beta, "cat-file", "-t", "volta-mod-1") != "tag":
+            return "volta-mod-1 dei tester non è un tag annotato su main"
+        firme = Path(tmp) / "firme-dal-main"
+        firme.write_text(b.mostra("arturo/firme/volta.allowed_signers") + "\n")
+        g(b.beta, "-c", "gpg.format=ssh", "-c", "gpg.ssh.allowedSignersFile=%s" % firme, "verify-tag", "volta-mod-1")
+        rc, riga = b.corri()
+        if rc != 0 or not riga.startswith("VOLTA BETA ALLINEATA") or b.tag_beta() != ["volta-mod-1"]:
+            return "secondo giro: uscita %d, %r" % (rc, riga)
+        # volta-sync.sh: commit nuovo con la stessa cartella arturo/, senza tag nuovo
+        b.scrivi("src/main.rs", "fn main() { println!(); }\n")
+        b.salva("herdr nuovo", tag=False)
+        rc, riga = b.corri()
+        if rc != 0 or b.tag_beta() != ["volta-mod-1"]:
+            return "dopo il ribasamento: uscita %d, %r, %r" % (rc, riga, b.tag_beta())
+        # una cartella arturo/ nuova senza tag, poi con un tag leggero: fermo, niente scritto
+        prima = b.main_beta()
+        b.scrivi("arturo/mods/arturo/main.js", "export default class { senza() {} }\n")
+        b.salva("senza tag", tag=False)
+        for come in ("senza tag", "tag leggero"):
+            rc, riga = b.corri()
+            if rc != 1 or b.main_beta() != prima or b.tag_beta() != ["volta-mod-1"]:
+                return "%s: uscita %d, %r" % (come, rc, riga)
+            if come == "senza tag" and "dirama.py" not in riga:
+                return "senza tag il motivo non nomina dirama.py: %r" % riga
+            if come == "senza tag":
+                b.tagga(firmato=False)
+        g(b.src, "tag", "-d", "volta-mod-2")
+        g(b.src, "push", "-q", "origin", ":refs/tags/volta-mod-2")
+        b.n = 2
+        b.tagga()
+        # senza chiave: fermo prima di scrivere
+        rc, riga = b.corri(VOLTA_CHIAVE_FIRMA=str(Path(tmp) / "non-c-e"))
+        if rc != 1 or "manca la chiave" not in riga or b.main_beta() != prima:
+            return "senza chiave: uscita %d, %r" % (rc, riga)
+        rc, riga = b.corri()
+        if rc != 0 or b.tag_beta() != ["volta-mod-1", "volta-mod-3"]:
+            return "tag buono dopo i rifiuti: uscita %d, %r, %r" % (rc, riga, b.tag_beta())
+        # dai tester un numero più nuovo, o lo stesso numero con un altro mod: fermo
+        mano = Path(tmp) / "mano"
+        g(Path(tmp), "clone", "-q", str(b.beta), str(mano))
+        g(mano, "tag", "volta-mod-9", "HEAD~1")
+        g(mano, "push", "-q", "origin", "refs/tags/volta-mod-9")
+        b.scrivi("arturo/mods/arturo/main.js", "export default class { quattro() {} }\n")
+        b.salva("quattro")
+        prima = b.main_beta()
+        rc, riga = b.corri()
+        if rc != 1 or "più nuovo" not in riga or b.main_beta() != prima:
+            return "numero più nuovo dai tester: uscita %d, %r" % (rc, riga)
+        g(mano, "push", "-q", "origin", ":refs/tags/volta-mod-9")
+        g(mano, "tag", "volta-mod-4", "HEAD~1")
+        g(mano, "push", "-q", "origin", "refs/tags/volta-mod-4")
+        rc, riga = b.corri()
+        if rc != 1 or "porta un altro mod" not in riga:
+            return "stesso numero con un altro mod: uscita %d, %r" % (rc, riga)
+    return ""
+
+
 # (caso, testo giusto di pubblica-beta.py, testo rotto): il caso deve uscire rosso sulla copia rotta.
 VELENI = [
+    ("PB15", '    tag_mod_fonte = tag_della_fonte(repo, commit, estratto)\n', '    tag_mod_fonte = "volta-mod-1"\n'),
+    ("PB15", '        if albero(repo, tag) == cercato:\n', '        if True:\n'),
+    ("PB15", '    if rc != 0 or corri(["git", "cat-file", "-t", "refs/tags/" + tag], cwd)[1].strip() != "tag":\n', '    if False:\n'),
+    ("PB15", '    if esistenti and esistenti[-1][0] > n:\n', '    if False:\n'),
+    ("PB15", '        if albero(clone, tag) != albero(clone, "HEAD"):\n', '        if False:\n'),
+    ("PB15", '    if nuovo_tag and not chiave().is_file():\n', '    if False:\n'),
+    ("PB15", '        rc, out = corri(["git", *accesso, "push", "-q", "origin", "refs/tags/" + tag_mod_fonte], clone)\n', '        rc, out = 0, ""\n'),
     ("PB08", '"volta-beta", "GUIDA.md", "README.md")', '"volta-beta", "README.md")'),
     ("PB08", '{"sha256": build["sha"]}}}', '{"sha256": build["sha"], "url": "https://canale.invalid/x"}}}'),
     ("PB08", '"--target", sha_main,', '"--target", RAMO,'),
@@ -671,7 +769,8 @@ def avvelena() -> int:
 
 
 CASI = {"PB01": pb01, "PB02": pb02, "PB03": pb03, "PB04": pb04, "PB05": pb05, "PB06": pb06, "PB07": pb07,
-        "PB08": pb08, "PB09": pb09, "PB10": pb10, "PB11": pb11, "PB12": pb12, "PB13": pb13, "PB14": pb14}
+        "PB08": pb08, "PB09": pb09, "PB10": pb10, "PB11": pb11, "PB12": pb12, "PB13": pb13, "PB14": pb14,
+        "PB15": pb15}
 
 
 def main() -> int:

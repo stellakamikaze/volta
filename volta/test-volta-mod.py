@@ -137,6 +137,10 @@ VM61 la firma dell'app per impronta (#6244, 21/11/2026): codesign riceve il requ
      arturo/firme/volta-app.requisito; un certificato col nome giusto e un'altra impronta, una firma ad hoc,
      nessuna firma o il file del requisito che manca non spostano niente; il controllo porta firme/ accanto
      al mod, e la copia installata le legge da lì
+VM62 il mod arriva solo da un tag volta-mod-<N> firmato (#6244, 21/11/2026): un commit senza tag non arriva; un
+     tag leggero, una chiave fuori elenco, un tag firmato ripubblicato con un altro nome, il tag più alto tolto,
+     lo stesso N con un altro oggetto e un allowed_signers che manca danno "compromesso" e il mod resta; il
+     primo rifiuto resta in `dal`; il tag buono chiude il rifiuto; senza tag è un errore che nomina dirama.py
 """
 from __future__ import annotations
 
@@ -151,7 +155,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -202,6 +206,16 @@ class Banco:
         (self.repo / "altro.txt").write_text("fuori dalla fonte\n", encoding="utf-8")
         g(self.repo.parent, "init", "-q", "-b", "volta", str(self.repo))
         g(self.repo, "config", "uploadpack.allowFilter", "true")
+        # La firma del mod (#6244): una chiave di prova fatta al volo, e le firme della copia installata
+        # (VOLTA_FIRME) con quella chiave e il requisito vero dell'app.
+        self.chiave = t / "chiave-prova"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "banco", "-f", str(self.chiave)], check=True)
+        self.firme = t / "firme"
+        self.firme.mkdir()
+        self.firmatari(self.chiave)
+        shutil.copy2(str(SCRIPT.parent / "firme" / "volta-app.requisito"), str(self.firme / "volta-app.requisito"))
+        self.env["VOLTA_FIRME"] = str(self.firme)
+        self.n = 0
         self.salva("uno")
         self.app.mkdir()
         (self.app / "arturo.json").write_text(json.dumps({"base": "/x", "mod_sorgente": self.url()}), encoding="utf-8")
@@ -210,9 +224,22 @@ class Banco:
     def url(self) -> str:
         return self.repo.as_uri()
 
+    def firmatari(self, *chiavi: Path) -> None:
+        (self.firme / "volta.allowed_signers").write_text("".join(
+            'banco namespaces="git" %s\n' % " ".join(c.with_name(c.name + ".pub").read_text(encoding="utf-8").split()[:2])
+            for c in chiavi), encoding="utf-8")
+
+    def tagga(self, chiave: Path | None = None, nome: str = "") -> str:
+        """Il tag annotato volta-mod-<N+1> firmato sulla punta, come lo mette volta/dirama.py."""
+        self.n += 1
+        nome = nome or "volta-mod-%d" % self.n
+        g(self.repo, "-c", "gpg.format=ssh", "-c", "user.signingkey=" + str(chiave or self.chiave), "tag", "-s", "-m", nome, nome)
+        return nome
+
     def salva(self, messaggio: str) -> None:
         g(self.repo, "add", "-A")
         g(self.repo, "commit", "-q", "-m", messaggio)
+        self.tagga()
 
     def lancia(self, *args: str, **env: str) -> tuple[int, str]:
         r = subprocess.run([sys.executable, str(self.script), *args], capture_output=True, text=True,
@@ -429,6 +456,7 @@ def vm12(b: Banco):
     # Un ramo ribasato: stessi file, commit diverso. Niente reinstallazione.
     g(b.repo, "reset", "-q", "--hard", "HEAD~1")
     g(b.repo, "commit", "-q", "--amend", "-m", "uno, riscritto")
+    b.tagga()
     if g(b.repo, "rev-parse", "HEAD:arturo") != albero:
         return "il banco non ha ricostruito la stessa cartella"
     n = b.controlli()
@@ -2315,7 +2343,7 @@ a = sys.argv[1:]
 with open(os.environ["VM_GIT_LOG"], "a", encoding="utf-8") as fh:
     fh.write(json.dumps(a) + "\n")
 https = os.environ["VM_HTTPS"]
-if https in a and "clone" in a and not any(x.startswith("credential.https://github.com.helper=!") for x in a):
+if https in a and ("clone" in a or "ls-remote" in a) and not any(x.startswith("credential.https://github.com.helper=!") for x in a):
     sys.stderr.write("fatal: could not read Username for 'https://github.com': terminal prompts disabled\n")
     sys.exit(128)
 sys.exit(subprocess.run([os.environ["VM_GIT_VERO"]] + [os.environ["VM_VERO"] if x == https else x for x in a]).returncode)
@@ -2384,25 +2412,24 @@ def vm53(b: Banco):
     rc, out = b.lancia("controlla", **env)
     if rc != 0 or "AGGIORNATO" not in out:
         return f"sorgente https con gh: rc {rc}, {out[-300:]}"
-    cloni = chiamate_git(log, "clone")
-    if len(cloni) != 1 or cloni[0][:4] != accesso or cloni[0][4] != "clone":
-        return f"il clone https non porta l'aiutante di gh davanti al comando: {cloni}"
-    # col clone parziale sparse-checkout scarica i file dal remoto: senza l'aiutante un repository privato
-    # lo rifiuta, se gh non ha configurato git (#6352, prova in una casa finta del 22/11/2026)
-    rade = chiamate_git(log, "sparse-checkout")
-    if len(rade) != 1 or rade[0][:4] != accesso or rade[0][4] != "sparse-checkout":
-        return f"sparse-checkout dopo il clone https non porta l'aiutante di gh: {rade}"
+    # Dal 21/11/2026 (#6244) il mod arriva da un tag: ls-remote legge i tag, fetch porta quello firmato.
+    for comando in ("ls-remote", "fetch"):
+        chiamate = chiamate_git(log, comando)
+        if len(chiamate) != 1 or chiamate[0][:4] != accesso or chiamate[0][4] != comando:
+            return f"{comando} https non porta l'aiutante di gh davanti al comando: {chiamate}"
     nuova_versione(b, "due")
     log.unlink()
     rc, out = b.lancia("controlla", **env)
     prese = chiamate_git(log, "fetch")
     if rc != 0 or "AGGIORNATO" not in out or len(prese) != 1 or prese[0][:4] != accesso or prese[0][4] != "fetch":
         return f"il fetch https non porta l'aiutante di gh: rc {rc}, {out[-200:]}, {prese}"
-    if chiamate_git(log, "clone"):
+    if chiamate_git(log, "init"):
         return "al secondo giro il clone https è stato rifatto"
-    allineo = chiamate_git(log, "reset")
-    if len(allineo) != 1 or allineo[0][:4] != accesso or allineo[0][4] != "reset":
-        return f"reset dopo il fetch https non porta l'aiutante di gh: {allineo}"
+    # col fetch parziale (--filter=blob:none) il checkout del tag scarica i file dal remoto: senza l'aiutante
+    # un repository privato lo rifiuta, se gh non ha configurato git (#6352)
+    allineo = chiamate_git(log, "checkout")
+    if len(allineo) != 1 or allineo[0][:4] != accesso or allineo[0][4] != "checkout":
+        return f"checkout del tag dopo il fetch https non porta l'aiutante di gh: {allineo}"
     # 4. senza gh: il motivo di git, più il rimedio
     vuota = b.t / "vuota"
     vuota.mkdir()
@@ -2422,8 +2449,8 @@ def vm53(b: Banco):
         return f"sorgente file dopo quella https: rc {rc}, {out[-200:]}"
     if any("credential" in x for a in (json.loads(x) for x in righe(log)) for x in a):
         return "una sorgente file riceve l'aiutante delle credenziali"
-    if not chiamate_git(log, "clone") or chiamate_git(log, "clone")[0][0] != "clone":
-        return f"il clone di una sorgente file non parte col comando: {chiamate_git(log, 'clone')}"
+    if not chiamate_git(log, "ls-remote") or chiamate_git(log, "ls-remote")[0][0] != "ls-remote":
+        return f"ls-remote di una sorgente file non parte col comando: {chiamate_git(log, 'ls-remote')}"
     return None
 
 
@@ -2734,11 +2761,90 @@ def vm59(b: Banco):
     return None
 
 
-PROVE = {"VM61": vm61, "VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def vm62(b: Banco):
+    def giro(atteso: str) -> str:
+        rc, out = b.lancia("controlla")
+        if atteso not in out or (rc == 0) != (atteso in ("AGGIORNATO", "ALLINEATO")):
+            return f"atteso {atteso}: rc {rc}, {out[-240:]}"
+        return ""
+
+    def main_js() -> str:
+        return (b.mod() / "main.js").read_text(encoding="utf-8")
+
+    if giro("AGGIORNATO") or b.versione().get("tag") != "volta-mod-1":
+        return f"prima installazione da volta-mod-1: {b.versione()}"
+    noto = json.loads((b.cache / "mod-tag.json").read_text(encoding="utf-8"))
+    if noto.get("n") != 1 or noto.get("tag") != "volta-mod-1" or not noto.get("tag_oggetto"):
+        return f"mod-tag.json dopo la prima installazione: {noto}"
+    # 1. un commit sul ramo senza tag non arriva
+    (b.repo / "arturo/mods/arturo/main.js").write_text("// senza tag\n", encoding="utf-8")
+    g(b.repo, "commit", "-qam", "senza tag")
+    if giro("ALLINEATO") or main_js() != "// uno\n":
+        return f"un push senza tag è arrivato: {giro('ALLINEATO')}, main.js {main_js()!r}"
+    # 2. tag leggero, chiave estranea, tag firmato ripubblicato con un altro nome: compromesso, mod fermo
+    estranea = b.t / "estranea"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "estranea", "-f", str(estranea)], check=True)
+    uno = g(b.repo, "rev-parse", "refs/tags/volta-mod-1")
+    for come, crea, parola in (("leggero", lambda: g(b.repo, "tag", "volta-mod-2"), "tag senza firma"),
+                               ("estranea", lambda: b.tagga(estranea, "volta-mod-2"), "No principal matched"),
+                               ("rinominato", lambda: g(b.repo, "update-ref", "refs/tags/volta-mod-2", uno), "ripubblicato")):
+        crea()
+        for volta in (1, 2):
+            if giro("COMPROMESSO"):
+                return f"{come}, giro {volta}: {giro('COMPROMESSO')}"
+            s = b.stato()
+            if s.get("esito") != "compromesso" or parola not in s.get("motivo", "") or main_js() != "// uno\n":
+                return f"{come}, giro {volta}: stato {s}, main.js {main_js()!r}"
+            if volta == 1:
+                dal = s.get("dal")
+            elif s.get("dal") != dal:
+                return f"{come}: il primo rifiuto non resta in dal ({dal} poi {s.get('dal')})"
+        if b.versione().get("tag") != "volta-mod-1":
+            return f"{come}: VERSIONE cambiata {b.versione()}"
+        g(b.repo, "tag", "-d", "volta-mod-2")
+        (b.cache / "mod-stato.json").unlink()
+    # 3. il tag firmato buono arriva e chiude il rifiuto
+    b.tagga(nome="volta-mod-2")
+    if giro("AGGIORNATO") or main_js() != "// senza tag\n" or b.stato().get("esito") != "aggiornato":
+        return f"volta-mod-2 firmato: main.js {main_js()!r}, stato {b.stato()}"
+    # 4. niente ritorno indietro: il tag più alto tolto, o lo stesso N con un altro oggetto
+    secondo = g(b.repo, "rev-parse", "refs/tags/volta-mod-2")
+    g(b.repo, "tag", "-d", "volta-mod-2")
+    if giro("COMPROMESSO") or "più vecchio" not in b.stato().get("motivo", "") or main_js() != "// senza tag\n":
+        return f"tag più alto tolto: {b.stato()}"
+    (b.repo / "arturo/mods/arturo/main.js").write_text("// altro\n", encoding="utf-8")
+    g(b.repo, "commit", "-qam", "altro")
+    b.tagga(nome="volta-mod-2")
+    if g(b.repo, "rev-parse", "refs/tags/volta-mod-2") == secondo:
+        return "il banco non ha fatto un volta-mod-2 diverso"
+    if giro("COMPROMESSO") or "cambiato" not in b.stato().get("motivo", "") or main_js() != "// senza tag\n":
+        return f"stesso N con un altro oggetto: {b.stato()}"
+    # 5. senza tag nel repository: errore, non compromissione
+    for t in g(b.repo, "tag", "-l").split():
+        g(b.repo, "tag", "-d", t)
+    rc, out = b.lancia("controlla")
+    if rc != 1 or b.stato().get("esito") != "errore" or "dirama.py" not in b.stato().get("motivo", ""):
+        return f"senza tag: rc {rc}, {out[-200:]}, {b.stato()}"
+    # 6. senza il file delle firme: compromesso (non si installa un mod che non si sa verificare)
+    b.tagga(nome="volta-mod-9")
+    (b.firme / "volta.allowed_signers").unlink()
+    if giro("COMPROMESSO") or main_js() != "// senza tag\n":
+        return f"senza allowed_signers: {b.stato()}"
+    return None
+
+
+PROVE = {"VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ("VM62", '    if rc == 0 and tipo.strip() != "tag":\n', '    if False:\n'),
+    ("VM62", '        if not dentro or dentro.group(1) != tag:\n', '        if False:\n'),
+    ("VM62", '    if n < noto["n"]:\n', '    if False:\n'),
+    ("VM62", '    if n == noto["n"] and noto.get("tag_oggetto") and oggetto != noto["tag_oggetto"]:\n', '    if False:\n'),
+    ("VM62", '    if FIRMA_SBAGLIATA.search(out or ""):\n', '    if False:\n'),
+    ("VM62", '        return "manca %s: la firma del mod non si può verificare" % FIRMATARI, True\n',
+     '        return "", False\n'),
     ("VM61", '"--strict", "-R=" + requisito, str(pacchetto)]', '"--strict", str(pacchetto)]'),
     ("VM61", '    if \'certificate leaf = H"\' not in requisito:\n', '    if False:\n'),
     ("VM61", 'for nome in ("layouts", "themes", "firme"):', 'for nome in ("layouts", "themes"):'),
@@ -2752,13 +2858,12 @@ VELENI = [
     ("VM56", '        d["herdr_app"] = herdr_app()\n', ''),
     ("VM53", '    if not url.lower().startswith(GITHUB_HTTPS):\n        return []', '    if False:\n        return []'),
     ("VM53", '    return ["-c", "credential.%s.helper=" % GITHUB_HTTPS.rstrip("/"),\n', '    return ["-c", "credential.%s.username=banco" % GITHUB_HTTPS.rstrip("/"),\n'),
-    ("VM53", 'url, str(clone)], timeout=ATTESA_GIT * 2, prima=accesso)', 'url, str(clone)], timeout=ATTESA_GIT * 2)'),
-    ("VM53", 'origin", ramo], cwd=clone, prima=accesso)', 'origin", ramo], cwd=clone)'),
+    ("VM53", 'rc, out = git(["ls-remote", "--tags", url, PREFISSO_TAG + "*"], prima=accesso)', 'rc, out = git(["ls-remote", "--tags", url, PREFISSO_TAG + "*"])'),
+    ("VM53", '"+refs/tags/%s:refs/tags/%s" % (nome, nome)], cwd=clone, prima=accesso)', '"+refs/tags/%s:refs/tags/%s" % (nome, nome)], cwd=clone)'),
     ("VM53", 'GIT + (prima or []) + args', 'GIT + args + (prima or [])'),
-    ("VM53", '            motivo += " · " + SENZA_GH', '            pass'),
+    ("VM53", 'return motivo + " · " + SENZA_GH if url', 'return motivo if url'),
     ("VM53", '    gh = argv_di("VOLTA_GH", "gh")\n    if not gh:\n        return []', '    gh = argv_di("VOLTA_GH", "gh") or ["gh"]\n    if not gh:\n        return []'),
-    ("VM53", '"/" + CARTELLA + "/"], cwd=clone, prima=accesso)', '"/" + CARTELLA + "/"], cwd=clone)'),
-    ("VM53", '"--hard", "FETCH_HEAD"], cwd=clone, prima=accesso)', '"--hard", "FETCH_HEAD"], cwd=clone)'),
+    ("VM53", '% nome], cwd=clone, prima=accesso)', '% nome], cwd=clone)'),
     ("VM54", '    c.update(mod_modo="manuale")', '    pass'),
     ("VM54", '(agente(False), c.get(', '(agente(True), c.get('),
     ("VM54", '    if argv[:1] == ["disattiva"]:\n        return cmd_disattiva()\n', ''),
@@ -2807,7 +2912,7 @@ VELENI = [
     ('VM25', 'return 1 if passo_immagini()["esito"] == "errore" else 0', 'return 0 if passo_immagini() else 0'),
     ('VM26', '            segna("locale", versione="locale", fino=adesso + TENUTA_LOCALE * 3600)\n            passo_immagini()\n', '            segna("locale", versione="locale", fino=adesso + TENUTA_LOCALE * 3600)\n'),
     ('VM26', '        d["immagini"] = leggi(cache() / "immagini-stato.json")\n', ''),
-    ('VM22', '    def clona() -> str:\n        togli(clone)\n', '    def clona() -> str:\n        shutil.rmtree(clone, ignore_errors=True)\n'),
+    ('VM22', '        if clone.exists():\n            togli(clone)\n', '        if clone.exists():\n            shutil.rmtree(clone, ignore_errors=True)\n'),
     ('VM22', '            os.chmod(os.path.dirname(percorso), stat.S_IRWXU)\n', ''),
     ('VM22', '            funzione(percorso)\n        except OSError:\n            pass\n    if sys.version_info', '            pass\n        except OSError:\n            pass\n    if sys.version_info'),
     ('VM21', '            os.killpg(p.pid, signal.SIGKILL)\n', '            p.kill()\n'),
@@ -2831,7 +2936,7 @@ VELENI = [
     ("VM13", 'ssh_di_git() + " -o BatchMode=yes -o ConnectTimeout=15"', '"ssh -o BatchMode=yes -o ConnectTimeout=15"'),
     ("VM01", 'if not isinstance(url, str) or not url:', 'if False:'),
     ("VM02", '_, albero = git(["rev-parse", "HEAD:" + CARTELLA], cwd=clone)', '_, albero = git(["rev-parse", "HEAD"], cwd=clone)'),
-    ("VM02", 'rc, out = git(["sparse-checkout", "set", "--no-cone", "/" + CARTELLA + "/"], cwd=clone, prima=accesso)', 'rc, out = 0, ""'),
+    ("VM02", '                     ["-C", str(clone), "sparse-checkout", "set", "--no-cone", "/" + CARTELLA + "/"]):', '                     ):'),
     ("VM03", '        if versione["versione"] == v:', '        if False:'),
     ("VM04", '        os.replace(str(mod), str(prima))\n    except OSError:', '        shutil.rmtree(str(mod))\n    except OSError:'),
     ("VM05", '        if motivo:\n            return False, motivo, rosso', '        if False:\n            return False, motivo, rosso'),
@@ -2857,7 +2962,7 @@ VELENI = [
     ("VM16", 'for rel in sorted(nuovi, key=lambda r: (r == "VERSIONE", r == "main.js", r)):', 'for rel in sorted(nuovi, key=lambda r: (r == "main.js", r)):'),
     ("VM16", '            un_file_alla_volta(prima, mod)  # torna il mod di prima, intero\n', '            pass\n'),
     ("VM16", '    except Exception as e:  # noqa: BLE001 lo stato deve dire anche il guasto che nessuno aveva previsto\n        segna("errore", motivo="%s: %s" % (type(e).__name__, str(e)[:160]))\n', '    except Exception as e:  # noqa: BLE001\n'),
-    ("VM17", '            motivo = clona()\n    else:', '            pass\n    else:'),
+    ("VM17", '    for rifatto in (False, True):\n', '    for rifatto in (False,):\n'),
     ("VM18", '    try:\n        os.replace(str(tmp), str(arrivo))\n    except OSError:\n        # Windows', '    try:\n        raise OSError("veleno")\n    except OSError:\n        # Windows'),
     ("VM19", '<string>/usr/bin/env</string><string>python3</string>', '<string>/opt/homebrew/opt/python@3.14/bin/python3.14</string>'),
     ("VM12", '_, albero = git(["rev-parse", "HEAD:" + CARTELLA], cwd=clone)', '_, albero = git(["rev-parse", "HEAD"], cwd=clone)'),
