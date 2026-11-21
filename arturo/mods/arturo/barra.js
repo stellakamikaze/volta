@@ -18,7 +18,7 @@ import { rigaMod, decodifica, leggiProvaChecklist, appesa } from "./sessioni.js"
 import { leggiGesto, leggiCompito } from "./sessioni.js";
 import { compito } from "./dati.js";
 import { apriCompito } from "./comuni.js";
-import { unisci, scartaDoppione, riprendiDoppione } from "./dati.js";
+import { unisci, scartaDoppione, riprendiDoppione, rileggiProgetti } from "./dati.js";
 import { leggiUnisci, leggiScartaDoppione, sa } from "./sessioni.js";
 import { apriUnisci } from "./unisci.js";
 import { apriDoppioni } from "./doppioniui.js";
@@ -102,7 +102,8 @@ export class Barra {
     else if (c === "unisci") apriUnisci(arg);
     else if (c === "menu-progetto") apriMenuProgetto(arg.slug, shared("arturo.progetti")?.[arg.slug]?.titolo, arg.dove);
     else if (c === "unisci-prova") { const x = leggiUnisci(arg); if (x) apriUnisci(x.perdente, x.vincitore); }
-    else if (c === "unisci-vai") { const x = leggiUnisci(arg); if (x) this.lungo(c, cx, () => unisci(x.perdente, x.vincitore).then((v) => { if (v.stato === "fatto") this.carica(cx); })); }
+    // Un progetto che la barra non ha ancora letto si rilegge prima di dire "Non conosco" (#6314).
+    else if (c === "unisci-vai") { const x = leggiUnisci(arg); if (x) this.lungo(c, cx, () => unisci(x.perdente, x.vincitore, rileggiProgetti(() => this.carica(cx))).then((v) => { if (v.stato === "fatto" || v.stato === "gia") this.carica(cx); })); }
     // Cerca doppioni (#6188): la revisione delle coppie probabili; lo scarto di una coppia lo scrive la barra.
     else if (c === "doppioni") apriDoppioni();
     else if (c === "doppioni-scarta") { const x = leggiScartaDoppione(arg); if (x) this.lungo(c, cx, () => scartaDoppione(chiaveCoppia(x.a, x.b))); }

@@ -11,10 +11,13 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      prova click --id X, do app.quit, shot f.png
   python3 volta/prova-dal-vero.py chiudi                             chiude finestra e core, toglie la corsa
   python3 volta/prova-dal-vero.py fumo [--app build|installata]      tutto il giro una volta, esce 0 se regge
-  python3 volta/prova-dal-vero.py tutto [--app build|installata]     i cinque scenari: S1 un compito da ⌘N, S2 Cerca
+  python3 volta/prova-dal-vero.py tutto [--app build|installata]     i sei scenari: S1 un compito da ⌘N, S2 Cerca
                                                                      doppioni col mouse, S3 Unisci a… dal tasto
-                                                                     destro, S4 Unisci dalla riga, S5 Unisci rifiutato;
-                                                                     uno scatto per passo, esce 0 se verdi
+                                                                     destro, S4 Unisci dalla riga, S5 un progetto che la
+                                                                     barra non conosce ancora, S6 un errore riparabile fa
+                                                                     nascere la sessione che ripara; uno scatto per passo,
+                                                                     esce 0 se verdi. PROVA_ARTURO=<cartella> copia un
+                                                                     altro Arturo (un ramo non ancora pubblicato)
   python3 volta/prova-dal-vero.py avvelena [--app build|installata]  i veleni dal vero (anche --avvelena): ogni
                                                                      scenario su un mod rotto apposta esce rosso
   python3 volta/prova-dal-vero.py finta                              le quattro prove della casa finta, senza finestra
@@ -99,6 +102,11 @@ REPO_FINTO3 = "prova/cervo"
 COPPIA3 = "|".join(sorted((PERDENTE3, VINCITORE3)))
 SPIA = "spia-giro"
 GIRO_BARRA = 30   # cx.timer.every(30000, (cx) => this.carica(cx)) di barra.js
+# La quarta coppia, per S6 (#6314): la cartella degli handoff del perdente è un collegamento a un'altra cartella,
+# un errore che Arturo dice riparabile. Il clic su Unisci deve far nascere la sessione che ripara, senza unire.
+PERDENTE4, VINCITORE4 = "airone-vecchio", "airone"
+REPO_FINTO4 = "prova/airone"
+COPPIA4 = "|".join(sorted((PERDENTE4, VINCITORE4)))
 HANDOFF = ("# Session Handoff - {data}\n## Progetto\n- Nome: {nome} / Branch: nessuno / Status: in progress\n"
            "- Filone: {nome}/stampa\n\n## Ripartenza\n**Prossimo passo:** {passo}\n")
 ATTESA_FINESTRA = 40   # secondi perché la finestra risponda
@@ -303,6 +311,9 @@ def arturo_vero() -> tuple:
         vero = {}
     comando = vero.get("arturo") if isinstance(vero.get("arturo"), list) and vero.get("arturo") else ["python3", str(CASA / ".claude" / "bin" / "arturo")]
     radice = Path(vero["radice"]) if isinstance(vero.get("radice"), str) and vero.get("radice") else Path(str(comando[-1])).parent.parent
+    # PROVA_ARTURO: la casa finta copia un altro Arturo, per provare un ramo di Arturo prima di pubblicarlo (#6314)
+    if os.environ.get("PROVA_ARTURO"):
+        radice = Path(os.environ["PROVA_ARTURO"]).expanduser()
     if not (radice / "bin" / "arturo").is_file() or not (radice / "bin" / "unisci.py").is_file():
         raise Errore("%s non ha bin/arturo e bin/unisci.py: la casa finta vuole un Arturo che sa unire due progetti" % radice)
     return str(comando[0]), radice
@@ -388,6 +399,24 @@ def semina_coppia(c: dict) -> None:
     l'handoff più recente."""
     semina_progetti(c, ((PERDENTE2, "2026-11-17_10-00", "cerco le foto.", "il catalogo, vecchio", REPO_FINTO2),
                         (VINCITORE2, "2026-11-19_10-00", "scrivo le didascalie.", "il catalogo", REPO_FINTO2)))
+
+
+def semina_rotta(c: dict) -> None:
+    """La terza coppia nella HOME finta, a finestra aperta: due schede con lo stesso repository; gli handoff di
+    airone-vecchio stanno in un'altra cartella, e la sua cartella è un collegamento lì."""
+    cl = Path(c["home"]) / ".claude"
+    guardia(cl)
+    handoff, schede = cl / "data" / "handoffs", cl / "data" / "memory" / "progetti"
+    altrove = handoff / "airone-archivio"
+    altrove.mkdir(parents=True, exist_ok=True)
+    for cartella, nome, data, passo in ((altrove, PERDENTE4, "2026-11-16_10-00", "conto le uova."),
+                                        (handoff / VINCITORE4, VINCITORE4, "2026-11-19_11-00", "fotografo il nido.")):
+        cartella.mkdir(parents=True, exist_ok=True)
+        giorno, ora = data.split("_")
+        (cartella / ("HANDOFF_%s.md" % data)).write_text(HANDOFF.format(data="%s %s" % (giorno, ora.replace("-", ":")), nome=nome, passo=passo), encoding="utf-8")
+        (schede / ("progetto-%s.md" % nome)).write_text(
+            "---\nname: progetto-%s\ndescription: il nido\nrepo: %s\nstatus: active\n---\nCorpo di %s.\n" % (nome, REPO_FINTO4, nome), encoding="utf-8")
+    (handoff / PERDENTE4).symlink_to("airone-archivio")
 
 
 def casa_di_prova(c: dict) -> None:
@@ -1098,9 +1127,10 @@ def scenario_riga(b: Banco) -> None:
 
 
 def scenario_rifiuto(b: Banco) -> None:
-    """S5, Unisci dalla riga rifiutato dalla barra (#6290, HZ196): la coppia nuova sta già nel dialogo, che legge i
-    progetti da Arturo, ma la barra non la conosce ancora. Il clic su Unisci fa il conto, la barra rifiuta l'unione,
-    e la riga dice "Non uniti" coi pulsanti di nuovo accesi. Niente viene unito."""
+    """S5, Unisci su un progetto che la barra non conosce ancora (#6290, #6314): la coppia nuova sta già nel dialogo,
+    che legge i progetti da Arturo, ma la barra non l'ha ancora letta. Fino al 21/11 la barra rifiutava ("Non
+    conosco il progetto"); ora rilegge i progetti e unisce. Il clic su Unisci fa il conto, poi l'unione, e la riga
+    dice "Uniti"."""
     di_coppia = lambda: [a for a in b.arturo("progetti", "unisci") if a[2:4] == [PERDENTE3, VINCITORE3]]
     if not b.visibile("casa-doppioni"):
         b.tasto("cmd-t")
@@ -1117,23 +1147,55 @@ def scenario_rifiuto(b: Banco) -> None:
         raise Errore("S5: il dialogo ci ha messo troppo, la barra può aver già riletto i progetti: la prova non dice niente")
     b.scatto("coppia-sconosciuta")
     b.clic("dp-unisci-%s" % COPPIA3)
-    b.c_e("dp-nonuniti-%s" % COPPIA3, "dp-unisci-%s" % COPPIA3)
-    b.scatto("non-uniti")
+    # Il clic arriva prima del giro della barra: senza la rilettura la barra direbbe "Non conosco il progetto".
     if time.time() - giro > GIRO_BARRA:
-        raise Errore("S5: il rifiuto è arrivato dopo il giro della barra: la prova non dice niente")
-    # Il conto sì, l'unione no: la barra ha rifiutato prima di chiamare Arturo.
-    if di_coppia() != [["progetti", "unisci", PERDENTE3, VINCITORE3, "--prova", "--json"]]:
-        raise Errore("S5: atteso solo il conto di %s in %s, Arturo ha ricevuto %s" % (PERDENTE3, VINCITORE3, di_coppia()))
-    if b.handoff(PERDENTE3) != 1 or b.handoff(VINCITORE3) != 1:
-        raise Errore("S5: dopo il rifiuto degli handoff si sono spostati")
+        raise Errore("S5: il clic è arrivato dopo il giro della barra: la prova non dice niente")
+    b.c_e("dp-uniti-%s" % COPPIA3, tetto=60)
+    b.scatto("uniti-dopo-rilettura")
+    if di_coppia() != [["progetti", "unisci", PERDENTE3, VINCITORE3, "--prova", "--json"], ["progetti", "unisci", PERDENTE3, VINCITORE3, "--json"]]:
+        raise Errore("S5: attesi il conto e poi l'unione di %s in %s, Arturo ha ricevuto %s" % (PERDENTE3, VINCITORE3, di_coppia()))
+    if b.handoff(PERDENTE3) != 0 or b.handoff(VINCITORE3) != 2:
+        raise Errore("S5: dopo l'unione gli handoff non sono nella cartella di %s" % VINCITORE3)
     if b.visibile("unisci"):
-        raise Errore("S5: il rifiuto ha aperto l'anteprima")
+        raise Errore("S5: l'unione dalla riga ha aperto l'anteprima")
+    b.tasto("escape")
+    b.non_c_e("doppioni")
+
+
+def scenario_ripara(b: Banco) -> None:
+    """S6, Unisci che si ripara (#6314): su una coppia con un errore riparabile il clic su Unisci chiede il conto,
+    manda lo stesso l'unione alla barra, Arturo la rifiuta prima di scrivere, e nasce in background nel vincitore
+    la sessione che ripara, col compito che porta l'errore. Niente viene unito né spostato."""
+    semina_rotta(b.c)
+    di_coppia = lambda: [a for a in b.arturo("progetti", "unisci") if a[2:4] == [PERDENTE4, VINCITORE4]]
+    nate = len(b.nascite())
+    if not b.visibile("casa-doppioni"):
+        b.tasto("cmd-t")
+    # Le tessere non servono: il dialogo legge i progetti da Arturo, e la barra li rilegge prima di unire (S5).
+    b.c_e("casa-doppioni")
+    b.clic("casa-doppioni")
+    b.c_e("doppioni", "dp-%s" % COPPIA4, "dp-unisci-%s" % COPPIA4)
+    b.scatto("coppia-rotta")
+    b.clic("dp-unisci-%s" % COPPIA4)
+    b.aspetta(lambda: len(b.nascite()) > nate, "la nascita della sessione che ripara in nascite.jsonl", 90)
+    if di_coppia() != [["progetti", "unisci", PERDENTE4, VINCITORE4, "--prova", "--json"], ["progetti", "unisci", PERDENTE4, VINCITORE4, "--json"]]:
+        raise Errore("S6: attesi il conto e poi l'unione di %s in %s, Arturo ha ricevuto %s" % (PERDENTE4, VINCITORE4, di_coppia()))
+    n = b.nascite()[-1]
+    prompt = str(n.get("prompt"))
+    if (len(b.nascite()) != nate + 1 or n.get("progetto") != VINCITORE4 or not prompt.startswith("/inizio %s -- Riparazione automatica di Volta" % VINCITORE4)
+            or "collegamento" not in prompt or "arturo progetti unisci %s %s --prova --json" % (PERDENTE4, VINCITORE4) not in prompt):
+        raise Errore("S6: la sessione che ripara non è nata nel vincitore col compito giusto: %s" % n)
+    b.c_e("dp-ripara-%s" % COPPIA4, tetto=30)
+    if b.handoff(VINCITORE4) != 1 or not (Path(b.c["home"]) / ".claude" / "data" / "handoffs" / PERDENTE4).is_symlink():
+        raise Errore("S6: un'unione rifiutata ha spostato qualcosa")
+    b.scatto("arturo-ripara")
     b.tasto("escape")
     b.non_c_e("doppioni")
 
 
 SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
-           ("S4 Unisci dalla riga", "s4", scenario_riga), ("S5 Unisci rifiutato", "s5", scenario_rifiuto))
+           ("S4 Unisci dalla riga", "s4", scenario_riga), ("S5 Unisci su un progetto non ancora letto", "s5", scenario_rifiuto),
+           ("S6 Unisci che si ripara", "s6", scenario_ripara))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -1146,7 +1208,9 @@ VELENI = (
     ("s3", "unisci.js", "    run(comandoUnisciVai(this.perdente, this.vincitore));\n", "", "la chiamata dell'unione vera"),
     ("s4", "doppioniui.js", "        run(comandoUnisciVai(perdente, vincitore));\n", "", "la chiamata dell'unione vera"),
     ("s4", "doppioniui.js", "await unione(perdente, vincitore, true)", "await unione(perdente, vincitore, false)", "attesi il conto e poi l'unione"),
-    ("s5", "dati.js", 'level: "warning" }); return rifiutaUnione(perdente, vincitore, no); }', 'level: "warning" }); return { stato: "errore", testo: no }; }', "dp-nonuniti"),
+    ("s5", "dati.js", '  if (no && /^Non conosco il progetto /.test(no) && rileggi) {', '  if (false) {', "dp-uniti"),
+    ("s6", "doppioni.js", '  if (vista?.stato === "rifiuto" && vista.tipo === "riparabile") return { vai: true, testo: "" };\n', "", "la nascita della sessione che ripara"),
+    ("s6", "dati.js", '  } else if (via === "ripara") {', '  } else if (false) {', "la nascita della sessione che ripara"),
 )
 
 
@@ -1162,7 +1226,7 @@ def avvelena_mod(c: dict, veleno: tuple) -> None:
 
 
 def tutto(app: str = "build", fino: str | None = None, veleno: tuple | None = None) -> dict:
-    """I cinque scenari di fila in una finestra di prova, sulla casa finta: tasti e clic veri, effetti controllati
+    """I sei scenari di fila in una finestra di prova, sulla casa finta: tasti e clic veri, effetti controllati
     fuori dalla finestra, uno scatto per passo. Uno scenario rosso non ferma gli altri, ma S3 vuole le nascite
     di S1. Alla fine la HOME della persona è uguale a prima e non resta niente della prova. Con `fino` si ferma
     dopo quello scenario; con `veleno` la finestra parte da un mod rotto apposta."""

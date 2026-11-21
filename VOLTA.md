@@ -185,6 +185,20 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   l'elenco, "Rimetti fra i doppioni" alza il conto (`riprendiDoppione`, comando
   `arturo.doppioniriprendi-<esadecimale>-<esadecimale>`) e la coppia torna fra le probabili su tutte le macchine.
   La voce non si toglie mai dal file: tolta a mano, tornerebbe da un'altra macchina. Banchi HZ190 e HZ191.
+- Unisci che si ripara (21/11/2026, #6314): un errore di Unisci non resta un vicolo. `arturo progetti unisci
+  --json` dà a ogni errore un `tipo` (gia_unito, transitorio, scelta, riparabile), la `fase` e la copia di
+  prima; ogni giro scrive `esito.json` nella copia, un guasto a metà anche `errore.txt`. `smistaUnione` di
+  `sessioni.js` decide cosa fa `unisci()` della barra: già unito diventa "Già uniti"; transitorio (la fonte dei
+  task giù) fa un secondo giro dopo due minuti, uno solo; riparabile (una scheda rotta, una cartella degli
+  handoff collegata altrove, un Arturo caduto senza JSON) fa nascere su questa macchina, in background nel
+  vincitore, la sessione col compito di `testoRipara`: errore, fase, copia, il conto prima dell'unione,
+  nessuna altra coppia, niente cancellato, la scelta alla persona se serve. La sessione rilancia lo stesso
+  Arturo della barra (`comandoArturo`). Una coppia si ripara al più una volta ogni sei ore
+  (`riparazioni-unione.json` nella cache di Volta); `"ripara_unione": "spenta"` in `arturo.json` la toglie. Un
+  conto rifiutato come riparabile va lo stesso alla barra: nella riga, e nel dialogo col pulsante "Ripara e
+  unisci". Un vincitore che la barra non ha ancora letto si rilegge prima del "Non conosco il progetto"
+  (`rileggiProgetti`). Un'unione scaduta può essere ancora in corso e non si rilancia mai. Il clic su Unisci
+  è il sì della persona per quella coppia sola. Banchi HZ198, HZ199, HZ200; prova dal vero S5 e S6.
 - Le schede delle sessioni di un'altra macchina (16/11/2026, #5802): nascono in uno spazio di quella macchina
   (`space.new` con `machine`), con `/usr/bin/env VOLTA_DA=<questa macchina> claude attach <id>` lanciato là
   (`argvRemoto` di `sessioni.js`). Così restano aperte a questa macchina spenta, e l'app Herdr del telefono,
@@ -284,8 +298,10 @@ permesso di macOS, nessun input sulla Volta della persona.
 2. **Il giro corto.** `python3 volta/prova-dal-vero.py fumo` prepara la corsa, apre la finestra, manda un
    tasto e uno scatto, chiude e pulisce. Esce 0 se regge.
 3. **Gli scenari.** `python3 volta/prova-dal-vero.py tutto` esegue S1 (un compito da ⌘N), S2 (Cerca doppioni
-   col mouse), S3 (Unisci a… dal tasto destro), S4 (Unisci dalla riga di Cerca doppioni) e S5 (Unisci dalla
-   riga rifiutato dalla barra, #6290). Ogni passo lascia uno scatto. Esce 0 se i cinque sono verdi.
+   col mouse), S3 (Unisci a… dal tasto destro), S4 (Unisci dalla riga di Cerca doppioni), S5 (Unisci su un
+   progetto che la barra non ha ancora letto, #6290 e #6314) e S6 (un errore riparabile fa nascere la sessione
+   che ripara, #6314). Ogni passo lascia uno scatto. Esce 0 se i sei sono verdi. `PROVA_ARTURO=<cartella>`
+   copia nella casa finta un altro Arturo, per provare un ramo di Arturo prima di pubblicarlo.
 4. **I veleni dal vero.** `python3 volta/prova-dal-vero.py avvelena` (anche `--avvelena`) rilancia ogni
    scenario su una copia rotta del mod. Ogni veleno deve dare "rosso giusto"; "NON ATTACCA" vuol dire che lo
    scenario non sorveglia quel punto.
@@ -312,8 +328,11 @@ mano, un passo alla volta: `prepara`, `lancia`, `passo <argomenti di herdr-app>`
   (`semina_coppia`), poi aspetta che la barra ne mostri le tessere. S5 semina prima un progetto spia, `spia-giro`:
   quando la sua tessera compare, la barra ha appena riletto i progetti, e il giro dopo arriva fra 30 secondi. In
   quella finestra di tempo S5 semina una terza coppia, `cervo-vecchio` e `cervo`, e clicca Unisci: il dialogo la
-  conosce, la barra no, e la riga deve dire "Non uniti" (`dp-nonuniti-<chiave>`). Se il dialogo è troppo lento,
-  S5 esce rosso e lo dice: la prova non vale. La chiave `volta` punta a `volta/sonda-finta.py`: una nascita diventa una riga di
+  conosce, la barra no: la barra rilegge i progetti, unisce, e la riga deve dire "Uniti" (`dp-uniti-<chiave>`).
+  Fino al 21/11 qui la riga diceva "Non uniti" (#6290). Se il dialogo è troppo lento, S5 esce rosso e lo dice:
+  la prova non vale. S6 semina `airone-vecchio` e `airone`, con la cartella degli handoff di `airone-vecchio`
+  collegata ad `airone-archivio`: il clic su Unisci deve far nascere la sessione che ripara in `airone`, e la
+  riga dire "Arturo la ripara" (`dp-ripara-<chiave>`). La chiave `volta` punta a `volta/sonda-finta.py`: una nascita diventa una riga di
   `<corsa>/nascite.jsonl`, l'elenco passa alla sonda vera, ogni altro gesto è rifiutato. Le chiamate stanno in
   `<corsa>/arturo.jsonl` e `<corsa>/sonda.jsonl`. A fine `tutto` lo script controlla che la HOME vera sia
   uguale a prima.
