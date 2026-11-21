@@ -129,6 +129,10 @@ VM58 `diagnosi` scrive lo zip con versioni, stati, registro, errori a parte e co
      si ritrova, e non entrano segreti, email, la casa, sessioni.json né i valori delle impostazioni
 VM59 il controllo scrive il comando `volta` eseguibile: `volta stato` va a volta_mod.py, `volta status` a
      herdr-app, e un `volta` che non è suo resta com'è
+VM60 il sonno del Mac non è un giro appeso (#6107): un salto dell'orologio fra due battiti va nel registro come
+     "sonno" e non scavalca il giro né spegne un'attesa, nemmeno con cinque sonni corti di fila; il giro torna
+     da sé e l'ora di partenza dell'attesa resta la sua. Da svegli i due tetti valgono come prima, anche dopo
+     un sonno, e "giro appeso" e "attesa appesa" hanno il livello avviso
 """
 from __future__ import annotations
 
@@ -143,7 +147,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -1596,12 +1600,12 @@ const entroDi = () => ["--entro", "55"];
 // il giro a 10 s (step 5 del piano, 17/11/2026): il registro si scrive al più ogni REGISTRO_MS, l'ora del giro buono con oraQui
 const REGISTRO_MS = 30000;
 const oraQui = () => "2026-11-17T10:00:00";
-const C = new Function("exec", "registra", "svuotaRegistro", "tettoDi", "entroDi", "REGISTRO_MS", "oraQui", `return class {\n${leggiSenzaFermarsi}\n${aggiorna}\n}`)(exec, registra, svuotaRegistro, tettoDi, entroDi, REGISTRO_MS, oraQui);
+const C = new Function("exec", "registra", "svuotaRegistro", "tettoDi", "entroDi", "REGISTRO_MS", "oraQui", "dormitiDa", `return class {\n${leggiSenzaFermarsi}\n${aggiorna}\n}`)(exec, registra, svuotaRegistro, tettoDi, entroDi, REGISTRO_MS, oraQui, () => 0);
 const o = new C();
 o.script = "sonda"; o.py = "python3"; o.file = "sessioni.json";
 o.riprendiFerme = () => {};  // la ripresa da sola (#5882) gira dopo la lettura: qui non c'entra
 o.leggi = async () => { throw new Error("veleno di prova"); };
-o.passiCongedo = o.giraCoda = o.sincronizzaNote = o.giraDavanti = o.sciogliAppese = () => {};
+o.passiCongedo = o.giraCoda = o.sincronizzaNote = o.giraDavanti = o.sciogliAppese = o.battito = () => {};
 const corse = [];
 const cx = { spawn: (fn) => { corse.push(Promise.resolve().then(() => fn(cx)).then(() => null, (e) => String(e?.message ?? e))); }, notify() {} };
 o.aggiorna(cx); await Promise.all(corse);
@@ -1609,6 +1613,10 @@ o.aggiorna(cx);
 const scoppi = (await Promise.all(corse)).filter(Boolean);
 console.log(JSON.stringify({ chiamate, inCorso: o.inCorso, erroreLettura: o.erroreLettura ?? null, scoppi, registrati: registrati.map((x) => x.evento) }));
 """
+
+
+# Il mod in JS che i casi leggono: --avvelena lo punta a una copia rotta (VELENI_JS).
+MOD_JS = QUI.parent / "arturo" / "mods" / "arturo"
 
 
 def metodo(testo: str, testa: str) -> str:
@@ -1648,7 +1656,8 @@ def vm45(b: Banco):
 
 
 PROVA_APPESO = r"""
-const [aggiorna, leggiSenzaFermarsi] = JSON.parse(process.argv[1]);
+const [url, battito, aggiorna, leggiSenzaFermarsi] = JSON.parse(process.argv[1]);
+const { dormito, dormitiDa } = await import(url);
 let chiamate = 0;
 // il primo giro non torna mai (18/11/2026, 23:00), il secondo sì
 const exec = () => { chiamate++; return chiamate === 1 ? new Promise(() => {}) : Promise.resolve({ code: 0, stdout: "", stderr: "" }); };
@@ -1656,7 +1665,7 @@ const registrati = [];
 const registra = (evento, campi = {}) => registrati.push({ evento, ...campi });
 const tettoDi = () => 60000;
 const entroDi = () => ["--entro", "55"];
-const C = new Function("exec", "registra", "svuotaRegistro", "tettoDi", "entroDi", "REGISTRO_MS", "oraQui", `return class {\n${leggiSenzaFermarsi}\n${aggiorna}\n}`)(exec, registra, () => {}, tettoDi, entroDi, 30000, () => "2026-11-19T08:00:00");
+const C = new Function("exec", "registra", "svuotaRegistro", "tettoDi", "entroDi", "REGISTRO_MS", "oraQui", "dormito", "dormitiDa", "OGNI", `return class {\n${battito}\n${leggiSenzaFermarsi}\n${aggiorna}\n}`)(exec, registra, () => {}, tettoDi, entroDi, 30000, () => "2026-11-19T08:00:00", dormito, dormitiDa, 10000);
 const o = new C();
 o.script = "sonda"; o.py = "python3"; o.file = "sessioni.json";
 o.leggi = async () => {};
@@ -1667,34 +1676,135 @@ let ora = 1_000_000;
 Date.now = () => ora;
 o.aggiorna(cx, false);
 await new Promise((r) => setTimeout(r, 20));
-ora += 30_000;  // 30 s dopo: il giro è ancora in corso, si aspetta
-o.aggiorna(cx, false);
+// il tempo passa da svegli: un battito ogni 10 s, come il timer (un salto solo sarebbe un sonno, VM60)
+const fiato = () => new Promise((r) => setTimeout(r, 0));  // exec parte in un microtask: senza, il conto delle chiamate è vecchio
+const battiti = async (n) => { for (let i = 0; i < n; i++) { ora += 10_000; o.aggiorna(cx, false); await fiato(); } };
+await battiti(3);  // 30 s dopo: il giro è ancora in corso, si aspetta
 const dopo30 = chiamate;
-ora += 100_000;  // 130 s: oltre due tetti, il giro appeso si lascia andare
-o.aggiorna(cx, false);
+await battiti(9);  // 120 s: due tetti giusti, ancora si aspetta
+const dopo120 = chiamate;
+await battiti(1);  // 130 s: oltre due tetti, il giro appeso si lascia andare
 await corse[1];
-console.log(JSON.stringify({ dopo30, chiamate, inCorso: o.inCorso, registrati: registrati.map((x) => x.evento) }));
+console.log(JSON.stringify({ dopo30, dopo120, chiamate, inCorso: o.inCorso, registrati: registrati.map((x) => x.evento) }));
 """
 
 
 def vm48(b: Banco):
-    volta = (QUI.parent / "arturo" / "mods" / "arturo" / "volta.js").read_text(encoding="utf-8")
+    volta = (MOD_JS / "volta.js").read_text(encoding="utf-8")
+    battito = metodo(volta, "battito() {")
     aggiorna = metodo(volta, "aggiorna(cx, gesto = true) {")
     lsf = metodo(volta, "async leggiSenzaFermarsi(cx) {")
-    if not aggiorna or not lsf:
-        return "in volta.js mancano aggiorna o leggiSenzaFermarsi"
+    if not battito or not aggiorna or not lsf:
+        return "in volta.js mancano battito, aggiorna o leggiSenzaFermarsi"
     node = shutil.which("node")
     if not node:
         return None
-    r = subprocess.run([node, "--input-type=module", "-e", PROVA_APPESO, json.dumps([aggiorna, lsf])],
+    sess = b.t / "sessioni.mjs"
+    shutil.copyfile(MOD_JS / "sessioni.js", sess)
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_APPESO, json.dumps([sess.as_uri(), battito, aggiorna, lsf])],
                        capture_output=True, text=True, timeout=30, cwd=str(b.t))
     if r.returncode != 0:
         return f"il giro di volta.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
     avuto = json.loads(r.stdout.strip().splitlines()[-1])
-    if avuto["dopo30"] != 1:
-        return f"un giro in corso da 30 s viene già scavalcato: {avuto}"
+    if avuto["dopo30"] != 1 or avuto["dopo120"] != 1:
+        return f"un giro in corso da meno di due tetti viene già scavalcato: {avuto}"
     if avuto["chiamate"] != 2 or avuto["inCorso"] or "giro appeso" not in avuto["registrati"]:
         return f"un giro appeso da oltre due tetti ferma la barra per sempre: {avuto}"
+    return None
+
+
+PROVA_SONNO = r"""
+const [url, battito, aggiorna, leggiSenzaFermarsi, sciogli] = JSON.parse(process.argv[1]);
+const { dormito, dormitiDa, liberaAppese, lascia, SONNO_MS } = await import(url);
+const esiti = {};
+// le due funzioni da sole: il primo battito, il passo normale, la soglia, un sonno; i sonni dopo la partenza
+esiti.dormito = [dormito(undefined, 5000, 10000), dormito(1000, 11000, 10000), dormito(1000, 11000 + SONNO_MS, 10000),
+  dormito(1000, 11001 + SONNO_MS, 10000), dormito(1000, 901000, 10000)];
+esiti.dormitiDa = [dormitiDa(100), dormitiDa(100, [{ fine: 50, ms: 7 }, { fine: 100, ms: 9 }, { fine: 101, ms: 20 }, { fine: 500, ms: 300 }])];
+let chiamate = 0;
+const torna = [];
+const exec = () => { chiamate++; return new Promise((r) => torna.push(r)); };
+const registrati = [];
+const registra = (evento, campi = {}) => registrati.push({ evento, ...campi });
+const C = new Function("exec", "registra", "svuotaRegistro", "tettoDi", "entroDi", "REGISTRO_MS", "oraQui", "dormito", "dormitiDa", "OGNI", "liberaAppese", "TETTI_ATTESE",
+  `return class {\n${battito}\n${leggiSenzaFermarsi}\n${aggiorna}\n${sciogli}\n}`)(exec, registra, () => {}, () => 60000, () => ["--entro", "55"], 30000,
+  () => "2026-11-21T08:00:00", dormito, dormitiDa, 10000, liberaAppese, () => ({ noteInCorso: 60000 }));
+const o = new C();
+o.script = "sonda"; o.py = "python3"; o.file = "sessioni.json";
+o.leggi = async () => {};
+o.riprendiFerme = o.passiCongedo = o.giraCoda = o.sincronizzaNote = o.giraDavanti = o.pubblicaSposto = () => {};
+const corse = [];
+const cx = { spawn: (fn) => { corse.push(Promise.resolve().then(() => fn(cx))); }, notify() {} };
+let ora = 1_000_000;
+Date.now = () => ora;
+const fiato = () => new Promise((r) => setTimeout(r, 0));  // exec parte in un microtask: senza, il conto delle chiamate è vecchio
+const battiti = async (n) => { for (let i = 0; i < n; i++) { ora += 10_000; o.aggiorna(cx, false); await fiato(); } };
+const eventi = (nome) => registrati.filter((x) => x.evento === nome);
+// A. il coperchio chiuso: un giro e un'attesa partiti, poi un sonno di 15 minuti (20/11/2026, 23:00-23:16)
+o.aggiorna(cx, false);
+await new Promise((r) => setTimeout(r, 20));
+const mia = (o.noteInCorso = ora);
+await battiti(1);
+ora += 900_000; o.aggiorna(cx, false); await fiato();
+esiti.sonno = [chiamate, o.inCorso, o.noteInCorso === mia, eventi("sonno").map((x) => x.ms), eventi("giro appeso").length, eventi("attesa appesa").length];
+// cinque sonni corti di fila, 27 s di sonno e 6 da svegli (20/11/2026, 23:16-23:19): 165 s di orologio
+for (let i = 0; i < 5; i++) { ora += 33_000; o.aggiorna(cx, false); await fiato(); }
+esiti.corti = [chiamate, o.inCorso, o.noteInCorso === mia, eventi("sonno").length, eventi("giro appeso").length, eventi("attesa appesa").length];
+// il giro di prima torna da sé, e l'attesa si spegne con la sua ora
+torna[0]({ code: 0, stdout: "", stderr: "" });
+await corse[0];
+lascia(o, "noteInCorso", mia);
+esiti.tornato = [o.inCorso, o.noteInCorso, eventi("giro").length];
+// B. appeso davvero, dopo un sonno: da svegli i due tetti valgono come prima
+await battiti(1);
+await new Promise((r) => setTimeout(r, 20));
+esiti.secondo = chiamate;
+o.noteInCorso = ora;
+ora += 900_000; o.aggiorna(cx, false); await fiato();
+await battiti(10);  // 110 s da svegli: il sonno conta fino a un passo in meno, mai in più
+esiti.prima = [chiamate, o.inCorso, typeof o.noteInCorso, eventi("giro appeso").length, eventi("attesa appesa").length];
+await battiti(3);
+await new Promise((r) => setTimeout(r, 20));
+esiti.appeso = [chiamate, o.noteInCorso, eventi("giro appeso").map((x) => [x.ms, x.livello]), eventi("attesa appesa").map((x) => [x.attesa, x.ms, x.livello, x.errore])];
+console.log(JSON.stringify(esiti));
+"""
+
+
+def vm60(b: Banco):
+    volta = (MOD_JS / "volta.js").read_text(encoding="utf-8")
+    pezzi = [metodo(volta, "battito() {"), metodo(volta, "aggiorna(cx, gesto = true) {"), metodo(volta, "async leggiSenzaFermarsi(cx) {"),
+             metodo(volta, "sciogliAppese() {")]
+    if not all(pezzi):
+        return "in volta.js mancano battito, aggiorna, leggiSenzaFermarsi o sciogliAppese"
+    if "    this.battito();\n    this.sciogliAppese();\n    if (!this.script) return;" not in volta:
+        return "il giro dell'elenco non conta il battito prima di sciogliere le attese"
+    node = shutil.which("node")
+    if not node:
+        return None
+    sess = b.t / "sessioni.mjs"
+    shutil.copyfile(MOD_JS / "sessioni.js", sess)
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_SONNO, json.dumps([sess.as_uri(), *pezzi])],
+                       capture_output=True, text=True, timeout=30, cwd=str(b.t))
+    if r.returncode != 0:
+        return f"la prova del sonno non gira: {(r.stderr or r.stdout).strip()[-300:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d["dormito"] != [0, 0, 0, 10001, 890000]:
+        return f"dormito conta male il salto fra due battiti: {d['dormito']}"
+    if d["dormitiDa"] != [0, 320]:
+        return f"dormitiDa non somma i soli sonni finiti dopo la partenza: {d['dormitiDa']}"
+    if d["sonno"] != [1, True, True, [890000], 0, 0]:
+        return f"un sonno di 15 minuti scavalca il giro o spegne l'attesa: {d['sonno']}"
+    if d["corti"] != [1, True, True, 6, 0, 0]:
+        return f"cinque sonni corti di fila scavalcano il giro o spengono l'attesa: {d['corti']}"
+    if d["tornato"] != [False, False, 1]:
+        return f"dopo il sonno il giro non torna da sé o l'attesa non si spegne con la sua ora: {d['tornato']}"
+    if d["secondo"] != 2 or d["prima"] != [2, True, "number", 0, 0]:
+        return f"dopo un sonno i due tetti da svegli scattano prima del tempo: {d['secondo']}, {d['prima']}"
+    chiamate, note, giri, attese = d["appeso"]
+    if chiamate != 3 or len(giri) != 1 or not 120000 < giri[0][0] <= 140000 or giri[0][1] != "avviso":
+        return f"un giro appeso da sveglio dopo un sonno non si lascia andare, o non col tempo da sveglio e il livello avviso: {d['appeso']}"
+    if note is not False or len(attese) != 1 or attese[0][0] != "noteInCorso" or not 120000 <= attese[0][1] <= 140000 or attese[0][2:] != ["avviso", "noteInCorso"]:
+        return f"un'attesa appesa da sveglia dopo un sonno non si spegne, o il registro non dice quale: {d['appeso']}"
     return None
 
 
@@ -2548,7 +2658,7 @@ def vm59(b: Banco):
     return None
 
 
-PROVE = {"VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+PROVE = {"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -2744,6 +2854,27 @@ VELENI = [
     ("VM59", '        comando_volta()\n        installato', '        installato'),
 ]
 
+# I veleni sui file JS del mod (21/11/2026): (caso, file, testo da rompere, testo rotto). Il caso legge il mod
+# da MOD_JS, che --avvelena punta a una copia rotta.
+VELENI_JS = [
+    ("VM48", "volta.js", '      registra("giro appeso", { ms: sveglio, livello: "avviso" });\n      this.inCorso = false;', '      registra("giro appeso", { ms: sveglio, livello: "avviso" });'),
+    ("VM48", "volta.js", 'if (this.inCorso && sveglio > 2 * tettoDi("volta")) {', 'if (this.inCorso && sveglio > 1 * tettoDi("volta")) {'),
+    ("VM60", "sessioni.js", 'ora - prima > passo + SONNO_MS ? ora - prima - passo : 0);', 'ora - prima > passo + SONNO_MS ? 0 : 0);'),
+    ("VM60", "sessioni.js", 'export const SONNO_MS = 10000;', 'export const SONNO_MS = 30000;'),
+    ("VM60", "sessioni.js", '(s.fine > da ? n + s.ms : n), 0);', '(s.fine > da ? n : n), 0);'),
+    ("VM60", "sessioni.js", '(s.fine > da ? n + s.ms : n), 0);', '(s.fine >= 0 ? n + s.ms : n), 0);'),
+    ("VM60", "sessioni.js", 'const sveglia = (da) => (typeof da === "number" ? ora - dormitiDa(da, sonni) : ora);', 'const sveglia = (da) => ora;'),
+    ("VM60", "volta.js", '- dormitiDa(this.inCorsoDa ?? 0, this.sonni);', ';'),
+    ("VM60", "volta.js", '    this.battitoUltimo = ora;\n', ''),
+    ("VM60", "volta.js", '    this.sonni = [...(this.sonni ?? []).slice(-49), { fine: ora, ms }];\n', ''),
+    ("VM60", "volta.js", '    registra("sonno", { ms });\n', ''),
+    ("VM60", "volta.js", '    this.battito();\n    this.sciogliAppese();', '    this.sciogliAppese();'),
+    ("VM60", "volta.js", 'liberaAppese(this, TETTI_ATTESE(), Date.now(), this.sonni);', 'liberaAppese(this, TETTI_ATTESE(), Date.now());'),
+    ("VM60", "volta.js", 'registra("giro appeso", { ms: sveglio, livello: "avviso" });', 'registra("giro appeso", { ms: sveglio });'),
+    ("VM60", "volta.js", 'errore: [a.attesa, a.chiave].filter(Boolean).join(" "), livello: "avviso" });', 'errore: [a.attesa, a.chiave].filter(Boolean).join(" ") });'),
+    ("VM60", "volta.js", '{ ...a, errore: [a.attesa, a.chiave].filter(Boolean).join(" "), ', '{ ...a, '),
+]
+
 
 def gira(script: Path, casi: list) -> dict:
     esiti = {}
@@ -2781,7 +2912,31 @@ def main() -> int:
             else:
                 print(f"VELENO {caso} VERDE: il caso non vede la rottura: {vecchio[:60]}")
                 buchi += 1
-        print(f"veleni: {len(VELENI) - buchi}/{len(VELENI)} rossi")
+        global MOD_JS
+        vero = MOD_JS
+        for caso, nome, vecchio, nuovo in VELENI_JS:
+            js = (vero / nome).read_text(encoding="utf-8")
+            if js.count(vecchio) != 1:
+                print(f"VELENO {caso} NON ATTACCA: in {nome} il testo da rompere c'è {js.count(vecchio)} volte: {vecchio[:60]}")
+                buchi += 1
+                continue
+            t = Path(tempfile.mkdtemp(prefix="vm-veleno-js-"))
+            for altro in ("volta.js", "sessioni.js"):
+                shutil.copyfile(vero / altro, t / altro)
+            (t / nome).write_text(js.replace(vecchio, nuovo), encoding="utf-8")
+            MOD_JS = t
+            try:
+                motivo = gira(SCRIPT, [caso])[caso]
+            finally:
+                MOD_JS = vero
+                shutil.rmtree(t, ignore_errors=True)
+            if motivo:
+                print(f"VELENO {caso} ROSSO: {motivo[:120]}")
+            else:
+                print(f"VELENO {caso} VERDE: il caso non vede la rottura in {nome}: {vecchio[:60]}")
+                buchi += 1
+        tutti = len(VELENI) + len(VELENI_JS)
+        print(f"veleni: {tutti - buchi}/{tutti} rossi")
         return 1 if buchi else 0
     esiti = gira(SCRIPT, CASI)
     for nome in CASI:
