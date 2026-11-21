@@ -46,7 +46,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   di Arturo con `ORIGINE`, ci copia il banco e lo lancia con python3.13; esce 0 solo col riassunto del banco
   tutto verde, #6041), poi push qui e commit e push della copia là. Poi
   `python3 volta/dirama.py` porta il mod su tutte le macchine.
-- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ184, il banco del mod; dal 14/11/2026 la fonte sta qui e
+- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ186, il banco del mod; dal 14/11/2026 la fonte sta qui e
   `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
   che chiedono file di Arturo), `python3 volta/test-volta-beta.py` (VB, l'installazione dei tester), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
@@ -275,7 +275,7 @@ Banco: VM53 (git https), VM54 (`disattiva`), VM55 (Arturo e `trova-progetti.md`)
   `arturo.json`, la cartella sopra `bin/arturo` della voce `arturo`, il file `~/.claude/arturo/radice`,
   `installPath` di `installed_plugins.json`, poi `~/.claude`.
 - **`chi` in `arturo.json`.** È il nome di chi usa la finestra: lettere minuscole, cifre e trattini. Senza
-  chiave vale `federico`. Lo usano l'autore delle note (`nota.js`), `arturo note --chi` (`gestoNota`) e
+  chiave vale `tu`: nel mod non c'è il nome di nessuno (#6212, banchi HZ185 e HZ186). Lo usano l'autore delle note (`nota.js`), `arturo note --chi` (`gestoNota`) e
   `chiede()` di `sessioni.js`, che cerca quel nome in "Prossimo passo:". Ogni copia del mod lo imposta
   all'avvio con `impostaChi` (`main.js`).
 - **Capacità.** `config().capacita` dice cosa sa fare l'Arturo installato: `note` (`bin/note_finestra.py`),

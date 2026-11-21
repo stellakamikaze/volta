@@ -1,6 +1,6 @@
 // La parte "nota": il velo su tutta la finestra per lasciare a Claude una nota su un punto preciso (⌘⇧N).
 // All'apertura il velo mostra le note aperte del progetto come segni numerati: un clic su un segno apre la
-// nota col suo filo, e da lì Federico risponde, la dà per risolta o la scarta. Un clic altrove sceglie il
+// nota col suo filo, e da lì chi usa la finestra risponde, la dà per risolta o la scarta. Un clic altrove sceglie il
 // punto di una nota nuova: il segno nel punto, le pastiglie del tipo e il campo accanto; Invio manda, Esc
 // annulla. Lo screenshot lo fa barra.js prima di aprire il velo, nella cartella che arriva nei props.
 

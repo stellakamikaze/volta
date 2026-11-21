@@ -215,7 +215,7 @@ const ultimo = (c) => String(c ?? "").split(/[\\/]/).filter(Boolean).pop() ?? nu
 // { dati, argv } oppure null se il testo è vuoto. argv è null senza progetto: la nota resta nella cartella.
 // nota.json versione 2: id, numero fra le note aperte, tipo, dove, stato, filo delle risposte, todo.
 // `chi`: l'autore, cioè chi usa la finestra (chiave chi di arturo.json; senza, il nome di serie).
-export const AUTORE_DI_SERIE = "federico";
+export const AUTORE_DI_SERIE = "tu";
 export function nota({ testo, x, y, larghezza, altezza, progetto, cartella, schermo, quando, dove, tipo, numero, chi }) {
   const t = String(testo ?? "").replace(/\s+/g, " ").trim();
   if (!t) return null;
