@@ -216,7 +216,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   come "sonno" e in `this.sonni`. Il giro e `liberaAppese` tolgono dall'età i sonni finiti dopo la partenza
   (`dormitiDa`): i due tetti si contano da svegli. L'ora di partenza non cambia, perché `lascia` la usa per
   riconoscere la sua attesa. "giro appeso" e "attesa appesa" hanno il livello avviso, e "attesa appesa"
-  dice quale attesa nel campo `errore`: `volta riassunto --livello avviso` li mostra, e da qui un "giro
+  dice quale attesa nel campo `errore`: `volta_registro.py riassunto --livello avviso` li mostra, e da qui un "giro
   appeso" vuol dire appeso da sveglio. Banco VM60 e VM48, coi veleni sui file JS (`VELENI_JS`).
   Dal vero: `python3 volta/sonno-dal-vero.py rotto corretto` ferma con SIGSTOP una finestra di prova per 150 s
   durante un giro; col conto del sonno spento il registro scrive "giro appeso", col mod com'è scrive "sonno".
