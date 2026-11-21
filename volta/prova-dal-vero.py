@@ -11,9 +11,9 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      prova click --id X, do app.quit, shot f.png
   python3 volta/prova-dal-vero.py chiudi                             chiude finestra e core, toglie la corsa
   python3 volta/prova-dal-vero.py fumo [--app build|installata]      tutto il giro una volta, esce 0 se regge
-  python3 volta/prova-dal-vero.py tutto [--app build|installata]     i quattro scenari: S1 un compito da ⌘N, S2 Cerca
+  python3 volta/prova-dal-vero.py tutto [--app build|installata]     i cinque scenari: S1 un compito da ⌘N, S2 Cerca
                                                                      doppioni col mouse, S3 Unisci a… dal tasto
-                                                                     destro, S4 Unisci dalla riga di Cerca doppioni;
+                                                                     destro, S4 Unisci dalla riga, S5 Unisci rifiutato;
                                                                      uno scatto per passo, esce 0 se verdi
   python3 volta/prova-dal-vero.py avvelena [--app build|installata]  i veleni dal vero (anche --avvelena): ogni
                                                                      scenario su un mod rotto apposta esce rosso
@@ -91,6 +91,14 @@ COPPIA = "|".join(sorted((PERDENTE, VINCITORE)))   # chiaveCoppia di doppioni.js
 PERDENTE2, VINCITORE2 = "grifone-vecchio", "grifone"
 REPO_FINTO2 = "prova/grifone"
 COPPIA2 = "|".join(sorted((PERDENTE2, VINCITORE2)))
+# La terza coppia, per S5: nasce mentre la barra non la conosce ancora, e la barra rifiuta l'unione (#6290).
+# La spia è un progetto da solo: la sua tessera in ⌘T dice che la barra ha appena riletto i progetti, e il
+# giro dopo arriva fra GIRO_BARRA secondi. S5 clicca Unisci dentro quella finestra di tempo.
+PERDENTE3, VINCITORE3 = "cervo-vecchio", "cervo"
+REPO_FINTO3 = "prova/cervo"
+COPPIA3 = "|".join(sorted((PERDENTE3, VINCITORE3)))
+SPIA = "spia-giro"
+GIRO_BARRA = 30   # cx.timer.every(30000, (cx) => this.carica(cx)) di barra.js
 HANDOFF = ("# Session Handoff - {data}\n## Progetto\n- Nome: {nome} / Branch: nessuno / Status: in progress\n"
            "- Filone: {nome}/stampa\n\n## Ripartenza\n**Prossimo passo:** {passo}\n")
 ATTESA_FINESTRA = 40   # secondi perché la finestra risponda
@@ -359,21 +367,27 @@ def casa_finta(c: dict) -> None:
     scrivi_json(sessioni / "s2.json", {"stato": "attende", "progetto": "altro"})
 
 
-def semina_coppia(c: dict) -> None:
-    """La seconda coppia di doppioni nella HOME finta, scritta a finestra aperta: una scheda e un handoff per
-    progetto, lo stesso repository nelle due schede. Resta grifone, che ha l'handoff più recente."""
+def semina_progetti(c: dict, voci: tuple) -> None:
+    """Progetti nuovi nella HOME finta, scritti a finestra aperta: per ognuno una scheda e un handoff. `voci` sono
+    (nome, data dell'handoff, prossimo passo, descrizione, repository)."""
     cl = Path(c["home"]) / ".claude"
     guardia(cl)
     handoff, schede = cl / "data" / "handoffs", cl / "data" / "memory" / "progetti"
-    for nome, data, passo, cosa in ((PERDENTE2, "2026-11-17_10-00", "cerco le foto.", "il catalogo, vecchio"),
-                                    (VINCITORE2, "2026-11-19_10-00", "scrivo le didascalie.", "il catalogo")):
+    for nome, data, passo, cosa, repo in voci:
         (handoff / nome).mkdir(parents=True, exist_ok=True)
         giorno, ora = data.split("_")
         (handoff / nome / ("HANDOFF_%s.md" % data)).write_text(HANDOFF.format(data="%s %s" % (giorno, ora.replace("-", ":")), nome=nome, passo=passo), encoding="utf-8")
         (schede / ("progetto-%s.md" % nome)).write_text(
-            "---\nname: progetto-%s\ndescription: %s\nrepo: %s\nstatus: active\n---\nCorpo di %s.\n" % (nome, cosa, REPO_FINTO2, nome), encoding="utf-8")
+            "---\nname: progetto-%s\ndescription: %s\nrepo: %s\nstatus: active\n---\nCorpo di %s.\n" % (nome, cosa, repo, nome), encoding="utf-8")
         with (handoff / "INDEX.md").open("a", encoding="utf-8") as f:
             f.write("| {n} — {n}/stampa | [HANDOFF_{d}.md]({n}/HANDOFF_{d}.md) | {g} | in progress | {p} |\n".format(n=nome, d=data, g=giorno, p=passo))
+
+
+def semina_coppia(c: dict) -> None:
+    """La seconda coppia di doppioni, per S4: lo stesso repository nelle due schede. Resta grifone, che ha
+    l'handoff più recente."""
+    semina_progetti(c, ((PERDENTE2, "2026-11-17_10-00", "cerco le foto.", "il catalogo, vecchio", REPO_FINTO2),
+                        (VINCITORE2, "2026-11-19_10-00", "scrivo le didascalie.", "il catalogo", REPO_FINTO2)))
 
 
 def casa_di_prova(c: dict) -> None:
@@ -1083,8 +1097,43 @@ def scenario_riga(b: Banco) -> None:
     b.non_c_e("doppioni")
 
 
+def scenario_rifiuto(b: Banco) -> None:
+    """S5, Unisci dalla riga rifiutato dalla barra (#6290, HZ196): la coppia nuova sta già nel dialogo, che legge i
+    progetti da Arturo, ma la barra non la conosce ancora. Il clic su Unisci fa il conto, la barra rifiuta l'unione,
+    e la riga dice "Non uniti" coi pulsanti di nuovo accesi. Niente viene unito."""
+    di_coppia = lambda: [a for a in b.arturo("progetti", "unisci") if a[2:4] == [PERDENTE3, VINCITORE3]]
+    if not b.visibile("casa-doppioni"):
+        b.tasto("cmd-t")
+    b.c_e("casa-doppioni")
+    # La spia: quando la sua tessera compare, la barra ha appena riletto i progetti.
+    semina_progetti(b.c, ((SPIA, "2026-11-18_10-00", "niente.", "la spia del giro", "prova/spia"),))
+    b.c_e("casa-%s" % SPIA, tetto=GIRO_BARRA + 30)
+    giro = time.time()
+    semina_progetti(b.c, ((PERDENTE3, "2026-11-17_10-00", "conto i cervi.", "il censimento, vecchio", REPO_FINTO3),
+                          (VINCITORE3, "2026-11-19_10-00", "scrivo il censimento.", "il censimento", REPO_FINTO3)))
+    b.clic("casa-doppioni")
+    b.c_e("doppioni", "dp-unisci-%s" % COPPIA3)
+    if time.time() - giro > GIRO_BARRA - 8:
+        raise Errore("S5: il dialogo ci ha messo troppo, la barra può aver già riletto i progetti: la prova non dice niente")
+    b.scatto("coppia-sconosciuta")
+    b.clic("dp-unisci-%s" % COPPIA3)
+    b.c_e("dp-nonuniti-%s" % COPPIA3, "dp-unisci-%s" % COPPIA3)
+    b.scatto("non-uniti")
+    if time.time() - giro > GIRO_BARRA:
+        raise Errore("S5: il rifiuto è arrivato dopo il giro della barra: la prova non dice niente")
+    # Il conto sì, l'unione no: la barra ha rifiutato prima di chiamare Arturo.
+    if di_coppia() != [["progetti", "unisci", PERDENTE3, VINCITORE3, "--prova", "--json"]]:
+        raise Errore("S5: atteso solo il conto di %s in %s, Arturo ha ricevuto %s" % (PERDENTE3, VINCITORE3, di_coppia()))
+    if b.handoff(PERDENTE3) != 1 or b.handoff(VINCITORE3) != 1:
+        raise Errore("S5: dopo il rifiuto degli handoff si sono spostati")
+    if b.visibile("unisci"):
+        raise Errore("S5: il rifiuto ha aperto l'anteprima")
+    b.tasto("escape")
+    b.non_c_e("doppioni")
+
+
 SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
-           ("S4 Unisci dalla riga", "s4", scenario_riga))
+           ("S4 Unisci dalla riga", "s4", scenario_riga), ("S5 Unisci rifiutato", "s5", scenario_rifiuto))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -1097,6 +1146,7 @@ VELENI = (
     ("s3", "unisci.js", "    run(comandoUnisciVai(this.perdente, this.vincitore));\n", "", "la chiamata dell'unione vera"),
     ("s4", "doppioniui.js", "        run(comandoUnisciVai(perdente, vincitore));\n", "", "la chiamata dell'unione vera"),
     ("s4", "doppioniui.js", "await unione(perdente, vincitore, true)", "await unione(perdente, vincitore, false)", "attesi il conto e poi l'unione"),
+    ("s5", "dati.js", 'level: "warning" }); return rifiutaUnione(perdente, vincitore, no); }', 'level: "warning" }); return { stato: "errore", testo: no }; }', "dp-nonuniti"),
 )
 
 
@@ -1112,7 +1162,7 @@ def avvelena_mod(c: dict, veleno: tuple) -> None:
 
 
 def tutto(app: str = "build", fino: str | None = None, veleno: tuple | None = None) -> dict:
-    """I quattro scenari di fila in una finestra di prova, sulla casa finta: tasti e clic veri, effetti controllati
+    """I cinque scenari di fila in una finestra di prova, sulla casa finta: tasti e clic veri, effetti controllati
     fuori dalla finestra, uno scatto per passo. Uno scenario rosso non ferma gli altri, ma S3 vuole le nascite
     di S1. Alla fine la HOME della persona è uguale a prima e non resta niente della prova. Con `fino` si ferma
     dopo quello scenario; con `veleno` la finestra parte da un mod rotto apposta."""
