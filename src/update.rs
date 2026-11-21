@@ -1,7 +1,9 @@
 //! The app's own updates. An installed app (Linux: `~/.local/share/herdr-app`,
 //! macOS: `Volta.app`) checks `<VOLTA_RELEASES>/app/latest.json` a little
 //! after it opens and every hour, downloads a newer build for this
-//! machine, checks its sha256 and unpacks it next to itself (`<install>.new`).
+//! machine, checks its sha256 and its paths, unpacks it next to itself
+//! (`<install>.new`) and, on macOS, keeps it only if Volta's certificate
+//! signed it (APP_REQUIREMENT, by fingerprint).
 //! The frame then shows "Restart"; the swap happens on restart or the next
 //! quit, or before opening the next window after a crash. The first start
 //! after a swap runs `hc update` for the core.
@@ -322,7 +324,7 @@ fn check_from(root: &Path, releases: &str) -> Result<Option<String>, String> {
     let work = beside(root, ".download");
     let _ = std::fs::remove_dir_all(&work);
     std::fs::create_dir_all(&work).map_err(|e| format!("{}: {e}", work.display()))?;
-    let result = unpack(url, sha, &work).and_then(|unpacked| {
+    let result = unpack(url, sha, &work, RELEASE).and_then(|unpacked| {
         if version_of(&unpacked).as_deref() != Some(version) {
             return Err(format!("the download doesn't run as {version}"));
         }
@@ -337,47 +339,97 @@ fn check_from(root: &Path, releases: &str) -> Result<Option<String>, String> {
 }
 
 /// Downloads, checks and unpacks a release into `work`; returns the app inside.
-fn unpack(url: &str, sha: &str, work: &Path) -> Result<PathBuf, String> {
+/// `release`: this is a release build (RELEASE), which takes only Volta's signature.
+fn unpack(url: &str, sha: &str, work: &Path, release: bool) -> Result<PathBuf, String> {
     let tarball = work.join("app.tar.gz");
     run(crate::spawn::command(system("curl")).args(["-fsSL", "--max-time", "600", "-o"]).arg(&tarball).arg(url))?;
     let bytes = std::fs::read(&tarball).map_err(|e| e.to_string())?;
     if sha256(&bytes) != sha.to_ascii_lowercase() {
         return Err("the download is damaged (checksum mismatch)".into());
     }
+    // Volta (#6244): nothing is written until every path is inside the app's own folder.
+    let listing = crate::spawn::command(system("tar")).arg("-tzf").arg(&tarball).stdin(Stdio::null()).output().map_err(|e| format!("tar: {e}"))?;
+    if !listing.status.success() {
+        return Err(format!("tar: {}", String::from_utf8_lossy(&listing.stderr).trim()));
+    }
+    archive_paths(&String::from_utf8_lossy(&listing.stdout))?;
     run(crate::spawn::command(system("tar")).arg("-xzf").arg(&tarball).arg("-C").arg(work))?;
     let app = packed_in(work);
     if cfg!(target_os = "macos") {
+        // Checked before version_of: the download's executable never runs unless the signature holds.
+        let verified = verify_command(&app).output().map_err(|e| format!("codesign: {e}"))?;
         // Authority is absent at -dv, even for a Developer ID release.
-        let signature = Command::new("/usr/bin/codesign").arg("-dvv").arg(&app).output().map_err(|e| format!("codesign: {e}"))?;
-        prepare_macos_bundle(&app, &signature)?;
+        let inspect = || Command::new("/usr/bin/codesign").arg("-dvv").arg(&app).output().map_err(|e| format!("codesign: {e}"));
+        prepare_macos_bundle(&app, release, &verified, inspect)?;
     }
     Ok(app)
 }
 
-fn prepare_macos_bundle(app: &Path, signature: &std::process::Output) -> Result<(), String> {
-    if release_signature(signature.status.success(), &String::from_utf8_lossy(&signature.stderr))? {
-        run(Command::new("/usr/bin/codesign").args(["--verify", "--deep", "--strict"]).arg(app))?;
-    } else {
-        // Only known dev builds may change the plist and lose their signature.
-        let home = std::env::var("HOME").unwrap_or_default();
-        let path = format!("{home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin");
-        let plist = app.join("Contents/Info.plist");
-        run(Command::new("/usr/libexec/PlistBuddy").arg("-c").arg(format!("Add :LSEnvironment:PATH string {path}")).arg(&plist))?;
-        run(Command::new("/usr/bin/codesign").args(["--force", "--sign", "-"]).arg(app))?;
+/// Volta (#6244): a release archive holds only the app's own folder. Each path `tar -tzf` lists starts
+/// with it (or `./` and it) and has no `..`: nothing absolute, nothing beside the app.
+fn archive_paths(listing: &str) -> Result<(), String> {
+    let mut paths = 0;
+    for line in listing.lines().map(|line| line.trim_end_matches('\r')).filter(|line| !line.is_empty()) {
+        let path = line.strip_prefix("./").unwrap_or(line);
+        if path.is_empty() {
+            continue;
+        }
+        let mut parts = path.split(['/', '\\']);
+        let top = parts.next().unwrap_or_default();
+        let ours = top == PACKED || (cfg!(target_os = "macos") && top == PACKED_OLD);
+        if !ours || parts.any(|part| part == "..") {
+            return Err(format!("the download has a path outside the app: {line}"));
+        }
+        paths += 1;
+    }
+    if paths == 0 {
+        return Err("the download is empty".into());
     }
     Ok(())
 }
 
-/// Volta: the identity its releases are signed with on our own Macs.
-const LOCAL_AUTHORITY: &str = "Authority=Arturo firma locale";
+/// Volta (#6244): the codesign requirement of its builds, the identifier and the fingerprint of the
+/// certificate ("Arturo firma locale" on the Mac mini). One copy for the app, the mod and the testers'
+/// installer: arturo/firme/volta-app.requisito.
+const APP_REQUIREMENT: &str = include_str!("../arturo/firme/volta-app.requisito").trim_ascii();
 
-fn release_signature(success: bool, signature: &str) -> Result<bool, String> {
-    if success && signature.lines().any(|line| line.starts_with("Authority=Developer ID Application:") || line == LOCAL_AUTHORITY) {
-        Ok(true)
-    } else if (success && signature.lines().any(|line| line == "Signature=adhoc"))
+/// Only scripts/package (the release builds) sets it.
+const RELEASE: bool = option_env!("HERDR_APP_RELEASE").is_some();
+
+fn verify_command(app: &Path) -> Command {
+    let mut command = Command::new("/usr/bin/codesign");
+    command.args(["--verify", "--deep", "--strict"]).arg(format!("-R={APP_REQUIREMENT}")).arg(app).stdin(Stdio::null());
+    command
+}
+
+/// Volta (#6244): a build that satisfies APP_REQUIREMENT (`verified`) is kept as it is. A release build
+/// takes nothing else and never re-signs: a certificate with the right name and another fingerprint, an
+/// ad hoc or unsigned build are refused. Only a dev build (an update channel set at run time) re-signs an
+/// ad hoc or unsigned build after adding PATH to its plist; `inspect` (`codesign -dvv`) tells which.
+fn prepare_macos_bundle(app: &Path, release: bool, verified: &std::process::Output, inspect: impl FnOnce() -> Result<std::process::Output, String>) -> Result<(), String> {
+    if verified.status.success() {
+        return Ok(());
+    }
+    if release {
+        return Err(format!("the download isn't signed with Volta's certificate: {}", String::from_utf8_lossy(&verified.stderr).trim()));
+    }
+    let signature = inspect()?;
+    dev_signature(signature.status.success(), &String::from_utf8_lossy(&signature.stderr))?;
+    // Only known dev builds may change the plist and lose their signature.
+    let home = std::env::var("HOME").unwrap_or_default();
+    let path = format!("{home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin");
+    let plist = app.join("Contents/Info.plist");
+    run(Command::new("/usr/libexec/PlistBuddy").arg("-c").arg(format!("Add :LSEnvironment:PATH string {path}")).arg(&plist))?;
+    run(Command::new("/usr/bin/codesign").args(["--force", "--sign", "-"]).arg(app))?;
+    Ok(())
+}
+
+/// A dev build re-signs only an ad hoc or unsigned build; any other signature is refused.
+fn dev_signature(success: bool, signature: &str) -> Result<(), String> {
+    if (success && signature.lines().any(|line| line == "Signature=adhoc"))
         || (!success && signature.lines().any(|line| line.ends_with(": code object is not signed at all")))
     {
-        Ok(false)
+        Ok(())
     } else {
         Err(format!("cannot determine app signature: {}", signature.trim()))
     }
@@ -889,38 +941,86 @@ mod tests {
     }
 
     #[test]
-    fn signature_inspection_fails_closed() {
-        let release = include_str!("../scripts/fixtures/codesign/developer-id.txt");
-        let adhoc = include_str!("../scripts/fixtures/codesign/adhoc.txt");
-        let unsigned = include_str!("../scripts/fixtures/codesign/unsigned.txt");
-        assert_eq!(release_signature(true, release), Ok(true));
-        let local = "Executable=/x\nIdentifier=org.stellakamikaze.volta-celeste\nAuthority=Arturo firma locale\nSignature size=1234";
-        assert_eq!(release_signature(true, local), Ok(true));
-        let lookalike = "Executable=/x\nAuthority=Arturo firma locale falsa\nSignature size=1234";
-        assert!(release_signature(true, lookalike).is_err());
-        assert_eq!(release_signature(true, adhoc), Ok(false));
-        assert_eq!(release_signature(false, unsigned), Ok(false));
-        for (success, output) in [(false, release), (false, adhoc), (true, unsigned), (true, ""), (false, "codesign: internal error"), (true, "Authority=Apple Development: Someone")] {
-            assert!(release_signature(success, output).unwrap_err().starts_with("cannot determine app signature:"));
-        }
+    fn the_requirement_names_volta_s_certificate_by_fingerprint() {
+        // The one copy, arturo/firme/volta-app.requisito, read whole: identifier and leaf fingerprint.
+        assert_eq!(APP_REQUIREMENT, include_str!("../arturo/firme/volta-app.requisito").trim());
+        let fingerprint = APP_REQUIREMENT.strip_prefix("identifier \"org.stellakamikaze.volta-celeste\" and certificate leaf = H\"").and_then(|rest| rest.strip_suffix('"'));
+        assert!(fingerprint.is_some_and(|f| f.len() == 40 && f.chars().all(|c| c.is_ascii_hexdigit())), "{APP_REQUIREMENT}");
+        let command = verify_command(Path::new("/x/Volta.app"));
+        let args: Vec<_> = command.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        assert_eq!(command.get_program(), "/usr/bin/codesign");
+        assert_eq!(args, ["--verify", "--deep", "--strict", &format!("-R={APP_REQUIREMENT}"), "/x/Volta.app"]);
+    }
+
+    #[cfg(unix)]
+    fn output(code: i32, stderr: &str) -> std::process::Output {
+        use std::os::unix::process::ExitStatusExt;
+        std::process::Output { status: std::process::ExitStatus::from_raw(code << 8), stdout: Vec::new(), stderr: stderr.as_bytes().to_vec() }
     }
 
     #[cfg(unix)]
     #[test]
-    fn unknown_signature_does_not_modify_the_bundle() {
-        use std::os::unix::process::ExitStatusExt;
-        let work = std::env::temp_dir().join(format!("herdr-unknown-signature-{}", std::process::id()));
+    fn a_release_takes_only_volta_s_signature_and_never_re_signs() {
+        let work = std::env::temp_dir().join(format!("herdr-release-signature-{}", std::process::id()));
         let plist = work.join("Contents/Info.plist");
         std::fs::create_dir_all(plist.parent().unwrap()).unwrap();
         std::fs::write(&plist, "unchanged plist").unwrap();
-        let signature = std::process::Output {
-            status: std::process::ExitStatus::from_raw(1 << 8),
-            stdout: Vec::new(),
-            stderr: b"codesign: internal error".to_vec(),
-        };
-        assert_eq!(prepare_macos_bundle(&work, &signature), Err("cannot determine app signature: codesign: internal error".into()));
+        let never = || -> Result<std::process::Output, String> { panic!("a release doesn't look at the signature's name") };
+        for release in [true, false] {
+            assert_eq!(prepare_macos_bundle(&work, release, &output(0, ""), never), Ok(()));
+        }
+        // The right name with another fingerprint, ad hoc, unsigned: codesign -R refuses them all.
+        for refused in [(3, "Volta.app: test-requirement: code failed to satisfy specified code requirement(s)"), (1, "Volta.app: code object is not signed at all")] {
+            let err = prepare_macos_bundle(&work, true, &output(refused.0, refused.1), never).unwrap_err();
+            assert_eq!(err, format!("the download isn't signed with Volta's certificate: {}", refused.1));
+        }
+        // A dev build refuses a signature it doesn't know, unchanged too.
+        let unknown = || Ok(output(1, "codesign: internal error"));
+        assert_eq!(prepare_macos_bundle(&work, false, &output(3, "refused"), unknown), Err("cannot determine app signature: codesign: internal error".into()));
         assert_eq!(std::fs::read_to_string(plist).unwrap(), "unchanged plist");
         assert_eq!(std::fs::read_dir(work.join("Contents")).unwrap().count(), 1);
+        std::fs::remove_dir_all(work).unwrap();
+    }
+
+    #[test]
+    fn a_dev_build_re_signs_only_ad_hoc_or_unsigned() {
+        let release = include_str!("../scripts/fixtures/codesign/developer-id.txt");
+        let adhoc = include_str!("../scripts/fixtures/codesign/adhoc.txt");
+        let unsigned = include_str!("../scripts/fixtures/codesign/unsigned.txt");
+        let local = "Executable=/x\nIdentifier=org.stellakamikaze.volta-celeste\nAuthority=Arturo firma locale\nSignature size=1234";
+        assert_eq!(dev_signature(true, adhoc), Ok(()));
+        assert_eq!(dev_signature(false, unsigned), Ok(()));
+        for (success, output) in [(true, release), (true, local), (false, release), (false, adhoc), (true, unsigned), (true, ""), (false, "codesign: internal error"), (true, "Authority=Apple Development: Someone")] {
+            assert!(dev_signature(success, output).unwrap_err().starts_with("cannot determine app signature:"));
+        }
+    }
+
+    #[test]
+    fn archive_paths_stay_inside_the_app() {
+        let ok = format!("{PACKED}/\n{PACKED}/Contents/\n./{PACKED}/Contents/Info.plist\r\n./\n");
+        assert_eq!(archive_paths(&ok), Ok(()));
+        for bad in ["/etc/passwd".to_owned(), "../x".to_owned(), format!("{PACKED}/../../x"), format!("{PACKED}\\..\\x"), format!("{PACKED}/\nbeside"), format!("{PACKED}x/a"), format!("./../{PACKED}/a"), "C:/x".to_owned()] {
+            assert!(archive_paths(&bad).unwrap_err().starts_with("the download has a path outside the app:"), "{bad}");
+        }
+        assert_eq!(archive_paths(""), Err("the download is empty".into()));
+        assert_eq!(archive_paths("./\n"), Err("the download is empty".into()));
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn real_codesign_refuses_an_ad_hoc_bundle_with_the_requirement() {
+        // A bundle of /usr/bin/true, signed ad hoc: its signature holds, the requirement refuses it.
+        let work = std::env::temp_dir().join(format!("herdr-adhoc-requirement-{}", std::process::id()));
+        let app = work.join("Prova.app");
+        std::fs::create_dir_all(app.join("Contents/MacOS")).unwrap();
+        std::fs::write(app.join("Contents/Info.plist"), r#"<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>org.stellakamikaze.volta-celeste</string><key>CFBundleExecutable</key><string>Volta</string></dict></plist>"#).unwrap();
+        std::fs::copy("/usr/bin/true", app.join("Contents/MacOS/Volta")).unwrap();
+        run(Command::new("/usr/bin/codesign").args(["--force", "--sign", "-", "--identifier", "org.stellakamikaze.volta-celeste"]).arg(&app)).unwrap();
+        run(Command::new("/usr/bin/codesign").args(["--verify", "--deep", "--strict"]).arg(&app)).unwrap();
+        let verified = verify_command(&app).output().unwrap();
+        assert_eq!(verified.status.code(), Some(3), "{}", String::from_utf8_lossy(&verified.stderr));
+        let never = || -> Result<std::process::Output, String> { panic!("a release doesn't look at the signature's name") };
+        assert!(prepare_macos_bundle(&app, true, &verified, never).unwrap_err().starts_with("the download isn't signed with Volta's certificate:"));
         std::fs::remove_dir_all(work).unwrap();
     }
 
@@ -936,10 +1036,14 @@ mod tests {
         std::fs::create_dir_all(&signed).unwrap();
         std::fs::create_dir_all(&reference).unwrap();
         let entry = &manifest["targets"][target()];
-        let app = unpack(entry["url"].as_str().unwrap(), entry["sha256"].as_str().unwrap(), &signed).unwrap();
-        let signature = Command::new("/usr/bin/codesign").arg("-dvv").arg(&app).output().unwrap();
-        assert_eq!(release_signature(signature.status.success(), &String::from_utf8_lossy(&signature.stderr)), Ok(true));
-        run(Command::new("/usr/bin/codesign").args(["--verify", "--deep", "--strict"]).arg(&app)).unwrap();
+        let app = unpack(entry["url"].as_str().unwrap(), entry["sha256"].as_str().unwrap(), &signed, true).unwrap();
+        run(&mut verify_command(&app)).unwrap();
+        // The same build against another fingerprint: the name alone never passes.
+        let last = APP_REQUIREMENT.len() - 2;
+        let other = format!("{}{}\"", &APP_REQUIREMENT[..last], if &APP_REQUIREMENT[last..=last] == "0" { "1" } else { "0" });
+        assert_ne!(other, APP_REQUIREMENT);
+        let refused = Command::new("/usr/bin/codesign").args(["--verify", "--deep", "--strict"]).arg(format!("-R={other}")).arg(&app).output().unwrap();
+        assert_eq!(refused.status.code(), Some(3), "{}", String::from_utf8_lossy(&refused.stderr));
         run(Command::new("tar").arg("-xzf").arg(signed.join("app.tar.gz")).arg("-C").arg(&reference)).unwrap();
         for file in ["Contents/Info.plist", MACOS_EXE, "Contents/_CodeSignature/CodeResources"] {
             assert_eq!(std::fs::read(app.join(file)).unwrap(), std::fs::read(reference.join(PACKED).join(file)).unwrap(), "{file} was modified");
@@ -958,11 +1062,15 @@ mod tests {
             let dev = work.join(kind);
             std::fs::create_dir_all(&dev).unwrap();
             let sha = sha256(&std::fs::read(&archive).unwrap());
-            let app = unpack(&format!("file://{}", archive.display()), &sha, &dev).unwrap();
+            let url = format!("file://{}", archive.display());
+            let release = work.join(format!("{kind}-release"));
+            std::fs::create_dir_all(&release).unwrap();
+            let err = unpack(&url, &sha, &release, true).unwrap_err();
+            assert!(err.starts_with("the download isn't signed with Volta's certificate:"), "{kind}: {err}");
+            let app = unpack(&url, &sha, &dev, false).unwrap();
             let signature = Command::new("/usr/bin/codesign").arg("-dvv").arg(&app).output().unwrap();
             assert!(signature.status.success());
             let signature = String::from_utf8_lossy(&signature.stderr);
-            assert_eq!(release_signature(true, &signature), Ok(false));
             assert!(signature.lines().any(|line| line == "Signature=adhoc"));
             run(Command::new("/usr/bin/codesign").args(["--verify", "--deep", "--strict"]).arg(&app)).unwrap();
             let path = Command::new("/usr/libexec/PlistBuddy").args(["-c", "Print :LSEnvironment:PATH"]).arg(app.join("Contents/Info.plist")).output().unwrap();

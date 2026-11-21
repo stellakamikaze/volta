@@ -133,6 +133,10 @@ VM60 il sonno del Mac non è un giro appeso (#6107): un salto dell'orologio fra 
      "sonno" e non scavalca il giro né spegne un'attesa, nemmeno con cinque sonni corti di fila; il giro torna
      da sé e l'ora di partenza dell'attesa resta la sua. Da svegli i due tetti valgono come prima, anche dopo
      un sonno, e "giro appeso" e "attesa appesa" hanno il livello avviso
+VM61 la firma dell'app per impronta (#6244, 21/11/2026): codesign riceve il requisito di
+     arturo/firme/volta-app.requisito; un certificato col nome giusto e un'altra impronta, una firma ad hoc,
+     nessuna firma o il file del requisito che manca non spostano niente; il controllo porta firme/ accanto
+     al mod, e la copia installata le legge da lì
 """
 from __future__ import annotations
 
@@ -147,7 +151,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -1059,8 +1063,33 @@ def canale_app(b: Banco, versione: str, sha_rotto: bool = False) -> str:
     return (b.t / "canale").as_uri()
 
 
-def vm31(b: Banco):
+FIRME = QUI.parent / "arturo" / "firme"
+REQUISITO = (FIRME / "volta-app.requisito").read_text(encoding="utf-8").strip()
+# codesign finto: VM_FIRMA dice com'è firmato il pacchetto. "buona" = il certificato di Volta; "altra" = un
+# certificato col nome giusto (Authority=Arturo firma locale) e un'altra impronta; "adhoc"; "nessuna".
+# Senza -R la firma regge per tutte tranne "nessuna"; con -R passa solo "buona" col requisito del file.
+CODESIGN_FINTO = r"""import os, sys
+a, firma = sys.argv[1:], os.environ.get("VM_FIRMA", "buona")
+if os.environ.get("VM_CS_LOG"):
+    open(os.environ["VM_CS_LOG"], "a").write(" ".join(a) + "\n")
+if "-dvv" in a:
+    sys.stderr.write("Signature=adhoc\n" if firma in ("adhoc", "nessuna") else "Authority=Arturo firma locale\n")
+    sys.exit(0)
+if firma == "nessuna":
+    sys.stderr.write(a[-1] + ": code object is not signed at all\n"); sys.exit(1)
+req = [x[3:] for x in a if x.startswith("-R=")]
+if not req or (firma == "buona" and req == [os.environ["VM_REQUISITO"]]):
+    sys.exit(0)
+sys.stderr.write(a[-1] + ": test-requirement: code failed to satisfy specified code requirement(s)\n"); sys.exit(3)
+"""
+
+
+def vecchia_volta(b: Banco) -> tuple:
+    """Una Volta Celeste.app 0.1.15 da spostare, col codesign finto: (env, Applications, pacchetto, eseguibile, ~/.local/bin)."""
     env = programmi_banco(b)
+    (b.t / "codesign.py").write_text(CODESIGN_FINTO, encoding="utf-8")
+    env.update(VOLTA_CODESIGN=json.dumps([sys.executable, str(b.t / "codesign.py")]), VM_REQUISITO=REQUISITO,
+               VOLTA_FIRME=str(FIRME), VM_CS_LOG=str(b.t / "codesign.log"))
     app = b.t / "Applications"
     vecchio = app / "Volta Celeste.app"
     (vecchio / "Contents" / "MacOS").mkdir(parents=True)
@@ -1072,20 +1101,25 @@ def vm31(b: Banco):
     os.symlink(str(exe), str(bin_ / "herdr-app"))
     env.update(VOLTA_APP_PACCHETTO=str(vecchio), VOLTA_HERDR_APP=json.dumps([sys.executable, str(b.t / "app.py")]),
                VOLTA_ORA="3", VOLTA_FERMO="7200", VOLTA_NO_APRI="1")
-    rc, out = b.lancia("programmi", **dict(env, VOLTA_FIRMA_FINTA="ok"))
+    return env, app, vecchio, exe, bin_
+
+
+def vm31(b: Banco):
+    env, app, vecchio, exe, bin_ = vecchia_volta(b)
+    rc, out = b.lancia("programmi", **env)
     if json.loads(out)["app"].get("esito") != "attesa" or not vecchio.is_dir():
         return f"senza app_canale in arturo.json lo spostamento è partito: {json.loads(out)['app']}"
-    for rotto, firma, prima in ((True, "ok", False), (False, "no", False), (False, "ok", True)):
+    for rotto, firma, prima in ((True, "buona", False), (False, "altra", False), (False, "buona", True)):
         if prima:
             (app / "Volta.app").mkdir()
-        rc, out = b.lancia("programmi", **dict(env, VOLTA_RELEASES_URL=canale_app(b, "0.1.16", rotto), VOLTA_FIRMA_FINTA=firma))
+        rc, out = b.lancia("programmi", **dict(env, VOLTA_RELEASES_URL=canale_app(b, "0.1.16", rotto), VM_FIRMA=firma))
         if not vecchio.is_dir() or (app / "Volta.app" / "Contents").exists() or json.loads(out)["app"].get("esito") != "errore":
             return f"sha rotto {rotto}, firma {firma}, Volta.app già lì {prima}: {json.loads(out)['app']}"
         if os.path.realpath(str(bin_ / "herdr-app")) != str(exe.resolve()):
             return "il collegamento herdr-app si è spostato su un pacchetto rifiutato"
         if prima:
             (app / "Volta.app").rmdir()
-    rc, out = b.lancia("programmi", **dict(env, VOLTA_RELEASES_URL=canale_app(b, "0.1.16"), VOLTA_FIRMA_FINTA="ok"))
+    rc, out = b.lancia("programmi", **dict(env, VOLTA_RELEASES_URL=canale_app(b, "0.1.16"), VM_FIRMA="buona"))
     nuovo = app / "Volta.app" / "Contents" / "MacOS" / "Volta"
     if json.loads(out)["app"].get("esito") != "spostato" or not nuovo.is_file() or vecchio.exists():
         return f"primo spostamento: {json.loads(out)['app']}, {sorted(x.name for x in app.iterdir())}"
@@ -1095,6 +1129,40 @@ def vm31(b: Banco):
         return f"il pacchetto vecchio non sta in volta-prima-0.1.15: {sorted(x.name for x in app.iterdir())}"
     if any(x.name.endswith(".scarico.noindex") for x in app.iterdir()):
         return "la cartella di lavoro dello scarico è rimasta"
+
+
+def vm61(b: Banco):
+    env, app, vecchio, exe, bin_ = vecchia_volta(b)
+    canale = canale_app(b, "0.1.16")
+    for firma in ("altra", "adhoc", "nessuna"):
+        rc, out = b.lancia("programmi", **dict(env, VOLTA_RELEASES_URL=canale, VM_FIRMA=firma))
+        d = json.loads(out)["app"]
+        if d.get("esito") != "errore" or "certificato di Volta" not in d.get("motivo", "") or (app / "Volta.app").exists():
+            return f"firma {firma}: {d}, {sorted(x.name for x in app.iterdir())}"
+    controlli = righe(b.t / "codesign.log")
+    if not controlli or not all(r.startswith("--verify --deep --strict -R=" + REQUISITO + " ") for r in controlli):
+        return f"codesign non ha avuto il requisito di {FIRME.name}/volta-app.requisito: {controlli}"
+    vuota = b.t / "firme-vuote"
+    vuota.mkdir()
+    rc, out = b.lancia("programmi", **dict(env, VOLTA_RELEASES_URL=canale, VM_FIRMA="buona", VOLTA_FIRME=str(vuota)))
+    d = json.loads(out)["app"]
+    if d.get("esito") != "errore" or "manca il requisito" not in d.get("motivo", "") or (app / "Volta.app").exists():
+        return f"senza il file del requisito: {d}"
+    # La copia installata legge le firme accanto a sé: contorno() le porta nella cartella dell'app.
+    shutil.copytree(str(FIRME), str(b.repo / "arturo" / "firme"))
+    b.salva("firme")
+    rc, out = b.lancia("controlla")
+    portato = b.app / "firme" / "volta-app.requisito"
+    if rc != 0 or not portato.is_file() or portato.read_text(encoding="utf-8").strip() != REQUISITO:
+        return f"il controllo non ha portato le firme accanto al mod: rc {rc}, {out[-200:]}"
+    if not (b.app / "firme" / "volta.allowed_signers").is_file():
+        return "il controllo non ha portato volta.allowed_signers"
+    senza = {**b.env, **env, "VOLTA_RELEASES_URL": canale, "VM_FIRMA": "buona"}
+    senza.pop("VOLTA_FIRME")
+    r = subprocess.run([sys.executable, str(b.app / "volta_mod.py"), "programmi"], capture_output=True, text=True, env=senza, timeout=120)
+    d = json.loads(r.stdout)["app"] if r.stdout.strip().startswith("{") else {"uscita": (r.stdout + r.stderr)[-300:]}
+    if d.get("esito") != "spostato":
+        return f"la copia installata, con le firme accanto, non sposta un pacchetto buono: {d}"
 
 
 # --- VM32-VM34: il generatore delle immagini dei progetti nuovi (#5371) ---
@@ -2658,11 +2726,16 @@ def vm59(b: Banco):
     return None
 
 
-PROVE = {"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+PROVE = {"VM61": vm61, "VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ("VM61", '"--strict", "-R=" + requisito, str(pacchetto)]', '"--strict", str(pacchetto)]'),
+    ("VM61", '    if \'certificate leaf = H"\' not in requisito:\n', '    if False:\n'),
+    ("VM61", 'for nome in ("layouts", "themes", "firme"):', 'for nome in ("layouts", "themes"):'),
+    ("VM61", 'or Path(__file__).resolve().parent / "firme")', 'or Path.home() / "firme")'),
+    ("VM61", '    return "" if rc == 0 else "il pacchetto non è firmato', '    return "" if rc in (0, 3) else "il pacchetto non è firmato'),
     ("VM56", '    for exe in volta_installata():\n        if exe.is_file():\n            return [str(exe)]\n', ''),
     ("VM56", '        if exe.is_file():\n            return [str(exe)]', '        if True:\n            return [str(exe)]'),
     ("VM56", 'return [Path.home() / "Applications" / APP_NUOVA / "Contents" / "MacOS" / "Volta"]', 'return [Path("/Applications") / APP_NUOVA / "Contents" / "MacOS" / "Volta"]'),

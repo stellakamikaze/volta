@@ -265,8 +265,9 @@ permesso di macOS, nessun input sulla Volta della persona.
    cp ~/src/volta-celeste/target/release/herdr-app ~/.cache/prova-dal-vero-build/herdr-app-prova
    bash volta/prova-build.sh esci                           # il clone torna al ramo di prima, pulito
    ```
-   `esci` è obbligatorio: la build notturna usa lo stesso clone. I veleni del verbo stanno in
-   `python3 volta/prova-veleni-rust.py`, da lanciare fra `entra` ed `esci`.
+   `esci` è obbligatorio: la build notturna usa lo stesso clone. I veleni dei test Rust stanno in
+   `python3 volta/prova-veleni-rust.py [prova|update]` (il verbo prova e la firma dell'app, #6244), da
+   lanciare fra `entra` ed `esci`.
 2. **Il giro corto.** `python3 volta/prova-dal-vero.py fumo` prepara la corsa, apre la finestra, manda un
    tasto e uno scatto, chiude e pulisce. Esce 0 se regge.
 3. **Gli scenari.** `python3 volta/prova-dal-vero.py tutto` esegue S1 (un compito da ⌘N), S2 (Cerca doppioni
@@ -384,7 +385,9 @@ Apple Silicon con Claude Code e il plugin pubblico di Arturo, senza Tailscale.
   arrivata dal canale: `codesign --verify --deep --strict ~/Applications/Volta.app` esce 0. Il requisito
   designato è `identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"cb7b0dbe…"`, senza
   `anchor`: è legato alla chiave del Mac mini e resta uguale fra le build. Quindi il codice di firma non
-  cambia per i tester e `release_signature` (`src/update.rs`) accetta le build così come sono.
+  cambia per i tester. Dal 21/11/2026 (#6244) questo requisito sta in `arturo/firme/volta-app.requisito`, e
+  l'app di rilascio (`src/update.rs`, `APP_REQUIREMENT`) e `volta_mod.py` (`firma_buona`) accettano solo le
+  build che lo soddisfano: niente nome senza impronta, niente ad hoc, niente rifirma.
 - **Gatekeeper.** `spctl -a -vv` sulla stessa app dice `rejected`: un'app scaricata con la quarantena non
   si apre. L'installatore scarica con `gh` e toglie `com.apple.quarantine`.
 - **Il certificato del Mac mini non si rigenera.** Se cambia, il requisito designato cambia e ogni tester
