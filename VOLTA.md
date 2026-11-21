@@ -256,7 +256,8 @@ permesso di macOS, nessun input sulla Volta della persona.
 2. **Il giro corto.** `python3 volta/prova-dal-vero.py fumo` prepara la corsa, apre la finestra, manda un
    tasto e uno scatto, chiude e pulisce. Esce 0 se regge.
 3. **Gli scenari.** `python3 volta/prova-dal-vero.py tutto` esegue S1 (un compito da ⌘N), S2 (Cerca doppioni
-   col mouse) e S3 (Unisci a… dal tasto destro). Ogni passo lascia uno scatto. Esce 0 se i tre sono verdi.
+   col mouse), S3 (Unisci a… dal tasto destro) e S4 (Unisci dalla riga di Cerca doppioni). Ogni passo lascia
+   uno scatto. Esce 0 se i quattro sono verdi.
 4. **I veleni dal vero.** `python3 volta/prova-dal-vero.py avvelena` (anche `--avvelena`) rilancia ogni
    scenario su una copia rotta del mod. Ogni veleno deve dare "rosso giusto"; "NON ATTACCA" vuol dire che lo
    scenario non sorveglia quel punto.
@@ -279,7 +280,8 @@ mano, un passo alla volta: `prepara`, `lancia`, `passo <argomenti di herdr-app>`
   corsa. Restano, e si guardano dopo ogni `tutto`: uno scenario verde con uno scatto sbagliato non è provato.
 - La casa finta: in `arturo.json` della casa di prova la chiave `arturo` punta a `volta/arturo-finto.py`, che
   lancia una copia di Arturo con HOME = `<corsa>/home`. Lì ci sono due progetti doppioni, `fenice-vecchia` e
-  `fenice`. La chiave `volta` punta a `volta/sonda-finta.py`: una nascita diventa una riga di
+  `fenice`; S3 li unisce, e S4 semina a finestra aperta una seconda coppia, `grifone-vecchio` e `grifone`
+  (`semina_coppia`), poi aspetta che la barra ne mostri le tessere. La chiave `volta` punta a `volta/sonda-finta.py`: una nascita diventa una riga di
   `<corsa>/nascite.jsonl`, l'elenco passa alla sonda vera, ogni altro gesto è rifiutato. Le chiamate stanno in
   `<corsa>/arturo.jsonl` e `<corsa>/sonda.jsonl`. A fine `tutto` lo script controlla che la HOME vera sia
   uguale a prima.

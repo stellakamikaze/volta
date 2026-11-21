@@ -11,9 +11,10 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      prova click --id X, do app.quit, shot f.png
   python3 volta/prova-dal-vero.py chiudi                             chiude finestra e core, toglie la corsa
   python3 volta/prova-dal-vero.py fumo [--app build|installata]      tutto il giro una volta, esce 0 se regge
-  python3 volta/prova-dal-vero.py tutto [--app build|installata]     i tre scenari: S1 un compito da ⌘N, S2 Cerca
+  python3 volta/prova-dal-vero.py tutto [--app build|installata]     i quattro scenari: S1 un compito da ⌘N, S2 Cerca
                                                                      doppioni col mouse, S3 Unisci a… dal tasto
-                                                                     destro; uno scatto per passo, esce 0 se verdi
+                                                                     destro, S4 Unisci dalla riga di Cerca doppioni;
+                                                                     uno scatto per passo, esce 0 se verdi
   python3 volta/prova-dal-vero.py avvelena [--app build|installata]  i veleni dal vero (anche --avvelena): ogni
                                                                      scenario su un mod rotto apposta esce rosso
   python3 volta/prova-dal-vero.py finta                              le quattro prove della casa finta, senza finestra
@@ -86,6 +87,10 @@ ARTURO_COPIA = ("bin", "hooks")
 PERDENTE, VINCITORE = "fenice-vecchia", "fenice"
 REPO_FINTO = "prova/fenice"
 COPPIA = "|".join(sorted((PERDENTE, VINCITORE)))   # chiaveCoppia di doppioni.js
+# La seconda coppia, per S4: nasce a finestra aperta (semina_coppia), perché S3 unisce la prima.
+PERDENTE2, VINCITORE2 = "grifone-vecchio", "grifone"
+REPO_FINTO2 = "prova/grifone"
+COPPIA2 = "|".join(sorted((PERDENTE2, VINCITORE2)))
 HANDOFF = ("# Session Handoff - {data}\n## Progetto\n- Nome: {nome} / Branch: nessuno / Status: in progress\n"
            "- Filone: {nome}/stampa\n\n## Ripartenza\n**Prossimo passo:** {passo}\n")
 ATTESA_FINESTRA = 40   # secondi perché la finestra risponda
@@ -354,6 +359,23 @@ def casa_finta(c: dict) -> None:
     scrivi_json(sessioni / "s2.json", {"stato": "attende", "progetto": "altro"})
 
 
+def semina_coppia(c: dict) -> None:
+    """La seconda coppia di doppioni nella HOME finta, scritta a finestra aperta: una scheda e un handoff per
+    progetto, lo stesso repository nelle due schede. Resta grifone, che ha l'handoff più recente."""
+    cl = Path(c["home"]) / ".claude"
+    guardia(cl)
+    handoff, schede = cl / "data" / "handoffs", cl / "data" / "memory" / "progetti"
+    for nome, data, passo, cosa in ((PERDENTE2, "2026-11-17_10-00", "cerco le foto.", "il catalogo, vecchio"),
+                                    (VINCITORE2, "2026-11-19_10-00", "scrivo le didascalie.", "il catalogo")):
+        (handoff / nome).mkdir(parents=True, exist_ok=True)
+        giorno, ora = data.split("_")
+        (handoff / nome / ("HANDOFF_%s.md" % data)).write_text(HANDOFF.format(data="%s %s" % (giorno, ora.replace("-", ":")), nome=nome, passo=passo), encoding="utf-8")
+        (schede / ("progetto-%s.md" % nome)).write_text(
+            "---\nname: progetto-%s\ndescription: %s\nrepo: %s\nstatus: active\n---\nCorpo di %s.\n" % (nome, cosa, REPO_FINTO2, nome), encoding="utf-8")
+        with (handoff / "INDEX.md").open("a", encoding="utf-8") as f:
+            f.write("| {n} — {n}/stampa | [HANDOFF_{d}.md]({n}/HANDOFF_{d}.md) | {g} | in progress | {p} |\n".format(n=nome, d=data, g=giorno, p=passo))
+
+
 def casa_di_prova(c: dict) -> None:
     """La casa della finestra di prova: quella vera senza stato, col mod di questo repository, con tutto
     ciò che agisce da solo spento, e con Arturo e la sonda sostituiti dai due finti."""
@@ -602,7 +624,7 @@ def impronta_vera(casa: Path = CASA) -> dict:
     scrivono in quelle cartelle mentre la prova gira, quindi non si guarda l'albero intero ma solo i due nomi."""
     dati, volta = casa / ".claude" / "data", casa / ".config" / "herdr-app"
     segni = {}
-    for nome in (PERDENTE, VINCITORE):
+    for nome in (PERDENTE, VINCITORE, PERDENTE2, VINCITORE2):
         segni["handoff di %s" % nome] = (dati / "handoffs" / nome).exists()
         for cartella in ("progetti", "_archive/progetti"):
             segni["scheda di %s in %s" % (nome, cartella)] = (dati / "memory" / cartella / ("progetto-%s.md" % nome)).exists()
@@ -1029,7 +1051,40 @@ def scenario_unisci(b: Banco) -> None:
     b.scatto("tessere-dopo")
 
 
-SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci))
+def scenario_riga(b: Banco) -> None:
+    """S4, Unisci dalla riga di Cerca doppioni (HZ195): su una coppia nuova il clic su Unisci chiede prima il
+    conto ad Arturo (--prova), poi unisce nella HOME finta, senza altre schermate. La riga resta e dice com'è finita."""
+    semina_coppia(b.c)
+    di_coppia = lambda: [a for a in b.arturo("progetti", "unisci") if a[2:4] == [PERDENTE2, VINCITORE2]]
+    if not b.visibile("casa-doppioni"):
+        b.tasto("cmd-t")
+    # La barra rilegge i progetti ogni mezzo minuto: finché non ha le due tessere rifiuta l'unione ("Non conosco
+    # il progetto"), e la riga non lo viene a sapere (visto il 21/11/2026, #6290).
+    b.c_e("casa-doppioni", "casa-%s" % PERDENTE2, "casa-%s" % VINCITORE2, tetto=90)
+    b.clic("casa-doppioni")
+    b.c_e("doppioni", "dp-%s" % COPPIA2, "dp-unisci-%s" % COPPIA2)
+    b.scatto("coppia-nuova")
+    if di_coppia() or b.handoff(PERDENTE2) != 1 or b.handoff(VINCITORE2) != 1:
+        raise Errore("S4: la coppia nuova è stata toccata prima del clic su Unisci: %s" % di_coppia())
+
+    b.clic("dp-unisci-%s" % COPPIA2)
+    b.aspetta(lambda: [a for a in di_coppia() if "--prova" not in a], "la chiamata dell'unione vera nel registro di Arturo", 60)
+    b.aspetta(lambda: b.handoff(PERDENTE2) == 0 and b.handoff(VINCITORE2) == 2, "i due handoff nella cartella di %s" % VINCITORE2, 60)
+    # Prima il conto, poi l'unione, una volta sola ciascuno e in quest'ordine.
+    if di_coppia() != [["progetti", "unisci", PERDENTE2, VINCITORE2, "--prova", "--json"], ["progetti", "unisci", PERDENTE2, VINCITORE2, "--json"]]:
+        raise Errore("S4: attesi il conto e poi l'unione di %s in %s, Arturo ha ricevuto %s" % (PERDENTE2, VINCITORE2, di_coppia()))
+    # La riga resta, coi pulsanti tolti: dice "Uniti". Nessun altro dialogo si è aperto.
+    b.non_c_e("dp-unisci-%s" % COPPIA2, tetto=60)
+    b.c_e("doppioni", "dp-%s" % COPPIA2)
+    if b.visibile("unisci"):
+        raise Errore("S4: Unisci dalla riga ha aperto l'anteprima")
+    b.scatto("uniti")
+    b.tasto("escape")
+    b.non_c_e("doppioni")
+
+
+SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
+           ("S4 Unisci dalla riga", "s4", scenario_riga))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -1040,6 +1095,8 @@ VELENI = (
     ("s2", "doppioniui.js", "    run(comandoScartaDoppione(c.perdente, c.vincitore));\n", "", "lo scarto in doppioni-scartati.json"),
     ("s2", "dati.js", '...(prova ? ["--prova"] : []), "--json"]', '"--json"]', "Arturo ha ricevuto"),
     ("s3", "unisci.js", "    run(comandoUnisciVai(this.perdente, this.vincitore));\n", "", "la chiamata dell'unione vera"),
+    ("s4", "doppioniui.js", "        run(comandoUnisciVai(perdente, vincitore));\n", "", "la chiamata dell'unione vera"),
+    ("s4", "doppioniui.js", "await unione(perdente, vincitore, true)", "await unione(perdente, vincitore, false)", "attesi il conto e poi l'unione"),
 )
 
 
@@ -1055,7 +1112,7 @@ def avvelena_mod(c: dict, veleno: tuple) -> None:
 
 
 def tutto(app: str = "build", fino: str | None = None, veleno: tuple | None = None) -> dict:
-    """I tre scenari di fila in una finestra di prova, sulla casa finta: tasti e clic veri, effetti controllati
+    """I quattro scenari di fila in una finestra di prova, sulla casa finta: tasti e clic veri, effetti controllati
     fuori dalla finestra, uno scatto per passo. Uno scenario rosso non ferma gli altri, ma S3 vuole le nascite
     di S1. Alla fine la HOME della persona è uguale a prima e non resta niente della prova. Con `fino` si ferma
     dopo quello scenario; con `veleno` la finestra parte da un mod rotto apposta."""
