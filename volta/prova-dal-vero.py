@@ -11,10 +11,18 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      prova click --id X, do app.quit, shot f.png
   python3 volta/prova-dal-vero.py chiudi                             chiude finestra e core, toglie la corsa
   python3 volta/prova-dal-vero.py fumo [--app build|installata]      tutto il giro una volta, esce 0 se regge
+  python3 volta/prova-dal-vero.py finta                              le quattro prove della casa finta, senza finestra
   python3 volta/prova-dal-vero.py resti                              processi e cartelle di prova rimasti
 
 Dove sta tutto: ~/.cache/prova-dal-vero/<corsa>/ (app = la casa, base = dove nascono le sessioni, lavoro = la
-cartella di lavoro, Volta Prova.app = il bundle). Alla chiusura resta solo ~/.cache/prova-dal-vero/esiti/.
+cartella di lavoro, Volta Prova.app = il bundle, home = la HOME finta di Arturo, finti = arturo-finto.py e
+sonda-finta.py). Alla chiusura resta solo ~/.cache/prova-dal-vero/esiti/.
+
+La casa finta: la finestra di prova non parla con l'Arturo della persona. In arturo.json la chiave `arturo`
+punta ad arturo-finto.py, che lancia una copia di Arturo con HOME = <corsa>/home; lì ci sono due progetti
+doppioni, fenice-vecchia e fenice, con todo, handoff e schede. La chiave `volta` punta a sonda-finta.py: una
+nascita diventa una riga di <corsa>/nascite.jsonl, l'elenco passa alla sonda vera, ogni altro gesto è rifiutato.
+Gli argomenti di ogni chiamata stanno in <corsa>/arturo.jsonl e <corsa>/sonda.jsonl.
 
 Regole:
   - casa, base, cartella di lavoro e bundle stanno fuori da Documenti, Scrivania e Download: un programma
@@ -31,6 +39,7 @@ Solo libreria standard, Python 3.9+, solo macOS.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -63,6 +72,14 @@ LANCIATORI = (("volta-claude.sh", "volta-claude"), ("nascita.sh", "volta-nascita
 # condiviso (lo scrive `prepara`), l'aggiornamento del mod e le cache.
 NON_COPIARE = ("herdr-app.sock", "__pycache__", "*.prima*", "view.json", "shared.json", "volta-mod", "cache", "logs",
                "update-notes-cache.md", "arturo.json")
+# La casa finta: i due file che stanno al posto di Arturo e della sonda, le cartelle di Arturo che servono
+# alla sua copia, e i due progetti doppioni (il modello è Lab.prepara di tests/test_unisci_2026_11_20.py, nel
+# repository di Arturo).
+FINTI = ("arturo-finto.py", "sonda-finta.py")
+ARTURO_COPIA = ("bin", "hooks")
+PERDENTE, VINCITORE = "fenice-vecchia", "fenice"
+HANDOFF = ("# Session Handoff - {data}\n## Progetto\n- Nome: {nome} / Branch: nessuno / Status: in progress\n"
+           "- Filone: {nome}/stampa\n\n## Ripartenza\n**Prossimo passo:** {passo}\n")
 ATTESA_FINESTRA = 40   # secondi perché la finestra risponda
 ATTESA_USCITA = 8      # secondi perché un processo esca dopo la richiesta
 
@@ -90,16 +107,22 @@ def guardia(percorso: Path, casa: Path = CASA, radice: Path | None = None, vera:
         raise Errore("%s sta fuori da %s" % (percorso, radice))
 
 
-def corri(argv: list, tetto: float = 30, env: dict | None = None, cwd: Path | None = None) -> tuple:
-    """(codice, uscita) di un comando; 124 se supera il tetto, 127 se manca."""
+def esegui(argv: list, tetto: float = 30, env: dict | None = None, cwd: Path | None = None) -> tuple:
+    """(codice, stdout, stderr) di un comando; 124 se supera il tetto, 127 se manca."""
     try:
-        r = subprocess.run([str(a) for a in argv], capture_output=True, text=True, timeout=tetto, env=env,
-                           cwd=str(cwd) if cwd else None, stdin=subprocess.DEVNULL)
-        return r.returncode, (r.stdout + r.stderr).strip()
+        r = subprocess.run([str(a) for a in argv], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=tetto,
+                           env=env, cwd=str(cwd) if cwd else None, stdin=subprocess.DEVNULL)
+        return r.returncode, r.stdout, r.stderr
     except subprocess.TimeoutExpired:
-        return 124, "oltre %s s: %s" % (tetto, " ".join(str(a) for a in argv[:3]))
+        return 124, "", "oltre %s s: %s" % (tetto, " ".join(str(a) for a in argv[:3]))
     except OSError as e:
-        return 127, "%s: %s" % (type(e).__name__, e)
+        return 127, "", "%s: %s" % (type(e).__name__, e)
+
+
+def corri(argv: list, tetto: float = 30, env: dict | None = None, cwd: Path | None = None) -> tuple:
+    """(codice, uscita) di un comando, con stdout e stderr insieme."""
+    rc, out, err = esegui(argv, tetto, env, cwd)
+    return rc, (out + err).strip()
 
 
 def processi() -> list:
@@ -250,9 +273,82 @@ def scrivi_json(dove: Path, dati) -> None:
     dove.write_text(json.dumps(dati, ensure_ascii=False, indent=2) + "\n")
 
 
-def casa_di_prova(casa: Path, base: Path) -> None:
-    """La casa della finestra di prova: quella vera senza stato, col mod di questo repository e con tutto
-    ciò che agisce da solo spento."""
+def arturo_vero() -> tuple:
+    """(python, cartella) dell'Arturo della persona, da arturo.json della casa vera: la copia della HOME finta
+    viene da lì."""
+    try:
+        vero = json.loads((CASA_VERA / "arturo.json").read_text())
+    except (OSError, ValueError):
+        vero = {}
+    comando = vero.get("arturo") if isinstance(vero.get("arturo"), list) and vero.get("arturo") else ["python3", str(CASA / ".claude" / "bin" / "arturo")]
+    radice = Path(vero["radice"]) if isinstance(vero.get("radice"), str) and vero.get("radice") else Path(str(comando[-1])).parent.parent
+    if not (radice / "bin" / "arturo").is_file() or not (radice / "bin" / "unisci.py").is_file():
+        raise Errore("%s non ha bin/arturo e bin/unisci.py: la casa finta vuole un Arturo che sa unire due progetti" % radice)
+    return str(comando[0]), radice
+
+
+def arturo_finto(c: dict, *argomenti: str, tetto: float = 120) -> tuple:
+    """Un comando all'Arturo della casa finta, come lo lancia la finestra: (codice, stdout, stderr)."""
+    return esegui([sys.executable, Path(c["finti"]) / FINTI[0], c["arturo_bin"], *argomenti], tetto, env=ambiente(c), cwd=Path(c["base"]))
+
+
+def sonda_finta(c: dict, *argomenti: str, tetto: float = 90) -> tuple:
+    """Un comando alla sonda finta, come lo lancia la finestra: (codice, stdout, stderr)."""
+    return esegui([sys.executable, Path(c["finti"]) / FINTI[1], *argomenti], tetto, env=ambiente(c), cwd=Path(c["lavoro"]))
+
+
+def casa_finta(c: dict) -> None:
+    """La HOME finta e i due finti. Dentro: una copia di Arturo, e due progetti doppioni coi loro todo, handoff
+    e schede. I todo li scrive Arturo stesso, passando da arturo-finto.py: se l'involucro non regge, si vede qui."""
+    home, finti = Path(c["home"]), Path(c["finti"])
+    _python, radice = arturo_vero()
+    cl = home / ".claude"
+    cl.mkdir(parents=True)
+    for cartella in ARTURO_COPIA:
+        shutil.copytree(radice / cartella, cl / cartella, ignore=shutil.ignore_patterns("__pycache__", "*.local"))
+    finti.mkdir()
+    for nome in FINTI:
+        shutil.copy2(REPO / "volta" / nome, finti / nome)
+    scrivi_json(finti / "finti.json", {"home": c["home"], "base": c["base"], "arturo_log": c["arturo_log"], "sonda_log": c["sonda_log"],
+                                       "nascite": c["nascite"], "sonda_vera": str(Path(c["casa"]) / "mods" / "arturo" / "volta_sonda.py")})
+    for argomenti in (("todo", "aggiungi", "Chiamare la tipografia", "--progetto", PERDENTE),
+                      ("todo", "aggiungi", "Mandare le bozze", "--progetto", PERDENTE),
+                      ("todo", "fatto", "2"),
+                      ("todo", "aggiungi", "Lavoro del vincitore", "--progetto", VINCITORE),
+                      ("todo", "stato", "bozze in stampa", "--progetto", PERDENTE)):
+        rc, out, err = arturo_finto(c, *argomenti)
+        if rc != 0:
+            raise Errore("la casa finta non si prepara, `arturo %s` esce %s: %s" % (" ".join(argomenti[:2]), rc, (err or out).strip()[-300:]))
+    handoff = cl / "data" / "handoffs"
+    for nome, data, passo in ((PERDENTE, "2026-11-18_10-00", "io chiamo la tipografia."), (PERDENTE, "2026-11-19_09-00", "rileggo le bozze."),
+                              (VINCITORE, "2026-11-18_10-00", "scelgo la carta.")):
+        (handoff / nome).mkdir(parents=True, exist_ok=True)
+        giorno, ora = data.split("_")
+        (handoff / nome / ("HANDOFF_%s.md" % data)).write_text(HANDOFF.format(data="%s %s" % (giorno, ora.replace("-", ":")), nome=nome, passo=passo), encoding="utf-8")
+    (handoff / "INDEX.md").write_text(
+        "| Progetto | Ultimo handoff | Data | Stato | Prossimo passo |\n|---|---|---|---|---|\n"
+        "| {p} — {p}/stampa | [HANDOFF_2026-11-19_09-00.md]({p}/HANDOFF_2026-11-19_09-00.md) | 2026-11-19 | in progress | rileggo le bozze. |\n"
+        "| {v} — {v}/stampa | [HANDOFF_2026-11-18_10-00.md]({v}/HANDOFF_2026-11-18_10-00.md) | 2026-11-18 | in progress | scelgo la carta. |\n"
+        .format(p=PERDENTE, v=VINCITORE), encoding="utf-8")
+    schede = cl / "data" / "memory" / "progetti"
+    schede.mkdir(parents=True)
+    (schede / ("progetto-%s.md" % PERDENTE)).write_text(
+        "---\nname: progetto-%s\ndescription: la rivista, vecchia\nalias: [rivista]\ncartella: ~/Documents/ClaudeCode/fenice-codice\n"
+        "status: active\n---\nLa tipografia è a Torino.\n" % PERDENTE, encoding="utf-8")
+    (schede / ("progetto-%s.md" % VINCITORE)).write_text(
+        "---\nname: progetto-%s\ndescription: la rivista\nstatus: active\n---\nCorpo del vincitore.\n" % VINCITORE, encoding="utf-8")
+    (schede / "persona-tipografo.md").write_text(
+        "---\nname: persona-tipografo\n---\nStampa [[progetto-%s]] e [[progetto-altro]].\n" % PERDENTE, encoding="utf-8")
+    sessioni = cl / "cache" / "scheda"
+    sessioni.mkdir(parents=True)
+    scrivi_json(sessioni / "s1.json", {"stato": "attende", "progetto": PERDENTE})
+    scrivi_json(sessioni / "s2.json", {"stato": "attende", "progetto": "altro"})
+
+
+def casa_di_prova(c: dict) -> None:
+    """La casa della finestra di prova: quella vera senza stato, col mod di questo repository, con tutto
+    ciò che agisce da solo spento, e con Arturo e la sonda sostituiti dai due finti."""
+    casa, base = Path(c["casa"]), Path(c["base"])
     shutil.copytree(CASA_VERA, casa, ignore=shutil.ignore_patterns(*NON_COPIARE), symlinks=True)
     mod = casa / "mods" / "arturo"
     shutil.rmtree(mod, ignore_errors=True)
@@ -266,10 +362,15 @@ def casa_di_prova(casa: Path, base: Path) -> None:
         vero = json.loads((CASA_VERA / "arturo.json").read_text())
     except (OSError, ValueError):
         vero = {}
-    # Di arturo.json restano solo le voci che dicono dov'è Arturo e chi è la persona: niente sorgente del mod,
-    # niente canale dell'app, niente generatore di immagini, niente lead.
-    arturo = {k: vero[k] for k in ("arturo", "radice", "chi") if k in vero}
-    arturo.update(base=str(base), lead=False, congedo="spento", ripresa="spenta", mod_modo="manuale")
+    # Di arturo.json resta solo chi è la persona: niente sorgente del mod, niente canale dell'app, niente
+    # generatore di immagini, niente lead. Arturo è quello finto: l'ultima voce finisce in /bin/arturo, perché il
+    # mod riconosce Arturo da lì (conArturo in dati.js). La sonda è quella finta. Il modello piccolo di ⌘N è
+    # spento: la prova non chiama nessun modello.
+    python, _radice = arturo_vero()
+    arturo = {k: vero[k] for k in ("chi",) if k in vero}
+    arturo.update(arturo=[python, str(Path(c["finti"]) / FINTI[0]), c["arturo_bin"]], radice=str(Path(c["home"]) / ".claude"),
+                  volta=str(Path(c["finti"]) / FINTI[1]), base=str(base), lead=False, congedo="spento", ripresa="spenta",
+                  mod_modo="manuale", compito_modello="spento")
     scrivi_json(casa / "arturo.json", arturo)
     # Senza i due benvenuti: sono finestre a parte, e un tasto finirebbe lì.
     scrivi_json(casa / "shared.json", {"layout": "arturo", "frame.welcomed": "skipped", "arturo.guida": "vista"})
@@ -288,7 +389,8 @@ def bundle_di_prova(bundle: Path, lavoro: Path, app: str) -> None:
     firma_valida(bundle, lavoro)
 
 
-def prepara(app: str = "build") -> dict:
+def prepara(app: str = "build", bundle_serve: bool = True) -> dict:
+    """La corsa: casa, casa finta e bundle. Senza `bundle_serve` niente bundle: bastano alle prove senza finestra."""
     if app not in ("build", "installata"):
         raise Errore("--app vuole build o installata, non %r" % app)
     if sys.platform != "darwin":
@@ -301,16 +403,21 @@ def prepara(app: str = "build") -> dict:
         raise Errore("resti di una prova di prima: %s. Lancia `chiudi`" % json.dumps(sporco, ensure_ascii=False))
     cartella = RADICE / time.strftime("%Y%m%d-%H%M%S")
     casa, base, lavoro, bundle = cartella / "app", cartella / "base", cartella / "lavoro", cartella / BUNDLE
-    for p in (cartella, casa, base, lavoro, bundle):
+    home, finti = cartella / "home", cartella / "finti"
+    for p in (cartella, casa, base, lavoro, bundle, home, finti):
         guardia(p)
     c = {"cartella": str(cartella), "casa": str(casa), "base": str(base), "lavoro": str(lavoro), "bundle": str(bundle),
-         "eseguibile": str(bundle / ESEGUIBILE), "app": app, "sessione": SESSIONE, "pid": None, "nata": time.strftime("%Y-%m-%d %H:%M:%S")}
+         "eseguibile": str(bundle / ESEGUIBILE), "app": app, "sessione": SESSIONE, "pid": None, "nata": time.strftime("%Y-%m-%d %H:%M:%S"),
+         "home": str(home), "finti": str(finti), "arturo_bin": str(home / ".claude" / "bin" / "arturo"),
+         "arturo_log": str(cartella / "arturo.jsonl"), "sonda_log": str(cartella / "sonda.jsonl"), "nascite": str(cartella / "nascite.jsonl")}
     cartella.mkdir(parents=True)
     scrivi_json(CORSA, c)   # prima del resto: una preparazione rotta a metà si toglie con `chiudi`
     base.mkdir()
     lavoro.mkdir()
-    casa_di_prova(casa, base)
-    bundle_di_prova(bundle, lavoro, app)
+    casa_di_prova(c)
+    casa_finta(c)
+    if bundle_serve:
+        bundle_di_prova(bundle, lavoro, app)
     return c
 
 
@@ -470,6 +577,173 @@ def fumo(app: str = "build") -> dict:
     return fatto
 
 
+def conta(file: Path, testo: str) -> int:
+    try:
+        return file.read_text(encoding="utf-8", errors="replace").count(testo)
+    except OSError:
+        return 0
+
+
+def impronta_vera(casa: Path = CASA) -> dict:
+    """I segni che una prova lascerebbe nella HOME della persona se uscisse dalla casa finta: i due progetti
+    finti fra handoff, schede, todo, terminali e scarti di Volta. Si confronta prima e dopo: le altre sessioni
+    scrivono in quelle cartelle mentre la prova gira, quindi non si guarda l'albero intero ma solo i due nomi."""
+    dati, volta = casa / ".claude" / "data", casa / ".config" / "herdr-app"
+    segni = {}
+    for nome in (PERDENTE, VINCITORE):
+        segni["handoff di %s" % nome] = (dati / "handoffs" / nome).exists()
+        for cartella in ("progetti", "_archive/progetti"):
+            segni["scheda di %s in %s" % (nome, cartella)] = (dati / "memory" / cartella / ("progetto-%s.md" % nome)).exists()
+    segni["todo"] = conta(dati / "todo" / "eventi.jsonl", '"%s' % VINCITORE)
+    segni["indice degli handoff"] = conta(dati / "handoffs" / "INDEX.md", PERDENTE)
+    segni["scarti di Volta"] = conta(volta / "doppioni-scartati.json", VINCITORE)
+    try:
+        segni["terminali"] = sum(1 for f in (casa / ".claude" / "cache" / "scheda").glob("*.json") if conta(f, PERDENTE))
+    except OSError:
+        segni["terminali"] = 0
+    try:
+        segni["arturo.json di Volta"] = hashlib.sha256((volta / "arturo.json").read_bytes()).hexdigest()[:16]
+    except OSError:
+        segni["arturo.json di Volta"] = None
+    return segni
+
+
+def impronta(cartella: Path) -> str:
+    """Nomi, misure e date di tutto ciò che sta in `cartella`: cambia se qualcosa ci scrive."""
+    h = hashlib.sha256()
+    for p in sorted(cartella.rglob("*")):
+        st = p.lstat()
+        h.update(("%s|%s|%s\n" % (p.relative_to(cartella).as_posix(), st.st_size, st.st_mtime_ns)).encode())
+    return h.hexdigest()
+
+
+def righe(file) -> list:
+    try:
+        return [json.loads(r) for r in Path(file).read_text(encoding="utf-8").splitlines() if r.strip()]
+    except (OSError, ValueError):
+        return []
+
+
+def titoli(c: dict, progetto: str) -> list:
+    rc, out, _err = arturo_finto(c, "todo", "lista", "--progetto", progetto, "--tutti", "--json")
+    try:
+        d = json.loads(out)
+        return sorted([t["titolo"] for g in d["gruppi"] for t in g["todo"]] + [t["titolo"] for t in d.get("chiusi_todo", [])])
+    except (ValueError, KeyError, TypeError):
+        return []
+
+
+def prova_casa(c: dict) -> None:
+    """F1: la casa di prova nomina solo i finti, e l'Arturo finto vede i due progetti coi loro todo."""
+    a = json.loads((Path(c["casa"]) / "arturo.json").read_text())
+    for chiave, valore in (("arturo", a["arturo"][1]), ("arturo", a["arturo"][2]), ("radice", a["radice"]), ("volta", a["volta"]), ("base", a["base"])):
+        if not dentro(Path(valore), Path(c["cartella"])):
+            raise Errore("arturo.json della casa di prova: %s punta fuori dalla corsa (%s)" % (chiave, valore))
+    if a.get("compito_modello") != "spento" or a.get("lead") is not False:
+        raise Errore("arturo.json della casa di prova lascia acceso il modello di ⌘N o il lead")
+    rc, out, err = arturo_finto(c, "progetti", "--json")
+    try:
+        nomi = sorted(p["slug"] for p in json.loads(out)["progetti"])
+    except (ValueError, KeyError, TypeError):
+        nomi = []
+    if rc != 0 or nomi != [VINCITORE, PERDENTE]:
+        raise Errore("l'Arturo finto non vede i due progetti soli: %s %s" % (nomi, err.strip()[-200:]))
+    if titoli(c, PERDENTE) != ["Chiamare la tipografia", "Mandare le bozze"] or titoli(c, VINCITORE) != ["Lavoro del vincitore"]:
+        raise Errore("i todo della casa finta non sono quelli attesi: %s, %s" % (titoli(c, PERDENTE), titoli(c, VINCITORE)))
+
+
+def prova_involucro(c: dict) -> None:
+    """F2: l'anteprima dell'unione non scrive e lascia l'argv nel registro; l'unione vera cambia la HOME finta;
+    un Arturo fuori dalla HOME finta è rifiutato."""
+    home, argv = Path(c["home"]), ["progetti", "unisci", PERDENTE, VINCITORE, "--prova", "--json"]
+    prima = impronta(home)
+    rc, out, err = arturo_finto(c, *argv)
+    try:
+        d = json.loads(out)
+    except ValueError:
+        d = {}
+    if rc != 0 or d.get("prova") is not True or d.get("todo") != 2 or d.get("handoff") != 2:
+        raise Errore("l'anteprima dell'unione non torna: codice %s, %s %s" % (rc, out.strip()[-200:], err.strip()[-200:]))
+    if impronta(home) != prima:
+        raise Errore("l'anteprima dell'unione ha scritto nella HOME finta")
+    if not any(r.get("argv") == argv for r in righe(c["arturo_log"])):
+        raise Errore("arturo.jsonl non ha gli argomenti dell'anteprima")
+    # L'Arturo della persona esiste davvero: se l'involucro lo lanciasse, leggerebbe soltanto, e nella HOME finta.
+    rc, out, err = esegui([sys.executable, Path(c["finti"]) / FINTI[0], arturo_vero()[1] / "bin" / "arturo", "todo", "lista"], 30,
+                          env=ambiente(c), cwd=Path(c["base"]))
+    if rc != 2 or "non è l'Arturo della HOME finta" not in err:
+        raise Errore("l'involucro non rifiuta un Arturo fuori dalla HOME finta: codice %s, %s" % (rc, (err or out).strip()[-200:]))
+    rc, out, err = arturo_finto(c, "progetti", "unisci", PERDENTE, VINCITORE, "--json")
+    if rc != 0:
+        raise Errore("l'unione nella HOME finta esce %s: %s" % (rc, (err or out).strip()[-300:]))
+    dati = home / ".claude" / "data"
+    if (dati / "handoffs" / PERDENTE).exists() or len(list((dati / "handoffs" / VINCITORE).glob("HANDOFF_*.md"))) != 3:
+        raise Errore("dopo l'unione gli handoff non stanno tutti e tre nella cartella di %s" % VINCITORE)
+    if titoli(c, VINCITORE) != ["Chiamare la tipografia", "Lavoro del vincitore", "Mandare le bozze"]:
+        raise Errore("dopo l'unione i todo di %s sono %s" % (VINCITORE, titoli(c, VINCITORE)))
+
+
+def prova_sonda(c: dict) -> None:
+    """F3: una nascita diventa una riga e risponde col contratto; un gesto che agisce è rifiutato; l'elenco
+    passa alla sonda vera."""
+    rc, out, err = sonda_finta(c, "--entro", "30", "nasci", "qui", "--progetto", VINCITORE, "--", "scrivi", "il sommario")
+    d = risposta(out)
+    if rc != 0 or not all(d.get(k) for k in ("id", "sessionId", "attach", "macchina")) or d.get("progetto") != VINCITORE:
+        raise Errore("la nascita finta non risponde col contratto della sonda: codice %s, %s %s" % (rc, out.strip()[-200:], err.strip()[-200:]))
+    nate = righe(c["nascite"])
+    if len(nate) != 1 or nate[0].get("id") != d["id"] or nate[0].get("prompt") != "scrivi il sommario" or nate[0].get("progetto") != VINCITORE:
+        raise Errore("nascite.jsonl non ha la riga della nascita: %s" % nate)
+    for argv in (("--entro", "20", "azione", "qui", "stop", "abcd1234"), ("apri", "qui", "abcd1234"), ("sposta", "qui", "altrove", "abcd1234", "x"),
+                 ("fork", "qui", "abcd1234"), ("servizio", "qui"), ()):
+        rc, out, err = sonda_finta(c, *argv)
+        if rc != 1 or "non si prova" not in str(risposta(out).get("errore")):
+            raise Errore("la sonda finta non rifiuta `%s`: codice %s, %s" % (" ".join(argv), rc, (out or err).strip()[-200:]))
+    if len(righe(c["nascite"])) != 1:
+        raise Errore("un gesto rifiutato ha scritto in nascite.jsonl")
+    rc, out, err = sonda_finta(c, "--entro", "60", "volta")
+    try:
+        elenco = json.loads(out)
+    except ValueError:
+        elenco = {}
+    if rc != 0 or not isinstance(elenco.get("sessioni"), list) or not isinstance(elenco.get("macchine"), list):
+        raise Errore("l'elenco non passa dalla sonda vera: codice %s, %s" % (rc, (err or out).strip()[-300:]))
+    esiti = [(r.get("verbo"), r.get("esito")) for r in righe(c["sonda_log"])]
+    if esiti.count(("nasci", "finta")) != 1 or esiti.count(("volta", "passata alla sonda vera")) != 1 or sum(1 for _v, e in esiti if e == "rifiutato") != 6:
+        raise Errore("sonda.jsonl non racconta le chiamate: %s" % esiti)
+
+
+PROVE_FINTE = (("casa", prova_casa), ("involucro", prova_involucro), ("sonda", prova_sonda))
+
+
+def senza_finestra() -> dict:
+    """Le quattro prove della casa finta, senza aprire la finestra: casa, involucro di Arturo, sonda finta, e
+    la HOME della persona uguale a prima."""
+    fatto: dict = {"prove": {}}
+    prima = impronta_vera()
+    try:
+        c = prepara("build", bundle_serve=False)
+        for nome, prova in PROVE_FINTE:
+            try:
+                prova(c)
+                fatto["prove"][nome] = "verde"
+            except Errore as e:
+                fatto["prove"][nome] = "rosso: %s" % e
+    except Errore as e:
+        fatto["errore"] = str(e)
+    finally:
+        rimasti = chiudi()
+    dopo = impronta_vera()
+    cambiati = sorted(k for k in prima if prima[k] != dopo.get(k))
+    sporca = [k for k, v in dopo.items() if v is True]
+    fatto["prove"]["home vera"] = "verde" if not cambiati and not sporca else "rosso: nella HOME vera è cambiato %s" % ", ".join(cambiati or sporca)
+    if rimasti["processi"] or rimasti["cartelle"]:
+        fatto["resti"] = rimasti
+        fatto.setdefault("errore", "la pulizia ha lasciato dei resti")
+    verdi = all(v == "verde" for v in fatto["prove"].values()) and len(fatto["prove"]) == len(PROVE_FINTE) + 1
+    fatto["esito"] = "verde" if verdi and "errore" not in fatto else "rosso"
+    return fatto
+
+
 def _segnale(numero, _quadro):
     raise KeyboardInterrupt("segnale %s" % numero)
 
@@ -510,8 +784,12 @@ def main(argv: list) -> int:
                 fuori = fumo(app)
                 print(json.dumps(fuori, ensure_ascii=False, indent=2))
                 return 0 if fuori["esito"] == "verde" else 1
+            elif verbo == "finta":
+                fuori = senza_finestra()
+                print(json.dumps(fuori, ensure_ascii=False, indent=2))
+                return 0 if fuori["esito"] == "verde" else 1
             else:
-                raise Errore("comando sconosciuto %r: prepara, lancia, passo, chiudi, fumo, resti" % verbo)
+                raise Errore("comando sconosciuto %r: prepara, lancia, passo, chiudi, fumo, finta, resti" % verbo)
         print(json.dumps(fuori, ensure_ascii=False, indent=2))
         return 0
     except Errore as e:
