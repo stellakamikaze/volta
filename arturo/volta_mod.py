@@ -121,8 +121,8 @@ TASTI_SPOSTATI = ("arturo.volta-nuova",)
 # ⌘N (Ctrl+Shift+N su Windows) apre il compito nuovo (#6186, 20/11/2026) e prende lo spazio nuovo di Herdr
 # (space.new), che resta nel menu File: in Volta gli spazi nascono dai progetti.
 PRENDE = {"arturo.casa": ("tab.new",), "arturo.volta-chiudi": ("tab.close",), "arturo.compito": ("space.new",)}
-# ⌘W e Ctrl+W chiudono la sessione davanti col congedo e la tolgono subito da elenco e giro (Federico,
-# 12/11/2026 sera): prendono il tab.close di Herdr. Il registro li segna per tasto e comando, perché su
+# ⌘W e Ctrl+W chiudono la sessione davanti col congedo e la tolgono subito da elenco e giro
+# (12/11/2026 sera): prendono il tab.close di Herdr. Il registro li segna per tasto e comando, perché su
 # Windows "global ctrl-w" era già segnato da quando Ctrl+W faceva tab.close (TASTI_NUOVI di prima).
 # Lo stesso per ⌘N e Ctrl+Shift+N (#6186): "global cmd-n" era già segnato come tasto di serie di Herdr, e col
 # solo tasto il compito nuovo non arrivava a chi ha già Volta (sonda del 20/11/2026 su due Mac).

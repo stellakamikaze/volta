@@ -207,7 +207,7 @@ export class Barra {
     return { cartelle: this.cartelle ?? [], stati: this.stati ?? {}, memoria: this.memoria ?? null };
   }
 
-  // Una colonna sola (12/11/2026, scelta di Federico): sotto i pulsanti, l'elenco di Volta per progetto a
+  // Una colonna sola (12/11/2026, scelta): sotto i pulsanti, l'elenco di Volta per progetto a
   // tutta altezza. La sezione dei progetti aperti ("Adesso") doppiava i gruppi e lasciava all'elenco
   // metà colonna: un progetto senza sessioni si apre da Apri un progetto. I progetti si leggono ancora
   // qui (carica), per i titoli in shared arturo.progetti e per lo stato vuoto.
@@ -217,7 +217,7 @@ export class Barra {
     const quanti = this.quanti ?? 0;
     const v = this.volta ? this.volta.render(cx) : null;
     const dove = nasceSu(t);
-    // "Sposta tutto su…" sotto "Nasce su" (Federico, 12/11/2026): le sessioni delle altre macchine su una sola.
+    // "Sposta tutto su…" sotto "Nasce su" (12/11/2026): le sessioni delle altre macchine su una sola.
     const tutto = dove && this.volta ? pastigliaTutto(t, this.volta.vis()?.sessioni ?? [], this.volta.inCoda()) : null;
     let vuoto = null;
     if (this.vista === null && !this.errore && !v) vuoto = div().id("progetti-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s + 2).text_size(TESTO.corpo).text_color(t.muted).child("Leggo i tuoi progetti…");

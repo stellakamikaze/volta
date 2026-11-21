@@ -29,7 +29,7 @@ export async function config() {
     arturo,
     radice,
     // Chi usa la finestra (#6217): l'autore delle note e il nome che Claude scrive in "Prossimo passo:".
-    // Di serie "federico", come prima che la chiave esistesse.
+    // Di serie "tu": il nome vero lo dà la chiave.
     chi: nomeChi(c.chi),
     // Cosa sa fare l'Arturo installato: { note, unisci, tasks }. Un gesto senza la sua capacità non si mostra.
     capacita: await capacitaDi(radice),
@@ -51,7 +51,7 @@ export async function config() {
       giorno: numero(c.congedo_giorno, 12, 0),
     },
     // La ripresa da sola delle sessioni ferme per limite o connessione (#5882): "accesa" di serie, "spenta"
-    // la toglie (Federico l'ha approvata il 17/11/2026).
+    // la toglie (approvata il 17/11/2026).
     ripresa: c.ripresa === "spenta" ? "spenta" : "accesa",
     // Il modello piccolo che propone il progetto di un compito nuovo (⌘N, volta_compito.py, #6186): "acceso"
     // di serie, "spento" lascia la sola proposta dalle parole del testo.
@@ -556,7 +556,7 @@ export async function nuova(prompt, soloQui = false) {
   return nasciSu(soloQui ? "qui" : dove(), prompt, null);
 }
 
-// Una conversazione nuova in un progetto (la tessera di ⌘T, Federico 12/11/2026): sempre una sessione nuova
+// Una conversazione nuova in un progetto (la tessera di ⌘T, 12/11/2026): sempre una sessione nuova
 // che parte da /inizio, sulla macchina di "Nasce su", in una scheda nuova dello spazio del progetto se c'è
 // (aggancia), altrimenti in uno spazio nuovo. apri() invece porta allo spazio che c'è già.
 export async function conversazione(nome) {
@@ -1610,7 +1610,7 @@ export async function portaNome(s) {
 }
 
 // Una sessione spostata dalla persona in un altro progetto riparte da /inizio di quel progetto, così
-// carica handoff, task e scheda (#5465, Federico 12/11/2026: "Volta lancia /inizio a ogni spostamento").
+// carica handoff, task e scheda (#5465, 12/11/2026: "Volta lancia /inizio a ogni spostamento").
 // Solo a sessione ferma (daIniziare). Con una scheda in questa finestra /inizio si scrive lì, a casella
 // vuota; in background senza scheda la sonda la ferma e la riprende col solo /inizio (inizia, come il
 // congedo); un'interattiva in un Terminale non si raggiunge, e lo dice chi chiama (come "terminale").

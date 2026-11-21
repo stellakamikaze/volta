@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""HZ01-HZ184: Herdr, la finestra di Arturo (8/11/2026, ramo di prova `herdr`).
+"""HZ01-HZ186: Herdr, la finestra di Arturo (8/11/2026, ramo di prova `herdr`).
 
 La fonte del banco sta nel repository di Volta (volta/test_herdr.py, dal 14/11/2026): volta/pubblica-mod.py
 lo copia nel repository di Arturo come tests/test_herdr_2026_11_08.py, insieme al mod. La copia non si
@@ -838,11 +838,16 @@ HZ182 installa-herdr.sh per chi ha Arturo come plugin (#6217, step 5): con ARTUR
      variabile, o con 0, la voce resta il bin di Arturo con `radice` e le due proposte.
 HZ183 il mod fuori dalle macchine di chi l'ha scritto (#6217, step 4 del piano dei tester): config() di dati.js
      trova Arturo da `radice` o dal bin di arturo.json, poi da ~/.claude/arturo/radice, poi dalla voce del plugin;
-     `chi` vale "federico" senza chiave o con una chiave storta; le capacità (note, unisci, tasks) vengono dai
+     `chi` vale "tu" senza chiave o con una chiave storta; le capacità (note, unisci, tasks) vengono dai
      file dell'Arturo installato; "Trova i miei progetti" segue la prima guida che esiste, anche accanto al mod.
 HZ184 installa-herdr.sh con l'app già installata da chi chiama (#6217, step 6): con ARTURO_HERDR_PROGRAMMA
      Herdr non si scarica, la versione e il controllo del mod li dà quell'eseguibile e non l'herdr-app del
      PATH, Arturo.app non si costruisce e l'app non si apre; un controllo rosso ferma l'installazione.
+HZ185 nessun nome di persona nel mod (#6212): nei file di shared/volta il nome di chi l'ha scritto non c'è; senza
+     chiave `chi` l'autore di una nota e il nome di "Prossimo passo:" valgono "tu"; una nota scritta prima, col
+     nome di allora nel filo, si legge intera e la finestra mostra "Tu" per ogni autore diverso da claude.
+HZ186 arturo note senza nome di persona (#6212): --chi accetta claude o un nome di persona e rifiuta un nome
+     storto, la firma è il nome scritto nel filo (una nota di prima tiene il suo), una nota senza filo va a "tu".
 """
 from __future__ import annotations
 
@@ -858,7 +863,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -6831,7 +6836,7 @@ def hz138(repo: Path, casa: Path) -> str | None:
     ap, rim, ris, ind, senza = d["bozza"]
     if ap != {"azione": "link", "url": "https://mail.google.com/mail/u/f@uf.it/#drafts?compose=m1", "esito": "Aperta in Gmail"} or rim["azione"] != "rimanda" or senza is not None:
         return f"Apri e Rimanda di una bozza: {[ap, rim, senza]}"
-    if ris["azione"] != "nuova" or not ris["prompt"].startswith("/posta riscrivi la bozza \"Re: Z\" (thread abc1") or "Indicazioni di Federico: più corta" not in ind["prompt"]:
+    if ris["azione"] != "nuova" or not ris["prompt"].startswith("/posta riscrivi la bozza \"Re: Z\" (thread abc1") or "Indicazioni della persona: più corta" not in ind["prompt"]:
         return f"Riscrivi di una bozza non fa nascere Claude con /posta e le indicazioni: {[ris, ind]}"
     if d["nulli"] != [None, None, None, None]:
         return f"un gesto parte su una carta che non è UF, senza testo o senza numero di task: {d['nulli']}"
@@ -7123,7 +7128,7 @@ def hz143(repo: Path, casa: Path) -> str | None:
     b1, b2, b3, b4, b5 = d["bozza"]
     if b1 != {"azione": "scarta", "scelta": "Scarta", "nota": "mai"} or b2 != {"azione": "giafatto", "esito": "Tolta dalla Coda"}:
         return f"Scarta e Già fatto su una bozza: {b1}, {b2}"
-    if "Indicazioni di Federico: più corta" not in b3.get("prompt", "") or "Indicazioni di Federico: tono più caldo" not in b4.get("prompt", "") or b5.get("azione") != "link":
+    if "Indicazioni della persona: più corta" not in b3.get("prompt", "") or "Indicazioni della persona: tono più caldo" not in b4.get("prompt", "") or b5.get("azione") != "link":
         return f"Riscrivi e Note su una bozza portano le indicazioni: {[b3, b4, b5]}"
     if d["nulli"] != [None, None, None]:
         return f"un gesto parte senza carta, senza nome o con una nota vuota: {d['nulli']}"
@@ -14634,7 +14639,7 @@ def hz183(repo: Path, casa: Path) -> str | None:
     lanciatore = ["sh", str(casa / "lancia-arturo")]  # l'argv del plugin: non finisce in bin/arturo
     try:
         d = gira({"arturo": lanciatore})
-        if d["radice"] != f"{home}/.claude" or d["chi"] != "federico":
+        if d["radice"] != f"{home}/.claude" or d["chi"] != "tu":
             return f"senza niente che lo dica, Arturo non sta in ~/.claude o chi non è quello di serie: {d}"
         if d["capacita"] != {"note": False, "unisci": False, "tasks": False}:
             return f"un Arturo senza note, unione e task dichiara capacità che non ha: {d['capacita']}"
@@ -14668,7 +14673,7 @@ def hz183(repo: Path, casa: Path) -> str | None:
         if d["capacita"] != {"note": False, "unisci": True, "tasks": True}:
             return f"unisci.py e la skill dei task della persona non danno le loro capacità: {d['capacita']}"
         for storto in ("Filippo Moia", "", 7, "a|b", "x" * 40):
-            if gira({"chi": storto})["chi"] != "federico":
+            if gira({"chi": storto})["chi"] != "tu":
                 return f"un chi storto ({storto!r}) non torna a quello di serie"
         # la guida dei progetti: la prima che esiste, e la prima dell'elenco se non ce n'è nessuna
         conf = {"arturo": lanciatore}
@@ -14727,22 +14732,22 @@ def hz180(repo: Path, casa: Path) -> str | None:
         if r.returncode != 0:
             return f"sessioni.js o nota.js non girano: {(r.stderr or r.stdout).strip()[-200:]}"
         d = json.loads(r.stdout.strip().splitlines()[-1])
-        if d["serie"] != [True, False, True, False]:
-            return f"di serie chiede() non cerca il nome di prima, o ne cerca un altro: {d['serie']}"
+        if d["serie"] != [False, False, True, False]:
+            return f"di serie chiede() cerca un nome di persona, o non cerca tu: {d['serie']}"
         if d["imposta"] != ["filippo", False, True, True]:
             return f"dopo impostaChi chiede() non cerca il nome configurato: {d['imposta']}"
-        if d["storto"] != ["federico", True, False, "federico"]:
+        if d["storto"] != ["tu", False, False, "tu"]:
             return f"un chi storto entra nell'espressione di chiede(), o non torna a quello di serie: {d['storto']}"
-        if d["nomi"] != ["filippo", "ada-2", "federico", "federico", "federico", "federico", "federico"]:
+        if d["nomi"] != ["filippo", "ada-2", "tu", "tu", "tu", "tu", "tu"]:
             return f"nomeChi: {d['nomi']}"
         con = "Progetto nuovo orto: crea la scheda e la voce dei task (procedura Nuovo progetto di /tasks), poi esegui: pianta"
         if d["prompt"] != [con, con, "Progetto nuovo orto: crea la cartella del progetto, poi esegui: pianta", "/inizio volta -- x"]:
             return f"promptCompito senza la skill dei task: {d['prompt']}"
-        if d["autori"] != ["federico", "filippo", "federico", "filippo", "ada"]:
+        if d["autori"] != ["tu", "filippo", "tu", "filippo", "ada"]:
             return f"l'autore di una nota non viene da chi, o una nota col suo filo lo perde: {d['autori']}"
         gira = dati_fuori(repo, casa)
         try:
-            for conf, chi in (({}, "federico"), ({"chi": "filippo"}, "filippo")):
+            for conf, chi in (({}, "tu"), ({"chi": "filippo"}, "filippo")):
                 argv = gira({"arturo": ["python3", "/x/bin/arturo"], **conf}, "nota")["argv"]
                 if argv != ["python3", "/x/bin/arturo", "note", "rispondi", "n1", "--chi", chi, "--json", "--", "ecco"]:
                     return f"gestoNota non passa --chi {chi} a arturo note: {argv}"
@@ -14979,7 +14984,99 @@ def hz184(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184}
+NOME_DI_PRIMA = "federico"  # il nome di serie fino al 20/11/2026: resta solo nelle note già scritte
+PROVA_SENZA_NOME = r"""
+import * as m from "./sessioni.mjs";
+import { nota, leggiNota, AUTORE_DI_SERIE } from "./nota.mjs";
+const base = { testo: "storto", x: 1, y: 2, larghezza: 10, altezza: 10, cartella: "/n/n1", quando: "t" };
+const prima = JSON.stringify({ testo: "di prima", punto: { x: 1, y: 1 }, finestra: { larghezza: 1, altezza: 1 },
+  filo: [{ chi: "NOME", testo: "di prima" }, { chi: "claude", testo: "fatto" }] });
+console.log(JSON.stringify({
+  serie: [m.CHI_DI_SERIE, AUTORE_DI_SERIE, m.nomeChi(undefined), nota(base).dati.filo[0].chi],
+  mossa: [m.chiede("Fatto.\nProssimo passo: NOME manda l'email."), m.chiede("Fatto.\nProssimo passo: tu mandi l'email.")],
+  prima: leggiNota(prima, "n1", "ada").filo.map((v) => v.chi),
+}));
+"""
+
+PROVA_FIRMA = r"""
+import contextlib, io, json, os, sys
+sys.path.insert(0, sys.argv[1])
+import note_finestra as nf
+prima = sys.argv[2]
+base = nf.cartella() / "2026-11-10_07-00-00"
+base.mkdir(parents=True)
+nota = {"testo": "storto", "punto": {"x": 1, "y": 1}, "finestra": {"larghezza": 10, "altezza": 10}, "quando": "q"}
+(base / "nota.json").write_text(json.dumps(nota), encoding="utf-8")
+out = {"firme": [nf.firma(x) for x in ("claude", prima, "tu", "ada-2", "Ada Bo", None)],
+       "senza_filo": nf.leggi_nota(json.dumps(nota), "n1")["filo"][0]["chi"], "esiti": [], "errori": []}
+for chi in ("claude", "ada", prima, "Ada Bo", "a|b"):
+    err = io.StringIO()
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+        try:
+            rc = nf.main(["rispondi", "2026-11-10_07-00-00", "--chi", chi, "--", "ecco"])
+        except SystemExit as e:
+            rc = e.code
+        except nf.ErroreNota as e:
+            rc = 1
+            err.write(str(e))
+    out["esiti"].append(0 if rc in (0, None) else 1)
+    out["errori"].append(err.getvalue().strip()[-80:])
+out["filo"] = [v["chi"] for v in json.loads((base / "nota.json").read_text(encoding="utf-8"))["filo"]]
+print(json.dumps(out))
+"""
+
+
+def hz185(repo: Path, casa: Path) -> str | None:
+    """Nessun nome di persona nel mod (#6212): di serie vale "tu", e le note di prima restano leggibili."""
+    volta = repo / "shared/volta"
+    con = sorted(f.relative_to(repo).as_posix() for f in volta.rglob("*")
+                 if f.is_file() and f.suffix in (".md", ".py", ".sh", ".js", ".ts", ".json")
+                 and NOME_DI_PRIMA in f.read_text(encoding="utf-8", errors="replace").lower())
+    if con:
+        return f"il nome di chi ha scritto il mod sta nei file di Volta: {', '.join(con[:6])}"
+    mod = volta / "mods/arturo"
+    for file in ("notaui.js", "noteui.js"):
+        if 'v.chi === "claude" ? "Claude" : "Tu"' not in (mod / file).read_text(encoding="utf-8"):
+            return f"{file} non mostra Tu per ogni autore diverso da claude: una nota di prima perde chi l'ha scritta"
+    node = shutil.which("node")
+    if not node:
+        return None
+    shutil.copyfile(mod / "sessioni.js", casa / "sessioni.mjs")
+    shutil.copyfile(mod / "nota.js", casa / "nota.mjs")
+    (casa / "prova.mjs").write_text(PROVA_SENZA_NOME.replace("NOME", NOME_DI_PRIMA), encoding="utf-8")
+    r = subprocess.run([node, str(casa / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=30)
+    if r.returncode != 0:
+        return f"sessioni.js o nota.js non girano: {(r.stderr or r.stdout).strip()[-200:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d["serie"] != ["tu", "tu", "tu", "tu"]:
+        return f"senza chiave chi il nome di serie non è tu: {d['serie']}"
+    if d["mossa"] != [False, True]:
+        return f"di serie chiede() cerca ancora il nome di prima, o non cerca tu: {d['mossa']}"
+    if d["prima"] != [NOME_DI_PRIMA, "claude"]:
+        return f"una nota scritta col nome di prima non si legge col suo filo: {d['prima']}"
+    return None
+
+
+def hz186(repo: Path, casa: Path) -> str | None:
+    """arturo note senza nome di persona (#6212): --chi, la firma e la nota senza filo."""
+    (casa / "prova.py").write_text(PROVA_FIRMA, encoding="utf-8")
+    r = subprocess.run([sys.executable, str(casa / "prova.py"), str(repo / "bin"), NOME_DI_PRIMA], capture_output=True,
+                       text=True, encoding="utf-8", timeout=30, env={**os.environ, "HOME": str(casa), "USERPROFILE": str(casa)})
+    if r.returncode != 0:
+        return f"note_finestra.py non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d["firme"] != ["Claude", NOME_DI_PRIMA.capitalize(), "Tu", "Ada-2", "Tu", "Tu"]:
+        return f"arturo note non firma col nome scritto nel filo, o firma un nome storto: {d['firme']}"
+    if d["senza_filo"] != "tu":
+        return f"una nota senza filo non va alla persona di serie: {d['senza_filo']}"
+    if d["esiti"] != [0, 0, 0, 1, 1]:
+        return f"arturo note rispondi non accetta claude e un nome di persona, o accetta un nome storto: {d['esiti']} {d['errori']}"
+    if d["filo"] != ["tu", "claude", "ada", NOME_DI_PRIMA]:
+        return f"le risposte non portano l'autore passato con --chi: {d['filo']}"
+    return None
+
+
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -15050,6 +15147,17 @@ VELENI = [
     ('HZ182', 'shared/volta/installa-herdr.sh', 'os.path.join(os.path.expanduser(r), "bin", "arturo") if r else ""', 'os.path.join(r, "bin", "arturo") if r else ""'),
     ('HZ182', 'shared/volta/installa-herdr.sh', 'if not os.path.isfile(b):', 'if False:'),
     ('HZ182', 'shared/volta/installa-herdr.sh', 'if not os.path.isfile(b):', 'if not r:'),
+    ('HZ185', 'shared/volta/mods/arturo/sessioni.js', 'export const CHI_DI_SERIE = "tu";', 'export const CHI_DI_SERIE = "federico";'),
+    ('HZ185', 'shared/volta/mods/arturo/nota.js', 'export const AUTORE_DI_SERIE = "tu";', 'export const AUTORE_DI_SERIE = "ada";'),
+    ('HZ185', 'shared/volta/mods/arturo/nota.js', 'const filo = Array.isArray(d.filo) && d.filo.length ? d.filo : [', 'const filo = false ? d.filo : ['),
+    ('HZ185', 'shared/volta/mods/arturo/notaui.js', 'v.chi === "claude" ? "Claude" : "Tu"', 'v.chi === "claude" ? "Claude" : v.chi'),
+    ('HZ185', 'shared/volta/mods/arturo/noteui.js', 'v.chi === "claude" ? "Claude" : "Tu"', 'v.chi === "claude" ? "Claude" : v.chi'),
+    ('HZ185', 'shared/volta/mods/arturo/volta.js', 'con /inizio. La persona resta nella Coda.', 'con /inizio. Federico resta nella Coda.'),
+    ('HZ186', 'bin/note_finestra.py', 'PERSONA_DI_SERIE = "tu"', 'PERSONA_DI_SERIE = "ada"'),
+    ('HZ186', 'bin/note_finestra.py', '        if chi != "claude" and not NOME_PERSONA.fullmatch(chi):', '        if chi not in ("claude", "tu"):'),
+    ('HZ186', 'bin/note_finestra.py', '        if chi != "claude" and not NOME_PERSONA.fullmatch(chi):', '        if False:'),
+    ('HZ186', 'bin/note_finestra.py', '    return chi.capitalize() if isinstance(chi, str) and NOME_PERSONA.fullmatch(chi) else', '    return "Tu" if isinstance(chi, str) and NOME_PERSONA.fullmatch(chi) else'),
+    ('HZ186', 'bin/note_finestra.py', '    if chi == "claude":\n        return "Claude"\n', ''),
     ('HZ183', 'shared/volta/mods/arturo/dati.js', '    ?? (await radicePlugin())\n', ''),
     ('HZ183', 'shared/volta/mods/arturo/dati.js', '    if (r) return casa(r);\n', ''),
     ('HZ183', 'shared/volta/mods/arturo/dati.js', '    ?? RADICE_BIN.exec(String(arturo[arturo.length - 1] ?? ""))?.[1]\n', ''),
