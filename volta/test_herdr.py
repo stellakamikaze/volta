@@ -1900,7 +1900,7 @@ def hz27(repo: Path, casa: Path) -> str | None:
     d = g["nuova"]
     if (d["versione"], d["id"], d["numero"], d["tipo"], d["stato"], d["todo"], d["filo"]) != (
             2, "2026-11-10_07-00-00", 4, "correggere", "aperta", None,
-            [{"chi": "federico", "quando": "2026-11-10T06:00:00Z", "testo": "Il bottone è storto"}]):
+            [{"chi": "tu", "quando": "2026-11-10T06:00:00Z", "testo": "Il bottone è storto"}]):
         return f"nota.json versione 2 sbagliata: {d}"
     if g["tipo"] != ["domanda", "correggere"]:
         return f"il tipo della nota non si tiene o non ricade sul predefinito: {g['tipo']}"
