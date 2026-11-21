@@ -14,6 +14,8 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
   python3 volta/prova-dal-vero.py tutto [--app build|installata]     i tre scenari: S1 un compito da ⌘N, S2 Cerca
                                                                      doppioni col mouse, S3 Unisci a… dal tasto
                                                                      destro; uno scatto per passo, esce 0 se verdi
+  python3 volta/prova-dal-vero.py avvelena [--app build|installata]  i veleni dal vero (anche --avvelena): ogni
+                                                                     scenario su un mod rotto apposta esce rosso
   python3 volta/prova-dal-vero.py finta                              le quattro prove della casa finta, senza finestra
   python3 volta/prova-dal-vero.py resti                              processi e cartelle di prova rimasti
 
@@ -949,10 +951,11 @@ def scenario_doppioni(b: Banco) -> None:
     b.c_e("unisci")
     b.non_c_e("doppioni")
     b.aspetta(lambda: len(b.arturo("progetti", "unisci")) > prima, "la chiamata dell'anteprima nel registro di Arturo")
-    b.c_e("un-vai", "un-r-0")
+    # Prima gli argomenti, poi lo schermo: un'anteprima senza --prova è un'unione vera, e va detta per nome.
     chiamate = b.arturo("progetti", "unisci")[prima:]
     if chiamate != [argv_prova(PERDENTE, VINCITORE)]:
         raise Errore("S2: dopo Al contrario l'anteprima doveva essere %s in %s, Arturo ha ricevuto %s" % (PERDENTE, VINCITORE, chiamate))
+    b.c_e("un-vai", "un-r-0")
     b.scatto("anteprima")
     b.tasto("escape")
     b.non_c_e("unisci")
@@ -1029,15 +1032,40 @@ def scenario_unisci(b: Banco) -> None:
 SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci))
 
 
-def tutto(app: str = "build") -> dict:
+# I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
+# la copia del mod nella casa di prova, mai il repository: lo scenario deve uscire rosso con quel motivo, e gli
+# scenari prima devono restare verdi. Il testo giusto sta una volta sola nel file (lo controlla anche PV06).
+VELENI = (
+    ("s1", "compito.js", "    run(comandoCompito(r, this.testo, apri));\n", "", "la nascita numero"),
+    ("s2", "doppioniui.js", "    run(comandoScartaDoppione(c.perdente, c.vincitore));\n", "", "lo scarto in doppioni-scartati.json"),
+    ("s2", "dati.js", '...(prova ? ["--prova"] : []), "--json"]', '"--json"]', "Arturo ha ricevuto"),
+    ("s3", "unisci.js", "    run(comandoUnisciVai(this.perdente, this.vincitore));\n", "", "la chiamata dell'unione vera"),
+)
+
+
+def avvelena_mod(c: dict, veleno: tuple) -> None:
+    """Rompe un file del mod nella casa di prova, prima che la finestra si apra."""
+    _sigla, nome, giusto, rotto, _atteso = veleno
+    file = Path(c["casa"]) / "mods" / "arturo" / nome
+    guardia(file)
+    testo = file.read_text(encoding="utf-8")
+    if testo.count(giusto) != 1:
+        raise Errore("veleno senza testo: %r c'è %s volte in %s" % (giusto[:60], testo.count(giusto), nome))
+    file.write_text(testo.replace(giusto, rotto), encoding="utf-8")
+
+
+def tutto(app: str = "build", fino: str | None = None, veleno: tuple | None = None) -> dict:
     """I tre scenari di fila in una finestra di prova, sulla casa finta: tasti e clic veri, effetti controllati
     fuori dalla finestra, uno scatto per passo. Uno scenario rosso non ferma gli altri, ma S3 vuole le nascite
-    di S1. Alla fine la HOME della persona è uguale a prima e non resta niente della prova."""
-    esiti = ESITI / time.strftime("%Y-%m-%d_%H%M%S")
+    di S1. Alla fine la HOME della persona è uguale a prima e non resta niente della prova. Con `fino` si ferma
+    dopo quello scenario; con `veleno` la finestra parte da un mod rotto apposta."""
+    esiti = ESITI / (time.strftime("%Y-%m-%d_%H%M%S") + ("-veleno-%s-%s" % (veleno[0], veleno[1]) if veleno else ""))
     fatto: dict = {"esiti": str(esiti), "app": app, "scenari": {}, "scatti": 0}
     prima = impronta_vera()
     try:
         c = prepara(app)
+        if veleno:
+            avvelena_mod(c, veleno)
         esiti.mkdir(parents=True, exist_ok=True)
         lancia()
         b = Banco(c, esiti)
@@ -1049,6 +1077,8 @@ def tutto(app: str = "build") -> dict:
                 fatto["scenari"][nome] = "verde"
             except Errore as e:
                 fatto["scenari"][nome] = "rosso: %s" % e
+            if sigla == fino:
+                break
         fatto["scatti"] = len(b.scatti)
         rifiuti = [r for r in righe(c["sonda_log"]) if r.get("esito") == "rifiutato"]
         if rifiuti:
@@ -1075,6 +1105,32 @@ def tutto(app: str = "build") -> dict:
     fatto["esito"] = "verde" if verdi and "errore" not in fatto else "rosso"
     if esiti.is_dir():
         scrivi_json(esiti / "esito.json", fatto)
+    return fatto
+
+
+def avvelena(app: str = "build") -> dict:
+    """Ogni veleno in una finestra di prova sua: lo scenario avvelenato deve uscire rosso col motivo atteso, gli
+    scenari prima verdi, e la prova non deve lasciare resti né toccare la HOME vera."""
+    nomi = {sigla: nome for nome, sigla, _f in SCENARI}
+    fatto: dict = {"app": app, "veleni": []}
+    for veleno in VELENI:
+        sigla, file, _giusto, rotto, atteso = veleno
+        giro = tutto(app, fino=sigla, veleno=veleno)
+        esito = str(giro["scenari"].get(nomi[sigla], "non è partito"))
+        prima = [n for n, s, _f in SCENARI if s != sigla and n in giro["scenari"] and giro["scenari"][n] != "verde"]
+        if "errore" in giro:
+            voce = "guasto: %s" % giro["errore"]
+        elif prima:
+            voce = "guasto: rosso anche %s (%s)" % (prima[0], giro["scenari"][prima[0]])
+        elif esito == "verde":
+            voce = "NON ATTACCA"
+        elif atteso not in esito:
+            voce = "rosso per un altro motivo: %s" % esito
+        else:
+            voce = "rosso giusto"
+        fatto["veleni"].append({"scenario": sigla, "file": file, "rotto": rotto[:60] or "(riga tolta)", "esito": voce,
+                                "messaggio": esito[:200], "esiti": giro["esiti"]})
+    fatto["esito"] = "verde" if all(v["esito"] == "rosso giusto" for v in fatto["veleni"]) and len(fatto["veleni"]) == len(VELENI) else "rosso"
     return fatto
 
 
@@ -1122,12 +1178,16 @@ def main(argv: list) -> int:
                 fuori = tutto(app)
                 print(json.dumps(fuori, ensure_ascii=False, indent=2))
                 return 0 if fuori["esito"] == "verde" else 1
+            elif verbo in ("avvelena", "--avvelena"):
+                fuori = avvelena(app)
+                print(json.dumps(fuori, ensure_ascii=False, indent=2))
+                return 0 if fuori["esito"] == "verde" else 1
             elif verbo == "finta":
                 fuori = senza_finestra()
                 print(json.dumps(fuori, ensure_ascii=False, indent=2))
                 return 0 if fuori["esito"] == "verde" else 1
             else:
-                raise Errore("comando sconosciuto %r: prepara, lancia, passo, chiudi, fumo, tutto, finta, resti" % verbo)
+                raise Errore("comando sconosciuto %r: prepara, lancia, passo, chiudi, fumo, tutto, avvelena, finta, resti" % verbo)
         print(json.dumps(fuori, ensure_ascii=False, indent=2))
         return 0
     except Errore as e:
