@@ -46,7 +46,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   di Arturo con `ORIGINE`, ci copia il banco e lo lancia con python3.13; esce 0 solo col riassunto del banco
   tutto verde, #6041), poi push qui e commit e push della copia là. Poi
   `python3 volta/dirama.py` porta il mod su tutte le macchine.
-- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ192, il banco del mod; dal 14/11/2026 la fonte sta qui e
+- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ193, il banco del mod; dal 14/11/2026 la fonte sta qui e
   `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
   che chiedono file di Arturo), `python3 volta/test-volta-beta.py` (VB, l'installazione dei tester), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
@@ -114,8 +114,18 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (`compito` di `dati.js`): un progetto noto parte da `/inizio <slug> -- <compito>` sulla macchina del
   progetto, gli altri sulla macchina di "Nasce su". Il tasto prende lo spazio nuovo di Herdr (`space.new`,
   `PRENDE` di `volta_mod.py` e di `installa-herdr.sh`), che resta nel menu File. Per le prove senza tastiera:
-  `herdr-app do arturo.compitoscritto-<testo esadecimale>` apre il dialogo col testo già scritto. Il campo è
-  su una riga sola: l'`Input` dei mod non va a capo. Banchi HZ175 e HZ176.
+  `herdr-app do arturo.compitoscritto-<testo esadecimale>` apre il dialogo col testo già scritto. Banchi HZ175
+  e HZ176.
+  Più compiti di fila (21/11/2026, #6198): le sessioni nascono una alla volta, e un compito mandato durante una
+  nascita aspetta il suo turno (`compitiInFila` di `dati.js`, al più 8). Chi aspetta riceve l'avviso "Compito
+  in attesa", e quando nasce "Compito partito". La fila sta nella memoria della barra: se Volta si chiude, i
+  compiti non ancora nati si perdono. Il clic su una scheda nuova durante una nascita riceve ancora "Sta già
+  nascendo un'altra sessione". Banco HZ193.
+  Il campo è su una riga sola. Il kit di Herdr ha un campo su più righe (`Textarea` e `TextareaState` di
+  `gpui-base`, lo usa `defaults/frame/feedback`), ma dentro quel campo Invio va a capo e ↑, ↓ e Tab restano
+  al testo: il dialogo perderebbe "Invio parte" e la scelta del progetto con le frecce. L'opzione che fa
+  partire con Invio (`submit_on_enter` di `InputBaseState`) non è esposta ai mod. Passare al campo su più
+  righe chiede tasti nuovi per il progetto e una prova con la tastiera: è una decisione da prendere (#6198).
 - Unisci a… (20/11/2026, #6187): il tasto destro su una tessera di ⌘T e sull'intestazione di un progetto nella
   colonna ha la voce "Unisci a…" (`menusessione.js`), che apre il dialogo di `unisci.js`: scegli il progetto che
   resta, poi l'anteprima di `arturo progetti unisci PERDENTE VINCITORE --prova --json` (`unione` di `dati.js`,
