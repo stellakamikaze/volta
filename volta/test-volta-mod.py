@@ -141,6 +141,9 @@ VM62 il mod arriva solo da un tag volta-mod-<N> firmato (#6244, 21/11/2026): un 
      tag leggero, una chiave fuori elenco, un tag firmato ripubblicato con un altro nome, il tag più alto tolto,
      lo stesso N con un altro oggetto e un allowed_signers che manca danno "compromesso" e il mod resta; il
      primo rifiuto resta in `dal`; il tag buono chiude il rifiuto; senza tag è un errore che nomina dirama.py
+VM63 su Windows ogni figlio di volta_mod.py parte con CREATE_NO_WINDOW e senza DETACHED_PROCESS, anche chi
+     chiede DETACHED, e il generatore delle immagini nasce senza finestra (22/11/2026: l'attività oraria con
+     pythonw apriva una finestra di Terminal per ogni git); altrove subprocess.Popen resta quello di Python
 """
 from __future__ import annotations
 
@@ -155,7 +158,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -2833,7 +2836,47 @@ def vm62(b: Banco):
     return None
 
 
-PROVE = {"VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+FIGLIO_VM63 = r"""
+import importlib.util, json, os, subprocess, sys
+spec = importlib.util.spec_from_file_location("vm", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+if os.name != "nt":
+    print(json.dumps({"popen": subprocess.Popen.__name__})); raise SystemExit
+visti = []
+vero = subprocess._winapi.CreateProcess
+def spia(*a):
+    visti.append(a[5])
+    return vero(*a)
+subprocess._winapi.CreateProcess = spia
+subprocess.run([sys.executable, "-c", "pass"], capture_output=True)
+subprocess.Popen([sys.executable, "-c", "pass"], creationflags=subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP).wait()
+print(json.dumps({"popen": subprocess.Popen.__name__, "flag": visti}))
+"""
+
+
+def vm63(b: Banco):
+    r = subprocess.run([sys.executable, "-c", FIGLIO_VM63, str(b.script)], capture_output=True, text=True, timeout=60)
+    try:
+        d = json.loads(r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return "il figlio non risponde: rc %d, %s" % (r.returncode, (r.stdout + r.stderr)[-240:])
+    if os.name != "nt":
+        return "" if d["popen"] == "Popen" else "fuori da Windows subprocess.Popen è cambiato: %s" % d["popen"]
+    nascosto, staccato, gruppo = 0x08000000, 0x00000008, 0x00000200
+    flag = d.get("flag") or []
+    if len(flag) != 2:
+        return "attesi due figli, visti %d: %s" % (len(flag), flag)
+    if not all(f & nascosto for f in flag):
+        return "un figlio parte senza CREATE_NO_WINDOW: %s" % [hex(f) for f in flag]
+    if any(f & staccato for f in flag):
+        return "un figlio parte con DETACHED_PROCESS, che annulla CREATE_NO_WINDOW: %s" % [hex(f) for f in flag]
+    if not flag[1] & gruppo:
+        return "CREATE_NEW_PROCESS_GROUP chiesto dal chiamante è sparito: %s" % hex(flag[1])
+    if 'staccato = ({"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)' not in b.script.read_text(encoding="utf-8"):
+        return "il generatore delle immagini non nasce con CREATE_NO_WINDOW"
+    return ""
+
+
+PROVE = {"VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -3040,6 +3083,10 @@ VELENI = [
     ("VM59", '        tmp.chmod(0o755)', '        pass'),
     ("VM59", 'exec "$(dirname "$0")/herdr-app" "$@"', 'exit 0'),
     ("VM59", '        comando_volta()\n        installato', '        installato'),
+    ("VM63", "    subprocess.Popen = _SenzaFinestra\n", "\n"),
+    ("VM63", '            kw["creationflags"] = flag | subprocess.CREATE_NO_WINDOW', '            kw["creationflags"] = flag'),
+    ("VM63", '(kw.get("creationflags") or 0) & ~subprocess.DETACHED_PROCESS', '(kw.get("creationflags") or 0)'),
+    ("VM63", 'staccato = ({"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)', 'staccato = ({"creationflags": getattr(subprocess, "DETACHED_PROCESS", 0)'),
 ]
 
 # I veleni sui file JS del mod (21/11/2026): (caso, file, testo da rompere, testo rotto). Il caso legge il mod

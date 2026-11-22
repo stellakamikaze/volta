@@ -104,6 +104,19 @@ import sys
 import time
 from pathlib import Path
 
+# Su Windows un programma da console (git, ssh, schtasks, taskkill) lanciato da un processo senza console apre
+# una finestra sua. L'attività oraria gira con pythonw: un solo controllo apriva nove finestre di Terminal in
+# otto secondi, una per git (Balthasar, 22/11/2026). Ogni figlio di questo script parte con CREATE_NO_WINDOW.
+# DETACHED_PROCESS annulla CREATE_NO_WINDOW e lascia i figli del figlio senza console: si toglie sempre.
+if os.name == "nt":
+    class _SenzaFinestra(subprocess.Popen):
+        def __init__(self, *args, **kw):
+            flag = (kw.get("creationflags") or 0) & ~subprocess.DETACHED_PROCESS
+            kw["creationflags"] = flag | subprocess.CREATE_NO_WINDOW
+            super().__init__(*args, **kw)
+
+    subprocess.Popen = _SenzaFinestra
+
 RAMO = "volta"
 CARTELLA = "arturo"            # la cartella del repository che fa da fonte
 TENUTA_LOCALE = 6              # ore in cui un mod installato a mano non viene sostituito
@@ -760,7 +773,7 @@ def passo_genera() -> dict:
         d = {"esito": "errore", "motivo": "immagini_genera non è un elenco di parole: %s" % str(argv)[:80]}
     else:
         argv = [os.path.expanduser(x) for x in argv]
-        staccato = ({"creationflags": getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
+        staccato = ({"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)}
                     if os.name == "nt" else {"start_new_session": True})
         try:
             cache().mkdir(parents=True, exist_ok=True)
