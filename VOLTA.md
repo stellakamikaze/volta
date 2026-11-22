@@ -209,13 +209,13 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   /fine e Menu; su un task UF Apri, Nota, Già fatto, Scarta; su un permesso Approva, Nega, Apri. Chiudi con
   /fine vuole il secondo clic entro 2 s ("Clicca ancora per chiudere", `toccoDoppio`). La riga di sessione
   scelta ha gli stessi comandi come pulsanti (`PULSANTI_SESSIONE` di `coda.js`). `righeOrchestra` porta i
-  `verbi` della sessione (menu e Ferma). Banco HZ214.
+  `verbi` della sessione (menu e Ferma). Banco HZ216.
 - Lo strumento note su ogni schermata (22/11/2026): il velo (⌘⇧N) riconosce il Direttore e ogni dialogo o menu
   dalla radice della sua vista (`SCHERMATE` di `nota.js`) e scrive "Elemento · Schermata"; blocco
   `direttore` o `dialogo`, e la nota non legge il terminale. Prima sceglie la vista disegnata in cima al punto,
   poi l'elemento più piccolo lì dentro: sopra un dialogo vinceva la riga del Direttore sotto, più piccola. Fra
   i prefissi di `PREFISSI` vince il più lungo. Senza `window.elements()` lo stack `lavoro` su `coda` dà il
-  blocco `direttore`. HZ215 legge ogni id del mod (`.id(...)` e il primo argomento dei pulsanti) e boccia un
+  blocco `direttore`. HZ217 legge ogni id del mod (`.id(...)` e il primo argomento dei pulsanti) e boccia un
   id senza nome: una schermata nuova deve dare un nome ai suoi id. Provato dal vero: ⌘⇧N si apre anche sopra
   Nuovo compito.
 - Il compito nuovo (20/11/2026, #6186): ⌘N (Ctrl+Shift+N su Windows, comando `arturo.compito`) apre il dialogo

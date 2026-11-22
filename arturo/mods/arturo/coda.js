@@ -44,7 +44,7 @@ const PROVA_H = 300;
 // Il rientro di tutto ciò che sta sotto il titolo: pallino più il suo spazio.
 const RIENTRO = PALLINO + SPAZIO.m + 2;
 // I pulsanti della riga di sessione scelta, dopo Apri: per comando rapido (rapidiRiga) l'id, il testo e il tasto.
-// Gli id restano scritti per intero: lo strumento note li nomina (NOMI_ELEMENTO di nota.js, HZ215).
+// Gli id restano scritti per intero: lo strumento note li nomina (NOMI_ELEMENTO di nota.js, HZ217).
 const PULSANTI_SESSIONE = {
   scrivi: ["coda-scrivi", "Scrivi", "N"], stop: ["coda-stop", "Ferma", null],
   chiudi: ["coda-chiudi", "Chiudi con /fine", null], menu: ["coda-menu", "Menu", "M"],
