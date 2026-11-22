@@ -36,11 +36,14 @@ PB11 le release non si cancellano e non si rifanno: un cambio al solo mod va su 
      build nuova fa una release nuova e lascia la vecchia intera.
 PB12 guardie: --prova non scrive; pacchetto rovinato, canale vuoto, mod bocciato da herdr-app check e gh
      che non risponde fermano prima del push; --commit pubblica quel commit.
-PB13 il tag del mod (#6244): main dei tester riceve lo stesso volta-mod-<N> della fonte, firmato e verificabile
+PB15 il tag del mod (#6244): main dei tester riceve lo stesso volta-mod-<N> della fonte, firmato e verificabile
      con le firme del commit, e un secondo giro non lo rifà; una cartella arturo/ senza tag firmato nella fonte,
      un tag leggero nella fonte, la chiave che manca, un numero più nuovo o lo stesso numero con un altro mod
      dai tester fermano senza scrivere niente; dopo volta-sync.sh (stessa cartella, commit nuovo) vale il tag
      di prima.
+PB16 lo script che gira e quello del commit (#6358, 22/11/2026): uno script più vecchio del commit che pubblica
+     si ferma senza scrivere niente, anche con --prova e con --commit; uguale al commit pubblica; fuori dalla
+     cronologia del file gira e lo dice; un commit senza volta/pubblica-beta.py ferma.
 """
 from __future__ import annotations
 
@@ -274,7 +277,8 @@ class Banco:
     """Una fonte di Volta finta (con file privati che non devono uscire), il suo origin, un canale con una
     build, il repository dei tester vuoto e i programmi finti."""
 
-    def __init__(self, tmp: Path):
+    def __init__(self, tmp: Path, script: str | None = None):
+        """`script`: il testo di volta/pubblica-beta.py nella fonte; di serie è quello dello script che gira."""
         self.t = tmp
         self.src, self.origine, self.beta, self.canale = tmp / "src", tmp / "origine.git", tmp / "beta.git", tmp / "canale"
         self.stato = tmp / "gh"
@@ -309,6 +313,7 @@ class Banco:
             self.scrivi("volta/beta/" + nome, "#!/bin/sh\necho %s uno\n" % nome, True)
         self.scrivi("volta/beta/GUIDA.md", "# Guida\n")
         self.scrivi("volta/beta/README.md", "Leggi [la guida](GUIDA.md).\n")
+        self.scrivi(PB.SCRIPT, PB.MIO.decode("utf-8") if script is None else script)
         # file della fonte che i tester non devono vedere
         self.scrivi("VOLTA.md", "note interne\n")
         self.scrivi("volta/test-interno.py", "print('banco')\n")
@@ -707,8 +712,54 @@ def pb15() -> str:
     return ""
 
 
+def pb16() -> str:
+    with tempfile.TemporaryDirectory() as tmp:
+        b = Banco(Path(tmp))
+        # il commit da pubblicare porta uno script più nuovo di quello che gira: fermo, niente scritto
+        # due versioni dopo: la versione che gira non sta nell'ultimo cambio del file, ma nella cronologia
+        b.scrivi(PB.SCRIPT, PB.MIO.decode("utf-8") + "# più nuovo\n")
+        primo_nuovo = b.salva("script nuovo")
+        b.scrivi(PB.SCRIPT, PB.MIO.decode("utf-8") + "# più nuovo\n# ancora più nuovo\n")
+        commit = b.salva("script ancora più nuovo")
+        rc, riga = b.corri()
+        if rc != 1 or "più vecchio" not in riga or commit[:7] not in riga or b.intatto():
+            return "script vecchio, commit nuovo: uscita %d, %r, %s" % (rc, riga, b.intatto())
+        rc, riga = b.corri("--prova")
+        if rc != 1 or "più vecchio" not in riga:
+            return "script vecchio con --prova: uscita %d, %r" % (rc, riga)
+        # dopo volta-sync.sh: commit nuovo, stesso contenuto dello script che gira, dopo quello più nuovo
+        b.scrivi(PB.SCRIPT, PB.MIO.decode("utf-8"))
+        b.salva("script di prima")
+        rc, riga = b.corri()
+        if rc != 0 or not riga.startswith("VOLTA BETA OK"):
+            return "script uguale a quello del commit: uscita %d, %r" % (rc, riga)
+        # --commit su un commit di prima, quello più nuovo: fermo anche lì
+        rc, riga = b.corri("--commit", primo_nuovo)
+        if rc != 1 or "più vecchio" not in riga:
+            return "--commit col commit più nuovo: uscita %d, %r" % (rc, riga)
+    with tempfile.TemporaryDirectory() as tmp:
+        # uno script che non sta nella cronologia del file (copia in prova, più nuova): gira
+        b = Banco(Path(tmp), script="# un'altra versione dello script\n")
+        rc, riga = b.corri()
+        if rc != 0 or not riga.startswith("VOLTA BETA OK"):
+            return "script fuori dalla cronologia: uscita %d, %r" % (rc, riga)
+    with tempfile.TemporaryDirectory() as tmp:
+        b = Banco(Path(tmp))
+        g(b.src, "rm", "-q", PB.SCRIPT)
+        b.salva("senza lo script")
+        rc, riga = b.corri()
+        if rc != 1 or "manca %s" % PB.SCRIPT not in riga or b.intatto():
+            return "commit senza lo script: uscita %d, %r, %s" % (rc, riga, b.intatto())
+    return ""
+
+
 # (caso, testo giusto di pubblica-beta.py, testo rotto): il caso deve uscire rosso sulla copia rotta.
 VELENI = [
+    ("PB16", "    if mio in storia:\n", "    if False:\n"),
+    ("PB16", "    if mio in storia:\n", "    if mio != attuale.strip():\n"),
+    ("PB16", '"--no-renames", "--full-history", commit,', '"--no-renames", "--full-history", "-1", commit,'),
+    ("PB16", "    script_aggiornato(repo, commit, tmp)\n", ""),
+    ("PB16", "    if rc != 0:\n        raise Fermo(\"nel commit %s manca %s", "    if False:\n        raise Fermo(\"nel commit %s manca %s"),
     ("PB15", '    tag_mod_fonte = tag_della_fonte(repo, commit, estratto)\n', '    tag_mod_fonte = "volta-mod-1"\n'),
     ("PB15", '        if albero(repo, tag) == cercato:\n', '        if True:\n'),
     ("PB15", '    if rc != 0 or corri(["git", "cat-file", "-t", "refs/tags/" + tag], cwd)[1].strip() != "tag":\n', '    if False:\n'),
@@ -770,7 +821,7 @@ def avvelena() -> int:
 
 CASI = {"PB01": pb01, "PB02": pb02, "PB03": pb03, "PB04": pb04, "PB05": pb05, "PB06": pb06, "PB07": pb07,
         "PB08": pb08, "PB09": pb09, "PB10": pb10, "PB11": pb11, "PB12": pb12, "PB13": pb13, "PB14": pb14,
-        "PB15": pb15}
+        "PB15": pb15, "PB16": pb16}
 
 
 def main() -> int:

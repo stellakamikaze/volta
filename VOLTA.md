@@ -688,6 +688,12 @@ giorno alle 6:30: un'ora dopo `volta-sync.sh`. Registro: `~/Library/Logs/volta-b
 - **La release `v<versione>`** porta la build del canale (`~/volta-canale`): il pacchetto, `latest.json` con
   versione e `sha256` e senza indirizzo, `changelog.md` se non è vuoto, `installa.sh`. Punta al commit di
   `main` appena pubblicato.
+- **Lo script deve essere quello del commit (#6358).** Se `volta/pubblica-beta.py` che gira è una versione
+  più vecchia di quella del commit da pubblicare, lo script si ferma prima di ogni altro passo: va portato il
+  clone a quel commit (`git merge --ff-only origin/volta`), poi si rilancia. Il 22/11/2026 alle 6:30 il clone
+  era a 5584231, rimasto alla corsa delle 5:30, e ha pubblicato 5425a8a senza il tag `volta-mod-1`: lo script
+  vecchio non sapeva dei tag, e l'installazione dei tester si fermava. Il confronto è sul contenuto, così
+  regge al ribasamento di `volta-sync.sh`; una copia fuori dalla cronologia del file gira e lo dice.
 - **Si ferma senza scrivere niente** se: il canale non ha una build leggibile o il pacchetto non passa
   `pacco_buono`; `herdr-app check` boccia il mod; su `main` c'è un commit che non è suo (autore
   "Volta pubblicazione" e oggetto "Pubblicazione da volta <commit>"); il controllo dei nomi privati
@@ -703,6 +709,6 @@ giorno alle 6:30: un'ora dopo `volta-sync.sh`. Registro: `~/Library/Logs/volta-b
 - **Un nome privato in `arturo/` ferma ogni pubblicazione**, finché non si toglie alla fonte. Il 21/11/2026 la
   sonda dal vero ha trovato un nome di macchina in un commento di `sessioni.js`, già tolto su `volta`.
 
-Banco: PB08-PB12 in `volta/test-volta-pubblica.py` (repository git finti, `gh`, `herdr-app` e controllo dei
-nomi finti; 20 veleni con `--avvelena`) e VS13 in `volta/test-volta-sync.sh` (i tre LaunchAgent, con
+Banco: PB08-PB12, PB15 e PB16 in `volta/test-volta-pubblica.py` (repository git finti, `gh`, `herdr-app` e
+controllo dei nomi finti; 32 veleni con `--avvelena`) e VS13 in `volta/test-volta-sync.sh` (i tre LaunchAgent, con
 `launchctl` finto).

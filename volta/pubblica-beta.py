@@ -20,6 +20,8 @@ volta-sync.sh. Porta due cose nel repository dei tester (VOLTA.md, "Distribuzion
    vuoto, installa.sh. Il comando di una riga dei tester scarica installa.sh dall'ultima release.
 
 Si ferma, senza scrivere niente nel repository dei tester, se:
+- lo script che gira è una versione più vecchia di volta/pubblica-beta.py del commit (#6358): il clone va
+  portato a quel commit, poi si rilancia;
 - il canale non ha una build leggibile, o il pacchetto non passa pacco_buono (sha256, Volta.app dentro);
 - `herdr-app check` boccia il mod;
 - su main c'è un commit che non ha scritto questo script (autore e oggetto diversi dai suoi);
@@ -62,6 +64,9 @@ def chiave() -> Path:
 
 
 FIRMATARI = "arturo/firme/volta.allowed_signers"
+# Lo script com'era quando Python l'ha letto (#6358): il confronto col commit vale per il codice che gira.
+SCRIPT = "volta/pubblica-beta.py"
+MIO = Path(__file__).read_bytes()
 TAG_MOD = re.compile(r"^volta-mod-([1-9][0-9]*)$")
 OGGETTO = re.compile(r"^Pubblicazione da volta [0-9a-f]{40}$")
 VERSIONE = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]*")
@@ -96,6 +101,31 @@ def leggi(f: Path) -> dict:
     except (OSError, ValueError):
         return {}
     return d if isinstance(d, dict) else {}
+
+
+def script_aggiornato(repo: Path, commit: str, tmp: Path) -> None:
+    """Fermo se lo script che gira è una versione più vecchia di volta/pubblica-beta.py del commit (#6358).
+    Il 22/11/2026 alle 6:30 il clone era a 5584231 e ha pubblicato 5425a8a senza il tag volta-mod-1: lo script
+    vecchio non sapeva dei tag, e l'installazione dei tester si fermava. Il confronto è sul contenuto (blob),
+    così regge al ribasamento di volta-sync.sh. Uno script che non sta nella cronologia del file (una copia
+    più nuova, in prova) gira e lo dice."""
+    rc, attuale = corri(["git", "rev-parse", "-q", "--verify", "%s:%s" % (commit, SCRIPT)], repo)
+    if rc != 0:
+        raise Fermo("nel commit %s manca %s: non so se questo script è quello giusto" % (commit[:7], SCRIPT))
+    copia = tmp / "script-che-gira.py"
+    copia.write_bytes(MIO)
+    mio = git(repo, "hash-object", "--no-filters", str(copia))
+    if mio == attuale.strip():
+        return
+    storia = set()
+    for riga in git(repo, "log", "--format=", "--raw", "--no-abbrev", "--no-renames", "--full-history", commit, "--", SCRIPT).splitlines():
+        parti = riga.split()
+        if len(parti) >= 4 and riga.startswith(":"):
+            storia.update(parti[2:4])
+    if mio in storia:
+        raise Fermo("questo script è più vecchio di %s del commit %s: porta %s a quel commit "
+                    "(git merge --ff-only origin/volta) e rilancia" % (SCRIPT, commit[:7], repo))
+    print("%s diverso da quello del commit %s e assente dalla sua cronologia: gira questa copia" % (SCRIPT, commit[:7]))
 
 
 def estrai(repo: Path, commit: str, tmp: Path) -> Path:
@@ -293,6 +323,7 @@ def pubblica(argv: list, tmp: Path) -> str:
         git(repo, "fetch", "-q", "origin")
         riferimento = "origin/volta"
     commit = git(repo, "rev-parse", "--verify", riferimento + "^{commit}")
+    script_aggiornato(repo, commit, tmp)
     estratto = estrai(repo, commit, tmp)
     vm = carica_mod(estratto)
     build = build_del_canale(canale, vm)
