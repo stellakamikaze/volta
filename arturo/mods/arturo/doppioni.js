@@ -130,7 +130,7 @@ export function doppioni(lista, scartate = {}, quante = DOPPIONI_MAX) {
 }
 
 // Quanto un pezzo del calcolo gira prima di cedere il turno. Herdr ferma il codice di un mod che gira troppo a
-// lungo senza cedere: con i 172 progetti veri di Balthasar (14.600 coppie) il calcolo si fermava dopo circa
+// lungo senza cedere: con i 172 progetti veri della macchina Windows (14.600 coppie) il calcolo si fermava dopo circa
 // mezzo secondo, senza errore, e il dialogo restava su "Cerco i doppioni…" (22/11/2026).
 export const DOPPIONI_PEZZO_MS = 50;
 // Le stesse coppie di doppioni(), ma ogni DOPPIONI_PEZZO_MS aspetta `cedi()` (cx.sleep del dialogo).

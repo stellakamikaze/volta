@@ -332,7 +332,7 @@ export const testoTodo = (t) => `Lavoriamo sul todo #${t.id}: ${t.titolo}`;
 // permessi approvati da Arturo oggi, chiusi di serie. Le chiuse e le addormentate restano fuori. Le righe di
 // sessione hanno `vista: "sessione"`, quelle dei permessi `vista: "giudizio"`; una carta non ha `vista`.
 // "Non rispondono" (22/11/2026, step 2 del piano dell'Orchestratore): le sessioni di una macchina che non
-// risponde, con l'ultima fase letta. Prima stavano nella loro fase: Balthasar, spenta dal 13/11, aveva
+// risponde, con l'ultima fase letta. Prima stavano nella loro fase: la macchina Windows, spenta dal 13/11, aveva
 // sessioni in "Lavorano" da 9 giorni. Il gruppo è chiuso di serie e non entra nel conto della testata.
 export const GRUPPI_ORCHESTRA = [
   ["aspettano", "Ti aspettano"],
@@ -451,7 +451,7 @@ export function statoGiudice(macchine) {
 }
 // Lo stato delle macchine in testa all'Orchestratore (step 4 del piano, 22/11/2026): per macchina il nome, se
 // risponde (e da quando non risponde, da `giu` = giuDa) e chi decide i permessi lì. Questa macchina prima.
-// Torna [{ host, nome, accesa, testo }]: `testo` è la riga breve, "Mac mini · decide Arturo",
+// Torna [{ host, nome, accesa, testo }]: `testo` è la riga breve, "Casa · decide Arturo",
 // "MacBook · non risponde da 2 ore".
 export function statoMacchine(macchine, giu = {}, nome = (h) => h, adesso = Date.now()) {
   return [...(macchine ?? [])].filter((m) => m?.host).sort((a, b) => Number(Boolean(b.questa)) - Number(Boolean(a.questa))).map((m) => {
