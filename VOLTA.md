@@ -383,8 +383,9 @@ permesso di macOS, nessun input sulla Volta della persona.
    tasto e uno scatto, chiude e pulisce. Esce 0 se regge.
 3. **Gli scenari.** `python3 volta/prova-dal-vero.py tutto` esegue S1 (un compito da ⌘N), S2 (Cerca doppioni
    col mouse), S3 (Unisci a… dal tasto destro), S4 (Unisci dalla riga di Cerca doppioni), S5 (Unisci su un
-   progetto che la barra non ha ancora letto, #6290 e #6314) e S6 (un errore riparabile fa nascere la sessione
-   che ripara, #6314). Ogni passo lascia uno scatto. Esce 0 se i sei sono verdi. `PROVA_ARTURO=<cartella>`
+   progetto che la barra non ha ancora letto, #6290 e #6314), S6 (un errore riparabile fa nascere la sessione
+   che ripara, #6314) e S7 (il Direttore con un permesso che aspetta: comando, Approva, Nega, Apri, pannello Da
+   fare nascosto e ripristinato, #6357). Ogni passo lascia uno scatto. Esce 0 se i sette sono verdi. `PROVA_ARTURO=<cartella>`
    copia nella casa finta un altro Arturo, per provare un ramo di Arturo prima di pubblicarlo.
 4. **I veleni dal vero.** `python3 volta/prova-dal-vero.py avvelena` (anche `--avvelena`) rilancia ogni
    scenario su una copia rotta del mod. Ogni veleno deve dare "rosso giusto"; "NON ATTACCA" vuol dire che lo

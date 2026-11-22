@@ -11,11 +11,12 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      prova click --id X, do app.quit, shot f.png
   python3 volta/prova-dal-vero.py chiudi                             chiude finestra e core, toglie la corsa
   python3 volta/prova-dal-vero.py fumo [--app build|installata]      tutto il giro una volta, esce 0 se regge
-  python3 volta/prova-dal-vero.py tutto [--app build|installata]     i sei scenari: S1 un compito da ⌘N, S2 Cerca
+  python3 volta/prova-dal-vero.py tutto [--app build|installata]     i sette scenari: S1 un compito da ⌘N, S2 Cerca
                                                                      doppioni col mouse, S3 Unisci a… dal tasto
                                                                      destro, S4 Unisci dalla riga, S5 un progetto che la
                                                                      barra non conosce ancora, S6 un errore riparabile fa
-                                                                     nascere la sessione che ripara; uno scatto per passo,
+                                                                     nascere la sessione che ripara, S7 il Direttore con un
+                                                                     permesso che aspetta; uno scatto per passo,
                                                                      esce 0 se verdi. PROVA_ARTURO=<cartella> copia un
                                                                      altro Arturo (un ramo non ancora pubblicato)
   python3 volta/prova-dal-vero.py avvelena [--app build|installata]  i veleni dal vero (anche --avvelena): ogni
@@ -1193,9 +1194,53 @@ def scenario_ripara(b: Banco) -> None:
     b.non_c_e("doppioni")
 
 
+# Il permesso di S7: una sessione finta ferma su un permesso che il giudice lascia alla persona. La sonda finta
+# la aggiunge all'elenco col campo `sessione` della sua riga in nascite.jsonl (con_le_finte di sonda-finta.py).
+PERMESSO_ID = "pvperm7"
+PERMESSO_CMD = "rm -rf /tmp/prova-direttore/vecchi && ls /tmp/prova-direttore"
+
+
+def semina_permesso(c: dict) -> None:
+    ora = time.time()
+    riga = {"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora - 600)), "id": PERMESSO_ID,
+            "sessionId": "77777777-7777-4777-8777-777777777777", "macchina": "qui", "progetto": VINCITORE,
+            "prompt": "Pulire la cartella dei backup vecchi",
+            "sessione": {"stato": "aspetta", "aspetta": "Bash", "chi": "claude", "tipo": "background",
+                         "carta": {"versione": 1, "quando": ora - 300, "fonte": "permesso", "tipo": "permesso", "esito": "Permesso",
+                                   "domanda": "Bash: " + PERMESSO_CMD, "motivo": "cancellazione ricorsiva (F1)", "opzioni": [],
+                                   "raccomandazione": "", "prove": [], "link": [], "menu": False}}}
+    with open(c["nascite"], "a", encoding="utf-8") as f:
+        f.write(json.dumps(riga, ensure_ascii=False) + "\n")
+
+
+def scenario_direttore(b: Banco) -> None:
+    """S7, il Direttore (#6357, step 5 del piano del 22/11/2026): un permesso lasciato alla persona sta fra chi ti
+    aspetta; il Direttore nasconde il pannello Da fare; scelta, la carta mostra il comando intero e i pulsanti
+    Approva, Nega e Apri, senza Nota, Già fatto e Scarta; Esc torna al terminale e il pannello torna. Nessun tasto
+    approva: la sessione è finta e la sonda finta rifiuta ogni gesto."""
+    semina_permesso(b.c)
+    riga = "coda-rt-qui:%s" % PERMESSO_ID
+    b.sgombra()
+    b.c_e("todo-titolo")
+    rc, out = comando(b.c, ["do", "arturo.coda"])
+    if rc != 0:
+        raise Errore("S7: il comando arturo.coda non apre il Direttore: %s" % out[-200:])
+    b.c_e("coda", riga, tetto=60)
+    b.non_c_e("todo-titolo")
+    b.clic(riga)
+    b.c_e("coda-comando", "coda-a-o1", "coda-a-o2", "coda-a-apri")
+    if any(b.visibile(i) for i in ("coda-a-nota", "coda-a-fatto", "coda-a-scarta")):
+        raise Errore("S7: la carta di un permesso ha ancora Nota, Già fatto o Scarta")
+    b.scatto("permesso")
+    b.tasto("escape")
+    b.non_c_e("coda")
+    b.c_e("todo-titolo")
+    b.scatto("terminale")
+
+
 SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
            ("S4 Unisci dalla riga", "s4", scenario_riga), ("S5 Unisci su un progetto non ancora letto", "s5", scenario_rifiuto),
-           ("S6 Unisci che si ripara", "s6", scenario_ripara))
+           ("S6 Unisci che si ripara", "s6", scenario_ripara), ("S7 il Direttore", "s7", scenario_direttore))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -1211,6 +1256,10 @@ VELENI = (
     ("s5", "dati.js", '  if (no && /^Non conosco il progetto /.test(no) && rileggi) {', '  if (false) {', "dp-uniti"),
     ("s6", "doppioni.js", '  if (vista?.stato === "rifiuto" && vista.tipo === "riparabile") return { vai: true, testo: "" };\n', "", "la nascita della sessione che ripara"),
     ("s6", "dati.js", '  } else if (via === "ripara") {', '  } else if (false) {', "la nascita della sessione che ripara"),
+    ("s7", "coda.js", '    if (d.fai) run(d.fai, { id: "pannello" });\n', "", "sparire: todo-titolo"),
+    ("s7", "sessioni.js", '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [] };',
+     '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [{ gesto: NOTE, testo: "Nota", tasto: "N" }] };',
+     "ha ancora Nota"),
 )
 
 

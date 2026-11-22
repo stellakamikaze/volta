@@ -499,7 +499,8 @@ export class Coda {
     };
     // il nome per C: il testo dell'opzione, o il gesto
     const nome = (v) => (v.gesto === "opzione" ? String(oo[v.i]) : v.gesto === "rac" ? String(c.raccomandazione ?? "").trim() : v.gesto === "apri" ? null : v.gesto);
-    const id = (v) => `coda-a-${v.gesto === "opzione" ? `o${v.i + 1}` : String(v.gesto).toLowerCase().replace(/[^a-z]+/g, "")}`;
+    // l'id del pulsante, per la prova dal vero: o1-o6 le opzioni, apri, rac, nota, fatto, scarta
+    const id = (v) => `coda-a-${v.gesto === "opzione" ? `o${v.i + 1}` : v.gesto === "apri" || v.gesto === "rac" ? v.gesto : ({ N: "nota", F: "fatto", X: "scarta" })[v.tasto] ?? "altro"}`;
     const ripartenza = c.checklist > 0 && shared("arturo.checklist.mandate")?.[c.sessionId] !== c.ripQuando;
     return h_flex().pl(RIENTRO).gap(SPAZIO.m).pt(SPAZIO.s).flex_wrap().items_center()
       .child(this.forte(t, id(a.forte), a.forte.testo, a.forte.tasto, fai(a.forte), nome(a.forte)))
