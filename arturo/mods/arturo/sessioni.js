@@ -153,10 +153,12 @@ export function chiede(coda) {
 // arturo.capacita): note, unisci, tasks. Una voce che manca vale sì: prima della prima lettura i gesti restano.
 export const sa = (capacita, cosa) => capacita?.[cosa] !== false;
 // Le voci del menu di un progetto senza quelle che l'Arturo installato non sa fare ("Unisci a…", "Elimina
-// progetto…"). Miscellanea non si elimina: raccoglie i progetti eliminati (`chiave`, lo slug del progetto).
+// progetto…"). Miscellanea non si elimina e non entra in un altro progetto: raccoglie i progetti eliminati, e Arturo
+// rifiuta tutte e due le cose (`chiave`, lo slug del progetto).
 export const vociCon = (voci, capacita, chiave = "") => (voci ?? []).filter((v) =>
   (v?.verbo !== "unisci" || sa(capacita, "unisci"))
-  && (v?.verbo !== "elimina" || (sa(capacita, "elimina") && slug(chiave) !== MISCELLANEA)));
+  && !(slug(chiave) === MISCELLANEA && (v?.verbo === "unisci" || v?.verbo === "elimina"))
+  && (v?.verbo !== "elimina" || sa(capacita, "elimina")));
 
 // Un lavoro lasciato in corso: Claude aspetta l'esito di qualcosa che gira da solo (un comando in
 // background, un altro agente) e riprenderà da sé. Una sessione così non va chiusa, anche se tace.

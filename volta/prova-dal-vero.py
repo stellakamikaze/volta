@@ -87,7 +87,9 @@ NON_COPIARE = ("herdr-app.sock", "__pycache__", "*.prima*", "view.json", "shared
 # alla sua copia, e i due progetti doppioni (il modello è Lab.prepara di tests/test_unisci_2026_11_20.py, nel
 # repository di Arturo).
 FINTI = ("arturo-finto.py", "sonda-finta.py")
-ARTURO_COPIA = ("bin", "hooks")
+# scripts/ dal 22/11/2026: la memoria (bin/memoria.py) legge scripts/melchior_recall.py, e Elimina progetto e
+# Nuovo progetto scrivono le schede con lei. Senza, la prova cadeva su un modulo che un'installazione vera ha.
+ARTURO_COPIA = ("bin", "hooks", "scripts")
 PERDENTE, VINCITORE = "fenice-vecchia", "fenice"
 REPO_FINTO = "prova/fenice"
 COPPIA = "|".join(sorted((PERDENTE, VINCITORE)))   # chiaveCoppia di doppioni.js
