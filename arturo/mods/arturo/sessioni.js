@@ -97,7 +97,9 @@ export function nomeAutomatico(s) {
 // ("claudecode-ca": cartella più due lettere, nomeAutomatico) non dicono niente: al loro posto la prima
 // riga dell'ultima risposta.
 export function titolo(s) {
-  const scritto = String(s.titolo ?? "").replace(/\s+/g, " ").trim();
+  // 22/11/2026: titoli già scritti come ": fare y" (compito() lasciava i due punti dopo il #): via la
+  // punteggiatura in testa, come fa ora titolo-sessione.py.
+  const scritto = String(s.titolo ?? "").replace(/\s+/g, " ").trim().replace(/^[\s,;:.·|—–-]+/, "");
   if (scritto) return scritto;
   const nome = String(s.nome ?? "").trim();
   if (!nomeAutomatico(s)) return nome;
