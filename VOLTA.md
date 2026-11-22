@@ -159,7 +159,23 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   si ferma con "Interrupted · What should Claude do instead?" (aspetta un comando). Uguale su una sessione in
   background agganciata con `claude attach`: i tasti passano dall'aggancio. Il numero del No si legge dallo
   schermo, mai a memoria. Prima di un permesso, in una cartella nuova, Claude chiede la fiducia nella cartella
-  ("Yes, I trust this folder", con le frecce e Invio).
+  ("Yes, I trust this folder", con le frecce e Invio). Un `hc send --force` con un dialogo aperto lo approva:
+  l'Invio del testo sceglie l'opzione sotto il cursore. Dopo un No hc segna la scheda "blocked".
+- Agire dall'Orchestratore (22/11/2026, step 4 del piano, #5501). La carta di un permesso lasciato a te ha
+  Approva (1) e Nega (2), senza raccomandata: Invio da solo non fa niente, e il capo non ne aggiunge una.
+  `canaleRisposta` dà il canale "permesso"; `rispondiPermesso` di `dati.js` cerca la scheda della sessione
+  (se manca, `volta.js` la apre col clic di sempre, anche su un'altra macchina), legge lo schermo fino a 15 s,
+  legge il dialogo con `dialogoPermesso` di `sessioni.js` e controlla con `permessoCombacia` che chieda la
+  stessa cosa della carta: lo stesso comando Bash (senza spazi, o il suo inizio se la carta è accorciata con
+  "…"), lo stesso file. Poi preme il numero di Yes o di No letto dallo schermo e rilegge: il dialogo deve
+  essere sparito. Ogni dubbio non preme niente: la sessione si apre e la carta torna. Una nota su un permesso
+  apre la sessione. Sulla riga di una sessione "Scrivi · N" manda un testo alla sessione (stessi canali della
+  Coda; `scriviA` rifiuta una sessione che lavora in background senza scheda qui, perché `rispondi` la
+  fermerebbe, e una macchina che non risponde) e "Menu · M" apre il menu del tasto destro. In testa lo stato
+  delle macchine (`statoMacchine`, in shared `arturo.orchestra.macchine`): questa prima, chi non risponde e da
+  quando, chi decide i permessi. Banchi HZ209-HZ211; HZ209 legge due catture vere del dialogo. Provato dal
+  vivo il 22/11 su una sessione di prova: Approva ha premuto 1 e il comando è partito, Nega ha premuto 4 e la
+  sessione si è fermata, una carta con un altro comando non ha premuto niente.
 - Il compito nuovo (20/11/2026, #6186): ⌘N (Ctrl+Shift+N su Windows, comando `arturo.compito`) apre il dialogo
   di `compito.js`; lo apre anche "+ Compito" nella testata dell'Orchestratore. Scrivi il compito e Volta propone
   il progetto mentre scrivi (`scelteCompito` di `sessioni.js`): prima i progetti che il testo nomina (slug,

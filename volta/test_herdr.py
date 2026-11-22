@@ -926,7 +926,18 @@ HZ207 le carte (22/11/2026): solo delle sessioni visibili; la vista non si svuot
      sessione di una doppia fusa resta fra chi ti aspetta.
 
 HZ208 titolo() di sessioni.js toglie la punteggiatura in testa a un titolo già scritto: ": Sistemare il
-      giudice" diventa "Sistemare il giudice", "Step 3: fare" resta com'è (22/11/2026, #6357 step 3)."""
+      giudice" diventa "Sistemare il giudice", "Step 3: fare" resta com'è (22/11/2026, #6357 step 3).
+HZ209 il dialogo dei permessi (step 4 del piano dell'Orchestratore, #5501, con node): dialogoPermesso legge le due
+      catture vere del 22/11 (Bash col No al 4, file nuovo col No al 3 e un'opzione su due righe), un dialogo
+      vecchio più su nella storia non conta; permessoCombacia vuole lo stesso comando o lo stesso file, e un
+      dialogo Bash non risponde a una carta di file; la carta di un permesso ha Approva e Nega senza
+      raccomandata, nemmeno dal capo; canaleRisposta dà "permesso".
+HZ210 rispondiPermesso di dati.js (con Herdr finto): preme il numero di Yes o di No letto dallo schermo, senza
+      Invio; con un altro comando nel dialogo, senza dialogo o col dialogo ancora lì dopo il tasto non preme o lo
+      dice; volta.js apre la scheda se manca e, se il tasto non parte, riapre la sessione e rimette la carta.
+HZ211 la riga di una sessione (step 4 del piano): N scrive alla sessione e M apre il suo menu; scriviA non scrive
+      a una sessione che lavora in background né a una macchina che non risponde; in testa lo stato delle
+      macchine (statoMacchine): questa prima, chi non risponde e da quando, chi decide i permessi."""
 from __future__ import annotations
 
 import argparse
@@ -941,7 +952,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -2401,7 +2412,11 @@ export const hc = async (a) => {
   const l = a[0] === "get" ? letture[a[1]] : null;
   if (l) return { code: 0, stdout: JSON.stringify(l.length > 1 ? l.shift() : l[0]), stderr: "" };
   // HZ_HC_READ: { <terminale>: schermo } per hc read
-  if (a[0] === "read" && schermi[a[1]] !== undefined) return { code: 0, stdout: schermi[a[1]], stderr: "" };
+  // una lista: uno schermo per chiamata, l'ultimo resta (HZ210)
+  if (a[0] === "read" && schermi[a[1]] !== undefined) {
+    const v = schermi[a[1]];
+    return { code: 0, stdout: Array.isArray(v) ? (v.length > 1 ? v.shift() : v[0]) : v, stderr: "" };
+  }
   return { code: process.env.HZ_HC_ROTTO === a[0] ? 1 : 0, stdout: "", stderr: "" };
 };
 const finti = JSON.parse(process.env.HZ_HERDR || "{}");
@@ -16584,8 +16599,252 @@ def hz208(repo: Path, casa: Path) -> str | None:
     return None if visti == attesi else f"titolo() coi due punti in testa: {visti}, atteso {attesi}"
 
 
+# Il dialogo dei permessi di Claude Code com'è sullo schermo di una scheda (`hc read`): due catture vere del
+# 22/11/2026 (Claude Code 2.1.330, sessione prova-permesso4), con le righe piene e tratteggiate accorciate.
+SCHERMO_BASH = """⏺ Bash(ln -s ./uno.txt ./tre.txt)
+  ⎿  Waiting…
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207, "HZ208": hz208}
+────────────────────────────────────────
+ Bash command
+ Tip: auto mode handles these prompts for you — choose "switch to auto mode" below
+ Crea il link simbolico tre.txt verso uno.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ ln -s ./uno.txt ./tre.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ This command requires approval
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don’t ask again for: ln *
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ Esc to cancel · Tab to amend
+──────────────────────────────────────── volta startup commands ─
+"""
+SCHERMO_FILE = """⏺ Bash(ln -s ./uno.txt ./tre.txt)
+  ⎿  Interrupted · What should Claude do instead?
+
+❯ Con lo strumento Write crea il file /tmp/prova-permesso4-fuori/quattro.txt con dentro la parola ciao. Nient altro.
+
+⏺ Write(/tmp/prova-permesso4-fuori/quattro.txt)
+
+────────────────────────────────────────
+ Create file
+ ../../../tmp/prova-permesso4-fuori/quattro.txt
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+  1 ciao
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to create quattro.txt?
+ ❯ 1. Yes
+   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session; Yes, and always allow access to /tmp/prova-permesso4-fuori,
+      /private/tmp/prova-permesso4-fuori for this session (shift+tab)
+   3. No
+
+ Esc to cancel · Tab to amend
+──────────────────────────────────────── volta startup commands ─
+"""
+SCHERMO_CASELLA = """⏺ Bash(ln -s ./uno.txt ./tre.txt)
+  ⎿  Interrupted · What should Claude do instead?
+
+────────────────────────────────────────
+❯
+────────────────────────────────────────
+  Opus5.5 │ prova ░░░░░░░░░░ 7%
+  ⏸ manual mode on
+"""
+
+PROVA_DIALOGO = r"""
+import { readFileSync } from "node:fs";
+const m = await import(process.argv[1]);
+const sc = JSON.parse(readFileSync(process.argv[2], "utf-8"));
+const db = m.dialogoPermesso(sc.bash), df = m.dialogoPermesso(sc.file);
+const carta = (d) => ({ tipo: "permesso", domanda: d });
+const c = m.carte([{ host: "qui", id: "p1", sessionId: "P1", stato: "aspetta",
+  carta: { tipo: "permesso", fonte: "permesso", quando: 100, domanda: "Bash: ln -s a b", opzioni: [], raccomandazione: "Approva" } }])[0];
+const capo = m.conCapo([c], { giudizi: { "s:P1": { quando: 100000, raccomandazione: "Approva", riassunto: "r" } } })[0];
+console.log(JSON.stringify({
+  bash: db && [db.tipo, db.corpo, db.domanda, db.si, db.no, db.opzioni.length],
+  file: df && [df.tipo, df.testa, df.domanda, df.si, df.no, df.opzioni.length, df.opzioni[1].testo.endsWith("(shift+tab)")],
+  vecchio: m.dialogoPermesso(sc.bash + "\n⏺ Fatto.\n\n" + sc.casella), casella: m.dialogoPermesso(sc.casella), vuoto: m.dialogoPermesso(""),
+  combacia: [m.permessoCombacia(carta("Bash: ln -s ./uno.txt ./tre.txt"), db), m.permessoCombacia(carta("Bash: ln -s ./uno…"), db),
+    m.permessoCombacia(carta("Bash: ln -s ./uno.txt ./quattro.txt"), db), m.permessoCombacia(carta("Bash: ln -s ./uno.txt"), db),
+    m.permessoCombacia(carta("Write: /tmp/prova-permesso4-fuori/quattro.txt"), df), m.permessoCombacia(carta("Write: /tmp/x/cinque.txt"), df),
+    m.permessoCombacia(carta("Write: /tmp/x/tre.txt"), db), m.permessoCombacia(carta("Bash: ln -s ./uno.txt ./tre.txt"), df),
+    m.permessoCombacia({ tipo: "scelta", domanda: "Bash: ln -s ./uno.txt ./tre.txt" }, db), m.permessoCombacia(carta("Bash: ln -s ./uno.txt ./tre.txt"), null),
+    m.permessoCombacia(carta("Grep: ./tre.txt"), db),
+    m.permessoCombacia(carta("Write: /tmp/x/tre.txt"), { tipo: "Fetch", testa: ["https://e.com/tre.txt"], corpo: [], domanda: "Do you want to allow Claude to fetch this content?" })],
+  carta: [c.opzioni, c.raccomandazione], capo: [capo.opzioni, capo.raccomandazione ?? "", capo.capoRac ?? false],
+  canali: [m.canaleRisposta({ id: "p1" }, c, 1), m.canaleRisposta({ id: "p1", stato: "aspetta" }, { tipo: "scelta", blocco: true }, 1)],
+  gesti: [m.gestoPermesso("Approva"), m.gestoPermesso(" Nega "), m.gestoPermesso("Approva · Nota: x"), m.gestoPermesso("")],
+  tasti: [m.tastoCoda("1", c), m.tastoCoda("2", c), m.tastoCoda("enter", c)],
+}));
+"""
+
+
+def hz209(repo: Path, casa: Path) -> str | None:
+    """Il dialogo dei permessi letto dallo schermo e confrontato con la carta (#5501, 22/11/2026)."""
+    node = shutil.which("node")
+    if not node:
+        return None
+    copia = casa / "sessioni-permesso.mjs"
+    shutil.copyfile(repo / "shared/volta/mods/arturo/sessioni.js", copia)
+    sc = casa / "schermi.json"
+    sc.write_text(json.dumps({"bash": SCHERMO_BASH, "file": SCHERMO_FILE, "casella": SCHERMO_CASELLA}), encoding="utf-8")
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_DIALOGO, "--", copia.as_uri(), str(sc)],
+                       capture_output=True, text=True, encoding="utf-8", timeout=30)
+    if r.returncode != 0:
+        return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d["bash"] != ["Bash command", ["ln -s ./uno.txt ./tre.txt"], "Do you want to proceed?", 1, 4, 4]:
+        return f"dialogoPermesso non legge il dialogo Bash vero: {d['bash']}"
+    if d["file"] != ["Create file", ["../../../tmp/prova-permesso4-fuori/quattro.txt"], "Do you want to create quattro.txt?", 1, 3, 3, True]:
+        return f"dialogoPermesso non legge il dialogo del file vero (No al 3, opzione su due righe): {d['file']}"
+    if d["vecchio"] is not None or d["casella"] is not None or d["vuoto"] is not None:
+        return f"un dialogo vecchio più su nella storia, o la casella vuota, valgono come dialogo aperto: {d['vecchio']} {d['casella']}"
+    if d["combacia"] != [True, True, False, False, True, False, False, False, False, False, False, False]:
+        return f"permessoCombacia sbaglia (stesso comando, accorciato, altro, prefisso, file, altro file, file su Bash, Bash su file, non permesso, senza dialogo, Grep su Bash, file su un dialogo web): {d['combacia']}"
+    if d["carta"] != [["Approva", "Nega"], ""] or d["capo"] != [["Approva", "Nega"], "", False]:
+        return f"la carta di un permesso non ha Approva e Nega, o ha una raccomandata (Invio approverebbe): {d['carta']} {d['capo']}"
+    if d["canali"] != ["permesso", "dialogo"]:
+        return f"canaleRisposta non dà il canale permesso: {d['canali']}"
+    if d["gesti"] != ["si", "no", None, None]:
+        return f"gestoPermesso sbaglia: {d['gesti']}"
+    t = d["tasti"]
+    if (t[0] or {}).get("testo") != "Approva" or (t[1] or {}).get("testo") != "Nega" or t[2] is not None:
+        return f"1 e 2 non approvano e negano, o Invio fa qualcosa su un permesso: {t}"
+    return None
+
+
+PROVA_PREMI = r"""
+import { rispondiPermesso, impostaDormi } from "./dati.mjs";
+import { inviati } from "./herdr.mjs";
+impostaDormi(async () => {});
+const attach = ["claude", "attach", "aaaa1111"];
+const s = { id: "aaaa1111", sessionId: "aaaa1111-bbbb", host: "qui", tipo: "background", attach };
+const r = await rispondiPermesso(s, { tipo: "permesso", domanda: process.env.HZ_DOMANDA }, process.env.HZ_SCELTA);
+console.log(JSON.stringify({ r, tasti: inviati.filter((a) => a[0] === "keys" || a[0] === "send") }));
+"""
+
+
+def hz210(repo: Path, casa: Path) -> str | None:
+    """rispondiPermesso preme il tasto giusto solo sul dialogo giusto (#5501, 22/11/2026)."""
+    mod_ = repo / "shared/volta/mods/arturo"
+    volta = (mod_ / "volta.js").read_text(encoding="utf-8")
+    for pezzo, perche in (('    if (canale === "permesso") return this.rispondiPermesso(s, c, testo, apri, cx, p);', "rispondiCoda non passa i permessi a rispondiPermesso"),
+                          ("    if (!schedeRisposta(s)) this.premi(s, cx);", "senza scheda il permesso non apre la sessione"),
+                          ("      try { r = await rispondiPermesso(s, c, g); }", "volta.js non chiama rispondiPermesso di dati.js"),
+                          ('      apri(r?.errore ?? "il dialogo non ha risposto");', "un tasto che non parte non riapre la sessione"),
+                          ('      registraRisposta(rigaRisposta(c, testo, "permesso", r?.ok ? "ok" : "errore", r?.errore));', "la risposta a un permesso non va nel registro")):
+        if pezzo not in volta:
+            return f"volta.js: {perche}"
+    node = shutil.which("node")
+    if not node:
+        return None
+    dati = (mod_ / "dati.js").read_text(encoding="utf-8")
+    mod = casa / "mod"
+    mod.mkdir()
+    mod_dati(repo, mod, dati)
+    (mod / "prova.mjs").write_text(PROVA_PREMI, encoding="utf-8")
+    app = casa / "app"
+    app.mkdir()
+    herdr = json.dumps({"terminals": [{"address": "t1", "argv": ["claude", "attach", "aaaa1111"]}], "panes": [{"terminal": "t1", "tab": "tb1"}]})
+    giusto = "Bash: ln -s ./uno.txt ./tre.txt"
+
+    def premi(schermi, domanda=giusto, scelta="si", con_scheda=True):
+        env = dict(os.environ, HZ_APP=str(app), HZ_CASA=str(casa), HZ_DOMANDA=domanda, HZ_SCELTA=scelta,
+                   HZ_HERDR=herdr if con_scheda else "{}", HZ_HC_READ=json.dumps({"t1": schermi}))
+        r = subprocess.run([node, str(mod / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=60, env=env, cwd=str(mod))
+        if r.returncode != 0:
+            raise RuntimeError((r.stderr or r.stdout).strip()[-200:])
+        return json.loads(r.stdout.strip().splitlines()[-1])
+
+    try:
+        si = premi([SCHERMO_BASH, SCHERMO_CASELLA])
+        no = premi([SCHERMO_BASH, SCHERMO_CASELLA], scelta="no")
+        file_no = premi([SCHERMO_FILE, SCHERMO_CASELLA], domanda="Write: /tmp/prova-permesso4-fuori/quattro.txt", scelta="no")
+        altro = premi([SCHERMO_BASH], domanda="Bash: rm -rf ./tre.txt")
+        senza = premi([SCHERMO_CASELLA])
+        resta = premi([SCHERMO_BASH])
+        manca = premi([SCHERMO_BASH], con_scheda=False)
+    except (RuntimeError, ValueError, OSError) as e:
+        return f"rispondiPermesso non gira con Herdr finto: {e}"
+    if si["r"] != {"ok": True, "tasto": 1} or si["tasti"] != [["keys", "t1", "1"]]:
+        return f"Approva non preme 1 nella scheda, da solo e senza Invio: {si}"
+    if no["r"] != {"ok": True, "tasto": 4} or no["tasti"] != [["keys", "t1", "4"]]:
+        return f"Nega non preme il numero del No letto dallo schermo (4 su un Bash): {no}"
+    if file_no["tasti"] != [["keys", "t1", "3"]]:
+        return f"Nega su un file non preme il 3 del suo dialogo: {file_no}"
+    for nome, x, dice in (("un altro comando", altro, "altra cosa"), ("senza dialogo", senza, "non vedo il dialogo"), ("senza scheda", manca, "non si è aperta")):
+        if x["tasti"] or dice not in str(x["r"].get("errore", "")):
+            return f"{nome}: rispondiPermesso preme lo stesso o non dice perché: {x}"
+    if "ancora lì" not in str(resta["r"].get("errore", "")):
+        return f"col dialogo ancora lì dopo il tasto rispondiPermesso dice che è fatto: {resta}"
+    return None
+
+
+PROVA_RIGA = r"""
+const m = await import(process.argv[1]);
+const r = { vista: "sessione", chiave: "s:qui:1", sessione: "qui:1" };
+const ora = new Date(2026, 10, 22, 10, 0, 0).getTime();
+const nomi = { qui: "Mac mini", macbook: "MacBook", balthasar: "Balthasar" };
+console.log(JSON.stringify({
+  tasti: ["n", "m", "enter", "x"].map((k) => m.tastoOrchestra(k, r)?.azione ?? null),
+  giudizio: [m.tastoOrchestra("n", { vista: "giudizio" })?.azione ?? null, m.tastoOrchestra("m", { vista: "giudizio" })?.azione ?? null],
+  scrivi: [m.scriviA(r, { stato: "ferma", chi: "claude", coda: "Fatto." }), m.scriviA(r, { stato: "lavora", tipo: "background" }, 0),
+    m.scriviA(r, { stato: "lavora", tipo: "background" }, 1), m.scriviA({ ...r, vecchia: true }, { stato: "ferma", macchina: "MacBook" }),
+    m.scriviA({ vista: "giudizio" }, { stato: "ferma" })],
+  macchine: m.statoMacchine([{ host: "macbook", macchina: "macbook", irraggiungibile: "timeout" }, { host: "qui", questa: true, giudice: "acceso" },
+    { host: "balthasar", giudice: "spento" }, { host: "nuova" }], { macbook: ora - 2 * 3600e3 }, (h) => nomi[h], ora),
+  appena: m.statoMacchine([{ host: "macbook", irraggiungibile: "x" }], { macbook: ora - 10e3 }, (h) => nomi[h], ora)[0].testo,
+  vuote: [m.statoMacchine(null).length, m.statoMacchine([{ macchina: "senza host" }]).length],
+}));
+"""
+
+
+def hz211(repo: Path, casa: Path) -> str | None:
+    """Scrivi e Menu sulla riga di una sessione, lo stato delle macchine in testa (step 4 del piano, 22/11/2026)."""
+    mod_ = repo / "shared/volta/mods/arturo"
+    coda = (mod_ / "coda.js").read_text(encoding="utf-8")
+    volta = (mod_ / "volta.js").read_text(encoding="utf-8")
+    for pezzo, perche in (('      if (c?.vista === "sessione") { if (testo) this.rispondi({ chiave: c.sessione }, testo); return; }', "il testo di N non va alla sessione"),
+                          ('    if (a.azione === "menu") return this.menu(c);', "M non apre il menu"),
+                          ("    run(`arturo.volta-menu-${r.sessione}`);", "il menu non è quello della sessione"),
+                          ('"Scrivi · N"', "la riga di sessione non ha Scrivi"), ('"Menu · M"', "la riga di sessione non ha Menu"),
+                          ('    const mm = Array.isArray(o?.macchine) ? o.macchine : [];', "la testata non legge lo stato delle macchine")):
+        if pezzo not in coda:
+            return f"coda.js: {perche}"
+    for pezzo, perche in (("      macchine: statoMacchine(this.dati?.macchine, this.dati?.giuDa, nomeMacchina) };", "arturo.orchestra non porta le macchine"),
+                          ('      const w = scriviA({ vista: "sessione", sessione: k, vecchia: s.vecchia }, s, schedeRisposta(s));', "rispondiCoda scrive senza scriviA")):
+        if pezzo not in volta:
+            return f"volta.js: {perche}"
+    node = shutil.which("node")
+    if not node:
+        return None
+    copia = casa / "sessioni-riga.mjs"
+    shutil.copyfile(mod_ / "sessioni.js", copia)
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_RIGA, "--", copia.as_uri()],
+                       capture_output=True, text=True, encoding="utf-8", timeout=30)
+    if r.returncode != 0:
+        return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d["tasti"] != ["scrivi", "menu", "apri", None] or d["giudizio"] != [None, None]:
+        return f"N e M sulla riga di una sessione (e solo lì) non scrivono e non aprono il menu: {d['tasti']} {d['giudizio']}"
+    w = d["scrivi"]
+    if w[0] != {"chiave": "qui:1"} or "background" not in str(w[1].get("errore")) or w[2] != {"chiave": "qui:1"} \
+            or "MacBook non risponde" not in str(w[3].get("errore")) or "non è una sessione" not in str(w[4].get("errore")):
+        return f"scriviA sbaglia (ferma, lavora in background, lavora con scheda, macchina giù, non sessione): {w}"
+    testi = [x["testo"] for x in d["macchine"]]
+    if testi != ["Mac mini · decide Arturo", "MacBook · non risponde da 2 ore", "Balthasar · decidi tu", "nuova"]:
+        return f"statoMacchine sbaglia ordine o testi: {testi}"
+    if [x["accesa"] for x in d["macchine"]] != [True, False, True, True] or d["appena"] != "MacBook · non risponde" or d["vuote"] != [0, 0]:
+        return f"statoMacchine sbaglia accese, caduta appena vista o liste vuote: {d['macchine']} {d['appena']!r} {d['vuote']}"
+    return None
+
+
+
+
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207, "HZ208": hz208, "HZ209": hz209, "HZ210": hz210, "HZ211": hz211}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -16630,6 +16889,27 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ("HZ209", "shared/volta/mods/arturo/sessioni.js", '  for (let i = fine, piene = 0; i >= 0 && piene < DIALOGO_CODA; i--) {', '  for (let i = fine, piene = 0; i >= 0; i--) {'),
+    ("HZ209", "shared/volta/mods/arturo/sessioni.js", "    else if (r.trim() && opzioni.length) opzioni[opzioni.length - 1].testo += ` ${r.trim()}`;", ""),
+    ("HZ209", "shared/volta/mods/arturo/sessioni.js", "  const no = opzioni.find((o) => /^No\\b/.test(o.testo))?.n ?? null;", "  const no = opzioni[1]?.n ?? null;"),
+    ("HZ209", "shared/volta/mods/arturo/sessioni.js", "    return corto ? cmd.startsWith(arg) : cmd === arg;", "    return cmd.startsWith(arg);"),
+    ("HZ209", "shared/volta/mods/arturo/sessioni.js", "  if (/^Bash\\b/.test(d.tipo)) return false;\n", ""),
+    ("HZ209", "shared/volta/mods/arturo/sessioni.js", '    if (!/\\b(file|notebook)\\b/i.test(d.tipo)) return false;\n', ""),
+    ("HZ209", "shared/volta/mods/arturo/sessioni.js", '      ...(permesso ? { raccomandazione: "" } : {}), origine: "sessione",', '      origine: "sessione",'),
+    ("HZ209", "shared/volta/mods/arturo/sessioni.js", '      ...(rac && c.tipo !== "permesso" ? { raccomandazione: rac, capoRac: true } : {}),', '      ...(rac ? { raccomandazione: rac, capoRac: true } : {}),'),
+    ("HZ209", "shared/volta/mods/arturo/sessioni.js", '  if (c?.tipo === "permesso") return "permesso";\n', ""),
+    ("HZ210", "shared/volta/mods/arturo/dati.js", "  const n = scelta === \"si\" ? d.si : d.no;", "  const n = scelta === \"si\" ? 1 : 3;"),
+    ("HZ210", "shared/volta/mods/arturo/dati.js", "  if (!permessoCombacia(c, d)) return { errore: \"il dialogo nella scheda chiede un'altra cosa: guarda tu\" };\n", ""),
+    ("HZ210", "shared/volta/mods/arturo/dati.js", '    if (ancora && permessoCombacia(c, ancora)) return { errore: "il dialogo è ancora lì dopo il tasto" };\n', ""),
+    ("HZ210", "shared/volta/mods/arturo/dati.js", '  const k = await hc(["keys", a, String(n)]);', '  const k = await hc(["send", a, String(n)]);'),
+    ("HZ210", "shared/volta/mods/arturo/volta.js", '    if (canale === "permesso") return this.rispondiPermesso(s, c, testo, apri, cx, p);\n', ""),
+    ("HZ210", "shared/volta/mods/arturo/volta.js", "    if (!schedeRisposta(s)) this.premi(s, cx);\n", ""),
+    ("HZ211", "shared/volta/mods/arturo/sessioni.js", '  if (c.vista === "sessione" && k === "m") return { azione: "menu" };\n', ""),
+    ("HZ211", "shared/volta/mods/arturo/sessioni.js", '  if (fase(s) === "attiva" && !(Number(schede) > 0)) return { errore: "lavora in background: aprila e scrivi nella sua scheda" };\n', ""),
+    ("HZ211", "shared/volta/mods/arturo/sessioni.js", '.sort((a, b) => Number(Boolean(b.questa)) - Number(Boolean(a.questa)))', ''),
+    ("HZ211", "shared/volta/mods/arturo/sessioni.js", '${da && da !== "da poco" ? ` ${da}` : ""}', '${da ? ` ${da}` : ""}'),
+    ("HZ211", "shared/volta/mods/arturo/coda.js", '      if (c?.vista === "sessione") { if (testo) this.rispondi({ chiave: c.sessione }, testo); return; }\n', ""),
+    ("HZ211", "shared/volta/mods/arturo/volta.js", "      macchine: statoMacchine(this.dati?.macchine, this.dati?.giuDa, nomeMacchina) };", " };"),
     ("HZ208", "shared/volta/mods/arturo/sessioni.js", '.trim().replace(/^[\\s,;:.·|—–-]+/, "");', '.trim();'),
     ('HZ203', 'shared/volta/mods/arturo/sessioni.js', '  if (r.vecchia) return "nonrispondono";', ''),
     ('HZ203', 'shared/volta/mods/arturo/sessioni.js', '    if (r?.vecchia) continue;', ''),

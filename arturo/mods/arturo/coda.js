@@ -17,6 +17,8 @@
 // sessione Invio o T aprono la scheda; Maiusc+G due volte spegne o accende il giudice dei permessi sulle macchine
 // che rispondono. Dal 22/11/2026 (step 2 del piano dell'Orchestratore) in più "Non rispondono", chiuso di serie,
 // e una riga cambiata sotto il cursore ferma i tasti che agiscono finché la persona non si muove.
+// Dal 22/11/2026 (step 4, #5501) un permesso si approva (1) o si nega (2) dalla sua carta; sulla riga di una
+// sessione N le scrive e M apre il suo menu; in testa lo stato delle macchine.
 
 import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
@@ -57,6 +59,8 @@ export class Coda {
       const c = this.davanti();
       const testo = this.input.value().trim();
       const gesto = this.scrivo?.gesto ?? NOTE;
+      // su una riga di sessione (N, step 4 del piano) il testo va alla sessione come una risposta della Coda
+      if (c?.vista === "sessione") { if (testo) this.rispondi({ chiave: c.sessione }, testo); return; }
       if (c && (testo || gesto !== NOTE)) this.esegui(c, gesto, testo);
     });
     this.handle = cx.focus_handle();
@@ -154,6 +158,11 @@ export class Coda {
     run(`arturo.volta-${c.vista ? c.sessione : c.chiave}`);
   }
 
+  // M su una riga di sessione: il menu del tasto destro (Ferma, Sposta, Chiudi…), da menusessione.js.
+  menu(r) {
+    run(`arturo.volta-menu-${r.sessione}`);
+  }
+
   // Apre o chiude un gruppo.
   giraGruppo(k, cx) {
     if (this.chiusi.has(k)) this.chiusi.delete(k);
@@ -213,6 +222,7 @@ export class Coda {
     if (a.azione === "rispondi") return this.rispondi(c, a.testo);
     if (a.azione === "apri") return this.apri(c);
     if (a.azione === "scrivi") { this.apriCampo(NOTE); return cx.notify(); }
+    if (a.azione === "menu") return this.menu(c);
     if (a.azione === "gesto") return this.esegui(c, a.gesto);
     if (a.azione === "commenta") {
       if (!this.sopra) return;
@@ -267,6 +277,7 @@ export class Coda {
     const daGuardare = gruppi.filter((g) => !FUORI_CONTO.includes(g.chiave));
     const conti = daGuardare.map((g) => `${g.carte.length} ${g.nome.toLowerCase()}`).join(" · ");
     const gd = o?.giudice;
+    const mm = Array.isArray(o?.macchine) ? o.macchine : [];
     const permessi = gd ? `Permessi: ${gd.testo} · ${Number(o.si) || 0} sì oggi · Maiusc+G due volte ${gd.accese ? "spegne" : "accende"}` : "";
     return v_flex().flex_none().px(SPAZIO.xxl).pt(SPAZIO.xxl).pb(SPAZIO.l).gap(SPAZIO.xs + 1)
       .child(h_flex().gap(SPAZIO.l).items_baseline()
@@ -291,6 +302,11 @@ export class Coda {
         .on_click(() => run("arturo.giudice"))
         .child(punto(gd.accese ? t.accent : t.dim, PALLINO))
         .child(div().truncate().text_size(TESTO.etichetta).text_color(t.muted).child(permessi))))
+      // lo stato delle macchine (step 4 del piano, 22/11/2026): chi risponde, da quando no, chi decide i permessi
+      .when(mm.length > 0, (el) => el.child(h_flex().id("coda-macchine").gap(SPAZIO.l).items_center().flex_wrap()
+        .children(mm.map((m, i) => h_flex().id(`coda-m-${i}`).gap(SPAZIO.s + 2).items_center()
+          .child(punto(m.accesa ? t.done ?? t.accent : t.blocked, PALLINO))
+          .child(div().text_size(TESTO.nota).text_color(m.accesa ? t.muted : t.blocked).child(m.testo))))))
       .when(typeof misura === "string" && misura.length > 0, (el) => el.child(div().text_size(TESTO.nota).text_color(t.dim).child(misura)));
   }
 
@@ -387,8 +403,22 @@ export class Coda {
         .child(div().flex_1().min_w(0).truncate().text_size(TESTO.corpo).text_color(r.vecchia ? t.muted : t.foreground).child(r.titolo ?? ""))
         .child(div().flex_none().text_size(TESTO.nota).text_color(colore(t, f.colore)).child(f.testo ?? "")))
       .child(div().pl(RIENTRO).truncate().text_size(TESTO.nota).text_color(t.muted).child(dettaglioRiga(r, nomeMacchina)))
-      .when(scelta, (el) => el.child(h_flex().pl(RIENTRO).gap(SPAZIO.m).pt(SPAZIO.xs)
-        .child(this.gesto(t, "coda-apri", "terminal", "Apri la sessione · Invio", () => this.apri(r)))));
+      .when(scelta && Boolean(this.scrivo), (el) => el.child(this.campo(t, `Scrivi a ${r.titolo ?? "la sessione"} · Invio la manda · Esc annulla`)))
+      .when(scelta, (el) => el.child(h_flex().pl(RIENTRO).gap(SPAZIO.m).pt(SPAZIO.xs).flex_wrap()
+        .child(this.gesto(t, "coda-apri", "terminal", "Apri la sessione · Invio", () => this.apri(r)))
+        // step 4 del piano (22/11/2026): scrivere alla sessione e il suo menu, senza aprirla
+        .when(!r.vecchia, (el) => el.child(this.gesto(t, "coda-scrivi", "square-pen", "Scrivi · N", (_e, cx) => { this.apriCampo(NOTE); cx.notify(); })))
+        .when(!r.vecchia, (el) => el.child(this.gesto(t, "coda-menu", "layers", "Menu · M", () => this.menu(r))))));
+  }
+
+  // Il campo di testo della riga scelta: la nota di una carta, il commento di un gesto, il testo per una sessione.
+  campo(t, etichetta) {
+    return v_flex().pl(RIENTRO).gap(SPAZIO.xs).pt(SPAZIO.xs)
+      .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(etichetta))
+      .child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.m).items_center()
+        .rounded(RAGGIO.riga).border_1().border_color(t.accent).bg(t.raised)
+        .child(svg(ICONA("square-pen")).size(ICONA_MISURA.grande).text_color(t.muted))
+        .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground)));
   }
 
   // Un permesso approvato da Arturo oggi: il passo, la sessione e il perché. Invio o T aprono la sessione.

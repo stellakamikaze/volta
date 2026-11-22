@@ -206,6 +206,10 @@ function fraseFase(s, adesso) {
 // Le categorie umane di A20 (CHI_TU di pm/progetti/indice.py) come le scrive hooks/carta-sessione.py.
 // "permesso" (20/11/2026): un permesso che il giudice dei permessi (hooks/giudice-permessi.py) lascia alla persona.
 export const UMANI = ["invio", "pagamento", "segreto", "otp", "oauth", "gesto", "permesso"];
+// Le opzioni di una carta di permesso (#5501): 1 approva, 2 nega, nel dialogo di Claude Code della sessione.
+export const APPROVA = "Approva";
+export const NEGA = "Nega";
+export const OPZIONI_PERMESSO = [APPROVA, NEGA];
 const pulita = (r, n) => {
   const t = String(r ?? "").replace(/[*_`#>]+/g, "").replace(/\s+/g, " ").replace(/^[\s\-·:]+|[\s\-·:]+$/g, "");
   return t.length <= n ? t : `${t.slice(0, n - 1).trimEnd()}…`;
@@ -227,7 +231,11 @@ export function carte(lista) {
   return (lista ?? []).filter((s) => s && !s.vecchia && fase(s) === "stasi").map((s) => {
     const c = s.carta && typeof s.carta === "object" ? s.carta : cartaMinima(s);
     const quando = (Number(c.quando) > 0 ? Number(c.quando) * 1000 : 0) || interazione(s);
-    return { ...c, opzioni: Array.isArray(c.opzioni) ? c.opzioni : [], origine: "sessione",
+    // un permesso lasciato alla persona ha sempre Approva e Nega (#5501, 22/11/2026), senza raccomandata:
+    // Invio da solo non approva niente, serve il tasto 1 o 2
+    const permesso = c.tipo === "permesso";
+    return { ...c, opzioni: permesso ? [...OPZIONI_PERMESSO] : Array.isArray(c.opzioni) ? c.opzioni : [],
+      ...(permesso ? { raccomandazione: "" } : {}), origine: "sessione",
       chiave: chiave(s), id: s.id, sessionId: s.sessionId, host: s.host ?? "qui", macchina: s.macchina,
       progetto: s.progetto ?? null, titolo: titolo(s), quando,
       minima: !s.carta, blocco: s.stato === "aspetta" || Boolean(s.aspetta),
@@ -420,6 +428,21 @@ export function statoGiudice(macchine) {
   const testo = !spente ? "decide Arturo" : !accese ? "decidi tu" : `decide Arturo su ${accese} di ${mm.length} macchine`;
   return { accese, spente, testo };
 }
+// Lo stato delle macchine in testa all'Orchestratore (step 4 del piano, 22/11/2026): per macchina il nome, se
+// risponde (e da quando non risponde, da `giu` = giuDa) e chi decide i permessi lì. Questa macchina prima.
+// Torna [{ host, nome, accesa, testo }]: `testo` è la riga breve, "Mac mini · decide Arturo",
+// "MacBook · non risponde da 2 ore".
+export function statoMacchine(macchine, giu = {}, nome = (h) => h, adesso = Date.now()) {
+  return [...(macchine ?? [])].filter((m) => m?.host).sort((a, b) => Number(Boolean(b.questa)) - Number(Boolean(a.questa))).map((m) => {
+    const n = nome(m.questa ? "qui" : m.host) || m.macchina || m.host;
+    if (m.irraggiungibile) {
+      const da = Number(giu?.[m.host]) > 0 ? daQuanto(new Date(Number(giu[m.host])).toISOString(), adesso) : "";
+      return { host: m.host, nome: n, accesa: false, testo: `${n} · non risponde${da && da !== "da poco" ? ` ${da}` : ""}` };
+    }
+    const chi = m.giudice === "acceso" ? "decide Arturo" : m.giudice === "spento" ? "decidi tu" : "";
+    return { host: m.host, nome: n, accesa: true, giudice: m.giudice ?? null, testo: chi ? `${n} · ${chi}` : n };
+  });
+}
 // Il tasto G: spegne se il giudice è acceso su almeno una macchina, altrimenti accende.
 export const giudiceDopo = (stato) => (stato && stato.accese > 0 ? "spento" : "acceso");
 // G vuole Maiusc e due tocchi entro GIUDICE_TOCCO_MS (22/11/2026): una "g" sola, scritta per sbaglio
@@ -443,6 +466,16 @@ export function giudiceDaRimettere(voluto, macchine) {
   }
   return { applica, resta };
 }
+// Scrivere a una sessione dalla sua riga (N dell'Orchestratore): chi la riceve e se il testo può partire.
+// Una sessione che lavora in background senza scheda qui non si scrive: rispondi la fermerebbe a metà turno
+// (claude stop e ripresa). Una scheda qui la mette in coda al turno, come quando scrivi tu.
+// Torna { chiave } (la chiave della sessione per comandoRisposta) oppure { errore }.
+export function scriviA(r, s, schede = 0) {
+  if (!r || r.vista !== "sessione" || !s) return { errore: "questa riga non è una sessione" };
+  if (r.vecchia || s.vecchia) return { errore: `${s.macchina ?? "la sua macchina"} non risponde` };
+  if (fase(s) === "attiva" && !(Number(schede) > 0)) return { errore: "lavora in background: aprila e scrivi nella sua scheda" };
+  return { chiave: r.sessione };
+}
 // Cosa fa un tasto sulla riga `c` dell'Orchestratore. Una riga di sessione o di permesso si apre con Invio o T;
 // le frecce e Esc come sulla Coda; Maiusc+G accende o spegne il giudice su ogni riga (toccoGiudice vuole il
 // secondo tocco). `mod`: i modificatori del tasto (e.modifiers di Herdr). Il resto vale per le carte (tastoCoda).
@@ -451,6 +484,9 @@ export function tastoOrchestra(k, c, mod = null) {
   if (k === "g") return null;
   if (!c?.vista) return tastoCoda(k, c);
   if (k === "enter" || k === "t") return { azione: "apri" };
+  // su una riga di sessione (step 4 del piano, 22/11/2026): N scrive alla sessione, M apre il suo menu
+  if (c.vista === "sessione" && k === "n") return { azione: "scrivi" };
+  if (c.vista === "sessione" && k === "m") return { azione: "menu" };
   if (k === "right" || k === "down") return { azione: "salta" };
   if (k === "left" || k === "up") return { azione: "indietro" };
   if (k === "escape") return { azione: "esci" };
@@ -527,13 +563,93 @@ export const rigaCoda = (n) => (Number(n) > 0 ? `Coda · ${Number(n)}` : null);
 //   background nessuna scheda: volta_sonda.py rispondi, cioè claude stop e la stessa conversazione ripresa
 //              con la risposta come prompt;
 //   apri       un'interattiva in un Terminale fuori da Herdr: non si raggiunge, si apre e si dice il testo.
+//   permesso   la carta è un permesso lasciato alla persona (#5501): Approva e Nega premono il tasto nel
+//              dialogo della scheda (rispondiPermesso di dati.js), dopo aver letto che chiede la stessa cosa.
 export function canaleRisposta(s, c, schede = 0) {
   if (!s) return "apri";
+  if (c?.tipo === "permesso") return "permesso";
   if (c?.menu || c?.blocco || s.stato === "aspetta" || s.aspetta) return "dialogo";
   if (Number(schede) > 0) return "scheda";
   if (s.tipo === "background" && s.id && s.sessionId) return "background";
   return "apri";
 }
+// Il gesto di una risposta su una carta di permesso: "si", "no", oppure null (una nota, un'altra opzione: la
+// sessione si apre e la persona risponde lì).
+export const gestoPermesso = (testo) => (String(testo ?? "").trim() === APPROVA ? "si" : String(testo ?? "").trim() === NEGA ? "no" : null);
+
+// Il dialogo dei permessi di Claude Code in fondo allo schermo di una scheda (`hc read`), come l'ha visto lo
+// step 1 del piano dell'Orchestratore (22/11/2026, Claude Code 2.1.330, VOLTA.md): sopra una riga piena (─) il
+// riquadro col tipo ("Bash command", "Create file"), le righe di testa (descrizione, percorso), il comando o il
+// contenuto fra due righe tratteggiate (╌), la domanda "Do you want to …?", le opzioni numerate (un'opzione
+// lunga va a capo su una riga rientrata) e "Esc to cancel". Il dialogo vale solo se "Esc to cancel" è fra le
+// ultime DIALOGO_CODA righe non vuote: uno vecchio, rimasto più su nella storia, non conta.
+// Torna { tipo, testa, corpo, domanda, opzioni: [{ n, testo }], si, no } oppure null. `si` è il numero di
+// "Yes", `no` quello di "No": il numero del No cambia col dialogo, e si legge sempre dallo schermo.
+export const DIALOGO_CODA = 6;
+export function dialogoPermesso(schermo) {
+  const rr = String(schermo ?? "").replace(/\r/g, "").split("\n").map((r) => r.replace(/\s+$/, ""));
+  let fine = rr.length - 1;
+  while (fine >= 0 && !rr[fine].trim()) fine--;
+  let esc = -1;
+  for (let i = fine, piene = 0; i >= 0 && piene < DIALOGO_CODA; i--) {
+    if (!rr[i].trim()) continue;
+    piene++;
+    if (/^\s*Esc to cancel\b/.test(rr[i])) { esc = i; break; }
+  }
+  if (esc < 0) return null;
+  let q = -1;
+  for (let i = esc - 1; i >= 0 && esc - i <= 40; i--) if (/^\s*Do you want to .*\?\s*$/.test(rr[i])) { q = i; break; }
+  if (q < 0) return null;
+  const opzioni = [];
+  for (const r of rr.slice(q + 1, esc)) {
+    const m = r.match(/^\s*(?:❯\s*)?(\d+)\.\s+(.*)$/);
+    if (m) opzioni.push({ n: Number(m[1]), testo: m[2].trim() });
+    else if (r.trim() && opzioni.length) opzioni[opzioni.length - 1].testo += ` ${r.trim()}`;
+  }
+  let su = -1;
+  for (let i = q - 1; i >= 0 && q - i <= 200; i--) if (/^\s*─{8,}/.test(rr[i])) { su = i; break; }
+  if (su < 0) return null;
+  const blocco = rr.slice(su + 1, q);
+  const tratti = blocco.map((r, i) => (/^\s*╌{8,}/.test(r) ? i : -1)).filter((i) => i >= 0);
+  const prima = tratti.length ? tratti[0] : blocco.length;
+  const testa = blocco.slice(0, prima).map((r) => r.trim()).filter(Boolean);
+  const corpo = tratti.length >= 2 ? blocco.slice(tratti[0] + 1, tratti[1]).map((r) => r.trim()).filter(Boolean) : [];
+  const si = opzioni.find((o) => /^Yes$/.test(o.testo))?.n ?? null;
+  const no = opzioni.find((o) => /^No\b/.test(o.testo))?.n ?? null;
+  return { tipo: testa[0] ?? "", testa: testa.slice(1), corpo, domanda: rr[q].trim(), opzioni, si, no };
+}
+
+// Il dialogo sullo schermo chiede la stessa cosa della carta? La carta del giudice ha per domanda
+// "Strumento: argomento" (riga_di di giudice-permessi.py, accorciata con "…" oltre il suo tetto). Si confronta
+// senza spazi: il terminale manda a capo un comando lungo anche in mezzo a una parola.
+// Bash: il comando fra le righe tratteggiate è lo stesso, o comincia con quello accorciato della carta.
+// Un file (Write, Edit, NotebookEdit): il nome del file sta nella testa o nella domanda del dialogo.
+// Il resto: l'argomento sta nel riquadro. Nel dubbio no: Volta non preme e apre la sessione.
+const senzaSpazi = (t) => String(t ?? "").replace(/\s+/g, "");
+export function permessoCombacia(c, d) {
+  if (!c || !d || c.tipo !== "permesso") return false;
+  const m = String(c.domanda ?? "").match(/^([^\s:]+): ([\s\S]+)$/);
+  if (!m) return false;
+  const tool = m[1];
+  const corto = /…$/.test(m[2].trim());
+  const arg = senzaSpazi(m[2].trim().replace(/…$/, ""));
+  if (!arg) return false;
+  if (tool === "Bash") {
+    if (!/^Bash\b/.test(d.tipo)) return false;
+    const cmd = senzaSpazi(d.corpo.join(""));
+    return corto ? cmd.startsWith(arg) : cmd === arg;
+  }
+  // un dialogo Bash risponde solo a una carta Bash: il nome di un file può stare anche in un comando
+  if (/^Bash\b/.test(d.tipo)) return false;
+  const tutto = senzaSpazi([d.tipo, ...d.testa, ...d.corpo, d.domanda].join(" "));
+  if (["Write", "Edit", "MultiEdit", "NotebookEdit"].includes(tool)) {
+    if (!/\b(file|notebook)\b/i.test(d.tipo)) return false;
+    const nome = corto ? "" : arg.split("/").filter(Boolean).pop() ?? "";
+    return Boolean(nome) && senzaSpazi([...d.testa, d.domanda].join(" ")).includes(nome);
+  }
+  return !corto && tutto.includes(arg);
+}
+
 // Quale opzione è la risposta `testo` sulla carta `c` e se segue la raccomandazione: { numero, accettata }.
 // numero 0 = una risposta libera o la raccomandazione senza un'opzione. Per il registro delle risposte.
 export function sceltaRisposta(c, testo) {
@@ -602,7 +718,8 @@ export function conCapo(lista, d) {
     const oo = Array.isArray(c.opzioni) ? c.opzioni : [];
     return { ...c, riassunto: String(g.riassunto ?? "").slice(0, 140), reversibile,
       doppia: typeof g.doppia === "string" ? g.doppia : null,
-      ...(rac ? { raccomandazione: rac, capoRac: true } : {}),
+      // su un permesso il capo non raccomanda: Invio approverebbe senza un gesto della persona (#5501)
+      ...(rac && c.tipo !== "permesso" ? { raccomandazione: rac, capoRac: true } : {}),
       ...(reversibile ? { opzioni: [LASCIA, ...oo.filter((o) => o !== LASCIA)].slice(0, CODA_OPZIONI) } : {}) };
   });
 }

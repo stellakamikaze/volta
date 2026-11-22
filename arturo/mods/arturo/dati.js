@@ -3,7 +3,7 @@
 
 import { exec, readTextFile, writeTextFile, appHome, home, hc, spaces, agents, run, notify, shared, setShared, terminals, panes } from "herdr";
 import { TOLTI_MS, macchinaDelProgetto, riparteAlClic, voloArturo, esitoSposta, SPOSTA_OGNI_MS, titolo, chiave as chiaveSessione, etichettaDice, suaScheda, doppio, unaPerConversazione, titoloFork, casellaVuota, percheNonEntra, daPortare, daIniziare, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, argvRemoto, attachLocale, schedaDelProgetto } from "./sessioni.js";
-import { tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo } from "./sessioni.js";
+import { tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, dialogoPermesso, permessoCombacia } from "./sessioni.js";
 import { promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, nomeChi, sa } from "./sessioni.js";
 import { leggiUnione, vistaUnione, percheNonUnire, UNIONE_PROVA_MS, UNIONE_MS } from "./sessioni.js";
 import { smistaUnione, testoRipara, comandoArturo, riparaLibera, chiaveRipara, UNIONE_RIPROVA_MS } from "./sessioni.js";
@@ -1624,6 +1624,43 @@ export async function rispondiSessione(s, testo, canale) {
   } catch (e) {
     return { errore: `${s.macchina ?? nomeMacchina(s.host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
   }
+}
+
+// Approva o Nega su una carta di permesso (#5501, step 4 del piano dell'Orchestratore, 22/11/2026). `scelta`:
+// "si" o "no". Cerca la scheda che mostra la sessione (volta.js la apre prima se manca: su un'altra macchina
+// compare quando il suo core risponde), legge lo schermo finché il dialogo arriva, controlla che chieda la
+// stessa cosa della carta (permessoCombacia di sessioni.js) e preme il numero di Yes o di No letto dallo
+// schermo: il tasto sceglie subito, senza Invio (VOLTA.md, step 1). Poi rilegge: il dialogo deve essere
+// sparito. Ogni dubbio torna { errore } senza aver premuto niente. Torna { ok, tasto } | { errore }.
+export const PERMESSO_ENTRO_MS = 15000;
+export const PERMESSO_OGNI_MS = 500;
+export async function rispondiPermesso(s, c, scelta) {
+  let d = null, a = null, vuota = true;
+  for (let t = 0; t <= PERMESSO_ENTRO_MS && !d; t += PERMESSO_OGNI_MS) {
+    for (const x of terminaliDi(s)) {
+      if (await nuda(x)) continue;
+      vuota = false;
+      let schermo;
+      try { schermo = await hc(["read", x]); } catch { continue; }
+      if (schermo.code !== 0) continue;
+      d = dialogoPermesso(schermo.stdout);
+      if (d) { a = x; break; }
+    }
+    if (!d) await pausa(PERMESSO_OGNI_MS);
+  }
+  if (!d) return { errore: vuota ? "la sua scheda non si è aperta in tempo" : "nella sua scheda non vedo il dialogo del permesso" };
+  if (!permessoCombacia(c, d)) return { errore: "il dialogo nella scheda chiede un'altra cosa: guarda tu" };
+  const n = scelta === "si" ? d.si : d.no;
+  if (!n) return { errore: `nel dialogo non trovo ${scelta === "si" ? "Yes" : "No"}` };
+  const k = await hc(["keys", a, String(n)]);
+  if (k.code !== 0) return { errore: "il tasto non arriva alla scheda" };
+  await pausa(PERMESSO_OGNI_MS * 2);
+  try {
+    const dopo = await hc(["read", a]);
+    const ancora = dopo.code === 0 ? dialogoPermesso(dopo.stdout) : null;
+    if (ancora && permessoCombacia(c, ancora)) return { errore: "il dialogo è ancora lì dopo il tasto" };
+  } catch { /* la rilettura non decide: il tasto è arrivato */ }
+  return { ok: true, tasto: n };
 }
 
 // Il giudice dei permessi acceso o spento su una macchina (tasto G dell'Orchestratore, Fase 2 del piano del

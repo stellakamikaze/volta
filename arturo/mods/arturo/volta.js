@@ -28,7 +28,7 @@ import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE } from "./misure.js";
 import { config, apri as apriProgetto, slug, apriSessione, mostra, azioneSessione, copiaSessione, chiudiSchede, chiudiAltrui, cambiaSessione, rinominaSchede, portaNome, portaInizio, spostaScheda, nomiProgetti, esito, altrove, stacca, schedeAgganciate, congedaSessione } from "./dati.js";
 import { libero, schedeDi, cacheVolta, spostaSessione, tracciaSposta, nomeMacchina, riprendiSposta, spostamentiInVolo, togliVolo, leggiNomiSchede, salvaNomiSchede, registra, svuotaRegistro, staccaAggancio, nuda, ioQui } from "./dati.js";
 import { voloSposta, VOLO_FRESCO_MS, giuDa, dimenticata, testoHandoff, promptRipresa, mute } from "./sessioni.js";
-import { righeOrchestra, siOggi, statoGiudice, giudiceDopo, giudiceDaRimettere } from "./sessioni.js";
+import { righeOrchestra, siOggi, statoGiudice, giudiceDopo, giudiceDaRimettere, statoMacchine, gestoPermesso, scriviA } from "./sessioni.js";
 import { giudiceSu, leggiGiudiceVoluto, scriviGiudiceVoluto } from "./dati.js";
 import { cartellaHandoff, nomeFile, creaCartella, leggiGiu, scriviGiu, riprendiSu, conArturo } from "./dati.js";
 import { nonSiSposta, aFineTurno, spostabili, apriSposta, perSposta } from "./sposta.js";
@@ -44,9 +44,9 @@ import { ANNULLA_MS, inAnnullo, senzaAnnullo, conAnnullo, daAnnullare } from "./
 import { apriContesto } from "./contestoui.js";
 import { apriMenuProgetto } from "./menusessione.js";
 import { carte, ordineCoda, canaleRisposta, rigaRisposta, senzaRisposte, carteUf, LETTURA_UF_MS, RIMANDA_MS, conCapo, fondiDoppie, testoPerSessione, rigaMisura } from "./sessioni.js";
-import { gestoCoda, senzaScartate } from "./sessioni.js";
+import { gestoCoda, senzaScartate, testoPiano } from "./sessioni.js";
 import { schedeRisposta, rispondiSessione, registraRisposta, prendiCarteUf, apriLink, todo, nuova, portaSulTodo, scartaCarta, leggiScartate } from "./dati.js";
-import { leggiRecenti, riprendiDaSola } from "./dati.js";
+import { leggiRecenti, riprendiDaSola, rispondiPermesso } from "./dati.js";
 import { daRiprendere, testoRipresa } from "./sessioni.js";
 import { gestoUf } from "./azioni.js";
 import { terminale } from "./casa.js";
@@ -1300,7 +1300,9 @@ export class Volta {
     const m = rigaMisura(this.uf?.misura);
     if (m !== (shared("arturo.coda.misura") ?? null)) setShared("arturo.coda.misura", m);
     // l'Orchestratore (Fase 2, #6185): tutte le sessioni visibili, i sì di oggi e lo stato del giudice
-    const o = { righe: righeOrchestra(this.vis()?.sessioni), si: siOggi(this.dati?.sessioni), giudice: statoGiudice(this.dati?.macchine) };
+    // in testa lo stato delle macchine (step 4 del piano, 22/11/2026): chi risponde, da quando no, chi decide
+    const o = { righe: righeOrchestra(this.vis()?.sessioni), si: siOggi(this.dati?.sessioni), giudice: statoGiudice(this.dati?.macchine),
+      macchine: statoMacchine(this.dati?.macchine, this.dati?.giuDa, nomeMacchina) };
     if (JSON.stringify(o) !== JSON.stringify(shared("arturo.orchestra") ?? null)) setShared("arturo.orchestra", o);
   }
 
@@ -1396,7 +1398,14 @@ export class Volta {
     if (/^(uf|bozza):/.test(String(k))) return this.rispondiUf(k, testo, cx, p);
     const s = this.trovaId(k);
     if (!s || !testo) return;
-    const c = (shared("arturo.coda") ?? []).find((x) => x?.chiave === k) ?? { chiave: k, macchina: s.macchina, progetto: s.progetto ?? null };
+    const carta = (shared("arturo.coda") ?? []).find((x) => x?.chiave === k);
+    // senza carta il testo viene da N sulla riga di una sessione (step 4 del piano, 22/11/2026): scriviA dice
+    // se può partire, mai una sessione che lavora in background (rispondi la fermerebbe a metà turno)
+    if (!carta) {
+      const w = scriviA({ vista: "sessione", sessione: k, vecchia: s.vecchia }, s, schedeRisposta(s));
+      if (w.errore) return notify({ title: `Non scrivo a ${titolo(s)}`, body: `${w.errore[0].toUpperCase()}${w.errore.slice(1)}.`, level: "warning", timeout: 6000 });
+    }
+    const c = carta ?? { chiave: k, macchina: s.macchina, progetto: s.progetto ?? null };
     const canale = canaleRisposta(s, c, schedeRisposta(s));
     const apri = (perche) => {
       terminale();
@@ -1414,6 +1423,7 @@ export class Volta {
       setShared("arturo.checklist.mandate", st.mandate);
       setShared("arturo.checklist.aperte", st.aperte);
     };
+    if (canale === "permesso") return this.rispondiPermesso(s, c, testo, apri, cx, p);
     if (canale === "dialogo" || canale === "apri") {
       apri(null);
       esitoChecklist(false, canale === "dialogo" ? "la sessione era ferma su un dialogo: rispondi lì, poi rimanda" : "la sessione è fuori da Herdr: scrivila tu");
@@ -1432,6 +1442,34 @@ export class Volta {
       delete this.risposte[k];
       this.aggiornaCoda();
       apri(r?.errore ?? "non ha risposto");
+      cx.notify();
+    });
+  }
+
+  // Approva e Nega su una carta di permesso (#5501, step 4 del piano dell'Orchestratore, 22/11/2026). Senza una
+  // scheda che mostri la sessione, la apre (anche su un'altra macchina, con l'aggancio di sempre); poi
+  // rispondiPermesso di dati.js legge lo schermo, controlla che il dialogo chieda la stessa cosa della carta e
+  // preme il tasto di Sì o di No. Se lo schermo non torna non preme niente: la sessione si apre e decidi lì.
+  // Una nota o un'altra opzione su un permesso aprono la sessione col testo, come un dialogo.
+  rispondiPermesso(s, c, testo, apri, cx, p = null) {
+    const k = c.chiave;
+    const g = gestoPermesso(p?.scelta ?? testo);
+    if (!g || p?.nota) {
+      apri("il permesso si approva o si nega nel suo dialogo");
+      registraRisposta(rigaRisposta(c, p?.scelta ?? testo, "permesso", "aperta", null, p?.nota));
+      return;
+    }
+    if (!schedeRisposta(s)) this.premi(s, cx);
+    cx.spawn(async (cx) => {
+      let r;
+      try { r = await rispondiPermesso(s, c, g); } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 160) }; }
+      registraRisposta(rigaRisposta(c, testo, "permesso", r?.ok ? "ok" : "errore", r?.errore));
+      registra("permesso", { macchina: s.host ?? "qui", sid: s.id, gesto: g, esito: r?.ok ? "ok" : "errore", errore: r?.errore, tasto: r?.tasto });
+      if (r?.ok) return notify({ title: g === "si" ? `Approvato in ${titolo(s)}` : `Negato in ${titolo(s)}`, body: testoPiano(c.domanda), level: "info", timeout: 6000 });
+      this.risposte = { ...(this.risposte ?? {}) };
+      delete this.risposte[k];
+      this.aggiornaCoda();
+      apri(r?.errore ?? "il dialogo non ha risposto");
       cx.notify();
     });
   }
