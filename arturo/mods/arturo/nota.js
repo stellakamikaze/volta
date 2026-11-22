@@ -27,7 +27,9 @@ export function misureDaLayout(lay, parti, finestra) {
     pannello_nascosto: Boolean(trova(lay, "pannello")?.hidden),
     // Lo stack "lavoro" mostra "casa", le tessere (STACK e CASA di tessere.js: qui niente import, il banco
     // prova nota.js da sola con node).
-    tessere: trova(lay, "lavoro")?.active === "casa" };
+    tessere: trova(lay, "lavoro")?.active === "casa",
+    // e "coda", il Direttore di ⌘J (22/11/2026): una nota lì va al Direttore, non al terminale
+    direttore: trova(lay, "lavoro")?.active === "coda" };
 }
 
 // Il benvenuto galleggia in cima alla sessione, 12 px sotto il bordo (herdr-app status: y 78 su main.y 66).
@@ -68,7 +70,7 @@ export function regione(punto, m) {
     ["stato", "stato", rett(x0, H - stato.altezza, testata.larghezza, stato.altezza)],
     ["benvenuto", "benvenuto", benvenuto],
     // Con le tessere di ⌘T mostrate, il posto della sessione è loro: una nota lì non va sul terminale (#5456).
-    m.tessere ? ["tessere", "casa", main] : ["main", null, main],
+    m.tessere ? ["tessere", "casa", main] : m.direttore ? ["direttore", "coda", main] : ["main", null, main],
     ["pannello", "todo", pannelloW ? rett(W - pad - pannelloW, main.y, pannelloW, main.altezza) : null],
   ];
   for (const [blocco, parte, r] of blocchi) if (dentro(p, r)) return { blocco, parte, rettangolo: r };
@@ -76,18 +78,31 @@ export function regione(punto, m) {
   if (p.x < x0) return { blocco: "progetti", parte: "barra", rettangolo: blocchi[1][2] };
   const pannello = blocchi[7][2];
   if (pannello && p.x >= main.x + main.larghezza + gap / 2) return { blocco: "pannello", parte: "todo", rettangolo: pannello };
-  return m.tessere ? { blocco: "tessere", parte: "casa", rettangolo: main } : { blocco: "main", parte: null, rettangolo: main };
+  return m.tessere ? { blocco: "tessere", parte: "casa", rettangolo: main }
+    : m.direttore ? { blocco: "direttore", parte: "coda", rettangolo: main } : { blocco: "main", parte: null, rettangolo: main };
 }
 
 // I nomi delle parti come li legge la persona: l'etichetta del riquadro che segue il puntatore.
 export const NOMI_BLOCCO = { marchio: "Marchio", progetti: "Barra dei progetti", piede: "Piede della barra",
   testata: "Testata", stato: "Barra di stato", benvenuto: "Benvenuto", main: "Sessione", pannello: "Da fare",
-  tessere: "Tessere dei progetti" };
+  tessere: "Tessere dei progetti", direttore: "Direttore", dialogo: "Finestra" };
+
+// Le schermate che non sono parti del layout (22/11/2026, "tutte le schermate di Volta selezionabili con il tool
+// note"): il Direttore e ogni dialogo o menu, per l'id della loro radice. Un elemento dentro una di queste
+// prende il nome "Elemento · Schermata". Il Direttore è il blocco "direttore", gli altri sono "dialogo".
+export const SCHERMATE = {
+  coda: "Direttore", checklist: "Su cosa lavorare", ripartenza: "Su cosa lavorare", compito: "Nuovo compito",
+  doppioni: "Cerca doppioni", unisci: "Unisci a…", contesto: "Contesto del progetto", guida: "Guida",
+  settimana: "La settimana", chiedi: "Cosa posso chiedere", note: "Note", apri: "Apri un progetto",
+  cambio: "Rinomina o sposta", nuovo: "Aggiungi un todo", azioni: "Menu del todo", "menu-sessione": "Menu della sessione",
+  "menu-progetto": "Menu del progetto", "scelta-sposta": "Sposta su…", "scelta-sposta-tutto": "Sposta tutto su…",
+  "scelta-macchina": "Nasce su", "impostazioni-menu": "Impostazioni", casa: "Tessere dei progetti",
+};
 
 // I nomi degli elementi come li legge la persona. Un elemento è un pezzo di una parte con un id suo: la
 // finestra dice dove sta (window.elements() di Volta), qui prende il nome. Prima gli id fissi, poi
 // i prefissi degli id che portano una chiave (una sessione, un progetto, un todo).
-// Nessun prefisso è l'inizio di un altro: l'ordine non conta.
+// Un prefisso può essere l'inizio di un altro ("sposta-" e "sposta-tutto-"): vince il più lungo.
 export const NOMI_ELEMENTO = {
   nuova: "Nuova richiesta", cerca: "Cerca o chiedi", apri: "Apri un progetto", trova: "Trova i miei progetti", "progetti-elenco": "Elenco dei progetti",
   "volta-testa": "Tutte le sessioni", "volta-macchina": "Vista per macchina", "volta-progetto": "Vista per progetto",
@@ -106,6 +121,24 @@ export const NOMI_ELEMENTO = {
   "partenza-todo": "Todo da cui partire", "partenza-motivo": "Motivo della partenza",
   "benvenuto-titolo": "Titolo del benvenuto", "benvenuto-testo": "Testo del benvenuto", "b-nuova": "Nuova richiesta",
   "casa-tessere": "Elenco delle tessere", "casa-nuova": "Tessera Nuova richiesta",
+  "barra-cima": "Cima della colonna", "casa-doppioni": "Cerca doppioni", "casa-vuoto": "Nessuna tessera",
+  "testata-sintesi": "Sintesi della sessione", "testata-dove": "Dove gira la sessione", "sposta-in-corso": "Spostamento in corso",
+  "stato-coda": "Direttore", volta: "Tutte le sessioni",
+  // il Direttore (coda.js)
+  "coda-corpo": "Elenco del Direttore", "coda-conti": "Cosa c'è da guardare", "coda-macchine": "Stato delle macchine",
+  "coda-vuota": "Direttore vuoto", "coda-vuota-compito": "Nuovo compito", "coda-vista": "Vista per stato o per progetto",
+  "coda-vista-stato": "Vista per stato", "coda-vista-progetto": "Vista per progetto", "coda-compito": "Nuovo compito",
+  "coda-giudice": "Chi decide i permessi", "coda-apri": "Apri la sessione", "coda-scrivi": "Scrivi alla sessione",
+  "coda-stop": "Ferma la sessione", "coda-chiudi": "Chiudi con /fine", "coda-menu": "Altri comandi",
+  "coda-checklist": "Su cosa lavorare", "coda-comando": "Comando del permesso", "coda-prove": "Prove della carta",
+  // Su cosa lavorare (checklist.js)
+  "checklist-corpo": "Elenco dei task", "checklist-manda": "Manda la scelta", "ripartenza-corpo": "Elenco dei task",
+  "ripartenza-barra": "Su cosa lavorare, chiusa", "ripartenza-apri": "Apri Su cosa lavorare", "ripartenza-riduci": "Riduci Su cosa lavorare",
+  // gli altri dialoghi
+  "cx-elenco": "Fonti del contesto", "cx-stato": "Stato del contesto", "cx-titolo": "Titolo del contesto", "cx-chiudi": "Chiudi",
+  "dp-elenco": "Coppie di doppioni", "dp-scartate": "Coppie scartate", "nuovo-aggiungi": "Aggiungi", "cambio-fai": "Conferma",
+  "imp-versione": "Versione di Volta", "note-elenco": "Elenco delle note", "settimana-elenco": "Elenco della settimana",
+  "sposta-tutto-etichetta": "Sposta tutto su", "sposta-tutto": "Sposta tutto su",
 };
 const PREFISSI = [
   ["todo-elenco-", "Elenco delle cose da fare"], ["scheda-", "Scheda"], ["dove-", "Dove nasce la sessione"], ["macchina-", "Macchina dove nasce la sessione"],
@@ -120,13 +153,37 @@ const PREFISSI = [
   ["vg-", "Gesto della sessione"], ["vl-", "Anteprima della sessione"], ["v-", "Sessione"],
   ["casa-", "Tessera del progetto"], ["p-", "Progetto"], ["g-", "Gruppo di todo"], ["t-", "Cosa da fare"], ["c-", "Spunta del todo"],
   ["l-", "Lavoraci"], ["m-", "Altro sul todo"], ["s-", "Suggerimento"],
+  ["vacc-", "Sessione scelta"], ["vgh-", "Gruppo di sessioni"], ["vgl-", "Arrivo nel gruppo"], ["volta-", "Tutte le sessioni"],
+  // il Direttore
+  ["coda-g-", "Gruppo del Direttore"], ["coda-g-p:", "Progetto nel Direttore"], ["coda-sez-", "Lista del Direttore"],
+  ["coda-sez-sessioni", "Sessioni"], ["coda-sez-compiti", "Compiti"],
+  ["coda-r-", "Riga del Direttore"], ["coda-r-s:", "Sessione nel Direttore"], ["coda-r-g:", "Permesso approvato"],
+  ["coda-rt-", "Titolo della carta"], ["coda-q-", "Comandi rapidi"], ["coda-q-apri-", "Apri"], ["coda-q-scrivi-", "Scrivi alla sessione"],
+  ["coda-q-stop-", "Ferma"], ["coda-q-chiudi-", "Chiudi con /fine"], ["coda-q-menu-", "Altri comandi"], ["coda-q-si-", "Approva"],
+  ["coda-q-no-", "Nega"], ["coda-q-nota-", "Nota"], ["coda-q-fatto-", "Già fatto"], ["coda-q-scarta-", "Scarta"],
+  ["coda-a-", "Risposta della carta"], ["coda-vista-", "Vista"], ["coda-a-apri", "Apri"], ["coda-a-rac", "Rispondi con la raccomandata"], ["coda-a-nota", "Nota"],
+  ["coda-a-fatto", "Già fatto"], ["coda-a-scarta", "Scarta"], ["coda-m-", "Macchina"], ["coda-prova-", "Prova della carta"],
+  // Su cosa lavorare
+  ["ck-", "Task da scegliere"], ["ck-t-", "Testo del task"], ["ck-c-", "Casella del task"], ["ck-f-", "Filone"], ["ck-fn-", "Nome del filone"], ["ck-g-", "Gesto sul task"], ["ck-n-", "Nota sul task"],
+  // gli altri dialoghi e i menu
+  ["compito-r-", "Dove parte il compito"], ["cp-", "Progetto da scegliere"],
+  ["cx-", "Fonte del contesto"], ["cx-t-", "Nome della fonte"], ["cx-d-", "Dettaglio della fonte"], ["cx-v-", "Anteprima della fonte"],
+  ["cx-a-", "Apri la fonte"], ["cx-r-", "Riga dell'anteprima"], ["cx-w-", "Avviso del contesto"],
+  ["dp-", "Coppia di doppioni"], ["dp-via-", "Coppia scartata"],
+  ["un-", "Progetto da unire"], ["un-r-", "Cosa cambia"], ["un-a-", "Avviso dell'unione"],
+  ["n-", "Scelta del todo"], ["ms-", "Voce del menu della sessione"], ["mp-", "Voce del menu del progetto"],
+  ["note-filtro-", "Filtro delle note"], ["note-riga-", "Nota"],
+  ["r-", "Proposta della settimana"], ["r-punto-", "Gesto della proposta"], ["r-altri-", "Mostra le altre"],
+  ["sposta-", "Macchina dove spostare"], ["sposta-tutto-", "Macchina dove spostare tutto"],
 ];
 
-// Il nome di un elemento dal suo id, o null se l'id non è fra quelli di Arturo.
+// Il nome di un elemento dal suo id, o null se l'id non è fra quelli di Arturo. Fra i prefissi vince il più lungo.
 export function nomeElemento(id) {
   const k = String(id ?? "");
   if (Object.hasOwn(NOMI_ELEMENTO, k)) return NOMI_ELEMENTO[k];
-  return PREFISSI.find(([p]) => k.startsWith(p))?.[1] ?? null;
+  let meglio = null;
+  for (const [p, n] of PREFISSI) if (k.startsWith(p) && (!meglio || p.length > meglio[0].length)) meglio = [p, n];
+  return meglio?.[1] ?? null;
 }
 
 // Le parti del layout e il loro blocco: la radice di ogni parte ha l'id misura-<parte> (main.js).
@@ -142,11 +199,27 @@ export function elementoSotto(punto, elementi) {
   if (!punto) return null;
   const validi = (elementi ?? []).filter((e) => e && typeof e.id === "string" && !e.own && !e.id.startsWith("nota-") &&
     e.width > 0 && e.height > 0);
-  const sotto = validi.filter((e) => punto.x >= e.x && punto.x < e.x + e.width && punto.y >= e.y && punto.y < e.y + e.height)
+  const qui = validi.filter((e) => punto.x >= e.x && punto.x < e.x + e.width && punto.y >= e.y && punto.y < e.y + e.height);
+  if (!qui.length) return null;
+  // Prima la vista disegnata in cima al punto (un dialogo sopra il Direttore, 22/11/2026: vinceva la riga sotto
+  // il dialogo, più piccola), poi l'elemento più piccolo dentro quella vista.
+  const cima = qui.reduce((a, b) => ((b.order ?? 0) > (a.order ?? 0) ? b : a));
+  const sotto = qui.filter((e) => e.view === cima.view)
     .sort((a, b) => a.width * a.height - b.width * b.height || (b.order ?? 0) - (a.order ?? 0));
   const e = sotto[0];
   if (!e) return null;
   const radice = e.id.startsWith(RADICE) ? e : validi.find((x) => x.view === e.view && x.id.startsWith(RADICE));
+  // Senza una parte del layout (il Direttore, un dialogo, un menu), la schermata dalla radice della stessa vista:
+  // l'elemento più grande della vista con un id di SCHERMATE.
+  const schermo = radice ? null : (Object.hasOwn(SCHERMATE, e.id) ? e : validi.filter((x) => x.view === e.view && Object.hasOwn(SCHERMATE, x.id))
+    .sort((a, b) => b.width * b.height - a.width * a.height)[0] ?? null);
+  if (schermo) {
+    const blocco = schermo.id === "coda" ? "direttore" : "dialogo";
+    const nomeSchermo = SCHERMATE[schermo.id];
+    const proprio = e === schermo ? null : nomeElemento(e.id);
+    return { id: e.id, nome: proprio ? `${proprio} · ${nomeSchermo}` : nomeSchermo, blocco, parte: schermo.id,
+      rettangolo: rett(Math.round(e.x), Math.round(e.y), Math.round(e.width), Math.round(e.height)) };
+  }
   const parte = radice ? radice.id.slice(RADICE.length) : null;
   const blocco = PARTE_BLOCCO[parte] ?? null;
   const nomeBlocco = blocco ? NOMI_BLOCCO[blocco] : null;

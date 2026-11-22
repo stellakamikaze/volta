@@ -379,6 +379,8 @@ export function righeOrchestra(sessioni, adesso = Date.now()) {
     vecchia: Boolean(s.vecchia), giudizi: s.giudizi && typeof s.giudizi === "object" ? s.giudizi : null,
     // il turno finito con un errore (limite d'uso, connessione persa, login scaduto): va in "Errori"
     errore: typeof s.errore?.tipo === "string" ? s.errore.tipo : null,
+    // i gesti che la sessione ha davvero (menu e Ferma), per le icone rapide della riga (rapidiRiga)
+    verbi: [...new Set([...menu(s), ...azioni(s)].map((v) => v.verbo))],
   }));
 }
 // I permessi approvati oggi da tutte le sessioni, dal più recente: una riga per permesso. Oggi vuol dire da
@@ -437,6 +439,84 @@ export function gruppiOrchestra(carte, righe, adesso = Date.now()) {
   }
   per.set("approvati", righeApprovati(righe, adesso));
   return GRUPPI_ORCHESTRA.map(([chiave, nome]) => ({ chiave, nome, carte: per.get(chiave) })).filter((g) => g.carte.length);
+}
+// Il Direttore in due liste (22/11/2026, richiesta: "una lista di sessioni aperte e una lista di task"): le
+// sessioni, con le loro domande e i loro permessi, e i compiti (bozze, task UF). Ogni voce: [chiave, nome, gruppi].
+export const SEZIONI_DIRETTORE = [
+  ["sessioni", "Sessioni", ["aspettano", "lavorano", "comando", "errori", "nonrispondono", "approvati"]],
+  ["compiti", "Compiti", ["bozze", "tu", "decidi"]],
+];
+// I gruppi che nella vista per progetto restano a parte: i permessi approvati sono un registro, non sessioni.
+const FUORI_PROGETTO = ["approvati"];
+// I gruppi che fanno salire un progetto in cima, nella vista per progetto: chiedono qualcosa a te.
+const URGENTI = ["aspettano", "errori", "bozze", "tu", "decidi"];
+// Le due viste del Direttore (l'interruttore in testata, tasto P): per stato o per progetto.
+export const VISTE_DIRETTORE = ["stato", "progetto"];
+export const vistaDopo = (v) => (v === "progetto" ? "stato" : "progetto");
+// Le sezioni del Direttore dai gruppi di gruppiOrchestra: [{ chiave, nome, gruppi, conto }]. Per stato i gruppi
+// restano quelli; per progetto ogni sezione ha un gruppo per progetto (chiave "p:<sezione>:<slug>"), con le
+// righe nell'ordine per stato e `stati` che dice di ogni riga il suo gruppo. Prima i progetti con qualcosa che
+// ti aspetta, poi per nome, "Senza progetto" in fondo. Una sezione vuota non c'è. `conto` salta i gruppi di
+// FUORI_CONTO, come la testata.
+export function sezioniDirettore(gruppi, vista = "stato") {
+  const per = new Map((gruppi ?? []).map((g) => [g.chiave, g]));
+  const out = [];
+  for (const [chiave, nome, chiavi] of SEZIONI_DIRETTORE) {
+    const gg = chiavi.map((k) => per.get(k)).filter((g) => g?.carte?.length);
+    if (!gg.length) continue;
+    const conto = gg.filter((g) => !FUORI_CONTO.includes(g.chiave)).reduce((n, g) => n + g.carte.length, 0);
+    if (vista !== "progetto") { out.push({ chiave, nome, gruppi: gg, conto }); continue; }
+    const progetti = new Map();
+    const aParte = [];
+    for (const g of gg) {
+      if (FUORI_PROGETTO.includes(g.chiave)) { aParte.push(g); continue; }
+      for (const c of g.carte) {
+        const s0 = slugDi(String(c?.progetto ?? "").trim());
+        const slug = s0 === SENZA_PROGETTO ? "" : s0;
+        const k = `p:${chiave}:${slug || "-"}`;
+        if (!progetti.has(k)) progetti.set(k, { chiave: k, nome: slug ? nomeProgetto(c.progetto) : SENZA, senza: !slug, urgente: false, carte: [], stati: {} });
+        const p = progetti.get(k);
+        p.carte.push(c);
+        p.stati[c.chiave] = g.nome;
+        if (URGENTI.includes(g.chiave)) p.urgente = true;
+      }
+    }
+    const ordinati = [...progetti.values()].sort((a, b) => Number(a.senza) - Number(b.senza) || Number(b.urgente) - Number(a.urgente)
+      || a.nome.localeCompare(b.nome, "it"));
+    out.push({ chiave, nome, gruppi: [...ordinati, ...aParte], conto });
+  }
+  return out;
+}
+// Le righe nell'ordine dell'elenco, per sezione e per gruppo, senza le sezioni e i gruppi chiusi.
+export const ordineSezioni = (sezioni, chiusi = new Set()) => (sezioni ?? []).flatMap((s) => (chiusi.has(s.chiave) ? [] : ordineVisto(s.gruppi, chiusi)));
+// I comandi rapidi di una riga del Direttore (22/11/2026, "per ciascuno voglio poter selezionare rapidamente i
+// comandi principali di gestione"): le icone a destra della riga sotto il puntatore e della riga scelta. Ogni
+// voce: { id, icona, testo, gesto } con gesto "apri", "scrivi", "menu", "verbo" (un gesto di sessione: `verbo`,
+// come il menu), "opzione" (`i`, una risposta della carta) o NOTE, GIA_FATTO, SCARTA. `conferma` vuole il
+// secondo clic (Chiudi con /fine).
+export function rapidiRiga(r) {
+  if (!r) return [];
+  const apri = { id: "apri", icona: "terminal", testo: r.origine === "uf" ? "Apri" : "Apri la sessione", gesto: "apri" };
+  if (r.vista === "giudizio") return [apri];
+  if (r.vista === "sessione") {
+    const v = Array.isArray(r.verbi) ? r.verbi : [];
+    const out = [apri];
+    if (!r.vecchia) out.push({ id: "scrivi", icona: "square-pen", testo: "Scrivi alla sessione", gesto: "scrivi" });
+    if (v.includes("stop")) out.push({ id: "stop", icona: "square", testo: "Ferma", gesto: "verbo", verbo: "stop" });
+    if (v.includes("chiudi")) out.push({ id: "chiudi", icona: "x", testo: "Chiudi con /fine", gesto: "verbo", verbo: "chiudi", conferma: "Clicca ancora per chiudere" });
+    if (!r.vecchia || v.length) out.push({ id: "menu", icona: "layers", testo: "Altri comandi", gesto: "menu" });
+    return out;
+  }
+  if (r.tipo === "permesso") {
+    return [{ id: "si", icona: "check", testo: APPROVA, gesto: "opzione", i: 0 }, { id: "no", icona: "x", testo: NEGA, gesto: "opzione", i: 1 }, apri];
+  }
+  return [apri, { id: "nota", icona: "square-pen", testo: "Nota", gesto: NOTE },
+    { id: "fatto", icona: "circle-check", testo: GIA_FATTO, gesto: GIA_FATTO }, { id: "scarta", icona: "archive", testo: SCARTA, gesto: SCARTA }];
+}
+// Un gesto col secondo clic (Chiudi con /fine dalle icone rapide): come toccoGiudice, per chiave. `prima` è
+// { chiave, ora } del primo clic o null. Torna { fai, prima }.
+export function toccoDoppio(prima, chiave, ora = Date.now()) {
+  return prima && prima.chiave === chiave && ora - prima.ora <= GIUDICE_TOCCO_MS ? { fai: true, prima: null } : { fai: false, prima: { chiave, ora } };
 }
 // Lo stato del giudice sulle macchine che lo dicono (campo `giudice` della voce di macchina della sonda):
 // { accese, spente, testo } con testo "decide Arturo", "decidi tu" o "decide Arturo su 2 di 3 macchine".
@@ -503,6 +583,8 @@ export function scriviA(r, s, schede = 0) {
 export function tastoOrchestra(k, c, mod = null) {
   if (k === "G" || (k === "g" && mod?.shift)) return { azione: "giudice" };
   if (k === "g") return null;
+  // P cambia la vista, per stato o per progetto (22/11/2026), su ogni riga e anche a elenco vuoto
+  if (k === "p") return { azione: "vista" };
   if (!c?.vista) return tastoCoda(k, c);
   if (k === "enter" || k === "t") return { azione: "apri" };
   // su una riga di sessione (step 4 del piano, 22/11/2026): N scrive alla sessione, M apre il suo menu
@@ -540,7 +622,7 @@ export function cartaDavanti(lista, chiavePrima, at) {
 // (Invio, 1-6, T, F, X, N, C) non fanno niente: prima Invio poteva rispondere alla sessione sbagliata.
 // Le frecce, Esc e il giudice restano. `a` è l'azione di tastoOrchestra.
 export const rigaCambiata = (prima, ora) => Boolean(prima) && prima !== ora;
-export const tastoFermo = (a) => Boolean(a) && !["salta", "indietro", "esci", "giudice"].includes(a.azione);
+export const tastoFermo = (a) => Boolean(a) && !["salta", "indietro", "esci", "giudice", "vista"].includes(a.azione);
 // Le prove di una carta: le immagini si mostrano nella vista, i video si aprono col programma del sistema.
 export const tipoProva = (p) => (/\.(png|jpe?g|gif|webp)$/i.test(String(p ?? "")) ? "immagine" : /\.(mp4|mov)$/i.test(String(p ?? "")) ? "video" : null);
 // Dove arriva la copia di una prova, relativa alla cartella dell'app: Herdr mostra solo le immagini che

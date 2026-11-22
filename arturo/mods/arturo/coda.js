@@ -26,12 +26,13 @@
 
 import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { theme, shared, run, exec, appHome, notify, layout } from "herdr";
+import { theme, shared, run, exec, appHome, notify, layout, readTextFile, writeTextFile } from "herdr";
 import { ICONA, punto, tasti, colore } from "./comuni.js";
 import { terminale } from "./casa.js";
 import { config, apriFile, nomeMacchina } from "./dati.js";
 import { passoCoda, cartaDavanti, tipoProva, copiaProva, comandoRisposta, daQuanto, nomeProgetto, testoPiano, etichettaOpzione, CODA_OPZIONI } from "./sessioni.js";
-import { comandoGesto, comandoChecklist, NOTE, UMANI, ordineVisto } from "./sessioni.js";
+import { comandoGesto, comandoChecklist, NOTE, GIA_FATTO, SCARTA, UMANI } from "./sessioni.js";
+import { sezioniDirettore, ordineSezioni, rapidiRiga, toccoDoppio, vistaDopo, VISTE_DIRETTORE, SENZA } from "./sessioni.js";
 import { gruppiOrchestra, tastoOrchestra, dettaglioRiga, CHIUSI_DI_SERIE, FUORI_CONTO, rigaCambiata, tastoFermo, toccoGiudice } from "./sessioni.js";
 import { azioniCarta, comandoPermesso, motivoPermesso, DENTRO_GRUPPO } from "./sessioni.js";
 import { codaMostrata, pannelloConCoda } from "./tessere.js";
@@ -42,6 +43,12 @@ import { tettoDi, entroDi, daCopiare, PROVA_RIPROVA_MS } from "./sessioni.js";
 const PROVA_H = 300;
 // Il rientro di tutto ciò che sta sotto il titolo: pallino più il suo spazio.
 const RIENTRO = PALLINO + SPAZIO.m + 2;
+// I pulsanti della riga di sessione scelta, dopo Apri: per comando rapido (rapidiRiga) l'id, il testo e il tasto.
+// Gli id restano scritti per intero: lo strumento note li nomina (NOMI_ELEMENTO di nota.js, HZ215).
+const PULSANTI_SESSIONE = {
+  scrivi: ["coda-scrivi", "Scrivi", "N"], stop: ["coda-stop", "Ferma", null],
+  chiudi: ["coda-chiudi", "Chiudi con /fine", null], menu: ["coda-menu", "Menu", "M"],
+};
 
 // Il nodo `id` nell'albero del layout vivo, o null (come trova() di testata.js).
 function nodoDi(n, id) {
@@ -61,6 +68,9 @@ export class Coda {
     this.chiusi = new Set(CHIUSI_DI_SERIE);   // i gruppi chiusi, per chiave: i permessi approvati di serie
     this.cambiata = false;  // la riga sotto il cursore è cambiata senza un tasto: Invio e 1-6 aspettano un passo
     this.toccoG = null;     // l'ora del primo Maiusc+G: il secondo entro 2 s cambia il giudice
+    this.vista = "stato";   // per stato o per progetto (P, l'interruttore in testata): resta in direttore.json
+    this.sotto = null;      // la riga sotto il puntatore: mostra i comandi rapidi al posto dello stato
+    this.toccoQ = null;     // il primo clic su un comando rapido che vuole il secondo (Chiudi con /fine)
     this.scroll = ScrollHandle.new();
     this.py = "python3";
     this.script = `${appHome()}/mods/arturo/volta_carte.py`;
@@ -76,6 +86,12 @@ export class Coda {
     });
     this.handle = cx.focus_handle();
     cx.spawn(async () => { try { this.py = (await config()).arturo[0]; } catch { /* resta python3 */ } });
+    cx.spawn(async (cx) => {
+      try {
+        const v = JSON.parse((await readTextFile(this.fileVista())) || "{}")?.vista;
+        if (VISTE_DIRETTORE.includes(v) && v !== this.vista) { this.vista = v; cx.notify(); }
+      } catch { /* resta per stato */ }
+    });
     // La parte nasce la prima volta che si mostra, cioè al primo ⌘J: la tastiera va subito all'elenco.
     cx.timer.after(150, () => this.handle.focus());
     // ⌘J scrive arturo.coda.apri: prima riga, niente risposta libera, tastiera sull'elenco. La parte
@@ -116,9 +132,72 @@ export class Coda {
     return gruppiOrchestra(Array.isArray(l) ? l : [], Array.isArray(o?.righe) ? o.righe : []);
   }
 
-  // Le righe nell'ordine dell'elenco: per gruppo, senza i gruppi chiusi.
+  // Le due liste (Sessioni, Compiti), per stato o per progetto (sezioniDirettore di sessioni.js).
+  sezioni() {
+    return sezioniDirettore(this.gruppi(), this.vista);
+  }
+
+  // Le righe nell'ordine dell'elenco: per sezione e per gruppo, senza quelli chiusi.
   elenco() {
-    return ordineVisto(this.gruppi(), this.chiusi);
+    return ordineSezioni(this.sezioni(), this.chiusi);
+  }
+
+  // Dove resta la vista scelta, fra un riavvio e l'altro.
+  fileVista() {
+    return `${appHome()}/direttore.json`;
+  }
+
+  // P o l'interruttore: per stato o per progetto. La scelta resta, la riga scelta pure (per chiave).
+  giraVista(cx, v = vistaDopo(this.vista)) {
+    if (v === this.vista) return;
+    this.vista = v;
+    this.seguiScelta = true;
+    cx.notify();
+    cx.spawn(async () => {
+      try {
+        const prima = await readTextFile(this.fileVista()).catch(() => null);
+        await writeTextFile(this.fileVista(), JSON.stringify({ vista: v }) + "\n", prima ?? null);
+      } catch { /* la vista vale fino al riavvio */ }
+    });
+  }
+
+  // La riga sotto il puntatore, per i comandi rapidi.
+  passaRiga(k, dentro, cx) {
+    if (dentro && this.sotto !== k) { this.sotto = k; cx.notify(); }
+    else if (!dentro && this.sotto === k) { this.sotto = null; cx.notify(); }
+  }
+
+  // Un comando rapido (rapidiRiga di sessioni.js) sulla riga `r`. Chiudi con /fine vuole il secondo clic.
+  rapido(r, q, cx) {
+    if (q.conferma) {
+      const tt = toccoDoppio(this.toccoQ, `${r.chiave}|${q.id}`);
+      this.toccoQ = tt.prima;
+      cx.notify();
+      if (!tt.fai) { cx.timer.after(2100, (cx) => cx.notify()); return; }
+    }
+    if (q.gesto === "apri") return this.apri(r);
+    if (q.gesto === "menu") return this.menu(r);
+    if (q.gesto === "verbo") return run(`arturo.volta-gesto-${q.verbo}-${r.sessione}`);
+    if (q.gesto === "opzione") return this.rispondi(r, String((r.opzioni ?? [])[q.i] ?? ""));
+    if (q.gesto === "scrivi" || q.gesto === NOTE) {
+      this.scegli(r, cx);
+      this.apriCampo(NOTE);
+      return cx.notify();
+    }
+    if (q.gesto === GIA_FATTO || q.gesto === SCARTA) return this.esegui(r, q.gesto);
+  }
+
+  // Il dove di una riga compatta: per progetto il nome del progetto lo dice già il gruppo, e la riga lo salta.
+  dovePiano(testo, r) {
+    if (this.vista !== "progetto") return testo;
+    const p = `${r.progetto ? nomeProgetto(r.progetto) : SENZA} · `;
+    return testo.startsWith(p) ? testo.slice(p.length) : testo;
+  }
+
+  // Il secondo clic che manca su un comando rapido, per l'etichetta "Clicca ancora".
+  attende(r, q) {
+    const p = this.toccoQ;
+    return Boolean(q.conferma) && Boolean(p) && p.chiave === `${r.chiave}|${q.id}` && Date.now() - p.ora <= 2000;
   }
 
   // La riga sotto il cursore. Se è cambiata senza un tasto (rigaCambiata di sessioni.js: una riga di sessione
@@ -244,6 +323,7 @@ export class Coda {
       return notify({ title: "Giudice dei permessi", body: "Premi di nuovo Maiusc+G entro 2 secondi per cambiarlo.", level: "info", timeout: 2000 });
     }
     if (a.azione === "esci") return terminale();
+    if (a.azione === "vista") return this.giraVista(cx);
     if (a.azione === "rispondi") return this.rispondi(c, a.testo);
     if (a.azione === "apri") return this.apri(c);
     if (a.azione === "scrivi") { this.apriCampo(NOTE); return cx.notify(); }
@@ -266,19 +346,26 @@ export class Coda {
   render(cx) {
     const t = theme();
     const gruppi = this.gruppi();
-    const l = ordineVisto(gruppi, this.chiusi);
+    const sezioni = sezioniDirettore(gruppi, this.vista);
+    const l = ordineSezioni(sezioni, this.chiusi);
     const c = this.davanti();
     if (c && !c.vista) this.copiaProve(c, cx);
-    // L'elenco ha figli piatti (intestazioni e righe), così scroll_to_item porta in vista la riga scelta.
+    // L'elenco ha figli piatti (sezioni, gruppi e righe), così scroll_to_item porta in vista la riga scelta.
     const figli = [];
     let scelta = -1;
-    for (const g of gruppi) {
-      figli.push(this.intestazione(t, g));
-      if (this.chiusi.has(g.chiave)) continue;
-      for (const x of g.carte) {
-        if (c && x.chiave === c.chiave) scelta = figli.length;
-        const su = Boolean(c) && x.chiave === c.chiave;
-        figli.push(x.vista === "sessione" ? this.rigaSessione(t, x, su) : x.vista === "giudizio" ? this.rigaGiudizio(t, x, su) : this.riga(t, x, su));
+    for (const s of sezioni) {
+      figli.push(this.testaSezione(t, s));
+      if (this.chiusi.has(s.chiave)) continue;
+      for (const g of s.gruppi) {
+        figli.push(this.intestazione(t, g));
+        if (this.chiusi.has(g.chiave)) continue;
+        for (const x of g.carte) {
+          if (c && x.chiave === c.chiave) scelta = figli.length;
+          const su = Boolean(c) && x.chiave === c.chiave;
+          // per progetto la riga dice il suo stato, che l'intestazione non dice più
+          const stato = g.stati?.[x.chiave] ?? null;
+          figli.push(x.vista === "sessione" ? this.rigaSessione(t, x, su) : x.vista === "giudizio" ? this.rigaGiudizio(t, x, su) : this.riga(t, x, su, stato));
+        }
       }
     }
     if (this.seguiScelta && scelta >= 0) { this.seguiScelta = false; this.scroll.scroll_to_item(scelta); }
@@ -289,7 +376,7 @@ export class Coda {
       .child(this.testa(t, gruppi, quante))
       .child(quante
         ? v_flex().id("coda-corpo").flex_1().overflow_y_scroll().track_scroll(this.scroll)
-          .px(SPAZIO.xxl - SPAZIO.m).pb(SPAZIO.xxl).gap(SPAZIO.xs).children(figli)
+          .px(SPAZIO.l).pb(SPAZIO.xl).children(figli)
         : div().id("coda-corpo").flex_1().child(this.vuota(t)));
   }
 
@@ -307,17 +394,19 @@ export class Coda {
     const mm = Array.isArray(o?.macchine) ? o.macchine : [];
     const si = Number(o?.si) || 0;
     const nGuardare = daGuardare.reduce((n, g) => n + g.carte.length, 0);
-    return v_flex().flex_none().px(SPAZIO.xxl).pt(SPAZIO.xxl).pb(SPAZIO.l).gap(SPAZIO.s)
+    // la vista compatta (22/11/2026): nome, conti, interruttore e + Compito su una riga; sotto, in piccolo, le
+    // macchine e chi decide i permessi
+    return v_flex().flex_none().px(SPAZIO.xl).pt(SPAZIO.l).pb(SPAZIO.m).gap(SPAZIO.xs).border_b(1).border_color(t.border)
       .child(h_flex().gap(SPAZIO.l).items_center()
-        .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Direttore"))
-        .child(div().flex_1())
+        .child(div().flex_none().font_family("Arturo Archivo").text_size(TESTO.testata).text_color(t.foreground).child("Direttore"))
+        .child(div().id("coda-conti").flex_1().min_w(0).truncate().text_size(TESTO.etichetta).text_color(t.muted)
+          .child(quante > 0 ? (nGuardare > 0 ? conti : "Niente da guardare adesso") : ""))
+        .child(this.interruttore(t))
         // "+ Compito": lo stesso dialogo di ⌘N (compito.js, #6186)
         .child(this.secondario(t, "coda-compito", "plus", "Compito", tasti().compito, () => run("arturo.compito"))))
-      .when(quante > 0, (el) => el.child(div().truncate().text_size(TESTO.etichetta).text_color(t.muted)
-        .child(nGuardare > 0 ? conti : "Niente da guardare adesso")))
       // lo stato delle macchine (step 4 del piano): chi risponde, da quando no, chi decide i permessi; a destra i
       // sì di Arturo oggi e il pulsante che cambia chi decide (Maiusc+G due volte da tastiera, toccoGiudice)
-      .when(mm.length > 0 || Boolean(gd), (el) => el.child(h_flex().id("coda-macchine").gap(SPAZIO.l).items_center().pt(SPAZIO.xs)
+      .when(mm.length > 0 || Boolean(gd), (el) => el.child(h_flex().id("coda-macchine").gap(SPAZIO.l).items_center()
         .children(mm.map((m, i) => h_flex().id(`coda-m-${i}`).flex_none().gap(SPAZIO.s + 2).items_center()
           .child(punto(m.accesa ? t.done ?? t.accent : t.blocked, PALLINO))
           .child(div().text_size(TESTO.nota).text_color(m.accesa ? t.muted : t.blocked).child(m.testo))))
@@ -342,10 +431,40 @@ export class Coda {
       .when(letto, (el) => el.child(this.forte(t, "coda-vuota-compito", "Nuovo compito", tasti().compito, () => run("arturo.compito"))));
   }
 
-  // L'intestazione di un gruppo: apre e chiude, col conto e cosa c'è dentro (DENTRO_GRUPPO di sessioni.js).
+  // L'interruttore della vista (22/11/2026): due segmenti, Per stato e Per progetto; anche P da tastiera.
+  interruttore(t) {
+    const segmento = (v, testo) => {
+      const su = this.vista === v;
+      return h_flex().id(`coda-vista-${v}`).flex_none().h(PULSANTE.fitto - 4).px(SPAZIO.m).items_center().rounded(RAGGIO.controllo - 2)
+        .cursor_pointer().when(su, (el) => el.bg(t.selected).text_color(t.foreground)).when(!su, (el) => el.text_color(t.muted).hover((s) => s.text_color(t.foreground)))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => this.giraVista(cx, v))
+        .accessibility_label(`${testo}, tasto P`)
+        .child(div().text_size(TESTO.nota).child(testo));
+    };
+    return h_flex().id("coda-vista").flex_none().h(PULSANTE.fitto).p(2).gap(2).items_center().rounded(RAGGIO.controllo)
+      .border_1().border_color(t.border).tooltip("Cambia vista: tasto P")
+      .child(segmento("stato", "Per stato"))
+      .child(segmento("progetto", "Per progetto"));
+  }
+
+  // L'intestazione di una delle due liste: Sessioni o Compiti, col conto. Apre e chiude.
+  testaSezione(t, s) {
+    const chiusa = this.chiusi.has(s.chiave);
+    return h_flex().id(`coda-sez-${s.chiave}`).px(SPAZIO.s).pt(SPAZIO.l).pb(SPAZIO.xs).gap(SPAZIO.s + 2).items_center().cursor_pointer()
+      .border_b(1).border_color(t.border)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => this.giraGruppo(s.chiave, cx))
+      .child(svg(ICONA(chiusa ? "chevron-right" : "chevron-down")).size(12).text_color(t.muted))
+      .child(div().text_size(TESTO.corpo).font_semibold().text_color(t.foreground).child(s.nome))
+      .child(div().text_size(TESTO.nota).text_color(t.dim).child(String(s.conto)));
+  }
+
+  // L'intestazione di un gruppo: apre e chiude, col conto e cosa c'è dentro (DENTRO_GRUPPO di sessioni.js). Per
+  // progetto il gruppo è un progetto.
   intestazione(t, g) {
     const chiuso = this.chiusi.has(g.chiave);
-    return h_flex().id(`coda-g-${g.chiave}`).px(SPAZIO.m).pt(SPAZIO.l).pb(SPAZIO.xs).gap(SPAZIO.s + 2).items_center().cursor_pointer()
+    return h_flex().id(`coda-g-${g.chiave}`).px(SPAZIO.s).pt(SPAZIO.m).pb(SPAZIO.xs).gap(SPAZIO.s + 2).items_center().cursor_pointer()
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => this.giraGruppo(g.chiave, cx))
       .child(svg(ICONA(chiuso ? "chevron-right" : "chevron-down")).size(12).text_color(t.dim))
@@ -376,52 +495,87 @@ export class Coda {
   // Una carta: pallino, titolo, dove viene e la riga sotto (su un permesso il comando, in carattere fisso). La
   // riga scelta ha il fondo selected, si apre col dettaglio e porta i pulsanti (azioni()): uno forte, che dice
   // l'azione, poi gli altri. Le righe non scelte non hanno pulsanti: si sceglie col clic o con le frecce.
-  riga(t, c, scelta) {
+  riga(t, c, scelta, stato = null) {
     const umano = UMANI.includes(c.tipo);
     const { titolo, sotto, dove } = this.testi(c);
     const cmd = c.tipo === "permesso" ? comandoPermesso(c) : null;
-    return v_flex().id(`coda-r-${c.chiave}`).w_full().px(SPAZIO.m).py(SPAZIO.s + 2).gap(SPAZIO.xs + 2).rounded(RAGGIO.riga)
-      .when(scelta, (el) => el.bg(t.selected))
+    // la vista compatta (22/11/2026): una linea sola, col dove in tenue e, sotto il puntatore, i comandi rapidi
+    // al posto del segno di chi agisce; la riga scelta si apre col dettaglio e i pulsanti
+    const segno = umano ? (c.tipo === "permesso" ? "Permesso" : `Solo tu: ${c.tipo}`) : stato;
+    return v_flex().id(`coda-r-${c.chiave}`).w_full().px(SPAZIO.m).py(SPAZIO.xs).gap(SPAZIO.xs).rounded(RAGGIO.riga)
+      .when(scelta, (el) => el.bg(t.selected).py(SPAZIO.s + 2))
       .when(!scelta, (el) => el.hover((s) => s.bg(t.hover)))
+      .on_hover((h, cx) => this.passaRiga(c.chiave, h, cx))
       // pallino, titolo e dove: un bersaglio solo, sceglie la riga
-      .child(v_flex().id(`coda-rt-${c.chiave}`).w_full().gap(SPAZIO.xs).cursor_pointer()
+      .child(h_flex().id(`coda-rt-${c.chiave}`).w_full().min_h(PULSANTE.fitto).gap(SPAZIO.m + 2).items_center().cursor_pointer()
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => this.scegli(c, cx))
-        .child(h_flex().w_full().gap(SPAZIO.m + 2).items_center()
-          .child(punto(c.blocco || umano ? t.blocked : t.accent, PALLINO))
-          .child(div().flex_1().min_w(0).when(!scelta, (el) => el.truncate()).when(scelta, (el) => el.whitespace_normal())
-            .text_size(TESTO.corpo).text_color(t.foreground).child(titolo))
-          .when(umano, (el) => el.child(div().flex_none().px(SPAZIO.s + 2).rounded(RAGGIO.controllo).border_1().border_color(t.blocked)
-            .text_size(TESTO.nota).text_color(t.blocked).child(c.tipo === "permesso" ? "Permesso" : `Solo tu: ${c.tipo}`))))
-        .child(div().pl(RIENTRO).truncate().text_size(TESTO.nota).text_color(t.muted).child(dove))
-        .when(Boolean(cmd) && !scelta, (el) => el.child(div().pl(RIENTRO).truncate().font_family("Atkinson Hyperlegible Mono")
-          .text_size(TESTO.nota).text_color(t.foreground).child(cmd.testo)))
-        .when(!cmd && Boolean(sotto) && !scelta, (el) => el.child(div().pl(RIENTRO).truncate().text_size(TESTO.etichetta).text_color(t.muted).child(sotto))))
+        .child(punto(c.blocco || umano ? t.blocked : t.accent, PALLINO))
+        .child(div().flex_1().min_w(0).when(!scelta, (el) => el.truncate()).when(scelta, (el) => el.whitespace_normal())
+          .text_size(TESTO.corpo).text_color(t.foreground).child(titolo))
+        .when(!scelta, (el) => el.child(div().flex_shrink(1).min_w(0).max_w(260).truncate().text_size(TESTO.nota).text_color(t.dim)
+          .child(cmd ? cmd.testo : this.dovePiano(dove, c))))
+        .child(this.destra(t, c, scelta, segno, umano ? t.blocked : t.dim)))
+      .when(scelta, (el) => el.child(div().pl(RIENTRO).truncate().text_size(TESTO.nota).text_color(t.muted).child(dove)))
       .when(scelta, (el) => el.child(this.dettaglio(t, c, sotto, cmd)))
       .when(scelta, (el) => el.child(this.azioni(t, c)));
   }
 
-  // Una sessione: pallino del colore della fase, titolo, frase di stato a destra, sotto progetto · macchina ·
-  // da quanto · ultima azione. Il clic sceglie la riga, il doppio clic (o Invio, T) la apre. Scelta, porta Apri
-  // (forte), Scrivi e Menu.
+  // Il lato destro di una riga compatta: sotto il puntatore i comandi rapidi (rapidiRiga), altrimenti il segno
+  // (lo stato, chi agisce). La riga scelta ha già i suoi pulsanti sotto: lì resta il segno.
+  destra(t, r, scelta, segno, tinta) {
+    if (!scelta && this.sotto === r.chiave) {
+      const qq = rapidiRiga(r);
+      const corto = String(r.chiave).replace(/[^0-9A-Za-z_-]+/g, "_");
+      return h_flex().id(`coda-q-${corto}`).flex_none().gap(2).items_center()
+        .children(qq.map((q) => this.iconaRapida(t, `coda-q-${q.id}-${corto}`, q, this.attende(r, q), (_e, cx) => this.rapido(r, q, cx))));
+    }
+    return div().flex_none().text_size(TESTO.nota).text_color(tinta).child(segno ?? "");
+  }
+
+  // Un comando rapido: un'icona quieta col suggerimento. In attesa del secondo clic dice "Clicca ancora".
+  iconaRapida(t, id, q, attesa, azione) {
+    return h_flex().id(id).flex_none().h(PULSANTE.fitto).min_w(PULSANTE.fitto).px(attesa ? SPAZIO.m : 0).gap(SPAZIO.s).justify_center().items_center()
+      .rounded(RAGGIO.controllo).cursor_pointer()
+      .when(attesa, (el) => el.bg(t.blocked).text_color(t.background))
+      .when(!attesa, (el) => el.text_color(t.muted).hover((s) => s.bg(t.raised).text_color(t.foreground)))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(azione)
+      .tooltip(q.testo)
+      .accessibility_label(q.testo)
+      .child(svg(ICONA(q.icona)).size(ICONA_MISURA.piccola).flex_none())
+      .when(attesa, (el) => el.child(div().text_size(TESTO.nota).font_semibold().child(q.conferma)));
+  }
+
+  // Una sessione: pallino del colore della fase, titolo, progetto · macchina · da quanto in tenue, frase di stato
+  // a destra (sotto il puntatore, i comandi rapidi). Il clic sceglie la riga, il doppio clic (o Invio, T) la
+  // apre. Scelta, porta Apri (forte) e i comandi di rapidiRiga: Scrivi, Ferma, Chiudi con /fine, Menu.
   rigaSessione(t, r, scelta) {
     const f = r.frase ?? { testo: "", colore: "muted" };
-    return v_flex().id(`coda-r-${r.chiave}`).w_full().px(SPAZIO.m).py(SPAZIO.s + 2).gap(SPAZIO.xs).rounded(RAGGIO.riga).cursor_pointer()
-      .when(scelta, (el) => el.bg(t.selected))
+    const altri = rapidiRiga(r).filter((q) => PULSANTI_SESSIONE[q.id]);
+    return v_flex().id(`coda-r-${r.chiave}`).w_full().px(SPAZIO.m).py(SPAZIO.xs).gap(SPAZIO.xs).rounded(RAGGIO.riga).cursor_pointer()
+      .when(scelta, (el) => el.bg(t.selected).py(SPAZIO.s + 2))
       .when(!scelta, (el) => el.hover((s) => s.bg(t.hover)))
+      .on_hover((h, cx) => this.passaRiga(r.chiave, h, cx))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((e, cx) => (e?.click_count > 1 ? this.apri(r) : this.scegli(r, cx)))
-      .child(h_flex().w_full().gap(SPAZIO.m + 2).items_center()
+      .child(h_flex().w_full().min_h(PULSANTE.fitto).gap(SPAZIO.m + 2).items_center()
         .child(punto(colore(t, f.colore), PALLINO))
         .child(div().flex_1().min_w(0).truncate().text_size(TESTO.corpo).text_color(r.vecchia ? t.muted : t.foreground).child(r.titolo ?? ""))
-        .child(div().flex_none().text_size(TESTO.nota).text_color(colore(t, f.colore)).child(f.testo ?? "")))
-      .child(div().pl(RIENTRO).truncate().text_size(TESTO.nota).text_color(t.muted).child(dettaglioRiga(r, nomeMacchina)))
+        .when(!scelta, (el) => el.child(div().flex_shrink(1).min_w(0).max_w(260).truncate().text_size(TESTO.nota).text_color(t.dim)
+          .child(this.dovePiano(dettaglioRiga({ ...r, azione: "" }, nomeMacchina), r))))
+        .child(this.destra(t, r, scelta, f.testo ?? "", colore(t, f.colore))))
+      .when(scelta, (el) => el.child(div().pl(RIENTRO).truncate().text_size(TESTO.nota).text_color(t.muted).child(dettaglioRiga(r, nomeMacchina))))
       .when(scelta && Boolean(this.scrivo), (el) => el.child(this.campo(t, `Scrivi a ${r.titolo ?? "la sessione"}: Invio la manda, Esc annulla`)))
       .when(scelta, (el) => el.child(h_flex().pl(RIENTRO).gap(SPAZIO.m).pt(SPAZIO.s).flex_wrap().items_center()
         .child(this.forte(t, "coda-apri", "Apri la sessione", "Invio", () => this.apri(r)))
-        // step 4 del piano (22/11/2026): scrivere alla sessione e il suo menu, senza aprirla
-        .when(!r.vecchia, (el) => el.child(this.secondario(t, "coda-scrivi", "square-pen", "Scrivi", "N", (_e, cx) => { this.apriCampo(NOTE); cx.notify(); })))
-        .when(!r.vecchia, (el) => el.child(this.secondario(t, "coda-menu", "layers", "Menu", "M", () => this.menu(r))))));
+        // step 4 del piano (22/11/2026): scrivere alla sessione e il suo menu, senza aprirla; dal 22/11 anche
+        // Ferma e Chiudi con /fine (due clic), gli stessi comandi rapidi della riga
+        .children(altri.map((q) => {
+          const [id, testo, tasto] = PULSANTI_SESSIONE[q.id];
+          return this.attende(r, q) ? this.iconaRapida(t, id, q, true, (_e, cx) => this.rapido(r, q, cx))
+            : this.secondario(t, id, q.icona, testo, tasto, (_e, cx) => this.rapido(r, q, cx));
+        }))));
   }
 
   // Il campo di testo della riga scelta: la nota di una carta, il commento di un gesto, il testo per una sessione.
@@ -437,17 +591,20 @@ export class Coda {
   // Un permesso approvato da Arturo oggi: il passo, la sessione e il perché. Invio o T aprono la sessione.
   rigaGiudizio(t, r, scelta) {
     const quando = r.quando ? daQuanto(new Date(r.quando).toISOString()) : "";
-    return v_flex().id(`coda-r-${r.chiave}`).w_full().px(SPAZIO.m).py(SPAZIO.s + 2).gap(SPAZIO.xs).rounded(RAGGIO.riga).cursor_pointer()
-      .when(scelta, (el) => el.bg(t.selected))
+    const di = [r.di, r.progetto ? nomeProgetto(r.progetto) : "", nomeMacchina(r.host), quando].filter(Boolean).join(" · ");
+    return v_flex().id(`coda-r-${r.chiave}`).w_full().px(SPAZIO.m).py(SPAZIO.xs).gap(SPAZIO.xs).rounded(RAGGIO.riga).cursor_pointer()
+      .when(scelta, (el) => el.bg(t.selected).py(SPAZIO.s + 2))
       .when(!scelta, (el) => el.hover((s) => s.bg(t.hover)))
+      .on_hover((h, cx) => this.passaRiga(r.chiave, h, cx))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => this.scegli(r, cx))
-      .child(h_flex().w_full().gap(SPAZIO.m + 2).items_center()
+      .child(h_flex().w_full().min_h(PULSANTE.fitto).gap(SPAZIO.m + 2).items_center()
         .child(svg(ICONA("circle-check")).size(12).flex_none().text_color(t.done ?? t.accent))
         .child(div().flex_1().min_w(0).when(!scelta, (el) => el.truncate()).when(scelta, (el) => el.whitespace_normal())
-          .font_family("Atkinson Hyperlegible Mono").text_size(TESTO.nota).text_color(t.foreground).child(r.titolo ?? "")))
-      .child(div().pl(RIENTRO).truncate().text_size(TESTO.nota).text_color(t.muted)
-        .child([r.di, r.progetto ? nomeProgetto(r.progetto) : "", nomeMacchina(r.host), quando].filter(Boolean).join(" · ")))
+          .font_family("Atkinson Hyperlegible Mono").text_size(TESTO.nota).text_color(t.foreground).child(r.titolo ?? ""))
+        .when(!scelta, (el) => el.child(div().flex_shrink(1).min_w(0).max_w(260).truncate().text_size(TESTO.nota).text_color(t.dim).child(di)))
+        .when(!scelta, (el) => el.child(this.destra(t, r, false, "", t.dim))))
+      .when(scelta, (el) => el.child(div().pl(RIENTRO).truncate().text_size(TESTO.nota).text_color(t.muted).child(di)))
       .when(scelta && Boolean(r.motivo), (el) => el.child(div().pl(RIENTRO).w_full().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
         .child(`Perché: ${motivoPermesso(r.motivo)}`)))
       .when(scelta, (el) => el.child(h_flex().pl(RIENTRO).gap(SPAZIO.m).pt(SPAZIO.s)
