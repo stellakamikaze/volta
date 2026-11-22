@@ -396,7 +396,10 @@ def scrivi(f, d):
         pass
 # I giudizi dei permessi (Fase 2 del piano dell'Orchestratore, 20/11/2026): hooks/giudice-permessi.py della
 # config scrive una riga per permesso in cache/giudizi/<sessionId>.jsonl. Da oggi: quanti sì, quanti in tutto,
-# gli ultimi tre sì e l'ultimo giudizio. Si leggono solo gli ultimi 64 KB; i tetti li mette giudizi_riga().
+# gli ultimi GIUDIZI_SI sì e l'ultimo giudizio. Si leggono solo gli ultimi 64 KB; i tetti li mette giudizi_riga().
+# GIUDIZI_SI è APPROVATI_MAX di sessioni.js (22/11/2026): con tre sì per sessione il gruppo "Approvati da Arturo"
+# dell'Orchestratore perdeva i sì di prima di una sessione che ne aveva avuti molti.
+GIUDIZI_SI = 20
 def giudizi_di(f):
     try:
         with open(f, "rb") as fh:
@@ -418,7 +421,7 @@ def giudizi_di(f):
         return None
     si = [v for v in vv if v.get("decisione") == "si"]
     corta = lambda v: {k: (str(v.get(k) or "")[:200] if k != "quando" else v["quando"]) for k in ("quando", "decisione", "riga", "motivo")}  # noqa: E731
-    return {"si": len(si), "tutti": len(vv), "ultimi": [corta(v) for v in si[-3:]], "ultimo": corta(vv[-1])}
+    return {"si": len(si), "tutti": len(vv), "ultimi": [corta(v) for v in si[-GIUDIZI_SI:]], "ultimo": corta(vv[-1])}
 # Le code delle trascrizioni (#5489): ogni 30 secondi la sonda rileggeva fino a 3 MB per sessione, 38 MB
 # a giro. Ora tiene per sessione il file, il punto fin dove ha letto (la fine dell'ultima riga intera) e
 # lo stato del calcolo a quel punto: un file fermo non si rilegge, uno cresciuto si legge dal punto.
@@ -431,8 +434,11 @@ prima_letture = json.dumps(letture, sort_keys=True)
 VUOTO = {"risposta": "", "azione": "", "ultimo": "", "interazione": "", "coda": "", "chi": "", "fineFatta": False, "persona": "", "errore": None, "riuscita": "", "nomeDato": ""}
 def errore_api(d):
     # La ripresa da sola (#5882): un turno finito col limite d'uso (rate_limit, con l'ora di sblocco) o con
-    # la connessione persa (server_error). Gli altri errori (login scaduto) aspettano la persona.
+    # la connessione persa (server_error). Il login scaduto (authentication_failed, 22/11/2026) non riparte da
+    # solo: il tipo "login" porta la sessione fra gli errori dell'Orchestratore, che aspettano la persona.
     e = d.get("error")
+    if e == "authentication_failed":
+        return {"tipo": "login", "quando": d.get("timestamp") or "", "sblocco": None}
     if e not in ("rate_limit", "server_error"):
         return None
     r = d.get("apiErrorParams")
@@ -1816,15 +1822,20 @@ def ripartenza_di(r, adesso=None):
 
 def errore_riga(e):
     """L'errore della riga (#5882): { tipo, quando, sblocco } con sblocco in secondi o None, oppure None."""
-    if not isinstance(e, dict) or e.get("tipo") not in ("limite", "connessione") or not isinstance(e.get("quando"), str):
+    if not isinstance(e, dict) or e.get("tipo") not in ("limite", "connessione", "login") or not isinstance(e.get("quando"), str):
         return None
     t = e.get("sblocco")
     return {"tipo": e["tipo"], "quando": e["quando"][:40],
             "sblocco": t if isinstance(t, (int, float)) and not isinstance(t, bool) and t > 0 else None}
 
 
+# Lo stesso tetto di GIUDIZI_SI nella SONDA (APPROVATI_MAX di sessioni.js): la SONDA gira da sola sulle altre
+# macchine e non vede le costanti di qui.
+GIUDIZI_SI = 20
+
+
 def giudizi_riga(g):
-    """I giudizi dei permessi di oggi coi tetti di Volta: { si, tutti, ultimi: [{ quando, riga, motivo }] al più 3,
+    """I giudizi dei permessi di oggi coi tetti di Volta: { si, tutti, ultimi: [{ quando, riga, motivo }] al più GIUDIZI_SI,
     ultimo: { quando, decisione, riga, motivo } }, righe da 160 e motivi da 160. None senza giudizi."""
     if not isinstance(g, dict):
         return None
@@ -1837,7 +1848,7 @@ def giudizi_riga(g):
             return None
         return {"quando": num(v.get("quando")), "decisione": v.get("decisione") if v.get("decisione") in ("si", "persona", "fisso") else "persona",
                 "riga": " ".join(str(v.get("riga") or "").split())[:160], "motivo": " ".join(str(v.get("motivo") or "").split())[:160]}
-    ultimi = [x for x in (voce(v) for v in (g.get("ultimi") if isinstance(g.get("ultimi"), list) else [])[-3:]) if x]
+    ultimi = [x for x in (voce(v) for v in (g.get("ultimi") if isinstance(g.get("ultimi"), list) else [])[-GIUDIZI_SI:]) if x]
     return {"si": int(num(g.get("si"))), "tutti": int(num(g.get("tutti"))), "ultimi": ultimi, "ultimo": voce(g.get("ultimo"))}
 
 

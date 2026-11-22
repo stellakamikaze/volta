@@ -14,17 +14,19 @@
 // Dal 20/11/2026 è l'Orchestratore (Fase 2 del piano dell'Orchestratore, #6185): in cima tutte le sessioni per
 // stato (ti aspettano, lavorano, aspettano un comando, errori), sotto i gruppi di prima e in fondo i permessi
 // approvati da Arturo oggi (gruppiOrchestra di sessioni.js, shared arturo.orchestra di volta.js). Su una riga di
-// sessione Invio o T aprono la scheda; G spegne o accende il giudice dei permessi su tutte le macchine.
+// sessione Invio o T aprono la scheda; Maiusc+G due volte spegne o accende il giudice dei permessi sulle macchine
+// che rispondono. Dal 22/11/2026 (step 2 del piano dell'Orchestratore) in più "Non rispondono", chiuso di serie,
+// e una riga cambiata sotto il cursore ferma i tasti che agiscono finché la persona non si muove.
 
 import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { theme, shared, run, exec, appHome } from "herdr";
+import { theme, shared, run, exec, appHome, notify } from "herdr";
 import { ICONA, punto, tasti, colore } from "./comuni.js";
 import { terminale } from "./casa.js";
 import { config, apriFile, nomeMacchina } from "./dati.js";
 import { passoCoda, cartaDavanti, raccomandata, tipoProva, copiaProva, comandoRisposta, daQuanto, nomeProgetto, testoPiano, etichettaOpzione, CODA_OPZIONI } from "./sessioni.js";
 import { comandoGesto, comandoChecklist, GIA_FATTO, SCARTA, NOTE, UMANI, ordineVisto } from "./sessioni.js";
-import { gruppiOrchestra, tastoOrchestra, dettaglioRiga, CHIUSI_DI_SERIE } from "./sessioni.js";
+import { gruppiOrchestra, tastoOrchestra, dettaglioRiga, CHIUSI_DI_SERIE, FUORI_CONTO, rigaCambiata, tastoFermo, toccoGiudice } from "./sessioni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { tettoDi, entroDi, daCopiare, PROVA_RIPROVA_MS } from "./sessioni.js";
 
@@ -44,6 +46,8 @@ export class Coda {
     this.copie = {};      // destinazione -> "copio" | "ok" | messaggio d'errore
     this.giri = {};       // destinazione -> { n, dopo }: le copie partite e da quando si riprova (daCopiare)
     this.chiusi = new Set(CHIUSI_DI_SERIE);   // i gruppi chiusi, per chiave: i permessi approvati di serie
+    this.cambiata = false;  // la riga sotto il cursore è cambiata senza un tasto: Invio e 1-6 aspettano un passo
+    this.toccoG = null;     // l'ora del primo Maiusc+G: il secondo entro 2 s cambia il giudice
     this.scroll = ScrollHandle.new();
     this.py = "python3";
     this.script = `${appHome()}/mods/arturo/volta_carte.py`;
@@ -67,6 +71,7 @@ export class Coda {
       this.aperta = a;
       this.at = 0;
       this.chiave = null;
+      this.cambiata = false;
       this.scrivo = null;
       this.input.set_value("");
       this.handle.focus();
@@ -87,17 +92,22 @@ export class Coda {
     return ordineVisto(this.gruppi(), this.chiusi);
   }
 
+  // La riga sotto il cursore. Se è cambiata senza un tasto (rigaCambiata di sessioni.js: una riga di sessione
+  // diventata carta, una riga sparita), Invio e 1-6 restano fermi finché la persona non si muove.
   davanti() {
     const l = this.elenco();
-    this.at = cartaDavanti(l, this.chiave, this.at);
+    const prima = this.chiave;
+    this.at = cartaDavanti(l, prima, this.at);
     const c = l[this.at] ?? null;
     this.chiave = c?.chiave ?? null;
+    if (rigaCambiata(prima, this.chiave)) this.cambiata = true;
     return c;
   }
 
   // Sceglie una riga col clic: la riga si apre, la tastiera resta sull'elenco.
   scegli(c, cx) {
-    if (this.chiave === c.chiave) return;
+    this.cambiata = false;
+    if (this.chiave === c.chiave) return cx.notify();
     this.chiave = c.chiave;
     this.scrivo = null;
     this.input.set_value("");
@@ -186,10 +196,19 @@ export class Coda {
       cx.stop_propagation();
       return cx.notify();
     }
-    const a = tastoOrchestra(e.key, c);
+    const a = tastoOrchestra(e.key, c, e.modifiers);
     if (!a) return;
     cx.stop_propagation();
-    if (a.azione === "giudice") return run("arturo.giudice");
+    if (this.cambiata && tastoFermo(a)) {
+      notify({ title: "La riga è cambiata", body: "Sotto il cursore adesso c'è un'altra riga: sceglila con le frecce o col clic, poi rispondi.", level: "info", timeout: 4000 });
+      return cx.notify();
+    }
+    if (a.azione === "giudice") {
+      const t = toccoGiudice(this.toccoG);
+      this.toccoG = t.prima;
+      if (t.fai) return run("arturo.giudice");
+      return notify({ title: "Giudice dei permessi", body: "Premi di nuovo Maiusc+G entro 2 secondi per cambiarlo.", level: "info", timeout: 2000 });
+    }
     if (a.azione === "esci") return terminale();
     if (a.azione === "rispondi") return this.rispondi(c, a.testo);
     if (a.azione === "apri") return this.apri(c);
@@ -203,6 +222,7 @@ export class Coda {
     if (a.azione === "salta" || a.azione === "indietro") {
       this.at = passoCoda(this.at, a.azione === "salta" ? 1 : -1, n);
       this.chiave = this.elenco()[this.at]?.chiave ?? null;
+      this.cambiata = false;
       this.seguiScelta = true;
       cx.notify();
     }
@@ -243,15 +263,17 @@ export class Coda {
   testa(t, gruppi, quante) {
     const misura = shared("arturo.coda.misura");
     const o = shared("arturo.orchestra");
-    const conti = gruppi.filter((g) => g.chiave !== "approvati").map((g) => `${g.carte.length} ${g.nome.toLowerCase()}`).join(" · ");
+    // le sessioni di una macchina che non risponde e i permessi già approvati non chiedono niente
+    const daGuardare = gruppi.filter((g) => !FUORI_CONTO.includes(g.chiave));
+    const conti = daGuardare.map((g) => `${g.carte.length} ${g.nome.toLowerCase()}`).join(" · ");
     const gd = o?.giudice;
-    const permessi = gd ? `Permessi: ${gd.testo} · ${Number(o.si) || 0} sì oggi · G ${gd.accese ? "spegne" : "accende"}` : "";
+    const permessi = gd ? `Permessi: ${gd.testo} · ${Number(o.si) || 0} sì oggi · Maiusc+G due volte ${gd.accese ? "spegne" : "accende"}` : "";
     return v_flex().flex_none().px(SPAZIO.xxl).pt(SPAZIO.xxl).pb(SPAZIO.l).gap(SPAZIO.xs + 1)
       .child(h_flex().gap(SPAZIO.l).items_baseline()
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Orchestratore"))
-        // il numero dice le righe da guardare: i permessi già approvati non contano
+        // il numero dice le righe da guardare
         .when(quante > 0, (el) => el.child(div().text_size(TESTO.etichetta).text_color(t.muted)
-          .child(String(gruppi.filter((g) => g.chiave !== "approvati").reduce((n, g) => n + g.carte.length, 0)))))
+          .child(String(daGuardare.reduce((n, g) => n + g.carte.length, 0)))))
         .child(div().flex_1())
         // "+ Compito": lo stesso dialogo di ⌘N (compito.js, #6186)
         .child(h_flex().id("coda-compito").flex_none().h(CHIP).px(SPAZIO.m).gap(SPAZIO.s + 2).items_center().rounded(RAGGIO.controllo)
@@ -272,12 +294,16 @@ export class Coda {
       .when(typeof misura === "string" && misura.length > 0, (el) => el.child(div().text_size(TESTO.nota).text_color(t.dim).child(misura)));
   }
 
+  // Prima della prima lettura (il mod appena ricaricato, 22/11/2026) la vista non dice "nessuna sessione":
+  // arturo.orchestra non c'è ancora, e volta.js lo scrive solo dopo aver letto l'elenco.
   vuota(t) {
+    const letto = shared("arturo.orchestra") != null;
     return v_flex().id("coda-vuota").w_full().pt(SPAZIO.xxl * 2).items_center().gap(SPAZIO.l)
-      .child(svg(ICONA("circle-check")).size(40).text_color(t.done ?? t.accent))
-      .child(div().text_size(TESTO.testata).text_color(t.foreground).child("Nessuna sessione aperta"))
+      .when(letto, (el) => el.child(svg(ICONA("circle-check")).size(40).text_color(t.done ?? t.accent)))
+      .child(div().text_size(TESTO.testata).text_color(t.foreground).child(letto ? "Nessuna sessione aperta" : "Leggo le sessioni…"))
       .child(div().text_size(TESTO.etichetta).text_color(t.muted)
-        .child(`Qui compaiono tutte le sessioni, divise per stato, e ciò che aspetta te. ${tasti().coda} la riapre.`));
+        .child(letto ? `Qui compaiono tutte le sessioni, divise per stato, e ciò che aspetta te. ${tasti().coda} la riapre.`
+          : "Le sessioni di tutte le macchine arrivano fra qualche secondo."));
   }
 
   // L'intestazione di un gruppo: apre e chiude, col conto. Come filone() della checklist.

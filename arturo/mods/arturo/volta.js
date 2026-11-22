@@ -28,8 +28,8 @@ import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE } from "./misure.js";
 import { config, apri as apriProgetto, slug, apriSessione, mostra, azioneSessione, copiaSessione, chiudiSchede, chiudiAltrui, cambiaSessione, rinominaSchede, portaNome, portaInizio, spostaScheda, nomiProgetti, esito, altrove, stacca, schedeAgganciate, congedaSessione } from "./dati.js";
 import { libero, schedeDi, cacheVolta, spostaSessione, tracciaSposta, nomeMacchina, riprendiSposta, spostamentiInVolo, togliVolo, leggiNomiSchede, salvaNomiSchede, registra, svuotaRegistro, staccaAggancio, nuda, ioQui } from "./dati.js";
 import { voloSposta, VOLO_FRESCO_MS, giuDa, dimenticata, testoHandoff, promptRipresa, mute } from "./sessioni.js";
-import { righeOrchestra, siOggi, statoGiudice, giudiceDopo } from "./sessioni.js";
-import { giudiceSu } from "./dati.js";
+import { righeOrchestra, siOggi, statoGiudice, giudiceDopo, giudiceDaRimettere } from "./sessioni.js";
+import { giudiceSu, leggiGiudiceVoluto, scriviGiudiceVoluto } from "./dati.js";
 import { cartellaHandoff, nomeFile, creaCartella, leggiGiu, scriviGiu, riprendiSu, conArturo } from "./dati.js";
 import { nonSiSposta, aFineTurno, spostabili, apriSposta, perSposta } from "./sposta.js";
 import { apriMenuSessione } from "./menusessione.js";
@@ -800,6 +800,7 @@ export class Volta {
       const st = statiCorti(this.dati);
       if (JSON.stringify(st) !== JSON.stringify(shared("arturo.volta.stati") ?? {})) setShared("arturo.volta.stati", st);
       this.aggiornaCoda();
+      this.rimettiGiudice(cx);
     }
     this.portaNomi();
     this.portaInizi();
@@ -1289,8 +1290,12 @@ export class Volta {
   // parte coda.js e la barra di stato le leggono da shared arturo.coda. Il capo (#5723) mette i suoi giudizi
   // sulle carte delle sessioni (conCapo) e fonde le doppie; la misura della settimana va in
   // arturo.coda.misura, per la testata. Le righe delle sessioni dell'Orchestratore vanno in arturo.orchestra.
+  // Prima della prima lettura non scrive niente (22/11/2026): a mod ricaricato le scritture vuote di init()
+  // svuotavano l'Orchestratore fino al giro dopo. Le carte vengono dalle sessioni visibili, come le righe: una
+  // sessione chiusa da te o in congedo non ha carta.
   aggiornaCoda() {
-    const cc = fondiDoppie(senzaScartate(senzaRisposte(ordineCoda([...conCapo(carte(this.dati?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte), this.scartate));
+    if (!this.dati) return;
+    const cc = fondiDoppie(senzaScartate(senzaRisposte(ordineCoda([...conCapo(carte(this.vis()?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte), this.scartate));
     if (JSON.stringify(cc) !== JSON.stringify(shared("arturo.coda") ?? [])) setShared("arturo.coda", cc);
     const m = rigaMisura(this.uf?.misura);
     if (m !== (shared("arturo.coda.misura") ?? null)) setShared("arturo.coda.misura", m);
@@ -1302,11 +1307,15 @@ export class Volta {
   // G nell'Orchestratore (Fase 2 del piano del 20/11/2026, #6185): spegne il giudice dei permessi su tutte le
   // macchine che rispondono se è acceso almeno su una, altrimenti lo accende. Una macchina senza il campo
   // `giudice` (sonda di prima) non si tocca. L'esito va nella voce della macchina e in un avviso.
+  // Dal 22/11/2026 l'avviso nomina le macchine non raggiunte (prima diceva "tutte le macchine" e saltava le
+  // spente); lo stato voluto va in giudice.json e si rimette su quelle macchine quando tornano
+  // (rimettiGiudice); dopo G parte un giro con letture nuove, così la testata dice lo stato vero.
   giudice(cx) {
     if (this.giudicando && !appesa(this.giudicando, tettoDi("giudice"))) return;
     const stato = giudiceDopo(statoGiudice(this.dati?.macchine));
     const mm = (this.dati?.macchine ?? []).filter((m) => !m.irraggiungibile && (m.giudice === "acceso" || m.giudice === "spento"));
     if (!mm.length) return notify({ title: "Il giudice dei permessi non si vede", body: "Nessuna macchina dice se il giudice è acceso: aggiorna il mod.", level: "warning" });
+    const fuori = (this.dati?.macchine ?? []).filter((m) => m.irraggiungibile);
     const mio = (this.giudicando = Date.now());
     cx.spawn(async (cx) => {
       try {
@@ -1314,13 +1323,53 @@ export class Volta {
         const nuovo = new Map(mm.map((m, i) => [m.host, ee[i]?.giudice]));
         this.dati = { ...this.dati, macchine: (this.dati?.macchine ?? []).map((m) => (nuovo.get(m.host) ? { ...m, giudice: nuovo.get(m.host) } : m)) };
         const ko = mm.map((m, i) => (ee[i]?.errore ? `${m.macchina ?? m.host}: ${ee[i].errore}` : null)).filter(Boolean);
-        registra("giudice", { stato, macchine: mm.length, errori: ko.length });
-        notify({ title: stato === "spento" ? "Permessi: decidi tu" : "Permessi: decide Arturo",
-          body: ko.length ? `Non cambiato su ${ko.join(" · ")}` : stato === "spento" ? "Il giudice è spento su tutte le macchine: ogni permesso torna a te." : "Il giudice è acceso: i passi reversibili passano da soli, i freni restano a te.",
-          level: ko.length ? "warning" : "info" });
+        const mancanti = [...fuori.map((m) => m.host), ...mm.filter((_m, i) => ee[i]?.errore).map((m) => m.host)];
+        this.giudiceVoluto = { stato, quando: Date.now(), mancanti };
+        scriviGiudiceVoluto(this.giudiceVoluto, this.py);
+        registra("giudice", { stato, macchine: mm.length, errori: ko.length, fuori: fuori.length });
+        const dove = mm.length - ko.length === 1 ? "su 1 macchina" : `su ${mm.length - ko.length} macchine`;
+        const righe = [
+          stato === "spento" ? `Il giudice è spento ${dove}: ogni permesso torna a te.` : `Il giudice è acceso ${dove}: i passi reversibili passano da soli, i freni restano a te.`,
+          ko.length ? `Non cambiato su ${ko.join(" · ")}.` : "",
+          fuori.length ? `Non raggiunte: ${fuori.map((m) => m.macchina ?? nomeMacchina(m.host)).join(", ")}. Lo cambio quando tornano.` : "",
+        ];
+        notify({ title: stato === "spento" ? "Permessi: decidi tu" : "Permessi: decide Arturo", body: righe.filter(Boolean).join(" "),
+          level: ko.length || fuori.length ? "warning" : "info" });
         this.aggiornaCoda();
+        this.aggiorna(cx);
         cx.notify();
       } finally { if (this.giudicando === mio) this.giudicando = null; }
+    });
+  }
+
+  // Il giudice voluto dall'ultimo G, rimesso sulle macchine che allora non rispondevano (giudiceDaRimettere di
+  // sessioni.js). Gira dopo ogni lettura, una volta alla volta; un host che non risponde ancora resta in lista.
+  rimettiGiudice(cx) {
+    if (this.rimetto) return;
+    const mio = (this.rimetto = Date.now());
+    cx.spawn(async (cx) => {
+      try {
+        if (this.giudiceVoluto === undefined) this.giudiceVoluto = await leggiGiudiceVoluto();
+        const v = this.giudiceVoluto;
+        if (!v?.mancanti?.length) return;
+        const { applica, resta } = giudiceDaRimettere(v, this.dati?.macchine);
+        const ancora = [...resta];
+        for (const h of applica) {
+          const m = (this.dati?.macchine ?? []).find((x) => x.host === h);
+          const r = await giudiceSu(m?.questa ? "qui" : h, v.stato);
+          registra("giudice rimesso", { macchina: h, stato: v.stato, esito: r?.errore ? "errore" : "ok" });
+          if (r?.errore) { ancora.push(h); continue; }
+          notify({ title: `${m?.macchina ?? nomeMacchina(h)} è tornata`, body: v.stato === "spento" ? "Ho spento il giudice dei permessi anche lì, come avevi chiesto." : "Ho acceso il giudice dei permessi anche lì, come avevi chiesto.", level: "info", timeout: 6000 });
+          this.dati = { ...this.dati, macchine: (this.dati?.macchine ?? []).map((x) => (x.host === h ? { ...x, giudice: r.giudice ?? v.stato } : x)) };
+        }
+        // un G nuovo nel frattempo vale più di questo giro
+        if (this.giudiceVoluto === v && ancora.length !== v.mancanti.length) {
+          this.giudiceVoluto = { ...v, mancanti: ancora };
+          scriviGiudiceVoluto(this.giudiceVoluto, this.py);
+          this.aggiornaCoda();
+          cx.notify();
+        }
+      } finally { lascia(this, "rimetto", mio); }
     });
   }
 

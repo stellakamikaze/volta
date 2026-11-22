@@ -913,6 +913,17 @@ HZ199 unisci() di dati.js con Herdr finto (#6314): un vincitore che la barra non
 HZ200 la riparazione (#6314): un errore riparabile fa nascere su questa macchina, in background nel vincitore, la
      sessione col compito di testoRipara; arturo.unione dice "ripara"; la stessa coppia entro sei ore non ne fa
      nascere un'altra e lo dice; con "ripara_unione": "spenta" in arturo.json non nasce niente.
+HZ203 l'Orchestratore dice il vero sulle righe vecchie (step 2 del piano del 22/11/2026, con node): una macchina che
+     non risponde va in "Non rispondono", prima di Errori, chiuso di serie e fuori dal conto della testata;
+     "Approvati da Arturo" e siOggi contano da mezzanotte e senza le righe vecchie.
+HZ204 il cursore non salta (22/11/2026): cartaDavanti segue la gemella di una riga diventata carta; se la riga
+     sotto il cursore cambia senza un tasto, Invio, 1-6, T, F, X, N e C non agiscono finché la persona non si muove.
+HZ205 gli errori (22/11/2026): un turno finito col limite d'uso, la connessione persa o il login scaduto va in
+     Errori; la riga del login lo dice e non riparte da sola.
+HZ206 G (22/11/2026): vuole Maiusc e un secondo tocco entro 2 s; una macchina che non risponde non conta nello stato;
+     l'avviso nomina le macchine non raggiunte, lo stato voluto si salva e si rimette quando tornano; dopo G un giro.
+HZ207 le carte (22/11/2026): solo delle sessioni visibili; la vista non si svuota prima della prima lettura; la
+     sessione di una doppia fusa resta fra chi ti aspetta.
 """
 from __future__ import annotations
 
@@ -928,7 +939,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -6508,10 +6519,10 @@ def hz133(repo: Path, casa: Path) -> str | None:
         if pezzo not in barra:
             return f"la barra non esegue i comandi della Coda: manca {pezzo[:70]}"
     volta = (mod / "volta.js").read_text(encoding="utf-8")
-    if 'const cc = fondiDoppie(senzaScartate(senzaRisposte(ordineCoda([...conCapo(carte(this.dati?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte), this.scartate));' not in volta or 'setShared("arturo.coda", cc)' not in volta:
+    if 'const cc = fondiDoppie(senzaScartate(senzaRisposte(ordineCoda([...conCapo(carte(this.vis()?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte), this.scartate));' not in volta or 'setShared("arturo.coda", cc)' not in volta:
         return "volta.js non pubblica le carte in ordine in shared arturo.coda"
     coda = (mod / "coda.js").read_text(encoding="utf-8")
-    for pezzo in ('shared("arturo.coda")', 'const a = tastoOrchestra(e.key, c);', 'run(comandoRisposta(c.chiave, testo));', 'if (a.azione === "esci") return terminale();'):
+    for pezzo in ('shared("arturo.coda")', 'const a = tastoOrchestra(e.key, c, e.modifiers);', 'run(comandoRisposta(c.chiave, testo));', 'if (a.azione === "esci") return terminale();'):
         if pezzo not in coda:
             return f"coda.js non legge le carte o non usa i tasti di sessioni.js: manca {pezzo}"
     return None
@@ -6596,7 +6607,7 @@ def hz135(repo: Path, casa: Path) -> str | None:
     dati = (mod / "dati.js").read_text(encoding="utf-8")
     if "const canale = canaleRisposta(s, c, schedeRisposta(s));" not in volta or "await rispondiSessione(s, testoPerSessione(testo), canale)" not in volta:
         return "rispondiCoda non sceglie il canale né porta la risposta alla sessione (#5721)"
-    if "    this.risposte = { ...(this.risposte ?? {}), [k]: Date.now() };\n    this.aggiornaCoda();\n" not in volta or "senzaRisposte(ordineCoda([...conCapo(carte(this.dati?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte)" not in volta:
+    if "    this.risposte = { ...(this.risposte ?? {}), [k]: Date.now() };\n    this.aggiornaCoda();\n" not in volta or "senzaRisposte(ordineCoda([...conCapo(carte(this.vis()?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte)" not in volta:
         return "la carta risposta non esce subito dalla Coda, o non torna se la risposta non arriva"
     if volta.count("registraRisposta(rigaRisposta(") < 2:
         return "rispondiCoda non scrive ogni risposta nel registro (dialogo e canali con esito)"
@@ -7080,7 +7091,7 @@ def hz140(repo: Path, casa: Path) -> str | None:
     collegamento in volta.js e coda.js."""
     mod = repo / "shared/volta/mods/arturo"
     volta = (mod / "volta.js").read_text(encoding="utf-8")
-    for pezzo in ("fondiDoppie(senzaScartate(senzaRisposte(ordineCoda([...conCapo(carte(this.dati?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte), this.scartate))",
+    for pezzo in ("fondiDoppie(senzaScartate(senzaRisposte(ordineCoda([...conCapo(carte(this.vis()?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte), this.scartate))",
                   'setShared("arturo.coda.misura", m)', "rispondiSessione(s, testoPerSessione(testo), canale)"):
         if pezzo not in volta:
             return f"volta.js non porta i giudizi del capo nella Coda: manca {pezzo[:70]}"
@@ -12913,7 +12924,7 @@ def hz163(repo: Path, casa: Path) -> str | None:
     persona = riga(type="user", timestamp="2026-11-17T09:05:00.000Z", message={"role": "user", "content": "riprendi"})
     casi = [(ok + limite, {"tipo": "limite", "quando": "2026-11-17T09:02:00.000Z", "sblocco": 1794754800}, "2026-11-17T09:01:00.000Z"),
             (ok + rete, {"tipo": "connessione", "quando": "2026-11-17T09:03:00.000Z", "sblocco": None}, "2026-11-17T09:01:00.000Z"),
-            (ok + login, None, "2026-11-17T09:01:00.000Z"),
+            (ok + login, {"tipo": "login", "quando": "2026-11-17T09:04:00.000Z", "sblocco": None}, "2026-11-17T09:01:00.000Z"),
             (ok + limite + persona, None, "2026-11-17T09:01:00.000Z")]
     for testo, errore, riuscita in casi:
         trascr.write_text(testo, encoding="utf-8")
@@ -13968,7 +13979,8 @@ console.log(JSON.stringify({
   chiusi: m.CHIUSI_DI_SERIE,
   permessoUmano: m.UMANI.includes("permesso"), rango: m.rangoCarta(carte.find((c) => c.id === "per1")),
   tasti: {
-    g: m.tastoOrchestra("g", r0)?.azione, gCarta: m.tastoOrchestra("g", carte[0])?.azione, invio: m.tastoOrchestra("enter", r0)?.azione,
+    g: m.tastoOrchestra("g", r0, { shift: true })?.azione, gCarta: m.tastoOrchestra("G", carte[0])?.azione, gSola: m.tastoOrchestra("g", r0),
+    invio: m.tastoOrchestra("enter", r0)?.azione,
     t: m.tastoOrchestra("t", r0)?.azione, giu: m.tastoOrchestra("down", r0)?.azione, esc: m.tastoOrchestra("escape", r0)?.azione,
     f: m.tastoOrchestra("f", r0), fCarta: m.tastoOrchestra("f", carte[0])?.azione,
   },
@@ -13998,12 +14010,12 @@ def hz173(repo: Path, casa: Path) -> str | None:
               ["approvati", ["qui:lav2@Edit a.js", "qui:lav1@Bash: git status", "qui:lav1@Bash: ls"]]]
     if d["gruppi"] != attesi:
         return f"gruppiOrchestra sbaglia gruppi o ordine: {d['gruppi']}, attesi {attesi}"
-    if d["nomi"][:4] != ["Ti aspettano", "Lavorano", "Aspettano un comando", "Errori"] or d["chiusi"] != ["approvati"]:
+    if d["nomi"][:4] != ["Ti aspettano", "Lavorano", "Aspettano un comando", "Errori"] or d["chiusi"] != ["nonrispondono", "approvati"]:
         return f"nomi dei gruppi o gruppi chiusi di serie sbagliati: {d['nomi']} {d['chiusi']}"
     if not d["permessoUmano"] or d["rango"] != 0:
         return f"il permesso lasciato alla persona non va in cima: UMANI {d['permessoUmano']}, rango {d['rango']}"
     tt = d["tasti"]
-    if (tt["g"], tt["gCarta"], tt["invio"], tt["t"], tt["giu"], tt["esc"], tt["f"], tt["fCarta"]) != ("giudice", "giudice", "apri", "apri", "salta", "esci", None, "gesto"):
+    if (tt["g"], tt["gCarta"], tt["gSola"], tt["invio"], tt["t"], tt["giu"], tt["esc"], tt["f"], tt["fCarta"]) != ("giudice", "giudice", None, "apri", "apri", "salta", "esci", None, "gesto"):
         return f"tastoOrchestra sbaglia: {tt}"
     if d["riga"] != "Volta · MacBook · da 30 min · Bash: ls" or d["rigaFerma"] != "Senza progetto · MacBook · da 10 min":
         return f"dettaglioRiga sbaglia: {d['riga']!r} / {d['rigaFerma']!r}"
@@ -14013,7 +14025,7 @@ def hz173(repo: Path, casa: Path) -> str | None:
         return f"statoGiudice o giudiceDopo sbagliano: {d['giudice']}"
     coda = (mod / "coda.js").read_text(encoding="utf-8")
     for pezzo, perche in (("gruppiOrchestra(", "la vista non usa i gruppi dell'Orchestratore"),
-                          ("tastoOrchestra(e.key, c)", "la vista non usa i tasti dell'Orchestratore"),
+                          ("tastoOrchestra(e.key, c, e.modifiers)", "la vista non usa i tasti dell'Orchestratore"),
                           ('run("arturo.giudice")', "G e il clic sulla riga dei permessi non vanno al giudice"),
                           ("new Set(CHIUSI_DI_SERIE)", "i permessi approvati non sono chiusi di serie"),
                           ('"Orchestratore"', "la testata non dice Orchestratore")):
@@ -14042,6 +14054,7 @@ def hz174(repo: Path, casa: Path) -> str | None:
     ora = time.time()
     ieri = ora - 2 * 86400
     righe = [{"quando": ieri, "decisione": "si", "riga": "ieri"}, "{storta",
+             *({"quando": ora - 100 + i, "decisione": "si", "riga": f"x{i}"} for i in range(18)),
              {"quando": ora - 50, "decisione": "si", "riga": "a" * 500, "motivo": "m" * 500, "tool": "Bash"},
              {"quando": ora - 40, "decisione": "persona", "riga": "rm -r x", "motivo": "cancella"},
              {"quando": ora - 30, "decisione": "si", "riga": "b"}, {"quando": ora - 20, "decisione": "si", "riga": "c"},
@@ -14057,10 +14070,11 @@ def hz174(repo: Path, casa: Path) -> str | None:
     except RuntimeError as e:
         return str(e)
     a = per["aaaa1111"].get("giudizi") or {}
-    if (a.get("si"), a.get("tutti")) != (4, 6):
-        return f"i conti dei giudizi di oggi sono sbagliati (attesi 4 sì su 6, senza ieri e la riga storta): {a}"
-    if [x.get("riga") for x in a.get("ultimi") or []] != ["b", "c", "d"]:
-        return f"gli ultimi tre sì non sono quelli giusti: {a.get('ultimi')}"
+    if (a.get("si"), a.get("tutti")) != (22, 24):
+        return f"i conti dei giudizi di oggi sono sbagliati (attesi 22 sì su 24, senza ieri e la riga storta): {a}"
+    attesi = [f"x{i}" for i in range(2, 18)] + ["a" * 160, "b", "c", "d"]
+    if [x.get("riga") for x in a.get("ultimi") or []] != attesi:
+        return f"gli ultimi 20 sì non sono quelli giusti: {[x.get('riga', '')[:8] for x in a.get('ultimi') or []]}"
     if (a.get("ultimo") or {}).get("decisione") != "fisso" or (a.get("ultimo") or {}).get("riga") != "gws send":
         return f"l'ultimo giudizio non è l'ultima riga: {a.get('ultimo')}"
     lungo = None
@@ -16358,8 +16372,196 @@ def hz200(repo: Path, casa: Path) -> str | None:
         return f"la riparazione non gira con Herdr finto: {e}"
     return None
 
+# I difetti di verità dell'Orchestratore (step 2 del piano del 22/11/2026): HZ203-HZ207 leggono lo stesso
+# giro di sessioni.js con node, ognuno la sua parte.
+PROVA_VERITA = r"""
+import * as m from "./sessioni.mjs";
+const ora = new Date(2026, 10, 22, 10, 0, 0).getTime();
+const sec = ora / 1000, ieri = sec - 11 * 3600;
+const iso = (min) => new Date(ora - min * 60000).toISOString();
+const chiavi = (gg) => gg.map((g) => [g.chiave, g.carte.map((c) => c.vista ? c.sessione + (c.vista === "giudizio" ? "@" + c.titolo : "") : c.chiave)]);
+// HZ203: righe vecchie e approvati di oggi
+const ss = [
+  { host: "balthasar", id: "v1", stato: "lavora", vecchia: true, interazione: iso(9 * 1440),
+    giudizi: { si: 3, ultimo: { quando: sec - 7200 }, ultimi: [{ quando: sec - 7200, decisione: "si", riga: "vecchio" }] } },
+  { host: "qui", id: "l1", stato: "lavora", interazione: iso(1),
+    giudizi: { si: 1, ultimo: { quando: sec - 60 }, ultimi: [{ quando: ieri, decisione: "si", riga: "di ieri" }, { quando: sec - 60, decisione: "si", riga: "di oggi" }] } },
+  { host: "qui", id: "c1", tipo: "background", chiusa: true, giudizi: { si: 4, ultimo: { quando: sec - 30 } } },
+  { host: "qui", id: "y1", tipo: "background", chiusa: true, giudizi: { si: 5, ultimo: { quando: ieri } } },
+];
+const vecchie = { gruppi: chiavi(m.gruppiOrchestra([], m.righeOrchestra(ss, ora), ora)), si: m.siOggi(ss, ora),
+  chiusi: m.CHIUSI_DI_SERIE, fuori: m.FUORI_CONTO, nome: m.GRUPPI_ORCHESTRA.find(([k]) => k === "nonrispondono")?.[1] ?? null,
+  ordine: m.GRUPPI_ORCHESTRA.map(([k]) => k).slice(0, 5), mezzanotte: m.mezzanotte(ora) === new Date(2026, 10, 22).getTime() };
+// HZ204: il cursore
+const carta = { origine: "sessione", chiave: "qui:1", opzioni: ["a"], raccomandazione: "a" };
+const cursore = {
+  diventata: m.cartaDavanti([{ chiave: "qui:9" }, { chiave: "qui:1" }, { chiave: "s:qui:5" }], "s:qui:1", 0),
+  tornata: m.cartaDavanti([{ chiave: "s:qui:7" }, { chiave: "s:qui:1" }], "qui:1", 0),
+  sparita: m.cartaDavanti([{ chiave: "a" }, { chiave: "b" }], "z", 1),
+  stessa: m.cartaDavanti([{ chiave: "a" }, { chiave: "b" }], "b", 0),
+  cambiata: [m.rigaCambiata("s:qui:1", "qui:1"), m.rigaCambiata("a", "a"), m.rigaCambiata(null, "a")],
+  fermi: ["enter", "1", "t", "f", "x", "n", "c", "down", "up", "escape"].map((k) => m.tastoFermo(m.tastoOrchestra(k, carta))),
+  fermoG: m.tastoFermo(m.tastoOrchestra("g", carta, { shift: true })),
+};
+// HZ205: gli errori
+const ee = [
+  { host: "qui", id: "e1", stato: "ferma", chi: "claude", coda: "You've reached your limit.", interazione: iso(3), errore: { tipo: "limite", quando: iso(3), sblocco: null } },
+  { host: "qui", id: "e2", tipo: "background", sessionId: "S2", stato: "ferma", chi: "claude", coda: "Please run /login", interazione: iso(2), errore: { tipo: "login", quando: iso(2), sblocco: null } },
+  { host: "qui", id: "e3", stato: "ferma", chi: "claude", coda: "Connection lost.", interazione: iso(1), errore: { tipo: "connessione", quando: iso(1), sblocco: null } },
+  { host: "qui", id: "ok1", stato: "ferma", chi: "claude", coda: "Fatto.", interazione: iso(4) },
+];
+const righeE = m.righeOrchestra(ee, ora);
+const errori = { gruppi: chiavi(m.gruppiOrchestra([], righeE, ora)), campo: righeE.map((r) => r.errore),
+  login: m.fraseStato(ee[1], ora).testo, ripresaLogin: m.quandoRipresa(ee[1]) };
+// HZ206: G
+const g = {
+  tocchi: [m.toccoGiudice(null, 1000), m.toccoGiudice(1000, 2500), m.toccoGiudice(1000, 3500)],
+  tasti: [m.tastoOrchestra("g", { vista: "sessione" }), m.tastoOrchestra("g", { vista: "sessione" }, { shift: true })?.azione, m.tastoOrchestra("G", null)?.azione],
+  stato: m.statoGiudice([{ giudice: "acceso" }, { giudice: "spento", irraggiungibile: "timeout" }])?.testo,
+  rimetti: m.giudiceDaRimettere({ stato: "spento", mancanti: ["balt", "amal", "mini", "zz"] },
+    [{ host: "balt", irraggiungibile: "timeout", giudice: "acceso" }, { host: "amal", giudice: "acceso" }, { host: "mini", giudice: "spento" }]),
+  vuoto: [m.giudiceDaRimettere(null, []), m.giudiceDaRimettere({ stato: "forse", mancanti: ["a"] }, [{ host: "a", giudice: "acceso" }])],
+};
+// HZ207: le doppie
+const a = { origine: "sessione", chiave: "qui:1", sessionId: "S1", titolo: "Uno" };
+const b = { origine: "sessione", chiave: "qui:2", sessionId: "S2", titolo: "Due", doppia: "s:S1" };
+const fuse = m.fondiDoppie([a, b]);
+const righeD = m.righeOrchestra([{ host: "qui", id: "1", stato: "aspetta" }, { host: "qui", id: "2", stato: "ferma", chi: "claude", coda: "La mando?" }], ora);
+const doppie = { fuse: fuse.map((c) => [c.chiave, c.doppie ?? null, c.doppieChiavi ?? null]), gruppi: chiavi(m.gruppiOrchestra(fuse, righeD, ora)) };
+console.log(JSON.stringify({ vecchie, cursore, errori, g, doppie }));
+"""
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200}
+
+def verita(repo: Path, casa: Path) -> tuple[dict | None, str | None]:
+    """Il giro di PROVA_VERITA su sessioni.js: (uscita, None), (None, errore), o (None, None) senza node."""
+    node = shutil.which("node")
+    if not node:
+        return None, None
+    mod = repo / "shared/volta/mods/arturo"
+    shutil.copyfile(mod / "sessioni.js", casa / "sessioni.mjs")
+    (casa / "prova.mjs").write_text(PROVA_VERITA, encoding="utf-8")
+    r = subprocess.run([node, str(casa / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=30)
+    if r.returncode != 0:
+        return None, f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+    return json.loads(r.stdout.strip().splitlines()[-1]), None
+
+
+def hz203(repo: Path, casa: Path) -> str | None:
+    """Righe vecchie e approvati di oggi (step 2 del piano dell'Orchestratore, 22/11/2026)."""
+    d, e = verita(repo, casa)
+    if not d:
+        return e
+    v = d["vecchie"]
+    attesi = [["lavorano", ["qui:l1"]], ["nonrispondono", ["balthasar:v1"]], ["approvati", ["qui:l1@di oggi"]]]
+    if v["gruppi"] != attesi:
+        return f"una macchina che non risponde o un sì di ieri finiscono nel gruppo sbagliato: {v['gruppi']}, attesi {attesi}"
+    if v["si"] != 5:
+        return f"siOggi conta righe vecchie o sì di ieri (attesi 5: 1 di l1 e 4 della chiusa di oggi): {v['si']}"
+    if v["nome"] != "Non rispondono" or v["ordine"] != ["aspettano", "lavorano", "comando", "nonrispondono", "errori"]:
+        return f"il gruppo Non rispondono manca o non sta prima di Errori: {v['nome']} {v['ordine']}"
+    if "nonrispondono" not in v["chiusi"] or sorted(v["fuori"]) != ["approvati", "nonrispondono"] or not v["mezzanotte"]:
+        return f"Non rispondono non è chiuso di serie o entra nel conto, o la mezzanotte è sbagliata: {v['chiusi']} {v['fuori']} {v['mezzanotte']}"
+    coda = (repo / "shared/volta/mods/arturo/coda.js").read_text(encoding="utf-8")
+    if "const daGuardare = gruppi.filter((g) => !FUORI_CONTO.includes(g.chiave));" not in coda or "daGuardare.reduce(" not in coda:
+        return "coda.js conta nella testata anche le sessioni che non rispondono"
+    return None
+
+
+def hz204(repo: Path, casa: Path) -> str | None:
+    """Il cursore non salta su un'altra riga senza un tasto (22/11/2026)."""
+    d, e = verita(repo, casa)
+    if not d:
+        return e
+    c = d["cursore"]
+    if (c["diventata"], c["tornata"], c["sparita"], c["stessa"]) != (1, 1, 1, 1):
+        return f"cartaDavanti non segue la gemella di una riga diventata carta (o tornata riga): {c}"
+    if c["cambiata"] != [True, False, False]:
+        return f"rigaCambiata sbaglia: {c['cambiata']}"
+    if c["fermi"] != [True] * 7 + [False] * 3 or c["fermoG"]:
+        return f"tastoFermo ferma i tasti sbagliati (attesi Invio, 1, T, F, X, N, C sì; frecce, Esc e G no): {c['fermi']} G {c['fermoG']}"
+    coda = (repo / "shared/volta/mods/arturo/coda.js").read_text(encoding="utf-8")
+    for pezzo, perche in (("    if (rigaCambiata(prima, this.chiave)) this.cambiata = true;", "davanti() non segna la riga cambiata"),
+                          ("    if (this.cambiata && tastoFermo(a)) {", "tasto() agisce anche su una riga cambiata"),
+                          ('      this.cambiata = false;\n      this.seguiScelta = true;', "le frecce non sbloccano la riga"),
+                          ("  scegli(c, cx) {\n    this.cambiata = false;", "il clic non sblocca la riga")):
+        if pezzo not in coda:
+            return f"coda.js: {perche}"
+    return None
+
+
+def hz205(repo: Path, casa: Path) -> str | None:
+    """Gli errori di ripresa e il login scaduto vanno in Errori, non in Aspettano un comando (22/11/2026)."""
+    d, e = verita(repo, casa)
+    if not d:
+        return e
+    x = d["errori"]
+    attesi = [["comando", ["qui:ok1"]], ["errori", ["qui:e3", "qui:e2", "qui:e1"]]]
+    if x["gruppi"] != attesi:
+        return f"un turno finito con un errore resta fra chi aspetta un comando: {x['gruppi']}, attesi {attesi}"
+    if x["campo"] != ["limite", "login", "connessione", None]:
+        return f"righeOrchestra non porta il tipo d'errore: {x['campo']}"
+    if x["login"] != "Login scaduto: rientra con /login":
+        return f"la riga di un login scaduto non lo dice: {x['login']!r}"
+    if x["ripresaLogin"] is not None:
+        return f"un login scaduto riparte da solo: {x['ripresaLogin']}"
+    return None
+
+
+def hz206(repo: Path, casa: Path) -> str | None:
+    """G: Maiusc e due tocchi, le macchine non raggiunte, lo stato rimesso quando tornano (22/11/2026)."""
+    d, e = verita(repo, casa)
+    if not d:
+        return e
+    g = d["g"]
+    if g["tocchi"] != [{"fai": False, "prima": 1000}, {"fai": True, "prima": None}, {"fai": False, "prima": 3500}]:
+        return f"toccoGiudice non vuole il secondo tocco entro 2 secondi: {g['tocchi']}"
+    if g["tasti"] != [None, "giudice", "giudice"]:
+        return f"una g senza Maiusc cambia il giudice, o Maiusc+G no: {g['tasti']}"
+    if g["stato"] != "decide Arturo":
+        return f"statoGiudice conta una macchina che non risponde: {g['stato']!r}"
+    if g["rimetti"] != {"applica": ["amal"], "resta": ["balt", "zz"]} or g["vuoto"] != [{"applica": [], "resta": []}] * 2:
+        return f"giudiceDaRimettere sbaglia: {g['rimetti']} {g['vuoto']}"
+    mod = repo / "shared/volta/mods/arturo"
+    volta = (mod / "volta.js").read_text(encoding="utf-8")
+    for pezzo, perche in (("Non raggiunte: ", "l'avviso di G non nomina le macchine non raggiunte"),
+                          ("scriviGiudiceVoluto(this.giudiceVoluto, this.py);", "G non salva lo stato voluto"),
+                          ("      this.aggiornaCoda();\n      this.rimettiGiudice(cx);\n", "la lettura non rimette il giudice sulle macchine tornate"),
+                          ("        this.aggiornaCoda();\n        this.aggiorna(cx);\n", "dopo G non parte un giro con letture nuove")):
+        if pezzo not in volta:
+            return f"volta.js: {perche}"
+    coda = (mod / "coda.js").read_text(encoding="utf-8")
+    if "const t = toccoGiudice(this.toccoG);" not in coda or 'if (t.fai) return run("arturo.giudice");' not in coda:
+        return "coda.js cambia il giudice al primo tocco"
+    if "Maiusc+G due volte" not in coda:
+        return "la testata dice ancora G da solo"
+    return None
+
+
+def hz207(repo: Path, casa: Path) -> str | None:
+    """Carte delle sole sessioni visibili, vista piena alla ricarica, doppie nel gruppo giusto (22/11/2026)."""
+    d, e = verita(repo, casa)
+    if not d:
+        return e
+    x = d["doppie"]
+    if x["fuse"] != [["qui:1", ["Due"], ["qui:2"]]]:
+        return f"fondiDoppie non lascia sulla principale la chiave della doppia: {x['fuse']}"
+    if x["gruppi"] != [["aspettano", ["qui:1"]]]:
+        return f"la sessione della doppia finisce fra chi aspetta un comando: {x['gruppi']}"
+    mod = repo / "shared/volta/mods/arturo"
+    volta = (mod / "volta.js").read_text(encoding="utf-8")
+    i = volta.find("  aggiornaCoda() {")
+    corpo = volta[i:volta.find("\n  }\n", i)]
+    if "    if (!this.dati) return;\n" not in corpo:
+        return "aggiornaCoda scrive arturo.coda e arturo.orchestra vuoti prima della prima lettura"
+    if "carte(this.vis()?.sessioni)" not in corpo:
+        return "aggiornaCoda fa le carte anche delle sessioni chiuse da te o in congedo"
+    coda = (mod / "coda.js").read_text(encoding="utf-8")
+    if 'const letto = shared("arturo.orchestra") != null;' not in coda or "Leggo le sessioni…" not in coda:
+        return "la vista vuota dice Nessuna sessione anche prima della prima lettura"
+    return None
+
+
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -16404,6 +16606,33 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ('HZ203', 'shared/volta/mods/arturo/sessioni.js', '  if (r.vecchia) return "nonrispondono";', ''),
+    ('HZ203', 'shared/volta/mods/arturo/sessioni.js', '    if (r?.vecchia) continue;', ''),
+    ('HZ203', 'shared/volta/mods/arturo/sessioni.js', '      if (q * 1000 < da) continue;', ''),
+    ('HZ203', 'shared/volta/mods/arturo/sessioni.js', '  if (!s || s.vecchia) return n;', '  if (!s) return n;'),
+    ('HZ203', 'shared/volta/mods/arturo/sessioni.js', '  return q > 0 && q * 1000 < mezzanotte(adesso) ? n : n + (Number(s.giudizi?.si) || 0);', '  return n + (Number(s.giudizi?.si) || 0);'),
+    ('HZ203', 'shared/volta/mods/arturo/sessioni.js', 'export const CHIUSI_DI_SERIE = ["nonrispondono", "approvati"];', 'export const CHIUSI_DI_SERIE = ["approvati"];'),
+    ('HZ203', 'shared/volta/mods/arturo/coda.js', 'const daGuardare = gruppi.filter((g) => !FUORI_CONTO.includes(g.chiave));', 'const daGuardare = gruppi;'),
+    ('HZ204', 'shared/volta/mods/arturo/sessioni.js', '  if (i < 0 && chiavePrima) i = l.findIndex((c) => c?.chiave === gemella(chiavePrima));', ''),
+    ('HZ204', 'shared/volta/mods/arturo/sessioni.js', 'export const tastoFermo = (a) => Boolean(a) && !["salta", "indietro", "esci", "giudice"].includes(a.azione);', 'export const tastoFermo = (a) => Boolean(a) && a.azione === "gesto";'),
+    ('HZ204', 'shared/volta/mods/arturo/coda.js', '    if (rigaCambiata(prima, this.chiave)) this.cambiata = true;', ''),
+    ('HZ204', 'shared/volta/mods/arturo/coda.js', '    if (this.cambiata && tastoFermo(a)) {', '    if (false) {'),
+    ('HZ205', 'shared/volta/mods/arturo/sessioni.js', '  if (r.fase === "errore" || r.errore) return "errori";', '  if (r.fase === "errore") return "errori";'),
+    ('HZ205', 'shared/volta/mods/arturo/sessioni.js', '    errore: typeof s.errore?.tipo === "string" ? s.errore.tipo : null,', '    errore: null,'),
+    ('HZ205', 'shared/volta/mods/arturo/sessioni.js', '  if (e?.tipo === "login") return { testo: "Login scaduto: rientra con /login", colore: "blocked" };', ''),
+    ('HZ205', 'shared/volta/mods/arturo/sessioni.js', '!e || !["limite", "connessione"].includes(e.tipo)) return null;', '!e) return null;'),
+    ('HZ206', 'shared/volta/mods/arturo/sessioni.js', '  return p > 0 && ora - p <= GIUDICE_TOCCO_MS ? { fai: true, prima: null } : { fai: false, prima: ora };', '  return { fai: true, prima: null };'),
+    ('HZ206', 'shared/volta/mods/arturo/sessioni.js', '(macchine ?? []).filter((m) => m && !m.irraggiungibile && (m.giudice === "acceso" || m.giudice === "spento"));', '(macchine ?? []).filter((m) => m && (m.giudice === "acceso" || m.giudice === "spento"));'),
+    ('HZ206', 'shared/volta/mods/arturo/sessioni.js', '    else if (m.giudice !== voluto.stato) applica.push(h);', '    else applica.push(h);'),
+    ('HZ206', 'shared/volta/mods/arturo/sessioni.js', '    if (!m || m.irraggiungibile || (m.giudice !== "acceso" && m.giudice !== "spento")) resta.push(h);', '    if (!m) resta.push(h);'),
+    ('HZ206', 'shared/volta/mods/arturo/volta.js', '      this.rimettiGiudice(cx);\n', ''),
+    ('HZ206', 'shared/volta/mods/arturo/volta.js', '          fuori.length ? `Non raggiunte: ', '          fuori.length ? `Spente: '),
+    ('HZ206', 'shared/volta/mods/arturo/coda.js', '      if (t.fai) return run("arturo.giudice");', '      return run("arturo.giudice");'),
+    ('HZ207', 'shared/volta/mods/arturo/sessioni.js', '    if (c.origine === "sessione" && c.chiave) (chiavi[c.doppia] ??= []).push(c.chiave);', ''),
+    ('HZ207', 'shared/volta/mods/arturo/sessioni.js', '    for (const k of Array.isArray(c.doppieChiavi) ? c.doppieChiavi : []) inCoda.add(k);', ''),
+    ('HZ207', 'shared/volta/mods/arturo/volta.js', '    if (!this.dati) return;\n    const cc = fondiDoppie(', '    const cc = fondiDoppie('),
+    ('HZ207', 'shared/volta/mods/arturo/volta.js', 'ordineCoda([...conCapo(carte(this.vis()?.sessioni), this.uf)', 'ordineCoda([...conCapo(carte(this.dati?.sessioni), this.uf)'),
+    ('HZ207', 'shared/volta/mods/arturo/coda.js', '    const letto = shared("arturo.orchestra") != null;', '    const letto = true;'),
     ('HZ196', 'shared/volta/mods/arturo/dati.js', 'level: "warning" }); return rifiutaUnione(perdente, vincitore, no); }', 'level: "warning" }); return { stato: "errore", testo: no }; }'),
     ('HZ196', 'shared/volta/mods/arturo/dati.js', '    return rifiutaUnione(perdente, vincitore, "Un\'unione è già in corso.");', '    return { stato: "errore", testo: "Un\'unione è già in corso." };'),
     ('HZ196', 'shared/volta/mods/arturo/dati.js', '  setShared("arturo.unione.rifiuto", { perdente, vincitore, testo, quando: Date.now(), gia });', '  setShared("arturo.unione", { perdente, vincitore, stato: "errore", vista: { testo }, quando: Date.now() });'),
@@ -16634,11 +16863,12 @@ VELENI = [
     ('HZ173', 'shared/volta/mods/arturo/sessioni.js', '  if (r.fase === "stasi" && inCoda.has(r.sessione)) return null;', ''),
     ('HZ173', 'shared/volta/mods/arturo/sessioni.js', '  return (sessioni ?? []).filter((s) => s && !chiusa(s) && !dorme(s)).map((s) => ({', '  return (sessioni ?? []).filter((s) => s).map((s) => ({'),
     ('HZ173', 'shared/volta/mods/arturo/sessioni.js', '  return out.sort((a, b) => b.quando - a.quando).slice(0, APPROVATI_MAX);', '  return out.slice(0, APPROVATI_MAX);'),
-    ('HZ173', 'shared/volta/mods/arturo/sessioni.js', '  if (k === "g") return { azione: "giudice" };', ''),
+    ('HZ173', 'shared/volta/mods/arturo/sessioni.js', '  if (k === "G" || (k === "g" && mod?.shift)) return { azione: "giudice" };', ''),
     ('HZ173', 'shared/volta/mods/arturo/sessioni.js', 'export const UMANI = ["invio", "pagamento", "segreto", "otp", "oauth", "gesto", "permesso"];', 'export const UMANI = ["invio", "pagamento", "segreto", "otp", "oauth", "gesto"];'),
-    ('HZ173', 'shared/volta/mods/arturo/coda.js', '    const a = tastoOrchestra(e.key, c);', '    const a = tastoCoda(e.key, c);'),
+    ('HZ173', 'shared/volta/mods/arturo/coda.js', '    const a = tastoOrchestra(e.key, c, e.modifiers);', '    const a = tastoCoda(e.key, c);'),
     ('HZ174', 'shared/volta/mods/arturo/volta_sonda.py', 'v["quando"] >= oggi:', 'v["quando"] > 0:'),
-    ('HZ174', 'shared/volta/mods/arturo/volta_sonda.py', '"ultimi": [corta(v) for v in si[-3:]]', '"ultimi": [corta(v) for v in si[:3]]'),
+    ('HZ174', 'shared/volta/mods/arturo/volta_sonda.py', '"ultimi": [corta(v) for v in si[-GIUDIZI_SI:]]', '"ultimi": [corta(v) for v in si[:GIUDIZI_SI]]'),
+    ('HZ174', 'shared/volta/mods/arturo/volta_sonda.py', 'else [])[-GIUDIZI_SI:]) if x]', 'else [])[-3:]) if x]'),
     ('HZ174', 'shared/volta/mods/arturo/volta_sonda.py', '                "giudizi": giudizi_riga(s.get("giudizi")),\n', '                "giudizi": s.get("giudizi"),\n'),
     ('HZ174', 'shared/volta/mods/arturo/volta_sonda.py', '        if d.get("giudice") in ("acceso", "spento"):\n            v["giudice"] = d["giudice"]\n', ''),
     ('HZ174', 'shared/volta/mods/arturo/volta_sonda.py', '"oauth", "gesto", "permesso", "scelta", "review")', '"oauth", "gesto", "scelta", "review")'),
@@ -16734,7 +16964,8 @@ VELENI = [
     ('HZ164', 'shared/volta/mods/arturo/volta_sonda.py', '    if json.dumps(togli(dati), sort_keys=True) != json.dumps(togli(precedente), sort_keys=True):', '    if json.dumps(dati, sort_keys=True) != json.dumps(precedente, sort_keys=True):'),
     ('HZ164', 'shared/volta/mods/arturo/volta_sonda.py', '        if da_riscrivere(percorso, dati, precedente):\n            scrivi_atomico(percorso, dati)', '        if True:\n            scrivi_atomico(percorso, dati)'),
     ('HZ162', 'shared/volta/mods/arturo/volta_sonda.py', 'sessioni = da_cache(k_ag) if con_cache else None', 'sessioni = None'),
-    ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', 'if e not in ("rate_limit", "server_error"):', 'if e not in ("rate_limit", "server_error", "authentication_failed"):'),
+    ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', '        return {"tipo": "login", "quando": d.get("timestamp") or "", "sblocco": None}', '        return None'),
+    ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', 'e.get("tipo") not in ("limite", "connessione", "login")', 'e.get("tipo") not in ("limite", "connessione")'),
     ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', 'st["chi"], st["interazione"], st["coda"], st["errore"] = "persona", d.get("timestamp", st["interazione"]), "", None', 'st["chi"], st["interazione"], st["coda"] = "persona", d.get("timestamp", st["interazione"]), ""'),
     ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', 'if any(x.get("errore") == a["errore"] for x in tt):', 'if False:'),
     ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', 'if len(tt) >= a["max"]:', 'if len(tt) > a["max"]:'),

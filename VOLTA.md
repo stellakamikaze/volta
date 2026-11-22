@@ -139,6 +139,17 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `cache/giudizi/<sessionId>.jsonl` (hook `giudice-permessi.py` della config) e per macchina lo stato del
   giudice (`cache/giudice-spento`). G, o il clic sulla riga "Permessi", lo spegne o lo accende su tutte le
   macchine con `volta_sonda.py giudice <macchina> acceso|spento`. Banchi HZ173 e HZ174.
+- L'Orchestratore dice il vero (22/11/2026, step 2 del piano, #6357). Le sessioni di una macchina che non
+  risponde stanno in "Non rispondono", prima di "Errori", chiuso di serie e fuori dal conto. "Approvati da
+  Arturo" e il conto dei sì partono da mezzanotte, senza le righe vecchie; la sonda porta fino a 20 sì per
+  sessione (`GIUDIZI_SI`, come `APPROVATI_MAX`). Un turno finito col limite d'uso, la connessione persa o il
+  login scaduto (tipo `login` da `authentication_failed`, che non riparte da solo) sta in "Errori". Se la riga
+  sotto il cursore cambia senza un tasto, i tasti che agiscono (Invio, 1-6, T, F, X, N, C) aspettano che la
+  persona si muova. Il giudice vuole Maiusc+G due volte entro 2 s; le macchine che non rispondono non contano
+  nello stato, l'avviso le nomina e lo stato voluto (`volta-handoff/giudice.json`) si rimette quando tornano.
+  Le carte vengono solo dalle sessioni visibili; prima della prima lettura `aggiornaCoda` non scrive niente e
+  la vista dice "Leggo le sessioni…"; la sessione di una carta fusa con `fondiDoppie` resta fra chi ti aspetta.
+  Banchi HZ203-HZ207.
 - Il dialogo dei permessi di Claude Code, visto dal vivo il 22/11/2026 (Claude Code 2.1.330, #6357): in fondo allo
   schermo un riquadro col tipo ("Bash command", "Create file"), la descrizione, il comando o il percorso fra due
   righe tratteggiate, poi la domanda ("Do you want to proceed?", "Do you want to create <file>?") e le opzioni

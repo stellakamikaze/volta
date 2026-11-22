@@ -811,6 +811,20 @@ export async function leggiGiu() {
   try { const d = JSON.parse((await readTextFile(`${cartellaHandoff()}/giu.json`)) ?? "{}"); return d && typeof d === "object" ? d : {}; }
   catch { return {}; }
 }
+// Il giudice voluto dall'ultimo G dell'Orchestratore (22/11/2026): { stato, quando, mancanti }, con gli host che
+// G non ha raggiunto. volta.js lo rimette su quelle macchine quando tornano. Sta accanto a giu.json.
+export async function leggiGiudiceVoluto() {
+  try { const d = JSON.parse((await readTextFile(`${cartellaHandoff()}/giudice.json`)) ?? "null"); return d && typeof d === "object" ? d : null; }
+  catch { return null; }
+}
+export async function scriviGiudiceVoluto(voluto, py) {
+  const file = `${cartellaHandoff()}/giudice.json`;
+  try {
+    await creaCartella(cartellaHandoff(), py);
+    const prima = await readTextFile(file).catch(() => null);
+    await writeTextFile(file, JSON.stringify(voluto), prima ?? null);
+  } catch { /* un'altra finestra l'ha scritto nel frattempo: vale il suo */ }
+}
 export async function scriviGiu(giu, py) {
   const file = `${cartellaHandoff()}/giu.json`;
   try {

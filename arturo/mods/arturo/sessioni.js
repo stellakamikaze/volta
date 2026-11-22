@@ -313,17 +313,29 @@ export const testoTodo = (t) => `Lavoriamo sul todo #${t.id}: ${t.titolo}`;
 // sessioni. In cima le sessioni per stato, sotto i gruppi di prima (bozze, tocca a te, decidi tu), in fondo i
 // permessi approvati da Arturo oggi, chiusi di serie. Le chiuse e le addormentate restano fuori. Le righe di
 // sessione hanno `vista: "sessione"`, quelle dei permessi `vista: "giudizio"`; una carta non ha `vista`.
+// "Non rispondono" (22/11/2026, step 2 del piano dell'Orchestratore): le sessioni di una macchina che non
+// risponde, con l'ultima fase letta. Prima stavano nella loro fase: Balthasar, spenta dal 13/11, aveva
+// sessioni in "Lavorano" da 9 giorni. Il gruppo è chiuso di serie e non entra nel conto della testata.
 export const GRUPPI_ORCHESTRA = [
   ["aspettano", "Ti aspettano"],
   ["lavorano", "Lavorano"],
   ["comando", "Aspettano un comando"],
+  ["nonrispondono", "Non rispondono"],
   ["errori", "Errori"],
   ["bozze", "Bozze da mandare"],
   ["tu", "Tocca a te"],
   ["decidi", "Decidi tu"],
   ["approvati", "Approvati da Arturo (oggi)"],
 ];
-export const CHIUSI_DI_SERIE = ["approvati"];
+export const CHIUSI_DI_SERIE = ["nonrispondono", "approvati"];
+// I gruppi che il conto della testata salta: non chiedono niente alla persona.
+export const FUORI_CONTO = ["nonrispondono", "approvati"];
+// La mezzanotte del giorno di `adesso`, ora locale: "oggi" dei permessi approvati comincia qui.
+export function mezzanotte(adesso = Date.now()) {
+  const d = new Date(adesso);
+  d.setHours(0, 0, 0, 0);
+  return d.getTime();
+}
 // Al più tanti permessi approvati nel gruppo in fondo: i più recenti.
 export const APPROVATI_MAX = 20;
 // Le righe di sessione per l'Orchestratore, da vis(): senza chiuse e addormentate, con la fase, la frase di
@@ -334,15 +346,22 @@ export function righeOrchestra(sessioni, adesso = Date.now()) {
     progetto: s.progetto ?? null, titolo: titolo(s), fase: fase(s), frase: fraseStato(s, adesso),
     azione: String(s.azione ?? "").replace(/\s+/g, " ").trim().slice(0, 160), quando: interazione(s),
     vecchia: Boolean(s.vecchia), giudizi: s.giudizi && typeof s.giudizi === "object" ? s.giudizi : null,
+    // il turno finito con un errore (limite d'uso, connessione persa, login scaduto): va in "Errori"
+    errore: typeof s.errore?.tipo === "string" ? s.errore.tipo : null,
   }));
 }
-// I permessi approvati oggi da tutte le sessioni, dal più recente: una riga per permesso.
-export function righeApprovati(righe) {
+// I permessi approvati oggi da tutte le sessioni, dal più recente: una riga per permesso. Oggi vuol dire da
+// mezzanotte: la riga di una macchina che non risponde porta i giudizi dell'ultima lettura, anche di ieri, e
+// resta fuori.
+export function righeApprovati(righe, adesso = Date.now()) {
   const out = [];
+  const da = mezzanotte(adesso);
   for (const r of righe ?? []) {
+    if (r?.vecchia) continue;
     for (const g of r?.giudizi?.ultimi ?? []) {
       if (g?.decisione !== "si") continue;
       const q = Number(g.quando) || 0;
+      if (q * 1000 < da) continue;
       out.push({ vista: "giudizio", chiave: `g:${r.sessione}:${q}`, sessione: r.sessione, host: r.host, macchina: r.macchina,
         progetto: r.progetto, titolo: String(g.riga ?? ""), motivo: String(g.motivo ?? ""), quando: q * 1000, di: r.titolo });
     }
@@ -350,18 +369,27 @@ export function righeApprovati(righe) {
   return out.sort((a, b) => b.quando - a.quando).slice(0, APPROVATI_MAX);
 }
 // Quanti permessi Arturo ha approvato oggi, su tutte le sessioni (anche le chiuse: il conto è della giornata).
-export const siOggi = (sessioni) => (sessioni ?? []).reduce((n, s) => n + (Number(s?.giudizi?.si) || 0), 0);
+// Senza le righe di una macchina che non risponde e senza i conti di ieri: il conto della sonda vale per il
+// giorno del suo ultimo giudizio.
+export const siOggi = (sessioni, adesso = Date.now()) => (sessioni ?? []).reduce((n, s) => {
+  if (!s || s.vecchia) return n;
+  const q = Number(s.giudizi?.ultimo?.quando);
+  return q > 0 && q * 1000 < mezzanotte(adesso) ? n : n + (Number(s.giudizi?.si) || 0);
+}, 0);
 // Il gruppo di una riga di sessione. Una sessione in stasi ha la sua carta in "Ti aspettano"; se la carta non
-// c'è più (risposta o scartata) aspetta un comando. Una macchina che non risponde: l'ultima fase letta.
+// c'è più (risposta o scartata) aspetta un comando. Una macchina che non risponde va in "Non rispondono".
+// Un turno finito con un errore va in "Errori" anche se la sonda la dice ferma.
 export function gruppoSessione(r, inCoda = new Set()) {
+  if (r.vecchia) return "nonrispondono";
   if (r.fase === "attiva") return "lavorano";
-  if (r.fase === "errore") return "errori";
   if (r.fase === "stasi" && inCoda.has(r.sessione)) return null;
+  if (r.fase === "errore" || r.errore) return "errori";
   return "comando";
 }
 // I gruppi dell'Orchestratore: `carte` come shared arturo.coda (già in ordine), `righe` come righeOrchestra.
 // Dentro i gruppi di sessione la più recente prima. Un gruppo vuoto non c'è. Torna [{ chiave, nome, carte }].
-export function gruppiOrchestra(carte, righe) {
+// Una carta fusa con la sua principale (fondiDoppie) conta in coda: la sua sessione aspetta la stessa risposta.
+export function gruppiOrchestra(carte, righe, adesso = Date.now()) {
   const per = new Map(GRUPPI_ORCHESTRA.map(([k]) => [k, []]));
   const inCoda = new Set();
   for (const c of carte ?? []) {
@@ -369,20 +397,22 @@ export function gruppiOrchestra(carte, righe) {
     const g = gruppoCarta(c);
     per.get(g === "sessioni" ? "aspettano" : g).push(c);
     if (c.origine === "sessione") inCoda.add(c.chiave);
+    for (const k of Array.isArray(c.doppieChiavi) ? c.doppieChiavi : []) inCoda.add(k);
   }
   const ss = [...(righe ?? [])].filter(Boolean).sort((a, b) => (b.quando || 0) - (a.quando || 0));
   for (const r of ss) {
     const g = gruppoSessione(r, inCoda);
     if (g) per.get(g).push(r);
   }
-  per.set("approvati", righeApprovati(righe));
+  per.set("approvati", righeApprovati(righe, adesso));
   return GRUPPI_ORCHESTRA.map(([chiave, nome]) => ({ chiave, nome, carte: per.get(chiave) })).filter((g) => g.carte.length);
 }
 // Lo stato del giudice sulle macchine che lo dicono (campo `giudice` della voce di macchina della sonda):
 // { accese, spente, testo } con testo "decide Arturo", "decidi tu" o "decide Arturo su 2 di 3 macchine".
 // null se nessuna macchina lo dice (una sonda di prima).
+// Una macchina che non risponde non conta: il suo stato è dell'ultima lettura, e G non la raggiunge.
 export function statoGiudice(macchine) {
-  const mm = (macchine ?? []).filter((m) => m && (m.giudice === "acceso" || m.giudice === "spento"));
+  const mm = (macchine ?? []).filter((m) => m && !m.irraggiungibile && (m.giudice === "acceso" || m.giudice === "spento"));
   if (!mm.length) return null;
   const accese = mm.filter((m) => m.giudice === "acceso").length, spente = mm.length - accese;
   const testo = !spente ? "decide Arturo" : !accese ? "decidi tu" : `decide Arturo su ${accese} di ${mm.length} macchine`;
@@ -390,11 +420,33 @@ export function statoGiudice(macchine) {
 }
 // Il tasto G: spegne se il giudice è acceso su almeno una macchina, altrimenti accende.
 export const giudiceDopo = (stato) => (stato && stato.accese > 0 ? "spento" : "acceso");
+// G vuole Maiusc e due tocchi entro GIUDICE_TOCCO_MS (22/11/2026): una "g" sola, scritta per sbaglio
+// nell'elenco, spegneva il giudice su tutte le macchine. `prima` è l'ora del primo tocco o null.
+// Torna { fai, prima }: fai = il secondo tocco è arrivato in tempo; prima = il tocco da ricordare.
+export const GIUDICE_TOCCO_MS = 2000;
+export function toccoGiudice(prima, ora = Date.now()) {
+  const p = Number(prima) || 0;
+  return p > 0 && ora - p <= GIUDICE_TOCCO_MS ? { fai: true, prima: null } : { fai: false, prima: ora };
+}
+// Dove il giudice va rimesso, dopo un G che non ha raggiunto tutte le macchine. `voluto`: { stato, mancanti }
+// con gli host non raggiunti. Torna { applica, resta }: applica = host che ora rispondono con lo stato sbagliato,
+// resta = host ancora da raggiungere. Un host che risponde già con lo stato voluto esce da tutti e due.
+export function giudiceDaRimettere(voluto, macchine) {
+  const applica = [], resta = [];
+  if (!voluto || (voluto.stato !== "acceso" && voluto.stato !== "spento")) return { applica, resta };
+  for (const h of Array.isArray(voluto.mancanti) ? voluto.mancanti : []) {
+    const m = (macchine ?? []).find((x) => x?.host === h);
+    if (!m || m.irraggiungibile || (m.giudice !== "acceso" && m.giudice !== "spento")) resta.push(h);
+    else if (m.giudice !== voluto.stato) applica.push(h);
+  }
+  return { applica, resta };
+}
 // Cosa fa un tasto sulla riga `c` dell'Orchestratore. Una riga di sessione o di permesso si apre con Invio o T;
-// le frecce e Esc come sulla Coda; G accende o spegne il giudice su ogni riga. Il resto vale per le carte
-// (tastoCoda).
-export function tastoOrchestra(k, c) {
-  if (k === "g") return { azione: "giudice" };
+// le frecce e Esc come sulla Coda; Maiusc+G accende o spegne il giudice su ogni riga (toccoGiudice vuole il
+// secondo tocco). `mod`: i modificatori del tasto (e.modifiers di Herdr). Il resto vale per le carte (tastoCoda).
+export function tastoOrchestra(k, c, mod = null) {
+  if (k === "G" || (k === "g" && mod?.shift)) return { azione: "giudice" };
+  if (k === "g") return null;
   if (!c?.vista) return tastoCoda(k, c);
   if (k === "enter" || k === "t") return { azione: "apri" };
   if (k === "right" || k === "down") return { azione: "salta" };
@@ -412,13 +464,24 @@ export function dettaglioRiga(r, nomeMacchina = (h) => h, adesso = Date.now()) {
 
 // La carta davanti dopo un salto: in giro, così dall'ultima si torna alla prima.
 export const passoCoda =(at, verso, n) => (n > 0 ? (((Number(at) || 0) + verso) % n + n) % n : 0);
-// La carta da mostrare: la stessa di prima se c'è ancora (per chiave), altrimenti quella al suo posto.
+// La chiave gemella di una riga dell'Orchestratore: la riga di sessione ("s:qui:3") e la carta della stessa
+// sessione ("qui:3"). Quando una sessione chiede qualcosa, la sua riga diventa carta.
+export const gemella = (k) => (String(k ?? "").startsWith("s:") ? String(k).slice(2) : `s:${k ?? ""}`);
+// La carta da mostrare: la stessa di prima se c'è ancora (per chiave, o per la gemella), altrimenti quella al
+// suo posto.
 export function cartaDavanti(lista, chiavePrima, at) {
   const l = lista ?? [];
   if (!l.length) return 0;
-  const i = chiavePrima ? l.findIndex((c) => c?.chiave === chiavePrima) : -1;
+  let i = chiavePrima ? l.findIndex((c) => c?.chiave === chiavePrima) : -1;
+  if (i < 0 && chiavePrima) i = l.findIndex((c) => c?.chiave === gemella(chiavePrima));
   return i >= 0 ? i : Math.max(0, Math.min(Number(at) || 0, l.length - 1));
 }
+// La riga sotto il cursore è cambiata senza un tasto (22/11/2026): una riga di sessione diventata carta, o una
+// riga sparita con un'altra al suo posto. Finché la persona non si muove, i tasti che agiscono sulla riga
+// (Invio, 1-6, T, F, X, N, C) non fanno niente: prima Invio poteva rispondere alla sessione sbagliata.
+// Le frecce, Esc e il giudice restano. `a` è l'azione di tastoOrchestra.
+export const rigaCambiata = (prima, ora) => Boolean(prima) && prima !== ora;
+export const tastoFermo = (a) => Boolean(a) && !["salta", "indietro", "esci", "giudice"].includes(a.azione);
 // Le prove di una carta: le immagini si mostrano nella vista, i video si aprono col programma del sistema.
 export const tipoProva = (p) => (/\.(png|jpe?g|gif|webp)$/i.test(String(p ?? "")) ? "immagine" : /\.(mp4|mov)$/i.test(String(p ?? "")) ? "video" : null);
 // Dove arriva la copia di una prova, relativa alla cartella dell'app: Herdr mostra solo le immagini che
@@ -603,9 +666,15 @@ export function fondiDoppie(lista) {
   const per = new Map(l.map((c) => [idCapo(c), c]));
   const radice = (c) => !(c?.doppia && per.has(c.doppia) && c.doppia !== idCapo(c));
   const via = new Set(l.filter((c) => !radice(c) && radice(per.get(c.doppia))).map(idCapo));
-  const doppie = {};
-  for (const c of l) if (via.has(idCapo(c))) (doppie[c.doppia] ??= []).push(String(c.titolo ?? c.domanda ?? "").slice(0, 80));
-  return l.filter((c) => !via.has(idCapo(c))).map((c) => (doppie[idCapo(c)] ? { ...c, doppie: doppie[idCapo(c)] } : c));
+  const doppie = {}, chiavi = {};
+  for (const c of l) {
+    if (!via.has(idCapo(c))) continue;
+    (doppie[c.doppia] ??= []).push(String(c.titolo ?? c.domanda ?? "").slice(0, 80));
+    // la chiave della doppia resta sulla principale: la sua sessione aspetta, non "aspetta un comando"
+    if (c.origine === "sessione" && c.chiave) (chiavi[c.doppia] ??= []).push(c.chiave);
+  }
+  return l.filter((c) => !via.has(idCapo(c))).map((c) => (doppie[idCapo(c)]
+    ? { ...c, doppie: doppie[idCapo(c)], ...(chiavi[idCapo(c)] ? { doppieChiavi: chiavi[idCapo(c)] } : {}) } : c));
 }
 // La misura in testata della Coda: "Raccomandazioni accettate: 3 su 5 questa settimana", o null senza
 // raccomandazioni nel registro della settimana.
@@ -679,6 +748,8 @@ export function testoRipresa(s) {
 // tentativi a vuoto che tocca alla persona. null se la ripresa non c'entra.
 export function fraseRipresa(s, adesso = Date.now()) {
   const e = s?.errore, tt = tentativiRipresa(s);
+  // il login scaduto (22/11/2026): non riparte da sola, serve /login della persona
+  if (e?.tipo === "login") return { testo: "Login scaduto: rientra con /login", colore: "blocked" };
   if (e && ["limite", "connessione"].includes(e.tipo)) {
     const perche = e.tipo === "limite" ? "Limite d'uso" : "Connessione persa";
     const q = quandoRipresa(s);
