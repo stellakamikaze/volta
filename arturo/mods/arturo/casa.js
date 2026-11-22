@@ -14,7 +14,7 @@ import { ICONA, punto, colore, tasti } from "./comuni.js";
 import { tessere, passo, colonne, iniziali, tinta, immagine, senzaTessere, STACK, TERMINALE, GAP, MIN_W } from "./tessere.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { apriMenuTessera } from "./menusessione.js";
-import { COMANDO_DOPPIONI, sa } from "./sessioni.js";
+import { COMANDO_DOPPIONI, COMANDO_NUOVO_PROGETTO, sa } from "./sessioni.js";
 
 // La figura della ricerca senza risultati, in due copie coi colori scritti dentro (resvg non legge le
 // variabili CSS): si sceglie dalla luminosità dello sfondo del tema. La misura è quella dell'SVG.
@@ -135,6 +135,14 @@ export class Casa {
           .child(div().text_size(TESTO.etichetta).text_color(t.muted)
             .child("Prova con meno lettere, o Esc per tornare alla sessione.")));
 
+    // I pulsanti accanto al titolo: Nuovo progetto e Cerca doppioni
+    const pulsante = (id, icona, testo, comando) => h_flex().id(id).h(PULSANTE.piccolo).px(SPAZIO.l).gap(SPAZIO.m).items_center()
+      .rounded(RAGGIO.controllo).border_1().border_color(t.border).cursor_pointer().hover((st) => st.bg(t.hover))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(() => run(comando))
+      .child(svg(ICONA(icona)).size(ICONA_MISURA.piccola).text_color(t.muted))
+      .child(div().text_size(TESTO.etichetta).text_color(t.foreground).child(testo));
+
     return v_flex().id("casa").track_focus(this.handle).size_full().bg(t.background).rounded(RAGGIO.riquadro)
       .border_1().border_color(t.border).overflow_hidden()
       .on_key_down((e, cx) => {
@@ -151,12 +159,8 @@ export class Casa {
       .child(v_flex().flex_none().px(SPAZIO.xxl).pt(SPAZIO.xxl).pb(SPAZIO.xl).gap(SPAZIO.l)
         .child(h_flex().items_center().gap(SPAZIO.l)
           .child(div().flex_1().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Progetti"))
-          .when(sa(shared("arturo.capacita"), "unisci"), (el) => el.child(h_flex().id("casa-doppioni").h(PULSANTE.piccolo).px(SPAZIO.l).gap(SPAZIO.m).items_center()
-            .rounded(RAGGIO.controllo).border_1().border_color(t.border).cursor_pointer().hover((st) => st.bg(t.hover))
-            .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-            .on_click(() => run(COMANDO_DOPPIONI))
-            .child(svg(ICONA("layers")).size(ICONA_MISURA.piccola).text_color(t.muted))
-            .child(div().text_size(TESTO.etichetta).text_color(t.foreground).child("Cerca doppioni"))))
+          .when(sa(shared("arturo.capacita"), "nuovo"), (el) => el.child(pulsante("casa-nuovo-progetto", "plus", "Nuovo progetto", COMANDO_NUOVO_PROGETTO)))
+          .when(sa(shared("arturo.capacita"), "unisci"), (el) => el.child(pulsante("casa-doppioni", "layers", "Cerca doppioni", COMANDO_DOPPIONI)))
           .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Invio apre · tasto destro per il menu · Esc torna alla sessione")))
         .child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).border_1().border_color(t.accent).bg(t.raised)
           .child(svg(ICONA("search")).size(ICONA_MISURA.grande).text_color(t.muted))

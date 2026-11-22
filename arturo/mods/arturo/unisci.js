@@ -14,7 +14,9 @@ import { theme, props, closeOverlay, openOverlay, run, shared } from "herdr";
 import { unione } from "./dati.js";
 import { ICONA } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
-import { scelteUnione, progettiPerCompito, comandoUnisciVai, impostaProgetti, nomeProgetto, slug } from "./sessioni.js";
+import { scelteUnione, progettiPerCompito, comandoUnisciVai, impostaProgetti, nomeProgetto, slug, eliminazione } from "./sessioni.js";
+// Elimina progetto (22/11/2026): lo stesso dialogo, aperto già sull'anteprima verso Miscellanea (comandoElimina di
+// sessioni.js). Cambiano le parole, il pulsante si chiama Elimina e non c'è "Scegli un altro progetto".
 
 // Un conto che Arturo rifiuta per un errore che sa riparare (#6314): il pulsante "Ripara e unisci" manda
 // l'unione alla barra, che fa nascere la sessione che ripara. Il clic è il sì della persona per questa coppia.
@@ -148,20 +150,23 @@ export class Unisci {
       .child(div().flex_none().w(170).text_size(TESTO.corpo).text_color(t.muted).child(r.cosa))
       .child(div().flex_1().min_w(0).whitespace_normal().text_size(TESTO.corpo).text_color(t.foreground).child(r.quanto));
 
-    const bottone = (id, testo, azione, forte, acceso = true) => div().id(id).px(SPAZIO.xl).py(SPAZIO.m).rounded(RAGGIO.riga).text_size(TESTO.corpo)
-      .when(forte, (el) => el.font_semibold().bg(acceso ? t.accent : t.raised).text_color(acceso ? t.accent_foreground : t.dim))
+    // `rosso`: il pulsante Elimina, che sposta la memoria di un progetto in Miscellanea
+    const bottone = (id, testo, azione, forte, acceso = true, rosso = false) => div().id(id).px(SPAZIO.xl).py(SPAZIO.m).rounded(RAGGIO.riga).text_size(TESTO.corpo)
+      .when(forte, (el) => el.font_semibold().bg(acceso ? (rosso ? t.blocked : t.accent) : t.raised).text_color(acceso ? (rosso ? t.background : t.accent_foreground) : t.dim))
       .when(!forte, (el) => el.border_1().border_color(t.border).text_color(t.foreground))
       .when(acceso, (el) => el.cursor_pointer().hover((s) => s.opacity(0.9)))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { if (acceso) azione(cx); })
       .child(testo);
 
+    const via = this.passo !== "scegli" && eliminazione(this.vincitore);
     const titolo = this.passo === "scegli" ? `Unisci ${P} a…`
-      : this.passo === "esito" && v?.stato === "fatto" ? `${P} ora è ${V}`
+      : this.passo === "esito" && v?.stato === "fatto" ? (via ? `${P} è eliminato` : `${P} ora è ${V}`)
       : v?.stato === "gia" ? `${P} è già in ${V}`
-      : v?.stato === "ripara" ? `Arturo ripara l'unione di ${P}`
-      : `Unisci ${P} a ${V}`;
+      : v?.stato === "ripara" ? `Arturo ripara ${via ? "l'eliminazione" : "l'unione"} di ${P}`
+      : via ? `Elimina ${P}` : `Unisci ${P} a ${V}`;
     const sotto = this.passo === "scegli" ? `${P} entra nel progetto che scegli. Il nome ${this.perdente} resta valido e apre quel progetto.`
+      : via ? `La memoria di ${P} (todo, handoff, scheda) entra in ${V}, il progetto che raccoglie quelli eliminati. La cartella del codice resta dov'è.`
       : `${this.perdente} entra in ${this.vincitore}`;
 
     const corpo = () => {
@@ -194,7 +199,8 @@ export class Unisci {
       return v_flex().gap(SPAZIO.l)
         .when(!buono, (el) => el.child(v_flex().gap(SPAZIO.s)
           .child(div().text_size(TESTO.riga).text_color(t.blocked)
-            .child(riparabile(v) ? "Arturo trova un errore che sa riparare" : v.stato === "rifiuto" ? "Questi due progetti non si uniscono" : this.passo === "esito" ? "L'unione non è riuscita" : "Non riesco a preparare l'unione"))
+            .child(riparabile(v) ? "Arturo trova un errore che sa riparare" : v.stato === "rifiuto" ? (via ? "Questo progetto non si elimina" : "Questi due progetti non si uniscono")
+              : this.passo === "esito" ? (via ? "L'eliminazione non è riuscita" : "L'unione non è riuscita") : via ? "Non riesco a preparare l'eliminazione" : "Non riesco a preparare l'unione"))
           .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.foreground).child(v.testo || "Arturo non ha detto perché."))
           .when(this.passo === "esito", (e2) => e2.child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
             .child("Prima di riprovare guarda la copia in data/progetti/unioni/ nella cartella di Arturo.")))
@@ -207,7 +213,7 @@ export class Unisci {
             .child(div().flex_1().min_w(0).whitespace_normal().text_size(TESTO.etichetta).text_color(t.foreground).child(a))))))
         .when(v.stato === "anteprima", (el) => el.child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
           .child(v.pronta
-            ? `Niente è ancora scritto. Con Unisci, Arturo copia prima tutto in data/progetti/unioni/, poi sposta. La scheda di ${this.perdente} va in archivio, non si cancella.`
+            ? `Niente è ancora scritto. Con ${via ? "Elimina" : "Unisci"}, Arturo copia prima tutto in data/progetti/unioni/, poi sposta. La scheda di ${this.perdente} va in archivio, non si cancella.`
             : "La fonte dei task non risponde: l'unione aspetta che torni. Riprova fra poco.")))
         .when(v.stato === "fatto", (el) => el.child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
           .child(`Copia di prima: ${v.backup}`)));
@@ -217,8 +223,9 @@ export class Unisci {
       if (this.passo === "scegli" || this.passo === "corso") return this.passo === "corso" ? h_flex().child(bottone("un-chiudi", "Chiudi", () => this.chiudi(), false)) : div();
       if (this.passo === "esito") return h_flex().child(bottone("un-chiudi", "Chiudi", () => this.chiudi(), true));
       return h_flex().gap(SPAZIO.l).items_center()
-        .when(v?.stato === "anteprima" || riparabile(v), (el) => el.child(bottone("un-vai", riparabile(v) ? "Ripara e unisci" : "Unisci", (cx) => this.unisci(cx), true, riparabile(v) || Boolean(v?.pronta))))
-        .child(bottone("un-indietro", "Scegli un altro progetto", (cx) => this.indietro(cx), false))
+        .when(v?.stato === "anteprima" || riparabile(v), (el) => el.child(bottone("un-vai", riparabile(v) ? (via ? "Ripara ed elimina" : "Ripara e unisci") : via ? "Elimina" : "Unisci",
+          (cx) => this.unisci(cx), true, riparabile(v) || Boolean(v?.pronta), via)))
+        .when(!via, (el) => el.child(bottone("un-indietro", "Scegli un altro progetto", (cx) => this.indietro(cx), false)))
         .child(div().flex_1())
         .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Esc chiude"));
     };

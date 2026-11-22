@@ -46,6 +46,10 @@ export function instrada(c) {
   // "doppioniscarta-<esadecimale>-<esadecimale>": quella coppia non è un doppione e non torna. L'argomento è il
   // comando intero: lo legge leggiScartaDoppione di sessioni.js.
   if (c === "doppioni") return { verbo: "doppioni", arg: null, lungo: false };
+  // "nuovoprogetto": il dialogo Nuovo progetto della schermata Progetti (nuovoui.js). "rileggiprogetti": la barra
+  // rilegge i progetti, dopo che il dialogo ne ha creato uno (22/11/2026).
+  if (c === "nuovoprogetto") return { verbo: "nuovo-progetto", arg: null, lungo: false };
+  if (c === "rileggiprogetti") return { verbo: "rileggi-progetti", arg: null, lungo: false };
   if (/^doppioniscarta-(?:[0-9a-f]{4})+-(?:[0-9a-f]{4})+$/.test(c)) return { verbo: "doppioni-scarta", arg: c, lungo: true };
   // "doppioniscartate": la revisione aperta già sull'elenco delle coppie scartate (prove senza tastiera, #6268).
   if (c === "doppioniscartate") return { verbo: "doppioni-scartate", arg: null, lungo: false };

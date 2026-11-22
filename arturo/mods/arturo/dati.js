@@ -5,7 +5,7 @@ import { exec, readTextFile, writeTextFile, appHome, home, hc, spaces, agents, r
 import { TOLTI_MS, macchinaDelProgetto, riparteAlClic, voloArturo, esitoSposta, SPOSTA_OGNI_MS, titolo, chiave as chiaveSessione, etichettaDice, suaScheda, doppio, unaPerConversazione, titoloFork, casellaVuota, percheNonEntra, daPortare, daIniziare, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, argvRemoto, attachLocale, schedaDelProgetto } from "./sessioni.js";
 import { tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, dialogoPermesso, permessoCombacia } from "./sessioni.js";
 import { promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, nomeChi, sa } from "./sessioni.js";
-import { leggiUnione, vistaUnione, percheNonUnire, UNIONE_PROVA_MS, UNIONE_MS } from "./sessioni.js";
+import { leggiUnione, vistaUnione, percheNonUnire, eliminazione, UNIONE_PROVA_MS, UNIONE_MS } from "./sessioni.js";
 import { smistaUnione, testoRipara, comandoArturo, riparaLibera, chiaveRipara, UNIONE_RIPROVA_MS } from "./sessioni.js";
 
 // arturo.json nella cartella di Herdr: lo scrive installa-herdr.sh.
@@ -110,10 +110,13 @@ export const CAPACITA_MS = 60000;
 let capacitaLetta = null;
 async function capacitaDi(radice) {
   if (capacitaLetta && capacitaLetta.radice === radice && Date.now() - capacitaLetta.quando < CAPACITA_MS) return capacitaLetta.valore;
-  const [note, unisci, sue, diArturo] = await Promise.all([
+  // elimina e nuovo (22/11/2026): l'unione in Miscellanea e la scheda di un progetto nuovo, bin/elimina.py e
+  // bin/nuovo_progetto.py. Un Arturo di prima unirebbe in Miscellanea anche la cartella del codice.
+  const [note, unisci, sue, diArturo, elimina, nuovo] = await Promise.all([
     esiste(`${radice}/bin/note_finestra.py`), esiste(`${radice}/bin/unisci.py`),
-    esiste(`${home()}/.claude/skills/tasks/SKILL.md`), esiste(`${radice}/skills/tasks/SKILL.md`)]);
-  const valore = { note, unisci, tasks: sue || diArturo };
+    esiste(`${home()}/.claude/skills/tasks/SKILL.md`), esiste(`${radice}/skills/tasks/SKILL.md`),
+    esiste(`${radice}/bin/elimina.py`), esiste(`${radice}/bin/nuovo_progetto.py`)]);
+  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo };
   capacitaLetta = { radice, quando: Date.now(), valore };
   return valore;
 }
@@ -1833,6 +1836,28 @@ export async function unione(perdente, vincitore, prova) {
   }
 }
 
+// Nuovo progetto (22/11/2026): arturo progetti nuovo "<Nome>" --cosa "<riga>" --json crea la scheda del progetto.
+// { ok, slug, titolo } oppure { ok: false, testo }: Arturo rifiuta un nome che è già un progetto o un suo nome
+// alternativo, e lo dice. Il dialogo (nuovoui.js) lo chiama da sé, poi chiede alla barra di rileggere.
+export const NUOVO_PROGETTO_MS = 30000;
+export async function nuovoProgetto(nome, cosa) {
+  try {
+    const c = await config();
+    const [cmd, ...pre] = c.arturo;
+    const r = await exec(cmd, [...pre, "progetti", "nuovo", String(nome ?? "").trim(), "--cosa", String(cosa ?? "").trim(), "--json"], { cwd: c.base, timeout: NUOVO_PROGETTO_MS });
+    return letturaNuovo(r);
+  } catch (e) {
+    return { ok: false, testo: String(e?.message ?? e).slice(0, 160) || "Arturo non ha risposto." };
+  }
+}
+// La risposta di arturo progetti nuovo --json, letta: l'ultima riga JSON.
+export function letturaNuovo(r) {
+  const d = leggiUnione(r?.stdout);
+  if (d?.fatto === true && typeof d.slug === "string" && d.slug) return { ok: true, slug: d.slug, titolo: String(d.titolo ?? d.slug) };
+  if (typeof d?.rifiuto === "string" && d.rifiuto.trim()) return { ok: false, testo: d.rifiuto.trim() };
+  return { ok: false, testo: prima(r?.stderr) || prima(r?.stdout) || `Arturo si è fermato senza dire perché (uscita ${r?.code}).` };
+}
+
 // L'unione vera, dalla barra: la manda solo il pulsante Unisci del dialogo (unisci.js), che è il sì della
 // persona. Lo stato sta in shared arturo.unione, che il dialogo mostra: { perdente, vincitore, stato:
 // "corso" | "fatto" | "errore", vista, quando }. Una alla volta. Un'unione che non risponde entro il tetto può
@@ -1866,7 +1891,7 @@ export async function unisci(perdente, vincitore, rileggi = null) {
     notify({ title: "Già uniti", body: no, level: "info" });
     return rifiutaUnione(perdente, vincitore, no, true);
   }
-  if (no) { notify({ title: "Non unisco", body: no, level: "warning" }); return rifiutaUnione(perdente, vincitore, no); }
+  if (no) { notify({ title: eliminazione(vincitore) ? "Non elimino" : "Non unisco", body: no, level: "warning" }); return rifiutaUnione(perdente, vincitore, no); }
   const p = canonico(perdente), v = canonico(vincitore);
   // Un'unione in corso non si aspetta qui: nella riga e nel dialogo gli altri Unisci sono spenti finché gira,
   // e una seconda arriva solo da un'altra finestra. Il rifiuto lo dice, e la riga torna ai pulsanti (#6290).
@@ -1886,7 +1911,9 @@ export async function unisci(perdente, vincitore, rileggi = null) {
   const via = smistaUnione(vista);
   if (via === "fatto") {
     scrivi("fatto", vista);
-    notify({ title: `${nomeProgettoDi(p)} ora è ${nomeProgettoDi(v)}`, body: `Il nome ${p} resta valido. Copia di prima: ${vista.backup}`, level: "info" });
+    // Elimina progetto (22/11/2026): l'unione in Miscellanea si racconta come eliminazione
+    if (eliminazione(v)) notify({ title: `${nomeProgettoDi(p)} è eliminato`, body: `La sua memoria è in Miscellanea, la cartella del codice resta dov'era. Copia di prima: ${vista.backup}`, level: "info" });
+    else notify({ title: `${nomeProgettoDi(p)} ora è ${nomeProgettoDi(v)}`, body: `Il nome ${p} resta valido. Copia di prima: ${vista.backup}`, level: "info" });
   } else if (via === "gia") {
     scrivi("gia", vista);
     notify({ title: `${nomeProgettoDi(p)} è già in ${nomeProgettoDi(v)}`, body: "Non resta niente da unire.", level: "info" });

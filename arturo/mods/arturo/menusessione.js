@@ -8,7 +8,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared } from "herdr";
-import { menu, titolo, GRUPPI_MENU, chiave as chiaveSessione, vociCon, comandoUnisci } from "./sessioni.js";
+import { menu, titolo, GRUPPI_MENU, chiave as chiaveSessione, vociCon, comandoUnisci, comandoElimina } from "./sessioni.js";
 import { vociMacchina } from "./comuni.js";
 import { destinazioni } from "./sposta.js";
 
@@ -75,7 +75,8 @@ export function apriMenuProgetto(chiave, titoloProgetto, dove = "colonna") {
 }
 export const apriMenuTessera = (chiave, titoloProgetto) => apriMenuProgetto(chiave, titoloProgetto, "tessera");
 
-export const VOCI_PROGETTO = [{ verbo: "apri", testo: "Apri il progetto" }, { verbo: "contesto", testo: "Contesto del progetto" }, { verbo: "unisci", testo: "Unisci a…" }];
+// "Elimina progetto…" (22/11/2026): la memoria del progetto entra in Miscellanea (comandoElimina di sessioni.js).
+export const VOCI_PROGETTO = [{ verbo: "apri", testo: "Apri il progetto" }, { verbo: "contesto", testo: "Contesto del progetto" }, { verbo: "unisci", testo: "Unisci a…" }, { verbo: "elimina", testo: "Elimina progetto…" }];
 export const VOCI_TESSERA = VOCI_PROGETTO.filter((v) => v.verbo !== "apri");
 export const vociProgetto = (dove) => (dove === "tessera" ? VOCI_TESSERA : VOCI_PROGETTO);
 
@@ -83,6 +84,7 @@ export const vociProgetto = (dove) => (dove === "tessera" ? VOCI_TESSERA : VOCI_
 // l'unico posto che lo scrive (instrada di comandi.js li legge). Un verbo che non conosce non manda niente.
 export const comandoProgetto = (chiave, v) => {
   if (v?.verbo === "unisci") return comandoUnisci(chiave);
+  if (v?.verbo === "elimina") return comandoElimina(chiave);
   return ["apri", "contesto"].includes(v?.verbo) ? `arturo.${v.verbo}-${chiave}` : null;
 };
 
@@ -91,7 +93,7 @@ export class MenuProgetto {
     this.chiave = props()?.chiave ?? "";
     this.titolo = props()?.titolo ?? this.chiave;
     // senza bin/unisci.py nell'Arturo installato "Unisci a…" non si mostra (#6217)
-    this.voci = vociCon(vociProgetto(props()?.dove), shared("arturo.capacita"));
+    this.voci = vociCon(vociProgetto(props()?.dove), shared("arturo.capacita"), this.chiave);
     this.handle = cx.focus_handle();
     cx.timer.after(120, () => this.handle.focus());
   }
@@ -107,6 +109,6 @@ export class MenuProgetto {
         .hover((st) => st.bg(t.hover))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => { const c = comandoProgetto(this.chiave, v); if (c) run(c); this.chiudi(); })
-        .child(div().flex_1().truncate().text_size(13).text_color(t.foreground).child(v.testo))));
+        .child(div().flex_1().truncate().text_size(13).text_color(v.verbo === "elimina" ? t.blocked : t.foreground).child(v.testo))));
   }
 }

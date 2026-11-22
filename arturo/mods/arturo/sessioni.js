@@ -152,8 +152,11 @@ export function chiede(coda) {
 // Cosa sa fare l'Arturo installato (capacita di config() in dati.js, che main.js pubblica in shared
 // arturo.capacita): note, unisci, tasks. Una voce che manca vale sì: prima della prima lettura i gesti restano.
 export const sa = (capacita, cosa) => capacita?.[cosa] !== false;
-// Le voci del menu di un progetto senza quelle che l'Arturo installato non sa fare ("Unisci a…").
-export const vociCon = (voci, capacita) => (voci ?? []).filter((v) => v?.verbo !== "unisci" || sa(capacita, "unisci"));
+// Le voci del menu di un progetto senza quelle che l'Arturo installato non sa fare ("Unisci a…", "Elimina
+// progetto…"). Miscellanea non si elimina: raccoglie i progetti eliminati (`chiave`, lo slug del progetto).
+export const vociCon = (voci, capacita, chiave = "") => (voci ?? []).filter((v) =>
+  (v?.verbo !== "unisci" || sa(capacita, "unisci"))
+  && (v?.verbo !== "elimina" || (sa(capacita, "elimina") && slug(chiave) !== MISCELLANEA)));
 
 // Un lavoro lasciato in corso: Claude aspetta l'esito di qualcosa che gira da solo (un comando in
 // background, un altro agente) e riprenderà da sé. Una sessione così non va chiusa, anche se tace.
@@ -2785,6 +2788,31 @@ export const UNIONE_PROVA_MS = 90000;
 export const UNIONE_MS = 420000;
 
 export const comandoUnisci = (perdente) => `arturo.unisci-${slug(perdente)}`;
+
+// Elimina progetto (22/11/2026): un progetto eliminato entra in Miscellanea, il progetto che raccoglie la memoria
+// dei progetti eliminati. È un'unione con Miscellanea come vincitore: Arturo (bin/unisci.py) crea Miscellanea
+// se manca e non le dà la cartella né il repo del codice, che restano su disco. Il menu apre il dialogo già
+// sull'anteprima, e il pulsante Elimina è il sì della persona.
+export const MISCELLANEA = "miscellanea";
+export const eliminazione = (vincitore) => slug(vincitore) === MISCELLANEA;
+export const comandoElimina = (perdente) => comandoUnisciProva(perdente, MISCELLANEA);
+
+// Nuovo progetto (22/11/2026): "arturo.nuovoprogetto" apre il dialogo dalla schermata Progetti; a progetto
+// creato il dialogo manda "arturo.rileggiprogetti" alla barra, così la tessera compare subito.
+export const COMANDO_NUOVO_PROGETTO = "arturo.nuovoprogetto";
+export const COMANDO_RILEGGI_PROGETTI = "arturo.rileggiprogetti";
+// Il progetto che il dialogo creerebbe per `nome`, o il motivo per cui no. `noti`: la mappa di shared
+// arturo.progetti, coi nomi alternativi. { slug } oppure { errore }.
+export function nuovoDa(nome, noti = NOTI) {
+  const s = progettoNuovo(nome);
+  if (!s) return { errore: "Scrivi un nome con almeno una lettera o una cifra." };
+  if (s === MISCELLANEA) return { errore: "Miscellanea c'è già: raccoglie i progetti eliminati." };
+  if (s === "senza-progetto") return { errore: "Questo nome è dello spazio delle sessioni senza progetto." };
+  const k = progettoDi(s, noti).chiave;
+  if (k === MISCELLANEA) return { errore: `${s} è un progetto eliminato, ora in Miscellanea: scegli un altro nome.` };
+  if (noti?.[s]) return { errore: `${noti[s]?.titolo || nomeProgetto(k)} c'è già.` };
+  return { slug: s };
+}
 const coppia = (verbo, perdente, vincitore) => `arturo.${verbo}-${codifica(slug(perdente))}-${codifica(slug(vincitore))}`;
 // "unisciprova": il dialogo aperto già sull'anteprima (prove senza tastiera, herdr-app do).
 export const comandoUnisciProva = (perdente, vincitore) => coppia("unisciprova", perdente, vincitore);
@@ -2893,7 +2921,9 @@ export function percheNonUnire(perdente, vincitore, noti = NOTI) {
   const p = progettoDi(perdente, noti).chiave, v = progettoDi(vincitore, noti).chiave;
   if (!p || !v) return "Manca uno dei due progetti.";
   if (p === v) return `${perdente} e ${vincitore} sono già lo stesso progetto.`;
-  if (!noti?.[v]) return `Non conosco il progetto ${vincitore}.`;
+  if (p === MISCELLANEA) return "Miscellanea non si elimina: raccoglie i progetti eliminati.";
+  // Miscellanea la crea Arturo alla prima eliminazione: la mappa può non averla ancora
+  if (!noti?.[v] && v !== MISCELLANEA) return `Non conosco il progetto ${vincitore}.`;
   return null;
 }
 

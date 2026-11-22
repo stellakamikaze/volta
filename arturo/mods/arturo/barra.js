@@ -22,6 +22,7 @@ import { unisci, scartaDoppione, riprendiDoppione, rileggiProgetti } from "./dat
 import { leggiUnisci, leggiScartaDoppione, sa } from "./sessioni.js";
 import { apriUnisci } from "./unisci.js";
 import { apriDoppioni } from "./doppioniui.js";
+import { apriNuovoProgetto } from "./nuovoui.js";
 import { chiaveCoppia } from "./doppioni.js";
 import { apriMenuProgetto } from "./menusessione.js";
 import { instrada } from "./comandi.js";
@@ -106,6 +107,9 @@ export class Barra {
     else if (c === "unisci-vai") { const x = leggiUnisci(arg); if (x) this.lungo(c, cx, () => unisci(x.perdente, x.vincitore, rileggiProgetti(() => this.carica(cx))).then((v) => { if (v.stato === "fatto" || v.stato === "gia") this.carica(cx); })); }
     // Cerca doppioni (#6188): la revisione delle coppie probabili; lo scarto di una coppia lo scrive la barra.
     else if (c === "doppioni") apriDoppioni();
+    // Nuovo progetto (22/11/2026): il dialogo crea il progetto con Arturo, poi chiede alla barra di rileggere.
+    else if (c === "nuovo-progetto") apriNuovoProgetto();
+    else if (c === "rileggi-progetti") this.carica(cx);
     else if (c === "doppioni-scarta") { const x = leggiScartaDoppione(arg); if (x) this.lungo(c, cx, () => scartaDoppione(chiaveCoppia(x.a, x.b))); }
     else if (c === "doppioni-scartate") apriDoppioni(true);
     else if (c === "doppioni-riprendi") { const x = leggiScartaDoppione(arg); if (x) this.lungo(c, cx, () => riprendiDoppione(chiaveCoppia(x.a, x.b))); }

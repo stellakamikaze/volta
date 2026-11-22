@@ -949,12 +949,13 @@ HZ213 Cerca doppioni a pezzi (22/11/2026): Herdr ferma senza errore il codice di
       senza cedere, e coi 172 progetti veri del PC Windows il dialogo restava su "Cerco i doppioni…".
       doppioniACedere dà le stesse coppie di doppioni() e aspetta cedi() ogni DOPPIONI_PEZZO_MS; il dialogo
       (apertura e "Rimetti fra i doppioni") usa solo quella.
-HZ216 il Direttore compatto (22/11/2026): due liste, Sessioni e Compiti (sezioniDirettore); per stato o per
-      progetto (P e l'interruttore, scelta in direttore.json), coi progetti per nome e "Senza progetto" in fondo;
-      i comandi rapidi della riga sotto il puntatore (rapidiRiga), Chiudi con /fine al secondo clic (toccoDoppio).
-HZ217 lo strumento note su ogni schermata (22/11/2026): ogni id del mod ha un nome per il velo; il Direttore e i
-      dialoghi si riconoscono dalla radice (SCHERMATE di nota.js), "Elemento · Schermata"; fra i prefissi vince il
-      più lungo; senza window.elements() il Direttore aperto è il blocco "direttore", non la sessione."""
+HZ214 Elimina progetto (22/11/2026, con node): la voce "Elimina progetto…" del menu di un progetto c'è solo con la
+      capacità elimina e mai su Miscellanea; apre l'anteprima dell'unione in Miscellanea, che la barra lascia
+      passare anche se Miscellanea non c'è ancora; il dialogo ha il pulsante Elimina e non "Scegli un altro
+      progetto"; l'avviso a eliminazione fatta dice eliminato. nuovoDa ferma un nome già preso o eliminato.
+HZ215 Nuovo progetto (22/11/2026, con node): nuovoProgetto di dati.js chiama arturo progetti nuovo e porta al dialogo
+      il progetto creato o il rifiuto; le capacità elimina e nuovo seguono i file in bin/ di Arturo; la schermata
+      Progetti ha il pulsante, e a progetto creato la barra rilegge i progetti."""
 from __future__ import annotations
 
 import argparse
@@ -969,7 +970,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ201", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211", "HZ212", "HZ213", "HZ216", "HZ217")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ201", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211", "HZ212", "HZ213", "HZ214", "HZ215")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -13770,7 +13771,7 @@ def hz167(repo: Path, casa: Path) -> str | None:
     """La Coda come elenco per chi agisce e "A Claude" che porta Claude sul task (18/11/2026)."""
     mod = repo / "shared/volta/mods/arturo"
     coda = (mod / "coda.js").read_text(encoding="utf-8")
-    for pezzo in ("return ordineSezioni(this.sezioni(), this.chiusi);", "this.scroll.scroll_to_item(scelta)",
+    for pezzo in ("return ordineVisto(this.gruppi(), this.chiusi);", "this.scroll.scroll_to_item(scelta)",
                   "figli.push(this.intestazione(t, g));", ".track_scroll(this.scroll)"):
         if pezzo not in coda:
             return f"coda.js non mostra l'elenco per gruppi o non segue la riga scelta: manca {pezzo[:70]}"
@@ -14690,10 +14691,10 @@ def hz178(repo: Path, casa: Path) -> str | None:
                              'export const VOCI_TESSERA = VOCI_PROGETTO.filter((v) => v.verbo !== "apri");',
                              'export const apriMenuTessera = (chiave, titoloProgetto) => apriMenuProgetto(chiave, titoloProgetto, "tessera");',
                              'if (v?.verbo === "unisci") return comandoUnisci(chiave);',
-                             'this.voci = vociCon(vociProgetto(props()?.dove), shared("arturo.capacita"));', ".children(this.voci.map((v) => h_flex()")),
+                             'this.voci = vociCon(vociProgetto(props()?.dove), shared("arturo.capacita"), this.chiave);', ".children(this.voci.map((v) => h_flex()")),
         ("casa.js", ('.on_mouse_down("right", (_e, cx) => { if (tt.tipo !== "nuova" && apriMenuTessera(tt.chiave, tt.titolo)) cx.stop_propagation(); })',)),
         ("volta.js", ('.on_mouse_down("right", (_e, cx) => { if (apriMenuProgetto(slug(g.chiave), g.titolo)) cx.stop_propagation(); }))',)),
-        ("main.js", ("unisci: Unisci }",)),
+        ("main.js", ("unisci: Unisci, nuovoprogetto: NuovoProgetto }",)),
         ("barra.js", ('else if (c === "unisci") apriUnisci(arg);',
                       'else if (c === "menu-progetto") apriMenuProgetto(arg.slug, shared("arturo.progetti")?.[arg.slug]?.titolo, arg.dove);',
                       'else if (c === "unisci-prova") { const x = leggiUnisci(arg); if (x) apriUnisci(x.perdente, x.vincitore); }',
@@ -14702,7 +14703,7 @@ def hz178(repo: Path, casa: Path) -> str | None:
                        "const vista = await unione(this.perdente, vincitore, true);",
                        'if (this.passo !== "anteprima" || !(this.vista?.pronta || riparabile(this.vista))) return;',
                        "run(comandoUnisciVai(this.perdente, this.vincitore));",
-                       'bottone("un-vai", riparabile(v) ? "Ripara e unisci" : "Unisci", (cx) => this.unisci(cx), true, riparabile(v) || Boolean(v?.pronta))',
+                       'bottone("un-vai", riparabile(v) ? (via ? "Ripara ed elimina" : "Ripara e unisci") : via ? "Elimina" : "Unisci",\n          (cx) => this.unisci(cx), true, riparabile(v) || Boolean(v?.pronta), via)',
                        ".on_click((_e, cx) => { if (acceso) azione(cx); })",
                        'this.input.on("submit", (_e, cx) => this.scegli(cx));',
                        "!(u.quando >= this.aperto)")),
@@ -14837,7 +14838,7 @@ def hz183(repo: Path, casa: Path) -> str | None:
         d = gira({"arturo": lanciatore})
         if d["radice"] != f"{home}/.claude" or d["chi"] != "tu":
             return f"senza niente che lo dica, Arturo non sta in ~/.claude o chi non è quello di serie: {d}"
-        if d["capacita"] != {"note": False, "unisci": False, "tasks": False}:
+        if d["capacita"] != {"note": False, "unisci": False, "tasks": False, "elimina": False, "nuovo": False}:
             return f"un Arturo senza note, unione e task dichiara capacità che non ha: {d['capacita']}"
         (home / ".claude/plugins").mkdir(parents=True)
         (home / ".claude/plugins/installed_plugins.json").write_text(json.dumps({"plugins": {"arturo@arturo": [{"installPath": str(voce)}]}}), encoding="utf-8")
@@ -14851,7 +14852,7 @@ def hz183(repo: Path, casa: Path) -> str | None:
         d = gira({"arturo": lanciatore, "chi": "bruno"})
         if d["radice"] != str(plugin) or d["chi"] != "bruno":
             return f"il file ~/.claude/arturo/radice non vince sulla voce del plugin, o chi non si legge: {d}"
-        if d["capacita"] != {"note": True, "unisci": False, "tasks": False}:
+        if d["capacita"] != {"note": True, "unisci": False, "tasks": False, "elimina": False, "nuovo": False}:
             return f"le capacità non vengono dai file dell'Arturo installato: {d['capacita']}"
         # arturo.json vince sul file: sulle macchine col clone il file c'è e punta al plugin in cache
         for conf in ({"arturo": ["python3", str(clone / "bin" / "arturo")]}, {"arturo": lanciatore, "radice": str(clone)}):
@@ -14866,7 +14867,7 @@ def hz183(repo: Path, casa: Path) -> str | None:
         (home / ".claude/skills/tasks").mkdir(parents=True)
         (home / ".claude/skills/tasks/SKILL.md").write_text("x", encoding="utf-8")
         d = gira({"radice": str(clone)})
-        if d["capacita"] != {"note": False, "unisci": True, "tasks": True}:
+        if d["capacita"] != {"note": False, "unisci": True, "tasks": True, "elimina": False, "nuovo": False}:
             return f"unisci.py e la skill dei task della persona non danno le loro capacità: {d['capacita']}"
         for storto in ("Bruno Neri", "", 7, "a|b", "x" * 40):
             if gira({"chi": storto})["chi"] != "tu":
@@ -15003,7 +15004,7 @@ def hz181(repo: Path, casa: Path) -> str | None:
             return f"una macchina senza il campo giudice fa comparire la riga Permessi: {d['giudice']}"
     for file, pezzi in (
         ("main.js", ('if (JSON.stringify(shared("arturo.capacita") ?? null) !== JSON.stringify(c.capacita)) setShared("arturo.capacita", c.capacita);',)),
-        ("menusessione.js", ('this.voci = vociCon(vociProgetto(props()?.dove), shared("arturo.capacita"));',)),
+        ("menusessione.js", ('this.voci = vociCon(vociProgetto(props()?.dove), shared("arturo.capacita"), this.chiave);',)),
         ("barra.js", ('else if ((c === "nota" || c === "note") && !sa(shared("arturo.capacita"), "note")) notify({ title: "Le note sulla finestra non ci sono"',
                       '.when(sa(shared("arturo.capacita"), "note"), (el) => el\n      .child(pulsanteIcona("note", "pin",')),
         ("notaui.js", ('.when(sa(shared("arturo.capacita"), "note"), (el) => el\n      .child(h_flex().h(36).px(10)',)),
@@ -15502,9 +15503,9 @@ def hz189(repo: Path, casa: Path) -> str | None:
     """Cerca doppioni (#6188): il pulsante nella schermata Progetti, il dialogo, la barra. La revisione propone e non unisce."""
     mod = repo / "shared/volta/mods/arturo"
     for file, pezzi in (
-        ("casa.js", ('.when(sa(shared("arturo.capacita"), "unisci"), (el) => el.child(h_flex().id("casa-doppioni")',
-                     ".on_click(() => run(COMANDO_DOPPIONI))", '.child("Cerca doppioni")')),
-        ("main.js", ('import { Doppioni } from "./doppioniui.js";', "doppioni: Doppioni, unisci: Unisci }")),
+        ("casa.js", ('.when(sa(shared("arturo.capacita"), "unisci"), (el) => el.child(pulsante("casa-doppioni", "layers", "Cerca doppioni", COMANDO_DOPPIONI)))',
+                     "      .on_click(() => run(comando))", "const pulsante = (id, icona, testo, comando) => h_flex().id(id)")),
+        ("main.js", ('import { Doppioni } from "./doppioniui.js";', "doppioni: Doppioni, unisci: Unisci,")),
         ("barra.js", ('else if (c === "doppioni") apriDoppioni();',
                       'else if (c === "doppioni-scarta") { const x = leggiScartaDoppione(arg); if (x) this.lungo(c, cx, () => scartaDoppione(chiaveCoppia(x.a, x.b))); }')),
         ("doppioniui.js", ('aperto = openOverlay({ mod: "arturo", props: { parte: "doppioni" }, kind: "dialog", width: 640 });',
@@ -15825,7 +15826,7 @@ def hz192(repo: Path, casa: Path) -> str | None:
     if "export const comandoUnisci = (perdente) => `arturo.unisci-${slug(perdente)}`;" not in leggi("sessioni.js"):
         return "sessioni.js non ha più comandoUnisci"
     menu = codice(leggi("menusessione.js"))
-    for pezzo in ('import { menu, titolo, GRUPPI_MENU, chiave as chiaveSessione, vociCon, comandoUnisci } from "./sessioni.js";',
+    for pezzo in ('import { menu, titolo, GRUPPI_MENU, chiave as chiaveSessione, vociCon, comandoUnisci, comandoElimina } from "./sessioni.js";',
                   'if (v?.verbo === "unisci") return comandoUnisci(chiave);',
                   'return ["apri", "contesto"].includes(v?.verbo) ? `arturo.${v.verbo}-${chiave}` : null;'):
         if pezzo not in menu:
@@ -16833,9 +16834,7 @@ def hz211(repo: Path, casa: Path) -> str | None:
     for pezzo, perche in (('      if (c?.vista === "sessione") { if (testo) this.rispondi({ chiave: c.sessione }, testo); return; }', "il testo di N non va alla sessione"),
                           ('    if (a.azione === "menu") return this.menu(c);', "M non apre il menu"),
                           ("    run(`arturo.volta-menu-${r.sessione}`);", "il menu non è quello della sessione"),
-                          ('  scrivi: ["coda-scrivi", "Scrivi", "N"], stop: ["coda-stop", "Ferma", null],', "la riga di sessione non ha Scrivi"),
-                          ('chiudi: ["coda-chiudi", "Chiudi con /fine", null], menu: ["coda-menu", "Menu", "M"],', "la riga di sessione non ha Menu"),
-                          ("const altri = rapidiRiga(r).filter((q) => PULSANTI_SESSIONE[q.id]);", "i pulsanti della riga scelta non vengono dai comandi rapidi"),
+                          ('"square-pen", "Scrivi", "N",', "la riga di sessione non ha Scrivi"), ('"layers", "Menu", "M",', "la riga di sessione non ha Menu"),
                           ('    const mm = Array.isArray(o?.macchine) ? o.macchine : [];', "la testata non legge lo stato delle macchine")):
         if pezzo not in coda:
             return f"coda.js: {perche}"
@@ -16991,6 +16990,144 @@ def hz213(repo: Path, casa: Path) -> str | None:
     return None
 
 
+
+PROVA_ELIMINA = r"""
+import { vociCon, comandoElimina, comandoUnisciProva, leggiUnisci, percheNonUnire, eliminazione, nuovoDa, MISCELLANEA } from "./sessioni.mjs";
+const VOCI = [{ verbo: "apri" }, { verbo: "contesto" }, { verbo: "unisci" }, { verbo: "elimina" }];
+const verbi = (cap, k) => vociCon(VOCI, cap, k).map((v) => v.verbo).join(",");
+const noti = { volta: { chiave: "volta", titolo: "Volta" }, "herdr-arturo": { chiave: "volta", titolo: "Volta" },
+  vecchio: { chiave: "miscellanea", titolo: "Miscellanea" } };
+const cmd = comandoElimina("Due Mondi");
+console.log(JSON.stringify({
+  voci: [verbi({ unisci: true, elimina: true }, "volta"), verbi({ unisci: true, elimina: false }, "volta"),
+    verbi({ unisci: true, elimina: true }, "miscellanea"), verbi(null, "volta"), verbi({ unisci: false, elimina: true }, "volta")],
+  comando: cmd, uguale: cmd === comandoUnisciProva("due-mondi", MISCELLANEA), letto: leggiUnisci(cmd.replace(/^arturo\./, "")),
+  perche: [percheNonUnire("volta", "miscellanea", noti), percheNonUnire("miscellanea", "volta", noti), percheNonUnire("volta", "grifone", noti)],
+  elim: [eliminazione("Miscellanea"), eliminazione("volta")],
+  nuovo: ["Nuovo Progetto!", "volta", "Herdr Arturo", "vecchio", "Miscellanea", "  ", "Senza progetto"].map((n) => nuovoDa(n, noti)),
+}));
+"""
+
+
+def hz214(repo: Path, casa: Path) -> str | None:
+    """Elimina progetto (22/11/2026): l'unione in Miscellanea, la voce del menu, il dialogo e l'avviso della barra."""
+    node = shutil.which("node")
+    if not node:
+        return None
+    mod_vero = repo / "shared/volta/mods/arturo"
+    shutil.copyfile(mod_vero / "sessioni.js", casa / "sessioni.mjs")
+    (casa / "prova.mjs").write_text(PROVA_ELIMINA, encoding="utf-8")
+    r = subprocess.run([node, str(casa / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=30)
+    if r.returncode != 0:
+        return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d["voci"] != ["apri,contesto,unisci,elimina", "apri,contesto,unisci", "apri,contesto,unisci", "apri,contesto,unisci,elimina", "apri,contesto,elimina"]:
+        return f"vociCon non mostra Elimina solo con la capacità e mai su Miscellanea: {d['voci']}"
+    if not d["uguale"] or d["letto"] != {"perdente": "due-mondi", "vincitore": "miscellanea"}:
+        return f"comandoElimina non apre l'anteprima dell'unione in Miscellanea: {d['comando']} {d['letto']}"
+    if d["perche"][0] is not None or "non si elimina" not in str(d["perche"][1]) or "Non conosco il progetto grifone" not in str(d["perche"][2]):
+        return f"percheNonUnire non lascia passare Miscellanea ancora da creare, o lascia eliminare Miscellanea: {d['perche']}"
+    if d["elim"] != [True, False]:
+        return f"eliminazione non riconosce Miscellanea: {d['elim']}"
+    n = d["nuovo"]
+    if (n[0] != {"slug": "nuovo-progetto"} or n[1].get("errore") != "Volta c'è già." or n[2].get("errore") != "Volta c'è già."
+            or "progetto eliminato" not in n[3].get("errore", "") or "Miscellanea c'è già" not in n[4].get("errore", "")
+            or "almeno una lettera" not in n[5].get("errore", "") or "senza progetto" not in n[6].get("errore", "")):
+        return f"nuovoDa non ferma un nome già preso, un alias, un progetto eliminato, Miscellanea o un nome vuoto: {n}"
+    # il menu, il dialogo e la barra
+    leggi = lambda nome: (mod_vero / nome).read_text(encoding="utf-8")
+    menu = leggi("menusessione.js")
+    for pezzo in ('{ verbo: "elimina", testo: "Elimina progetto…" }', 'if (v?.verbo === "elimina") return comandoElimina(chiave);',
+                  'vociCon(vociProgetto(props()?.dove), shared("arturo.capacita"), this.chiave)'):
+        if pezzo not in menu:
+            return f"il menu del progetto non porta Elimina progetto…: manca {pezzo[:80]!r}"
+    dialogo = leggi("unisci.js")
+    for pezzo in ('const via = this.passo !== "scegli" && eliminazione(this.vincitore);', 'via ? "Elimina" : "Unisci"',
+                  '.when(!via, (el) => el.child(bottone("un-indietro"', "La cartella del codice resta dov'è."):
+        if pezzo not in dialogo:
+            return f"il dialogo non ha il modo Elimina: manca {pezzo[:80]!r}"
+    # l'eliminazione vera dalla barra: Miscellanea che la barra non conosce ancora arriva ad Arturo, e l'avviso dice eliminato
+    gira, _ = banco_unisci(repo, casa)
+    fatta = {**FATTA, "perdente": "herdr-arturo", "vincitore": "miscellanea"}
+    try:
+        d = gira("herdr-arturo miscellanea", [{"code": 0, "stdout": json.dumps(fatta)}], {"herdr-arturo": NOTI_UNISCI["herdr-arturo"]})
+    except (RuntimeError, ValueError, KeyError) as e:
+        return f"unisci() verso Miscellanea non gira: {e}"
+    if d["eseguiti"] != [["python3", "/x/bin/arturo", "progetti", "unisci", "herdr-arturo", "miscellanea", "--json"]] or d["stato"] != "fatto":
+        return f"l'eliminazione non arriva ad Arturo come unione in Miscellanea: {d}"
+    if [a[0] for a in d["avvisi"]] != ["info"] or not d["avvisi"][0][1].endswith(" è eliminato") or "Miscellanea" not in d["avvisi"][0][2]:
+        return f"l'avviso a eliminazione fatta non dice che il progetto è eliminato: {d['avvisi']}"
+    return None
+
+
+PROVA_NUOVO = r"""
+import { nuovoProgetto, config } from "./dati.mjs";
+import { eseguiti } from "./herdr.mjs";
+const r = await nuovoProgetto(" Prova Nuova ", " una riga ");
+const c = await config();
+console.log(JSON.stringify({ r, eseguiti: eseguiti.filter((e) => e[1] !== "-c"), capacita: c.capacita }));
+"""
+
+
+def hz215(repo: Path, casa: Path) -> str | None:
+    """Nuovo progetto (22/11/2026): nuovoProgetto chiama arturo progetti nuovo e legge l'esito; le capacità; il pulsante."""
+    node = shutil.which("node")
+    if not node:
+        return None
+    mod_vero = repo / "shared/volta/mods/arturo"
+    mod = casa / "mod"
+    mod.mkdir()
+    mod_dati(repo, mod, (mod_vero / "dati.js").read_text(encoding="utf-8"))
+    (mod / "prova.mjs").write_text(PROVA_NUOVO, encoding="utf-8")
+    app = casa / "app"
+    app.mkdir()
+    radice = casa / "arturo"
+    (radice / "bin").mkdir(parents=True)
+
+    def gira(risposte: list, file: tuple) -> dict:
+        for f in ("unisci.py", "elimina.py", "nuovo_progetto.py"):
+            (radice / "bin" / f).unlink(missing_ok=True)
+        for f in file:
+            (radice / "bin" / f).write_text("# finto\n", encoding="utf-8")
+        (app / "arturo.json").write_text(json.dumps({"arturo": ["python3", "/x/bin/arturo"], "radice": str(radice), "base": str(casa)}), encoding="utf-8")
+        env = {**os.environ, "HZ_APP": str(app), "HZ_CASA": str(casa / "casa"), "HZ_EXEC_LISTA": json.dumps(risposte)}
+        r = subprocess.run([node, str(mod / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=60, env=env)
+        if r.returncode != 0:
+            raise RuntimeError((r.stderr or r.stdout).strip()[-300:])
+        return json.loads(r.stdout.strip().splitlines()[-1])
+
+    try:
+        ok = gira([{"code": 0, "stdout": json.dumps({"fatto": True, "slug": "prova-nuova", "titolo": "Prova Nuova"})}],
+                  ("unisci.py", "elimina.py", "nuovo_progetto.py"))
+        no = gira([{"code": 2, "stdout": json.dumps({"fatto": False, "rifiuto": "Volta c'è già."}), "stderr": "Errore: Volta c'è già."}], ("unisci.py",))
+        muto = gira([{"code": 3, "stdout": "", "stderr": "uso: arturo progetti [--json]"}], ("elimina.py", "nuovo_progetto.py"))
+    except (RuntimeError, ValueError, KeyError) as e:
+        return f"nuovoProgetto di dati.js non gira: {e}"
+    if ok["eseguiti"] != [["python3", "/x/bin/arturo", "progetti", "nuovo", "Prova Nuova", "--cosa", "una riga", "--json"]]:
+        return f"nuovoProgetto non chiama arturo progetti nuovo col nome e la riga ripuliti: {ok['eseguiti']}"
+    if ok["r"] != {"ok": True, "slug": "prova-nuova", "titolo": "Prova Nuova"}:
+        return f"nuovoProgetto non legge il progetto creato: {ok['r']}"
+    if no["r"] != {"ok": False, "testo": "Volta c'è già."} or muto["r"].get("ok") is not False or "uso: arturo progetti" not in muto["r"].get("testo", ""):
+        return f"nuovoProgetto non porta al dialogo il rifiuto di Arturo, o di un Arturo che non conosce il comando: {no['r']} {muto['r']}"
+    cap = [{k: x["capacita"][k] for k in ("unisci", "elimina", "nuovo")} for x in (ok, no, muto)]
+    if cap != [{"unisci": True, "elimina": True, "nuovo": True}, {"unisci": True, "elimina": False, "nuovo": False},
+               {"unisci": False, "elimina": False, "nuovo": True}]:
+        return f"le capacità elimina e nuovo non seguono bin/elimina.py, bin/nuovo_progetto.py e bin/unisci.py: {cap}"
+    leggi = lambda nome: (mod_vero / nome).read_text(encoding="utf-8")
+    if 'sa(shared("arturo.capacita"), "nuovo"), (el) => el.child(pulsante("casa-nuovo-progetto", "plus", "Nuovo progetto", COMANDO_NUOVO_PROGETTO))' not in leggi("casa.js"):
+        return "la schermata Progetti non ha il pulsante Nuovo progetto legato alla capacità nuovo"
+    comandi = leggi("comandi.js")
+    if 'if (c === "nuovoprogetto") return { verbo: "nuovo-progetto"' not in comandi or 'if (c === "rileggiprogetti") return { verbo: "rileggi-progetti"' not in comandi:
+        return "comandi.js non instrada nuovoprogetto e rileggiprogetti"
+    barra = leggi("barra.js")
+    if 'else if (c === "nuovo-progetto") apriNuovoProgetto();' not in barra or 'else if (c === "rileggi-progetti") this.carica(cx);' not in barra:
+        return "la barra non apre il dialogo Nuovo progetto o non rilegge i progetti"
+    dialogo = leggi("nuovoui.js")
+    if "run(COMANDO_RILEGGI_PROGETTI);" not in dialogo or "nuovoDa(nome, shared(\"arturo.progetti\"))" not in dialogo:
+        return "il dialogo Nuovo progetto non controlla il nome prima o non fa rileggere i progetti dopo"
+    return None
+
+
 def hz201(repo: Path, casa: Path) -> str | None:
     """La SONDA locale viaggia su stdin: la riga di comando resta corta anche su Windows (22/11/2026)."""
     import importlib.util
@@ -17020,180 +17157,7 @@ def hz201(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVA_COMPATTO = r"""
-const m = await import(process.argv[1]);
-const righe = [
-  { vista: "sessione", chiave: "s:qui:1", sessione: "qui:1", progetto: "volta", fase: "attiva", quando: 3, verbi: ["apri", "stop", "chiudi"] },
-  { vista: "sessione", chiave: "s:qui:2", sessione: "qui:2", progetto: "", fase: "stasi", quando: 2, verbi: [] },
-  { vista: "sessione", chiave: "s:qui:3", sessione: "qui:3", progetto: "arturo", fase: "stasi", quando: 1, verbi: ["chiudi"] },
-  { vista: "sessione", chiave: "s:qui:4", sessione: "qui:4", progetto: "senza-progetto", fase: "stasi", quando: 0, verbi: [] },
-  { vista: "sessione", chiave: "s:la:5", sessione: "la:5", progetto: "zeta", fase: "stasi", quando: 0, vecchia: true, verbi: [] },
-];
-const carte = [
-  { origine: "sessione", chiave: "qui:2", tipo: "domanda", progetto: "", opzioni: ["a"] },
-  { origine: "uf", chiave: "uf:1", tipo: "direzione", progetto: "arturo", chi: "direzione" },
-  { origine: "uf", chiave: "uf:2", tipo: "Claude", progetto: "volta", gruppo: "tu" },
-];
-const g = m.gruppiOrchestra(carte, righe);
-const forma = (ss) => ss.map((s) => [s.chiave, s.conto, s.gruppi.map((x) => [x.chiave, x.carte.map((c) => c.chiave)])]);
-const perP = m.sezioniDirettore(g, "progetto");
-const sessioneS = { tipo: "background", stato: "lavora", id: "1", sessionId: "a", progetto: "volta", host: "qui" };
-console.log(JSON.stringify({
-  stato: forma(m.sezioniDirettore(g, "stato")),
-  progetto: forma(perP),
-  stati: perP[0].gruppi.find((x) => x.chiave === "p:sessioni:-")?.stati ?? null,
-  ordine: m.ordineSezioni(perP, new Set(["compiti", "p:sessioni:arturo"])).map((c) => c.chiave),
-  rapidi: [righe[0], righe[1], righe[4], carte[1], { tipo: "permesso", origine: "sessione" }, { vista: "giudizio" }].map((r) => m.rapidiRiga(r).map((q) => q.id)),
-  conferma: m.rapidiRiga(righe[0]).filter((q) => q.conferma).map((q) => q.verbo),
-  doppio: (() => { const a = m.toccoDoppio(null, "k", 1000); const b = m.toccoDoppio(a.prima, "k", 2500); const c = m.toccoDoppio(a.prima, "k", 3500);
-    const d = m.toccoDoppio(a.prima, "j", 1200); return [a.fai, b.fai, c.fai, d.fai]; })(),
-  tasto: [m.tastoOrchestra("p", null), m.tastoOrchestra("p", righe[0]), m.tastoOrchestra("p", carte[1])].map((a) => a?.azione ?? null),
-  fermo: m.tastoFermo({ azione: "vista" }),
-  vista: [m.vistaDopo("stato"), m.vistaDopo("progetto")],
-  verbi: m.righeOrchestra([sessioneS])[0].verbi,
-}));
-"""
-
-
-def hz216(repo: Path, casa: Path) -> str | None:
-    """Il Direttore compatto (22/11/2026): due liste, Sessioni e Compiti; la vista per stato o per progetto (P e
-    l'interruttore in testata, scelta che resta in direttore.json); i comandi rapidi a destra della riga sotto il
-    puntatore, con Chiudi con /fine al secondo clic."""
-    mod_ = repo / "shared/volta/mods/arturo"
-    coda = (mod_ / "coda.js").read_text(encoding="utf-8")
-    for pezzo, perche in (("const sezioni = sezioniDirettore(gruppi, this.vista);", "l'elenco non va per sezioni"),
-                          ("figli.push(this.testaSezione(t, s));", "le due liste non hanno l'intestazione"),
-                          ('    if (a.azione === "vista") return this.giraVista(cx);', "P non cambia la vista"),
-                          (".child(this.interruttore(t))", "la testata non ha l'interruttore"),
-                          ("await writeTextFile(this.fileVista(), JSON.stringify({ vista: v })", "la vista non resta dopo un riavvio"),
-                          ("if (!scelta && this.sotto === r.chiave) {", "i comandi rapidi non seguono il puntatore"),
-                          ('if (q.gesto === "verbo") return run(`arturo.volta-gesto-${q.verbo}-${r.sessione}`);', "un comando rapido di sessione non va alla barra"),
-                          ("const tt = toccoDoppio(this.toccoQ, `${r.chiave}|${q.id}`);", "Chiudi con /fine non vuole il secondo clic"),
-                          (".on_hover((h, cx) => this.passaRiga(c.chiave, h, cx))", "la riga di una carta non dice quando c'è sopra il puntatore"),
-                          (".on_hover((h, cx) => this.passaRiga(r.chiave, h, cx))", "la riga di una sessione non dice quando c'è sopra il puntatore")):
-        if pezzo not in coda:
-            return f"coda.js: {perche}"
-    node = shutil.which("node")
-    if not node:
-        return None
-    s_ = casa / "sessioni-compatto.mjs"
-    shutil.copyfile(mod_ / "sessioni.js", s_)
-    r = subprocess.run([node, "--input-type=module", "-e", PROVA_COMPATTO, "--", s_.as_uri()],
-                       capture_output=True, text=True, encoding="utf-8", timeout=30)
-    if r.returncode != 0:
-        return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
-    d = json.loads(r.stdout.strip().splitlines()[-1])
-    if d["stato"] != [["sessioni", 4, [["aspettano", ["qui:2"]], ["lavorano", ["s:qui:1"]], ["comando", ["s:qui:3", "s:qui:4"]],
-                                       ["nonrispondono", ["s:la:5"]]]],
-                      ["compiti", 2, [["tu", ["uf:2"]], ["decidi", ["uf:1"]]]]]:
-        return f"per stato le liste non sono Sessioni e Compiti coi gruppi di prima: {d['stato']}"
-    if d["progetto"] != [["sessioni", 4, [["p:sessioni:arturo", ["s:qui:3"]], ["p:sessioni:volta", ["s:qui:1"]], ["p:sessioni:zeta", ["s:la:5"]],
-                                          ["p:sessioni:-", ["qui:2", "s:qui:4"]]]],
-                         ["compiti", 2, [["p:compiti:arturo", ["uf:1"]], ["p:compiti:volta", ["uf:2"]]]]]:
-        return f"per progetto i gruppi non sono i progetti, per nome e senza progetto in fondo: {d['progetto']}"
-    if d["stati"] != {"qui:2": "Ti aspettano", "s:qui:4": "Aspettano un comando"}:
-        return f"per progetto una riga non dice il suo stato: {d['stati']}"
-    if d["ordine"] != ["s:qui:1", "s:la:5", "qui:2", "s:qui:4"]:
-        return f"ordineSezioni non salta le sezioni e i gruppi chiusi: {d['ordine']}"
-    if d["rapidi"] != [["apri", "scrivi", "stop", "chiudi", "menu"], ["apri", "scrivi", "menu"], ["apri"], ["apri", "nota", "fatto", "scarta"],
-                       ["si", "no", "apri"], ["apri"]]:
-        return f"i comandi rapidi per tipo di riga: {d['rapidi']}"
-    if d["conferma"] != ["chiudi"]:
-        return f"solo Chiudi con /fine vuole il secondo clic: {d['conferma']}"
-    if d["doppio"] != [False, True, False, False]:
-        return f"toccoDoppio: {d['doppio']} (atteso: primo no, secondo entro 2 s sì, dopo 2 s no, altra riga no)"
-    if d["tasto"] != ["vista", "vista", "vista"] or d["fermo"] is not False:
-        return f"P non cambia la vista su ogni riga, o la ferma una riga cambiata: {d['tasto']} {d['fermo']}"
-    if d["vista"] != ["progetto", "stato"]:
-        return f"vistaDopo: {d['vista']}"
-    if "stop" not in d["verbi"] or "chiudi" not in d["verbi"] or "apri" not in d["verbi"]:
-        return f"righeOrchestra non porta i gesti della sessione: {d['verbi']}"
-    return None
-
-
-PROVA_SCHERMATE = r"""
-const m = await import(process.argv[1]);
-const ids = JSON.parse(process.argv[2]);
-const el = (id, view, x, y, w, h, order = 0) => ({ id, view, x, y, width: w, height: h, order });
-// il Direttore nello stack "lavoro": la sua radice "coda", una riga, un comando rapido dentro la riga
-const direttore = [el("coda", 7, 300, 60, 800, 700), el("coda-corpo", 7, 300, 120, 800, 640, 1),
-  el("coda-r-s:qui:1", 7, 310, 130, 780, 28, 2), el("coda-q-chiudi-s_qui_1", 7, 1000, 132, 24, 24, 3)];
-// un dialogo sopra tutto (Nuovo compito): la sua radice e una riga dei posti dove parte
-const dialogo = [el("compito", 9, 400, 200, 560, 300, 10), el("compito-r-progetto-volta", 9, 420, 260, 520, 36, 11),
-  // una riga del Direttore coperta dal dialogo: più piccola del dialogo, ma disegnata prima
-  el("coda-r-s:qui:9", 7, 310, 210, 780, 28, 2)];
-// la colonna: una parte del layout, con la sua radice misura-barra
-const barra = [el("misura-barra", 2, 0, 54, 292, 690), el("apri", 2, 12, 70, 268, 36, 1)];
-const tutti = [...direttore, ...dialogo, ...barra];
-const sotto = (x, y) => { const e = m.elementoSotto({ x, y }, tutti); return e ? [e.nome, e.blocco, e.parte] : null; };
-const lay = (attivo) => ({ id: "radice", children: [{ id: "work-body", padding: 12, gap: 12, children: [{ id: "lavoro", active: attivo, children: [] }, { id: "pannello" }] }] });
-const mis = (l, a) => ({ larghezza: l, altezza: a });
-const parti = { marchio: mis(292, 54), barra: mis(292, 690), piede: mis(292, 156), testata: mis(1147, 54),
-  todo: mis(340, 792), stato: mis(1147, 30), benvenuto: mis(0, 0) };
-console.log(JSON.stringify({
-  senza: ids.filter((i) => !m.nomeElemento(i) && !Object.hasOwn(m.SCHERMATE, i)),
-  riga: sotto(320, 140), rapido: sotto(1010, 140), corpo: sotto(320, 700), radice: sotto(305, 80),
-  dialogo: sotto(430, 270), fondo: sotto(410, 480), barra: sotto(20, 80), coperta: sotto(500, 220),
-  lungo: ["sposta-tutto-qui", "sposta-qui", "coda-q-chiudi-x", "coda-q-x", "ck-fn-1", "ck-f-1", "r-punto-a", "r-a"].map(m.nomeElemento),
-  regione: ["coda", "casa", "main"].map((a) => m.regione({ x: 600, y: 400 }, m.misureDaLayout(lay(a), parti, mis(1440, 900)))?.blocco ?? null),
-}));
-"""
-
-
-def ids_del_mod(mod_: Path) -> list[str]:
-    """Gli id degli elementi del mod, come li scrive il codice: `.id("x")`, `.id(`x-${k}`)` e gli id passati ai
-    pulsanti come primo argomento dopo il tema (`(t, "x",`). Un pezzo `${…}` diventa "k". Fuori il velo stesso
-    (nota-*) e le radici delle parti (misura-*), che lo strumento note salta o nomina da sé."""
-    out = set()
-    for f in sorted(mod_.glob("*.js")):
-        s = f.read_text(encoding="utf-8")
-        for m_ in re.finditer(r'\.id\(("[^"]*"|`[^`]*`)\)|\(t, ("[a-z][a-z0-9-]*"|`[a-z][^`]*`),', s):
-            i = re.sub(r"\$\{[^}]*\}", "k", (m_.group(1) or m_.group(2))[1:-1])
-            if not i.startswith(("nota-", "misura-")):
-                out.add(i)
-    return sorted(out)
-
-
-def hz217(repo: Path, casa: Path) -> str | None:
-    """Lo strumento note su ogni schermata di Volta (22/11/2026): ogni id del mod ha un nome per il velo, il
-    Direttore e i dialoghi si riconoscono dalla radice (SCHERMATE di nota.js), fra i prefissi vince il più lungo,
-    e senza window.elements() il posto della sessione col Direttore aperto è il blocco "direttore"."""
-    mod_ = repo / "shared/volta/mods/arturo"
-    ids = ids_del_mod(mod_)
-    if len(ids) < 100:
-        return f"trovati solo {len(ids)} id nel mod: la lettura degli id non funziona più"
-    node = shutil.which("node")
-    if not node:
-        return None
-    copia = casa / "nota-schermate.mjs"
-    shutil.copyfile(mod_ / "nota.js", copia)
-    r = subprocess.run([node, "--input-type=module", "-e", PROVA_SCHERMATE, "--", copia.as_uri(), json.dumps(ids)],
-                       capture_output=True, text=True, encoding="utf-8", timeout=30)
-    if r.returncode != 0:
-        return f"nota.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
-    d = json.loads(r.stdout.strip().splitlines()[-1])
-    if d["senza"]:
-        return f"id senza nome per lo strumento note (aggiungili a NOMI_ELEMENTO, PREFISSI o SCHERMATE di nota.js): {d['senza'][:12]}"
-    attesi = {"riga": ["Sessione nel Direttore · Direttore", "direttore", "coda"],
-              "rapido": ["Chiudi con /fine · Direttore", "direttore", "coda"],
-              "corpo": ["Elenco del Direttore · Direttore", "direttore", "coda"],
-              "radice": ["Direttore", "direttore", "coda"],
-              "dialogo": ["Dove parte il compito · Nuovo compito", "dialogo", "compito"],
-              "fondo": ["Nuovo compito", "dialogo", "compito"],
-              "coperta": ["Nuovo compito", "dialogo", "compito"],
-              "barra": ["Apri un progetto · Barra dei progetti", "progetti", "barra"]}
-    for k, v in attesi.items():
-        if d[k] != v:
-            return f"il velo nomina male {k}: {d[k]} (atteso {v})"
-    if d["lungo"] != ["Macchina dove spostare tutto", "Macchina dove spostare", "Chiudi con /fine", "Comandi rapidi", "Nome del filone",
-                      "Filone", "Gesto della proposta", "Proposta della settimana"]:
-        return f"fra i prefissi non vince il più lungo: {d['lungo']}"
-    if d["regione"] != ["direttore", "tessere", "main"]:
-        return f"senza elementi il Direttore aperto non è il blocco direttore: {d['regione']}"
-    return None
-
-
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ201": hz201, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207, "HZ208": hz208, "HZ209": hz209, "HZ210": hz210, "HZ211": hz211, "HZ212": hz212, "HZ213": hz213, "HZ216": hz216, "HZ217": hz217}
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ201": hz201, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207, "HZ208": hz208, "HZ209": hz209, "HZ210": hz210, "HZ211": hz211, "HZ212": hz212, "HZ213": hz213, "HZ214": hz214, "HZ215": hz215}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -17238,18 +17202,15 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
-    ("HZ217", "shared/volta/mods/arturo/nota.js", '  "coda-corpo": "Elenco del Direttore", ', "  "),
-    ("HZ217", "shared/volta/mods/arturo/nota.js", "  if (schermo) {\n", "  if (false) {\n"),
-    ("HZ217", "shared/volta/mods/arturo/nota.js", "  const sotto = qui.filter((e) => e.view === cima.view)\n", "  const sotto = qui\n"),
-    ("HZ217", "shared/volta/mods/arturo/nota.js", "  for (const [p, n] of PREFISSI) if (k.startsWith(p) && (!meglio || p.length > meglio[0].length)) meglio = [p, n];",
-     "  for (const [p, n] of PREFISSI) if (k.startsWith(p) && !meglio) meglio = [p, n];"),
-    ("HZ217", "shared/volta/mods/arturo/nota.js", '    direttore: trova(lay, "lavoro")?.active === "coda" };', "    direttore: false };"),
-    ("HZ216", "shared/volta/mods/arturo/sessioni.js", '        const slug = s0 === SENZA_PROGETTO ? "" : s0;\n', '        const slug = s0;\n'),
-    ("HZ216", "shared/volta/mods/arturo/sessioni.js", '    const ordinati = [...progetti.values()].sort((a, b) => Number(a.senza) - Number(b.senza) || Number(b.urgente) - Number(a.urgente)', '    const ordinati = [...progetti.values()].sort((a, b) => Number(b.urgente) - Number(a.urgente)'),
-    ("HZ216", "shared/volta/mods/arturo/sessioni.js", '    if (v.includes("stop")) out.push(', '    if (!r.vecchia) out.push('),
-    ("HZ216", "shared/volta/mods/arturo/sessioni.js", "  return prima && prima.chiave === chiave && ora - prima.ora <= GIUDICE_TOCCO_MS ?", "  return prima && ora - prima.ora <= GIUDICE_TOCCO_MS ?"),
-    ("HZ216", "shared/volta/mods/arturo/sessioni.js", '  if (k === "p") return { azione: "vista" };\n', ""),
-    ("HZ216", "shared/volta/mods/arturo/coda.js", "      const tt = toccoDoppio(this.toccoQ, `${r.chiave}|${q.id}`);\n", "      const tt = { fai: true, prima: null };\n"),
+    ('HZ214', 'shared/volta/mods/arturo/sessioni.js', '  && (v?.verbo !== "elimina" || (sa(capacita, "elimina") && slug(chiave) !== MISCELLANEA)));', '  && (v?.verbo !== "elimina" || sa(capacita, "elimina")));'),
+    ('HZ214', 'shared/volta/mods/arturo/sessioni.js', '  if (!noti?.[v] && v !== MISCELLANEA) return `Non conosco il progetto ${vincitore}.`;', '  if (!noti?.[v]) return `Non conosco il progetto ${vincitore}.`;'),
+    ('HZ214', 'shared/volta/mods/arturo/sessioni.js', '  if (k === MISCELLANEA) return { errore: `${s} è un progetto eliminato, ora in Miscellanea: scegli un altro nome.` };\n', ''),
+    ('HZ214', 'shared/volta/mods/arturo/dati.js', '    if (eliminazione(v)) notify(', '    if (false) notify('),
+    ('HZ214', 'shared/volta/mods/arturo/unisci.js', '        .when(!via, (el) => el.child(bottone("un-indietro"', '        .when(true, (el) => el.child(bottone("un-indietro"'),
+    ('HZ215', 'shared/volta/mods/arturo/dati.js', 'elimina: unisci && elimina, nuovo };', 'elimina, nuovo };'),
+    ('HZ215', 'shared/volta/mods/arturo/dati.js', '"progetti", "nuovo", String(nome ?? "").trim(),', '"progetti", "nuovo", String(nome ?? ""),'),
+    ('HZ215', 'shared/volta/mods/arturo/dati.js', '  if (typeof d?.rifiuto === "string" && d.rifiuto.trim()) return { ok: false, testo: d.rifiuto.trim() };\n', ''),
+    ('HZ215', 'shared/volta/mods/arturo/barra.js', '    else if (c === "rileggi-progetti") this.carica(cx);\n', ''),
     ('HZ213', 'shared/volta/mods/arturo/doppioni.js', '    if (ora() - da >= DOPPIONI_PEZZO_MS) { await cedi(); da = ora(); }', '    if (ora() - da >= DOPPIONI_PEZZO_MS) { da = ora(); }'),
     ('HZ213', 'shared/volta/mods/arturo/doppioniui.js', '        this.coppie = await doppioniACedere(memoria, via, () => cx.sleep(0));', '        this.coppie = doppioni(memoria, via);'),
     ("HZ209", "shared/volta/mods/arturo/sessioni.js", '  for (let i = fine, piene = 0; i >= 0 && piene < DIALOGO_CODA; i--) {', '  for (let i = fine, piene = 0; i >= 0; i--) {'),
@@ -17291,7 +17252,7 @@ VELENI = [
     ('HZ203', 'shared/volta/mods/arturo/sessioni.js', 'export const CHIUSI_DI_SERIE = ["nonrispondono", "approvati"];', 'export const CHIUSI_DI_SERIE = ["approvati"];'),
     ('HZ203', 'shared/volta/mods/arturo/coda.js', 'const daGuardare = gruppi.filter((g) => !FUORI_CONTO.includes(g.chiave));', 'const daGuardare = gruppi;'),
     ('HZ204', 'shared/volta/mods/arturo/sessioni.js', '  if (i < 0 && chiavePrima) i = l.findIndex((c) => c?.chiave === gemella(chiavePrima));', ''),
-    ('HZ204', 'shared/volta/mods/arturo/sessioni.js', 'export const tastoFermo = (a) => Boolean(a) && !["salta", "indietro", "esci", "giudice", "vista"].includes(a.azione);', 'export const tastoFermo = (a) => Boolean(a) && a.azione === "gesto";'),
+    ('HZ204', 'shared/volta/mods/arturo/sessioni.js', 'export const tastoFermo = (a) => Boolean(a) && !["salta", "indietro", "esci", "giudice"].includes(a.azione);', 'export const tastoFermo = (a) => Boolean(a) && a.azione === "gesto";'),
     ('HZ204', 'shared/volta/mods/arturo/coda.js', '    if (rigaCambiata(prima, this.chiave)) this.cambiata = true;', ''),
     ('HZ204', 'shared/volta/mods/arturo/coda.js', '    if (this.cambiata && tastoFermo(a)) {', '    if (false) {'),
     ('HZ205', 'shared/volta/mods/arturo/sessioni.js', '  if (r.fase === "errore" || r.errore) return "errori";', '  if (r.fase === "errore") return "errori";'),
@@ -17379,7 +17340,7 @@ VELENI = [
     ('HZ193', 'shared/volta/mods/arturo/sessioni.js', 'prima === 1 ? " Prima parte un altro compito." : "");', 'prima === 1 ? "" : "");'),
     ('HZ192', 'shared/volta/mods/arturo/menusessione.js', '  if (v?.verbo === "unisci") return comandoUnisci(chiave);', '  if (v?.verbo === "unisci") return `arturo.unisci-${chiave}`;'),
     ('HZ192', 'shared/volta/mods/arturo/menusessione.js', 'return ["apri", "contesto"].includes(v?.verbo)', 'return ["apri", "contesto", "unisci"].includes(v?.verbo)'),
-    ('HZ192', 'shared/volta/mods/arturo/menusessione.js', 'chiave as chiaveSessione, vociCon, comandoUnisci } from "./sessioni.js";', 'chiave as chiaveSessione, vociCon } from "./sessioni.js";'),
+    ('HZ192', 'shared/volta/mods/arturo/menusessione.js', 'chiave as chiaveSessione, vociCon, comandoUnisci, comandoElimina } from "./sessioni.js";', 'chiave as chiaveSessione, vociCon, comandoElimina } from "./sessioni.js";'),
     ('HZ192', 'shared/volta/mods/arturo/sessioni.js', 'export const comandoUnisci = (perdente) => `arturo.unisci-${slug(perdente)}`;', 'export const comandoUnisci = (perdente) => `arturo.unisci-${perdente}`;'),
     ('HZ192', 'shared/volta/mods/arturo/unisci.js', '    run(comandoUnisciVai(this.perdente, this.vincitore));', '    run(comandoUnisciVai(this.perdente, this.vincitore)); const riapri = `arturo.unisci-${this.perdente}`;'),
     ('HZ192', 'shared/volta/mods/arturo/guida.js', '      "Il tasto destro su una tessera, o su un progetto a sinistra, apre il suo menu: da lì vedi il contesto che Claude legge.",\n', ''),
@@ -17452,11 +17413,11 @@ VELENI = [
     ('HZ188', 'shared/volta/mods/arturo/dati.js', '  notify({ title: detto.titolo, body: `La coppia', '  if (false) notify({ title: detto.titolo, body: `La coppia'),
     ('HZ188', 'shared/volta/mods/arturo/dati.js', '${detto.esito}.`, level: "warning" });\n  return false;', '${detto.esito}.`, level: "warning" });\n  return true;'),
     ('HZ188', 'shared/volta/mods/arturo/dati.js', 'export const fileDoppioni = () => `${appHome()}/doppioni-scartati.json`;', 'export const fileDoppioni = () => `${appHome()}/doppioni.json`;'),
-    ('HZ189', 'shared/volta/mods/arturo/casa.js', '            .on_click(() => run(COMANDO_DOPPIONI))\n', ''),
-    ('HZ189', 'shared/volta/mods/arturo/casa.js', '.when(sa(shared("arturo.capacita"), "unisci"), (el) => el.child(h_flex().id("casa-doppioni")', '.when(true, (el) => el.child(h_flex().id("casa-doppioni")'),
+    ('HZ189', 'shared/volta/mods/arturo/casa.js', '      .on_click(() => run(comando))\n', ''),
+    ('HZ189', 'shared/volta/mods/arturo/casa.js', '.when(sa(shared("arturo.capacita"), "unisci"), (el) => el.child(pulsante("casa-doppioni"', '.when(true, (el) => el.child(pulsante("casa-doppioni"'),
     ('HZ189', 'shared/volta/mods/arturo/barra.js', '    else if (c === "doppioni") apriDoppioni();\n', ''),
     ('HZ189', 'shared/volta/mods/arturo/barra.js', 'this.lungo(c, cx, () => scartaDoppione(chiaveCoppia(x.a, x.b)));', 'this.lungo(c, cx, () => null);'),
-    ('HZ189', 'shared/volta/mods/arturo/main.js', 'compito: Compito, doppioni: Doppioni, unisci: Unisci };', 'compito: Compito, unisci: Unisci };'),
+    ('HZ189', 'shared/volta/mods/arturo/main.js', 'compito: Compito, doppioni: Doppioni, unisci: Unisci,', 'compito: Compito, unisci: Unisci,'),
     ('HZ189', 'shared/volta/mods/arturo/doppioniui.js', '    if (Date.now() - this.ultimoScarto < SCARTO_PAUSA_MS) return;\n', ''),
     ('HZ189', 'shared/volta/mods/arturo/doppioniui.js', '    run(comandoUnisciProva(c.perdente, c.vincitore));', '    run(comandoUnisciVai(c.perdente, c.vincitore));'),
     ('HZ189', 'shared/volta/mods/arturo/doppioniui.js', '        this.coppie = await doppioniACedere(memoria, via, () => cx.sleep(0));', '        this.coppie = await doppioniACedere(memoria, {}, () => cx.sleep(0));'),
@@ -17515,8 +17476,8 @@ VELENI = [
     ('HZ183', 'shared/volta/mods/arturo/dati.js', '    if (typeof p === "string" && p) return casa(p);\n', ''),
     ('HZ183', 'shared/volta/mods/arturo/dati.js', '    chi: nomeChi(c.chi),', '    chi: c.chi ?? "federico",'),
     ('HZ183', 'shared/volta/mods/arturo/dati.js', '  try { return (await readTextFile(p)) != null; } catch { return false; }', '  return true;'),
-    ('HZ183', 'shared/volta/mods/arturo/dati.js', '  const valore = { note, unisci, tasks: sue || diArturo };', '  const valore = { note, unisci: note, tasks: sue || diArturo };'),
-    ('HZ183', 'shared/volta/mods/arturo/dati.js', '  const valore = { note, unisci, tasks: sue || diArturo };', '  const valore = { note, unisci, tasks: diArturo };'),
+    ('HZ183', 'shared/volta/mods/arturo/dati.js', '  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo };', '  const valore = { note, unisci: note, tasks: sue || diArturo, elimina: unisci && elimina, nuovo };'),
+    ('HZ183', 'shared/volta/mods/arturo/dati.js', '  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo };', '  const valore = { note, unisci, tasks: diArturo, elimina: unisci && elimina, nuovo };'),
     ('HZ183', 'shared/volta/mods/arturo/dati.js', '  for (const p of candidati) if (await esiste(p)) return p;\n', ''),
     ('HZ183', 'shared/volta/mods/arturo/dati.js', '  return candidati[0];\n}', '  return candidati[candidati.length - 1];\n}'),
     ('HZ183', 'shared/volta/mods/arturo/dati.js', '"{radice}/shared/volta-celeste/trova-progetti.md", "{app}/trova-progetti.md"];', '"{app}/trova-progetti.md", "{radice}/shared/volta-celeste/trova-progetti.md"];'),
@@ -17532,8 +17493,8 @@ VELENI = [
     ('HZ180', 'shared/volta/mods/arturo/notaui.js', 'numero: prossimoNumero(aperte), chi: c.chi });', 'numero: prossimoNumero(aperte) });'),
     ('HZ181', 'shared/volta/mods/arturo/sessioni.js', 'export const sa = (capacita, cosa) => capacita?.[cosa] !== false;', 'export const sa = (capacita, cosa) => capacita?.[cosa] === true;'),
     ('HZ181', 'shared/volta/mods/arturo/sessioni.js', 'export const sa = (capacita, cosa) => capacita?.[cosa] !== false;', 'export const sa = (capacita, cosa) => true;'),
-    ('HZ181', 'shared/volta/mods/arturo/sessioni.js', '.filter((v) => v?.verbo !== "unisci" || sa(capacita, "unisci"));', '.filter((v) => sa(capacita, "unisci"));'),
-    ('HZ181', 'shared/volta/mods/arturo/menusessione.js', 'this.voci = vociCon(vociProgetto(props()?.dove), shared("arturo.capacita"));', 'this.voci = vociProgetto(props()?.dove);'),
+    ('HZ181', 'shared/volta/mods/arturo/sessioni.js', '  (v?.verbo !== "unisci" || sa(capacita, "unisci"))', '  (sa(capacita, "unisci"))'),
+    ('HZ181', 'shared/volta/mods/arturo/menusessione.js', 'this.voci = vociCon(vociProgetto(props()?.dove), shared("arturo.capacita"), this.chiave);', 'this.voci = vociProgetto(props()?.dove);'),
     ('HZ181', 'shared/volta/mods/arturo/barra.js', '      .when(sa(shared("arturo.capacita"), "note"), (el) => el\n      .child(pulsanteIcona("note", "pin",', '      .when(true, (el) => el\n      .child(pulsanteIcona("note", "pin",'),
     ('HZ181', 'shared/volta/mods/arturo/notaui.js', '      .when(sa(shared("arturo.capacita"), "note"), (el) => el\n      .child(h_flex().h(36)', '      .when(true, (el) => el\n      .child(h_flex().h(36)'),
     ('HZ181', 'shared/volta/mods/arturo/main.js', ' setShared("arturo.capacita", c.capacita);', ';'),
@@ -17585,12 +17546,12 @@ VELENI = [
     ('HZ178', 'shared/volta/mods/arturo/dati.js', '...(prova ? ["--prova"] : []), "--json"]', '"--json"]'),
     ('HZ178', 'shared/volta/mods/arturo/dati.js', '    if (d) return vistaUnione(d, perdente, vincitore);\n', '    if (d && r.code === 0) return vistaUnione(d, perdente, vincitore);\n'),
     ('HZ178', 'shared/volta/mods/arturo/dati.js', '  if (via === "fatto") {', '  if (via === "fatto" || via === "ferma") {'),
-    ('HZ178', 'shared/volta/mods/arturo/dati.js', '  if (no) { notify({ title: "Non unisco", body: no, level: "warning" }); return rifiutaUnione(perdente, vincitore, no); }\n', ''),
+    ('HZ178', 'shared/volta/mods/arturo/dati.js', '  if (no) { notify({ title: eliminazione(vincitore) ? "Non elimino" : "Non unisco", body: no, level: "warning" }); return rifiutaUnione(perdente, vincitore, no); }\n', ''),
     ('HZ178', 'shared/volta/mods/arturo/dati.js', '  if (ora?.stato === "corso" && Date.now() - ora.quando < UNIONE_MS) {', '  if (false) {'),
     ('HZ178', 'shared/volta/mods/arturo/dati.js', '  if (ora?.stato === "corso" && Date.now() - ora.quando < UNIONE_MS) {', '  if (ora?.stato === "corso") {'),
     ('HZ178', 'shared/volta/mods/arturo/unisci.js', '    if (this.passo !== "anteprima" || !(this.vista?.pronta || riparabile(this.vista))) return;\n', ''),
     ('HZ178', 'shared/volta/mods/arturo/unisci.js', '        if (e.key === "escape") return this.chiudi();\n        if (this.passo', '        if (e.key === "escape") return this.chiudi();\n        if (e.key === "enter") return this.unisci(cx);\n        if (this.passo'),
-    ('HZ178', 'shared/volta/mods/arturo/menusessione.js', ', { verbo: "unisci", testo: "Unisci a…" }];', '];'),
+    ('HZ178', 'shared/volta/mods/arturo/menusessione.js', ', { verbo: "unisci", testo: "Unisci a…" }, { verbo: "elimina"', ', { verbo: "elimina"'),
     ('HZ178', 'shared/volta/mods/arturo/casa.js', 'if (tt.tipo !== "nuova" && apriMenuTessera(tt.chiave, tt.titolo))', 'if (apriMenuTessera(tt.chiave, tt.titolo))'),
     ('HZ176', 'shared/volta/mods/arturo/volta_compito.py', '    if len(righe) != 1:\n        return None', '    if not righe:\n        return None'),
     ('HZ176', 'shared/volta/mods/arturo/volta_compito.py', '    return r.stdout if r.returncode == 0 else ""', '    return r.stdout'),
@@ -18033,7 +17994,7 @@ VELENI = [
     # #5456: tasto della macchina, guida, note sulle tessere, layout senza tessere
     ('HZ96', 'shared/volta/mods/arturo/tessere.js', 'export const senzaTessere = (lay) => Boolean(lay) && !haTessere(lay);', 'export const senzaTessere = (lay) => !haTessere(lay);'),
     ('HZ96', 'shared/volta/mods/arturo/tessere.js', 'export const tessereMostrate = (lay) => haTessere(lay) && nodo(lay, STACK).active === CASA;', 'export const tessereMostrate = (lay) => haTessere(lay);'),
-    ('HZ96', 'shared/volta/mods/arturo/nota.js', '    tessere: trova(lay, "lavoro")?.active === "casa",\n', '    tessere: false,\n'),
+    ('HZ96', 'shared/volta/mods/arturo/nota.js', '    tessere: trova(lay, "lavoro")?.active === "casa" };', '    tessere: false };'),
     ('HZ96', 'shared/volta/mods/arturo/nota.js', 'benvenuto: "benvenuto", casa: "tessere" };', 'benvenuto: "benvenuto" };'),
     ('HZ96', 'shared/volta/mods/arturo/barra.js', '    else if (c === "casa" && senzaTessere(layout())) this.lungo("volta-nuova", cx, () => nuovaScheda());\n', ''),
     ('HZ96', 'shared/volta/mods/arturo/casa.js', '{ if (!senzaTessere(layout())) run("layout.select"', '{ run("layout.select"'),
