@@ -139,6 +139,16 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `cache/giudizi/<sessionId>.jsonl` (hook `giudice-permessi.py` della config) e per macchina lo stato del
   giudice (`cache/giudice-spento`). G, o il clic sulla riga "Permessi", lo spegne o lo accende su tutte le
   macchine con `volta_sonda.py giudice <macchina> acceso|spento`. Banchi HZ173 e HZ174.
+- Il dialogo dei permessi di Claude Code, visto dal vivo il 22/11/2026 (Claude Code 2.1.330, #6357): in fondo allo
+  schermo un riquadro col tipo ("Bash command", "Create file"), la descrizione, il comando o il percorso fra due
+  righe tratteggiate, poi la domanda ("Do you want to proceed?", "Do you want to create <file>?") e le opzioni
+  numerate col cursore `❯` sulla prima, chiuse da "Esc to cancel · Tab to amend". "1. Yes" è sempre la prima;
+  "No" è l'ultima e il suo numero cambia (3 per un file, 4 per un Bash con "always allow" e "auto mode"). Il
+  tasto del numero sceglie subito, senza Invio: `hc keys <t> 1` approva; il numero del No nega, e la sessione
+  si ferma con "Interrupted · What should Claude do instead?" (aspetta un comando). Uguale su una sessione in
+  background agganciata con `claude attach`: i tasti passano dall'aggancio. Il numero del No si legge dallo
+  schermo, mai a memoria. Prima di un permesso, in una cartella nuova, Claude chiede la fiducia nella cartella
+  ("Yes, I trust this folder", con le frecce e Invio).
 - Il compito nuovo (20/11/2026, #6186): ⌘N (Ctrl+Shift+N su Windows, comando `arturo.compito`) apre il dialogo
   di `compito.js`; lo apre anche "+ Compito" nella testata dell'Orchestratore. Scrivi il compito e Volta propone
   il progetto mentre scrivi (`scelteCompito` di `sessioni.js`): prima i progetti che il testo nomina (slug,
