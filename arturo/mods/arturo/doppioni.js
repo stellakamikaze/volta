@@ -125,24 +125,48 @@ export function vincitoreProposto(a, b) {
 // [{ chiave, perdente, vincitore, forza, motivo, perche }], dalla più forte, a pari forza quella toccata più di
 // recente. `motivo` porta i due segni più forti. Al più DOPPIONI_MAX.
 export function doppioni(lista, scartate = {}, quante = DOPPIONI_MAX) {
+  const passi = calcoloDoppioni(lista, scartate, quante);
+  for (;;) { const p = passi.next(); if (p.done) return p.value; }
+}
+
+// Quanto un pezzo del calcolo gira prima di cedere il turno. Herdr ferma il codice di un mod che gira troppo a
+// lungo senza cedere: con i 172 progetti veri di Balthasar (14.600 coppie) il calcolo si fermava dopo circa
+// mezzo secondo, senza errore, e il dialogo restava su "Cerco i doppioni…" (22/11/2026).
+export const DOPPIONI_PEZZO_MS = 50;
+// Le stesse coppie di doppioni(), ma ogni DOPPIONI_PEZZO_MS aspetta `cedi()` (cx.sleep del dialogo).
+export async function doppioniACedere(lista, scartate, cedi, quante = DOPPIONI_MAX, ora = () => Date.now()) {
+  const passi = calcoloDoppioni(lista, scartate, quante);
+  let da = ora();
+  for (;;) {
+    const p = passi.next();
+    if (p.done) return p.value;
+    if (ora() - da >= DOPPIONI_PEZZO_MS) { await cedi(); da = ora(); }
+  }
+}
+
+// Il calcolo, una riga di coppie per passo: chi lo scorre decide quando cedere.
+function* calcoloDoppioni(lista, scartate = {}, quante = DOPPIONI_MAX) {
   const l = (Array.isArray(lista) ? lista : []).filter((m) => m && typeof m.slug === "string" && m.slug);
   const via = scartate && typeof scartate === "object" ? scartate : {};
   const conta = new Map();
   for (const m of l) { const r = String(m.repo ?? "").trim(); if (r) conta.set(r, (conta.get(r) ?? 0) + 1); }
   const repoComuni = new Set([...conta].filter(([, n]) => n > 2).map(([r]) => r));
   let coppie = [];
-  for (let i = 0; i < l.length; i += 1) for (let j = i + 1; j < l.length; j += 1) {
-    const a = l[i], b = l[j];
-    const chiave = chiaveCoppia(a.slug, b.slug);
-    if (a.slug === b.slug || chiave in via) continue;
-    if (guscio(a) || guscio(b)) continue;
-    const segni = segniDoppione(a, b, repoComuni);
-    const forza = segni.reduce((n, s) => n + s.forza, 0);
-    if (forza < DOPPIONI_SOGLIA) continue;
-    const recente = [String(a.data ?? ""), String(b.data ?? "")].sort()[1];
-    // `dentro`: la coppia sta in piedi solo sul nome contenuto, e dice quale dei due è senza scheda
-    const dentro = segni.length === 1 && segni[0].dentro ? segni[0].dentro : null;
-    coppie.push({ chiave, ...vincitoreProposto(a, b), forza, motivo: segni.slice(0, 2).map((s) => s.testo).join("; "), recente, dentro });
+  for (let i = 0; i < l.length; i += 1) {
+    yield;
+    for (let j = i + 1; j < l.length; j += 1) {
+      const a = l[i], b = l[j];
+      const chiave = chiaveCoppia(a.slug, b.slug);
+      if (a.slug === b.slug || chiave in via) continue;
+      if (guscio(a) || guscio(b)) continue;
+      const segni = segniDoppione(a, b, repoComuni);
+      const forza = segni.reduce((n, s) => n + s.forza, 0);
+      if (forza < DOPPIONI_SOGLIA) continue;
+      const recente = [String(a.data ?? ""), String(b.data ?? "")].sort()[1];
+      // `dentro`: la coppia sta in piedi solo sul nome contenuto, e dice quale dei due è senza scheda
+      const dentro = segni.length === 1 && segni[0].dentro ? segni[0].dentro : null;
+      coppie.push({ chiave, ...vincitoreProposto(a, b), forza, motivo: segni.slice(0, 2).map((s) => s.testo).join("; "), recente, dentro });
+    }
   }
   // Un nome contenuto è ambiguo quando lega lo stesso progetto a più candidati ("personale" sta in "fiscale-personale"
   // e in "niente-di-personale"), o quando quel progetto ha già una coppia forte con un altro ("herdr-arturo" è volta,

@@ -17,7 +17,7 @@ import { theme, props, closeOverlay, openOverlay, run, shared, setShared } from 
 import { progettiMemoria, doppioniScartati, unione } from "./dati.js";
 import { ICONA } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, ICONA_MISURA } from "./misure.js";
-import { doppioni, alContrario, dopoProva, dopoUnione, unioneInCorso } from "./doppioni.js";
+import { doppioniACedere, alContrario, dopoProva, dopoUnione, unioneInCorso } from "./doppioni.js";
 import { comandoUnisciProva, comandoUnisciVai, comandoScartaDoppione, comandoRiprendiDoppione, impostaProgetti, nomeProgetto, slug } from "./sessioni.js";
 
 // Ogni quanto il dialogo guarda l'esito dell'unione che la barra sta facendo.
@@ -64,7 +64,8 @@ export class Doppioni {
         this.via = { ...via };
         // i titoli si leggono dalla stessa lista delle coppie: un progetto che la barra non mostra ha il suo qui
         this.titoli = Object.fromEntries(memoria.filter((m) => m?.slug && m.titolo).map((m) => [m.slug, String(m.titolo)]));
-        this.coppie = doppioni(memoria, via);
+        // a pezzi: tutto d'un fiato Herdr fermava il calcolo dei progetti veri a metà (doppioni.js, 22/11/2026)
+        this.coppie = await doppioniACedere(memoria, via, () => cx.sleep(0));
       }
       cx.notify();
     });
@@ -139,9 +140,11 @@ export class Doppioni {
     const [a, b] = chiave.split("|");
     run(comandoRiprendiDoppione(a, b));
     delete this.via[chiave];
-    this.coppie = doppioni(this.memoria, this.via);
     if (!Object.keys(this.via).length) this.rivedi = false;
-    cx.notify();
+    cx.spawn(async (cx) => {
+      this.coppie = await doppioniACedere(this.memoria, this.via, () => cx.sleep(0));
+      cx.notify();
+    });
   }
 
   // Fra le coppie probabili e l'elenco delle scartate.
