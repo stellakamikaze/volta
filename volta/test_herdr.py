@@ -946,7 +946,7 @@ HZ212 il Direttore che si capisce da solo (step 5 del piano): azioniCarta dà un
       senza sigle, ogni gruppo dice cosa c'è dentro, il pannello Da fare si nasconde e torna com'era
       (pannelloConCoda), niente riga dei tasti, la testata dice Direttore.
 HZ213 Cerca doppioni a pezzi (22/11/2026): Herdr ferma senza errore il codice di un mod che gira troppo a lungo
-      senza cedere, e coi 172 progetti veri di Balthasar il dialogo restava su "Cerco i doppioni…".
+      senza cedere, e coi 172 progetti veri del PC Windows il dialogo restava su "Cerco i doppioni…".
       doppioniACedere dà le stesse coppie di doppioni() e aspetta cedi() ogni DOPPIONI_PEZZO_MS; il dialogo
       (apertura e "Rimetti fra i doppioni") usa solo quella."""
 from __future__ import annotations
@@ -16416,7 +16416,7 @@ const iso = (min) => new Date(ora - min * 60000).toISOString();
 const chiavi = (gg) => gg.map((g) => [g.chiave, g.carte.map((c) => c.vista ? c.sessione + (c.vista === "giudizio" ? "@" + c.titolo : "") : c.chiave)]);
 // HZ203: righe vecchie e approvati di oggi
 const ss = [
-  { host: "balthasar", id: "v1", stato: "lavora", vecchia: true, interazione: iso(9 * 1440),
+  { host: "windows", id: "v1", stato: "lavora", vecchia: true, interazione: iso(9 * 1440),
     giudizi: { si: 3, ultimo: { quando: sec - 7200 }, ultimi: [{ quando: sec - 7200, decisione: "si", riga: "vecchio" }] } },
   { host: "qui", id: "l1", stato: "lavora", interazione: iso(1),
     giudizi: { si: 1, ultimo: { quando: sec - 60 }, ultimi: [{ quando: ieri, decisione: "si", riga: "di ieri" }, { quando: sec - 60, decisione: "si", riga: "di oggi" }] } },
@@ -16486,7 +16486,7 @@ def hz203(repo: Path, casa: Path) -> str | None:
     if not d:
         return e
     v = d["vecchie"]
-    attesi = [["lavorano", ["qui:l1"]], ["nonrispondono", ["balthasar:v1"]], ["approvati", ["qui:l1@di oggi"]]]
+    attesi = [["lavorano", ["qui:l1"]], ["nonrispondono", ["windows:v1"]], ["approvati", ["qui:l1@di oggi"]]]
     if v["gruppi"] != attesi:
         return f"una macchina che non risponde o un sì di ieri finiscono nel gruppo sbagliato: {v['gruppi']}, attesi {attesi}"
     if v["si"] != 5:
@@ -16804,7 +16804,7 @@ PROVA_RIGA = r"""
 const m = await import(process.argv[1]);
 const r = { vista: "sessione", chiave: "s:qui:1", sessione: "qui:1" };
 const ora = new Date(2026, 10, 22, 10, 0, 0).getTime();
-const nomi = { qui: "Mac mini", macbook: "MacBook", balthasar: "Balthasar" };
+const nomi = { qui: "Casa", macbook: "MacBook", windows: "Windows" };
 console.log(JSON.stringify({
   tasti: ["n", "m", "enter", "x"].map((k) => m.tastoOrchestra(k, r)?.azione ?? null),
   giudizio: [m.tastoOrchestra("n", { vista: "giudizio" })?.azione ?? null, m.tastoOrchestra("m", { vista: "giudizio" })?.azione ?? null],
@@ -16812,7 +16812,7 @@ console.log(JSON.stringify({
     m.scriviA(r, { stato: "lavora", tipo: "background" }, 1), m.scriviA({ ...r, vecchia: true }, { stato: "ferma", macchina: "MacBook" }),
     m.scriviA({ vista: "giudizio" }, { stato: "ferma" })],
   macchine: m.statoMacchine([{ host: "macbook", macchina: "macbook", irraggiungibile: "timeout" }, { host: "qui", questa: true, giudice: "acceso" },
-    { host: "balthasar", giudice: "spento" }, { host: "nuova" }], { macbook: ora - 2 * 3600e3 }, (h) => nomi[h], ora),
+    { host: "windows", giudice: "spento" }, { host: "nuova" }], { macbook: ora - 2 * 3600e3 }, (h) => nomi[h], ora),
   appena: m.statoMacchine([{ host: "macbook", irraggiungibile: "x" }], { macbook: ora - 10e3 }, (h) => nomi[h], ora)[0].testo,
   vuote: [m.statoMacchine(null).length, m.statoMacchine([{ macchina: "senza host" }]).length],
 }));
@@ -16852,7 +16852,7 @@ def hz211(repo: Path, casa: Path) -> str | None:
             or "MacBook non risponde" not in str(w[3].get("errore")) or "non è una sessione" not in str(w[4].get("errore")):
         return f"scriviA sbaglia (ferma, lavora in background, lavora con scheda, macchina giù, non sessione): {w}"
     testi = [x["testo"] for x in d["macchine"]]
-    if testi != ["Mac mini · decide Arturo", "MacBook · non risponde da 2 ore", "Balthasar · decidi tu", "nuova"]:
+    if testi != ["Casa · decide Arturo", "MacBook · non risponde da 2 ore", "Windows · decidi tu", "nuova"]:
         return f"statoMacchine sbaglia ordine o testi: {testi}"
     if [x["accesa"] for x in d["macchine"]] != [True, False, True, True] or d["appena"] != "MacBook · non risponde" or d["vuote"] != [0, 0]:
         return f"statoMacchine sbaglia accese, caduta appena vista o liste vuote: {d['macchine']} {d['appena']!r} {d['vuote']}"
