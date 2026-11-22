@@ -106,7 +106,7 @@ from pathlib import Path
 
 # Su Windows un programma da console (git, ssh, schtasks, taskkill) lanciato da un processo senza console apre
 # una finestra sua. L'attività oraria gira con pythonw: un solo controllo apriva nove finestre di Terminal in
-# otto secondi, una per git (Balthasar, 22/11/2026). Ogni figlio di questo script parte con CREATE_NO_WINDOW.
+# otto secondi, una per git (22/11/2026). Ogni figlio di questo script parte con CREATE_NO_WINDOW.
 # DETACHED_PROCESS annulla CREATE_NO_WINDOW e lascia i figli del figlio senza console: si toglie sempre.
 if os.name == "nt":
     class _SenzaFinestra(subprocess.Popen):
