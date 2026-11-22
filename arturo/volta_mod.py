@@ -150,7 +150,9 @@ TASTI_SPOSTATI = ("arturo.volta-nuova",)
 # Il tasto che Arturo prende a Herdr (installa-herdr.sh ha lo stesso): la scheda nuova di Herdr (tab.new,
 # una shell) diventa le tessere dei progetti, se quel tasto fa ancora la scheda di Herdr o manca (#5290).
 # ⌘N (Ctrl+Shift+N su Windows) apre il compito nuovo (#6186, 20/11/2026) e prende lo spazio nuovo di Herdr
-# (space.new), che resta nel menu File: in Volta gli spazi nascono dai progetti.
+# (space.new), che resta nel menu File: in Volta gli spazi nascono dai progetti. Su Windows anche Ctrl+T apre
+# le tessere come ⌘T, accanto a Ctrl+Shift+T (22/11/2026): Herdr non lo usa, quindi arriva da qui come tasto
+# che manca, una volta sola. Da lì Ctrl+T non arriva più alla shell né a Claude Code.
 PRENDE = {"arturo.casa": ("tab.new",), "arturo.volta-chiudi": ("tab.close",), "arturo.compito": ("space.new",)}
 # ⌘W e Ctrl+W chiudono la sessione davanti col congedo e la tolgono subito da elenco e giro
 # (12/11/2026 sera): prendono il tab.close di Herdr. Il registro li segna per tasto e comando, perché su

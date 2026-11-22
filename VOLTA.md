@@ -54,7 +54,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `~/.config/herdr-app/immagini/<slug>.webp`, dove il mod li apre con `image("immagini/<slug>.webp")`.
   Solo i nuovi e i cambiati; si tolgono quelli spariti dalla fonte, e senza fonte non si tocca niente.
   L'esito sta in `~/.cache/volta/immagini-stato.json`; `volta_mod.py immagini` copia subito.
-- Le tessere dei progetti (12/11/2026): ⌘T (Ctrl+Shift+T su Windows, `arturo.casa`) mostra la parte `casa`
+- Le tessere dei progetti (12/11/2026): ⌘T (Ctrl+T su Windows dal 22/11/2026, e resta Ctrl+Shift+T; `arturo.casa`) mostra la parte `casa`
   nello stack `lavoro` del layout, al posto del terminale; la prima tessera, Nuova richiesta, apre una
   sessione vuota (`arturo.volta-nuova`). Elenco, filtro e tastiera stanno in `tessere.js`, il disegno in
   `casa.js`. Un layout senza lo stack `lavoro` col figlio `casa` non ha tessere: lì ⌘T apre subito la

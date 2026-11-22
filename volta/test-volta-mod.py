@@ -1587,6 +1587,22 @@ def vm36(b: Banco):
         return f"installa --da senza ⌘T: rc {rc}, {out}"
     if json.loads(chiavi.read_text(encoding="utf-8"))["global"].get("cmd-t") != "arturo.casa":
         return f"senza ⌘T ⌘T non porta alle tessere: {chiavi.read_text(encoding='utf-8')}"
+    # Ctrl+T come ⌘T (22/11/2026): arriva a chi ha già Volta con Ctrl+Shift+T, e non torna se la persona lo toglie
+    win = {"global": {"ctrl-shift-t": "arturo.casa", "ctrl-t": "arturo.casa"}}
+    for nome in ("keys.json", "keys-ctrl.json"):
+        (a / nome).write_text(json.dumps(win), encoding="utf-8")
+    b.salva("ctrl-t")
+    gia = '{"global": {"ctrl-shift-t": "arturo.casa", "f5": "mio"}}'
+    chiavi.write_text(gia, encoding="utf-8")
+    rc, out = b.lancia("installa", "--da", str(a))
+    if rc != 0:
+        return f"installa --da con Ctrl+T: rc {rc}, {out}"
+    if json.loads(chiavi.read_text(encoding="utf-8"))["global"].get("ctrl-t") != "arturo.casa":
+        return f"Ctrl+T non arriva alle tessere a chi ha già Volta: {chiavi.read_text(encoding='utf-8')}"
+    chiavi.write_text(gia, encoding="utf-8")
+    rc, out = b.lancia("installa", "--da", str(a))
+    if rc != 0 or "ctrl-t" in json.loads(chiavi.read_text(encoding="utf-8"))["global"]:
+        return f"Ctrl+T tolto dalla persona è tornato: rc {rc}, {chiavi.read_text(encoding='utf-8')}"
 
 
 def vm42(b: Banco):
