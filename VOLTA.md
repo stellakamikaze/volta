@@ -176,6 +176,29 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   quando, chi decide i permessi. Banchi HZ209-HZ211; HZ209 legge due catture vere del dialogo. Provato dal
   vivo il 22/11 su una sessione di prova: Approva ha premuto 1 e il comando è partito, Nega ha premuto 4 e la
   sessione si è fermata, una carta con un altro comando non ha premuto niente.
+- Il Direttore (22/11/2026, step 5 del piano, #6357): l'Orchestratore cambia nome (scelta di Federico) e si
+  capisce senza istruzioni. Sul Mac si apre con ⌘J (`cmd-j`, in fondo a `keys.json`); su Windows resta
+  Ctrl+Shift+J, perché Ctrl+J va a capo nei terminali. Chi ha già Volta riceve ⌘J da `tasti()` di
+  `volta_mod.py` (`arturo.coda` sta in `TASTI_NUOVI`, il tasto è libero): ⌘⇧J resta nel suo `keys.json` e apre
+  ancora il Direttore. Il tasto nuovo entra al secondo giro di `dirama.py` (errore comune
+  `volta-tasto-preso-a-herdr-non-arriva`). Niente più riga dei tasti in testa: la riga scelta ha un solo
+  pulsante forte, col tasto dentro (`azioniCarta` di `sessioni.js`): Approva (1) su un permesso, "Rispondi:
+  <raccomandata>" (Invio) su una carta con la raccomandata, altrimenti Apri (Invio sulle sessioni, T sui task
+  UF; Invio senza raccomandata ora apre la sessione, mai su un permesso). Poi i pulsanti secondari (le altre
+  opzioni coi numeri, Nega, Apri, Scrivi, Menu) e in fondo, quieti, Nota, Già fatto e Scarta, che su un permesso
+  non ci sono. Le righe non scelte non hanno pulsanti. La carta di un permesso mostra il comando intero in
+  carattere fisso (`comandoPermesso`) e "Arturo non lo approva da solo: <motivo>" senza le sigle dei freni
+  (`motivoPermesso`); la riga non scelta mostra il comando su una riga. Un permesso che non è passato dal giudice
+  (modalità auto, giudice spento, macchina senza hook) ha la carta minima "Aspetta un tuo permesso"
+  (`chiedePermesso`) e si apre: Approva e Nega restano sulle carte del giudice, che portano il comando da
+  confrontare. Ogni gruppo dice in quattro parole cosa c'è dentro (`DENTRO_GRUPPO`). In testa: il nome, "+
+  Compito", il conto per gruppo, le macchine e a destra i permessi approvati oggi col pulsante "Decidi tu i
+  permessi" / "Lascia i permessi ad Arturo" (Maiusc+G due volte da tastiera). Mentre il Direttore è aperto il
+  pannello Da fare si nasconde e torna com'era all'uscita (`pannelloConCoda` di `tessere.js`, chiamato dal timer
+  di `coda.js`), la testata dice "Direttore" e niente della scheda nascosta, la barra in basso dice "Direttore ·
+  N". La barra dice "Nessuna scheda aperta" al posto di "Nessuna sessione aperta". Banco HZ212. La sonda finta
+  della prova dal vero accetta in `nascite.jsonl` un campo `sessione` che cambia i campi della sessione finta
+  (stato, carta): così il Direttore si prova con un permesso che aspetta.
 - Il compito nuovo (20/11/2026, #6186): ⌘N (Ctrl+Shift+N su Windows, comando `arturo.compito`) apre il dialogo
   di `compito.js`; lo apre anche "+ Compito" nella testata dell'Orchestratore. Scrivi il compito e Volta propone
   il progetto mentre scrivi (`scelteCompito` di `sessioni.js`): prima i progetti che il testo nomina (slug,

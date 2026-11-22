@@ -937,7 +937,11 @@ HZ210 rispondiPermesso di dati.js (con Herdr finto): preme il numero di Yes o di
       dice; volta.js apre la scheda se manca e, se il tasto non parte, riapre la sessione e rimette la carta.
 HZ211 la riga di una sessione (step 4 del piano): N scrive alla sessione e M apre il suo menu; scriviA non scrive
       a una sessione che lavora in background né a una macchina che non risponde; in testa lo stato delle
-      macchine (statoMacchine): questa prima, chi non risponde e da quando, chi decide i permessi."""
+      macchine (statoMacchine): questa prima, chi non risponde e da quando, chi decide i permessi.
+HZ212 il Direttore che si capisce da solo (step 5 del piano): azioniCarta dà un pulsante forte per riga (Approva
+      su un permesso, Rispondi sulla raccomandata, altrimenti Apri), il permesso mostra il comando e il perché
+      senza sigle, ogni gruppo dice cosa c'è dentro, il pannello Da fare si nasconde e torna com'era
+      (pannelloConCoda), niente riga dei tasti, la testata dice Direttore."""
 from __future__ import annotations
 
 import argparse
@@ -952,7 +956,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211", "HZ212")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -3158,7 +3162,7 @@ def hz39(repo: Path, casa: Path) -> str | None:
         return "il benvenuto non mostra Nasce su, ma la sua Nuova richiesta la segue"
     # #5072: barra, testata e todo leggono lo stato di uno spazio da statoSpazio(), anche agganciato
     dj = (mod / "dati.js").read_text(encoding="utf-8")
-    for file, pezzo in (("dati.js", "stato: statoSpazio(s)"), ("testata.js", "const st = statoScheda(s, tab);"), ("dati.js", "const volta = g && g.tab === tab?.id ? statoAgganciata(g) : null;"),
+    for file, pezzo in (("dati.js", "stato: statoSpazio(s)"), ("testata.js", "const st = direttore ? null : statoScheda(s, tab);"), ("dati.js", "const volta = g && g.tab === tab?.id ? statoAgganciata(g) : null;"),
                         ("todo.js", "statoSpazio(spazio(p))"), ("todo.js", "    const st = statoSpazio(s);"),
                         ("barra.js", "`|${JSON.stringify(statiQui())}|")):  # la stella del marchio è ferma dal 13/11 (#5488)
         if pezzo not in (dj if file == "dati.js" else (mod / file).read_text(encoding="utf-8")):
@@ -6370,7 +6374,7 @@ console.log(JSON.stringify({
   ids: c.map((x) => x.id),
   ordine: o.map((x) => x.id ?? (x.origine === "uf" ? "uf-" + x.gruppo : x.tipo)),
   minima: [di("minima1").domanda, di("minima1").opzioni, di("minima1").esito, di("minima1").minima, di("minima1").blocco],
-  perm: [di("perm1").domanda, di("perm1").blocco, di("perm1").minima],
+  perm: [di("perm1").domanda, di("perm1").blocco, di("perm1").minima, di("perm1").chiedePermesso],
   invio: [di("invio1").chiave, di("invio1").quando, di("invio1").origine, di("invio1").minima],
   fase: m.fase(s("x", { carta: carta("scelta", 1) })),
   vuote: [m.carte(null).length, m.ordineCoda(undefined).length],
@@ -6396,7 +6400,7 @@ def hz130(repo: Path, casa: Path) -> str | None:
         return f"ordineCoda sbaglia l'ordine: {d['ordine']} (atteso {attesi})"
     if d["minima"] != ["sì o no, procedo?", ["sì", "no"], "Trovato: due file.", True, False]:
         return f"la carta minima non legge domanda, opzioni ed esito dalla coda: {d['minima']}"
-    if d["perm"] != ["Aspetta: permission prompt", True, True]:
+    if d["perm"] != ["Aspetta un tuo permesso", True, True, True]:
         return f"la carta di una sessione ferma su un permesso: {d['perm']}"
     if d["invio"] != ["amaltea:invio1", 900000, "sessione", False]:
         return f"la carta non porta chiave, ora in millisecondi e origine: {d['invio']}"
@@ -6458,7 +6462,8 @@ console.log(JSON.stringify({
   racc: [m.raccomandata(c), m.raccomandata({ ...c, raccomandazione: "ASPETTA." }), m.raccomandata({ ...c, raccomandazione: "nessuna" }),
     m.raccomandata({ opzioni: ["no", "no grazie"], raccomandazione: "direi no grazie" }), m.raccomandata({ opzioni: [], raccomandazione: "x" })],
   uno: t("2"), sette: t("7"), quattro: t("4"), invio: t("enter"),
-  invioTesto: t("enter", { opzioni: [], raccomandazione: "Pubblica stasera" }), invioNiente: t("enter", { opzioni: ["a"] }),
+  invioTesto: t("enter", { opzioni: [], raccomandazione: "Pubblica stasera" }), invioNiente: t("enter", { opzioni: ["a"] }), invioPermesso: t("enter", { tipo: "permesso", origine: "sessione", opzioni: ["Approva", "Nega"] }),
+  invioUf: t("enter", { origine: "uf", opzioni: [] }),
   altri: ["right", "left", "t", "r", "escape", "q"].map((k) => t(k)?.azione ?? null), senza: [t("1", null), t("t", null), t("escape", null)?.azione],
   passo: [m.passoCoda(2, 1, 3), m.passoCoda(0, -1, 3), m.passoCoda(5, 1, 0)],
   davanti: [m.cartaDavanti([{ chiave: "a" }, { chiave: "b" }], "b", 0), m.cartaDavanti([{ chiave: "a" }], "z", 4), m.cartaDavanti([], "a", 2)],
@@ -6492,8 +6497,10 @@ def hz132(repo: Path, casa: Path) -> str | None:
         return f"i tasti 1-6 non scelgono l'opzione col suo numero: {[d['uno'], d['sette'], d['quattro']]}"
     if d["invio"] != {"azione": "rispondi", "testo": "1 tutte", "scelta": 1, "accettata": True}:
         return f"Invio non accetta l'opzione raccomandata: {d['invio']}"
-    if d["invioTesto"] != {"azione": "rispondi", "testo": "Pubblica stasera", "scelta": 0, "accettata": True} or d["invioNiente"] is not None:
-        return f"Invio senza opzione raccomandata: {[d['invioTesto'], d['invioNiente']]}"
+    # senza raccomandata Invio apre la sessione (step 5 del piano del Direttore), mai su un permesso né su un task UF
+    if d["invioTesto"] != {"azione": "rispondi", "testo": "Pubblica stasera", "scelta": 0, "accettata": True} or d["invioNiente"] != {"azione": "apri"} \
+            or d["invioPermesso"] is not None or d["invioUf"] is not None:
+        return f"Invio senza opzione raccomandata: {[d['invioTesto'], d['invioNiente'], d['invioPermesso'], d['invioUf']]}"
     if d["altri"] != ["salta", "indietro", "apri", "scrivi", "esci", None] or d["senza"] != [None, None, "esci"]:
         return f"frecce, T, R ed Esc (anche con la coda vuota): {[d['altri'], d['senza']]}"
     if d["passo"] != [0, 2, 0] or d["davanti"] != [1, 0, 0]:
@@ -6507,7 +6514,7 @@ def hz132(repo: Path, casa: Path) -> str | None:
         return f"testoPiano lascia il markdown di Claude sulla carta: {d['piano']}"
     if d["etichette"] != ["tutte", "orario", "2 orario", "12 mesi", "3"]:
         return f"l'etichetta toglie il numero sbagliato davanti all'opzione: {d['etichette']}"
-    if d["riga"] != ["Coda · 3", None] or d["apre"] != ["coda", None]:
+    if d["riga"] != ["Direttore · 3", None] or d["apre"] != ["coda", None]:
         return f"il conteggio della testata o il comando che apre la Coda: {[d['riga'], d['apre']]}"
     return None
 
@@ -6521,8 +6528,9 @@ def hz133(repo: Path, casa: Path) -> str | None:
     if ("coda", "coda") not in figli:
         return f"lo stack lavoro del layout non ha la Coda come figlio: {figli}"
     mac, win = leggi(v / "keys.json")["global"], leggi(v / "keys-ctrl.json")["global"]
-    if mac.get("cmd-shift-j") != "arturo.coda" or win.get("ctrl-shift-j") != "arturo.coda":
-        return f"⌘⇧J e Ctrl+Shift+J non aprono la Coda: {mac.get('cmd-shift-j')}, {win.get('ctrl-shift-j')}"
+    # ⌘J sul Mac dal 22/11/2026 (scelta di Federico); su Windows resta Ctrl+Shift+J: Ctrl+J va a capo nei terminali
+    if mac.get("cmd-j") != "arturo.coda" or "cmd-shift-j" in mac or win.get("ctrl-shift-j") != "arturo.coda":
+        return f"⌘J e Ctrl+Shift+J non aprono il Direttore: {mac.get('cmd-j')}, {win.get('ctrl-shift-j')}"
     di_herdr = set(leggi(v / "keys-herdr-macos.json").get("global", {})) | set(leggi(v / "keys-herdr.json").get("global", {})) | set(HERDR_CTRL)
     presi = sorted(k for k, c in {**mac, **win}.items() if c == "arturo.coda" and k in di_herdr)
     if presi:
@@ -7113,7 +7121,7 @@ def hz140(repo: Path, casa: Path) -> str | None:
         if pezzo not in volta:
             return f"volta.js non porta i giudizi del capo nella Coda: manca {pezzo[:70]}"
     coda = (mod / "coda.js").read_text(encoding="utf-8")
-    for pezzo in ('shared("arturo.coda.misura")', "testoPiano(c.riassunto || c.esito)", "c.doppie.join", '"Raccomandata dal capo · Invio"'):
+    for pezzo in ('shared("arturo.coda.misura")', "testoPiano(c.riassunto || c.esito)", "c.doppie.join", '"la raccomanda il capo"'):
         if pezzo not in coda:
             return f"coda.js non mostra riassunto, doppie, misura o la raccomandazione del capo: manca {pezzo}"
     node = shutil.which("node")
@@ -7187,7 +7195,8 @@ def hz143(repo: Path, casa: Path) -> str | None:
         if pezzo not in volta:
             return f"volta.js non esegue i gesti nuovi della Coda: manca {pezzo[:70]}"
     coda = (mod / "coda.js").read_text(encoding="utf-8")
-    for pezzo in ('"Già fatto · F"', '"Scarta · X"', '"Note · N"', "this.passa(o, h, cx)", 'if (a.azione === "commenta")', "run(comandoGesto(c.chiave, gesto, commento));"):
+    # dal 22/11/2026 (step 5 del piano del Direttore) i gesti vengono da azioniCarta di sessioni.js, quieti in fondo
+    for pezzo in ("const a = azioniCarta(c);", "a.quiete.map((v) => this.quieto(", "this.passa(nome, h, cx)", 'if (a.azione === "commenta")', "run(comandoGesto(c.chiave, gesto, commento));"):
         if pezzo not in coda:
             return f"coda.js non mostra i gesti nuovi o il commento con C: manca {pezzo}"
     if "this.volta.gestoDaCoda(arg.chiave, x.gesto, x.commento, cx)" not in (mod / "barra.js").read_text(encoding="utf-8") \
@@ -8517,10 +8526,10 @@ def hz82(repo: Path, casa: Path) -> str | None:
         return f"volta_mod.py: l'elenco dei mod tolti è {d['elenco']}"
     dopo = leggi(app2 / "keys.json")
     attesi2 = dict(miei, **{fonte[i][0]: fonte[i][1] for i in range(3)})
-    # i due tasti del giro fra le sessioni (HZ86), quello della checklist (HZ156), ⌘Z (HZ159) e il muto (HZ94) entrano perché in questo
+    # i due tasti del giro fra le sessioni (HZ86), quello della checklist (HZ156), ⌘Z (HZ159), il muto (HZ94) e ⌘J del Direttore (HZ133) entrano perché in questo
     # keys.json sono liberi; un tasto preso dalla persona resta suo
     giro = {k: v for k, v in leggi(vc / ("keys.json" if sys.platform == "darwin" else "keys-ctrl.json")).get("global", {}).items()
-            if (v.startswith("arturo.volta-giro-") or v in ("arturo.volta-chiudi", "arturo.checklist", "arturo.volta-annulla", "arturo.compito", "arturo.muto")) and k not in miei}
+            if (v.startswith("arturo.volta-giro-") or v in ("arturo.volta-chiudi", "arturo.checklist", "arturo.volta-annulla", "arturo.compito", "arturo.muto", "arturo.coda")) and k not in miei}
     attesi2.update(giro)
     # i tasti di serie di Herdr che questo keys.json non ha entrano, sotto quelli già presenti (#5369)
     serie = leggi(vc / ("keys-herdr-macos.json" if sys.platform == "darwin" else "keys-herdr.json"))
@@ -14045,7 +14054,7 @@ def hz173(repo: Path, casa: Path) -> str | None:
                           ("tastoOrchestra(e.key, c, e.modifiers)", "la vista non usa i tasti dell'Orchestratore"),
                           ('run("arturo.giudice")', "G e il clic sulla riga dei permessi non vanno al giudice"),
                           ("new Set(CHIUSI_DI_SERIE)", "i permessi approvati non sono chiusi di serie"),
-                          ('"Orchestratore"', "la testata non dice Orchestratore")):
+                          ('"Direttore"', "la testata non dice Direttore")):
         if pezzo not in coda:
             return f"coda.js: {perche}"
     volta = (mod / "volta.js").read_text(encoding="utf-8")
@@ -14327,8 +14336,8 @@ def hz175(repo: Path, casa: Path) -> str | None:
             return f"il compito non ha il tetto di 1.000 caratteri: {d['lungo']}"
         if d["strada"] != [["compito", False, "00610062"], ["compito", False, None], ["compito-vai", True, "compito-volta"], ["compito-vai", True, "compitoapri-nuovo"], [None, False, None]]:
             return f"instrada non porta i comandi del compito, o prende un comando senza testo: {d['strada']}"
-        if d["avviso"] != ["Volta · Mac di casa. Claude ci lavora: la trovi nell'elenco e nell'Orchestratore.",
-                           "Senza progetto · MacBook. Claude ci lavora: la trovi nell'elenco e nell'Orchestratore."]:
+        if d["avviso"] != ["Volta · Mac di casa. Claude ci lavora: la trovi nell'elenco e nel Direttore.",
+                           "Senza progetto · MacBook. Claude ci lavora: la trovi nell'elenco e nel Direttore."]:
             return f"avvisoCompito: {d['avviso']}"
     # i tasti: ⌘N e Ctrl+Shift+N, presi allo spazio nuovo di Herdr
     mac, win = leggi(v / "keys.json")["global"], leggi(v / "keys-ctrl.json")["global"]
@@ -14375,7 +14384,7 @@ def hz175(repo: Path, casa: Path) -> str | None:
         ("comuni.js", ('compitoAperto = openOverlay({ mod: "arturo", props: { parte: "compito", testo }, kind: "dialog", width: 560 });',
                        'compito: "⌘N"', 'compito: "Ctrl+Shift+N"')),
         ("main.js", ("compito: Compito,",)),
-        ("coda.js", ('.on_click(() => run("arturo.compito"))', "tasti().compito")),
+        ("coda.js", ('"Compito", tasti().compito, () => run("arturo.compito"))', "tasti().compito")),
         ("dati.js", ("return [sua ?? d, promptCompito({ ...x, slug: nome }), nome, null, null, !x.apri];",
                      'return [d, promptCompito(x, sa((await config()).capacita, "tasks")), x.tipo === "nuovo" ? x.slug : null, null, null, !x.apri];',
                      "      if (dietro) {\n        notify({ title: \"Compito partito\"",
@@ -14984,7 +14993,7 @@ def hz181(repo: Path, casa: Path) -> str | None:
         ("barra.js", ('else if ((c === "nota" || c === "note") && !sa(shared("arturo.capacita"), "note")) notify({ title: "Le note sulla finestra non ci sono"',
                       '.when(sa(shared("arturo.capacita"), "note"), (el) => el\n      .child(pulsanteIcona("note", "pin",')),
         ("notaui.js", ('.when(sa(shared("arturo.capacita"), "note"), (el) => el\n      .child(h_flex().h(36).px(10)',)),
-        ("coda.js", ('.when(Boolean(permessi), (el) => el.child(h_flex().id("coda-giudice")',)),
+        ("coda.js", ('.when(Boolean(gd), (e) => e.child(this.quieto(t, "coda-giudice"',)),
     ):
         testo = (mod / file).read_text(encoding="utf-8")
         for pezzo in pezzi:
@@ -15942,7 +15951,7 @@ def hz194(repo: Path, casa: Path) -> str | None:
         return "misure.js non ha le tre altezze dei pulsanti (grande 36, piccolo 28, fitto 24)"
     for nome, pezzo, perche in (
         ("coda.js", 'import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";', "il pallino non viene da misure.js"),
-        ("coda.js", "const CHIP = PULSANTE.fitto;", "i pulsanti dentro una riga non prendono l'altezza da misure.js"),
+        ("coda.js", "return h_flex().id(id).flex_none().max_w(420).h(PULSANTE.piccolo)", "i pulsanti dentro una riga non prendono l'altezza da misure.js"),
         ("checklist.js", ".px(SPAZIO.m).h(PULSANTE.fitto).flex()", "i pulsanti piccoli della checklist non prendono l'altezza da misure.js"),
         ("sposta.js", 'h_flex().id("sposta-tutto").h(PULSANTE.piccolo).px(SPAZIO.m).gap(SPAZIO.s + 2).items_center().rounded(RAGGIO.controllo).text_size(TESTO.etichetta)',
          "la pastiglia Sposta tutto non sta sulla scala comune"),
@@ -16810,7 +16819,7 @@ def hz211(repo: Path, casa: Path) -> str | None:
     for pezzo, perche in (('      if (c?.vista === "sessione") { if (testo) this.rispondi({ chiave: c.sessione }, testo); return; }', "il testo di N non va alla sessione"),
                           ('    if (a.azione === "menu") return this.menu(c);', "M non apre il menu"),
                           ("    run(`arturo.volta-menu-${r.sessione}`);", "il menu non è quello della sessione"),
-                          ('"Scrivi · N"', "la riga di sessione non ha Scrivi"), ('"Menu · M"', "la riga di sessione non ha Menu"),
+                          ('"square-pen", "Scrivi", "N",', "la riga di sessione non ha Scrivi"), ('"layers", "Menu", "M",', "la riga di sessione non ha Menu"),
                           ('    const mm = Array.isArray(o?.macchine) ? o.macchine : [];', "la testata non legge lo stato delle macchine")):
         if pezzo not in coda:
             return f"coda.js: {perche}"
@@ -16842,9 +16851,93 @@ def hz211(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_DIRETTORE = r"""
+const m = await import(process.argv[1]);
+const tt = await import(process.argv[2]);
+const forma = (a) => [a.forte.testo, a.forte.tasto, a.altre.map((v) => `${v.testo}|${v.tasto}`), a.quiete.map((v) => v.tasto)];
+const lay = (attivo) => ({ id: "radice", children: [{ id: "lavoro", active: attivo, children: [{ id: "main" }, { id: "casa" }, { id: "coda" }] }, { id: "pannello" }] });
+console.log(JSON.stringify({
+  permesso: forma(m.azioniCarta({ tipo: "permesso", origine: "sessione", opzioni: ["Approva", "Nega"], domanda: "Bash: rm -rf x" })),
+  rac: forma(m.azioniCarta({ origine: "sessione", opzioni: ["1 tutte", "2 orario", "aspetta"], raccomandazione: "2 orario" })),
+  libera: forma(m.azioniCarta({ origine: "sessione", opzioni: [], raccomandazione: "Pubblica **stasera**" })),
+  niente: forma(m.azioniCarta({ origine: "sessione", opzioni: ["a"] })),
+  uf: forma(m.azioniCarta({ origine: "uf", opzioni: [] })),
+  comando: [m.comandoPermesso({ domanda: "Bash: rm -rf /tmp/x && ls" }), m.comandoPermesso({ domanda: "Write: /a/b.md" }),
+    m.comandoPermesso({ domanda: "WebFetch: https://x.it" }), m.comandoPermesso({ domanda: "Aspetta un tuo permesso" })],
+  motivo: ["cancellazione ricorsiva (F1)", "push che riscrive o cancella (F1)", "tocca un file protetto (config, segreti, avvio)", ""].map(m.motivoPermesso),
+  minima: [m.cartaMinima({ aspetta: "permission prompt" }), m.cartaMinima({ aspetta: "elicitation dialog" })].map((c) => [c.domanda, c.chiedePermesso ?? false]),
+  gruppi: m.GRUPPI_ORCHESTRA.map(([k]) => (m.DENTRO_GRUPPO[k] ?? "").split(/[\s,]+/).filter(Boolean).length),
+  mostrata: [tt.codaMostrata(lay("coda")), tt.codaMostrata(lay("main")), tt.codaMostrata(null)],
+  pannello: [tt.pannelloConCoda(false, true, false, false), tt.pannelloConCoda(false, true, true, false),
+    tt.pannelloConCoda(true, false, true, true), tt.pannelloConCoda(true, false, false, true), tt.pannelloConCoda(true, false, true, false),
+    tt.pannelloConCoda(true, true, false, true), tt.pannelloConCoda(false, false, false, false)],
+}));
+"""
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207, "HZ208": hz208, "HZ209": hz209, "HZ210": hz210, "HZ211": hz211}
+def hz212(repo: Path, casa: Path) -> str | None:
+    """Il Direttore che si capisce da solo (step 5 del piano, 22/11/2026): un pulsante forte per riga, la carta del
+    permesso col comando, il pannello Da fare nascosto mentre è aperto, il nome Direttore."""
+    mod_ = repo / "shared/volta/mods/arturo"
+    coda = (mod_ / "coda.js").read_text(encoding="utf-8")
+    for pezzo, perche in (("const a = azioniCarta(c);", "i pulsanti della riga non vengono da azioniCarta"),
+                          ("this.forte(t, id(a.forte), a.forte.testo, a.forte.tasto, fai(a.forte), nome(a.forte))", "la riga non ha il pulsante forte"),
+                          ('.font_family("Atkinson Hyperlegible Mono").text_size(TESTO.etichetta).text_color(t.foreground).child(cmd.testo)', "la carta del permesso non mostra il comando intero"),
+                          ("`Arturo non lo approva da solo: ${motivo}.`", "la carta del permesso non dice perché"),
+                          ('      this.pannello();\n', "il pannello Da fare non segue il Direttore"),
+                          ('    if (d.fai) run(d.fai, { id: "pannello" });', "il pannello Da fare non si nasconde"),
+                          ("DENTRO_GRUPPO[g.chiave]", "l'intestazione di un gruppo non dice cosa c'è dentro"),
+                          ('.child("Direttore")', "la testata non dice Direttore")):
+        if pezzo not in coda:
+            return f"coda.js: {perche}"
+    for pezzo, perche in (("↑↓ scegli", "c'è ancora la riga dei tasti"), ("Nessuna opzione", "c'è ancora \"Nessuna opzione\""),
+                          ("Orchestratore\")", "la testata dice ancora Orchestratore")):
+        if pezzo in coda:
+            return f"coda.js: {perche}"
+    testata = (mod_ / "testata.js").read_text(encoding="utf-8")
+    if 'const progetto = direttore ? "Direttore" :' not in testata or '"Nessuna scheda aperta"' not in testata:
+        return "testata.js non dice Direttore col Direttore aperto, o la barra dice ancora \"Nessuna sessione aperta\""
+    node = shutil.which("node")
+    if not node:
+        return None
+    s_ = casa / "sessioni-direttore.mjs"
+    t_ = casa / "tessere-direttore.mjs"
+    shutil.copyfile(mod_ / "sessioni.js", s_)
+    shutil.copyfile(mod_ / "tessere.js", t_)
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_DIRETTORE, "--", s_.as_uri(), t_.as_uri()],
+                       capture_output=True, text=True, encoding="utf-8", timeout=30)
+    if r.returncode != 0:
+        return f"sessioni.js o tessere.js non girano: {(r.stderr or r.stdout).strip()[-200:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d["permesso"] != ["Approva", "1", ["Nega|2", "Apri la sessione|T"], []]:
+        return f"i pulsanti di un permesso non sono Approva, Nega, Apri e basta: {d['permesso']}"
+    if d["rac"] != ["Rispondi: orario", "Invio", ["tutte|1", "aspetta|3", "Apri la sessione|T"], ["N", "F", "X"]]:
+        return f"il forte di una carta con l'opzione raccomandata: {d['rac']}"
+    if d["libera"] != ["Rispondi: Pubblica stasera", "Invio", ["Apri la sessione|T"], ["N", "F", "X"]]:
+        return f"il forte di una raccomandazione libera: {d['libera']}"
+    if d["niente"] != ["Apri la sessione", "Invio", ["a|1"], ["N", "F", "X"]] or d["uf"] != ["Apri", "T", [], ["N", "F", "X"]]:
+        return f"senza raccomandata il forte è Apri (Invio sulle sessioni, T sui task UF): {d['niente']} {d['uf']}"
+    if d["comando"] != [{"cosa": "Comando", "testo": "rm -rf /tmp/x && ls"}, {"cosa": "File", "testo": "/a/b.md"},
+                        {"cosa": "WebFetch", "testo": "https://x.it"}, None]:
+        return f"comandoPermesso non legge strumento e argomento: {d['comando']}"
+    if d["motivo"] != ["cancellazione ricorsiva", "push che riscrive o cancella", "tocca un file protetto (config, segreti, avvio)", ""]:
+        return f"motivoPermesso non toglie le sigle dei freni (e solo quelle): {d['motivo']}"
+    if d["minima"] != [["Aspetta un tuo permesso", True], ["Aspetta: elicitation dialog", False]]:
+        return f"la carta minima di un permesso non è in italiano: {d['minima']}"
+    if not all(1 <= n <= 4 for n in d["gruppi"]):
+        return f"un gruppo senza descrizione o con più di quattro parole: {d['gruppi']}"
+    if d["mostrata"] != [True, False, False]:
+        return f"codaMostrata sbaglia: {d['mostrata']}"
+    attesi = [{"fai": "layout.hide", "mio": True}, {"fai": None, "mio": False}, {"fai": "layout.show", "mio": False},
+              {"fai": None, "mio": False}, {"fai": None, "mio": False}, {"fai": None, "mio": True}, {"fai": None, "mio": False}]
+    if d["pannello"] != attesi:
+        return f"pannelloConCoda: {d['pannello']} (atteso {attesi})"
+    return None
+
+
+
+
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207, "HZ208": hz208, "HZ209": hz209, "HZ210": hz210, "HZ211": hz211, "HZ212": hz212}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -16910,6 +17003,15 @@ VELENI = [
     ("HZ211", "shared/volta/mods/arturo/sessioni.js", '${da && da !== "da poco" ? ` ${da}` : ""}', '${da ? ` ${da}` : ""}'),
     ("HZ211", "shared/volta/mods/arturo/coda.js", '      if (c?.vista === "sessione") { if (testo) this.rispondi({ chiave: c.sessione }, testo); return; }\n', ""),
     ("HZ211", "shared/volta/mods/arturo/volta.js", "      macchine: statoMacchine(this.dati?.macchine, this.dati?.giuDa, nomeMacchina) };", " };"),
+    ('HZ212', 'shared/volta/mods/arturo/sessioni.js', '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [] };', '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [{ gesto: NOTE, testo: "Nota", tasto: "N" }] };'),
+    ('HZ212', 'shared/volta/mods/arturo/sessioni.js', '  return { forte: { ...apri, tasto: invioApre(c) ? "Invio" : "T" }, altre: opz, quiete };', '  return { forte: { ...apri, tasto: "Invio" }, altre: opz, quiete };'),
+    ('HZ212', 'shared/volta/mods/arturo/sessioni.js', 'export const invioApre = (c) => Boolean(c) && c.origine !== "uf" && c.tipo !== "permesso";', 'export const invioApre = (c) => Boolean(c);'),
+    ('HZ212', 'shared/volta/mods/arturo/sessioni.js', 'export const motivoPermesso = (m) => testoPiano(String(m ?? "")).replace(/\\s*\\(F\\d+\\)/g, "").trim();', 'export const motivoPermesso = (m) => testoPiano(String(m ?? "")).trim();'),
+    ('HZ212', 'shared/volta/mods/arturo/sessioni.js', '  const chiedePermesso = /permission/i.test(String(s?.aspetta ?? ""));', '  const chiedePermesso = false;'),
+    ('HZ212', 'shared/volta/mods/arturo/tessere.js', '  if (!ora && era) return { fai: mio && nascosto ? "layout.show" : null, mio: false };', '  if (!ora && era) return { fai: "layout.show", mio: false };'),
+    ('HZ212', 'shared/volta/mods/arturo/tessere.js', '  if (ora && !era) return nascosto ? { fai: null, mio: false } : { fai: "layout.hide", mio: true };', '  if (ora && !era) return { fai: "layout.hide", mio: true };'),
+    ('HZ212', 'shared/volta/mods/arturo/coda.js', '    if (d.fai) run(d.fai, { id: "pannello" });', ''),
+    ('HZ212', 'shared/volta/mods/arturo/testata.js', '    const progetto = direttore ? "Direttore" : s ?', '    const progetto = s ?'),
     ("HZ208", "shared/volta/mods/arturo/sessioni.js", '.trim().replace(/^[\\s,;:.·|—–-]+/, "");', '.trim();'),
     ('HZ203', 'shared/volta/mods/arturo/sessioni.js', '  if (r.vecchia) return "nonrispondono";', ''),
     ('HZ203', 'shared/volta/mods/arturo/sessioni.js', '    if (r?.vecchia) continue;', ''),
@@ -16985,7 +17087,7 @@ VELENI = [
     ('HZ194', 'shared/volta/mods/arturo/dati.js', '  return progetto ? apri(progetto, t) : nuova(testoTodo(t));\n', '  return nuova(testoTodo(t));\n'),
     ('HZ194', 'shared/volta/mods/arturo/volta.js', '        await portaSulTodo(g.progetto, g.todo);\n', '        await apriProgetto(g.progetto, g.todo);\n'),
     ('HZ194', 'shared/volta/mods/arturo/volta.js', '        await portaSulTodo(g.poi.progetto, g.poi.todo);\n', '        await apriProgetto(g.poi.progetto, g.poi.todo);\n'),
-    ('HZ194', 'shared/volta/mods/arturo/coda.js', 'const CHIP = PULSANTE.fitto;', 'const CHIP = 24;'),
+    ('HZ194', 'shared/volta/mods/arturo/coda.js', 'return h_flex().id(id).flex_none().max_w(420).h(PULSANTE.piccolo)', 'return h_flex().id(id).flex_none().max_w(420).h(28)'),
     ('HZ194', 'shared/volta/mods/arturo/coda.js', 'import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";', 'import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";\nconst PALLINO = 7;'),
     ('HZ194', 'shared/volta/mods/arturo/checklist.js', '.px(SPAZIO.m).h(PULSANTE.fitto).flex()', '.px(SPAZIO.m).h(24).flex()'),
     ('HZ194', 'shared/volta/mods/arturo/misure.js', 'piccolo: 28, fitto: 24 };', 'piccolo: 28, fitto: 26 };'),
@@ -17558,7 +17660,7 @@ VELENI = [
     ('HZ132', 'shared/volta/mods/arturo/sessioni.js', '(!x.trim() || /^(link|qui)$/i.test(x.trim()) ? u : x)', '(x)'),
     ('HZ132', 'shared/volta/mods/arturo/sessioni.js', 'new RegExp(`^\\\\s*${i + 1}[\\\\s.):-]+(?=\\\\S)`)', 'new RegExp(`^\\\\s*\\\\d+[\\\\s.):-]*`)'),
     ('HZ133', 'shared/volta/layouts/arturo.json', '"parte": "coda"', '"parte": "casa"'),
-    ('HZ133', 'shared/volta/keys.json', '"cmd-shift-j": "arturo.coda"', '"cmd-shift-d": "arturo.coda"'),
+    ('HZ133', 'shared/volta/keys.json', '"cmd-j": "arturo.coda"', '"cmd-shift-d": "arturo.coda"'),
     ('HZ133', 'shared/volta/volta_mod.py', '"arturo.volta-giro-indietro", "arturo.coda", "arturo.checklist", "arturo.volta-annulla")', '"arturo.volta-giro-indietro", "arturo.checklist", "arturo.volta-annulla")'),
     ('HZ133', 'shared/volta/mods/arturo/volta.js', '    if (JSON.stringify(cc) !== JSON.stringify(shared("arturo.coda") ?? [])) setShared("arturo.coda", cc);\n', ''),
     ('HZ134', 'shared/volta/mods/arturo/volta_carte.py', '    except NonRisponde as e:\n        return None, str(e)[:200]', '    except NonRisponde:\n        return b"x", None'),
@@ -18218,7 +18320,7 @@ VELENI = [
     ("HZ39", "shared/volta/mods/arturo/dati.js", 'if (statoAgganciata(g) === "blocked") return notify', 'if (false) return notify'),
     ("HZ39", "shared/volta/mods/arturo/dati.js", 'const g = a || !s ? null : schedaAgganciata(s);', 'const g = null;'),
     ("HZ39", "shared/volta/mods/arturo/dati.js", 'stato: statoSpazio(s)', 'stato: s?.status ?? null'),
-    ("HZ39", "shared/volta/mods/arturo/testata.js", 'const st = statoScheda(s, tab);', 'const st = s?.status;'),
+    ("HZ39", "shared/volta/mods/arturo/testata.js", 'const st = direttore ? null : statoScheda(s, tab);', 'const st = direttore ? null : s?.status;'),
     ("HZ39", "shared/volta/mods/arturo/dati.js", 'const volta = g && g.tab === tab?.id ? statoAgganciata(g) : null;', 'const volta = null;'),
     ("HZ39", "shared/volta/mods/arturo/todo.js", 'statoSpazio(spazio(p))', 'spazio(p)?.status'),
     ("HZ39", "shared/volta/mods/arturo/todo.js", '    const st = statoSpazio(s);', '    const st = s.status;'),

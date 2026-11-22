@@ -79,7 +79,10 @@ def con_le_finte(elenco: dict, finti: dict) -> dict:
         # `ultimo` un giorno avanti: la colonna mette in cima il progetto toccato per ultimo, e la prova non sa
         # scorrere. Così il progetto finto sta sopra quelli delle sessioni vere della macchina.
         in_cima = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(nata + 86400))
-        elenco["sessioni"].append({
+        # `sessione` in una riga di nascite.jsonl (seminata da una prova, non da `nasci`) cambia i campi della
+        # sessione finta: lo stato, una carta, i giudizi. Così l'Orchestratore si prova con un permesso che aspetta.
+        sopra = n.get("sessione") if isinstance(n.get("sessione"), dict) else {}
+        elenco["sessioni"].append({**{
             "macchina": questa, "host": "qui", "questa": True, "sessionId": n.get("sessionId") or n.get("id"), "id": n.get("id"),
             "nome": None, "progetto": n.get("progetto"), "titolo": str(n.get("prompt") or "sessione finta")[:60], "sintesi": None,
             "stato": "lavora", "aspetta": None, "tipo": "background",
@@ -87,7 +90,7 @@ def con_le_finte(elenco: dict, finti: dict) -> dict:
             "terminale": None, "cartella": None, "ultimo": in_cima, "cartellaViva": None, "risposta": None, "azione": None,
             "interazione": adesso, "coda": None, "chi": "azione", "fineFatta": False, "persona": adesso, "errore": None,
             "riuscita": adesso, "ripresa": [], "congedo": False, "daPortare": None, "daIniziare": None, "carta": None,
-            "ripartenza": None, "giudizi": None, "chiusa": False, "dorme": False})
+            "ripartenza": None, "giudizi": None, "chiusa": False, "dorme": False}, **sopra})
     return elenco
 
 

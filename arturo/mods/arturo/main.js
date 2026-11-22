@@ -1,7 +1,7 @@
 // Arturo per Herdr: un mod, più parti. Il layout dice quale con props.parte:
 // marchio, barra (i progetti), piede, testata, schede (la fila delle schede sotto la testata), todo (il
 // pannello Da fare), stato, benvenuto, casa (le
-// tessere di ⌘T, nello stack "lavoro" accanto al terminale), coda (la Coda delle decisioni di ⌘⇧J, terzo
+// tessere di ⌘T, nello stack "lavoro" accanto al terminale), coda (la Coda delle decisioni di ⌘J, terzo
 // figlio dello stesso stack).
 // "Apri un progetto" (apri), la guida (guida), "Cosa posso chiedere" (chiedi), "La settimana"
 // (settimana), "Aggiungi un todo" (nuovo), il velo delle note (nota, ⌘⇧N), l'elenco delle note (note, ⌘⇧E) e la

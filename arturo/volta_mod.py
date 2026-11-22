@@ -124,7 +124,7 @@ LANCIATORI = (("volta-claude.sh", "volta-claude"), ("nascita.sh", "volta-nascita
 TASTI_VECCHI = ("mod.open:arturo-progetti", "mod.open:arturo-chrome", "mod.open:arturo-stato")
 # Comandi nati dopo le prime installazioni: il giro fra le sessioni (⌘↓ e ⌘↑, 12/11/2026). Ctrl+W su
 # Windows e ⌘W sul Mac stanno in PRENDE (arturo.volta-chiudi). Ctrl+Maiusc+W di Herdr resta.
-# La Coda delle decisioni (⌘⇧J, Ctrl+Shift+J su Windows, #5720, 15/11/2026).
+# La Coda delle decisioni (⌘⇧J, Ctrl+Shift+J su Windows, #5720, 15/11/2026; Direttore su ⌘J dal 22/11/2026).
 # La checklist della ripartenza (⌘⇧S, Ctrl+Shift+S su Windows, 17/11/2026).
 # ⌘Z (Ctrl+Alt+Z su Windows) annulla la chiusura di una sessione nei primi 10 s (#5883, 17/11/2026).
 TASTI_NUOVI = ("arturo.muto", "arturo.volta-giro-avanti", "arturo.volta-giro-indietro", "arturo.coda", "arturo.checklist", "arturo.volta-annulla")

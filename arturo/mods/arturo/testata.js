@@ -12,6 +12,7 @@ import { apriSposta, ICONA_SPOSTA } from "./sposta.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { leggiTutte } from "./notaui.js";
 import { macchinaBreve, sintesiTestata, titoloTestata, rigaCoda, appesa } from "./sessioni.js";
+import { codaMostrata } from "./tessere.js";
 import { registra } from "./dati.js";
 import { apriContesto } from "./contestoui.js";
 import { cartellaNote, progettoNota, contaNote, noteAperte, risposteClaude, risposteNuove } from "./nota.js";
@@ -44,10 +45,13 @@ export class Testata {
   render() {
     const t = theme();
     const s = spaces().find((x) => x.active);
-    const tab = s?.tabs.find((x) => x.active);
+    // col Direttore aperto (step 5 del suo piano, 22/11/2026) la testata dice "Direttore" e niente della sessione
+    // nascosta dietro: prima diceva il progetto e lo stato di una scheda che non si vedeva
+    const direttore = codaMostrata(layout());
+    const tab = direttore ? null : s?.tabs.find((x) => x.active);
     // lo stato della scheda aperta, non quello dello spazio: uno spazio "ti aspetta" se una sola delle
     // sue schede aspetta, e la testata lo diceva sopra una sessione che lavorava
-    const st = statoScheda(s, tab);
+    const st = direttore ? null : statoScheda(s, tab);
     const f = st ? frase(st) : null;
     const pannello = trova(layout(), "pannello");
     // La macchina dove gira la sessione della scheda aperta (shared arturo.volta.dove di volta.js): una
@@ -57,9 +61,9 @@ export class Testata {
       : panes().find((p) => p.tab === tab?.id)?.terminal;
     const dv = shared("arturo.volta.dove");
     const macchina = tab ? (dv?.schede?.[term] ?? dv?.qui ?? null) : null;
-    const davanti = shared("arturo.volta.davanti");
+    const davanti = direttore ? null : shared("arturo.volta.davanti");
     const sintesi = tab ? sintesiTestata(davanti, tab.named ? tab.name : null) : null;
-    const progetto = s ? titoloTestata(s.name, s.machine ? null : davanti, shared("arturo.progetti")) : "Volta";
+    const progetto = direttore ? "Direttore" : s ? titoloTestata(s.name, s.machine ? null : davanti, shared("arturo.progetti")) : "Volta";
     // le icone della testata sono quelle del piede della colonna (pulsanteIcona, 36 px): stessa misura,
     // stesso suggerimento e stessa lettura a voce
     const bottone = (id, icona, testo, azione) => pulsanteIcona(id, icona, testo, azione);
@@ -85,7 +89,7 @@ export class Testata {
           .child(svg(ICONA_SPOSTA).size(ICONA_MISURA.grande)).child(div().child("La sposto…"))
         : bottone("sposta", ICONA_SPOSTA, "Sposta la sessione su un'altra macchina", () => apriSposta(davanti))))
       // il contesto del progetto aperto: cosa legge Claude quando lo apri (contestoui.js)
-      .when(Boolean(s) && !s.machine && Boolean(s.named), (el) => el.child(bottone("contesto", "layers", "Contesto del progetto", () => apriContesto(s.name))))
+      .when(!direttore && Boolean(s) && !s.machine && Boolean(s.named), (el) => el.child(bottone("contesto", "layers", "Contesto del progetto", () => apriContesto(s.name))))
       .child(bottone("dafare", "panel-right", pannello?.hidden ? "Mostra Da fare" : "Nascondi Da fare", () => run("layout.toggle", { id: "pannello" })));
   }
 }
@@ -243,7 +247,8 @@ export class Stato {
     const quante = contaNote(this.note, progettoAdesso(this.scelto)).aperte;
     const scorciatoie = `${k.apri} cerca   ${k.giro} giro delle sessioni   ${k.prossima} chi ti aspetta   ${k.impostazioni} impostazioni`;
     return h_flex().size_full().px(18).gap(18).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(12).text_color(t.muted)
-      .when(a.length === 0, (el) => el.child(pezzo("stato-sessioni", t.idle, "Nessuna sessione aperta")))
+      // "scheda", non "sessione" (22/11/2026): le sessioni delle altre macchine ci sono anche senza schede qui
+      .when(a.length === 0, (el) => el.child(pezzo("stato-sessioni", t.idle, "Nessuna scheda aperta")))
       .when(n("blocked") > 0, (el) => el.child(pezzo("stato-aspettano", t.blocked, div().text_color(t.foreground).child(`${n("blocked")} ti aspett${n("blocked") > 1 ? "ano" : "a"}`))))
       .when(n("working") > 0, (el) => el.child(pezzo("stato-lavoro", t.working, `${n("working")} al lavoro`)))
       .when(n("done") > 0, (el) => el.child(pezzo("stato-finito", t.done, `${n("done")} hanno finito`.replace(/^1 hanno/, "1 ha"))))
@@ -253,7 +258,7 @@ export class Stato {
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => apriElenco())
         .child(punto(ARANCIO, 7)).child(`${quante === 1 ? "1 nota" : `${quante} note`} · ${k.elenco}`)))
-      // la Coda delle decisioni (#5720): quante carte aspettano, il clic la apre come ⌘⇧J
+      // il Direttore (#5720, già Coda e Orchestratore): quante carte aspettano, il clic lo apre come ⌘J
       .when(Boolean(rigaCoda(carteInCoda())), (el) => el.child(h_flex().id("stato-coda").gap(7).items_center().cursor_pointer()
         .text_color(t.foreground).hover((s) => s.text_color(t.accent))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())

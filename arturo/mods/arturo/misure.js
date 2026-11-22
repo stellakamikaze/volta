@@ -15,7 +15,7 @@ export const RAGGIO = { controllo: 6, riga: 8, riquadro: 10 };
 export const TESTO = { nota: 11.5, etichetta: 12.5, corpo: 13.5, riga: 14, testata: 16, titolo: 20 };
 
 // Pulsanti in tre altezze: grande per le azioni della colonna, piccolo per quelli dentro una riga o un
-// pannello, fitto per le file di opzioni dentro una riga dell'Orchestratore e della checklist.
+// pannello e per la riga scelta del Direttore, fitto per le file di opzioni dentro una riga della checklist.
 export const PULSANTE = { grande: 36, piccolo: 28, fitto: 24 };
 
 // Icone e pallino di stato.

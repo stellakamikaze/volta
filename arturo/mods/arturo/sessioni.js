@@ -223,9 +223,14 @@ export function cartaMinima(s) {
   const ultima = rr[rr.length - 1] ?? "";
   const domanda = pulita([...rr.slice(-8)].reverse().find((r) => r.includes("?")) ?? ultima, 600);
   const opzioni = [...new Set([...ultima.matchAll(/\*\*(.+?)\*\*/g)].map((m) => pulita(m[1], 80)).filter(Boolean))].slice(0, 6);
-  const permesso = s?.aspetta ? `Aspetta: ${pulita(s.aspetta, 80)}` : "";
+  // Claude Code scrive in inglese cosa aspetta ("permission prompt"): un permesso che non è passato dal giudice
+  // (modalità auto, giudice spento, macchina senza l'hook) si dice in italiano e si apre (step 5 del piano del
+  // Direttore, 22/11/2026). Approva e Nega restano sulle carte del giudice, che portano il comando da confrontare.
+  const chiedePermesso = /permission/i.test(String(s?.aspetta ?? ""));
+  const permesso = chiedePermesso ? "Aspetta un tuo permesso" : s?.aspetta ? `Aspetta: ${pulita(s.aspetta, 80)}` : "";
   return { tipo: "scelta", fonte: "minima", quando: 0, esito: pulita(righeDi(s?.risposta)[0], 200),
-    domanda: permesso || domanda || "Ti aspetta", opzioni, raccomandazione: "", prove: [], link: [], menu: false };
+    domanda: permesso || domanda || "Ti aspetta", opzioni, raccomandazione: "", prove: [], link: [], menu: false,
+    ...(chiedePermesso ? { chiedePermesso: true } : {}) };
 }
 export function carte(lista) {
   return (lista ?? []).filter((s) => s && !s.vecchia && fase(s) === "stasi").map((s) => {
@@ -292,7 +297,10 @@ export function tastoCoda(k, c) {
     if (!c) return null;
     if (ri >= 0) return { azione: "rispondi", testo: String(oo[ri]), scelta: ri + 1, accettata: true };
     const r = String(c.raccomandazione ?? "").trim();
-    return r ? { azione: "rispondi", testo: r, scelta: 0, accettata: true } : null;
+    if (r) return { azione: "rispondi", testo: r, scelta: 0, accettata: true };
+    // senza raccomandata Invio apre la sessione, come il pulsante forte (azioniCarta); mai su un permesso, dove
+    // Invio da solo non fa niente, né su un task UF, dove Apri fa partire Claude
+    return invioApre(c) ? { azione: "apri" } : null;
   }
   if (k === "right" || k === "down") return { azione: "salta" };
   if (k === "left" || k === "up") return { azione: "indietro" };
@@ -337,6 +345,19 @@ export const GRUPPI_ORCHESTRA = [
   ["decidi", "Decidi tu"],
   ["approvati", "Approvati da Arturo (oggi)"],
 ];
+// Cosa c'è dentro un gruppo, in quattro parole al più, accanto al suo nome (step 5 del piano del Direttore,
+// 22/11/2026): l'intestazione dice cosa fare senza la riga dei tasti.
+export const DENTRO_GRUPPO = {
+  aspettano: "rispondi o apri",
+  lavorano: "non serve niente",
+  comando: "hanno finito, scrivi tu",
+  nonrispondono: "la macchina tace",
+  errori: "fermate da un errore",
+  bozze: "email pronte da mandare",
+  tu: "task che fai tu",
+  decidi: "scelte che aspettano te",
+  approvati: "niente da fare",
+};
 export const CHIUSI_DI_SERIE = ["nonrispondono", "approvati"];
 // I gruppi che il conto della testata salta: non chiedono niente alla persona.
 export const FUORI_CONTO = ["nonrispondono", "approvati"];
@@ -553,7 +574,7 @@ export const testoPiano = (t) => String(t ?? "")
 // La risposta che torna alla sessione resta il testo intero.
 export const etichettaOpzione = (o, i) => testoPiano(o).replace(new RegExp(`^\\s*${i + 1}[\\s.):-]+(?=\\S)`), "");
 // Il conteggio della testata: "Coda · 3", o null con la coda vuota.
-export const rigaCoda = (n) => (Number(n) > 0 ? `Coda · ${Number(n)}` : null);
+export const rigaCoda = (n) => (Number(n) > 0 ? `Direttore · ${Number(n)}` : null);
 
 // La risposta della Coda torna alla sessione (#5721, step 4 del piano). Il canale, dalla sessione `s`,
 // dalla sua carta `c` e dal numero di schede che la mostrano in questa finestra:
@@ -576,6 +597,43 @@ export function canaleRisposta(s, c, schede = 0) {
 // Il gesto di una risposta su una carta di permesso: "si", "no", oppure null (una nota, un'altra opzione: la
 // sessione si apre e la persona risponde lì).
 export const gestoPermesso = (testo) => (String(testo ?? "").trim() === APPROVA ? "si" : String(testo ?? "").trim() === NEGA ? "no" : null);
+
+// Il Direttore che si capisce da solo (step 5 del piano, 22/11/2026): i pulsanti della riga scelta. Uno solo è
+// forte e dice l'azione; il tasto sta nel pulsante, non più in una riga di tasti in testa.
+//   permesso         Approva (forte, 1), Nega (2), Apri (T): Già fatto, Scarta e Nota non vogliono dire niente;
+//   una raccomandata "Rispondi: <raccomandata>" (forte, Invio), le altre opzioni coi numeri, Apri;
+//   nessuna          Apri (forte: Invio sulle sessioni, T sui task UF), le opzioni coi numeri.
+// Fuori dal permesso, Nota, Già fatto e Scarta stanno in fondo, quieti. Ogni voce: { gesto, testo, tasto, i? }
+// con gesto "opzione" (i = indice in opzioni), "rac" (la raccomandazione libera), "apri", o NOTE, GIA_FATTO, SCARTA.
+export const invioApre = (c) => Boolean(c) && c.origine !== "uf" && c.tipo !== "permesso";
+export function azioniCarta(c) {
+  const uf = c?.origine === "uf";
+  const apri = { gesto: "apri", testo: uf ? "Apri" : "Apri la sessione", tasto: "T" };
+  if (c?.tipo === "permesso") {
+    return { forte: { gesto: "opzione", i: 0, testo: APPROVA, tasto: "1" },
+      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [] };
+  }
+  const oo = (Array.isArray(c?.opzioni) ? c.opzioni : []).slice(0, CODA_OPZIONI);
+  const opz = oo.map((o, i) => ({ gesto: "opzione", i, testo: etichettaOpzione(o, i), tasto: String(i + 1) }));
+  const quiete = [{ gesto: NOTE, testo: "Nota", tasto: "N" }, { gesto: GIA_FATTO, testo: GIA_FATTO, tasto: "F" }, { gesto: SCARTA, testo: SCARTA, tasto: "X" }];
+  const ri = raccomandata(c);
+  if (ri >= 0) return { forte: { ...opz[ri], testo: `Rispondi: ${opz[ri].testo}`, tasto: "Invio" }, altre: [...opz.filter((_x, i) => i !== ri), apri], quiete };
+  const r = testoPiano(String(c?.raccomandazione ?? "").trim());
+  if (r) return { forte: { gesto: "rac", testo: `Rispondi: ${r}`, tasto: "Invio" }, altre: [...opz, apri], quiete };
+  return { forte: { ...apri, tasto: invioApre(c) ? "Invio" : "T" }, altre: opz, quiete };
+}
+// Il permesso di una carta del giudice, da leggere: la domanda è "Strumento: argomento" (riga_di di
+// giudice-permessi.py). Torna { cosa, testo }: cosa dice in italiano lo strumento ("Comando" per Bash, "File"
+// per Write, Edit e NotebookEdit, altrimenti il suo nome), testo è l'argomento intero. Null se non si legge.
+export function comandoPermesso(c) {
+  const m = String(c?.domanda ?? "").match(/^([^\s:]+): ([\s\S]+)$/);
+  if (!m) return null;
+  const cosa = m[1] === "Bash" ? "Comando" : /^(Write|Edit|MultiEdit|NotebookEdit)$/.test(m[1]) ? "File" : m[1];
+  return { cosa, testo: m[2].trim() };
+}
+// Il perché di un permesso lasciato alla persona, senza le sigle dei freni ("cancellazione ricorsiva (F1)"
+// diventa "cancellazione ricorsiva"): la sigla serve al giudice, non a chi legge.
+export const motivoPermesso = (m) => testoPiano(String(m ?? "")).replace(/\s*\(F\d+\)/g, "").trim();
 
 // Il dialogo dei permessi di Claude Code in fondo allo schermo di una scheda (`hc read`), come l'ha visto lo
 // step 1 del piano dell'Orchestratore (22/11/2026, Claude Code 2.1.330, VOLTA.md): sopra una riga piena (─) il
@@ -2152,7 +2210,7 @@ export function leggiCompito(c, noti = NOTI) {
 export const avvisoAttesa = (prima) => "Parte quando è nata la sessione di prima."
   + (prima > 1 ? ` Prima partono altri ${prima} compiti.` : prima === 1 ? " Prima parte un altro compito." : "");
 // L'avviso dopo Invio: dove è nata la sessione che lavora dietro.
-export const avvisoCompito = (progetto, macchina) => `${progetto || "Senza progetto"} · ${macchina}. Claude ci lavora: la trovi nell'elenco e nell'Orchestratore.`;
+export const avvisoCompito = (progetto, macchina) => `${progetto || "Senza progetto"} · ${macchina}. Claude ci lavora: la trovi nell'elenco e nel Direttore.`;
 // Il primo messaggio della sessione nata da ⌘N. `conTasks`: l'Arturo di questa macchina ha la skill dei task
 // (capacita.tasks di config()); senza, un progetto nuovo è la sua cartella (#6217).
 export function promptCompito(x, conTasks = true) {

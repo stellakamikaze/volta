@@ -47,7 +47,7 @@ le aggancia, non le sposta.
 - Le richieste partono da `/inizio <progetto>` e chiudono con `/fine`. Le sessioni ruotano da sole a
   ogni compito chiuso.
 - Note sulla finestra: ⌘⇧N scatta la finestra e lascia a Claude una richiesta su un punto preciso.
-- Orchestratore (⌘⇧J, dal 20/11/2026): tutte le sessioni per stato, in cima quelle che aspettano
+- Direttore (già Orchestratore, ⌘J sul Mac e Ctrl+Shift+J su Windows dal 22/11/2026; dal 20/11/2026): tutte le sessioni per stato, in cima quelle che aspettano
   Federico. ⌘N apre un compito nuovo nel progetto che Volta propone.
 - Progetti (⌘T): "Unisci a…" unisce due progetti doppioni con un'anteprima prima del sì, e "Cerca
   doppioni" (dal 21/11/2026) propone le coppie da unire.

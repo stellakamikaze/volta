@@ -4,7 +4,7 @@
 // quali sono le cose pending, come nella schermata Su cosa lavorare"): i gruppi per chi agisce come nella
 // checklist (gruppoCarta di sessioni.js), una riga per carta con le opzioni in pulsanti fitti, e la riga
 // scelta aperta con la domanda intera, le prove e i gesti. Le carte le mette in ordine la barra (volta.js,
-// shared arturo.coda, carte() e ordineCoda() di sessioni.js); ⌘⇧J scrive il segno arturo.coda.apri
+// shared arturo.coda, carte() e ordineCoda() di sessioni.js); ⌘J scrive il segno arturo.coda.apri
 // (barra.js) e la vista riparte dalla prima riga.
 // Tasti sulla riga scelta: ↑↓ scelgono la riga, 1-6 un'opzione, Invio la raccomandata, T apre la sessione,
 // F Già fatto, X Scarta, N (o R) Note, C il commento sul pulsante sotto il cursore (16/11/2026: Tab lo prende
@@ -19,16 +19,22 @@
 // e una riga cambiata sotto il cursore ferma i tasti che agiscono finché la persona non si muove.
 // Dal 22/11/2026 (step 4, #5501) un permesso si approva (1) o si nega (2) dalla sua carta; sulla riga di una
 // sessione N le scrive e M apre il suo menu; in testa lo stato delle macchine.
+// Dal 22/11/2026 (step 5) si chiama Direttore e si capisce senza istruzioni: la riga scelta ha un solo pulsante
+// forte che dice l'azione (azioniCarta di sessioni.js), i tasti stanno nei pulsanti e non più in una riga in
+// testa, ogni gruppo dice cosa c'è dentro, la carta di un permesso mostra il comando intero, e il pannello Da
+// fare si nasconde mentre il Direttore è aperto (pannelloConCoda di tessere.js).
 
 import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
-import { theme, shared, run, exec, appHome, notify } from "herdr";
+import { theme, shared, run, exec, appHome, notify, layout } from "herdr";
 import { ICONA, punto, tasti, colore } from "./comuni.js";
 import { terminale } from "./casa.js";
 import { config, apriFile, nomeMacchina } from "./dati.js";
-import { passoCoda, cartaDavanti, raccomandata, tipoProva, copiaProva, comandoRisposta, daQuanto, nomeProgetto, testoPiano, etichettaOpzione, CODA_OPZIONI } from "./sessioni.js";
-import { comandoGesto, comandoChecklist, GIA_FATTO, SCARTA, NOTE, UMANI, ordineVisto } from "./sessioni.js";
+import { passoCoda, cartaDavanti, tipoProva, copiaProva, comandoRisposta, daQuanto, nomeProgetto, testoPiano, etichettaOpzione, CODA_OPZIONI } from "./sessioni.js";
+import { comandoGesto, comandoChecklist, NOTE, UMANI, ordineVisto } from "./sessioni.js";
 import { gruppiOrchestra, tastoOrchestra, dettaglioRiga, CHIUSI_DI_SERIE, FUORI_CONTO, rigaCambiata, tastoFermo, toccoGiudice } from "./sessioni.js";
+import { azioniCarta, comandoPermesso, motivoPermesso, DENTRO_GRUPPO } from "./sessioni.js";
+import { codaMostrata, pannelloConCoda } from "./tessere.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { tettoDi, entroDi, daCopiare, PROVA_RIPROVA_MS } from "./sessioni.js";
 
@@ -36,8 +42,13 @@ import { tettoDi, entroDi, daCopiare, PROVA_RIPROVA_MS } from "./sessioni.js";
 const PROVA_H = 300;
 // Il rientro di tutto ciò che sta sotto il titolo: pallino più il suo spazio.
 const RIENTRO = PALLINO + SPAZIO.m + 2;
-// I pulsanti dentro una riga: più bassi del piccolo, come quelli della checklist (piccolo() di checklist.js).
-const CHIP = PULSANTE.fitto;
+
+// Il nodo `id` nell'albero del layout vivo, o null (come trova() di testata.js).
+function nodoDi(n, id) {
+  if (n?.id === id) return n;
+  for (const c of n?.children ?? []) { const x = nodoDi(c, id); if (x) return x; }
+  return null;
+}
 
 export class Coda {
   init(_p, cx) {
@@ -65,11 +76,12 @@ export class Coda {
     });
     this.handle = cx.focus_handle();
     cx.spawn(async () => { try { this.py = (await config()).arturo[0]; } catch { /* resta python3 */ } });
-    // La parte nasce la prima volta che si mostra, cioè al primo ⌘⇧J: la tastiera va subito all'elenco.
+    // La parte nasce la prima volta che si mostra, cioè al primo ⌘J: la tastiera va subito all'elenco.
     cx.timer.after(150, () => this.handle.focus());
-    // ⌘⇧J scrive arturo.coda.apri: prima riga, niente risposta libera, tastiera sull'elenco. La parte
+    // ⌘J scrive arturo.coda.apri: prima riga, niente risposta libera, tastiera sull'elenco. La parte
     // resta viva anche nascosta (figlio di uno stack), come la casa: basta guardare il segno.
     cx.timer.every(200, (cx) => {
+      this.pannello();
       const a = shared("arturo.coda.apri") ?? 0;
       if (a === this.aperta) return;
       this.aperta = a;
@@ -82,6 +94,19 @@ export class Coda {
       this.scroll.scroll_to_item(0);
       cx.notify();
     });
+  }
+
+  // Il pannello Da fare: nascosto mentre il Direttore è aperto, com'era all'uscita (pannelloConCoda).
+  pannello() {
+    const lay = layout();
+    if (!lay) return;
+    const ora = codaMostrata(lay);
+    const p = nodoDi(lay, "pannello");
+    if (!p) return;
+    const d = pannelloConCoda(Boolean(this.mostrata), ora, Boolean(p.hidden), this.pannelloMio);
+    this.mostrata = ora;
+    this.pannelloMio = d.mio;
+    if (d.fai) run(d.fai, { id: "pannello" });
   }
 
   // I gruppi dell'Orchestratore: le carte della Coda e le righe delle sessioni (shared di volta.js).
@@ -268,8 +293,10 @@ export class Coda {
         : div().id("coda-corpo").flex_1().child(this.vuota(t)));
   }
 
-  // La testata: il titolo, il conto per gruppo, i permessi (chi decide e quanti sì oggi) e, se il capo l'ha
-  // contata (#5723), la quota di raccomandazioni accettate. I tasti in una riga sola, i principali.
+  // La testata (step 5 del piano, 22/11/2026): il nome e quante righe chiedono uno sguardo, + Compito; sotto il
+  // conto per gruppo; poi le macchine (chi risponde, chi decide i permessi) e a destra i sì di oggi col pulsante
+  // che cambia chi decide. Niente riga dei tasti: i tasti stanno nei pulsanti. Se il capo l'ha contata (#5723),
+  // la quota di raccomandazioni accettate.
   testa(t, gruppi, quante) {
     const misura = shared("arturo.coda.misura");
     const o = shared("arturo.orchestra");
@@ -278,51 +305,44 @@ export class Coda {
     const conti = daGuardare.map((g) => `${g.carte.length} ${g.nome.toLowerCase()}`).join(" · ");
     const gd = o?.giudice;
     const mm = Array.isArray(o?.macchine) ? o.macchine : [];
-    const permessi = gd ? `Permessi: ${gd.testo} · ${Number(o.si) || 0} sì oggi · Maiusc+G due volte ${gd.accese ? "spegne" : "accende"}` : "";
-    return v_flex().flex_none().px(SPAZIO.xxl).pt(SPAZIO.xxl).pb(SPAZIO.l).gap(SPAZIO.xs + 1)
-      .child(h_flex().gap(SPAZIO.l).items_baseline()
-        .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Orchestratore"))
-        // il numero dice le righe da guardare
-        .when(quante > 0, (el) => el.child(div().text_size(TESTO.etichetta).text_color(t.muted)
-          .child(String(daGuardare.reduce((n, g) => n + g.carte.length, 0)))))
+    const si = Number(o?.si) || 0;
+    const nGuardare = daGuardare.reduce((n, g) => n + g.carte.length, 0);
+    return v_flex().flex_none().px(SPAZIO.xxl).pt(SPAZIO.xxl).pb(SPAZIO.l).gap(SPAZIO.s)
+      .child(h_flex().gap(SPAZIO.l).items_center()
+        .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Direttore"))
         .child(div().flex_1())
         // "+ Compito": lo stesso dialogo di ⌘N (compito.js, #6186)
-        .child(h_flex().id("coda-compito").flex_none().h(CHIP).px(SPAZIO.m).gap(SPAZIO.s + 2).items_center().rounded(RAGGIO.controllo)
-          .cursor_pointer().border_1().border_color(t.border).hover((s) => s.border_color(t.accent))
-          .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .on_click(() => run("arturo.compito"))
-          .child(svg(ICONA("plus")).size(12).text_color(t.accent))
-          .child(div().text_size(TESTO.etichetta).text_color(t.foreground).child("Compito"))
-          .child(div().text_size(TESTO.nota).text_color(t.dim).child(tasti().compito)))
-        .child(div().text_size(TESTO.nota).text_color(t.dim)
-          .child(quante ? "↑↓ scegli · Invio risponde o apre · T apre · Esc torna" : "Esc torna alla sessione")))
-      .when(quante > 0, (el) => el.child(div().truncate().text_size(TESTO.etichetta).text_color(t.muted).child(conti)))
-      .when(Boolean(permessi), (el) => el.child(h_flex().id("coda-giudice").gap(SPAZIO.s + 2).items_center().cursor_pointer()
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click(() => run("arturo.giudice"))
-        .child(punto(gd.accese ? t.accent : t.dim, PALLINO))
-        .child(div().truncate().text_size(TESTO.etichetta).text_color(t.muted).child(permessi))))
-      // lo stato delle macchine (step 4 del piano, 22/11/2026): chi risponde, da quando no, chi decide i permessi
-      .when(mm.length > 0, (el) => el.child(h_flex().id("coda-macchine").gap(SPAZIO.l).items_center().flex_wrap()
-        .children(mm.map((m, i) => h_flex().id(`coda-m-${i}`).gap(SPAZIO.s + 2).items_center()
+        .child(this.secondario(t, "coda-compito", "plus", "Compito", tasti().compito, () => run("arturo.compito"))))
+      .when(quante > 0, (el) => el.child(div().truncate().text_size(TESTO.etichetta).text_color(t.muted)
+        .child(nGuardare > 0 ? conti : "Niente da guardare adesso")))
+      // lo stato delle macchine (step 4 del piano): chi risponde, da quando no, chi decide i permessi; a destra i
+      // sì di Arturo oggi e il pulsante che cambia chi decide (Maiusc+G due volte da tastiera, toccoGiudice)
+      .when(mm.length > 0 || Boolean(gd), (el) => el.child(h_flex().id("coda-macchine").gap(SPAZIO.l).items_center().pt(SPAZIO.xs)
+        .children(mm.map((m, i) => h_flex().id(`coda-m-${i}`).flex_none().gap(SPAZIO.s + 2).items_center()
           .child(punto(m.accesa ? t.done ?? t.accent : t.blocked, PALLINO))
-          .child(div().text_size(TESTO.nota).text_color(m.accesa ? t.muted : t.blocked).child(m.testo))))))
+          .child(div().text_size(TESTO.nota).text_color(m.accesa ? t.muted : t.blocked).child(m.testo))))
+        .child(div().flex_1())
+        .when(Boolean(gd), (e) => e.child(div().flex_none().text_size(TESTO.nota).text_color(t.dim)
+          .child(si === 1 ? "1 permesso approvato oggi" : `${si} permessi approvati oggi`)))
+        .when(Boolean(gd), (e) => e.child(this.quieto(t, "coda-giudice", gd.accese ? "Decidi tu i permessi" : "Lascia i permessi ad Arturo", "⇧G ⇧G",
+          () => run("arturo.giudice"), "Anche da tastiera: Maiusc+G due volte")))))
       .when(typeof misura === "string" && misura.length > 0, (el) => el.child(div().text_size(TESTO.nota).text_color(t.dim).child(misura)));
   }
 
-  // Prima della prima lettura (il mod appena ricaricato, 22/11/2026) la vista non dice "nessuna sessione":
-  // arturo.orchestra non c'è ancora, e volta.js lo scrive solo dopo aver letto l'elenco.
+  // Lo stato vuoto dice cosa fare. Prima della prima lettura (il mod appena ricaricato, 22/11/2026) non dice
+  // "nessuna sessione": arturo.orchestra non c'è ancora, e volta.js lo scrive solo dopo aver letto l'elenco.
   vuota(t) {
     const letto = shared("arturo.orchestra") != null;
     return v_flex().id("coda-vuota").w_full().pt(SPAZIO.xxl * 2).items_center().gap(SPAZIO.l)
       .when(letto, (el) => el.child(svg(ICONA("circle-check")).size(40).text_color(t.done ?? t.accent)))
       .child(div().text_size(TESTO.testata).text_color(t.foreground).child(letto ? "Nessuna sessione aperta" : "Leggo le sessioni…"))
       .child(div().text_size(TESTO.etichetta).text_color(t.muted)
-        .child(letto ? `Qui compaiono tutte le sessioni, divise per stato, e ciò che aspetta te. ${tasti().coda} la riapre.`
-          : "Le sessioni di tutte le macchine arrivano fra qualche secondo."));
+        .child(letto ? "Qui compaiono le sessioni di tutte le macchine, e in cima quelle che aspettano te."
+          : "Le sessioni di tutte le macchine arrivano fra qualche secondo."))
+      .when(letto, (el) => el.child(this.forte(t, "coda-vuota-compito", "Nuovo compito", tasti().compito, () => run("arturo.compito"))));
   }
 
-  // L'intestazione di un gruppo: apre e chiude, col conto. Come filone() della checklist.
+  // L'intestazione di un gruppo: apre e chiude, col conto e cosa c'è dentro (DENTRO_GRUPPO di sessioni.js).
   intestazione(t, g) {
     const chiuso = this.chiusi.has(g.chiave);
     return h_flex().id(`coda-g-${g.chiave}`).px(SPAZIO.m).pt(SPAZIO.l).pb(SPAZIO.xs).gap(SPAZIO.s + 2).items_center().cursor_pointer()
@@ -330,7 +350,8 @@ export class Coda {
       .on_click((_e, cx) => this.giraGruppo(g.chiave, cx))
       .child(svg(ICONA(chiuso ? "chevron-right" : "chevron-down")).size(12).text_color(t.dim))
       .child(div().text_size(TESTO.etichetta).font_semibold().text_color(g.chiave === "aspettano" || g.chiave === "errori" ? t.blocked : t.muted).child(g.nome))
-      .child(div().text_size(TESTO.nota).text_color(t.dim).child(String(g.carte.length)));
+      .child(div().text_size(TESTO.nota).text_color(t.dim).child(String(g.carte.length)))
+      .when(Boolean(DENTRO_GRUPPO[g.chiave]), (el) => el.child(div().text_size(TESTO.nota).text_color(t.dim).child(`· ${DENTRO_GRUPPO[g.chiave]}`)));
   }
 
   // Cosa dice una riga: il titolo, la riga sotto e dove viene. Su un task UF il titolo è il task (domanda):
@@ -352,14 +373,13 @@ export class Coda {
       dove: [c.progetto ? nomeProgetto(c.progetto) : "Senza progetto", nomeMacchina(c.host), quando].filter(Boolean).join(" · ") };
   }
 
-  // Una riga: pallino, titolo, dove viene, la riga sotto e le opzioni in pulsanti piccoli. La riga scelta
-  // ha il fondo selected e si apre col dettaglio (dettaglio()).
+  // Una carta: pallino, titolo, dove viene e la riga sotto (su un permesso il comando, in carattere fisso). La
+  // riga scelta ha il fondo selected, si apre col dettaglio e porta i pulsanti (azioni()): uno forte, che dice
+  // l'azione, poi gli altri. Le righe non scelte non hanno pulsanti: si sceglie col clic o con le frecce.
   riga(t, c, scelta) {
     const umano = UMANI.includes(c.tipo);
     const { titolo, sotto, dove } = this.testi(c);
-    const oo = (c.opzioni ?? []).slice(0, CODA_OPZIONI);
-    const ri = raccomandata(c);
-    const r = String(c.raccomandazione ?? "").trim();
+    const cmd = c.tipo === "permesso" ? comandoPermesso(c) : null;
     return v_flex().id(`coda-r-${c.chiave}`).w_full().px(SPAZIO.m).py(SPAZIO.s + 2).gap(SPAZIO.xs + 2).rounded(RAGGIO.riga)
       .when(scelta, (el) => el.bg(t.selected))
       .when(!scelta, (el) => el.hover((s) => s.bg(t.hover)))
@@ -372,25 +392,18 @@ export class Coda {
           .child(div().flex_1().min_w(0).when(!scelta, (el) => el.truncate()).when(scelta, (el) => el.whitespace_normal())
             .text_size(TESTO.corpo).text_color(t.foreground).child(titolo))
           .when(umano, (el) => el.child(div().flex_none().px(SPAZIO.s + 2).rounded(RAGGIO.controllo).border_1().border_color(t.blocked)
-            .text_size(TESTO.nota).text_color(t.blocked).child(`Solo tu: ${c.tipo}`))))
+            .text_size(TESTO.nota).text_color(t.blocked).child(c.tipo === "permesso" ? "Permesso" : `Solo tu: ${c.tipo}`))))
         .child(div().pl(RIENTRO).truncate().text_size(TESTO.nota).text_color(t.muted).child(dove))
-        .when(Boolean(sotto) && !scelta, (el) => el.child(div().pl(RIENTRO).truncate().text_size(TESTO.etichetta).text_color(t.muted).child(sotto))))
-      .when(scelta, (el) => el.child(this.dettaglio(t, c, sotto)))
-      // le opzioni: il numero è il tasto sulla riga scelta; la raccomandata ha il bordo accent
-      .when(oo.length > 0, (el) => el.child(h_flex().pl(RIENTRO).gap(SPAZIO.s + 2).items_center().flex_wrap()
-        .children(oo.map((o, i) => this.opzione(t, c, o, i, i === ri, scelta)))))
-      .when(Boolean(r) && ri < 0, (el) => el.child(h_flex().id(`coda-rac-${c.chiave}`).pl(RIENTRO).gap(SPAZIO.m).items_center().cursor_pointer()
-        .on_hover((h, cx) => this.passa(r, h, cx))
-        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click(() => this.rispondi(c, r))
-        .child(div().flex_none().text_size(TESTO.nota).text_color(t.accent).child(scelta ? "Invio" : "Raccomandata"))
-        .child(div().flex_1().min_w(0).when(!scelta, (e) => e.truncate()).text_size(TESTO.etichetta).text_color(t.foreground)
-          .child(`${c.capoRac ? "Raccomandata dal capo" : "Raccomandata"}: ${testoPiano(r)}`))))
-      .when(scelta, (el) => el.child(this.gesti(t, c)));
+        .when(Boolean(cmd) && !scelta, (el) => el.child(div().pl(RIENTRO).truncate().font_family("Atkinson Hyperlegible Mono")
+          .text_size(TESTO.nota).text_color(t.foreground).child(cmd.testo)))
+        .when(!cmd && Boolean(sotto) && !scelta, (el) => el.child(div().pl(RIENTRO).truncate().text_size(TESTO.etichetta).text_color(t.muted).child(sotto))))
+      .when(scelta, (el) => el.child(this.dettaglio(t, c, sotto, cmd)))
+      .when(scelta, (el) => el.child(this.azioni(t, c)));
   }
 
-  // Una sessione dell'Orchestratore: pallino del colore della fase, titolo, frase di stato a destra, sotto
-  // progetto · macchina · da quanto · ultima azione. Il clic sceglie la riga, il doppio clic (o Invio, T) la apre.
+  // Una sessione: pallino del colore della fase, titolo, frase di stato a destra, sotto progetto · macchina ·
+  // da quanto · ultima azione. Il clic sceglie la riga, il doppio clic (o Invio, T) la apre. Scelta, porta Apri
+  // (forte), Scrivi e Menu.
   rigaSessione(t, r, scelta) {
     const f = r.frase ?? { testo: "", colore: "muted" };
     return v_flex().id(`coda-r-${r.chiave}`).w_full().px(SPAZIO.m).py(SPAZIO.s + 2).gap(SPAZIO.xs).rounded(RAGGIO.riga).cursor_pointer()
@@ -403,12 +416,12 @@ export class Coda {
         .child(div().flex_1().min_w(0).truncate().text_size(TESTO.corpo).text_color(r.vecchia ? t.muted : t.foreground).child(r.titolo ?? ""))
         .child(div().flex_none().text_size(TESTO.nota).text_color(colore(t, f.colore)).child(f.testo ?? "")))
       .child(div().pl(RIENTRO).truncate().text_size(TESTO.nota).text_color(t.muted).child(dettaglioRiga(r, nomeMacchina)))
-      .when(scelta && Boolean(this.scrivo), (el) => el.child(this.campo(t, `Scrivi a ${r.titolo ?? "la sessione"} · Invio la manda · Esc annulla`)))
-      .when(scelta, (el) => el.child(h_flex().pl(RIENTRO).gap(SPAZIO.m).pt(SPAZIO.xs).flex_wrap()
-        .child(this.gesto(t, "coda-apri", "terminal", "Apri la sessione · Invio", () => this.apri(r)))
+      .when(scelta && Boolean(this.scrivo), (el) => el.child(this.campo(t, `Scrivi a ${r.titolo ?? "la sessione"}: Invio la manda, Esc annulla`)))
+      .when(scelta, (el) => el.child(h_flex().pl(RIENTRO).gap(SPAZIO.m).pt(SPAZIO.s).flex_wrap().items_center()
+        .child(this.forte(t, "coda-apri", "Apri la sessione", "Invio", () => this.apri(r)))
         // step 4 del piano (22/11/2026): scrivere alla sessione e il suo menu, senza aprirla
-        .when(!r.vecchia, (el) => el.child(this.gesto(t, "coda-scrivi", "square-pen", "Scrivi · N", (_e, cx) => { this.apriCampo(NOTE); cx.notify(); })))
-        .when(!r.vecchia, (el) => el.child(this.gesto(t, "coda-menu", "layers", "Menu · M", () => this.menu(r))))));
+        .when(!r.vecchia, (el) => el.child(this.secondario(t, "coda-scrivi", "square-pen", "Scrivi", "N", (_e, cx) => { this.apriCampo(NOTE); cx.notify(); })))
+        .when(!r.vecchia, (el) => el.child(this.secondario(t, "coda-menu", "layers", "Menu", "M", () => this.menu(r))))));
   }
 
   // Il campo di testo della riga scelta: la nota di una carta, il commento di un gesto, il testo per una sessione.
@@ -432,78 +445,117 @@ export class Coda {
       .child(h_flex().w_full().gap(SPAZIO.m + 2).items_center()
         .child(svg(ICONA("circle-check")).size(12).flex_none().text_color(t.done ?? t.accent))
         .child(div().flex_1().min_w(0).when(!scelta, (el) => el.truncate()).when(scelta, (el) => el.whitespace_normal())
-          .text_size(TESTO.etichetta).text_color(t.foreground).child(r.titolo ?? "")))
+          .font_family("Atkinson Hyperlegible Mono").text_size(TESTO.nota).text_color(t.foreground).child(r.titolo ?? "")))
       .child(div().pl(RIENTRO).truncate().text_size(TESTO.nota).text_color(t.muted)
         .child([r.di, r.progetto ? nomeProgetto(r.progetto) : "", nomeMacchina(r.host), quando].filter(Boolean).join(" · ")))
       .when(scelta && Boolean(r.motivo), (el) => el.child(div().pl(RIENTRO).w_full().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
-        .child(`Perché: ${r.motivo}`)))
-      .when(scelta, (el) => el.child(h_flex().pl(RIENTRO).gap(SPAZIO.m).pt(SPAZIO.xs)
-        .child(this.gesto(t, "coda-apri", "terminal", "Apri la sessione · Invio", () => this.apri(r)))));
+        .child(`Perché: ${motivoPermesso(r.motivo)}`)))
+      .when(scelta, (el) => el.child(h_flex().pl(RIENTRO).gap(SPAZIO.m).pt(SPAZIO.s)
+        .child(this.forte(t, "coda-apri", "Apri la sessione", "Invio", () => this.apri(r)))));
   }
 
-  // La riga scelta, aperta: la domanda intera, il riassunto, le doppie, le prove, il campo della nota.
-  dettaglio(t, c, sotto) {
+  // La riga scelta, aperta. Un permesso: cosa vuole fare (il comando intero, in carattere fisso) e perché Arturo
+  // lo lascia a te. Le altre carte: la domanda intera, il riassunto, le doppie, le prove. Poi il campo della nota.
+  dettaglio(t, c, sotto, cmd) {
     const uf = c.origine === "uf";
     const domanda = testoPiano(c.domanda);
+    const motivo = motivoPermesso(c.motivo);
     return v_flex().pl(RIENTRO).gap(SPAZIO.m).pt(SPAZIO.xs)
-      .when(!uf && Boolean(domanda) && domanda !== sotto, (el) => el.child(div().w_full().whitespace_normal().text_size(TESTO.riga).text_color(t.foreground).child(domanda)))
-      .when(Boolean(c.motivo), (el) => el.child(div().w_full().whitespace_normal().text_size(TESTO.etichetta).text_color(t.blocked)
-        .child(`Arturo lo lascia a te: ${testoPiano(c.motivo)}`)))
-      .when(Boolean(c.riassunto || c.esito), (el) => el.child(div().w_full().whitespace_normal().text_size(TESTO.corpo).text_color(t.muted).child(testoPiano(c.riassunto || c.esito))))
+      .when(Boolean(cmd), (el) => el.child(v_flex().gap(SPAZIO.xs)
+        .child(div().text_size(TESTO.nota).text_color(t.muted).child(cmd.cosa))
+        .child(div().id("coda-comando").w_full().px(SPAZIO.m + 2).py(SPAZIO.m).rounded(RAGGIO.controllo).bg(t.background).border_1().border_color(t.border)
+          .whitespace_normal().font_family("Atkinson Hyperlegible Mono").text_size(TESTO.etichetta).text_color(t.foreground).child(cmd.testo))))
+      .when(!cmd && !uf && Boolean(domanda) && domanda !== sotto, (el) => el.child(div().w_full().whitespace_normal().text_size(TESTO.riga).text_color(t.foreground).child(domanda)))
+      .when(Boolean(motivo), (el) => el.child(div().w_full().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
+        .child(`Arturo non lo approva da solo: ${motivo}.`)))
+      .when(Boolean(c.chiedePermesso), (el) => el.child(div().w_full().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
+        .child("Questo permesso non è passato da Arturo: apri la sessione per vederlo e rispondere.")))
+      .when(!cmd && Boolean(c.riassunto || c.esito), (el) => el.child(div().w_full().whitespace_normal().text_size(TESTO.corpo).text_color(t.muted).child(testoPiano(c.riassunto || c.esito))))
       .when((c.doppie ?? []).length > 0, (el) => el.child(div().w_full().whitespace_normal().text_size(TESTO.etichetta).text_color(t.dim)
         .child(`Chiede la stessa cosa anche: ${c.doppie.join(" · ")}`)))
-      .when(!(c.opzioni ?? []).length && !String(c.raccomandazione ?? "").trim(), (el) => el.child(div().text_size(TESTO.etichetta).text_color(t.muted)
-        .child("Nessuna opzione: N per scrivere la risposta, T per aprire la sessione.")))
       .when((c.prove ?? []).length > 0, (el) => el.child(this.prove(t, c)))
       .when(Boolean(this.scrivo), (el) => el.child(v_flex().gap(SPAZIO.xs)
         .child(div().text_size(TESTO.etichetta).text_color(t.muted)
-          .child(this.scrivo?.gesto === NOTE ? "Nota · Invio la manda · Esc annulla"
-            : `Commento per: ${etichettaOpzione(this.scrivo?.gesto ?? "", -1)} · Invio esegue · Esc annulla`))
+          .child(this.scrivo?.gesto === NOTE ? "Nota: Invio la manda, Esc annulla"
+            : `Commento per ${etichettaOpzione(this.scrivo?.gesto ?? "", -1)}: Invio esegue, Esc annulla`))
         .child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.m).items_center()
           .rounded(RAGGIO.riga).border_1().border_color(t.accent).bg(t.raised)
           .child(svg(ICONA("square-pen")).size(ICONA_MISURA.grande).text_color(t.muted))
           .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground)))));
   }
 
-  // I gesti della riga scelta: Già fatto, Scarta, Note, la checklist della ripartenza, Apri.
-  gesti(t, c) {
-    const uf = c.origine === "uf";
-    return h_flex().pl(RIENTRO).gap(SPAZIO.m).pt(SPAZIO.xs).flex_wrap()
-      .child(this.gesto(t, "coda-fatto", "circle-check", "Già fatto · F", () => this.esegui(c, GIA_FATTO), GIA_FATTO))
-      .child(this.gesto(t, "coda-scarta", "x", "Scarta · X", () => this.esegui(c, SCARTA), SCARTA))
-      .child(this.gesto(t, "coda-note", "square-pen", "Note · N", () => this.apriCampo(NOTE), NOTE))
+  // I pulsanti della riga scelta (azioniCarta di sessioni.js): il forte, gli altri, la checklist della
+  // ripartenza se c'è, e in fondo Nota, Già fatto e Scarta, quieti. C sul pulsante sotto il cursore apre il
+  // commento di quel gesto.
+  azioni(t, c) {
+    const a = azioniCarta(c);
+    const oo = (c.opzioni ?? []).slice(0, CODA_OPZIONI);
+    const fai = (v) => {
+      if (v.gesto === "opzione") return () => this.rispondi(c, String(oo[v.i]));
+      if (v.gesto === "rac") return () => this.rispondi(c, String(c.raccomandazione ?? "").trim());
+      if (v.gesto === "apri") return () => this.apri(c);
+      if (v.gesto === NOTE) return (_e, cx) => { this.apriCampo(NOTE); cx.notify(); };
+      return () => this.esegui(c, v.gesto);
+    };
+    // il nome per C: il testo dell'opzione, o il gesto
+    const nome = (v) => (v.gesto === "opzione" ? String(oo[v.i]) : v.gesto === "rac" ? String(c.raccomandazione ?? "").trim() : v.gesto === "apri" ? null : v.gesto);
+    const id = (v) => `coda-a-${v.gesto === "opzione" ? `o${v.i + 1}` : String(v.gesto).toLowerCase().replace(/[^a-z]+/g, "")}`;
+    const ripartenza = c.checklist > 0 && shared("arturo.checklist.mandate")?.[c.sessionId] !== c.ripQuando;
+    return h_flex().pl(RIENTRO).gap(SPAZIO.m).pt(SPAZIO.s).flex_wrap().items_center()
+      .child(this.forte(t, id(a.forte), a.forte.testo, a.forte.tasto, fai(a.forte), nome(a.forte)))
+      // la raccomandazione l'ha data il capo (#5723), non la sessione
+      .when(Boolean(c.capoRac) && a.forte.tasto === "Invio", (el) => el.child(div().flex_none().text_size(TESTO.nota).text_color(t.dim).child("la raccomanda il capo")))
+      .children(a.altre.map((v) => this.secondario(t, id(v), v.gesto === "apri" ? "terminal" : null, v.testo, v.tasto, fai(v), nome(v))))
       // la ripartenza di /inizio ancora da mandare: la checklist con le note (checklist.js)
-      .when(c.checklist > 0 && shared("arturo.checklist.mandate")?.[c.sessionId] !== c.ripQuando, (el) => el.child(this.gesto(t, "coda-checklist", "circle-check",
-        `Su cosa lavorare · ${c.checklist}`, () => run(comandoChecklist(c.chiave)))))
-      .child(this.gesto(t, "coda-apri", "terminal", uf ? "Apri · T" : "Apri la sessione · T", () => this.apri(c)));
+      .when(ripartenza, (el) => el.child(this.secondario(t, "coda-checklist", "circle-check", `Su cosa lavorare · ${c.checklist}`, null, () => run(comandoChecklist(c.chiave)))))
+      .when(a.quiete.length > 0, (el) => el.child(div().flex_1()))
+      .children(a.quiete.map((v) => this.quieto(t, id(v), v.testo, v.tasto, fai(v), null, v.gesto)));
   }
 
-  // Un'opzione: pulsante piccolo col numero, che sulla riga scelta è il tasto. La raccomandata ha il bordo
-  // accent; sulla riga scelta dice anche "Invio".
-  opzione(t, c, o, i, consigliata, scelta) {
-    return h_flex().id(`coda-o-${c.chiave}-${i + 1}`).flex_none().h(CHIP).px(SPAZIO.m).gap(SPAZIO.s + 2).items_center()
-      .rounded(RAGGIO.controllo).cursor_pointer().border_1().border_color(consigliata ? t.accent : t.border)
-      .bg(t.background).hover((s) => s.border_color(t.accent))
-      .on_hover((h, cx) => this.passa(o, h, cx))
+  // Il tasto dentro un pulsante, più piccolo e più tenue del testo.
+  etichettaTasto(t, k, colore) {
+    return div().flex_none().text_size(TESTO.nota).text_color(colore).child(k);
+  }
+
+  // Il pulsante forte della riga scelta (DESIGN.md, Primary): fondo accent, testo accent_foreground in
+  // semibold, il tasto dentro. Uno solo per riga. `nome` dice a C quale commento aprire.
+  forte(t, id, testo, k, azione, nome = null) {
+    return h_flex().id(id).flex_none().max_w(420).h(PULSANTE.piccolo).px(SPAZIO.m + 2).gap(SPAZIO.m).items_center().rounded(RAGGIO.controllo)
+      .cursor_pointer().bg(t.accent).text_color(t.accent_foreground).hover((s) => s.opacity(0.9))
+      .when(Boolean(nome), (el) => el.on_hover((h, cx) => this.passa(nome, h, cx)))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click(() => this.rispondi(c, String(o)))
-      .when(scelta, (el) => el.child(div().text_size(TESTO.nota).text_color(t.dim).child(String(i + 1))))
-      .child(div().text_size(TESTO.etichetta).text_color(t.foreground).child(etichettaOpzione(o, i)))
-      .when(consigliata, (el) => el.child(div().text_size(TESTO.nota).text_color(t.accent)
-        .child(scelta ? (c.capoRac ? "Raccomandata dal capo · Invio" : "Raccomandata · Invio") : "raccomandata")))
-      .when(scelta && this.sopra === String(o), (el) => el.child(div().text_size(TESTO.nota).text_color(t.dim).child("C commento")));
+      .on_click(azione)
+      .accessibility_label(k ? `${testo}, tasto ${k}` : testo)
+      .child(div().min_w(0).truncate().text_size(TESTO.etichetta).font_semibold().child(testo))
+      .when(Boolean(k), (el) => el.child(div().flex_none().text_size(TESTO.nota).opacity(0.7).child(k)));
   }
 
-  // Un gesto della riga scelta. Con `nome` (Già fatto, Scarta, Note) il cursore sopra più C apre il commento.
-  gesto(t, id, icona, testo, azione, nome = null) {
-    return h_flex().id(id).h(PULSANTE.piccolo).px(SPAZIO.m + 2).gap(7).items_center().rounded(RAGGIO.controllo)
+  // Un pulsante secondario (DESIGN.md, Secondary): bordo border, testo foreground, il tasto in dim.
+  secondario(t, id, icona, testo, k, azione, nome = null) {
+    return h_flex().id(id).flex_none().max_w(320).h(PULSANTE.piccolo).px(SPAZIO.m + 2).gap(SPAZIO.s + 2).items_center().rounded(RAGGIO.controllo)
       .cursor_pointer().border_1().border_color(t.border).text_color(t.foreground).hover((s) => s.bg(t.hover))
       .when(Boolean(nome), (el) => el.on_hover((h, cx) => this.passa(nome, h, cx)))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click(azione)
-      .child(svg(ICONA(icona)).size(ICONA_MISURA.piccola))
+      .accessibility_label(k ? `${testo}, tasto ${k}` : testo)
+      .when(Boolean(icona), (el) => el.child(svg(ICONA(icona)).size(ICONA_MISURA.piccola).flex_none()))
+      .child(div().min_w(0).truncate().text_size(TESTO.etichetta).child(testo))
+      .when(Boolean(k), (el) => el.child(this.etichettaTasto(t, k, t.dim)));
+  }
+
+  // Un pulsante quieto: senza bordo, testo muted, fondo hover al passaggio. Per i gesti che servono di rado
+  // (Nota, Già fatto, Scarta) e per cambiare chi decide i permessi.
+  quieto(t, id, testo, k, azione, suggerimento = null, nome = null) {
+    return h_flex().id(id).flex_none().h(PULSANTE.piccolo).px(SPAZIO.m).gap(SPAZIO.s + 2).items_center().rounded(RAGGIO.controllo)
+      .cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .when(Boolean(nome), (el) => el.on_hover((h, cx) => this.passa(nome, h, cx)))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(azione)
+      .when(Boolean(suggerimento), (el) => el.tooltip(suggerimento))
+      .accessibility_label(k ? `${testo}, tasto ${k}` : testo)
       .child(div().text_size(TESTO.etichetta).child(testo))
-      .when(Boolean(nome) && this.sopra === nome && nome !== NOTE, (el) => el.child(div().text_size(TESTO.nota).text_color(t.dim).child("C commento")));
+      .when(Boolean(k), (el) => el.child(this.etichettaTasto(t, k, t.dim)))
+      .when(Boolean(nome) && this.sopra === nome && nome !== NOTE, (el) => el.child(div().text_size(TESTO.nota).text_color(t.dim).child("C commenta")));
   }
 
   // Le prove: lo screenshot in linea appena la copia è arrivata, il video come riga che lo apre.

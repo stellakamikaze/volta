@@ -1480,7 +1480,7 @@ export class Volta {
   gestoDaCoda(k, gesto, commento, cx) {
     const c = (shared("arturo.coda") ?? []).find((x) => x?.chiave === k);
     const p = gestoCoda(c, gesto, commento);
-    if (!p) return notify({ title: c ? "Scrivi la nota prima di Invio" : "Questa carta non c'è più", body: c ? c.domanda : "La Coda si rilegge fra poco.", level: "warning" });
+    if (!p) return notify({ title: c ? "Scrivi la nota prima di Invio" : "Questa carta non c'è più", body: c ? c.domanda : "Il Direttore si rilegge fra poco.", level: "warning" });
     if (p.azione !== "scarta") return this.rispondiCoda(k, p.testo, cx, p);
     const quando = Number(c.quando) || Date.now();
     this.scartate = { ...(this.scartate ?? {}), [k]: quando };
@@ -1510,7 +1510,7 @@ export class Volta {
   rispondiUf(k, testo, cx, p = null) {
     const c = (shared("arturo.coda") ?? []).find((x) => x?.chiave === k);
     const g = gestoUf(c, testo, { nota: p?.nota });
-    if (!g) return notify({ title: "Questa carta non c'è più", body: "La Coda si rilegge fra poco.", level: "warning" });
+    if (!g) return notify({ title: "Questa carta non c'è più", body: "Il Direttore si rilegge fra poco.", level: "warning" });
     const torna = (titoloAvviso, body) => {
       this.risposte = { ...(this.risposte ?? {}) };
       delete this.risposte[k];

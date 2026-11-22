@@ -3,7 +3,6 @@
     "cmd-o": "arturo.apri",
     "cmd-k": "arturo.apri",
     "cmd-t": "arturo.casa",
-    "cmd-shift-j": "arturo.coda",
     "cmd-shift-s": "arturo.checklist",
     "cmd-shift-n": "arturo.nota",
     "cmd-shift-e": "arturo.note",
@@ -16,6 +15,7 @@
     "ctrl-cmd-right": "space.next",
     "ctrl-cmd-left": "space.prev",
     "cmd-n": "arturo.compito",
-    "cmd-shift-m": "arturo.muto"
+    "cmd-shift-m": "arturo.muto",
+    "cmd-j": "arturo.coda"
   }
 }

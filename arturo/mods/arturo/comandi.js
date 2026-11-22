@@ -88,7 +88,7 @@ export function instrada(c) {
   // "casa": le tessere dei progetti al posto del terminale (⌘T dal 12/11/2026, #5371); "casa-chiudi" torna
   // al terminale (prove senza clic, herdr-app do).
   if (c === "casa" || c === "casa-chiudi") return { verbo: c, arg: null, lungo: false };
-  // "coda": la Coda delle decisioni al posto del terminale (⌘⇧J, #5720); "coda-rispondi-<chiave>-<esadecimale>":
+  // "coda": la Coda delle decisioni al posto del terminale (⌘J, #5720); "coda-rispondi-<chiave>-<esadecimale>":
   // la risposta scelta su una carta (comandoRisposta di sessioni.js), per macchina:id.
   if (c === "coda") return { verbo: "coda", arg: null, lungo: false };
   // "giudice": il tasto G dell'Orchestratore, spegne o accende il giudice dei permessi su tutte le macchine.

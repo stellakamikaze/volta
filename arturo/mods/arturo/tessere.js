@@ -9,7 +9,7 @@ export const NUOVA = { tipo: "nuova", chiave: "", titolo: "Nuova richiesta" };
 export const STACK = "lavoro";
 export const TERMINALE = "main";
 export const CASA = "casa";
-// Il terzo figlio: la Coda delle decisioni (coda.js, ⌘⇧J, #5720).
+// Il terzo figlio: la Coda delle decisioni (coda.js, ⌘J, #5720).
 export const CODA = "coda";
 
 // Il nodo `id` nell'albero del layout vivo (layout() di Herdr), o null.
@@ -27,7 +27,7 @@ export const haTessere = (lay) => (nodo(lay, STACK)?.children ?? []).some((c) =>
 // stesso a mostrare le tessere, come prima. layout.select su uno stack che non c'è apre un avviso d'errore.
 export const senzaTessere = (lay) => Boolean(lay) && !haTessere(lay);
 
-// Il layout ha la Coda: un layout installato prima del 15/11/2026 non ce l'ha, e ⌘⇧J lo dice invece di
+// Il layout ha la Coda: un layout installato prima del 15/11/2026 non ce l'ha, e ⌘J lo dice invece di
 // chiedere a Herdr uno stack senza quel figlio (avviso d'errore, come #5456).
 export const haCoda = (lay) => (nodo(lay, STACK)?.children ?? []).some((c) => c?.id === CODA);
 export const senzaCoda = (lay) => Boolean(lay) && !haCoda(lay);
@@ -35,6 +35,20 @@ export const senzaCoda = (lay) => Boolean(lay) && !haCoda(lay);
 // Le tessere sono mostrate al posto del terminale: lo stack "lavoro" ha "casa" come figlio attivo. Senza
 // `active` lo stack mostra il primo figlio, il terminale.
 export const tessereMostrate = (lay) => haTessere(lay) && nodo(lay, STACK).active === CASA;
+
+// Il Direttore è mostrato: lo stack "lavoro" ha "coda" come figlio attivo.
+export const codaMostrata = (lay) => haCoda(lay) && nodo(lay, STACK).active === CODA;
+
+// Il pannello Da fare si nasconde mentre il Direttore è aperto e torna com'era all'uscita (step 5 del piano del
+// Direttore, 22/11/2026): col Direttore aperto diceva solo "Apri un progetto a sinistra". `era` e `ora`: il
+// Direttore mostrato al giro prima e adesso; `nascosto`: il pannello adesso; `mio`: l'ha nascosto il Direttore.
+// Torna { fai, mio }: fai è il comando di Herdr da lanciare ("layout.hide" o "layout.show") o null. Un pannello
+// già nascosto resta com'è all'uscita; uno riaperto a mano col Direttore aperto non si tocca.
+export function pannelloConCoda(era, ora, nascosto, mio) {
+  if (ora && !era) return nascosto ? { fai: null, mio: false } : { fai: "layout.hide", mio: true };
+  if (!ora && era) return { fai: mio && nascosto ? "layout.show" : null, mio: false };
+  return { fai: null, mio: Boolean(mio) };
+}
 
 // Larghezza minima di una tessera e spazio fra le tessere, in px logici: dalla larghezza dell'area
 // si ricava quante tessere stanno in una riga, per le frecce su e giù.
