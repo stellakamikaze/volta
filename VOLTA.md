@@ -368,6 +368,27 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (`fineSposta` di `dati.js`, dopo la preparazione della cartella), e un errore certo di `--controlla` (`certo`,
   l'id non valido) esce subito invece di tornare in coda. Banchi HZ122 e HZ168.
 
+## Funzioni nuove e potatura (23/11/2026, revisione, passo 9d)
+
+Volta ha già più funzioni di quante la persona ne usi (revisione del 22/11/2026, V7: 434 commit in 15 giorni,
+0 eventi Sposta in 10 giorni sul Mac mini). Due regole fermano la crescita.
+
+- **Regola d'ingresso.** Una funzione nuova di Volta nasce con due cose, scritte nello stesso commit:
+  1. un evento d'uso nel registro (`registra(...)` di `volta_registro.py`), così si vede se qualcuno la usa;
+  2. una data di revisione nella sua voce di questo file: "da rivedere il <data, un mese dopo>".
+  Senza tutte e due la funzione non entra. Se il lavoro è utile anche a chi non ha Volta (calcoli, ripresa,
+  carta di sessione), non si scrive nel mod: va in Arturo, con i suoi banchi, e Volta lo chiama e lo disegna.
+  Cerca doppioni è il modello: il calcolo sta in `arturo progetti doppioni`.
+- **Potatura mensile.** Il primo lunedì del mese: `python3 arturo/mods/arturo/volta_registro.py riassunto
+  --ore 720 --tutte` (30 giorni, tutte le macchine). Una funzione con zero eventi in 30 giorni si spegne di
+  serie nel commit della potatura, e la sua voce passa da questo file a una riga sola, "spenta il <data>".
+  Una funzione con la data di revisione scaduta e nessun evento si pota allo stesso modo. Nella scheda del
+  progetto restano solo i gotcha delle funzioni accese.
+- **Budget del mod.** Un pezzo di codice del mod che gira più di 50 ms in un render, o 500 ms in un evento,
+  lo ferma Herdr senza errore (QuickJS, `sandbox.rs`). In node il banco non lo vede. Il calcolo lungo non va
+  nel mod; se resta, cede il turno con `await cx.sleep(0)`. Il 22/11/2026 il dialogo dei doppioni restava
+  su "Cerco i doppioni…" per questo.
+
 ## Prova dal vero (tasti e clic veri in una finestra di prova)
 
 Dal 21/11/2026 (#6197, #6267, #6214) Volta si prova da sola con tasti e clic veri. macOS rifiuta l'input
