@@ -13159,6 +13159,33 @@ time.sleep(30)
 """
 
 
+def pid_vivo(p: int) -> bool:
+    """Il processo `p` c'è ancora? Su Windows os.kill(p, 0) termina il processo invece di guardarlo (#6509,
+    23/11/2026): lì si guarda con OpenProcess e GetExitCodeProcess, come vivo() di volta_sonda."""
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes as w
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.OpenProcess.restype = w.HANDLE
+        k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+        k.GetExitCodeProcess.argtypes = [w.HANDLE, ctypes.POINTER(w.DWORD)]
+        h = k.OpenProcess(0x1000, False, p)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return ctypes.get_last_error() == 5  # accesso negato: c'è, di un altro utente
+        try:
+            c = w.DWORD()
+            return not k.GetExitCodeProcess(h, ctypes.byref(c)) or c.value == 259  # STILL_ACTIVE
+        finally:
+            k.CloseHandle(h)
+    try:
+        os.kill(p, 0)
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
 def hz161(repo: Path, casa: Path) -> str | None:
     import importlib.util  # noqa: PLC0415
     mod = repo / "shared/volta/mods/arturo"
@@ -13221,12 +13248,7 @@ def hz161(repo: Path, casa: Path) -> str | None:
             return f"con --entro 3 il cambio su una macchina appesa dura {durata:.1f} s: {(r.stdout or r.stderr).strip()[-160:]}"
         pid = [json.loads(x)["pid"] for x in log.read_text(encoding="utf-8").splitlines() if '"exec"' in x]
         for p in pid:
-            try:
-                os.kill(p, 0)
-                return f"hc appeso resta vivo dopo la scadenza del comando (pid {p})"
-            except ProcessLookupError:
-                pass
-            except PermissionError:
+            if pid_vivo(p):
                 return f"hc appeso resta vivo dopo la scadenza del comando (pid {p})"
         if not pid:
             return "con --entro 3 il cambio non ha chiamato hc exec"

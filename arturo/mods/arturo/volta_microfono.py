@@ -106,8 +106,25 @@ def scrivi(f: Path, dati: dict) -> None:
 
 
 def vivo(pid) -> bool:
+    """Il processo `pid` c'è ancora? Su Windows os.kill(pid, 0) termina il processo invece di guardarlo
+    (#6509, 23/11/2026): lì il pid si guarda con OpenProcess e GetExitCodeProcess, come vivo() di volta_sonda."""
     if not isinstance(pid, int) or pid <= 0:
         return False
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes as w
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.OpenProcess.restype = w.HANDLE
+        k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+        k.GetExitCodeProcess.argtypes = [w.HANDLE, ctypes.POINTER(w.DWORD)]
+        h = k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return ctypes.get_last_error() == 5  # accesso negato: c'è, di un altro utente
+        try:
+            c = w.DWORD()
+            return not k.GetExitCodeProcess(h, ctypes.byref(c)) or c.value == 259  # STILL_ACTIVE
+        finally:
+            k.CloseHandle(h)
     try:
         os.kill(pid, 0)
         return True
