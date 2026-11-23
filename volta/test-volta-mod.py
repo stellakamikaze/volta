@@ -1462,7 +1462,7 @@ HERDR_CACHE = """export const appHome = () => process.env.VM_APP;
 export const home = () => process.env.VM_CASA;
 const niente = () => null;
 export const exec = niente, readTextFile = niente, writeTextFile = niente, hc = niente, spaces = niente, agents = niente, run = niente,
-  notify = niente, shared = niente, setShared = niente, terminals = niente, panes = niente;
+  notify = niente, shared = niente, setShared = niente, terminals = niente, panes = niente, focused = niente;
 """
 PROVA_CACHE = """const d = await import(process.argv[1]);
 console.log(JSON.stringify([d.cacheVolta(), d.cacheVolta("volta-note")]));

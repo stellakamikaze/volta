@@ -328,6 +328,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   stato più avanti, niente orologi), ogni scrittura solo se il file è ancora quello letto. Prende `hc()`,
   `macchine()` e le altre funzioni da `volta_sonda.py`. L'esito sta in `~/.cache/volta-note/stato.json`,
   fuori da `~/.cache/volta` che la finestra guarda. Le note non si cancellano: una cartella tolta torna.
+- La scheda davanti la sceglie la persona (23/11/2026, HZ218): `apriSessione` di `dati.js` porta davanti una scheda
+  solo se la scheda in primo piano è ancora quella del gesto (`opz.fuoco`, o quella letta all'inizio). Il giro di
+  `allineaSpazi` passa `dietro`; la nascita e lo Sposta passano il fuoco del gesto, e una voce di `volo.json`
+  senza fuoco apre dietro. Dietro vuol dire `focus: false` di `tab.new` e `space.new`, senza `space.select`.
+- L'ordine dei progetti nella colonna è per titolo (23/11/2026, HZ219): `progetti()` di `dati.js` non guarda più
+  lo stato degli spazi, i todo né la data dell'handoff, che lo rimescolavano a ogni giro. Le sezioni restano.
 - La macchina davanti (17/11/2026, #5881): una sessione in background, o agganciata da un'altra macchina, non
   sa dove sta la persona. Al più ogni minuto, dopo il giro delle note, `volta.js` lancia
   `arturo/mods/arturo/volta_davanti.py giro`: ogni macchina di `hc machine ls` dice da quanto nessuno tocca

@@ -1,7 +1,7 @@
 // I dati di Arturo per Herdr: configurazione, todo, progetti e le azioni che aprono Claude.
 // Tutte le parti del mod leggono da qui, così dicono le stesse cose con le stesse parole.
 
-import { exec, readTextFile, writeTextFile, appHome, home, hc, spaces, agents, run, notify, shared, setShared, terminals, panes } from "herdr";
+import { exec, readTextFile, writeTextFile, appHome, home, hc, spaces, agents, run, notify, shared, setShared, terminals, panes, focused } from "herdr";
 import { TOLTI_MS, macchinaDelProgetto, riparteAlClic, voloArturo, esitoSposta, SPOSTA_OGNI_MS, titolo, chiave as chiaveSessione, etichettaDice, suaScheda, doppio, unaPerConversazione, titoloFork, casellaVuota, percheNonEntra, daPortare, daIniziare, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, argvRemoto, attachLocale, schedaDelProgetto } from "./sessioni.js";
 import { tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, dialogoPermesso, permessoCombacia } from "./sessioni.js";
 import { promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, nomeChi, sa } from "./sessioni.js";
@@ -274,7 +274,6 @@ export function frase(stato, p) {
 // La chiave di un progetto: lo slug per /inizio e per lo spazio di Herdr, altrimenti il nome.
 export const chiave = (p) => slug(p.slug || p.nome);
 
-const URGENZA = { "a rischio": 0, "chiede te": 1, "fermo": 3, "va": 2 };
 
 // Tutti i progetti: la vista di Arturo (titolo, categoria, riga), i conti per chi agisce, la memoria
 // di Arturo (extra.memoria) e gli spazi aperti. Ogni voce: { chiave, titolo, categoria, riga, tu, decidi, io, fermo, stato, aperto }.
@@ -325,16 +324,16 @@ export function progetti(vista, extra = {}) {
     const k = progettoDi(s.name, noti).chiave;
     if (!per.has(k)) per.set(k, { chiave: k, nome: s.name, titolo: bello(s.name), categoria: "", tu: 0, decidi: 0, io: 0, fermo: 0 });
   }
-  const RANGO = { blocked: 5, done: 4, working: 3, idle: 2 };
   // Gli spazi si leggono una volta sola: spaces() attraversa il confine con Herdr, e chiamarlo due volte
   // per ognuna delle cento e più voci (cartelle della base comprese) sfora i 50 ms del render.
   const locali = new Map();
   for (const s of spaces()) if (!s.machine && !libero(s.name)) { const k = progettoDi(s.name, noti).chiave; if (!locali.has(k)) locali.set(k, s); }
   return [...per.values()]
     .map((v) => { const s = locali.get(v.chiave); return { ...v, stato: statoSpazio(s), aperto: Boolean(s) }; })
-    .sort((a, b) => (RANGO[b.stato] ?? 0) - (RANGO[a.stato] ?? 0) || Number(b.aperto) - Number(a.aperto)
-      || (URGENZA[a.parola] ?? 2) - (URGENZA[b.parola] ?? 2) || b.tu + b.decidi - (a.tu + a.decidi)
-      || (b.data ?? "").localeCompare(a.data ?? "") || a.titolo.localeCompare(b.titolo));
+    // L'ordine non cambia da solo (23/11/2026, richiesta: "l'ordine dei progetti non deve cambiare"): per
+    // titolo. Prima lo stato dello spazio (lavora, aspetta, finito), i todo e l'ultimo handoff lo rimescolavano
+    // a ogni giro. Le sezioni restano: un progetto passa in Adesso quando apri il suo spazio.
+    .sort((a, b) => a.titolo.localeCompare(b.titolo, "it") || a.chiave.localeCompare(b.chiave));
 }
 
 // Dopo quanti giorni dall'ultimo handoff un progetto senza todo aperti scende fra le ferme.
@@ -1043,8 +1042,10 @@ export function servizioVisto(host, ora = Date.now()) {
 // claude attach in locale (argvRemoto): resta aperta anche a questa macchina spenta, e il telefono la vede.
 // Resta qui con ssh se quella macchina non è fra le macchine di Volta o non risponde, se è Windows, o se
 // non si sa ancora il nome di questa. Torna l'argv che la scheda lancia: lo rilanciano apriSessione e veglia.
-export function aggancia(s, argv) {
+export function aggancia(s, argv, davanti = true) {
   const nome = titolo(s).slice(0, 40);
+  // davanti false: la scheda nasce dietro e la vista resta dov'è (focus false di Herdr, 23/11/2026)
+  const dietro = davanti ? {} : { focus: false };
   // lo spazio prende la chiave del progetto, mai il nome alternativo: uno spazio "volta" sarebbe preso per
   // quello libero e rinominato "Senza progetto" (#5487)
   const nomeSpazio = s.progetto ? canonico(s.progetto) : SPAZIO_LIBERO;
@@ -1053,18 +1054,18 @@ export function aggancia(s, argv) {
     const sp = s.progetto ? spazio(nomeSpazio, s.host) : spaces().find((x) => x.machine === s.host && libero(x.name));
     // la cartella di un'altra macchina non si guarda da qui: la scheda parte dalla casa di là
     if (sp) {
-      run("space.select", { id: sp.id });
-      run("tab.new", { name: nome, space: sp.id, argv: remoto });
-    } else run("space.new", { name: nomeSpazio, machine: s.host, tab: nome, argv: remoto });
+      if (davanti) run("space.select", { id: sp.id });
+      run("tab.new", { name: nome, space: sp.id, argv: remoto, ...dietro });
+    } else run("space.new", { name: nomeSpazio, machine: s.host, tab: nome, argv: remoto, ...dietro });
     return remoto;
   }
   const sp = s.progetto ? spazio(nomeSpazio) : spaces().find((x) => !x.machine && libero(x.name));
   // una cartella che non c'è più (un worktree tolto) non apre la scheda: la sonda dà la più vicina che c'è (#5669)
   const cartella = s.questa && s.cartella ? (s.cartellaViva || s.cartella) : home();
   if (sp) {
-    run("space.select", { id: sp.id });
-    run("tab.new", { name: nome, space: sp.id, folder: cartella, argv: argvScheda(argv) });
-  } else run("space.new", { name: nomeSpazio, folder: cartella, machine: "", tab: nome, argv: argvScheda(argv) });
+    if (davanti) run("space.select", { id: sp.id });
+    run("tab.new", { name: nome, space: sp.id, folder: cartella, argv: argvScheda(argv), ...dietro });
+  } else run("space.new", { name: nomeSpazio, folder: cartella, machine: "", tab: nome, argv: argvScheda(argv), ...dietro });
   return argv;
 }
 
@@ -1089,13 +1090,23 @@ const VISIBILE_OGNI = 250;
 // altrimenti { come: "davanti" | "rilanciata" | "nuova", veglia }: `veglia` è la promessa che guarda,
 // dopo qualche secondo, se Claude è rimasto nella scheda. Se è uscito subito riavvia la sessione, una
 // volta sola, e rilancia l'aggancio; se esce ancora torna { errore }.
-export async function apriSessione(s, argv, pronta = false) {
+// La scheda in primo piano adesso (il suo terminale), o null.
+export const davantiOra = () => focused()?.terminal ?? null;
+
+// Volta porta davanti una scheda solo per un tuo gesto, e solo se nel frattempo non hai cambiato scheda
+// (23/11/2026, richiesta: "Volta cambia terminale visualizzato senza che glielo chieda"): un aggancio che
+// aspetta il servizio, una nascita o uno Sposta la portavano davanti anche secondi o minuti dopo, e un
+// giro automatico (allineaSpazi) sempre. `opz.dietro`: un giro automatico, mai davanti. `opz.fuoco`: la
+// scheda che era davanti al momento del gesto, se il gesto è partito prima di apriSessione.
+export async function apriSessione(s, argv, pronta = false, opz = {}) {
+  const fuoco = opz.fuoco !== undefined ? opz.fuoco : davantiOra();
+  const davanti = () => !opz.dietro && davantiOra() === fuoco;
   const schede = schedeDi(s);
   let scheda = null, rilancia = false;
   for (const x of schede) if (!(await nuda(x.address))) { scheda = x; break; }
   if (scheda) {
     await etichetta(scheda, s);
-    mostra(scheda.address);
+    if (davanti()) mostra(scheda.address);
     return { come: "davanti", indirizzo: scheda.address };
   }
   if (schede.length) { scheda = schede[0]; rilancia = true; }
@@ -1114,12 +1125,12 @@ export async function apriSessione(s, argv, pronta = false) {
     riavviata = s.stato === "errore";
   }
   if (rilancia) {
-    mostra(scheda.address);
+    if (davanti()) mostra(scheda.address);
     const r = await rilanciaAggancio(scheda.address, argvPer(scheda.address, argv));
     if (r.code !== 0) return { errore: "Non riesco a rilanciare Claude nella sua scheda: chiudi la scheda e riprova." };
     await etichetta(scheda, s);
   } else {
-    aggancia(s, argv);
+    aggancia(s, argv, davanti());
     // run() non dice quale terminale ha creato: lo si cerca per argv appena Herdr lo elenca. Una scheda
     // nel core di un'altra macchina compare quando quella macchina risponde: l'attesa è più lunga.
     // a giri contati, non a orologio: una pausa che torna subito (l'orologio caduto, il banco) non gira a vuoto
@@ -1224,6 +1235,8 @@ async function nasciSu(macchina, prompt, progetto, nomeScheda = null, copia = nu
     return { errore };
   };
   if (inNascita()) return dico("Sta già nascendo un'altra sessione", "sta già nascendo un'altra sessione: riprova fra poco", "warning");
+  // la scheda davanti al gesto: la sessione nata viene davanti solo se nel frattempo resti lì (apriSessione)
+  const fuoco = davantiOra();
   // Una sessione che nasce vuota in un progetto (Duplica) parte da /inizio di quel progetto, come Apri un
   // progetto (#5465). La Fork no: porta già la sua conversazione. La scheda nuova nemmeno: nasce pulita.
   if (progetto && !prompt && !pulita && copia?.verbo !== "fork") prompt = `/inizio ${progetto}`;
@@ -1254,7 +1267,7 @@ async function nasciSu(macchina, prompt, progetto, nomeScheda = null, copia = nu
       }
       const nome = nomeScheda ?? progetto ?? (prompt ? pulito(prompt) : `Richiesta su ${nomeMacchina(macchina)}`);
       // La scheda parte dalla home anche qui: claude attach non ha bisogno della cartella della sessione.
-      const v = await apriSessione({ id: nata.id, sessionId: nata.sessionId, nome, progetto, questa: macchina === "qui", host: macchina }, nata.attach, true);
+      const v = await apriSessione({ id: nata.id, sessionId: nata.sessionId, nome, progetto, questa: macchina === "qui", host: macchina }, nata.attach, true, { fuoco });
       // la veglia non tiene occupata la nascita: se Claude non resta nella scheda arriva un avviso
       v.veglia?.then((x) => { if (x?.errore) notify({ title: "La sessione nuova non resta aperta", body: x.errore, level: "warning" }); });
       return v.errore ? dico("La sessione è nata, ma non si apre", v.errore) : { ok: true, id: nata.id };
@@ -1330,17 +1343,19 @@ export async function spostaSessione(s, macchina, dormi = null) {
   const chiuse = chiudiSchede(s);
   const staccati = stacca(s);
   await traccia("inizio", { da: s.host ?? "qui", a: macchina, id: s.id, attach: s.attach ?? null, schede, chiuse, staccati });
+  // la scheda che guardi a schede chiuse: la scheda d'arrivo viene davanti solo se resti lì (apriSessione)
+  const fuoco = davantiOra();
   let r;
   try {
     r = esito(await exec(c.arturo[0], [...argv, ...(s.progetto ? ["--progetto", String(s.progetto)] : []),
       "--titolo", titolo(s).slice(0, 60), "--esito", file], { timeout: tettoDi("sposta") }));
   } catch (e) {
     // exec è caduto dopo aver forse lanciato lo spostamento: non si sa dove sia la sessione (nonSiSa)
-    return fineSposta(s, macchina, { errore: `non riesco a far partire lo spostamento su ${nomeMacchina(macchina)} (${String(e?.message ?? e).slice(0, 80)})`, nonSiSa: true }, chiuse);
+    return fineSposta(s, macchina, { errore: `non riesco a far partire lo spostamento su ${nomeMacchina(macchina)} (${String(e?.message ?? e).slice(0, 80)})`, nonSiSa: true }, chiuse, { fuoco });
   }
   await traccia("avvio", { risposta: r });
-  if (!r.avviato) return fineSposta(s, macchina, r, chiuse);
-  const v = { s, macchina, file, dal: Date.now(), chiuse };
+  if (!r.avviato) return fineSposta(s, macchina, r, chiuse, { fuoco });
+  const v = { s, macchina, file, dal: Date.now(), chiuse, fuoco };
   await cambiaVolo((d) => { d[nomeSposta(s)] = { ...v, preso: Date.now() }; });
   return attendiSposta(v, dormi);
 }
@@ -1416,7 +1431,9 @@ async function attendiSposta(v, dormi) {
     // l'attesa una volta al minuto: 25 minuti di giri ogni 5 secondi riempirebbero la traccia
     if (p.attendi) { if (giri === 1 || giri % 12 === 0) await tracciaSposta(s, "attesa", { giri }); continue; }
     await tracciaSposta(s, "esito", { giri, esito: p.fatto ?? p });
-    const x = await fineSposta(s, macchina, p.errore ? { errore: p.errore, nonSiSa: p.nonSiSa === true } : p.fatto, v.chiuse);
+    // una voce di volo.json di prima del 23/11/2026 non ha il fuoco: la scheda d'arrivo nasce dietro
+    const opz = "fuoco" in v ? { fuoco: v.fuoco } : { dietro: true };
+    const x = await fineSposta(s, macchina, p.errore ? { errore: p.errore, nonSiSa: p.nonSiSa === true } : p.fatto, v.chiuse, opz);
     await togliVolo(k);
     return x;
   }
@@ -1426,7 +1443,8 @@ async function attendiSposta(v, dormi) {
 // d'arrivo; senza, riapre la scheda chiusa all'inizio (`chiuse`) sulla sessione rimasta qui. Con `nonSiSa`
 // (exec caduto, nessun esito in 25 minuti) la sessione può già vivere di là: riaprire la scheda di partenza
 // la riaccenderebbe anche qui (#5635), e la scheda resta chiusa. `avviso`: spostata, con un segno non scritto.
-async function fineSposta(s, macchina, r, chiuse) {
+// `opz`: come apriSessione, per la scheda riaperta o quella d'arrivo.
+async function fineSposta(s, macchina, r, chiuse, opz = {}) {
   // `lavora`: la sessione ha cominciato un turno, e volta_sposta.py non l'ha toccata (si riprova dopo).
   // `nonLetto`: il secondo controllo, dopo la preparazione della cartella, non ha letto il turno (#6110):
   // passa alla coda, che lo riprova al più SPOSTA_NON_LETTO_MAX volte (#6126). Senza, la coda riprovava
@@ -1437,7 +1455,7 @@ async function fineSposta(s, macchina, r, chiuse) {
     const x = { errore: (r?.errore ?? "nessuna risposta") + (nonSiSa && chiuse ? "; non riapro la scheda di partenza" : ""), lavora,
       ...(lavora && r?.nonLetto === true ? { nonLetto: true } : {}) };
     let riaperta = null;
-    if (chiuse && !nonSiSa && Array.isArray(s.attach) && s.attach.length) riaperta = await apriSessione(s, s.attach).catch((e) => ({ errore: String(e?.message ?? e) }));
+    if (chiuse && !nonSiSa && Array.isArray(s.attach) && s.attach.length) riaperta = await apriSessione(s, s.attach, false, opz).catch((e) => ({ errore: String(e?.message ?? e) }));
     await tracciaSposta(s, "male", { esito: x, riaperta: riaperta && { come: riaperta.come, errore: riaperta.errore } });
     return x;
   }
@@ -1445,7 +1463,7 @@ async function fineSposta(s, macchina, r, chiuse) {
   const dopo = chiudiSchede(s);
   const nuova = { id: r.id, sessionId: r.sessionId, nome: titolo(s), progetto: s.progetto ?? null, questa: macchina === "qui", host: macchina };
   await traccia("apro", { nuova, attach: r.attach, chiuseDopo: dopo, schedeNuova: schedeDi(nuova).map((t) => t.address) });
-  const v = await apriSessione(nuova, r.attach, true);
+  const v = await apriSessione(nuova, r.attach, true, opz);
   await traccia("aperta", { come: v.come ?? null, errore: v.errore ?? null, schedeNuova: schedeDi(nuova).map((t) => t.address) });
   if (v.errore) return { errore: `è su ${nomeMacchina(macchina)}, ma non si apre: ${v.errore}` };
   return r.avviso ? { ok: true, avviso: String(r.avviso) } : { ok: true };
@@ -1789,11 +1807,12 @@ export async function portaInizio(s, ripresa = true) {
 // chiudere un aggancio non ferma la sessione. Un'interattiva che gira dentro una scheda di Herdr non si
 // sposta, perché chiudere quella scheda la fermerebbe: resta dov'è, e lo dice chi chiama.
 // Torna { spostata } | { resta } | {} (nessuna scheda aperta) | { errore }.
-export async function spostaScheda(s, progetto) {
+// `dietro`: lo spostamento del giro automatico (allineaSpazi), che non cambia la scheda che guardi.
+export async function spostaScheda(s, progetto, dietro = false) {
   if (s.tipo !== "background" || !Array.isArray(s.attach)) return s.terminale ? { resta: true } : {};
   if (!chiudiSchede(s)) return {};
   await pausa(600);
-  const r = await apriSessione({ ...s, progetto }, s.attach);
+  const r = await apriSessione({ ...s, progetto }, s.attach, false, { dietro });
   return r.errore ? { errore: r.errore } : { spostata: true };
 }
 

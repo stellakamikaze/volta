@@ -673,7 +673,8 @@ export class Volta {
       if (n.rinomina.length && !r.sposta.length) cx.notify();
       for (const { indirizzo, s, progetto } of r.sposta) {
         this.allineati.add(`${chiave(s)}|${progettoDi(progetto).chiave}`);
-        const esito = await spostaScheda(s, progetto).catch((e) => ({ errore: String(e?.message ?? e).slice(0, 120) }));
+        // dietro: lo spostamento del giro non cambia la scheda che guardi (23/11/2026)
+        const esito = await spostaScheda(s, progetto, true).catch((e) => ({ errore: String(e?.message ?? e).slice(0, 120) }));
         registra("allinea", { macchina: s.host, sid: s.id, terminale: indirizzo, progetto, esito: esito.errore ? "errore" : esito.spostata ? "ok" : "niente", errore: esito.errore });
       }
       if (r.sposta.length) cx.notify();
