@@ -751,7 +751,9 @@ AGENTI_CACHE = r'''
 # detail, tokens e fan (i subagent) ogni pochi secondi, e con l'mtime la cache non serviva mai a un giro
 # di 30 s. claude agents non mostra nessuno di quei campi. Prova del 17/11/2026 su una macchina: stessa
 # chiave e uscita diversa 0 volte su 79 letture. Una voce con un pid che non c'è più, o più di
-# AGENTI_MAX secondi, rileggono. Su Windows niente cache: os.kill(pid, 0) lì termina il processo.
+# AGENTI_MAX secondi, rileggono. Su Windows os.kill(pid, 0) termina il processo: lì il pid si guarda
+# con OpenProcess e GetExitCodeProcess (#6507, 23/11/2026). Senza cache, con la RAM piena, claude agents
+# costava 2,4-13 s e 310 MB a ogni giro di 10 s.
 AGENTI_MAX = 120
 VOLATILI = ("detail", "tokens", "fan", "linkScanOffset", "linkScanPath", "inFlight", "updatedAt", "statusUpdatedAt")
 fag = os.path.join(radice, "cache", "volta-agenti.json")
@@ -774,6 +776,21 @@ def chiave_ag():
         pass
     return h.hexdigest()
 def vivo(p):
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes as w
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.OpenProcess.restype = w.HANDLE
+        k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+        k.GetExitCodeProcess.argtypes = [w.HANDLE, ctypes.POINTER(w.DWORD)]
+        h = k.OpenProcess(0x1000, False, p)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            return ctypes.get_last_error() == 5  # accesso negato: c'è, di un altro utente
+        try:
+            c = w.DWORD()
+            return not k.GetExitCodeProcess(h, ctypes.byref(c)) or c.value == 259  # STILL_ACTIVE
+        finally:
+            k.CloseHandle(h)
     try:
         os.kill(p, 0)
     except ProcessLookupError:
@@ -790,12 +807,11 @@ def da_cache(k):
         return v if ok and all(vivo(s["pid"]) for s in v if type(s.get("pid")) is int and s["pid"] > 0) else None
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         return None
-con_cache = os.name != "nt"
-k_ag = chiave_ag() if con_cache else None
-sessioni = da_cache(k_ag) if con_cache else None
+k_ag = chiave_ag()
+sessioni = da_cache(k_ag)
 if sessioni is None:
     sessioni = agenti(["--all"])
-    if con_cache and sessioni is not None and chiave_ag() == k_ag:  # cambiato mentre leggevo: si rilegge
+    if sessioni is not None and chiave_ag() == k_ag:  # cambiato mentre leggevo: si rilegge
         try:
             os.makedirs(os.path.dirname(fag), exist_ok=True)
             tmp = "%s.%d.tmp" % (fag, os.getpid())

@@ -725,6 +725,7 @@ HZ162 la cache di claude agents nella lettura locale (17/11/2026, #5946): la son
      agents se i file di stato di lavori e sessioni non cambiano, a parte detail, tokens e le ore
      di aggiornamento; rilegge se cambia uno stato, nasce un lavoro, cambia il programma claude, muore
      il pid di una voce o la cache supera AGENTI_MAX. La riga verso le altre macchine resta senza cache.
+     Anche su Windows (23/11/2026, #6507): lì il pid si guarda con OpenProcess, non con os.kill.
 HZ159 ⌘W da annullare (#5883, 17/11/2026, prima /revisione: "chiusa da Volta per sbaglio alle 17:06"; con node):
      il congedo di un gesto della persona porta `annulla` e passoCongedo aspetta ANNULLA_MS (10 s) prima di
      /fine; una voce senza `annulla` (la chiusura automatica) parte subito. Nei 10 s la riga resta
@@ -12748,9 +12749,7 @@ def hz159(repo: Path, casa: Path) -> str | None:
 
 
 def hz162(repo: Path, casa: Path) -> str | None:
-    """La cache di claude agents nella lettura locale (#5946, 17/11/2026)."""
-    if os.name == "nt":
-        return None
+    """La cache di claude agents nella lettura locale (#5946, 17/11/2026; anche su Windows dal 23/11, #6507)."""
     sonda = repo / "shared/volta/mods/arturo/volta_sonda.py"
     radice = casa / ".claude"
     (radice / "jobs" / "lav1").mkdir(parents=True)
@@ -12759,11 +12758,17 @@ def hz162(repo: Path, casa: Path) -> str | None:
     sess = radice / "sessions" / "77.json"
     chiamate = casa / "chiamate.log"
     pid = {"v": os.getpid()}
-    finto = casa / "claude"
+    # su Windows lo shebang non vale: il claude finto è un .cmd che lancia uno script Python
+    finto = casa / ("claude.cmd" if os.name == "nt" else "claude")
 
     def scrivi_finto():
         voci = [{"id": "lav1", "sessionId": "sid-c", "kind": "background", "state": "working", "status": "busy",
                  "pid": pid["v"], "startedAt": 9999999999999, "cwd": "/tmp"}]
+        if os.name == "nt":
+            (casa / "claude_finto.py").write_text("open(%r, 'a').write('x\\n')\nprint(%r)\n" % (str(chiamate), json.dumps(voci)),
+                                                  encoding="utf-8")
+            finto.write_text('@"%s" "%%~dp0claude_finto.py" %%*\r\n' % sys.executable, encoding="utf-8")
+            return
         finto.write_text("#!/bin/sh\necho x >> '%s'\necho '%s'\n" % (chiamate, json.dumps(voci)), encoding="utf-8")
         finto.chmod(0o755)
     scrivi_finto()
@@ -17753,7 +17758,7 @@ VELENI = [
     ('HZ164', 'shared/volta/mods/arturo/volta.js', '      if (this.ancora) this.aggiorna(cx);\n', ''),
     ('HZ164', 'shared/volta/mods/arturo/volta_sonda.py', '    if json.dumps(togli(dati), sort_keys=True) != json.dumps(togli(precedente), sort_keys=True):', '    if json.dumps(dati, sort_keys=True) != json.dumps(precedente, sort_keys=True):'),
     ('HZ164', 'shared/volta/mods/arturo/volta_sonda.py', '        if da_riscrivere(percorso, dati, precedente):\n            scrivi_atomico(percorso, dati)', '        if True:\n            scrivi_atomico(percorso, dati)'),
-    ('HZ162', 'shared/volta/mods/arturo/volta_sonda.py', 'sessioni = da_cache(k_ag) if con_cache else None', 'sessioni = None'),
+    ('HZ162', 'shared/volta/mods/arturo/volta_sonda.py', 'sessioni = da_cache(k_ag)\n', 'sessioni = None\n'),
     ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', '        return {"tipo": "login", "quando": d.get("timestamp") or "", "sblocco": None}', '        return None'),
     ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', 'e.get("tipo") not in ("limite", "connessione", "login")', 'e.get("tipo") not in ("limite", "connessione")'),
     ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', 'st["chi"], st["interazione"], st["coda"], st["errore"] = "persona", d.get("timestamp", st["interazione"]), "", None', 'st["chi"], st["interazione"], st["coda"] = "persona", d.get("timestamp", st["interazione"]), ""'),
@@ -18720,7 +18725,7 @@ VELENI = [
     ("HZ39", "shared/volta/mods/arturo/testata.js", ".when(Boolean(nasceSu(t)), (el) => el.child(nasceSu(t)));", ";"),
     ("HZ34", "shared/volta/mods/arturo/dati.js", "`${appHome()}/mods/arturo/volta_sonda.py`", "`${home()}/.claude/scripts/teletrasporto.py`"),
     ("HZ34", "shared/volta/mods/arturo/volta.js", "esiste(c.volta)", "esiste(`${home()}/x/volta_sonda.py`)"),
-    ("HZ44", "shared/volta/mods/arturo/volta_sonda.py", '    sessioni = agenti(["--all"])\n    if con_cache', "    sessioni = agenti([])\n    if con_cache"),
+    ("HZ44", "shared/volta/mods/arturo/volta_sonda.py", '    sessioni = agenti(["--all"])\n    if sessioni', "    sessioni = agenti([])\n    if sessioni"),
     ("HZ44", "shared/volta/mods/arturo/volta_sonda.py", '    if (s.get("startedAt") or 0) >= soglia:\n        return True', "    if True:\n        return True"),
     ("HZ44", "shared/volta/mods/arturo/volta_sonda.py", "    sessioni = agenti([])\n", "    sessioni = None\n"),
     ("HZ44", "shared/volta/mods/arturo/barra.js", 'else if (c === "volta-altro") this.volta.altroId(arg, cx);', ""),
