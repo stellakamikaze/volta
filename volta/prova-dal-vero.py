@@ -317,8 +317,9 @@ def arturo_vero() -> tuple:
     # PROVA_ARTURO: la casa finta copia un altro Arturo, per provare un ramo di Arturo prima di pubblicarlo (#6314)
     if os.environ.get("PROVA_ARTURO"):
         radice = Path(os.environ["PROVA_ARTURO"]).expanduser()
-    if not (radice / "bin" / "arturo").is_file() or not (radice / "bin" / "unisci.py").is_file():
-        raise Errore("%s non ha bin/arturo e bin/unisci.py: la casa finta vuole un Arturo che sa unire due progetti" % radice)
+    if not all((radice / "bin" / f).is_file() for f in ("arturo", "unisci.py", "doppioni.py")):
+        raise Errore("%s non ha bin/arturo, bin/unisci.py e bin/doppioni.py: la casa finta vuole un Arturo che sa unire due progetti "
+                     "e cercare i doppioni (arturo progetti doppioni, dal 23/11/2026)" % radice)
     return str(comando[0]), radice
 
 

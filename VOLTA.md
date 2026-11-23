@@ -17,8 +17,16 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 
 ## Il mod di Arturo (cartella `arturo/`)
 
-- `arturo/` è la fonte del mod `arturo`, del layout, dei temi e dei lanciatori. Fino al 10/11/2026 stava
-  nel repository di Arturo (`shared/volta/`, ramo `herdr`; `shared/volta-celeste/` fino al 12/11/2026), dove ora resta una copia.
+- `arturo/` è la fonte del mod `arturo`, del layout, dei temi e dei lanciatori, e l'unica: dal 23/11/2026
+  Arturo non ne tiene più una copia (era `shared/volta/` nel ramo `herdr`, prima `shared/volta-celeste/`; il
+  ramo `herdr` è archiviato col tag `herdr-archiviato-2026-11-23`). Dello strato che Volta usa, in Arturo
+  restano i verbi che Volta chiama: `arturo progetti` (anche `doppioni`, `unisci`, `elimina`, `nuovo`),
+  `arturo note`, `arturo contesto --json`, `arturo sessione progetto`, e gli hook `herdr-stato.sh` e
+  `titolo-sessione.py`. Volta cerca Arturo con `radice_di` di `volta_mod.py`.
+- Cerca doppioni non calcola nel mod (23/11/2026): `cercaDoppioni` di `dati.js` chiama
+  `arturo progetti doppioni --json --scartate <doppioni-scartati.json>`, e Arturo dà le coppie, il motivo e il
+  progetto che resta. Il banco del calcolo sta in Arturo; qui HZ213 prova la chiamata e HZ187 le sole funzioni
+  pure di `doppioni.js`. Il file delle scartate, il suo conto dei gesti e lo scarto restano di Volta.
 - Ogni macchina con `mod_sorgente` in `~/.config/herdr-app/arturo.json` lo scarica da sola:
   `arturo/volta_mod.py controlla` gira all'apertura di Volta, ogni ora dal mod e ogni ora da un'attività
   del sistema (LaunchAgent `org.stellakamikaze.volta.mod`, o `VoltaCelesteMod` su Windows). Tiene un clone
@@ -66,22 +74,21 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   dell'app. `herdr-app do arturo.muto-acceso` e `arturo.muto-spento` lo mettono senza tasti.
 - Per provare un mod non ancora pubblicato: `volta_mod.py installa --da <cartella arturo/>`. Resta sei ore,
   poi torna quello del repository.
-- Pubblicare: salva in `arturo/`, lancia `python3 volta/pubblica-mod.py` (riscrive la copia nel repository
-  di Arturo con `ORIGINE`, ci copia il banco e lo lancia con python3.13; esce 0 solo col riassunto del banco
-  tutto verde, #6041), poi push qui e commit e push della copia là. Poi
+- Pubblicare: salva in `arturo/`, lancia `python3 volta/pubblica-mod.py` (controlla che `arturo/` sia salvata,
+  passa `herdr-app check` e lancia il banco di qui con python3.13; esce 0 solo col riassunto del banco tutto
+  verde, #6041; dal 23/11/2026 non copia più niente in Arturo), poi push qui. Poi
   `python3 volta/dirama.py`, da un clone di Volta sul Mac mini o sul MacBook: firma sulla punta di
   `origin/volta` il tag `volta-mod-<N>` (N uno più dell'ultimo del remoto), lo pubblica e porta il mod su
   tutte le macchine. **Pubblicare il mod vuol dire lanciare `dirama.py`: un push sul ramo da solo non arriva
   alle macchine.** Se la cartella `arturo/` della punta è già quella dell'ultimo tag, non firma niente. Si
   ferma (exit 3) se il mod del checkout non è sul ramo `volta` o se la chiave della macchina non è in
   elenco. Su una macchina senza chiave, o con `--senza-tag`, dirama l'ultimo tag senza firmare.
-- Prima del banco la copia passa `tests/igiene.py` di Arturo, anche con `--senza-banco` (#6196, 21/11/2026):
-  il repository di Arturo è pubblico, e in `arturo/` non va nessun nome della config privata (macchine,
-  vault, servizi). Dal 20/11 il workflow igiene di GitHub dava rosso a ogni copia con un nome nuovo.
-  Il messaggio del commit della copia là resta da controllare a mano: `tests/igiene.py` dopo il commit.
-- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ197, il banco del mod; dal 14/11/2026 la fonte sta qui e
-  `pubblica-mod.py` la copia in Arturo come `tests/test_herdr_2026_11_08.py`; qui salta, dichiarandoli, i casi
-  che chiedono file di Arturo), `python3 volta/test-volta-beta.py` (VB, l'installazione dei tester), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
+- Il controllo dei nomi privati (#6196, 21/11/2026) sta in `pubblica-beta.py`, sul commit che va ai tester: il
+  repository dei tester è pubblico, e in `arturo/` non va nessun nome della config privata (macchine, vault,
+  servizi). Prima passava da `tests/igiene.py` di Arturo sulla copia, che non c'è più.
+- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ197, il banco del mod; dal 14/11/2026 la fonte sta qui e, fino al
+  22/11/2026, `pubblica-mod.py` la copiava in Arturo; ora gira solo qui, e salta, dichiarandoli, i casi che
+  chiedono file di Arturo), `python3 volta/test-volta-beta.py` (VB, l'installazione dei tester), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
   `python3 volta/test-volta-pubblica.py` (PB, l'esito di pubblica-mod.py e pubblica-beta.py, anche con `--avvelena`),
   `python3 volta/test-volta-prova.py` (PV, gli script della prova dal vero senza aprire finestre, anche con

@@ -9,15 +9,16 @@
 // - "Non sono doppioni": la coppia sparisce e non torna (doppioni-scartati.json, lo scrive la barra).
 // Le coppie scartate valgono su tutte le macchine (volta_note.py porta il file, #6268). Per ripensarci: "Rivedi le
 // scartate" mostra l'elenco, e "Rimetti fra i doppioni" riporta la coppia fra le probabili, anche lì dappertutto.
-// Quali coppie, con che motivo e chi resta lo decide doppioni.js, senza Herdr. L'unione la scrive sempre la barra.
+// Quali coppie, con che motivo e chi resta lo decide Arturo (arturo progetti doppioni, cercaDoppioni di dati.js; fino al
+// 22/11/2026 lo calcolava doppioni.js). L'unione la scrive sempre la barra.
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared, setShared } from "herdr";
-import { progettiMemoria, doppioniScartati, unione } from "./dati.js";
+import { progettiMemoria, doppioniScartati, cercaDoppioni, aspettaRimessa, unione } from "./dati.js";
 import { ICONA } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, ICONA_MISURA } from "./misure.js";
-import { doppioniACedere, alContrario, dopoProva, dopoUnione, unioneInCorso } from "./doppioni.js";
+import { alContrario, dopoProva, dopoUnione, unioneInCorso } from "./doppioni.js";
 import { comandoUnisciProva, comandoUnisciVai, comandoScartaDoppione, comandoRiprendiDoppione, impostaProgetti, nomeProgetto, slug } from "./sessioni.js";
 
 // Ogni quanto il dialogo guarda l'esito dell'unione che la barra sta facendo.
@@ -44,7 +45,6 @@ export class Doppioni {
     this.coppie = null;      // null mentre cerca
     this.errore = null;
     this.quanti = 0;         // i progetti guardati
-    this.memoria = [];       // i progetti di Arturo: servono a rifare le coppie dopo un ripensamento
     this.via = {};           // le coppie scartate, { chiave: quando }: valgono su tutte le macchine
     this.rivedi = shared("arturo.doppioni.rivedi") === true; // l'elenco delle coppie scartate al posto delle probabili
     this.titoli = {};        // slug → titolo, dalla memoria di Arturo
@@ -56,16 +56,15 @@ export class Doppioni {
     cx.timer.after(300, () => this.handle.focus());
     cx.timer.every(UNIONE_GUARDA_MS, (cx) => this.guardaUnione(cx));
     cx.spawn(async (cx) => {
-      const [memoria, via] = await Promise.all([progettiMemoria(), doppioniScartati()]);
-      if (!memoria) this.errore = "Arturo non ha dato l'elenco dei progetti. Riprova fra poco; se resta così, l'Arturo di questa Volta va aggiornato.";
+      const [memoria, via, coppie] = await Promise.all([progettiMemoria(), doppioniScartati(), cercaDoppioni()]);
+      if (!memoria || !coppie) this.errore = "Arturo non ha dato i doppioni. Riprova fra poco; se resta così, l'Arturo di questa Volta va aggiornato.";
       else {
         this.quanti = memoria.length;
-        this.memoria = memoria;
         this.via = { ...via };
-        // i titoli si leggono dalla stessa lista delle coppie: un progetto che la barra non mostra ha il suo qui
+        // i titoli si leggono dall'elenco dei progetti: un progetto che la barra non mostra ha il suo qui
         this.titoli = Object.fromEntries(memoria.filter((m) => m?.slug && m.titolo).map((m) => [m.slug, String(m.titolo)]));
-        // a pezzi: tutto d'un fiato Herdr fermava il calcolo dei progetti veri a metà (doppioni.js, 22/11/2026)
-        this.coppie = await doppioniACedere(memoria, via, () => cx.sleep(0));
+        // il calcolo è di Arturo, in un altro processo: il mod non gira a lungo e Herdr non lo ferma (22/11/2026)
+        this.coppie = coppie;
       }
       cx.notify();
     });
@@ -142,7 +141,10 @@ export class Doppioni {
     delete this.via[chiave];
     if (!Object.keys(this.via).length) this.rivedi = false;
     cx.spawn(async (cx) => {
-      this.coppie = await doppioniACedere(this.memoria, this.via, () => cx.sleep(0));
+      // Arturo rilegge il file delle scartate: si aspetta che la barra l'abbia scritto
+      await aspettaRimessa(chiave);
+      const coppie = await cercaDoppioni();
+      if (coppie) this.coppie = coppie;
       cx.notify();
     });
   }

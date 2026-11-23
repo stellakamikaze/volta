@@ -1,39 +1,30 @@
 #!/usr/bin/env python3
-"""Porta la cartella arturo/ di questo repository nel repository di Arturo, come shared/volta/ (shared/volta-celeste/ fino al 12/11/2026).
+"""Controlla il mod di Volta (arturo/) e lancia il banco. Non copia più niente nel repository di Arturo.
 
-  python3 volta/pubblica-mod.py [--arturo <worktree di Arturo>] [--senza-banco]
+  python3 volta/pubblica-mod.py [--senza-banco]
 
-La fonte del mod è arturo/ qui (ramo volta): le macchine con `mod_sorgente` la scaricano da sole con
-arturo/volta_mod.py. Nel repository di Arturo resta una copia, per chi installa Volta da /setup e non
-vede questo repository. La copia non si modifica a mano: questo script la riscrive per intero, toglie
-i file che qui non ci sono più e scrive ORIGINE (impronta della cartella e sha256 di ogni file), che
-il banco di Arturo confronta coi file (caso HZ54).
+Fino al 22/11/2026 questo script portava arturo/ nel repository di Arturo, come shared/volta/, con ORIGINE e
+una copia del banco (revisione del 22/11/2026, passo 9c, V2). Da 23/11/2026 quella copia non c'è più: Arturo
+non porta una copia di Volta, e i file che servono a Volta stanno solo qui, in arturo/. Chi installa Volta
+li prende dalla distribuzione di Volta (pubblica-beta.py e volta-sync.sh). In Arturo restano i comandi che Volta
+chiama (arturo progetti, arturo note, arturo contesto) e due hook.
 
-Copia anche il banco: volta/test_herdr.py qui diventa tests/test_herdr_2026_11_08.py là (dal 14/11/2026 la
-fonte del banco è qui). Se la copia di là ha modifiche che qui mancano, si ferma: vanno portate qui prima.
-Poi lancia il banco di Arturo sulla copia (tests/test_herdr_2026_11_08.py). Il banco controlla anche
-che ogni veleno trovi ancora il suo testo da rompere (veleni_senza_testo, #5468): un "ROSSO HZnn veleno
-senza testo" vuol dire che la copia ha cambiato quel testo, e il veleno va riallineato nel banco.
-Il banco gira con python3.13, o con questo Python se è almeno 3.10 (#6041). Lo script esce 0 solo se il
-banco esce 0 e il suo riassunto "herdr: N/N casi verdi" è tutto verde: ogni altro esito è rosso, e lo dice.
-Prima del banco la copia passa il controllo dei nomi privati di Arturo (tests/igiene.py), anche con
---senza-banco: un nome della config privata nella copia si ferma qui, non sul workflow igiene di GitHub (#6196).
-Lanciare tutti i veleni (--avvelena) dura circa 15 minuti e lo fa il gate. Il commit e il push nei
-due repository restano a chi lancia: prima qui, poi là, con la copia verde.
-
-Prima della copia il mod passa `herdr-app check`, lo stesso controllo che fa ogni macchina prima di
-installarlo (controlla_mod di volta_mod.py): un mod che il controllo boccia non si pubblica. Il 13/11/2026
-un import tolto per sbaglio ha passato il banco ed è stato rifiutato da tutte le macchine. Senza herdr-app,
-o con un controllo che non gira, lo script lo dice e va avanti.
-Regole: arturo/ deve essere salvata in git (niente modifiche in sospeso), così ORIGINE dice un commit
-vero. Il worktree di Arturo predefinito è $ARTURO_HERDR, poi ~/src/arturo-herdr (fuori da Documenti dal
-19/11/2026, #6117), poi ~/Documents/ClaudeCode/arturo-herdr se è la sola copia.
+Che cosa fa, nell'ordine:
+ 1. si ferma se arturo/ ha modifiche non salvate in git: un commit vero è il punto da cui parte la distribuzione;
+ 2. passa il mod da `herdr-app check`, lo stesso controllo che fa ogni macchina prima di installarlo
+    (controlla_mod di volta_mod.py): un mod che il controllo boccia non si distribuisce. Il 13/11/2026 un import
+    tolto per sbaglio ha passato il banco ed è stato rifiutato da tutte le macchine. Senza herdr-app, o con un
+    controllo che non gira, lo script lo dice e va avanti;
+ 3. lancia il banco di questo repository (volta/test_herdr.py) con python3.13, o con questo Python se è almeno
+    3.10 (#6041). Esce 0 solo se il banco esce 0 e il suo riassunto "herdr: N/N casi verdi" è tutto verde:
+    ogni altro esito è rosso, e lo dice. Il banco controlla anche che ogni veleno trovi ancora il suo testo
+    da rompere (veleni_senza_testo, #5468). Lanciare tutti i veleni (--avvelena) dura circa 15 minuti e lo fa
+    il gate.
+Il controllo dei nomi privati sta in pubblica-beta.py, che lo fa sul commit che pubblica ai tester (PB09).
+Il commit e il push restano a chi lancia.
 """
 from __future__ import annotations
 
-import hashlib
-import json
-import os
 import re
 import shutil
 import subprocess
@@ -43,8 +34,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 FONTE = "arturo"
-ARRIVO = "shared/volta"
-BANCO, BANCO_ARRIVO = "volta/test_herdr.py", "tests/test_herdr_2026_11_08.py"
+BANCO = "volta/test_herdr.py"
 MINIMO = (3, 10)  # il banco usa Path.write_text(newline=), che c'è da Python 3.10
 RIASSUNTO = re.compile(r"^herdr: (\d+)/(\d+) casi verdi")
 
@@ -70,56 +60,17 @@ def controlla(file: list) -> tuple[str, bool]:
         return volta_mod.controlla_mod(dentro)
 
 
-def arturo_predefinito() -> Path:
-    """La copia di Arturo senza --arturo: $ARTURO_HERDR, poi ~/src/arturo-herdr, poi quella dentro Documenti se
-    è la sola (#6117). Il 19/11/2026 senza ARTURO_HERDR lo script ha scritto nella copia vecchia dentro Documenti."""
-    if os.environ.get("ARTURO_HERDR"):
-        return Path(os.environ["ARTURO_HERDR"])
-    src, doc = Path.home() / "src/arturo-herdr", Path.home() / "Documents/ClaudeCode/arturo-herdr"
-    return doc if (doc / ARRIVO).is_dir() and not (src / ARRIVO).is_dir() else src
-
-
 def main(argv: list) -> int:
-    arturo = arturo_predefinito()
-    if "--arturo" in argv:
-        arturo = Path(argv[argv.index("--arturo") + 1])
-    arturo = arturo.resolve()
-    if not (arturo / ARRIVO).is_dir():
-        sys.exit("in %s non c'è %s" % (arturo, ARRIVO))
     if git(REPO, "status", "--porcelain", "--", FONTE):
-        sys.exit("%s/ ha modifiche non salvate in git: salva prima, così ORIGINE dice un commit vero" % FONTE)
+        sys.exit("%s/ ha modifiche non salvate in git: salva prima, così la distribuzione parte da un commit vero" % FONTE)
     file = [f[len(FONTE) + 1:] for f in git(REPO, "ls-files", FONTE).splitlines() if f]
     motivo, rosso = controlla(file)
     if rosso:
-        sys.exit("herdr-app check boccia il mod, non lo pubblico: %s" % motivo)
+        sys.exit("herdr-app check boccia il mod, non lo distribuisco: %s" % motivo)
     print("herdr-app check: %s" % ("verde" if not motivo else "non girato (%s)" % motivo))
-    arrivo = arturo / ARRIVO
-    tolti = 0
-    for vecchio in [f[len(ARRIVO) + 1:] for f in git(arturo, "ls-files", ARRIVO).splitlines() if f]:
-        if vecchio not in file and vecchio != "ORIGINE":
-            (arrivo / vecchio).unlink(missing_ok=True)
-            tolti += 1
-    impronte = {}
-    for rel in file:
-        (arrivo / rel).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(str(REPO / FONTE / rel), str(arrivo / rel))
-        impronte[rel] = hashlib.sha256((arrivo / rel).read_bytes()).hexdigest()
-    origine = {"repository": "volta", "cartella": FONTE, "albero": git(REPO, "rev-parse", "HEAD:" + FONTE),
-               "file": impronte}
-    (arrivo / "ORIGINE").write_text(json.dumps(origine, indent=1, sort_keys=True) + "\n", encoding="utf-8")
-    print("copiati %d file in %s, tolti %d, ORIGINE %s" % (len(file), arrivo, tolti, origine["albero"][:7]))
-    banco = arturo / BANCO_ARRIVO
-    if banco.is_file() and git(arturo, "status", "--porcelain", "--", BANCO_ARRIVO):
-        sys.exit("%s ha modifiche non salvate là: portale in %s qui, poi rilancia" % (BANCO_ARRIVO, BANCO))
-    shutil.copy2(str(REPO / BANCO), str(banco))
-    print("banco copiato in %s" % banco)
-    motivo = igiene_copia(arturo)
-    if motivo:
-        sys.exit("%s: la copia non si pubblica, togli il nome qui in %s/ e rilancia" % (motivo, FONTE))
-    print("controllo dei nomi privati: verde")
     if "--senza-banco" in argv:
         return 0
-    return lancia_banco(arturo, interprete_banco())
+    return lancia_banco(REPO, interprete_banco())
 
 
 def interprete_banco(versione: tuple = tuple(sys.version_info[:2]), eseguibile: str = sys.executable) -> str:
@@ -153,28 +104,9 @@ def esito_banco(codice: int, out: str, err: str) -> tuple[int, list]:
     return 0, righe
 
 
-def igiene_copia(arturo: Path) -> str:
-    """Il controllo dei nomi privati di Arturo (tests/igiene.py, I03) sul worktree di Arturo con la copia appena
-    scritta: lo stesso che il workflow igiene fa su GitHub a ogni push. Dal 20/11/2026 il ramo herdr era rosso a
-    ogni copia con un nome nuovo, l'ultimo in firme/volta.allowed_signers (#6196). Vuoto se è verde, altrimenti
-    il motivo; un controllo che manca o non gira è rosso. VOLTA_IGIENE sceglie un altro script (il banco PB)."""
-    script = Path(os.environ.get("VOLTA_IGIENE") or arturo / "tests" / "igiene.py")
-    if not script.is_file():
-        return "non trovo il controllo dei nomi privati (%s)" % script
-    try:
-        r = subprocess.run([sys.executable, str(script), "--repo", str(arturo)], capture_output=True, text=True,
-                           timeout=300)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        return "il controllo dei nomi privati non gira (%s)" % e
-    if r.returncode != 0:
-        coda = [x.strip() for x in (r.stdout + r.stderr).strip().splitlines()[-6:] if x.strip()]
-        return "il controllo dei nomi privati è rosso: %s" % " | ".join(coda)[:500]
-    return ""
-
-
-def lancia_banco(arturo: Path, interprete: str) -> int:
-    """Lancia il banco di Arturo sulla copia con `interprete`, stampa i rossi e il riassunto, e dà l'esito vero."""
-    r = subprocess.run([interprete, BANCO_ARRIVO], cwd=str(arturo), capture_output=True, text=True)
+def lancia_banco(repo: Path, interprete: str) -> int:
+    """Lancia il banco di `repo` (volta/test_herdr.py) con `interprete`, stampa i rossi e il riassunto, e dà l'esito vero."""
+    r = subprocess.run([interprete, BANCO], cwd=str(repo), capture_output=True, text=True)
     codice, righe = esito_banco(r.returncode, r.stdout, r.stderr)
     print("banco con %s" % interprete)
     print("\n".join(righe))

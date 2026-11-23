@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Banco di volta/pubblica-mod.py (#6041, 18/11/2026) e di volta/pubblica-beta.py (#6217, 21/11/2026).
+"""Banco di volta/pubblica-mod.py (#6041, 18/11/2026; dal 23/11/2026 non copia più in Arturo) e di volta/pubblica-beta.py (#6217, 21/11/2026).
 
   python3 volta/test-volta-pubblica.py              tutti i casi
   python3 volta/test-volta-pubblica.py --avvelena   ogni veleno rompe una copia di pubblica-beta.py: il suo
@@ -13,15 +13,11 @@ PB03 un banco che cade prima del riassunto (Traceback) dà un codice diverso da 
 PB04 un banco che esce 0 con un riassunto non tutto verde, o con una riga ROSSO, dà 1.
 PB05 interprete_banco: python3.13 nel PATH vince; senza, questo Python se è almeno 3.10; con 3.9 e senza
      python3.13 lo script si ferma e dice perché.
-PB06 lancia_banco gira davvero un banco finto in una cartella di Arturo finta: uscita 0 senza riassunto
-     dà 1, Traceback dà 1, tutto verde dà 0.
-PB07 arturo_predefinito (#6117, 19/11/2026): senza ARTURO_HERDR vince la copia di Arturo in ~/src/arturo-herdr,
-     anche se c'è quella dentro Documenti; con la sola copia dentro Documenti resta quella; ARTURO_HERDR vince
-     su tutte e due.
-PB13 igiene_copia (#6196, 21/11/2026): un worktree di Arturo finto pulito dà verde; un nome privato nella copia
-     dà rosso col nome del file; senza tests/igiene.py è rosso.
-PB14 main con --senza-banco su un worktree di Arturo finto: un nome privato nel worktree ferma la copia col
-     motivo; tolto il nome, la copia esce 0, scrive ORIGINE e dice che il controllo è verde.
+PB06 lancia_banco gira davvero un banco finto (volta/test_herdr.py in un repository finto): uscita 0 senza
+     riassunto dà 1, Traceback dà 1, tutto verde dà 0.
+PB07 main (revisione del 22/11/2026, passo 9c): arturo/ con modifiche non salvate ferma lo script; un mod
+     bocciato da herdr-app check lo ferma; col mod salvato e il controllo verde esce 0 e non scrive niente
+     fuori da questo repository (niente shared/volta, niente ORIGINE, niente copia del banco).
 
 pubblica-beta.py, su repository git finti, con gh, herdr-app e il controllo dei nomi privati finti:
 PB08 giro buono: su main del repository dei tester arrivano solo arturo/ e i cinque file alla radice, presi
@@ -142,7 +138,7 @@ def pb06() -> str:
             ("print('herdr: 3/3 casi verdi')\n", 0)]
     for corpo, atteso in casi:
         with tempfile.TemporaryDirectory() as tmp:
-            banco = Path(tmp) / pm.BANCO_ARRIVO
+            banco = Path(tmp) / pm.BANCO
             banco.parent.mkdir(parents=True)
             banco.write_text(corpo, encoding="utf-8")
             with contextlib.redirect_stdout(io.StringIO()):
@@ -153,28 +149,56 @@ def pb06() -> str:
 
 
 def pb07() -> str:
-    with tempfile.TemporaryDirectory() as tmp:
-        casa = Path(tmp)
-        src, doc = casa / "src/arturo-herdr", casa / "Documents/ClaudeCode/arturo-herdr"
-        prima = {k: os.environ.get(k) for k in ("HOME", "ARTURO_HERDR")}
+    git_vero, controlla_vero = pm.git, pm.controlla
+    visto = {"sporco": "", "esito": ("", False), "file": None, "scritti": []}
+
+    def git_finto(cwd, *args):
+        if args[0] == "status":
+            return visto["sporco"]
+        if args[0] == "ls-files":
+            return "arturo/mods/arturo/main.js\narturo/volta_mod.py"
+        return ""
+
+    def controlla_finto(file):
+        visto["file"] = file
+        return visto["esito"]
+
+    scrivi_vero = Path.write_text
+    Path.write_text = lambda self, *a, **k: (visto["scritti"].append(str(self)), scrivi_vero(self, *a, **k))[1]
+    pm.git, pm.controlla = git_finto, controlla_finto
+    try:
+        visto["sporco"] = " M arturo/mods/arturo/main.js"
         try:
-            os.environ["HOME"] = str(casa)
-            os.environ.pop("ARTURO_HERDR", None)
-            (doc / pm.ARRIVO).mkdir(parents=True)
-            if pm.arturo_predefinito() != doc:
-                return "con la sola copia dentro Documenti non sceglie quella: %s" % pm.arturo_predefinito()
-            (src / pm.ARRIVO).mkdir(parents=True)
-            if pm.arturo_predefinito() != src:
-                return "con tutte e due le copie sceglie %s invece di ~/src/arturo-herdr" % pm.arturo_predefinito()
-            os.environ["ARTURO_HERDR"] = str(casa / "altrove")
-            if pm.arturo_predefinito() != casa / "altrove":
-                return "ARTURO_HERDR non vince: %s" % pm.arturo_predefinito()
-        finally:
-            for k, v in prima.items():
-                if v is None:
-                    os.environ.pop(k, None)
-                else:
-                    os.environ[k] = v
+            pm.main(["--senza-banco"])
+            return "con arturo/ non salvata lo script non si ferma"
+        except SystemExit as e:
+            if "modifiche non salvate" not in str(e.code):
+                return "si ferma col motivo sbagliato: %r" % e.code
+        visto["sporco"] = ""
+        visto["esito"] = ("import mancante", True)
+        try:
+            pm.main(["--senza-banco"])
+            return "con herdr-app check rosso lo script non si ferma"
+        except SystemExit as e:
+            if "boccia" not in str(e.code) or "import mancante" not in str(e.code):
+                return "il rosso di herdr-app check dice il motivo sbagliato: %r" % e.code
+        visto["esito"] = ("", False)
+        uscita = io.StringIO()
+        with contextlib.redirect_stdout(uscita):
+            codice = pm.main(["--senza-banco"])
+        if codice != 0 or "herdr-app check: verde" not in uscita.getvalue():
+            return "col mod salvato e il controllo verde: %r, %r" % (codice, uscita.getvalue()[-200:])
+        if visto["file"] != ["mods/arturo/main.js", "volta_mod.py"]:
+            return "il controllo non riceve i file del mod: %r" % visto["file"]
+        if "copiati" in uscita.getvalue() or "ORIGINE" in uscita.getvalue() or visto["scritti"]:
+            return "lo script scrive ancora una copia: %r %r" % (uscita.getvalue()[-200:], visto["scritti"])
+        sorgente = (QUI / "pubblica-mod.py").read_text(encoding="utf-8")
+        for vietato in ("shared/volta", "ORIGINE", "copytree", "shutil.copy2", "arturo_predefinito", "igiene_copia"):
+            if vietato in sorgente.split('"""', 2)[2]:
+                return "pubblica-mod.py porta ancora il passo di copia in Arturo (%s)" % vietato
+    finally:
+        pm.git, pm.controlla = git_vero, controlla_vero
+        Path.write_text = scrivi_vero
     return ""
 
 
@@ -580,75 +604,6 @@ def pb12() -> str:
     return ""
 
 
-@contextlib.contextmanager
-def senza_volta_igiene():
-    vecchio = os.environ.pop("VOLTA_IGIENE", None)
-    try:
-        yield
-    finally:
-        if vecchio is not None:
-            os.environ["VOLTA_IGIENE"] = vecchio
-
-
-def arturo_finto(radice: Path) -> Path:
-    """Un worktree di Arturo finto: shared/volta salvata in git e il controllo finto in tests/igiene.py."""
-    arturo = radice / "arturo"
-    (arturo / pm.ARRIVO).mkdir(parents=True)
-    (arturo / pm.ARRIVO / "vecchio.txt").write_text("copia di prima\n")
-    (arturo / "tests").mkdir()
-    # Dentro il worktree il controllo finto non porta il nome intero, se no troverebbe sé stesso.
-    spezzato = IGIENE_FINTA.replace('"%s"' % NOME_PRIVATO, '("%s" + "%s")' % (NOME_PRIVATO[:6], NOME_PRIVATO[6:]))
-    if spezzato == IGIENE_FINTA:
-        raise RuntimeError("IGIENE_FINTA non ha più il nome privato fra virgolette")
-    (arturo / "tests" / "igiene.py").write_text(spezzato, encoding="utf-8")
-    g(radice, "init", "-q", str(arturo))
-    g(arturo, "add", "-A")
-    g(arturo, "commit", "-q", "-m", "arturo finto")
-    return arturo
-
-
-def pb13() -> str:
-    with tempfile.TemporaryDirectory() as tmp, senza_volta_igiene():
-        arturo = arturo_finto(Path(tmp))
-        if pm.igiene_copia(arturo):
-            return "copia pulita: %r" % pm.igiene_copia(arturo)
-        (arturo / pm.ARRIVO / "firme.txt").write_text("chiave di %s\n" % NOME_PRIVATO)
-        motivo = pm.igiene_copia(arturo)
-        if "nomi privati è rosso" not in motivo or "firme.txt" not in motivo:
-            return "nome privato nella copia: %r" % motivo
-        (arturo / "tests" / "igiene.py").unlink()
-        if "non trovo il controllo" not in pm.igiene_copia(arturo):
-            return "senza tests/igiene.py: %r" % pm.igiene_copia(arturo)
-    return ""
-
-
-def pb14() -> str:
-    with tempfile.TemporaryDirectory() as tmp, senza_volta_igiene():
-        arturo = arturo_finto(Path(tmp))
-        (arturo / "appunti.txt").write_text("lavoro per %s\n" % NOME_PRIVATO)
-        uscita = io.StringIO()
-        try:
-            with contextlib.redirect_stdout(uscita):
-                pm.main(["--arturo", str(arturo), "--senza-banco"])
-            return "main con un nome privato nel worktree non si ferma"
-        except SystemExit as e:
-            if "nomi privati è rosso" not in str(e.code) or "appunti.txt" not in str(e.code):
-                return "main si ferma col motivo sbagliato: %r" % e.code
-        (arturo / "appunti.txt").unlink()
-        g(arturo, "add", "-A")
-        g(arturo, "commit", "-q", "-m", "copia di prima")
-        try:
-            with contextlib.redirect_stdout(uscita):
-                codice = pm.main(["--arturo", str(arturo), "--senza-banco"])
-        except SystemExit as e:
-            return "main con la copia pulita si ferma: %r" % e.code
-        if codice != 0 or "controllo dei nomi privati: verde" not in uscita.getvalue():
-            return "main con la copia pulita: %r, %r" % (codice, uscita.getvalue()[-200:])
-        if not (arturo / pm.ARRIVO / "ORIGINE").is_file():
-            return "main non ha scritto la copia"
-    return ""
-
-
 def pb15() -> str:
     with tempfile.TemporaryDirectory() as tmp:
         b = Banco(Path(tmp))
@@ -820,7 +775,7 @@ def avvelena() -> int:
 
 
 CASI = {"PB01": pb01, "PB02": pb02, "PB03": pb03, "PB04": pb04, "PB05": pb05, "PB06": pb06, "PB07": pb07,
-        "PB08": pb08, "PB09": pb09, "PB10": pb10, "PB11": pb11, "PB12": pb12, "PB13": pb13, "PB14": pb14,
+        "PB08": pb08, "PB09": pb09, "PB10": pb10, "PB11": pb11, "PB12": pb12,
         "PB15": pb15, "PB16": pb16}
 
 

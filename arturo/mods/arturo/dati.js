@@ -1988,6 +1988,23 @@ export async function doppioniScartati() {
   const d = leggiScartati(await readTextFile(fileDoppioni()).catch(() => null)) ?? {};
   return Object.fromEntries(Object.entries(d).filter(([, v]) => scartata(v)).map(([k, v]) => [k, voceScarto(v).quando]));
 }
+// Le coppie probabili (23/11/2026, revisione passo 9c): il calcolo è di Arturo, `arturo progetti doppioni --json
+// --scartate FILE`, e legge da sé il file delle scartate. Volta non calcola più nel mod. null se l'Arturo
+// installato non ha il verbo o non risponde: il dialogo lo dice e chiede di aggiornare Arturo.
+export async function cercaDoppioni() {
+  const r = await arturo("progetti", ["doppioni", "--json", "--scartate", fileDoppioni()], "");
+  return r.ok && Array.isArray(r.json?.coppie) ? r.json.coppie : null;
+}
+// Dopo "Rimetti fra i doppioni" la barra scrive il file con un po' di ritardo: prima di rifare le coppie si
+// aspetta che la coppia non sia più fra le scartate, al più `ms`. Arturo rilegge il file, non lo stato del dialogo.
+export async function aspettaRimessa(chiave, ms = 6000) {
+  const fine = Date.now() + ms;
+  while (Date.now() < fine) {
+    if (!(chiave in (await doppioniScartati()))) return true;
+    await pausa(300);
+  }
+  return false;
+}
 // Scarta la coppia `chiave` (chiaveCoppia di doppioni.js), o la rimette fra i doppioni. La esegue la barra: due
 // gesti di fila si scrivono uno sull'altro, e writeTextFile rifiuta chi ha letto il file prima dell'altro. Allora
 // rilegge e riprova. Un file che non si legge (una virgola sbagliata dopo una correzione a mano) non si riscrive:

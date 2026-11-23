@@ -853,13 +853,10 @@ HZ185 nessun nome di persona nel mod (#6212): nei file di shared/volta il nome d
      nome di allora nel filo, si legge intera e la finestra mostra "Tu" per ogni autore diverso da claude.
 HZ186 arturo note senza nome di persona (#6212): --chi accetta claude o un nome di persona e rifiuta un nome
      storto, la firma è il nome scritto nel filo (una nota di prima tiene il suo), una nota senza filo va a "tu".
-HZ187 Cerca doppioni (#6188, Fase 5 del piano del 20/11/2026): doppioni() di doppioni.js segnala le coppie di
-     progetti che sembrano lo stesso (un nome alternativo che è anche un progetto, lo stesso nome scritto in due
-     modi, lo stesso titolo, la stessa riga di stato dello stesso giorno, lo stesso repository, una lettera di
-     differenza, un nome dentro l'altro quando uno dei due ha handoff senza scheda), col motivo e col progetto
-     che resta (nome alternativo, scheda, filoni, handoff, data, cartella, nome corto). Un guscio, senza scheda
-     e senza handoff, non entra in nessuna coppia: Arturo non avrebbe niente da unire. Una coppia scartata non torna.
-     I comandi doppioni e doppioniscarta portano i due slug in esadecimale, uguali nei due versi.
+HZ187 Cerca doppioni (#6188, Fase 5 del piano del 20/11/2026): le funzioni pure di doppioni.js, che non importa niente
+     e gira da sola. Dal 23/11/2026 (revisione, passo 9c) le coppie, il motivo e il vincitore li calcola Arturo
+     (arturo progetti doppioni, coi suoi banchi) e qui non si provano più: restano chiaveCoppia, uguale nei due versi,
+     e alContrario. I comandi doppioni e doppioniscarta portano i due slug in esadecimale, uguali nei due versi.
 HZ188 Cerca doppioni (#6188): le coppie scartate stanno in doppioni-scartati.json nella cartella di Volta;
      scartaDoppione di dati.js aggiunge senza cancellare, rilegge e riprova se un altro scarto ha scritto nel
      frattempo, rifiuta una chiave che non è una coppia di slug e avvisa se non riesce a scrivere.
@@ -945,10 +942,10 @@ HZ212 il Direttore che si capisce da solo (step 5 del piano): azioniCarta dà un
       su un permesso, Rispondi sulla raccomandata, altrimenti Apri), il permesso mostra il comando e il perché
       senza sigle, ogni gruppo dice cosa c'è dentro, il pannello Da fare si nasconde e torna com'era
       (pannelloConCoda), niente riga dei tasti, la testata dice Direttore.
-HZ213 Cerca doppioni a pezzi (22/11/2026): Herdr ferma senza errore il codice di un mod che gira troppo a lungo
-      senza cedere, e coi 172 progetti veri del PC Windows il dialogo restava su "Cerco i doppioni…".
-      doppioniACedere dà le stesse coppie di doppioni() e aspetta cedi() ogni DOPPIONI_PEZZO_MS; il dialogo
-      (apertura e "Rimetti fra i doppioni") usa solo quella.
+HZ213 Cerca doppioni da Arturo (22/11/2026, rifatto il 23/11/2026): il calcolo non gira più nel mod, che Herdr
+      ferma senza errore se non cede il turno. cercaDoppioni di dati.js chiama `arturo progetti doppioni --json
+      --scartate <file di Volta>` e dà le coppie, o null se Arturo non risponde; aspettaRimessa aspetta che la
+      barra tolga la coppia dal file. Il dialogo (apertura e "Rimetti fra i doppioni") usa solo quelle due.
 HZ214 Elimina progetto (22/11/2026, con node): la voce "Elimina progetto…" del menu di un progetto c'è solo con la
       capacità elimina e mai su Miscellanea; apre l'anteprima dell'unione in Miscellanea, che la barra lascia
       passare anche se Miscellanea non c'è ancora; il dialogo ha il pulsante Elimina e non "Scegli un altro
@@ -15283,72 +15280,12 @@ PROVA_DOPPIONI = r"""
 import * as d from "./doppioni.mjs";
 import * as m from "./sessioni.mjs";
 import { instrada } from "./comandi.mjs";
-const P = (slug, altro = {}) => ({ slug, titolo: "", riga: "", data: "", filoni: 0, handoff: false, cartella: false, alias: [], fonte: [], repo: "", ...altro });
-const vero = { fonte: ["handoff", "scheda"], handoff: true };
-const RIGA = "Claude costruisce Cerca doppioni (#6188).";
-const ALTRA = "Claude rilegge il pezzo e lo manda in revisione.";
-const lista = [
-  P("volta", { ...vero, titolo: "Volta", filoni: 35, data: "2026-11-21", riga: RIGA, cartella: true }),
-  P("herdr-arturo", { fonte: ["cartella", "handoff"], handoff: true, filoni: 1, data: "2026-11-21", riga: RIGA, cartella: true }),
-  P("arturo", { ...vero, titolo: "Arturo", filoni: 26, data: "2026-11-20" }),
-  // due gusci, senza scheda e senza handoff: non entrano in nessuna coppia, nemmeno con lo stesso titolo
-  P("arturo-tessera", { fonte: ["cartella"], cartella: true }),
-  P("volta-celeste", { fonte: ["cartella"], titolo: "Volta", cartella: true }),
-  P("gabbiano", { ...vero, titolo: "Gabbiano", filoni: 14, alias: ["infra"], data: "2026-11-20" }),
-  // un nome dentro l'altro, ma con la sua scheda: è un progetto vero, non un doppione
-  P("gabbiano-upgrade", { fonte: ["scheda"], titolo: "Gabbiano upgrade" }),
-  P("infra", { fonte: ["handoff"], handoff: true, filoni: 1, data: "2026-08-01" }),
-  P("due-mondi", { ...vero, filoni: 2, data: "2026-10-01" }),
-  P("duemondi", { fonte: ["handoff"], handoff: true, filoni: 3, data: "2026-11-01" }),
-  P("teleclub", { ...vero, filoni: 2, data: "2026-10-13" }),
-  P("telecub", { fonte: ["handoff"], handoff: true, filoni: 1, data: "2026-09-01" }),
-  // la stessa riga corta nello stesso giorno, e due nomi corti: niente
-  P("uf", { ...vero, titolo: "UF", filoni: 11, riga: "Fermo.", data: "2026-11-17" }),
-  P("eos", { ...vero, riga: "Fermo.", data: "2026-11-17" }),
-  P("sito-uf", { ...vero, titolo: "Sito UF", repo: "casa/sito" }),
-  P("ufficiostampa", { ...vero, titolo: "Ufficio Stampa", repo: "casa/sito" }),
-  P("post-studio", { ...vero, titolo: "Post Office" }),
-  P("postoffice-vecchio", { fonte: ["scheda"], titolo: "Post  office" }),
-  // la stessa riga lunga in due giorni diversi: niente
-  P("niente", { ...vero, riga: ALTRA, data: "2026-11-19" }),
-  P("stella", { ...vero, riga: ALTRA, data: "2026-11-17" }),
-  // una lettera di differenza su due nomi di quattro: niente
-  P("casa", vero),
-  P("cosa", vero),
-  // un nome dentro l'altro, tutti e due con handoff e senza scheda: niente dice quale dei due è il progetto
-  P("diario", { fonte: ["handoff"], handoff: true, filoni: 1 }),
-  P("diario-viaggio", { fonte: ["handoff"], handoff: true, filoni: 2 }),
-  // un nome contenuto, una volta sola: handoff scritti sotto un secondo nome
-  P("melchior", { ...vero, titolo: "Melchior", filoni: 4, data: "2026-11-18" }),
-  P("melchior-redesign", { fonte: ["handoff"], handoff: true, filoni: 1, data: "2026-07-08" }),
-  // un nome generico senza scheda dentro due progetti: ambiguo, niente
-  P("personale", { fonte: ["handoff"], handoff: true, filoni: 10, data: "2026-11-08" }),
-  P("fiscale-personale", { ...vero, filoni: 2, data: "2026-11-20" }),
-  P("niente-di-personale", { ...vero, filoni: 1, data: "2026-11-19" }),
-  // due edizioni: cambia solo una cifra
-  P("gara-2026", vero),
-  P("gara-2027", vero),
-  // tre progetti nello stesso repository: un monorepo, niente
-  P("mono-alfa", { ...vero, repo: "casa/mono" }),
-  P("mono-beta", { ...vero, repo: "casa/mono" }),
-  P("mono-gamma", { ...vero, repo: "casa/mono" }),
-];
 const out = {};
-const tutte = d.doppioni(lista);
-out.coppie = tutte.map((c) => [c.perdente, c.vincitore, c.forza]);
-out.testi = Object.fromEntries(tutte.map((c) => [c.chiave, [c.motivo, c.perche]]));
-out.chiavi = [d.chiaveCoppia("volta", "herdr-arturo"), d.chiaveCoppia("herdr-arturo", "volta"), Object.keys(tutte[0] ?? {}).sort()];
-out.scartate = d.doppioni(lista, { [d.chiaveCoppia("volta", "herdr-arturo")]: 1, "melchior|melchior-redesign": 2 }).map((c) => c.chiave);
-out.tetto = [d.doppioni(lista, {}, 2).length, d.doppioni(lista, null).length, d.doppioni(null).length, d.doppioni([null, {}, { slug: "" }, P("solo")]).length];
-out.distanze = [d.distanza("teleclub", "telecub"), d.distanza("volta", "volta"), d.distanza("a", "abcd"), d.distanza("casa", "cosa"), d.distanza("abcdef", "abdcef")];
-out.gusci = lista.filter(d.guscio).map((x) => x.slug);
-out.orfani = lista.filter(d.senzaScheda).map((x) => x.slug);
-const a = P("alfa", { ...vero, filoni: 2, data: "2026-11-01" }), b = P("beta", { ...vero, filoni: 2, data: "2026-11-01" });
-const v = (x, y) => { const r = d.vincitoreProposto(x, y); return [r.vincitore, r.perdente, r.perche]; };
-out.vince = [v(a, b), v(b, a), v(a, { ...b, data: "2026-11-02" }), v(a, { ...b, cartella: true }), v(P("alfa-lungo"), P("beta")),
-  v(P("alfa", { fonte: ["scheda"] }), P("beta", { ...vero, filoni: 9, fonte: ["handoff"] })), v(P("alfa", { alias: ["beta"] }), P("beta", { ...vero, filoni: 9 }))];
-const gira = tutte.length ? d.alContrario(tutte[0]) : {};
-out.contrario = [gira.perdente, gira.vincitore, gira.perche, gira.chiave === tutte[0]?.chiave, gira.motivo === tutte[0]?.motivo];
+out.chiavi = [d.chiaveCoppia("volta", "herdr-arturo"), d.chiaveCoppia("herdr-arturo", "volta"), d.chiaveCoppia(null, "a"), d.chiaveCoppia("b", undefined)];
+out.esporta = Object.keys(d).sort();
+const coppia = { chiave: "herdr-arturo|volta", perdente: "herdr-arturo", vincitore: "volta", forza: 3, motivo: "hanno la stessa riga di stato", perche: "ha la scheda" };
+const gira = d.alContrario(coppia);
+out.contrario = [gira.perdente, gira.vincitore, gira.perche, gira.chiave === coppia.chiave, gira.motivo === coppia.motivo, gira.forza];
 const senza = (c) => c.replace(/^arturo\./, "");
 const scarta = m.comandoScartaDoppione("volta", "herdr-arturo");
 out.comandi = [m.COMANDO_DOPPIONI, scarta === m.comandoScartaDoppione("Herdr Arturo", "volta"), scarta.split("-")[0], scarta.split("-").length];
@@ -15361,13 +15298,18 @@ console.log(JSON.stringify(out));
 
 
 def hz187(repo: Path, casa: Path) -> str | None:
-    """Cerca doppioni (#6188): le coppie probabili, il motivo, chi resta e i comandi, in doppioni.js, sessioni.js e comandi.js."""
+    """Cerca doppioni (#6188): le funzioni pure di doppioni.js (chiave, al contrario, esito dell'unione) e i comandi di sessioni.js e comandi.js.
+    Le coppie le calcola Arturo (23/11/2026, passo 9c): il mod non ha più doppioni(), segniDoppione e vincitoreProposto."""
     node = shutil.which("node")
     if not node:
         return None
     mod = repo / "shared/volta/mods/arturo"
-    if "import " in (mod / "doppioni.js").read_text(encoding="utf-8"):
+    testo = (mod / "doppioni.js").read_text(encoding="utf-8")
+    if "import " in testo:
         return "doppioni.js importa qualcosa: deve girare da solo, senza Herdr e senza gli altri file del mod"
+    for tornato in ("export function doppioni(", "export function segniDoppione(", "export function vincitoreProposto(", "doppioniACedere", "export const guscio"):
+        if tornato in testo:
+            return f"doppioni.js calcola di nuovo le coppie ({tornato}): il calcolo è di arturo progetti doppioni (bin/doppioni.py di Arturo)"
     for nome in ("doppioni", "sessioni", "comandi"):
         shutil.copyfile(mod / f"{nome}.js", casa / f"{nome}.mjs")
     (casa / "prova.mjs").write_text(PROVA_DOPPIONI, encoding="utf-8")
@@ -15375,44 +15317,12 @@ def hz187(repo: Path, casa: Path) -> str | None:
     if r.returncode != 0:
         return f"doppioni.js, sessioni.js o comandi.js non girano: {(r.stderr or r.stdout).strip()[-200:]}"
     d = json.loads(r.stdout.strip().splitlines()[-1])
-    # dalla più forte; a pari forza la più recente, poi la chiave. Ogni coppia: chi entra, chi resta, la forza
-    coppie = [["herdr-arturo", "volta", 3], ["infra", "gabbiano", 3], ["duemondi", "due-mondi", 3], ["postoffice-vecchio", "post-studio", 3],
-              ["ufficiostampa", "sito-uf", 3], ["melchior-redesign", "melchior", 2], ["telecub", "teleclub", 2]]
-    if d["coppie"] != coppie:
-        return (f"doppioni() segnala le coppie sbagliate, nell'ordine sbagliato o col vincitore sbagliato (un guscio non entra mai; un nome dentro "
-                f"l'altro vale solo fra una scheda e degli handoff senza scheda, una volta sola e senza un'altra coppia forte; due edizioni e un monorepo no): {d['coppie']}")
-    testi = {
-        "herdr-arturo|volta": ["hanno la stessa riga di stato, dello stesso giorno", "ha la scheda e più filoni (35 contro 1)"],
-        "gabbiano|infra": ["infra è già un nome alternativo di gabbiano", "infra è già un suo nome alternativo e ha la scheda"],
-        "due-mondi|duemondi": ["hanno lo stesso nome, scritto in due modi", "ha la scheda"],
-        "post-studio|postoffice-vecchio": ["hanno lo stesso titolo, Post Office", "ha gli handoff"],
-        "sito-uf|ufficiostampa": ["hanno lo stesso repository, casa/sito", "ha il nome più corto"],
-        "melchior|melchior-redesign": ["il nome melchior-redesign contiene melchior, e melchior-redesign ha handoff ma non ha la scheda", "ha la scheda e più filoni (4 contro 1)"],
-        "teleclub|telecub": ["i nomi cambiano di una lettera", "ha la scheda e più filoni (2 contro 1)"],
-    }
-    for k, atteso in testi.items():
-        if d["testi"].get(k) != atteso:
-            return f"il motivo o il perché del vincitore di {k}: {d['testi'].get(k)}, atteso {atteso}"
-    if d["chiavi"] != ["herdr-arturo|volta", "herdr-arturo|volta", ["chiave", "forza", "motivo", "perche", "perdente", "vincitore"]]:
-        return f"la chiave di una coppia cambia col verso, o la coppia porta altri campi: {d['chiavi']}"
-    # scartata herdr-arturo|volta, herdr-arturo non ha più una coppia forte: il suo nome dentro arturo torna a valere
-    if d["scartate"] != ["gabbiano|infra", "due-mondi|duemondi", "post-studio|postoffice-vecchio", "sito-uf|ufficiostampa", "arturo|herdr-arturo", "teleclub|telecub"]:
-        return f"una coppia scartata torna, o ne sparisce una non scartata: {d['scartate']}"
-    if d["tetto"] != [2, 7, 0, 0]:
-        return f"il tetto delle coppie, le scartate null o una lista storta: {d['tetto']}"
-    if d["distanze"] != [1, 0, 3, 1, 2]:
-        return f"distanza conta male le lettere che cambiano: {d['distanze']}"
-    if d["gusci"] != ["arturo-tessera", "volta-celeste"]:
-        return f"guscio prende un progetto con la scheda o con gli handoff: {d['gusci']}"
-    if d["orfani"] != ["herdr-arturo", "infra", "duemondi", "telecub", "diario", "diario-viaggio", "melchior-redesign", "personale"]:
-        return f"senzaScheda non prende i progetti con handoff e senza scheda: {d['orfani']}"
-    vince = [["alfa", "beta", "viene prima in ordine alfabetico"], ["alfa", "beta", "viene prima in ordine alfabetico"], ["beta", "alfa", "ha l'handoff più recente"],
-             ["beta", "alfa", "ha la cartella"], ["beta", "alfa-lungo", "ha il nome più corto"], ["alfa", "beta", "ha la scheda"],
-             ["alfa", "beta", "beta è già un suo nome alternativo"]]
-    if d["vince"] != vince:
-        return f"vincitoreProposto: l'ordine dei criteri o il perché (la scheda vince sui filoni, un nome alternativo su tutto): {d['vince']}"
-    if d["contrario"] != ["volta", "herdr-arturo", None, True, True]:
-        return f"alContrario non scambia i due progetti, o tiene il perché di Volta: {d['contrario']}"
+    if d["chiavi"] != ["herdr-arturo|volta", "herdr-arturo|volta", "|a", "|b"]:
+        return f"la chiave di una coppia cambia col verso, o un valore vuoto la rompe: {d['chiavi']}"
+    if d["esporta"] != ["alContrario", "chiaveCoppia", "dopoProva", "dopoUnione", "unioneInCorso"]:
+        return f"doppioni.js esporta altro che le cinque funzioni pure (chiave, al contrario, esito dell'unione): {d['esporta']}"
+    if d["contrario"] != ["volta", "herdr-arturo", None, True, True, 3]:
+        return f"alContrario non scambia i due progetti, o tiene il perché di Arturo: {d['contrario']}"
     if d["comandi"] != ["arturo.doppioni", True, "arturo.doppioniscarta", 3]:
         return f"i comandi di Cerca doppioni (lo scarto è lo stesso nei due versi): {d['comandi']}"
     if d["letti"] != [{"a": "herdr-arturo", "b": "volta"}, None, None, None, None, None]:
@@ -15515,8 +15425,8 @@ def hz189(repo: Path, casa: Path) -> str | None:
         ("barra.js", ('else if (c === "doppioni") apriDoppioni();',
                       'else if (c === "doppioni-scarta") { const x = leggiScartaDoppione(arg); if (x) this.lungo(c, cx, () => scartaDoppione(chiaveCoppia(x.a, x.b))); }')),
         ("doppioniui.js", ('aperto = openOverlay({ mod: "arturo", props: { parte: "doppioni" }, kind: "dialog", width: 640 });',
-                           "const [memoria, via] = await Promise.all([progettiMemoria(), doppioniScartati()]);",
-                           "this.coppie = await doppioniACedere(memoria, via, () => cx.sleep(0));",
+                           "const [memoria, via, coppie] = await Promise.all([progettiMemoria(), doppioniScartati(), cercaDoppioni()]);",
+                           "this.coppie = coppie;",
                            "run(comandoUnisciProva(c.perdente, c.vincitore));",
                            "run(comandoScartaDoppione(c.perdente, c.vincitore));",
                            "this.coppie = this.coppie.filter((x) => x.chiave !== c.chiave);",
@@ -15599,7 +15509,7 @@ def hz190(repo: Path, casa: Path) -> str | None:
                            "this.via[c.chiave] = Date.now();",
                            "run(comandoRiprendiDoppione(a, b));",
                            "delete this.via[chiave];",
-                           "this.coppie = await doppioniACedere(this.memoria, this.via, () => cx.sleep(0));",
+                           "const coppie = await cercaDoppioni();",
                            "const l = rivedi ? [] : this.coppie ?? [];",
                            'bottone(`dp-riprendi-${k}`, "Rimetti fra i doppioni", (cx) => this.riprendi(k, cx), false)',
                            'bottone("dp-rivedi", rivedi ? "Torna ai doppioni" : "Rivedi le scartate", (cx) => this.volta(cx), false)',
@@ -16960,43 +16870,74 @@ def hz212(repo: Path, casa: Path) -> str | None:
 
 
 
-PROVA_DOPPIONI_PEZZI = r"""
-import { doppioni, doppioniACedere, DOPPIONI_PEZZO_MS } from "./doppioni.mjs";
-// 172 progetti come quelli veri: schede, handoff, alias e qualche doppione
-const l = [];
-for (let i = 0; i < 168; i += 1) l.push({ slug: `progetto-${i}`, titolo: `Progetto ${i}`, fonte: ["scheda"], filoni: i % 3, data: `2026-11-${String(1 + (i % 28)).padStart(2, "0")}`, alias: i % 7 ? [] : [`p${i}`] });
-l.push({ slug: "teleclub", fonte: ["scheda"], filoni: 2 }, { slug: "telecub", filoni: 1 }, { slug: "due-mondi", fonte: ["scheda"] }, { slug: "duemondi", filoni: 1 });
-let t = 0, cessioni = 0;
-const ora = () => (t += 7);
-const via = await doppioniACedere(l, {}, async () => { cessioni += 1; }, 40, ora);
-console.log(JSON.stringify({ uguali: JSON.stringify(via) === JSON.stringify(doppioni(l, {})), quante: via.length, cessioni, pezzo: DOPPIONI_PEZZO_MS }));
+PROVA_CERCA_DOPPIONI = r"""
+import { writeFileSync } from "node:fs";
+import { cercaDoppioni, aspettaRimessa, fileDoppioni } from "./dati.mjs";
+import { eseguiti } from "./herdr.mjs";
+const out = {};
+out.coppie = await cercaDoppioni();
+const arturo = eseguiti.filter((e) => e.includes("progetti"));
+out.argv = arturo.map((e) => e.slice(e.indexOf("progetti")));
+out.file = fileDoppioni().slice(process.env.HZ_APP.length);
+out.storta = await cercaDoppioni();
+out.rotta = await cercaDoppioni();
+// aspettaRimessa: la coppia è ancora scartata (n dispari) e il tempo finisce, poi la barra la rimette (n pari)
+writeFileSync(fileDoppioni(), JSON.stringify({ "alfa|beta": { n: 1, quando: 5 } }), "utf-8");
+const t0 = Date.now();
+out.ancora = await aspettaRimessa("alfa|beta", 700);
+out.attesa = Date.now() - t0 >= 600;
+writeFileSync(fileDoppioni(), JSON.stringify({ "alfa|beta": { n: 2, quando: 6 } }), "utf-8");
+out.rimessa = await aspettaRimessa("alfa|beta", 700);
+out.altra = await aspettaRimessa("mai|vista", 700);
+console.log(JSON.stringify(out));
 """
 
 
 def hz213(repo: Path, casa: Path) -> str | None:
-    """Cerca doppioni a pezzi (22/11/2026): stesse coppie, il turno ceduto, e il dialogo che non calcola d'un fiato."""
+    """Cerca doppioni da Arturo (22/11/2026, rifatto il 23/11/2026): cercaDoppioni chiama arturo progetti doppioni
+    col file delle scartate di Volta e dà le coppie, o null; aspettaRimessa aspetta la barra; il dialogo non calcola."""
     mod_ = repo / "shared/volta/mods/arturo"
     ui = (mod_ / "doppioniui.js").read_text(encoding="utf-8")
-    if re.search(r"(?<![A-Za-z])doppioni\(", ui):
-        return "doppioniui.js calcola ancora le coppie d'un fiato con doppioni(): Herdr lo ferma a metà sui progetti veri"
-    if ui.count("await doppioniACedere(") != 2 or ui.count("() => cx.sleep(0)") < 2:
-        return "il dialogo non calcola a pezzi all'apertura e dopo Rimetti fra i doppioni"
+    if "doppioniACedere" in ui or re.search(r"(?<![A-Za-z])doppioni\(", ui):
+        return "doppioniui.js calcola ancora le coppie nel mod: il calcolo è di arturo progetti doppioni, e Herdr ferma un mod che gira a lungo"
+    if ui.count("cercaDoppioni()") != 2:
+        return f"il dialogo deve chiedere le coppie ad Arturo due volte, all'apertura e dopo Rimetti fra i doppioni: {ui.count('cercaDoppioni()')}"
+    corpo = ui.split("  riprendi(chiave, cx) {", 1)[1].split("\n  }\n", 1)[0]
+    if corpo.find("await aspettaRimessa(chiave);") < 0 or corpo.find("await aspettaRimessa(chiave);") > corpo.find("cercaDoppioni()"):
+        return "doppioniui.js: dopo Rimetti fra i doppioni Arturo rilegge il file prima che la barra lo scriva, e la coppia resta fuori"
     node = shutil.which("node")
     if not node:
         return None
-    shutil.copyfile(mod_ / "doppioni.js", casa / "doppioni.mjs")
-    (casa / "prova.mjs").write_text(PROVA_DOPPIONI_PEZZI, encoding="utf-8")
-    r = subprocess.run([node, str(casa / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    mod = casa / "mod"
+    mod.mkdir()
+    mod_dati(repo, mod, (mod_ / "dati.js").read_text(encoding="utf-8"))
+    (mod / "prova.mjs").write_text(PROVA_CERCA_DOPPIONI, encoding="utf-8")
+    app = casa / "app"
+    app.mkdir()
+    (app / "arturo.json").write_text(json.dumps({"arturo": ["python3", "/x/bin/arturo"], "radice": "/x", "base": str(casa), "chi": "federico"}), encoding="utf-8")
+    coppia = {"chiave": "herdr-arturo|volta", "perdente": "herdr-arturo", "vincitore": "volta", "forza": 3, "motivo": "hanno la stessa riga di stato", "perche": "ha la scheda"}
+    risposte = [{"code": 0, "stdout": json.dumps({"versione": 1, "coppie": [coppia], "avvisi": []}), "stderr": ""},
+                {"code": 3, "stdout": "", "stderr": "uso: arturo progetti doppioni"},
+                {"code": 0, "stdout": json.dumps({"coppie": "no"}), "stderr": ""}]
+    env = {**os.environ, "HZ_APP": str(app), "HZ_CASA": str(casa / "casa"), "HZ_EXEC_LISTA": json.dumps(risposte)}
+    r = subprocess.run([node, str(mod / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=60, env=env)
     if r.returncode != 0:
-        return f"doppioniACedere non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+        return f"cercaDoppioni o aspettaRimessa non girano: {(r.stderr or r.stdout).strip()[-200:]}"
     d = json.loads(r.stdout.strip().splitlines()[-1])
-    if not d["uguali"] or d["quante"] < 2:
-        return f"doppioniACedere non dà le stesse coppie di doppioni(): {d}"
-    # 7 ms finti per lettura dell'orologio, una lettura per riga: con 172 progetti le cessioni sono decine
-    if d["cessioni"] < 10 or d["pezzo"] > 100:
-        return f"doppioniACedere non cede il turno abbastanza spesso: {d}"
+    if d["coppie"] != [coppia]:
+        return f"cercaDoppioni non dà le coppie di Arturo, come sono: {d['coppie']}"
+    primo = d["argv"][0] if d["argv"] else []
+    if primo[:4] != ["progetti", "doppioni", "--json", "--scartate"] or not primo[4].replace("\\", "/").endswith("/doppioni-scartati.json"):
+        return f"cercaDoppioni non passa ad Arturo il file delle scartate di Volta: {d['argv']}"
+    if d["file"].replace("\\", "/") != "/doppioni-scartati.json":
+        return f"il file delle scartate non è doppioni-scartati.json: {d['file']}"
+    if d["storta"] is not None or d["rotta"] is not None:
+        return f"un Arturo che non ha il verbo, o una risposta senza coppie, non dà null: {d['storta']} {d['rotta']}"
+    if d["ancora"] is not False or d["attesa"] is not True:
+        return f"aspettaRimessa dà il sì con la coppia ancora scartata, o non aspetta il tempo: {d['ancora']} {d['attesa']}"
+    if d["rimessa"] is not True or d["altra"] is not True:
+        return f"aspettaRimessa non vede la coppia rimessa, o una mai scartata: {d['rimessa']} {d['altra']}"
     return None
-
 
 
 PROVA_ELIMINA = r"""
@@ -17405,8 +17346,6 @@ VELENI = [
     ('HZ215', 'shared/volta/mods/arturo/dati.js', '"progetti", "nuovo", String(nome ?? "").trim(),', '"progetti", "nuovo", String(nome ?? ""),'),
     ('HZ215', 'shared/volta/mods/arturo/dati.js', '  if (typeof d?.rifiuto === "string" && d.rifiuto.trim()) return { ok: false, testo: d.rifiuto.trim() };\n', ''),
     ('HZ215', 'shared/volta/mods/arturo/barra.js', '    else if (c === "rileggi-progetti") this.carica(cx);\n', ''),
-    ('HZ213', 'shared/volta/mods/arturo/doppioni.js', '    if (ora() - da >= DOPPIONI_PEZZO_MS) { await cedi(); da = ora(); }', '    if (ora() - da >= DOPPIONI_PEZZO_MS) { da = ora(); }'),
-    ('HZ213', 'shared/volta/mods/arturo/doppioniui.js', '        this.coppie = await doppioniACedere(memoria, via, () => cx.sleep(0));', '        this.coppie = doppioni(memoria, via);'),
     ("HZ209", "shared/volta/mods/arturo/sessioni.js", '  for (let i = fine, piene = 0; i >= 0 && piene < DIALOGO_CODA; i--) {', '  for (let i = fine, piene = 0; i >= 0; i--) {'),
     ("HZ209", "shared/volta/mods/arturo/sessioni.js", "    else if (r.trim() && opzioni.length) opzioni[opzioni.length - 1].testo += ` ${r.trim()}`;", ""),
     ("HZ209", "shared/volta/mods/arturo/sessioni.js", "  const no = opzioni.find((o) => /^No\\b/.test(o.testo))?.n ?? null;", "  const no = opzioni[1]?.n ?? null;"),
@@ -17573,26 +17512,14 @@ VELENI = [
     ('HZ191', 'shared/volta/mods/arturo/volta_note.py', 'return {"note": leggi(), "doppioni": doppioni_leggi()}', 'return {"note": leggi(), "doppioni": None}'),
     ('HZ191', 'shared/volta/mods/arturo/volta_note.py', '        if not COPPIA.match(k) or isinstance(n, bool)', '        if isinstance(n, bool)'),
     ('HZ191', 'shared/volta/mods/arturo/volta_note.py', '    return os.path.normcase(os.path.abspath(app)) != os.path.normcase(os.path.abspath(serie))', '    return bool(os.environ.get("HERDR_APP_HOME"))'),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', 'export const DOPPIONI_SOGLIA = 2;', 'export const DOPPIONI_SOGLIA = 3;'),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', '    if (a.slug === b.slug || chiave in via) continue;', '    if (a.slug === b.slug) continue;'),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', '    const orfano = senzaScheda(lungo) ? lungo : senzaScheda(corto) ? corto : null;', '    const orfano = lungo;'),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', '    if (orfano && conScheda(altro)) segni.push(', '    if (orfano) segni.push('),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', '    if (guscio(a) || guscio(b)) continue;\n', ''),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', 'export const senzaScheda = (m) => conHandoff(m) && !conScheda(m);', 'export const senzaScheda = (m) => !conScheda(m);'),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', ' && a?.data && a.data === b?.data)\n', ')\n'),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', '  if (ra.length >= RIGA_MIN && ra === ', '  if (ra === '),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', '    if (!edizioni && ((d === 1 && corto >= 5) || (d === 2 && corto >= 9))) segni.push(', '    if (!edizioni && d <= 2) segni.push('),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', '    if (!edizioni && ((d === 1', '    if (((d === 1'),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', '  if (repo && !repoComuni.has(repo) && repo === ', '  if (repo && repo === '),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', '(volte.get(c.dentro) === 1 && !forti.has(c.dentro)));', '(!forti.has(c.dentro)));'),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', '(volte.get(c.dentro) === 1 && !forti.has(c.dentro)));', '(volte.get(c.dentro) === 1));'),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', '    [Number(conScheda(a)), Number(conScheda(b)), "ha la scheda", "ha la scheda"],\n', ''),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', '    [Number(alias(a).includes(sb)), Number(alias(b).includes(sa)), `${sb} è già un suo nome alternativo`, `${sa} è già un suo nome alternativo`],\n', ''),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', '    if (perA === vinceA && i < criteri.length - SPAREGGI) {', '    if (perA === vinceA) {'),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', '  return coppie.sort((x, y) => y.forza - x.forza || ', '  return coppie.sort((x, y) => '),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', '    .slice(0, Math.max(0, quante)).map(', '    .map('),
     ('HZ187', 'shared/volta/mods/arturo/doppioni.js', 'vincitore: c.perdente, perche: null });', 'vincitore: c.perdente });'),
-    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', 'export const guscio = (m) => !conScheda(m) && !conHandoff(m);', 'export const guscio = (m) => !conScheda(m);'),
+    ('HZ187', 'shared/volta/mods/arturo/doppioni.js', '.sort().join("|");', '.join("|");'),
+    ('HZ213', 'shared/volta/mods/arturo/dati.js', '["doppioni", "--json", "--scartate", fileDoppioni()]', '["doppioni", "--json"]'),
+    ('HZ213', 'shared/volta/mods/arturo/dati.js', 'return r.ok && Array.isArray(r.json?.coppie) ? r.json.coppie : null;', 'return r.json?.coppie ?? [];'),
+    ('HZ213', 'shared/volta/mods/arturo/dati.js', '    if (!(chiave in (await doppioniScartati()))) return true;\n', '    return true;\n'),
+    ('HZ213', 'shared/volta/mods/arturo/doppioniui.js', '        this.coppie = coppie;\n', '        this.coppie = [];\n'),
+    ('HZ213', 'shared/volta/mods/arturo/doppioniui.js', '      await aspettaRimessa(chiave);\n', ''),
+    ('HZ213', 'shared/volta/mods/arturo/doppioniui.js', '      const coppie = await cercaDoppioni();\n      if (coppie) this.coppie = coppie;\n', '      this.coppie = this.coppie;\n'),
     ('HZ187', 'shared/volta/mods/arturo/sessioni.js', 'coppia("doppioniscarta", ...[slug(a), slug(b)].sort());', 'coppia("doppioniscarta", slug(a), slug(b));'),
     ('HZ187', 'shared/volta/mods/arturo/sessioni.js', '  if (!a || !b || slug(a) !== a || slug(b) !== b || a === b) return null;', '  if (!a || !b || slug(a) !== a || slug(b) !== b) return null;'),
     ('HZ187', 'shared/volta/mods/arturo/comandi.js', 'if (/^doppioniscarta-(?:[0-9a-f]{4})+-(?:[0-9a-f]{4})+$/.test(c))', 'if (c.startsWith("doppioniscarta-"))'),
@@ -17614,7 +17541,7 @@ VELENI = [
     ('HZ189', 'shared/volta/mods/arturo/main.js', 'compito: Compito, doppioni: Doppioni, unisci: Unisci,', 'compito: Compito, unisci: Unisci,'),
     ('HZ189', 'shared/volta/mods/arturo/doppioniui.js', '    if (Date.now() - this.ultimoScarto < SCARTO_PAUSA_MS) return;\n', ''),
     ('HZ189', 'shared/volta/mods/arturo/doppioniui.js', '    run(comandoUnisciProva(c.perdente, c.vincitore));', '    run(comandoUnisciVai(c.perdente, c.vincitore));'),
-    ('HZ189', 'shared/volta/mods/arturo/doppioniui.js', '        this.coppie = await doppioniACedere(memoria, via, () => cx.sleep(0));', '        this.coppie = await doppioniACedere(memoria, {}, () => cx.sleep(0));'),
+    ('HZ189', 'shared/volta/mods/arturo/doppioniui.js', '        this.coppie = coppie;\n', '        this.coppie = [];\n'),
     ('HZ189', 'shared/volta/mods/arturo/doppioniui.js', '    run(comandoScartaDoppione(c.perdente, c.vincitore));\n', ''),
     ('HZ189', 'shared/volta/mods/arturo/doppioniui.js', '    this.chiudi();\n  }\n\n  // Unisci dalla riga', '    this.chiudi();\n    run("arturo.casa-chiudi");\n  }\n\n  // Unisci dalla riga'),
     ('HZ184', 'shared/volta/installa-herdr.sh', '  [ -n "$programma" ] && return 0\n', ''),

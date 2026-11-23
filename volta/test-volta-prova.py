@@ -393,7 +393,7 @@ def pv04(volta: Path, tmp: Path) -> str | None:
         return "l'ambiente non ha HOME e PATH"
 
     vero = tmp / "arturo-vero"
-    for nome in ("arturo", "unisci.py"):
+    for nome in ("arturo", "unisci.py", "doppioni.py"):
         scrivi(vero / "bin" / nome, "")
     vera = m.CASA_VERA
     scrivi(vera / "arturo.json", {"chi": "tizio", "arturo": ["python3", str(vero / "bin" / "arturo")], "radice": str(vero), "app_canale": "canale",
