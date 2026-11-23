@@ -124,7 +124,7 @@ export class Barra {
     else if ((c === "nota" || c === "note") && !sa(shared("arturo.capacita"), "note")) notify({ title: "Le note sulla finestra non ci sono", body: "L'Arturo di questa Volta non le porta ancora.", level: "info" });
     else if (c === "nota") this.lungo(c, cx, () => apriNota(arg));
     else if (c === "note") apriElenco();
-    else if (c === "versione") { const m = shared("arturo.mod"); notify({ title: rigaMod(m)?.testo ?? "Il mod non ha una versione", body: m?.motivo ?? `Ultimo controllo: ${m?.esito ?? "mai"}.`, level: "info" }); }
+    else if (c === "versione") { const m = shared("arturo.mod"); notify({ title: rigaMod(m)?.testo ?? "Il mod non ha una versione", body: (m?.programmi?.app?.esito === "ricompila" ? m.programmi.app.motivo : null) ?? m?.motivo ?? `Ultimo controllo: ${m?.esito ?? "mai"}.`, level: "info" }); }
     else if (c === "gruppi") setShared("arturo.volta.gruppi", arg);
     else if (c === "movimento") giraMovimento(arg);
     else if (c === "muto") giraMuto(arg);

@@ -17,6 +17,63 @@ upstream release tag:
   - the app's log also goes to a rotated volta.log in the system's log folder (src/applog.rs);
   - this NOTICE and VOLTA.md.
 
+Rust files changed or added since Herdr v0.1.15 (every modified file carries
+this notice; volta/volta-sync.sh stops the publication when this list and the
+real difference from the Herdr tag no longer match):
+  - build.rs
+  - src/applog.rs
+  - src/badge.rs
+  - src/commands.rs
+  - src/control.rs
+  - src/core_bin/cli_link.rs
+  - src/feedback.rs
+  - src/files.rs
+  - src/keys.rs
+  - src/layout.rs
+  - src/macos.rs
+  - src/macos_check.rs
+  - src/main.rs
+  - src/mirror_sync.rs
+  - src/mod_files.rs
+  - src/model.rs
+  - src/mods.rs
+  - src/mods/lifecycle_tests.rs
+  - src/mods/render_tests.rs
+  - src/programs.rs
+  - src/prova.rs
+  - src/remote_shell.rs
+  - src/settings.rs
+  - src/setup.rs
+  - src/telemetry.rs
+  - src/terminal.rs
+  - src/terminal/drag_paths.rs
+  - src/update.rs
+  - src/update_notes.rs
+  - src/vt.rs
+  - src/window.rs
+  - src/window/pane_size.rs
+  - src/window/titlebar.rs
+  - tests/shot_pixels.rs
+  - vendor/gpui-kit/crates/base/src/input/editor/highlighting.rs
+  - vendor/gpui-kit/crates/base/src/text_selection.rs
+  - vendor/gpui-kit/crates/base/src/virtual_list.rs
+  - vendor/gpui-kit/crates/shell/src/drag_paths.rs
+  - vendor/gpui-kit/crates/shell/src/engine/quickjs/entity_api.rs
+  - vendor/gpui-kit/crates/shell/src/engine/quickjs/host_modules.rs
+  - vendor/gpui-kit/crates/shell/src/engine/quickjs/mod.rs
+  - vendor/gpui-kit/crates/shell/src/engine/quickjs/scheduler.rs
+  - vendor/gpui-kit/crates/shell/src/engine/quickjs/window_api.rs
+  - vendor/gpui-kit/crates/shell/src/host_modules.rs
+  - vendor/gpui-kit/crates/shell/src/input_tokens.rs
+  - vendor/gpui-kit/crates/shell/src/lib.rs
+  - vendor/gpui-kit/crates/shell/src/materialize.rs
+  - vendor/gpui-kit/crates/shell/src/materialize/element_registry.rs
+  - vendor/gpui-kit/crates/shell/src/root.rs
+  - vendor/gpui-kit/crates/shell/src/tests/render.rs
+  - vendor/gpui-kit/crates/shell/src/typings.rs
+  - vendor/gpui-pre-macos/src/window.rs
+  - vendor/gpui-pre/src/window.rs
+
 The command line (herdr-app), herdr-core, ~/.config/herdr-app, mods and
 layouts are Herdr's and stay compatible with it.
 

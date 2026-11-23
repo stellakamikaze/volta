@@ -72,6 +72,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   restano. Lo stato sta in `sounds.enabled` di `~/.config/herdr-app/settings.json` (`conMuto` di
   `sessioni.js`, `giraMuto` di `comuni.js`), quindi resta dopo un riavvio e lo vede anche Impostazioni
   dell'app. `herdr-app do arturo.muto-acceso` e `arturo.muto-spento` lo mettono senza tasti.
+- La nota su Windows (#6423, 23/11/2026): oggi è Ctrl+Shift+M (`nota` in `comuni.js`, `keys-ctrl.json`), mentre sul Mac
+  è ⌘⇧N, che su Windows è già il compito nuovo. Ctrl+Alt+N le darebbe la stessa lettera del Mac, ma su Windows
+  Ctrl+Alt è AltGr (`defaults/AGENTS.md`): su certe tastiere AltGr+N scrive un carattere nel terminale e il tasto
+  lo ruberebbe. Il tasto non si sposta finché una persona sulla tastiera di Windows di Federico non prova che
+  AltGr+N non scrive niente (Ctrl+Alt+M e Ctrl+Alt+Z ci sono già e non hanno dato problemi). Dopo la prova si
+  cambiano insieme `keys-ctrl.json`, `TASTI_NUOVI` di `volta_mod.py`, `comuni.js` e questa riga.
 - Per provare un mod non ancora pubblicato: `volta_mod.py installa --da <cartella arturo/>`. Resta sei ore,
   poi torna quello del repository.
 - Pubblicare: salva in `arturo/`, lancia `python3 volta/pubblica-mod.py` (controlla che `arturo/` sia salvata,
@@ -525,6 +531,12 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
 - `volta/volta-sync.sh`: se Herdr ha un tag nuovo, rebase del ramo `volta`, build con
   `scripts/package`, controllo dei mod, pubblicazione di pacchetto e `app/latest.json` nel canale.
   Se il rebase va in conflitto, la versione resta quella di prima e lo script lo dice.
+  Dopo il rebase controlla anche che `NOTICE` elenchi tutti i file Rust diversi dal tag di Herdr (Apache 2.0:
+  ogni file cambiato lo dichiara): un file in più o in meno ferma la corsa con ERRORE e dice quale. Sul tag
+  nuovo l'elenco si rifà con `git diff --name-only <tag> HEAD -- '*.rs'` (#6423, banco VS14).
+- Su Windows l'app non si aggiorna da sola: `app_windows()` di `volta_mod.py` confronta `herdr-app --version`
+  con `app/latest.json` del canale. Se il canale è più nuovo, la riga del mod in Impostazioni dice "Volta da
+  ricompilare" e `versione` ne spiega il motivo (#6423, HZ57).
 - Canale: `https://amaltea.tail29c508.ts.net/volta`, solo sulla rete Tailscale
   (`VOLTA_RELEASES_URL` lo cambia al build o a runtime).
 - Firma: identità "Arturo firma locale" del portachiavi (`firma-locale.sh` del ramo `herdr` di Arturo);

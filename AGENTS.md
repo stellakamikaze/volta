@@ -81,6 +81,35 @@ On Linux, test UI changes in the sandbox: `scripts/sandbox up`, then `do
 on your screen. Never fake input on a real display. Run `scripts/sandbox
 down` when done.
 
+## What a mod may spend (QuickJS budgets, Volta)
+
+Herdr stops a mod that spends more than its budget, without an error in the
+window: the call just ends. Source:
+`vendor/gpui-kit/crates/shell/src/engine/quickjs/` (`sandbox.rs` `Budgets`,
+`scheduler.rs`, `host.rs`). Re-read the numbers there when you change a mod
+that does real work.
+
+| What | Limit | Where |
+| --- | --- | --- |
+| render and layout, one call | 50 ms | `Budgets::render` |
+| event handler or task, one call | 500 ms | `Budgets::event` |
+| module evaluation at startup | 5 s | `Budgets::detached` |
+| heap of one runtime | 256 MiB | `memory_limit_bytes` |
+| interpreter stack | 1 MiB | `max_stack_size_bytes` |
+| promise jobs, one drain | 100,000 (10,000 in a transaction) | `MAX_JOBS_PER_DRAIN`, `MAX_TRANSACTIONAL_JOBS` |
+| outstanding host tasks per runtime | 1,024 | `MAX_OUTSTANDING_TASKS_PER_RUNTIME` |
+| module file | 8 MiB | `MAX_MODULE_BYTES` |
+| file read / write by a mod | 64 MiB / 8 MiB | `host.rs` |
+| `fetch` body, `net` and `fetch` timeout | 8 MiB, 30 s | `standard/` |
+
+The clock restarts at every call from the host, not at every line of script.
+A loop that can run longer than a budget must hand the turn back with
+`await cx.sleep(0)` about every 50 ms, which starts a new task call with a fresh
+clock. Without it the call is cut at 500 ms and nothing says why
+(`doppioniACedere` in `arturo/mods/arturo/doppioni.js`: 14,600 pairs stopped
+silently on the Windows machine, 22/11/2026). Slice the work by elapsed time,
+not by item count: the same loop is faster on a Mac than on a Windows laptop.
+
 ## Contributing
 
 Work on a branch and open a pull request to `master`. CI must pass and Can

@@ -20,6 +20,7 @@
 # VS12 il rebase butta un merge con una riga sua in volta/: ERRORE, volta e canale fermi
 # VS13 volta-agente.sh (launchctl finto) scrive tre LaunchAgent: il terzo lancia pubblica-beta.py alle 6:30
 #      dentro la sandbox, con Documenti negato; --togli li toglie tutti e tre (#6217)
+# VS14 un file Rust nuovo che il NOTICE non elenca ferma la corsa (ERRORE, canale intatto); col NOTICE giusto pubblica (#6423)
 #
 #   AGENTE_SCRIPT=<file> test-volta-sync.sh   VS13 su un'altra versione di volta-agente.sh
 #   VECCHIO_SCRIPT=<file> test-volta-sync.sh  gli stessi casi su un'altra versione dello script
@@ -37,7 +38,7 @@ fi
 [[ -n ${VECCHIO_SCRIPT:-} ]] && script=$VECCHIO_SCRIPT
 
 rossi=0
-CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08 VS09 VS10 VS11 VS12 VS13)
+CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08 VS09 VS10 VS11 VS12 VS13 VS14)
 ok() { echo "$1 VERDE"; }
 ko() { echo "$1 ROSSO: $2"; rossi=$((rossi + 1)); }
 g() { git -c user.name=banco -c user.email=banco@example.invalid "$@"; }
@@ -261,6 +262,33 @@ else
   if [[ $rc != 0 ]]; then ko VS10 "corsa dopo il push rifiutato: exit $rc: $(tail -1 "$t/out")"
   elif ! grep -q '"version": "0.6.0\.' "$t/canale/app/latest.json" 2>/dev/null; then ko VS10 "latest.json non dice 0.6.0"
   else ok VS10; fi
+fi
+
+# VS14: NOTICE deve elencare i file Rust diversi da Herdr (#6423). Su volta arriva un file Rust nuovo che il
+# NOTICE non elenca: --forza esce con ERRORE e dice quale file manca, e il canale resta com'era. Poi il NOTICE
+# lo elenca, e la corsa pubblica. (Prima di VS11: lì il tag nuovo v0.7.0 è già in conflitto.)
+cd "$t/mano"
+g fetch -q origin
+g checkout -q -B lavoro14 origin/volta
+mkdir -p src && echo 'fn main() {}' > src/nuovo14.rs && g add src/nuovo14.rs && g commit -qm "volta: file rust nuovo"
+g push -q origin lavoro14:volta
+cd "$t"
+canale14=$(cat "$t/canale/app/latest.json")
+corri --forza
+rc=$(cat "$t/rc")
+if [[ $rc != 1 ]]; then ko VS14 "file Rust fuori dal NOTICE: exit $rc, atteso 1: $(tail -1 "$t/out")"
+elif ! grep -q "manca nel NOTICE: src/nuovo14.rs" "$t/out"; then ko VS14 "manca la riga del file: $(tail -1 "$t/out")"
+elif [[ $(cat "$t/canale/app/latest.json") != "$canale14" ]]; then ko VS14 "canale cambiato nonostante l'errore"
+elif git -C "$t/fork" rev-parse -q --verify volta-nuova >/dev/null; then ko VS14 "ramo volta-nuova rimasto"
+else
+  cd "$t/mano"
+  printf 'Volta\n\nRust files changed or added since Herdr:\n  - src/nuovo14.rs\n' > NOTICE && g add NOTICE && g commit -qm "volta: NOTICE elenca nuovo14"
+  g push -q origin lavoro14:volta
+  cd "$t"
+  corri --forza
+  rc=$(cat "$t/rc")
+  if [[ $rc != 0 ]]; then ko VS14 "NOTICE giusto: exit $rc, atteso 0: $(tail -1 "$t/out")"
+  else ok VS14; fi
 fi
 
 # VS11: un ramo risolto cancellato su GitHub non si sceglie più (fetch --prune). Tag v0.7.0 in conflitto,

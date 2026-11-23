@@ -1428,10 +1428,46 @@ def sposta_app(vecchio: Path, app: list) -> dict:
             togli(lavoro)
 
 
+def versione_canale_app() -> str:
+    """La versione che il canale di Volta pubblica oggi (app/latest.json), o "" se il canale non si legge.
+    L'indirizzo è lo stesso che usa l'app: VOLTA_RELEASES_URL, poi `app_canale` di arturo.json."""
+    canale = str(os.environ.get("VOLTA_RELEASES_URL") or config().get("app_canale") or "").rstrip("/")
+    if not canale:
+        return ""
+    try:
+        return str(json.loads(scarica_testo(canale + "/app/latest.json")).get("version") or "")
+    except Exception:  # noqa: BLE001 un canale giù non è un guasto dell'app
+        return ""
+
+
+def app_windows() -> dict:
+    """Su Windows l'app non si aggiorna da sola: la compila una persona (o Claude) dal ramo volta. La barra deve
+    dire quando la versione installata (`herdr-app --version`) è indietro rispetto al canale, altrimenti un
+    Volta vecchio passa per aggiornato (#6423, 23/11/2026). Esito `ricompila` se il canale ha una versione
+    più nuova, `allineato` se è la stessa o più vecchia, `assente` se Volta non è installata, `attesa` se
+    il canale non risponde."""
+    esistenti = [p for p in volta_installata() if p.is_file()]
+    if not esistenti:
+        return {"esito": "assente"}
+    qui = versione_app(esistenti[0])
+    if not qui:
+        return {"esito": "errore", "motivo": "herdr-app --version non risponde"}
+    canale = versione_canale_app()
+    if not canale:
+        return {"esito": "attesa", "versione": qui, "motivo": "il canale non risponde"}
+    if piu_nuova(canale, qui):
+        return {"esito": "ricompila", "versione": qui, "canale": canale,
+                "motivo": "Volta è la %s, il canale ha la %s: ricompila dal ramo volta" % (qui, canale)}
+    return {"esito": "allineato", "versione": qui, "canale": canale}
+
+
 def app_volta(prima: dict) -> dict:
     """L'app, solo sul Mac, solo fra le 2 e le 6 e a computer fermo da 30 minuti: si riavvia nella versione
     che ha già scaricato (`herdr-app do app.update`, i terminali restano vivi nel core). La prima volta
-    sposta `Volta Celeste.app` in `Volta.app` (sposta_app)."""
+    sposta `Volta Celeste.app` in `Volta.app` (sposta_app). Su Windows non aggiorna niente: confronta la
+    versione col canale e dice se serve ricompilare (app_windows)."""
+    if os.name == "nt" and not os.environ.get("VOLTA_APP_PACCHETTO"):
+        return app_windows()
     if sys.platform != "darwin" and not os.environ.get("VOLTA_APP_PACCHETTO"):
         return {"esito": "assente", "motivo": "solo sul Mac"}
     pacchetto = pacchetto_app()

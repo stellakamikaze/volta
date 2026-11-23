@@ -163,6 +163,19 @@ elif [[ $base != "$nuovo" ]]; then
 fi
 git submodule update -q --init --depth 1
 
+# L'Apache 2.0 vuole che ogni file cambiato lo dica: NOTICE elenca i file Rust di Volta diversi dal tag di
+# Herdr (#6423, 23/11/2026). Un file Rust nuovo o toccato che non c'è nell'elenco, o un file nell'elenco
+# che ora è uguale a Herdr, ferma la pubblicazione. Sul tag nuovo l'elenco si rifà così:
+#   git diff --name-only <tag> HEAD -- '*.rs' | sed 's/^/  - /'
+elenco_notice=$({ sed -n 's/^  - \(.*\.rs\)$/\1/p' NOTICE 2>/dev/null || true; } | sort)
+elenco_vero=$(git diff --name-only "$nuovo" HEAD -- '*.rs' | sort)
+if [[ $elenco_notice != "$elenco_vero" ]]; then
+  differenze=$({ diff <(printf '%s\n' "$elenco_notice") <(printf '%s\n' "$elenco_vero") || true; } | sed -n 's/^< \(.*\)/in più nel NOTICE: \1/p; s/^> \(.*\)/manca nel NOTICE: \1/p' | head -5 | tr '\n' ';')
+  git checkout -q volta
+  git branch -D volta-nuova >/dev/null
+  fine "ERRORE: NOTICE non elenca i file Rust cambiati rispetto a $nuovo ($differenze); resta pubblicata ${pubblicata:-nessuna}" 1
+fi
+
 versione=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 [[ v$versione == "$(git describe --tags --abbrev=0 --match 'v[0-9]*')" ]] || fine "ERRORE: Cargo.toml dice $versione, il tag è un altro" 1
 # La versione dell'app è quella del tag più il numero di build di Volta (#5631, 14/11/2026): 0.1.15.<n>,

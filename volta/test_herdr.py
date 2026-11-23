@@ -4438,6 +4438,8 @@ console.log(JSON.stringify({
   giuDaPoco: m.rigaMod({ corta: "abc1234", installato: t(9, 5), esito: "errore", giu_da: ora / 1000 - 3600 }, ora),
   bloccato: m.rigaMod({ corta: "abc1234", installato: t(9, 5), programmi: { plugin: { esito: "compromesso", motivo: "tag senza firma" } } }, ora),
   pluginOk: m.rigaMod({ corta: "abc1234", installato: t(9, 5), programmi: { plugin: { esito: "aggiornato" } } }, ora),
+  ricompila: m.rigaMod({ corta: "abc1234", installato: t(9, 5), programmi: { app: { esito: "ricompila", versione: "0.1.15.100", canale: "0.1.15.130" } } }, ora),
+  appOk: m.rigaMod({ corta: "abc1234", installato: t(9, 5), programmi: { app: { esito: "allineato" } } }, ora),
 }));
 """
 
@@ -4455,6 +4457,25 @@ def hz56(repo: Path, casa: Path) -> str | None:
     if diversi:
         return f"shared/volta non è la copia di ORIGINE (la fonte è il repository di Volta): {diversi[:4]}"
     return None
+
+
+PROVA_APP_WINDOWS = """
+import json, sys, tempfile
+from pathlib import Path
+sys.path.insert(0, sys.argv[1])
+import volta_mod as m
+exe = Path(tempfile.mkdtemp()) / "herdr-app.exe"
+exe.write_text("")
+m.volta_installata = lambda: [exe]
+def prova(qui, canale, presente=True):
+    m.volta_installata = lambda: [exe] if presente else [exe.with_name("manca.exe")]
+    m.versione_app = lambda e: qui
+    m.versione_canale_app = lambda: canale
+    return m.app_windows()["esito"]
+print(json.dumps({"indietro": prova("0.1.15.100", "0.1.15.130"), "pari": prova("0.1.15.130", "0.1.15.130"),
+                  "avanti": prova("0.1.16.2", "0.1.15.130"), "senzaCanale": prova("0.1.15.100", ""),
+                  "assente": prova("0.1.15.100", "0.1.15.130", presente=False)}))
+"""
 
 
 def hz57(repo: Path, casa: Path) -> str | None:
@@ -4477,7 +4498,7 @@ def hz57(repo: Path, casa: Path) -> str | None:
     if f'"id": "piede", "type": "block", "size": {{"px": {piede_misure(repo)}}}' not in json.dumps(json.loads((vc / "layouts/arturo.json").read_text(encoding="utf-8"))):
         return "il piede non è alto PIEDE di misure.js: la versione sta nel menu di Impostazioni proprio per non aggiungere righe"
     sonda = (vc / "volta_mod.py").read_text(encoding="utf-8")
-    for pezzo in ('if not isinstance(url, str) or not url:', 'motivo, rosso = controlla_mod(nuovo)', 'c.get("mod_modo") == "manuale"'):
+    for pezzo in ('if not isinstance(url, str) or not url:', 'motivo, rosso = controlla_mod(nuovo)', 'c.get("mod_modo") == "manuale"', '        return app_windows()\n'):
         if pezzo not in sonda:
             return f"volta_mod.py: manca {pezzo}"
     node = shutil.which("node")
@@ -4491,9 +4512,17 @@ def hz57(repo: Path, casa: Path) -> str | None:
         attesa = {"niente": None, "oggi": {"testo": "mod abc1234 · 09:05"}, "ieri": {"testo": "mod abc1234 · 10/11 18:30"},
                   "giu": {"testo": "mod abc1234 · non controllo da 3 giorni", "avviso": "rete"}, "giuDaPoco": {"testo": "mod abc1234 · 09:05"},
                   "bloccato": {"testo": "mod abc1234 · Arturo non si aggiorna", "avviso": "tag senza firma"},
-                  "pluginOk": {"testo": "mod abc1234 · 09:05"}}
+                  "pluginOk": {"testo": "mod abc1234 · 09:05"},
+                  "ricompila": {"testo": "mod abc1234 · Volta da ricompilare"}, "appOk": {"testo": "mod abc1234 · 09:05"}}
         if d != attesa:
             return f"rigaMod: {d}"
+    # Su Windows la versione di Volta si confronta col canale (#6423): app_windows() dice ricompila solo se il canale è più nuovo.
+    r = subprocess.run([sys.executable, "-c", PROVA_APP_WINDOWS, str(vc)], capture_output=True, text=True, timeout=60)
+    if r.returncode != 0:
+        return f"app_windows non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d != {"indietro": "ricompila", "pari": "allineato", "avanti": "allineato", "senzaCanale": "attesa", "assente": "assente"}:
+        return f"app_windows: {d}"
     return None
 
 
@@ -18508,6 +18537,9 @@ VELENI = [
     ("HZ57", "shared/volta/mods/arturo/volta.js", "  if ((controlloMod && !appesa(controlloMod, TETTO_MOD)) || !(await esiste(script))) return;", "  if (!(await esiste(script))) return;"),
     ("HZ57", "shared/volta/mods/arturo/volta.js", "    cx.timer.every(OGNI_MOD, () => controllaMod(this.py));", ""),
     ("HZ57", "shared/volta/mods/arturo/sessioni.js", "adesso / 1000 - m.giu_da > 86400", "adesso / 1000 - m.giu_da > 0"),
+    ("HZ57", "shared/volta/mods/arturo/sessioni.js", 'if (m.programmi?.app?.esito === "ricompila") return', 'if (false) return'),
+    ("HZ57", "shared/volta/volta_mod.py", "    if piu_nuova(canale, qui):\n        return {\"esito\": \"ricompila\"", "    if piu_nuova(qui, canale):\n        return {\"esito\": \"ricompila\""),
+    ("HZ57", "shared/volta/volta_mod.py", '    if os.name == "nt" and not os.environ.get("VOLTA_APP_PACCHETTO"):\n        return app_windows()\n', ''),
     ("HZ57", "shared/volta/mods/arturo/sessioni.js", "d.toDateString() === oggi.toDateString() ? \"\" :", "true ? \"\" :"),
     ("HZ57", "shared/volta/mods/arturo/comuni.js", '.when(Boolean(rigaMod(shared("arturo.mod"))), (el) =>', '.when(false, (el) =>'),
     ("HZ57", "shared/volta/mods/arturo/barra.js", '`Impostazioni · ${rigaMod(shared("arturo.mod"))?.testo ?? tasti().impostazioni}`', '"Impostazioni"'),

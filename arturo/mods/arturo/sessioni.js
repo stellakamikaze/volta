@@ -2439,6 +2439,9 @@ export function rigaMod(m, adesso = Date.now()) {
     const giorni = Math.floor((adesso / 1000 - m.giu_da) / 86400);
     return { testo: `mod ${m.corta} · non controllo da ${giorni} ${giorni === 1 ? "giorno" : "giorni"}`, avviso: m.motivo ?? "" };
   }
+  // Su Windows l'app non si aggiorna da sola (volta_mod.py app_windows, #6423): se il canale ha una versione
+  // più nuova di `herdr-app --version`, la riga lo dice. Niente avviso rosso: serve una ricompilazione, non un allarme.
+  if (m.programmi?.app?.esito === "ricompila") return { testo: `mod ${m.corta} · Volta da ricompilare` };
   if (!m.installato) return { testo: `mod ${m.corta}` };
   const d = new Date(m.installato * 1000);
   const oggi = new Date(adesso);
