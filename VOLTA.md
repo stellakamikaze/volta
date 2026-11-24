@@ -525,6 +525,13 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
 - Ogni riga del registro (`volta_registro.py`) porta `livello`: debug, info, avviso, errore. Senza, viene
   dall'esito (ok è info, ripiego è avviso, il resto è errore). `riassunto --livello avviso` tiene avvisi ed
   errori, anche sulle altre macchine con `--tutte`.
+- Il giro di `volta.js` scrive "giro exec" (quanto ha aspettato `volta_sonda.py volta`) e "giro lettura"
+  (quanto la lettura di `sessioni.json`), a livello debug, prima del "giro" (D3, 24/11/2026). Se exec non
+  torna, manca "giro exec". Servono a trovare i blocchi da 120 s dopo la fine della sonda.
+- `volta_sonda.py volta --scrivi` scrive `sessioni.json` appena risponde questa macchina, e di nuovo a ogni
+  altra che risponde (D1, 24/11/2026). Una macchina ancora in lettura tiene le righe di prima, segnate
+  `vecchia`, senza "Non risponde". La scrittura parziale parte solo se le macchine che hanno risposto
+  cambiano qualcosa.
 - `volta diagnosi` (o `python3 ~/.config/herdr-app/volta_mod.py diagnosi [--uscita DIR]`) scrive sulla
   Scrivania `volta-diagnosi-<data>.zip`: versioni di app, mod, core e claude, gli stati dei controlli, tre
   giorni di registro con gli errori a parte, la coda dei log. Non entrano sessioni, titoli, progetti né

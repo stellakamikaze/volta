@@ -144,6 +144,8 @@ VM62 il mod arriva solo da un tag volta-mod-<N> firmato (#6244, 21/11/2026): un 
 VM63 su Windows ogni figlio di volta_mod.py parte con CREATE_NO_WINDOW e senza DETACHED_PROCESS, anche chi
      chiede DETACHED, e il generatore delle immagini nasce senza finestra (22/11/2026: l'attività oraria con
      pythonw apriva una finestra di Terminal per ogni git); altrove subprocess.Popen resta quello di Python
+VM64 il giro di volta.js registra quanto ha aspettato exec ("giro exec") e quanto la lettura del file ("giro
+     lettura"), a livello debug, prima del "giro"; anche quando exec scoppia (D3, 24/11/2026, con node)
 """
 from __future__ import annotations
 
@@ -158,7 +160,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -2892,7 +2894,61 @@ def vm63(b: Banco):
     return ""
 
 
-PROVE = {"VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+PROVA_TEMPI = r"""
+const [aggiorna, leggiSenzaFermarsi] = JSON.parse(process.argv[1]);
+// un orologio finto: exec dura 7 s, la lettura del file 3 s
+let ora = 1_000_000;
+Date.now = () => ora;
+let scoppia = false;
+const exec = async () => { ora += 7000; if (scoppia) throw new Error("oltre il tetto"); return { code: 0, stdout: "", stderr: "" }; };
+const registrati = [];
+const registra = (evento, campi = {}) => registrati.push({ evento, ms: campi.ms, livello: campi.livello ?? null });
+const C = new Function("exec", "registra", "svuotaRegistro", "tettoDi", "entroDi", "REGISTRO_MS", "oraQui", "dormitiDa",
+  `return class {\n${leggiSenzaFermarsi}\n${aggiorna}\n}`)(exec, registra, () => {}, () => 60000, () => ["--entro", "55"], 30000,
+  () => "2026-11-24T10:00:00", () => 0);
+const esiti = {};
+for (const caso of ["ok", "scoppia"]) {
+  scoppia = caso === "scoppia";
+  registrati.length = 0;
+  const o = new C();
+  o.script = "sonda"; o.py = "python3"; o.file = "sessioni.json";
+  o.leggi = async () => { ora += 3000; };
+  o.battito = o.sciogliAppese = o.passiCongedo = o.giraCoda = o.riprendiFerme = o.sincronizzaNote = o.giraDavanti = () => {};
+  const corse = [];
+  const cx = { spawn: (fn) => { corse.push(fn(cx)); }, notify() {} };
+  o.aggiorna(cx, false);
+  await Promise.all(corse);
+  esiti[caso] = registrati.filter((x) => x.evento.startsWith("giro"));
+}
+console.log(JSON.stringify(esiti));
+"""
+
+
+def vm64(b: Banco):
+    """D3 (24/11/2026): il giro registra quanto ha aspettato exec e quanto la lettura, a livello debug."""
+    volta = (MOD_JS / "volta.js").read_text(encoding="utf-8")
+    aggiorna = metodo(volta, "aggiorna(cx, gesto = true) {")
+    lsf = metodo(volta, "async leggiSenzaFermarsi(cx) {")
+    if not aggiorna or not lsf:
+        return "in volta.js mancano aggiorna o leggiSenzaFermarsi"
+    node = shutil.which("node")
+    if not node:
+        return None
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_TEMPI, json.dumps([aggiorna, lsf])],
+                       capture_output=True, text=True, timeout=30, cwd=str(b.t))
+    if r.returncode != 0:
+        return f"il giro di volta.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+    avuto = json.loads(r.stdout.strip().splitlines()[-1])
+    atteso = [{"evento": "giro exec", "ms": 7000, "livello": "debug"}, {"evento": "giro lettura", "ms": 3000, "livello": "debug"},
+              {"evento": "giro", "ms": 10000, "livello": None}]
+    if avuto["ok"] != atteso:
+        return f"il giro non dice quanto ha aspettato exec e quanto la lettura (7 s e 3 s, a livello debug): {avuto['ok']}"
+    if avuto["scoppia"] != atteso:
+        return f"con exec che scoppia il giro non registra lo stesso exec e lettura: {avuto['scoppia']}"
+    return None
+
+
+PROVE = {"VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -3108,6 +3164,8 @@ VELENI = [
 # I veleni sui file JS del mod (21/11/2026): (caso, file, testo da rompere, testo rotto). Il caso legge il mod
 # da MOD_JS, che --avvelena punta a una copia rotta.
 VELENI_JS = [
+    ("VM64", "volta.js", '        registra("giro exec", { ms: t1 - t0, livello: "debug" });\n', ''),
+    ("VM64", "volta.js", '        registra("giro lettura", { ms: Date.now() - t1, livello: "debug" });', '        registra("giro lettura", { ms: Date.now() - t0, livello: "debug" });'),
     ("VM48", "volta.js", '      registra("giro appeso", { ms: sveglio, livello: "avviso" });\n      this.inCorso = false;', '      registra("giro appeso", { ms: sveglio, livello: "avviso" });'),
     ("VM48", "volta.js", 'if (this.inCorso && sveglio > 2 * tettoDi("volta")) {', 'if (this.inCorso && sveglio > 1 * tettoDi("volta")) {'),
     ("VM60", "sessioni.js", 'ora - prima > passo + SONNO_MS ? ora - prima - passo : 0);', 'ora - prima > passo + SONNO_MS ? 0 : 0);'),

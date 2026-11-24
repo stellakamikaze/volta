@@ -74,6 +74,8 @@ per la Checklist: { quando, progetto, titolo, filoni: [{ nome, voci: [{ n, id, t
 { tipo, fonte, quando, esito, domanda, opzioni, raccomandazione, prove, link, menu } oppure null. `host` è il nome della macchina in Herdr ("qui" per
 questa). Una macchina senza Claude Code resta fuori; una che non risponde tiene le righe dell'ultima
 lettura buona, segnate `vecchia`; così anche tutte le macchine di prima, se è Herdr a non rispondere.
+Con --scrivi il file nasce appena risponde questa macchina e si riscrive a ogni altra che risponde (D1,
+24/11/2026); le macchine ancora in lettura tengono intanto le righe di prima, segnate `vecchia`.
 Progetto e nome restano col lavoro: la sonda tiene su ogni macchina un registro per lavoro
 (<cartella di Claude>/cache/volta-lavori/<id del lavoro>.json), perché /clear cambia il sessionId e la
 scheda nuova riparte dalla cartella. Con fonte "cartella" e senza registro la cartella base dei progetti
@@ -99,7 +101,7 @@ import zlib
 # La variabile vale per i Python figli (lo spostamento staccato, il microfono).
 sys.dont_write_bytecode = True
 os.environ["PYTHONDONTWRITEBYTECODE"] = "1"
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 # Il registro degli eventi (#5549) sta accanto: anche quando un banco o volta_sposta.py carica questo file
 # da un'altra cartella.
@@ -1322,7 +1324,9 @@ def lancia(argv, timeout=60, prova=False, entrata=None, env=None):
     try:
         r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
                            stdin=subprocess.DEVNULL if entrata is None else None, input=entrata,
-                           timeout=timeout, env=dict(os.environ if env is None else env, PYTHONIOENCODING="utf-8"))
+                           timeout=timeout, env=dict(os.environ if env is None else env, PYTHONIOENCODING="utf-8",
+                                                     # D4: niente __pycache__ dai figli, anche con un env loro
+                                                     PYTHONDONTWRITEBYTECODE="1"))
     except subprocess.TimeoutExpired:
         if ev:  # il registro (#5549): le chiamate a hc che scadono
             registro.registra(ev[0], macchina=ev[1], ms=(time.monotonic() - t) * 1000, esito="tetto",
@@ -1644,14 +1648,18 @@ def argv_attach(voce, corto):
     return [ssh_bin(), "-t", voce["target"], voce["claude"], "attach", corto]
 
 
-def raccogli(viste=None, prima=None, entro=None, fresca=False):
+def raccogli(viste=None, prima=None, entro=None, fresca=False, parziale=None):
     """Le voci per macchina, interrogate in parallelo: questa per prima, poi quelle di Herdr.
     `viste`: gli host in cui Volta ha già visto Claude (dal documento di prima). Una macchina che non
     risponde e dove Claude non si è mai visto resta fuori: può essere un server senza Claude.
     `prima`: le macchine del documento di prima. Se Herdr non dice le macchine restano quelle,
     irraggiungibili, con le righe dell'ultima lettura: prima sparivano tutte, sessioni comprese.
     `entro`: la scadenza della lettura (time.monotonic), la stessa per Herdr e per ogni macchina.
-    `fresca`: un giro chiesto da un gesto, che non accetta le letture già fatte sulle altre macchine."""
+    `fresca`: un giro chiesto da un gesto, che non accetta le letture già fatte sulle altre macchine.
+    `parziale`: chiamata con le voci pronte appena risponde questa macchina, e di nuovo a ogni altra che
+    risponde, finché ne manca una (D1, 24/11/2026). Una macchina già vista e ancora in lettura entra come
+    segnaposto `in_lettura`. Prima il giro aspettava la più lenta, e con lei anche le sessioni di questa
+    macchina."""
     if entro is None:
         entro = time.monotonic() + attesa_lettura() - MARGINE_LETTURA
     qui = {"macchina": nome_qui(), "host": "qui", "questa": True, "target": None}
@@ -1697,11 +1705,23 @@ def raccogli(viste=None, prima=None, entro=None, fresca=False):
         return v
 
     voci = [qui] + altre
-    with ThreadPoolExecutor(max_workers=max(1, len(voci))) as ex:
-        voci = list(ex.map(una, voci))
-    # una macchina che risponde ma non ha Claude Code (un server, un Raspberry) non è di Volta
     viste = set(viste or ())
-    return [v for v in voci if v.get("claude") or ("irraggiungibile" in v and (v["questa"] or v["host"] in viste))]
+
+    def di_volta(v):
+        # una macchina che risponde ma non ha Claude Code (un server, un Raspberry) non è di Volta
+        return bool(v.get("claude")) or ("irraggiungibile" in v and (v["questa"] or v["host"] in viste))
+
+    # i segnaposto nascono prima dei fili: una copia della voce mentre un filo la cambia non è sicura
+    attese = [{"macchina": v["macchina"], "host": v["host"], "questa": v["questa"], "in_lettura": True} for v in voci]
+    pronte = {}
+    with ThreadPoolExecutor(max_workers=max(1, len(voci))) as ex:
+        futuri = {ex.submit(una, v): i for i, v in enumerate(voci)}
+        for f in as_completed(futuri):
+            pronte[futuri[f]] = f.result()
+            if parziale and 0 in pronte and len(pronte) < len(voci):
+                parziale([pronte[i] if i in pronte else attese[i] for i in range(len(voci))
+                          if (di_volta(pronte[i]) if i in pronte else attese[i]["host"] in viste)])
+    return [v for v in (pronte[i] for i in range(len(voci))) if di_volta(v)]
 
 
 def gia_viste(precedente):
@@ -1958,7 +1978,8 @@ def righe(voci):
 
 
 def documento(voci, precedente=None, adesso=None):
-    """Il documento di Volta. Una macchina che non risponde tiene le righe dell'ultima lettura buona."""
+    """Il documento di Volta. Una macchina che non risponde tiene le righe dell'ultima lettura buona, e così
+    una ancora in lettura (`in_lettura`, D1), che però non si segna irraggiungibile."""
     adesso = adesso or time.strftime("%Y-%m-%dT%H:%M:%S")
     sessioni = righe(voci)
     elenco = []
@@ -1970,6 +1991,7 @@ def documento(voci, precedente=None, adesso=None):
             voce["giudice"] = v["giudice"]
         if "irraggiungibile" in v:
             voce["irraggiungibile"] = v["irraggiungibile"]
+        if "irraggiungibile" in v or v.get("in_lettura"):
             sessioni += [dict(r, vecchia=True) for r in (precedente or {}).get("sessioni", [])
                          if r.get("host") == v["host"]]
         elenco.append(voce)
@@ -1994,6 +2016,20 @@ def da_riscrivere(percorso, dati, precedente, adesso=None):
         return (adesso or time.time()) - os.path.getmtime(os.path.expanduser(percorso)) >= RISCRIVI_S
     except OSError:
         return True
+
+
+def cambia_per(dati, scritto, pronti):
+    """Vero se le macchine `pronti` (gli host che hanno già risposto) dicono qualcosa di diverso da `scritto`,
+    l'ultimo sessioni.json scritto. Le macchine ancora in lettura non contano (D1): così un giro che non
+    cambia niente non scrive il file due volte."""
+    if not isinstance(scritto, dict):
+        return True
+
+    def parte(d):
+        return json.dumps([[m for m in d.get("macchine") or [] if isinstance(m, dict) and m.get("host") in pronti],
+                           [r for r in d.get("sessioni") or [] if isinstance(r, dict) and r.get("host") in pronti]],
+                          sort_keys=True)
+    return parte(dati) != parte(scritto)
 
 
 def scrivi_atomico(percorso, dati):
@@ -2779,11 +2815,29 @@ def main(argv):
     if not isinstance(precedente, dict):
         precedente = None
     entro = time.monotonic() + attesa_lettura() - MARGINE_LETTURA
+    scritto = {"doc": precedente}
+
+    def parziale(voci):
+        # D1: il file a ogni macchina che risponde, solo se quelle che hanno risposto dicono qualcosa di nuovo.
+        # Le righe vecchia vengono sempre dal documento di prima, mai da una scrittura parziale.
+        d = documento(voci, precedente)
+        if cambia_per(d, scritto["doc"], {v["host"] for v in voci if not v.get("in_lettura")}):
+            try:
+                scrivi_atomico(percorso, d)
+                scritto["doc"] = d
+            except OSError:
+                pass  # lo riscrive il giro in fondo
+
     with registro.Durata("giro") as dura:
-        dati = documento(raccogli(gia_viste(precedente), (precedente or {}).get("macchine"), entro, "--fresca" in argv), precedente)
+        dati = documento(raccogli(gia_viste(precedente), (precedente or {}).get("macchine"), entro, "--fresca" in argv,
+                                  parziale if percorso else None), precedente)
         giu = [m["macchina"] for m in dati["macchine"] if "irraggiungibile" in m]
         if giu:
             dura.esito, dura.errore = "parziale", "non rispondono: " + ", ".join(giu)
+    # il giro in fondo si confronta con l'ultimo file scritto, anche parziale (D1). Col documento di prima,
+    # un finale uguale a quello lasciava sul disco il file parziale, con le righe vecchia: le cartelle vive
+    # di questa macchina si guardano a ogni documento, e fra parziale e finale possono cambiare.
+    precedente = scritto["doc"]
     if percorso:
         if da_riscrivere(percorso, dati, precedente):
             scrivi_atomico(percorso, dati)

@@ -912,7 +912,12 @@ export class Volta {
         } catch (e) {
           this.errore = String(e?.message ?? e);
         }
+        // D3 (24/11/2026), solo diagnosi: due blocchi da 120 s dopo la fine della sonda. Quanto ha aspettato
+        // exec e quanto la lettura del file; se exec non torna, manca "giro exec".
+        const t1 = Date.now();
+        registra("giro exec", { ms: t1 - t0, livello: "debug" });
         await this.leggiSenzaFermarsi(cx);
+        registra("giro lettura", { ms: Date.now() - t1, livello: "debug" });
       } finally {
         if (this.giroN === giro) this.inCorso = false;
       }
