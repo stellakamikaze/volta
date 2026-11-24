@@ -99,6 +99,11 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   alle macchine.** Se la cartella `arturo/` della punta è già quella dell'ultimo tag, non firma niente. Si
   ferma (exit 3) se il mod del checkout non è sul ramo `volta` o se la chiave della macchina non è in
   elenco. Su una macchina senza chiave, o con `--senza-tag`, dirama l'ultimo tag senza firmare.
+  Dal 24/11/2026 `dirama.py` pubblica anche per i tester: sulla prima macchina raggiunta con la build del
+  canale (`~/volta-canale`, il Mac mini) porta avanti il clone `~/src/volta-celeste` e lancia
+  `volta/pubblica-beta.py`. Prima i tester aspettavano le 6:30 del giorno dopo. Il passo salta con `--solo`
+  e con `--senza-tester`; se fallisce con le macchine a posto, lo script esce 4. Banco:
+  `python3 volta/test-volta-dirama.py` (DR01-DR05). Gotcha: `hc exec --timeout` accetta al massimo 600 s.
 - Il controllo dei nomi privati (#6196, 21/11/2026) sta in `pubblica-beta.py`, sul commit che va ai tester: il
   repository dei tester è pubblico, e in `arturo/` non va nessun nome della config privata (macchine, vault,
   servizi). Prima passava da `tests/igiene.py` di Arturo sulla copia, che non c'è più.

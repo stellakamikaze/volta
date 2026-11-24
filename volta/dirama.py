@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Porta subito l'ultima versione del mod su ogni Volta della rete, poi dice cosa gira su ognuna.
 
-  python3 volta/dirama.py [--solo NOME] [--json] [--senza-tag]
+  python3 volta/dirama.py [--solo NOME] [--json] [--senza-tag] [--senza-tester]
 
 Pubblicare il mod vuol dire lanciare questo script (#6244, 21/11/2026): un push sul ramo `volta` da solo
 non arriva più alle macchine. Prima di diramare lo script mette sulla punta di origin/volta il tag annotato
@@ -15,8 +15,16 @@ volta che facciamo dei test, diramali a tutti i volta della rete"). Le macchine 
 `hc machine ls`; su ognuna gira `volta_mod.py controlla --forza`, che non aspetta le ore di un mod
 installato a mano. Uno script di prima non conosce --forza: allora il programma scarica il ramo con lo
 `scarica()` di quello script, installa da lì (arriva anche lo script nuovo) e rilancia il controllo forzato.
-Una macchina che non risponde si dice e non ferma le altre. Exit 0 se tutte le macchine raggiunte hanno lo
-stesso commit, 1 altrimenti, 2 se una non risponde.
+Una macchina che non risponde si dice e non ferma le altre.
+
+Poi lo stesso mod va ai tester (Federico, 24/11/2026: i tester restavano indietro fino alle 6:30 del giorno
+dopo). Sulla prima macchina raggiunta che ha la build del canale (~/volta-canale) e il clone
+~/src/volta-celeste, il clone va avanti a origin/volta con un fast-forward e gira volta/pubblica-beta.py, lo
+stesso del LaunchAgent delle 6:30. Una macchina senza canale si salta. Il passo non gira con --solo (un giro
+parziale) e con --senza-tester. Il LaunchAgent delle 6:30 resta: porta ai tester anche la build nuova.
+
+Exit 0 se tutte le macchine raggiunte hanno lo stesso commit e i tester sono allineati, 1 se i commit sono
+diversi, 2 se una macchina non risponde, 4 se le macchine sono a posto e la pubblicazione per i tester no.
 """
 from __future__ import annotations
 
@@ -138,6 +146,37 @@ print(json.dumps({"esito": stato.get("esito"), "commit": inst.get("commit") or i
 '''
 
 
+# Il passo dei tester, sulla macchina che costruisce Volta: stesse variabili di pubblica-beta.py.
+ATTESA_TESTER = 600   # il massimo che hc exec accetta
+PROGRAMMA_TESTER = r'''
+import json, os, subprocess, sys
+from pathlib import Path
+casa = Path.home()
+repo = Path(os.environ.get("VOLTA_REPO") or casa / "src" / "volta-celeste")
+canale = Path(os.environ.get("VOLTA_CANALE") or casa / "volta-canale")
+script = repo / "volta" / "pubblica-beta.py"
+if not (canale / "app" / "latest.json").is_file() or not script.is_file():
+    print(json.dumps({"salta": "niente canale o clone di Volta qui"}))
+    sys.exit(0)
+env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
+env["PATH"] = os.pathsep.join([str(casa / ".local" / "bin"), "/opt/homebrew/bin", "/usr/local/bin", env.get("PATH", "")])
+def git(*a):
+    return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, env=env, timeout=120)
+avanti = ""
+if git("fetch", "--quiet", "origin", "volta").returncode == 0:
+    r = git("merge", "--ff-only", "--quiet", "origin/volta")
+    if r.returncode != 0:
+        avanti = "clone non portato avanti: " + ((r.stderr or r.stdout).strip().splitlines() or [""])[-1]
+try:
+    r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, env=env, timeout=540)
+except subprocess.TimeoutExpired:
+    print(json.dumps({"rc": 124, "esito": "pubblica-beta.py non ha finito in 540 s", "avanti": avanti}))
+    sys.exit(0)
+righe = [x for x in (r.stdout + "\n" + r.stderr).splitlines() if x.strip()]
+print(json.dumps({"rc": r.returncode, "esito": righe[-1] if righe else "nessuna uscita", "avanti": avanti}))
+'''
+
+
 def macchine() -> list[dict]:
     r = subprocess.run(["hc", "machine", "ls", "--json"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
     try:
@@ -146,20 +185,41 @@ def macchine() -> list[dict]:
         return []
 
 
-def gira(nome: str | None) -> dict:
+def gira(nome: str | None, programma: str = PROGRAMMA, attesa: int = 600) -> dict:
     """Il programma qui (nome None) o su un'altra macchina; su Windows Python si chiama python."""
     if nome is None:
         argv = [sys.executable, "-"]
     else:
-        argv = ["hc", "exec", "--on", nome, "--timeout", "600", "-i", "--", "python3", "-"]
-    r = subprocess.run(argv, input=PROGRAMMA, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=660)
+        argv = ["hc", "exec", "--on", nome, "--timeout", str(attesa), "-i", "--", "python3", "-"]
+    r = subprocess.run(argv, input=programma, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=attesa + 60)
     if nome is not None and r.returncode != 0 and "python3" in (r.stderr + r.stdout).lower():
         argv[-2] = "python"
-        r = subprocess.run(argv, input=PROGRAMMA, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=660)
+        r = subprocess.run(argv, input=programma, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=attesa + 60)
     righe = [x for x in r.stdout.strip().splitlines() if x.startswith("{")]
     if not righe:
         return {"errore": (r.stderr or r.stdout).strip()[-200:] or "nessuna risposta"}
     return json.loads(righe[-1])
+
+
+def tester(elenco: list) -> dict:
+    """Pubblica per i tester sulla prima macchina raggiunta che ha il canale. {"errore"} se nessuna lo fa."""
+    salti = []
+    for etichetta, nome, stato, _ in elenco:
+        if stato != "connected":
+            continue
+        try:
+            e = gira(nome, PROGRAMMA_TESTER, ATTESA_TESTER)
+        except (subprocess.TimeoutExpired, OSError, ValueError) as x:
+            e = {"errore": "%s: %s" % (type(x).__name__, x)}
+        if e.get("salta") or (e.get("errore") and "rc" not in e):
+            # Senza canale, o il programma non è partito (hc, python): si prova la macchina dopo.
+            salti.append("%s (%s)" % (etichetta, (e.get("salta") or e["errore"])[:80]))
+            continue
+        e["macchina"] = etichetta
+        if e.get("rc") != 0:
+            e["errore"] = e.get("esito") or "pubblica-beta.py esce %s" % e.get("rc")
+        return e
+    return {"errore": "nessuna macchina raggiunta ha pubblicato: %s" % ("; ".join(salti) or "nessuna raggiunta")}
 
 
 def main(argv: list) -> int:
@@ -167,6 +227,7 @@ def main(argv: list) -> int:
     p.add_argument("--solo")
     p.add_argument("--json", action="store_true")
     p.add_argument("--senza-tag", action="store_true", help="non firma: dirama l'ultimo tag volta-mod-<N> del remoto")
+    p.add_argument("--senza-tester", action="store_true", help="non pubblica per i tester (volta/pubblica-beta.py)")
     a = p.parse_args(argv)
     if not a.senza_tag:
         try:
@@ -176,7 +237,7 @@ def main(argv: list) -> int:
             return 3
         if not a.json:
             print("mod da diramare: %s" % (tag or "nessun tag firmato sul remoto"))
-    elenco = [("questa macchina", None, "connected", "")] + [
+    tutte = elenco = [("questa macchina", None, "connected", "")] + [
         (m.get("name"), m.get("name"), m.get("state"), m.get("why") or "") for m in macchine()]
     if a.solo:
         elenco = [e for e in elenco if e[0] == a.solo or (a.solo == "qui" and e[1] is None)]
@@ -189,8 +250,9 @@ def main(argv: list) -> int:
                 esiti[etichetta] = gira(nome)
             except (subprocess.TimeoutExpired, OSError, ValueError) as e:
                 esiti[etichetta] = {"errore": "%s: %s" % (type(e).__name__, e)}
+    beta = None if a.solo or a.senza_tester else tester(tutte)
     if a.json:
-        print(json.dumps(esiti, ensure_ascii=False))
+        print(json.dumps(dict(esiti, **({"tester": beta} if beta else {})), ensure_ascii=False))
     else:
         for etichetta, e in esiti.items():
             if e.get("errore"):
@@ -198,10 +260,18 @@ def main(argv: list) -> int:
             else:
                 t = {k: v for k, v in (e.get("tasti") or {}).items() if v}
                 print("%-18s %s %s · %s" % (etichetta, e.get("esito"), e.get("commit"), ", ".join("%s=%s" % kv for kv in t.items())))
+        if beta:
+            dove = (" da %s" % beta["macchina"]) if beta.get("macchina") else ""
+            print("%-18s %s%s%s" % ("tester", "ERRORE · " if beta.get("errore") else "",
+                                     beta.get("errore") or beta.get("esito"), dove))
+            if beta.get("avanti"):
+                print("%-18s %s" % ("", beta["avanti"]))
     commit = {e.get("commit") for e in esiti.values() if not e.get("errore")}
     if any(e.get("errore") for e in esiti.values()):
         return 2
-    return 0 if len(commit) == 1 else 1
+    if len(commit) != 1:
+        return 1
+    return 4 if beta and beta.get("errore") else 0
 
 
 if __name__ == "__main__":
