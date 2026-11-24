@@ -1021,10 +1021,50 @@ def piu_nuova(a: str, b: str) -> bool:
     return (not pa and bool(pb)) or (bool(pa) and bool(pb) and pa > pb)
 
 
+ETICHETTA_CORE = "org.stellakamikaze.volta.core"   # LaunchAgent senza sandbox, solo per `hc update` (#6466)
+
+
+def richiesta_core() -> Path:
+    """Il file con cui il controllo orario in sandbox chiede l'aggiornamento del core all'agente del core:
+    l'agente lo guarda con WatchPaths (24/11/2026, #6466)."""
+    return cache() / "core-richiesta.json"
+
+
+def pid_in_sandbox(pid: int) -> bool:
+    """Vero se il processo `pid` gira in una sandbox di macOS (`sandbox_check` di libSystem). VOLTA_PID_SANDBOX
+    (pid separati da virgole) lo finge per il banco. Fuori dal Mac, o se la chiamata non va, falso."""
+    finto = os.environ.get("VOLTA_PID_SANDBOX")
+    if finto is not None:
+        return str(pid) in [x.strip() for x in finto.split(",") if x.strip()]
+    if sys.platform != "darwin":
+        return False
+    try:
+        import ctypes
+        libc = ctypes.CDLL("/usr/lib/libSystem.dylib")
+        libc.sandbox_check.restype = ctypes.c_int
+        return libc.sandbox_check(int(pid), None, 0) == 1
+    except (OSError, AttributeError, ValueError):
+        return False
+
+
+def in_sandbox() -> bool:
+    """Vero se questo script gira nella sandbox del controllo orario: VOLTA_SANDBOX=1 (lo mette il LaunchAgent),
+    oppure la sandbox vera sul suo pid. VOLTA_SANDBOX=0 la nega per il banco."""
+    v = os.environ.get("VOLTA_SANDBOX")
+    if v in ("0", "1"):
+        return v == "1"
+    return pid_in_sandbox(os.getpid())
+
+
 def core() -> dict:
     """Il core che gira (`hc server status`, non `hc --version`: il binario può essere già nuovo e la
     memoria no) contro core/latest.json di Herdr. Solo verso una versione più nuova; mai --force, mai
-    `hc server stop`. Un core di un gestore di pacchetti (Homebrew) resta a lui."""
+    `hc server stop`. Un core di un gestore di pacchetti (Homebrew) resta a lui.
+
+    Dalla sandbox del controllo orario non aggiorna (24/11/2026, #6466): lì `launchctl bootstrap` esce con 5,
+    hc avvia il core "directly" e il core nuovo eredita la sandbox, senza Documenti (22/11 sul MacBook). Scrive
+    la richiesta, e l'aggiorna l'agente del core, che non ha sandbox. L'aggiornamento chiude tutte le schede
+    della macchina: come l'app, solo fra le 2 e le 6, e sul Mac a computer fermo da 30 minuti."""
     hc = argv_di("VOLTA_HC", "hc")
     if not hc:
         return {"esito": "assente"}
@@ -1044,11 +1084,67 @@ def core() -> dict:
     except Exception as e:  # noqa: BLE001 senza rete il giro dopo riprova
         return {"esito": "errore", "versione": gira, "motivo": "core/latest.json: %s" % str(e)[:160]}
     if not ultima or not piu_nuova(ultima, gira):
+        richiesta_core().unlink(missing_ok=True)
         return {"esito": "allineato", "versione": gira}
+    if in_sandbox():
+        if leggi(richiesta_core()).get("verso") != ultima:  # riscritta solo se cambia: WatchPaths sveglia l'agente
+            scrivi(richiesta_core(), {"verso": ultima, "il": time.time()})
+        return {"esito": "rimandato", "versione": gira, "verso": ultima,
+                "motivo": "dalla sandbox non aggiorno: lo fa l'agente del core"}
+    if not FASCIA_APP[0] <= ora_locale() < FASCIA_APP[1]:
+        return {"esito": "attesa", "versione": gira, "verso": ultima, "attesa": "fuori fascia"}
+    if sys.platform == "darwin" and fermo_da() < FERMO_APP:
+        return {"esito": "attesa", "versione": gira, "verso": ultima, "attesa": "computer in uso"}
     rc, out = corri(hc + ["update", "--version", ultima, "--json"], 300)
     if rc != 0:
         return {"esito": "errore", "versione": gira, "verso": ultima, "motivo": ultima_riga(out)}
+    richiesta_core().unlink(missing_ok=True)
+    rc, out = corri(hc + ["server", "status"], 30)
+    try:
+        pid = int(json.loads(out.strip().splitlines()[-1]).get("pid") or 0) if rc == 0 and out.strip() else 0
+    except (ValueError, TypeError):
+        pid = 0
+    if pid and pid_in_sandbox(pid):
+        return {"esito": "errore", "versione": ultima, "prima": gira,
+                "motivo": "core in sandbox (pid %d): le schede non leggono Documenti, va riavviato da una shell libera" % pid}
     return {"esito": "aggiornato", "versione": ultima, "prima": gira}
+
+
+def cmd_core_aggiorna() -> int:
+    """Il giro dell'agente del core (`org.stellakamikaze.volta.core`, senza sandbox): `core()` col lucchetto
+    di `programmi()`, esito nel campo `core` di programmi-stato.json con `libero`, cioè se questo processo
+    girava fuori dalla sandbox. Non tocca Documenti. Il lucchetto si aspetta fino a 10 minuti: la richiesta
+    arriva proprio mentre il giro in sandbox lo tiene."""
+    l = cache() / "programmi.lucchetto"
+    l.parent.mkdir(parents=True, exist_ok=True)
+    fine = time.time() + float(os.environ.get("VOLTA_CORE_ATTESA") or 600)
+    while True:
+        try:
+            if l.exists() and time.time() - l.stat().st_mtime > 3600:
+                l.rmdir()
+            l.mkdir()
+            break
+        except OSError:
+            if time.time() >= fine:
+                print("OCCUPATO: il giro dei programmi tiene il lucchetto, riprovo al prossimo giro")
+                return 0
+            time.sleep(5)
+    try:
+        stato = leggi(programmi_file())
+        try:
+            d = core()
+        except Exception as e:  # noqa: BLE001 lo stato deve dire anche il guasto imprevisto
+            d = {"esito": "errore", "motivo": "%s: %s" % (type(e).__name__, str(e)[:160])}
+        d.update(il=time.time(), libero=not in_sandbox(), da="agente del core")
+        stato["core"] = d
+        scrivi(programmi_file(), stato)
+        print("CORE: %s%s" % (d.get("esito"), (" · " + str(d["motivo"])) if d.get("motivo") else ""))
+        return 1 if d.get("esito") == "errore" else 0
+    finally:
+        try:
+            l.rmdir()
+        except OSError:
+            pass
 
 
 def plugin(prima: dict) -> dict:
@@ -1935,6 +2031,57 @@ def plist_agente(script: str) -> str:
 """ % (ETICHETTA, profilo_sandbox(), script, percorso, registro, registro)
 
 
+def plist_core(script: str) -> str:
+    """Il LaunchAgent del core (24/11/2026, #6466): senza sandbox, così `hc update` passa da launchd e il core
+    nuovo legge Documenti. Parte quando il controllo in sandbox scrive la richiesta (WatchPaths) e ogni ora.
+    Fa solo `core-aggiorna`, che non tocca Documenti: da launchd nessun dialogo dei permessi."""
+    percorso = ":".join([str(Path.home() / ".local" / "bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"])
+    registro = Path.home() / "Library/Logs/volta-core.log"
+    return """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>%s</string>
+<key>ProgramArguments</key><array><string>/usr/bin/env</string><string>python3</string><string>%s</string><string>core-aggiorna</string></array>
+<key>EnvironmentVariables</key><dict><key>PATH</key><string>%s</string></dict>
+<key>WatchPaths</key><array><string>%s</string></array>
+<key>StartInterval</key><integer>3600</integer>
+<key>StandardOutPath</key><string>%s</string>
+<key>StandardErrorPath</key><string>%s</string>
+</dict></plist>
+""" % (ETICHETTA_CORE, script, percorso, richiesta_core(), registro, registro)
+
+
+def agente_core(accendi: bool, plist: Path, script: str, dominio: str) -> str:
+    """Scrive o toglie l'agente del core. Dalla sandbox scrive solo il file: lì `launchctl bootstrap` esce
+    con 5. Lo carica il primo giro fuori dalla sandbox (il mod, dirama, `attiva`), che lo trova scaricato."""
+    subprocess.run(["launchctl", "bootout", dominio + "/" + ETICHETTA_CORE], capture_output=True)
+    if not accendi:
+        plist.unlink(missing_ok=True)
+        return "tolto"
+    plist.parent.mkdir(parents=True, exist_ok=True)
+    plist.write_text(plist_core(script), encoding="utf-8")
+    r = subprocess.run(["launchctl", "bootstrap", dominio, str(plist)], capture_output=True, text=True)
+    return "caricato" if r.returncode == 0 else "non caricato: " + ultima_riga(r.stderr or r.stdout)
+
+
+def agente_core_aggiorna(script: str) -> None:
+    """Accanto a un controllo orario già acceso mette l'agente del core, se manca o è diverso; fuori dalla
+    sandbox lo carica anche se launchd non lo conosce. Chi ha già il mod lo riceve così al primo giro."""
+    plist = Path.home() / "Library" / "LaunchAgents" / (ETICHETTA_CORE + ".plist")
+    atteso = plist_core(script)
+    uguale = plist.is_file() and plist.read_text(encoding="utf-8") == atteso
+    if in_sandbox():
+        if not uguale:
+            tmp = plist.with_name(plist.name + ".nuovo")
+            tmp.write_text(atteso, encoding="utf-8")
+            os.replace(str(tmp), str(plist))
+        return
+    dominio = "gui/%d" % os.getuid()
+    caricato = subprocess.run(["launchctl", "print", dominio + "/" + ETICHETTA_CORE], capture_output=True).returncode == 0
+    if not uguale or not caricato:
+        agente_core(True, plist, script, dominio)
+
+
 def agente_aggiorna() -> None:
     """Un LaunchAgent scritto da uno script di prima, col Python di allora nel percorso, si riscrive.
     Dentro l'agente stesso si cambia solo il file (vale dal prossimo accesso): un bootout lo ucciderebbe."""
@@ -1954,15 +2101,18 @@ def agente_aggiorna() -> None:
         return
     plist = Path.home() / "Library" / "LaunchAgents" / (ETICHETTA + ".plist")
     try:
-        # si riscrive anche quello senza sandbox (19/11/2026)
-        if not plist.is_file() or "<string>/usr/bin/sandbox-exec</string>" in plist.read_text(encoding="utf-8"):
+        if not plist.is_file():
             return
-        if os.environ.get("XPC_SERVICE_NAME") == ETICHETTA:
-            tmp = plist.with_name(plist.name + ".nuovo")
-            tmp.write_text(plist_agente(str(app_home() / "volta_mod.py")), encoding="utf-8")
-            os.replace(str(tmp), str(plist))
-        else:
-            agente(True)
+        # si riscrive anche quello senza sandbox (19/11/2026)
+        if "<string>/usr/bin/sandbox-exec</string>" not in plist.read_text(encoding="utf-8"):
+            if os.environ.get("XPC_SERVICE_NAME") == ETICHETTA:
+                tmp = plist.with_name(plist.name + ".nuovo")
+                tmp.write_text(plist_agente(str(app_home() / "volta_mod.py")), encoding="utf-8")
+                os.replace(str(tmp), str(plist))
+            else:
+                agente(True)
+                return
+        agente_core_aggiorna(str(app_home() / "volta_mod.py"))
     except OSError:
         pass
 
@@ -1975,14 +2125,18 @@ def agente(accendi: bool) -> str:
         Path(prova).mkdir(parents=True, exist_ok=True)
         if not accendi:
             (Path(prova) / (ETICHETTA + ".plist")).unlink(missing_ok=True)
+            (Path(prova) / (ETICHETTA_CORE + ".plist")).unlink(missing_ok=True)
             return "prova tolta"
         (Path(prova) / (ETICHETTA + ".plist")).write_text(plist_agente(script), encoding="utf-8")
+        (Path(prova) / (ETICHETTA_CORE + ".plist")).write_text(plist_core(script), encoding="utf-8")
         return "prova"
     if os.environ.get("VOLTA_NO_AGENTE"):
         return "saltato"
     if sys.platform == "darwin":
-        plist = Path.home() / "Library" / "LaunchAgents" / (ETICHETTA + ".plist")
+        agenti = Path.home() / "Library" / "LaunchAgents"
+        plist = agenti / (ETICHETTA + ".plist")
         dominio = "gui/%d" % os.getuid()
+        core_esito = agente_core(accendi, agenti / (ETICHETTA_CORE + ".plist"), script, dominio)
         subprocess.run(["launchctl", "bootout", dominio + "/" + ETICHETTA], capture_output=True)
         if not accendi:
             plist.unlink(missing_ok=True)
@@ -1990,7 +2144,8 @@ def agente(accendi: bool) -> str:
         plist.parent.mkdir(parents=True, exist_ok=True)
         plist.write_text(plist_agente(script), encoding="utf-8")
         r = subprocess.run(["launchctl", "bootstrap", dominio, str(plist)], capture_output=True, text=True)
-        return "LaunchAgent" if r.returncode == 0 else "LaunchAgent non caricato: " + ultima_riga(r.stderr or r.stdout)
+        esito = "LaunchAgent" if r.returncode == 0 else "LaunchAgent non caricato: " + ultima_riga(r.stderr or r.stdout)
+        return "%s, agente del core %s" % (esito, core_esito)
     if os.name == "nt":
         if not accendi:
             subprocess.run(["schtasks", "/Delete", "/TN", ATTIVITA, "/F"], capture_output=True)
@@ -2059,6 +2214,8 @@ def main(argv: list) -> int:
                 if isinstance(d, dict):
                     print("%s: %s%s" % (nome.upper(), d.get("esito"), (" · " + str(d["motivo"])) if d.get("motivo") else ""))
         return rc
+    if argv[:1] == ["core-aggiorna"]:
+        return cmd_core_aggiorna()
     if argv[:1] == ["programmi"]:
         # A mano, per le prove: lo stesso giro del sistema, subito (--subito salta l'attesa di OGNI_PROGRAMMI).
         print(json.dumps(programmi(forza="--subito" in argv), ensure_ascii=False))

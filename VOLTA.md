@@ -35,6 +35,16 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   in `~/.config/herdr-app/volta-mod/prima`. Si accende con `python3 arturo/volta_mod.py attiva <url>`, si
   spegne con `volta_mod.py manuale`; `volta_mod.py stato` dice versione ed ultimo esito, e alla voce `firma`
   l'ultimo tag verificato e installato.
+- **Il core si aggiorna fuori dalla sandbox (24/11/2026, #6466).** Il controllo orario gira in `sandbox-exec`
+  senza Documenti. Lì `hc update` non riesce a passare da launchd e avvia il core "directly": il core nuovo
+  eredita la sandbox, le schede in `~/Documents` danno EPERM e Volta le manda in congedo (MacBook, 22/11).
+  Ora `core()` in sandbox scrive solo `~/.cache/volta/core-richiesta.json` ed esce con `rimandato`.
+  L'aggiornamento lo fa il secondo LaunchAgent `org.stellakamikaze.volta.core`, senza sandbox, con
+  `WatchPaths` sulla richiesta e un giro ogni ora: `volta_mod.py core-aggiorna`, che non tocca Documenti.
+  Un aggiornamento del core chiude tutte le schede della macchina: come l'app, avviene solo fra le 2 e le 6
+  e, sul Mac, col computer fermo da 30 minuti. Dopo l'aggiornamento un core in sandbox è `errore`. Il campo
+  `core` di `programmi-stato.json` dice `libero` e `da`. `attiva` e `disattiva` scrivono e tolgono i due
+  agenti; chi ha già il mod riceve il secondo al primo giro fuori dalla sandbox. Banco VM65-VM69.
 - **La firma del mod (21/11/2026, #6244).** Il mod arriva solo da un tag annotato `volta-mod-<N>` firmato
   SSH, non più dalla punta del ramo `volta`. `scarica()` di `volta_mod.py` legge i tag del remoto
   (`ls-remote --tags`), porta il più alto con `fetch --depth 1` e lo verifica con `verifica_tag()` (copiata

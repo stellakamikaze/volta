@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco di arturo/volta_mod.py su un repository git finto: niente rete, niente Volta vera.
 
-  python3 volta/test-volta-mod.py              VM01-VM34 e VM37-VM39 sullo script vero
+  python3 volta/test-volta-mod.py              VM01-VM69 sullo script vero
   python3 volta/test-volta-mod.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 VM01 spento senza mod_sorgente: niente clone, exit 0
@@ -146,6 +146,13 @@ VM63 su Windows ogni figlio di volta_mod.py parte con CREATE_NO_WINDOW e senza D
      pythonw apriva una finestra di Terminal per ogni git); altrove subprocess.Popen resta quello di Python
 VM64 il giro di volta.js registra quanto ha aspettato exec ("giro exec") e quanto la lettura del file ("giro
      lettura"), a livello debug, prima del "giro"; anche quando exec scoppia (D3, 24/11/2026, con node)
+VM65 dalla sandbox del controllo orario il core non si aggiorna (#6466, 24/11/2026): esito rimandato e la
+     richiesta per l'agente del core, riscritta solo se cambia e tolta col core allineato
+VM66 l'agente del core fuori fascia, o sul Mac col computer in uso, aspetta: niente update, la richiesta resta,
+     e lo stato dice libero e da chi viene
+VM67 di notte e a computer fermo l'agente del core aggiorna e toglie la richiesta; un core nuovo in sandbox è errore
+VM68 attiva scrive l'agente del core senza sandbox, con WatchPaths sulla richiesta; disattiva lo toglie
+VM69 col lucchetto dei programmi preso l'agente del core non lavora
 """
 from __future__ import annotations
 
@@ -160,7 +167,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -947,7 +954,8 @@ HC_FINTO = r"""import json, os, sys
 with open(os.environ["VM_HC_LOG"], "a", encoding="utf-8") as fh:
     fh.write(" ".join(sys.argv[1:]) + "\n")
 if sys.argv[1:3] == ["server", "status"]:
-    print(json.dumps({"version": os.environ.get("VM_HC_GIRA", "0.1.18"), "installed_by": os.environ.get("VM_HC_DA") or None}))
+    print(json.dumps({"version": os.environ.get("VM_HC_GIRA", "0.1.18"), "installed_by": os.environ.get("VM_HC_DA") or None,
+                      "pid": int(os.environ.get("VM_HC_PID", "4242"))}))
 """
 
 AGG_FINTO = r"""import os, sys
@@ -987,7 +995,13 @@ def programmi_banco(b: Banco) -> dict:
     return {"VOLTA_HC": json.dumps([sys.executable, str(t / "hc.py")]), "VM_HC_LOG": str(t / "hc.log"),
             "VOLTA_PLUGINS": str(t / "installed_plugins.json"), "VM_PL_LOG": str(t / "pl.log"),
             "HERDR_RELEASES_URL": (t / "rel").as_uri(), "VM_APP_LOG": str(t / "app.log"),
-            "VOLTA_APP_PACCHETTO": str(t / "nessuna" / "Volta.app"), "VOLTA_ORA": "14", "HOME": str(t / "home")}
+            "VOLTA_APP_PACCHETTO": str(t / "nessuna" / "Volta.app"), "VOLTA_ORA": "14", "HOME": str(t / "home"),
+            "VOLTA_SANDBOX": "0", "VOLTA_PID_SANDBOX": ""}
+
+
+def notte(env: dict) -> dict:
+    """Le 3 di notte col computer fermo da due ore: l'unico momento in cui il core si aggiorna (#6466)."""
+    return dict(env, VOLTA_ORA="3", VOLTA_FERMO="7200")
 
 
 def righe(f: Path) -> list:
@@ -995,7 +1009,7 @@ def righe(f: Path) -> list:
 
 
 def vm27(b: Banco):
-    env = programmi_banco(b)
+    env = notte(programmi_banco(b))
     rc, out = b.lancia("controlla", **env)
     if rc != 0 or righe(b.t / "hc.log") or righe(b.t / "pl.log") or (b.cache / "programmi-stato.json").exists():
         return f"dal mod sono partiti i programmi: rc {rc}, hc {righe(b.t / 'hc.log')}, plugin {righe(b.t / 'pl.log')}"
@@ -1008,7 +1022,7 @@ def vm27(b: Banco):
 
 
 def vm28(b: Banco):
-    env = programmi_banco(b)
+    env = notte(programmi_banco(b))
     rc, out = b.lancia("programmi", "--subito", **env)
     log = righe(b.t / "hc.log")
     if "update --version 0.1.20 --json" not in log or any("--force" in x or "stop" in x for x in log):
@@ -2948,11 +2962,110 @@ def vm64(b: Banco):
     return None
 
 
-PROVE = {"VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def vm65(b: Banco):
+    env = notte(programmi_banco(b))
+    rc, out = b.lancia("programmi", "--subito", **dict(env, VOLTA_SANDBOX="1"))
+    log = righe(b.t / "hc.log")
+    richiesta = b.cache / "core-richiesta.json"
+    if any(x.startswith("update") for x in log):
+        return f"dalla sandbox il core si è aggiornato: {log}"
+    st = json.loads(out)["core"]
+    if st.get("esito") != "rimandato" or st.get("verso") != "0.1.20":
+        return f"dalla sandbox l'esito non è rimandato verso 0.1.20: {st}"
+    if not richiesta.exists() or json.loads(richiesta.read_text(encoding="utf-8")).get("verso") != "0.1.20":
+        return f"dalla sandbox manca la richiesta per l'agente del core: {richiesta.exists()}"
+    prima = richiesta.read_text(encoding="utf-8")
+    time.sleep(0.05)
+    b.lancia("programmi", "--subito", **dict(env, VOLTA_SANDBOX="1"))
+    if richiesta.read_text(encoding="utf-8") != prima:
+        return "la richiesta si riscrive a ogni giro: WatchPaths sveglierebbe l'agente ogni ora per niente"
+    b.lancia("programmi", "--subito", **dict(env, VOLTA_SANDBOX="1", VM_HC_GIRA="0.1.20"))
+    if richiesta.exists():
+        return "col core allineato la richiesta resta"
+
+
+def vm66(b: Banco):
+    env = programmi_banco(b)
+    richiesta = b.cache / "core-richiesta.json"
+    richiesta.parent.mkdir(parents=True, exist_ok=True)
+    richiesta.write_text('{"verso": "0.1.20", "il": 1}', encoding="utf-8")
+    rc, out = b.lancia("core-aggiorna", **env)
+    st = json.loads((b.cache / "programmi-stato.json").read_text(encoding="utf-8"))["core"]
+    if any(x.startswith("update") for x in righe(b.t / "hc.log")) or st.get("attesa") != "fuori fascia":
+        return f"alle 14 il core si aggiorna: {righe(b.t / 'hc.log')}, {st}"
+    if not richiesta.exists() or st.get("libero") is not True or st.get("da") != "agente del core":
+        return f"fuori fascia: richiesta {richiesta.exists()}, stato {st}"
+    if sys.platform == "darwin":
+        rc, out = b.lancia("core-aggiorna", **dict(env, VOLTA_ORA="3", VOLTA_FERMO="60"))
+        st = json.loads((b.cache / "programmi-stato.json").read_text(encoding="utf-8"))["core"]
+        if any(x.startswith("update") for x in righe(b.t / "hc.log")) or st.get("attesa") != "computer in uso":
+            return f"col computer in uso il core si aggiorna: {righe(b.t / 'hc.log')}, {st}"
+
+
+def vm67(b: Banco):
+    env = notte(programmi_banco(b))
+    richiesta = b.cache / "core-richiesta.json"
+    richiesta.parent.mkdir(parents=True, exist_ok=True)
+    richiesta.write_text('{"verso": "0.1.20", "il": 1}', encoding="utf-8")
+    rc, out = b.lancia("core-aggiorna", **env)
+    st = json.loads((b.cache / "programmi-stato.json").read_text(encoding="utf-8"))["core"]
+    if rc != 0 or "update --version 0.1.20 --json" not in righe(b.t / "hc.log") or st.get("esito") != "aggiornato":
+        return f"di notte l'agente del core non aggiorna: rc {rc}, {out}, {righe(b.t / 'hc.log')}, {st}"
+    if richiesta.exists():
+        return "dopo l'aggiornamento la richiesta resta"
+    rc, out = b.lancia("core-aggiorna", **dict(env, VOLTA_PID_SANDBOX="4242"))
+    st = json.loads((b.cache / "programmi-stato.json").read_text(encoding="utf-8"))["core"]
+    if rc == 0 or st.get("esito") != "errore" or "sandbox" not in str(st.get("motivo")):
+        return f"un core nuovo in sandbox non dà errore: rc {rc}, {st}"
+
+
+def vm68(b: Banco):
+    dove = b.t / "agenti"
+    rc, out = b.lancia("attiva", b.url(), VOLTA_AGENTE_PROVA=str(dove))
+    plist = dove / "org.stellakamikaze.volta.core.plist"
+    testo = plist.read_text(encoding="utf-8") if plist.exists() else ""
+    if rc != 0 or "<string>core-aggiorna</string>" not in testo or str(b.app / "volta_mod.py") not in testo:
+        return f"manca l'agente del core: rc {rc}, {out}, {testo[:200]!r}"
+    if "sandbox-exec" in testo or "VOLTA_SANDBOX" in testo:
+        return "l'agente del core gira in sandbox: il core nuovo non leggerebbe Documenti"
+    if "<key>WatchPaths</key>" not in testo or "core-richiesta.json" not in testo:
+        return "l'agente del core non guarda la richiesta"
+    import plistlib  # noqa: PLC0415
+    try:
+        plistlib.loads(testo.encode())
+    except Exception as e:  # noqa: BLE001
+        return f"il plist dell'agente del core non è valido: {e}"
+    b.lancia("disattiva", VOLTA_AGENTE_PROVA=str(dove))
+    if plist.exists():
+        return "disattiva lascia l'agente del core"
+
+
+def vm69(b: Banco):
+    env = notte(programmi_banco(b))
+    l = b.cache / "programmi.lucchetto"
+    l.mkdir(parents=True)
+    rc, out = b.lancia("core-aggiorna", **dict(env, VOLTA_CORE_ATTESA="0"))
+    if "OCCUPATO" not in out or any(x.startswith("update") for x in righe(b.t / "hc.log")) or not l.exists():
+        return f"col lucchetto preso l'agente del core ha lavorato: {out}, {righe(b.t / 'hc.log')}"
+
+
+PROVE = {"VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ("VM65", '    if in_sandbox():\n        if leggi(richiesta_core())', '    if False:\n        if leggi(richiesta_core())'),
+    ("VM65", 'if leggi(richiesta_core()).get("verso") != ultima:', 'if True:'),
+    ("VM65", '        richiesta_core().unlink(missing_ok=True)\n        return {"esito": "allineato", "versione": gira}', '        return {"esito": "allineato", "versione": gira}'),
+    ("VM66", 'if not FASCIA_APP[0] <= ora_locale() < FASCIA_APP[1]:\n        return {"esito": "attesa", "versione": gira', 'if False:\n        return {"esito": "attesa", "versione": gira'),
+    ("VM66", 'if sys.platform == "darwin" and fermo_da() < FERMO_APP:', 'if False:'),
+    ("VM66", 'd.update(il=time.time(), libero=not in_sandbox(), da="agente del core")', 'd.update(il=time.time())'),
+    ("VM67", '    richiesta_core().unlink(missing_ok=True)\n    rc, out = corri(hc + ["server", "status"], 30)', '    rc, out = corri(hc + ["server", "status"], 30)'),
+    ("VM67", 'if pid and pid_in_sandbox(pid):', 'if False:'),
+    ("VM68", '        (Path(prova) / (ETICHETTA_CORE + ".plist")).write_text(plist_core(script), encoding="utf-8")', '        pass'),
+    ("VM68", '            (Path(prova) / (ETICHETTA_CORE + ".plist")).unlink(missing_ok=True)', '            pass'),
+    ("VM68", '<key>WatchPaths</key><array><string>%s</string></array>', '<key>KeepAlive</key><array><string>%s</string></array>'),
+    ("VM69", '            l.mkdir()\n            break', '            break'),
     ("VM62", '    if rc == 0 and tipo.strip() != "tag":\n', '    if False:\n'),
     ("VM62", '        if not dentro or dentro.group(1) != tag:\n', '        if False:\n'),
     ("VM62", '    if n < noto["n"]:\n', '    if False:\n'),
@@ -2982,7 +3095,7 @@ VELENI = [
     ("VM54", '    c.update(mod_modo="manuale")', '    pass'),
     ("VM54", '(agente(False), c.get(', '(agente(True), c.get('),
     ("VM54", '    if argv[:1] == ["disattiva"]:\n        return cmd_disattiva()\n', ''),
-    ("VM54", '        if not accendi:\n            (Path(prova) / (ETICHETTA + ".plist")).unlink(missing_ok=True)\n            return "prova tolta"\n', ''),
+    ("VM54", '        if not accendi:\n            (Path(prova) / (ETICHETTA + ".plist")).unlink(missing_ok=True)\n            (Path(prova) / (ETICHETTA_CORE + ".plist")).unlink(missing_ok=True)\n            return "prova tolta"\n', ''),
     ("VM55", '              ("trova-progetti.md", "trova-progetti.md"))', '              )'),
     ("VM55", '    if radice_di()[1] in ("file", "plugin"):', '    if False:'),
     ("VM55", 'r = (Path.home() / ".claude" / "arturo" / "radice").read_text(encoding="utf-8").strip()', 'r = ""'),
@@ -3079,7 +3192,7 @@ VELENI = [
     ("VM16", '    except Exception as e:  # noqa: BLE001 lo stato deve dire anche il guasto che nessuno aveva previsto\n        segna("errore", motivo="%s: %s" % (type(e).__name__, str(e)[:160]))\n', '    except Exception as e:  # noqa: BLE001\n'),
     ("VM17", '    for rifatto in (False, True):\n', '    for rifatto in (False,):\n'),
     ("VM18", '    try:\n        os.replace(str(tmp), str(arrivo))\n    except OSError:\n        # Windows', '    try:\n        raise OSError("veleno")\n    except OSError:\n        # Windows'),
-    ("VM19", '<string>/usr/bin/env</string><string>python3</string>', '<string>/opt/homebrew/opt/python@3.14/bin/python3.14</string>'),
+    ("VM19", '<string>/usr/bin/env</string><string>python3</string><string>%s</string><string>controlla</string>', '<string>/opt/homebrew/opt/python@3.14/bin/python3.14</string><string>%s</string><string>controlla</string>'),
     ("VM12", '_, albero = git(["rev-parse", "HEAD:" + CARTELLA], cwd=clone)', '_, albero = git(["rev-parse", "HEAD"], cwd=clone)'),
     ("VM27", '    return os.environ.get("XPC_SERVICE_NAME") == ETICHETTA or "--sistema" in argv', '    return True'),
     ("VM28", '    if not ultima or not piu_nuova(ultima, gira):', '    if not ultima:'),

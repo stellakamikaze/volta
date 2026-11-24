@@ -3,7 +3,8 @@
 #
 #   sh ~/.local/share/volta-beta/disinstalla.sh
 #
-# Toglie: ~/Applications/Volta.app, il controllo orario (LaunchAgent org.stellakamikaze.volta.mod), la
+# Toglie: ~/Applications/Volta.app, il controllo orario (LaunchAgent org.stellakamikaze.volta.mod e, dal
+# 24/11/2026, org.stellakamikaze.volta.core), la
 # cartella ~/.cache/volta, il registro del controllo, i collegamenti volta-beta e herdr-app (questo solo se
 # porta a Volta) e ~/.local/share/volta-beta. La configurazione non si cancella: ~/.config/herdr-app
 # diventa ~/.config/herdr-app.tolta-<data>, con dentro tasti, layout e scelte.
@@ -47,8 +48,10 @@ py=""
 if python3 -c 'import sys' >/dev/null 2>&1; then py=python3; fi
 if [ -n "$py" ] && [ -f "$app_home/volta_mod.py" ] && "$py" "$app_home/volta_mod.py" disattiva >/dev/null 2>&1 </dev/null; then :
 elif [ -z "${VOLTA_AGENTE_PROVA:-}" ] && [ -z "${VOLTA_NO_AGENTE:-}" ]; then
-  launchctl bootout "gui/$(id -u)/$etichetta" >/dev/null 2>&1 || true
-  rm -f "$HOME/Library/LaunchAgents/$etichetta.plist"
+  for e in "$etichetta" org.stellakamikaze.volta.core; do
+    launchctl bootout "gui/$(id -u)/$e" >/dev/null 2>&1 || true
+    rm -f "$HOME/Library/LaunchAgents/$e.plist"
+  done
 fi
 
 # 3. L'app, con le ricevute degli aggiornamenti accanto (Volta.app.new.json.noindex e simili).
