@@ -97,6 +97,7 @@ export const SCHERMATE = {
   cambio: "Rinomina o sposta", nuovo: "Aggiungi un todo", azioni: "Menu del todo", "menu-sessione": "Menu della sessione",
   "menu-progetto": "Menu del progetto", "scelta-sposta": "Sposta su…", "scelta-sposta-tutto": "Sposta tutto su…",
   "scelta-macchina": "Nasce su", "impostazioni-menu": "Impostazioni", casa: "Tessere dei progetti",
+  "nuovo-progetto": "Nuovo progetto",
 };
 
 // I nomi degli elementi come li legge la persona. Un elemento è un pezzo di una parte con un id suo: la
@@ -122,7 +123,7 @@ export const NOMI_ELEMENTO = {
   "benvenuto-titolo": "Titolo del benvenuto", "benvenuto-testo": "Testo del benvenuto", "b-nuova": "Nuova richiesta",
   "casa-tessere": "Elenco delle tessere", "casa-nuova": "Tessera Nuova richiesta",
   "barra-cima": "Cima della colonna", "casa-doppioni": "Cerca doppioni", "casa-vuoto": "Nessuna tessera",
-  "testata-sintesi": "Sintesi della sessione", "testata-dove": "Dove gira la sessione", "sposta-in-corso": "Spostamento in corso",
+  sposta: "Sposta la sessione", "testata-sintesi": "Sintesi della sessione", "testata-dove": "Dove gira la sessione", "sposta-in-corso": "Spostamento in corso",
   "stato-coda": "Direttore", volta: "Tutte le sessioni",
   // il Direttore (coda.js)
   "coda-corpo": "Elenco del Direttore", "coda-conti": "Cosa c'è da guardare", "coda-macchine": "Stato delle macchine",
@@ -139,6 +140,8 @@ export const NOMI_ELEMENTO = {
   "dp-elenco": "Coppie di doppioni", "dp-scartate": "Coppie scartate", "nuovo-aggiungi": "Aggiungi", "cambio-fai": "Conferma",
   "imp-versione": "Versione di Volta", "note-elenco": "Elenco delle note", "settimana-elenco": "Elenco della settimana",
   "sposta-tutto-etichetta": "Sposta tutto su", "sposta-tutto": "Sposta tutto su",
+  "un-chiudi": "Chiudi", "un-indietro": "Scegli un altro progetto", "un-vai": "Unisci",
+  "np-crea": "Crea il progetto", "np-chiudi": "Chiudi", "np-avviso": "Avviso del nuovo progetto",
 };
 const PREFISSI = [
   ["todo-elenco-", "Elenco delle cose da fare"], ["scheda-", "Scheda"], ["dove-", "Dove nasce la sessione"], ["macchina-", "Macchina dove nasce la sessione"],
