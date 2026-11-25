@@ -140,6 +140,7 @@ TASTI_VECCHI = ("mod.open:arturo-progetti", "mod.open:arturo-chrome", "mod.open:
 # La Coda delle decisioni (⌘⇧J, Ctrl+Shift+J su Windows, #5720, 15/11/2026; Direttore su ⌘J dal 22/11/2026).
 # La checklist della ripartenza (⌘⇧S, Ctrl+Shift+S su Windows, 17/11/2026).
 # ⌘Z (Ctrl+Alt+Z su Windows) annulla la chiusura di una sessione nei primi 10 s (#5883, 17/11/2026).
+# Il muto (⌘⇧M, Ctrl+Alt+M su Windows, 21/11/2026): spegne i suoni di Herdr quando una sessione aspetta o finisce.
 TASTI_NUOVI = ("arturo.muto", "arturo.volta-giro-avanti", "arturo.volta-giro-indietro", "arturo.coda", "arturo.checklist", "arturo.volta-annulla")
 # Tasti nuovi di un comando che c'era già: ⌘K apre la stessa ricerca di ⌘O (#5369). Si offre il solo tasto:
 # un ⌘O tolto dalla persona non torna.

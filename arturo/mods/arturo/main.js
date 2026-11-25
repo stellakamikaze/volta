@@ -10,7 +10,7 @@
 // sovrapposto del layout). Il menu di un todo
 // (azioni), quello di una sessione di Volta (sessione), quello di un progetto della colonna o di una tessera
 // (menuprogetto), il selettore di "Nasce su" (macchina) e il menu di
-// "Impostazioni" col movimento (impostazioni) come popup, e così "Sposta su" (sposta) e "Sposta tutto su" (spostatutto).
+// "Impostazioni" col movimento e il muto (impostazioni) come popup, e così "Sposta su" (sposta) e "Sposta tutto su" (spostatutto).
 // "Unisci a…" (unisci, #6187) è un dialogo: sceglie il progetto in cui entra un doppione, mostra l'anteprima di Arturo
 // e ha il pulsante Unisci. "Cerca doppioni" (doppioni, #6188) è un dialogo: le coppie di progetti che sembrano lo
 // stesso, col motivo e col progetto che resta; da lì si apre l'anteprima di "Unisci a…". "Nuovo progetto"
