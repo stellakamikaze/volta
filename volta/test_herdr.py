@@ -661,6 +661,8 @@ HZ149 la scheda di una sessione di un'altra macchina nasce nel core di quella ma
      stacco) e ⌘W col congedo valgono solo per le schede di questa finestra (mia); il ponte del microfono la segue.
      Chiudi del menu (#5811, 17/11/2026) chiude anche la scheda aperta da un'altra finestra e lascia a quella il
      congedo; con la macchina di quella finestra giù o sconosciuta non chiude niente e il congedo resta qui.
+     Stato iniziale (#5587, 25/11/2026): claude attach in locale, nuovo o rilanciato, parte con argvConStato; lo
+     script scrive l'OSC dopo l'avvio di attach, con lo stato riletto, solo se attach è vivo, senza zombie (finto claude).
 HZ150 una sessione di prova (nome prova-, #5877, 17/11/2026, prima /revisione: Volta mandava /fine a una prova;
      con node): alla chiusura passoCongedo non chiede /fine, la ferma subito anche se lavora e la segna salvata,
      così poi va claude rm; una sessione vera, anche con prova nel mezzo del nome, fa ancora /fine; la chiusura
@@ -18311,7 +18313,8 @@ VELENI = [
     ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '  return macchinaIndirizzo(t?.address) ? Boolean(io) && d === io : !d || d === io;', '  return !macchinaIndirizzo(t?.address) || d === io;'),
     ('HZ149', 'shared/volta/mods/arturo/dati.js', '  const a = argvConStato(argvScheda(argv));\n  const powershell', '  const a = argvScheda(argv);\n  const powershell'),
     ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '"vivo() { kill -0 $p 2>/dev/null; }; cpu()', '"vivo() { true; }; cpu()'),
-    ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '") </dev/null >/dev/null 2>&1 & ); "', '") </dev/null >/dev/null 2>&1 & ) & "'),    ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '  if (x.startsWith("qui:")) return `${m}:${x.slice(4)}`;\n', ''),
+    ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '") </dev/null >/dev/null 2>&1 & ); "', '") </dev/null >/dev/null 2>&1 & ) & "'),
+    ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '  if (x.startsWith("qui:")) return `${m}:${x.slice(4)}`;\n', ''),
     ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '  const loc = (s?.host ?? "qui") === m ? attachLocale(s.attach) : null;', '  const loc = attachLocale(s.attach);'),
     ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '  if (!io || !loc || percorsoWindows(loc[0])) return null;', '  if (!loc) return null;'),
     ('HZ149', 'shared/volta/mods/arturo/microfono.js', '    host = remota;\n', ''),
