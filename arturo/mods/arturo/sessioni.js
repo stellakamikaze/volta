@@ -2609,7 +2609,10 @@ export const etichettaGesto = (g, v) => (g === "chi" && v?.todo?.chi === "io" ? 
 // ordine: "Lavora su 2 5. Già fatto: 3. Scartati: 4. Note: 7: testo. Nota generale". Con la ripartenza si
 // usano i numeri, che la sessione conosce (FASE 3 di /inizio); coi task del progetto "#ID titolo corto",
 // perché la sessione quei numeri non li ha visti. Niente di scelto né scritto: "".
-export function testoChecklist(lista, scelte = {}, generale = "") {
+// `tutto` (#6685, 25/11/2026: "troppi task in ballo"): la prima parte è "Lavora su tutto." al posto delle
+// righe spuntate, che non entrano più nel testo; gesti, note e nota generale restano. Il testo non è mai vuoto:
+// la FASE 3 di /inizio lo legge come una passata di scrematura sull'elenco intero.
+export function testoChecklist(lista, scelte = {}, generale = "", tutto = false) {
   const pulito = (x) => String(x ?? "").replace(/\s+/g, " ").trim();
   const l = lista?.fonte ? lista : { fonte: "ripartenza", filoni: lista?.filoni ?? [] };
   const voci = (l.filoni ?? []).flatMap((f) => f?.voci ?? []);
@@ -2620,7 +2623,8 @@ export function testoChecklist(lista, scelte = {}, generale = "") {
   const elenco = (filtro) => voci.filter(filtro).map(rif);
   const parti = [];
   const prese = elenco((v) => scelte?.[v.n]?.spunta);
-  if (prese.length) parti.push(`Lavora su ${prese.join(sep)}.`);
+  if (tutto) parti.push("Lavora su tutto.");
+  else if (prese.length) parti.push(`Lavora su ${prese.join(sep)}.`);
   for (const [g, , parola] of GESTI_CHECKLIST) {
     const x = voci.filter((v) => scelte?.[v.n]?.gesto === g);
     if (g === "chi") {
@@ -2666,19 +2670,20 @@ export function dopoRisposta(stato, sid, esito, ora = Date.now()) {
 // task), con la nota generale e il motivo. null se la bozza non è persa o è già stata ripresa.
 export function bozzaPersa(bozza, lista, ripresa = null) {
   if (!bozza?.errore || !lista || bozza.quando === ripresa) return null;
-  return { scelte: riportaScelte(bozza.lista, lista, bozza.scelte ?? {}), generale: String(bozza.generale ?? ""), errore: bozza.errore, quando: bozza.quando };
+  return { scelte: riportaScelte(bozza.lista, lista, bozza.scelte ?? {}), generale: String(bozza.generale ?? ""), tutto: bozza.tutto === true, errore: bozza.errore, quando: bozza.quando };
 }
 
 // La prova senza mouse della checklist sovrapposta (17/11/2026): `passi` sono i gesti di una persona, in ordine,
 // ognuno { id | n, fai: "spunta" | "gesto" | "nota", gesto?, testo? }; con `manda` alla fine preme Manda. La parte
-// li esegue nel suo timer, con lo stesso codice dei clic (checklist.js provaChecklist).
-export const comandoProvaChecklist = (passi, manda = true) => `arturo.checklist-prova-${codifica(JSON.stringify({ passi, manda }))}`;
+// li esegue nel suo timer, con lo stesso codice dei clic (checklist.js provaChecklist). Con `tutto` accende
+// "Su tutto" prima di Manda (#6685).
+export const comandoProvaChecklist = (passi, manda = true, tutto = false) => `arturo.checklist-prova-${codifica(JSON.stringify({ passi, manda, tutto }))}`;
 export function leggiProvaChecklist(hex) {
   try {
     const d = JSON.parse(decodifica(hex));
     const passi = (Array.isArray(d?.passi) ? d.passi : []).filter((p) => p && ["spunta", "gesto", "nota"].includes(p.fai)
       && (Number.isInteger(p.id) || Number.isInteger(p.n)) && (p.fai !== "gesto" || GESTI_CHECKLIST.some((g) => g[0] === p.gesto))).slice(0, 60);
-    return { passi, manda: d?.manda === true };
+    return { passi, manda: d?.manda === true, tutto: d?.tutto === true };
   } catch { return null; }
 }
 

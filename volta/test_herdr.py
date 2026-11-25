@@ -701,6 +701,8 @@ HZ155 la checklist (con node): testoChecklist dà "Lavora su 2 5. Note: 7: …" 
      riportaScelte tiene le scelte per ID del task quando la lista si rifà (un task nuovo cambia i numeri),
      e non tiene niente con un'altra sessione, fonte o ripartenza. comandoProvaChecklist (la prova senza mouse)
      fa il giro con instrada e leggiProvaChecklist, che scarta passi e gesti sconosciuti.
+     "Su tutto" (#6685, 25/11/2026): con tutto il testo apre con "Lavora su tutto." al posto delle righe
+     spuntate, non è mai vuoto e tiene gesti e note; la prova senza mouse porta tutto.
 HZ156 la checklist è collegata: ⌘⇧S e Ctrl+Shift+S liberi da Herdr, arturo.checklist in TASTI_NUOVI, le parti
      checklist (dialogo) e ripartenza (blocco sovrapposto alla sessione, in basso a destra nel layout) nei PARTI
      di main.js, la barra chiama volta.checklist, volta.js apre il dialogo e pubblica conteggio ed elenco della
@@ -12498,6 +12500,8 @@ console.log(JSON.stringify({
   apre: [instrada(m.comandoChecklist().replace(/^arturo\./, "")), instrada(m.comandoChecklist("amaltea:abc-123").replace(/^arturo\./, ""))],
   giro: [giro.verbo, giro.arg?.chiave, m.decodifica(giro.arg?.testo)],
   carta: carta.map((c) => [c.checklist, c.ripQuando]),
+  tutto: [m.testoChecklist(r, { 2: { spunta: true } }, "", true), m.testoChecklist(r, {}, "  ", true), m.testoChecklist(lp, sp, " grazie ", true),
+    m.leggiProvaChecklist(instrada(m.comandoProvaChecklist([], true, true).replace(/^arturo\./, "")).arg).tutto],
 }));
 """
 
@@ -12544,10 +12548,14 @@ def hz155(repo: Path, casa: Path) -> str | None:
         return f"i gesti sulla ripartenza (numeri nel testo, argv solo per le voci legate): {[d['testoRipartenza'], d['gestiRipartenza']]}"
     if d["vuota"] is not None or d["tetto"] != [1000, 1000, 400]:
         return f"lista vuota o tetto della checklist: {[d['vuota'], d['tetto']]}"
-    if d["prova"] != ["checklist-prova", {"passi": [{"id": 5, "fai": "gesto", "gesto": "fatto"}, {"n": 2, "fai": "spunta"}], "manda": True}, None]:
+    if d["prova"] != ["checklist-prova", {"passi": [{"id": 5, "fai": "gesto", "gesto": "fatto"}, {"n": 2, "fai": "spunta"}], "manda": True, "tutto": False}, None]:
         return f"il comando di prova della checklist non fa il giro o tiene passi sbagliati: {d['prova']}"
     if d["riporta"] != [{"2": {"spunta": True}, "3": {"gesto": "scarta", "nota": "x"}}, {}, {}]:
         return f"le scelte non seguono l'ID del task quando la lista si rifà, o restano su un'altra sessione o fonte: {d['riporta']}"
+    # "Su tutto" (#6685): "Lavora su tutto." al posto delle righe spuntate, mai vuoto, gesti e note restano
+    if d["tutto"] != ["Lavora su tutto.", "Lavora su tutto.",
+                      "Lavora su tutto. Scartati: #12 Altro. A me: #22 Portare sul PC la checklist della. Note: #12 Altro: superato. grazie", True]:
+        return f"con Su tutto il testo non dice Lavora su tutto, è vuoto o perde gesti e note: {d['tutto']}"
     return None
 
 
@@ -12586,7 +12594,11 @@ def hz156(repo: Path, casa: Path) -> str | None:
                          'props: { parte: "checklist", sessione: s }, kind: "dialog"',
                          # il cx del gesto che manda, mai uno tenuto da render(): con quello restava su "Mando…"
                          ".on_click((_e, cx) => this.manda(cx))", '(_e, cx) => this.manda(cx));', "cx.spawn(async (cx) => {\n      const errori = [];",
-                         "if (k === this.chi) { if (s) this.s = s; if (this.riprendi()) cx.notify(); this.provaChecklist(cx); return; }", "if (p.manda) this.manda(cx);"),
+                         "if (k === this.chi) { if (s) this.s = s; if (this.riprendi()) cx.notify(); this.provaChecklist(cx); return; }", "if (p.manda) this.manda(cx);",
+                         # "Su tutto" (#6685): il pulsante, il testo, la bozza, la ripresa e la prova senza mouse
+                         'this.piccolo(t, "checklist-tutto", "Su tutto", (_e, cx) => this.suTutto(cx), this.tutto)',
+                         'this.generale?.value() ?? "", this.tutto) : ""', 'generale: this.generale?.value() ?? "", tutto: this.tutto,',
+                         "this.tutto = r.tutto;", "if (p.tutto && !this.tutto) this.suTutto(cx);", "if (!stessa) this.tutto = false;"),
         "testata.js": ('run("arturo.checklist")', "Boolean(davanti?.checklist) || Boolean(davanti?.progetto)"),
         "coda.js": ("run(comandoChecklist(c.chiave))",),
     }
@@ -13209,7 +13221,7 @@ def hz160(repo: Path, casa: Path) -> str | None:
         return f"con la risposta persa la bozza non resta con l'errore, o il blocco non si riapre: {d['ko']}"
     if [d["altro"], d["niente"], d["doppia"]] != [None, None, None]:
         return f"una carta della Coda, una sessione senza bozza o una bozza già persa cambiano lo stato: {[d['altro'], d['niente'], d['doppia']]}"
-    if d["persa"] != {"scelte": {"3": {"spunta": True, "gesto": None, "nota": "nota due"}}, "generale": "g", "errore": "nella casella c'è già un testo", "quando": 100}:
+    if d["persa"] != {"scelte": {"3": {"spunta": True, "gesto": None, "nota": "nota due"}}, "generale": "g", "tutto": False, "errore": "nella casella c'è già un testo", "quando": 100}:
         return f"la bozza persa non torna per ID del task sulla lista rifatta: {d['persa']}"
     if [d["ripresa"], d["inViaggio"]] != [None, None]:
         return f"una bozza già ripresa o ancora in viaggio torna nella lista: {[d['ripresa'], d['inViaggio']]}"
@@ -18254,9 +18266,13 @@ VELENI = [
     ('HZ154', 'shared/volta/mods/arturo/volta_sonda.py', '                "ripartenza": ripartenza_di(s.get("ripartenza")),', '                "ripartenza": None,'),
     ('HZ154', 'shared/volta/mods/arturo/volta_sonda.py', '    if not q or (adesso or time.time()) - q > RIPARTENZA_VECCHIA:', '    if not q:'),
     ('HZ154', 'shared/volta/mods/arturo/volta_sonda.py', '            if quante >= RIPARTENZA_VOCI:', '            if False:'),
-    ('HZ155', 'shared/volta/mods/arturo/sessioni.js', '  if (prese.length) parti.push(`Lavora su ${prese.join(sep)}.`);', ''),
+    ('HZ155', 'shared/volta/mods/arturo/sessioni.js', '  else if (prese.length) parti.push(`Lavora su ${prese.join(sep)}.`);', ''),
+    ('HZ155', 'shared/volta/mods/arturo/sessioni.js', '  if (tutto) parti.push("Lavora su tutto.");', '  if (false) parti.push("Lavora su tutto.");'),
+    ('HZ160', 'shared/volta/mods/arturo/sessioni.js', 'tutto: bozza.tutto === true,', 'tutto: true,'),
+    ('HZ156', 'shared/volta/mods/arturo/checklist.js', 'this.generale?.value() ?? "", this.tutto) : ""', 'this.generale?.value() ?? "") : ""'),
+    ('HZ155', 'shared/volta/mods/arturo/sessioni.js', 'manda: d?.manda === true, tutto: d?.tutto === true', 'manda: d?.manda === true, tutto: false'),
     ('HZ155', 'shared/volta/mods/arturo/sessioni.js', 'mandate?.[s.sessionId] === s.ripartenza.quando', 'Boolean(mandate?.[s.sessionId])'),
-    ('HZ155', 'shared/volta/mods/arturo/sessioni.js', '  const prese = elenco((v) => scelte?.[v.n]?.spunta);', '  const prese = elenco(() => true);'),
+    ('HZ155', 'shared/volta/mods/arturo/sessioni.js', '(v) => scelte?.[v.n]?.spunta);', '() => true);'),
     ('HZ156', 'shared/volta/keys.json', '"cmd-shift-s": "arturo.checklist"', '"cmd-shift-l": "arturo.checklist"'),
     ('HZ156', 'shared/volta/mods/arturo/main.js', 'checklist: Checklist, ', ''),
     ('HZ156', 'shared/volta/mods/arturo/main.js', 'ripartenza: Checklist, ', ''),

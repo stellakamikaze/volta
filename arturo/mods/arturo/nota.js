@@ -133,7 +133,7 @@ export const NOMI_ELEMENTO = {
   "coda-stop": "Ferma la sessione", "coda-chiudi": "Chiudi con /fine", "coda-menu": "Altri comandi",
   "coda-checklist": "Su cosa lavorare", "coda-comando": "Comando del permesso", "coda-prove": "Prove della carta",
   // Su cosa lavorare (checklist.js)
-  "checklist-corpo": "Elenco dei task", "checklist-manda": "Manda la scelta", "ripartenza-corpo": "Elenco dei task",
+  "checklist-corpo": "Elenco dei task", "checklist-manda": "Manda la scelta", "checklist-tutto": "Su tutto", "ripartenza-corpo": "Elenco dei task",
   "ripartenza-barra": "Su cosa lavorare, chiusa", "ripartenza-apri": "Apri Su cosa lavorare", "ripartenza-riduci": "Riduci Su cosa lavorare",
   // gli altri dialoghi
   "cx-elenco": "Fonti del contesto", "cx-stato": "Stato del contesto", "cx-titolo": "Titolo del contesto", "cx-chiudi": "Chiudi",
