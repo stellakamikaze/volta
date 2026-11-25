@@ -2853,6 +2853,26 @@ export const comandoUnisciProva = (perdente, vincitore) => coppia("unisciprova",
 // "uniscivai": l'unione vera. Lo manda solo il pulsante Unisci del dialogo.
 export const comandoUnisciVai = (perdente, vincitore) => coppia("uniscivai", perdente, vincitore);
 
+// Unisci ed Elimina su più progetti in lotto (#6681, passo 3): "arturo.lottoprova-<v>-<p1>-<p2>…" apre il dialogo
+// del lotto sull'anteprima, "arturo.lottovai-…" è il sì della persona e lo manda solo il pulsante del dialogo.
+// Il primo pezzo è il progetto che resta (Miscellanea per Elimina), poi i perdenti nell'ordine in cui la barra li
+// unisce. Ogni slug in esadecimale, come nella coppia. Al più LOTTO_MAX perdenti.
+export const LOTTO_MAX = 30;
+const lotto = (verbo, perdenti, vincitore) => `arturo.${verbo}-${[vincitore, ...(perdenti ?? [])].map((x) => codifica(slug(x))).join("-")}`;
+export const comandoLottoProva = (perdenti, vincitore) => lotto("lottoprova", perdenti, vincitore);
+export const comandoLottoVai = (perdenti, vincitore) => lotto("lottovai", perdenti, vincitore);
+// { vincitore, perdenti } di un comando "lottoprova-…" o "lottovai-…" (senza "arturo."), o null: slug veri, almeno
+// un perdente e al più LOTTO_MAX, niente doppioni, il vincitore fuori dai perdenti.
+export function leggiLotto(c) {
+  const m = /^lotto(?:prova|vai)-((?:[0-9a-f]{4})+(?:-(?:[0-9a-f]{4})+)+)$/.exec(String(c ?? ""));
+  if (!m) return null;
+  const tutti = m[1].split("-").map(decodifica);
+  const [vincitore, ...perdenti] = tutti;
+  if (!perdenti.length || perdenti.length > LOTTO_MAX) return null;
+  if (tutti.some((x) => !x || slug(x) !== x) || new Set(tutti).size !== tutti.length) return null;
+  return { vincitore, perdenti };
+}
+
 // Cerca doppioni (#6188): "arturo.doppioni" apre la revisione delle coppie probabili (doppioniui.js), dal pulsante
 // della schermata Progetti. "arturo.doppioniscarta-<esadecimale>-<esadecimale>": quei due progetti non sono
 // doppioni, e la coppia non torna; i due slug vanno in ordine alfabetico, così i due versi danno lo stesso comando.

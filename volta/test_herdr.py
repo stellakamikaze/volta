@@ -994,7 +994,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ201", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211", "HZ212", "HZ213", "HZ214", "HZ215", "HZ216", "HZ217", "HZ218", "HZ219", "HZ220", "HZ221")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ201", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211", "HZ212", "HZ213", "HZ214", "HZ215", "HZ216", "HZ217", "HZ218", "HZ219", "HZ220", "HZ221", "HZ222")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -17750,7 +17750,79 @@ def hz221(repo: Path, casa: Path) -> str | None:
 
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ201": hz201, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207, "HZ208": hz208, "HZ209": hz209, "HZ210": hz210, "HZ211": hz211, "HZ212": hz212, "HZ213": hz213, "HZ214": hz214, "HZ215": hz215, "HZ216": hz216, "HZ217": hz217, "HZ218": hz218, "HZ219": hz219, "HZ220": hz220, "HZ221": hz221}
+# HZ222 (#6681, passo 3): il lotto di Unisci ed Elimina, con Herdr finto. La forma dei comandi e il ciclo della barra.
+PROVA_LOTTO = r"""
+import { unisciLotto } from "./dati.mjs";
+import * as s from "./sessioni.mjs";
+import { instrada } from "./comandi.mjs";
+import { eseguiti, avvisi, shared } from "./herdr.mjs";
+const [v, ...pp] = process.env.HZ_COPPIA.split(" ");
+const st = await unisciLotto(pp, v, null);
+const l = shared("arturo.lotto") ?? null;
+const senza = (c) => c.slice("arturo.".length);
+const vai = s.comandoLottoVai(["uno", "due"], "volta");
+const prova = (pp, v) => s.leggiLotto(senza(s.comandoLottoProva(pp, v)));
+const via = instrada(senza(vai));
+console.log(JSON.stringify({ esito: [st.stato, st.fatti, st.errore?.perdente ?? null],
+  lotto: l && [l.stato, l.fatti, l.errore?.perdente ?? null, l.perdenti, l.corrente],
+  eseguiti: eseguiti.filter((e) => e[1] !== "-c").map((e) => e.slice(4, 6)), avvisi: avvisi.map((a) => [a.level, a.title, a.body ?? ""]),
+  leggi: [s.leggiLotto(senza(vai)), prova(["a", "a"], "b"), prova(["a", "b"], "b"), prova([], "b"),
+    prova(Array.from({ length: 31 }, (_, i) => "p" + i), "b"), prova(Array.from({ length: 30 }, (_, i) => "p" + i), "b")?.perdenti.length ?? null,
+    s.leggiLotto("lottovai-0061"), s.leggiLotto(senza(vai).replace("lottovai", "unisciprova"))],
+  strada: [[via.verbo, via.lungo, via.arg === senza(vai)], instrada(senza(s.comandoLottoProva(["uno"], "miscellanea"))).verbo,
+    instrada("lottovai-0061").verbo, instrada("lottovai-zz-0061").verbo] }));
+"""
+
+NOTI_LOTTO = {k: {"chiave": k, "titolo": k.capitalize()} for k in ("volta", "uno", "due", "tre")}
+
+
+def fatta(perdente: str, vincitore: str = "volta") -> dict:
+    return {"code": 0, "stdout": json.dumps({**FATTA, "perdente": perdente, "vincitore": vincitore})}
+
+
+def hz222(repo: Path, casa: Path) -> str | None:
+    """Unisci ed Elimina su più progetti in lotto (#6681): la barra unisce uno alla volta e si ferma al primo errore."""
+    b = (repo / "shared/volta/mods/arturo/barra.js").read_text(encoding="utf-8")
+    if 'else if (c === "lotto-vai") { const x = leggiLotto(arg); if (x) this.lungo(c, cx, () => unisciLotto(x.perdenti, x.vincitore,' not in b:
+        return "barra.js: il comando lottovai non arriva a unisciLotto"
+    node = shutil.which("node")
+    if not node:
+        return None
+    gira, _ = banco_unisci(repo, casa)
+    mod = casa / "mod"
+    (mod / "prova.mjs").write_text(PROVA_LOTTO, encoding="utf-8")
+    shutil.copyfile(repo / "shared/volta/mods/arturo/comandi.js", mod / "comandi.mjs")
+    try:
+        d = gira("volta uno due tre", [fatta("uno"), fatta("due"), fatta("tre")], NOTI_LOTTO)
+        if d["eseguiti"] != [["uno", "volta"], ["due", "volta"], ["tre", "volta"]] or d["esito"] != ["fatto", ["uno", "due", "tre"], None]:
+            return f"il lotto non unisce i perdenti uno alla volta, nell'ordine: {d['eseguiti']} {d['esito']}"
+        if d["lotto"] != ["fatto", ["uno", "due", "tre"], None, ["uno", "due", "tre"], None]:
+            return f"shared arturo.lotto non dice il lotto finito coi fatti: {d['lotto']}"
+        if [a[0] for a in d["avvisi"]] != ["info"] or "3 progetti" not in d["avvisi"][0][1]:
+            return f"il lotto riuscito dà un avviso per unione invece di uno solo alla fine: {d['avvisi']}"
+        d = gira("volta uno due tre", [fatta("uno"), no_unione("scelta", "due cartelle di codice con repo diversi"), fatta("tre")], NOTI_LOTTO)
+        if d["eseguiti"] != [["uno", "volta"], ["due", "volta"]]:
+            return f"il lotto non si ferma al primo errore: {d['eseguiti']}"
+        if d["esito"] != ["errore", ["uno"], "due"] or d["lotto"][:3] != ["errore", ["uno"], "due"]:
+            return f"il lotto fermato non dice fatti ed errore: {d['esito']} {d['lotto']}"
+        if [a[0] for a in d["avvisi"]] != ["error"] or "repo diversi" not in d["avvisi"][0][2] or "Tre" not in d["avvisi"][0][2]:
+            return f"l'avviso del lotto fermato non dice l'errore e i progetti rimasti com'erano: {d['avvisi']}"
+        d = gira("miscellanea uno due", [fatta("uno", "miscellanea"), fatta("due", "miscellanea")], NOTI_LOTTO)
+        if d["eseguiti"] != [["uno", "miscellanea"], ["due", "miscellanea"]] or "eliminati" not in d["avvisi"][0][1]:
+            return f"Elimina in lotto non porta i progetti in Miscellanea, o non lo dice: {d['eseguiti']} {d['avvisi']}"
+        leggi, strada = d["leggi"], d["strada"]
+        if leggi[0] != {"vincitore": "volta", "perdenti": ["uno", "due"]} or leggi[1:5] != [None, None, None, None] or leggi[5] != 30 or leggi[6:] != [None, None]:
+            return f"leggiLotto non torna il lotto, o accetta doppioni, il vincitore fra i perdenti, zero o più di 30 perdenti: {leggi}"
+        if strada[0] != ["lotto-vai", True, True]:
+            return f"instrada non porta lottovai alla barra come comando lungo col comando intero: {strada[0]}"
+        if strada[1:] != ["lotto-prova", None, None]:
+            return f"instrada non riconosce lottoprova, o accetta un lotto senza perdenti o non esadecimale: {strada[1:]}"
+    except (RuntimeError, ValueError, KeyError, OSError) as e:
+        return f"il lotto non gira con Herdr finto: {e}"
+    return None
+
+
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ201": hz201, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207, "HZ208": hz208, "HZ209": hz209, "HZ210": hz210, "HZ211": hz211, "HZ212": hz212, "HZ213": hz213, "HZ214": hz214, "HZ215": hz215, "HZ216": hz216, "HZ217": hz217, "HZ218": hz218, "HZ219": hz219, "HZ220": hz220, "HZ221": hz221, "HZ222": hz222}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -17798,6 +17870,11 @@ VELENI = [
     ('HZ220', 'shared/volta/mods/arturo/volta_sonda.py', '            if parziale and 0 in pronte and len(pronte) < len(voci):', '            if False:'),
     ('HZ220', 'shared/volta/mods/arturo/volta_sonda.py', '        if "irraggiungibile" in v or v.get("in_lettura"):', '        if "irraggiungibile" in v:'),
     ('HZ220', 'shared/volta/mods/arturo/volta_sonda.py', '        if cambia_per(d, scritto["doc"], {v["host"] for v in voci if not v.get("in_lettura")}):', '        if True:'),
+    ('HZ222', 'shared/volta/mods/arturo/dati.js', '    st.errore = { perdente: p, testo: String(v?.testo || "Arturo non ha confermato.") };\n    break;', '    st.errore = { perdente: p, testo: String(v?.testo || "Arturo non ha confermato.") };'),
+    ('HZ222', 'shared/volta/mods/arturo/dati.js', '    const v = await unisci(p, vincitore, rileggi, true);', '    const v = await unisci(p, vincitore, rileggi);'),
+    ('HZ222', 'shared/volta/mods/arturo/sessioni.js', '  if (!perdenti.length || perdenti.length > LOTTO_MAX) return null;', '  if (!perdenti.length) return null;'),
+    ('HZ222', 'shared/volta/mods/arturo/sessioni.js', '|| new Set(tutti).size !== tutti.length) return null;', ') return null;'),
+    ('HZ222', 'shared/volta/mods/arturo/comandi.js', '  if (lt) return { verbo: lt[1] === "vai" ? "lotto-vai" : "lotto-prova", arg: c, lungo: lt[1] === "vai" };', '  if (lt) return { verbo: lt[1] === "vai" ? "lotto-vai" : "lotto-prova", arg: c, lungo: false };'),
     ('HZ221', 'shared/volta/mods/arturo/tessere.js', '  if (s.has(chiave)) s.delete(chiave);\n  else s.add(chiave);', '  s.add(chiave);'),
     ('HZ221', 'shared/volta/mods/arturo/tessere.js', '  return i <= j ? chiavi.slice(i, j + 1) : chiavi.slice(j, i + 1).reverse();', '  return i <= j ? chiavi.slice(i, j + 1) : chiavi.slice(j, i + 1);'),
     ('HZ221', 'shared/volta/mods/arturo/tessere.js', '  for (const k of intervallo(lista, [...s].pop(), a)) s.add(k);', '  for (const k of intervallo(lista, [...s][0], a)) s.add(k);'),
@@ -17828,7 +17905,7 @@ VELENI = [
     ('HZ214', 'shared/volta/mods/arturo/sessioni.js', '  && !(slug(chiave) === MISCELLANEA && (v?.verbo === "unisci" || v?.verbo === "elimina"))\n', ''),
     ('HZ214', 'shared/volta/mods/arturo/sessioni.js', '  if (!noti?.[v] && v !== MISCELLANEA) return `Non conosco il progetto ${vincitore}.`;', '  if (!noti?.[v]) return `Non conosco il progetto ${vincitore}.`;'),
     ('HZ214', 'shared/volta/mods/arturo/sessioni.js', '  if (k === MISCELLANEA) return { errore: `${s} è un progetto eliminato, ora in Miscellanea: scegli un altro nome.` };\n', ''),
-    ('HZ214', 'shared/volta/mods/arturo/dati.js', '    if (eliminazione(v)) notify(', '    if (false) notify('),
+    ('HZ214', 'shared/volta/mods/arturo/dati.js', '    if (eliminazione(v)) avvisa(', '    if (false) avvisa('),
     ('HZ214', 'shared/volta/mods/arturo/unisci.js', '        .when(!via, (el) => el.child(bottone("un-indietro"', '        .when(true, (el) => el.child(bottone("un-indietro"'),
     ('HZ215', 'shared/volta/mods/arturo/dati.js', 'elimina: unisci && elimina, nuovo };', 'elimina, nuovo };'),
     ('HZ215', 'shared/volta/mods/arturo/dati.js', '"progetti", "nuovo", String(nome ?? "").trim(),', '"progetti", "nuovo", String(nome ?? ""),'),
@@ -18155,7 +18232,7 @@ VELENI = [
     ('HZ178', 'shared/volta/mods/arturo/dati.js', '...(prova ? ["--prova"] : []), "--json"]', '"--json"]'),
     ('HZ178', 'shared/volta/mods/arturo/dati.js', '    if (d) return vistaUnione(d, perdente, vincitore);\n', '    if (d && r.code === 0) return vistaUnione(d, perdente, vincitore);\n'),
     ('HZ178', 'shared/volta/mods/arturo/dati.js', '  if (via === "fatto") {', '  if (via === "fatto" || via === "ferma") {'),
-    ('HZ178', 'shared/volta/mods/arturo/dati.js', '  if (no) { notify({ title: eliminazione(vincitore) ? "Non elimino" : "Non unisco", body: no, level: "warning" }); return rifiutaUnione(perdente, vincitore, no); }\n', ''),
+    ('HZ178', 'shared/volta/mods/arturo/dati.js', '  if (no) { avvisa({ title: eliminazione(vincitore) ? "Non elimino" : "Non unisco", body: no, level: "warning" }); return rifiutaUnione(perdente, vincitore, no); }\n', ''),
     ('HZ178', 'shared/volta/mods/arturo/dati.js', '  if (ora?.stato === "corso" && Date.now() - ora.quando < UNIONE_MS) {', '  if (false) {'),
     ('HZ178', 'shared/volta/mods/arturo/dati.js', '  if (ora?.stato === "corso" && Date.now() - ora.quando < UNIONE_MS) {', '  if (ora?.stato === "corso") {'),
     ('HZ178', 'shared/volta/mods/arturo/unisci.js', '    if (this.passo !== "anteprima" || !(this.vista?.pronta || riparabile(this.vista))) return;\n', ''),

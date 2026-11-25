@@ -18,8 +18,8 @@ import { rigaMod, decodifica, leggiProvaChecklist, appesa } from "./sessioni.js"
 import { leggiGesto, leggiCompito } from "./sessioni.js";
 import { compito } from "./dati.js";
 import { apriCompito } from "./comuni.js";
-import { unisci, scartaDoppione, riprendiDoppione, rileggiProgetti } from "./dati.js";
-import { leggiUnisci, leggiScartaDoppione, sa } from "./sessioni.js";
+import { unisci, unisciLotto, scartaDoppione, riprendiDoppione, rileggiProgetti } from "./dati.js";
+import { leggiUnisci, leggiLotto, leggiScartaDoppione, sa } from "./sessioni.js";
 import { apriUnisci } from "./unisci.js";
 import { apriDoppioni } from "./doppioniui.js";
 import { apriNuovoProgetto } from "./nuovoui.js";
@@ -105,6 +105,9 @@ export class Barra {
     else if (c === "unisci-prova") { const x = leggiUnisci(arg); if (x) apriUnisci(x.perdente, x.vincitore); }
     // Un progetto che la barra non ha ancora letto si rilegge prima di dire "Non conosco" (#6314).
     else if (c === "unisci-vai") { const x = leggiUnisci(arg); if (x) this.lungo(c, cx, () => unisci(x.perdente, x.vincitore, rileggiProgetti(() => this.carica(cx))).then((v) => { if (v.stato === "fatto" || v.stato === "gia") this.carica(cx); })); }
+    // Unisci ed Elimina su più progetti (#6681): il lotto vero, uno alla volta, che si ferma al primo errore. La
+    // barra rilegge i progetti a lotto finito, se almeno uno è passato.
+    else if (c === "lotto-vai") { const x = leggiLotto(arg); if (x) this.lungo(c, cx, () => unisciLotto(x.perdenti, x.vincitore, rileggiProgetti(() => this.carica(cx))).then((s) => { if (s.fatti?.length) this.carica(cx); })); }
     // Cerca doppioni (#6188): la revisione delle coppie probabili; lo scarto di una coppia lo scrive la barra.
     else if (c === "doppioni") apriDoppioni();
     // Nuovo progetto (22/11/2026): il dialogo crea il progetto con Arturo, poi chiede alla barra di rileggere.
