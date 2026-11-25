@@ -21,6 +21,7 @@ import { apriCompito } from "./comuni.js";
 import { unisci, unisciLotto, scartaDoppione, riprendiDoppione, rileggiProgetti } from "./dati.js";
 import { leggiUnisci, leggiLotto, leggiScartaDoppione, sa } from "./sessioni.js";
 import { apriUnisci } from "./unisci.js";
+import { apriLotto } from "./lotto.js";
 import { apriDoppioni } from "./doppioniui.js";
 import { apriNuovoProgetto } from "./nuovoui.js";
 import { chiaveCoppia } from "./doppioni.js";
@@ -107,6 +108,7 @@ export class Barra {
     else if (c === "unisci-vai") { const x = leggiUnisci(arg); if (x) this.lungo(c, cx, () => unisci(x.perdente, x.vincitore, rileggiProgetti(() => this.carica(cx))).then((v) => { if (v.stato === "fatto" || v.stato === "gia") this.carica(cx); })); }
     // Unisci ed Elimina su più progetti (#6681): il lotto vero, uno alla volta, che si ferma al primo errore. La
     // barra rilegge i progetti a lotto finito, se almeno uno è passato.
+    else if (c === "lotto-prova") { const x = leggiLotto(arg); if (x) apriLotto(x.perdenti, x.vincitore); }
     else if (c === "lotto-vai") { const x = leggiLotto(arg); if (x) this.lungo(c, cx, () => unisciLotto(x.perdenti, x.vincitore, rileggiProgetti(() => this.carica(cx))).then((s) => { if (s.fatti?.length) this.carica(cx); })); }
     // Cerca doppioni (#6188): la revisione delle coppie probabili; lo scarto di una coppia lo scrive la barra.
     else if (c === "doppioni") apriDoppioni();

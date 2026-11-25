@@ -92,7 +92,7 @@ export const NOMI_BLOCCO = { marchio: "Marchio", progetti: "Barra dei progetti",
 // prende il nome "Elemento · Schermata". Il Direttore è il blocco "direttore", gli altri sono "dialogo".
 export const SCHERMATE = {
   coda: "Direttore", checklist: "Su cosa lavorare", ripartenza: "Su cosa lavorare", compito: "Nuovo compito",
-  doppioni: "Cerca doppioni", unisci: "Unisci a…", contesto: "Contesto del progetto", guida: "Guida",
+  doppioni: "Cerca doppioni", unisci: "Unisci a…", lotto: "Unisci o elimina più progetti", contesto: "Contesto del progetto", guida: "Guida",
   settimana: "La settimana", chiedi: "Cosa posso chiedere", note: "Note", apri: "Apri un progetto",
   cambio: "Rinomina o sposta", nuovo: "Aggiungi un todo", azioni: "Menu del todo", "menu-sessione": "Menu della sessione",
   "menu-progetto": "Menu del progetto", "scelta-sposta": "Sposta su…", "scelta-sposta-tutto": "Sposta tutto su…",
@@ -141,6 +141,7 @@ export const NOMI_ELEMENTO = {
   "imp-versione": "Versione di Volta", "note-elenco": "Elenco delle note", "settimana-elenco": "Elenco della settimana",
   "sposta-tutto-etichetta": "Sposta tutto su", "sposta-tutto": "Sposta tutto su",
   "un-chiudi": "Chiudi", "un-indietro": "Scegli un altro progetto", "un-vai": "Unisci",
+  "lt-chiudi": "Chiudi", "lt-indietro": "Scegli un altro progetto", "lt-vai": "Unisci o elimina il lotto", "lt-righe": "Progetti del lotto",
   "np-crea": "Crea il progetto", "np-chiudi": "Chiudi", "np-avviso": "Avviso del nuovo progetto",
 };
 const PREFISSI = [
@@ -174,6 +175,7 @@ const PREFISSI = [
   ["cx-a-", "Apri la fonte"], ["cx-r-", "Riga dell'anteprima"], ["cx-w-", "Avviso del contesto"],
   ["dp-", "Coppia di doppioni"], ["dp-via-", "Coppia scartata"],
   ["un-", "Progetto da unire"], ["un-r-", "Cosa cambia"], ["un-a-", "Avviso dell'unione"],
+  ["lt-", "Progetto che resta"], ["lt-r-", "Progetto del lotto"], ["lt-x-", "Togli dal lotto"], ["lt-a-", "Avviso del lotto"],
   ["n-", "Scelta del todo"], ["ms-", "Voce del menu della sessione"], ["mp-", "Voce del menu del progetto"],
   ["note-filtro-", "Filtro delle note"], ["note-riga-", "Nota"],
   ["r-", "Proposta della settimana"], ["r-punto-", "Gesto della proposta"], ["r-altri-", "Mostra le altre"],

@@ -14,7 +14,8 @@ import { ICONA, punto, colore, tasti } from "./comuni.js";
 import { tessere, passo, colonne, iniziali, tinta, immagine, senzaTessere, alterna, fino, azioniScelta, STACK, TERMINALE, GAP, MIN_W } from "./tessere.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { apriMenuTessera } from "./menusessione.js";
-import { COMANDO_DOPPIONI, COMANDO_NUOVO_PROGETTO, comandoUnisci, comandoElimina, sa } from "./sessioni.js";
+import { COMANDO_DOPPIONI, COMANDO_NUOVO_PROGETTO, comandoUnisci, comandoElimina, comandoLottoProva, MISCELLANEA, sa } from "./sessioni.js";
+import { apriLotto } from "./lotto.js";
 
 // La figura della ricerca senza risultati, in due copie coi colori scritti dentro (resvg non legge le
 // variabili CSS): si sceglie dalla luminosità dello sfondo del tema. La misura è quella dell'SVG.
@@ -41,6 +42,7 @@ export class Casa {
     this.sopra = null;
     this.arrivate = new Set();
     this.aperta = shared("arturo.casa.apri") ?? 0;
+    this.lottoVisto = shared("arturo.lotto")?.quando ?? 0;
     this.input = InputState.new({ placeholder: "Cerca un progetto" });
     this.input.on("change", (_e, cx) => { this.filtro = this.input.value(); this.at = 0; cx.notify(); });
     this.input.on("submit", () => this.vai(this.elenco()[this.at]));
@@ -52,6 +54,13 @@ export class Casa {
     // ⌘T scrive arturo.casa.apri (barra.js): campo vuoto, prima tessera, tastiera nel campo. La parte
     // resta viva anche nascosta (figlio di uno stack): basta guardare il segno, piano.
     cx.timer.every(200, (cx) => {
+      // a lotto finito (#6681) i progetti passati escono dalla selezione: le loro tessere non ci sono più
+      const lt = shared("arturo.lotto");
+      if (lt?.quando && lt.quando !== this.lottoVisto && lt.stato !== "corso") {
+        this.lottoVisto = lt.quando;
+        const via = new Set(lt.fatti ?? []);
+        if ([...this.scelti].some((k) => via.has(k))) { this.scelti = new Set([...this.scelti].filter((k) => !via.has(k))); cx.notify(); }
+      }
       const a = shared("arturo.casa.apri") ?? 0;
       if (a === this.aperta) return;
       this.aperta = a;
@@ -177,19 +186,25 @@ export class Casa {
 
     // La barra della selezione (#6681, passo 2): con almeno una tessera scelta prende il posto della riga d'aiuto.
     // Le azioni spente restano visibili, grigie, col motivo al passaggio del mouse. Con un solo progetto scelto
-    // Unisci ed Elimina aprono i dialoghi del menu della tessera; il lotto e Rinomina arrivano coi passi 3 e 4.
+    // Unisci ed Elimina aprono i dialoghi del menu della tessera; con più progetti il dialogo del lotto (lotto.js,
+    // passo 3b): Unisci parte dalla scelta del progetto che resta, Elimina dall'anteprima verso Miscellanea.
+    // Rinomina arriva col passo 4.
     const az = azioniScelta(this.scelti, shared("arturo.capacita"));
-    const uno = this.scelti.size === 1 ? [...this.scelti][0] : null;
-    const comandi = { unisci: uno && comandoUnisci(uno), elimina: uno && comandoElimina(uno), rinomina: null };
-    const PIU = "Su più progetti insieme arriva col prossimo aggiornamento di Volta.";
+    const sc = [...this.scelti];
+    const uno = sc.length === 1 ? sc[0] : null;
+    const comandi = {
+      unisci: uno ? () => run(comandoUnisci(uno)) : () => apriLotto(sc, null),
+      elimina: () => run(uno ? comandoElimina(uno) : comandoLottoProva(sc, MISCELLANEA)),
+      rinomina: null,
+    };
     const azione = (verbo, testo, rosso = false) => {
       const a = az[verbo];
       const acceso = a.ok && Boolean(comandi[verbo]);
       return h_flex().id(`casa-scelta-${verbo}`).h(PULSANTE.piccolo).px(SPAZIO.l).items_center().rounded(RAGGIO.controllo)
         .border_1().border_color(acceso && rosso ? t.blocked : t.border)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .when(acceso, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => run(comandi[verbo])))
-        .when(!acceso, (el) => el.opacity(0.5).tooltip(a.perche ?? (verbo === "rinomina" ? "Rinomina arriva col prossimo aggiornamento di Volta." : PIU)))
+        .when(acceso, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => comandi[verbo]()))
+        .when(!acceso, (el) => el.opacity(0.5).tooltip(a.perche ?? "Rinomina arriva col prossimo aggiornamento di Volta."))
         .child(div().text_size(TESTO.etichetta).text_color(rosso ? t.blocked : t.foreground).child(testo));
     };
     const n = this.scelti.size;

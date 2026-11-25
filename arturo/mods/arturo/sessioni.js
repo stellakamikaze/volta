@@ -2872,6 +2872,14 @@ export function leggiLotto(c) {
   if (tutti.some((x) => !x || slug(x) !== x) || new Set(tutti).size !== tutti.length) return null;
   return { vincitore, perdenti };
 }
+// Le scelte del progetto che resta nel dialogo del lotto (lotto.js): come scelteUnione, con gli scelti in cima
+// e segnati `scelto`. Con un solo progetto scelto quello non resta in sé stesso, e sparisce dalle scelte.
+export function scelteLotto(scelti, progetti, testo, quanti = 8) {
+  const s = (scelti ?? []).map((x) => slug(x));
+  const tutte = scelteUnione(null, progetti, testo, Infinity).filter((x) => s.length > 1 || !s.includes(x.chiave));
+  const dentro = s.map((k) => tutte.find((x) => x.chiave === k)).filter(Boolean).map((x) => ({ ...x, scelto: true }));
+  return [...dentro, ...tutte.filter((x) => !s.includes(x.chiave))].slice(0, quanti);
+}
 
 // Cerca doppioni (#6188): "arturo.doppioni" apre la revisione delle coppie probabili (doppioniui.js), dal pulsante
 // della schermata Progetti. "arturo.doppioniscarta-<esadecimale>-<esadecimale>": quei due progetti non sono
