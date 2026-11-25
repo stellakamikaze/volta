@@ -7732,6 +7732,58 @@ console.log(JSON.stringify({ ...out, lanciati, inviati }));
 """
 
 
+def stato_dopo_aggancio(script: str, casa: Path) -> str | None:
+    """Lo script dello stato iniziale (#5587) gira davvero: scrive l'OSC dopo che claude attach è partito, con
+    lo stato riletto in quel momento, e niente se attach è uscito subito o il file dice un valore strano. Il
+    processo staccato non resta figlio di attach. Un finto claude prende il posto di claude attach."""
+    if os.name == "nt" or not Path("/bin/sh").exists():
+        return None
+    d = casa / "stato-iniziale"
+    cache = d / "home/.cache/herdr-stato"
+    cache.mkdir(parents=True)
+    perl = shutil.which("perl")
+    if not perl:
+        return None
+    finto = d / "claude"
+    # all'avvio porta lo stato a working, si segna il PID e guarda i suoi figli mentre il processo staccato
+    # aspetta. In perl e non in sh: come claude attach non raccoglie i figli usciti, e uno zombie resta visibile.
+    finto.write_text(f'#!{perl}\nexit 9 unless $ARGV[0] eq "attach";\n'
+                     'open(my $f, ">", "$ENV{HOME}/.cache/herdr-stato/$ARGV[1]") or die; print $f "working"; close $f;\n'
+                     'open(my $p, ">", "$ENV{HOME}/pid") or die; print $p $$; close $p;\n'
+                     'select(undef, undef, undef, 0.45);\nsystem("ps -Ao ppid=,args= > \'$ENV{HOME}/ps.txt\'");\nsleep 1;\n', encoding="utf-8")
+    esce = d / "claude-esce"
+    esce.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    fermo = d / "claude-fermo"
+    fermo.write_text("#!/bin/sh\nsleep 1.6\n", encoding="utf-8")
+    for f in (finto, esce, fermo):
+        f.chmod(0o755)
+    env = {**os.environ, "HOME": str(d / "home")}
+
+    def gira(prog, job, iniziale):
+        (cache / job).write_text(iniziale, encoding="utf-8")
+        tty = d / f"tty-{job}"
+        subprocess.run(["/bin/sh", "-c", script, str(prog), "attach", job], env={**env, "VOLTA_STATO_TTY": str(tty)}, timeout=30, check=False)
+        # il processo staccato aspetta ~300 ms e al massimo ~3 s; attach qui finisce prima
+        for _ in range(40):
+            if tty.exists():
+                break
+            time.sleep(0.1)
+        return tty.read_text(encoding="utf-8") if tty.exists() else None
+
+    vivo = gira(finto, "j1", "idle")
+    if vivo != "\x1b]7501;state=working:app=claude-code\x1b\\":
+        return f"lo script dello stato iniziale non scrive, dopo l'avvio di claude attach, lo stato riletto in quel momento: {vivo!r}"
+    pid = (d / "home/pid").read_text(encoding="utf-8").strip()
+    figli = [r for r in (d / "home/ps.txt").read_text(encoding="utf-8").splitlines() if r.split(None, 1)[0] == pid and " ps " not in f" {r} "]
+    if figli:
+        return f"il processo dello stato iniziale resta figlio di claude attach (serve il doppio fork): {figli}"
+    if (morto := gira(esce, "j2", "idle")) is not None:
+        return f"lo script dello stato iniziale scrive anche quando claude attach è uscito subito: {morto!r}"
+    if (strano := gira(fermo, "j3", "boh")) is not None:
+        return f"lo script dello stato iniziale scrive un valore strano del file: {strano!r}"
+    return None
+
+
 def hz149(repo: Path, casa: Path) -> str | None:
     """La scheda di una sessione di un'altra macchina nasce nel core di quella macchina (#5802, 16/11/2026)."""
     node = shutil.which("node")
@@ -7786,6 +7838,8 @@ def hz149(repo: Path, casa: Path) -> str | None:
             return f"argvConStato avvolge l'aggancio sbagliato (solo claude attach <id> in locale): {st}"
         if st["id"] != "a1b2c3d4" or st["programma"] != cl or st["aggancia"] is not True or not st["mic"] or st["mic"].get("target") != "amaltea":
             return f"la scheda con lo stato iniziale non si riconosce più come aggancio della sessione: {st}"
+        if err := stato_dopo_aggancio(st["script"], casa):
+            return err
         if p["remoto"] != [["/usr/bin/env", "VOLTA_DA=MB", *sh, *locale], None, None, None]:
             return f"argvRemoto sbaglia l'aggancio nel core dell'altra macchina, o lo dà a Windows o senza nome: {p['remoto']}"
         if p["da"] != [True, False, False, True]:
@@ -7845,6 +7899,8 @@ def hz149(repo: Path, casa: Path) -> str | None:
         if v["esito"].get("come") != "rilanciata" or len(invii) != 1 or invii[0][1] != "amaltea/t4" \
                 or f"{cl} attach a1b2c3d4" not in invii[0][2] or "ssh" in invii[0][2]:
             return f"la scheda nuda nel core di Amaltea non rilancia claude attach in locale: {v['esito']}, {invii}"
+        if "/bin/sh -c " not in invii[0][2] or "herdr-stato" not in invii[0][2]:
+            return f"l'aggancio rilanciato in locale non parte con lo stato già noto (argvConStato, #5587): {invii}"
         if v["mie"] != ["amaltea/t4"] or v["agganciate"] != ["amaltea/t4"] or v["chiuse"] != 1:
             return f"la scheda aperta da questa finestra nel core di Amaltea non è sua: {v}"
         # sul core di Amaltea la finestra di Amaltea vede la scheda della sua sessione aperta dal MacBook:
@@ -18253,7 +18309,9 @@ VELENI = [
     ('HZ149', 'shared/volta/mods/arturo/dati.js', '    if (!visti.has(x.address) || !mia(x, io) || (x.state', '    if (!visti.has(x.address) || (x.state'),
     ('HZ149', 'shared/volta/mods/arturo/dati.js', '  for (const t of mie(s)) {', '  for (const t of schedeDi(s)) {'),
     ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '  return macchinaIndirizzo(t?.address) ? Boolean(io) && d === io : !d || d === io;', '  return !macchinaIndirizzo(t?.address) || d === io;'),
-    ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '  if (x.startsWith("qui:")) return `${m}:${x.slice(4)}`;\n', ''),
+    ('HZ149', 'shared/volta/mods/arturo/dati.js', '  const a = argvConStato(argvScheda(argv));\n  const powershell', '  const a = argvScheda(argv);\n  const powershell'),
+    ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '"vivo() { kill -0 $p 2>/dev/null; }; cpu()', '"vivo() { true; }; cpu()'),
+    ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '") </dev/null >/dev/null 2>&1 & ); "', '") </dev/null >/dev/null 2>&1 & ) & "'),    ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '  if (x.startsWith("qui:")) return `${m}:${x.slice(4)}`;\n', ''),
     ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '  const loc = (s?.host ?? "qui") === m ? attachLocale(s.attach) : null;', '  const loc = attachLocale(s.attach);'),
     ('HZ149', 'shared/volta/mods/arturo/sessioni.js', '  if (!io || !loc || percorsoWindows(loc[0])) return null;', '  if (!loc) return null;'),
     ('HZ149', 'shared/volta/mods/arturo/microfono.js', '    host = remota;\n', ''),

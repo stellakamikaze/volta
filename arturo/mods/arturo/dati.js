@@ -1172,8 +1172,9 @@ async function aspettaClaude(indirizzo, ms) {
 // Il rilancio dell'aggancio nella shell rimasta in una scheda (#5637): prima pulisce la riga (un mouse
 // rimasto acceso ci scrive "35;16;1M"), poi scrive l'aggancio col segno e il reset dei modi
 // (rigaRilancio di sessioni.js). Il codice d'uscita è quello di hc send.
+// In locale l'aggancio rilanciato parte con lo stato già noto, come quello di una scheda nuova (argvConStato, #5587).
 async function rilanciaAggancio(indirizzo, argv) {
-  const a = argvScheda(argv);
+  const a = argvConStato(argvScheda(argv));
   const powershell = percorsoWindows(a[0]);
   await hc(["keys", indirizzo, ...tastiPulizia(powershell)]);
   return hc(["send", indirizzo, rigaRilancio(comando(a), powershell)]);
