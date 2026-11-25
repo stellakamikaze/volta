@@ -15515,7 +15515,7 @@ def hz189(repo: Path, casa: Path) -> str | None:
                       'else if (c === "doppioni-scarta") { const x = leggiScartaDoppione(arg); if (x) this.lungo(c, cx, () => scartaDoppione(chiaveCoppia(x.a, x.b))); }')),
         ("doppioniui.js", ('aperto = openOverlay({ mod: "arturo", props: { parte: "doppioni" }, kind: "dialog", width: 640 });',
                            "const [memoria, via, coppie] = await Promise.all([progettiMemoria(), doppioniScartati(), cercaDoppioni()]);",
-                           "this.coppie = coppie;",
+                           "\n        this.coppie = coppie;\n",  # l'apertura: in riprendi c'è anche "if (coppie) this.coppie = coppie;" (#6648)
                            "run(comandoUnisciProva(c.perdente, c.vincitore));",
                            "run(comandoScartaDoppione(c.perdente, c.vincitore));",
                            "this.coppie = this.coppie.filter((x) => x.chiave !== c.chiave);",
