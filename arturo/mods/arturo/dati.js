@@ -917,6 +917,37 @@ export function segnaTolto(indirizzo) {
   setShared("arturo.volta.tolti", { ...tieni, [indirizzo]: ora });
 }
 
+// Gli agganci che Volta ha aperto e in cui Claude non è comparso (#6467, 25/11/2026), in shared
+// arturo.volta.falliti: { indirizzo: { fase: "veglia" | "fallito", da } }. La veglia segna "veglia" appena
+// la scheda c'è, toglie il segno quando Claude compare o l'aggancio riesce, e scrive "fallito" se la scheda
+// muore prima di mostrare Claude o se Claude non resta. sparite() di sessioni.js salta questi indirizzi.
+// Un segno vive FALLITI_MS: dopo un riavvio del core gli indirizzi ricominciano, e uno vecchio non deve
+// coprire una scheda nuova.
+const FALLITI_MS = 6 * 3600000;
+function segnaAggancio(indirizzo, fase) {
+  const ora = Date.now();
+  const prima = shared("arturo.volta.falliti") ?? {};
+  const tieni = Object.fromEntries(Object.entries(prima).filter(([k, v]) => k !== indirizzo && ora - (v?.da ?? 0) < FALLITI_MS));
+  setShared("arturo.volta.falliti", fase ? { ...tieni, [indirizzo]: { fase, da: ora } } : tieni);
+}
+// I segni per sparite(). Una scheda dove adesso Claude c'è (un aggancio rilanciato a mano nella shell
+// rimasta) perde il segno: la sua chiusura torna un gesto della persona.
+export function agganciFalliti() {
+  const l = shared("arturo.volta.falliti") ?? {};
+  const vivi = Object.keys(l).filter((k) => claudeDavanti(terminals().find((x) => x.address === k)));
+  for (const k of vivi) segnaAggancio(k, null);
+  return vivi.length ? (shared("arturo.volta.falliti") ?? {}) : l;
+}
+// La scheda non c'è più fra i terminali di Herdr, o c'è ma non è viva.
+function morta(indirizzo) {
+  try {
+    const t = terminals().find((x) => x.address === indirizzo);
+    return !t || (t.state ?? "live") !== "live";
+  } catch {
+    return false;
+  }
+}
+
 // Le schede di questa macchina che agganciano una sessione in background dell'elenco, con la sessione:
 // { indirizzo: { sessionId, id, host, macchina, cartella, titolo } }. Conta solo il terminale vivo che un
 // pannello mostra, come schedeDi: panes() di Herdr elenca i pannelli di ogni spazio e di ogni scheda, quindi
@@ -1197,6 +1228,8 @@ async function aspettaClaude(indirizzo, ms) {
     try { t = terminals().find((x) => x.address === indirizzo) ?? null; } catch { t = null; }
     if (claudeDavanti(t)) {
       const visto = Date.now();
+      // Claude c'è: da qui una chiusura della scheda è un gesto della persona (#6467)
+      segnaAggancio(indirizzo, null);
       // il resto dell'attesa in una pausa sola: la veglia guarda dopo `ms`, come prima
       if (giri - i > 0) await pausa((giri - i) * VISIBILE_OGNI);
       return visto;
@@ -1232,9 +1265,23 @@ async function perche(s, indirizzo, argv) {
 // nella connessione (`fermo`) non si riprova: il riavvio non la toglie, e terrebbe la riga occupata.
 // La veglia non riavvia la sessione (#5636): da un elenco vecchio riavviava anche una sessione che
 // lavorava. Rilancia solo l'aggancio, una volta, col servizio acceso; Riavvia resta un gesto del menu.
+// Durante la veglia la scheda porta il segno dell'aggancio (segnaAggancio): se muore prima che Claude
+// compaia, oppure Claude non resta, l'indirizzo diventa "aggancio fallito" e la sua sparizione non manda
+// la sessione in congedo (#6467). Il registro lo scrive.
 async function veglia(s, argv, indirizzo, riavviata) {
+  segnaAggancio(indirizzo, "veglia");
+  const v = await guardaAggancio(s, argv, indirizzo, riavviata);
+  if (v.errore) {
+    segnaAggancio(indirizzo, "fallito");
+    registra("aggancio fallito", { macchina: s.host, sid: s.id, terminale: indirizzo, errore: v.errore });
+  } else segnaAggancio(indirizzo, null);
+  return v;
+}
+async function guardaAggancio(s, argv, indirizzo, riavviata) {
   // `visto`: quando Claude è comparso nella scheda, per l'evento apri (step 5)
   const visto = await aspettaClaude(indirizzo, VEGLIA);
+  // la scheda è morta senza mostrare Claude: claude attach non è mai partito (cartella negata, EPERM)
+  if (!visto && morta(indirizzo)) return { errore: "La scheda si è chiusa prima che Claude comparisse: la sessione resta aperta in background." };
   if (!(await nuda(indirizzo))) return visto ? { visto } : {};
   const fallita = (m) => ({ errore: m?.testo ?? "Claude non resta aperto in questa sessione: riprova, oppure eliminala da Altro." });
   const m = await perche(s, indirizzo, argv);
@@ -1853,6 +1900,8 @@ export async function spostaScheda(s, progetto, dietro = false) {
   if (!chiudiSchede(s)) return {};
   await pausa(600);
   const r = await apriSessione({ ...s, progetto }, s.attach, false, { dietro });
+  // nessuno guarda la scheda nuova: se Claude non compare lo dice un avviso (#6467)
+  r.veglia?.then((v) => { if (v?.errore) notify({ title: "La scheda spostata non si è aperta", body: v.errore, level: "warning" }); }).catch(() => {});
   return r.errore ? { errore: r.errore } : { spostata: true };
 }
 

@@ -2506,7 +2506,9 @@ export const run = (cmd, a) => {
   // HZ_NASCE: la scheda creata compare fra i terminali, come in Herdr dopo tab.new e space.new
   if (process.env.HZ_NASCE && (cmd === "tab.new" || cmd === "space.new") && a?.argv) {
     (finti.terminals ??= []).push({ address: process.env.HZ_NASCE, argv: a.argv,
-      ...(process.env.HZ_NASCE_AGENTE ? { state: "live", agent: "claude-code" } : {}) });
+      ...(process.env.HZ_NASCE_AGENTE ? { state: "live", agent: "claude-code" } : {}),
+      // HZ_NASCE_STATO: la scheda nasce già morta, come con la cartella negata dal core (EPERM, #6467)
+      ...(process.env.HZ_NASCE_STATO ? { state: process.env.HZ_NASCE_STATO } : {}) });
     (finti.panes ??= []).push({ terminal: process.env.HZ_NASCE, tab: "tb-nuova" });
   }
 };
@@ -4008,7 +4010,7 @@ def hz51(repo: Path, casa: Path) -> str | None:
 
 PROVA_APRI = r"""
 import { apriSessione, nuovaScheda, comando, ETICHETTA } from "./dati.mjs";
-import { lanciati, eseguiti, avvisi, inviati } from "./herdr.mjs";
+import { lanciati, eseguiti, avvisi, inviati, shared } from "./herdr.mjs";
 const caso = process.env.HZ_CASO;
 let esito = null, veglia = null;
 if (caso === "nuova-scheda") await nuovaScheda();
@@ -4022,7 +4024,7 @@ else {
   veglia = r.veglia ? await r.veglia : null;
   esito = { ...r, veglia: undefined };
 }
-console.log(JSON.stringify({ lanciati, eseguiti, avvisi, inviati, esito, veglia, etichetta: ETICHETTA }));
+console.log(JSON.stringify({ lanciati, eseguiti, avvisi, inviati, esito, veglia, etichetta: ETICHETTA, falliti: shared("arturo.volta.falliti") ?? null }));
 """
 
 
@@ -4052,7 +4054,7 @@ def hz52(repo: Path, casa: Path) -> str | None:
         e = {**os.environ, "HZ_APP": str(app), "HZ_CASA": str(casa / "casa"), "HZ_CASO": caso, "HZ_EXEC": uscita,
              "HZ_SHARED": json.dumps({"arturo.volta.macchine": [], "arturo.dove": "qui"}),
              "HZ_HERDR": json.dumps(herdr), "HZ_HC_GET": json.dumps(letture or {}), **extra}
-        for k in ("HZ_NASCE", "HZ_STATO", "HZ_PRONTA", "HZ_HC_ROTTO", "HZ_HC_READ", "HZ_ATTACH"):
+        for k in ("HZ_NASCE", "HZ_STATO", "HZ_PRONTA", "HZ_HC_ROTTO", "HZ_HC_READ", "HZ_ATTACH", "HZ_NASCE_STATO", "HZ_NASCE_AGENTE"):
             if k not in extra:
                 e.pop(k, None)
         r = subprocess.run([node, str(m / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=30, env=e)
@@ -4131,6 +4133,14 @@ def hz52(repo: Path, casa: Path) -> str | None:
             v = volta(herdr=omonima, HZ_NASCE="t9", letture={"t9": [lettura]})
             if len(sonda(v)) != 1 or invii(v) or v["veglia"] != {}:
                 return f"scheda {nome}: la veglia riavvia una sessione sana: {sonda(v)}, {invii(v)}, {v['veglia']}"
+        # #6467: la scheda nasce e muore senza Claude (cartella negata, EPERM): errore e segno "fallito",
+        # così la sua sparizione non manda la sessione in congedo. Con Claude davanti il segno se ne va.
+        v = volta(herdr=omonima, HZ_NASCE="t9", HZ_NASCE_STATO="exited")
+        if "prima che Claude comparisse" not in (v["veglia"] or {}).get("errore", "") or (v["falliti"] or {}).get("t9", {}).get("fase") != "fallito":
+            return f"una scheda morta senza Claude non segna l'aggancio fallito (#6467): {v['veglia']}, {v['falliti']}"
+        v = volta(herdr=omonima, HZ_NASCE="t9", HZ_NASCE_AGENTE="1", letture={"t9": [viva]})
+        if not (v["veglia"] or {}).get("visto") or (v["falliti"] or {}).get("t9"):
+            return f"un aggancio riuscito resta segnato come fallito (#6467): {v['veglia']}, {v['falliti']}"
         v = volta(herdr={**herdr}, letture={"t7": [avvio]})
         if v["esito"].get("come") != "davanti":
             return f"una shell che si sta avviando passa per nuda: {v['esito']}"
@@ -9180,6 +9190,8 @@ out.muta = sparite({ t1: sc(1), t5: sm(5) }, {}, {}, T, {}, mute({ sessioni: [{ 
 out.mutaGiu = sparite({ t5: sm(5) }, {}, {}, T, {}, mute({ giuDa: { torre: T - 700000 } })).map((x) => x.sessionId);
 out.mutaIrr = sparite({ t5: sm(5) }, {}, {}, T, {}, mute({ macchine: [{ host: "torre", irraggiungibile: "spenta" }] })).map((x) => x.sessionId);
 out.vivaAltrove = sparite({ t5: sm(5) }, {}, {}, T, {}, mute({ sessioni: [sm(5)] })).map((x) => x.sessionId);
+// #6467: una scheda aperta da Volta in cui Claude non è mai comparso non l'ha chiusa la persona
+out.fallita = sparite({ t1: sc(1), t2: sc(2) }, {}, {}, T, {}, {}, { t2: { fase: "fallito", da: T } }).map((x) => x.sessionId);
 out.lavora = passoCongedo(c({}), s({ stato: "lavora" }), T + 1000).fai;
 out.lavoraTroppo = passoCongedo(c({}), s({ stato: "lavora" }), T + 21 * 60000).fai;
 out.ferma = passoCongedo(c({}), s({}), T + 1000);
@@ -9217,6 +9229,8 @@ def hz89(repo: Path, casa: Path) -> str | None:
             return f"visibili() non toglie le chiuse e quelle in congedo, o toglie quella in errore: {d['vis']}"
         if d["sparite"] != ["S1"] or d["vecchioTolto"] != ["S2"] or d["primo"] != 0:
             return f"sparite() sbaglia le schede chiuse dalla persona: {d['sparite']}, {d['vecchioTolto']}, {d['primo']}"
+        if d["fallita"] != ["S1"]:
+            return f"sparite() manda in congedo la sessione di un aggancio fallito (#6467): {d['fallita']}"
         if d["scaduto"] != {"fai": "togli", "scaduto": True} or d["sparita"] != {"fai": "togli"}:
             return f"il congedo di una macchina muta da ore non scade col segno scaduto (#6246, B3): {d['scaduto']}, {d['sparita']}"
         vj89 = (mod / "volta.js").read_text(encoding="utf-8")
@@ -10614,8 +10628,10 @@ def hz107(repo: Path, casa: Path) -> str | None:
     if a < 0 or guardia < 0 or prepara < 0 or guardia > prepara:
         return "apriSessione fa ripartire una sessione in errore prima di guardare la sua macchina"
     # la veglia non riavvia più (#5636): niente prepara(s, true), così niente ripartenza su una macchina rotta
+    # dal 25/11/2026 (#6467) il corpo della veglia sta in guardaAggancio, che veglia chiama
     v = dj.find("async function veglia(")
-    corpo = dj[v:dj.find("\n}\n", v)] if v >= 0 else ""
+    g = dj.find("async function guardaAggancio(", v)
+    corpo = dj[v:dj.find("\n}\n", g)] if v >= 0 and g >= 0 else ""
     if v < 0 or "prepara(s, true)" in corpo or "prepara(s);" not in corpo:
         return "la veglia fa ripartire la sessione anche su una macchina che non fa partire sessioni"
     if "{ cwd: c.base, timeout: ARTURO_MAX_MS }" not in dj or "errore: ARTURO_APPESO" not in dj:
@@ -11822,7 +11838,7 @@ def hz121(repo: Path, casa: Path) -> str | None:
     """Solo le schede vere contano per il congedo (S2 del piano F3·S, #5630)."""
     mod = repo / "shared/volta/mods/arturo"
     vj = (mod / "volta.js").read_text(encoding="utf-8")
-    if 'sparite(this.schede, adesso, shared("arturo.volta.tolti") ?? {}, Date.now(), dentro, muti);' not in vj:
+    if 'sparite(this.schede, adesso, shared("arturo.volta.tolti") ?? {}, Date.now(), dentro, muti, agganciFalliti());' not in vj:
         return "volta.js: la guardia delle schede non passa a sparite() le schede occupate da un'altra sessione"
     node = shutil.which("node")
     if not node:
@@ -18889,8 +18905,10 @@ VELENI = [
     ('HZ123', 'shared/volta/mods/arturo/volta.js', ' && visti.has(s.questa ? s.terminale : `${s.host}/${s.terminale}`))', ')'),
     ('HZ121', 'shared/volta/mods/arturo/dati.js', '    if (!visti.has(x.address) || !mia(x, io) || (x.state', '    if (!mia(x, io) || (x.state'),
     ('HZ121', 'shared/volta/mods/arturo/sessioni.js', 'if (ind in (adesso ?? {}) || occupate?.[ind] ||', 'if (ind in (adesso ?? {}) ||'),
-    ('HZ121', 'shared/volta/mods/arturo/volta.js', '    const ora = sparite(this.schede, adesso, shared("arturo.volta.tolti") ?? {}, Date.now(), dentro, muti);', '    const ora = sparite(this.schede, adesso, shared("arturo.volta.tolti") ?? {});'),
+    ('HZ121', 'shared/volta/mods/arturo/volta.js', '    const ora = sparite(this.schede, adesso, shared("arturo.volta.tolti") ?? {}, Date.now(), dentro, muti, agganciFalliti());', '    const ora = sparite(this.schede, adesso, shared("arturo.volta.tolti") ?? {});'),
     ('HZ89', 'shared/volta/mods/arturo/sessioni.js', '    if (muti?.[s.host ?? "qui"]) continue;\n', ''),
+    ('HZ89', 'shared/volta/mods/arturo/sessioni.js', '    if (falliti?.[ind]) continue;\n', ''),
+    ('HZ52', 'shared/volta/mods/arturo/dati.js', '  if (!visto && morta(indirizzo)) return {', '  if (false) return {'),
     ('HZ89', 'shared/volta/mods/arturo/sessioni.js', '  for (const s of dati?.sessioni ?? []) if (s?.vecchia) out[s.host ?? "qui"] = true;\n', ''),
     ('HZ89', 'shared/volta/mods/arturo/sessioni.js', '  for (const h of Object.keys(dati?.giuDa ?? {})) out[h] = true;\n', ''),
     ('HZ89', 'shared/volta/mods/arturo/sessioni.js', '{ fai: "togli", ...(s ? { scaduto: true } : {}) }', '{ fai: "togli" }'),

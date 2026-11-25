@@ -1300,13 +1300,18 @@ export function mute(dati) {
   for (const s of dati?.sessioni ?? []) if (s?.vecchia) out[s.host ?? "qui"] = true;
   return out;
 }
-export function sparite(prima, adesso, tolti = {}, ora = Date.now(), occupate = {}, muti = {}) {
+// `falliti`: { indirizzo: { fase, da } } di agganciFalliti() in dati.js (#6467, 25/11/2026). Una scheda che
+// Volta ha aperto e in cui Claude non è mai comparso (claude attach uscito con EPERM, la scheda morta) non
+// l'ha chiusa la persona: la sessione non va in congedo. Prima allineaSpazi spostava la scheda, quella nuova
+// moriva, e dieci minuti dopo Volta mandava /fine a una sessione che nessuno aveva chiuso.
+export function sparite(prima, adesso, tolti = {}, ora = Date.now(), occupate = {}, muti = {}, falliti = {}) {
   if (prima == null) return [];  // il primo giro dopo l'apertura solo guarda
   const viste = new Set();
   const out = [];
   for (const [ind, s] of Object.entries(prima)) {
     if (ind in (adesso ?? {}) || occupate?.[ind] || (tolti?.[ind] && ora - tolti[ind] < TOLTI_MS) || !s?.id || viste.has(chiave(s))) continue;
     if (muti?.[s.host ?? "qui"]) continue;
+    if (falliti?.[ind]) continue;
     // un'altra scheda aggancia ancora la stessa sessione: chiusa una copia, la sessione resta aperta
     if (Object.values(adesso ?? {}).some((x) => x?.id && chiave(x) === chiave(s))) continue;
     viste.add(chiave(s));

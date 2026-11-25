@@ -26,7 +26,7 @@ import { entrate, motoRiga, ritardo, fase, ENTRA, ESCE, SCALA_MAX, occupanti } f
 import { ICONA, colore, segno, motoDi, movimento, tasti } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE } from "./misure.js";
 import { config, apri as apriProgetto, apriTutte, slug, apriSessione, mostra, azioneSessione, copiaSessione, chiudiSchede, chiudiAltrui, cambiaSessione, rinominaSchede, portaNome, portaInizio, spostaScheda, nomiProgetti, esito, altrove, stacca, schedeAgganciate, congedaSessione } from "./dati.js";
-import { libero, schedeDi, cacheVolta, spostaSessione, tracciaSposta, nomeMacchina, riprendiSposta, spostamentiInVolo, togliVolo, leggiNomiSchede, salvaNomiSchede, registra, svuotaRegistro, staccaAggancio, nuda, ioQui } from "./dati.js";
+import { libero, schedeDi, cacheVolta, spostaSessione, tracciaSposta, nomeMacchina, riprendiSposta, spostamentiInVolo, togliVolo, leggiNomiSchede, salvaNomiSchede, registra, svuotaRegistro, staccaAggancio, nuda, ioQui, agganciFalliti } from "./dati.js";
 import { voloSposta, VOLO_FRESCO_MS, giuDa, dimenticata, testoHandoff, promptRipresa, mute } from "./sessioni.js";
 import { righeOrchestra, siOggi, statoGiudice, giudiceDopo, giudiceDaRimettere, statoMacchine, gestoPermesso, scriviA } from "./sessioni.js";
 import { giudiceSu, leggiGiudiceVoluto, scriviGiudiceVoluto } from "./dati.js";
@@ -390,7 +390,8 @@ export class Volta {
     const dentro = occupanti(this.dati.sessioni);
     // le macchine che non rispondono (#6246): il core toglie da solo le loro schede dopo DIMENTICA_MS
     const muti = mute(this.dati);
-    const ora = sparite(this.schede, adesso, shared("arturo.volta.tolti") ?? {}, Date.now(), dentro, muti);
+    // gli agganci aperti da Volta in cui Claude non è comparso (#6467): nessuno li ha chiusi
+    const ora = sparite(this.schede, adesso, shared("arturo.volta.tolti") ?? {}, Date.now(), dentro, muti, agganciFalliti());
     if (ora.length > SPARITE_MAX) {
       this.troppe = (this.troppe ?? 0) + 1;
       if (this.troppe < 3) return;
