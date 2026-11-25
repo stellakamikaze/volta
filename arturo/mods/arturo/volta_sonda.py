@@ -1817,13 +1817,15 @@ def carta_di(c):
     return out if out["domanda"] or out["opzioni"] else None
 
 
-# I tetti della ripartenza: voci in tutto, caratteri per campo, età massima in secondi.
-RIPARTENZA_VOCI = 60
+# I tetti della ripartenza: voci in tutto, caratteri per campo, età massima in secondi. Le voci sono 300 dal
+# 25/11/2026 (#6687): a 60, su 85 task di Volta 25 non arrivavano alla checklist. Lo stesso tetto di VOCI in
+# ripartenza-scrivi.py della config e in bin/ripartenza.py di Arturo.
+RIPARTENZA_VOCI = 300
 RIPARTENZA_VECCHIA = 2 * 24 * 3600
 
 
 def ripartenza_di(r, adesso=None):
-    """La ripartenza di /inizio (ripartenza-scrivi.py) coi tetti di Volta: 60 voci, testo e riga sotto 200,
+    """La ripartenza di /inizio (ripartenza-scrivi.py) coi tetti di Volta: 300 voci, testo e riga sotto 200,
     marca 60, nomi 80. Una ripartenza senza voci, o più vecchia di due giorni, non c'è."""
     if not isinstance(r, dict):
         return None

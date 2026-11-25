@@ -687,7 +687,7 @@ HZ153 la misura della Coda con una macchina spenta e il lead che aspetta (#5767,
      spenta, senza avviso, o col registro che non si legge, con l'avviso; la settimana dopo escono; il prompt del
      lead dice di bloccare col motivo il task che aspetta una persona.
 HZ154 la sonda porta la ripartenza di /inizio (17/11/2026): legge cache/ripartenza/<sid>.json, che scrive
-     ripartenza-scrivi.py della config, e righe() la dà coi tetti (60 voci, testo 200, marca 60); una
+     ripartenza-scrivi.py della config, e righe() la dà coi tetti (300 voci, testo 200, marca 60); una
      ripartenza più vecchia di due giorni, rotta, senza voci o assente dà null.
 HZ155 la checklist (con node): testoChecklist dà "Lavora su 2 5. Note: 7: …" con le sole righe spuntate o con
      nota, nell'ordine dell'elenco; niente scelto = ""; checklistMandata guarda il quando della ripartenza;
@@ -12352,7 +12352,7 @@ def hz154(repo: Path, casa: Path) -> str | None:
              "partenza": {"n": 2, "motivo": "sblocca"}}
     scrivi("aaaa1111-a", buona)
     scrivi("bbbb2222-b", {"quando": ora, "filoni": [{"nome": "n" * 300, "voci": [{"n": i, "testo": "t" * 500, "marca": "m" * 200, "id": True}
-                                                                                 for i in range(1, 81)] + [{"n": 1, "testo": "doppia"}]}]})
+                                                                                 for i in range(1, 321)] + [{"n": 1, "testo": "doppia"}]}]})
     scrivi("cccc3333-c", dict(buona, quando=ora - 3 * 24 * 3600))
     scrivi("dddd4444-d", "{non è json")
     scrivi("eeee5555-e", {"quando": ora, "filoni": [{"nome": "x", "voci": [{"n": "uno", "testo": "a"}, {"n": 2, "testo": ""}]}]})
@@ -12367,9 +12367,9 @@ def hz154(repo: Path, casa: Path) -> str | None:
         return f"la sonda non porta la ripartenza come l'ha scritta /inizio: {a}"
     b = per["bbbb2222"].get("ripartenza") or {}
     voci = [v for f in b.get("filoni", []) for v in f["voci"]]
-    if len(voci) != 60 or {len(v["testo"]) for v in voci} != {200} or {len(v["marca"]) for v in voci} != {60} \
+    if len(voci) != 300 or {len(v["testo"]) for v in voci} != {200} or {len(v["marca"]) for v in voci} != {60} \
             or {v["id"] for v in voci} != {None} or len(b["filoni"][0]["nome"]) != 80 or b.get("partenza") is not None:
-        return f"la ripartenza lunga non sta nei tetti (60 voci, testo 200, marca 60, nome 80, id solo intero): {[len(voci), b.get('partenza')]}"
+        return f"la ripartenza lunga non sta nei tetti (300 voci, testo 200, marca 60, nome 80, id solo intero): {[len(voci), b.get('partenza')]}"
     vuote = {k: per[k].get("ripartenza", "manca") for k in ("cccc3333", "dddd4444", "eeee5555", "ffff6666")}
     if vuote != dict.fromkeys(vuote, None):
         return f"una ripartenza vecchia, rotta, senza voci buone o assente deve dare null: {vuote}"
