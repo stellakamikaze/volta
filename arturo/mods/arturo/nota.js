@@ -143,6 +143,8 @@ export const NOMI_ELEMENTO = {
   "un-chiudi": "Chiudi", "un-indietro": "Scegli un altro progetto", "un-vai": "Unisci",
   "lt-chiudi": "Chiudi", "lt-indietro": "Scegli un altro progetto", "lt-vai": "Unisci o elimina il lotto", "lt-righe": "Progetti del lotto",
   "np-crea": "Crea il progetto", "np-chiudi": "Chiudi", "np-avviso": "Avviso del nuovo progetto",
+  "rinomina-progetto": "Rinomina progetto", "rp-vai": "Controlla o rinomina", "rp-chiudi": "Chiudi", "rp-prova": "Cosa cambia",
+  "rp-rifiuto": "Rifiuto di Arturo", "rp-avviso": "Avviso della rinomina",
 };
 const PREFISSI = [
   ["todo-elenco-", "Elenco delle cose da fare"], ["scheda-", "Scheda"], ["dove-", "Dove nasce la sessione"], ["macchina-", "Macchina dove nasce la sessione"],

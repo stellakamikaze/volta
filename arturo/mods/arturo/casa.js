@@ -14,7 +14,7 @@ import { ICONA, punto, colore, tasti } from "./comuni.js";
 import { tessere, passo, colonne, iniziali, tinta, immagine, senzaTessere, alterna, fino, azioniScelta, STACK, TERMINALE, GAP, MIN_W } from "./tessere.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { apriMenuTessera } from "./menusessione.js";
-import { COMANDO_DOPPIONI, COMANDO_NUOVO_PROGETTO, comandoUnisci, comandoElimina, comandoLottoProva, MISCELLANEA, sa } from "./sessioni.js";
+import { COMANDO_DOPPIONI, COMANDO_NUOVO_PROGETTO, comandoUnisci, comandoElimina, comandoLottoProva, comandoRinomina, MISCELLANEA, sa } from "./sessioni.js";
 import { apriLotto } from "./lotto.js";
 
 // La figura della ricerca senza risultati, in due copie coi colori scritti dentro (resvg non legge le
@@ -43,6 +43,7 @@ export class Casa {
     this.arrivate = new Set();
     this.aperta = shared("arturo.casa.apri") ?? 0;
     this.lottoVisto = shared("arturo.lotto")?.quando ?? 0;
+    this.rinominaVista = shared("arturo.rinomina.fatto")?.quando ?? 0;
     this.input = InputState.new({ placeholder: "Cerca un progetto" });
     this.input.on("change", (_e, cx) => { this.filtro = this.input.value(); this.at = 0; cx.notify(); });
     this.input.on("submit", () => this.vai(this.elenco()[this.at]));
@@ -60,6 +61,12 @@ export class Casa {
         this.lottoVisto = lt.quando;
         const via = new Set(lt.fatti ?? []);
         if ([...this.scelti].some((k) => via.has(k))) { this.scelti = new Set([...this.scelti].filter((k) => !via.has(k))); cx.notify(); }
+      }
+      // a rinomina fatta (rinominaui.js) il progetto scelto passa al nome nuovo
+      const rn = shared("arturo.rinomina.fatto");
+      if (rn?.quando && rn.quando !== this.rinominaVista) {
+        this.rinominaVista = rn.quando;
+        if (this.scelti.has(rn.vecchio)) { this.scelti = new Set([...this.scelti].map((k) => (k === rn.vecchio ? rn.nuovo : k))); cx.notify(); }
       }
       const a = shared("arturo.casa.apri") ?? 0;
       if (a === this.aperta) return;
@@ -188,14 +195,14 @@ export class Casa {
     // Le azioni spente restano visibili, grigie, col motivo al passaggio del mouse. Con un solo progetto scelto
     // Unisci ed Elimina aprono i dialoghi del menu della tessera; con più progetti il dialogo del lotto (lotto.js,
     // passo 3b): Unisci parte dalla scelta del progetto che resta, Elimina dall'anteprima verso Miscellanea.
-    // Rinomina arriva col passo 4.
+    // Rinomina (passo 4) apre il dialogo di rinominaui.js, con un solo progetto scelto.
     const az = azioniScelta(this.scelti, shared("arturo.capacita"));
     const sc = [...this.scelti];
     const uno = sc.length === 1 ? sc[0] : null;
     const comandi = {
       unisci: uno ? () => run(comandoUnisci(uno)) : () => apriLotto(sc, null),
       elimina: () => run(uno ? comandoElimina(uno) : comandoLottoProva(sc, MISCELLANEA)),
-      rinomina: null,
+      rinomina: uno ? () => run(comandoRinomina(uno)) : null,
     };
     const azione = (verbo, testo, rosso = false) => {
       const a = az[verbo];
@@ -204,7 +211,7 @@ export class Casa {
         .border_1().border_color(acceso && rosso ? t.blocked : t.border)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .when(acceso, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => comandi[verbo]()))
-        .when(!acceso, (el) => el.opacity(0.5).tooltip(a.perche ?? "Rinomina arriva col prossimo aggiornamento di Volta."))
+        .when(!acceso, (el) => el.opacity(0.5).tooltip(a.perche ?? "Si rinomina un progetto alla volta."))
         .child(div().text_size(TESTO.etichetta).text_color(rosso ? t.blocked : t.foreground).child(testo));
     };
     const n = this.scelti.size;

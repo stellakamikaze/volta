@@ -42,6 +42,8 @@ export function instrada(c) {
   if (/^unisciprova-(?:[0-9a-f]{4})+-(?:[0-9a-f]{4})+$/.test(c)) return { verbo: "unisci-prova", arg: c, lungo: false };
   if (/^uniscivai-(?:[0-9a-f]{4})+-(?:[0-9a-f]{4})+$/.test(c)) return { verbo: "unisci-vai", arg: c, lungo: true };
   if (/^unisci-[a-z0-9][a-z0-9-]*$/.test(c)) return { verbo: "unisci", arg: dopo("unisci-"), lungo: false };
+  // "rinomina-<slug>": il dialogo Rinomina di un progetto (rinominaui.js, #6681). Le sessioni usano "volta-gesto-rinomina-…".
+  if (/^rinomina-[a-z0-9][a-z0-9-]*$/.test(c)) return { verbo: "rinomina-progetto", arg: dopo("rinomina-"), lungo: false };
   // "lottoprova-<esadecimale>-<esadecimale>…" e "lottovai-…": Unisci ed Elimina su più progetti (#6681). Il primo
   // pezzo è il progetto che resta, poi i perdenti. L'argomento è il comando intero: lo legge leggiLotto di sessioni.js.
   const lt = /^lotto(prova|vai)-(?:[0-9a-f]{4})+(?:-(?:[0-9a-f]{4})+)+$/.exec(c);

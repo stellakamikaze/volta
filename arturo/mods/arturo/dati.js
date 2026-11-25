@@ -112,11 +112,12 @@ async function capacitaDi(radice) {
   if (capacitaLetta && capacitaLetta.radice === radice && Date.now() - capacitaLetta.quando < CAPACITA_MS) return capacitaLetta.valore;
   // elimina e nuovo (22/11/2026): l'unione in Miscellanea e la scheda di un progetto nuovo, bin/elimina.py e
   // bin/nuovo_progetto.py. Un Arturo di prima unirebbe in Miscellanea anche la cartella del codice.
-  const [note, unisci, sue, diArturo, elimina, nuovo] = await Promise.all([
+  const [note, unisci, sue, diArturo, elimina, nuovo, rinomina] = await Promise.all([
     esiste(`${radice}/bin/note_finestra.py`), esiste(`${radice}/bin/unisci.py`),
     esiste(`${home()}/.claude/skills/tasks/SKILL.md`), esiste(`${radice}/skills/tasks/SKILL.md`),
-    esiste(`${radice}/bin/elimina.py`), esiste(`${radice}/bin/nuovo_progetto.py`)]);
-  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo };
+    esiste(`${radice}/bin/elimina.py`), esiste(`${radice}/bin/nuovo_progetto.py`), esiste(`${radice}/bin/rinomina.py`)]);
+  // rinomina (#6681): bin/rinomina.py, arturo progetti rinomina VECCHIO NUOVO
+  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina };
   capacitaLetta = { radice, quando: Date.now(), valore };
   return valore;
 }
@@ -1878,6 +1879,38 @@ export function letturaNuovo(r) {
   if (d?.fatto === true && typeof d.slug === "string" && d.slug) return { ok: true, slug: d.slug, titolo: String(d.titolo ?? d.slug) };
   if (typeof d?.rifiuto === "string" && d.rifiuto.trim()) return { ok: false, testo: d.rifiuto.trim() };
   return { ok: false, testo: prima(r?.stderr) || prima(r?.stdout) || `Arturo si è fermato senza dire perché (uscita ${r?.code}).` };
+}
+
+// Rinomina un progetto (#6681, passo 4): arturo progetti rinomina VECCHIO NUOVO [--prova] (bin/rinomina.py). Con
+// `prova` Arturo dice cosa cambierebbe e non scrive niente. rinomina.py non ha --json: letturaRinomina legge
+// l'uscita. A rinomina fatta, `titolo` (il nome come la persona l'ha scritto) va nella scheda con arturo progetti
+// titolo, così la tessera lo mostra; un titolo non scritto resta un avviso, perché la rinomina è già fatta.
+export const RINOMINA_MS = 60000;
+export async function rinominaProgetto(vecchio, nuovo, prova, titolo = "") {
+  try {
+    const c = await config();
+    const [cmd, ...pre] = c.arturo;
+    const r = letturaRinomina(await exec(cmd, [...pre, "progetti", "rinomina", String(vecchio ?? ""), String(nuovo ?? ""), ...(prova ? ["--prova"] : [])], { cwd: c.base, timeout: RINOMINA_MS }));
+    if (prova || !r.ok || !String(titolo).trim() || !r.scheda) return r;
+    const t = await exec(cmd, [...pre, "progetti", "titolo", slug(nuovo), String(titolo).trim()], { cwd: c.base, timeout: RINOMINA_MS });
+    return t.code === 0 ? r : { ...r, avvisi: [...r.avvisi, `il titolo non è entrato nella scheda: ${prima(t.stderr) || `uscita ${t.code}`}`] };
+  } catch (e) {
+    return { ok: false, testo: String(e?.message ?? e).slice(0, 160) || "Arturo non ha risposto." };
+  }
+}
+// L'uscita di rinomina.py, letta. Uscita 0: { ok: true, righe, avvisi, scheda }, con `righe` le voci di cosa cambia
+// ("todo: 3", "handoff: 2 file…") e `scheda` vero se il progetto ha una scheda. Uscita 2 (non si può) e 3 (uso
+// sbagliato): { ok: false, testo } con le parole di Arturo, senza "Errore: ".
+export function letturaRinomina(r) {
+  const righe = (s) => String(s ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
+  if (r?.code === 0) {
+    const l = righe(r.stdout);
+    const voci = l.filter((x) => /^(todo|riga di stato|handoff|scheda|link nelle altre note):/.test(x));
+    const scheda = voci.find((x) => x.startsWith("scheda:"));
+    return { ok: true, righe: voci, avvisi: l.filter((x) => x.startsWith("AVVISO:")).map((x) => x.slice(7).trim()), scheda: Boolean(scheda) && !/:\s*nessuna$/.test(scheda) };
+  }
+  const testo = (righe(r?.stderr).find((x) => !x.startsWith("Traceback")) ?? "").replace(/^Errore:\s*/, "");
+  return { ok: false, testo: testo || prima(r?.stdout) || `Arturo si è fermato senza dire perché (uscita ${r?.code}).`, uso: r?.code === 3 };
 }
 
 // L'unione vera, dalla barra: la manda solo il pulsante Unisci del dialogo (unisci.js), che è il sì della

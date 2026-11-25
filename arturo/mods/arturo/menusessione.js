@@ -8,7 +8,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared } from "herdr";
-import { menu, titolo, GRUPPI_MENU, chiave as chiaveSessione, vociCon, comandoUnisci, comandoElimina } from "./sessioni.js";
+import { menu, titolo, GRUPPI_MENU, chiave as chiaveSessione, vociCon, comandoUnisci, comandoElimina, comandoRinomina } from "./sessioni.js";
 import { vociMacchina } from "./comuni.js";
 import { destinazioni } from "./sposta.js";
 
@@ -76,7 +76,8 @@ export function apriMenuProgetto(chiave, titoloProgetto, dove = "colonna") {
 export const apriMenuTessera = (chiave, titoloProgetto) => apriMenuProgetto(chiave, titoloProgetto, "tessera");
 
 // "Elimina progetto…" (22/11/2026): la memoria del progetto entra in Miscellanea (comandoElimina di sessioni.js).
-export const VOCI_PROGETTO = [{ verbo: "apri", testo: "Apri il progetto" }, { verbo: "contesto", testo: "Contesto del progetto" }, { verbo: "unisci", testo: "Unisci a…" }, { verbo: "elimina", testo: "Elimina progetto…" }];
+// "Rinomina progetto…" (#6681): il dialogo di rinominaui.js, con la capacità rinomina.
+export const VOCI_PROGETTO = [{ verbo: "apri", testo: "Apri il progetto" }, { verbo: "contesto", testo: "Contesto del progetto" }, { verbo: "rinomina", testo: "Rinomina progetto…" }, { verbo: "unisci", testo: "Unisci a…" }, { verbo: "elimina", testo: "Elimina progetto…" }];
 export const VOCI_TESSERA = VOCI_PROGETTO.filter((v) => v.verbo !== "apri");
 export const vociProgetto = (dove) => (dove === "tessera" ? VOCI_TESSERA : VOCI_PROGETTO);
 
@@ -85,6 +86,7 @@ export const vociProgetto = (dove) => (dove === "tessera" ? VOCI_TESSERA : VOCI_
 export const comandoProgetto = (chiave, v) => {
   if (v?.verbo === "unisci") return comandoUnisci(chiave);
   if (v?.verbo === "elimina") return comandoElimina(chiave);
+  if (v?.verbo === "rinomina") return comandoRinomina(chiave);
   return ["apri", "contesto"].includes(v?.verbo) ? `arturo.${v.verbo}-${chiave}` : null;
 };
 

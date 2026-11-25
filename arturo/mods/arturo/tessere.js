@@ -130,6 +130,7 @@ export function azioniScelta(scelti, capacita) {
     elimina: nessuno ?? (!sa("unisci") || !sa("elimina") ? no("L'Arturo installato non sa eliminare i progetti.")
       : misc ? no("Miscellanea non si elimina: toglila dalla scelta.") : si),
     rinomina: nessuno ?? (!sa("rinomina") ? no("L'Arturo installato non sa rinominare i progetti.")
+      : misc ? no("Miscellanea non si rinomina: raccoglie i progetti eliminati.")
       : s.length > 1 ? no("Si rinomina un progetto alla volta.") : si),
   };
 }

@@ -24,6 +24,7 @@ import { apriUnisci } from "./unisci.js";
 import { apriLotto } from "./lotto.js";
 import { apriDoppioni } from "./doppioniui.js";
 import { apriNuovoProgetto } from "./nuovoui.js";
+import { apriRinomina } from "./rinominaui.js";
 import { chiaveCoppia } from "./doppioni.js";
 import { apriMenuProgetto } from "./menusessione.js";
 import { instrada } from "./comandi.js";
@@ -115,6 +116,8 @@ export class Barra {
     // Nuovo progetto (22/11/2026): il dialogo crea il progetto con Arturo, poi chiede alla barra di rileggere.
     else if (c === "nuovo-progetto") apriNuovoProgetto();
     else if (c === "rileggi-progetti") this.carica(cx);
+    // Rinomina un progetto (#6681): il dialogo chiama Arturo da sé, poi chiede alla barra di rileggere.
+    else if (c === "rinomina-progetto") apriRinomina(arg);
     else if (c === "doppioni-scarta") { const x = leggiScartaDoppione(arg); if (x) this.lungo(c, cx, () => scartaDoppione(chiaveCoppia(x.a, x.b))); }
     else if (c === "doppioni-scartate") apriDoppioni(true);
     else if (c === "doppioni-riprendi") { const x = leggiScartaDoppione(arg); if (x) this.lungo(c, cx, () => riprendiDoppione(chiaveCoppia(x.a, x.b))); }

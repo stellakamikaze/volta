@@ -157,8 +157,9 @@ export const sa = (capacita, cosa) => capacita?.[cosa] !== false;
 // rifiuta tutte e due le cose (`chiave`, lo slug del progetto).
 export const vociCon = (voci, capacita, chiave = "") => (voci ?? []).filter((v) =>
   (v?.verbo !== "unisci" || sa(capacita, "unisci"))
-  && !(slug(chiave) === MISCELLANEA && (v?.verbo === "unisci" || v?.verbo === "elimina"))
-  && (v?.verbo !== "elimina" || sa(capacita, "elimina")));
+  && !(slug(chiave) === MISCELLANEA && (v?.verbo === "unisci" || v?.verbo === "elimina" || v?.verbo === "rinomina"))
+  && (v?.verbo !== "elimina" || sa(capacita, "elimina"))
+  && (v?.verbo !== "rinomina" || sa(capacita, "rinomina")));
 
 // Un lavoro lasciato in corso: Claude aspetta l'esito di qualcosa che gira da solo (un comando in
 // background, un altro agente) e riprenderà da sé. Una sessione così non va chiusa, anche se tace.
@@ -2846,6 +2847,20 @@ export function nuovoDa(nome, noti = NOTI) {
   if (k === MISCELLANEA) return { errore: `${s} è un progetto eliminato, ora in Miscellanea: scegli un altro nome.` };
   if (noti?.[s]) return { errore: `${noti[s]?.titolo || nomeProgetto(k)} c'è già.` };
   return { slug: s };
+}
+// Rinomina un progetto (#6681, passo 4): "arturo.rinomina-<slug>" apre il dialogo (rinominaui.js) dal menu della
+// tessera o dalla barra della selezione. Il dialogo chiama Arturo da sé, come Nuovo progetto. Miscellanea non si
+// rinomina: Elimina la cerca con quel nome.
+export const comandoRinomina = (chiave) => `arturo.rinomina-${slug(chiave)}`;
+// Il nome nuovo di `vecchio`, o il motivo per cui no: le regole di nuovoDa, più lo stesso nome e Miscellanea. Un
+// nome alternativo dello stesso progetto va bene: Arturo lo toglie dagli alias. { slug } oppure { errore }.
+export function rinominaDa(vecchio, nome, noti = NOTI) {
+  const v = slug(vecchio);
+  if (v === MISCELLANEA) return { errore: "Miscellanea non si rinomina: raccoglie i progetti eliminati." };
+  const s = progettoNuovo(nome);
+  if (s && s === v) return { errore: `${s} è già il suo nome.` };
+  if (s && progettoDi(s, noti).chiave === v && !noti?.[s]) return { slug: s };
+  return nuovoDa(nome, noti);
 }
 const coppia = (verbo, perdente, vincitore) => `arturo.${verbo}-${codifica(slug(perdente))}-${codifica(slug(vincitore))}`;
 // "unisciprova": il dialogo aperto già sull'anteprima (prove senza tastiera, herdr-app do).
