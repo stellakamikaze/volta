@@ -977,7 +977,9 @@ HZ221 la selezione delle tessere su ⌘T (#6681, 25/11/2026, con node): alterna 
       non si sceglie; intervallo e fino scelgono dall'ultima scelta nell'ordine filtrato, nei due versi;
       azioniScelta spegne Unisci ed Elimina con Miscellanea fra gli scelti o senza capacità, e Rinomina con più
       di un progetto. casa.js: ⌘-clic e Maiusc-clic scelgono, con una selezione il clic non apre, Esc svuota la
-      selezione prima di tornare al terminale, ⌘T la svuota."""
+      selezione prima di tornare al terminale, ⌘T la svuota. La barra della selezione (passo 2) prende il posto della
+      riga d'aiuto, accende solo le azioni che azioniScelta accende, dice il motivo di quelle spente, manda
+      Unisci ed Elimina solo con un progetto scelto, e Annulla svuota la selezione."""
 from __future__ import annotations
 
 import argparse
@@ -17715,7 +17717,12 @@ def hz221(repo: Path, casa: Path) -> str | None:
                           (".on_click((e, cx) => this.clic(tt, e?.modifiers, l, cx))", "la tessera non passa i modificatori del clic"),
                           ("if (this.scelti.size) this.scelti = new Set();\n          else terminale();", "Esc con una selezione torna al terminale invece di svuotarla"),
                           ('if (e.key === "space" && e.modifiers?.shift) {', "Maiusc+Spazio non sceglie la tessera sotto il cursore"),
-                          ("      this.at = 0;\n      this.scelti = new Set();\n      this.input.set_value(\"\");", "⌘T non svuota la selezione")):
+                          ("      this.at = 0;\n      this.scelti = new Set();\n      this.input.set_value(\"\");", "⌘T non svuota la selezione"),
+                          ("const acceso = a.ok && Boolean(comandi[verbo]);", "la barra accende un'azione che azioniScelta spegne"),
+                          (".when(!acceso, (el) => el.opacity(0.5).tooltip(a.perche ??", "un'azione spenta della barra non dice perché"),
+                          ("const comandi = { unisci: uno && comandoUnisci(uno), elimina: uno && comandoElimina(uno), rinomina: null };", "la barra manda Unisci o Elimina con più progetti, prima del lotto"),
+                          (".on_click((_e, cx) => { this.scelti = new Set(); cx.notify(); })", "Annulla non svuota la selezione"),
+                          (".child(n ? barra : aiuto))", "la barra della selezione non prende il posto della riga d'aiuto")):
         if pezzo not in c:
             return f"casa.js: {perche}"
     node = shutil.which("node")
@@ -17797,6 +17804,7 @@ VELENI = [
     ('HZ221', 'shared/volta/mods/arturo/tessere.js', '  const misc = s.includes(MISCELLANEA);', '  const misc = false;'),
     ('HZ221', 'shared/volta/mods/arturo/tessere.js', '      : s.length > 1 ? no("Si rinomina un progetto alla volta.") : si),', '      : si),'),
     ('HZ221', 'shared/volta/mods/arturo/casa.js', '    if (!m?.shift && !scegli && !this.scelti.size) return this.vai(tt);', '    if (!m?.shift && !scegli) return this.vai(tt);'),
+    ('HZ221', 'shared/volta/mods/arturo/casa.js', '      const acceso = a.ok && Boolean(comandi[verbo]);', '      const acceso = Boolean(comandi[verbo]);'),
     ('HZ221', 'shared/volta/mods/arturo/casa.js', '          if (this.scelti.size) this.scelti = new Set();\n          else terminale();', '          terminale();'),
     ('HZ220', 'shared/volta/mods/arturo/volta_sonda.py', '    precedente = scritto["doc"]\n', ''),
     ('HZ218', 'shared/volta/mods/arturo/dati.js', '  const davanti = () => !opz.dietro && davantiOra() === fuoco;', '  const davanti = () => true;'),

@@ -11,10 +11,10 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, shared, setShared, run, readTextFile, appHome, layout } from "herdr";
 import { comandoConversazione } from "./comandi.js";
 import { ICONA, punto, colore, tasti } from "./comuni.js";
-import { tessere, passo, colonne, iniziali, tinta, immagine, senzaTessere, alterna, fino, STACK, TERMINALE, GAP, MIN_W } from "./tessere.js";
+import { tessere, passo, colonne, iniziali, tinta, immagine, senzaTessere, alterna, fino, azioniScelta, STACK, TERMINALE, GAP, MIN_W } from "./tessere.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { apriMenuTessera } from "./menusessione.js";
-import { COMANDO_DOPPIONI, COMANDO_NUOVO_PROGETTO, sa } from "./sessioni.js";
+import { COMANDO_DOPPIONI, COMANDO_NUOVO_PROGETTO, comandoUnisci, comandoElimina, sa } from "./sessioni.js";
 
 // La figura della ricerca senza risultati, in due copie coi colori scritti dentro (resvg non legge le
 // variabili CSS): si sceglie dalla luminosità dello sfondo del tema. La misura è quella dell'SVG.
@@ -175,6 +175,38 @@ export class Casa {
       .child(svg(ICONA(icona)).size(ICONA_MISURA.piccola).text_color(t.muted))
       .child(div().text_size(TESTO.etichetta).text_color(t.foreground).child(testo));
 
+    // La barra della selezione (#6681, passo 2): con almeno una tessera scelta prende il posto della riga d'aiuto.
+    // Le azioni spente restano visibili, grigie, col motivo al passaggio del mouse. Con un solo progetto scelto
+    // Unisci ed Elimina aprono i dialoghi del menu della tessera; il lotto e Rinomina arrivano coi passi 3 e 4.
+    const az = azioniScelta(this.scelti, shared("arturo.capacita"));
+    const uno = this.scelti.size === 1 ? [...this.scelti][0] : null;
+    const comandi = { unisci: uno && comandoUnisci(uno), elimina: uno && comandoElimina(uno), rinomina: null };
+    const PIU = "Su più progetti insieme arriva col prossimo aggiornamento di Volta.";
+    const azione = (verbo, testo, rosso = false) => {
+      const a = az[verbo];
+      const acceso = a.ok && Boolean(comandi[verbo]);
+      return h_flex().id(`casa-scelta-${verbo}`).h(PULSANTE.piccolo).px(SPAZIO.l).items_center().rounded(RAGGIO.controllo)
+        .border_1().border_color(acceso && rosso ? t.blocked : t.border)
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .when(acceso, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => run(comandi[verbo])))
+        .when(!acceso, (el) => el.opacity(0.5).tooltip(a.perche ?? (verbo === "rinomina" ? "Rinomina arriva col prossimo aggiornamento di Volta." : PIU)))
+        .child(div().text_size(TESTO.etichetta).text_color(rosso ? t.blocked : t.foreground).child(testo));
+    };
+    const n = this.scelti.size;
+    const barra = h_flex().id("casa-scelta").items_center().gap(SPAZIO.m)
+      .child(div().text_size(TESTO.etichetta).text_color(t.foreground).child(n === 1 ? "1 progetto scelto" : `${n} progetti scelti`))
+      .child(azione("unisci", "Unisci…"))
+      .child(azione("rinomina", "Rinomina…"))
+      .child(azione("elimina", "Elimina…", true))
+      .child(h_flex().id("casa-scelta-annulla").h(PULSANTE.piccolo).px(SPAZIO.l).items_center().rounded(RAGGIO.controllo)
+        .cursor_pointer().hover((st) => st.bg(t.hover))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => { this.scelti = new Set(); cx.notify(); })
+        .child(div().text_size(TESTO.etichetta).text_color(t.muted).child("Annulla")));
+    // la riga d'aiuto corta (#6431): quella lunga era tagliata a destra
+    const scegli = tasti().tessere.startsWith("⌘") ? "⌘-clic" : "Ctrl-clic";
+    const aiuto = div().text_size(TESTO.etichetta).text_color(t.dim).child(`Invio apre · ${scegli} sceglie · Esc torna`);
+
     return v_flex().id("casa").track_focus(this.handle).size_full().bg(t.background).rounded(RAGGIO.riquadro)
       .border_1().border_color(t.border).overflow_hidden()
       .on_key_down((e, cx) => {
@@ -208,7 +240,7 @@ export class Casa {
           .child(div().flex_1().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Progetti"))
           .when(sa(shared("arturo.capacita"), "nuovo"), (el) => el.child(pulsante("casa-nuovo-progetto", "plus", "Nuovo progetto", COMANDO_NUOVO_PROGETTO)))
           .when(sa(shared("arturo.capacita"), "unisci"), (el) => el.child(pulsante("casa-doppioni", "layers", "Cerca doppioni", COMANDO_DOPPIONI)))
-          .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Invio apre · tasto destro per il menu · Esc torna alla sessione")))
+          .child(n ? barra : aiuto))
         .child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).border_1().border_color(t.accent).bg(t.raised)
           .child(svg(ICONA("search")).size(ICONA_MISURA.grande).text_color(t.muted))
           .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground))))
