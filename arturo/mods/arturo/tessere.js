@@ -83,6 +83,57 @@ export function passo(at, tasto, n, col) {
   return dopo;
 }
 
+// La selezione di più tessere (#6681, 25/11/2026): le chiavi scelte, nell'ordine di scelta. Ogni gesto torna
+// un Set nuovo, che la parte tiene al posto del vecchio. "Nuova richiesta" (chiave vuota) non si sceglie.
+export function alterna(scelti, chiave) {
+  const s = new Set(scelti ?? []);
+  if (!chiave) return s;
+  if (s.has(chiave)) s.delete(chiave);
+  else s.add(chiave);
+  return s;
+}
+
+// Le chiavi da `da` ad `a` compresi, nell'ordine delle tessere mostrate (`lista`, già filtrata), a partire da
+// `da`. Con `da` fuori dalle mostrate (nessuna scelta, o nascosta dal filtro) resta solo `a`; con `a` fuori,
+// niente. "Nuova richiesta" resta fuori.
+export function intervallo(lista, da, a) {
+  const chiavi = (Array.isArray(lista) ? lista : []).map((t) => t?.chiave).filter(Boolean);
+  const j = chiavi.indexOf(a);
+  if (!a || j < 0) return [];
+  const i = da ? chiavi.indexOf(da) : -1;
+  if (i < 0) return [a];
+  return i <= j ? chiavi.slice(i, j + 1) : chiavi.slice(j, i + 1).reverse();
+}
+
+// Maiusc-clic su `a`: aggiunge l'intervallo dall'ultima tessera scelta fino ad `a`. Le scelte di prima restano.
+export function fino(scelti, lista, a) {
+  const s = new Set(scelti ?? []);
+  for (const k of intervallo(lista, [...s].pop(), a)) s.add(k);
+  return s;
+}
+
+// Le azioni della barra sulla selezione: { unisci, elimina, rinomina }, ognuna { ok, perche } col motivo quando
+// è spenta. Le regole sono quelle del menu della tessera (vociCon e sa di sessioni.js, qui ricopiate perché
+// tessere.js gira con node senza altri file): una capacità che manca vale sì, Miscellanea non entra in un altro
+// progetto e non si elimina. Rinomina vale per un progetto alla volta.
+const MISCELLANEA = "miscellanea";
+export function azioniScelta(scelti, capacita) {
+  const s = [...(scelti ?? [])];
+  const sa = (cosa) => capacita?.[cosa] !== false;
+  const no = (perche) => ({ ok: false, perche });
+  const si = { ok: true, perche: null };
+  const nessuno = s.length === 0 ? no("Scegli almeno un progetto.") : null;
+  const misc = s.includes(MISCELLANEA);
+  return {
+    unisci: nessuno ?? (!sa("unisci") ? no("L'Arturo installato non sa unire i progetti.")
+      : misc ? no("Miscellanea non entra in un altro progetto: toglila dalla scelta.") : si),
+    elimina: nessuno ?? (!sa("unisci") || !sa("elimina") ? no("L'Arturo installato non sa eliminare i progetti.")
+      : misc ? no("Miscellanea non si elimina: toglila dalla scelta.") : si),
+    rinomina: nessuno ?? (!sa("rinomina") ? no("L'Arturo installato non sa rinominare i progetti.")
+      : s.length > 1 ? no("Si rinomina un progetto alla volta.") : si),
+  };
+}
+
 // Le iniziali di un progetto senza immagine: due lettere, dalle prime due parole o dalla prima.
 export function iniziali(titolo) {
   const parole = String(titolo ?? "").split(/[\s\-_]+/).filter((w) => /[\p{L}\p{N}]/u.test(w));
