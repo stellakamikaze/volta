@@ -1,0 +1,13 @@
+# Regole di gitleaks di serie, più le eccezioni per i dati finti dei banchi di Volta.
+[extend]
+useDefault = true
+
+# volta/test-volta-mod.py scrive nel log finto "token=abc123456789" per provare che volta diagnosi
+# lo oscura (#6029). Il valore è finto; dopo ogni rebase su un tag nuovo di Herdr il commit cambia SHA
+# e gitleaks lo rivede come nuovo (#6630, 25/11/2026). L'eccezione vale solo per quel valore in quel file.
+[[allowlists]]
+description = "token finto del banco di volta diagnosi"
+condition = "AND"
+paths = ['''^volta/test-volta-mod\.py$''']
+regexTarget = "match"
+regexes = ['''token=abc123456789''']
