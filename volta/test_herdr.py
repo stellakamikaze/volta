@@ -16991,6 +16991,12 @@ def hz213(repo: Path, casa: Path) -> str | None:
         return "doppioniui.js calcola ancora le coppie nel mod: il calcolo è di arturo progetti doppioni, e Herdr ferma un mod che gira a lungo"
     if ui.count("cercaDoppioni()") != 2:
         return f"il dialogo deve chiedere le coppie ad Arturo due volte, all'apertura e dopo Rimetti fra i doppioni: {ui.count('cercaDoppioni()')}"
+    # all'apertura le coppie del dialogo sono quelle di Arturo: un `this.coppie = []` mostrerebbe "0 coppie probabili" (#6648)
+    apertura = ui.split("  init(_p, cx) {", 1)[-1].split("\n  }\n", 1)[0]
+    chiesta = re.search(r"const \[[^\]]*\bcoppie\] = await Promise\.all\(\[[^\]]*cercaDoppioni\(\)\]\);", apertura)
+    date = re.findall(r"this\.coppie = ([^;]+);", apertura)
+    if not chiesta or date != ["null", "coppie"]:
+        return f"all'apertura il dialogo non mostra le coppie che Arturo ha dato: {date}"
     corpo = ui.split("  riprendi(chiave, cx) {", 1)[1].split("\n  }\n", 1)[0]
     if corpo.find("await aspettaRimessa(chiave);") < 0 or corpo.find("await aspettaRimessa(chiave);") > corpo.find("cercaDoppioni()"):
         return "doppioniui.js: dopo Rimetti fra i doppioni Arturo rilegge il file prima che la barra lo scriva, e la coppia resta fuori"
