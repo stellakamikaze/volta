@@ -3117,7 +3117,8 @@ def hz39(repo: Path, casa: Path) -> str | None:
             return f"Nuova richiesta lancia {v['eseguiti'][0][1]}, non volta_sonda.py del mod"
         # dal 16/11/2026 (#5802) la scheda nasce nel core di Torre e aggancia là, col segno di chi l'ha aperta
         if len(v["lanciati"]) != 1 or v["lanciati"][0].get("machine") != "Torre" \
-                or v["lanciati"][0].get("argv") != ["/usr/bin/env", "VOLTA_DA=Questa", "claude", "attach", "ffff1111"]:
+                or v["lanciati"][0].get("argv")[:4] != ["/usr/bin/env", "VOLTA_DA=Questa", "/bin/sh", "-c"] \
+                or v["lanciati"][0].get("argv")[5:] != ["claude", "attach", "ffff1111"]:
             return f"la sessione nata su Torre non si aggancia nel core di Torre: {v['lanciati']}"
         v = volta("apri", "Torre")
         if not v["eseguiti"] or v["eseguiti"][0][2:] != ["nasci", "Torre", "--progetto", "progetto-x", "--", "/inizio progetto-x"]:
@@ -7699,6 +7700,12 @@ if (caso === "puro") {
     s.mia(t("amaltea/t1", "MB"), "MB"), s.mia(t("amaltea/t1"), "MB"), s.mia(t("amaltea/t1", "MB"), null)];
   out.remoto = [s.argvRemoto(ATT, "MB"), s.argvRemoto(ATT, null), s.argvRemoto([CL, "attach", "a1"], "MB"),
     s.argvRemoto(["C:\\ssh.exe", "-t", "torre", "C:\\claude.exe", "attach", "a1"], "MB")];
+  // lo stato iniziale (#5587): solo claude attach <id> in locale, mai ssh né Windows; il microfono lo riconosce
+  const conStato = s.argvConStato([CL, "attach", "a1b2c3d4"]);
+  out.stato = { script: s.SCRIPT_STATO, locale: conStato, ssh: s.argvConStato(ATT), win: s.argvConStato(["C:\\claude.exe", "attach", "a1"]),
+    strano: s.argvConStato([CL, "attach", "a1;rm"]), id: s.idAggancio(conStato), programma: s.programmaClaude(conStato),
+    aggancia: s.agganciata(conStato, { id: "a1b2c3d4", attach: [CL, "attach", "a1b2c3d4"] }),
+    mic: bersaglio({ address: "amaltea/t9", argv: ["/usr/bin/env", "VOLTA_DA=MB", ...conStato] }, [ses]) };
   out.da = [s.agganciataDa(["/usr/bin/env", "VOLTA_DA=MB", CL, "attach", "a1b2c3d4"], ses, "amaltea/t9"),
     s.agganciataDa([CL, "attach", "a1b2c3d4"], { ...ses, host: "torre" }, "amaltea/t9"),
     s.agganciataDa(ATT, ses, "amaltea/t9"), s.agganciataDa(ATT, ses, "t9")];
@@ -7771,7 +7778,15 @@ def hz149(repo: Path, casa: Path) -> str | None:
             return f"l'etichetta di una scheda di un'altra macchina non si legge con le chiavi di qui: {p['vista']}"
         if p["mia"] != [True, True, False, True, False, False]:
             return f"di chi è la scheda (segno VOLTA_DA): {p['mia']}"
-        if p["remoto"] != [["/usr/bin/env", "VOLTA_DA=MB", *locale], None, None, None]:
+        st = p["stato"]
+        sh = ["/bin/sh", "-c", st["script"]]
+        if "herdr-stato/$2" not in st["script"] or "7501;state=%s:app=claude-code" not in st["script"] or not st["script"].endswith('exec "$0" "$@"'):
+            return f"lo script dello stato iniziale non legge la cache dell'hook o non diventa claude attach: {st['script']}"
+        if st["locale"] != [*sh, *locale] or st["ssh"] != ["ssh", "-t", "amaltea", cl, "attach", "a1b2c3d4"] or st["win"] != ["C:\\claude.exe", "attach", "a1"] or st["strano"] != [cl, "attach", "a1;rm"]:
+            return f"argvConStato avvolge l'aggancio sbagliato (solo claude attach <id> in locale): {st}"
+        if st["id"] != "a1b2c3d4" or st["programma"] != cl or st["aggancia"] is not True or not st["mic"] or st["mic"].get("target") != "amaltea":
+            return f"la scheda con lo stato iniziale non si riconosce più come aggancio della sessione: {st}"
+        if p["remoto"] != [["/usr/bin/env", "VOLTA_DA=MB", *sh, *locale], None, None, None]:
             return f"argvRemoto sbaglia l'aggancio nel core dell'altra macchina, o lo dà a Windows o senza nome: {p['remoto']}"
         if p["da"] != [True, False, False, True]:
             return f"agganciataDa non lega la scheda di un'altra macchina solo alle sessioni di quella macchina: {p['da']}"
@@ -7782,7 +7797,7 @@ def hz149(repo: Path, casa: Path) -> str | None:
         # la sessione di Amaltea apre la scheda in uno spazio di Amaltea, con claude attach in locale e l'etichetta di là
         v = volta("apri", letture={"amaltea/t9": [viva("MacBook")]}, HZ_NASCE="amaltea/t9")
         n = nuove(v)
-        if len(n) != 1 or n[0]["cmd"] != "space.new" or n[0].get("machine") != "amaltea" or n[0].get("argv") != ["/usr/bin/env", "VOLTA_DA=MacBook", *locale] \
+        if len(n) != 1 or n[0]["cmd"] != "space.new" or n[0].get("machine") != "amaltea" or n[0].get("argv") != ["/usr/bin/env", "VOLTA_DA=MacBook", *sh, *locale] \
                 or n[0].get("name") != "progetto-x" or "folder" in n[0]:
             return f"la scheda della sessione di Amaltea non nasce nel core di Amaltea: {n}"
         if v["esito"].get("come") != "nuova" or ["label", "amaltea/t9", "arturo.sessione=qui:a1b2c3d4"] not in v["inviati"]:
@@ -19156,7 +19171,7 @@ VELENI = [
     ('HZ52', 'shared/volta/mods/arturo/dati.js', '    if (a.errore) return { errore: `Non la apro: ${a.errore}.` };\n', ''),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', '  if (riavviata || m?.fermo) return fallita(m);\n', ''),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', '  if (!(await nuda(indirizzo))) return visto ? { visto } : {};\n  const fallita', '  const fallita'),
-    ('HZ52', 'shared/volta/mods/arturo/dati.js', '    if (davanti) run("space.select", { id: sp.id });\n    run("tab.new", { name: nome, space: sp.id, folder: cartella, argv: argvScheda(argv), ...dietro });', '    const tab = sp.tabs.find((tb) => tb.name === nome);\n    if (tab) return run("tab.select", { id: tab.id });\n    run("tab.new", { name: nome, space: sp.id, folder: cartella, argv: argvScheda(argv), ...dietro });'),
+    ('HZ52', 'shared/volta/mods/arturo/dati.js', '    if (davanti) run("space.select", { id: sp.id });\n    run("tab.new", { name: nome, space: sp.id, folder: cartella, argv: lancia, ...dietro });', '    const tab = sp.tabs.find((tb) => tb.name === nome);\n    if (tab) return run("tab.select", { id: tab.id });\n    run("tab.new", { name: nome, space: sp.id, folder: cartella, argv: lancia, ...dietro });'),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', '(/^[\\w@%+=:,./-]+$/.test(x) ? x', '(true ? x'),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', '!libero(s.name) ? canonico(s.name) : null;', '!libero(s.name) ? canonico(s.name) : canonico(s.name);'),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', '    await etichetta(scheda, s);\n  }\n  const a = argvPer(', '  }\n  const a = argvPer('),

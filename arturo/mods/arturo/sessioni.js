@@ -1848,7 +1848,23 @@ export function mia(t, io) {
 export function argvRemoto(argv, io) {
   const loc = attachLocale(argv);
   if (!io || !loc || percorsoWindows(loc[0])) return null;
-  return ["/usr/bin/env", SEGNO_DA + io, ...loc];
+  return ["/usr/bin/env", SEGNO_DA + io, ...argvConStato(loc)];
+}
+
+// Lo stato iniziale della scheda (#5587, 25/11/2026). L'hook herdr-stato di Arturo scrive lo stato di una
+// sessione in background in ~/.cache/herdr-stato/<id> e sul tty dei claude attach, ma solo quando cambia:
+// una scheda aperta adesso resterebbe senza stato fino al cambio dopo. Prima dell'aggancio una shell legge
+// il file e scrive l'OSC 7501 nella scheda, poi diventa claude attach (exec). "attach" e l'id restano parole
+// a sé dell'argv: agganciata, idAggancio, programmaClaude e il microfono riconoscono la scheda come prima.
+// Solo per claude attach <id> in locale: un aggancio via ssh mostra un'altra macchina, dove il file sta di
+// là, e Windows non ha /bin/sh. Senza file, o con un valore strano, la shell non scrive niente.
+export const SCRIPT_STATO = "s=$(cat \"$HOME/.cache/herdr-stato/$2\" 2>/dev/null); " +
+  "case \"$s\" in idle|working|blocked|done|error) printf '\\033]7501;state=%s:app=claude-code\\033\\\\' \"$s\" ;; esac; " +
+  "exec \"$0\" \"$@\"";
+export function argvConStato(argv) {
+  const a = Array.isArray(argv) ? argv.map(String) : [];
+  if (a.length !== 3 || a[1] !== "attach" || !/^[\w-]+$/.test(a[2]) || percorsoWindows(a[0]) || /(^|[\\/])ssh(\.exe)?$/i.test(a[0])) return a;
+  return ["/bin/sh", "-c", SCRIPT_STATO, ...a];
 }
 
 // L'etichetta di Herdr sul terminale che aggancia una sessione (hc label): dal 14/11/2026 la chiave
