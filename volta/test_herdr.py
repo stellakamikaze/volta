@@ -15597,7 +15597,7 @@ def hz189(repo: Path, casa: Path) -> str | None:
     """Cerca doppioni (#6188): il pulsante nella schermata Progetti, il dialogo, la barra. La revisione propone e non unisce."""
     mod = repo / "shared/volta/mods/arturo"
     for file, pezzi in (
-        ("casa.js", ('.when(sa(shared("arturo.capacita"), "unisci"), (el) => el.child(pulsante("casa-doppioni", "layers", "Cerca doppioni", COMANDO_DOPPIONI)))',
+        ("casa.js", ('.when(!n && sa(shared("arturo.capacita"), "unisci"), (el) => el.child(pulsante("casa-doppioni", "layers", "Cerca doppioni", COMANDO_DOPPIONI)))',
                      "      .on_click(() => run(comando))", "const pulsante = (id, icona, testo, comando) => h_flex().id(id)")),
         ("main.js", ('import { Doppioni } from "./doppioniui.js";', "doppioni: Doppioni, unisci: Unisci,")),
         ("barra.js", ('else if (c === "doppioni") apriDoppioni();',
@@ -18272,7 +18272,7 @@ VELENI = [
     ('HZ188', 'shared/volta/mods/arturo/dati.js', '${detto.esito}.`, level: "warning" });\n  return false;', '${detto.esito}.`, level: "warning" });\n  return true;'),
     ('HZ188', 'shared/volta/mods/arturo/dati.js', 'export const fileDoppioni = () => `${appHome()}/doppioni-scartati.json`;', 'export const fileDoppioni = () => `${appHome()}/doppioni.json`;'),
     ('HZ189', 'shared/volta/mods/arturo/casa.js', '      .on_click(() => run(comando))\n', ''),
-    ('HZ189', 'shared/volta/mods/arturo/casa.js', '.when(sa(shared("arturo.capacita"), "unisci"), (el) => el.child(pulsante("casa-doppioni"', '.when(true, (el) => el.child(pulsante("casa-doppioni"'),
+    ('HZ189', 'shared/volta/mods/arturo/casa.js', '.when(!n && sa(shared("arturo.capacita"), "unisci"), (el) => el.child(pulsante("casa-doppioni"', '.when(!n, (el) => el.child(pulsante("casa-doppioni"'),
     ('HZ189', 'shared/volta/mods/arturo/barra.js', '    else if (c === "doppioni") apriDoppioni();\n', ''),
     ('HZ189', 'shared/volta/mods/arturo/barra.js', 'this.lungo(c, cx, () => scartaDoppione(chiaveCoppia(x.a, x.b)));', 'this.lungo(c, cx, () => null);'),
     ('HZ189', 'shared/volta/mods/arturo/main.js', 'compito: Compito, doppioni: Doppioni, unisci: Unisci,', 'compito: Compito, unisci: Unisci,'),

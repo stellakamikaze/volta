@@ -260,8 +260,10 @@ export class Casa {
       .child(v_flex().flex_none().px(SPAZIO.xxl).pt(SPAZIO.xxl).pb(SPAZIO.xl).gap(SPAZIO.l)
         .child(h_flex().items_center().gap(SPAZIO.l)
           .child(div().flex_1().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Progetti"))
-          .when(sa(shared("arturo.capacita"), "nuovo"), (el) => el.child(pulsante("casa-nuovo-progetto", "plus", "Nuovo progetto", COMANDO_NUOVO_PROGETTO)))
-          .when(sa(shared("arturo.capacita"), "unisci"), (el) => el.child(pulsante("casa-doppioni", "layers", "Cerca doppioni", COMANDO_DOPPIONI)))
+          // Con una scelta la barra prende anche il posto di Nuovo progetto e Cerca doppioni: accanto a loro usciva
+          // dal bordo a 1280 px, e Rinomina ed Elimina non si vedevano (26/11/2026, S8 della prova dal vero).
+          .when(!n && sa(shared("arturo.capacita"), "nuovo"), (el) => el.child(pulsante("casa-nuovo-progetto", "plus", "Nuovo progetto", COMANDO_NUOVO_PROGETTO)))
+          .when(!n && sa(shared("arturo.capacita"), "unisci"), (el) => el.child(pulsante("casa-doppioni", "layers", "Cerca doppioni", COMANDO_DOPPIONI)))
           .child(n ? barra : aiuto))
         .child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).border_1().border_color(t.accent).bg(t.raised)
           .child(svg(ICONA("search")).size(ICONA_MISURA.grande).text_color(t.muted))
