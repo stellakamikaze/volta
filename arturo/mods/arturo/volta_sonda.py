@@ -505,8 +505,57 @@ def passa(st, righe):
             st["fineFatta"] = bool(re.match(r"\s*(<command-message>[^<]*</command-message>\s*)?(<command-name>)?/fine\b", tx))
             if not st["fineFatta"] and not tx.startswith(("Another Claude session sent a message", "<agent-message")):
                 st["persona"] = d.get("timestamp", st["persona"])
+PRIMO_MAX = 262144
+PRIMO_REGOLA = 2  # cambia quando cambia cosa si salta: le letture vecchie si rifanno
+def primo_di(v, f, info):
+    # `primo` (#6400, 26/11/2026): il primo messaggio della persona nella trascrizione, cioè il compito della
+    # sessione ("/inizio x -- #6400 ..."). Il capo non fa nascere un lead su un task il cui #id compare qui.
+    # Dopo /clear o una rotazione la trascrizione è nuova e il primo messaggio è il compito nuovo. Si legge
+    # dalla testa una volta per file: trovato, o file oltre PRIMO_MAX senza un messaggio, resta nel registro.
+    if v.get("regola") == PRIMO_REGOLA and v.get("file") == f and v.get("ino") == info.st_ino and isinstance(v.get("primo"), str):
+        return v["primo"], True
+    try:
+        with open(f, "rb") as fh:
+            dati = fh.read(PRIMO_MAX)
+    except OSError:
+        return "", False
+    fine = dati.rfind(b"\n")
+    for l in (dati[:fine + 1].decode("utf-8", "replace").splitlines() if fine >= 0 else []):
+        try:
+            d = json.loads(l)
+        except ValueError:
+            continue
+        if not isinstance(d, dict) or d.get("type") != "user" or d.get("isMeta"):
+            continue
+        c = (d.get("message") or {}).get("content") if isinstance(d.get("message"), dict) else None
+        if isinstance(c, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):
+            continue
+        tx = testo(c or "").strip()
+        if not tx or tx.startswith(("<local-command", "<system-reminder>", "Caveat:", "<task-notification>")):
+            continue
+        # dopo /clear la trascrizione nuova comincia col comando stesso: il compito è il messaggio dopo
+        if re.search(r"<command-name>/(clear|compact)</command-name>", tx):
+            continue
+        return tx[:400], True
+    return "", info.st_size > PRIMO_MAX
 def coda_di(sid):
     """I campi della coda della trascrizione di `sid`, o None senza trascrizione."""
+    prima = letture.get(sid) if isinstance(letture.get(sid), dict) else {}
+    testa = prima.get("testa") if isinstance(prima.get("testa"), dict) else {}
+    st = coda_sola(sid)
+    v = letture.get(sid)
+    if st is None or not isinstance(v, dict):
+        return st
+    try:
+        info = os.stat(v["file"])
+    except (OSError, KeyError, TypeError):
+        return st
+    primo, fermo = primo_di(testa, v["file"], info)
+    if fermo:
+        v["testa"] = {"file": v["file"], "ino": info.st_ino, "primo": primo, "regola": PRIMO_REGOLA}
+    st["primo"] = primo
+    return st
+def coda_sola(sid):
     v = letture.get(sid) if isinstance(letture.get(sid), dict) else {}
     f = v.get("file") if isinstance(v.get("file"), str) and os.path.basename(v["file"]) == sid + ".jsonl" else None
     if not f or not os.path.exists(f):
@@ -1948,6 +1997,8 @@ def righe(voci):
                 "persona": s.get("persona") if isinstance(s.get("persona"), str) else "",
                 # il nome dato a mano (--name, /rename): solo da qui si riconosce una prova (#6245)
                 "nomeDato": s.get("nomeDato") if isinstance(s.get("nomeDato"), str) else "",
+                # il primo messaggio della persona, il compito: il capo legge lì il #id del task tenuto (#6400)
+                "primo": s.get("primo")[:400] if isinstance(s.get("primo"), str) else "",
                 # la ripresa da sola (#5882): l'errore che ha chiuso il turno, l'ultimo turno riuscito e
                 # i tentativi già fatti su quella macchina
                 "errore": errore_riga(s.get("errore")),

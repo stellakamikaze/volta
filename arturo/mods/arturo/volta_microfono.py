@@ -43,7 +43,8 @@ Regole:
 Sta nella cartella del mod, come volta_sonda.py: arriva su ogni macchina con l'aggiornamento del mod, e
 il ponte lo trova là allo stesso posto (~/.config/herdr-app/mods/arturo).
 
-Solo macOS per ora: su Windows `accendi` e `ricevi` rispondono che manca il supporto.
+Solo macOS per ora: fuori da macOS `accendi` e `ricevi` rispondono che manca il supporto, e volta.js
+non lancia il ponte. microfono.log e microfono-ricevi.log ruotano oltre REGISTRO_MAX (`ruota`).
 Variabili per i banchi: VOLTA_CACHE, VOLTA_MIC_AUDIO (un file JSON al posto di CoreAudio:
 {"predefinito": uid, "ingressi": [{"uid", "nome", "trasporto"}], "coperchio_chiuso": bool}), VOLTA_MIC_CATTURA, VOLTA_MIC_SUONA e
 VOLTA_MIC_SSH (JSON: l'argv che sostituisce ffmpeg di cattura, ffmpeg di uscita e ssh col comando),
@@ -103,6 +104,19 @@ def scrivi(f: Path, dati: dict) -> None:
     tmp = f.with_name(f.name + ".%d.tmp" % os.getpid())
     tmp.write_text(json.dumps(dati, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
     os.replace(str(tmp), str(f))
+
+
+REGISTRO_MAX = 512 * 1024   # oltre, un registro del ponte passa a <nome>.1 e riparte vuoto (#5335)
+
+
+def ruota(f: Path) -> None:
+    """microfono.log e microfono-ricevi.log crescevano senza fine: il ponte si accende a ogni sessione di
+    un'altra macchina guardata. Oltre REGISTRO_MAX il file diventa <nome>.1 (quello di prima si perde)."""
+    try:
+        if f.stat().st_size > REGISTRO_MAX:
+            os.replace(str(f), str(f) + ".1")
+    except OSError:
+        pass
 
 
 def vivo(pid) -> bool:
@@ -453,6 +467,7 @@ def registro_ricevi(riga: str) -> None:
     """Una riga in ~/.cache/volta/microfono-ricevi.log: qui si vede se il ricevitore ha dovuto riallineare."""
     try:
         cache().mkdir(parents=True, exist_ok=True)
+        ruota(cache() / "microfono-ricevi.log")
         with open(cache() / "microfono-ricevi.log", "a", encoding="utf-8") as f:
             f.write("%s %s\n" % (time.strftime("%Y-%m-%d %H:%M:%S"), riga))
     except OSError:
@@ -695,8 +710,10 @@ def cmd_accendi(argv: list) -> int:
         print("uso: volta_microfono.py accendi <target ssh>")
         return 2
     target = argv[0]
-    if os.name == "nt":
-        print(json.dumps({"stato": "errore", "target": target, "motivo": "su Windows il ponte del microfono non c'è ancora"}))
+    # la cattura è avfoundation: fuori da macOS il ponte non parte (i banchi passano una cattura finta)
+    if sys.platform != "darwin" and not finto("VOLTA_MIC_CATTURA"):
+        dove = "Windows" if os.name == "nt" else "questa macchina"
+        print(json.dumps({"stato": "errore", "target": target, "motivo": "su %s il ponte del microfono non c'è ancora" % dove}))
         return 0
     cache().mkdir(parents=True, exist_ok=True)
     file_rinnovo().write_text(str(time.time()), encoding="utf-8")
@@ -710,6 +727,7 @@ def cmd_accendi(argv: list) -> int:
         print(json.dumps(stato_locale(), ensure_ascii=False))
         return 0
     ferma_locale()
+    ruota(cache() / "microfono.log")
     registro = open(cache() / "microfono.log", "ab")
     p = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "ponte", target], stdin=subprocess.DEVNULL,
                          stdout=registro, stderr=registro, start_new_session=True)
