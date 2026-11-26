@@ -209,7 +209,7 @@ I token vengono da `arturo/themes/arturo.json` e `arturo/themes/arturo-carta.jso
 - **Fermo** (`idle`): il pallino di una sessione ferma o della finestra senza sessioni.
 
 ### Named Rules
-**The Stato Parla Rule.** `working`, `blocked`, `done` e `idle` servono solo a dire lo stato di una sessione o di un todo. Un pulsante, un titolo o una decorazione non li prende in prestito.
+**The Stato Parla Rule.** `working`, `blocked`, `done` e `idle` servono solo a dire lo stato di una sessione o di un todo. Un pulsante, un titolo o una decorazione non li prende in prestito. Unica eccezione: `blocked` vale anche per un gesto che toglie (Elimina, Scarta, Chiudi e la rimozione di una sessione in `menu.js` e `menusessione.js`, Elimina nella barra della selezione di `casa.js`, il pulsante Elimina del lotto in `lotto.js`) e per un errore o un rifiuto scritto (`rp-rifiuto` e `rp-avviso` in `rinominaui.js`). Il mod non ha un rosso suo: l'arancio dice "fermati e guarda".
 
 **The Theme Only Rule.** Ogni colore del mod arriva da `theme()` col nome del token. Un colore scritto nel codice non cambia col tema chiaro.
 
@@ -342,7 +342,7 @@ Senza movimento torna il pallino fermo (`movimento()`). La stella del marchio pu
 
 ### Don't:
 - **Don't** scrivere un colore nel codice del mod: passa da `theme()`.
-- **Don't** usare `working`, `blocked`, `done` o `idle` per cose che non sono uno stato.
+- **Don't** usare `working`, `blocked`, `done` o `idle` per cose che non sono uno stato, salvo l'eccezione di `blocked` scritta nella Stato Parla Rule (gesti che tolgono ed errori).
 - **Don't** mettere un loop o una rotazione senza `movimento()`: "Riduci movimento" non li ferma da solo.
 - **Don't** aggiungere ombre nel mod o patch al Rust per cambiare il terminale.
 - **Don't** usare Arturo Archivo per una frase.

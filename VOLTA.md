@@ -283,6 +283,29 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   già sull'anteprima, `arturo.menuprogetto-<slug>` apre il menu del tasto destro di un progetto della colonna
   e `arturo.menutessera-<slug>` quello di una tessera di ⌘T. Mai `uniscivai` in una prova sui dati veri. Il
   comando `arturo.unisci-<slug>` lo scrive solo `comandoUnisci` di `sessioni.js`. Banchi HZ177, HZ178 e HZ192.
+- Più progetti insieme (26/11/2026, #6681): nella schermata Progetti (⌘T) ⌘-clic (Ctrl-clic su Windows) sceglie
+  o toglie una tessera, Maiusc-clic sceglie l'intervallo dall'ultima scelta, Maiusc+Spazio la tessera sotto il
+  cursore, Esc svuota la scelta. Con una scelta il clic semplice sceglie invece di aprire, e la barra della
+  selezione prende il posto della riga d'aiuto: "N progetti scelti", Unisci…, Rinomina…, Elimina… e Annulla
+  (`azioniScelta` di `tessere.js`). Le azioni spente restano grigie col motivo al passaggio del mouse:
+  Miscellanea fra gli scelti, una capacità che l'Arturo installato non ha, Rinomina con più di un progetto,
+  Unisci ed Elimina oltre i 30 progetti (`SCELTA_MAX`, uguale a `LOTTO_MAX` di `sessioni.js`). Con un solo
+  progetto Unisci ed Elimina aprono i dialoghi del menu della tessera; con più progetti il dialogo del lotto
+  (`lotto.js`): Unisci parte dalla scelta del progetto che resta, Elimina dall'anteprima verso Miscellanea. Il
+  dialogo chiede l'anteprima (`--prova`) per ogni progetto; il pulsante si accende solo con tutte le anteprime
+  pronte, e un rifiuto di Arturo si toglie dal lotto. Il pulsante manda `arturo.lottovai-<vincitore>-<p1>-<p2>…`
+  (ogni slug in esadecimale, `comandoLottoVai`), e la barra unisce uno alla volta (`unisciLotto` di `dati.js`):
+  al primo errore si ferma, e i progetti dopo restano com'erano. Lo stato sta in shared `arturo.lotto`, un lotto
+  rifiutato perché un altro gira in `arturo.lotto.rifiuto`; a lotto finito un solo avviso e la rilettura dei
+  progetti. Per le prove senza mouse: `herdr-app do arturo.lottoprova-<vincitore>-<p1>-…` apre il dialogo
+  sull'anteprima. Mai `lottovai` in una prova sui dati veri.
+  Rinomina progetto (#6681): dalla barra con un progetto scelto e dal menu del tasto destro della tessera e
+  dell'intestazione del progetto (`arturo.rinomina-<slug>`, `rinominaui.js`). Il campo è controllato da
+  `rinominaDa` di `sessioni.js`; il pulsante prima dice "Controlla" (`arturo progetti rinomina VECCHIO NUOVO
+  --prova`) e mostra cosa sposta Arturo, poi "Rinomina". Un nome cambiato spegne l'anteprima. Rinomina scrive
+  anche il titolo nella scheda (`arturo progetti titolo`). Il nome vecchio resta valido in /inizio. Un progetto
+  con la sua cartella nella base Arturo lo rifiuta, e il dialogo mostra le sue parole. Miscellanea non si
+  rinomina. Banchi HZ221, HZ222, HZ223 e HZ224.
 - Cerca doppioni (21/11/2026, #6188): nella schermata Progetti (⌘T), accanto al titolo, il pulsante "Cerca
   doppioni" apre la revisione di `doppioniui.js` (`arturo.doppioni`). Legge `arturo progetti --json` e mostra le
   coppie che `doppioni()` di `doppioni.js` dà per probabili: un nome alternativo che è anche un progetto, lo

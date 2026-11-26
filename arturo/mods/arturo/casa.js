@@ -11,10 +11,11 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, shared, setShared, run, readTextFile, appHome, layout } from "herdr";
 import { comandoConversazione } from "./comandi.js";
 import { ICONA, punto, colore, tasti } from "./comuni.js";
-import { tessere, passo, colonne, iniziali, tinta, immagine, senzaTessere, alterna, fino, STACK, TERMINALE, GAP, MIN_W } from "./tessere.js";
+import { tessere, passo, colonne, iniziali, tinta, immagine, senzaTessere, alterna, fino, azioniScelta, STACK, TERMINALE, GAP, MIN_W } from "./tessere.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { apriMenuTessera } from "./menusessione.js";
-import { COMANDO_DOPPIONI, COMANDO_NUOVO_PROGETTO, sa } from "./sessioni.js";
+import { COMANDO_DOPPIONI, COMANDO_NUOVO_PROGETTO, comandoUnisci, comandoElimina, comandoLottoProva, comandoRinomina, MISCELLANEA, sa } from "./sessioni.js";
+import { apriLotto } from "./lotto.js";
 
 // La figura della ricerca senza risultati, in due copie coi colori scritti dentro (resvg non legge le
 // variabili CSS): si sceglie dalla luminosità dello sfondo del tema. La misura è quella dell'SVG.
@@ -29,6 +30,9 @@ export const FIGURA_VUOTO = (t) => `mods/arturo/img/vuoto-${temaChiaro(t) ? "chi
 
 // Torna al terminale: lo stack del layout mostra di nuovo la scheda. Un layout senza tessere non ha lo
 // stack: niente comando, che aprirebbe un avviso d'errore a ogni avvio della barra (#5456).
+// Quanto può essere vecchio il segno di ⌘T quando la parte Casa nasce perché lui l'ha mostrata, in ms.
+export const NATA_DA_CMD_T = 5000;
+
 export const terminale = () => { if (!senzaTessere(layout())) run("layout.select", { stack: STACK, child: TERMINALE }); };
 
 export class Casa {
@@ -40,7 +44,13 @@ export class Casa {
     this.scelti = new Set();
     this.sopra = null;
     this.arrivate = new Set();
-    this.aperta = shared("arturo.casa.apri") ?? 0;
+    // La parte nasce al primo ⌘T, dopo che la barra ha già scritto il segno (barra.js): un segno di pochi
+    // secondi fa vuol dire "nata da ⌘T", e il primo giro del timer dà il fuoco al campo. Un input.focus() qui
+    // non basta: il campo non è ancora disegnato, e la tastiera resta alla finestra (#6681, 26/11/2026).
+    const segno = shared("arturo.casa.apri") ?? 0;
+    this.aperta = segno && Date.now() - segno < NATA_DA_CMD_T ? 0 : segno;
+    this.lottoVisto = shared("arturo.lotto")?.quando ?? 0;
+    this.rinominaVista = shared("arturo.rinomina.fatto")?.quando ?? 0;
     this.input = InputState.new({ placeholder: "Cerca un progetto" });
     this.input.on("change", (_e, cx) => { this.filtro = this.input.value(); this.at = 0; cx.notify(); });
     this.input.on("submit", () => this.vai(this.elenco()[this.at]));
@@ -52,6 +62,19 @@ export class Casa {
     // ⌘T scrive arturo.casa.apri (barra.js): campo vuoto, prima tessera, tastiera nel campo. La parte
     // resta viva anche nascosta (figlio di uno stack): basta guardare il segno, piano.
     cx.timer.every(200, (cx) => {
+      // a lotto finito (#6681) i progetti passati escono dalla selezione: le loro tessere non ci sono più
+      const lt = shared("arturo.lotto");
+      if (lt?.quando && lt.quando !== this.lottoVisto && lt.stato !== "corso") {
+        this.lottoVisto = lt.quando;
+        const via = new Set(lt.fatti ?? []);
+        if ([...this.scelti].some((k) => via.has(k))) { this.scelti = new Set([...this.scelti].filter((k) => !via.has(k))); cx.notify(); }
+      }
+      // a rinomina fatta (rinominaui.js) il progetto scelto passa al nome nuovo
+      const rn = shared("arturo.rinomina.fatto");
+      if (rn?.quando && rn.quando !== this.rinominaVista) {
+        this.rinominaVista = rn.quando;
+        if (this.scelti.has(rn.vecchio)) { this.scelti = new Set([...this.scelti].map((k) => (k === rn.vecchio ? rn.nuovo : k))); cx.notify(); }
+      }
       const a = shared("arturo.casa.apri") ?? 0;
       if (a === this.aperta) return;
       this.aperta = a;
@@ -175,6 +198,44 @@ export class Casa {
       .child(svg(ICONA(icona)).size(ICONA_MISURA.piccola).text_color(t.muted))
       .child(div().text_size(TESTO.etichetta).text_color(t.foreground).child(testo));
 
+    // La barra della selezione (#6681, passo 2): con almeno una tessera scelta prende il posto della riga d'aiuto.
+    // Le azioni spente restano visibili, grigie, col motivo al passaggio del mouse. Con un solo progetto scelto
+    // Unisci ed Elimina aprono i dialoghi del menu della tessera; con più progetti il dialogo del lotto (lotto.js,
+    // passo 3b): Unisci parte dalla scelta del progetto che resta, Elimina dall'anteprima verso Miscellanea.
+    // Rinomina (passo 4) apre il dialogo di rinominaui.js, con un solo progetto scelto.
+    const az = azioniScelta(this.scelti, shared("arturo.capacita"));
+    const sc = [...this.scelti];
+    const uno = sc.length === 1 ? sc[0] : null;
+    const comandi = {
+      unisci: uno ? () => run(comandoUnisci(uno)) : () => apriLotto(sc, null),
+      elimina: () => run(uno ? comandoElimina(uno) : comandoLottoProva(sc, MISCELLANEA)),
+      rinomina: uno ? () => run(comandoRinomina(uno)) : null,
+    };
+    const azione = (verbo, testo, rosso = false) => {
+      const a = az[verbo];
+      const acceso = a.ok && Boolean(comandi[verbo]);
+      return h_flex().id(`casa-scelta-${verbo}`).h(PULSANTE.piccolo).px(SPAZIO.l).items_center().rounded(RAGGIO.controllo)
+        .border_1().border_color(acceso && rosso ? t.blocked : t.border)
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .when(acceso, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => comandi[verbo]()))
+        .when(!acceso, (el) => el.opacity(0.5).tooltip(a.perche ?? "Si rinomina un progetto alla volta."))
+        .child(div().text_size(TESTO.etichetta).text_color(rosso ? t.blocked : t.foreground).child(testo));
+    };
+    const n = this.scelti.size;
+    const barra = h_flex().id("casa-scelta").items_center().gap(SPAZIO.m)
+      .child(div().text_size(TESTO.etichetta).text_color(t.foreground).child(n === 1 ? "1 progetto scelto" : `${n} progetti scelti`))
+      .child(azione("unisci", "Unisci…"))
+      .child(azione("rinomina", "Rinomina…"))
+      .child(azione("elimina", "Elimina…", true))
+      .child(h_flex().id("casa-scelta-annulla").h(PULSANTE.piccolo).px(SPAZIO.l).items_center().rounded(RAGGIO.controllo)
+        .cursor_pointer().hover((st) => st.bg(t.hover))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => { this.scelti = new Set(); cx.notify(); })
+        .child(div().text_size(TESTO.etichetta).text_color(t.muted).child("Annulla")));
+    // la riga d'aiuto corta (#6431): quella lunga era tagliata a destra
+    const scegli = tasti().tessere.startsWith("⌘") ? "⌘-clic" : "Ctrl-clic";
+    const aiuto = div().text_size(TESTO.etichetta).text_color(t.dim).child(`Invio apre · ${scegli} sceglie · Esc torna`);
+
     return v_flex().id("casa").track_focus(this.handle).size_full().bg(t.background).rounded(RAGGIO.riquadro)
       .border_1().border_color(t.border).overflow_hidden()
       .on_key_down((e, cx) => {
@@ -206,9 +267,11 @@ export class Casa {
       .child(v_flex().flex_none().px(SPAZIO.xxl).pt(SPAZIO.xxl).pb(SPAZIO.xl).gap(SPAZIO.l)
         .child(h_flex().items_center().gap(SPAZIO.l)
           .child(div().flex_1().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Progetti"))
-          .when(sa(shared("arturo.capacita"), "nuovo"), (el) => el.child(pulsante("casa-nuovo-progetto", "plus", "Nuovo progetto", COMANDO_NUOVO_PROGETTO)))
-          .when(sa(shared("arturo.capacita"), "unisci"), (el) => el.child(pulsante("casa-doppioni", "layers", "Cerca doppioni", COMANDO_DOPPIONI)))
-          .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Invio apre · tasto destro per il menu · Esc torna alla sessione")))
+          // Con una scelta la barra prende anche il posto di Nuovo progetto e Cerca doppioni: accanto a loro usciva
+          // dal bordo a 1280 px, e Rinomina ed Elimina non si vedevano (26/11/2026, S8 della prova dal vero).
+          .when(!n && sa(shared("arturo.capacita"), "nuovo"), (el) => el.child(pulsante("casa-nuovo-progetto", "plus", "Nuovo progetto", COMANDO_NUOVO_PROGETTO)))
+          .when(!n && sa(shared("arturo.capacita"), "unisci"), (el) => el.child(pulsante("casa-doppioni", "layers", "Cerca doppioni", COMANDO_DOPPIONI)))
+          .child(n ? barra : aiuto))
         .child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).border_1().border_color(t.accent).bg(t.raised)
           .child(svg(ICONA("search")).size(ICONA_MISURA.grande).text_color(t.muted))
           .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground))))

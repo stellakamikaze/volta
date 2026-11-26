@@ -11,12 +11,14 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      prova click --id X, do app.quit, shot f.png
   python3 volta/prova-dal-vero.py chiudi                             chiude finestra e core, toglie la corsa
   python3 volta/prova-dal-vero.py fumo [--app build|installata]      tutto il giro una volta, esce 0 se regge
-  python3 volta/prova-dal-vero.py tutto [--app build|installata]     i sette scenari: S1 un compito da ⌘N, S2 Cerca
+  python3 volta/prova-dal-vero.py tutto [--app build|installata]     gli otto scenari: S1 un compito da ⌘N, S2 Cerca
                                                                      doppioni col mouse, S3 Unisci a… dal tasto
                                                                      destro, S4 Unisci dalla riga, S5 un progetto che la
                                                                      barra non conosce ancora, S6 un errore riparabile fa
                                                                      nascere la sessione che ripara, S7 il Direttore con un
-                                                                     permesso che aspetta; uno scatto per passo,
+                                                                     permesso che aspetta, S8 la selezione nella
+                                                                     schermata Progetti (lotto, Elimina, Rinomina e
+                                                                     il rifiuto di Arturo); uno scatto per passo,
                                                                      esce 0 se verdi. PROVA_ARTURO=<cartella> copia un
                                                                      altro Arturo (un ramo non ancora pubblicato)
   python3 volta/prova-dal-vero.py avvelena [--app build|installata]  i veleni dal vero (anche --avvelena): ogni
@@ -826,7 +828,7 @@ def senza_finestra() -> dict:
 
 
 # I dialoghi che possono coprire la finestra: la radice di ognuno (l'id del suo `div` più esterno).
-DIALOGHI = ("settimana-elenco", "compito", "doppioni", "unisci", "menu-progetto", "menu-sessione", "azioni", "nuovo")
+DIALOGHI = ("settimana-elenco", "compito", "doppioni", "unisci", "lotto", "nuovo-progetto", "rinomina-progetto", "menu-progetto", "menu-sessione", "azioni", "nuovo")
 ATTESA_PASSO = 20      # secondi perché l'effetto di un gesto si veda
 ATTESA_REGISTRO = 60   # secondi perché la finestra scriva i suoi eventi nel registro
 
@@ -1241,9 +1243,158 @@ def scenario_direttore(b: Banco) -> None:
     b.scatto("terminale")
 
 
+# I progetti di S8 (#6681): due entrano in pavone col lotto, due vanno in Miscellanea con Elimina, gufo cambia
+# nome, falco ha la sua cartella nella base dei progetti e Arturo ne rifiuta la rinomina (rinomina.py).
+LOTTO_VINCE, LOTTO_ENTRANO = "pavone", ("pavone-uno", "pavone-due")
+LOTTO_VIA = ("corvo-uno", "corvo-due")
+RINOMINA_DA, RINOMINA_A, RINOMINA_TITOLO = "gufo", "gufo-reale", "gufo reale"
+NELLA_BASE = "falco"
+MISC = "miscellanea"   # MISCELLANEA di sessioni.js
+
+
+def semina_scelta(c: dict) -> None:
+    nomi = (LOTTO_VINCE, *LOTTO_ENTRANO, *LOTTO_VIA, RINOMINA_DA, NELLA_BASE)
+    semina_progetti(c, tuple((n, "2026-11-1%d_10-00" % i, "passo di %s." % n, "la scelta", "prova/%s" % n) for i, n in enumerate(nomi)))
+    cartella = Path(c["base"]) / NELLA_BASE
+    guardia(cartella)
+    cartella.mkdir(parents=True, exist_ok=True)
+
+
+def filtra(b: Banco, testo: str) -> None:
+    """Il campo di ricerca delle tessere con `testo`: una tessera sotto il bordo della schermata non è a schermo, e
+    `prova elements` non la vede (visto il 26/11/2026 con i progetti di S1-S7 davanti)."""
+    b.tasto("cmd-a", "backspace")
+    if testo:
+        b.scrivi(testo)
+
+
+def scegli_col_tasto(b: Banco, chiave: str) -> None:
+    """Maiusc+Spazio sulla tessera sotto il cursore: il filtro la porta in cima."""
+    filtra(b, chiave)
+    b.c_e("casa-%s" % chiave)
+    b.tasto("shift-space")
+    b.c_e("casa-scelta")
+
+
+def scenario_scelta(b: Banco) -> None:
+    """S8, la selezione nella schermata Progetti (#6681): Maiusc+Spazio e il cerchio scelgono; la barra unisce due
+    progetti in pavone col lotto (anteprima, poi il sì) ed elimina due progetti verso Miscellanea; Rinomina cambia
+    il nome a gufo; Arturo rifiuta la rinomina di falco, che ha la cartella nella base, e il dialogo lo dice."""
+    semina_scelta(b.c)
+    vere = lambda verbo: [a for a in b.arturo("progetti", verbo) if "--prova" not in a]
+    prima_u, prima_r = len(vere("unisci")), len(vere("rinomina"))
+    b.tasto("cmd-t")
+    b.c_e("casa-doppioni")   # la radice "casa" non compare fra gli elementi di `prova elements`
+    # Il campo prende il fuoco al giro di casa.js che vede il segno di ⌘T, ogni 200 ms: casa-doppioni c'è già
+    # prima, perché S6 ha lasciato la schermata Progetti dietro al terminale.
+    time.sleep(0.8)
+    filtra(b, LOTTO_VINCE)
+    b.c_e(*("casa-%s" % n for n in (LOTTO_VINCE, *LOTTO_ENTRANO)), tetto=GIRO_BARRA + 30)
+    b.scatto("progetti")
+
+    # Unisci in lotto: pavone-uno col tasto, gli altri due col cerchio, che con una scelta si vede su ogni tessera.
+    scegli_col_tasto(b, LOTTO_ENTRANO[0])
+    filtra(b, LOTTO_VINCE)
+    for k in (LOTTO_ENTRANO[1], LOTTO_VINCE):
+        b.clic("casa-scegli-%s" % k)
+    b.scatto("tre-scelti")
+    b.clic("casa-scelta-unisci")
+    b.c_e("lotto", "lt-%s" % LOTTO_VINCE)
+    b.scatto("lotto-scegli")
+    prove = len(b.arturo("progetti", "unisci"))
+    b.clic("lt-%s" % LOTTO_VINCE)
+    b.aspetta(lambda: len(b.arturo("progetti", "unisci")) >= prove + 2, "le due anteprime del lotto nel registro di Arturo", 60)
+    b.c_e("lt-r-%s" % LOTTO_ENTRANO[0], "lt-r-%s" % LOTTO_ENTRANO[1], "lt-vai")
+    if len(vere("unisci")) != prima_u or b.handoff(LOTTO_ENTRANO[0]) != 1:
+        raise Errore("S8: l'anteprima del lotto ha già unito qualcosa: %s" % vere("unisci")[prima_u:])
+    time.sleep(1)   # il pulsante si accende quando l'ultima anteprima è arrivata al dialogo
+    b.scatto("lotto-anteprima")
+    b.clic("lt-vai")
+    b.aspetta(lambda: all(b.handoff(p) == 0 for p in LOTTO_ENTRANO) and b.handoff(LOTTO_VINCE) == 3,
+              "i tre handoff nella cartella di %s" % LOTTO_VINCE, 90)
+    b.c_e(*("lt-fatto-%s" % p for p in LOTTO_ENTRANO), tetto=60)   # l'esito di ogni riga: Chiudi c'è anche in corso
+    attese = [["progetti", "unisci", p, LOTTO_VINCE, "--json"] for p in LOTTO_ENTRANO]
+    if vere("unisci")[prima_u:] != attese:
+        raise Errore("S8: le unioni del lotto sono %s, attese %s" % (vere("unisci")[prima_u:], attese))
+    b.scatto("lotto-unito")
+    b.clic("lt-chiudi")
+    b.non_c_e("lotto")
+    b.tasto("escape")   # chiuso il dialogo la tastiera torna al campo (Herdr, #6681): Esc svuota la scelta
+    b.non_c_e("casa-scelta")
+    filtra(b, LOTTO_VINCE)
+    b.non_c_e(*("casa-%s" % p for p in LOTTO_ENTRANO), tetto=45)
+    b.c_e("casa-%s" % LOTTO_VINCE)
+
+    # Elimina in lotto: dalla barra il dialogo parte già dall'anteprima verso Miscellanea.
+    prima_u = len(vere("unisci"))
+    scegli_col_tasto(b, LOTTO_VIA[0])
+    filtra(b, LOTTO_VIA[1])
+    b.clic("casa-scegli-%s" % LOTTO_VIA[1])
+    b.clic("casa-scelta-elimina")
+    b.c_e("lotto", *("lt-r-%s" % p for p in LOTTO_VIA), "lt-vai")
+    b.aspetta(lambda: sum(1 for a in b.arturo("progetti", "unisci") if a[2:4] in ([p, MISC] for p in LOTTO_VIA) and "--prova" in a) >= 2,
+              "le due anteprime di Elimina nel registro di Arturo", 60)
+    time.sleep(1)
+    b.scatto("elimina-anteprima")
+    b.clic("lt-vai")
+    b.aspetta(lambda: all(b.handoff(p) == 0 for p in LOTTO_VIA), "gli handoff dei due progetti fuori dalle loro cartelle", 90)
+    b.c_e(*("lt-fatto-%s" % p for p in LOTTO_VIA), tetto=60)
+    if vere("unisci")[prima_u:] != [["progetti", "unisci", p, MISC, "--json"] for p in LOTTO_VIA]:
+        raise Errore("S8: Elimina in lotto ha mandato ad Arturo %s" % vere("unisci")[prima_u:])
+    b.scatto("eliminati")
+    b.tasto("escape")   # Esc lo prende Herdr e chiude il dialogo senza passare dal mod (src/keys.rs)
+    b.non_c_e("lotto")
+    b.tasto("escape")
+    b.non_c_e("casa-scelta")
+    filtra(b, "corvo")
+    b.non_c_e(*("casa-%s" % p for p in LOTTO_VIA), tetto=45)
+
+    # Rinomina: prima Controlla (l'anteprima), poi Rinomina; la tessera prende il nome nuovo.
+    scegli_col_tasto(b, RINOMINA_DA)
+    b.clic("casa-scelta-rinomina")
+    b.c_e("rinomina-progetto", "rp-vai")
+    time.sleep(0.6)   # il campo prende il fuoco 200 ms dopo l'apertura (init di rinominaui.js)
+    b.tasto("cmd-a")
+    b.scrivi(RINOMINA_TITOLO)
+    b.clic("rp-vai")
+    b.c_e("rp-prova", tetto=60)
+    if len(vere("rinomina")) != prima_r:
+        raise Errore("S8: Controlla ha già rinominato: %s" % vere("rinomina")[prima_r:])
+    b.scatto("rinomina-anteprima")
+    b.clic("rp-vai")
+    b.non_c_e("rinomina-progetto", tetto=60)
+    if vere("rinomina")[prima_r:] != [["progetti", "rinomina", RINOMINA_DA, RINOMINA_A]]:
+        raise Errore("S8: la rinomina mandata ad Arturo è %s" % vere("rinomina")[prima_r:])
+    filtra(b, RINOMINA_DA)
+    b.c_e("casa-%s" % RINOMINA_A, tetto=45)
+    b.non_c_e("casa-%s" % RINOMINA_DA)
+    b.scatto("rinominato")
+    b.clic("casa-scelta-annulla")
+    b.non_c_e("casa-scelta")
+
+    # falco ha la sua cartella nella base: Arturo rifiuta già l'anteprima, e il dialogo mostra le sue parole.
+    scegli_col_tasto(b, NELLA_BASE)
+    b.clic("casa-scelta-rinomina")
+    b.c_e("rinomina-progetto", "rp-vai")
+    time.sleep(0.6)
+    b.tasto("cmd-a")
+    b.scrivi("falco nero")
+    b.clic("rp-vai")
+    b.c_e("rp-rifiuto", tetto=60)
+    if [a for a in vere("rinomina") if a[2:3] == [NELLA_BASE]] or not (Path(b.c["base"]) / NELLA_BASE).is_dir():
+        raise Errore("S8: la rinomina di %s, che ha la cartella nella base, è passata" % NELLA_BASE)
+    b.scatto("rifiuto-base")
+    b.tasto("escape")
+    b.non_c_e("rinomina-progetto")
+    b.c_e("casa-%s" % NELLA_BASE)
+    b.tasto("escape")
+    b.non_c_e("casa-scelta")
+
+
 SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
            ("S4 Unisci dalla riga", "s4", scenario_riga), ("S5 Unisci su un progetto non ancora letto", "s5", scenario_rifiuto),
-           ("S6 Unisci che si ripara", "s6", scenario_ripara), ("S7 il Direttore", "s7", scenario_direttore))
+           ("S6 Unisci che si ripara", "s6", scenario_ripara), ("S7 il Direttore", "s7", scenario_direttore),
+           ("S8 la selezione", "s8", scenario_scelta))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -1263,6 +1414,7 @@ VELENI = (
     ("s7", "sessioni.js", '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [] };',
      '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [{ gesto: NOTE, testo: "Nota", tasto: "N" }] };',
      "ha ancora Nota"),
+    ("s8", "lotto.js", "fatti.includes(p) ? `lt-fatto-${p}`", "false ? `lt-fatto-${p}`", "a schermo: lt-fatto-"),
 )
 
 

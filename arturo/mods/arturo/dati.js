@@ -112,11 +112,12 @@ async function capacitaDi(radice) {
   if (capacitaLetta && capacitaLetta.radice === radice && Date.now() - capacitaLetta.quando < CAPACITA_MS) return capacitaLetta.valore;
   // elimina e nuovo (22/11/2026): l'unione in Miscellanea e la scheda di un progetto nuovo, bin/elimina.py e
   // bin/nuovo_progetto.py. Un Arturo di prima unirebbe in Miscellanea anche la cartella del codice.
-  const [note, unisci, sue, diArturo, elimina, nuovo] = await Promise.all([
+  const [note, unisci, sue, diArturo, elimina, nuovo, rinomina] = await Promise.all([
     esiste(`${radice}/bin/note_finestra.py`), esiste(`${radice}/bin/unisci.py`),
     esiste(`${home()}/.claude/skills/tasks/SKILL.md`), esiste(`${radice}/skills/tasks/SKILL.md`),
-    esiste(`${radice}/bin/elimina.py`), esiste(`${radice}/bin/nuovo_progetto.py`)]);
-  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo };
+    esiste(`${radice}/bin/elimina.py`), esiste(`${radice}/bin/nuovo_progetto.py`), esiste(`${radice}/bin/rinomina.py`)]);
+  // rinomina (#6681): bin/rinomina.py, arturo progetti rinomina VECCHIO NUOVO
+  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina };
   capacitaLetta = { radice, quando: Date.now(), valore };
   return valore;
 }
@@ -1880,6 +1881,62 @@ export function letturaNuovo(r) {
   return { ok: false, testo: prima(r?.stderr) || prima(r?.stdout) || `Arturo si è fermato senza dire perché (uscita ${r?.code}).` };
 }
 
+// Rinomina un progetto (#6681, passo 4): arturo progetti rinomina VECCHIO NUOVO [--prova] (bin/rinomina.py). Con
+// `prova` Arturo dice cosa cambierebbe e non scrive niente. rinomina.py non ha --json: letturaRinomina legge
+// l'uscita. A rinomina fatta, `titolo` (il nome come la persona l'ha scritto) va nella scheda con arturo progetti
+// titolo, così la tessera lo mostra; un titolo non scritto resta un avviso, perché la rinomina è già fatta.
+export const RINOMINA_MS = 60000;
+export async function rinominaProgetto(vecchio, nuovo, prova, titolo = "") {
+  try {
+    const c = await config();
+    const [cmd, ...pre] = c.arturo;
+    const r = letturaRinomina(await exec(cmd, [...pre, "progetti", "rinomina", String(vecchio ?? ""), String(nuovo ?? ""), ...(prova ? ["--prova"] : [])], { cwd: c.base, timeout: RINOMINA_MS }));
+    if (prova || !r.ok || !String(titolo).trim() || !r.scheda) return r;
+    const t = await exec(cmd, [...pre, "progetti", "titolo", slug(nuovo), String(titolo).trim()], { cwd: c.base, timeout: RINOMINA_MS });
+    return t.code === 0 ? r : { ...r, avvisi: [...r.avvisi, `il titolo non è entrato nella scheda: ${prima(t.stderr) || `uscita ${t.code}`}`] };
+  } catch (e) {
+    return { ok: false, testo: String(e?.message ?? e).slice(0, 160) || "Arturo non ha risposto." };
+  }
+}
+// L'uscita di rinomina.py, letta. Uscita 0: { ok: true, righe, avvisi, scheda }, con `righe` le voci di cosa cambia
+// ("todo: 3", "handoff: 2 file…") e `scheda` vero se il progetto ha una scheda. Uscita 2 (non si può) e 3 (uso
+// sbagliato): { ok: false, testo } con le parole di Arturo, senza "Errore: ".
+export function letturaRinomina(r) {
+  const righe = (s) => String(s ?? "").split("\n").map((x) => x.trim()).filter(Boolean);
+  if (r?.code === 0) {
+    const l = righe(r.stdout);
+    const voci = l.filter((x) => /^(todo|riga di stato|handoff|scheda|link nelle altre note):/.test(x));
+    const scheda = voci.find((x) => x.startsWith("scheda:"));
+    return { ok: true, righe: voci, avvisi: l.filter((x) => x.startsWith("AVVISO:")).map((x) => x.slice(7).trim()), scheda: Boolean(scheda) && !/:\s*nessuna$/.test(scheda) };
+  }
+  // "poi rilancia (questo comando)" parla a chi usa il terminale: nel dialogo si riprova da qui
+  const testo = (righe(r?.stderr).find((x) => !x.startsWith("Traceback")) ?? "").replace(/^Errore:\s*/, "").replace(/poi rilancia(?: questo comando)?\.?$/, "poi riprova da qui.");
+  return { ok: false, testo: testo || prima(r?.stdout) || `Arturo si è fermato senza dire perché (uscita ${r?.code}).`, uso: r?.code === 3 };
+}
+// Le righe di letturaRinomina come frasi per il dialogo (rinominaui.js): "todo: 3" diventa "3 todo passano al nome
+// nuovo", e una voce a zero, "no" o "nessuna" non si mostra. Una riga che non conosce resta com'è.
+export function frasiRinomina(righe) {
+  const n = (x, uno, tanti) => (Number(x) === 1 ? uno : tanti);
+  const frasi = (righe ?? []).map((riga) => {
+    const [, chiave, valore = ""] = /^([^:]+):\s*(.*)$/.exec(String(riga)) ?? [null, null, String(riga)];
+    const v = valore.trim();
+    if (chiave === "todo") return v === "0" ? null : `${v} todo ${n(v, "passa", "passano")} al nome nuovo`;
+    if (chiave === "riga di stato") return v === "sì" ? "La riga di stato passa al nome nuovo" : null;
+    if (chiave === "handoff") {
+      const k = /^(\d+)/.exec(v)?.[1] ?? "0";
+      return k === "0" ? null : `${k} handoff ${n(k, "va", "vanno")} nella cartella del nome nuovo`;
+    }
+    if (chiave === "scheda") {
+      if (!v || v === "nessuna") return null;
+      const [da, a] = v.split(/\s*→\s*/);
+      return a ? `La scheda ${da} diventa ${a}` : `La scheda: ${v}`;
+    }
+    if (chiave === "link nelle altre note") return v === "0" ? null : `${v} link nelle altre note ${n(v, "passa", "passano")} al nome nuovo`;
+    return String(riga);
+  }).filter(Boolean);
+  return frasi.length ? frasi : ["Cambia solo il nome."];
+}
+
 // L'unione vera, dalla barra: la manda solo il pulsante Unisci del dialogo (unisci.js), che è il sì della
 // persona. Lo stato sta in shared arturo.unione, che il dialogo mostra: { perdente, vincitore, stato:
 // "corso" | "fatto" | "errore", vista, quando }. Una alla volta. Un'unione che non risponde entro il tetto può
@@ -1903,23 +1960,25 @@ async function finche(pronto, ms, passo = 1000) {
 // Un errore dell'unione vera non resta un vicolo (#6314). Prima di cominciare: un progetto che la barra non ha
 // ancora letto si rilegge (`rileggi`, la lettura della barra), e due nomi dello stesso progetto sono già uniti. Dopo: smistaUnione di sessioni.js dice se era già unito, se riprovare una
 // volta, se far nascere la sessione che ripara, o se resta l'errore con le parole di Arturo.
-export async function unisci(perdente, vincitore, rileggi = null) {
+// `zitto` (il lotto, #6681): niente avvisi della singola unione; quello del lotto, alla fine, dice fatti ed errore.
+export async function unisci(perdente, vincitore, rileggi = null, zitto = false) {
+  const avvisa = zitto ? () => {} : notify;
   let no = percheNonUnire(perdente, vincitore, shared("arturo.progetti"));
   if (no && /^Non conosco il progetto /.test(no) && rileggi) {
     await rileggi();
     no = percheNonUnire(perdente, vincitore, shared("arturo.progetti"));
   }
   if (no && / sono già lo stesso progetto\.$/.test(no)) {
-    notify({ title: "Già uniti", body: no, level: "info" });
+    avvisa({ title: "Già uniti", body: no, level: "info" });
     return rifiutaUnione(perdente, vincitore, no, true);
   }
-  if (no) { notify({ title: eliminazione(vincitore) ? "Non elimino" : "Non unisco", body: no, level: "warning" }); return rifiutaUnione(perdente, vincitore, no); }
+  if (no) { avvisa({ title: eliminazione(vincitore) ? "Non elimino" : "Non unisco", body: no, level: "warning" }); return rifiutaUnione(perdente, vincitore, no); }
   const p = canonico(perdente), v = canonico(vincitore);
   // Un'unione in corso non si aspetta qui: nella riga e nel dialogo gli altri Unisci sono spenti finché gira,
   // e una seconda arriva solo da un'altra finestra. Il rifiuto lo dice, e la riga torna ai pulsanti (#6290).
   const ora = shared("arturo.unione");
   if (ora?.stato === "corso" && Date.now() - ora.quando < UNIONE_MS) {
-    notify({ title: "Un'unione è già in corso", body: `${ora.perdente} entra in ${ora.vincitore}: aspetta che finisca.`, level: "warning" });
+    avvisa({ title: "Un'unione è già in corso", body: `${ora.perdente} entra in ${ora.vincitore}: aspetta che finisca.`, level: "warning" });
     return rifiutaUnione(perdente, vincitore, "Un'unione è già in corso.");
   }
   const scrivi = (stato, vista) => setShared("arturo.unione", { perdente: p, vincitore: v, stato, vista, quando: Date.now() });
@@ -1934,23 +1993,63 @@ export async function unisci(perdente, vincitore, rileggi = null) {
   if (via === "fatto") {
     scrivi("fatto", vista);
     // Elimina progetto (22/11/2026): l'unione in Miscellanea si racconta come eliminazione
-    if (eliminazione(v)) notify({ title: `${nomeProgettoDi(p)} è eliminato`, body: `La sua memoria è in Miscellanea, la cartella del codice resta dov'era. Copia di prima: ${vista.backup}`, level: "info" });
-    else notify({ title: `${nomeProgettoDi(p)} ora è ${nomeProgettoDi(v)}`, body: `Il nome ${p} resta valido. Copia di prima: ${vista.backup}`, level: "info" });
+    if (eliminazione(v)) avvisa({ title: `${nomeProgettoDi(p)} è eliminato`, body: `La sua memoria è in Miscellanea, la cartella del codice resta dov'era. Copia di prima: ${vista.backup}`, level: "info" });
+    else avvisa({ title: `${nomeProgettoDi(p)} ora è ${nomeProgettoDi(v)}`, body: `Il nome ${p} resta valido. Copia di prima: ${vista.backup}`, level: "info" });
   } else if (via === "gia") {
     scrivi("gia", vista);
-    notify({ title: `${nomeProgettoDi(p)} è già in ${nomeProgettoDi(v)}`, body: "Non resta niente da unire.", level: "info" });
+    avvisa({ title: `${nomeProgettoDi(p)} è già in ${nomeProgettoDi(v)}`, body: "Non resta niente da unire.", level: "info" });
   } else if (via === "ripara") {
     const r = await riparaUnione(p, v, vista);
     vista = { ...vista, ripara: r };
     scrivi(r.ok ? "ripara" : "errore", vista);
-    if (r.ok) notify({ title: "L'unione non è riuscita: Arturo la ripara", body: `${vista.testo} Una sessione in background legge l'errore, ripara la causa e rifà l'unione.`, level: "warning" });
-    else notify({ title: "L'unione non è riuscita", body: `${vista.testo} ${r.errore}`, level: "error" });
+    if (r.ok) avvisa({ title: "L'unione non è riuscita: Arturo la ripara", body: `${vista.testo} Una sessione in background legge l'errore, ripara la causa e rifà l'unione.`, level: "warning" });
+    else avvisa({ title: "L'unione non è riuscita", body: `${vista.testo} ${r.errore}`, level: "error" });
   } else {
     scrivi("errore", vista);
-    notify({ title: "L'unione non è riuscita", body: `${vista.testo || "Arturo non ha confermato."}${vista.backup ? ` Copia di prima: ${vista.backup}` : ""}`, level: "error" });
+    avvisa({ title: "L'unione non è riuscita", body: `${vista.testo || "Arturo non ha confermato."}${vista.backup ? ` Copia di prima: ${vista.backup}` : ""}`, level: "error" });
   }
   return vista;
 }
+
+// Unisci ed Elimina su più progetti in lotto (#6681, passo 3): la barra unisce i perdenti uno alla volta con
+// unisci(), nell'ordine, e si ferma al primo che non riesce: quelli dopo restano com'erano, e l'avviso li elenca.
+// Lo manda solo il pulsante del dialogo del lotto (lotto.js), che è il sì della persona. Lo stato sta in shared
+// arturo.lotto, { vincitore, perdenti, fatti, corrente, errore: { perdente, testo } | null, stato: "corso" |
+// "fatto" | "errore", partito, quando }, che il dialogo mostra. Un lotto alla volta.
+export async function unisciLotto(perdenti, vincitore, rileggi = null) {
+  const ora = shared("arturo.lotto");
+  if (ora?.stato === "corso" && Date.now() - ora.quando < 2 * UNIONE_MS) {
+    const testo = `${(ora.perdenti ?? []).length} progetti entrano in ${nomeProgettoDi(ora.vincitore)}: aspetta che finisca.`;
+    notify({ title: "Un lotto è già in corso", body: testo, level: "warning" });
+    // il dialogo che l'ha chiesto smette di aspettare (lotto.js, guarda)
+    setShared("arturo.lotto.rifiuto", { vincitore, perdenti: [...perdenti], testo: `Un lotto è già in corso: ${testo}`, quando: Date.now() });
+    return { ...ora, rifiutato: true };
+  }
+  const st = { vincitore, perdenti: [...perdenti], fatti: [], corrente: null, errore: null, stato: "corso", partito: Date.now(), quando: Date.now() };
+  const scrivi = () => setShared("arturo.lotto", { ...st, fatti: [...st.fatti], quando: Date.now() });
+  scrivi();
+  for (const p of perdenti) {
+    st.corrente = p;
+    scrivi();
+    const v = await unisci(p, vincitore, rileggi, true);
+    if (v?.stato === "fatto" || v?.stato === "gia") { st.fatti.push(p); continue; }
+    st.errore = { perdente: p, testo: String(v?.testo || "Arturo non ha confermato.") };
+    break;
+  }
+  st.corrente = null;
+  st.stato = st.errore ? "errore" : "fatto";
+  scrivi();
+  const nomi = (l) => l.map((x) => nomeProgettoDi(x)).join(", ");
+  const via = eliminazione(vincitore);
+  if (!st.errore) notify({ title: via ? `${quantiProgetti(st.fatti.length)} eliminati` : `${quantiProgetti(st.fatti.length)} ora sono ${nomeProgettoDi(vincitore)}`, body: nomi(st.fatti), level: "info" });
+  else {
+    const restano = perdenti.slice(st.fatti.length + 1);
+    notify({ title: `Il lotto si è fermato a ${nomeProgettoDi(st.errore.perdente)}`,
+      body: `${st.errore.testo}${st.fatti.length ? ` Fatti: ${nomi(st.fatti)}.` : ""}${restano.length ? ` Restano com'erano: ${nomi(restano)}.` : ""}`, level: "error" });
+  }
+  return st;
+}
+const quantiProgetti = (n) => (n === 1 ? "1 progetto" : `${n} progetti`);
 
 // Le riparazioni partite, { chiave: quando }, nella cache di Volta: una coppia al massimo una volta ogni RIPARA_MS.
 const fileRiparazioni = () => `${cacheVolta()}/riparazioni-unione.json`;
