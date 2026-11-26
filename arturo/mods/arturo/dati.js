@@ -1909,8 +1909,32 @@ export function letturaRinomina(r) {
     const scheda = voci.find((x) => x.startsWith("scheda:"));
     return { ok: true, righe: voci, avvisi: l.filter((x) => x.startsWith("AVVISO:")).map((x) => x.slice(7).trim()), scheda: Boolean(scheda) && !/:\s*nessuna$/.test(scheda) };
   }
-  const testo = (righe(r?.stderr).find((x) => !x.startsWith("Traceback")) ?? "").replace(/^Errore:\s*/, "");
+  // "poi rilancia (questo comando)" parla a chi usa il terminale: nel dialogo si riprova da qui
+  const testo = (righe(r?.stderr).find((x) => !x.startsWith("Traceback")) ?? "").replace(/^Errore:\s*/, "").replace(/poi rilancia(?: questo comando)?\.?$/, "poi riprova da qui.");
   return { ok: false, testo: testo || prima(r?.stdout) || `Arturo si è fermato senza dire perché (uscita ${r?.code}).`, uso: r?.code === 3 };
+}
+// Le righe di letturaRinomina come frasi per il dialogo (rinominaui.js): "todo: 3" diventa "3 todo passano al nome
+// nuovo", e una voce a zero, "no" o "nessuna" non si mostra. Una riga che non conosce resta com'è.
+export function frasiRinomina(righe) {
+  const n = (x, uno, tanti) => (Number(x) === 1 ? uno : tanti);
+  const frasi = (righe ?? []).map((riga) => {
+    const [, chiave, valore = ""] = /^([^:]+):\s*(.*)$/.exec(String(riga)) ?? [null, null, String(riga)];
+    const v = valore.trim();
+    if (chiave === "todo") return v === "0" ? null : `${v} todo ${n(v, "passa", "passano")} al nome nuovo`;
+    if (chiave === "riga di stato") return v === "sì" ? "La riga di stato passa al nome nuovo" : null;
+    if (chiave === "handoff") {
+      const k = /^(\d+)/.exec(v)?.[1] ?? "0";
+      return k === "0" ? null : `${k} handoff ${n(k, "va", "vanno")} nella cartella del nome nuovo`;
+    }
+    if (chiave === "scheda") {
+      if (!v || v === "nessuna") return null;
+      const [da, a] = v.split(/\s*→\s*/);
+      return a ? `La scheda ${da} diventa ${a}` : `La scheda: ${v}`;
+    }
+    if (chiave === "link nelle altre note") return v === "0" ? null : `${v} link nelle altre note ${n(v, "passa", "passano")} al nome nuovo`;
+    return String(riga);
+  }).filter(Boolean);
+  return frasi.length ? frasi : ["Cambia solo il nome."];
 }
 
 // L'unione vera, dalla barra: la manda solo il pulsante Unisci del dialogo (unisci.js), che è il sì della

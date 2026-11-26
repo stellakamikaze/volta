@@ -251,6 +251,7 @@ export class Lotto {
       return h_flex().gap(SPAZIO.l).items_center()
         .child(bottone("lt-vai", `${via ? "Elimina" : "Unisci"} ${quanti(n)}`, (cx) => this.vai(cx), true, this.pronto(), via))
         .when(!via, (el) => el.child(bottone("lt-indietro", "Scegli un altro progetto", (cx) => this.indietro(cx), false)))
+        .child(bottone("lt-annulla", "Annulla", () => this.chiudi(), false))
         .child(div().flex_1())
         .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Esc chiude"));
     };

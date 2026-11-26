@@ -17877,6 +17877,7 @@ def hz223(repo: Path, casa: Path) -> str | None:
             ("lotto.js", "return (this.nomi[p] ??= nomeProgetto(p));", "a lotto finito le righe prendono il nome del progetto che resta"),
             ("lotto.js", ".child(div().flex_none().w(170).truncate().text_size(TESTO.corpo).text_color(t.foreground).child(this.nome(p)))", "le righe del lotto non tengono il nome di prima"),
             ("lotto.js", "fatti.includes(p) ? `lt-fatto-${p}`", "la riga fatta non ha l'id che la prova dal vero aspetta"),
+            ("lotto.js", ".child(bottone(\"lt-annulla\", \"Annulla\", () => this.chiudi(), false))", "l'anteprima del lotto non ha Annulla"),
             ("lotto.js", "if (r && r.vincitore === this.vincitore && stessi(r.perdenti, this.perdenti) && r.quando >= this.partita) {", "il dialogo non smette di aspettare un lotto rifiutato"),
             ("barra.js", "else if (c === \"lotto-prova\") { const x = leggiLotto(arg); if (x) apriLotto(x.perdenti, x.vincitore); }", "lottoprova non apre il dialogo del lotto"),
             ("main.js", "nuovoprogetto: NuovoProgetto, lotto: Lotto", "main.js non registra la parte del lotto"),
@@ -17911,13 +17912,15 @@ def hz223(repo: Path, casa: Path) -> str | None:
 # HZ224 (#6681, passo 4): Rinomina di un progetto. La chiamata ad Arturo e la lettura dell'uscita con node, il dialogo
 # e i collegamenti nel testo.
 PROVA_RINOMINA_PROGETTO = r"""
-import { rinominaProgetto, letturaRinomina } from "./dati.mjs";
+import { rinominaProgetto, letturaRinomina, frasiRinomina } from "./dati.mjs";
 import * as s from "./sessioni.mjs";
 import { instrada } from "./comandi.mjs";
 import { eseguiti } from "./herdr.mjs";
 const prova = await rinominaProgetto("uno", "fenice", true, "Fenice Blu");
 const vero = await rinominaProgetto("uno", "fenice", false, "Fenice Blu");
-const no = letturaRinomina({ code: 2, stdout: "", stderr: "Errore: uno ha la cartella /x/uno, che dà il nome ai todo nuovi.\n" });
+const no = letturaRinomina({ code: 2, stdout: "", stderr: "Errore: uno ha la cartella /x/uno, che dà il nome ai todo nuovi. Rinomina la cartella in fenice, poi rilancia questo comando.\n" });
+const scheda = letturaRinomina({ code: 2, stdout: "", stderr: "Errore: la scheda progetto-fenice.md esiste già: unisci le due schede a mano, poi rilancia\n" });
+const frasi = [frasiRinomina(prova.righe), frasiRinomina(["todo: 1", "riga di stato: sì", "handoff: 0 file nella cartella nuova", "scheda: nessuna", "link nelle altre note: 1", "altro: x"]), frasiRinomina(["todo: 0"])];
 const uso = letturaRinomina({ code: 3, stdout: "", stderr: "uso: arturo progetti rinomina VECCHIO NUOVO [--prova]\n" });
 const noti = { uno: { titolo: "Uno", alias: ["vecchio-uno"] }, due: { titolo: "Due" }, "vecchio-uno": undefined };
 const da = (v, n) => { const d = s.rinominaDa(v, n, noti); return d.slug ?? ("no:" + (d.errore ?? "")); };
@@ -17925,7 +17928,7 @@ const c = s.comandoRinomina("Uno");
 const voci = [{ verbo: "rinomina" }, { verbo: "contesto" }];
 console.log(JSON.stringify({ prova: [prova.ok, prova.righe, prova.scheda], vero: [vero.ok, vero.avvisi, vero.scheda],
   chiamate: eseguiti.filter((e) => e[2] === "progetti").map((e) => e.slice(3)),
-  no: [no.ok, no.testo, Boolean(no.uso)], uso: [uso.ok, Boolean(uso.uso)],
+  no: [no.ok, no.testo, Boolean(no.uso)], uso: [uso.ok, Boolean(uso.uso)], scheda: scheda.testo, frasi,
   da: [da("uno", "Uno"), da("miscellanea", "Altro"), da("uno", "Due"), da("uno", "Fenice Blu"), da("uno", "")],
   comando: [c, instrada(c.slice("arturo.".length)), instrada("rinomina-").verbo],
   voci: [s.vociCon(voci, { rinomina: false }, "uno").map((v) => v.verbo), s.vociCon(voci, { rinomina: true }, "miscellanea").map((v) => v.verbo), s.vociCon(voci, {}, "uno").map((v) => v.verbo)] }));
@@ -17943,6 +17946,7 @@ def hz224(repo: Path, casa: Path) -> str | None:
             ("rinominaui.js", "provaValida() { const s = this.scelta().slug; return Boolean(s && this.prova?.per === s); }", "l'anteprima resta valida per un nome cambiato"),
             ("rinominaui.js", 'setShared("arturo.rinomina.fatto", { vecchio: this.chiave, nuovo: d.slug, quando: Date.now() });', "a rinomina fatta la selezione non passa al nome nuovo"),
             ("rinominaui.js", "run(COMANDO_RILEGGI_PROGETTI);", "a rinomina fatta la barra non rilegge i progetti"),
+            ("rinominaui.js", ".children(frasiRinomina(this.prova.righe).map(", "l'anteprima della rinomina mostra le righe grezze di Arturo"),
             ("barra.js", 'else if (c === "rinomina-progetto") apriRinomina(arg);', "il comando rinomina-<slug> non apre il dialogo"),
             ("main.js", "rinominaprogetto: RinominaProgetto }", "main.js non registra il dialogo Rinomina"),
             ("casa.js", "rinomina: uno ? () => run(comandoRinomina(uno)) : null,", "Rinomina nella barra della selezione non apre il dialogo"),
@@ -17978,8 +17982,15 @@ def hz224(repo: Path, casa: Path) -> str | None:
     attese = [["rinomina", "uno", "fenice", "--prova"], ["rinomina", "uno", "fenice"], ["titolo", "fenice", "Fenice Blu"]]
     if d["chiamate"] != attese:
         return f"rinominaProgetto non chiama Arturo come atteso (anteprima, rinomina, titolo): {d['chiamate']}"
-    if d["no"] != [False, "uno ha la cartella /x/uno, che dà il nome ai todo nuovi.", False] or d["uso"] != [False, True]:
-        return f"letturaRinomina non legge il rifiuto (2) o l'uso sbagliato (3): {d['no']} {d['uso']}"
+    if d["no"] != [False, "uno ha la cartella /x/uno, che dà il nome ai todo nuovi. Rinomina la cartella in fenice, poi riprova da qui.", False] or d["uso"] != [False, True]:
+        return f"letturaRinomina non legge il rifiuto (2) o l'uso sbagliato (3), o non traduce \"poi rilancia questo comando\": {d['no']} {d['uso']}"
+    if d["scheda"] != "la scheda progetto-fenice.md esiste già: unisci le due schede a mano, poi riprova da qui.":
+        return f"letturaRinomina non traduce \"poi rilancia\": {d['scheda']}"
+    attese_f = [["3 todo passano al nome nuovo", "2 handoff vanno nella cartella del nome nuovo", "La scheda progetto-uno.md diventa progetto-fenice.md"],
+                ["1 todo passa al nome nuovo", "La riga di stato passa al nome nuovo", "1 link nelle altre note passa al nome nuovo", "altro: x"],
+                ["Cambia solo il nome."]]
+    if d["frasi"] != attese_f:
+        return f"frasiRinomina non rende leggibili le righe di Arturo o non toglie quelle a zero: {d['frasi']}"
     da = d["da"]
     if not (da[0].startswith("no:") and "già il suo nome" in da[0] and da[1].startswith("no:Miscellanea") and da[2].startswith("no:")
             and da[3] == "fenice-blu" and da[4].startswith("no:")):
@@ -18040,6 +18051,11 @@ VELENI = [
     ('HZ223', 'shared/volta/mods/arturo/lotto.js', 'return (this.nomi[p] ??= nomeProgetto(p));', 'return nomeProgetto(p);'),
     ('HZ224', 'shared/volta/mods/arturo/dati.js', 'String(nuovo ?? ""), ...(prova ? ["--prova"] : [])]', 'String(nuovo ?? "")]'),
     ('HZ224', 'shared/volta/mods/arturo/dati.js', '.replace(/^Errore:\\s*/, "")', ''),
+    ('HZ224', 'shared/volta/mods/arturo/dati.js', '.replace(/poi rilancia(?: questo comando)?\\.?$/, "poi riprova da qui.")', ''),
+    ('HZ224', 'shared/volta/mods/arturo/dati.js', 'return v === "0" ? null : `${v} todo', 'return `${v} todo'),
+    ('HZ224', 'shared/volta/mods/arturo/dati.js', 'return a ? `La scheda ${da} diventa ${a}` : `La scheda: ${v}`;', 'return `scheda: ${v}`;'),
+    ('HZ224', 'shared/volta/mods/arturo/rinominaui.js', '.children(frasiRinomina(this.prova.righe).map(', '.children(this.prova.righe.map('),
+    ('HZ223', 'shared/volta/mods/arturo/lotto.js', '        .child(bottone("lt-annulla", "Annulla", () => this.chiudi(), false))\n', ''),
     ('HZ224', 'shared/volta/mods/arturo/dati.js', 'if (prova || !r.ok || !String(titolo).trim() || !r.scheda) return r;', 'return r;'),
     ('HZ224', 'shared/volta/mods/arturo/sessioni.js', '  if (s && s === v) return', '  if (false) return'),
     ('HZ224', 'shared/volta/mods/arturo/sessioni.js', '\n  && (v?.verbo !== "rinomina" || sa(capacita, "rinomina")));', ');'),

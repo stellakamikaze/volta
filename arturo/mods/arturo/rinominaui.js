@@ -9,7 +9,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared, setShared, notify } from "herdr";
-import { rinominaProgetto } from "./dati.js";
+import { rinominaProgetto, frasiRinomina } from "./dati.js";
 import { ICONA } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { rinominaDa, nomeProgetto, slug, COMANDO_RILEGGI_PROGETTI } from "./sessioni.js";
@@ -94,7 +94,7 @@ export class RinominaProgetto {
     const anteprima = !valida ? null : this.prova.ok
       ? v_flex().id("rp-prova").gap(SPAZIO.xs).p(SPAZIO.l).rounded(RAGGIO.riga).bg(t.raised)
         .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(`${this.chiave} diventa ${this.prova.per}. Cosa cambia:`))
-        .children(this.prova.righe.map((r) => div().text_size(TESTO.corpo).text_color(t.foreground).child(r)))
+        .children(frasiRinomina(this.prova.righe).map((r) => div().text_size(TESTO.corpo).text_color(t.foreground).child(r)))
       : div().id("rp-rifiuto").whitespace_normal().text_size(TESTO.corpo).text_color(t.blocked).child(this.prova.testo);
     const avviso = this.errore || d.errore || "";
     return v_flex().id("rinomina-progetto").track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.xl).bg(t.popover)
