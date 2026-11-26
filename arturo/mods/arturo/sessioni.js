@@ -1176,6 +1176,18 @@ export function gruppi(dati, modo = "macchina", ora = Date.now()) {
   return out.concat([...per.values()].filter((g) => g.sessioni.length)).sort((a, b) => recente(b) - recente(a));
 }
 
+// Le sessioni da agganciare come schede al clic sul gruppo di un progetto (#6686, 26/11/2026, richiesta:
+// "al clic sullo spazio del progetto voglio vedere tutte le sue sessioni"). Dal gruppo di gruppi(dati,
+// "progetto") tiene quelle vive: lavorano o ti aspettano, oppure hanno un annullo in corso, come le righe
+// sempre in vista del gruppo. Restano fuori quelle in attesa di un comando, quelle in errore (riaprirle costa
+// un claude respawn ciascuna) e l'ultima lettura di una macchina che non risponde. `haScheda(s)`: true se la
+// sessione ha già una scheda, qui o nel core della sua macchina: quella si apre col suo clic e non si
+// raddoppia. Prima le sessioni di questa macchina, poi le altre, al massimo `tetto`.
+export function daAgganciare(g, haScheda = () => false, tetto = 12) {
+  const vive = (g?.sessioni ?? []).filter((s) => (s.annullo || ["attiva", "stasi"].includes(fase(s))) && !s.vecchia && !haScheda(s));
+  return vive.filter((s) => s.questa).concat(vive.filter((s) => !s.questa)).slice(0, Math.max(0, tetto));
+}
+
 // Chiudere una sessione (12/11/2026, decisione): ⌘W, la X della scheda o Chiudi del menu
 // fanno il congedo, cioè /fine e poi claude stop. Una sessione chiusa o in congedo non compare più
 // nell'elenco: si ritrova con Apri un progetto. Chiusa = in background, senza processo e senza status,

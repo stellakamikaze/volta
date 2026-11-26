@@ -25,7 +25,7 @@ import { impostaProgetti, gruppi, mostrate, inAttesa, daCongedare, restanti, reg
 import { entrate, motoRiga, ritardo, fase, ENTRA, ESCE, SCALA_MAX, occupanti } from "./sessioni.js";
 import { ICONA, colore, segno, motoDi, movimento, tasti } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE } from "./misure.js";
-import { config, apri as apriProgetto, slug, apriSessione, mostra, azioneSessione, copiaSessione, chiudiSchede, chiudiAltrui, cambiaSessione, rinominaSchede, portaNome, portaInizio, spostaScheda, nomiProgetti, esito, altrove, stacca, schedeAgganciate, congedaSessione } from "./dati.js";
+import { config, apri as apriProgetto, apriTutte, slug, apriSessione, mostra, azioneSessione, copiaSessione, chiudiSchede, chiudiAltrui, cambiaSessione, rinominaSchede, portaNome, portaInizio, spostaScheda, nomiProgetti, esito, altrove, stacca, schedeAgganciate, congedaSessione } from "./dati.js";
 import { libero, schedeDi, cacheVolta, spostaSessione, tracciaSposta, nomeMacchina, riprendiSposta, spostamentiInVolo, togliVolo, leggiNomiSchede, salvaNomiSchede, registra, svuotaRegistro, staccaAggancio, nuda, ioQui } from "./dati.js";
 import { voloSposta, VOLO_FRESCO_MS, giuDa, dimenticata, testoHandoff, promptRipresa, mute } from "./sessioni.js";
 import { righeOrchestra, siOggi, statoGiudice, giudiceDopo, giudiceDaRimettere, statoMacchine, gestoPermesso, scriviA } from "./sessioni.js";
@@ -1898,7 +1898,8 @@ export class Volta {
       .child(h_flex().id(`vgh-${g.chiave || "senza"}`).mx(MARGINE).px(SPAZIO.m).py(SPAZIO.s + 1).gap(SPAZIO.s + 2).items_center().rounded(RAGGIO.riga)
         .when(attivo, (el) => el.bg(t.selected))
         .when(progetto && !attivo, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)))
-        .when(progetto, (el) => el.on_click(() => apriProgetto(g.chiave))
+        // il clic apre il progetto e aggancia come schede le sue sessioni vive senza scheda (apriTutte, #6686)
+        .when(progetto, (el) => el.on_click(() => apriTutte(g.chiave, g))
           // il tasto destro: il menu del progetto (VOCI_PROGETTO di menusessione.js)
           .on_mouse_down("right", (_e, cx) => { if (apriMenuProgetto(slug(g.chiave), g.titolo)) cx.stop_propagation(); }))
         .child(div().id(`vgt-${g.chiave || "senza"}`).flex_1().truncate().font_family("Arturo Archivo").text_size(TESTO.corpo).text_color(t.foreground).child(g.titolo))
