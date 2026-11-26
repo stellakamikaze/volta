@@ -17712,6 +17712,9 @@ console.log(JSON.stringify({
   azioni: [az([], {}), az(["a"], {}), az(["a", "b"], {}), az(["a", "miscellanea"], {}), az(["a"], { unisci: false }),
     az(["a"], { elimina: false }), az(["a"], { rinomina: false }), az(["miscellanea"], {})],
   perche: tt.azioniScelta(new Set(["a", "miscellanea"]), {}).unisci.perche,
+  tetto: [tt.SCELTA_MAX, az(Array.from({ length: tt.SCELTA_MAX }, (_, i) => "p" + i), {}),
+    az(Array.from({ length: tt.SCELTA_MAX + 1 }, (_, i) => "p" + i), {}),
+    tt.azioniScelta(new Set(Array.from({ length: tt.SCELTA_MAX + 1 }, (_, i) => "p" + i)), {}).elimina.perche],
 }));
 """
 
@@ -17755,6 +17758,11 @@ def hz221(repo: Path, casa: Path) -> str | None:
         return f"azioniScelta non spegne Unisci ed Elimina con Miscellanea o senza capacità, o Rinomina con più progetti: {d['azioni']}"
     if "Miscellanea" not in str(d["perche"]):
         return f"azioniScelta non dice perché Unisci è spenta: {d['perche']}"
+    m = re.search(r"export const LOTTO_MAX = (\d+);", (mod_ / "sessioni.js").read_text(encoding="utf-8"))
+    if not m or d["tetto"][0] != int(m.group(1)):
+        return f"SCELTA_MAX di tessere.js ({d['tetto'][0]}) non è LOTTO_MAX di sessioni.js ({m and m.group(1)})"
+    if d["tetto"][1] != [True, True, False] or d["tetto"][2] != [False, False, False] or str(d["tetto"][0] + 1) not in str(d["tetto"][3]):
+        return f"oltre il tetto del lotto Unisci ed Elimina restano accese, o non dicono quanti ne hai scelti: {d['tetto']}"
     return None
 
 
@@ -18041,6 +18049,8 @@ VELENI = [
     ('HZ221', 'shared/volta/mods/arturo/tessere.js', '  return i <= j ? chiavi.slice(i, j + 1) : chiavi.slice(j, i + 1).reverse();', '  return i <= j ? chiavi.slice(i, j + 1) : chiavi.slice(j, i + 1);'),
     ('HZ221', 'shared/volta/mods/arturo/tessere.js', '  for (const k of intervallo(lista, [...s].pop(), a)) s.add(k);', '  for (const k of intervallo(lista, [...s][0], a)) s.add(k);'),
     ('HZ221', 'shared/volta/mods/arturo/tessere.js', '  const misc = s.includes(MISCELLANEA);', '  const misc = false;'),
+    ('HZ221', 'shared/volta/mods/arturo/tessere.js', '  const troppi = s.length > SCELTA_MAX ?', '  const troppi = false ?'),
+    ('HZ221', 'shared/volta/mods/arturo/tessere.js', 'export const SCELTA_MAX = 30;', 'export const SCELTA_MAX = 40;'),
     ('HZ221', 'shared/volta/mods/arturo/tessere.js', '      : s.length > 1 ? no("Si rinomina un progetto alla volta.") : si),', '      : si),'),
     ('HZ221', 'shared/volta/mods/arturo/casa.js', '    if (!m?.shift && !scegli && !this.scelti.size) return this.vai(tt);', '    if (!m?.shift && !scegli) return this.vai(tt);'),
     ('HZ221', 'shared/volta/mods/arturo/casa.js', '      const acceso = a.ok && Boolean(comandi[verbo]);', '      const acceso = Boolean(comandi[verbo]);'),

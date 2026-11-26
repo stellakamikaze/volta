@@ -115,8 +115,11 @@ export function fino(scelti, lista, a) {
 // Le azioni della barra sulla selezione: { unisci, elimina, rinomina }, ognuna { ok, perche } col motivo quando
 // è spenta. Le regole sono quelle del menu della tessera (vociCon e sa di sessioni.js, qui ricopiate perché
 // tessere.js gira con node senza altri file): una capacità che manca vale sì, Miscellanea non entra in un altro
-// progetto e non si elimina. Rinomina vale per un progetto alla volta.
+// progetto e non si elimina. Rinomina vale per un progetto alla volta. Unisci ed Elimina prendono al più
+// SCELTA_MAX progetti, il tetto del lotto (LOTTO_MAX di sessioni.js): oltre, il lotto ne prenderebbe una parte
+// senza dirlo, e l'azione resta spenta col motivo.
 const MISCELLANEA = "miscellanea";
+export const SCELTA_MAX = 30;
 export function azioniScelta(scelti, capacita) {
   const s = [...(scelti ?? [])];
   const sa = (cosa) => capacita?.[cosa] !== false;
@@ -124,11 +127,12 @@ export function azioniScelta(scelti, capacita) {
   const si = { ok: true, perche: null };
   const nessuno = s.length === 0 ? no("Scegli almeno un progetto.") : null;
   const misc = s.includes(MISCELLANEA);
+  const troppi = s.length > SCELTA_MAX ? no(`Al più ${SCELTA_MAX} progetti alla volta: ne hai scelti ${s.length}.`) : null;
   return {
     unisci: nessuno ?? (!sa("unisci") ? no("L'Arturo installato non sa unire i progetti.")
-      : misc ? no("Miscellanea non entra in un altro progetto: toglila dalla scelta.") : si),
+      : misc ? no("Miscellanea non entra in un altro progetto: toglila dalla scelta.") : troppi ?? si),
     elimina: nessuno ?? (!sa("unisci") || !sa("elimina") ? no("L'Arturo installato non sa eliminare i progetti.")
-      : misc ? no("Miscellanea non si elimina: toglila dalla scelta.") : si),
+      : misc ? no("Miscellanea non si elimina: toglila dalla scelta.") : troppi ?? si),
     rinomina: nessuno ?? (!sa("rinomina") ? no("L'Arturo installato non sa rinominare i progetti.")
       : misc ? no("Miscellanea non si rinomina: raccoglie i progetti eliminati.")
       : s.length > 1 ? no("Si rinomina un progetto alla volta.") : si),

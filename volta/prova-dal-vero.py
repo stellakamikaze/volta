@@ -826,7 +826,7 @@ def senza_finestra() -> dict:
 
 
 # I dialoghi che possono coprire la finestra: la radice di ognuno (l'id del suo `div` più esterno).
-DIALOGHI = ("settimana-elenco", "compito", "doppioni", "unisci", "menu-progetto", "menu-sessione", "azioni", "nuovo")
+DIALOGHI = ("settimana-elenco", "compito", "doppioni", "unisci", "lotto", "nuovo-progetto", "rinomina-progetto", "menu-progetto", "menu-sessione", "azioni", "nuovo")
 ATTESA_PASSO = 20      # secondi perché l'effetto di un gesto si veda
 ATTESA_REGISTRO = 60   # secondi perché la finestra scriva i suoi eventi nel registro
 
