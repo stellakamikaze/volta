@@ -560,8 +560,16 @@ export async function apri(nome, todoScelto) {
 // quelle di un'altra macchina entrano nello spazio di qui, con ssh (aggancia con `qui`): lo spazio di quella
 // macchina resta com'è. Senza spazio qui e con sessioni da agganciare non nasce una sessione nuova da
 // /inizio: la prima scheda apre lo spazio e viene davanti, le altre restano dietro. Gli errori vanno in una
-// notifica sola, col conto. Torna { agganciate, errori }.
+// notifica sola, col conto. Torna { agganciate, errori }. Un secondo clic sullo stesso gruppo mentre il primo
+// aggancia ancora non fa niente: vedrebbe senza scheda le stesse sessioni e le aggancerebbe due volte.
+const tuttiInCorso = new Set();
 export async function apriTutte(nome, g) {
+  const k = canonico(nome);
+  if (tuttiInCorso.has(k)) return { agganciate: 0, errori: 0, gia: true };
+  tuttiInCorso.add(k);
+  try { return await agganciaTutte(nome, g); } finally { tuttiInCorso.delete(k); }
+}
+async function agganciaTutte(nome, g) {
   const lista = daAgganciare(g, (s) => schedeDi(s).length > 0);
   const cera = Boolean(spazio(canonico(nome)));
   if (!lista.length || cera) await apri(nome);

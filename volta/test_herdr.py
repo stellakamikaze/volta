@@ -983,7 +983,8 @@ HZ221 la selezione delle tessere su ⌘T (#6681, 25/11/2026, con node): alterna 
 HZ225 il clic sul gruppo di un progetto (#6686, 26/11/2026, con node): daAgganciare tiene le sessioni vive senza
       scheda (lavorano, ti aspettano o hanno un annullo), lascia fuori quelle in attesa di un comando, in errore,
       l'ultima lettura di una macchina giù e quelle con una scheda; prima questa macchina, poi le altre, al tetto.
-      dati.js: apriTutte aggancia nello spazio di qui (aggancia con qui) e dietro; volta.js: il clic la chiama."""
+      dati.js: apriTutte aggancia nello spazio di qui (aggancia con qui) e dietro, e un secondo clic mentre il primo
+      aggancia non fa niente; volta.js: il clic la chiama."""
 from __future__ import annotations
 
 import argparse
@@ -17781,7 +17782,8 @@ def hz225(repo: Path, casa: Path) -> str | None:
                           ("    aggancia(s, argv, davanti(), Boolean(opz.qui));", "apriSessione non passa qui ad aggancia"),
                           ("  const lista = daAgganciare(g, (s) => schedeDi(s).length > 0);", "apriTutte non salta le sessioni che hanno una scheda"),
                           ("{ qui: true, dietro: !davanti }", "apriTutte non aggancia nello spazio di qui, o porta davanti"),
-                          ("  if (!lista.length || cera) await apri(nome);", "apriTutte fa nascere una sessione nuova anche con sessioni da agganciare")):
+                          ("  if (!lista.length || cera) await apri(nome);", "apriTutte fa nascere una sessione nuova anche con sessioni da agganciare"),
+                          ("  if (tuttiInCorso.has(k)) return { agganciate: 0, errori: 0, gia: true };", "un secondo clic sul gruppo mentre il primo aggancia raddoppia le schede")):
         if pezzo not in dati:
             return f"dati.js: {perche}"
     if ".on_click(() => apriTutte(g.chiave, g))" not in volta:
@@ -17858,6 +17860,7 @@ VELENI = [
     ('HZ225', 'shared/volta/mods/arturo/dati.js', '  const remoto = !qui && !s.questa && altreMacchine()', '  const remoto = !s.questa && altreMacchine()'),
     ('HZ225', 'shared/volta/mods/arturo/dati.js', '{ qui: true, dietro: !davanti }', '{ dietro: !davanti }'),
     ('HZ225', 'shared/volta/mods/arturo/dati.js', '  if (!lista.length || cera) await apri(nome);', '  await apri(nome);'),
+    ('HZ225', 'shared/volta/mods/arturo/dati.js', '  if (tuttiInCorso.has(k)) return { agganciate: 0, errori: 0, gia: true };', ''),
     ('HZ220', 'shared/volta/mods/arturo/volta_sonda.py', '            if parziale and 0 in pronte and len(pronte) < len(voci):', '            if False:'),
     ('HZ220', 'shared/volta/mods/arturo/volta_sonda.py', '        if "irraggiungibile" in v or v.get("in_lettura"):', '        if "irraggiungibile" in v:'),
     ('HZ220', 'shared/volta/mods/arturo/volta_sonda.py', '        if cambia_per(d, scritto["doc"], {v["host"] for v in voci if not v.get("in_lettura")}):', '        if True:'),
