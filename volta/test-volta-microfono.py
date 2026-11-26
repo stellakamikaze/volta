@@ -148,5 +148,60 @@ with tempfile.TemporaryDirectory() as d:
         rossi += 1
         print("ROSSO ricevi su flusso sfasato: rc %d, livello coda %.1f dB, log %s, ingresso tornato %r, stderr %r" % (
             r.returncode, coda(scritto), registro.exists(), tornato, r.stderr[-200:]))
-print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA) + 1, rossi))
+# #5335: un registro del ponte oltre REGISTRO_MAX passa a .1 e riparte vuoto; uno piccolo resta
+with tempfile.TemporaryDirectory() as d:
+    grande, piccolo = Path(d) / "microfono.log", Path(d) / "piccolo.log"
+    grande.write_bytes(b"x" * (m.REGISTRO_MAX + 1))
+    piccolo.write_bytes(b"y" * 10)
+    m.ruota(grande)
+    m.ruota(piccolo)
+    m.ruota(Path(d) / "manca.log")
+    if grande.exists() or not Path(str(grande) + ".1").exists() or piccolo.read_bytes() != b"y" * 10:
+        rossi += 1
+        print("ROSSO rotazione dei registri: grande %s, .1 %s, piccolo %r" % (
+            grande.exists(), Path(str(grande) + ".1").exists(), piccolo.read_bytes()[:12]))
+    # accendi apre il registro passando da ruota
+    with open(QUI / "arturo/mods/arturo/volta_microfono.py", encoding="utf-8") as f:
+        sorgente_py = f.read()
+    for registro in ("microfono.log", "microfono-ricevi.log"):
+        if 'ruota(cache() / "%s")' % registro not in sorgente_py:
+            rossi += 1
+            print("ROSSO %s si apre senza ruota()" % registro)
+# #5335: fuori da macOS accendi risponde senza lanciare il ponte, e volta.js non lo chiama
+import contextlib
+import io
+vecchia = m.sys.platform
+with tempfile.TemporaryDirectory() as d:
+    os.environ["VOLTA_CACHE"] = d
+    os.environ.pop("VOLTA_MIC_CATTURA", None)
+    m.sys.platform = "linux"
+    # anche col codice rotto nessun ponte vero parte: Popen finto, che segna e non lancia (il 26/11 un veleno
+    # di questo caso aveva acceso un ponte vero verso amaltea, chiuso da solo perché la cartella era sparita)
+    lanciati = []
+
+    class Finto:
+        pid = 999999
+
+        def __init__(self, argv, **_):
+            lanciati.append(argv)
+    vero_popen = m.subprocess.Popen
+    m.subprocess.Popen = Finto
+    try:
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            m.cmd_accendi(["amaltea"])
+        r = json.loads(out.getvalue().strip().splitlines()[-1])
+    finally:
+        m.subprocess.Popen = vero_popen
+        m.sys.platform = vecchia
+        os.environ.pop("VOLTA_CACHE", None)
+    if r.get("stato") != "errore" or "non c'è ancora" not in (r.get("motivo") or "") or lanciati:
+        rossi += 1
+        print("ROSSO accendi fuori da macOS: %r, lanciati %r" % (r, lanciati))
+vj = (QUI / "arturo/mods/arturo/volta.js").read_text(encoding="utf-8")
+giro = vj[vj.index("async microfono(cx) {"):vj.index("dicoMicrofono(spento, cx) {")]
+if 'if (window()?.platform !== "macos") {' not in giro or giro.index("platform") > giro.index("passo(this.mic"):
+    rossi += 1
+    print("ROSSO volta.js lancia il ponte anche fuori da macOS")
+print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA) + 1 + 4, rossi))
 sys.exit(1 if rossi else 0)

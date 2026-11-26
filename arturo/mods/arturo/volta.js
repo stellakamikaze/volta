@@ -702,6 +702,12 @@ export class Volta {
   // macchina, spento un minuto dopo. Lo stato va in shared arturo.microfono, per la riga dell'elenco.
   async microfono(cx) {
     if (!this.micScript || this.micLavora) return;
+    // Il ponte cattura con avfoundation: su Windows e Linux non parte, e la riga resta vuota invece di
+    // dare un errore rosso a ogni sessione di un'altra macchina (#5335, revisione dell'11/11/2026).
+    if (window()?.platform !== "macos") {
+      if (shared("arturo.microfono") != null) { setShared("arturo.microfono", null); cx.notify(); }
+      return;
+    }
     const spento = shared("arturo.microfono.spento") === true;
     const f = focused();
     const t = f?.terminal ? terminals().find((x) => x.address === f.terminal) : null;
