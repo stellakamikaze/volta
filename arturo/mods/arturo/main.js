@@ -14,7 +14,9 @@
 // "Unisci a…" (unisci, #6187) è un dialogo: sceglie il progetto in cui entra un doppione, mostra l'anteprima di Arturo
 // e ha il pulsante Unisci. "Cerca doppioni" (doppioni, #6188) è un dialogo: le coppie di progetti che sembrano lo
 // stesso, col motivo e col progetto che resta; da lì si apre l'anteprima di "Unisci a…". "Nuovo progetto"
-// (nuovoprogetto, 22/11/2026) è un dialogo: nome e una riga, e Arturo crea la scheda.
+// (nuovoprogetto, 22/11/2026) è un dialogo: nome e una riga, e Arturo crea la scheda. Il lotto (lotto, #6681)
+// è un dialogo: Unisci ed Elimina su più progetti scelti in ⌘T, con un'anteprima per progetto e un solo sì.
+// "Rinomina progetto" (rinominaprogetto, #6681) è un dialogo: il nome nuovo, l'anteprima di Arturo e il sì.
 
 import { View } from "gpui-kit";
 import { props, shared, setShared } from "herdr";
@@ -38,8 +40,10 @@ import { SceltaSposta, SceltaSpostaTutto } from "./sposta.js";
 import { Contesto } from "./contestoui.js";
 import { Compito } from "./compito.js";
 import { Unisci } from "./unisci.js";
+import { Lotto } from "./lotto.js";
 import { Doppioni } from "./doppioniui.js";
 import { NuovoProgetto } from "./nuovoui.js";
+import { RinominaProgetto } from "./rinominaui.js";
 import { impostaDormi, config } from "./dati.js";
 import { impostaChi } from "./sessioni.js";
 
@@ -47,7 +51,7 @@ import { impostaChi } from "./sessioni.js";
 // una nota, nota.js ne ricava su quale parte della finestra cade il punto.
 const MISURATE = new Set(["marchio", "barra", "piede", "testata", "schede", "todo", "stato", "benvenuto", "casa"]);
 
-const PARTI = { impostazioni: Impostazioni, marchio: Marchio, barra: Barra, piede: Piede, testata: Testata, stato: Stato, benvenuto: Benvenuto, todo: Todo, apri: Apri, guida: Guida, chiedi: Chiedi, settimana: Settimana, azioni: Azioni, sessione: MenuSessione, macchina: SceltaMacchina, cambio: Cambio, nuovo: Nuovo, nota: Nota, note: Note, casa: Casa, coda: Coda, checklist: Checklist, ripartenza: Checklist, sposta: SceltaSposta, spostatutto: SceltaSpostaTutto, contesto: Contesto, menuprogetto: MenuProgetto, schede: Schede, compito: Compito, doppioni: Doppioni, unisci: Unisci, nuovoprogetto: NuovoProgetto };
+const PARTI = { impostazioni: Impostazioni, marchio: Marchio, barra: Barra, piede: Piede, testata: Testata, stato: Stato, benvenuto: Benvenuto, todo: Todo, apri: Apri, guida: Guida, chiedi: Chiedi, settimana: Settimana, azioni: Azioni, sessione: MenuSessione, macchina: SceltaMacchina, cambio: Cambio, nuovo: Nuovo, nota: Nota, note: Note, casa: Casa, coda: Coda, checklist: Checklist, ripartenza: Checklist, sposta: SceltaSposta, spostatutto: SceltaSpostaTutto, contesto: Contesto, menuprogetto: MenuProgetto, schede: Schede, compito: Compito, doppioni: Doppioni, unisci: Unisci, nuovoprogetto: NuovoProgetto, lotto: Lotto, rinominaprogetto: RinominaProgetto };
 
 export default class Arturo extends View {
   init(p, cx) {

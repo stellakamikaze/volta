@@ -157,8 +157,9 @@ export const sa = (capacita, cosa) => capacita?.[cosa] !== false;
 // rifiuta tutte e due le cose (`chiave`, lo slug del progetto).
 export const vociCon = (voci, capacita, chiave = "") => (voci ?? []).filter((v) =>
   (v?.verbo !== "unisci" || sa(capacita, "unisci"))
-  && !(slug(chiave) === MISCELLANEA && (v?.verbo === "unisci" || v?.verbo === "elimina"))
-  && (v?.verbo !== "elimina" || sa(capacita, "elimina")));
+  && !(slug(chiave) === MISCELLANEA && (v?.verbo === "unisci" || v?.verbo === "elimina" || v?.verbo === "rinomina"))
+  && (v?.verbo !== "elimina" || sa(capacita, "elimina"))
+  && (v?.verbo !== "rinomina" || sa(capacita, "rinomina")));
 
 // Un lavoro lasciato in corso: Claude aspetta l'esito di qualcosa che gira da solo (un comando in
 // background, un altro agente) e riprenderà da sé. Una sessione così non va chiusa, anche se tace.
@@ -2847,11 +2848,53 @@ export function nuovoDa(nome, noti = NOTI) {
   if (noti?.[s]) return { errore: `${noti[s]?.titolo || nomeProgetto(k)} c'è già.` };
   return { slug: s };
 }
+// Rinomina un progetto (#6681, passo 4): "arturo.rinomina-<slug>" apre il dialogo (rinominaui.js) dal menu della
+// tessera o dalla barra della selezione. Il dialogo chiama Arturo da sé, come Nuovo progetto. Miscellanea non si
+// rinomina: Elimina la cerca con quel nome.
+export const comandoRinomina = (chiave) => `arturo.rinomina-${slug(chiave)}`;
+// Il nome nuovo di `vecchio`, o il motivo per cui no: le regole di nuovoDa, più lo stesso nome e Miscellanea. Un
+// nome alternativo dello stesso progetto va bene: Arturo lo toglie dagli alias. { slug } oppure { errore }.
+export function rinominaDa(vecchio, nome, noti = NOTI) {
+  const v = slug(vecchio);
+  if (v === MISCELLANEA) return { errore: "Miscellanea non si rinomina: raccoglie i progetti eliminati." };
+  const s = progettoNuovo(nome);
+  if (s && s === v) return { errore: `${s} è già il suo nome.` };
+  if (s && progettoDi(s, noti).chiave === v && !noti?.[s]) return { slug: s };
+  return nuovoDa(nome, noti);
+}
 const coppia = (verbo, perdente, vincitore) => `arturo.${verbo}-${codifica(slug(perdente))}-${codifica(slug(vincitore))}`;
 // "unisciprova": il dialogo aperto già sull'anteprima (prove senza tastiera, herdr-app do).
 export const comandoUnisciProva = (perdente, vincitore) => coppia("unisciprova", perdente, vincitore);
 // "uniscivai": l'unione vera. Lo manda solo il pulsante Unisci del dialogo.
 export const comandoUnisciVai = (perdente, vincitore) => coppia("uniscivai", perdente, vincitore);
+
+// Unisci ed Elimina su più progetti in lotto (#6681, passo 3): "arturo.lottoprova-<v>-<p1>-<p2>…" apre il dialogo
+// del lotto sull'anteprima, "arturo.lottovai-…" è il sì della persona e lo manda solo il pulsante del dialogo.
+// Il primo pezzo è il progetto che resta (Miscellanea per Elimina), poi i perdenti nell'ordine in cui la barra li
+// unisce. Ogni slug in esadecimale, come nella coppia. Al più LOTTO_MAX perdenti.
+export const LOTTO_MAX = 30;
+const lotto = (verbo, perdenti, vincitore) => `arturo.${verbo}-${[vincitore, ...(perdenti ?? [])].map((x) => codifica(slug(x))).join("-")}`;
+export const comandoLottoProva = (perdenti, vincitore) => lotto("lottoprova", perdenti, vincitore);
+export const comandoLottoVai = (perdenti, vincitore) => lotto("lottovai", perdenti, vincitore);
+// { vincitore, perdenti } di un comando "lottoprova-…" o "lottovai-…" (senza "arturo."), o null: slug veri, almeno
+// un perdente e al più LOTTO_MAX, niente doppioni, il vincitore fuori dai perdenti.
+export function leggiLotto(c) {
+  const m = /^lotto(?:prova|vai)-((?:[0-9a-f]{4})+(?:-(?:[0-9a-f]{4})+)+)$/.exec(String(c ?? ""));
+  if (!m) return null;
+  const tutti = m[1].split("-").map(decodifica);
+  const [vincitore, ...perdenti] = tutti;
+  if (!perdenti.length || perdenti.length > LOTTO_MAX) return null;
+  if (tutti.some((x) => !x || slug(x) !== x) || new Set(tutti).size !== tutti.length) return null;
+  return { vincitore, perdenti };
+}
+// Le scelte del progetto che resta nel dialogo del lotto (lotto.js): come scelteUnione, con gli scelti in cima
+// e segnati `scelto`. Con un solo progetto scelto quello non resta in sé stesso, e sparisce dalle scelte.
+export function scelteLotto(scelti, progetti, testo, quanti = 8) {
+  const s = (scelti ?? []).map((x) => slug(x));
+  const tutte = scelteUnione(null, progetti, testo, Infinity).filter((x) => s.length > 1 || !s.includes(x.chiave));
+  const dentro = s.map((k) => tutte.find((x) => x.chiave === k)).filter(Boolean).map((x) => ({ ...x, scelto: true }));
+  return [...dentro, ...tutte.filter((x) => !s.includes(x.chiave))].slice(0, quanti);
+}
 
 // Cerca doppioni (#6188): "arturo.doppioni" apre la revisione delle coppie probabili (doppioniui.js), dal pulsante
 // della schermata Progetti. "arturo.doppioniscarta-<esadecimale>-<esadecimale>": quei due progetti non sono

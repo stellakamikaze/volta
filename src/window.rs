@@ -371,7 +371,13 @@ struct Overlay {
     /// The app's own screen (a `frame-` mod: What's new, the welcome): only
     /// its own close ends it, never a layout switch.
     frame: bool,
+    /// A dialog or menu: what had the keyboard when it opened, and where the
+    /// panes stood (`keyboard_place`). The last one to close gives it back.
+    before: Option<(FocusHandle, KeyboardPlace)>,
 }
+
+/// Where the keyboard would go without a dialog: the pane, the model's pane, the shown agent.
+type KeyboardPlace = (Option<String>, Option<String>, Option<String>);
 
 struct Drag {
     container: String,
@@ -1795,6 +1801,10 @@ impl AppWindow {
             None
         };
         dialog.or(shown).unwrap_or_else(|| self.focus.clone()).focus(window, cx);
+    }
+
+    fn keyboard_place(&self) -> KeyboardPlace {
+        (self.focused_pane.clone(), self.model.focused_pane(), self.shown_agent())
     }
 
     /// The terminal view a pane shows: the swapped-in one, else its own.
@@ -4089,6 +4099,16 @@ impl AppWindow {
             _ => 5000.0,
         });
         let slot = format!("overlay:{id}");
+        // What had the keyboard gets it back when the dialog closes, by any way, Esc too (#6681: the
+        // Projects field after the batch dialog). Over another dialog: what that one would give back.
+        let before = if kind.modal_keys() {
+            match self.overlays.iter().rev().find(|o| o.kind.modal_keys()) {
+                Some(o) => o.before.clone(),
+                None => window.focused(cx).map(|h| (h, self.keyboard_place())),
+            }
+        } else {
+            None
+        };
         // The frame takes the keyboard first, so a mod that focuses itself while loading wins.
         let focus = cx.focus_handle();
         if kind.modal_keys() {
@@ -4122,6 +4142,7 @@ impl AppWindow {
             place,
             key: key.clone(),
             frame: spec.get("mod").and_then(Value::as_str).is_some_and(|m| m.starts_with("frame-")),
+            before,
         });
         if let Some(k) = &key {
             if spec.get("keep").and_then(Value::as_bool) == Some(true) {
@@ -4198,8 +4219,14 @@ impl AppWindow {
             // else the pane, else the window (where the app's keys work). A
             // window in the background had none to give back (one that had it:
             // `restore_focus` runs on its own when its focus goes).
+            // What had it before the dialog gets it back if nothing moved under the dialog; off
+            // the screen, it loses it on the next frame and `restore_focus` runs.
             if o.kind.modal_keys() {
-                self.restore_focus(window, cx);
+                let dialog_left = self.overlays.iter().any(|x| x.kind.modal_keys());
+                match o.before.filter(|(_, place)| !dialog_left && *place == self.keyboard_place()) {
+                    Some((h, _)) => h.focus(window, cx),
+                    None => self.restore_focus(window, cx),
+                }
             }
             cx.notify();
         }
@@ -7033,6 +7060,50 @@ mod tests {
                     }
                 }
             }
+        }));
+    }
+
+    #[test]
+    fn a_closed_dialog_gives_the_keyboard_back_to_what_had_it() {
+        in_own_process("dialog_gives_keyboard_back");
+    }
+
+    /// #6681: a dialog opened from a mod's field (the Projects search) gives the keyboard back to
+    /// that field when it closes, by Esc too, also after a second dialog over it. If the pane
+    /// moved under the dialog, the keyboard follows the pane instead.
+    #[gpui::test]
+    fn dialog_gives_keyboard_back(cx: &mut gpui::TestAppContext) {
+        use serde_json::json;
+        if !running_alone("dialog_gives_keyboard_back") {
+            return;
+        }
+        let (view, cx) = open_window(cx, "unused", "", json!({
+            "id": "root", "type": "block", "content": { "tab": "active" }
+        }));
+        cx.update(|window, cx| view.update(cx, |this, cx| {
+            this.model.add_space("sp1", "", "/tmp", crate::model::Tab::new("tb1", "", "p1", "t1"));
+            this.model.add_tab("sp1", crate::model::Tab::new("tb2", "", "p2", "t2"));
+            this.model.select_tab("tb1");
+            this.sync(window, cx);
+            let field = cx.focus_handle();
+            field.focus(window, cx);
+            this.open_overlay("lotto".into(), json!({"kind": "dialog"}), window, cx);
+            assert!(!field.is_focused(window), "the dialog takes the keyboard");
+            this.close_overlay("lotto", window, cx);
+            assert!(field.is_focused(window), "closed, the field has it again");
+
+            this.open_overlay("lotto".into(), json!({"kind": "dialog"}), window, cx);
+            this.open_overlay("preview".into(), json!({"kind": "dialog"}), window, cx);
+            this.close_overlay("lotto", window, cx);
+            assert!(!field.is_focused(window), "a dialog still open keeps it");
+            this.close_overlay("preview", window, cx);
+            assert!(field.is_focused(window), "the last dialog gives back what the first one found");
+
+            this.open_overlay("menu".into(), json!({"kind": "popup"}), window, cx);
+            this.model.select_tab("tb2");
+            this.sync(window, cx);
+            this.close_overlay("menu", window, cx);
+            assert!(!field.is_focused(window), "the pane moved under the menu: the keyboard follows it");
         }));
     }
 
