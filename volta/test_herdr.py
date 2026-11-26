@@ -17736,14 +17736,14 @@ def hz221(repo: Path, casa: Path) -> str | None:
                           ("unisci: uno ? () => run(comandoUnisci(uno)) : () => apriLotto(sc, null),", "con più progetti Unisci non apre il dialogo del lotto"),
                           (".on_click((_e, cx) => { this.scelti = new Set(); cx.notify(); })", "Annulla non svuota la selezione"),
                           (".child(n ? barra : aiuto))", "la barra della selezione non prende il posto della riga d'aiuto"),
-                          ("this.aperta = segno && Date.now() - segno < NATA_DA_CMD_T ? 0 : segno;", "nata dal primo ⌘T, la parte Casa non dà il fuoco al campo"),
-                          (".on_click(() => { this.ridai = true; comandi[verbo](); }))", "la barra della scelta non segna il dialogo aperto da qui"),
-                          ("if (this.ridai) { this.ridai = false; this.input.focus(); cx.notify(); }", "chiuso un dialogo della barra, la tastiera non torna al campo")):
+                          ("this.aperta = segno && Date.now() - segno < NATA_DA_CMD_T ? 0 : segno;", "nata dal primo ⌘T, la parte Casa non dà il fuoco al campo")):
         if pezzo not in c:
             return f"casa.js: {perche}"
-    for f in ("lotto.js", "rinominaui.js"):
-        if 'chiudi() { setShared("arturo.dialogo.chiuso", Date.now()); closeOverlay(props().overlay); }' not in (mod_ / f).read_text(encoding="utf-8"):
-            return f"{f}: chiuso, il dialogo non lo dice alla schermata Progetti"
+    # chiuso un dialogo la tastiera la ridà Herdr (src/window.rs, dialog_gives_keyboard_back): un ritorno del
+    # mod col timer litiga con quello di Herdr (#6681)
+    for f in ("casa.js", "lotto.js", "rinominaui.js"):
+        if "arturo.dialogo.chiuso" in (mod_ / f).read_text(encoding="utf-8"):
+            return f"{f}: il mod ridà da sé la tastiera dopo un dialogo, e litiga con Herdr"
     node = shutil.which("node")
     if not node:
         return None
@@ -18059,8 +18059,7 @@ VELENI = [
     ('HZ221', 'shared/volta/mods/arturo/tessere.js', '  const troppi = s.length > SCELTA_MAX ?', '  const troppi = false ?'),
     ('HZ221', 'shared/volta/mods/arturo/tessere.js', 'export const SCELTA_MAX = 30;', 'export const SCELTA_MAX = 40;'),
     ('HZ221', 'shared/volta/mods/arturo/tessere.js', '      : s.length > 1 ? no("Si rinomina un progetto alla volta.") : si),', '      : si),'),
-    ('HZ221', 'shared/volta/mods/arturo/casa.js', 'if (this.ridai) { this.ridai = false; this.input.focus(); cx.notify(); }', 'if (this.ridai) { this.ridai = false; cx.notify(); }'),
-    ('HZ221', 'shared/volta/mods/arturo/lotto.js', 'chiudi() { setShared("arturo.dialogo.chiuso", Date.now()); closeOverlay', 'chiudi() { closeOverlay'),
+    ('HZ221', 'shared/volta/mods/arturo/lotto.js', 'chiudi() { closeOverlay', 'chiudi() { setShared("arturo.dialogo.chiuso", Date.now()); closeOverlay'),
     ('HZ221', 'shared/volta/mods/arturo/casa.js', 'this.aperta = segno && Date.now() - segno < NATA_DA_CMD_T ? 0 : segno;', 'this.aperta = segno;'),
     ('HZ221', 'shared/volta/mods/arturo/casa.js', '    if (!m?.shift && !scegli && !this.scelti.size) return this.vai(tt);', '    if (!m?.shift && !scegli) return this.vai(tt);'),
     ('HZ221', 'shared/volta/mods/arturo/casa.js', '      const acceso = a.ok && Boolean(comandi[verbo]);', '      const acceso = Boolean(comandi[verbo]);'),

@@ -56,7 +56,7 @@ export class Lotto {
   }
 
   // Il segno della chiusura: la schermata Progetti che ha aperto il dialogo ridà la tastiera al suo campo (casa.js).
-  chiudi() { setShared("arturo.dialogo.chiuso", Date.now()); closeOverlay(props().overlay); }
+  chiudi() { closeOverlay(props().overlay); }
 
   scelte() {
     return scelteLotto(this.scelti, progettiPerCompito(shared("arturo.progetti"), shared("arturo.casa.progetti")), this.input.value());

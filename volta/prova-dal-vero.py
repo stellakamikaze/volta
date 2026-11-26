@@ -1319,7 +1319,7 @@ def scenario_scelta(b: Banco) -> None:
     b.scatto("lotto-unito")
     b.clic("lt-chiudi")
     b.non_c_e("lotto")
-    b.clic("casa-scelta-annulla")   # Esc non svuota ancora la scelta dopo un dialogo; il filtra dopo prova il fuoco tornato al campo
+    b.tasto("escape")   # chiuso il dialogo la tastiera torna al campo (Herdr, #6681): Esc svuota la scelta
     b.non_c_e("casa-scelta")
     filtra(b, LOTTO_VINCE)
     b.non_c_e(*("casa-%s" % p for p in LOTTO_ENTRANO), tetto=45)
@@ -1342,9 +1342,9 @@ def scenario_scelta(b: Banco) -> None:
     if vere("unisci")[prima_u:] != [["progetti", "unisci", p, MISC, "--json"] for p in LOTTO_VIA]:
         raise Errore("S8: Elimina in lotto ha mandato ad Arturo %s" % vere("unisci")[prima_u:])
     b.scatto("eliminati")
-    b.clic("lt-chiudi")
+    b.tasto("escape")   # Esc lo prende Herdr e chiude il dialogo senza passare dal mod (src/keys.rs)
     b.non_c_e("lotto")
-    b.clic("casa-scelta-annulla")   # Esc non svuota ancora la scelta dopo un dialogo; il filtra dopo prova il fuoco tornato al campo
+    b.tasto("escape")
     b.non_c_e("casa-scelta")
     filtra(b, "corvo")
     b.non_c_e(*("casa-%s" % p for p in LOTTO_VIA), tetto=45)
@@ -1369,7 +1369,7 @@ def scenario_scelta(b: Banco) -> None:
     b.c_e("casa-%s" % RINOMINA_A, tetto=45)
     b.non_c_e("casa-%s" % RINOMINA_DA)
     b.scatto("rinominato")
-    b.clic("casa-scelta-annulla")   # Esc non svuota ancora la scelta dopo un dialogo; il filtra dopo prova il fuoco tornato al campo
+    b.clic("casa-scelta-annulla")
     b.non_c_e("casa-scelta")
 
     # falco ha la sua cartella nella base: Arturo rifiuta già l'anteprima, e il dialogo mostra le sue parole.
@@ -1387,6 +1387,8 @@ def scenario_scelta(b: Banco) -> None:
     b.tasto("escape")
     b.non_c_e("rinomina-progetto")
     b.c_e("casa-%s" % NELLA_BASE)
+    b.tasto("escape")
+    b.non_c_e("casa-scelta")
 
 
 SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
