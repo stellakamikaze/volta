@@ -1319,7 +1319,7 @@ def scenario_scelta(b: Banco) -> None:
     b.scatto("lotto-unito")
     b.clic("lt-chiudi")
     b.non_c_e("lotto")
-    b.clic("casa-scelta-annulla")   # Esc qui non arriva: chiuso un dialogo, la tastiera non torna alle tessere
+    b.clic("casa-scelta-annulla")   # Esc non svuota ancora la scelta dopo un dialogo; il filtra dopo prova il fuoco tornato al campo
     b.non_c_e("casa-scelta")
     filtra(b, LOTTO_VINCE)
     b.non_c_e(*("casa-%s" % p for p in LOTTO_ENTRANO), tetto=45)
@@ -1344,7 +1344,7 @@ def scenario_scelta(b: Banco) -> None:
     b.scatto("eliminati")
     b.clic("lt-chiudi")
     b.non_c_e("lotto")
-    b.clic("casa-scelta-annulla")   # Esc qui non arriva: chiuso un dialogo, la tastiera non torna alle tessere
+    b.clic("casa-scelta-annulla")   # Esc non svuota ancora la scelta dopo un dialogo; il filtra dopo prova il fuoco tornato al campo
     b.non_c_e("casa-scelta")
     filtra(b, "corvo")
     b.non_c_e(*("casa-%s" % p for p in LOTTO_VIA), tetto=45)
@@ -1369,7 +1369,7 @@ def scenario_scelta(b: Banco) -> None:
     b.c_e("casa-%s" % RINOMINA_A, tetto=45)
     b.non_c_e("casa-%s" % RINOMINA_DA)
     b.scatto("rinominato")
-    b.clic("casa-scelta-annulla")   # Esc qui non arriva: chiuso un dialogo, la tastiera non torna alle tessere
+    b.clic("casa-scelta-annulla")   # Esc non svuota ancora la scelta dopo un dialogo; il filtra dopo prova il fuoco tornato al campo
     b.non_c_e("casa-scelta")
 
     # falco ha la sua cartella nella base: Arturo rifiuta già l'anteprima, e il dialogo mostra le sue parole.

@@ -30,6 +30,9 @@ export const FIGURA_VUOTO = (t) => `mods/arturo/img/vuoto-${temaChiaro(t) ? "chi
 
 // Torna al terminale: lo stack del layout mostra di nuovo la scheda. Un layout senza tessere non ha lo
 // stack: niente comando, che aprirebbe un avviso d'errore a ogni avvio della barra (#5456).
+// Quanto può essere vecchio il segno di ⌘T quando la parte Casa nasce perché lui l'ha mostrata, in ms.
+export const NATA_DA_CMD_T = 5000;
+
 export const terminale = () => { if (!senzaTessere(layout())) run("layout.select", { stack: STACK, child: TERMINALE }); };
 
 export class Casa {
@@ -41,9 +44,18 @@ export class Casa {
     this.scelti = new Set();
     this.sopra = null;
     this.arrivate = new Set();
-    this.aperta = shared("arturo.casa.apri") ?? 0;
+    // La parte nasce al primo ⌘T, dopo che la barra ha già scritto il segno (barra.js): un segno di pochi
+    // secondi fa vuol dire "nata da ⌘T", e il primo giro del timer dà il fuoco al campo. Un input.focus() qui
+    // non basta: il campo non è ancora disegnato, e la tastiera resta alla finestra (#6681, 26/11/2026).
+    const segno = shared("arturo.casa.apri") ?? 0;
+    this.aperta = segno && Date.now() - segno < NATA_DA_CMD_T ? 0 : segno;
     this.lottoVisto = shared("arturo.lotto")?.quando ?? 0;
     this.rinominaVista = shared("arturo.rinomina.fatto")?.quando ?? 0;
+    // Un dialogo aperto dalla barra della scelta (lotto, Rinomina): chiuso, la tastiera torna al campo. Herdr la
+    // ridà alla finestra, non alla parte (#6681). Solo per i dialoghi aperti da qui: un dialogo aperto sopra il
+    // terminale non deve portargli via la tastiera.
+    this.ridai = false;
+    this.chiusoVisto = shared("arturo.dialogo.chiuso") ?? 0;
     this.input = InputState.new({ placeholder: "Cerca un progetto" });
     this.input.on("change", (_e, cx) => { this.filtro = this.input.value(); this.at = 0; cx.notify(); });
     this.input.on("submit", () => this.vai(this.elenco()[this.at]));
@@ -68,8 +80,14 @@ export class Casa {
         this.rinominaVista = rn.quando;
         if (this.scelti.has(rn.vecchio)) { this.scelti = new Set([...this.scelti].map((k) => (k === rn.vecchio ? rn.nuovo : k))); cx.notify(); }
       }
+      const ch = shared("arturo.dialogo.chiuso") ?? 0;
+      if (ch !== this.chiusoVisto) {
+        this.chiusoVisto = ch;
+        if (this.ridai) { this.ridai = false; this.input.focus(); cx.notify(); }
+      }
       const a = shared("arturo.casa.apri") ?? 0;
       if (a === this.aperta) return;
+      this.ridai = false;
       this.aperta = a;
       this.filtro = "";
       this.at = 0;
@@ -210,7 +228,7 @@ export class Casa {
       return h_flex().id(`casa-scelta-${verbo}`).h(PULSANTE.piccolo).px(SPAZIO.l).items_center().rounded(RAGGIO.controllo)
         .border_1().border_color(acceso && rosso ? t.blocked : t.border)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .when(acceso, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => comandi[verbo]()))
+        .when(acceso, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => { this.ridai = true; comandi[verbo](); }))
         .when(!acceso, (el) => el.opacity(0.5).tooltip(a.perche ?? "Si rinomina un progetto alla volta."))
         .child(div().text_size(TESTO.etichetta).text_color(rosso ? t.blocked : t.foreground).child(testo));
     };

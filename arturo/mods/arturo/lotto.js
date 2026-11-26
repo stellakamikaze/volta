@@ -10,7 +10,7 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { theme, props, closeOverlay, openOverlay, run, shared } from "herdr";
+import { theme, props, closeOverlay, openOverlay, run, shared, setShared } from "herdr";
 import { unione } from "./dati.js";
 import { ICONA } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
@@ -55,7 +55,8 @@ export class Lotto {
     if (p.vincitore) this.prova(p.vincitore, cx);
   }
 
-  chiudi() { closeOverlay(props().overlay); }
+  // Il segno della chiusura: la schermata Progetti che ha aperto il dialogo ridà la tastiera al suo campo (casa.js).
+  chiudi() { setShared("arturo.dialogo.chiuso", Date.now()); closeOverlay(props().overlay); }
 
   scelte() {
     return scelteLotto(this.scelti, progettiPerCompito(shared("arturo.progetti"), shared("arturo.casa.progetti")), this.input.value());

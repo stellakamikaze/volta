@@ -41,7 +41,8 @@ export class RinominaProgetto {
     cx.timer.after(200, () => this.nome.focus());
   }
 
-  chiudi() { closeOverlay(props().overlay); }
+  // Il segno della chiusura: la schermata Progetti che ha aperto il dialogo ridà la tastiera al suo campo (casa.js).
+  chiudi() { setShared("arturo.dialogo.chiuso", Date.now()); closeOverlay(props().overlay); }
 
   // { slug } del nome scritto, oppure { errore }.
   scelta() {
