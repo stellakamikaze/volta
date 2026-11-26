@@ -1312,7 +1312,7 @@ def scenario_scelta(b: Banco) -> None:
     b.clic("lt-vai")
     b.aspetta(lambda: all(b.handoff(p) == 0 for p in LOTTO_ENTRANO) and b.handoff(LOTTO_VINCE) == 3,
               "i tre handoff nella cartella di %s" % LOTTO_VINCE, 90)
-    b.c_e("lt-chiudi", tetto=60)
+    b.c_e(*("lt-fatto-%s" % p for p in LOTTO_ENTRANO), tetto=60)   # l'esito di ogni riga: Chiudi c'è anche in corso
     attese = [["progetti", "unisci", p, LOTTO_VINCE, "--json"] for p in LOTTO_ENTRANO]
     if vere("unisci")[prima_u:] != attese:
         raise Errore("S8: le unioni del lotto sono %s, attese %s" % (vere("unisci")[prima_u:], attese))
@@ -1338,7 +1338,7 @@ def scenario_scelta(b: Banco) -> None:
     b.scatto("elimina-anteprima")
     b.clic("lt-vai")
     b.aspetta(lambda: all(b.handoff(p) == 0 for p in LOTTO_VIA), "gli handoff dei due progetti fuori dalle loro cartelle", 90)
-    b.c_e("lt-chiudi", tetto=60)
+    b.c_e(*("lt-fatto-%s" % p for p in LOTTO_VIA), tetto=60)
     if vere("unisci")[prima_u:] != [["progetti", "unisci", p, MISC, "--json"] for p in LOTTO_VIA]:
         raise Errore("S8: Elimina in lotto ha mandato ad Arturo %s" % vere("unisci")[prima_u:])
     b.scatto("eliminati")
@@ -1414,6 +1414,7 @@ VELENI = (
     ("s7", "sessioni.js", '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [] };',
      '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [{ gesto: NOTE, testo: "Nota", tasto: "N" }] };',
      "ha ancora Nota"),
+    ("s8", "lotto.js", "fatti.includes(p) ? `lt-fatto-${p}`", "false ? `lt-fatto-${p}`", "a schermo: lt-fatto-"),
 )
 
 

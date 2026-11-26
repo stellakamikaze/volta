@@ -117,27 +117,40 @@ export class Lotto {
     cx.notify();
   }
 
-  // Il lotto di questi progetti partito dopo l'apertura del dialogo: in corso, poi l'esito.
-  guarda(cx) {
-    if (this.passo !== "corso") return;
+  // Il lotto di questi progetti partito dopo l'apertura del dialogo: in corso, poi l'esito. Dice se è cambiato.
+  // La chiama anche render: il setShared della barra ridisegna il dialogo, che mostra l'esito nello stesso
+  // disegno dell'avviso, senza aspettare il giro di guarda (26/11: la prova dal vero lo fotografava indietro).
+  leggi() {
+    if (this.passo !== "corso") return false;
     const r = shared("arturo.lotto.rifiuto");
     if (r && r.vincitore === this.vincitore && stessi(r.perdenti, this.perdenti) && r.quando >= this.partita) {
       this.rifiuto = String(r.testo || "La barra ha rifiutato il lotto.");
       this.passo = "esito";
-      cx.notify();
-      return;
+      return true;
     }
     const l = shared("arturo.lotto");
-    if (!l || l.vincitore !== this.vincitore || !stessi(l.perdenti, this.perdenti) || !(l.partito >= this.aperto)) return;
-    if (this.lotto?.quando === l.quando) return;
+    if (!l || l.vincitore !== this.vincitore || !stessi(l.perdenti, this.perdenti) || !(l.partito >= this.aperto)) return false;
+    if (this.lotto?.quando === l.quando) return false;
     this.lotto = l;
     if (l.stato !== "corso") this.passo = "esito";
-    cx.notify();
+    return true;
+  }
+
+  guarda(cx) {
+    if (this.leggi()) cx.notify();
+  }
+
+  // Il nome di un progetto come era prima del lotto: a lotto finito il suo slug è un alias del progetto che resta,
+  // e nomeProgetto darebbe quel nome a tutte le righe. Si fissa al primo disegno, che è sempre prima del sì.
+  nome(p) {
+    this.nomi ??= {};
+    return (this.nomi[p] ??= nomeProgetto(p));
   }
 
   render() {
     const t = theme();
     impostaProgetti(shared("arturo.progetti"));
+    this.leggi();
     const l = this.passo === "scegli" ? this.scelte() : [];
     this.at = Math.max(0, Math.min(this.at, l.length - 1));
     const via = this.passo !== "scegli" && eliminazione(this.vincitore);
@@ -180,10 +193,12 @@ export class Lotto {
       else if (lt?.corrente === p) { stato = "In corso…"; colore = t.foreground; }
       else { stato = this.passo === "esito" ? "Resta com'era" : "In attesa"; colore = t.dim; }
       const togli = this.passo === "anteprima" && vista && !vista.pronta;
+      // L'id dello stato dice alla prova dal vero l'esito di ogni riga: lt-fatto-<p>, lt-errore-<p>, lt-stato-<p>.
+      const sid = this.rifiuto ? `lt-stato-${p}` : fatti.includes(p) ? `lt-fatto-${p}` : lt?.errore?.perdente === p ? `lt-errore-${p}` : `lt-stato-${p}`;
       return v_flex().id(`lt-r-${p}`).gap(SPAZIO.xs)
         .child(h_flex().gap(SPAZIO.l).items_start()
-          .child(div().flex_none().w(170).truncate().text_size(TESTO.corpo).text_color(t.foreground).child(nomeProgetto(p)))
-          .child(div().flex_1().min_w(0).whitespace_normal().text_size(TESTO.corpo).text_color(colore).child(stato))
+          .child(div().flex_none().w(170).truncate().text_size(TESTO.corpo).text_color(t.foreground).child(this.nome(p)))
+          .child(div().id(sid).flex_1().min_w(0).whitespace_normal().text_size(TESTO.corpo).text_color(colore).child(stato))
           .when(togli, (el) => el.child(h_flex().id(`lt-x-${p}`).flex_none().size(PULSANTE.piccolo).items_center().justify_center().rounded(RAGGIO.controllo)
             .cursor_pointer().hover((st) => st.bg(t.hover)).tooltip("Togli dal lotto")
             .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -199,7 +214,7 @@ export class Lotto {
     const ok = finito && !this.rifiuto && lt?.stato === "fatto";
     const titolo = this.passo === "scegli" ? `Unisci ${quanti(this.scelti.length)} a…`
       : ok ? (via ? `${quanti(fatti.length)} eliminati` : `${quanti(fatti.length)} ora sono ${V}`)
-      : finito ? (this.rifiuto ? "Il lotto non è partito" : `Il lotto si è fermato a ${nomeProgetto(lt?.errore?.perdente ?? "")}`)
+      : finito ? (this.rifiuto ? "Il lotto non è partito" : `Il lotto si è fermato a ${this.nome(lt?.errore?.perdente ?? "")}`)
       : via ? `Elimina ${quanti(n)}` : `Unisci ${quanti(n)} a ${V}`;
     const sottotitolo = this.passo === "scegli" ? "Scegli il progetto che resta: gli altri entrano in lui, e i loro nomi restano validi e aprono quel progetto."
       : via ? "La memoria di questi progetti (todo, handoff, scheda) entra in Miscellanea, il progetto che raccoglie quelli eliminati. Le cartelle del codice restano dove sono."

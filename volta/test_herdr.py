@@ -985,7 +985,8 @@ HZ221 la selezione delle tessere su ⌘T (#6681, 25/11/2026, con node): alterna 
 HZ223 il dialogo del lotto (#6681, passo 3b, 26/11/2026, con node): scelteLotto mette gli scelti in cima e segnati,
       e con un solo scelto lo toglie; la barra rifiuta un lotto mentre un altro è in corso e lo scrive in
       arturo.lotto.rifiuto. lotto.js: il pulsante parte solo con tutte le anteprime pronte, la X toglie dal lotto
-      solo un progetto rifiutato, il dialogo legge lo stato del suo lotto. barra.js apre il dialogo da lottoprova,
+      solo un progetto rifiutato, il dialogo legge lo stato del suo lotto anche a ogni disegno, le righe tengono il
+      nome di prima del lotto e la riga fatta ha l'id lt-fatto-<p>. barra.js apre il dialogo da lottoprova,
       main.js registra la parte, casa.js apre il lotto con più scelti e toglie dalla selezione i progetti passati.
 HZ224 Rinomina di un progetto (#6681, passo 4, 26/11/2026, con node): rinominaProgetto chiama arturo progetti rinomina
       con --prova solo per l'anteprima, poi scrive il titolo; letturaRinomina legge le uscite 0, 2 e 3; rinominaDa
@@ -17871,7 +17872,11 @@ def hz223(repo: Path, casa: Path) -> str | None:
             ("lotto.js", "run(comandoLottoVai(this.perdenti, this.vincitore));", "il pulsante non manda il lotto alla barra"),
             ("lotto.js", "const togli = this.passo === \"anteprima\" && vista && !vista.pronta;", "la X compare anche su un progetto pronto"),
             ("lotto.js", "this.perdenti = this.scelti.filter((x) => x !== vincitore).slice(0, LOTTO_MAX);", "il progetto che resta rimane fra quelli che entrano"),
-            ("lotto.js", "if (!l || l.vincitore !== this.vincitore || !stessi(l.perdenti, this.perdenti) || !(l.partito >= this.aperto)) return;", "il dialogo mostra lo stato di un altro lotto"),
+            ("lotto.js", "if (!l || l.vincitore !== this.vincitore || !stessi(l.perdenti, this.perdenti) || !(l.partito >= this.aperto)) return false;", "il dialogo mostra lo stato di un altro lotto"),
+            ("lotto.js", "    impostaProgetti(shared(\"arturo.progetti\"));\n    this.leggi();", "il dialogo non legge lo stato del lotto quando la barra lo ridisegna: resta un giro indietro"),
+            ("lotto.js", "return (this.nomi[p] ??= nomeProgetto(p));", "a lotto finito le righe prendono il nome del progetto che resta"),
+            ("lotto.js", ".child(div().flex_none().w(170).truncate().text_size(TESTO.corpo).text_color(t.foreground).child(this.nome(p)))", "le righe del lotto non tengono il nome di prima"),
+            ("lotto.js", "fatti.includes(p) ? `lt-fatto-${p}`", "la riga fatta non ha l'id che la prova dal vero aspetta"),
             ("lotto.js", "if (r && r.vincitore === this.vincitore && stessi(r.perdenti, this.perdenti) && r.quando >= this.partita) {", "il dialogo non smette di aspettare un lotto rifiutato"),
             ("barra.js", "else if (c === \"lotto-prova\") { const x = leggiLotto(arg); if (x) apriLotto(x.perdenti, x.vincitore); }", "lottoprova non apre il dialogo del lotto"),
             ("main.js", "nuovoprogetto: NuovoProgetto, lotto: Lotto", "main.js non registra la parte del lotto"),
@@ -18031,6 +18036,8 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ('HZ223', 'shared/volta/mods/arturo/lotto.js', '    impostaProgetti(shared("arturo.progetti"));\n    this.leggi();', '    impostaProgetti(shared("arturo.progetti"));'),
+    ('HZ223', 'shared/volta/mods/arturo/lotto.js', 'return (this.nomi[p] ??= nomeProgetto(p));', 'return nomeProgetto(p);'),
     ('HZ224', 'shared/volta/mods/arturo/dati.js', 'String(nuovo ?? ""), ...(prova ? ["--prova"] : [])]', 'String(nuovo ?? "")]'),
     ('HZ224', 'shared/volta/mods/arturo/dati.js', '.replace(/^Errore:\\s*/, "")', ''),
     ('HZ224', 'shared/volta/mods/arturo/dati.js', 'if (prova || !r.ok || !String(titolo).trim() || !r.scheda) return r;', 'return r;'),
