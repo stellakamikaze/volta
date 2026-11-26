@@ -990,7 +990,11 @@ HZ223 il dialogo del lotto (#6681, passo 3b, 26/11/2026, con node): scelteLotto 
       main.js registra la parte, casa.js apre il lotto con più scelti e toglie dalla selezione i progetti passati.
 HZ224 Rinomina di un progetto (#6681, passo 4, 26/11/2026, con node): rinominaProgetto chiama arturo progetti rinomina
       con --prova solo per l'anteprima, poi scrive il titolo; letturaRinomina legge le uscite 0, 2 e 3; rinominaDa
-      rifiuta lo stesso nome, Miscellanea e un nome preso; la voce e il comando "rinomina-<slug>" con la capacità."""
+      rifiuta lo stesso nome, Miscellanea e un nome preso; la voce e il comando "rinomina-<slug>" con la capacità.
+HZ225 un lead non nasce su un task che una sessione viva tiene già (#6400, 26/11/2026): la sonda dà in primo il
+      primo messaggio della persona (non /clear, non i meta, non gli esiti dei comandi, uguale al secondo giro); il capo salta
+      il task il cui #id sta nel nome, nel titolo o in primo, anche da un altro progetto; una sessione chiusa non
+      tiene niente, e #70 non tiene il #7."""
 from __future__ import annotations
 
 import argparse
@@ -1005,7 +1009,7 @@ import tempfile
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ201", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211", "HZ212", "HZ213", "HZ214", "HZ215", "HZ216", "HZ217", "HZ218", "HZ219", "HZ220", "HZ221", "HZ222", "HZ223", "HZ224")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ201", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211", "HZ212", "HZ213", "HZ214", "HZ215", "HZ216", "HZ217", "HZ218", "HZ219", "HZ220", "HZ221", "HZ222", "HZ223", "HZ224", "HZ225")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -18002,7 +18006,87 @@ def hz224(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ201": hz201, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207, "HZ208": hz208, "HZ209": hz209, "HZ210": hz210, "HZ211": hz211, "HZ212": hz212, "HZ213": hz213, "HZ214": hz214, "HZ215": hz215, "HZ216": hz216, "HZ217": hz217, "HZ218": hz218, "HZ219": hz219, "HZ220": hz220, "HZ221": hz221, "HZ222": hz222, "HZ223": hz223, "HZ224": hz224}
+def hz225(repo: Path, casa: Path) -> str | None:
+    """Un lead non nasce su un task il cui #id sta nel nome, nel titolo o nel primo messaggio di una sessione viva (#6400)."""
+    if os.name == "nt":
+        return None  # il lucchetto del capo è fcntl, e il claude finto della sonda è uno script sh
+    from datetime import datetime as _dt  # noqa: PLC0415
+    # 1. la sonda dà in "primo" il primo messaggio della persona, non i meta, non gli esiti dei comandi
+    sonda = repo / "shared/volta/mods/arturo/volta_sonda.py"
+    radice = casa / ".claude"
+    (radice / "projects" / "p").mkdir(parents=True)
+    trascr = radice / "projects" / "p" / "sid-pr.jsonl"
+    finto = casa / "claude"
+    finto.write_text("#!/bin/sh\necho '[{\"id\":\"lav7\",\"sessionId\":\"sid-pr\",\"kind\":\"background\",\"state\":\"done\",\"status\":\"idle\",\"pid\":5,\"startedAt\":9999999999999,\"cwd\":\"/tmp\"}]'\n", encoding="utf-8")
+    finto.chmod(0o755)
+    codice = ("import importlib.util, json, sys\n"
+              "spec = importlib.util.spec_from_file_location('vs', sys.argv[1]); vs = importlib.util.module_from_spec(spec); spec.loader.exec_module(vs)\n"
+              "g = {'T': 20, '__name__': 'sonda'}\n"
+              "src = vs.SONDA.replace('cl = trova_claude()', 'cl = sys.argv[1] or trova_claude()')\n"
+              "sys.argv = [sys.argv[0], sys.argv[2]]\n"
+              "exec(compile(src, 'sonda', 'exec'), g)\n")
+
+    def giro_sonda():
+        r = subprocess.run([sys.executable, "-c", codice, str(sonda), str(finto)], capture_output=True, text=True, timeout=60,
+                           env={**os.environ, "HOME": str(casa), "USERPROFILE": str(casa), "CLAUDE_CONFIG_DIR": str(radice), "HERDR_APP_HOME": str(casa / "app")})
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1])["sessioni"][0]
+        except (ValueError, IndexError, KeyError):
+            return {"rotto": (r.stderr or r.stdout).strip()[-200:]}
+
+    def riga(**d):
+        return json.dumps(d) + "\n"
+    compito = "<command-name>/inizio</command-name>\n<command-args>altro -- --rotazione pezzo (b) di #4</command-args>"
+    trascr.write_text(riga(type="user", message={"role": "user", "content": "<command-name>/clear</command-name>\n<command-message>clear #9</command-message>"})
+                      + riga(type="user", isMeta=True, message={"role": "user", "content": "meta #9"})
+                      + riga(type="user", message={"role": "user", "content": "<local-command-caveat>#9</local-command-caveat>"})
+                      + riga(type="user", message={"role": "user", "content": [{"type": "tool_result", "content": "#9"}, {"type": "text", "text": "esito #9"}]})
+                      + riga(type="user", timestamp="2026-11-26T07:00:00Z", message={"role": "user", "content": compito})
+                      + riga(type="user", timestamp="2026-11-26T07:05:00Z", message={"role": "user", "content": "poi #9"}), encoding="utf-8")
+    v = giro_sonda()
+    if v.get("primo") != compito:
+        return f"la sonda non dà il primo messaggio della persona: {v.get('primo', v)!r}"
+    # il secondo giro legge dal registro, e un messaggio nuovo non cambia il primo
+    with trascr.open("a", encoding="utf-8") as fh:
+        fh.write(riga(type="assistant", message={"content": [{"type": "text", "text": "Fatto."}]}))
+    v = giro_sonda()
+    if v.get("primo") != compito or v.get("risposta") != "Fatto.":
+        return f"al secondo giro il primo messaggio cambia o la coda non si legge: {v.get('primo')!r}, {v.get('risposta')!r}"
+    # le righe della sonda portano primo a Volta e al capo (come nomeDato in HZ150)
+    if '"primo": s.get("primo")[:400] if isinstance(s.get("primo"), str) else "",' not in sonda.read_text(encoding="utf-8"):
+        return "le righe della sonda non portano a Volta il primo messaggio (primo, #6400)"
+    # 2. il capo salta i task tenuti; una sessione chiusa non tiene niente; #70 non tiene il #7
+    script = repo / "shared/volta/mods/arturo/volta_capo.py"
+
+    def t(i):
+        return {"id": i, "titolo": f"Task {i}", "progetto": "x", "giorni": None, "quando": "settimana", "chi": "io",
+                "gruppo": "io", "priorita": "media", "stato": "da fare", "attende": []}
+    vista = {"gruppi": [{"tipo": "io", "todo": [t(4), t(6), t(7), t(8)]}],
+             "progetti": [{"slug": s, "nome": s, "da_dove": {"id": i}} for s, i in (("s", 4), ("u", 6), ("w", 7), ("z", 8))]}
+    (casa / "todo.json").write_text(json.dumps(vista), encoding="utf-8")
+    (casa / "bozze").mkdir()
+    sess = casa / "sessioni.json"
+    sess.write_text(json.dumps({"macchine": [], "sessioni": [
+        {"id": "a", "sessionId": "sa", "questa": True, "progetto": "altro", "nome": "inizio altro", "titolo": "Lavoro", "primo": v["primo"]},
+        {"id": "b", "sessionId": "sb", "questa": True, "progetto": "altro", "nome": "b", "titolo": "Correzione di #6 e #70"},
+        {"id": "c", "sessionId": "sc", "questa": True, "progetto": "altro", "nome": "lead #7", "titolo": "", "chiusa": True},
+        {"id": "d", "sessionId": "sd", "questa": True, "progetto": "altro", "nome": "#8 tenuto", "titolo": ""}]}), encoding="utf-8")
+    ora = str(int(_dt(2026, 11, 26, 10, 0).timestamp() * 1000))
+    env = {**os.environ, "VOLTA_CACHE": str(casa / "cache"), "VOLTA_CAPO_TODO": str(casa / "todo.json"), "VOLTA_CAPO_BOZZE": str(casa / "bozze"),
+           "VOLTA_CAPO_GMAIL": str(casa / "gmail.json"), "VOLTA_CAPO_SESSIONI": str(sess), "VOLTA_CAPO_MODELLO": "spento",
+           "VOLTA_CARTE_REGISTRO": str(casa / "registro.jsonl"), "VOLTA_CAPO_REPORT": str(casa / "report"),
+           "VOLTA_CAPO_NASCI": str(casa / "nasci.json"), "VOLTA_CAPO_LEAD": "1", "VOLTA_CAPO_ORA": ora}
+    r = subprocess.run([sys.executable, str(script), "giro"], capture_output=True, text=True, encoding="utf-8", timeout=120, env=env)
+    try:
+        g = json.loads(r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return f"il giro del capo si rompe: {(r.stderr or r.stdout)[-300:]}"
+    if g.get("lead") != ["w"]:
+        return f"un lead nasce su un task tenuto da una sessione viva, o non nasce su quello libero: {g.get('lead') or g}"
+    return None
+
+
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ201": hz201, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207, "HZ208": hz208, "HZ209": hz209, "HZ210": hz210, "HZ211": hz211, "HZ212": hz212, "HZ213": hz213, "HZ214": hz214, "HZ215": hz215, "HZ216": hz216, "HZ217": hz217, "HZ218": hz218, "HZ219": hz219, "HZ220": hz220, "HZ221": hz221, "HZ222": hz222, "HZ223": hz223, "HZ224": hz224, "HZ225": hz225}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -18570,6 +18654,15 @@ VELENI = [
     ('HZ152', 'shared/volta/mods/arturo/volta_sonda.py', '            if not st["fineFatta"] and not tx.startswith(("Another Claude session sent a message", "<agent-message")):', '            if not st["fineFatta"]:'),
     ('HZ152', 'shared/volta/mods/arturo/volta_sonda.py', '            if not st["fineFatta"] and not tx.startswith(("Another Claude session sent a message", "<agent-message")):', '            if not tx.startswith(("Another Claude session sent a message", "<agent-message")):'),
     ('HZ152', 'shared/volta/mods/arturo/volta.js', '        this.riapri(s);\n        registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "riaperta" });', '        this.ricorda(c);\n        registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "riaperta" });'),
+    ('HZ225', 'shared/volta/mods/arturo/volta_capo.py', '        if t["id"] in tenuti:  # un', '        if False:  # un'),
+    ('HZ225', 'shared/volta/mods/arturo/volta_capo.py', '        for campo in ("nome", "titolo", "primo"):', '        for campo in ("nome", "titolo"):'),
+    ('HZ225', 'shared/volta/mods/arturo/volta_capo.py', '        if not isinstance(s, dict) or s.get("chiusa"):\n            continue\n        for campo', '        if not isinstance(s, dict):\n            continue\n        for campo'),
+    ('HZ225', 'shared/volta/mods/arturo/volta_capo.py', 'r"(?<![\\w&])#(\\d{1,7})\\b"', 'r"#(\\d)"'),
+    ('HZ225', 'shared/volta/mods/arturo/volta_sonda.py', '                "primo": s.get("primo")[:400] if isinstance(s.get("primo"), str) else "",\n', ''),
+    ('HZ225', 'shared/volta/mods/arturo/volta_sonda.py', '        if isinstance(c, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):\n            continue\n        tx = testo(c or "")', '        tx = testo(c or "")'),
+    ('HZ225', 'shared/volta/mods/arturo/volta_sonda.py', 'd.get("type") != "user" or d.get("isMeta"):', 'd.get("type") != "user":'),
+    ('HZ225', 'shared/volta/mods/arturo/volta_sonda.py', '        if re.search(r"<command-name>/(clear|compact)</command-name>", tx):\n            continue\n', ''),
+    ('HZ225', 'shared/volta/mods/arturo/volta_sonda.py', '        return tx[:400], True\n    return "", info.st_size > PRIMO_MAX', '        primo = tx[:400]\n    return "", info.st_size > PRIMO_MAX'),
     ('HZ151', 'shared/volta/mods/arturo/volta_capo.py', '                if slug in vivi or chiave_lead(t) in storia:', '                if slug in vivi:'),
     ('HZ151', 'shared/volta/mods/arturo/volta_capo.py', '        if p.get("parola") == "fermo":  # progetto in pausa o fermo (#5788): nessun lead', '        if False:'),
     ('HZ151', 'shared/volta/mods/arturo/volta_capo.py', '            and t.get("stato") != "fermo" and not t.get("attende"))', '            and not t.get("attende"))'),

@@ -746,6 +746,22 @@ def gruppi_progetti(memoria):
     return capo
 
 
+def task_tenuti(elenco):
+    """Gli id dei task che una sessione viva tiene già (#6400): il #id nel nome, nel titolo o nel primo messaggio
+    della persona, il compito ("/inizio x -- --rotazione ... #6297"). Il 22/11 un lead è nato su #6297 mentre
+    una rotazione ci lavorava: il progetto della rotazione non era lo slug del task, e il controllo sul
+    progetto la lasciava passare."""
+    tenuti = set()
+    for s in (elenco or {}).get("sessioni") or []:
+        if not isinstance(s, dict) or s.get("chiusa"):
+            continue
+        for campo in ("nome", "titolo", "primo"):
+            v = s.get(campo)
+            if isinstance(v, str):
+                tenuti.update(int(n) for n in re.findall(r"(?<![\w&])#(\d{1,7})\b", v))
+    return tenuti
+
+
 def candidati_lead(vista, elenco, memoria=None):
     """I progetti dove un lead serve, nell'ordine: a rischio prima, poi scadenza più vicina, poi priorità."""
     io = {t["id"]: t for g in (vista or {}).get("gruppi") or [] if isinstance(g, dict) and g.get("tipo") == "io"
@@ -757,6 +773,7 @@ def candidati_lead(vista, elenco, memoria=None):
         return capo.get(k, k)
     accesi = {chiave(s.get("progetto")) for s in (elenco or {}).get("sessioni") or []
               if isinstance(s, dict) and s.get("progetto") and not s.get("chiusa")}
+    tenuti = task_tenuti(elenco)
     fuori = []
     for p in (vista or {}).get("progetti") or []:
         if not isinstance(p, dict):
@@ -765,6 +782,8 @@ def candidati_lead(vista, elenco, memoria=None):
         # solo i progetti con lo slug: un nome con gli spazi ("Gara Fondazione Torino Musei") non è una cartella
         slug = p.get("slug") if isinstance(p.get("slug"), str) and re.fullmatch(r"[0-9a-z][0-9a-z._-]*", p.get("slug") or "") else None
         if not t or not slug or {chiave(slug), chiave(p.get("nome"))} & accesi:
+            continue
+        if t["id"] in tenuti:  # un'altra sessione ci lavora già, anche da un altro progetto (#6400)
             continue
         if p.get("parola") == "fermo":  # progetto in pausa o fermo (#5788): nessun lead
             continue
