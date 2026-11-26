@@ -11,7 +11,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, shared, setShared, run, readTextFile, appHome, layout } from "herdr";
 import { comandoConversazione } from "./comandi.js";
 import { ICONA, punto, colore, tasti } from "./comuni.js";
-import { tessere, passo, colonne, iniziali, tinta, immagine, senzaTessere, STACK, TERMINALE, GAP, MIN_W } from "./tessere.js";
+import { tessere, passo, colonne, iniziali, tinta, immagine, senzaTessere, alterna, fino, STACK, TERMINALE, GAP, MIN_W } from "./tessere.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { apriMenuTessera } from "./menusessione.js";
 import { COMANDO_DOPPIONI, COMANDO_NUOVO_PROGETTO, sa } from "./sessioni.js";
@@ -35,6 +35,10 @@ export class Casa {
   init(_p, cx) {
     this.filtro = "";
     this.at = 0;
+    // La selezione (#6681): le chiavi scelte con ⌘-clic, Maiusc-clic, il cerchio o Maiusc+Spazio, nell'ordine di
+    // scelta. Si svuota a ogni ⌘T. `sopra`: la tessera sotto il puntatore, che mostra il suo cerchio.
+    this.scelti = new Set();
+    this.sopra = null;
     this.arrivate = new Set();
     this.aperta = shared("arturo.casa.apri") ?? 0;
     this.input = InputState.new({ placeholder: "Cerca un progetto" });
@@ -53,6 +57,7 @@ export class Casa {
       this.aperta = a;
       this.filtro = "";
       this.at = 0;
+      this.scelti = new Set();
       this.input.set_value("");
       this.input.focus();
       cx.notify();
@@ -84,6 +89,17 @@ export class Casa {
     run(t.tipo === "nuova" ? "arturo.volta-nuova" : comandoConversazione(t.chiave));
   }
 
+  // Il clic su una tessera. ⌘-clic (Ctrl-clic su Windows) sceglie o toglie, Maiusc-clic sceglie fino a lì
+  // dall'ultima scelta. Con una selezione il clic semplice sceglie o toglie anche lui, così nessun clic apre
+  // per sbaglio una conversazione mentre scegli. "Nuova richiesta" non si sceglie, e con una selezione non apre.
+  clic(tt, m, l, cx) {
+    const scegli = m?.platform || m?.control;
+    if (!m?.shift && !scegli && !this.scelti.size) return this.vai(tt);
+    if (tt.tipo === "nuova") return;
+    this.scelti = m?.shift ? fino(this.scelti, l, tt.chiave) : alterna(this.scelti, tt.chiave);
+    cx.notify();
+  }
+
   render() {
     const t = theme();
     const l = this.elenco();
@@ -106,16 +122,32 @@ export class Casa {
         .child(div().font_family("Arturo Archivo").text_size(30).text_color(t.foreground).opacity(0.85).child(iniziali(tt.titolo)));
     };
 
+    // Il cerchio di spunta nell'angolo della tessera (#6681): si vede sotto il puntatore, e su ogni tessera quando
+    // la selezione non è vuota. Il clic sul cerchio sceglie o toglie senza aprire.
+    const cerchio = (tt, presa) => h_flex().id(`casa-scegli-${tt.chiave}`).absolute().top(SPAZIO.m).right(SPAZIO.m)
+      .size(22).rounded_full().items_center().justify_center().cursor_pointer()
+      .border_1().border_color(presa ? t.accent : t.foreground).bg(presa ? t.accent : t.background).opacity(presa ? 1 : 0.85)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click((_e, cx) => { this.scelti = alterna(this.scelti, tt.chiave); cx.notify(); })
+      .when(presa, (el) => el.child(svg(ICONA("check")).size(ICONA_MISURA.piccola).text_color(t.accent_foreground)));
+
     const tessera = (tt, i) => {
-      const scelta = i === this.at;
+      const sotto = i === this.at;
+      const presa = this.scelti.has(tt.chiave);
       const f = tt.frase ?? null;
+      const bordo = sotto ? t.ring : presa ? t.accent : t.border;
       return v_flex().id(`casa-${tt.chiave || "nuova"}`).w(w).flex_none().rounded(RAGGIO.riquadro).overflow_hidden().cursor_pointer()
-        .bg(t.background).border_1().border_color(scelta ? t.ring : t.border)
-        .hover((st) => st.border_color(scelta ? t.ring : t.muted))
-        .on_click(() => this.vai(tt))
+        .bg(t.background).border_1().border_color(bordo)
+        .hover((st) => st.border_color(sotto ? t.ring : presa ? t.accent : t.muted))
+        .when(tt.tipo !== "nuova", (el) => el.on_hover((h, cx) => {
+          const dopo = h ? tt.chiave : this.sopra === tt.chiave ? null : this.sopra;
+          if (dopo !== this.sopra) { this.sopra = dopo; cx.notify(); }
+        }))
+        .on_click((e, cx) => this.clic(tt, e?.modifiers, l, cx))
         // tasto destro: il contesto del progetto e "Unisci a…" (#6187). "Nuova richiesta" non ha menu.
         .on_mouse_down("right", (_e, cx) => { if (tt.tipo !== "nuova" && apriMenuTessera(tt.chiave, tt.titolo)) cx.stop_propagation(); })
-        .child(figura(tt))
+        .child(div().relative().child(figura(tt))
+          .when(tt.tipo !== "nuova" && (presa || this.scelti.size > 0 || this.sopra === tt.chiave), (el) => el.child(cerchio(tt, presa))))
         .child(v_flex().px(SPAZIO.l).pt(SPAZIO.m).pb(SPAZIO.l).gap(SPAZIO.xs)
           .child(div().truncate().text_size(TESTO.riga).text_color(t.foreground).child(tt.titolo))
           .child(h_flex().gap(SPAZIO.m).items_center()
@@ -146,7 +178,22 @@ export class Casa {
     return v_flex().id("casa").track_focus(this.handle).size_full().bg(t.background).rounded(RAGGIO.riquadro)
       .border_1().border_color(t.border).overflow_hidden()
       .on_key_down((e, cx) => {
-        if (e.key === "escape") { terminale(); cx.stop_propagation(); return; }
+        // Esc con una selezione la svuota; senza, torna al terminale come prima
+        if (e.key === "escape") {
+          if (this.scelti.size) this.scelti = new Set();
+          else terminale();
+          cx.stop_propagation();
+          cx.notify();
+          return;
+        }
+        // Maiusc+Spazio sceglie o toglie la tessera sotto il cursore; Spazio da solo scrive nel campo
+        if (e.key === "space" && e.modifiers?.shift) {
+          const tt = l[this.at];
+          if (tt && tt.tipo !== "nuova") this.scelti = alterna(this.scelti, tt.chiave);
+          cx.stop_propagation();
+          cx.notify();
+          return;
+        }
         const dopo = passo(this.at, e.key, l.length, col);
         if (dopo === this.at && !["left", "right", "up", "down"].includes(e.key)) return;
         // a destra e a sinistra il cursore del campo vince finché c'è testo: le frecce muovono le tessere

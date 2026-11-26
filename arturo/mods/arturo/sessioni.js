@@ -1848,7 +1848,36 @@ export function mia(t, io) {
 export function argvRemoto(argv, io) {
   const loc = attachLocale(argv);
   if (!io || !loc || percorsoWindows(loc[0])) return null;
-  return ["/usr/bin/env", SEGNO_DA + io, ...loc];
+  return ["/usr/bin/env", SEGNO_DA + io, ...argvConStato(loc)];
+}
+
+// Lo stato iniziale della scheda (#5587, 25/11/2026). L'hook herdr-stato di Arturo scrive lo stato di una
+// sessione in background in ~/.cache/herdr-stato/<id> e sul tty dei claude attach, ma solo quando cambia:
+// una scheda aperta adesso resterebbe senza stato fino al cambio dopo. Una shell lancia un processo staccato
+// e poi diventa claude attach (exec, stesso PID). Il processo staccato aspetta ~300 ms, poi che attach sia
+// fermo (tempo CPU invariato per ~200 ms, al massimo ~3 s), rilegge il file e scrive l'OSC 7501 su /dev/tty.
+// Scrive solo se attach è ancora vivo: un aggancio fallito non lascia nella scheda uno stato vecchio, e Claude
+// non risulta davanti prima di esserci. Doppio fork: il processo non resta figlio di attach (niente zombie),
+// e con stdin e stdout su /dev/null non tiene aperto il pty. "attach" e l'id restano parole a sé dell'argv:
+// agganciata, idAggancio, programmaClaude e il microfono riconoscono la scheda come prima. Solo per claude
+// attach <id> in locale: un aggancio via ssh mostra un'altra macchina, dove il file sta di là, e Windows non
+// ha /bin/sh. Senza file, o con un valore strano, non scrive niente. VOLTA_STATO_TTY sposta la scrittura su
+// un file (solo il banco).
+export const SCRIPT_STATO = "p=$$; f=\"$HOME/.cache/herdr-stato/$2\"; " +
+  "( ( sleep 0.3 2>/dev/null || sleep 1; " +
+  "vivo() { kill -0 $p 2>/dev/null; }; cpu() { if [ -r /proc/$p/stat ]; then sed 's/^.*) //' /proc/$p/stat | awk '{ print $12 + $13 }'; else ps -o time= -p $p | tr -d ' '; fi; }; " +
+  "c=; n=0; i=0; " +
+  "while [ $i -lt 30 ]; do vivo || exit 0; d=$(cpu); " +
+  "if [ -n \"$d\" ] && [ \"$d\" = \"$c\" ]; then n=$((n + 1)); [ $n -ge 2 ] && break; else n=0; c=$d; fi; " +
+  "sleep 0.1 2>/dev/null || break; i=$((i + 1)); done; " +
+  "vivo || exit 0; s=$(cat \"$f\" 2>/dev/null); " +
+  "case \"$s\" in idle|working|blocked|done|error) printf '\\033]7501;state=%s:app=claude-code\\033\\\\' \"$s\" >> \"${VOLTA_STATO_TTY:-/dev/tty}\" ;; esac " +
+  ") </dev/null >/dev/null 2>&1 & ); " +
+  "exec \"$0\" \"$@\"";
+export function argvConStato(argv) {
+  const a = Array.isArray(argv) ? argv.map(String) : [];
+  if (a.length !== 3 || a[1] !== "attach" || !/^[\w-]+$/.test(a[2]) || percorsoWindows(a[0]) || /(^|[\\/])ssh(\.exe)?$/i.test(a[0])) return a;
+  return ["/bin/sh", "-c", SCRIPT_STATO, ...a];
 }
 
 // L'etichetta di Herdr sul terminale che aggancia una sessione (hc label): dal 14/11/2026 la chiave

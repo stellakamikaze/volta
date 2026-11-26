@@ -2,7 +2,7 @@
 // Tutte le parti del mod leggono da qui, così dicono le stesse cose con le stesse parole.
 
 import { exec, readTextFile, writeTextFile, appHome, home, hc, spaces, agents, run, notify, shared, setShared, terminals, panes, focused } from "herdr";
-import { TOLTI_MS, macchinaDelProgetto, riparteAlClic, voloArturo, esitoSposta, SPOSTA_OGNI_MS, titolo, chiave as chiaveSessione, etichettaDice, suaScheda, doppio, unaPerConversazione, titoloFork, casellaVuota, percheNonEntra, daPortare, daIniziare, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, argvRemoto, attachLocale, schedaDelProgetto } from "./sessioni.js";
+import { TOLTI_MS, macchinaDelProgetto, riparteAlClic, voloArturo, esitoSposta, SPOSTA_OGNI_MS, titolo, chiave as chiaveSessione, etichettaDice, suaScheda, doppio, unaPerConversazione, titoloFork, casellaVuota, percheNonEntra, daPortare, daIniziare, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, argvRemoto, argvConStato, attachLocale, schedaDelProgetto } from "./sessioni.js";
 import { tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, dialogoPermesso, permessoCombacia } from "./sessioni.js";
 import { promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, nomeChi, sa } from "./sessioni.js";
 import { leggiUnione, vistaUnione, percheNonUnire, eliminazione, UNIONE_PROVA_MS, UNIONE_MS } from "./sessioni.js";
@@ -1062,10 +1062,12 @@ export function aggancia(s, argv, davanti = true) {
   const sp = s.progetto ? spazio(nomeSpazio) : spaces().find((x) => !x.machine && libero(x.name));
   // una cartella che non c'è più (un worktree tolto) non apre la scheda: la sonda dà la più vicina che c'è (#5669)
   const cartella = s.questa && s.cartella ? (s.cartellaViva || s.cartella) : home();
+  // claude attach in locale parte con lo stato già noto (argvConStato, #5587); via ssh resta com'era
+  const lancia = argvConStato(argvScheda(argv));
   if (sp) {
     if (davanti) run("space.select", { id: sp.id });
-    run("tab.new", { name: nome, space: sp.id, folder: cartella, argv: argvScheda(argv), ...dietro });
-  } else run("space.new", { name: nomeSpazio, folder: cartella, machine: "", tab: nome, argv: argvScheda(argv), ...dietro });
+    run("tab.new", { name: nome, space: sp.id, folder: cartella, argv: lancia, ...dietro });
+  } else run("space.new", { name: nomeSpazio, folder: cartella, machine: "", tab: nome, argv: lancia, ...dietro });
   return argv;
 }
 
@@ -1170,8 +1172,9 @@ async function aspettaClaude(indirizzo, ms) {
 // Il rilancio dell'aggancio nella shell rimasta in una scheda (#5637): prima pulisce la riga (un mouse
 // rimasto acceso ci scrive "35;16;1M"), poi scrive l'aggancio col segno e il reset dei modi
 // (rigaRilancio di sessioni.js). Il codice d'uscita è quello di hc send.
+// In locale l'aggancio rilanciato parte con lo stato già noto, come quello di una scheda nuova (argvConStato, #5587).
 async function rilanciaAggancio(indirizzo, argv) {
-  const a = argvScheda(argv);
+  const a = argvConStato(argvScheda(argv));
   const powershell = percorsoWindows(a[0]);
   await hc(["keys", indirizzo, ...tastiPulizia(powershell)]);
   return hc(["send", indirizzo, rigaRilancio(comando(a), powershell)]);
