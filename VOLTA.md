@@ -367,6 +367,23 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   di un'altra macchina. Solo fra Mac; la macchina della sessione deve avere BlackHole e ffmpeg.
   La cattura passa da `aresample=async` (`comando_cattura`, 15/11/2026): avfoundation lascia buchi nei
   campioni, il PCM grezzo non porta i tempi, e senza il filtro l'altra macchina suona solo silenzio.
+  Guida del ponte (#5335, 26/11/2026):
+  - Sul computer che hai davanti servono macOS, ffmpeg (`brew install ffmpeg`), il permesso Microfono per
+    Volta e la chiave ssh verso l'altra macchina. Su Windows e Linux Volta non accende il ponte e non
+    mostra la riga.
+  - Sull'altra macchina servono macOS, BlackHole 2ch (`brew install blackhole-2ch`, chiede la password
+    di amministratore), ffmpeg e python3. Finché il ponte è acceso l'ingresso audio predefinito di là è
+    BlackHole: una chiamata o una registrazione su quella macchina in quel momento sente la tua voce, e
+    non il suo microfono. Il ponte si spegne un minuto dopo che lasci la scheda, e l'ingresso di prima torna.
+  - Se il ricevitore muore male (kill -9, riavvio), la sonda delle sessioni lancia `ripara` alla lettura
+    dopo, e l'ingresso di prima torna. A mano: `python3 ~/.config/herdr-app/mods/arturo/volta_microfono.py
+    ripara` sull'altra macchina.
+  - Per spegnerlo: un clic sulla riga "Microfono" sotto "Tutte le sessioni" (interruttore
+    `arturo.microfono.spento`). Per toglierlo del tutto: `brew uninstall blackhole-2ch` sull'altra macchina.
+  - Registri: `microfono.log`, `microfono.err` e `microfono-ricevi.log` in `~/.cache/volta`; oltre 512 KB
+    un registro passa a `.1` e riparte vuoto.
+  - Due finestre di Volta sulla stessa macchina non si chiudono più il ponte a vicenda: dal 12/11 (#5449)
+    una Volta di prova ha la sua cartella, quindi il suo `spegni` d'avvio non tocca il ponte della vera.
 - Le attese del mod (19/11/2026, #6109): ogni lavoro "in corso" di `volta.js` (note, macchina davanti,
   microfono, carte UF, chiusura automatica, ripresa, handoff, stacco, allinea, orfani, Sposta, apri, porta,
   nomi, inizi) salva l'ora di partenza al posto di `true`. A ogni giro dell'elenco `sciogliAppese` spegne
