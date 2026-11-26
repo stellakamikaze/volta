@@ -2,7 +2,7 @@
 // Tutte le parti del mod leggono da qui, così dicono le stesse cose con le stesse parole.
 
 import { exec, readTextFile, writeTextFile, appHome, home, hc, spaces, agents, run, notify, shared, setShared, terminals, panes, focused } from "herdr";
-import { TOLTI_MS, macchinaDelProgetto, riparteAlClic, voloArturo, esitoSposta, SPOSTA_OGNI_MS, titolo, chiave as chiaveSessione, etichettaDice, suaScheda, doppio, unaPerConversazione, titoloFork, casellaVuota, percheNonEntra, daPortare, daIniziare, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, argvRemoto, argvConStato, attachLocale, schedaDelProgetto } from "./sessioni.js";
+import { TOLTI_MS, macchinaDelProgetto, riparteAlClic, voloArturo, esitoSposta, SPOSTA_OGNI_MS, titolo, chiave as chiaveSessione, etichettaDice, suaScheda, doppio, unaPerConversazione, titoloFork, casellaVuota, percheNonEntra, daPortare, daIniziare, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, daAgganciare } from "./sessioni.js";
 import { tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, dialogoPermesso, permessoCombacia } from "./sessioni.js";
 import { promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, nomeChi, sa } from "./sessioni.js";
 import { leggiUnione, vistaUnione, percheNonUnire, eliminazione, UNIONE_PROVA_MS, UNIONE_MS } from "./sessioni.js";
@@ -555,6 +555,39 @@ export async function apri(nome, todoScelto) {
   return nasciSu(sua ?? d, prompt, nome);
 }
 
+// Il clic sul gruppo di un progetto nella colonna di Volta (#6686, 26/11/2026): mostra come schede tutte le
+// sessioni vive del progetto. Apre il progetto come apri() e poi aggancia, una dopo l'altra e dietro, le
+// sessioni del gruppo `g` (gruppi di sessioni.js) che non hanno ancora una scheda (daAgganciare). Anche
+// quelle di un'altra macchina entrano nello spazio di qui, con ssh (aggancia con `qui`): lo spazio di quella
+// macchina resta com'è. Senza spazio qui e con sessioni da agganciare non nasce una sessione nuova da
+// /inizio: la prima scheda apre lo spazio e viene davanti, le altre restano dietro. Gli errori vanno in una
+// notifica sola, col conto. Torna { agganciate, errori }. Un secondo clic sullo stesso gruppo mentre il primo
+// aggancia ancora non fa niente: vedrebbe senza scheda le stesse sessioni e le aggancerebbe due volte.
+const tuttiInCorso = new Set();
+export async function apriTutte(nome, g) {
+  const k = canonico(nome);
+  if (tuttiInCorso.has(k)) return { agganciate: 0, errori: 0, gia: true };
+  tuttiInCorso.add(k);
+  try { return await agganciaTutte(nome, g); } finally { tuttiInCorso.delete(k); }
+}
+async function agganciaTutte(nome, g) {
+  const lista = daAgganciare(g, (s) => schedeDi(s).length > 0);
+  const cera = Boolean(spazio(canonico(nome)));
+  if (!lista.length || cera) await apri(nome);
+  const errori = [];
+  let agganciate = 0;
+  for (const [i, s] of lista.entries()) {
+    const davanti = i === 0 && !cera;
+    const r = await apriSessione(s, s.attach, false, { qui: true, dietro: !davanti }).catch((e) => ({ errore: String(e?.message ?? e) }));
+    if (r?.errore) errori.push(`${titolo(s).slice(0, 40)}: ${r.errore}`);
+    else agganciate++;
+    r?.veglia?.catch?.(() => {});
+  }
+  if (errori.length) notify({ title: errori.length === 1 ? "Una sessione non si è aperta" : `${errori.length} sessioni non si sono aperte`, body: errori.slice(0, 3).join("\n"), level: "warning" });
+  registra("apri-tutte", { progetto: canonico(nome), agganciate, errori: errori.length });
+  return { agganciate, errori: errori.length };
+}
+
 // Una richiesta nuova, senza progetto: Claude nella cartella dei progetti, sulla macchina scelta in
 // "Nasce su". `soloQui`: le richieste di "Cosa posso chiedere" restano su questa macchina, perché
 // parlano dei suoi progetti, dei suoi todo e della sua configurazione (chiedi()).
@@ -1043,14 +1076,16 @@ export function servizioVisto(host, ora = Date.now()) {
 // claude attach in locale (argvRemoto): resta aperta anche a questa macchina spenta, e il telefono la vede.
 // Resta qui con ssh se quella macchina non è fra le macchine di Volta o non risponde, se è Windows, o se
 // non si sa ancora il nome di questa. Torna l'argv che la scheda lancia: lo rilanciano apriSessione e veglia.
-export function aggancia(s, argv, davanti = true) {
+// `qui` (#6686): la scheda resta nello spazio del progetto di questa macchina, con ssh, anche per una sessione
+// di un'altra macchina che risponde: lo chiede il clic sul gruppo del progetto (apriTutte).
+export function aggancia(s, argv, davanti = true, qui = false) {
   const nome = titolo(s).slice(0, 40);
   // davanti false: la scheda nasce dietro e la vista resta dov'è (focus false di Herdr, 23/11/2026)
   const dietro = davanti ? {} : { focus: false };
   // lo spazio prende la chiave del progetto, mai il nome alternativo: uno spazio "volta" sarebbe preso per
   // quello libero e rinominato "Senza progetto" (#5487)
   const nomeSpazio = s.progetto ? canonico(s.progetto) : SPAZIO_LIBERO;
-  const remoto = !s.questa && altreMacchine().some((m) => m.host === s.host && !m.giu) ? argvRemoto(argv, ioQui()) : null;
+  const remoto = !qui && !s.questa && altreMacchine().some((m) => m.host === s.host && !m.giu) ? argvRemoto(argv, ioQui()) : null;
   if (remoto) {
     const sp = s.progetto ? spazio(nomeSpazio, s.host) : spaces().find((x) => x.machine === s.host && libero(x.name));
     // la cartella di un'altra macchina non si guarda da qui: la scheda parte dalla casa di là
@@ -1100,7 +1135,8 @@ export const davantiOra = () => focused()?.terminal ?? null;
 // (23/11/2026, richiesta: "Volta cambia terminale visualizzato senza che glielo chieda"): un aggancio che
 // aspetta il servizio, una nascita o uno Sposta la portavano davanti anche secondi o minuti dopo, e un
 // giro automatico (allineaSpazi) sempre. `opz.dietro`: un giro automatico, mai davanti. `opz.fuoco`: la
-// scheda che era davanti al momento del gesto, se il gesto è partito prima di apriSessione.
+// scheda che era davanti al momento del gesto, se il gesto è partito prima di apriSessione. `opz.qui`: la
+// scheda nuova nello spazio di questa macchina anche per una sessione di un'altra (aggancia, apriTutte).
 export async function apriSessione(s, argv, pronta = false, opz = {}) {
   const fuoco = opz.fuoco !== undefined ? opz.fuoco : davantiOra();
   const davanti = () => !opz.dietro && davantiOra() === fuoco;
@@ -1133,7 +1169,7 @@ export async function apriSessione(s, argv, pronta = false, opz = {}) {
     if (r.code !== 0) return { errore: "Non riesco a rilanciare Claude nella sua scheda: chiudi la scheda e riprova." };
     await etichetta(scheda, s);
   } else {
-    aggancia(s, argv, davanti());
+    aggancia(s, argv, davanti(), Boolean(opz.qui));
     // run() non dice quale terminale ha creato: lo si cerca per argv appena Herdr lo elenca. Una scheda
     // nel core di un'altra macchina compare quando quella macchina risponde: l'attesa è più lunga.
     // a giri contati, non a orologio: una pausa che torna subito (l'orologio caduto, il banco) non gira a vuoto

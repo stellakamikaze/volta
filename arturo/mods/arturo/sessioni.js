@@ -1177,6 +1177,18 @@ export function gruppi(dati, modo = "macchina", ora = Date.now()) {
   return out.concat([...per.values()].filter((g) => g.sessioni.length)).sort((a, b) => recente(b) - recente(a));
 }
 
+// Le sessioni da agganciare come schede al clic sul gruppo di un progetto (#6686, 26/11/2026, richiesta:
+// "al clic sullo spazio del progetto voglio vedere tutte le sue sessioni"). Dal gruppo di gruppi(dati,
+// "progetto") tiene quelle vive: lavorano o ti aspettano, oppure hanno un annullo in corso, come le righe
+// sempre in vista del gruppo. Restano fuori quelle in attesa di un comando, quelle in errore (riaprirle costa
+// un claude respawn ciascuna) e l'ultima lettura di una macchina che non risponde. `haScheda(s)`: true se la
+// sessione ha già una scheda, qui o nel core della sua macchina: quella si apre col suo clic e non si
+// raddoppia. Prima le sessioni di questa macchina, poi le altre, al massimo `tetto`.
+export function daAgganciare(g, haScheda = () => false, tetto = 12) {
+  const vive = (g?.sessioni ?? []).filter((s) => (s.annullo || ["attiva", "stasi"].includes(fase(s))) && !s.vecchia && !haScheda(s));
+  return vive.filter((s) => s.questa).concat(vive.filter((s) => !s.questa)).slice(0, Math.max(0, tetto));
+}
+
 // Chiudere una sessione (12/11/2026, decisione): ⌘W, la X della scheda o Chiudi del menu
 // fanno il congedo, cioè /fine e poi claude stop. Una sessione chiusa o in congedo non compare più
 // nell'elenco: si ritrova con Apri un progetto. Chiusa = in background, senza processo e senza status,
@@ -2610,7 +2622,10 @@ export const etichettaGesto = (g, v) => (g === "chi" && v?.todo?.chi === "io" ? 
 // ordine: "Lavora su 2 5. Già fatto: 3. Scartati: 4. Note: 7: testo. Nota generale". Con la ripartenza si
 // usano i numeri, che la sessione conosce (FASE 3 di /inizio); coi task del progetto "#ID titolo corto",
 // perché la sessione quei numeri non li ha visti. Niente di scelto né scritto: "".
-export function testoChecklist(lista, scelte = {}, generale = "") {
+// `tutto` (#6685, 25/11/2026: "troppi task in ballo"): la prima parte è "Lavora su tutto." al posto delle
+// righe spuntate, che non entrano più nel testo; gesti, note e nota generale restano. Il testo non è mai vuoto:
+// la FASE 3 di /inizio lo legge come una passata di scrematura sull'elenco intero.
+export function testoChecklist(lista, scelte = {}, generale = "", tutto = false) {
   const pulito = (x) => String(x ?? "").replace(/\s+/g, " ").trim();
   const l = lista?.fonte ? lista : { fonte: "ripartenza", filoni: lista?.filoni ?? [] };
   const voci = (l.filoni ?? []).flatMap((f) => f?.voci ?? []);
@@ -2621,7 +2636,8 @@ export function testoChecklist(lista, scelte = {}, generale = "") {
   const elenco = (filtro) => voci.filter(filtro).map(rif);
   const parti = [];
   const prese = elenco((v) => scelte?.[v.n]?.spunta);
-  if (prese.length) parti.push(`Lavora su ${prese.join(sep)}.`);
+  if (tutto) parti.push("Lavora su tutto.");
+  else if (prese.length) parti.push(`Lavora su ${prese.join(sep)}.`);
   for (const [g, , parola] of GESTI_CHECKLIST) {
     const x = voci.filter((v) => scelte?.[v.n]?.gesto === g);
     if (g === "chi") {
@@ -2667,19 +2683,20 @@ export function dopoRisposta(stato, sid, esito, ora = Date.now()) {
 // task), con la nota generale e il motivo. null se la bozza non è persa o è già stata ripresa.
 export function bozzaPersa(bozza, lista, ripresa = null) {
   if (!bozza?.errore || !lista || bozza.quando === ripresa) return null;
-  return { scelte: riportaScelte(bozza.lista, lista, bozza.scelte ?? {}), generale: String(bozza.generale ?? ""), errore: bozza.errore, quando: bozza.quando };
+  return { scelte: riportaScelte(bozza.lista, lista, bozza.scelte ?? {}), generale: String(bozza.generale ?? ""), tutto: bozza.tutto === true, errore: bozza.errore, quando: bozza.quando };
 }
 
 // La prova senza mouse della checklist sovrapposta (17/11/2026): `passi` sono i gesti di una persona, in ordine,
 // ognuno { id | n, fai: "spunta" | "gesto" | "nota", gesto?, testo? }; con `manda` alla fine preme Manda. La parte
-// li esegue nel suo timer, con lo stesso codice dei clic (checklist.js provaChecklist).
-export const comandoProvaChecklist = (passi, manda = true) => `arturo.checklist-prova-${codifica(JSON.stringify({ passi, manda }))}`;
+// li esegue nel suo timer, con lo stesso codice dei clic (checklist.js provaChecklist). Con `tutto` accende
+// "Su tutto" prima di Manda (#6685).
+export const comandoProvaChecklist = (passi, manda = true, tutto = false) => `arturo.checklist-prova-${codifica(JSON.stringify({ passi, manda, tutto }))}`;
 export function leggiProvaChecklist(hex) {
   try {
     const d = JSON.parse(decodifica(hex));
     const passi = (Array.isArray(d?.passi) ? d.passi : []).filter((p) => p && ["spunta", "gesto", "nota"].includes(p.fai)
       && (Number.isInteger(p.id) || Number.isInteger(p.n)) && (p.fai !== "gesto" || GESTI_CHECKLIST.some((g) => g[0] === p.gesto))).slice(0, 60);
-    return { passi, manda: d?.manda === true };
+    return { passi, manda: d?.manda === true, tutto: d?.tutto === true };
   } catch { return null; }
 }
 

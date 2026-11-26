@@ -55,6 +55,7 @@ export class Checklist {
     this.vista = null;        // i task del progetto, da arturo todo
     this.vistaDi = null;      // "progetto|letto": quando cambia, la vista si rilegge
     this.mando = false;
+    this.tutto = false;       // "Su tutto" (#6685): il testo dice "Lavora su tutto." al posto delle righe spuntate
     this.handle = cx.focus_handle();
     this.generale = InputState.new({ placeholder: "Una nota per tutto l'elenco (facoltativa)" });
     this.generale.on("change", (_e, cx) => { this.esci = false; cx.notify(); });
@@ -112,6 +113,7 @@ export class Checklist {
     }
     const resta = this.azzera ? {} : riportaScelte(this.lista && id(this.s, this.lista), id(s, l), vecchie);
     const stessa = !this.azzera && this.lista && this.s?.sessionId === s.sessionId && this.lista.fonte === l.fonte;
+    if (!stessa) this.tutto = false;
     this.azzera = false;
     this.s = s;
     this.lista = l;
@@ -157,7 +159,14 @@ export class Checklist {
     return out;
   }
 
-  testo() { return this.lista ? testoChecklist(this.lista, this.scelteConNote(), this.generale?.value() ?? "") : ""; }
+  testo() { return this.lista ? testoChecklist(this.lista, this.scelteConNote(), this.generale?.value() ?? "", this.tutto) : ""; }
+
+  // "Su tutto": acceso o spento. Le caselle restano cliccabili, ma col pulsante acceso non entrano nel testo.
+  suTutto(cx) {
+    this.tutto = !this.tutto;
+    this.esci = false;
+    cx.notify();
+  }
 
   // "Manda": prima i gesti sui todo, uno per volta, poi il messaggio alla sessione. Un gesto che non riesce lo
   // dice un avviso. Il dialogo si chiude solo alla fine: un overlay chiuso ferma il suo codice. `cx` è quello del
@@ -171,7 +180,7 @@ export class Checklist {
     const ripartenza = this.lista.fonte === "ripartenza" ? s.ripartenza?.quando : null;
     // la bozza: se la risposta non arriva, volta.js la segna persa e la checklist rimette tutto (dopoRisposta)
     const bozza = { quando: Date.now(), ripartenza, lista: idLista(s, this.lista), scelte: this.scelteConNote(),
-      generale: this.generale?.value() ?? "", testo: String(testo).trim().slice(0, TESTO_CHECKLIST_MAX) };
+      generale: this.generale?.value() ?? "", tutto: this.tutto, testo: String(testo).trim().slice(0, TESTO_CHECKLIST_MAX) };
     this.persa = null;
     this.mando = true;
     cx.notify();
@@ -237,6 +246,7 @@ export class Checklist {
       if (p.nota) { this.aperte.add(Number(n)); this.campi[n]?.set_value(p.nota); }
     }
     if (r.generale) this.generale.set_value(r.generale);
+    this.tutto = r.tutto;
     this.persa = r.errore;
     return true;
   }
@@ -250,6 +260,7 @@ export class Checklist {
     this.provata = p.quando;
     const voci = this.lista.filoni.flatMap((f) => f.voci);
     if (this.s?.sessionId) segna("aperte", this.s.sessionId, true);
+    if (p.tutto && !this.tutto) this.suTutto(cx);
     for (const x of p.passi ?? []) {
       const v = voci.find((y) => (Number.isInteger(x.id) ? y.id === x.id : y.n === x.n));
       if (!v) continue;
@@ -383,13 +394,18 @@ export class Checklist {
       : this.esci ? "Le scelte non sono partite. Esc di nuovo chiude senza mandarle."
         : troppo ? `Troppo lungo: ${testo.length} caratteri su ${TESTO_CHECKLIST_MAX}. Accorcia le note.`
           : this.persa ? `Non è arrivata: ${this.persa}. Le scelte sono rimaste: premi Manda per riprovare.`
-          : testo ? `Arriva alla sessione: ${testo}` : "Spunta su cosa lavorare, o scegli Già fatto, Scarta, Rimanda.";
+          : testo ? `Arriva alla sessione: ${testo}` : "Spunta su cosa lavorare, o scegli Già fatto, Scarta, Rimanda, o Su tutto.";
     return v_flex().flex_none().gap(SPAZIO.m)
       .when(!this.galleggia, (el) => el.px(SPAZIO.xxl).pt(SPAZIO.l).pb(SPAZIO.xl).border_t(1).border_color(t.border))
       .when(this.galleggia, (el) => el.pt(SPAZIO.s))
       .when(!this.galleggia, (el) => el.child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).items_center().rounded(RAGGIO.riga).border_1().border_color(t.border).bg(t.raised)
         .child(Input.new(this.generale).flex_1().h_full().text_size(TESTO.corpo).text_color(t.foreground))))
       .child(div().whitespace_normal().text_size(TESTO.nota).text_color(troppo || this.esci || this.persa ? t.blocked : t.dim).child(avviso))
+      // "Su tutto" (#6685): acceso, la sessione fa una passata su tutto l'elenco al posto delle righe spuntate
+      .child(h_flex().gap(SPAZIO.s + 2).items_center()
+        .child(this.piccolo(t, "checklist-tutto", "Su tutto", (_e, cx) => this.suTutto(cx), this.tutto))
+        .child(div().flex_1().min_w(0).truncate().text_size(TESTO.nota).text_color(t.dim)
+          .child(this.tutto ? "Chiude i già fatti, scarta i superati, poi fa i suoi" : "Una passata su tutto l'elenco")))
       // il pulsante: grande e pieno, largo quanto il blocco, perché è il gesto che conta
       .child(div().id("checklist-manda").w_full().h(PULSANTE.grande).flex().items_center().justify_center().rounded(RAGGIO.riga)
         .cursor_pointer().text_size(TESTO.riga).font_semibold()
@@ -397,7 +413,7 @@ export class Checklist {
         .when(pronto, (el) => el.hover((st) => st.opacity(0.9)))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => this.manda(cx))
-        .child(scelte ? `Manda · ${scelte}` : "Manda alla sessione"))
+        .child(this.tutto ? "Manda · su tutto" : scelte ? `Manda · ${scelte}` : "Manda alla sessione"))
       .when(!this.galleggia, (el) => el.child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Invio manda · Esc chiude")));
   }
 }
