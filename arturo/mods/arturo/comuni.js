@@ -1,0 +1,298 @@
+// Pezzi d'interfaccia comuni alle parti.
+
+import { div, svg } from "gpui-kit";
+import { h_flex, v_flex } from "gpui-base";
+import { theme, props, openOverlay, closeOverlay, window, exec, home, shared, setShared, notify, run, settings, appHome, readTextFile, writeTextFile } from "herdr";
+import { cartellaNota } from "./nota.js";
+import { altreMacchine, dove, nomeMacchina } from "./dati.js";
+import { inNascita } from "./aperture.js";
+import { SPAZIO, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
+import { rigaMod, inMuto, conMuto } from "./sessioni.js";
+
+export const ICONA = (nome) => `mods/workspace-chrome/${nome}.svg`;
+
+// I tasti come li scrivono i testi: sui Mac quelli di keys.json, altrove quelli di keys-ctrl.json e di
+// Herdr (Alt+↓ per la sessione che aspetta), perché su Windows ⌘ sarebbe il tasto Windows.
+export function tasti() {
+  return window()?.platform === "macos"
+    ? { apri: "⌘K", giro: "⌘↓ ⌘↑", prossima: "⌘⇧↓", impostazioni: "⌘,", nota: "⌘⇧N", elenco: "⌘⇧E", tessere: "⌘T", coda: "⌘J", checklist: "⌘⇧S", compito: "⌘N", apriCompito: "⌘Invio", muto: "⌘⇧M", annulla: "⌘Z" }
+    : { apri: "Ctrl+Shift+A", giro: "Ctrl+↓ Ctrl+↑", prossima: "Alt+↓", impostazioni: "Ctrl+,", nota: "Ctrl+Shift+M", elenco: "Ctrl+Shift+I", tessere: "Ctrl+T", coda: "Ctrl+Shift+J", checklist: "Ctrl+Shift+S", compito: "Ctrl+Shift+N", apriCompito: "Ctrl+Invio", muto: "Ctrl+Alt+M", annulla: "Ctrl+Alt+Z" };
+}
+
+// Un pallino di stato disegnato, non un carattere.
+export const punto = (colore, d = 8) => div().size(d).flex_none().rounded_full().bg(colore);
+
+// Il movimento della finestra (#5410): acceso salvo l'interruttore di Impostazioni (shared arturo.movimento,
+// false = spento) o "Riduci movimento" del sistema (shared arturo.movimento.ridotto, lo legge volta.js).
+// Transizioni e molle seguono già da sole "Riduci movimento"; loop e rotazioni no, per questo serve qui.
+export const movimento = () => shared("arturo.movimento") !== false && shared("arturo.movimento.ridotto") !== true;
+
+// Quale movimento ha il segno di uno stato: chi lavora gira, chi ti aspetta pulsa, gli altri stanno fermi.
+// `chiave` è il colore del tema della frase di stato (working, blocked, …), come lo dà dettaglio().
+export const motoDi = (chiave, aspetta = chiave === "blocked") => (chiave === "working" ? "gira" : aspetta ? "pulsa" : null);
+
+// Il segno dello stato al posto del pallino fermo. "gira": una stella a quattro punte che fa un giro ogni
+// 2,4 s, nello stesso posto del pallino (non sposta il testo). "pulsa": il pallino va e viene ogni 2 s,
+// più lento della stella del marchio, che chiama. Senza movimento torna il pallino fermo.
+export const GIRO_MS = 2400;
+
+// L'interruttore: `acceso` true o false lo mette, null lo gira. Lo dice con un avviso breve.
+export function giraMovimento(acceso = null) {
+  const v = acceso === null ? shared("arturo.movimento") === false : Boolean(acceso);
+  setShared("arturo.movimento", v);
+  notify({ title: v ? "Movimento acceso" : "Movimento spento", body: v ? undefined : "Le sessioni tengono il pallino fermo.", level: "info", timeout: 3000 });
+}
+
+// Il muto (21/11/2026): spegne i suoni di Herdr quando una sessione ti aspetta o finisce; gli avvisi a
+// schermo restano. Vive in settings.json (conMuto di sessioni.js), così vale anche per Impostazioni
+// dell'app e resta dopo un riavvio. `muto` true o false lo mette, null lo gira. Scrive solo se il file non
+// è cambiato nel frattempo, come la pagina di Impostazioni di Herdr: al terzo giro andato a vuoto lo dice.
+export const muto = () => settings()?.sounds?.enabled === false;
+export async function giraMuto(v = null) {
+  const file = `${appHome()}/settings.json`;
+  let errore = null;
+  for (let giro = 0; giro < 3; giro++) {
+    let prima, persona;
+    try {
+      prima = await readTextFile(file);
+      persona = prima ? JSON.parse(prima) : {};
+    } catch (e) {
+      errore = e;
+      break;
+    }
+    if (!persona || typeof persona !== "object" || Array.isArray(persona)) { errore = "settings.json non è un oggetto"; break; }
+    const dopo = conMuto(persona, v);
+    try {
+      await writeTextFile(file, JSON.stringify(dopo, null, 2) + "\n", prima ?? null);
+      const zitto = inMuto(dopo);
+      notify({ title: zitto ? "Volta in muto" : "Suoni accesi", body: zitto ? "Niente suoni quando una sessione ti aspetta o finisce." : undefined, level: "info", timeout: 3000 });
+      return zitto;
+    } catch (e) {
+      errore = e;
+    }
+  }
+  notify({ title: "Non ho cambiato il muto", body: `settings.json: ${String(errore?.message ?? errore)}`, level: "error" });
+  return null;
+}
+
+// Il menu di "Impostazioni" nel piede: è un popup, cioè un'altra copia del mod (parte "impostazioni").
+export function apriImpostazioni() {
+  openOverlay({ mod: "arturo", props: { parte: "impostazioni" }, kind: "popup", width: 270 });
+}
+
+// Il menu: gli interruttori del movimento e del muto, disegnati (la levetta scorre in 140 ms), poi le
+// impostazioni dell'app. Il popup scrive lo shared o settings.json e si chiude solo per le impostazioni dell'app.
+export class Impostazioni {
+  init(_p, cx) {
+    this.handle = cx.focus_handle();
+    cx.timer.after(120, () => this.handle.focus());
+  }
+  chiudi() { closeOverlay(props().overlay); }
+  render() {
+    const t = theme();
+    const acceso = shared("arturo.movimento") !== false;
+    const ridotto = shared("arturo.movimento.ridotto") === true;
+    const zitto = this.muto ?? muto();
+    const levetta = (su) => div().relative().w(30).h(18).flex_none().rounded_full().bg(su ? t.accent : t.border)
+      .child(div().absolute().top(2).left(su ? 14 : 2).size(14).rounded_full().bg(su ? t.accent_foreground : t.muted)
+        .transition("left", { duration: 140, easing: "ease-out" }));
+    const leva = levetta(acceso);
+    const voce = (id) => h_flex().id(id).px(10).gap(10).rounded(6).cursor_pointer().hover((st) => st.bg(t.hover))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation());
+    return v_flex().id("impostazioni-menu").track_focus(this.handle).w_full().p(8).gap(4).bg(t.popover)
+      .on_key_down((e, cx) => { if (e.key === "escape") { this.chiudi(); cx.stop_propagation(); } })
+      .child(voce("imp-movimento").py(8).items_center()
+        .on_click(() => giraMovimento())
+        .child(v_flex().flex_1().min_w(0).gap(2)
+          .child(div().text_size(13).text_color(t.foreground).child("Movimento"))
+          .child(div().whitespace_normal().text_size(12).text_color(t.muted)
+            .child(ridotto ? "Spento da Riduci movimento del sistema." : acceso ? "La stella gira su chi lavora, il pallino pulsa su chi ti aspetta." : "Pallini fermi, righe senza dissolvenza.")))
+        .child(leva))
+      // Il muto: la levetta accesa vuol dire muto, come "Non disturbare" del sistema.
+      .child(voce("imp-muto").py(8).items_center()
+        // Herdr rilegge settings.json da sé, poco dopo: il menu mostra subito ciò che ha scritto.
+        .on_click((_e, cx) => cx.spawn(async (cx) => { const v = await giraMuto(); if (v !== null) this.muto = v; cx.notify(); }))
+        .child(v_flex().flex_1().min_w(0).gap(2)
+          .child(h_flex().gap(8).items_center()
+            .child(div().text_size(13).text_color(t.foreground).child("Muto"))
+            .child(div().text_size(12).text_color(t.dim).child(tasti().muto)))
+          .child(div().whitespace_normal().text_size(12).text_color(t.muted)
+            .child(zitto ? "Niente suoni: gli avvisi restano a schermo." : "Un suono quando una sessione ti aspetta o finisce.")))
+        .child(levetta(zitto)))
+      .child(div().h(1).mx(6).bg(t.border))
+      // Le macchine le aggiunge il dialogo di Herdr (#5591): Volta legge le stesse con `hc machine ls`.
+      .child(voce("imp-macchina").h(30).items_center()
+        .on_click(() => { apriAggiungiMacchina(); this.chiudi(); })
+        .child(div().flex_1().text_size(13).text_color(t.foreground).child("Aggiungi una macchina")))
+      .child(voce("imp-app").h(30).items_center()
+        .on_click(() => { run("app.settings"); this.chiudi(); })
+        .child(div().flex_1().text_size(13).text_color(t.foreground).child("Impostazioni dell'app"))
+        .child(div().text_size(12).text_color(t.dim).child(tasti().impostazioni)))
+      // La versione del mod sta qui dal 13/11 (#5371): il piede è una fila di icone e non ha più la riga.
+      // In rosso se il controllo è fermo o un aggiornamento di Arturo è bloccato, col motivo sotto.
+      .when(Boolean(rigaMod(shared("arturo.mod"))), (el) => {
+        const r = rigaMod(shared("arturo.mod"));
+        return el.child(v_flex().id("imp-versione").px(10).pt(4).pb(2).gap(2)
+          .child(div().text_size(TESTO.nota).text_color(r.avviso ? t.blocked : t.dim).child(r.testo))
+          .when(Boolean(r.avviso), (e) => e.child(div().whitespace_normal().text_size(TESTO.nota).text_color(t.muted).child(r.avviso))));
+      });
+  }
+}
+
+// Il segnale sull'icona di Impostazioni: rosso per un avviso del mod, accento per una versione dell'app pronta.
+export function segnaleImpostazioni(app = false) {
+  if (rigaMod(shared("arturo.mod"))?.avviso) return "blocked";
+  return app ? "accent" : null;
+}
+export const PULSA = { from: 0.45, to: 1, period: 2000 };
+// Segni fermi (13/11/2026, #5488): ogni segno che girava o pulsava faceva ridisegnare tutta la
+// finestra 30 volte al secondo, il 35% di un processore contro il 4% (misura del 12/11). Chi lavora ha la
+// stella, gli altri il pallino; il colore dice lo stato. `moto` resta per chi chiama: "gira" = la stella.
+export function segno(colore, moto = null, d = 8) {
+  if (moto !== "gira") return punto(colore, d);
+  return div().size(d).flex_none().flex().items_center().justify_center()
+    .child(svg("mods/arturo/stella-lavora.svg").size(d + 4).flex_none().text_color(colore));
+}
+
+// Un pulsante con icona e testo, in due misure (misure.js): `grande` per le azioni della colonna,
+// `piccolo` dentro una riga o un pannello. `forte`: il pulsante principale, col fondo dell'accento.
+export function pulsante(id, icona, testo, azione, forte = false, misura = "grande") {
+  const t = theme();
+  const grande = misura !== "piccolo";
+  return h_flex().id(id).h(PULSANTE[grande ? "grande" : "piccolo"]).px(grande ? SPAZIO.l : SPAZIO.m + 2).gap(grande ? 9 : 7)
+    .items_center().rounded(grande ? RAGGIO.riga : RAGGIO.controllo).cursor_pointer()
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .when(forte, (el) => el.bg(t.accent).text_color(t.accent_foreground).font_semibold().hover((s) => s.opacity(0.9)))
+    .when(!forte, (el) => el.border_1().border_color(t.border).text_color(t.foreground).hover((s) => s.bg(t.hover)))
+    .on_click(azione)
+    // senza icona (icona null) resta il solo testo: Lavoraci e Altro nelle righe di Da fare
+    .when(Boolean(icona), (el) => el.child(svg(ICONA(icona)).size(grande ? 15 : ICONA_MISURA.piccola)))
+    .child(div().text_size(grande ? TESTO.corpo : TESTO.etichetta).child(testo));
+}
+
+// Un pulsante di sola icona, quadrato, col nome nel suggerimento e per la lettura a voce. `forte` come
+// sopra; `segnale` è un pallino nell'angolo (un colore del tema), `numero` un conto accanto all'icona.
+export function pulsanteIcona(id, icona, testo, azione, { forte = false, misura = "grande", segnale = null, numero = 0 } = {}) {
+  const t = theme();
+  const lato = PULSANTE[misura === "piccolo" ? "piccolo" : "grande"];
+  const conto = numero > 0 ? String(numero) : null;
+  return h_flex().id(id).relative().h(lato).min_w(lato).px(conto ? SPAZIO.m : 0).gap(SPAZIO.s + 2).flex_none()
+    .justify_center().items_center().rounded(RAGGIO.riga).cursor_pointer()
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .when(forte, (el) => el.bg(t.accent).text_color(t.accent_foreground).hover((s) => s.opacity(0.9)))
+    .when(!forte, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground)))
+    .on_click(azione)
+    .tooltip(testo)
+    .accessibility_label(testo)
+    .child(svg(icona.includes("/") ? icona : ICONA(icona)).size(ICONA_MISURA.grande))
+    .when(Boolean(conto), (el) => el.child(div().text_size(TESTO.nota).text_color(t.accent).child(conto)))
+    .when(Boolean(segnale), (el) => el.child(div().absolute().top(5).right(5).size(PALLINO).rounded_full().bg(colore(t, segnale))));
+}
+
+export const colore = (t, nome) => t[nome] ?? nome;
+
+// "Nasce su": la macchina dove nascono Nuova richiesta e Apri un progetto (#5172 passo 4), nella barra,
+// nella testata e nella finestra Apri. Una pastiglia sola, che dice la macchina scelta e apre il
+// selettore (SceltaMacchina): la fila con una voce per macchina occupava due righe (#5368). Niente
+// pastiglia se Volta non conosce altre macchine con Claude. Durante una nascita dice dove sta nascendo.
+export const vociMacchina = () => [{ host: "qui", macchina: "questa macchina", giu: false }, ...altreMacchine()];
+
+export function nasceSu(t) {
+  const voci = vociMacchina();
+  if (voci.length < 2) return null;
+  const d = dove();
+  // le nascite sono una per macchina (#5586): con più di una, la riga dice quella della macchina scelta
+  const nascita = inNascita(d) ? d : inNascita();
+  const scelta = voci.find((m) => m.host === d) ?? voci[0];
+  return h_flex().child(h_flex().id("dove-scelta").h(PULSANTE.piccolo).px(SPAZIO.m).gap(SPAZIO.s + 2).items_center().rounded(RAGGIO.controllo).cursor_pointer().text_size(TESTO.etichetta)
+    .border_1().border_color(t.border).hover((s) => s.bg(t.hover))
+    .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+    .on_click(() => apriSceltaMacchina())
+    .child(div().id("dove-etichetta").text_color(nascita ? t.working : t.dim).child(nascita ? `Nasce su ${nomeMacchina(nascita)}…` : "Nasce su"))
+    .when(!nascita, (el) => el.child(div().truncate().text_color(scelta.giu ? t.dim : t.foreground).child(scelta.macchina)))
+    .child(svg(ICONA("chevron-down")).size(12).text_color(t.muted)));
+}
+
+// Il selettore di "Nasce su": un popup al puntatore, come il menu di una sessione (menusessione.js).
+export function apriSceltaMacchina() {
+  openOverlay({ mod: "arturo", props: { parte: "macchina" }, kind: "popup", width: 230 });
+}
+
+// Il popup è un'altra copia del mod: legge le macchine e la scelta dagli stessi shared della barra, scrive
+// arturo.dove e si chiude. Una macchina giù resta in elenco, in grigio: la nascita dirà perché non parte.
+export class SceltaMacchina {
+  init(_p, cx) {
+    this.handle = cx.focus_handle();
+    cx.timer.after(120, () => this.handle.focus());
+  }
+
+  chiudi() { closeOverlay(props().overlay); }
+
+  // Prima la scrittura, poi la chiusura: un overlay chiuso ferma il suo codice.
+  scegli(host) {
+    setShared("arturo.dove", host);
+    this.chiudi();
+  }
+
+  render() {
+    const t = theme();
+    const d = dove();
+    const voce = (m) => h_flex().id(`macchina-${m.host}`).h(30).px(10).gap(8).items_center().rounded(6).cursor_pointer()
+      .hover((st) => st.bg(t.hover))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(() => this.scegli(m.host))
+      .child(div().w(14).flex_none().when(d === m.host, (el) => el.child(svg(ICONA("check")).size(13).text_color(t.accent))))
+      .child(div().flex_1().truncate().text_size(13).text_color(m.giu ? t.dim : t.foreground).child(m.macchina))
+      .when(Boolean(m.giu), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child("non risponde")));
+    return v_flex().id("scelta-macchina").track_focus(this.handle).w_full().p(8).gap(4).bg(t.popover)
+      .on_key_down((e, cx) => { if (e.key === "escape") { this.chiudi(); cx.stop_propagation(); } })
+      .child(div().px(10).pt(4).pb(2).text_size(12.5).text_color(t.muted).child("Nasce su"))
+      .child(v_flex().gap(1).children(vociMacchina().map(voce)))
+      .child(div().h(1).mx(6).bg(t.border))
+      .child(h_flex().id("macchina-aggiungi").h(30).px(10).gap(8).items_center().rounded(6).cursor_pointer()
+        .hover((st) => st.bg(t.hover))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click(() => { apriAggiungiMacchina(); this.chiudi(); })
+        .child(div().w(14).flex_none().child(svg(ICONA("plus")).size(13).text_color(t.muted)))
+        .child(div().flex_1().truncate().text_size(13).text_color(t.foreground).child("Aggiungi una macchina")));
+  }
+}
+
+// Il dialogo "Add a machine" di Herdr (mod machine-add, #5591): sceglie un host di ~/.ssh/config, lo prova
+// e lo aggiunge a Herdr. Volta lo vede al giro dopo della sonda, che legge `hc machine ls`. Prima l'apertura,
+// poi la chiusura del popup che la chiede: un overlay chiuso ferma il suo codice.
+export function apriAggiungiMacchina() {
+  run("mod.open", { name: "machine-add" });
+}
+
+// La finestra "Cerca" (⌘K e ⌘O). Herdr non sostituisce un dialogo già aperto: ⌘K premuto due volte ne
+// apriva due, uno sopra l'altro. Chi la apre chiude prima quella che ha aperto lui (chiudere un id già
+// chiuso con Esc non fa niente). Ogni copia del mod tiene la sua: i tasti passano tutti dalla barra.
+let cercaAperta = null;
+export function apriFinestra() {
+  if (cercaAperta) closeOverlay(cercaAperta);
+  cercaAperta = openOverlay({ mod: "arturo", props: { parte: "apri" }, kind: "dialog", width: 560 });
+}
+
+// Il dialogo del compito nuovo (⌘N, compito.js, #6186): uno solo aperto, come la ricerca.
+let compitoAperto = null;
+// `testo`: il compito già scritto nel campo (comando arturo.compitoscritto-<esadecimale>).
+export function apriCompito(testo = "") {
+  if (compitoAperto) closeOverlay(compitoAperto);
+  compitoAperto = openOverlay({ mod: "arturo", props: { parte: "compito", testo }, kind: "dialog", width: 560 });
+}
+
+// ⌘⇧N: prima lo screenshot della finestra com'è, poi il velo per scegliere il punto (notaui.js). Con `apri`
+// (l'id di una nota, dall'elenco) il velo si apre già sulla scheda di quella nota.
+export async function apriNota(apri = null) {
+  const cartella = cartellaNota(home());
+  try {
+    await exec("sh", ["-c", 'mkdir -p "$1" && h=$(command -v herdr-app || echo "$HOME/.local/bin/herdr-app") && "$h" shot "$1/finestra.png"', "sh", cartella], {});
+  } catch { /* senza screenshot la nota parte lo stesso */ }
+  openOverlay({ mod: "arturo", props: { parte: "nota", cartella, apri }, kind: "dialog", width: 1, height: 1, frame: "none", modal: true });
+}
+
+// ⌘⇧E, o il conteggio nella barra di stato: l'elenco delle note del progetto (noteui.js).
+export function apriElenco() {
+  openOverlay({ mod: "arturo", props: { parte: "note" }, kind: "dialog", width: 660, height: 0.78 });
+}

@@ -1,0 +1,59 @@
+Volta
+Copyright 2026 Federico Nejrotti
+
+Herdr
+Copyright 2026 Ogulcan Celik and contributors
+
+Volta is a modified version of Herdr (https://github.com/herdrdev/herdr-app),
+licensed under the Apache License, Version 2.0 (see LICENSE). Herdr's code
+and design belong to its authors; Volta adds the changes listed below.
+
+Changes from Herdr, each one a commit on the "volta" branch on top of an
+upstream release tag:
+  - the macOS bundle is named "Volta" (Volta Celeste until 12/11/2026; id org.stellakamikaze.volta-celeste)
+    with its own icon, menu and window title;
+  - the app updates itself from the Volta channel; herdr-core still
+    comes from Herdr's releases;
+  - releases signed with the local identity "Arturo firma locale" keep their
+    signature across updates;
+  - mods can ask the window where the elements with an id are drawn
+    (window.track_elements, window.elements), for the notes veil;
+  - the app's log also goes to a rotated volta.log in the system's log folder (src/applog.rs);
+  - the space bar held in a terminal tells the microphone bridge of the Volta mod
+    when to capture, and holds the repeated spaces until audio flows (src/terminal.rs);
+  - this NOTICE, VOLTA.md, and Volta's own SECURITY.md and CONTRIBUTING.md.
+
+Rust files changed or added since Herdr v0.1.18 (every modified file carries
+this notice; volta/volta-sync.sh stops the publication when this list and the
+real difference from the Herdr tag no longer match):
+  - build.rs
+  - src/applog.rs
+  - src/core_bin/cli_link.rs
+  - src/feedback.rs
+  - src/macos.rs
+  - src/macos_check.rs
+  - src/main.rs
+  - src/mirror_sync.rs
+  - src/mods.rs
+  - src/mods/lifecycle_tests.rs
+  - src/programs.rs
+  - src/prova.rs
+  - src/remote_shell.rs
+  - src/settings.rs
+  - src/setup.rs
+  - src/telemetry.rs
+  - src/terminal.rs
+  - src/update.rs
+  - src/window.rs
+  - vendor/gpui-kit/crates/shell/src/engine/quickjs/mod.rs
+  - vendor/gpui-kit/crates/shell/src/engine/quickjs/window_api.rs
+  - vendor/gpui-kit/crates/shell/src/lib.rs
+  - vendor/gpui-kit/crates/shell/src/materialize.rs
+  - vendor/gpui-kit/crates/shell/src/materialize/element_registry.rs
+  - vendor/gpui-kit/crates/shell/src/tests/render.rs
+  - vendor/gpui-kit/crates/shell/src/typings.rs
+
+The command line (herdr-app), herdr-core, ~/.config/herdr-app, mods and
+layouts are Herdr's and stay compatible with it.
+
+Third-party notices: THIRD-PARTY-NOTICES.

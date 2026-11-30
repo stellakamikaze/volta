@@ -1,0 +1,958 @@
+# Volta
+
+Volta è la finestra di Arturo (fino al 12/11/2026 Volta Celeste): una versione di [Herdr](https://github.com/herdrdev/herdr-app)
+che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Herdr, Apache 2.0.
+
+## Come è fatta
+
+- Ramo `volta`: l'ultimo tag di Herdr (`upstream`) più una serie corta di patch, una per tema
+  (nome e icona, canale di aggiornamento, firma locale, NOTICE). L'elenco sta in `NOTICE`.
+- Restano di Herdr, per compatibilità: la CLI `herdr-app`, `herdr-core` e `hc`, `~/.config/herdr-app`,
+  l'API dei mod e i layout. `volta` è un alias di `herdr-app`.
+- Restano col nome vecchio, perché macOS e Windows ci legano permessi e attività: l'id del pacchetto
+  `org.stellakamikaze.volta-celeste`, le etichette dei LaunchAgent, l'attività `VoltaCelesteMod`, la cartella
+  `Programs\volta-celeste` su Windows e il segnaposto `>>> Volta Celeste` nel file di avvio della shell.
+  Herdr compare davanti alla persona solo come "core di Volta".
+- Versione: la stessa del tag di Herdr da cui parte (`herdr-app --version`).
+
+## Il mod di Arturo (cartella `arturo/`)
+
+- `arturo/` è la fonte del mod `arturo`, del layout, dei temi e dei lanciatori, e l'unica: dal 23/11/2026
+  Arturo non ne tiene più una copia (era `shared/volta/` nel ramo `herdr`, prima `shared/volta-celeste/`; il
+  ramo `herdr` è archiviato col tag `herdr-archiviato-2026-11-23`). Dello strato che Volta usa, in Arturo
+  restano i verbi che Volta chiama: `arturo progetti` (anche `doppioni`, `unisci`, `elimina`, `nuovo`),
+  `arturo note`, `arturo contesto --json`, `arturo sessione progetto`, e gli hook `herdr-stato.sh` e
+  `titolo-sessione.py`. Volta cerca Arturo con `radice_di` di `volta_mod.py`.
+- Cerca doppioni non calcola nel mod (23/11/2026): `cercaDoppioni` di `operazioni.js` chiama
+  `arturo progetti doppioni --json --scartate <doppioni-scartati.json>`, e Arturo dà le coppie, il motivo e il
+  progetto che resta. Il banco del calcolo sta in Arturo; qui HZ213 prova la chiamata e HZ187 le sole funzioni
+  pure di `doppioni.js`. Il file delle scartate, il suo conto dei gesti e lo scarto restano di Volta.
+- Ogni macchina con `mod_sorgente` in `~/.config/herdr-app/arturo.json` lo scarica da sola:
+  `arturo/volta_mod.py controlla` gira all'apertura di Volta, ogni ora dal mod e ogni ora da un'attività
+  del sistema (LaunchAgent `org.stellakamikaze.volta.mod`, o `VoltaCelesteMod` su Windows). Tiene un clone
+  leggero in `~/.cache/volta/mod-git`, prende il tag firmato `volta-mod-<N>` più alto (vedi "La firma del
+  mod"), passa `herdr-app check` sulla copia e scambia; il mod di prima resta
+  in `~/.config/herdr-app/volta-mod/prima`. Si accende con `python3 arturo/volta_mod.py attiva <url>`, si
+  spegne con `volta_mod.py manuale`; `volta_mod.py stato` dice versione ed ultimo esito, e alla voce `firma`
+  l'ultimo tag verificato e installato.
+- **Il core si aggiorna fuori dalla sandbox (24/11/2026, #6466).** Il controllo orario gira in `sandbox-exec`
+  senza Documenti. Lì `hc update` non riesce a passare da launchd e avvia il core "directly": il core nuovo
+  eredita la sandbox, le schede in `~/Documents` danno EPERM e Volta le manda in congedo (MacBook, 22/11).
+  Ora `core()` in sandbox scrive solo `~/.cache/volta/core-richiesta.json` ed esce con `rimandato`.
+  L'aggiornamento lo fa il secondo LaunchAgent `org.stellakamikaze.volta.core`, senza sandbox, con
+  `WatchPaths` sulla richiesta e un giro ogni ora: `volta_mod.py core-aggiorna`, che non tocca Documenti.
+  Un aggiornamento del core chiude tutte le schede della macchina: come l'app, avviene solo fra le 2 e le 6
+  e, sul Mac, col computer fermo da 30 minuti. Dopo l'aggiornamento un core in sandbox è `errore`. Il campo
+  `core` di `programmi-stato.json` dice `libero` e `da`. `attiva` e `disattiva` scrivono e tolgono i due
+  agenti; chi ha già il mod riceve il secondo al primo giro fuori dalla sandbox. Banco VM65-VM69.
+- **L'aiutante firmato del core (25/11/2026, #6466).** Da launchd macOS nega a python3 la scrittura nel
+  bundle di Herdr Core (protezione Gestione app), e `hc update` rifiuta con "update herdr-core the way it
+  was installed". Il permesso va al programma che launchd lancia. Ora l'agente del core lancia
+  `<app_home>/Volta Core.app/Contents/MacOS/volta-core`, con `AssociatedBundleIdentifiers`: un programma C
+  firmato "Arturo firma locale" (`arturo/volta-core/`, requisito in `arturo/firme/volta-core.requisito`) che
+  lancia solo `python3 <app_home>/volta_mod.py core-aggiorna`. `contorno()` porta il bundle in app_home
+  solo se cambia. Senza bundle, o con la firma che non regge, il plist torna a python3, e il campo
+  `aiutante` dell'esito lo dice. Il rifiuto diventa l'esito `serve Gestione app`: la persona accende Volta
+  Core in Impostazioni > Privacy e sicurezza > Gestione app, una volta per Mac. Il `rimandato` del giro in
+  sandbox non copre più un rifiuto dell'agente verso la stessa versione (`copre_agente`). Nel mod, `rigaMod`
+  scrive "il core non si aggiorna" nel menu di Impostazioni con il gesto come avviso, e `controllaMod` manda
+  una notifica una volta per versione (`avvisoCore` di sessioni.js, versione avvisata in shared
+  `arturo.mod.core_avvisato`, che Herdr salva in shared.json). Dopo la review del 25/11: l'eseguibile mette
+  `VOLTA_CORE_AIUTANTE=1` nell'ambiente del figlio, e `chi_lancia_core()` decide da lì gesto e campo
+  `aiutante` (codesign gira solo se il segno manca); `passo_aiutante()` porta il bundle anche al giro
+  ALLINEATO, confronta byte e bit di esecuzione, e un suo rifiuto non fa fallire il mod; col lucchetto dei
+  programmi tenuto `agente_core_aggiorna` non fa bootout. Banco: VM70-VM76 in `volta/test-volta-mod.py`
+  (plist, ritorno a python3, rifiuto, `copre_agente`, argv fisso dell'eseguibile vero, rifiuto della copia,
+  lucchetto) e HZ57 in `volta/test_herdr.py`.
+- **La firma del mod (21/11/2026, #6244).** Il mod arriva solo da un tag annotato `volta-mod-<N>` firmato
+  SSH, non più dalla punta del ramo `volta`. `scarica()` di `volta_mod.py` legge i tag del remoto
+  (`ls-remote --tags`), porta il più alto con `fetch --depth 1` e lo verifica con `verifica_tag()` (copiata
+  da `bin/aggiornamenti.py` di Arturo) e con `firme/volta.allowed_signers` della copia già installata. Solo
+  dopo prende i file.
+  - Chi firma: le chiavi `~/.ssh/volta-rilasci` del Mac fisso (`volta-fisso` dal 21/11, #6196: il file
+    finisce nel repository pubblico di Arturo) e di un portatile (`volta-macbook`), elencate in `arturo/firme/volta.allowed_signers`. La macchina Windows non firma.
+  - Esito `compromesso` in `mod-stato.json`, mod invariato, "possibile compromissione" nel piede e in
+    Impostazioni: tag leggero, nome dentro il tag diverso dal ref, chiave fuori elenco, N più basso di quello
+    installato (`mod-tag.json` nella cache), stesso N con un altro oggetto. Si ricontrolla a ogni giro, e il mod
+    riparte da solo quando il tag più alto torna firmato.
+  - Una verifica che non parte (git prima della 2.34, OpenSSH prima della 8.2) è un errore, non una
+    compromissione: il mod resta fermo e si riprova.
+  - Una chiave nuova entra solo dentro un mod firmato da una chiave già in elenco. Persa una chiave, l'altra
+    firma il mod che porta la sostituta; perse tutte e due, il mod si reinstalla a mano.
+  - Primo passaggio: le macchine col `volta_mod.py` di prima prendono la versione che porta la verifica
+    ancora dalla punta del ramo, una volta sola. Da lì vale il tag.
+- Il controllo usa il programma di Volta, non il primo `herdr-app` del PATH (#6233, 20/11/2026): prima
+  `~/Applications/Volta.app` sui Mac e `%LOCALAPPDATA%\Programs\volta-celeste\herdr-app.exe` su Windows,
+  poi il PATH, poi `~/.local/bin`. Dove c'è anche Herdr, il suo `herdr-app` boccia il mod di Volta e la
+  versione restava rifiutata per 24 ore (sulla macchina Windows, Herdr 0.1.14). `volta_mod.py stato` dice quale programma
+  ha scelto alla voce `herdr_app`. Lo stesso programma riceve `do app.update` del riavvio notturno.
+- Le immagini dei progetti (12/11/2026): a ogni controllo `volta_mod.py` copia i WebP di
+  `~/.claude/data/volta-immagini` (repo della config, `scripts/volta-immagini.py`) in
+  `~/.config/herdr-app/immagini/<slug>.webp`, dove il mod li apre con `image("immagini/<slug>.webp")`.
+  Solo i nuovi e i cambiati; si tolgono quelli spariti dalla fonte, e senza fonte non si tocca niente.
+  L'esito sta in `~/.cache/volta/immagini-stato.json`; `volta_mod.py immagini` copia subito.
+- Le tessere dei progetti (12/11/2026): ⌘T (Ctrl+T su Windows dal 22/11/2026, e resta Ctrl+Shift+T; `arturo.casa`) mostra la parte `casa`
+  nello stack `lavoro` del layout, al posto del terminale; la prima tessera, Nuova richiesta, apre una
+  sessione vuota (`arturo.volta-nuova`). Elenco, filtro e tastiera stanno in `tessere.js`, il disegno in
+  `casa.js`. Un layout senza lo stack `lavoro` col figlio `casa` non ha tessere: lì ⌘T apre subito la
+  sessione vuota. Una nota (⌘⇧N) sulle tessere va alla parte "Tessere dei progetti", non al terminale.
+- Il muto (21/11/2026): ⌘⇧M (Ctrl+Alt+M su Windows, `arturo.muto`) o la voce Muto di Impostazioni nel
+  piede spengono e riaccendono i suoni di Herdr quando una sessione aspetta o finisce. Gli avvisi a schermo
+  restano. Lo stato sta in `sounds.enabled` di `~/.config/herdr-app/settings.json` (`conMuto` di
+  `sessioni.js`, `giraMuto` di `comuni.js`), quindi resta dopo un riavvio e lo vede anche Impostazioni
+  dell'app. `herdr-app do arturo.muto-acceso` e `arturo.muto-spento` lo mettono senza tasti.
+- La nota su Windows (#6423, 23/11/2026): oggi è Ctrl+Shift+M (`nota` in `comuni.js`, `keys-ctrl.json`), mentre sul Mac
+  è ⌘⇧N, che su Windows è già il compito nuovo. Ctrl+Alt+N le darebbe la stessa lettera del Mac, ma su Windows
+  Ctrl+Alt è AltGr (`defaults/AGENTS.md`): su certe tastiere AltGr+N scrive un carattere nel terminale e il tasto
+  lo ruberebbe. Il tasto non si sposta finché una persona su una tastiera di Windows non prova che
+  AltGr+N non scrive niente (Ctrl+Alt+M e Ctrl+Alt+Z ci sono già e non hanno dato problemi). Dopo la prova si
+  cambiano insieme `keys-ctrl.json`, `TASTI_NUOVI` di `volta_mod.py`, `comuni.js` e questa riga.
+- Per provare un mod non ancora pubblicato: `volta_mod.py installa --da <cartella arturo/>`. Resta sei ore,
+  poi torna quello del repository.
+- Pubblicare: salva in `arturo/`, lancia `python3 volta/pubblica-mod.py` (controlla che `arturo/` sia salvata,
+  passa `herdr-app check` e lancia il banco di qui con python3.13; esce 0 solo col riassunto del banco tutto
+  verde, #6041; dal 23/11/2026 non copia più niente in Arturo), poi push qui. Poi
+  `python3 volta/dirama.py`, da un clone di Volta su una macchina con la chiave di firma: firma sulla punta di
+  `origin/volta` il tag `volta-mod-<N>` (N uno più dell'ultimo del remoto), lo pubblica e porta il mod su
+  tutte le macchine. **Pubblicare il mod vuol dire lanciare `dirama.py`: un push sul ramo da solo non arriva
+  alle macchine.** Se la cartella `arturo/` della punta è già quella dell'ultimo tag, non firma niente. Si
+  ferma (exit 3) se il mod del checkout non è sul ramo `volta` o se la chiave della macchina non è in
+  elenco. Su una macchina senza chiave, o con `--senza-tag`, dirama l'ultimo tag senza firmare.
+  Dal 24/11/2026 `dirama.py` pubblica anche per i tester: sulla prima macchina raggiunta con la build del
+  canale (`~/volta-canale`, il Mac che pubblica) porta avanti il clone `~/src/volta-celeste` e lancia
+  `volta/pubblica-beta.py`. Prima i tester aspettavano le 6:30 del giorno dopo. Il passo salta con `--solo`
+  e con `--senza-tester`; se fallisce con le macchine a posto, lo script esce 4. Banco:
+  `python3 volta/test-volta-dirama.py` (DR01-DR05). Gotcha: `hc exec --timeout` accetta al massimo 600 s.
+- Il controllo dei nomi privati (#6196, 21/11/2026) sta in `pubblica-beta.py`, sul commit che va ai tester: il
+  repository dei tester è pubblico, e in `arturo/` non va nessun nome della config privata (macchine, vault,
+  servizi). Prima passava da `tests/igiene.py` di Arturo sulla copia, che non c'è più.
+- Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ197, il banco del mod; dal 14/11/2026 la fonte sta qui e, fino al
+  22/11/2026, `pubblica-mod.py` la copiava in Arturo; ora gira solo qui, e salta, dichiarandoli, i casi che
+  chiedono file di Arturo), `python3 volta/test-volta-beta.py` (VB, l'installazione dei tester), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
+  anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
+  `python3 volta/test-volta-pubblica.py` (PB, l'esito di pubblica-mod.py e pubblica-beta.py, anche con `--avvelena`),
+  `python3 volta/test-volta-prova.py` (PV, gli script della prova dal vero senza aprire finestre, anche con
+  `--avvelena`; solo macOS, vedi "Prova dal vero"), `bash volta/test-volta-sync.sh`. Lanciali in locale prima di ogni push. La CI
+  (`.github/workflows/volta.yml`) dal 16/11/2026 parte solo a mano e sulle pull request: a ogni push
+  il runner macOS bruciava circa 40 minuti della quota di Actions, e la quota è finita.
+- Il ciclo di vita di una sessione chiusa (17/11/2026, #5875): ⌘W, la X o Chiudi fanno il congedo
+  (`passoCongedo` di `sessioni.js`, applicato da `passiCongedo` di `congedo.js`): /fine una volta sola, poi
+  `claude stop` e `claude rm`; la copia nata dalla ripresa riceve il congedo (`congedoSullaCopia`). Una
+  sessione riaperta durante il congedo resta aperta e torna nell'elenco: la sonda dà in `persona` l'ora
+  dell'ultimo messaggio della persona che non è /fine, senza i messaggi di un'altra sessione, e un messaggio
+  dopo il gesto di chiusura (oltre 30 secondi) toglie il congedo senza stop. A spostamento fatto
+  `spegni_partenza` di `volta_sposta.py` guarda la copia di partenza e la ferma di nuovo se un aggancio aperto
+  altrove l'ha riaccesa. La ripresa su A parte dalla cartella della trascrizione anche per una sessione che
+  lavora in un worktree: `claude --bg` parte solo da una cartella fidata per nome, e un worktree non lo è mai
+  ("Workspace not trusted", 17/11/2026). Il banco unico è HZ152: sette linee del tempo dai casi veri, più la
+  sonda, gli orfani, le schede occupate e Sposta.
+- Il nome della scheda dopo /inizio o una rotazione (20/11/2026, #5547): ogni minuto `allineaSpazi` di
+  `volta.js` sposta la scheda nello spazio del progetto (`daAllineare`, HZ125) e le dà il titolo scritto
+  della sessione (`daRinominare` di `sessioni.js`). Rinomina un segnaposto della nascita ("/inizio x",
+  "Richiesta su …") o, dopo un /clear, un nome dato da Volta; un nome scelto dalla persona resta, e un
+  titolo rifatto a metà lavoro non cambia la scheda. Banco HZ179.
+  Dal 21/11/2026 (#6339) i nomi dati da Volta sopravvivono alla ricarica del mod: stanno in
+  `~/.cache/volta/nomi-schede.json` (`leggiNomiSchede` e `salvaNomiSchede` di `dati.js`), e l'ultimo nome dato
+  resta fuori dalla finestra degli otto titoli visti. Prima un aggiornamento del mod, o sette titoli rifatti
+  dal modello, lasciava la scheda col nome di prima per sempre. Banco HZ197.
+- ⌘W da annullare (17/11/2026, #5883): la scheda si chiude subito, ma /fine, stop e rm aspettano 10 secondi
+  (`ANNULLA_MS` di `sessioni.js`). La voce del congedo di un gesto della persona porta `annulla`, l'ora in cui
+  il congedo parte, e `passoCongedo` aspetta fino ad allora; la chiusura automatica non ha l'attesa. Nei 10
+  secondi la riga resta nell'elenco disegnato (`visLista` di `congedo.js`, con `senzaAnnullo` e `conAnnullo`)
+  e dice "Si chiude fra N s · Annulla"; Sposta, il giro ⌘↓/⌘↑ e la ricerca usano `vis()` e non la vedono.
+  Il clic sulla riga o ⌘Z (Ctrl+Alt+Z su Windows, comando `arturo.volta-annulla`) toglie il congedo e
+  riapre la sessione con lo stesso gesto del clic. Niente conferma prima. Banco HZ159.
+- La ripresa da sola (17/11/2026, #5882): una sessione riparte da sola solo se il turno è finito con un
+  errore. La sonda legge dalla trascrizione l'ultimo messaggio di errore di Claude Code (`errore_api`):
+  `rate_limit` è il limite d'uso, con l'ora di sblocco (`resetsAt`), e `server_error` è la connessione persa,
+  anche col Mac andato in stop. Il login scaduto e gli altri errori aspettano la persona. Un messaggio dopo
+  l'errore lo toglie. `daRiprendere` di `sessioni.js` sceglie l'ora: lo sblocco più un minuto, oppure uno e
+  poi cinque minuti dopo la connessione persa. Mai se la sessione aspetta la persona (dialogo, carta della
+  Coda), lavora, è in congedo, è vecchia o è un'interattiva fuori da Herdr. Prima di riprendere,
+  `volta_sonda.py ripresa` (lo script `RIPRESA`) gira sulla macchina della sessione e conta il tentativo in
+  `cache/volta-ripresa/<sessionId>.json`. Rifiuta con la rete che non arriva ad Anthropic (si riprova dopo,
+  senza contare), con un tentativo già fatto per quell'errore (due finestre vedono la stessa sessione) e
+  oltre due tentativi per fermata. La fermata finisce con un turno riuscito dopo l'ultimo tentativo. Poi il
+  testo arriva come la risposta della Coda: nella scheda di questa finestra, o con stop e ripresa in
+  background. La riga dice "Limite d'uso: riparte da sola alle HH:MM", poi "ripresa da sola alle HH:MM" per
+  un'ora, e dopo due tentativi a vuoto "riprendila tu". La chiusura automatica lascia stare le sessioni
+  ferme per errore. `"ripresa": "spenta"` in `arturo.json` la toglie. Banco HZ163.
+- L'Orchestratore (20/11/2026, #6185): ⌘⇧J apre al posto della Coda tutte le sessioni per stato. In cima "Ti
+  aspettano" (le carte, coi permessi lasciati a te in cima), poi "Lavorano", "Aspettano un comando" ed
+  "Errori", poi bozze, tocca a te e decidi tu, in fondo "Approvati da Arturo (oggi)", chiuso di serie. Le
+  chiuse e le addormentate restano fuori. I gruppi li fa `gruppiOrchestra` di `sessioni.js` dalle carte
+  (shared `arturo.coda`) e dalle righe di `righeOrchestra` (shared `arturo.orchestra`, scritto da
+  `aggiornaCoda` di `codasposta.js`). La sonda legge per sessione i giudizi di oggi da
+  `cache/giudizi/<sessionId>.jsonl` (hook `giudice-permessi.py` della config) e per macchina lo stato del
+  giudice (`cache/giudice-spento`). G, o il clic sulla riga "Permessi", lo spegne o lo accende su tutte le
+  macchine con `volta_sonda.py giudice <macchina> acceso|spento`. Banchi HZ173 e HZ174.
+- L'Orchestratore dice il vero (22/11/2026, step 2 del piano, #6357). Le sessioni di una macchina che non
+  risponde stanno in "Non rispondono", prima di "Errori", chiuso di serie e fuori dal conto. "Approvati da
+  Arturo" e il conto dei sì partono da mezzanotte, senza le righe vecchie; la sonda porta fino a 20 sì per
+  sessione (`GIUDIZI_SI`, come `APPROVATI_MAX`). Un turno finito col limite d'uso, la connessione persa o il
+  login scaduto (tipo `login` da `authentication_failed`, che non riparte da solo) sta in "Errori". Se la riga
+  sotto il cursore cambia senza un tasto, i tasti che agiscono (Invio, 1-6, T, F, X, N, C) aspettano che la
+  persona si muova. Il giudice vuole Maiusc+G due volte entro 2 s; le macchine che non rispondono non contano
+  nello stato, l'avviso le nomina e lo stato voluto (`volta-handoff/giudice.json`) si rimette quando tornano.
+  Le carte vengono solo dalle sessioni visibili; prima della prima lettura `aggiornaCoda` non scrive niente e
+  la vista dice "Leggo le sessioni…"; la sessione di una carta fusa con `fondiDoppie` resta fra chi ti aspetta.
+  Banchi HZ203-HZ207.
+- Il dialogo dei permessi di Claude Code, visto dal vivo il 22/11/2026 (Claude Code 2.1.330, #6357): in fondo allo
+  schermo un riquadro col tipo ("Bash command", "Create file"), la descrizione, il comando o il percorso fra due
+  righe tratteggiate, poi la domanda ("Do you want to proceed?", "Do you want to create <file>?") e le opzioni
+  numerate col cursore `❯` sulla prima, chiuse da "Esc to cancel · Tab to amend". "1. Yes" è sempre la prima;
+  "No" è l'ultima e il suo numero cambia (3 per un file, 4 per un Bash con "always allow" e "auto mode"). Il
+  tasto del numero sceglie subito, senza Invio: `hc keys <t> 1` approva; il numero del No nega, e la sessione
+  si ferma con "Interrupted · What should Claude do instead?" (aspetta un comando). Uguale su una sessione in
+  background agganciata con `claude attach`: i tasti passano dall'aggancio. Il numero del No si legge dallo
+  schermo, mai a memoria. Prima di un permesso, in una cartella nuova, Claude chiede la fiducia nella cartella
+  ("Yes, I trust this folder", con le frecce e Invio). Un `hc send --force` con un dialogo aperto lo approva:
+  l'Invio del testo sceglie l'opzione sotto il cursore. Dopo un No hc segna la scheda "blocked".
+- Agire dall'Orchestratore (22/11/2026, step 4 del piano, #5501). La carta di un permesso lasciato a te ha
+  Approva (1) e Nega (2), senza raccomandata: Invio da solo non fa niente, e il capo non ne aggiunge una.
+  `canaleRisposta` dà il canale "permesso"; `rispondiPermesso` di `risposte.js` cerca la scheda della sessione
+  (se manca, `volta.js` la apre col clic di sempre, anche su un'altra macchina), legge lo schermo fino a 15 s,
+  legge il dialogo con `dialogoPermesso` di `sessioni.js` e controlla con `permessoCombacia` che chieda la
+  stessa cosa della carta: lo stesso comando Bash (senza spazi, o il suo inizio se la carta è accorciata con
+  "…"), lo stesso file. Poi preme il numero di Yes o di No letto dallo schermo e rilegge: il dialogo deve
+  essere sparito. Ogni dubbio non preme niente: la sessione si apre e la carta torna. Una nota su un permesso
+  apre la sessione. Sulla riga di una sessione "Scrivi · N" manda un testo alla sessione (stessi canali della
+  Coda; `scriviA` rifiuta una sessione che lavora in background senza scheda qui, perché `rispondi` la
+  fermerebbe, e una macchina che non risponde) e "Menu · M" apre il menu del tasto destro. In testa lo stato
+  delle macchine (`statoMacchine`, in shared `arturo.orchestra.macchine`): questa prima, chi non risponde e da
+  quando, chi decide i permessi. Banchi HZ209-HZ211; HZ209 legge due catture vere del dialogo. Provato dal
+  vivo il 22/11 su una sessione di prova: Approva ha premuto 1 e il comando è partito, Nega ha premuto 4 e la
+  sessione si è fermata, una carta con un altro comando non ha premuto niente.
+- Il Direttore (22/11/2026, step 5 del piano, #6357): l'Orchestratore cambia nome (scelta di chi mantiene Volta) e si
+  capisce senza istruzioni. Sul Mac si apre con ⌘J (`cmd-j`, in fondo a `keys.json`); su Windows resta
+  Ctrl+Shift+J, perché Ctrl+J va a capo nei terminali. Chi ha già Volta riceve ⌘J da `tasti()` di
+  `volta_mod.py` (`arturo.coda` sta in `TASTI_NUOVI`, il tasto è libero): ⌘⇧J resta nel suo `keys.json` e apre
+  ancora il Direttore. Il tasto nuovo entra al secondo giro di `dirama.py` (errore comune
+  `volta-tasto-preso-a-herdr-non-arriva`). Niente più riga dei tasti in testa: la riga scelta ha un solo
+  pulsante forte, col tasto dentro (`azioniCarta` di `sessioni.js`): Approva (1) su un permesso, "Rispondi:
+  <raccomandata>" (Invio) su una carta con la raccomandata, altrimenti Apri (Invio sulle sessioni, T sui task
+  UF; Invio senza raccomandata ora apre la sessione, mai su un permesso). Poi i pulsanti secondari (le altre
+  opzioni coi numeri, Nega, Apri, Scrivi, Menu) e in fondo, quieti, Nota, Già fatto e Scarta, che su un permesso
+  non ci sono. Le righe non scelte non hanno pulsanti. La carta di un permesso mostra il comando intero in
+  carattere fisso (`comandoPermesso`) e "Arturo non lo approva da solo: <motivo>" senza le sigle dei freni
+  (`motivoPermesso`); la riga non scelta mostra il comando su una riga. Un permesso che non è passato dal giudice
+  (modalità auto, giudice spento, macchina senza hook) ha la carta minima "Aspetta un tuo permesso"
+  (`chiedePermesso`) e si apre: Approva e Nega restano sulle carte del giudice, che portano il comando da
+  confrontare. Ogni gruppo dice in quattro parole cosa c'è dentro (`DENTRO_GRUPPO`). In testa: il nome, "+
+  Compito", il conto per gruppo, le macchine e a destra i permessi approvati oggi col pulsante "Decidi tu i
+  permessi" / "Lascia i permessi ad Arturo" (Maiusc+G due volte da tastiera). Mentre il Direttore è aperto il
+  pannello Da fare si nasconde e torna com'era all'uscita (`pannelloConCoda` di `tessere.js`, chiamato dal timer
+  di `coda.js`), la testata dice "Direttore" e niente della scheda nascosta, la barra in basso dice "Direttore ·
+  N". La barra dice "Nessuna scheda aperta" al posto di "Nessuna sessione aperta". Banco HZ212. La sonda finta
+  della prova dal vero accetta in `nascite.jsonl` un campo `sessione` che cambia i campi della sessione finta
+  (stato, carta): così il Direttore si prova con un permesso che aspetta.
+- Il Direttore compatto (22/11/2026): due liste, Sessioni (gruppi aspettano, lavorano,
+  comando, errori, non rispondono, approvati) e Compiti (bozze, Tocca a te, Decidi tu), da `sezioniDirettore` di
+  `sessioni.js`. In testa, su una riga, l'interruttore "Per stato | Per progetto" (anche P da tastiera): per
+  progetto i gruppi sono i progetti, prima quelli con qualcosa che ti aspetta, poi per nome, "Senza progetto" in
+  fondo; ogni riga dice allora il suo stato, e il dove non ripete il progetto. La scelta resta in
+  `direttore.json` nella cartella dell'app. Ogni riga sta su una linea; sotto il puntatore, al posto dello
+  stato, ci sono i comandi rapidi (`rapidiRiga`): su una sessione Apri, Scrivi, Ferma (se lavora), Chiudi con
+  /fine e Menu; su un task UF Apri, Nota, Già fatto, Scarta; su un permesso Approva, Nega, Apri. Chiudi con
+  /fine vuole il secondo clic entro 2 s ("Clicca ancora per chiudere", `toccoDoppio`). La riga di sessione
+  scelta ha gli stessi comandi come pulsanti (`PULSANTI_SESSIONE` di `coda.js`). `righeOrchestra` porta i
+  `verbi` della sessione (menu e Ferma). Banco HZ216.
+- Lo strumento note su ogni schermata (22/11/2026): il velo (⌘⇧N) riconosce il Direttore e ogni dialogo o menu
+  dalla radice della sua vista (`SCHERMATE` di `nota.js`) e scrive "Elemento · Schermata"; blocco
+  `direttore` o `dialogo`, e la nota non legge il terminale. Prima sceglie la vista disegnata in cima al punto,
+  poi l'elemento più piccolo lì dentro: sopra un dialogo vinceva la riga del Direttore sotto, più piccola. Fra
+  i prefissi di `PREFISSI` vince il più lungo. Senza `window.elements()` lo stack `lavoro` su `coda` dà il
+  blocco `direttore`. HZ217 legge ogni id del mod (`.id(...)` e il primo argomento dei pulsanti) e boccia un
+  id senza nome: una schermata nuova deve dare un nome ai suoi id. Provato dal vero: ⌘⇧N si apre anche sopra
+  Nuovo compito.
+- Il compito nuovo (20/11/2026, #6186): ⌘N (Ctrl+Shift+N su Windows, comando `arturo.compito`) apre il dialogo
+  di `compito.js`; lo apre anche "+ Compito" nella testata dell'Orchestratore. Scrivi il compito e Volta propone
+  il progetto mentre scrivi (`scelteCompito` di `sessioni.js`): prima i progetti che il testo nomina (slug,
+  titolo, nomi alternativi, riga di stato), poi il progetto aperto, "Progetto nuovo" e "Senza progetto".
+  "nome: compito" dice il progetto a mano. Se il testo non nomina un progetto, dopo un secondo di pausa
+  `volta_compito.py` chiede a Haiku (senza strumenti, hook e MCP) e la sua risposta va in cima, solo se è un
+  progetto dell'elenco e finché la persona non ha usato le frecce; `"compito_modello": "spento"` in
+  `arturo.json` lo toglie. Invio fa nascere la sessione in background, senza scheda, e la finestra resta dov'è;
+  ⌘Invio la fa nascere e la apre. Il dialogo manda `arturo.compito-<slug|nuovo-slug|senza-progetto>-<testo
+  esadecimale>` (`compitoapri-` con ⌘Invio, al più 1.000 caratteri) e la barra fa nascere la sessione
+  (`compito` di `aperture.js`): un progetto noto parte da `/inizio <slug> -- <compito>` sulla macchina del
+  progetto, gli altri sulla macchina di "Nasce su". Il tasto prende lo spazio nuovo di Herdr (`space.new`,
+  `PRENDE` di `volta_mod.py` e di `installa-herdr.sh`), che resta nel menu File. Per le prove senza tastiera:
+  `herdr-app do arturo.compitoscritto-<testo esadecimale>` apre il dialogo col testo già scritto. Banchi HZ175
+  e HZ176.
+  Più compiti di fila (21/11/2026, #6198): le sessioni nascono una alla volta, e un compito mandato durante una
+  nascita aspetta il suo turno (`compitiInFila` di `aperture.js`, al più 8). Chi aspetta riceve l'avviso "Compito
+  in attesa", e quando nasce "Compito partito". La fila sta nella memoria della barra: se Volta si chiude, i
+  compiti non ancora nati si perdono. Il clic su una scheda nuova durante una nascita riceve ancora "Sta già
+  nascendo un'altra sessione". Banco HZ193.
+  Il campo è su una riga sola. Il kit di Herdr ha un campo su più righe (`Textarea` e `TextareaState` di
+  `gpui-base`, lo usa `defaults/frame/feedback`), ma dentro quel campo Invio va a capo e ↑, ↓ e Tab restano
+  al testo: il dialogo perderebbe "Invio parte" e la scelta del progetto con le frecce. L'opzione che fa
+  partire con Invio (`submit_on_enter` di `InputBaseState`) non è esposta ai mod. Passare al campo su più
+  righe chiede tasti nuovi per il progetto e una prova con la tastiera: è una decisione da prendere (#6198).
+- Unisci a… (20/11/2026, #6187): il tasto destro su una tessera di ⌘T e sull'intestazione di un progetto nella
+  colonna ha la voce "Unisci a…" (`menusessione.js`), che apre il dialogo di `unisci.js`: scegli il progetto che
+  resta, poi l'anteprima di `arturo progetti unisci PERDENTE VINCITORE --prova --json` (`unione` di `operazioni.js`,
+  letta da `vistaUnione` di `sessioni.js`), che non scrive niente. L'unione vera parte solo dal clic sul
+  pulsante Unisci, che è il sì della persona: il dialogo manda `arturo.uniscivai-<perdente esadecimale>-<vincitore
+  esadecimale>` e la barra la esegue (`unisci` di `operazioni.js`), una alla volta; lo stato sta in shared
+  `arturo.unione` e a fine lavoro la barra rilegge i progetti. Serve un Arturo che conosce `progetti unisci`
+  (dev dal 20/11/2026): con uno più vecchio il dialogo dice che va aggiornato. Per le prove senza tastiera:
+  `herdr-app do arturo.unisci-<slug>` apre il dialogo, `arturo.unisciprova-<esadecimale>-<esadecimale>` lo apre
+  già sull'anteprima, `arturo.menuprogetto-<slug>` apre il menu del tasto destro di un progetto della colonna
+  e `arturo.menutessera-<slug>` quello di una tessera di ⌘T. Mai `uniscivai` in una prova sui dati veri. Il
+  comando `arturo.unisci-<slug>` lo scrive solo `comandoUnisci` di `sessioni.js`. Banchi HZ177, HZ178 e HZ192.
+- Più progetti insieme (26/11/2026, #6681): nella schermata Progetti (⌘T) ⌘-clic (Ctrl-clic su Windows) sceglie
+  o toglie una tessera, Maiusc-clic sceglie l'intervallo dall'ultima scelta, Maiusc+Spazio la tessera sotto il
+  cursore, Esc svuota la scelta. Con una scelta il clic semplice sceglie invece di aprire, e la barra della
+  selezione prende il posto della riga d'aiuto: "N progetti scelti", Unisci…, Rinomina…, Elimina… e Annulla
+  (`azioniScelta` di `tessere.js`). Le azioni spente restano grigie col motivo al passaggio del mouse:
+  Miscellanea fra gli scelti, una capacità che l'Arturo installato non ha, Rinomina con più di un progetto,
+  Unisci ed Elimina oltre i 30 progetti (`SCELTA_MAX`, uguale a `LOTTO_MAX` di `sessioni.js`). Con un solo
+  progetto Unisci ed Elimina aprono i dialoghi del menu della tessera; con più progetti il dialogo del lotto
+  (`lotto.js`): Unisci parte dalla scelta del progetto che resta, Elimina dall'anteprima verso Miscellanea. Il
+  dialogo chiede l'anteprima (`--prova`) per ogni progetto; il pulsante si accende solo con tutte le anteprime
+  pronte, e un rifiuto di Arturo si toglie dal lotto. Il pulsante manda `arturo.lottovai-<vincitore>-<p1>-<p2>…`
+  (ogni slug in esadecimale, `comandoLottoVai`), e la barra unisce uno alla volta (`unisciLotto` di `operazioni.js`):
+  al primo errore si ferma, e i progetti dopo restano com'erano. Lo stato sta in shared `arturo.lotto`, un lotto
+  rifiutato perché un altro gira in `arturo.lotto.rifiuto`; a lotto finito un solo avviso e la rilettura dei
+  progetti. Per le prove senza mouse: `herdr-app do arturo.lottoprova-<vincitore>-<p1>-…` apre il dialogo
+  sull'anteprima. Mai `lottovai` in una prova sui dati veri.
+  Rinomina progetto (#6681): dalla barra con un progetto scelto e dal menu del tasto destro della tessera e
+  dell'intestazione del progetto (`arturo.rinomina-<slug>`, `rinominaui.js`). Il campo è controllato da
+  `rinominaDa` di `sessioni.js`; il pulsante prima dice "Controlla" (`arturo progetti rinomina VECCHIO NUOVO
+  --prova`) e mostra cosa sposta Arturo, poi "Rinomina". Un nome cambiato spegne l'anteprima. Rinomina scrive
+  anche il titolo nella scheda (`arturo progetti titolo`). Il nome vecchio resta valido in /inizio. Un progetto
+  con la sua cartella nella base Arturo lo rifiuta, e il dialogo mostra le sue parole. Miscellanea non si
+  rinomina. Banchi HZ221, HZ222, HZ223 e HZ224.
+- Cerca doppioni (21/11/2026, #6188): nella schermata Progetti (⌘T), accanto al titolo, il pulsante "Cerca
+  doppioni" apre la revisione di `doppioniui.js` (`arturo.doppioni`). Legge `arturo progetti --json` e mostra le
+  coppie che `doppioni()` di `doppioni.js` dà per probabili: un nome alternativo che è anche un progetto, lo
+  stesso nome scritto in due modi, lo stesso titolo, la stessa riga di stato dello stesso giorno, lo stesso
+  repository, una o due lettere di differenza, un nome dentro l'altro quando uno dei due ha handoff ma non ha la
+  scheda. Un progetto senza scheda e senza handoff non entra in nessuna coppia: `arturo progetti unisci` lo
+  rifiuta, perché non ha niente da unire (prova del 21/11: erano 18 coppie su 22). Un nome contenuto non vale
+  se lega lo stesso progetto a più candidati o se quel progetto ha già una coppia forte; due nomi che cambiano
+  solo nelle cifre sono due edizioni; un repository condiviso da più di due progetti non conta. Ogni riga dice perché e
+  quale resta (`vincitoreProposto`: nome alternativo, scheda, filoni, handoff, data, cartella, nome corto). Quattro
+  gesti: "Unisci" unisce dalla riga, "Guarda l'unione" apre "Unisci a…" già sull'anteprima
+  (`arturo.unisciprova-…`), "Al contrario" scambia i due, "Non sono doppioni" scarta la coppia. Unisci dalla
+  riga (21/11/2026: niente altre schermate): il clic è il sì; il dialogo chiede prima il
+  conto ad Arturo (`--prova`, `dopoProva` di `doppioni.js`) e manda `arturo.uniscivai-…` alla barra solo se il
+  conto è buono e la fonte dei task risponde. La riga dice "Arturo controlla cosa passa…", poi "Arturo copia
+  tutto, poi unisce…", poi "Uniti" con la copia di prima, oppure "Non uniti" col motivo e i pulsanti di nuovo.
+  Una alla volta; una coppia unita non apre più l'anteprima (Arturo direbbe "già unito"). Se la barra rifiuta
+  l'unione prima di cominciarla (non conosce ancora il progetto, o un'altra unione gira) scrive il motivo in shared
+  `arturo.unione.rifiuto` e la riga passa a "Non uniti" (#6290). Banchi HZ195 e HZ196. Le coppie scartate stanno in `~/.config/herdr-app/doppioni-scartati.json`
+  (`scartaDoppione` di `operazioni.js`, lo scrive la barra con `arturo.doppioniscarta-<esadecimale>-<esadecimale>`) e
+  non tornano. Un file che non si legge più come JSON non viene riscritto: lo scarto avvisa e non si salva.
+  Senza un Arturo che sa unire il pulsante non c'è. Banchi HZ187, HZ188 e HZ189.
+- Le coppie scartate su tutte le macchine, e ripensarci (21/11/2026, #6268): ogni voce del file è
+  `{ "n": N, "quando": ms }`, dove `n` conta i gesti sulla coppia: dispari è scartata, pari è rimessa fra i
+  doppioni. Un numero solo (il file del 21/11) vale `n` 1. Il giro delle note (`volta_note.py sincronizza`, ogni
+  2 minuti) porta il file fra le macchine collegate: la lettura delle note porta anche quello, senza una chiamata
+  in più, e se le due copie dicono cose diverse su ogni lato va l'unione (`unisci_scarti`: vale il conto più
+  alto, non l'orologio), con un compare-and-swap. Un file rotto non si unisce e non si riscrive; una macchina
+  senza la cartella di Volta non riceve niente; una finestra di prova (`HERDR_APP_HOME` fuori da
+  `~/.config/herdr-app`) non manda i suoi scarti. Per ripensarci, nel dialogo: "Rivedi le scartate" mostra
+  l'elenco, "Rimetti fra i doppioni" alza il conto (`riprendiDoppione`, comando
+  `arturo.doppioniriprendi-<esadecimale>-<esadecimale>`) e la coppia torna fra le probabili su tutte le macchine.
+  La voce non si toglie mai dal file: tolta a mano, tornerebbe da un'altra macchina. Banchi HZ190 e HZ191.
+- Unisci che si ripara (21/11/2026, #6314): un errore di Unisci non resta un vicolo. `arturo progetti unisci
+  --json` dà a ogni errore un `tipo` (gia_unito, transitorio, scelta, riparabile), la `fase` e la copia di
+  prima; ogni giro scrive `esito.json` nella copia, un guasto a metà anche `errore.txt`. `smistaUnione` di
+  `sessioni.js` decide cosa fa `unisci()` della barra: già unito diventa "Già uniti"; transitorio (la fonte dei
+  task giù) fa un secondo giro dopo due minuti, uno solo; riparabile (una scheda rotta, una cartella degli
+  handoff collegata altrove, un Arturo caduto senza JSON) fa nascere su questa macchina, in background nel
+  vincitore, la sessione col compito di `testoRipara`: errore, fase, copia, il conto prima dell'unione,
+  nessuna altra coppia, niente cancellato, la scelta alla persona se serve. La sessione rilancia lo stesso
+  Arturo della barra (`comandoArturo`). Una coppia si ripara al più una volta ogni sei ore
+  (`riparazioni-unione.json` nella cache di Volta); `"ripara_unione": "spenta"` in `arturo.json` la toglie. Un
+  conto rifiutato come riparabile va lo stesso alla barra: nella riga, e nel dialogo col pulsante "Ripara e
+  unisci". Un vincitore che la barra non ha ancora letto si rilegge prima del "Non conosco il progetto"
+  (`rileggiProgetti`). Un'unione scaduta può essere ancora in corso e non si rilancia mai. Il clic su Unisci
+  è il sì della persona per quella coppia sola. Banchi HZ198, HZ199, HZ200; prova dal vero S5 e S6.
+- Le schede delle sessioni di un'altra macchina (16/11/2026, #5802): nascono in uno spazio di quella macchina
+  (`space.new` con `machine`), con `/usr/bin/env VOLTA_DA=<questa macchina> claude attach <id>` lanciato là
+  (`argvRemoto` di `sessioni.js`). Così restano aperte a questa macchina spenta, e l'app Herdr del telefono,
+  che parla col core di quella macchina, le vede. Il segno `VOLTA_DA` dice quale finestra ha aperto la scheda:
+  solo quella la chiude, la stacca e la manda in congedo quando sparisce (`mia`, `mie`); le altre la portano
+  soltanto davanti. Restano qui con ssh le sessioni di una macchina giù o Windows, e quelle aperte prima che
+  Volta conosca il nome di questa macchina.
+- Le note sulla finestra fra le macchine (12/11/2026): dopo ogni giro dell'elenco `volta.js` lancia
+  `arturo/mods/arturo/volta_note.py sincronizza`. Per ogni macchina di `hc machine ls` legge le note di là,
+  scarica le mancanti, porta di là quelle di qui e sulle comuni scrive l'unione (`unisci`: filo unito,
+  stato più avanti, niente orologi), ogni scrittura solo se il file è ancora quello letto. Prende `hc()`,
+  `macchine()` e le altre funzioni da `volta_sonda.py`. L'esito sta in `~/.cache/volta-note/stato.json`,
+  fuori da `~/.cache/volta` che la finestra guarda. Le note non si cancellano: una cartella tolta torna.
+- La scheda davanti la sceglie la persona (23/11/2026, HZ218): `apriSessione` di `aperture.js` porta davanti una scheda
+  solo se la scheda in primo piano è ancora quella del gesto (`opz.fuoco`, o quella letta all'inizio). Il giro di
+  `allineaSpazi` passa `dietro`; la nascita e lo Sposta passano il fuoco del gesto, e una voce di `volo.json`
+  senza fuoco apre dietro. Dietro vuol dire `focus: false` di `tab.new` e `space.new`, senza `space.select`.
+- L'ordine dei progetti nella colonna è per titolo (23/11/2026, HZ219): `progetti()` di `dati.js` non guarda più
+  lo stato degli spazi, i todo né la data dell'handoff, che lo rimescolavano a ogni giro. Le sezioni restano.
+- La macchina davanti (17/11/2026, #5881): una sessione in background, o agganciata da un'altra macchina, non
+  sa dove sta la persona. Al più ogni minuto, dopo il giro delle note, `volta.js` lancia
+  `arturo/mods/arturo/volta_davanti.py giro`: ogni macchina di `hc machine ls` dice da quanto nessuno tocca
+  tastiera o mouse (HIDIdleTime sul Mac, GetLastInputInfo su Windows fuori dalla sessione 0), e su ognuna va lo
+  stesso `~/.cache/volta-davanti/davanti.json`, con l'ultimo tocco per host. L'unione tiene il tocco più recente
+  di ogni host, così una Volta che non raggiunge una macchina non cancella quello che sa l'altra. La sessione
+  lancia `python3 ~/.config/herdr-app/mods/arturo/volta_davanti.py leggi`: dice "qui", "un'altra" col nome
+  `hc exec --on` per raggiungerla, o "ignota" senza file o con l'ultimo tocco oltre 15 minuti, e allora Claude
+  chiede una volta. Il disegno sta in `docs/browser-e-macchina.md` di Arturo. Banco DV in
+  `volta/test-volta-davanti.py`.
+- Il microfono (11/11/2026): Claude Code registra la dettatura dall'ingresso audio predefinito della
+  macchina dove gira la sessione. `arturo/mods/arturo/volta_microfono.py` porta là il microfono di
+  questa macchina: ffmpeg lo cattura, ssh lo manda, il ricevitore lo suona in BlackHole 2ch e per la
+  durata del ponte mette BlackHole come ingresso predefinito, poi rimette quello di prima. Lo accende
+  `volta.js` (decisioni in `microfono.js`) quando la scheda in primo piano aggancia con ssh una sessione
+  di un'altra macchina. Solo fra Mac; la macchina della sessione deve avere BlackHole e ffmpeg.
+  La cattura passa da `aresample=async` (`comando_cattura`, 15/11/2026): avfoundation lascia buchi nei
+  campioni, il PCM grezzo non porta i tempi, e senza il filtro l'altra macchina suona solo silenzio.
+  Dal 27/11/2026 (#6757) il microfono si apre solo con la barra spaziatrice tenuta. Il ponte resta acceso
+  ma manda silenzio (640 byte di zeri ogni 20 ms), e ffmpeg non gira: la luce della webcam resta spenta.
+  `src/terminal.rs` manda `1` a ogni ripetizione della barra e `0` al rilascio sul socket datagram
+  `~/.cache/volta/microfono.sock`. Al primo `1` il ponte apre la cattura e, al primo byte d'audio, crea
+  `microfono.pronto`; la chiude 400 ms dopo `0`, o dopo 500 ms senza `1`. Finché `microfono.pronto`
+  manca, il terminale trattiene gli spazi ripetuti (al massimo 1,5 s), così il "listening" di Claude
+  Code parte quando l'audio passa e le prime parole non si perdono. Senza socket la barra scrive come
+  prima. La Brio 300 impiega circa 870 ms ad aprirsi, il microfono integrato circa 340 ms.
+  Guida del ponte (#5335, 26/11/2026):
+  - Sul computer che hai davanti servono macOS, ffmpeg (`brew install ffmpeg`), il permesso Microfono per
+    Volta e la chiave ssh verso l'altra macchina. Su Windows e Linux Volta non accende il ponte e non
+    mostra la riga.
+  - Sull'altra macchina servono macOS, BlackHole 2ch (`brew install blackhole-2ch`, chiede la password
+    di amministratore), ffmpeg e python3. Finché il ponte è acceso l'ingresso audio predefinito di là è
+    BlackHole: una chiamata o una registrazione su quella macchina in quel momento sente la tua voce, e
+    non il suo microfono. Il ponte si spegne un minuto dopo che lasci la scheda, e l'ingresso di prima torna.
+  - Se il ricevitore muore male (kill -9, riavvio), la sonda delle sessioni lancia `ripara` alla lettura
+    dopo, e l'ingresso di prima torna. A mano: `python3 ~/.config/herdr-app/mods/arturo/volta_microfono.py
+    ripara` sull'altra macchina.
+  - Per spegnerlo: un clic sulla riga "Microfono" sotto "Tutte le sessioni" (interruttore
+    `arturo.microfono.spento`). Per toglierlo del tutto: `brew uninstall blackhole-2ch` sull'altra macchina.
+  - Registri: `microfono.log`, `microfono.err` e `microfono-ricevi.log` in `~/.cache/volta`; oltre 512 KB
+    un registro passa a `.1` e riparte vuoto.
+  - Due finestre di Volta sulla stessa macchina non si chiudono più il ponte a vicenda: dal 12/11 (#5449)
+    una Volta di prova ha la sua cartella, quindi il suo `spegni` d'avvio non tocca il ponte della vera.
+- Le attese del mod (19/11/2026, #6109): ogni lavoro "in corso" di `volta.js` (note, macchina davanti,
+  microfono, carte UF, chiusura automatica, ripresa, handoff, stacco, allinea, orfani, Sposta, apri, porta,
+  nomi, inizi) salva l'ora di partenza al posto di `true`. A ogni giro dell'elenco `sciogliAppese` spegne
+  quelle accese da due tetti (`TETTI_ATTESE`, con `liberaAppese` di `sessioni.js`) e il registro scrive
+  "attesa appesa". `lascia` spegne un'attesa solo se è ancora la sua: una vecchia tornata tardi non spegne
+  la nuova. Uno Sposta appeso libera anche la sessione e la sua voce in coda. La barra dei progetti, le
+  note della testata e il controllo del mod hanno lo stesso tetto all'ingresso. Banco VM50.
+- Il sonno del Mac non è un'attesa appesa (21/11/2026, #6107). Col coperchio chiuso il MacBook dorme e si
+  sveglia pochi secondi ogni tanto: l'orologio salta, il giro in corso no, e torna da sé al risveglio. Dal
+  19 al 21/11 sul MacBook 18 "giro appeso" su 25 erano sonni (confronto con `pmset -g log`), e a ogni
+  risveglio partiva un secondo giro accanto al primo. `battito` di `volta.js` gira a ogni `aggiorna`: un
+  salto fra due battiti oltre `OGNI` più `SONNO_MS` (`dormito` di `sessioni.js`) è un sonno, va nel registro
+  come "sonno" e in `this.sonni`. Il giro e `liberaAppese` tolgono dall'età i sonni finiti dopo la partenza
+  (`dormitiDa`): i due tetti si contano da svegli. L'ora di partenza non cambia, perché `lascia` la usa per
+  riconoscere la sua attesa. "giro appeso" e "attesa appesa" hanno il livello avviso, e "attesa appesa"
+  dice quale attesa nel campo `errore`: `volta_registro.py riassunto --livello avviso` li mostra, e da qui un "giro
+  appeso" vuol dire appeso da sveglio. Banco VM60 e VM48, coi veleni sui file JS (`VELENI_JS`).
+  Dal vero: `python3 volta/sonno-dal-vero.py rotto corretto` ferma con SIGSTOP una finestra di prova per 150 s
+  durante un giro; col conto del sonno spento il registro scrive "giro appeso", col mod com'è scrive "sonno".
+- "Non letto" vale "occupato" (19/11/2026, #6110). `TROVA` di `volta_sposta.py` dice "nessuno" solo dopo un
+  elenco di `claude agents` letto davvero; se cade, scade o stampa altro risponde `{errore, nonLetto}`. Sposta
+  tratta quel turno come in corso: non chiude le schede e non lancia `claude stop`. `riprovaSposta` di
+  `sessioni.js` lo riprova ogni minuto, al più `SPOSTA_NON_LETTO_MAX` volte, poi avvisa. Il capo, con l'elenco
+  delle sessioni illeggibile o con questa macchina irraggiungibile, non fa nascere lead e lascia
+  `capo-lead.json` com'è. Banco HZ168. Dal 19/11 (#6126) il segno arriva alla coda anche dal secondo controllo
+  (`fineSposta` di `spostamento.js`, dopo la preparazione della cartella), e un errore certo di `--controlla` (`certo`,
+  l'id non valido) esce subito invece di tornare in coda. Banchi HZ122 e HZ168.
+
+## Funzioni nuove e potatura (23/11/2026, revisione, passo 9d)
+
+Volta ha già più funzioni di quante la persona ne usi (revisione del 22/11/2026, V7: 434 commit in 15 giorni,
+0 eventi Sposta in 10 giorni sul Mac fisso). Due regole fermano la crescita.
+
+- **Regola d'ingresso.** Una funzione nuova di Volta nasce con due cose, scritte nello stesso commit:
+  1. un evento d'uso nel registro (`registra(...)` di `volta_registro.py`), così si vede se qualcuno la usa;
+  2. una data di revisione nella sua voce di questo file: "da rivedere il <data, un mese dopo>".
+  Senza tutte e due la funzione non entra. Se il lavoro è utile anche a chi non ha Volta (calcoli, ripresa,
+  carta di sessione), non si scrive nel mod: va in Arturo, con i suoi banchi, e Volta lo chiama e lo disegna.
+  Cerca doppioni è il modello: il calcolo sta in `arturo progetti doppioni`.
+- **Potatura mensile.** Il primo lunedì del mese: `python3 arturo/mods/arturo/volta_registro.py riassunto
+  --ore 720 --tutte` (30 giorni, tutte le macchine). Una funzione con zero eventi in 30 giorni si spegne di
+  serie nel commit della potatura, e la sua voce passa da questo file a una riga sola, "spenta il <data>".
+  Una funzione con la data di revisione scaduta e nessun evento si pota allo stesso modo. Nella scheda del
+  progetto restano solo i gotcha delle funzioni accese.
+- **Budget del mod.** Un pezzo di codice del mod che gira più di 50 ms in un render, o 500 ms in un evento,
+  lo ferma Herdr senza errore (QuickJS, `sandbox.rs`). In node il banco non lo vede. Il calcolo lungo non va
+  nel mod; se resta, cede il turno con `await cx.sleep(0)`. Il 22/11/2026 il dialogo dei doppioni restava
+  su "Cerco i doppioni…" per questo.
+
+## Prova dal vero (tasti e clic veri in una finestra di prova)
+
+Dal 21/11/2026 (#6197, #6267, #6214) Volta si prova da sola con tasti e clic veri. macOS rifiuta l'input
+finto a un processo senza il permesso di Accessibilità, quindi l'input entra da dentro l'app:
+`herdr-app prova` (`src/prova.rs`) lo consegna a GPUI nello stesso punto in cui arriva un tasto vero. Nessun
+permesso di macOS, nessun input sulla Volta della persona.
+
+- Il verbo: `herdr-app prova elements [--id ID | --prefix P]`, `prova key <tasto>...` (sintassi di
+  `keys.json`: `cmd-n`, `down`, `enter`, `cmd-enter`, `escape`), `prova type <testo>`,
+  `prova click --id ID [--right]`, `prova click <x> <y> [--right]`. Ogni risposta è JSON, e un `error` esce 1.
+  Al più 20 tasti e 200 caratteri per richiesta. `herdr-app prova --help` dà l'elenco.
+- La guardia: la finestra risponde solo con tre condizioni insieme, lette a ogni richiesta: `HERDR_PROVA=1`,
+  una `HERDR_APP_HOME` diversa da `~/.config/herdr-app`, una `HC_SESSION` non vuota. La Volta della persona
+  rifiuta sempre.
+- **Un bersaglio ha un id sul suo `div`.** `prova elements` e `prova click --id` vedono solo un `div`, un
+  `h_flex` o un `v_flex` con un `.id("…")` suo. Non vedono l'id di un componente (`Button`, `Input`) né le
+  righe di un elenco virtuale. Chi aggiunge un pulsante, una riga o una voce di menu al mod mette l'id sul
+  `div` che riceve il clic, come `bottone()` di `unisci.js` e di `doppioniui.js`. Senza id il bersaglio si
+  raggiunge solo con le coordinate, e la prova si rompe al primo cambio di disegno. Un clic su un id coperto
+  risponde `is covered by <id>`, su un id fuori dal fotogramma `is not visible`.
+
+### La ricetta
+
+1. **Il binario di prova.** `cargo` non gira mai dentro `~/Documents`, worktree compreso: build e test Rust
+   stanno nel clone `~/src/volta-celeste`, con `volta/prova-build.sh`. Un comando per chiamata:
+   ```
+   bash volta/prova-build.sh stato                          # ramo e punta del clone
+   bash volta/prova-build.sh entra <commit>...              # ramo prova-dalvero da origin/volta, coi commit sopra
+   bash volta/prova-build.sh copia <worktree> <file>...     # i file ancora in lavorazione
+   bash volta/prova-build.sh cargo test --locked prova::
+   bash volta/prova-build.sh cargo build --release --locked
+   cp ~/src/volta-celeste/target/release/herdr-app ~/.cache/prova-dal-vero-build/herdr-app-prova
+   bash volta/prova-build.sh esci                           # il clone torna al ramo di prima, pulito
+   ```
+   `esci` è obbligatorio: la build notturna usa lo stesso clone. I veleni dei test Rust stanno in
+   `python3 volta/prova-veleni-rust.py [prova|update]` (il verbo prova e la firma dell'app, #6244), da
+   lanciare fra `entra` ed `esci`.
+2. **Il giro corto.** `python3 volta/prova-dal-vero.py fumo` prepara la corsa, apre la finestra, manda un
+   tasto e uno scatto, chiude e pulisce. Esce 0 se regge.
+3. **Gli scenari.** `python3 volta/prova-dal-vero.py tutto` esegue S1 (un compito da ⌘N), S2 (Cerca doppioni
+   col mouse), S3 (Unisci a… dal tasto destro), S4 (Unisci dalla riga di Cerca doppioni), S5 (Unisci su un
+   progetto che la barra non ha ancora letto, #6290 e #6314), S6 (un errore riparabile fa nascere la sessione
+   che ripara, #6314) e S7 (il Direttore con un permesso che aspetta: comando, Approva, Nega, Apri, pannello Da
+   fare nascosto e ripristinato, #6357). Ogni passo lascia uno scatto. Esce 0 se i sette sono verdi. `PROVA_ARTURO=<cartella>`
+   copia nella casa finta un altro Arturo, per provare un ramo di Arturo prima di pubblicarlo.
+4. **I veleni dal vero.** `python3 volta/prova-dal-vero.py avvelena` (anche `--avvelena`) rilancia ogni
+   scenario su una copia rotta del mod. Ogni veleno deve dare "rosso giusto"; "NON ATTACCA" vuol dire che lo
+   scenario non sorveglia quel punto.
+5. **La casa finta.** `python3 volta/prova-dal-vero.py finta` esegue le quattro prove della casa finta, senza
+   finestra.
+6. **I resti.** `python3 volta/prova-dal-vero.py resti` elenca processi e cartelle di prova rimasti. Esce 0
+   solo se non c'è niente.
+
+`fumo`, `tutto` e `avvelena` prendono `--app build` (di serie: il binario del punto 1) o `--app installata`
+(`~/Applications/Volta.app`, valida solo quando la Volta installata ha il verbo `prova`). Per lavorare a
+mano, un passo alla volta: `prepara`, `lancia`, `passo <argomenti di herdr-app>` (`passo prova key cmd-n`,
+`passo prova click --id X`, `passo shot f.png`), `chiudi`.
+
+### Dove sta tutto
+
+- La corsa: `~/.cache/prova-dal-vero/<corsa>/`, con `app` (la casa della finestra), `base` (dove nascono le
+  sessioni), `lavoro`, `Volta Prova.app` (il bundle), `home` (la HOME finta di Arturo) e `finti`. Alla
+  chiusura la corsa sparisce.
+- Gli esiti: `~/.cache/prova-dal-vero/esiti/<data_ora>/`, con gli scatti, `esito.json` e i registri della
+  corsa. Restano, e si guardano dopo ogni `tutto`: uno scenario verde con uno scatto sbagliato non è provato.
+- La casa finta: in `arturo.json` della casa di prova la chiave `arturo` punta a `volta/arturo-finto.py`, che
+  lancia una copia di Arturo con HOME = `<corsa>/home`. Lì ci sono due progetti doppioni, `fenice-vecchia` e
+  `fenice`; S3 li unisce, e S4 semina a finestra aperta una seconda coppia, `grifone-vecchio` e `grifone`
+  (`semina_coppia`), poi aspetta che la barra ne mostri le tessere. S5 semina prima un progetto spia, `spia-giro`:
+  quando la sua tessera compare, la barra ha appena riletto i progetti, e il giro dopo arriva fra 30 secondi. In
+  quella finestra di tempo S5 semina una terza coppia, `cervo-vecchio` e `cervo`, e clicca Unisci: il dialogo la
+  conosce, la barra no: la barra rilegge i progetti, unisce, e la riga deve dire "Uniti" (`dp-uniti-<chiave>`).
+  Fino al 21/11 qui la riga diceva "Non uniti" (#6290). Se il dialogo è troppo lento, S5 esce rosso e lo dice:
+  la prova non vale. S6 semina `airone-vecchio` e `airone`, con la cartella degli handoff di `airone-vecchio`
+  collegata ad `airone-archivio`: il clic su Unisci deve far nascere la sessione che ripara in `airone`, e la
+  riga dire "Arturo la ripara" (`dp-ripara-<chiave>`). La chiave `volta` punta a `volta/sonda-finta.py`: una nascita diventa una riga di
+  `<corsa>/nascite.jsonl`, l'elenco passa alla sonda vera, ogni altro gesto è rifiutato. Le chiamate stanno in
+  `<corsa>/arturo.jsonl` e `<corsa>/sonda.jsonl`. A fine `tutto` lo script controlla che la HOME vera sia
+  uguale a prima.
+
+### Regole
+
+- Casa, base, cartella di lavoro e bundle stanno fuori da Documenti, Scrivania e Download. `prepara` passa
+  ogni percorso dalla guardia e rifiuta anche la casa vera di Volta.
+- Il binario di prova non è firmato e non si lancia mai da solo, nemmeno per `--version`. Entra in una copia
+  di `Volta.app`, firmata con "Arturo firma locale" e verificata prima del lancio.
+- Il bundle si chiama "Volta Prova.app": con `Volta.app` nel percorso l'app sposta `~/.local/bin/herdr-app`
+  sul bundle di prova, che poi sparisce.
+- `hc server status` accende un core spento: lo stato del core di prova (`HC_SESSION=hzp-dalvero`) si legge
+  dai processi.
+- Una corsa alla volta (`corsa.json`) e un comando alla volta (`lucchetto`). La pulizia gira sempre: in
+  `finally`, e su SIGINT e SIGTERM.
+- La finestra risponde prima di avere caricato l'elenco: uno scenario aspetta l'elemento che gli serve
+  (`c_e`, `aspetta` di `Banco`) e giudica dagli effetti (file, registri), non dal disegno.
+- Uno scenario nuovo entra in `SCENARI` con almeno un veleno in `VELENI`; il testo da rompere sta una volta
+  sola nel mod (lo controlla PV06).
+
+### Il banco PV
+
+`python3 volta/test-volta-prova.py` (PV01-PV06, `--solo PV03` per un caso, `--avvelena` per i veleni) prova
+gli script senza aprire finestre: la guardia di `prepara`, il contratto della sonda finta, l'involucro di
+Arturo, l'ambiente di lancio, la pulizia, e che ogni scenario abbia il suo veleno. Lavora in una cartella
+temporanea; solo PV03 usa `~/.cache/prova-dal-vero`, col lucchetto. Non è nella CI: gira solo su macOS e va
+lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `arturo-finto.py` o
+`sonda-finta.py`.
+
+### Cosa la prova non copre
+
+- Il livello di macOS: la barra dei menu nativa, il primo piano della finestra, hover e trackpad veri.
+- Gli accenti composti con un tasto tenuto e la dettatura.
+- L'unione di un doppione vero e la nascita di una sessione Claude vera: la prova lavora solo sulla casa finta.
+
+## Log e diagnosi (18/11/2026, step 7 della revisione)
+
+- L'app scrive ogni riga di `tracing` anche in `volta.log` (`src/applog.rs`): `~/Library/Logs/Volta/` sul
+  Mac, `%LOCALAPPDATA%\Volta\Logs\` su Windows, `<HERDR_APP_HOME>/logs` per una casa di prova,
+  `VOLTA_LOG_DIR` sopra tutte. Oltre 2 MB passa a `volta.1.log`, fino a `volta.4.log`. Ore in UTC. Il livello
+  si sceglie con `HERDR_APP_LOG` (di serie `warn,herdr_app=info,gpui_shell=info`); un panic entra nel log.
+- I log dei LaunchAgent (`volta-mod.log`, `volta-sync.log`, `volta-canale.log` in `~/Library/Logs`) si
+  ruotano a ogni `volta_mod.py controlla`: oltre 1 MB la copia va in `<nome>.1.log`, fino a `.3`, e il file
+  si svuota sul posto, perché launchd lo tiene aperto in coda.
+- Ogni riga del registro (`volta_registro.py`) porta `livello`: debug, info, avviso, errore. Senza, viene
+  dall'esito (ok è info, ripiego è avviso, il resto è errore). `riassunto --livello avviso` tiene avvisi ed
+  errori, anche sulle altre macchine con `--tutte`.
+- Il giro di `volta.js` scrive "giro exec" (quanto ha aspettato `volta_sonda.py volta`) e "giro lettura"
+  (quanto la lettura di `sessioni.json`), a livello debug, prima del "giro" (D3, 24/11/2026). Se exec non
+  torna, manca "giro exec". Servono a trovare i blocchi da 120 s dopo la fine della sonda.
+- `volta_sonda.py volta --scrivi` scrive `sessioni.json` appena risponde questa macchina, e di nuovo a ogni
+  altra che risponde (D1, 24/11/2026). Una macchina ancora in lettura tiene le righe di prima, segnate
+  `vecchia`, senza "Non risponde". La scrittura parziale parte solo se le macchine che hanno risposto
+  cambiano qualcosa.
+- `volta diagnosi` (o `python3 ~/.config/herdr-app/volta_mod.py diagnosi [--uscita DIR]`) scrive sulla
+  Scrivania `volta-diagnosi-<data>.zip`: versioni di app, mod, core e claude, gli stati dei controlli, tre
+  giorni di registro con gli errori a parte, la coda dei log. Non entrano sessioni, titoli, progetti né
+  valori delle impostazioni; la casa diventa `~`, i segreti `<segreto>`, le email `<email>`. Il comando
+  `volta` lo scrive `volta_mod.py` in `~/.local/bin` (Mac e Linux): i sottocomandi di `volta_mod.py` vanno
+  a lui, il resto a `herdr-app`. Su Windows si lancia `volta_mod.py` con Python.
+
+## Build e aggiornamenti (il Mac che pubblica)
+
+- `volta/volta-sync.sh`: se Herdr ha un tag nuovo, rebase del ramo `volta`, build con
+  `scripts/package`, controllo dei mod, pubblicazione di pacchetto e `app/latest.json` nel canale.
+  Se il rebase va in conflitto, la versione resta quella di prima e lo script lo dice.
+  Dopo il rebase controlla anche che `NOTICE` elenchi tutti i file Rust diversi dal tag di Herdr (Apache 2.0:
+  ogni file cambiato lo dichiara): un file in più o in meno ferma la corsa con ERRORE e dice quale. Sul tag
+  nuovo l'elenco si rifà con `git diff --name-only <tag> HEAD -- '*.rs'` (#6423, banco VS14).
+- Su Windows l'app non si aggiorna da sola: `app_windows()` di `volta_mod.py` confronta `herdr-app --version`
+  con `app/latest.json` del canale. Se il canale è più nuovo, la riga del mod in Impostazioni dice "Volta da
+  ricompilare" e `versione` ne spiega il motivo (#6423, HZ57).
+- Canale delle macchine di chi mantiene Volta: un indirizzo nella sua rete privata, fuori da questo repository.
+  Lo scrive `volta-sync.sh` in `app/latest.json`, e le macchine lo leggono da `app_canale` di `arturo.json`.
+  Dal 29/11/2026 l'indirizzo scritto nella build è un altro: le Releases del repo pubblico (vedi "Il canale
+  dell'app"). `VOLTA_RELEASES_URL` cambia l'indirizzo al build o a runtime.
+- `.github/workflows/release.yml` di Herdr non parte più sui tag (F7, 29/11/2026): pubblicava nel bucket di
+  Herdr con segreti che Volta non ha. Resta la build di cache su `master` e a mano.
+- Firma: identità "Arturo firma locale" del portachiavi (`firma-locale.sh` del ramo `herdr` di Arturo);
+  `VOLTA_FIRMA=adhoc` firma ad hoc, solo per le prove. Dal 21/11/2026 (#6244) l'app di rilascio installa solo
+  una build che soddisfa `arturo/firme/volta-app.requisito`, cioè l'impronta del certificato del Mac che pubblica:
+  una build ad hoc o non firmata non entra dal canale, e l'app non la rifirma più.
+- NON lanciare la build di prova non firmata (`target/release/herdr-app`) con Documenti a portata: cwd, mod o
+  casa di Herdr sotto `~/Documents`. macOS apre il dialogo dei permessi, e senza risposta ogni accesso a
+  Documenti della macchina scade con EINTR, ssh compreso (18/11/2026, due ore). Usa la build firmata, oppure
+  `check` da `~/src`. Nelle sessioni di Claude lo ferma `hooks/herdr-dev-guard.py` della config; la barra dice
+  "Un permesso di macOS aspetta una risposta sullo schermo" (HZ166).
+- Con Documenti appeso anche `os.path.isdir` aspetta 20-40 s e poi dà False (19/11/2026, #6111). La nascita
+  prova con `ls` la cartella e la base dei progetti prima di ogni `isdir`, così non nasce nella casa. Il giro
+  guarda le cartelle delle sessioni tutte insieme entro `CARTELLE_S` (3 s, `cartelle_vive`): oltre il tetto
+  segna la macchina col permesso. Con il permesso già noto dalla SONDA non le guarda. Banco HZ169.
+
+## Distribuzione beta (tester fuori dalla rete)
+
+Piano del 20/11/2026: i tester ricevono Volta dal repo privato di distribuzione `stellakamikaze/volta-beta`
+(release con l'app, installatore, copia di `arturo/`, guida). Non vedono questo repo. Primo tester: un Mac
+Apple Silicon con Claude Code e il plugin pubblico di Arturo, senza Tailscale.
+
+### Spike del 20/11/2026: firma e `gh` nel LaunchAgent
+
+- **Firma, caso A.** Una build firmata sul Mac che pubblica con "Arturo firma locale" passa la verifica su un Mac che
+  non ha quel certificato. Prova su un MacBook Air: il suo portachiavi ha un'identità con lo stesso nome ma
+  un'altra chiave (SHA-1 `AD5F404D…`), e il certificato del Mac che pubblica (`CB7B0DBE…`) non c'è. Sull'app
+  arrivata dal canale: `codesign --verify --deep --strict ~/Applications/Volta.app` esce 0. Il requisito
+  designato è `identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"cb7b0dbe…"`, senza
+  `anchor`: è legato alla chiave del Mac che pubblica e resta uguale fra le build. Quindi il codice di firma non
+  cambia per i tester. Dal 21/11/2026 (#6244) questo requisito sta in `arturo/firme/volta-app.requisito`, e
+  l'app di rilascio (`src/update.rs`, `APP_REQUIREMENT`) e `volta_mod.py` (`firma_buona`) accettano solo le
+  build che lo soddisfano: niente nome senza impronta, niente ad hoc, niente rifirma.
+- **Gatekeeper.** `spctl -a -vv` sulla stessa app dice `rejected`: un'app scaricata con la quarantena non
+  si apre. L'installatore scarica con `gh` e toglie `com.apple.quarantine`.
+- **Il certificato del Mac che pubblica non si rigenera.** Se cambia, il requisito designato cambia e ogni tester
+  perde i permessi di macOS. Serve una copia `.p12` fuori dalla macchina: al 20/11/2026 non c'è ancora.
+- **`gh` e git https dal LaunchAgent in sandbox.** Un LaunchAgent di prova nel dominio `gui`, col profilo di
+  `profilo_sandbox()`, ha dato: `gh auth status` 0, `gh api repos/stellakamikaze/volta --jq .private` =
+  `true`, `gh release list` 0, e un clone https sparso del repo privato riuscito con
+  `-c credential.https://github.com.helper= -c credential.https://github.com.helper='!gh auth git-credential'`.
+  Documenti negato come atteso. Lo specchio delle release e il clone del mod girano quindi dentro la
+  sandbox, senza `gh auth setup-git`.
+- **Non provato qui:** un utente macOS nuovo senza nessuna identità "Arturo firma locale" nel portachiavi,
+  e i dialoghi dei permessi fra due build su quell'utente. Li copre la prova su ambiente pulito.
+
+### Il canale dell'app (#6217)
+
+`app_releases()` in `src/update.rs` sceglie il canale a ogni controllo, in quest'ordine: la variabile
+`VOLTA_RELEASES_URL`, poi `app_canale` di `arturo.json` nella casa dell'app, poi l'indirizzo scritto nella
+build. Un file assente o rotto, o un valore vuoto, vale come nessun canale. La stessa build serve le
+macchine di chi mantiene Volta e i tester: a un tester `app_canale` indica lo specchio locale (`file://…`). Test:
+`app_channel_env_wins_then_arturo_json_then_build`, `check_from_reads_a_file_channel`.
+
+**La forma GitHub (F7, 29/11/2026).** L'indirizzo scritto nella build è
+`https://github.com/stellakamikaze/volta/releases/latest/download`: fuori dalla rete privata il Mac che pubblica
+non risponde. Le Releases di GitHub sono piatte per tag, senza la cartella `app/`. Quindi `channel_url()` di
+`src/update.rs` sceglie i percorsi dalla fine dell'indirizzo:
+
+| Canale | `latest.json` | `changelog.md` della versione |
+|---|---|---|
+| finisce in `/releases/latest/download` | `<canale>/latest.json` | `<repo>/releases/download/v<versione>/changelog.md` |
+| ogni altro (rete Tailscale, `file://` dei tester) | `<canale>/app/latest.json` | `<canale>/app/<versione>/changelog.md` |
+
+L'indirizzo del pacchetto resta quello assoluto scritto in `latest.json`. `curl` segue i redirect di GitHub
+(`-L`). `file_canale()` di `arturo/volta_mod.py` usa la stessa regola per `sposta_app()` e
+`versione_canale_app()`. Le macchine di oggi hanno tutte `app_canale`, quindi il cambio non le tocca.
+Test: `channel_url_maps_github_releases_and_app_folders`, `check_from_reads_a_github_channel` (server locale),
+VM79 in `volta/test-volta-mod.py`.
+
+**Windows.** Nessuna build Windows è mai uscita su un canale, e l'app su Windows non si aggiorna da sola
+(`app_windows()`, sezione "Build e aggiornamenti"). Una build pubblica per Windows chiede la macchina Windows o un
+runner Windows di GitHub Actions.
+
+### Lo specchio delle release (#6217)
+
+`specchio()` in `arturo/volta_mod.py` porta l'ultima release del repo dei tester sul Mac del tester. È
+acceso solo se `arturo.json` ha `app_specchio` (il repo, `proprietario/nome`). Lo lancia il giro orario del
+sistema in `programmi()`, prima dell'app, e a mano `python3 volta_mod.py specchio` (esce 1 se c'è un errore).
+
+- Scarica con `gh release download --repo <repo>`: prima `latest.json`, poi il pacchetto e `changelog.md`
+  solo se la versione è nuova. L'accesso è quello di `gh`: nessun token passa dallo script né dall'app.
+- `latest.json` della release porta versione e `sha256` (`targets.macos-aarch64.sha256`), senza indirizzo.
+- Il pacchetto entra solo se passa `pacco_buono`: sha256 uguale, nessun percorso fuori posto, dentro c'è
+  `Volta.app/Contents/MacOS/Volta`. Una release guasta lascia lo specchio di prima.
+- Arrivo: `~/.cache/volta/canale/app/<versione>/`. Per ultimo si scrive `canale/app/latest.json` con
+  l'indirizzo `file://` del pacchetto. Il tester ha `app_canale` = `file://<casa>/.cache/volta/canale`.
+- Mai verso una versione più vecchia. Restano la versione nuova e quella di prima.
+- L'esito sta in `programmi-stato.json` alla voce `specchio` e in `volta_mod.py stato`. Spento non lascia
+  traccia: le macchine col canale in rete non lo vedono.
+
+Banco: VM51 (giro buono) e VM52 (release guaste, `gh` assente, spento) in `volta/test-volta-mod.py`, con
+`gh` finto in `VOLTA_GH`.
+
+### Il mod via https, `disattiva`, Arturo dal plugin (#6217)
+
+- **Clone https con `gh`.** Se `mod_sorgente` comincia con `https://github.com/`, `scarica()` passa a clone e
+  fetch gli argomenti di `accesso_gh()`: un `-c credential.https://github.com.helper=` vuoto, che toglie gli
+  aiutanti della macchina, e uno con `!<gh> auth git-credential`. `~/.gitconfig` non cambia. Le sorgenti ssh
+  e `file://` girano come prima, senza argomenti in più. Senza `gh` il motivo di git porta in coda il rimedio.
+  Sonda del 20/11/2026 sul Mac fisso, con la config globale di git vuota: `git ls-remote` https sul repo
+  privato esce 0 con `accesso_gh()` e 128 senza.
+- **`volta_mod.py disattiva`.** Toglie il LaunchAgent (o l'attività di Windows) e scrive `mod_modo:
+  "manuale"`. Da lì il controllo si ferma, e con lui core, plugin, specchio e app. Sorgente, mod installato e
+  le altre voci di `arturo.json` restano. `volta_mod.py attiva <url>` riaccende tutto.
+- **Dove sta Arturo.** `radice_di()` guarda nell'ordine: `radice` di `arturo.json` (o la voce `arturo`), il
+  file `~/.claude/arturo/radice` che il plugin riscrive a ogni sessione, `installPath` di
+  `installed_plugins.json`. `volta_mod.py stato` lo mostra alla voce `arturo`, con la fonte. Il
+  fast-forward orario tocca solo la copia che `arturo.json` nomina: l'Arturo installato come plugin si
+  aggiorna con la sua procedura.
+- **`trova-progetti.md`** arriva accanto al mod (`~/.config/herdr-app/trova-progetti.md`) a ogni
+  installazione: il plugin pubblico non lo porta.
+
+Banco: VM53 (git https), VM54 (`disattiva`), VM55 (Arturo e `trova-progetti.md`).
+
+### Il mod fuori dalle macchine di chi mantiene Volta (#6217)
+
+- **Dove sta Arturo.** `config()` di `mods/arturo/dati.js` usa lo stesso ordine di `radice_di()`: `radice` di
+  `arturo.json`, la cartella sopra `bin/arturo` della voce `arturo`, il file `~/.claude/arturo/radice`,
+  `installPath` di `installed_plugins.json`, poi `~/.claude`.
+- **`chi` in `arturo.json`.** È il nome di chi usa la finestra: lettere minuscole, cifre e trattini. Senza
+  chiave vale `tu`: nel mod non c'è il nome di nessuno (#6212, banchi HZ185 e HZ186). Lo usano l'autore delle note (`nota.js`), `arturo note --chi` (`gestoNota`) e
+  `chiede()` di `sessioni.js`, che cerca quel nome in "Prossimo passo:". Ogni copia del mod lo imposta
+  all'avvio con `impostaChi` (`main.js`).
+- **Capacità.** `config().capacita` dice cosa sa fare l'Arturo installato: `note` (`bin/note_finestra.py`),
+  `unisci` (`bin/unisci.py`), `tasks` (`skills/tasks/SKILL.md` della persona o di Arturo). Si rilegge al più
+  una volta al minuto. `main.js` la pubblica in shared `arturo.capacita`; `sa()` di `sessioni.js` la legge, e
+  una capacità non ancora letta vale sì.
+- **Senza capacità il gesto non si mostra.** Senza `note`: niente pulsante Note nel piede, niente Rispondi,
+  Risolta e Scarta nella scheda di una nota, e ⌘⇧N e ⌘⇧E dicono che le note non ci sono. Senza `unisci`:
+  niente "Unisci a…" nel menu del progetto. Senza `tasks`: un progetto nuovo di ⌘N chiede solo la cartella.
+- **"Trova i miei progetti"** segue la prima guida che esiste (`TROVA_PROGETTI`): quella dell'Arturo
+  installato, quella di un Arturo di prima del 12/11/2026, poi la copia accanto al mod.
+- **Giudice dei permessi.** `volta_sonda.py` mette il campo `giudice` solo dove esiste
+  `hooks/giudice-permessi.py` nella config di Claude. Senza campo la riga "Permessi" dell'Orchestratore non
+  compare e il tasto G avvisa che nessuna macchina dice lo stato del giudice.
+
+Banco: HZ183 (Arturo, `chi`, capacità, guida), HZ180 (autore e nome), HZ181 (gesti senza capacità), HZ09 e
+HZ174 aggiornati in `volta/test_herdr.py`; VS10 in `volta/test-volta-sonda.py`.
+
+### `installa-herdr.sh` per chi ha Arturo come plugin (#6217)
+
+`ARTURO_HERDR_PLUGIN=1 sh arturo/installa-herdr.sh` scrive un `arturo.json` che non nomina una cartella di
+Arturo. Senza la variabile lo script fa quello che faceva prima.
+
+- **La voce `arturo`** diventa `[<python>, "-c", <codice>, "arturo"]`. A ogni chiamata il codice legge
+  `~/.claude/arturo/radice`, il file che il plugin riscrive a ogni sessione, e lancia `bin/arturo` di quella
+  cartella con gli stessi argomenti e la stessa uscita. Così un aggiornamento del plugin non lascia la voce
+  puntata a una versione tolta. Se il file manca o la cartella non c'è più, esce diversa da 0 e scrive
+  "Arturo non trovato".
+- **Tre vincoli sulla voce.** Comincia col Python, perché il mod lancia i suoi script con `arturo[0]`.
+  Nomina `arturo`, perché `conArturo` di `aperture.js` lo cerca per far partire la ripresa da `/inizio`. Non
+  finisce in `bin/arturo`, perché lì `config()` e `radice_di()` leggerebbero una cartella.
+- **Niente `radice`.** Non si scrive, e una `radice` di un giro di prima si toglie: la cartella la dà il file
+  del plugin, per il mod e per `volta_mod.py`.
+- **Niente proposte.** Le righe `HERDR NASCITA` e `HERDR SERVIZIO` non escono: i loro comandi li conosce
+  `/setup` del clone. I file della nascita si copiano lo stesso.
+
+Banco: HZ182 in `volta/test_herdr.py`. Su Windows il caso si salta: la prima versione è solo per il Mac.
+
+**`ARTURO_HERDR_PROGRAMMA=<eseguibile>`.** Chi chiama ha già installato l'app e passa il suo eseguibile.
+Herdr non si scarica e `Arturo.app` non si costruisce. La versione e il controllo del mod (`check`) li dà
+quell'eseguibile, non l'`herdr-app` del PATH. L'app non si apre: la apre chi chiama. Banco HZ184.
+
+### Installatore, disinstallatore e `volta-beta` (#6217)
+
+I tre file stanno in `volta/beta/`. Nel repository dei tester stanno alla radice, accanto ad `arturo/`.
+
+- **Comando di una riga:**
+  `gh release download --repo stellakamikaze/volta-beta --pattern installa.sh --output - | sh`
+- **`installa.sh`, nell'ordine.** Controlla i prerequisiti e li dice tutti insieme, ognuno col rimedio: Mac
+  con processore Apple, strumenti da riga di comando, `python3`, `gh` con l'accesso, accesso al repository,
+  Claude Code, plugin Arturo 0.2.20 o successivo con `~/.claude/arturo/radice`. Con un prerequisito rosso
+  non scrive niente. Poi clona il repository con l'accesso di `gh`, scrive le voci di `arturo.json` che
+  mancano, scarica l'app con `volta_mod.py specchio`, controlla la firma, mette `~/Applications/Volta.app`,
+  installa il core di Herdr se manca, lancia `arturo/installa-herdr.sh` in modo plugin, accende il controllo
+  orario (`attiva` e `controlla --forza`), mette `volta-beta` e apre Volta.
+- **Voci di `arturo.json`, solo se mancano:** `ripresa: "spenta"`, `compito_modello: "spento"`,
+  `congedo: "spento"`, `chi` (il nome utente del Mac, minuscolo), `app_specchio` (il repository) e
+  `app_canale` (`file://<casa>/.cache/volta/canale`). Una `base` già scritta resta.
+- **Firma.** `codesign --verify --deep --strict -R=<requisito>`, dove il requisito è l'identificatore
+  `org.stellakamikaze.volta-celeste` più l'impronta del certificato del Mac che pubblica (`cb7b0dbe…`), letto da
+  `arturo/firme/volta-app.requisito` del clone (#6244). Un'app firmata da un altro certificato non si
+  installa. Se il certificato cambia, cambia quel file. Poi `xattr -dr com.apple.quarantine`.
+- **Firme del mod.** Prima del primo controllo `installa.sh` copia `arturo/firme/` accanto a `volta_mod.py`:
+  il mod del tester arriva solo da un tag `volta-mod-<N>` firmato (vedi "La firma del mod").
+- **Un'app già installata resta.** Una seconda corsa non la sostituisce: le versioni nuove le prende l'app.
+- **`~/.local/bin/herdr-app`.** Nasce solo se manca. Se porta a un altro programma (Herdr ufficiale) resta
+  com'è: il riavvio notturno non parte e la versione nuova entra alla riapertura.
+- **`volta-beta`** (Python, in `~/.local/share/volta-beta`, collegamento in `~/.local/bin`): `stato` dice
+  app, mod, scarico, controllo orario e Arturo, ed esce 1 con un guasto (`--json` per le macchine);
+  `aggiorna` lancia subito `specchio` e `controlla --forza`; `segnala [testo]` apre
+  `gh issue create --web` sul repository dei tester, col corpo già compilato e senza percorsi della casa;
+  `disinstalla [--si]` lancia `disinstalla.sh`.
+- **`disinstalla.sh`.** Senza `--si` chiede conferma, e senza terminale non toglie niente. Toglie app,
+  ricevute degli aggiornamenti, controllo orario, `~/.cache/volta`, registro e collegamenti (`herdr-app`
+  solo se porta a Volta). Sposta `~/.config/herdr-app` in `~/.config/herdr-app.tolta-<data>`. Lascia Claude
+  Code, Arturo e il core.
+- **Variabili del banco:** `VOLTA_BETA_SORGENTE` (indirizzo git al posto di GitHub), `VOLTA_BETA_SISTEMA`,
+  `VOLTA_BETA_NON_APRIRE=1`, più `VOLTA_AGENTE_PROVA` di `volta_mod.py`.
+
+- **Guida e README dei tester** (`volta/beta/GUIDA.md`, `volta/beta/README.md`, 21/11/2026): prerequisiti,
+  comando di una riga, permessi di macOS, cartella dei progetti, tasti presi, cosa funziona e cosa no,
+  aggiornamenti, `volta-beta`, disinstallazione. Sono scritti in Italiano Tecnico Semplificato. Il caso VB06
+  li lega agli script: ogni comando, percorso, tasto e frase fra accenti gravi deve stare in `installa.sh`,
+  `disinstalla.sh`, `volta-beta` o `arturo/installa-herdr.sh`; la versione minima di Arturo e la fascia del
+  riavvio notturno sono quelle delle costanti; nessun nome interno. Chi cambia un comando, un tasto o una
+  costante aggiorna anche la guida, altrimenti VB06 esce rosso.
+
+Banco: `python3 volta/test-volta-beta.py` (VB01-VB06, anche con `--avvelena`): casa finta, `gh`, `codesign`,
+`curl` e `open` finti, il repository dei tester in una cartella git locale. Solo sul Mac. Sonda dal vero del
+20/11/2026 sul Mac fisso: i prerequisiti passano tutti e l'installatore si ferma sull'accesso a un
+repository che non esiste, senza scrivere niente. La prova intera è quella su utente pulito.
+
+### La pubblicazione per i tester (#6217)
+
+`python3 volta/pubblica-beta.py [--commit <commit>] [--prova]` porta build e mod nel repository dei tester.
+Gira sul Mac che pubblica dal terzo LaunchAgent di `volta/volta-agente.sh`, `org.stellakamikaze.volta.beta`, ogni
+giorno alle 6:30: un'ora dopo `volta-sync.sh`. Registro: `~/Library/Logs/volta-beta.log`.
+
+- **Su `main`, solo i file ammessi.** La cartella `arturo/` e, alla radice, `installa.sh`, `disinstalla.sh`,
+  `volta-beta`, `GUIDA.md` e `README.md` di `volta/beta/`. Vengono da `git archive <commit>`, mai dal disco.
+  Il commit è `origin/volta` dopo un fetch, oppure quello di `--commit`. Ogni altro file di `main` si toglie.
+  Un giro senza differenze non salva niente.
+- **Il tag del mod (#6244).** Sul commit di `main` va lo stesso `volta-mod-<N>` della fonte: il tag più alto
+  di `origin` con la stessa cartella `arturo/`, verificato con le firme del commit e firmato di nuovo con
+  `~/.ssh/volta-rilasci`. Se la cartella non ha ancora un tag firmato, lo script si ferma: prima va lanciato
+  `volta/dirama.py`. Senza la chiave si ferma anche lui, perché senza tag i tester non prendono il mod.
+- **La release `v<versione>`** porta la build del canale (`~/volta-canale`): il pacchetto, `latest.json` con
+  versione e `sha256` e senza indirizzo, `changelog.md` se non è vuoto, `installa.sh`. Punta al commit di
+  `main` appena pubblicato.
+- **Lo script deve essere quello del commit (#6358).** Se `volta/pubblica-beta.py` che gira è una versione
+  più vecchia di quella del commit da pubblicare, lo script si ferma prima di ogni altro passo: va portato il
+  clone a quel commit (`git merge --ff-only origin/volta`), poi si rilancia. Il 22/11/2026 alle 6:30 il clone
+  era a 5584231, rimasto alla corsa delle 5:30, e ha pubblicato 5425a8a senza il tag `volta-mod-1`: lo script
+  vecchio non sapeva dei tag, e l'installazione dei tester si fermava. Il confronto è sul contenuto, così
+  regge al ribasamento di `volta-sync.sh`; una copia fuori dalla cronologia del file gira e lo dice.
+- **Si ferma senza scrivere niente** se: il canale non ha una build leggibile o il pacchetto non passa
+  `pacco_buono`; `herdr-app check` boccia il mod; su `main` c'è un commit che non è suo (autore
+  "Volta pubblicazione" e oggetto "Pubblicazione da volta <commit>"); il controllo dei nomi privati
+  (`volta/igiene.py --repo <clone>`) è rosso o manca; `gh` manca o non dice se la release
+  esiste. Il controllo dei nomi legge i file di `main`, il messaggio del commit e il changelog della release.
+- **Non cancella e non riscrive.** Il push è senza forza. Una release che c'è già non si rifà: si
+  sostituisce solo l'asset `installa.sh`, quando è cambiato, perché il comando di una riga lo scarica da lì.
+- **`--prova`** fa tutti i controlli e dice cosa pubblicherebbe, senza push e senza toccare le release.
+- **Ultima riga:** `VOLTA BETA OK`, `ALLINEATA`, `PROVA` o `ERRORE` (esce 1).
+- **L'agente gira dentro `sandbox-exec`** con Documenti, Scrivania e Download negati, come `volta-sync.sh`.
+- **Variabili:** `VOLTA_REPO`, `VOLTA_CANALE`, `VOLTA_BETA_REPO`, `VOLTA_BETA_SORGENTE` (un indirizzo git al
+  posto di GitHub), `VOLTA_IGIENE`, più `VOLTA_GH` e `VOLTA_HERDR_APP` di `volta_mod.py`.
+- **Un nome privato in `arturo/` ferma ogni pubblicazione**, finché non si toglie alla fonte. Il 21/11/2026 la
+  sonda dal vero ha trovato un nome di macchina in un commento di `sessioni.js`, già tolto su `volta`.
+- **`--pubblico` (F7, 29/11/2026)** pubblica nel repository pubblico (`VOLTA_PUBBLICO_REPO`, di serie
+  `stellakamikaze/volta`) solo la release `v<versione>`: il pacchetto, `latest.json` con l'indirizzo assoluto
+  del pacchetto (`.../releases/download/v<versione>/herdr-app-macos-aarch64.tar.gz`), `changelog.md` se non
+  è vuoto e `install.sh`, l'installatore pubblico preso da `volta/install.sh` del commit (30/11/2026). Niente
+  `main`, niente tag del mod, niente `installa.sh` dei tester. Il tag nasce sul ramo di serie del repository
+  pubblico. Se la release c'è già, sostituisce solo l'asset `install.sh`, quando è cambiato. Restano i controlli
+  dello script, della build, del mod e dei nomi privati (su `latest.json`, sul changelog e su `install.sh`).
+  L'ultima riga comincia con `VOLTA PUBBLICO`. Nessun LaunchAgent lo lancia: il primo rilascio pubblico è una
+  decisione di chi mantiene Volta (F9). Banchi PB17 e PB18.
+
+Banco: PB08-PB12, PB15-PB18 in `volta/test-volta-pubblica.py` (repository git finti, `gh`, `herdr-app` e
+controllo dei nomi finti; 48 veleni con `--avvelena`) e VS13 in `volta/test-volta-sync.sh` (i tre LaunchAgent, con
+`launchctl` finto).
+
+## Nomi privati (F7, 30/11/2026)
+
+Il repository è pubblico: codice, commenti, banchi e documenti non nominano persone, macchine, azienda o
+servizi privati di chi mantiene Volta, né i suoi progetti. I banchi usano nomi di prova: le persone `ada` e
+`dora`, le macchine `atelier`, `faro`, `imac`, `studio` e `torre`, progetti come `due-monti`, `tettorosso`,
+`porto-ombra` e `sito-ab` (dal 30/11/2026 al posto dei progetti veri, #6915). Le eccezioni attese:
+
+- `NOTICE`: il titolare del copyright. `THIRD-PARTY-NOTICES`: un omonimo, autore di una libreria.
+- Due file di Herdr non toccati, per non portare conflitti al rebase: `defaults/frame/welcome/main.js` e
+  `defaults/mods/machine-add/main.js` (un modello di Mac come tipo di computer). Sono le `ECCEZIONI` di
+  `volta/igiene.py`.
+- `arturo/firme/volta.allowed_signers`: l'etichetta `volta-macbook` di una chiave. Cambiarla tocca la verifica
+  delle firme su tutte le macchine.
+
+I banchi che controllano i nomi li tengono solo come impronte sha256 del termine normalizzato (`PRIVATI` in
+`volta/test-volta-beta.py`, `PERSONE` in `volta/test_herdr.py`), come `tests/igiene.py` di Arturo. I loro
+veleni scrivono un nome finto, `NOME_FINTO`.
+
+Il controllo dell'albero sta nel repository (F8 lotto 8, 30/11/2026): `volta/igiene.py`, copia di
+`tests/igiene.py` di Arturo con in più l'elenco `PROGETTI` e le `ECCEZIONI`. Un termine nuovo di Arturo va
+copiato anche qui, sempre come impronta (`python3 volta/igiene.py --impronta < file`).
+
+- Il job `nomi-privati` di `.github/workflows/ci.yml` lo lancia su ogni pull request, sul runner self-hosted:
+  file del commit di testa (`--commit`, mai la cartella di lavoro, dove restano i file della build) e
+  messaggi dei commit della pull request.
+- `volta/pubblica-beta.py` lo lancia sul clone prima di pubblicare (sezione precedente). `VOLTA_IGIENE`
+  sceglie un altro script.
+- In locale, prima del push: `python3 volta/igiene.py --repo .` (file e commit non ancora su un remoto).
+- Banco: IG01-IG07 in `volta/test-volta-igiene.py`, con `--avvelena`.
+
+## L'installatore pubblico (F7, 30/11/2026)
+
+`volta/install.sh` installa Volta per chi non è tester, con una riga sola (la stessa del README):
+
+    curl -fsSL https://github.com/stellakamikaze/volta/releases/latest/download/install.sh | sh
+
+- Sta fra gli asset di ogni release del repository pubblico come `install.sh`: lo carica
+  `volta/pubblica-beta.py --pubblico`, dal commit e mai dal disco (sezione precedente, banco PB18).
+- Modello: `volta/beta/installa.sh` dei tester, senza `gh`, senza account GitHub e senza Arturo. Serve un Mac con
+  processore Apple, gli strumenti da riga di comando di Apple, python3 3.8+ e Claude Code: quelli che mancano
+  escono tutti insieme, col rimedio, e non si installa niente.
+- Clona la sola cartella `arturo/` del repository pubblico al tag `volta-mod-<N>` più alto. Scarica l'app da
+  `latest.json` del canale (`VOLTA_RELEASES_URL`, di serie le Releases del repository pubblico), con sha256 e
+  firma controllati col requisito di `arturo/firme/volta-app.requisito`, senza quarantena, in
+  `~/Applications/Volta.app`. Nessun `app_canale` né `app_specchio` in `arturo.json`.
+- Poi: core di Herdr se manca, layout e mod con `installa-herdr.sh` in modo plugin, `volta_mod.py attiva` e
+  `controlla --forza`, progetti in `~/Progetti` se non c'è già una scelta, apertura. Senza Arturo una riga dice
+  cosa aggiunge e come si installa.
+- Messaggi in italiano se `LC_ALL`, `LC_MESSAGES` o `LANG` comincia con `it`, altrimenti in inglese. Si rilancia
+  senza danni.
+- I tag `volta-mod-<N>` nel repository pubblico arrivano con F9: fino ad allora l'installatore si prova solo col
+  banco.
+
+Banco: VI01-VI08 in `volta/test-volta-install.py` (casa finta, canale `file://`, tag firmato con una chiave di
+prova, `codesign` finto), con `--avvelena`. La CI (`volta.yml`) lancia `sh -n volta/install.sh` e il banco.

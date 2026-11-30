@@ -1,0 +1,8 @@
+/target
+/dist
+/.brain
+/AGENTS.local.md
+# lasciati da herdr-app check nella cartella del mod
+/arturo/mods/arturo/jsconfig.json
+/arturo/mods/arturo/gpui-kit.d.ts
+__pycache__/

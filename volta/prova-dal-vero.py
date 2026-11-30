@@ -1,0 +1,1941 @@
+#!/usr/bin/env python3
+"""prova-dal-vero: apre una Volta di prova, ci manda tasti e clic veri, guarda gli effetti e pulisce.
+
+La finestra di prova è una copia di Volta.app firmata, con una casa sua (HERDR_APP_HOME), un core suo
+(HC_SESSION=hzp-dalvero) e HERDR_PROVA=1: solo così `herdr-app prova` risponde (src/prova.rs). La Volta della
+persona non viene mai toccata: né la sua casa, né il suo core, né il suo bundle.
+
+  python3 volta/prova-dal-vero.py prepara [--app build|installata]   casa, base e bundle firmato della corsa
+  python3 volta/prova-dal-vero.py lancia                             apre la finestra e aspetta che risponda
+  python3 volta/prova-dal-vero.py passo <argomenti di herdr-app>     un comando alla finestra: prova key cmd-n,
+                                                                     prova click --id X, do app.quit, shot f.png
+  python3 volta/prova-dal-vero.py chiudi                             chiude finestra e core, toglie la corsa
+  python3 volta/prova-dal-vero.py fumo [--app build|installata]      tutto il giro una volta, esce 0 se regge
+  python3 volta/prova-dal-vero.py tutto [--app build|installata]     i dodici scenari: S1 un compito da ⌘N, S2 Cerca
+                                                                     doppioni col mouse, S3 Unisci a… dal tasto
+                                                                     destro, S4 Unisci dalla riga, S5 un progetto che la
+                                                                     barra non conosce ancora, S6 un errore riparabile fa
+                                                                     nascere la sessione che ripara, S7 il Direttore con un
+                                                                     permesso che aspetta, S8 la selezione nella
+                                                                     schermata Progetti (lotto, Elimina, Rinomina e
+                                                                     il rifiuto di Arturo), S9 il clic sul gruppo di
+                                                                     un progetto, S10 ⌘⇧↓ nell'ordine di ⌘↓, S11 un solo
+                                                                     avviso (di Herdr) e l'Anteprima dal vivo, S12 lo
+                                                                     stato di una scheda da Herdr; uno scatto per passo,
+                                                                     esce 0 se verdi. PROVA_ARTURO=<cartella> copia un
+                                                                     altro Arturo (un ramo non ancora pubblicato)
+  python3 volta/prova-dal-vero.py avvelena [--app build|installata]  i veleni dal vero (anche --avvelena): ogni
+                                                                     scenario su un mod rotto apposta esce rosso
+  python3 volta/prova-dal-vero.py finta                              le quattro prove della casa finta, senza finestra
+  python3 volta/prova-dal-vero.py resti                              processi e cartelle di prova rimasti
+
+Dove sta tutto: ~/.cache/prova-dal-vero/<corsa>/ (app = la casa, base = dove nascono le sessioni, lavoro = la
+cartella di lavoro, Volta Prova.app = il bundle, home = la HOME finta di Arturo, finti = arturo-finto.py e
+sonda-finta.py). Alla chiusura resta solo ~/.cache/prova-dal-vero/esiti/.
+
+La casa finta: la finestra di prova non parla con l'Arturo della persona. In arturo.json la chiave `arturo`
+punta ad arturo-finto.py, che lancia una copia di Arturo con HOME = <corsa>/home; lì ci sono due progetti
+doppioni, fenice-vecchia e fenice, con todo, handoff e schede. La chiave `volta` punta a sonda-finta.py: una
+nascita diventa una riga di <corsa>/nascite.jsonl, l'elenco passa alla sonda vera, ogni altro gesto è rifiutato.
+Gli argomenti di ogni chiamata stanno in <corsa>/arturo.jsonl e <corsa>/sonda.jsonl.
+
+Regole:
+  - casa, base, cartella di lavoro e bundle stanno fuori da Documenti, Scrivania e Download: un programma
+    lanciato da lì apre il dialogo dei permessi di macOS e blocca Documenti per tutta la macchina;
+  - il binario di prova (~/.cache/prova-dal-vero-build/herdr-app-prova) non è firmato e non si lancia mai da
+    lì: entra in una copia di Volta.app, firmata con "Arturo firma locale" e verificata prima del lancio;
+  - il bundle si chiama "Volta Prova.app": con quel nome l'app non sposta il collegamento ~/.local/bin/herdr-app;
+  - `hc server status` accende un core spento: lo stato del core si legge dai processi, e `hc server stop`
+    si chiama solo se la sua cartella di stato esiste;
+  - una corsa alla volta (corsa.json), un comando alla volta (lucchetto);
+  - la pulizia gira sempre: in `finally`, e su SIGINT e SIGTERM.
+
+Solo libreria standard, Python 3.9+, solo macOS.
+"""
+from __future__ import annotations
+
+import datetime
+import hashlib
+import json
+import os
+import shutil
+import signal
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+CASA = Path.home()
+RADICE = CASA / ".cache" / "prova-dal-vero"
+ESITI = RADICE / "esiti"
+CORSA = RADICE / "corsa.json"
+LUCCHETTO = RADICE / "lucchetto"
+BUILD = CASA / ".cache" / "prova-dal-vero-build" / "herdr-app-prova"
+INSTALLATA = CASA / "Applications" / "Volta.app"
+CASA_VERA = CASA / ".config" / "herdr-app"
+SESSIONE = "hzp-dalvero"
+STATO_CORE = CASA / ".local" / "state" / "herdr-core" / SESSIONE
+IDENTITA = "Arturo firma locale"
+BUNDLE = "Volta Prova.app"
+ESEGUIBILE = "Contents/MacOS/Volta"
+REPO = Path(__file__).resolve().parent.parent
+FONTE = REPO / "arturo"
+DIRITTI = REPO / "scripts" / "macos-entitlements.plist"
+# I lanciatori che l'installazione mette accanto al mod (LANCIATORI di arturo/volta_mod.py).
+LANCIATORI = (("volta-claude.sh", "volta-claude"), ("nascita.sh", "volta-nascita.sh"), ("trova-progetti.md", "trova-progetti.md"),
+              ("volta_mod.py", "volta_mod.py"))
+# Della casa vera non si copia: il socket, le copie di scorta, la vista sugli spazi del core vero, lo stato
+# condiviso (lo scrive `prepara`), l'aggiornamento del mod e le cache.
+NON_COPIARE = ("herdr-app.sock", "__pycache__", "*.prima*", "view.json", "shared.json", "volta-mod", "cache", "logs",
+               "update-notes-cache.md", "arturo.json")
+# La casa finta: i due file che stanno al posto di Arturo e della sonda, le cartelle di Arturo che servono
+# alla sua copia, e i due progetti doppioni (il modello è Lab.prepara di tests/test_unisci_2026_11_20.py, nel
+# repository di Arturo).
+FINTI = ("arturo-finto.py", "sonda-finta.py")
+# scripts/ dal 22/11/2026: la memoria (bin/memoria.py) legge scripts/melchior_recall.py, e Elimina progetto e
+# Nuovo progetto scrivono le schede con lei. Senza, la prova cadeva su un modulo che un'installazione vera ha.
+ARTURO_COPIA = ("bin", "hooks", "scripts")
+PERDENTE, VINCITORE = "fenice-vecchia", "fenice"
+REPO_FINTO = "prova/fenice"
+COPPIA = "|".join(sorted((PERDENTE, VINCITORE)))   # chiaveCoppia di doppioni.js
+# La seconda coppia, per S4: nasce a finestra aperta (semina_coppia), perché S3 unisce la prima.
+PERDENTE2, VINCITORE2 = "grifone-vecchio", "grifone"
+REPO_FINTO2 = "prova/grifone"
+COPPIA2 = "|".join(sorted((PERDENTE2, VINCITORE2)))
+# La terza coppia, per S5: nasce mentre la barra non la conosce ancora, e la barra rifiuta l'unione (#6290).
+# La spia è un progetto da solo: la sua tessera in ⌘T dice che la barra ha appena riletto i progetti, e il
+# giro dopo arriva fra GIRO_BARRA secondi. S5 clicca Unisci dentro quella finestra di tempo.
+PERDENTE3, VINCITORE3 = "cervo-vecchio", "cervo"
+REPO_FINTO3 = "prova/cervo"
+COPPIA3 = "|".join(sorted((PERDENTE3, VINCITORE3)))
+SPIA = "spia-giro"
+GIRO_BARRA = 30   # cx.timer.every(30000, (cx) => this.carica(cx)) di barra.js
+# La quarta coppia, per S6 (#6314): la cartella degli handoff del perdente è un collegamento a un'altra cartella,
+# un errore che Arturo dice riparabile. Il clic su Unisci deve far nascere la sessione che ripara, senza unire.
+PERDENTE4, VINCITORE4 = "airone-vecchio", "airone"
+REPO_FINTO4 = "prova/airone"
+COPPIA4 = "|".join(sorted((PERDENTE4, VINCITORE4)))
+HANDOFF = ("# Session Handoff - {data}\n## Progetto\n- Nome: {nome} / Branch: nessuno / Status: in progress\n"
+           "- Filone: {nome}/stampa\n\n## Ripartenza\n**Prossimo passo:** {passo}\n")
+ATTESA_FINESTRA = 40   # secondi perché la finestra risponda
+ATTESA_USCITA = 8      # secondi perché un processo esca dopo la richiesta
+
+
+class Errore(Exception):
+    """Un rifiuto o un guasto della prova: il messaggio va alla persona così com'è."""
+
+
+def dentro(figlio: Path, padre: Path) -> bool:
+    f, p = Path(os.path.realpath(figlio)), Path(os.path.realpath(padre))
+    return f == p or p in f.parents
+
+
+def guardia(percorso: Path, casa: Path = CASA, radice: Path | None = None, vera: Path | None = None) -> None:
+    """Rifiuta un percorso di prova che cade sotto Documenti, Scrivania o Download, nella casa vera di Volta,
+    o fuori dalla cartella delle prove."""
+    radice = radice or RADICE
+    vera = vera or casa / ".config" / "herdr-app"
+    for vietata in ("Documents", "Desktop", "Downloads"):
+        if dentro(percorso, casa / vietata):
+            raise Errore("%s sta sotto ~/%s: una prova lì blocca Documenti per tutta la macchina" % (percorso, vietata))
+    if dentro(percorso, vera):
+        raise Errore("%s è la casa vera di Volta: una prova non la tocca" % percorso)
+    if not dentro(percorso, radice) or os.path.realpath(percorso) == os.path.realpath(radice):
+        raise Errore("%s sta fuori da %s" % (percorso, radice))
+
+
+def esegui(argv: list, tetto: float = 30, env: dict | None = None, cwd: Path | None = None) -> tuple:
+    """(codice, stdout, stderr) di un comando; 124 se supera il tetto, 127 se manca."""
+    try:
+        r = subprocess.run([str(a) for a in argv], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=tetto,
+                           env=env, cwd=str(cwd) if cwd else None, stdin=subprocess.DEVNULL)
+        return r.returncode, r.stdout, r.stderr
+    except subprocess.TimeoutExpired:
+        return 124, "", "oltre %s s: %s" % (tetto, " ".join(str(a) for a in argv[:3]))
+    except OSError as e:
+        return 127, "", "%s: %s" % (type(e).__name__, e)
+
+
+def corri(argv: list, tetto: float = 30, env: dict | None = None, cwd: Path | None = None) -> tuple:
+    """(codice, uscita) di un comando, con stdout e stderr insieme."""
+    rc, out, err = esegui(argv, tetto, env, cwd)
+    return rc, (out + err).strip()
+
+
+def processi() -> list:
+    """[(pid, ppid, comando)] di tutti i processi."""
+    rc, out = corri(["/bin/ps", "-axo", "pid=,ppid=,command="], 15)
+    fuori = []
+    for riga in out.splitlines() if rc == 0 else []:
+        parti = riga.split(None, 2)
+        if len(parti) == 3 and parti[0].isdigit() and parti[1].isdigit():
+            fuori.append((int(parti[0]), int(parti[1]), parti[2]))
+    return fuori
+
+
+def vivo(pid: int) -> bool:
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def dai_socket() -> list:
+    """I pid che tengono aperto un socket della prova: la finestra (herdr-app.sock nella sua casa) e il core
+    di prova (il socket della sessione). Un core senza terminali non ha altro segno: il suo comando non
+    nomina la sessione."""
+    rc, out = corri(["/usr/sbin/lsof", "-U", "-Fpn"], 30)
+    segni, pid, trovati = (str(RADICE) + "/", str(STATO_CORE) + "/"), 0, set()
+    for riga in out.splitlines():
+        if riga.startswith("p") and riga[1:].isdigit():
+            pid = int(riga[1:])
+        elif riga.startswith("n") and riga[1:].startswith(segni) and pid:
+            trovati.add(pid)
+    return sorted(trovati)
+
+
+def di_prova() -> list:
+    """I processi della prova: quelli lanciati da una corsa, e il core di prova con i suoi `hold`."""
+    tutti = processi()
+    comando = {pid: cmd for pid, _, cmd in tutti}
+    # Il programma, o lo script che un interprete lancia, sta nella cartella delle prove. Una shell che nomina
+    # la cartella in un suo comando non è della prova.
+    segno_corsa, segno_core = str(RADICE) + "/", " hold --socket %s/" % STATO_CORE
+    io = os.getpid()
+    trovati = {}
+    for pid, ppid, cmd in tutti:
+        if pid == io:
+            continue
+        parole = cmd.split(None, 2)
+        if cmd.startswith(segno_corsa) or (len(parole) > 1 and parole[1].startswith(segno_corsa)):
+            trovati[pid] = cmd
+        if segno_core in cmd:
+            trovati[pid] = cmd
+            # il core è il padre di un `hold` sul socket della sessione di prova
+            if "--hc-launchd" in comando.get(ppid, ""):
+                trovati[ppid] = comando[ppid]
+    for pid in dai_socket():
+        if pid != io and pid in comando:
+            trovati[pid] = comando[pid]
+    return sorted(trovati.items())
+
+
+def resti() -> dict:
+    """Cosa è rimasto di una prova: processi e cartelle. Vuoto = pulito."""
+    cartelle = []
+    if RADICE.is_dir():
+        cartelle = [str(p) for p in sorted(RADICE.iterdir()) if p.name not in (ESITI.name, LUCCHETTO.name)]
+    if STATO_CORE.exists():
+        cartelle.append(str(STATO_CORE))
+    return {"processi": [{"pid": pid, "comando": cmd[:160]} for pid, cmd in di_prova()], "cartelle": cartelle}
+
+
+class Lucchetto:
+    """Un comando alla volta: un file col pid di chi lavora. Un lucchetto di un processo morto si ignora."""
+
+    def __enter__(self):
+        RADICE.mkdir(parents=True, exist_ok=True)
+        for _ in range(2):
+            try:
+                fd = os.open(LUCCHETTO, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+                os.write(fd, str(os.getpid()).encode())
+                os.close(fd)
+                return self
+            except FileExistsError:
+                try:
+                    altro = int(LUCCHETTO.read_text().strip() or 0)
+                except (OSError, ValueError):
+                    altro = 0
+                if altro and altro != os.getpid() and vivo(altro):
+                    raise Errore("un'altra prova sta lavorando (pid %s): aspetta che finisca" % altro)
+                LUCCHETTO.unlink(missing_ok=True)
+        raise Errore("non riesco a prendere il lucchetto %s" % LUCCHETTO)
+
+    def __exit__(self, *_):
+        try:
+            if LUCCHETTO.read_text().strip() == str(os.getpid()):
+                LUCCHETTO.unlink()
+        except OSError:
+            pass
+
+
+def leggi_corsa() -> dict | None:
+    try:
+        d = json.loads(CORSA.read_text())
+        return d if isinstance(d, dict) else None
+    except (OSError, ValueError):
+        return None
+
+
+def corsa_o_errore() -> dict:
+    c = leggi_corsa()
+    if not c:
+        raise Errore("nessuna corsa preparata: lancia prima `prepara`")
+    for chiave in ("cartella", "casa", "bundle"):
+        guardia(Path(c[chiave]))
+    return c
+
+
+def ambiente(c: dict) -> dict:
+    """L'ambiente della finestra di prova e dei suoi comandi: niente di ereditato dalla sessione che lancia,
+    che porterebbe nel core di prova le variabili di Claude Code e gli indirizzi degli aggiornamenti."""
+    tieni = ("HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "SHELL", "SSH_AUTH_SOCK", "__CF_USER_TEXT_ENCODING")
+    env = {k: os.environ[k] for k in tieni if os.environ.get(k)}
+    env.update(HERDR_APP_HOME=c["casa"], HC_SESSION=c["sessione"], HERDR_PROVA="1")
+    return env
+
+
+def firma(bundle: Path, lavoro: Path) -> None:
+    """Firma il bundle con l'identità locale, come scripts/mac-sign, e controlla che la firma sia quella."""
+    diritti = lavoro / "diritti.plist"
+    shutil.copyfile(DIRITTI, diritti)
+    rc, out = corri(["/usr/bin/codesign", "--force", "--options", "runtime", "--entitlements", diritti, "--sign", IDENTITA, bundle], 120, cwd=lavoro)
+    if rc != 0:
+        raise Errore("firma non riuscita: %s" % out[-300:])
+
+
+def firma_valida(bundle: Path, lavoro: Path) -> None:
+    rc, out = corri(["/usr/bin/codesign", "-dvv", bundle], 30, cwd=lavoro)
+    if rc != 0 or "Authority=%s" % IDENTITA not in out.splitlines():
+        raise Errore("il bundle di prova non è firmato con \"%s\": non lo lancio" % IDENTITA)
+    rc, out = corri(["/usr/bin/codesign", "--verify", "--deep", "--strict", bundle], 60, cwd=lavoro)
+    if rc != 0:
+        raise Errore("firma del bundle di prova non valida: %s" % out[-300:])
+
+
+def scrivi_json(dove: Path, dati) -> None:
+    dove.write_text(json.dumps(dati, ensure_ascii=False, indent=2) + "\n")
+
+
+def arturo_vero() -> tuple:
+    """(python, cartella) dell'Arturo della persona, da arturo.json della casa vera: la copia della HOME finta
+    viene da lì."""
+    try:
+        vero = json.loads((CASA_VERA / "arturo.json").read_text())
+    except (OSError, ValueError):
+        vero = {}
+    comando = vero.get("arturo") if isinstance(vero.get("arturo"), list) and vero.get("arturo") else ["python3", str(CASA / ".claude" / "bin" / "arturo")]
+    radice = Path(vero["radice"]) if isinstance(vero.get("radice"), str) and vero.get("radice") else Path(str(comando[-1])).parent.parent
+    # PROVA_ARTURO: la casa finta copia un altro Arturo, per provare un ramo di Arturo prima di pubblicarlo (#6314)
+    if os.environ.get("PROVA_ARTURO"):
+        radice = Path(os.environ["PROVA_ARTURO"]).expanduser()
+    if not all((radice / "bin" / f).is_file() for f in ("arturo", "unisci.py", "doppioni.py")):
+        raise Errore("%s non ha bin/arturo, bin/unisci.py e bin/doppioni.py: la casa finta vuole un Arturo che sa unire due progetti "
+                     "e cercare i doppioni (arturo progetti doppioni, dal 23/11/2026)" % radice)
+    return str(comando[0]), radice
+
+
+def arturo_finto(c: dict, *argomenti: str, tetto: float = 120) -> tuple:
+    """Un comando all'Arturo della casa finta, come lo lancia la finestra: (codice, stdout, stderr)."""
+    return esegui([sys.executable, Path(c["finti"]) / FINTI[0], c["arturo_bin"], *argomenti], tetto, env=ambiente(c), cwd=Path(c["base"]))
+
+
+def sonda_finta(c: dict, *argomenti: str, tetto: float = 90) -> tuple:
+    """Un comando alla sonda finta, come lo lancia la finestra: (codice, stdout, stderr)."""
+    return esegui([sys.executable, Path(c["finti"]) / FINTI[1], *argomenti], tetto, env=ambiente(c), cwd=Path(c["lavoro"]))
+
+
+def casa_finta(c: dict) -> None:
+    """La HOME finta e i due finti. Dentro: una copia di Arturo, e due progetti doppioni coi loro todo, handoff
+    e schede. I todo li scrive Arturo stesso, passando da arturo-finto.py: se l'involucro non regge, si vede qui."""
+    home, finti = Path(c["home"]), Path(c["finti"])
+    _python, radice = arturo_vero()
+    cl = home / ".claude"
+    cl.mkdir(parents=True)
+    for cartella in ARTURO_COPIA:
+        shutil.copytree(radice / cartella, cl / cartella, ignore=shutil.ignore_patterns("__pycache__", "*.local"))
+    finti.mkdir()
+    for nome in FINTI:
+        shutil.copy2(REPO / "volta" / nome, finti / nome)
+    scrivi_json(finti / "finti.json", {"home": c["home"], "base": c["base"], "arturo_log": c["arturo_log"], "sonda_log": c["sonda_log"],
+                                       "nascite": c["nascite"], "sonda_vera": str(Path(c["casa"]) / "mods" / "arturo" / "volta_sonda.py")})
+    for argomenti in (("todo", "aggiungi", "Chiamare la tipografia", "--progetto", PERDENTE),
+                      ("todo", "aggiungi", "Mandare le bozze", "--progetto", PERDENTE),
+                      ("todo", "fatto", "2"),
+                      ("todo", "aggiungi", "Lavoro del vincitore", "--progetto", VINCITORE),
+                      ("todo", "stato", "bozze in stampa", "--progetto", PERDENTE)):
+        rc, out, err = arturo_finto(c, *argomenti)
+        if rc != 0:
+            raise Errore("la casa finta non si prepara, `arturo %s` esce %s: %s" % (" ".join(argomenti[:2]), rc, (err or out).strip()[-300:]))
+    handoff = cl / "data" / "handoffs"
+    for nome, data, passo in ((PERDENTE, "2026-11-18_10-00", "io chiamo la tipografia."), (PERDENTE, "2026-11-19_09-00", "rileggo le bozze."),
+                              (VINCITORE, "2026-11-18_10-00", "scelgo la carta.")):
+        (handoff / nome).mkdir(parents=True, exist_ok=True)
+        giorno, ora = data.split("_")
+        (handoff / nome / ("HANDOFF_%s.md" % data)).write_text(HANDOFF.format(data="%s %s" % (giorno, ora.replace("-", ":")), nome=nome, passo=passo), encoding="utf-8")
+    (handoff / "INDEX.md").write_text(
+        "| Progetto | Ultimo handoff | Data | Stato | Prossimo passo |\n|---|---|---|---|---|\n"
+        "| {p} — {p}/stampa | [HANDOFF_2026-11-19_09-00.md]({p}/HANDOFF_2026-11-19_09-00.md) | 2026-11-19 | in progress | rileggo le bozze. |\n"
+        "| {v} — {v}/stampa | [HANDOFF_2026-11-18_10-00.md]({v}/HANDOFF_2026-11-18_10-00.md) | 2026-11-18 | in progress | scelgo la carta. |\n"
+        .format(p=PERDENTE, v=VINCITORE), encoding="utf-8")
+    schede = cl / "data" / "memory" / "progetti"
+    schede.mkdir(parents=True)
+    # Lo stesso repository nelle due schede: è il segno per cui Cerca doppioni propone la coppia (doppioni.js).
+    (schede / ("progetto-%s.md" % PERDENTE)).write_text(
+        "---\nname: progetto-%s\ndescription: la rivista, vecchia\nalias: [rivista]\ncartella: ~/Documents/ClaudeCode/fenice-codice\n"
+        "repo: %s\nstatus: active\n---\nLa tipografia è a Torino.\n" % (PERDENTE, REPO_FINTO), encoding="utf-8")
+    (schede / ("progetto-%s.md" % VINCITORE)).write_text(
+        "---\nname: progetto-%s\ndescription: la rivista\nrepo: %s\nstatus: active\n---\nCorpo del vincitore.\n" % (VINCITORE, REPO_FINTO), encoding="utf-8")
+    (schede / "persona-tipografo.md").write_text(
+        "---\nname: persona-tipografo\n---\nStampa [[progetto-%s]] e [[progetto-altro]].\n" % PERDENTE, encoding="utf-8")
+    sessioni = cl / "cache" / "scheda"
+    sessioni.mkdir(parents=True)
+    scrivi_json(sessioni / "s1.json", {"stato": "attende", "progetto": PERDENTE})
+    scrivi_json(sessioni / "s2.json", {"stato": "attende", "progetto": "altro"})
+
+
+def semina_progetti(c: dict, voci: tuple) -> None:
+    """Progetti nuovi nella HOME finta, scritti a finestra aperta: per ognuno una scheda e un handoff. `voci` sono
+    (nome, data dell'handoff, prossimo passo, descrizione, repository)."""
+    cl = Path(c["home"]) / ".claude"
+    guardia(cl)
+    handoff, schede = cl / "data" / "handoffs", cl / "data" / "memory" / "progetti"
+    for nome, data, passo, cosa, repo in voci:
+        (handoff / nome).mkdir(parents=True, exist_ok=True)
+        giorno, ora = data.split("_")
+        (handoff / nome / ("HANDOFF_%s.md" % data)).write_text(HANDOFF.format(data="%s %s" % (giorno, ora.replace("-", ":")), nome=nome, passo=passo), encoding="utf-8")
+        (schede / ("progetto-%s.md" % nome)).write_text(
+            "---\nname: progetto-%s\ndescription: %s\nrepo: %s\nstatus: active\n---\nCorpo di %s.\n" % (nome, cosa, repo, nome), encoding="utf-8")
+        with (handoff / "INDEX.md").open("a", encoding="utf-8") as f:
+            f.write("| {n} — {n}/stampa | [HANDOFF_{d}.md]({n}/HANDOFF_{d}.md) | {g} | in progress | {p} |\n".format(n=nome, d=data, g=giorno, p=passo))
+
+
+def semina_coppia(c: dict) -> None:
+    """La seconda coppia di doppioni, per S4: lo stesso repository nelle due schede. Resta grifone, che ha
+    l'handoff più recente."""
+    semina_progetti(c, ((PERDENTE2, "2026-11-17_10-00", "cerco le foto.", "il catalogo, vecchio", REPO_FINTO2),
+                        (VINCITORE2, "2026-11-19_10-00", "scrivo le didascalie.", "il catalogo", REPO_FINTO2)))
+
+
+def semina_rotta(c: dict) -> None:
+    """La terza coppia nella HOME finta, a finestra aperta: due schede con lo stesso repository; gli handoff di
+    airone-vecchio stanno in un'altra cartella, e la sua cartella è un collegamento lì."""
+    cl = Path(c["home"]) / ".claude"
+    guardia(cl)
+    handoff, schede = cl / "data" / "handoffs", cl / "data" / "memory" / "progetti"
+    altrove = handoff / "airone-archivio"
+    altrove.mkdir(parents=True, exist_ok=True)
+    for cartella, nome, data, passo in ((altrove, PERDENTE4, "2026-11-16_10-00", "conto le uova."),
+                                        (handoff / VINCITORE4, VINCITORE4, "2026-11-19_11-00", "fotografo il nido.")):
+        cartella.mkdir(parents=True, exist_ok=True)
+        giorno, ora = data.split("_")
+        (cartella / ("HANDOFF_%s.md" % data)).write_text(HANDOFF.format(data="%s %s" % (giorno, ora.replace("-", ":")), nome=nome, passo=passo), encoding="utf-8")
+        (schede / ("progetto-%s.md" % nome)).write_text(
+            "---\nname: progetto-%s\ndescription: il nido\nrepo: %s\nstatus: active\n---\nCorpo di %s.\n" % (nome, REPO_FINTO4, nome), encoding="utf-8")
+    (handoff / PERDENTE4).symlink_to("airone-archivio")
+
+
+def casa_di_prova(c: dict) -> None:
+    """La casa della finestra di prova: quella vera senza stato, col mod di questo repository, con tutto
+    ciò che agisce da solo spento, e con Arturo e la sonda sostituiti dai due finti."""
+    casa, base = Path(c["casa"]), Path(c["base"])
+    shutil.copytree(CASA_VERA, casa, ignore=shutil.ignore_patterns(*NON_COPIARE), symlinks=True)
+    mod = casa / "mods" / "arturo"
+    shutil.rmtree(mod, ignore_errors=True)
+    shutil.copytree(FONTE / "mods" / "arturo", mod, ignore=shutil.ignore_patterns("__pycache__"))
+    for cartella in ("layouts", "themes"):
+        shutil.copytree(FONTE / cartella, casa / cartella, dirs_exist_ok=True)
+    for origine, arrivo in LANCIATORI:
+        if (FONTE / origine).is_file():
+            shutil.copy2(FONTE / origine, casa / arrivo)
+    try:
+        vero = json.loads((CASA_VERA / "arturo.json").read_text())
+    except (OSError, ValueError):
+        vero = {}
+    # Di arturo.json resta solo chi è la persona: niente sorgente del mod, niente canale dell'app, niente
+    # generatore di immagini, niente lead. Arturo è quello finto: l'ultima voce finisce in /bin/arturo, perché il
+    # mod riconosce Arturo da lì (conArturo in aperture.js). La sonda è quella finta. Il modello piccolo di ⌘N è
+    # spento: la prova non chiama nessun modello.
+    python, _radice = arturo_vero()
+    arturo = {k: vero[k] for k in ("chi",) if k in vero}
+    arturo.update(arturo=[python, str(Path(c["finti"]) / FINTI[0]), c["arturo_bin"]], radice=str(Path(c["home"]) / ".claude"),
+                  volta=str(Path(c["finti"]) / FINTI[1]), base=str(base), lead=False, congedo="spento", ripresa="spenta",
+                  mod_modo="manuale", compito_modello="spento")
+    scrivi_json(casa / "arturo.json", arturo)
+    # Senza i due benvenuti: sono finestre a parte, e un tasto finirebbe lì. Senza la revisione della settimana,
+    # che si apre da sola alla prima lettura di ogni settimana (settimana() di barra.js) e coprirebbe la finestra.
+    anno, settimana, _giorno = datetime.date.today().isocalendar()
+    scrivi_json(casa / "shared.json", {"layout": "arturo", "frame.welcomed": "skipped", "arturo.guida": "vista",
+                                       "arturo.settimana": "%d-W%02d" % (anno, settimana)})
+
+
+def bundle_di_prova(bundle: Path, lavoro: Path, app: str) -> None:
+    if not INSTALLATA.is_dir():
+        raise Errore("%s non c'è: serve come modello del bundle" % INSTALLATA)
+    shutil.copytree(INSTALLATA, bundle, symlinks=True)
+    if app == "build":
+        if not BUILD.is_file():
+            raise Errore("%s non c'è: costruisci il binario di prova con volta/prova-build.sh" % BUILD)
+        shutil.copy2(BUILD, bundle / ESEGUIBILE)
+        os.chmod(bundle / ESEGUIBILE, 0o755)
+        firma(bundle, lavoro)
+    firma_valida(bundle, lavoro)
+
+
+def prepara(app: str = "build", bundle_serve: bool = True) -> dict:
+    """La corsa: casa, casa finta e bundle. Senza `bundle_serve` niente bundle: bastano alle prove senza finestra."""
+    if app not in ("build", "installata"):
+        raise Errore("--app vuole build o installata, non %r" % app)
+    if sys.platform != "darwin":
+        raise Errore("la prova dal vero gira solo su macOS")
+    c = leggi_corsa()
+    if c:
+        raise Errore("c'è già una corsa (%s): lancia prima `chiudi`" % c.get("cartella"))
+    sporco = resti()
+    if sporco["processi"] or sporco["cartelle"]:
+        raise Errore("resti di una prova di prima: %s. Lancia `chiudi`" % json.dumps(sporco, ensure_ascii=False))
+    cartella = RADICE / time.strftime("%Y%m%d-%H%M%S")
+    casa, base, lavoro, bundle = cartella / "app", cartella / "base", cartella / "lavoro", cartella / BUNDLE
+    home, finti = cartella / "home", cartella / "finti"
+    for p in (cartella, casa, base, lavoro, bundle, home, finti):
+        guardia(p)
+    c = {"cartella": str(cartella), "casa": str(casa), "base": str(base), "lavoro": str(lavoro), "bundle": str(bundle),
+         "eseguibile": str(bundle / ESEGUIBILE), "app": app, "sessione": SESSIONE, "pid": None, "nata": time.strftime("%Y-%m-%d %H:%M:%S"),
+         "home": str(home), "finti": str(finti), "arturo_bin": str(home / ".claude" / "bin" / "arturo"),
+         "arturo_log": str(cartella / "arturo.jsonl"), "sonda_log": str(cartella / "sonda.jsonl"), "nascite": str(cartella / "nascite.jsonl")}
+    cartella.mkdir(parents=True)
+    scrivi_json(CORSA, c)   # prima del resto: una preparazione rotta a metà si toglie con `chiudi`
+    base.mkdir()
+    lavoro.mkdir()
+    casa_di_prova(c)
+    casa_finta(c)
+    if bundle_serve:
+        bundle_di_prova(bundle, lavoro, app)
+    return c
+
+
+def comando(c: dict, argomenti: list, tetto: float = 20) -> tuple:
+    """Un comando di herdr-app alla finestra di prova: (codice, uscita)."""
+    return corri([c["eseguibile"], *argomenti], tetto, env=ambiente(c), cwd=Path(c["lavoro"]))
+
+
+def risposta(uscita: str) -> dict:
+    for riga in reversed(uscita.splitlines()):
+        try:
+            d = json.loads(riga)
+            if isinstance(d, dict):
+                return d
+        except ValueError:
+            continue
+    return {}
+
+
+def lancia() -> dict:
+    c = corsa_o_errore()
+    if c.get("pid") and vivo(c["pid"]):
+        raise Errore("la finestra di prova è già aperta (pid %s)" % c["pid"])
+    bundle, lavoro = Path(c["bundle"]), Path(c["lavoro"])
+    firma_valida(bundle, lavoro)
+    rc, out = comando(c, ["prova", "--help"])
+    if rc != 0 or "HERDR_PROVA" not in out:
+        raise Errore("questa app non ha il comando `prova`: usa --app build, o aspetta la build che lo porta")
+    with open(Path(c["cartella"]) / "finestra.log", "ab") as log:
+        p = subprocess.Popen([c["eseguibile"]], cwd=str(lavoro), env=ambiente(c), stdin=subprocess.DEVNULL, stdout=log, stderr=log,
+                             start_new_session=True)
+    c["pid"] = p.pid
+    scrivi_json(CORSA, c)
+    fine, ultima = time.time() + ATTESA_FINESTRA, ""
+    while time.time() < fine:
+        if p.poll() is not None:
+            raise Errore("la finestra di prova è uscita subito (codice %s): %s" % (p.returncode, coda_del_log(c)))
+        if (Path(c["casa"]) / "herdr-app.sock").exists():
+            rc, ultima = comando(c, ["prova", "elements"], 10)
+            if rc == 0 and risposta(ultima).get("elements"):
+                return c
+        time.sleep(0.5)
+    raise Errore("la finestra di prova non risponde dopo %s s: %s" % (ATTESA_FINESTRA, ultima[-300:] or coda_del_log(c)))
+
+
+def coda_del_log(c: dict) -> str:
+    try:
+        return (Path(c["cartella"]) / "finestra.log").read_text(errors="replace")[-400:]
+    except OSError:
+        return ""
+
+
+def termina(pid: int, attesa: float = ATTESA_USCITA) -> None:
+    """SIGTERM, poi SIGKILL se non esce."""
+    for segnale in (signal.SIGTERM, signal.SIGKILL):
+        try:
+            os.kill(pid, segnale)
+        except OSError:
+            return
+        fine = time.time() + attesa
+        while time.time() < fine:
+            try:
+                if os.waitpid(pid, os.WNOHANG)[0] == pid:
+                    return
+            except ChildProcessError:
+                if not vivo(pid):
+                    return
+            time.sleep(0.2)
+
+
+def chiudi() -> dict:
+    """Chiude finestra e core di prova e toglie la corsa. Si può rilanciare: fa quello che resta da fare."""
+    c = leggi_corsa() or {}
+    pid = c.get("pid")
+    if pid and vivo(pid) and Path(c.get("eseguibile", "")).is_file():
+        comando(c, ["do", "app.quit"], 8)
+        fine = time.time() + ATTESA_USCITA
+        while time.time() < fine and vivo(pid):
+            try:
+                os.waitpid(pid, os.WNOHANG)
+            except ChildProcessError:
+                pass
+            time.sleep(0.2)
+    # Il core di prova: l'arresto pulito solo se la sua cartella esiste, perché `hc server` accende un core spento.
+    if STATO_CORE.exists():
+        hc = shutil.which("hc") or str(CASA / ".local" / "bin" / "hc")
+        corri([hc, "server", "stop"], 20, env={**os.environ, "HC_SESSION": SESSIONE}, cwd=RADICE)
+    for _ in range(3):
+        rimasti = di_prova()
+        if not rimasti:
+            break
+        for p, _cmd in rimasti:
+            termina(p, 3)
+    for cartella in (STATO_CORE, Path(c["cartella"]) if c.get("cartella") else None):
+        if cartella is None or not cartella.exists():
+            continue
+        if cartella != STATO_CORE:
+            guardia(cartella)
+        shutil.rmtree(cartella, ignore_errors=True)
+    # Una corsa rotta prima di scrivere corsa.json: le sue cartelle hanno il nome di una data.
+    if RADICE.is_dir():
+        for p in RADICE.iterdir():
+            if p.is_dir() and p.name != ESITI.name:
+                guardia(p)
+                shutil.rmtree(p, ignore_errors=True)
+    CORSA.unlink(missing_ok=True)
+    return resti()
+
+
+def fumo(app: str = "build") -> dict:
+    """Il giro intero, una volta: prepara, apre, legge gli elementi, manda un tasto, scatta, chiude, e
+    controlla che non resti niente."""
+    esiti = ESITI / time.strftime("%Y-%m-%d_%H%M%S")
+    fatto: dict = {"esiti": str(esiti), "app": app}
+    errore = None
+    try:
+        c = prepara(app)
+        esiti.mkdir(parents=True, exist_ok=True)
+        lancia()
+        rc, out = comando(c, ["prova", "elements"])
+        elementi = risposta(out).get("elements") or []
+        if rc != 0 or not elementi:
+            raise Errore("`prova elements` non dà elementi: %s" % out[-300:])
+        fatto["elementi"] = len(elementi)
+        rc, out = comando(c, ["prova", "key", "escape"])
+        if rc != 0 or risposta(out).get("keys") != ["escape"]:
+            raise Errore("`prova key escape` non è arrivato: %s" % out[-300:])
+        scatto = esiti / "fumo.png"
+        rc, out = comando(c, ["shot", scatto])
+        if rc != 0 or not scatto.is_file() or scatto.stat().st_size < 1000:
+            raise Errore("lo scatto non c'è: %s" % out[-300:])
+        fatto["scatto"] = str(scatto)
+        rc, out = comando(c, ["status"])
+        (esiti / "status.json").write_text(out + "\n")
+        try:
+            stato = json.loads(out)
+        except ValueError:
+            stato = {}
+        if rc != 0 or stato.get("layout") != "arturo" or stato.get("errors"):
+            raise Errore("la finestra non è quella di Volta, o un mod è rotto: %s" % out[-400:])
+    except Errore as e:
+        errore = str(e)
+    finally:
+        c = leggi_corsa()
+        if c and esiti.is_dir():
+            try:
+                shutil.copyfile(Path(c["cartella"]) / "finestra.log", esiti / "finestra.log")
+            except OSError:
+                pass
+        rimasti = chiudi()
+    if errore:
+        fatto["errore"] = errore
+    if rimasti["processi"] or rimasti["cartelle"]:
+        fatto["resti"] = rimasti
+        fatto.setdefault("errore", "la pulizia ha lasciato dei resti")
+    fatto["esito"] = "rosso" if "errore" in fatto else "verde"
+    return fatto
+
+
+def conta(file: Path, testo: str) -> int:
+    try:
+        return file.read_text(encoding="utf-8", errors="replace").count(testo)
+    except OSError:
+        return 0
+
+
+def impronta_vera(casa: Path = CASA) -> dict:
+    """I segni che una prova lascerebbe nella HOME della persona se uscisse dalla casa finta: i due progetti
+    finti fra handoff, schede, todo, terminali e scarti di Volta. Si confronta prima e dopo: le altre sessioni
+    scrivono in quelle cartelle mentre la prova gira, quindi non si guarda l'albero intero ma solo i due nomi."""
+    dati, volta = casa / ".claude" / "data", casa / ".config" / "herdr-app"
+    segni = {}
+    for nome in (PERDENTE, VINCITORE, PERDENTE2, VINCITORE2):
+        segni["handoff di %s" % nome] = (dati / "handoffs" / nome).exists()
+        for cartella in ("progetti", "_archive/progetti"):
+            segni["scheda di %s in %s" % (nome, cartella)] = (dati / "memory" / cartella / ("progetto-%s.md" % nome)).exists()
+    segni["todo"] = conta(dati / "todo" / "eventi.jsonl", '"%s' % VINCITORE)
+    segni["indice degli handoff"] = conta(dati / "handoffs" / "INDEX.md", PERDENTE)
+    segni["scarti di Volta"] = conta(volta / "doppioni-scartati.json", VINCITORE)
+    try:
+        segni["terminali"] = sum(1 for f in (casa / ".claude" / "cache" / "scheda").glob("*.json") if conta(f, PERDENTE))
+    except OSError:
+        segni["terminali"] = 0
+    try:
+        segni["arturo.json di Volta"] = hashlib.sha256((volta / "arturo.json").read_bytes()).hexdigest()[:16]
+    except OSError:
+        segni["arturo.json di Volta"] = None
+    return segni
+
+
+def impronta(cartella: Path) -> str:
+    """Nomi, misure e date di tutto ciò che sta in `cartella`: cambia se qualcosa ci scrive."""
+    h = hashlib.sha256()
+    for p in sorted(cartella.rglob("*")):
+        st = p.lstat()
+        h.update(("%s|%s|%s\n" % (p.relative_to(cartella).as_posix(), st.st_size, st.st_mtime_ns)).encode())
+    return h.hexdigest()
+
+
+def righe(file) -> list:
+    try:
+        return [json.loads(r) for r in Path(file).read_text(encoding="utf-8").splitlines() if r.strip()]
+    except (OSError, ValueError):
+        return []
+
+
+def titoli(c: dict, progetto: str) -> list:
+    rc, out, _err = arturo_finto(c, "todo", "lista", "--progetto", progetto, "--tutti", "--json")
+    try:
+        d = json.loads(out)
+        return sorted([t["titolo"] for g in d["gruppi"] for t in g["todo"]] + [t["titolo"] for t in d.get("chiusi_todo", [])])
+    except (ValueError, KeyError, TypeError):
+        return []
+
+
+def prova_casa(c: dict) -> None:
+    """F1: la casa di prova nomina solo i finti, e l'Arturo finto vede i due progetti coi loro todo."""
+    a = json.loads((Path(c["casa"]) / "arturo.json").read_text())
+    for chiave, valore in (("arturo", a["arturo"][1]), ("arturo", a["arturo"][2]), ("radice", a["radice"]), ("volta", a["volta"]), ("base", a["base"])):
+        if not dentro(Path(valore), Path(c["cartella"])):
+            raise Errore("arturo.json della casa di prova: %s punta fuori dalla corsa (%s)" % (chiave, valore))
+    if a.get("compito_modello") != "spento" or a.get("lead") is not False:
+        raise Errore("arturo.json della casa di prova lascia acceso il modello di ⌘N o il lead")
+    rc, out, err = arturo_finto(c, "progetti", "--json")
+    try:
+        nomi = sorted(p["slug"] for p in json.loads(out)["progetti"])
+    except (ValueError, KeyError, TypeError):
+        nomi = []
+    if rc != 0 or nomi != [VINCITORE, PERDENTE]:
+        raise Errore("l'Arturo finto non vede i due progetti soli: %s %s" % (nomi, err.strip()[-200:]))
+    if titoli(c, PERDENTE) != ["Chiamare la tipografia", "Mandare le bozze"] or titoli(c, VINCITORE) != ["Lavoro del vincitore"]:
+        raise Errore("i todo della casa finta non sono quelli attesi: %s, %s" % (titoli(c, PERDENTE), titoli(c, VINCITORE)))
+
+
+def prova_involucro(c: dict) -> None:
+    """F2: l'anteprima dell'unione non scrive e lascia l'argv nel registro; l'unione vera cambia la HOME finta;
+    un Arturo fuori dalla HOME finta è rifiutato."""
+    home, argv = Path(c["home"]), ["progetti", "unisci", PERDENTE, VINCITORE, "--prova", "--json"]
+    prima = impronta(home)
+    rc, out, err = arturo_finto(c, *argv)
+    try:
+        d = json.loads(out)
+    except ValueError:
+        d = {}
+    if rc != 0 or d.get("prova") is not True or d.get("todo") != 2 or d.get("handoff") != 2:
+        raise Errore("l'anteprima dell'unione non torna: codice %s, %s %s" % (rc, out.strip()[-200:], err.strip()[-200:]))
+    if impronta(home) != prima:
+        raise Errore("l'anteprima dell'unione ha scritto nella HOME finta")
+    if not any(r.get("argv") == argv for r in righe(c["arturo_log"])):
+        raise Errore("arturo.jsonl non ha gli argomenti dell'anteprima")
+    # L'Arturo della persona esiste davvero: se l'involucro lo lanciasse, leggerebbe soltanto, e nella HOME finta.
+    rc, out, err = esegui([sys.executable, Path(c["finti"]) / FINTI[0], arturo_vero()[1] / "bin" / "arturo", "todo", "lista"], 30,
+                          env=ambiente(c), cwd=Path(c["base"]))
+    if rc != 2 or "non è l'Arturo della HOME finta" not in err:
+        raise Errore("l'involucro non rifiuta un Arturo fuori dalla HOME finta: codice %s, %s" % (rc, (err or out).strip()[-200:]))
+    rc, out, err = arturo_finto(c, "progetti", "unisci", PERDENTE, VINCITORE, "--json")
+    if rc != 0:
+        raise Errore("l'unione nella HOME finta esce %s: %s" % (rc, (err or out).strip()[-300:]))
+    dati = home / ".claude" / "data"
+    if (dati / "handoffs" / PERDENTE).exists() or len(list((dati / "handoffs" / VINCITORE).glob("HANDOFF_*.md"))) != 3:
+        raise Errore("dopo l'unione gli handoff non stanno tutti e tre nella cartella di %s" % VINCITORE)
+    if titoli(c, VINCITORE) != ["Chiamare la tipografia", "Lavoro del vincitore", "Mandare le bozze"]:
+        raise Errore("dopo l'unione i todo di %s sono %s" % (VINCITORE, titoli(c, VINCITORE)))
+
+
+def prova_sonda(c: dict) -> None:
+    """F3: una nascita diventa una riga e risponde col contratto; un gesto che agisce è rifiutato; l'elenco
+    passa alla sonda vera."""
+    rc, out, err = sonda_finta(c, "--entro", "30", "nasci", "qui", "--progetto", VINCITORE, "--", "scrivi", "il sommario")
+    d = risposta(out)
+    if rc != 0 or not all(d.get(k) for k in ("id", "sessionId", "attach", "macchina")) or d.get("progetto") != VINCITORE:
+        raise Errore("la nascita finta non risponde col contratto della sonda: codice %s, %s %s" % (rc, out.strip()[-200:], err.strip()[-200:]))
+    nate = righe(c["nascite"])
+    if len(nate) != 1 or nate[0].get("id") != d["id"] or nate[0].get("prompt") != "scrivi il sommario" or nate[0].get("progetto") != VINCITORE:
+        raise Errore("nascite.jsonl non ha la riga della nascita: %s" % nate)
+    for argv in (("--entro", "20", "azione", "qui", "stop", "abcd1234"), ("apri", "qui", "abcd1234"), ("sposta", "qui", "altrove", "abcd1234", "x"),
+                 ("fork", "qui", "abcd1234"), ("servizio", "qui"), ()):
+        rc, out, err = sonda_finta(c, *argv)
+        if rc != 1 or "non si prova" not in str(risposta(out).get("errore")):
+            raise Errore("la sonda finta non rifiuta `%s`: codice %s, %s" % (" ".join(argv), rc, (out or err).strip()[-200:]))
+    if len(righe(c["nascite"])) != 1:
+        raise Errore("un gesto rifiutato ha scritto in nascite.jsonl")
+    rc, out, err = sonda_finta(c, "--entro", "60", "volta")
+    try:
+        elenco = json.loads(out)
+    except ValueError:
+        elenco = {}
+    if rc != 0 or not isinstance(elenco.get("sessioni"), list) or not isinstance(elenco.get("macchine"), list):
+        raise Errore("l'elenco non passa dalla sonda vera: codice %s, %s" % (rc, (err or out).strip()[-300:]))
+    esiti = [(r.get("verbo"), r.get("esito")) for r in righe(c["sonda_log"])]
+    if esiti.count(("nasci", "finta")) != 1 or esiti.count(("volta", "passata alla sonda vera")) != 1 or sum(1 for _v, e in esiti if e == "rifiutato") != 6:
+        raise Errore("sonda.jsonl non racconta le chiamate: %s" % esiti)
+
+
+PROVE_FINTE = (("casa", prova_casa), ("involucro", prova_involucro), ("sonda", prova_sonda))
+
+
+def senza_finestra() -> dict:
+    """Le quattro prove della casa finta, senza aprire la finestra: casa, involucro di Arturo, sonda finta, e
+    la HOME della persona uguale a prima."""
+    fatto: dict = {"prove": {}}
+    prima = impronta_vera()
+    try:
+        c = prepara("build", bundle_serve=False)
+        for nome, prova in PROVE_FINTE:
+            try:
+                prova(c)
+                fatto["prove"][nome] = "verde"
+            except Errore as e:
+                fatto["prove"][nome] = "rosso: %s" % e
+    except Errore as e:
+        fatto["errore"] = str(e)
+    finally:
+        rimasti = chiudi()
+    dopo = impronta_vera()
+    cambiati = sorted(k for k in prima if prima[k] != dopo.get(k))
+    sporca = [k for k, v in dopo.items() if v is True]
+    fatto["prove"]["home vera"] = "verde" if not cambiati and not sporca else "rosso: nella HOME vera è cambiato %s" % ", ".join(cambiati or sporca)
+    if rimasti["processi"] or rimasti["cartelle"]:
+        fatto["resti"] = rimasti
+        fatto.setdefault("errore", "la pulizia ha lasciato dei resti")
+    verdi = all(v == "verde" for v in fatto["prove"].values()) and len(fatto["prove"]) == len(PROVE_FINTE) + 1
+    fatto["esito"] = "verde" if verdi and "errore" not in fatto else "rosso"
+    return fatto
+
+
+# I dialoghi che possono coprire la finestra: la radice di ognuno (l'id del suo `div` più esterno).
+DIALOGHI = ("settimana-elenco", "compito", "doppioni", "unisci", "lotto", "nuovo-progetto", "rinomina-progetto", "menu-progetto", "menu-sessione", "azioni", "nuovo")
+ATTESA_PASSO = 20      # secondi perché l'effetto di un gesto si veda
+ATTESA_REGISTRO = 60   # secondi perché la finestra scriva i suoi eventi nel registro
+
+
+class Banco:
+    """I gesti di uno scenario sulla finestra di prova aperta, e gli scatti: uno per passo, numerati."""
+
+    def __init__(self, c: dict, esiti: Path):
+        self.c, self.esiti, self.scenario, self.n, self.scatti = c, esiti, "", 0, []
+
+    def prova(self, *argomenti: str) -> dict:
+        rc, out = comando(self.c, ["prova", *argomenti])
+        d = risposta(out)
+        if rc != 0 or not d or d.get("error"):
+            raise Errore("%s: `prova %s` risponde %s" % (self.scenario, " ".join(argomenti), (d.get("error") if d else out[-200:]) or "codice %s" % rc))
+        return d
+
+    def tasto(self, *tasti: str) -> None:
+        d = self.prova("key", *tasti)
+        if d.get("keys") != list(tasti):
+            raise Errore("%s: i tasti %s non sono arrivati: %s" % (self.scenario, " ".join(tasti), d))
+
+    def scrivi(self, testo: str) -> None:
+        d = self.prova("type", testo)
+        if d.get("typed") != len(testo):
+            raise Errore("%s: di \"%s\" sono entrati %s caratteri su %s" % (self.scenario, testo, d.get("typed"), len(testo)))
+
+    def clic(self, ident: str, destro: bool = False) -> None:
+        self.prova("click", "--id", ident, *(["--right"] if destro else []))
+
+    def ids(self, prefisso: str = "") -> list:
+        return [e["id"] for e in self.prova("elements", *(["--prefix", prefisso] if prefisso else [])).get("elements") or []]
+
+    def visibile(self, ident: str) -> bool:
+        return bool(self.prova("elements", "--id", ident).get("elements"))
+
+    def aspetta(self, vero, cosa: str, tetto: float = ATTESA_PASSO):
+        """Aspetta che `vero()` dia un valore vero e lo restituisce; oltre il tetto è un errore che dice `cosa`."""
+        fine = time.time() + tetto
+        while True:
+            valore = vero()
+            if valore:
+                return valore
+            if time.time() >= fine:
+                self.scatto("rosso")
+                raise Errore("%s: dopo %s s non vedo %s" % (self.scenario, tetto, cosa))
+            time.sleep(0.3)
+
+    def c_e(self, *ident: str, tetto: float = ATTESA_PASSO) -> None:
+        self.aspetta(lambda: all(self.visibile(i) for i in ident), "a schermo: %s" % ", ".join(ident), tetto)
+
+    def non_c_e(self, *ident: str, tetto: float = ATTESA_PASSO) -> None:
+        self.aspetta(lambda: not any(self.visibile(i) for i in ident), "sparire: %s" % ", ".join(ident), tetto)
+
+    def scatto(self, nome: str) -> None:
+        self.n += 1
+        file = self.esiti / ("%s-%02d-%s.png" % (self.scenario or "prova", self.n, nome))
+        rc, out = comando(self.c, ["shot", file])
+        if rc != 0 or not file.is_file() or file.stat().st_size < 1000:
+            raise Errore("%s: lo scatto %s non c'è: %s" % (self.scenario, file.name, out[-200:]))
+        self.scatti.append(file.name)
+
+    def sgombra(self) -> None:
+        """Chiude i dialoghi rimasti aperti: uno scenario parte dalla finestra libera."""
+        for _ in range(6):
+            aperti = [d for d in DIALOGHI if self.visibile(d)]
+            if not aperti:
+                return
+            self.tasto("escape")
+            time.sleep(0.4)
+        raise Errore("%s: non riesco a chiudere %s" % (self.scenario, ", ".join(aperti)))
+
+    # Cosa ha lasciato la finestra fuori da sé.
+    def nascite(self) -> list:
+        return righe(self.c["nascite"])
+
+    def arturo(self, *inizio: str) -> list:
+        """Gli argomenti delle chiamate ad Arturo che cominciano con `inizio`."""
+        return [r["argv"] for r in righe(self.c["arturo_log"]) if r.get("argv", [])[:len(inizio)] == list(inizio)]
+
+    def registro(self, evento: str) -> list:
+        trovati = []
+        for f in sorted((Path(self.c["casa"]) / "cache" / "volta-registro").glob("eventi-*.jsonl")):
+            trovati += [r for r in righe(f) if r.get("evento") == evento and r.get("fonte") == "finestra"]
+        return trovati
+
+    def scarti(self) -> int:
+        """Il conto dei gesti sulla coppia in doppioni-scartati.json: dispari = scartata, pari = rimessa."""
+        try:
+            voce = json.loads((Path(self.c["casa"]) / "doppioni-scartati.json").read_text()).get(COPPIA)
+        except (OSError, ValueError):
+            return 0
+        return voce.get("n", 0) if isinstance(voce, dict) else int(bool(voce))
+
+    def handoff(self, progetto: str) -> int:
+        return len(list((Path(self.c["home"]) / ".claude" / "data" / "handoffs" / progetto).glob("HANDOFF_*.md")))
+
+
+def compito_nuovo(b: Banco, testo: str, riga: str) -> None:
+    """⌘N, il testo, e la riga del progetto proposto a schermo."""
+    b.tasto("cmd-n")
+    b.c_e("compito")
+    b.scrivi(testo)
+    b.c_e(riga)
+
+
+def nata(b: Banco, quante: int, progetto: str, testo: str) -> dict:
+    """Aspetta la nascita numero `quante` e controlla progetto e compito."""
+    b.aspetta(lambda: len(b.nascite()) >= quante, "la nascita numero %s in nascite.jsonl" % quante)
+    b.non_c_e("compito")
+    tutte = b.nascite()
+    ultima = tutte[-1]
+    if len(tutte) != quante or ultima.get("progetto") != progetto or testo not in str(ultima.get("prompt")):
+        raise Errore("%s: attesa la nascita %s in %s con \"%s\", trovate %s: %s" % (b.scenario, quante, progetto, testo, len(tutte), ultima))
+    return ultima
+
+
+def scenario_compito(b: Banco) -> None:
+    """S1, ⌘N con la tastiera (#6197): Esc non fa nascere niente, Invio fa nascere nel progetto proposto, le
+    frecce cambiano progetto, ⌘Invio fa nascere e apre la scheda. Ogni nascita lascia un evento nel registro."""
+    prima = len(b.nascite())
+    b.tasto("cmd-n")
+    b.c_e("compito")
+    b.scatto("dialogo-vuoto")
+    b.scrivi("%s: questo non parte" % VINCITORE)
+    b.c_e("compito-r-progetto-%s" % VINCITORE)
+    b.tasto("escape")
+    b.non_c_e("compito")
+    time.sleep(2)
+    if len(b.nascite()) != prima:
+        raise Errore("S1: Esc ha fatto nascere una sessione")
+    b.scatto("esc-chiude")
+
+    compito_nuovo(b, "%s: scrivi il sommario è-ok" % VINCITORE, "compito-r-progetto-%s" % VINCITORE)
+    b.scatto("compito-scritto")
+    b.tasto("enter")
+    nata(b, prima + 1, VINCITORE, "scrivi il sommario è-ok")
+    b.scatto("invio-parte")
+
+    compito_nuovo(b, "%s: impagina il numero" % VINCITORE, "compito-r-progetto-%s" % PERDENTE)
+    b.tasto("down", "down", "up")   # dalla proposta alla seconda riga
+    b.scatto("frecce")
+    b.tasto("enter")
+    nata(b, prima + 2, PERDENTE, "impagina il numero")
+
+    schede = len([i for i in b.ids("scheda-") if i.startswith("scheda-t")])
+    compito_nuovo(b, "%s: apri la scheda" % VINCITORE, "compito-r-progetto-%s" % VINCITORE)
+    b.tasto("cmd-enter")
+    nata(b, prima + 3, VINCITORE, "apri la scheda")
+    b.aspetta(lambda: len([i for i in b.ids("scheda-") if i.startswith("scheda-t")]) == schede + 1, "la scheda aperta da ⌘Invio")
+    b.scatto("cmd-invio-apre")
+
+    ids = {n["id"] for n in b.nascite()[prima:]}
+    b.aspetta(lambda: ids <= {e.get("sid") for e in b.registro("nascita") if e.get("esito") == "ok"},
+              "i tre eventi `nascita` nel registro della finestra", ATTESA_REGISTRO)
+
+
+def scenario_doppioni(b: Banco) -> None:
+    """S2, Cerca doppioni col mouse (#6267): scarta la coppia, la rivede fra le scartate, la rimette, la gira e
+    apre l'anteprima dell'unione. Niente viene unito."""
+    argv_prova = lambda p, v: ["progetti", "unisci", p, v, "--prova", "--json"]
+    b.tasto("cmd-t")
+    b.c_e("casa-doppioni", "casa-%s" % PERDENTE, "casa-%s" % VINCITORE)
+    b.scatto("progetti")
+    b.clic("casa-doppioni")
+    b.c_e("doppioni", "dp-%s" % COPPIA)
+    b.scatto("coppia-proposta")
+
+    conto = b.scarti()
+    b.clic("dp-scarta-%s" % COPPIA)
+    b.aspetta(lambda: b.scarti() == conto + 1, "lo scarto in doppioni-scartati.json")
+    b.non_c_e("dp-%s" % COPPIA)
+    b.c_e("dp-rivedi")
+    b.scatto("scartata")
+
+    b.clic("dp-rivedi")
+    b.c_e("dp-via-%s" % COPPIA)
+    b.scatto("scartate")
+    time.sleep(0.8)   # SCARTO_PAUSA_MS di doppioniui.js: dopo uno scarto il pulsante resta sordo mezzo secondo
+    b.clic("dp-riprendi-%s" % COPPIA)
+    b.aspetta(lambda: b.scarti() == conto + 2, "la coppia rimessa in doppioni-scartati.json")
+    b.c_e("dp-%s" % COPPIA)
+    b.scatto("rimessa")
+
+    # Volta propone che resti fenice-vecchia, che ha l'handoff più recente: "Al contrario" fa restare fenice.
+    prima = len(b.arturo("progetti", "unisci"))
+    b.clic("dp-gira-%s" % COPPIA)
+    time.sleep(0.4)
+    b.scatto("al-contrario")
+    b.clic("dp-guarda-%s" % COPPIA)
+    b.c_e("unisci")
+    b.non_c_e("doppioni")
+    b.aspetta(lambda: len(b.arturo("progetti", "unisci")) > prima, "la chiamata dell'anteprima nel registro di Arturo")
+    # Prima gli argomenti, poi lo schermo: un'anteprima senza --prova è un'unione vera, e va detta per nome.
+    chiamate = b.arturo("progetti", "unisci")[prima:]
+    if chiamate != [argv_prova(PERDENTE, VINCITORE)]:
+        raise Errore("S2: dopo Al contrario l'anteprima doveva essere %s in %s, Arturo ha ricevuto %s" % (PERDENTE, VINCITORE, chiamate))
+    b.c_e("un-vai", "un-r-0")
+    b.scatto("anteprima")
+    b.tasto("escape")
+    b.non_c_e("unisci")
+    if b.handoff(PERDENTE) != 2 or b.handoff(VINCITORE) != 1:
+        raise Errore("S2: Cerca doppioni ha spostato degli handoff senza il clic su Unisci")
+
+
+def scenario_unisci(b: Banco) -> None:
+    """S3, Unisci a… dal tasto destro (#6214): dal progetto nella colonna il menu apre il dialogo; dalla tessera
+    di ⌘T si sceglie il progetto che resta, si guarda l'anteprima e il clic su Unisci unisce nella HOME finta."""
+    unioni = lambda: [a for a in b.arturo("progetti", "unisci") if "--prova" not in a]
+    if unioni():
+        raise Errore("S3: un'unione è già partita prima dello scenario")
+    # La colonna: il progetto c'è perché S1 ci ha fatto nascere una sessione finta.
+    b.c_e("vgh-%s" % VINCITORE, tetto=45)
+    b.clic("vgh-%s" % VINCITORE, destro=True)
+    b.c_e("menu-progetto", "mp-apri", "mp-contesto", "mp-unisci")
+    b.scatto("menu-colonna")
+    b.clic("mp-unisci")
+    b.c_e("unisci", "un-%s" % PERDENTE)
+    b.non_c_e("menu-progetto")
+    b.scatto("unisci-dalla-colonna")
+    b.tasto("escape")
+    b.non_c_e("unisci")
+
+    # La tessera di ⌘T: il menu non ha "Apri il progetto", perché il clic apre già.
+    b.tasto("cmd-t")
+    b.c_e("casa-%s" % PERDENTE)
+    b.clic("casa-%s" % PERDENTE, destro=True)
+    b.c_e("menu-progetto", "mp-contesto", "mp-unisci")
+    if b.visibile("mp-apri"):
+        raise Errore("S3: il menu della tessera mostra anche Apri il progetto")
+    b.scatto("menu-tessera")
+    b.clic("mp-unisci")
+    b.c_e("unisci", "un-%s" % VINCITORE)
+    b.scatto("scegli")
+    # Il campo del dialogo prende il fuoco entro 300 ms dall'apertura (init di unisci.js): prima, il testo
+    # finirebbe nel campo di ricerca delle tessere. Un nome che non esiste svuota l'elenco: il testo è entrato lì.
+    time.sleep(0.6)
+    b.scrivi("zzz")
+    b.non_c_e("un-%s" % VINCITORE)
+    b.tasto("backspace", "backspace", "backspace")
+    b.scrivi(VINCITORE[:3])
+    b.c_e("un-%s" % VINCITORE)
+    b.scatto("filtro")
+    prove = len(b.arturo("progetti", "unisci"))
+    b.clic("un-%s" % VINCITORE)
+    b.aspetta(lambda: len(b.arturo("progetti", "unisci")) > prove, "la chiamata dell'anteprima nel registro di Arturo")
+    b.c_e("un-vai", "un-r-0")
+    if b.arturo("progetti", "unisci")[prove:] != [["progetti", "unisci", PERDENTE, VINCITORE, "--prova", "--json"]] or unioni():
+        raise Errore("S3: l'anteprima non è una chiamata con --prova: %s" % b.arturo("progetti", "unisci")[prove:])
+    if b.handoff(PERDENTE) != 2:
+        raise Errore("S3: l'anteprima ha già spostato gli handoff")
+    b.scatto("anteprima")
+
+    b.clic("un-vai")
+    b.aspetta(lambda: unioni(), "la chiamata dell'unione vera nel registro di Arturo")
+    b.aspetta(lambda: b.handoff(PERDENTE) == 0 and b.handoff(VINCITORE) == 3, "i tre handoff nella cartella di %s" % VINCITORE, 60)
+    # L'esito, non "Arturo copia tutto…": anche lì c'è Chiudi, ma le righe di cosa è passato tornano solo a unione fatta.
+    b.c_e("un-chiudi", "un-r-0", tetto=60)
+    if unioni() != [["progetti", "unisci", PERDENTE, VINCITORE, "--json"]]:
+        raise Errore("S3: le unioni partite sono %s" % unioni())
+    if titoli(b.c, VINCITORE) != ["Chiamare la tipografia", "Lavoro del vincitore", "Mandare le bozze"]:
+        raise Errore("S3: dopo l'unione i todo di %s sono %s" % (VINCITORE, titoli(b.c, VINCITORE)))
+    b.scatto("unito")
+    b.clic("un-chiudi")
+    b.non_c_e("unisci")
+    # Il doppione sparisce dalle tessere: la barra rilegge i progetti dopo l'unione.
+    b.non_c_e("casa-%s" % PERDENTE, tetto=45)
+    b.c_e("casa-%s" % VINCITORE)
+    b.scatto("tessere-dopo")
+
+
+def scenario_riga(b: Banco) -> None:
+    """S4, Unisci dalla riga di Cerca doppioni (HZ195): su una coppia nuova il clic su Unisci chiede prima il
+    conto ad Arturo (--prova), poi unisce nella HOME finta, senza altre schermate. La riga resta e dice com'è finita."""
+    semina_coppia(b.c)
+    di_coppia = lambda: [a for a in b.arturo("progetti", "unisci") if a[2:4] == [PERDENTE2, VINCITORE2]]
+    if not b.visibile("casa-doppioni"):
+        b.tasto("cmd-t")
+    # La barra rilegge i progetti ogni mezzo minuto: finché non ha le due tessere rifiuta l'unione ("Non conosco
+    # il progetto"), e la riga non lo viene a sapere (visto il 21/11/2026, #6290).
+    b.c_e("casa-doppioni", "casa-%s" % PERDENTE2, "casa-%s" % VINCITORE2, tetto=90)
+    b.clic("casa-doppioni")
+    b.c_e("doppioni", "dp-%s" % COPPIA2, "dp-unisci-%s" % COPPIA2)
+    b.scatto("coppia-nuova")
+    if di_coppia() or b.handoff(PERDENTE2) != 1 or b.handoff(VINCITORE2) != 1:
+        raise Errore("S4: la coppia nuova è stata toccata prima del clic su Unisci: %s" % di_coppia())
+
+    b.clic("dp-unisci-%s" % COPPIA2)
+    b.aspetta(lambda: [a for a in di_coppia() if "--prova" not in a], "la chiamata dell'unione vera nel registro di Arturo", 60)
+    b.aspetta(lambda: b.handoff(PERDENTE2) == 0 and b.handoff(VINCITORE2) == 2, "i due handoff nella cartella di %s" % VINCITORE2, 60)
+    # Prima il conto, poi l'unione, una volta sola ciascuno e in quest'ordine.
+    if di_coppia() != [["progetti", "unisci", PERDENTE2, VINCITORE2, "--prova", "--json"], ["progetti", "unisci", PERDENTE2, VINCITORE2, "--json"]]:
+        raise Errore("S4: attesi il conto e poi l'unione di %s in %s, Arturo ha ricevuto %s" % (PERDENTE2, VINCITORE2, di_coppia()))
+    # La riga resta, coi pulsanti tolti: dice "Uniti". Nessun altro dialogo si è aperto.
+    b.non_c_e("dp-unisci-%s" % COPPIA2, tetto=60)
+    b.c_e("doppioni", "dp-%s" % COPPIA2)
+    if b.visibile("unisci"):
+        raise Errore("S4: Unisci dalla riga ha aperto l'anteprima")
+    b.scatto("uniti")
+    b.tasto("escape")
+    b.non_c_e("doppioni")
+
+
+def scenario_rifiuto(b: Banco) -> None:
+    """S5, Unisci su un progetto che la barra non conosce ancora (#6290, #6314): la coppia nuova sta già nel dialogo,
+    che legge i progetti da Arturo, ma la barra non l'ha ancora letta. Fino al 21/11 la barra rifiutava ("Non
+    conosco il progetto"); ora rilegge i progetti e unisce. Il clic su Unisci fa il conto, poi l'unione, e la riga
+    dice "Uniti"."""
+    di_coppia = lambda: [a for a in b.arturo("progetti", "unisci") if a[2:4] == [PERDENTE3, VINCITORE3]]
+    if not b.visibile("casa-doppioni"):
+        b.tasto("cmd-t")
+    b.c_e("casa-doppioni")
+    # La spia: quando la sua tessera compare, la barra ha appena riletto i progetti.
+    semina_progetti(b.c, ((SPIA, "2026-11-18_10-00", "niente.", "la spia del giro", "prova/spia"),))
+    b.c_e("casa-%s" % SPIA, tetto=GIRO_BARRA + 30)
+    giro = time.time()
+    semina_progetti(b.c, ((PERDENTE3, "2026-11-17_10-00", "conto i cervi.", "il censimento, vecchio", REPO_FINTO3),
+                          (VINCITORE3, "2026-11-19_10-00", "scrivo il censimento.", "il censimento", REPO_FINTO3)))
+    b.clic("casa-doppioni")
+    b.c_e("doppioni", "dp-unisci-%s" % COPPIA3)
+    if time.time() - giro > GIRO_BARRA - 8:
+        raise Errore("S5: il dialogo ci ha messo troppo, la barra può aver già riletto i progetti: la prova non dice niente")
+    b.scatto("coppia-sconosciuta")
+    b.clic("dp-unisci-%s" % COPPIA3)
+    # Il clic arriva prima del giro della barra: senza la rilettura la barra direbbe "Non conosco il progetto".
+    if time.time() - giro > GIRO_BARRA:
+        raise Errore("S5: il clic è arrivato dopo il giro della barra: la prova non dice niente")
+    b.c_e("dp-uniti-%s" % COPPIA3, tetto=60)
+    b.scatto("uniti-dopo-rilettura")
+    if di_coppia() != [["progetti", "unisci", PERDENTE3, VINCITORE3, "--prova", "--json"], ["progetti", "unisci", PERDENTE3, VINCITORE3, "--json"]]:
+        raise Errore("S5: attesi il conto e poi l'unione di %s in %s, Arturo ha ricevuto %s" % (PERDENTE3, VINCITORE3, di_coppia()))
+    if b.handoff(PERDENTE3) != 0 or b.handoff(VINCITORE3) != 2:
+        raise Errore("S5: dopo l'unione gli handoff non sono nella cartella di %s" % VINCITORE3)
+    if b.visibile("unisci"):
+        raise Errore("S5: l'unione dalla riga ha aperto l'anteprima")
+    b.tasto("escape")
+    b.non_c_e("doppioni")
+
+
+def scenario_ripara(b: Banco) -> None:
+    """S6, Unisci che si ripara (#6314): su una coppia con un errore riparabile il clic su Unisci chiede il conto,
+    manda lo stesso l'unione alla barra, Arturo la rifiuta prima di scrivere, e nasce in background nel vincitore
+    la sessione che ripara, col compito che porta l'errore. Niente viene unito né spostato."""
+    semina_rotta(b.c)
+    di_coppia = lambda: [a for a in b.arturo("progetti", "unisci") if a[2:4] == [PERDENTE4, VINCITORE4]]
+    nate = len(b.nascite())
+    if not b.visibile("casa-doppioni"):
+        b.tasto("cmd-t")
+    # Le tessere non servono: il dialogo legge i progetti da Arturo, e la barra li rilegge prima di unire (S5).
+    b.c_e("casa-doppioni")
+    b.clic("casa-doppioni")
+    b.c_e("doppioni", "dp-%s" % COPPIA4, "dp-unisci-%s" % COPPIA4)
+    b.scatto("coppia-rotta")
+    b.clic("dp-unisci-%s" % COPPIA4)
+    b.aspetta(lambda: len(b.nascite()) > nate, "la nascita della sessione che ripara in nascite.jsonl", 90)
+    if di_coppia() != [["progetti", "unisci", PERDENTE4, VINCITORE4, "--prova", "--json"], ["progetti", "unisci", PERDENTE4, VINCITORE4, "--json"]]:
+        raise Errore("S6: attesi il conto e poi l'unione di %s in %s, Arturo ha ricevuto %s" % (PERDENTE4, VINCITORE4, di_coppia()))
+    n = b.nascite()[-1]
+    prompt = str(n.get("prompt"))
+    if (len(b.nascite()) != nate + 1 or n.get("progetto") != VINCITORE4 or not prompt.startswith("/inizio %s -- Riparazione automatica di Volta" % VINCITORE4)
+            or "collegamento" not in prompt or "arturo progetti unisci %s %s --prova --json" % (PERDENTE4, VINCITORE4) not in prompt):
+        raise Errore("S6: la sessione che ripara non è nata nel vincitore col compito giusto: %s" % n)
+    b.c_e("dp-ripara-%s" % COPPIA4, tetto=30)
+    if b.handoff(VINCITORE4) != 1 or not (Path(b.c["home"]) / ".claude" / "data" / "handoffs" / PERDENTE4).is_symlink():
+        raise Errore("S6: un'unione rifiutata ha spostato qualcosa")
+    b.scatto("arturo-ripara")
+    b.tasto("escape")
+    b.non_c_e("doppioni")
+
+
+# Il permesso di S7: una sessione finta ferma su un permesso che il giudice lascia alla persona. La sonda finta
+# la aggiunge all'elenco col campo `sessione` della sua riga in nascite.jsonl (con_le_finte di sonda-finta.py).
+PERMESSO_ID = "pvperm7"
+PERMESSO_CMD = "rm -rf /tmp/prova-direttore/vecchi && ls /tmp/prova-direttore"
+
+
+def semina_permesso(c: dict) -> None:
+    ora = time.time()
+    riga = {"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora - 600)), "id": PERMESSO_ID,
+            "sessionId": "77777777-7777-4777-8777-777777777777", "macchina": "qui", "progetto": VINCITORE,
+            "prompt": "Pulire la cartella dei backup vecchi",
+            "sessione": {"stato": "aspetta", "aspetta": "Bash", "chi": "claude", "tipo": "background",
+                         "carta": {"versione": 1, "quando": ora - 300, "fonte": "permesso", "tipo": "permesso", "esito": "Permesso",
+                                   "domanda": "Bash: " + PERMESSO_CMD, "motivo": "cancellazione ricorsiva (F1)", "opzioni": [],
+                                   "raccomandazione": "", "prove": [], "link": [], "menu": False}}}
+    with open(c["nascite"], "a", encoding="utf-8") as f:
+        f.write(json.dumps(riga, ensure_ascii=False) + "\n")
+
+
+def scenario_direttore(b: Banco) -> None:
+    """S7, il Direttore (#6357, step 5 del piano del 22/11/2026): un permesso lasciato alla persona sta fra chi ti
+    aspetta; il Direttore nasconde il pannello Da fare; scelta, la carta mostra il comando intero e i pulsanti
+    Approva, Nega e Apri, senza Nota, Già fatto e Scarta; Esc torna al terminale e il pannello torna. Nessun tasto
+    approva: la sessione è finta e la sonda finta rifiuta ogni gesto."""
+    semina_permesso(b.c)
+    riga = "coda-rt-qui:%s" % PERMESSO_ID
+    b.sgombra()
+    b.c_e("todo-titolo")
+    rc, out = comando(b.c, ["do", "arturo.coda"])
+    if rc != 0:
+        raise Errore("S7: il comando arturo.coda non apre il Direttore: %s" % out[-200:])
+    b.c_e("coda", riga, tetto=60)
+    b.non_c_e("todo-titolo")
+    b.clic(riga)
+    b.c_e("coda-comando", "coda-a-o1", "coda-a-o2", "coda-a-apri")
+    if any(b.visibile(i) for i in ("coda-a-nota", "coda-a-fatto", "coda-a-scarta")):
+        raise Errore("S7: la carta di un permesso ha ancora Nota, Già fatto o Scarta")
+    b.scatto("permesso")
+    b.tasto("escape")
+    b.non_c_e("coda")
+    b.c_e("todo-titolo")
+    b.scatto("terminale")
+
+
+# I progetti di S8 (#6681): due entrano in pavone col lotto, due vanno in Miscellanea con Elimina, gufo cambia
+# nome, falco ha la sua cartella nella base dei progetti e Arturo ne rifiuta la rinomina (rinomina.py).
+LOTTO_VINCE, LOTTO_ENTRANO = "pavone", ("pavone-uno", "pavone-due")
+LOTTO_VIA = ("corvo-uno", "corvo-due")
+RINOMINA_DA, RINOMINA_A, RINOMINA_TITOLO = "gufo", "gufo-reale", "gufo reale"
+NELLA_BASE = "falco"
+MISC = "miscellanea"   # MISCELLANEA di sessioni.js
+
+
+def semina_scelta(c: dict) -> None:
+    nomi = (LOTTO_VINCE, *LOTTO_ENTRANO, *LOTTO_VIA, RINOMINA_DA, NELLA_BASE)
+    semina_progetti(c, tuple((n, "2026-11-1%d_10-00" % i, "passo di %s." % n, "la scelta", "prova/%s" % n) for i, n in enumerate(nomi)))
+    cartella = Path(c["base"]) / NELLA_BASE
+    guardia(cartella)
+    cartella.mkdir(parents=True, exist_ok=True)
+
+
+def filtra(b: Banco, testo: str) -> None:
+    """Il campo di ricerca delle tessere con `testo`: una tessera sotto il bordo della schermata non è a schermo, e
+    `prova elements` non la vede (visto il 26/11/2026 con i progetti di S1-S7 davanti). Se la schermata Progetti
+    è chiusa, la riapre: un Esc che svuota la scelta a volte la chiude, e il testo finiva nel terminale (S8 rosso
+    su casa-gufo il 26/11/2026, terminale con "corvgufo")."""
+    # con una scelta la barra casa-scelta prende il posto di Cerca doppioni (`!n` in casa.js)
+    if not b.visibile("casa-doppioni") and not b.visibile("casa-scelta"):
+        b.tasto("cmd-t")
+        b.c_e("casa-doppioni")
+        time.sleep(0.8)   # il campo prende il fuoco al giro di casa.js
+    b.tasto("cmd-a", "backspace")
+    if testo:
+        b.scrivi(testo)
+
+
+def scegli_col_tasto(b: Banco, chiave: str) -> None:
+    """Maiusc+Spazio sulla tessera sotto il cursore: il filtro la porta in cima."""
+    filtra(b, chiave)
+    b.c_e("casa-%s" % chiave)
+    b.tasto("shift-space")
+    b.c_e("casa-scelta")
+
+
+def scenario_scelta(b: Banco) -> None:
+    """S8, la selezione nella schermata Progetti (#6681): Maiusc+Spazio e il cerchio scelgono; la barra unisce due
+    progetti in pavone col lotto (anteprima, poi il sì) ed elimina due progetti verso Miscellanea; Rinomina cambia
+    il nome a gufo; Arturo rifiuta la rinomina di falco, che ha la cartella nella base, e il dialogo lo dice."""
+    semina_scelta(b.c)
+    vere = lambda verbo: [a for a in b.arturo("progetti", verbo) if "--prova" not in a]
+    prima_u, prima_r = len(vere("unisci")), len(vere("rinomina"))
+    b.tasto("cmd-t")
+    b.c_e("casa-doppioni")   # la radice "casa" non compare fra gli elementi di `prova elements`
+    # Il campo prende il fuoco al giro di casa.js che vede il segno di ⌘T, ogni 200 ms: casa-doppioni c'è già
+    # prima, perché S6 ha lasciato la schermata Progetti dietro al terminale.
+    time.sleep(0.8)
+    filtra(b, LOTTO_VINCE)
+    b.c_e(*("casa-%s" % n for n in (LOTTO_VINCE, *LOTTO_ENTRANO)), tetto=GIRO_BARRA + 30)
+    b.scatto("progetti")
+
+    # Unisci in lotto: pavone-uno col tasto, gli altri due col cerchio, che con una scelta si vede su ogni tessera.
+    scegli_col_tasto(b, LOTTO_ENTRANO[0])
+    filtra(b, LOTTO_VINCE)
+    for k in (LOTTO_ENTRANO[1], LOTTO_VINCE):
+        b.clic("casa-scegli-%s" % k)
+    b.scatto("tre-scelti")
+    b.clic("casa-scelta-unisci")
+    b.c_e("lotto", "lt-%s" % LOTTO_VINCE)
+    b.scatto("lotto-scegli")
+    prove = len(b.arturo("progetti", "unisci"))
+    b.clic("lt-%s" % LOTTO_VINCE)
+    b.aspetta(lambda: len(b.arturo("progetti", "unisci")) >= prove + 2, "le due anteprime del lotto nel registro di Arturo", 60)
+    b.c_e("lt-r-%s" % LOTTO_ENTRANO[0], "lt-r-%s" % LOTTO_ENTRANO[1], "lt-vai")
+    if len(vere("unisci")) != prima_u or b.handoff(LOTTO_ENTRANO[0]) != 1:
+        raise Errore("S8: l'anteprima del lotto ha già unito qualcosa: %s" % vere("unisci")[prima_u:])
+    time.sleep(1)   # il pulsante si accende quando l'ultima anteprima è arrivata al dialogo
+    b.scatto("lotto-anteprima")
+    b.clic("lt-vai")
+    b.aspetta(lambda: all(b.handoff(p) == 0 for p in LOTTO_ENTRANO) and b.handoff(LOTTO_VINCE) == 3,
+              "i tre handoff nella cartella di %s" % LOTTO_VINCE, 90)
+    b.c_e(*("lt-fatto-%s" % p for p in LOTTO_ENTRANO), tetto=60)   # l'esito di ogni riga: Chiudi c'è anche in corso
+    attese = [["progetti", "unisci", p, LOTTO_VINCE, "--json"] for p in LOTTO_ENTRANO]
+    if vere("unisci")[prima_u:] != attese:
+        raise Errore("S8: le unioni del lotto sono %s, attese %s" % (vere("unisci")[prima_u:], attese))
+    b.scatto("lotto-unito")
+    b.clic("lt-chiudi")
+    b.non_c_e("lotto")
+    b.tasto("escape")   # chiuso il dialogo la tastiera torna al campo (Herdr, #6681): Esc svuota la scelta
+    b.non_c_e("casa-scelta")
+    filtra(b, LOTTO_VINCE)
+    b.non_c_e(*("casa-%s" % p for p in LOTTO_ENTRANO), tetto=45)
+    b.c_e("casa-%s" % LOTTO_VINCE)
+
+    # Elimina in lotto: dalla barra il dialogo parte già dall'anteprima verso Miscellanea.
+    prima_u = len(vere("unisci"))
+    scegli_col_tasto(b, LOTTO_VIA[0])
+    filtra(b, LOTTO_VIA[1])
+    b.clic("casa-scegli-%s" % LOTTO_VIA[1])
+    b.clic("casa-scelta-elimina")
+    b.c_e("lotto", *("lt-r-%s" % p for p in LOTTO_VIA), "lt-vai")
+    b.aspetta(lambda: sum(1 for a in b.arturo("progetti", "unisci") if a[2:4] in ([p, MISC] for p in LOTTO_VIA) and "--prova" in a) >= 2,
+              "le due anteprime di Elimina nel registro di Arturo", 60)
+    time.sleep(1)
+    b.scatto("elimina-anteprima")
+    b.clic("lt-vai")
+    b.aspetta(lambda: all(b.handoff(p) == 0 for p in LOTTO_VIA), "gli handoff dei due progetti fuori dalle loro cartelle", 90)
+    b.c_e(*("lt-fatto-%s" % p for p in LOTTO_VIA), tetto=60)
+    if vere("unisci")[prima_u:] != [["progetti", "unisci", p, MISC, "--json"] for p in LOTTO_VIA]:
+        raise Errore("S8: Elimina in lotto ha mandato ad Arturo %s" % vere("unisci")[prima_u:])
+    b.scatto("eliminati")
+    b.tasto("escape")   # Esc lo prende Herdr e chiude il dialogo senza passare dal mod (src/keys.rs)
+    b.non_c_e("lotto")
+    b.tasto("escape")
+    b.non_c_e("casa-scelta")
+    filtra(b, "corvo")
+    b.non_c_e(*("casa-%s" % p for p in LOTTO_VIA), tetto=45)
+
+    # Rinomina: prima Controlla (l'anteprima), poi Rinomina; la tessera prende il nome nuovo.
+    scegli_col_tasto(b, RINOMINA_DA)
+    b.clic("casa-scelta-rinomina")
+    b.c_e("rinomina-progetto", "rp-vai")
+    time.sleep(0.6)   # il campo prende il fuoco 200 ms dopo l'apertura (init di rinominaui.js)
+    b.tasto("cmd-a")
+    b.scrivi(RINOMINA_TITOLO)
+    b.clic("rp-vai")
+    b.c_e("rp-prova", tetto=60)
+    if len(vere("rinomina")) != prima_r:
+        raise Errore("S8: Controlla ha già rinominato: %s" % vere("rinomina")[prima_r:])
+    b.scatto("rinomina-anteprima")
+    b.clic("rp-vai")
+    b.non_c_e("rinomina-progetto", tetto=60)
+    if vere("rinomina")[prima_r:] != [["progetti", "rinomina", RINOMINA_DA, RINOMINA_A]]:
+        raise Errore("S8: la rinomina mandata ad Arturo è %s" % vere("rinomina")[prima_r:])
+    filtra(b, RINOMINA_DA)
+    b.c_e("casa-%s" % RINOMINA_A, tetto=45)
+    b.non_c_e("casa-%s" % RINOMINA_DA)
+    b.scatto("rinominato")
+    b.clic("casa-scelta-annulla")
+    b.non_c_e("casa-scelta")
+
+    # falco ha la sua cartella nella base: Arturo rifiuta già l'anteprima, e il dialogo mostra le sue parole.
+    scegli_col_tasto(b, NELLA_BASE)
+    b.clic("casa-scelta-rinomina")
+    b.c_e("rinomina-progetto", "rp-vai")
+    time.sleep(0.6)
+    b.tasto("cmd-a")
+    b.scrivi("falco nero")
+    b.clic("rp-vai")
+    b.c_e("rp-rifiuto", tetto=60)
+    if [a for a in vere("rinomina") if a[2:3] == [NELLA_BASE]] or not (Path(b.c["base"]) / NELLA_BASE).is_dir():
+        raise Errore("S8: la rinomina di %s, che ha la cartella nella base, è passata" % NELLA_BASE)
+    b.scatto("rifiuto-base")
+    b.tasto("escape")
+    b.non_c_e("rinomina-progetto")
+    b.c_e("casa-%s" % NELLA_BASE)
+    b.tasto("escape")
+    b.non_c_e("casa-scelta")
+
+
+# Il progetto di S9 (#6686, #6710): nuovo, perché fenice ha già le sessioni di S1 e S7. Le sessioni finte
+# stanno in nascite.jsonl col campo `sessione`: qui A e B, R1 e R2 di Torre, E in errore.
+GRUPPO = "gabbiano"
+GRUPPO_ID = {k: "pv%s6710" % k for k in ("A", "B", "R1", "R2", "E")}
+
+
+def semina_gruppo(c: dict, *chiavi: str) -> None:
+    ora = time.time()
+    with open(c["nascite"], "a", encoding="utf-8") as f:
+        for i, k in enumerate(chiavi):
+            ident = GRUPPO_ID[k]
+            s = {"stato": "errore", "errore": "finto"} if k == "E" else {"stato": "lavora"}
+            if k.startswith("R"):
+                s.update(host="torre", macchina="Torre", questa=False)
+            # l'ora di adesso: la colonna mette in cima il progetto toccato per ultimo, e una riga sotto il bordo
+            # non è a schermo per `prova elements` (prima corsa di S9, 26/11: gabbiano sotto le sessioni di S1-S8)
+            riga = {"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora + i)), "id": ident,
+                    "sessionId": "67100000-0000-4000-8000-%012d" % (i + 10 * len(k)), "macchina": "qui", "progetto": GRUPPO,
+                    "prompt": "prova 6710 %s" % k, "sessione": s}
+            f.write(json.dumps(riga, ensure_ascii=False) + "\n")
+
+
+def etichette(c: dict) -> list:
+    """L'etichetta arturo.sessione di ogni scheda del core di prova, una per scheda: dice quale sessione aggancia."""
+    hc = shutil.which("hc") or str(CASA / ".local" / "bin" / "hc")
+    env = {**ambiente(c), "HC_SESSION": c["sessione"]}
+    rc, out, _err = esegui([hc, "ls", "--json"], 20, env=env, cwd=RADICE)
+    try:
+        schede = json.loads(out).get("terminals") or []
+    except (ValueError, AttributeError):
+        return []
+    fuori = []
+    for t in schede:
+        rc, out, _err = esegui([hc, "get", t.get("address", ""), "--json"], 20, env=env, cwd=RADICE)
+        try:
+            e = (json.loads(out).get("labels") or {}).get("arturo.sessione")
+        except (ValueError, AttributeError):
+            e = None
+        if e:
+            fuori.append(e)
+    return fuori
+
+
+def scenario_gruppo(b: Banco) -> None:
+    """S9, il clic sul gruppo di un progetto nella colonna (#6686): aggancia come schede le sessioni vive senza
+    scheda, anche quelle di un'altra macchina, e lascia fuori quella in errore; la prima viene davanti, le altre
+    restano dietro. Al secondo giro, con due sessioni nuove, un doppio clic rapido aggancia solo le due nuove, una
+    volta ciascuna, e la scheda davanti resta quella di prima."""
+    q = lambda k: ("torre:" if k.startswith("R") else "qui:") + GRUPPO_ID[k]
+    riga = lambda k: "vr-%s" % q(k).replace(":", "-")
+    attese = lambda *chiavi: sorted(q(k) for k in chiavi)
+    nostre = lambda: sorted(e for e in etichette(b.c) if e.split(":", 1)[-1] in GRUPPO_ID.values())
+    # L'intestazione si clicca solo per un progetto che la barra conosce (progettoApribile di sessioni.js): prima
+    # la scheda del progetto, poi la sua tessera in ⌘T, che dice che la barra ha riletto i progetti (come in S5).
+    semina_progetti(b.c, ((GRUPPO, "2026-11-20_10-00", "conto i gabbiani.", "lo stormo", "prova/%s" % GRUPPO),))
+    b.tasto("cmd-t")
+    b.c_e("casa-doppioni")
+    time.sleep(0.8)   # il campo prende il fuoco al giro di casa.js (S8)
+    filtra(b, GRUPPO)
+    b.c_e("casa-%s" % GRUPPO, tetto=GIRO_BARRA + 30)
+    filtra(b, "")
+    b.tasto("escape")
+    semina_gruppo(b.c, "A", "R1", "E")
+    b.sgombra()
+    rc, out = comando(b.c, ["do", "arturo.volta-gruppi-progetto"])
+    if rc != 0:
+        raise Errore("S9: la colonna non si raggruppa per progetto: %s" % out[-200:])
+    b.c_e("vgh-%s" % GRUPPO, riga("A"), riga("R1"), riga("E"), tetto=90)
+    if nostre():
+        raise Errore("S9: prima del clic ci sono già schede di %s: %s" % (GRUPPO, nostre()))
+    b.scatto("gruppo")
+    b.clic("vgh-%s" % GRUPPO)
+    b.aspetta(lambda: nostre() == attese("A", "R1"), "le schede di A e R1, una ciascuna", 45)
+    time.sleep(2)   # un aggancio in più arriverebbe qui
+    if nostre() != attese("A", "R1"):
+        raise Errore("S9: dopo il primo clic le schede di %s sono %s, attese %s" % (GRUPPO, nostre(), attese("A", "R1")))
+    b.c_e("vacc-%s" % q("A").replace(":", "-"))
+    if b.visibile("vacc-%s" % q("R1").replace(":", "-")):
+        raise Errore("S9: la scheda davanti è quella di R1, non quella di A: le altre dovevano restare dietro")
+    b.scatto("primo-clic")
+
+    semina_gruppo(b.c, "B", "R2")
+    b.c_e(riga("B"), riga("R2"), tetto=45)   # la sonda rilegge ogni 10 s
+    b.clic("vgh-%s" % GRUPPO)
+    b.clic("vgh-%s" % GRUPPO)
+    b.aspetta(lambda: nostre() == attese("A", "R1", "B", "R2"), "le schede di A, R1, B e R2, una ciascuna", 45)
+    time.sleep(3)
+    if nostre() != attese("A", "R1", "B", "R2"):
+        raise Errore("S9: dopo il doppio clic le schede di %s sono %s, attese %s" % (GRUPPO, nostre(), attese("A", "R1", "B", "R2")))
+    if not b.visibile("vacc-%s" % q("A").replace(":", "-")):
+        raise Errore("S9: dopo il secondo giro la scheda davanti non è più quella di A")
+    b.scatto("doppio-clic")
+
+
+# S10 (#5587): tre sessioni finte che sono agenti di Herdr. agent.next gira solo fra i terminali con uno stato
+# 7501 (agent_order di src/window.rs), e la shell che dorme di S1-S9 non ne ha: qui l'aggancio stampa l'OSC.
+# L'echo tiene "attach <id>", perché Volta riconosce la scheda di una sessione dal suo argv (agganciata).
+AGENTI = ("X", "Y", "Z")
+AGENTI_ID = {k: "pv%s5587" % k for k in AGENTI}
+# S11 la fa passare a blocked: quando nella corsa compare il file blocca-<id>, l'aggancio stampa il 7501 blocked.
+# S12 la riporta a working: quando compare riprendi-<id>, l'aggancio stampa il 7501 working.
+OSC_AGENTE = ("printf '\\033]7501;state=working:app=claude-code\\033\\\\'; echo 'sessione finta, attach %s'; "
+              "while [ ! -e \"%s\" ]; do sleep 0.3; done; "
+              "printf '\\033]7501;state=blocked:app=claude-code\\033\\\\'; "
+              "while [ ! -e \"%s\" ]; do sleep 0.3; done; "
+              "printf '\\033]7501;state=working:app=claude-code\\033\\\\'; exec sleep 900")
+
+
+def blocca(c: dict, ident: str) -> Path:
+    """Il file che fa passare a blocked la finta `ident` di S10 (OSC_AGENTE)."""
+    return Path(c["cartella"]) / ("blocca-%s" % ident)
+
+
+def riprendi(c: dict, ident: str) -> Path:
+    """Il file che riporta a working la finta `ident` di S10, dopo blocca (OSC_AGENTE)."""
+    return Path(c["cartella"]) / ("riprendi-%s" % ident)
+
+
+def semina_agenti(c: dict) -> None:
+    """Le tre righe di S10, X la più vecchia: la colonna mette prima la più recente (gruppi di sessioni.js), quindi
+    ⌘↓ va Z, Y, X. Le schede si aprono X, Y, Z: l'ordine di Herdr senza setAgentOrder è quello delle schede, il
+    contrario, e così un setAgentOrder che manca si vede."""
+    ora = time.time()
+    with open(c["nascite"], "a", encoding="utf-8") as f:
+        for i, k in enumerate(AGENTI):
+            ident = AGENTI_ID[k]
+            riga = {"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora + i)), "id": ident,
+                    "sessionId": "55870000-0000-4000-8000-%012d" % i, "macchina": "qui", "progetto": GRUPPO,
+                    "prompt": "prova 5587 %s" % k,
+                    # la risposta tiene l'Anteprima della riga fuori dalla sonda finta, che rifiuterebbe `logs` (S11)
+                    "sessione": {"stato": "lavora", "risposta": "risposta finta di %s" % k,
+                                 "attach": ["/bin/sh", "-c", OSC_AGENTE % (ident, blocca(c, ident), riprendi(c, ident))]}}
+            f.write(json.dumps(riga, ensure_ascii=False) + "\n")
+
+
+def davanti(c: dict) -> str | None:
+    """L'id della sessione della scheda in primo piano: shared arturo.volta.davanti, che volta.js scrive ogni
+    secondo e Herdr salva in shared.json della casa di prova."""
+    try:
+        v = json.loads((Path(c["casa"]) / "shared.json").read_text(encoding="utf-8")).get("arturo.volta.davanti")
+    except (OSError, ValueError, AttributeError):
+        return None
+    return v.get("id") if isinstance(v, dict) else None
+
+
+def dopo_il_tasto(b: Banco, tasto: str, prima: str | None) -> str | None:
+    """Un tasto, poi la sessione davanti quando smette di cambiare (un aggancio ci mette qualche secondo)."""
+    b.tasto(tasto)
+    fine, letto, fermo = time.time() + 15, davanti(b.c), time.time()
+    while time.time() < fine:
+        time.sleep(0.5)
+        ora = davanti(b.c)
+        if ora != letto:
+            letto, fermo = ora, time.time()
+        elif ora != prima and time.time() - fermo >= 1.5:
+            break
+    time.sleep(2.6)   # oltre GIRO_MS di volta.js: il tasto dopo parte dalla scheda davanti, non dall'ultima chiesta
+    return letto
+
+
+def giro_di(b: Banco, tasto: str) -> list:
+    """L'ordine in cui `tasto` passa dalle tre sessioni di S10: si preme finché una torna dopo aver visto le altre."""
+    nostri, visti, ora = set(AGENTI_ID.values()), [], davanti(b.c)
+    for _ in range(25):
+        ora = dopo_il_tasto(b, tasto, ora)
+        if ora in nostri:
+            if ora in visti:
+                if len(visti) == len(nostri):
+                    return visti
+                visti = [ora]   # un giro a metà: riparte da qui
+            else:
+                visti.append(ora)
+    raise Errore("S10: dopo 25 volte %s non ha fatto il giro delle tre sessioni: viste %s" % (tasto, visti))
+
+
+def stesso_giro(a: list, b: list) -> bool:
+    """Due giri uguali a meno del punto di partenza."""
+    return len(a) == len(b) and any(a == b[i:] + b[:i] for i in range(len(b)))
+
+
+def scenario_agenti(b: Banco) -> None:
+    """S10, ⌘⇧↓ e ⌘⇧↑ (agent.next e agent.prev di Herdr, #5587) girano fra le schede degli agenti nell'ordine di
+    ⌘↓ e ⌘↑ di Volta: volta.js lo manda a Herdr con setAgentOrder. ⌘↓ passa anche dalle sessioni senza agente;
+    ⌘⇧↓ solo dalle tre di S10, una dopo l'altra come ⌘↓."""
+    semina_agenti(b.c)
+    righe_s10 = ["vr-qui-%s" % i for i in AGENTI_ID.values()]
+    b.sgombra()
+    b.c_e(*righe_s10, tetto=45)   # la sonda rilegge ogni 10 s
+    for k in AGENTI:
+        rc, out = comando(b.c, ["do", "arturo.volta-%s" % AGENTI_ID[k]])
+        if rc != 0:
+            raise Errore("S10: la scheda di %s non si apre: %s" % (k, out[-200:]))
+        b.aspetta(lambda: "qui:%s" % AGENTI_ID[k] in etichette(b.c), "la scheda di %s" % k, 30)
+    time.sleep(12)   # ordinaAgenti gira col giro dell'elenco, ogni 10 s
+    b.scatto("agenti")
+    avanti = giro_di(b, "cmd-down")
+    attesi = [AGENTI_ID[k] for k in reversed(AGENTI)]
+    if not stesso_giro(avanti, attesi):
+        raise Errore("S10: ⌘↓ passa dalle tre sessioni in %s, atteso %s: la prova non decide" % (avanti, attesi))
+    # Anche ⌘⇧↓ si legge solo sulle tre di S10: un agente rimasto da uno scenario prima (S7) è un terminale con
+    # stato, e Herdr lo gira; l'ordine che conta è quello delle tre fra loro.
+    for tasto, giro in (("cmd-shift-down", avanti), ("cmd-shift-up", giro_di(b, "cmd-up"))):
+        sequenza = giro_di(b, tasto)
+        if not stesso_giro(sequenza, giro):
+            raise Errore("S10: %s va %s, ⌘%s va %s" % (tasto, sequenza, "↓" if "down" in tasto else "↑", giro))
+        b.scatto(tasto)
+
+
+def stato_finto(c: dict, ident: str, stato: str) -> None:
+    """Cambia lo stato della finta `ident` nella sua riga di nascite.jsonl: la sonda finta lo legge al giro dopo."""
+    file = Path(c["nascite"])
+    guardia(file)
+    tutte = righe(file)
+    for r in tutte:
+        if r.get("id") == ident:
+            r["sessione"] = {**(r.get("sessione") or {}), "stato": stato}
+    tmp = file.with_name(file.name + ".s11")
+    tmp.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in tutte), encoding="utf-8")
+    os.replace(tmp, file)
+
+
+def toast(b: Banco) -> int:
+    return len([i for i in b.ids("toast") if i == "toast"])
+
+
+def conta_avvisi(b: Banco, durata: float, primo) -> int:
+    """Quanti toast compaiono in `durata` secondi: ogni aumento del numero di "toast" a schermo è un avviso nuovo.
+    `primo(b)` gira una volta, appena compare il primo."""
+    fine, visti, n = time.time() + durata, 0, 0
+    while time.time() < fine:
+        ora = toast(b)
+        if ora > visti:
+            prima, n = n, n + ora - visti
+            if prima == 0:
+                b.scatto("avviso")
+                primo(b)
+                ora = toast(b)
+        visti = ora
+        time.sleep(0.3)
+    return n
+
+
+def scenario_avviso(b: Banco) -> None:
+    """S11, F3.3c di #5587: una finta di S10 con la scheda passa a blocked e a "ti aspetta" insieme. Avvisa solo
+    Herdr ("needs you", il toast che porta alla sua scheda): Volta tace, perché Herdr la vede come Claude Code. Poi
+    "Anteprima" dal tasto destro su una finta con la scheda apre la vista dal vivo di Herdr (terminal.peek)."""
+    b.sgombra()
+    fronte = davanti(b.c)
+    k = next(k for k in AGENTI if AGENTI_ID[k] != fronte)   # Herdr non avvisa per la scheda che guardi
+    ident = AGENTI_ID[k]
+    if toast(b):
+        b.non_c_e("toast", tetto=15)
+    portata = []
+
+    def segui(b: Banco) -> None:
+        b.clic("toast")   # il toast di Herdr va alla scheda (agent.focus); quello di Volta non ha un'azione
+        portata.append(b.aspetta(lambda: davanti(b.c) == ident, "la scheda di %s davanti dopo il clic sull'avviso" % k, 10))
+
+    blocca(b.c, ident).write_text("blocked\n", encoding="utf-8")
+    stato_finto(b.c, ident, "aspetta")
+    n = conta_avvisi(b, 30, segui)   # la sonda rilegge ogni 10 s: l'avviso di Volta arriverebbe entro 30
+    if n != 1:
+        raise Errore("S11: %s avvisi per %s, atteso uno solo, quello di Herdr" % (n, k))
+    if not portata:
+        raise Errore("S11: il clic sull'avviso non porta alla scheda di %s" % k)
+    b.scatto("un-avviso")
+    altra = next(x for x in AGENTI if x != k)
+    b.clic("vr-qui-%s" % AGENTI_ID[altra], destro=True)
+    b.c_e("menu-sessione", "ms-logs")
+    b.clic("ms-logs")
+    b.c_e("keep", "close")
+    b.scatto("peek")
+    b.clic("close")
+    b.non_c_e("keep")
+
+
+def stato_riga(c: dict, ident: str) -> str | None:
+    """Lo stato che la riga di `ident` disegna: shared arturo.volta.stati (statiCorti di sessioni.js), che volta.js
+    scrive dallo stesso elenco della colonna, insieme al ridisegno."""
+    try:
+        v = json.loads((Path(c["casa"]) / "shared.json").read_text(encoding="utf-8")).get("arturo.volta.stati")
+    except (OSError, ValueError, AttributeError):
+        return None
+    s = v.get(ident) if isinstance(v, dict) else None
+    return s.get("stato") if isinstance(s, dict) else None
+
+
+def giri_sonda(c: dict) -> int:
+    """Quante volte la finestra ha chiesto l'elenco alla sonda (sonda.jsonl, verbo volta)."""
+    return len([r for r in righe(c["sonda_log"]) if r.get("verbo") == "volta"])
+
+
+def dopo_un_giro(b: Banco, cosa: str) -> float:
+    """Aspetta un giro nuovo della sonda e la sua scrittura di sessioni.json; restituisce l'ora della scrittura."""
+    elenco = Path(b.c["casa"]) / "cache" / "volta" / "sessioni.json"
+    n = giri_sonda(b.c)
+    b.aspetta(lambda: giri_sonda(b.c) > n, "un giro della sonda %s" % cosa, 45)
+    dopo = time.time()
+    b.aspetta(lambda: elenco.is_file() and elenco.stat().st_mtime >= dopo - 1, "sessioni.json riscritto %s" % cosa, 25)
+    time.sleep(1)   # volta.js lo rilegge quando cambia
+    return time.time()
+
+
+DAL_VIVO_S = 8   # guardaAgenti gira ogni OGNI_AGENTI (2 s); la sonda ogni 30 s
+
+
+def scenario_dal_vivo(b: Banco) -> None:
+    """S12, F3.4 di #5587: una finta di S10 con la scheda torna da blocked a working. La sonda la dice ancora "ti
+    aspetta" (nascite.jsonl), quindi solo Herdr può far dire "lavora" alla riga: entro DAL_VIVO_S secondi, senza
+    un giro della sonda in mezzo. Poi il giro della sonda dopo non la riporta indietro."""
+    b.sgombra()
+    k = next((k for k in AGENTI if blocca(b.c, AGENTI_ID[k]).exists()), None)
+    if k is None:   # S11 non è arrivato a bloccarne una: la blocca S12
+        fronte = davanti(b.c)
+        k = next(k for k in AGENTI if AGENTI_ID[k] != fronte)
+        blocca(b.c, AGENTI_ID[k]).write_text("blocked\n", encoding="utf-8")
+        stato_finto(b.c, AGENTI_ID[k], "aspetta")
+    ident = AGENTI_ID[k]
+    b.aspetta(lambda: stato_riga(b.c, ident) == "aspetta", "la riga di %s su \"aspetta\"" % k, 45)
+    dopo_un_giro(b, "prima del passaggio")
+    n, via = giri_sonda(b.c), time.time()
+    riprendi(b.c, ident).write_text("working\n", encoding="utf-8")
+    fine = via + DAL_VIVO_S
+    while stato_riga(b.c, ident) != "lavora":
+        if time.time() >= fine:
+            b.scatto("rosso")
+            raise Errore("S12: dopo %s s la riga di %s dice %s, attesa \"lavora\" da Herdr"
+                         % (DAL_VIVO_S, k, stato_riga(b.c, ident)))
+        time.sleep(0.3)
+    preso = time.time() - via
+    if giri_sonda(b.c) != n:
+        raise Errore("S12: fra il passaggio a working e la riga è passato un giro della sonda: la prova non decide")
+    b.scatto("lavora")
+    dopo_un_giro(b, "dopo il passaggio")
+    if stato_riga(b.c, ident) != "lavora":
+        raise Errore("S12: dopo il giro della sonda la riga di %s torna a %s (preso in %.1f s)"
+                     % (k, stato_riga(b.c, ident), preso))
+    b.scatto("dopo-il-giro")
+
+
+SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
+           ("S4 Unisci dalla riga", "s4", scenario_riga), ("S5 Unisci su un progetto non ancora letto", "s5", scenario_rifiuto),
+           ("S6 Unisci che si ripara", "s6", scenario_ripara), ("S7 il Direttore", "s7", scenario_direttore),
+           ("S8 la selezione", "s8", scenario_scelta), ("S9 il clic sul gruppo", "s9", scenario_gruppo),
+           ("S10 ⌘⇧↓ come ⌘↓", "s10", scenario_agenti), ("S11 un avviso solo e l'Anteprima dal vivo", "s11", scenario_avviso),
+           ("S12 lo stato dal vivo di Herdr", "s12", scenario_dal_vivo))
+
+
+# I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
+# la copia del mod nella casa di prova, mai il repository: lo scenario deve uscire rosso con quel motivo, e gli
+# scenari prima devono restare verdi. Il testo giusto sta una volta sola nel file (lo controlla anche PV06).
+VELENI = (
+    ("s1", "compito.js", "    run(comandoCompito(r, this.testo, apri));\n", "", "la nascita numero"),
+    ("s2", "doppioniui.js", "    run(comandoScartaDoppione(c.perdente, c.vincitore));\n", "", "lo scarto in doppioni-scartati.json"),
+    ("s2", "operazioni.js", '...(prova ? ["--prova"] : []), "--json"]', '"--json"]', "Arturo ha ricevuto"),
+    ("s3", "unisci.js", "    run(comandoUnisciVai(this.perdente, this.vincitore));\n", "", "la chiamata dell'unione vera"),
+    ("s4", "doppioniui.js", "        run(comandoUnisciVai(perdente, vincitore));\n", "", "la chiamata dell'unione vera"),
+    ("s4", "doppioniui.js", "await unione(perdente, vincitore, true)", "await unione(perdente, vincitore, false)", "attesi il conto e poi l'unione"),
+    ("s5", "operazioni.js", '  if (no && /^Non conosco il progetto /.test(no) && rileggi) {', '  if (false) {', "dp-uniti"),
+    ("s6", "doppioni.js", '  if (vista?.stato === "rifiuto" && vista.tipo === "riparabile") return { vai: true, testo: "" };\n', "", "la nascita della sessione che ripara"),
+    ("s6", "operazioni.js", '  } else if (via === "ripara") {', '  } else if (false) {', "la nascita della sessione che ripara"),
+    ("s7", "coda.js", '    if (d.fai) run(d.fai, { id: "pannello" });\n', "", "sparire: todo-titolo"),
+    ("s7", "sessioni.js", '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [] };',
+     '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [{ gesto: NOTE, testo: "Nota", tasto: "N" }] };',
+     "ha ancora Nota"),
+    ("s8", "lotto.js", "fatti.includes(p) ? `lt-fatto-${p}`", "false ? `lt-fatto-${p}`", "a schermo: lt-fatto-"),
+    ("s9", "vista.js", ".on_click(() => apriTutte(g.chiave, g))", ".on_click(() => {})", "le schede di A e R1"),
+    ("s9", "aperture.js", "dietro: !davanti", "dietro: false", "a schermo: vacc-qui-pvA6710"),
+    ("s10", "volta.js", "this.ordineAgenti = f; setAgentOrder(out); }", "this.ordineAgenti = f; }", "S10: cmd-shift-down va"),
+    ("s11", "volta.js", "nuoveInAttesa(prima, this.dati, giaAvvisa)", "nuoveInAttesa(prima, this.dati)", "avvisi per"),
+    ("s11", "vista.js", '    if (vivo) return run("terminal.peek", { terminal: vivo });\n', "", "a schermo: keep"),
+    ("s12", "volta.js", "    cx.timer.every(OGNI_AGENTI, (cx) => this.guardaAgenti(cx));\n", "", "attesa \"lavora\" da Herdr"),
+    ("s12", "volta.js", "      this.dati = this.dalVivo(this.dati);\n", "", "dopo il giro della sonda la riga"),
+)
+
+
+def avvelena_mod(c: dict, veleno: tuple) -> None:
+    """Rompe un file del mod nella casa di prova, prima che la finestra si apra."""
+    _sigla, nome, giusto, rotto, _atteso = veleno
+    file = Path(c["casa"]) / "mods" / "arturo" / nome
+    guardia(file)
+    testo = file.read_text(encoding="utf-8")
+    if testo.count(giusto) != 1:
+        raise Errore("veleno senza testo: %r c'è %s volte in %s" % (giusto[:60], testo.count(giusto), nome))
+    file.write_text(testo.replace(giusto, rotto), encoding="utf-8")
+
+
+def tutto(app: str = "build", fino: str | None = None, veleno: tuple | None = None) -> dict:
+    """Gli scenari di SCENARI di fila in una finestra di prova, sulla casa finta: tasti e clic veri, effetti controllati
+    fuori dalla finestra, uno scatto per passo. Uno scenario rosso non ferma gli altri, ma S3 vuole le nascite
+    di S1. Alla fine la HOME della persona è uguale a prima e non resta niente della prova. Con `fino` si ferma
+    dopo quello scenario; con `veleno` la finestra parte da un mod rotto apposta."""
+    esiti = ESITI / (time.strftime("%Y-%m-%d_%H%M%S") + ("-veleno-%s-%s" % (veleno[0], veleno[1]) if veleno else ""))
+    fatto: dict = {"esiti": str(esiti), "app": app, "scenari": {}, "scatti": 0}
+    prima = impronta_vera()
+    try:
+        c = prepara(app)
+        if veleno:
+            avvelena_mod(c, veleno)
+        esiti.mkdir(parents=True, exist_ok=True)
+        lancia()
+        b = Banco(c, esiti)
+        for nome, sigla, scenario in SCENARI:
+            b.scenario, b.n = sigla, 0
+            try:
+                b.sgombra()
+                scenario(b)
+                fatto["scenari"][nome] = "verde"
+            except Errore as e:
+                fatto["scenari"][nome] = "rosso: %s" % e
+            if sigla == fino:
+                break
+        fatto["scatti"] = len(b.scatti)
+        rifiuti = [r for r in righe(c["sonda_log"]) if r.get("esito") == "rifiutato"]
+        if rifiuti:
+            fatto["errore"] = "la finestra ha chiesto alla sonda un gesto che agisce: %s" % rifiuti[:3]
+    except Errore as e:
+        fatto["errore"] = str(e)
+    finally:
+        c = leggi_corsa()
+        if c and esiti.is_dir():
+            for nome in ("finestra.log", "arturo.jsonl", "sonda.jsonl", "nascite.jsonl"):
+                try:
+                    shutil.copyfile(Path(c["cartella"]) / nome, esiti / nome)
+                except OSError:
+                    pass
+        rimasti = chiudi()
+    dopo = impronta_vera()
+    cambiati = sorted(k for k in prima if prima[k] != dopo.get(k)) or [k for k, v in dopo.items() if v is True]
+    if cambiati:
+        fatto.setdefault("errore", "nella HOME vera è cambiato %s" % ", ".join(cambiati))
+    if rimasti["processi"] or rimasti["cartelle"]:
+        fatto["resti"] = rimasti
+        fatto.setdefault("errore", "la pulizia ha lasciato dei resti")
+    verdi = len(fatto["scenari"]) == len(SCENARI) and all(v == "verde" for v in fatto["scenari"].values())
+    fatto["esito"] = "verde" if verdi and "errore" not in fatto else "rosso"
+    if esiti.is_dir():
+        scrivi_json(esiti / "esito.json", fatto)
+    return fatto
+
+
+def avvelena(app: str = "build") -> dict:
+    """Ogni veleno in una finestra di prova sua: lo scenario avvelenato deve uscire rosso col motivo atteso, gli
+    scenari prima verdi, e la prova non deve lasciare resti né toccare la HOME vera."""
+    nomi = {sigla: nome for nome, sigla, _f in SCENARI}
+    fatto: dict = {"app": app, "veleni": []}
+    for veleno in VELENI:
+        sigla, file, _giusto, rotto, atteso = veleno
+        giro = tutto(app, fino=sigla, veleno=veleno)
+        esito = str(giro["scenari"].get(nomi[sigla], "non è partito"))
+        prima = [n for n, s, _f in SCENARI if s != sigla and n in giro["scenari"] and giro["scenari"][n] != "verde"]
+        if "errore" in giro:
+            voce = "guasto: %s" % giro["errore"]
+        elif prima:
+            voce = "guasto: rosso anche %s (%s)" % (prima[0], giro["scenari"][prima[0]])
+        elif esito == "verde":
+            voce = "NON ATTACCA"
+        elif atteso not in esito:
+            voce = "rosso per un altro motivo: %s" % esito
+        else:
+            voce = "rosso giusto"
+        fatto["veleni"].append({"scenario": sigla, "file": file, "rotto": rotto[:60] or "(riga tolta)", "esito": voce,
+                                "messaggio": esito[:200], "esiti": giro["esiti"]})
+    fatto["esito"] = "verde" if all(v["esito"] == "rosso giusto" for v in fatto["veleni"]) and len(fatto["veleni"]) == len(VELENI) else "rosso"
+    return fatto
+
+
+def _segnale(numero, _quadro):
+    raise KeyboardInterrupt("segnale %s" % numero)
+
+
+def main(argv: list) -> int:
+    if not argv or argv[0] in ("-h", "--help", "help"):
+        print(__doc__)
+        return 0
+    verbo, resto = argv[0], argv[1:]
+    app = "build"
+    if "--app" in resto:
+        i = resto.index("--app")
+        app = resto[i + 1] if i + 1 < len(resto) else ""
+        resto = resto[:i] + resto[i + 2:]
+    signal.signal(signal.SIGTERM, _segnale)
+    signal.signal(signal.SIGINT, _segnale)
+    try:
+        if verbo == "resti":
+            r = resti()
+            print(json.dumps(r, ensure_ascii=False, indent=2))
+            return 1 if r["processi"] or r["cartelle"] else 0
+        with Lucchetto():
+            if verbo == "prepara":
+                fuori = prepara(app)
+            elif verbo == "lancia":
+                fuori = lancia()
+            elif verbo == "chiudi":
+                fuori = chiudi()
+                print(json.dumps(fuori, ensure_ascii=False, indent=2))
+                return 1 if fuori["processi"] or fuori["cartelle"] else 0
+            elif verbo == "passo":
+                if not resto:
+                    raise Errore("passo vuole un comando di herdr-app: prova key cmd-n, do app.quit, shot <file>")
+                rc, out = comando(corsa_o_errore(), resto)
+                print(out)
+                return rc
+            elif verbo == "fumo":
+                fuori = fumo(app)
+                print(json.dumps(fuori, ensure_ascii=False, indent=2))
+                return 0 if fuori["esito"] == "verde" else 1
+            elif verbo == "tutto":
+                fuori = tutto(app)
+                print(json.dumps(fuori, ensure_ascii=False, indent=2))
+                return 0 if fuori["esito"] == "verde" else 1
+            elif verbo in ("avvelena", "--avvelena"):
+                fuori = avvelena(app)
+                print(json.dumps(fuori, ensure_ascii=False, indent=2))
+                return 0 if fuori["esito"] == "verde" else 1
+            elif verbo == "finta":
+                fuori = senza_finestra()
+                print(json.dumps(fuori, ensure_ascii=False, indent=2))
+                return 0 if fuori["esito"] == "verde" else 1
+            else:
+                raise Errore("comando sconosciuto %r: prepara, lancia, passo, chiudi, fumo, tutto, avvelena, finta, resti" % verbo)
+        print(json.dumps(fuori, ensure_ascii=False, indent=2))
+        return 0
+    except Errore as e:
+        print("PROVA DAL VERO: %s" % e, file=sys.stderr)
+        return 2
+    except KeyboardInterrupt as e:
+        # Interrotta a metà: la corsa non resta aperta.
+        print("PROVA DAL VERO: interrotta (%s), pulisco" % e, file=sys.stderr)
+        try:
+            chiudi()
+        finally:
+            LUCCHETTO.unlink(missing_ok=True)
+        return 130
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

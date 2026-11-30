@@ -1,0 +1,230 @@
+{
+  "id": "root",
+  "type": "row",
+  "titlebar": "none",
+  "traffic_lights": [
+    16,
+    18
+  ],
+  "theme": "arturo",
+  "font": "Atkinson Hyperlegible Mono",
+  "font_size": 14,
+  "ui_font": "Atkinson Hyperlegible Next",
+  "terminal_padding": [
+    18,
+    16
+  ],
+  "terminal_opacity": 0.93,
+  "background": "canvas",
+  "preview": "layouts/arturo.svg",
+  "divider": {
+    "width": 1,
+    "color": "border"
+  },
+  "children": [
+    {
+      "id": "sidebar",
+      "type": "column",
+      "size": {
+        "px": 292
+      },
+      "min": 220,
+      "max": 420,
+      "resizable": false,
+      "background": "chrome",
+      "children": [
+        {
+          "id": "marchio",
+          "type": "block",
+          "size": {
+            "px": 54
+          },
+          "window_drag": true,
+          "content": {
+            "mod": "arturo",
+            "props": {
+              "parte": "marchio"
+            }
+          }
+        },
+        {
+          "id": "progetti",
+          "type": "block",
+          "content": {
+            "mod": "arturo",
+            "props": {
+              "parte": "barra"
+            }
+          }
+        },
+        {
+          "id": "piede",
+          "type": "block",
+          "size": {
+            "px": 44
+          },
+          "content": {
+            "mod": "arturo",
+            "props": {
+              "parte": "piede"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "work",
+      "type": "column",
+      "resizable": false,
+      "children": [
+        {
+          "id": "testata",
+          "type": "block",
+          "size": {
+            "px": 54
+          },
+          "window_drag": true,
+          "content": {
+            "mod": "arturo",
+            "props": {
+              "parte": "testata"
+            }
+          }
+        },
+        {
+          "id": "schede",
+          "type": "block",
+          "size": {
+            "px": 38
+          },
+          "window_drag": true,
+          "content": {
+            "mod": "arturo",
+            "props": {
+              "parte": "schede"
+            }
+          }
+        },
+        {
+          "id": "work-body",
+          "type": "row",
+          "padding": 12,
+          "gap": 12,
+          "background": {
+            "image": "mods/arturo/img/volta.svg",
+            "fit": "cover"
+          },
+          "children": [
+            {
+              "id": "lavoro",
+              "type": "stack",
+              "active": "main",
+              "children": [
+                {
+                  "id": "main",
+                  "type": "block",
+                  "content": {
+                    "tab": "active",
+                    "pane": {
+                      "gap": 10,
+                      "radius": 10,
+                      "background": "background",
+                      "lone": true,
+                      "border": {
+                        "width": 1,
+                        "color": "border"
+                      },
+                      "focus": {
+                        "width": 1,
+                        "color": "ring"
+                      },
+                      "shadow": "md"
+                    }
+                  },
+                  "floating": [
+                    {
+                      "id": "benvenuto",
+                      "content": {
+                        "mod": "arturo",
+                        "props": {
+                          "parte": "benvenuto"
+                        }
+                      },
+                      "edge": "top",
+                      "align": "center"
+                    }
+                  ]
+                },
+                {
+                  "id": "casa",
+                  "type": "block",
+                  "shadow": "md",
+                  "radius": 10,
+                  "content": {
+                    "mod": "arturo",
+                    "props": {
+                      "parte": "casa"
+                    }
+                  }
+                },
+                {
+                  "id": "coda",
+                  "type": "block",
+                  "shadow": "md",
+                  "radius": 10,
+                  "content": {
+                    "mod": "arturo",
+                    "props": {
+                      "parte": "coda"
+                    }
+                  }
+                }
+              ]
+            },
+            {
+              "id": "cambiamenti",
+              "type": "block",
+              "hidden": true,
+              "size": {
+                "px": 420
+              },
+              "min": 300,
+              "max": 900,
+              "content": {
+                "mod": "changes"
+              }
+            },
+            {
+              "id": "pannello",
+              "type": "block",
+              "size": {
+                "px": 340
+              },
+              "min": 260,
+              "max": 560,
+              "content": {
+                "mod": "arturo",
+                "props": {
+                  "parte": "todo"
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "stato",
+          "type": "block",
+          "size": {
+            "px": 30
+          },
+          "content": {
+            "mod": "arturo",
+            "props": {
+              "parte": "stato"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,378 @@
+#!/usr/bin/env python3
+"""Banco dell'installatore pubblico (volta/install.sh): casa finta, programmi finti, canale file://, niente rete.
+
+  python3 volta/test-volta-install.py              VI01-VI08 sullo script vero
+  python3 volta/test-volta-install.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
+
+VI01 sistema: su un Mac Intel si ferma subito con la sua frase, e nella casa non nasce niente
+VI02 prerequisiti: gli strumenti di Apple, python3 e Claude Code che mancano escono tutti insieme, ognuno col
+     suo rimedio, e nella casa non nasce niente; gh e un account GitHub non servono
+VI03 installazione pulita: il mod del tag volta-mod-<N> più alto, Volta.app in ~/Applications dopo sha256,
+     firma col requisito di Volta e senza quarantena; arturo.json con le voci prudenti, `chi` e la sorgente
+     del mod, senza app_canale né app_specchio; controllo orario; core; i progetti in ~/Progetti; una apertura
+VI04 rilancio: l'app e le scelte della persona restano, l'app non si riscarica, il core non si reinstalla
+VI05 sha256 sbagliato: si ferma, e Volta.app non nasce
+VI06 firma sbagliata: si ferma, e Volta.app non nasce
+VI07 Arturo: senza, una riga dice cosa aggiunge e come si installa; con Arturo la riga non c'è
+VI08 lingua: con LANG inglese, o LC_ALL inglese sopra un LANG italiano, i messaggi sono in inglese
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+from pathlib import Path
+
+RADICE = Path(__file__).resolve().parents[1]
+CASI = ["VI01", "VI02", "VI03", "VI04", "VI05", "VI06", "VI07", "VI08"]
+REQUISITO = '-R=identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"cb7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"'
+PACCO = "herdr-app-macos-aarch64.tar.gz"
+
+VOLTA_FINTA = """#!/bin/sh
+printf '%s\\n' "$*" >> "$HOME/volta-chiamate.log"
+case "${1:-}" in
+  --version) echo "herdr-app VERSIONE" ;;
+  status) exit 1 ;;
+esac
+exit 0
+"""
+
+FINTI = {
+    "codesign": """#!/bin/sh
+printf '%s\\n' "$*" >> "$VI_DATI/codesign.log"
+[ ! -f "$VI_DATI/firma-rifiutata" ] || { echo "test-requirement: code failed to satisfy specified code requirement(s)" >&2; exit 3; }
+exit 0
+""",
+    "xattr": "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$VI_DATI/xattr.log\"\n",
+    "open": "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$VI_DATI/open.log\"\n",
+    "launchctl": "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$VI_DATI/launchctl.log\"\n",
+    "claude": "#!/bin/sh\nexit 0\n",
+    "xcode-select": "#!/bin/sh\n[ ! -f \"$VI_DATI/senza-strumenti\" ] || exit 2\necho /Library/Developer/CommandLineTools\n",
+}
+# l'installer del core che il canale finto serve: lascia hc in ~/.local/bin e una riga nel registro
+CORE = """echo installato >> "$VI_DATI/core.log"
+mkdir -p "$HOME/.local/bin"
+printf '#!/bin/sh\\nexit 0\\n' > "$HOME/.local/bin/hc"
+chmod +x "$HOME/.local/bin/hc"
+"""
+
+
+def g(cwd: Path, *args: str) -> str:
+    r = subprocess.run(["/usr/bin/git", "-c", "user.name=banco", "-c", "user.email=banco@example.invalid", *args],
+                       cwd=cwd, capture_output=True, text=True, encoding="utf-8")
+    assert r.returncode == 0, "git %s: %s" % (" ".join(args), r.stderr)
+    return r.stdout.strip()
+
+
+class Banco:
+    """Una casa finta con Claude Code, il repository pubblico in una cartella git con tag firmati da una chiave
+    di prova, e il canale dell'app in una cartella file://. `script` è l'install.sh da provare."""
+
+    def __init__(self, t: Path, script: Path):
+        self.t, self.script = t, script
+        self.casa, self.dati, self.finti, self.repo = t / "casa", t / "dati", t / "finti", t / "repo"
+        self.canale, self.core = t / "canale", t / "herdr"
+        for d in (self.casa, self.dati, self.finti, self.canale / "app", self.core / "core"):
+            d.mkdir(parents=True)
+        for nome, testo in FINTI.items():
+            self.finto(nome, testo)
+        self.finto("python3", '#!/bin/sh\nexec "%s" "$@"\n' % sys.executable)
+        (self.core / "core" / "install.sh").write_text(CORE, encoding="utf-8")
+        shutil.copytree(RADICE / "arturo", self.repo / "arturo",
+                        ignore=shutil.ignore_patterns("__pycache__", "node_modules", "cache", ".git"))
+        # il mod arriva solo da un tag volta-mod-<N> firmato (#6244): una chiave di prova fatta al volo, in elenco
+        self.chiave = self.dati / "chiave-prova"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "banco", "-f", str(self.chiave)], check=True)
+        pubblica = " ".join(self.chiave.with_name("chiave-prova.pub").read_text(encoding="utf-8").split()[:2])
+        (self.repo / "arturo" / "firme" / "volta.allowed_signers").write_text('banco namespaces="git" %s\n' % pubblica, encoding="utf-8")
+        (self.repo / "LEGGIMI.md").write_text("radice del repository\n", encoding="utf-8")
+        self.n = 0
+        g(self.repo, "init", "-q", "-b", "volta")
+        self.salva("prima versione")
+        (self.repo / "arturo" / "mods" / "arturo" / "segno.txt").write_text("seconda\n", encoding="utf-8")
+        self.salva("seconda versione")
+        self.release("0.9.1")
+        self.env = {
+            "HOME": str(self.casa), "PATH": "%s:/usr/bin:/bin:/usr/sbin:/sbin" % self.finti, "VI_DATI": str(self.dati),
+            "USER": "Prova.Persona", "LOGNAME": "Prova.Persona", "LANG": "it_IT.UTF-8", "TMPDIR": str(t),
+            "VOLTA_INSTALLA_SORGENTE": self.repo.as_uri(), "VOLTA_RELEASES_URL": self.canale.as_uri(),
+            "VOLTA_AGENTE_PROVA": str(self.dati / "agenti"), "HERDR_RELEASES_URL": self.core.as_uri(),
+            "VOLTA_INSTALLA_SISTEMA": "mac-arm",
+        }
+
+    def finto(self, nome: str, testo: str) -> None:
+        f = self.finti / nome
+        f.write_text(testo, encoding="utf-8")
+        f.chmod(0o755)
+
+    def salva(self, messaggio: str) -> None:
+        g(self.repo, "add", "-A")
+        g(self.repo, "commit", "-q", "-m", messaggio)
+        self.n += 1
+        g(self.repo, "-c", "gpg.format=ssh", "-c", "user.signingkey=" + str(self.chiave), "tag", "-s", "-m",
+          "volta-mod-%d" % self.n, "volta-mod-%d" % self.n)
+
+    def release(self, versione: str, sha_rotto: bool = False) -> None:
+        """Il canale: pacchetto con Volta.app finta e app/latest.json con versione, indirizzo e sha256."""
+        dove = self.canale / "app" / versione
+        dove.mkdir(parents=True, exist_ok=True)
+        testo = VOLTA_FINTA.replace("VERSIONE", versione).encode("utf-8")
+        with tarfile.open(dove / PACCO, "w:gz") as tar:
+            info = tarfile.TarInfo("Volta.app/Contents/MacOS/Volta")
+            info.size, info.mode = len(testo), 0o755
+            tar.addfile(info, io.BytesIO(testo))
+        sha = "0" * 64 if sha_rotto else hashlib.sha256((dove / PACCO).read_bytes()).hexdigest()
+        (self.canale / "app" / "latest.json").write_text(json.dumps(
+            {"version": versione, "targets": {"macos-aarch64": {"url": (dove / PACCO).as_uri(), "sha256": sha}}}), encoding="utf-8")
+
+    def arturo(self) -> None:
+        """Arturo come plugin: il file che il plugin riscrive a ogni sessione."""
+        plugin = self.casa / "arturo-plugin"
+        (plugin / "bin").mkdir(parents=True, exist_ok=True)
+        (plugin / "bin" / "arturo").write_text("print('arturo finto')\n", encoding="utf-8")
+        f = self.casa / ".claude" / "arturo" / "radice"
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(str(plugin) + "\n", encoding="utf-8")
+
+    def installa(self, **env: str) -> tuple[int, str]:
+        r = subprocess.run(["/bin/sh", str(self.script)], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           stdin=subprocess.DEVNULL, timeout=300, env=dict(self.env, VOLTA_INSTALLA_NON_APRIRE="0", **env), cwd=self.t)
+        return r.returncode, (r.stdout or "") + (r.stderr or "")
+
+    def registro(self, nome: str) -> list:
+        f = self.dati / (nome + ".log")
+        return f.read_text(encoding="utf-8").splitlines() if f.is_file() else []
+
+    def config(self) -> dict:
+        f = self.app_home / "arturo.json"
+        return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+
+    @property
+    def app_home(self) -> Path:
+        return self.casa / ".config" / "herdr-app"
+
+    @property
+    def app(self) -> Path:
+        return self.casa / "Applications" / "Volta.app"
+
+    def niente(self) -> str | None:
+        """Il motivo, se l'installatore ha lasciato qualcosa nella casa."""
+        for p in (self.app_home, self.app, self.casa / ".cache" / "volta", self.casa / "Progetti",
+                  self.dati / "agenti", self.casa / "Applications" / "Volta.app.installa.noindex"):
+            if p.exists() or p.is_symlink():
+                return "nella casa è rimasto %s" % p.relative_to(self.t)
+        return None
+
+
+def nuovo(script: Path) -> Banco:
+    return Banco(Path(tempfile.mkdtemp(prefix="banco-install-")), script)
+
+
+def vi01(script: Path) -> str | None:
+    b = nuovo(script)
+    rc, out = b.installa(VOLTA_INSTALLA_SISTEMA="mac-intel")
+    if rc != 1 or "solo sui Mac con processore Apple" not in out:
+        return "su un Mac Intel non si ferma con la sua frase: rc %d, %s" % (rc, out[-200:])
+    return b.niente()
+
+
+def vi02(script: Path) -> str | None:
+    b = nuovo(script)
+    (b.finti / "claude").unlink()
+    b.finto("python3", "#!/bin/sh\nexit 1\n")
+    rc, out = b.installa()
+    attesi = ("MANCA: Python 3.8 o successivo", "Rimedio: brew install python", "MANCA: Claude Code",
+              "Rimedio: installa Claude Code da https://claude.com/claude-code", "Non ho installato niente")
+    if rc != 1 or any(a not in out for a in attesi) or out.count("MANCA: ") != 2:
+        return "python3 e Claude Code mancanti non escono insieme col rimedio: rc %d, %s" % (rc, out[-400:])
+    if "gh" in out.split() or "GitHub" in out:
+        return "l'installatore pubblico chiede gh o un account GitHub: %s" % out[-300:]
+    if b.niente():
+        return "con i prerequisiti rossi: " + str(b.niente())
+    (b.dati / "senza-strumenti").touch()
+    rc, out = b.installa()
+    if rc != 1 or "Rimedio: xcode-select --install" not in out or out.count("MANCA: ") != 2:
+        return "senza gli strumenti di Apple non escono insieme il loro rimedio e Claude Code: rc %d, %s" % (rc, out[-400:])
+    return b.niente()
+
+
+def vi03(script: Path) -> str | None:
+    b = nuovo(script)
+    rc, out = b.installa()
+    if rc != 0 or "VOLTA OK: Volta 0.9.1 è installata" not in out:
+        return "l'installazione pulita non esce 0 con VOLTA OK: rc %d, %s" % (rc, out[-600:])
+    if not os.access(b.app / "Contents" / "MacOS" / "Volta", os.X_OK):
+        return "Volta.app non sta in ~/Applications"
+    firme = b.registro("codesign")
+    if len(firme) != 1 or not firme[0].startswith("--verify --deep --strict " + REQUISITO + " ") \
+            or not firme[0].endswith("Volta.app.installa.noindex/Volta.app"):
+        return "la firma non si verifica col requisito di Volta prima di spostare l'app: %s" % firme
+    if not any(r.startswith("-dr com.apple.quarantine ") for r in b.registro("xattr")):
+        return "la quarantena non si toglie: %s" % b.registro("xattr")
+    c = b.config()
+    attese = {"ripresa": "spenta", "compito_modello": "spento", "congedo": "spento", "chi": "prova-persona",
+              "mod_sorgente": b.repo.as_uri()}
+    storte = {k: c.get(k) for k, v in attese.items() if c.get(k) != v}
+    if storte or "app_canale" in c or "app_specchio" in c:
+        return "arturo.json non ha le voci attese, o ha app_canale o app_specchio: %s" % (storte or c)
+    if c.get("base") != str(b.casa / "Progetti") or not (b.casa / "Progetti").is_dir():
+        return "i progetti non stanno in ~/Progetti: %s" % c.get("base")
+    if not (b.app_home / "mods" / "arturo" / "segno.txt").is_file():
+        return "il mod non viene dal tag volta-mod-<N> più alto"
+    if not (b.dati / "agenti" / "org.stellakamikaze.volta.mod.plist").is_file():
+        return "il controllo orario non è acceso"
+    if b.registro("core") != ["installato"] or not (b.casa / ".local" / "bin" / "hc").is_file():
+        return "il core non si installa una volta: %s" % b.registro("core")
+    if b.registro("open") != [str(b.app)]:
+        return "Volta non si apre una volta: %s" % b.registro("open")
+    if (b.casa / ".cache" / "volta" / "installa-fonte").exists() or (b.casa / "Applications" / "Volta.app.installa.noindex").exists():
+        return "restano la fonte o la cartella di lavoro dell'app"
+    return None
+
+
+def vi04(script: Path) -> str | None:
+    b = nuovo(script)
+    rc, out = b.installa()
+    if rc != 0:
+        return "la prima corsa non esce 0: %s" % out[-300:]
+    c = b.config()
+    c["chi"], c["ripresa"] = "nome-scelto", "accesa"
+    (b.app_home / "arturo.json").write_text(json.dumps(c), encoding="utf-8")
+    b.release("0.9.2")
+    rc, out = b.installa()
+    if rc != 0 or "l'app c'è già (0.9.1)" not in out or "VOLTA OK: Volta 0.9.1 è installata" not in out:
+        return "il rilancio non tiene l'app che c'è: rc %d, %s" % (rc, out[-400:])
+    if len(b.registro("codesign")) != 1:
+        return "il rilancio riscarica l'app: %s" % b.registro("codesign")
+    if b.registro("core") != ["installato"]:
+        return "il rilancio reinstalla il core: %s" % b.registro("core")
+    c = b.config()
+    if (c.get("chi"), c.get("ripresa")) != ("nome-scelto", "accesa"):
+        return "il rilancio riscrive le scelte della persona: %s" % {k: c.get(k) for k in ("chi", "ripresa")}
+    return None
+
+
+def vi05(script: Path) -> str | None:
+    b = nuovo(script)
+    b.release("0.9.1", sha_rotto=True)
+    rc, out = b.installa()
+    if rc != 1 or "sha256 diverso" not in out:
+        return "un pacchetto rovinato non ferma l'installazione: rc %d, %s" % (rc, out[-300:])
+    if b.app.exists() or b.registro("codesign"):
+        return "con lo sha256 sbagliato l'app arriva alla firma o in ~/Applications"
+    return None
+
+
+def vi06(script: Path) -> str | None:
+    b = nuovo(script)
+    (b.dati / "firma-rifiutata").touch()
+    rc, out = b.installa()
+    if rc != 1 or "la firma dell'app scaricata non è quella di Volta" not in out:
+        return "una firma rifiutata non ferma l'installazione: rc %d, %s" % (rc, out[-300:])
+    if b.app.exists() or (b.casa / "Applications" / "Volta.app.installa.noindex").exists():
+        return "con la firma rifiutata l'app è rimasta nella casa"
+    return None
+
+
+def vi07(script: Path) -> str | None:
+    b = nuovo(script)
+    rc, out = b.installa()
+    if rc != 0 or "Arturo aggiunge progetti" not in out or "/plugin install arturo@arturo" not in out:
+        return "senza Arturo non dice cosa aggiunge e come si installa: rc %d, %s" % (rc, out[-400:])
+    b = nuovo(script)
+    b.arturo()
+    rc, out = b.installa()
+    if rc != 0 or "Arturo aggiunge" in out:
+        return "con Arturo dice lo stesso di installarlo: rc %d, %s" % (rc, out[-300:])
+    return None
+
+
+def vi08(script: Path) -> str | None:
+    for env in ({"LANG": "en_US.UTF-8"}, {"LANG": "it_IT.UTF-8", "LC_ALL": "en_GB.UTF-8"}):
+        b = nuovo(script)
+        rc, out = b.installa(**env)
+        if rc != 0 or "VOLTA OK: Volta 0.9.1 is installed." not in out or "VOLTA: opening Volta." not in out:
+            return "con %s i messaggi non sono in inglese: rc %d, %s" % (env, rc, out[-300:])
+        if "installata" in out or "apro Volta" in out:
+            return "con %s esce ancora una frase italiana: %s" % (env, out[-300:])
+    b = nuovo(script)
+    rc, out = b.installa(LANG="en_US.UTF-8", VOLTA_INSTALLA_SISTEMA="mac-intel")
+    if "Apple silicon" not in out:
+        return "il rifiuto del sistema non è in inglese: %s" % out[-200:]
+    return None
+
+
+# (caso, testo dello script, veleno): ogni veleno deve far uscire rosso il suo caso
+VELENI = [
+    ("VI01", 'if [ "$sistema" != mac-arm ]; then', "if false; then"),
+    ("VI02", 'if [ "$mancano" != 0 ]; then', "if false; then"),
+    ("VI02", '    mancano=$((mancano + 1))\n', "    :\n"),
+    ("VI03", 'xattr -dr com.apple.quarantine "$lavoro/Volta.app"', 'true "$lavoro/Volta.app"'),
+    ("VI03", 'attivo=$("$py" "$fonte/arturo/volta_mod.py" attiva "$sorgente"', 'attivo=$(true "$fonte/arturo/volta_mod.py" attiva "$sorgente"'),
+    ("VI03", 'if [ -n "$base" ]; then PROJECTS_BASE=$base; else PROJECTS_BASE=$HOME/Progetti; fi',
+     'PROJECTS_BASE=$HOME/Documents/ClaudeCode'),
+    ("VI04", 'if [ -x "$eseguibile" ]; then', "if false; then"),
+    ("VI04", '    if k not in c and v:\n', "    if v:\n"),
+    ("VI05", 'if [ "$preso" != "$sha" ]; then', "if false; then"),
+    ("VI06", "if ! firma=$(codesign --verify", "if ! firma=$(true codesign --verify"),
+    ("VI07", 'if [ ! -f "$HOME/.claude/arturo/radice" ]; then', "if true; then"),
+    ("VI08", 'case "$lingua" in it*) it=1 ;; *) it=0 ;; esac', "it=1"),
+    ("VI08", 'lingua=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}', 'lingua=${LANG:-}'),
+]
+
+
+def corri(script: Path, casi: list) -> list:
+    rossi = []
+    for caso in casi:
+        try:
+            motivo = globals()[caso.lower()](script)
+        except Exception as e:  # noqa: BLE001 un caso che si rompe è rosso, col motivo
+            motivo = "%s: %s" % (type(e).__name__, e)
+        if motivo:
+            rossi.append((caso, motivo))
+    return rossi
+
+
+def avvelena() -> int:
+    vivi = 0
+    testo = (RADICE / "volta" / "install.sh").read_text(encoding="utf-8")
+    for caso, vecchio, nuovo_testo in VELENI:
+        if testo.count(vecchio) != 1:
+            print("VELENO %s SENZA BERSAGLIO: %r c'è %d volte" % (caso, vecchio, testo.count(vecchio)))
+            vivi += 1
+            continue
+        d = Path(tempfile.mkdtemp(prefix="veleno-install-"))
+        copia = d / "install.sh"
+        copia.write_text(testo.replace(vecchio, nuovo_testo), encoding="utf-8")
+        rossi = corri(copia, [caso])
+        if rossi:
+            print("VELENO %s ROSSO: %s" % (caso, rossi[0][1][:200]))
+        else:
+            print("VELENO %s VIVO: %r" % (caso, nuovo_testo))
+            vivi += 1
+    print("VELENI_ROSSI=%d veleni=%d" % (len(VELENI) - vivi, len(VELENI)))
+    return 1 if vivi else 0
+
+
+def main(argv: list) -> int:
+    if sys.platform != "darwin":
+        print("volta-install: solo sul Mac (codesign, launchctl e tar di macOS)")
+        return 0
+    if "--avvelena" in argv:
+        return avvelena()
+    script = RADICE / "volta" / "install.sh"
+    rossi = dict(corri(script, CASI))
+    for caso in CASI:
+        print("%s %s" % (caso, "ROSSO: " + rossi[caso] if caso in rossi else "VERDE"))
+    print("volta-install: %d/%d casi verdi" % (len(CASI) - len(rossi), len(CASI)))
+    return 1 if rossi else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

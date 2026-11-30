@@ -1,0 +1,367 @@
+---
+name: Volta
+description: La finestra di Arturo. Le sessioni di Claude Code di tutte le macchine in un elenco, attorno a un terminale.
+colors:
+  accent: "#8cc2ff"
+  accent-foreground: "#0b0d10"
+  ring: "#8cc2ff"
+  working: "#8cc2ff"
+  blocked: "#f2a24a"
+  done: "#7fd39b"
+  idle: "#59606a"
+  background: "#0a111c"
+  terminal-foreground: "#e2eaf4"
+  cursor: "#f2a24a"
+  selection: "#1f4478"
+  canvas: "#05080c"
+  chrome: "#10151c"
+  popover: "#151b23"
+  raised: "#1b2430"
+  selected: "#132036"
+  hover: "#ffffff0f"
+  border: "#1b2c44"
+  input: "#3a4553"
+  foreground: "#e8ecf1"
+  muted: "#9ba5b1"
+  dim: "#6b7684"
+  carta-accent: "#0b5fff"
+  carta-accent-foreground: "#ffffff"
+  carta-ring: "#0b5fff"
+  carta-working: "#0b5fff"
+  carta-blocked: "#e8892b"
+  carta-done: "#1f7a45"
+  carta-idle: "#a3abb5"
+  carta-background: "#fbfbfa"
+  carta-terminal-foreground: "#2a2e35"
+  carta-cursor: "#e8892b"
+  carta-selection: "#d7ebff"
+  carta-canvas: "#ebebe8"
+  carta-chrome: "#f5f5f3"
+  carta-popover: "#fbfbfa"
+  carta-raised: "#f2f2f1"
+  carta-selected: "#e3efff"
+  carta-hover: "#0000000c"
+  carta-border: "#d6d8d4"
+  carta-input: "#00000026"
+  carta-foreground: "#1b1b1e"
+  carta-muted: "#676769"
+  carta-dim: "#949495"
+typography:
+  titolo:
+    fontFamily: "Arturo Archivo"
+    fontSize: "20px"
+    fontWeight: 600
+  testata:
+    fontFamily: "Arturo Archivo"
+    fontSize: "16px"
+    fontWeight: 600
+  riga:
+    fontFamily: "Atkinson Hyperlegible Next"
+    fontSize: "14px"
+    fontWeight: 400
+  corpo:
+    fontFamily: "Atkinson Hyperlegible Next"
+    fontSize: "13.5px"
+    fontWeight: 400
+  etichetta:
+    fontFamily: "Atkinson Hyperlegible Next"
+    fontSize: "12.5px"
+    fontWeight: 400
+  nota:
+    fontFamily: "Atkinson Hyperlegible Next"
+    fontSize: "11.5px"
+    fontWeight: 400
+  terminale:
+    fontFamily: "Atkinson Hyperlegible Mono"
+    fontSize: "14px"
+    fontWeight: 400
+    lineHeight: 1.15
+rounded:
+  controllo: "6px"
+  riga: "8px"
+  riquadro: "10px"
+  full: "9999px"
+spacing:
+  xs: "2px"
+  s: "4px"
+  m: "8px"
+  l: "12px"
+  xl: "16px"
+  xxl: "24px"
+  margine: "12px"
+components:
+  pulsante-grande:
+    textColor: "{colors.foreground}"
+    typography: "{typography.corpo}"
+    rounded: "{rounded.riga}"
+    padding: "0 12px"
+    height: "36px"
+  pulsante-grande-forte:
+    backgroundColor: "{colors.accent}"
+    textColor: "{colors.accent-foreground}"
+    typography: "{typography.corpo}"
+    rounded: "{rounded.riga}"
+    padding: "0 12px"
+    height: "36px"
+  pulsante-grande-hover:
+    backgroundColor: "{colors.hover}"
+  pulsante-piccolo:
+    textColor: "{colors.foreground}"
+    typography: "{typography.etichetta}"
+    rounded: "{rounded.controllo}"
+    padding: "0 10px"
+    height: "28px"
+  pulsante-icona:
+    textColor: "{colors.muted}"
+    rounded: "{rounded.riga}"
+    size: "36px"
+  pulsante-icona-piccolo:
+    textColor: "{colors.muted}"
+    rounded: "{rounded.riga}"
+    size: "28px"
+  campo-cerca:
+    backgroundColor: "{colors.raised}"
+    textColor: "{colors.muted}"
+    typography: "{typography.corpo}"
+    rounded: "{rounded.riga}"
+    padding: "0 12px"
+    height: "36px"
+  campo-cerca-attivo:
+    backgroundColor: "{colors.raised}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.riga}"
+    rounded: "{rounded.riga}"
+    padding: "0 12px"
+    height: "36px"
+  riga-sessione:
+    textColor: "{colors.foreground}"
+    typography: "{typography.riga}"
+    rounded: "{rounded.riga}"
+    padding: "8px"
+  riga-sessione-scelta:
+    backgroundColor: "{colors.selected}"
+  tessera:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.riga}"
+    rounded: "{rounded.riquadro}"
+    width: "190px"
+  scheda-aperta:
+    backgroundColor: "{colors.background}"
+    textColor: "{colors.foreground}"
+    typography: "{typography.etichetta}"
+    rounded: "{rounded.riga}"
+    height: "32px"
+  scheda:
+    textColor: "{colors.muted}"
+    typography: "{typography.etichetta}"
+    rounded: "{rounded.riga}"
+    height: "32px"
+  riquadro-pannello:
+    backgroundColor: "{colors.chrome}"
+    rounded: "{rounded.riquadro}"
+---
+
+# Design System: Volta
+
+## Overview
+
+**Creative North Star: "L'osservatorio"**
+
+Volta è una sala di osservazione notturna. Il terminale è il telescopio: sta al centro, in un riquadro arrotondato con la sua cornice, sopra un fondo di cielo stellato (`arturo/mods/arturo/img/volta.svg`, sfondo di `work-body` in `arturo/layouts/arturo.json`). Attorno al riquadro gli strumenti restano scuri e quieti: la colonna di sinistra, la testata, la fila delle schede, il pannello Da fare e la barra di stato stanno tutti sul fondo `chrome`. Il nome "Osservatorio" è il nome di lavoro del tema scuro: nel codice il tema si chiama `arturo`.
+
+La densità è quella di uno strumento da usare tutto il giorno. Il testo va da 11,5 a 20 px, le righe sono strette e ogni cosa sta su una scala a base 4 (`arturo/mods/arturo/misure.js`). Il colore porta lo stato delle sessioni, non la decorazione: blu per chi lavora, arancio per chi aspetta, verde per chi ha finito, grigio per chi è fermo. Il movimento ha lo stesso compito: la stella gira su chi lavora, il pallino pulsa su chi aspetta, e tutto si ferma con l'interruttore o con "Riduci movimento".
+
+Il tema chiaro `arturo-carta` (`arturo/themes/arturo-carta.json`) è lo stesso osservatorio di giorno: carta calda al posto del cielo, accento blu pieno. Ogni regola qui vale nei due temi.
+
+**Key Characteristics:**
+- Il terminale al centro, in un riquadro di raggio 10 con bordo `border` e anello `ring` al fuoco.
+- Una sola scala per spazi, raggi, testo, pulsanti e icone: `misure.js`.
+- Colore e movimento dicono lo stato, e lo dicono nello stesso posto del pallino.
+- Titoli in Arturo Archivo, tutto il resto in Atkinson Hyperlegible.
+- Due temi con gli stessi nomi di token: il mod legge sempre `theme()`, mai un colore scritto.
+
+## Colors
+
+Una notte blu quasi nera, un solo accento azzurro e tre colori di stato; di giorno, carta grigio caldo con un blu pieno.
+
+I token vengono da `arturo/themes/arturo.json` e `arturo/themes/arturo-carta.json`. I token che `arturo-carta` non scrive (foreground, muted, dim, popover, raised, hover, input) li ricava Herdr dallo sfondo (`resolve()` in `src/settings.rs`): i valori `carta-*` della frontmatter sono quelli ricavati.
+
+### Primary
+- **Azzurro Osservatorio** (`accent`): il pulsante forte (Nuova richiesta, Lavoraci, Trova i miei progetti), il bordo del campo di ricerca attivo, la linea in cima alla scheda aperta, la barra a sinistra della sessione scelta, il bordo della carta "Da dove partire", la levetta del movimento accesa. Lo stesso valore fa da `ring` (fuoco del riquadro, tessera scelta) e da `working`.
+- **Blu Carta** (`carta-accent`): lo stesso ruolo nel tema chiaro.
+
+### Secondary
+- **Arancio Attesa** (`blocked`): una sessione che aspetta una risposta. Il pallino pulsa, la frase di stato è arancio, il gruppo "tu" di Da fare ha il titolo arancio, una scadenza passata è arancio. È anche il colore del cursore del terminale.
+- **Verde Finito** (`done`): la sessione che ha finito e la casella di un todo fatto.
+
+### Neutral
+- **Notte Profonda** (`canvas`): il fondo della finestra dietro tutto.
+- **Strumentazione** (`chrome`): colonna di sinistra, testata, schede, pannello Da fare, barra di stato.
+- **Fondo del Terminale** (`background`): il riquadro della sessione, la scheda aperta, le tessere di ⌘T.
+- **Rialzo** (`raised`): il campo "Cerca o chiedi" e il fondo della tessera "Nuova richiesta".
+- **Popover** (`popover`): finestre e menu sopra la finestra (Cerca, Impostazioni, Nasce su).
+- **Riga Scelta** (`selected`): la riga scelta con la tastiera o la sessione aperta.
+- **Velo di Passaggio** (`hover`): il fondo sotto il puntatore, trasparente.
+- **Filo** (`border`): bordi di riquadri, pulsanti, campi, divisori.
+- **Casella** (`input`): il bordo della casella di un todo.
+- **Inchiostro** (`foreground`), **Grigio Strumento** (`muted`), **Grigio Lontano** (`dim`): testo primario, testo secondario e suggerimenti di tasti.
+- **Fermo** (`idle`): il pallino di una sessione ferma o della finestra senza sessioni.
+
+### Named Rules
+**The Stato Parla Rule.** `working`, `blocked`, `done` e `idle` servono solo a dire lo stato di una sessione o di un todo. Un pulsante, un titolo o una decorazione non li prende in prestito. Unica eccezione: `blocked` vale anche per un gesto che toglie (Elimina, Scarta, Chiudi e la rimozione di una sessione in `menu.js` e `menusessione.js`, Elimina nella barra della selezione di `casa.js`, il pulsante Elimina del lotto in `lotto.js`) e per un errore o un rifiuto scritto (`rp-rifiuto` e `rp-avviso` in `rinominaui.js`). Il mod non ha un rosso suo: l'arancio dice "fermati e guarda".
+
+**The Theme Only Rule.** Ogni colore del mod arriva da `theme()` col nome del token. Un colore scritto nel codice non cambia col tema chiaro.
+
+**The Two Themes Rule.** Un colore nuovo si prova in `arturo` e in `arturo-carta` prima di entrare.
+
+## Typography
+
+**Display Font:** Arturo Archivo (Archivo SemiBold rinominato, `arturo/mods/arturo/fonts/Archivo-SemiBold.ttf`)
+**Body Font:** Atkinson Hyperlegible Next (`ui_font` in `arturo/layouts/arturo.json`)
+**Label/Mono Font:** Atkinson Hyperlegible Mono (`font` del terminale, 14 px)
+
+**Character:** un grottesco stretto e deciso per i nomi delle cose, un sans pensato per la leggibilità per tutto quello che si legge. Il terminale resta monospazio e non cambia corpo.
+
+### Hierarchy
+I corpi vengono da `TESTO` in `misure.js`. Il codice non imposta `line_height`: vale quella di GPUI.
+- **Titolo** (Arturo Archivo, 20 px, `TESTO.titolo`): il titolo di una finestra o di una vista intera: "Cerca" (`apri.js`), "Progetti" (`casa.js`), "Note sulla finestra", "Aggiungi un todo", "Contesto di…".
+- **Testata** (Arturo Archivo, 16 px, `TESTO.testata`): il titolo del progetto in testata e "Da fare" nel pannello. In Atkinson Next, a 16 px, il messaggio dello stato vuoto delle tessere.
+- **Riga** (Atkinson Next, 14 px, `TESTO.riga`): il titolo di una sessione, di una tessera, di una riga di Cerca, il testo scritto nei campi.
+- **Corpo** (Atkinson Next, 13,5 px, `TESTO.corpo`): il testo dei pulsanti grandi, il titolo di un todo, i testi d'attesa e degli stati vuoti. Arturo Archivo a 13,5 px per il titolo di un gruppo di sessioni (`volta.js`).
+- **Etichetta** (Atkinson Next, 12,5 px, `TESTO.etichetta`): la frase di stato, il testo dei pulsanti piccoli, i nomi delle schede, le righe di aiuto "Invio apre · Esc chiude".
+- **Nota** (Atkinson Next, 11,5 px, `TESTO.nota`): il tasto nel campo Cerca, i conti, la macchina sotto il titolo di una riga, la versione del mod.
+
+### Named Rules
+**The Archivo Per I Nomi Rule.** Arturo Archivo scrive solo nomi: il marchio, il titolo di una vista, di un progetto, di un gruppo. Una frase non usa mai Archivo.
+
+**The Grassetto Per Le Intestazioni Rule.** Il semibold di Atkinson segna il testo del pulsante forte e un'intestazione breve: il titolo di un gruppo di Da fare, di una carta, di una nota, di un suggerimento. Una frase di testo resta regular: la gerarchia la fanno corpo e colore.
+
+## Layout
+
+Il layout è un albero fisso in `arturo/layouts/arturo.json`, senza barra del titolo (`titlebar: none`, semafori a 16, 18).
+
+- **Colonna di sinistra** (`sidebar`): larga 292 px, fondo `chrome`. Dall'alto: il marchio (54 px), la barra coi progetti (il resto), il piede (44 px, `PIEDE`).
+- **Area di lavoro** (`work`): testata (54 px), fila delle schede (38 px), corpo (`work-body`, padding 12, gap 12, sfondo `volta.svg`), barra di stato (30 px).
+- **Corpo**: lo stack `lavoro` col terminale (`main`) o le tessere (`casa`), e a destra il pannello Da fare (340 px, fra 260 e 560).
+- **Riquadro del terminale**: raggio 10, bordo 1 px `border`, fuoco 1 px `ring`, ombra `md`, gap 10 fra i riquadri, `terminal_padding` 18 per 16, `terminal_opacity` 0,93.
+
+### Il bordo comune
+`MARGINE` (12) è il bordo di tutto. Pulsanti, campo, gruppi e righe della colonna partono da `MARGINE`; il testo delle righe parte da `MARGINE + SPAZIO.m` (20). Il titolo della testata e le schede partono da `MARGINE` perché il corpo ha padding 12: titolo, schede e riquadro stanno sulla stessa verticale. Il pannello Da fare ripete lo stesso bordo.
+
+### Ritmo
+Gli spazi vengono da `SPAZIO` (2, 4, 8, 12, 16, 24). Il codice usa spesso due passi composti: `SPAZIO.s + 2` (6) per il gap fra pallino e testo, `SPAZIO.m + 2` (10) per il padding dei pulsanti piccoli e il gap delle righe di Da fare.
+
+### Colonne senza griglia
+Le tessere di ⌘T vanno a capo con `flex_wrap()`. La larghezza di ogni tessera si calcola in `tessere.js` e `casa.js`: almeno 190 px (`MIN_W`), 14 px fra le tessere (`GAP`), immagine a 16:10. Il kit di GPUI dei mod ha `grid()` ma non le colonne di griglia.
+
+### Eccezioni commentate
+Valori fuori scala che il codice spiega accanto:
+- **Iniziali delle tessere** a 30 px (`casa.js`): fanno da immagine.
+- **Righe di Cerca** alte 42 px (`apri.js`): portano due righe di testo.
+- **X delle schede** a 11 px in un quadrato di 17, raggio `RAGGIO.controllo - 1` (`testata.js`): sta dentro la scheda.
+- **Casella di un todo** a 18 px (`CASELLA`, `todo.js`): è un bersaglio da cliccare.
+- **Scheda** alta 32 px (`ALTA`) e larga al più 240 (`LARGA`) in `testata.js`: tocca la linea in basso della fila da 38.
+- **Larghezza misurata delle tessere**: 8 px in meno per la barra di scorrimento (`casa.js`).
+
+### Limiti di Herdr
+Il design li rispetta e non li aggira con patch al Rust (PRODUCT.md, Capabilities and Constraints):
+- Il terminale cambia solo con tema, font, `font_size`, `terminal_padding`, `terminal_opacity` e la cornice del riquadro. Altezza di riga (1,15), lampeggio del cursore e barra di scorrimento stanno nel Rust: niente lampeggio, riga fissa.
+- Un'immagine di un mod si legge solo da dentro la cartella dell'app (`~/.config/herdr-app`), fino a 16 MiB. Per questo le immagini dei progetti arrivano in `immagini/` con `volta_mod.py`.
+- Gli SVG li disegna resvg, che non legge variabili CSS: un disegno a colori esce in una copia per tema.
+- Niente griglia a colonne: `flex_wrap()` con larghezze calcolate.
+
+## Elevation & Depth
+
+Volta è piatto a strati di tono. La profondità la fanno i fondi: `canvas` dietro, `chrome` per gli strumenti, `background` per il riquadro del terminale, `raised` per il campo, `popover` per ciò che sta sopra. L'unica ombra è `md` di GPUI, sul riquadro del terminale e sulle tessere (`shadow: "md"` in `layouts/arturo.json`). Il mod non disegna ombre.
+
+### Shadow Vocabulary
+- **Riquadro** (`shadow: "md"`, `shadow_md()` di GPUI): il riquadro del terminale e il blocco delle tessere, sopra il cielo.
+
+### Named Rules
+**The Tono Prima Dell'Ombra Rule.** Un livello nuovo si separa col fondo e col filo `border`. Un'ombra nuova non entra nel mod.
+
+## Shapes
+
+Tre raggi da `RAGGIO`: 6 per i controlli piccoli (pulsante piccolo, pastiglia, voce di menu), 8 per righe, pulsanti grandi, campi e schede, 10 per i riquadri (terminale, pannello Da fare, tessere, carta "Da dove partire"). Pallini, levetta e linee d'accento sono tondi (`rounded_full`). Le schede hanno solo gli angoli in alto arrotondati (`rounded_t(RAGGIO.riga)`) e il bordo su tre lati. I bordi sono sempre di 1 px.
+
+Le icone sono a tratto, 24 per 24 con tratto 1,5 (`defaults/mods/workspace-chrome/`, `ICONA()` in `comuni.js`), a 14 o 16 px (`ICONA_MISURA`). I segni propri del mod stanno in `arturo/mods/arturo/`: la stella del marchio (`stella.svg`), la stella a quattro punte che gira (`stella-lavora.svg`), Chiedi, Settimana, Guida, Sposta, Microfono.
+
+### La figura dello stato vuoto
+Quando la ricerca delle tessere non trova niente, casa.js mostra uno schedario da biblioteca in isometria, 400 per 250 (`FIGURA`). Lo genera `scripts/volta-figura-vuoto.mjs` col kit di anatomy: camera isometrica (azimut 36, elevazione 32), solidi a facce tonali, linee di peso unico. Il cassetto è aperto e, al posto del progetto cercato, c'è la scheda di fuori: è l'unica parte accesa, nel colore dell'accento. Il disegno esce in due copie coi colori scritti dentro (`img/vuoto-scuro.svg`, `img/vuoto-chiaro.svg`, palette `TEMI` dello script). `FIGURA_VUOTO()` sceglie la copia dalla luminosità dello sfondo del tema.
+
+## Components
+
+### Buttons
+Diretti e bassi: un'icona e un verbo. `pulsante()` e `pulsanteIcona()` in `comuni.js`.
+- **Shape:** grande alto 36 (`PULSANTE.grande`) con raggio 8; piccolo alto 28 (`PULSANTE.piccolo`) con raggio 6. Dentro una riga della checklist le opzioni sono alte 24 (`PULSANTE.fitto`), con raggio 6 e testo `nota` o `etichetta`; nel Direttore i pulsanti della riga scelta sono piccoli (28).
+- **Comando in carattere fisso:** la carta di un permesso nel Direttore mostra il comando in Atkinson Hyperlegible Mono 12,5 su `background`, bordo `border`, raggio 6, padding 10 e 8: è codice, non decorazione.
+- **Primary (forte):** fondo `accent`, testo `accent_foreground` in semibold. Al passaggio l'opacità scende a 0,9. Uno solo per zona: Nuova richiesta nella colonna, Lavoraci in "Da dove partire", nel Direttore l'azione della riga scelta (Approva, "Rispondi: …", Apri la sessione), alta 28 col tasto dentro a 11,5 e opacità 0,7.
+- **Tasto nel pulsante:** nel Direttore il tasto sta dentro il pulsante, a destra del testo, in `nota` e `dim` ("Nega 2", "Scrivi N"): non c'è una riga dei tasti in testa.
+- **Quieto:** senza bordo, testo `muted` che diventa `foreground` col fondo `hover`. Per i gesti che servono di rado, in fondo alla riga scelta del Direttore (Nota, Già fatto, Scarta) e per "Decidi tu i permessi" in testa.
+- **Secondary:** bordo 1 px `border`, testo `foreground`, fondo `hover` al passaggio. Grande: padding 12, gap 9, icona 15, testo `corpo`. Piccolo: padding 10, gap 7, icona 14, testo `etichetta`. Senza icona resta il solo testo (Lavoraci e Altro nelle righe di Da fare).
+- **Solo icona:** quadrato 36 o 28, raggio 8, icona 16, testo `muted` che diventa `foreground` col fondo `hover`. Il nome sta nel suggerimento e nella lettura a voce (`accessibility_label`). Può portare un conto in `accent` a 11,5 o un pallino di 7 px nell'angolo (`segnale`).
+
+### Chips
+- **Nasce su** (`nasceSu()` in `comuni.js`): pastiglia alta 28, raggio 6, bordo `border`. "Nasce su" in `dim`, poi la macchina in `foreground` e una freccia giù. Durante una nascita la frase va in `working`. Apre un popup largo 230.
+- **Gesti di una sessione** (`volta.js`): pastiglie a raggio 6 con bordo `border`, che diventa `blocked` quando chiedono conferma.
+
+### Cards / Containers
+- **Tessera di ⌘T** (`casa.js`): raggio 10, fondo `background`, bordo `border` (`muted` al passaggio, `ring` da scelta). Sopra l'immagine del progetto a 16:10, o le iniziali in Arturo Archivo su una tinta fra blu notte e viola spento (`tinta()` in `tessere.js`). Sotto, padding 12 e 8: titolo `riga`, poi pallino e frase di stato `etichetta` nel colore dello stato. La prima tessera è "Nuova richiesta", su `raised` con l'icona in `accent`.
+- **Da dove partire** (`todo.js`): raggio 10, bordo `accent`, padding 8 e 12. Titolo `etichetta` semibold in `accent`, il todo in `riga`, il motivo in `muted`, il pulsante grande forte, poi i passi numerati.
+- **Pannello Da fare**: fondo `chrome`, raggio 10, bordo `border`, titolo "Da fare" in Arturo Archivo 16.
+
+### Inputs / Fields
+- **Cerca o chiedi** (`barra.js`): alto 36, raggio 8, fondo `raised`, bordo `border`, lente 15 e testo `corpo` in `muted`, il tasto (⌘K) a destra in `nota` e `dim`. È un campo finto: il clic apre la finestra Cerca.
+- **Campo attivo** (Cerca in `apri.js`, filtro in `casa.js`): alto 36, raggio 8, fondo `raised`, bordo `accent`, lente 16 in `muted`, testo `riga`.
+- **Casella di un todo**: 18 px, raggio 5, bordo `input`; da fatta fondo `done` e spunta nel colore dello sfondo.
+
+### Navigation
+- **Righe delle sessioni** (`volta.js`): margine `MARGINE`, padding 8, raggio 8. Il segno di stato, poi titolo `riga` (in `muted` se la sessione è vecchia) e frase di stato `etichetta` nel colore dello stato. La sessione aperta ha fondo `selected` e una barra `accent` larga 3 a sinistra; una riga aperta ha fondo `hover`.
+- **Gruppi** (`volta.js`, `todo.js`): intestazione con padding 8 e 5 o 6, raggio 8, titolo `corpo` (Archivo nella colonna, Atkinson semibold in Da fare), conto in `dim` e freccia a destra.
+- **Schede** (`Schede` in `testata.js`): la scheda aperta prende il fondo del terminale, ha il bordo su tre lati e una linea `accent` alta 2 in cima. Le altre restano su `chrome` in `muted`. La X compare al passaggio o da aperta. In fondo un `+` piccolo apre le tessere.
+- **Piede** (`Piede` in `barra.js`): una fila di icone piccole su `chrome` col filo in alto. Chiedi, Settimana, Note col conto, Guida; Impostazioni in fondo a destra col suo pallino.
+- **Finestra Cerca** (`apri.js`): dialogo largo 560, fondo `popover`, padding 24. Righe alte 42, raggio 8, fondo `selected` sulla riga scelta.
+
+### Segno di stato
+Il segnale di Volta. `segno()` in `comuni.js` mette nello stesso posto del pallino (7 px, `PALLINO`):
+- chi lavora: la stella a quattro punte, 4 px più grande, che fa un giro ogni 2,4 s (`GIRO_MS`);
+- chi aspetta: il pallino che va e viene da 0,45 a 1 di opacità ogni 2 s (`PULSA`);
+- gli altri: il pallino fermo.
+Senza movimento torna il pallino fermo (`movimento()`). La stella del marchio pulsa da 0,3 a 1 ogni 1,1 s se una sessione aspetta. La levetta dell'interruttore scorre in 140 ms ease-out.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** prendi spazi, raggi, corpi, pulsanti e icone da `misure.js`. Un numero fuori scala ha accanto il commento che lo spiega.
+- **Do** fai partire ogni pezzo della colonna e del pannello da `MARGINE` (12), e il testo delle righe da `MARGINE + SPAZIO.m` (20).
+- **Do** usa `segno()` per lo stato di una sessione, così stella e pallino stanno nello stesso posto e seguono l'interruttore del movimento.
+- **Do** dai a ogni pulsante di sola icona il suo nome in `tooltip` e `accessibility_label`.
+- **Do** prova ogni colore nuovo in `arturo` e in `arturo-carta`.
+- **Do** genera un disegno a colori in una copia per tema, con i colori scritti dentro.
+
+### Don't:
+- **Don't** scrivere un colore nel codice del mod: passa da `theme()`.
+- **Don't** usare `working`, `blocked`, `done` o `idle` per cose che non sono uno stato, salvo l'eccezione di `blocked` scritta nella Stato Parla Rule (gesti che tolgono ed errori).
+- **Don't** mettere un loop o una rotazione senza `movimento()`: "Riduci movimento" non li ferma da solo.
+- **Don't** aggiungere ombre nel mod o patch al Rust per cambiare il terminale.
+- **Don't** usare Arturo Archivo per una frase.
+- **Don't** coprire il riquadro del terminale con pannelli fissi: gli strumenti stanno attorno.
+
+## Fuori dalla scala
+
+Parti che non usano ancora `misure.js`, o la usano solo per il titolo. Verificato con grep di `text_size(`, `rounded(`, `px(`, `p(` e simili con numeri letterali, il 13/11/2026.
+
+- **Non importano misure.js:** `guida.js` (corpi 12,5, 13,5, 14, 15, 21; raggi 3, 5, 8, 9), `revisione.js` (titolo a 19), `suggerimenti.js` (titolo a 19, raggio 10), `sposta.js`, `menusessione.js`, `notaui.js` (raggi 4, 6, 8, 10).
+- **Solo il titolo da misure.js:** `cambio.js`, `menu.js`, `noteui.js`, `contestoui.js`. Il resto usa 11, 11,5, 12, 12,5, 13, 13,5, 14 scritti a mano. Il 12 e il 13 non sono nella scala.
+- **Barra di stato** (`Stato` in `testata.js`): padding 18, gap 18, testo 12, pallini 7 letterali, e l'arancio delle note scritto come `ARANCIO = "#f2a24a"`.
+- **Benvenuto** (`Benvenuto` in `testata.js`): titolo 22, testo 14, padding 20 e 24, gap 20, 10, 8, larghezza massima 520.
+- **Marchio** (`Marchio` in `barra.js`): nome a 17, stella 20, padding destro 14, gap 10.
+- **Stato vuoto della barra** (`barra.js`): testo 13, padding 4.
+- **Pezzi di comuni.js stesso:** il menu Impostazioni (13, 12, padding 10 e 8, raggio 6, voce alta 30), `nasceSu()` (12,5, padding 8, raggio 6, freccia 12) e `SceltaMacchina` (voci alte 30, 13, 11,5, 12,5).
+- **Pulsanti:** il pulsante grande ha gap 9 e icona 15, il piccolo gap 7; la lente del campo Cerca è 15; il pallino di `pulsanteIcona` sta a 5 dall'angolo.
+- **Tessere:** `GAP` 14 e `MIN_W` 190 in `tessere.js`; l'icona della tessera "Nuova richiesta" a 28, senza commento.
+- **Colonna delle sessioni** (`volta.js`): gesti e pannello dei gesti (padding 8, 6, 5, raggio 6, testo 11, 12, 12,5), gruppi a raggio 10, freccia e microfono a 12, gap 11 fra segno e testo.
+- **Pulsanti fatti a mano:** `menu.js` e `cambio.js` disegnano il loro pulsante d'azione con padding 14 e 7, raggio 7 e testo 13, invece di `pulsante()`.
+- **Colori scritti nel codice:** `#1a1206` per il testo sui segni delle note (`notaui.js`, `noteui.js`) e `ARANCIO` in `testata.js`. Non cambiano col tema.
+- **Layout:** `terminal_padding` 18 per 16 e gap 10 fra i riquadri non stanno su `SPAZIO`; il piede alto 44 è scritto nel layout e `PIEDE` non lo usa nessun file.

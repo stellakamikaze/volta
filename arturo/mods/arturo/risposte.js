@@ -1,0 +1,248 @@
+// Le risposte di Volta alle sessioni: il nome e /inizio portati in Claude Code, la risposta della Coda e
+// della checklist nella scheda o in background, Approva e Nega sui permessi, la ripresa da sola, il giudice
+// dei permessi e il registro delle carte (volta_carte.py). Lo chiamano la Coda e la colonna di volta.js.
+// Staccato da dati.js il 27/11/2026 (#5585): dati.js resta la base (config, schede, registro).
+
+import { exec, appHome, hc } from "herdr";
+import { casellaVuota, daIniziare, nonForzare, daPortare, dialogoPermesso, entroDi, percheNonEntra, permessoCombacia, tettoDi } from "./sessioni.js";
+import { cambiaSessione, config, esito, nomeMacchina, nuda, pausa, terminaliDi } from "./dati.js";
+
+// Porta in Claude Code il nome scritto dalla persona: /rename nella scheda della sessione, così il
+// nome compare anche in claude agents e in /resume. Solo se la sessione è ferma (daPortare), ha una
+// scheda in questa finestra con Claude dentro e la casella vuota: mai sopra una bozza. Poi lo segna
+// alla sonda (--portato), così non lo riscrive. Torna true se l'ha portato; altrimenti si riprova
+// alla lettura dopo.
+// Lo stesso nome non si riscrive per PORTA_MS: se la sonda non riesce a segnarlo (macchina lenta, rete
+// giù) daPortare resta, e senza questa memoria /rename finiva nella conversazione a ogni lettura.
+// In quel tempo si riprova solo a segnarlo.
+export const PORTA_MS = 5 * 60 * 1000;
+const portati = new Map(); // sessionId → { nome, quando }
+
+// Scrive un comando di Claude Code (/rename, /inizio) nella prima scheda buona della sessione, solo
+// a casella vuota. Torna true se l'ha scritto.
+async function scriviComando(s, testo) {
+  let scritto = false;
+  // la prima scheda buona: una sessione può averne più d'una, e una può essere rimasta con la shell
+  for (const a of terminaliDi(s, true)) {
+    if (await nuda(a)) continue;
+    try {
+      const schermo = await hc(["read", a]);
+      if (schermo.code !== 0 || !casellaVuota(schermo.stdout)) continue;
+      const r = await hc(["send", a, testo]);
+      scritto = r.code === 0;
+    } catch { /* si prova la scheda dopo */ }
+    break;
+  }
+  return scritto;
+}
+const scriviNome = (s, nome) => scriviComando(s, `/rename ${nome}`);
+
+// La risposta della Coda e della checklist nella scheda, come scriviComando, ma dice perché non entra:
+// l'errore va nel registro e nell'avviso (17/11/2026). La casella vuota sullo schermo vuol dire che non
+// c'è un dialogo aperto: se hc send rifiuta la scheda perché la conversazione aspetta la persona
+// (stato blocked dopo una domanda), si riprova una volta con --force.
+async function scriviRisposta(s, testo) {
+  const schede = terminaliDi(s, true);
+  if (!schede.length) return { errore: "la scheda della sessione l'ha aperta un'altra finestra" };
+  let errore = "la scheda ha solo la shell, senza Claude";
+  for (const a of schede) {
+    if (await nuda(a)) continue;
+    try {
+      const schermo = await hc(["read", a]);
+      if (schermo.code !== 0) { errore = "hc read non legge la scheda"; continue; }
+      const perche = percheNonEntra(schermo.stdout);
+      if (perche) { errore = perche; continue; }
+      let r = await hc(["send", a, testo]);
+      if (r.code !== 0) {
+        // prima di --force si rilegge lo schermo (F8, #6905): dopo il rifiuto può essere comparso un dialogo di
+        // permesso, e --force lo avrebbe risposto col testo. Si forza solo con la casella vuota e senza dialogo.
+        const dopo = await hc(["read", a]);
+        const no = dopo.code !== 0 ? "hc read non legge la scheda" : nonForzare(dopo.stdout);
+        if (no) return { errore: no };
+        r = await hc(["send", "--force", a, testo]);
+      }
+      return r.code === 0 ? { ok: true } : { errore: `hc send non scrive: ${String(r.stderr || r.stdout || "").trim().slice(0, 120)}` };
+    } catch (e) {
+      errore = `la scheda non risponde (${String(e?.message ?? e).slice(0, 80)})`;
+    }
+  }
+  return { errore };
+}
+
+// Quante schede di questa finestra mostrano la sessione: per canaleRisposta() di sessioni.js.
+export const schedeRisposta = (s) => terminaliDi(s).length;
+
+// La risposta della Coda alla sessione (#5721), sul canale scelto da canaleRisposta(): "scheda" la scrive
+// nella scheda a casella vuota, "background" passa da volta_sonda.py rispondi (stop e ripresa con la
+// risposta). Gli altri canali li apre chi chiama. Torna { ok } oppure { errore, rifiutata? }.
+// Attesa: ATTESA_AZIONE più ATTESA_NASCITA della sonda, come iniziaSessione.
+export async function rispondiSessione(s, testo, canale) {
+  if (canale === "scheda") return scriviRisposta(s, testo);
+  if (canale !== "background") return { errore: `canale ${canale}: la risposta non parte da qui` };
+  const cfg = await config();
+  try {
+    const r = await exec(cfg.arturo[0], [cfg.volta, ...entroDi("rispondi"), "rispondi", s.host ?? "qui", s.id, s.sessionId,
+      ...(s.cartella ? ["--cartella", s.cartella] : []), "--", testo], { timeout: tettoDi("rispondi") });
+    return esito(r);
+  } catch (e) {
+    return { errore: `${s.macchina ?? nomeMacchina(s.host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
+  }
+}
+
+// Approva o Nega su una carta di permesso (#5501, step 4 del piano dell'Orchestratore, 22/11/2026). `scelta`:
+// "si" o "no". Cerca la scheda che mostra la sessione (volta.js la apre prima se manca: su un'altra macchina
+// compare quando il suo core risponde), legge lo schermo finché il dialogo arriva, controlla che chieda la
+// stessa cosa della carta (permessoCombacia di sessioni.js) e preme il numero di Yes o di No letto dallo
+// schermo: il tasto sceglie subito, senza Invio (VOLTA.md, step 1). Poi rilegge: il dialogo deve essere
+// sparito. Ogni dubbio torna { errore } senza aver premuto niente. Torna { ok, tasto } | { errore }.
+export const PERMESSO_ENTRO_MS = 15000;
+export const PERMESSO_OGNI_MS = 500;
+export async function rispondiPermesso(s, c, scelta) {
+  let d = null, a = null, vuota = true;
+  for (let t = 0; t <= PERMESSO_ENTRO_MS && !d; t += PERMESSO_OGNI_MS) {
+    for (const x of terminaliDi(s)) {
+      if (await nuda(x)) continue;
+      vuota = false;
+      let schermo;
+      try { schermo = await hc(["read", x]); } catch { continue; }
+      if (schermo.code !== 0) continue;
+      d = dialogoPermesso(schermo.stdout);
+      if (d) { a = x; break; }
+    }
+    if (!d) await pausa(PERMESSO_OGNI_MS);
+  }
+  if (!d) return { errore: vuota ? "la sua scheda non si è aperta in tempo" : "nella sua scheda non vedo il dialogo del permesso" };
+  if (!permessoCombacia(c, d)) return { errore: "il dialogo nella scheda chiede un'altra cosa: guarda tu" };
+  const n = scelta === "si" ? d.si : d.no;
+  if (!n) return { errore: `nel dialogo non trovo ${scelta === "si" ? "Yes" : "No"}` };
+  const k = await hc(["keys", a, String(n)]);
+  if (k.code !== 0) return { errore: "il tasto non arriva alla scheda" };
+  await pausa(PERMESSO_OGNI_MS * 2);
+  try {
+    const dopo = await hc(["read", a]);
+    const ancora = dopo.code === 0 ? dialogoPermesso(dopo.stdout) : null;
+    if (ancora && permessoCombacia(c, ancora)) return { errore: "il dialogo è ancora lì dopo il tasto" };
+  } catch { /* la rilettura non decide: il tasto è arrivato */ }
+  return { ok: true, tasto: n };
+}
+
+// Il giudice dei permessi acceso o spento su una macchina (tasto G dell'Orchestratore, Fase 2 del piano del
+// 20/11/2026): volta_sonda.py giudice scrive o toglie cache/giudice-spento. Torna { ok, giudice } | { errore }.
+export async function giudiceSu(host, stato) {
+  const cfg = await config();
+  try {
+    return esito(await exec(cfg.arturo[0], [cfg.volta, ...entroDi("giudice"), "giudice", host ?? "qui", stato], { timeout: tettoDi("giudice") }));
+  } catch (e) {
+    return { errore: `${nomeMacchina(host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
+  }
+}
+
+// La ripresa da sola (#5882): il canale come la risposta della Coda, ma solo dove arriva senza la persona.
+// Una scheda di questa finestra: il testo si scrive lì. Una scheda di un'altra finestra: lo fa quella. In
+// background senza schede: stop e ripresa col testo (rispondi). Prima volta_sonda.py ripresa conta il
+// tentativo sulla macchina della sessione, e rifiuta con la rete giù o un tentativo già fatto.
+// Torna { ok, tentativo } | { errore, rifiutata?, rete?, salta? }.
+export async function riprendiDaSola(s, testo) {
+  const canale = terminaliDi(s, true).length ? "scheda" : terminaliDi(s).length ? null : s.tipo === "background" ? "background" : null;
+  if (!canale) return { errore: "la sessione la raggiunge un'altra finestra", salta: true };
+  const cfg = await config();
+  let r;
+  try {
+    r = esito(await exec(cfg.arturo[0], [cfg.volta, ...entroDi("ripresa"), "ripresa", s.host ?? "qui", s.sessionId, "--errore", s.errore.quando,
+      "--tipo", s.errore.tipo, ...(s.riuscita ? ["--riuscita", s.riuscita] : [])], { timeout: tettoDi("ripresa") }));
+  } catch (e) {
+    return { errore: `${s.macchina ?? nomeMacchina(s.host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
+  }
+  if (r.errore) return r;
+  const m = await rispondiSessione(s, testo, canale);
+  return { ...m, tentativo: r.tentativo, canale };
+}
+
+// Una riga nel registro delle risposte (volta_carte.py risposta, rigaRisposta() di sessioni.js): per la
+// misura delle raccomandazioni accettate. Una scrittura che non riesce non ferma la Coda.
+// Le carte scartate dalla Coda (16/11/2026): volta_carte.py le tiene in scartate.json accanto al registro.
+export async function scartaCarta(chiaveCarta, quando) {
+  try {
+    const cfg = await config();
+    await exec(cfg.arturo[0], [`${appHome()}/mods/arturo/volta_carte.py`, ...entroDi("carte"), "scarta", JSON.stringify({ chiave: chiaveCarta, quando })], { timeout: tettoDi("carte") });
+  } catch { /* resta scartata fino al riavvio */ }
+}
+// Le risposte UF delle ultime 48 ore dal registro (#5742): dopo un riavvio una carta già risposta resta
+// fuori fino al giro dopo del capo. { chiave: istante in ms }, {} se non si legge.
+export async function leggiRecenti() {
+  try {
+    const cfg = await config();
+    const d = esito(await exec(cfg.arturo[0], [`${appHome()}/mods/arturo/volta_carte.py`, ...entroDi("carte"), "recenti"], { timeout: tettoDi("carte") }));
+    return d.errore ? {} : d;
+  } catch { return {}; }
+}
+export async function leggiScartate() {
+  try {
+    const cfg = await config();
+    const d = esito(await exec(cfg.arturo[0], [`${appHome()}/mods/arturo/volta_carte.py`, ...entroDi("carte"), "scartate"], { timeout: tettoDi("carte") }));
+    return d.errore ? {} : d;
+  } catch { return {}; }
+}
+
+export async function registraRisposta(riga) {
+  try {
+    const cfg = await config();
+    await exec(cfg.arturo[0], [`${appHome()}/mods/arturo/volta_carte.py`, ...entroDi("carte"), "risposta", JSON.stringify(riga)], { timeout: tettoDi("carte") });
+  } catch { /* il registro non ferma la Coda */ }
+}
+
+export async function portaNome(s) {
+  const nome = daPortare(s);
+  if (!nome) return false;
+  const p = portati.get(s.sessionId);
+  let scritto = Boolean(p) && p.nome === nome && Date.now() - p.quando < PORTA_MS;
+  if (!scritto) {
+    scritto = await scriviNome(s, nome);
+    if (scritto) portati.set(s.sessionId, { nome, quando: Date.now() });
+  }
+  if (!scritto) return false;
+  const esito = await cambiaSessione(s, "nome", nome, ["--portato"]);
+  return Boolean(esito.ok);
+}
+
+// Una sessione spostata dalla persona in un altro progetto riparte da /inizio di quel progetto, così
+// carica handoff, task e scheda (#5465, 12/11/2026: "Volta lancia /inizio a ogni spostamento").
+// Solo a sessione ferma (daIniziare). Con una scheda in questa finestra /inizio si scrive lì, a casella
+// vuota; in background senza scheda la sonda la ferma e la riprende col solo /inizio (inizia, come il
+// congedo); un'interattiva in un Terminale non si raggiunge, e lo dice chi chiama (come "terminale").
+// Poi il segno alla sonda (--iniziato). Lo stesso progetto non si riscrive per PORTA_MS, come il nome.
+// `ripresa`: false nelle finestre che non hanno fatto lo spostamento. Lì vale solo la scheda: ogni
+// finestra di Volta vede la stessa sessione, e la ripresa partirebbe una volta per finestra.
+// Torna { fatto, come } con come = scheda | ripresa | terminale.
+const iniziati = new Map(); // sessionId → { slug, quando, come }
+
+export async function iniziaSessione(s, slug) {
+  const cfg = await config();
+  try {
+    const r = await exec(cfg.arturo[0], [cfg.volta, ...entroDi("inizia"), "inizia", s.host ?? "qui", s.id, s.sessionId, slug, ...(s.cartella ? ["--cartella", s.cartella] : [])], { timeout: tettoDi("inizia") });
+    return esito(r);
+  } catch (e) {
+    return { errore: `${s.macchina ?? nomeMacchina(s.host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
+  }
+}
+
+export async function portaInizio(s, ripresa = true) {
+  const slug = daIniziare(s);
+  if (!slug) return { fatto: false };
+  const p = iniziati.get(s.sessionId);
+  let come = p && p.slug === slug && Date.now() - p.quando < PORTA_MS ? p.come : null;
+  // senza Arturo (F5 punto 2, #6827) /inizio non c'è: il progetto si segna e basta
+  if (!come && (await config())?.capacita?.arturo === false) come = "senza";
+  if (!come) {
+    if (terminaliDi(s, true).length) come = (await scriviComando(s, `/inizio ${slug}`)) ? "scheda" : null;
+    // una scheda c'è ma l'ha aperta un'altra finestra: /inizio lo scrive quella (#5810)
+    else if (terminaliDi(s).length) return { fatto: false };
+    else if (!ripresa) return { fatto: false };
+    else if (s.tipo === "background") come = (await iniziaSessione(s, slug)).ok ? "ripresa" : null;
+    else come = "terminale";
+    if (come) iniziati.set(s.sessionId, { slug, quando: Date.now(), come });
+  }
+  if (!come) return { fatto: false };
+  const esito = await cambiaSessione(s, "progetto", slug, ["--iniziato"]);
+  return { fatto: Boolean(esito.ok), come };
+}

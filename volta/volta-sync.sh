@@ -1,0 +1,253 @@
+#!/bin/bash
+# Volta: tiene la fork allineata a Herdr e pubblica la build sul canale.
+# Gira sul Mac che pubblica, di solito dal LaunchAgent giornaliero (volta-agente.sh).
+#
+#   volta-sync.sh              se Herdr ha un tag nuovo: rebase del ramo volta, build, controllo
+#                              dei mod, push del ramo e pubblicazione nel canale
+#   volta-sync.sh --forza      rifà build e pubblicazione anche senza tag nuovo
+#   volta-sync.sh --solo-build build e controlli, senza push né pubblicazione (firma ad hoc ammessa)
+#
+# Esito: l'ultima riga dice VOLTA SYNC OK, ALLINEATA, CONFLITTO o ERRORE. Exit 0 = ok o allineata,
+# 2 = conflitto di rebase (la versione pubblicata resta quella di prima), 1 = errore.
+# Conflitto risolto a mano: si pubblica su GitHub il ramo volta-<tag>-da-<commit>, cioè le patch di
+# Volta già portate su <tag> a partire da <commit> di volta. Alla corsa dopo lo script prende quel ramo
+# (il più vicino alla punta, se sono più d'uno) e ci riapplica sopra con cherry-pick i commit arrivati
+# su volta dopo <commit>, merge compresi (17/11/2026, tag v0.1.16; merge dal 18/11).
+# Variabili: VOLTA_REPO, VOLTA_CANALE (cartella servita), VOLTA_RELEASES_URL (indirizzo del canale),
+# VOLTA_MODS (clone del ramo herdr di Arturo coi mod), VOLTA_FIRMA (locale|adhoc), VOLTA_AVVISO, ZIG.
+# L'indirizzo del canale viene da VOLTA_RELEASES_URL, poi da `app_canale` di arturo.json nella casa
+# dell'app, come per l'app (src/update.rs). Senza nessuno dei due la pubblicazione non parte.
+# Un conflitto nuovo si segnala una volta col comando VOLTA_AVVISO (di serie ~/.config/volta/avviso),
+# se è eseguibile: riceve la frase come unico argomento. Senza comando la frase resta solo nel log.
+set -euo pipefail
+
+# Lo script sta nel repository che fa avanzare con git: bash lo legge a pezzi, e un checkout che lo
+# cambia a metà corsa gli farebbe eseguire righe sbagliate. Gira quindi da una copia.
+#
+# La copia gira dentro sandbox-exec, con Documenti, Scrivania e Download negati (19/11/2026). Alle 05:30
+# cargo, che non è un programma di sistema, ha toccato Documenti: macOS ha aperto il dialogo del permesso
+# su uno schermo senza nessuno, e Documenti è rimasto bloccato per tutta la macchina fino alle 08:17
+# (sessioni, hook, Volta). Negato dalla sandbox, lo stesso accesso fallisce subito e nessun dialogo si apre.
+# VOLTA_SYNC_SENZA_SANDBOX=1 la toglie, per una prova a mano.
+if [[ -z ${VOLTA_SYNC_COPIA:-} ]]; then
+  copia=$(mktemp "${TMPDIR:-/tmp}/volta-sync.XXXXXX")
+  cp "$0" "$copia"
+  if [[ $(uname -s) == Darwin && -x /usr/bin/sandbox-exec && -z ${VOLTA_SYNC_SENZA_SANDBOX:-} ]]; then
+    profilo="(version 1)(allow default)(deny file-read* file-write*"
+    # la sandbox confronta i percorsi reali: $HOME risolto (cd e pwd -P, senza entrare nelle cartelle protette)
+    for casa in "$HOME" "$(cd "$HOME" && pwd -P)"; do
+      for cartella in Documents Desktop Downloads; do profilo+=" (subpath \"$casa/$cartella\")"; done
+    done
+    VOLTA_SYNC_COPIA=$copia exec /usr/bin/sandbox-exec -p "$profilo)" /bin/bash "$copia" "$@"
+  fi
+  VOLTA_SYNC_COPIA=$copia exec /bin/bash "$copia" "$@"
+fi
+trap 'rm -f "$VOLTA_SYNC_COPIA"' EXIT
+
+repo=${VOLTA_REPO:-$HOME/src/volta-celeste}
+canale=${VOLTA_CANALE:-$HOME/volta-canale}
+casa_app=${HERDR_APP_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/herdr-app}
+url=${VOLTA_RELEASES_URL:-$(python3 -c 'import json,sys
+try: v = json.load(open(sys.argv[1])).get("app_canale")
+except Exception: v = None
+print(v.strip().rstrip("/") if isinstance(v, str) else "")' "$casa_app/arturo.json")}
+url=${url%/}
+mods=${VOLTA_MODS:-$repo/arturo/mods}
+zig_dir=$(ls -d "$HOME"/opt/zig-aarch64-macos-0.16.* 2>/dev/null | tail -1 || true)
+export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:${zig_dir:+$zig_dir:}/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+export ZIG=${ZIG:-${zig_dir:+$zig_dir/zig}}
+
+modo=sync
+case "${1:-}" in
+  --forza) modo=forza ;;
+  --solo-build) modo=build ;;
+  "") ;;
+  *) echo "uso: volta-sync.sh [--forza|--solo-build]" >&2; exit 1 ;;
+esac
+if [[ $modo != build ]]; then export VOLTA_FIRMA=${VOLTA_FIRMA:-locale}; fi
+
+say() { printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M')" "$*"; }
+fine() { say "VOLTA SYNC $1"; exit "${2:-0}"; }
+trap 'say "VOLTA SYNC ERRORE: riga $LINENO ($BASH_COMMAND)"' ERR
+avvisa() {
+  local comando=${VOLTA_AVVISO:-$HOME/.config/volta/avviso}
+  if [[ -x $comando ]]; then "$comando" "$1" >/dev/null 2>&1 || say "avviso non partito: $comando ha dato errore"
+  else say "avviso: $1"; fi
+}
+
+if [[ $modo != build && -z $url ]]; then
+  fine "ERRORE: manca l'indirizzo del canale: VOLTA_RELEASES_URL, oppure app_canale in $casa_app/arturo.json" 1
+fi
+
+cd "$repo"
+[[ -z $(git status --porcelain --untracked-files=no) ]] || fine "ERRORE: $repo ha modifiche non committate" 1
+git fetch -q upstream --tags --force
+# --prune: un ramo risolto cancellato su GitHub non resta fra i candidati (19/11/2026)
+git fetch -q --prune origin
+git checkout -q volta
+git merge -q --ff-only origin/volta || fine "ERRORE: volta locale e origin/volta divergono" 1
+
+ultimo_tag() { git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1; }
+base=$(git describe --tags --abbrev=0 --match 'v[0-9]*' volta)
+nuovo=$(ultimo_tag)
+pubblicata=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$canale/app/latest.json" 2>/dev/null || true)
+say "volta su $base · Herdr ultimo $nuovo · canale ${pubblicata:-vuoto}"
+
+# il canale dice 0.1.15.<build>: conta il tag, cioè i primi tre numeri
+if [[ $base == "$nuovo" && $modo == sync && $(echo "$pubblicata" | cut -d. -f1-3) == "${nuovo#v}" ]]; then
+  fine "ALLINEATA: $nuovo già pubblicata"
+fi
+
+# I file di Volta (arturo/, volta/) non esistono in Herdr: dopo il rebase o la riapplicazione devono
+# essere uguali a quelli di volta. Se differiscono, il passaggio ha perso o cambiato qualcosa.
+file_di_volta_uguali() {
+  git diff --quiet volta volta-nuova -- arturo volta && return 0
+  local quali
+  quali=$(git diff --name-only volta volta-nuova -- arturo volta | head -3 | tr '\n' ' ')
+  git checkout -q volta
+  git branch -D volta-nuova >/dev/null
+  fine "ERRORE: dopo $1 i file di Volta (arturo/, volta/) differiscono da volta: $quali; resta pubblicata ${pubblicata:-nessuna}" 1
+}
+
+prima=$(git rev-parse volta)
+git checkout -q -B volta-nuova volta
+# Un ramo volta-<tag>-da-<commit> vale solo se <commit> sta nella storia di volta e il ramo parte dal tag.
+# Con più rami validi vince quello con meno commit di volta da riapplicare, cioè il più vicino alla punta.
+risolto=""
+if [[ $base != "$nuovo" ]]; then
+  meno=""
+  for ramo in $(git for-each-ref --format='%(refname:short)' "refs/remotes/origin/volta-$nuovo-da-*"); do
+    da=${ramo##*-da-}
+    if git merge-base --is-ancestor "$da" volta 2>/dev/null && git merge-base --is-ancestor "$nuovo" "$ramo"; then
+      quanti=$(git rev-list --count "$da..volta")
+      if [[ -z $meno ]] || (( quanti < meno )); then risolto=$ramo; meno=$quanti; fi
+    else
+      say "ramo $ramo ignorato: non parte da $nuovo o da un commit di volta"
+    fi
+  done
+fi
+if [[ -n $risolto ]]; then
+  da=${risolto##*-da-}
+  say "uso il ramo risolto $risolto, più $(git rev-list --count "$da..volta") commit di volta arrivati dopo"
+  # Niente rebase: un rebase linearizza, butta i merge e riapplica i commit di un ramo laterale nato
+  # prima di <da> sul contenuto di <da>, e va in conflitto anche con file identici (18/11/2026, merge
+  # cedef4c, aa07e7d su volta_sonda.py). Si prendono solo i commit che discendono da <da>; di un merge
+  # si prende il diff verso il genitore che discende da <da>, che porta dentro il ramo laterale con la
+  # sua risoluzione già fatta.
+  git checkout -q -B volta-nuova "$risolto"
+  riapplicati=0
+  for c in $(git rev-list --reverse --topo-order --ancestry-path "$da..volta"); do
+    genitori=($(git rev-list --parents -n 1 "$c")); genitori=("${genitori[@]:1}")
+    opz=()
+    if (( ${#genitori[@]} > 1 )); then
+      for i in "${!genitori[@]}"; do
+        if git merge-base --is-ancestor "$da" "${genitori[$i]}"; then opz=(-m $((i + 1))); break; fi
+      done
+    fi
+    if ! git -c core.editor=true cherry-pick --empty=drop ${opz[@]+"${opz[@]}"} "$c" >/dev/null; then
+      git cherry-pick --abort || true
+      git checkout -q volta
+      git branch -D volta-nuova >/dev/null
+      segno="$canale/.conflitto-risolto-$da"
+      if [[ ! -e $segno ]]; then
+        mkdir -p "$canale" && touch "$segno"
+        avvisa "Rifare il ramo risolto di Volta su $nuovo: il commit ${c:0:7} non si applica (poi ramo volta-$nuovo-da-<commit>)"
+      fi
+      fine "CONFLITTO: il commit ${c:0:7} di volta non si applica su $risolto; resta pubblicata ${pubblicata:-nessuna}" 2
+    fi
+    riapplicati=$((riapplicati + 1))
+  done
+  file_di_volta_uguali "la riapplicazione su $risolto"
+  say "riapplicati $riapplicati commit su $risolto"
+elif [[ $base != "$nuovo" ]]; then
+  if ! git rebase -q --onto "$nuovo" "$base" volta-nuova; then
+    git rebase --abort || true
+    git checkout -q volta
+    git branch -D volta-nuova >/dev/null
+    segno="$canale/.conflitto-$nuovo"
+    if [[ ! -e $segno ]]; then
+      mkdir -p "$canale" && touch "$segno"
+      avvisa "Risolvere il conflitto delle patch di Volta sul tag $nuovo di Herdr (poi ramo volta-$nuovo-da-<commit>)"
+    fi
+    fine "CONFLITTO: le patch non si applicano su $nuovo; resta pubblicata ${pubblicata:-nessuna}" 2
+  fi
+  # Il rebase linearizza e butta i merge: una riga scritta dentro un merge sparisce senza conflitto
+  # (19/11/2026, #6112). Lo stesso controllo della riapplicazione lo trova.
+  file_di_volta_uguali "il rebase su $nuovo"
+fi
+git submodule update -q --init --depth 1
+
+# L'Apache 2.0 vuole che ogni file cambiato lo dica: NOTICE elenca i file Rust di Volta diversi dal tag di
+# Herdr (#6423, 23/11/2026). Un file Rust nuovo o toccato che non c'è nell'elenco, o un file nell'elenco
+# che ora è uguale a Herdr, ferma la pubblicazione. Sul tag nuovo l'elenco si rifà così:
+#   git diff --name-only <tag> HEAD -- '*.rs' | sed 's/^/  - /'
+elenco_notice=$({ sed -n 's/^  - \(.*\.rs\)$/\1/p' NOTICE 2>/dev/null || true; } | sort)
+elenco_vero=$(git diff --name-only "$nuovo" HEAD -- '*.rs' | sort)
+if [[ $elenco_notice != "$elenco_vero" ]]; then
+  differenze=$({ diff <(printf '%s\n' "$elenco_notice") <(printf '%s\n' "$elenco_vero") || true; } | sed -n 's/^< \(.*\)/in più nel NOTICE: \1/p; s/^> \(.*\)/manca nel NOTICE: \1/p' | head -5 | tr '\n' ';')
+  git checkout -q volta
+  git branch -D volta-nuova >/dev/null
+  fine "ERRORE: NOTICE non elenca i file Rust cambiati rispetto a $nuovo ($differenze); resta pubblicata ${pubblicata:-nessuna}" 1
+fi
+
+versione=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+[[ v$versione == "$(git describe --tags --abbrev=0 --match 'v[0-9]*')" ]] || fine "ERRORE: Cargo.toml dice $versione, il tag è un altro" 1
+# La versione dell'app è quella del tag più il numero di build di Volta (#5631, 14/11/2026): 0.1.15.<n>,
+# con n i commit del ramo. build.rs la scrive nel binario da VOLTA_BUILD; senza, due build dello
+# stesso tag avevano la stessa versione e le app installate non scaricavano la seconda.
+build=$(git rev-list --count HEAD)
+export VOLTA_BUILD=$build
+app="$versione.$build"
+
+say "build di $app (Herdr $versione)"
+# Senza VOLTA_RELEASES_URL: src/update.rs lo legge con option_env! e lo scriverebbe nel binario pubblico (F8).
+env -u VOLTA_RELEASES_URL scripts/package
+pacco=dist/herdr-app-macos-aarch64.tar.gz
+bin=target/release/herdr-app
+[[ $($bin --version) == "herdr-app $app" ]] || fine "ERRORE: il binario non dice herdr-app $app" 1
+
+# I mod di Arturo devono caricarsi con la versione nuova. Dall'11/11 la loro fonte è la cartella
+# arturo/mods di questo repository (prima un clone sparso del repository di Arturo, ramo herdr).
+compgen -G "$mods/*/main.js" >/dev/null || fine "ERRORE: nessun mod in $mods" 1
+for mod in "$mods"/*/; do
+  $bin check "$mod" >/dev/null || fine "ERRORE: il mod $(basename "$mod") non si carica con $versione" 1
+done
+
+if [[ $modo == build ]]; then
+  git checkout -q volta
+  fine "OK: build $app pronta in $repo/$pacco (non pubblicata)"
+fi
+
+# Il ramo nuovo diventa volta, su GitHub solo se nessuno l'ha spostato nel frattempo.
+# Prima il push, poi volta qui (19/11/2026): un push rifiutato (rete, o volta spostato da un'altra macchina)
+# lasciava volta già riscritto qui, e da lì ogni corsa finiva in "volta locale e origin/volta divergono".
+if ! git push -q --force-with-lease="volta:$prima" origin volta-nuova:volta; then
+  git checkout -q volta
+  git branch -D volta-nuova >/dev/null
+  fine "ERRORE: push di volta rifiutato; volta resta com'era e resta pubblicata ${pubblicata:-nessuna}" 1
+fi
+git checkout -q volta
+git reset -q --hard volta-nuova
+git branch -D volta-nuova >/dev/null
+
+cartella="$canale/app/$app"
+mkdir -p "$cartella"
+cp "$pacco" "$cartella/herdr-app-macos-aarch64.tar.gz.tmp"
+mv "$cartella/herdr-app-macos-aarch64.tar.gz.tmp" "$cartella/herdr-app-macos-aarch64.tar.gz"
+awk -v v="$versione" '/^## \[/ { dentro = index($0, "## [" v "]") == 1 } dentro' CHANGELOG.md > "$cartella/changelog.md"
+git rev-parse HEAD > "$cartella/commit"
+python3 - "$cartella" "$app" "$url" <<'PY'
+import hashlib, json, os, sys
+cartella, versione, url = sys.argv[1:]
+pacco = os.path.join(cartella, "herdr-app-macos-aarch64.tar.gz")
+sha = hashlib.sha256(open(pacco, "rb").read()).hexdigest()
+manifest = {"version": versione, "targets": {"macos-aarch64": {
+    "url": f"{url}/app/{versione}/herdr-app-macos-aarch64.tar.gz", "sha256": sha}}}
+testo = json.dumps(manifest, indent=2) + "\n"
+open(os.path.join(cartella, "manifest.json"), "w").write(testo)
+# latest.json per ultimo e in modo atomico: chi lo legge trova sempre un pacchetto completo.
+tmp = os.path.join(cartella, "..", "latest.json.tmp")
+open(tmp, "w").write(testo)
+os.replace(tmp, os.path.join(cartella, "..", "latest.json"))
+PY
+fine "OK: Volta $app pubblicata in $url/app/latest.json"
