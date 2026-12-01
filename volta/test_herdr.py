@@ -5311,6 +5311,15 @@ def hz60(repo: Path, casa: Path) -> str | None:
             return f"terminale_di non legge HC_TERMINAL_ID di un processo vero: {letto!r}"
         if terminale_di(fuori.pid) is not None:
             return "terminale_di dà un terminale a un processo nato fuori da Herdr"
+        # tutto il giro in una chiamata (#7034): ogni pid ha il suo terminale, anche con un pid sparito
+        terminali_di = spazio.get("terminali_di")
+        if not callable(terminali_di):
+            return "volta_sonda.py non ha terminali_di() nel blocco TERMINALE"
+        tutti = terminali_di([dentro.pid, fuori.pid, 4000000, None])
+        if tutti != {dentro.pid: "t9z", fuori.pid: None, 4000000: None}:
+            return f"terminali_di non dà il terminale di ogni pid: {tutti!r}"
+        if terminali_di([]) != {}:
+            return "terminali_di senza pid non dà un elenco vuoto"
     finally:
         dentro.kill()
         fuori.kill()
@@ -5318,8 +5327,11 @@ def hz60(repo: Path, casa: Path) -> str | None:
         return "terminale_di dà un terminale a un processo che non esiste"
     if "#TERMINALE#" in m.SONDA or "def terminale_di(pid):" not in m.SONDA:
         return "la SONDA non porta dentro terminale_di"
-    if 'if s.get("kind") != "background" and isinstance(s.get("pid"), int):\n        s["terminale"] = terminale_di(s["pid"])' not in m.SONDA:
+    if 'if s.get("kind") != "background" and isinstance(s.get("pid"), int):\n        s["terminale"] = terminali.get(s["pid"])' not in m.SONDA:
         return "la SONDA non chiede il terminale delle sole interattive"
+    if 'terminali = terminali_di([s.get("pid") for s in sessioni if s.get("kind") != "background"])' not in m.SONDA \
+            or "terminale_di(s[" in m.SONDA:
+        return "la SONDA non legge i terminali con un solo ps per giro (#7034)"
     try:
         compile(m.SONDA, "SONDA", "exec")
     except SyntaxError as e:

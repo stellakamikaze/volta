@@ -114,16 +114,36 @@ import volta_registro as registro  # noqa: E402
 # memoria del processo (PEB, ProcessParameters, Environment: scostamenti dei processi a 64 bit), perché
 # nessun comando di sistema lo mostra. None se il processo non c'è, non si legge o non sta in Herdr.
 # Sta a parte perché entra nella SONDA, che gira sulla macchina da leggere, e il banco la prova da sola.
+# terminali_di legge tutti i pid di un giro con un solo ps: un ps per sessione costava 222 ms di mediana
+# alla lettura "qui" (revisione 1/12/2026, P5, #7034). Su Windows la lettura è in memoria, senza processi.
 TERMINALE = r'''
-def terminale_di(pid):
+def terminali_di(pids):
     import os, subprocess
+    pids = sorted({p for p in pids if isinstance(p, int) and p > 0})
+    trovati = dict.fromkeys(pids)
+    if not pids:
+        return trovati
+    if os.name == "nt":
+        return {p: terminale_di(p) for p in pids}
+    try:  # un pid che non c'è più fa uscire ps con 1, ma le righe degli altri arrivano lo stesso
+        uscita = subprocess.run(["ps", "eww", "-o", "pid=,command=", "-p", ",".join(map(str, pids))],
+                                capture_output=True, text=True, errors="replace", stdin=subprocess.DEVNULL,
+                                timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return trovati
+    righe = [r.split() for r in uscita.splitlines()]
+    righe = [p for p in righe if p and p[0].isdigit() and int(p[0]) in trovati]
+    # il ps del Mac rifiuta tutto l'elenco se un pid supera il massimo ("process id too large"): senza
+    # nessuna riga si riprova un pid alla volta
+    if not righe and len(pids) > 1:
+        return {p: terminali_di([p]).get(p) for p in pids}
+    for parti in righe:
+        trovati[int(parti[0])] = next((x[15:] for x in parti[1:] if x.startswith("HC_TERMINAL_ID=")), None)
+    return trovati
+def terminale_di(pid):
+    import os
     if os.name != "nt":
-        try:
-            amb = subprocess.run(["ps", "eww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True,
-                                 errors="replace", stdin=subprocess.DEVNULL, timeout=5).stdout
-        except (OSError, subprocess.SubprocessError):
-            return None
-        return next((x[15:] for x in amb.split() if x.startswith("HC_TERMINAL_ID=")), None)
+        return terminali_di([pid]).get(pid)
     try:
         import ctypes
         from ctypes import wintypes as w
@@ -643,6 +663,8 @@ def coda_sola(sid):
     if resto.strip() and not (taglio and fine < 0):
         passa(out, [resto.decode("utf-8", "replace")])
     return out
+# il terminale di Herdr delle sole interattive, con un solo ps per tutto il giro (#7034)
+terminali = terminali_di([s.get("pid") for s in sessioni if s.get("kind") != "background"])
 for s in sessioni:
     sid = s.get("sessionId") or "-"
     k = lavoro_di(s)
@@ -687,7 +709,7 @@ for s in sessioni:
     # terminale: Volta la porta davanti col clic invece di rimandare a "un Terminale" (11/11/2026).
     s["terminale"] = None
     if s.get("kind") != "background" and isinstance(s.get("pid"), int):
-        s["terminale"] = terminale_di(s["pid"])
+        s["terminale"] = terminali.get(s["pid"])
     s["titolo"] = None
     s["sintesi"] = None
     s["daPortare"] = None
