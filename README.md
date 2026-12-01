@@ -1,6 +1,6 @@
 # Volta
 
-[English](README.en.md)
+[English](README.en.md) · [Sito](https://volta.stellakamikaze.org)
 
 Volta è una finestra per chi tiene aperte molte sessioni di Claude Code. Le raccoglie in un solo elenco, diviso per progetto, e le apre in un terminale con un clic o dalla tastiera. Così capisci da lontano quali sessioni stanno lavorando e quali aspettano una tua risposta, senza aprirle una per una.
 
