@@ -4,21 +4,21 @@
   const lingua = document.documentElement.lang === "en" ? "en" : "it";
   const T = {
     it: {
-      stati: { aspetta: "ti aspetta", lavora: "sta lavorando", finito: "ha finito", fermo: "aspetta un comando" },
+      stati: { aspetta: "ti aspetta", lavora: "lavora", finito: "ha finito", fermo: "fermo" },
       da: (m) => `da ${m} min`, su: "su", conta: { aspetta: (n) => `${n} ti ${n === 1 ? "aspetta" : "aspettano"}`, lavora: (n) => `${n} al lavoro`, finito: (n) => `${n} ${n === 1 ? "ha" : "hanno"} finito` },
-      tasti: "⌘K cerca, ⌘J Direttore", direttore: "Direttore", direttoreSotto: "Tutte le sessioni per stato",
+      direttore: "Direttore", direttoreSotto: "Tutte le sessioni per stato",
       gruppi: { aspetta: "Ti aspettano", lavora: "Lavorano", finito: "Hanno finito", fermo: "Aspettano un comando" },
       vuoto: "Nessuna sessione con questo nome", progetto: "progetto", copiato: "Copiato", copia: null,
-      tu: "Tu", segnaposto: "Scrivi una risposta e premi Invio", fermo: "Questa sessione aspetta un tuo comando.",
+      tu: "Tu", segnaposto: "Rispondi e premi Invio", fermo: "Questa sessione aspetta un tuo comando.",
       lavoro: "● Ricevuto. Ci lavoro.", fatto: "● Fatto. Ho aggiornato il file e chiuso il passo.",
     },
     en: {
-      stati: { aspetta: "waiting for you", lavora: "working", finito: "done", fermo: "waiting for a command" },
+      stati: { aspetta: "waiting for you", lavora: "working", finito: "done", fermo: "idle" },
       da: (m) => `for ${m} min`, su: "on", conta: { aspetta: (n) => `${n} waiting for you`, lavora: (n) => `${n} working`, finito: (n) => `${n} done` },
-      tasti: "⌘K search, ⌘J Director", direttore: "Director", direttoreSotto: "Every session by state",
+      direttore: "Director", direttoreSotto: "Every session by state",
       gruppi: { aspetta: "Waiting for you", lavora: "Working", finito: "Done", fermo: "Waiting for a command" },
       vuoto: "No session with that name", progetto: "project", copiato: "Copied", copia: null,
-      tu: "You", segnaposto: "Type a reply and press Enter", fermo: "This session is waiting for a command.",
+      tu: "You", segnaposto: "Reply and press Enter", fermo: "This session is waiting for a command.",
       lavoro: "● Got it. Working on it.", fatto: "● Done. File updated, step closed.",
     },
   }[lingua];
@@ -26,29 +26,26 @@
   const it = lingua === "it";
   const sessioni = [
     { id: "bando", progetto: "Porto Ombra", macchina: "atelier", stato: "aspetta", min: 3,
-      nome: it ? "Bozza del bando per la residenza" : "Draft of the residency call",
+      nome: it ? "Bando della residenza" : "Residency call",
       righe: it
-        ? [["", "● Ho scritto la bozza del bando in <span class=\"t-blu\">bando-residenza.md</span>: requisiti, scadenza e cosa mandare."], ["", "Prima di chiuderla mi serve una scelta."], ["t-domanda", "La scadenza la metto al 31 gennaio o al 15 febbraio?"]]
-        : [["", "● I wrote the draft call in <span class=\"t-blu\">residency-call.md</span>: requirements, deadline and what to send."], ["", "Before I close it I need a choice."], ["t-domanda", "Should the deadline be 31 January or 15 February?"]] },
+        ? [["", "● Ho scritto la bozza del bando in <span class=\"t-blu\">bando-residenza.md</span>."], ["t-domanda", "Scadenza al 31 gennaio o al 15 febbraio?"]]
+        : [["", "● I wrote the draft call in <span class=\"t-blu\">residency-call.md</span>."], ["t-domanda", "Should the deadline be 31 January or 15 February?"]] },
     { id: "fornitori", progetto: "Porto Ombra", macchina: "faro", stato: "lavora",
       nome: it ? "Elenco dei fornitori" : "List of suppliers",
       righe: it ? [["", "● Leggo i preventivi della cartella <span class=\"t-blu\">fornitori/</span> e li metto in una tabella."], ["t-muto", "Lettura di 6 file…"]]
         : [["", "● Reading the quotes in <span class=\"t-blu\">suppliers/</span> and putting them in a table."], ["t-muto", "Reading 6 files…"]] },
-    { id: "menu", progetto: it ? "Il forno di via Lunga" : "The bakery on Long Street", macchina: "atelier", stato: "lavora",
-      nome: it ? "Menu della settimana sul sito" : "This week's menu on the site",
+    { id: "menu", progetto: it ? "Il forno" : "The bakery", macchina: "atelier", stato: "lavora",
+      nome: it ? "Menu della settimana" : "This week's menu on the site",
       righe: it ? [["", "● Aggiorno la pagina del menu con i pani di questa settimana."], ["t-muto", "Modifica di menu.html…"]]
         : [["", "● Updating the menu page with this week's breads."], ["t-muto", "Editing menu.html…"]] },
-    { id: "foto", progetto: it ? "Il forno di via Lunga" : "The bakery on Long Street", macchina: "atelier", stato: "finito",
-      nome: it ? "Foto nuove nella galleria" : "New photos in the gallery",
+    { id: "foto", progetto: it ? "Il forno" : "The bakery", macchina: "atelier", stato: "finito",
+      nome: it ? "Foto della galleria" : "Gallery photos",
       righe: it ? [["t-verde", "● Fatto: 12 foto ridimensionate e messe nella galleria, con il testo alternativo."]]
         : [["t-verde", "● Done: 12 photos resized and added to the gallery, with alt text."]] },
-    { id: "capitolo", progetto: it ? "Tesi di Ada" : "Ada's thesis", macchina: "faro", stato: "aspetta", min: 12,
+    { id: "capitolo", progetto: it ? "La tesi" : "The thesis", macchina: "faro", stato: "aspetta", min: 12,
       nome: it ? "Note sul capitolo 2" : "Notes on chapter 2",
       righe: it ? [["", "● Ho letto il capitolo 2 e segnato tre passaggi poco chiari."], ["t-domanda", "Li riscrivo io o ti lascio solo le note a margine?"]]
         : [["", "● I read chapter 2 and marked three unclear passages."], ["t-domanda", "Should I rewrite them or just leave notes in the margin?"]] },
-    { id: "bibliografia", progetto: it ? "Tesi di Ada" : "Ada's thesis", macchina: "faro", stato: "fermo",
-      nome: it ? "Bibliografia in ordine" : "Bibliography in order",
-      righe: it ? [["", "● Ho messo in ordine 48 voci della bibliografia."]] : [["", "● I sorted 48 bibliography entries."]] },
   ];
 
   const finestra = document.querySelector("[data-finestra]");
@@ -59,7 +56,7 @@
   let vista = "progetto", scelta = "bando", modo = "sessione", indiceCerca = 0;
 
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
-  const statoTesto = (s) => `${s.macchina}, ${T.stati[s.stato]}${s.stato === "aspetta" && s.min ? " " + T.da(s.min) : ""}`;
+  const statoTesto = (s) => `${T.stati[s.stato]}${s.stato === "aspetta" && s.min ? " " + T.da(s.min) : ""}`;
   const voce = (s) => `<button type="button" class="sessione sessione--${s.stato}" data-id="${s.id}"${s.id === scelta && modo === "sessione" ? ' aria-current="true"' : ""}><span class="sessione__nome">${esc(s.nome)}</span><span class="sessione__stato">${esc(statoTesto(s))}</span></button>`;
 
   function disegnaElenco() {
@@ -76,14 +73,14 @@
 
   function disegnaPiede() {
     const n = (st) => sessioni.filter((s) => s.stato === st).length;
-    piede.innerHTML = ["aspetta", "lavora", "finito"].filter((st) => n(st)).map((st) => `<span class="conta">${T.conta[st](n(st))}</span>`).join("") + `<span class="finestra__tasti">${T.tasti}</span>`;
+    piede.innerHTML = ["aspetta", "lavora", "finito"].filter((st) => n(st)).map((st) => `<span class="conta">${T.conta[st](n(st))}</span>`).join("");
   }
 
   function disegnaSessione() {
     const s = sessioni.find((x) => x.id === scelta);
     const righe = s.righe.map(([c, h]) => `<p${c ? ` class="${c}"` : ""}>${h}</p>`).join("");
     const puoi = s.stato === "aspetta" || s.stato === "fermo";
-    area.innerHTML = `<div class="area__testata"><p class="area__titolo">${esc(s.progetto)}</p><p class="area__sotto">${esc(s.nome)}, ${T.su} ${esc(s.macchina)}</p></div>
+    area.innerHTML = `<div class="area__testata"><p class="area__titolo">${esc(s.nome)}</p></div>
       <div class="terminale" data-terminale aria-live="polite">${righe}</div>
       <form class="risposta" data-risposta><label class="visually-hidden" for="campo-risposta">${T.segnaposto}</label><span class="risposta__segno" aria-hidden="true">›</span><input id="campo-risposta" autocomplete="off" placeholder="${T.segnaposto}"${puoi ? "" : " disabled"}></form>`;
     const term = area.querySelector("[data-terminale]");
