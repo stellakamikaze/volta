@@ -195,7 +195,9 @@ versione=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 # La versione dell'app è quella del tag più il numero di build di Volta (#5631, 14/11/2026): 0.1.15.<n>,
 # con n i commit del ramo. build.rs la scrive nel binario da VOLTA_BUILD; senza, due build dello
 # stesso tag avevano la stessa versione e le app installate non scaricavano la seconda.
-build=$(git rev-list --count HEAD)
+# Più 1000 dal 1/12/2026: il repo pubblico nuovo ha meno commit della storia vecchia (0.1.18.924
+# installata, 521 commit dopo l'aggancio a v0.1.18), e una build più bassa non arriverebbe a nessuno.
+build=$(( $(git rev-list --count HEAD) + ${VOLTA_BUILD_BASE:-1000} ))
 export VOLTA_BUILD=$build
 app="$versione.$build"
 

@@ -120,8 +120,8 @@ git -C "$t/fork" checkout -q volta 2>/dev/null; git -C "$t/fork" rebase --abort 
 corri
 rc=$(cat "$t/rc")
 latest="$t/canale/app/latest.json"
-# la versione dell'app è il tag più il numero di build di Volta, i commit del ramo (#5631)
-app="0.2.0.$(git -C "$t/origin.git" rev-list --count volta 2>/dev/null)"
+# la versione dell'app è il tag più il numero di build di Volta, i commit del ramo più 1000 (#5631, 1/12)
+app="0.2.0.$(( $(git -C "$t/origin.git" rev-list --count volta 2>/dev/null) + 1000 ))"
 if [[ $rc != 0 ]]; then ko VS02 "exit $rc: $(tail -1 "$t/out")"
 elif [[ $(git -C "$t/origin.git" rev-parse volta~1) != "$(git -C "$t/up" rev-parse v0.2.0)" ]]; then ko VS02 "origin/volta non è v0.2.0 più la patch"
 elif [[ $(git -C "$t/origin.git" show volta:nome.txt) != "nome = Volta Celeste" ]]; then ko VS02 "patch persa nel rebase"
@@ -180,7 +180,7 @@ g push -q origin "risolto:refs/heads/volta-v0.3.0-da-$da"
 cd "$t"
 corri
 rc=$(cat "$t/rc")
-app="0.3.0.$(git -C "$t/origin.git" rev-list --count volta 2>/dev/null)"
+app="0.3.0.$(( $(git -C "$t/origin.git" rev-list --count volta 2>/dev/null) + 1000 ))"
 if [[ $rc != 0 ]]; then ko VS05 "exit $rc: $(tail -1 "$t/out")"
 elif [[ $(git -C "$t/origin.git" rev-parse volta~1) != "$(git -C "$t/mano" rev-parse risolto)" ]]; then ko VS05 "origin/volta non è il ramo risolto più il commit arrivato dopo"
 elif [[ $(git -C "$t/origin.git" show volta:dopo.txt 2>/dev/null) != "arrivato dopo" ]]; then ko VS05 "commit arrivato dopo perso"
