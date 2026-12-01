@@ -39,29 +39,28 @@
 <main id="contenuto">
 
 <section class="apertura container" aria-labelledby="titolo">
-  <h1 id="titolo">Ogni sessione di Claude, in una finestra</h1>
-  <p class="apertura__frase">Le sessioni dei tuoi Mac, per progetto. Vedi subito chi ti aspetta.</p>
+  <h1 id="titolo">Tutte le sessioni di Claude Code in una finestra</h1>
+  <p class="apertura__frase">Divide per progetto le sessioni dei tuoi Mac e mostra quali aspettano te.</p>
   <div class="comando" data-comando>
     <code id="riga-installa">curl -fsSL https://github.com/stellakamikaze/volta/releases/latest/download/install.sh | sh</code>
     <button class="bottone bottone--primo" type="button" data-copia="riga-installa">Copia il comando</button>
   </div>
-  <p class="apertura__nota">Per Mac con processore Apple. Gratuita e open source.</p>
+  <p class="apertura__nota">Gratuita e open source, gira sui Mac con processore Apple.</p>
 </section>
 
 <section id="prova" class="prova" aria-labelledby="prova-titolo">
   <div class="container prova__giro">
     <div class="prova__testo">
-      <h2 id="prova-titolo">Provala qui</h2>
+      <h2 id="prova-titolo">La sessione arancio ti aspetta</h2>
       <ol class="gesti" role="list">
         <li><button type="button" class="gesto" data-gesto="aspetta"><span class="gesto__nome">Rispondi a chi aspetta</span></button></li>
         <li><button type="button" class="gesto" data-gesto="cerca"><span class="gesto__nome">Cerca <kbd>⌘K</kbd></span></button></li>
-        <li><button type="button" class="gesto" data-gesto="direttore"><span class="gesto__nome">Il Direttore <kbd>⌘J</kbd></span></button></li>
+        <li><button type="button" class="gesto" data-gesto="direttore"><span class="gesto__nome">Il Direttore <kbd>⌘J</kbd></span><span class="gesto__sotto">Per stato, chi aspetta in cima.</span></button></li>
         <li><button type="button" class="gesto" data-gesto="macchina"><span class="gesto__nome">Per macchina o progetto</span></button></li>
       </ol>
     </div>
 
     <div class="finestra" data-finestra role="application" aria-label="Volta di prova, con progetti inventati">
-      <div class="finestra__barra" aria-hidden="true"><span></span><span></span><span></span></div>
       <aside class="colonna">
         <div class="colonna__marchio">
           <svg class="marchio__stella" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5 14.2 9.8 22.5 12 14.2 14.2 12 22.5 9.8 14.2 1.5 12 9.8 9.8Z"/></svg>
@@ -75,12 +74,12 @@
         <div class="elenco" data-elenco>
           <h3 class="gruppo">Porto Ombra</h3>
           <button type="button" class="sessione sessione--aspetta" data-id="bando"><span class="sessione__nome">Bando della residenza</span><span class="sessione__stato">ti aspetta da 3 min</span></button>
-          <button type="button" class="sessione sessione--lavora" data-id="fornitori"><span class="sessione__nome">Elenco dei fornitori</span><span class="sessione__stato">lavora</span></button>
+          <button type="button" class="sessione sessione--lavora" data-id="fornitori"><span class="sessione__nome">Fornitori</span><span class="sessione__stato">lavora</span></button>
           <h3 class="gruppo">Il forno</h3>
           <button type="button" class="sessione sessione--lavora" data-id="menu"><span class="sessione__nome">Menu della settimana</span><span class="sessione__stato">lavora</span></button>
-          <button type="button" class="sessione sessione--finito" data-id="foto"><span class="sessione__nome">Foto della galleria</span><span class="sessione__stato">ha finito</span></button>
+          <button type="button" class="sessione sessione--finito" data-id="foto"><span class="sessione__nome">Galleria</span><span class="sessione__stato">ha finito</span></button>
           <h3 class="gruppo">La tesi</h3>
-          <button type="button" class="sessione sessione--aspetta" data-id="capitolo"><span class="sessione__nome">Note sul capitolo 2</span><span class="sessione__stato">ti aspetta da 12 min</span></button>
+          <button type="button" class="sessione sessione--aspetta" data-id="capitolo"><span class="sessione__nome">Capitolo 2</span><span class="sessione__stato">ti aspetta da 12 min</span></button>
         </div>
       </aside>
       <div class="area" data-area>
@@ -88,7 +87,7 @@
           <p class="area__titolo">Bando della residenza</p>
         </div>
         <div class="terminale" data-terminale>
-          <p>● Ho scritto la bozza del bando in <span class="t-blu">bando-residenza.md</span>.</p>
+          <p>● Bozza del bando pronta in <span class="t-blu">bando-residenza.md</span>.</p>
           <p class="t-domanda">Scadenza al 31 gennaio o al 15 febbraio?</p>
         </div>
         <form class="risposta" data-risposta>
@@ -114,12 +113,12 @@
 </section>
 
 <section id="installa" class="sezione container" aria-labelledby="installa-titolo">
-  <h2 id="installa-titolo">Una riga nel Terminale</h2>
+  <h2 id="installa-titolo">Installa Volta</h2>
   <div class="installa">
     <div class="installa__serve">
       <h3>Cosa serve</h3>
       <ul class="lista" role="list">
-        <li>Un Mac con processore Apple, da M1 in poi.</li>
+        <li>Un Mac con processore M1 o successivo.</li>
         <li>Gli strumenti di Apple: <code>xcode-select --install</code></li>
         <li>Python 3.8 o successivo.</li>
         <li><a href="https://claude.com/claude-code">Claude Code</a>.</li>
@@ -127,45 +126,35 @@
     </div>
     <div class="installa__passi">
       <h3>Cosa fa l'installatore</h3>
-      <p>Controlla i requisiti, scarica l'app, ne verifica la firma e la apre.</p>
+      <p>Controlla i requisiti, verifica la firma e apre l'app.</p>
       <h3>La prima sessione</h3>
-      <p>Le sessioni nascono in <code>~/Progetti</code>. La prima volta rispondi "Yes, I trust this folder":</p>
+      <p>Volta apre le sessioni in <code>~/Progetti</code>: la prima volta lancia lì Claude Code e rispondi "Yes, I trust this folder".</p>
       <div class="comando comando--piccolo"><code id="riga-fiducia">cd ~/Progetti &amp;&amp; claude</code><button class="bottone" type="button" data-copia="riga-fiducia">Copia</button></div>
-      <p class="nota">Se macOS non la apre, il <a href="https://github.com/stellakamikaze/volta#la-prima-apertura">README</a> ha due rimedi.</p>
+      <p class="nota">Se macOS non la apre, leggi il <a href="https://github.com/stellakamikaze/volta#la-prima-apertura">README</a>.</p>
     </div>
   </div>
 </section>
 
 <section id="aggiornamenti" class="sezione sezione--larga container" aria-labelledby="aggiorna-titolo">
   <h2 id="aggiorna-titolo">Si aggiorna da sola</h2>
-  <div class="tre">
-    <div class="riquadro">
-      <p class="dato">L'app</p>
-      <p>Arriva dalle <a href="https://github.com/stellakamikaze/volta/releases">Releases</a>, solo con la firma di Volta.</p>
-    </div>
-    <div class="riquadro">
-      <p class="dato">Colonna e pannelli</p>
-      <p>Ogni ora, dai tag firmati <code>volta-mod</code>.</p>
-    </div>
-    <div class="riquadro">
-      <p class="dato">Niente telemetria</p>
-      <p>Quella di Herdr è spenta.</p>
-    </div>
-  </div>
+  <dl class="righe">
+    <div><dt>L'app</dt><dd>Installa solo le <a href="https://github.com/stellakamikaze/volta/releases">versioni</a> firmate da Volta.</dd></div>
+    <div><dt>Colonna e pannelli</dt><dd>Ogni ora, dai tag firmati <code>volta-mod</code>, senza reinstallare l'app.</dd></div>
+    <div><dt>Niente telemetria</dt><dd>Volta è un fork di Herdr e ne tiene spenta la telemetria.</dd></div>
+  </dl>
 </section>
 
 <section class="sezione container" aria-labelledby="arturo-titolo">
-  <h2 id="arturo-titolo">Con Arturo, o senza</h2>
+  <h2 id="arturo-titolo">Aggiungi Arturo, o togli Volta</h2>
   <div class="due">
-    <div class="riquadro">
-      <h3>Aggiungi Arturo</h3>
-      <p><a href="https://arturo.stellakamikaze.org">Arturo</a> è una configurazione di Claude Code in italiano. Dentro Volta porta progetti, cose da fare e note sulla finestra.</p>
+    <div class="colonna-testo">
+      <h3>Con Arturo</h3>
+      <p>Con <a href="https://arturo.stellakamikaze.org">Arturo</a>, Volta mostra accanto alle sessioni i progetti, le cose da fare e le note.</p>
       <div class="comando comando--piccolo comando--righe"><code id="riga-arturo">/plugin marketplace add stellakamikaze/arturo
 /plugin install arturo@arturo</code><button class="bottone" type="button" data-copia="riga-arturo">Copia</button></div>
     </div>
-    <div class="riquadro">
-      <h3>Togli Volta</h3>
-      <p>Spegne il controllo orario e toglie app e cache.</p>
+    <div class="colonna-testo">
+      <h3>Senza Volta</h3>
       <div class="comando comando--piccolo comando--righe"><code id="riga-togli">python3 ~/.config/herdr-app/volta_mod.py disattiva
 rm -rf ~/Applications/Volta.app ~/.cache/volta</code><button class="bottone" type="button" data-copia="riga-togli">Copia</button></div>
     </div>

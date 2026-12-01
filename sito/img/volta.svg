@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Volta celeste di Arturo (dalla landing), velata al 60% per lo sfondo di Herdr. -->
-<svg xmlns="http://www.w3.org/2000/svg" class="volta" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><g opacity=".6"><style>
+<!-- Volta celeste di Arturo (dalla landing), velata al 30% per lo sfondo della landing; la stella di Arturo resta piena, nell'arancio dell'accento. -->
+<svg xmlns="http://www.w3.org/2000/svg" class="volta" viewBox="0 0 1600 1000" preserveAspectRatio="xMidYMid slice" aria-hidden="true" focusable="false"><g opacity=".3"><style>
 .volta__griglia{fill:none;stroke:#2b8cff;stroke-width:1;opacity:.5}
 .volta__orsa,.volta__boote{fill:none;stroke:#0b5fff;stroke-width:1.6;stroke-linejoin:round}
 .volta__arco{fill:none;stroke:#0b0d10;stroke-width:1.2;stroke-dasharray:3 6}
@@ -26,6 +26,7 @@
 <circle class="volta__stella" cx="1552.2" cy="125.3" r="2.6"/>
 <circle class="volta__stella" cx="1626.9" cy="40.1" r="2.6"/>
 <circle class="volta__stella" cx="1579.9" cy="-16.5" r="2.6"/>
+</g>
 <circle class="volta__alone" cx="1269.4" cy="639.9" r="15"/>
 <circle class="volta__arturo" cx="1269.4" cy="639.9" r="6"/>
-</g></svg>
+</svg>

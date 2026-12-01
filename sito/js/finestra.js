@@ -28,10 +28,10 @@
     { id: "bando", progetto: "Porto Ombra", macchina: "atelier", stato: "aspetta", min: 3,
       nome: it ? "Bando della residenza" : "Residency call",
       righe: it
-        ? [["", "● Ho scritto la bozza del bando in <span class=\"t-blu\">bando-residenza.md</span>."], ["t-domanda", "Scadenza al 31 gennaio o al 15 febbraio?"]]
+        ? [["", "● Bozza del bando pronta in <span class=\"t-blu\">bando-residenza.md</span>."], ["t-domanda", "Scadenza al 31 gennaio o al 15 febbraio?"]]
         : [["", "● I wrote the draft call in <span class=\"t-blu\">residency-call.md</span>."], ["t-domanda", "Should the deadline be 31 January or 15 February?"]] },
     { id: "fornitori", progetto: "Porto Ombra", macchina: "faro", stato: "lavora",
-      nome: it ? "Elenco dei fornitori" : "List of suppliers",
+      nome: it ? "Fornitori" : "Suppliers",
       righe: it ? [["", "● Leggo i preventivi della cartella <span class=\"t-blu\">fornitori/</span> e li metto in una tabella."], ["t-muto", "Lettura di 6 file…"]]
         : [["", "● Reading the quotes in <span class=\"t-blu\">suppliers/</span> and putting them in a table."], ["t-muto", "Reading 6 files…"]] },
     { id: "menu", progetto: it ? "Il forno" : "The bakery", macchina: "atelier", stato: "lavora",
@@ -39,11 +39,11 @@
       righe: it ? [["", "● Aggiorno la pagina del menu con i pani di questa settimana."], ["t-muto", "Modifica di menu.html…"]]
         : [["", "● Updating the menu page with this week's breads."], ["t-muto", "Editing menu.html…"]] },
     { id: "foto", progetto: it ? "Il forno" : "The bakery", macchina: "atelier", stato: "finito",
-      nome: it ? "Foto della galleria" : "Gallery photos",
+      nome: it ? "Galleria" : "Gallery",
       righe: it ? [["t-verde", "● Fatto: 12 foto ridimensionate e messe nella galleria, con il testo alternativo."]]
         : [["t-verde", "● Done: 12 photos resized and added to the gallery, with alt text."]] },
     { id: "capitolo", progetto: it ? "La tesi" : "The thesis", macchina: "faro", stato: "aspetta", min: 12,
-      nome: it ? "Note sul capitolo 2" : "Notes on chapter 2",
+      nome: it ? "Capitolo 2" : "Chapter 2",
       righe: it ? [["", "● Ho letto il capitolo 2 e segnato tre passaggi poco chiari."], ["t-domanda", "Li riscrivo io o ti lascio solo le note a margine?"]]
         : [["", "● I read chapter 2 and marked three unclear passages."], ["t-domanda", "Should I rewrite them or just leave notes in the margin?"]] },
   ];
