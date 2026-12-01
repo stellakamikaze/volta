@@ -261,6 +261,8 @@ with tempfile.TemporaryDirectory(dir="/tmp") as d:
         riposo = uscita.read_bytes() if uscita.exists() else b""
         PONTE.append(("a riposo la cattura non gira", not pids() and not pronto.exists()))
         PONTE.append(("a riposo escono solo zeri, a ritmo di tempo reale", 16000 < len(riposo) < 48000 and not riposo.strip(b"\0")))
+        if not (16000 < len(riposo) < 48000 and not riposo.strip(b"\0")):
+            print("DIAGNOSI #6954: riposo %d byte, non zeri %d, socket %s, stderr del ponte dopo" % (len(riposo), len(riposo.strip(b"\0")), sock.exists()))
         tieni(0.6)
         PONTE.append(("barra tenuta: la cattura parte una volta e crea microfono.pronto", len(pids()) == 1 and pronto.exists()))
         manda(b"0")
@@ -280,6 +282,8 @@ with tempfile.TemporaryDirectory(dir="/tmp") as d:
             ponte.wait(timeout=10)
         except subprocess.TimeoutExpired:
             ponte.kill()
+        if any(n.startswith("a riposo") for n, ok in PONTE if not ok):
+            print("DIAGNOSI #6954: stderr del ponte: %s" % (ponte.stderr.read() or b"")[-1500:].decode("utf-8", "replace"))
         for p in pids():
             if vivo_pid(p):
                 os.kill(p, 9)
