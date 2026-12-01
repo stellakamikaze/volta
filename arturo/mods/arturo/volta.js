@@ -564,12 +564,26 @@ export class Volta {
   // volta_mod.py controlla non installa il mod finché la lista non è vuota. Quando la lista si svuota e
   // l'ultimo controllo ha rimandato (mod-stato.json, scritto da volta_mod.py nella stessa cartella),
   // il controllo riparte subito, senza aspettare il giro di OGNI_MOD.
+  // writeTextFile di Herdr vuole il testo che il file ha adesso (null = file nuovo) e rifiuta se è cambiato
+  // (#7019): senza, la riscrittura falliva sempre e il file restava fermo. this.occupato cambia solo a
+  // scrittura riuscita, così un errore si riprova al battito dopo anche a lista vuota.
   async segnaOccupato() {
     const d = occupatoDa(lavoriInCorso(this), this.occupato);
     if (!d) return;
     const libero = Boolean(this.occupato?.lavori.length) && !d.lavori.length;
-    this.occupato = d;
-    try { await writeTextFile(`${this.cartella}/occupato.json`, JSON.stringify(d)); } catch { /* si riscrive al battito dopo */ }
+    const file = `${this.cartella}/occupato.json`;
+    try {
+      const prima = await readTextFile(file);
+      await writeTextFile(file, JSON.stringify(d), prima ?? null);
+      this.occupato = d;
+      this.occupatoErrore = null;
+    } catch (e) {
+      // una riga per errore nuovo: col battito a 2 s un errore fisso riempirebbe il registro
+      const errore = String(e?.message ?? e);
+      if (errore !== this.occupatoErrore) registra("occupato", { errore, livello: "avviso" });
+      this.occupatoErrore = errore;
+      return;
+    }
     if (!libero) return;
     try {
       const s = JSON.parse((await readTextFile(`${this.cartella}/mod-stato.json`)) ?? "{}");
