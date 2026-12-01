@@ -13,8 +13,8 @@
       lavoro: "● Ricevuto. Ci lavoro.", fatto: "● Fatto. Ho aggiornato il file e chiuso il passo.",
     },
     en: {
-      stati: { aspetta: "waiting for you", lavora: "working", finito: "done", fermo: "idle" },
-      da: (m) => `for ${m} min`, su: "on", conta: { aspetta: (n) => `${n} waiting for you`, lavora: (n) => `${n} working`, finito: (n) => `${n} done` },
+      stati: { aspetta: "waiting", lavora: "working", finito: "done", fermo: "idle" },
+      da: (m) => `for ${m} min`, su: "on", conta: { aspetta: (n) => `${n} waiting`, lavora: (n) => `${n} working`, finito: (n) => `${n} done` },
       direttore: "Director", direttoreSotto: "Every session by state",
       gruppi: { aspetta: "Waiting for you", lavora: "Working", finito: "Done", fermo: "Waiting for a command" },
       vuoto: "No session with that name", progetto: "project", copiato: "Copied", copia: null,
@@ -29,13 +29,13 @@
       nome: it ? "Bando della residenza" : "Residency call",
       righe: it
         ? [["", "● Bozza del bando pronta in <span class=\"t-blu\">bando-residenza.md</span>."], ["t-domanda", "Scadenza al 31 gennaio o al 15 febbraio?"]]
-        : [["", "● I wrote the draft call in <span class=\"t-blu\">residency-call.md</span>."], ["t-domanda", "Should the deadline be 31 January or 15 February?"]] },
+        : [["", "● Draft call ready in <span class=\"t-blu\">residency-call.md</span>."], ["t-domanda", "Deadline 31 January or 15 February?"]] },
     { id: "fornitori", progetto: "Porto Ombra", macchina: "faro", stato: "lavora",
       nome: it ? "Fornitori" : "Suppliers",
       righe: it ? [["", "● Leggo i preventivi della cartella <span class=\"t-blu\">fornitori/</span> e li metto in una tabella."], ["t-muto", "Lettura di 6 file…"]]
         : [["", "● Reading the quotes in <span class=\"t-blu\">suppliers/</span> and putting them in a table."], ["t-muto", "Reading 6 files…"]] },
     { id: "menu", progetto: it ? "Il forno" : "The bakery", macchina: "atelier", stato: "lavora",
-      nome: it ? "Menu della settimana" : "This week's menu on the site",
+      nome: it ? "Menu della settimana" : "This week's menu",
       righe: it ? [["", "● Aggiorno la pagina del menu con i pani di questa settimana."], ["t-muto", "Modifica di menu.html…"]]
         : [["", "● Updating the menu page with this week's breads."], ["t-muto", "Editing menu.html…"]] },
     { id: "foto", progetto: it ? "Il forno" : "The bakery", macchina: "atelier", stato: "finito",
