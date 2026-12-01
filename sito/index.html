@@ -55,7 +55,7 @@
       <ol class="gesti" role="list">
         <li><button type="button" class="gesto" data-gesto="aspetta"><span class="gesto__nome">Rispondi a chi aspetta</span></button></li>
         <li><button type="button" class="gesto" data-gesto="cerca"><span class="gesto__nome">Cerca <kbd>⌘K</kbd></span></button></li>
-        <li><button type="button" class="gesto" data-gesto="direttore"><span class="gesto__nome">Il Direttore <kbd>⌘J</kbd></span><span class="gesto__sotto">Per stato, chi aspetta in cima.</span></button></li>
+        <li><button type="button" class="gesto" data-gesto="direttore"><span class="gesto__nome">Il Direttore <kbd>⌘J</kbd></span><span class="gesto__sotto">Mette in cima chi ti aspetta.</span></button></li>
         <li><button type="button" class="gesto" data-gesto="macchina"><span class="gesto__nome">Per macchina o progetto</span></button></li>
       </ol>
     </div>
@@ -119,7 +119,7 @@
       <h3>Cosa serve</h3>
       <ul class="lista" role="list">
         <li>Un Mac con processore M1 o successivo.</li>
-        <li>Gli strumenti di Apple: <code>xcode-select --install</code></li>
+        <li>Strumenti di Apple: <code>xcode-select --install</code></li>
         <li>Python 3.8 o successivo.</li>
         <li><a href="https://claude.com/claude-code">Claude Code</a>.</li>
       </ul>
@@ -139,22 +139,22 @@
   <h2 id="aggiorna-titolo">Si aggiorna da sola</h2>
   <dl class="righe">
     <div><dt>L'app</dt><dd>Installa solo le <a href="https://github.com/stellakamikaze/volta/releases">versioni</a> firmate da Volta.</dd></div>
-    <div><dt>Colonna e pannelli</dt><dd>Ogni ora, dai tag firmati <code>volta-mod</code>, senza reinstallare l'app.</dd></div>
+    <div><dt>Colonna e pannelli</dt><dd>Si aggiornano ogni ora dai tag firmati <code>volta-mod</code>, senza reinstallare l'app.</dd></div>
     <div><dt>Niente telemetria</dt><dd>Volta è un fork di Herdr e ne tiene spenta la telemetria.</dd></div>
   </dl>
 </section>
 
 <section class="sezione container" aria-labelledby="arturo-titolo">
-  <h2 id="arturo-titolo">Aggiungi Arturo, o togli Volta</h2>
+  <h2 id="arturo-titolo">Come aggiungere Arturo e togliere Volta</h2>
   <div class="due">
     <div class="colonna-testo">
-      <h3>Con Arturo</h3>
+      <h3>Arturo</h3>
       <p>Con <a href="https://arturo.stellakamikaze.org">Arturo</a>, Volta mostra accanto alle sessioni i progetti, le cose da fare e le note.</p>
       <div class="comando comando--piccolo comando--righe"><code id="riga-arturo">/plugin marketplace add stellakamikaze/arturo
 /plugin install arturo@arturo</code><button class="bottone" type="button" data-copia="riga-arturo">Copia</button></div>
     </div>
     <div class="colonna-testo">
-      <h3>Senza Volta</h3>
+      <h3>Disinstallazione</h3>
       <div class="comando comando--piccolo comando--righe"><code id="riga-togli">python3 ~/.config/herdr-app/volta_mod.py disattiva
 rm -rf ~/Applications/Volta.app ~/.cache/volta</code><button class="bottone" type="button" data-copia="riga-togli">Copia</button></div>
     </div>
