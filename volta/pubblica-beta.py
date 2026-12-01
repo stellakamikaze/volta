@@ -55,6 +55,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 from pathlib import Path
 
@@ -218,6 +219,39 @@ def nostro(riga: str) -> bool:
     return len(parti) == 3 and parti[0] == NOME and parti[1] == POSTA and bool(OGGETTO.match(parti[2]))
 
 
+# #6890 (1/12/2026): la 0.1.18.924 è uscita nel repository pubblico con la casa di chi l'ha compilata (1910 percorsi
+# di ~/.cargo) e l'host della tailnet. Un nome di una lettera (C:\Users\x, /Users/x) resta: è un esempio nel codice.
+PRIVATI_NEL_BINARIO = (
+    ("un host della tailnet", re.compile(rb"[A-Za-z0-9-]+\.ts\.net")),
+    ("una casa /Users/", re.compile(rb"/Users/(?!Shared/)[A-Za-z0-9._-]{2,}/")),
+    ("una casa /home/", re.compile(rb"/home/[A-Za-z0-9._-]{2,}/")),
+    ("una casa C:\\Users\\", re.compile(rb"[A-Za-z]:[\\/]{1,2}Users[\\/]{1,2}[^\\/\0\s]{2,}[\\/]")),
+)
+
+
+def binario_pulito(pacco: Path) -> None:
+    """Il controllo del binario di --pubblico: igiene.py salta i file binari, e un percorso di compilazione o un
+    indirizzo scritto nel codice finirebbero nella release. Ogni file del pacchetto, letto come byte."""
+
+    trovati = {}
+    try:
+        with tarfile.open(str(pacco), "r:gz") as tar:
+            for membro in tar:
+                if not membro.isfile():
+                    continue
+                f = tar.extractfile(membro)
+                dati = f.read() if f else b""
+                for cosa, regola in PRIVATI_NEL_BINARIO:
+                    n = len(regola.findall(dati))
+                    if n:
+                        trovati[cosa] = trovati.get(cosa, 0) + n
+    except (OSError, tarfile.TarError) as e:
+        raise Fermo("non leggo il pacchetto %s per il controllo del binario: %s" % (pacco.name, e))
+    if trovati:
+        raise Fermo("il binario del pacchetto porta nomi privati, non pubblico: %s" %
+                    ", ".join("%s (%d volte)" % (cosa, n) for cosa, n in sorted(trovati.items())))
+
+
 def igiene(clone: Path, changelog: str) -> None:
     """Il controllo dei nomi privati sul clone: file di main, messaggio del commit nuovo e changelog della
     release, che per il tempo del controllo sta nel clone come file non tracciato. Senza controllo non si pubblica."""
@@ -361,6 +395,7 @@ def pubblica_aperta(gh: list, nome_repo: str, repo: Path, commit: str, build: di
     (controllo / "latest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     installa = installa_del_commit(repo, commit, controllo)
     igiene(controllo, build["changelog"])
+    binario_pulito(build["pacco"])
     if release_esiste(gh, nome_repo, tag):
         if installa_pubblicato(gh, nome_repo, tag, tmp, installa.name) == installa.read_bytes():
             return "ALLINEATA: la release %s è già in %s" % (tag, nome_repo)

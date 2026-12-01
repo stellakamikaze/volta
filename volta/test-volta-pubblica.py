@@ -49,6 +49,8 @@ PB18 l'installatore pubblico nella release di --pubblico (30/11/2026): install.s
      del disco; un install.sh cambiato nel commit sostituisce solo quell'asset (con --prova non scrive), uguale
      dice ALLINEATA; un nome privato in install.sh o un commit senza volta/install.sh fermano prima di gh; il
      giro dei tester non carica install.sh.
+PB20 il binario di --pubblico (#6890, 1/12/2026): un host della tailnet o una casa (/Users/, /home/, C:\\Users\\)
+     nel pacchetto fermano prima di gh e la riga dice quante volte; i nomi di una lettera degli esempi passano.
 PB19 workflow (F8, 30/11/2026): ogni job che gira sul runner self-hosted e prende il codice con actions/checkout
      ha la guardia che esclude le pull request da un fork.
 """
@@ -387,11 +389,11 @@ class Banco:
     def tag_beta(self) -> list:
         return sorted(g(self.beta, "tag", "-l", "volta-mod-*").split())
 
-    def build(self, versione: str, changelog: str = "## [0.1.16]\nnovità della versione\n") -> Path:
+    def build(self, versione: str, changelog: str = "## [0.1.16]\nnovità della versione\n", corpo: str = "") -> Path:
         cartella = self.canale / "app" / versione
         cartella.mkdir(parents=True)
         eseguibile = self.t / ("Volta-" + versione)
-        eseguibile.write_text("#!/bin/sh\necho herdr-app %s\n" % versione, encoding="utf-8")
+        eseguibile.write_text("#!/bin/sh\necho herdr-app %s\n%s" % (versione, corpo), encoding="utf-8")
         with tarfile.open(str(cartella / PB.PACCO), "w:gz") as tar:
             tar.add(str(eseguibile), arcname="Volta.app/Contents/MacOS/Volta")
         (cartella / "changelog.md").write_text(changelog, encoding="utf-8")
@@ -837,6 +839,9 @@ VELENI = [
     ("PB17", '{"url": url, "sha256": build["sha"]}', '{"sha256": build["sha"]}'),
     ("PB17", '"https://github.com/%s/releases/download/v%s/%s" % (nome_repo,', '"https://github.com/%s/releases/latest/download/v%s/%s" % (nome_repo,'),
     ("PB17", "    igiene(controllo, build[\"changelog\"])\n", ""),
+    ("PB20", "    binario_pulito(build[\"pacco\"])\n", ""),
+    ("PB20", 'rb"/Users/(?!Shared/)[', 'rb"/Users/(?!x)['),
+    ("PB20", "if not membro.isfile():\n                    continue", "if True:\n                    continue"),
     ("PB17", "    if release_esiste(gh, nome_repo, tag):\n        if installa_pubblicato(", "    if False:\n        if installa_pubblicato("),
     ("PB17", "    if prova:\n        return \"PROVA: pubblicherei in %s la release", "    if False:\n        return \"PROVA: pubblicherei in %s la release"),
     ("PB17", "crea_release(gh, nome_repo, tag, None, build, manifest, installa, tmp)",
@@ -929,6 +934,29 @@ def job_dei_workflow(cartella: Path) -> dict:
     return job
 
 
+def pb20() -> str:
+    """Il binario di --pubblico (#6890, 1/12/2026): un host della tailnet o una casa nel pacchetto fermano prima
+    di gh, e la riga dice cosa e quante volte; un nome di una lettera (C:\\Users\\x) passa."""
+    casi = (("/Users/qualcuno/.cargo/registry/src/a.rs\n/Users/qualcuno/.cargo/git/b.rs", "una casa /Users/ (2 volte)"),
+            ("https://macchina.tail0000.ts.net/volta", "un host della tailnet (1 volte)"),
+            ("/home/qualcuno/.cargo/registry/c.rs", "una casa /home/ (1 volte)"),
+            ("C:\\Users\\qualcuno\\.cargo\\registry", "una casa C:\\Users\\ (1 volte)"))
+    for corpo, atteso in casi:
+        with tempfile.TemporaryDirectory() as tmp:
+            b = Banco(Path(tmp))
+            b.build("0.1.16.701", corpo=corpo)
+            rc, riga = b.corri("--pubblico", VOLTA_PUBBLICO_REPO="prova/volta")
+            if rc != 1 or not riga.startswith("VOLTA PUBBLICO ERRORE") or atteso not in riga or b.gh("create"):
+                return "binario con %r: uscita %d, %r" % (corpo[:30], rc, riga)
+    with tempfile.TemporaryDirectory() as tmp:
+        b = Banco(Path(tmp))
+        b.build("0.1.16.701", corpo="// git says C:/Users/x where Windows says C:\\Users\\x, /Users/Shared/y/")
+        rc, riga = b.corri("--pubblico", VOLTA_PUBBLICO_REPO="prova/volta")
+        if rc != 0 or not riga.startswith("VOLTA PUBBLICO OK"):
+            return "binario con nomi di esempio: uscita %d, %r" % (rc, riga)
+    return ""
+
+
 def pb19(cartella: Path = WORKFLOW) -> str:
     """Una PR da un fork non gira sul runner self-hosted (F8, 30/11/2026): ogni job che gira lì e prende il
     codice con actions/checkout porta la guardia sul repository della PR."""
@@ -969,7 +997,7 @@ def avvelena_workflow() -> int:
 
 CASI = {"PB01": pb01, "PB02": pb02, "PB03": pb03, "PB04": pb04, "PB05": pb05, "PB06": pb06, "PB07": pb07,
         "PB08": pb08, "PB09": pb09, "PB10": pb10, "PB11": pb11, "PB12": pb12,
-        "PB15": pb15, "PB16": pb16, "PB17": pb17, "PB18": pb18, "PB19": pb19}
+        "PB15": pb15, "PB16": pb16, "PB17": pb17, "PB18": pb18, "PB19": pb19, "PB20": pb20}
 
 
 def main() -> int:
