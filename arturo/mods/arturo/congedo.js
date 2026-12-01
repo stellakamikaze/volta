@@ -4,7 +4,7 @@
 
 import { ANNULLA_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, diProva, fase, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili } from "./sessioni.js";
 import { agganciFalliti } from "./aperture.js";
-import { azioneSessione, config, congedaSessione, esito, nuda, registra, schedeAgganciate, staccaAggancio } from "./dati.js";
+import { azioneSessione, config, congedaSessione, esito, nuda, registra, schedeAgganciate, scordaFoto, staccaAggancio } from "./dati.js";
 import { focused, notify, panes, readTextFile, setShared, shared, terminals, writeTextFile } from "herdr";
 import { movimento } from "./comuni.js";
 import { riprendiDaSola } from "./risposte.js";
@@ -147,7 +147,7 @@ export const congedo = {
     for (const a of Object.keys(dentro)) dove[a] = qui;
     const occupate = Object.fromEntries(Object.entries(dentro).map(([a, s]) => [a, s.id]));
     const m = { qui, schede: dove, occupate };
-    if (JSON.stringify(m) !== JSON.stringify(shared("arturo.volta.dove") ?? null)) setShared("arturo.volta.dove", m);
+    if (JSON.stringify(m) !== JSON.stringify(shared("arturo.volta.dove") ?? null)) { setShared("arturo.volta.dove", m); scordaFoto(); }
     for (const c of via) this.congeda(c, cx);
     if (Object.keys(this.congedi()).length) this.passiCongedo(cx);
   },
@@ -324,8 +324,10 @@ export const congedo = {
   // soltanto chi chiuderebbe. Il registro sta in congedo-auto.json di cacheVolta(): lo scrive solo chi lo
   // ha letto per ultimo (writeTextFile con il testo di prima), così due finestre aperte sulla stessa
   // macchina non chiudono la stessa sessione e non sforano i tetti.
+  // Senza schede lette (this.schede null: core muto dall'apertura, guardaSchede non ha mai finito un giro)
+  // non si sa quali sessioni hanno una scheda aperta, e il congedo potrebbe chiuderne una (#7021).
   async congedaFerme(cx) {
-    if (this.autoLavora || !this.dati) return;
+    if (this.autoLavora || !this.dati || !this.schede) return;
     const mio = (this.autoLavora = Date.now());
     try {
       const cfg = (await config()).congedo;
