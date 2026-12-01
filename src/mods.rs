@@ -934,6 +934,12 @@ pub(crate) fn run_blocking(command: &str, args: &[String], cwd: Option<String>, 
         match child.try_wait() {
             Ok(Some(s)) => break s,
             Ok(None) if start.elapsed() > limit => {
+                // detached_command made the child a session (and group) leader with setsid: stop the whole
+                // group, or a grandchild (ssh, a shell pipeline) keeps running after the cap (#7023 S6).
+                #[cfg(unix)]
+                unsafe {
+                    libc::kill(-(child.id() as libc::pid_t), libc::SIGKILL);
+                }
                 let _ = child.kill();
                 let _ = child.wait();
                 return Err(format!("{command} took longer than {} s and was stopped", limit.as_secs_f64()));

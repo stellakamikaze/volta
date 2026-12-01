@@ -513,7 +513,13 @@ async function perche(s, indirizzo, argv) {
 // la sessione in congedo (#6467). Il registro lo scrive.
 async function veglia(s, argv, indirizzo, riavviata) {
   segnaAggancio(indirizzo, "veglia");
-  const v = await guardaAggancio(s, argv, indirizzo, riavviata);
+  let v;
+  // un'eccezione a metà (hc, prepara) lasciava il segno "veglia" fino al suo tetto di 6 ore (#7023 S5)
+  try {
+    v = await guardaAggancio(s, argv, indirizzo, riavviata);
+  } catch (e) {
+    v = { errore: `Claude non si riapre: ${String(e?.message ?? e).slice(0, 160)}.` };
+  }
   if (v.errore) {
     segnaAggancio(indirizzo, "fallito");
     registra("aggancio fallito", { macchina: s.host, sid: s.id, terminale: indirizzo, errore: v.errore });
@@ -599,7 +605,8 @@ export async function nasciSu(macchina, prompt, progetto, nomeScheda = null, cop
       // La scheda parte dalla home anche qui: claude attach non ha bisogno della cartella della sessione.
       const v = await apriSessione({ id: nata.id, sessionId: nata.sessionId, nome, progetto, questa: macchina === "qui", host: macchina }, nata.attach, true, { fuoco });
       // la veglia non tiene occupata la nascita: se Claude non resta nella scheda arriva un avviso
-      v.veglia?.then((x) => { if (x?.errore) notify({ title: "La sessione nuova non resta aperta", body: x.errore, level: "warning" }); });
+      v.veglia?.then((x) => { if (x?.errore) notify({ title: "La sessione nuova non resta aperta", body: x.errore, level: "warning" }); })
+        .catch((e) => registra("aggancio fallito", { macchina, sid: nata.id, errore: String(e?.message ?? e) }));
       return v.errore ? dico("La sessione è nata, ma non si apre", v.errore) : { ok: true, id: nata.id };
     }
     return dico(`La sessione non nasce su ${nomeMacchina(macchina)}`, nata.errore ?? "nessuna risposta");

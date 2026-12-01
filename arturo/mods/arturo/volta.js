@@ -450,8 +450,18 @@ export class Volta {
 
   async leggi(cx) {
     const prima = this.dati;
+    // Un file a metà (JSON rotto) resta muto: la sonda lo riscrive fra poco. Un errore di lettura (permesso,
+    // disco) va nel registro, una riga per errore nuovo (#7023 S7); in entrambi resta l'ultima lettura buona.
+    let testo = null;
     try {
-      const testo = await readTextFile(this.file);
+      testo = await readTextFile(this.file);
+      if (this.letturaErrore) this.letturaErrore = null;
+    } catch (e) {
+      const errore = String(e?.message ?? e).slice(0, 160);
+      if (errore !== this.letturaErrore) registra("lettura elenco", { esito: "errore", errore, livello: "avviso" });
+      this.letturaErrore = errore;
+    }
+    try {
       if (testo) this.dati = normalizza(JSON.parse(testo));
     } catch { /* un file a metà: resta l'ultima lettura buona */ }
     // un file di una versione che questo mod non conosce (una sonda più nuova del mod, #5584): si legge lo
