@@ -199,3 +199,8 @@ a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; bo
 @media (prefers-reduced-motion: reduce) {
   .sessione--aspetta::before { animation: none; transform: scale(1.2); }
 }
+
+/* Banner del consenso: il modulo lascia l'anello del browser (outline: revert),
+   chiaro sul fondo chiaro del banner. Qui l'anello prende il colore del testo
+   del banner, che segue il tema del banner (26a). */
+#cc-main :is(a, button, input, .pm__badge):focus-visible { outline: 2px solid var(--cc-primary-color); outline-offset: 2px; transition: none; }
