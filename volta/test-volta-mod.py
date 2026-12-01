@@ -174,7 +174,8 @@ VM79 un canale in forma GitHub (<repo>/releases/latest/download, F7): file_canal
      sotto il tag v<versione>, la versione del canale si legge e lo spostamento in Volta.app parte; la rete
      privata e il file:// dei tester tengono app/
 VM80 occupato.json si riscrive dal mod anche quando esiste già (#7019): segnaOccupato passa a writeTextFile il
-     testo letto, e un errore di scrittura lascia una riga nel registro e si riprova al battito dopo
+     testo letto, e un errore di scrittura lascia una riga nel registro e si riprova al battito dopoVM81 dentro conFoto schedeDi legge pannelli, terminali e chiavi condivise una volta per giro (#7020), una scheda
+     tolta nel giro sparisce subito, fuori legge dal vivo; i giri di volta.js su ogni sessione usano conFotoVM82 il congedo automatico non sceglie niente finché le schede non sono lette (#7021, core muto dall'apertura)
 """
 from __future__ import annotations
 
@@ -191,7 +192,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -3528,7 +3529,127 @@ def vm80(b: Banco):
     return None
 
 
-PROVE = {"VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+
+# herdr finto che conta le letture (VM81, #7020): panes, terminals e shared sono chiamate all'host, e shared
+# copia la chiave intera.
+HERDR_CONTA = """export const conti = { panes: 0, terminals: 0, shared: 0 };
+export const stato = { panes: [], terminals: [], shared: {} };
+export const panes = () => { conti.panes++; return stato.panes.map((p) => ({ ...p })); };
+export const terminals = () => { conti.terminals++; return stato.terminals.map((t) => ({ ...t })); };
+export const shared = (k) => { conti.shared++; return stato.shared[k] === undefined ? undefined : JSON.parse(JSON.stringify(stato.shared[k])); };
+export const setShared = (k, v) => { stato.shared[k] = v; };
+export const appHome = () => "/tmp", home = () => "/tmp";
+const niente = () => null;
+export const exec = niente, readTextFile = niente, writeTextFile = niente, hc = niente, spaces = niente, agents = niente, run = niente,
+  notify = niente;
+"""
+PROVA_SCHEDE = """const h = await import("herdr");
+const d = await import(process.argv[1]);
+const N = 300, T = 80;
+const sessioni = Array.from({ length: N }, (_, i) => ({ id: `s${i}`, tipo: "background", attach: ["claude", "attach", `s${i}`] }));
+h.stato.terminals = Array.from({ length: T }, (_, i) => ({ address: `t${i}`, argv: ["zsh"], labels: { "arturo.sessione": `qui:s${i}` } }));
+h.stato.panes = h.stato.terminals.map((t) => ({ terminal: t.address }));
+h.stato.shared["arturo.volta.stati"] = Object.fromEntries(sessioni.map((s) => [s.id, { stato: "fermo" }]));
+h.stato.shared["arturo.volta.dove"] = { occupate: { t5: "altra" } };
+h.stato.shared["arturo.volta.tolti"] = { t6: Date.now() };
+const indirizzi = (s) => d.schedeDi(s).map((t) => t.address);
+// un giro: schedeDi per ogni sessione dentro una fotografia sola, come ordinaAgenti e dalVivo
+const primo = d.conFoto(() => sessioni.map(indirizzi));
+const conti = { ...h.conti };
+// dentro il giro, una scheda chiusa da Volta (segnaTolto) sparisce subito
+const tolta = d.conFoto(() => { indirizzi(sessioni[7]); d.segnaTolto("t7"); return indirizzi(sessioni[7]); });
+// fuori dal giro schedeDi legge dal vivo: un pannello aperto adesso si vede subito
+d.conFoto(() => indirizzi(sessioni[0]));
+h.stato.terminals.push({ address: "t999", argv: ["zsh"], labels: { "arturo.sessione": "qui:s100" } });
+h.stato.panes.push({ terminal: "t999" });
+const dopo = indirizzi(sessioni[100]);
+console.log(JSON.stringify({ conti, s0: primo[0], s5: primo[5], s6: primo[6], s200: primo[200], tolta, dopo }));
+"""
+
+
+def vm81(b: Banco):
+    """Dentro conFoto schedeDi legge pannelli, terminali e chiavi condivise una volta per giro, non per ogni
+    coppia sessione e terminale (#7020: la lettura dell'elenco superava i 500 ms e Herdr la interrompeva); una
+    scheda tolta nel giro sparisce subito, e fuori da conFoto schedeDi legge dal vivo."""
+    volta = (MOD_JS / "volta.js").read_text(encoding="utf-8")
+    corpo = metodo(volta, "async leggi(cx) {")
+    for pezzo in ("conFoto(() => this.ordinaAgentiOra())", "return conFoto(() => conAgenti(d, agents(), (s) => {",
+                  "conFoto(() => nuoveInAttesa(prima, this.dati, giaAvvisa))", "conFoto(() => this.idsGiro())"):
+        if pezzo not in volta:
+            return f"volta.js chiama schedeDi per ogni sessione fuori da conFoto: manca {pezzo}"
+    node = shutil.which("node")
+    if not node:
+        return None
+    js = b.t / "js"
+    (js / "node_modules" / "herdr").mkdir(parents=True)
+    (js / "node_modules" / "herdr" / "package.json").write_text('{"name":"herdr","type":"module","main":"index.js"}', encoding="utf-8")
+    (js / "node_modules" / "herdr" / "index.js").write_text(HERDR_CONTA, encoding="utf-8")
+    (js / "package.json").write_text('{"type":"module"}', encoding="utf-8")
+    for f in ("dati.js", "sessioni.js"):
+        shutil.copy2(str(MOD_JS / f), str(js / f))
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_SCHEDE, (js / "dati.js").as_uri()],
+                       capture_output=True, text=True, timeout=60, cwd=str(js))
+    if r.returncode != 0:
+        return f"la prova di schedeDi non gira: {(r.stderr or r.stdout).strip()[-300:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    c = d["conti"]
+    if c["panes"] > 1 or c["terminals"] > 1 or c["shared"] > 3:
+        return f"300 sessioni e 80 schede in un tratto leggono troppo dall'host: {c}"
+    if d["s0"] != ["t0"] or d["s200"] != []:
+        return f"schedeDi non trova la scheda per etichetta: s0 {d['s0']}, s200 {d['s200']}"
+    if d["s5"] != [] or d["s6"] != []:
+        return f"una scheda occupata da un'altra sessione o appena tolta conta ancora: s5 {d['s5']}, s6 {d['s6']}"
+    if d["tolta"] != []:
+        return f"una scheda tolta nello stesso tratto resta nella fotografia: {d['tolta']}"
+    if d["dopo"] != ["t999"]:
+        return f"fuori da conFoto schedeDi non legge dal vivo: {d['dopo']}"
+    return None
+
+
+
+PROVA_CONGEDA_FERME = r"""
+const [corpo] = JSON.parse(process.argv[1]);
+let scelte = 0;
+const config = async () => ({ congedo: { modo: "prova", dopoMin: 60 } });
+const readTextFile = async () => null;
+const writeTextFile = async () => {};
+const daCongedare = () => { scelte++; return []; };
+const chiave = (s) => `${s?.host ?? "qui"}:${s?.id ?? ""}`;
+const C = new Function("config", "readTextFile", "writeTextFile", "daCongedare", "chiave", "lascia", "registra",
+  `return class {\n${corpo}\n}`)(config, readTextFile, writeTextFile, daCongedare, chiave, (o, campo) => { o[campo] = false; }, () => {});
+const o = new C();
+o.cartella = "/nessuna"; o.dati = { sessioni: [] }; o.congedi = () => ({});
+o.schede = null;
+await o.congedaFerme({});
+const senza = scelte;
+o.schede = {};
+await o.congedaFerme({});
+console.log(JSON.stringify({ senza, con: scelte - senza }));
+"""
+
+
+def vm82(b: Banco):
+    """Il congedo automatico non sceglie niente finché le schede non sono lette (#7021): con this.schede null
+    (core muto dall'apertura) una sessione con la scheda aperta sembrerebbe senza scheda."""
+    corpo = metodo((MOD_JS / "congedo.js").read_text(encoding="utf-8").replace("\n  },\n", "\n  }\n"), "async congedaFerme(cx) {")
+    if not corpo:
+        return "manca congedaFerme"
+    node = shutil.which("node")
+    if not node:
+        return None
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_CONGEDA_FERME, json.dumps([corpo])],
+                       capture_output=True, text=True, timeout=30, cwd=str(b.t))
+    if r.returncode != 0:
+        return f"la prova di congedaFerme non gira: {(r.stderr or r.stdout).strip()[-300:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d["senza"] != 0:
+        return "con le schede non ancora lette il congedo sceglie lo stesso le sessioni da chiudere"
+    if d["con"] != 1:
+        return f"con le schede lette il congedo non sceglie più: {d}"
+    return None
+
+
+PROVE = {"VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -3798,6 +3919,12 @@ SOLO_WINDOWS = {
 # I veleni sui file JS del mod (21/11/2026): (caso, file, testo da rompere, testo rotto). Il caso legge il mod
 # da MOD_JS, che --avvelena punta a una copia rotta.
 VELENI_JS = [
+    ("VM82", "congedo.js", 'if (this.autoLavora || !this.dati || !this.schede) return;', 'if (this.autoLavora || !this.dati) return;'),
+    ("VM81", "dati.js", '  const { visti, terminali, tolti, occupate, stati } = foto ?? leggiFoto();', '  const { visti, terminali, tolti, occupate, stati } = leggiFoto();'),
+    ("VM81", "dati.js", '!occupataDaAltra(x, s, occupate) &&\n    !(tolti', '!occupataDaAltra(x, s) &&\n    !(tolti'),
+    ("VM81", "dati.js", '  setShared("arturo.volta.tolti", { ...tieni, [indirizzo]: ora });\n  scordaFoto();', '  setShared("arturo.volta.tolti", { ...tieni, [indirizzo]: ora });'),
+    ("VM81", "dati.js", '  try { return fn(); } finally { foto = null; }', '  return fn();'),
+    ("VM81", "volta.js", 'conFoto(() => this.ordinaAgentiOra())', 'this.ordinaAgentiOra()'),
     ("VM80", "volta.js", 'await writeTextFile(file, JSON.stringify(d), prima ?? null);', 'await writeTextFile(file, JSON.stringify(d));'),
     ("VM80", "volta.js", '    const file = `${this.cartella}/occupato.json`;', '    this.occupato = d;\n    const file = `${this.cartella}/occupato.json`;'),
     ("VM80", "volta.js", 'if (errore !== this.occupatoErrore) registra(', 'registra('),
