@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy · cosa raccoglie il sito di Volta</title>
+<meta name="description" content="Cosa raccoglie il sito di Volta e cosa no: statistiche senza cookie, registrazioni solo col tuo sì, un solo cookie.">
+<link rel="canonical" href="https://volta.stellakamikaze.org/privacy/">
+<link rel="alternate" hreflang="it" href="https://volta.stellakamikaze.org/privacy/">
+<link rel="alternate" hreflang="en" href="https://volta.stellakamikaze.org/en/privacy/">
+<meta name="theme-color" content="#0a111c">
+<link rel="icon" href="../img/stella.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../stile/pagina.css">
+<!-- testa: punto unico per gli script del sito (consenso e statistiche) -->
+<script defer data-domain="volta.stellakamikaze.org" data-api="/api/e" src="/js/a.js"></script>
+<script type="module" src="/js/consenso/consenso-HQEVJL3F.js" data-consenso data-progetto="qILpwvm3phIAesTcNRZD" data-privacy="/privacy/" data-lingua="it"></script>
+</head>
+<body class="pagina-legale">
+<a class="salta" href="#contenuto">Vai al contenuto</a>
+
+<header class="testa container">
+  <a class="marchio" href="/" aria-label="Volta, pagina iniziale">
+    <svg class="marchio__stella" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.5 14.2 9.8 22.5 12 14.2 14.2 12 22.5 9.8 14.2 1.5 12 9.8 9.8Z"/></svg>
+    Volta
+  </a>
+  <nav class="testa__menu" aria-label="Sezioni">
+    <a href="/">Torna a Volta</a>
+    <a href="/en/privacy/" hreflang="en" lang="en">English</a>
+  </nav>
+</header>
+
+<main id="contenuto" class="legale container">
+<h1>Cosa raccoglie il sito di Volta</h1>
+<h2 id="statistiche">Statistiche delle visite</h2>
+<p>Il sito conta le visite con <a href="https://plausible.io/">Plausible</a>, installato su un server in Italia gestito da Federico Nejrotti. Plausible non usa cookie e non salva niente sul tuo dispositivo: per questo il sito non ti chiede il consenso per le statistiche. Conta le pagine visitate, il sito da cui arrivi, il paese, il browser e il sistema operativo. Il tuo indirizzo IP serve solo a calcolare un codice che cambia ogni giorno, e non viene salvato.</p>
+<p>La base giuridica è il legittimo interesse a misurare l'uso del sito (art. 6, par. 1, lett. f GDPR).</p>
+
+<h2 id="registrazioni">Registrazione delle sessioni sul sito</h2>
+<p>Se accetti nel banner, il sito registra come usi le pagine: clic, movimenti del mouse, scorrimento, struttura della pagina, errori, tempi di caricamento, browser e dispositivo, paese e città ricavati dall'indirizzo IP, che non viene salvato. Le registrazioni servono a vedere dove ci si blocca e cosa non funziona, e a correggerlo.</p>
+<p>Non registra mai quello che scrivi nei campi, gli indirizzi email e i numeri che compaiono nella pagina, la console del browser o il contenuto delle richieste di rete.</p>
+<p>Lo strumento è <a href="https://openreplay.com/">OpenReplay</a>, installato sullo stesso server di Plausible: le registrazioni non vanno a terzi. Per tenere insieme le pagine di una visita, OpenReplay salva un codice nella memoria della scheda, che si cancella quando chiudi la scheda. Le registrazioni restano 30 giorni, poi si cancellano da sole.</p>
+<p>La base giuridica è il tuo consenso (art. 6, par. 1, lett. a GDPR).</p>
+<p><strong>Come togliere il consenso:</strong> apri <a href="#cookie" data-cc="show-preferencesModal">Preferenze cookie</a>, il link che trovi anche in fondo a ogni pagina. Da quel momento il sito non registra più; le registrazioni già fatte si cancellano comunque dopo 30 giorni.</p>
+
+<h2 id="cookie">Cookie</h2>
+<p>Il sito usa un solo cookie, "consenso", che tiene la tua scelta sul banner per sei mesi: passati i sei mesi, il banner torna. È un cookie tecnico, quindi non serve il consenso per salvarlo. Il sito non usa cookie di profilazione, di pubblicità o di terze parti.</p>
+
+<h2 id="dati">Chi vede i dati</h2>
+<p>Le statistiche delle visite e le registrazioni delle sessioni stanno su un server in Italia, e le vede solo Federico Nejrotti. Il sito passa da Cloudflare, che inoltra anche le registrazioni al server senza conservarle. Per esercitare i tuoi diritti (accesso, cancellazione, opposizione) scrivi a <a href="mailto:federico@stellakamikaze.org">federico@stellakamikaze.org</a>.</p>
+
+<h2 id="app">L'app Volta</h2>
+<p>Questa pagina parla del sito. L'app Volta tiene spenta la telemetria di Herdr e scarica gli aggiornamenti dalle <a href="https://github.com/stellakamikaze/volta/releases">Releases</a> di GitHub, che vede l'indirizzo IP di chi scarica come per ogni download.</p>
+</main>
+
+<footer class="piede container">
+  <ul class="piede__link" role="list">
+    <li><a href="https://github.com/stellakamikaze/volta">Codice</a></li>
+    <li><a href="#" data-cc="show-preferencesModal">Preferenze cookie</a></li>
+  </ul>
+</footer>
+</body>
+</html>

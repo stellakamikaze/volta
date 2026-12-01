@@ -7,6 +7,7 @@ s = (R / 'index.html').read_text()
 
 T = [
     ('<html lang="it">', '<html lang="en">'),
+    ('data-privacy="/privacy/" data-lingua="it"', 'data-privacy="/en/privacy/" data-lingua="en"'),
     ('<title>Volta, la finestra delle sessioni di Claude Code</title>', '<title>Volta, the window for your Claude Code sessions</title>'),
     ('content="Volta raccoglie le sessioni di Claude Code dei tuoi Mac in un solo elenco, diviso per progetto, e ti mostra quali aspettano una tua risposta. Gratuita, open source, si installa con una riga."',
      'content="Volta gathers the Claude Code sessions of your Macs in one list, grouped by project, and shows which ones are waiting for your answer. Free, open source, installed with one line."'),

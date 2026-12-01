@@ -165,6 +165,15 @@ a:hover { text-decoration-color: var(--color-accent); }
 .piede a { color: var(--color-ink-2); }
 .piede__link { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-xs) var(--space-lg); align-content: start; }
 
+/* Pagine legali: una colonna di prosa */
+.legale { padding-block: var(--space-2xl) var(--space-3xl); }
+.legale > * { max-width: 70ch; }
+.legale h1 { font-size: var(--text-section); font-weight: 600; line-height: 1.05; letter-spacing: -0.02em; margin-bottom: var(--space-xl); }
+.legale h2 { font-size: var(--text-xl); font-weight: 600; margin: var(--space-xl) 0 var(--space-sm); }
+.legale p { color: var(--color-ink-2); margin-bottom: var(--space-sm); }
+.legale strong { color: var(--color-ink); }
+.pagina-legale .piede { grid-template-columns: minmax(0, 1fr); }
+
 a:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; border-radius: 2px; }
 
 @media (max-width: 68rem) {
