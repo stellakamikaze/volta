@@ -9588,7 +9588,7 @@ def hz89(repo: Path, casa: Path) -> str | None:
         r = subprocess.run([sys.executable, str(sonda), "congeda", "qui", "aaaa1111", "aaaa1111-bbbb-cccc", "--cartella", str(lavoro)],
                            capture_output=True, text=True, timeout=120, env=env)
         riprese = visto.read_text(encoding="utf-8").count("--resume") if visto.exists() else 0
-        if r.returncode == 0 or riprese != 2 or "non riparte" not in r.stdout:
+        if r.returncode == 0 or riprese != 2 or "non riparte (rc " not in r.stdout:
             return f"una ripresa che non fa ripartire la sessione: rc {r.returncode}, riprese {riprese}, {r.stdout.strip()[-160:]}"
         r = subprocess.run([sys.executable, str(sonda), "congeda", "qui", "--all", "x"], capture_output=True, text=True, timeout=30, env=env)
         if r.returncode == 0:
@@ -21072,6 +21072,7 @@ VELENI = [
     ('HZ102', 'shared/volta/mods/arturo/volta_sposta.py', 'sf, perche = scheda_file()\nif not sf:', 'sf, perche = None, ""\nif not sf:'),
     ('HZ102', 'shared/volta/mods/arturo/volta_sposta.py', '    return re.sub(r"[^A-Za-z0-9]", "-", p)', '    return re.sub(r"[^A-Za-z0-9/]", "-", p)'),
     ('HZ89', 'shared/volta/mods/arturo/congedo.js', '} else if (r?.errore && p.fai === "fine" && c.auto) {', '} else if (false) {'),
+    ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '        esci(errore="ripresa lanciata, ma la sessione non riparte (rc %d%s)"', '        esci(errore="ripresa lanciata, ma la sessione non riparte"); esci(errore="%d%s"'),
 ]
 
 

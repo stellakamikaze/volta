@@ -1052,7 +1052,12 @@ if a.get("stessa"):
             continue
         break
     else:
-        esci(errore="ripresa lanciata, ma la sessione non riparte")
+        # cosa ha risposto claude --bg (#6989, 1/12/2026): il solo "non riparte" non diceva se la ripresa era
+        # stata rifiutata, se era nata altrove o se il processo era arrivato dopo l'attesa
+        detto = [x.strip() for x in ((r.stdout or "") + "\n" + (r.stderr or "")).splitlines()
+                 if x.strip() and not x.startswith("Starting background service")]
+        esci(errore="ripresa lanciata, ma la sessione non riparte (rc %d%s)"
+             % (r.returncode, ": " + detto[-1][:160] if detto else ""))
 else:
     r = lancia()
 uscita = (r.stdout or "") + "\n" + (r.stderr or "")
