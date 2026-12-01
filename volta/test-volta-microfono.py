@@ -261,14 +261,24 @@ with tempfile.TemporaryDirectory(dir="/tmp") as d:
         # tardi, e un secondo contato dal socket dava 14720 byte di zeri, sotto la soglia, con il ponte giusto
         aspetta(lambda: uscita.exists() and uscita.stat().st_size > 0, 5)
         n0, t0 = (uscita.stat().st_size if uscita.exists() else 0), time.time()
-        time.sleep(1)
+        # la finestra di un secondo si dorme a passi di 20 ms, come il ponte: se la macchina è carica i passi
+        # durano di più, e la soglia bassa scende di tanto (#7048, 2/12/2026). Col Mac mini a carico 19 su 8
+        # core il ponte giusto dava 11-15 kB/s e il caso bloccava le PR di tutti. Il tetto alto non cambia:
+        # una raffica di recupero resta rossa.
+        passi = 0
+        while time.time() - t0 < 1:
+            time.sleep(0.02)
+            passi += 1
+        durata = max(time.time() - t0, 0.001)
+        lentezza = max(1.0, durata / passi / 0.02)
         riposo = uscita.read_bytes() if uscita.exists() else b""
-        ritmo = (len(riposo) - n0) / max(time.time() - t0, 0.001)
+        ritmo = (len(riposo) - n0) / durata
+        giusto = 16000 / lentezza < ritmo < 48000 and not riposo.strip(b"\0")
         PONTE.append(("a riposo la cattura non gira", not pids() and not pronto.exists()))
-        PONTE.append(("a riposo escono solo zeri, a ritmo di tempo reale", 16000 < ritmo < 48000 and not riposo.strip(b"\0")))
-        if not (16000 < ritmo < 48000 and not riposo.strip(b"\0")):
-            print("DIAGNOSI #6954: riposo %d byte, %.0f byte/s dal primo, non zeri %d, socket %s, stderr del ponte dopo"
-                  % (len(riposo), ritmo, len(riposo.strip(b"\0")), sock.exists()))
+        PONTE.append(("a riposo escono solo zeri, a ritmo di tempo reale", giusto))
+        if not giusto:
+            print("DIAGNOSI #6954: riposo %d byte, %.0f byte/s dal primo, lentezza %.1f, non zeri %d, socket %s, stderr del ponte dopo"
+                  % (len(riposo), ritmo, lentezza, len(riposo.strip(b"\0")), sock.exists()))
         tieni(0.6)
         PONTE.append(("barra tenuta: la cattura parte una volta e crea microfono.pronto", len(pids()) == 1 and pronto.exists()))
         manda(b"0")
