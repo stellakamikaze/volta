@@ -17473,7 +17473,9 @@ def hz212(repo: Path, casa: Path) -> str | None:
                           ("this.forte(t, id(a.forte), a.forte.testo, a.forte.tasto, fai(a.forte), nome(a.forte))", "la riga non ha il pulsante forte"),
                           ('.font_family("Atkinson Hyperlegible Mono").text_size(TESTO.etichetta).text_color(t.foreground).child(cmd.testo)', "la carta del permesso non mostra il comando intero"),
                           ("`Arturo non lo approva da solo: ${motivo}.`", "la carta del permesso non dice perché"),
-                          ('      this.pannello();\n', "il pannello Da fare non segue il Direttore"),
+                          # il layout una volta al secondo e a ogni ⌘J, non a ogni giro da 200 ms (#7035)
+                          ('if (a !== this.aperta) { this.pannello(); giri = 4; } else if (++giri >= 5) { giri = 0; this.pannello(); }',
+                           "il pannello Da fare non segue il Direttore, o legge il layout a ogni giro"),
                           ('    if (d.fai) run(d.fai, { id: "pannello" });', "il pannello Da fare non si nasconde"),
                           ("DENTRO_GRUPPO[g.chiave]", "l'intestazione di un gruppo non dice cosa c'è dentro"),
                           ('.child("Direttore")', "la testata non dice Direttore")):
