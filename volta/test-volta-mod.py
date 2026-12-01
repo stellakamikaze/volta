@@ -173,6 +173,8 @@ VM77 dalla sandbox, a core spento (socket assente o rimasto da un core caduto), 
 VM79 un canale in forma GitHub (<repo>/releases/latest/download, F7): file_canale legge latest.json lì e le note
      sotto il tag v<versione>, la versione del canale si legge e lo spostamento in Volta.app parte; la rete
      privata e il file:// dei tester tengono app/
+VM80 occupato.json si riscrive dal mod anche quando esiste già (#7019): segnaOccupato passa a writeTextFile il
+     testo letto, e un errore di scrittura lascia una riga nel registro e si riprova al battito dopo
 """
 from __future__ import annotations
 
@@ -189,7 +191,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -3444,7 +3446,89 @@ def vm78(b: Banco):
         return f"a lavori finiti occupato.json non si svuota subito: {d['fine']}"
 
 
-PROVE = {"VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+
+# writeTextFile di Herdr (src/mod_files.rs write): il terzo argomento è il testo che il file ha adesso, null per
+# un file nuovo; se non coincide rifiuta. Il finto fa lo stesso su un file vero (VM80, #7019).
+PROVA_SCRIVE_OCCUPATO = r"""
+const [url, corpo, cartella] = JSON.parse(process.argv[1]);
+const fs = await import("node:fs");
+const { occupatoDa, lavoriInCorso } = await import(url);
+const readTextFile = async (f) => (fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null);
+const writeTextFile = async (f, testo, atteso) => {
+  if (atteso === undefined) throw new Error("writeTextFile senza il testo atteso");
+  const ora = fs.existsSync(f) ? fs.readFileSync(f, "utf8") : null;
+  if (ora !== atteso) throw new Error("The file changed outside Herdr. Reload before saving; your draft is still here.");
+  fs.writeFileSync(f, testo);
+};
+const registrati = [];
+const registra = (evento, campi = {}) => registrati.push({ evento, ...campi });
+const controllaMod = () => {};
+const C = new Function("readTextFile", "writeTextFile", "registra", "controllaMod", "occupatoDa", "lavoriInCorso",
+  `return class {\n${corpo}\n}`)(readTextFile, writeTextFile, registra, controllaMod, occupatoDa, lavoriInCorso);
+const file = `${cartella}/occupato.json`;
+const leggi = () => JSON.parse(fs.readFileSync(file, "utf8"));
+let ora = 1_000_000;
+Date.now = () => ora;
+// Volta ripartita: il file del giro prima c'è già, fermo (il 30/11 alle 14:37)
+fs.writeFileSync(file, JSON.stringify({ lavori: ["sposto"], scritto: 1, da: 1 }));
+const o = new C();
+o.cartella = cartella; o.py = "python3";
+o.apro = 1;
+await o.segnaOccupato();
+const primo = leggi();
+ora += 1000; o.sposto = { a: 1 };
+await o.segnaOccupato();
+const due = leggi();
+ora += 1000; delete o.apro; delete o.sposto;
+await o.segnaOccupato();
+const vuoto = leggi();
+ora += 1000; o.faccio = 1;
+await o.segnaOccupato();
+// un errore di scrittura (al posto del file una cartella) si riprova al battito dopo, anche a lista vuota
+fs.rmSync(file); fs.mkdirSync(file);
+ora += 1000; delete o.faccio;
+await o.segnaOccupato();
+await o.segnaOccupato();
+fs.rmdirSync(file);
+await o.segnaOccupato();
+const dopoErrore = leggi();
+console.log(JSON.stringify({ primo, due, vuoto, dopoErrore, registrati }));
+"""
+
+
+def vm80(b: Banco):
+    """occupato.json si riscrive dal mod anche se esiste già (#7019): segnaOccupato passa a writeTextFile il testo
+    letto, un errore lascia una riga nel registro e si riprova al battito dopo, anche a lista vuota."""
+    volta = (MOD_JS / "volta.js").read_text(encoding="utf-8")
+    corpo = metodo(volta, "async segnaOccupato() {")
+    if not corpo:
+        return "in volta.js manca segnaOccupato"
+    node = shutil.which("node")
+    if not node:
+        return None
+    sess = b.t / "sessioni.mjs"
+    shutil.copyfile(MOD_JS / "sessioni.js", sess)
+    cartella = b.t / "cache"
+    cartella.mkdir()
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_SCRIVE_OCCUPATO,
+                        json.dumps([sess.as_uri(), corpo, str(cartella)])],
+                       capture_output=True, text=True, timeout=30, cwd=str(b.t))
+    if r.returncode != 0:
+        return f"la prova di scrittura di occupato non gira: {(r.stderr or r.stdout).strip()[-300:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d["primo"] != {"lavori": ["apro"], "scritto": 1000000, "da": 1000000}:
+        return f"occupato.json già presente non si riscrive: {d['primo']}"
+    if d["due"]["lavori"] != ["apro", "sposto"] or d["vuoto"] != {"lavori": [], "scritto": 1002000, "da": None}:
+        return f"occupato.json non segue i lavori: {d['due']}, {d['vuoto']}"
+    if d["dopoErrore"] != {"lavori": [], "scritto": 1004000, "da": None}:
+        return f"dopo un errore di scrittura occupato.json non si riprova: {d['dopoErrore']}"
+    errori = [x for x in d["registrati"] if x["evento"] == "occupato"]
+    if len(errori) != 1:
+        return f"un errore fisso di scrittura deve dare una riga sola nel registro: {d['registrati']}"
+    return None
+
+
+PROVE = {"VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -3714,6 +3798,9 @@ SOLO_WINDOWS = {
 # I veleni sui file JS del mod (21/11/2026): (caso, file, testo da rompere, testo rotto). Il caso legge il mod
 # da MOD_JS, che --avvelena punta a una copia rotta.
 VELENI_JS = [
+    ("VM80", "volta.js", 'await writeTextFile(file, JSON.stringify(d), prima ?? null);', 'await writeTextFile(file, JSON.stringify(d));'),
+    ("VM80", "volta.js", '    const file = `${this.cartella}/occupato.json`;', '    this.occupato = d;\n    const file = `${this.cartella}/occupato.json`;'),
+    ("VM80", "volta.js", 'if (errore !== this.occupatoErrore) registra(', 'registra('),
     ("VM78", "sessioni.js", 'return v && typeof v === "object" ? Object.keys(v).length > 0 : Boolean(v);', 'return Boolean(v);'),
     ("VM78", "sessioni.js", '(prima?.lavori.length ? prima.da : ora)', 'ora'),
     ("VM78", "sessioni.js", '(!lavori.length || ora - prima.scritto < OCCUPATO_RISCRIVI_MS)', '(ora - prima.scritto < OCCUPATO_RISCRIVI_MS)'),
