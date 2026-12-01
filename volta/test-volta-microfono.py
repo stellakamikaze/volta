@@ -257,12 +257,18 @@ with tempfile.TemporaryDirectory(dir="/tmp") as d:
         return [int(x) for x in avvii.read_text().split()] if avvii.exists() else []
     try:
         PONTE.append(("il ponte apre il socket della barra", aspetta(sock.exists, 5)))
+        # il ritmo si misura dal primo byte arrivato (#6954, 1/12/2026): sul runner carico la ssh finta parte
+        # tardi, e un secondo contato dal socket dava 14720 byte di zeri, sotto la soglia, con il ponte giusto
+        aspetta(lambda: uscita.exists() and uscita.stat().st_size > 0, 5)
+        n0, t0 = (uscita.stat().st_size if uscita.exists() else 0), time.time()
         time.sleep(1)
         riposo = uscita.read_bytes() if uscita.exists() else b""
+        ritmo = (len(riposo) - n0) / max(time.time() - t0, 0.001)
         PONTE.append(("a riposo la cattura non gira", not pids() and not pronto.exists()))
-        PONTE.append(("a riposo escono solo zeri, a ritmo di tempo reale", 16000 < len(riposo) < 48000 and not riposo.strip(b"\0")))
-        if not (16000 < len(riposo) < 48000 and not riposo.strip(b"\0")):
-            print("DIAGNOSI #6954: riposo %d byte, non zeri %d, socket %s, stderr del ponte dopo" % (len(riposo), len(riposo.strip(b"\0")), sock.exists()))
+        PONTE.append(("a riposo escono solo zeri, a ritmo di tempo reale", 16000 < ritmo < 48000 and not riposo.strip(b"\0")))
+        if not (16000 < ritmo < 48000 and not riposo.strip(b"\0")):
+            print("DIAGNOSI #6954: riposo %d byte, %.0f byte/s dal primo, non zeri %d, socket %s, stderr del ponte dopo"
+                  % (len(riposo), ritmo, len(riposo.strip(b"\0")), sock.exists()))
         tieni(0.6)
         PONTE.append(("barra tenuta: la cattura parte una volta e crea microfono.pronto", len(pids()) == 1 and pronto.exists()))
         manda(b"0")
