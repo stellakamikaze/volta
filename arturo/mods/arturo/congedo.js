@@ -262,6 +262,12 @@ export const congedo = {
           // CONGEDO_RIPROVA_MS; prima partiva subito lo stop, e la sessione si fermava senza salvataggio.
           registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "riprova", errore: r.errore });
           scrivi({ fase: "attende", dal: Date.now(), tentativi: (Number(c.tentativi) || 0) + 1, riprova: Date.now() + CONGEDO_RIPROVA_MS });
+        } else if (r?.errore && p.fai === "fine" && c.auto) {
+          // la chiusura automatica non ferma mai una sessione senza /fine (1/12/2026: "l'importante
+          // è non perdere gli avanzamenti"): il congedo finisce qui, la sessione resta aperta e il giro dopo
+          // la riprova da capo
+          registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "lasciata aperta", errore: r.errore });
+          scrivi(null);
         } else if (r?.errore && p.fai === "fine") {
           // la ripresa con /fine non parte: la sessione si ferma comunque, e lo si dice
           notify({ title: `${c.titolo ?? "Sessione"}: chiusa senza /fine`, body: r.errore, level: "warning" });

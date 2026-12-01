@@ -9519,7 +9519,8 @@ def hz89(repo: Path, casa: Path) -> str | None:
         vj6904 = classe_volta(mod)
         for pezzo in ("const presenti = new Set(terminals().map((t) => t.address));", "agganciFalliti(), presenti);",
                       "presenti.has(ind) && !dentro[ind]));",
-                      '} else if (r?.irraggiungibile && p.fai === "fine" && (Number(c.tentativi) || 0) < CONGEDO_TENTATIVI) {'):
+                      '} else if (r?.irraggiungibile && p.fai === "fine" && (Number(c.tentativi) || 0) < CONGEDO_TENTATIVI) {',
+                      '} else if (r?.errore && p.fai === "fine" && c.auto) {'):
             if pezzo not in vj6904:
                 return f"congedo.js chiude schede ancora aperte o ferma senza /fine una macchina che non risponde (#6904): manca {pezzo[:70]}"
         if ", irraggiungibile: true };" not in (mod / "dati.js").read_text(encoding="utf-8"):
@@ -21070,6 +21071,7 @@ VELENI = [
     ('HZ102', 'shared/volta/mods/arturo/volta_sposta.py', '    if gi["ramo"] == "HEAD":\n', '    if False:\n'),
     ('HZ102', 'shared/volta/mods/arturo/volta_sposta.py', 'sf, perche = scheda_file()\nif not sf:', 'sf, perche = None, ""\nif not sf:'),
     ('HZ102', 'shared/volta/mods/arturo/volta_sposta.py', '    return re.sub(r"[^A-Za-z0-9]", "-", p)', '    return re.sub(r"[^A-Za-z0-9/]", "-", p)'),
+    ('HZ89', 'shared/volta/mods/arturo/congedo.js', '} else if (r?.errore && p.fai === "fine" && c.auto) {', '} else if (false) {'),
 ]
 
 
