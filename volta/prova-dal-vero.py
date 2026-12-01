@@ -109,7 +109,7 @@ PERDENTE3, VINCITORE3 = "cervo-vecchio", "cervo"
 REPO_FINTO3 = "prova/cervo"
 COPPIA3 = "|".join(sorted((PERDENTE3, VINCITORE3)))
 SPIA = "spia-giro"
-GIRO_BARRA = 30   # cx.timer.every(30000, (cx) => this.carica(cx)) di barra.js
+GIRO_BARRA = 120   # cx.timer.every(GIRO_MS, ...) di barra.js, GIRO_MS = 120000 (#7032)
 # La quarta coppia, per S6 (#6314): la cartella degli handoff del perdente è un collegamento a un'altra cartella,
 # un errore che Arturo dice riparabile. Il clic su Unisci deve far nascere la sessione che ripara, senza unire.
 PERDENTE4, VINCITORE4 = "airone-vecchio", "airone"
