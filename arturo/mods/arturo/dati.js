@@ -524,7 +524,27 @@ export const ETICHETTA = "arturo.sessione";
 
 // L'id sta su due macchine nell'ultima lettura di Volta (statiCorti, shared arturo.volta.stati): allora
 // un'etichetta vecchia col solo id non dice quale copia aggancia la scheda (etichettaDice di sessioni.js).
-const ambiguo = (id) => Boolean(shared("arturo.volta.stati")?.[id]?.doppio);
+const ambiguo = (id, stati = shared("arturo.volta.stati")) => Boolean(stati?.[id]?.doppio);
+
+// La fotografia di pannelli, terminali e chiavi condivise per schedeDi (#7020, 1/12/2026). Ogni shared()
+// copia la chiave intera, e schedeDi la leggeva per ogni coppia sessione e terminale: con molte sessioni il
+// tratto di leggi superava i 500 ms che Herdr concede, e veniva interrotto. Fuori da conFoto schedeDi legge
+// dal vivo, una volta per chiamata. Dentro conFoto (chi chiama schedeDi per ogni sessione in un giro) legge
+// una volta sola; chi cambia una di quelle chiavi dentro il giro chiama scordaFoto, e il resto legge dal vivo.
+let foto = null;
+export function scordaFoto() { foto = null; }
+const leggiFoto = () => ({
+  visti: new Set(panes().map((p) => p.terminal)),
+  terminali: terminals(),
+  tolti: shared("arturo.volta.tolti") ?? {},
+  occupate: shared("arturo.volta.dove")?.occupate ?? {},
+  stati: shared("arturo.volta.stati") ?? {},
+});
+export function conFoto(fn) {
+  if (foto) return fn();
+  foto = leggiFoto();
+  try { return fn(); } finally { foto = null; }
+}
 
 // Un argv come riga di comando per la shell di una scheda: fra apici ciò che non è una parola semplice.
 // Su Windows la shell della scheda è PowerShell (il programma ha un percorso come C:\...): lì una riga
@@ -545,12 +565,12 @@ export const comando = (argv) => {
 // scheda vecchia passava per la nuova e la nuova non si apriva (13/11/2026, #5537).
 export function schedeDi(s) {
   if (!s?.id) return [];
-  const visti = new Set(panes().map((p) => p.terminal));
-  const tolti = shared("arturo.volta.tolti") ?? {};
+  const { visti, terminali, tolti, occupate, stati } = foto ?? leggiFoto();
   const casa = s.host ?? "qui";
-  const l = terminals().filter((x) => visti.has(x.address) && [null, casa].includes(macchinaIndirizzo(x.address)) && !occupataDaAltra(x, s) &&
+  const l = terminali.filter((x) => visti.has(x.address) && [null, casa].includes(macchinaIndirizzo(x.address)) && !occupataDaAltra(x, s, occupate) &&
     !(tolti[x.address] && Date.now() - tolti[x.address] < TOLTI_MS));
-  const dice = (x) => etichettaDice(etichettaVista(x), s, ambiguo(s.id));
+  const amb = ambiguo(s.id, stati);
+  const dice = (x) => etichettaDice(etichettaVista(x), s, amb);
   const etichetta = l.filter((x) => dice(x) === true);
   return etichetta.concat(l.filter((x) => !etichetta.includes(x) && dice(x) === null && agganciataDa(x.argv, s, x.address)));
 }
@@ -582,15 +602,17 @@ export function ioQui() {
 export function altrove(s) {
   if (!s?.id || mie(s).length) return [];
   const visti = new Set(panes().map((p) => p.terminal));
+  const occupate = shared("arturo.volta.dove")?.occupate;
+  const amb = ambiguo(s.id);
   return terminals().filter((x) => !String(x.address).includes("/") && !visti.has(x.address) && (x.state ?? "live") === "live" &&
-    !occupataDaAltra(x, s) && suaScheda(x, s, ambiguo(s.id)));
+    !occupataDaAltra(x, s, occupate) && suaScheda(x, s, amb));
 }
 
 // Nel terminale gira adesso un'altra sessione interattiva (occupanti di sessioni.js, che volta.js mette
 // in shared arturo.volta.dove.occupate): etichetta e argv di nascita non valgono più. Il clic non la
 // porta davanti, non ci scrive l'aggancio e non la chiude come se fosse sua.
-function occupataDaAltra(x, s) {
-  const id = shared("arturo.volta.dove")?.occupate?.[x.address];
+function occupataDaAltra(x, s, occupate = shared("arturo.volta.dove")?.occupate) {
+  const id = occupate?.[x.address];
   return Boolean(id) && id !== s.id;
 }
 
@@ -683,6 +705,7 @@ export function segnaTolto(indirizzo) {
   const prima = shared("arturo.volta.tolti") ?? {};
   const tieni = Object.fromEntries(Object.entries(prima).filter(([, t]) => ora - t < 120000));
   setShared("arturo.volta.tolti", { ...tieni, [indirizzo]: ora });
+  scordaFoto();
 }
 
 // Le schede di questa macchina che agganciano una sessione in background dell'elenco, con la sessione:
