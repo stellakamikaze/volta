@@ -248,8 +248,13 @@ export const congedo = {
         if (r?.rifiutata && p.fai !== "rm") {
           // il controllo fresco sulla macchina (#5636): un'altra scheda la aggancia ancora, o l'hai riaperta
           // tu. La sessione resta aperta e il congedo finisce qui: niente stop dopo il rifiuto.
-          notify({ title: `${c.titolo ?? "Sessione"}: resta aperta`, body: r.errore, level: "info" });
-          registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "rifiutato", errore: r.errore });
+          // una cartella non fidata (#7076): la chiusura automatica riprova a ogni giro, l'avviso parte una volta
+          const sid = s?.id ?? c.id;
+          this.fiduciaDetta ??= new Set();
+          if (!(r.fiducia && c.auto && this.fiduciaDetta.has(sid)))
+            notify({ title: `${c.titolo ?? "Sessione"}: resta aperta`, body: r.errore, level: r.fiducia ? "warning" : "info" });
+          if (r.fiducia) this.fiduciaDetta.add(sid);
+          registra("congedo", { macchina: s?.host, sid, esito: "rifiutato", errore: r.errore });
           scrivi(null);
         } else if (p.fai === "rm") {
           // /fine ha salvato e la sessione è ferma: claude rm la toglie anche da claude agents (#5401).
@@ -262,10 +267,11 @@ export const congedo = {
           // CONGEDO_RIPROVA_MS; prima partiva subito lo stop, e la sessione si fermava senza salvataggio.
           registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "riprova", errore: r.errore });
           scrivi({ fase: "attende", dal: Date.now(), tentativi: (Number(c.tentativi) || 0) + 1, riprova: Date.now() + CONGEDO_RIPROVA_MS });
-        } else if (r?.errore && p.fai === "fine" && c.auto) {
+        } else if (r?.errore && p.fai === "fine" && c.auto && !r.fermata) {
           // la chiusura automatica non ferma mai una sessione senza /fine (1/12/2026: "l'importante
           // è non perdere gli avanzamenti"): il congedo finisce qui, la sessione resta aperta e il giro dopo
-          // la riprova da capo
+          // la riprova da capo. Con r.fermata lo stop è già passato (#7076): la sessione è ferma, e il ramo
+          // sotto lo dice con l'avviso "chiusa senza /fine" invece di registrare "lasciata aperta".
           registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "lasciata aperta", errore: r.errore });
           scrivi(null);
         } else if (r?.errore && p.fai === "fine") {
