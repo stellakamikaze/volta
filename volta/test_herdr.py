@@ -13390,7 +13390,7 @@ console.log(JSON.stringify(out));
 
 
 PROVA_BOZZA = r"""
-import { dopoRisposta, bozzaPersa, testoCasella, percheNonEntra, casellaVuota, rigaRisposta } from "./sessioni.mjs";
+import { dopoRisposta, bozzaPersa, testoCasella, percheNonEntra, casellaVuota, rigaRisposta, eraSuggerimento } from "./sessioni.mjs";
 const lista = { fonte: "progetto", sessione: "s1", quando: null, filoni: [{ nome: "x", voci: [{ n: 1, id: 11, testo: "a" }, { n: 2, id: 12, testo: "b" }] }] };
 const bozza = { quando: 100, ripartenza: 55, lista, scelte: { 2: { spunta: true, gesto: null, nota: "nota due" } }, generale: "g", testo: "Lavora su #12 b." };
 const st = { bozze: { s1: bozza }, mandate: {}, aperte: { s1: false } };
@@ -13408,7 +13408,10 @@ const caselle = [testoCasella(box("❯ ")), testoCasella(box("❯ ciao note")),
 const perche = [percheNonEntra(box("❯ ")), percheNonEntra(box("❯ ciao")), percheNonEntra("x")];
 const vuote = [casellaVuota(box("❯ ")), casellaVuota(box("❯ ciao"))];
 const riga = rigaRisposta({ chiave: "k" }, "x".repeat(900), "scheda", "ok").scelta.length;
-console.log(JSON.stringify({ ok, ko, altro, niente, doppia, persa, ripresa, inViaggio, caselle, perche, vuote, riga }));
+// il suggerimento grigio sparisce al tasto di prova; una bozza vera resta con la x; una casella vuota non si prova
+const sugg = [eraSuggerimento(box("❯ 1 fatto, 7 scarta, 6"), box("❯ x")), eraSuggerimento(box("❯ una bozza"), box("❯ una bozzax")),
+              eraSuggerimento(box("❯ "), box("❯ x")), eraSuggerimento(box("❯ x"), box("❯ xx")), eraSuggerimento(box("❯ ciao"), "niente")];
+console.log(JSON.stringify({ ok, ko, altro, niente, doppia, persa, ripresa, inViaggio, caselle, perche, vuote, riga, sugg }));
 """
 
 
@@ -13582,7 +13585,9 @@ def hz160(repo: Path, casa: Path) -> str | None:
                          'this.persa ? `Non è arrivata: ${this.persa}.'),
         "volta.js": ("esitoChecklist(Boolean(r?.ok), r?.errore);", 'esitoChecklist(false, canale === "dialogo"',
                      'setShared("arturo.checklist.mandate", st.mandate);'),
-        "risposte.js": ("const perche = percheNonEntra(schermo.stdout);", '        r = await hc(["send", "--force", a, testo]);'),
+        "risposte.js": ("const perche = percheNonEntra(schermo.stdout);", '        r = await hc(["send", "--force", a, testo]);',
+                        "if (perche && !(await soloSuggerimento(a, schermo.stdout))) { errore = perche; continue; }",
+                        'await hc(["keys", a, "backspace"]);'),
     }
     for f, cc in pezzi.items():
         testo = classe_volta(mod) if f == "volta.js" else (mod / f).read_text(encoding="utf-8")
@@ -13621,6 +13626,8 @@ def hz160(repo: Path, casa: Path) -> str | None:
         return f"percheNonEntra non dice cosa blocca la risposta: {d['perche']}"
     if d["riga"] != 900:
         return f"il registro taglia ancora la scelta della checklist: {d['riga']} caratteri su 900"
+    if d["sugg"] != [True, False, False, False, False]:
+        return f"eraSuggerimento non separa il suggerimento grigio di Claude Code da una bozza vera: {d['sugg']}"
     return None
 
 
@@ -19959,6 +19966,7 @@ VELENI = [
     ("HZ160", "shared/volta/mods/arturo/sessioni.js", "scelta: String(testo ?? \"\").trim().slice(0, TESTO_CHECKLIST_MAX),", "scelta: String(testo ?? \"\").trim().slice(0, 200),"),
     ("HZ160", "shared/volta/mods/arturo/checklist.js", "    this.fuoco = n;\n", ""),
     ("HZ160", "shared/volta/mods/arturo/risposte.js", '        r = await hc(["send", "--force", a, testo]);\n', ""),
+    ("HZ160", "shared/volta/mods/arturo/sessioni.js", "&& testoCasella(dopo) === PROVA_SUGGERIMENTO;", "&& testoCasella(dopo) !== null;"),
     ('HZ158', 'shared/volta/mods/arturo/volta_sonda.py', '    if v.get("file") == f and v.get("ino") == info.st_ino', '    if False and v.get("ino") == info.st_ino'),
     ('HZ158', 'shared/volta/mods/arturo/volta_sonda.py', '            if not st["fineFatta"] and not tx.startswith', '            if False and not tx.startswith'),
     ('HZ159', 'shared/volta/mods/arturo/sessioni.js', '  if (inAnnullo(c, ora)) return { fai: "attendi" };\n', ''),
@@ -21131,8 +21139,8 @@ VELENI = [
     ("HZ59", "shared/volta/mods/arturo/dati.js", '      ...(valore ? ["--", valore] : [])], { timeout: tettoDi("cambia") });', '      "--", valore], { timeout: tettoDi("cambia") });'),
     ("HZ59", "shared/volta/mods/arturo/dati.js", '    if (!p || panes().filter((x) => x.tab === p.tab).length !== 1) continue;', '    if (!p) continue;'),
     ("HZ59", "shared/volta/mods/arturo/dati.js", 'run("tab.rename", { id: p.tab, name: String(nome).slice(0, 40) });', 'run("tab.rename", { id: p.tab, name: String(nome) });'),
-    ("HZ59", "shared/volta/mods/arturo/risposte.js", '    if (await nuda(a)) continue;\n    try {\n      const schermo = await hc(["read", a]);\n      if (schermo.code !== 0 || !casellaVuota', '    try {\n      const schermo = await hc(["read", a]);\n      if (schermo.code !== 0 || !casellaVuota'),
-    ("HZ59", "shared/volta/mods/arturo/risposte.js", '      if (schermo.code !== 0 || !casellaVuota(schermo.stdout)) continue;', '      if (schermo.code !== 0) continue;'),
+    ("HZ59", "shared/volta/mods/arturo/risposte.js", '    if (await nuda(a)) continue;\n    try {\n      const schermo = await hc(["read", a]);\n      if (schermo.code !== 0 || !(casellaVuota', '    try {\n      const schermo = await hc(["read", a]);\n      if (schermo.code !== 0 || !(casellaVuota'),
+    ("HZ59", "shared/volta/mods/arturo/risposte.js", '      if (schermo.code !== 0 || !(casellaVuota(schermo.stdout) || await soloSuggerimento(a, schermo.stdout))) continue;', '      if (schermo.code !== 0) continue;'),
     ("HZ59", "shared/volta/mods/arturo/risposte.js", '      scritto = r.code === 0;', '      scritto = true;'),
     ("HZ59", "shared/volta/mods/arturo/risposte.js", '  if (!scritto) return false;\n', ''),
     ("HZ59", "shared/volta/mods/arturo/risposte.js", '    } catch { /* si prova la scheda dopo */ }\n    break;\n', '    } catch { /* si prova la scheda dopo */ }\n'),

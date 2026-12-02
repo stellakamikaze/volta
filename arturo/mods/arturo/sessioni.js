@@ -2575,6 +2575,13 @@ export function testoCasella(schermo) {
   return t === "" || /^Try ".*"$/.test(t) ? "" : t;
 }
 
+// Il suggerimento del prossimo messaggio: Claude Code lo mostra in grigio nella casella vuota, senza "Try", e
+// hc read non porta i colori. Si leggeva come una bozza, e la checklist non partiva (2/12/2026: "1 fatto, 7
+// scarta, 6"). La prova: un tasto PROVA_SUGGERIMENTO nella casella, poi si rilegge. Un suggerimento sparisce al
+// primo tasto e resta la sola lettera; una bozza vera resta, con la lettera accanto. Poi un backspace la toglie.
+export const PROVA_SUGGERIMENTO = "x";
+export const eraSuggerimento = (prima, dopo) => Boolean(testoCasella(prima)) && testoCasella(dopo) === PROVA_SUGGERIMENTO;
+
 // Il secondo tentativo con hc send --force (#6905): null se lo schermo mostra la casella vuota e nessun dialogo
 // di permesso, altrimenti il motivo per non forzare.
 export function nonForzare(schermo) {
