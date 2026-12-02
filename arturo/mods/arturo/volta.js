@@ -742,9 +742,10 @@ export class Volta {
 
   // Un giro di volta_sonda.py volta, mai due insieme: con una macchina lenta un giro dura qualche secondo.
   aggiorna(cx, gesto = true) {
+    // l'attesa su sessioni.json ferma da una lettura interrotta riparte (#7132)
+    this.rianimaGuardia(cx);
     this.battito();
     this.sciogliAppese();
-    this.rianimaGuardia(cx);
     if (!this.script) return;
     // Un giro appeso si lascia andare dopo due tetti (19/11/2026): il 18/11 alle 23:00 un giro non è più
     // tornato, nonostante il timeout di exec, e la barra è rimasta ferma sull'elenco della sera fino al
