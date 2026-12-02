@@ -30,6 +30,7 @@ import { instrada } from "./comandi.js";
 import { pastigliaTutto } from "./sposta.js";
 import { apriContesto } from "./contestoui.js";
 import { unisci, unisciLotto, scartaDoppione, riprendiDoppione, rileggiProgetti } from "./operazioni.js";
+import { statiOra, passo, snella } from "./rilettura.js";
 
 export class Marchio {
   render() {
@@ -47,7 +48,6 @@ export class Barra {
   init(_p, cx) {
     this.vista = null;
     this.errore = null;
-    this.firma = "";
     // In cima alla barra: tutte le sessioni di tutte le macchine (Volta, volta.js).
     this.volta = new Volta();
     this.volta.init(cx);
@@ -58,13 +58,21 @@ export class Barra {
     // La guida si apre da sola la prima volta, per chi arriva da /setup e per chi usa già Arturo.
     this.primoAvvio = !shared("arturo.guida");
     if (this.primoAvvio) cx.timer.after(900, () => { setShared("arturo.guida", "vista"); apriGuida(); });
-    cx.timer.every(30000, (cx) => this.carica(cx));
-    // Quando una sessione cambia stato, i todo possono essere cambiati: si rileggono.
+    // Il giro lungo prende i todo cambiati altrove (un'altra macchina, la fonte del team). Era di 30 s: con
+    // 600 KB a lettura (#7032) erano quasi 3000 letture al giorno.
+    cx.timer.every(GIRO_MS, (cx) => this.carica(cx));
+    // I todo cambiano quando una sessione finisce di lavorare, anche una in background di questa macchina
+    // che Herdr non vede (statiQui), o quando il pannello ne scrive uno (shared arturo.scritto). Prima la
+    // barra rileggeva a ogni cambio di stato di qualunque sessione (#7032): rilettura.js dice quando.
+    this.scritto = shared("arturo.scritto") ?? "";
     cx.timer.every(3000, (cx) => {
-      // Cambiano i conti della barra anche un todo scritto dal pannello (shared arturo.scritto) e una
-      // sessione in background di questa macchina, che Herdr non vede (statiQui).
-      const f = agents().map((a) => `${a.address}:${a.status}`).join(",") + `|${JSON.stringify(statiQui())}|${shared("arturo.scritto") ?? ""}`;
-      if (f !== this.firma) { this.firma = f; this.carica(cx); }
+      const ora = statiOra(agents(), statiQui());
+      const scritto = shared("arturo.scritto") ?? "";
+      const p = passo({ prima: this.statiPrima, ora, scrittoPrima: this.scritto, scritto, scadenza: this.scadenza, adesso: Date.now() });
+      this.statiPrima = ora;
+      this.scritto = scritto;
+      this.scadenza = p.scadenza;
+      if (p.leggi) this.carica(cx);
       this.pannelloArturo(cx);
     });
     // I comandi "arturo.<nome>" (comandi.js dice cosa chiede ognuno). Un comando che si rompe non ferma
@@ -213,7 +221,7 @@ export class Barra {
       // una lettura lasciata andare e tornata tardi non scrive sopra quella partita dopo
       if (this.ultimaCarica !== mio) return;
       if (r.ok) {
-        this.vista = r.json;
+        this.vista = snella(r.json);
         this.errore = null;
         // Per la testata e il pannello Da fare: il nome per la fonte, il titolo e la riga di ogni progetto.
         const mappa = {};
@@ -302,6 +310,8 @@ export class Barra {
 // Le note ancora da guardare (aperte o prese da Claude), da shared arturo.note della barra di stato.
 // il tetto di una lettura della barra: tre comandi di Arturo (ARTURO_MAX_MS di dati.js, 45 s) e le cartelle
 const LETTURA_MS = 150000;
+// Ogni quanto la barra rilegge i todo anche senza sessioni che finiscono (#7032).
+const GIRO_MS = 120000;
 // I comandi che senza la CLI di Arturo non hanno dati: il contesto, la settimana dei todo, la checklist.
 const CHIEDONO_ARTURO = new Set(["contesto", "settimana", "checklist"]);
 const aperteNote = () => (shared("arturo.note") ?? []).filter((n) => APERTE.has(n?.stato)).length;
