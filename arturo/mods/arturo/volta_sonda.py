@@ -2529,28 +2529,116 @@ def riga():
     if v is None:
         return False
     return next((s for s in v if s.get("id") == sid), None)
+SPENTA_MS = 10 * 60000
+def spente():
+    # Le macchine che herdr-core di qui non raggiunge da almeno SPENTA_MS (hc machine ls, minuscole). Un errore
+    # dà l'insieme vuoto: ogni aggancio conta, come prima. VOLTA_MACCHINE (prove): il JSON di hc machine ls.
+    try:
+        finte = os.environ.get("VOLTA_MACCHINE")
+        if finte:
+            with open(finte, encoding="utf-8") as fh:
+                testo = fh.read()
+        else:
+            hc = shutil.which("hc") or os.path.expanduser("~/.local/bin/hc" + fine)
+            r = subprocess.run([hc, "machine", "ls"], capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", stdin=subprocess.DEVNULL, timeout=15)
+            if r.returncode != 0:
+                return set()
+            testo = r.stdout
+        ora = time.time() * 1000
+        via = set()
+        for m in json.loads(testo).get("machines") or []:
+            if m.get("state") != "unreachable" or ora - float(m.get("since_ms") or ora) < SPENTA_MS:
+                continue
+            via |= {str(m[k]).lower() for k in ("name", "host", "target") if m.get(k)}
+        return via
+    except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
+        return set()
+def terminali():
+    # {pid della shell: segno} delle schede di herdr-core etichettate arturo.sessione=qui:<sid>. Il core tiene
+    # l'argv di nascita: dopo un riaggancio la shell è "zsh -li" e ps non mostra più VOLTA_DA. Un errore dà {}.
+    # VOLTA_TERMINALI (prove): un JSON [{"pid", "argv"}].
+    try:
+        finti = os.environ.get("VOLTA_TERMINALI")
+        if finti:
+            with open(finti, encoding="utf-8") as fh:
+                voci = json.load(fh)
+        else:
+            hc = shutil.which("hc") or os.path.expanduser("~/.local/bin/hc" + fine)
+            r = subprocess.run([hc, "ls", "--json", "--label", "arturo.sessione=qui:" + sid], capture_output=True,
+                               text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=15)
+            if r.returncode != 0:
+                return {}
+            voci = []
+            for t in json.loads(r.stdout).get("terminals") or []:
+                a = str(t.get("address") or "")
+                if not a or "/" in a:
+                    continue
+                g = subprocess.run([hc, "get", "--json", a], capture_output=True, text=True, encoding="utf-8",
+                                   errors="replace", stdin=subprocess.DEVNULL, timeout=15)
+                if g.returncode == 0:
+                    voci.append(json.loads(g.stdout))
+        out = {}
+        for v in voci:
+            s = next((x[len("VOLTA_DA="):] for x in v.get("argv") or [] if isinstance(x, str) and x.startswith("VOLTA_DA=")), None)
+            if v.get("pid") and s:
+                out[str(v["pid"])] = s.lower()
+        return out
+    except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
+        return {}
 def agganci():
+    # Le schede che agganciano sid. Una scheda aperta da un'altra macchina porta VOLTA_DA=<macchina> nella shell
+    # che la tiene (argvRemoto di sessioni.js). Se quella macchina è spenta, herdr-core di qui tiene viva la
+    # scheda, ma nessuno la guarda: non conta, o ⌘W da un'altra finestra non chiuderebbe più (2/12/2026).
+    # Le righe sono "pid ppid comando" (ps vero, e prove che lo scrivono) oppure il solo comando.
     forma = re.compile(r'^(?:"[^"]*[\\/]claude(?:\.exe)?"|(?:\S*[\\/])?claude(?:\.exe)?)\s+attach\s+' + re.escape(sid) + r'(?:\s|$)', re.I)
     finti = os.environ.get("VOLTA_PROCESSI")
     if finti:
         try:
             with open(finti, encoding="utf-8") as fh:
-                return sum(1 for x in fh.read().splitlines() if forma.match(x.strip()))
+                righe = fh.read().splitlines()
         except OSError:
             return None
-    try:
-        if os.name == "nt":
-            argv = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                    "Get-CimInstance Win32_Process -Filter \"Name like 'claude%'\" | ForEach-Object { $_.CommandLine }"]
-        else:
-            argv = ["ps", "ax", "-o", "command="]
-        r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           stdin=subprocess.DEVNULL, timeout=20)
-    except (OSError, subprocess.SubprocessError):
+    else:
+        try:
+            if os.name == "nt":
+                argv = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                        "Get-CimInstance Win32_Process -Filter \"Name like 'claude%'\" | ForEach-Object { $_.CommandLine }"]
+            else:
+                argv = ["ps", "ax", "-o", "pid=,ppid=,command="]
+            r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               stdin=subprocess.DEVNULL, timeout=20)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if r.returncode != 0:
+            return None
+        righe = (r.stdout or "").splitlines()
+    proc, attach = {}, []
+    for x in righe:
+        m = re.match(r'^\s*(\d+)\s+(\d+)\s+(.*)$', x)
+        pid, ppid, cmd = (m.group(1), m.group(2), m.group(3).strip()) if m else (None, None, x.strip())
+        if pid:
+            proc[pid] = (ppid, cmd)
+        if forma.match(cmd):
+            attach.append(pid)
+    if not attach:
+        return 0
+    core = terminali() if any(attach) else {}
+    def da(pid):
+        for _ in range(8):
+            if not pid or pid not in proc:
+                return None
+            ppid, cmd = proc[pid]
+            s = re.search(r'(?:^|\s)VOLTA_DA=(\S+)', cmd)
+            if s:
+                return s.group(1).lower()
+            if pid in core:
+                return core[pid]
+            pid = ppid
         return None
-    if r.returncode != 0:
-        return None
-    return sum(1 for x in (r.stdout or "").splitlines() if forma.match(x.strip()))
+    segni = [da(p) for p in attach]
+    via = spente() if any(segni) else set()
+    return sum(1 for d in segni if not d or d not in via)
 s = riga()
 stato = (s.get("status") or s.get("state") or "") if s else ""
 ferme = ("stopped", "done", "failed", "crashed")
