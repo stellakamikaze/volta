@@ -43,6 +43,8 @@ import { vista } from "./vista.js";
 
 // Ogni quanto si guarda lo stato degli agenti di Herdr (agents(), una lettura in memoria, senza processi).
 const OGNI_AGENTI = 2000;
+// Lo stesso testo di sessioni.json si rielabora comunque dopo questo tempo (#7077): salvaHandoff dipende dall'ora.
+const RILEGGI_MS = 60000;
 // La scrittura del registro resta ogni 30 s. Le note
 // ogni 2 minuti (step 6, #5583): volta_note.py va su tutte le macchine insieme, e una nota nuova non ha fretta.
 const NOTE_MS = 120000, REGISTRO_MS = 30000;
@@ -461,8 +463,16 @@ export class Volta {
       if (errore !== this.letturaErrore) registra("lettura elenco", { esito: "errore", errore, livello: "avviso" });
       this.letturaErrore = errore;
     }
+    // Lo stesso testo dell'ultima lettura (#7077): la sonda riscrive sessioni.json solo se cambia, e lo stesso
+    // giro lo leggeva due volte (watchFolder e la fine di aggiorna). JSON.parse fa sempre un oggetto nuovo, e
+    // ogni lettura rifaceva dalVivo, la Coda e gli avvisi su dati identici. Una volta al minuto si rielabora
+    // lo stesso: l'handoff di una macchina giù da DIMENTICA_MS (salvaHandoff) dipende dall'ora, non dal file.
     try {
-      if (testo) this.dati = normalizza(JSON.parse(testo));
+      if (testo && (testo !== this.testoLetto || Date.now() - (this.lettoIl ?? 0) >= RILEGGI_MS)) {
+        this.dati = normalizza(JSON.parse(testo));
+        this.testoLetto = testo;
+        this.lettoIl = Date.now();
+      }
     } catch { /* un file a metà: resta l'ultima lettura buona */ }
     // un file di una versione che questo mod non conosce (una sonda più nuova del mod, #5584): si legge lo
     // stesso, e il registro lo dice una volta
@@ -490,11 +500,16 @@ export class Volta {
         notify({ title: `${titolo(s)} ti aspetta`, body: `Su ${s.macchina}: aprila da Tutte le sessioni.`, level: "info" });
       const st = statiCorti(this.dati);
       if (JSON.stringify(st) !== JSON.stringify(shared("arturo.volta.stati") ?? {})) { setShared("arturo.volta.stati", st); scordaFoto(); }
+      // un turno nuovo col suo tetto di 500 ms (#7077, AGENTS.md): la lettura intera in un turno solo superava
+      // il tetto col Mac carico, e QuickJS la interrompeva a metà senza dirlo
+      await cx.sleep(0);
       this.aggiornaCoda();
       this.rimettiGiudice(cx);
     }
+    await cx.sleep(0);
     this.portaNomi();
     this.portaInizi();
+    await cx.sleep(0);
     this.ordinaAgenti();
     // Le macchine per la riga "Nasce su" (dati.js altreMacchine), scritte solo quando cambiano.
     const m = (this.dati?.macchine ?? []).map((x) => ({ host: x.host, macchina: x.macchina, questa: Boolean(x.questa), giu: Boolean(x.irraggiungibile),
@@ -882,15 +897,17 @@ export class Volta {
   }
   ordinaAgentiOra() {
     const { sessioni, ids } = this.idsGiro();
-    const out = [];
+    const perChiave = new Map();
+    for (const x of sessioni) { const k = chiave(x); if (!perChiave.has(k)) perChiave.set(k, x); }
+    const out = new Set();
     for (const id of ids) {
-      const s = id.startsWith(SCHEDA) ? null : sessioni.find((x) => chiave(x) === id);
+      const s = id.startsWith(SCHEDA) ? null : perChiave.get(id);
       const l = id.startsWith(SCHEDA) ? [id.slice(SCHEDA.length)] : s ? schedeDi(s).map((x) => x.address) : [];
       if (s?.terminale && s.tipo !== "background") l.push(s.questa ? s.terminale : `${s.host}/${s.terminale}`);
-      for (const a of l) if (!out.includes(a)) out.push(a);
+      for (const a of l) out.add(a);
     }
-    const f = out.join(",");
-    if (f !== this.ordineAgenti) { this.ordineAgenti = f; setAgentOrder(out); }
+    const f = [...out].join(",");
+    if (f !== this.ordineAgenti) { this.ordineAgenti = f; setAgentOrder([...out]); }
   }
 
   // La sessione della scheda in primo piano, per "Sposta su" della testata (testata.js e sposta.js, che

@@ -3372,8 +3372,10 @@ def hz39(repo: Path, casa: Path) -> str | None:
                         ("todo.js", "statoSpazio(spazio(p))"), ("todo.js", "    const st = statoSpazio(s);"),
                         ("barra.js", "statiOra(agents(), statiQui())"),  # la stella del marchio è ferma dal 13/11 (#5488)
                         # #5587: agent.next di Herdr segue il giro di ⌘↓, mandato a ogni lettura dell'elenco
-                        ("volta.js", "if (f !== this.ordineAgenti) { this.ordineAgenti = f; setAgentOrder(out); }"),
-                        ("volta.js", "    this.portaInizi();\n    this.ordinaAgenti();"),
+                        ("volta.js", "if (f !== this.ordineAgenti) { this.ordineAgenti = f; setAgentOrder([...out]); }"),
+                        ("volta.js", "    this.portaInizi();\n    await cx.sleep(0);\n    this.ordinaAgenti();"),
+                        ("volta.js", "if (testo && (testo !== this.testoLetto || Date.now() - (this.lettoIl ?? 0) >= RILEGGI_MS)) {"),
+                        ("dati.js", "  if (g) return g.slice();"),
                         ("volta.js", "const { sessioni, ids } = conFoto(() => this.idsGiro());\n    const st = statoGiro(this.giroSt, ids, Date.now());")):
         if pezzo not in (dj if file == "dati.js" else (mod / file).read_text(encoding="utf-8")):
             return f"{file} non legge lo stato di Volta per le sessioni agganciate: manca {pezzo}"
@@ -20961,7 +20963,7 @@ VELENI = [
     ("HZ39", "shared/volta/mods/arturo/aperture.js", 'if (statoAgganciata(g) === "blocked") return notify', 'if (false) return notify'),
     ("HZ39", "shared/volta/mods/arturo/dati.js", '  if (a?.status) return a.status;\n', '\n'),
     ("HZ39", "shared/volta/mods/arturo/dati.js", 'x.address === g.terminal && x.app === "claude-code")', 'x.address === g.terminal)'),
-    ("HZ39", "shared/volta/mods/arturo/volta.js", '    this.portaInizi();\n    this.ordinaAgenti();', '    this.portaInizi();'),
+    ("HZ39", "shared/volta/mods/arturo/volta.js", '    this.portaInizi();\n    await cx.sleep(0);\n    this.ordinaAgenti();', '    this.portaInizi();'),
     ("HZ39", "shared/volta/mods/arturo/aperture.js", 'const g = a || !s ? null : schedaAgganciata(s);', 'const g = null;'),
     ("HZ39", "shared/volta/mods/arturo/dati.js", 'stato: statoSpazio(s)', 'stato: s?.status ?? null'),
     ("HZ39", "shared/volta/mods/arturo/testata.js", 'const st = direttore ? null : statoScheda(s, tab);', 'const st = direttore ? null : s?.status;'),
