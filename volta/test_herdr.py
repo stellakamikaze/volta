@@ -3371,7 +3371,7 @@ def hz39(repo: Path, casa: Path) -> str | None:
                         # #5587: agent.next di Herdr segue il giro di ⌘↓, mandato a ogni lettura dell'elenco
                         ("volta.js", "if (f !== this.ordineAgenti) { this.ordineAgenti = f; setAgentOrder(out); }"),
                         ("volta.js", "    this.portaInizi();\n    this.ordinaAgenti();"),
-                        ("volta.js", "const { sessioni, ids } = this.idsGiro();\n    const st = statoGiro(this.giroSt, ids, Date.now());")):
+                        ("volta.js", "const { sessioni, ids } = conFoto(() => this.idsGiro());\n    const st = statoGiro(this.giroSt, ids, Date.now());")):
         if pezzo not in (dj if file == "dati.js" else (mod / file).read_text(encoding="utf-8")):
             return f"{file} non legge lo stato di Volta per le sessioni agganciate: manca {pezzo}"
     return None
@@ -3519,7 +3519,7 @@ def hz40(repo: Path, casa: Path) -> str | None:
                   'agents().filter((a) => a.app === "claude-code")', "schedeDi(s).some((t) => daHerdr.has(t.address))",
                   'sbirciabile(schedeDi(s))', 'if (vivo) return run("terminal.peek", { terminal: vivo });',
                   "this.dati = this.dalVivo(this.dati);", "cx.timer.every(OGNI_AGENTI, (cx) => this.guardaAgenti(cx));",
-                  "return conAgenti(d, agents(), (s) => {", "const f = firmaAgenti(agents());"):
+                  "return conFoto(() => conAgenti(d, agents(), (s) => {", "const f = firmaAgenti(agents());"):
         if pezzo not in vj:
             return f"volta.js non usa {pezzo}"
     if '[c.volta, ...entroDi(verbo === "respawn" ? "respawn" : "azione"), "azione", s.host, verbo, s.id, ...(congedo ? ["--congedo"] : [])]' not in (mod / "dati.js").read_text(encoding="utf-8"):
@@ -20153,7 +20153,7 @@ VELENI = [
     ('HZ119', 'shared/volta/mods/arturo/sessioni.js', ', ...(d.has(s.id) ? { doppio: true } : {}) };', ' };'),
     ('HZ119', 'shared/volta/mods/arturo/sessioni.js', "    if (x.startsWith(\"-\")) { if (x.length === 2 && OPZIONI_CON_VALORE.has(x[1])) j++; continue; }", "    if (x.startsWith(\"-\")) continue;"),
     ('HZ119', 'shared/volta/mods/arturo/microfono.js', ' && (host === null || (x.host ?? "qui") === host));', ');'),
-    ('HZ119', 'shared/volta/mods/arturo/dati.js', 'const ambiguo = (id) => Boolean(shared("arturo.volta.stati")?.[id]?.doppio);', 'const ambiguo = (id) => false;'),
+    ('HZ119', 'shared/volta/mods/arturo/dati.js', 'const ambiguo = (id, stati = shared("arturo.volta.stati")) => Boolean(stati?.[id]?.doppio);', 'const ambiguo = (id, stati) => false;'),
     ('HZ119', 'shared/volta/mods/arturo/dati.js', "    const dice = (y) => etichettaDice(e, y, due.has(y.id));","    const dice = (y) => (x.labels?.[ETICHETTA] === y.id ? true : null);"),
     ('HZ119', 'shared/volta/mods/arturo/congedo.js', '      const s = trova(this.dati?.sessioni, c) ?? undefined;', '      const s = (this.dati?.sessioni ?? []).find((x) => x.sessionId === c.sessionId || (c.id && x.id === c.id));'),
     ('HZ52', 'shared/volta/mods/arturo/aperture.js', '  const v = macchinaIndirizzo(t?.address) ? `qui:${s.id}` : chiaveSessione(s);', '  const v = s.id;'),
@@ -20381,7 +20381,7 @@ VELENI = [
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '"chiusa": senza and chiusa_senza(s),', '"chiusa": False,'),
     ('HZ89', 'shared/volta/mods/arturo/vista.js', '    chiudiSchede(s);\n    this.congeda(s, cx);', '    chiudiSchede(s);\n    azioneSessione(s, "stop");'),
     ('HZ89', 'shared/volta/mods/arturo/dati.js', '    segnaTolto(t.address);\n    chiudiTerminale(t.address);', '    chiudiTerminale(t.address);'),
-    ('HZ87', 'shared/volta/mods/arturo/dati.js', 'const l = terminals().filter((x) => visti.has(x.address) && [null, casa].includes(macchinaIndirizzo(x.address)) && !occupataDaAltra(x, s) &&','const l = terminals().filter((x) => visti.has(x.address) && !occupataDaAltra(x, s) &&'),
+    ('HZ87', 'shared/volta/mods/arturo/dati.js', 'const l = terminali.filter((x) => visti.has(x.address) && [null, casa].includes(macchinaIndirizzo(x.address)) && !occupataDaAltra(x, s, occupate) &&','const l = terminali.filter((x) => visti.has(x.address) && !occupataDaAltra(x, s, occupate) &&'),
     ('HZ87', 'shared/volta/mods/arturo/aperture.js', '  if (riavviata || m?.fermo) return fallita(m);', '  if (riavviata) return fallita(m);'),
     ('HZ87', 'shared/volta/mods/arturo/aperture.js', '  if (riavviata || m?.fermo) return fallita(m);', '  if (riavviata || m) return fallita(m);'),
     ('HZ87', 'shared/volta/mods/arturo/aperture.js', '({ errore: m?.testo ?? "Claude non resta aperto', '({ errore: "Claude non resta aperto'),
@@ -20531,8 +20531,8 @@ VELENI = [
     ('HZ77', 'shared/volta/mods/arturo/dati.js', '  if (!s?.id || mie(s).length) return [];\n  const visti', '  if (!s?.id) return [];\n  const visti'),
     ('HZ77', 'shared/volta/mods/arturo/dati.js', '!String(x.address).includes("/") && !visti.has(x.address) && (x.state ?? "live") === "live" &&', '!String(x.address).includes("/") && !visti.has(x.address) &&'),
     ('HZ77', 'shared/volta/mods/arturo/dati.js', '(x.state ?? "live") === "live" &&', 'x.state === "live" &&'),
-    ('HZ77', 'shared/volta/mods/arturo/dati.js', '!occupataDaAltra(x, s) && suaScheda(x, s, ambiguo(s.id)));', '!occupataDaAltra(x, s) && agganciata(x.argv, s));'),
-    ('HZ77', 'shared/volta/mods/arturo/dati.js', '!occupataDaAltra(x, s) && suaScheda(x, s, ambiguo(s.id)));', '!occupataDaAltra(x, s) && etichettaDice(x.labels?.[ETICHETTA], s, ambiguo(s.id)) === true);'),
+    ('HZ77', 'shared/volta/mods/arturo/dati.js', '!occupataDaAltra(x, s, occupate) && suaScheda(x, s, amb));', '!occupataDaAltra(x, s, occupate) && agganciata(x.argv, s));'),
+    ('HZ77', 'shared/volta/mods/arturo/dati.js', '!occupataDaAltra(x, s, occupate) && suaScheda(x, s, amb));', '!occupataDaAltra(x, s, occupate) && etichettaDice(x.labels?.[ETICHETTA], s, amb) === true);'),
     ('HZ77', 'shared/volta/mods/arturo/dati.js', '  for (const t of l) { segnaTolto(t.address); run("terminal.kill", { terminal: t.address }); }\n  return l.length;', '  return l.length;'),
     ('HZ77', 'shared/volta/mods/arturo/dati.js', '  for (const t of l) { segnaTolto(t.address); run("terminal.kill", { terminal: t.address }); }\n  return l.length;', '  for (const t of l.slice(0, 1)) { segnaTolto(t.address); run("terminal.kill", { terminal: t.address }); }\n  return l.length;'),
     ('HZ77', 'shared/volta/mods/arturo/dati.js', '  for (const t of l) { segnaTolto(t.address); run("terminal.kill", { terminal: t.address }); }\n  return l.length;', '  for (const t of l) { segnaTolto(t.address); run("terminal.kill", { terminal: t.address }); }\n  return 0;'),

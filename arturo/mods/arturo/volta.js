@@ -22,6 +22,7 @@ import { exec, readTextFile, writeTextFile, appHome, home, shared, setShared, wa
 import { impostaProgetti, gruppi, ordineGiro, statoGiro, passoGiro, GIRO_MS, sessioneDi, sessioneDavanti, titolo, clic, nuoveInAttesa, statiCorti, daPortare, daIniziare, nomeProgetto, progettoDi, chiusa, chiave, vociRipartenza, checklistMandata } from "./sessioni.js";
 import { entrate, fase } from "./sessioni.js";
 import { config, mostra, azioneSessione, esito, altrove, stacca } from "./dati.js";
+import { conFoto, scordaFoto } from "./dati.js";
 import { libero, schedeDi, cacheVolta, nomeMacchina, leggiNomiSchede, salvaNomiSchede, registra, svuotaRegistro, nuda } from "./dati.js";
 import { giuDa, dimenticata, testoHandoff, promptRipresa } from "./sessioni.js";
 import { cartellaHandoff, nomeFile, creaCartella, leggiGiu, scriviGiu } from "./dati.js";
@@ -475,10 +476,10 @@ export class Volta {
       // di src/model.rs): Volta avvisa solo le altre, senza scheda o senza stato di Herdr (#5587 F3.3c).
       const daHerdr = new Set(agents().filter((a) => a.app === "claude-code").map((a) => a.address));
       const giaAvvisa = (s) => schedeDi(s).some((t) => daHerdr.has(t.address));
-      for (const s of nuoveInAttesa(prima, this.dati, giaAvvisa))
+      for (const s of conFoto(() => nuoveInAttesa(prima, this.dati, giaAvvisa)))
         notify({ title: `${titolo(s)} ti aspetta`, body: `Su ${s.macchina}: aprila da Tutte le sessioni.`, level: "info" });
       const st = statiCorti(this.dati);
-      if (JSON.stringify(st) !== JSON.stringify(shared("arturo.volta.stati") ?? {})) setShared("arturo.volta.stati", st);
+      if (JSON.stringify(st) !== JSON.stringify(shared("arturo.volta.stati") ?? {})) { setShared("arturo.volta.stati", st); scordaFoto(); }
       this.aggiornaCoda();
       this.rimettiGiudice(cx);
     }
@@ -494,11 +495,11 @@ export class Volta {
   // Lo stato dal vivo di Herdr sull'elenco della sonda (conAgenti di sessioni.js, #5587 F3.4): le schede
   // vive della sessione, più il terminale dove gira un'interattiva, come in ordinaAgenti.
   dalVivo(d) {
-    return conAgenti(d, agents(), (s) => {
+    return conFoto(() => conAgenti(d, agents(), (s) => {
       const l = schedeDi(s).filter((t) => (t.state ?? "live") === "live").map((t) => t.address);
       if (s.terminale && s.tipo !== "background") l.push(s.questa ? s.terminale : `${s.host}/${s.terminale}`);
       return l;
-    });
+    }));
   }
 
   // Ogni OGNI_AGENTI: se gli agenti di Herdr hanno cambiato stato, l'elenco lo prende subito, senza
@@ -512,7 +513,7 @@ export class Volta {
     if (d === this.dati) return;
     this.dati = d;
     const st = statiCorti(this.dati);
-    if (JSON.stringify(st) !== JSON.stringify(shared("arturo.volta.stati") ?? {})) setShared("arturo.volta.stati", st);
+    if (JSON.stringify(st) !== JSON.stringify(shared("arturo.volta.stati") ?? {})) { setShared("arturo.volta.stati", st); scordaFoto(); }
     this.aggiornaCoda();
     cx.notify();
   }
@@ -564,12 +565,26 @@ export class Volta {
   // volta_mod.py controlla non installa il mod finché la lista non è vuota. Quando la lista si svuota e
   // l'ultimo controllo ha rimandato (mod-stato.json, scritto da volta_mod.py nella stessa cartella),
   // il controllo riparte subito, senza aspettare il giro di OGNI_MOD.
+  // writeTextFile di Herdr vuole il testo che il file ha adesso (null = file nuovo) e rifiuta se è cambiato
+  // (#7019): senza, la riscrittura falliva sempre e il file restava fermo. this.occupato cambia solo a
+  // scrittura riuscita, così un errore si riprova al battito dopo anche a lista vuota.
   async segnaOccupato() {
     const d = occupatoDa(lavoriInCorso(this), this.occupato);
     if (!d) return;
     const libero = Boolean(this.occupato?.lavori.length) && !d.lavori.length;
-    this.occupato = d;
-    try { await writeTextFile(`${this.cartella}/occupato.json`, JSON.stringify(d)); } catch { /* si riscrive al battito dopo */ }
+    const file = `${this.cartella}/occupato.json`;
+    try {
+      const prima = await readTextFile(file);
+      await writeTextFile(file, JSON.stringify(d), prima ?? null);
+      this.occupato = d;
+      this.occupatoErrore = null;
+    } catch (e) {
+      // una riga per errore nuovo: col battito a 2 s un errore fisso riempirebbe il registro
+      const errore = String(e?.message ?? e);
+      if (errore !== this.occupatoErrore) registra("occupato", { errore, livello: "avviso" });
+      this.occupatoErrore = errore;
+      return;
+    }
     if (!libero) return;
     try {
       const s = JSON.parse((await readTextFile(`${this.cartella}/mod-stato.json`)) ?? "{}");
@@ -813,7 +828,7 @@ export class Volta {
   // dalla scheda in primo piano; dentro una raffica di tasti parte dall'ultima chiesta, perché un aggancio
   // ci mette qualche secondo ad aprirsi.
   giro(verso, cx) {
-    const { sessioni, ids } = this.idsGiro();
+    const { sessioni, ids } = conFoto(() => this.idsGiro());
     const st = statoGiro(this.giroSt, ids, Date.now());
     const f = focused();
     const scheda = f?.terminal ? terminals().find((x) => x.address === f.terminal) : null;
@@ -851,7 +866,11 @@ export class Volta {
   // L'ordine del giro anche per agent.next e agent.prev di Herdr (⌘⇧↓, setAgentOrder, #5587): gli
   // indirizzi delle schede nell'ordine di ⌘↓. Una sessione senza scheda non ha un agente e resta fuori;
   // gli agenti che Volta non elenca Herdr li mette in coda. Si manda solo quando l'ordine cambia.
+  // schedeDi per ogni sessione dentro una fotografia sola (conFoto, #7020).
   ordinaAgenti() {
+    conFoto(() => this.ordinaAgentiOra());
+  }
+  ordinaAgentiOra() {
     const { sessioni, ids } = this.idsGiro();
     const out = [];
     for (const id of ids) {
