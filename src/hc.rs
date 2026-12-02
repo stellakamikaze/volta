@@ -14,6 +14,8 @@ use std::time::Duration;
 const HEADER: usize = 9;
 /// The largest payload read_frame accepts: well above any real frame, far below the 4 GB a u32 allows.
 const MAX_FRAME: usize = 64 << 20;
+/// How long connect waits for the hello reply: room for `hc connect` to start the core first.
+const HELLO_LIMIT: Duration = Duration::from_secs(30);
 pub const DATA: u8 = 0;
 pub const CREDIT: u8 = 1;
 pub const CLOSE: u8 = 2;
@@ -310,6 +312,21 @@ fn read_frame(r: &mut impl Read) -> Option<(u32, u8, Vec<u8>)> {
     Some((channel, h[4], payload))
 }
 
+/// One line from `r` within `limit`, read on its own thread; the reader comes back with the line. At the
+/// deadline the thread is left blocked: the caller kills the child, which closes the pipe and ends it.
+fn read_line_within<R: BufRead + Send + 'static>(mut r: R, limit: Duration) -> Result<(String, R)> {
+    let (tx, rx) = mpsc::channel();
+    std::thread::Builder::new().name("hc-hello".into()).spawn(move || {
+        let mut line = String::new();
+        let read = r.read_line(&mut line).map(|_| line);
+        let _ = tx.send((read, r));
+    })?;
+    match rx.recv_timeout(limit) {
+        Ok((line, r)) => Ok((line?, r)),
+        Err(_) => bail!("the core did not answer hello within {} s", limit.as_secs_f64()),
+    }
+}
+
 #[derive(Debug)]
 pub struct ConnectError(pub String);
 
@@ -353,11 +370,14 @@ impl Core {
             let _ = error_tx.send(String::from_utf8_lossy(&captured).into_owned());
         })?;
         let mut stdin = child.stdin.take().unwrap();
-        let mut reader = BufReader::new(child.stdout.take().unwrap());
+        let reader = BufReader::new(child.stdout.take().unwrap());
+        // The hello reply is read on its own thread with a deadline (#7022): a core that accepts the
+        // connection and never answers would otherwise hold the reconnection forever.
+        let mut reader = Some(reader);
         let hello = (|| -> Result<Value> {
             stdin.write_all(b"{\"jsonrpc\":\"2.0\",\"id\":0,\"method\":\"hello\",\"params\":{\"framed\":true}}\n")?;
-            let mut line = String::new();
-            reader.read_line(&mut line)?;
+            let (line, r) = read_line_within(reader.take().unwrap(), HELLO_LIMIT)?;
+            reader = Some(r);
             serde_json::from_str(&line).context("bad hello reply from core")
         })();
         let hello = match hello {
@@ -372,6 +392,7 @@ impl Core {
         if let Some(err) = hello.get("error") {
             bail!("core refused hello: {err}");
         }
+        let mut reader = reader.expect("the hello thread gives the reader back with the reply");
 
         let (writer, frames) = mpsc::channel::<Vec<u8>>();
         std::thread::Builder::new().name("hc-writer".into()).spawn(move || {
@@ -593,6 +614,23 @@ pub fn offline() -> Arc<Core> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_core_that_never_answers_hello_is_dropped_at_the_deadline() {
+        struct Silent;
+        impl Read for Silent {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                std::thread::sleep(Duration::from_secs(5));
+                Ok(0)
+            }
+        }
+        let start = std::time::Instant::now();
+        let r = read_line_within(BufReader::new(Silent), Duration::from_millis(200));
+        assert!(r.is_err());
+        assert!(start.elapsed() < Duration::from_secs(2), "waited {:?}", start.elapsed());
+        let (line, _) = read_line_within(std::io::Cursor::new(b"{\"result\":{}}\nrest".to_vec()), Duration::from_secs(5)).unwrap();
+        assert_eq!(line, "{\"result\":{}}\n");
+    }
 
     #[test]
     fn a_frame_longer_than_the_cap_is_refused_before_allocating() {
