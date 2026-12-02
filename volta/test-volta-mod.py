@@ -176,6 +176,7 @@ VM79 un canale in forma GitHub (<repo>/releases/latest/download, F7): file_canal
 VM80 occupato.json si riscrive dal mod anche quando esiste già (#7019): segnaOccupato passa a writeTextFile il
      testo letto, e un errore di scrittura lascia una riga nel registro e si riprova al battito dopoVM81 dentro conFoto schedeDi legge pannelli, terminali e chiavi condivise una volta per giro (#7020), una scheda
      tolta nel giro sparisce subito, fuori legge dal vivo; i giri di volta.js su ogni sessione usano conFotoVM82 il congedo automatico non sceglie niente finché le schede non sono lette (#7021, core muto dall'apertura)
+VM83 la veglia di un aggancio con un'eccezione a metà toglie il segno "veglia", segna "fallito" e lo registra (#7023 S5)
 """
 from __future__ import annotations
 
@@ -192,7 +193,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -3649,7 +3650,46 @@ def vm82(b: Banco):
     return None
 
 
-PROVE = {"VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+PROVA_VEGLIA = r"""
+const [corpo] = JSON.parse(process.argv[1]);
+const segni = [];
+const righe = [];
+const segnaAggancio = (indirizzo, segno) => segni.push(segno);
+const registra = (evento, d) => righe.push([evento, d.errore]);
+const guardaAggancio = async () => { throw new Error("hc non risponde"); };
+const veglia = new Function("segnaAggancio", "registra", "guardaAggancio", `${corpo}\nreturn veglia;`)(segnaAggancio, registra, guardaAggancio);
+let v, scappata = false;
+try { v = await veglia({ host: "qui", id: "s1" }, [], "t1", false); } catch { scappata = true; }
+console.log(JSON.stringify({ scappata, errore: v?.errore ?? null, segni, righe }));
+"""
+
+
+def vm83(b: Banco):
+    """La veglia di un aggancio non lascia il segno "veglia" se guardaAggancio lancia (#7023 S5): l'indirizzo
+    diventa "aggancio fallito", il registro lo scrive, e chi aspetta riceve un errore invece di un'eccezione."""
+    testo = (MOD_JS / "aperture.js").read_text(encoding="utf-8")
+    i = testo.find("async function veglia(")
+    j = testo.find("\n}\n", i)
+    if i < 0 or j < 0:
+        return "manca veglia in aperture.js"
+    node = shutil.which("node")
+    if not node:
+        return None
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_VEGLIA, json.dumps([testo[i:j + 2]])],
+                       capture_output=True, text=True, timeout=30, cwd=str(b.t))
+    if r.returncode != 0:
+        return f"la prova di veglia non gira: {(r.stderr or r.stdout).strip()[-300:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d["scappata"] or not d["errore"]:
+        return f"un'eccezione di guardaAggancio esce dalla veglia: {d}"
+    if d["segni"][-1:] != ["fallito"]:
+        return f"dopo un'eccezione il segno dell'aggancio resta {d['segni'][-1:]}, non fallito"
+    if not any(e == "aggancio fallito" for e, _ in d["righe"]):
+        return "il registro non scrive l'aggancio fallito"
+    return None
+
+
+PROVE = {"VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -3919,6 +3959,8 @@ SOLO_WINDOWS = {
 # I veleni sui file JS del mod (21/11/2026): (caso, file, testo da rompere, testo rotto). Il caso legge il mod
 # da MOD_JS, che --avvelena punta a una copia rotta.
 VELENI_JS = [
+    ("VM83", "aperture.js", '  try {\n    v = await guardaAggancio(s, argv, indirizzo, riavviata);\n  } catch (e) {\n    v = { errore: `Claude non si riapre: ${String(e?.message ?? e).slice(0, 160)}.` };\n  }',
+     '  v = await guardaAggancio(s, argv, indirizzo, riavviata);'),
     ("VM82", "congedo.js", 'if (this.autoLavora || !this.dati || !this.schede) return;', 'if (this.autoLavora || !this.dati) return;'),
     ("VM81", "dati.js", '  const { visti, terminali, tolti, occupate, stati } = foto ?? leggiFoto();', '  const { visti, terminali, tolti, occupate, stati } = leggiFoto();'),
     ("VM81", "dati.js", '!occupataDaAltra(x, s, occupate) &&\n    !(tolti', '!occupataDaAltra(x, s) &&\n    !(tolti'),
