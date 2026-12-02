@@ -203,7 +203,7 @@ export class Unisci {
               : this.passo === "esito" ? (via ? "L'eliminazione non è riuscita" : "L'unione non è riuscita") : via ? "Non riesco a preparare l'eliminazione" : "Non riesco a preparare l'unione"))
           .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.foreground).child(v.testo || "Arturo non ha detto perché."))
           .when(this.passo === "esito", (e2) => e2.child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
-            .child("Prima di riprovare guarda la copia in data/progetti/unioni/ nella cartella di Arturo.")))
+            .child("Prima di riprovare guarda la copia che Arturo ha salvato prima di cominciare.")))
           .when(riparabile(v) && this.passo !== "esito", (e2) => e2.child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
             .child("Con Ripara e unisci, una sessione di Arturo in background legge l'errore, ripara la causa e rifà l'unione di questi due progetti, e di nessun altro.")))))
         .when(buono, (el) => el.child(v_flex().p(SPAZIO.l).gap(SPAZIO.m).rounded(RAGGIO.riga).border_1().border_color(t.border).children(v.righe.map(riga))))
@@ -213,7 +213,7 @@ export class Unisci {
             .child(div().flex_1().min_w(0).whitespace_normal().text_size(TESTO.etichetta).text_color(t.foreground).child(a))))))
         .when(v.stato === "anteprima", (el) => el.child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
           .child(v.pronta
-            ? `Niente è ancora scritto. Con ${via ? "Elimina" : "Unisci"}, Arturo copia prima tutto in data/progetti/unioni/, poi sposta. La scheda di ${this.perdente} va in archivio, non si cancella.`
+            ? `Niente è ancora scritto. Con ${via ? "Elimina" : "Unisci"}, Arturo salva prima una copia di tutto, poi sposta. La scheda di ${this.perdente} va in archivio, non si cancella.`
             : "La fonte dei task non risponde: l'unione aspetta che torni. Riprova fra poco.")))
         .when(v.stato === "fatto", (el) => el.child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
           .child(`Copia di prima: ${v.backup}`)));

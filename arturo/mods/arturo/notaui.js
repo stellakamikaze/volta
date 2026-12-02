@@ -148,9 +148,9 @@ export class Nota {
       setShared("arturo.scritto", Date.now());
       this.chiudi();
       if (n.argv && !conNote) notify({ title: `Nota ${n.dati.numero} salvata`, body: `La trovi nell'elenco delle note (${tasti().elenco}).`, level: "success", timeout: 4000 });
-      else if (!n.argv) notify({ title: "Nota salvata", body: `Nessun progetto aperto: la trovi in ${cartella}`, level: "info", timeout: 6000 });
+      else if (!n.argv) notify({ title: "Nota salvata", body: `Nessun progetto aperto: la trovi nell'elenco delle note (${tasti().elenco}).`, level: "info", timeout: 6000 });
       else if (r.ok) notify({ title: `Nota ${n.dati.numero} mandata a Claude`, body: `La trovi fra le cose da fare di ${progetto}.`, level: "success", timeout: 4000 });
-      else notify({ title: "Nota salvata, ma non fra le cose da fare", body: `${r.errore} · La nota è in ${cartella}`, level: "warning" });
+      else notify({ title: "Nota salvata, ma non fra le cose da fare", body: `${r.errore} · La trovi nell'elenco delle note (${tasti().elenco}).`, level: "warning" });
     });
   }
 
