@@ -94,10 +94,16 @@ export class Todo {
     });
   }
 
+  // Lo spazio del progetto, letto una volta per disegno da render(): spazio() copia arturo.progetti
+  // (decine di KB) a ogni chiamata, e lavoro() e parola() lo chiedevano per ogni riga (#7033).
+  qui() {
+    return this.spazioDisegno !== undefined ? this.spazioDisegno : spazio(this.progetto);
+  }
+
   // Cosa fa Claude su un todo in corso: lo dice la sessione del progetto, se è aperta.
   lavoro(item) {
     if (item.stato !== "in corso") return null;
-    const s = spazio(this.progetto);
+    const s = this.qui();
     if (!s) return { testo: "In corso, ma la sessione è chiusa: Lavoraci la riapre", colore: "muted" };
     const st = statoSpazio(s);
     if (st === "blocked") return { testo: "Claude ti aspetta", colore: "blocked" };
@@ -107,7 +113,7 @@ export class Todo {
 
   // Il pulsante della riga e della scheda in cima: "Vai da Claude" se ci lavora già, altrimenti "Lavoraci".
   parola(item) {
-    return item.stato === "in corso" && spazio(this.progetto) ? "Vai da Claude" : "Lavoraci";
+    return item.stato === "in corso" && this.qui() ? "Vai da Claude" : "Lavoraci";
   }
 
   riga(t, item) {
@@ -177,6 +183,9 @@ export class Todo {
 
   render() {
     const t = theme();
+    const progetti = this.progetto ? shared("arturo.progetti") : null;
+    this.spazioDisegno = this.progetto ? spazio(this.progetto, null, progetti) ?? null : null;
+    const info = progetti?.[this.progetto];
     const cima = this.vista && !this.errore ? this.partenza(t) : null;
     let corpo;
     if (!this.progetto) corpo = this.vuoto(t, "Apri un progetto a sinistra: qui vedi cosa c'è da fare e chi lo fa.");
@@ -195,9 +204,8 @@ export class Todo {
         .child(h_flex().items_center().gap(SPAZIO.m)
           .child(div().id("todo-titolo").flex_1().font_family("Arturo Archivo").text_size(TESTO.testata).text_color(t.foreground).child("Da fare"))
           .when(Boolean(this.progetto) && !this.errore, (el) => el.child(pulsante("todo-aggiungi", "plus", "Aggiungi",
-            () => apriNuovo(shared("arturo.progetti")?.[this.progetto]?.nome ?? this.progetto, shared("arturo.progetti")?.[this.progetto]?.titolo), false, "piccolo"))))
+            () => apriNuovo(info?.nome ?? this.progetto, info?.titolo), false, "piccolo"))))
         .when(Boolean(this.progetto), (el) => {
-          const info = shared("arturo.progetti")?.[this.progetto];
           return el.child(div().id("todo-progetto").truncate().text_size(TESTO.etichetta).text_color(t.foreground).child(info?.titolo ?? this.progetto))
             .when(Boolean(info?.riga), (e) => e.child(div().id("todo-riga").pt(SPAZIO.s).whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted).child(info.riga)));
         }))
