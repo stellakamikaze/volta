@@ -242,8 +242,9 @@ export const canonico = (nome) => progettoDi(nome, shared("arturo.progetti")).ch
 // porta un nome alternativo ("herdr-arturo" o "volta-celeste" per volta). Lo spazio libero non è mai di un
 // progetto. La mappa dei progetti si legge una volta.
 // `macchina`: lo spazio del progetto su quella macchina di Herdr (aggancia, #5802), invece che qui.
-export function spazio(nome, macchina = null) {
-  const m = shared("arturo.progetti");
+// `progetti`: la mappa arturo.progetti già letta dal chiamante, per non copiarla di nuovo (#7033).
+export function spazio(nome, macchina = null, progetti = undefined) {
+  const m = progetti !== undefined ? progetti : shared("arturo.progetti");
   const k = progettoDi(nome, m).chiave;
   const dove = (s) => (macchina ? s.machine === macchina : !s.machine);
   return k ? spaces().find((s) => dove(s) && !libero(s.name) && progettoDi(s.name, m).chiave === k) : undefined;
