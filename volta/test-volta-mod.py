@@ -1809,7 +1809,7 @@ const o = new C();
 o.script = "sonda"; o.py = "python3"; o.file = "sessioni.json";
 o.riprendiFerme = () => {};  // la ripresa da sola (#5882) gira dopo la lettura: qui non c'entra
 o.leggi = async () => { throw new Error("veleno di prova"); };
-o.passiCongedo = o.giraCoda = o.sincronizzaNote = o.giraDavanti = o.sciogliAppese = o.battito = () => {};
+o.passiCongedo = o.giraCoda = o.sincronizzaNote = o.giraDavanti = o.sciogliAppese = o.battito = o.rianimaGuardia = () => {};
 const corse = [];
 const cx = { spawn: (fn) => { corse.push(Promise.resolve().then(() => fn(cx)).then(() => null, (e) => String(e?.message ?? e))); }, notify() {} };
 o.aggiorna(cx); await Promise.all(corse);
@@ -1886,7 +1886,7 @@ const C = new Function("exec", "registra", "svuotaRegistro", "tettoDi", "entroDi
 const o = new C();
 o.script = "sonda"; o.py = "python3"; o.file = "sessioni.json";
 o.leggi = async () => {};
-o.riprendiFerme = o.passiCongedo = o.giraCoda = o.sincronizzaNote = o.giraDavanti = o.sciogliAppese = () => {};
+o.riprendiFerme = o.passiCongedo = o.giraCoda = o.sincronizzaNote = o.giraDavanti = o.sciogliAppese = o.rianimaGuardia = () => {};
 const corse = [];
 const cx = { spawn: (fn) => { corse.push(Promise.resolve().then(() => fn(cx))); }, notify() {} };
 let ora = 1_000_000;
@@ -1949,7 +1949,7 @@ const C = new Function("exec", "registra", "svuotaRegistro", "tettoDi", "entroDi
 const o = new C();
 o.script = "sonda"; o.py = "python3"; o.file = "sessioni.json";
 o.leggi = async () => {};
-o.riprendiFerme = o.passiCongedo = o.giraCoda = o.sincronizzaNote = o.giraDavanti = o.pubblicaSposto = () => {};
+o.riprendiFerme = o.passiCongedo = o.giraCoda = o.sincronizzaNote = o.giraDavanti = o.pubblicaSposto = o.rianimaGuardia = () => {};
 const corse = [];
 const cx = { spawn: (fn) => { corse.push(Promise.resolve().then(() => fn(cx))); }, notify() {} };
 let ora = 1_000_000;
@@ -3014,7 +3014,7 @@ for (const caso of ["ok", "scoppia"]) {
   const o = new C();
   o.script = "sonda"; o.py = "python3"; o.file = "sessioni.json";
   o.leggi = async () => { ora += 3000; };
-  o.battito = o.sciogliAppese = o.passiCongedo = o.giraCoda = o.riprendiFerme = o.sincronizzaNote = o.giraDavanti = () => {};
+  o.battito = o.sciogliAppese = o.passiCongedo = o.giraCoda = o.riprendiFerme = o.sincronizzaNote = o.giraDavanti = o.rianimaGuardia = () => {};
   const corse = [];
   const cx = { spawn: (fn) => { corse.push(fn(cx)); }, notify() {} };
   o.aggiorna(cx, false);

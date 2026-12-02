@@ -1955,14 +1955,15 @@ export function sessioneDi(terminale, sessioni) {
   if (!terminale) return null;
   const l = sessioni ?? [];
   const e = etichettaVista(terminale);
-  const occ = occupanti(l)[terminale.address];
-  if (occ) return occ;
-  // la stessa scheda con lo stesso elenco dà la stessa sessione (#6711): davanti() la chiede ogni secondo
-  const k = `${terminale.address}\u0001${e ?? ""}\u0001${Array.isArray(terminale.argv) ? terminale.argv.join("\u0000") : ""}`;
+  // la stessa scheda con lo stesso elenco dà la stessa sessione (#6711): davanti() la chiede ogni secondo.
+  // Occupanti e doppi una volta per elenco (#7134): prima scorrevano l'elenco a ogni chiamata.
   let memo = MEMO_SCHEDE.get(l);
-  if (!memo || memo.n !== l.length) { memo = { n: l.length, m: new Map() }; if (l.length) MEMO_SCHEDE.set(l, memo); }
+  if (!memo || memo.n !== l.length) { memo = { n: l.length, m: new Map(), occ: occupanti(l), d: null }; if (l.length) MEMO_SCHEDE.set(l, memo); }
+  const occ = memo.occ[terminale.address];
+  if (occ) return occ;
+  const k = `${terminale.address}\u0001${e ?? ""}\u0001${Array.isArray(terminale.argv) ? terminale.argv.join("\u0000") : ""}`;
   if (memo.m.has(k)) return memo.m.get(k);
-  const d = doppi(l);
+  const d = (memo.d ??= doppi(l));
   const r = l.find((s) => etichettaDice(e, s, d.has(s.id)) === true)
     ?? l.find((s) => etichettaDice(e, s, d.has(s.id)) === null && agganciataDa(terminale.argv, s, terminale.address)) ?? null;
   if (memo.m.size > 200) memo.m.clear();
@@ -2716,7 +2717,11 @@ export function conAgenti(dati, agenti, indirizzi) {
       for (const a of indirizzi(b) ?? []) { const v = vivi.get(a); if (v && (!st || PESO_HERDR[v] > PESO_HERDR[st])) st = v; }
     const stato = st ? DA_HERDR[st] : null;
     const aspetta = stato === "aspetta" ? b.aspetta ?? null : null;
-    const out = !st || (stato === b.stato && aspetta === (b.aspetta ?? null)) ? b
+    // Lo stesso stato di Herdr del giro prima tiene la stessa riga (#7134, 2/12/2026): una riga nuova a ogni
+    // giro faceva un elenco nuovo, e il ricordo di sessioneDi (per elenco) ripartiva da zero ogni 2 s.
+    const uguale = st && s.daHerdr === st && s.stato === stato && (s.aspetta ?? null) === aspetta
+      && s.statoSonda?.stato === b.stato && (s.statoSonda?.aspetta ?? null) === (b.aspetta ?? null);
+    const out = uguale ? s : !st || (stato === b.stato && aspetta === (b.aspetta ?? null)) ? b
       : { ...b, stato, aspetta, daHerdr: st, statoSonda: { stato: b.stato, aspetta: b.aspetta ?? null } };
     if (out !== s) cambiate = true;
     return out;
