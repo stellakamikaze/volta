@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::task::Poll;
 use crate::links;
+use crate::volta_microfono::{HeldSpace, SpaceEvent, SPACE_WAIT_TICK, is_bare_space, microphone_signal, microphone_state}; // VOLTA
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -1674,124 +1675,6 @@ fn fallback_icon(text: &str, font: &Font, ts: &gpui::TextSystem) -> Option<IconG
         return None;
     }
     icon_glyph(c)
-}
-
-/// Volta (#6757): the longest wait of the repeated spaces for the microphone.
-const SPACE_WAIT_MAX: Duration = Duration::from_millis(1500);
-/// Volta (#6757): how often the waiting spaces check for the microphone.
-const SPACE_WAIT_TICK: Duration = Duration::from_millis(30);
-
-/// Volta (#6757): the space bar held down opens the microphone bridge of
-/// `volta_microfono.py`, which otherwise sends silence and keeps the webcam
-/// light off. Each repeat says `1` on its socket, the release `0`. While the
-/// capture opens (no `microfono.pronto` yet) the repeated spaces wait here:
-/// Claude Code starts listening after a few repeats, and audio that does not
-/// flow yet would lose the first words. The first space always goes at once.
-#[derive(Default)]
-struct HeldSpace {
-    /// A repeat came since the press: the release tells the bridge.
-    held: bool,
-    /// When the first repeat of this press came.
-    since: Option<Instant>,
-    /// Repeated spaces waiting for the capture, one entry per key.
-    queued: Vec<Vec<u8>>,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum SpaceEvent {
-    /// A space without modifiers; `held` is the OS key repeat.
-    Down { held: bool },
-    Up,
-    Tick,
-}
-
-/// What a space event does: what to tell the bridge and the keys that go to the program.
-#[derive(Debug, Default, PartialEq)]
-struct SpaceStep {
-    signal: Option<&'static [u8]>,
-    send: Vec<Vec<u8>>,
-}
-
-impl HeldSpace {
-    /// `bytes` is what the key sends to the program (empty for Up and Tick),
-    /// `bridge` whether the bridge's socket exists, `ready` whether audio flows.
-    fn step(&mut self, ev: SpaceEvent, bytes: &[u8], bridge: bool, ready: bool, now: Instant) -> SpaceStep {
-        let mut step = SpaceStep::default();
-        match ev {
-            SpaceEvent::Down { held: false } => {
-                *self = HeldSpace::default();
-                step.send = vec![bytes.to_vec()];
-            }
-            SpaceEvent::Down { held: true } => {
-                self.held = true;
-                let since = *self.since.get_or_insert(now);
-                if bridge {
-                    step.signal = Some(b"1");
-                }
-                if bridge && !ready && now.saturating_duration_since(since) < SPACE_WAIT_MAX {
-                    self.queued.push(bytes.to_vec());
-                } else {
-                    step.send = std::mem::take(&mut self.queued);
-                    step.send.push(bytes.to_vec());
-                }
-            }
-            SpaceEvent::Up => {
-                if self.held {
-                    step.signal = Some(b"0");
-                }
-                *self = HeldSpace::default();
-            }
-            SpaceEvent::Tick => {
-                let waited = self.since.is_some_and(|s| now.saturating_duration_since(s) >= SPACE_WAIT_MAX);
-                if !self.queued.is_empty() && (ready || waited || !bridge) {
-                    step.send = std::mem::take(&mut self.queued);
-                }
-            }
-        }
-        step
-    }
-
-    fn waiting(&self) -> bool {
-        !self.queued.is_empty()
-    }
-}
-
-/// Volta (#6757): the space bar alone, the key that holds the microphone open.
-fn is_bare_space(k: &Keystroke) -> bool {
-    k.key == "space" && !k.modifiers.modified()
-}
-
-/// Volta (#6757): the folder of the microphone bridge's files, as `cache()` in
-/// `volta_microfono.py`: `VOLTA_CACHE`, else `<HERDR_APP_HOME>/cache/volta` for a
-/// test window, else `~/.cache/volta`.
-fn microphone_dir() -> PathBuf {
-    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
-    if let Some(dir) = env("VOLTA_CACHE") {
-        return dir;
-    }
-    let home = crate::mods::home();
-    let standard = home.join(".config").join("herdr-app");
-    match env("HERDR_APP_HOME") {
-        Some(app) if app != standard => app.join("cache").join("volta"),
-        _ => home.join(".cache").join("volta"),
-    }
-}
-
-/// Volta (#6757): whether the bridge listens and whether its capture sends audio.
-fn microphone_state() -> (bool, bool) {
-    if !cfg!(unix) {
-        return (false, false);
-    }
-    let dir = microphone_dir();
-    (dir.join("microfono.sock").exists(), dir.join("microfono.pronto").exists())
-}
-
-/// Volta (#6757): one message to the bridge. Without a bridge there is no socket: the error is ignored.
-fn microphone_signal(_msg: &[u8]) {
-    #[cfg(unix)]
-    if let Ok(s) = std::os::unix::net::UnixDatagram::unbound() {
-        let _ = s.send_to(_msg, microphone_dir().join("microfono.sock"));
-    }
 }
 
 fn paste_image_fallback(vt: &mut vt::Vt, text: Option<&str>) -> Option<Vec<u8>> {
@@ -4873,75 +4756,6 @@ mod tests {
             is_held: false,
             prefer_character_input: false,
         }
-    }
-
-    /// Volta (#6757): a held space bar, step by step: `at` is ms from the first press.
-    fn space(h: &mut super::HeldSpace, ev: super::SpaceEvent, bridge: bool, ready: bool, t0: std::time::Instant, at: u64) -> super::SpaceStep {
-        let bytes: &[u8] = if matches!(ev, super::SpaceEvent::Down { .. }) { b" " } else { b"" };
-        h.step(ev, bytes, bridge, ready, t0 + std::time::Duration::from_millis(at))
-    }
-
-    #[test]
-    fn held_space_waits_for_the_microphone_then_types_every_space() {
-        use super::SpaceEvent::{Down, Tick, Up};
-        let t0 = std::time::Instant::now();
-        let mut h = super::HeldSpace::default();
-        let first = space(&mut h, Down { held: false }, true, false, t0, 0);
-        assert_eq!((first.signal, first.send.concat()), (None, b" ".to_vec()), "the first space goes at once");
-        for at in [225, 255, 285] {
-            let r = space(&mut h, Down { held: true }, true, false, t0, at);
-            assert_eq!((r.signal, r.send.concat()), (Some(&b"1"[..]), b"".to_vec()), "a repeat at {at} ms waits for the audio");
-        }
-        assert!(h.waiting());
-        assert!(space(&mut h, Tick, true, false, t0, 300).send.is_empty(), "no audio yet: the spaces still wait");
-        assert_eq!(space(&mut h, Tick, true, true, t0, 330).send, vec![b" ".to_vec(); 3], "audio flows: the waiting spaces go, all of them, one key each");
-        assert!(!h.waiting());
-        let r = space(&mut h, Down { held: true }, true, true, t0, 345);
-        assert_eq!((r.signal, r.send.concat()), (Some(&b"1"[..]), b" ".to_vec()), "with audio a repeat goes at once");
-        assert_eq!(space(&mut h, Up, true, true, t0, 400).signal, Some(&b"0"[..]), "the release tells the bridge");
-    }
-
-    #[test]
-    fn held_space_released_before_the_audio_drops_its_spaces() {
-        use super::SpaceEvent::{Down, Tick, Up};
-        let t0 = std::time::Instant::now();
-        let mut h = super::HeldSpace::default();
-        space(&mut h, Down { held: false }, true, false, t0, 0);
-        space(&mut h, Down { held: true }, true, false, t0, 225);
-        let r = space(&mut h, Up, true, false, t0, 240);
-        assert_eq!((r.signal, r.send.concat()), (Some(&b"0"[..]), b"".to_vec()));
-        assert!(!h.waiting());
-        assert!(space(&mut h, Tick, true, true, t0, 270).send.is_empty(), "nothing left to type after the release");
-        assert_eq!(space(&mut h, Up, true, true, t0, 300).signal, None, "a press without repeats says nothing to the bridge");
-    }
-
-    #[test]
-    fn held_space_stops_waiting_after_a_second_and_a_half() {
-        use super::SpaceEvent::{Down, Tick};
-        let t0 = std::time::Instant::now();
-        let mut h = super::HeldSpace::default();
-        space(&mut h, Down { held: false }, true, false, t0, 0);
-        space(&mut h, Down { held: true }, true, false, t0, 225);
-        space(&mut h, Down { held: true }, true, false, t0, 255);
-        assert!(space(&mut h, Tick, true, false, t0, 1700).send.is_empty(), "under 1.5 s from the first repeat it still waits");
-        assert_eq!(space(&mut h, Tick, true, false, t0, 1725).send, vec![b" ".to_vec(); 2], "the microphone never came: the spaces go anyway");
-        assert_eq!(space(&mut h, Down { held: true }, true, false, t0, 1755).send, vec![b" ".to_vec()], "and the later repeats do not wait again");
-    }
-
-    #[test]
-    fn held_space_without_the_bridge_types_as_before() {
-        use super::SpaceEvent::{Down, Up};
-        let t0 = std::time::Instant::now();
-        let mut h = super::HeldSpace::default();
-        for (i, at) in [0, 225, 255, 285].into_iter().enumerate() {
-            let r = space(&mut h, Down { held: i > 0 }, false, false, t0, at);
-            assert_eq!((r.signal, r.send.concat()), (None, b" ".to_vec()));
-        }
-        assert!(!h.waiting());
-        assert_eq!(space(&mut h, Up, false, false, t0, 300).signal, Some(&b"0"[..]), "the release is sent anyway: the bridge may have gone");
-        assert!(super::is_bare_space(&press("space", Some(" ")).keystroke));
-        assert!(!super::is_bare_space(&press("shift-space", Some(" ")).keystroke));
-        assert!(!super::is_bare_space(&press("a", Some("a")).keystroke));
     }
 
     #[test]

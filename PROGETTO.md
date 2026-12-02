@@ -13,7 +13,7 @@ Si prova con: `python3 volta/test-volta-sonda.py`, `python3 volta/test-volta-not
 
 ### Core di Volta
 Cosa: l'app nativa in Rust, la fork di Herdr: finestra GPUI, terminali, mod in QuickJS e aggiornamento dell'app. Volta aggiunge poche patch, una per tema, elencate in `NOTICE`.
-Dove: `src/` (fra le patch `update.rs`, `applog.rs`, `prova.rs`, `terminal.rs`), `vendor/gpui-kit/`, `crates/ghostty-sys/`, `Cargo.toml`, `NOTICE`.
+Dove: `src/` (fra le patch `update.rs`, `applog.rs`, `prova.rs`, `volta_microfono.rs` col suo aggancio in `terminal.rs`), `vendor/gpui-kit/`, `crates/ghostty-sys/`, `Cargo.toml`, `NOTICE`.
 Porte: carica dal disco il mod, il layout e i temi; passa al mod `exec`, lo spazio `shared` e i comandi; scarica l'app nuova dal canale che pubblica la build; dà alla prova dal vero il verbo `herdr-app prova`.
 Si prova con: `bash volta/prova-build.sh cargo test --locked` nel clone `~/src/volta-celeste`, mai dentro Documenti.
 
