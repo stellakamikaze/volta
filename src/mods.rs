@@ -1911,23 +1911,24 @@ mod tests {
     #[test]
     fn live_reads_ignore_unread_inputs_and_keep_pending_changes() {
         let mut revisions = HashMap::new();
+        let shared: HashMap<String, u64> = HashMap::new();
         let mut list = LiveReads::default();
         let mut chrome = LiveReads::default();
         list.record("agents", &revisions);
         chrome.record("layout", &revisions);
         revisions.insert("terminals", 1);
-        assert!(!list.changed(&revisions));
-        assert!(!chrome.changed(&revisions));
+        assert!(!list.changed(&revisions, &shared));
+        assert!(!chrome.changed(&revisions, &shared));
         revisions.insert("agents", 1);
         // A callback reading the new snapshot must not swallow a pending redraw.
         list.record("agents", &revisions);
-        assert!(list.changed(&revisions));
-        assert!(!chrome.changed(&revisions));
-        assert!(!list.changed(&revisions));
+        assert!(list.changed(&revisions, &shared));
+        assert!(!chrome.changed(&revisions, &shared));
+        assert!(!list.changed(&revisions, &shared));
         // Dependencies first read by a child or a callback remain subscribed.
         list.record("focused", &revisions);
         revisions.insert("focused", 1);
-        assert!(list.changed(&revisions));
+        assert!(list.changed(&revisions, &shared));
     }
 
     #[test]
