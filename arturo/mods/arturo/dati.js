@@ -540,6 +540,9 @@ const leggiFoto = () => ({
   tolti: shared("arturo.volta.tolti") ?? {},
   occupate: shared("arturo.volta.dove")?.occupate ?? {},
   stati: shared("arturo.volta.stati") ?? {},
+  // schedeDi per sessione dentro la fotografia (#7077): idsGiro e ordinaAgentiOra la chiedevano due volte
+  // per ogni sessione, e ognuna scorre tutti i terminali
+  schede: new WeakMap(),
 });
 export function conFoto(fn) {
   if (foto) return fn();
@@ -566,6 +569,8 @@ export const comando = (argv) => {
 // scheda vecchia passava per la nuova e la nuova non si apriva (13/11/2026, #5537).
 export function schedeDi(s) {
   if (!s?.id) return [];
+  const g = foto?.schede.get(s);
+  if (g) return g.slice();
   const { visti, terminali, tolti, occupate, stati } = foto ?? leggiFoto();
   const casa = s.host ?? "qui";
   const l = terminali.filter((x) => visti.has(x.address) && [null, casa].includes(macchinaIndirizzo(x.address)) && !occupataDaAltra(x, s, occupate) &&
@@ -573,7 +578,9 @@ export function schedeDi(s) {
   const amb = ambiguo(s.id, stati);
   const dice = (x) => etichettaDice(etichettaVista(x), s, amb);
   const etichetta = l.filter((x) => dice(x) === true);
-  return etichetta.concat(l.filter((x) => !etichetta.includes(x) && dice(x) === null && agganciataDa(x.argv, s, x.address)));
+  const r = etichetta.concat(l.filter((x) => !etichetta.includes(x) && dice(x) === null && agganciataDa(x.argv, s, x.address)));
+  foto?.schede.set(s, r.slice());
+  return r;
 }
 
 // Le schede della sessione aperte da questa finestra (mia di sessioni.js): quelle che chiude, stacca e

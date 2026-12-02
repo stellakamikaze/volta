@@ -3372,8 +3372,10 @@ def hz39(repo: Path, casa: Path) -> str | None:
                         ("todo.js", "statoSpazio(spazio(p))"), ("todo.js", "    const st = statoSpazio(s);"),
                         ("barra.js", "statiOra(agents(), statiQui())"),  # la stella del marchio è ferma dal 13/11 (#5488)
                         # #5587: agent.next di Herdr segue il giro di ⌘↓, mandato a ogni lettura dell'elenco
-                        ("volta.js", "if (f !== this.ordineAgenti) { this.ordineAgenti = f; setAgentOrder(out); }"),
-                        ("volta.js", "    this.portaInizi();\n    this.ordinaAgenti();"),
+                        ("volta.js", "if (f !== this.ordineAgenti) { this.ordineAgenti = f; setAgentOrder([...out]); }"),
+                        ("volta.js", "    this.portaInizi();\n    await cx.sleep(0);\n    this.ordinaAgenti();"),
+                        ("volta.js", "if (testo && (testo !== this.testoLetto || Date.now() - (this.lettoIl ?? 0) >= RILEGGI_MS)) {"),
+                        ("dati.js", "  if (g) return g.slice();"),
                         ("volta.js", "const { sessioni, ids } = conFoto(() => this.idsGiro());\n    const st = statoGiro(this.giroSt, ids, Date.now());")):
         if pezzo not in (dj if file == "dati.js" else (mod / file).read_text(encoding="utf-8")):
             return f"{file} non legge lo stato di Volta per le sessioni agganciate: manca {pezzo}"
@@ -9541,7 +9543,7 @@ def hz89(repo: Path, casa: Path) -> str | None:
         for pezzo in ("const presenti = new Set(terminals().map((t) => t.address));", "agganciFalliti(), presenti);",
                       "presenti.has(ind) && !dentro[ind]));",
                       '} else if (r?.irraggiungibile && p.fai === "fine" && (Number(c.tentativi) || 0) < CONGEDO_TENTATIVI) {',
-                      '} else if (r?.errore && p.fai === "fine" && c.auto) {'):
+                      '} else if (r?.errore && p.fai === "fine" && c.auto && !r.fermata) {'):
             if pezzo not in vj6904:
                 return f"congedo.js chiude schede ancora aperte o ferma senza /fine una macchina che non risponde (#6904): manca {pezzo[:70]}"
         if ", irraggiungibile: true };" not in (mod / "dati.js").read_text(encoding="utf-8"):
@@ -9614,6 +9616,32 @@ def hz89(repo: Path, casa: Path) -> str | None:
         r = subprocess.run([sys.executable, str(sonda), "congeda", "qui", "--all", "x"], capture_output=True, text=True, timeout=30, env=env)
         if r.returncode == 0:
             return "congeda accetta argomenti sbagliati"
+        # una cartella non fidata (#7076, 2/12/2026): claude --bg rifiuterebbe la ripresa, e lo stop lasciava la
+        # sessione ferma senza /fine. La fiducia della casa non passa dentro un repo git; quella del repo sì.
+        fc.write_text(fc.read_text(encoding="utf-8").replace("[ \"$1\" = --nessuno ] && touch", "[ \"$1\" = --bg ] && touch"), encoding="utf-8")
+        (lavoro / ".git").mkdir()
+        conf = fcasa / ".claude.json"
+        for fidati, fermare in (([casa], False), ([casa, lavoro], True)):
+            conf.write_text(json.dumps({"projects": {str(x): {"hasTrustDialogAccepted": True} for x in fidati}}), encoding="utf-8")
+            visto.unlink(missing_ok=True)
+            viva.unlink(missing_ok=True)
+            r = subprocess.run([sys.executable, str(sonda), "congeda", "qui", "aaaa1111", "aaaa1111-bbbb-cccc", "--cartella", str(lavoro)],
+                               capture_output=True, text=True, timeout=90, env=env)
+            chiamate = [x.strip().splitlines() for x in (visto.read_text(encoding="utf-8").split("== ") if visto.exists() else []) if x.strip()]
+            try:
+                e_ = json.loads(r.stdout.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                e_ = {}
+            if not fermare and (chiamate or not (e_.get("rifiutata") and e_.get("fiducia")) or e_.get("fermata")
+                                or "Yes, I trust this folder" not in e_.get("errore", "")):
+                return f"congeda ferma una sessione in una cartella non fidata, che poi non riparte (#7076): {chiamate}, {e_}"
+            if fermare and (not chiamate or chiamate[0][1:] != ["stop", "aaaa1111"] or not e_.get("ok")):
+                return f"congeda non ferma e riprende una sessione in un repo fidato (#7076): {chiamate}, {e_}"
+        conf.unlink()
+        (lavoro / ".git").rmdir()
+        cj = (mod / "congedo.js").read_text(encoding="utf-8")
+        if 'c.auto && !r.fermata) {' not in cj or "this.fiduciaDetta.has(sid)" not in cj:
+            return "congedo.js registra 'lasciata aperta' una sessione già ferma, o ripete l'avviso di fiducia a ogni giro (#7076)"
         # inizia (#5465): la sessione spostata riparte col solo /inizio del progetto, come il congedo
         fc.write_text(fc.read_text(encoding="utf-8").replace("[ \"$1\" = --nessuno ] && touch", "[ \"$1\" = --bg ] && touch"), encoding="utf-8")
         visto.unlink(missing_ok=True)
@@ -20943,7 +20971,7 @@ VELENI = [
     ("HZ39", "shared/volta/mods/arturo/aperture.js", 'if (statoAgganciata(g) === "blocked") return notify', 'if (false) return notify'),
     ("HZ39", "shared/volta/mods/arturo/dati.js", '  if (a?.status) return a.status;\n', '\n'),
     ("HZ39", "shared/volta/mods/arturo/dati.js", 'x.address === g.terminal && x.app === "claude-code")', 'x.address === g.terminal)'),
-    ("HZ39", "shared/volta/mods/arturo/volta.js", '    this.portaInizi();\n    this.ordinaAgenti();', '    this.portaInizi();'),
+    ("HZ39", "shared/volta/mods/arturo/volta.js", '    this.portaInizi();\n    await cx.sleep(0);\n    this.ordinaAgenti();', '    this.portaInizi();'),
     ("HZ39", "shared/volta/mods/arturo/aperture.js", 'const g = a || !s ? null : schedaAgganciata(s);', 'const g = null;'),
     ("HZ39", "shared/volta/mods/arturo/dati.js", 'stato: statoSpazio(s)', 'stato: s?.status ?? null'),
     ("HZ39", "shared/volta/mods/arturo/testata.js", 'const st = direttore ? null : statoScheda(s, tab);', 'const st = direttore ? null : s?.status;'),
@@ -21197,7 +21225,9 @@ VELENI = [
     ('HZ102', 'shared/volta/mods/arturo/volta_sposta.py', '    if gi["ramo"] == "HEAD":\n', '    if False:\n'),
     ('HZ102', 'shared/volta/mods/arturo/volta_sposta.py', 'sf, perche = scheda_file()\nif not sf:', 'sf, perche = None, ""\nif not sf:'),
     ('HZ102', 'shared/volta/mods/arturo/volta_sposta.py', '    return re.sub(r"[^A-Za-z0-9]", "-", p)', '    return re.sub(r"[^A-Za-z0-9/]", "-", p)'),
-    ('HZ89', 'shared/volta/mods/arturo/congedo.js', '} else if (r?.errore && p.fai === "fine" && c.auto) {', '} else if (false) {'),
+    ('HZ89', 'shared/volta/mods/arturo/congedo.js', '} else if (r?.errore && p.fai === "fine" && c.auto && !r.fermata) {', '} else if (false) {'),
+    ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '        if prova.get("fidata") is False:', '        if False:'),
+    ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '        if os.path.exists(os.path.join(p, ".git")):\n            return False', '        if False:\n            return False'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '        esci(errore="ripresa lanciata, ma la sessione non riparte (rc %d%s)"', '        esci(errore="ripresa lanciata, ma la sessione non riparte"); esci(errore="%d%s"'),
 ]
 
