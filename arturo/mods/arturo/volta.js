@@ -29,8 +29,8 @@ import { cartellaHandoff, nomeFile, creaCartella, leggiGiu, scriviGiu } from "./
 import { bersaglio, passo } from "./microfono.js";
 import { run, panes, agents } from "herdr";
 import { normalizza, VERSIONE_SESSIONI } from "./sessioni.js";
-import { uscenti, nascitePerAvviso, congediOrfani, tocca, daRiagganciare, schedeSpente, SCHEDA, daAllineare, daRinominare } from "./sessioni.js";
-import { avvisoCore, conAgenti, firmaAgenti } from "./sessioni.js";
+import { uscenti, nascitePerAvviso, congediOrfani, tocca, idsDaRileggere, daRiagganciare, schedeSpente, SCHEDA, daAllineare, daRinominare } from "./sessioni.js";
+import { avvisoCore, conAgenti, firmaAgenti, conStatiHook } from "./sessioni.js";
 import { LETTURA_UF_MS } from "./sessioni.js";
 import { apriSessione, spostaScheda, riprendiSu, conArturo } from "./aperture.js";
 import { portaNome, portaInizio, leggiScartate, leggiRecenti } from "./risposte.js";
@@ -43,6 +43,8 @@ import { vista } from "./vista.js";
 
 // Ogni quanto si guarda lo stato degli agenti di Herdr (agents(), una lettura in memoria, senza processi).
 const OGNI_AGENTI = 2000;
+// il raggruppamento degli stati scritti dall'hook herdr-stato prima del giro (#7078)
+const STATO_MS = 1000;
 // Lo stesso testo di sessioni.json si rielabora comunque dopo questo tempo (#7077): salvaHandoff dipende dall'ora.
 const RILEGGI_MS = 60000;
 // La scrittura del registro resta ogni 30 s. Le note
@@ -214,6 +216,13 @@ export class Volta {
         for (;;) { if (tocca(await watchFolder(this.cartella), this.cartella, this.file)) { await this.leggiSenzaFermarsi(cx); cx.notify(); } }
       } catch { /* senza cartella resta il timer */ }
     });
+    // Lo stato scritto dall'hook herdr-stato (#7078): un giro entro STATO_MS, non al prossimo OGNI.
+    cx.spawn(async (cx) => {
+      const c = `${home()}/.cache/herdr-stato`;
+      try {
+        for (;;) { const ids = idsDaRileggere(await watchFolder(c), c, this.conScheda()); if (ids === null || ids.length) this.statoCambiato(cx, c, ids); }
+      } catch { /* senza cartella (Windows, hook mai partito) resta il timer */ }
+    });
     // il timer non mette in coda: con un giro più lungo di OGNI i giri andrebbero di fila
     cx.timer.every(OGNI, (cx) => this.aggiorna(cx, false));
     // il registro su disco anche quando il giro dell'elenco resta appeso (19/11/2026): prima si scriveva solo
@@ -256,11 +265,53 @@ export class Volta {
     if (JSON.stringify(viste) !== JSON.stringify(prima)) setShared("arturo.volta.nascite", viste);
   }
 
+  // Le chiavi delle sessioni che hanno una scheda aperta in questa finestra.
+  conScheda() {
+    return new Set(Object.values(this.schede ?? {}).filter((x) => x?.id).map(chiave));
+  }
+
+  // Un lotto di stati dall'hook (#7078): dopo STATO_MS, per gli hook che scrivono a raffica (Stop e Notification
+  // vicini), si leggono i file toccati e lo stato va sulla riga (conStatiHook), senza un giro della sonda: il giro
+  // lancia Python e claude agents (0,46 s, 157 MB), e a ogni stato ne partivano fino a 6 in più al minuto (R4 della
+  // revisione del 2/12 sera). Solo un lotto sulla cartella intera (ids null) chiede il giro, come prima.
+  statoCambiato(cx, cartella, ids) {
+    this.hookDaLeggere = this.hookDaLeggere ?? new Set();
+    if (ids === null) this.hookTutti = true;
+    else for (const id of ids) this.hookDaLeggere.add(id);
+    if (this.statoAtteso) return;
+    this.statoAtteso = true;
+    cx.timer.after(STATO_MS, (cx) => {
+      this.statoAtteso = false;
+      const tutti = this.hookTutti, da = [...this.hookDaLeggere];
+      this.hookTutti = false;
+      this.hookDaLeggere.clear();
+      if (tutti) { if (this.inCorso) this.ancora = true; else this.aggiorna(cx, false); return; }
+      cx.spawn(async (cx) => {
+        this.statiHook = this.statiHook ?? {};
+        for (const id of da) {
+          try { this.statiHook[id] = String((await readTextFile(`${cartella}/${id}`)) ?? "").trim(); }
+          catch { delete this.statiHook[id]; }
+        }
+        const prima = this.dati;
+        this.dati = conStatiHook(this.dati, this.statiHook);
+        if (this.dati === prima) return;
+        // come leggi, solo per queste righe: l'avviso "ti aspetta" (senza scheda, Herdr non lo dà), gli stati
+        // condivisi delle schede e la Coda
+        for (const s of nuoveInAttesa(prima, this.dati, () => false))
+          notify({ title: `${titolo(s)} ti aspetta`, body: `Su ${s.macchina}: aprila da Tutte le sessioni.`, level: "info" });
+        const st = statiCorti(this.dati);
+        if (JSON.stringify(st) !== JSON.stringify(shared("arturo.volta.stati") ?? {})) { setShared("arturo.volta.stati", st); scordaFoto(); }
+        this.aggiornaCoda();
+        cx.notify();
+      });
+    });
+  }
+
   // I congedi rimasti a metà di questa macchina (congediOrfani di sessioni.js): uno alla volta, stop se è
   // ancora viva, rm se è ferma. Un rm rifiutato (un worktree con modifiche) si dice una volta e la riga resta.
   async chiudiOrfani(cx) {
     if (this.orfaniLavora || !this.dati) return;
-    const conScheda = new Set(Object.values(this.schede ?? {}).filter((x) => x?.id).map(chiave));
+    const conScheda = this.conScheda();
     this.orfaniNo = this.orfaniNo ?? new Set();
     const p = congediOrfani(this.dati, this.congedi(), Date.now(), conScheda).find((x) => !this.orfaniNo.has(chiave(x.s)));
     if (!p) return;
@@ -487,6 +538,7 @@ export class Volta {
       const giu = giuDa(this.giu, this.dati.macchine, Date.now());
       if (JSON.stringify(giu) !== JSON.stringify(this.giu)) { this.giu = giu; scriviGiu(giu, this.py); }
       this.dati.giuDa = giu;
+      this.dati = conStatiHook(this.dati, this.statiHook);
       this.dati = this.dalVivo(this.dati);
       this.salvaHandoff();
     }
