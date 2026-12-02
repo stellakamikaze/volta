@@ -1052,9 +1052,10 @@ HZ237 la barra rilegge i todo solo quando serve (#7032, 1/12/2026): rilettura.js
 HZ238 il disegno legge le chiavi condivise grandi una volta sola (#7033, 2/12/2026): shared() copia tutto il
       valore. Da fare legge arturo.progetti e lo spazio del progetto una volta in render(), e lavoro() e
       parola() non chiamano spazio() per ogni riga; la testata legge arturo.coda una volta per disegno.
-HZ239 lo stato scritto dall'hook herdr-stato fa partire un giro entro un secondo (#7078, 2/12/2026): volta.js
-      guarda ~/.cache/herdr-stato e raggruppa gli stati vicini; statoDaRileggere, con node, risponde sì per una
-      sessione senza scheda o per la cartella intera, no per una con scheda, per i file .ora e per altri percorsi.
+HZ239 lo stato scritto dall'hook herdr-stato va sulla riga entro un secondo (#7078, 2/12/2026): volta.js guarda
+      ~/.cache/herdr-stato, raggruppa gli stati vicini e legge i file toccati senza lanciare la sonda (R4 della
+      revisione del 2/12 sera); idsDaRileggere, con node, dà gli id senza scheda, null per la cartella intera;
+      conStatiHook cambia solo le righe di questa macchina, non chiuse, e lascia uguale l'elenco senza cambi.
 """
 from __future__ import annotations
 
@@ -19393,26 +19394,37 @@ PROVA_STATO = """
 const m = await import(%s);
 const c = "/Users/x/.cache/herdr-stato";
 const con = new Set(["qui:aaaa1111"]);
-const f = (l) => m.statoDaRileggere(l, c, con);
+const f = (l) => m.idsDaRileggere(l, c, con);
+const s = (id, stato, extra = {}) => ({ id, host: null, tipo: "background", stato, ...extra });
+const dati = { sessioni: [s("bbbb2222", "ferma"), s("cccc3333", "lavora"), { ...s("dddd4444", "ferma"), host: "macbook" },
+  s("eeee5555", "ferma", { chiusa: true })] };
+const uno = m.conStatiHook(dati, { bbbb2222: "blocked", cccc3333: "working", dddd4444: "working", eeee5555: "working" });
+const fermo = m.conStatiHook(dati, { cccc3333: "working\\n" });
 console.log(JSON.stringify({
   senza: f([c + "/bbbb2222"]), con: f([c + "/aaaa1111"]), ora: f([c + "/bbbb2222.ora"]),
   cartella: f([c + "/"]), altrove: f(["/Users/x/.cache/volta/sessioni.json"]), vuoto: f([]),
-  windows: m.statoDaRileggere(["C:\\\\Users\\\\x\\\\.cache\\\\herdr-stato\\\\cccc3333"], "C:/Users/x/.cache/herdr-stato", con),
+  windows: m.idsDaRileggere(["C:\\\\Users\\\\x\\\\.cache\\\\herdr-stato\\\\cccc3333"], "C:/Users/x/.cache/herdr-stato", con),
+  aspetta: uno.sessioni[0].stato, stesso: uno.sessioni[1] === dati.sessioni[1], remota: uno.sessioni[2].stato,
+  chiusa: uno.sessioni[3].stato, invariato: fermo === dati,
 }));
 """
 
 
 def hz239(repo: Path, casa: Path) -> str | None:
-    """Lo stato scritto dall'hook herdr-stato fa partire un giro entro un secondo (#7078)."""
+    """Lo stato scritto dall'hook herdr-stato va sulla riga entro un secondo, senza un giro della sonda (#7078, R4)."""
     mod = repo / "shared/volta/mods/arturo"
     vj = classe_volta(mod)
-    if "if (statoDaRileggere(await watchFolder(c), c, this.conScheda())) this.statoCambiato(cx);" not in vj:
+    if "const ids = idsDaRileggere(await watchFolder(c), c, this.conScheda());" not in vj:
         return "volta.js non guarda ~/.cache/herdr-stato"
-    corpo = vj.split("  statoCambiato(cx) {", 1)[-1].split("\n  }\n", 1)[0]
+    corpo = vj.split("  statoCambiato(cx, cartella, ids) {", 1)[-1].split("\n  }\n", 1)[0]
     if "if (this.statoAtteso) return;" not in corpo or "cx.timer.after(STATO_MS" not in corpo:
         return "statoCambiato non raggruppa gli stati vicini"
-    if "if (this.inCorso) this.ancora = true;" not in corpo:
-        return "uno stato arrivato durante un giro si perde fino al giro dopo"
+    if "this.dati = conStatiHook(this.dati, this.statiHook);" not in corpo:
+        return "statoCambiato non applica lo stato letto dal file"
+    if "this.aggiorna(" in corpo.split("if (tutti)", 1)[-1].split("\n", 1)[-1]:
+        return "uno stato di una sessione lancia il giro intero della sonda (R4)"
+    if "this.dati = conStatiHook(this.dati, this.statiHook);\n      this.dati = this.dalVivo(this.dati);" not in vj:
+        return "il giro della sonda cancella lo stato dell'hook"
     node = shutil.which("node")
     if not node:
         return None
@@ -19422,9 +19434,11 @@ def hz239(repo: Path, casa: Path) -> str | None:
     if r.returncode != 0:
         return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[:200]}"
     g = json.loads(r.stdout.strip().splitlines()[-1])
-    atteso = {"senza": True, "con": False, "ora": False, "cartella": True, "altrove": False, "vuoto": False, "windows": True}
+    atteso = {"senza": ["bbbb2222"], "con": [], "ora": [], "cartella": None, "altrove": [], "vuoto": [],
+              "windows": ["cccc3333"], "aspetta": "aspetta", "stesso": True, "remota": "ferma", "chiusa": "ferma",
+              "invariato": True}
     if g != atteso:
-        return f"statoDaRileggere sbaglia: {g}, atteso {atteso}"
+        return f"idsDaRileggere o conStatiHook sbagliano: {g}, atteso {atteso}"
     return None
 
 
@@ -20863,8 +20877,8 @@ VELENI = [
     ("HZ238", "shared/volta/mods/arturo/todo.js", "spazio(this.progetto, null, progetti)", "spazio(this.progetto)"),
     ("HZ238", "shared/volta/mods/arturo/testata.js", "const coda = rigaCoda(carteInCoda());", "const coda = rigaCoda(carteInCoda()) && rigaCoda(carteInCoda());"),
     ("HZ238", "shared/volta/mods/arturo/dati.js", 'progetti !== undefined ? progetti : shared("arturo.progetti")', 'shared("arturo.progetti")'),
-    ("HZ239", "shared/volta/mods/arturo/sessioni.js", "    return /^[0-9A-Za-z_-]+$/.test(id) && !conScheda.has(`qui:${id}`);", "    return /^[0-9A-Za-z_.-]+$/.test(id);"),
-    ("HZ239", "shared/volta/mods/arturo/volta.js", "      if (this.inCorso) this.ancora = true;\n      else this.aggiorna(cx, false);", "      this.aggiorna(cx, false);"),
+    ("HZ239", "shared/volta/mods/arturo/sessioni.js", "    if (/^[0-9A-Za-z_-]+$/.test(id) && !conScheda.has(`qui:${id}`)) ids.add(id);", "    if (/^[0-9A-Za-z_.-]+$/.test(id)) ids.add(id);"),
+    ("HZ239", "shared/volta/mods/arturo/volta.js", "        this.dati = conStatiHook(this.dati, this.statiHook);\n", ""),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", "if (quando === t.quando) continue;", ""),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", 'argv: ["inizia"', 'argv: ["riprendi"'),
     ("HZ12", "shared/volta/mods/arturo/todo.js", "const g = inizia(item);", "const g = null;"),

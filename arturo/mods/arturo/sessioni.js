@@ -1794,21 +1794,38 @@ export function tocca(percorsi, cartella, file) {
   const c = n(cartella), f = n(file);
   return (percorsi ?? []).some((p) => { const x = n(p); return x === c || x === f; });
 }
-// Un lotto di watchFolder su ~/.cache/herdr-stato chiede un giro dell'elenco (#7078, 2/12/2026)? L'hook
-// herdr-stato scrive lì lo stato di ogni sessione in background di questa macchina (<job id>), ma la sonda
-// gira ogni 30 s: una sessione senza scheda diceva "Ti aspetta" fino a 30 s dopo. Sì se il lotto tocca la
-// cartella intera o lo stato di una sessione senza scheda (o non ancora in elenco); le sessioni con una
-// scheda le aggiorna già Herdr (conAgenti). I file <id>.ora, riscritti a ogni evento, non contano.
-export function statoDaRileggere(percorsi, cartella, conScheda = new Set()) {
+// Gli id di sessione che un lotto di watchFolder su ~/.cache/herdr-stato ha toccato, fra quelli senza scheda
+// (revisione del 2/12 sera, R4 di #7078): il loro stato si legge dal file, senza un giro della sonda. null se il
+// lotto tocca la cartella intera: lì non si sa quali file, e serve il giro.
+export function idsDaRileggere(percorsi, cartella, conScheda = new Set()) {
   const n = (p) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
-  const c = n(cartella);
-  return (percorsi ?? []).some((p) => {
+  const c = n(cartella).toLowerCase();
+  const ids = new Set();
+  for (const p of percorsi ?? []) {
     const x = n(p);
-    if (x.toLowerCase() === c.toLowerCase()) return true;
-    if (!x.toLowerCase().startsWith(`${c.toLowerCase()}/`)) return false;
+    if (x.toLowerCase() === c) return null;
+    if (!x.toLowerCase().startsWith(`${c}/`)) continue;
     const id = x.slice(c.length + 1);
-    return /^[0-9A-Za-z_-]+$/.test(id) && !conScheda.has(`qui:${id}`);
+    if (/^[0-9A-Za-z_-]+$/.test(id) && !conScheda.has(`qui:${id}`)) ids.add(id);
+  }
+  return [...ids];
+}
+// Lo stato scritto dall'hook (una parola: working, blocked, done, idle) sulle sessioni in background di questa
+// macchina, per id (#7078 R4). Come conAgenti: chiuse, addormentate, vecchie e in errore restano della sonda;
+// una riga senza cambi resta lo stesso oggetto, e l'elenco senza cambi resta lo stesso elenco.
+export function conStatiHook(dati, stati) {
+  if (!Array.isArray(dati?.sessioni) || !stati) return dati;
+  let cambiate = false;
+  const sessioni = dati.sessioni.map((s) => {
+    const st = (s?.host ?? "qui") === "qui" ? String(stati[s?.id] ?? "").trim() : "";
+    const stato = DA_HERDR[st];
+    if (!stato || s.vecchia || chiusa(s) || dorme(s) || s.stato === "errore") return s;
+    const aspetta = stato === "aspetta" ? s.aspetta ?? null : null;
+    if (stato === s.stato && aspetta === (s.aspetta ?? null)) return s;
+    cambiate = true;
+    return { ...s, stato, aspetta, daHook: st };
   });
+  return cambiate ? { ...dati, sessioni } : dati;
 }
 export function congediOrfani(dati, congedi = {}, ora = Date.now(), conScheda = new Set()) {
   const via = chiaviDi(congedi);
