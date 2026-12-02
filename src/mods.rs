@@ -443,6 +443,8 @@ pub enum Request {
     /// The app icon's badge (the Dock on macOS); `None` clears it.
     SetBadge(Option<String>),
     Refresh,
+    /// A shared key changed: refresh the copies that read it (set_shared).
+    SharedChanged,
     /// From `herdr-app do` / `herdr-app status` (control.rs); answer on `reply`.
     Control { cmd: Value, reply: std::sync::mpsc::Sender<Value> },
 }
@@ -485,10 +487,12 @@ pub fn shared(key: &str) -> Option<Value> {
     with_shared(|s| s.values.get(key).cloned())
 }
 
-/// Sets a value every mod can read (persisted in shared.json); mods re-render.
+/// Sets a value every mod can read (persisted in shared.json). Only the copies that read `key`
+/// re-render (#7031): before, every set refreshed every copy, about 28,800 times a day.
 pub fn set_shared(key: String, value: Value) {
-    if with_shared(|s| s.set(key, value)) {
-        request(Request::Refresh);
+    if with_shared(|s| s.set(key.clone(), value)) {
+        SHARED_REVISIONS.with_borrow_mut(|r| *r.entry(key).or_default() += 1);
+        request(Request::SharedChanged);
     }
 }
 
@@ -605,6 +609,8 @@ thread_local! {
     static SHOWN_COPIES: RefCell<std::collections::HashSet<u64>> = RefCell::new(std::collections::HashSet::new());
     static LIVE_READS: RefCell<HashMap<u64, Weak<RefCell<LiveReads>>>> = RefCell::new(HashMap::new());
     static REVISIONS: RefCell<HashMap<&'static str, u64>> = RefCell::new(HashMap::new());
+    /// Like REVISIONS, per shared key (set_shared).
+    static SHARED_REVISIONS: RefCell<HashMap<String, u64>> = RefCell::new(HashMap::new());
     static COPY_SEQ: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     static OVERLAY_SEQ: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
 }
@@ -725,22 +731,39 @@ pub fn publish_focused(mut v: Value) -> bool {
 }
 
 #[derive(Default)]
-struct LiveReads(HashMap<&'static str, u64>);
+struct LiveReads(HashMap<&'static str, u64>, HashMap<String, u64>);
 
 impl LiveReads {
     fn record(&mut self, key: &'static str, revisions: &HashMap<&'static str, u64>) {
         self.0.entry(key).or_insert_with(|| revisions.get(key).copied().unwrap_or(0));
     }
 
-    fn changed(&mut self, revisions: &HashMap<&'static str, u64>) -> bool {
+    fn record_shared(&mut self, key: &str, revisions: &HashMap<String, u64>) {
+        if !self.1.contains_key(key) {
+            self.1.insert(key.to_owned(), revisions.get(key).copied().unwrap_or(0));
+        }
+    }
+
+    fn changed(&mut self, revisions: &HashMap<&'static str, u64>, shared: &HashMap<String, u64>) -> bool {
         let mut changed = false;
         for (key, seen) in &mut self.0 {
             let revision = revisions.get(key).copied().unwrap_or(0);
             changed |= *seen != revision;
             *seen = revision;
         }
+        for (key, seen) in &mut self.1 {
+            let revision = shared.get(key).copied().unwrap_or(0);
+            changed |= *seen != revision;
+            *seen = revision;
+        }
         changed
     }
+}
+
+/// A shared value, read by a copy: the copy now re-renders when that key changes.
+fn read_shared(reads: &RefCell<LiveReads>, key: &str) -> HostValue {
+    SHARED_REVISIONS.with_borrow(|r| reads.borrow_mut().record_shared(key, r));
+    with_shared(|s| s.values.get(key).map(to_host).unwrap_or(HostValue::Null))
 }
 
 fn read(reads: &RefCell<LiveReads>, key: &'static str, f: impl FnOnce(&Snapshot) -> &Value) -> HostValue {
@@ -776,7 +799,7 @@ fn reader(reads: Rc<RefCell<LiveReads>>, key: &'static str, f: fn(&Snapshot) -> 
 pub fn snapshot_changed(copy: u64) -> bool {
     LIVE_READS.with_borrow(|copies| {
         copies.get(&copy).and_then(Weak::upgrade).is_some_and(|reads| {
-            REVISIONS.with_borrow(|r| reads.borrow_mut().changed(r))
+            REVISIONS.with_borrow(|r| SHARED_REVISIONS.with_borrow(|s| reads.borrow_mut().changed(r, s)))
         })
     })
 }
@@ -1383,9 +1406,9 @@ fn module(inst: Instance, copy: u64) -> HostModule {
             move |_| Ok(float.as_ref().map_or(HostValue::Null, |id| read(&reads, "floats", |s| s.floats.get(id).unwrap_or(&Value::Null))))
         })
         .function("props", move |_| Ok(to_host(&props)))
-        .function("shared", |a| {
-            let k = a.string(0)?;
-            Ok(with_shared(|s| s.values.get(k).map(to_host).unwrap_or(HostValue::Null)))
+        .function("shared", {
+            let reads = reads.clone();
+            move |a| Ok(read_shared(&reads, a.string(0)?))
         })
         .function("setShared", |a| {
             set_shared(a.string(0)?.to_owned(), from_host(a.value(1)?));
@@ -1894,23 +1917,24 @@ mod tests {
     #[test]
     fn live_reads_ignore_unread_inputs_and_keep_pending_changes() {
         let mut revisions = HashMap::new();
+        let shared: HashMap<String, u64> = HashMap::new();
         let mut list = LiveReads::default();
         let mut chrome = LiveReads::default();
         list.record("agents", &revisions);
         chrome.record("layout", &revisions);
         revisions.insert("terminals", 1);
-        assert!(!list.changed(&revisions));
-        assert!(!chrome.changed(&revisions));
+        assert!(!list.changed(&revisions, &shared));
+        assert!(!chrome.changed(&revisions, &shared));
         revisions.insert("agents", 1);
         // A callback reading the new snapshot must not swallow a pending redraw.
         list.record("agents", &revisions);
-        assert!(list.changed(&revisions));
-        assert!(!chrome.changed(&revisions));
-        assert!(!list.changed(&revisions));
+        assert!(list.changed(&revisions, &shared));
+        assert!(!chrome.changed(&revisions, &shared));
+        assert!(!list.changed(&revisions, &shared));
         // Dependencies first read by a child or a callback remain subscribed.
         list.record("focused", &revisions);
         revisions.insert("focused", 1);
-        assert!(list.changed(&revisions));
+        assert!(list.changed(&revisions, &shared));
     }
 
     #[test]
@@ -1948,6 +1972,26 @@ mod tests {
             assert!(!snapshot_changed(1));
             drop(reads);
             assert!(!snapshot_changed(1));
+        }).join().unwrap();
+    }
+
+    #[test]
+    fn shared_sets_refresh_only_the_copies_that_read_the_key() {
+        std::thread::spawn(|| {
+            let dir = std::env::temp_dir().join(format!("herdr-shared-reads-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            SHARED.with_borrow_mut(|s| *s = Some(SharedStore { values: serde_json::Map::new(), path: dir.join("shared.json"), writable: false, writer: None }));
+            let reads = Rc::new(RefCell::new(LiveReads::default()));
+            LIVE_READS.with_borrow_mut(|copies| { copies.insert(7, Rc::downgrade(&reads)); });
+            assert!(matches!(read_shared(&reads, "arturo.todo"), HostValue::Null));
+            assert!(!snapshot_changed(7));
+            set_shared("arturo.letto".into(), json!(1));
+            assert!(!snapshot_changed(7), "a key the copy never read must not refresh it");
+            set_shared("arturo.todo".into(), json!([1]));
+            assert!(snapshot_changed(7));
+            assert!(!snapshot_changed(7));
+            set_shared("arturo.todo".into(), json!([1]));
+            assert!(!snapshot_changed(7), "an equal value is not a change");
         }).join().unwrap();
     }
 
