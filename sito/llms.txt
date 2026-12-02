@@ -1,0 +1,28 @@
+# Volta
+
+> Volta is a free, open-source Mac app (Apple silicon, M1 or later) that gathers your Claude Code sessions in one list, grouped by project or by machine, and shows which ones are waiting for your answer. It opens each session in a terminal with a click or from the keyboard. Volta is a fork of Herdr (by Ogulcan Celik and contributors), Apache 2.0 license. Made by Federico Nejrotti. Interface in Italian. Source code: https://github.com/stellakamikaze/volta
+
+Key facts:
+- Price: free. Open source under the Apache 2.0 license, like Herdr.
+- Status: beta, it changes often; its maintainer uses it every day.
+- Platform: Macs with Apple silicon (M1 or later). Windows and Intel Macs have no public build yet.
+- Requirements: Apple's command line tools (`xcode-select --install`), Python 3.8 or later, Claude Code. No GitHub account or `gh` needed.
+- Install: `curl -fsSL https://github.com/stellakamikaze/volta/releases/latest/download/install.sh | sh` in Terminal. The installer checks the requirements first, verifies sha256 and the Volta signature, puts the app in ~/Applications/Volta.app and opens it. Projects live in ~/Progetti.
+- Several Macs: the Claude Code sessions of all your Macs end up in one list. Each session keeps running on the Mac where you started it: Volta connects to it without moving it.
+- Waiting sessions: a session waiting for your answer turns orange and shows how long it has been waiting. The Director (⌘J) brings every waiting session to the top. Search with ⌘K.
+- Updates: the app installs only versions signed by Volta from the GitHub Releases; the left column and panels (the mod) update every hour from signed `volta-mod` tags, without reinstalling the app.
+- Telemetry: Herdr's telemetry is off in Volta.
+- Arturo (optional): an Italian-language setup for Claude Code (https://arturo.stellakamikaze.org). With Arturo, Volta also shows projects, to-dos and notes next to the sessions.
+- First launch: Volta is not signed by Apple. The installer removes the quarantine flag; a package downloaded by hand may need System Settings > Privacy & Security > Open Anyway.
+
+## Pages
+- [Volta (Italiano)](https://volta.stellakamikaze.org/): home page, live demo, install guide, FAQ
+- [Volta (English)](https://volta.stellakamikaze.org/en/): same content in English
+- [Privacy (English)](https://volta.stellakamikaze.org/en/privacy/): what the website collects
+- [Privacy (Italiano)](https://volta.stellakamikaze.org/privacy/)
+- [Full text for language models](https://volta.stellakamikaze.org/llms-full.txt): key facts, FAQ, install, updates, uninstall
+
+## Code and downloads
+- [Source code](https://github.com/stellakamikaze/volta): README in Italian and English
+- [Releases](https://github.com/stellakamikaze/volta/releases): signed app packages and the installer
+- [Report a problem](https://github.com/stellakamikaze/volta/issues)

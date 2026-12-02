@@ -8,10 +8,18 @@
 <link rel="canonical" href="https://volta.stellakamikaze.org/">
 <link rel="alternate" hreflang="it" href="https://volta.stellakamikaze.org/">
 <link rel="alternate" hreflang="en" href="https://volta.stellakamikaze.org/en/">
+<link rel="alternate" hreflang="x-default" href="https://volta.stellakamikaze.org/en/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Volta">
+<meta property="og:locale" content="it_IT">
+<meta property="og:locale:alternate" content="en_US">
 <meta property="og:title" content="Volta, la finestra delle sessioni di Claude Code">
 <meta property="og:description" content="Tutte le sessioni di Claude Code in un elenco per progetto. Vedi subito quali ti aspettano.">
 <meta property="og:url" content="https://volta.stellakamikaze.org/">
 <meta property="og:image" content="https://volta.stellakamikaze.org/img/anteprima.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0a111c">
 <link rel="icon" href="img/stella.svg" type="image/svg+xml">
 <link rel="preload" href="font/Archivo-SemiBold.ttf" as="font" type="font/ttf" crossorigin>
@@ -20,6 +28,116 @@
 <script defer data-domain="volta.stellakamikaze.org" data-api="/api/e" src="/js/a.js"></script>
 <script type="module" src="/js/consenso/consenso-HQEVJL3F.js" data-consenso data-progetto="qILpwvm3phIAesTcNRZD" data-privacy="/privacy/" data-lingua="it"></script>
 <script defer src="js/finestra.js"></script>
+<!-- dati -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://volta.stellakamikaze.org/#app",
+      "name": "Volta",
+      "description": "Volta raccoglie le sessioni di Claude Code dei tuoi Mac in un solo elenco, diviso per progetto, e mostra quali aspettano una tua risposta.",
+      "url": "https://volta.stellakamikaze.org/",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "macOS (Mac con processore Apple, M1 o successivo)",
+      "processorRequirements": "Apple silicon (M1+)",
+      "downloadUrl": "https://github.com/stellakamikaze/volta/releases/latest",
+      "installUrl": "https://volta.stellakamikaze.org/#installa",
+      "releaseNotes": "https://github.com/stellakamikaze/volta/releases",
+      "screenshot": "https://volta.stellakamikaze.org/img/anteprima.png",
+      "license": "https://www.apache.org/licenses/LICENSE-2.0",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "EUR"
+      },
+      "inLanguage": "it",
+      "featureList": [
+        "Un solo elenco per le sessioni di Claude Code di più Mac",
+        "Sessioni raggruppate per progetto o per macchina",
+        "Mostra quali sessioni aspettano una tua risposta e da quanto",
+        "Il Direttore (⌘J) mette in cima le sessioni in attesa",
+        "Ricerca delle sessioni (⌘K)",
+        "Aggiornamenti firmati, telemetria di Herdr spenta"
+      ],
+      "isBasedOn": "https://github.com/herdrdev/herdr-app",
+      "sameAs": [
+        "https://github.com/stellakamikaze/volta"
+      ],
+      "author": {
+        "@id": "https://stellakamikaze.org/#federico"
+      }
+    },
+    {
+      "@type": "Person",
+      "@id": "https://stellakamikaze.org/#federico",
+      "name": "Federico Nejrotti",
+      "url": "https://stellakamikaze.org/",
+      "sameAs": [
+        "https://www.wikidata.org/wiki/Q140188422"
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://volta.stellakamikaze.org/#domande",
+      "inLanguage": "it",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Volta vede le sessioni di più Mac?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Sì: le sessioni di Claude Code di tutti i tuoi Mac finiscono in un solo elenco, che puoi dividere per progetto o per macchina. Ogni sessione continua a girare sul Mac dove l'hai aperta: Volta si collega alla sessione senza spostarla."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Come capisco quali sessioni aspettano una mia risposta?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Nell'elenco una sessione che aspetta te diventa arancio e dice da quanto tempo aspetta. Con il Direttore (⌘J) tutte quelle in attesa salgono in cima."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Quanto costa Volta?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Niente. Volta è gratuita e open source, con licenza Apache 2.0: è un fork di Herdr, l'app di Ogulcan Celik e contributori, e ne mantiene la licenza."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Volta funziona su Windows?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Volta gira sui Mac con processore Apple, dall'M1 in poi. Per Windows e per i Mac Intel non c'è ancora una versione pubblica."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Cosa serve per installare Volta?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Un Mac con processore Apple, gli strumenti da riga di comando di Apple (xcode-select --install), Python 3.8 o successivo e Claude Code. Non servono un account GitHub né gh, lo strumento di GitHub da riga di comando."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Serve Arturo?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Da sola Volta mostra le tue sessioni di Claude Code. Arturo è una configurazione di Claude Code in italiano: se lo installi, accanto alle sessioni compaiono anche i progetti, le cose da fare e le note che lasci a Claude sulla finestra."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+<!-- /dati -->
 </head>
 <body>
 <a class="salta" href="#contenuto">Vai al contenuto</a>
@@ -33,6 +151,7 @@
     <a href="#prova">Prova</a>
     <a href="#installa">Installa</a>
     <a href="#aggiornamenti">Aggiornamenti</a>
+    <a href="#domande">Domande</a>
     <a href="https://github.com/stellakamikaze/volta">GitHub</a>
     <a href="/en/" hreflang="en" lang="en">English</a>
   </nav>
@@ -162,6 +281,20 @@ rm -rf ~/Applications/Volta.app ~/.cache/volta</code><button class="bottone" typ
     </div>
   </div>
 </section>
+
+<!-- domande -->
+<section id="domande" class="sezione container" aria-labelledby="domande-titolo">
+  <h2 id="domande-titolo">Domande frequenti</h2>
+  <dl class="righe">
+    <div><dt>Volta vede le sessioni di più Mac?</dt><dd>Sì: le sessioni di Claude Code di tutti i tuoi Mac finiscono in un solo elenco, che puoi dividere per progetto o per macchina. Ogni sessione continua a girare sul Mac dove l'hai aperta: Volta si collega alla sessione senza spostarla.</dd></div>
+    <div><dt>Come capisco quali sessioni aspettano una mia risposta?</dt><dd>Nell'elenco una sessione che aspetta te diventa arancio e dice da quanto tempo aspetta. Con il Direttore (⌘J) tutte quelle in attesa salgono in cima.</dd></div>
+    <div><dt>Quanto costa Volta?</dt><dd>Niente. Volta è gratuita e open source, con licenza Apache 2.0: è un fork di Herdr, l'app di Ogulcan Celik e contributori, e ne mantiene la licenza.</dd></div>
+    <div><dt>Volta funziona su Windows?</dt><dd>No. Volta gira sui Mac con processore Apple, dall'M1 in poi. Per Windows e per i Mac Intel non c'è ancora una versione pubblica.</dd></div>
+    <div><dt>Cosa serve per installare Volta?</dt><dd>Un Mac con processore Apple, gli strumenti da riga di comando di Apple (<code>xcode-select --install</code>), Python 3.8 o successivo e Claude Code. Non servono un account GitHub né gh, lo strumento di GitHub da riga di comando.</dd></div>
+    <div><dt>Serve Arturo?</dt><dd>No. Da sola Volta mostra le tue sessioni di Claude Code. Arturo è una configurazione di Claude Code in italiano: se lo installi, accanto alle sessioni compaiono anche i progetti, le cose da fare e le note che lasci a Claude sulla finestra.</dd></div>
+  </dl>
+</section>
+<!-- /domande -->
 
 <section class="chiusa container" aria-labelledby="chiusa-titolo">
   <h2 id="chiusa-titolo">Apri il Terminale e incolla</h2>

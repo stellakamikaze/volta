@@ -8,10 +8,18 @@
 <link rel="canonical" href="https://volta.stellakamikaze.org/en/">
 <link rel="alternate" hreflang="it" href="https://volta.stellakamikaze.org/">
 <link rel="alternate" hreflang="en" href="https://volta.stellakamikaze.org/en/">
+<link rel="alternate" hreflang="x-default" href="https://volta.stellakamikaze.org/en/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Volta">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="it_IT">
 <meta property="og:title" content="Volta, the window for your Claude Code sessions">
 <meta property="og:description" content="Every Claude Code session in one list, by project. See at a glance which ones are waiting for you.">
 <meta property="og:url" content="https://volta.stellakamikaze.org/en/">
 <meta property="og:image" content="https://volta.stellakamikaze.org/img/anteprima.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0a111c">
 <link rel="icon" href="../img/stella.svg" type="image/svg+xml">
 <link rel="preload" href="../font/Archivo-SemiBold.ttf" as="font" type="font/ttf" crossorigin>
@@ -20,6 +28,116 @@
 <script defer data-domain="volta.stellakamikaze.org" data-api="/api/e" src="/js/a.js"></script>
 <script type="module" src="/js/consenso/consenso-HQEVJL3F.js" data-consenso data-progetto="qILpwvm3phIAesTcNRZD" data-privacy="/en/privacy/" data-lingua="en"></script>
 <script defer src="../js/finestra.js"></script>
+<!-- dati -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://volta.stellakamikaze.org/#app",
+      "name": "Volta",
+      "description": "Volta gathers the Claude Code sessions of your Macs in one list, grouped by project, and shows which ones are waiting for your answer.",
+      "url": "https://volta.stellakamikaze.org/en/",
+      "applicationCategory": "DeveloperApplication",
+      "operatingSystem": "macOS (Apple silicon, M1 or later)",
+      "processorRequirements": "Apple silicon (M1+)",
+      "downloadUrl": "https://github.com/stellakamikaze/volta/releases/latest",
+      "installUrl": "https://volta.stellakamikaze.org/en/#installa",
+      "releaseNotes": "https://github.com/stellakamikaze/volta/releases",
+      "screenshot": "https://volta.stellakamikaze.org/img/anteprima.png",
+      "license": "https://www.apache.org/licenses/LICENSE-2.0",
+      "isAccessibleForFree": true,
+      "offers": {
+        "@type": "Offer",
+        "price": "0",
+        "priceCurrency": "EUR"
+      },
+      "inLanguage": "en",
+      "featureList": [
+        "One list for the Claude Code sessions of several Macs",
+        "Sessions grouped by project or by machine",
+        "Shows which sessions are waiting for your answer, and for how long",
+        "The Director (⌘J) puts waiting sessions on top",
+        "Session search (⌘K)",
+        "Signed updates, Herdr's telemetry off"
+      ],
+      "isBasedOn": "https://github.com/herdrdev/herdr-app",
+      "sameAs": [
+        "https://github.com/stellakamikaze/volta"
+      ],
+      "author": {
+        "@id": "https://stellakamikaze.org/#federico"
+      }
+    },
+    {
+      "@type": "Person",
+      "@id": "https://stellakamikaze.org/#federico",
+      "name": "Federico Nejrotti",
+      "url": "https://stellakamikaze.org/",
+      "sameAs": [
+        "https://www.wikidata.org/wiki/Q140188422"
+      ]
+    },
+    {
+      "@type": "FAQPage",
+      "@id": "https://volta.stellakamikaze.org/en/#domande",
+      "inLanguage": "en",
+      "mainEntity": [
+        {
+          "@type": "Question",
+          "name": "Does Volta show sessions from more than one Mac?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Yes: the Claude Code sessions of all your Macs end up in one list, grouped by project or by machine. Each session keeps running on the Mac where you started it: Volta connects to it without moving it."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How can I tell which sessions are waiting for my answer?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "In the list, a session waiting for you turns orange and shows how long it has been waiting. The Director (⌘J) brings every waiting session to the top."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "How much does Volta cost?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "Nothing. Volta is free and open source under the Apache 2.0 license, which it keeps from Herdr, the app by Ogulcan Celik and contributors that Volta was forked from."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Does Volta run on Windows?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. Volta runs on Apple silicon Macs, M1 or later. Windows and Intel Macs don't have a public build yet."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "What do I need to install Volta?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "A Mac with Apple silicon, Apple's command line tools (xcode-select --install), Python 3.8 or later and Claude Code. You don't need a GitHub account or gh, GitHub's command line tool. Note that the interface is in Italian."
+          }
+        },
+        {
+          "@type": "Question",
+          "name": "Do I need Arturo?",
+          "acceptedAnswer": {
+            "@type": "Answer",
+            "text": "No. On its own, Volta shows your Claude Code sessions. Arturo is a Claude Code setup in Italian: if you install it, projects, to-dos and the notes you leave Claude on the window show up next to your sessions."
+          }
+        }
+      ]
+    }
+  ]
+}
+</script>
+<!-- /dati -->
 </head>
 <body>
 <a class="salta" href="#contenuto">Skip to content</a>
@@ -33,6 +151,7 @@
     <a href="#prova">Try it</a>
     <a href="#installa">Install</a>
     <a href="#aggiornamenti">Updates</a>
+    <a href="#domande">Questions</a>
     <a href="https://github.com/stellakamikaze/volta">GitHub</a>
     <a href="/" hreflang="it" lang="it">Italiano</a>
   </nav>
@@ -162,6 +281,20 @@ rm -rf ~/Applications/Volta.app ~/.cache/volta</code><button class="bottone" typ
     </div>
   </div>
 </section>
+
+<!-- domande -->
+<section id="domande" class="sezione container" aria-labelledby="domande-titolo">
+  <h2 id="domande-titolo">Frequently asked questions</h2>
+  <dl class="righe">
+    <div><dt>Does Volta show sessions from more than one Mac?</dt><dd>Yes: the Claude Code sessions of all your Macs end up in one list, grouped by project or by machine. Each session keeps running on the Mac where you started it: Volta connects to it without moving it.</dd></div>
+    <div><dt>How can I tell which sessions are waiting for my answer?</dt><dd>In the list, a session waiting for you turns orange and shows how long it has been waiting. The Director (⌘J) brings every waiting session to the top.</dd></div>
+    <div><dt>How much does Volta cost?</dt><dd>Nothing. Volta is free and open source under the Apache 2.0 license, which it keeps from Herdr, the app by Ogulcan Celik and contributors that Volta was forked from.</dd></div>
+    <div><dt>Does Volta run on Windows?</dt><dd>No. Volta runs on Apple silicon Macs, M1 or later. Windows and Intel Macs don't have a public build yet.</dd></div>
+    <div><dt>What do I need to install Volta?</dt><dd>A Mac with Apple silicon, Apple's command line tools (<code>xcode-select --install</code>), Python 3.8 or later and Claude Code. You don't need a GitHub account or gh, GitHub's command line tool. Note that the interface is in Italian.</dd></div>
+    <div><dt>Do I need Arturo?</dt><dd>No. On its own, Volta shows your Claude Code sessions. Arturo is a Claude Code setup in Italian: if you install it, projects, to-dos and the notes you leave Claude on the window show up next to your sessions.</dd></div>
+  </dl>
+</section>
+<!-- /domande -->
 
 <section class="chiusa container" aria-labelledby="chiusa-titolo">
   <h2 id="chiusa-titolo">Open Terminal and paste</h2>
