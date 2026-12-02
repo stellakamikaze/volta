@@ -96,9 +96,12 @@ export class Coda {
     cx.timer.after(150, () => this.handle.focus());
     // ⌘J scrive arturo.coda.apri: prima riga, niente risposta libera, tastiera sull'elenco. La parte
     // resta viva anche nascosta (figlio di uno stack), come la casa: basta guardare il segno.
+    // Il segno si guarda 5 volte al secondo; il layout, che copia tutto l'albero, una volta al secondo e
+    // a ogni ⌘J subito e al giro dopo, quando layout.select è arrivato di sicuro (revisione 1/12/2026, P6, #7035).
+    let giri = 0;
     cx.timer.every(200, (cx) => {
-      this.pannello();
       const a = shared("arturo.coda.apri") ?? 0;
+      if (a !== this.aperta) { this.pannello(); giri = 4; } else if (++giri >= 5) { giri = 0; this.pannello(); }
       if (a === this.aperta) return;
       this.aperta = a;
       this.at = 0;
