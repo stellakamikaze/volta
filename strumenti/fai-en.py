@@ -1,6 +1,7 @@
 """Genera sito/en/index.html dalla pagina italiana: stessa struttura, testi inglesi.
 Ogni sostituzione deve trovare il suo testo, così una modifica alla pagina italiana non passa in silenzio."""
-import pathlib, re
+import importlib.util, pathlib, re, sys
+sys.dont_write_bytecode = True  # fai-domande.py si importa senza lasciare __pycache__
 R = pathlib.Path(__file__).resolve().parent.parent / 'sito'
 GH = 'https://github.com/stellakamikaze/volta'
 s = (R / 'index.html').read_text()
@@ -26,6 +27,9 @@ T = [
     ('<a href="#prova">Prova</a>', '<a href="#prova">Try it</a>'),
     ('<a href="#installa">Installa</a>', '<a href="#installa">Install</a>'),
     ('<a href="#aggiornamenti">Aggiornamenti</a>', '<a href="#aggiornamenti">Updates</a>'),
+    ('<a href="#domande">Domande</a>', '<a href="#domande">Questions</a>'),
+    ('<meta property="og:locale" content="it_IT">\n<meta property="og:locale:alternate" content="en_US">',
+     '<meta property="og:locale" content="en_US">\n<meta property="og:locale:alternate" content="it_IT">'),
     ('<a href="/en/" hreflang="en" lang="en">English</a>', '<a href="/" hreflang="it" lang="it">Italiano</a>'),
     ('Tutte le sessioni di Claude Code in una finestra', 'Every Claude Code session in one window'),
     ('Divide per progetto le sessioni dei tuoi Mac e mostra quali aspettano te.', 'Groups the sessions of your Macs by project and shows which ones are waiting for you.'),
@@ -102,6 +106,11 @@ for a, b in T:
     n = s.count(a)
     assert n >= 1, ('manca', a[:70])
     s = s.replace(a, b)
+
+# Domande frequenti e JSON-LD: stessa fonte della pagina italiana (fai-domande.py).
+_spec = importlib.util.spec_from_file_location('fai_domande', pathlib.Path(__file__).with_name('fai-domande.py'))
+fd = importlib.util.module_from_spec(_spec); _spec.loader.exec_module(fd)
+s = fd.metti(s, 'en')
 
 # Controllo: niente testo italiano rimasto fuori dai nomi propri.
 resti = [w for w in ['sessioni', ' della ', 'Copia', 'Cerca', 'Rispondi', ' aspetta', 'Installa', 'Gratuita'] if w in s]

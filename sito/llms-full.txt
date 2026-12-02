@@ -1,0 +1,84 @@
+# Volta
+
+> Volta is a free, open-source Mac app (Apple silicon, M1 or later) that gathers your Claude Code sessions in one list, grouped by project or by machine, and shows which ones are waiting for your answer. It opens each session in a terminal with a click or from the keyboard. Volta is a fork of Herdr (by Ogulcan Celik and contributors), Apache 2.0 license. Made by Federico Nejrotti. Interface in Italian. Source code: https://github.com/stellakamikaze/volta
+
+Key facts:
+- Price: free. Open source under the Apache 2.0 license, like Herdr.
+- Status: beta, it changes often; its maintainer uses it every day.
+- Platform: Macs with Apple silicon (M1 or later). Windows and Intel Macs have no public build yet.
+- Requirements: Apple's command line tools (`xcode-select --install`), Python 3.8 or later, Claude Code. No GitHub account or `gh` needed.
+- Several Macs: the Claude Code sessions of all your Macs end up in one list. Each session keeps running on the Mac where you started it: Volta connects to it without moving it.
+- Waiting sessions: a session waiting for your answer turns orange and shows how long it has been waiting. The Director (⌘J) brings every waiting session to the top. Search with ⌘K.
+- Telemetry: Herdr's telemetry is off in Volta.
+
+## FAQ
+
+### Does Volta show sessions from more than one Mac?
+Yes: the Claude Code sessions of all your Macs end up in one list, grouped by project or by machine. Each session keeps running on the Mac where you started it: Volta connects to it without moving it.
+
+### How can I tell which sessions are waiting for my answer?
+In the list, a session waiting for you turns orange and shows how long it has been waiting. The Director (⌘J) brings every waiting session to the top.
+
+### How much does Volta cost?
+Nothing. Volta is free and open source under the Apache 2.0 license, which it keeps from Herdr, the app by Ogulcan Celik and contributors that Volta was forked from.
+
+### Does Volta run on Windows?
+No. Volta runs on Apple silicon Macs, M1 or later. Windows and Intel Macs don't have a public build yet.
+
+### What do I need to install Volta?
+A Mac with Apple silicon, Apple's command line tools (xcode-select --install), Python 3.8 or later and Claude Code. You don't need a GitHub account or gh, GitHub's command line tool. Note that the interface is in Italian.
+
+### Do I need Arturo?
+No. On its own, Volta shows your Claude Code sessions. Arturo is a Claude Code setup in Italian: if you install it, projects, to-dos and the notes you leave Claude on the window show up next to your sessions.
+
+## Install
+
+In Terminal:
+
+```sh
+curl -fsSL https://github.com/stellakamikaze/volta/releases/latest/download/install.sh | sh
+```
+
+The installer checks the requirements first: if something is missing, it lists everything at once, each with its fix, and stops without installing anything. Then it downloads the app, checks its sha256 and its signature against the Volta certificate, and puts it in ~/Applications/Volta.app. If the Herdr core is missing it installs that too, then installs the Volta mod and opens the window. Projects live in ~/Progetti, one subfolder per project. You can run the command again whenever you like: the installed app and your settings stay where they are.
+
+### First launch
+
+Volta is not signed by Apple, so macOS treats it as an unknown app. The installer removes the quarantine flag from the app it downloads, so it opens on its own. If you download the package by hand from the Releases and macOS refuses to open it, use System Settings > Privacy & Security > Open Anyway.
+
+### The first session
+
+Volta starts sessions in ~/Progetti, and Claude Code works there only if you trust that folder. The first time, in Terminal, run `cd ~/Progetti && claude`, choose "Yes, I trust this folder", then quit with `/exit`.
+
+## Updates
+
+The app downloads new versions by itself from the GitHub Releases and installs only versions signed by Volta. The mod (the left column with sessions and projects, the panels and the keys) updates every hour from the signed `volta-mod-<N>` tags; a mod without a valid signature is not installed.
+
+## With Arturo
+
+Arturo (https://arturo.stellakamikaze.org) is an Italian-language setup for Claude Code. Inside Volta it adds projects, to-dos and notes next to the sessions. Install it from Claude Code:
+
+```
+/plugin marketplace add stellakamikaze/arturo
+/plugin install arturo@arturo
+```
+
+## Uninstall
+
+```sh
+python3 ~/.config/herdr-app/volta_mod.py disattiva
+rm -rf ~/Applications/Volta.app ~/.cache/volta
+```
+
+The first command turns off the hourly mod check, the second removes the app and its cache. The settings in ~/.config/herdr-app stay, since it is the same folder Herdr uses; Claude Code, Arturo and the Herdr core (`hc`) stay too.
+
+## Credits and license
+
+Volta is a fork of Herdr (https://github.com/herdrdev/herdr-app), by Ogulcan Celik and contributors. Herdr's code and design belong to its authors; Volta's changes are listed in NOTICE (https://github.com/stellakamikaze/volta/blob/volta/NOTICE). License: Apache 2.0. Made by Federico Nejrotti (https://stellakamikaze.org).
+
+## Pages
+- [Volta (Italiano)](https://volta.stellakamikaze.org/): home page, live demo, install guide, FAQ
+- [Volta (English)](https://volta.stellakamikaze.org/en/): same content in English
+- [Privacy (English)](https://volta.stellakamikaze.org/en/privacy/): what the website collects
+- [Privacy (Italiano)](https://volta.stellakamikaze.org/privacy/)
+- [Source code](https://github.com/stellakamikaze/volta): README in Italian and English
+- [Releases](https://github.com/stellakamikaze/volta/releases): signed app packages and the installer

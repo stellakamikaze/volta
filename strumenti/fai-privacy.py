@@ -51,6 +51,16 @@ for k, v in L.items():
 <link rel="canonical" href="{v['canon']}">
 <link rel="alternate" hreflang="it" href="https://volta.stellakamikaze.org/privacy/">
 <link rel="alternate" hreflang="en" href="https://volta.stellakamikaze.org/en/privacy/">
+<link rel="alternate" hreflang="x-default" href="https://volta.stellakamikaze.org/en/privacy/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Volta">
+<meta property="og:title" content="{v['title']}">
+<meta property="og:description" content="{v['desc']}">
+<meta property="og:url" content="{v['canon']}">
+<meta property="og:image" content="https://volta.stellakamikaze.org/img/anteprima.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0a111c">
 <link rel="icon" href="{v['base']}img/stella.svg" type="image/svg+xml">
 <link rel="stylesheet" href="{v['base']}stile/pagina.css">
