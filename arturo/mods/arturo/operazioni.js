@@ -188,10 +188,11 @@ export async function unisci(perdente, vincitore, rileggi = null, zitto = false)
 export async function unisciLotto(perdenti, vincitore, rileggi = null) {
   const ora = shared("arturo.lotto");
   if (ora?.stato === "corso" && Date.now() - ora.quando < 2 * UNIONE_MS) {
-    const testo = `${(ora.perdenti ?? []).length} progetti entrano in ${nomeProgettoDi(ora.vincitore)}: aspetta che finisca.`;
-    notify({ title: "Un lotto è già in corso", body: testo, level: "warning" });
+    const quanti = (ora.perdenti ?? []).length;
+    const testo = `${quantiProgetti(quanti)} ${quanti === 1 ? "entra" : "entrano"} in ${nomeProgettoDi(ora.vincitore)}: aspetta che finisca.`;
+    notify({ title: "Un'unione è già in corso", body: testo, level: "warning" });
     // il dialogo che l'ha chiesto smette di aspettare (lotto.js, guarda)
-    setShared("arturo.lotto.rifiuto", { vincitore, perdenti: [...perdenti], testo: `Un lotto è già in corso: ${testo}`, quando: Date.now() });
+    setShared("arturo.lotto.rifiuto", { vincitore, perdenti: [...perdenti], testo: `Un'unione è già in corso: ${testo}`, quando: Date.now() });
     return { ...ora, rifiutato: true };
   }
   const st = { vincitore, perdenti: [...perdenti], fatti: [], corrente: null, errore: null, stato: "corso", partito: Date.now(), quando: Date.now() };
@@ -210,7 +211,7 @@ export async function unisciLotto(perdenti, vincitore, rileggi = null) {
   scrivi();
   const nomi = (l) => l.map((x) => nomeProgettoDi(x)).join(", ");
   const via = eliminazione(vincitore);
-  if (!st.errore) notify({ title: via ? `${quantiProgetti(st.fatti.length)} eliminati` : `${quantiProgetti(st.fatti.length)} ora sono ${nomeProgettoDi(vincitore)}`, body: nomi(st.fatti), level: "info" });
+  if (!st.errore) notify({ title: via ? `${quantiProgetti(st.fatti.length)} ${st.fatti.length === 1 ? "eliminato" : "eliminati"}` : `${quantiProgetti(st.fatti.length)} ${st.fatti.length === 1 ? "ora è" : "ora sono"} ${nomeProgettoDi(vincitore)}`, body: nomi(st.fatti), level: "info" });
   else {
     const restano = perdenti.slice(st.fatti.length + 1);
     notify({ title: `Il lotto si è fermato a ${nomeProgettoDi(st.errore.perdente)}`,
