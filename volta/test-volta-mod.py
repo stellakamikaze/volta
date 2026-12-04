@@ -177,6 +177,8 @@ VM80 occupato.json si riscrive dal mod anche quando esiste già (#7019): segnaOc
      testo letto, e un errore di scrittura lascia una riga nel registro e si riprova al battito dopoVM81 dentro conFoto schedeDi legge pannelli, terminali e chiavi condivise una volta per giro (#7020), una scheda
      tolta nel giro sparisce subito, fuori legge dal vivo; i giri di volta.js su ogni sessione usano conFotoVM82 il congedo automatico non sceglie niente finché le schede non sono lette (#7021, core muto dall'apertura)
 VM83 la veglia di un aggancio con un'eccezione a metà toglie il segno "veglia", segna "fallito" e lo registra (#7023 S5)
+VM84 la linea fra i core (4/12/2026): l'installazione scrive machine_timeout = 60 nel config.toml del core,
+     prima della prima tabella, e non tocca un valore già scelto; i due agenti portano HC_RECONNECT_MS
 """
 from __future__ import annotations
 
@@ -193,7 +195,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -229,7 +231,8 @@ class Banco:
         self.env = dict(os.environ, HERDR_APP_HOME=str(self.app), VOLTA_CACHE=str(self.cache), VM_LOG=str(self.log),
                         VOLTA_HERDR_APP=json.dumps([sys.executable, str(finto)]), VOLTA_NO_AGENTE="1",
                         VOLTA_IMMAGINI=str(t / "immagini-fonte"), VOLTA_LOGS=str(t / "logs"), VOLTA_BIN=str(t / "bin"),
-                        VOLTA_REGISTRO=str(t / "reg"), VOLTA_LOG_DIR=str(t / "applog"))
+                        VOLTA_REGISTRO=str(t / "reg"), VOLTA_LOG_DIR=str(t / "applog"),
+                        XDG_CONFIG_HOME=str(t / "xdg"), APPDATA=str(t / "xdg"), VOLTA_LINEA_PROVA="1")
         self.env.pop("VOLTA_RINOMINA_NEGATA", None)
         a = self.repo / "arturo"
         (a / "mods/arturo").mkdir(parents=True)
@@ -3689,11 +3692,46 @@ def vm83(b: Banco):
     return None
 
 
-PROVE = {"VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def vm84(b: Banco):
+    """La linea fra i core regge i buchi di rete: machine_timeout nel config.toml, HC_RECONNECT_MS negli agenti."""
+    cfg = b.t / "xdg" / "herdr-core" / "config.toml"
+    rc, out = b.lancia("controlla")
+    testo = cfg.read_text(encoding="utf-8") if cfg.exists() else ""
+    if rc != 0 or "\nmachine_timeout = 60\n" not in "\n" + testo:
+        return f"l'installazione non scrive machine_timeout: rc {rc}, {out[-300:]}, {testo!r}"
+    cfg.write_text('socket = "x"\n[tabella]\nchiave = 1\n', encoding="utf-8")
+    b.lancia("controlla")
+    testo = cfg.read_text(encoding="utf-8")
+    i = testo.find("machine_timeout")
+    if i < 0 or i > testo.find("[tabella]") or 'socket = "x"' not in testo:
+        return f"machine_timeout non sta prima della prima tabella: {testo!r}"
+    cfg.write_text("machine_timeout = 90\n", encoding="utf-8")
+    b.lancia("controlla")
+    if cfg.read_text(encoding="utf-8") != "machine_timeout = 90\n":
+        return f"un valore scelto dalla persona è cambiato: {cfg.read_text(encoding='utf-8')!r}"
+    dove = b.t / "agenti"
+    b.lancia("attiva", b.url(), VOLTA_AGENTE_PROVA=str(dove))
+    import plistlib  # noqa: PLC0415
+    import re  # noqa: PLC0415
+    atteso = re.search(r'^LINEA_RIPROVA_MS = "(\d+)"', SCRIPT.read_text(encoding="utf-8"), re.M)
+    atteso = atteso.group(1) if atteso else None
+    for nome in ("org.stellakamikaze.volta.mod.plist", "org.stellakamikaze.volta.core.plist"):
+        f = dove / nome
+        env = plistlib.loads(f.read_bytes()).get("EnvironmentVariables", {}) if f.exists() else {}
+        if not atteso or env.get("HC_RECONNECT_MS") != atteso:
+            return f"{nome} non porta HC_RECONNECT_MS={atteso}: {env}"
+    return None
+
+
+PROVE = {"VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ("VM84", "    passo_aiutante(fonte)\n    passo_linea()\n", "    passo_aiutante(fonte)\n"),
+    ("VM84", '    if re.search(r"(?m)^\\s*machine_timeout\\s*=", testo):\n        return None', '    if False:\n        return None'),
+    ("VM84", "    if m:\n        return testo[:m.start()] + riga", "    if False:\n        return testo[:m.start()] + riga"),
+    ("VM84", "<key>HC_RECONNECT_MS</key><string>2000</string></dict>", "</dict>"),
     ("VM79", '            return "%s/%s" % (canale, nome)', '            return "%s/app/%s" % (canale, nome)'),
     ("VM79", '        return "%s/releases/download/v%s/%s" % (canale[:-len(GITHUB_ULTIMA)], versione, nome)',
      '        return "%s/app/%s/%s" % (canale, versione, nome)'),
