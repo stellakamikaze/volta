@@ -418,7 +418,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   campioni, il PCM grezzo non porta i tempi, e senza il filtro l'altra macchina suona solo silenzio.
   Dal 27/11/2026 (#6757) il microfono si apre solo con la barra spaziatrice tenuta. Il ponte resta acceso
   ma manda silenzio (640 byte di zeri ogni 20 ms), e ffmpeg non gira: la luce della webcam resta spenta.
-  `src/terminal.rs` manda `1` a ogni ripetizione della barra e `0` al rilascio sul socket datagram
+  `src/volta_microfono.rs` (agganciato in `src/terminal.rs`) manda `1` a ogni ripetizione della barra e `0` al rilascio sul socket datagram
   `~/.cache/volta/microfono.sock`. Al primo `1` il ponte apre la cattura e, al primo byte d'audio, crea
   `microfono.pronto`; la chiude 400 ms dopo `0`, o dopo 500 ms senza `1`. Finché `microfono.pronto`
   manca, il terminale trattiene gli spazi ripetuti (al massimo 1,5 s), così il "listening" di Claude

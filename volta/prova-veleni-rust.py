@@ -10,7 +10,7 @@ Il file buono è quello del worktree che contiene questo script; il veleno va ne
 src/prova.rs, il verbo `herdr-app prova`: il ridisegno prima del clic non ha un veleno, perché la finestra dei
 test disegna da sola e quella vera in secondo piano no. Lo copre la prova dal vero (volta/prova-dal-vero.py).
 src/update.rs, la firma dell'app per impronta e i percorsi dell'archivio (#6244, 21/11/2026).
-src/terminal.rs, la barra tenuta che apre il microfono e trattiene gli spazi finché l'audio non arriva (#6757, 27/11/2026).
+src/volta_microfono.rs, la barra tenuta che apre il microfono e trattiene gli spazi finché l'audio non arriva (#6757, 27/11/2026).
 """
 import subprocess, sys
 from pathlib import Path
@@ -34,7 +34,7 @@ FILE = {
         ("vuoto", "    if paths == 0 {", "    if false {", "archive_paths_stay_inside_the_app"),
         ("sviluppo", "    if (success && signature.lines().any(|line| line == \"Signature=adhoc\"))\n        || (!success", "    if success\n        || (!success", "a_dev_build_re_signs_only_ad_hoc_or_unsigned"),
     ]),
-    "terminale": ("src/terminal.rs", "terminal::tests::held_space", [
+    "terminale": ("src/volta_microfono.rs", "volta_microfono::tests::held_space", [
         ("attesa", "                if bridge && !ready && now.saturating_duration_since(since) < SPACE_WAIT_MAX {", "                if false {", "held_space_waits_for_the_microphone_then_types_every_space"),
         ("segnale", "                    step.signal = Some(b\"1\");\n", "", "held_space_waits_for_the_microphone_then_types_every_space"),
         ("scadenza", "(ready || waited || !bridge)", "(ready || !bridge)", "held_space_stops_waiting_after_a_second_and_a_half"),
