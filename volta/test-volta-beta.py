@@ -159,6 +159,8 @@ class Banco:
             "USER": "Prova.Tester", "LOGNAME": "Prova.Tester", "LANG": "it_IT.UTF-8", "TMPDIR": str(t),
             "VOLTA_BETA_REPO": REPO, "VOLTA_BETA_SORGENTE": self.dist.as_uri(), "VOLTA_AGENTE_PROVA": str(self.dati / "agenti"),
             "HERDR_RELEASES_URL": "https://canale.finto",
+            # la linea fra i core (volta_mod.linea_core) non chiama launchctl dentro il banco
+            "VOLTA_LINEA_PROVA": "1",
         }
 
     def finto(self, nome: str, testo: str) -> None:
