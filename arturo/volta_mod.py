@@ -675,9 +675,90 @@ def contorno(fonte: Path) -> None:
         if parte:
             sostituisci(io_nuovo, app / "volta_mod.py")
     passo_aiutante(fonte)
+    passo_linea()
 
 
 AIUTANTE = "Volta Core.app"   # l'aiutante firmato dell'agente del core (#6466), in arturo/volta-core del repository
+
+
+# --- La linea fra i core su rete instabile (4/12/2026) -------------------------------------------------
+# Tutte le sessioni di un'altra macchina passano da una sola linea ssh del core. Il core la chiude dopo
+# machine_timeout (default 30 s) + 15 s di battito senza dati, e dopo una caduta riprova con un'attesa che
+# raddoppia fino a HC_RECONNECT_MS (default 30 s). Su un hotspot o in treno un buco di 45 s staccava tutte le
+# schede, e a rete tornata restavano staccate fino a 40 s. Con 60 s la linea regge fino al tetto di ssh del
+# core (ServerAliveInterval 15 x 4); con 2 s fra i tentativi torna pochi secondi dopo la rete.
+# machine_timeout il core lo legge a ogni linea nuova; HC_RECONNECT_MS solo quando parte.
+LINEA_TIMEOUT = 60
+LINEA_RIPROVA_MS = "2000"
+LINEA_COMMENTO = "# Volta: la linea verso le altre macchine regge 60 s senza dati (herdr-core: 30).\n"
+
+
+def config_core() -> Path:
+    """Il config.toml di herdr-core, dove lo cerca il core: XDG_CONFIG_HOME o ~/.config, su Windows APPDATA."""
+    if os.name == "nt":
+        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    return base / "herdr-core" / "config.toml"
+
+
+def con_timeout(testo: str) -> str | None:
+    """Il config.toml con machine_timeout, o None se c'è già: un valore scelto dalla persona resta. La chiave
+    va prima della prima tabella ([...]): dopo, TOML la leggerebbe dentro quella tabella."""
+    if re.search(r"(?m)^\s*machine_timeout\s*=", testo):
+        return None
+    riga = LINEA_COMMENTO + "machine_timeout = %d\n" % LINEA_TIMEOUT
+    m = re.search(r"(?m)^\s*\[", testo)
+    if m:
+        return testo[:m.start()] + riga + "\n" + testo[m.start():]
+    return testo + ("" if not testo or testo.endswith("\n") else "\n") + riga
+
+
+def linea_core() -> str:
+    """machine_timeout nel config.toml del core e HC_RECONNECT_MS nell'ambiente di chi avvia il core: sul Mac
+    `launchctl setenv` (l'app aperta dopo e i programmi di launchd lo ereditano, e il core lo prende da chi
+    lo avvia), su Windows la variabile dell'utente, che il core rilegge dal registro. Gira a ogni controllo:
+    dopo un riavvio del Mac launchctl l'ha dimenticata. Un guasto qui lo dice e basta."""
+    esiti = []
+    p = config_core()
+    try:
+        testo = p.read_text(encoding="utf-8") if p.is_file() else ""
+        nuovo = con_timeout(testo)
+        if nuovo is not None:
+            p.parent.mkdir(parents=True, exist_ok=True)
+            tmp = p.with_name(p.name + ".%d.nuovo" % os.getpid())
+            tmp.write_text(nuovo, encoding="utf-8")
+            os.replace(str(tmp), str(p))
+            esiti.append("machine_timeout scritto")
+    except OSError as e:
+        esiti.append("config del core non scritta (%s)" % type(e).__name__)
+    if os.environ.get("VOLTA_LINEA_PROVA"):
+        return ", ".join(esiti) or "allineata"
+    try:
+        if sys.platform == "darwin":
+            r = subprocess.run(["launchctl", "getenv", "HC_RECONNECT_MS"], capture_output=True, text=True, timeout=10)
+            if r.stdout.strip() != LINEA_RIPROVA_MS:
+                subprocess.run(["launchctl", "setenv", "HC_RECONNECT_MS", LINEA_RIPROVA_MS], capture_output=True, timeout=10)
+                esiti.append("HC_RECONNECT_MS in launchd")
+        elif os.name == "nt":
+            import winreg  # noqa: PLC0415
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, "Environment", 0, winreg.KEY_READ | winreg.KEY_WRITE) as k:
+                try:
+                    attuale = winreg.QueryValueEx(k, "HC_RECONNECT_MS")[0]
+                except OSError:
+                    attuale = None
+                if str(attuale) != LINEA_RIPROVA_MS:
+                    winreg.SetValueEx(k, "HC_RECONNECT_MS", 0, winreg.REG_SZ, LINEA_RIPROVA_MS)
+                    esiti.append("HC_RECONNECT_MS nell'utente")
+    except (OSError, subprocess.SubprocessError) as e:
+        esiti.append("HC_RECONNECT_MS non impostato (%s)" % type(e).__name__)
+    return ", ".join(esiti) or "allineata"
+
+
+def passo_linea() -> None:
+    esito = linea_core()
+    if esito != "allineata":
+        print("LINEA: " + esito)
 
 
 def passo_aiutante(fonte: Path) -> None:
@@ -967,6 +1048,7 @@ def cmd_controlla(forza: bool = False) -> int:
             except OSError:
                 pass
             passo_aiutante(fonte)  # lo stesso per l'aiutante del core (#6466)
+            passo_linea()  # e la linea fra i core, che launchctl dimentica al riavvio
             segna("allineato", versione=versione["corta"])
             print("ALLINEATO %s" % versione["corta"])
             return 0
@@ -2203,7 +2285,7 @@ def plist_agente(script: str) -> str:
 <plist version="1.0"><dict>
 <key>Label</key><string>%s</string>
 <key>ProgramArguments</key><array><string>/usr/bin/sandbox-exec</string><string>-p</string><string>%s</string><string>/usr/bin/env</string><string>python3</string><string>%s</string><string>controlla</string></array>
-<key>EnvironmentVariables</key><dict><key>PATH</key><string>%s</string><key>VOLTA_SANDBOX</key><string>1</string></dict>
+<key>EnvironmentVariables</key><dict><key>PATH</key><string>%s</string><key>HC_RECONNECT_MS</key><string>2000</string><key>VOLTA_SANDBOX</key><string>1</string></dict>
 <key>StartInterval</key><integer>3600</integer>
 <key>RunAtLoad</key><true/>
 <key>StandardOutPath</key><string>%s</string>
@@ -2246,7 +2328,7 @@ def plist_core(script: str) -> str:
 <plist version="1.0"><dict>
 <key>Label</key><string>%s</string>
 <key>ProgramArguments</key><array>%s</array>%s
-<key>EnvironmentVariables</key><dict><key>PATH</key><string>%s</string></dict>
+<key>EnvironmentVariables</key><dict><key>PATH</key><string>%s</string><key>HC_RECONNECT_MS</key><string>2000</string></dict>
 <key>WatchPaths</key><array><string>%s</string></array>
 <key>StartInterval</key><integer>3600</integer>
 <key>StandardOutPath</key><string>%s</string>
