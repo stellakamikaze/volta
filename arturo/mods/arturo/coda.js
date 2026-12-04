@@ -32,6 +32,11 @@ import { terminale } from "./casa.js";
 import { config, apriFile, nomeMacchina } from "./dati.js";
 import { passoCoda, cartaDavanti, tipoProva, copiaProva, comandoRisposta, daQuanto, nomeProgetto, testoPiano, etichettaOpzione, CODA_OPZIONI } from "./sessioni.js";
 import { comandoGesto, comandoChecklist, NOTE, GIA_FATTO, SCARTA, UMANI } from "./sessioni.js";
+
+// I nomi da mostrare dei tipi di carta che solo la persona può chiudere (UMANI di sessioni.js): il segno della
+// riga dice "Solo tu: codice di accesso", mai il nome interno (#7139).
+export const NOMI_UMANI = { otp: "codice di accesso", oauth: "accesso a un servizio", invio: "invio", pagamento: "pagamento",
+  segreto: "password", gesto: "un gesto a mano" };
 import { sezioniDirettore, ordineSezioni, rapidiRiga, toccoDoppio, vistaDopo, VISTE_DIRETTORE, SENZA } from "./sessioni.js";
 import { gruppiOrchestra, tastoOrchestra, dettaglioRiga, CHIUSI_DI_SERIE, FUORI_CONTO, rigaCambiata, tastoFermo, toccoGiudice } from "./sessioni.js";
 import { azioniCarta, comandoPermesso, motivoPermesso, DENTRO_GRUPPO } from "./sessioni.js";
@@ -504,7 +509,7 @@ export class Coda {
     const cmd = c.tipo === "permesso" ? comandoPermesso(c) : null;
     // la vista compatta (22/11/2026): una linea sola, col dove in tenue e, sotto il puntatore, i comandi rapidi
     // al posto del segno di chi agisce; la riga scelta si apre col dettaglio e i pulsanti
-    const segno = umano ? (c.tipo === "permesso" ? "Permesso" : `Solo tu: ${c.tipo}`) : stato;
+    const segno = umano ? (c.tipo === "permesso" ? "Permesso" : `Solo tu: ${NOMI_UMANI[c.tipo] ?? "un gesto a mano"}`) : stato;
     return v_flex().id(`coda-r-${c.chiave}`).w_full().px(SPAZIO.m).py(SPAZIO.xs).gap(SPAZIO.xs).rounded(RAGGIO.riga)
       .when(scelta, (el) => el.bg(t.selected).py(SPAZIO.s + 2))
       .when(!scelta, (el) => el.hover((s) => s.bg(t.hover)))
@@ -569,7 +574,7 @@ export class Coda {
           .child(this.dovePiano(dettaglioRiga({ ...r, azione: "" }, nomeMacchina), r))))
         .child(this.destra(t, r, scelta, f.testo ?? "", colore(t, f.colore))))
       .when(scelta, (el) => el.child(div().pl(RIENTRO).truncate().text_size(TESTO.nota).text_color(t.muted).child(dettaglioRiga(r, nomeMacchina))))
-      .when(scelta && Boolean(this.scrivo), (el) => el.child(this.campo(t, `Scrivi a ${r.titolo ?? "la sessione"}: Invio la manda, Esc annulla`)))
+      .when(scelta && Boolean(this.scrivo), (el) => el.child(this.campo(t, `${r.titolo ? `Scrivi a ${r.titolo}` : "Scrivi alla sessione"}: Invio la manda, Esc annulla`)))
       .when(scelta, (el) => el.child(h_flex().pl(RIENTRO).gap(SPAZIO.m).pt(SPAZIO.s).flex_wrap().items_center()
         .child(this.forte(t, "coda-apri", "Apri la sessione", "Invio", () => this.apri(r)))
         // step 4 del piano (22/11/2026): scrivere alla sessione e il suo menu, senza aprirla; dal 22/11 anche

@@ -19,6 +19,9 @@ VS09 (15/11/2026, #5728) un lanciatore con il PATH minimo di launchd passa a cla
      ~/.local/node/bin, se esistono; su Windows non tocca il PATH.
 VS08 volta.js, dati.js e aperture.js: il congedo e chiudiOrfani chiedono --congedo, un rifiuto chiude il congedo
      senza stop, la veglia non riavvia più (niente prepara(s, true)).
+VS11 (2/12/2026) una scheda aperta da una macchina spenta da più di 10 minuti (VOLTA_DA nella shell, o
+     nell'argv che herdr-core tiene dopo un riaggancio) non ferma lo stop del congedo; la ferma se la
+     macchina è collegata o spenta da poco, e una scheda di qui senza segno la ferma sempre.
 VS10 (20/11/2026, #6217) il campo `giudice` della voce di questa macchina c'è solo dove esiste
      hooks/giudice-permessi.py: senza hook manca, con l'hook dice acceso, o spento con cache/giudice-spento.
 """
@@ -77,7 +80,10 @@ class Banco:
         (tmp / "hc.py").write_text(HC_ESEGUE, encoding="utf-8")
         self.env = {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}", "VS_LOG": str(self.log),
                     "VS_HC_LOG": str(self.hclog), "VOLTA_REGISTRO": str(self.reg), "PYTHONIOENCODING": "utf-8",
-                    "VOLTA_HC": json.dumps([sys.executable, str(tmp / "hc.py")]), "HOME": str(tmp / "casa")}
+                    "VOLTA_HC": json.dumps([sys.executable, str(tmp / "hc.py")]), "HOME": str(tmp / "casa"),
+                    "VOLTA_TERMINALI": str(tmp / "terminali.json"), "VOLTA_MACCHINE": str(tmp / "macchine.json")}
+        (tmp / "terminali.json").write_text("[]", encoding="utf-8")
+        (tmp / "macchine.json").write_text('{"machines": []}', encoding="utf-8")
         self.env.pop("VS_AGENTI_ROTTO", None)
 
     def sonda(self, *args, agenti=None, processi=None, **extra):
@@ -343,11 +349,49 @@ def vs10(mod: Path, tmp: Path) -> str | None:
     return None
 
 
+def vs11(mod: Path, tmp: Path) -> str | None:
+    b = Banco(mod, tmp)
+    viva = [riga("idle", "idle", 42)]
+    ora = int(time.time() * 1000)
+    def macchine(stato, da_min):
+        m = {"name": "torre", "host": "torre", "target": "torre", "state": stato}
+        if stato == "unreachable":
+            m["since_ms"] = ora - da_min * 60000
+        (tmp / "macchine.json").write_text(json.dumps({"machines": [m]}), encoding="utf-8")
+    remota = [f"100 1 /bin/zsh -lic \"$@\"; exec \"$0\" -li /bin/zsh /usr/bin/env VOLTA_DA=Torre /bin/sh -c x /Users/u/.local/bin/claude attach {ID}",
+              f"101 100 /Users/u/.local/bin/claude attach {ID}"]
+    macchine("unreachable", 60)
+    d, g = b.sonda("azione", "qui", "stop", ID, "--congedo", agenti=viva, processi=remota)
+    if d.get("ok") is not True or g != [["stop", ID]]:
+        return f"una scheda di Torre spenta da un'ora ferma lo stop del congedo: {d}, {g}"
+    for stato, da_min in (("unreachable", 2), ("connected", 0)):
+        macchine(stato, da_min)
+        d, g = b.sonda("azione", "qui", "stop", ID, "--congedo", agenti=viva, processi=remota)
+        if not d.get("rifiutata") or g:
+            return f"una scheda di Torre {stato} da {da_min} min non ferma lo stop del congedo: {d}, {g}"
+    # dopo un riaggancio la shell è "zsh -li": il segno sta nell'argv che herdr-core tiene
+    riaggancio = ["100 1 /bin/zsh -li", f"101 100 /Users/u/.local/bin/claude attach {ID}"]
+    (tmp / "terminali.json").write_text(json.dumps([{"pid": 100, "argv": ["sh", "/usr/bin/env", "VOLTA_DA=torre", "claude", "attach", ID]}]),
+                                        encoding="utf-8")
+    macchine("unreachable", 60)
+    d, g = b.sonda("azione", "qui", "stop", ID, "--congedo", agenti=viva, processi=riaggancio)
+    if d.get("ok") is not True or g != [["stop", ID]]:
+        return f"una scheda riagganciata di Torre spenta ferma lo stop del congedo: {d}, {g}"
+    (tmp / "terminali.json").write_text("[]", encoding="utf-8")
+    d, g = b.sonda("azione", "qui", "stop", ID, "--congedo", agenti=viva, processi=riaggancio)
+    if not d.get("rifiutata") or g:
+        return f"una scheda di qui senza segno non ferma lo stop del congedo: {d}, {g}"
+    return None
+
+
 CASI = {"VS01": vs01, "VS02": vs02, "VS03": vs03, "VS04": vs04, "VS05": vs05, "VS06": vs06, "VS07": vs07, "VS08": vs08, "VS09": vs09,
-        "VS10": vs10}
+        "VS10": vs10, "VS11": vs11}
 
 S = MOD + "/volta_sonda.py"
 VELENI = [
+    ("VS11", S, "    return sum(1 for d in segni if not d or d not in via)", "    return len(segni)"),
+    ("VS11", S, "            if pid in core:\n                return core[pid]\n", ""),
+    ("VS11", S, "ora - float(m.get(\"since_ms\") or ora) < SPENTA_MS", "False"),
     ("VS01", S, '    if s and (s.get("pid") or stato not in ferme):', '    if s and stato not in ferme:'),
     ("VS01", S, '    if s and agganci():\n        no("è aperta in una scheda", True)', '    if False:\n        pass'),
     ("VS01", S, '    if s is False:\n        no("non riesco a leggere lo stato della sessione")\n    if s and (s.get', '    if s and (s.get'),

@@ -233,11 +233,11 @@ export class Lotto {
       }
       const nota = this.passo === "anteprima"
         ? (!n ? "Nel lotto non resta nessun progetto."
-          : this.pronto() ? `Niente è ancora scritto. Con ${via ? "Elimina" : "Unisci"}, Arturo copia prima tutto in data/progetti/unioni/, poi passa un progetto alla volta. Se uno non riesce, il lotto si ferma lì e quelli dopo restano com'erano.`
+          : this.pronto() ? `Niente è ancora scritto. Con ${via ? "Elimina" : "Unisci"}, Arturo salva prima una copia di tutto, poi passa un progetto alla volta. Se uno non riesce, il lotto si ferma lì e quelli dopo restano com'erano.`
           : this.perdenti.every((p) => this.viste[p]) ? "Togli dal lotto i progetti che Arturo rifiuta, con la X sulla loro riga." : "")
         : this.passo === "corso" ? "Arturo passa un progetto alla volta. Puoi chiudere questa finestra: un avviso ti dice com'è andata."
         : this.rifiuto ? this.rifiuto
-        : lt?.errore ? "Prima di riprovare guarda la copia in data/progetti/unioni/ nella cartella di Arturo." : "";
+        : lt?.errore ? "Prima di riprovare guarda la copia che Arturo ha salvato prima di cominciare." : "";
       return v_flex().gap(SPAZIO.l)
         .child(v_flex().id("lt-righe").max_h(360).overflow_y_scroll().p(SPAZIO.l).gap(SPAZIO.m).rounded(RAGGIO.riga).border_1().border_color(t.border)
           .children(this.perdenti.map(riga)))

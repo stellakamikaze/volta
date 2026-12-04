@@ -4,7 +4,7 @@
 // Staccato da dati.js il 27/11/2026 (#5585): dati.js resta la base (config, schede, registro).
 
 import { exec, appHome, hc } from "herdr";
-import { casellaVuota, daIniziare, nonForzare, daPortare, dialogoPermesso, entroDi, percheNonEntra, permessoCombacia, tettoDi } from "./sessioni.js";
+import { casellaVuota, daIniziare, eraSuggerimento, nonForzare, PROVA_SUGGERIMENTO, testoCasella, daPortare, dialogoPermesso, entroDi, percheNonEntra, permessoCombacia, tettoDi } from "./sessioni.js";
 import { cambiaSessione, config, esito, nomeMacchina, nuda, pausa, terminaliDi } from "./dati.js";
 
 // Porta in Claude Code il nome scritto dalla persona: /rename nella scheda della sessione, così il
@@ -18,6 +18,18 @@ import { cambiaSessione, config, esito, nomeMacchina, nuda, pausa, terminaliDi }
 export const PORTA_MS = 5 * 60 * 1000;
 const portati = new Map(); // sessionId → { nome, quando }
 
+// La casella mostra solo il suggerimento grigio di Claude Code (eraSuggerimento di sessioni.js)? Scrive la
+// lettera di prova, rilegge e la toglie: con una bozza vera la casella torna com'era. Torna true se era vuota.
+async function soloSuggerimento(a, schermo) {
+  if (!testoCasella(schermo) || dialogoPermesso(schermo)) return false;
+  const k = await hc(["keys", a, PROVA_SUGGERIMENTO]);
+  if (k.code !== 0) return false;
+  await pausa(300);
+  const dopo = await hc(["read", a]);
+  await hc(["keys", a, "backspace"]);
+  return dopo.code === 0 && eraSuggerimento(schermo, dopo.stdout);
+}
+
 // Scrive un comando di Claude Code (/rename, /inizio) nella prima scheda buona della sessione, solo
 // a casella vuota. Torna true se l'ha scritto.
 async function scriviComando(s, testo) {
@@ -27,7 +39,7 @@ async function scriviComando(s, testo) {
     if (await nuda(a)) continue;
     try {
       const schermo = await hc(["read", a]);
-      if (schermo.code !== 0 || !casellaVuota(schermo.stdout)) continue;
+      if (schermo.code !== 0 || !(casellaVuota(schermo.stdout) || await soloSuggerimento(a, schermo.stdout))) continue;
       const r = await hc(["send", a, testo]);
       scritto = r.code === 0;
     } catch { /* si prova la scheda dopo */ }
@@ -51,13 +63,15 @@ async function scriviRisposta(s, testo) {
       const schermo = await hc(["read", a]);
       if (schermo.code !== 0) { errore = "hc read non legge la scheda"; continue; }
       const perche = percheNonEntra(schermo.stdout);
-      if (perche) { errore = perche; continue; }
+      if (perche && !(await soloSuggerimento(a, schermo.stdout))) { errore = perche; continue; }
       let r = await hc(["send", a, testo]);
       if (r.code !== 0) {
         // prima di --force si rilegge lo schermo (F8, #6905): dopo il rifiuto può essere comparso un dialogo di
         // permesso, e --force lo avrebbe risposto col testo. Si forza solo con la casella vuota e senza dialogo.
         const dopo = await hc(["read", a]);
-        const no = dopo.code !== 0 ? "hc read non legge la scheda" : nonForzare(dopo.stdout);
+        let no = dopo.code !== 0 ? "hc read non legge la scheda" : nonForzare(dopo.stdout);
+        // un suggerimento comparso dopo il rifiuto non è una bozza (soloSuggerimento salta i dialoghi)
+        if (no && dopo.code === 0 && await soloSuggerimento(a, dopo.stdout)) no = null;
         if (no) return { errore: no };
         r = await hc(["send", "--force", a, testo]);
       }

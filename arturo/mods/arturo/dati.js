@@ -532,17 +532,28 @@ const ambiguo = (id, stati = shared("arturo.volta.stati")) => Boolean(stati?.[id
 // tratto di leggi superava i 500 ms che Herdr concede, e veniva interrotto. Fuori da conFoto schedeDi legge
 // dal vivo, una volta per chiamata. Dentro conFoto (chi chiama schedeDi per ogni sessione in un giro) legge
 // una volta sola; chi cambia una di quelle chiavi dentro il giro chiama scordaFoto, e il resto legge dal vivo.
+// La foto porta l'ora dello scatto (#7132, 2/12/2026): QuickJS interrompe un turno oltre i 500 ms senza
+// eseguire i finally, e la foto restava piena per sempre. Una foto più vecchia di FOTO_MS non vale più.
 let foto = null;
+export const FOTO_MS = 1000;
 export function scordaFoto() { foto = null; }
+const fotoViva = () => {
+  if (foto && !(Date.now() - foto.da < FOTO_MS)) foto = null;
+  return foto;
+};
 const leggiFoto = () => ({
+  da: Date.now(),
   visti: new Set(panes().map((p) => p.terminal)),
   terminali: terminals(),
   tolti: shared("arturo.volta.tolti") ?? {},
   occupate: shared("arturo.volta.dove")?.occupate ?? {},
   stati: shared("arturo.volta.stati") ?? {},
+  // schedeDi per sessione dentro la fotografia (#7077): idsGiro e ordinaAgentiOra la chiedevano due volte
+  // per ogni sessione, e ognuna scorre tutti i terminali
+  schede: new WeakMap(),
 });
 export function conFoto(fn) {
-  if (foto) return fn();
+  if (fotoViva()) return fn();
   foto = leggiFoto();
   try { return fn(); } finally { foto = null; }
 }
@@ -566,14 +577,19 @@ export const comando = (argv) => {
 // scheda vecchia passava per la nuova e la nuova non si apriva (13/11/2026, #5537).
 export function schedeDi(s) {
   if (!s?.id) return [];
-  const { visti, terminali, tolti, occupate, stati } = foto ?? leggiFoto();
+  const f = fotoViva();
+  const g = f?.schede.get(s);
+  if (g) return g.slice();
+  const { visti, terminali, tolti, occupate, stati } = f ?? leggiFoto();
   const casa = s.host ?? "qui";
   const l = terminali.filter((x) => visti.has(x.address) && [null, casa].includes(macchinaIndirizzo(x.address)) && !occupataDaAltra(x, s, occupate) &&
     !(tolti[x.address] && Date.now() - tolti[x.address] < TOLTI_MS));
   const amb = ambiguo(s.id, stati);
   const dice = (x) => etichettaDice(etichettaVista(x), s, amb);
   const etichetta = l.filter((x) => dice(x) === true);
-  return etichetta.concat(l.filter((x) => !etichetta.includes(x) && dice(x) === null && agganciataDa(x.argv, s, x.address)));
+  const r = etichetta.concat(l.filter((x) => !etichetta.includes(x) && dice(x) === null && agganciataDa(x.argv, s, x.address)));
+  f?.schede.set(s, r.slice());
+  return r;
 }
 
 // Le schede della sessione aperte da questa finestra (mia di sessioni.js): quelle che chiude, stacca e

@@ -29,8 +29,8 @@ import { cartellaHandoff, nomeFile, creaCartella, leggiGiu, scriviGiu } from "./
 import { bersaglio, passo } from "./microfono.js";
 import { run, panes, agents } from "herdr";
 import { normalizza, VERSIONE_SESSIONI } from "./sessioni.js";
-import { uscenti, nascitePerAvviso, congediOrfani, tocca, daRiagganciare, schedeSpente, SCHEDA, daAllineare, daRinominare } from "./sessioni.js";
-import { avvisoCore, conAgenti, firmaAgenti } from "./sessioni.js";
+import { uscenti, nascitePerAvviso, congediOrfani, tocca, idsDaRileggere, daRiagganciare, schedeSpente, SCHEDA, daAllineare, daRinominare } from "./sessioni.js";
+import { avvisoCore, conAgenti, firmaAgenti, conStatiHook } from "./sessioni.js";
 import { LETTURA_UF_MS } from "./sessioni.js";
 import { apriSessione, spostaScheda, riprendiSu, conArturo } from "./aperture.js";
 import { portaNome, portaInizio, leggiScartate, leggiRecenti } from "./risposte.js";
@@ -43,6 +43,12 @@ import { vista } from "./vista.js";
 
 // Ogni quanto si guarda lo stato degli agenti di Herdr (agents(), una lettura in memoria, senza processi).
 const OGNI_AGENTI = 2000;
+// Una lettura dell'elenco dura meno di un secondo: oltre LETTURA_MS è stata interrotta (#7132).
+const LETTURA_MS = 10000;
+// il raggruppamento degli stati scritti dall'hook herdr-stato prima del giro (#7078)
+const STATO_MS = 1000;
+// Lo stesso testo di sessioni.json si rielabora comunque dopo questo tempo (#7077): salvaHandoff dipende dall'ora.
+const RILEGGI_MS = 60000;
 // La scrittura del registro resta ogni 30 s. Le note
 // ogni 2 minuti (step 6, #5583): volta_note.py va su tutte le macchine insieme, e una nota nuova non ha fretta.
 const NOTE_MS = 120000, REGISTRO_MS = 30000;
@@ -208,9 +214,14 @@ export class Volta {
       // Un'altra Volta che riscrive il file: lo si rilegge subito. Solo per sessioni.json (o la cartella
       // intera, che per l'API vuol dire "rileggi tutto"): la cartella tiene anche il clone del mod e i file
       // del microfono, riscritti ogni 2 s, e ogni lotto rileggeva e ridisegnava l'elenco (13/11/2026).
+      this.guardaElenco(cx);
+    });
+    // Lo stato scritto dall'hook herdr-stato (#7078): un giro entro STATO_MS, non al prossimo OGNI.
+    cx.spawn(async (cx) => {
+      const c = `${home()}/.cache/herdr-stato`;
       try {
-        for (;;) { if (tocca(await watchFolder(this.cartella), this.cartella, this.file)) { await this.leggiSenzaFermarsi(cx); cx.notify(); } }
-      } catch { /* senza cartella resta il timer */ }
+        for (;;) { const ids = idsDaRileggere(await watchFolder(c), c, this.conScheda()); if (ids === null || ids.length) this.statoCambiato(cx, c, ids); }
+      } catch { /* senza cartella (Windows, hook mai partito) resta il timer */ }
     });
     // il timer non mette in coda: con un giro più lungo di OGNI i giri andrebbero di fila
     cx.timer.every(OGNI, (cx) => this.aggiorna(cx, false));
@@ -254,11 +265,53 @@ export class Volta {
     if (JSON.stringify(viste) !== JSON.stringify(prima)) setShared("arturo.volta.nascite", viste);
   }
 
+  // Le chiavi delle sessioni che hanno una scheda aperta in questa finestra.
+  conScheda() {
+    return new Set(Object.values(this.schede ?? {}).filter((x) => x?.id).map(chiave));
+  }
+
+  // Un lotto di stati dall'hook (#7078): dopo STATO_MS, per gli hook che scrivono a raffica (Stop e Notification
+  // vicini), si leggono i file toccati e lo stato va sulla riga (conStatiHook), senza un giro della sonda: il giro
+  // lancia Python e claude agents (0,46 s, 157 MB), e a ogni stato ne partivano fino a 6 in più al minuto (R4 della
+  // revisione del 2/12 sera). Solo un lotto sulla cartella intera (ids null) chiede il giro, come prima.
+  statoCambiato(cx, cartella, ids) {
+    this.hookDaLeggere = this.hookDaLeggere ?? new Set();
+    if (ids === null) this.hookTutti = true;
+    else for (const id of ids) this.hookDaLeggere.add(id);
+    if (this.statoAtteso) return;
+    this.statoAtteso = true;
+    cx.timer.after(STATO_MS, (cx) => {
+      this.statoAtteso = false;
+      const tutti = this.hookTutti, da = [...this.hookDaLeggere];
+      this.hookTutti = false;
+      this.hookDaLeggere.clear();
+      if (tutti) { if (this.inCorso) this.ancora = true; else this.aggiorna(cx, false); return; }
+      cx.spawn(async (cx) => {
+        this.statiHook = this.statiHook ?? {};
+        for (const id of da) {
+          try { this.statiHook[id] = String((await readTextFile(`${cartella}/${id}`)) ?? "").trim(); }
+          catch { delete this.statiHook[id]; }
+        }
+        const prima = this.dati;
+        this.dati = conStatiHook(this.dati, this.statiHook);
+        if (this.dati === prima) return;
+        // come leggi, solo per queste righe: l'avviso "ti aspetta" (senza scheda, Herdr non lo dà), gli stati
+        // condivisi delle schede e la Coda
+        for (const s of nuoveInAttesa(prima, this.dati, () => false))
+          notify({ title: `${titolo(s)} ti aspetta`, body: `Su ${s.macchina}: aprila da Tutte le sessioni.`, level: "info" });
+        const st = statiCorti(this.dati);
+        if (JSON.stringify(st) !== JSON.stringify(shared("arturo.volta.stati") ?? {})) { setShared("arturo.volta.stati", st); scordaFoto(); }
+        this.aggiornaCoda();
+        cx.notify();
+      });
+    });
+  }
+
   // I congedi rimasti a metà di questa macchina (congediOrfani di sessioni.js): uno alla volta, stop se è
   // ancora viva, rm se è ferma. Un rm rifiutato (un worktree con modifiche) si dice una volta e la riga resta.
   async chiudiOrfani(cx) {
     if (this.orfaniLavora || !this.dati) return;
-    const conScheda = new Set(Object.values(this.schede ?? {}).filter((x) => x?.id).map(chiave));
+    const conScheda = this.conScheda();
     this.orfaniNo = this.orfaniNo ?? new Set();
     const p = congediOrfani(this.dati, this.congedi(), Date.now(), conScheda).find((x) => !this.orfaniNo.has(chiave(x.s)));
     if (!p) return;
@@ -461,8 +514,16 @@ export class Volta {
       if (errore !== this.letturaErrore) registra("lettura elenco", { esito: "errore", errore, livello: "avviso" });
       this.letturaErrore = errore;
     }
+    // Lo stesso testo dell'ultima lettura (#7077): la sonda riscrive sessioni.json solo se cambia, e lo stesso
+    // giro lo leggeva due volte (watchFolder e la fine di aggiorna). JSON.parse fa sempre un oggetto nuovo, e
+    // ogni lettura rifaceva dalVivo, la Coda e gli avvisi su dati identici. Una volta al minuto si rielabora
+    // lo stesso: l'handoff di una macchina giù da DIMENTICA_MS (salvaHandoff) dipende dall'ora, non dal file.
     try {
-      if (testo) this.dati = normalizza(JSON.parse(testo));
+      if (testo && (testo !== this.testoLetto || Date.now() - (this.lettoIl ?? 0) >= RILEGGI_MS)) {
+        this.dati = normalizza(JSON.parse(testo));
+        this.testoLetto = testo;
+        this.lettoIl = Date.now();
+      }
     } catch { /* un file a metà: resta l'ultima lettura buona */ }
     // un file di una versione che questo mod non conosce (una sonda più nuova del mod, #5584): si legge lo
     // stesso, e il registro lo dice una volta
@@ -477,6 +538,7 @@ export class Volta {
       const giu = giuDa(this.giu, this.dati.macchine, Date.now());
       if (JSON.stringify(giu) !== JSON.stringify(this.giu)) { this.giu = giu; scriviGiu(giu, this.py); }
       this.dati.giuDa = giu;
+      this.dati = conStatiHook(this.dati, this.statiHook);
       this.dati = this.dalVivo(this.dati);
       this.salvaHandoff();
     }
@@ -490,11 +552,16 @@ export class Volta {
         notify({ title: `${titolo(s)} ti aspetta`, body: `Su ${s.macchina}: aprila da Tutte le sessioni.`, level: "info" });
       const st = statiCorti(this.dati);
       if (JSON.stringify(st) !== JSON.stringify(shared("arturo.volta.stati") ?? {})) { setShared("arturo.volta.stati", st); scordaFoto(); }
+      // un turno nuovo col suo tetto di 500 ms (#7077, AGENTS.md): la lettura intera in un turno solo superava
+      // il tetto col Mac carico, e QuickJS la interrompeva a metà senza dirlo
+      await cx.sleep(0);
       this.aggiornaCoda();
       this.rimettiGiudice(cx);
     }
+    await cx.sleep(0);
     this.portaNomi();
     this.portaInizi();
+    await cx.sleep(0);
     this.ordinaAgenti();
     // Le macchine per la riga "Nasce su" (dati.js altreMacchine), scritte solo quando cambiano.
     const m = (this.dati?.macchine ?? []).map((x) => ({ host: x.host, macchina: x.macchina, questa: Boolean(x.questa), giu: Boolean(x.irraggiungibile),
@@ -524,14 +591,30 @@ export class Volta {
     this.dati = d;
     const st = statiCorti(this.dati);
     if (JSON.stringify(st) !== JSON.stringify(shared("arturo.volta.stati") ?? {})) { setShared("arturo.volta.stati", st); scordaFoto(); }
-    this.aggiornaCoda();
-    cx.notify();
+    // la Coda in un turno suo, col suo tetto di 500 ms (#7134), come in leggi (#7077)
+    cx.spawn(async (cx) => {
+      await cx.sleep(0);
+      this.aggiornaCoda();
+      cx.notify();
+    });
   }
 
   // leggi con l'errore tenuto da parte: un'eccezione dopo il parse (entra, portaNomi, ...) usciva dal giro
   // della sonda, dal primo caricamento e dall'attesa sulla cartella, e li fermava per sempre (#5550).
   // L'errore resta in erroreLettura finché una lettura riesce.
+  // Una lettura alla volta (#7132, 2/12/2026): letturaDa è l'ora d'inizio di quella in corso, e una lettura
+  // chiesta intanto si fa appena quella finisce (rileggi). Un'interruzione di QuickJS salta il resto della
+  // lettura: letturaDa resta pieno, e dopo LETTURA_MS la lettura dopo la scioglie, lo dice il registro e
+  // rielabora il file anche se il testo non è cambiato, perché la lettura interrotta può averlo lasciato a metà.
   async leggiSenzaFermarsi(cx) {
+    const ora = Date.now();
+    if (this.letturaDa) {
+      if (ora - this.letturaDa < LETTURA_MS) { this.rileggi = true; return; }
+      registra("lettura appesa", { ms: ora - this.letturaDa, livello: "avviso" });
+      this.testoLetto = null;
+    }
+    const mia = (this.letturaDa = ora);
+    this.rileggi = false;
     try {
       await this.leggi(cx);
       this.erroreLettura = null;
@@ -539,6 +622,37 @@ export class Volta {
       this.erroreLettura = String(e?.message ?? e).slice(0, 200);
       registra("lettura elenco", { esito: "eccezione", errore: this.erroreLettura });
     }
+    if (this.letturaDa !== mia) return;
+    this.letturaDa = null;
+    if (this.rileggi) await this.leggiSenzaFermarsi(cx);
+  }
+
+  // L'attesa su sessioni.json (#7132, 2/12/2026): un'interruzione di QuickJS dentro la lettura fermava il
+  // ciclo per sempre, senza errore. guardiaDa è l'ora in cui il ciclo è uscito da watchFolder per leggere:
+  // rianimaGuardia, a ogni giro di OGNI, rilancia un ciclo fermo in una lettura da più di LETTURA_MS. Il ciclo
+  // vecchio, se torna, esce (guardiaN). Senza cartella resta il timer.
+  guardaElenco(cx) {
+    const n = (this.guardiaN = (this.guardiaN ?? 0) + 1);
+    this.guardiaDa = null;
+    cx.spawn(async (cx) => {
+      try {
+        for (;;) {
+          const l = await watchFolder(this.cartella);
+          if (this.guardiaN !== n) return;
+          if (!tocca(l, this.cartella, this.file)) continue;
+          this.guardiaDa = Date.now();
+          await this.leggiSenzaFermarsi(cx);
+          if (this.guardiaN !== n) return;
+          this.guardiaDa = null;
+          cx.notify();
+        }
+      } catch { /* senza cartella resta il timer */ }
+    });
+  }
+  rianimaGuardia(cx) {
+    if (!this.guardiaDa || Date.now() - this.guardiaDa < LETTURA_MS) return;
+    registra("guardia elenco", { ms: Date.now() - this.guardiaDa, esito: "rilanciata", livello: "avviso" });
+    this.guardaElenco(cx);
   }
 
   // I nomi scritti dalla persona che Claude Code non ha ancora (campo daPortare): a ogni lettura si
@@ -628,6 +742,8 @@ export class Volta {
 
   // Un giro di volta_sonda.py volta, mai due insieme: con una macchina lenta un giro dura qualche secondo.
   aggiorna(cx, gesto = true) {
+    // l'attesa su sessioni.json ferma da una lettura interrotta riparte (#7132)
+    this.rianimaGuardia(cx);
     this.battito();
     this.sciogliAppese();
     if (!this.script) return;
@@ -665,6 +781,10 @@ export class Volta {
         // exec e quanto la lettura del file; se exec non torna, manca "giro exec".
         const t1 = Date.now();
         registra("giro exec", { ms: t1 - t0, livello: "debug" });
+        // Il giro della sonda finisce qui (#7132, 2/12/2026): QuickJS interrompe un turno oltre i 500 ms senza
+        // eseguire i finally, e un'interruzione dentro la lettura lasciava inCorso vero per due tetti (120 s).
+        // La lettura ha la sua guardia, letturaDa di leggiSenzaFermarsi.
+        if (this.giroN === giro) this.inCorso = false;
         await this.leggiSenzaFermarsi(cx);
         registra("giro lettura", { ms: Date.now() - t1, livello: "debug" });
       } finally {
@@ -882,15 +1002,17 @@ export class Volta {
   }
   ordinaAgentiOra() {
     const { sessioni, ids } = this.idsGiro();
-    const out = [];
+    const perChiave = new Map();
+    for (const x of sessioni) { const k = chiave(x); if (!perChiave.has(k)) perChiave.set(k, x); }
+    const out = new Set();
     for (const id of ids) {
-      const s = id.startsWith(SCHEDA) ? null : sessioni.find((x) => chiave(x) === id);
+      const s = id.startsWith(SCHEDA) ? null : perChiave.get(id);
       const l = id.startsWith(SCHEDA) ? [id.slice(SCHEDA.length)] : s ? schedeDi(s).map((x) => x.address) : [];
       if (s?.terminale && s.tipo !== "background") l.push(s.questa ? s.terminale : `${s.host}/${s.terminale}`);
-      for (const a of l) if (!out.includes(a)) out.push(a);
+      for (const a of l) out.add(a);
     }
-    const f = out.join(",");
-    if (f !== this.ordineAgenti) { this.ordineAgenti = f; setAgentOrder(out); }
+    const f = [...out].join(",");
+    if (f !== this.ordineAgenti) { this.ordineAgenti = f; setAgentOrder([...out]); }
   }
 
   // La sessione della scheda in primo piano, per "Sposta su" della testata (testata.js e sposta.js, che

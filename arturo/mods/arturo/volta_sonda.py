@@ -1008,6 +1008,32 @@ if a.get("riprendi") and not qui:
     esci(errore="la cartella della sessione non c'è più: " + str(cartella or "sconosciuta")[:120])
 if qui:
     base = cartella
+def fidata(c):
+    """Se claude --bg parte in `c`: True, False, None se non si legge (#7076, 2/12/2026). Provato con
+    claude --bg: la fiducia di ~/.claude.json vale per la cartella e per le sotto-cartelle, ma si ferma alla
+    radice di un repository git (o di un worktree, che ha il suo .git). Una cartella fidata che contiene il
+    repo non basta: ClaudeCode fidata, ClaudeCode/arturo e ogni suo worktree rifiutati."""
+    conf = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or casa, ".claude.json")
+    try:
+        with open(conf, encoding="utf-8") as fh:
+            pr = json.load(fh).get("projects") or {}
+        norma = lambda p: os.path.normcase(os.path.abspath(p)).replace("\\", "/").rstrip("/")
+        ok = {norma(k) for k, v in pr.items() if isinstance(v, dict) and v.get("hasTrustDialogAccepted") is True}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return None
+    p = os.path.abspath(c)
+    while True:
+        if norma(p) in ok:
+            return True
+        if os.path.exists(os.path.join(p, ".git")):
+            return False
+        su = os.path.dirname(p)
+        if su == p:
+            return False
+        p = su
+if a.get("verifica"):
+    # solo la prova, prima di claude stop: riprendi_con non ferma una sessione che poi non riparte
+    esci(fidata=fidata(base), cartella=base)
 argv = [cl, "--bg"]
 if a.get("riprendi"):
     # "stessa": la ripresa della stessa conversazione (il congedo, /fine), senza copia
@@ -2318,7 +2344,8 @@ def servizio(nome):
     return {"errore": d.get("errore") or "nessuna risposta"}
 
 
-def nasci(nome, prompt="", progetto=None, cartella=None, riprendi=None, titolo=None, stessa=False, lavoro=None):
+def nasci(nome, prompt="", progetto=None, cartella=None, riprendi=None, titolo=None, stessa=False, lavoro=None,
+          verifica=False):
     """Una sessione nuova in background su `nome` ("qui" o vuoto = questa macchina).
 
     Duplica e Fork (#5291) passano da qui: `cartella` è quella della sessione di partenza, `riprendi`
@@ -2334,6 +2361,7 @@ def nasci(nome, prompt="", progetto=None, cartella=None, riprendi=None, titolo=N
     # `lavoro`: l'id del lavoro in background della ripresa (il congedo). Dopo /clear o una rotazione il
     # sessionId non è più quello della nascita, e solo l'id dice che la ripresa ha svegliato la sessione.
     dati.update({k: v for k, v in (("cartella", cartella), ("riprendi", riprendi), ("nome", titolo), ("stessa", stessa),
+                                   ("verifica", verifica),
                                    ("lavoro", lavoro if lavoro and ID.fullmatch(lavoro) else None)) if v})
     arg = base64.b64encode(json.dumps(dati).encode()).decode()
     if questa:
@@ -2373,6 +2401,8 @@ def nasci(nome, prompt="", progetto=None, cartella=None, riprendi=None, titolo=N
         d = {}
     if d.get("errore"):
         return {"errore": d["errore"]}
+    if verifica:  # {"fidata": True|False|None, "cartella"}: niente è nato
+        return {"fidata": d.get("fidata"), "cartella": d.get("cartella")}
     if not d.get("id") or not d.get("claude"):
         testo = (err or out).strip()
         return {"errore": "non parte su %s: %s" % (chi(nome), testo.splitlines()[-1][:200] if testo else "rc %d" % rc)}
@@ -2529,28 +2559,116 @@ def riga():
     if v is None:
         return False
     return next((s for s in v if s.get("id") == sid), None)
+SPENTA_MS = 10 * 60000
+def spente():
+    # Le macchine che herdr-core di qui non raggiunge da almeno SPENTA_MS (hc machine ls, minuscole). Un errore
+    # dà l'insieme vuoto: ogni aggancio conta, come prima. VOLTA_MACCHINE (prove): il JSON di hc machine ls.
+    try:
+        finte = os.environ.get("VOLTA_MACCHINE")
+        if finte:
+            with open(finte, encoding="utf-8") as fh:
+                testo = fh.read()
+        else:
+            hc = shutil.which("hc") or os.path.expanduser("~/.local/bin/hc" + fine)
+            r = subprocess.run([hc, "machine", "ls"], capture_output=True, text=True, encoding="utf-8",
+                               errors="replace", stdin=subprocess.DEVNULL, timeout=15)
+            if r.returncode != 0:
+                return set()
+            testo = r.stdout
+        ora = time.time() * 1000
+        via = set()
+        for m in json.loads(testo).get("machines") or []:
+            if m.get("state") != "unreachable" or ora - float(m.get("since_ms") or ora) < SPENTA_MS:
+                continue
+            via |= {str(m[k]).lower() for k in ("name", "host", "target") if m.get(k)}
+        return via
+    except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
+        return set()
+def terminali():
+    # {pid della shell: segno} delle schede di herdr-core etichettate arturo.sessione=qui:<sid>. Il core tiene
+    # l'argv di nascita: dopo un riaggancio la shell è "zsh -li" e ps non mostra più VOLTA_DA. Un errore dà {}.
+    # VOLTA_TERMINALI (prove): un JSON [{"pid", "argv"}].
+    try:
+        finti = os.environ.get("VOLTA_TERMINALI")
+        if finti:
+            with open(finti, encoding="utf-8") as fh:
+                voci = json.load(fh)
+        else:
+            hc = shutil.which("hc") or os.path.expanduser("~/.local/bin/hc" + fine)
+            r = subprocess.run([hc, "ls", "--json", "--label", "arturo.sessione=qui:" + sid], capture_output=True,
+                               text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=15)
+            if r.returncode != 0:
+                return {}
+            voci = []
+            for t in json.loads(r.stdout).get("terminals") or []:
+                a = str(t.get("address") or "")
+                if not a or "/" in a:
+                    continue
+                g = subprocess.run([hc, "get", "--json", a], capture_output=True, text=True, encoding="utf-8",
+                                   errors="replace", stdin=subprocess.DEVNULL, timeout=15)
+                if g.returncode == 0:
+                    voci.append(json.loads(g.stdout))
+        out = {}
+        for v in voci:
+            s = next((x[len("VOLTA_DA="):] for x in v.get("argv") or [] if isinstance(x, str) and x.startswith("VOLTA_DA=")), None)
+            if v.get("pid") and s:
+                out[str(v["pid"])] = s.lower()
+        return out
+    except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
+        return {}
 def agganci():
+    # Le schede che agganciano sid. Una scheda aperta da un'altra macchina porta VOLTA_DA=<macchina> nella shell
+    # che la tiene (argvRemoto di sessioni.js). Se quella macchina è spenta, herdr-core di qui tiene viva la
+    # scheda, ma nessuno la guarda: non conta, o ⌘W da un'altra finestra non chiuderebbe più (2/12/2026).
+    # Le righe sono "pid ppid comando" (ps vero, e prove che lo scrivono) oppure il solo comando.
     forma = re.compile(r'^(?:"[^"]*[\\/]claude(?:\.exe)?"|(?:\S*[\\/])?claude(?:\.exe)?)\s+attach\s+' + re.escape(sid) + r'(?:\s|$)', re.I)
     finti = os.environ.get("VOLTA_PROCESSI")
     if finti:
         try:
             with open(finti, encoding="utf-8") as fh:
-                return sum(1 for x in fh.read().splitlines() if forma.match(x.strip()))
+                righe = fh.read().splitlines()
         except OSError:
             return None
-    try:
-        if os.name == "nt":
-            argv = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
-                    "Get-CimInstance Win32_Process -Filter \"Name like 'claude%'\" | ForEach-Object { $_.CommandLine }"]
-        else:
-            argv = ["ps", "ax", "-o", "command="]
-        r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           stdin=subprocess.DEVNULL, timeout=20)
-    except (OSError, subprocess.SubprocessError):
+    else:
+        try:
+            if os.name == "nt":
+                argv = ["powershell", "-NoProfile", "-NonInteractive", "-Command",
+                        "Get-CimInstance Win32_Process -Filter \"Name like 'claude%'\" | ForEach-Object { $_.CommandLine }"]
+            else:
+                argv = ["ps", "ax", "-o", "pid=,ppid=,command="]
+            r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               stdin=subprocess.DEVNULL, timeout=20)
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if r.returncode != 0:
+            return None
+        righe = (r.stdout or "").splitlines()
+    proc, attach = {}, []
+    for x in righe:
+        m = re.match(r'^\s*(\d+)\s+(\d+)\s+(.*)$', x)
+        pid, ppid, cmd = (m.group(1), m.group(2), m.group(3).strip()) if m else (None, None, x.strip())
+        if pid:
+            proc[pid] = (ppid, cmd)
+        if forma.match(cmd):
+            attach.append(pid)
+    if not attach:
+        return 0
+    core = terminali() if any(attach) else {}
+    def da(pid):
+        for _ in range(8):
+            if not pid or pid not in proc:
+                return None
+            ppid, cmd = proc[pid]
+            s = re.search(r'(?:^|\s)VOLTA_DA=(\S+)', cmd)
+            if s:
+                return s.group(1).lower()
+            if pid in core:
+                return core[pid]
+            pid = ppid
         return None
-    if r.returncode != 0:
-        return None
-    return sum(1 for x in (r.stdout or "").splitlines() if forma.match(x.strip()))
+    segni = [da(p) for p in attach]
+    via = spente() if any(segni) else set()
+    return sum(1 for d in segni if not d or d not in via)
 s = riga()
 stato = (s.get("status") or s.get("state") or "") if s else ""
 ferme = ("stopped", "done", "failed", "crashed")
@@ -2688,6 +2806,17 @@ def riprendi_con(nome, sid_lavoro, session_id, prompt, cartella=None, regola="co
     com'è, senza ripresa. Il progetto non passa a nasci, che riscriverebbe la scheda."""
     if not ID.fullmatch(sid_lavoro or "") or not ID.fullmatch(session_id or ""):
         return {"errore": "id di sessione non valido"}
+    # Prima dello stop, la prova che la ripresa può partire (#7076, 2/12/2026): claude --bg rifiuta una cartella
+    # non fidata (un worktree, un repo mai aperto a mano), e lo stop lasciava la sessione ferma senza /fine.
+    # Solo un "no" sicuro ferma il congedo; una prova che non risponde lascia il percorso di prima.
+    if cartella:
+        prova = nasci(nome, "", None, cartella, riprendi=session_id, stessa=True, lavoro=sid_lavoro, verifica=True)
+        if prova.get("fidata") is False:
+            dove = prova.get("cartella") or cartella
+            return {"errore": "Claude non riprende in background una sessione in %s (cartella non fidata): la lascio "
+                    "aperta, perché fermarla adesso la chiuderebbe senza /fine. Per chiuderla: nel Terminale lancia "
+                    "cd \"%s\" e poi claude, scegli \"Yes, I trust this folder\", esci con /exit e richiudila."
+                    % (dove, dove), "rifiutata": True, "fermata": False, "fiducia": True}
     fermata = azione(nome, "stop", sid_lavoro, congedo=True, regola=regola)  # già ferma risponde con un errore: si va avanti
     if fermata.get("rifiutata"):
         return {"errore": fermata["errore"], "rifiutata": True, "fermata": False}

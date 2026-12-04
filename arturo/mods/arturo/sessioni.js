@@ -1794,6 +1794,39 @@ export function tocca(percorsi, cartella, file) {
   const c = n(cartella), f = n(file);
   return (percorsi ?? []).some((p) => { const x = n(p); return x === c || x === f; });
 }
+// Gli id di sessione che un lotto di watchFolder su ~/.cache/herdr-stato ha toccato, fra quelli senza scheda
+// (revisione del 2/12 sera, R4 di #7078): il loro stato si legge dal file, senza un giro della sonda. null se il
+// lotto tocca la cartella intera: lì non si sa quali file, e serve il giro.
+export function idsDaRileggere(percorsi, cartella, conScheda = new Set()) {
+  const n = (p) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
+  const c = n(cartella).toLowerCase();
+  const ids = new Set();
+  for (const p of percorsi ?? []) {
+    const x = n(p);
+    if (x.toLowerCase() === c) return null;
+    if (!x.toLowerCase().startsWith(`${c}/`)) continue;
+    const id = x.slice(c.length + 1);
+    if (/^[0-9A-Za-z_-]+$/.test(id) && !conScheda.has(`qui:${id}`)) ids.add(id);
+  }
+  return [...ids];
+}
+// Lo stato scritto dall'hook (una parola: working, blocked, done, idle) sulle sessioni in background di questa
+// macchina, per id (#7078 R4). Come conAgenti: chiuse, addormentate, vecchie e in errore restano della sonda;
+// una riga senza cambi resta lo stesso oggetto, e l'elenco senza cambi resta lo stesso elenco.
+export function conStatiHook(dati, stati) {
+  if (!Array.isArray(dati?.sessioni) || !stati) return dati;
+  let cambiate = false;
+  const sessioni = dati.sessioni.map((s) => {
+    const st = (s?.host ?? "qui") === "qui" ? String(stati[s?.id] ?? "").trim() : "";
+    const stato = DA_HERDR[st];
+    if (!stato || s.vecchia || chiusa(s) || dorme(s) || s.stato === "errore") return s;
+    const aspetta = stato === "aspetta" ? s.aspetta ?? null : null;
+    if (stato === s.stato && aspetta === (s.aspetta ?? null)) return s;
+    cambiate = true;
+    return { ...s, stato, aspetta, daHook: st };
+  });
+  return cambiate ? { ...dati, sessioni } : dati;
+}
 export function congediOrfani(dati, congedi = {}, ora = Date.now(), conScheda = new Set()) {
   const via = chiaviDi(congedi);
   const out = [];
@@ -1922,14 +1955,15 @@ export function sessioneDi(terminale, sessioni) {
   if (!terminale) return null;
   const l = sessioni ?? [];
   const e = etichettaVista(terminale);
-  const occ = occupanti(l)[terminale.address];
-  if (occ) return occ;
-  // la stessa scheda con lo stesso elenco dà la stessa sessione (#6711): davanti() la chiede ogni secondo
-  const k = `${terminale.address}\u0001${e ?? ""}\u0001${Array.isArray(terminale.argv) ? terminale.argv.join("\u0000") : ""}`;
+  // la stessa scheda con lo stesso elenco dà la stessa sessione (#6711): davanti() la chiede ogni secondo.
+  // Occupanti e doppi una volta per elenco (#7134): prima scorrevano l'elenco a ogni chiamata.
   let memo = MEMO_SCHEDE.get(l);
-  if (!memo || memo.n !== l.length) { memo = { n: l.length, m: new Map() }; if (l.length) MEMO_SCHEDE.set(l, memo); }
+  if (!memo || memo.n !== l.length) { memo = { n: l.length, m: new Map(), occ: occupanti(l), d: null }; if (l.length) MEMO_SCHEDE.set(l, memo); }
+  const occ = memo.occ[terminale.address];
+  if (occ) return occ;
+  const k = `${terminale.address}\u0001${e ?? ""}\u0001${Array.isArray(terminale.argv) ? terminale.argv.join("\u0000") : ""}`;
   if (memo.m.has(k)) return memo.m.get(k);
-  const d = doppi(l);
+  const d = (memo.d ??= doppi(l));
   const r = l.find((s) => etichettaDice(e, s, d.has(s.id)) === true)
     ?? l.find((s) => etichettaDice(e, s, d.has(s.id)) === null && agganciataDa(terminale.argv, s, terminale.address)) ?? null;
   if (memo.m.size > 200) memo.m.clear();
@@ -2575,6 +2609,13 @@ export function testoCasella(schermo) {
   return t === "" || /^Try ".*"$/.test(t) ? "" : t;
 }
 
+// Il suggerimento del prossimo messaggio: Claude Code lo mostra in grigio nella casella vuota, senza "Try", e
+// hc read non porta i colori. Si leggeva come una bozza, e la checklist non partiva (2/12/2026: "1 fatto, 7
+// scarta, 6"). La prova: un tasto PROVA_SUGGERIMENTO nella casella, poi si rilegge. Un suggerimento sparisce al
+// primo tasto e resta la sola lettera; una bozza vera resta, con la lettera accanto. Poi un backspace la toglie.
+export const PROVA_SUGGERIMENTO = "x";
+export const eraSuggerimento = (prima, dopo) => Boolean(testoCasella(prima)) && testoCasella(dopo) === PROVA_SUGGERIMENTO;
+
 // Il secondo tentativo con hc send --force (#6905): null se lo schermo mostra la casella vuota e nessun dialogo
 // di permesso, altrimenti il motivo per non forzare.
 export function nonForzare(schermo) {
@@ -2676,7 +2717,11 @@ export function conAgenti(dati, agenti, indirizzi) {
       for (const a of indirizzi(b) ?? []) { const v = vivi.get(a); if (v && (!st || PESO_HERDR[v] > PESO_HERDR[st])) st = v; }
     const stato = st ? DA_HERDR[st] : null;
     const aspetta = stato === "aspetta" ? b.aspetta ?? null : null;
-    const out = !st || (stato === b.stato && aspetta === (b.aspetta ?? null)) ? b
+    // Lo stesso stato di Herdr del giro prima tiene la stessa riga (#7134, 2/12/2026): una riga nuova a ogni
+    // giro faceva un elenco nuovo, e il ricordo di sessioneDi (per elenco) ripartiva da zero ogni 2 s.
+    const uguale = st && s.daHerdr === st && s.stato === stato && (s.aspetta ?? null) === aspetta
+      && s.statoSonda?.stato === b.stato && (s.statoSonda?.aspetta ?? null) === (b.aspetta ?? null);
+    const out = uguale ? s : !st || (stato === b.stato && aspetta === (b.aspetta ?? null)) ? b
       : { ...b, stato, aspetta, daHerdr: st, statoSonda: { stato: b.stato, aspetta: b.aspetta ?? null } };
     if (out !== s) cambiate = true;
     return out;
