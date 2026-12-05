@@ -178,7 +178,8 @@ VM80 occupato.json si riscrive dal mod anche quando esiste già (#7019): segnaOc
      tolta nel giro sparisce subito, fuori legge dal vivo; i giri di volta.js su ogni sessione usano conFotoVM82 il congedo automatico non sceglie niente finché le schede non sono lette (#7021, core muto dall'apertura)
 VM83 la veglia di un aggancio con un'eccezione a metà toglie il segno "veglia", segna "fallito" e lo registra (#7023 S5)
 VM84 la linea fra i core (4/12/2026): l'installazione scrive machine_timeout = 60 nel config.toml del core,
-     prima della prima tabella, e non tocca un valore già scelto; i due agenti portano HC_RECONNECT_MS
+     prima della prima tabella, e non tocca un valore già scelto; i due agenti portano HC_RECONNECT_MS;
+     il config va in XDG_CONFIG_HOME o ~/.config anche su Windows, mai in %APPDATA% (5/12/2026)
 """
 from __future__ import annotations
 
@@ -232,7 +233,7 @@ class Banco:
                         VOLTA_HERDR_APP=json.dumps([sys.executable, str(finto)]), VOLTA_NO_AGENTE="1",
                         VOLTA_IMMAGINI=str(t / "immagini-fonte"), VOLTA_LOGS=str(t / "logs"), VOLTA_BIN=str(t / "bin"),
                         VOLTA_REGISTRO=str(t / "reg"), VOLTA_LOG_DIR=str(t / "applog"),
-                        XDG_CONFIG_HOME=str(t / "xdg"), APPDATA=str(t / "xdg"), VOLTA_LINEA_PROVA="1")
+                        XDG_CONFIG_HOME=str(t / "xdg"), APPDATA=str(t / "appdata"), VOLTA_LINEA_PROVA="1")
         self.env.pop("VOLTA_RINOMINA_NEGATA", None)
         a = self.repo / "arturo"
         (a / "mods/arturo").mkdir(parents=True)
@@ -3699,6 +3700,9 @@ def vm84(b: Banco):
     testo = cfg.read_text(encoding="utf-8") if cfg.exists() else ""
     if rc != 0 or "\nmachine_timeout = 60\n" not in "\n" + testo:
         return f"l'installazione non scrive machine_timeout: rc {rc}, {out[-300:]}, {testo!r}"
+    # herdr-core legge ~/.config anche su Windows (HZ21): in %APPDATA% non va niente (5/12/2026)
+    if (b.t / "appdata" / "herdr-core").exists():
+        return "machine_timeout scritto in %APPDATA%, che herdr-core non legge"
     cfg.write_text('socket = "x"\n[tabella]\nchiave = 1\n', encoding="utf-8")
     b.lancia("controlla")
     testo = cfg.read_text(encoding="utf-8")
@@ -3732,6 +3736,7 @@ VELENI = [
     ("VM84", '    if re.search(r"(?m)^\\s*machine_timeout\\s*=", testo):\n        return None', '    if False:\n        return None'),
     ("VM84", "    if m:\n        return testo[:m.start()] + riga", "    if False:\n        return testo[:m.start()] + riga"),
     ("VM84", "<key>HC_RECONNECT_MS</key><string>2000</string></dict>", "</dict>"),
+    ("VM84", 'base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")\n    return base / "herdr-core"', 'base = Path(os.environ.get("APPDATA") or Path.home() / ".config")\n    return base / "herdr-core"'),
     ("VM79", '            return "%s/%s" % (canale, nome)', '            return "%s/app/%s" % (canale, nome)'),
     ("VM79", '        return "%s/releases/download/v%s/%s" % (canale[:-len(GITHUB_ULTIMA)], versione, nome)',
      '        return "%s/app/%s/%s" % (canale, versione, nome)'),
