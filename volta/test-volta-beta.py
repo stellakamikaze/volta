@@ -159,6 +159,8 @@ class Banco:
             "USER": "Prova.Tester", "LOGNAME": "Prova.Tester", "LANG": "it_IT.UTF-8", "TMPDIR": str(t),
             "VOLTA_BETA_REPO": REPO, "VOLTA_BETA_SORGENTE": self.dist.as_uri(), "VOLTA_AGENTE_PROVA": str(self.dati / "agenti"),
             "HERDR_RELEASES_URL": "https://canale.finto",
+            # La linea fra i core (4/12/2026) scrive solo il config.toml della casa finta: niente launchctl.
+            "VOLTA_LINEA_PROVA": "1",
         }
 
     def finto(self, nome: str, testo: str) -> None:
