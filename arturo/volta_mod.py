@@ -694,11 +694,10 @@ LINEA_COMMENTO = "# Volta: la linea verso le altre macchine regge 60 s senza dat
 
 
 def config_core() -> Path:
-    """Il config.toml di herdr-core, dove lo cerca il core: XDG_CONFIG_HOME o ~/.config, su Windows APPDATA."""
-    if os.name == "nt":
-        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
-    else:
-        base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    """Il config.toml di herdr-core, dove lo cerca il core: XDG_CONFIG_HOME o ~/.config, anche su Windows. Il core
+    non legge %APPDATA% (banco HZ21 di test_herdr.py): fino al 5/12/2026 qui c'era APPDATA, e sulla macchina Windows
+    machine_timeout finiva in un file che nessuno legge."""
+    base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     return base / "herdr-core" / "config.toml"
 
 
