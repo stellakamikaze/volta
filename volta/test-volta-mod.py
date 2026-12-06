@@ -182,6 +182,8 @@ VM84 la linea fra i core (4/12/2026): l'installazione scrive machine_timeout = 6
      il config va in XDG_CONFIG_HOME o ~/.config anche su Windows, mai in %APPDATA% (5/12/2026); la linea
      arriva anche con lo scarico fallito e con l'installazione a mano, e il plist herdr-core di servizi-gui.sh
      porta HC_RECONNECT_MS, perché al login il core parte prima del controllo (#7243)
+VM85 senza node nel PATH il banco esce rosso prima dei casi (rev-5/12 n.47): i casi dei moduli JS (VM81-VM83 e
+     gli altri) uscirebbero verdi senza provare niente
 """
 from __future__ import annotations
 
@@ -198,7 +200,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -3749,7 +3751,32 @@ def vm84(b: Banco):
     return None
 
 
-PROVE = {"VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def senza_node(path: str | None = None) -> str | None:
+    """Il motivo per fermare il banco se node manca nel PATH (rev-5/12 n.47), o None: i casi dei moduli JS
+    escono verdi senza node (`if not node: return None`), e il riassunto li conterebbe come provati."""
+    if shutil.which("node", path=path):
+        return None
+    return "node non c'è nel PATH: i casi dei moduli JS uscirebbero verdi senza provare niente"
+
+
+def vm85(b: Banco):
+    """Senza node il banco è rosso prima dei casi, con node gira."""
+    import re  # noqa: PLC0415
+    vuota = b.t / "senza-node"
+    vuota.mkdir()
+    if not senza_node(str(vuota)):
+        return "senza node nel PATH senza_node() non ferma il banco"
+    if shutil.which("node") and senza_node():
+        return "con node nel PATH senza_node() ferma il banco"
+    m = re.search(r"\ndef main\(\) -> int:\n(.*?)\n\n\n", Path(__file__).read_text(encoding="utf-8"), re.S)
+    corpo = m.group(1) if m else ""
+    i, j = corpo.find("senza_node()"), corpo.find("esiti = gira(SCRIPT, CASI)")
+    if i < 0 or j < 0 or i > j or "return 1" not in corpo[i:j] or "casi verdi" not in corpo[i:j]:
+        return "main() non si ferma senza node prima dei casi: il riassunto li conterebbe verdi senza provarli"
+    return None
+
+
+PROVE = {"VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -4078,6 +4105,11 @@ def gira(script: Path, casi: list) -> dict:
 
 
 def main() -> int:
+    motivo = senza_node()
+    if motivo:
+        print("ROSSO: " + motivo)
+        print(f"volta-mod: 0/{len(CASI)} casi verdi · rossi: node")
+        return 1
     if "--avvelena" in sys.argv:
         testo = SCRIPT.read_text(encoding="utf-8")
         buchi = saltati = 0
