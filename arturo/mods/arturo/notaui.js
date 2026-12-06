@@ -8,11 +8,11 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, notify, setShared, shared, spaces, writeTextFile, layout, focused, panes, hc,
   exec, home } from "herdr";
-import { todo, gestoNota, config } from "./dati.js";
+import { todo, gestoNota, config, eProgetto } from "./dati.js";
 import { sa } from "./sessioni.js";
 import { tasti } from "./comuni.js";
 import { nota, progettoNota, evidenza, misureDaLayout, ultimeRighe, TIPI, TIPO_PREDEFINITO, etichettaTipo,
-  leggiNota, noteAperte, prossimoNumero, segno, cartellaNote, LEGGI_NOTE, gestoLocale } from "./nota.js";
+  leggiNota, noteAperte, prossimoNumero, segno, cartellaNote, LEGGI_NOTE, gestoLocale, VELO_SENZA_NOTA } from "./nota.js";
 
 // I bottoni della scheda e i verbi di arturo note.
 const VERBI = { rispondi: "rispondi", risolta: "risolvi", scarta: "scarta" };
@@ -90,6 +90,7 @@ export class Nota {
     this.aperte = [];       // le note aperte o prese del progetto, coi numeri
     this.aperta = null;     // la nota della scheda aperta
     this.progetto = null;
+    this.cartella = props()?.cartella ?? null;  // quella dello screenshot di apriNota()
     this.py = "python3";
     this.input = InputState.new({ placeholder: "Cosa non va, o cosa vorresti?" });
     this.input.on("submit", (_e, cx) => this.manda(cx));
@@ -101,7 +102,7 @@ export class Nota {
       this.py = c.arturo[0];
       this.chi = c.chi;
       const s = spaces().find((x) => x.active);
-      this.progetto = progettoNota(c.note_progetto, s && !s.machine && s.named ? s.name : null);
+      this.progetto = progettoNota(c.note_progetto, eProgetto(s) ? s.name : null);
       await this.ricarica();
       // props.apri: il velo si apre già sulla scheda di quella nota (dall'elenco delle note, noteui.js).
       const apri = props().apri;
@@ -118,7 +119,12 @@ export class Nota {
 
   chiudi() { closeOverlay(props().overlay); }
   // Esc e ogni altra chiusura passano di qui (main.js): la finestra smette di annotare gli elementi.
-  close() { segui(false); }
+  // Senza nota.json la cartella dello screenshot si toglie (VELO_SENZA_NOTA di nota.js, rev-5/12 n.6).
+  async close() {
+    segui(false);
+    if (!this.cartella) return;
+    try { await exec("sh", ["-c", VELO_SENZA_NOTA, "sh", this.cartella], {}); } catch { /* resta la cartella */ }
+  }
 
   manda(cx) {
     if (this.invio || !this.punto) return;
@@ -127,7 +133,7 @@ export class Nota {
     this.invio = true;
     cx.spawn(async (cx) => {
       const c = await config();
-      const progetto = progettoNota(c.note_progetto, s && !s.machine && s.named ? s.name : null);
+      const progetto = progettoNota(c.note_progetto, eProgetto(s) ? s.name : null);
       const cartella = props().cartella;
       const dove = await doveNota(this.punto, this.misura);
       const aperte = progetto === this.progetto ? this.aperte : noteAperte(this.tutte.map((x) => x.nota), progetto);

@@ -12,6 +12,11 @@ export function cartellaNota(home, d = new Date()) {
   return `${cartellaNote(home)}/${quando}`;
 }
 
+// La cartella di un velo chiuso senza nota (Esc, annulla, o solo una risposta a una nota esistente): apriNota()
+// ci ha già messo finestra.png, e senza nota.json nessuno la legge né la toglie (rev-5/12 n.6). Toglie solo lo
+// screenshot e la cartella vuota: con nota.json o con altri file la cartella resta.
+export const VELO_SENZA_NOTA = '[ -e "$1/nota.json" ] || { rm -f "$1/finestra.png"; rmdir "$1"; } 2>/dev/null; exit 0';
+
 // Le misure che servono a regione(), dal layout vivo (layout() di herdr) e dalle misure che le parti riportano
 // in shared arturo.misura.<parte>: divisore fra barra e lavoro, padding e gap attorno alla sessione, pannello
 // Da fare nascosto, tessere di ⌘T al posto del terminale. Senza un nodo, valgono i numeri di layouts/arturo.json.
