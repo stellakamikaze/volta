@@ -476,7 +476,9 @@ HZ102 Sposta su porta la conversazione (12/11/2026): gli script di volta_sposta.
      pacco con un nome fuori dalla cartella; SEGNA scrive il progetto con fonte teletrasporto, senza /inizio,
      attraverso hooks/scheda_file.py; dal repository di Volta, senza il plugin, dà errore e non scrive (#6421).
      Verso un'altra macchina esegui() manda gli script compressi: la riga di hc exec sta negli 8191 caratteri
-     di cmd.exe, e LEGGI e PREPARA girano lo stesso (rev-5/12 n.39).
+     di cmd.exe, e LEGGI e PREPARA girano lo stesso (rev-5/12 n.39). Con la sessione indietro rispetto a
+     origin (un'altra copia ha spinto), PREPARA porta la cartella che c'è e un clone nuovo al commit della
+     sessione, non alla punta di origin, e il clone tiene origin/<ramo> come monte (rev-5/12 n.21).
 HZ103 trascinare una sessione su un altro progetto (12/11/2026: "voglio poter fare drag & drop"):
      sessioni.js con node: mosso() passa da clic a trascinamento a MOSSA_PX; arrivoTrascino() dà lo slug
      del progetto d'arrivo e null sullo stesso progetto, nella vista per macchina, su "Senza progetto",
@@ -10659,6 +10661,33 @@ vs.vs.remoto = finto_remoto
 lontano = vs.esegui("da", vs.LEGGI, {"cartella": progetto, "sid": sid})
 di_nuovo = vs.esegui("a", vs.PREPARA, {"rel": lontano.get("rel"), "git": lontano.get("git"), "nome": "a", "clone": vs.vs.FASI["clone"]})
 out["riga"] = [max(righe), lontano.get("rel"), di_nuovo.get("errore")]
+# Il ramo della sessione indietro rispetto a origin (rev-5/12 n.21): un'altra copia spinge un commit, la sessione
+# non fa pull. Niente bundle, e su A la cartella che c'è e un clone nuovo restano al commit della sessione.
+altro = os.path.join(casa, "altro")
+g(casa, "clone", "-q", "-b", "main", remoto, altro)
+g(altro, "config", "user.email", "banco@prova")
+g(altro, "config", "user.name", "banco")
+open(os.path.join(altro, "z.txt"), "w").write("tre")
+g(altro, "add", "z.txt")
+g(altro, "commit", "-qm", "tre")
+g(altro, "push", "-q")
+g(progetto, "fetch", "-q")
+indietro = lancia("da", vs.LEGGI, {"cartella": progetto, "sid": sid})
+gi = indietro.get("git") or {}
+senza = lancia("da", vs.COMMIT, {"top": gi.get("top"), "ramo": gi.get("ramo")})
+basi["b"] = os.path.join(casa, "b", "progetti")
+os.makedirs(basi["b"])
+os.makedirs(os.path.join(casa, "b", "herdr"))
+with open(os.path.join(casa, "b", "herdr", "arturo.json"), "w") as fh:
+    json.dump({"base": basi["b"]}, fh)
+su_a = lancia("a", vs.PREPARA, {"rel": indietro.get("rel"), "git": gi, "nome": "a", "clone": vs.vs.FASI["clone"]})
+su_b = lancia("b", vs.PREPARA, {"rel": indietro.get("rel"), "git": gi, "nome": "b", "clone": vs.vs.FASI["clone"]})
+def testa(c):
+    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=c, capture_output=True, text=True).stdout.strip()
+nuovo = os.path.join(basi["b"], "prova")
+monte = subprocess.run(["git", "rev-parse", "--abbrev-ref", "@{u}"], cwd=nuovo, capture_output=True, text=True).stdout.strip()
+out["indietro"] = [gi.get("remoto") != gi.get("testa"), senza.get("vuoto"), su_a.get("errore"), su_b.get("errore"),
+                   testa(os.path.join(basi["a"], "prova")) == gi.get("testa"), testa(nuovo) == gi.get("testa"), monte]
 print(json.dumps(out))
 '''
 
@@ -10696,6 +10725,8 @@ def hz102(repo: Path, casa: Path) -> str | None:
         return "LEGGI accetta una cartella fuori dalla base dei progetti"
     if g["riga"][0] > 8191 or g["riga"][1:] != ["prova", None]:
         return f"verso un'altra macchina gli script di Sposta non stanno in una riga di cmd.exe, o non girano: {g['riga']}"
+    if g["indietro"] != [True, True, None, None, True, True, "origin/main"]:
+        return f"con la sessione indietro rispetto a origin, PREPARA porta l'altra macchina oltre il suo commit: {g['indietro']}"
     if not arturo:
         if "scheda_file.py" not in str(g["segna"]):
             return f"SEGNA senza il plugin di Arturo non dà errore: {g['segna']}"

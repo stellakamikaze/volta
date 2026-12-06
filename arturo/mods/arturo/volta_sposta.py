@@ -192,14 +192,13 @@ if gi:
     ramo = gi["ramo"]
     pacco = base64.b64decode(sys.stdin.read().strip()) if a.get("bundle") else None
     def sorgente(repo):
-        # da dove viene il commit della sessione: il bundle dei commit non spinti, il ramo su origin, o il
-        # commit stesso se sta già in un altro ramo remoto (un ramo nuovo senza commit suoi)
+        # da dove viene il commit della sessione: il bundle dei commit non spinti, oppure il commit stesso,
+        # che sta già in un ramo remoto. Mai la punta di origin/<ramo>: se un'altra macchina ha spinto dopo,
+        # la sessione è indietro, e la cartella su A andrebbe oltre il suo commit (rev-5/12 n.21)
         rc, out = g(repo, "fetch", "origin", t=180)
         if pacco is None:
-            if gi.get("remoto"):
-                if rc != 0:
-                    esci(errore="su %s git fetch non va: %s" % (nome, ultima(out)))
-                return "origin/" + ramo
+            if gi.get("remoto") and rc != 0:
+                esci(errore="su %s git fetch non va: %s" % (nome, ultima(out)))
             return gi["testa"]
         fd, f = tempfile.mkstemp(suffix=".bundle")
         with os.fdopen(fd, "wb") as fh:
@@ -223,8 +222,8 @@ if gi:
                     rc, out = g(top, "merge", "--ff-only", src, t=120)
             else:
                 rc, out = g(principale, "worktree", "add", "-b", ramo, top, src, t=120)
-                if rc == 0 and src.startswith("origin/"):
-                    g(top, "branch", "--set-upstream-to", src)
+                if rc == 0 and gi.get("remoto") and pacco is None:
+                    g(top, "branch", "--set-upstream-to", "origin/" + ramo)
         else:
             if not gi.get("url"):
                 esci(errore="su %s manca %s, e il repository non ha un remoto da cui clonarlo" % (nome, gi["top"]))
@@ -237,7 +236,8 @@ if gi:
                 rc, out = r.returncode, (r.stderr or r.stdout or "").strip()
             except (OSError, subprocess.SubprocessError) as e:
                 rc, out = 1, str(e)
-            if rc == 0 and not sul_remoto:
+            if rc == 0 and (not sul_remoto or g(top, "rev-parse", "HEAD")[1] != gi["testa"]):
+                # col ramo di origin più avanti della sessione il clone torna al commit della sessione
                 rc, out = g(top, "checkout", "-q", "-B", ramo, sorgente(top), t=120)
         if rc != 0:
             esci(errore="su %s non preparo %s: %s" % (nome, gi["top"], ultima(out)))
