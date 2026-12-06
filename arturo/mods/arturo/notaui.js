@@ -12,7 +12,7 @@ import { todo, gestoNota, config, eProgetto } from "./dati.js";
 import { sa } from "./sessioni.js";
 import { tasti } from "./comuni.js";
 import { nota, progettoNota, evidenza, misureDaLayout, ultimeRighe, TIPI, TIPO_PREDEFINITO, etichettaTipo,
-  leggiNota, noteAperte, prossimoNumero, segno, cartellaNote, LEGGI_NOTE, gestoLocale } from "./nota.js";
+  leggiNota, noteAperte, prossimoNumero, segno, cartellaNote, LEGGI_NOTE, gestoLocale, VELO_SENZA_NOTA } from "./nota.js";
 
 // I bottoni della scheda e i verbi di arturo note.
 const VERBI = { rispondi: "rispondi", risolta: "risolvi", scarta: "scarta" };
@@ -90,6 +90,7 @@ export class Nota {
     this.aperte = [];       // le note aperte o prese del progetto, coi numeri
     this.aperta = null;     // la nota della scheda aperta
     this.progetto = null;
+    this.cartella = props()?.cartella ?? null;  // quella dello screenshot di apriNota()
     this.py = "python3";
     this.input = InputState.new({ placeholder: "Cosa non va, o cosa vorresti?" });
     this.input.on("submit", (_e, cx) => this.manda(cx));
@@ -118,7 +119,12 @@ export class Nota {
 
   chiudi() { closeOverlay(props().overlay); }
   // Esc e ogni altra chiusura passano di qui (main.js): la finestra smette di annotare gli elementi.
-  close() { segui(false); }
+  // Senza nota.json la cartella dello screenshot si toglie (VELO_SENZA_NOTA di nota.js, rev-5/12 n.6).
+  async close() {
+    segui(false);
+    if (!this.cartella) return;
+    try { await exec("sh", ["-c", VELO_SENZA_NOTA, "sh", this.cartella], {}); } catch { /* resta la cartella */ }
+  }
 
   manda(cx) {
     if (this.invio || !this.punto) return;
