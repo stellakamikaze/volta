@@ -53,6 +53,9 @@ PB20 il binario di --pubblico (#6890, 1/12/2026): un host della tailnet o una ca
      nel pacchetto fermano prima di gh e la riga dice quante volte; i nomi di una lettera degli esempi passano.
 PB19 workflow (F8, 30/11/2026): ogni job che gira sul runner self-hosted e prende il codice con actions/checkout
      ha la guardia che esclude le pull request da un fork.
+PB21 le firme fidate (#7233, 5/12/2026): un commit che aggiunge una chiave estranea a volta.allowed_signers, con
+     un tag volta-mod-<N> firmato da quella chiave, si ferma prima di scrivere; la chiave vera non lo rifirma.
+     Le firme fidate sono quelle della copia installata (VOLTA_FIRME), e senza quel file lo script si ferma.
 """
 from __future__ import annotations
 
@@ -346,6 +349,11 @@ class Banco:
         self.scrivi("arturo/mods/arturo/main.js", "export default class {}\n")
         pubblica = " ".join(self.chiave.with_name("chiave-prova.pub").read_text(encoding="utf-8").split()[:2])
         self.scrivi("arturo/firme/volta.allowed_signers", 'banco namespaces="git" %s\n' % pubblica)
+        # Le firme fidate (#7233): quelle della copia di Volta installata, fuori dal commit che si pubblica.
+        fidate = tmp / "fidate"
+        fidate.mkdir()
+        (fidate / "volta.allowed_signers").write_text('banco namespaces="git" %s\n' % pubblica, encoding="utf-8")
+        self.env["VOLTA_FIRME"] = str(fidate)
         for nome in ("installa.sh", "disinstalla.sh", "volta-beta"):
             self.scrivi("volta/beta/" + nome, "#!/bin/sh\necho %s uno\n" % nome, True)
         self.scrivi("volta/beta/GUIDA.md", "# Guida\n")
@@ -681,6 +689,34 @@ def pb15() -> str:
     return ""
 
 
+def pb21() -> str:
+    with tempfile.TemporaryDirectory() as tmp:
+        b = Banco(Path(tmp))
+        rc, riga = b.corri()
+        if rc != 0 or b.tag_beta() != ["volta-mod-1"]:
+            return "giro buono: uscita %d, %r" % (rc, riga)
+        # chi può spingere su GitHub: la sua chiave nel commit e un tag firmato da lei
+        estranea = Path(tmp) / "estranea"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "estranea", "-f", str(estranea)], check=True)
+        pub = " ".join(estranea.with_name("estranea.pub").read_text(encoding="utf-8").split()[:2])
+        b.scrivi("arturo/firme/volta.allowed_signers", b.mostra("arturo/firme/volta.allowed_signers") + '\nestranea namespaces="git" %s\n' % pub)
+        b.scrivi("arturo/mods/arturo/main.js", "export default class { estraneo() {} }\n")
+        b.salva("chiave nuova", tag=False)
+        b.n += 1
+        nome = "volta-mod-%d" % b.n
+        g(b.src, "-c", "gpg.format=ssh", "-c", "user.signingkey=" + str(estranea), "tag", "-s", "-m", nome, nome)
+        g(b.src, "push", "-q", "origin", "refs/tags/" + nome)
+        prima = b.main_beta()
+        rc, riga = b.corri()
+        if rc != 1 or b.main_beta() != prima or b.tag_beta() != ["volta-mod-1"] or "firma" not in riga:
+            return "tag della chiave estranea: uscita %d, %r, tag %r" % (rc, riga, b.tag_beta())
+        # senza l'elenco fidato: fermo, mai un ripiego sulle firme del commit
+        rc, riga = b.corri(VOLTA_FIRME=str(Path(tmp) / "non-c-e"))
+        if rc != 1 or "firme fidate" not in riga or b.tag_beta() != ["volta-mod-1"]:
+            return "senza firme fidate: uscita %d, %r" % (rc, riga)
+    return ""
+
+
 def pb16() -> str:
     with tempfile.TemporaryDirectory() as tmp:
         b = Banco(Path(tmp))
@@ -997,7 +1033,7 @@ def avvelena_workflow() -> int:
 
 CASI = {"PB01": pb01, "PB02": pb02, "PB03": pb03, "PB04": pb04, "PB05": pb05, "PB06": pb06, "PB07": pb07,
         "PB08": pb08, "PB09": pb09, "PB10": pb10, "PB11": pb11, "PB12": pb12,
-        "PB15": pb15, "PB16": pb16, "PB17": pb17, "PB18": pb18, "PB19": pb19, "PB20": pb20}
+        "PB15": pb15, "PB16": pb16, "PB17": pb17, "PB18": pb18, "PB19": pb19, "PB20": pb20, "PB21": pb21}
 
 
 def main() -> int:

@@ -2730,7 +2730,10 @@ def claude_remoto(nome, args, entro, prima=None):
     Se non parte niente, resta l'errore di claude nudo, che dice cosa manca. Con `prima` (una regola di
     PRIMA) il gesto passa dal controllo fresco: solo python3 e python, che lo portano.
     Passa da remoto(): una macchina che non risponde solleva NonRisponde."""
-    codice = "import base64;exec(base64.b64decode('%s'))" % base64.b64encode((PRIMA if prima else CLAUDE_FUORI_PATH).encode()).decode()
+    # compresso come la SONDA e NASCI: PRIMA in base64 semplice era 12108 caratteri, oltre gli 8191 di una
+    # riga di cmd.exe, e verso Windows rm, Riavvia e lo stop del congedo fallivano (#7231, 5/12/2026)
+    codice = "import base64,zlib;exec(zlib.decompress(base64.b64decode('%s')))" % base64.b64encode(
+        zlib.compress(senza_commenti(PRIMA if prima else CLAUDE_FUORI_PATH).encode(), 9)).decode()
     rc, out, err, _ = remoto(nome, codice, ([prima] if prima else []) + list(args), entro=entro,
                              attesa=ATTESA_AZIONE, nudo=None if prima else "claude")
     return rc, out, err

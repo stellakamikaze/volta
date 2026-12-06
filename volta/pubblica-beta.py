@@ -11,7 +11,8 @@ volta-sync.sh. Porta due cose nel repository dei tester (VOLTA.md, "Distribuzion
    disco: un file non salvato o non tracciato non esce. Il commit è origin/volta dopo un fetch, oppure
    quello di --commit. Ogni altro file di main si toglie.
    Sul commit di main va lo stesso tag annotato `volta-mod-<N>` della fonte (#6244): il tag più alto di origin
-   con la stessa cartella arturo/, verificato con arturo/firme/volta.allowed_signers del commit, firmato di nuovo
+   con la stessa cartella arturo/, verificato con le firme della copia di Volta installata qui (mai con quelle
+   del commit, che sceglie chi spinge: #7233, 5/12/2026), firmato di nuovo
    con ~/.ssh/volta-rilasci (VOLTA_CHIAVE_FIRMA) e pubblicato dopo main. I tester prendono il mod solo da lì.
    Si ferma se la cartella non ha un tag firmato nella fonte (prima volta/dirama.py), se manca la chiave, se
    nel repository dei tester quel numero porta un altro mod o se ce n'è uno più nuovo.
@@ -77,6 +78,18 @@ def chiave() -> Path:
 
 
 FIRMATARI = "arturo/firme/volta.allowed_signers"
+
+
+def firmatari_fidati() -> Path:
+    """L'elenco delle chiavi fidate: quello della copia di Volta installata su questo Mac (VOLTA_FIRME, come
+    volta_mod.py), mai quello del commit da pubblicare. Chi può spingere su GitHub scrive anche il commit: con
+    le sue firme la chiave vera rifirmava qualunque tag per i tester (#7233, revisione del 5/12/2026). Una
+    chiave nuova arriva qui solo dentro un mod firmato da una chiave già in elenco, come sulle macchine."""
+    base = os.environ.get("VOLTA_FIRME") or Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config" / "herdr-app") / "firme"
+    f = Path(base) / "volta.allowed_signers"
+    if not f.is_file():
+        raise Fermo("manca l'elenco delle firme fidate %s: installa Volta su questo Mac, poi rilancia" % f)
+    return f
 # Lo script com'era quando Python l'ha letto (#6358): il confronto col commit vale per il codice che gira.
 SCRIPT = "volta/pubblica-beta.py"
 MIO = Path(__file__).read_bytes()
@@ -293,12 +306,12 @@ def verifica(cwd: Path, tag: str, firmatari: Path) -> None:
 
 def tag_della_fonte(repo: Path, commit: str, estratto: Path) -> str:
     """Il tag volta-mod-<N> più alto della fonte con la stessa cartella arturo/ del commit, verificato con le firme
-    del commit. volta-sync.sh ribasa il ramo volta: il tag resta sul commit di prima, con la stessa cartella."""
+    fidate (firmatari_fidati). volta-sync.sh ribasa il ramo volta: il tag resta sul commit di prima, con la stessa cartella."""
     git(repo, "fetch", "-q", "origin", "+refs/tags/volta-mod-*:refs/tags/volta-mod-*")
     cercato = albero(repo, commit)
     for _, tag in reversed(tag_mod(repo)):
         if albero(repo, tag) == cercato:
-            verifica(repo, tag, estratto / FIRMATARI)
+            verifica(repo, tag, firmatari_fidati())
             return tag
     raise Fermo("la cartella arturo/ del commit %s non ha un tag volta-mod firmato: prima volta/dirama.py" % commit[:7])
 
@@ -483,7 +496,7 @@ def pubblica(argv: list, tmp: Path) -> str:
         # Dopo main: il tag nomina il commit che i tester hanno già. Prima si verifica qui, poi si pubblica.
         git(clone, "-c", "user.name=" + NOME, "-c", "user.email=" + POSTA, "-c", "gpg.format=ssh",
             "-c", "user.signingkey=%s" % chiave(), "tag", "-s", "-m", tag_mod_fonte, tag_mod_fonte, "HEAD")
-        verifica(clone, tag_mod_fonte, estratto / FIRMATARI)
+        verifica(clone, tag_mod_fonte, firmatari_fidati())
         rc, out = corri(["git", *accesso, "push", "-q", "origin", "refs/tags/" + tag_mod_fonte], clone)
         if rc != 0:
             raise Fermo("push del tag %s su %s rifiutato: %s" % (tag_mod_fonte, nome_repo, out.splitlines()[-1][:200] if out else "rc %d" % rc))
