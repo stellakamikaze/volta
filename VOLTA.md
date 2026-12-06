@@ -943,7 +943,9 @@ giorno alle 6:30: un'ora dopo `volta-sync.sh`. Registro: `~/Library/Logs/volta-b
   `pacco_buono`; `herdr-app check` boccia il mod; su `main` c'è un commit che non è suo (autore
   "Volta pubblicazione" e oggetto "Pubblicazione da volta <commit>"); il controllo dei nomi privati
   (`volta/igiene.py --repo <clone>`) è rosso o manca; `gh` manca o non dice se la release
-  esiste. Il controllo dei nomi legge i file di `main`, il messaggio del commit e il changelog della release.
+  esiste; il pacchetto di una release nuova porta un host della tailnet o una casa `/Users/` (lo stesso
+  `binario_pulito` di `--pubblico`: i tester sono fuori dalla rete; revisione del 5/12/2026, banco PB23). Il
+  controllo dei nomi legge i file di `main`, il messaggio del commit e il changelog della release.
 - **Non cancella e non riscrive.** Il push è senza forza. Una release che c'è già non si rifà: si
   sostituisce solo l'asset `installa.sh`, quando è cambiato, perché il comando di una riga lo scarica da lì.
 - **`--prova`** fa tutti i controlli e dice cosa pubblicherebbe, senza push e senza toccare le release.
@@ -963,8 +965,8 @@ giorno alle 6:30: un'ora dopo `volta-sync.sh`. Registro: `~/Library/Logs/volta-b
   L'ultima riga comincia con `VOLTA PUBBLICO`. Nessun LaunchAgent lo lancia: il primo rilascio pubblico è una
   decisione di chi mantiene Volta (F9). Banchi PB17 e PB18.
 
-Banco: PB08-PB12, PB15-PB18 in `volta/test-volta-pubblica.py` (repository git finti, `gh`, `herdr-app` e
-controllo dei nomi finti; 48 veleni con `--avvelena`) e VS13 in `volta/test-volta-sync.sh` (i tre LaunchAgent, con
+Banco: PB08-PB12, PB15-PB18, PB20-PB23 in `volta/test-volta-pubblica.py` (repository git finti, `gh`, `herdr-app` e
+controllo dei nomi finti; 52 veleni con `--avvelena`) e VS13 in `volta/test-volta-sync.sh` (i tre LaunchAgent, con
 `launchctl` finto).
 
 ## Nomi privati (F7, 30/11/2026)
