@@ -7,6 +7,11 @@ if ($env:OS -ne "Windows_NT") { throw "Questo installatore vuole Windows." }
 $repo = Split-Path $PSScriptRoot -Parent
 . "$repo\scripts\install-windows.ps1"
 
+# Prima di sostituire l'app, il banco della sostituzione e del ripristino di Install-HerdrAppFiles: nessuna CI ha un
+# runner Windows, e un ripristino rotto lascerebbe la persona senza app. Gira in una cartella temporanea.
+& ([Diagnostics.Process]::GetCurrentProcess().MainModule.FileName) -NoProfile -ExecutionPolicy Bypass -File "$repo\scripts\test-install-windows.ps1"
+if ($LASTEXITCODE) { throw "Banco dell'installatore rosso (exit $LASTEXITCODE): l'app installata resta com'era." }
+
 Push-Location $repo
 try {
     if (-not $env:LIBCLANG_PATH -and (Test-Path "C:\Program Files\LLVM\bin\libclang.dll")) {

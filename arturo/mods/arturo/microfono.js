@@ -14,12 +14,13 @@ export const RINNOVO = 30000;
 export const IN_AVVIO = 2000;
 export const TENUTA = 60000;
 
-// La macchina a cui portare il microfono: { target, macchina } se il terminale in primo piano aggancia
+// La macchina a cui portare il microfono: { target, macchina, terminale } se il terminale in primo piano aggancia
 // con ssh una sessione di un'altra macchina, altrimenti null. `target` è il nome che ssh usa già per
 // l'aggancio (argv_attach di volta_sonda.py: ssh, -t, target, claude, attach, id). La sessione si
 // riconosce dall'etichetta della scheda, poi dall'argv: una scheda rilanciata ha l'argv della shell.
 // Una macchina Windows non ha il ricevitore (niente microfono virtuale, e la sua shell ssh è PowerShell):
 // si riconosce dal percorso di claude nell'argv, e il ponte non parte invece di dare un errore a ogni giro.
+// `terminale` è l'indirizzo della scheda: la barra tenuta apre il microfono solo lì (revisione del 5/12/2026).
 // Dal 16/11/2026 (#5802) la scheda di una sessione di un'altra macchina sta nel core di quella macchina
 // ("studio/t21") e aggancia in locale: la macchina viene dall'indirizzo, e l'etichetta "qui:<id>" è scritta
 // con le chiavi di là. Il ponte serve lo stesso: Claude registra sempre dalla macchina dove gira.
@@ -49,10 +50,10 @@ export function bersaglio(terminale, sessioni) {
   if (/\.exe$/i.test(String(a[3])) || /^[a-z]:[\\/]/i.test(String(a[3]))) return null;
   const target = String(a[2] ?? "");
   if (!target || target.startsWith("-")) return null;
-  return { target, macchina: s.macchina ?? target };
+  return { target, macchina: s.macchina ?? target, terminale: terminale.address };
 }
 
-// Un giro del controllo. `st` è { target, macchina, visto, rinnovato, stato } (null all'inizio), `b` il
+// Un giro del controllo. `st` è { target, macchina, terminale, visto, rinnovato, stato } (null all'inizio), `b` il
 // bersaglio di adesso (o null), `spento` l'interruttore della persona. Torna { st, azione }: azione è
 // null, { verbo: "accendi", target } o { verbo: "spegni" }.
 export function passo(st, b, adesso, spento = false) {
@@ -60,10 +61,11 @@ export function passo(st, b, adesso, spento = false) {
   if (spento) return { st: null, azione: acceso ? { verbo: "spegni" } : null };
   if (b) {
     if (!acceso || st.target !== b.target)
-      return { st: { target: b.target, macchina: b.macchina, visto: adesso, rinnovato: adesso, stato: "avvio" }, azione: { verbo: "accendi", target: b.target } };
+      return { st: { target: b.target, macchina: b.macchina, terminale: b.terminale, visto: adesso, rinnovato: adesso, stato: "avvio" }, azione: { verbo: "accendi", target: b.target } };
+    // un'altra scheda verso la stessa macchina: il ponte resta, e la barra passa a lei
     const ogni = st.stato === "avvio" ? IN_AVVIO : RINNOVO;
-    if (adesso - st.rinnovato >= ogni) return { st: { ...st, visto: adesso, rinnovato: adesso }, azione: { verbo: "accendi", target: st.target } };
-    return { st: { ...st, visto: adesso }, azione: null };
+    if (adesso - st.rinnovato >= ogni) return { st: { ...st, terminale: b.terminale, visto: adesso, rinnovato: adesso }, azione: { verbo: "accendi", target: st.target } };
+    return { st: { ...st, terminale: b.terminale, visto: adesso }, azione: null };
   }
   if (!acceso) return { st: null, azione: null };
   if (adesso - st.visto > TENUTA) return { st: null, azione: { verbo: "spegni" } };

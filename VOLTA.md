@@ -35,6 +35,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   in `~/.config/herdr-app/volta-mod/prima`. Si accende con `python3 arturo/volta_mod.py attiva <url>`, si
   spegne con `volta_mod.py manuale`; `volta_mod.py stato` dice versione ed ultimo esito, e alla voce `firma`
   l'ultimo tag verificato e installato.
+- Un `contorno()` interrotto dopo lo scambio (6/12/2026) si rifà al giro dopo: `volta.js` uccide il controllo
+  a 300 s, e VERSIONE dice già la versione nuova. `installa()` segna in `volta-mod/contorno.json` la versione
+  il cui contorno è arrivato in fondo; il giro ALLINEATO senza quel segno rifà `contorno()` intero (layout,
+  temi, firme, lanciatori, `volta_mod.py`), altrimenti solo tasti, aiutante e linea. Se `contorno()` fallisce
+  ancora (un file bloccato), il giro lo dice con `CONTORNO:`, resta ALLINEATO, riallinea tasti e aiutante e
+  riprova al giro dopo (rev-5/12 n.25). Banco VM86.
 - **Il core si aggiorna fuori dalla sandbox (24/11/2026, #6466).** Il controllo orario gira in `sandbox-exec`
   senza Documenti. Lì `hc update` non riesce a passare da launchd e avvia il core "directly": il core nuovo
   eredita la sandbox, le schede in `~/Documents` danno EPERM e Volta le manda in congedo (MacBook, 22/11).
@@ -44,16 +50,25 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   Un aggiornamento del core chiude tutte le schede della macchina: come l'app, avviene solo fra le 2 e le 6
   e, sul Mac, col computer fermo da 30 minuti. Dopo l'aggiornamento un core in sandbox è `errore`. Il campo
   `core` di `programmi-stato.json` dice `libero` e `da`. `attiva` e `disattiva` scrivono e tolgono i due
-  agenti; chi ha già il mod riceve il secondo al primo giro fuori dalla sandbox. Banco VM65-VM69.
+  agenti; chi ha già il mod riceve il secondo al primo giro fuori dalla sandbox. A core spento l'agente
+  non chiama `hc` (6/12/2026): `hc server status` lo riaccenderebbe, e un core fermato apposta tornava
+  acceso entro un'ora. Banco VM65-VM69, VM85.
 - **La linea fra i core su rete instabile (4/12/2026).** Tutte le sessioni di un'altra macchina passano da una
   sola linea ssh del core: herdr-core la chiude dopo `machine_timeout` + 15 s senza dati, e dopo una caduta
   riprova con un'attesa che sale fino a `HC_RECONNECT_MS` (default 30 s e 30 s). `linea_core()` di
   `volta_mod.py`, in testa a ogni controllo (anche senza rete: prima di scaricare, #7243) e a ogni
-  installazione a mano, scrive `machine_timeout = 60` nel `config.toml` del core (un valore già scelto resta)
+  installazione a mano, scrive `machine_timeout = 60` nel `config.toml` del core (un valore già scelto resta;
+  `~/.config/herdr-core/config.toml`, su Windows `%APPDATA%/herdr-core/config.toml` come dice l'aiuto di hc,
+  dove `installa-herdr.sh` scrive anche la shell Git Bash, rev-5/12 n.27)
   e mette `HC_RECONNECT_MS=2000` in launchd (`launchctl setenv`), nei due LaunchAgent e, su Windows, nelle
-  variabili dell'utente. Il core legge `machine_timeout` a ogni linea nuova, `HC_RECONNECT_MS` solo quando
-  parte: al login parte dal LaunchAgent herdr-core di `servizi-gui.sh`, prima del controllo, e la variabile
-  la porta quel plist. Oltre 75 s di buco il tetto è ssh (`ServerAliveCountMax=4`, nel codice del core). Banco VM84.
+  variabili dell'utente, con l'avviso `WM_SETTINGCHANGE` a Explorer (6/12/2026, banco VM88): senza, Volta
+  aperta da Start non la vedeva fino al prossimo accesso. Un valore già scritto senza avviso lo riceve una
+  volta (segno `linea-avvisata.json` nella cache). Il core legge `machine_timeout` a ogni linea nuova, `HC_RECONNECT_MS` solo quando
+  parte: al login parte prima del controllo, dal LaunchAgent herdr-core di `servizi-gui.sh`, che porta la
+  variabile nel plist, oppure dall'app con `hc connect`, che gliela aggiunge se manca (`src/hc.rs`). Il
+  controllo la mette anche senza aggiornamento automatico del mod, con `SPENTO` e `MANUALE` (rev-5/12 n.24). Oltre 75 s di buco il tetto è ssh (`ServerAliveCountMax=4`, nel codice del core). Banco VM84; VM90 prova
+  i rami launchctl e registro con finti, che il Banco salta con `VOLTA_LINEA_PROVA`: la variabile si scrive solo se
+  manca o è diversa.
 - **L'aiutante firmato del core (25/11/2026, #6466).** Da launchd macOS nega a python3 la scrittura nel
   bundle di Herdr Core (protezione Gestione app), e `hc update` rifiuta con "update herdr-core the way it
   was installed". Il permesso va al programma che launchd lancia. Ora l'agente del core lancia
@@ -84,6 +99,11 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
     Impostazioni: tag leggero, nome dentro il tag diverso dal ref, chiave fuori elenco, N più basso di quello
     installato (`mod-tag.json` nella cache), stesso N con un altro oggetto. Si ricontrolla a ogni giro, e il mod
     riparte da solo quando il tag più alto torna firmato.
+  - L'oggetto del tag si confronta solo con la stessa sorgente (6/12/2026): `mod-tag.json` la segna, e il
+    repository dei tester firma di nuovo lo stesso `volta-mod-<N>`. Dopo `attiva <url>` con un'altra sorgente
+    resta il pavimento di N, non l'oggetto. Un N più basso su un'altra sorgente (chi torna all'installatore
+    pubblico, più indietro dei tester) non si installa, ma è un errore e non una compromissione: il mod resta
+    quello installato finché la sorgente non arriva a N. Banco VM87.
   - Una verifica che non parte (git prima della 2.34, OpenSSH prima della 8.2) è un errore, non una
     compromissione: il mod resta fermo e si riprova.
   - Una chiave nuova entra solo dentro un mod firmato da una chiave già in elenco. Persa una chiave, l'altra
@@ -131,7 +151,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   canale (`~/volta-canale`, il Mac che pubblica) porta avanti il clone `~/src/volta-celeste` e lancia
   `volta/pubblica-beta.py`. Prima i tester aspettavano le 6:30 del giorno dopo. Il passo salta con `--solo`
   e con `--senza-tester`; se fallisce con le macchine a posto, lo script esce 4. Banco:
-  `python3 volta/test-volta-dirama.py` (DR01-DR05). Gotcha: `hc exec --timeout` accetta al massimo 600 s.
+  `python3 volta/test-volta-dirama.py` (DR01-DR15). Gotcha: `hc exec --timeout` accetta al massimo 600 s:
+  fetch, merge e `pubblica-beta.py` stanno tutti in 540 s, e uno scadere torna come errore "scaduto", non
+  come macchina saltata. Il ripiego da `python3` a `python` scatta solo se `python3` manca, mai dopo un
+  traceback (rev-5/12 n.32-33).
 - Il controllo dei nomi privati (#6196, 21/11/2026) sta in `pubblica-beta.py`, sul commit che va ai tester: il
   repository dei tester è pubblico, e in `arturo/` non va nessun nome della config privata (macchine, vault,
   servizi). Prima passava da `tests/igiene.py` di Arturo sulla copia, che non c'è più.
@@ -141,9 +164,17 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
   `python3 volta/test-volta-pubblica.py` (PB, l'esito di pubblica-mod.py e pubblica-beta.py, anche con `--avvelena`),
   `python3 volta/test-volta-prova.py` (PV, gli script della prova dal vero senza aprire finestre, anche con
-  `--avvelena`; solo macOS, vedi "Prova dal vero"), `bash volta/test-volta-sync.sh`. Lanciali in locale prima di ogni push. La CI
-  (`.github/workflows/volta.yml`) dal 16/11/2026 parte solo a mano e sulle pull request: a ogni push
-  il runner macOS bruciava circa 40 minuti della quota di Actions, e la quota è finita.
+  `--avvelena`; solo macOS, vedi "Prova dal vero"), `bash volta/test-volta-sync.sh` (VS, solo macOS; con `--avvelena`
+  VS01 gira senza `git rebase --abort` e gli altri casi sullo script sano: esce 0 solo se cade VS01 e basta,
+  altrimenti "VELENO NON ATTACCA"), `python3 volta/test-volta-install.py`
+  (VI), `python3 volta/test-volta-sonda.py` (VS), `python3 volta/test-volta-igiene.py` (IG),
+  `python3 volta/test-volta-dirama.py` (DR), `python3 volta/test-volta-notice.py` (NT, il NOTICE sul ramo vero)
+  e `python3 volta/test-herdr-dev-guard.py` (HD, solo macOS). Lanciali in
+  locale prima di ogni push. Senza node nel PATH `test_herdr.py` e `test-volta-mod.py` escono rossi prima dei casi
+  (HZ250, VM89): i casi dei moduli JS uscirebbero verdi senza provare niente, e `pubblica-mod.py` salverebbe un mod
+  non provato. La CI (`.github/workflows/volta.yml`) li lancia tutti, ma dal 16/11/2026 parte solo a
+  mano e sulle pull request: a ogni push il runner macOS bruciava circa 40 minuti della quota di Actions, e la
+  quota è finita. Un banco nuovo in `volta/` entra in questo elenco e in `volta.yml` (PB22 lo controlla).
 - Il ciclo di vita di una sessione chiusa (17/11/2026, #5875): ⌘W, la X o Chiudi fanno il congedo
   (`passoCongedo` di `sessioni.js`, applicato da `passiCongedo` di `congedo.js`): /fine una volta sola, poi
   `claude stop` e `claude rm`; la copia nata dalla ripresa riceve il congedo (`congedoSullaCopia`). Una
@@ -269,7 +300,11 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 - Lo strumento note su ogni schermata (22/11/2026): il velo (⌘⇧N) riconosce il Direttore e ogni dialogo o menu
   dalla radice della sua vista (`SCHERMATE` di `nota.js`) e scrive "Elemento · Schermata"; blocco
   `direttore` o `dialogo`, e la nota non legge il terminale. Prima sceglie la vista disegnata in cima al punto,
-  poi l'elemento più piccolo lì dentro: sopra un dialogo vinceva la riga del Direttore sotto, più piccola. Fra
+  poi l'elemento più piccolo lì dentro: sopra un dialogo vinceva la riga del Direttore sotto, più piccola.
+  L'`order` di `window.elements()` resta giusto anche se il Direttore si ridisegna sotto un dialogo fermo (6/12/2026):
+  ogni `ShellRoot` timbra il suo strato a ogni frame (`element_registry::layer`), e una vista chiusa esce dal
+  registro. Un elemento `deferred` (dialogo, sheet, popup, tooltip) sta sopra tutto l'albero, anche sopra
+  le radici più in alto della sua. Banco `elements_rank_roots_by_what_is_drawn_on_top`. Fra
   i prefissi di `PREFISSI` vince il più lungo. Senza `window.elements()` lo stack `lavoro` su `coda` dà il
   blocco `direttore`. HZ217 legge ogni id del mod (`.id(...)` e il primo argomento dei pulsanti) e boccia un
   id senza nome: una schermata nuova deve dare un nome ai suoi id. Provato dal vero: ⌘⇧N si apre anche sopra
@@ -352,7 +387,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   tutto, poi unisce…", poi "Uniti" con la copia di prima, oppure "Non uniti" col motivo e i pulsanti di nuovo.
   Una alla volta; una coppia unita non apre più l'anteprima (Arturo direbbe "già unito"). Se la barra rifiuta
   l'unione prima di cominciarla (non conosce ancora il progetto, o un'altra unione gira) scrive il motivo in shared
-  `arturo.unione.rifiuto` e la riga passa a "Non uniti" (#6290). Banchi HZ195 e HZ196. Le coppie scartate stanno in `~/.config/herdr-app/doppioni-scartati.json`
+  `arturo.unione.rifiuto` e la riga passa a "Non uniti" (#6290). Se la barra tace, o resta su "corso", oltre due
+  volte il tetto dell'unione (2 x 420 s) dall'ultima parola, la riga passa a "Non uniti" e gli altri Unisci tornano:
+  il comando si può perdere, per esempio se la barra si ricarica (rev-5/12). Banchi HZ195 e HZ196. Le coppie scartate stanno in `~/.config/herdr-app/doppioni-scartati.json`
   (`scartaDoppione` di `operazioni.js`, lo scrive la barra con `arturo.doppioniscarta-<esadecimale>-<esadecimale>`) e
   non tornano. Un file che non si legge più come JSON non viene riscritto: lo scarto avvisa e non si salva.
   Senza un Arturo che sa unire il pulsante non c'è. Banchi HZ187, HZ188 e HZ189.
@@ -428,6 +465,11 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   manca, il terminale trattiene gli spazi ripetuti (al massimo 1,5 s), così il "listening" di Claude
   Code parte quando l'audio passa e le prime parole non si perdono. Senza socket la barra scrive come
   prima. La Brio 300 impiega circa 870 ms ad aprirsi, il microfono integrato circa 340 ms.
+  Dal 5/12/2026 tutto questo vale solo nella scheda servita dal ponte: `volta.js` scrive il suo indirizzo
+  in `terminale` di shared `arturo.microfono`, e il terminale lo confronta col suo. Nelle altre schede
+  (una shell, vim, una sessione di questa macchina) la barra scrive come prima anche col ponte acceso, e
+  il microfono resta chiuso. Nella scheda servita una barra rilasciata prima dell'audio butta gli spazi
+  ripetuti trattenuti: è la dettatura di Claude Code, e quegli spazi non erano testo.
   Guida del ponte (#5335, 26/11/2026):
   - Sul computer che hai davanti servono macOS, ffmpeg (`brew install ffmpeg`), il permesso Microfono per
     Volta e la chiave ssh verso l'altra macchina. Su Windows e Linux Volta non accende il ponte e non
@@ -445,6 +487,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
     un registro passa a `.1` e riparte vuoto.
   - Due finestre di Volta sulla stessa macchina non si chiudono più il ponte a vicenda: dal 12/11 (#5449)
     una Volta di prova ha la sua cartella, quindi il suo `spegni` d'avvio non tocca il ponte della vera.
+    Sull'altra macchina il primo `ricevi` tiene `microfono.lock` finché vive (5/12/2026): un secondo ricevitore
+    partito nello stesso istante risponde "microfono usato" e non tocca l'ingresso.
 - Le attese del mod (19/11/2026, #6109): ogni lavoro "in corso" di `volta.js` (note, macchina davanti,
   microfono, carte UF, chiusura automatica, ripresa, handoff, stacco, allinea, orfani, Sposta, apri, porta,
   nomi, inizi) salva l'ora di partenza al posto di `true`. A ogni giro dell'elenco `sciogliAppese` spegne
@@ -464,12 +508,18 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   appeso" vuol dire appeso da sveglio. Banco VM60 e VM48, coi veleni sui file JS (`VELENI_JS`).
   Dal vero: `python3 volta/sonno-dal-vero.py rotto corretto` ferma con SIGSTOP una finestra di prova per 150 s
   durante un giro; col conto del sonno spento il registro scrive "giro appeso", col mod com'è scrive "sonno".
+  Un SIGTERM durante il fermo rimanda SIGCONT e chiama `chiudi`: niente processi fermi né corsa aperta (PV07).
+  La riga della corsa esce lo stesso, con `interrotto` e i `resti` di `chiudi`; le parole dopo saltano (exit 130).
 - "Non letto" vale "occupato" (19/11/2026, #6110). `TROVA` di `volta_sposta.py` dice "nessuno" solo dopo un
   elenco di `claude agents` letto davvero; se cade, scade o stampa altro risponde `{errore, nonLetto}`. Sposta
   tratta quel turno come in corso: non chiude le schede e non lancia `claude stop`. `riprovaSposta` di
   `sessioni.js` lo riprova ogni minuto, al più `SPOSTA_NON_LETTO_MAX` volte, poi avvisa. Il capo, con l'elenco
   delle sessioni illeggibile o con questa macchina irraggiungibile, non fa nascere lead e lascia
-  `capo-lead.json` com'è. Banco HZ168. Dal 19/11 (#6126) il segno arriva alla coda anche dal secondo controllo
+  `capo-lead.json` com'è. Banco HZ168. Con Volta chiusa la sonda del capo parte da una copia di `sessioni.json`,
+  anche vecchia (`capo-sessioni.json`): una macchina che dorme resta nell'elenco con le sue sessioni, e il suo
+  progetto non riceve un lead doppio. La base è la più recente fra `capo-sessioni.json` e `sessioni.json` (ora
+  del file): le sessioni e le macchine che il capo vede dopo la chiusura di Volta restano anche quando dormono. Le righe del suo registro restano in `capo-registri.json` fino alla fine della
+  settimana, anche con l'elenco che non si legge (revisione del 5/12/2026, n.11 e n.12, banco HZ253). Dal 19/11 (#6126) il segno arriva alla coda anche dal secondo controllo
   (`fineSposta` di `spostamento.js`, dopo la preparazione della cartella), e un errore certo di `--controlla` (`certo`,
   l'id non valido) esce subito invece di tornare in coda. Banchi HZ122 e HZ168.
 
@@ -593,12 +643,13 @@ mano, un passo alla volta: `prepara`, `lancia`, `passo <argomenti di herdr-app>`
 
 ### Il banco PV
 
-`python3 volta/test-volta-prova.py` (PV01-PV06, `--solo PV03` per un caso, `--avvelena` per i veleni) prova
+`python3 volta/test-volta-prova.py` (PV01-PV07, `--solo PV03` per un caso, `--avvelena` per i veleni) prova
 gli script senza aprire finestre: la guardia di `prepara`, il contratto della sonda finta, l'involucro di
-Arturo, l'ambiente di lancio, la pulizia, e che ogni scenario abbia il suo veleno. Lavora in una cartella
+Arturo, l'ambiente di lancio, la pulizia, che ogni scenario abbia il suo veleno e la pulizia di
+`sonno-dal-vero.py` dopo un SIGTERM. Lavora in una cartella
 temporanea; solo PV03 usa `~/.cache/prova-dal-vero`, col lucchetto. Non è nella CI: gira solo su macOS e va
-lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `arturo-finto.py` o
-`sonda-finta.py`.
+lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `arturo-finto.py`,
+`sonda-finta.py` o `sonno-dal-vero.py`.
 
 ### Cosa la prova non copre
 
@@ -639,10 +690,14 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
   Se il rebase va in conflitto, la versione resta quella di prima e lo script lo dice.
   Dopo il rebase controlla anche che `NOTICE` elenchi tutti i file Rust diversi dal tag di Herdr (Apache 2.0:
   ogni file cambiato lo dichiara): un file in più o in meno ferma la corsa con ERRORE e dice quale. Sul tag
-  nuovo l'elenco si rifà con `git diff --name-only <tag> HEAD -- '*.rs'` (#6423, banco VS14).
+  nuovo l'elenco si rifà con `git diff --name-only <tag> HEAD -- '*.rs'` (#6423, banco VS14). Lo stesso
+  confronto sul ramo vero parte in `volta.yml` su ogni pull request (banco NT01-NT03 in `volta/test-volta-notice.py`).
 - Su Windows l'app non si aggiorna da sola: `app_windows()` di `volta_mod.py` confronta `herdr-app --version`
   con `app/latest.json` del canale. Se il canale è più nuovo, la riga del mod in Impostazioni dice "Volta da
-  ricompilare" e `versione` ne spiega il motivo (#6423, HZ57).
+  ricompilare" e `versione` ne spiega il motivo (#6423, HZ57). `volta/installa-windows.ps1` ricompila e
+  installa: prima di sostituire l'app lancia `scripts/test-install-windows.ps1` (sostituzione e ripristino di
+  `Install-HerdrAppFiles`), e con quel banco rosso si ferma con l'app di prima. Nessuna CI ha un runner Windows
+  (banco VI09 in `volta/test-volta-install.py`, che fuori dal Mac lancia solo quel caso).
 - Canale delle macchine di chi mantiene Volta: un indirizzo nella sua rete privata, fuori da questo repository.
   Lo scrive `volta-sync.sh` in `app/latest.json`, e le macchine lo leggono da `app_canale` di `arturo.json`.
   Dal 29/11/2026 l'indirizzo scritto nella build è un altro: le Releases del repo pubblico (vedi "Il canale
@@ -653,10 +708,11 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
   `VOLTA_FIRMA=adhoc` firma ad hoc, solo per le prove. Dal 21/11/2026 (#6244) l'app di rilascio installa solo
   una build che soddisfa `arturo/firme/volta-app.requisito`, cioè l'impronta del certificato del Mac che pubblica:
   una build ad hoc o non firmata non entra dal canale, e l'app non la rifirma più.
-- NON lanciare la build di prova non firmata (`target/release/herdr-app`) con Documenti a portata: cwd, mod o
-  casa di Herdr sotto `~/Documents`. macOS apre il dialogo dei permessi, e senza risposta ogni accesso a
+- NON lanciare la build di prova non firmata (`target/release/herdr-app`, anche con `cargo run`) con Documenti
+  a portata: cwd, mod o casa di Herdr sotto `~/Documents`. macOS apre il dialogo dei permessi, e senza risposta ogni accesso a
   Documenti della macchina scade con EINTR, ssh compreso (18/11/2026, due ore). Usa la build firmata, oppure
-  `check` da `~/src`. Nelle sessioni di Claude lo ferma `hooks/herdr-dev-guard.py` della config; la barra dice
+  `check` da `~/src`. Nelle sessioni di Claude lo ferma `hooks/herdr-dev-guard.py` della config; per `cargo run`
+  la firma non conta, perché Cargo può ricostruire il binario senza firma. La barra dice
   "Un permesso di macOS aspetta una risposta sullo schermo" (HZ166).
 - Con Documenti appeso anche `os.path.isdir` aspetta 20-40 s e poi dà False (19/11/2026, #6111). La nascita
   prova con `ls` la cartella e la base dei progetti prima di ogni `isdir`, così non nasce nella casa. Il giro
@@ -890,7 +946,9 @@ giorno alle 6:30: un'ora dopo `volta-sync.sh`. Registro: `~/Library/Logs/volta-b
   `pacco_buono`; `herdr-app check` boccia il mod; su `main` c'è un commit che non è suo (autore
   "Volta pubblicazione" e oggetto "Pubblicazione da volta <commit>"); il controllo dei nomi privati
   (`volta/igiene.py --repo <clone>`) è rosso o manca; `gh` manca o non dice se la release
-  esiste. Il controllo dei nomi legge i file di `main`, il messaggio del commit e il changelog della release.
+  esiste; il pacchetto di una release nuova porta un host della tailnet o una casa `/Users/` (lo stesso
+  `binario_pulito` di `--pubblico`: i tester sono fuori dalla rete; revisione del 5/12/2026, banco PB23). Il
+  controllo dei nomi legge i file di `main`, il messaggio del commit e il changelog della release.
 - **Non cancella e non riscrive.** Il push è senza forza. Una release che c'è già non si rifà: si
   sostituisce solo l'asset `installa.sh`, quando è cambiato, perché il comando di una riga lo scarica da lì.
 - **`--prova`** fa tutti i controlli e dice cosa pubblicherebbe, senza push e senza toccare le release.
@@ -910,8 +968,8 @@ giorno alle 6:30: un'ora dopo `volta-sync.sh`. Registro: `~/Library/Logs/volta-b
   L'ultima riga comincia con `VOLTA PUBBLICO`. Nessun LaunchAgent lo lancia: il primo rilascio pubblico è una
   decisione di chi mantiene Volta (F9). Banchi PB17 e PB18.
 
-Banco: PB08-PB12, PB15-PB18 in `volta/test-volta-pubblica.py` (repository git finti, `gh`, `herdr-app` e
-controllo dei nomi finti; 48 veleni con `--avvelena`) e VS13 in `volta/test-volta-sync.sh` (i tre LaunchAgent, con
+Banco: PB08-PB12, PB15-PB18, PB20-PB23 in `volta/test-volta-pubblica.py` (repository git finti, `gh`, `herdr-app` e
+controllo dei nomi finti; 52 veleni con `--avvelena`) e VS13 in `volta/test-volta-sync.sh` (i tre LaunchAgent, con
 `launchctl` finto).
 
 ## Nomi privati (F7, 30/11/2026)
@@ -967,7 +1025,7 @@ copiato anche qui, sempre come impronta (`python3 volta/igiene.py --impronta < f
 - I tag `volta-mod-<N>` nel repository pubblico arrivano con F9: fino ad allora l'installatore si prova solo col
   banco.
 
-Banco: VI01-VI08 in `volta/test-volta-install.py` (casa finta, canale `file://`, tag firmato con una chiave di
+Banco: VI01-VI09 in `volta/test-volta-install.py` (casa finta, canale `file://`, tag firmato con una chiave di
 prova, `codesign` finto), con `--avvelena`. La CI (`volta.yml`) lancia `sh -n volta/install.sh` e il banco.
 
 ## Errori comuni

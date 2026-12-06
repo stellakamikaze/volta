@@ -7,8 +7,9 @@ sessionId. Gira su questa macchina e parla con le due con herdr-core (hc exec --
 Stampa {id, sessionId, attach, macchina, cartella} oppure {errore}.
 
 I passi, in quest'ordine:
-  1. legge su DA la cartella della sessione, la trascrizione e lo stato di git. Rifiuta solo una HEAD
-     staccata: file non salvati e commit non spinti viaggiano con la sessione (#5500, 13/11/2026).
+  1. legge su DA la cartella della sessione, la trascrizione e lo stato di git. Rifiuta una HEAD staccata:
+     file non salvati e commit non spinti viaggiano con la sessione (#5500, 13/11/2026). Rifiuta anche una
+     conversazione che compressa supera PACCO_MAX: hc exec ne porta al più 8 MB (rev-5/12 n.18).
   2. prepara la cartella su A: lo stesso percorso relativo alla base dei progetti (arturo.json), col
      repository allo stesso commit. I commit che non stanno in nessun ramo remoto arrivano in un bundle
      (`git bundle create - <ramo> --not --remotes`), preso in `refs/volta-sposta/<ramo>`. Un worktree che
@@ -18,13 +19,15 @@ I passi, in quest'ordine:
      ferma non cambia più: `git diff --binary HEAD` e i file nuovi (non ignorati) in un tar. Su A la diff
      entra con `git apply --index` (staged e non staged diventano tutte staged), i file nuovi con gli stessi
      controlli della trascrizione, e un'impronta dei contenuti deve tornare uguale. Se non torna, su A il
-     lavoro va in `git stash` ("volta-sposta-<sessionId>") e la sessione riparte su DA.
+     lavoro va in `git stash` ("volta-sposta-<sessionId>") e la sessione riparte su DA. Lo stesso stash
+     scatta se un passo dopo fallisce e la sessione torna su DA (rev-5/12 n.19).
   4. copia la trascrizione nella cartella dei progetti di Claude su A: `<cartella codificata>/<SESSIONID>.jsonl`
      e la cartella `<SESSIONID>/` se c'è. Una copia che c'era già su A resta accanto, come `.prima-<ora>`.
   5. riprende la stessa conversazione su A (claude --bg --resume, senza fork) dalla cartella della
      trascrizione, anche se la sessione lavorava in un worktree: claude --bg vuole una cartella fidata per
      nome, e un worktree non lo è (#5875). Se non riparte, la riprende su DA: la sessione non resta mai
-     senza macchina.
+     senza macchina. Prima ferma su A una copia partita in ritardo; se su A non si legge o la copia non si
+     ferma, non la riprende su DA e risponde con `nonSiSa`, per non tenerla viva su due macchine (rev-5/12 n.20).
   6. segna le due copie e guarda che su DA la copia ferma non abbia un processo: una riaccesa da un aggancio
      aperto altrove si ferma di nuovo (spegni_partenza, #5875).
 Su DA la trascrizione resta com'è. Mai claude rm.
@@ -40,6 +43,7 @@ import os
 import subprocess
 import sys
 import time
+import zlib
 # Niente .pyc nella cartella del mod: Herdr ricarica il mod a ogni file nuovo che vi compare, anche in
 # __pycache__, e la ricarica ferma per sempre le attese di Volta (cx.sleep di Sposta, #5556, 13/11/2026).
 # La variabile vale per i Python figli (lo spostamento staccato, il microfono).
@@ -102,6 +106,14 @@ def cambiati(top):
         return None, None
     dec = lambda b: [x.decode("utf-8", "surrogateescape") for x in b.split(b"\0") if x]
     return dec(d), dec(n)
+def pacco_di(tr, sid):
+    # la trascrizione e la sua cartella in un tar.gz: lo manda PACCO, e LEGGI ne misura il peso prima dello stop
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as t:
+        t.add(tr, arcname=sid + ".jsonl")
+        if os.path.isdir(os.path.join(os.path.dirname(tr), sid)):
+            t.add(os.path.join(os.path.dirname(tr), sid), arcname=sid)
+    return buf.getvalue()
 def impronta(top):
     # contenuto di ogni file cambiato o nuovo, non il testo della diff: due macchine con git configurati in
     # modo diverso scrivono diff diverse per lo stesso lavoro
@@ -178,7 +190,7 @@ if dove_git:
            "ramo": ramo, "testa": g(dove_git, "rev-parse", "HEAD")[1], "url": url if rc == 0 else None,
            "remoto": lr.split()[0] if rcl == 0 and lr.split() else None,
            "sporchi": len([x for x in g(dove_git, "status", "--porcelain")[1].splitlines() if x.strip()])}
-esci(ok=True, rel=rel, trascrizione=tr, byte=os.path.getsize(tr), git=git)
+esci(ok=True, rel=rel, trascrizione=tr, byte=os.path.getsize(tr), peso=len(base64.b64encode(pacco_di(tr, sid))), git=git)
 '''
 
 # Su A: la cartella pronta allo stesso commit, e la cartella dei progetti di Claude. {"cartella", "progetti"}.
@@ -191,14 +203,13 @@ if gi:
     ramo = gi["ramo"]
     pacco = base64.b64decode(sys.stdin.read().strip()) if a.get("bundle") else None
     def sorgente(repo):
-        # da dove viene il commit della sessione: il bundle dei commit non spinti, il ramo su origin, o il
-        # commit stesso se sta già in un altro ramo remoto (un ramo nuovo senza commit suoi)
+        # da dove viene il commit della sessione: il bundle dei commit non spinti, oppure il commit stesso,
+        # che sta già in un ramo remoto. Mai la punta di origin/<ramo>: se un'altra macchina ha spinto dopo,
+        # la sessione è indietro, e la cartella su A andrebbe oltre il suo commit (rev-5/12 n.21)
         rc, out = g(repo, "fetch", "origin", t=180)
         if pacco is None:
-            if gi.get("remoto"):
-                if rc != 0:
-                    esci(errore="su %s git fetch non va: %s" % (nome, ultima(out)))
-                return "origin/" + ramo
+            if gi.get("remoto") and rc != 0:
+                esci(errore="su %s git fetch non va: %s" % (nome, ultima(out)))
             return gi["testa"]
         fd, f = tempfile.mkstemp(suffix=".bundle")
         with os.fdopen(fd, "wb") as fh:
@@ -222,8 +233,8 @@ if gi:
                     rc, out = g(top, "merge", "--ff-only", src, t=120)
             else:
                 rc, out = g(principale, "worktree", "add", "-b", ramo, top, src, t=120)
-                if rc == 0 and src.startswith("origin/"):
-                    g(top, "branch", "--set-upstream-to", src)
+                if rc == 0 and gi.get("remoto") and pacco is None:
+                    g(top, "branch", "--set-upstream-to", "origin/" + ramo)
         else:
             if not gi.get("url"):
                 esci(errore="su %s manca %s, e il repository non ha un remoto da cui clonarlo" % (nome, gi["top"]))
@@ -236,7 +247,8 @@ if gi:
                 rc, out = r.returncode, (r.stderr or r.stdout or "").strip()
             except (OSError, subprocess.SubprocessError) as e:
                 rc, out = 1, str(e)
-            if rc == 0 and not sul_remoto:
+            if rc == 0 and (not sul_remoto or g(top, "rev-parse", "HEAD")[1] != gi["testa"]):
+                # col ramo di origin più avanti della sessione il clone torna al commit della sessione
                 rc, out = g(top, "checkout", "-q", "-B", ramo, sorgente(top), t=120)
         if rc != 0:
             esci(errore="su %s non preparo %s: %s" % (nome, gi["top"], ultima(out)))
@@ -263,14 +275,7 @@ esci(ok=True, cartella=cartella, progetti=progetti)
 # Su DA: la trascrizione e la sua cartella in un tar.gz, in base64 su una riga.
 PACCO = COMUNE + r'''
 tr = a["trascrizione"]
-cartella = os.path.dirname(tr)
-sid = a["sid"]
-buf = io.BytesIO()
-with tarfile.open(fileobj=buf, mode="w:gz") as t:
-    t.add(tr, arcname=sid + ".jsonl")
-    if os.path.isdir(os.path.join(cartella, sid)):
-        t.add(os.path.join(cartella, sid), arcname=sid)
-print(json.dumps({"ok": True, "byte": os.path.getsize(tr), "pacco": base64.b64encode(buf.getvalue()).decode()}))
+print(json.dumps({"ok": True, "byte": os.path.getsize(tr), "pacco": base64.b64encode(pacco_di(tr, a["sid"])).decode()}))
 '''
 
 # Su A: il pacco da stdin, aperto nella cartella dei progetti. Solo i nomi della sessione, niente "..".
@@ -318,7 +323,13 @@ finally:
 print(json.dumps({"ok": True, "commit": int(n), "bundle": base64.b64encode(dati).decode()}))
 '''
 
-LIMITE_MODIFICHE = 100 * 1024 * 1024
+# hc exec porta verso un'altra macchina al più 8 MB su stdin ("at most 8 MB piped in", rc 6) e ne rende i
+# primi 8 MB di stdout: trascrizione, bundle e modifiche viaggiano in base64 in un pezzo solo, sotto PACCO_MAX.
+# I 2 MB di margine coprono la trascrizione che cresce fra LEGGI e PACCO. Il peso si guarda prima dello stop:
+# una conversazione troppo grande resta su DA, senza fermarla a ogni tentativo (rev-5/12 n.18).
+PACCO_MAX = int(os.environ.get("VOLTA_PACCO_MAX") or 6 * 1024 * 1024)
+# le modifiche si contano grezze, e il base64 le porta a 4/3
+LIMITE_MODIFICHE = PACCO_MAX * 3 // 4
 
 # Su DA, a sessione ferma: la diff da HEAD, i file nuovi in un tar.gz e l'impronta dei contenuti.
 # {"vuoto": true} senza modifiche; un commit fatto dopo LEGGI ferma tutto (la cartella su A è a un altro commit).
@@ -378,6 +389,16 @@ with tarfile.open(fileobj=io.BytesIO(base64.b64decode(dati.get("nuovi") or "")),
 if impronta(top) != a["impronta"]:
     indietro("le modifiche arrivate non sono uguali a quelle di partenza")
 esci(ok=True)
+'''
+
+# Su A, quando la sessione torna su DA dopo APPLICA: il lavoro arrivato va nello stash, come in indietro() di
+# APPLICA. La cartella resta pulita, e il prossimo PREPARA non si ferma sui file non salvati (rev-5/12 n.19).
+RIPULISCI = COMUNE + r'''
+top = os.path.normpath(os.path.join(base, a["top"]))
+rc, out = g(top, "stash", "push", "-u", "-m", "volta-sposta-" + a["sid"])
+if rc != 0:
+    esci(errore=ultima(out))
+esci(ok=True, messo="No local changes" not in out)
 '''
 
 # Su una macchina: il lavoro di claude agents che tiene la conversazione `sid`, e il percorso di claude.
@@ -454,7 +475,10 @@ def esegui(nome, codice, dati, entrata=None, timeout=vs.ATTESA_AZIONE):
             rc, out, err = vs.lancia([sys.executable, "-c", codice, arg], timeout=timeout,
                                      entrata=entrata if entrata is not None else "")
         else:
-            avvio = "import base64;exec(base64.b64decode('%s'))" % base64.b64encode(codice.encode()).decode()
+            # compresso e senza commenti, come la SONDA: in base64 semplice PREPARA faceva 9984 caratteri, oltre
+            # gli 8191 di una riga di cmd.exe, e uno Sposta da o verso Windows si fermava al primo passo
+            avvio = "import base64,zlib;exec(zlib.decompress(base64.b64decode('%s')))" % base64.b64encode(
+                zlib.compress(vs.senza_commenti(codice).encode(), 9)).decode()
             rc, out, err, py = vs.remoto(nome, avvio, [arg], attesa=timeout, entrata=entrata)
             if py is None:
                 return {"errore": "nessun Python su %s" % nome}
@@ -544,6 +568,9 @@ def sposta(da, a, id_lavoro, sid, cartella, progetto=None, titolo=None):
     letto = esegui(da, LEGGI, {"cartella": cartella, "sid": sid})
     if letto.get("errore"):
         return {"errore": letto["errore"]}
+    if (letto.get("peso") or 0) > PACCO_MAX:
+        return {"errore": "la conversazione pesa %d MB compressa: hc exec ne porta al più %d fra due macchine, e la "
+                          "sessione resta su %s" % (-(-letto["peso"] // 1048576), PACCO_MAX // 1048576, vs.chi(da))}
     gi = letto.get("git")
     motivo = controlla_git(gi)
     if motivo:
@@ -554,6 +581,9 @@ def sposta(da, a, id_lavoro, sid, cartella, progetto=None, titolo=None):
         if commit.get("errore"):
             return {"errore": commit["errore"]}
         bundle = commit.get("bundle")
+        if bundle and len(bundle) > PACCO_MAX:
+            return {"errore": "i commit non spinti pesano %d MB: troppo per hc exec, spingili su origin e riprova"
+                              % -(-len(bundle) // 1048576)}
     pronto = esegui(a, PREPARA, {"rel": letto["rel"], "git": gi, "nome": vs.chi(a), "bundle": bool(bundle),
                                  "clone": vs.FASI["clone"]}, entrata=bundle, timeout=vs.FASI["prepara"])
     if pronto.get("errore"):
@@ -571,7 +601,27 @@ def sposta(da, a, id_lavoro, sid, cartella, progetto=None, titolo=None):
         ora = trova(da, sid)
         if ora.get("errore") or ora.get("pid"):
             return {"errore": "claude stop non ferma la sessione su %s: %s; resta lì" % (vs.chi(da), fermata["errore"])}
-    def torna(perche):
+    applicate = []
+    def torna(perche, partita=False):
+        # `partita`: la ripresa su A è stata lanciata. Una copia partita in ritardo vivrebbe su due macchine
+        # con quella di DA: si ferma, e se su A non si legge la sessione non si riapre su DA (rev-5/12 n.20).
+        if partita:
+            la = trova(a, sid)
+            if la.get("errore"):
+                return {"errore": "%s; su %s non so se è ripartita (%s), e non la riapro su %s: guarda fra le sessioni "
+                                  "dove è rimasta" % (perche, vs.chi(a), str(la["errore"])[:120], vs.chi(da)), "nonSiSa": True}
+            if not la.get("nessuno"):
+                vs.azione(a, "stop", la["id"])
+                accesa = spegni_partenza(a, la["id"], sid)
+                if accesa:
+                    return {"errore": "%s; %s, e non la riapro su %s" % (perche, accesa, vs.chi(da)), "nonSiSa": True}
+        if applicate:
+            # le modifiche entrate su A vanno nello stash di là: altrimenti ogni Sposta dopo si ferma (rev-5/12 n.19)
+            via = esegui(a, RIPULISCI, {"top": gi["top"], "sid": sid})
+            if via.get("errore"):
+                perche += "; su %s la cartella %s resta con le modifiche arrivate (%s)" % (vs.chi(a), gi["top"], via["errore"])
+            elif via.get("messo"):
+                perche += "; su %s le modifiche arrivate sono nello stash volta-sposta-%s" % (vs.chi(a), sid[:8])
         r = riprendi_su(da, sid, cartella, titolo)
         dove = "riaperta su %s" % vs.chi(da) if not r.get("errore") else "e non si riapre su %s: %s" % (vs.chi(da), r["errore"])
         return {"errore": "%s; la sessione è %s" % (perche, dove)}
@@ -585,6 +635,7 @@ def sposta(da, a, id_lavoro, sid, cartella, progetto=None, titolo=None):
                            entrata=json.dumps({"diff": mod["diff"], "nuovi": mod["nuovi"]}), timeout=ATTESA_PACCO)
             if messe.get("errore"):
                 return torna("le modifiche non salvate non arrivano su %s: %s" % (vs.chi(a), messe["errore"]))
+            applicate.append(True)
     pacco = esegui(da, PACCO, {"trascrizione": letto["trascrizione"], "sid": sid}, timeout=ATTESA_PACCO)
     if pacco.get("errore") or not pacco.get("pacco"):
         return torna("non leggo la conversazione su %s: %s" % (vs.chi(da), pacco.get("errore") or "pacco vuoto"))
@@ -597,7 +648,7 @@ def sposta(da, a, id_lavoro, sid, cartella, progetto=None, titolo=None):
     # su A (PREPARA), e la sessione ci rientra con EnterWorktree e path, che dalla base funziona (#5875).
     nata = riprendi_su(a, sid, pronto["cartella"], titolo)
     if nata.get("errore"):
-        return torna("non riparte su %s: %s" % (vs.chi(a), nata["errore"]))
+        return torna("non riparte su %s: %s" % (vs.chi(a), nata["errore"]), partita=True)
     # Su A col progetto di prima: fonte "teletrasporto", forte per la sonda (FORTI) e senza il segno di
     # /inizio che Cambia progetto lascia e che farebbe scrivere /inizio nella sessione appena spostata; e
     # via il segno di una partenza vecchia, se la conversazione torna dove era già stata.

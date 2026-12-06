@@ -8,7 +8,8 @@ Step 6 (#5723, 16/11/2026): il capo di gabinetto. Il giro legge anche le carte d
 della Volta di qui, o la sonda se Volta è chiusa) e manda le carte nuove al modello (claude -p sul modello di
 punta, senza strumenti): riassunto, raccomandazione se manca, carta doppia, segno "reversibile". Poi legge i
 registri delle risposte di tutte le macchine e conta le raccomandazioni accettate della settimana (misura);
-la domenica dalle REPORT_ORA scrive ~/.claude/data/report-uso/coda-AAAA-MM-GG.md, che /rivedi-settimana legge.
+la domenica dalle REPORT_ORA scrive ~/.claude/data/report-uso/coda-AAAA-MM-GG.md, che /rivedi-settimana legge;
+se il capo dormiva, lo scrive il primo giro dopo, con le righe di quella settimana.
 carte-uf.json porta in più `giudizi` (delle sessioni, per "s:<sessionId>") e `misura`.
 
   python3 volta_capo.py giro               rilegge i task e la posta, scrive carte-uf.json nella cache
@@ -68,7 +69,7 @@ ATTESA_SONDA = FASI["lettura_capo"]
 ATTESA_MODELLO = FASI["modello"]
 SESSIONI_FRESCHE_S = 15 * 60   # sessioni.json scritto dalla Volta di qui: oltre, il capo rilegge con la sonda
 MAX_GIUDIZIO = 50              # carte al modello per giro (prima le sessioni): le altre al giro dopo
-REPORT_ORA = 20                # la domenica il report si scrive dal giro delle 20 in poi
+REPORT_ORA = 20                # la domenica il report si scrive dal giro delle 20 in poi (o dal primo giro dopo)
 LEAD_MAX = 3                   # lead vivi insieme, al più (step 7)
 LEAD_DALLE, LEAD_ALLE = 8, 20  # ore in cui un lead può nascere
 LEAD_FINESTRA_H = 24           # al più un lead per task in questa finestra (#5876)
@@ -82,6 +83,10 @@ TIPI = {"invio a terzi": "invio", "pagamento": "pagamento", "segreto": "segreto"
         "consenso OAuth": "oauth", "gesto fisico": "gesto", "persone": "persone"}
 # I tipi di carta che solo la persona fa: il capo non li segna mai reversibili.
 SOLO_PERSONA = set(TIPI.values())
+# Il perche di Arturo è testo libero ("Invio a terzi", "password"): si confronta senza maiuscole e spazi doppi,
+# e un perche scritto che TIPI non conosce resta un passo umano, "gesto". Prima valeva "scelta", e il capo
+# poteva raccomandare "A Claude" su un passo della sola persona (rev-5/12 n.16).
+TIPI_PERCHE = {k.lower(): v for k, v in TIPI.items()}
 # I gesti di una carta di task e di bozza: l'ordine è il tasto (1-5). Li esegue rispondiUf di giudice.js.
 GESTI_TASK = ["Fatto", "Rimanda", "A Claude", "Scarta", "Apri"]
 GESTI_BOZZA = ["Apri", "Rimanda", "Riscrivi"]
@@ -216,14 +221,14 @@ def scelti(vista):
 
 
 def carta_task(t, primo, letto):
-    perche = t.get("perche") or ""
+    perche = " ".join(str(t.get("perche") or "").split())
     tu = t.get("gruppo") == "tu" or t.get("chi") == "tu"
     righe = [x for x in (t.get("scadenza_testo") if isinstance(t.get("giorni"), int) else None,
                          "Oggi" if t.get("quando") == "oggi" else None, primo) if x]
     righe = [x for i, x in enumerate(righe) if x.lower() not in [y.lower() for y in righe[:i]]]
     return {"origine": "uf", "fonte": "task", "gruppo": "tu" if tu else "decidi",
             "chiave": "uf:%d" % t["id"], "id": "uf:%d" % t["id"],
-            "tipo": TIPI.get(perche, "scelta") if tu else "scelta",
+            "tipo": TIPI_PERCHE.get(perche.lower(), "gesto" if perche else "scelta") if tu else "scelta",
             "titolo": "Task #%d · %s" % (t["id"], ("Tocca a te: %s" % perche) if tu and perche else "Tocca a te" if tu else "Decidi tu, poi Claude"),
             "domanda": taglia(t.get("titolo"), 600), "esito": taglia(" · ".join(righe), 200),
             "opzioni": list(GESTI_TASK), "raccomandazione": "", "prove": [], "menu": False,
@@ -316,7 +321,9 @@ def carta_bozza(c, viva, email, letto, ora):
                       "oggetto": taglia(c.get("subject"), 200), "creato": str(c.get("creato") or "")[:16]}}
 
 
-def carte_bozze(avvisi, letto, ora):
+def carte_bozze(avvisi, letto, ora, ferme=None):
+    """Le carte delle bozze vive. In `ferme` (un set, se c'è) le chiavi delle bozze di un account non letto:
+    escono dalla Coda, ma giudica() ne tiene il giudizio (rev-5/12 n.14)."""
     copie = copie_bozze()
     fuori, conti = [], {}
     for account in sorted({c.get("account") or ACCOUNT for c in copie} - {""}):
@@ -327,6 +334,8 @@ def carte_bozze(avvisi, letto, ora):
     for c in copie:
         g = conti.get(c.get("account") or ACCOUNT)
         if not g:
+            if ferme is not None:
+                ferme.add("bozza:%s" % c["threadId"])
             continue
         viva = next((b for b in g.get("bozze") or [] if isinstance(b, dict)
                      and ((b.get("message") or {}).get("threadId") == c["threadId"] or b.get("id") == c.get("draftId"))), None)
@@ -361,12 +370,30 @@ def leggi_sessioni(avvisi):
     if isinstance(d, dict) and time.time() - os.path.getmtime(f) < SESSIONI_FRESCHE_S:
         return d
     sonda = os.path.join(os.path.dirname(os.path.abspath(__file__)), "volta_sonda.py")
+    # Rev. 5/12/2026 n.11 e n.12: senza il documento di prima la sonda scarta le macchine irraggiungibili con le
+    # loro sessioni. Un Mac che dorme spariva dall'elenco: il capo perdeva le righe del suo registro (#5767) e
+    # vedeva libero un progetto al lavoro là, e faceva nascere un lead doppio. La sonda parte allora da una
+    # copia di sessioni.json, anche vecchia, e la riscrive: le macchine già viste restano, con le righe vecchia.
+    # Rev. 6/12: la base è la più recente fra capo-sessioni.json e sessioni.json. Con Volta chiusa sessioni.json
+    # resta fermo all'ora di chiusura: ricopiarlo a ogni giro scartava le sessioni e le macchine che il capo ha
+    # visto dopo, e teneva al lavoro una sessione chiusa nel frattempo.
+    copia = os.path.join(cache(), "capo-sessioni.json")
     try:
+        mia = leggi_json(copia)
+        if isinstance(mia, dict) and (not isinstance(d, dict) or os.path.getmtime(copia) >= os.path.getmtime(f)):
+            d = mia
+        elif isinstance(d, dict):
+            scrivi_json(copia, d)
+        else:
+            copia = None
         # la sonda riceve la sua scadenza: allo scadere ferma da sé i suoi hc, che non restano orfani
         resta = resta_al_comando()
         t = ATTESA_SONDA if resta is None else max(2, min(ATTESA_SONDA, resta))
-        r = corri([sys.executable, sonda, "--entro", str(max(1, int(t) - 5)), "volta"], t, env=con_path())
-        d = json.loads(r.stdout)
+        r = corri([sys.executable, sonda, "--entro", str(max(1, int(t) - 5)), "volta"] + (["--scrivi", copia] if copia else []),
+                  t, env=con_path())
+        if copia and (r.returncode != 0 or not (r.stdout or "").startswith("volta:")):
+            raise ValueError((r.stderr or r.stdout or "uscita storta").strip()[-140:])
+        d = leggi_json(copia) if copia else json.loads(r.stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:
         avvisi.append("le sessioni non si leggono: %s" % taglia(e, 140))
         return None
@@ -488,9 +515,11 @@ def leggi_giudizi(testo, nuove, tutte):
     return fuori
 
 
-def giudica(carte_uf, sessioni, avvisi, ora):
+def giudica(carte_uf, sessioni, avvisi, ora, tieni=()):
     """Il passo col modello: le carte nuove o cambiate dal giro prima (al più MAX_GIUDIZIO per giro) vanno al
-    modello; le altre tengono il giudizio in memoria. Rende {id: giudizio} per tutte le carte di adesso."""
+    modello; le altre tengono il giudizio in memoria. Rende {id: giudizio} per tutte le carte di adesso.
+    rev-5/12 n.14: le chiavi in `tieni` (bozze di un account non letto) restano in memoria anche fuori dalla
+    Coda, così quando l'account torna il modello non le giudica di nuovo."""
     tutte = list(sessioni) + list(carte_uf)
     f = os.path.join(cache(), "capo-giudizi.json")
     memoria = leggi_json(f, {}) or {}
@@ -511,7 +540,7 @@ def giudica(carte_uf, sessioni, avvisi, ora):
             if k in giudizi:
                 memoria[k] = {"impronta": impronta(c), "giudizio": giudizi[k], "visto": ora}
     vivi = {per_modello(c)["id"] for c in tutte}
-    memoria = {k: v for k, v in memoria.items() if k in vivi and isinstance(v, dict)}
+    memoria = {k: v for k, v in memoria.items() if (k in vivi or k in tieni) and isinstance(v, dict)}
     try:
         scrivi_json(f, memoria)
     except OSError as e:
@@ -556,7 +585,7 @@ def py_su(macchina, codice, *args, attesa=ATTESA_CAPO):
     if py is None:
         return None, "%s non ha Python" % macchina
     # Solo gli a capo veri: splitlines spezza anche su U+2028, U+2029 e U+0085, che un titolo di task porta
-    # letterali nel JSON del capo (scritto con ensure_ascii=False, #7252 rilievo 31).
+    # letterali nel JSON del capo (scritto con ensure_ascii=False, #7252 rilievo 31, rev-5/12 n.13).
     riga = (out.strip().split("\n") or [""])[-1]
     return riga, (None if rc == 0 else ultima_riga(out, err, rc))
 
@@ -591,7 +620,10 @@ def righe_registri(elenco, dal, avvisi):
     f = os.path.join(cache(), "capo-registri.json")
     lette = leggi_json(f, {}) or {}
     lette = lette if isinstance(lette, dict) else {}
-    nuove = {}
+    # Rev. 5/12/2026 n.11: una macchina assente dall'elenco, o l'elenco che non si legge, non cancella le righe
+    # lette prima. Escono solo quelle più vecchie di `dal`.
+    nuove = {h: [x for x in v if isinstance(x, dict) and str(x.get("quando", ""))[:19] >= iso(dal)]
+             for h, v in lette.items() if isinstance(v, list)}
     for m in (elenco or {}).get("macchine") or []:
         if not isinstance(m, dict) or m.get("questa") or not m.get("host"):
             continue
@@ -610,7 +642,8 @@ def righe_registri(elenco, dal, avvisi):
             prima = lette.get(m["host"])
             nuove[m["host"]] = [x for x in (prima if isinstance(prima, list) else [])
                                 if isinstance(x, dict) and str(x.get("quando", ""))[:19] >= iso(dal)]
-        righe += [dict(x, da=m["host"]) for x in nuove[m["host"]]]
+    for h, v in nuove.items():
+        righe += [dict(x, da=h) for x in v]
     try:
         scrivi_json(f, nuove)
     except OSError as e:
@@ -625,6 +658,16 @@ def misura(righe, dal):
     capo = [r for r in con if r.get("capo") is True]
     return {"dal": dal, "accettate": sum(r.get("accettata") is True for r in con), "su": len(con),
             "capo_accettate": sum(r.get("accettata") is True for r in capo), "capo_su": len(capo)}
+
+
+def righe_e_misura(elenco, letto, avvisi):
+    """(righe, misura) del giro a `letto`. rev-5/12 n.17: se manca il report di una domenica passata, le righe
+    partono dal lunedì di quella settimana, così scrivi_report() le trova; la misura resta sulla settimana di
+    `letto`."""
+    dal = inizio_settimana(letto)
+    manca = file_report(letto)
+    righe = righe_registri(elenco, min(dal, inizio_settimana(manca[1].timestamp() * 1000)) if manca else dal, avvisi)
+    return righe, misura([r for r in righe if str(r.get("quando", ""))[:19] >= iso(dal)], dal)
 
 
 def cartella_report():
@@ -661,19 +704,36 @@ def report(righe, m, ora):
     return "\n".join(testo) + "\n"
 
 
-def scrivi_report(righe, m, ora, avvisi):
-    """La domenica, dal giro delle REPORT_ORA in poi, una volta sola: coda-AAAA-MM-GG.md. Rende il percorso."""
-    d = datetime.fromtimestamp(ora / 1000)
+def domenica_report(ora):
+    """L'ultima domenica alle REPORT_ORA che `ora` ha già passato: quella di questa settimana, o la scorsa."""
+    d = datetime.fromtimestamp(inizio_settimana(ora) / 1000) + timedelta(days=6, hours=REPORT_ORA)
+    return d if d.timestamp() * 1000 <= ora else d - timedelta(days=7)
+
+
+def file_report(ora):
+    """Il report che tocca a `ora` e manca ancora: (percorso, domenica), o None."""
     cartella = cartella_report()
-    if d.weekday() != 6 or d.hour < REPORT_ORA or not cartella:
+    d = domenica_report(ora)
+    f = os.path.join(cartella, "coda-%s.md" % d.strftime("%Y-%m-%d")) if cartella else None
+    return None if not f or os.path.isfile(f) else (f, d)
+
+
+def scrivi_report(righe, ora, avvisi):
+    """Il report dell'ultima domenica dalle REPORT_ORA, una volta sola: coda-AAAA-MM-GG.md. Rende il percorso.
+    rev-5/12 n.17: prima si scriveva solo se il giro cadeva di domenica dalle 20; col capo in sonno fino al
+    lunedì il report di quella settimana non nasceva più. Adesso il primo giro dopo lo recupera, con le righe
+    della sua settimana: `righe` le porta da quel lunedì (il giro le legge così quando il report manca)."""
+    chi = file_report(ora)
+    if not chi:
         return None
-    f = os.path.join(cartella, "coda-%s.md" % d.strftime("%Y-%m-%d"))
-    if os.path.isfile(f):
-        return None
+    f, d = chi
+    dal = inizio_settimana(d.timestamp() * 1000)
+    al = inizio_settimana((d + timedelta(days=1)).timestamp() * 1000)
+    sue = [r for r in righe if iso(dal) <= str(r.get("quando", ""))[:19] < iso(al)]
     try:
-        os.makedirs(cartella, exist_ok=True)
+        os.makedirs(os.path.dirname(f), exist_ok=True)
         with open(f, "w", encoding="utf-8") as fh:
-            fh.write(report(righe, m, ora))
+            fh.write(report(sue, misura(sue, dal), min(ora, int(d.timestamp() * 1000))))
     except OSError as e:
         avvisi.append("il report della domenica non si scrive: %s" % taglia(e, 120))
         return None
@@ -914,7 +974,8 @@ def giro():
     avvisi = []
     letto = ora_ms()
     vista = leggi_todo(avvisi)
-    carte = carte_bozze(avvisi, letto, letto)
+    ferme = set()
+    carte = carte_bozze(avvisi, letto, letto, ferme)
     if vista is not None:
         carte += [carta_task(t, primo, letto) for t, primo, _ in scelti(vista)]
     prima = leggi_json(file_carte(), {}) or {}
@@ -924,12 +985,10 @@ def giro():
     # step 6: il capo di gabinetto giudica le carte nuove, poi la misura della settimana e il report
     elenco = leggi_sessioni(avvisi)
     sessioni = carte_sessioni(elenco)
-    giudizi = giudica(carte, sessioni, avvisi, letto)
+    giudizi = giudica(carte, sessioni, avvisi, letto, tieni=ferme)
     carte = [con_giudizio(c, giudizi.get(c["chiave"])) for c in carte]
-    dal = inizio_settimana(letto)
-    righe = righe_registri(elenco, dal, avvisi)
-    m = misura(righe, dal)
-    fatto = scrivi_report(righe, m, letto, avvisi)
+    righe, m = righe_e_misura(elenco, letto, avvisi)
+    fatto = scrivi_report(righe, letto, avvisi)
     nuovi_lead = lead(vista, elenco, avvisi, letto)
     d = {"versione": VERSIONE, "letto": letto, "macchina": socket.gethostname(), "carte": carte, "avvisi": avvisi,
          "giudizi": {k: g for k, g in giudizi.items() if k.startswith("s:")}, "misura": m}
