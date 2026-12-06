@@ -307,8 +307,11 @@ def tester(elenco: list) -> dict:
             salti.append("%s (%s)" % (etichetta, (e.get("salta") or e["errore"])[:80]))
             continue
         e["macchina"] = etichetta
-        if "rc" in e and e["rc"] != 0:
-            e["errore"] = e.get("esito") or "pubblica-beta.py esce %s" % e.get("rc")
+        if e.get("rc") != 0:
+            # Senza "rc" non è un esito di pubblica-beta.py: per esempio l'errore di hc in JSON su stdout
+            # ({"error": {...}}). Vale come errore, e il programma partito e caduto tiene il suo (rev-5/12 n.32).
+            e["errore"] = e.get("errore") or e.get("esito") or "pubblica-beta.py esce %s: %s" % (
+                e.get("rc"), json.dumps({k: v for k, v in e.items() if k != "macchina"}, ensure_ascii=False)[:160])
         return e
     return {"errore": "nessuna macchina raggiunta ha pubblicato: %s" % ("; ".join(salti) or "nessuna raggiunta")}
 

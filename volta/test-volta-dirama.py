@@ -22,8 +22,8 @@ DR09 una chiave aggiunta ai firmatari da un push senza firma ferma la firma anch
 DR10 il caso buono: il mod di chi firma è sulla punta, volta-mod-2 nasce e si verifica; rilanciato non firma di nuovo.
 DR11 la chiave di chi firma vale solo se è nella copia installata dei firmatari; senza copia installata niente firma.
 DR12 gira() riprova con python solo se python3 manca (127, 9009, "command not found", "not recognized"): dopo un
-     traceback, che nomina sempre .../lib/python3.X/, non rilancia, e il passo dei tester non lo conta come salto
-     (rev-5/12 n.32).
+     traceback, che nomina sempre .../lib/python3.X/, non rilancia, e il passo dei tester non lo conta come salto;
+     una risposta senza "rc", come l'errore di hc in JSON su stdout, vale come errore (rev-5/12 n.32).
 DR13 PROGRAMMA stampa il suo JSON anche quando volta_mod.py scade: lo scadere diventa un passo (rev-5/12 n.32).
 DR14 il passo dei tester sta tutto nel tetto di hc exec: pubblica-beta.py ha il tempo che resta, e uno scadere
      torna rc 124 con "scaduto" (rev-5/12 n.33).
@@ -449,6 +449,10 @@ def dr12() -> str:
         dr.gira = vecchia
     if t.get("macchina") != "torre" or "TimeoutExpired" not in t.get("errore", ""):
         return "un programma partito e caduto vale come salto: %r" % t
+    errore_hc = {"error": {"kind": "spawn_failed", "message": "python: not found"}}
+    rc, out, giri = lancia([], MACCHINE[:2], {"torre": errore_hc})
+    if rc != 4 or "ERRORE" not in out or "spawn_failed" not in out:
+        return "l'errore di hc in JSON su stdout vale come pubblicato: rc %d %r" % (rc, out[-200:])
     return ""
 
 
