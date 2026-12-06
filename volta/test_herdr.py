@@ -482,6 +482,14 @@ HZ102 Sposta su porta la conversazione (12/11/2026): gli script di volta_sposta.
      PACCO e SCARICA portano trascrizione e cartella, tengono da parte la copia di prima e rifiutano un
      pacco con un nome fuori dalla cartella; SEGNA scrive il progetto con fonte teletrasporto, senza /inizio,
      attraverso hooks/scheda_file.py; dal repository di Volta, senza il plugin, dà errore e non scrive (#6421).
+     Verso un'altra macchina esegui() manda gli script compressi: la riga di hc exec sta negli 8191 caratteri
+     di cmd.exe, e LEGGI e PREPARA girano lo stesso (rev-5/12 n.39). Con la sessione indietro rispetto a
+     origin (un'altra copia ha spinto), PREPARA porta la cartella che c'è e un clone nuovo al commit della
+     sessione, non alla punta di origin, e il clone tiene origin/<ramo> come monte (rev-5/12 n.21).
+     Con gli script finti: una conversazione o un bundle oltre PACCO_MAX si rifiutano prima dello stop, e
+     LIMITE_MODIFICHE sta sotto PACCO_MAX in base64 (rev-5/12 n.18); se un passo cade dopo APPLICA, RIPULISCI
+     mette nello stash di A il lavoro arrivato prima di riaprire su DA (n.19); una ripresa su A che non riesce
+     ferma la copia partita in ritardo, e con A che non si legge risponde nonSiSa senza riaprire su DA (n.20).
 HZ103 trascinare una sessione su un altro progetto (12/11/2026: "voglio poter fare drag & drop"):
      sessioni.js con node: mosso() passa da clic a trascinamento a MOSSA_PX; arrivoTrascino() dà lo slug
      del progetto d'arrivo e null sullo stesso progetto, nella vista per macchina, su "Senza progetto",
@@ -10803,6 +10811,7 @@ pronto = lancia("a", vs.PREPARA, {"rel": letto["rel"], "git": letto["git"], "nom
 out["pronto"] = {"cartella": pronto.get("cartella"), "progetti": pronto.get("progetti"), "errore": pronto.get("errore"),
                  "y": os.path.exists(os.path.join(basi["a"], "prova", "y.txt"))}
 pacco = lancia("da", vs.PACCO, {"trascrizione": letto["trascrizione"], "sid": sid})
+pacco_letto = letto.get("peso")
 s1 = lancia("a", vs.SCARICA, {"sid": sid, "progetti": pronto["progetti"]}, pacco["pacco"])
 s2 = lancia("a", vs.SCARICA, {"sid": sid, "progetti": pronto["progetti"]}, pacco["pacco"])
 out["scarica"] = [s1.get("byte") == pacco["byte"], s2.get("byte") == pacco["byte"],
@@ -10826,7 +10835,106 @@ if os.path.exists(f):
     out["segna"] = [scheda.get("progetto"), scheda.get("fonte"), "inizio" in scheda]
 else:
     out["segna"] = segnato.get("errore")
+# Su un'altra macchina gli script passano da hc exec in una riga: su Windows cmd.exe ne regge 8191 caratteri
+# (rev-5/12 n.39). Qui remoto() li lancia davvero, e misura la riga.
+righe = []
+def finto_remoto(nome, avvio, args=(), attesa=None, entrata=None):
+    env = {**os.environ, "HERDR_APP_HOME": os.path.join(casa, nome, "herdr"), "CLAUDE_CONFIG_DIR": os.path.join(casa, nome, "claude")}
+    righe.append(len(subprocess.list2cmdline(["python3", "-c", avvio, *args])))
+    r = subprocess.run([sys.executable, "-c", avvio, *args], capture_output=True, text=True, input=entrata or "", env=env, timeout=120)
+    return r.returncode, r.stdout, r.stderr, "python3"
+vs.vs.remoto = finto_remoto
+lontano = vs.esegui("da", vs.LEGGI, {"cartella": progetto, "sid": sid})
+di_nuovo = vs.esegui("a", vs.PREPARA, {"rel": lontano.get("rel"), "git": lontano.get("git"), "nome": "a", "clone": vs.vs.FASI["clone"]})
+out["riga"] = [max(righe), lontano.get("rel"), di_nuovo.get("errore")]
+# Il ramo della sessione indietro rispetto a origin (rev-5/12 n.21): un'altra copia spinge un commit, la sessione
+# non fa pull. Niente bundle, e su A la cartella che c'è e un clone nuovo restano al commit della sessione.
+altro = os.path.join(casa, "altro")
+g(casa, "clone", "-q", "-b", "main", remoto, altro)
+g(altro, "config", "user.email", "banco@prova")
+g(altro, "config", "user.name", "banco")
+open(os.path.join(altro, "z.txt"), "w").write("tre")
+g(altro, "add", "z.txt")
+g(altro, "commit", "-qm", "tre")
+g(altro, "push", "-q")
+g(progetto, "fetch", "-q")
+indietro = lancia("da", vs.LEGGI, {"cartella": progetto, "sid": sid})
+gi = indietro.get("git") or {}
+senza = lancia("da", vs.COMMIT, {"top": gi.get("top"), "ramo": gi.get("ramo")})
+basi["b"] = os.path.join(casa, "b", "progetti")
+os.makedirs(basi["b"])
+os.makedirs(os.path.join(casa, "b", "herdr"))
+with open(os.path.join(casa, "b", "herdr", "arturo.json"), "w") as fh:
+    json.dump({"base": basi["b"]}, fh)
+su_a = lancia("a", vs.PREPARA, {"rel": indietro.get("rel"), "git": gi, "nome": "a", "clone": vs.vs.FASI["clone"]})
+su_b = lancia("b", vs.PREPARA, {"rel": indietro.get("rel"), "git": gi, "nome": "b", "clone": vs.vs.FASI["clone"]})
+def testa(c):
+    return subprocess.run(["git", "rev-parse", "HEAD"], cwd=c, capture_output=True, text=True).stdout.strip()
+nuovo = os.path.join(basi["b"], "prova")
+monte = subprocess.run(["git", "rev-parse", "--abbrev-ref", "@{u}"], cwd=nuovo, capture_output=True, text=True).stdout.strip()
+out["indietro"] = [gi.get("remoto") != gi.get("testa"), senza.get("vuoto"), su_a.get("errore"), su_b.get("errore"),
+                   testa(os.path.join(basi["a"], "prova")) == gi.get("testa"), testa(nuovo) == gi.get("testa"), monte]
+# LEGGI misura il pacco prima dello stop (rev-5/12 n.18): il peso è il base64 che PACCO manderà
+out["peso"] = [pacco_letto, len(pacco["pacco"])]
+# RIPULISCI mette nello stash le modifiche arrivate con APPLICA, file nuovi compresi (rev-5/12 n.19)
+su = os.path.join(basi["a"], "prova")
+open(os.path.join(su, "x.txt"), "w").write("cambiato")
+g(su, "add", "x.txt")
+open(os.path.join(su, "nuovo.txt"), "w").write("nuovo")
+via = lancia("a", vs.RIPULISCI, {"top": "prova", "sid": sid})
+stato = subprocess.run(["git", "status", "--porcelain"], cwd=su, capture_output=True, text=True).stdout.strip()
+pila = subprocess.run(["git", "stash", "list"], cwd=su, capture_output=True, text=True).stdout
+out["ripulisci"] = [via.get("messo"), stato, ("volta-sposta-" + sid) in pila]
 print(json.dumps(out))
+'''
+
+
+# volta_sposta.py con gli script finti (rev-5/12): una conversazione o un bundle oltre PACCO_MAX si fermano prima
+# dello stop (n.18); un passo che cade dopo APPLICA mette nello stash di A il lavoro arrivato (n.19); una ripresa
+# su A che non riesce ferma la copia partita in ritardo, e senza leggere A non riapre la sessione su DA (n.20).
+PROVA_SPOSTA_TORNA = r'''
+import json, sys
+sys.path.insert(0, sys.argv[1])
+import volta_sposta as v
+v.PAUSA_PARTENZA = 0
+GI = {"top": "prova", "ramo": "main", "testa": "c1", "remoto": "c1", "principale": "prova", "worktree": False}
+def caso(peso=0, bundle=None, scarica=True, su_a=None):
+    st = {"chiamate": [], "a": list(su_a or [])}
+    def finto(macchina, codice, dati, entrata=None, timeout=0):
+        nome = next(n for n in ("TROVA", "LEGGI", "COMMIT", "PREPARA", "MODIFICHE", "APPLICA", "PACCO", "SCARICA",
+                                "RIPULISCI", "SEGNA") if getattr(v, n) is codice)
+        st["chiamate"].append("%s@%s" % (nome, macchina))
+        if nome == "TROVA":
+            if macchina == "studio" and st["a"]:
+                return st["a"].pop(0)
+            return {"ok": True, "nessuno": True} if macchina == "studio" else {"ok": True, "id": "abcd1234", "claude": "claude", "stato": "idle"}
+        if nome == "LEGGI":
+            return {"rel": "prova", "trascrizione": "t", "peso": peso, "git": dict(GI, remoto="c0" if bundle else "c1")}
+        if nome == "COMMIT":
+            return {"ok": True, "bundle": bundle}
+        if nome == "PREPARA":
+            return {"cartella": "/a", "progetti": "/y"}
+        if nome == "MODIFICHE":
+            return {"ok": True, "impronta": "i", "diff": "", "nuovi": ""}
+        if nome == "PACCO":
+            return {"pacco": "QUJD", "byte": 3}
+        if nome == "SCARICA":
+            return {"byte": 3} if scarica else {"errore": "at most 8 MB piped in"}
+        return {"ok": True, "messo": True}
+    v.esegui = finto
+    v.vs.azione = lambda m, verbo, i: st["chiamate"].append("%s@%s" % (verbo, m)) or {}
+    def riprendi(nome, sid, cartella, titolo):
+        st["chiamate"].append("riprendi@%s" % nome)
+        return {"errore": "la sessione abcd1234 non riparte"} if nome == "studio" else {"id": "n1", "attach": ["claude", "attach", "n1"]}
+    v.riprendi_su = riprendi
+    r = v.sposta("qui", "studio", "abcd1234", "abcd1234-0000", "/qui/prova", "prova")
+    return {"errore": r.get("errore"), "nonSiSa": r.get("nonSiSa"), "chiamate": st["chiamate"]}
+vivo = {"ok": True, "id": "a9", "pid": 77, "claude": "claude", "stato": "idle"}
+print(json.dumps({"grande": caso(peso=v.PACCO_MAX + 1), "bundle": caso(bundle="x" * (v.PACCO_MAX + 1)),
+                  "limite": v.LIMITE_MODIFICHE <= v.PACCO_MAX * 3 // 4,
+                  "sporca": caso(scarica=False),
+                  "tardi": caso(su_a=[vivo, vivo, {"ok": True, "id": "a9", "stato": "done"}]),
+                  "cieca": caso(su_a=[{"errore": "claude agents non dà l'elenco", "nonLetto": True}])}))
 '''
 
 
@@ -10835,6 +10943,24 @@ def hz102(repo: Path, casa: Path) -> str | None:
     mod = repo / "shared/volta/mods/arturo"
     if 'if argv and argv[0] == "sposta":' not in (mod / "volta_sonda.py").read_text(encoding="utf-8"):
         return "volta_sonda.py non passa più il verbo sposta a volta_sposta.py"
+    r = subprocess.run([sys.executable, "-I", "-c", PROVA_SPOSTA_TORNA, str(mod)], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    if r.returncode != 0:
+        return f"volta_sposta.py non gira con gli script finti: {(r.stderr or r.stdout).strip()[-200:]}"
+    t = json.loads(r.stdout.strip().splitlines()[-1])
+    for k in ("grande", "bundle"):
+        if not t[k]["errore"] or any(c.startswith(("stop@", "PREPARA@")) for c in t[k]["chiamate"]):
+            return f"una conversazione o un bundle oltre gli 8 MB di hc exec fermano la sessione prima di rifiutare: {t[k]}"
+    if not t["limite"]:
+        return "LIMITE_MODIFICHE promette più di quanto hc exec porta in base64"
+    sp = t["sporca"]
+    if "RIPULISCI@studio" not in sp["chiamate"] or sp["chiamate"][-1] != "riprendi@qui" or "stash" not in (sp["errore"] or ""):
+        return f"dopo APPLICA una caduta lascia le modifiche nella cartella dell'altra macchina: {sp}"
+    ta = t["tardi"]
+    if "stop@studio" not in ta["chiamate"] or ta["chiamate"][-1] != "riprendi@qui" or ta["nonSiSa"]:
+        return f"una ripresa su A che non riesce lascia viva la copia partita in ritardo: {ta}"
+    ci = t["cieca"]
+    if not ci["nonSiSa"] or "riprendi@qui" in ci["chiamate"]:
+        return f"senza leggere A la sessione si riapre su DA alla cieca: {ci}"
     if not shutil.which("git"):
         return None
     arturo = con_plugin(repo, casa / "a" / "claude")
@@ -10861,6 +10987,14 @@ def hz102(repo: Path, casa: Path) -> str | None:
         return f"SCARICA apre un pacco con un nome fuori dalla cartella: {g['cattivo']}"
     if not g["fuori"]:
         return "LEGGI accetta una cartella fuori dalla base dei progetti"
+    if g["riga"][0] > 8191 or g["riga"][1:] != ["prova", None]:
+        return f"verso un'altra macchina gli script di Sposta non stanno in una riga di cmd.exe, o non girano: {g['riga']}"
+    if g["indietro"] != [True, True, None, None, True, True, "origin/main"]:
+        return f"con la sessione indietro rispetto a origin, PREPARA porta l'altra macchina oltre il suo commit: {g['indietro']}"
+    if not g["peso"][0] or g["peso"][0] != g["peso"][1]:
+        return f"LEGGI non misura il pacco che PACCO manderà: {g['peso']}"
+    if g["ripulisci"] != [True, "", True]:
+        return f"RIPULISCI non mette nello stash le modifiche arrivate: {g['ripulisci']}"
     if not arturo:
         if "scheda_file.py" not in str(g["segna"]):
             return f"SEGNA senza il plugin di Arturo non dà errore: {g['segna']}"
