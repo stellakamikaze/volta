@@ -10,6 +10,7 @@
 #   stato  stampa "presente <file>" per ogni blocco, "assente" se non ce n'è, "rifiutata" dopo un no,
 #          "funzione <file>" per ogni funzione claude della persona fuori dal blocco,
 #          "alias <file>" per ogni alias claude della persona (vince sulla funzione del blocco),
+#          "vecchio <file>" per un blocco scritto con claude() (prima del 5/12/2026): metti lo riscrive,
 #          "policy <file> <valore>" se PowerShell non legge i profili (ExecutionPolicy Restricted o AllSigned),
 #          "utf16 <file>" per un profilo in UTF-16, che il blocco non tocca.
 # La cartella di Herdr, se manca, è quella di questo file (installato come ~/.config/herdr-app/volta-nascita.sh).
@@ -160,6 +161,10 @@ case "${1:-}" in
       fi
       if awk -v a="$INIZIO" -v b="$FINE" '$0 == a { d = 1 } $0 == b { d = 0; next } !d && /^[[:space:]]*alias[[:space:]]+(-g[[:space:]]+)?claude=/ { t = 1 } END { exit !t }' "$f"; then
         say "alias $f"
+      fi
+      # il blocco di prima, con claude(): con un alias claude è un errore di sintassi a ogni shell
+      if awk -v a="$INIZIO" -v b="$FINE" '$0 == a { d = 1; next } $0 == b { d = 0; next } d && /^[[:space:]]*claude[[:space:]]*\(\)/ { t = 1 } END { exit !t }' "$f"; then
+        say "vecchio $f"
       fi
     done
     for f in $(profili_ps); do

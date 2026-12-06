@@ -130,7 +130,8 @@ HZ36 il blocco della nascita (nascita.sh e installa-herdr.sh): metti lo scrive u
      rilanciato, togli lascia il file com'era, un blocco senza la riga di fine resta com'è con NASCITA
      SENZA FINE (prima togli cancellava il resto del .zshrc, #5265), stato vede la funzione claude della persona fuori dal
      blocco, e in zsh e bash il blocco definisce claude solo se la persona non ne ha già una; un alias
-     claude della persona non rompe il blocco, stato lo dice e l'installatore lo segnala (revisione del 5/12).
+     claude della persona non rompe il blocco, stato lo dice e l'installatore lo segnala (revisione del 5/12);
+     un blocco di prima con claude() stato lo dice "vecchio", l'installatore chiede metti, e metti lo riscrive.
      L'installatore copia i file e propone soltanto; metti della copia installata accende, no spegne e
      ricorda il no (l'installatore non ripropone), metti dopo un no lo dimentica.
 HZ37 la nascita in PowerShell (#5172 passo 3): metti scrive il blocco nei profili di PowerShell (anche in
@@ -3015,6 +3016,17 @@ def hz36(repo: Path, casa: Path) -> str | None:
     r = installa(repo, sotto, "mac-arm", base)
     if "HERDR NASCITA ALIAS: in " not in r.stdout:
         return "l'installatore non dice che l'alias claude della persona vince sul blocco"
+    # un blocco di prima del 5/12/2026, con claude(): con l'alias è un errore a ogni shell, e metti lo riscrive
+    installato("metti")
+    rc.write_text(rc.read_text(encoding="utf-8").replace("  function claude {", "  claude() {"), encoding="utf-8", newline="\n")
+    if f"vecchio {rc}" not in installato("stato").stdout.splitlines():
+        return "stato non vede il blocco vecchio con claude()"
+    r = installa(repo, sotto, "mac-arm", base)
+    if "HERDR NASCITA VECCHIA: in " not in r.stdout:
+        return "l'installatore non dice di riscrivere il blocco vecchio con claude()"
+    installato("metti")
+    if "vecchio " in installato("stato").stdout or "HERDR NASCITA VECCHIA" in installa(repo, sotto, "mac-arm", base).stdout:
+        return "metti non riscrive il blocco vecchio con claude()"
     return None
 
 
@@ -21250,6 +21262,7 @@ VELENI = [
     ("HZ36", "shared/volta/installa-herdr.sh", "&& ! printf '%s\\n' \"$stato_nascita\" | grep -q '^rifiutata'; then", "; then"),
     ("HZ36", "shared/volta/installa-herdr.sh", "if printf '%s\\n' \"$stato_nascita\" | grep -q '^assente' &&", "if false &&"),
     ("HZ36", "shared/volta/nascita.sh", 'rm -f "$NO" "$app/nascita-no"', ":"),
+    ("HZ36", "shared/volta/nascita.sh", '        say "vecchio $f"', "        :"),
     ("HZ37", "shared/volta/nascita.sh", "    for f in $(tutti_i_file); do\n      if [ -f \"$f\" ] && grep -qF \"$INIZIO\" \"$f\"; then\n        if togli_da", "    for f in $(file_shell); do\n      if [ -f \"$f\" ] && grep -qF \"$INIZIO\" \"$f\"; then\n        if togli_da"),
     ("HZ37", "shared/volta/nascita.sh", "{ l = $0; sub(/\\r$/, \"\", l) } l == a { dentro = 1; next }", "{ l = $0 } l == a { dentro = 1; next }"),
     ("HZ37", "shared/volta/nascita.sh", "awk -v BINMODE=3 -v a=", "awk -v a=", "windows"),  # l'awk di Git per Windows toglie i \r

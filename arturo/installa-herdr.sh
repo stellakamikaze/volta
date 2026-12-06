@@ -238,6 +238,7 @@ if [ "$sistema" = mac-arm ] || [ "$sistema" = windows ]; then
     case "$riga" in
       "funzione "*.ps1) say "HERDR NASCITA FUNZIONE: in ${riga#funzione } c'è già una funzione claude, che vince sul blocco di Volta. Perché le sessioni nascano in background, falla finire con & '$(percorso "$app_home/volta-claude.ps1")' @args al posto della chiamata a claude.exe." ;;
       "funzione "*) say "HERDR NASCITA FUNZIONE: in ${riga#funzione } c'è già una funzione claude, che vince sul blocco di Volta. Perché le sessioni nascano in background, falla finire con \"$(percorso "$app_home/volta-claude")\" \"\$@\" al posto di command claude \"\$@\"." ;;
+      "vecchio "*) say "HERDR NASCITA VECCHIA: in ${riga#vecchio } il blocco di Volta è di prima del 5/12/2026 e definisce claude(): con un alias claude dà un errore di sintassi a ogni shell. Si riscrive con: sh \"$nascita\" metti" ;;
       "alias "*) say "HERDR NASCITA ALIAS: in ${riga#alias } c'è un alias claude, che vince sul blocco di Volta. Perché le sessioni nascano in background, togli l'alias e metti nel PATH la cartella del claude a cui punta." ;;
       "policy "*) f=${riga#policy }; say "HERDR NASCITA POLICY: PowerShell non legge il profilo ${f% *} (ExecutionPolicy ${f##* }), quindi il blocco di Volta non parte. Si sblocca, se lo scegli, con: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned" ;;
       "utf16 "*) say "HERDR NASCITA UTF16: il profilo ${riga#utf16 } è salvato in UTF-16 e il blocco di Volta non lo tocca. Risalvalo in UTF-8 per accendere la nascita." ;;
