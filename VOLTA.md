@@ -480,6 +480,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   appeso" vuol dire appeso da sveglio. Banco VM60 e VM48, coi veleni sui file JS (`VELENI_JS`).
   Dal vero: `python3 volta/sonno-dal-vero.py rotto corretto` ferma con SIGSTOP una finestra di prova per 150 s
   durante un giro; col conto del sonno spento il registro scrive "giro appeso", col mod com'è scrive "sonno".
+  Un SIGTERM durante il fermo rimanda SIGCONT e chiama `chiudi`: niente processi fermi né corsa aperta (PV07).
+  La riga della corsa esce lo stesso, con `interrotto` e i `resti` di `chiudi`; le parole dopo saltano (exit 130).
 - "Non letto" vale "occupato" (19/11/2026, #6110). `TROVA` di `volta_sposta.py` dice "nessuno" solo dopo un
   elenco di `claude agents` letto davvero; se cade, scade o stampa altro risponde `{errore, nonLetto}`. Sposta
   tratta quel turno come in corso: non chiude le schede e non lancia `claude stop`. `riprovaSposta` di
@@ -609,12 +611,13 @@ mano, un passo alla volta: `prepara`, `lancia`, `passo <argomenti di herdr-app>`
 
 ### Il banco PV
 
-`python3 volta/test-volta-prova.py` (PV01-PV06, `--solo PV03` per un caso, `--avvelena` per i veleni) prova
+`python3 volta/test-volta-prova.py` (PV01-PV07, `--solo PV03` per un caso, `--avvelena` per i veleni) prova
 gli script senza aprire finestre: la guardia di `prepara`, il contratto della sonda finta, l'involucro di
-Arturo, l'ambiente di lancio, la pulizia, e che ogni scenario abbia il suo veleno. Lavora in una cartella
+Arturo, l'ambiente di lancio, la pulizia, che ogni scenario abbia il suo veleno e la pulizia di
+`sonno-dal-vero.py` dopo un SIGTERM. Lavora in una cartella
 temporanea; solo PV03 usa `~/.cache/prova-dal-vero`, col lucchetto. Non è nella CI: gira solo su macOS e va
-lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `arturo-finto.py` o
-`sonda-finta.py`.
+lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `arturo-finto.py`,
+`sonda-finta.py` o `sonno-dal-vero.py`.
 
 ### Cosa la prova non copre
 
@@ -673,10 +676,11 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
   `VOLTA_FIRMA=adhoc` firma ad hoc, solo per le prove. Dal 21/11/2026 (#6244) l'app di rilascio installa solo
   una build che soddisfa `arturo/firme/volta-app.requisito`, cioè l'impronta del certificato del Mac che pubblica:
   una build ad hoc o non firmata non entra dal canale, e l'app non la rifirma più.
-- NON lanciare la build di prova non firmata (`target/release/herdr-app`) con Documenti a portata: cwd, mod o
-  casa di Herdr sotto `~/Documents`. macOS apre il dialogo dei permessi, e senza risposta ogni accesso a
+- NON lanciare la build di prova non firmata (`target/release/herdr-app`, anche con `cargo run`) con Documenti
+  a portata: cwd, mod o casa di Herdr sotto `~/Documents`. macOS apre il dialogo dei permessi, e senza risposta ogni accesso a
   Documenti della macchina scade con EINTR, ssh compreso (18/11/2026, due ore). Usa la build firmata, oppure
-  `check` da `~/src`. Nelle sessioni di Claude lo ferma `hooks/herdr-dev-guard.py` della config; la barra dice
+  `check` da `~/src`. Nelle sessioni di Claude lo ferma `hooks/herdr-dev-guard.py` della config; per `cargo run`
+  la firma non conta, perché Cargo può ricostruire il binario senza firma. La barra dice
   "Un permesso di macOS aspetta una risposta sullo schermo" (HZ166).
 - Con Documenti appeso anche `os.path.isdir` aspetta 20-40 s e poi dà False (19/11/2026, #6111). La nascita
   prova con `ls` la cartella e la base dei progetti prima di ogni `isdir`, così non nasce nella casa. Il giro

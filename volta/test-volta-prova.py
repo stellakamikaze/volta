@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco della prova dal vero di Volta (volta/prova-dal-vero.py, arturo-finto.py, sonda-finta.py; 21/11/2026).
 
-  python3 volta/test-volta-prova.py              i casi PV01-PV06, senza aprire nessuna finestra
+  python3 volta/test-volta-prova.py              i casi PV01-PV07, senza aprire nessuna finestra
   python3 volta/test-volta-prova.py --solo PV03  un caso solo
   python3 volta/test-volta-prova.py --avvelena   ogni veleno rompe una copia degli script: il suo caso deve uscire rosso
 
@@ -25,6 +25,9 @@ PV05 la pulizia: chiudi ferma i processi della corsa e solo quelli, toglie la co
      una cartella fuori dalla cartella delle prove; il lucchetto di un processo vivo ferma una seconda prova.
 PV06 i veleni dal vero: ogni scenario ne ha almeno uno, il testo da rompere sta una volta sola nel mod, e il
      veleno entra solo nella casa di una corsa.
+PV07 il sonno dal vero (sonno-dal-vero.py, con una prova-dal-vero.py finta): un SIGTERM durante il fermo non
+     lascia processi fermi né la corsa aperta; la corsa esce, rimanda SIGCONT e chiama chiudi (revisione del 5/12);
+     stampa la riga della corsa con "interrotto" e i resti di chiudi, e salta le parole dopo.
 
 I casi lavorano in una cartella temporanea, con la cartella delle prove spostata lì. Solo PV03 usa
 ~/.cache/prova-dal-vero (l'involucro accetta una HOME finta solo lì): prende il lucchetto e toglie la sua cartella.
@@ -47,7 +50,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 P, A, S = "prova-dal-vero.py", "arturo-finto.py", "sonda-finta.py"
-SCRIPT = (P, A, S)
+SONNO = "sonno-dal-vero.py"
+SCRIPT = (P, A, S, SONNO)
 CASA = Path.home()
 RADICE_VERA = CASA / ".cache" / "prova-dal-vero"
 N = [0]
@@ -566,7 +570,102 @@ def pv06(volta: Path, tmp: Path) -> str | None:
     return None
 
 
-CASI = {"PV01": pv01, "PV02": pv02, "PV03": pv03, "PV04": pv04, "PV05": pv05, "PV06": pv06}
+# prova-dal-vero.py finta per PV07: una finestra e una sonda che dormono, e chiudi annota com'erano.
+PDV_FINTO = r'''import json, os, signal, subprocess, sys
+from pathlib import Path
+QUI = Path(__file__).resolve().parent
+FINTI = QUI / "finti"
+
+
+class Errore(Exception):
+    pass
+
+
+def _segnale(numero, _quadro):
+    raise KeyboardInterrupt("segnale %s" % numero)
+
+
+def prepara(app):
+    FINTI.mkdir(exist_ok=True)
+    # sys e time prima di QUI: sonno-dal-vero.py aggiunge dopo QUI una riga che usa sys.argv e time.sleep
+    (FINTI / "sonda-finta.py").write_text("import sys, time\nfrom pathlib import Path\nQUI = Path(__file__).resolve().parent\ntime.sleep(300)\n", encoding="utf-8")
+    return {"finti": str(FINTI), "casa": str(QUI / "casa")}
+
+
+def avvelena_mod(c, veleno):
+    pass
+
+
+def lancia():
+    f = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"], start_new_session=True)
+    s = subprocess.Popen([sys.executable, str(FINTI / "sonda-finta.py")], start_new_session=True)
+    (QUI / "pid").write_text("%d %d" % (f.pid, s.pid))
+    return {"pid": f.pid, "finti": str(FINTI), "casa": str(QUI / "casa")}
+
+
+def chiudi():
+    pid = [int(x) for x in (QUI / "pid").read_text().split()]
+    stati = [subprocess.run(["ps", "-o", "stat=", "-p", str(p)], capture_output=True, text=True).stdout.strip() for p in pid]
+    (QUI / "chiuso").write_text(json.dumps(stati))
+    for p in pid:
+        try:
+            os.kill(p, signal.SIGKILL)
+        except OSError:
+            pass
+    return {}
+'''
+
+
+def stati_ps(pid: list) -> list:
+    return [subprocess.run(["ps", "-o", "stat=", "-p", str(p)], capture_output=True, text=True).stdout.strip() for p in pid]
+
+
+def pv07(volta: Path, tmp: Path) -> str | None:
+    d = tmp / "sonno"
+    d.mkdir()
+    shutil.copy2(volta / SONNO, d / SONNO)
+    (d / P).write_text(PDV_FINTO, encoding="utf-8")
+    corsa = subprocess.Popen([sys.executable, str(d / SONNO), "corretto", "corretto"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    pid = []
+    try:
+        fine, fermi = time.time() + 30, False
+        while time.time() < fine and not fermi:
+            try:
+                pid = [int(x) for x in (d / "pid").read_text().split()]
+            except (OSError, ValueError):
+                pid = []
+            fermi = len(pid) == 2 and all(s.startswith("T") for s in stati_ps(pid))
+            time.sleep(0.2)
+        if not fermi:
+            return "la corsa finta non ferma finestra e sonda in 30 s: %s" % (stati_ps(pid) if pid else "nessun lancio")
+        corsa.terminate()
+        try:
+            out, err = corsa.communicate(timeout=20)
+        except subprocess.TimeoutExpired:
+            return "un SIGTERM durante il fermo: la corsa non esce in 20 s"
+        if not (d / "chiuso").exists():
+            return "un SIGTERM durante il fermo: la corsa esce senza chiudi, restano processi fermi e corsa.json (%s)" % err.strip()[-80:]
+        stati = json.loads((d / "chiuso").read_text())
+        if any(s.startswith("T") for s in stati):
+            return "chiudi trova la finestra e le sonde ancora ferme: %s" % stati
+        righe = [json.loads(r) for r in out.splitlines() if r.startswith("{")]
+        if len(righe) != 1 or "interrotto" not in righe[0] or "resti" not in righe[0]:
+            return "un SIGTERM durante il fermo: serve una sola riga della corsa, con interrotto e resti: %r" % out[-160:]
+        return None
+    finally:
+        if corsa.poll() is None:
+            corsa.kill()
+            corsa.wait()
+        try:   # anche i processi di una seconda corsa, se la prima non ferma le parole dopo
+            pid = set(pid) | {int(x) for x in (d / "pid").read_text().split()}
+        except (OSError, ValueError):
+            pass
+        for p in pid:
+            for segnale in ("CONT", "KILL"):
+                subprocess.run(["kill", "-" + segnale, str(p)], capture_output=True)
+
+
+CASI = {"PV01": pv01, "PV02": pv02, "PV03": pv03, "PV04": pv04, "PV05": pv05, "PV06": pv06, "PV07": pv07}
 
 VELENI = [
     ("PV01", P, '    for vietata in ("Documents", "Desktop", "Downloads"):', "    for vietata in ():"),
@@ -613,6 +712,11 @@ VELENI = [
     ("PV05", P, "                if altro and altro != os.getpid() and vivo(altro):", "                if False:"),
     ("PV06", P, "    guardia(file)\n    testo = file.read_text", "    testo = file.read_text"),
     ("PV06", P, "    if testo.count(giusto) != 1:", "    if False:"),
+    ("PV07", SONNO, "signal.signal(signal.SIGTERM, pdv._segnale)\n", ""),
+    ("PV07", SONNO, "        # un SIGTERM durante il fermo non lascia la finestra e le sonde ferme: chiudi le trova vive\n        for p in fermati:",
+     "        for p in ():"),
+    ("PV07", SONNO, "    except KeyboardInterrupt as e:\n", "    except ZeroDivisionError as e:\n"),
+    ("PV07", SONNO, '    if "interrotto" in esito:\n        sys.exit(130)\n', ""),
 ]
 
 
