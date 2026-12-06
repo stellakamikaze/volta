@@ -445,6 +445,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
     un registro passa a `.1` e riparte vuoto.
   - Due finestre di Volta sulla stessa macchina non si chiudono più il ponte a vicenda: dal 12/11 (#5449)
     una Volta di prova ha la sua cartella, quindi il suo `spegni` d'avvio non tocca il ponte della vera.
+    Sull'altra macchina il primo `ricevi` tiene `microfono.lock` finché vive (5/12/2026): un secondo ricevitore
+    partito nello stesso istante risponde "microfono usato" e non tocca l'ingresso.
 - Le attese del mod (19/11/2026, #6109): ogni lavoro "in corso" di `volta.js` (note, macchina davanti,
   microfono, carte UF, chiusura automatica, ripresa, handoff, stacco, allinea, orfani, Sposta, apri, porta,
   nomi, inizi) salva l'ora di partenza al posto di `true`. A ogni giro dell'elenco `sciogliAppese` spegne

@@ -269,7 +269,8 @@ HZ63 il microfono di questa macchina arriva alle sessioni di un'altra (11/11/202
      dà il bersaglio solo per una scheda che aggancia con ssh una sessione di un'altra macchina, accende,
      rinnova e spegne un minuto dopo che il fuoco è passato altrove. volta_microfono.py con un audio
      finto: ricevi mette il microfono virtuale e rimette l'ingresso di prima a fine flusso, su SIGTERM e
-     dopo il silenzio di una rete caduta; rifiuta un secondo ponte; senza BlackHole non tocca niente;
+     dopo il silenzio di una rete caduta; rifiuta un secondo ponte, anche partito nello stesso istante
+     (microfono.lock, 5/12/2026); senza BlackHole non tocca niente;
      non rimette un ingresso scelto a mano nel frattempo; ripara agisce solo se il ponte è morto;
      accendi e spegni tengono il ponte locale, che scade da solo senza rinnovo.
 
@@ -5714,6 +5715,31 @@ def hz63(repo: Path, casa: Path) -> str | None:
     fine(p)
     if riga.get("esito") != "attivo" or riga.get("prima") != MIC or ingresso() != MIC:
         return f"dopo un ponte morto male ricevi non riparte dall'ingresso vero: {riga}, {ingresso()}"
+    # un ricevitore vivo senza lucchetto (uno script di prima del 5/12/2026): lo ferma il pid di microfono.json
+    metti(MIC)
+    cache.mkdir(parents=True, exist_ok=True)
+    acceso = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "volta_microfono.py", "ricevi"])
+    try:
+        (cache / "microfono.json").write_text(json.dumps({"pid": acceso.pid, "prima": MIC, "virtuale": BH}), encoding="utf-8")
+        p, riga = ricevi()
+        if fine(p) != 4 or riga.get("motivo") != "microfono usato da un'altra macchina" or ingresso() != MIC:
+            return f"un ricevitore vivo senza lucchetto non ferma il secondo: {riga}, {ingresso()}"
+    finally:
+        acceso.kill()
+        acceso.wait()
+    # due ricevi partiti insieme (revisione del 5/12/2026): il primo tiene microfono.lock e non ha ancora
+    # scritto microfono.json; il secondo risponde "microfono usato" e non tocca l'ingresso
+    import fcntl  # noqa: PLC0415
+    metti(MIC)
+    cache.mkdir(parents=True, exist_ok=True)
+    primo_fd = os.open(str(cache / "microfono.lock"), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(primo_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        p, riga = ricevi()
+        if fine(p) != 4 or riga.get("motivo") != "microfono usato da un'altra macchina" or ingresso() != MIC or (cache / "microfono.json").exists():
+            return f"due ricevi insieme passano tutti e due: {riga}, {ingresso()}"
+    finally:
+        os.close(primo_fd)
     # lato locale: accendi, rinnova, spegni, scadenza
     zeri = [sys.executable, "-c", "import sys, time\nwhile True:\n    sys.stdout.buffer.write(bytes(3200)); sys.stdout.buffer.flush(); time.sleep(0.1)"]
     finti = {"VOLTA_MIC_CATTURA": json.dumps(zeri), "VOLTA_MIC_SSH": json.dumps([sys.executable, str(script), "ricevi"])}
@@ -21034,6 +21060,7 @@ VELENI = [
     ("HZ65", "shared/volta/mods/arturo/aperture.js", "    notify({ title: \"Ho riaperto la sessione\", body: \"Riprova fra qualche secondo.\", level: \"warning\" });\n", ""),
     ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "            figlio.kill()\n        rimetti(a, stato)\n", "            figlio.kill()\n"),
     ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "    if nostro(stato.get(\"pid\"), \"ricevi\"):\n        return esci(4,", "    if False:\n        return esci(4,"),
+    ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "    if not lucchetto():\n        return esci(4,", "    if False:\n        return esci(4,"),
     ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "    if not bh:\n        return esci(3, esito=\"errore\", motivo=\"manca BlackHole\")\n", "    bh = bh or a.ingressi()[0]\n"),
     ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "    if not messo or a.predefinito() != messo:\n        return False\n    uid = vero(", "    if not messo:\n        return False\n    uid = vero("),
     ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "            if not pronto:\n                break\n", "            if not pronto:\n                continue\n"),
