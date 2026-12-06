@@ -345,7 +345,8 @@ export class Volta {
         // anche lo spazio di un'altra macchina: lì stanno le schede delle sue sessioni (#5802)
         const dove = p ? sp.find((x) => (!x.machine || x.machine === s?.host) && x.tabs.some((tb) => tb.id === p.tab)) : null;
         const tb = dove ? dove.tabs.find((x) => x.id === p.tab) : null;
-        if (s) voci.push({ indirizzo, s, spazio: dove ? { nome: dove.name, libero: libero(dove.name) } : null,
+        // in vista: la scheda attiva dello spazio attivo (#7228)
+        if (s) voci.push({ indirizzo, s, spazio: dove ? { nome: dove.name, libero: libero(dove.name) } : null, visibile: Boolean(dove?.active && tb?.active),
           scheda: tb ? { id: tb.id, nome: tb.name, named: tb.named, panes: tb.panes } : null });
       }
       const r = daAllineare(voci, { prima: this.visteProgetti, letto: this.giroBuono ?? this.dati.letto, davanti: focused()?.terminal ?? null, fatti: this.allineati });

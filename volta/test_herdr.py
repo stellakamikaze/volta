@@ -11855,8 +11855,8 @@ impostaProgetti({ "herdr-arturo": v, "volta-celeste": v, "due-monti-mare": { tit
 const bg = (id, progetto, extra = {}) => ({ id, sessionId: `s-${id}`, host: "qui", tipo: "background", progetto, attach: ["claude", "attach", id], ...extra });
 const libero = { nome: "Senza progetto", libero: true };
 const sp = (nome) => ({ nome, libero: false });
-const voci = (pd) => [
-  { indirizzo: "t1", s: bg("a1", "due-monti-mare"), spazio: libero },
+const voci = (pd, t1 = {}, vista = false) => [
+  { indirizzo: "t1", s: bg("a1", "due-monti-mare", t1), spazio: libero, visibile: vista },
   { indirizzo: "t2", s: bg("a2", "herdr-arturo"), spazio: sp("volta-celeste") },
   { indirizzo: "t3", s: bg("a3", null), spazio: sp("pino-studio") },
   { indirizzo: "t4", s: bg("a4", "cartella-ignota"), spazio: libero },
@@ -11874,7 +11874,10 @@ const davanti = daAllineare(voci("due-monti-mare"), { prima: uno.visti, letto: "
 const fatti = daAllineare(voci("due-monti-mare"), { prima: uno.visti, letto: "L2", fatti: fatto });
 const cambia = daAllineare(voci("herdr-arturo"), { prima: uno.visti, letto: "L2", fatti: fatto });
 const tre = daAllineare(voci("herdr-arturo"), { prima: cambia.visti, letto: "L3", fatti: fatto });
-console.log(JSON.stringify({ uno: nomi(uno), stessa: nomi(stessa), due: nomi(due), davanti: nomi(davanti), fatti: nomi(fatti), cambia: nomi(cambia), tre: nomi(tre) }));
+// #7228, difetto 3: una sessione al lavoro, in attesa della persona o con la scheda in vista non si sposta
+const ferme = [{ stato: "lavora" }, { aspetta: { tipo: "domanda" } }, null, { stato: "ferma" }].map((x) =>
+  nomi(daAllineare(voci("due-monti-mare", x ?? {}, x === null), { prima: uno.visti, letto: "L2" })));
+console.log(JSON.stringify({ uno: nomi(uno), stessa: nomi(stessa), due: nomi(due), davanti: nomi(davanti), fatti: nomi(fatti), cambia: nomi(cambia), tre: nomi(tre), ferme }));
 process.exit(0);
 """
 
@@ -11909,6 +11912,10 @@ def hz125(repo: Path, casa: Path) -> str | None:
         return f"uno spostamento già fatto si ripete: {d['fatti']}"
     if d["cambia"] or d["tre"] != ["t7>herdr-arturo"]:
         return f"un progetto cambiato non aspetta la seconda lettura: {d}"
+    if d["ferme"] != [["t7>due-monti-mare"]] * 3 + [["t1>due-monti-mare"]]:
+        return f"si sposta una sessione al lavoro, in attesa o con la scheda in vista (#7228): {d['ferme']}"
+    if "visibile: Boolean(dove?.active && tb?.active)" not in vj:
+        return "volta.js: l'allineamento non dice quale scheda è in vista (#7228)"
     return None
 
 
@@ -20578,6 +20585,9 @@ VELENI = [
     ('HZ125', 'shared/volta/mods/arturo/sessioni.js', '  return { sposta: sposta.slice(0, 1), visti };', '  return { sposta, visti };'),
     ('HZ125', 'shared/volta/mods/arturo/sessioni.js', ' || indirizzo === opz.davanti || !spazio', ' || !spazio'),
     ('HZ125', 'shared/volta/mods/arturo/volta.js', '    cx.timer.every(OGNI_AUTO, (cx) => this.allineaSpazi(cx));\n', ''),
+    ('HZ125', 'shared/volta/mods/arturo/sessioni.js', '    if (s.stato === "lavora" || s.aspetta || visibile) continue;\n', ''),
+    ('HZ125', 'shared/volta/mods/arturo/sessioni.js', '    if (s.stato === "lavora" || s.aspetta || visibile) continue;\n', '    if (s.stato === "lavora" || s.aspetta) continue;\n'),
+    ('HZ125', 'shared/volta/mods/arturo/volta.js', 'visibile: Boolean(dove?.active && tb?.active),', 'visibile: false,'),
     ('HZ141', 'shared/volta/mods/arturo/volta_sonda.py', '    if not m_ or str(a["riprendi"]).startswith(m_.group(1)) or m_.group(1) == a.get("lavoro"):', '    if True:'),
     ('HZ141', 'shared/volta/mods/arturo/volta_sonda.py', '            if ripresa_viva() or (nuovo and processo(nuovo)):', '            if ripresa_viva():'),
     ('HZ141', 'shared/volta/mods/arturo/volta_sonda.py', '        out["copia"] = {"id": r["id"], "sessionId": str(r.get("sessionId") or r["id"])}', '        pass'),

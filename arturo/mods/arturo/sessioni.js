@@ -1501,7 +1501,7 @@ export function daRiagganciare(schede, sessioni, adesso, opz = {}) {
 export function daAllineare(voci, opz = {}) {
   const prima = opz.prima ?? {}, letto = opz.letto ?? "", fatti = opz.fatti ?? new Set();
   const sposta = [], visti = {};
-  for (const { indirizzo, s, spazio } of voci ?? []) {
+  for (const { indirizzo, s, spazio, visibile } of voci ?? []) {
     if (!s?.id || s.vecchia || s.tipo !== "background" || !Array.isArray(s.attach)) continue;
     const p = String(s.progetto ?? "").trim();
     if (!p) continue;
@@ -1509,6 +1509,10 @@ export function daAllineare(voci, opz = {}) {
     const uguale = Boolean(v) && v.progetto === p;
     visti[k] = uguale ? v : { progetto: p, letto };
     if (!uguale || v.letto === letto || indirizzo === opz.davanti || !spazio || !progettoApribile(p)) continue;
+    // lo spostamento chiude e riapre la scheda (Herdr non sposta una scheda fra spazi): il 4/12 è successo
+    // 9 volte, e da fuori sembrava una disconnessione (#7228, difetto 3). Si sposta solo una sessione ferma,
+    // che non aspetta la persona, con la scheda fuori vista: le altre aspettano un giro dopo.
+    if (s.stato === "lavora" || s.aspetta || visibile) continue;
     const kp = chiaveProgetto(p);
     if (!spazio.libero && chiaveProgetto(spazio.nome) === kp) continue;
     if (fatti.has(`${k}|${kp}`)) continue;
