@@ -428,6 +428,11 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   manca, il terminale trattiene gli spazi ripetuti (al massimo 1,5 s), così il "listening" di Claude
   Code parte quando l'audio passa e le prime parole non si perdono. Senza socket la barra scrive come
   prima. La Brio 300 impiega circa 870 ms ad aprirsi, il microfono integrato circa 340 ms.
+  Dal 5/12/2026 tutto questo vale solo nella scheda servita dal ponte: `volta.js` scrive il suo indirizzo
+  in `terminale` di shared `arturo.microfono`, e il terminale lo confronta col suo. Nelle altre schede
+  (una shell, vim, una sessione di questa macchina) la barra scrive come prima anche col ponte acceso, e
+  il microfono resta chiuso. Nella scheda servita una barra rilasciata prima dell'audio butta gli spazi
+  ripetuti trattenuti: è la dettatura di Claude Code, e quegli spazi non erano testo.
   Guida del ponte (#5335, 26/11/2026):
   - Sul computer che hai davanti servono macOS, ffmpeg (`brew install ffmpeg`), il permesso Microfono per
     Volta e la chiave ssh verso l'altra macchina. Su Windows e Linux Volta non accende il ponte e non

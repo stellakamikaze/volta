@@ -445,7 +445,8 @@ export class Volta {
 
   dicoMicrofono(spento, cx) {
     const qui = (this.dati?.macchine ?? []).find((x) => x.questa)?.macchina ?? null;
-    const m = spento ? { spento: true } : this.mic ? { stato: this.mic.stato, macchina: this.mic.macchina, motivo: this.mic.motivo ?? null, qui } : null;
+    // `terminale`: la scheda servita dal ponte; src/volta_microfono.rs apre il microfono solo con la barra tenuta lì
+    const m = spento ? { spento: true } : this.mic ? { stato: this.mic.stato, macchina: this.mic.macchina, motivo: this.mic.motivo ?? null, qui, terminale: this.mic.terminale ?? null } : null;
     if (JSON.stringify(m) !== JSON.stringify(shared("arturo.microfono") ?? null)) { setShared("arturo.microfono", m); cx.notify(); }
   }
 

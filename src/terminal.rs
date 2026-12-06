@@ -1058,7 +1058,7 @@ impl TerminalView {
     /// Volta (#6757): a space event through `HeldSpace`, and the wait for the
     /// microphone while repeated spaces are held back.
     fn space_step(&mut self, ev: SpaceEvent, bytes: &[u8], cx: &mut Context<Self>) {
-        let (bridge, ready) = microphone_state();
+        let (bridge, ready) = microphone_state(&self.address);
         let step = self.held_space.step(ev, bytes, bridge, ready, Instant::now());
         if let Some(msg) = step.signal {
             microphone_signal(msg);
