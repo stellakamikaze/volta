@@ -469,7 +469,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   tratta quel turno come in corso: non chiude le schede e non lancia `claude stop`. `riprovaSposta` di
   `sessioni.js` lo riprova ogni minuto, al più `SPOSTA_NON_LETTO_MAX` volte, poi avvisa. Il capo, con l'elenco
   delle sessioni illeggibile o con questa macchina irraggiungibile, non fa nascere lead e lascia
-  `capo-lead.json` com'è. Banco HZ168. Dal 19/11 (#6126) il segno arriva alla coda anche dal secondo controllo
+  `capo-lead.json` com'è. Banco HZ168. Con Volta chiusa la sonda del capo parte da una copia di `sessioni.json`,
+  anche vecchia (`capo-sessioni.json`): una macchina che dorme resta nell'elenco con le sue sessioni, e il suo
+  progetto non riceve un lead doppio. Le righe del suo registro restano in `capo-registri.json` fino alla fine della
+  settimana, anche con l'elenco che non si legge (revisione del 5/12/2026, n.11 e n.12, banco HZ250). Dal 19/11 (#6126) il segno arriva alla coda anche dal secondo controllo
   (`fineSposta` di `spostamento.js`, dopo la preparazione della cartella), e un errore certo di `--controlla` (`certo`,
   l'id non valido) esce subito invece di tornare in coda. Banchi HZ122 e HZ168.
 
