@@ -171,7 +171,12 @@ fn drain_runtime_job_batch(
     window: &mut gpui::Window,
     cx: &mut gpui::App,
 ) -> bool {
+    let started = std::time::Instant::now();
     for _ in 0..MAX_JOBS_PER_DRAIN {
+        if started.elapsed() >= DRAIN_SLICE {
+            tracing::debug!("drain yielded after {DRAIN_SLICE:?}; the remaining jobs run at the next entry point");
+            return true;
+        }
         let pending_checkpoint = runtime.pending_nested.borrow().len();
         super::sandbox::begin_job();
         match runtime.js_runtime.execute_pending_job() {
@@ -203,7 +208,11 @@ fn drain_runtime_job_batch(
 /// Executes at most one event-loop-sized batch and reports queue quiescence.
 #[cfg(test)]
 fn drain_job_batch(runtime: &JsRuntime) -> bool {
+    let started = std::time::Instant::now();
     for _ in 0..MAX_JOBS_PER_DRAIN {
+        if started.elapsed() >= DRAIN_SLICE {
+            return true;
+        }
         super::sandbox::begin_job();
         match runtime.execute_pending_job() {
             Ok(true) => {}
@@ -237,9 +246,10 @@ pub(crate) fn drain_jobs_transactionally(
     if let Some(error) = runtime.job_queue_error() {
         return Err(error);
     }
+    // Volta (#7133): no `begin_job` here. This drain cannot yield, so its jobs
+    // keep sharing the scope's one budget, which bounds the whole wave.
     for _ in 0..MAX_TRANSACTIONAL_JOBS {
         let pending_checkpoint = runtime.pending_nested.borrow().len();
-        super::sandbox::begin_job();
         match runtime.js_runtime.execute_pending_job() {
             Ok(true) => {
                 if let Err(error) = runtime.flush_pending_nested_views(window, cx) {
@@ -497,6 +507,12 @@ const MAX_JOBS_PER_DRAIN: usize = 100_000;
 /// Ownership transitions get a smaller hard wall. Legitimate init work is
 /// expected to be tiny; reaching this is a terminal script-runtime failure.
 const MAX_TRANSACTIONAL_JOBS: usize = 10_000;
+/// Volta (#7133): every job of a drain gets its own budget, so the drain as a
+/// whole needs its own wall-clock bound. Past this slice the ordinary drain
+/// stops between two jobs and leaves the rest for the next entry point, like
+/// past `MAX_JOBS_PER_DRAIN`: nothing is interrupted, the frame loop runs. The
+/// same value as `Budgets::event`.
+const DRAIN_SLICE: std::time::Duration = std::time::Duration::from_millis(500);
 
 // ---------------------------------------------------------------------------
 // The JavaScript surface
@@ -1819,6 +1835,36 @@ mod tests {
         drain_jobs(&runtime);
         context.with(|ctx| {
             assert_eq!(ctx.globals().get::<_, i32>("done").expect("done"), 2, "both jobs must finish");
+        });
+    }
+
+    /// Volta (#7133): with a budget per job, the drain itself must stop. A chain
+    /// of jobs that each stay under the budget yields after `DRAIN_SLICE`, leaves
+    /// the rest queued, and the next drain picks it up.
+    #[test]
+    fn a_drain_of_slow_jobs_yields_after_its_slice() {
+        let (runtime, context) = interrupting_context(std::time::Duration::from_millis(200));
+        context.with(|ctx| {
+            ctx.eval::<Value, _>(
+                r#"
+                globalThis.done = 0;
+                const spin = () => { const until = Date.now() + 120; while (Date.now() < until) {} };
+                for (let i = 0; i < 10; i++) Promise.resolve().then(() => { spin(); globalThis.done++; });
+                "#,
+            )
+            .expect("eval");
+        });
+        let started = std::time::Instant::now();
+        drain_jobs(&runtime);
+        assert!(started.elapsed() < std::time::Duration::from_millis(900), "the drain must yield");
+        let first: i32 = context.with(|ctx| ctx.globals().get("done").expect("done"));
+        assert!((4..10).contains(&first), "a slice runs some jobs, not all: {first}");
+        assert!(runtime.is_job_pending(), "the rest stays queued");
+        while runtime.is_job_pending() {
+            drain_jobs(&runtime);
+        }
+        context.with(|ctx| {
+            assert_eq!(ctx.globals().get::<_, i32>("done").expect("done"), 10, "later drains finish the rest");
         });
     }
 

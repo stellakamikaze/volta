@@ -16507,8 +16507,26 @@ if (caso === "morta") {
   await new Promise((r) => setTimeout(r, 50));
   const prima = await compito(x("due"));
   const vero = Date.now;
-  Date.now = () => vero() + 8 * 60000;   // oltre NASCITA_MAX
+  Date.now = () => vero() + 16 * 60000;   // oltre il doppio di NASCITA_MAX: "uno" era dentro nasciSu
   out.esiti = [prima, await compito(x("tre"))];
+}
+if (caso === "attesa-morta") {
+  // "uno" aspetta un'altra nascita su questa macchina e chi svuota muore nella pausa: "uno" non è mai nato,
+  // quindi resta in testa e nasce col nuovo svuotatore. Poi il vecchio si risveglia e non tocca la fila.
+  const sveglie = [];
+  let ferma = true;
+  impostaDormi((ms) => (ferma ? new Promise((r) => sveglie.push(r)) : new Promise((r) => setTimeout(r, ms))));
+  compito(x("uno"));
+  await new Promise((r) => setTimeout(r, 50));
+  const prima = await compito(x("due"));
+  const vero = Date.now;
+  Date.now = () => vero() + 8 * 60000;   // oltre NASCITA_MAX: anche il segno dell'altra nascita scade
+  ferma = false;
+  const dopo = await compito(x("tre"));
+  sveglie.forEach((r) => r());
+  await new Promise((r) => setTimeout(r, 100));
+  out.esiti = [prima, dopo];
+  out.svegliati = sveglie.length;
 }
 const nasci = eseguiti.filter((a) => a.includes("nasci")).map((a) => a.at(-1));
 console.log(JSON.stringify({ ...out, nasci, avvisi, dormite, dopo: shared("arturo.nascite") ?? null }));
@@ -16620,6 +16638,24 @@ def hz249(repo: Path, casa: Path) -> str | None:
         return f"la fila riparte senza dire che il compito di prima si è interrotto: {titoli}"
     if v["esiti"][0] != {"ok": True, "attesa": 1} or v["esiti"][1] != {"ok": True, "id": "ffff1111"}:
         return f"gli esiti di una fila ripartita: {v['esiti']}"
+    # chi svuota muore prima di nasciSu, mentre aspetta un'altra nascita sulla stessa macchina
+    e2 = {**e, "HZ_CASO": "attesa-morta", "HZ_SHARED": json.dumps({"arturo.volta.macchine": [], "arturo.dove": "qui",
+                                                                  "arturo.nascite": {"qui": int(time.time() * 1000)}})}
+    e2.pop("HZ_EXEC_APPESO", None)
+    try:
+        r = subprocess.run([node, str(m / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=20, env=e2)
+    except subprocess.TimeoutExpired:
+        return "la fila morta in attesa non finisce in 20 secondi"
+    if r.returncode != 0:
+        return f"dati.js non gira: {(r.stderr or r.stdout).strip()[:200]}"
+    v = json.loads(r.stdout.strip().splitlines()[-1])
+    titoli = [a.get("title") for a in v["avvisi"]]
+    if v.get("svegliati") != 1:
+        return f"lo svuotatore non si è fermato nella pausa: {v.get('svegliati')} pause in sospeso"
+    if v["nasci"] != ["/inizio volta -- uno", "/inizio volta -- due", "/inizio volta -- tre"]:
+        return f"un compito mai nato si perde o nasce due volte quando la fila riparte: {v['nasci']}"
+    if "Il compito di prima si è interrotto" in titoli or "Il compito non parte" in titoli:
+        return f"una fila ferma prima della nascita dà un avviso sbagliato: {titoli}"
     return None
 
 
@@ -20241,7 +20277,7 @@ VELENI = [
     ('HZ193', 'shared/volta/mods/arturo/aperture.js', '          if (Date.now() - t0 < FILA_OGNI_MS / 2) break;\n', ''),
     ('HZ193', 'shared/volta/mods/arturo/aperture.js', '  if (compitiInFila.length >= COMPITI_IN_FILA_MAX) {', '  if (false) {'),
     ('HZ193', 'shared/volta/mods/arturo/aperture.js', 'export const COMPITI_IN_FILA_MAX = 8;', 'export const COMPITI_IN_FILA_MAX = 9;'),
-    ('HZ193', 'shared/volta/mods/arturo/aperture.js', '      compitiInFila.shift();\n', ''),
+    ('HZ193', 'shared/volta/mods/arturo/aperture.js', '      if (!vivo()) return esito;\n      compitiInFila.shift();\n', '      if (!vivo()) return esito;\n'),
     ('HZ193', 'shared/volta/mods/arturo/aperture.js', 'body: avvisoAttesa(Math.max(0, prima - 1)), level: "info" });', 'body: avvisoAttesa(prima), level: "info" });'),
     ('HZ193', 'shared/volta/mods/arturo/aperture.js', '        const args = await nascitaCompito(compitiInFila[0]);', '        const args = await nascitaCompito(x);'),
     ('HZ193', 'shared/volta/mods/arturo/sessioni.js', 'prima === 1 ? " Prima parte un altro compito." : "");', 'prima === 1 ? "" : "");'),
@@ -21389,7 +21425,9 @@ VELENI = [
     ("HZ247", "shared/volta/mods/arturo/volta_carte.py", "            blocca(chiuso)\n", ""),
     ("HZ248", "shared/volta/mods/arturo/barra.js", "          await cx.sleep(0);\n          try { this.comando(x, cx);", "          try { this.comando(x, cx);"),
     ("HZ248", "shared/volta/mods/arturo/testata.js", "await Promise.race([lavoro, cx.sleep(RIMANDA_MAX_MS)]);", "await lavoro;"),
-    ("HZ249", "shared/volta/mods/arturo/aperture.js", "  if (filaPasso && Date.now() - filaPasso > NASCITA_MAX) {", "  if (false) {"),
+    ("HZ249", "shared/volta/mods/arturo/aperture.js", "  if (filaPasso && Date.now() - filaPasso > (filaNasce ? 2 * NASCITA_MAX : NASCITA_MAX)) {", "  if (false) {"),
+    ("HZ249", "shared/volta/mods/arturo/aperture.js", "    if (nasceva) {\n      compitiInFila.shift();", "    {\n      compitiInFila.shift();"),
+    ("HZ249", "shared/volta/mods/arturo/aperture.js", "          if (!vivo()) return esito;\n          filaPasso = Date.now();", "          filaPasso = Date.now();"),
     ("HZ243", "shared/volta/mods/arturo/lotto.js", 'Arturo salva prima una copia di tutto, poi passa', 'Arturo copia prima tutto in data/progetti/unioni/, poi passa'),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", "if (quando === t.quando) continue;", ""),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", 'argv: ["inizia"', 'argv: ["riprendi"'),
