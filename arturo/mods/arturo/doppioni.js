@@ -30,18 +30,27 @@ export function dopoProva(vista) {
 // L'esito dell'unione vera, che la barra scrive in shared arturo.unione. `da` è l'istante del clic: un'unione
 // più vecchia non è questa. null finché la barra non ha scritto niente di nuovo. `rifiuto` è shared
 // arturo.unione.rifiuto: la barra ha rifiutato quella `coppia` prima di cominciare, e allora non scrive altro (#6290).
-export function dopoUnione(u, da, rifiuto = null, coppia = null) {
+// `ora` (rev-5/12, rilievo 7): una barra che tace, o resta su "corso", oltre UNIONE_MUTA_MS dall'ultima parola
+// dà l'errore, così la riga non resta in corso per sempre e gli altri Unisci tornano. Il comando si può perdere
+// (la barra si ricarica prima di scrivere).
+export function dopoUnione(u, da, rifiuto = null, coppia = null, ora = null) {
   const suo = Boolean(rifiuto) && rifiuto.quando >= da && (!coppia || (rifiuto.perdente === coppia.perdente && rifiuto.vincitore === coppia.vincitore));
   if (suo && rifiuto.gia) return { stato: "gia", testo: "", backup: null };
   if (suo) return { stato: "errore", testo: String(rifiuto.testo || "La barra ha rifiutato l'unione."), backup: null };
-  if (!u || !(u.quando >= da)) return null;
-  if (u.stato === "corso") return { stato: "corso", testo: "", backup: null };
+  if (!u || !(u.quando >= da)) return muta(ora, da);
+  if (u.stato === "corso") return muta(ora, u.quando) ?? { stato: "corso", testo: "", backup: null };
   if (u.stato === "fatto") return { stato: "fatto", testo: "", backup: u.vista?.backup ?? null };
   // #6314: "gia" era già unito; "ripara" è nata la sessione di Arturo che ripara l'errore e rifà l'unione
   if (u.stato === "gia") return { stato: "gia", testo: "", backup: null };
   if (u.stato === "ripara") return { stato: "ripara", testo: String(u.vista?.testo || ""), backup: u.vista?.backup ?? null };
   return { stato: "errore", testo: String(u.vista?.testo || "La barra non ha detto com'è andata."), backup: null };
 }
+
+// Il tetto di una barra muta: due volte UNIONE_MS di sessioni.js (420 s), più di una riprova (UNIONE_RIPROVA_MS
+// più un'altra unione) dopo l'ultimo "corso" scritto. Qui un numero: doppioni.js non importa niente.
+const UNIONE_MUTA_MS = 2 * 420000;
+const muta = (ora, da) => (ora != null && ora - da >= UNIONE_MUTA_MS
+  ? { stato: "errore", testo: "La barra non ha risposto: guarda nell'elenco dei progetti.", backup: null } : null);
 
 // Una riga con l'unione in corso non si tocca, e mentre una gira le altre aspettano: Arturo ne fa una alla volta.
 export const unioneInCorso = (unioni) => Object.values(unioni ?? {}).some((x) => x?.stato === "controllo" || x?.stato === "corso");

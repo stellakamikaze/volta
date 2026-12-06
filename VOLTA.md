@@ -352,7 +352,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   tutto, poi unisce…", poi "Uniti" con la copia di prima, oppure "Non uniti" col motivo e i pulsanti di nuovo.
   Una alla volta; una coppia unita non apre più l'anteprima (Arturo direbbe "già unito"). Se la barra rifiuta
   l'unione prima di cominciarla (non conosce ancora il progetto, o un'altra unione gira) scrive il motivo in shared
-  `arturo.unione.rifiuto` e la riga passa a "Non uniti" (#6290). Banchi HZ195 e HZ196. Le coppie scartate stanno in `~/.config/herdr-app/doppioni-scartati.json`
+  `arturo.unione.rifiuto` e la riga passa a "Non uniti" (#6290). Se la barra tace, o resta su "corso", oltre due
+  volte il tetto dell'unione (2 x 420 s) dall'ultima parola, la riga passa a "Non uniti" e gli altri Unisci tornano:
+  il comando si può perdere, per esempio se la barra si ricarica (rev-5/12). Banchi HZ195 e HZ196. Le coppie scartate stanno in `~/.config/herdr-app/doppioni-scartati.json`
   (`scartaDoppione` di `operazioni.js`, lo scrive la barra con `arturo.doppioniscarta-<esadecimale>-<esadecimale>`) e
   non tornano. Un file che non si legge più come JSON non viene riscritto: lo scarto avvisa e non si salva.
   Senza un Arturo che sa unire il pulsante non c'è. Banchi HZ187, HZ188 e HZ189.
