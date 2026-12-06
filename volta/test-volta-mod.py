@@ -184,6 +184,8 @@ VM84 la linea fra i core (4/12/2026): l'installazione scrive machine_timeout = 6
      porta HC_RECONNECT_MS, perché al login il core parte prima del controllo (#7243)
 VM85 (Mac) l'agente del core, fuori dalla sandbox, a core spento non chiama hc: `hc server status` lo
      riaccenderebbe, e un core fermato apposta tornava acceso entro un'ora; a core acceso lo status resta
+VM86 un contorno() interrotto dopo lo scambio (volta.js uccide il controllo a 300 s) si rifà al giro ALLINEATO:
+     layout e volta_mod.py tornano e contorno.json segna la versione; a contorno finito ALLINEATO non riscrive
 """
 from __future__ import annotations
 
@@ -200,7 +202,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -3769,11 +3771,41 @@ def vm85(b: Banco):
     return None
 
 
-PROVE = {"VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def vm86(b: Banco):
+    """Il contorno() interrotto dopo scambia() si rifà al giro ALLINEATO, una volta (6/12/2026)."""
+    rc, out = b.lancia("controlla")
+    fatto = b.app / "volta-mod" / "contorno.json"
+    v = b.versione().get("versione")
+    if rc != 0 or "AGGIORNATO" not in out or not fatto.is_file() or \
+            json.loads(fatto.read_text(encoding="utf-8")).get("versione") != v:
+        return f"l'installazione non segna il contorno finito: rc {rc}, {out[-200:]}, {fatto.exists()}"
+    layout = b.app / "layouts" / "arturo.json"
+    prima = layout.stat().st_mtime_ns
+    time.sleep(0.05)
+    rc, out = b.lancia("controlla")
+    if "ALLINEATO" not in out or layout.stat().st_mtime_ns != prima:
+        return f"a contorno finito il giro ALLINEATO riscrive il layout: {out[-200:]}"
+    # il colpo di volta.js dopo scambia(): VERSIONE nuova, contorno a metà e niente contorno.json
+    fatto.unlink()
+    layout.unlink()
+    (b.app / "volta_mod.py").unlink()
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "ALLINEATO" not in out:
+        return f"il giro dopo un contorno interrotto non è ALLINEATO: rc {rc}, {out[-200:]}"
+    if not layout.is_file() or not (b.app / "volta_mod.py").is_file():
+        return "il giro ALLINEATO non rifà il contorno interrotto: layout o volta_mod.py restano assenti"
+    if not fatto.is_file() or json.loads(fatto.read_text(encoding="utf-8")).get("versione") != v:
+        return "dopo il contorno rifatto contorno.json non segna la versione"
+    return None
+
+
+PROVE = {"VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ("VM86", '            if leggi(fatto).get("versione") != v:', '            if False:'),
+    ("VM86", '    scrivi(app / "volta-mod" / CONTORNO_FATTO, {"versione": versione.get("versione")})\n', ''),
     ("VM85", '    if agente and os.name != "nt" and not core_acceso():', '    if False:'),
     ("VM84", "    passo_aiutante(fonte)\n    passo_linea()\n", "    passo_aiutante(fonte)\n"),
     ("VM84", "    # escono prima. launchctl dimentica HC_RECONNECT_MS al riavvio.\n    passo_linea()\n", "\n"),
@@ -3804,7 +3836,7 @@ VELENI = [
     ("VM73", 'and prima.get("verso") == nuovo.get("verso"))', ')'),
     ("VM73", 'and prima.get("esito") in ("errore", "serve Gestione app")', 'and prima.get("esito") in ("errore", "serve Gestione app", "aggiornato")'),
     ("VM74", '        porta_aiutante(fonte / "volta-core" / AIUTANTE, app_home() / AIUTANTE)', '        pass'),
-    ("VM74", '            passo_aiutante(fonte)  # lo stesso per l\'aiutante del core (#6466)\n', ''),
+    ("VM74", '                passo_aiutante(fonte)  # lo stesso per l\'aiutante del core (#6466)\n', ''),
     ("VM74", '(radice / r).stat().st_mode & 0o111) for r in file_di(radice)}', '0) for r in file_di(radice)}'),
     ("VM75", '    except OSError as e:\n        print("AIUTANTE:', '    except ImportError as e:\n        print("AIUTANTE:'),
     ("VM75", '        shutil.rmtree(tmp, ignore_errors=True)\n        raise\n', '        raise\n'),
@@ -3873,7 +3905,7 @@ VELENI = [
     ('VM46', 'stato["prove"] = dict(prove(chiudi=True), il=time.time())', 'stato["prove"] = dict(prove(), il=time.time())'),
     ('VM42', ' < TENUTA_LOCALE * 3600 and not forza:', ' < TENUTA_LOCALE * 3600:'),
     ('VM42', 'rc = cmd_controlla(forza="--forza" in argv)', 'rc = cmd_controlla()'),
-    ('VM42', '            try:\n                tasti(fonte)\n            except OSError:\n                pass\n            passo_aiutante(fonte)', '            passo_aiutante(fonte)'),
+    ('VM42', '                try:\n                    tasti(fonte)\n                except OSError:\n                    pass\n                passo_aiutante(fonte)', '                passo_aiutante(fonte)'),
     ('VM20', 'REGISTRO_PER_COMANDO = ("arturo.volta-chiudi", "arturo.compito")', 'REGISTRO_PER_COMANDO = ("arturo.compito",)'),
     ('VM20', 'PRENDE = {"arturo.casa": ("tab.new",), "arturo.volta-chiudi": ("tab.close",), "arturo.compito": ("space.new",)}', 'PRENDE = {"arturo.casa": ("tab.new",), "arturo.compito": ("space.new",)}'),
     ('VM40', '    if prima != testo:\n', '    if True:\n'),

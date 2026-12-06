@@ -340,6 +340,7 @@ PREFISSO_TAG = "volta-mod-"
 TAG_MOD = re.compile(r"^refs/tags/(volta-mod-([1-9][0-9]*))$")
 FIRMATARI = "volta.allowed_signers"
 TAG_NOTO = "mod-tag.json"   # nella cache: il tag dell'ultima installazione firmata, il pavimento di N
+CONTORNO_FATTO = "contorno.json"   # in volta-mod/: la versione il cui contorno() è arrivato in fondo
 # Copie di bin/aggiornamenti.py di Arturo (verifica_tag): questo script vuole la sola libreria standard e non
 # vede il plugin. Una firma che manca o non torna è una possibile compromissione; una verifica che non parte no.
 FIRMA_SBAGLIATA = re.compile(r"no signature found|no principal matched|could not verify signature|bad signature|non-tag object",
@@ -942,6 +943,7 @@ def installa(fonte: Path, versione: dict) -> tuple[bool, str, bool]:
     finally:
         shutil.rmtree(nuovo.parent, ignore_errors=True)
     contorno(fonte)
+    scrivi(app / "volta-mod" / CONTORNO_FATTO, {"versione": versione.get("versione")})
     return True, come, False
 
 
@@ -1043,13 +1045,21 @@ def cmd_controlla(forza: bool = False) -> int:
         versione = dict(versione_di(fonte.parent), **{k: tag[k] for k in ("tag", "n", "tag_oggetto")})
         if versione["versione"] == v:
             ricorda_tag(versione)
-            # I tasti si riallineano anche qui: alla versione nuova il controllo gira ancora con lo script
-            # di prima, e un tasto nuovo (⌘K, #5369) arrivava solo alla versione dopo (#5470).
-            try:
-                tasti(fonte)
-            except OSError:
-                pass
-            passo_aiutante(fonte)  # lo stesso per l'aiutante del core (#6466)
+            fatto = app_home() / "volta-mod" / CONTORNO_FATTO
+            if leggi(fatto).get("versione") != v:
+                # Un contorno() interrotto dopo scambia() (6/12/2026): volta.js uccide il controllo a 300 s, o
+                # contorno() solleva. VERSIONE dice già la versione nuova, e layout, temi, firme, lanciatori e
+                # questo script restavano vecchi fino alla versione dopo. Qui si rifà intero, una volta.
+                contorno(fonte)
+                scrivi(fatto, {"versione": v})
+            else:
+                # I tasti si riallineano anche qui: alla versione nuova il controllo gira ancora con lo script
+                # di prima, e un tasto nuovo (⌘K, #5369) arrivava solo alla versione dopo (#5470).
+                try:
+                    tasti(fonte)
+                except OSError:
+                    pass
+                passo_aiutante(fonte)  # lo stesso per l'aiutante del core (#6466)
             segna("allineato", versione=versione["corta"])
             print("ALLINEATO %s" % versione["corta"])
             return 0

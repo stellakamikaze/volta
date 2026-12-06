@@ -35,6 +35,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   in `~/.config/herdr-app/volta-mod/prima`. Si accende con `python3 arturo/volta_mod.py attiva <url>`, si
   spegne con `volta_mod.py manuale`; `volta_mod.py stato` dice versione ed ultimo esito, e alla voce `firma`
   l'ultimo tag verificato e installato.
+- Un `contorno()` interrotto dopo lo scambio (6/12/2026) si rifà al giro dopo: `volta.js` uccide il controllo
+  a 300 s, e VERSIONE dice già la versione nuova. `installa()` segna in `volta-mod/contorno.json` la versione
+  il cui contorno è arrivato in fondo; il giro ALLINEATO senza quel segno rifà `contorno()` intero (layout,
+  temi, firme, lanciatori, `volta_mod.py`), altrimenti solo tasti, aiutante e linea. Banco VM86.
 - **Il core si aggiorna fuori dalla sandbox (24/11/2026, #6466).** Il controllo orario gira in `sandbox-exec`
   senza Documenti. Lì `hc update` non riesce a passare da launchd e avvia il core "directly": il core nuovo
   eredita la sandbox, le schede in `~/Documents` danno EPERM e Volta le manda in congedo (MacBook, 22/11).
