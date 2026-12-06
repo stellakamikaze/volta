@@ -105,7 +105,7 @@ export class Doppioni {
   guardaUnione(cx) {
     const k = Object.keys(this.unioni).find((x) => this.unioni[x].stato === "corso");
     if (!k) return;
-    const e = dopoUnione(shared("arturo.unione"), this.unioni[k].da, shared("arturo.unione.rifiuto"), this.unioni[k]);
+    const e = dopoUnione(shared("arturo.unione"), this.unioni[k].da, shared("arturo.unione.rifiuto"), this.unioni[k], Date.now());
     if (!e || e.stato === "corso") return;
     this.unioni[k] = { ...this.unioni[k], ...e };
     cx.notify();

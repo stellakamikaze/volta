@@ -907,7 +907,8 @@ HZ194 i resti della Coda a elenco (#6075, 21/11/2026): gruppiCoda e GRUPPI_CODA 
 HZ195 Unisci dalla riga di Cerca doppioni (21/11/2026): il pulsante Unisci della riga chiede prima il conto ad
      Arturo (--prova) e manda l'unione vera alla barra solo se il conto è buono e la fonte dei task risponde;
      la riga dice a che punto è e com'è finita, un'unione più vecchia del clic non conta, mentre una gira le
-     altre aspettano, e una coppia già unita non apre più l'anteprima.
+     altre aspettano, e una coppia già unita non apre più l'anteprima. Una barra che tace, o resta su "corso",
+     oltre due volte il tetto dell'unione dà "Non uniti" e riaccende gli altri Unisci.
 HZ196 un'unione rifiutata dalla barra (#6290): se la barra non conosce il progetto, o un'altra unione gira,
      scrive il motivo in shared arturo.unione.rifiuto senza toccare arturo.unione; la riga di Cerca doppioni
      passa a "Non uniti" col motivo invece di restare su "Arturo copia tutto", e il dialogo Unisci a… mostra
@@ -16616,6 +16617,11 @@ out.unione = [dopoUnione(null, 5), dopoUnione({ stato: "fatto", quando: 4, vista
   dopoUnione({ stato: "fatto", quando: 9, vista: { backup: "b" } }, 5), dopoUnione({ stato: "fatto", quando: 9 }, 5),
   dopoUnione({ stato: "errore", quando: 9, vista: { testo: "no" } }, 5), dopoUnione({ stato: "errore", quando: 9 }, 5), dopoUnione({ stato: "boh", quando: 9, vista: { backup: "b" } }, 5)]
   .map((x) => (x ? [x.stato, x.testo, x.backup] : null));
+// rev-5/12, rilievo 7: una barra muta oltre il tetto (2 x 420 s) dall'ultima parola dà l'errore; un esito vero vince
+const T = 2 * 420000;
+out.muta = [dopoUnione(null, 5, null, null, 5 + T), dopoUnione(null, 5, null, null, 4 + T), dopoUnione({ stato: "corso", quando: 100 }, 5, null, null, 100 + T),
+  dopoUnione({ stato: "corso", quando: 100 }, 5, null, null, 5 + T), dopoUnione({ stato: "fatto", quando: 9 }, 5, null, null, 9 * T), dopoUnione({ stato: "corso", quando: 4 }, 5, null, null, 5 + T)]
+  .map((x) => (x ? [x.stato, x.testo] : null));
 out.corso = [unioneInCorso({}), unioneInCorso(null), unioneInCorso({ a: { stato: "controllo" } }), unioneInCorso({ a: { stato: "fatto" }, b: { stato: "corso" } }),
   unioneInCorso({ a: { stato: "fatto" }, b: { stato: "errore" } })];
 console.log(JSON.stringify(out));
@@ -16631,7 +16637,7 @@ def hz195(repo: Path, casa: Path) -> str | None:
         "const esito = dopoProva(await unione(perdente, vincitore, true));",
         "      if (esito.vai) {",
         "run(comandoUnisciVai(perdente, vincitore));",
-        'const e = dopoUnione(shared("arturo.unione"), this.unioni[k].da, shared("arturo.unione.rifiuto"), this.unioni[k]);',
+        'const e = dopoUnione(shared("arturo.unione"), this.unioni[k].da, shared("arturo.unione.rifiuto"), this.unioni[k], Date.now());',
         "cx.timer.every(UNIONE_GUARDA_MS, (cx) => this.guardaUnione(cx));",
         'bottone(`dp-unisci-${c.chiave}`, "Unisci", (cx) => this.unisci(c, cx), true, !occupato)',
         'if (!c || (this.unioni[c.chiave] && this.unioni[c.chiave].stato !== "errore")) return;',
@@ -16658,6 +16664,9 @@ def hz195(repo: Path, casa: Path) -> str | None:
     if d["unione"] != [None, None, ["corso", "", None], ["fatto", "", "b"], ["fatto", "", None], ["errore", "no", None],
                        ["errore", "La barra non ha detto com'è andata.", None], ["errore", "La barra non ha detto com'è andata.", None]]:
         return f"dopoUnione prende un'unione più vecchia del clic, o legge male l'esito della barra: {d['unione']}"
+    muta = ["errore", "La barra non ha risposto: guarda nell'elenco dei progetti."]
+    if d["muta"] != [muta, None, muta, ["corso", ""], ["fatto", ""], muta]:
+        return f"una riga di Cerca doppioni resta in corso per sempre se la barra tace, o scade troppo presto: {d['muta']}"
     if d["corso"] != [False, False, True, True, False]:
         return f"unioneInCorso non vede il conto o l'unione in corso: {d['corso']}"
     return None
@@ -16694,7 +16703,7 @@ def hz196(repo: Path, casa: Path) -> str | None:
         ("operazioni.js", ('  setShared("arturo.unione.rifiuto", { perdente, vincitore, testo, quando: Date.now(), gia });',
                      'level: "warning" }); return rifiutaUnione(perdente, vincitore, no); }',
                      "    return rifiutaUnione(perdente, vincitore, \"Un'unione è già in corso.\");")),
-        ("doppioniui.js", ('const e = dopoUnione(shared("arturo.unione"), this.unioni[k].da, shared("arturo.unione.rifiuto"), this.unioni[k]);',)),
+        ("doppioniui.js", ('const e = dopoUnione(shared("arturo.unione"), this.unioni[k].da, shared("arturo.unione.rifiuto"), this.unioni[k], Date.now());',)),
         ("unisci.js", ("    this.partita = Date.now();\n    run(comandoUnisciVai(this.perdente, this.vincitore));",
                        'if (this.passo === "corso" && r && r.perdente === this.perdente && r.vincitore === this.vincitore && r.quando >= (this.partita ?? Infinity)) {')),
     ):
@@ -19951,7 +19960,7 @@ VELENI = [
     ('HZ196', 'shared/volta/mods/arturo/doppioni.js', '(!coppia || (rifiuto.perdente === coppia.perdente && rifiuto.vincitore === coppia.vincitore));', '(!coppia || rifiuto.perdente === coppia.perdente);'),
     ('HZ196', 'shared/volta/mods/arturo/doppioni.js', '(!coppia || (rifiuto.perdente === coppia.perdente && rifiuto.vincitore === coppia.vincitore));', '(!coppia || rifiuto.vincitore === coppia.vincitore);'),
     ('HZ196', 'shared/volta/mods/arturo/doppioni.js', '  if (suo) return { stato: "errore", testo: String(rifiuto.testo || "La barra ha rifiutato l\'unione."), backup: null };\n', ''),
-    ('HZ196', 'shared/volta/mods/arturo/doppioniui.js', 'this.unioni[k].da, shared("arturo.unione.rifiuto"), this.unioni[k]);', 'this.unioni[k].da);'),
+    ('HZ196', 'shared/volta/mods/arturo/doppioniui.js', 'this.unioni[k].da, shared("arturo.unione.rifiuto"), this.unioni[k], Date.now());', 'this.unioni[k].da);'),
     ('HZ196', 'shared/volta/mods/arturo/unisci.js', '    this.partita = Date.now();\n', ''),
     ('HZ198', 'shared/volta/mods/arturo/sessioni.js', 'return fuori(tipo === "gia_unito" ? "gia" : "rifiuto", testo, extra);', 'return fuori("rifiuto", testo, extra);'),
     ('HZ198', 'shared/volta/mods/arturo/sessioni.js', ': / è già unito in /.test(testo) ? "gia_unito" : "scelta";', ': "scelta";'),
@@ -19978,7 +19987,11 @@ VELENI = [
     ('HZ200', 'shared/volta/mods/arturo/operazioni.js', '  fatte[chiaveRipara(perdente, vincitore)] = Date.now();\n', ''),
     ('HZ200', 'shared/volta/mods/arturo/operazioni.js', 'c.chi, comandoArturo(c.arturo))', 'c.chi)'),
     ('HZ195', 'shared/volta/mods/arturo/doppioni.js', 'if (vista?.stato === "anteprima" && vista.pronta) return { vai: true, testo: "" };', 'if (vista?.stato === "anteprima") return { vai: true, testo: "" };'),
-    ('HZ195', 'shared/volta/mods/arturo/doppioni.js', '  if (!u || !(u.quando >= da)) return null;', '  if (!u) return null;'),
+    ('HZ195', 'shared/volta/mods/arturo/doppioni.js', '  if (!u || !(u.quando >= da)) return muta(ora, da);', '  if (!u) return muta(ora, da);'),
+    ('HZ195', 'shared/volta/mods/arturo/doppioni.js', '  if (!u || !(u.quando >= da)) return muta(ora, da);', '  if (!u || !(u.quando >= da)) return null;'),
+    ('HZ195', 'shared/volta/mods/arturo/doppioni.js', 'return muta(ora, u.quando) ?? { stato: "corso"', 'return { stato: "corso"'),
+    ('HZ195', 'shared/volta/mods/arturo/doppioni.js', 'return muta(ora, u.quando) ?? { stato: "corso"', 'return muta(ora, da) ?? { stato: "corso"'),
+    ('HZ195', 'shared/volta/mods/arturo/doppioniui.js', 'this.unioni[k], Date.now());', 'this.unioni[k]);'),
     ('HZ195', 'shared/volta/mods/arturo/doppioni.js', 'if (u.stato === "fatto") return { stato: "fatto", testo: "", backup: u.vista?.backup ?? null };', 'if (u.stato !== "errore") return { stato: "fatto", testo: "", backup: u.vista?.backup ?? null };'),
     ('HZ195', 'shared/volta/mods/arturo/doppioni.js', 'x?.stato === "controllo" || x?.stato === "corso");', 'x?.stato === "corso");'),
     ('HZ195', 'shared/volta/mods/arturo/doppioniui.js', '    if (!c || unioneInCorso(this.unioni) || this.unioni[c.chiave]?.stato === "fatto") return;', '    if (!c) return;'),
