@@ -653,8 +653,8 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
   `VOLTA_FIRMA=adhoc` firma ad hoc, solo per le prove. Dal 21/11/2026 (#6244) l'app di rilascio installa solo
   una build che soddisfa `arturo/firme/volta-app.requisito`, cioè l'impronta del certificato del Mac che pubblica:
   una build ad hoc o non firmata non entra dal canale, e l'app non la rifirma più.
-- NON lanciare la build di prova non firmata (`target/release/herdr-app`) con Documenti a portata: cwd, mod o
-  casa di Herdr sotto `~/Documents`. macOS apre il dialogo dei permessi, e senza risposta ogni accesso a
+- NON lanciare la build di prova non firmata (`target/release/herdr-app`, anche con `cargo run`) con Documenti
+  a portata: cwd, mod o casa di Herdr sotto `~/Documents`. macOS apre il dialogo dei permessi, e senza risposta ogni accesso a
   Documenti della macchina scade con EINTR, ssh compreso (18/11/2026, due ore). Usa la build firmata, oppure
   `check` da `~/src`. Nelle sessioni di Claude lo ferma `hooks/herdr-dev-guard.py` della config; la barra dice
   "Un permesso di macOS aspetta una risposta sullo schermo" (HZ166).
