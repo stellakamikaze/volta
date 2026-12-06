@@ -168,7 +168,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   VS01 gira senza `git rebase --abort` e gli altri casi sullo script sano: esce 0 solo se cade VS01 e basta,
   altrimenti "VELENO NON ATTACCA"), `python3 volta/test-volta-install.py`
   (VI), `python3 volta/test-volta-sonda.py` (VS), `python3 volta/test-volta-igiene.py` (IG),
-  `python3 volta/test-volta-dirama.py` (DR) e `python3 volta/test-herdr-dev-guard.py` (HD, solo macOS). Lanciali in
+  `python3 volta/test-volta-dirama.py` (DR), `python3 volta/test-volta-notice.py` (NT, il NOTICE sul ramo vero)
+  e `python3 volta/test-herdr-dev-guard.py` (HD, solo macOS). Lanciali in
   locale prima di ogni push. Senza node nel PATH `test_herdr.py` e `test-volta-mod.py` escono rossi prima dei casi
   (HZ247, VM89): i casi dei moduli JS uscirebbero verdi senza provare niente, e `pubblica-mod.py` salverebbe un mod
   non provato. La CI (`.github/workflows/volta.yml`) li lancia tutti, ma dal 16/11/2026 parte solo a
