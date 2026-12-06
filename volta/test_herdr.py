@@ -172,6 +172,8 @@ HZ41 il servizio di Claude prima della nascita (#5208, volta_sonda.py servizio c
      Sul Mac, dove hc exec non trova claude, Riavvia riprova con python3 (#5555). Un Mac senza
      LaunchAgent risponde "hc-run" col percorso intero di claude, e hc run lancia quello (#5560);
      un percorso strano dà claude nudo. SERVIZIO vero su un Mac, chiesto da remoto, dà il percorso.
+     Un Mac col file del LaunchAgent ma senza il servizio caricato (rev-5/12 n.10): kickstart fallisce e
+     SERVIZIO risponde come senza LaunchAgent ("hc-run" da remoto, staccato da qui).
 HZ42 le attese della nascita (#5214): Volta (aperture.js nasciSu) aspetta più della somma dei tetti di
      volta_sonda.py, con 30 s di margine; il servizio che non risponde si ferma al suo tetto, anche
      dopo hc run. Riavvia aspetta servizio più azione più il margine, gli altri gesti azione più il
@@ -334,7 +336,9 @@ HZ74 il progetto resta col lavoro (revisione dell'11/11/2026, volta_sonda.py): u
 HZ75 la cartella base non è un progetto (volta_sonda.py): con fonte "cartella" e senza registro il nome
      della base dei progetti di Volta (arturo.json) o della casa dà progetto vuoto, un repo vero resta;
      un'interattiva ha il registro sul suo pid; la pulizia toglie il pid sparito e il lavoro non più
-     elencato da 14 giorni, e lascia quelli elencati, anche chiusi da più di tre giorni.
+     elencato da 14 giorni, e lascia quelli elencati, anche chiusi da più di tre giorni. Un pid riusato
+     dopo un riavvio (rev-5/12 n.9) non eredita progetto e nome: la voce scritta prima di startedAt non
+     vale; quella scritta dopo, con un sessionId nuovo (/clear), resta.
 HZ76 la nascita scrive subito il registro e il nome resta col lavoro (volta_sonda.py): nasci scrive il
      registro anche se non legge il sessionId; il nome dato dalla persona passa al sessionId nuovo, già
      portato, e resta alla lettura dopo; un titolo automatico non si eredita; Rinomina vuoto lo toglie
@@ -3607,6 +3611,62 @@ elif sys.argv[1:3] == ["daemon", "run"]:
     open(acceso, "w").close()
 """
 
+# HZ41: SERVIZIO di un Mac col file del LaunchAgent, con launchctl, claude e il tempo finti dentro il processo,
+# così gira anche fuori dal Mac. HZ_KICK è il codice d'uscita di launchctl kickstart (rev-5/12 n.10).
+# Stampa l'esito di SERVIZIO e le chiamate fatte.
+SERVIZIO_MAC = r"""
+import json, os, shutil, subprocess, sys, time
+casa = os.environ["HZ_CASA"]
+cl = os.path.join(casa, "claude")
+chiamate = []
+class Esito:
+    def __init__(self, rc, out=""):
+        self.returncode, self.stdout, self.stderr = rc, out, ""
+def run(argv, **k):
+    chiamate.append(list(argv[:3]))
+    if argv[0] == "launchctl":
+        rc = int(os.environ["HZ_KICK"])
+        if rc == 0:
+            open(os.path.join(casa, "acceso"), "w").close()
+        return Esito(rc)
+    if argv[1:3] == ["daemon", "status"]:
+        return Esito(0, "control.sock: " + ("reachable" if os.path.exists(os.path.join(casa, "acceso")) else "unreachable"))
+    return Esito(0)
+def Popen(argv, **k):
+    chiamate.append(["Popen"] + list(argv[1:3]))
+    if argv[1:3] == ["daemon", "run"]:
+        open(os.path.join(casa, "acceso"), "w").close()
+subprocess.run, subprocess.Popen = run, Popen
+time.sleep = lambda s: None
+shutil.which = lambda nome: cl
+sys.platform = "darwin"
+os.getuid = lambda: 501
+os.path.expanduser = lambda p: p.replace("~", casa, 1)
+sys.argv = ["servizio", sys.argv[2]]
+codice = open(os.environ["HZ_SERVIZIO"], encoding="utf-8").read()
+try:
+    exec(codice, {"__name__": "__main__"})
+except SystemExit:
+    pass
+print(json.dumps(chiamate))
+"""
+
+
+def servizio_mac(sonda: Path, casa: Path, kick: int, dove: str) -> tuple[dict, list]:
+    """SERVIZIO_MAC con un file del LaunchAgent e kickstart che esce con `kick`: l'esito e le chiamate."""
+    c = casa / f"mac-{kick}-{dove}"
+    (c / "Library" / "LaunchAgents").mkdir(parents=True)
+    (c / "Library" / "LaunchAgents" / "org.stellakamikaze.arturo.claude-daemon.plist").write_text("<plist/>", encoding="utf-8")
+    (c / "claude").write_text("", encoding="utf-8")
+    (c / "servizio.py").write_text(importlib_spec("volta_sonda_hz41_mac", sonda).SERVIZIO, encoding="utf-8")
+    r = subprocess.run([sys.executable, "-c", SERVIZIO_MAC, "-", dove], capture_output=True, text=True, timeout=30,
+                       env={**os.environ, "HZ_CASA": str(c), "HZ_KICK": str(kick), "HZ_SERVIZIO": str(c / "servizio.py")})
+    righe = r.stdout.strip().splitlines()
+    try:
+        return json.loads(righe[0]), json.loads(righe[-1])
+    except (ValueError, IndexError):
+        return {"uscita": (r.stderr or r.stdout).strip()[-160:]}, []
+
 
 def hz41(repo: Path, casa: Path) -> str | None:
     sonda = repo / "shared/volta/mods/arturo/volta_sonda.py"
@@ -3690,6 +3750,16 @@ def hz41(repo: Path, casa: Path) -> str | None:
     gesti = [c[3] for c in ch if c[:2] == ["exec", "--on"] and c[-1] != "remoto"]
     if rc != 0 or d.get("ok") is not True or gesti != ["python3"] or ch[-1][-3:] != ["respawn", "respawn", "ffff1111"]:
         return f"Riavvia sul Mac senza claude nel PATH di hc exec: rc {rc}, {d}, {ch}"
+    # Un Mac col file del LaunchAgent ma senza il servizio caricato (rev-5/12 n.10): kickstart esce con
+    # errore, e SERVIZIO va avanti come senza LaunchAgent invece di aspettare un servizio che non nasce
+    for kick, dove, atteso in ((113, "remoto", "hc-run"), (113, "qui", "staccato"), (0, "qui", "launchd")):
+        d, chiamate = servizio_mac(sonda, casa, kick, dove)
+        if not any(x[:2] == ["launchctl", "kickstart"] for x in chiamate):
+            return f"SERVIZIO sul Mac col LaunchAgent non prova kickstart: {d}, {chiamate}"
+        if (d.get("serve") or d.get("come")) != atteso:
+            return f"SERVIZIO sul Mac col LaunchAgent, kickstart {kick}, chiesto {dove}: {d}, atteso {atteso}"
+    if d.get("serve") is None and ["Popen", "daemon", "run"] in chiamate:
+        return "con kickstart riuscito SERVIZIO accende anche un servizio staccato"
     # SERVIZIO vero su questa macchina, con un claude finto (script con shebang: su Windows si salta)
     if os.name == "nt":
         return None
@@ -8496,12 +8566,28 @@ def hz75(repo: Path, casa: Path) -> str | None:
     fresco = voce("fresco11", {"progetto": "x", "fonte": "volta", "sessionId": "x"})
     elencato = voce("ffff6666", {"progetto": "bellavista", "fonte": "inizio", "sessionId": "ffff6666-f"}, vecchio)
     chiuso = voce("gggg7777", {"progetto": "x", "fonte": "inizio", "sessionId": "gggg7777-g"}, vecchio)
+    # il pid riusato dopo un riavvio (rev-5/12 n.9): la voce è di prima che il processo nascesse, e non si
+    # eredita; quella scritta dopo la nascita, con un sessionId nuovo (/clear), resta del lavoro
+    ora = time.time()
+    voce("pid-424242", {"progetto": "fatture-vecchie", "fonte": "inizio", "titolo": "Fatture", "sessionId": "altra-sessione", "quando": ora - 3600})
+    voce("pid-424243", {"progetto": "due-monti", "fonte": "inizio", "titolo": "Nome tenuto", "sessionId": "prima-del-clear", "quando": ora - 3600})
+    scheda5(cache, "hhhh8888-h", "volta-celeste", "cartella")
+    scheda5(cache, "iiii9999-i", "volta-celeste", "cartella")
+    riusato = {"sessionId": "hhhh8888-h", "kind": "interactive", "status": "idle", "pid": 424242, "cwd": "/p", "startedAt": ora * 1000}
+    dopo_clear = {"sessionId": "iiii9999-i", "kind": "interactive", "status": "idle", "pid": 424243, "cwd": "/p", "startedAt": (ora - 7200) * 1000}
     try:
         per = leggi5(sonda, env, [fondo5("aaaa1111", "aaaa1111-a"), fondo5("bbbb2222", "bbbb2222-b"), fondo5("cccc3333", "cccc3333-c"),
                                   fondo5("dddd4444", "dddd4444-d"), interattiva, fondo5("ffff6666", "ffff6666-f"),
-                                  fondo5("gggg7777", "gggg7777-g", state="done", startedAt=(time.time() - 10 * 86400) * 1000)])
+                                  fondo5("gggg7777", "gggg7777-g", state="done", startedAt=(time.time() - 10 * 86400) * 1000),
+                                  riusato, dopo_clear])
     except RuntimeError as e:
         return str(e)
+    r = next((x for x in per.values() if x.get("sessionId") == "hhhh8888-h"), {})
+    if r.get("progetto") != "volta-celeste" or r.get("titolo") or (cache / "titolo" / "hhhh8888-h.json").exists():
+        return f"un'interattiva col pid di una sessione chiusa prima della sua nascita ne eredita progetto e nome: {r.get('progetto')!r}, {r.get('titolo')!r}"
+    r = next((x for x in per.values() if x.get("sessionId") == "iiii9999-i"), {})
+    if r.get("progetto") != "due-monti" or r.get("titolo") != "Nome tenuto":
+        return f"dopo /clear l'interattiva perde progetto e nome del suo pid: {r.get('progetto')!r}, {r.get('titolo')!r}"
     if per["aaaa1111"]["progetto"] is not None:
         return f"la cartella base passa per un progetto: {per['aaaa1111']['progetto']!r} (la base viene da arturo.json di Volta)"
     if per["bbbb2222"]["progetto"] is not None:
@@ -21158,6 +21244,8 @@ VELENI = [
     ('HZ75', 'shared/volta/mods/arturo/volta_sonda.py', 'n[:-5] not in vivi and (', '('),
     ('HZ75', 'shared/volta/mods/arturo/volta_sonda.py', 'vivi = {lavoro_di(s) for s in tutte}', 'vivi = {lavoro_di(s) for s in sessioni}'),
     ('HZ75', 'shared/volta/mods/arturo/volta_sonda.py', 'and (len(nuovo) > 1 or reg):', 'and True:'),
+    ('HZ75', 'shared/volta/mods/arturo/volta_sonda.py', 'reg["quando"] * 1000 >= nato):', 'True):'),
+    ('HZ41', 'shared/volta/mods/arturo/volta_sonda.py', '**nulla).returncode == 0:', '**nulla) is not None:'),
     ('HZ76', 'shared/volta/mods/arturo/volta_sonda.py', '    scrivi(os.path.join(cache, "volta-lavori", corto + ".json"),\n           {"progetto": a["progetto"], "fonte": "volta", "sessionId": sid, "quando": time.time()})', '    pass'),
     ('HZ76', 'shared/volta/mods/arturo/volta_sonda.py', '    if scritto:\n        nuovo["titolo"] = s["titolo"]', '    if False:\n        nuovo["titolo"] = s["titolo"]'),
     ('HZ76', 'shared/volta/mods/arturo/volta_sonda.py', '    elif nuovo.get("titolo") and reg.get("sessionId") != sid:', '    elif False:'),
