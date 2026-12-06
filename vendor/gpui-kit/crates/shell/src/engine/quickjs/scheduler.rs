@@ -173,6 +173,7 @@ fn drain_runtime_job_batch(
 ) -> bool {
     for _ in 0..MAX_JOBS_PER_DRAIN {
         let pending_checkpoint = runtime.pending_nested.borrow().len();
+        super::sandbox::begin_job();
         match runtime.js_runtime.execute_pending_job() {
             Ok(true) => {
                 if let Err(error) = runtime.flush_pending_nested_views(window, cx) {
@@ -203,6 +204,7 @@ fn drain_runtime_job_batch(
 #[cfg(test)]
 fn drain_job_batch(runtime: &JsRuntime) -> bool {
     for _ in 0..MAX_JOBS_PER_DRAIN {
+        super::sandbox::begin_job();
         match runtime.execute_pending_job() {
             Ok(true) => {}
             Ok(false) => return true,
@@ -237,6 +239,7 @@ pub(crate) fn drain_jobs_transactionally(
     }
     for _ in 0..MAX_TRANSACTIONAL_JOBS {
         let pending_checkpoint = runtime.pending_nested.borrow().len();
+        super::sandbox::begin_job();
         match runtime.js_runtime.execute_pending_job() {
             Ok(true) => {
                 if let Err(error) = runtime.flush_pending_nested_views(window, cx) {
@@ -1787,6 +1790,69 @@ mod tests {
                 ctx.globals().get::<_, bool>("resumed").expect("resumed"),
                 "draining must run the queued reaction"
             );
+        });
+    }
+
+    fn interrupting_context(budget: std::time::Duration) -> (JsRuntime, JsContext) {
+        let (runtime, context) = context();
+        runtime.set_interrupt_handler(Some(Box::new(super::super::sandbox::uniform_deadline(budget))));
+        (runtime, context)
+    }
+
+    /// Volta (#7133): every job of a drain gets its own budget. Two jobs that
+    /// each spend 60% of it both finish; before, the second inherited what the
+    /// first left and was cut off.
+    #[test]
+    fn each_job_of_a_drain_receives_its_own_budget() {
+        let (runtime, context) = interrupting_context(std::time::Duration::from_millis(200));
+        context.with(|ctx| {
+            ctx.eval::<Value, _>(
+                r#"
+                globalThis.done = 0;
+                const spin = () => { const until = Date.now() + 120; while (Date.now() < until) {} };
+                Promise.resolve().then(() => { spin(); globalThis.done++; });
+                Promise.resolve().then(() => { spin(); globalThis.done++; });
+                "#,
+            )
+            .expect("eval");
+        });
+        drain_jobs(&runtime);
+        context.with(|ctx| {
+            assert_eq!(ctx.globals().get::<_, i32>("done").expect("done"), 2, "both jobs must finish");
+        });
+    }
+
+    /// Volta (#7295): the premise of the command loops in the mod. An interrupt
+    /// cannot be caught, so an async loop whose body is interrupted is gone for
+    /// good: its `try` does not run and it never awaits the next command.
+    #[test]
+    fn an_interrupted_async_loop_never_resumes() {
+        let (runtime, context) = interrupting_context(std::time::Duration::from_millis(50));
+        context.with(|ctx| {
+            ctx.eval::<Value, _>(
+                r#"
+                globalThis.waiting = [];
+                globalThis.ran = 0;
+                const next = () => new Promise((resolve) => globalThis.waiting.push(resolve));
+                (async () => {
+                    for (;;) {
+                        await next();
+                        try {
+                            globalThis.ran++;
+                            if (globalThis.ran === 1) { while (true) {} }
+                        } catch (error) { /* an interrupt never lands here */ }
+                    }
+                })();
+                "#,
+            )
+            .expect("eval");
+            ctx.eval::<Value, _>("globalThis.waiting.shift()()").expect("first command");
+        });
+        drain_jobs(&runtime);
+        context.with(|ctx| {
+            assert_eq!(ctx.globals().get::<_, i32>("ran").expect("ran"), 1);
+            let waiting: i32 = ctx.eval("globalThis.waiting.length").expect("waiting");
+            assert_eq!(waiting, 0, "the interrupted loop must not ask for another command");
         });
     }
 

@@ -186,7 +186,11 @@ const FILA_OGNI_MS = 1000;
 
 const compitiInFila = [];
 
-let filaGira = false;
+// L'ora dell'ultimo passo di chi svuota la fila, 0 se nessuno la svuota (#7296, 6/12/2026). Prima era un
+// flag che solo il finally spegneva: un'interruzione del tetto di QuickJS o un reload saltano il finally, e
+// ogni ⌘N dopo restava su "Compito in attesa" per sempre. Un passo più vecchio di NASCITA_MAX vuol dire che
+// chi svuotava è morto: nasciSu ha un tetto più corto, quindi chi è vivo fa un passo prima.
+let filaPasso = 0;
 
 // Gli argomenti di nasciSu per un compito. Si calcolano prima dell'attesa: fra la fine dell'attesa e
 // nasciSu non c'è nessun await, così un'altra nascita non si infila in mezzo.
@@ -203,6 +207,13 @@ async function nascitaCompito(x) {
 
 export async function compito(x) {
   if (!x?.testo) return { errore: "compito vuoto" };
+  if (filaPasso && Date.now() - filaPasso > NASCITA_MAX) {
+    // Il compito in testa stava nascendo quando chi svuotava è morto: può essere nato, quindi non si rifà.
+    registra("fila ripartita", { ms: Date.now() - filaPasso, persi: compitiInFila.length ? 1 : 0 });
+    compitiInFila.shift();
+    filaPasso = 0;
+    notify({ title: "Il compito di prima si è interrotto", body: "Cercalo fra le sessioni prima di rifarlo: può essere nato.", level: "warning" });
+  }
   if (compitiInFila.length >= COMPITI_IN_FILA_MAX) {
     notify({ title: "Troppi compiti in attesa", body: `Ce ne sono già ${COMPITI_IN_FILA_MAX}: questo non parte. Riprova quando ne è nato uno.`, level: "warning" });
     return { errore: "troppi compiti in attesa" };
@@ -211,14 +222,15 @@ export async function compito(x) {
   compitiInFila.push(x);
   // la fila la svuota chi l'ha fatta partire: gli altri lasciano il compito e tornano. Davanti a lui: i
   // compiti in attesa, senza quello che sta nascendo.
-  if (filaGira) {
+  if (filaPasso) {
     notify({ title: "Compito in attesa", body: avvisoAttesa(Math.max(0, prima - 1)), level: "info" });
     return { ok: true, attesa: prima };
   }
-  filaGira = true;
+  filaPasso = Date.now();
   let esito = null;
   try {
     for (let primo = true; compitiInFila.length; primo = false) {
+      filaPasso = Date.now();
       try {
         const args = await nascitaCompito(compitiInFila[0]);
         // un'altra nascita sulla stessa macchina (un clic, un'altra finestra): inNascita la conta al più
@@ -230,6 +242,7 @@ export async function compito(x) {
         while (inNascita(args[0])) {
           const t0 = Date.now();
           await pausa(FILA_OGNI_MS);
+          filaPasso = Date.now();
           if (Date.now() - t0 < FILA_OGNI_MS / 2) break;
         }
         esito = await nasciSu(...args);
@@ -239,7 +252,7 @@ export async function compito(x) {
       }
       compitiInFila.shift();
     }
-  } finally { filaGira = false; }
+  } finally { filaPasso = 0; }
   return esito;
 }
 
