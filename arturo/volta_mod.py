@@ -1028,6 +1028,10 @@ def aspetta_libero() -> list:
 
 
 def cmd_controlla(forza: bool = False) -> int:
+    # La linea fra i core prima di tutto (#7243): al login senza rete scarica() fallisce, e i rami d'errore
+    # escono prima. launchctl dimentica HC_RECONNECT_MS al riavvio. Vale anche senza aggiornamento automatico
+    # del mod (SPENTO, MANUALE): la linea è di Volta, non del mod (rev-5/12 n.24).
+    passo_linea()
     c = config()
     url = c.get("mod_sorgente")
     if not isinstance(url, str) or not url:
@@ -1037,9 +1041,6 @@ def cmd_controlla(forza: bool = False) -> int:
         print("MANUALE: il controllo è spento (volta_mod.py automatico lo riaccende)")
         return 0
     agente_aggiorna()
-    # La linea fra i core prima di tutto (#7243): al login senza rete scarica() fallisce, e i rami d'errore
-    # escono prima. launchctl dimentica HC_RECONNECT_MS al riavvio.
-    passo_linea()
     l = lucchetto()
     if l is None:
         print("OCCUPATO: un altro controllo è in corso")

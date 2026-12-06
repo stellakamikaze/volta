@@ -62,8 +62,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   variabili dell'utente, con l'avviso `WM_SETTINGCHANGE` a Explorer (6/12/2026, banco VM88): senza, Volta
   aperta da Start non la vedeva fino al prossimo accesso. Un valore già scritto senza avviso lo riceve una
   volta (segno `linea-avvisata.json` nella cache). Il core legge `machine_timeout` a ogni linea nuova, `HC_RECONNECT_MS` solo quando
-  parte: al login parte dal LaunchAgent herdr-core di `servizi-gui.sh`, prima del controllo, e la variabile
-  la porta quel plist. Oltre 75 s di buco il tetto è ssh (`ServerAliveCountMax=4`, nel codice del core). Banco VM84.
+  parte: al login parte prima del controllo, dal LaunchAgent herdr-core di `servizi-gui.sh`, che porta la
+  variabile nel plist, oppure dall'app con `hc connect`, che gliela aggiunge se manca (`src/hc.rs`). Il
+  controllo la mette anche senza aggiornamento automatico del mod, con `SPENTO` e `MANUALE` (rev-5/12 n.24). Oltre 75 s di buco il tetto è ssh (`ServerAliveCountMax=4`, nel codice del core). Banco VM84.
 - **L'aiutante firmato del core (25/11/2026, #6466).** Da launchd macOS nega a python3 la scrittura nel
   bundle di Herdr Core (protezione Gestione app), e `hc update` rifiuta con "update herdr-core the way it
   was installed". Il permesso va al programma che launchd lancia. Ora l'agente del core lancia

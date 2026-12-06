@@ -181,7 +181,8 @@ VM84 la linea fra i core (4/12/2026): l'installazione scrive machine_timeout = 6
      prima della prima tabella, e non tocca un valore già scelto; i due agenti portano HC_RECONNECT_MS;
      il config va in XDG_CONFIG_HOME o ~/.config, su Windows in %APPDATA% (rev-5/12 n.27); la linea
      arriva anche con lo scarico fallito e con l'installazione a mano, e il plist herdr-core di servizi-gui.sh
-     porta HC_RECONNECT_MS, perché al login il core parte prima del controllo (#7243)
+     porta HC_RECONNECT_MS, perché al login il core parte prima del controllo (#7243); la linea arriva anche
+     senza mod_sorgente e in modo manuale, e `hc connect` di src/hc.rs porta lo stesso valore (rev-5/12 n.24)
 VM85 (Mac) l'agente del core, fuori dalla sandbox, a core spento non chiama hc: `hc server status` lo
      riaccenderebbe, e un core fermato apposta tornava acceso entro un'ora; a core acceso lo status resta
 VM86 un contorno() interrotto dopo lo scambio (volta.js uccide il controllo a 300 s) si rifà al giro ALLINEATO:
@@ -3736,6 +3737,15 @@ def vm84(b: Banco):
     (b.app / "arturo.json").write_text(json.dumps(c), encoding="utf-8")
     if "ERRORE" not in out or not cfg.exists() or "machine_timeout = 60" not in cfg.read_text(encoding="utf-8"):
         return f"con lo scarico fallito la linea fra i core non arriva: rc {rc}, {out[-200:]}"
+    # rev-5/12 n.24: la linea è di Volta, e arriva anche senza aggiornamento automatico del mod
+    for come, altra_c, segno in (("senza mod_sorgente", {k: v for k, v in c.items() if k != "mod_sorgente"}, "SPENTO"),
+                                 ("in modo manuale", {**c, "mod_modo": "manuale"}, "MANUALE")):
+        cfg.unlink()
+        (b.app / "arturo.json").write_text(json.dumps(altra_c), encoding="utf-8")
+        rc, out = b.lancia("controlla")
+        (b.app / "arturo.json").write_text(json.dumps(c), encoding="utf-8")
+        if segno not in out or not cfg.exists():
+            return f"{come} la linea fra i core non arriva: rc {rc}, {out[-200:]}"
     # l'installazione a mano (installa --da) non passa dal controllo: la linea la porta contorno()
     cfg.unlink()
     mano = b.t / "mano84/arturo"
@@ -3754,6 +3764,16 @@ def vm84(b: Banco):
     import re  # noqa: PLC0415
     atteso = re.search(r'^LINEA_RIPROVA_MS = "(\d+)"', SCRIPT.read_text(encoding="utf-8"), re.M)
     atteso = atteso.group(1) if atteso else None
+    # rev-5/12 n.24: senza il LaunchAgent herdr-core (i tester) il core lo avvia `hc connect` dell'app, prima
+    # del controllo: l'app gli porta la variabile, con lo stesso valore dello script
+    hc_rs = SCRIPT.parent.parent / "src" / "hc.rs"
+    if hc_rs.is_file():
+        rs = hc_rs.read_text(encoding="utf-8")
+        valore = re.search(r'^pub const RECONNECT_MS: &str = "(\d+)";', rs, re.M)
+        if not valore or valore.group(1) != atteso:
+            return f"RECONNECT_MS di src/hc.rs non è LINEA_RIPROVA_MS ({atteso}): {valore.group(1) if valore else None}"
+        if 'reconnect_env(std::env::var_os("HC_RECONNECT_MS"))' not in rs or "command.env(name, value)" not in rs:
+            return "Core::connect di src/hc.rs non porta HC_RECONNECT_MS a `hc connect`: al login il core parte senza"
     for nome in ("org.stellakamikaze.volta.mod.plist", "org.stellakamikaze.volta.core.plist"):
         f = dove / nome
         env = plistlib.loads(f.read_bytes()).get("EnvironmentVariables", {}) if f.exists() else {}
@@ -3912,7 +3932,7 @@ VELENI = [
     ("VM86", '    scrivi(app / "volta-mod" / CONTORNO_FATTO, {"versione": versione.get("versione")})\n', ''),
     ("VM85", '    if agente and os.name != "nt" and not core_acceso():', '    if False:'),
     ("VM84", "    passo_aiutante(fonte)\n    passo_linea()\n", "    passo_aiutante(fonte)\n"),
-    ("VM84", "    # escono prima. launchctl dimentica HC_RECONNECT_MS al riavvio.\n    passo_linea()\n", "\n"),
+    ("VM84", "    # del mod (SPENTO, MANUALE): la linea è di Volta, non del mod (rev-5/12 n.24).\n    passo_linea()\n", "\n"),
     ("VM84", '    if re.search(r"(?m)^\\s*machine_timeout\\s*=", testo):\n        return None', '    if False:\n        return None'),
     ("VM84", "    if m:\n        return testo[:m.start()] + riga", "    if False:\n        return testo[:m.start()] + riga"),
     ("VM84", "<key>HC_RECONNECT_MS</key><string>2000</string></dict>", "</dict>"),
