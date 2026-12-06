@@ -698,13 +698,18 @@ AIUTANTE = "Volta Core.app"   # l'aiutante firmato dell'agente del core (#6466),
 LINEA_TIMEOUT = 60
 LINEA_RIPROVA_MS = "2000"
 LINEA_COMMENTO = "# Volta: la linea verso le altre macchine regge 60 s senza dati (herdr-core: 30).\n"
+LINEA_AVVISATA = "linea-avvisata.json"   # nella cache: su Windows WM_SETTINGCHANGE è partito per questo valore
 
 
 def config_core() -> Path:
-    """Il config.toml di herdr-core, dove lo cerca il core: XDG_CONFIG_HOME o ~/.config, anche su Windows. Il core
-    non legge %APPDATA% (banco HZ21 di test_herdr.py): fino al 5/12/2026 qui c'era APPDATA, e sulla macchina Windows
-    machine_timeout finiva in un file che nessuno legge."""
-    base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    """Il config.toml di herdr-core, dove lo cerca il core: XDG_CONFIG_HOME o ~/.config, su Windows %APPDATA%.
+    Lo dice l'aiuto di hc 0.1.22 ("Windows: %APPDATA%\\herdr-core\\config.toml"), e lo stato del core sta in
+    %LOCALAPPDATA%, non in ~/.local/state. Il 5/12/2026 qui era passato ~/.config anche su Windows: un file che il
+    core non legge (rev-5/12 n.27). installa-herdr.sh scrive la shell nello stesso file (banco HZ21)."""
+    if os.name == "nt":
+        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     return base / "herdr-core" / "config.toml"
 
 
@@ -757,7 +762,12 @@ def linea_core() -> str:
                 if str(attuale) != LINEA_RIPROVA_MS:
                     winreg.SetValueEx(k, "HC_RECONNECT_MS", 0, winreg.REG_SZ, LINEA_RIPROVA_MS)
                     esiti.append("HC_RECONNECT_MS nell'utente")
-                    avvisa_ambiente()
+            # L'avviso parte anche col valore già giusto, una volta: lo script di prima l'aveva scritto senza
+            # avviso, e lì Explorer non lo vedeva fino al prossimo accesso. Il segno sta nella cache.
+            segno = cache() / LINEA_AVVISATA
+            if str(attuale) != LINEA_RIPROVA_MS or leggi(segno).get("avvisato") != LINEA_RIPROVA_MS:
+                avvisa_ambiente()
+                scrivi(segno, {"avvisato": LINEA_RIPROVA_MS})
     except (OSError, subprocess.SubprocessError) as e:
         esiti.append("HC_RECONNECT_MS non impostato (%s)" % type(e).__name__)
     return ", ".join(esiti) or "allineata"

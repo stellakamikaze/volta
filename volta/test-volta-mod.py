@@ -179,7 +179,7 @@ VM80 occupato.json si riscrive dal mod anche quando esiste già (#7019): segnaOc
 VM83 la veglia di un aggancio con un'eccezione a metà toglie il segno "veglia", segna "fallito" e lo registra (#7023 S5)
 VM84 la linea fra i core (4/12/2026): l'installazione scrive machine_timeout = 60 nel config.toml del core,
      prima della prima tabella, e non tocca un valore già scelto; i due agenti portano HC_RECONNECT_MS;
-     il config va in XDG_CONFIG_HOME o ~/.config anche su Windows, mai in %APPDATA% (5/12/2026); la linea
+     il config va in XDG_CONFIG_HOME o ~/.config, su Windows in %APPDATA% (rev-5/12 n.27); la linea
      arriva anche con lo scarico fallito e con l'installazione a mano, e il plist herdr-core di servizi-gui.sh
      porta HC_RECONNECT_MS, perché al login il core parte prima del controllo (#7243)
 VM85 (Mac) l'agente del core, fuori dalla sandbox, a core spento non chiama hc: `hc server status` lo
@@ -190,7 +190,9 @@ VM87 un cambio di sorgente (`attiva` col repository dei tester, dove lo stesso v
      non è una compromissione: ALLINEATO e mod-tag.json con la sorgente nuova; sulla stessa sorgente lo stesso
      N con un altro oggetto resta COMPROMESSO
 VM88 su Windows (simulato con winreg e ctypes finti, gira su ogni sistema) HC_RECONNECT_MS scritta nel registro
-     manda WM_SETTINGCHANGE "Environment" una volta; col valore già giusto niente scrittura e niente avviso
+     manda WM_SETTINGCHANGE "Environment" una volta; col valore già giusto niente scrittura e niente avviso,
+     ma un valore già nel registro senza il segno dell'avviso lo riceve una volta (rev-5/12 n.40);
+     machine_timeout va in %APPDATA%/herdr-core/config.toml e non in ~/.config (rev-5/12 n.27)
 """
 from __future__ import annotations
 
@@ -3706,14 +3708,16 @@ def vm83(b: Banco):
 
 def vm84(b: Banco):
     """La linea fra i core regge i buchi di rete: machine_timeout nel config.toml, HC_RECONNECT_MS negli agenti."""
-    cfg = b.t / "xdg" / "herdr-core" / "config.toml"
+    # herdr-core legge XDG_CONFIG_HOME o ~/.config, su Windows %APPDATA% (rev-5/12 n.27; il ramo Windows lo
+    # prova anche VM88 su ogni sistema)
+    giusta, altra = ("appdata", "xdg") if os.name == "nt" else ("xdg", "appdata")
+    cfg = b.t / giusta / "herdr-core" / "config.toml"
     rc, out = b.lancia("controlla")
     testo = cfg.read_text(encoding="utf-8") if cfg.exists() else ""
     if rc != 0 or "\nmachine_timeout = 60\n" not in "\n" + testo:
         return f"l'installazione non scrive machine_timeout: rc {rc}, {out[-300:]}, {testo!r}"
-    # herdr-core legge ~/.config anche su Windows (HZ21): in %APPDATA% non va niente (5/12/2026)
-    if (b.t / "appdata" / "herdr-core").exists():
-        return "machine_timeout scritto in %APPDATA%, che herdr-core non legge"
+    if (b.t / altra / "herdr-core").exists():
+        return f"machine_timeout scritto anche in {altra}, che herdr-core qui non legge"
     cfg.write_text('socket = "x"\n[tabella]\nchiave = 1\n', encoding="utf-8")
     b.lancia("controlla")
     testo = cfg.read_text(encoding="utf-8")
@@ -3839,6 +3843,7 @@ FIGLIO_VM88 = r"""
 import importlib.util, json, os, sys, types
 os.environ.pop("VOLTA_LINEA_PROVA", None)
 os.environ["XDG_CONFIG_HOME"] = sys.argv[2]
+os.environ["APPDATA"], os.environ["VOLTA_CACHE"] = sys.argv[3], sys.argv[4]
 reg, avvisi = {}, []
 class Chiave:
     def __enter__(self): return self
@@ -3856,14 +3861,18 @@ class Finto:
     def __init__(self, vero, **su): self.vero, self.su = vero, su
     def __getattr__(self, k): return self.su[k] if k in self.su else getattr(self.vero, k)
 m.os, m.sys = Finto(os, name="nt"), Finto(sys, platform="win32")
-primo = m.linea_core(); n = len(avvisi); secondo = m.linea_core()
-print(json.dumps({"reg": reg, "avvisi": avvisi, "dopo_primo": n, "primo": primo, "secondo": secondo}))
+primo = m.linea_core(); n = len(avvisi); secondo = m.linea_core(); n2 = len(avvisi)
+# il registro ha già 2000, scritto senza avviso dallo script di prima: niente segno nella cache
+os.remove(os.path.join(sys.argv[4], m.LINEA_AVVISATA)); terzo = m.linea_core()
+print(json.dumps({"reg": reg, "avvisi": avvisi, "dopo_primo": n, "dopo_secondo": n2, "primo": primo,
+                  "secondo": secondo, "terzo": terzo, "config": str(m.config_core())}))
 """
 
 
 def vm88(b: Banco):
     """HC_RECONNECT_MS nel registro avvisa Explorer con WM_SETTINGCHANGE (rev-5/12 n.40)."""
-    r = subprocess.run([sys.executable, "-c", FIGLIO_VM88, str(b.script), str(b.t / "xdg")],
+    xdg, appdata, cache88 = b.t / "xdg88", b.t / "appdata88", b.t / "cache88"
+    r = subprocess.run([sys.executable, "-c", FIGLIO_VM88, str(b.script), str(xdg), str(appdata), str(cache88)],
                        capture_output=True, text=True, timeout=60)
     try:
         d = json.loads(r.stdout.strip().splitlines()[-1])
@@ -3873,8 +3882,17 @@ def vm88(b: Banco):
         return f"HC_RECONNECT_MS non scritta nel registro: {d}"
     if d["dopo_primo"] != 1 or d["avvisi"][0][1:4] != [0x1A, 0, "Environment"]:
         return f"la scrittura nel registro non manda WM_SETTINGCHANGE \"Environment\": {d['avvisi']}"
-    if len(d["avvisi"]) != 1 or "HC_RECONNECT_MS" in d["secondo"]:
+    if d["dopo_secondo"] != 1 or "HC_RECONNECT_MS" in d["secondo"]:
         return f"col valore già giusto riscrive o riavvisa: {d}"
+    # rev-5/12 n.40: il valore scritto senza avviso dallo script di prima riceve l'avviso una volta
+    if len(d["avvisi"]) != 2 or "HC_RECONNECT_MS" in d["terzo"]:
+        return f"col valore già nel registro ma mai avvisato non manda WM_SETTINGCHANGE: {d}"
+    # rev-5/12 n.27: su Windows herdr-core legge %APPDATA%\herdr-core\config.toml (aiuto di hc 0.1.22)
+    cfg = appdata / "herdr-core" / "config.toml"
+    if Path(d["config"]) != cfg or "machine_timeout = 60" not in (cfg.read_text(encoding="utf-8") if cfg.exists() else ""):
+        return f"su Windows machine_timeout non va in %APPDATA%, dove il core lo legge: {d['config']}"
+    if (xdg / "herdr-core").exists():
+        return "su Windows machine_timeout scritto in ~/.config, che herdr-core lì non legge"
     return None
 
 
@@ -3883,7 +3901,9 @@ PROVE = {"VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
-    ("VM88", '                    avvisa_ambiente()\n', ''),
+    ("VM88", '                avvisa_ambiente()\n', ''),
+    ("VM88", ' or leggi(segno).get("avvisato") != LINEA_RIPROVA_MS:', ':'),
+    ("VM88", '    if os.name == "nt":\n        base = Path(os.environ.get("APPDATA")', '    if False:\n        base = Path(os.environ.get("APPDATA")'),
     ("VM87", '    stessa = noto.get("sorgente", url) == url\n', '    stessa = True\n'),
     ("VM87", '    noti = [leggi(cache() / TAG_NOTO), leggi(app_home() / "mods" / "arturo" / "VERSIONE")]',
      '    noti = [leggi(app_home() / "mods" / "arturo" / "VERSIONE"), leggi(cache() / TAG_NOTO)]'),
@@ -4159,6 +4179,13 @@ SOLO_WINDOWS = {
     '(kw.get("creationflags") or 0) & ~subprocess.DETACHED_PROCESS',
 }
 
+# Il contrario: veleni sul ramo dei soli Mac e Linux (os.name != "nt"), che su Windows non gira mai. Lì
+# --avvelena li salta con una riga SALTATO (rev-5/12 n.27).
+FUORI_WINDOWS = {
+    'base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")\n    return base / "herdr-core"',
+    '    if agente and os.name != "nt" and not core_acceso():',
+}
+
 # I veleni sui file JS del mod (21/11/2026): (caso, file, testo da rompere, testo rotto). Il caso legge il mod
 # da MOD_JS, che --avvelena punta a una copia rotta.
 VELENI_JS = [
@@ -4227,6 +4254,10 @@ def main() -> int:
                 print(f"VELENO {caso} SALTATO fuori da Windows: {vecchio.strip()[:60]}")
                 saltati += 1
                 continue
+            if vecchio in FUORI_WINDOWS and os.name == "nt":
+                print(f"VELENO {caso} SALTATO su Windows: {vecchio.strip()[:60]}")
+                saltati += 1
+                continue
             t = Path(tempfile.mkdtemp(prefix="vm-veleno-"))
             rotto = t / "volta_mod.py"
             rotto.write_text(testo.replace(vecchio, nuovo), encoding="utf-8")
@@ -4261,7 +4292,7 @@ def main() -> int:
                 print(f"VELENO {caso} VERDE: il caso non vede la rottura in {nome}: {vecchio[:60]}")
                 buchi += 1
         tutti = len(VELENI) + len(VELENI_JS) - saltati
-        print(f"veleni: {tutti - buchi}/{tutti} rossi" + (f" · {saltati} saltati fuori da Windows" if saltati else ""))
+        print(f"veleni: {tutti - buchi}/{tutti} rossi" + (f" · {saltati} saltati per sistema" if saltati else ""))
         return 1 if buchi else 0
     esiti = gira(SCRIPT, CASI)
     for nome in CASI:

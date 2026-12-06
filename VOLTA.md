@@ -55,10 +55,13 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   sola linea ssh del core: herdr-core la chiude dopo `machine_timeout` + 15 s senza dati, e dopo una caduta
   riprova con un'attesa che sale fino a `HC_RECONNECT_MS` (default 30 s e 30 s). `linea_core()` di
   `volta_mod.py`, in testa a ogni controllo (anche senza rete: prima di scaricare, #7243) e a ogni
-  installazione a mano, scrive `machine_timeout = 60` nel `config.toml` del core (un valore già scelto resta)
+  installazione a mano, scrive `machine_timeout = 60` nel `config.toml` del core (un valore già scelto resta;
+  `~/.config/herdr-core/config.toml`, su Windows `%APPDATA%/herdr-core/config.toml` come dice l'aiuto di hc,
+  dove `installa-herdr.sh` scrive anche la shell Git Bash, rev-5/12 n.27)
   e mette `HC_RECONNECT_MS=2000` in launchd (`launchctl setenv`), nei due LaunchAgent e, su Windows, nelle
   variabili dell'utente, con l'avviso `WM_SETTINGCHANGE` a Explorer (6/12/2026, banco VM88): senza, Volta
-  aperta da Start non la vedeva fino al prossimo accesso. Il core legge `machine_timeout` a ogni linea nuova, `HC_RECONNECT_MS` solo quando
+  aperta da Start non la vedeva fino al prossimo accesso. Un valore già scritto senza avviso lo riceve una
+  volta (segno `linea-avvisata.json` nella cache). Il core legge `machine_timeout` a ogni linea nuova, `HC_RECONNECT_MS` solo quando
   parte: al login parte dal LaunchAgent herdr-core di `servizi-gui.sh`, prima del controllo, e la variabile
   la porta quel plist. Oltre 75 s di buco il tetto è ssh (`ServerAliveCountMax=4`, nel codice del core). Banco VM84.
 - **L'aiutante firmato del core (25/11/2026, #6466).** Da launchd macOS nega a python3 la scrittura nel

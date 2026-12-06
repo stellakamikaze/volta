@@ -68,8 +68,8 @@ HZ19 Volta nella barra: barra.js monta volta.js e accetta il comando volta-<id>,
      lancia teletrasporto.py volta --scrivi e porta-volta, e senza teletrasporto.py non mostra niente.
 HZ20 Volta su Windows (9/11/2026): volta.js lancia volta_sonda.py e teletrasporto.py col Python di arturo.json
      (quello che installa-herdr.sh ha trovato), mai con un Python scritto a mano.
-HZ21 installa-herdr.sh su Windows scrive layout, mod e arturo.json in ~/.config/herdr-app e la shell
-     di herdr-core in ~/.config/herdr-core/config.toml, dove Herdr 0.1.14 li legge; niente in %APPDATA%.
+HZ21 installa-herdr.sh su Windows scrive layout, mod e arturo.json in ~/.config/herdr-app, dove Herdr 0.1.14 li
+     legge, e la shell di herdr-core in %APPDATA%/herdr-core/config.toml, dove la legge il core (rev-5/12 n.27).
      La shell va prima della prima tabella, e una `shell` dentro una tabella non conta (rev-5/12 n.27).
 HZ22 i tasti per sistema: su Windows keys-ctrl.json (Ctrl+Shift+A apre un progetto, Ctrl+Shift+M la nota)
      e nessun cmd, che lì è il tasto Windows; sui Mac keys.json con cmd-o. Su Windows nessun tasto di
@@ -1128,6 +1128,8 @@ def installa(repo: Path, casa: Path, sistema: str = "mac-arm", extra: dict | Non
         **os.environ,
         "HOME": str(casa / "home"),
         "USERPROFILE": str(casa / "home"),
+        # su Windows il config.toml di herdr-core va in %APPDATA%: mai quello vero di chi lancia il banco
+        "APPDATA": str(casa / "home" / "AppData" / "Roaming"),
         "HERDR_APP_HOME": str(app),
         "PROJECTS_BASE": str(casa / "progetti"),
         "ARTURO_HERDR_INSTALLER": str(finto),
@@ -1926,25 +1928,28 @@ def hz20(repo: Path, casa: Path) -> str | None:
 
 
 def hz21(repo: Path, casa: Path) -> str | None:
-    # APPDATA finto: il veleno (la cartella di prima) non deve scrivere nella cartella vera
+    # APPDATA finto: l'app non ci va, il config.toml di herdr-core sì (rev-5/12 n.27)
     r = installa(repo, casa, "windows", {"HERDR_APP_HOME": "", "APPDATA": str(casa / "appdata")})
     if r.returncode != 0 or "HERDR OK" not in r.stdout:
         return f"installazione Windows fallita rc={r.returncode}: {(r.stdout + r.stderr)[-200:]}"
     app = casa / "home" / ".config" / "herdr-app"
     if not (app / "layouts" / "arturo.json").is_file() or not (app / "arturo.json").is_file():
         return f"layout e arturo.json non sono in ~/.config/herdr-app, dove Herdr li legge su Windows"
-    core = casa / "home" / ".config" / "herdr-core" / "config.toml"
+    # herdr-core su Windows legge %APPDATA%\herdr-core\config.toml (aiuto di hc 0.1.22), l'app ~/.config/herdr-app
+    core = casa / "appdata" / "herdr-core" / "config.toml"
     if not core.is_file() or "shell = [" not in core.read_text(encoding="utf-8"):
-        return "la shell di herdr-core non è in ~/.config/herdr-core/config.toml"
-    if (casa / "appdata").exists():
-        return "l'installatore ha scritto in %APPDATA%, che Herdr su Windows non legge"
+        return "la shell di herdr-core non è in %APPDATA%/herdr-core/config.toml, dove il core la legge su Windows"
+    if (casa / "home" / ".config" / "herdr-core").exists():
+        return "l'installatore ha scritto la shell in ~/.config/herdr-core, che herdr-core su Windows non legge"
+    if (casa / "appdata" / "herdr-app").exists():
+        return "l'installatore ha scritto l'app in %APPDATA%, che Herdr su Windows non legge"
     # rev-5/12 n.27: con una tabella nel file la shell va prima della tabella, e una `shell` dentro la
     # tabella non conta; una shell già scelta in cima resta com'è
     import tomllib  # noqa: PLC0415
     for nome, prima, voluta in (("tabella", '[ssh]\nshell = "zsh"\n', None),
                                 ("scelta", 'shell = ["pwsh"]\n\n[ssh]\nport = 22\n', ["pwsh"])):
         sotto = casa / nome
-        conf = sotto / "home" / ".config" / "herdr-core" / "config.toml"
+        conf = sotto / "home" / "AppData" / "Roaming" / "herdr-core" / "config.toml"
         conf.parent.mkdir(parents=True)
         conf.write_text(prima, encoding="utf-8")
         r = installa(repo, sotto, "windows", {"HERDR_APP_HOME": ""})
@@ -21192,6 +21197,8 @@ VELENI = [
     ("HZ21", "shared/volta/installa-herdr.sh", "app_home=${HERDR_APP_HOME:-$HOME/.config/herdr-app}",
      'if [ "$sistema" = windows ]; then app_home=${HERDR_APP_HOME:-${APPDATA:-$HOME/AppData/Roaming}/herdr-app}; '
      "else app_home=${HERDR_APP_HOME:-$HOME/.config/herdr-app}; fi"),
+    ("HZ21", "shared/volta/installa-herdr.sh", 'core_conf="$(percorso "${APPDATA:-$HOME/AppData/Roaming}")/herdr-core/config.toml"',
+     'core_conf="$HOME/.config/herdr-core/config.toml"'),
     ("HZ21", "shared/volta/installa-herdr.sh", "!f && /^[[:space:]]*\\[/ { print ENVIRON[\"VOLTA_SHELL\"]; print \"\"; f = 1 } ", ""),
     ("HZ22", "shared/volta/installa-herdr.sh", '[ "$sistema" = mac-arm ] || { tasti=keys-ctrl.json; serie=keys-herdr.json; }', ":"),
     ("HZ22", "shared/volta/keys-ctrl.json", '"ctrl-shift-i": "arturo.note"', '"ctrl-shift-e": "arturo.note"'),
