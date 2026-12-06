@@ -88,7 +88,7 @@ git checkout -q volta
 git merge -q --ff-only origin/volta || fine "ERRORE: volta locale e origin/volta divergono" 1
 
 ultimo_tag() { git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1; }
-base=$(git describe --tags --abbrev=0 --match 'v[0-9]*' volta)
+base=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude 'v*.*.*.*' volta)
 nuovo=$(ultimo_tag)
 pubblicata=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$canale/app/latest.json" 2>/dev/null || true)
 say "volta su $base · Herdr ultimo $nuovo · canale ${pubblicata:-vuoto}"
@@ -191,7 +191,7 @@ if [[ $elenco_notice != "$elenco_vero" ]]; then
 fi
 
 versione=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-[[ v$versione == "$(git describe --tags --abbrev=0 --match 'v[0-9]*')" ]] || fine "ERRORE: Cargo.toml dice $versione, il tag è un altro" 1
+[[ v$versione == "$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude 'v*.*.*.*')" ]] || fine "ERRORE: Cargo.toml dice $versione, il tag è un altro" 1
 # La versione dell'app è quella del tag più il numero di build di Volta (#5631, 14/11/2026): 0.1.15.<n>,
 # con n i commit del ramo. build.rs la scrive nel binario da VOLTA_BUILD; senza, due build dello
 # stesso tag avevano la stessa versione e le app installate non scaricavano la seconda.

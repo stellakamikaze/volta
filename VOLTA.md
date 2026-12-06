@@ -377,7 +377,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (`riparazioni-unione.json` nella cache di Volta); `"ripara_unione": "spenta"` in `arturo.json` la toglie. Un
   conto rifiutato come riparabile va lo stesso alla barra: nella riga, e nel dialogo col pulsante "Ripara e
   unisci". Un vincitore che la barra non ha ancora letto si rilegge prima del "Non conosco il progetto"
-  (`rileggiProgetti`). Un'unione scaduta può essere ancora in corso e non si rilancia mai. Il clic su Unisci
+  (`rileggiProgetti`). Un'unione scaduta non è ancora in corso: al tetto exec di Herdr uccide Arturo con
+  tutto il gruppo, forse a metà, e l'unione va alla riparazione, che riprende dalla copia di prima (#7234).
+  Rinomina e Nuovo progetto scaduti dicono che possono essere rimasti a metà. Il clic su Unisci
   è il sì della persona per quella coppia sola. Banchi HZ198, HZ199, HZ200; prova dal vero S5 e S6.
 - Le schede delle sessioni di un'altra macchina (16/11/2026, #5802): nascono in uno spazio di quella macchina
   (`space.new` con `machine`), con `/usr/bin/env VOLTA_DA=<questa macchina> claude attach <id>` lanciato là
@@ -868,8 +870,10 @@ giorno alle 6:30: un'ora dopo `volta-sync.sh`. Registro: `~/Library/Logs/volta-b
   Il commit è `origin/volta` dopo un fetch, oppure quello di `--commit`. Ogni altro file di `main` si toglie.
   Un giro senza differenze non salva niente.
 - **Il tag del mod (#6244).** Sul commit di `main` va lo stesso `volta-mod-<N>` della fonte: il tag più alto
-  di `origin` con la stessa cartella `arturo/`, verificato con le firme del commit e firmato di nuovo con
-  `~/.ssh/volta-rilasci`. Se la cartella non ha ancora un tag firmato, lo script si ferma: prima va lanciato
+  di `origin` con la stessa cartella `arturo/`, verificato con le firme della copia di Volta installata su
+  quel Mac (`~/.config/herdr-app/firme`, `VOLTA_FIRME`) e firmato di nuovo con `~/.ssh/volta-rilasci`. Mai
+  con le firme del commit: le sceglie chi spinge, e la chiave vera rifirmava il suo tag (#7233, 5/12/2026,
+  banco PB21). Senza l'elenco installato lo script si ferma. Se la cartella non ha ancora un tag firmato, lo script si ferma: prima va lanciato
   `volta/dirama.py`. Senza la chiave si ferma anche lui, perché senza tag i tester non prendono il mod.
 - **La release `v<versione>`** porta la build del canale (`~/volta-canale`): il pacchetto, `latest.json` con
   versione e `sha256` e senza indirizzo, `changelog.md` se non è vuoto, `installa.sh`. Punta al commit di

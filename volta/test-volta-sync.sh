@@ -24,6 +24,7 @@
 # VS15 senza VOLTA_RELEASES_URL l'indirizzo viene da app_canale di arturo.json; senza nessuno dei due ERRORE
 # VS16 un conflitto nuovo arriva una sola volta al comando VOLTA_AVVISO
 # VS17 la build non vede VOLTA_RELEASES_URL: l'indirizzo del canale non finisce scritto nel binario
+# VS18 un tag a quattro numeri sulla punta (release pubblica, pubblica-beta.py --pubblico): resta ALLINEATA (#7232)
 #
 #   AGENTE_SCRIPT=<file> test-volta-sync.sh   VS13 su un'altra versione di volta-agente.sh
 #   VECCHIO_SCRIPT=<file> test-volta-sync.sh  gli stessi casi su un'altra versione dello script
@@ -41,7 +42,7 @@ fi
 [[ -n ${VECCHIO_SCRIPT:-} ]] && script=$VECCHIO_SCRIPT
 
 rossi=0
-CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08 VS09 VS10 VS11 VS12 VS13 VS14 VS15 VS16 VS17)
+CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08 VS09 VS10 VS11 VS12 VS13 VS14 VS15 VS16 VS17 VS18)
 ok() { echo "$1 VERDE"; }
 ko() { echo "$1 ROSSO: $2"; rossi=$((rossi + 1)); }
 g() { git -c user.name=banco -c user.email=banco@example.invalid "$@"; }
@@ -147,6 +148,15 @@ else ok VS17; fi
 corri
 if [[ $(cat "$t/rc") == 0 ]] && grep -q "VOLTA SYNC ALLINEATA" "$t/out"; then ok VS03
 else ko VS03 "exit $(cat "$t/rc"): $(tail -1 "$t/out")"; fi
+
+# VS18: la release pubblica mette v0.2.0.<build> sulla punta di volta su GitHub. Il sync lo scarica col fetch:
+# non deve prenderlo come base, se no il rebase --onto v0.2.0 v0.2.0.<build> butta le patch (#7232, 5/12/2026).
+git -C "$t/origin.git" tag v0.2.0.1500 volta
+corri
+if [[ $(cat "$t/rc") == 0 ]] && grep -q "VOLTA SYNC ALLINEATA" "$t/out"; then ok VS18
+else ko VS18 "exit $(cat "$t/rc"): $(tail -1 "$t/out")"; fi
+git -C "$t/origin.git" tag -d v0.2.0.1500 >/dev/null; git -C "$t/fork" tag -d v0.2.0.1500 >/dev/null 2>&1
+git -C "$t/fork" checkout -q volta 2>/dev/null; git -C "$t/fork" rebase --abort >/dev/null 2>&1
 
 # VS04: --solo-build non pubblica e non spinge.
 rm -rf "$t/canale"
