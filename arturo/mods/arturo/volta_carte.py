@@ -178,20 +178,41 @@ def scarta(testo):
     q = d.get("quando") if isinstance(d, dict) else None
     if not isinstance(k, str) or not k or len(k) > 80 or not isinstance(q, (int, float)) or isinstance(q, bool):
         return {"errore": "servono chiave e quando"}
-    tutte = scartate()
-    tutte.pop(k, None)
-    tutte[k] = q
-    tutte = dict(list(tutte.items())[-SCARTATE_MAX:])
     f = file_scartate()
     try:
         os.makedirs(os.path.dirname(f) or ".", exist_ok=True)
-        tmp = "%s.%d.tmp" % (f, os.getpid())
-        with open(tmp, "w", encoding="utf-8") as fh:
-            json.dump(tutte, fh, ensure_ascii=False)
-        os.replace(tmp, f)
+        # Lettura e scrittura sotto un lucchetto: due scarti partiti insieme leggevano lo stesso file e il secondo
+        # a scrivere perdeva la carta del primo (#7252, rilievo 33).
+        with open(f + ".lock", "a+", encoding="utf-8") as chiuso:
+            blocca(chiuso)
+            tutte = scartate()
+            tutte.pop(k, None)
+            tutte[k] = q
+            tutte = dict(list(tutte.items())[-SCARTATE_MAX:])
+            tmp = "%s.%d.tmp" % (f, os.getpid())
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(tutte, fh, ensure_ascii=False)
+            os.replace(tmp, f)
     except OSError as e:
         return {"errore": "non scrivo le scartate: %s" % str(e)[:120]}
     return {"ok": True, "scartate": len(tutte)}
+
+
+def blocca(fh):
+    """Lucchetto esclusivo che aspetta: flock su Mac e Linux, msvcrt.locking su Windows (si scioglie alla chiusura)."""
+    try:
+        import fcntl  # noqa: PLC0415
+    except ImportError:
+        import msvcrt  # noqa: PLC0415
+        fh.seek(0)
+        for _ in range(3):   # LK_LOCK riprova per 10 secondi, poi OSError: 30 secondi al massimo
+            try:
+                msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+                return
+            except OSError:
+                continue
+        raise OSError("lucchetto delle scartate occupato")
+    fcntl.flock(fh, fcntl.LOCK_EX)
 
 
 def recenti(ora=None, ore=RECENTI_ORE):
