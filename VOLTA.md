@@ -35,6 +35,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   in `~/.config/herdr-app/volta-mod/prima`. Si accende con `python3 arturo/volta_mod.py attiva <url>`, si
   spegne con `volta_mod.py manuale`; `volta_mod.py stato` dice versione ed ultimo esito, e alla voce `firma`
   l'ultimo tag verificato e installato.
+- Un `contorno()` interrotto dopo lo scambio (6/12/2026) si rifà al giro dopo: `volta.js` uccide il controllo
+  a 300 s, e VERSIONE dice già la versione nuova. `installa()` segna in `volta-mod/contorno.json` la versione
+  il cui contorno è arrivato in fondo; il giro ALLINEATO senza quel segno rifà `contorno()` intero (layout,
+  temi, firme, lanciatori, `volta_mod.py`), altrimenti solo tasti, aiutante e linea. Se `contorno()` fallisce
+  ancora (un file bloccato), il giro lo dice con `CONTORNO:`, resta ALLINEATO, riallinea tasti e aiutante e
+  riprova al giro dopo (rev-5/12 n.25). Banco VM86.
 - **Il core si aggiorna fuori dalla sandbox (24/11/2026, #6466).** Il controllo orario gira in `sandbox-exec`
   senza Documenti. Lì `hc update` non riesce a passare da launchd e avvia il core "directly": il core nuovo
   eredita la sandbox, le schede in `~/Documents` danno EPERM e Volta le manda in congedo (MacBook, 22/11).
@@ -44,16 +50,23 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   Un aggiornamento del core chiude tutte le schede della macchina: come l'app, avviene solo fra le 2 e le 6
   e, sul Mac, col computer fermo da 30 minuti. Dopo l'aggiornamento un core in sandbox è `errore`. Il campo
   `core` di `programmi-stato.json` dice `libero` e `da`. `attiva` e `disattiva` scrivono e tolgono i due
-  agenti; chi ha già il mod riceve il secondo al primo giro fuori dalla sandbox. Banco VM65-VM69.
+  agenti; chi ha già il mod riceve il secondo al primo giro fuori dalla sandbox. A core spento l'agente
+  non chiama `hc` (6/12/2026): `hc server status` lo riaccenderebbe, e un core fermato apposta tornava
+  acceso entro un'ora. Banco VM65-VM69, VM85.
 - **La linea fra i core su rete instabile (4/12/2026).** Tutte le sessioni di un'altra macchina passano da una
   sola linea ssh del core: herdr-core la chiude dopo `machine_timeout` + 15 s senza dati, e dopo una caduta
   riprova con un'attesa che sale fino a `HC_RECONNECT_MS` (default 30 s e 30 s). `linea_core()` di
   `volta_mod.py`, in testa a ogni controllo (anche senza rete: prima di scaricare, #7243) e a ogni
-  installazione a mano, scrive `machine_timeout = 60` nel `config.toml` del core (un valore già scelto resta)
+  installazione a mano, scrive `machine_timeout = 60` nel `config.toml` del core (un valore già scelto resta;
+  `~/.config/herdr-core/config.toml`, su Windows `%APPDATA%/herdr-core/config.toml` come dice l'aiuto di hc,
+  dove `installa-herdr.sh` scrive anche la shell Git Bash, rev-5/12 n.27)
   e mette `HC_RECONNECT_MS=2000` in launchd (`launchctl setenv`), nei due LaunchAgent e, su Windows, nelle
-  variabili dell'utente. Il core legge `machine_timeout` a ogni linea nuova, `HC_RECONNECT_MS` solo quando
-  parte: al login parte dal LaunchAgent herdr-core di `servizi-gui.sh`, prima del controllo, e la variabile
-  la porta quel plist. Oltre 75 s di buco il tetto è ssh (`ServerAliveCountMax=4`, nel codice del core). Banco VM84.
+  variabili dell'utente, con l'avviso `WM_SETTINGCHANGE` a Explorer (6/12/2026, banco VM88): senza, Volta
+  aperta da Start non la vedeva fino al prossimo accesso. Un valore già scritto senza avviso lo riceve una
+  volta (segno `linea-avvisata.json` nella cache). Il core legge `machine_timeout` a ogni linea nuova, `HC_RECONNECT_MS` solo quando
+  parte: al login parte prima del controllo, dal LaunchAgent herdr-core di `servizi-gui.sh`, che porta la
+  variabile nel plist, oppure dall'app con `hc connect`, che gliela aggiunge se manca (`src/hc.rs`). Il
+  controllo la mette anche senza aggiornamento automatico del mod, con `SPENTO` e `MANUALE` (rev-5/12 n.24). Oltre 75 s di buco il tetto è ssh (`ServerAliveCountMax=4`, nel codice del core). Banco VM84.
 - **L'aiutante firmato del core (25/11/2026, #6466).** Da launchd macOS nega a python3 la scrittura nel
   bundle di Herdr Core (protezione Gestione app), e `hc update` rifiuta con "update herdr-core the way it
   was installed". Il permesso va al programma che launchd lancia. Ora l'agente del core lancia
@@ -84,6 +97,11 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
     Impostazioni: tag leggero, nome dentro il tag diverso dal ref, chiave fuori elenco, N più basso di quello
     installato (`mod-tag.json` nella cache), stesso N con un altro oggetto. Si ricontrolla a ogni giro, e il mod
     riparte da solo quando il tag più alto torna firmato.
+  - L'oggetto del tag si confronta solo con la stessa sorgente (6/12/2026): `mod-tag.json` la segna, e il
+    repository dei tester firma di nuovo lo stesso `volta-mod-<N>`. Dopo `attiva <url>` con un'altra sorgente
+    resta il pavimento di N, non l'oggetto. Un N più basso su un'altra sorgente (chi torna all'installatore
+    pubblico, più indietro dei tester) non si installa, ma è un errore e non una compromissione: il mod resta
+    quello installato finché la sorgente non arriva a N. Banco VM87.
   - Una verifica che non parte (git prima della 2.34, OpenSSH prima della 8.2) è un errore, non una
     compromissione: il mod resta fermo e si riprova.
   - Una chiave nuova entra solo dentro un mod firmato da una chiave già in elenco. Persa una chiave, l'altra

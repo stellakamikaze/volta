@@ -350,10 +350,25 @@ fn connect_error(stderr: &str) -> Option<ConnectError> {
     }))
 }
 
+/// La linea fra i core (rev-5/12 n.24): herdr-core legge HC_RECONNECT_MS solo quando parte, e al login lo
+/// avvia spesso questo `hc connect`, prima che volta_mod.py metta la variabile in launchd o nel registro. Senza
+/// il LaunchAgent herdr-core il core restava col ritardo di serie (30 s) fino al riavvio dopo. Uguale a
+/// LINEA_RIPROVA_MS di arturo/volta_mod.py (banco VM84). Un valore già nell'ambiente resta.
+pub const RECONNECT_MS: &str = "2000";
+
+/// La variabile da aggiungere all'ambiente di `hc connect`, se manca.
+fn reconnect_env(present: Option<std::ffi::OsString>) -> Option<(&'static str, &'static str)> {
+    present.is_none().then_some(("HC_RECONNECT_MS", RECONNECT_MS))
+}
+
 impl Core {
     /// Connects to the user's core (starting it if needed) and switches to framed mode.
     pub fn connect() -> Result<Arc<Core>> {
-        let mut child = crate::spawn::command(crate::core_bin::path())
+        let mut command = crate::spawn::command(crate::core_bin::path());
+        if let Some((name, value)) = reconnect_env(std::env::var_os("HC_RECONNECT_MS")) {
+            command.env(name, value);
+        }
+        let mut child = command
             .arg("connect")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
@@ -617,6 +632,12 @@ pub fn offline() -> Arc<Core> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn hc_connect_carries_the_reconnect_delay_unless_already_set() {
+        assert_eq!(reconnect_env(None), Some(("HC_RECONNECT_MS", "2000")));
+        assert_eq!(reconnect_env(Some("500".into())), None);
+    }
 
     #[test]
     fn a_core_that_never_answers_hello_is_dropped_at_the_deadline() {

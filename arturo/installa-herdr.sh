@@ -190,11 +190,17 @@ PY
 
 # 4. Su Windows i terminali di Herdr partono in Git Bash, come vuole Arturo.
 if [ "$sistema" = windows ]; then
-  # come per l'app: herdr-core legge ~/.config/herdr-core/config.toml anche su Windows (hc --help)
-  core_conf="$HOME/.config/herdr-core/config.toml"
+  # herdr-core su Windows legge %APPDATA%\herdr-core\config.toml, non ~/.config come l'app: lo dice il suo
+  # aiuto (hc 0.1.22), e config_core() di volta_mod.py scrive lì machine_timeout (rev-5/12 n.27).
+  core_conf="$(percorso "${APPDATA:-$HOME/AppData/Roaming}")/herdr-core/config.toml"
   mkdir -p "$(dirname "$core_conf")"
-  if ! grep -q '^shell' "$core_conf" 2>/dev/null; then
-    printf 'shell = ["%s", "-l"]\n' "$(percorso "$(command -v bash)")" >> "$core_conf"
+  touch "$core_conf"
+  # La chiave va prima della prima tabella ([...]), come con_timeout() di volta_mod.py: dopo, TOML la leggerebbe
+  # dentro la tabella. Una `shell` dentro una tabella non conta (rev-5/12 n.27).
+  if ! awk '/^[[:space:]]*\[/ { exit } /^[[:space:]]*shell[[:space:]]*=/ { t = 1; exit } END { exit !t }' "$core_conf"; then
+    VOLTA_SHELL=$(printf 'shell = ["%s", "-l"]' "$(percorso "$(command -v bash)")") \
+      awk '!f && /^[[:space:]]*\[/ { print ENVIRON["VOLTA_SHELL"]; print ""; f = 1 } { print } END { if (!f) print ENVIRON["VOLTA_SHELL"] }' \
+      "$core_conf" > "$core_conf.nuovo" && mv "$core_conf.nuovo" "$core_conf"
   fi
 fi
 
