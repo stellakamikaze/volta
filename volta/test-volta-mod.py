@@ -184,6 +184,9 @@ VM84 la linea fra i core (4/12/2026): l'installazione scrive machine_timeout = 6
      porta HC_RECONNECT_MS, perché al login il core parte prima del controllo (#7243)
 VM85 senza node nel PATH il banco esce rosso prima dei casi (rev-5/12 n.47): i casi dei moduli JS (VM81-VM83 e
      gli altri) uscirebbero verdi senza provare niente
+VM86 i rami di linea_core() che il Banco salta con VOLTA_LINEA_PROVA (rev-5/12 n.49), con launchctl e registro
+     finti: sul Mac setenv parte solo se getenv non dà LINEA_RIPROVA_MS, su Windows SetValueEx solo se il
+     valore nell'utente è diverso
 """
 from __future__ import annotations
 
@@ -200,7 +203,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -3776,7 +3779,74 @@ def vm85(b: Banco):
     return None
 
 
-PROVE = {"VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+# linea_core() con launchctl (subprocess.run) e winreg finti, in un Python a parte: sys.platform e os.name
+# cambiano solo lì. Argomenti: script, config.toml, piattaforma (darwin o nt), valore già presente ("" = niente).
+LINEA_FINTA = r"""import importlib.util, json, os, subprocess, sys, types
+from pathlib import Path
+script, cfg, piattaforma, presente = sys.argv[1], Path(sys.argv[2]), sys.argv[3], sys.argv[4]
+os.environ.pop("VOLTA_LINEA_PROVA", None)
+spec = importlib.util.spec_from_file_location("volta_mod_linea", script)
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+m.config_core = lambda: cfg
+chiamate, reg = [], ({"HC_RECONNECT_MS": presente} if presente else {})
+def run(cmd, **kw):
+    chiamate.append(list(cmd))
+    return subprocess.CompletedProcess(cmd, 0, stdout=presente + "\n" if "getenv" in cmd else "", stderr="")
+subprocess.run = run
+class Chiave:
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+def leggi(k, nome):
+    if nome not in reg:
+        raise OSError(2, "assente")
+    return reg[nome], 1
+def scrivi(k, nome, _r, _t, valore):
+    chiamate.append(["SetValueEx", nome, valore])
+    reg[nome] = valore
+w = types.ModuleType("winreg")
+w.HKEY_CURRENT_USER, w.KEY_READ, w.KEY_WRITE, w.REG_SZ = 1, 1, 2, 1
+w.OpenKey, w.QueryValueEx, w.SetValueEx = (lambda *a: Chiave()), leggi, scrivi
+sys.modules["winreg"] = w
+sys.platform = "darwin" if piattaforma == "darwin" else "win32"
+os.name = "posix" if piattaforma == "darwin" else "nt"
+esito = m.linea_core()
+print(json.dumps({"esito": esito, "chiamate": chiamate, "valore": m.LINEA_RIPROVA_MS}))
+"""
+
+
+def vm86(b: Banco):
+    """I rami launchctl e winreg di linea_core: la variabile si scrive solo se manca o è diversa."""
+    finto = b.t / "linea_finta.py"
+    finto.write_text(LINEA_FINTA, encoding="utf-8")
+    cfg = b.t / "core" / "config.toml"
+    env = {k: v for k, v in os.environ.items() if k != "VOLTA_LINEA_PROVA"}
+
+    def giro(piattaforma, presente):
+        r = subprocess.run([sys.executable, str(finto), str(b.script), str(cfg), piattaforma, presente],
+                           capture_output=True, text=True, env=env, timeout=60)
+        if r.returncode != 0:
+            raise RuntimeError("linea_core finta: %s" % r.stderr.strip()[-300:])
+        return json.loads(r.stdout.strip().splitlines()[-1])
+
+    v = giro("darwin", "30000")
+    giusto = v["valore"]
+    attese = [["launchctl", "getenv", "HC_RECONNECT_MS"], ["launchctl", "setenv", "HC_RECONNECT_MS", giusto]]
+    if v["chiamate"] != attese or "HC_RECONNECT_MS in launchd" not in v["esito"]:
+        return f"Mac, launchd senza il valore giusto: setenv non parte come deve: {v}"
+    v = giro("darwin", giusto)
+    if v["chiamate"] != [attese[0]] or v["esito"] != "allineata":
+        return f"Mac, launchd già col valore giusto: setenv parte lo stesso: {v}"
+    v = giro("nt", "")
+    if v["chiamate"] != [["SetValueEx", "HC_RECONNECT_MS", giusto]] or "nell'utente" not in v["esito"]:
+        return f"Windows, variabile assente: SetValueEx non parte come deve: {v}"
+    v = giro("nt", giusto)
+    if v["chiamate"] or v["esito"] != "allineata":
+        return f"Windows, variabile già giusta: SetValueEx parte lo stesso: {v}"
+    return None
+
+
+PROVE = {"VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -3786,6 +3856,10 @@ VELENI = [
     ("VM84", '    if re.search(r"(?m)^\\s*machine_timeout\\s*=", testo):\n        return None', '    if False:\n        return None'),
     ("VM84", "    if m:\n        return testo[:m.start()] + riga", "    if False:\n        return testo[:m.start()] + riga"),
     ("VM84", "<key>HC_RECONNECT_MS</key><string>2000</string></dict>", "</dict>"),
+    ("VM86", "            if r.stdout.strip() != LINEA_RIPROVA_MS:\n", "            if True:\n"),
+    ("VM86", 'subprocess.run(["launchctl", "setenv", "HC_RECONNECT_MS", LINEA_RIPROVA_MS], capture_output=True, timeout=10)', "None"),
+    ("VM86", "                if str(attuale) != LINEA_RIPROVA_MS:\n", "                if True:\n"),
+    ("VM86", 'winreg.SetValueEx(k, "HC_RECONNECT_MS", 0, winreg.REG_SZ, LINEA_RIPROVA_MS)', "None"),
     ("VM84", 'base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")\n    return base / "herdr-core"', 'base = Path(os.environ.get("APPDATA") or Path.home() / ".config")\n    return base / "herdr-core"'),
     ("VM79", '            return "%s/%s" % (canale, nome)', '            return "%s/app/%s" % (canale, nome)'),
     ("VM79", '        return "%s/releases/download/v%s/%s" % (canale[:-len(GITHUB_ULTIMA)], versione, nome)',
