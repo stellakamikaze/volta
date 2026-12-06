@@ -15,6 +15,12 @@ DR06 PROGRAMMA gira davvero: se git non entra su GitHub (via ssh gh non legge il
      il LaunchAgent del mod e ne riporta l'esito; senza quell'errore non lo tocca; un kickstart fallito lo dice.
 DR07 PROGRAMMA mette ~/.local/bin, /opt/homebrew/bin e /usr/local/bin davanti al PATH di ssh, che resta in coda
      (27/11/2026, #6737).
+DR08 firma_tag non firma una punta di origin/volta che il checkout non ha: un push senza chiave, col checkout
+     indietro, si ferma e dice di fare git pull (#7248).
+DR09 una chiave aggiunta ai firmatari da un push senza firma ferma la firma anche col checkout alla punta, e il
+     motivo nomina la chiave; con --nuovi-firmatari (la conferma) il tag nasce.
+DR10 il caso buono: il mod di chi firma è sulla punta, volta-mod-2 nasce e si verifica; rilanciato non firma di nuovo.
+DR11 la chiave di chi firma vale solo se è nella copia installata dei firmatari; senza copia installata niente firma.
 """
 from __future__ import annotations
 
@@ -49,7 +55,7 @@ def lancia(argv: list, macchine: list, tester_per: dict) -> tuple[int, str, list
             return dict(tester_per.get(nome, {"salta": "niente canale"}))
         return dict(GIRO)
     vecchi = dr.gira, dr.macchine, dr.firma_tag
-    dr.gira, dr.macchine, dr.firma_tag = gira, (lambda: macchine), (lambda: "volta-mod-9")
+    dr.gira, dr.macchine, dr.firma_tag = gira, (lambda: macchine), (lambda **k: "volta-mod-9")
     out = io.StringIO()
     try:
         with contextlib.redirect_stdout(out):
@@ -226,7 +232,147 @@ def dr07() -> str:
     return ""
 
 
-CASI = {"DR01": dr01, "DR02": dr02, "DR03": dr03, "DR04": dr04, "DR05": dr05, "DR06": dr06, "DR07": dr07}
+# --- firma del mod (#7248): firma_tag su un remoto git vero, con una chiave SSH di prova ---
+
+def _git(cwd: Path, *a: str) -> str:
+    r = subprocess.run(["git", "-c", "user.name=banco", "-c", "user.email=banco@example.invalid", *a], cwd=str(cwd),
+                       capture_output=True, text=True, timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError("git %s: %s" % (" ".join(a[:2]), r.stderr.strip()[-300:]))
+    return r.stdout.strip()
+
+
+def _chiave(cartella: Path, nome: str) -> tuple[Path, str]:
+    """Una chiave ed25519 senza passphrase e la sua riga di allowed_signers."""
+    k = cartella / nome
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", nome, "-f", str(k)], check=True,
+                   capture_output=True, timeout=30)
+    tipo, corpo = k.with_name(nome + ".pub").read_text(encoding="utf-8").split()[:2]
+    return k, '%s namespaces="git" %s %s\n' % (nome, tipo, corpo)
+
+
+@contextlib.contextmanager
+def rete_firma():
+    """Un remoto con il ramo volta, il checkout di chi firma (con la chiave e la copia installata dei
+    firmatari) e quello di chi fa push senza chiave. Il primo tag volta-mod-1 nasce da firma_tag stesso."""
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        chiave, riga = _chiave(t, "firmatario")
+        origin, firma, altro, installati = t / "origin.git", t / "firma", t / "altro", t / "app" / "firme"
+        _git(t, "init", "--quiet", "--bare", str(origin))
+        _git(t, "init", "--quiet", "-b", dr.RAMO, str(firma))
+        (firma / "arturo" / "firme").mkdir(parents=True)
+        (firma / "arturo" / "mod.py").write_text("print('mod')\n", encoding="utf-8")
+        (firma / dr.FIRMATARI).write_text(riga, encoding="utf-8")
+        _git(firma, "add", "-A")
+        _git(firma, "commit", "--quiet", "-m", "mod")
+        _git(firma, "remote", "add", "origin", str(origin))
+        _git(firma, "push", "--quiet", "origin", dr.RAMO)
+        _git(t, "clone", "--quiet", "-b", dr.RAMO, str(origin), str(altro))
+        installati.mkdir(parents=True)
+        (installati / "volta.allowed_signers").write_text(riga, encoding="utf-8")
+        vecchi = dr.REPO, dr.CHIAVE, os.environ.get("VOLTA_FIRME")
+        dr.REPO, dr.CHIAVE, os.environ["VOLTA_FIRME"] = firma, chiave, str(installati)
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                primo = dr.firma_tag()
+            if primo != "volta-mod-1":
+                raise RuntimeError("il primo tag non nasce: %r" % primo)
+            yield {"t": t, "firma": firma, "altro": altro, "origin": origin, "riga": riga, "installati": installati}
+        finally:
+            dr.REPO, dr.CHIAVE = vecchi[0], vecchi[1]
+            if vecchi[2] is None:
+                os.environ.pop("VOLTA_FIRME", None)
+            else:
+                os.environ["VOLTA_FIRME"] = vecchi[2]
+
+
+def _spingi(clone: Path, file: str, testo: str, modo: str = "w") -> None:
+    p = clone / file
+    p.parent.mkdir(parents=True, exist_ok=True)
+    with open(p, modo, encoding="utf-8") as f:
+        f.write(testo)
+    _git(clone, "add", "-A")
+    _git(clone, "commit", "--quiet", "-m", "push di " + clone.name)
+    _git(clone, "push", "--quiet", "origin", dr.RAMO)
+
+
+def _tag_remoti(r: dict) -> list:
+    return [x for x in _git(r["t"], "ls-remote", "--tags", str(r["origin"]), "volta-mod-*").split() if "refs/tags" in x and not x.endswith("^{}")]
+
+
+def _firma(**k) -> tuple[str, str]:
+    """firma_tag: (tag, "") se firma o rende un tag, ("", motivo) se si ferma."""
+    try:
+        with contextlib.redirect_stderr(io.StringIO()):
+            return dr.firma_tag(**k), ""
+    except dr.Fermo as e:
+        return "", str(e)
+
+
+def dr08() -> str:
+    """Un push senza chiave arriva sulla punta e il checkout di chi firma è indietro: niente firma."""
+    with rete_firma() as r:
+        _spingi(r["altro"], "arturo/estraneo.py", "print('mai visto')\n")
+        tag, motivo = _firma()
+        if tag or not motivo:
+            return "firmata una punta che questo checkout non ha: %r" % tag
+        if len(_tag_remoti(r)) != 1:
+            return "un tag nuovo è arrivato sul remoto: %s" % _tag_remoti(r)
+        if "git pull" not in motivo:
+            return "il motivo non dice di allineare il checkout: %r" % motivo
+    return ""
+
+
+def dr09() -> str:
+    """Una chiave aggiunta ai firmatari da un push senza firma: fermo anche col checkout alla punta;
+    con --nuovi-firmatari (la conferma esplicita) il tag nasce."""
+    with rete_firma() as r:
+        _, estranea = _chiave(r["t"], "estraneo")
+        _spingi(r["altro"], dr.FIRMATARI, estranea, "a")
+        _git(r["firma"], "pull", "--quiet", "--ff-only", "origin", dr.RAMO)
+        tag, motivo = _firma()
+        if tag or "firmatari" not in motivo or "estraneo" not in motivo:
+            return "chiave nuova firmata senza conferma, o motivo muto: %r %r" % (tag, motivo)
+        if len(_tag_remoti(r)) != 1:
+            return "un tag nuovo è arrivato sul remoto: %s" % _tag_remoti(r)
+        tag, motivo = _firma(nuovi_firmatari=True)
+        if tag != "volta-mod-2":
+            return "con la conferma il tag non nasce: %r %r" % (tag, motivo)
+    return ""
+
+
+def dr10() -> str:
+    """Il caso buono: il mod di chi firma è sulla punta, il tag nuovo nasce e si verifica; rilanciato rende
+    lo stesso tag senza firmarne un altro."""
+    with rete_firma() as r:
+        _spingi(r["firma"], "arturo/nuovo.py", "print('nuovo')\n")
+        tag, motivo = _firma()
+        if tag != "volta-mod-2":
+            return "il mod pubblicato da chi firma non riceve il tag: %r %r" % (tag, motivo)
+        tag, motivo = _firma()
+        if tag != "volta-mod-2" or len(_tag_remoti(r)) != 2:
+            return "il secondo giro firma di nuovo: %r %s" % (tag, _tag_remoti(r))
+    return ""
+
+
+def dr11() -> str:
+    """La chiave di chi firma vale solo se è nella copia installata dei firmatari, non nella punta."""
+    with rete_firma() as r:
+        (r["installati"] / "volta.allowed_signers").write_text("# vuoto\n", encoding="utf-8")
+        _spingi(r["firma"], "arturo/nuovo.py", "print('nuovo')\n")
+        tag, motivo = _firma(nuovi_firmatari=True)
+        if tag or "non può firmare" not in motivo:
+            return "firma con una chiave fuori dalla copia installata: %r %r" % (tag, motivo)
+        os.unlink(r["installati"] / "volta.allowed_signers")
+        tag, motivo = _firma()
+        if tag or "installat" not in motivo:
+            return "senza copia installata dei firmatari firma lo stesso: %r %r" % (tag, motivo)
+    return ""
+
+
+CASI = {"DR01": dr01, "DR02": dr02, "DR03": dr03, "DR04": dr04, "DR05": dr05, "DR06": dr06, "DR07": dr07, "DR08": dr08, "DR09": dr09, "DR10": dr10,
+        "DR11": dr11}
 
 
 def main() -> int:
