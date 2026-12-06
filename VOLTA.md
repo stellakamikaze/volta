@@ -868,8 +868,10 @@ giorno alle 6:30: un'ora dopo `volta-sync.sh`. Registro: `~/Library/Logs/volta-b
   Il commit è `origin/volta` dopo un fetch, oppure quello di `--commit`. Ogni altro file di `main` si toglie.
   Un giro senza differenze non salva niente.
 - **Il tag del mod (#6244).** Sul commit di `main` va lo stesso `volta-mod-<N>` della fonte: il tag più alto
-  di `origin` con la stessa cartella `arturo/`, verificato con le firme del commit e firmato di nuovo con
-  `~/.ssh/volta-rilasci`. Se la cartella non ha ancora un tag firmato, lo script si ferma: prima va lanciato
+  di `origin` con la stessa cartella `arturo/`, verificato con le firme della copia di Volta installata su
+  quel Mac (`~/.config/herdr-app/firme`, `VOLTA_FIRME`) e firmato di nuovo con `~/.ssh/volta-rilasci`. Mai
+  con le firme del commit: le sceglie chi spinge, e la chiave vera rifirmava il suo tag (#7233, 5/12/2026,
+  banco PB21). Senza l'elenco installato lo script si ferma. Se la cartella non ha ancora un tag firmato, lo script si ferma: prima va lanciato
   `volta/dirama.py`. Senza la chiave si ferma anche lui, perché senza tag i tester non prendono il mod.
 - **La release `v<versione>`** porta la build del canale (`~/volta-canale`): il pacchetto, `latest.json` con
   versione e `sha256` e senza indirizzo, `changelog.md` se non è vuoto, `installa.sh`. Punta al commit di
