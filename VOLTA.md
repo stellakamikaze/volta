@@ -99,7 +99,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
     riparte da solo quando il tag più alto torna firmato.
   - L'oggetto del tag si confronta solo con la stessa sorgente (6/12/2026): `mod-tag.json` la segna, e il
     repository dei tester firma di nuovo lo stesso `volta-mod-<N>`. Dopo `attiva <url>` con un'altra sorgente
-    resta il pavimento di N, non l'oggetto. Banco VM87.
+    resta il pavimento di N, non l'oggetto. Un N più basso su un'altra sorgente (chi torna all'installatore
+    pubblico, più indietro dei tester) non si installa, ma è un errore e non una compromissione: il mod resta
+    quello installato finché la sorgente non arriva a N. Banco VM87.
   - Una verifica che non parte (git prima della 2.34, OpenSSH prima della 8.2) è un errore, non una
     compromissione: il mod resta fermo e si riprova.
   - Una chiave nuova entra solo dentro un mod firmato da una chiave già in elenco. Persa una chiave, l'altra

@@ -425,6 +425,12 @@ def scarica(url: str, ramo: str = RAMO) -> tuple[Path | None, str, dict]:
     n, nome, oggetto = elenco[-1]
     info = {"tag": nome, "n": n, "tag_oggetto": oggetto, "sorgente": url}
     noto = tag_noto()
+    if n < noto["n"] and noto.get("sorgente", url) != url:
+        # Un'altra sorgente più indietro (rev-5/12 n.29): chi torna dal repository dei tester all'installatore
+        # pubblico. Il pavimento tiene il mod installato, ma non è una compromissione: si aspetta che la
+        # sorgente nuova arrivi a N.
+        return None, ("la sorgente in uso ha il mod firmato %s, più vecchio di quello installato (%s) da un'altra "
+                      "sorgente: resta questo finché la sorgente non lo raggiunge" % (nome, noto.get("tag"))), info
     if n < noto["n"]:
         return None, ("il mod firmato più recente del repository è %s, più vecchio di quello installato (%s): un tag "
                       "tolto o una fonte diversa" % (nome, noto.get("tag"))), dict(info, compromesso=True)

@@ -190,7 +190,8 @@ VM86 un contorno() interrotto dopo lo scambio (volta.js uccide il controllo a 30
      un contorno che fallisce sempre lascia il giro ALLINEATO, senza segno, e si rifà tolto il guasto (rev-5/12 n.25)
 VM87 un cambio di sorgente (`attiva` col repository dei tester, dove lo stesso volta-mod-<N> è firmato di nuovo)
      non è una compromissione: ALLINEATO e mod-tag.json con la sorgente nuova; sulla stessa sorgente lo stesso
-     N con un altro oggetto resta COMPROMESSO
+     N con un altro oggetto resta COMPROMESSO; un N più basso su un'altra sorgente è un errore, non una compromissione,
+     e il mod resta quello installato (rev-5/12 n.29)
 VM88 su Windows (simulato con winreg e ctypes finti, gira su ogni sistema) HC_RECONNECT_MS scritta nel registro
      manda WM_SETTINGCHANGE "Environment" una volta; col valore già giusto niente scrittura e niente avviso,
      ma un valore già nel registro senza il segno dell'avviso lo riceve una volta (rev-5/12 n.40);
@@ -3871,6 +3872,20 @@ def vm87(b: Banco):
     rc, out = b.lancia("controlla")
     if rc != 1 or "COMPROMESSO" not in out or "cambiato" not in b.stato().get("motivo", ""):
         return f"stesso N con un altro oggetto sulla stessa sorgente: rc {rc}, {out[-200:]}"
+    # il ritorno all'installatore pubblico, più indietro dei tester: un N più basso su un'altra sorgente non
+    # si installa ma non è una compromissione (rev-5/12 n.29, secondo giro)
+    (tester / "arturo/mods/arturo/main.js").write_text("// tester 2\n", encoding="utf-8")
+    g(tester, "commit", "-qam", "tester 2")
+    g(tester, "-c", "gpg.format=ssh", "-c", "user.signingkey=" + str(b.chiave), "tag", "-s", "-m", "volta-mod-2", "volta-mod-2")
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "AGGIORNATO" not in out:
+        return f"volta-mod-2 dei tester: rc {rc}, {out[-200:]}"
+    b.lancia("attiva", b.url())
+    rc, out = b.lancia("controlla")
+    if "COMPROMESSO" in out or b.stato().get("esito") == "compromesso" or "più vecchio" not in b.stato().get("motivo", ""):
+        return f"un N più basso su un'altra sorgente dà una compromissione: rc {rc}, {out[-200:]}, {b.stato()}"
+    if (b.mod() / "main.js").read_text(encoding="utf-8") != "// tester 2\n":
+        return "un N più basso su un'altra sorgente ha riportato indietro il mod"
     return None
 
 
@@ -3941,6 +3956,7 @@ VELENI = [
     ("VM88", ' or leggi(segno).get("avvisato") != LINEA_RIPROVA_MS:', ':'),
     ("VM88", '    if os.name == "nt":\n        base = Path(os.environ.get("APPDATA")', '    if False:\n        base = Path(os.environ.get("APPDATA")'),
     ("VM87", '    stessa = noto.get("sorgente", url) == url\n', '    stessa = True\n'),
+    ("VM87", '    if n < noto["n"] and noto.get("sorgente", url) != url:', '    if False:'),
     ("VM87", '    noti = [leggi(cache() / TAG_NOTO), leggi(app_home() / "mods" / "arturo" / "VERSIONE")]',
      '    noti = [leggi(app_home() / "mods" / "arturo" / "VERSIONE"), leggi(cache() / TAG_NOTO)]'),
     ("VM87", '("n", "tag", "tag_oggetto", "sorgente", "versione", "commit")', '("n", "tag", "tag_oggetto", "versione", "commit")'),
@@ -4003,7 +4019,7 @@ VELENI = [
     ("VM62", '    if rc == 0 and tipo.strip() != "tag":\n', '    if False:\n'),
     ("VM62", '        if not dentro or dentro.group(1) != tag:\n', '        if False:\n'),
     ("VM62", '    if n < noto["n"]:\n', '    if False:\n'),
-    ("VM62", '    if n == noto["n"] and noto.get("tag_oggetto") and oggetto != noto["tag_oggetto"]:\n', '    if False:\n'),
+    ("VM62", '    if n == noto["n"] and noto.get("tag_oggetto") and oggetto != noto["tag_oggetto"] and stessa:\n', '    if False:\n'),
     ("VM62", '    if FIRMA_SBAGLIATA.search(out or ""):\n', '    if False:\n'),
     ("VM62", '        return "manca %s: la firma del mod non si può verificare" % FIRMATARI, True\n',
      '        return "", False\n'),
