@@ -40,6 +40,7 @@ import os
 import subprocess
 import sys
 import time
+import zlib
 # Niente .pyc nella cartella del mod: Herdr ricarica il mod a ogni file nuovo che vi compare, anche in
 # __pycache__, e la ricarica ferma per sempre le attese di Volta (cx.sleep di Sposta, #5556, 13/11/2026).
 # La variabile vale per i Python figli (lo spostamento staccato, il microfono).
@@ -454,7 +455,10 @@ def esegui(nome, codice, dati, entrata=None, timeout=vs.ATTESA_AZIONE):
             rc, out, err = vs.lancia([sys.executable, "-c", codice, arg], timeout=timeout,
                                      entrata=entrata if entrata is not None else "")
         else:
-            avvio = "import base64;exec(base64.b64decode('%s'))" % base64.b64encode(codice.encode()).decode()
+            # compresso e senza commenti, come la SONDA: in base64 semplice PREPARA faceva 9984 caratteri, oltre
+            # gli 8191 di una riga di cmd.exe, e uno Sposta da o verso Windows si fermava al primo passo
+            avvio = "import base64,zlib;exec(zlib.decompress(base64.b64decode('%s')))" % base64.b64encode(
+                zlib.compress(vs.senza_commenti(codice).encode(), 9)).decode()
             rc, out, err, py = vs.remoto(nome, avvio, [arg], attesa=timeout, entrata=entrata)
             if py is None:
                 return {"errore": "nessun Python su %s" % nome}

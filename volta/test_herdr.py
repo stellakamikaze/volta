@@ -475,6 +475,8 @@ HZ102 Sposta su porta la conversazione (12/11/2026): gli script di volta_sposta.
      PACCO e SCARICA portano trascrizione e cartella, tengono da parte la copia di prima e rifiutano un
      pacco con un nome fuori dalla cartella; SEGNA scrive il progetto con fonte teletrasporto, senza /inizio,
      attraverso hooks/scheda_file.py; dal repository di Volta, senza il plugin, dà errore e non scrive (#6421).
+     Verso un'altra macchina esegui() manda gli script compressi: la riga di hc exec sta negli 8191 caratteri
+     di cmd.exe, e LEGGI e PREPARA girano lo stesso (rev-5/12 n.39).
 HZ103 trascinare una sessione su un altro progetto (12/11/2026: "voglio poter fare drag & drop"):
      sessioni.js con node: mosso() passa da clic a trascinamento a MOSSA_PX; arrivoTrascino() dà lo slug
      del progetto d'arrivo e null sullo stesso progetto, nella vista per macchina, su "Senza progetto",
@@ -10645,6 +10647,18 @@ if os.path.exists(f):
     out["segna"] = [scheda.get("progetto"), scheda.get("fonte"), "inizio" in scheda]
 else:
     out["segna"] = segnato.get("errore")
+# Su un'altra macchina gli script passano da hc exec in una riga: su Windows cmd.exe ne regge 8191 caratteri
+# (rev-5/12 n.39). Qui remoto() li lancia davvero, e misura la riga.
+righe = []
+def finto_remoto(nome, avvio, args=(), attesa=None, entrata=None):
+    env = {**os.environ, "HERDR_APP_HOME": os.path.join(casa, nome, "herdr"), "CLAUDE_CONFIG_DIR": os.path.join(casa, nome, "claude")}
+    righe.append(len(subprocess.list2cmdline(["python3", "-c", avvio, *args])))
+    r = subprocess.run([sys.executable, "-c", avvio, *args], capture_output=True, text=True, input=entrata or "", env=env, timeout=120)
+    return r.returncode, r.stdout, r.stderr, "python3"
+vs.vs.remoto = finto_remoto
+lontano = vs.esegui("da", vs.LEGGI, {"cartella": progetto, "sid": sid})
+di_nuovo = vs.esegui("a", vs.PREPARA, {"rel": lontano.get("rel"), "git": lontano.get("git"), "nome": "a", "clone": vs.vs.FASI["clone"]})
+out["riga"] = [max(righe), lontano.get("rel"), di_nuovo.get("errore")]
 print(json.dumps(out))
 '''
 
@@ -10680,6 +10694,8 @@ def hz102(repo: Path, casa: Path) -> str | None:
         return f"SCARICA apre un pacco con un nome fuori dalla cartella: {g['cattivo']}"
     if not g["fuori"]:
         return "LEGGI accetta una cartella fuori dalla base dei progetti"
+    if g["riga"][0] > 8191 or g["riga"][1:] != ["prova", None]:
+        return f"verso un'altra macchina gli script di Sposta non stanno in una riga di cmd.exe, o non girano: {g['riga']}"
     if not arturo:
         if "scheda_file.py" not in str(g["segna"]):
             return f"SEGNA senza il plugin di Arturo non dà errore: {g['segna']}"
