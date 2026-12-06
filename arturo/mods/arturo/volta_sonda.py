@@ -2816,7 +2816,7 @@ def riprendi_con(nome, sid_lavoro, session_id, prompt, cartella=None, regola="co
             return {"errore": "Claude non riprende in background una sessione in %s (cartella non fidata): la lascio "
                     "aperta, perché fermarla adesso la chiuderebbe senza /fine. Per chiuderla: nel Terminale lancia "
                     "cd \"%s\" e poi claude, scegli \"Yes, I trust this folder\", esci con /exit e richiudila."
-                    % (dove, dove), "rifiutata": True, "fermata": False, "fiducia": True}
+                    % (dove, dove), "rifiutata": True, "fermata": False, "fiducia": True, "prompt": prompt}
     fermata = azione(nome, "stop", sid_lavoro, congedo=True, regola=regola)  # già ferma risponde con un errore: si va avanti
     if fermata.get("rifiutata"):
         return {"errore": fermata["errore"], "rifiutata": True, "fermata": False}

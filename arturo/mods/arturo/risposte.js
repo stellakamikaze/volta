@@ -3,8 +3,8 @@
 // dei permessi e il registro delle carte (volta_carte.py). Lo chiamano la Coda e la colonna di volta.js.
 // Staccato da dati.js il 27/11/2026 (#5585): dati.js resta la base (config, schede, registro).
 
-import { exec, appHome, hc } from "herdr";
-import { casellaVuota, daIniziare, eraSuggerimento, nonForzare, PROVA_SUGGERIMENTO, testoCasella, daPortare, dialogoPermesso, entroDi, percheNonEntra, permessoCombacia, tettoDi } from "./sessioni.js";
+import { exec, appHome, hc, terminals } from "herdr";
+import { claudeDavanti, casellaVuota, daIniziare, eraSuggerimento, nonForzare, PROVA_SUGGERIMENTO, testoCasella, daPortare, dialogoPermesso, entroDi, percheNonEntra, permessoCombacia, tettoDi } from "./sessioni.js";
 import { cambiaSessione, config, esito, nomeMacchina, nuda, pausa, terminaliDi } from "./dati.js";
 
 // Porta in Claude Code il nome scritto dalla persona: /rename nella scheda della sessione, così il
@@ -60,27 +60,70 @@ async function scriviRisposta(s, testo) {
   for (const a of schede) {
     if (await nuda(a)) continue;
     try {
-      const schermo = await hc(["read", a]);
-      if (schermo.code !== 0) { errore = "hc read non legge la scheda"; continue; }
-      const perche = percheNonEntra(schermo.stdout);
-      if (perche && !(await soloSuggerimento(a, schermo.stdout))) { errore = perche; continue; }
-      let r = await hc(["send", a, testo]);
-      if (r.code !== 0) {
-        // prima di --force si rilegge lo schermo (F8, #6905): dopo il rifiuto può essere comparso un dialogo di
-        // permesso, e --force lo avrebbe risposto col testo. Si forza solo con la casella vuota e senza dialogo.
-        const dopo = await hc(["read", a]);
-        let no = dopo.code !== 0 ? "hc read non legge la scheda" : nonForzare(dopo.stdout);
-        // un suggerimento comparso dopo il rifiuto non è una bozza (soloSuggerimento salta i dialoghi)
-        if (no && dopo.code === 0 && await soloSuggerimento(a, dopo.stdout)) no = null;
-        if (no) return { errore: no };
-        r = await hc(["send", "--force", a, testo]);
-      }
-      return r.code === 0 ? { ok: true } : { errore: `hc send non scrive: ${String(r.stderr || r.stdout || "").trim().slice(0, 120)}` };
+      const r = await scriviNella(a, testo);
+      if (!r.avanti) return r;
+      errore = r.errore;
     } catch (e) {
       errore = `la scheda non risponde (${String(e?.message ?? e).slice(0, 80)})`;
     }
   }
   return { errore };
+}
+
+// Scrive `testo` nel terminale `a` con Claude dentro, a casella vuota. Torna { ok }, { errore } oppure
+// { errore, avanti: true } quando lo schermo non lo lascia entrare e si può provare un altro terminale.
+async function scriviNella(a, testo) {
+  const schermo = await hc(["read", a]);
+  if (schermo.code !== 0) return { errore: "hc read non legge la scheda", avanti: true };
+  const perche = percheNonEntra(schermo.stdout);
+  if (perche && !(await soloSuggerimento(a, schermo.stdout))) return { errore: perche, avanti: true };
+  let r = await hc(["send", a, testo]);
+  if (r.code !== 0) {
+    // prima di --force si rilegge lo schermo (F8, #6905): dopo il rifiuto può essere comparso un dialogo di
+    // permesso, e --force lo avrebbe risposto col testo. Si forza solo con la casella vuota e senza dialogo.
+    const dopo = await hc(["read", a]);
+    let no = dopo.code !== 0 ? "hc read non legge la scheda" : nonForzare(dopo.stdout);
+    // un suggerimento comparso dopo il rifiuto non è una bozza (soloSuggerimento salta i dialoghi)
+    if (no && dopo.code === 0 && await soloSuggerimento(a, dopo.stdout)) no = null;
+    if (no) return { errore: no };
+    r = await hc(["send", "--force", a, testo]);
+  }
+  return r.code === 0 ? { ok: true } : { errore: `hc send non scrive: ${String(r.stderr || r.stdout || "").trim().slice(0, 120)}` };
+}
+
+// Il congedo di una sessione viva in una cartella non fidata (#7228, difetto 2): claude --bg --resume rifiuta
+// la cartella, e la sonda non la riprende con /fine. Il 4/12 il congedo è stato rifiutato tre volte, e la
+// sessione tornava nell'elenco. Ora il testo di /fine va nella sessione viva, da un aggancio senza scheda
+// (hc run): nessun pannello lo mostra, e chiuderlo non manda la sessione in congedo (#5630). Dopo l'invio
+// l'aggancio si chiude e la sessione continua da sola: lo stop a turno finito lo fa passoCongedo.
+// Torna { ok } oppure { errore }.
+export const DAL_VIVO_ENTRO = 30000, DAL_VIVO_OGNI = 1000, DAL_VIVO_PROVE = 5;
+export async function congedaDalVivo(s, testo) {
+  if (!Array.isArray(s?.attach) || !s.attach.length) return { errore: "la sessione non ha un aggancio" };
+  let a = null;
+  try {
+    const r = await hc(["run", "--bg", "--json", "--no-parent", "--rm", "--label", `arturo.congedo=${s.id}`, "--", ...s.attach]);
+    if (r.code === 0) { try { a = JSON.parse(r.stdout || "{}").address ?? null; } catch { a = null; } }
+    if (!a) return { errore: "hc run non apre l'aggancio della sessione" };
+    const davanti = () => claudeDavanti(terminals().find((t) => t.address === a) ?? null);
+    // a giri contati, come aspettaClaude di aperture.js
+    for (let i = 0; i < DAL_VIVO_ENTRO / DAL_VIVO_OGNI && !davanti(); i++) await pausa(DAL_VIVO_OGNI);
+    if (!davanti()) return { errore: "Claude non compare nell'aggancio della sessione" };
+    // appena agganciato lo schermo può non mostrare ancora la casella: qualche prova a un secondo
+    let w = { errore: "la casella non compare", avanti: true };
+    for (let i = 0; i < DAL_VIVO_PROVE && w.avanti; i++) {
+      w = await scriviNella(a, testo);
+      if (w.avanti) await pausa(DAL_VIVO_OGNI);
+    }
+    if (!w.ok) return { errore: w.errore };
+    // il testo entra nella conversazione prima che l'aggancio si chiuda
+    await pausa(2 * DAL_VIVO_OGNI);
+    return { ok: true };
+  } catch (e) {
+    return { errore: `l'aggancio non risponde (${String(e?.message ?? e).slice(0, 80)})` };
+  } finally {
+    if (a) await hc(["kill", a]).catch(() => null);
+  }
 }
 
 // Quante schede di questa finestra mostrano la sessione: per canaleRisposta() di sessioni.js.

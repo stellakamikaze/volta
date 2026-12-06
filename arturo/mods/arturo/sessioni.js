@@ -1272,6 +1272,10 @@ export function daAgganciare(g, haScheda = () => false, tetto = 12) {
 // Claude dopo un'ora ferma (#5495, 13/11/2026): resta nell'elenco e nel giro, e claude attach la riprende.
 export const chiusa = (s) => Boolean(s) && s.tipo === "background" && s.chiusa === true;
 export const dorme = (s) => Boolean(s) && s.tipo === "background" && s.dorme === true && !chiusa(s);
+// Il congedo scrive /fine nella sessione viva (#7228, difetto 2): una sessione in background con il processo,
+// ferma o in attesa e con l'aggancio. Al lavoro aspetta il giro dopo; ritirata o in errore non si sveglia.
+export const congedoDalVivo = (s) => Boolean(s) && s.tipo === "background" && !s.vecchia && !chiusa(s) && !dorme(s) &&
+  s.stato !== "errore" && s.stato !== "lavora" && Array.isArray(s.attach) && s.attach.length > 0;
 // Ferma su una domanda di /fine (#5760, 16/11/2026: sì): senza processo, /fine in fondo e
 // claude agents la dice in attesa. La sonda non la segna più chiusa: resta nell'elenco e nella Coda con
 // la sua domanda, così la persona risponde (clic, claude attach) o la chiude (il congedo la ferma e la
