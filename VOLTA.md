@@ -164,7 +164,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
   `python3 volta/test-volta-pubblica.py` (PB, l'esito di pubblica-mod.py e pubblica-beta.py, anche con `--avvelena`),
   `python3 volta/test-volta-prova.py` (PV, gli script della prova dal vero senza aprire finestre, anche con
-  `--avvelena`; solo macOS, vedi "Prova dal vero"), `bash volta/test-volta-sync.sh`, `python3 volta/test-volta-install.py`
+  `--avvelena`; solo macOS, vedi "Prova dal vero"), `bash volta/test-volta-sync.sh` (VS, solo macOS; con `--avvelena`
+  VS01 gira senza `git rebase --abort` e gli altri casi sullo script sano: esce 0 solo se cade VS01 e basta,
+  altrimenti "VELENO NON ATTACCA"), `python3 volta/test-volta-install.py`
   (VI), `python3 volta/test-volta-sonda.py` (VS), `python3 volta/test-volta-igiene.py` (IG),
   `python3 volta/test-volta-dirama.py` (DR) e `python3 volta/test-herdr-dev-guard.py` (HD, solo macOS). Lanciali in
   locale prima di ogni push. Senza node nel PATH `test_herdr.py` e `test-volta-mod.py` escono rossi prima dei casi
