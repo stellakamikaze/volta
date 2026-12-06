@@ -20,18 +20,40 @@ const portati = new Map(); // sessionId → { nome, quando }
 
 // La casella mostra solo il suggerimento grigio di Claude Code (eraSuggerimento di sessioni.js)? Scrive la
 // lettera di prova, rilegge e la toglie: con una bozza vera la casella torna com'era. Torna true se era vuota.
+// Il backspace parte anche se la rilettura lancia (rev-5/12): senza, la "x" restava nella bozza.
 async function soloSuggerimento(a, schermo) {
   if (!testoCasella(schermo) || dialogoPermesso(schermo)) return false;
   const k = await hc(["keys", a, PROVA_SUGGERIMENTO]);
   if (k.code !== 0) return false;
-  await pausa(300);
-  const dopo = await hc(["read", a]);
-  await hc(["keys", a, "backspace"]);
+  let dopo;
+  try {
+    await pausa(300);
+    dopo = await hc(["read", a]);
+  } finally {
+    await hc(["keys", a, "backspace"]);
+  }
   return dopo.code === 0 && eraSuggerimento(schermo, dopo.stdout);
 }
 
+// La prova del suggerimento nei comandi che Volta scrive da sola a ogni lettura (/rename, /inizio). Lì la
+// casella con testo può essere la persona che scrive: la "x" e il backspace a ogni lettura le rubavano un
+// tasto (rev-5/12). Si prova solo un testo rimasto uguale per CASELLA_FERMA_MS, e una bozza provata non si
+// riprova per PORTA_MS se il testo non cambia. Un suggerimento resta fermo, e alla lettura dopo passa.
+export const CASELLA_FERMA_MS = 3000;
+const caselle = new Map(); // scheda → { testo, da, bozza }
+async function casellaLibera(a, schermo) {
+  if (casellaVuota(schermo)) return true;
+  const testo = testoCasella(schermo), ora = Date.now();
+  let c = caselle.get(a);
+  if (!c || c.testo !== testo) caselle.set(a, c = { testo, da: ora, bozza: 0 });
+  if (!testo || ora - c.da < CASELLA_FERMA_MS || ora - c.bozza < PORTA_MS) return false;
+  const libera = await soloSuggerimento(a, schermo);
+  if (!libera) c.bozza = Date.now();
+  return libera;
+}
+
 // Scrive un comando di Claude Code (/rename, /inizio) nella prima scheda buona della sessione, solo
-// a casella vuota. Torna true se l'ha scritto.
+// a casella vuota o col solo suggerimento (casellaLibera). Torna true se l'ha scritto.
 async function scriviComando(s, testo) {
   let scritto = false;
   // la prima scheda buona: una sessione può averne più d'una, e una può essere rimasta con la shell
@@ -39,7 +61,7 @@ async function scriviComando(s, testo) {
     if (await nuda(a)) continue;
     try {
       const schermo = await hc(["read", a]);
-      if (schermo.code !== 0 || !(casellaVuota(schermo.stdout) || await soloSuggerimento(a, schermo.stdout))) continue;
+      if (schermo.code !== 0 || !(await casellaLibera(a, schermo.stdout))) continue;
       const r = await hc(["send", a, testo]);
       scritto = r.code === 0;
     } catch { /* si prova la scheda dopo */ }

@@ -2598,7 +2598,10 @@ export const hc = async (a) => {
   // una lista: uno schermo per chiamata, l'ultimo resta (HZ210)
   if (a[0] === "read" && schermi[a[1]] !== undefined) {
     const v = schermi[a[1]];
-    return { code: 0, stdout: Array.isArray(v) ? (v.length > 1 ? v.shift() : v[0]) : v, stderr: "" };
+    const x = Array.isArray(v) ? (v.length > 1 ? v.shift() : v[0]) : v;
+    // { lancia }: hc read che lancia invece di tornare un codice (un timeout), per il backspace della prova (HZ59)
+    if (x && typeof x === "object" && x.lancia) throw new Error(x.lancia);
+    return { code: 0, stdout: x, stderr: "" };
   }
   // HZ_HC_RUN: l'uscita JSON di hc run (HZ246)
   if (a[0] === "run" && process.env.HZ_HC_RUN) return { code: 0, stdout: process.env.HZ_HC_RUN, stderr: "" };
@@ -5083,6 +5086,13 @@ else if (caso === "progetto") esito = await cambiaSessione(s, "progetto", "due-m
 else if (caso === "schede") esito = rinominaSchede(s, "N".repeat(50));
 else if (caso === "porta") esito = await portaNome(s);
 else if (caso === "porta-lavora") esito = await portaNome({ ...s, stato: "lavora" });
+else if (caso === "porta-giri") {
+  // le letture di Volta una dopo l'altra (rev-5/12): HZ_GIRI dà i millisecondi fra un giro e l'altro, sull'orologio finto
+  let t = 1e12;
+  Date.now = () => t;
+  esito = [];
+  for (const dt of JSON.parse(process.env.HZ_GIRI)) { t += dt; esito.push(await portaNome(s)); }
+}
 else if (caso === "inizia") esito = await portaInizio(s);
 else if (caso === "inizia-lavora") esito = await portaInizio({ ...s, stato: "lavora" });
 else if (caso === "inizia-altrove") esito = await portaInizio(s, false);
@@ -5207,6 +5217,23 @@ def hz59(repo: Path, casa: Path) -> str | None:
         v = volta("porta", HZ_HC_ROTTO="send")
         if v["esito"] is not False or sonda(v):
             return f"/rename non scritto, ma il nome risulta portato: {v['esito']}, {sonda(v)}"
+        # rev-5/12: la prova del suggerimento ("x", rilettura, backspace) a ogni lettura rubava i tasti della persona
+        # che scrive nella casella. Si prova solo un testo fermo da CASELLA_FERMA_MS, una bozza provata non si
+        # riprova, e il backspace parte anche se la rilettura lancia.
+        tasti = lambda v: [x[2] for x in v["inviati"] if x[0] == "keys"]  # noqa: E731
+        casella = lambda testo: f"{bordo}\n❯ {testo}\n{bordo}"  # noqa: E731
+        v = volta("porta-giri", schermo=bozza, HZ_GIRI=json.dumps([0, 1000, 3000, 10000, 10000]))
+        if v["esito"] != [False] * 5 or tasti(v) != ["x", "backspace"] or any(x[0] == "send" for x in v["inviati"]):
+            return f"una bozza ferma si prova più di una volta, o prima di restare ferma: {v['esito']}, {tasti(v)}"
+        v = volta("porta-giri", schermo=[casella("a"), casella("ab"), casella("abc"), casella("abcd")], HZ_GIRI=json.dumps([0, 4000, 4000, 4000]))
+        if v["esito"] != [False] * 4 or tasti(v):
+            return f"la prova del suggerimento scrive nella casella mentre la persona scrive: {tasti(v)}"
+        v = volta("porta-giri", schermo=[casella("1 fatto, 7 scarta"), casella("1 fatto, 7 scarta"), casella("x"), vuota], HZ_GIRI=json.dumps([0, 4000]))
+        if v["esito"] != [False, True] or tasti(v) != ["x", "backspace"] or ["send", "t7", "/rename Nome mio"] not in v["inviati"]:
+            return f"col solo suggerimento, fermo, /rename non passa alla lettura dopo: {v['esito']}, {tasti(v)}, {v['inviati']}"
+        v = volta("porta-giri", schermo=[casella("1 fatto"), casella("1 fatto"), {"lancia": "timeout"}], HZ_GIRI=json.dumps([0, 4000]))
+        if v["esito"] != [False, False] or tasti(v) != ["x", "backspace"]:
+            return f"se la rilettura lancia, la x della prova resta nella casella: {v['esito']}, {tasti(v)}"
         # la sessione spostata riparte da /inizio del progetto nuovo (#5465)
         segnata = ["progetto", "Torre", "ffff1111-aaaa", "--iniziato", "--", "due-monti"]
         v = volta("inizia")
@@ -21661,8 +21688,12 @@ VELENI = [
     ("HZ59", "shared/volta/mods/arturo/dati.js", '      ...(valore ? ["--", valore] : [])], { timeout: tettoDi("cambia") });', '      "--", valore], { timeout: tettoDi("cambia") });'),
     ("HZ59", "shared/volta/mods/arturo/dati.js", '    if (!p || panes().filter((x) => x.tab === p.tab).length !== 1) continue;', '    if (!p) continue;'),
     ("HZ59", "shared/volta/mods/arturo/dati.js", 'run("tab.rename", { id: p.tab, name: String(nome).slice(0, 40) });', 'run("tab.rename", { id: p.tab, name: String(nome) });'),
-    ("HZ59", "shared/volta/mods/arturo/risposte.js", '    if (await nuda(a)) continue;\n    try {\n      const schermo = await hc(["read", a]);\n      if (schermo.code !== 0 || !(casellaVuota', '    try {\n      const schermo = await hc(["read", a]);\n      if (schermo.code !== 0 || !(casellaVuota'),
-    ("HZ59", "shared/volta/mods/arturo/risposte.js", '      if (schermo.code !== 0 || !(casellaVuota(schermo.stdout) || await soloSuggerimento(a, schermo.stdout))) continue;', '      if (schermo.code !== 0) continue;'),
+    ("HZ59", "shared/volta/mods/arturo/risposte.js", '    if (await nuda(a)) continue;\n    try {\n      const schermo = await hc(["read", a]);\n      if (schermo.code !== 0 || !(await casellaLibera', '    try {\n      const schermo = await hc(["read", a]);\n      if (schermo.code !== 0 || !(await casellaLibera'),
+    ("HZ59", "shared/volta/mods/arturo/risposte.js", '      if (schermo.code !== 0 || !(await casellaLibera(a, schermo.stdout))) continue;', '      if (schermo.code !== 0) continue;'),
+    ("HZ59", "shared/volta/mods/arturo/risposte.js", '      if (schermo.code !== 0 || !(await casellaLibera(a, schermo.stdout))) continue;', '      if (schermo.code !== 0 || !(casellaVuota(schermo.stdout) || await soloSuggerimento(a, schermo.stdout))) continue;'),
+    ("HZ59", "shared/volta/mods/arturo/risposte.js", 'if (!testo || ora - c.da < CASELLA_FERMA_MS || ora - c.bozza < PORTA_MS) return false;', 'if (!testo || ora - c.bozza < PORTA_MS) return false;'),
+    ("HZ59", "shared/volta/mods/arturo/risposte.js", 'if (!testo || ora - c.da < CASELLA_FERMA_MS || ora - c.bozza < PORTA_MS) return false;', 'if (!testo || ora - c.da < CASELLA_FERMA_MS) return false;'),
+    ("HZ59", "shared/volta/mods/arturo/risposte.js", '  let dopo;\n  try {\n    await pausa(300);\n    dopo = await hc(["read", a]);\n  } finally {\n    await hc(["keys", a, "backspace"]);\n  }\n', '  await pausa(300);\n  const dopo = await hc(["read", a]);\n  await hc(["keys", a, "backspace"]);\n'),
     ("HZ59", "shared/volta/mods/arturo/risposte.js", '      scritto = r.code === 0;', '      scritto = true;'),
     ("HZ59", "shared/volta/mods/arturo/risposte.js", '  if (!scritto) return false;\n', ''),
     ("HZ59", "shared/volta/mods/arturo/risposte.js", '    } catch { /* si prova la scheda dopo */ }\n    break;\n', '    } catch { /* si prova la scheda dopo */ }\n'),
