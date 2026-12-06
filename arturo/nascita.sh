@@ -9,6 +9,7 @@
 #   no     toglie il blocco e ricorda il no: l'installatore non ripropone la nascita;
 #   stato  stampa "presente <file>" per ogni blocco, "assente" se non ce n'è, "rifiutata" dopo un no,
 #          "funzione <file>" per ogni funzione claude della persona fuori dal blocco,
+#          "alias <file>" per ogni alias claude della persona (vince sulla funzione del blocco),
 #          "policy <file> <valore>" se PowerShell non legge i profili (ExecutionPolicy Restricted o AllSigned),
 #          "utf16 <file>" per un profilo in UTF-16, che il blocco non tocca.
 # La cartella di Herdr, se manca, è quella di questo file (installato come ~/.config/herdr-app/volta-nascita.sh).
@@ -93,7 +94,9 @@ blocco_sh() {
   say "# Il comando claude apre le sessioni in background, così Volta le vede da ogni macchina."
   say "# CLAUDE_QUI=1 claude apre una sessione qui come prima. Per togliere: sh \"$app/volta-nascita.sh\" togli"
   say "if [ -x \"$app/volta-claude\" ] && ! typeset -f claude >/dev/null 2>&1; then"
-  say "  claude() { \"$app/volta-claude\" \"\$@\"; }"
+  # function claude e non claude(): con un alias claude della persona zsh e bash espanderebbero l'alias
+  # nella definizione, con un errore a ogni shell (revisione del 5/12/2026). L'alias resta e vince.
+  say "  function claude { \"$app/volta-claude\" \"\$@\"; }"
   say "fi"
   say "$FINE"
 }
@@ -154,6 +157,9 @@ case "${1:-}" in
       [ -f "$f" ] || continue
       if awk -v a="$INIZIO" -v b="$FINE" '$0 == a { d = 1 } $0 == b { d = 0; next } !d && /^[[:space:]]*(function[[:space:]]+)?claude[[:space:]]*\(\)/ { t = 1 } END { exit !t }' "$f"; then
         say "funzione $f"
+      fi
+      if awk -v a="$INIZIO" -v b="$FINE" '$0 == a { d = 1 } $0 == b { d = 0; next } !d && /^[[:space:]]*alias[[:space:]]+(-g[[:space:]]+)?claude=/ { t = 1 } END { exit !t }' "$f"; then
+        say "alias $f"
       fi
     done
     for f in $(profili_ps); do

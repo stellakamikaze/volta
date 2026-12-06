@@ -232,12 +232,13 @@ if [ "$sistema" = mac-arm ] || [ "$sistema" = windows ]; then
   if printf '%s\n' "$stato_nascita" | grep -q '^assente' && ! printf '%s\n' "$stato_nascita" | grep -q '^rifiutata'; then
     say "HERDR NASCITA: perché Volta apra da ogni macchina le sessioni che apri nel terminale, il comando claude può farle nascere in background. Si accende con: sh \"$nascita\" metti (per non sentirtelo riproporre: sh \"$nascita\" no)"
   fi
-  # Una funzione claude della persona vince sul blocco, e PowerShell con la policy Restricted non legge
-  # il profilo: va detto, o la nascita resta spenta senza motivo.
+  # Una funzione o un alias claude della persona vincono sul blocco, e PowerShell con la policy Restricted
+  # non legge il profilo: va detto, o la nascita resta spenta senza motivo.
   printf '%s\n' "$stato_nascita" | while IFS= read -r riga; do
     case "$riga" in
       "funzione "*.ps1) say "HERDR NASCITA FUNZIONE: in ${riga#funzione } c'è già una funzione claude, che vince sul blocco di Volta. Perché le sessioni nascano in background, falla finire con & '$(percorso "$app_home/volta-claude.ps1")' @args al posto della chiamata a claude.exe." ;;
       "funzione "*) say "HERDR NASCITA FUNZIONE: in ${riga#funzione } c'è già una funzione claude, che vince sul blocco di Volta. Perché le sessioni nascano in background, falla finire con \"$(percorso "$app_home/volta-claude")\" \"\$@\" al posto di command claude \"\$@\"." ;;
+      "alias "*) say "HERDR NASCITA ALIAS: in ${riga#alias } c'è un alias claude, che vince sul blocco di Volta. Perché le sessioni nascano in background, togli l'alias e metti nel PATH la cartella del claude a cui punta." ;;
       "policy "*) f=${riga#policy }; say "HERDR NASCITA POLICY: PowerShell non legge il profilo ${f% *} (ExecutionPolicy ${f##* }), quindi il blocco di Volta non parte. Si sblocca, se lo scegli, con: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned" ;;
       "utf16 "*) say "HERDR NASCITA UTF16: il profilo ${riga#utf16 } è salvato in UTF-16 e il blocco di Volta non lo tocca. Risalvalo in UTF-8 per accendere la nascita." ;;
     esac

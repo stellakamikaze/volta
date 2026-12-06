@@ -129,7 +129,8 @@ HZ35 la nascita in background (#5172 passo 2, volta-claude.sh con un claude fint
 HZ36 il blocco della nascita (nascita.sh e installa-herdr.sh): metti lo scrive una volta sola anche
      rilanciato, togli lascia il file com'era, un blocco senza la riga di fine resta com'è con NASCITA
      SENZA FINE (prima togli cancellava il resto del .zshrc, #5265), stato vede la funzione claude della persona fuori dal
-     blocco, e in zsh e bash il blocco definisce claude solo se la persona non ne ha già una.
+     blocco, e in zsh e bash il blocco definisce claude solo se la persona non ne ha già una; un alias
+     claude della persona non rompe il blocco, stato lo dice e l'installatore lo segnala (revisione del 5/12).
      L'installatore copia i file e propone soltanto; metti della copia installata accende, no spegne e
      ricorda il no (l'installatore non ripropone), metti dopo un no lo dimentica.
 HZ37 la nascita in PowerShell (#5172 passo 3): metti scrive il blocco nei profili di PowerShell (anche in
@@ -2923,6 +2924,8 @@ def hz36(repo: Path, casa: Path) -> str | None:
     prima = "export A=1\nalias ll='ls -l'"  # senza a capo in fondo
     (home / ".zshrc").write_text(prima, encoding="utf-8", newline="\n")
     (home / ".zshenv").write_text("claude() {\n  command claude \"$@\"\n}\n", encoding="utf-8", newline="\n")
+    # l'alias dell'installazione locale di Claude Code (revisione del 5/12/2026)
+    (home / ".zprofile").write_text('alias claude="$HOME/.claude/local/claude"\n', encoding="utf-8", newline="\n")
     env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home), "SHELL": "/bin/zsh"}
     nascita = lambda *a: subprocess.run(["sh", str(vc / "nascita.sh"), *a], capture_output=True, text=True, timeout=30, env=env)  # noqa: E731
     for _ in range(2):
@@ -2939,6 +2942,8 @@ def hz36(repo: Path, casa: Path) -> str | None:
         return f"stato {st}: attesi il blocco in .zshrc e la funzione della persona in .zshenv"
     if f"funzione {home / '.zshrc'}" in st:
         return "stato scambia la funzione del blocco per una della persona"
+    if f"alias {home / '.zprofile'}" not in st:
+        return f"stato {st}: non vede l'alias claude della persona in .zprofile"
     for shell in ("zsh", "bash"):
         if not shutil.which(shell):
             continue
@@ -2951,6 +2956,11 @@ def hz36(repo: Path, casa: Path) -> str | None:
         r = subprocess.run([*nudo, "-c", f'claude() {{ echo MIA; }}; . "{blocco}"; claude'], capture_output=True, text=True, timeout=30, env=env)
         if r.stdout.strip() != "MIA":
             return f"in {shell} il blocco scavalca la funzione claude della persona: {r.stdout.strip()[-80:]}"
+        # con un alias claude la definizione claude() del blocco era un errore di sintassi a ogni shell
+        alias = ("shopt -s expand_aliases\n" if shell == "bash" else "") + "alias claude='echo ALIAS'\n"
+        r = subprocess.run([*nudo, "-c", f'{alias}. "{blocco}"\nclaude'], capture_output=True, text=True, timeout=30, env=env)
+        if r.returncode != 0 or r.stderr.strip() or r.stdout.strip() != "ALIAS":
+            return f"in {shell} un alias claude della persona rompe il blocco: {(r.stdout + r.stderr).strip()[-120:]}"
     nascita("togli")
     if (home / ".zshrc").read_text(encoding="utf-8") != prima + "\n":
         return "togli non lascia il file della persona com'era"
@@ -3001,6 +3011,10 @@ def hz36(repo: Path, casa: Path) -> str | None:
     r = installa(repo, sotto, "mac-arm", base)
     if "HERDR NASCITA FUNZIONE: in " not in r.stdout:
         return "l'installatore non dice che la funzione claude della persona vince sul blocco"
+    (sotto / "home" / ".zprofile").write_text("alias claude=~/.claude/local/claude\n", encoding="utf-8")
+    r = installa(repo, sotto, "mac-arm", base)
+    if "HERDR NASCITA ALIAS: in " not in r.stdout:
+        return "l'installatore non dice che l'alias claude della persona vince sul blocco"
     return None
 
 
