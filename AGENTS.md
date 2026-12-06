@@ -92,7 +92,7 @@ that does real work.
 | What | Limit | Where |
 | --- | --- | --- |
 | render and layout, one call | 50 ms | `Budgets::render` |
-| event handler or task, one call | 500 ms | `Budgets::event` |
+| event handler, task call or one promise continuation | 500 ms | `Budgets::event` |
 | module evaluation at startup | 5 s | `Budgets::detached` |
 | heap of one runtime | 256 MiB | `memory_limit_bytes` |
 | interpreter stack | 1 MiB | `max_stack_size_bytes` |
@@ -102,13 +102,22 @@ that does real work.
 | file read / write by a mod | 64 MiB / 8 MiB | `host.rs` |
 | `fetch` body, `net` and `fetch` timeout | 8 MiB, 30 s | `standard/` |
 
-The clock restarts at every call from the host, not at every line of script.
+The clock restarts at every call from the host and at every promise
+continuation of a drain (`begin_job` in `sandbox.rs`, Volta #7133), not at
+every line of script. Before #7133 all the continuations of one drain, from
+every part of the mod, shared one 500 ms: the interrupt fell on an innocent loop.
 A loop that can run longer than a budget must hand the turn back with
 `await cx.sleep(0)` about every 50 ms, which starts a new task call with a fresh
 clock. Without it the call is cut at 500 ms and nothing says why
 (`doppioniACedere` in `arturo/mods/arturo/doppioni.js`: 14,600 pairs stopped
 silently on the Windows machine, 22/11/2026). Slice the work by elapsed time,
 not by item count: the same loop is faster on a Mac than on a Windows laptop.
+
+An interrupt cannot be caught: `try`, `catch` and `finally` do not run, and the
+async function that was cut never resumes. So a `for (;;) { await nextCommand(); ... }`
+loop must hand each command to its own task (`cx.spawn` with `await cx.sleep(0)`
+first, `barra.js`), and a busy flag must not rely on `finally` to clear it: keep
+the time of the last step and a deadline (`filaPasso` in `aperture.js`, #7295, #7296).
 
 ## Contributing
 

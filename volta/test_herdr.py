@@ -6043,7 +6043,7 @@ def hz67(repo: Path, casa: Path) -> str | None:
         ("suggerimenti.js", '.on_click(() => { if (sug.dove === "apri") apriFinestra(); else run(comandoSuggerimento(sug.id)); dopo?.(); })',
          "una richiesta di Cosa posso chiedere non manda il comando alla barra"),
         ("testata.js", 'pulsante("b-nuova", "square-pen", "Nuova richiesta", () => run("arturo.nuova"),', "Nuova richiesta del benvenuto non manda il comando alla barra"),
-        ("barra.js", "        try { this.comando(instrada(c), cx); } catch (e) { this.rotto(c, e); }\n", "il ciclo dei comandi non ha il try: un comando rotto ferma la barra"),
+        ("barra.js", "          try { this.comando(x, cx); } catch (e) { this.rotto(c, e); }\n", "il ciclo dei comandi non ha il try: un comando rotto ferma la barra"),
         ("barra.js", "      try { await lavoro(); } catch (e) { this.rotto(c, e); }\n", "un comando lungo che si rompe non lo dice"),
         ("barra.js", 'else if (c === "progetto") { if (arg) this.lungo(c, cx, () => apri(arg)); }', "barra.js non apre il progetto di arturo.apri-<slug>"),
         ("barra.js", 'else if (c === "suggerimento") { const s = SUGGERIMENTI.find((x) => x.id === arg); if (s) this.lungo(c, cx, () => esegui(s)); }',
@@ -6055,9 +6055,10 @@ def hz67(repo: Path, casa: Path) -> str | None:
     for file, pezzo, motivo in attesi:
         if pezzo not in testi[file]:
             return f"{file}: {motivo}"
-    # il ciclo non aspetta nessun comando: l'unico await è la lettura del comando dopo
+    # il ciclo non aspetta nessun comando: gli unici await sono la lettura del comando dopo e il sleep(0) che
+    # porta il comando in un lavoro suo (#7295, HZ248)
     bj = testi["barra.js"]
-    ciclo = bj.split("        const c = await nextCommand();\n", 1)[-1].split("\n    });\n", 1)[0]
+    ciclo = bj.split("        const c = await nextCommand();\n", 1)[-1].split("\n    });\n", 1)[0].replace("await cx.sleep(0);", "", 1)
     corpo = bj.split("  comando({ verbo, arg }, cx) {\n", 1)[-1].split("\n  }\n", 1)[0]
     if "await" in ciclo or "await" in corpo:
         return "barra.js aspetta un comando dentro il ciclo: una nascita di sei minuti tiene in coda i comandi dopo"
@@ -6080,7 +6081,8 @@ def hz68(repo: Path, casa: Path) -> str | None:
     mod = repo / "shared/volta/mods/arturo"
     testi = {n: (mod / n).read_text(encoding="utf-8") for n in ("testata.js", "barra.js")}
     attesi = (
-        ("testata.js", "        const c = await nextCommand();\n        try { await this.rimanda(c, cx); } catch {", "la barra di stato non legge i comandi"),
+        ("testata.js", "        const c = await nextCommand();\n", "la barra di stato non legge i comandi"),
+        ("testata.js", "          try { await this.rimanda(c, cx); } catch {", "la barra di stato non rimanda i comandi che legge"),
         ("testata.js", '    if (!daRimandare(c, Boolean(trova(layout(), "sidebar")?.hidden))) return;\n', "la barra di stato agisce anche con la barra mostrata"),
         ("testata.js", '    run("layout.toggle", { id: "sidebar" });\n', "la barra di stato non mostra la barra nascosta"),
         ("testata.js", "      run(`arturo.${PING}`);\n", "la barra di stato non chiede alla barra se riceve i comandi"),
@@ -21253,10 +21255,10 @@ VELENI = [
     ("HZ67", "shared/volta/mods/arturo/suggerimenti.js", '.on_click(() => { if (sug.dove === "apri") apriFinestra(); else run(comandoSuggerimento(sug.id)); dopo?.(); })',
      ".on_click(async () => { try { await esegui(sug); } finally { dopo?.(); } })"),
     ("HZ67", "shared/volta/mods/arturo/testata.js", '() => run("arturo.nuova"),', "() => nuova(),"),
-    ("HZ67", "shared/volta/mods/arturo/barra.js", "        try { this.comando(instrada(c), cx); } catch (e) { this.rotto(c, e); }\n", "        this.comando(instrada(c), cx);\n"),
+    ("HZ67", "shared/volta/mods/arturo/barra.js", "          try { this.comando(x, cx); } catch (e) { this.rotto(c, e); }\n", "          this.comando(x, cx);\n"),
     ("HZ67", "shared/volta/mods/arturo/barra.js", "      try { await lavoro(); } catch (e) { this.rotto(c, e); }\n", "      await lavoro();\n"),
-    ("HZ67", "shared/volta/mods/arturo/barra.js", "        try { this.comando(instrada(c), cx); } catch (e) { this.rotto(c, e); }\n",
-     "        try { await this.comando(instrada(c), cx); } catch (e) { this.rotto(c, e); }\n"),
+    ("HZ67", "shared/volta/mods/arturo/barra.js", "          try { this.comando(x, cx); } catch (e) { this.rotto(c, e); }\n",
+     "          try { await this.comando(x, cx); } catch (e) { this.rotto(c, e); }\n"),
     ("HZ67", "shared/volta/mods/arturo/barra.js", 'else if (c === "nuova") this.lungo(c, cx, () => (arg ? nuova(decodifica(arg)) : nuova()));', 'else if (c === "nuova") return nuova();'),
     ("HZ68", "shared/volta/mods/arturo/comandi.js", "Boolean(nascosta) && c !== PING && instrada(c).verbo !== null;", "Boolean(nascosta) && instrada(c).verbo !== null;"),
     ("HZ68", "shared/volta/mods/arturo/comandi.js", "Boolean(nascosta) && c !== PING && instrada(c).verbo !== null;", "c !== PING && instrada(c).verbo !== null;"),
@@ -21264,7 +21266,7 @@ VELENI = [
     ("HZ68", "shared/volta/mods/arturo/testata.js", '    if (!daRimandare(c, Boolean(trova(layout(), "sidebar")?.hidden))) return;\n', ""),
     ("HZ68", "shared/volta/mods/arturo/testata.js", '    run("layout.toggle", { id: "sidebar" });\n', ""),
     ("HZ68", "shared/volta/mods/arturo/testata.js", '      if (Number(shared("arturo.barra.viva")) >= da) return run(`arturo.${c}`);\n', ""),
-    ("HZ68", "shared/volta/mods/arturo/testata.js", "        try { await this.rimanda(c, cx); } catch {", "        try { } catch {"),
+    ("HZ68", "shared/volta/mods/arturo/testata.js", "          try { await this.rimanda(c, cx); } catch {", "          try { } catch {"),
     ("HZ68", "shared/volta/mods/arturo/barra.js", '    if (c === "ci-sei") setShared("arturo.barra.viva", Date.now());\n    else if (c === "apri")', '    if (c === "apri")'),
     ("HZ65", "shared/volta/mods/arturo/aperture.js", "      if (await tornataShell(g)) return;\n", ""),
     ("HZ65", "shared/volta/mods/arturo/aperture.js", "  if (!a && (await tornataShell(g))) return;\n", ""),
