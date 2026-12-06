@@ -4,7 +4,9 @@
 #
 #   test-volta-sync.sh             VS01-VS04 sullo script vero
 #   test-volta-sync.sh --avvelena  gli stessi casi su una copia senza "git rebase --abort":
-#                                  VS01 deve uscire rosso con "VS01 ROSSO"
+#                                  esce 0 solo se cade VS01 e nessun altro caso ("VELENO ATTACCA");
+#                                  esce 1 con "VELENO NON ATTACCA" se la copia è uguale allo script
+#                                  o se i rossi sono altri
 #
 # VS01 conflitto: exit 2, ramo volta fermo, canale intatto, niente rebase a metà
 # VS02 tag nuovo senza conflitto: exit 0, volta su v0.2.0 su GitHub finto, latest.json col sha giusto
@@ -34,17 +36,24 @@ qui=$(cd "$(dirname "$0")" && pwd)
 script="$qui/volta-sync.sh"
 t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
+[[ -n ${VECCHIO_SCRIPT:-} ]] && script=$VECCHIO_SCRIPT
+avvelena=0
 if [[ ${1:-} == --avvelena ]]; then
+  avvelena=1
   grep -v 'git rebase --abort' "$script" > "${VELENO_DIR:-$t}/veleno-volta-sync.sh"
+  # se il grep non toglie niente, la copia è lo script sano e il banco uscirebbe verde senza veleno
+  if cmp -s "$script" "${VELENO_DIR:-$t}/veleno-volta-sync.sh"; then
+    echo "VELENO NON ATTACCA: nessuna riga con \"git rebase --abort\" in $script"
+    exit 1
+  fi
   script="${VELENO_DIR:-$t}/veleno-volta-sync.sh"
 fi
-
-[[ -n ${VECCHIO_SCRIPT:-} ]] && script=$VECCHIO_SCRIPT
 
 rossi=0
 CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08 VS09 VS10 VS11 VS12 VS13 VS14 VS15 VS16 VS17 VS18)
 ok() { echo "$1 VERDE"; }
-ko() { echo "$1 ROSSO: $2"; rossi=$((rossi + 1)); }
+rossi_casi=" "
+ko() { echo "$1 ROSSO: $2"; rossi=$((rossi + 1)); rossi_casi+="$1 "; }
 g() { git -c user.name=banco -c user.email=banco@example.invalid "$@"; }
 
 # Upstream finto: v0.1.0, poi v0.2.0 (tocca un file diverso dalla patch), poi v0.3.0 (tocca lo stesso).
@@ -437,4 +446,10 @@ else
 fi
 
 echo "BANCO VOLTA-SYNC: $(( ${#CASI[@]} - rossi ))/${#CASI[@]} verdi"
+if [[ $avvelena == 1 ]]; then
+  # il veleno riesce solo se cade VS01 e nessun altro caso: un rosso diverso è un guasto, non il veleno
+  if [[ $rossi_casi == " VS01 " ]]; then echo "VELENO ATTACCA: VS01 rosso"; exit 0; fi
+  echo "VELENO NON ATTACCA: rossi attesi solo VS01, trovati:${rossi_casi% }"
+  exit 1
+fi
 [[ $rossi == 0 ]]

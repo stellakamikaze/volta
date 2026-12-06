@@ -141,7 +141,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
   `python3 volta/test-volta-pubblica.py` (PB, l'esito di pubblica-mod.py e pubblica-beta.py, anche con `--avvelena`),
   `python3 volta/test-volta-prova.py` (PV, gli script della prova dal vero senza aprire finestre, anche con
-  `--avvelena`; solo macOS, vedi "Prova dal vero"), `bash volta/test-volta-sync.sh`. Lanciali in locale prima di ogni push. La CI
+  `--avvelena`; solo macOS, vedi "Prova dal vero"), `bash volta/test-volta-sync.sh` (VS, solo macOS; con `--avvelena`
+  esce 0 solo se cade VS01 e basta, altrimenti "VELENO NON ATTACCA"). Lanciali in locale prima di ogni push. La CI
   (`.github/workflows/volta.yml`) dal 16/11/2026 parte solo a mano e sulle pull request: a ogni push
   il runner macOS bruciava circa 40 minuti della quota di Actions, e la quota è finita.
 - Il ciclo di vita di una sessione chiusa (17/11/2026, #5875): ⌘W, la X o Chiudi fanno il congedo
