@@ -27,6 +27,8 @@ DR12 gira() riprova con python solo se python3 manca (127, 9009, "command not fo
 DR13 PROGRAMMA stampa il suo JSON anche quando volta_mod.py scade: lo scadere diventa un passo (rev-5/12 n.32).
 DR14 il passo dei tester sta tutto nel tetto di hc exec: pubblica-beta.py ha il tempo che resta, e uno scadere
      torna rc 124 con "scaduto" (rev-5/12 n.33).
+DR15 due sessioni firmano insieme: chi trova il suo numero già preso sul remoto (push rifiutato) non lo
+     sovrascrive e prende il numero dopo; il tag dell'altra resta com'era (rev-5/12 n.48).
 """
 from __future__ import annotations
 
@@ -377,6 +379,35 @@ def dr11() -> str:
     return ""
 
 
+def dr15() -> str:
+    """Un'altra sessione pubblica volta-mod-2 fra la lettura dei tag e il push: il push di volta-mod-2 viene
+    rifiutato, e firma_tag rilegge i tag e firma volta-mod-3."""
+    with rete_firma() as r:
+        _spingi(r["firma"], "arturo/nuovo.py", "print('nuovo')\n")
+        _git(r["altro"], "tag", "-a", "-m", "dall'altra sessione", "volta-mod-2")
+        _git(r["altro"], "push", "--quiet", "origin", "refs/tags/volta-mod-2")
+        prima = _git(r["t"], "ls-remote", str(r["origin"]), "refs/tags/volta-mod-2")
+        vero, letture = dr.tag_remoti, []
+
+        def in_ritardo():
+            # La prima lettura è quella di prima che l'altra sessione pubblicasse: senza volta-mod-2.
+            letture.append(1)
+            elenco = vero()
+            return [x for x in elenco if x[0] != 2] if len(letture) == 1 else elenco
+        dr.tag_remoti = in_ritardo
+        try:
+            tag, motivo = _firma()
+        finally:
+            dr.tag_remoti = vero
+        if tag != "volta-mod-3":
+            return "col numero preso non passa al numero dopo: %r %r" % (tag, motivo)
+        if _git(r["t"], "ls-remote", str(r["origin"]), "refs/tags/volta-mod-2") != prima:
+            return "il tag dell'altra sessione è stato sovrascritto"
+        if len(letture) < 2:
+            return "dopo il push rifiutato i tag del remoto non si rileggono"
+    return ""
+
+
 TRACEBACK = ('Traceback (most recent call last):\n  File "/usr/lib/python3.9/subprocess.py", line 1083, in run\n'
              "subprocess.TimeoutExpired: Command 'git' timed out after 120 seconds\n")
 
@@ -466,7 +497,8 @@ def dr14() -> str:
 
 
 CASI = {"DR01": dr01, "DR02": dr02, "DR03": dr03, "DR04": dr04, "DR05": dr05, "DR06": dr06, "DR07": dr07, "DR08": dr08, "DR09": dr09, "DR10": dr10,
-        "DR11": dr11, "DR12": dr12, "DR13": dr13, "DR14": dr14}
+        "DR11": dr11, "DR12": dr12, "DR13": dr13, "DR14": dr14,
+        "DR15": dr15}
 
 
 def main() -> int:
