@@ -154,7 +154,12 @@ vm = app / "volta_mod.py"
 env = dict(os.environ)
 env["PATH"] = os.pathsep.join([str(Path.home() / ".local" / "bin"), "/opt/homebrew/bin", "/usr/local/bin", env.get("PATH", "")])
 def lancia(*a):
-    r = subprocess.run([sys.executable, str(vm), *a], capture_output=True, text=True, timeout=500, env=env)
+    # Uno scadere diventa un passo che lo dice: un traceback qui farebbe perdere il JSON dell'esito (rev-5/12 n.32).
+    tetto = float(os.environ.get("VOLTA_DIRAMA_TETTO") or 500)
+    try:
+        r = subprocess.run([sys.executable, str(vm), *a], capture_output=True, text=True, timeout=tetto, env=env)
+    except subprocess.TimeoutExpired:
+        return 124, "volta_mod.py %s non ha finito in %d s" % (" ".join(a), tetto)
     return r.returncode, (r.stdout + r.stderr).strip()
 def stato_qui():
     try:
@@ -211,8 +216,11 @@ print(json.dumps({"esito": stato.get("esito"), "commit": inst.get("commit") or i
 
 # Il passo dei tester, sulla macchina che costruisce Volta: stesse variabili di pubblica-beta.py.
 ATTESA_TESTER = 600   # il massimo che hc exec accetta
+# Fetch, merge e pubblica-beta.py stanno tutti dentro questo tetto, con un margine per ssh e hc: prima
+# sommavano 780 s e hc chiudeva prima, senza JSON, e lo scadere valeva come macchina saltata (rev-5/12 n.33).
+TETTO_TESTER = ATTESA_TESTER - 60
 PROGRAMMA_TESTER = r'''
-import json, os, subprocess, sys
+import json, os, subprocess, sys, time
 from pathlib import Path
 casa = Path.home()
 repo = Path(os.environ.get("VOLTA_REPO") or casa / "src" / "volta-celeste")
@@ -221,23 +229,30 @@ script = repo / "volta" / "pubblica-beta.py"
 if not (canale / "app" / "latest.json").is_file() or not script.is_file():
     print(json.dumps({"salta": "niente canale o clone di Volta qui"}))
     sys.exit(0)
+fine = time.time() + float(os.environ.get("VOLTA_TETTO_TESTER") or @TETTO@)
 env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
 env["PATH"] = os.pathsep.join([str(casa / ".local" / "bin"), "/opt/homebrew/bin", "/usr/local/bin", env.get("PATH", "")])
 def git(*a):
-    return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, env=env, timeout=120)
+    try:
+        return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, env=env,
+                              timeout=max(1, min(120, fine - time.time())))
+    except subprocess.TimeoutExpired:
+        return subprocess.CompletedProcess(a, 124, "", "git %s non ha finito in tempo" % a[0])
 avanti = ""
-if git("fetch", "--quiet", "origin", "volta").returncode == 0:
+r = git("fetch", "--quiet", "origin", "volta")
+if r.returncode == 0:
     r = git("merge", "--ff-only", "--quiet", "origin/volta")
-    if r.returncode != 0:
-        avanti = "clone non portato avanti: " + ((r.stderr or r.stdout).strip().splitlines() or [""])[-1]
+if r.returncode != 0:
+    avanti = "clone non portato avanti: " + ((r.stderr or r.stdout).strip().splitlines() or [""])[-1]
+resta = max(1, int(fine - time.time()))
 try:
-    r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, env=env, timeout=540)
+    r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, env=env, timeout=resta)
 except subprocess.TimeoutExpired:
-    print(json.dumps({"rc": 124, "esito": "pubblica-beta.py non ha finito in 540 s", "avanti": avanti}))
+    print(json.dumps({"rc": 124, "esito": "pubblica-beta.py scaduto: non ha finito in %d s" % resta, "avanti": avanti}))
     sys.exit(0)
 righe = [x for x in (r.stdout + "\n" + r.stderr).splitlines() if x.strip()]
 print(json.dumps({"rc": r.returncode, "esito": righe[-1] if righe else "nessuna uscita", "avanti": avanti}))
-'''
+'''.replace("@TETTO@", str(TETTO_TESTER))
 
 
 def macchine() -> list[dict]:
@@ -248,6 +263,16 @@ def macchine() -> list[dict]:
         return []
 
 
+def manca_python3(r: subprocess.CompletedProcess) -> bool:
+    """python3 non c'è sulla macchina: solo allora si riprova con python. Un traceback nomina sempre
+    .../lib/python3.X/: rilanciare dopo un errore vero nasconde la causa e rifà il programma (rev-5/12 n.32)."""
+    testo = (r.stderr + r.stdout).lower()
+    if "traceback (most recent call last)" in testo:
+        return False
+    return r.returncode in (127, 9009) or any(s in testo for s in (
+        '"spawn_failed"', "command not found", "not recognized", "python was not found", "no such file or directory"))
+
+
 def gira(nome: str | None, programma: str = PROGRAMMA, attesa: int = 600) -> dict:
     """Il programma qui (nome None) o su un'altra macchina; su Windows Python si chiama python."""
     if nome is None:
@@ -255,12 +280,15 @@ def gira(nome: str | None, programma: str = PROGRAMMA, attesa: int = 600) -> dic
     else:
         argv = ["hc", "exec", "--on", nome, "--timeout", str(attesa), "-i", "--", "python3", "-"]
     r = subprocess.run(argv, input=programma, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=attesa + 60)
-    if nome is not None and r.returncode != 0 and "python3" in (r.stderr + r.stdout).lower():
+    if nome is not None and r.returncode != 0 and manca_python3(r):
         argv[-2] = "python"
         r = subprocess.run(argv, input=programma, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=attesa + 60)
     righe = [x for x in r.stdout.strip().splitlines() if x.startswith("{")]
     if not righe:
-        return {"errore": (r.stderr or r.stdout).strip()[-200:] or "nessuna risposta"}
+        e = {"errore": (r.stderr or r.stdout).strip()[-200:] or "nessuna risposta"}
+        if "traceback (most recent call last)" in (r.stderr + r.stdout).lower():
+            e["partito"] = True   # il programma è partito ed è caduto: non è una macchina da saltare
+        return e
     return json.loads(righe[-1])
 
 
@@ -274,13 +302,16 @@ def tester(elenco: list) -> dict:
             e = gira(nome, PROGRAMMA_TESTER, ATTESA_TESTER)
         except (subprocess.TimeoutExpired, OSError, ValueError) as x:
             e = {"errore": "%s: %s" % (type(x).__name__, x)}
-        if e.get("salta") or (e.get("errore") and "rc" not in e):
+        if e.get("salta") or (e.get("errore") and "rc" not in e and not e.get("partito")):
             # Senza canale, o il programma non è partito (hc, python): si prova la macchina dopo.
             salti.append("%s (%s)" % (etichetta, (e.get("salta") or e["errore"])[:80]))
             continue
         e["macchina"] = etichetta
         if e.get("rc") != 0:
-            e["errore"] = e.get("esito") or "pubblica-beta.py esce %s" % e.get("rc")
+            # Senza "rc" non è un esito di pubblica-beta.py: per esempio l'errore di hc in JSON su stdout
+            # ({"error": {...}}). Vale come errore, e il programma partito e caduto tiene il suo (rev-5/12 n.32).
+            e["errore"] = e.get("errore") or e.get("esito") or "pubblica-beta.py esce %s: %s" % (
+                e.get("rc"), json.dumps({k: v for k, v in e.items() if k != "macchina"}, ensure_ascii=False)[:160])
         return e
     return {"errore": "nessuna macchina raggiunta ha pubblicato: %s" % ("; ".join(salti) or "nessuna raggiunta")}
 

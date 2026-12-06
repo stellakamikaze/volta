@@ -21,6 +21,14 @@ DR09 una chiave aggiunta ai firmatari da un push senza firma ferma la firma anch
      motivo nomina la chiave; con --nuovi-firmatari (la conferma) il tag nasce.
 DR10 il caso buono: il mod di chi firma è sulla punta, volta-mod-2 nasce e si verifica; rilanciato non firma di nuovo.
 DR11 la chiave di chi firma vale solo se è nella copia installata dei firmatari; senza copia installata niente firma.
+DR12 gira() riprova con python solo se python3 manca (127, 9009, "command not found", "not recognized"): dopo un
+     traceback, che nomina sempre .../lib/python3.X/, non rilancia, e il passo dei tester non lo conta come salto;
+     una risposta senza "rc", come l'errore di hc in JSON su stdout, vale come errore (rev-5/12 n.32).
+DR13 PROGRAMMA stampa il suo JSON anche quando volta_mod.py scade: lo scadere diventa un passo (rev-5/12 n.32).
+DR14 il passo dei tester sta tutto nel tetto di hc exec: pubblica-beta.py ha il tempo che resta, e uno scadere
+     torna rc 124 con "scaduto"; anche un git fetch che non risponde scade col tetto (rev-5/12 n.33).
+DR15 due sessioni firmano insieme: chi trova il suo numero già preso sul remoto (push rifiutato) non lo
+     sovrascrive e prende il numero dopo; il tag dell'altra resta com'era (rev-5/12 n.48).
 """
 from __future__ import annotations
 
@@ -371,8 +379,143 @@ def dr11() -> str:
     return ""
 
 
+def dr15() -> str:
+    """Un'altra sessione pubblica volta-mod-2 fra la lettura dei tag e il push: il push di volta-mod-2 viene
+    rifiutato, e firma_tag rilegge i tag e firma volta-mod-3."""
+    with rete_firma() as r:
+        _spingi(r["firma"], "arturo/nuovo.py", "print('nuovo')\n")
+        _git(r["altro"], "tag", "-a", "-m", "dall'altra sessione", "volta-mod-2")
+        _git(r["altro"], "push", "--quiet", "origin", "refs/tags/volta-mod-2")
+        prima = _git(r["t"], "ls-remote", str(r["origin"]), "refs/tags/volta-mod-2")
+        vero, letture = dr.tag_remoti, []
+
+        def in_ritardo():
+            # La prima lettura è quella di prima che l'altra sessione pubblicasse: senza volta-mod-2.
+            letture.append(1)
+            elenco = vero()
+            return [x for x in elenco if x[0] != 2] if len(letture) == 1 else elenco
+        dr.tag_remoti = in_ritardo
+        try:
+            tag, motivo = _firma()
+        finally:
+            dr.tag_remoti = vero
+        if tag != "volta-mod-3":
+            return "col numero preso non passa al numero dopo: %r %r" % (tag, motivo)
+        if _git(r["t"], "ls-remote", str(r["origin"]), "refs/tags/volta-mod-2") != prima:
+            return "il tag dell'altra sessione è stato sovrascritto"
+        if len(letture) < 2:
+            return "dopo il push rifiutato i tag del remoto non si rileggono"
+    return ""
+
+
+TRACEBACK = ('Traceback (most recent call last):\n  File "/usr/lib/python3.9/subprocess.py", line 1083, in run\n'
+             "subprocess.TimeoutExpired: Command 'git' timed out after 120 seconds\n")
+
+
+def dr12() -> str:
+    """Il ripiego su python scatta solo per un interprete che manca, non dopo un traceback."""
+    chiesti: list = []
+    vecchio = dr.subprocess.run
+
+    def prova(rc: int, err: str) -> dict:
+        chiesti.clear()
+
+        def run(argv, **kw):
+            chiesti.append(list(argv))
+            if argv[-2] == "python":
+                return subprocess.CompletedProcess(argv, 0, '{"salta": "x"}\n', "")
+            return subprocess.CompletedProcess(argv, rc, "", err)
+        dr.subprocess.run = run
+        try:
+            return dr.gira("torre", dr.PROGRAMMA_TESTER, 600)
+        finally:
+            dr.subprocess.run = vecchio
+    e = prova(1, TRACEBACK)
+    if len(chiesti) != 1:
+        return "dopo un traceback rilancia con python: %r" % [a[-2] for a in chiesti]
+    if "TimeoutExpired" not in e.get("errore", "") or not e.get("partito"):
+        return "la causa vera si perde: %r" % e
+    for rc, err in ((127, "bash: python3: command not found\n"),
+                    (1, "'python3' is not recognized as an internal or external command\n"),
+                    (9009, "Python was not found; run without arguments to install from the Microsoft Store\n")):
+        prova(rc, err)
+        if [a[-2] for a in chiesti] != ["python3", "python"]:
+            return "con python3 assente (%d) non riprova con python: %r" % (rc, chiesti)
+    vecchia = dr.gira
+    dr.gira = lambda nome, programma=dr.PROGRAMMA, attesa=600: {"errore": "TimeoutExpired: git", "partito": True}
+    try:
+        t = dr.tester([("torre", "torre", "connected", ""), ("studio", "studio", "connected", "")])
+    finally:
+        dr.gira = vecchia
+    if t.get("macchina") != "torre" or "TimeoutExpired" not in t.get("errore", ""):
+        return "un programma partito e caduto vale come salto: %r" % t
+    errore_hc = {"error": {"kind": "spawn_failed", "message": "python: not found"}}
+    rc, out, giri = lancia([], MACCHINE[:2], {"torre": errore_hc})
+    if rc != 4 or "ERRORE" not in out or "spawn_failed" not in out:
+        return "l'errore di hc in JSON su stdout vale come pubblicato: rc %d %r" % (rc, out[-200:])
+    return ""
+
+
+FINTO_VM_LENTO = r'''import json, sys, time
+if sys.argv[1:2] == ["controlla"]:
+    time.sleep(20)
+print(json.dumps({"esito": "allineato", "installato": {"commit": "abc1234"}}))
+'''
+
+
+def dr13() -> str:
+    """volta_mod.py che scade: PROGRAMMA non cade e dice lo scadere fra i passi."""
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        (t / "app").mkdir()
+        (t / "app" / "volta_mod.py").write_text(FINTO_VM_LENTO, encoding="utf-8")
+        env = dict(os.environ, HERDR_APP_HOME=str(t / "app"), VOLTA_DIRAMA_TETTO="1")
+        r = subprocess.run([sys.executable, "-"], input=dr.PROGRAMMA, capture_output=True, text=True, encoding="utf-8",
+                           env=env, timeout=60)
+        righe = [x for x in r.stdout.splitlines() if x.startswith("{")]
+        if not righe:
+            return "nessun JSON, la causa resta in un traceback: %r" % r.stderr[-200:]
+        d = json.loads(righe[-1])
+        if not any("non ha finito" in p for p in d.get("passi", [])):
+            return "lo scadere non compare fra i passi: %r" % d
+    return ""
+
+
+def dr14() -> str:
+    """Il passo dei tester non supera il tetto di hc exec: pubblica-beta.py riceve il tempo che resta."""
+    if "@TETTO@" in dr.PROGRAMMA_TESTER or not 0 < dr.TETTO_TESTER <= dr.ATTESA_TESTER - 30:
+        return "tetto del passo tester %r contro i %d s di hc exec" % (dr.TETTO_TESTER, dr.ATTESA_TESTER)
+    with tempfile.TemporaryDirectory() as t:
+        t = Path(t)
+        (t / "canale" / "app").mkdir(parents=True)
+        (t / "canale" / "app" / "latest.json").write_text("{}", encoding="utf-8")
+        (t / "repo" / "volta").mkdir(parents=True)
+        (t / "repo" / "volta" / "pubblica-beta.py").write_text("import time\ntime.sleep(20)\n", encoding="utf-8")
+        env = dict(os.environ, VOLTA_REPO=str(t / "repo"), VOLTA_CANALE=str(t / "canale"), VOLTA_TETTO_TESTER="2")
+        r = subprocess.run([sys.executable, "-"], input=dr.PROGRAMMA_TESTER, capture_output=True, text=True, env=env,
+                           timeout=60)
+        d = json.loads(r.stdout.strip().splitlines()[-1])
+        if d.get("rc") != 124 or "scaduto" not in d.get("esito", ""):
+            return "pubblica-beta.py oltre il tetto non scade: %r" % d
+        # Anche fetch e merge stanno nel tetto: un fetch che non risponde scade col tempo che resta, non a 120 s.
+        subprocess.run(["git", "init", "-q", str(t / "repo")], check=True, timeout=60)
+        subprocess.run(["git", "-C", str(t / "repo"), "remote", "add", "origin", "ssh://finto/volta.git"], check=True,
+                       timeout=60)
+        # Il finto ssh lascia la cartella e le pipe di git: Windows non cancella una cartella in uso.
+        dormi = "import os, tempfile, time\nos.chdir(tempfile.gettempdir())\nfor f in (0, 1, 2): os.close(f)\ntime.sleep(8)\n"
+        (t / "dormi.py").write_text(dormi, encoding="utf-8")
+        env["GIT_SSH_COMMAND"] = '"%s" "%s"' % (Path(sys.executable).as_posix(), (t / "dormi.py").as_posix())
+        r = subprocess.run([sys.executable, "-"], input=dr.PROGRAMMA_TESTER, capture_output=True, text=True, env=env,
+                           timeout=60)
+        d = json.loads(r.stdout.strip().splitlines()[-1])
+        if "git fetch non ha finito in tempo" not in d.get("avanti", "") or d.get("rc") != 124:
+            return "git fetch oltre il tetto non scade: %r" % d
+    return ""
+
+
 CASI = {"DR01": dr01, "DR02": dr02, "DR03": dr03, "DR04": dr04, "DR05": dr05, "DR06": dr06, "DR07": dr07, "DR08": dr08, "DR09": dr09, "DR10": dr10,
-        "DR11": dr11}
+        "DR11": dr11, "DR12": dr12, "DR13": dr13, "DR14": dr14,
+        "DR15": dr15}
 
 
 def main() -> int:
