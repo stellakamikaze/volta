@@ -1006,6 +1006,9 @@ def cmd_controlla(forza: bool = False) -> int:
         print("MANUALE: il controllo è spento (volta_mod.py automatico lo riaccende)")
         return 0
     agente_aggiorna()
+    # La linea fra i core prima di tutto (#7243): al login senza rete scarica() fallisce, e i rami d'errore
+    # escono prima. launchctl dimentica HC_RECONNECT_MS al riavvio.
+    passo_linea()
     l = lucchetto()
     if l is None:
         print("OCCUPATO: un altro controllo è in corso")
@@ -1047,7 +1050,6 @@ def cmd_controlla(forza: bool = False) -> int:
             except OSError:
                 pass
             passo_aiutante(fonte)  # lo stesso per l'aiutante del core (#6466)
-            passo_linea()  # e la linea fra i core, che launchctl dimentica al riavvio
             segna("allineato", versione=versione["corta"])
             print("ALLINEATO %s" % versione["corta"])
             return 0

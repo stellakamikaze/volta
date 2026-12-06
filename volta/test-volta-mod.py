@@ -179,7 +179,9 @@ VM80 occupato.json si riscrive dal mod anche quando esiste già (#7019): segnaOc
 VM83 la veglia di un aggancio con un'eccezione a metà toglie il segno "veglia", segna "fallito" e lo registra (#7023 S5)
 VM84 la linea fra i core (4/12/2026): l'installazione scrive machine_timeout = 60 nel config.toml del core,
      prima della prima tabella, e non tocca un valore già scelto; i due agenti portano HC_RECONNECT_MS;
-     il config va in XDG_CONFIG_HOME o ~/.config anche su Windows, mai in %APPDATA% (5/12/2026)
+     il config va in XDG_CONFIG_HOME o ~/.config anche su Windows, mai in %APPDATA% (5/12/2026); la linea
+     arriva anche con lo scarico fallito e con l'installazione a mano, e il plist herdr-core di servizi-gui.sh
+     porta HC_RECONNECT_MS, perché al login il core parte prima del controllo (#7243)
 """
 from __future__ import annotations
 
@@ -3713,6 +3715,26 @@ def vm84(b: Banco):
     b.lancia("controlla")
     if cfg.read_text(encoding="utf-8") != "machine_timeout = 90\n":
         return f"un valore scelto dalla persona è cambiato: {cfg.read_text(encoding='utf-8')!r}"
+    # #7243: al login senza rete lo scarico fallisce, e la linea deve arrivare lo stesso
+    cfg.unlink()
+    c = json.loads((b.app / "arturo.json").read_text(encoding="utf-8"))
+    (b.app / "arturo.json").write_text(json.dumps({**c, "mod_sorgente": "git@example.invalid:nessuno/niente.git"}), encoding="utf-8")
+    rc, out = b.lancia("controlla")
+    (b.app / "arturo.json").write_text(json.dumps(c), encoding="utf-8")
+    if "ERRORE" not in out or not cfg.exists() or "machine_timeout = 60" not in cfg.read_text(encoding="utf-8"):
+        return f"con lo scarico fallito la linea fra i core non arriva: rc {rc}, {out[-200:]}"
+    # l'installazione a mano (installa --da) non passa dal controllo: la linea la porta contorno()
+    cfg.unlink()
+    mano = b.t / "mano84/arturo"
+    (mano / "mods/arturo").mkdir(parents=True)
+    (mano / "mods/arturo/main.js").write_text("// a mano\n", encoding="utf-8")
+    rc, out = b.lancia("installa", "--da", str(mano))
+    if rc != 0 or not cfg.exists():
+        return f"l'installazione a mano non porta la linea fra i core: rc {rc}, {out[-200:]}"
+    # il LaunchAgent herdr-core di servizi-gui.sh parte al login prima del controllo: porta la variabile lui
+    servizi = (SCRIPT.parent / "servizi-gui.sh").read_text(encoding="utf-8")
+    if "<key>HC_RECONNECT_MS</key><string>2000</string>" not in servizi:
+        return "il plist herdr-core di servizi-gui.sh non porta HC_RECONNECT_MS: al login il core parte col ritardo di serie"
     dove = b.t / "agenti"
     b.lancia("attiva", b.url(), VOLTA_AGENTE_PROVA=str(dove))
     import plistlib  # noqa: PLC0415
@@ -3733,6 +3755,7 @@ PROVE = {"VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
     ("VM84", "    passo_aiutante(fonte)\n    passo_linea()\n", "    passo_aiutante(fonte)\n"),
+    ("VM84", "    # escono prima. launchctl dimentica HC_RECONNECT_MS al riavvio.\n    passo_linea()\n", "\n"),
     ("VM84", '    if re.search(r"(?m)^\\s*machine_timeout\\s*=", testo):\n        return None', '    if False:\n        return None'),
     ("VM84", "    if m:\n        return testo[:m.start()] + riga", "    if False:\n        return testo[:m.start()] + riga"),
     ("VM84", "<key>HC_RECONNECT_MS</key><string>2000</string></dict>", "</dict>"),

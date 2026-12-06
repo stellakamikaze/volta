@@ -48,10 +48,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 - **La linea fra i core su rete instabile (4/12/2026).** Tutte le sessioni di un'altra macchina passano da una
   sola linea ssh del core: herdr-core la chiude dopo `machine_timeout` + 15 s senza dati, e dopo una caduta
   riprova con un'attesa che sale fino a `HC_RECONNECT_MS` (default 30 s e 30 s). `linea_core()` di
-  `volta_mod.py`, a ogni controllo, scrive `machine_timeout = 60` nel `config.toml` del core (un valore già
-  scelto resta) e mette `HC_RECONNECT_MS=2000` in launchd (`launchctl setenv`), nei due LaunchAgent e, su
-  Windows, nelle variabili dell'utente. Il core legge `machine_timeout` a ogni linea nuova, `HC_RECONNECT_MS`
-  solo quando parte. Oltre 75 s di buco il tetto è ssh (`ServerAliveCountMax=4`, nel codice del core). Banco VM84.
+  `volta_mod.py`, in testa a ogni controllo (anche senza rete: prima di scaricare, #7243) e a ogni
+  installazione a mano, scrive `machine_timeout = 60` nel `config.toml` del core (un valore già scelto resta)
+  e mette `HC_RECONNECT_MS=2000` in launchd (`launchctl setenv`), nei due LaunchAgent e, su Windows, nelle
+  variabili dell'utente. Il core legge `machine_timeout` a ogni linea nuova, `HC_RECONNECT_MS` solo quando
+  parte: al login parte dal LaunchAgent herdr-core di `servizi-gui.sh`, prima del controllo, e la variabile
+  la porta quel plist. Oltre 75 s di buco il tetto è ssh (`ServerAliveCountMax=4`, nel codice del core). Banco VM84.
 - **L'aiutante firmato del core (25/11/2026, #6466).** Da launchd macOS nega a python3 la scrittura nel
   bundle di Herdr Core (protezione Gestione app), e `hc update` rifiuta con "update herdr-core the way it
   was installed". Il permesso va al programma che launchd lancia. Ora l'agente del core lancia
