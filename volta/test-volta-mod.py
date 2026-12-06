@@ -186,7 +186,8 @@ VM84 la linea fra i core (4/12/2026): l'installazione scrive machine_timeout = 6
 VM85 (Mac) l'agente del core, fuori dalla sandbox, a core spento non chiama hc: `hc server status` lo
      riaccenderebbe, e un core fermato apposta tornava acceso entro un'ora; a core acceso lo status resta
 VM86 un contorno() interrotto dopo lo scambio (volta.js uccide il controllo a 300 s) si rifà al giro ALLINEATO:
-     layout e volta_mod.py tornano e contorno.json segna la versione; a contorno finito ALLINEATO non riscrive
+     layout e volta_mod.py tornano e contorno.json segna la versione; a contorno finito ALLINEATO non riscrive;
+     un contorno che fallisce sempre lascia il giro ALLINEATO, senza segno, e si rifà tolto il guasto (rev-5/12 n.25)
 VM87 un cambio di sorgente (`attiva` col repository dei tester, dove lo stesso volta-mod-<N> è firmato di nuovo)
      non è una compromissione: ALLINEATO e mod-tag.json con la sorgente nuova; sulla stessa sorgente lo stesso
      N con un altro oggetto resta COMPROMESSO
@@ -3825,6 +3826,21 @@ def vm86(b: Banco):
         return "il giro ALLINEATO non rifà il contorno interrotto: layout o volta_mod.py restano assenti"
     if not fatto.is_file() or json.loads(fatto.read_text(encoding="utf-8")).get("versione") != v:
         return "dopo il contorno rifatto contorno.json non segna la versione"
+    # rev-5/12 n.25: un guasto che si ripete in contorno() (qui layouts è un file, e la cartella non si fa)
+    # non fa errore: il giro resta ALLINEATO, lo dice, e non segna il contorno finito
+    fatto.unlink()
+    shutil.rmtree(layout.parent)
+    layout.parent.write_text("bloccato\n", encoding="utf-8")
+    for giro in (1, 2):
+        rc, out = b.lancia("controlla")
+        if rc != 0 or "ALLINEATO" not in out or "CONTORNO" not in out or b.stato().get("esito") != "allineato":
+            return f"un contorno che fallisce sempre ferma il giro ALLINEATO ({giro}): rc {rc}, {out[-200:]}"
+        if fatto.exists():
+            return "un contorno fallito segna contorno.json"
+    layout.parent.unlink()
+    rc, out = b.lancia("controlla")
+    if "ALLINEATO" not in out or not layout.is_file() or not fatto.is_file():
+        return f"tolto il guasto il contorno non si rifà: {out[-200:]}"
     return None
 
 
@@ -3929,6 +3945,7 @@ VELENI = [
      '    noti = [leggi(app_home() / "mods" / "arturo" / "VERSIONE"), leggi(cache() / TAG_NOTO)]'),
     ("VM87", '("n", "tag", "tag_oggetto", "sorgente", "versione", "commit")', '("n", "tag", "tag_oggetto", "versione", "commit")'),
     ("VM86", '            if leggi(fatto).get("versione") != v:', '            if False:'),
+    ("VM86", '                except OSError as e:\n                    print("CONTORNO', '                except ZeroDivisionError as e:\n                    print("CONTORNO'),
     ("VM86", '    scrivi(app / "volta-mod" / CONTORNO_FATTO, {"versione": versione.get("versione")})\n', ''),
     ("VM85", '    if agente and os.name != "nt" and not core_acceso():', '    if False:'),
     ("VM84", "    passo_aiutante(fonte)\n    passo_linea()\n", "    passo_aiutante(fonte)\n"),

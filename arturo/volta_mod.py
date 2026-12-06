@@ -1076,13 +1076,20 @@ def cmd_controlla(forza: bool = False) -> int:
         if versione["versione"] == v:
             ricorda_tag(versione)
             fatto = app_home() / "volta-mod" / CONTORNO_FATTO
+            rifatto = False
             if leggi(fatto).get("versione") != v:
                 # Un contorno() interrotto dopo scambia() (6/12/2026): volta.js uccide il controllo a 300 s, o
                 # contorno() solleva. VERSIONE dice già la versione nuova, e layout, temi, firme, lanciatori e
                 # questo script restavano vecchi fino alla versione dopo. Qui si rifà intero, una volta.
-                contorno(fonte)
-                scrivi(fatto, {"versione": v})
-            else:
+                # Un guasto che si ripete (un file bloccato da Windows) lo dice e basta: il giro resta
+                # ALLINEATO, e tasti e aiutante si riallineano lo stesso, come prima (rev-5/12 n.25).
+                try:
+                    contorno(fonte)
+                    scrivi(fatto, {"versione": v})
+                    rifatto = True
+                except OSError as e:
+                    print("CONTORNO: non rifatto (%s: %s), riprovo al prossimo giro" % (type(e).__name__, str(e)[:160]))
+            if not rifatto:
                 # I tasti si riallineano anche qui: alla versione nuova il controllo gira ancora con lo script
                 # di prima, e un tasto nuovo (⌘K, #5369) arrivava solo alla versione dopo (#5470).
                 try:

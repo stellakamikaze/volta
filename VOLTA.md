@@ -38,7 +38,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 - Un `contorno()` interrotto dopo lo scambio (6/12/2026) si rifà al giro dopo: `volta.js` uccide il controllo
   a 300 s, e VERSIONE dice già la versione nuova. `installa()` segna in `volta-mod/contorno.json` la versione
   il cui contorno è arrivato in fondo; il giro ALLINEATO senza quel segno rifà `contorno()` intero (layout,
-  temi, firme, lanciatori, `volta_mod.py`), altrimenti solo tasti, aiutante e linea. Banco VM86.
+  temi, firme, lanciatori, `volta_mod.py`), altrimenti solo tasti, aiutante e linea. Se `contorno()` fallisce
+  ancora (un file bloccato), il giro lo dice con `CONTORNO:`, resta ALLINEATO, riallinea tasti e aiutante e
+  riprova al giro dopo (rev-5/12 n.25). Banco VM86.
 - **Il core si aggiorna fuori dalla sandbox (24/11/2026, #6466).** Il controllo orario gira in `sandbox-exec`
   senza Documenti. Lì `hc update` non riesce a passare da launchd e avvia il core "directly": il core nuovo
   eredita la sandbox, le schede in `~/Documents` danno EPERM e Volta le manda in congedo (MacBook, 22/11).
