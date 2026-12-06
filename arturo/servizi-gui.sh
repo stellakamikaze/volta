@@ -45,6 +45,8 @@ prova() { [ "${SERVIZI_NO_LAUNCHCTL:-}" = 1 ]; }
 lc() { prova || launchctl "$@"; }
 
 # plist <nome> <keepalive true|false> <programma> <argomento...>
+# HC_RECONNECT_MS=2000 (#7243): herdr-core la legge solo quando parte, e al login parte da qui, prima del
+# controllo del mod che la mette in launchd. È la LINEA_RIPROVA_MS di volta_mod.py; il gestore la ignora.
 plist() {
   nome=$1 vivo=$2; shift 2
   f=$agenti/$PREFISSO.$nome.plist
@@ -63,6 +65,7 @@ plist() {
       "  <key>WorkingDirectory</key><string>$HOME</string>" \
       '  <key>EnvironmentVariables</key>' '  <dict>' \
       "    <key>PATH</key><string>$HOME/.local/bin:$HOME/.local/node/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>" \
+      '    <key>HC_RECONNECT_MS</key><string>2000</string>' \
       '  </dict>' \
       "  <key>StandardOutPath</key><string>$log/$nome.log</string>" \
       "  <key>StandardErrorPath</key><string>$log/$nome.log</string>" \
