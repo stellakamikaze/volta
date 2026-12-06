@@ -18708,10 +18708,18 @@ const scelte = daRiagganciare(schede, sessioni, ora, opz).map((x) => `${x.indiri
 const molte = Array.from({ length: 9 }, (_, i) => bg(`m${i}`, "qui", 5));
 const tantiSchede = Object.fromEntries(Array.from({ length: 9 }, (_, i) => [`m${i}`, scheda(`m${i}`, "qui")]));
 const max = daRiagganciare(tantiSchede, molte, ora, { terminali: Object.keys(tantiSchede).map(nudo) }).length;
-const nascita = { address: "n", state: "live", pid: 10, argv: ["zsh"], foreground: { pid: 10, argv: ["zsh"] } };
+const nascita = { address: "n", state: "live", pid: 10, argv: ["sh", "-c", "claude attach x"], foreground: { pid: 10, argv: ["sh", "-c", "claude attach x"] } };
+// #7228: dopo il riavvio il core rimette la shell e riscrive l'argv del terminale (["/bin/zsh", "-l"])
+const riavviata = (address) => ({ address, state: "live", pid: 20, argv: ["/bin/zsh", "-l"], foreground: { pid: 20, argv: ["/bin/zsh", "-l"] } });
+const conProgramma = { ...riavviata("p"), foreground: { pid: 21, argv: ["vim"] } };
+const login = { address: "l", state: "live", pid: 20, argv: ["-zsh"], foreground: { pid: 20, argv: ["-zsh"] } };
+const lanciaClaude = { address: "c", state: "live", pid: 20, argv: ["/bin/zsh", "-lic", "claude attach x"], foreground: { pid: 20, argv: ["/bin/zsh", "-lic", "claude attach x"] } };
+const dopoRiavvio = daRiagganciare({ r1: scheda("a1", "qui") }, sessioni, ora, { terminali: [riavviata("r1")] }).map((x) => `${x.indirizzo}:${x.come}`);
+const programmaDentro = daRiagganciare({ r1: scheda("a1", "qui") }, sessioni, ora, { terminali: [{ ...conProgramma, address: "r1" }] }).length;
 const pwsh = { address: "w", state: "live", pid: 10, argv: ["C:/x/pwsh.exe"], foreground: { pid: 10, argv: ["C:/x/pwsh.exe"] } };
 const finito = { ...nudo("f"), state: "finished" };
-console.log(JSON.stringify({ scelte, max, tetto: RIAGGANCIO_MAX, forse: [forseNuda(nudo("x")), forseNuda(vivo("x")), forseNuda(nascita), forseNuda(pwsh), forseNuda(finito), forseNuda(null)] }));
+console.log(JSON.stringify({ scelte, max, tetto: RIAGGANCIO_MAX, forse: [forseNuda(nudo("x")), forseNuda(vivo("x")), forseNuda(nascita), forseNuda(pwsh), forseNuda(finito), forseNuda(null)],
+  riavvio: [forseNuda(riavviata("r")), forseNuda(conProgramma), forseNuda(login), forseNuda(lanciaClaude)], dopoRiavvio, programmaDentro }));
 process.exit(0);
 """
 
@@ -18727,6 +18735,8 @@ def hz227(repo: Path, casa: Path) -> str | None:
                           ('staccate: shared("arturo.volta.staccate") ?? {}, no: this.rilanciate, occupate', "il giro rilancia anche le staccate o le già rilanciate")):
         if pezzo not in vj:
             return f"volta.js: {perche}"
+    if 'return d.state === "live" && shellNuda(d.argv, d.pid, d.foreground);' not in (mod / "dati.js").read_text(encoding="utf-8"):
+        return "dati.js: nuda() non riconosce la shell rimessa dal core al riavvio (#7228)"
     node = shutil.which("node")
     if not node:
         return None
@@ -18744,6 +18754,10 @@ def hz227(repo: Path, casa: Path) -> str | None:
         return f"daRiagganciare non si ferma a 4 schede per giro: {d['max']} su {d['tetto']}"
     if d["forse"] != [True, False, False, True, False, False]:
         return f"forseNuda sbaglia (nuda, con Claude, in nascita, pwsh, finita, nessuna): {d['forse']}"
+    if d["riavvio"] != [True, False, True, False]:
+        return f"forseNuda sbaglia la shell rimessa dal core (riavviata, con un programma, -zsh, zsh -lic claude): {d['riavvio']}"
+    if d["dopoRiavvio"] != ["r1:rilancia"] or d["programmaDentro"] != 0:
+        return f"daRiagganciare non rilancia la scheda rimasta con la shell del riavvio (#7228): {d['dopoRiavvio']}, {d['programmaDentro']}"
     return None
 
 
@@ -19796,6 +19810,9 @@ VELENI = [
     ('HZ221', 'shared/volta/mods/arturo/casa.js', '          if (this.scelti.size) this.scelti = new Set();\n          else terminale();', '          terminale();'),
     ('HZ220', 'shared/volta/mods/arturo/volta_sonda.py', '    precedente = scritto["doc"]\n', ''),
     ('HZ227', 'shared/volta/mods/arturo/volta.js', '    cx.timer.every(OGNI_AUTO, (cx) => this.riagganciaNude(cx));\n', ''),
+    ('HZ227', 'shared/volta/mods/arturo/sessioni.js', '!== JSON.stringify(argv) || shellSemplice(argv));', '!== JSON.stringify(argv));'),
+    ('HZ227', 'shared/volta/mods/arturo/sessioni.js', '  return !a.some((x) => /claude|attach/.test(x));', '  return true;'),
+    ('HZ227', 'shared/volta/mods/arturo/dati.js', '    return d.state === "live" && shellNuda(d.argv, d.pid, d.foreground);', '    return d.state === "live" && Boolean(d.foreground) && d.foreground.pid === d.pid && JSON.stringify(d.foreground.argv) !== JSON.stringify(d.argv);'),
     ('HZ227', 'shared/volta/mods/arturo/sessioni.js', '    if (!forseNuda(terminali.get(indirizzo))) continue;\n', ''),
     ('HZ227', 'shared/volta/mods/arturo/sessioni.js', "if (!c || indirizzo === opz.davanti || opz.staccate?.[indirizzo] || opz.no?.has(indirizzo) ||", "if (!c || opz.no?.has(indirizzo) ||"),
     ('HZ227', 'shared/volta/mods/arturo/sessioni.js', '    out.push({ indirizzo, s, come: ferma ? "staccata" : "rilancia" });', '    out.push({ indirizzo, s, come: "rilancia" });'),
@@ -21297,7 +21314,7 @@ VELENI = [
     ("HZ51", "shared/volta/mods/arturo/volta_sonda.py", "time.gmtime(t / 1000))", "time.gmtime(t))"),
     ('HZ52', 'shared/volta/mods/arturo/dati.js', 'const etichetta = l.filter((x) => dice(x) === true);', 'const etichetta = [];'),
     ('HZ52', 'shared/volta/mods/arturo/aperture.js', 'for (const x of schede) if (!(await nuda(x.address))) { scheda = x; break; }', 'for (const x of schede) { scheda = x; break; }'),
-    ('HZ52', 'shared/volta/mods/arturo/dati.js', 'f.pid === d.pid && JSON.stringify(f.argv) !== JSON.stringify(d.argv);', 'f.pid === d.pid;'),
+    ('HZ52', 'shared/volta/mods/arturo/sessioni.js', 'f.pid === pid && (JSON.stringify(f.argv) !== JSON.stringify(argv) || shellSemplice(argv));', 'f.pid === pid;'),
     ('HZ52', 'shared/volta/mods/arturo/aperture.js', 'const a = await prepara(s, s.stato === "errore");', 'const a = await prepara(s, false);'),
     ('HZ52', 'shared/volta/mods/arturo/aperture.js', '  if (servizio === "chiesto") {', '  if (true) {'),
     ('HZ52', 'shared/volta/mods/arturo/aperture.js', '    if (a.errore) return { errore: `Non la apro: ${a.errore}.` };\n', ''),

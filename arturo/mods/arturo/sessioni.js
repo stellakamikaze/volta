@@ -1429,14 +1429,26 @@ export function daStaccare(schede, sessioni, adesso, opz = {}) {
   return out.sort((a, b) => a.t - b.t).map(({ indirizzo, s }) => ({ indirizzo, s }));
 }
 
+// L'argv di un terminale è una shell semplice (zsh, bash, sh, fish, anche "-zsh" di login) senza un comando
+// di Claude: dopo un riavvio del core (#7228, 4/12/2026) hc 0.1.23 rimette la shell e riscrive anche l'argv
+// del terminale (["/bin/zsh", "-l"]). L'argv di nascita della scheda resta claude attach, anche dentro sh -c.
+export function shellSemplice(argv) {
+  const a = Array.isArray(argv) ? argv.map(String) : [];
+  if (!a.length || !/(^|\/)-?(zsh|bash|sh|fish)$/.test(a[0])) return false;
+  return !a.some((x) => /claude|attach/.test(x));
+}
+// La shell in primo piano `f` del terminale nato con `argv` e `pid` è nuda: è la shell del terminale (stesso
+// pid), e non ha più l'argv di nascita oppure il core l'ha rimessa al riavvio (shellSemplice). La usano
+// forseNuda e nuda() di dati.js.
+export const shellNuda = (argv, pid, f) => Boolean(f) && f.pid === pid && (JSON.stringify(f.argv) !== JSON.stringify(argv) || shellSemplice(argv));
+
 // Il terminale `t` di terminals() forse ha la shell nuda (nuda() di dati.js, senza processi): la shell in
-// primo piano non ha più l'argv di nascita. Su Windows il primo piano resta pwsh: lì forse sempre, e decide
-// nuda() dallo schermo.
+// primo piano non ha più l'argv di nascita, o è la shell rimessa dal core (shellNuda). Su Windows il primo
+// piano resta pwsh: lì forse sempre, e decide nuda() dallo schermo.
 export function forseNuda(t) {
   if (!t || (t.state ?? "live") !== "live") return false;
   if (shellPowerShell(t.argv?.[0])) return true;
-  const f = t.foreground;
-  return Boolean(f) && f.pid === t.pid && JSON.stringify(f.argv) !== JSON.stringify(t.argv);
+  return shellNuda(t.argv, t.pid, t.foreground);
 }
 
 // Le schede rimaste con la shell dopo un riavvio del core (#6475, 25/11/2026): hc server stop parcheggia le

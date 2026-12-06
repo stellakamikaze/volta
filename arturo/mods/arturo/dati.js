@@ -3,7 +3,7 @@
 // Tutte le parti del mod leggono da qui, così dicono le stesse cose con le stesse parole.
 
 import { exec, readTextFile, writeTextFile, appHome, home, hc, spaces, agents, run, notify, shared, setShared, terminals, panes } from "herdr";
-import { TOLTI_MS, voloArturo, titolo, etichettaDice, suaScheda, doppi, percorsoWindows, shellPowerShell, promptPowerShell, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, segnoCanonico } from "./sessioni.js";
+import { TOLTI_MS, voloArturo, titolo, etichettaDice, suaScheda, doppi, percorsoWindows, shellPowerShell, promptPowerShell, shellNuda, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, segnoCanonico } from "./sessioni.js";
 import { tettoDi, entroDi } from "./sessioni.js";
 import { nomeChi } from "./sessioni.js";
 import { normalizza } from "./sessioni.js";
@@ -785,8 +785,8 @@ export async function nuda(indirizzo) {
       const s = await hc(["read", indirizzo]);
       return s.code === 0 && promptPowerShell(s.stdout);
     }
-    const f = d.foreground;
-    return d.state === "live" && Boolean(f) && f.pid === d.pid && JSON.stringify(f.argv) !== JSON.stringify(d.argv);
+    // la shell rimessa dal core al riavvio ha l'argv di una shell semplice (#7228): nuda anche così
+    return d.state === "live" && shellNuda(d.argv, d.pid, d.foreground);
   } catch (e) {
     registra("nuda", { esito: "eccezione", errore: String(e?.message ?? e) });
     return false;
