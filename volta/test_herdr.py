@@ -503,8 +503,9 @@ HZ108 i congedi rimasti a metà di questa macchina: stop se vivi con /fine in fo
      ferma si elimina anche con la scheda aperta, dove resta solo la shell; una ritirata senza /fine in fondo
      (riaperta dopo il congedo) resta.
 HZ110 Volta rilegge l'elenco solo quando cambia sessioni.json (tocca), non per il clone del mod o il
-     microfono; arturo() tiene un solo comando in volo e dopo uno appeso non ne lancia altri per 5 minuti
-     (voloArturo); cartelle() ha un tempo massimo; nessuno scrive più arturo.volta.errore.
+     microfono, anche coi percorsi verbatim di Windows (5/12/2026); arturo() tiene un solo comando in volo e
+     dopo uno appeso non ne lancia altri per 5 minuti (voloArturo); cartelle() ha un tempo massimo;
+     nessuno scrive più arturo.volta.errore.
 HZ111 lo spostamento parte staccato (13/11/2026): sposta --esito risponde subito {"avviato"}, il figlio
      scrive l'esito finito nel file anche quando cade, Volta lo legge a giri con cx.sleep fino a 25 minuti
      (esitoSposta) invece di chiedere a exec 20 minuti oltre il tetto di 10.
@@ -11110,6 +11111,8 @@ console.log(JSON.stringify({
   riprova: S.voloArturo({ da: 0, appeso: ora - S.ARTURO_PAUSA_MS - 1 }, ora, T),
   mai: S.voloArturo({ da: ora - T - S.ARTURO_PAUSA_MS - 1, p: 1 }, ora, T),
   win: S.tocca([String.raw`C:\Users\f\.cache\volta\sessioni.json`], "C:/Users/f/.cache/volta", "C:/Users/f/.cache/volta/sessioni.json"),
+  verbatim: S.tocca([String.raw`\\?\C:\Users\f\.cache\volta\sessioni.json`], "C:/Users/f/.cache/volta", "C:/Users/f/.cache/volta/sessioni.json"),
+  unc: S.tocca([String.raw`\\?\UNC\srv\casa\.cache\volta`], String.raw`\\srv\casa\.cache\volta`, "//srv/casa/.cache/volta/sessioni.json"),
   mic: S.tocca(["/h/.cache/volta/microfono-rinnovo", "/h/.cache/volta/mod-git/arturo/volta.js"], "/h/.cache/volta", "/h/.cache/volta/sessioni.json"),
   radice: S.tocca(["/h/.cache/volta/"], "/h/.cache/volta", "/h/.cache/volta/sessioni.json"),
   vuoto: S.tocca([], "/h/.cache/volta", "/h/.cache/volta/sessioni.json"),
@@ -11155,6 +11158,9 @@ def hz110(repo: Path, casa: Path) -> str | None:
         return "dati.js: una scrittura del registro appesa lo ferma per sempre"
     if [g["win"], g["mic"], g["radice"], g["vuoto"]] != [True, False, True, False]:
         return f"tocca sbaglia: windows {g['win']}, microfono {g['mic']}, cartella {g['radice']}, vuoto {g['vuoto']}"
+    # watchFolder canonicalizza la cartella: su Windows i percorsi arrivano col prefisso verbatim (revisione del 5/12/2026)
+    if [g["verbatim"], g["unc"]] != [True, True]:
+        return f"tocca non riconosce i percorsi verbatim di Windows: disco {g['verbatim']}, UNC {g['unc']}"
     return None
 
 
@@ -19472,6 +19478,7 @@ console.log(JSON.stringify({
   senza: f([c + "/bbbb2222"]), con: f([c + "/aaaa1111"]), ora: f([c + "/bbbb2222.ora"]),
   cartella: f([c + "/"]), altrove: f(["/Users/x/.cache/volta/sessioni.json"]), vuoto: f([]),
   windows: m.idsDaRileggere(["C:\\\\Users\\\\x\\\\.cache\\\\herdr-stato\\\\cccc3333"], "C:/Users/x/.cache/herdr-stato", con),
+  verbatim: m.idsDaRileggere(["\\\\\\\\?\\\\C:\\\\Users\\\\x\\\\.cache\\\\herdr-stato\\\\cccc3333"], "C:/Users/x/.cache/herdr-stato", con),
   aspetta: uno.sessioni[0].stato, stesso: uno.sessioni[1] === dati.sessioni[1], remota: uno.sessioni[2].stato,
   chiusa: uno.sessioni[3].stato, invariato: fermo === dati,
 }));
@@ -19503,7 +19510,7 @@ def hz239(repo: Path, casa: Path) -> str | None:
         return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[:200]}"
     g = json.loads(r.stdout.strip().splitlines()[-1])
     atteso = {"senza": ["bbbb2222"], "con": [], "ora": [], "cartella": None, "altrove": [], "vuoto": [],
-              "windows": ["cccc3333"], "aspetta": "aspetta", "stesso": True, "remota": "ferma", "chiusa": "ferma",
+              "windows": ["cccc3333"], "verbatim": ["cccc3333"], "aspetta": "aspetta", "stesso": True, "remota": "ferma", "chiusa": "ferma",
               "invariato": True}
     if g != atteso:
         return f"idsDaRileggere o conStatiHook sbagliano: {g}, atteso {atteso}"
@@ -21128,6 +21135,7 @@ VELENI = [
     ("HZ238", "shared/volta/mods/arturo/dati.js", 'progetti !== undefined ? progetti : shared("arturo.progetti")', 'shared("arturo.progetti")'),
     ("HZ239", "shared/volta/mods/arturo/sessioni.js", "    if (/^[0-9A-Za-z_-]+$/.test(id) && !conScheda.has(`qui:${id}`)) ids.add(id);", "    if (/^[0-9A-Za-z_.-]+$/.test(id)) ids.add(id);"),
     ("HZ239", "shared/volta/mods/arturo/volta.js", "        this.dati = conStatiHook(this.dati, this.statiHook);\n", ""),
+    ("HZ239", "shared/volta/mods/arturo/sessioni.js", '.replace(/^\\/\\/\\?\\//, "")', ""),
     ("HZ241", "shared/volta/mods/arturo/dati.js", "  if (foto && !(Date.now() - foto.da < FOTO_MS)) foto = null;", ""),
     ("HZ241", "shared/volta/mods/arturo/volta.js", "        if (this.giroN === giro) this.inCorso = false;\n        await this.leggiSenzaFermarsi(cx);", "        await this.leggiSenzaFermarsi(cx);"),
     ("HZ241", "shared/volta/mods/arturo/volta.js", "      if (ora - this.letturaDa < LETTURA_MS) { this.rileggi = true; return; }", "      { this.rileggi = true; return; }"),
