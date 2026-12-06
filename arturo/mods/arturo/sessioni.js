@@ -1272,6 +1272,10 @@ export function daAgganciare(g, haScheda = () => false, tetto = 12) {
 // Claude dopo un'ora ferma (#5495, 13/11/2026): resta nell'elenco e nel giro, e claude attach la riprende.
 export const chiusa = (s) => Boolean(s) && s.tipo === "background" && s.chiusa === true;
 export const dorme = (s) => Boolean(s) && s.tipo === "background" && s.dorme === true && !chiusa(s);
+// Il congedo scrive /fine nella sessione viva (#7228, difetto 2): una sessione in background con il processo,
+// ferma o in attesa e con l'aggancio. Al lavoro aspetta il giro dopo; ritirata o in errore non si sveglia.
+export const congedoDalVivo = (s) => Boolean(s) && s.tipo === "background" && !s.vecchia && !chiusa(s) && !dorme(s) &&
+  s.stato !== "errore" && s.stato !== "lavora" && Array.isArray(s.attach) && s.attach.length > 0;
 // Ferma su una domanda di /fine (#5760, 16/11/2026: sì): senza processo, /fine in fondo e
 // claude agents la dice in attesa. La sonda non la segna più chiusa: resta nell'elenco e nella Coda con
 // la sua domanda, così la persona risponde (clic, claude attach) o la chiude (il congedo la ferma e la
@@ -1429,14 +1433,26 @@ export function daStaccare(schede, sessioni, adesso, opz = {}) {
   return out.sort((a, b) => a.t - b.t).map(({ indirizzo, s }) => ({ indirizzo, s }));
 }
 
+// L'argv di un terminale è una shell semplice (zsh, bash, sh, fish, anche "-zsh" di login) senza un comando
+// di Claude: dopo un riavvio del core (#7228, 4/12/2026) hc 0.1.23 rimette la shell e riscrive anche l'argv
+// del terminale (["/bin/zsh", "-l"]). L'argv di nascita della scheda resta claude attach, anche dentro sh -c.
+export function shellSemplice(argv) {
+  const a = Array.isArray(argv) ? argv.map(String) : [];
+  if (!a.length || !/(^|\/)-?(zsh|bash|sh|fish)$/.test(a[0])) return false;
+  return !a.some((x) => /claude|attach/.test(x));
+}
+// La shell in primo piano `f` del terminale nato con `argv` e `pid` è nuda: è la shell del terminale (stesso
+// pid), e non ha più l'argv di nascita oppure il core l'ha rimessa al riavvio (shellSemplice). La usano
+// forseNuda e nuda() di dati.js.
+export const shellNuda = (argv, pid, f) => Boolean(f) && f.pid === pid && (JSON.stringify(f.argv) !== JSON.stringify(argv) || shellSemplice(argv));
+
 // Il terminale `t` di terminals() forse ha la shell nuda (nuda() di dati.js, senza processi): la shell in
-// primo piano non ha più l'argv di nascita. Su Windows il primo piano resta pwsh: lì forse sempre, e decide
-// nuda() dallo schermo.
+// primo piano non ha più l'argv di nascita, o è la shell rimessa dal core (shellNuda). Su Windows il primo
+// piano resta pwsh: lì forse sempre, e decide nuda() dallo schermo.
 export function forseNuda(t) {
   if (!t || (t.state ?? "live") !== "live") return false;
   if (shellPowerShell(t.argv?.[0])) return true;
-  const f = t.foreground;
-  return Boolean(f) && f.pid === t.pid && JSON.stringify(f.argv) !== JSON.stringify(t.argv);
+  return shellNuda(t.argv, t.pid, t.foreground);
 }
 
 // Le schede rimaste con la shell dopo un riavvio del core (#6475, 25/11/2026): hc server stop parcheggia le
@@ -1485,7 +1501,7 @@ export function daRiagganciare(schede, sessioni, adesso, opz = {}) {
 export function daAllineare(voci, opz = {}) {
   const prima = opz.prima ?? {}, letto = opz.letto ?? "", fatti = opz.fatti ?? new Set();
   const sposta = [], visti = {};
-  for (const { indirizzo, s, spazio } of voci ?? []) {
+  for (const { indirizzo, s, spazio, visibile } of voci ?? []) {
     if (!s?.id || s.vecchia || s.tipo !== "background" || !Array.isArray(s.attach)) continue;
     const p = String(s.progetto ?? "").trim();
     if (!p) continue;
@@ -1493,6 +1509,10 @@ export function daAllineare(voci, opz = {}) {
     const uguale = Boolean(v) && v.progetto === p;
     visti[k] = uguale ? v : { progetto: p, letto };
     if (!uguale || v.letto === letto || indirizzo === opz.davanti || !spazio || !progettoApribile(p)) continue;
+    // lo spostamento chiude e riapre la scheda (Herdr non sposta una scheda fra spazi): il 4/12 è successo
+    // 9 volte, e da fuori sembrava una disconnessione (#7228, difetto 3). Si sposta solo una sessione ferma,
+    // che non aspetta la persona, con la scheda fuori vista: le altre aspettano un giro dopo.
+    if (s.stato === "lavora" || s.aspetta || visibile) continue;
     const kp = chiaveProgetto(p);
     if (!spazio.libero && chiaveProgetto(spazio.nome) === kp) continue;
     if (fatti.has(`${k}|${kp}`)) continue;

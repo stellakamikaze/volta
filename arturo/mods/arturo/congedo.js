@@ -2,12 +2,12 @@
 // della chiusura (#5883), le schede chiuse che mandano la sessione in congedo, i passi del congedo e le
 // sessioni ferme da riprendere, congedare o staccare. Metodi di Volta: volta.js li mette sulla classe.
 
-import { ANNULLA_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, diProva, fase, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili } from "./sessioni.js";
+import { ANNULLA_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, diProva, fase, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili } from "./sessioni.js";
 import { agganciFalliti } from "./aperture.js";
 import { azioneSessione, config, congedaSessione, esito, nuda, registra, schedeAgganciate, scordaFoto, staccaAggancio } from "./dati.js";
 import { focused, notify, panes, readTextFile, setShared, shared, terminals, writeTextFile } from "herdr";
 import { movimento } from "./comuni.js";
-import { riprendiDaSola } from "./risposte.js";
+import { congedaDalVivo, riprendiDaSola } from "./risposte.js";
 import { terminale } from "./casa.js";
 
 // Ogni quanto si ridisegna la riga "Si chiude fra N s · Annulla" di una sessione appena chiusa (#5883).
@@ -245,6 +245,19 @@ export const congedo = {
         } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 120) }; }
         if (this.congedo[kc] !== mio) return;  // lasciato andare per appeso: un altro passo l'ha già ripreso
         delete this.congedo[kc];
+        // una cartella non fidata con la sessione viva (#7228, difetto 2): /fine va nella sessione com'è,
+        // senza stop prima. La fase resta "fine": passoCongedo la ferma a turno finito, come dopo la ripresa.
+        if (r?.rifiutata && r.fiducia && r.prompt && p.fai === "fine" && congedoDalVivo(s)) {
+          const v = await congedaDalVivo({ ...s, id: s.id }, r.prompt).catch((e) => ({ errore: String(e?.message ?? e).slice(0, 120) }));
+          if (v?.ok) {
+            registra("congedo", { macchina: s.host, sid: s.id, esito: "dal vivo" });
+            scrivi({ fase: "fine", dal: Date.now() });
+            this.aggiorna(cx);
+            cx.notify();
+            return;
+          }
+          registra("congedo", { macchina: s.host, sid: s.id, esito: "dal vivo fallito", errore: v?.errore });
+        }
         if (r?.rifiutata && p.fai !== "rm") {
           // il controllo fresco sulla macchina (#5636): un'altra scheda la aggancia ancora, o l'hai riaperta
           // tu. La sessione resta aperta e il congedo finisce qui: niente stop dopo il rifiuto.
