@@ -555,7 +555,9 @@ def py_su(macchina, codice, *args, attesa=ATTESA_CAPO):
         return None, str(e)[:200]
     if py is None:
         return None, "%s non ha Python" % macchina
-    riga = (out.strip().splitlines() or [""])[-1]
+    # Solo gli a capo veri: splitlines spezza anche su U+2028, U+2029 e U+0085, che un titolo di task porta
+    # letterali nel JSON del capo (scritto con ensure_ascii=False, #7252 rilievo 31).
+    riga = (out.strip().split("\n") or [""])[-1]
     return riga, (None if rc == 0 else ultima_riga(out, err, rc))
 
 
