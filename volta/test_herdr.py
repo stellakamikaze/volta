@@ -7419,6 +7419,41 @@ def hz139(repo: Path, casa: Path) -> str | None:
     if fatto != str(rep) or "al 15/11/2026" not in testo or "Raccomandazioni accettate: 1 su 2 (50%)." not in testo \
             or "uf:2" not in testo or "uf:3" in testo or ancora is not None or avvisi:
         return f"il report di una domenica saltata non si recupera il lunedì: {fatto} {ancora} {avvisi} {testo[:200]!r}"
+    # il giro di lunedì senza il report di domenica legge i registri dal lunedì prima: il report ha le righe della
+    # sua settimana, la misura solo quelle di questa. Poi la memoria dei giudizi (rev-5/12 n.14): le bozze di un
+    # account non letto escono dalla Coda ma tengono il giudizio, per non tornare al modello quando l'account torna.
+    salva = {k: os.environ.get(k) for k in ("VOLTA_CAPO_REPORT", "VOLTA_CACHE", "VOLTA_CARTE_REGISTRO")}
+    os.environ.update(VOLTA_CAPO_REPORT=str(casa / "saltata"), VOLTA_CACHE=str(casa / "cache-saltata"),
+                      VOLTA_CARTE_REGISTRO=str(casa / "registro-saltata.jsonl"))
+    sys.path.insert(0, str(mod))
+    vere = capo.copie_bozze, capo.gmail
+    try:
+        (casa / "cache-saltata").mkdir()
+        (casa / "registro-saltata.jsonl").write_text("".join(json.dumps(r) + "\n" for r in righe), encoding="utf-8")
+        avvisi = []
+        tutte, mis = capo.righe_e_misura({"macchine": []}, ms(2026, 11, 16, 8, 0), avvisi)
+        scritto = capo.scrivi_report(tutte, ms(2026, 11, 16, 8, 0), avvisi)
+        rep = casa / "saltata/coda-2026-11-15.md"
+        testo = rep.read_text(encoding="utf-8") if rep.is_file() else ""
+        f = casa / "cache-saltata/capo-giudizi.json"
+        f.write_text(json.dumps({k: {"impronta": "x", "giudizio": {}, "visto": 1} for k in ("bozza:T1", "bozza:T2")}), encoding="utf-8")
+        capo.copie_bozze = lambda: [{"threadId": "T1", "account": "giu@esempio.it"}]
+        capo.gmail = lambda account: (_ for _ in ()).throw(RuntimeError("rete giù"))
+        ferme, av2 = set(), []
+        bozze = capo.carte_bozze(av2, 1, 1, ferme)
+        capo.giudica(bozze, [], av2, 1, tieni=ferme)
+        memoria = sorted(json.loads(f.read_text(encoding="utf-8")))
+    finally:
+        sys.path.remove(str(mod))
+        capo.copie_bozze, capo.gmail = vere
+        for k, v in salva.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+    if scritto != str(rep) or "Risposte date dalla Coda: 2." not in testo or "Raccomandazioni accettate: 1 su 2 (50%)." not in testo:
+        return f"il giro di lunedì senza report non legge i registri della settimana prima: {scritto} {avvisi} {testo[:200]!r}"
+    if (mis["accettate"], mis["su"], mis["dal"]) != (0, 1, ms(2026, 11, 16)):
+        return f"la misura del lunedì con un report da recuperare conta anche la settimana prima: {mis}"
+    if bozze or ferme != {"bozza:T1"} or memoria != ["bozza:T1"]:
+        return f"una bozza di un account non letto perde il giudizio, o resta in Coda: {bozze} {ferme} {memoria}"
     if os.name == "nt":
         return None  # l'hc finto è uno script con shebang
     from datetime import datetime as _dt  # noqa: PLC0415
@@ -20518,6 +20553,10 @@ VELENI = [
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '    return None if not f or os.path.isfile(f) else (f, d)', '    return None if not f else (f, d)'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '        righe += [dict(x, da=m["host"]) for x in nuove[m["host"]]]', '        pass'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or s.get("stato") in ("lavora", "errore") or', ' or'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'righe_registri(elenco, min(dal, inizio_settimana(manca[1].timestamp() * 1000)) if manca else dal, avvisi)', 'righe_registri(elenco, dal, avvisi)'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'misura([r for r in righe if str(r.get("quando", ""))[:19] >= iso(dal)], dal)', 'misura(righe, dal)'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'if (k in vivi or k in tieni) and', 'if k in vivi and'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '                ferme.add("bozza:%s" % c["threadId"])', '                pass'),
     ('HZ140', 'shared/volta/mods/arturo/sessioni.js', '    const reversibile = g.reversibile === true && !UMANI.includes(c.tipo);', '    const reversibile = g.reversibile === true;'),
     ('HZ140', 'shared/volta/mods/arturo/sessioni.js', ' || Math.abs(Number(g.quando) - Number(c.quando)) >= 1000) return c;', ') return c;'),
     ('HZ140', 'shared/volta/mods/arturo/sessioni.js', 'const rac = String(c.raccomandazione ?? "").trim() ? "" : ', 'const rac = '),

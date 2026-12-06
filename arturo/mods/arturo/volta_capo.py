@@ -321,7 +321,9 @@ def carta_bozza(c, viva, email, letto, ora):
                       "oggetto": taglia(c.get("subject"), 200), "creato": str(c.get("creato") or "")[:16]}}
 
 
-def carte_bozze(avvisi, letto, ora):
+def carte_bozze(avvisi, letto, ora, ferme=None):
+    """Le carte delle bozze vive. In `ferme` (un set, se c'è) le chiavi delle bozze di un account non letto:
+    escono dalla Coda, ma giudica() ne tiene il giudizio (rev-5/12 n.14)."""
     copie = copie_bozze()
     fuori, conti = [], {}
     for account in sorted({c.get("account") or ACCOUNT for c in copie} - {""}):
@@ -332,6 +334,8 @@ def carte_bozze(avvisi, letto, ora):
     for c in copie:
         g = conti.get(c.get("account") or ACCOUNT)
         if not g:
+            if ferme is not None:
+                ferme.add("bozza:%s" % c["threadId"])
             continue
         viva = next((b for b in g.get("bozze") or [] if isinstance(b, dict)
                      and ((b.get("message") or {}).get("threadId") == c["threadId"] or b.get("id") == c.get("draftId"))), None)
@@ -493,9 +497,11 @@ def leggi_giudizi(testo, nuove, tutte):
     return fuori
 
 
-def giudica(carte_uf, sessioni, avvisi, ora):
+def giudica(carte_uf, sessioni, avvisi, ora, tieni=()):
     """Il passo col modello: le carte nuove o cambiate dal giro prima (al più MAX_GIUDIZIO per giro) vanno al
-    modello; le altre tengono il giudizio in memoria. Rende {id: giudizio} per tutte le carte di adesso."""
+    modello; le altre tengono il giudizio in memoria. Rende {id: giudizio} per tutte le carte di adesso.
+    rev-5/12 n.14: le chiavi in `tieni` (bozze di un account non letto) restano in memoria anche fuori dalla
+    Coda, così quando l'account torna il modello non le giudica di nuovo."""
     tutte = list(sessioni) + list(carte_uf)
     f = os.path.join(cache(), "capo-giudizi.json")
     memoria = leggi_json(f, {}) or {}
@@ -516,7 +522,7 @@ def giudica(carte_uf, sessioni, avvisi, ora):
             if k in giudizi:
                 memoria[k] = {"impronta": impronta(c), "giudizio": giudizi[k], "visto": ora}
     vivi = {per_modello(c)["id"] for c in tutte}
-    memoria = {k: v for k, v in memoria.items() if k in vivi and isinstance(v, dict)}
+    memoria = {k: v for k, v in memoria.items() if (k in vivi or k in tieni) and isinstance(v, dict)}
     try:
         scrivi_json(f, memoria)
     except OSError as e:
@@ -630,6 +636,16 @@ def misura(righe, dal):
     capo = [r for r in con if r.get("capo") is True]
     return {"dal": dal, "accettate": sum(r.get("accettata") is True for r in con), "su": len(con),
             "capo_accettate": sum(r.get("accettata") is True for r in capo), "capo_su": len(capo)}
+
+
+def righe_e_misura(elenco, letto, avvisi):
+    """(righe, misura) del giro a `letto`. rev-5/12 n.17: se manca il report di una domenica passata, le righe
+    partono dal lunedì di quella settimana, così scrivi_report() le trova; la misura resta sulla settimana di
+    `letto`."""
+    dal = inizio_settimana(letto)
+    manca = file_report(letto)
+    righe = righe_registri(elenco, min(dal, inizio_settimana(manca[1].timestamp() * 1000)) if manca else dal, avvisi)
+    return righe, misura([r for r in righe if str(r.get("quando", ""))[:19] >= iso(dal)], dal)
 
 
 def cartella_report():
@@ -936,7 +952,8 @@ def giro():
     avvisi = []
     letto = ora_ms()
     vista = leggi_todo(avvisi)
-    carte = carte_bozze(avvisi, letto, letto)
+    ferme = set()
+    carte = carte_bozze(avvisi, letto, letto, ferme)
     if vista is not None:
         carte += [carta_task(t, primo, letto) for t, primo, _ in scelti(vista)]
     prima = leggi_json(file_carte(), {}) or {}
@@ -946,12 +963,9 @@ def giro():
     # step 6: il capo di gabinetto giudica le carte nuove, poi la misura della settimana e il report
     elenco = leggi_sessioni(avvisi)
     sessioni = carte_sessioni(elenco)
-    giudizi = giudica(carte, sessioni, avvisi, letto)
+    giudizi = giudica(carte, sessioni, avvisi, letto, tieni=ferme)
     carte = [con_giudizio(c, giudizi.get(c["chiave"])) for c in carte]
-    dal = inizio_settimana(letto)
-    manca = file_report(letto)  # un report che manca vuole le righe della sua settimana, anche la scorsa
-    righe = righe_registri(elenco, min(dal, inizio_settimana(manca[1].timestamp() * 1000)) if manca else dal, avvisi)
-    m = misura([r for r in righe if str(r.get("quando", ""))[:19] >= iso(dal)], dal)
+    righe, m = righe_e_misura(elenco, letto, avvisi)
     fatto = scrivi_report(righe, letto, avvisi)
     nuovi_lead = lead(vista, elenco, avvisi, letto)
     d = {"versione": VERSIONE, "letto": letto, "macchina": socket.gethostname(), "carte": carte, "avvisi": avvisi,
