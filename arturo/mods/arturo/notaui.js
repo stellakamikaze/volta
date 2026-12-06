@@ -8,7 +8,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, notify, setShared, shared, spaces, writeTextFile, layout, focused, panes, hc,
   exec, home } from "herdr";
-import { todo, gestoNota, config } from "./dati.js";
+import { todo, gestoNota, config, eProgetto } from "./dati.js";
 import { sa } from "./sessioni.js";
 import { tasti } from "./comuni.js";
 import { nota, progettoNota, evidenza, misureDaLayout, ultimeRighe, TIPI, TIPO_PREDEFINITO, etichettaTipo,
@@ -101,7 +101,7 @@ export class Nota {
       this.py = c.arturo[0];
       this.chi = c.chi;
       const s = spaces().find((x) => x.active);
-      this.progetto = progettoNota(c.note_progetto, s && !s.machine && s.named ? s.name : null);
+      this.progetto = progettoNota(c.note_progetto, eProgetto(s) ? s.name : null);
       await this.ricarica();
       // props.apri: il velo si apre già sulla scheda di quella nota (dall'elenco delle note, noteui.js).
       const apri = props().apri;
@@ -127,7 +127,7 @@ export class Nota {
     this.invio = true;
     cx.spawn(async (cx) => {
       const c = await config();
-      const progetto = progettoNota(c.note_progetto, s && !s.machine && s.named ? s.name : null);
+      const progetto = progettoNota(c.note_progetto, eProgetto(s) ? s.name : null);
       const cartella = props().cartella;
       const dove = await doveNota(this.punto, this.misura);
       const aperte = progetto === this.progetto ? this.aperte : noteAperte(this.tutte.map((x) => x.nota), progetto);
