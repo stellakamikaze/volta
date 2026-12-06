@@ -464,6 +464,16 @@ thread_local! {
     /// Monotonic identity for host-initiated evaluations that have no GPUI call
     /// scope. Scoped calls already carry their own generation in `scope`.
     static DETACHED_EXECUTION: Cell<u64> = const { Cell::new(0) };
+    /// Volta: monotonic identity for one promise job. A drain runs many jobs —
+    /// from every part of a mod — inside one scope; without this they all drew
+    /// on the same budget and the interrupt fell on whichever job came last.
+    static JOB_EXECUTION: Cell<u64> = const { Cell::new(0) };
+}
+
+/// Volta: starts one promise job, so it receives its own budget instead of
+/// whatever the earlier jobs of the same drain left over.
+pub(super) fn begin_job() {
+    JOB_EXECUTION.with(|epoch| epoch.set(epoch.get().wrapping_add(1)));
 }
 
 /// Starts one host-initiated entry into the JavaScript context.
@@ -486,8 +496,15 @@ pub(super) fn begin_host_execution() {
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ExecutionWindow {
-    Scoped(u64),
-    Detached(u64),
+    Scoped(u64, u64),
+    Detached(u64, u64),
+}
+
+/// Volta: the deadline handler with one budget for every phase, for the
+/// scheduler's tests of the per-job budget.
+#[cfg(test)]
+pub(super) fn uniform_deadline(budget: Duration) -> impl FnMut() -> bool + 'static {
+    deadline(Budgets { render: budget, event: budget, detached: budget })
 }
 
 fn deadline(budgets: Budgets) -> impl FnMut() -> bool + 'static {
@@ -501,9 +518,10 @@ fn deadline(budgets: Budgets) -> impl FnMut() -> bool + 'static {
         {
             return true;
         }
+        let job = JOB_EXECUTION.with(Cell::get);
         let current = match scope::current_generation() {
-            Some(generation) => ExecutionWindow::Scoped(generation),
-            None => DETACHED_EXECUTION.with(|epoch| ExecutionWindow::Detached(epoch.get())),
+            Some(generation) => ExecutionWindow::Scoped(generation, job),
+            None => DETACHED_EXECUTION.with(|epoch| ExecutionWindow::Detached(epoch.get(), job)),
         };
         if window != Some(current) {
             window = Some(current);

@@ -21,6 +21,8 @@ import { cartellaNote, progettoNota, contaNote, noteAperte, risposteClaude, risp
 const ARANCIO = "#f2a24a";
 // il tetto di una lettura delle note (leggiTutte di notaui.js aspetta 10 s), con margine per il ciclo
 const LETTURA_NOTE_MS = 30000;
+// rimanda aspetta la barra al più 20 × 150 ms: oltre, il suo lavoro è morto (#7295)
+const RIMANDA_MAX_MS = 4000;
 // Le carte della Coda (#5720), come le pubblica la barra (volta.js).
 // Una lettura sola: shared() copia la coda intera (decine di KB) a ogni chiamata (#7033).
 const carteInCoda = () => { const coda = shared("arturo.coda"); return Array.isArray(coda) ? coda.length : 0; };
@@ -190,7 +192,15 @@ export class Stato {
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
-        try { await this.rimanda(c, cx); } catch { /* il comando dopo si legge lo stesso */ }
+        // rimanda gira in un lavoro suo (#7295): un'interruzione del tetto lì dentro non uccide il ciclo. I
+        // comandi restano uno alla volta (due rimanda insieme mostrerebbero e nasconderebbero la barra), ma
+        // un lavoro interrotto non torna mai: dopo RIMANDA_MAX_MS il ciclo legge il comando dopo.
+        const lavoro = new Promise((fatto) => cx.spawn(async (cx) => {
+          await cx.sleep(0);
+          try { await this.rimanda(c, cx); } catch { /* il comando dopo si legge lo stesso */ }
+          fatto();
+        }));
+        await Promise.race([lavoro, cx.sleep(RIMANDA_MAX_MS)]);
       }
     });
   }

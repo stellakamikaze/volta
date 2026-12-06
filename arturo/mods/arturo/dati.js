@@ -898,6 +898,23 @@ function chiudiTerminale(indirizzo) {
   else run("terminal.kill", { terminal: indirizzo });
 }
 
+// ⌘W su una scheda di un'altra finestra che nessuno guarda (#7302, 6/12/2026): la scheda di una sessione
+// della macchina A, aperta dalla finestra della macchina B spenta e chiusa dalla macchina C. Nessuno l'avrebbe
+// vista sparire, e la sessione restava accesa. Vale se la scheda è senza segno, o se la macchina del segno non risponde o non
+// è nota: le stesse regole di chiudiAltrui. Allora la chiude questa finestra, segnata tolta, e fa lei il congedo.
+export function chiudiOrfana(t) {
+  if (!t?.address) return false;
+  const mm = shared("arturo.volta.macchine") ?? [];
+  if (mia(t, ioQui(), mm)) return false;
+  const giu = new Set(mm.filter((m) => m?.giu && m.macchina).map((m) => nomeFile(m.macchina)));
+  const note = new Set(mm.filter((m) => m?.macchina).map((m) => nomeFile(m.macchina)));
+  const da = daDi(t.argv) ? segnoCanonico(daDi(t.argv), mm) : null;
+  if (da && !giu.has(da) && note.has(da)) return false;
+  segnaTolto(t.address);
+  chiudiTerminale(t.address);
+  return true;
+}
+
 // Chiudi del menu su una sessione con la scheda aperta dalla finestra di un'altra macchina (#5811, 17/11/2026):
 // prima questa finestra mandava la sessione in congedo e la scheda dell'altra restava aperta. Ora chiude anche
 // quella scheda, senza segnarla tolta: la finestra che l'ha aperta la vede sparire e manda lei la sessione in

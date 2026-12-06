@@ -3,7 +3,7 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, run, agents, window, shared, setShared, nextCommand, updates, notify, layout } from "herdr";
-import { todo, progetti, cartelle, progettiMemoria, statiQui, frase } from "./dati.js";
+import { todo, progetti, cartelle, progettiMemoria, statiQui, frase, registra } from "./dati.js";
 import { STACK, CASA, CODA, senzaTessere, senzaCoda, pannelloConArturo, nodoLayout } from "./tessere.js";
 import { terminale } from "./casa.js";
 import { ICONA, pulsante, pulsanteIcona, segnaleImpostazioni, apriFinestra, apriNota, apriElenco, nasceSu, apriSceltaMacchina, tasti, movimento, giraMovimento, giraMuto, apriImpostazioni } from "./comuni.js";
@@ -77,11 +77,20 @@ export class Barra {
     });
     // I comandi "arturo.<nome>" (comandi.js dice cosa chiede ognuno). Un comando che si rompe non ferma
     // il ciclo: senza il try la barra smetteva di rispondere ai tasti fino al riavvio.
+    // Il comando gira in un lavoro suo, dopo uno sleep(0) (#7295): il tetto di QuickJS non si cattura, e se
+    // scattava dentro il ciclo il ciclo moriva senza catch, con ⌘N e ⌘K muti fino al reload del mod.
+    // cx.spawn chiama il corpo subito: senza lo sleep(0) il comando resterebbe nella continuazione del ciclo.
     cx.spawn(async (cx) => {
       for (;;) {
         const c = await nextCommand();
-        try { this.comando(instrada(c), cx); } catch (e) { this.rotto(c, e); }
-        cx.notify();
+        const x = instrada(c);
+        // il percorso di ⌘N lasciava zero righe nel registro (6/12): ora ogni comando ne lascia una
+        if (x.verbo !== "ci-sei") registra("comando", { verbo: x.verbo });
+        cx.spawn(async (cx) => {
+          await cx.sleep(0);
+          try { this.comando(x, cx); } catch (e) { this.rotto(c, e); }
+          cx.notify();
+        });
       }
     });
   }

@@ -171,7 +171,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `python3 volta/test-volta-dirama.py` (DR), `python3 volta/test-volta-notice.py` (NT, il NOTICE sul ramo vero)
   e `python3 volta/test-herdr-dev-guard.py` (HD, solo macOS). Lanciali in
   locale prima di ogni push. Senza node nel PATH `test_herdr.py` e `test-volta-mod.py` escono rossi prima dei casi
-  (HZ247, VM89): i casi dei moduli JS uscirebbero verdi senza provare niente, e `pubblica-mod.py` salverebbe un mod
+  (HZ250, VM89): i casi dei moduli JS uscirebbero verdi senza provare niente, e `pubblica-mod.py` salverebbe un mod
   non provato. La CI (`.github/workflows/volta.yml`) li lancia tutti, ma dal 16/11/2026 parte solo a
   mano e sulle pull request: a ogni push il runner macOS bruciava circa 40 minuti della quota di Actions, e la
   quota è finita. Un banco nuovo in `volta/` entra in questo elenco e in `volta.yml` (PB22 lo controlla).
@@ -519,7 +519,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   anche vecchia (`capo-sessioni.json`): una macchina che dorme resta nell'elenco con le sue sessioni, e il suo
   progetto non riceve un lead doppio. La base è la più recente fra `capo-sessioni.json` e `sessioni.json` (ora
   del file): le sessioni e le macchine che il capo vede dopo la chiusura di Volta restano anche quando dormono. Le righe del suo registro restano in `capo-registri.json` fino alla fine della
-  settimana, anche con l'elenco che non si legge (revisione del 5/12/2026, n.11 e n.12, banco HZ250). Dal 19/11 (#6126) il segno arriva alla coda anche dal secondo controllo
+  settimana, anche con l'elenco che non si legge (revisione del 5/12/2026, n.11 e n.12, banco HZ253). Dal 19/11 (#6126) il segno arriva alla coda anche dal secondo controllo
   (`fineSposta` di `spostamento.js`, dopo la preparazione della cartella), e un errore certo di `--controlla` (`certo`,
   l'id non valido) esce subito invece di tornare in coda. Banchi HZ122 e HZ168.
 
@@ -1027,3 +1027,20 @@ copiato anche qui, sempre come impronta (`python3 volta/igiene.py --impronta < f
 
 Banco: VI01-VI09 in `volta/test-volta-install.py` (casa finta, canale `file://`, tag firmato con una chiave di
 prova, `codesign` finto), con `--avvelena`. La CI (`volta.yml`) lancia `sh -n volta/install.sh` e il banco.
+
+## Errori comuni
+
+- NON affidare a `finally` lo sblocco di un flag nel mod: un'interruzione del tetto di QuickJS o un reload lo
+  saltano, e il flag resta acceso per sempre. Usa l'ora dell'ultimo passo più una scadenza (`filaPasso` di
+  `aperture.js`, #7296).
+- NON eseguire il comando dentro la continuazione di un ciclo `for (;;) { await nextCommand(); ... }`: se il
+  tetto lo interrompe, il ciclo muore e Cmd+N tace fino al reload. Affidalo a `cx.spawn` con
+  `await cx.sleep(0)` prima (`barra.js`, `testata.js`, #7295, HZ248).
+- NON lanciare `cargo test -p gpui-shell` dalla radice del clone: gpui-kit è un workspace a sé, escluso da
+  quello di Volta. Da solo non compila: gli manca `Cargo.lock` e prende gpui-pre senza le patch HERDR.
+  Ricetta provata il 6/12: dopo `entra`, copia il `Cargo.lock` di Volta in `vendor/gpui-kit/` del clone, poi
+  `prova-build.sh cargo test --offline --config volta/gpui-kit-patch.toml --manifest-path
+  vendor/gpui-kit/Cargo.toml --target-dir target/gpui-kit-test -p gpui-shell --lib quickjs::`. Togli quel
+  `Cargo.lock` prima di `esci`: `esci` non tocca i file non tracciati. La CI non gira questi test.
+- NON lanciare `volta/test_herdr.py` con il python3 3.9 di sistema: HZ23, HZ35 e HZ36 cadono su
+  `write_text(newline=)`. Usa `/opt/homebrew/bin/python3.13`.
