@@ -96,7 +96,7 @@ that does real work.
 | module evaluation at startup | 5 s | `Budgets::detached` |
 | heap of one runtime | 256 MiB | `memory_limit_bytes` |
 | interpreter stack | 1 MiB | `max_stack_size_bytes` |
-| promise jobs, one drain | 100,000 (10,000 in a transaction) | `MAX_JOBS_PER_DRAIN`, `MAX_TRANSACTIONAL_JOBS` |
+| promise jobs, one drain | 100,000 or 500 ms, then the rest waits for the next entry point (10,000 in a transaction, one shared 500 ms) | `MAX_JOBS_PER_DRAIN`, `DRAIN_SLICE`, `MAX_TRANSACTIONAL_JOBS` |
 | outstanding host tasks per runtime | 1,024 | `MAX_OUTSTANDING_TASKS_PER_RUNTIME` |
 | module file | 8 MiB | `MAX_MODULE_BYTES` |
 | file read / write by a mod | 64 MiB / 8 MiB | `host.rs` |
