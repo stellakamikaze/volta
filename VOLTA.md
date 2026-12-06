@@ -131,7 +131,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   canale (`~/volta-canale`, il Mac che pubblica) porta avanti il clone `~/src/volta-celeste` e lancia
   `volta/pubblica-beta.py`. Prima i tester aspettavano le 6:30 del giorno dopo. Il passo salta con `--solo`
   e con `--senza-tester`; se fallisce con le macchine a posto, lo script esce 4. Banco:
-  `python3 volta/test-volta-dirama.py` (DR01-DR05). Gotcha: `hc exec --timeout` accetta al massimo 600 s.
+  `python3 volta/test-volta-dirama.py` (DR01-DR14). Gotcha: `hc exec --timeout` accetta al massimo 600 s:
+  fetch, merge e `pubblica-beta.py` stanno tutti in 540 s, e uno scadere torna come errore "scaduto", non
+  come macchina saltata. Il ripiego da `python3` a `python` scatta solo se `python3` manca, mai dopo un
+  traceback (rev-5/12 n.32-33).
 - Il controllo dei nomi privati (#6196, 21/11/2026) sta in `pubblica-beta.py`, sul commit che va ai tester: il
   repository dei tester è pubblico, e in `arturo/` non va nessun nome della config privata (macchine, vault,
   servizi). Prima passava da `tests/igiene.py` di Arturo sulla copia, che non c'è più.
