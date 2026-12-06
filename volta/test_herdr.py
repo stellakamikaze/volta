@@ -19870,7 +19870,7 @@ def hz245(repo: Path, casa: Path) -> str | None:
 
 PROVA_DAL_VIVO = r"""
 import { impostaDormi } from "./dati.mjs";
-import { congedaDalVivo } from "./risposte.mjs";
+import { argvDalVivo, congedaDalVivo } from "./risposte.mjs";
 import { congedoDalVivo } from "./sessioni.mjs";
 import { inviati } from "./herdr.mjs";
 impostaDormi(async () => {});
@@ -19879,7 +19879,13 @@ const s = { id: "aaaa1111", sessionId: "aaaa1111-bbbb", host: "qui", tipo: "back
 const r = await congedaDalVivo(s, "/fine congedo da Volta");
 const vive = [s, { ...s, stato: "aspetta" }, { ...s, stato: "lavora" }, { ...s, dorme: true }, { ...s, chiusa: true },
   { ...s, stato: "errore" }, { ...s, vecchia: true }, { ...s, attach: [] }, { ...s, tipo: "interattiva" }, null].map(congedoDalVivo);
-console.log(JSON.stringify({ r, chiamate: inviati.filter((a) => ["run", "send", "kill"].includes(a[0])), vive }));
+const ssh = ["/usr/bin/ssh", "-t", "-o", "ConnectTimeout=10", "windows", "/Users/y/.local/bin/claude", "attach", "cccc2222"];
+const win = ["/usr/bin/ssh", "-t", "windows", "C:\\Users\\y\\.local\\bin\\claude.exe", "attach", "cccc2222"];
+const remota = { ...s, id: "cccc2222", host: "windows", attach: ssh };
+const collegata = [{ host: "windows" }], giu = [{ host: "windows", giu: true }];
+const argv = [argvDalVivo(remota, collegata), argvDalVivo(remota, giu), argvDalVivo(remota, []),
+  argvDalVivo({ ...remota, attach: win }, collegata), argvDalVivo(s, collegata)];
+console.log(JSON.stringify({ r, chiamate: inviati.filter((a) => ["run", "send", "kill"].includes(a[0])), vive, argv }));
 """
 
 
@@ -19928,6 +19934,13 @@ def hz246(repo: Path, casa: Path) -> str | None:
         return f"congedaDalVivo scrive sopra un dialogo aperto: {dialogo}"
     if si["vive"] != [True, True, False, False, False, False, False, False, False, False]:
         return f"congedoDalVivo sbaglia (ferma, aspetta, lavora, dorme, chiusa, errore, vecchia, senza aggancio, interattiva, nessuna): {si['vive']}"
+    # una sessione di un'altra macchina collegata si aggancia nel suo core con --on, non via ssh da qui (6/12/2026)
+    ssh = ["/usr/bin/ssh", "-t", "-o", "ConnectTimeout=10", "windows", "/Users/y/.local/bin/claude", "attach", "cccc2222"]
+    win = ["/usr/bin/ssh", "-t", "windows", "C:\\Users\\y\\.local\\bin\\claude.exe", "attach", "cccc2222"]
+    attese = [["--on", "windows", "--", "/Users/y/.local/bin/claude", "attach", "cccc2222"], ssh, ssh, win,
+              ["/Users/x/.local/bin/claude", "attach", "aaaa1111"]]
+    if si["argv"] != attese:
+        return f"argvDalVivo sbaglia (collegata, giù, non collegata, Windows, di qui): {si['argv']}"
     return None
 
 
