@@ -368,8 +368,9 @@ def tag_remoti(url: str, accesso: list) -> tuple[list, str]:
 
 def tag_noto() -> dict:
     """Il tag firmato più alto già installato qui: VERSIONE del mod e TAG_NOTO della cache, il più alto dei
-    due. `installa --da` riscrive VERSIONE senza tag, e il file della cache tiene il pavimento."""
-    noti = [leggi(app_home() / "mods" / "arturo" / "VERSIONE"), leggi(cache() / TAG_NOTO)]
+    due. `installa --da` riscrive VERSIONE senza tag, e il file della cache tiene il pavimento. A pari N vince
+    la cache: la riscrive anche il giro ALLINEATO, e porta la sorgente del tag (rev-5/12 n.29)."""
+    noti = [leggi(cache() / TAG_NOTO), leggi(app_home() / "mods" / "arturo" / "VERSIONE")]
     noti = [d for d in noti if isinstance(d.get("n"), int)]
     return max(noti, key=lambda d: d["n"]) if noti else {"n": 0}
 
@@ -377,7 +378,7 @@ def tag_noto() -> dict:
 def ricorda_tag(versione: dict) -> None:
     """Il pavimento di N dopo un'installazione o un allineamento da un tag verificato."""
     if versione.get("n"):
-        scrivi(cache() / TAG_NOTO, dict({k: versione.get(k) for k in ("n", "tag", "tag_oggetto", "versione", "commit")},
+        scrivi(cache() / TAG_NOTO, dict({k: versione.get(k) for k in ("n", "tag", "tag_oggetto", "sorgente", "versione", "commit")},
                                        verificato=time.time()))
 
 
@@ -422,12 +423,17 @@ def scarica(url: str, ramo: str = RAMO) -> tuple[Path | None, str, dict]:
     if not elenco:
         return None, NESSUN_TAG, {}
     n, nome, oggetto = elenco[-1]
-    info = {"tag": nome, "n": n, "tag_oggetto": oggetto}
+    info = {"tag": nome, "n": n, "tag_oggetto": oggetto, "sorgente": url}
     noto = tag_noto()
     if n < noto["n"]:
         return None, ("il mod firmato più recente del repository è %s, più vecchio di quello installato (%s): un tag "
                       "tolto o una fonte diversa" % (nome, noto.get("tag"))), dict(info, compromesso=True)
-    if n == noto["n"] and noto.get("tag_oggetto") and oggetto != noto["tag_oggetto"]:
+    # L'oggetto si confronta solo con la stessa sorgente (rev-5/12 n.29): pubblica-beta.py firma di nuovo lo
+    # stesso volta-mod-<N> nel repository dei tester, e chi passa all'installatore pubblico vedeva una falsa
+    # compromissione. Con una sorgente nuova resta il pavimento di N. Un pavimento senza sorgente (script di
+    # prima) confronta come prima.
+    stessa = noto.get("sorgente", url) == url
+    if n == noto["n"] and noto.get("tag_oggetto") and oggetto != noto["tag_oggetto"] and stessa:
         return None, "il tag %s è cambiato dopo l'installazione" % nome, dict(info, compromesso=True)
 
     def prepara() -> str:
@@ -1042,7 +1048,7 @@ def cmd_controlla(forza: bool = False) -> int:
             segna("errore", motivo=motivo)
             print("ERRORE: " + motivo)
             return 1
-        versione = dict(versione_di(fonte.parent), **{k: tag[k] for k in ("tag", "n", "tag_oggetto")})
+        versione = dict(versione_di(fonte.parent), **{k: tag[k] for k in ("tag", "n", "tag_oggetto", "sorgente")})
         if versione["versione"] == v:
             ricorda_tag(versione)
             fatto = app_home() / "volta-mod" / CONTORNO_FATTO

@@ -186,6 +186,9 @@ VM85 (Mac) l'agente del core, fuori dalla sandbox, a core spento non chiama hc: 
      riaccenderebbe, e un core fermato apposta tornava acceso entro un'ora; a core acceso lo status resta
 VM86 un contorno() interrotto dopo lo scambio (volta.js uccide il controllo a 300 s) si rifà al giro ALLINEATO:
      layout e volta_mod.py tornano e contorno.json segna la versione; a contorno finito ALLINEATO non riscrive
+VM87 un cambio di sorgente (`attiva` col repository dei tester, dove lo stesso volta-mod-<N> è firmato di nuovo)
+     non è una compromissione: ALLINEATO e mod-tag.json con la sorgente nuova; sulla stessa sorgente lo stesso
+     N con un altro oggetto resta COMPROMESSO
 """
 from __future__ import annotations
 
@@ -202,7 +205,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -3799,11 +3802,45 @@ def vm86(b: Banco):
     return None
 
 
-PROVE = {"VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def vm87(b: Banco):
+    """Lo stesso N firmato di nuovo in un'altra sorgente non è una compromissione (rev-5/12 n.29)."""
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "AGGIORNATO" not in out:
+        return f"prima installazione: rc {rc}, {out[-200:]}"
+    # il repository dei tester: stesso contenuto, volta-mod-1 firmato di nuovo (un altro oggetto)
+    tester = b.t / "tester"
+    g(b.t, "clone", "-q", str(b.repo), str(tester))
+    g(tester, "tag", "-d", "volta-mod-1")
+    g(tester, "-c", "gpg.format=ssh", "-c", "user.signingkey=" + str(b.chiave), "tag", "-s", "-m", "volta-mod-1 tester", "volta-mod-1")
+    if g(tester, "rev-parse", "refs/tags/volta-mod-1") == g(b.repo, "rev-parse", "refs/tags/volta-mod-1"):
+        return "il banco non ha fatto un volta-mod-1 diverso"
+    rc, out = b.lancia("attiva", tester.as_uri())
+    if rc != 0:
+        return f"attiva: rc {rc}, {out[-200:]}"
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "ALLINEATO" not in out:
+        return f"il cambio di sorgente dà un falso allarme: rc {rc}, {out[-200:]}, {b.stato().get('motivo')}"
+    noto = json.loads((b.cache / "mod-tag.json").read_text(encoding="utf-8"))
+    if noto.get("sorgente") != tester.as_uri() or noto.get("tag_oggetto") != g(tester, "rev-parse", "refs/tags/volta-mod-1"):
+        return f"mod-tag.json non segna la sorgente nuova: {noto}"
+    # sulla stessa sorgente lo stesso N con un altro oggetto resta una compromissione
+    g(tester, "tag", "-d", "volta-mod-1")
+    g(tester, "-c", "gpg.format=ssh", "-c", "user.signingkey=" + str(b.chiave), "tag", "-s", "-m", "volta-mod-1 rifatto", "volta-mod-1")
+    rc, out = b.lancia("controlla")
+    if rc != 1 or "COMPROMESSO" not in out or "cambiato" not in b.stato().get("motivo", ""):
+        return f"stesso N con un altro oggetto sulla stessa sorgente: rc {rc}, {out[-200:]}"
+    return None
+
+
+PROVE = {"VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ("VM87", '    stessa = noto.get("sorgente", url) == url\n', '    stessa = True\n'),
+    ("VM87", '    noti = [leggi(cache() / TAG_NOTO), leggi(app_home() / "mods" / "arturo" / "VERSIONE")]',
+     '    noti = [leggi(app_home() / "mods" / "arturo" / "VERSIONE"), leggi(cache() / TAG_NOTO)]'),
+    ("VM87", '("n", "tag", "tag_oggetto", "sorgente", "versione", "commit")', '("n", "tag", "tag_oggetto", "versione", "commit")'),
     ("VM86", '            if leggi(fatto).get("versione") != v:', '            if False:'),
     ("VM86", '    scrivi(app / "volta-mod" / CONTORNO_FATTO, {"versione": versione.get("versione")})\n', ''),
     ("VM85", '    if agente and os.name != "nt" and not core_acceso():', '    if False:'),
