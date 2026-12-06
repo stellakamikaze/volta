@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """Porta subito l'ultima versione del mod su ogni Volta della rete, poi dice cosa gira su ognuna.
 
-  python3 volta/dirama.py [--solo NOME] [--json] [--senza-tag] [--senza-tester]
+  python3 volta/dirama.py [--solo NOME] [--json] [--senza-tag] [--senza-tester] [--nuovi-firmatari]
 
 Pubblicare il mod vuol dire lanciare questo script (#6244, 21/11/2026): un push sul ramo `volta` da solo
 non arriva più alle macchine. Prima di diramare lo script mette sulla punta di origin/volta il tag annotato
 `volta-mod-<N>`, firmato SSH con ~/.ssh/volta-rilasci, con N uno più dell'ultimo del remoto, e lo pubblica.
-Se la cartella arturo/ della punta è già quella dell'ultimo tag non firma niente. Si ferma (exit 3) se il
-mod di questo checkout non è sul ramo volta o se la chiave non è in arturo/firme/volta.allowed_signers.
+Se la cartella arturo/ della punta è già quella dell'ultimo tag non firma niente. Si ferma (exit 3) se
+arturo/ di questo checkout non è identica a quella della punta (indietro o con un mod non pubblicato), se la
+chiave non è nei firmatari della copia di Volta installata qui (firme/volta.allowed_signers), o se la punta
+aggiunge firmatari che quella copia non ha: questi passano solo con --nuovi-firmatari (#7248, 6/12/2026).
 Una macchina senza chiave (la macchina Windows) non firma e dirama l'ultimo tag. --senza-tag salta la firma.
 
 Dopo una prova pubblicata sul ramo `volta` non si aspetta il controllo orario (12/11/2026: "ogni
@@ -66,14 +68,40 @@ def tag_remoti() -> list:
     return sorted((int(m.group(2)), m.group(1)) for m in (TAG.match(r.split()[-1]) for r in out.splitlines() if r.split()) if m)
 
 
-def firma_tag() -> str:
+def firmatari_installati() -> Path:
+    """I firmatari della copia di Volta installata su questa macchina, già verificata da volta_mod.py: la sola fonte
+    di fiducia per firmare (#7248). La punta del ramo può portare una chiave spinta da chi non firma."""
+    app = Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config" / "herdr-app")
+    return Path(os.environ.get("VOLTA_FIRME") or app / "firme") / "volta.allowed_signers"
+
+
+def chiavi(testo: str) -> dict:
+    """Le righe di allowed_signers per chiave pubblica (tipo e corpo), senza commenti."""
+    out = {}
+    for riga in testo.splitlines():
+        parti = riga.split()
+        if not parti or parti[0].startswith("#"):
+            continue
+        for i, p in enumerate(parti[:-1]):
+            if p.startswith(("ssh-", "ecdsa-", "sk-")):
+                out[p + " " + parti[i + 1]] = riga.strip()
+                break
+    return out
+
+
+def firma_tag(nuovi_firmatari: bool = False) -> str:
     """Il tag del mod che le macchine prenderanno: quello nuovo firmato qui, o l'ultimo se non serve o se questa
-    macchina non firma. Fermo quando firmare sarebbe sbagliato."""
+    macchina non firma. Fermo quando firmare sarebbe sbagliato. nuovi_firmatari (--nuovi-firmatari) è la conferma
+    esplicita di una chiave che la punta aggiunge ai firmatari installati qui."""
     g("fetch", "--quiet", "origin", RAMO, "+refs/tags/volta-mod-*:refs/tags/volta-mod-*")
     punta = g("rev-parse", "origin/" + RAMO)
     albero = g("rev-parse", "origin/%s:arturo" % RAMO)
-    # Un checkout più indietro del ramo va bene (firma la punta); uno con un mod suo, non pubblicato, no.
-    if g("rev-parse", "HEAD:arturo") != albero and corri("merge-base", "--is-ancestor", "HEAD", punta).returncode != 0:
+    # Si firma solo il mod che questo checkout ha davanti, identico. Un checkout indietro firmerebbe commit mai
+    # visti qui, spinti magari da chi non ha la chiave (#7248); uno con un mod suo non pubblicato non è la punta.
+    if g("rev-parse", "HEAD:arturo") != albero:
+        if corri("merge-base", "--is-ancestor", "HEAD", punta).returncode == 0:
+            raise Fermo("questo checkout è indietro rispetto a origin/%s: prima git pull, guarda cosa cambia in arturo/ "
+                        "(git diff HEAD origin/%s -- arturo), poi rilancia" % (RAMO, RAMO))
         raise Fermo("il mod di questo checkout non è sul ramo %s: prima git push origin HEAD:%s" % (RAMO, RAMO))
     elenco = tag_remoti()
     if elenco and g("rev-parse", "%s:arturo" % elenco[-1][1], check=False) == albero:
@@ -81,10 +109,21 @@ def firma_tag() -> str:
     if not CHIAVE.is_file():
         print("FIRMA: questa macchina non firma (manca %s): dirama l'ultimo tag" % CHIAVE, file=sys.stderr)
         return elenco[-1][1] if elenco else ""
-    pubblica = (CHIAVE.with_name(CHIAVE.name + ".pub").read_text(encoding="utf-8").split() + ["", ""])[:2]
+    pubblica = " ".join((CHIAVE.with_name(CHIAVE.name + ".pub").read_text(encoding="utf-8").split() + ["", ""])[:2])
+    installati = firmatari_installati()
+    if not installati.is_file():
+        raise Fermo("manca %s: senza la copia installata dei firmatari questa macchina non firma (installa Volta qui)"
+                    % installati)
+    fidati = chiavi(installati.read_text(encoding="utf-8"))
+    if pubblica not in fidati:
+        raise Fermo("la chiave %s non è in %s installato qui: questa macchina non può firmare il mod" % (CHIAVE, installati))
     firmatari = g("show", "%s:%s" % (punta, FIRMATARI))
-    if " ".join(pubblica) not in firmatari:
-        raise Fermo("la chiave %s non è in %s del ramo %s: questa macchina non può firmare il mod" % (CHIAVE, FIRMATARI, RAMO))
+    nuove = [r for k, r in chiavi(firmatari).items() if k not in fidati]
+    if nuove and not nuovi_firmatari:
+        raise Fermo("la punta di origin/%s aggiunge firmatari che la copia installata non ha: %s. Se li hai messi tu, "
+                    "rilancia con --nuovi-firmatari" % (RAMO, "; ".join(r.split()[0] for r in nuove)))
+    if nuove:
+        print("FIRMA: firmatari nuovi confermati: %s" % "; ".join(r.split()[0] for r in nuove), file=sys.stderr)
     with tempfile.NamedTemporaryFile("w", suffix=".allowed_signers", delete=False, encoding="utf-8") as f:
         f.write(firmatari + "\n")
     try:
@@ -251,11 +290,13 @@ def main(argv: list) -> int:
     p.add_argument("--solo")
     p.add_argument("--json", action="store_true")
     p.add_argument("--senza-tag", action="store_true", help="non firma: dirama l'ultimo tag volta-mod-<N> del remoto")
+    p.add_argument("--nuovi-firmatari", action="store_true",
+                   help="conferma le chiavi che la punta aggiunge ai firmatari installati qui (#7248)")
     p.add_argument("--senza-tester", action="store_true", help="non pubblica per i tester (volta/pubblica-beta.py)")
     a = p.parse_args(argv)
     if not a.senza_tag:
         try:
-            tag = firma_tag()
+            tag = firma_tag(nuovi_firmatari=a.nuovi_firmatari)
         except (Fermo, OSError, subprocess.SubprocessError) as e:
             print("FERMO: %s" % e)
             return 3
