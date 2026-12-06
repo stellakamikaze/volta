@@ -963,7 +963,8 @@ HZ211 la riga di una sessione (step 4 del piano): N scrive alla sessione e M apr
 HZ212 il Direttore che si capisce da solo (step 5 del piano): azioniCarta dà un pulsante forte per riga (Approva
       su un permesso, Rispondi sulla raccomandata, altrimenti Apri), il permesso mostra il comando e il perché
       senza sigle, ogni gruppo dice cosa c'è dentro, il pannello Da fare si nasconde e torna com'era
-      (pannelloConCoda), niente riga dei tasti, la testata dice Direttore.
+      (pannelloConCoda), niente riga dei tasti, la testata dice Direttore. Senza la CLI di Arturo carica() spegne
+      inCorso, così all'arrivo di Arturo la barra legge subito todo e progetti.
 HZ213 Cerca doppioni da Arturo (22/11/2026, rifatto il 23/11/2026): il calcolo non gira più nel mod, che Herdr
       ferma senza errore se non cede il turno. cercaDoppioni di dati.js chiama `arturo progetti doppioni --json
       --scartate <file di Volta>` e dà le coppie, o null se Arturo non risponde; aspettaRimessa aspetta che la
@@ -17623,6 +17624,11 @@ def hz212(repo: Path, casa: Path) -> str | None:
                                  (testata, '.when(arturo && !direttore && Boolean(s)', "senza Arturo la testata mostra il contesto")):
         if pezzo not in testo:
             return perche
+    # senza Arturo carica() esce prima della lettura: se lascia inCorso acceso, la lettura chiesta da
+    # pannelloArturo quando Arturo arriva non parte per 2 x LETTURA_MS (rev-5/12, rilievo 2)
+    senza = barra.split('if (!conArturo(shared("arturo.capacita"))) {\n      if (!this.senza)', 1)[1].split("cx.spawn(", 1)[0]
+    if "this.inCorso = false;" not in senza:
+        return "senza Arturo carica() lascia inCorso acceso: all'arrivo di Arturo i progetti tardano fino a 5 minuti"
     return None
 
 
