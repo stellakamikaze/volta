@@ -969,3 +969,20 @@ copiato anche qui, sempre come impronta (`python3 volta/igiene.py --impronta < f
 
 Banco: VI01-VI08 in `volta/test-volta-install.py` (casa finta, canale `file://`, tag firmato con una chiave di
 prova, `codesign` finto), con `--avvelena`. La CI (`volta.yml`) lancia `sh -n volta/install.sh` e il banco.
+
+## Errori comuni
+
+- NON affidare a `finally` lo sblocco di un flag nel mod: un'interruzione del tetto di QuickJS o un reload lo
+  saltano, e il flag resta acceso per sempre. Usa l'ora dell'ultimo passo più una scadenza (`filaPasso` di
+  `aperture.js`, #7296).
+- NON eseguire il comando dentro la continuazione di un ciclo `for (;;) { await nextCommand(); ... }`: se il
+  tetto lo interrompe, il ciclo muore e Cmd+N tace fino al reload. Affidalo a `cx.spawn` con
+  `await cx.sleep(0)` prima (`barra.js`, `testata.js`, #7295, HZ248).
+- NON lanciare `cargo test -p gpui-shell` dalla radice del clone: gpui-kit è un workspace a sé, escluso da
+  quello di Volta. Da solo non compila: gli manca `Cargo.lock` e prende gpui-pre senza le patch HERDR.
+  Ricetta provata il 6/12: dopo `entra`, copia il `Cargo.lock` di Volta in `vendor/gpui-kit/` del clone, poi
+  `prova-build.sh cargo test --offline --config volta/gpui-kit-patch.toml --manifest-path
+  vendor/gpui-kit/Cargo.toml --target-dir target/gpui-kit-test -p gpui-shell --lib quickjs::`. Togli quel
+  `Cargo.lock` prima di `esci`: `esci` non tocca i file non tracciati. La CI non gira questi test.
+- NON lanciare `volta/test_herdr.py` con il python3 3.9 di sistema: HZ23, HZ35 e HZ36 cadono su
+  `write_text(newline=)`. Usa `/opt/homebrew/bin/python3.13`.

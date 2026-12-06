@@ -186,7 +186,18 @@ const FILA_OGNI_MS = 1000;
 
 const compitiInFila = [];
 
-let filaGira = false;
+// L'ora dell'ultimo passo di chi svuota la fila, 0 se nessuno la svuota (#7296, 6/12/2026). Prima era un
+// flag che solo il finally spegneva: un'interruzione del tetto di QuickJS o un reload saltano il finally, e
+// ogni ⌘N dopo restava su "Compito in attesa" per sempre. Un passo più vecchio di NASCITA_MAX vuol dire che
+// chi svuotava è morto: nasciSu ha un tetto più corto, quindi chi è vivo fa un passo prima.
+let filaPasso = 0;
+// Il gettone di chi svuota la fila e se il compito in testa è già dentro nasciSu (revisione della PR 41).
+// Chi riprende una fila ferma cambia il gettone: uno svuotatore creduto morto che si risveglia lo trova
+// cambiato e se ne va senza togliere niente dalla fila. Il compito in testa si toglie solo se era già
+// dentro nasciSu, cioè se può essere nato; prima di nasciSu resta in testa e nasce col nuovo svuotatore.
+// Dentro nasciSu l'ora non si aggiorna (exec e apertura possono superare NASCITA_MAX): lì vale il doppio.
+let filaGiro = 0;
+let filaNasce = false;
 
 // Gli argomenti di nasciSu per un compito. Si calcolano prima dell'attesa: fra la fine dell'attesa e
 // nasciSu non c'è nessun await, così un'altra nascita non si infila in mezzo.
@@ -203,6 +214,18 @@ async function nascitaCompito(x) {
 
 export async function compito(x) {
   if (!x?.testo) return { errore: "compito vuoto" };
+  if (filaPasso && Date.now() - filaPasso > (filaNasce ? 2 * NASCITA_MAX : NASCITA_MAX)) {
+    const nasceva = filaNasce;
+    registra("fila ripartita", { ms: Date.now() - filaPasso, persi: nasceva && compitiInFila.length ? 1 : 0 });
+    filaGiro++;
+    filaPasso = 0;
+    filaNasce = false;
+    // Il compito in testa stava nascendo quando chi svuotava è morto: può essere nato, quindi non si rifà.
+    if (nasceva) {
+      compitiInFila.shift();
+      notify({ title: "Il compito di prima si è interrotto", body: "Cercalo fra le sessioni prima di rifarlo: può essere nato.", level: "warning" });
+    }
+  }
   if (compitiInFila.length >= COMPITI_IN_FILA_MAX) {
     notify({ title: "Troppi compiti in attesa", body: `Ce ne sono già ${COMPITI_IN_FILA_MAX}: questo non parte. Riprova quando ne è nato uno.`, level: "warning" });
     return { errore: "troppi compiti in attesa" };
@@ -211,16 +234,21 @@ export async function compito(x) {
   compitiInFila.push(x);
   // la fila la svuota chi l'ha fatta partire: gli altri lasciano il compito e tornano. Davanti a lui: i
   // compiti in attesa, senza quello che sta nascendo.
-  if (filaGira) {
+  if (filaPasso) {
     notify({ title: "Compito in attesa", body: avvisoAttesa(Math.max(0, prima - 1)), level: "info" });
     return { ok: true, attesa: prima };
   }
-  filaGira = true;
+  const mio = ++filaGiro;
+  const vivo = () => filaGiro === mio;
+  filaPasso = Date.now();
   let esito = null;
   try {
     for (let primo = true; compitiInFila.length; primo = false) {
+      filaPasso = Date.now();
+      filaNasce = false;
       try {
         const args = await nascitaCompito(compitiInFila[0]);
+        if (!vivo()) return esito;
         // un'altra nascita sulla stessa macchina (un clic, un'altra finestra): inNascita la conta al più
         // NASCITA_MAX, poi si parte. Una nascita su un'altra macchina non ferma il compito (#5586).
         // Il primo compito dice qui che aspetta: gli altri l'hanno detto entrando in fila.
@@ -230,16 +258,23 @@ export async function compito(x) {
         while (inNascita(args[0])) {
           const t0 = Date.now();
           await pausa(FILA_OGNI_MS);
+          if (!vivo()) return esito;
+          filaPasso = Date.now();
           if (Date.now() - t0 < FILA_OGNI_MS / 2) break;
         }
+        filaPasso = Date.now();
+        filaNasce = true;
         esito = await nasciSu(...args);
       } catch (e) {
         esito = { errore: String(e?.message ?? e).slice(0, 160) };
         notify({ title: "Il compito non parte", body: esito.errore, level: "error" });
       }
+      if (!vivo()) return esito;
       compitiInFila.shift();
     }
-  } finally { filaGira = false; }
+  } finally {
+    if (vivo()) { filaPasso = 0; filaNasce = false; }
+  }
   return esito;
 }
 

@@ -1,0 +1,17 @@
+# Le patch di Volta per i test di gpui-shell nel workspace di gpui-kit (cargo --config, VOLTA.md "Errori comuni").
+# gpui-kit è un workspace a sé, escluso da quello di Volta: senza queste righe prende gpui-pre da crates.io,
+# senza le modifiche HERDR (yield_focus manca e gpui-base non compila). Copia di [patch] del Cargo.toml radice:
+# se cambia lì, cambia qui. Cargo legge i percorsi rispetto alla cartella sopra volta/, cioè la radice del repo.
+[patch.crates-io]
+gpui-pre = { path = "vendor/gpui-pre" }
+gpui-pre-wgpu = { path = "vendor/gpui-pre-wgpu" }
+gpui-pre-apple = { path = "vendor/gpui-pre-apple" }
+gpui-pre-macos = { path = "vendor/gpui-pre-macos" }
+gpui-pre-linux = { path = "vendor/gpui-pre-linux" }
+gpui-pre-windows = { path = "vendor/gpui-pre-windows" }
+zed-xim = { path = "vendor/zed-xim" }
+xim-ctext = { path = "vendor/xim-ctext" }
+taffy = { path = "vendor/taffy" }
+
+[patch."https://github.com/longbridge/quickjs-jit"]
+quickjs-jit-runtime = { path = "vendor/quickjs-jit-runtime" }

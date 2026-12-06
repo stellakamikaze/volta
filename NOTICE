@@ -46,6 +46,8 @@ real difference from the Herdr tag no longer match):
   - src/update.rs
   - src/window.rs
   - vendor/gpui-kit/crates/shell/src/engine/quickjs/mod.rs
+  - vendor/gpui-kit/crates/shell/src/engine/quickjs/sandbox.rs
+  - vendor/gpui-kit/crates/shell/src/engine/quickjs/scheduler.rs
   - vendor/gpui-kit/crates/shell/src/engine/quickjs/window_api.rs
   - vendor/gpui-kit/crates/shell/src/lib.rs
   - vendor/gpui-kit/crates/shell/src/materialize.rs
