@@ -669,6 +669,13 @@ for s in sessioni:
     sid = s.get("sessionId") or "-"
     k = lavoro_di(s)
     reg = leggi(os.path.join(lavori, k + ".json")) if k else {}
+    # Un pid torna libero: dopo un riavvio un'interattiva nuova può avere il pid di una sessione chiusa a
+    # macchina spenta, e la voce rimasta le dava progetto e nome dell'altra (rev-5/12 n.9). La voce scritta
+    # prima che il processo nascesse (startedAt di claude agents, fisso per processo anche dopo /clear) non è sua.
+    nato = s.get("startedAt")
+    if k and k.startswith("pid-") and isinstance(nato, (int, float)) and nato > 0 and reg and not (
+            isinstance(reg.get("quando"), (int, float)) and reg["quando"] * 1000 >= nato):
+        reg = {}
     nuovo = {x: reg[x] for x in ("progetto", "fonte", "titolo") if isinstance(reg.get(x), str) and reg[x].strip()}
     s["progetto"] = None
     s["daIniziare"] = None

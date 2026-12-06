@@ -331,7 +331,9 @@ HZ74 il progetto resta col lavoro (revisione dell'11/11/2026, volta_sonda.py): u
 HZ75 la cartella base non è un progetto (volta_sonda.py): con fonte "cartella" e senza registro il nome
      della base dei progetti di Volta (arturo.json) o della casa dà progetto vuoto, un repo vero resta;
      un'interattiva ha il registro sul suo pid; la pulizia toglie il pid sparito e il lavoro non più
-     elencato da 14 giorni, e lascia quelli elencati, anche chiusi da più di tre giorni.
+     elencato da 14 giorni, e lascia quelli elencati, anche chiusi da più di tre giorni. Un pid riusato
+     dopo un riavvio (rev-5/12 n.9) non eredita progetto e nome: la voce scritta prima di startedAt non
+     vale; quella scritta dopo, con un sessionId nuovo (/clear), resta.
 HZ76 la nascita scrive subito il registro e il nome resta col lavoro (volta_sonda.py): nasci scrive il
      registro anche se non legge il sessionId; il nome dato dalla persona passa al sessionId nuovo, già
      portato, e resta alla lettura dopo; un titolo automatico non si eredita; Rinomina vuoto lo toglie
@@ -8401,12 +8403,28 @@ def hz75(repo: Path, casa: Path) -> str | None:
     fresco = voce("fresco11", {"progetto": "x", "fonte": "volta", "sessionId": "x"})
     elencato = voce("ffff6666", {"progetto": "bellavista", "fonte": "inizio", "sessionId": "ffff6666-f"}, vecchio)
     chiuso = voce("gggg7777", {"progetto": "x", "fonte": "inizio", "sessionId": "gggg7777-g"}, vecchio)
+    # il pid riusato dopo un riavvio (rev-5/12 n.9): la voce è di prima che il processo nascesse, e non si
+    # eredita; quella scritta dopo la nascita, con un sessionId nuovo (/clear), resta del lavoro
+    ora = time.time()
+    voce("pid-424242", {"progetto": "fatture-vecchie", "fonte": "inizio", "titolo": "Fatture", "sessionId": "altra-sessione", "quando": ora - 3600})
+    voce("pid-424243", {"progetto": "due-monti", "fonte": "inizio", "titolo": "Nome tenuto", "sessionId": "prima-del-clear", "quando": ora - 3600})
+    scheda5(cache, "hhhh8888-h", "volta-celeste", "cartella")
+    scheda5(cache, "iiii9999-i", "volta-celeste", "cartella")
+    riusato = {"sessionId": "hhhh8888-h", "kind": "interactive", "status": "idle", "pid": 424242, "cwd": "/p", "startedAt": ora * 1000}
+    dopo_clear = {"sessionId": "iiii9999-i", "kind": "interactive", "status": "idle", "pid": 424243, "cwd": "/p", "startedAt": (ora - 7200) * 1000}
     try:
         per = leggi5(sonda, env, [fondo5("aaaa1111", "aaaa1111-a"), fondo5("bbbb2222", "bbbb2222-b"), fondo5("cccc3333", "cccc3333-c"),
                                   fondo5("dddd4444", "dddd4444-d"), interattiva, fondo5("ffff6666", "ffff6666-f"),
-                                  fondo5("gggg7777", "gggg7777-g", state="done", startedAt=(time.time() - 10 * 86400) * 1000)])
+                                  fondo5("gggg7777", "gggg7777-g", state="done", startedAt=(time.time() - 10 * 86400) * 1000),
+                                  riusato, dopo_clear])
     except RuntimeError as e:
         return str(e)
+    r = next((x for x in per.values() if x.get("sessionId") == "hhhh8888-h"), {})
+    if r.get("progetto") != "volta-celeste" or r.get("titolo") or (cache / "titolo" / "hhhh8888-h.json").exists():
+        return f"un'interattiva col pid di una sessione chiusa prima della sua nascita ne eredita progetto e nome: {r.get('progetto')!r}, {r.get('titolo')!r}"
+    r = next((x for x in per.values() if x.get("sessionId") == "iiii9999-i"), {})
+    if r.get("progetto") != "due-monti" or r.get("titolo") != "Nome tenuto":
+        return f"dopo /clear l'interattiva perde progetto e nome del suo pid: {r.get('progetto')!r}, {r.get('titolo')!r}"
     if per["aaaa1111"]["progetto"] is not None:
         return f"la cartella base passa per un progetto: {per['aaaa1111']['progetto']!r} (la base viene da arturo.json di Volta)"
     if per["bbbb2222"]["progetto"] is not None:
@@ -20931,6 +20949,7 @@ VELENI = [
     ('HZ75', 'shared/volta/mods/arturo/volta_sonda.py', 'n[:-5] not in vivi and (', '('),
     ('HZ75', 'shared/volta/mods/arturo/volta_sonda.py', 'vivi = {lavoro_di(s) for s in tutte}', 'vivi = {lavoro_di(s) for s in sessioni}'),
     ('HZ75', 'shared/volta/mods/arturo/volta_sonda.py', 'and (len(nuovo) > 1 or reg):', 'and True:'),
+    ('HZ75', 'shared/volta/mods/arturo/volta_sonda.py', 'reg["quando"] * 1000 >= nato):', 'True):'),
     ('HZ76', 'shared/volta/mods/arturo/volta_sonda.py', '    scrivi(os.path.join(cache, "volta-lavori", corto + ".json"),\n           {"progetto": a["progetto"], "fonte": "volta", "sessionId": sid, "quando": time.time()})', '    pass'),
     ('HZ76', 'shared/volta/mods/arturo/volta_sonda.py', '    if scritto:\n        nuovo["titolo"] = s["titolo"]', '    if False:\n        nuovo["titolo"] = s["titolo"]'),
     ('HZ76', 'shared/volta/mods/arturo/volta_sonda.py', '    elif nuovo.get("titolo") and reg.get("sessionId") != sid:', '    elif False:'),
