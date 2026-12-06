@@ -75,3 +75,11 @@ jobs:
         run: python3 volta/test-volta-pubblica.py
       - name: Nomi privati (IG)
         run: python3 volta/test-volta-igiene.py
+      - name: Diramazione del mod (DR)
+        run: python3 volta/test-volta-dirama.py
+      - name: Corsa notturna (VS di volta-sync.sh)
+        run: bash volta/test-volta-sync.sh
+      - name: Prova dal vero (PV, solo sul Mac)
+        run: python3 volta/test-volta-prova.py
+      - name: Guardia del checkout di sviluppo (HD, solo sul Mac)
+        run: python3 volta/test-herdr-dev-guard.py

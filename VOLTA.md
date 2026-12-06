@@ -131,7 +131,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   canale (`~/volta-canale`, il Mac che pubblica) porta avanti il clone `~/src/volta-celeste` e lancia
   `volta/pubblica-beta.py`. Prima i tester aspettavano le 6:30 del giorno dopo. Il passo salta con `--solo`
   e con `--senza-tester`; se fallisce con le macchine a posto, lo script esce 4. Banco:
-  `python3 volta/test-volta-dirama.py` (DR01-DR05). Gotcha: `hc exec --timeout` accetta al massimo 600 s.
+  `python3 volta/test-volta-dirama.py` (DR01-DR11). Gotcha: `hc exec --timeout` accetta al massimo 600 s.
 - Il controllo dei nomi privati (#6196, 21/11/2026) sta in `pubblica-beta.py`, sul commit che va ai tester: il
   repository dei tester è pubblico, e in `arturo/` non va nessun nome della config privata (macchine, vault,
   servizi). Prima passava da `tests/igiene.py` di Arturo sulla copia, che non c'è più.
@@ -141,9 +141,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
   `python3 volta/test-volta-pubblica.py` (PB, l'esito di pubblica-mod.py e pubblica-beta.py, anche con `--avvelena`),
   `python3 volta/test-volta-prova.py` (PV, gli script della prova dal vero senza aprire finestre, anche con
-  `--avvelena`; solo macOS, vedi "Prova dal vero"), `bash volta/test-volta-sync.sh`. Lanciali in locale prima di ogni push. La CI
-  (`.github/workflows/volta.yml`) dal 16/11/2026 parte solo a mano e sulle pull request: a ogni push
-  il runner macOS bruciava circa 40 minuti della quota di Actions, e la quota è finita.
+  `--avvelena`; solo macOS, vedi "Prova dal vero"), `bash volta/test-volta-sync.sh`, `python3 volta/test-volta-install.py`
+  (VI), `python3 volta/test-volta-sonda.py` (VS), `python3 volta/test-volta-igiene.py` (IG),
+  `python3 volta/test-volta-dirama.py` (DR) e `python3 volta/test-herdr-dev-guard.py` (HD, solo macOS). Lanciali in
+  locale prima di ogni push. La CI (`.github/workflows/volta.yml`) li lancia tutti, ma dal 16/11/2026 parte solo a
+  mano e sulle pull request: a ogni push il runner macOS bruciava circa 40 minuti della quota di Actions, e la
+  quota è finita. Un banco nuovo in `volta/` entra in questo elenco e in `volta.yml` (PB22 lo controlla).
 - Il ciclo di vita di una sessione chiusa (17/11/2026, #5875): ⌘W, la X o Chiudi fanno il congedo
   (`passoCongedo` di `sessioni.js`, applicato da `passiCongedo` di `congedo.js`): /fine una volta sola, poi
   `claude stop` e `claude rm`; la copia nata dalla ripresa riceve il congedo (`congedoSullaCopia`). Una
@@ -644,7 +647,10 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
   nuovo l'elenco si rifà con `git diff --name-only <tag> HEAD -- '*.rs'` (#6423, banco VS14).
 - Su Windows l'app non si aggiorna da sola: `app_windows()` di `volta_mod.py` confronta `herdr-app --version`
   con `app/latest.json` del canale. Se il canale è più nuovo, la riga del mod in Impostazioni dice "Volta da
-  ricompilare" e `versione` ne spiega il motivo (#6423, HZ57).
+  ricompilare" e `versione` ne spiega il motivo (#6423, HZ57). `volta/installa-windows.ps1` ricompila e
+  installa: prima di sostituire l'app lancia `scripts/test-install-windows.ps1` (sostituzione e ripristino di
+  `Install-HerdrAppFiles`), e con quel banco rosso si ferma con l'app di prima. Nessuna CI ha un runner Windows
+  (banco VI09 in `volta/test-volta-install.py`, che fuori dal Mac lancia solo quel caso).
 - Canale delle macchine di chi mantiene Volta: un indirizzo nella sua rete privata, fuori da questo repository.
   Lo scrive `volta-sync.sh` in `app/latest.json`, e le macchine lo leggono da `app_canale` di `arturo.json`.
   Dal 29/11/2026 l'indirizzo scritto nella build è un altro: le Releases del repo pubblico (vedi "Il canale
@@ -969,5 +975,5 @@ copiato anche qui, sempre come impronta (`python3 volta/igiene.py --impronta < f
 - I tag `volta-mod-<N>` nel repository pubblico arrivano con F9: fino ad allora l'installatore si prova solo col
   banco.
 
-Banco: VI01-VI08 in `volta/test-volta-install.py` (casa finta, canale `file://`, tag firmato con una chiave di
+Banco: VI01-VI09 in `volta/test-volta-install.py` (casa finta, canale `file://`, tag firmato con una chiave di
 prova, `codesign` finto), con `--avvelena`. La CI (`volta.yml`) lancia `sh -n volta/install.sh` e il banco.
