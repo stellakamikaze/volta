@@ -464,6 +464,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   appeso" vuol dire appeso da sveglio. Banco VM60 e VM48, coi veleni sui file JS (`VELENI_JS`).
   Dal vero: `python3 volta/sonno-dal-vero.py rotto corretto` ferma con SIGSTOP una finestra di prova per 150 s
   durante un giro; col conto del sonno spento il registro scrive "giro appeso", col mod com'è scrive "sonno".
+  Un SIGTERM durante il fermo rimanda SIGCONT e chiama `chiudi`: niente processi fermi né corsa aperta (PV07).
 - "Non letto" vale "occupato" (19/11/2026, #6110). `TROVA` di `volta_sposta.py` dice "nessuno" solo dopo un
   elenco di `claude agents` letto davvero; se cade, scade o stampa altro risponde `{errore, nonLetto}`. Sposta
   tratta quel turno come in corso: non chiude le schede e non lancia `claude stop`. `riprovaSposta` di
@@ -593,12 +594,13 @@ mano, un passo alla volta: `prepara`, `lancia`, `passo <argomenti di herdr-app>`
 
 ### Il banco PV
 
-`python3 volta/test-volta-prova.py` (PV01-PV06, `--solo PV03` per un caso, `--avvelena` per i veleni) prova
+`python3 volta/test-volta-prova.py` (PV01-PV07, `--solo PV03` per un caso, `--avvelena` per i veleni) prova
 gli script senza aprire finestre: la guardia di `prepara`, il contratto della sonda finta, l'involucro di
-Arturo, l'ambiente di lancio, la pulizia, e che ogni scenario abbia il suo veleno. Lavora in una cartella
+Arturo, l'ambiente di lancio, la pulizia, che ogni scenario abbia il suo veleno e la pulizia di
+`sonno-dal-vero.py` dopo un SIGTERM. Lavora in una cartella
 temporanea; solo PV03 usa `~/.cache/prova-dal-vero`, col lucchetto. Non è nella CI: gira solo su macOS e va
-lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `arturo-finto.py` o
-`sonda-finta.py`.
+lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `arturo-finto.py`,
+`sonda-finta.py` o `sonno-dal-vero.py`.
 
 ### Cosa la prova non copre
 

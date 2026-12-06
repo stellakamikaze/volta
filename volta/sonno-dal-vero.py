@@ -44,6 +44,7 @@ def sonde(c):
 
 def corsa(modo):
     fatto = {"modo": modo}
+    fermati = []
     try:
         c = pdv.prepara("build")
         if modo == "rotto":
@@ -62,7 +63,7 @@ def corsa(modo):
         if not sonde(c):
             raise pdv.Errore("nessun giro della sonda finta in 60 s")
         time.sleep(1)
-        fermati = [pid, *sonde(c)]
+        fermati.extend([pid, *sonde(c)])
         for p in fermati:
             try:
                 os.kill(p, signal.SIGSTOP)
@@ -90,9 +91,18 @@ def corsa(modo):
     except Exception as e:  # noqa: BLE001
         fatto["errore"] = "%s: %s" % (type(e).__name__, e)
     finally:
+        # un SIGTERM durante il fermo non lascia la finestra e le sonde ferme: chiudi le trova vive
+        for p in fermati:
+            try:
+                os.kill(p, signal.SIGCONT)
+            except OSError:
+                pass
         fatto["resti"] = pdv.chiudi()
     return fatto
 
 
+# SIGTERM (un kill, il tetto di chi lancia) diventa KeyboardInterrupt, come in prova-dal-vero.py: il finally
+# di corsa pulisce. Senza, Python usciva senza pulire e la corsa dopo trovava "c'è già una corsa".
+signal.signal(signal.SIGTERM, pdv._segnale)
 for modo in sys.argv[1:]:
     print(json.dumps(corsa(modo), ensure_ascii=False), flush=True)
