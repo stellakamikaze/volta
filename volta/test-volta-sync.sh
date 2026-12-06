@@ -3,7 +3,9 @@
 # binario sono finti, dentro l'upstream finto).
 #
 #   test-volta-sync.sh             VS01-VS04 sullo script vero
-#   test-volta-sync.sh --avvelena  gli stessi casi su una copia senza "git rebase --abort":
+#   test-volta-sync.sh --avvelena  VS01 su una copia senza "git rebase --abort", gli altri casi sullo
+#                                  script sano (la copia avvelenata farebbe cadere anche VS06, VS05, VS11
+#                                  e VS16, che passano dallo stesso abort):
 #                                  esce 0 solo se cade VS01 e nessun altro caso ("VELENO ATTACCA");
 #                                  esce 1 con "VELENO NON ATTACCA" se la copia è uguale allo script
 #                                  o se i rossi sono altri
@@ -46,6 +48,7 @@ if [[ ${1:-} == --avvelena ]]; then
     echo "VELENO NON ATTACCA: nessuna riga con \"git rebase --abort\" in $script"
     exit 1
   fi
+  sano=$script
   script="${VELENO_DIR:-$t}/veleno-volta-sync.sh"
 fi
 
@@ -122,6 +125,11 @@ elif [[ $(git -C "$t/fork" rev-parse volta) != "$prima" ]]; then ko VS01 "ramo v
 elif [[ -e $t/canale/app/latest.json ]]; then ko VS01 "canale scritto su un conflitto"
 elif ! grep -q "VOLTA SYNC CONFLITTO" "$t/out"; then ko VS01 "manca la riga CONFLITTO"
 else ok VS01; fi
+if [[ $avvelena == 1 ]]; then
+  # il veleno vale solo per VS01: senza l'abort il rebase resta a metà, e il banco lo chiude prima di VS02
+  script=$sano
+  git -C "$t/fork" rebase --abort >/dev/null 2>&1; git -C "$t/fork" checkout -q volta 2>/dev/null
+fi
 
 # VS02: tolto v0.3.0, arriva v0.2.0 senza conflitto.
 git -C "$t/up" tag -d v0.3.0 >/dev/null; git -C "$t/fork" tag -d v0.3.0 >/dev/null 2>&1
