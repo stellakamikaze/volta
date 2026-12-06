@@ -1345,8 +1345,10 @@ if acceso():
 if sys.platform == "darwin":
     etichetta = "org.stellakamikaze.arturo.claude-daemon"
     agente = os.path.join(casa, "Library", "LaunchAgents", etichetta + ".plist")
-    if os.path.exists(agente):
-        subprocess.run(["launchctl", "kickstart", "gui/%d/%s" % (os.getuid(), etichetta)], timeout=30, **nulla)
+    # Il file del LaunchAgent può esserci senza il servizio caricato (bootstrap fallito da ssh, bootout a
+    # mano): kickstart allora esce con errore, e si va avanti come senza LaunchAgent (rev-5/12 n.10).
+    if os.path.exists(agente) and subprocess.run(
+            ["launchctl", "kickstart", "gui/%d/%s" % (os.getuid(), etichetta)], timeout=30, **nulla).returncode == 0:
         come = "launchd"
     elif remoto:
         # Da hc exec il servizio sarebbe figlio di ssh: macOS gli nega il microfono in silenzio, e così a
