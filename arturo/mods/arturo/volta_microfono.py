@@ -22,7 +22,8 @@ Regole:
   - il ponte locale vive finché il mod lo rinnova: senza un `accendi` per SCADENZA secondi si chiude
     da solo (Volta chiusa, mod fermo, macchina in stop);
   - `ricevi` non tocca niente se BlackHole manca o se un altro ponte è vivo; salva l'UID dell'ingresso
-    di prima e lo rimette quando il flusso finisce, anche su SIGTERM e SIGHUP;
+    di prima e lo rimette quando il flusso finisce, anche su SIGTERM e SIGHUP. Due `ricevi` partiti
+    insieme non passano tutti e due: il primo tiene microfono.lock (`lucchetto`) finché vive;
   - l'ingresso di prima torna solo se l'ingresso attuale è ancora BlackHole: una scelta fatta a mano
     nel frattempo non si tocca; se quello di prima è sparito (cuffie staccate) torna il primo ingresso
     vero, e BlackHole non si salva mai come "prima";
@@ -479,6 +480,28 @@ def registro_ricevi(riga: str) -> None:
         pass
 
 
+def lucchetto() -> bool:
+    """Prende microfono.lock per tutta la vita del ricevitore, o torna False se lo tiene un altro.
+
+    Due `ricevi` partiti insieme (la Volta vera e una di prova verso la stessa macchina, rinate dopo una
+    caduta di rete) leggevano tutti e due microfono.json vuoto prima che uno lo scrivesse: il secondo
+    salvava BlackHole come attuale, e il primo che chiudeva rimetteva l'ingresso mentre l'altro suonava
+    (revisione del 5/12/2026). Il lucchetto cade da solo quando il processo muore, anche con kill -9.
+    Il descrittore non passa ai figli: un ffmpeg rimasto appeso non tiene il microfono occupato."""
+    try:
+        import fcntl
+    except ImportError:  # Windows: lì `ricevi` non parte
+        return True
+    cache().mkdir(parents=True, exist_ok=True)
+    fd = os.open(str(cache() / "microfono.lock"), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        os.close(fd)
+        return False
+    return True
+
+
 def cmd_ricevi() -> int:
     def esci(codice: int, **d) -> int:
         print(json.dumps(d, ensure_ascii=False), flush=True)
@@ -489,6 +512,8 @@ def cmd_ricevi() -> int:
     bh = virtuale(a)
     if not bh:
         return esci(3, esito="errore", motivo="manca BlackHole")
+    if not lucchetto():
+        return esci(4, esito="errore", motivo="microfono usato da un'altra macchina")
     stato = leggi(file_remoto())
     if nostro(stato.get("pid"), "ricevi"):
         return esci(4, esito="errore", motivo="microfono usato da un'altra macchina")

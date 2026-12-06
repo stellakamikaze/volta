@@ -148,6 +148,28 @@ with tempfile.TemporaryDirectory() as d:
         rossi += 1
         print("ROSSO ricevi su flusso sfasato: rc %d, livello coda %.1f dB, log %s, ingresso tornato %r, stderr %r" % (
             r.returncode, coda(scritto), registro.exists(), tornato, r.stderr[-200:]))
+# revisione 5/12/2026: due `ricevi` partiti insieme verso la stessa macchina. Il primo tiene microfono.lock
+# e non ha ancora scritto microfono.json: il secondo risponde "microfono usato" e non tocca l'ingresso
+with tempfile.TemporaryDirectory() as d:
+    import fcntl
+    d = Path(d)
+    audio_f = d / "audio.json"
+    audio_f.write_text(json.dumps({"predefinito": "usb", "ingressi": [USB, BUCO]}), encoding="utf-8")
+    (d / "cache").mkdir()
+    primo = os.open(str(d / "cache" / "microfono.lock"), os.O_CREAT | os.O_RDWR, 0o600)
+    fcntl.flock(primo, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    env = dict(os.environ, VOLTA_CACHE=str(d / "cache"), VOLTA_MIC_AUDIO=str(audio_f), VOLTA_MIC_SILENZIO="3",
+               VOLTA_MIC_SUONA=json.dumps(["/bin/sh", "-c", "cat > /dev/null"]))
+    try:
+        r = subprocess.run([sys.executable, str(QUI / "arturo/mods/arturo/volta_microfono.py"), "ricevi"],
+                           input=b"", capture_output=True, env=env, timeout=30)
+    finally:
+        os.close(primo)
+    tornato = json.loads(audio_f.read_text(encoding="utf-8")).get("predefinito")
+    if r.returncode != 4 or b"microfono usato" not in r.stdout or (d / "cache" / "microfono.json").exists() or tornato != "usb":
+        rossi += 1
+        print("ROSSO due ricevi insieme: rc %d, stdout %r, microfono.json %s, ingresso %r" % (
+            r.returncode, r.stdout[-200:], (d / "cache" / "microfono.json").exists(), tornato))
 # #5335: un registro del ponte oltre REGISTRO_MAX passa a .1 e riparte vuoto; uno piccolo resta
 with tempfile.TemporaryDirectory() as d:
     grande, piccolo = Path(d) / "microfono.log", Path(d) / "piccolo.log"
@@ -309,5 +331,5 @@ for nome, ok in PONTE:
     if not ok:
         rossi += 1
         print("ROSSO ponte, %s" % nome)
-print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA) + 1 + 4 + len(PONTE), rossi))
+print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA) + 2 + 4 + len(PONTE), rossi))
 sys.exit(1 if rossi else 0)

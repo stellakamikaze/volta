@@ -269,7 +269,8 @@ HZ63 il microfono di questa macchina arriva alle sessioni di un'altra (11/11/202
      dà il bersaglio solo per una scheda che aggancia con ssh una sessione di un'altra macchina, accende,
      rinnova e spegne un minuto dopo che il fuoco è passato altrove. volta_microfono.py con un audio
      finto: ricevi mette il microfono virtuale e rimette l'ingresso di prima a fine flusso, su SIGTERM e
-     dopo il silenzio di una rete caduta; rifiuta un secondo ponte; senza BlackHole non tocca niente;
+     dopo il silenzio di una rete caduta; rifiuta un secondo ponte, anche partito nello stesso istante
+     (microfono.lock, 5/12/2026); senza BlackHole non tocca niente;
      non rimette un ingresso scelto a mano nel frattempo; ripara agisce solo se il ponte è morto;
      accendi e spegni tengono il ponte locale, che scade da solo senza rinnovo.
 
@@ -5546,16 +5547,17 @@ const b = {
   nullo: bersaglio(null, sessioni),
   sconosciuta: bersaglio(t(["ssh", "-t", "atelier", "/c/claude", "attach", "zzzz"]), sessioni),
 };
-const A = { target: "atelier", macchina: "Atelier" }, B = { target: "feder@torre", macchina: "Torre" };
-const giro = [];
+const A = { target: "atelier", macchina: "Atelier", terminale: "t5" }, B = { target: "feder@torre", macchina: "Torre", terminale: "t7" };
+const giro = [], schede = [];
 let st = null;
-const fai = (nome, bers, adesso, spento) => { const r = passo(st, bers, adesso, spento); st = r.st; giro.push([nome, r.azione?.verbo ?? null, r.azione?.target ?? null, st?.target ?? null]); };
+const fai = (nome, bers, adesso, spento) => { const r = passo(st, bers, adesso, spento); st = r.st; giro.push([nome, r.azione?.verbo ?? null, r.azione?.target ?? null, st?.target ?? null]); schede.push(st?.terminale ?? null); };
 fai("niente", null, 0);
 fai("fuoco", A, 1000);
 fai("subito", A, 1000 + IN_AVVIO - 1);
 fai("in avvio", A, 1000 + IN_AVVIO);
 st = { ...st, stato: "attivo" };
 fai("attivo presto", A, 4000 + RINNOVO - 2000);
+fai("altra scheda", { ...A, terminale: "t9" }, 4000 + RINNOVO - 1500);
 fai("attivo rinnovo", A, 3000 + RINNOVO);
 const visto = st.visto;
 fai("via da poco", null, visto + RINNOVO - 1);
@@ -5568,7 +5570,7 @@ fai("interruttore", B, 901000, true);
 fai("interruttore fermo", B, 902000, true);
 const righe = [rigaMicrofono(null), rigaMicrofono({ stato: "attivo", macchina: "Atelier", qui: "MacBook Air" }), rigaMicrofono({ stato: "avvio", macchina: "Atelier" }),
   rigaMicrofono({ stato: "errore", macchina: "Atelier", motivo: "manca BlackHole" }), rigaMicrofono({ spento: true }), rigaMicrofono({ stato: "spento" })];
-console.log(JSON.stringify({ b, giro, righe }));
+console.log(JSON.stringify({ b, giro, schede, righe }));
 """
 
 
@@ -5583,6 +5585,7 @@ def hz63(repo: Path, casa: Path) -> str | None:
                           ("this.micScript = await esiste(`${appHome()}/mods/arturo/volta_microfono.py`);", "volta.js non cerca lo script del ponte nel mod"),
                           ('await exec(this.py, [this.micScript, ...entroDi("microfono"), "spegni"], { timeout: tettoDi("microfono") });', "all'avvio volta.js non chiude un ponte rimasto"),
                           ("passo(this.mic, spento ? null : bersaglio(t, this.dati?.sessioni), Date.now(), spento)", "volta.js non decide il ponte con passo() e bersaglio()"),
+                          ("qui, terminale: this.mic.terminale ?? null }", "volta.js non dice al terminale quale scheda serve il ponte"),
                           ('.on_click(() => setShared("arturo.microfono.spento", shared("arturo.microfono.spento") !== true))', "il clic sulla riga non spegne e riaccende il ponte"),
                           ('.when(Boolean(rigaMicrofono(shared("arturo.microfono"))), (el) =>', "l'elenco non mostra la riga del microfono")):
         if pezzo not in vj:
@@ -5596,13 +5599,13 @@ def hz63(repo: Path, casa: Path) -> str | None:
         if r.returncode != 0:
             return f"microfono.js non gira: {(r.stderr or r.stdout).strip()[:200]}"
         v = json.loads(r.stdout.strip().splitlines()[-1])
-        ama, bal = {"target": "atelier", "macchina": "Atelier"}, {"target": "feder@torre", "macchina": "Torre"}
+        ama, bal = {"target": "atelier", "macchina": "Atelier", "terminale": "t5"}, {"target": "feder@torre", "macchina": "Torre", "terminale": "t5"}
         atteso = {"perArgv": ama, "perEtichetta": ama, "locale": None, "senzaAttach": None, "opzione": None, "windows": bal,
                   "nonSsh": None, "diQui": None, "shell": None, "remotoHerdr": None, "nullo": None, "sconosciuta": None}
         if v["b"] != atteso:
             return f"bersaglio: atteso {atteso}, avuto {v['b']}"
         giro = [["niente", None, None, None], ["fuoco", "accendi", "atelier", "atelier"], ["subito", None, None, "atelier"],
-                ["in avvio", "accendi", "atelier", "atelier"], ["attivo presto", None, None, "atelier"],
+                ["in avvio", "accendi", "atelier", "atelier"], ["attivo presto", None, None, "atelier"], ["altra scheda", None, None, "atelier"],
                 ["attivo rinnovo", "accendi", "atelier", "atelier"], ["via da poco", None, None, "atelier"],
                 ["via rinnovo", "accendi", "atelier", "atelier"], ["via troppo", "spegni", None, None],
                 ["spento da spento", None, None, None], ["riaccendo", "accendi", "atelier", "atelier"],
@@ -5611,6 +5614,11 @@ def hz63(repo: Path, casa: Path) -> str | None:
         if v["giro"] != giro:
             diverso = next((a, b) for a, b in zip(giro, v["giro"]) if a != b)
             return f"passo: atteso {diverso[0]}, avuto {diverso[1]}"
+        # la barra apre il microfono solo nella scheda servita (revisione del 5/12/2026): passo la tiene, anche
+        # col fuoco altrove, e la cambia se il fuoco passa a un'altra scheda verso la stessa macchina
+        schede = [None, "t5", "t5", "t5", "t5", "t9", "t5", "t5", "t5", None, None, "t5", "t7", None, None]
+        if v["schede"] != schede:
+            return f"passo, la scheda servita: attesa {schede}, avuta {v['schede']}"
         righe = [None, {"testo": "Microfono: MacBook Air → Atelier"}, {"testo": "Microfono: collego Atelier…"},
                  {"testo": "Microfono: manca BlackHole (Atelier)", "avviso": True},
                  {"testo": "Microfono: spento, le sessioni delle altre macchine sentono il loro"}, None]
@@ -5723,6 +5731,31 @@ def hz63(repo: Path, casa: Path) -> str | None:
     fine(p)
     if riga.get("esito") != "attivo" or riga.get("prima") != MIC or ingresso() != MIC:
         return f"dopo un ponte morto male ricevi non riparte dall'ingresso vero: {riga}, {ingresso()}"
+    # un ricevitore vivo senza lucchetto (uno script di prima del 5/12/2026): lo ferma il pid di microfono.json
+    metti(MIC)
+    cache.mkdir(parents=True, exist_ok=True)
+    acceso = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)", "volta_microfono.py", "ricevi"])
+    try:
+        (cache / "microfono.json").write_text(json.dumps({"pid": acceso.pid, "prima": MIC, "virtuale": BH}), encoding="utf-8")
+        p, riga = ricevi()
+        if fine(p) != 4 or riga.get("motivo") != "microfono usato da un'altra macchina" or ingresso() != MIC:
+            return f"un ricevitore vivo senza lucchetto non ferma il secondo: {riga}, {ingresso()}"
+    finally:
+        acceso.kill()
+        acceso.wait()
+    # due ricevi partiti insieme (revisione del 5/12/2026): il primo tiene microfono.lock e non ha ancora
+    # scritto microfono.json; il secondo risponde "microfono usato" e non tocca l'ingresso
+    import fcntl  # noqa: PLC0415
+    metti(MIC)
+    cache.mkdir(parents=True, exist_ok=True)
+    primo_fd = os.open(str(cache / "microfono.lock"), os.O_CREAT | os.O_RDWR, 0o600)
+    try:
+        fcntl.flock(primo_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        p, riga = ricevi()
+        if fine(p) != 4 or riga.get("motivo") != "microfono usato da un'altra macchina" or ingresso() != MIC or (cache / "microfono.json").exists():
+            return f"due ricevi insieme passano tutti e due: {riga}, {ingresso()}"
+    finally:
+        os.close(primo_fd)
     # lato locale: accendi, rinnova, spegni, scadenza
     zeri = [sys.executable, "-c", "import sys, time\nwhile True:\n    sys.stdout.buffer.write(bytes(3200)); sys.stdout.buffer.flush(); time.sleep(0.1)"]
     finti = {"VOLTA_MIC_CATTURA": json.dumps(zeri), "VOLTA_MIC_SSH": json.dumps([sys.executable, str(script), "ricevi"])}
@@ -21175,6 +21208,7 @@ VELENI = [
     ("HZ65", "shared/volta/mods/arturo/aperture.js", "    notify({ title: \"Ho riaperto la sessione\", body: \"Riprova fra qualche secondo.\", level: \"warning\" });\n", ""),
     ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "            figlio.kill()\n        rimetti(a, stato)\n", "            figlio.kill()\n"),
     ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "    if nostro(stato.get(\"pid\"), \"ricevi\"):\n        return esci(4,", "    if False:\n        return esci(4,"),
+    ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "    if not lucchetto():\n        return esci(4,", "    if False:\n        return esci(4,"),
     ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "    if not bh:\n        return esci(3, esito=\"errore\", motivo=\"manca BlackHole\")\n", "    bh = bh or a.ingressi()[0]\n"),
     ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "    if not messo or a.predefinito() != messo:\n        return False\n    uid = vero(", "    if not messo:\n        return False\n    uid = vero("),
     ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "            if not pronto:\n                break\n", "            if not pronto:\n                continue\n"),
@@ -21186,6 +21220,9 @@ VELENI = [
     ("HZ63", "shared/volta/mods/arturo/microfono.js", "if (!target || target.startsWith(\"-\")) return null;", "if (!target) return null;"),
     ("HZ63", "shared/volta/mods/arturo/microfono.js", "  if (adesso - st.visto > TENUTA) return { st: null, azione: { verbo: \"spegni\" } };", "  if (adesso - st.visto > TENUTA * 1000) return { st: null, azione: { verbo: \"spegni\" } };"),
     ("HZ63", "shared/volta/mods/arturo/microfono.js", "    if (!acceso || st.target !== b.target)", "    if (!acceso)"),
+    ("HZ63", "shared/volta/mods/arturo/microfono.js", "macchina: s.macchina ?? target, terminale: terminale.address };", "macchina: s.macchina ?? target };"),
+    ("HZ63", "shared/volta/mods/arturo/microfono.js", "    return { st: { ...st, terminale: b.terminale, visto: adesso }, azione: null };", "    return { st: { ...st, visto: adesso }, azione: null };"),
+    ("HZ63", "shared/volta/mods/arturo/volta.js", "qui, terminale: this.mic.terminale ?? null }", "qui }"),
     ("HZ63", "shared/volta/mods/arturo/volta.js", "    cx.timer.every(OGNI_MICROFONO, (cx) => this.microfono(cx));\n", ""),
     ("HZ61", "shared/volta/mods/arturo/barra.js", "      if (!this.memoria) {\n", "      {\n"),
     ("HZ61", "shared/volta/mods/arturo/dati.js", "    const k = capo.get(chiave(p)) ?? chiave(p);", "    const k = chiave(p);"),
