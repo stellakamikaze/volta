@@ -20,6 +20,12 @@
 //! [`layer`], which is never cached and stamps its place every frame; entries
 //! sort by the stamp of their layer first. A root that goes away, or a dialog
 //! it closes, takes its entries with it ([`forget_layer`], [`forget_view`]).
+//!
+//! GPUI prepaints a `deferred` element (a dialog, a sheet, a popup, a tooltip)
+//! after the whole tree, outside every layer, and paints it over the tree.
+//! Such an entry ranks above every entry of the tree. Its layer comes from the
+//! view that draws it: a root names its content, dialogs and sheet as members
+//! of its layer, and a view nested in an overlay takes its host's.
 
 use std::{
     cell::{Cell, RefCell},
@@ -37,6 +43,9 @@ thread_local! {
     static REGISTRY: RefCell<Registry> = RefCell::new(Registry::default());
     /// The layer being prepainted, so that an element knows whose it is.
     static LAYER: Cell<Option<EntityId>> = const { Cell::new(None) };
+    /// While a deferred element is prepainted: its layer and the member view
+    /// that brought it, for the views nested inside it.
+    static OVER: Cell<Option<(Option<EntityId>, EntityId)>> = const { Cell::new(None) };
 }
 
 #[derive(Default)]
@@ -45,6 +54,8 @@ struct Registry {
     views: HashMap<EntityId, ViewEntries>,
     /// Where each layer was prepainted last, in the same count as `order`.
     layers: HashMap<EntityId, (WindowId, u64)>,
+    /// The layer of each view a root draws, for what it draws deferred.
+    members: HashMap<EntityId, EntityId>,
     order: u64,
 }
 
@@ -58,6 +69,8 @@ struct Entry {
     bounds: Bounds<Pixels>,
     order: u64,
     layer: Option<EntityId>,
+    /// Drawn deferred, over the tree: the member view that brought it.
+    over: Option<EntityId>,
 }
 
 /// One element as `window.elements()` reports it.
@@ -84,6 +97,8 @@ pub fn set_tracking(window: &mut Window, cx: &mut App, on: bool) -> bool {
         if changed {
             registry.views.retain(|_, view| view.window != id);
             registry.layers.retain(|_, (window, _)| *window != id);
+            let Registry { layers, members, .. } = &mut *registry;
+            members.retain(|_, owner| layers.contains_key(owner));
         }
         ON.with(|flag| flag.set(!registry.windows.is_empty()));
         changed
@@ -109,9 +124,10 @@ pub(crate) fn begin_view(window: &Window) {
     });
 }
 
-/// Wraps the element a `ShellRoot` draws: `owner` names its layer.
-pub fn layer(owner: EntityId, element: AnyElement) -> AnyElement {
-    Layer { owner, element }.into_any_element()
+/// Wraps the element a `ShellRoot` draws: `owner` names its layer, and
+/// `members` the views whose deferred elements belong to it.
+pub fn layer(owner: EntityId, members: Vec<EntityId>, element: AnyElement) -> AnyElement {
+    Layer { owner, members, element }.into_any_element()
 }
 
 /// Forgets a layer and every entry drawn in it: its root is gone.
@@ -122,6 +138,7 @@ pub fn forget_layer(owner: EntityId) {
     REGISTRY.with(|registry| {
         let mut registry = registry.borrow_mut();
         registry.layers.remove(&owner);
+        registry.members.retain(|_, layer| *layer != owner);
         registry.views.retain(|view, entries| {
             entries.entries.retain(|entry| entry.layer != Some(owner));
             *view != owner && !entries.entries.is_empty()
@@ -129,11 +146,20 @@ pub fn forget_layer(owner: EntityId) {
     });
 }
 
-/// Forgets what a view drew: it is no longer on screen.
+/// Forgets what a view drew, and what the views nested in it drew deferred:
+/// it is no longer on screen.
 pub fn forget_view(view: EntityId) {
-    if ON.with(Cell::get) {
-        REGISTRY.with(|registry| registry.borrow_mut().views.remove(&view));
+    if !ON.with(Cell::get) {
+        return;
     }
+    REGISTRY.with(|registry| {
+        let mut registry = registry.borrow_mut();
+        registry.members.remove(&view);
+        registry.views.remove(&view);
+        for entries in registry.views.values_mut() {
+            entries.entries.retain(|entry| entry.over != Some(view));
+        }
+    });
 }
 
 /// The `id` to record an element under, if it is to be recorded at all.
@@ -170,7 +196,7 @@ pub fn elements(window: &Window, at: Option<Point<Pixels>>) -> Vec<Found> {
         let layer = |entry: &Entry| {
             entry.layer.and_then(|owner| registry.layers.get(&owner)).map_or(0, |(_, stamp)| *stamp)
         };
-        let mut found: Vec<((u64, u64), Found)> = registry
+        let mut found: Vec<((bool, u64, u64), Found)> = registry
             .views
             .iter()
             .filter(|(_, view)| view.window == id)
@@ -182,7 +208,7 @@ pub fn elements(window: &Window, at: Option<Point<Pixels>>) -> Vec<Found> {
                         view: *view,
                         order: entry.order,
                     };
-                    ((layer(entry), entry.order), found)
+                    ((entry.over.is_some(), layer(entry), entry.order), found)
                 })
             })
             .filter(|(_, found)| at.is_none_or(|at| found.bounds.contains(&at)))
@@ -236,19 +262,33 @@ impl gpui::Element for Marked {
         bounds: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App,
     ) {
         // Before the children, so that a parent's order is lower than theirs.
-        if let Some(visible) = clip(bounds, window.content_mask().bounds) {
-            let view = window.current_view();
-            REGISTRY.with(|registry| {
-                let mut registry = registry.borrow_mut();
+        let visible = clip(bounds, window.content_mask().bounds);
+        let view = window.current_view();
+        let over = REGISTRY.with(|registry| {
+            let mut registry = registry.borrow_mut();
+            // Outside every layer: GPUI prepaints a deferred element after the
+            // tree. Every view of a script is drawn by a `ShellRoot`, in a layer.
+            let (layer, over) = match LAYER.with(Cell::get) {
+                Some(layer) => (Some(layer), None),
+                None => match OVER.with(Cell::get) {
+                    Some((layer, host)) => (layer, Some(host)),
+                    None => (registry.members.get(&view).copied(), Some(view)),
+                },
+            };
+            if let Some(visible) = visible {
                 registry.order += 1;
                 let order = registry.order;
-                let layer = LAYER.with(Cell::get);
                 if let Some(entries) = registry.views.get_mut(&view) {
-                    entries.entries.push(Entry { id: self.id.clone(), bounds: visible, order, layer });
+                    entries.entries.push(Entry { id: self.id.clone(), bounds: visible, order, layer, over });
                 }
-            });
-        }
+            }
+            over.map(|host| (layer, host))
+        });
+        let outer = over.map(|over| OVER.with(|cell| cell.replace(Some(over))));
         self.element.prepaint(window, cx);
+        if let Some(outer) = outer {
+            OVER.with(|cell| cell.set(outer));
+        }
     }
 
     fn paint(
@@ -263,6 +303,7 @@ impl gpui::Element for Marked {
 // prepainted inside it, now or in an earlier frame, belongs to its layer.
 struct Layer {
     owner: EntityId,
+    members: Vec<EntityId>,
     element: AnyElement,
 }
 
@@ -297,6 +338,9 @@ impl gpui::Element for Layer {
                     registry.order += 1;
                     let order = registry.order;
                     registry.layers.insert(self.owner, (id, order));
+                    for member in &self.members {
+                        registry.members.insert(*member, self.owner);
+                    }
                 }
             });
         }

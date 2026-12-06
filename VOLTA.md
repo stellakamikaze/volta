@@ -272,7 +272,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   poi l'elemento più piccolo lì dentro: sopra un dialogo vinceva la riga del Direttore sotto, più piccola.
   L'`order` di `window.elements()` resta giusto anche se il Direttore si ridisegna sotto un dialogo fermo (6/12/2026):
   ogni `ShellRoot` timbra il suo strato a ogni frame (`element_registry::layer`), e una vista chiusa esce dal
-  registro. Banco `elements_rank_roots_by_what_is_drawn_on_top`. Fra
+  registro. Un elemento `deferred` (dialogo, sheet, popup, tooltip) sta sopra tutto l'albero, anche sopra
+  le radici più in alto della sua. Banco `elements_rank_roots_by_what_is_drawn_on_top`. Fra
   i prefissi di `PREFISSI` vince il più lungo. Senza `window.elements()` lo stack `lavoro` su `coda` dà il
   blocco `direttore`. HZ217 legge ogni id del mod (`.id(...)` e il primo argomento dei pulsanti) e boccia un
   id senza nome: una schermata nuova deve dare un nome ai suoi id. Provato dal vero: ⌘⇧N si apre anche sopra

@@ -913,8 +913,15 @@ impl Render for ShellRoot {
             .children(self.fps_layer(window, cx));
         // VOLTA: never cached, so `window.elements()` knows every frame which
         // root is drawn over which, even while this one's content is cached.
+        // What these views draw deferred, over the tree, is of this layer too.
+        let members = [cx.entity_id(), self.content.entity_id()]
+            .into_iter()
+            .chain(self.dialogs.iter().map(|dialog| dialog.content.entity_id()))
+            .chain(self.sheet.iter().map(|sheet| sheet.content.entity_id()))
+            .collect();
         crate::materialize::element_registry::layer(
             self.content.entity_id(),
+            members,
             TextSelection::boundary(cx.entity_id(), root).into_any_element(),
         )
     }

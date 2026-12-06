@@ -1105,19 +1105,21 @@ export default class extends View {
 }
 
 // VOLTA: a view drawn over another stays on top in `window.elements()` even
-// when the one under it is redrawn and it is not (GPUI reuses its prepaint),
-// and a root that went away leaves nothing behind.
+// when the one under it is redrawn and it is not (GPUI reuses its prepaint).
+// A dialog is drawn deferred, over every root, even the one of a root below.
+// A closed dialog and a root that went away leave nothing behind.
 #[gpui::test]
 fn elements_rank_roots_by_what_is_drawn_on_top(cx: &mut TestAppContext) {
     use gpui::{ParentElement, Styled};
     use gpui_shell::element_registry;
     cx.update(gpui_shell::init);
-    let view = |id: &str| Fixture::new(&format!(r#"
+    let view = |element: &str| Fixture::new(&format!(r#"
 import {{ View, div }} from "gpui-kit";
 export default class extends View {{
-  render() {{ return div().id("{id}").size_full(); }}
+  render() {{ return {element}; }}
 }}"#));
-    let (under, over) = (view("sotto"), view("sopra"));
+    let (under, over) = (view(r#"div().id("sotto").size_full()"#), view(r#"div().id("sopra").size_full()"#));
+    let menu = view(r#"div().id("menu").w(200).h(100)"#);
     struct Stacked(gpui::Entity<ShellRoot>, Option<gpui::Entity<ShellRoot>>);
     impl Render for Stacked {
         fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
@@ -1127,9 +1129,12 @@ export default class extends View {{
         }
     }
     let runtime = ShellRuntime::new_isolated().unwrap();
+    let menu_root = Rc::new(RefCell::new(None));
+    let kept = menu_root.clone();
     let window = cx.add_window(|window, cx| {
         let a = runtime.try_load(&under.0, window, cx).unwrap();
         let b = runtime.try_load(&over.0, window, cx).unwrap();
+        *kept.borrow_mut() = Some(runtime.try_load(&menu.0, window, cx).unwrap());
         Stacked(a, Some(b))
     });
     let mut visual = VisualTestContext::from_window(*window.deref(), cx);
@@ -1141,8 +1146,11 @@ export default class extends View {{
         visual.run_until_parked();
     };
     let top = |visual: &mut VisualTestContext| visual.update(|window, _| {
-        element_registry::elements(window, Some(gpui::point(gpui::px(20.), gpui::px(20.))))
+        element_registry::elements(window, Some(gpui::point(gpui::px(200.), gpui::px(150.))))
             .into_iter().max_by_key(|found| found.order).map(|found| found.id.to_string())
+    });
+    let ids = |visual: &mut VisualTestContext| visual.update(|window, _| {
+        element_registry::elements(window, None).into_iter().map(|found| found.id.to_string()).collect::<Vec<_>>()
     });
     frame(&mut visual);
     assert_eq!(top(&mut visual).as_deref(), Some("sopra"));
@@ -1150,8 +1158,21 @@ export default class extends View {{
     visual.update(|_, cx| cx.notify(content));
     frame(&mut visual);
     assert_eq!(top(&mut visual).as_deref(), Some("sopra"), "the root under it was redrawn, the one on top was not");
+    let dialog = visual.update(|_, cx| menu_root.borrow().as_ref().unwrap().read(cx).content().clone());
+    let lower = window.update(cx, |stack, _, _| stack.0.clone()).unwrap();
+    visual.update(|window, cx| lower.update(cx, |root, cx| root.open_dialog(dialog, window, cx)));
+    frame(&mut visual);
+    assert_eq!(top(&mut visual).as_deref(), Some("menu"), "a dialog of the root below is drawn over the root on top");
+    visual.update(|_, cx| cx.notify(content));
+    frame(&mut visual);
+    assert_eq!(top(&mut visual).as_deref(), Some("menu"), "still over it after the root below is redrawn");
+    visual.update(|window, cx| lower.update(cx, |root, cx| root.close_dialog(window, cx)));
+    frame(&mut visual);
+    assert_eq!(top(&mut visual).as_deref(), Some("sopra"), "a closed dialog is not on top any more");
+    assert!(!ids(&mut visual).contains(&"menu".to_string()), "a closed dialog leaves nothing behind");
     window.update(cx, |stack, _, cx| { stack.1 = None; cx.notify(); }).unwrap();
     frame(&mut visual);
     assert_eq!(top(&mut visual).as_deref(), Some("sotto"), "a root that went away is not on top any more");
+    assert_eq!(ids(&mut visual), ["sotto"], "a root that went away leaves nothing behind");
     visual.update(|window, cx| { element_registry::set_tracking(window, cx, false); });
 }
