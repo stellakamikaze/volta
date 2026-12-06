@@ -28,12 +28,11 @@ firma_di_prova() {
 }
 
 # La chiave si lascia usare a codesign senza conferma: chiede la password del Mac.
+# Senza -k la chiede security da sé, sul terminale: come argomento la leggerebbe ps da ogni processo (rev-5/12).
 permesso_codesign() {
-  printf 'Password del Mac (non si vede mentre scrivi): '
-  stty -echo; read -r pwmac; stty echo; printf '\n'
-  security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pwmac" -l "$NOME" "$portachiavi" >/dev/null 2>&1 \
+  say "Scrivi la password del Mac quando security la chiede (non si vede mentre scrivi)."
+  security set-key-partition-list -S apple-tool:,apple:,codesign: -s -l "$NOME" "$portachiavi" >/dev/null \
     || say "Attenzione: il permesso per codesign non è passato. Al primo aggiornamento macOS ti chiederà di consentire l'accesso alla chiave: scegli Consenti sempre."
-  pwmac=""
 }
 
 portachiavi="$HOME/Library/Keychains/login.keychain-db"
