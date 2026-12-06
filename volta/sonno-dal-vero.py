@@ -90,6 +90,9 @@ def corsa(modo):
         fatto["giri_finestra"] = [(e["ora"][11:19], e.get("ms"), e.get("esito")) for e in ev if e["evento"] == "giro" and e.get("fonte") == "finestra"][-8:]
     except Exception as e:  # noqa: BLE001
         fatto["errore"] = "%s: %s" % (type(e).__name__, e)
+    except KeyboardInterrupt as e:
+        # SIGTERM o Ctrl-C: la riga della corsa esce lo stesso, con i resti di chiudi, e le parole dopo saltano
+        fatto["interrotto"] = str(e) or "SIGINT"
     finally:
         # un SIGTERM durante il fermo non lascia la finestra e le sonde ferme: chiudi le trova vive
         for p in fermati:
@@ -105,4 +108,7 @@ def corsa(modo):
 # di corsa pulisce. Senza, Python usciva senza pulire e la corsa dopo trovava "c'è già una corsa".
 signal.signal(signal.SIGTERM, pdv._segnale)
 for modo in sys.argv[1:]:
-    print(json.dumps(corsa(modo), ensure_ascii=False), flush=True)
+    esito = corsa(modo)
+    print(json.dumps(esito, ensure_ascii=False), flush=True)
+    if "interrotto" in esito:
+        sys.exit(130)

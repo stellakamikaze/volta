@@ -26,7 +26,8 @@ PV05 la pulizia: chiudi ferma i processi della corsa e solo quelli, toglie la co
 PV06 i veleni dal vero: ogni scenario ne ha almeno uno, il testo da rompere sta una volta sola nel mod, e il
      veleno entra solo nella casa di una corsa.
 PV07 il sonno dal vero (sonno-dal-vero.py, con una prova-dal-vero.py finta): un SIGTERM durante il fermo non
-     lascia processi fermi né la corsa aperta; la corsa esce, rimanda SIGCONT e chiama chiudi (revisione del 5/12).
+     lascia processi fermi né la corsa aperta; la corsa esce, rimanda SIGCONT e chiama chiudi (revisione del 5/12);
+     stampa la riga della corsa con "interrotto" e i resti di chiudi, e salta le parole dopo.
 
 I casi lavorano in una cartella temporanea, con la cartella delle prove spostata lì. Solo PV03 usa
 ~/.cache/prova-dal-vero (l'involucro accetta una HOME finta solo lì): prende il lucchetto e toglie la sua cartella.
@@ -586,7 +587,8 @@ def _segnale(numero, _quadro):
 
 def prepara(app):
     FINTI.mkdir(exist_ok=True)
-    (FINTI / "sonda-finta.py").write_text("from pathlib import Path\nQUI = Path(__file__).resolve().parent\nimport time\ntime.sleep(300)\n", encoding="utf-8")
+    # sys e time prima di QUI: sonno-dal-vero.py aggiunge dopo QUI una riga che usa sys.argv e time.sleep
+    (FINTI / "sonda-finta.py").write_text("import sys, time\nfrom pathlib import Path\nQUI = Path(__file__).resolve().parent\ntime.sleep(300)\n", encoding="utf-8")
     return {"finti": str(FINTI), "casa": str(QUI / "casa")}
 
 
@@ -623,7 +625,7 @@ def pv07(volta: Path, tmp: Path) -> str | None:
     d.mkdir()
     shutil.copy2(volta / SONNO, d / SONNO)
     (d / P).write_text(PDV_FINTO, encoding="utf-8")
-    corsa = subprocess.Popen([sys.executable, str(d / SONNO), "corretto"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    corsa = subprocess.Popen([sys.executable, str(d / SONNO), "corretto", "corretto"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     pid = []
     try:
         fine, fermi = time.time() + 30, False
@@ -638,7 +640,7 @@ def pv07(volta: Path, tmp: Path) -> str | None:
             return "la corsa finta non ferma finestra e sonda in 30 s: %s" % (stati_ps(pid) if pid else "nessun lancio")
         corsa.terminate()
         try:
-            _out, err = corsa.communicate(timeout=20)
+            out, err = corsa.communicate(timeout=20)
         except subprocess.TimeoutExpired:
             return "un SIGTERM durante il fermo: la corsa non esce in 20 s"
         if not (d / "chiuso").exists():
@@ -646,11 +648,18 @@ def pv07(volta: Path, tmp: Path) -> str | None:
         stati = json.loads((d / "chiuso").read_text())
         if any(s.startswith("T") for s in stati):
             return "chiudi trova la finestra e le sonde ancora ferme: %s" % stati
+        righe = [json.loads(r) for r in out.splitlines() if r.startswith("{")]
+        if len(righe) != 1 or "interrotto" not in righe[0] or "resti" not in righe[0]:
+            return "un SIGTERM durante il fermo: serve una sola riga della corsa, con interrotto e resti: %r" % out[-160:]
         return None
     finally:
         if corsa.poll() is None:
             corsa.kill()
             corsa.wait()
+        try:   # anche i processi di una seconda corsa, se la prima non ferma le parole dopo
+            pid = set(pid) | {int(x) for x in (d / "pid").read_text().split()}
+        except (OSError, ValueError):
+            pass
         for p in pid:
             for segnale in ("CONT", "KILL"):
                 subprocess.run(["kill", "-" + segnale, str(p)], capture_output=True)
@@ -706,6 +715,8 @@ VELENI = [
     ("PV07", SONNO, "signal.signal(signal.SIGTERM, pdv._segnale)\n", ""),
     ("PV07", SONNO, "        # un SIGTERM durante il fermo non lascia la finestra e le sonde ferme: chiudi le trova vive\n        for p in fermati:",
      "        for p in ():"),
+    ("PV07", SONNO, "    except KeyboardInterrupt as e:\n", "    except ZeroDivisionError as e:\n"),
+    ("PV07", SONNO, '    if "interrotto" in esito:\n        sys.exit(130)\n', ""),
 ]
 
 

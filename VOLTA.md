@@ -465,6 +465,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   Dal vero: `python3 volta/sonno-dal-vero.py rotto corretto` ferma con SIGSTOP una finestra di prova per 150 s
   durante un giro; col conto del sonno spento il registro scrive "giro appeso", col mod com'è scrive "sonno".
   Un SIGTERM durante il fermo rimanda SIGCONT e chiama `chiudi`: niente processi fermi né corsa aperta (PV07).
+  La riga della corsa esce lo stesso, con `interrotto` e i `resti` di `chiudi`; le parole dopo saltano (exit 130).
 - "Non letto" vale "occupato" (19/11/2026, #6110). `TROVA` di `volta_sposta.py` dice "nessuno" solo dopo un
   elenco di `claude agents` letto davvero; se cade, scade o stampa altro risponde `{errore, nonLetto}`. Sposta
   tratta quel turno come in corso: non chiude le schede e non lancia `claude stop`. `riprovaSposta` di
