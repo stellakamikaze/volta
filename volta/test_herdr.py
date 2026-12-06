@@ -1061,6 +1061,9 @@ HZ239 lo stato scritto dall'hook herdr-stato va sulla riga entro un secondo (#70
       ~/.cache/herdr-stato, raggruppa gli stati vicini e legge i file toccati senza lanciare la sonda (R4 della
       revisione del 2/12 sera); idsDaRileggere, con node, dà gli id senza scheda, null per la cartella intera;
       conStatiHook cambia solo le righe di questa macchina, non chiuse, e lascia uguale l'elenco senza cambi.
+      Dalla revisione del 5/12/2026 un lotto sulla cartella intera rilegge anche gli stati tenuti in memoria
+      (statoCambiato con node), e statiHookVivi toglie quelli delle sessioni sparite; lo stato tenuto di una
+      sessione con la scheda aperta si scorda a ogni suo file nuovo.
 HZ241 un'interruzione di QuickJS non ferma l'elenco (#7132, 2/12/2026): QuickJS salta i finally di un turno oltre
       i 500 ms. Con node: la foto di conFoto più vecchia di un secondo non vale più; aggiorna, coi suoi metodi
       su un oggetto finto, rimette inCorso a falso appena exec torna, anche se la lettura non torna mai;
@@ -19474,6 +19477,7 @@ const dati = { sessioni: [s("bbbb2222", "ferma"), s("cccc3333", "lavora"), { ...
   s("eeee5555", "ferma", { chiusa: true })] };
 const uno = m.conStatiHook(dati, { bbbb2222: "blocked", cccc3333: "working", dddd4444: "working", eeee5555: "working" });
 const fermo = m.conStatiHook(dati, { cccc3333: "working\\n" });
+const soloVive = { bbbb2222: "idle", cccc3333: "working" };
 console.log(JSON.stringify({
   senza: f([c + "/bbbb2222"]), con: f([c + "/aaaa1111"]), ora: f([c + "/bbbb2222.ora"]),
   cartella: f([c + "/"]), altrove: f(["/Users/x/.cache/volta/sessioni.json"]), vuoto: f([]),
@@ -19481,7 +19485,33 @@ console.log(JSON.stringify({
   verbatim: m.idsDaRileggere(["\\\\\\\\?\\\\C:\\\\Users\\\\x\\\\.cache\\\\herdr-stato\\\\cccc3333"], "C:/Users/x/.cache/herdr-stato", con),
   aspetta: uno.sessioni[0].stato, stesso: uno.sessioni[1] === dati.sessioni[1], remota: uno.sessioni[2].stato,
   chiusa: uno.sessioni[3].stato, invariato: fermo === dati,
+  vivi: Object.keys(m.statiHookVivi({ bbbb2222: "idle", zzzz9999: "working", dddd4444: "working" }, dati)),
+  viviStesso: m.statiHookVivi(soloVive, dati) === soloVive,
 }));
+"""
+
+# statoCambiato di volta.js su un oggetto finto (come PROVA_GIRO_APPESO): un lotto sulla cartella intera rilegge
+# anche gli stati tenuti in memoria, e chiede il giro della sonda (revisione del 5/12/2026).
+PROVA_STATO_TUTTI = r"""
+const fs = await import("node:fs");
+const m = await import(process.argv[2]);
+// a capo come su Mac anche se il veleno ha riscritto il file con \r\n (Windows)
+const testo = fs.readFileSync(process.argv[1], "utf-8").replace(/\r\n/g, "\n");
+const firma = "statoCambiato(cx, cartella, ids) {";
+const i = testo.indexOf("\n  " + firma), da = i + 3 + firma.length;
+const corpo = testo.slice(da, testo.indexOf("\n  }\n", da));
+const file = { "/c/bbbb2222": "idle\n", "/c/cccc3333": "blocked" };
+const nomi = ["readTextFile", "conStatiHook", "nuoveInAttesa", "notify", "titolo", "statiCorti", "shared", "setShared", "scordaFoto", "STATO_MS"];
+const valori = [async (p) => { if (!(p in file)) throw new Error("manca"); return file[p]; }, m.conStatiHook, () => [], () => {},
+  () => "", () => ({}), () => ({}), () => {}, () => {}, 1000];
+const statoCambiato = new Function(...nomi, "return function (cx, cartella, ids) {" + corpo + "}")(...valori);
+let giri = 0;
+const v = { statiHook: { bbbb2222: "working", eeee5555: "working" }, aggiorna() { giri += 1; }, aggiornaCoda() {},
+  dati: { sessioni: [{ id: "bbbb2222", host: null, tipo: "background", stato: "lavora" }] } };
+const cx = { spawn: (fn) => { fn(cx); }, notify() {}, timer: { after: (ms, fn) => fn(cx) } };
+statoCambiato.call(v, cx, "/c", null);
+for (let i = 0; i < 20; i++) await null;
+console.log(JSON.stringify({ giri, stati: v.statiHook, riga: v.dati.sessioni[0].stato }));
 """
 
 
@@ -19489,8 +19519,14 @@ def hz239(repo: Path, casa: Path) -> str | None:
     """Lo stato scritto dall'hook herdr-stato va sulla riga entro un secondo, senza un giro della sonda (#7078, R4)."""
     mod = repo / "shared/volta/mods/arturo"
     vj = classe_volta(mod)
-    if "const ids = idsDaRileggere(await watchFolder(c), c, this.conScheda());" not in vj:
+    if "const l = await watchFolder(c), con = this.conScheda();\n          const ids = idsDaRileggere(l, c, con);" not in vj:
         return "volta.js non guarda ~/.cache/herdr-stato"
+    # revisione del 5/12/2026: lo stato tenuto di una sessione con la scheda aperta è vecchio, e alla chiusura
+    # della scheda copriva la sonda; quello di una sessione sparita restava per sempre
+    if "for (const id of idsDaRileggere(l, c)) if (con.has(`qui:${id}`)) delete this.statiHook[id];" not in vj:
+        return "uno stato scritto con la scheda aperta lascia in memoria quello vecchio"
+    if "this.statiHook = statiHookVivi(this.statiHook, this.dati);\n      this.dati = conStatiHook(" not in vj:
+        return "gli stati dell'hook delle sessioni sparite restano in memoria"
     corpo = vj.split("  statoCambiato(cx, cartella, ids) {", 1)[-1].split("\n  }\n", 1)[0]
     if "if (this.statoAtteso) return;" not in corpo or "cx.timer.after(STATO_MS" not in corpo:
         return "statoCambiato non raggruppa gli stati vicini"
@@ -19511,9 +19547,17 @@ def hz239(repo: Path, casa: Path) -> str | None:
     g = json.loads(r.stdout.strip().splitlines()[-1])
     atteso = {"senza": ["bbbb2222"], "con": [], "ora": [], "cartella": None, "altrove": [], "vuoto": [],
               "windows": ["cccc3333"], "verbatim": ["cccc3333"], "aspetta": "aspetta", "stesso": True, "remota": "ferma", "chiusa": "ferma",
-              "invariato": True}
+              "invariato": True, "vivi": ["bbbb2222"], "viviStesso": True}
     if g != atteso:
-        return f"idsDaRileggere o conStatiHook sbagliano: {g}, atteso {atteso}"
+        return f"idsDaRileggere, conStatiHook o statiHookVivi sbagliano: {g}, atteso {atteso}"
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_STATO_TUTTI, str(mod / "volta.js"), (casa / "sessioni.mjs").as_uri()],
+                       capture_output=True, text=True, encoding="utf-8", timeout=30)
+    if r.returncode != 0:
+        return f"statoCambiato non gira: {(r.stderr or r.stdout).strip()[:300]}"
+    g = json.loads(r.stdout.strip().splitlines()[-1])
+    atteso = {"giri": 1, "stati": {"bbbb2222": "idle"}, "riga": "ferma"}
+    if g != atteso:
+        return f"un lotto sulla cartella intera lascia gli stati vecchi dell'hook sopra la sonda: {g}, atteso {atteso}"
     return None
 
 
@@ -21136,6 +21180,8 @@ VELENI = [
     ("HZ239", "shared/volta/mods/arturo/sessioni.js", "    if (/^[0-9A-Za-z_-]+$/.test(id) && !conScheda.has(`qui:${id}`)) ids.add(id);", "    if (/^[0-9A-Za-z_.-]+$/.test(id)) ids.add(id);"),
     ("HZ239", "shared/volta/mods/arturo/volta.js", "        this.dati = conStatiHook(this.dati, this.statiHook);\n", ""),
     ("HZ239", "shared/volta/mods/arturo/sessioni.js", '.replace(/^\\/\\/\\?\\//, "")', ""),
+    ("HZ239", "shared/volta/mods/arturo/volta.js", "...(tutti ? Object.keys(this.statiHook ?? {}) : [])", "...[]"),
+    ("HZ239", "shared/volta/mods/arturo/sessioni.js", "Object.keys(stati).filter((id) => !qui.has(id))", "Object.keys(stati).filter(() => false)"),
     ("HZ241", "shared/volta/mods/arturo/dati.js", "  if (foto && !(Date.now() - foto.da < FOTO_MS)) foto = null;", ""),
     ("HZ241", "shared/volta/mods/arturo/volta.js", "        if (this.giroN === giro) this.inCorso = false;\n        await this.leggiSenzaFermarsi(cx);", "        await this.leggiSenzaFermarsi(cx);"),
     ("HZ241", "shared/volta/mods/arturo/volta.js", "      if (ora - this.letturaDa < LETTURA_MS) { this.rileggi = true; return; }", "      { this.rileggi = true; return; }"),

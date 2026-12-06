@@ -1832,6 +1832,17 @@ export function conStatiHook(dati, stati) {
   });
   return cambiate ? { ...dati, sessioni } : dati;
 }
+// Gli stati dell'hook delle sessioni che l'elenco ha ancora fra quelle di questa macchina (revisione del 5/12/2026):
+// la voce di una sessione sparita restava in memoria per sempre. Lo stesso oggetto se non si toglie niente.
+export function statiHookVivi(stati, dati) {
+  if (!stati || !Array.isArray(dati?.sessioni)) return stati;
+  const qui = new Set(dati.sessioni.filter((s) => (s?.host ?? "qui") === "qui").map((s) => s?.id));
+  const via = Object.keys(stati).filter((id) => !qui.has(id));
+  if (!via.length) return stati;
+  const vivi = { ...stati };
+  for (const id of via) delete vivi[id];
+  return vivi;
+}
 export function congediOrfani(dati, congedi = {}, ora = Date.now(), conScheda = new Set()) {
   const via = chiaviDi(congedi);
   const out = [];
