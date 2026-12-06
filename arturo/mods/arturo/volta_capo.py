@@ -555,7 +555,9 @@ def py_su(macchina, codice, *args, attesa=ATTESA_CAPO):
         return None, str(e)[:200]
     if py is None:
         return None, "%s non ha Python" % macchina
-    riga = (out.strip().splitlines() or [""])[-1]
+    # solo "\n": splitlines() spezza anche su U+2028, U+2029 e U+0085, che carte-uf.json tiene letterali
+    # (ensure_ascii=False) in un titolo di task incollato, e la riga diventava un pezzo di JSON (rev-5/12 n.13)
+    riga = out.strip().split("\n")[-1].strip()
     return riga, (None if rc == 0 else ultima_riga(out, err, rc))
 
 

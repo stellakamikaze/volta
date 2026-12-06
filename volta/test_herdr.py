@@ -615,7 +615,8 @@ HZ134 volta_carte.py copia una prova nella cartella dell'app, da qui e da un'alt
      che non è un'immagine né un video.
 HZ137 volta_capo.py (#5722): il giro scrive le carte UF (bozze ancora in Gmail per data, poi i task che aspettano
      la persona: scadenze, oggi, primi passi; mai "più avanti", Claude o scaduti da un mese); leggi e prendi le
-     portano a un'altra macchina con l'ultima copia segnata vecchia se il capo è giù; coi task o Gmail giù gli
+     portano a un'altra macchina con l'ultima copia segnata vecchia se il capo è giù, anche con U+2028 in un
+     titolo (rev-5/12 n.13); coi task o Gmail giù gli
      avvisi lo dicono e le carte di task restano; agente scrive il LaunchAgent orario col PATH completo.
 HZ138 le carte UF nella Coda (#5722, con node): carteUf tiene le sole chiavi uf: e bozza:, l'ordine le mette dopo
      le sessioni, una carta risposta resta fuori fino al giro dopo del capo (una bozza rimandata fino a domani),
@@ -7160,6 +7161,27 @@ def hz137(repo: Path, casa: Path) -> str | None:
     """volta_capo.py (#5722): il giro scrive le carte UF dei task che aspettano la persona e delle bozze ancora
     in Gmail; leggi e prendi le portano a un'altra macchina, con l'ultima copia se il capo è giù; agente
     scrive il LaunchAgent orario."""
+    # rev-5/12 n.13: un titolo di task con U+2028, U+2029 o U+0085 resta letterale in carte-uf.json, e prendi
+    # su un'altra macchina leggeva solo il pezzo dopo il separatore. Gira anche su Windows: remoto è finto.
+    mod = repo / "shared/volta/mods/arturo"
+    sys.path.insert(0, str(mod))
+    try:
+        import importlib  # noqa: PLC0415
+        capo = importlib.import_module("volta_capo")
+        importlib.reload(capo)
+    finally:
+        sys.path.remove(str(mod))
+    carte = {"versione": 1, "letto": 5, "carte": [{"chiave": "uf:1", "todo": {"titolo": "a b c\x85d"}}], "avvisi": []}
+    vero, prima = capo.remoto, os.environ.get("VOLTA_CACHE")
+    capo.remoto = lambda *a, **k: (0, "rumore\n" + json.dumps(carte, ensure_ascii=False) + "\r\n", "", "python3")
+    os.environ["VOLTA_CACHE"] = str(casa / "separatori")
+    try:
+        preso = capo.prendi("altra")
+    finally:
+        capo.remoto = vero
+        os.environ.pop("VOLTA_CACHE") if prima is None else os.environ.__setitem__("VOLTA_CACHE", prima)
+    if preso != carte:
+        return f"prendi non legge le carte con un separatore Unicode nel titolo di un task: {str(preso)[:200]}"
     if os.name == "nt":
         return None  # l'hc finto è uno script con shebang
     from datetime import datetime as _dt  # noqa: PLC0415
@@ -20421,6 +20443,7 @@ VELENI = [
     ('HZ144', 'shared/volta/mods/arturo/volta_carte.py', '"scelta": 200, "nota": 300,', '"scelta": 200,'),
     ('HZ144', 'shared/volta/mods/arturo/volta_capo.py', ' con la nota \\"%s\\"" % taglia(r.get("nota"), 200) if r.get("nota") else ""', ' " if False else ""'),
     ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '    conto = "?authuser=%s" % quote(email, safe="@") if email else "u/0/"', '    conto = "u/%s/" % (email or "0")'),
+    ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '    riga = out.strip().split("\\n")[-1].strip()', '    riga = (out.strip().splitlines() or [""])[-1]'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'reversibile": g.get("reversibile") is True and c["tipo"] not in SOLO_PERSONA,', 'reversibile": g.get("reversibile") is True,'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or (c["opzioni"] and rac not in c["opzioni"]) or', ' or'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or (rac == "A Claude" and c["tipo"] in SOLO_PERSONA):', ':'),
