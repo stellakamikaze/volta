@@ -82,6 +82,10 @@ TIPI = {"invio a terzi": "invio", "pagamento": "pagamento", "segreto": "segreto"
         "consenso OAuth": "oauth", "gesto fisico": "gesto", "persone": "persone"}
 # I tipi di carta che solo la persona fa: il capo non li segna mai reversibili.
 SOLO_PERSONA = set(TIPI.values())
+# Il perche di Arturo è testo libero ("Invio a terzi", "password"): si confronta senza maiuscole e spazi doppi,
+# e un perche scritto che TIPI non conosce resta un passo umano, "gesto". Prima valeva "scelta", e il capo
+# poteva raccomandare "A Claude" su un passo della sola persona (rev-5/12 n.16).
+TIPI_PERCHE = {k.lower(): v for k, v in TIPI.items()}
 # I gesti di una carta di task e di bozza: l'ordine è il tasto (1-5). Li esegue rispondiUf di giudice.js.
 GESTI_TASK = ["Fatto", "Rimanda", "A Claude", "Scarta", "Apri"]
 GESTI_BOZZA = ["Apri", "Rimanda", "Riscrivi"]
@@ -216,14 +220,14 @@ def scelti(vista):
 
 
 def carta_task(t, primo, letto):
-    perche = t.get("perche") or ""
+    perche = " ".join(str(t.get("perche") or "").split())
     tu = t.get("gruppo") == "tu" or t.get("chi") == "tu"
     righe = [x for x in (t.get("scadenza_testo") if isinstance(t.get("giorni"), int) else None,
                          "Oggi" if t.get("quando") == "oggi" else None, primo) if x]
     righe = [x for i, x in enumerate(righe) if x.lower() not in [y.lower() for y in righe[:i]]]
     return {"origine": "uf", "fonte": "task", "gruppo": "tu" if tu else "decidi",
             "chiave": "uf:%d" % t["id"], "id": "uf:%d" % t["id"],
-            "tipo": TIPI.get(perche, "scelta") if tu else "scelta",
+            "tipo": TIPI_PERCHE.get(perche.lower(), "gesto" if perche else "scelta") if tu else "scelta",
             "titolo": "Task #%d · %s" % (t["id"], ("Tocca a te: %s" % perche) if tu and perche else "Tocca a te" if tu else "Decidi tu, poi Claude"),
             "domanda": taglia(t.get("titolo"), 600), "esito": taglia(" · ".join(righe), 200),
             "opzioni": list(GESTI_TASK), "raccomandazione": "", "prove": [], "menu": False,

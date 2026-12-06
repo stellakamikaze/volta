@@ -624,7 +624,7 @@ HZ138 le carte UF nella Coda (#5722, con node): carteUf tiene le sole chiavi uf:
      dati.js li collegano.
 HZ139 il capo di gabinetto (#5723): il giro manda al modello solo le carte nuove o cambiate (task, bozze e
      sessioni che aspettano, con la carta), tiene riassunto, raccomandazione fra le opzioni, doppia verso una
-     carta che c'è e reversibile mai su un invio; un task reversibile raccomanda "A Claude". Conta le
+     carta che c'è e reversibile mai su un invio (il perche senza maiuscole e spazi, uno ignoto è "gesto", rev-5/12 n.16); un task reversibile raccomanda "A Claude". Conta le
      raccomandazioni accettate della settimana dai registri di tutte le macchine e la domenica sera scrive
      il report una volta sola, con le scelte che correggono la raccomandazione per progetto.
 HZ140 i giudizi del capo nella Coda (#5723, con node): conCapo li mette solo sulla stessa carta, "Lascia a
@@ -7376,6 +7376,23 @@ def hz138(repo: Path, casa: Path) -> str | None:
 
 def hz139(repo: Path, casa: Path) -> str | None:
     """Il capo di gabinetto (#5723): giudizi del modello sulle carte nuove, memoria, misura e report della domenica."""
+    # rev-5/12 n.16: il perche è testo libero. Maiuscole, spazi in più o un perche che TIPI non conosce non
+    # fanno di un passo della persona una "scelta" che il capo può dare a Claude. Gira anche su Windows.
+    mod = repo / "shared/volta/mods/arturo"
+    sys.path.insert(0, str(mod))
+    try:
+        import importlib  # noqa: PLC0415
+        capo = importlib.import_module("volta_capo")
+        importlib.reload(capo)
+    finally:
+        sys.path.remove(str(mod))
+    attesi = {"Invio a terzi": "invio", "  invio  a terzi ": "invio", "otp/2fa": "otp", "password": "gesto", "": "scelta", None: "scelta"}
+    for perche, tipo in attesi.items():
+        c = capo.carta_task({"id": 9, "titolo": "Passo", "gruppo": "tu", "chi": "tu", "perche": perche}, None, 1)
+        g = capo.leggi_giudizi(json.dumps({"carte": [{"id": "uf:9", "riassunto": "x", "raccomandazione": "", "reversibile": True}]}), [c], [c])
+        rac = capo.con_giudizio(c, g.get("uf:9")).get("raccomandazione")
+        if c["tipo"] != tipo or (rac == "A Claude") != (tipo == "scelta"):
+            return f"un task della persona col perche {perche!r}: tipo {c['tipo']} (atteso {tipo}), raccomandazione {rac!r}"
     if os.name == "nt":
         return None  # l'hc finto è uno script con shebang
     from datetime import datetime as _dt  # noqa: PLC0415
@@ -20463,6 +20480,8 @@ VELENI = [
     ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '    riga = out.strip().split("\\n")[-1].strip()', '    riga = (out.strip().splitlines() or [""])[-1]'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'reversibile": g.get("reversibile") is True and c["tipo"] not in SOLO_PERSONA,', 'reversibile": g.get("reversibile") is True,'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or (c["opzioni"] and rac not in c["opzioni"]) or', ' or'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'TIPI_PERCHE.get(perche.lower(), "gesto" if perche else "scelta")', 'TIPI_PERCHE.get(perche.lower(), "scelta")'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'TIPI_PERCHE.get(perche.lower(),', 'TIPI_PERCHE.get(perche,'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or (rac == "A Claude" and c["tipo"] in SOLO_PERSONA):', ':'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'and g.get("doppia") in ids and', 'and'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ').get("impronta") != impronta(c)][:MAX_GIUDIZIO]', ') is None or True][:MAX_GIUDIZIO]'),
