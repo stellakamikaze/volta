@@ -8068,6 +8068,7 @@ if (caso === "puro") {
   out.mie = d.mie(ses).map((x) => x.address);
   out.agganciate = Object.keys(d.schedeAgganciate([ses]));
   if (caso === "altrui") out.altrui = d.chiudiAltrui(ses);
+  else if (caso === "orfana") out.orfana = d.chiudiOrfana(d.schedeDi(ses).find((x) => x.address === "atelier/t4"));
   else out.chiuse = d.chiudiSchede(ses);
 }
 console.log(JSON.stringify({ ...out, lanciati, inviati }));
@@ -8241,6 +8242,14 @@ def hz149(repo: Path, casa: Path) -> str | None:
             v = volta("altrui", herdr=altrui, letture={"atelier/t4": [viva("Studio")]}, macchine=mm)
             if v.get("altrui") != 0 or chiusure(v):
                 return f"{cosa} Chiudi chiude la scheda di Studio e nessuno la manda in congedo: {v.get('altrui')}, {chiusure(v)}"
+        # ⌘W (#7302, 6/12/2026): la scheda aperta da Studio giù o sconosciuta la chiude questa finestra, senza
+        # "Close space?", e il congedo è suo; con Studio viva no, il congedo lo fa Studio quando la vede sparire
+        for cosa, mm, attesa in (("con Studio giù", [*macchine, {"host": "studio", "macchina": "Studio", "giu": True}], True),
+                                 ("con Studio sconosciuta", macchine, True), ("con Studio viva", con_studio, False)):
+            v = volta("orfana", herdr=altrui, letture={"atelier/t4": [viva("Studio")]}, macchine=mm)
+            voluta = [{"cmd": "tab.close", "id": "tbX", "confirmed": True}] if attesa else []
+            if v.get("orfana") is not attesa or chiusure(v) != voluta:
+                return f"⌘W {cosa}: la scheda della finestra di Studio non si chiude come deve: {v.get('orfana')}, {chiusure(v)}"
         # la stessa scheda aperta da questa finestra è sua; con la shell nuda rilancia claude attach in locale
         mia = {**altrui, "terminals": [{"address": "atelier/t4", "argv": nascita("MacBook")}]}
         nuda = {"state": "live", "pid": 10, "argv": nascita("MacBook"), "foreground": {"pid": 10, "argv": ["/bin/zsh", "-li"]}}
@@ -8268,6 +8277,10 @@ def hz149(repo: Path, casa: Path) -> str | None:
         return "Chiudi del menu manda in congedo anche quando la scheda è di un'altra finestra: due /fine della stessa sessione"
     if '&& mia(t, ioQui(), shared("arturo.volta.macchine"))) return this.fare(s' not in vj:
         return "⌘W su una scheda aperta da un'altra finestra fa il congedo anche qui: due /fine della stessa sessione"
+    if '&& chiudiOrfana(t)) return this.fare(s, { verbo: "chiudi"' not in vj:
+        return "⌘W su una scheda di una finestra che non risponde chiude solo la scheda, e la sessione resta accesa (#7302)"
+    if 'run("tab.close", tab ? { id: tab, confirmed: true } : { confirmed: true });' not in vj:
+        return "⌘W sull'ultima scheda di uno spazio chiede \"Close space?\" (#7302)"
     return None
 
 
@@ -9750,7 +9763,7 @@ def hz89(repo: Path, casa: Path) -> str | None:
         return "volta.js non elimina con claude rm la sessione salvata, o non tiene salvata nel registro dei congedi"
     if "gruppi(this.visLista(), modo)" not in volta or "gruppi(this.dati," in volta or "visibili(this.dati, senzaAnnullo(tutti, ora), this.chiuse())" not in volta:
         return "l'elenco mostra ancora le sessioni chiuse e quelle in congedo"
-    if dati.count("segnaTolto(t.address)") != 3:  # Chiudi, Chiudi su una scheda senza segno (#5811), Stacca
+    if dati.count("segnaTolto(t.address)") != 4:  # Chiudi, Chiudi su una scheda senza segno (#5811), Stacca, ⌘W su una scheda orfana (#7302)
         return "dati.js non segna le schede che chiude Volta stessa (Chiudi, Sposta, Stacca)"
     return None
 
@@ -20447,6 +20460,11 @@ VELENI = [
     ('HZ149', 'shared/volta/mods/arturo/dati.js', '  const l = schedeDi(s).filter((t) => !mia(t, io, mm));\n  const giu', '  const l = [];\n  const giu'),
     ('HZ149', 'shared/volta/mods/arturo/dati.js', '  if (padroni.some((t) => giu.has(da(t)) || !note.has(da(t)))) return 0;', ''),
     ('HZ149', 'shared/volta/mods/arturo/vista.js', '    if (chiudiAltrui(s)) {\n      chiudiSchede(s);\n      return { ok: true };\n    }', '    chiudiAltrui(s);'),
+    ('HZ149', 'shared/volta/mods/arturo/dati.js', '  if (da && !giu.has(da) && note.has(da)) return false;', '  if (da) return false;'),
+    ('HZ149', 'shared/volta/mods/arturo/dati.js', '  if (da && !giu.has(da) && note.has(da)) return false;', '  if (!da || note.has(da)) return false;'),
+    ('HZ149', 'shared/volta/mods/arturo/dati.js', '  if (da && !giu.has(da) && note.has(da)) return false;', ''),
+    ('HZ149', 'shared/volta/mods/arturo/vista.js', ' && !chiusa(s) && chiudiOrfana(t)) return this.fare(s', ' && !chiusa(s) && false) return this.fare(s'),
+    ('HZ149', 'shared/volta/mods/arturo/vista.js', 'run("tab.close", tab ? { id: tab, confirmed: true } : { confirmed: true });', 'run("tab.close", tab ? { id: tab } : {});'),
     ("HZ160", "shared/volta/mods/arturo/sessioni.js", "    if (b.ripartenza) mandate[sid] = b.ripartenza;\n", ""),
     ("HZ160", "shared/volta/mods/arturo/sessioni.js", "    aperte[sid] = true;\n", ""),
     ("HZ160", "shared/volta/mods/arturo/sessioni.js", ' || String(b.testo ?? "").trim() !== String(esito?.testo ?? "").trim()) return null;', ") return null;"),

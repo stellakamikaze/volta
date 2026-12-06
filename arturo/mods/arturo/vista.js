@@ -12,7 +12,7 @@ import { apriCambio } from "./cambio.js";
 import { apriContesto } from "./contestoui.js";
 import { apriMenuProgetto, apriMenuSessione } from "./menusessione.js";
 import { apriTutte, conArturo, copiaSessione, spostaScheda } from "./aperture.js";
-import { azioneSessione, cambiaSessione, chiudiAltrui, chiudiSchede, ioQui, mostra, nomeMacchina, nomiProgetti, rinominaSchede, schedeDi, slug } from "./dati.js";
+import { azioneSessione, cambiaSessione, chiudiAltrui, chiudiOrfana, chiudiSchede, ioQui, mostra, nomeMacchina, nomiProgetti, rinominaSchede, schedeDi, slug } from "./dati.js";
 import { div, svg } from "gpui-kit";
 import { focused, notify, panes, run, setShared, settings, shared, spaces, terminals, theme } from "herdr";
 import { h_flex, v_flex } from "gpui-base";
@@ -147,7 +147,11 @@ export const vista = {
     // Una scheda aperta dalla finestra di un'altra macchina (#5802) si chiude soltanto: il congedo lo fa la
     // finestra che l'ha aperta, quando la vede sparire. Due congedi della stessa sessione farebbero due /fine.
     if (s && s.tipo === "background" && !chiusa(s) && mia(t, ioQui(), shared("arturo.volta.macchine"))) return this.fare(s, { verbo: "chiudi", testo: "Chiudi" }, cx);
-    run("tab.close", tab ? { id: tab } : {});
+    // la scheda di un'altra finestra che nessuno guarda (#7302): la chiude questa, e il congedo è suo
+    if (s && s.tipo === "background" && !chiusa(s) && chiudiOrfana(t)) return this.fare(s, { verbo: "chiudi", testo: "Chiudi" }, cx);
+    // confirmed (#7302): sull'ultima scheda di uno spazio Herdr chiedeva "Close space?". ⌘W chiude e basta,
+    // come sulle altre schede: lo spazio rimasto vuoto se ne va con lei.
+    run("tab.close", tab ? { id: tab, confirmed: true } : { confirmed: true });
   },
 
   // Chiudi del menu: via la scheda, poi il congedo (/fine e claude stop), come ⌘W sulla scheda.
