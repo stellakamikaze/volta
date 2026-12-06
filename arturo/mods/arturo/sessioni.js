@@ -3367,12 +3367,14 @@ export const RIPARA_MS = 6 * 3600000;
 
 // Cosa fa la barra dopo l'unione vera, dalla vista di vistaUnione: "fatto", "gia" (era già unito: niente da
 // fare), "riprova" (transitorio), "ripara" (una sessione di Arturo), "ferma" (resta l'errore, con le parole di
-// Arturo). Un'unione che non ha risposto entro il tetto (`tempo`) può essere ancora in corso: mai un altro
-// giro. Un Arturo che è caduto senza JSON (`guasto`, uscita diversa da 0) va riparato come un riparabile.
+// Arturo). Un'unione che non ha risposto entro il tetto (`tempo`) non è ancora in corso: exec di Herdr ha ucciso
+// Arturo con tutto il suo gruppo (src/mods.rs, #7023 S6), forse a metà, e va riparata (#7234). Un altro giro
+// subito no: la causa della lentezza resta. Un Arturo caduto senza JSON (`guasto`, uscita diversa da 0) va
+// riparato come un riparabile.
 export function smistaUnione(vista) {
   if (vista?.stato === "fatto") return "fatto";
   if (vista?.stato === "gia") return "gia";
-  if (vista?.tempo) return "ferma";
+  if (vista?.tempo) return "ripara";
   if (vista?.stato === "rifiuto" && vista.tipo === "transitorio") return "riprova";
   if (vista?.stato === "rifiuto" && vista.tipo === "riparabile") return "ripara";
   if (vista?.stato === "errore" && vista.guasto) return "ripara";
@@ -3395,7 +3397,10 @@ export function testoRipara(perdente, vincitore, vista, chi = "tu", comando = "a
   const p = slug(perdente), v = slug(vincitore);
   const pulisci = (x, n) => String(x ?? "").replace(/[`$"\\]/g, "'").replace(/\s+/g, " ").trim().slice(0, n);
   const errore = pulisci(vista?.testo || "Arturo non ha detto perché", 300);
-  const dove = vista?.backup ? `Copia di prima: ${pulisci(vista.backup, 200)} (leggi esito.json, errore.txt e manifesto.json).` : "Arturo non ha fatto la copia: niente è stato scritto.";
+  // fermata al tetto (#7234): Arturo non ha potuto dire dov'è la copia, che c'è se l'unione ha passato la raccolta
+  const dove = vista?.backup ? `Copia di prima: ${pulisci(vista.backup, 200)} (leggi esito.json, errore.txt e manifesto.json).`
+    : vista?.tempo ? `Volta ha fermato Arturo a metà, senza la sua risposta: la copia di prima, se c'è, è la cartella più recente che finisce in ${p}-in-${v} sotto data/progetti/unioni della Orsa (leggi esito.json per la fase e manifesto.json).`
+    : "Arturo non ha fatto la copia: niente è stato scritto.";
   const testo = `Riparazione automatica di Volta (#6314): l'unione di ${p} in ${v} non è riuscita${vista?.fase ? ` nella fase ${pulisci(vista.fase, 20)}` : ""}. Errore: ${errore}. ${dove} `
     + `Trova la causa e ripara solo quella. Poi lancia ${pulisci(comando, 200) || "arturo"} progetti unisci ${p} ${v} --prova --json e, se il conto torna, lo stesso comando senza --prova. `
     + `Verifica che di ${p} non restino todo, stato, handoff e scheda. Non toccare altre coppie e non cancellare niente. Se serve una scelta, fermati e scrivila in Prossimo passo: ${pulisci(chi, 30) || "tu"}.`;

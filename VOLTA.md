@@ -377,7 +377,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (`riparazioni-unione.json` nella cache di Volta); `"ripara_unione": "spenta"` in `arturo.json` la toglie. Un
   conto rifiutato come riparabile va lo stesso alla barra: nella riga, e nel dialogo col pulsante "Ripara e
   unisci". Un vincitore che la barra non ha ancora letto si rilegge prima del "Non conosco il progetto"
-  (`rileggiProgetti`). Un'unione scaduta può essere ancora in corso e non si rilancia mai. Il clic su Unisci
+  (`rileggiProgetti`). Un'unione scaduta non è ancora in corso: al tetto exec di Herdr uccide Arturo con
+  tutto il gruppo, forse a metà, e l'unione va alla riparazione, che riprende dalla copia di prima (#7234).
+  Rinomina e Nuovo progetto scaduti dicono che possono essere rimasti a metà. Il clic su Unisci
   è il sì della persona per quella coppia sola. Banchi HZ198, HZ199, HZ200; prova dal vero S5 e S6.
 - Le schede delle sessioni di un'altra macchina (16/11/2026, #5802): nascono in uno spazio di quella macchina
   (`space.new` con `machine`), con `/usr/bin/env VOLTA_DA=<questa macchina> claude attach <id>` lanciato là

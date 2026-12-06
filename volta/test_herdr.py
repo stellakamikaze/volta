@@ -918,8 +918,9 @@ HZ197 i nomi dati alle schede dopo una ricarica del mod (#6339): daRinominare ti
      sessione che manca da un giro resta per due giorni; un file rotto si legge come vuoto.
 HZ198 Unisci che si ripara (#6314), le parti pure: vistaUnione legge il tipo d'errore di Arturo (gia_unito diventa
      lo stato "gia", un Arturo di prima con "è già unito" pure); smistaUnione manda il transitorio a un altro giro,
-     il riparabile e il guasto senza JSON alla riparazione, il resto e il tempo scaduto a fermarsi; testoRipara è una
-     riga sola sotto il limite del compito, parte da /inizio del vincitore e porta errore, fase e copia; riparaLibera
+     il riparabile, il guasto senza JSON e il tempo scaduto alla riparazione (#7234: al tetto exec uccide Arturo a
+     metà), il resto a fermarsi; testoRipara è una riga sola sotto il limite del compito, parte da /inizio del
+     vincitore e porta errore, fase e copia, e per un'unione fermata al tetto la cartella delle copie; riparaLibera
      non ripara due volte la stessa coppia in sei ore; dopoProva e dopoUnione dicono "gia" e "ripara" alla riga.
 HZ199 unisci() di dati.js con Herdr finto (#6314): un vincitore che la barra non ha ancora letto si rilegge e
      l'unione parte; due nomi dello stesso progetto e un "già unito" di Arturo finiscono in "gia" con un avviso
@@ -927,7 +928,8 @@ HZ199 unisci() di dati.js con Herdr finto (#6314): un vincitore che la barra non
      nessuna sessione.
 HZ200 la riparazione (#6314): un errore riparabile fa nascere su questa macchina, in background nel vincitore, la
      sessione col compito di testoRipara; arturo.unione dice "ripara"; la stessa coppia entro sei ore non ne fa
-     nascere un'altra e lo dice; con "ripara_unione": "spenta" in arturo.json non nasce niente.
+     nascere un'altra e lo dice; un'unione che exec ferma al tetto va alla riparazione, con la cartella delle copie
+     e senza l'avviso "ancora in corso" (#7234); con "ripara_unione": "spenta" in arturo.json non nasce niente.
 HZ201 sonda_locale di volta_sonda.py passa la SONDA su stdin (22/11/2026): la riga di comando resta sotto gli 8191
      caratteri di cmd.exe (con la SONDA nella riga era a 34.791, oltre i 32.767 di CreateProcess, e su Windows
      ogni lettura locale finiva in WinError 206); AVVIO_LOCALE esegue il codice letto da stdin col tetto T.
@@ -2567,6 +2569,8 @@ export const exec = async (cmd, args) => {
   if (process.env.HZ_EXEC_LISTA) {
     const l = (globalThis.__lista ??= JSON.parse(process.env.HZ_EXEC_LISTA));
     const r = l.length > 1 ? l.shift() : l[0];
+    // { lancia }: exec di Herdr che ferma il comando al tetto (src/mods.rs, SIGKILL al gruppo) e lancia (#7234)
+    if (r.lancia) throw new Error(r.lancia);
     return { code: r.code ?? 0, stdout: r.stdout ?? "", stderr: r.stderr ?? "" };
   }
   // HZ_EXEC_CODICE e HZ_EXEC_ERR: il codice d'uscita e lo stderr, per chi legge l'esito (HZ73)
@@ -16842,7 +16846,8 @@ console.log(JSON.stringify({
           v(err("riparabile", "guasto", { fase: "scrittura", backup: "/c/u1" })), v(err("strano"))],
   smista: [smistaUnione({ stato: "fatto" }), smistaUnione(err("gia_unito")), smistaUnione(err("transitorio")), smistaUnione(err("riparabile")),
            smistaUnione(err("scelta")), smistaUnione({ stato: "errore", guasto: true }), smistaUnione({ stato: "errore", guasto: true, tempo: true }),
-           smistaUnione({ stato: "errore" }), smistaUnione({ stato: "vecchio" }), smistaUnione(null)],
+           smistaUnione({ stato: "errore" }), smistaUnione({ stato: "vecchio" }), smistaUnione(null), smistaUnione({ stato: "errore", tempo: true })],
+  fermata: testoRipara("herdr-arturo", "volta", { testo: "Volta ha fermato Arturo dopo 420 secondi.", tempo: true, backup: null }, "ada"),
   ripara: testoRipara("Herdr Arturo", "volta", { testo: "scheda non leggibile: la scheda non ha il frontmatter", fase: "raccolta", backup: null }, "ada"),
   lungo, max: TESTO_COMPITO_MAX,
   libera: [riparaLibera({}, "a", "b", 1e12), riparaLibera({ [chiaveRipara("a", "b")]: 1e12 - 1000 }, "a", "b", 1e12),
@@ -16872,7 +16877,7 @@ def hz198(repo: Path, casa: Path) -> str | None:
     if d["viste"] != [["gia", "gia_unito", None, None], ["gia", "gia_unito", None, None], ["rifiuto", "scelta", None, None],
                       ["rifiuto", "riparabile", "scrittura", "/c/u1"], ["rifiuto", "scelta", None, None]]:
         return f"vistaUnione non legge il tipo d'errore di Arturo: {d['viste']}"
-    if d["smista"] != ["fatto", "gia", "riprova", "ripara", "ferma", "ripara", "ferma", "ferma", "ferma", "ferma"]:
+    if d["smista"] != ["fatto", "gia", "riprova", "ripara", "ferma", "ripara", "ripara", "ferma", "ferma", "ferma", "ripara"]:
         return f"smistaUnione manda un errore nel posto sbagliato: {d['smista']}"
     p = d["ripara"]
     if (not p.startswith("/inizio volta -- Riparazione automatica di Volta") or "herdr-arturo in volta" not in p
@@ -16880,6 +16885,11 @@ def hz198(repo: Path, casa: Path) -> str | None:
             or "arturo progetti unisci herdr-arturo volta --prova --json" not in p or "Non toccare altre coppie" not in p
             or "Prossimo passo: ada" not in p or "\n" in p):
         return f"il compito della riparazione non porta coppia, errore, fase, conto e regole: {p}"
+    f = d["fermata"]
+    # #7234: exec di Herdr uccide Arturo al tetto, a metà unione: la copia c'è anche se Volta non sa dove
+    if ("niente è stato scritto" in f or "data/progetti/unioni" not in f or "herdr-arturo-in-volta" not in f
+            or "esito.json" not in f or "\n" in f):
+        return f"il compito della riparazione di un'unione fermata al tetto non porta alla copia di prima: {f}"
     corpo = d["lungo"].split(" -- ", 1)[1]
     if len(corpo) > d["max"] or "\n" in d["lungo"] or any(c in d["lungo"] for c in "`$\"") or "/c/unioni/u1" not in d["lungo"]:
         return f"il compito della riparazione esce dal limite o porta caratteri pericolosi: {len(corpo)} {d['lungo'][:200]!r}"
@@ -17007,6 +17017,15 @@ def hz200(repo: Path, casa: Path) -> str | None:
         d = gira("herdr-arturo volta", [rotta, nata], NOTI_UNISCI)
         if len(d["eseguiti"]) != 1 or d["unione"] != ["herdr-arturo", "volta", "errore"] or not any("sei ore" in a[2] for a in d["avvisi"]):
             return f"la stessa coppia entro sei ore fa nascere un'altra riparazione, o non lo dice: {d['eseguiti']} {d['avvisi']}"
+        (app / "cache" / "volta" / "riparazioni-unione.json").unlink()
+        # #7234: exec ferma Arturo al tetto e lo uccide a metà: niente "può essere ancora in corso", si ripara
+        ucciso = {"lancia": "python3 took longer than 420 s and was stopped"}
+        d = gira("herdr-arturo volta", [ucciso, nata], NOTI_UNISCI)
+        n = d["eseguiti"][-1] if len(d["eseguiti"]) == 2 else []
+        prompt = n[-1] if n[-2:-1] == ["--"] else ""
+        if (n[2:4] != ["nasci", "qui"] or "data/progetti/unioni" not in prompt or "herdr-arturo-in-volta" not in prompt
+                or d["unione"] != ["herdr-arturo", "volta", "ripara"] or any("ancora in corso" in a[2] for a in d["avvisi"])):
+            return f"un'unione fermata al tetto non va alla riparazione, o l'avviso dice ancora di aspettare: {d['eseguiti']} {d['unione']} {d['avvisi']}"
         (app / "cache" / "volta" / "riparazioni-unione.json").unlink()
         d = gira("herdr-arturo volta", [rotta, nata], NOTI_UNISCI, conf={"ripara_unione": "spenta"})
         if len(d["eseguiti"]) != 1 or d["unione"] != ["herdr-arturo", "volta", "errore"]:
@@ -17865,11 +17884,11 @@ def hz244(repo: Path, casa: Path) -> str | None:
     m.remoto = lambda nome, codice, args=(), **k: (viste.append((codice, list(args))), (0, "", "", "python"))[1]
     for prima in ("rm", None):
         viste.clear()
-        m.claude_remoto("balthasar", ["stop", "x" * 36], time.monotonic() + 20, prima=prima)
+        m.claude_remoto("win1", ["stop", "x" * 36], time.monotonic() + 20, prima=prima)
         if len(viste) != 1:
             return f"claude_remoto non passa da remoto(): {len(viste)}"
         codice, args = viste[0]
-        riga = subprocess.list2cmdline(["hc", "exec", "--on", "balthasar", "--timeout", "60", "--", "python", "-c", codice, *args])
+        riga = subprocess.list2cmdline(["hc", "exec", "--on", "win1", "--timeout", "60", "--", "python", "-c", codice, *args])
         if len(riga) > 8000:
             return f"con prima={prima} la riga verso Windows è di {len(riga)} caratteri, oltre gli 8191 di cmd.exe"
         dentro = re.search(r"b64decode\('([^']+)'\)", codice)
@@ -19930,7 +19949,9 @@ VELENI = [
     ('HZ196', 'shared/volta/mods/arturo/unisci.js', '    this.partita = Date.now();\n', ''),
     ('HZ198', 'shared/volta/mods/arturo/sessioni.js', 'return fuori(tipo === "gia_unito" ? "gia" : "rifiuto", testo, extra);', 'return fuori("rifiuto", testo, extra);'),
     ('HZ198', 'shared/volta/mods/arturo/sessioni.js', ': / è già unito in /.test(testo) ? "gia_unito" : "scelta";', ': "scelta";'),
-    ('HZ198', 'shared/volta/mods/arturo/sessioni.js', '  if (vista?.tempo) return "ferma";\n', ''),
+    ('HZ198', 'shared/volta/mods/arturo/sessioni.js', '  if (vista?.tempo) return "ripara";\n', ''),
+    ('HZ198', 'shared/volta/mods/arturo/sessioni.js', '    : vista?.tempo ? `Volta ha fermato Arturo', '    : false ? `Volta ha fermato Arturo'),
+    ('HZ200', 'shared/volta/mods/arturo/operazioni.js', 'const scaduto = alTetto(e) || Date.now()', 'const scaduto = Date.now()'),
     ('HZ198', 'shared/volta/mods/arturo/sessioni.js', '  if (vista?.stato === "errore" && vista.guasto) return "ripara";\n', ''),
     ('HZ198', 'shared/volta/mods/arturo/sessioni.js', 'const pulisci = (x, n) => String(x ?? "").replace(/[`$"\\\\]/g, "\'")', 'const pulisci = (x, n) => String(x ?? "")'),
     ('HZ198', 'shared/volta/mods/arturo/sessioni.js', '  return `/inizio ${v} -- ${testo.slice(0, TESTO_COMPITO_MAX)}`;', '  return `/inizio ${v} -- ${testo}`;'),

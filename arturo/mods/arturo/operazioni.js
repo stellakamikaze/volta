@@ -22,11 +22,16 @@ export async function unione(perdente, vincitore, prova) {
     // caduto senza JSON (un Arturo di prima del 21/11 con un'eccezione): `guasto` lo manda alla riparazione (#6314)
     return { ...vistaUnione(null), testo: prima(r.stderr) || `Arturo si è fermato senza dire perché (uscita ${r.code}).`, guasto: r.code !== 0 };
   } catch (e) {
-    const scaduto = Date.now() - t0 >= tetto - 1000;
-    // `tempo`: l'unione può essere ancora in corso, e niente la rilancia (smistaUnione)
-    return { ...vistaUnione(null), testo: scaduto ? `Arturo non ha risposto in ${Math.round(tetto / 1000)} secondi: l'unione può essere ancora in corso. Guarda fra qualche minuto se ${perdente} c'è ancora fra i progetti.` : String(e?.message ?? e).slice(0, 160), tempo: scaduto };
+    const scaduto = alTetto(e) || Date.now() - t0 >= tetto - 1000;
+    // `tempo` (#7234): al tetto exec di Herdr uccide Arturo con tutto il gruppo, forse a metà unione.
+    // smistaUnione la manda alla riparazione, che riprende dalla copia di prima.
+    return { ...vistaUnione(null), testo: scaduto ? `Volta ha fermato Arturo dopo ${Math.round(tetto / 1000)} secondi: l'unione può essere rimasta a metà.` : String(e?.message ?? e).slice(0, 160), tempo: scaduto };
   }
 }
+
+// exec di Herdr al tetto: ferma il comando con SIGKILL al gruppo e lancia "<cmd> took longer than N s and was
+// stopped" (src/mods.rs). Il comando non è più in corso: quello che ha scritto resta com'è (#7234).
+export const alTetto = (e) => / took longer than [\d.]+ s and was stopped/.test(String(e?.message ?? e));
 
 // Nuovo progetto (22/11/2026): arturo progetti nuovo "<Nome>" --cosa "<riga>" --json crea la scheda del progetto.
 // { ok, slug, titolo } oppure { ok: false, testo }: Arturo rifiuta un nome che è già un progetto o un suo nome
@@ -39,6 +44,7 @@ export async function nuovoProgetto(nome, cosa) {
     const r = await exec(cmd, [...pre, "progetti", "nuovo", String(nome ?? "").trim(), "--cosa", String(cosa ?? "").trim(), "--json"], { cwd: c.base, timeout: NUOVO_PROGETTO_MS });
     return letturaNuovo(r);
   } catch (e) {
+    if (alTetto(e)) return { ok: false, testo: `Volta ha fermato Arturo dopo ${NUOVO_PROGETTO_MS / 1000} secondi: la scheda può essere nata lo stesso. Guarda fra i progetti prima di riprovare.` };
     return { ok: false, testo: String(e?.message ?? e).slice(0, 160) || "Arturo non ha risposto." };
   }
 }
@@ -64,6 +70,7 @@ export async function rinominaProgetto(vecchio, nuovo, prova, titolo = "") {
     const t = await exec(cmd, [...pre, "progetti", "titolo", slug(nuovo), String(titolo).trim()], { cwd: c.base, timeout: RINOMINA_MS });
     return t.code === 0 ? r : { ...r, avvisi: [...r.avvisi, `il titolo non è entrato nella scheda: ${prima(t.stderr) || `uscita ${t.code}`}`] };
   } catch (e) {
+    if (alTetto(e)) return { ok: false, testo: `Volta ha fermato Arturo dopo ${RINOMINA_MS / 1000} secondi: la rinomina può essere rimasta a metà. Prima di riprovare, guarda il conto per vedere cosa resta da cambiare.` };
     return { ok: false, testo: String(e?.message ?? e).slice(0, 160) || "Arturo non ha risposto." };
   }
 }
@@ -108,8 +115,8 @@ export function frasiRinomina(righe) {
 
 // L'unione vera, dalla barra: la manda solo il pulsante Unisci del dialogo (unisci.js), che è il sì della
 // persona. Lo stato sta in shared arturo.unione, che il dialogo mostra: { perdente, vincitore, stato:
-// "corso" | "fatto" | "errore", vista, quando }. Una alla volta. Un'unione che non risponde entro il tetto può
-// essere ancora in corso: l'avviso lo dice, e non si rilancia da sola.
+// "corso" | "fatto" | "errore", vista, quando }. Una alla volta. Un'unione che non risponde entro il tetto è
+// morta, forse a metà (exec uccide il gruppo): va alla riparazione come un guasto (#7234).
 // Un'unione che la barra rifiuta prima di cominciarla (#6290): il motivo va anche in shared
 // arturo.unione.rifiuto, { perdente, vincitore, testo, quando }, coi nomi come sono arrivati. Il dialogo che
 // l'ha chiesta lo legge e smette di aspettare. Non passa da arturo.unione: lì può esserci un'unione in corso.
