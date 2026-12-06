@@ -370,12 +370,30 @@ def leggi_sessioni(avvisi):
     if isinstance(d, dict) and time.time() - os.path.getmtime(f) < SESSIONI_FRESCHE_S:
         return d
     sonda = os.path.join(os.path.dirname(os.path.abspath(__file__)), "volta_sonda.py")
+    # Rev. 5/12/2026 n.11 e n.12: senza il documento di prima la sonda scarta le macchine irraggiungibili con le
+    # loro sessioni. Un Mac che dorme spariva dall'elenco: il capo perdeva le righe del suo registro (#5767) e
+    # vedeva libero un progetto al lavoro là, e faceva nascere un lead doppio. La sonda parte allora da una
+    # copia di sessioni.json, anche vecchia, e la riscrive: le macchine già viste restano, con le righe vecchia.
+    # Rev. 6/12: la base è la più recente fra capo-sessioni.json e sessioni.json. Con Volta chiusa sessioni.json
+    # resta fermo all'ora di chiusura: ricopiarlo a ogni giro scartava le sessioni e le macchine che il capo ha
+    # visto dopo, e teneva al lavoro una sessione chiusa nel frattempo.
+    copia = os.path.join(cache(), "capo-sessioni.json")
     try:
+        mia = leggi_json(copia)
+        if isinstance(mia, dict) and (not isinstance(d, dict) or os.path.getmtime(copia) >= os.path.getmtime(f)):
+            d = mia
+        elif isinstance(d, dict):
+            scrivi_json(copia, d)
+        else:
+            copia = None
         # la sonda riceve la sua scadenza: allo scadere ferma da sé i suoi hc, che non restano orfani
         resta = resta_al_comando()
         t = ATTESA_SONDA if resta is None else max(2, min(ATTESA_SONDA, resta))
-        r = corri([sys.executable, sonda, "--entro", str(max(1, int(t) - 5)), "volta"], t, env=con_path())
-        d = json.loads(r.stdout)
+        r = corri([sys.executable, sonda, "--entro", str(max(1, int(t) - 5)), "volta"] + (["--scrivi", copia] if copia else []),
+                  t, env=con_path())
+        if copia and (r.returncode != 0 or not (r.stdout or "").startswith("volta:")):
+            raise ValueError((r.stderr or r.stdout or "uscita storta").strip()[-140:])
+        d = leggi_json(copia) if copia else json.loads(r.stdout)
     except (OSError, ValueError, subprocess.TimeoutExpired) as e:
         avvisi.append("le sessioni non si leggono: %s" % taglia(e, 140))
         return None
@@ -602,7 +620,10 @@ def righe_registri(elenco, dal, avvisi):
     f = os.path.join(cache(), "capo-registri.json")
     lette = leggi_json(f, {}) or {}
     lette = lette if isinstance(lette, dict) else {}
-    nuove = {}
+    # Rev. 5/12/2026 n.11: una macchina assente dall'elenco, o l'elenco che non si legge, non cancella le righe
+    # lette prima. Escono solo quelle più vecchie di `dal`.
+    nuove = {h: [x for x in v if isinstance(x, dict) and str(x.get("quando", ""))[:19] >= iso(dal)]
+             for h, v in lette.items() if isinstance(v, list)}
     for m in (elenco or {}).get("macchine") or []:
         if not isinstance(m, dict) or m.get("questa") or not m.get("host"):
             continue
@@ -621,7 +642,8 @@ def righe_registri(elenco, dal, avvisi):
             prima = lette.get(m["host"])
             nuove[m["host"]] = [x for x in (prima if isinstance(prima, list) else [])
                                 if isinstance(x, dict) and str(x.get("quando", ""))[:19] >= iso(dal)]
-        righe += [dict(x, da=m["host"]) for x in nuove[m["host"]]]
+    for h, v in nuove.items():
+        righe += [dict(x, da=h) for x in v]
     try:
         scrivi_json(f, nuove)
     except OSError as e:
