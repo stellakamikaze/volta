@@ -57,7 +57,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `volta_mod.py`, in testa a ogni controllo (anche senza rete: prima di scaricare, #7243) e a ogni
   installazione a mano, scrive `machine_timeout = 60` nel `config.toml` del core (un valore già scelto resta)
   e mette `HC_RECONNECT_MS=2000` in launchd (`launchctl setenv`), nei due LaunchAgent e, su Windows, nelle
-  variabili dell'utente. Il core legge `machine_timeout` a ogni linea nuova, `HC_RECONNECT_MS` solo quando
+  variabili dell'utente, con l'avviso `WM_SETTINGCHANGE` a Explorer (6/12/2026, banco VM88): senza, Volta
+  aperta da Start non la vedeva fino al prossimo accesso. Il core legge `machine_timeout` a ogni linea nuova, `HC_RECONNECT_MS` solo quando
   parte: al login parte dal LaunchAgent herdr-core di `servizi-gui.sh`, prima del controllo, e la variabile
   la porta quel plist. Oltre 75 s di buco il tetto è ssh (`ServerAliveCountMax=4`, nel codice del core). Banco VM84.
 - **L'aiutante firmato del core (25/11/2026, #6466).** Da launchd macOS nega a python3 la scrittura nel

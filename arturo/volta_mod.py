@@ -723,7 +723,8 @@ def con_timeout(testo: str) -> str | None:
 def linea_core() -> str:
     """machine_timeout nel config.toml del core e HC_RECONNECT_MS nell'ambiente di chi avvia il core: sul Mac
     `launchctl setenv` (l'app aperta dopo e i programmi di launchd lo ereditano, e il core lo prende da chi
-    lo avvia), su Windows la variabile dell'utente, che il core rilegge dal registro. Gira a ogni controllo:
+    lo avvia), su Windows la variabile dell'utente con l'avviso a Explorer (avvisa_ambiente), che la passa ai
+    programmi aperti dopo, il core compreso. Gira a ogni controllo:
     dopo un riavvio del Mac launchctl l'ha dimenticata. Un guasto qui lo dice e basta."""
     esiti = []
     p = config_core()
@@ -756,9 +757,21 @@ def linea_core() -> str:
                 if str(attuale) != LINEA_RIPROVA_MS:
                     winreg.SetValueEx(k, "HC_RECONNECT_MS", 0, winreg.REG_SZ, LINEA_RIPROVA_MS)
                     esiti.append("HC_RECONNECT_MS nell'utente")
+                    avvisa_ambiente()
     except (OSError, subprocess.SubprocessError) as e:
         esiti.append("HC_RECONNECT_MS non impostato (%s)" % type(e).__name__)
     return ", ".join(esiti) or "allineata"
+
+
+def avvisa_ambiente() -> None:
+    """WM_SETTINGCHANGE "Environment" a tutte le finestre, come [Environment]::SetEnvironmentVariable degli
+    installatori ps1 (rev-5/12 n.40). Senza, Explorer tiene l'ambiente di prima fino al prossimo accesso, e Volta
+    aperta da Start non vede HC_RECONNECT_MS. Un guasto qui non ferma niente: la variabile vale dal login dopo."""
+    try:
+        import ctypes  # noqa: PLC0415
+        ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, "Environment", 0x0002, 5000, None)
+    except (OSError, AttributeError, ImportError):
+        pass
 
 
 def passo_linea() -> None:

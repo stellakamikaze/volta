@@ -189,6 +189,8 @@ VM86 un contorno() interrotto dopo lo scambio (volta.js uccide il controllo a 30
 VM87 un cambio di sorgente (`attiva` col repository dei tester, dove lo stesso volta-mod-<N> è firmato di nuovo)
      non è una compromissione: ALLINEATO e mod-tag.json con la sorgente nuova; sulla stessa sorgente lo stesso
      N con un altro oggetto resta COMPROMESSO
+VM88 su Windows (simulato con winreg e ctypes finti, gira su ogni sistema) HC_RECONNECT_MS scritta nel registro
+     manda WM_SETTINGCHANGE "Environment" una volta; col valore già giusto niente scrittura e niente avviso
 """
 from __future__ import annotations
 
@@ -205,7 +207,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -3832,11 +3834,56 @@ def vm87(b: Banco):
     return None
 
 
-PROVE = {"VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+# linea_core() sul ramo Windows, con winreg e ctypes finti e os.name "nt" visto solo dallo script.
+FIGLIO_VM88 = r"""
+import importlib.util, json, os, sys, types
+os.environ.pop("VOLTA_LINEA_PROVA", None)
+os.environ["XDG_CONFIG_HOME"] = sys.argv[2]
+reg, avvisi = {}, []
+class Chiave:
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+def query(k, nome):
+    if nome not in reg: raise OSError("manca")
+    return reg[nome], 1
+wr = types.SimpleNamespace(HKEY_CURRENT_USER=1, KEY_READ=1, KEY_WRITE=2, REG_SZ=1, OpenKey=lambda *a: Chiave(),
+                           QueryValueEx=query, SetValueEx=lambda k, nome, z, tipo, v: reg.__setitem__(nome, v))
+ct = types.SimpleNamespace(windll=types.SimpleNamespace(user32=types.SimpleNamespace(
+    SendMessageTimeoutW=lambda *a: avvisi.append([x if isinstance(x, (int, str)) else None for x in a]) or 1)))
+sys.modules["winreg"], sys.modules["ctypes"] = wr, ct
+spec = importlib.util.spec_from_file_location("vm", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+class Finto:
+    def __init__(self, vero, **su): self.vero, self.su = vero, su
+    def __getattr__(self, k): return self.su[k] if k in self.su else getattr(self.vero, k)
+m.os, m.sys = Finto(os, name="nt"), Finto(sys, platform="win32")
+primo = m.linea_core(); n = len(avvisi); secondo = m.linea_core()
+print(json.dumps({"reg": reg, "avvisi": avvisi, "dopo_primo": n, "primo": primo, "secondo": secondo}))
+"""
+
+
+def vm88(b: Banco):
+    """HC_RECONNECT_MS nel registro avvisa Explorer con WM_SETTINGCHANGE (rev-5/12 n.40)."""
+    r = subprocess.run([sys.executable, "-c", FIGLIO_VM88, str(b.script), str(b.t / "xdg")],
+                       capture_output=True, text=True, timeout=60)
+    try:
+        d = json.loads(r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return "il figlio non risponde: rc %d, %s" % (r.returncode, (r.stdout + r.stderr)[-240:])
+    if d["reg"].get("HC_RECONNECT_MS") != "2000":
+        return f"HC_RECONNECT_MS non scritta nel registro: {d}"
+    if d["dopo_primo"] != 1 or d["avvisi"][0][1:4] != [0x1A, 0, "Environment"]:
+        return f"la scrittura nel registro non manda WM_SETTINGCHANGE \"Environment\": {d['avvisi']}"
+    if len(d["avvisi"]) != 1 or "HC_RECONNECT_MS" in d["secondo"]:
+        return f"col valore già giusto riscrive o riavvisa: {d}"
+    return None
+
+
+PROVE = {"VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ("VM88", '                    avvisa_ambiente()\n', ''),
     ("VM87", '    stessa = noto.get("sorgente", url) == url\n', '    stessa = True\n'),
     ("VM87", '    noti = [leggi(cache() / TAG_NOTO), leggi(app_home() / "mods" / "arturo" / "VERSIONE")]',
      '    noti = [leggi(app_home() / "mods" / "arturo" / "VERSIONE"), leggi(cache() / TAG_NOTO)]'),
