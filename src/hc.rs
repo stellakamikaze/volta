@@ -1,5 +1,8 @@
 //! One framed connection to herdr-core through `hc connect`: JSON-RPC on
 //! channel 0, terminal byte streams on their own channels.
+//!
+//! Volta (#7022, #7023): MAX_FRAME caps the frame read_frame accepts, HELLO_LIMIT and read_line_within
+//! cap the wait for the hello reply.
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use serde_json::{Value, json};

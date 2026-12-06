@@ -30,6 +30,7 @@ real difference from the Herdr tag no longer match):
   - src/applog.rs
   - src/core_bin/cli_link.rs
   - src/feedback.rs
+  - src/hc.rs
   - src/macos.rs
   - src/macos_check.rs
   - src/main.rs
@@ -44,6 +45,7 @@ real difference from the Herdr tag no longer match):
   - src/telemetry.rs
   - src/terminal.rs
   - src/update.rs
+  - src/volta_microfono.rs
   - src/window.rs
   - vendor/gpui-kit/crates/shell/src/engine/quickjs/mod.rs
   - vendor/gpui-kit/crates/shell/src/engine/quickjs/window_api.rs

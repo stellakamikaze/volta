@@ -655,7 +655,8 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
   Se il rebase va in conflitto, la versione resta quella di prima e lo script lo dice.
   Dopo il rebase controlla anche che `NOTICE` elenchi tutti i file Rust diversi dal tag di Herdr (Apache 2.0:
   ogni file cambiato lo dichiara): un file in più o in meno ferma la corsa con ERRORE e dice quale. Sul tag
-  nuovo l'elenco si rifà con `git diff --name-only <tag> HEAD -- '*.rs'` (#6423, banco VS14).
+  nuovo l'elenco si rifà con `git diff --name-only <tag> HEAD -- '*.rs'` (#6423, banco VS14). Lo stesso
+  confronto sul ramo vero parte in `volta.yml` su ogni pull request (banco NT01-NT03 in `volta/test-volta-notice.py`).
 - Su Windows l'app non si aggiorna da sola: `app_windows()` di `volta_mod.py` confronta `herdr-app --version`
   con `app/latest.json` del canale. Se il canale è più nuovo, la riga del mod in Impostazioni dice "Volta da
   ricompilare" e `versione` ne spiega il motivo (#6423, HZ57). `volta/installa-windows.ps1` ricompila e
