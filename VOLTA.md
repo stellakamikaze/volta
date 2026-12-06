@@ -66,7 +66,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   volta (segno `linea-avvisata.json` nella cache). Il core legge `machine_timeout` a ogni linea nuova, `HC_RECONNECT_MS` solo quando
   parte: al login parte prima del controllo, dal LaunchAgent herdr-core di `servizi-gui.sh`, che porta la
   variabile nel plist, oppure dall'app con `hc connect`, che gliela aggiunge se manca (`src/hc.rs`). Il
-  controllo la mette anche senza aggiornamento automatico del mod, con `SPENTO` e `MANUALE` (rev-5/12 n.24). Oltre 75 s di buco il tetto è ssh (`ServerAliveCountMax=4`, nel codice del core). Banco VM84.
+  controllo la mette anche senza aggiornamento automatico del mod, con `SPENTO` e `MANUALE` (rev-5/12 n.24). Oltre 75 s di buco il tetto è ssh (`ServerAliveCountMax=4`, nel codice del core). Banco VM84; VM90 prova
+  i rami launchctl e registro con finti, che il Banco salta con `VOLTA_LINEA_PROVA`: la variabile si scrive solo se
+  manca o è diversa.
 - **L'aiutante firmato del core (25/11/2026, #6466).** Da launchd macOS nega a python3 la scrittura nel
   bundle di Herdr Core (protezione Gestione app), e `hc update` rifiuta con "update herdr-core the way it
   was installed". Il permesso va al programma che launchd lancia. Ora l'agente del core lancia
@@ -162,7 +164,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `--avvelena`; solo macOS, vedi "Prova dal vero"), `bash volta/test-volta-sync.sh`, `python3 volta/test-volta-install.py`
   (VI), `python3 volta/test-volta-sonda.py` (VS), `python3 volta/test-volta-igiene.py` (IG),
   `python3 volta/test-volta-dirama.py` (DR) e `python3 volta/test-herdr-dev-guard.py` (HD, solo macOS). Lanciali in
-  locale prima di ogni push. La CI (`.github/workflows/volta.yml`) li lancia tutti, ma dal 16/11/2026 parte solo a
+  locale prima di ogni push. Senza node nel PATH `test_herdr.py` e `test-volta-mod.py` escono rossi prima dei casi
+  (HZ247, VM89): i casi dei moduli JS uscirebbero verdi senza provare niente, e `pubblica-mod.py` salverebbe un mod
+  non provato. La CI (`.github/workflows/volta.yml`) li lancia tutti, ma dal 16/11/2026 parte solo a
   mano e sulle pull request: a ogni push il runner macOS bruciava circa 40 minuti della quota di Actions, e la
   quota è finita. Un banco nuovo in `volta/` entra in questo elenco e in `volta.yml` (PB22 lo controlla).
 - Il ciclo di vita di una sessione chiusa (17/11/2026, #5875): ⌘W, la X o Chiudi fanno il congedo
