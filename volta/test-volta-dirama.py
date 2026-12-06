@@ -26,7 +26,7 @@ DR12 gira() riprova con python solo se python3 manca (127, 9009, "command not fo
      una risposta senza "rc", come l'errore di hc in JSON su stdout, vale come errore (rev-5/12 n.32).
 DR13 PROGRAMMA stampa il suo JSON anche quando volta_mod.py scade: lo scadere diventa un passo (rev-5/12 n.32).
 DR14 il passo dei tester sta tutto nel tetto di hc exec: pubblica-beta.py ha il tempo che resta, e uno scadere
-     torna rc 124 con "scaduto" (rev-5/12 n.33).
+     torna rc 124 con "scaduto"; anche un git fetch che non risponde scade col tetto (rev-5/12 n.33).
 DR15 due sessioni firmano insieme: chi trova il suo numero già preso sul remoto (push rifiutato) non lo
      sovrascrive e prende il numero dopo; il tag dell'altra resta com'era (rev-5/12 n.48).
 """
@@ -497,6 +497,19 @@ def dr14() -> str:
         d = json.loads(r.stdout.strip().splitlines()[-1])
         if d.get("rc") != 124 or "scaduto" not in d.get("esito", ""):
             return "pubblica-beta.py oltre il tetto non scade: %r" % d
+        # Anche fetch e merge stanno nel tetto: un fetch che non risponde scade col tempo che resta, non a 120 s.
+        subprocess.run(["git", "init", "-q", str(t / "repo")], check=True, timeout=60)
+        subprocess.run(["git", "-C", str(t / "repo"), "remote", "add", "origin", "ssh://finto/volta.git"], check=True,
+                       timeout=60)
+        # Il finto ssh lascia la cartella e le pipe di git: Windows non cancella una cartella in uso.
+        dormi = "import os, tempfile, time\nos.chdir(tempfile.gettempdir())\nfor f in (0, 1, 2): os.close(f)\ntime.sleep(8)\n"
+        (t / "dormi.py").write_text(dormi, encoding="utf-8")
+        env["GIT_SSH_COMMAND"] = '"%s" "%s"' % (Path(sys.executable).as_posix(), (t / "dormi.py").as_posix())
+        r = subprocess.run([sys.executable, "-"], input=dr.PROGRAMMA_TESTER, capture_output=True, text=True, env=env,
+                           timeout=60)
+        d = json.loads(r.stdout.strip().splitlines()[-1])
+        if "git fetch non ha finito in tempo" not in d.get("avanti", "") or d.get("rc") != 124:
+            return "git fetch oltre il tetto non scade: %r" % d
     return ""
 
 
