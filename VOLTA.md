@@ -659,7 +659,8 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
 - NON lanciare la build di prova non firmata (`target/release/herdr-app`, anche con `cargo run`) con Documenti
   a portata: cwd, mod o casa di Herdr sotto `~/Documents`. macOS apre il dialogo dei permessi, e senza risposta ogni accesso a
   Documenti della macchina scade con EINTR, ssh compreso (18/11/2026, due ore). Usa la build firmata, oppure
-  `check` da `~/src`. Nelle sessioni di Claude lo ferma `hooks/herdr-dev-guard.py` della config; la barra dice
+  `check` da `~/src`. Nelle sessioni di Claude lo ferma `hooks/herdr-dev-guard.py` della config; per `cargo run`
+  la firma non conta, perché Cargo può ricostruire il binario senza firma. La barra dice
   "Un permesso di macOS aspetta una risposta sullo schermo" (HZ166).
 - Con Documenti appeso anche `os.path.isdir` aspetta 20-40 s e poi dà False (19/11/2026, #6111). La nascita
   prova con `ls` la cartella e la base dei progetti prima di ogni `isdir`, così non nasce nella casa. Il giro

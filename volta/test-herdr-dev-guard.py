@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Banco di herdr-dev-guard.py (18/11/2026): HD01-HD18.
+"""Banco di herdr-dev-guard.py (18/11/2026): HD01-HD21.
 
 python3 volta/test-herdr-dev-guard.py   (esce 1 se un caso è rosso)
 
@@ -48,6 +48,10 @@ CASI = [
     ("HD16", "cargo run --release -- check arturo/mods/arturo", SRC, mai, False),
     ("HD17", "cargo run -- --version", DOC, mai, False),
     ("HD18", "cargo build --release && cargo test", DOC, mai, False),
+    # le opzioni prima di run e la firma, che cargo run può perdere (secondo giro del 5/12/2026)
+    ("HD19", "cargo --locked run --release", DOC, mai, True),
+    ("HD20", "cargo -q --config x=1 --color always run -- shot x.png", DOC, mai, True),
+    ("HD21", "cargo run --release -- shot x.png", SRC, sempre, True),
 ]
 
 rossi = 0

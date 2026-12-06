@@ -12,6 +12,7 @@ la chiamava il dispatcher della config personale, che dal 10/11 non girava più 
 Un lancio di quel binario passa se (vale anche per `cargo run`, che lo costruisce e lo lancia senza nominarlo):
 - chiede solo --version o --help;
 - il binario ha la firma stabile "Arturo firma locale" (il permesso di macOS resta da una build all'altra);
+  non per `cargo run`, che può ricostruire il binario senza firma, e salta le opzioni prima di `run`;
 - è un `check` con binario, cwd e argomenti fuori da ~/Documents (come volta/volta-sync.sh in ~/src).
 Il resto esce con 2 e il motivo. Solo su macOS; un comando che non si legge passa (fail-open).
 Banco: volta/test-herdr-dev-guard.py (solo su macOS, come la guardia).
@@ -32,6 +33,8 @@ INVOLUCRI = {"env", "timeout", "gtimeout", "nohup", "nice", "exec", "command", "
              "do", "then", "else", "{", "!", "xargs"}
 SEPARATORI = {";", "&&", "||", "|", "&", "(", ")", "\n", "|&", ";;"}
 SOLO_LETTURA = {"--version", "-V", "--help", "-h", "help"}
+# opzioni di cargo prima del sottocomando che prendono un valore: `cargo --config x=1 run`, `cargo -C dir run`
+CARGO_CON_VALORE = {"--config", "--color", "-Z", "-C", "--manifest-path", "--explain"}
 
 
 def casa():
@@ -105,9 +108,14 @@ def cargo_run(parole, qui):
     if os.path.basename(parole[0]) != "cargo":
         return None
     resto = [w for w in parole[1:] if not w.startswith("+")]  # `cargo +nightly run`
-    if not resto or resto[0] not in ("run", "r"):
+    k = 0
+    while k < len(resto) and resto[k].startswith("-"):   # `cargo --locked run`, `cargo -q --config x=1 run`
+        if resto[k] == "-C" and k + 1 < len(resto):
+            qui = risolvi(resto[k + 1], qui)
+        k += 2 if resto[k] in CARGO_CON_VALORE else 1
+    if k >= len(resto) or resto[k] not in ("run", "r"):
         return None
-    opzioni, argomenti = resto[1:], []
+    opzioni, argomenti = resto[k + 1:], []
     if "--" in opzioni:
         argomenti = opzioni[opzioni.index("--") + 1:]
         opzioni = opzioni[:opzioni.index("--")]
@@ -147,7 +155,8 @@ def decidi(comando, cwd, firma=firmato):
             continue
         if argomenti and argomenti[0] in SOLO_LETTURA:
             continue
-        if not in_documenti(bin_) and firma(bin_):
+        # la firma conta solo per un binario già fatto: cargo run può ricostruirlo e la firma si perde
+        if not cargo and not in_documenti(bin_) and firma(bin_):
             continue
         if argomenti and argomenti[0] == "check":
             percorsi = [risolvi(a, qui) for a in argomenti[1:] if not a.startswith("-")]
