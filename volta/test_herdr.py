@@ -641,7 +641,8 @@ HZ143 i gesti di ogni carta della Coda (16/11/2026, con node): F Già fatto, X S
      scrivere), task (nota prima del gesto, Scarta col motivo, Già fatto = Fatto) e bozza (Già fatto fuori fino
      al giro, Scarta per sempre, Riscrivi con le indicazioni); senzaScartate; il comando coda-gesto viaggia
      intero; volta.js, coda.js, barra.js e dati.js li collegano.
-HZ144 volta_carte.py scarta e scartate (file accanto al registro, tetto, righe storte rifiutate) e la nota
+HZ144 volta_carte.py scarta e scartate (file accanto al registro, tetto, righe storte rifiutate, due scarti
+     insieme sotto lock senza perdere una chiave, rev-5/12 n.15) e la nota
      nella riga del registro; il report della domenica mostra la nota accanto alla scelta corretta.
 HZ145 i lead a orario (step 7 della Coda): il giro fa nascere al più tre lead vivi, dalle 8 alle 20 e solo con
      l'interruttore acceso, sui progetti col primo passo di Claude e nessuna sessione accesa (a rischio prima,
@@ -7703,6 +7704,21 @@ def hz144(repo: Path, casa: Path) -> str | None:
     riga = json.loads(reg.read_text(encoding="utf-8").strip().splitlines()[-1])
     if not riga.get("nota", "").startswith("non serve x") or len(riga["nota"]) != 300:
         return f"la nota nel registro: spazi uniti e tetto di 300: {riga.get('nota', '')[:40]!r} ({len(riga.get('nota', ''))})"
+    # rev-5/12 n.15: due scarti insieme (un processo per scarto, da giudice.js) non perdono una chiave. La lettura
+    # è rallentata di 0,6 s: senza il lock tutti e due leggono il file vuoto e l'ultimo os.replace vince.
+    lento = ("import json, sys, time\nsys.dont_write_bytecode = True\nsys.path.insert(0, sys.argv[1])\nimport volta_carte as v\n"
+             "vero = v.scartate\ndef lenta():\n    d = vero()\n    time.sleep(0.6)\n    return d\n"
+             "v.scartate = lenta\nprint(json.dumps(v.scarta(sys.argv[2])))\n")
+    env_corsa = {**env, "VOLTA_CARTE_REGISTRO": str(casa / "corsa/registro.jsonl")}
+    corse = [subprocess.Popen([sys.executable, "-c", lento, str(mod), json.dumps({"chiave": f"corsa:{i}", "quando": i})],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", env=env_corsa) for i in (1, 2)]
+    esiti = [c.communicate(timeout=60)[0] for c in corse]
+    try:
+        insieme = json.loads((casa / "corsa/scartate.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        insieme = None
+    if insieme != {"corsa:1": 1, "corsa:2": 2} and insieme != {"corsa:2": 2, "corsa:1": 1}:
+        return f"due scarti insieme perdono una carta: {insieme} ({[e.strip()[-80:] for e in esiti]})"
     sys.path.insert(0, str(mod))
     try:
         import importlib  # noqa: PLC0415
@@ -20441,6 +20457,7 @@ VELENI = [
     ('HZ143', 'shared/volta/mods/arturo/giudice.js', '      for (const argv of g.prima ?? []) {', '      for (const argv of []) {'),
     ('HZ144', 'shared/volta/mods/arturo/volta_carte.py', '    tutte = dict(list(tutte.items())[-SCARTATE_MAX:])', '    pass'),
     ('HZ144', 'shared/volta/mods/arturo/volta_carte.py', '"scelta": 200, "nota": 300,', '"scelta": 200,'),
+    ('HZ144', 'shared/volta/mods/arturo/volta_carte.py', '        blocca(fd)\n', '        pass\n'),
     ('HZ144', 'shared/volta/mods/arturo/volta_capo.py', ' con la nota \\"%s\\"" % taglia(r.get("nota"), 200) if r.get("nota") else ""', ' " if False else ""'),
     ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '    conto = "?authuser=%s" % quote(email, safe="@") if email else "u/0/"', '    conto = "u/%s/" % (email or "0")'),
     ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '    riga = out.strip().split("\\n")[-1].strip()', '    riga = (out.strip().splitlines() or [""])[-1]'),
