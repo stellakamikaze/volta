@@ -33,6 +33,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0  # il banco del NOTICE confronta col commit del tag di Herdr
       - if: runner.environment == 'github-hosted'  # sul runner self-hosted c'è già (setup-python scrive in /Users/runner)
         uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
         with:
@@ -73,5 +74,7 @@ jobs:
         run: python3 volta/test-volta-microfono.py
       - name: Esito della pubblicazione (PB)
         run: python3 volta/test-volta-pubblica.py
+      - name: NOTICE e file Rust cambiati (NT)
+        run: python3 volta/test-volta-notice.py
       - name: Nomi privati (IG)
         run: python3 volta/test-volta-igiene.py
