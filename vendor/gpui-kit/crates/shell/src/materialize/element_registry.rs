@@ -13,6 +13,13 @@
 //! GPUI does not prepaint a cached view, so the registry is not rebuilt every
 //! frame. Each view replaces its own entries when it is materialized again,
 //! and turning tracking on refreshes the window once so that every view is.
+//!
+//! A cached view keeps the order of the frame it was last drawn in, so that
+//! order alone cannot say which of two views is on top: a panel redrawn under
+//! a still dialog would win. Each `ShellRoot` is therefore drawn inside a
+//! [`layer`], which is never cached and stamps its place every frame; entries
+//! sort by the stamp of their layer first. A root that goes away, or a dialog
+//! it closes, takes its entries with it ([`forget_layer`], [`forget_view`]).
 
 use std::{
     cell::{Cell, RefCell},
@@ -28,12 +35,16 @@ thread_local! {
     /// Whether any window is tracked: the only cost a window that is not pays.
     static ON: Cell<bool> = const { Cell::new(false) };
     static REGISTRY: RefCell<Registry> = RefCell::new(Registry::default());
+    /// The layer being prepainted, so that an element knows whose it is.
+    static LAYER: Cell<Option<EntityId>> = const { Cell::new(None) };
 }
 
 #[derive(Default)]
 struct Registry {
     windows: HashSet<WindowId>,
     views: HashMap<EntityId, ViewEntries>,
+    /// Where each layer was prepainted last, in the same count as `order`.
+    layers: HashMap<EntityId, (WindowId, u64)>,
     order: u64,
 }
 
@@ -46,6 +57,7 @@ struct Entry {
     id: SharedString,
     bounds: Bounds<Pixels>,
     order: u64,
+    layer: Option<EntityId>,
 }
 
 /// One element as `window.elements()` reports it.
@@ -55,7 +67,8 @@ pub struct Found {
     pub bounds: Bounds<Pixels>,
     /// The view that drew it: two views may use the same `id`.
     pub view: EntityId,
-    /// Prepaint order within the registry: a child comes after its parent.
+    /// Rank from the bottom: a view drawn over another comes after all of its
+    /// elements, and a child comes after its parent.
     pub order: u64,
 }
 
@@ -70,6 +83,7 @@ pub fn set_tracking(window: &mut Window, cx: &mut App, on: bool) -> bool {
         let changed = if on { registry.windows.insert(id) } else { registry.windows.remove(&id) };
         if changed {
             registry.views.retain(|_, view| view.window != id);
+            registry.layers.retain(|_, (window, _)| *window != id);
         }
         ON.with(|flag| flag.set(!registry.windows.is_empty()));
         changed
@@ -93,6 +107,33 @@ pub(crate) fn begin_view(window: &Window) {
             registry.views.insert(view, ViewEntries { window: id, entries: Vec::new() });
         }
     });
+}
+
+/// Wraps the element a `ShellRoot` draws: `owner` names its layer.
+pub fn layer(owner: EntityId, element: AnyElement) -> AnyElement {
+    Layer { owner, element }.into_any_element()
+}
+
+/// Forgets a layer and every entry drawn in it: its root is gone.
+pub fn forget_layer(owner: EntityId) {
+    if !ON.with(Cell::get) {
+        return;
+    }
+    REGISTRY.with(|registry| {
+        let mut registry = registry.borrow_mut();
+        registry.layers.remove(&owner);
+        registry.views.retain(|view, entries| {
+            entries.entries.retain(|entry| entry.layer != Some(owner));
+            *view != owner && !entries.entries.is_empty()
+        });
+    });
+}
+
+/// Forgets what a view drew: it is no longer on screen.
+pub fn forget_view(view: EntityId) {
+    if ON.with(Cell::get) {
+        REGISTRY.with(|registry| registry.borrow_mut().views.remove(&view));
+    }
 }
 
 /// The `id` to record an element under, if it is to be recorded at all.
@@ -126,22 +167,32 @@ pub fn elements(window: &Window, at: Option<Point<Pixels>>) -> Vec<Found> {
     let id = window.window_handle().window_id();
     REGISTRY.with(|registry| {
         let registry = registry.borrow();
-        let mut found: Vec<Found> = registry
+        let layer = |entry: &Entry| {
+            entry.layer.and_then(|owner| registry.layers.get(&owner)).map_or(0, |(_, stamp)| *stamp)
+        };
+        let mut found: Vec<((u64, u64), Found)> = registry
             .views
             .iter()
             .filter(|(_, view)| view.window == id)
             .flat_map(|(view, entries)| {
-                entries.entries.iter().map(|entry| Found {
-                    id: entry.id.clone(),
-                    bounds: entry.bounds,
-                    view: *view,
-                    order: entry.order,
+                entries.entries.iter().map(move |entry| {
+                    let found = Found {
+                        id: entry.id.clone(),
+                        bounds: entry.bounds,
+                        view: *view,
+                        order: entry.order,
+                    };
+                    ((layer(entry), entry.order), found)
                 })
             })
-            .filter(|found| at.is_none_or(|at| found.bounds.contains(&at)))
+            .filter(|(_, found)| at.is_none_or(|at| found.bounds.contains(&at)))
             .collect();
-        found.sort_by_key(|found| found.order);
+        found.sort_by_key(|(key, _)| *key);
         found
+            .into_iter()
+            .zip(1..)
+            .map(|((_, found), rank)| Found { order: rank, ..found })
+            .collect()
     })
 }
 
@@ -191,12 +242,67 @@ impl gpui::Element for Marked {
                 let mut registry = registry.borrow_mut();
                 registry.order += 1;
                 let order = registry.order;
+                let layer = LAYER.with(Cell::get);
                 if let Some(entries) = registry.views.get_mut(&view) {
-                    entries.entries.push(Entry { id: self.id.clone(), bounds: visible, order });
+                    entries.entries.push(Entry { id: self.id.clone(), bounds: visible, order, layer });
                 }
             });
         }
         self.element.prepaint(window, cx);
+    }
+
+    fn paint(
+        &mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>,
+        _: Bounds<Pixels>, _: &mut (), _: &mut (), window: &mut Window, cx: &mut App,
+    ) {
+        self.element.paint(window, cx);
+    }
+}
+
+// Never cached, so it stamps its place every frame its root is drawn; what is
+// prepainted inside it, now or in an earlier frame, belongs to its layer.
+struct Layer {
+    owner: EntityId,
+    element: AnyElement,
+}
+
+impl IntoElement for Layer {
+    type Element = Self;
+    fn into_element(self) -> Self { self }
+}
+
+impl gpui::Element for Layer {
+    type RequestLayoutState = ();
+    type PrepaintState = ();
+
+    fn id(&self) -> Option<gpui::ElementId> { None }
+    fn source_location(&self) -> Option<&'static std::panic::Location<'static>> { None }
+
+    fn request_layout(
+        &mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>,
+        window: &mut Window, cx: &mut App,
+    ) -> (gpui::LayoutId, ()) {
+        (self.element.request_layout(window, cx), ())
+    }
+
+    fn prepaint(
+        &mut self, _: Option<&gpui::GlobalElementId>, _: Option<&gpui::InspectorElementId>,
+        _: Bounds<Pixels>, _: &mut (), window: &mut Window, cx: &mut App,
+    ) {
+        if ON.with(Cell::get) && !super::checking() {
+            let id = window.window_handle().window_id();
+            REGISTRY.with(|registry| {
+                let mut registry = registry.borrow_mut();
+                if registry.windows.contains(&id) {
+                    registry.order += 1;
+                    let order = registry.order;
+                    registry.layers.insert(self.owner, (id, order));
+                }
+            });
+        }
+        let outer = LAYER.with(|layer| layer.replace(Some(self.owner)));
+        self.element.prepaint(window, cx);
+        LAYER.with(|layer| layer.set(outer));
     }
 
     fn paint(

@@ -1103,3 +1103,55 @@ export default class extends View {
     assert_eq!(last(2.), [2., 10., 30., 480., 30., 1.]);
     assert_eq!(last(100.), [100., 2., 1., 1., 3., 0.], "a redrawn view replaces its entries");
 }
+
+// VOLTA: a view drawn over another stays on top in `window.elements()` even
+// when the one under it is redrawn and it is not (GPUI reuses its prepaint),
+// and a root that went away leaves nothing behind.
+#[gpui::test]
+fn elements_rank_roots_by_what_is_drawn_on_top(cx: &mut TestAppContext) {
+    use gpui::{ParentElement, Styled};
+    use gpui_shell::element_registry;
+    cx.update(gpui_shell::init);
+    let view = |id: &str| Fixture::new(&format!(r#"
+import {{ View, div }} from "gpui-kit";
+export default class extends View {{
+  render() {{ return div().id("{id}").size_full(); }}
+}}"#));
+    let (under, over) = (view("sotto"), view("sopra"));
+    struct Stacked(gpui::Entity<ShellRoot>, Option<gpui::Entity<ShellRoot>>);
+    impl Render for Stacked {
+        fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            gpui::div().size_full().relative()
+                .child(gpui::div().absolute().inset_0().child(self.0.clone()))
+                .children(self.1.clone().map(|over| gpui::div().absolute().inset_0().child(over)))
+        }
+    }
+    let runtime = ShellRuntime::new_isolated().unwrap();
+    let window = cx.add_window(|window, cx| {
+        let a = runtime.try_load(&under.0, window, cx).unwrap();
+        let b = runtime.try_load(&over.0, window, cx).unwrap();
+        Stacked(a, Some(b))
+    });
+    let mut visual = VisualTestContext::from_window(*window.deref(), cx);
+    visual.simulate_resize(gpui::size(gpui::px(400.), gpui::px(300.)));
+    visual.update(|window, cx| { element_registry::set_tracking(window, cx, true); });
+    let frame = |visual: &mut VisualTestContext| {
+        visual.run_until_parked();
+        visual.update(|window, cx| window.draw(cx).clear(cx));
+        visual.run_until_parked();
+    };
+    let top = |visual: &mut VisualTestContext| visual.update(|window, _| {
+        element_registry::elements(window, Some(gpui::point(gpui::px(20.), gpui::px(20.))))
+            .into_iter().max_by_key(|found| found.order).map(|found| found.id.to_string())
+    });
+    frame(&mut visual);
+    assert_eq!(top(&mut visual).as_deref(), Some("sopra"));
+    let content = window.update(cx, |stack, _, cx| stack.0.read(cx).content().entity_id()).unwrap();
+    visual.update(|_, cx| cx.notify(content));
+    frame(&mut visual);
+    assert_eq!(top(&mut visual).as_deref(), Some("sopra"), "the root under it was redrawn, the one on top was not");
+    window.update(cx, |stack, _, cx| { stack.1 = None; cx.notify(); }).unwrap();
+    frame(&mut visual);
+    assert_eq!(top(&mut visual).as_deref(), Some("sotto"), "a root that went away is not on top any more");
+    visual.update(|window, cx| { element_registry::set_tracking(window, cx, false); });
+}
