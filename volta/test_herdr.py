@@ -626,7 +626,8 @@ HZ139 il capo di gabinetto (#5723): il giro manda al modello solo le carte nuove
      sessioni che aspettano, con la carta), tiene riassunto, raccomandazione fra le opzioni, doppia verso una
      carta che c'è e reversibile mai su un invio (il perche senza maiuscole e spazi, uno ignoto è "gesto", rev-5/12 n.16); un task reversibile raccomanda "A Claude". Conta le
      raccomandazioni accettate della settimana dai registri di tutte le macchine e la domenica sera scrive
-     il report una volta sola, con le scelte che correggono la raccomandazione per progetto.
+     il report una volta sola (se il capo dormiva, il primo giro dopo, rev-5/12 n.17), con le scelte che
+     correggono la raccomandazione per progetto.
 HZ140 i giudizi del capo nella Coda (#5723, con node): conCapo li mette solo sulla stessa carta, "Lascia a
      Claude" prima opzione di una carta reversibile e mai su un invio, fondiDoppie toglie la doppia finché la
      principale è in Coda, la misura in testata, il testo che arriva alla sessione e il segno capo nel
@@ -7393,6 +7394,31 @@ def hz139(repo: Path, casa: Path) -> str | None:
         rac = capo.con_giudizio(c, g.get("uf:9")).get("raccomandazione")
         if c["tipo"] != tipo or (rac == "A Claude") != (tipo == "scelta"):
             return f"un task della persona col perche {perche!r}: tipo {c['tipo']} (atteso {tipo}), raccomandazione {rac!r}"
+    # rev-5/12 n.17: col capo in sonno dalla domenica alle 20 al lunedì il report della settimana non nasceva più.
+    # Il primo giro dopo lo scrive, con le sole righe di quella settimana e la domenica nel titolo; poi mai più.
+    from datetime import datetime as _dt  # noqa: PLC0415
+    ms = lambda *a: int(_dt(*a).timestamp() * 1000)  # noqa: E731
+    righe = [{"quando": "2026-11-12T09:00:00+0100", "chiave": "uf:1", "raccomandazione": "Fatto", "scelta": "Fatto", "accettata": True},
+             {"quando": "2026-11-15T22:00:00+0100", "chiave": "uf:2", "raccomandazione": "Fatto", "scelta": "Scarta", "accettata": False},
+             {"quando": "2026-11-16T07:00:00+0100", "chiave": "uf:3", "raccomandazione": "Fatto", "scelta": "Scarta", "accettata": False}]
+    prima = os.environ.get("VOLTA_CAPO_REPORT")
+    os.environ["VOLTA_CAPO_REPORT"] = str(casa / "recupero")
+    try:
+        avvisi = []
+        (casa / "recupero").mkdir()
+        (casa / "recupero/coda-2026-11-08.md").write_text("scritto", encoding="utf-8")
+        presto = capo.scrivi_report(righe, ms(2026, 11, 15, 19, 0), avvisi)
+        fatto = capo.scrivi_report(righe, ms(2026, 11, 16, 8, 0), avvisi)
+        rep = casa / "recupero/coda-2026-11-15.md"
+        testo = rep.read_text(encoding="utf-8") if rep.is_file() else ""
+        ancora = capo.scrivi_report(righe, ms(2026, 11, 18, 8, 0), avvisi)
+    finally:
+        os.environ.pop("VOLTA_CAPO_REPORT") if prima is None else os.environ.__setitem__("VOLTA_CAPO_REPORT", prima)
+    if presto is not None or (casa / "recupero/coda-2026-11-08.md").read_text(encoding="utf-8") != "scritto":
+        return f"il report si scrive prima della domenica alle 20: {presto}"
+    if fatto != str(rep) or "al 15/11/2026" not in testo or "Raccomandazioni accettate: 1 su 2 (50%)." not in testo \
+            or "uf:2" not in testo or "uf:3" in testo or ancora is not None or avvisi:
+        return f"il report di una domenica saltata non si recupera il lunedì: {fatto} {ancora} {avvisi} {testo[:200]!r}"
     if os.name == "nt":
         return None  # l'hc finto è uno script con shebang
     from datetime import datetime as _dt  # noqa: PLC0415
@@ -20482,12 +20508,14 @@ VELENI = [
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or (c["opzioni"] and rac not in c["opzioni"]) or', ' or'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'TIPI_PERCHE.get(perche.lower(), "gesto" if perche else "scelta")', 'TIPI_PERCHE.get(perche.lower(), "scelta")'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'TIPI_PERCHE.get(perche.lower(),', 'TIPI_PERCHE.get(perche,'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '    return d if d.timestamp() * 1000 <= ora else d - timedelta(days=7)', '    return d if d.timestamp() * 1000 <= ora else d + timedelta(days=7)'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '    sue = [r for r in righe if iso(dal) <= str(r.get("quando", ""))[:19] < iso(al)]', '    sue = righe'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or (rac == "A Claude" and c["tipo"] in SOLO_PERSONA):', ':'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'and g.get("doppia") in ids and', 'and'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ').get("impronta") != impronta(c)][:MAX_GIUDIZIO]', ') is None or True][:MAX_GIUDIZIO]'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '        if m and m.get("impronta") == impronta(c) and isinstance(m.get("giudizio"), dict):', '        if m and isinstance(m.get("giudizio"), dict):'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '    con = [r for r in righe if r.get("raccomandazione") and r.get("esito") != "errore"]', '    con = [r for r in righe if r.get("raccomandazione")]'),
-    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '    if os.path.isfile(f):\n        return None\n    try:\n        os.makedirs(cartella', '    try:\n        os.makedirs(cartella'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '    return None if not f or os.path.isfile(f) else (f, d)', '    return None if not f else (f, d)'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '        righe += [dict(x, da=m["host"]) for x in nuove[m["host"]]]', '        pass'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or s.get("stato") in ("lavora", "errore") or', ' or'),
     ('HZ140', 'shared/volta/mods/arturo/sessioni.js', '    const reversibile = g.reversibile === true && !UMANI.includes(c.tipo);', '    const reversibile = g.reversibile === true;'),

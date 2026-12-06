@@ -8,7 +8,8 @@ Step 6 (#5723, 16/11/2026): il capo di gabinetto. Il giro legge anche le carte d
 della Volta di qui, o la sonda se Volta è chiusa) e manda le carte nuove al modello (claude -p sul modello di
 punta, senza strumenti): riassunto, raccomandazione se manca, carta doppia, segno "reversibile". Poi legge i
 registri delle risposte di tutte le macchine e conta le raccomandazioni accettate della settimana (misura);
-la domenica dalle REPORT_ORA scrive ~/.claude/data/report-uso/coda-AAAA-MM-GG.md, che /rivedi-settimana legge.
+la domenica dalle REPORT_ORA scrive ~/.claude/data/report-uso/coda-AAAA-MM-GG.md, che /rivedi-settimana legge;
+se il capo dormiva, lo scrive il primo giro dopo, con le righe di quella settimana.
 carte-uf.json porta in più `giudizi` (delle sessioni, per "s:<sessionId>") e `misura`.
 
   python3 volta_capo.py giro               rilegge i task e la posta, scrive carte-uf.json nella cache
@@ -68,7 +69,7 @@ ATTESA_SONDA = FASI["lettura_capo"]
 ATTESA_MODELLO = FASI["modello"]
 SESSIONI_FRESCHE_S = 15 * 60   # sessioni.json scritto dalla Volta di qui: oltre, il capo rilegge con la sonda
 MAX_GIUDIZIO = 50              # carte al modello per giro (prima le sessioni): le altre al giro dopo
-REPORT_ORA = 20                # la domenica il report si scrive dal giro delle 20 in poi
+REPORT_ORA = 20                # la domenica il report si scrive dal giro delle 20 in poi (o dal primo giro dopo)
 LEAD_MAX = 3                   # lead vivi insieme, al più (step 7)
 LEAD_DALLE, LEAD_ALLE = 8, 20  # ore in cui un lead può nascere
 LEAD_FINESTRA_H = 24           # al più un lead per task in questa finestra (#5876)
@@ -665,19 +666,36 @@ def report(righe, m, ora):
     return "\n".join(testo) + "\n"
 
 
-def scrivi_report(righe, m, ora, avvisi):
-    """La domenica, dal giro delle REPORT_ORA in poi, una volta sola: coda-AAAA-MM-GG.md. Rende il percorso."""
-    d = datetime.fromtimestamp(ora / 1000)
+def domenica_report(ora):
+    """L'ultima domenica alle REPORT_ORA che `ora` ha già passato: quella di questa settimana, o la scorsa."""
+    d = datetime.fromtimestamp(inizio_settimana(ora) / 1000) + timedelta(days=6, hours=REPORT_ORA)
+    return d if d.timestamp() * 1000 <= ora else d - timedelta(days=7)
+
+
+def file_report(ora):
+    """Il report che tocca a `ora` e manca ancora: (percorso, domenica), o None."""
     cartella = cartella_report()
-    if d.weekday() != 6 or d.hour < REPORT_ORA or not cartella:
+    d = domenica_report(ora)
+    f = os.path.join(cartella, "coda-%s.md" % d.strftime("%Y-%m-%d")) if cartella else None
+    return None if not f or os.path.isfile(f) else (f, d)
+
+
+def scrivi_report(righe, ora, avvisi):
+    """Il report dell'ultima domenica dalle REPORT_ORA, una volta sola: coda-AAAA-MM-GG.md. Rende il percorso.
+    rev-5/12 n.17: prima si scriveva solo se il giro cadeva di domenica dalle 20; col capo in sonno fino al
+    lunedì il report di quella settimana non nasceva più. Adesso il primo giro dopo lo recupera, con le righe
+    della sua settimana: `righe` le porta da quel lunedì (il giro le legge così quando il report manca)."""
+    chi = file_report(ora)
+    if not chi:
         return None
-    f = os.path.join(cartella, "coda-%s.md" % d.strftime("%Y-%m-%d"))
-    if os.path.isfile(f):
-        return None
+    f, d = chi
+    dal = inizio_settimana(d.timestamp() * 1000)
+    al = inizio_settimana((d + timedelta(days=1)).timestamp() * 1000)
+    sue = [r for r in righe if iso(dal) <= str(r.get("quando", ""))[:19] < iso(al)]
     try:
-        os.makedirs(cartella, exist_ok=True)
+        os.makedirs(os.path.dirname(f), exist_ok=True)
         with open(f, "w", encoding="utf-8") as fh:
-            fh.write(report(righe, m, ora))
+            fh.write(report(sue, misura(sue, dal), min(ora, int(d.timestamp() * 1000))))
     except OSError as e:
         avvisi.append("il report della domenica non si scrive: %s" % taglia(e, 120))
         return None
@@ -931,9 +949,10 @@ def giro():
     giudizi = giudica(carte, sessioni, avvisi, letto)
     carte = [con_giudizio(c, giudizi.get(c["chiave"])) for c in carte]
     dal = inizio_settimana(letto)
-    righe = righe_registri(elenco, dal, avvisi)
-    m = misura(righe, dal)
-    fatto = scrivi_report(righe, m, letto, avvisi)
+    manca = file_report(letto)  # un report che manca vuole le righe della sua settimana, anche la scorsa
+    righe = righe_registri(elenco, min(dal, inizio_settimana(manca[1].timestamp() * 1000)) if manca else dal, avvisi)
+    m = misura([r for r in righe if str(r.get("quando", ""))[:19] >= iso(dal)], dal)
+    fatto = scrivi_report(righe, letto, avvisi)
     nuovi_lead = lead(vista, elenco, avvisi, letto)
     d = {"versione": VERSIONE, "letto": letto, "macchina": socket.gethostname(), "carte": carte, "avvisi": avvisi,
          "giudizi": {k: g for k, g in giudizi.items() if k.startswith("s:")}, "misura": m}
