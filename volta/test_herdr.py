@@ -70,6 +70,7 @@ HZ20 Volta su Windows (9/11/2026): volta.js lancia volta_sonda.py e teletrasport
      (quello che installa-herdr.sh ha trovato), mai con un Python scritto a mano.
 HZ21 installa-herdr.sh su Windows scrive layout, mod e arturo.json in ~/.config/herdr-app e la shell
      di herdr-core in ~/.config/herdr-core/config.toml, dove Herdr 0.1.14 li legge; niente in %APPDATA%.
+     La shell va prima della prima tabella, e una `shell` dentro una tabella non conta (rev-5/12 n.27).
 HZ22 i tasti per sistema: su Windows keys-ctrl.json (Ctrl+Shift+A apre un progetto, Ctrl+Shift+M la nota)
      e nessun cmd, che lì è il tasto Windows; sui Mac keys.json con cmd-o. Su Windows nessun tasto di
      Arturo è già di Herdr: col keys.json che Herdr scrive al primo avvio, tutti i tasti di Arturo
@@ -1937,6 +1938,29 @@ def hz21(repo: Path, casa: Path) -> str | None:
         return "la shell di herdr-core non è in ~/.config/herdr-core/config.toml"
     if (casa / "appdata").exists():
         return "l'installatore ha scritto in %APPDATA%, che Herdr su Windows non legge"
+    # rev-5/12 n.27: con una tabella nel file la shell va prima della tabella, e una `shell` dentro la
+    # tabella non conta; una shell già scelta in cima resta com'è
+    import tomllib  # noqa: PLC0415
+    for nome, prima, voluta in (("tabella", '[ssh]\nshell = "zsh"\n', None),
+                                ("scelta", 'shell = ["pwsh"]\n\n[ssh]\nport = 22\n', ["pwsh"])):
+        sotto = casa / nome
+        conf = sotto / "home" / ".config" / "herdr-core" / "config.toml"
+        conf.parent.mkdir(parents=True)
+        conf.write_text(prima, encoding="utf-8")
+        r = installa(repo, sotto, "windows", {"HERDR_APP_HOME": ""})
+        if r.returncode != 0:
+            return f"installazione Windows ({nome}) fallita rc={r.returncode}: {(r.stdout + r.stderr)[-200:]}"
+        try:
+            dati = tomllib.loads(conf.read_text(encoding="utf-8"))
+        except tomllib.TOMLDecodeError as e:
+            return f"config.toml di herdr-core ({nome}) non è più TOML valido: {e}"
+        shell = dati.get("shell")
+        if dati.get("ssh", {}).get("shell", "zsh") != "zsh" or "ssh" not in dati:
+            return f"la tabella [ssh] di config.toml ({nome}) è cambiata: {dati}"
+        if voluta is not None and shell != voluta:
+            return f"una shell già scelta in config.toml è cambiata: {shell!r}"
+        if voluta is None and not (isinstance(shell, list) and shell[-1:] == ["-l"]):
+            return f"con una tabella nel file la shell di herdr-core non è in cima: {conf.read_text(encoding='utf-8')!r}"
     return None
 
 
@@ -21168,6 +21192,7 @@ VELENI = [
     ("HZ21", "shared/volta/installa-herdr.sh", "app_home=${HERDR_APP_HOME:-$HOME/.config/herdr-app}",
      'if [ "$sistema" = windows ]; then app_home=${HERDR_APP_HOME:-${APPDATA:-$HOME/AppData/Roaming}/herdr-app}; '
      "else app_home=${HERDR_APP_HOME:-$HOME/.config/herdr-app}; fi"),
+    ("HZ21", "shared/volta/installa-herdr.sh", "!f && /^[[:space:]]*\\[/ { print ENVIRON[\"VOLTA_SHELL\"]; print \"\"; f = 1 } ", ""),
     ("HZ22", "shared/volta/installa-herdr.sh", '[ "$sistema" = mac-arm ] || { tasti=keys-ctrl.json; serie=keys-herdr.json; }', ":"),
     ("HZ22", "shared/volta/keys-ctrl.json", '"ctrl-shift-i": "arturo.note"', '"ctrl-shift-e": "arturo.note"'),
     ("HZ23", "shared/volta/installa-herdr.sh", 'if "$c" -c "import sys" >/dev/null 2>&1; then py=$c; break; fi',
