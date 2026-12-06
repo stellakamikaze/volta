@@ -178,20 +178,59 @@ def scarta(testo):
     q = d.get("quando") if isinstance(d, dict) else None
     if not isinstance(k, str) or not k or len(k) > 80 or not isinstance(q, (int, float)) or isinstance(q, bool):
         return {"errore": "servono chiave e quando"}
-    tutte = scartate()
-    tutte.pop(k, None)
-    tutte[k] = q
-    tutte = dict(list(tutte.items())[-SCARTATE_MAX:])
     f = file_scartate()
     try:
         os.makedirs(os.path.dirname(f) or ".", exist_ok=True)
+        fd = os.open(f + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
+    except OSError as e:
+        return {"errore": "non scrivo le scartate: %s" % str(e)[:120]}
+    try:
+        # rev-5/12 n.15: ogni scarto della Coda è un processo suo, e due scarti ravvicinati leggevano
+        # lo stesso file: l'ultimo os.replace vinceva e una chiave tornava in Coda al riavvio. Il lock del
+        # sistema tiene in fila leggi, unisci e scrivi; un lock che non arriva non ferma lo scarto.
+        blocca(fd)
+        tutte = scartate()
+        tutte.pop(k, None)
+        tutte[k] = q
+        tutte = dict(list(tutte.items())[-SCARTATE_MAX:])
         tmp = "%s.%d.tmp" % (f, os.getpid())
         with open(tmp, "w", encoding="utf-8") as fh:
             json.dump(tutte, fh, ensure_ascii=False)
         os.replace(tmp, f)
     except OSError as e:
         return {"errore": "non scrivo le scartate: %s" % str(e)[:120]}
+    finally:
+        if os.name == "nt":  # su Windows il lock si toglie prima di chiudere, come in volta_sonda.py
+            try:
+                import msvcrt  # noqa: PLC0415
+                os.lseek(fd, 0, 0)
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            except OSError:
+                pass
+        os.close(fd)  # chiuso il file, il sistema toglie il lock
     return {"ok": True, "scartate": len(tutte)}
+
+
+def blocca(fd):
+    """Il lock esclusivo su `fd`, con l'attesa: flock sul Mac e su Linux, msvcrt.locking su Windows
+    (come la lettura condivisa di volta_sonda.py). Se non arriva in 10 s, si va avanti senza."""
+    try:
+        if os.name == "nt":
+            import msvcrt  # noqa: PLC0415
+            msvcrt.locking(fd, msvcrt.LK_LOCK, 1)  # riprova da solo per circa 10 s
+        else:
+            import fcntl  # noqa: PLC0415
+            fine = time.time() + 10
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    return
+                except OSError:
+                    if time.time() > fine:
+                        return
+                    time.sleep(0.05)
+    except OSError:
+        pass
 
 
 def recenti(ora=None, ore=RECENTI_ORE):

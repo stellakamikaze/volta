@@ -632,7 +632,8 @@ HZ134 volta_carte.py copia una prova nella cartella dell'app, da qui e da un'alt
      che non è un'immagine né un video.
 HZ137 volta_capo.py (#5722): il giro scrive le carte UF (bozze ancora in Gmail per data, poi i task che aspettano
      la persona: scadenze, oggi, primi passi; mai "più avanti", Claude o scaduti da un mese); leggi e prendi le
-     portano a un'altra macchina con l'ultima copia segnata vecchia se il capo è giù; coi task o Gmail giù gli
+     portano a un'altra macchina con l'ultima copia segnata vecchia se il capo è giù, anche con U+2028 in un
+     titolo (rev-5/12 n.13); coi task o Gmail giù gli
      avvisi lo dicono e le carte di task restano; agente scrive il LaunchAgent orario col PATH completo.
 HZ138 le carte UF nella Coda (#5722, con node): carteUf tiene le sole chiavi uf: e bozza:, l'ordine le mette dopo
      le sessioni, una carta risposta resta fuori fino al giro dopo del capo (una bozza rimandata fino a domani),
@@ -640,9 +641,10 @@ HZ138 le carte UF nella Coda (#5722, con node): carteUf tiene le sole chiavi uf:
      dati.js li collegano.
 HZ139 il capo di gabinetto (#5723): il giro manda al modello solo le carte nuove o cambiate (task, bozze e
      sessioni che aspettano, con la carta), tiene riassunto, raccomandazione fra le opzioni, doppia verso una
-     carta che c'è e reversibile mai su un invio; un task reversibile raccomanda "A Claude". Conta le
+     carta che c'è e reversibile mai su un invio (il perche senza maiuscole e spazi, uno ignoto è "gesto", rev-5/12 n.16); un task reversibile raccomanda "A Claude". Conta le
      raccomandazioni accettate della settimana dai registri di tutte le macchine e la domenica sera scrive
-     il report una volta sola, con le scelte che correggono la raccomandazione per progetto.
+     il report una volta sola (se il capo dormiva, il primo giro dopo, rev-5/12 n.17), con le scelte che
+     correggono la raccomandazione per progetto.
 HZ140 i giudizi del capo nella Coda (#5723, con node): conCapo li mette solo sulla stessa carta, "Lascia a
      Claude" prima opzione di una carta reversibile e mai su un invio, fondiDoppie toglie la doppia finché la
      principale è in Coda, la misura in testata, il testo che arriva alla sessione e il segno capo nel
@@ -657,7 +659,8 @@ HZ143 i gesti di ogni carta della Coda (16/11/2026, con node): F Già fatto, X S
      scrivere), task (nota prima del gesto, Scarta col motivo, Già fatto = Fatto) e bozza (Già fatto fuori fino
      al giro, Scarta per sempre, Riscrivi con le indicazioni); senzaScartate; il comando coda-gesto viaggia
      intero; volta.js, coda.js, barra.js e dati.js li collegano.
-HZ144 volta_carte.py scarta e scartate (file accanto al registro, tetto, righe storte rifiutate) e la nota
+HZ144 volta_carte.py scarta e scartate (file accanto al registro, tetto, righe storte rifiutate, due scarti
+     insieme sotto lock senza perdere una chiave, rev-5/12 n.15) e la nota
      nella riga del registro; il report della domenica mostra la nota accanto alla scelta corretta.
 HZ145 i lead a orario (step 7 della Coda): il giro fa nascere al più tre lead vivi, dalle 8 alle 20 e solo con
      l'interruttore acceso, sui progetti col primo passo di Claude e nessuna sessione accesa (a rischio prima,
@@ -7368,6 +7371,27 @@ def hz137(repo: Path, casa: Path) -> str | None:
     """volta_capo.py (#5722): il giro scrive le carte UF dei task che aspettano la persona e delle bozze ancora
     in Gmail; leggi e prendi le portano a un'altra macchina, con l'ultima copia se il capo è giù; agente
     scrive il LaunchAgent orario."""
+    # rev-5/12 n.13: un titolo di task con U+2028, U+2029 o U+0085 resta letterale in carte-uf.json, e prendi
+    # su un'altra macchina leggeva solo il pezzo dopo il separatore. Gira anche su Windows: remoto è finto.
+    mod = repo / "shared/volta/mods/arturo"
+    sys.path.insert(0, str(mod))
+    try:
+        import importlib  # noqa: PLC0415
+        capo = importlib.import_module("volta_capo")
+        importlib.reload(capo)
+    finally:
+        sys.path.remove(str(mod))
+    carte = {"versione": 1, "letto": 5, "carte": [{"chiave": "uf:1", "todo": {"titolo": "a b c\x85d"}}], "avvisi": []}
+    vero, prima = capo.remoto, os.environ.get("VOLTA_CACHE")
+    capo.remoto = lambda *a, **k: (0, "rumore\n" + json.dumps(carte, ensure_ascii=False) + "\r\n", "", "python3")
+    os.environ["VOLTA_CACHE"] = str(casa / "separatori")
+    try:
+        preso = capo.prendi("altra")
+    finally:
+        capo.remoto = vero
+        os.environ.pop("VOLTA_CACHE") if prima is None else os.environ.__setitem__("VOLTA_CACHE", prima)
+    if preso != carte:
+        return f"prendi non legge le carte con un separatore Unicode nel titolo di un task: {str(preso)[:200]}"
     if os.name == "nt":
         return None  # l'hc finto è uno script con shebang
     from datetime import datetime as _dt  # noqa: PLC0415
@@ -7561,6 +7585,83 @@ def hz138(repo: Path, casa: Path) -> str | None:
 
 def hz139(repo: Path, casa: Path) -> str | None:
     """Il capo di gabinetto (#5723): giudizi del modello sulle carte nuove, memoria, misura e report della domenica."""
+    # rev-5/12 n.16: il perche è testo libero. Maiuscole, spazi in più o un perche che TIPI non conosce non
+    # fanno di un passo della persona una "scelta" che il capo può dare a Claude. Gira anche su Windows.
+    mod = repo / "shared/volta/mods/arturo"
+    sys.path.insert(0, str(mod))
+    try:
+        import importlib  # noqa: PLC0415
+        capo = importlib.import_module("volta_capo")
+        importlib.reload(capo)
+    finally:
+        sys.path.remove(str(mod))
+    attesi = {"Invio a terzi": "invio", "  invio  a terzi ": "invio", "otp/2fa": "otp", "password": "gesto", "": "scelta", None: "scelta"}
+    for perche, tipo in attesi.items():
+        c = capo.carta_task({"id": 9, "titolo": "Passo", "gruppo": "tu", "chi": "tu", "perche": perche}, None, 1)
+        g = capo.leggi_giudizi(json.dumps({"carte": [{"id": "uf:9", "riassunto": "x", "raccomandazione": "", "reversibile": True}]}), [c], [c])
+        rac = capo.con_giudizio(c, g.get("uf:9")).get("raccomandazione")
+        if c["tipo"] != tipo or (rac == "A Claude") != (tipo == "scelta"):
+            return f"un task della persona col perche {perche!r}: tipo {c['tipo']} (atteso {tipo}), raccomandazione {rac!r}"
+    # rev-5/12 n.17: col capo in sonno dalla domenica alle 20 al lunedì il report della settimana non nasceva più.
+    # Il primo giro dopo lo scrive, con le sole righe di quella settimana e la domenica nel titolo; poi mai più.
+    from datetime import datetime as _dt  # noqa: PLC0415
+    ms = lambda *a: int(_dt(*a).timestamp() * 1000)  # noqa: E731
+    righe = [{"quando": "2026-11-12T09:00:00+0100", "chiave": "uf:1", "raccomandazione": "Fatto", "scelta": "Fatto", "accettata": True},
+             {"quando": "2026-11-15T22:00:00+0100", "chiave": "uf:2", "raccomandazione": "Fatto", "scelta": "Scarta", "accettata": False},
+             {"quando": "2026-11-16T07:00:00+0100", "chiave": "uf:3", "raccomandazione": "Fatto", "scelta": "Scarta", "accettata": False}]
+    prima = os.environ.get("VOLTA_CAPO_REPORT")
+    os.environ["VOLTA_CAPO_REPORT"] = str(casa / "recupero")
+    try:
+        avvisi = []
+        (casa / "recupero").mkdir()
+        (casa / "recupero/coda-2026-11-08.md").write_text("scritto", encoding="utf-8")
+        presto = capo.scrivi_report(righe, ms(2026, 11, 15, 19, 0), avvisi)
+        fatto = capo.scrivi_report(righe, ms(2026, 11, 16, 8, 0), avvisi)
+        rep = casa / "recupero/coda-2026-11-15.md"
+        testo = rep.read_text(encoding="utf-8") if rep.is_file() else ""
+        ancora = capo.scrivi_report(righe, ms(2026, 11, 18, 8, 0), avvisi)
+    finally:
+        os.environ.pop("VOLTA_CAPO_REPORT") if prima is None else os.environ.__setitem__("VOLTA_CAPO_REPORT", prima)
+    if presto is not None or (casa / "recupero/coda-2026-11-08.md").read_text(encoding="utf-8") != "scritto":
+        return f"il report si scrive prima della domenica alle 20: {presto}"
+    if fatto != str(rep) or "al 15/11/2026" not in testo or "Raccomandazioni accettate: 1 su 2 (50%)." not in testo \
+            or "uf:2" not in testo or "uf:3" in testo or ancora is not None or avvisi:
+        return f"il report di una domenica saltata non si recupera il lunedì: {fatto} {ancora} {avvisi} {testo[:200]!r}"
+    # il giro di lunedì senza il report di domenica legge i registri dal lunedì prima: il report ha le righe della
+    # sua settimana, la misura solo quelle di questa. Poi la memoria dei giudizi (rev-5/12 n.14): le bozze di un
+    # account non letto escono dalla Coda ma tengono il giudizio, per non tornare al modello quando l'account torna.
+    salva = {k: os.environ.get(k) for k in ("VOLTA_CAPO_REPORT", "VOLTA_CACHE", "VOLTA_CARTE_REGISTRO")}
+    os.environ.update(VOLTA_CAPO_REPORT=str(casa / "saltata"), VOLTA_CACHE=str(casa / "cache-saltata"),
+                      VOLTA_CARTE_REGISTRO=str(casa / "registro-saltata.jsonl"))
+    sys.path.insert(0, str(mod))
+    vere = capo.copie_bozze, capo.gmail
+    try:
+        (casa / "cache-saltata").mkdir()
+        (casa / "registro-saltata.jsonl").write_text("".join(json.dumps(r) + "\n" for r in righe), encoding="utf-8")
+        avvisi = []
+        tutte, mis = capo.righe_e_misura({"macchine": []}, ms(2026, 11, 16, 8, 0), avvisi)
+        scritto = capo.scrivi_report(tutte, ms(2026, 11, 16, 8, 0), avvisi)
+        rep = casa / "saltata/coda-2026-11-15.md"
+        testo = rep.read_text(encoding="utf-8") if rep.is_file() else ""
+        f = casa / "cache-saltata/capo-giudizi.json"
+        f.write_text(json.dumps({k: {"impronta": "x", "giudizio": {}, "visto": 1} for k in ("bozza:T1", "bozza:T2")}), encoding="utf-8")
+        capo.copie_bozze = lambda: [{"threadId": "T1", "account": "giu@esempio.it"}]
+        capo.gmail = lambda account: (_ for _ in ()).throw(RuntimeError("rete giù"))
+        ferme, av2 = set(), []
+        bozze = capo.carte_bozze(av2, 1, 1, ferme)
+        capo.giudica(bozze, [], av2, 1, tieni=ferme)
+        memoria = sorted(json.loads(f.read_text(encoding="utf-8")))
+    finally:
+        sys.path.remove(str(mod))
+        capo.copie_bozze, capo.gmail = vere
+        for k, v in salva.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+    if scritto != str(rep) or "Risposte date dalla Coda: 2." not in testo or "Raccomandazioni accettate: 1 su 2 (50%)." not in testo:
+        return f"il giro di lunedì senza report non legge i registri della settimana prima: {scritto} {avvisi} {testo[:200]!r}"
+    if (mis["accettate"], mis["su"], mis["dal"]) != (0, 1, ms(2026, 11, 16)):
+        return f"la misura del lunedì con un report da recuperare conta anche la settimana prima: {mis}"
+    if bozze or ferme != {"bozza:T1"} or memoria != ["bozza:T1"]:
+        return f"una bozza di un account non letto perde il giudizio, o resta in Coda: {bozze} {ferme} {memoria}"
     if os.name == "nt":
         return None  # l'hc finto è uno script con shebang
     from datetime import datetime as _dt  # noqa: PLC0415
@@ -7889,6 +7990,21 @@ def hz144(repo: Path, casa: Path) -> str | None:
     riga = json.loads(reg.read_text(encoding="utf-8").strip().splitlines()[-1])
     if not riga.get("nota", "").startswith("non serve x") or len(riga["nota"]) != 300:
         return f"la nota nel registro: spazi uniti e tetto di 300: {riga.get('nota', '')[:40]!r} ({len(riga.get('nota', ''))})"
+    # rev-5/12 n.15: due scarti insieme (un processo per scarto, da giudice.js) non perdono una chiave. La lettura
+    # è rallentata di 0,6 s: senza il lock tutti e due leggono il file vuoto e l'ultimo os.replace vince.
+    lento = ("import json, sys, time\nsys.dont_write_bytecode = True\nsys.path.insert(0, sys.argv[1])\nimport volta_carte as v\n"
+             "vero = v.scartate\ndef lenta():\n    d = vero()\n    time.sleep(0.6)\n    return d\n"
+             "v.scartate = lenta\nprint(json.dumps(v.scarta(sys.argv[2])))\n")
+    env_corsa = {**env, "VOLTA_CARTE_REGISTRO": str(casa / "corsa/registro.jsonl")}
+    corse = [subprocess.Popen([sys.executable, "-c", lento, str(mod), json.dumps({"chiave": f"corsa:{i}", "quando": i})],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, encoding="utf-8", env=env_corsa) for i in (1, 2)]
+    esiti = [c.communicate(timeout=60)[0] for c in corse]
+    try:
+        insieme = json.loads((casa / "corsa/scartate.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        insieme = None
+    if insieme != {"corsa:1": 1, "corsa:2": 2} and insieme != {"corsa:2": 2, "corsa:1": 1}:
+        return f"due scarti insieme perdono una carta: {insieme} ({[e.strip()[-80:] for e in esiti]})"
     sys.path.insert(0, str(mod))
     try:
         import importlib  # noqa: PLC0415
@@ -20970,18 +21086,28 @@ VELENI = [
     ('HZ143', 'shared/volta/mods/arturo/giudice.js', '      for (const argv of g.prima ?? []) {', '      for (const argv of []) {'),
     ('HZ144', 'shared/volta/mods/arturo/volta_carte.py', '    tutte = dict(list(tutte.items())[-SCARTATE_MAX:])', '    pass'),
     ('HZ144', 'shared/volta/mods/arturo/volta_carte.py', '"scelta": 200, "nota": 300,', '"scelta": 200,'),
+    ('HZ144', 'shared/volta/mods/arturo/volta_carte.py', '        blocca(fd)\n', '        pass\n'),
     ('HZ144', 'shared/volta/mods/arturo/volta_capo.py', ' con la nota \\"%s\\"" % taglia(r.get("nota"), 200) if r.get("nota") else ""', ' " if False else ""'),
     ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '    conto = "?authuser=%s" % quote(email, safe="@") if email else "u/0/"', '    conto = "u/%s/" % (email or "0")'),
+    ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '    riga = out.strip().split("\\n")[-1].strip()', '    riga = (out.strip().splitlines() or [""])[-1]'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'reversibile": g.get("reversibile") is True and c["tipo"] not in SOLO_PERSONA,', 'reversibile": g.get("reversibile") is True,'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or (c["opzioni"] and rac not in c["opzioni"]) or', ' or'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'TIPI_PERCHE.get(perche.lower(), "gesto" if perche else "scelta")', 'TIPI_PERCHE.get(perche.lower(), "scelta")'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'TIPI_PERCHE.get(perche.lower(),', 'TIPI_PERCHE.get(perche,'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '    return d if d.timestamp() * 1000 <= ora else d - timedelta(days=7)', '    return d if d.timestamp() * 1000 <= ora else d + timedelta(days=7)'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '    sue = [r for r in righe if iso(dal) <= str(r.get("quando", ""))[:19] < iso(al)]', '    sue = righe'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or (rac == "A Claude" and c["tipo"] in SOLO_PERSONA):', ':'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'and g.get("doppia") in ids and', 'and'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ').get("impronta") != impronta(c)][:MAX_GIUDIZIO]', ') is None or True][:MAX_GIUDIZIO]'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '        if m and m.get("impronta") == impronta(c) and isinstance(m.get("giudizio"), dict):', '        if m and isinstance(m.get("giudizio"), dict):'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '    con = [r for r in righe if r.get("raccomandazione") and r.get("esito") != "errore"]', '    con = [r for r in righe if r.get("raccomandazione")]'),
-    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '    if os.path.isfile(f):\n        return None\n    try:\n        os.makedirs(cartella', '    try:\n        os.makedirs(cartella'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '    return None if not f or os.path.isfile(f) else (f, d)', '    return None if not f else (f, d)'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '        righe += [dict(x, da=m["host"]) for x in nuove[m["host"]]]', '        pass'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or s.get("stato") in ("lavora", "errore") or', ' or'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'righe_registri(elenco, min(dal, inizio_settimana(manca[1].timestamp() * 1000)) if manca else dal, avvisi)', 'righe_registri(elenco, dal, avvisi)'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'misura([r for r in righe if str(r.get("quando", ""))[:19] >= iso(dal)], dal)', 'misura(righe, dal)'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'if (k in vivi or k in tieni) and', 'if k in vivi and'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '                ferme.add("bozza:%s" % c["threadId"])', '                pass'),
     ('HZ140', 'shared/volta/mods/arturo/sessioni.js', '    const reversibile = g.reversibile === true && !UMANI.includes(c.tipo);', '    const reversibile = g.reversibile === true;'),
     ('HZ140', 'shared/volta/mods/arturo/sessioni.js', ' || Math.abs(Number(g.quando) - Number(c.quando)) >= 1000) return c;', ') return c;'),
     ('HZ140', 'shared/volta/mods/arturo/sessioni.js', 'const rac = String(c.raccomandazione ?? "").trim() ? "" : ', 'const rac = '),
