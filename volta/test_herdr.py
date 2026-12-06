@@ -12731,6 +12731,27 @@ def hz250(repo: Path, casa: Path) -> str | None:
     fatte = json.loads(nasci.read_text(encoding="utf-8")) if nasci.is_file() else []
     if fatte:
         return f"una sessione che lavora sulla macchina che dorme non tiene il progetto: nasce un lead doppio ({fatte})"
+    # Lontana, vista dal capo solo dopo la chiusura di Volta, lavora al task #2: un giro la legge sveglia, il
+    # giro dopo dorme. La base resta la lettura del capo, non il sessioni.json fermo all'ora di chiusura.
+    t2 = dict(t1, id=2, titolo="Task 2", progetto="t")
+    (casa / "todo.json").write_text(json.dumps({"gruppi": [{"tipo": "io", "todo": [t1, t2]}],
+                                                "progetti": [{"slug": "s", "nome": "s", "da_dove": {"id": 1}},
+                                                             {"slug": "t", "nome": "t", "da_dove": {"id": 2}}]}), encoding="utf-8")
+    studio = {"name": "Studio", "target": "studio", "state": "disconnected"}
+    lontana = {"name": "Lontana", "target": "lontana", "state": "connected"}
+    sveglia = {"macchine": [studio, lontana],
+               "exec": {"Lontana": {"python3": {"out": json.dumps({"claude": "/l/claude", "sessioni": [
+                   {"sessionId": "cccc2222-l", "kind": "background", "state": "working", "name": "rotazione #2"}]})}}}}
+    for passo, conf in (("sveglia", sveglia), ("dorme", {"macchine": [studio, dict(lontana, state="disconnected")]})):
+        g2 = giro(HZ_HC=json.dumps(conf))
+        if "rotto" in g2:
+            return f"il giro del capo non esce ({passo}): {g2}"
+        fatte = json.loads(nasci.read_text(encoding="utf-8")) if nasci.is_file() else []
+        if fatte:
+            return f"la sessione di una macchina vista dopo la chiusura non tiene il suo task ({passo}): nasce un lead doppio ({fatte})"
+    tenuta = json.loads((cache_ / "capo-sessioni.json").read_text(encoding="utf-8"))
+    if not any(x.get("sessionId") == "cccc2222-l" for x in tenuta.get("sessioni") or []):
+        return f"il giro riparte dal sessioni.json di Volta chiusa e perde la lettura del capo: {tenuta}"
     if g.get("misura") != "1 su 1":
         return f"con Volta chiusa la misura perde le righe della macchina che dorme: {g}"
     tenute = json.loads(registri.read_text(encoding="utf-8")) if registri.is_file() else {}
@@ -20377,7 +20398,8 @@ VELENI = [
     ('HZ153', 'shared/volta/mods/arturo/volta_capo.py', '                                if isinstance(x, dict) and str(x.get("quando", ""))[:19] >= iso(dal)]', '                                if isinstance(x, dict)]'),
     ('HZ153', 'shared/volta/mods/arturo/volta_capo.py', '            if not m.get("irraggiungibile"):\n                avvisi.append(', '            if True:\n                avvisi.append('),
     ('HZ153', 'shared/volta/mods/arturo/volta_capo.py', '"aspetta una persona o una risposta, segna il task bloccato col motivo, non da fare: così il capo non "', '"aspetta una persona o una risposta, rimettilo da fare: così il capo non "'),
-    ('HZ250', 'shared/volta/mods/arturo/volta_capo.py', '    copia = os.path.join(cache(), "capo-sessioni.json") if isinstance(d, dict) else None\n', '    copia = None\n'),
+    ('HZ250', 'shared/volta/mods/arturo/volta_capo.py', '        mia = leggi_json(copia)\n        if isinstance(mia, dict) and (not isinstance(d, dict) or os.path.getmtime(copia) >= os.path.getmtime(f)):\n            d = mia\n        elif isinstance(d, dict):\n            scrivi_json(copia, d)\n        else:\n            copia = None\n', '        copia = None\n'),
+    ('HZ250', 'shared/volta/mods/arturo/volta_capo.py', '        if isinstance(mia, dict) and (not isinstance(d, dict)', '        if False and (not isinstance(d, dict)'),
     ('HZ250', 'shared/volta/mods/arturo/volta_capo.py', '             for h, v in lette.items() if isinstance(v, list)}', '             for h, v in lette.items() if False}'),
     ('HZ250', 'shared/volta/mods/arturo/volta_capo.py', '    for h, v in nuove.items():\n        righe += [dict(x, da=h) for x in v]\n', ''),
     ('HZ154', 'shared/volta/mods/arturo/volta_sonda.py', '                "ripartenza": ripartenza_di(s.get("ripartenza")),', '                "ripartenza": None,'),

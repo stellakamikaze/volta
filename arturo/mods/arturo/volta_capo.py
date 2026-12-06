@@ -365,10 +365,18 @@ def leggi_sessioni(avvisi):
     # loro sessioni. Un Mac che dorme spariva dall'elenco: il capo perdeva le righe del suo registro (#5767) e
     # vedeva libero un progetto al lavoro là, e faceva nascere un lead doppio. La sonda parte allora da una
     # copia di sessioni.json, anche vecchia, e la riscrive: le macchine già viste restano, con le righe vecchia.
-    copia = os.path.join(cache(), "capo-sessioni.json") if isinstance(d, dict) else None
+    # Rev. 6/12: la base è la più recente fra capo-sessioni.json e sessioni.json. Con Volta chiusa sessioni.json
+    # resta fermo all'ora di chiusura: ricopiarlo a ogni giro scartava le sessioni e le macchine che il capo ha
+    # visto dopo, e teneva al lavoro una sessione chiusa nel frattempo.
+    copia = os.path.join(cache(), "capo-sessioni.json")
     try:
-        if copia:
+        mia = leggi_json(copia)
+        if isinstance(mia, dict) and (not isinstance(d, dict) or os.path.getmtime(copia) >= os.path.getmtime(f)):
+            d = mia
+        elif isinstance(d, dict):
             scrivi_json(copia, d)
+        else:
+            copia = None
         # la sonda riceve la sua scadenza: allo scadere ferma da sé i suoi hc, che non restano orfani
         resta = resta_al_comando()
         t = ATTESA_SONDA if resta is None else max(2, min(ATTESA_SONDA, resta))
