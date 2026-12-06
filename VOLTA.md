@@ -44,7 +44,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   Un aggiornamento del core chiude tutte le schede della macchina: come l'app, avviene solo fra le 2 e le 6
   e, sul Mac, col computer fermo da 30 minuti. Dopo l'aggiornamento un core in sandbox è `errore`. Il campo
   `core` di `programmi-stato.json` dice `libero` e `da`. `attiva` e `disattiva` scrivono e tolgono i due
-  agenti; chi ha già il mod riceve il secondo al primo giro fuori dalla sandbox. Banco VM65-VM69.
+  agenti; chi ha già il mod riceve il secondo al primo giro fuori dalla sandbox. A core spento l'agente
+  non chiama `hc` (6/12/2026): `hc server status` lo riaccenderebbe, e un core fermato apposta tornava
+  acceso entro un'ora. Banco VM65-VM69, VM85.
 - **La linea fra i core su rete instabile (4/12/2026).** Tutte le sessioni di un'altra macchina passano da una
   sola linea ssh del core: herdr-core la chiude dopo `machine_timeout` + 15 s senza dati, e dopo una caduta
   riprova con un'attesa che sale fino a `HC_RECONNECT_MS` (default 30 s e 30 s). `linea_core()` di

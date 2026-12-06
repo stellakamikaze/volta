@@ -1290,7 +1290,7 @@ def chi_lancia_core() -> str:
     return perche or "questo giro non l'ha lanciato l'aiutante: l'agente lancia python3, o il giro è partito a mano"
 
 
-def core(senza_aiutante: str | None = None) -> dict:
+def core(senza_aiutante: str | None = None, agente: bool = False) -> dict:
     """Il core che gira (`hc server status`, non `hc --version`: il binario può essere già nuovo e la
     memoria no) contro core/latest.json di Herdr. Solo verso una versione più nuova; mai --force, mai
     `hc server stop`. Un core di un gestore di pacchetti (Homebrew) resta a lui.
@@ -1303,12 +1303,18 @@ def core(senza_aiutante: str | None = None) -> dict:
     Dalla sandbox, a core spento, non chiama hc (26/11/2026, #6740): `hc server status` avvierebbe il core
     dentro la sandbox, e le schede di un tester nuovo non leggerebbero Documenti fin dal primo giorno.
 
+    Neanche l'agente del core (`agente`) chiama hc a core spento (6/12/2026): gira ogni ora fuori dalla
+    sandbox, e un core fermato apposta (`hc server stop`) tornava acceso entro un'ora. Un core spento non va
+    aggiornato. Senza socket Unix (Windows) core_acceso() non sa rispondere, e lì l'agente non c'è.
+
     `senza_aiutante` è chi_lancia_core() già letto da cmd_core_aggiorna; None lo legge qui, solo al rifiuto."""
     hc = argv_di("VOLTA_HC", "hc")
     if not hc:
         return {"esito": "assente"}
     if in_sandbox() and not core_acceso():
         return {"esito": "spento", "motivo": "dalla sandbox non avvio il core: nascerebbe senza Documenti"}
+    if agente and os.name != "nt" and not core_acceso():
+        return {"esito": "spento", "motivo": "il core è spento: l'agente non lo riaccende"}
     rc, out = corri(hc + ["server", "status"], 30)
     try:
         s = json.loads(out.strip().splitlines()[-1]) if rc == 0 and out.strip() else {}
@@ -1382,7 +1388,7 @@ def cmd_core_aggiorna() -> int:
         stato = leggi(programmi_file())
         perche = chi_lancia_core()
         try:
-            d = core(perche)
+            d = core(perche, agente=True)
         except Exception as e:  # noqa: BLE001 lo stato deve dire anche il guasto imprevisto
             d = {"esito": "errore", "motivo": "%s: %s" % (type(e).__name__, str(e)[:160])}
         d.update(il=time.time(), libero=not in_sandbox(), da="agente del core",
