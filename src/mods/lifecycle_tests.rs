@@ -1044,7 +1044,7 @@ export default class extends View {
 // VOLTA: `window.elements()` reports where the elements with an id are drawn.
 #[gpui::test]
 fn elements_report_clipped_rects_of_ids(cx: &mut TestAppContext) {
-    cx.update(gpui_shell::init);
+    cx.update(herdr_shell::init);
     let fixture = Fixture::new(r#"
 import { View, div } from "gpui-kit";
 import { v_flex } from "gpui-base";
@@ -1076,7 +1076,7 @@ export default class extends View {
 }"#);
     let notes = Rc::new(RefCell::new(Vec::new()));
     let calls = notes.clone();
-    gpui_shell::policy::set_default(Policy::new().with_host_module(
+    herdr_shell::policy::set_default(Policy::new().with_host_module(
         HostModule::new("fixture").function("note", move |a| {
             calls.borrow_mut().push([a.number(0)?, a.number(1)?, a.number(2)?, a.number(3)?, a.number(4)?, a.number(5)?]);
             Ok(HostValue::Null)

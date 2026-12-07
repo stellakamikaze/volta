@@ -11,7 +11,7 @@
 //! `HERDR_PROVA=1`, a `HERDR_APP_HOME` that is not the person's home, and an
 //! `HC_SESSION` of its own. The person's window never fakes input.
 //!
-//! Elements are found by the `id` a mod gave them (`gpui_shell::element_registry`):
+//! Elements are found by the `id` a mod gave them (`herdr_shell::element_registry`):
 //! a `div`, `h_flex` or `v_flex` with an id of its own, not a component's id
 //! and not the rows of a virtual list. Give the target's `div` an id.
 
@@ -20,7 +20,7 @@ use gpui::{
     App, AsyncWindowContext, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
     PlatformInput, Point, Window, point, px,
 };
-use gpui_shell::element_registry::{self, Found};
+use herdr_shell::element_registry::{self, Found};
 use serde_json::{Value, json};
 use std::io::{BufRead, BufReader, Write};
 #[cfg(unix)]
@@ -295,7 +295,7 @@ pub fn client(args: &[String]) -> i32 {
 mod tests {
     use super::*;
     use gpui::{IntoElement, ParentElement as _, Render, Styled as _, TestAppContext, VisualTestContext};
-    use gpui_shell::{HostModule, HostValue, ShellRoot, ShellRuntime, policy::Policy};
+    use herdr_shell::{HostModule, HostValue, ShellRoot, ShellRuntime, policy::Policy};
     use std::{cell::RefCell, ops::Deref, rc::Rc};
 
     impl Finestra for VisualTestContext {
@@ -348,7 +348,7 @@ export default class extends View {
     type Aperta = (VisualTestContext, Rc<RefCell<Vec<String>>>, PathBuf, gpui::WindowHandle<Mounted>);
 
     fn apri(cx: &mut TestAppContext) -> Aperta {
-        cx.update(gpui_shell::init);
+        cx.update(herdr_shell::init);
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let dir = crate::test_tmp().join(format!("herdr-prova-{}-{}", std::process::id(), NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed)));
         std::fs::create_dir_all(dir.join("ospite")).unwrap();
@@ -356,7 +356,7 @@ export default class extends View {
         std::fs::write(dir.join("ospite").join("main.js"), OSPITE).unwrap();
         let notes = Rc::new(RefCell::new(Vec::new()));
         let calls = notes.clone();
-        gpui_shell::policy::set_default(
+        herdr_shell::policy::set_default(
             Policy::new()
                 .with_host_module(HostModule::new("fixture").function("note", move |a| {
                     calls.borrow_mut().push(a.string(0)?.to_string());
