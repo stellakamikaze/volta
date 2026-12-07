@@ -1897,6 +1897,10 @@ def raccogli(viste=None, prima=None, entro=None, fresca=False, parziale=None):
             return v
         if not v["questa"] and v.get("stato_hc") not in (None, "connected"):
             v["irraggiungibile"] = (v.get("perche") or "Herdr non la raggiunge")[:200]
+            # Herdr stesso non la raggiunge (#7317, 7/12/2026): spenta o fuori rete, non una lettura guasta.
+            # Il giro non la conta come parziale e il Direttore la mostra in grigio, non in rosso.
+            if v.get("stato_hc") == "unreachable":
+                v["spenta"] = True
             return v
         fine = entro
         if not v["questa"]:
@@ -2227,6 +2231,8 @@ def documento(voci, precedente=None, adesso=None):
             voce["giudice"] = v["giudice"]
         if "irraggiungibile" in v:
             voce["irraggiungibile"] = v["irraggiungibile"]
+        if v.get("spenta"):
+            voce["spenta"] = True
         if "irraggiungibile" in v or v.get("in_lettura"):
             sessioni += [dict(r, vecchia=True) for r in (precedente or {}).get("sessioni", [])
                          if r.get("host") == v["host"]]
@@ -3174,9 +3180,12 @@ def main(argv):
     with registro.Durata("giro") as dura:
         dati = documento(raccogli(gia_viste(precedente), (precedente or {}).get("macchine"), entro, "--fresca" in argv,
                                   parziale if percorso else None), precedente)
-        giu = [m["macchina"] for m in dati["macchine"] if "irraggiungibile" in m]
+        giu = [m["macchina"] for m in dati["macchine"] if "irraggiungibile" in m and not m.get("spenta")]
         if giu:
             dura.esito, dura.errore = "parziale", "non rispondono: " + ", ".join(giu)
+        spente_ora = [m["macchina"] for m in dati["macchine"] if m.get("spenta")]
+        if spente_ora:
+            dura.campi["spente"] = spente_ora
     # il giro in fondo si confronta con l'ultimo file scritto, anche parziale (D1). Col documento di prima,
     # un finale uguale a quello lasciava sul disco il file parziale, con le righe vecchia: le cartelle vive
     # di questa macchina si guardano a ogni documento, e fra parziale e finale possono cambiare.
@@ -3184,8 +3193,10 @@ def main(argv):
     if percorso:
         if da_riscrivere(percorso, dati, precedente):
             scrivi_atomico(percorso, dati)
-        giu = [m["macchina"] for m in dati["macchine"] if "irraggiungibile" in m]
-        print("volta: %d sessioni%s" % (len(dati["sessioni"]), (", non rispondono: " + ", ".join(giu)) if giu else ""))
+        giu = [m["macchina"] for m in dati["macchine"] if "irraggiungibile" in m and not m.get("spenta")]
+        spente_ora = [m["macchina"] for m in dati["macchine"] if m.get("spenta")]
+        print("volta: %d sessioni%s%s" % (len(dati["sessioni"]), (", non rispondono: " + ", ".join(giu)) if giu else "",
+                                         (", spente: " + ", ".join(spente_ora)) if spente_ora else ""))
     else:
         print(json.dumps(dati, ensure_ascii=False, indent=1))
     return 0
