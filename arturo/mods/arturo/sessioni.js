@@ -79,9 +79,10 @@ export const trova = (l, c) => (l ?? []).find((x) => (c?.id ? chiave(x) === chia
 // cambio.js). Senza, vale il nome ricavato dallo slug.
 let NOTI = {};
 export function impostaProgetti(mappa) { NOTI = mappa && typeof mappa === "object" ? mappa : {}; }
-// Lo slug come lo fa Arturo: minuscole senza accenti, lettere, numeri e trattini. Una copia sola: dati.js
-// la riesporta.
-export const slug = (p) => String(p ?? "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "");
+// Lo slug come lo fa Arturo (bin/contesto.py, slug): minuscole, ogni corsa di caratteri fuori da a-z e 0-9
+// diventa un trattino, gli accenti compresi ("Città" dà "citt"). Fino al 7/12/2026 Volta toglieva gli
+// accenti e una cartella accentata compariva due volte (#5323). Una copia sola: dati.js la riesporta.
+export const slug = (p) => String(p ?? "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 const slugDi = slug;
 
 // Il progetto di un nome (il progetto di una sessione, il nome di uno spazio di Herdr, una tessera): la
@@ -2370,8 +2371,7 @@ export const nomeNuovo = (testo) => String(testo ?? "").replace(/[\u0000-\u001f\
 
 // Il progetto scritto dalla persona come slug, con la stessa regola di slug() in dati.js: "Due Monti"
 // diventa "due-monti". Al più 40 caratteri, come la scheda del terminale. Vuoto se non resta niente.
-export const progettoNuovo = (testo) => String(testo ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
-  .replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40).replace(/-+$/, "");
+export const progettoNuovo = (testo) => slug(testo).slice(0, 40).replace(/-+$/, "");
 
 // I progetti fra cui scegliere nel dialogo: quelli delle sessioni dell'elenco e quelli che passa chi
 // chiama (spazi aperti, cartelle della base), senza doppi, in ordine alfabetico. Un nome alternativo vale
