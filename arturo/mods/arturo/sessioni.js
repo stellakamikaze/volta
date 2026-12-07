@@ -610,7 +610,10 @@ export function statoMacchine(macchine, giu = {}, nome = (h) => h, adesso = Date
     const n = nome(m.questa ? "qui" : m.host) || m.macchina || m.host;
     if (m.irraggiungibile) {
       const da = Number(giu?.[m.host]) > 0 ? daQuanto(new Date(Number(giu[m.host])).toISOString(), adesso) : "";
-      return { host: m.host, nome: n, accesa: false, testo: `${n} · non risponde${da && da !== "da poco" ? ` ${da}` : ""}` };
+      const quando = da && da !== "da poco" ? ` ${da}` : "";
+      // Herdr non la raggiunge (#7317): spenta o fuori rete, in grigio; "non risponde" in rosso resta al guasto
+      if (m.spenta) return { host: m.host, nome: n, accesa: false, spenta: true, testo: `${n} · spenta${quando}` };
+      return { host: m.host, nome: n, accesa: false, testo: `${n} · non risponde${quando}` };
     }
     const chi = m.giudice === "acceso" ? "decide Arturo" : m.giudice === "spento" ? "decidi tu" : "";
     return { host: m.host, nome: n, accesa: true, giudice: m.giudice ?? null, testo: chi ? `${n} · ${chi}` : n };
