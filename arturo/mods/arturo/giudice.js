@@ -102,13 +102,15 @@ export const giudice = {
   // che dice il testo; con una scheda qui la risposta si scrive lì; in background la sonda ferma la
   // sessione e la riprende con la risposta. Se non arriva, la sessione si apre come per il dialogo.
   // Ogni risposta va nel registro (volta_carte.py risposta). La carta esce subito dalla Coda.
-  rispondiCoda(k, testo, cx, p = null) {
+  rispondiCoda(k, testo, cx, p = null, riga = false) {
     if (/^(uf|bozza):/.test(String(k))) return this.rispondiUf(k, testo, cx, p);
     const s = this.trovaId(k);
     if (!s || !testo) return;
     const carta = (shared("arturo.coda") ?? []).find((x) => x?.chiave === k);
     // senza carta il testo viene da N sulla riga di una sessione (step 4 del piano, 22/11/2026): scriviA dice
     // se può partire, mai una sessione che lavora in background (rispondi la fermerebbe a metà turno)
+    // una scelta o un gesto su una carta sparita nel frattempo non parte: arriverebbe come testo di chat (#7322)
+    if (!carta && !riga) return notify({ title: "Questa carta non c'è più", body: "Il Direttore si rilegge fra poco: scegli di nuovo.", level: "warning" });
     if (!carta) {
       const w = scriviA({ vista: "sessione", sessione: k, vecchia: s.vecchia }, s, schedeRisposta(s));
       if (w.errore) return notify({ title: `Non scrivo a ${titolo(s)}`, body: `${w.errore[0].toUpperCase()}${w.errore.slice(1)}.`, level: "warning", timeout: 6000 });

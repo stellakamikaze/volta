@@ -10656,6 +10656,13 @@ if letto.get("errore"):
 pronto = lancia("a", vs.PREPARA, {"rel": letto["rel"], "git": letto["git"], "nome": "a", "clone": vs.vs.FASI["clone"]})
 out["pronto"] = {"cartella": pronto.get("cartella"), "progetti": pronto.get("progetti"), "errore": pronto.get("errore"),
                  "y": os.path.exists(os.path.join(basi["a"], "prova", "y.txt"))}
+# #7323: un lavoro arrivato su A e poi lasciato da uno spostamento caduto torna nello stash, non resta in cartella
+dest = os.path.join(basi["a"], "prova")
+open(os.path.join(dest, "z.txt"), "w").write("arrivato")
+sg1 = lancia("a", vs.SGOMBRA, {"top": letto["rel"], "sid": sid})
+sg2 = lancia("a", vs.SGOMBRA, {"top": letto["rel"], "sid": sid})
+pila = subprocess.run(["git", "-C", dest, "stash", "list"], capture_output=True, text=True).stdout
+out["sgombra"] = [sg1.get("ok"), sg1.get("messo"), sg2.get("messo"), os.path.exists(os.path.join(dest, "z.txt")), ("volta-sposta-" + sid) in pila]
 pacco = lancia("da", vs.PACCO, {"trascrizione": letto["trascrizione"], "sid": sid})
 s1 = lancia("a", vs.SCARICA, {"sid": sid, "progetti": pronto["progetti"]}, pacco["pacco"])
 s2 = lancia("a", vs.SCARICA, {"sid": sid, "progetti": pronto["progetti"]}, pacco["pacco"])
@@ -10709,6 +10716,11 @@ def hz102(repo: Path, casa: Path) -> str | None:
     p = g["pronto"]
     if p["errore"] or not p["y"] or not str(p["progetti"]).endswith(re.sub(r"[^A-Za-z0-9]", "-", str(p["cartella"]))):
         return f"PREPARA non porta il repository allo stesso commit, o sbaglia la cartella di Claude: {p}"
+    if g["sgombra"] != [True, True, False, False, True]:
+        return f"SGOMBRA non mette nello stash il lavoro arrivato su A (#7323): {g['sgombra']}"
+    spo = (mod / "volta_sposta.py").read_text(encoding="utf-8")
+    if "            applicato = True\n" not in spo or "            sg = esegui(a, SGOMBRA," not in spo:
+        return "torna() non pulisce la cartella su A dopo APPLICA (#7323)"
     if g["scarica"] != [True, True, True, 2]:
         return f"la trascrizione non arriva intera, o una copia di prima non resta da parte: {g['scarica']}"
     if g["cattivo"] != [True, False]:
@@ -13070,7 +13082,7 @@ def hz156(repo: Path, casa: Path) -> str | None:
                      "if (!vociRipartenza(s.ripartenza).length && !s.progetto) return notify(",
                      'checklist: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? vociRipartenza(s.ripartenza).length : 0',
                      'chiave: chiave(s), ripartenza: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? s.ripartenza : null'),
-        "checklist.js": ("run(comandoRisposta(s.chiave, testo, TESTO_CHECKLIST_MAX));", "const gesti = gestiChecklist(this.lista, this.scelteConNote());",
+        "checklist.js": ("run(comandoRiga(s.chiave, testo, TESTO_CHECKLIST_MAX));", "const gesti = gestiChecklist(this.lista, this.scelteConNote());",
                          "try { r = await todo(g.argv); }", "listaChecklist(s.ripartenza, this.vista)",
                          'const r = await todo(["--progetto", shared("arturo.progetti")?.[p]?.nome ?? p, "--json"]);',
                          'return this.lista?.fonte === "ripartenza";', 'segna("bozze", s.sessionId, bozza);',
@@ -17645,6 +17657,9 @@ console.log(JSON.stringify({
   appena: m.statoMacchine([{ host: "macbook", irraggiungibile: "x" }], { macbook: ora - 10e3 }, (h) => nomi[h], ora)[0].testo,
   vuote: [m.statoMacchine(null).length, m.statoMacchine([{ macchina: "senza host" }]).length],
   spenta: m.statoMacchine([{ host: "windows", irraggiungibile: "ssh timeout", spenta: true }], { windows: ora - 3 * 3600e3 }, (h) => nomi[h], ora)[0],
+  campo: [m.campoSpostato({ gesto: "n", chiave: "a:1" }, { chiave: "b:2" }), m.campoSpostato({ gesto: "n", chiave: "a:1" }, { chiave: "a:1" }),
+    m.campoSpostato({ gesto: "n" }, { chiave: "b:2" }), m.campoSpostato({ gesto: "n", chiave: "a:1" }, null), m.campoSpostato(null, { chiave: "a:1" })],
+  riga: m.comandoRiga("qui:1", "ciao"),
 }));
 """
 
@@ -17654,7 +17669,10 @@ def hz211(repo: Path, casa: Path) -> str | None:
     mod_ = repo / "shared/volta/mods/arturo"
     coda = (mod_ / "coda.js").read_text(encoding="utf-8")
     volta = classe_volta(mod_)
-    for pezzo, perche in (('      if (c?.vista === "sessione") { if (testo) this.rispondi({ chiave: c.sessione }, testo); return; }', "il testo di N non va alla sessione"),
+    for pezzo, perche in (('      if (c?.vista === "sessione") { if (testo) this.scriviRiga(c.sessione, testo); return; }', "il testo di N non va alla sessione"),
+                          ('    run(comandoRiga(sessione, testo));', "N sulla riga non usa il comando della riga (#7322)"),
+                          ('      if (campoSpostato(this.scrivo, c)) {', "Invio non controlla che la riga del campo sia ancora quella (#7322)"),
+                          ('    this.scrivo = { gesto, chiave: this.davanti()?.chiave ?? null };', "il campo non ricorda la sua riga (#7322)"),
                           ('    if (a.azione === "menu") return this.menu(c);', "M non apre il menu"),
                           ("    run(`arturo.volta-menu-${r.sessione}`);", "il menu non è quello della sessione"),
                           ('  scrivi: ["coda-scrivi", "Scrivi", "N"], stop: ["coda-stop", "Ferma", null],', "la riga di sessione non ha Scrivi"),
@@ -17664,7 +17682,8 @@ def hz211(repo: Path, casa: Path) -> str | None:
         if pezzo not in coda:
             return f"coda.js: {perche}"
     for pezzo, perche in (("      macchine: statoMacchine(this.dati?.macchine, this.dati?.giuDa, nomeMacchina) };", "arturo.orchestra non porta le macchine"),
-                          ('      const w = scriviA({ vista: "sessione", sessione: k, vecchia: s.vecchia }, s, schedeRisposta(s));', "rispondiCoda scrive senza scriviA")):
+                          ('      const w = scriviA({ vista: "sessione", sessione: k, vecchia: s.vecchia }, s, schedeRisposta(s));', "rispondiCoda scrive senza scriviA"),
+                          ("    if (!carta && !riga) return notify(", "una scelta su una carta sparita parte come testo di chat (#7322)")):
         if pezzo not in volta:
             return f"volta.js: {perche}"
     node = shutil.which("node")
@@ -17692,6 +17711,14 @@ def hz211(repo: Path, casa: Path) -> str | None:
         return f"statoMacchine: una macchina che Herdr non raggiunge non è grigia e \"spenta\" (#7317): {d['spenta']}"
     if "m.spenta ? t.dim : t.blocked" not in coda:
         return "coda.js: la macchina spenta non è in grigio (#7317)"
+    # #7322: il campo legato alla sua riga (riga cambiata, stessa riga, campo vecchio, riga sparita, niente campo)
+    if d["campo"] != [True, False, False, True, False]:
+        return f"campoSpostato sbaglia (riga cambiata, stessa, senza chiave, sparita, senza campo): {d['campo']}"
+    if not d["riga"].startswith("arturo.coda-riga-qui:1-"):
+        return f"comandoRiga non fa il comando della riga: {d['riga']}"
+    comandi = (mod_ / "comandi.js").read_text(encoding="utf-8")
+    if 'if (cq) return { verbo: "coda-riga"' not in comandi:
+        return "comandi.js non instrada coda-riga (#7322)"
     return None
 
 
@@ -20052,6 +20079,10 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ('HZ102', 'shared/volta/mods/arturo/volta_sposta.py', '            applicato = True\n', ''),
+    ('HZ102', 'shared/volta/mods/arturo/volta_sposta.py', 'rc, out = g(top, "stash", "push", "-u", "-m", "volta-sposta-" + a["sid"])\nif rc != 0:\n    esci(errore="lo stash non parte', 'rc, out = 0, ""\nif rc != 0:\n    esci(errore="lo stash non parte'),
+    ('HZ102', 'shared/volta/mods/arturo/volta_sposta.py', 'if not out:\n    esci(ok=True, messo=False)\n', ''),
+    ('HZ211', 'shared/volta/mods/arturo/giudice.js', "    if (!carta && !riga) return notify(", "    if (false) return notify("),
     ('HZ89', 'shared/volta/mods/arturo/sessioni.js', '    if (presenti?.has(ind)) continue;\n', ''),
     ('HZ89', 'shared/volta/mods/arturo/sessioni.js', '    if (Number(c.riprova) > ora) return { fai: "attendi" };\n', ''),
     ('HZ89', 'shared/volta/mods/arturo/dati.js', ', irraggiungibile: true };', ' };'),
@@ -20220,7 +20251,9 @@ VELENI = [
     ("HZ211", "shared/volta/mods/arturo/sessioni.js", '.sort((a, b) => Number(Boolean(b.questa)) - Number(Boolean(a.questa)))', ''),
     ("HZ211", "shared/volta/mods/arturo/sessioni.js", 'const quando = da && da !== "da poco" ? ` ${da}` : "";', 'const quando = da ? ` ${da}` : "";'),
     ("HZ211", "shared/volta/mods/arturo/sessioni.js", "      if (m.spenta) return", "      if (false) return"),
-    ("HZ211", "shared/volta/mods/arturo/coda.js", '      if (c?.vista === "sessione") { if (testo) this.rispondi({ chiave: c.sessione }, testo); return; }\n', ""),
+    ("HZ211", "shared/volta/mods/arturo/coda.js", '      if (c?.vista === "sessione") { if (testo) this.scriviRiga(c.sessione, testo); return; }\n', ""),
+    ("HZ211", "shared/volta/mods/arturo/sessioni.js", "export const campoSpostato = (scrivo, c) => Boolean(scrivo?.chiave) && scrivo.chiave !== (c?.chiave ?? null);", "export const campoSpostato = (scrivo, c) => false;"),
+    ("HZ211", "shared/volta/mods/arturo/comandi.js", "  if (cq) return { verbo: \"coda-riga\", arg: { chiave: cq[1], testo: cq[2] }, lungo: false };\n", ""),
     ("HZ211", "shared/volta/mods/arturo/codasposta.js", "      macchine: statoMacchine(this.dati?.macchine, this.dati?.giuDa, nomeMacchina) };", " };"),
     ('HZ212', 'shared/volta/mods/arturo/sessioni.js', '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [] };', '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [{ gesto: NOTE, testo: "Nota", tasto: "N" }] };'),
     ('HZ212', 'shared/volta/mods/arturo/sessioni.js', '  return { forte: { ...apri, tasto: invioApre(c) ? "Invio" : "T" }, altre: opz, quiete };', '  return { forte: { ...apri, tasto: "Invio" }, altre: opz, quiete };'),

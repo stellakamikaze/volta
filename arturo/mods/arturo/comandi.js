@@ -105,6 +105,9 @@ export function instrada(c) {
   if (c === "giudice") return { verbo: "giudice", arg: null, lungo: false };
   const cr = /^coda-rispondi-([^:]+:[0-9A-Za-z]+)-((?:[0-9a-f]{4})+)$/.exec(c);
   if (cr) return { verbo: "coda-rispondi", arg: { chiave: cr[1], testo: cr[2] }, lungo: false };
+  // "coda-riga-<macchina:id>-<esadecimale>": il testo di N sulla riga di una sessione (comandoRiga, #7322).
+  const cq = /^coda-riga-([^:]+:[0-9A-Za-z]+)-((?:[0-9a-f]{4})+)$/.exec(c);
+  if (cq) return { verbo: "coda-riga", arg: { chiave: cq[1], testo: cq[2] }, lungo: false };
   // "coda-gesto-<chiave>-<esadecimale>": un gesto della carta col suo commento (comandoGesto di sessioni.js).
   const cg = /^coda-gesto-([^:]+:[0-9A-Za-z]+)-((?:[0-9a-f]{4})+)$/.exec(c);
   if (cg) return { verbo: "coda-gesto", arg: { chiave: cg[1], dati: cg[2] }, lungo: false };

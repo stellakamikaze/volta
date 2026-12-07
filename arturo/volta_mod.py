@@ -1604,12 +1604,18 @@ def pacco_buono(pacco: Path, sha: str) -> str:
         return "il pacchetto scaricato è rovinato (sha256 diverso)"
     try:
         with tarfile.open(pacco) as t:
-            nomi = [membro.name for membro in t.getmembers()]
+            membri = t.getmembers()
     except (tarfile.TarError, OSError, EOFError) as e:
         return "il pacchetto scaricato non si apre: %s" % str(e)[:120]
-    for nome in nomi:
-        if nome.startswith(("/", "..")) or "/../" in nome:
+    nomi = [membro.name for membro in membri]
+    for membro in membri:
+        nome = membro.name
+        if nome.startswith(("/", "..")) or "/../" in nome or nome.endswith("/.."):
             return "il pacchetto ha un percorso fuori posto: %s" % nome
+        # Solo file e cartelle: un collegamento porterebbe la scrittura fuori dalla cartella di lavoro, e il
+        # Python 3.9 di sistema (quello del LaunchAgent) estrae senza filtro, prima del controllo della firma (#7321).
+        if not (membro.isfile() or membro.isdir()):
+            return "il pacchetto ha un collegamento o un file speciale: %s" % nome
     if not any(nome in (APP_NUOVA + "/Contents/MacOS/Volta", "./" + APP_NUOVA + "/Contents/MacOS/Volta") for nome in nomi):
         return "nel pacchetto non c'è %s/Contents/MacOS/Volta" % APP_NUOVA
     return ""
