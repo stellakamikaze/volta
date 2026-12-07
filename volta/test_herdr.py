@@ -17615,6 +17615,7 @@ console.log(JSON.stringify({
     { host: "windows", giudice: "spento" }, { host: "nuova" }], { macbook: ora - 2 * 3600e3 }, (h) => nomi[h], ora),
   appena: m.statoMacchine([{ host: "macbook", irraggiungibile: "x" }], { macbook: ora - 10e3 }, (h) => nomi[h], ora)[0].testo,
   vuote: [m.statoMacchine(null).length, m.statoMacchine([{ macchina: "senza host" }]).length],
+  spenta: m.statoMacchine([{ host: "windows", irraggiungibile: "ssh timeout", spenta: true }], { windows: ora - 3 * 3600e3 }, (h) => nomi[h], ora)[0],
 }));
 """
 
@@ -17658,6 +17659,10 @@ def hz211(repo: Path, casa: Path) -> str | None:
         return f"statoMacchine sbaglia ordine o testi: {testi}"
     if [x["accesa"] for x in d["macchine"]] != [True, False, True, True] or d["appena"] != "MacBook · non risponde" or d["vuote"] != [0, 0]:
         return f"statoMacchine sbaglia accese, caduta appena vista o liste vuote: {d['macchine']} {d['appena']!r} {d['vuote']}"
+    if d["spenta"].get("testo") != "Windows · spenta da 3 ore" or d["spenta"].get("spenta") is not True:
+        return f"statoMacchine: una macchina che Herdr non raggiunge non è grigia e \"spenta\" (#7317): {d['spenta']}"
+    if "m.spenta ? t.dim : t.blocked" not in coda:
+        return "coda.js: la macchina spenta non è in grigio (#7317)"
     return None
 
 
@@ -20184,7 +20189,8 @@ VELENI = [
     ("HZ211", "shared/volta/mods/arturo/sessioni.js", '  if (c.vista === "sessione" && k === "m") return { azione: "menu" };\n', ""),
     ("HZ211", "shared/volta/mods/arturo/sessioni.js", '  if (fase(s) === "attiva" && !(Number(schede) > 0)) return { errore: "lavora in background: aprila e scrivi nella sua scheda" };\n', ""),
     ("HZ211", "shared/volta/mods/arturo/sessioni.js", '.sort((a, b) => Number(Boolean(b.questa)) - Number(Boolean(a.questa)))', ''),
-    ("HZ211", "shared/volta/mods/arturo/sessioni.js", '${da && da !== "da poco" ? ` ${da}` : ""}', '${da ? ` ${da}` : ""}'),
+    ("HZ211", "shared/volta/mods/arturo/sessioni.js", 'const quando = da && da !== "da poco" ? ` ${da}` : "";', 'const quando = da ? ` ${da}` : "";'),
+    ("HZ211", "shared/volta/mods/arturo/sessioni.js", "      if (m.spenta) return", "      if (false) return"),
     ("HZ211", "shared/volta/mods/arturo/coda.js", '      if (c?.vista === "sessione") { if (testo) this.rispondi({ chiave: c.sessione }, testo); return; }\n', ""),
     ("HZ211", "shared/volta/mods/arturo/codasposta.js", "      macchine: statoMacchine(this.dati?.macchine, this.dati?.giuDa, nomeMacchina) };", " };"),
     ('HZ212', 'shared/volta/mods/arturo/sessioni.js', '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [] };', '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [{ gesto: NOTE, testo: "Nota", tasto: "N" }] };'),
