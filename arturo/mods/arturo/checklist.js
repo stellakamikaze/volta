@@ -17,7 +17,7 @@
 // Una riga: casella "lavoraci adesso" (casella, numero e testo sono un bersaglio solo), poi i gesti Già fatto,
 // Scarta, Rimanda, A Claude (A te se è già di Claude) e "+ Nota". Niente parte finché non si preme "Manda":
 // prima i gesti sui todo con `arturo todo` (gestiChecklist di azioni.js), poi il messaggio alla sessione col
-// comando della Coda (comandoRisposta). Invio manda; nel dialogo Esc con qualcosa di scelto avvisa e solo la
+// comando della riga di sessione (comandoRiga, #7322). Invio manda; nel dialogo Esc con qualcosa di scelto avvisa e solo la
 // seconda chiude. I campi (InputState) nascono in init o nei timer: dentro render() non nascono.
 
 import { div, svg } from "gpui-kit";
@@ -26,7 +26,7 @@ import { theme, props, closeOverlay, openOverlay, run, shared, setShared, notify
 import { ICONA } from "./comuni.js";
 import { todo } from "./dati.js";
 import { gestiChecklist } from "./azioni.js";
-import { listaChecklist, riportaScelte, testoChecklist, comandoRisposta, nomeProgetto, etichettaGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
+import { listaChecklist, riportaScelte, testoChecklist, comandoRiga, nomeProgetto, etichettaGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE } from "./misure.js";
 
 // La casella è un bersaglio da cliccare, come quella dei todo (todo.js, DESIGN.md: 18 px, raggio 5).
@@ -194,7 +194,7 @@ export class Checklist {
         }
         if (gesti.length) setShared("arturo.scritto", Date.now());
         segna("bozze", s.sessionId, bozza);
-        run(comandoRisposta(s.chiave, testo, TESTO_CHECKLIST_MAX));
+        run(comandoRiga(s.chiave, testo, TESTO_CHECKLIST_MAX));
         segna("aperte", s.sessionId, false);
         if (errori.length) notify({ title: "Alcuni gesti non sono riusciti", body: errori.join(" · ").slice(0, 300), level: "warning" });
       } catch (e) {

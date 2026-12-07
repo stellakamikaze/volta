@@ -180,6 +180,7 @@ export class Barra {
     else if (c === "coda" && senzaCoda(layout())) notify({ title: "Il Direttore non c'è in questa finestra", body: "Questa finestra è di una versione vecchia: aggiorna Volta e riaprila.", level: "warning" });
     else if (c === "coda") { run("layout.select", { stack: STACK, child: CODA }); setShared("arturo.coda.apri", Date.now()); }
     else if (c === "coda-rispondi") this.volta.rispondiCoda(arg.chiave, decodifica(arg.testo), cx);
+    else if (c === "coda-riga") this.volta.rispondiCoda(arg.chiave, decodifica(arg.testo), cx, null, true);
     else if (c === "giudice") this.volta.giudice(cx);
     // ⌘⇧S: la checklist della ripartenza (checklist.js); dalla Coda con la chiave della sessione.
     else if (c === "checklist") this.volta.checklist(arg);

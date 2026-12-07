@@ -353,8 +353,11 @@ if g(top, "rev-parse", "HEAD")[1] != a["testa"]:
     esci(errore="la cartella su questa macchina non è al commit della sessione")
 dati = json.loads(sys.stdin.read())
 def indietro(perche):
-    rc, out = g(top, "stash", "push", "-u", "-m", "volta-sposta-" + a["sid"])
-    messo = rc == 0 and "No local changes" not in out
+    # niente da mettere da parte si legge dallo stato, in ogni lingua di git (#7323)
+    rc, out = g(top, "status", "--porcelain")
+    if rc == 0 and out:
+        rc, out = g(top, "stash", "push", "-u", "-m", "volta-sposta-" + a["sid"])
+    messo = rc == 0 and bool(out)
     esci(errore=perche + ("; il lavoro arrivato è nello stash volta-sposta-%s" % a["sid"][:8] if messo else ""))
 diff = base64.b64decode(dati.get("diff") or "")
 if diff:
@@ -378,6 +381,22 @@ with tarfile.open(fileobj=io.BytesIO(base64.b64decode(dati.get("nuovi") or "")),
 if impronta(top) != a["impronta"]:
     indietro("le modifiche arrivate non sono uguali a quelle di partenza")
 esci(ok=True)
+'''
+
+# Sulla macchina di arrivo, quando lo spostamento cade dopo APPLICA (#7323, 7/12/2026): il lavoro arrivato va
+# nello stesso stash di indietro(), così la cartella torna pulita e il prossimo tentativo non si ferma su
+# "file non salvati". {"ok", "messo"} oppure {"errore"}.
+SGOMBRA = COMUNE + r'''
+top = os.path.normpath(os.path.join(base, a["top"]))
+rc, out = g(top, "status", "--porcelain")
+if rc != 0:
+    esci(errore="lo stato della cartella non si legge: %s" % ultima(out))
+if not out:
+    esci(ok=True, messo=False)
+rc, out = g(top, "stash", "push", "-u", "-m", "volta-sposta-" + a["sid"])
+if rc != 0:
+    esci(errore="lo stash non parte: %s" % ultima(out))
+esci(ok=True, messo=True)
 '''
 
 # Su una macchina: il lavoro di claude agents che tiene la conversazione `sid`, e il percorso di claude.
@@ -571,7 +590,15 @@ def sposta(da, a, id_lavoro, sid, cartella, progetto=None, titolo=None):
         ora = trova(da, sid)
         if ora.get("errore") or ora.get("pid"):
             return {"errore": "claude stop non ferma la sessione su %s: %s; resta lì" % (vs.chi(da), fermata["errore"])}
+    applicato = False  # APPLICA è andato: da qui un errore deve anche pulire la cartella su A (#7323)
+
     def torna(perche):
+        if applicato:
+            sg = esegui(a, SGOMBRA, {"top": gi["top"], "sid": sid}, timeout=ATTESA_PACCO)
+            if sg.get("errore"):
+                perche += "; su %s le modifiche arrivate restano nella cartella (%s)" % (vs.chi(a), sg["errore"])
+            elif sg.get("messo"):
+                perche += "; su %s le modifiche arrivate sono nello stash volta-sposta-%s" % (vs.chi(a), sid[:8])
         r = riprendi_su(da, sid, cartella, titolo)
         dove = "riaperta su %s" % vs.chi(da) if not r.get("errore") else "e non si riapre su %s: %s" % (vs.chi(da), r["errore"])
         return {"errore": "%s; la sessione è %s" % (perche, dove)}
@@ -585,6 +612,7 @@ def sposta(da, a, id_lavoro, sid, cartella, progetto=None, titolo=None):
                            entrata=json.dumps({"diff": mod["diff"], "nuovi": mod["nuovi"]}), timeout=ATTESA_PACCO)
             if messe.get("errore"):
                 return torna("le modifiche non salvate non arrivano su %s: %s" % (vs.chi(a), messe["errore"]))
+            applicato = True
     pacco = esegui(da, PACCO, {"trascrizione": letto["trascrizione"], "sid": sid}, timeout=ATTESA_PACCO)
     if pacco.get("errore") or not pacco.get("pacco"):
         return torna("non leggo la conversazione su %s: %s" % (vs.chi(da), pacco.get("errore") or "pacco vuoto"))
