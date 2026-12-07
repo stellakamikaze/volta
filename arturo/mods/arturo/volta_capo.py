@@ -670,11 +670,19 @@ def scrivi_report(righe, m, ora, avvisi):
     f = os.path.join(cartella, "coda-%s.md" % d.strftime("%Y-%m-%d"))
     if os.path.isfile(f):
         return None
+    # Prima un file a parte, poi os.replace (revisione del 7/12, #7325): un giro interrotto a metà lasciava un
+    # report troncato, e l'isfile() qui sopra non lo riscriveva più.
+    tmp = "%s.%d.tmp" % (f, os.getpid())
     try:
         os.makedirs(cartella, exist_ok=True)
-        with open(f, "w", encoding="utf-8") as fh:
+        with open(tmp, "w", encoding="utf-8") as fh:
             fh.write(report(righe, m, ora))
+        os.replace(tmp, f)
     except OSError as e:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
         avvisi.append("il report della domenica non si scrive: %s" % taglia(e, 120))
         return None
     return f

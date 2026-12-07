@@ -190,8 +190,23 @@ if "LOCALE" in out:
     m = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(m)
     c = m.config()
-    # Dal 21/11/2026 scarica() torna anche il tag (tre valori); quello di prima due.
-    fonte, motivo = m.scarica(c.get("mod_sorgente") or "", str(c.get("mod_ramo") or m.RAMO))[:2]
+    # scarica() riscrive il clone in cache/mod-git: sotto il lucchetto del controllo, come fanno controlla e
+    # installa, o un controllo a metà vede il clone cambiare (revisione del 7/12, #7325). Uno script senza
+    # lucchetto() scarica come prima. Il lucchetto si lascia prima di installa, che lo prende da sé.
+    prendi = getattr(m, "lucchetto", None)
+    l = prendi() if prendi else None
+    if prendi and l is None:
+        print(json.dumps({"errore": "un controllo di Volta è in corso qui: riprova fra poco", "passi": passi}))
+        sys.exit(0)
+    try:
+        # Dal 21/11/2026 scarica() torna anche il tag (tre valori); quello di prima due.
+        fonte, motivo = m.scarica(c.get("mod_sorgente") or "", str(c.get("mod_ramo") or m.RAMO))[:2]
+    finally:
+        if l is not None:
+            try:
+                l.rmdir()
+            except OSError:
+                pass
     if fonte is None:
         print(json.dumps({"errore": "non scarico il ramo: %s" % motivo, "passi": passi}))
         sys.exit(0)

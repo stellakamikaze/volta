@@ -175,6 +175,9 @@ export async function arturo(comando, args, errore) {
   const p = arturoUnaVolta(comando, args, errore);
   voli[chiave] = { da: Date.now(), p };
   const r = await p;
+  // Solo la voce di questo lancio: una promessa vecchia che torna dopo il rilancio di voloArturo() cancellava
+  // o segnava appesa la voce del comando nuovo, ancora in volo (revisione del 7/12, #7325).
+  if (voli[chiave]?.p !== p) return r;
   // appeso: la voce resta, con l'ora, così per ARTURO_PAUSA_MS nessuno ne lancia un altro
   if (r.errore === ARTURO_APPESO) voli[chiave] = { da: voli[chiave].da, appeso: Date.now() };
   else delete voli[chiave];
@@ -824,10 +827,15 @@ export async function svuotaRegistro(py) {
   if (!codaRegistro.length) return;
   const mio = (registroInCorso = Date.now());
   const coda = codaRegistro.splice(0, codaRegistro.length);
+  // Un lotto che fallisce perde solo i suoi eventi: prima il primo errore saltava anche i lotti dopo, già tolti
+  // dalla coda (revisione del 7/12, #7325).
   try {
-    for (const lotto of lottiRegistro(coda))
-      await exec(py, [`${appHome()}/mods/arturo/volta_registro.py`, ...entroDi("registro"), "scrivi", "--righe", JSON.stringify(lotto)], { timeout: tettoDi("registro") });
-  } catch { /* il registro non ferma Volta */ } finally {
+    for (const lotto of lottiRegistro(coda)) {
+      try {
+        await exec(py, [`${appHome()}/mods/arturo/volta_registro.py`, ...entroDi("registro"), "scrivi", "--righe", JSON.stringify(lotto)], { timeout: tettoDi("registro") });
+      } catch { /* il registro non ferma Volta */ }
+    }
+  } finally {
     if (registroInCorso === mio) registroInCorso = false;
   }
 }
