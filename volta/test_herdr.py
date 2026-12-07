@@ -5051,7 +5051,7 @@ const b = "\\u2500".repeat(30);
 console.log(JSON.stringify({
   comando: m.comandoCambio(s, "nome", "Aè"),
   nome: giro("nome", "  Preventivo  per\\tl'estate \\u00e8 \\ud83d\\ude42  "), lungo: giro("nome", "x".repeat(90)).valore.length, vuoto: giro("nome", "   "),
-  progetto: giro("progetto", "Due Monti"), accenti: giro("progetto", "Caffè & Tè").valore, niente: giro("progetto", " -- "),
+  progetto: giro("progetto", "Due Monti"), accenti: giro("progetto", "Caffè & Tè").valore, trattini: giro("progetto", "a--b_c").valore, niente: giro("progetto", " -- "),
   storti: [m.leggiCambio("volta-cambia-altro-0041-ab12"), m.leggiCambio("volta-cambia-nome-004-ab12"), m.leggiCambio("volta-gesto-rinomina-ab12")],
   cambia: m.CAMBIA,
   noti: m.progettiNoti({ sessioni: [{ progetto: "zeta" }, { progetto: null }, { progetto: "Due Monti" }] }, ["arturo", "zeta", ""]),
@@ -5151,7 +5151,7 @@ def hz59(repo: Path, casa: Path) -> str | None:
     puri = {"comando": "arturo.volta-cambia-nome-004100e8-torre-due:ab12-cd34",
             "nome": {"cosa": "nome", "valore": "Preventivo per l'estate è 🙂", "id": "torre-due:ab12-cd34"}, "lungo": 60,
             "vuoto": {"cosa": "nome", "valore": "", "id": "torre-due:ab12-cd34"},
-            "progetto": {"cosa": "progetto", "valore": "due-monti", "id": "torre-due:ab12-cd34"}, "accenti": "caffe-te", "niente": None,
+            "progetto": {"cosa": "progetto", "valore": "due-monti", "id": "torre-due:ab12-cd34"}, "accenti": "caff-t", "trattini": "a-b-c", "niente": None,
             "storti": [None, None, None], "cambia": {"rinomina": "nome", "progetto": "progetto"},
             "noti": ["arturo", "due-monti", "zeta"], "filtro": [["mondo", "due-monti"], ["a", "b"]],
             "casella": [True, True, True, False, False, False, False, False], "portare": ["Nome", None, None, None, None],
@@ -11360,7 +11360,7 @@ def hz113(repo: Path, casa: Path) -> str | None:
         return f"aggancia di una sessione di volta: {d['agganciata']}, attesa una scheda nello spazio herdr-arturo"
     if d["aperta"] != [{"cmd": "space.select", "id": "s2"}]:
         return f"apri(volta) (Lavoraci) non va nello spazio della sessione: {d['aperta']}"
-    if d["stessoSlug"] != "due-monti":
+    if d["stessoSlug"] != "due-mont":  # lo slug di Arturo non toglie gli accenti (#5323)
         return f"slug di dati.js non è quello di sessioni.js: {d['stessoSlug']}"
     # senza lo spazio del progetto: nasce uno spazio volta, con la chiave della scheda
     d = gira([libero])
@@ -21771,7 +21771,9 @@ VELENI = [
     ("HZ58", "hooks/scheda-terminale.py", '        if not persona:\n            try:\n                f.unlink()', '        if False:\n            try:\n                f.unlink()'),
     ("HZ54", "shared/volta/mods/arturo/sessioni.js", '  out.push({ verbo: "rinomina", testo: "Rinomina…" });\n', ''),
     ("HZ59", "shared/volta/mods/arturo/sessioni.js", '.replace(/\\s+/g, " ").trim().slice(0, 60).trim();', '.trim();'),
-    ("HZ59", "shared/volta/mods/arturo/sessioni.js", '.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "")\n', '\n'),
+    # il veleno rimette lo slug di prima del 7/12/2026, che toglieva gli accenti e teneva i doppi trattini (#5323)
+    ("HZ59", "shared/volta/mods/arturo/sessioni.js", 'export const progettoNuovo = (testo) => slug(testo).slice(0, 40)',
+     'export const progettoNuovo = (testo) => String(testo ?? "").toLowerCase().normalize("NFD").replace(/[\\u0300-\\u036f]/g, "").replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40)'),
     ("HZ59", "shared/volta/mods/arturo/sessioni.js", '.padStart(4, "0")).join("");', ').join("");'),
     ("HZ59", "shared/volta/mods/arturo/sessioni.js", '  if (m[1] === "progetto" && !valore) return null;\n', ''),
     ("HZ59", "shared/volta/mods/arturo/sessioni.js", 'const valore = m[1] === "nome" ? nomeNuovo(decodifica(m[2])) : progettoNuovo(decodifica(m[2]));', 'const valore = decodifica(m[2]);'),
