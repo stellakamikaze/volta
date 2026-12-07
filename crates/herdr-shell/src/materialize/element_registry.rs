@@ -161,11 +161,6 @@ struct Marked {
     id: SharedString,
 }
 
-impl IntoElement for Marked {
-    type Element = Self;
-    fn into_element(self) -> Self { self }
-}
-
 impl gpui::Element for Marked {
     type RequestLayoutState = ();
     type PrepaintState = ();

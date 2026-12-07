@@ -2811,11 +2811,6 @@ struct SizedSvg {
     path: SharedString,
 }
 
-impl IntoElement for SizedSvg {
-    type Element = Self;
-    fn into_element(self) -> Self { self }
-}
-
 impl gpui::Element for SizedSvg {
     type RequestLayoutState = ();
     type PrepaintState = ();
