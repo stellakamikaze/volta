@@ -9697,6 +9697,35 @@ def hz89(repo: Path, casa: Path) -> str | None:
                 return f"congeda non ferma e riprende una sessione in un repo fidato (#7076): {chiamate}, {e_}"
         conf.unlink()
         (lavoro / ".git").rmdir()
+        # un worktree (#7320, 7/12/2026): se il repo principale è fidato, Volta fida il worktree in ~/.claude.json
+        # e il congedo parte; le altre voci del file restano. Con il repo non fidato il file non cambia.
+        principale = casa / "principale"
+        (principale / ".git" / "worktrees" / "w").mkdir(parents=True)
+        (principale / ".git" / "worktrees" / "w" / "commondir").write_text("../..\n", encoding="utf-8")
+        (lavoro / ".git").write_text(f"gitdir: {principale / '.git' / 'worktrees' / 'w'}\n", encoding="utf-8")
+        for fidati, fermare in (([casa], False), ([casa, principale], True)):
+            voci = {str(x): {"hasTrustDialogAccepted": True} for x in fidati}
+            voci[str(lavoro)] = {"allowedTools": ["x"]}
+            prima = {"numStartups": 3, "projects": voci}
+            conf.write_text(json.dumps(prima), encoding="utf-8")
+            visto.unlink(missing_ok=True)
+            viva.unlink(missing_ok=True)
+            r = subprocess.run([sys.executable, str(sonda), "congeda", "qui", "aaaa1111", "aaaa1111-bbbb-cccc", "--cartella", str(lavoro)],
+                               capture_output=True, text=True, timeout=90, env=env)
+            chiamate = [x.strip().splitlines() for x in (visto.read_text(encoding="utf-8").split("== ") if visto.exists() else []) if x.strip()]
+            dopo = json.loads(conf.read_text(encoding="utf-8"))
+            try:
+                e_ = json.loads(r.stdout.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                e_ = {}
+            if not fermare and (chiamate or dopo != prima or not e_.get("rifiutata")):
+                return f"il worktree di un repo non fidato diventa fidato, o la sessione si ferma (#7320): {chiamate}, {dopo}, {e_}"
+            atteso = {**prima, "projects": {**voci, str(lavoro).replace(os.sep, "/"): {"allowedTools": ["x"], "hasTrustDialogAccepted": True}}}
+            if fermare and (dopo != atteso or not chiamate or chiamate[0][1:] != ["stop", "aaaa1111"] or not e_.get("ok")):
+                return f"il worktree di un repo fidato non diventa fidato, o il congedo non parte (#7320): {chiamate}, {dopo}, {e_}"
+        conf.unlink()
+        (lavoro / ".git").unlink()
+        shutil.rmtree(principale)
         cj = (mod / "congedo.js").read_text(encoding="utf-8")
         if 'c.auto && !r.fermata) {' not in cj or "this.fiduciaDetta.has(sid)" not in cj:
             return "congedo.js registra 'lasciata aperta' una sessione già ferma, o ripete l'avviso di fiducia a ogni giro (#7076)"
@@ -21481,6 +21510,9 @@ VELENI = [
     ("HZ249", "shared/volta/mods/arturo/aperture.js", "  if (filaPasso && Date.now() - filaPasso > (filaNasce ? 2 * NASCITA_MAX : NASCITA_MAX)) {", "  if (false) {"),
     ("HZ249", "shared/volta/mods/arturo/aperture.js", "    if (nasceva) {\n      compitiInFila.shift();", "    {\n      compitiInFila.shift();"),
     ("HZ249", "shared/volta/mods/arturo/aperture.js", "          if (!vivo()) return esito;\n          filaPasso = Date.now();", "          filaPasso = Date.now();"),
+    ("HZ89", "shared/volta/mods/arturo/volta_sonda.py", "if fidata(base) is False:\n    fida_worktree(base)\n", ""),
+    ("HZ89", "shared/volta/mods/arturo/volta_sonda.py", "    if not repo or fidata(repo) is not True:\n", "    if not repo:\n"),
+    ("HZ89", "shared/volta/mods/arturo/volta_sonda.py", "        voce = pr.get(chiave) if isinstance(pr.get(chiave), dict) else {}\n", "        voce = {}\n"),
     ("HZ250", "shared/volta/mods/arturo/coda.js", '    usoDirettore("apri", { come: "prima" });\n', ""),
     ("HZ250", "shared/volta/mods/arturo/coda.js", '      usoDirettore("apri");\n', ""),
     ("HZ250", "shared/volta/mods/arturo/coda.js", '      usoDirettore("pulsante", { gesto: v.gesto === "opzione" ? `opzione ${v.i + 1}` : v.gesto, tipo: c.vista ?? "carta" });\n', ""),

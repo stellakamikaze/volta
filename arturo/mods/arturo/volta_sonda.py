@@ -1031,6 +1031,66 @@ def fidata(c):
         if su == p:
             return False
         p = su
+def repo_del_worktree(w):
+    """Il repo principale del worktree `w` (`.git` è un file "gitdir: <repo>/.git/worktrees/<nome>"), o None."""
+    try:
+        with open(os.path.join(w, ".git"), encoding="utf-8") as fh:
+            riga = fh.readline().strip()
+        if not riga.startswith("gitdir:"):
+            return None
+        gd = riga[len("gitdir:"):].strip()
+        gd = gd if os.path.isabs(gd) else os.path.join(w, gd)
+        with open(os.path.join(gd, "commondir"), encoding="utf-8") as fh:
+            comune = fh.read().strip()
+    except OSError:
+        return None
+    comune = os.path.normpath(comune if os.path.isabs(comune) else os.path.join(gd, comune))
+    return os.path.dirname(comune) if os.path.basename(comune) == ".git" else None
+def fida_worktree(c):
+    """La fiducia dei worktree (#7320, 7/12/2026): claude --bg rifiuta un worktree anche se il
+    suo repo è fidato, e il congedo lasciava aperte le sessioni dei worktree (26 su 52 in una settimana). Se `c`
+    sta in un worktree e il repo principale è fidato, il worktree diventa fidato in ~/.claude.json. Un repo mai
+    aperto a mano resta com'è. Claude Code scrive lo stesso file: si rilegge subito prima, si cambia solo la
+    voce del worktree e si sostituisce il file in un colpo solo. Torna True se ha scritto."""
+    p = os.path.abspath(c)
+    while not os.path.exists(os.path.join(p, ".git")):
+        su = os.path.dirname(p)
+        if su == p:
+            return False
+        p = su
+    if not os.path.isfile(os.path.join(p, ".git")):
+        return False
+    repo = repo_del_worktree(p)
+    if not repo or fidata(repo) is not True:
+        return False
+    conf = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or casa, ".claude.json")
+    tmp = "%s.volta-%d" % (conf, os.getpid())
+    try:
+        with open(conf, encoding="utf-8") as fh:
+            d = json.load(fh)
+        pr = d.setdefault("projects", {})
+        if not isinstance(pr, dict):
+            return False
+        chiave = p.replace("\\", "/")  # come le scrive Claude Code, anche su Windows
+        voce = pr.get(chiave) if isinstance(pr.get(chiave), dict) else {}
+        voce["hasTrustDialogAccepted"] = True
+        pr[chiave] = voce
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(d, fh, indent=2, ensure_ascii=False)
+        try:
+            os.chmod(tmp, os.stat(conf).st_mode & 0o777)
+        except OSError:
+            pass
+        os.replace(tmp, conf)
+        return True
+    except (OSError, ValueError, AttributeError, TypeError):
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return False
+if fidata(base) is False:
+    fida_worktree(base)
 if a.get("verifica"):
     # solo la prova, prima di claude stop: riprendi_con non ferma una sessione che poi non riparte
     esci(fidata=fidata(base), cartella=base)
