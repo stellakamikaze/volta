@@ -841,6 +841,11 @@ uscita = {"claude": cl, "sessioni": sessioni}
 # Il campo c'e solo dove l'hook esiste (#6217): senza hook nessuno giudica, e la riga Permessi non compare.
 if os.path.exists(os.path.join(radice, "hooks", "giudice-permessi.py")):
     uscita["giudice"] = "spento" if os.path.exists(os.path.join(radice, "cache", "giudice-spento")) else "acceso"
+# lo spazio libero della cartella home, in GB (7/12/2026: Amaltea piena rifiutava ogni hc exec)
+try:
+    uscita["libero_gb"] = round(shutil.disk_usage(os.path.expanduser("~")).free / 1e9, 1)
+except OSError:
+    pass
 rotta = nascite()
 # Documenti appeso: al più una prova al minuto, e "da" resta l'ora della prima volta finché dura
 #PERMESSO#
@@ -1785,6 +1790,23 @@ def dorme(nome):
     return bool(v.get("giu")) and time.time() - (v.get("piena") or 0) < FASI["riprova"]
 
 
+# Sotto questi GB liberi la sonda scrive l'avviso "disco" nel registro, al più una volta ogni DISCO_OGNI secondi
+# per macchina (7/12/2026: con 170 MB liberi Amaltea rispondeva "No space left on device" a ogni hc exec).
+DISCO_MINIMO = 5
+DISCO_OGNI = 3600
+
+
+def disco_pieno(nome, libero):
+    """Scrive l'avviso del disco quasi pieno di `nome` se `libero` (GB) è sotto DISCO_MINIMO. Vero se l'ha scritto."""
+    if not isinstance(libero, (int, float)) or isinstance(libero, bool) or libero >= DISCO_MINIMO:
+        return False
+    if time.time() - float(memoria(nome).get("disco") or 0) < DISCO_OGNI:
+        return False
+    ricorda(nome, disco=time.time())
+    registro.registra("disco", macchina=nome, esito="pieno", errore="%.1f GB liberi" % libero, livello="avviso")
+    return True
+
+
 def errore_di_hc(out, err):
     """La riga d'errore di hc ({"error": {...}}: macchina irraggiungibile, linea persa), oppure None."""
     for testo in (err, out):
@@ -1798,7 +1820,22 @@ def errore_di_hc(out, err):
     return None
 
 
-def remoto(nome, codice, args=(), attesa=None, entro=None, entrata=None, nudo=None):
+def linea_persa(riga):
+    """Vero se la riga d'errore di hc dice che la linea ssh del core si è rotta durante la chiamata
+    ("lost the line to X during the call", kind unavailable): la macchina è accesa, la linea torna da sola.
+    Diversa da "X is unreachable", dove Herdr non la raggiunge proprio (7/12/2026)."""
+    try:
+        e = json.loads((riga or "").strip()).get("error")
+    except (ValueError, AttributeError):
+        return False
+    return isinstance(e, dict) and e.get("kind") == "unavailable" and "lost the line" in str(e.get("message", ""))
+
+
+# La pausa prima di riprovare una lettura dopo la linea persa: il core riapre la linea in circa un secondo.
+PAUSA_LINEA = 1.0
+
+
+def remoto(nome, codice, args=(), attesa=None, entro=None, entrata=None, nudo=None, riprova=False):
     """`codice` con Python su `nome` via hc exec: l'unico lancio su un'altra macchina di Volta (#5580).
 
     Prova per primo il Python che ha risposto l'ultima volta da `nome` (memoria), poi l'altro, e passa al
@@ -1811,35 +1848,54 @@ def remoto(nome, codice, args=(), attesa=None, entro=None, entrata=None, nudo=No
     None per il solo `nudo`. `nudo`: un programma provato prima dei Python, con `args` (claude, #5555).
     `entrata`: il testo per stdin (hc exec -i). Tetto: `attesa` secondi, oppure fino a `entro`
     (time.monotonic), mai oltre la scadenza del comando. Torna (rc, out, err, py): `py` è il programma
-    partito, None se non è partito niente (allora rc, out, err sono del primo tentativo)."""
+    partito, None se non è partito niente (allora rc, out, err sono del primo tentativo).
+
+    La linea persa (linea_persa) non segna la macchina come caduta: prima una sola linea rotta per un
+    secondo la faceva leggere col tetto corto di FASI["dorme"] per FASI["riprova"] secondi, e via relay o
+    alla riconnessione 2 s non bastano, così restava irraggiungibile 10 minuti (registro 1-7/12/2026, 145
+    episodi su Amaltea accesa). `riprova`: solo per le letture, che si possono ripetere; dopo la linea persa
+    aspetta PAUSA_LINEA e ripete una volta, nello stesso tetto. Se anche la seconda perde la linea, la
+    macchina è caduta. Una nascita o un gesto non si ripetono mai."""
     buono = memoria(nome).get("python")
     ordine = ([buono] + [p for p in PYTHON if p != buono]) if buono in PYTHON else list(PYTHON)
     progs = ([nudo] if nudo else []) + (ordine if codice is not None else [])
     fermo = None  # il primo tentativo che non è partito
     for n, prog in enumerate(progs):
-        t = attesa if attesa is not None else FASI["remoto"]
-        if entro is not None:
-            t = min(t, entro - time.monotonic())
-        resta = resta_al_comando()
-        if resta is not None:
-            t = min(t, resta - 1)
-        if t < 1.5:
-            raise NonRisponde("%s non ha risposto in tempo" % chi(nome))
-        th = max(1, round(t) - (5 if t >= 30 else 1))
-        corpo = [prog] if prog == nudo else [prog, "-c", codice(th) if callable(codice) else codice]
-        argv = hc() + ["exec", "--on", nome, "--timeout", str(th)] + (["-i"] if entrata is not None else []) \
-            + corpo + list(args)
-        try:
-            rc, out, err = lancia(argv, timeout=t, prova=n < len(progs) - 1, entrata=entrata)
-        except subprocess.TimeoutExpired:
-            caduta(nome)
-            raise NonRisponde("%s non ha risposto in %d s" % (chi(nome), t)) from None
-        except OSError as e:
-            raise NonRisponde("%s non risponde: %s" % (chi(nome), str(e)[:160])) from None
+        tentativi = 2 if riprova else 1
+        for volta in range(tentativi):
+            t = attesa if attesa is not None else FASI["remoto"]
+            if entro is not None:
+                t = min(t, entro - time.monotonic())
+            resta = resta_al_comando()
+            if resta is not None:
+                t = min(t, resta - 1)
+            if t < 1.5:
+                raise NonRisponde("%s non ha risposto in tempo" % chi(nome))
+            th = max(1, round(t) - (5 if t >= 30 else 1))
+            corpo = [prog] if prog == nudo else [prog, "-c", codice(th) if callable(codice) else codice]
+            argv = hc() + ["exec", "--on", nome, "--timeout", str(th)] + (["-i"] if entrata is not None else []) \
+                + corpo + list(args)
+            try:
+                rc, out, err = lancia(argv, timeout=t, prova=n < len(progs) - 1, entrata=entrata)
+            except subprocess.TimeoutExpired:
+                caduta(nome)
+                raise NonRisponde("%s non ha risposto in %d s" % (chi(nome), t)) from None
+            except OSError as e:
+                raise NonRisponde("%s non risponde: %s" % (chi(nome), str(e)[:160])) from None
+            riga = errore_di_hc(out, err) if rc != 0 and not (rc == 9009 or non_parte(out, err)) else None
+            if not (riga and linea_persa(riga)):
+                break
+            ultima = volta == tentativi - 1
+            registro.registra("linea persa", macchina=nome, esito="caduta" if ultima and riprova else
+                              ("riprovo" if not ultima else "non ripeto"), livello="avviso")
+            if ultima:
+                if riprova:
+                    caduta(nome)
+                raise NonRisponde("%s non risponde: %s" % (chi(nome), errore_hc(riga)))
+            time.sleep(PAUSA_LINEA)
         if rc != 0 and (rc == 9009 or non_parte(out, err)):
             fermo = fermo or (rc, out, err)
             continue
-        riga = errore_di_hc(out, err) if rc != 0 else None
         if riga:
             caduta(nome)
             raise NonRisponde("%s non risponde: %s" % (chi(nome), errore_hc(riga)))
@@ -1875,7 +1931,7 @@ def sonda_remota(nome, entro=None, fresca=False):
     sonda = lambda t: ("T=%d;C=%d;import sys,base64,zlib;exec(zlib.decompress(base64.b64decode(sys.stdin.read())))"  # noqa: E731
                        % (max(2, t - 3), eta))
     try:
-        rc, out, err, py = remoto(nome, sonda, entro=entro, attesa=ATTESA_LETTURA, entrata=compressa)
+        rc, out, err, py = remoto(nome, sonda, entro=entro, attesa=ATTESA_LETTURA, entrata=compressa, riprova=True)
         if py:
             if rc != 0:
                 raise RuntimeError(ultima_riga(out, err, rc))
@@ -1884,7 +1940,8 @@ def sonda_remota(nome, entro=None, fresca=False):
             except ValueError:
                 raise RuntimeError("risposta senza JSON") from None
         # senza Python: l'elenco nudo di claude agents, senza progetto né ultime parole
-        rc, out, err, py = remoto(nome, None, ["agents", "--json"], entro=entro, attesa=ATTESA_LETTURA, nudo="claude")
+        rc, out, err, py = remoto(nome, None, ["agents", "--json"], entro=entro, attesa=ATTESA_LETTURA, nudo="claude",
+                                  riprova=True)
     except NonRisponde as e:
         raise RuntimeError(str(e)) from None
     if py is None:
@@ -1985,6 +2042,7 @@ def raccogli(viste=None, prima=None, entro=None, fresca=False, parziale=None):
             v["nascita"] = d["nascita"]
         if d.get("giudice") in ("acceso", "spento"):
             v["giudice"] = d["giudice"]
+        disco_pieno(v["host"], d.get("libero_gb"))
         return v
 
     voci = [qui] + altre
