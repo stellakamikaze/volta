@@ -29,7 +29,7 @@ import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { theme, shared, run, exec, appHome, notify, layout, readTextFile, writeTextFile } from "herdr";
 import { ICONA, punto, tasti, colore } from "./comuni.js";
 import { terminale } from "./casa.js";
-import { config, apriFile, nomeMacchina } from "./dati.js";
+import { config, apriFile, nomeMacchina, registra } from "./dati.js";
 import { passoCoda, cartaDavanti, tipoProva, copiaProva, comandoRisposta, daQuanto, nomeProgetto, testoPiano, etichettaOpzione, CODA_OPZIONI } from "./sessioni.js";
 import { comandoGesto, comandoChecklist, NOTE, GIA_FATTO, SCARTA, UMANI } from "./sessioni.js";
 
@@ -56,6 +56,11 @@ const PULSANTI_SESSIONE = {
 };
 
 // Il nodo `id` nell'albero del layout vivo, o null (come trova() di testata.js).
+// Gli eventi d'uso del Direttore (#7318): l'apertura, la vista e ciò che la persona preme, mai il testo
+// scritto. Servono a capire quali pulsanti si usano: l'analisi del 7/12/2026 non trovava niente del Direttore
+// nel registro e non poteva togliere né tenere un pulsante con i dati.
+export const usoDirettore = (azione, campi = {}) => registra("direttore", { azione, ...campi });
+
 function nodoDi(n, id) {
   if (n?.id === id) return n;
   for (const c of n?.children ?? []) { const x = nodoDi(c, id); if (x) return x; }
@@ -80,6 +85,7 @@ export class Coda {
     this.py = "python3";
     this.script = `${appHome()}/mods/arturo/volta_carte.py`;
     this.aperta = shared("arturo.coda.apri") ?? 0;
+    usoDirettore("apri", { come: "prima" });
     this.input = InputState.new({ placeholder: "Scrivi e premi Invio" });
     this.input.on("submit", () => {
       const c = this.davanti();
@@ -109,6 +115,7 @@ export class Coda {
       if (a !== this.aperta) { this.pannello(); giri = 4; } else if (++giri >= 5) { giri = 0; this.pannello(); }
       if (a === this.aperta) return;
       this.aperta = a;
+      usoDirettore("apri");
       this.at = 0;
       this.chiave = null;
       this.cambiata = false;
@@ -159,6 +166,7 @@ export class Coda {
   giraVista(cx, v = vistaDopo(this.vista)) {
     if (v === this.vista) return;
     this.vista = v;
+    usoDirettore("vista", { vista: v });
     this.seguiScelta = true;
     cx.notify();
     cx.spawn(async () => {
@@ -177,6 +185,7 @@ export class Coda {
 
   // Un comando rapido (rapidiRiga di sessioni.js) sulla riga `r`. Chiudi con /fine vuole il secondo clic.
   rapido(r, q, cx) {
+    usoDirettore("rapido", { gesto: q.verbo ?? q.id ?? q.gesto, tipo: r.vista ?? "carta" });
     if (q.conferma) {
       const tt = toccoDoppio(this.toccoQ, `${r.chiave}|${q.id}`);
       this.toccoQ = tt.prima;
@@ -224,6 +233,7 @@ export class Coda {
   scegli(c, cx) {
     this.cambiata = false;
     if (this.chiave === c.chiave) return cx.notify();
+    usoDirettore("scegli", { tipo: c.vista ?? "carta" });
     this.chiave = c.chiave;
     this.scrivo = null;
     this.input.set_value("");
@@ -320,6 +330,8 @@ export class Coda {
     const a = tastoOrchestra(e.key, c, e.modifiers);
     if (!a) return;
     cx.stop_propagation();
+    // le frecce no: una per riga riempirebbero il registro senza dire niente sui pulsanti
+    if (a.azione !== "salta" && a.azione !== "indietro") usoDirettore("tasto", { tasto: a.azione, gesto: a.gesto, tipo: c?.vista ?? "carta" });
     if (this.cambiata && tastoFermo(a)) {
       notify({ title: "La riga è cambiata", body: "Sotto il cursore adesso c'è un'altra riga: sceglila con le frecce o col clic, poi rispondi.", level: "info", timeout: 4000 });
       return cx.notify();
@@ -411,7 +423,7 @@ export class Coda {
           .child(quante > 0 ? (nGuardare > 0 ? conti : "Niente da guardare adesso") : ""))
         .child(this.interruttore(t))
         // "+ Compito": lo stesso dialogo di ⌘N (compito.js, #6186)
-        .child(this.secondario(t, "coda-compito", "plus", "Compito", tasti().compito, () => run("arturo.compito"))))
+        .child(this.secondario(t, "coda-compito", "plus", "Compito", tasti().compito, () => { usoDirettore("compito"); run("arturo.compito"); })))
       // lo stato delle macchine (step 4 del piano): chi risponde, da quando no, chi decide i permessi; a destra i
       // sì di Arturo oggi e il pulsante che cambia chi decide (Maiusc+G due volte da tastiera, toccoGiudice)
       .when(mm.length > 0 || Boolean(gd), (el) => el.child(h_flex().id("coda-macchine").gap(SPAZIO.l).items_center()
@@ -422,7 +434,7 @@ export class Coda {
         .when(Boolean(gd), (e) => e.child(div().flex_none().text_size(TESTO.nota).text_color(t.dim)
           .child(si === 1 ? "1 permesso approvato oggi" : `${si} permessi approvati oggi`)))
         .when(Boolean(gd), (e) => e.child(this.quieto(t, "coda-giudice", gd.accese ? "Decidi tu i permessi" : "Lascia i permessi ad Arturo", "⇧G ⇧G",
-          () => run("arturo.giudice"), "Anche da tastiera: Maiusc+G due volte")))))
+          () => { usoDirettore("giudice"); run("arturo.giudice"); }, "Anche da tastiera: Maiusc+G due volte")))))
       .when(typeof misura === "string" && misura.length > 0, (el) => el.child(div().text_size(TESTO.nota).text_color(t.dim).child(misura)));
   }
 
@@ -436,7 +448,7 @@ export class Coda {
       .child(div().text_size(TESTO.etichetta).text_color(t.muted)
         .child(letto ? "Qui compaiono le sessioni di tutte le macchine, e in cima quelle che aspettano te."
           : "Le sessioni di tutte le macchine arrivano fra qualche secondo."))
-      .when(letto, (el) => el.child(this.forte(t, "coda-vuota-compito", "Nuovo compito", tasti().compito, () => run("arturo.compito"))));
+      .when(letto, (el) => el.child(this.forte(t, "coda-vuota-compito", "Nuovo compito", tasti().compito, () => { usoDirettore("compito", { vuota: true }); run("arturo.compito"); })));
   }
 
   // L'interruttore della vista (22/11/2026): due segmenti, Per stato e Per progetto; anche P da tastiera.
@@ -656,7 +668,11 @@ export class Coda {
   azioni(t, c) {
     const a = azioniCarta(c);
     const oo = (c.opzioni ?? []).slice(0, CODA_OPZIONI);
-    const fai = (v) => {
+    const fai = (v) => (e, cx) => {
+      usoDirettore("pulsante", { gesto: v.gesto === "opzione" ? `opzione ${v.i + 1}` : v.gesto, tipo: c.vista ?? "carta" });
+      return faiSenzaUso(v)(e, cx);
+    };
+    const faiSenzaUso = (v) => {
       if (v.gesto === "opzione") return () => this.rispondi(c, String(oo[v.i]));
       if (v.gesto === "rac") return () => this.rispondi(c, String(c.raccomandazione ?? "").trim());
       if (v.gesto === "apri") return () => this.apri(c);
