@@ -32,7 +32,10 @@ sys.dont_write_bytecode = True  # come gli altri script del mod: niente __pycach
 TENUTA = 14
 # come e servizio dell'evento apri (step 5 del piano, 17/11/2026): com'è andato il clic e se prepara è servito
 CAMPI = {"ora": 32, "fonte": 20, "evento": 40, "macchina": 60, "sid": 12, "esito": 20, "errore": 160, "come": 20, "servizio": 20,
-         "terminale": 40, "progetto": 40, "livello": 8}
+         "terminale": 40, "progetto": 40, "livello": 8,
+         # i gesti della finestra (#7318, 7/12/2026): l'uso del Direttore (azione, vista, tipo di riga) e i nomi
+         # dei comandi e dei tasti che comando e permesso già mandavano e pulisci() scartava
+         "azione": 20, "vista": 20, "tipo": 20, "gesto": 30, "tasto": 20, "verbo": 30}
 # Il livello di ogni riga (step 7 del piano, 18/11/2026), dal più basso. Chi scrive lo può dare; senza, viene
 # dall'esito: ok o nessun esito è info, ripiego è avviso (il tentativo dopo prova, #5758), il resto è errore.
 LIVELLI = ("debug", "info", "avviso", "errore")
