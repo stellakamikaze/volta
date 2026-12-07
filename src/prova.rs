@@ -151,9 +151,17 @@ pub fn esegui(cmd: &Value, f: &mut impl Finestra) -> Result<Value, String> {
             if keys.is_empty() || keys.len() > MAX_KEYS {
                 return Err(format!("prova key: between 1 and {MAX_KEYS} keys, got {}", keys.len()));
             }
+            // Keystroke::parse wants a static string since v0.1.20: dynamic input goes through parse_with_os.
+            let os = if cfg!(target_os = "macos") {
+                gpui::OperatingSystem::Mac
+            } else if cfg!(target_os = "windows") {
+                gpui::OperatingSystem::Windows
+            } else {
+                gpui::OperatingSystem::Linux
+            };
             let mut parsed = Vec::new();
             for key in &keys {
-                parsed.push(Keystroke::parse(key).map_err(|e| format!("prova key: {key:?} is not a key: {e}"))?);
+                parsed.push(Keystroke::parse_with_os(key, os).map_err(|e| format!("prova key: {key:?} is not a key: {e}"))?);
             }
             ridisegna(f)?;
             let mut handled = Vec::new();
