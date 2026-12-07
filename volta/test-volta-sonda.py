@@ -384,11 +384,116 @@ def vs11(mod: Path, tmp: Path) -> str | None:
     return None
 
 
+# Un hc che perde la linea (o non raggiunge la macchina) le prime VS_PERDE chiamate, poi esegue il comando.
+HC_LINEA = r"""import json, os, subprocess, sys
+a = sys.argv[1:]
+if "--timeout" in a[:6]:
+    i = a.index("--timeout"); del a[i:i + 2]
+if "-i" in a[:4]:
+    a.remove("-i")
+f = os.environ["VS_CONTA"]
+n = int(open(f).read() or 0) if os.path.exists(f) else 0
+open(f, "w").write(str(n + 1))
+if n < int(os.environ.get("VS_PERDE", "0")):
+    if os.environ.get("VS_KIND") == "unreachable":
+        e = {"kind": "unavailable", "message": "Torre is unreachable: cannot reach Torre", "hint": "hc machine ls shows when it comes back"}
+    else:
+        e = {"kind": "unavailable", "message": "lost the line to Torre during the call", "hint": "it may have happened there; check, then retry"}
+    sys.stderr.write(json.dumps({"error": e}) + "\n"); sys.exit(5)
+sys.exit(subprocess.call([sys.executable] + a[4:]))
+"""
+
+# Chiama remoto() su "Torre" e stampa l'esito, il numero di chiamate a hc, la memoria e il registro.
+GUIDA_LINEA = r"""import json, os, sys
+sys.path.insert(0, sys.argv[1])
+import volta_sonda as v
+riprova = sys.argv[2] == "lettura"
+try:
+    rc, out, err, py = v.remoto("Torre", "print('letto')", attesa=20, riprova=riprova)
+    esito = {"rc": rc, "out": out.strip()}
+except v.NonRisponde as e:
+    esito = {"non_risponde": str(e)}
+esito["chiamate"] = int(open(os.environ["VS_CONTA"]).read())
+esito["memoria"] = v.memoria("Torre")
+esito["dorme"] = v.dorme("Torre")
+print(json.dumps(esito))
+"""
+
+
+def linea(mod: Path, tmp: Path, modo: str, perde: int, kind: str = "") -> dict:
+    (tmp / "hc_linea.py").write_text(HC_LINEA, encoding="utf-8")
+    (tmp / "guida.py").write_text(GUIDA_LINEA, encoding="utf-8")
+    for x in ("conta", "remoti.json"):
+        (tmp / x).unlink(missing_ok=True)
+    env = {**os.environ, "VOLTA_HC": json.dumps([sys.executable, str(tmp / "hc_linea.py")]), "VS_CONTA": str(tmp / "conta"),
+           "VS_PERDE": str(perde), "VS_KIND": kind, "VOLTA_REMOTI": str(tmp / "remoti.json"),
+           "VOLTA_REGISTRO": str(tmp / "reg"), "HOME": str(tmp / "casa"), "PYTHONIOENCODING": "utf-8"}
+    r = subprocess.run([sys.executable, str(tmp / "guida.py"), str(mod), modo], capture_output=True, text=True,
+                       encoding="utf-8", timeout=60, env=env)
+    try:
+        d = json.loads(r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"uscita": (r.stderr or r.stdout).strip()[-300:]}
+    d["registro"] = []
+    for f in sorted((tmp / "reg").glob("eventi-*.jsonl")):
+        d["registro"] += [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
+    return d
+
+
+def vs12(mod: Path, tmp: Path) -> str | None:
+    """(7/12/2026) La linea persa una volta non segna la macchina caduta: una lettura riprova e riesce, un gesto
+    non si ripete e non entra nel tetto corto. Persa due volte in una lettura, la macchina è caduta."""
+    d = linea(mod, tmp, "lettura", 1)
+    if d.get("out") != "letto" or d.get("chiamate") != 2:
+        return f"lettura con la linea persa una volta: attesa una riprova riuscita, ottenuto {d}"
+    if d.get("memoria", {}).get("giu") or d.get("dorme"):
+        return f"una linea persa e poi ripresa segna la macchina come caduta: {d.get('memoria')}"
+    if not any(e.get("evento") == "linea persa" and e.get("esito") == "riprovo" for e in d["registro"]):
+        return f"la riprova non va nel registro: {d['registro']}"
+    d = linea(mod, tmp, "gesto", 1)
+    if "non_risponde" not in d or d.get("chiamate") != 1:
+        return f"un gesto con la linea persa si ripete o non si ferma: {d}"
+    if d.get("memoria", {}).get("giu") or d.get("dorme"):
+        return f"un gesto con la linea persa porta la macchina nel tetto corto: {d.get('memoria')}"
+    d = linea(mod, tmp, "lettura", 2)
+    if "non_risponde" not in d or d.get("chiamate") != 2 or not d.get("dorme"):
+        return f"lettura con la linea persa due volte: attesa la macchina caduta dopo due chiamate, ottenuto {d}"
+    return None
+
+
+def vs13(mod: Path, tmp: Path) -> str | None:
+    """(7/12/2026) Una macchina irraggiungibile cade subito, senza riprova; il disco quasi pieno va nel registro
+    una volta all'ora per macchina."""
+    d = linea(mod, tmp, "lettura", 1, "unreachable")
+    if "non_risponde" not in d or d.get("chiamate") != 1 or not d.get("dorme"):
+        return f"macchina irraggiungibile: attesa caduta senza riprova, ottenuto {d}"
+    guida = tmp / "disco.py"
+    guida.write_text("import json, sys\nsys.path.insert(0, sys.argv[1])\nimport volta_sonda as v\n"
+                     "print(json.dumps([v.disco_pieno('Torre', 0.2), v.disco_pieno('Torre', 0.2), v.disco_pieno('Altra', 40)]))\n",
+                     encoding="utf-8")
+    env = {**os.environ, "VOLTA_REMOTI": str(tmp / "remoti-disco.json"), "VOLTA_REGISTRO": str(tmp / "reg-disco"),
+           "HOME": str(tmp / "casa"), "PYTHONIOENCODING": "utf-8"}
+    r = subprocess.run([sys.executable, str(guida), str(mod)], capture_output=True, text=True, encoding="utf-8",
+                       timeout=60, env=env)
+    if r.stdout.strip().splitlines()[-1:] != ["[true, false, false]"]:
+        return f"avviso disco: atteso [true, false, false] (scritto, non ripetuto, disco largo), ottenuto {r.stdout or r.stderr}"
+    reg = [json.loads(x) for f in (tmp / "reg-disco").glob("*.jsonl") for x in f.read_text(encoding="utf-8").splitlines()]
+    if [(e.get("evento"), e.get("macchina"), e.get("livello")) for e in reg] != [("disco", "Torre", "avviso")]:
+        return f"avviso disco nel registro: {reg}"
+    return None
+
+
 CASI = {"VS01": vs01, "VS02": vs02, "VS03": vs03, "VS04": vs04, "VS05": vs05, "VS06": vs06, "VS07": vs07, "VS08": vs08, "VS09": vs09,
-        "VS10": vs10, "VS11": vs11}
+        "VS10": vs10, "VS11": vs11, "VS12": vs12, "VS13": vs13}
 
 S = MOD + "/volta_sonda.py"
 VELENI = [
+    ("VS12", S, '    return isinstance(e, dict) and e.get("kind") == "unavailable" and "lost the line" in str(e.get("message", ""))',
+     "    return False"),
+    ("VS12", S, "        tentativi = 2 if riprova else 1", "        tentativi = 1"),
+    ("VS12", S, "                if riprova:\n                    caduta(nome)\n", "                caduta(nome)\n"),
+    ("VS13", S, "    ricorda(nome, disco=time.time())\n", ""),
+    ("VS13", S, "            if not (riga and linea_persa(riga)):", "            if not riga:"),
     ("VS11", S, "    return sum(1 for d in segni if not d or d not in via)", "    return len(segni)"),
     ("VS11", S, "            if pid in core:\n                return core[pid]\n", ""),
     ("VS11", S, "ora - float(m.get(\"since_ms\") or ora) < SPENTA_MS", "False"),
