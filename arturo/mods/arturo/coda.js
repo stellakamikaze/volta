@@ -31,7 +31,7 @@ import { ICONA, punto, tasti, colore } from "./comuni.js";
 import { terminale } from "./casa.js";
 import { config, apriFile, nomeMacchina, registra } from "./dati.js";
 import { passoCoda, cartaDavanti, tipoProva, copiaProva, comandoRisposta, daQuanto, nomeProgetto, testoPiano, etichettaOpzione, CODA_OPZIONI } from "./sessioni.js";
-import { comandoGesto, comandoChecklist, NOTE, GIA_FATTO, SCARTA, UMANI } from "./sessioni.js";
+import { comandoGesto, comandoChecklist, comandoRiga, campoSpostato, NOTE, GIA_FATTO, SCARTA, UMANI } from "./sessioni.js";
 
 // I nomi da mostrare dei tipi di carta che solo la persona può chiudere (UMANI di sessioni.js): il segno della
 // riga dice "Solo tu: codice di accesso", mai il nome interno (#7139).
@@ -91,8 +91,12 @@ export class Coda {
       const c = this.davanti();
       const testo = this.input.value().trim();
       const gesto = this.scrivo?.gesto ?? NOTE;
+      if (campoSpostato(this.scrivo, c)) {
+        notify({ title: "La riga è cambiata", body: "Sotto il cursore adesso c'è un'altra riga: il testo resta nel campo. Torna sulla riga giusta e premi Invio.", level: "info", timeout: 5000 });
+        return;
+      }
       // su una riga di sessione (N, step 4 del piano) il testo va alla sessione come una risposta della Coda
-      if (c?.vista === "sessione") { if (testo) this.rispondi({ chiave: c.sessione }, testo); return; }
+      if (c?.vista === "sessione") { if (testo) this.scriviRiga(c.sessione, testo); return; }
       if (c && (testo || gesto !== NOTE)) this.esegui(c, gesto, testo);
     });
     this.handle = cx.focus_handle();
@@ -250,6 +254,14 @@ export class Coda {
     run(comandoRisposta(c.chiave, testo));
   }
 
+  // N sulla riga di una sessione: il comando della riga, l'unico che parte senza carta (#7322).
+  scriviRiga(sessione, testo) {
+    this.scrivo = null;
+    this.input.set_value("");
+    this.chiave = null;
+    run(comandoRiga(sessione, testo));
+  }
+
   // Un gesto (Già fatto, Scarta, Note, o un'opzione) col commento: gestoDaCoda di giudice.js lo esegue.
   esegui(c, gesto, commento = "") {
     this.scrivo = null;
@@ -260,7 +272,7 @@ export class Coda {
 
   // Il campo: N apre la nota, C il commento per il gesto sotto il cursore.
   apriCampo(gesto) {
-    this.scrivo = { gesto };
+    this.scrivo = { gesto, chiave: this.davanti()?.chiave ?? null };
     this.input.focus();
   }
 

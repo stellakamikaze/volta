@@ -723,6 +723,12 @@ export function daCopiare(esito, giro, ora = Date.now()) {
 // La risposta della Coda torna alla barra come comando (lo stesso di herdr-app do), col testo in
 // esadecimale: "arturo.coda-rispondi-<chiave>-<esadecimale>". Al più TESTO_NUOVA_MAX caratteri.
 export const comandoRisposta = (chiaveCarta, testo, tetto = TESTO_NUOVA_MAX) => `arturo.coda-rispondi-${chiaveCarta}-${codifica(String(testo ?? "").trim().slice(0, tetto))}`;
+// Il testo scritto con N sulla riga di una sessione (macchina:id): un comando suo, perché solo lui può partire
+// senza carta. Una scelta su una carta sparita nel frattempo non diventa un messaggio di chat (#7322).
+export const comandoRiga = (sessione, testo, tetto = TESTO_NUOVA_MAX) => `arturo.coda-riga-${sessione}-${codifica(String(testo ?? "").trim().slice(0, tetto))}`;
+// Il campo aperto (N o C) è legato alla riga su cui l'hai aperto: se sotto il cursore adesso c'è un'altra
+// riga, Invio non parte (#7322). Un campo senza chiave (aperto prima di questa guardia) passa.
+export const campoSpostato = (scrivo, c) => Boolean(scrivo?.chiave) && scrivo.chiave !== (c?.chiave ?? null);
 // Il testo di una carta come si legge: un link markdown "[testo](url)" resta il solo testo, o l'indirizzo se
 // il testo è "link"; via il grassetto e il codice. Il testo scritto dall'hook è markdown di Claude.
 export const testoPiano = (t) => String(t ?? "")
