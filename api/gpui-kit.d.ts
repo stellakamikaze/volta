@@ -20558,6 +20558,21 @@ declare module "gpui-kit" {
     /** `Window::mouse_position`, in window coordinates. */
     mouse_position(): Point;
     /**
+     * VOLTA: starts (or, with `false`, stops) recording where the elements of
+     * this window are drawn, for `elements()`. Starting redraws the window
+     * once. Illegal from `render`.
+     */
+    track_elements(on?: boolean): void;
+    /**
+     * VOLTA: every `div`, `h_flex` or `v_flex` with an `id` of its own drawn in
+     * this window, by any view, as the rectangle of it that shows: in window
+     * coordinates and logical pixels, clipped by what scrolls or hides it.
+     * With a point, only the ones that contain it. Empty until
+     * `track_elements()` and the frame after it. Rows of a virtual list and
+     * the ids components are constructed with are not recorded.
+     */
+    elements(at?: Point): import("gpui-shell").ElementRect[];
+    /**
      * `Window::appearance`, reduced to the two a script can draw for.
      *
      * GPUI reports four — each of light and dark has a vibrant variant — but
@@ -22145,6 +22160,17 @@ declare module "gpui-shell" {
   export interface ElementBounds extends import("gpui-kit").Point {
     width: number;
     height: number;
+  }
+
+  /** VOLTA: one element with an `id`, as `window.elements()` reports it. */
+  export interface ElementRect extends ElementBounds {
+    id: string;
+    /** The view that drew it: two views may use the same `id`. */
+    view: number;
+    /** Whether the view asking is the one that drew it. */
+    own: boolean;
+    /** Drawing order: a child comes after its parent. */
+    order: number;
   }
 
   export interface DialogOptions {
