@@ -407,8 +407,9 @@ pub struct Person {
     /// Allow terminal programs (including remote ones) to copy text locally.
     #[serde(skip_serializing_if = "is_true")]
     pub clipboard_write: bool,
-    /// Copy a mouse selection to the clipboard when the button is released.
-    #[serde(skip_serializing_if = "is_true")]
+    /// Copy a mouse selection to the clipboard when the button is released. Off by default in Volta:
+    /// copy and paste go through Cmd C and Cmd V.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub copy_on_select: bool,
     /// A draggable scroll position thumb at a terminal pane's right edge.
     #[serde(skip_serializing_if = "is_true")]
@@ -484,7 +485,7 @@ impl Default for Person {
             ui_font: None,
             telemetry: false,
             clipboard_write: true,
-            copy_on_select: true,
+            copy_on_select: false,
             pane_scrollbars: true,
             minimum_contrast: 1.0,
             option_as_alt: OptionAsAlt::Auto,
@@ -586,7 +587,7 @@ impl Default for Settings {
             terminal_padding: [10.0, 6.0],
             terminal_opacity: 1.0,
             clipboard_write: true,
-            copy_on_select: true,
+            copy_on_select: false,
             minimum_contrast: 1.0,
             option_as_alt: OptionAsAlt::Auto,
             wsl: crate::wsl::active().map(str::to_owned),
@@ -1256,13 +1257,14 @@ mod tests {
     }
 
     #[test]
-    fn copy_on_select_defaults_on_and_can_be_disabled() {
+    fn copy_on_select_defaults_off_and_can_be_enabled() {
         let default: Person = serde_json::from_str("{}").unwrap();
-        assert!(default.copy_on_select);
-        assert!(Settings::default().copy_on_select);
-        let off: Person = serde_json::from_str(r#"{"copy_on_select":false}"#).unwrap();
-        assert!(!Settings::compose(&off, &crate::layout::Look::default(), true).copy_on_select);
-        assert_eq!(serde_json::to_value(off).unwrap()["copy_on_select"], false);
+        assert!(!default.copy_on_select);
+        assert!(!Settings::default().copy_on_select);
+        assert!(serde_json::to_value(&default).unwrap().get("copy_on_select").is_none());
+        let on: Person = serde_json::from_str(r#"{"copy_on_select":true}"#).unwrap();
+        assert!(Settings::compose(&on, &crate::layout::Look::default(), true).copy_on_select);
+        assert_eq!(serde_json::to_value(on).unwrap()["copy_on_select"], true);
     }
 
     #[test]
@@ -1290,7 +1292,7 @@ mod tests {
     /// settings.json key.
     #[test]
     fn the_guide_explains_every_setting() {
-        let all = Person { core: Some(String::new()), wsl: Some(String::new()), font: Some(String::new()), font_size: Some(1.0), font_weight: Some(400), font_weight_bold: Some(700), ui_font: Some(String::new()), telemetry: true, clipboard_write: false, copy_on_select: false, appearance: Appearance::Light, theme: Some(crate::layout::ThemeChoice::One(String::new())), colors: [("text".into(), String::new())].into(), layouts: serde_json::json!({"example":{"compact":true}}), ..Person::default() };
+        let all = Person { core: Some(String::new()), wsl: Some(String::new()), font: Some(String::new()), font_size: Some(1.0), font_weight: Some(400), font_weight_bold: Some(700), ui_font: Some(String::new()), telemetry: true, clipboard_write: false, copy_on_select: true, appearance: Appearance::Light, theme: Some(crate::layout::ThemeChoice::One(String::new())), colors: [("text".into(), String::new())].into(), layouts: serde_json::json!({"example":{"compact":true}}), ..Person::default() };
         let keys: Vec<String> = serde_json::to_value(&all).unwrap().as_object().unwrap().keys().cloned().collect();
         let guide = include_str!("../defaults/AGENTS.md");
         let section = guide.split("## The person").nth(1).and_then(|s| s.split("\n## ").next()).unwrap_or_default();
