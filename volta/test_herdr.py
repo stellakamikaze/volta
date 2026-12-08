@@ -16673,7 +16673,9 @@ def hz251(repo: Path, casa: Path) -> str | None:
     dati = (mod_ / "dati.js").read_text(encoding="utf-8")
     capo = (mod_ / "volta_capo.py").read_text(encoding="utf-8")
     sonda = (mod_ / "volta_sonda.py").read_text(encoding="utf-8")
-    dirama = (repo / "volta/dirama.py").read_text(encoding="utf-8")
+    # dirama.py sta nel repository di Volta accanto al banco, non nel mod: letto da qui, il caso gira anche
+    # sulla copia temporanea di spazio_volta, invece di finire fra i casi che chiedono file di Arturo.
+    dirama = (Path(__file__).resolve().parent / "dirama.py").read_text(encoding="utf-8")
     for testo, nome, pezzo, perche in (
             (barra, "barra.js", "      this.inCorso = false;\n      if (!this.senza)", "senza Arturo inCorso resta acceso"),
             (nota, "notaui.js", "      } finally { this.invio = false; cx.notify(); }", "un errore in manda lascia invio acceso"),
