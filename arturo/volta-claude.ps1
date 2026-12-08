@@ -87,6 +87,19 @@ $id = $null
 foreach ($r in $uscita) {
   if ($r -match 'claude attach ([0-9A-Za-z-]+)') { $id = $Matches[1]; break }
 }
+# Ogni lancio va nel registro di Volta (#7054, 7/12/2026), come nel gemello .sh. Le virgolette tolte dal
+# motivo: Windows PowerShell 5.1 le passa male a un programma. Senza registro o Python la sessione nasce lo stesso.
+# La prima riga che dice perché: "Starting background service" la stampa claude a ogni avvio del servizio.
+$motivo = $uscita | Where-Object { $_ -and $_ -notmatch '^Starting background service' } | Select-Object -First 1
+$reg = Join-Path (Split-Path -Parent $sonda) 'volta_registro.py'
+if ($py -and (Test-Path -LiteralPath $reg)) {
+  $esitoLancio = if ($rc -ne 0 -or -not $id) { 'errore' } else { 'ok' }
+  $errLancio = if ($esitoLancio -eq 'errore' -and $motivo) { "$motivo" -replace '"', '' } else { '' }
+  try {
+    & $py $reg voce lancio come=terminale "esito=$esitoLancio" "errore=$errLancio" "sid=$id" "rc=$rc" `
+      "cartella=$((Get-Location).Path)" "casa=$HOME" "config=$env:CLAUDE_CONFIG_DIR" *> $null
+  } catch { }
+}
 if ($rc -ne 0 -or -not $id) {
   if ($rc -eq 0) {
     # È partita ma non ha stampato l'id che conosco: niente seconda sessione, mostro cosa ha detto.
@@ -94,8 +107,6 @@ if ($rc -ne 0 -or -not $id) {
     [Console]::Error.WriteLine('Volta: la sessione è partita in background, ma non ho letto il suo id. claude agents la elenca.')
     exit 0
   }
-  # La prima riga che dice perché: "Starting background service" la stampa claude a ogni avvio del servizio.
-  $motivo = $uscita | Where-Object { $_ -and $_ -notmatch '^Starting background service' } | Select-Object -First 1
   if (-not $motivo) { $motivo = "uscita $rc" }
   [Console]::Error.WriteLine("Volta: la sessione non parte in background ($motivo). La apro qui, come prima.")
   Qui
