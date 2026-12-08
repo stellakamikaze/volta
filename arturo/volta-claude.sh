@@ -70,6 +70,22 @@ fi
 uscita=$("$bin" --bg "$@" 2>&1)
 rc=$?
 id=$(printf '%s\n' "$uscita" | sed -n 's/^.*claude attach \([0-9A-Za-z-]*\).*$/\1/p' | head -n 1)
+# Ogni lancio va nel registro di Volta (#7054, 7/12/2026), come le nascite dalla finestra: la cartella, la
+# casa, la config e il codice d'uscita dicono poi da dove veniva un "Workspace not trusted". Senza il
+# registro accanto alla sonda, o senza python3, la sessione nasce lo stesso.
+registra() {
+  reg=$(dirname "$sonda")/volta_registro.py
+  [ -f "$reg" ] && command -v python3 >/dev/null 2>&1 || return 0
+  python3 "$reg" voce lancio come=terminale "esito=$1" "errore=${2:-}" "sid=$id" "rc=$rc" \
+    "cartella=$PWD" "casa=$HOME" "config=${CLAUDE_CONFIG_DIR:-}" >/dev/null 2>&1 || :
+}
+# La prima riga che dice perché: "Starting background service" la stampa claude a ogni avvio del servizio.
+motivo=$(printf '%s\n' "$uscita" | grep -v '^Starting background service' | sed -n '/./{p;q;}')
+if [ $rc -ne 0 ] || [ -z "$id" ]; then
+  registra errore "$motivo"
+else
+  registra ok
+fi
 if [ $rc -ne 0 ] || [ -z "$id" ]; then
   if [ $rc -eq 0 ]; then
     # È partita ma non ha stampato l'id che conosco: niente seconda sessione, mostro cosa ha detto.
@@ -77,8 +93,6 @@ if [ $rc -ne 0 ] || [ -z "$id" ]; then
     printf 'Volta: la sessione è partita in background, ma non ho letto il suo id. claude agents la elenca.\n' >&2
     exit 0
   fi
-  # La prima riga che dice perché: "Starting background service" la stampa claude a ogni avvio del servizio.
-  motivo=$(printf '%s\n' "$uscita" | grep -v '^Starting background service' | sed -n '/./{p;q;}')
   printf 'Volta: la sessione non parte in background (%s). La apro qui, come prima.\n' "$motivo" >&2
   qui_interattiva "$@"
 fi

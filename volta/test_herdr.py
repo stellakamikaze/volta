@@ -1087,6 +1087,9 @@ HZ249 la fila dei compiti riparte da sola (#7296, 6/12/2026): con node, una nasc
 HZ250 gli eventi d'uso del Direttore (#7318, 7/12/2026): coda.js scrive nel registro l'evento "direttore" con
       l'azione all'apertura (prima e a ogni ⌘J), al cambio di vista, alla riga scelta, ai comandi rapidi, ai tasti
       (frecce escluse), ai pulsanti della riga e a + Compito e al giudice; mai il testo scritto dalla persona.
+HZ251 ogni lancio di claude --bg nel registro (#7054, 7/12/2026): nasci scrive l'evento "lancio" con esito, motivo,
+      cartella, fiducia letta in ~/.claude.json, casa e codice d'uscita, anche quando claude rifiuta una cartella
+      fidata; la sola verifica della fiducia non scrive; volta-claude.sh scrive la sua riga con come=terminale.
 """
 from __future__ import annotations
 
@@ -16722,7 +16725,7 @@ def hz250(repo: Path, casa: Path) -> str | None:
     if 'export const usoDirettore = (azione, campi = {}) => registra("direttore", { azione, ...campi });' not in coda:
         return "coda.js: usoDirettore non scrive l'evento direttore nel registro"
     reg = (repo / "shared/volta/mods/arturo/volta_registro.py").read_text(encoding="utf-8")
-    if '"azione": 20, "vista": 20, "tipo": 20, "gesto": 30, "tasto": 20, "verbo": 30}' not in reg:
+    if '"azione": 20, "vista": 20, "tipo": 20, "gesto": 30, "tasto": 20, "verbo": 30,' not in reg:
         return "volta_registro.py: CAMPI non tiene azione, vista, tipo, gesto, tasto e verbo, e pulisci() li scarta"
     for pezzo, perche in (('usoDirettore("apri", { come: "prima" });', "la prima apertura non lascia un evento"),
                           ('      this.aperta = a;\n      usoDirettore("apri");', "⌘J non lascia un evento"),
@@ -16739,6 +16742,92 @@ def hz250(repo: Path, casa: Path) -> str | None:
     for riga in (r for r in coda.splitlines() if "usoDirettore(" in r):
         if any(x in riga for x in ("testo", "value()", "commento", "nota")):
             return f"coda.js: un evento d'uso porta il testo della persona: {riga.strip()[:120]}"
+    return None
+
+
+CLAUDE_251 = "#!/bin/sh\n[ \"$1\" = agents ] && { echo '[]'; exit 0; }\n[ \"$1\" = daemon ] && { echo 'control.sock: reachable'; exit 0; }\n%s\n"
+
+
+def hz251(repo: Path, casa: Path) -> str | None:
+    """Ogni lancio di claude --bg nel registro di Volta (#7054)."""
+    if os.name == "nt":
+        return None  # il claude finto è uno script con shebang
+    mod = repo / "shared/volta/mods/arturo"
+    sonda = mod / "volta_sonda.py"
+    fcasa, fapp, fbase, fbin, reg = (casa / x for x in ("u251", "app251", "ClaudeCode", "bin251", "reg251"))
+    for d in (fcasa, fapp, fbase, fbin):
+        d.mkdir(parents=True, exist_ok=True)
+    (fapp / "arturo.json").write_text(json.dumps({"base": str(fbase)}), encoding="utf-8")
+    # la base è fidata in ~/.claude.json, e claude --bg la rifiuta lo stesso: il caso della segnalazione n. 119
+    (fcasa / ".claude.json").write_text(json.dumps({"projects": {str(fbase): {"hasTrustDialogAccepted": True}}}), encoding="utf-8")
+    fc = fbin / "claude"
+    rifiuta = CLAUDE_251 % "echo 'Workspace not trusted. Run claude once.' >&2\nexit 1"
+    e = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}
+    e.update(PATH=f"{fbin}{os.pathsep}{os.environ.get('PATH', '')}", HOME=str(fcasa), USERPROFILE=str(fcasa),
+             HERDR_APP_HOME=str(fapp), VOLTA_REGISTRO=str(reg))
+
+    def lanci() -> list:
+        righe = []
+        for f in sorted(reg.glob("eventi-*.jsonl")):
+            righe += [json.loads(x) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
+        return [r for r in righe if r.get("evento") == "lancio"]
+
+    def nasci() -> dict:
+        r = subprocess.run([sys.executable, str(sonda), "nasci", "qui", "--progetto", "due-monti", "--", "ciao"],
+                           capture_output=True, text=True, timeout=60, env=e)
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"uscita": (r.stderr or r.stdout).strip()[-160:]}
+
+    fc.write_text(rifiuta, encoding="utf-8")
+    fc.chmod(0o755)
+    d = nasci()
+    if "Workspace not trusted" not in d.get("errore", ""):
+        return f"il claude finto doveva rifiutare: {d}"
+    v = lanci()
+    if len(v) != 1:
+        return f"un lancio rifiutato lascia {len(v)} righe 'lancio' nel registro, attesa 1: {v}"
+    r = v[0]
+    attese = {"esito": "errore", "fidata": "true", "cartella": str(fbase), "casa": str(fcasa), "rc": "1",
+              "come": "nuova", "macchina": "qui", "progetto": "due-monti", "livello": "errore"}
+    diversi = {k: (r.get(k), x) for k, x in attese.items() if r.get(k) != x}
+    if diversi:
+        return f"la riga del lancio rifiutato non dice com'era la cartella (ottenuto, atteso): {diversi}"
+    if "Workspace not trusted" not in r.get("errore", ""):
+        return f"la riga del lancio rifiutato non porta il motivo: {r}"
+    # il lancio riuscito: la riga c'è, con l'id e il codice 0
+    fc.write_text(CLAUDE_251 % "echo 'claude attach abcd1234'", encoding="utf-8")
+    d = nasci()
+    if d.get("id") != "abcd1234":
+        return f"il claude finto doveva partire: {d}"
+    v = lanci()
+    if len(v) != 2 or v[1].get("esito") != "ok" or v[1].get("sid") != "abcd1234" or v[1].get("rc") != "0" \
+            or v[1].get("fidata") != "true" or v[1].get("errore"):
+        return f"il lancio riuscito non lascia la sua riga: {v[1:]}"
+    # la sola verifica della fiducia (il congedo, prima di claude stop) non lancia: nessuna riga
+    prova = ("import json, sys; sys.path.insert(0, sys.argv[1]); import volta_sonda as v; "
+             "print(json.dumps(v.nasci('qui', '', None, sys.argv[2], riprendi='abcd1234-aaaa', stessa=True, verifica=True)))")
+    r = subprocess.run([sys.executable, "-c", prova, str(mod), str(fbase)], capture_output=True, text=True, timeout=60, env=e)
+    if '"fidata": true' not in r.stdout:
+        return f"la verifica della fiducia non risponde: {(r.stdout + r.stderr).strip()[-160:]}"
+    if len(lanci()) != 2:
+        return f"la sola verifica della fiducia scrive una riga 'lancio': {lanci()[2:]}"
+    # il comando claude del terminale (volta-claude.sh): il registro accanto alla sonda, una riga per lancio
+    shutil.copy(mod / "volta_registro.py", casa / "volta_registro.py")
+    (casa / "claude-finto").write_text("", encoding="utf-8")  # volta_claude() lo rende eseguibile solo dopo il giro
+    os.chmod(casa / "claude-finto", 0o755)
+    _, err = volta_claude(repo, casa, ["ciao"], True, HZ_RIFIUTA="1", VOLTA_REGISTRO=str(reg))
+    _, _ = volta_claude(repo, casa, ["ciao"], True, VOLTA_REGISTRO=str(reg))
+    v = [x for x in lanci() if x.get("come") == "terminale"]
+    if len(v) != 2:
+        return f"volta-claude.sh: {len(v)} righe 'lancio' per due lanci: {v}"
+    if v[0].get("esito") != "errore" or "Workspace not trusted" not in v[0].get("errore", "") or v[0].get("rc") != "1" \
+            or not v[0].get("cartella") or os.path.realpath(v[0]["cartella"]) != os.path.realpath(os.getcwd()) \
+            or v[0].get("fonte") != "terminale":
+        return f"volta-claude.sh: la riga del lancio rifiutato non dice cartella, motivo e codice: {v[0]}"
+    if v[1].get("esito") != "ok" or v[1].get("sid") != "abcd1234" or v[1].get("rc") != "0":
+        return f"volta-claude.sh: la riga del lancio riuscito: {v[1]}"
     return None
 
 
@@ -21605,6 +21694,14 @@ VELENI = [
     ("HZ250", "shared/volta/mods/arturo/coda.js", 'if (a.azione !== "salta" && a.azione !== "indietro") usoDirettore("tasto", { tasto: a.azione, gesto: a.gesto, tipo: c?.vista ?? "carta" });', ""),
     ("HZ250", "shared/volta/mods/arturo/coda.js", 'usoDirettore("rapido", { gesto: q.verbo ?? q.id ?? q.gesto, tipo: r.vista ?? "carta" });', 'usoDirettore("rapido", { gesto: q.gesto, testo: q.testo });'),
     ("HZ250", "shared/volta/mods/arturo/volta_registro.py", '"azione": 20, "vista": 20, "tipo"', '"vista": 20, "tipo"'),
+    ("HZ251", "shared/volta/mods/arturo/volta_sonda.py", "    if not verifica:\n        registro.registra(\"lancio\",", "    if False:\n        registro.registra(\"lancio\","),
+    ("HZ251", "shared/volta/mods/arturo/volta_sonda.py", "    if not verifica:\n        registro.registra(\"lancio\",", "    if True:\n        registro.registra(\"lancio\","),
+    ("HZ251", "shared/volta/mods/arturo/volta_sonda.py", "    if isinstance(d.get(\"lancio\"), dict):\n        traccia.update(d[\"lancio\"])\n", ""),
+    ("HZ251", "shared/volta/mods/arturo/volta_sonda.py", "    LANCIO[\"lancio\"][\"rc\"] = r.returncode\n", ""),
+    ("HZ251", "shared/volta/mods/arturo/volta_sonda.py", "    print(json.dumps(dict(LANCIO, **d))); raise SystemExit", "    print(json.dumps(d)); raise SystemExit"),
+    ("HZ251", "shared/volta/mods/arturo/volta_registro.py", '"cartella": 200, "fidata": 8,', '"fidata": 8,'),
+    ("HZ251", "shared/volta/volta-claude.sh", "  registra errore \"$motivo\"", "  registra ok \"$motivo\""),
+    ("HZ251", "shared/volta/volta-claude.sh", "    \"cartella=$PWD\" \"casa=$HOME\"", "    \"casa=$HOME\""),
     ("HZ243", "shared/volta/mods/arturo/lotto.js", 'Arturo salva prima una copia di tutto, poi passa', 'Arturo copia prima tutto in data/progetti/unioni/, poi passa'),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", "if (quando === t.quando) continue;", ""),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", 'argv: ["inizia"', 'argv: ["riprendi"'),

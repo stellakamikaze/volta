@@ -976,11 +976,15 @@ def senza_commenti(codice):
 # "riprendi" (un sessionId) la sessione nuova è una copia di quella conversazione (--resume e
 # --fork-session): l'originale tiene il suo id e la sua trascrizione (provato l'11/11/2026).
 # Stampa {"id", "sessionId", "claude", "cartella"} oppure {"errore"}; mai una seconda sessione.
+# Dal lancio in poi ogni esito porta anche LANCIO (#7054, 7/12/2026): la cartella, la fiducia letta in
+# ~/.claude.json in quel momento, la casa, la cartella della config e il codice d'uscita di claude --bg.
+# nasci() lo scrive nel registro di Volta: un "Workspace not trusted" su una cartella fidata si ricostruisce.
 NASCI = r'''
 import base64, json, os, re, shutil, subprocess, sys, time
 a = json.loads(base64.b64decode(sys.argv[1]).decode("utf-8"))
+LANCIO = {}
 def esci(**d):
-    print(json.dumps(d)); raise SystemExit
+    print(json.dumps(dict(LANCIO, **d))); raise SystemExit
 fine = ".exe" if os.name == "nt" else ""
 #CLAUDE#
 #SCHEDA#
@@ -1123,12 +1127,16 @@ def processo(sid):
         return None
     except (OSError, subprocess.SubprocessError):
         return False
+LANCIO.update(lancio={"cartella": base, "fidata": fidata(base), "casa": casa,
+                      "config": os.environ.get("CLAUDE_CONFIG_DIR") or ""})
 def lancia():
     try:
-        return subprocess.run(argv, cwd=base, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              stdin=subprocess.DEVNULL, timeout=90)
+        r = subprocess.run(argv, cwd=base, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           stdin=subprocess.DEVNULL, timeout=90)
     except subprocess.TimeoutExpired:
         esci(errore="claude --bg non ha risposto in 90 s: claude agents dice se è nata")
+    LANCIO["lancio"]["rc"] = r.returncode
+    return r
 # L'id del lavoro che claude --bg ha stampato ("claude attach <id>"), se non è quello ripreso: la ripresa
 # di una sessione fermata con claude stop nasce come copia con un id nuovo (16/11/2026, SessionStart
 # "fork"). Volta aspettava l'id vecchio, dava la ripresa per fallita e non fermava mai la copia.
@@ -2511,6 +2519,25 @@ def servizio(nome):
 
 def nasci(nome, prompt="", progetto=None, cartella=None, riprendi=None, titolo=None, stessa=False, lavoro=None,
           verifica=False):
+    """Una sessione nuova in background su `nome`, con una riga "lancio" nel registro di Volta (#7054,
+    7/12/2026). La riga dice com'è andata e, se NASCI è arrivato a claude --bg, la cartella, la fiducia
+    letta in ~/.claude.json in quel momento, la casa, la cartella della config e il codice d'uscita.
+    Così un "Workspace not trusted" su una cartella fidata si ricostruisce dal registro. La sola
+    verifica della fiducia non lancia niente e non scrive."""
+    t, traccia = time.monotonic(), {}
+    esito = _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, verifica, traccia)
+    if not verifica:
+        registro.registra("lancio", macchina="qui" if nome in (None, "", "qui") else nome,
+                          sid=esito.get("id"), ms=(time.monotonic() - t) * 1000,
+                          esito="errore" if esito.get("errore") else "ok", errore=esito.get("errore"),
+                          come="fork" if riprendi and not stessa else "ripresa" if riprendi else "nuova",
+                          progetto=progetto, cartella=traccia.get("cartella"),
+                          fidata=None if "fidata" not in traccia else str(traccia["fidata"]).lower(),
+                          casa=traccia.get("casa"), config=traccia.get("config"), rc=traccia.get("rc"))
+    return esito
+
+
+def _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, verifica, traccia):
     """Una sessione nuova in background su `nome` ("qui" o vuoto = questa macchina).
 
     Duplica e Fork (#5291) passano da qui: `cartella` è quella della sessione di partenza, `riprendi`
@@ -2564,6 +2591,8 @@ def nasci(nome, prompt="", progetto=None, cartella=None, riprendi=None, titolo=N
         d = leggi_json(out)
     except ValueError:
         d = {}
+    if isinstance(d.get("lancio"), dict):
+        traccia.update(d["lancio"])
     if d.get("errore"):
         return {"errore": d["errore"]}
     if verifica:  # {"fidata": True|False|None, "cartella"}: niente è nato

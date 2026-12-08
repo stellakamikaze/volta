@@ -2,6 +2,8 @@
 
   python3 volta_registro.py scrivi [--righe JSON]   righe JSON da stdin, una per evento, o una lista JSON
                                                    come argomento (la manda volta.js a lotti)
+  python3 volta_registro.py voce EVENTO [campo=valore ...]   una riga dagli argomenti, per volta-claude.sh e
+                                                   .ps1 (#7054): niente JSON da comporre nella shell
   python3 volta_registro.py riassunto [--ore N] [--json] [--tutte] [--livello L]   cosa è successo nelle ultime N
                                                    ore (24 di serie); --tutte anche sulle macchine di hc machine ls;
                                                    --livello avviso tiene solo avvisi ed errori
@@ -35,7 +37,10 @@ CAMPI = {"ora": 32, "fonte": 20, "evento": 40, "macchina": 60, "sid": 12, "esito
          "terminale": 40, "progetto": 40, "livello": 8,
          # i gesti della finestra (#7318, 7/12/2026): l'uso del Direttore (azione, vista, tipo di riga) e i nomi
          # dei comandi e dei tasti che comando e permesso già mandavano e pulisci() scartava
-         "azione": 20, "vista": 20, "tipo": 20, "gesto": 30, "tasto": 20, "verbo": 30}
+         "azione": 20, "vista": 20, "tipo": 20, "gesto": 30, "tasto": 20, "verbo": 30,
+         # ogni lancio di claude --bg (#7054, 7/12/2026): dove è partito, cosa diceva ~/.claude.json in quel
+         # momento (fidata: true, false, o none se non si legge), con quale casa e config, il codice d'uscita
+         "cartella": 200, "fidata": 8, "casa": 120, "config": 120, "rc": 8}
 # Il livello di ogni riga (step 7 del piano, 18/11/2026), dal più basso. Chi scrive lo può dare; senza, viene
 # dall'esito: ok o nessun esito è info, ripiego è avviso (il tentativo dopo prova, #5758), il resto è errore.
 LIVELLI = ("debug", "info", "avviso", "errore")
@@ -260,6 +265,11 @@ def main(argv: list) -> int:
                 except ValueError:
                     pass
         print(json.dumps({"scritte": scrivi_righe(righe)}))
+        return 0
+    if argv[:1] == ["voce"] and len(argv) > 1:
+        campi = dict(x.split("=", 1) for x in argv[2:] if "=" in x)
+        campi.setdefault("fonte", "terminale")
+        print(json.dumps({"scritte": scrivi_righe([dict(campi, evento=argv[1])])}))
         return 0
     if argv[:1] == ["riassunto"]:
         ore = 24.0
