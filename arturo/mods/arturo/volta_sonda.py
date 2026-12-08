@@ -86,6 +86,7 @@ Per le prove: VOLTA_HC (il comando hc), VOLTA_SONDA_LOCALE (un JSON al posto del
 """
 import base64
 import io
+import contextlib
 import json
 import re
 import os
@@ -1753,10 +1754,51 @@ def memoria(nome=None):
     return v if isinstance(v, dict) else {}
 
 
+@contextlib.contextmanager
+def _blocco_file(f, attesa=2.0):
+    """Il lock del sistema su `f`.lock fra processi (flock, msvcrt.locking su Windows), come la SONDA: due Volta
+    che ricordano insieme non si perdono più la voce dell'altra (revisione del 7/12, #7325). Se il lock non
+    arriva entro `attesa` secondi, o la cartella non si scrive, si va avanti senza: meglio un ricordo perso
+    che un giro fermo."""
+    fd = None
+    try:
+        fd = os.open(f + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
+    except OSError:
+        pass
+    preso, scade = False, time.time() + attesa
+    while fd is not None and not preso:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fd, fcntl.LOCK_NB | fcntl.LOCK_EX)
+            preso = True
+        except OSError:
+            if time.time() > scade:
+                break
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        if fd is not None:
+            try:
+                if preso and os.name == "nt":
+                    import msvcrt
+                    os.lseek(fd, 0, 0)
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                os.close(fd)
+            except OSError:
+                pass
+
+
 def ricorda(nome, **campi):
     """Aggiorna la memoria di `nome`; un campo None si toglie. Scrive solo se qualcosa cambia: una
-    macchina che risponde sempre col suo Python non tocca il file."""
-    with _chiave:
+    macchina che risponde sempre col suo Python non tocca il file. Lettura e scrittura stanno sotto lo stesso
+    lock fra processi, non solo fra thread."""
+    f = file_remoti()
+    with _chiave, (_blocco_file(f) if f is not None else contextlib.nullcontext()):
         d = memoria()
         prima = d.get(nome) if isinstance(d.get(nome), dict) else {}
         dopo = {k: v for k, v in dict(prima, **campi).items() if v is not None}
@@ -1766,7 +1808,6 @@ def ricorda(nome, **campi):
             d[nome] = dopo
         else:
             d.pop(nome, None)
-        f = file_remoti()
         if f is None:
             _memoria.clear()
             _memoria.update(d)
