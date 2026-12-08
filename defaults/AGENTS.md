@@ -1045,8 +1045,8 @@ What's about the user, never a look:
   are treated as the system clipboard.
   Clipboard reads (`?`) are never allowed.
 - `copy_on_select`: copy a mouse selection to the clipboard on release (default
-  `true`). Set `false` to leave the clipboard untouched while keeping the selection
-  visible; `terminal.copy` (Cmd+C/Ctrl+Shift+C) still copies it. Where Linux
+  `false` in Volta). Unset, the clipboard stays untouched while the selection stays
+  visible, and `terminal.copy` (Cmd+C/Ctrl+Shift+C) copies it. Set `true` to copy on release. Where Linux
   supports PRIMARY, terminal selections set it independently of this setting
   and middle-click pastes it. On Wayland without PRIMARY support, middle-click
   pastes clipboard text. Middle-click pastes the clipboard on Windows and does
