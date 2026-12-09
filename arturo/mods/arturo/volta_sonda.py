@@ -86,6 +86,7 @@ Per le prove: VOLTA_HC (il comando hc), VOLTA_SONDA_LOCALE (un JSON al posto del
 """
 import base64
 import io
+import contextlib
 import json
 import re
 import os
@@ -848,6 +849,11 @@ uscita = {"claude": cl, "sessioni": sessioni}
 # Il campo c'e solo dove l'hook esiste (#6217): senza hook nessuno giudica, e la riga Permessi non compare.
 if os.path.exists(os.path.join(radice, "hooks", "giudice-permessi.py")):
     uscita["giudice"] = "spento" if os.path.exists(os.path.join(radice, "cache", "giudice-spento")) else "acceso"
+# lo spazio libero della cartella home, in GB (7/12/2026: Amaltea piena rifiutava ogni hc exec)
+try:
+    uscita["libero_gb"] = round(shutil.disk_usage(os.path.expanduser("~")).free / 1e9, 1)
+except OSError:
+    pass
 rotta = nascite()
 # Documenti appeso: al più una prova al minuto, e "da" resta l'ora della prima volta finché dura
 #PERMESSO#
@@ -977,11 +983,15 @@ def senza_commenti(codice):
 # "riprendi" (un sessionId) la sessione nuova è una copia di quella conversazione (--resume e
 # --fork-session): l'originale tiene il suo id e la sua trascrizione (provato l'11/11/2026).
 # Stampa {"id", "sessionId", "claude", "cartella"} oppure {"errore"}; mai una seconda sessione.
+# Dal lancio in poi ogni esito porta anche LANCIO (#7054, 7/12/2026): la cartella, la fiducia letta in
+# ~/.claude.json in quel momento, la casa, la cartella della config e il codice d'uscita di claude --bg.
+# nasci() lo scrive nel registro di Volta: un "Workspace not trusted" su una cartella fidata si ricostruisce.
 NASCI = r'''
 import base64, json, os, re, shutil, subprocess, sys, time
 a = json.loads(base64.b64decode(sys.argv[1]).decode("utf-8"))
+LANCIO = {}
 def esci(**d):
-    print(json.dumps(d)); raise SystemExit
+    print(json.dumps(dict(LANCIO, **d))); raise SystemExit
 fine = ".exe" if os.name == "nt" else ""
 #CLAUDE#
 #SCHEDA#
@@ -1038,6 +1048,66 @@ def fidata(c):
         if su == p:
             return False
         p = su
+def repo_del_worktree(w):
+    """Il repo principale del worktree `w` (`.git` è un file "gitdir: <repo>/.git/worktrees/<nome>"), o None."""
+    try:
+        with open(os.path.join(w, ".git"), encoding="utf-8") as fh:
+            riga = fh.readline().strip()
+        if not riga.startswith("gitdir:"):
+            return None
+        gd = riga[len("gitdir:"):].strip()
+        gd = gd if os.path.isabs(gd) else os.path.join(w, gd)
+        with open(os.path.join(gd, "commondir"), encoding="utf-8") as fh:
+            comune = fh.read().strip()
+    except OSError:
+        return None
+    comune = os.path.normpath(comune if os.path.isabs(comune) else os.path.join(gd, comune))
+    return os.path.dirname(comune) if os.path.basename(comune) == ".git" else None
+def fida_worktree(c):
+    """La fiducia dei worktree (#7320, 7/12/2026): claude --bg rifiuta un worktree anche se il
+    suo repo è fidato, e il congedo lasciava aperte le sessioni dei worktree (26 su 52 in una settimana). Se `c`
+    sta in un worktree e il repo principale è fidato, il worktree diventa fidato in ~/.claude.json. Un repo mai
+    aperto a mano resta com'è. Claude Code scrive lo stesso file: si rilegge subito prima, si cambia solo la
+    voce del worktree e si sostituisce il file in un colpo solo. Torna True se ha scritto."""
+    p = os.path.abspath(c)
+    while not os.path.exists(os.path.join(p, ".git")):
+        su = os.path.dirname(p)
+        if su == p:
+            return False
+        p = su
+    if not os.path.isfile(os.path.join(p, ".git")):
+        return False
+    repo = repo_del_worktree(p)
+    if not repo or fidata(repo) is not True:
+        return False
+    conf = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or casa, ".claude.json")
+    tmp = "%s.volta-%d" % (conf, os.getpid())
+    try:
+        with open(conf, encoding="utf-8") as fh:
+            d = json.load(fh)
+        pr = d.setdefault("projects", {})
+        if not isinstance(pr, dict):
+            return False
+        chiave = p.replace("\\", "/")  # come le scrive Claude Code, anche su Windows
+        voce = pr.get(chiave) if isinstance(pr.get(chiave), dict) else {}
+        voce["hasTrustDialogAccepted"] = True
+        pr[chiave] = voce
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(d, fh, indent=2, ensure_ascii=False)
+        try:
+            os.chmod(tmp, os.stat(conf).st_mode & 0o777)
+        except OSError:
+            pass
+        os.replace(tmp, conf)
+        return True
+    except (OSError, ValueError, AttributeError, TypeError):
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        return False
+if fidata(base) is False:
+    fida_worktree(base)
 if a.get("verifica"):
     # solo la prova, prima di claude stop: riprendi_con non ferma una sessione che poi non riparte
     esci(fidata=fidata(base), cartella=base)
@@ -1064,12 +1134,16 @@ def processo(sid):
         return None
     except (OSError, subprocess.SubprocessError):
         return False
+LANCIO.update(lancio={"cartella": base, "fidata": fidata(base), "casa": casa,
+                      "config": os.environ.get("CLAUDE_CONFIG_DIR") or ""})
 def lancia():
     try:
-        return subprocess.run(argv, cwd=base, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                              stdin=subprocess.DEVNULL, timeout=90)
+        r = subprocess.run(argv, cwd=base, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           stdin=subprocess.DEVNULL, timeout=90)
     except subprocess.TimeoutExpired:
         esci(errore="claude --bg non ha risposto in 90 s: claude agents dice se è nata")
+    LANCIO["lancio"]["rc"] = r.returncode
+    return r
 # L'id del lavoro che claude --bg ha stampato ("claude attach <id>"), se non è quello ripreso: la ripresa
 # di una sessione fermata con claude stop nasce come copia con un id nuovo (16/11/2026, SessionStart
 # "fork"). Volta aspettava l'id vecchio, dava la ripresa per fallita e non fermava mai la copia.
@@ -1697,10 +1771,51 @@ def memoria(nome=None):
     return v if isinstance(v, dict) else {}
 
 
+@contextlib.contextmanager
+def _blocco_file(f, attesa=2.0):
+    """Il lock del sistema su `f`.lock fra processi (flock, msvcrt.locking su Windows), come la SONDA: due Volta
+    che ricordano insieme non si perdono più la voce dell'altra (revisione del 7/12, #7325). Se il lock non
+    arriva entro `attesa` secondi, o la cartella non si scrive, si va avanti senza: meglio un ricordo perso
+    che un giro fermo."""
+    fd = None
+    try:
+        fd = os.open(f + ".lock", os.O_CREAT | os.O_RDWR, 0o600)
+    except OSError:
+        pass
+    preso, scade = False, time.time() + attesa
+    while fd is not None and not preso:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fd, fcntl.LOCK_NB | fcntl.LOCK_EX)
+            preso = True
+        except OSError:
+            if time.time() > scade:
+                break
+            time.sleep(0.05)
+    try:
+        yield
+    finally:
+        if fd is not None:
+            try:
+                if preso and os.name == "nt":
+                    import msvcrt
+                    os.lseek(fd, 0, 0)
+                    msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+                os.close(fd)
+            except OSError:
+                pass
+
+
 def ricorda(nome, **campi):
     """Aggiorna la memoria di `nome`; un campo None si toglie. Scrive solo se qualcosa cambia: una
-    macchina che risponde sempre col suo Python non tocca il file."""
-    with _chiave:
+    macchina che risponde sempre col suo Python non tocca il file. Lettura e scrittura stanno sotto lo stesso
+    lock fra processi, non solo fra thread."""
+    f = file_remoti()
+    with _chiave, (_blocco_file(f) if f is not None else contextlib.nullcontext()):
         d = memoria()
         prima = d.get(nome) if isinstance(d.get(nome), dict) else {}
         dopo = {k: v for k, v in dict(prima, **campi).items() if v is not None}
@@ -1710,7 +1825,6 @@ def ricorda(nome, **campi):
             d[nome] = dopo
         else:
             d.pop(nome, None)
-        f = file_remoti()
         if f is None:
             _memoria.clear()
             _memoria.update(d)
@@ -1734,6 +1848,23 @@ def dorme(nome):
     return bool(v.get("giu")) and time.time() - (v.get("piena") or 0) < FASI["riprova"]
 
 
+# Sotto questi GB liberi la sonda scrive l'avviso "disco" nel registro, al più una volta ogni DISCO_OGNI secondi
+# per macchina (7/12/2026: con 170 MB liberi Amaltea rispondeva "No space left on device" a ogni hc exec).
+DISCO_MINIMO = 5
+DISCO_OGNI = 3600
+
+
+def disco_pieno(nome, libero):
+    """Scrive l'avviso del disco quasi pieno di `nome` se `libero` (GB) è sotto DISCO_MINIMO. Vero se l'ha scritto."""
+    if not isinstance(libero, (int, float)) or isinstance(libero, bool) or libero >= DISCO_MINIMO:
+        return False
+    if time.time() - float(memoria(nome).get("disco") or 0) < DISCO_OGNI:
+        return False
+    ricorda(nome, disco=time.time())
+    registro.registra("disco", macchina=nome, esito="pieno", errore="%.1f GB liberi" % libero, livello="avviso")
+    return True
+
+
 def errore_di_hc(out, err):
     """La riga d'errore di hc ({"error": {...}}: macchina irraggiungibile, linea persa), oppure None."""
     for testo in (err, out):
@@ -1747,7 +1878,22 @@ def errore_di_hc(out, err):
     return None
 
 
-def remoto(nome, codice, args=(), attesa=None, entro=None, entrata=None, nudo=None):
+def linea_persa(riga):
+    """Vero se la riga d'errore di hc dice che la linea ssh del core si è rotta durante la chiamata
+    ("lost the line to X during the call", kind unavailable): la macchina è accesa, la linea torna da sola.
+    Diversa da "X is unreachable", dove Herdr non la raggiunge proprio (7/12/2026)."""
+    try:
+        e = json.loads((riga or "").strip()).get("error")
+    except (ValueError, AttributeError):
+        return False
+    return isinstance(e, dict) and e.get("kind") == "unavailable" and "lost the line" in str(e.get("message", ""))
+
+
+# La pausa prima di riprovare una lettura dopo la linea persa: il core riapre la linea in circa un secondo.
+PAUSA_LINEA = 1.0
+
+
+def remoto(nome, codice, args=(), attesa=None, entro=None, entrata=None, nudo=None, riprova=False):
     """`codice` con Python su `nome` via hc exec: l'unico lancio su un'altra macchina di Volta (#5580).
 
     Prova per primo il Python che ha risposto l'ultima volta da `nome` (memoria), poi l'altro, e passa al
@@ -1760,35 +1906,54 @@ def remoto(nome, codice, args=(), attesa=None, entro=None, entrata=None, nudo=No
     None per il solo `nudo`. `nudo`: un programma provato prima dei Python, con `args` (claude, #5555).
     `entrata`: il testo per stdin (hc exec -i). Tetto: `attesa` secondi, oppure fino a `entro`
     (time.monotonic), mai oltre la scadenza del comando. Torna (rc, out, err, py): `py` è il programma
-    partito, None se non è partito niente (allora rc, out, err sono del primo tentativo)."""
+    partito, None se non è partito niente (allora rc, out, err sono del primo tentativo).
+
+    La linea persa (linea_persa) non segna la macchina come caduta: prima una sola linea rotta per un
+    secondo la faceva leggere col tetto corto di FASI["dorme"] per FASI["riprova"] secondi, e via relay o
+    alla riconnessione 2 s non bastano, così restava irraggiungibile 10 minuti (registro 1-7/12/2026, 145
+    episodi su Amaltea accesa). `riprova`: solo per le letture, che si possono ripetere; dopo la linea persa
+    aspetta PAUSA_LINEA e ripete una volta, nello stesso tetto. Se anche la seconda perde la linea, la
+    macchina è caduta. Una nascita o un gesto non si ripetono mai."""
     buono = memoria(nome).get("python")
     ordine = ([buono] + [p for p in PYTHON if p != buono]) if buono in PYTHON else list(PYTHON)
     progs = ([nudo] if nudo else []) + (ordine if codice is not None else [])
     fermo = None  # il primo tentativo che non è partito
     for n, prog in enumerate(progs):
-        t = attesa if attesa is not None else FASI["remoto"]
-        if entro is not None:
-            t = min(t, entro - time.monotonic())
-        resta = resta_al_comando()
-        if resta is not None:
-            t = min(t, resta - 1)
-        if t < 1.5:
-            raise NonRisponde("%s non ha risposto in tempo" % chi(nome))
-        th = max(1, round(t) - (5 if t >= 30 else 1))
-        corpo = [prog] if prog == nudo else [prog, "-c", codice(th) if callable(codice) else codice]
-        argv = hc() + ["exec", "--on", nome, "--timeout", str(th)] + (["-i"] if entrata is not None else []) \
-            + corpo + list(args)
-        try:
-            rc, out, err = lancia(argv, timeout=t, prova=n < len(progs) - 1, entrata=entrata)
-        except subprocess.TimeoutExpired:
-            caduta(nome)
-            raise NonRisponde("%s non ha risposto in %d s" % (chi(nome), t)) from None
-        except OSError as e:
-            raise NonRisponde("%s non risponde: %s" % (chi(nome), str(e)[:160])) from None
+        tentativi = 2 if riprova else 1
+        for volta in range(tentativi):
+            t = attesa if attesa is not None else FASI["remoto"]
+            if entro is not None:
+                t = min(t, entro - time.monotonic())
+            resta = resta_al_comando()
+            if resta is not None:
+                t = min(t, resta - 1)
+            if t < 1.5:
+                raise NonRisponde("%s non ha risposto in tempo" % chi(nome))
+            th = max(1, round(t) - (5 if t >= 30 else 1))
+            corpo = [prog] if prog == nudo else [prog, "-c", codice(th) if callable(codice) else codice]
+            argv = hc() + ["exec", "--on", nome, "--timeout", str(th)] + (["-i"] if entrata is not None else []) \
+                + corpo + list(args)
+            try:
+                rc, out, err = lancia(argv, timeout=t, prova=n < len(progs) - 1, entrata=entrata)
+            except subprocess.TimeoutExpired:
+                caduta(nome)
+                raise NonRisponde("%s non ha risposto in %d s" % (chi(nome), t)) from None
+            except OSError as e:
+                raise NonRisponde("%s non risponde: %s" % (chi(nome), str(e)[:160])) from None
+            riga = errore_di_hc(out, err) if rc != 0 and not (rc == 9009 or non_parte(out, err)) else None
+            if not (riga and linea_persa(riga)):
+                break
+            ultima = volta == tentativi - 1
+            registro.registra("linea persa", macchina=nome, esito="caduta" if ultima and riprova else
+                              ("riprovo" if not ultima else "non ripeto"), livello="avviso")
+            if ultima:
+                if riprova:
+                    caduta(nome)
+                raise NonRisponde("%s non risponde: %s" % (chi(nome), errore_hc(riga)))
+            time.sleep(PAUSA_LINEA)
         if rc != 0 and (rc == 9009 or non_parte(out, err)):
             fermo = fermo or (rc, out, err)
             continue
-        riga = errore_di_hc(out, err) if rc != 0 else None
         if riga:
             caduta(nome)
             raise NonRisponde("%s non risponde: %s" % (chi(nome), errore_hc(riga)))
@@ -1824,7 +1989,7 @@ def sonda_remota(nome, entro=None, fresca=False):
     sonda = lambda t: ("T=%d;C=%d;import sys,base64,zlib;exec(zlib.decompress(base64.b64decode(sys.stdin.read())))"  # noqa: E731
                        % (max(2, t - 3), eta))
     try:
-        rc, out, err, py = remoto(nome, sonda, entro=entro, attesa=ATTESA_LETTURA, entrata=compressa)
+        rc, out, err, py = remoto(nome, sonda, entro=entro, attesa=ATTESA_LETTURA, entrata=compressa, riprova=True)
         if py:
             if rc != 0:
                 raise RuntimeError(ultima_riga(out, err, rc))
@@ -1833,7 +1998,8 @@ def sonda_remota(nome, entro=None, fresca=False):
             except ValueError:
                 raise RuntimeError("risposta senza JSON") from None
         # senza Python: l'elenco nudo di claude agents, senza progetto né ultime parole
-        rc, out, err, py = remoto(nome, None, ["agents", "--json"], entro=entro, attesa=ATTESA_LETTURA, nudo="claude")
+        rc, out, err, py = remoto(nome, None, ["agents", "--json"], entro=entro, attesa=ATTESA_LETTURA, nudo="claude",
+                                  riprova=True)
     except NonRisponde as e:
         raise RuntimeError(str(e)) from None
     if py is None:
@@ -1906,6 +2072,10 @@ def raccogli(viste=None, prima=None, entro=None, fresca=False, parziale=None):
             return v
         if not v["questa"] and v.get("stato_hc") not in (None, "connected"):
             v["irraggiungibile"] = (v.get("perche") or "Herdr non la raggiunge")[:200]
+            # Herdr stesso non la raggiunge (#7317, 7/12/2026): spenta o fuori rete, non una lettura guasta.
+            # Il giro non la conta come parziale e il Direttore la mostra in grigio, non in rosso.
+            if v.get("stato_hc") == "unreachable":
+                v["spenta"] = True
             return v
         fine = entro
         if not v["questa"]:
@@ -1930,6 +2100,7 @@ def raccogli(viste=None, prima=None, entro=None, fresca=False, parziale=None):
             v["nascita"] = d["nascita"]
         if d.get("giudice") in ("acceso", "spento"):
             v["giudice"] = d["giudice"]
+        disco_pieno(v["host"], d.get("libero_gb"))
         return v
 
     voci = [qui] + altre
@@ -2236,6 +2407,8 @@ def documento(voci, precedente=None, adesso=None):
             voce["giudice"] = v["giudice"]
         if "irraggiungibile" in v:
             voce["irraggiungibile"] = v["irraggiungibile"]
+        if v.get("spenta"):
+            voce["spenta"] = True
         if "irraggiungibile" in v or v.get("in_lettura"):
             sessioni += [dict(r, vecchia=True) for r in (precedente or {}).get("sessioni", [])
                          if r.get("host") == v["host"]]
@@ -2355,6 +2528,25 @@ def servizio(nome):
 
 def nasci(nome, prompt="", progetto=None, cartella=None, riprendi=None, titolo=None, stessa=False, lavoro=None,
           verifica=False):
+    """Una sessione nuova in background su `nome`, con una riga "lancio" nel registro di Volta (#7054,
+    7/12/2026). La riga dice com'è andata e, se NASCI è arrivato a claude --bg, la cartella, la fiducia
+    letta in ~/.claude.json in quel momento, la casa, la cartella della config e il codice d'uscita.
+    Così un "Workspace not trusted" su una cartella fidata si ricostruisce dal registro. La sola
+    verifica della fiducia non lancia niente e non scrive."""
+    t, traccia = time.monotonic(), {}
+    esito = _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, verifica, traccia)
+    if not verifica:
+        registro.registra("lancio", macchina="qui" if nome in (None, "", "qui") else nome,
+                          sid=esito.get("id"), ms=(time.monotonic() - t) * 1000,
+                          esito="errore" if esito.get("errore") else "ok", errore=esito.get("errore"),
+                          come="fork" if riprendi and not stessa else "ripresa" if riprendi else "nuova",
+                          progetto=progetto, cartella=traccia.get("cartella"),
+                          fidata=None if "fidata" not in traccia else str(traccia["fidata"]).lower(),
+                          casa=traccia.get("casa"), config=traccia.get("config"), rc=traccia.get("rc"))
+    return esito
+
+
+def _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, verifica, traccia):
     """Una sessione nuova in background su `nome` ("qui" o vuoto = questa macchina).
 
     Duplica e Fork (#5291) passano da qui: `cartella` è quella della sessione di partenza, `riprendi`
@@ -2408,6 +2600,8 @@ def nasci(nome, prompt="", progetto=None, cartella=None, riprendi=None, titolo=N
         d = leggi_json(out)
     except ValueError:
         d = {}
+    if isinstance(d.get("lancio"), dict):
+        traccia.update(d["lancio"])
     if d.get("errore"):
         return {"errore": d["errore"]}
     if verifica:  # {"fidata": True|False|None, "cartella"}: niente è nato
@@ -3183,9 +3377,12 @@ def main(argv):
     with registro.Durata("giro") as dura:
         dati = documento(raccogli(gia_viste(precedente), (precedente or {}).get("macchine"), entro, "--fresca" in argv,
                                   parziale if percorso else None), precedente)
-        giu = [m["macchina"] for m in dati["macchine"] if "irraggiungibile" in m]
+        giu = [m["macchina"] for m in dati["macchine"] if "irraggiungibile" in m and not m.get("spenta")]
         if giu:
             dura.esito, dura.errore = "parziale", "non rispondono: " + ", ".join(giu)
+        spente_ora = [m["macchina"] for m in dati["macchine"] if m.get("spenta")]
+        if spente_ora:
+            dura.campi["spente"] = spente_ora
     # il giro in fondo si confronta con l'ultimo file scritto, anche parziale (D1). Col documento di prima,
     # un finale uguale a quello lasciava sul disco il file parziale, con le righe vecchia: le cartelle vive
     # di questa macchina si guardano a ogni documento, e fra parziale e finale possono cambiare.
@@ -3193,8 +3390,10 @@ def main(argv):
     if percorso:
         if da_riscrivere(percorso, dati, precedente):
             scrivi_atomico(percorso, dati)
-        giu = [m["macchina"] for m in dati["macchine"] if "irraggiungibile" in m]
-        print("volta: %d sessioni%s" % (len(dati["sessioni"]), (", non rispondono: " + ", ".join(giu)) if giu else ""))
+        giu = [m["macchina"] for m in dati["macchine"] if "irraggiungibile" in m and not m.get("spenta")]
+        spente_ora = [m["macchina"] for m in dati["macchine"] if m.get("spenta")]
+        print("volta: %d sessioni%s%s" % (len(dati["sessioni"]), (", non rispondono: " + ", ".join(giu)) if giu else "",
+                                         (", spente: " + ", ".join(spente_ora)) if spente_ora else ""))
     else:
         print(json.dumps(dati, ensure_ascii=False, indent=1))
     return 0

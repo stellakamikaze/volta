@@ -183,6 +183,8 @@ VM84 la linea fra i core (4/12/2026): l'installazione scrive machine_timeout = 6
      arriva anche con lo scarico fallito e con l'installazione a mano, e il plist herdr-core di servizi-gui.sh
      porta HC_RECONNECT_MS, perché al login il core parte prima del controllo (#7243); la linea arriva anche
      senza mod_sorgente e in modo manuale, e `hc connect` di src/hc.rs porta lo stesso valore (rev-5/12 n.24)
+VM85 un pacchetto dell'app con un collegamento simbolico viene rifiutato prima dell'estrazione: il file
+     scritto attraverso il collegamento non arriva fuori dalla cartella di lavoro (#7321)
 VM86 (Mac) l'agente del core, fuori dalla sandbox, a core spento non chiama hc: `hc server status` lo
      riaccenderebbe, e un core fermato apposta tornava acceso entro un'ora; a core acceso lo status resta
 VM87 un contorno() interrotto dopo lo scambio (volta.js uccide il controllo a 300 s) si rifà al giro ALLINEATO:
@@ -217,7 +219,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -1153,8 +1155,11 @@ def vm30(b: Banco):
         return f"senza versione scaricata: {righe(b.t / 'app.log')}, {json.loads(out)['app']}"
 
 
-def canale_app(b: Banco, versione: str, sha_rotto: bool = False) -> str:
+def canale_app(b: Banco, versione: str, sha_rotto: bool = False, esca: Path = None) -> str:
+    """esca: un pacchetto contraffatto (VM85) con un collegamento Volta.app/esca -> esca e poi un file
+    scritto attraverso il collegamento."""
     import hashlib
+    import io
     import tarfile
     lavoro = b.t / "pacco"
     exe = lavoro / "Volta.app" / "Contents" / "MacOS" / "Volta"
@@ -1166,6 +1171,13 @@ def canale_app(b: Banco, versione: str, sha_rotto: bool = False) -> str:
     tgz = cartella / "herdr-app-macos-aarch64.tar.gz"
     with tarfile.open(tgz, "w:gz") as t:
         t.add(str(lavoro / "Volta.app"), arcname="Volta.app")
+        if esca is not None:
+            link = tarfile.TarInfo("Volta.app/esca")
+            link.type, link.linkname = tarfile.SYMTYPE, str(esca)
+            t.addfile(link)
+            dentro = tarfile.TarInfo("Volta.app/esca/preso.plist")
+            dentro.size = 5
+            t.addfile(dentro, io.BytesIO(b"preso"))
     sha = hashlib.sha256(tgz.read_bytes()).hexdigest()
     (b.t / "canale" / "app" / "latest.json").write_text(json.dumps({"version": versione, "targets": {"macos-aarch64": {
         "url": tgz.as_uri(), "sha256": ("0" * 64) if sha_rotto else sha}}}), encoding="utf-8")
@@ -1238,6 +1250,20 @@ def vm31(b: Banco):
         return f"il pacchetto vecchio non sta in volta-prima-0.1.15: {sorted(x.name for x in app.iterdir())}"
     if any(x.name.endswith(".scarico.noindex") for x in app.iterdir()):
         return "la cartella di lavoro dello scarico è rimasta"
+
+
+def vm85(b: Banco):
+    env, app, vecchio, exe, bin_ = vecchia_volta(b)
+    fuori = b.t / "fuori"
+    fuori.mkdir()
+    rc, out = b.lancia("programmi", **dict(env, VOLTA_RELEASES_URL=canale_app(b, "0.1.16", esca=fuori), VM_FIRMA="buona"))
+    d = json.loads(out)["app"]
+    if (fuori / "preso.plist").exists():
+        return "il file del pacchetto è arrivato fuori dalla cartella di lavoro attraverso il collegamento"
+    if d.get("esito") != "errore" or "collegamento" not in d.get("motivo", "") or (app / "Volta.app").exists():
+        return f"il pacchetto col collegamento non è rifiutato: {d}"
+    if not vecchio.is_dir():
+        return "il pacchetto vecchio non c'è più dopo un pacchetto rifiutato"
 
 
 def vm61(b: Banco):
@@ -4049,7 +4075,7 @@ def vm91(b: Banco):
 
 
 
-PROVE = {"VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+PROVE = {"VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -4260,10 +4286,11 @@ VELENI = [
     ("VM30", '    if fermo_da() < FERMO_APP:', '    if False:'),
     ("VM30", '    if not pronta:\n', '    if False:\n'),
     ("VM31", '    if hashlib.sha256(pacco.read_bytes()).hexdigest() != sha.lower():', '    if False:'),
+    ("VM85", "        if not (membro.isfile() or membro.isdir()):", "        if False:"),
     ("VM31", '        guasto = pacco_buono(pacco, sha)\n        if guasto:\n            return {"esito": "errore", "motivo": guasto}', '        guasto = ""'),
     ("VM52", '    if hashlib.sha256(pacco.read_bytes()).hexdigest() != sha.lower():', '    if False:'),
     ("VM52", '        if guasto:\n            return {"esito": "errore", "verso": versione, "motivo": guasto}', '        if False:\n            pass'),
-    ("VM52", '        if nome.startswith(("/", "..")) or "/../" in nome:', '        if False:'),
+    ("VM52", '        if nome.startswith(("/", "..")) or "/../" in nome or nome.endswith("/.."):', '        if False:'),
     ("VM52", '    if not any(nome in (APP_NUOVA + "/Contents/MacOS/Volta", "./" + APP_NUOVA + "/Contents/MacOS/Volta") for nome in nomi):', '    if False:'),
     ("VM52", '    if not isinstance(repo, str) or not repo.strip():', '    if not repo:'),
     ("VM52", '    if d.get("esito") == "spento":\n        stato.pop("specchio", None)\n    else:', '    if False:\n        pass\n    else:'),
@@ -4351,7 +4378,7 @@ VELENI_JS = [
     ("VM83", "aperture.js", '  try {\n    v = await guardaAggancio(s, argv, indirizzo, riavviata);\n  } catch (e) {\n    v = { errore: `Claude non si riapre: ${String(e?.message ?? e).slice(0, 160)}.` };\n  }',
      '  v = await guardaAggancio(s, argv, indirizzo, riavviata);'),
     ("VM82", "congedo.js", 'if (this.autoLavora || !this.dati || !this.schede) return;', 'if (this.autoLavora || !this.dati) return;'),
-    ("VM81", "dati.js", '  const { visti, terminali, tolti, occupate, stati } = foto ?? leggiFoto();', '  const { visti, terminali, tolti, occupate, stati } = leggiFoto();'),
+    ("VM81", "dati.js", '  const { visti, terminali, tolti, occupate, stati } = f ?? leggiFoto();', '  const { visti, terminali, tolti, occupate, stati } = leggiFoto();'),
     ("VM81", "dati.js", '!occupataDaAltra(x, s, occupate) &&\n    !(tolti', '!occupataDaAltra(x, s) &&\n    !(tolti'),
     ("VM81", "dati.js", '  setShared("arturo.volta.tolti", { ...tieni, [indirizzo]: ora });\n  scordaFoto();', '  setShared("arturo.volta.tolti", { ...tieni, [indirizzo]: ora });'),
     ("VM81", "dati.js", '  try { return fn(); } finally { foto = null; }', '  return fn();'),

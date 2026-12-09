@@ -730,11 +730,19 @@ def scrivi_report(righe, ora, avvisi):
     dal = inizio_settimana(d.timestamp() * 1000)
     al = inizio_settimana((d + timedelta(days=1)).timestamp() * 1000)
     sue = [r for r in righe if iso(dal) <= str(r.get("quando", ""))[:19] < iso(al)]
+    # Prima un file a parte, poi os.replace (revisione del 7/12, #7325): un giro interrotto a metà lasciava un
+    # report troncato, e file_report() non lo riscriveva più.
+    tmp = "%s.%d.tmp" % (f, os.getpid())
     try:
         os.makedirs(os.path.dirname(f), exist_ok=True)
-        with open(f, "w", encoding="utf-8") as fh:
+        with open(tmp, "w", encoding="utf-8") as fh:
             fh.write(report(sue, misura(sue, dal), min(ora, int(d.timestamp() * 1000))))
+        os.replace(tmp, f)
     except OSError as e:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
         avvisi.append("il report della domenica non si scrive: %s" % taglia(e, 120))
         return None
     return f

@@ -209,6 +209,26 @@ def file_del_commit(repo: Path, commit: str) -> List[Tuple[str, bytes]]:
     return fuori
 
 
+def testo_di(dati: bytes) -> Optional[str]:
+    """Il testo di un file, o None se è binario. Un file binario (un font, un'immagine) non porta testo: con i nomi
+    brevi del 7/11/2026 i suoi byte letti come testo davano finestre per caso. Il suo percorso si controlla lo
+    stesso. Un file UTF-16 (un .reg, un .ps1 salvato da Windows) ha anche lui gli zeri, ma è testo: prima si
+    saltava, e un nome privato lì dentro passava (revisione del 7/12, #7325). Si riconosce dal BOM, o senza BOM
+    dagli zeri tutti nella stessa colonna, pari o dispari, nei primi 512 byte."""
+    testa = dati[:8192]
+    if b"\0" not in testa:
+        return dati.decode("utf-8", errors="replace")
+    if dati[:2] in (b"\xff\xfe", b"\xfe\xff") and not dati.startswith(b"\xff\xfe\0\0"):
+        return dati.decode("utf-16", errors="replace")
+    campione = dati[:512] if len(dati) % 2 == 0 else dati[:511]
+    pari, dispari = campione[0::2], campione[1::2]
+    if len(campione) >= 4 and b"\0" not in pari and dispari.count(0) * 10 >= len(dispari) * 9:
+        return dati.decode("utf-16-le", errors="replace")
+    if len(campione) >= 4 and b"\0" not in dispari and pari.count(0) * 10 >= len(pari) * 9:
+        return dati.decode("utf-16-be", errors="replace")
+    return None
+
+
 def controlla(repo: Path, intervallo: Optional[str] = None, impronte: Iterable[str] = GLOBALE | PROGETTI,
               commit: Optional[str] = None) -> List[str]:
     """Contenuto e percorso dei file, e messaggi dei commit dell'intervallo (solo in un repository git).
@@ -227,11 +247,10 @@ def controlla(repo: Path, intervallo: Optional[str] = None, impronte: Iterable[s
             problemi.append(f"percorso {nome} ({h})")
         if dati is None:
             continue
-        # Un file binario (un font, un'immagine) non porta testo: con i nomi brevi del 7/11/2026 i suoi byte letti
-        # come testo davano finestre per caso. Il suo percorso si controlla lo stesso.
-        if b"\0" in dati[:8192]:
+        testo = testo_di(dati)
+        if testo is None:
             continue
-        for riga, h in trova(dati.decode("utf-8", errors="replace"), impronte):
+        for riga, h in trova(testo, impronte):
             if (nome, h) not in ECCEZIONI:
                 problemi.append(f"{nome}:{riga} ({h})")
     for commit, testo in (messaggi(repo, intervallo) if (repo / ".git").exists() else []):

@@ -180,6 +180,7 @@ export class Barra {
     else if (c === "coda" && senzaCoda(layout())) notify({ title: "Il Direttore non c'è in questa finestra", body: "Questa finestra è di una versione vecchia: aggiorna Volta e riaprila.", level: "warning" });
     else if (c === "coda") { run("layout.select", { stack: STACK, child: CODA }); setShared("arturo.coda.apri", Date.now()); }
     else if (c === "coda-rispondi") this.volta.rispondiCoda(arg.chiave, decodifica(arg.testo), cx);
+    else if (c === "coda-riga") this.volta.rispondiCoda(arg.chiave, decodifica(arg.testo), cx, null, true);
     else if (c === "giudice") this.volta.giudice(cx);
     // ⌘⇧S: la checklist della ripartenza (checklist.js); dalla Coda con la chiave della sessione.
     else if (c === "checklist") this.volta.checklist(arg);
@@ -208,6 +209,9 @@ export class Barra {
     // Senza la CLI di Arturo niente todo né progetti da leggere: una volta le mappe vuote, poi niente.
     // inCorso si spegne qui: acceso, fermava fino a 5 minuti la lettura chiesta da pannelloArturo all'arrivo di Arturo.
     if (!conArturo(shared("arturo.capacita"))) {
+      // Nessuna lettura parte: inCorso si spegne subito, o la prima carica dopo l'arrivo di Arturo aspetterebbe
+      // due volte LETTURA_MS (revisione del 7/12, #7325).
+      this.inCorso = false;
       if (!this.senza) { this.senza = true; this.vista = null; this.errore = null; this.quanti = 0; setShared("arturo.progetti", {}); setShared("arturo.casa.progetti", []); }
       this.inCorso = false;
       return;

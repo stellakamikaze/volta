@@ -23,10 +23,19 @@ upstream release tag:
     when to capture, and holds the repeated spaces until audio flows (src/terminal.rs);
   - this NOTICE, VOLTA.md, and Volta's own SECURITY.md and CONTRIBUTING.md.
 
-Rust files changed or added since Herdr v0.1.18 (every modified file carries
+Rust files changed or added since Herdr v0.1.20 (every modified file carries
 this notice; volta/volta-sync.sh stops the publication when this list and the
 real difference from the Herdr tag no longer match):
   - build.rs
+  - crates/herdr-shell/src/engine/quickjs/mod.rs
+  - crates/herdr-shell/src/engine/quickjs/sandbox.rs
+  - crates/herdr-shell/src/engine/quickjs/scheduler.rs
+  - crates/herdr-shell/src/engine/quickjs/window_api.rs
+  - crates/herdr-shell/src/lib.rs
+  - crates/herdr-shell/src/materialize.rs
+  - crates/herdr-shell/src/materialize/element_registry.rs
+  - crates/herdr-shell/src/tests/render.rs
+  - crates/herdr-shell/src/typings.rs
   - src/applog.rs
   - src/core_bin/cli_link.rs
   - src/feedback.rs
@@ -47,15 +56,6 @@ real difference from the Herdr tag no longer match):
   - src/update.rs
   - src/volta_microfono.rs
   - src/window.rs
-  - vendor/gpui-kit/crates/shell/src/engine/quickjs/mod.rs
-  - vendor/gpui-kit/crates/shell/src/engine/quickjs/sandbox.rs
-  - vendor/gpui-kit/crates/shell/src/engine/quickjs/scheduler.rs
-  - vendor/gpui-kit/crates/shell/src/engine/quickjs/window_api.rs
-  - vendor/gpui-kit/crates/shell/src/lib.rs
-  - vendor/gpui-kit/crates/shell/src/materialize.rs
-  - vendor/gpui-kit/crates/shell/src/materialize/element_registry.rs
-  - vendor/gpui-kit/crates/shell/src/tests/render.rs
-  - vendor/gpui-kit/crates/shell/src/typings.rs
 
 The command line (herdr-app), herdr-core, ~/.config/herdr-app, mods and
 layouts are Herdr's and stay compatible with it.

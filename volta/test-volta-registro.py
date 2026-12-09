@@ -70,9 +70,10 @@ def rg01(mod: Path, tmp: Path) -> str | None:
         {"evento": "giro", "macchina": "m1", "ms": 1200, "esito": "ok", "prompt": "testo della persona"},
         {"evento": "giro", "esito": "tetto", "errore": "prima riga\nseconda riga", "ms": -5},
         {"evento": "apri", "sid": "ab;rm -rf /x" + "9" * 30, "terminale": "atelier/t13", "progetto": "volta"},
-        {"evento": "", "ms": 3}, {"ms": 3})) + "\nnon json\n"
+        {"evento": "", "ms": 3}, {"ms": 3},
+        {"evento": "direttore", "azione": "pulsante", "gesto": "opzione 1", "tipo": "permesso", "testo": "risposta della persona"})) + "\nnon json\n"
     rc, out = cli(mod, reg, "scrivi", stdin=testo)
-    if rc != 0 or json.loads(out).get("scritte") != 3:
+    if rc != 0 or json.loads(out).get("scritte") != 4:
         return f"scrivi: rc {rc}, {out.strip()[:120]}"
     r = righe(reg)
     if any("prompt" in x for x in r):
@@ -87,6 +88,8 @@ def rg01(mod: Path, tmp: Path) -> str | None:
         return f"un campo che manca entra come testo: {r[0]}"
     if r[0].get("ms") != 1200 or not r[0].get("ora"):
         return f"riga buona scritta male: {r[0]}"
+    if (r[3].get("azione"), r[3].get("gesto"), r[3].get("tipo")) != ("pulsante", "opzione 1", "permesso") or "testo" in r[3]:
+        return f"l'uso del Direttore (#7318) perde azione, gesto o tipo, o tiene il testo: {r[3]}"
     return None
 
 

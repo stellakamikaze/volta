@@ -131,33 +131,41 @@ export class Nota {
     const s = spaces().find((x) => x.active);
     const schermo = s ? s.name : null;
     this.invio = true;
+    // Un errore a metà (config, doveNota, todo) non lascia invio acceso: la finestra non manderebbe più
+    // niente fino alla riapertura (revisione del 7/12, #7325).
     cx.spawn(async (cx) => {
-      const c = await config();
-      const progetto = progettoNota(c.note_progetto, eProgetto(s) ? s.name : null);
-      const cartella = props().cartella;
-      const dove = await doveNota(this.punto, this.misura);
-      const aperte = progetto === this.progetto ? this.aperte : noteAperte(this.tutte.map((x) => x.nota), progetto);
-      const n = nota({ testo: this.input.value(), ...this.punto, ...this.misura, progetto, cartella, schermo,
-        quando: new Date().toISOString(), dove, tipo: this.tipo, numero: prossimoNumero(aperte), chi: c.chi });
-      if (!n) { this.invio = false; cx.notify(); return; }
-      const file = `${cartella}/nota.json`;
-      let scritto = null;
-      try { await writeTextFile(file, json(n.dati), null); scritto = json(n.dati); } catch { /* la nota parte lo stesso */ }
-      let r = { ok: true };
-      // Senza le note nell'Arturo installato (F5 del piano, #6827) la nota resta nella cartella, senza todo.
-      const conNote = sa(c.capacita, "note");
-      if (n.argv && conNote) r = await todo(n.argv);
-      // L'id del todo nella nota: Claude e la finestra chiudono l'uno con l'altra.
-      if (r.ok && r.json?.id != null && scritto) {
-        try { await writeTextFile(file, json({ ...n.dati, todo: r.json.id }), scritto); } catch { /* resta senza todo */ }
-      }
-      setShared("arturo.scritto", Date.now());
-      this.chiudi();
-      if (n.argv && !conNote) notify({ title: `Nota ${n.dati.numero} salvata`, body: `La trovi nell'elenco delle note (${tasti().elenco}).`, level: "success", timeout: 4000 });
-      else if (!n.argv) notify({ title: "Nota salvata", body: `Nessun progetto aperto: la trovi nell'elenco delle note (${tasti().elenco}).`, level: "info", timeout: 6000 });
-      else if (r.ok) notify({ title: `Nota ${n.dati.numero} mandata a Claude`, body: `La trovi fra le cose da fare di ${progetto}.`, level: "success", timeout: 4000 });
-      else notify({ title: "Nota salvata, ma non fra le cose da fare", body: `${r.errore} · La trovi nell'elenco delle note (${tasti().elenco}).`, level: "warning" });
+      try { await this.mandaDentro(s, schermo); } catch (e) {
+        notify({ title: "La nota non è partita", body: String(e?.message ?? e).slice(0, 160), level: "warning", timeout: 6000 });
+      } finally { this.invio = false; cx.notify(); }
     });
+  }
+
+  async mandaDentro(s, schermo) {
+    const c = await config();
+    const progetto = progettoNota(c.note_progetto, eProgetto(s) ? s.name : null);
+    const cartella = props().cartella;
+    const dove = await doveNota(this.punto, this.misura);
+    const aperte = progetto === this.progetto ? this.aperte : noteAperte(this.tutte.map((x) => x.nota), progetto);
+    const n = nota({ testo: this.input.value(), ...this.punto, ...this.misura, progetto, cartella, schermo,
+      quando: new Date().toISOString(), dove, tipo: this.tipo, numero: prossimoNumero(aperte), chi: c.chi });
+    if (!n) return;
+    const file = `${cartella}/nota.json`;
+    let scritto = null;
+    try { await writeTextFile(file, json(n.dati), null); scritto = json(n.dati); } catch { /* la nota parte lo stesso */ }
+    let r = { ok: true };
+    // Senza le note nell'Arturo installato (F5 del piano, #6827) la nota resta nella cartella, senza todo.
+    const conNote = sa(c.capacita, "note");
+    if (n.argv && conNote) r = await todo(n.argv);
+    // L'id del todo nella nota: Claude e la finestra chiudono l'uno con l'altra.
+    if (r.ok && r.json?.id != null && scritto) {
+      try { await writeTextFile(file, json({ ...n.dati, todo: r.json.id }), scritto); } catch { /* resta senza todo */ }
+    }
+    setShared("arturo.scritto", Date.now());
+    this.chiudi();
+    if (n.argv && !conNote) notify({ title: `Nota ${n.dati.numero} salvata`, body: `La trovi nell'elenco delle note (${tasti().elenco}).`, level: "success", timeout: 4000 });
+    else if (!n.argv) notify({ title: "Nota salvata", body: `Nessun progetto aperto: la trovi nell'elenco delle note (${tasti().elenco}).`, level: "info", timeout: 6000 });
+    else if (r.ok) notify({ title: `Nota ${n.dati.numero} mandata a Claude`, body: `La trovi fra le cose da fare di ${progetto}.`, level: "success", timeout: 4000 });
+    else notify({ title: "Nota salvata, ma non fra le cose da fare", body: `${r.errore} · La trovi nell'elenco delle note (${tasti().elenco}).`, level: "warning" });
   }
 
   // Rispondi, Risolta o Scarta senza la CLI di Arturo (F5 del piano, #6827): il velo riscrive da sé nota.json
@@ -192,7 +200,9 @@ export class Nota {
         const r = await gestoNota(VERBI[che], n.id, testo);
         return r;
       };
-      const r = await gesto();
+      // Un'eccezione nel gesto (config, CLI, scrittura) diventa un esito: invio non resta acceso (#7325).
+      let r;
+      try { r = await gesto(); } catch (e) { r = { ok: false, errore: String(e?.message ?? e).slice(0, 160) }; }
       this.invio = false;
       if (!r.ok) {
         await this.ricarica();

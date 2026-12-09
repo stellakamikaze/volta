@@ -2,7 +2,7 @@
 """Banco di volta/igiene.py, il controllo dei nomi privati (F8 lotto 8, 30/11/2026). Repository git finti in una
 cartella temporanea e un termine finto, che entra solo come impronta (VOLTA_IGIENE_IMPRONTE_EXTRA). Niente rete.
 
-  python3 volta/test-volta-igiene.py              IG01-IG08 sullo script vero
+  python3 volta/test-volta-igiene.py              IG01-IG09 sullo script vero
   python3 volta/test-volta-igiene.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 IG01 un repository senza nomi esce con 0 e dice "pulito"
@@ -14,6 +14,7 @@ IG06 con --commit si leggono i file del commit, non la cartella di lavoro
 IG07 PROGETTI entra nel controllo di default, da riga di comando e da controlla()
 IG08 il job nomi-privati di ci.yml lancia lo script con --commit sulle pull request, fuori dai fork; volta.yml
      lancia questo banco
+IG09 il termine in un file UTF-16 (con BOM, e LE senza BOM) esce rosso; un binario con gli zeri sparsi no (#7325)
 """
 import hashlib
 import importlib.util
@@ -40,6 +41,7 @@ VELENI = [
      "        for riga, h in []:\n            problemi.append(f\"commit"),
     ("IG06", "    if commit:\n        file = file_del_commit(repo, commit)", "    if False:\n        file = file_del_commit(repo, commit)"),
     ("IG07", "GLOBALE | PROGETTI | extra", "GLOBALE | extra"),
+    ("IG09", "    testo = testo_di(dati)\n", "    testo = None if b\"\\0\" in dati[:8192] else testo_di(dati)\n"),
 ]
 
 
@@ -58,7 +60,10 @@ def repo_finto(base: Path, file: dict, messaggio: str = "primo") -> Path:
     git(r, "init", "-q", "-b", "main")
     for nome, testo in file.items():
         (r / nome).parent.mkdir(parents=True, exist_ok=True)
-        (r / nome).write_text(testo, encoding="utf-8")
+        if isinstance(testo, bytes):
+            (r / nome).write_bytes(testo)
+        else:
+            (r / nome).write_text(testo, encoding="utf-8")
     git(r, "add", "-A")
     git(r, "commit", "-q", "-m", messaggio)
     return r
@@ -175,8 +180,20 @@ def ig08(script, tmp):
         return "volta.yml non lancia il banco dei nomi privati"
 
 
+def ig09(script, tmp):
+    riga = "riga uno\r\nqui c'è lo Zibaldone\r\n"
+    binario = bytes([0, 1, 2, 3, 0, 0, 7, 0, 9, 9]) * 30 + FINTO.encode()
+    r = repo_finto(tmp, {"bom.reg": riga.encode("utf-16"), "senza.ps1": riga.encode("utf-16-le"), "font.bin": binario})
+    rc, out = corri(script, r, "--intervallo", "HEAD")
+    for nome in ("bom.reg:2", "senza.ps1:2"):
+        if nome not in out:
+            return f"il termine nel file UTF-16 {nome.split(':')[0]} non esce rosso: rc {rc}, {out.strip()[:200]}"
+    if "font.bin" in out:
+        return f"un binario con gli zeri sparsi è letto come testo: {out.strip()[:200]}"
+
+
 CASI = [("IG01", ig01), ("IG02", ig02), ("IG03", ig03), ("IG04", ig04), ("IG05", ig05), ("IG06", ig06), ("IG07", ig07),
-        ("IG08", ig08)]
+        ("IG08", ig08), ("IG09", ig09)]
 
 
 def giro(script: Path, solo=None) -> dict:
