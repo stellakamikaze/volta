@@ -18569,7 +18569,7 @@ def hz212(repo: Path, casa: Path) -> str | None:
             return perche
     # senza Arturo carica() esce prima della lettura: se lascia inCorso acceso, la lettura chiesta da
     # pannelloArturo quando Arturo arriva non parte per 2 x LETTURA_MS (rev-5/12, rilievo 2)
-    senza = barra.split('if (!conArturo(shared("arturo.capacita"))) {\n      if (!this.senza)', 1)[1].split("cx.spawn(", 1)[0]
+    senza = barra.split('if (!conArturo(shared("arturo.capacita"))) {\n      // Nessuna lettura parte', 1)[1].split("cx.spawn(", 1)[0]
     if "this.inCorso = false;" not in senza:
         return "senza Arturo carica() lascia inCorso acceso: all'arrivo di Arturo i progetti tardano fino a 5 minuti"
     return None

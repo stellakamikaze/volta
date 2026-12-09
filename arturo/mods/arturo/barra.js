@@ -207,13 +207,11 @@ export class Barra {
     if (this.inCorso && !appesa(this.inCorso, LETTURA_MS)) return;
     const mio = (this.inCorso = this.ultimaCarica = Date.now());
     // Senza la CLI di Arturo niente todo né progetti da leggere: una volta le mappe vuote, poi niente.
-    // inCorso si spegne qui: acceso, fermava fino a 5 minuti la lettura chiesta da pannelloArturo all'arrivo di Arturo.
     if (!conArturo(shared("arturo.capacita"))) {
       // Nessuna lettura parte: inCorso si spegne subito, o la prima carica dopo l'arrivo di Arturo aspetterebbe
       // due volte LETTURA_MS (revisione del 7/12, #7325).
       this.inCorso = false;
       if (!this.senza) { this.senza = true; this.vista = null; this.errore = null; this.quanti = 0; setShared("arturo.progetti", {}); setShared("arturo.casa.progetti", []); }
-      this.inCorso = false;
       return;
     }
     cx.spawn(async (cx) => {
