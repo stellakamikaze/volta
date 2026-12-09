@@ -40,7 +40,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   il cui contorno è arrivato in fondo; il giro ALLINEATO senza quel segno rifà `contorno()` intero (layout,
   temi, firme, lanciatori, `volta_mod.py`), altrimenti solo tasti, aiutante e linea. Se `contorno()` fallisce
   ancora (un file bloccato), il giro lo dice con `CONTORNO:`, resta ALLINEATO, riallinea tasti e aiutante e
-  riprova al giro dopo (rev-5/12 n.25). Banco VM86.
+  riprova al giro dopo (rev-5/12 n.25). Banco VM87.
 - **Il core si aggiorna fuori dalla sandbox (24/11/2026, #6466).** Il controllo orario gira in `sandbox-exec`
   senza Documenti. Lì `hc update` non riesce a passare da launchd e avvia il core "directly": il core nuovo
   eredita la sandbox, le schede in `~/Documents` danno EPERM e Volta le manda in congedo (MacBook, 22/11).
@@ -52,7 +52,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `core` di `programmi-stato.json` dice `libero` e `da`. `attiva` e `disattiva` scrivono e tolgono i due
   agenti; chi ha già il mod riceve il secondo al primo giro fuori dalla sandbox. A core spento l'agente
   non chiama `hc` (6/12/2026): `hc server status` lo riaccenderebbe, e un core fermato apposta tornava
-  acceso entro un'ora. Banco VM65-VM69, VM85.
+  acceso entro un'ora. Banco VM65-VM69, VM86.
 - **La linea fra i core su rete instabile (4/12/2026).** Tutte le sessioni di un'altra macchina passano da una
   sola linea ssh del core: herdr-core la chiude dopo `machine_timeout` + 15 s senza dati, e dopo una caduta
   riprova con un'attesa che sale fino a `HC_RECONNECT_MS` (default 30 s e 30 s). `linea_core()` di
@@ -61,12 +61,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `~/.config/herdr-core/config.toml`, su Windows `%APPDATA%/herdr-core/config.toml` come dice l'aiuto di hc,
   dove `installa-herdr.sh` scrive anche la shell Git Bash, rev-5/12 n.27)
   e mette `HC_RECONNECT_MS=2000` in launchd (`launchctl setenv`), nei due LaunchAgent e, su Windows, nelle
-  variabili dell'utente, con l'avviso `WM_SETTINGCHANGE` a Explorer (6/12/2026, banco VM88): senza, Volta
+  variabili dell'utente, con l'avviso `WM_SETTINGCHANGE` a Explorer (6/12/2026, banco VM89): senza, Volta
   aperta da Start non la vedeva fino al prossimo accesso. Un valore già scritto senza avviso lo riceve una
   volta (segno `linea-avvisata.json` nella cache). Il core legge `machine_timeout` a ogni linea nuova, `HC_RECONNECT_MS` solo quando
   parte: al login parte prima del controllo, dal LaunchAgent herdr-core di `servizi-gui.sh`, che porta la
   variabile nel plist, oppure dall'app con `hc connect`, che gliela aggiunge se manca (`src/hc.rs`). Il
-  controllo la mette anche senza aggiornamento automatico del mod, con `SPENTO` e `MANUALE` (rev-5/12 n.24). Oltre 75 s di buco il tetto è ssh (`ServerAliveCountMax=4`, nel codice del core). Banco VM84; VM90 prova
+  controllo la mette anche senza aggiornamento automatico del mod, con `SPENTO` e `MANUALE` (rev-5/12 n.24). Oltre 75 s di buco il tetto è ssh (`ServerAliveCountMax=4`, nel codice del core). Banco VM84; VM91 prova
   i rami launchctl e registro con finti, che il Banco salta con `VOLTA_LINEA_PROVA`: la variabile si scrive solo se
   manca o è diversa.
 - **L'aiutante firmato del core (25/11/2026, #6466).** Da launchd macOS nega a python3 la scrittura nel
@@ -103,7 +103,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
     repository dei tester firma di nuovo lo stesso `volta-mod-<N>`. Dopo `attiva <url>` con un'altra sorgente
     resta il pavimento di N, non l'oggetto. Un N più basso su un'altra sorgente (chi torna all'installatore
     pubblico, più indietro dei tester) non si installa, ma è un errore e non una compromissione: il mod resta
-    quello installato finché la sorgente non arriva a N. Banco VM87.
+    quello installato finché la sorgente non arriva a N. Banco VM88.
   - Una verifica che non parte (git prima della 2.34, OpenSSH prima della 8.2) è un errore, non una
     compromissione: il mod resta fermo e si riprova.
   - Una chiave nuova entra solo dentro un mod firmato da una chiave già in elenco. Persa una chiave, l'altra
@@ -171,7 +171,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `python3 volta/test-volta-dirama.py` (DR), `python3 volta/test-volta-notice.py` (NT, il NOTICE sul ramo vero)
   e `python3 volta/test-herdr-dev-guard.py` (HD, solo macOS). Lanciali in
   locale prima di ogni push. Senza node nel PATH `test_herdr.py` e `test-volta-mod.py` escono rossi prima dei casi
-  (HZ250, VM89): i casi dei moduli JS uscirebbero verdi senza provare niente, e `pubblica-mod.py` salverebbe un mod
+  (HZ253, VM90): i casi dei moduli JS uscirebbero verdi senza provare niente, e `pubblica-mod.py` salverebbe un mod
   non provato. La CI (`.github/workflows/volta.yml`) li lancia tutti, ma dal 16/11/2026 parte solo a
   mano e sulle pull request: a ogni push il runner macOS bruciava circa 40 minuti della quota di Actions, e la
   quota è finita. Un banco nuovo in `volta/` entra in questo elenco e in `volta.yml` (PB22 lo controlla).
@@ -519,7 +519,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   anche vecchia (`capo-sessioni.json`): una macchina che dorme resta nell'elenco con le sue sessioni, e il suo
   progetto non riceve un lead doppio. La base è la più recente fra `capo-sessioni.json` e `sessioni.json` (ora
   del file): le sessioni e le macchine che il capo vede dopo la chiusura di Volta restano anche quando dormono. Le righe del suo registro restano in `capo-registri.json` fino alla fine della
-  settimana, anche con l'elenco che non si legge (revisione del 5/12/2026, n.11 e n.12, banco HZ253). Dal 19/11 (#6126) il segno arriva alla coda anche dal secondo controllo
+  settimana, anche con l'elenco che non si legge (revisione del 5/12/2026, n.11 e n.12, banco HZ256). Dal 19/11 (#6126) il segno arriva alla coda anche dal secondo controllo
   (`fineSposta` di `spostamento.js`, dopo la preparazione della cartella), e un errore certo di `--controlla` (`certo`,
   l'id non valido) esce subito invece di tornare in coda. Banchi HZ122 e HZ168.
 

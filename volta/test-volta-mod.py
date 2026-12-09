@@ -183,22 +183,22 @@ VM84 la linea fra i core (4/12/2026): l'installazione scrive machine_timeout = 6
      arriva anche con lo scarico fallito e con l'installazione a mano, e il plist herdr-core di servizi-gui.sh
      porta HC_RECONNECT_MS, perché al login il core parte prima del controllo (#7243); la linea arriva anche
      senza mod_sorgente e in modo manuale, e `hc connect` di src/hc.rs porta lo stesso valore (rev-5/12 n.24)
-VM85 (Mac) l'agente del core, fuori dalla sandbox, a core spento non chiama hc: `hc server status` lo
+VM86 (Mac) l'agente del core, fuori dalla sandbox, a core spento non chiama hc: `hc server status` lo
      riaccenderebbe, e un core fermato apposta tornava acceso entro un'ora; a core acceso lo status resta
-VM86 un contorno() interrotto dopo lo scambio (volta.js uccide il controllo a 300 s) si rifà al giro ALLINEATO:
+VM87 un contorno() interrotto dopo lo scambio (volta.js uccide il controllo a 300 s) si rifà al giro ALLINEATO:
      layout e volta_mod.py tornano e contorno.json segna la versione; a contorno finito ALLINEATO non riscrive;
      un contorno che fallisce sempre lascia il giro ALLINEATO, senza segno, e si rifà tolto il guasto (rev-5/12 n.25)
-VM87 un cambio di sorgente (`attiva` col repository dei tester, dove lo stesso volta-mod-<N> è firmato di nuovo)
+VM88 un cambio di sorgente (`attiva` col repository dei tester, dove lo stesso volta-mod-<N> è firmato di nuovo)
      non è una compromissione: ALLINEATO e mod-tag.json con la sorgente nuova; sulla stessa sorgente lo stesso
      N con un altro oggetto resta COMPROMESSO; un N più basso su un'altra sorgente è un errore, non una compromissione,
      e il mod resta quello installato (rev-5/12 n.29)
-VM88 su Windows (simulato con winreg e ctypes finti, gira su ogni sistema) HC_RECONNECT_MS scritta nel registro
+VM89 su Windows (simulato con winreg e ctypes finti, gira su ogni sistema) HC_RECONNECT_MS scritta nel registro
      manda WM_SETTINGCHANGE "Environment" una volta; col valore già giusto niente scrittura e niente avviso,
      ma un valore già nel registro senza il segno dell'avviso lo riceve una volta (rev-5/12 n.40);
      machine_timeout va in %APPDATA%/herdr-core/config.toml e non in ~/.config (rev-5/12 n.27)
-VM89 senza node nel PATH il banco esce rosso prima dei casi (rev-5/12 n.47): i casi dei moduli JS (VM81-VM83 e
+VM90 senza node nel PATH il banco esce rosso prima dei casi (rev-5/12 n.47): i casi dei moduli JS (VM81-VM83 e
      gli altri) uscirebbero verdi senza provare niente
-VM90 i rami di linea_core() che il Banco salta con VOLTA_LINEA_PROVA (rev-5/12 n.49), con launchctl e registro
+VM91 i rami di linea_core() che il Banco salta con VOLTA_LINEA_PROVA (rev-5/12 n.49), con launchctl e registro
      finti: sul Mac setenv parte solo se getenv non dà LINEA_RIPROVA_MS, su Windows SetValueEx solo se il
      valore nell'utente è diverso
 """
@@ -217,7 +217,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -3717,7 +3717,7 @@ def vm83(b: Banco):
 def vm84(b: Banco):
     """La linea fra i core regge i buchi di rete: machine_timeout nel config.toml, HC_RECONNECT_MS negli agenti."""
     # herdr-core legge XDG_CONFIG_HOME o ~/.config, su Windows %APPDATA% (rev-5/12 n.27; il ramo Windows lo
-    # prova anche VM88 su ogni sistema)
+    # prova anche VM89 su ogni sistema)
     giusta, altra = ("appdata", "xdg") if os.name == "nt" else ("xdg", "appdata")
     cfg = b.t / giusta / "herdr-core" / "config.toml"
     rc, out = b.lancia("controlla")
@@ -3789,7 +3789,7 @@ def vm84(b: Banco):
     return None
 
 
-def vm85(b: Banco):
+def vm86(b: Banco):
     """L'agente del core non riaccende un core spento (6/12/2026): fuori dalla sandbox hc server status lo avvierebbe."""
     if not hasattr(socket, "AF_UNIX"):
         return None
@@ -3807,7 +3807,7 @@ def vm85(b: Banco):
     return None
 
 
-def vm86(b: Banco):
+def vm87(b: Banco):
     """Il contorno() interrotto dopo scambia() si rifà al giro ALLINEATO, una volta (6/12/2026)."""
     rc, out = b.lancia("controlla")
     fatto = b.app / "volta-mod" / "contorno.json"
@@ -3850,7 +3850,7 @@ def vm86(b: Banco):
     return None
 
 
-def vm87(b: Banco):
+def vm88(b: Banco):
     """Lo stesso N firmato di nuovo in un'altra sorgente non è una compromissione (rev-5/12 n.29)."""
     rc, out = b.lancia("controlla")
     if rc != 0 or "AGGIORNATO" not in out:
@@ -3925,7 +3925,7 @@ print(json.dumps({"reg": reg, "avvisi": avvisi, "dopo_primo": n, "dopo_secondo":
 """
 
 
-def vm88(b: Banco):
+def vm89(b: Banco):
     """HC_RECONNECT_MS nel registro avvisa Explorer con WM_SETTINGCHANGE (rev-5/12 n.40)."""
     xdg, appdata, cache88 = b.t / "xdg88", b.t / "appdata88", b.t / "cache88"
     r = subprocess.run([sys.executable, "-c", FIGLIO_VM88, str(b.script), str(xdg), str(appdata), str(cache88)],
@@ -3960,7 +3960,7 @@ def senza_node(path: str | None = None) -> str | None:
     return "node non c'è nel PATH: i casi dei moduli JS uscirebbero verdi senza provare niente"
 
 
-def vm89(b: Banco):
+def vm90(b: Banco):
     """Senza node il banco è rosso prima dei casi, con node gira."""
     import re  # noqa: PLC0415
     vuota = b.t / "senza-node"
@@ -3989,7 +3989,7 @@ spec = importlib.util.spec_from_file_location("volta_mod_linea", script)
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
 m.config_core = lambda: cfg
-# niente WM_SETTINGCHANGE vero alle finestre della macchina del banco: VM88 prova l'avviso
+# niente WM_SETTINGCHANGE vero alle finestre della macchina del banco: VM89 prova l'avviso
 m.avvisa_ambiente = lambda: None
 chiamate, reg = [], ({"HC_RECONNECT_MS": presente} if presente else {})
 def run(cmd, **kw):
@@ -4017,7 +4017,7 @@ print(json.dumps({"esito": esito, "chiamate": chiamate, "valore": m.LINEA_RIPROV
 """
 
 
-def vm90(b: Banco):
+def vm91(b: Banco):
     """I rami launchctl e winreg di linea_core: la variabile si scrive solo se manca o è diversa."""
     finto = b.t / "linea_finta.py"
     finto.write_text(LINEA_FINTA, encoding="utf-8")
@@ -4049,32 +4049,32 @@ def vm90(b: Banco):
 
 
 
-PROVE = {"VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+PROVE = {"VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
-    ("VM88", '                avvisa_ambiente()\n', ''),
-    ("VM88", ' or leggi(segno).get("avvisato") != LINEA_RIPROVA_MS:', ':'),
-    ("VM88", '    if os.name == "nt":\n        base = Path(os.environ.get("APPDATA")', '    if False:\n        base = Path(os.environ.get("APPDATA")'),
-    ("VM87", '    stessa = noto.get("sorgente", url) == url\n', '    stessa = True\n'),
-    ("VM87", '    if n < noto["n"] and noto.get("sorgente", url) != url:', '    if False:'),
-    ("VM87", '    noti = [leggi(cache() / TAG_NOTO), leggi(app_home() / "mods" / "arturo" / "VERSIONE")]',
+    ("VM89", '                avvisa_ambiente()\n', ''),
+    ("VM89", ' or leggi(segno).get("avvisato") != LINEA_RIPROVA_MS:', ':'),
+    ("VM89", '    if os.name == "nt":\n        base = Path(os.environ.get("APPDATA")', '    if False:\n        base = Path(os.environ.get("APPDATA")'),
+    ("VM88", '    stessa = noto.get("sorgente", url) == url\n', '    stessa = True\n'),
+    ("VM88", '    if n < noto["n"] and noto.get("sorgente", url) != url:', '    if False:'),
+    ("VM88", '    noti = [leggi(cache() / TAG_NOTO), leggi(app_home() / "mods" / "arturo" / "VERSIONE")]',
      '    noti = [leggi(app_home() / "mods" / "arturo" / "VERSIONE"), leggi(cache() / TAG_NOTO)]'),
-    ("VM87", '("n", "tag", "tag_oggetto", "sorgente", "versione", "commit")', '("n", "tag", "tag_oggetto", "versione", "commit")'),
-    ("VM86", '            if leggi(fatto).get("versione") != v:', '            if False:'),
-    ("VM86", '                except OSError as e:\n                    print("CONTORNO', '                except ZeroDivisionError as e:\n                    print("CONTORNO'),
-    ("VM86", '    scrivi(app / "volta-mod" / CONTORNO_FATTO, {"versione": versione.get("versione")})\n', ''),
-    ("VM85", '    if agente and os.name != "nt" and not core_acceso():', '    if False:'),
+    ("VM88", '("n", "tag", "tag_oggetto", "sorgente", "versione", "commit")', '("n", "tag", "tag_oggetto", "versione", "commit")'),
+    ("VM87", '            if leggi(fatto).get("versione") != v:', '            if False:'),
+    ("VM87", '                except OSError as e:\n                    print("CONTORNO', '                except ZeroDivisionError as e:\n                    print("CONTORNO'),
+    ("VM87", '    scrivi(app / "volta-mod" / CONTORNO_FATTO, {"versione": versione.get("versione")})\n', ''),
+    ("VM86", '    if agente and os.name != "nt" and not core_acceso():', '    if False:'),
     ("VM84", "    passo_aiutante(fonte)\n    passo_linea()\n", "    passo_aiutante(fonte)\n"),
     ("VM84", "    # del mod (SPENTO, MANUALE): la linea è di Volta, non del mod (rev-5/12 n.24).\n    passo_linea()\n", "\n"),
     ("VM84", '    if re.search(r"(?m)^\\s*machine_timeout\\s*=", testo):\n        return None', '    if False:\n        return None'),
     ("VM84", "    if m:\n        return testo[:m.start()] + riga", "    if False:\n        return testo[:m.start()] + riga"),
     ("VM84", "<key>HC_RECONNECT_MS</key><string>2000</string></dict>", "</dict>"),
-    ("VM90", "            if r.stdout.strip() != LINEA_RIPROVA_MS:\n", "            if True:\n"),
-    ("VM90", 'subprocess.run(["launchctl", "setenv", "HC_RECONNECT_MS", LINEA_RIPROVA_MS], capture_output=True, timeout=10)', "None"),
-    ("VM90", "                if str(attuale) != LINEA_RIPROVA_MS:\n", "                if True:\n"),
-    ("VM90", 'winreg.SetValueEx(k, "HC_RECONNECT_MS", 0, winreg.REG_SZ, LINEA_RIPROVA_MS)', "None"),
+    ("VM91", "            if r.stdout.strip() != LINEA_RIPROVA_MS:\n", "            if True:\n"),
+    ("VM91", 'subprocess.run(["launchctl", "setenv", "HC_RECONNECT_MS", LINEA_RIPROVA_MS], capture_output=True, timeout=10)', "None"),
+    ("VM91", "                if str(attuale) != LINEA_RIPROVA_MS:\n", "                if True:\n"),
+    ("VM91", 'winreg.SetValueEx(k, "HC_RECONNECT_MS", 0, winreg.REG_SZ, LINEA_RIPROVA_MS)', "None"),
     ("VM84", 'base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")\n    return base / "herdr-core"', 'base = Path(os.environ.get("APPDATA") or Path.home() / ".config")\n    return base / "herdr-core"'),
     ("VM79", '            return "%s/%s" % (canale, nome)', '            return "%s/app/%s" % (canale, nome)'),
     ("VM79", '        return "%s/releases/download/v%s/%s" % (canale[:-len(GITHUB_ULTIMA)], versione, nome)',
