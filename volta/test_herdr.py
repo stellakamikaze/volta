@@ -13240,6 +13240,11 @@ def hz153(repo: Path, casa: Path) -> str | None:
     g = giro(ore(24, 13), {**acceso, "irraggiungibile": "spenta"})
     if g.get("misura") != "0 su 0":
         return f"le righe di una settimana passata restano nella misura: {g}"
+    # ...e il file non le tiene oltre il bisogno: la misura filtra già per settimana (rev-5/12 n.17), il file no.
+    # Restano le righe dal 16/11, la settimana del report della domenica 22 che manca; quella del 9/11 esce.
+    tenute = json.loads((casa / "cache" / "capo-registri.json").read_text(encoding="utf-8"))
+    if any(str(x.get("quando", "")) < "2026-11-16" for v in tenute.values() for x in v):
+        return f"capo-registri.json tiene le righe di una settimana passata di una macchina spenta: {tenute}"
     fatte = json.loads(nasci.read_text(encoding="utf-8")) if nasci.is_file() else []
     if not fatte or "segna il task bloccato col motivo" not in fatte[0].get("prompt", ""):
         return f"il prompt del lead non dice di bloccare il task che aspetta: {fatte}"
