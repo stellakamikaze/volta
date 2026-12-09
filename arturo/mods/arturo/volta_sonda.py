@@ -2450,13 +2450,26 @@ def cambia_per(dati, scritto, pronti):
     return parte(dati) != parte(scritto)
 
 
+# L'attesa prima del secondo tentativo di scrittura di sessioni.json, in secondi.
+PAUSA_SCRITTURA = 0.5
+
+
 def scrivi_atomico(percorso, dati):
     percorso = os.path.expanduser(percorso)
     os.makedirs(os.path.dirname(percorso) or ".", exist_ok=True)
     tmp = "%s.%d.tmp" % (percorso, os.getpid())
-    with open(tmp, "w", encoding="utf-8") as fh:
-        json.dump(dati, fh, ensure_ascii=False)
-    os.replace(tmp, percorso)
+    # un guasto (disco pieno, il file tenuto aperto da un lettore su Windows) non lascia il .tmp sul disco
+    # (revisione, 9/12/2026): prima ne restava uno per pid a ogni guasto
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(dati, fh, ensure_ascii=False)
+        os.replace(tmp, percorso)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def claude_per_hc_run(d):
@@ -3389,7 +3402,13 @@ def main(argv):
     precedente = scritto["doc"]
     if percorso:
         if da_riscrivere(percorso, dati, precedente):
-            scrivi_atomico(percorso, dati)
+            # Windows rifiuta la rinomina mentre volta.js legge il file: un secondo tentativo dopo un attimo,
+            # prima di far cadere il giro (revisione, 9/12/2026)
+            try:
+                scrivi_atomico(percorso, dati)
+            except OSError:
+                time.sleep(PAUSA_SCRITTURA)
+                scrivi_atomico(percorso, dati)
         giu = [m["macchina"] for m in dati["macchine"] if "irraggiungibile" in m and not m.get("spenta")]
         spente_ora = [m["macchina"] for m in dati["macchine"] if m.get("spenta")]
         print("volta: %d sessioni%s%s" % (len(dati["sessioni"]), (", non rispondono: " + ", ".join(giu)) if giu else "",

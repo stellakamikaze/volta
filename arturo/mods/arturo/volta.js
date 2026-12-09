@@ -83,8 +83,9 @@ const TETTI_ATTESE = () => ({ noteInCorso: tettoDi("note"), davantiInCorso: tett
   leggoUf: tettoDi("capo"), autoLavora: tettoDi("azione"), riprendoDaSola: tettoDi("ripresa"), handoffLavora: tettoDi("azione"),
   staccoLavora: tettoDi("congeda"), allineaLavora: tettoDi("congeda"), orfaniLavora: tettoDi("respawn"), spostando: SPOSTA_MAX_MS,
   apro: tettoDi("nasci"), sposto: tettoDi("porta"), porto: tettoDi("cambia"), inizio: tettoDi("inizia") });
-// il controllo del mod: volta_mod.py controlla (300 s) più stato (20 s)
-const TETTO_MOD = 320000;
+// il controllo del mod: volta_mod.py controlla (480 s) più stato (20 s). Con 300 s un clone lento più il
+// controllo del mod nuovo superava il tetto, e il controllo moriva a metà (revisione, 9/12/2026)
+const TETTO_MOD = 500000;
 
 // Il mod si aggiorna da solo: volta_mod.py (fuori dalla cartella del mod, così un mod rotto non lo
 // ferma) scarica, controlla con herdr-app check e scambia; Herdr ricarica il mod a file cambiati.
@@ -98,7 +99,7 @@ export async function controllaMod(py) {
   if (controlloMod) registra("attesa appesa", { attesa: "controlloMod", ms: Date.now() - controlloMod });
   const mio = (controlloMod = Date.now());
   try {
-    await exec(py, [script, "controlla"], { timeout: 300000 });
+    await exec(py, [script, "controlla"], { timeout: 480000 });
   } catch { /* l'esito sta in mod-stato.json */ }
   try {
     const r = await exec(py, [script, "stato"], { timeout: 20000 });

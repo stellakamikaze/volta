@@ -1047,13 +1047,18 @@ export async function prendiCarteUf() {
   }
 }
 
+export const SEGNI_CMD = /[&|^%<>()"!]/;
+
 // "Apri" di una bozza della Coda: Gmail in Firefox, che è il browser delle schede da leggere; senza
 // Firefox il browser di sistema.
 export async function apriLink(url) {
   if (!/^https:\/\//.test(String(url ?? ""))) return false;
   const win = home().includes("\\") || /^[A-Za-z]:/.test(home());
-  const prove = win ? [["cmd", ["/c", "start", "", "firefox", url]], ["cmd", ["/c", "start", "", url]]]
-    : [["open", ["-a", "Firefox", url]], ["open", [url]]];
+  // cmd legge & | ^ % < > ( ) " come suoi segni: un indirizzo che li porta passa da rundll32, senza cmd
+  // (9/12/2026, revisione: "?a=1&calc" apriva il link troncato e lanciava calc)
+  const prove = !win ? [["open", ["-a", "Firefox", url]], ["open", [url]]]
+    : SEGNI_CMD.test(url) ? [["rundll32", ["url.dll,FileProtocolHandler", url]]]
+    : [["cmd", ["/c", "start", "", "firefox", url]], ["cmd", ["/c", "start", "", url]]];
   for (const [cmd, args] of prove) {
     try { if ((await exec(cmd, args, { timeout: 10000 })).code === 0) return true; } catch { /* la prossima */ }
   }
@@ -1066,7 +1071,9 @@ export async function apriFile(percorso) {
   if (!percorso) return;
   const win = /^[A-Za-z]:[\\/]/.test(percorso) || percorso.includes("\\");
   try {
-    const r = win ? await exec("cmd", ["/c", "start", "", percorso], { timeout: 10000 }) : await exec("open", [percorso], { timeout: 10000 });
+    const r = !win ? await exec("open", [percorso], { timeout: 10000 })
+      : SEGNI_CMD.test(percorso) ? await exec("rundll32", ["url.dll,FileProtocolHandler", percorso], { timeout: 10000 })
+      : await exec("cmd", ["/c", "start", "", percorso], { timeout: 10000 });
     if (r.code !== 0) notify({ title: "Non riesco ad aprire il file", body: percorso, level: "warning" });
   } catch {
     notify({ title: "Non riesco ad aprire il file", body: percorso, level: "warning" });

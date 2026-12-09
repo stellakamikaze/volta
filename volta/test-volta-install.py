@@ -33,7 +33,7 @@ import tempfile
 from pathlib import Path
 
 RADICE = Path(__file__).resolve().parents[1]
-CASI = ["VI01", "VI02", "VI03", "VI04", "VI05", "VI06", "VI07", "VI08", "VI09"]
+CASI = ["VI01", "VI02", "VI03", "VI04", "VI05", "VI06", "VI07", "VI08", "VI09", "VI10"]
 REQUISITO = '-R=identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"cb7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"'
 PACCO = "herdr-app-macos-aarch64.tar.gz"
 
@@ -107,6 +107,8 @@ class Banco:
             "VOLTA_INSTALLA_SORGENTE": self.repo.as_uri(), "VOLTA_RELEASES_URL": self.canale.as_uri(),
             "VOLTA_AGENTE_PROVA": str(self.dati / "agenti"), "HERDR_RELEASES_URL": self.core.as_uri(),
             "VOLTA_INSTALLA_SISTEMA": "mac-arm",
+            # le chiavi del banco al posto di FIRMATARI_VOLTA scritte in install.sh (VI10)
+            "VOLTA_INSTALLA_FIRMATARI": str(self.repo / "arturo" / "firme" / "volta.allowed_signers"),
         }
 
     def finto(self, nome: str, testo: str) -> None:
@@ -359,7 +361,47 @@ VELENI = [
     ("VI07", 'if [ ! -f "$HOME/.claude/arturo/radice" ]; then', "if true; then"),
     ("VI08", 'case "$lingua" in it*) it=1 ;; *) it=0 ;; esac', "it=1"),
     ("VI08", 'lingua=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}', 'lingua=${LANG:-}'),
+    ("VI10", "  case \"$oggetto\" in *'-----BEGIN SSH SIGNATURE-----'*) firma_ok=1 ;; *) firma_ok=0 ;; esac", "  firma_ok=1"),
+    ("VI10", '  if [ "$firma_ok" != 1 ]; then', '  if false; then'),
 ]
+
+
+def vi10(script: Path) -> str | None:
+    """Il primo install si fida solo delle chiavi scritte in install.sh: un tag firmato da un'altra chiave SSH, o
+    con firma GPG, ferma tutto prima di leggere requisito e script dal clone (9/12/2026, revisione)."""
+    import re
+    testo = script.read_text(encoding="utf-8")
+    m = re.search(r"^FIRMATARI_VOLTA='([^']*)'$", testo, re.M)
+    vere = [r for r in (RADICE / "arturo" / "firme" / "volta.allowed_signers").read_text(encoding="utf-8").splitlines()
+            if r.strip() and not r.startswith("#")]
+    if not m or m.group(1).splitlines() != vere:
+        return "FIRMATARI_VOLTA di install.sh non è uguale a arturo/firme/volta.allowed_signers"
+    b = nuovo(script)
+    altra = b.dati / "chiave-altra"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "altra", "-f", str(altra)], check=True)
+    (b.repo / "arturo" / "mods" / "arturo" / "segno.txt").write_text("terza\n", encoding="utf-8")
+    g(b.repo, "add", "-A")
+    g(b.repo, "commit", "-q", "-m", "terza versione")
+    g(b.repo, "-c", "gpg.format=ssh", "-c", "user.signingkey=" + str(altra), "tag", "-s", "-m", "volta-mod-99", "volta-mod-99")
+    rc, out = b.installa()
+    if rc != 1 or "non ha la firma di Volta" not in out:
+        return "un tag firmato da una chiave fuori elenco passa: rc %d, %s" % (rc, out[-200:])
+    if b.niente():
+        return "dopo il tag con la firma sbagliata qualcosa è installato: " + b.niente()
+    if not shutil.which("gpg"):
+        return None
+    gnupg = b.dati / "gnupg"
+    gnupg.mkdir(mode=0o700)
+    e = dict(os.environ, GNUPGHOME=str(gnupg))
+    subprocess.run(["gpg", "--batch", "--passphrase", "", "--quick-gen-key", "Banco <banco@example.invalid>", "ed25519", "sign", "1d"],
+                   check=True, capture_output=True, env=e)
+    subprocess.run(["git", "-c", "gpg.format=openpgp", "-c", "user.signingkey=banco@example.invalid", "tag", "-s", "-m",
+                    "volta-mod-100", "volta-mod-100"], cwd=b.repo, check=True, capture_output=True, env=e)
+    # gpg nel PATH dell'installatore: senza, git non verifica la firma GPG e il caso non prova niente
+    rc, out = b.installa(GNUPGHOME=str(gnupg), PATH="%s:%s" % (b.env["PATH"], os.path.dirname(shutil.which("gpg"))))
+    if rc != 1 or "non ha la firma di Volta" not in out:
+        return "un tag con firma GPG passa: rc %d, %s" % (rc, out[-200:])
+    return b.niente()
 
 
 def corri(script: Path, casi: list) -> list:

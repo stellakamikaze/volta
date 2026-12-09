@@ -47,6 +47,8 @@ voci = {
         "StartCalendarInterval": {"Hour": 5, "Minute": 30},
         "StandardOutPath": os.path.join(log, "volta-sync.log"),
         "StandardErrorPath": os.path.join(log, "volta-sync.log"),
+        # la stessa cartella che servi pubblica: senza, il sync scriverebbe sempre in ~/volta-canale
+        "EnvironmentVariables": {"VOLTA_CANALE": canale},
         "LowPriorityIO": True,
         "Nice": 10,
     },

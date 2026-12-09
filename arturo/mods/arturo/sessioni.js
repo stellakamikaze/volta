@@ -1414,6 +1414,19 @@ export function sparite(prima, adesso, tolti = {}, ora = Date.now(), occupate = 
   return out;
 }
 
+// Le schede staccate dopo un giro di staccaFerme (congedo.js): `prima` è l'elenco letto all'inizio, `tieni`
+// quello del giro, `ora` quello in shared adesso. Si applicano solo le differenze del giro, sopra `ora`:
+// durante gli await riaggancia() può aver tolto una scheda, e `tieni` intero la rimetteva (revisione,
+// 9/12/2026). Torna il nuovo elenco, o null se il giro non cambia niente.
+export function unisciStaccate(prima, tieni, ora) {
+  const v = { ...ora };
+  let cambia = false;
+  for (const a of Object.keys(prima)) if (!(a in tieni) && a in v) { delete v[a]; cambia = true; }
+  for (const [a, x] of Object.entries(tieni)) if (!(a in prima)) { v[a] = x; cambia = true; }
+  return cambia ? v : null;
+}
+
+
 // Lo stacco delle schede ferme (F3.2 di #5587, deciso il 14/11/2026): un claude attach aperto
 // impedisce al servizio di Claude di ritirare la sessione dopo un'ora ferma, e la sessione tiene 350-600 MB.
 // Una scheda che aggancia una sessione ferma da STACCA_DOPO_MS si stacca con Ctrl+Z di claude attach: esce
@@ -3089,7 +3102,7 @@ export const TETTI = {
     "gmail": 60,
     "lettura_capo": 120,
     "modello": 300,
-    "dorme": 2,
+    "dorme": 5,
     "riprova": 600
   },
   "comandi": {

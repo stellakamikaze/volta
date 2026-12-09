@@ -2,7 +2,7 @@
 // della chiusura (#5883), le schede chiuse che mandano la sessione in congedo, i passi del congedo e le
 // sessioni ferme da riprendere, congedare o staccare. Metodi di Volta: volta.js li mette sulla classe.
 
-import { ANNULLA_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, diProva, fase, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili } from "./sessioni.js";
+import { ANNULLA_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, unisciStaccate, diProva, fase, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili } from "./sessioni.js";
 import { agganciFalliti } from "./aperture.js";
 import { azioneSessione, config, congedaSessione, esito, nuda, registra, schedeAgganciate, scordaFoto, staccaAggancio } from "./dati.js";
 import { focused, notify, panes, readTextFile, setShared, shared, terminals, writeTextFile } from "herdr";
@@ -403,7 +403,10 @@ export const congedo = {
         if (r.errore) this.noStacco.add(indirizzo);
         else if (r.ok) tieni[indirizzo] = { id: s.id, host: s.host, da: Date.now() };
       }
-      if (JSON.stringify(tieni) !== JSON.stringify(prima)) setShared("arturo.volta.staccate", tieni);
+      // solo le differenze di questo giro, sopra l'elenco di adesso: durante gli await riaggancia() può aver
+      // tolto una scheda, e scrivere `tieni` intero la rimetteva (revisione, 9/12/2026)
+      const ora = unisciStaccate(prima, tieni, shared("arturo.volta.staccate") ?? {});
+      if (ora) setShared("arturo.volta.staccate", ora);
     } finally { lascia(this, "staccoLavora", mio); }
   },
 };

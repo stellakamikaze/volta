@@ -389,7 +389,7 @@ export const vista = {
         .when(attivo, (el) => el.bg(t.selected))
         .when(progetto && !attivo, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)))
         // il clic apre il progetto e aggancia come schede le sue sessioni vive senza scheda (apriTutte, #6686)
-        .when(progetto, (el) => el.on_click(() => apriTutte(g.chiave, g))
+        .when(progetto, (el) => el.on_click(() => { apriTutte(g.chiave, g).catch((e) => notify({ title: `Non riesco ad aprire ${g.titolo}`, body: String(e?.message ?? e).slice(0, 160), level: "warning" })); })
           // il tasto destro: il menu del progetto (VOCI_PROGETTO di menusessione.js)
           .on_mouse_down("right", (_e, cx) => { if (apriMenuProgetto(slug(g.chiave), g.titolo)) cx.stop_propagation(); }))
         .child(div().id(`vgt-${g.chiave || "senza"}`).flex_1().truncate().font_family("Arturo Archivo").text_size(TESTO.corpo).text_color(t.foreground).child(g.titolo))

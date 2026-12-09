@@ -653,11 +653,17 @@ def pb15() -> str:
         # una cartella arturo/ nuova senza tag, poi con un tag leggero: fermo, niente scritto
         prima = b.main_beta()
         b.scrivi("arturo/mods/arturo/main.js", "export default class { senza() {} }\n")
+        # volta_mod.py senza firma non gira: lo script lo carica solo da un tag firmato (9/12/2026, revisione)
+        eseguito = Path(tmp) / "volta-mod-eseguito"
+        vm = (b.src / "arturo/volta_mod.py").read_text(encoding="utf-8")
+        b.scrivi("arturo/volta_mod.py", vm + "\nopen(%r, 'w').write('x')\n" % str(eseguito))
         b.salva("senza tag", tag=False)
         for come in ("senza tag", "tag leggero"):
             rc, riga = b.corri()
             if rc != 1 or b.main_beta() != prima or b.tag_beta() != ["volta-mod-1"]:
                 return "%s: uscita %d, %r" % (come, rc, riga)
+            if eseguito.exists():
+                return "%s: volta_mod.py del commit senza firma è stato eseguito" % come
             if come == "senza tag" and "dirama.py" not in riga:
                 return "senza tag il motivo non nomina dirama.py: %r" % riga
             if come == "senza tag":
@@ -866,6 +872,8 @@ VELENI = [
     ("PB16", "    script_aggiornato(repo, commit, tmp)\n", ""),
     ("PB16", "    if rc != 0:\n        raise Fermo(\"nel commit %s manca %s", "    if False:\n        raise Fermo(\"nel commit %s manca %s"),
     ("PB15", '    tag_mod_fonte = tag_della_fonte(repo, commit, estratto)\n', '    tag_mod_fonte = "volta-mod-1"\n'),
+    ("PB15", '        tag_mod_fonte = tag_della_fonte(repo, commit, estratto)\n        vm = carica_mod(estratto)\n',
+     '        vm = carica_mod(estratto)\n        tag_mod_fonte = tag_della_fonte(repo, commit, estratto)\n'),
     ("PB15", '        if albero(repo, tag) == cercato:\n', '        if True:\n'),
     ("PB15", '    if rc != 0 or corri(["git", "cat-file", "-t", "refs/tags/" + tag], cwd)[1].strip() != "tag":\n', '    if False:\n'),
     ("PB15", '    if esistenti and esistenti[-1][0] > n:\n', '    if False:\n'),

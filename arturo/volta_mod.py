@@ -343,6 +343,7 @@ TAG_NOTO = "mod-tag.json"   # nella cache: il tag dell'ultima installazione firm
 CONTORNO_FATTO = "contorno.json"   # in volta-mod/: la versione il cui contorno() è arrivato in fondo
 # Copie di bin/aggiornamenti.py di Arturo (verifica_tag): questo script vuole la sola libreria standard e non
 # vede il plugin. Una firma che manca o non torna è una possibile compromissione; una verifica che non parte no.
+FIRMA_SSH = "-----BEGIN SSH SIGNATURE-----"
 FIRMA_SBAGLIATA = re.compile(r"no signature found|no principal matched|could not verify signature|bad signature|non-tag object",
                              re.I)
 NON_VERIFICABILE = ("questo computer non sa controllare la firma del mod: servono git 2.34 e OpenSSH 8.2, "
@@ -391,6 +392,11 @@ def verifica_tag(clone: Path, tag: str, firmatari: Path) -> tuple[str, bool]:
     rc, tipo = git(["cat-file", "-t", "refs/tags/" + tag], cwd=clone)
     if rc == 0 and tipo.strip() != "tag":
         return "il mod %s non ha la firma di Volta (tag senza firma)" % tag, True
+    # verify-tag sceglie il programma dalla firma, non da gpg.format: una firma GPG di qualunque chiave nel
+    # portachiavi passerebbe senza guardare i firmatari (9/12/2026). Si accetta solo la firma SSH.
+    rc, testo = git(["cat-file", "tag", tag], cwd=clone)
+    if rc == 0 and FIRMA_SSH not in testo:
+        return "il mod %s non ha la firma di Volta (firma non SSH)" % tag, True
     rc, out = git(["-c", "gpg.format=ssh", "-c", "gpg.ssh.allowedSignersFile=" + str(firmatari), "verify-tag", tag], cwd=clone)
     if rc == 0:
         # La firma copre il nome scritto dentro il tag, non il nome del ref: un tag firmato vecchio ripubblicato
@@ -590,6 +596,22 @@ def scambia(nuovo: Path, mod: Path, prima: Path) -> str:
         os.replace(str(prima), str(mod))  # torna il mod di prima
         raise
     return "rinomina"
+
+
+def ripara_mod() -> bool:
+    """Un controllo fermato fra le due rinomine di scambia() (volta.js lo uccide al tetto) lascia Volta senza
+    mods/arturo, fino all'installazione dopo. Qui torna il mod di prima, intero (revisione, 9/12/2026).
+    Vero se l'ha rimesso."""
+    app = app_home()
+    mod, prima = app / "mods" / "arturo", app / "volta-mod" / "prima" / "arturo"
+    if mod.exists() or not (prima / "VERSIONE").exists():
+        return False
+    mod.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        os.replace(str(prima), str(mod))
+    except OSError:
+        shutil.copytree(str(prima), str(mod), ignore=shutil.ignore_patterns("__pycache__"))
+    return True
 
 
 def sostituisci(origine: Path, arrivo: Path) -> None:
@@ -1052,6 +1074,8 @@ def cmd_controlla(forza: bool = False) -> int:
         print("OCCUPATO: un altro controllo è in corso")
         return 0
     try:
+        if ripara_mod():
+            print("RIPARATO: mods/arturo mancava, è tornato il mod di prima")
         passo_immagini()
         passo_genera()
         telemetria()

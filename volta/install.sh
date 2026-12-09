@@ -21,6 +21,10 @@ set -eu
 REPO_PUBBLICO=stellakamikaze/volta
 REQUISITO_FILE=arturo/firme/volta-app.requisito
 PACCO=herdr-app-macos-aarch64.tar.gz
+# Le chiavi che firmano i tag volta-mod-<N>, scritte qui e non lette dal clone: chi crea un tag nel repository
+# pubblico non sceglie da solo i firmatari (9/12/2026). Uguali a arturo/firme/volta.allowed_signers (banco VI10).
+FIRMATARI_VOLTA='volta-fisso namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMxigdTwbY7QlBMadn1asHr6iiK+Jv0PMPkTQhl0ZVMw
+volta-macbook namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEAmRA34WusYdcwiGvyjByLcms7SxOBTP4ASXRMV7PCX'
 
 # La lingua dei messaggi: la prima variabile non vuota fra LC_ALL, LC_MESSAGES e LANG.
 lingua=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}
@@ -115,6 +119,22 @@ principale() {
     *) m "VOLTA ERRORE: $REQUISITO_FILE non dice l'impronta del certificato di Volta." \
          "VOLTA ERROR: $REQUISITO_FILE does not name the fingerprint of the Volta certificate."; exit 1 ;;
   esac
+  # Il tag deve avere la firma SSH di una chiave di FIRMATARI_VOLTA: solo dopo ci si fida di requisito e script.
+  # verify-tag da solo accetterebbe anche una firma GPG di qualunque chiave nel portachiavi.
+  firmatari=$(mktemp "${TMPDIR:-/tmp}/volta-firmatari.XXXXXX")
+  if [ -n "${VOLTA_INSTALLA_FIRMATARI:-}" ]; then cat "$VOLTA_INSTALLA_FIRMATARI" > "$firmatari"
+  else printf '%s\n' "$FIRMATARI_VOLTA" > "$firmatari"; fi
+  oggetto=$(git -C "$fonte" cat-file tag "$tag" 2>/dev/null </dev/null || true)
+  case "$oggetto" in *'-----BEGIN SSH SIGNATURE-----'*) firma_ok=1 ;; *) firma_ok=0 ;; esac
+  if [ "$firma_ok" = 1 ] && git -C "$fonte" -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$firmatari" \
+      verify-tag "$tag" >/dev/null 2>&1 </dev/null; then :; else firma_ok=0; fi
+  rm -f "$firmatari"
+  if [ "$firma_ok" != 1 ]; then
+    m "VOLTA ERRORE: il mod $tag non ha la firma di Volta. Non installo niente." \
+      "VOLTA ERROR: mod $tag is not signed by Volta. Nothing was installed."
+    rm -rf "$fonte"; rmdir "$cache" 2>/dev/null || true
+    exit 1
+  fi
 
   # --- 3. Le voci prudenti di arturo.json, solo se mancano -----------------------------------------------------
   # Ripresa da sola, titolo dal modello e chiusura automatica nascono spenti: la persona li accende quando li
@@ -179,6 +199,12 @@ print("%s %s %s" % (ver, sha, url) if ok else "")' "$lavoro/latest.json" 2>/dev/
     if [ "$preso" != "$sha" ]; then
       m "VOLTA ERRORE: il pacchetto scaricato è rovinato (sha256 diverso). Non lo installo." \
         "VOLTA ERROR: the downloaded package is damaged (sha256 mismatch). Not installing it."
+      exit 1
+    fi
+    # i percorsi prima di scompattare: niente assoluti e niente .. (come archive_paths di src/update.rs)
+    if tar -tzf "$lavoro/$PACCO" 2>/dev/null </dev/null | grep -qE '^/|(^|/)\.\.(/|$)'; then
+      m "VOLTA ERRORE: il pacchetto scaricato ha percorsi fuori dalla sua cartella. Non lo installo." \
+        "VOLTA ERROR: the downloaded package has paths outside its folder. Not installing it."
       exit 1
     fi
     tar -xzf "$lavoro/$PACCO" -C "$lavoro"
