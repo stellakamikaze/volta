@@ -4535,6 +4535,10 @@ def hz52(repo: Path, casa: Path) -> str | None:
         v = volta(herdr=omonima, HZ_NASCE="t9", HZ_NASCE_STATO="exited")
         if "prima che Claude comparisse" not in (v["veglia"] or {}).get("errore", "") or (v["falliti"] or {}).get("t9", {}).get("fase") != "fallito":
             return f"una scheda morta senza Claude non segna l'aggancio fallito (#6467): {v['veglia']}, {v['falliti']}"
+        # la scheda morta lo dice dopo due sguardi, senza aspettare tutta la veglia (6,5 s nel registro, 9/12/2026)
+        attese = [x for x in v["eseguiti"] if len(x) > 2 and "time.sleep" in str(x[2])]
+        if len(attese) > 2:
+            return f"una scheda morta senza Claude aspetta tutta la veglia prima di dirlo: {len(attese)} pause"
         v = volta(herdr=omonima, HZ_NASCE="t9", HZ_NASCE_AGENTE="1", letture={"t9": [viva]})
         if not (v["veglia"] or {}).get("visto") or (v["falliti"] or {}).get("t9"):
             return f"un aggancio riuscito resta segnato come fallito (#6467): {v['veglia']}, {v['falliti']}"
@@ -20844,7 +20848,8 @@ const v = { script: "volta_sonda.py", py: "python3", file: "/x/sessioni.json", b
   leggi: async () => { letture += 1; return mai; } };
 v.aggiorna = aggiorna;
 v.leggiSenzaFermarsi = leggiSF;
-const cx = { spawn: (fn) => { fn(cx); }, notify() {}, sleep: async () => {} };
+// un'attesa lunga (la ripresa della lettura chiesta intanto) fa passare davvero il tempo
+const cx = { spawn: (fn) => { fn(cx); }, notify() {}, sleep: async (ms) => { if (ms > 5000) spinta += ms; } };
 const vero = Date.now;
 let spinta = 0;
 Date.now = () => vero() + spinta;
@@ -20893,8 +20898,10 @@ def hz241(repo: Path, casa: Path) -> str | None:
     if r.returncode != 0:
         return f"aggiorna o leggiSenzaFermarsi non girano: {(r.stderr or r.stdout).strip()[:300]}"
     g = json.loads(r.stdout.strip().splitlines()[-1])
-    atteso = {"inCorso": False, "attese": {"letture": 1, "rileggi": True},
-              "dopo": {"letture": 2, "testoLetto": None, "appesa": True}}
+    # la lettura chiesta mentre la prima è appesa riparte da sola dopo LETTURA_MS, senza aspettare il giro
+    # dopo (9/12/2026): per questo le letture sono due già nelle attese
+    atteso = {"inCorso": False, "attese": {"letture": 2, "rileggi": False},
+              "dopo": {"letture": 3, "testoLetto": None, "appesa": True}}
     if g != atteso:
         return f"una lettura appesa ferma l'elenco: {g}, atteso {atteso}"
     return None
@@ -21997,6 +22004,7 @@ VELENI = [
     ('HZ89', 'shared/volta/mods/arturo/sessioni.js', '    if (muti?.[s.host ?? "qui"]) continue;\n', ''),
     ('HZ89', 'shared/volta/mods/arturo/sessioni.js', '    if (falliti?.[ind]) continue;\n', ''),
     ('HZ52', 'shared/volta/mods/arturo/aperture.js', '  if (!visto && morta(indirizzo)) return {', '  if (false) return {'),
+    ('HZ52', 'shared/volta/mods/arturo/aperture.js', '    if (giu && giuPrima) return null;', '    if (false) return null;'),
     ('HZ89', 'shared/volta/mods/arturo/sessioni.js', '  for (const s of dati?.sessioni ?? []) if (s?.vecchia) out[s.host ?? "qui"] = true;\n', ''),
     ('HZ89', 'shared/volta/mods/arturo/sessioni.js', '  for (const h of Object.keys(dati?.giuDa ?? {})) out[h] = true;\n', ''),
     ('HZ89', 'shared/volta/mods/arturo/sessioni.js', '{ fai: "togli", ...(s ? { scaduto: true } : {}) }', '{ fai: "togli" }'),
@@ -22632,7 +22640,8 @@ VELENI = [
     ("HZ239", "shared/volta/mods/arturo/sessioni.js", "Object.keys(stati).filter((id) => !qui.has(id))", "Object.keys(stati).filter(() => false)"),
     ("HZ241", "shared/volta/mods/arturo/dati.js", "  if (foto && !(Date.now() - foto.da < FOTO_MS)) foto = null;", ""),
     ("HZ241", "shared/volta/mods/arturo/volta.js", "        if (this.giroN === giro) this.inCorso = false;\n        await this.leggiSenzaFermarsi(cx);", "        await this.leggiSenzaFermarsi(cx);"),
-    ("HZ241", "shared/volta/mods/arturo/volta.js", "      if (ora - this.letturaDa < LETTURA_MS) { this.rileggi = true; return; }", "      { this.rileggi = true; return; }"),
+    ("HZ241", "shared/volta/mods/arturo/volta.js", "      if (ora - this.letturaDa < LETTURA_MS) {\n        // La lettura chiesta", "      {\n        // La lettura chiesta"),
+    ("HZ241", "shared/volta/mods/arturo/volta.js", "if (this.rileggi && this.letturaDa === da) await this.leggiSenzaFermarsi(cx);", "if (false) await this.leggiSenzaFermarsi(cx);"),
     ("HZ241", "shared/volta/mods/arturo/volta.js", "    this.rianimaGuardia(cx);\n", ""),
     ("HZ242", "shared/volta/mods/arturo/sessioni.js", "    const out = uguale ? s : !st", "    const out = !st"),
     ("HZ242", "shared/volta/mods/arturo/volta.js", "    cx.spawn(async (cx) => {\n      await cx.sleep(0);\n      this.aggiornaCoda();\n      cx.notify();\n    });", "    this.aggiornaCoda();\n    cx.notify();"),

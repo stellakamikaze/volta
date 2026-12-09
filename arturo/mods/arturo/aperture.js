@@ -546,7 +546,13 @@ async function apriSessioneSola(s, argv, pronta, opz) {
 async function aspettaClaude(indirizzo, ms) {
   // a giri contati, come la ricerca della scheda: con una pausa che torna subito il ciclo finisce lo stesso
   const giri = Math.ceil(ms / VISIBILE_OGNI);
+  let giuPrima = false;
   for (let i = 0; i < giri; i++) {
+    // La scheda morta senza Claude per due sguardi di fila (claude attach non è partito): la veglia lo dice
+    // subito. Prima aspettava tutta l'attesa, e l'errore arrivava dopo 6,5 s (registro dell'8-9/12/2026).
+    const giu = morta(indirizzo);
+    if (giu && giuPrima) return null;
+    giuPrima = giu;
     let t = null;
     try { t = terminals().find((x) => x.address === indirizzo) ?? null; } catch { t = null; }
     if (claudeDavanti(t)) {

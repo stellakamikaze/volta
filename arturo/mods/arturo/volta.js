@@ -624,7 +624,20 @@ export class Volta {
   async leggiSenzaFermarsi(cx) {
     const ora = Date.now();
     if (this.letturaDa) {
-      if (ora - this.letturaDa < LETTURA_MS) { this.rileggi = true; return; }
+      if (ora - this.letturaDa < LETTURA_MS) {
+        // La lettura chiesta intanto parte alla fine di quella in corso. Una lettura interrotta non finisce
+        // mai, e la chiesta aspettava il giro dopo: fino a 30 s, 12 volte nel registro dell'8-9/12/2026.
+        // Qui riprova appena quella in corso conta come appesa.
+        if (!this.rileggi) {
+          const da = this.letturaDa;
+          cx.spawn(async (cx) => {
+            await cx.sleep(da + LETTURA_MS - ora + 100);
+            if (this.rileggi && this.letturaDa === da) await this.leggiSenzaFermarsi(cx);
+          });
+        }
+        this.rileggi = true;
+        return;
+      }
       registra("lettura appesa", { ms: ora - this.letturaDa, livello: "avviso" });
       this.testoLetto = null;
     }
