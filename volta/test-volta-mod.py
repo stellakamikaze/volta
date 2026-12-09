@@ -4036,6 +4036,9 @@ w = types.ModuleType("winreg")
 w.HKEY_CURRENT_USER, w.KEY_READ, w.KEY_WRITE, w.REG_SZ = 1, 1, 2, 1
 w.OpenKey, w.QueryValueEx, w.SetValueEx = (lambda *a: Chiave()), leggi, scrivi
 sys.modules["winreg"] = w
+# Da Python 3.13 Path() sceglie WindowsPath o PosixPath da os.name a ogni chiamata: col finto "nt" sul Mac
+# ogni Path() di volta_mod.py diventava WindowsPath e falliva. Il modulo tiene la classe di questa macchina.
+m.Path = type(Path())
 sys.platform = "darwin" if piattaforma == "darwin" else "win32"
 os.name = "posix" if piattaforma == "darwin" else "nt"
 esito = m.linea_core()
