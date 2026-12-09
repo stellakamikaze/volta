@@ -5,7 +5,7 @@
 // importa da qui.
 
 import { exec, readTextFile, home, hc, spaces, agents, run, notify, shared, setShared, terminals, focused } from "herdr";
-import { macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, suaScheda, unaPerConversazione, titoloFork, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, slug, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, daAgganciare, gruppi, tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, sa, normalizza, senzaArturo } from "./sessioni.js";
+import { macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, suaScheda, unaPerConversazione, titoloFork, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, slug, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, daAgganciare, gruppi, visibili, tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, sa, normalizza, senzaArturo } from "./sessioni.js";
 import { ETICHETTA, SPAZIO_LIBERO, altreMacchine, arturo, cacheVolta, canonico, chiudiSchede, comando, config, dove, elencoVolta, esito, ioQui, libero, mostra, nomeMacchina, nuda, pausa, prima, registra, richiesta, schedaAgganciata, schedeDi, schedeDiClaude, spazio, statoAgganciata, trovaProgetti } from "./dati.js";
 
 // La sessione agganciata nella scheda `g` come la elenca Volta (sessioni.json in cacheVolta()), o null.
@@ -67,10 +67,12 @@ export async function apri(nome, todoScelto) {
 }
 
 // Il gruppo del progetto come nella colonna di Volta, vista Per progetto (gruppi di sessioni.js), dall'elenco
-// della sonda. null se il progetto non ha sessioni.
+// della sonda filtrato come la colonna (visibili): niente sessioni in congedo, in chiusura o chiuse da te, che
+// altrimenti rientrerebbero come schede a ogni apertura. null se il progetto non ha sessioni.
 async function gruppoDel(nome) {
   const k = canonico(nome);
-  return gruppi(await elencoVolta(), "progetto").find((g) => !g.raccolta && canonico(g.chiave) === k) ?? null;
+  const elenco = visibili(await elencoVolta(), shared("arturo.volta.congedi") ?? {}, shared("arturo.volta.chiuse") ?? {});
+  return gruppi(elenco, "progetto").find((g) => !g.raccolta && canonico(g.chiave) === k) ?? null;
 }
 
 // Lo spazio del progetto se c'è, altrimenti una sessione nuova che parte da /inizio, sulla macchina di "Nasce

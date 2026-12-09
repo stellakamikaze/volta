@@ -17326,7 +17326,9 @@ def hz258(repo: Path, casa: Path) -> str | None:
                           ("  const cera = Boolean(spazio(canonico(nome)));\n  const r = await apriSpazio(nome, todoScelto);", "apri con un todo non guarda se lo spazio c'era prima di aprirlo"),
                           ("  if (cera) apriTutte(nome, await gruppoDel(nome), true).catch(() => {});", "apri con un todo non aggancia dietro le altre sessioni, o le aggancia anche senza spazio"),
                           ('.find((g) => !g.raccolta && canonico(g.chiave) === k) ?? null;', "gruppoDel prende il gruppo piegato di una macchina giù o un altro progetto"),
-                          ("  const cera = soloDietro || Boolean(spazio(canonico(nome)));", "apriTutte con soloDietro porta davanti la prima sessione")):
+                          ("  const cera = soloDietro || Boolean(spazio(canonico(nome)));", "apriTutte con soloDietro porta davanti la prima sessione"),
+                          ('  const elenco = visibili(await elencoVolta(), shared("arturo.volta.congedi") ?? {}, shared("arturo.volta.chiuse") ?? {});', "gruppoDel non filtra come la colonna: rientrano sessioni in congedo, in chiusura o chiuse da te"),
+                          ("  return gruppi(elenco, \"progetto\")", "gruppoDel non usa l'elenco filtrato")):
         if pezzo not in aperture:
             return f"aperture.js: {perche}"
     return None
@@ -22516,6 +22518,7 @@ VELENI = [
     ("HZ258", "shared/volta/mods/arturo/aperture.js", "  if (cera) apriTutte(nome, await gruppoDel(nome), true).catch(() => {});", "  apriTutte(nome, await gruppoDel(nome), true).catch(() => {});"),
     ("HZ258", "shared/volta/mods/arturo/aperture.js", ".find((g) => !g.raccolta && canonico(g.chiave) === k) ?? null;", ".find((g) => canonico(g.chiave) === k) ?? null;"),
     ("HZ258", "shared/volta/mods/arturo/aperture.js", "  const cera = soloDietro || Boolean(spazio(canonico(nome)));", "  const cera = Boolean(spazio(canonico(nome)));"),
+    ("HZ258", "shared/volta/mods/arturo/aperture.js", "  return gruppi(elenco, \"progetto\")", "  return gruppi(await elencoVolta(), \"progetto\")"),
     ("HZ243", "shared/volta/mods/arturo/lotto.js", 'Arturo salva prima una copia di tutto, poi passa', 'Arturo copia prima tutto in data/progetti/unioni/, poi passa'),
     ("HZ257", "shared/volta/mods/arturo/nota.js", '[ -e "$1/nota.json" ] || ', ''),
     ("HZ255", "shared/volta/mods/arturo/notaui.js", 'const progetto = progettoNota(c.note_progetto, eProgetto(s) ? s.name : null);', 'const progetto = progettoNota(c.note_progetto, s && !s.machine && s.named ? s.name : null);'),
