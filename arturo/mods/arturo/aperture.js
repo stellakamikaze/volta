@@ -5,7 +5,7 @@
 // importa da qui.
 
 import { exec, readTextFile, home, hc, spaces, agents, run, notify, shared, setShared, terminals, focused } from "herdr";
-import { macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, suaScheda, unaPerConversazione, titoloFork, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, slug, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, daAgganciare, tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, sa, normalizza, senzaArturo } from "./sessioni.js";
+import { macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, suaScheda, unaPerConversazione, titoloFork, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, slug, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, daAgganciare, gruppi, tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, sa, normalizza, senzaArturo } from "./sessioni.js";
 import { ETICHETTA, SPAZIO_LIBERO, altreMacchine, arturo, cacheVolta, canonico, chiudiSchede, comando, config, dove, elencoVolta, esito, ioQui, libero, mostra, nomeMacchina, nuda, pausa, prima, registra, richiesta, schedaAgganciata, schedeDi, schedeDiClaude, spazio, statoAgganciata, trovaProgetti } from "./dati.js";
 
 // La sessione agganciata nella scheda `g` come la elenca Volta (sessioni.json in cacheVolta()), o null.
@@ -52,10 +52,30 @@ export async function tornataShell(g) {
   return true;
 }
 
-// Apre il progetto: lo spazio se c'è, altrimenti una sessione nuova che parte da /inizio, sulla macchina
-// di "Nasce su" (il clic nella barra, Lavoraci, Fai il punto e la finestra Apri: la riga sta sotto Apri
-// un progetto). `todoScelto` ({id, titolo}) porta Claude direttamente su quel todo.
+// Apre il progetto (il clic nella barra, Lavoraci, Fai il punto, la finestra Apri e i todo): ogni volta le sue
+// sessioni vive senza scheda entrano come schede, anche quelle di altre macchine (9/12/2026, richiesta: "ogni
+// volta che il progetto si apre"), come al clic sul gruppo nella colonna (apriTutte). Senza todo è apriTutte.
+// Con un todo (`todoScelto`, {id, titolo}) Claude va prima su quel todo (apriSpazio); le altre sessioni
+// entrano dietro, solo se lo spazio c'era già: una sessione che nasce adesso apre lo spazio da sé, e
+// un'aggancia in parallelo ne farebbe un secondo.
 export async function apri(nome, todoScelto) {
+  if (!todoScelto) return apriTutte(nome, await gruppoDel(nome));
+  const cera = Boolean(spazio(canonico(nome)));
+  const r = await apriSpazio(nome, todoScelto);
+  if (cera) apriTutte(nome, await gruppoDel(nome), true).catch(() => {});
+  return r;
+}
+
+// Il gruppo del progetto come nella colonna di Volta, vista Per progetto (gruppi di sessioni.js), dall'elenco
+// della sonda. null se il progetto non ha sessioni.
+async function gruppoDel(nome) {
+  const k = canonico(nome);
+  return gruppi(await elencoVolta(), "progetto").find((g) => !g.raccolta && canonico(g.chiave) === k) ?? null;
+}
+
+// Lo spazio del progetto se c'è, altrimenti una sessione nuova che parte da /inizio, sulla macchina di "Nasce
+// su". `todoScelto` ({id, titolo}) porta Claude direttamente su quel todo.
+async function apriSpazio(nome, todoScelto) {
   nome = canonico(nome);
   // senza uno spazio qui, quello del progetto nel core di un'altra macchina (aggancia, #5802)
   const s = spazio(nome) ?? spaces().map((x) => x.machine).filter(Boolean).map((m) => spazio(nome, m)).find(Boolean);
@@ -105,19 +125,20 @@ export async function apri(nome, todoScelto) {
 // /inizio: la prima scheda apre lo spazio e viene davanti, le altre restano dietro. Gli errori vanno in una
 // notifica sola, col conto. Torna { agganciate, errori }. Un secondo clic sullo stesso gruppo mentre il primo
 // aggancia ancora non fa niente: vedrebbe senza scheda le stesse sessioni e le aggancerebbe due volte.
+// `soloDietro` (apri con un todo): lo spazio l'ha già aperto apriSpazio, qui si agganciano le altre, tutte dietro.
 const tuttiInCorso = new Set();
 
-export async function apriTutte(nome, g) {
+export async function apriTutte(nome, g, soloDietro = false) {
   const k = canonico(nome);
   if (tuttiInCorso.has(k)) return { agganciate: 0, errori: 0, gia: true };
   tuttiInCorso.add(k);
-  try { return await agganciaTutte(nome, g); } finally { tuttiInCorso.delete(k); }
+  try { return await agganciaTutte(nome, g, soloDietro); } finally { tuttiInCorso.delete(k); }
 }
 
-async function agganciaTutte(nome, g) {
+async function agganciaTutte(nome, g, soloDietro) {
   const lista = daAgganciare(g, (s) => schedeDi(s).length > 0);
-  const cera = Boolean(spazio(canonico(nome)));
-  if (!lista.length || cera) await apri(nome);
+  const cera = soloDietro || Boolean(spazio(canonico(nome)));
+  if (!soloDietro && (!lista.length || cera)) await apriSpazio(nome);
   const errori = [];
   let agganciate = 0;
   for (const [i, s] of lista.entries()) {
