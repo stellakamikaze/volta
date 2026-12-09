@@ -1012,7 +1012,7 @@ HZ219 l'ordine dei progetti nella colonna non cambia da solo (23/11/2026, con no
       e lo stato degli spazi (lavora, aspetta), i todo e la data dell'handoff non li spostano.
 HZ220 le sessioni di questa macchina non aspettano la macchina più lenta (D1, 24/11/2026): con Torre che tarda
       6 s, sessioni.json ha le righe nuove di qui entro 2 s, e intanto le righe di Torre sono quelle di prima,
-      segnate vecchia, senza che Torre risulti irraggiungibile; a fine giro Torre è fresca. Ogni lettura del
+      come erano, senza vecchia (9/12/2026) e senza che Torre risulti irraggiungibile; a fine giro Torre è fresca. Ogni lettura del
       file è JSON intero e non restano .tmp. Un giro che non cambia niente non riscrive il file; un finale
       uguale al documento di prima dopo un file parziale diverso lo riscrive.
 HZ221 la selezione delle tessere su ⌘T (#6681, 25/11/2026, con node): alterna sceglie e toglie, "Nuova richiesta"
@@ -19326,8 +19326,8 @@ def hz220(repo: Path, casa: Path) -> str | None:
     per = {r["id"]: r for r in nuova["sessioni"]}
     if per.get("aaaa1111", {}).get("stato") != "ferma":
         return f"la prima scrittura non porta la riga nuova di qui: {per.get('aaaa1111')}"
-    if not per.get("cccc1111", {}).get("vecchia"):
-        return f"mentre Torre è in lettura la sua riga sparisce o non è segnata vecchia: {per.get('cccc1111')}"
+    if per.get("cccc1111", {}).get("vecchia") or per.get("cccc1111", {}).get("stato") != "ferma":
+        return f"mentre Torre è in lettura la sua riga sparisce, cambia o è segnata vecchia (la colonna la ridisegna a ogni giro): {per.get('cccc1111')}"
     torre = [m for m in nuova["macchine"] if m["host"] == "Torre"]
     if not torre or "irraggiungibile" in torre[0]:
         return f"mentre Torre è in lettura la macchina sparisce o risulta irraggiungibile: {nuova['macchine']}"
@@ -19356,15 +19356,15 @@ def hz220(repo: Path, casa: Path) -> str | None:
     env = dict(env, VOLTA_SONDA_LOCALE=json.dumps({"claude": "/q/claude", "sessioni": [sessione("aaaa1111-q", cwd=str(sotto))]}))
     try:
         giro(env)
+        com_era = json.loads(uscita.read_text(encoding="utf-8"))["sessioni"]
         sotto.mkdir()
         nuova, quando, fine, rotte, durata = giro(env, sotto.rmdir)
     except RuntimeError as e:
         return str(e)
     if nuova is None:
         return "con la cartella di una sessione nuova la scrittura parziale non c'è: la prova non vale"
-    per = {r["id"]: r for r in fine["sessioni"]}
-    if per.get("cccc1111", {}).get("vecchia"):
-        return "a fine giro resta il file parziale (riga di Torre vecchia): il giro in fondo si confronta col documento di prima, non con l'ultimo file scritto"
+    if fine["sessioni"] != com_era:
+        return "a fine giro resta il file parziale: il giro in fondo si confronta col documento di prima, non con l'ultimo file scritto"
     return None
 
 PROVA_SCELTA = r"""
@@ -21112,7 +21112,8 @@ VELENI = [
     ('HZ226', 'shared/volta/mods/arturo/aperture.js', '  if (!lista.length || cera) await apri(nome);', '  await apri(nome);'),
     ('HZ226', 'shared/volta/mods/arturo/aperture.js', '  if (tuttiInCorso.has(k)) return { agganciate: 0, errori: 0, gia: true };', ''),
     ('HZ220', 'shared/volta/mods/arturo/volta_sonda.py', '            if parziale and 0 in pronte and len(pronte) < len(voci):', '            if False:'),
-    ('HZ220', 'shared/volta/mods/arturo/volta_sonda.py', '        if "irraggiungibile" in v or v.get("in_lettura"):', '        if "irraggiungibile" in v:'),
+    ('HZ220', 'shared/volta/mods/arturo/volta_sonda.py', '        elif v.get("in_lettura"):\n            sessioni += [dict(r) for r', '        elif v.get("in_lettura"):\n            sessioni += [dict(r, vecchia=True) for r'),
+    ('HZ220', 'shared/volta/mods/arturo/volta_sonda.py', '        elif v.get("in_lettura"):\n', '        elif False:\n'),
     ('HZ220', 'shared/volta/mods/arturo/volta_sonda.py', '        if cambia_per(d, scritto["doc"], {v["host"] for v in voci if not v.get("in_lettura")}):', '        if True:'),
     ('HZ222', 'shared/volta/mods/arturo/operazioni.js', '    st.errore = { perdente: p, testo: String(v?.testo || "Arturo non ha confermato.") };\n    break;', '    st.errore = { perdente: p, testo: String(v?.testo || "Arturo non ha confermato.") };'),
     ('HZ222', 'shared/volta/mods/arturo/operazioni.js', '    const v = await unisci(p, vincitore, rileggi, true);', '    const v = await unisci(p, vincitore, rileggi);'),

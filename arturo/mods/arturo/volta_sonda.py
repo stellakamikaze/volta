@@ -76,7 +76,7 @@ per la Checklist: { quando, progetto, titolo, filoni: [{ nome, voci: [{ n, id, t
 questa). Una macchina senza Claude Code resta fuori; una che non risponde tiene le righe dell'ultima
 lettura buona, segnate `vecchia`; così anche tutte le macchine di prima, se è Herdr a non rispondere.
 Con --scrivi il file nasce appena risponde questa macchina e si riscrive a ogni altra che risponde (D1,
-24/11/2026); le macchine ancora in lettura tengono intanto le righe di prima, segnate `vecchia`.
+24/11/2026); le macchine ancora in lettura tengono intanto le righe di prima, come erano.
 Progetto e nome restano col lavoro: la sonda tiene su ogni macchina un registro per lavoro
 (<cartella di Claude>/cache/volta-lavori/<id del lavoro>.json), perché /clear cambia il sessionId e la
 scheda nuova riparte dalla cartella. Con fonte "cartella" e senza registro la cartella base dei progetti
@@ -2389,8 +2389,8 @@ VERSIONE_SESSIONI = 1
 
 
 def documento(voci, precedente=None, adesso=None):
-    """Il documento di Volta. Una macchina che non risponde tiene le righe dell'ultima lettura buona, e così
-    una ancora in lettura (`in_lettura`, D1), che però non si segna irraggiungibile."""
+    """Il documento di Volta. Una macchina che non risponde tiene le righe dell'ultima lettura buona, segnate vecchia;
+    una ancora in lettura (`in_lettura`, D1) le tiene come erano, e non si segna irraggiungibile."""
     adesso = adesso or time.strftime("%Y-%m-%dT%H:%M:%S")
     sessioni = righe(voci)
     elenco = []
@@ -2409,9 +2409,14 @@ def documento(voci, precedente=None, adesso=None):
             voce["irraggiungibile"] = v["irraggiungibile"]
         if v.get("spenta"):
             voce["spenta"] = True
-        if "irraggiungibile" in v or v.get("in_lettura"):
+        # Una macchina ancora in lettura (D1) tiene le righe di prima così com'erano: segnate vecchia a ogni
+        # scrittura parziale, nella colonna di Volta sparivano, cambiavano posto e stato e tornavano un secondo
+        # dopo, a ogni giro (9/12/2026, "le sessioni delle altre macchine continuano a ricaricarsi").
+        if "irraggiungibile" in v:
             sessioni += [dict(r, vecchia=True) for r in (precedente or {}).get("sessioni", [])
                          if r.get("host") == v["host"]]
+        elif v.get("in_lettura"):
+            sessioni += [dict(r) for r in (precedente or {}).get("sessioni", []) if r.get("host") == v["host"]]
         elenco.append(voce)
     return {"versione": VERSIONE_SESSIONI, "letto": adesso, "macchine": elenco, "sessioni": sessioni}
 
