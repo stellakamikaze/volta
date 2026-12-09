@@ -5,7 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, run, agents, spaces, panes, focused, layout, shared, setShared, watchFolder, notify, home, nextCommand } from "herdr";
-import { frase, config, statoScheda } from "./dati.js";
+import { frase, config, statoScheda, eProgetto } from "./dati.js";
 import { PING, daRimandare } from "./comandi.js";
 import { ICONA, punto, pulsante, pulsanteIcona, colore, apriElenco, tasti, nasceSu, segno, motoDi, vociMacchina } from "./comuni.js";
 import { apriSposta, ICONA_SPOSTA } from "./sposta.js";
@@ -30,7 +30,7 @@ const carteInCoda = () => { const coda = shared("arturo.coda"); return Array.isA
 // Il progetto delle note adesso: quello di arturo.json, altrimenti lo spazio aperto (come il velo).
 export function progettoAdesso(scelto) {
   const s = spaces().find((x) => x.active);
-  return progettoNota(scelto, s && !s.machine && s.named ? s.name : null);
+  return progettoNota(scelto, eProgetto(s) ? s.name : null);
 }
 import { voce } from "./suggerimenti.js";
 

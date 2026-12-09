@@ -30,7 +30,7 @@ import { bersaglio, passo } from "./microfono.js";
 import { run, panes, agents } from "herdr";
 import { normalizza, VERSIONE_SESSIONI } from "./sessioni.js";
 import { uscenti, nascitePerAvviso, congediOrfani, tocca, idsDaRileggere, daRiagganciare, schedeSpente, SCHEDA, daAllineare, daRinominare } from "./sessioni.js";
-import { avvisoCore, conAgenti, firmaAgenti, conStatiHook } from "./sessioni.js";
+import { avvisoCore, conAgenti, firmaAgenti, conStatiHook, statiHookVivi } from "./sessioni.js";
 import { LETTURA_UF_MS } from "./sessioni.js";
 import { apriSessione, spostaScheda, riprendiSu, conArturo } from "./aperture.js";
 import { portaNome, portaInizio, leggiScartate, leggiRecenti } from "./risposte.js";
@@ -220,7 +220,14 @@ export class Volta {
     cx.spawn(async (cx) => {
       const c = `${home()}/.cache/herdr-stato`;
       try {
-        for (;;) { const ids = idsDaRileggere(await watchFolder(c), c, this.conScheda()); if (ids === null || ids.length) this.statoCambiato(cx, c, ids); }
+        for (;;) {
+          const l = await watchFolder(c), con = this.conScheda();
+          const ids = idsDaRileggere(l, c, con);
+          // lo stato di una sessione con la scheda aperta non si legge (lì lo dà Herdr): quello tenuto da prima è
+          // vecchio, e alla chiusura della scheda copriva la sonda (revisione del 5/12/2026)
+          if (ids !== null && this.statiHook) for (const id of idsDaRileggere(l, c)) if (con.has(`qui:${id}`)) delete this.statiHook[id];
+          if (ids === null || ids.length) this.statoCambiato(cx, c, ids);
+        }
       } catch { /* senza cartella (Windows, hook mai partito) resta il timer */ }
     });
     // il timer non mette in coda: con un giro più lungo di OGNI i giri andrebbero di fila
@@ -282,10 +289,14 @@ export class Volta {
     this.statoAtteso = true;
     cx.timer.after(STATO_MS, (cx) => {
       this.statoAtteso = false;
-      const tutti = this.hookTutti, da = [...this.hookDaLeggere];
+      // Un lotto sulla cartella intera (rescan o overflow del watcher) non dice quali file: si rileggono anche
+      // tutti gli stati tenuti, altrimenti uno vecchio copriva la sonda finché l'hook non riscriveva quel file
+      // (revisione del 5/12/2026).
+      const tutti = this.hookTutti, da = [...new Set([...this.hookDaLeggere, ...(tutti ? Object.keys(this.statiHook ?? {}) : [])])];
       this.hookTutti = false;
       this.hookDaLeggere.clear();
-      if (tutti) { if (this.inCorso) this.ancora = true; else this.aggiorna(cx, false); return; }
+      if (tutti) { if (this.inCorso) this.ancora = true; else this.aggiorna(cx, false); }
+      if (!da.length) return;
       cx.spawn(async (cx) => {
         this.statiHook = this.statiHook ?? {};
         for (const id of da) {
@@ -446,7 +457,8 @@ export class Volta {
 
   dicoMicrofono(spento, cx) {
     const qui = (this.dati?.macchine ?? []).find((x) => x.questa)?.macchina ?? null;
-    const m = spento ? { spento: true } : this.mic ? { stato: this.mic.stato, macchina: this.mic.macchina, motivo: this.mic.motivo ?? null, qui } : null;
+    // `terminale`: la scheda servita dal ponte; src/volta_microfono.rs apre il microfono solo con la barra tenuta lì
+    const m = spento ? { spento: true } : this.mic ? { stato: this.mic.stato, macchina: this.mic.macchina, motivo: this.mic.motivo ?? null, qui, terminale: this.mic.terminale ?? null } : null;
     if (JSON.stringify(m) !== JSON.stringify(shared("arturo.microfono") ?? null)) { setShared("arturo.microfono", m); cx.notify(); }
   }
 
@@ -539,6 +551,7 @@ export class Volta {
       const giu = giuDa(this.giu, this.dati.macchine, Date.now());
       if (JSON.stringify(giu) !== JSON.stringify(this.giu)) { this.giu = giu; scriviGiu(giu, this.py); }
       this.dati.giuDa = giu;
+      this.statiHook = statiHookVivi(this.statiHook, this.dati);
       this.dati = conStatiHook(this.dati, this.statiHook);
       this.dati = this.dalVivo(this.dati);
       this.salvaHandoff();

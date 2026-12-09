@@ -340,6 +340,7 @@ PREFISSO_TAG = "volta-mod-"
 TAG_MOD = re.compile(r"^refs/tags/(volta-mod-([1-9][0-9]*))$")
 FIRMATARI = "volta.allowed_signers"
 TAG_NOTO = "mod-tag.json"   # nella cache: il tag dell'ultima installazione firmata, il pavimento di N
+CONTORNO_FATTO = "contorno.json"   # in volta-mod/: la versione il cui contorno() è arrivato in fondo
 # Copie di bin/aggiornamenti.py di Arturo (verifica_tag): questo script vuole la sola libreria standard e non
 # vede il plugin. Una firma che manca o non torna è una possibile compromissione; una verifica che non parte no.
 FIRMA_SBAGLIATA = re.compile(r"no signature found|no principal matched|could not verify signature|bad signature|non-tag object",
@@ -367,8 +368,9 @@ def tag_remoti(url: str, accesso: list) -> tuple[list, str]:
 
 def tag_noto() -> dict:
     """Il tag firmato più alto già installato qui: VERSIONE del mod e TAG_NOTO della cache, il più alto dei
-    due. `installa --da` riscrive VERSIONE senza tag, e il file della cache tiene il pavimento."""
-    noti = [leggi(app_home() / "mods" / "arturo" / "VERSIONE"), leggi(cache() / TAG_NOTO)]
+    due. `installa --da` riscrive VERSIONE senza tag, e il file della cache tiene il pavimento. A pari N vince
+    la cache: la riscrive anche il giro ALLINEATO, e porta la sorgente del tag (rev-5/12 n.29)."""
+    noti = [leggi(cache() / TAG_NOTO), leggi(app_home() / "mods" / "arturo" / "VERSIONE")]
     noti = [d for d in noti if isinstance(d.get("n"), int)]
     return max(noti, key=lambda d: d["n"]) if noti else {"n": 0}
 
@@ -376,7 +378,7 @@ def tag_noto() -> dict:
 def ricorda_tag(versione: dict) -> None:
     """Il pavimento di N dopo un'installazione o un allineamento da un tag verificato."""
     if versione.get("n"):
-        scrivi(cache() / TAG_NOTO, dict({k: versione.get(k) for k in ("n", "tag", "tag_oggetto", "versione", "commit")},
+        scrivi(cache() / TAG_NOTO, dict({k: versione.get(k) for k in ("n", "tag", "tag_oggetto", "sorgente", "versione", "commit")},
                                        verificato=time.time()))
 
 
@@ -421,12 +423,23 @@ def scarica(url: str, ramo: str = RAMO) -> tuple[Path | None, str, dict]:
     if not elenco:
         return None, NESSUN_TAG, {}
     n, nome, oggetto = elenco[-1]
-    info = {"tag": nome, "n": n, "tag_oggetto": oggetto}
+    info = {"tag": nome, "n": n, "tag_oggetto": oggetto, "sorgente": url}
     noto = tag_noto()
+    if n < noto["n"] and noto.get("sorgente", url) != url:
+        # Un'altra sorgente più indietro (rev-5/12 n.29): chi torna dal repository dei tester all'installatore
+        # pubblico. Il pavimento tiene il mod installato, ma non è una compromissione: si aspetta che la
+        # sorgente nuova arrivi a N.
+        return None, ("la sorgente in uso ha il mod firmato %s, più vecchio di quello installato (%s) da un'altra "
+                      "sorgente: resta questo finché la sorgente non lo raggiunge" % (nome, noto.get("tag"))), info
     if n < noto["n"]:
         return None, ("il mod firmato più recente del repository è %s, più vecchio di quello installato (%s): un tag "
                       "tolto o una fonte diversa" % (nome, noto.get("tag"))), dict(info, compromesso=True)
-    if n == noto["n"] and noto.get("tag_oggetto") and oggetto != noto["tag_oggetto"]:
+    # L'oggetto si confronta solo con la stessa sorgente (rev-5/12 n.29): pubblica-beta.py firma di nuovo lo
+    # stesso volta-mod-<N> nel repository dei tester, e chi passa all'installatore pubblico vedeva una falsa
+    # compromissione. Con una sorgente nuova resta il pavimento di N. Un pavimento senza sorgente (script di
+    # prima) confronta come prima.
+    stessa = noto.get("sorgente", url) == url
+    if n == noto["n"] and noto.get("tag_oggetto") and oggetto != noto["tag_oggetto"] and stessa:
         return None, "il tag %s è cambiato dopo l'installazione" % nome, dict(info, compromesso=True)
 
     def prepara() -> str:
@@ -691,13 +704,18 @@ AIUTANTE = "Volta Core.app"   # l'aiutante firmato dell'agente del core (#6466),
 LINEA_TIMEOUT = 60
 LINEA_RIPROVA_MS = "2000"
 LINEA_COMMENTO = "# Volta: la linea verso le altre macchine regge 60 s senza dati (herdr-core: 30).\n"
+LINEA_AVVISATA = "linea-avvisata.json"   # nella cache: su Windows WM_SETTINGCHANGE è partito per questo valore
 
 
 def config_core() -> Path:
-    """Il config.toml di herdr-core, dove lo cerca il core: XDG_CONFIG_HOME o ~/.config, anche su Windows. Il core
-    non legge %APPDATA% (banco HZ21 di test_herdr.py): fino al 5/12/2026 qui c'era APPDATA, e sulla macchina Windows
-    machine_timeout finiva in un file che nessuno legge."""
-    base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
+    """Il config.toml di herdr-core, dove lo cerca il core: XDG_CONFIG_HOME o ~/.config, su Windows %APPDATA%.
+    Lo dice l'aiuto di hc 0.1.22 ("Windows: %APPDATA%\\herdr-core\\config.toml"), e lo stato del core sta in
+    %LOCALAPPDATA%, non in ~/.local/state. Il 5/12/2026 qui era passato ~/.config anche su Windows: un file che il
+    core non legge (rev-5/12 n.27). installa-herdr.sh scrive la shell nello stesso file (banco HZ21)."""
+    if os.name == "nt":
+        base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming")
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config")
     return base / "herdr-core" / "config.toml"
 
 
@@ -716,7 +734,8 @@ def con_timeout(testo: str) -> str | None:
 def linea_core() -> str:
     """machine_timeout nel config.toml del core e HC_RECONNECT_MS nell'ambiente di chi avvia il core: sul Mac
     `launchctl setenv` (l'app aperta dopo e i programmi di launchd lo ereditano, e il core lo prende da chi
-    lo avvia), su Windows la variabile dell'utente, che il core rilegge dal registro. Gira a ogni controllo:
+    lo avvia), su Windows la variabile dell'utente con l'avviso a Explorer (avvisa_ambiente), che la passa ai
+    programmi aperti dopo, il core compreso. Gira a ogni controllo:
     dopo un riavvio del Mac launchctl l'ha dimenticata. Un guasto qui lo dice e basta."""
     esiti = []
     p = config_core()
@@ -749,9 +768,26 @@ def linea_core() -> str:
                 if str(attuale) != LINEA_RIPROVA_MS:
                     winreg.SetValueEx(k, "HC_RECONNECT_MS", 0, winreg.REG_SZ, LINEA_RIPROVA_MS)
                     esiti.append("HC_RECONNECT_MS nell'utente")
+            # L'avviso parte anche col valore già giusto, una volta: lo script di prima l'aveva scritto senza
+            # avviso, e lì Explorer non lo vedeva fino al prossimo accesso. Il segno sta nella cache.
+            segno = cache() / LINEA_AVVISATA
+            if str(attuale) != LINEA_RIPROVA_MS or leggi(segno).get("avvisato") != LINEA_RIPROVA_MS:
+                avvisa_ambiente()
+                scrivi(segno, {"avvisato": LINEA_RIPROVA_MS})
     except (OSError, subprocess.SubprocessError) as e:
         esiti.append("HC_RECONNECT_MS non impostato (%s)" % type(e).__name__)
     return ", ".join(esiti) or "allineata"
+
+
+def avvisa_ambiente() -> None:
+    """WM_SETTINGCHANGE "Environment" a tutte le finestre, come [Environment]::SetEnvironmentVariable degli
+    installatori ps1 (rev-5/12 n.40). Senza, Explorer tiene l'ambiente di prima fino al prossimo accesso, e Volta
+    aperta da Start non vede HC_RECONNECT_MS. Un guasto qui non ferma niente: la variabile vale dal login dopo."""
+    try:
+        import ctypes  # noqa: PLC0415
+        ctypes.windll.user32.SendMessageTimeoutW(0xFFFF, 0x001A, 0, "Environment", 0x0002, 5000, None)
+    except (OSError, AttributeError, ImportError):
+        pass
 
 
 def passo_linea() -> None:
@@ -942,6 +978,7 @@ def installa(fonte: Path, versione: dict) -> tuple[bool, str, bool]:
     finally:
         shutil.rmtree(nuovo.parent, ignore_errors=True)
     contorno(fonte)
+    scrivi(app / "volta-mod" / CONTORNO_FATTO, {"versione": versione.get("versione")})
     return True, come, False
 
 
@@ -997,6 +1034,10 @@ def aspetta_libero() -> list:
 
 
 def cmd_controlla(forza: bool = False) -> int:
+    # La linea fra i core prima di tutto (#7243): al login senza rete scarica() fallisce, e i rami d'errore
+    # escono prima. launchctl dimentica HC_RECONNECT_MS al riavvio. Vale anche senza aggiornamento automatico
+    # del mod (SPENTO, MANUALE): la linea è di Volta, non del mod (rev-5/12 n.24).
+    passo_linea()
     c = config()
     url = c.get("mod_sorgente")
     if not isinstance(url, str) or not url:
@@ -1006,9 +1047,6 @@ def cmd_controlla(forza: bool = False) -> int:
         print("MANUALE: il controllo è spento (volta_mod.py automatico lo riaccende)")
         return 0
     agente_aggiorna()
-    # La linea fra i core prima di tutto (#7243): al login senza rete scarica() fallisce, e i rami d'errore
-    # escono prima. launchctl dimentica HC_RECONNECT_MS al riavvio.
-    passo_linea()
     l = lucchetto()
     if l is None:
         print("OCCUPATO: un altro controllo è in corso")
@@ -1040,16 +1078,31 @@ def cmd_controlla(forza: bool = False) -> int:
             segna("errore", motivo=motivo)
             print("ERRORE: " + motivo)
             return 1
-        versione = dict(versione_di(fonte.parent), **{k: tag[k] for k in ("tag", "n", "tag_oggetto")})
+        versione = dict(versione_di(fonte.parent), **{k: tag[k] for k in ("tag", "n", "tag_oggetto", "sorgente")})
         if versione["versione"] == v:
             ricorda_tag(versione)
-            # I tasti si riallineano anche qui: alla versione nuova il controllo gira ancora con lo script
-            # di prima, e un tasto nuovo (⌘K, #5369) arrivava solo alla versione dopo (#5470).
-            try:
-                tasti(fonte)
-            except OSError:
-                pass
-            passo_aiutante(fonte)  # lo stesso per l'aiutante del core (#6466)
+            fatto = app_home() / "volta-mod" / CONTORNO_FATTO
+            rifatto = False
+            if leggi(fatto).get("versione") != v:
+                # Un contorno() interrotto dopo scambia() (6/12/2026): volta.js uccide il controllo a 300 s, o
+                # contorno() solleva. VERSIONE dice già la versione nuova, e layout, temi, firme, lanciatori e
+                # questo script restavano vecchi fino alla versione dopo. Qui si rifà intero, una volta.
+                # Un guasto che si ripete (un file bloccato da Windows) lo dice e basta: il giro resta
+                # ALLINEATO, e tasti e aiutante si riallineano lo stesso, come prima (rev-5/12 n.25).
+                try:
+                    contorno(fonte)
+                    scrivi(fatto, {"versione": v})
+                    rifatto = True
+                except OSError as e:
+                    print("CONTORNO: non rifatto (%s: %s), riprovo al prossimo giro" % (type(e).__name__, str(e)[:160]))
+            if not rifatto:
+                # I tasti si riallineano anche qui: alla versione nuova il controllo gira ancora con lo script
+                # di prima, e un tasto nuovo (⌘K, #5369) arrivava solo alla versione dopo (#5470).
+                try:
+                    tasti(fonte)
+                except OSError:
+                    pass
+                passo_aiutante(fonte)  # lo stesso per l'aiutante del core (#6466)
             segna("allineato", versione=versione["corta"])
             print("ALLINEATO %s" % versione["corta"])
             return 0
@@ -1290,7 +1343,7 @@ def chi_lancia_core() -> str:
     return perche or "questo giro non l'ha lanciato l'aiutante: l'agente lancia python3, o il giro è partito a mano"
 
 
-def core(senza_aiutante: str | None = None) -> dict:
+def core(senza_aiutante: str | None = None, agente: bool = False) -> dict:
     """Il core che gira (`hc server status`, non `hc --version`: il binario può essere già nuovo e la
     memoria no) contro core/latest.json di Herdr. Solo verso una versione più nuova; mai --force, mai
     `hc server stop`. Un core di un gestore di pacchetti (Homebrew) resta a lui.
@@ -1303,12 +1356,18 @@ def core(senza_aiutante: str | None = None) -> dict:
     Dalla sandbox, a core spento, non chiama hc (26/11/2026, #6740): `hc server status` avvierebbe il core
     dentro la sandbox, e le schede di un tester nuovo non leggerebbero Documenti fin dal primo giorno.
 
+    Neanche l'agente del core (`agente`) chiama hc a core spento (6/12/2026): gira ogni ora fuori dalla
+    sandbox, e un core fermato apposta (`hc server stop`) tornava acceso entro un'ora. Un core spento non va
+    aggiornato. Senza socket Unix (Windows) core_acceso() non sa rispondere, e lì l'agente non c'è.
+
     `senza_aiutante` è chi_lancia_core() già letto da cmd_core_aggiorna; None lo legge qui, solo al rifiuto."""
     hc = argv_di("VOLTA_HC", "hc")
     if not hc:
         return {"esito": "assente"}
     if in_sandbox() and not core_acceso():
         return {"esito": "spento", "motivo": "dalla sandbox non avvio il core: nascerebbe senza Documenti"}
+    if agente and os.name != "nt" and not core_acceso():
+        return {"esito": "spento", "motivo": "il core è spento: l'agente non lo riaccende"}
     rc, out = corri(hc + ["server", "status"], 30)
     try:
         s = json.loads(out.strip().splitlines()[-1]) if rc == 0 and out.strip() else {}
@@ -1382,7 +1441,7 @@ def cmd_core_aggiorna() -> int:
         stato = leggi(programmi_file())
         perche = chi_lancia_core()
         try:
-            d = core(perche)
+            d = core(perche, agente=True)
         except Exception as e:  # noqa: BLE001 lo stato deve dire anche il guasto imprevisto
             d = {"esito": "errore", "motivo": "%s: %s" % (type(e).__name__, str(e)[:160])}
         d.update(il=time.time(), libero=not in_sandbox(), da="agente del core",

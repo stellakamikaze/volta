@@ -7,11 +7,12 @@ uno schermo senza nessuno davanti, e finché il dialogo è rimasto aperto ogni a
 macchina scadeva dopo circa 40 s con EINTR: Volta non faceva più nascere sessioni, ssh compreso.
 
 Hook di progetto di Volta (.claude/settings.json, PreToolUse Bash, dal 22/11/2026): gira in ogni sessione
-e worktree di questo repo, e un comando senza "herdr-app" esce subito. Fino al 22/11 la chiamava
-il dispatcher della config personale, che dal 10/11 non girava più (revisione del 22/11, O3).
-Un lancio di quel binario passa se:
+e worktree di questo repo, e un comando senza "herdr-app" e senza "cargo" esce subito. Fino al 22/11
+la chiamava il dispatcher della config personale, che dal 10/11 non girava più (revisione del 22/11, O3).
+Un lancio di quel binario passa se (vale anche per `cargo run`, che lo costruisce e lo lancia senza nominarlo):
 - chiede solo --version o --help;
 - il binario ha la firma stabile "Arturo firma locale" (il permesso di macOS resta da una build all'altra);
+  non per `cargo run`, che può ricostruire il binario senza firma, e salta le opzioni prima di `run`;
 - è un `check` con binario, cwd e argomenti fuori da ~/Documents (come volta/volta-sync.sh in ~/src).
 Il resto esce con 2 e il motivo. Solo su macOS; un comando che non si legge passa (fail-open).
 Banco: volta/test-herdr-dev-guard.py (solo su macOS, come la guardia).
@@ -32,6 +33,8 @@ INVOLUCRI = {"env", "timeout", "gtimeout", "nohup", "nice", "exec", "command", "
              "do", "then", "else", "{", "!", "xargs"}
 SEPARATORI = {";", "&&", "||", "|", "&", "(", ")", "\n", "|&", ";;"}
 SOLO_LETTURA = {"--version", "-V", "--help", "-h", "help"}
+# opzioni di cargo prima del sottocomando che prendono un valore: `cargo --config x=1 run`, `cargo -C dir run`
+CARGO_CON_VALORE = {"--config", "--color", "-Z", "-C", "--manifest-path", "--explain"}
 
 
 def casa():
@@ -99,9 +102,40 @@ def programma(parole):
     return None
 
 
+def cargo_run(parole, qui):
+    """Per `cargo run` (o `cargo r`): il binario che Cargo costruisce e lancia, e i suoi argomenti (dopo --).
+    Il pacchetto di questo repo si chiama herdr-app ed è l'unico binario. None se non è un cargo run."""
+    if os.path.basename(parole[0]) != "cargo":
+        return None
+    resto = [w for w in parole[1:] if not w.startswith("+")]  # `cargo +nightly run`
+    k = 0
+    while k < len(resto) and resto[k].startswith("-"):   # `cargo --locked run`, `cargo -q --config x=1 run`
+        if resto[k] == "-C" and k + 1 < len(resto):
+            qui = risolvi(resto[k + 1], qui)
+        k += 2 if resto[k] in CARGO_CON_VALORE else 1
+    if k >= len(resto) or resto[k] not in ("run", "r"):
+        return None
+    opzioni, argomenti = resto[k + 1:], []
+    if "--" in opzioni:
+        argomenti = opzioni[opzioni.index("--") + 1:]
+        opzioni = opzioni[:opzioni.index("--")]
+    profilo = "debug"
+    for k, w in enumerate(opzioni):
+        if w in ("--release", "-r"):
+            profilo = "release"
+        elif w == "--profile" and k + 1 < len(opzioni):
+            profilo = opzioni[k + 1]
+        elif w.startswith("--profile="):
+            profilo = w.split("=", 1)[1]
+    if profilo == "dev":
+        profilo = "debug"
+    return os.path.join(qui, "target", profilo, "herdr-app"), argomenti
+
+
 def decidi(comando, cwd, firma=firmato):
     """None se il comando passa, altrimenti il motivo del blocco."""
-    if "herdr-app" not in comando:
+    # `cargo run` lancia target/*/herdr-app senza che il comando lo nomini (revisione del 5/12/2026)
+    if "herdr-app" not in comando and "cargo" not in comando:
         return None
     qui = cwd
     for parole in segmenti(comando):
@@ -109,13 +143,20 @@ def decidi(comando, cwd, firma=firmato):
             qui = risolvi(parole[1], qui)
             continue
         i = programma(parole)
-        if i is None or not BINARIO.search(parole[i]):
+        if i is None:
             continue
-        bin_ = risolvi(parole[i], qui)
-        argomenti = parole[i + 1:]
+        cargo = cargo_run(parole[i:], qui)
+        if cargo:
+            bin_, argomenti = cargo
+            nome = "`%s` (%s)" % (" ".join(parole[i:i + 3]), bin_)
+        elif BINARIO.search(parole[i]):
+            bin_, argomenti, nome = risolvi(parole[i], qui), parole[i + 1:], parole[i]
+        else:
+            continue
         if argomenti and argomenti[0] in SOLO_LETTURA:
             continue
-        if not in_documenti(bin_) and firma(bin_):
+        # la firma conta solo per un binario già fatto: cargo run può ricostruirlo e la firma si perde
+        if not cargo and not in_documenti(bin_) and firma(bin_):
             continue
         if argomenti and argomenti[0] == "check":
             percorsi = [risolvi(a, qui) for a in argomenti[1:] if not a.startswith("-")]
@@ -126,7 +167,7 @@ def decidi(comando, cwd, firma=firmato):
             "con Documenti a portata. macOS chiede il permesso per Documenti con un dialogo; se nessuno "
             "risponde, Documenti si blocca per tutta la macchina (18/11/2026). Usa la build "
             "firmata (scripts/package, che chiama scripts/mac-sign), oppure `check` con binario, cwd e "
-            "mod fuori da ~/Documents (per esempio da ~/src/volta-celeste)." % parole[i]
+            "mod fuori da ~/Documents (per esempio da ~/src/volta-celeste)." % nome
         )
     return None
 

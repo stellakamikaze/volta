@@ -108,13 +108,21 @@ fn microphone_dir() -> PathBuf {
     }
 }
 
-/// Volta (#6757): whether the bridge listens and whether its capture sends audio.
-pub(crate) fn microphone_state() -> (bool, bool) {
-    if !cfg!(unix) {
+/// Volta (#6757): whether the bridge listens for the terminal at `address` and whether its capture
+/// sends audio. The bridge serves one terminal, the one that attaches the session of the other
+/// machine (`terminale` in shared `arturo.microfono`, written by volta.js): a space held in any other
+/// terminal types as before and does not open the microphone (revisione del 5/12/2026).
+pub(crate) fn microphone_state(address: &str) -> (bool, bool) {
+    if !cfg!(unix) || !serves(crate::mods::shared("arturo.microfono").as_ref(), address) {
         return (false, false);
     }
     let dir = microphone_dir();
     (dir.join("microfono.sock").exists(), dir.join("microfono.pronto").exists())
+}
+
+/// Volta: whether the bridge described by `m` (shared `arturo.microfono`) serves the terminal at `address`.
+fn serves(m: Option<&serde_json::Value>, address: &str) -> bool {
+    m.and_then(|m| m.get("terminale")).and_then(|t| t.as_str()) == Some(address)
 }
 
 /// Volta (#6757): one message to the bridge. Without a bridge there is no socket: the error is ignored.
@@ -180,6 +188,15 @@ mod tests {
         assert!(space(&mut h, Tick, true, false, t0, 1700).send.is_empty(), "under 1.5 s from the first repeat it still waits");
         assert_eq!(space(&mut h, Tick, true, false, t0, 1725).send, vec![b" ".to_vec(); 2], "the microphone never came: the spaces go anyway");
         assert_eq!(space(&mut h, Down { held: true }, true, false, t0, 1755).send, vec![b" ".to_vec()], "and the later repeats do not wait again");
+    }
+
+    #[test]
+    fn held_space_opens_the_bridge_only_in_the_terminal_it_serves() {
+        let m = serde_json::json!({"stato": "attivo", "macchina": "studio", "terminale": "studio/t21"});
+        assert!(super::serves(Some(&m), "studio/t21"), "the terminal of the session of the other machine");
+        assert!(!super::serves(Some(&m), "t3"), "a local terminal (a shell, vim) types its spaces as before");
+        assert!(!super::serves(Some(&serde_json::json!({"stato": "attivo", "macchina": "studio"})), "studio/t21"), "no terminal named: no one holds the bridge");
+        assert!(!super::serves(None, "studio/t21"));
     }
 
     #[test]

@@ -226,13 +226,17 @@ def stampa(r: dict, ore: float, qui: bool = True) -> str:
 
 def altre_macchine(ore: float, minimo: str = "debug") -> list:
     """[(nome, riassunto o {"errore"})] delle macchine collegate di Herdr: questo file gira là con hc exec
-    (remoto() di volta_sonda.py), così non serve che il mod di là sia aggiornato."""
+    (remoto() di volta_sonda.py), così non serve che il mod di là sia aggiornato. Il file viaggia compresso
+    e senza commenti, come la SONDA: in base64 semplice erano 17760 caratteri, oltre gli 8191 di una riga
+    di cmd.exe, e da Windows il registro diceva sempre errore."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import base64  # noqa: PLC0415
+    import zlib  # noqa: PLC0415
     import volta_sonda as vs  # noqa: PLC0415
-    codice = ("import base64,sys;sys.argv=['r','riassunto','--json','--ore',%r,'--livello',%r];"
-              "exec(compile(base64.b64decode(%r),'volta_registro','exec'))"
-              % (str(ore), minimo, base64.b64encode(Path(__file__).read_bytes()).decode()))
+    testo = vs.senza_commenti(Path(__file__).read_text(encoding="utf-8"))
+    codice = ("import base64,sys,zlib;sys.argv=['r','riassunto','--json','--ore',%r,'--livello',%r];"
+              "exec(compile(zlib.decompress(base64.b64decode(%r)),'volta_registro','exec'))"
+              % (str(ore), minimo, base64.b64encode(zlib.compress(testo.encode(), 9)).decode()))
     out = []
     for m in vs.macchine() or []:
         if m.get("stato") != "connected":
