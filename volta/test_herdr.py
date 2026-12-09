@@ -3046,7 +3046,9 @@ def hz36(repo: Path, casa: Path) -> str | None:
             return f"in {shell} il blocco scavalca la funzione claude della persona: {r.stdout.strip()[-80:]}"
         # con un alias claude la definizione claude() del blocco era un errore di sintassi a ogni shell
         alias = ("shopt -s expand_aliases\n" if shell == "bash" else "") + "alias claude='echo ALIAS'\n"
-        r = subprocess.run([*nudo, "-c", f'{alias}. "{blocco}"\nclaude'], capture_output=True, text=True, timeout=30, env=env)
+        # eval come al prompt: zsh -c legge tutta la stringa prima di eseguirla, e un alias definito
+        # nella stessa stringa non si espande (sul runner Mac usciva VOLTA, 6/12/2026)
+        r = subprocess.run([*nudo, "-c", f'{alias}. "{blocco}"\neval claude'], capture_output=True, text=True, timeout=30, env=env)
         if r.returncode != 0 or r.stderr.strip() or r.stdout.strip() != "ALIAS":
             return f"in {shell} un alias claude della persona rompe il blocco: {(r.stdout + r.stderr).strip()[-120:]}"
     nascita("togli")
