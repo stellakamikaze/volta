@@ -439,11 +439,12 @@ export function schedeDiClaude(s) {
 
 // Gli stati di Volta (aspetta, lavora, ferma, errore) nelle parole di Herdr, per la barra e la testata.
 // Un errore non ha una parola di Herdr: resta senza stato, e Volta lo mostra nel suo elenco.
+// È l'inverso di DA_HERDR (sessioni.js): chi cambia una delle due tabelle cambia anche l'altra.
 const DA_VOLTA = { aspetta: "blocked", lavora: "working", ferma: "idle" };
 
 // Lo stato della sessione agganciata nella scheda `g` (schedaAgganciata). Prima quello che Herdr legge
 // sulla scheda, se lì un agente dice di essere Claude Code (app=claude-code, l'OSC che l'aggancio scrive
-// dal 25/11, #5587): arriva subito, mentre Volta rilegge ogni 10 s. Poi l'ultima lettura di Volta
+// dal 25/11, #5587): arriva subito, mentre Volta rilegge ogni 30 s. Poi l'ultima lettura di Volta
 // (shared arturo.volta.stati, { <id corto>: { stato, host } }, volta.js). null se nessuno dei due la vede.
 export function statoAgganciata(g) {
   const a = g?.terminal ? agents().find((x) => x.address === g.terminal && x.app === "claude-code") : null;
@@ -479,7 +480,7 @@ export function statoSpazio(s) {
 }
 
 // Le sessioni di tutte le macchine come le elenca Volta (sessioni.json in cacheVolta(), scritto da
-// volta_sonda.py ogni 10 s), chiuse comprese: la ricerca di ⌘K (apri.js) le legge da qui, perché la
+// volta_sonda.py ogni 30 s), chiuse comprese: la ricerca di ⌘K (apri.js) le legge da qui, perché la
 // finestra è un'altra copia del mod e non vede l'elenco della barra. Senza file: [].
 export async function sessioniVolta() {
   return (await elencoVolta()).sessioni;
@@ -807,7 +808,6 @@ export function registra(evento, campi = {}) {
   codaRegistro.push({ t: Date.now(), fonte: "finestra", evento, ...campi });
   if (codaRegistro.length > REGISTRO_CODA) codaRegistro.splice(0, codaRegistro.length - REGISTRO_CODA);
 }
-export const codaDelRegistro = () => codaRegistro.slice();
 export function lottiRegistro(coda, tetto = REGISTRO_LOTTO) {
   const lotti = [];
   let lotto = [], n = 2;
