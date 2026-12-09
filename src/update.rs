@@ -1367,7 +1367,6 @@ mod tests {
             }
             String::from_utf8_lossy(&request).lines().next().unwrap_or_default().to_owned()
         });
-        let home = std::env::temp_dir().join(format!("volta-github-channel-{}", std::process::id()));
         let checked = latest_app(&base);
         let request = server.join().unwrap();
         assert_eq!(checked, Ok(None), "asked for {request}");
