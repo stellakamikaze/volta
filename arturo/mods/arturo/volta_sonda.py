@@ -1646,13 +1646,20 @@ def nome_qui():
     """Il nome di questa macchina: il canonico di data/macchine.json (#6416), altrimenti il nome del computer
     sul Mac e l'host altrove. Fa anche da segno VOLTA_DA delle schede e da cartella degli handoff."""
     if sys.platform == "darwin":
-        try:
-            rc, out, _ = lancia(["scutil", "--get", "ComputerName"], timeout=5)
-            if rc == 0 and out.strip():
-                return nome_canonico(out.strip())
-        except (OSError, subprocess.SubprocessError):
-            pass
+        # scutil una volta per processo: chi() lo chiedeva a ogni messaggio, un processo da 20-40 ms ogni
+        # volta (revisione, 9/12/2026). Il nome del computer non cambia durante un giro.
+        if _NOME_MAC[0] is None:
+            try:
+                rc, out, _ = lancia(["scutil", "--get", "ComputerName"], timeout=5)
+                _NOME_MAC[0] = out.strip() if rc == 0 else ""
+            except (OSError, subprocess.SubprocessError):
+                _NOME_MAC[0] = ""
+        if _NOME_MAC[0]:
+            return nome_canonico(_NOME_MAC[0])
     return nome_canonico(platform.node().split(".")[0]) or "Questa macchina"
+
+
+_NOME_MAC = [None]
 
 
 def chi(nome):
@@ -1974,6 +1981,17 @@ def ultima_riga(out, err, rc):
 LETTURA_S = 12
 
 
+_COMPRESSE = {}
+
+
+def sonda_compressa(testo):
+    """La sonda compressa per stdin, calcolata una volta per testo: il giro la rifaceva per ogni macchina,
+    con zlib al livello 9 (revisione, 9/12/2026)."""
+    if testo not in _COMPRESSE:
+        _COMPRESSE[testo] = base64.b64encode(zlib.compress(senza_commenti(testo).encode(), 9)).decode()
+    return _COMPRESSE[testo]
+
+
 def sonda_remota(nome, entro=None, fresca=False):
     """La sonda su un'altra macchina, con remoto(). Python e l'elenco nudo di claude agents dividono lo
     stesso tetto (`entro`), che vale anche per hc exec e per claude agents dentro la sonda. Senza `fresca`
@@ -1984,7 +2002,7 @@ def sonda_remota(nome, entro=None, fresca=False):
     # La sonda viaggia su stdin (hc exec -i, come le note e Sposta), compressa; nella riga resta l'avvio. Nella
     # riga la sonda era arrivata a 7940 caratteri dei 8191 di cmd.exe, e la lettura condivisa la portava a
     # 8316 (step 6, 18/11/2026): neanche lzma la teneva sotto 8000.
-    compressa = base64.b64encode(zlib.compress(senza_commenti(SONDA_REMOTA).encode(), 9)).decode()
+    compressa = sonda_compressa(SONDA_REMOTA)
     eta = 0 if fresca else LETTURA_S
     sonda = lambda t: ("T=%d;C=%d;import sys,base64,zlib;exec(zlib.decompress(base64.b64decode(sys.stdin.read())))"  # noqa: E731
                        % (max(2, t - 3), eta))

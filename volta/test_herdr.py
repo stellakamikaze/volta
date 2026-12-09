@@ -5480,7 +5480,7 @@ console.log(JSON.stringify({
 def hz61(repo: Path, casa: Path) -> str | None:
     mod_dir = repo / "shared/volta/mods/arturo"
     barra = (mod_dir / "barra.js").read_text(encoding="utf-8")
-    for pezzo in ("this.memoria = await progettiMemoria();", "if (!this.memoria) {", "memoria: this.memoria ?? null",
+    for pezzo in ("[r, this.memoria] = await Promise.all([todo([\"--json\"]), progettiMemoria()]);", "if (!this.memoria) {", "memoria: this.memoria ?? null",
                   "for (const a of p.alias ?? []) if (!(a in mappa)) mappa[a] = mappa[p.chiave];"):
         if pezzo not in barra:
             return f"barra.js non ha più: {pezzo}"
@@ -10642,7 +10642,8 @@ def hz96(repo: Path, casa: Path) -> str | None:
         ('else if (c === "casa" && senzaTessere(layout())) this.lungo("volta-nuova", cx, () => nuovaScheda());\n    else if (c === "casa") {', "con un layout senza tessere ⌘T non apre la sessione nuova (#5456)"),
         ("    this.volta.init(cx);\n", "manca la barra"),
         ("    terminale();\n    this.carica(cx);", "all'avvio lo stack non torna al terminale"),
-        ('setShared("arturo.casa.progetti", tutti.map((p) => ({ chiave: p.chiave, titolo: p.titolo, frase: frase(p.stato, p) })));', "la barra non scrive i progetti delle tessere"),
+        ('const casa = tutti.map((p) => ({ chiave: p.chiave, titolo: p.titolo, frase: frase(p.stato, p) }));', "la barra non scrive i progetti delle tessere"),
+        ('if (JSON.stringify(casa) !== JSON.stringify(shared("arturo.casa.progetti") ?? null)) setShared("arturo.casa.progetti", casa);', "la barra non scrive i progetti delle tessere, o li riscrive uguali"),
     ]:
         if pezzo not in bj:
             return f"barra.js: {perche}"
@@ -17399,6 +17400,8 @@ def hz260(repo: Path, casa: Path) -> str | None:
     vista = (repo / "shared/volta/mods/arturo/vista.js").read_text(encoding="utf-8")
     if "apriTutte(g.chiave, g).catch((e) => notify(" not in vista:
         return "vista.js: il clic sul gruppo del progetto lascia cadere in silenzio l'errore di apriTutte"
+    if "        if (this.sopra !== prima || this.chiedo[k] !== chiesto) cx.notify();\n" not in vista:
+        return "vista.js: il passaggio del puntatore ridisegna la colonna anche quando non cambia niente"
     node = shutil.which("node")
     if not node:
         return None
@@ -21240,7 +21243,7 @@ VELENI = [
     ('HZ231', 'shared/volta/mods/arturo/aperture.js', '    const d = normalizza(JSON.parse((await readTextFile(`${cacheVolta()}/sessioni.json`)) ?? "{}"));\n    const l', '    const d = JSON.parse((await readTextFile(`${cacheVolta()}/sessioni.json`)) ?? "{}");\n    const l'),
     ('HZ230', 'shared/volta/mods/arturo/volta_sonda.py', '    if r and not con_verbo(r):\n', '    if False:\n'),
     ('HZ230', 'shared/volta/mods/arturo/volta_sonda.py', 'key=lambda v: [int(x) for x in v.split(".")], reverse=True', 'reverse=True'),
-    ('HZ229', 'shared/volta/mods/arturo/volta_sonda.py', '                return nome_canonico(out.strip())', '                return out.strip()'),
+    ('HZ229', 'shared/volta/mods/arturo/volta_sonda.py', '            return nome_canonico(_NOME_MAC[0])', '            return _NOME_MAC[0]'),
     ('HZ229', 'shared/volta/mods/arturo/volta_sonda.py', '            voce["alias"] = alias\n', '            pass\n'),
     ('HZ229', 'shared/volta/mods/arturo/volta_sonda.py', 'nome_canonico(m["nome"])', 'm["nome"]'),
     ('HZ229', 'shared/volta/mods/arturo/volta.js', '      ...(Array.isArray(x.alias) ? { alias: x.alias } : {}) }));', ' }));'),
@@ -22563,7 +22566,7 @@ VELENI = [
     ("HZ32", "bin/note_finestra.py", '"parte": None, "elemento": None,', '"parte": None,'),
     ("HZ60", "shared/volta/mods/arturo/volta_sonda.py", 'SONDA = SONDA.replace("#TERMINALE#", TERMINALE.strip())\n', ''),
     ("HZ60", "shared/volta/mods/arturo/volta_sonda.py", '        s["terminale"] = terminali.get(s["pid"])', '        s["terminale"] = None'),
-    ("HZ60", "shared/volta/mods/arturo/volta_sonda.py", "base64.b64encode(zlib.compress(senza_commenti(SONDA_REMOTA).encode(), 9)).decode()", "base64.b64encode(senza_commenti(SONDA_REMOTA).encode()).decode()"),
+    ("HZ60", "shared/volta/mods/arturo/volta_sonda.py", "base64.b64encode(zlib.compress(senza_commenti(testo).encode(), 9)).decode()", "base64.b64encode(senza_commenti(testo).encode()).decode()"),
     ("HZ60", "shared/volta/mods/arturo/volta_sonda.py", "    if os.name != \"nt\":\n        return terminali_di([pid]).get(pid)", "    if os.name == \"nt\":\n        return terminali_di([pid]).get(pid)"),
     ("HZ60", "shared/volta/mods/arturo/volta_sonda.py", "        trovati[int(parti[0])] = next(", "        trovati[int(parti[0])] = None and next("),
     ("HZ60", "shared/volta/mods/arturo/volta_sonda.py", '                if riga.startswith("HC_TERMINAL_ID="):', '                if riga.startswith("HC_TERMINALE="):', "windows"),
@@ -22679,6 +22682,7 @@ VELENI = [
     ("HZ261", "shared/volta/mods/arturo/volta_sonda.py", "        try:\n            os.remove(tmp)\n        except OSError:\n            pass\n        raise\n", "        raise\n"),
     ("HZ261", "shared/volta/mods/arturo/volta_sonda.py", "            except OSError:\n                time.sleep(PAUSA_SCRITTURA)\n                scrivi_atomico(percorso, dati)\n", "            except OSError:\n                raise\n"),
     ("HZ260", "shared/volta/mods/arturo/aperture.js", "  for (let i = 0; i <= APRO_TETTO / CERCA_OGNI && inCorso(); i++) await pausa(CERCA_OGNI);", ""),
+    ("HZ260", "shared/volta/mods/arturo/vista.js", "        if (this.sopra !== prima || this.chiedo[k] !== chiesto) cx.notify();\n", "        cx.notify();\n"),
     ("HZ260", "shared/volta/mods/arturo/vista.js", "apriTutte(g.chiave, g).catch((e) => notify(", "apriTutte(g.chiave, g).then((e) => notify("),
     ("HZ259", "shared/volta/mods/arturo/dati.js", '    : SEGNI_CMD.test(url) ? [["rundll32"', '    : false ? [["rundll32"'),
     ("HZ259", "shared/volta/mods/arturo/dati.js", "      : SEGNI_CMD.test(percorso) ? await exec(", "      : false ? await exec("),

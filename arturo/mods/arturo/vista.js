@@ -308,13 +308,16 @@ export const vista = {
       // tale solo dopo MOSSA_PX di movimento sull'elenco; altrimenti resta un clic.
       .on_mouse_down("left", (e) => { if (modo === "progetto") this.trascino = { s, da: e.position, mosso: false, sopra: null }; })
       .on_hover((h, cx) => {
+        // ridisegna solo se cambia qualcosa: col puntatore che scorre l'elenco ogni riga attraversata
+        // ridisegnava tutta la colonna due volte (revisione, 9/12/2026)
+        const prima = this.sopra, chiesto = this.chiedo[k];
         if (h) this.sopra = k;
         else if (this.sopra === k) {
           this.sopra = null;
           // Una conferma chiesta dalla X e lasciata lì non resta armata; quella del pannello sì.
           if ((this.chiedo[k] === "rm" || this.chiedo[k] === "chiudi") && this.menu !== k) delete this.chiedo[k];
         }
-        cx.notify();
+        if (this.sopra !== prima || this.chiedo[k] !== chiesto) cx.notify();
       })
       // Il tasto destro, ovunque sulla riga: il menu della sessione al puntatore.
       .on_mouse_down("right", (_e, cx) => { if (apriMenuSessione(s)) cx.stop_propagation(); })
