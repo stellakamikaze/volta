@@ -428,6 +428,7 @@ impl ShellRoot {
         let Some(dialog) = self.dialogs.pop() else {
             return false;
         };
+        crate::materialize::element_registry::forget_view(dialog.content.entity_id()); // VOLTA
         restore_focus(dialog.restore_focus, window, cx);
         cx.notify();
         true
@@ -453,6 +454,9 @@ impl ShellRoot {
             .dialogs
             .first()
             .and_then(|dialog| dialog.restore_focus.clone());
+        for dialog in &self.dialogs {
+            crate::materialize::element_registry::forget_view(dialog.content.entity_id()); // VOLTA
+        }
         self.dialogs.clear();
         restore_focus(restore, window, cx);
         cx.notify();
@@ -479,7 +483,10 @@ impl ShellRoot {
         let restore_focus = self
             .sheet
             .take()
-            .and_then(|sheet| sheet.restore_focus)
+            .and_then(|sheet| {
+                crate::materialize::element_registry::forget_view(sheet.content.entity_id()); // VOLTA
+                sheet.restore_focus
+            })
             .or_else(|| window.focused(cx).map(|handle| handle.downgrade()));
         focus_handle.focus(window, cx);
 
@@ -501,6 +508,7 @@ impl ShellRoot {
         let Some(sheet) = self.sheet.take() else {
             return false;
         };
+        crate::materialize::element_registry::forget_view(sheet.content.entity_id()); // VOLTA
         restore_focus(sheet.restore_focus, window, cx);
         cx.notify();
         true
@@ -787,6 +795,7 @@ impl ShellRoot {
 impl Drop for ShellRoot {
     fn drop(&mut self) {
         crate::materialize::forget_spins(self.content.entity_id());
+        crate::materialize::element_registry::forget_layer(self.content.entity_id()); // VOLTA
         if let Some(application) = self.application_generation.take() {
             crate::engine::quickjs::cancel_application_tasks(&application);
         }
@@ -902,7 +911,19 @@ impl Render for ShellRoot {
             .child(self.toast_layer(&colors, &radius, &spacing, cx))
             .child(self.tooltip_overlay.clone())
             .children(self.fps_layer(window, cx));
-        TextSelection::boundary(cx.entity_id(), root)
+        // VOLTA: never cached, so `window.elements()` knows every frame which
+        // root is drawn over which, even while this one's content is cached.
+        // What these views draw deferred, over the tree, is of this layer too.
+        let members = [cx.entity_id(), self.content.entity_id()]
+            .into_iter()
+            .chain(self.dialogs.iter().map(|dialog| dialog.content.entity_id()))
+            .chain(self.sheet.iter().map(|sheet| sheet.content.entity_id()))
+            .collect();
+        crate::materialize::element_registry::layer(
+            self.content.entity_id(),
+            members,
+            TextSelection::boundary(cx.entity_id(), root).into_any_element(),
+        )
     }
 }
 

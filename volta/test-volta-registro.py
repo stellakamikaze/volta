@@ -14,7 +14,8 @@ RG05 registra() non solleva quando la cartella non si crea.
 RG06 lottiRegistro di dati.js (node): ogni lotto sotto il tetto, l'ordine tenuto, un evento troppo lungo
      scartato. Senza node il caso si salta.
 RG08 riassunto --tutte: questa macchina più quelle collegate di hc machine ls, lette con hc exec; una
-     macchina scollegata dice perché; il riassunto di un'altra macchina non cita la cartella di questa.
+     macchina scollegata dice perché; il riassunto di un'altra macchina non cita la cartella di questa. La riga
+     di hc exec sta negli 8191 caratteri di cmd.exe (rev-5/12 n.39: il file in base64 semplice ne faceva 17760).
 RG07 la sonda registra le chiamate a hc: verbo, programma e macchina, il codice d'uscita e la scadenza
      del tetto; un comando che non è hc non si registra.
 RG09 claude_remoto (#5758): il tentativo che non parte (spawn_failed) e ha un ripiego dopo va nel registro
@@ -291,6 +292,8 @@ if a[:3] == ["machine", "ls", "--json"]:
 if a[:2] == ["exec", "--on"] and a[2] in ("m1", "m3"):
     reg = os.environ["RG_LA"] if a[2] == "m1" else os.environ["RG_LA"] + "-vuoto"
     i = a.index("--timeout"); del a[i:i + 2]
+    if len(subprocess.list2cmdline(a[4:])) > 8191:  # la riga di cmd.exe su una macchina Windows
+        print("The command line is too long."); sys.exit(1)
     env = dict(os.environ, VOLTA_REGISTRO=reg)
     sys.exit(subprocess.call([sys.executable] + a[4:], env=env))
 sys.exit(1)
@@ -365,6 +368,7 @@ VELENI = [
     ("RG08", R, '        if m.get("stato") != "connected":\n', '        if False:\n'),
     ("RG08", R, '" (%s)" % cartella() if qui else ""', '" (%s)" % cartella()'),
     ("RG08", R, '    for m in vs.macchine() or []:', '    for m in []:'),
+    ("RG08", R, "zlib.compress(testo.encode(), 9)", "testo.encode()"),
     ("RG09", MOD + "/volta_sonda.py", "prova=n < len(progs) - 1, entrata=entrata)", "prova=True, entrata=entrata)"),
     ("RG09", MOD + "/volta_sonda.py", '"ok" if r.returncode == 0 else "ripiego" if ripiego else', '"ok" if r.returncode == 0 else'),
     ("RG09", R, '        if r.get("esito") not in (None, "ok", "ripiego"):', '        if r.get("esito") not in (None, "ok"):'),

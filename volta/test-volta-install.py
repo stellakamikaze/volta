@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco dell'installatore pubblico (volta/install.sh): casa finta, programmi finti, canale file://, niente rete.
 
-  python3 volta/test-volta-install.py              VI01-VI08 sullo script vero
+  python3 volta/test-volta-install.py              VI01-VI09 sugli script veri (fuori dal Mac solo VI09)
   python3 volta/test-volta-install.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 VI01 sistema: su un Mac Intel si ferma subito con la sua frase, e nella casa non nasce niente
@@ -15,6 +15,9 @@ VI05 sha256 sbagliato: si ferma, e Volta.app non nasce
 VI06 firma sbagliata: si ferma, e Volta.app non nasce
 VI07 Arturo: senza, una riga dice cosa aggiunge e come si installa; con Arturo la riga non c'è
 VI08 lingua: con LANG inglese, o LC_ALL inglese sopra un LANG italiano, i messaggi sono in inglese
+VI09 Windows (volta/installa-windows.ps1): lancia scripts/test-install-windows.ps1 prima di Install-HerdrAppFiles.
+     Su Windows il banco della sostituzione passa, e con un banco rosso l'installatore si ferma senza toccare
+     l'app (repository finto, build saltata, Install-HerdrAppFiles finto). Nessuna CI ha un runner Windows.
 """
 from __future__ import annotations
 
@@ -30,7 +33,7 @@ import tempfile
 from pathlib import Path
 
 RADICE = Path(__file__).resolve().parents[1]
-CASI = ["VI01", "VI02", "VI03", "VI04", "VI05", "VI06", "VI07", "VI08"]
+CASI = ["VI01", "VI02", "VI03", "VI04", "VI05", "VI06", "VI07", "VI08", "VI09"]
 REQUISITO = '-R=identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"cb7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"'
 PACCO = "herdr-app-macos-aarch64.tar.gz"
 
@@ -308,6 +311,38 @@ def vi08(script: Path) -> str | None:
     return None
 
 
+def vi09(script: Path) -> str | None:
+    testo = (RADICE / "volta" / "installa-windows.ps1").read_text(encoding="utf-8")
+    banco, installa = testo.find("test-install-windows.ps1"), testo.find('Install-HerdrAppFiles "target')
+    if banco < 0 or installa < 0 or banco > installa:
+        return "installa-windows.ps1 non lancia test-install-windows.ps1 prima di Install-HerdrAppFiles"
+    ps = shutil.which("pwsh") or shutil.which("powershell")
+    if os.name != "nt" or not ps:
+        return None  # il resto chiede Windows: l'installatore si ferma fuori da Windows_NT
+    r = subprocess.run([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
+                        str(RADICE / "scripts" / "test-install-windows.ps1")], capture_output=True, text=True)
+    if r.returncode != 0:
+        return "test-install-windows.ps1 rosso: %s" % (r.stdout + r.stderr)[-300:]
+    t = Path(tempfile.mkdtemp(prefix="banco-install-win-"))
+    try:
+        (t / "volta").mkdir()
+        (t / "scripts").mkdir()
+        (t / "volta" / "installa-windows.ps1").write_text(testo, encoding="utf-8")
+        segno = t / "installata"
+        (t / "scripts" / "install-windows.ps1").write_text(
+            "function Install-HerdrAppFiles { Set-Content -LiteralPath '%s' -Value si }\n" % segno, encoding="utf-8")
+        (t / "scripts" / "test-install-windows.ps1").write_text("exit 1\n", encoding="utf-8")
+        env = dict(os.environ, VOLTA_SALTA_BUILD="1", LOCALAPPDATA=str(t / "locale"))
+        r = subprocess.run([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(t / "volta" / "installa-windows.ps1")],
+                           capture_output=True, text=True, env=env)
+        if r.returncode == 0 or segno.exists() or "Banco dell'installatore rosso" not in r.stdout + r.stderr:
+            return "con il banco rosso l'installatore va avanti: rc %d, installata %s, %s" % (
+                r.returncode, segno.exists(), (r.stdout + r.stderr)[-300:])
+    finally:
+        shutil.rmtree(t, ignore_errors=True)
+    return None
+
+
 # (caso, testo dello script, veleno): ogni veleno deve far uscire rosso il suo caso
 VELENI = [
     ("VI01", 'if [ "$sistema" != mac-arm ]; then', "if false; then"),
@@ -361,16 +396,17 @@ def avvelena() -> int:
 
 
 def main(argv: list) -> int:
+    casi = CASI
     if sys.platform != "darwin":
-        print("volta-install: solo sul Mac (codesign, launchctl e tar di macOS)")
-        return 0
-    if "--avvelena" in argv:
+        print("volta-install: install.sh solo sul Mac (codesign, launchctl e tar di macOS), qui solo VI09")
+        casi = ["VI09"]
+    elif "--avvelena" in argv:
         return avvelena()
     script = RADICE / "volta" / "install.sh"
-    rossi = dict(corri(script, CASI))
-    for caso in CASI:
+    rossi = dict(corri(script, casi))
+    for caso in casi:
         print("%s %s" % (caso, "ROSSO: " + rossi[caso] if caso in rossi else "VERDE"))
-    print("volta-install: %d/%d casi verdi" % (len(CASI) - len(rossi), len(CASI)))
+    print("volta-install: %d/%d casi verdi" % (len(casi) - len(rossi), len(casi)))
     return 1 if rossi else 0
 
 

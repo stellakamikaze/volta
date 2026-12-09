@@ -471,6 +471,9 @@ def pubblica(argv: list, tmp: Path) -> str:
         raise Fermo("manca la chiave di firma %s: senza il tag %s i tester non prendono il mod" % (chiave(), tag_mod_fonte))
     igiene(clone, build["changelog"])
     c_e = release_esiste(gh, nome_repo, tag)
+    if not c_e:
+        # Il pacchetto esce dalla rete anche verso i tester: lo stesso controllo del binario di --pubblico (#6890).
+        binario_pulito(build["pacco"])
     nuovo = (estratto / BETA / "installa.sh").read_bytes()
     installa_cambia = c_e and installa_pubblicato(gh, nome_repo, tag, tmp) != nuovo
 

@@ -190,11 +190,17 @@ PY
 
 # 4. Su Windows i terminali di Herdr partono in Git Bash, come vuole Arturo.
 if [ "$sistema" = windows ]; then
-  # come per l'app: herdr-core legge ~/.config/herdr-core/config.toml anche su Windows (hc --help)
-  core_conf="$HOME/.config/herdr-core/config.toml"
+  # herdr-core su Windows legge %APPDATA%\herdr-core\config.toml, non ~/.config come l'app: lo dice il suo
+  # aiuto (hc 0.1.22), e config_core() di volta_mod.py scrive lì machine_timeout (rev-5/12 n.27).
+  core_conf="$(percorso "${APPDATA:-$HOME/AppData/Roaming}")/herdr-core/config.toml"
   mkdir -p "$(dirname "$core_conf")"
-  if ! grep -q '^shell' "$core_conf" 2>/dev/null; then
-    printf 'shell = ["%s", "-l"]\n' "$(percorso "$(command -v bash)")" >> "$core_conf"
+  touch "$core_conf"
+  # La chiave va prima della prima tabella ([...]), come con_timeout() di volta_mod.py: dopo, TOML la leggerebbe
+  # dentro la tabella. Una `shell` dentro una tabella non conta (rev-5/12 n.27).
+  if ! awk '/^[[:space:]]*\[/ { exit } /^[[:space:]]*shell[[:space:]]*=/ { t = 1; exit } END { exit !t }' "$core_conf"; then
+    VOLTA_SHELL=$(printf 'shell = ["%s", "-l"]' "$(percorso "$(command -v bash)")") \
+      awk '!f && /^[[:space:]]*\[/ { print ENVIRON["VOLTA_SHELL"]; print ""; f = 1 } { print } END { if (!f) print ENVIRON["VOLTA_SHELL"] }' \
+      "$core_conf" > "$core_conf.nuovo" && mv "$core_conf.nuovo" "$core_conf"
   fi
 fi
 
@@ -232,12 +238,14 @@ if [ "$sistema" = mac-arm ] || [ "$sistema" = windows ]; then
   if printf '%s\n' "$stato_nascita" | grep -q '^assente' && ! printf '%s\n' "$stato_nascita" | grep -q '^rifiutata'; then
     say "HERDR NASCITA: perché Volta apra da ogni macchina le sessioni che apri nel terminale, il comando claude può farle nascere in background. Si accende con: sh \"$nascita\" metti (per non sentirtelo riproporre: sh \"$nascita\" no)"
   fi
-  # Una funzione claude della persona vince sul blocco, e PowerShell con la policy Restricted non legge
-  # il profilo: va detto, o la nascita resta spenta senza motivo.
+  # Una funzione o un alias claude della persona vincono sul blocco, e PowerShell con la policy Restricted
+  # non legge il profilo: va detto, o la nascita resta spenta senza motivo.
   printf '%s\n' "$stato_nascita" | while IFS= read -r riga; do
     case "$riga" in
       "funzione "*.ps1) say "HERDR NASCITA FUNZIONE: in ${riga#funzione } c'è già una funzione claude, che vince sul blocco di Volta. Perché le sessioni nascano in background, falla finire con & '$(percorso "$app_home/volta-claude.ps1")' @args al posto della chiamata a claude.exe." ;;
       "funzione "*) say "HERDR NASCITA FUNZIONE: in ${riga#funzione } c'è già una funzione claude, che vince sul blocco di Volta. Perché le sessioni nascano in background, falla finire con \"$(percorso "$app_home/volta-claude")\" \"\$@\" al posto di command claude \"\$@\"." ;;
+      "vecchio "*) say "HERDR NASCITA VECCHIA: in ${riga#vecchio } il blocco di Volta è di prima del 5/12/2026 e definisce claude(): con un alias claude dà un errore di sintassi a ogni shell. Si riscrive con: sh \"$nascita\" metti" ;;
+      "alias "*) say "HERDR NASCITA ALIAS: in ${riga#alias } c'è un alias claude, che vince sul blocco di Volta. Perché le sessioni nascano in background, togli l'alias e metti nel PATH la cartella del claude a cui punta." ;;
       "policy "*) f=${riga#policy }; say "HERDR NASCITA POLICY: PowerShell non legge il profilo ${f% *} (ExecutionPolicy ${f##* }), quindi il blocco di Volta non parte. Si sblocca, se lo scegli, con: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned" ;;
       "utf16 "*) say "HERDR NASCITA UTF16: il profilo ${riga#utf16 } è salvato in UTF-16 e il blocco di Volta non lo tocca. Risalvalo in UTF-8 per accendere la nascita." ;;
     esac

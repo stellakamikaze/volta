@@ -1817,10 +1817,15 @@ export function voloArturo(v, ora, tetto) {
   return ora - v.da < tetto + ARTURO_PAUSA_MS ? { fai: "appeso" } : { fai: "lancia" };
 }
 
+// Un percorso di watchFolder con le barre dritte e senza barra finale. Su Windows watchFolder canonicalizza la
+// cartella (src/files.rs) e i percorsi arrivano col prefisso verbatim \\?\ (o \\?\UNC\): si toglie, altrimenti
+// non sono mai uguali a quelli costruiti da home() (revisione del 5/12/2026).
+const percorsoWatch = (p) =>
+  String(p ?? "").replace(/\\/g, "/").replace(/^\/\/\?\/unc\//i, "//").replace(/^\/\/\?\//, "").replace(/\/+$/, "");
 // Un lotto di watchFolder tocca l'elenco se contiene il file (o la cartella intera: rileggi tutto).
 // I percorsi si confrontano senza barre finali e senza maiuscole: su Windows arrivano con \.
 export function tocca(percorsi, cartella, file) {
-  const n = (p) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+  const n = (p) => percorsoWatch(p).toLowerCase();
   const c = n(cartella), f = n(file);
   return (percorsi ?? []).some((p) => { const x = n(p); return x === c || x === f; });
 }
@@ -1828,7 +1833,7 @@ export function tocca(percorsi, cartella, file) {
 // (revisione del 2/12 sera, R4 di #7078): il loro stato si legge dal file, senza un giro della sonda. null se il
 // lotto tocca la cartella intera: lì non si sa quali file, e serve il giro.
 export function idsDaRileggere(percorsi, cartella, conScheda = new Set()) {
-  const n = (p) => String(p ?? "").replace(/\\/g, "/").replace(/\/+$/, "");
+  const n = percorsoWatch;
   const c = n(cartella).toLowerCase();
   const ids = new Set();
   for (const p of percorsi ?? []) {
@@ -1856,6 +1861,17 @@ export function conStatiHook(dati, stati) {
     return { ...s, stato, aspetta, daHook: st };
   });
   return cambiate ? { ...dati, sessioni } : dati;
+}
+// Gli stati dell'hook delle sessioni che l'elenco ha ancora fra quelle di questa macchina (revisione del 5/12/2026):
+// la voce di una sessione sparita restava in memoria per sempre. Lo stesso oggetto se non si toglie niente.
+export function statiHookVivi(stati, dati) {
+  if (!stati || !Array.isArray(dati?.sessioni)) return stati;
+  const qui = new Set(dati.sessioni.filter((s) => (s?.host ?? "qui") === "qui").map((s) => s?.id));
+  const via = Object.keys(stati).filter((id) => !qui.has(id));
+  if (!via.length) return stati;
+  const vivi = { ...stati };
+  for (const id of via) delete vivi[id];
+  return vivi;
 }
 export function congediOrfani(dati, congedi = {}, ora = Date.now(), conScheda = new Set()) {
   const via = chiaviDi(congedi);

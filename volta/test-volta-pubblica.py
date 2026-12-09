@@ -56,6 +56,10 @@ PB19 workflow (F8, 30/11/2026): ogni job che gira sul runner self-hosted e prend
 PB21 le firme fidate (#7233, 5/12/2026): un commit che aggiunge una chiave estranea a volta.allowed_signers, con
      un tag volta-mod-<N> firmato da quella chiave, si ferma prima di scrivere; la chiave vera non lo rifirma.
      Le firme fidate sono quelle della copia installata (VOLTA_FIRME), e senza quel file lo script si ferma.
+PB22 ogni banco di volta/ (test_herdr.py, test-*.py, test-*.sh) ha un passo in volta.yml e sta nell'elenco
+     "Banchi qui" di VOLTA.md (revisione del 5/12/2026: dirama, sync, prova e dev-guard non giravano in CI).
+PB23 il binario dei tester (revisione del 5/12/2026): un host della tailnet o una casa nel pacchetto fermano
+     anche il giro dei tester prima di ogni push.
 """
 from __future__ import annotations
 
@@ -875,7 +879,8 @@ VELENI = [
     ("PB17", '{"url": url, "sha256": build["sha"]}', '{"sha256": build["sha"]}'),
     ("PB17", '"https://github.com/%s/releases/download/v%s/%s" % (nome_repo,', '"https://github.com/%s/releases/latest/download/v%s/%s" % (nome_repo,'),
     ("PB17", "    igiene(controllo, build[\"changelog\"])\n", ""),
-    ("PB20", "    binario_pulito(build[\"pacco\"])\n", ""),
+    ("PB20", "\n    binario_pulito(build[\"pacco\"])\n", "\n"),
+    ("PB23", "    if not c_e:\n        # Il pacchetto esce dalla rete anche verso i tester", "    if False:\n        # Il pacchetto esce dalla rete anche verso i tester"),
     ("PB20", 'rb"/Users/(?!Shared/)[', 'rb"/Users/(?!x)['),
     ("PB20", "if not membro.isfile():\n                    continue", "if True:\n                    continue"),
     ("PB17", "    if release_esiste(gh, nome_repo, tag):\n        if installa_pubblicato(", "    if False:\n        if installa_pubblicato("),
@@ -993,6 +998,20 @@ def pb20() -> str:
     return ""
 
 
+def pb23() -> str:
+    """Il binario dei tester (revisione del 5/12/2026): il pacchetto va nella release dei tester, persone fuori
+    dalla rete. Un nome privato nel binario ferma il giro prima di main, del tag e della release."""
+    with tempfile.TemporaryDirectory() as tmp:
+        b = Banco(Path(tmp))
+        b.build("0.1.16.701", corpo="https://macchina.tail0000.ts.net/volta\n/Users/qualcuno/.cargo/registry/a.rs")
+        rc, riga = b.corri()
+        if rc != 1 or not riga.startswith("VOLTA BETA ERRORE") or "nomi privati" not in riga or b.intatto() or b.tag_beta():
+            return "binario sporco ai tester: uscita %d, %r, %s, tag %r" % (rc, riga, b.intatto(), b.tag_beta())
+        if "un host della tailnet (1 volte)" not in riga or "una casa /Users/ (1 volte)" not in riga:
+            return "la riga non dice cosa ha trovato: %r" % riga
+    return ""
+
+
 def pb19(cartella: Path = WORKFLOW) -> str:
     """Una PR da un fork non gira sul runner self-hosted (F8, 30/11/2026): ogni job che gira lì e prende il
     codice con actions/checkout porta la guardia sul repository della PR."""
@@ -1002,6 +1021,21 @@ def pb19(cartella: Path = WORKFLOW) -> str:
     scoperti = [n for n, t in job.items()
                 if "self-hosted" in t and "actions/checkout" in t and GUARDIA_FORK not in t]
     return "job self-hosted senza la guardia contro i fork: %s" % ", ".join(scoperti) if scoperti else ""
+
+
+def pb22(cartella: Path = WORKFLOW, volta_md: Path = QUI.parent / "VOLTA.md") -> str:
+    """Ogni banco di volta/ ha un passo in volta.yml e sta nell'elenco dei banchi di VOLTA.md."""
+    banchi = sorted(f.name for f in QUI.iterdir()
+                    if f.name == "test_herdr.py" or (f.name.startswith("test-") and f.suffix in (".py", ".sh")))
+    if len(banchi) < 2:
+        return "nessun banco letto in %s" % QUI
+    passi = "\n".join(r for r in (cartella / "volta.yml").read_text(encoding="utf-8").splitlines()
+                      if not r.strip().startswith("#"))
+    md = volta_md.read_text(encoding="utf-8")
+    elenco = md.split("\n- Banchi qui:", 1)[1].split("\n- ", 1)[0] if "\n- Banchi qui:" in md else ""
+    fuori = ["%s (volta.yml)" % b for b in banchi if "volta/" + b not in passi]
+    fuori += ["%s (VOLTA.md)" % b for b in banchi if "volta/" + b not in elenco]
+    return "banchi che la CI o l'elenco non lanciano: %s" % ", ".join(fuori) if fuori else ""
 
 
 # Veleni di PB19: (file, testo da rompere, testo rotto), applicati a una copia dei workflow.
@@ -1033,7 +1067,8 @@ def avvelena_workflow() -> int:
 
 CASI = {"PB01": pb01, "PB02": pb02, "PB03": pb03, "PB04": pb04, "PB05": pb05, "PB06": pb06, "PB07": pb07,
         "PB08": pb08, "PB09": pb09, "PB10": pb10, "PB11": pb11, "PB12": pb12,
-        "PB15": pb15, "PB16": pb16, "PB17": pb17, "PB18": pb18, "PB19": pb19, "PB20": pb20, "PB21": pb21}
+        "PB15": pb15, "PB16": pb16, "PB17": pb17, "PB18": pb18, "PB19": pb19, "PB20": pb20, "PB21": pb21,
+        "PB22": pb22, "PB23": pb23}
 
 
 def main() -> int:

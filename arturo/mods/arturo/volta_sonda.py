@@ -670,6 +670,13 @@ for s in sessioni:
     sid = s.get("sessionId") or "-"
     k = lavoro_di(s)
     reg = leggi(os.path.join(lavori, k + ".json")) if k else {}
+    # Un pid torna libero: dopo un riavvio un'interattiva nuova può avere il pid di una sessione chiusa a
+    # macchina spenta, e la voce rimasta le dava progetto e nome dell'altra (rev-5/12 n.9). La voce scritta
+    # prima che il processo nascesse (startedAt di claude agents, fisso per processo anche dopo /clear) non è sua.
+    nato = s.get("startedAt")
+    if k and k.startswith("pid-") and isinstance(nato, (int, float)) and nato > 0 and reg and not (
+            isinstance(reg.get("quando"), (int, float)) and reg["quando"] * 1000 >= nato):
+        reg = {}
     nuovo = {x: reg[x] for x in ("progetto", "fonte", "titolo") if isinstance(reg.get(x), str) and reg[x].strip()}
     s["progetto"] = None
     s["daIniziare"] = None
@@ -1412,8 +1419,10 @@ if acceso():
 if sys.platform == "darwin":
     etichetta = "org.stellakamikaze.arturo.claude-daemon"
     agente = os.path.join(casa, "Library", "LaunchAgents", etichetta + ".plist")
-    if os.path.exists(agente):
-        subprocess.run(["launchctl", "kickstart", "gui/%d/%s" % (os.getuid(), etichetta)], timeout=30, **nulla)
+    # Il file del LaunchAgent può esserci senza il servizio caricato (bootstrap fallito da ssh, bootout a
+    # mano): kickstart allora esce con errore, e si va avanti come senza LaunchAgent (rev-5/12 n.10).
+    if os.path.exists(agente) and subprocess.run(
+            ["launchctl", "kickstart", "gui/%d/%s" % (os.getuid(), etichetta)], timeout=30, **nulla).returncode == 0:
         come = "launchd"
     elif remoto:
         # Da hc exec il servizio sarebbe figlio di ssh: macOS gli nega il microfono in silenzio, e così a
