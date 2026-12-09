@@ -34,6 +34,7 @@ real difference from the Herdr tag no longer match):
   - crates/herdr-shell/src/lib.rs
   - crates/herdr-shell/src/materialize.rs
   - crates/herdr-shell/src/materialize/element_registry.rs
+  - crates/herdr-shell/src/root.rs
   - crates/herdr-shell/src/tests/render.rs
   - crates/herdr-shell/src/typings.rs
   - src/applog.rs
