@@ -19,7 +19,7 @@ const TESTI = {
   nome: { titolo: "Rinomina la sessione", campo: "Il nome nuovo", fai: "Rinomina",
     nota: "Il nome resta: il titolo automatico non lo riscrive. Lascia vuoto per tornare al titolo automatico." },
   progetto: { titolo: "Sposta in un progetto", campo: "Scrivi o scegli un progetto", fai: "Sposta",
-    nota: "La sessione passa nello spazio di quel progetto. L'handoff già scritto resta dov'è: il prossimo /fine scrive nel progetto nuovo." },
+    nota: "La sessione passa nello spazio di quel progetto. Ciò che ha già salvato resta dov'è: da qui in poi salva nel progetto nuovo." },
 };
 
 export class Cambio {

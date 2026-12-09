@@ -4,8 +4,8 @@
 // Staccato da dati.js il 27/11/2026 (#5585): dati.js resta la base (config, schede, registro).
 
 import { exec, appHome, hc, terminals } from "herdr";
-import { claudeDavanti, casellaVuota, daIniziare, eraSuggerimento, nonForzare, PROVA_SUGGERIMENTO, testoCasella, daPortare, dialogoPermesso, entroDi, percheNonEntra, permessoCombacia, tettoDi } from "./sessioni.js";
-import { cambiaSessione, config, esito, nomeMacchina, nuda, pausa, terminaliDi } from "./dati.js";
+import { attachLocale, percorsoWindows, claudeDavanti, casellaVuota, daIniziare, eraSuggerimento, nonForzare, PROVA_SUGGERIMENTO, testoCasella, daPortare, dialogoPermesso, entroDi, percheNonEntra, permessoCombacia, tettoDi } from "./sessioni.js";
+import { altreMacchine, cambiaSessione, config, esito, nomeMacchina, nuda, pausa, terminaliDi } from "./dati.js";
 
 // Porta in Claude Code il nome scritto dalla persona: /rename nella scheda della sessione, così il
 // nome compare anche in claude agents e in /resume. Solo se la sessione è ferma (daPortare), ha una
@@ -119,12 +119,21 @@ async function scriviNella(a, testo) {
 // (hc run): nessun pannello lo mostra, e chiuderlo non manda la sessione in congedo (#5630). Dopo l'invio
 // l'aggancio si chiude e la sessione continua da sola: lo stop a turno finito lo fa passoCongedo.
 // Torna { ok } oppure { errore }.
+// Una sessione di un'altra macchina collegata (6/12/2026): l'aggancio nasce nel core di quella macchina con
+// hc run --on, come le schede di aggancia() in aperture.js. Con ssh -t da qui Herdr vede ssh e non Claude:
+// "Claude non compare" a ogni prova, il congedo rifiutato e la sessione di nuovo nell'elenco, in ciclo.
 export const DAL_VIVO_ENTRO = 30000, DAL_VIVO_OGNI = 1000, DAL_VIVO_PROVE = 5;
+export function argvDalVivo(s, macchine = altreMacchine()) {
+  const loc = attachLocale(s?.attach);
+  if (!loc || percorsoWindows(loc[0]) || !macchine.some((m) => m.host === s.host && !m.giu)) return s.attach;
+  return ["--on", s.host, "--", ...loc];
+}
 export async function congedaDalVivo(s, testo) {
   if (!Array.isArray(s?.attach) || !s.attach.length) return { errore: "la sessione non ha un aggancio" };
   let a = null;
   try {
-    const r = await hc(["run", "--bg", "--json", "--no-parent", "--rm", "--label", `arturo.congedo=${s.id}`, "--", ...s.attach]);
+    const argv = argvDalVivo(s);
+    const r = await hc(["run", "--bg", "--json", "--no-parent", "--rm", "--label", `arturo.congedo=${s.id}`, ...(argv[0] === "--on" ? argv : ["--", ...argv])]);
     if (r.code === 0) { try { a = JSON.parse(r.stdout || "{}").address ?? null; } catch { a = null; } }
     if (!a) return { errore: "hc run non apre l'aggancio della sessione" };
     const davanti = () => claudeDavanti(terminals().find((t) => t.address === a) ?? null);

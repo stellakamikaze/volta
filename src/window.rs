@@ -5211,10 +5211,11 @@ impl AppWindow {
                     }
                     None if self.documents.get("").is_some_and(|s| s.layout() == "loading") => div().size_full().into_any_element(),
                     None => {
+                        // VOLTA: the empty window speaks Italian, like the rest of Volta (#6918).
                         let hint = crate::keys::listing().into_iter().find(|(section, _, action)| section == "global" && action == "space.new")
                             .map_or_else(
-                                || "A space keeps a folder, its terminals, and its agents together.".into(),
-                                |(_, key, _)| format!("Press {} to create a space.", crate::keys::shortcut_label(&key)),
+                                || "Uno spazio tiene insieme una cartella, i suoi terminali e i suoi agenti.".into(),
+                                |(_, key, _)| format!("Premi {} per aprire uno spazio.", crate::keys::shortcut_label(&key)),
                             );
                         let surface = c("surface");
                         let opacity = settings::get().terminal_opacity;
@@ -5225,7 +5226,7 @@ impl AppWindow {
                                 .p(settings::z(12.0)).text_center().whitespace_normal()
                                 .when(opacity < 1.0, |d| d.bg(surface).rounded(radius))
                                 .child(div().text_size(settings::z(16.0)).font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(c("foreground")).child("No space open"))
+                                    .text_color(c("foreground")).child("Nessuno spazio aperto"))
                                 .child(div().w_full().text_size(settings::z(13.0)).text_color(c("muted")).child(hint)))
                             .into_any_element()
                     }
