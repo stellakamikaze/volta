@@ -23,6 +23,10 @@
 // forte che dice l'azione (azioniCarta di sessioni.js), i tasti stanno nei pulsanti e non più in una riga in
 // testa, ogni gruppo dice cosa c'è dentro, la carta di un permesso mostra il comando intero, e il pannello Da
 // fare si nasconde mentre il Direttore è aperto (pannelloConCoda di tessere.js).
+// Dal 10/12/2026 il Direttore è stretto: zero aperture nel registro dal 7/12, e 38 voci su 42 erano task già in
+// Da fare. Restano le sessioni di tutte le macchine ferme su di te (Ti aspettano, Errori, Hanno finito da meno di
+// 12 ore, Non rispondono chiuso); task, bozze, "Lavorano", i permessi approvati e "+ Compito" escono. Il segno
+// nella barra di stato (segnoDirettore di sessioni.js, testata.js) le conta e sparisce a zero.
 
 import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
@@ -433,9 +437,8 @@ export class Coda {
         .child(div().flex_none().font_family("Arturo Archivo").text_size(TESTO.testata).text_color(t.foreground).child("Direttore"))
         .child(div().id("coda-conti").flex_1().min_w(0).truncate().text_size(TESTO.etichetta).text_color(t.muted)
           .child(quante > 0 ? (nGuardare > 0 ? conti : "Niente da guardare adesso") : ""))
-        .child(this.interruttore(t))
-        // "+ Compito": lo stesso dialogo di ⌘N (compito.js, #6186)
-        .child(this.secondario(t, "coda-compito", "plus", "Compito", tasti().compito, () => { usoDirettore("compito"); run("arturo.compito"); })))
+        // dal 10/12/2026 niente "+ Compito": il Direttore tiene solo le sessioni ferme su di te
+        .child(this.interruttore(t)))
       // lo stato delle macchine (step 4 del piano): chi risponde, da quando no, chi decide i permessi; a destra i
       // sì di Arturo oggi e il pulsante che cambia chi decide (Maiusc+G due volte da tastiera, toccoGiudice)
       .when(mm.length > 0 || Boolean(gd), (el) => el.child(h_flex().id("coda-macchine").gap(SPAZIO.l).items_center()
@@ -456,11 +459,10 @@ export class Coda {
     const letto = shared("arturo.orchestra") != null;
     return v_flex().id("coda-vuota").w_full().pt(SPAZIO.xxl * 2).items_center().gap(SPAZIO.l)
       .when(letto, (el) => el.child(svg(ICONA("circle-check")).size(40).text_color(t.done ?? t.accent)))
-      .child(div().text_size(TESTO.testata).text_color(t.foreground).child(letto ? "Nessuna sessione aperta" : "Leggo le sessioni…"))
+      .child(div().text_size(TESTO.testata).text_color(t.foreground).child(letto ? "Nessuna sessione ti aspetta" : "Leggo le sessioni…"))
       .child(div().text_size(TESTO.etichetta).text_color(t.muted)
-        .child(letto ? "Qui compaiono le sessioni di tutte le macchine, e in cima quelle che aspettano te."
-          : "Le sessioni di tutte le macchine arrivano fra qualche secondo."))
-      .when(letto, (el) => el.child(this.forte(t, "coda-vuota-compito", "Nuovo compito", tasti().compito, () => { usoDirettore("compito", { vuota: true }); run("arturo.compito"); })));
+        .child(letto ? "Qui compaiono le sessioni di tutte le macchine ferme su di te: una domanda, un permesso, un errore o un lavoro finito."
+          : "Le sessioni di tutte le macchine arrivano fra qualche secondo."));
   }
 
   // L'interruttore della vista (22/11/2026): due segmenti, Per stato e Per progetto; anche P da tastiera.

@@ -11,7 +11,7 @@ import { ICONA, punto, pulsante, pulsanteIcona, colore, apriElenco, tasti, nasce
 import { apriSposta, ICONA_SPOSTA } from "./sposta.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { leggiTutte } from "./notaui.js";
-import { macchinaBreve, sintesiTestata, titoloTestata, rigaCoda, appesa, conArturo, suggerimentiCon } from "./sessioni.js";
+import { macchinaBreve, sintesiTestata, titoloTestata, segnoDirettore, appesa, conArturo, suggerimentiCon } from "./sessioni.js";
 import { codaMostrata } from "./tessere.js";
 import { registra } from "./dati.js";
 import { SUGGERIMENTI } from "./aperture.js";
@@ -25,7 +25,13 @@ const LETTURA_NOTE_MS = 30000;
 const RIMANDA_MAX_MS = 4000;
 // Le carte della Coda (#5720), come le pubblica la barra (volta.js).
 // Una lettura sola: shared() copia la coda intera (decine di KB) a ogni chiamata (#7033).
-const carteInCoda = () => { const coda = shared("arturo.coda"); return Array.isArray(coda) ? coda.length : 0; };
+// Il segno del Direttore (10/12/2026): le sessioni di tutte le macchine ferme su di te, da arturo.coda e
+// arturo.orchestra (codasposta.js). Una lettura sola di ciascuna chiave per disegno.
+const segnoInBarra = () => {
+  const coda = shared("arturo.coda");
+  const righe = shared("arturo.orchestra")?.righe;
+  return segnoDirettore(Array.isArray(coda) ? coda : [], Array.isArray(righe) ? righe : []);
+};
 
 // Il progetto delle note adesso: quello di arturo.json, altrimenti lo spazio aperto (come il velo).
 export function progettoAdesso(scelto) {
@@ -265,26 +271,28 @@ export class Stato {
     const pezzo = (id, c, testo) => h_flex().id(id).gap(7).items_center().child(punto(c, 7)).child(testo);
     const k = tasti();
     const quante = contaNote(this.note, progettoAdesso(this.scelto)).aperte;
-    const coda = rigaCoda(carteInCoda());
+    const sd = segnoInBarra();
     const scorciatoie = `${k.apri} cerca   ${k.giro} giro delle sessioni   ${k.prossima} chi ti aspetta   ${k.impostazioni} impostazioni`;
     return h_flex().size_full().px(18).gap(18).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(12).text_color(t.muted)
       // "scheda", non "sessione" (22/11/2026): le sessioni delle altre macchine ci sono anche senza schede qui
       .when(a.length === 0, (el) => el.child(pezzo("stato-sessioni", t.idle, "Nessuna scheda aperta")))
-      .when(n("blocked") > 0, (el) => el.child(pezzo("stato-aspettano", t.blocked, div().text_color(t.foreground).child(`${n("blocked")} ti aspett${n("blocked") > 1 ? "ano" : "a"}`))))
+      // col segno del Direttore i conti delle sole schede di qui tacciono: due numeri diversi per "ti aspetta" confondono
+      .when(!sd && n("blocked") > 0, (el) => el.child(pezzo("stato-aspettano", t.blocked, div().text_color(t.foreground).child(`${n("blocked")} ti aspett${n("blocked") > 1 ? "ano" : "a"}`))))
       .when(n("working") > 0, (el) => el.child(pezzo("stato-lavoro", t.working, `${n("working")} al lavoro`)))
-      .when(n("done") > 0, (el) => el.child(pezzo("stato-finito", t.done, `${n("done")} hanno finito`.replace(/^1 hanno/, "1 ha"))))
-      .when(a.length > 0 && !n("blocked") && !n("working") && !n("done"), (el) => el.child(pezzo("stato-sessioni", t.idle, a.length > 1 ? `${a.length} sessioni aperte, nessuna ti aspetta` : "1 sessione aperta, non ti aspetta")))
+      .when(!sd && n("done") > 0, (el) => el.child(pezzo("stato-finito", t.done, `${n("done")} hanno finito`.replace(/^1 hanno/, "1 ha"))))
+      .when(!sd && a.length > 0 && !n("blocked") && !n("working") && !n("done"), (el) => el.child(pezzo("stato-sessioni", t.idle, a.length > 1 ? `${a.length} sessioni aperte, nessuna ti aspetta` : "1 sessione aperta, non ti aspetta")))
       .when(quante > 0, (el) => el.child(h_flex().id("stato-note").gap(7).items_center().cursor_pointer()
         .text_color(t.foreground).hover((s) => s.text_color(t.accent))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => apriElenco())
         .child(punto(ARANCIO, 7)).child(`${quante === 1 ? "1 nota" : `${quante} note`} · ${k.elenco}`)))
-      // il Direttore (#5720, già Coda e Orchestratore): quante carte aspettano, il clic lo apre come ⌘J
-      .when(Boolean(coda), (el) => el.child(h_flex().id("stato-coda").gap(7).items_center().cursor_pointer()
+      // il segno del Direttore (10/12/2026): le sessioni di tutte le macchine ferme su di te; rosso se una ti
+      // aspetta o è in errore, verde se hanno solo finito. Il clic apre il Direttore come ⌘J e va nel registro.
+      .when(Boolean(sd), (el) => el.child(h_flex().id("stato-coda").gap(7).items_center().cursor_pointer()
         .text_color(t.foreground).hover((s) => s.text_color(t.accent))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click(() => run("arturo.coda"))
-        .child(punto(t.blocked, 7)).child(`${coda} · ${k.coda}`)))
+        .on_click(() => { registra("direttore", { azione: "segno", aspettano: sd.aspettano, finite: sd.finite }); run("arturo.coda"); })
+        .child(punto(sd.urgente ? t.blocked : t.done ?? t.accent, 7)).child(`${sd.testo} · ${k.coda}`)))
       .child(div().flex_1())
       .child(div().id("stato-tasti").text_color(t.dim).child(scorciatoie));
   }
