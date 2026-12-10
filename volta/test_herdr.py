@@ -1133,7 +1133,7 @@ HZ257 il velo chiuso senza nota (rev-5/12 n.6, con node e sh): apriNota() salva 
       screenshot e la cartella; con nota.json, o con altri file, la cartella resta.
 HZ263 il Direttore stretto (10/12/2026, con node): solo le sessioni ferme su di te. gruppiOrchestra ha quattro
       gruppi (ti aspettano, errori, hanno finito, non rispondono) e salta task, bozze e sessioni che lavorano;
-      "hanno finito" tiene una sessione 12 ore. segnoDirettore della barra conta domande ed errori (rosso) e le
+      "hanno finito" e "ti aspettano" tengono una sessione 12 ore. segnoDirettore della barra conta domande ed errori (rosso) e le
       finite (verde), e a zero torna null. aggiornaCoda non mette più le carte UF.
 """
 from __future__ import annotations
@@ -19059,10 +19059,12 @@ const ora = 1800000000000;
 const ore = (h) => ora - h * 3600 * 1000;
 const riga = (id, fase, quando, extra = {}) => ({ vista: "sessione", chiave: `s:qui:${id}`, sessione: `qui:${id}`, host: "qui",
   progetto: null, titolo: `S${id}`, fase, quando, vecchia: false, errore: null, verbi: [], ...extra });
+// qui:8 ha una domanda di 13 ore fa: lasciata aperta, fuori da "Ti aspettano" e da "Hanno finito"
 const carte = [{ origine: "sessione", chiave: "qui:2", tipo: "scelta", quando: ore(1) },
+  { origine: "sessione", chiave: "qui:8", tipo: "scelta", quando: ore(13) },
   { origine: "uf", fonte: "task", gruppo: "tu", chiave: "uf:1" }, { origine: "uf", fonte: "bozza", gruppo: "tu", chiave: "bozza:a1" }];
 const righe = [riga(1, "attiva", ore(0)), riga(2, "stasi", ore(1)), riga(3, "attesa", ore(2)), riga(4, "attesa", ore(13)),
-  riga(5, "errore", ore(30)), riga(6, "attesa", ore(1), { vecchia: true })];
+  riga(5, "errore", ore(30)), riga(6, "attesa", ore(1), { vecchia: true }), riga(8, "stasi", ore(13))];
 const gg = m.gruppiOrchestra(carte, righe, ora);
 console.log(JSON.stringify({
   gruppi: gg.map((g) => [g.chiave, g.carte.map((c) => c.chiave)]),
@@ -19102,7 +19104,7 @@ def hz263(repo: Path, casa: Path) -> str | None:
     if d["sezioni"] != [["sessioni", ["aspettano", "errori", "comando", "nonrispondono"]]]:
         return f"il Direttore non ha una lista sola: {d['sezioni']}"
     if d["gruppi"] != [["aspettano", ["qui:2"]], ["errori", ["s:qui:5"]], ["comando", ["s:qui:3"]], ["nonrispondono", ["s:qui:6"]]]:
-        return f"gruppiOrchestra tiene task, bozze, sessioni al lavoro o finite da più di 12 ore: {d['gruppi']}"
+        return f"gruppiOrchestra tiene task, bozze, sessioni al lavoro, finite o ferme su una domanda da più di 12 ore: {d['gruppi']}"
     if d["pieno"] != {"aspettano": 2, "finite": 1, "testo": "2 ti aspettano · 1 ha finito", "urgente": True}:
         return f"il segno con una domanda, un errore e una finita: {d['pieno']}"
     if d["finite"] != {"aspettano": 0, "finite": 2, "testo": "2 hanno finito", "urgente": False}:
