@@ -427,9 +427,10 @@ export const DENTRO_GRUPPO = {
 export const CHIUSI_DI_SERIE = ["nonrispondono"];
 // I gruppi che il conto della testata salta: non chiedono niente alla persona.
 export const FUORI_CONTO = ["nonrispondono"];
-// "Hanno finito" tiene una sessione per 12 ore dall'ultimo messaggio: dopo è una sessione lasciata aperta, non un
-// lavoro da guardare, e il segno della barra non la conta più.
-export const FINITA_MS = 12 * 3600 * 1000;
+// "Hanno finito" e "Ti aspettano" tengono una sessione per 12 ore: dopo è una sessione lasciata aperta, non un
+// lavoro da guardare, e il segno della barra non la conta più. Per "Ti aspettano" conta l'ora della domanda
+// (scelta del 10/12/2026: "tetto anche lì"). Gli errori restano finché qualcuno li ripara.
+export const FERMA_MS = 12 * 3600 * 1000;
 // La mezzanotte del giorno di `adesso`, ora locale: "oggi" dei permessi approvati comincia qui.
 export function mezzanotte(adesso = Date.now()) {
   const d = new Date(adesso);
@@ -462,13 +463,13 @@ export const siOggi = (sessioni, adesso = Date.now()) => (sessioni ?? []).reduce
 // Il gruppo di una riga di sessione. Una sessione in stasi ha la sua carta in "Ti aspettano"; se la carta non
 // c'è più (risposta o scartata) aspetta un comando. Una macchina che non risponde va in "Non rispondono".
 // Un turno finito con un errore va in "Errori" anche se la sonda la dice ferma.
-// Una sessione che lavora non ha gruppo (Direttore stretto, 10/12/2026); una finita da più di FINITA_MS nemmeno.
+// Una sessione che lavora non ha gruppo (Direttore stretto, 10/12/2026); una finita da più di FERMA_MS nemmeno.
 export function gruppoSessione(r, inCoda = new Set(), adesso = Date.now()) {
   if (r.vecchia) return "nonrispondono";
   if (r.fase === "attiva") return null;
   if (r.fase === "stasi" && inCoda.has(r.sessione)) return null;
   if (r.fase === "errore" || r.errore) return "errori";
-  if (!(Number(r.quando) > 0) || adesso - Number(r.quando) > FINITA_MS) return null;
+  if (!(Number(r.quando) > 0) || adesso - Number(r.quando) > FERMA_MS) return null;
   return "comando";
 }
 // I gruppi dell'Orchestratore: `carte` come shared arturo.coda (già in ordine), `righe` come righeOrchestra.
@@ -481,9 +482,11 @@ export function gruppiOrchestra(carte, righe, adesso = Date.now()) {
     if (!c) continue;
     // una carta di task o di bozza (origine "uf") non ha più un gruppo: sta in Da fare
     if (gruppoCarta(c) !== "sessioni") continue;
-    per.get("aspettano").push(c);
     if (c.origine === "sessione") inCoda.add(c.chiave);
     for (const k of Array.isArray(c.doppieChiavi) ? c.doppieChiavi : []) inCoda.add(k);
+    // una domanda di più di FERMA_MS fa una sessione lasciata aperta: né qui né in "Hanno finito"
+    if (Number(c.quando) > 0 && adesso - Number(c.quando) > FERMA_MS) continue;
+    per.get("aspettano").push(c);
   }
   const ss = [...(righe ?? [])].filter(Boolean).sort((a, b) => (b.quando || 0) - (a.quando || 0));
   for (const r of ss) {
