@@ -50,6 +50,8 @@ import { tettoDi, entroDi, daCopiare, PROVA_RIPROVA_MS, chiudiCon } from "./sess
 
 // Altezza massima di uno screenshot nella riga aperta: il resto della riga deve restare in vista.
 const PROVA_H = 300;
+// il conto di un gruppo con una sola riga, nella testata del Direttore (nomi di GRUPPI_ORCHESTRA)
+const SINGOLARE = { "Ti aspettano": "ti aspetta", "Errori": "errore", "Hanno finito": "ha finito", "Non rispondono": "non risponde" };
 // Il rientro di tutto ciò che sta sotto il titolo: pallino più il suo spazio.
 const RIENTRO = PALLINO + SPAZIO.m + 2;
 // I pulsanti della riga di sessione scelta, dopo Apri: per comando rapido (rapidiRiga) l'id, il testo e il tasto.
@@ -425,7 +427,8 @@ export class Coda {
     const o = shared("arturo.orchestra");
     // le sessioni di una macchina che non risponde e i permessi già approvati non chiedono niente
     const daGuardare = gruppi.filter((g) => !FUORI_CONTO.includes(g.chiave));
-    const conti = daGuardare.map((g) => `${g.carte.length} ${g.nome.toLowerCase()}`).join(" · ");
+    // al singolare come il segno della barra (segnoDirettore): "1 ha finito", non "1 hanno finito" (10/12/2026)
+    const conti = daGuardare.map((g) => `${g.carte.length} ${(g.carte.length === 1 && SINGOLARE[g.nome]) || g.nome.toLowerCase()}`).join(" · ");
     const gd = o?.giudice;
     const mm = Array.isArray(o?.macchine) ? o.macchine : [];
     const si = Number(o?.si) || 0;
