@@ -2295,7 +2295,8 @@ def vm47(b: Banco):
         if dominio in (src / nome).read_text(encoding="utf-8"):
             return f"src/{nome} nomina ancora {dominio}: una build di Volta ci manderebbe i dati"
     impo = (src / "settings.rs").read_text(encoding="utf-8")
-    if "            telemetry: false,\n" not in impo or 'as_bool)).unwrap_or(false)' not in impo:
+    # Da Herdr v0.1.21 un settings.json illeggibile passa da raw_setting: anche lì la voce che manca è spenta.
+    if "            telemetry: false,\n" not in impo or 'raw_setting("telemetry").unwrap_or(false)' not in impo:
         return "src/settings.rs tiene la telemetria accesa quando settings.json non dice niente"
     pagina = (QUI.parent / "defaults/frame/settings/main.js").read_text(encoding="utf-8")
     if "this.person.telemetry === true" not in pagina or "else p.telemetry = true;" not in pagina:
