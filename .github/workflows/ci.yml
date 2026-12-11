@@ -33,12 +33,11 @@ env:
 jobs:
   # Volta (F8 lotto 8, 30/11/2026): il repository diventa pubblico, e nessun file né messaggio di commit nomina
   # persone, macchine, servizi o progetti privati di chi mantiene Volta (VOLTA.md, "Nomi privati"). Lo script
-  # legge i file del commit (--commit), non la cartella: sul runner self-hosted restano i file della build, e
-  # clean: false li tiene per platform-tests. Sul push di master controlla i commit arrivati. Una PR da un fork
+  # legge i file del commit (--commit), non la cartella. Sul push di master controlla i commit arrivati. Una PR da un fork
   # non gira qui, come platform-tests.
   nomi-privati:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: [self-hosted, volta]
+    runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -53,17 +52,16 @@ jobs:
         run: python3 volta/igiene.py --repo . --commit HEAD --intervallo "${BASE}..${TESTA}"
 
   platform-tests:
-    # Volta: una PR da un fork non gira sul runner self-hosted, il suo codice leggerebbe le chiavi della macchina (F8).
+    # Volta: una PR da un fork non parte da sola (F8).
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     strategy:
       fail-fast: false
       matrix:
         include:
-          # Volta, dal 27/11/2026: solo il runner self-hosted di chi mantiene Volta (label volta).
-          # Le Actions del repo privato non partono dal 25/11 (pagamento o limite di spesa), e
-          # Volta non paga GitHub. Linux e Windows restano fuori finché non c'è un runner loro.
+          # Volta, dall'11/12/2026: il runner macOS di GitHub, gratuito perché il repository è pubblico.
+          # Linux e Windows di Herdr restano fuori.
           # Upstream: linux-x86_64 su ubuntu-22.04, macos-aarch64 su macos-15, windows-x86_64 su windows-2022.
-          - { platform: macos-aarch64, runner: [self-hosted, volta] }
+          - { platform: macos-aarch64, runner: macos-15 }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
     defaults:
@@ -74,27 +72,6 @@ jobs:
         with:
           submodules: true
           persist-credentials: false
-          # Sul runner self-hosted target/ resta fra un job e l'altro: git clean lo cancellerebbe.
-          clean: ${{ runner.environment != 'self-hosted' }}
-      # La build dei test occupa circa 11 GB: sotto 15 GB liberi il job si ferma qui, prima di riempire il disco.
-      - name: Free disk space (self-hosted)
-        if: runner.environment == 'self-hosted'
-        run: |
-          free_gb=$(df -g "$GITHUB_WORKSPACE" | awk 'NR == 2 { print $4 }')
-          echo "free: ${free_gb} GB"
-          if [ "$free_gb" -lt 15 ]; then
-            echo "::error::runner self-hosted: ${free_gb} GB liberi, ne servono 15 per la build dei test"
-            exit 1
-          fi
-      # Homebrew's rustup keeps the cargo/rustc proxies out of /opt/homebrew/bin.
-      - name: Rust proxies on PATH (self-hosted)
-        if: runner.environment == 'self-hosted'
-        run: echo /opt/homebrew/opt/rustup/bin >> "$GITHUB_PATH"
-      # The user's macOS temp dir denies writes under a "TemporaryItems" folder (EPERM), and
-      # terminal::tests::other_drops_are_left_alone builds one there: use the job's temp dir.
-      - name: Job temp dir as TMPDIR (self-hosted)
-        if: runner.environment == 'self-hosted'
-        run: echo "TMPDIR=$RUNNER_TEMP" >> "$GITHUB_ENV"
       - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # master
         with:
           toolchain: ${{ env.RUST_TOOLCHAIN }}
@@ -104,10 +81,8 @@ jobs:
       # The whole target/, like release.yml: rust-cache drops the vendored crates.
       # Keyed by what the dependencies build from, so a source-only push
       # restores an exact hit and saves nothing (no cache per commit).
-      # On the self-hosted runner target/ stays on disk: no GitHub cache, no ci-sources.
       - name: Restore build cache
         id: cache
-        if: runner.environment == 'github-hosted'
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: &cache-paths |
@@ -115,7 +90,7 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             target
-          key: ci-v2-${{ matrix.platform }}-${{ env.RUST_TOOLCHAIN }}-zig${{ env.ZIG_VERSION }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'vendor/**', 'crates/**', '.github/workflows/ci.yml') }}
+          key: ci-v2-${{ matrix.platform }}-${{ env.RUST_TOOLCHAIN }}-zig${{ env.ZIG_VERSION }}-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'vendor/**', 'crates/**', 'scripts/gpui-base.Cargo.lock', '.github/workflows/ci.yml') }}
           restore-keys: ci-v2-${{ matrix.platform }}-${{ env.RUST_TOOLCHAIN }}-zig${{ env.ZIG_VERSION }}-
       - name: Linux build dependencies
         if: runner.os == 'Linux'
@@ -130,7 +105,6 @@ jobs:
         if: runner.os == 'Windows'
         run: echo "LIBCLANG_PATH=C:\\Program Files\\LLVM\\bin" >> "$GITHUB_ENV"
       - name: Keep unchanged sources fresh
-        if: runner.environment == 'github-hosted'
         run: scripts/ci-sources restore
       # Compile the screenshot harness everywhere, even without a desktop.
       # Disable optimized dev dependencies in CI to reduce test compile time.
@@ -153,10 +127,10 @@ jobs:
             bash scripts/test-base --no-opt --no-run
           fi
       - name: Note the sources the cache was built from
-        if: runner.environment == 'github-hosted' && env.SAVE_CACHES == 'true' && steps.cache.outputs.cache-hit != 'true'
+        if: env.SAVE_CACHES == 'true' && steps.cache.outputs.cache-hit != 'true'
         run: scripts/ci-sources record
       - name: Save build cache
-        if: runner.environment == 'github-hosted' && env.SAVE_CACHES == 'true' && steps.cache.outputs.cache-hit != 'true'
+        if: env.SAVE_CACHES == 'true' && steps.cache.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: *cache-paths
@@ -181,10 +155,8 @@ jobs:
             "${only[@]}" "${threads[@]}"
       # Windows runners lack an interactive desktop. Linux uses headless Vulkan
       # in the suite above; macOS exercises the native window renderer here.
-      # Volta: not on the self-hosted runner, which nobody watches: a native window or a macOS
-      # permission dialog would open on an empty screen.
       - name: Screenshot pixels
-        if: runner.os == 'macOS' && runner.environment == 'github-hosted'
+        if: runner.os == 'macOS'
         timeout-minutes: 5
         env:
           HERDR_SHOT_NATIVE_TEST: "1"
@@ -216,10 +188,11 @@ jobs:
           bun scripts/docs.ts check
 
   # Keep the required check name stable while requiring every platform.
+  # Volta: upstream's `dependencies` job (cargo-deny, ubuntu-latest) stays out, like Linux and Windows.
   test:
     needs: platform-tests
     if: always()
-    runs-on: [self-hosted, volta]
+    runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - run: '[ "${{ needs.platform-tests.result }}" = success ]'

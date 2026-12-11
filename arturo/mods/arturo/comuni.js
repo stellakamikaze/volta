@@ -2,12 +2,13 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, props, openOverlay, closeOverlay, window, exec, home, shared, setShared, notify, run, settings, appHome, readTextFile, writeTextFile } from "herdr";
+import { theme, props, openOverlay, closeOverlay, window, exec, home, shared, setShared, notify, run, settings, appHome, readTextFile, writeTextFile, layout } from "herdr";
+import * as herdr from "herdr";
 import { cartellaNota } from "./nota.js";
-import { altreMacchine, dove, nomeMacchina } from "./dati.js";
+import { altreMacchine, dove, nomeMacchina, registra } from "./dati.js";
 import { inNascita } from "./aperture.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
-import { rigaMod, inMuto, conMuto } from "./sessioni.js";
+import { rigaMod, inMuto, conMuto, conOpzione, sceltaAccanto, conMisura, misuraAccanto } from "./sessioni.js";
 
 export const ICONA = (nome) => `mods/workspace-chrome/${nome}.svg`;
 
@@ -48,7 +49,7 @@ export function giraMovimento(acceso = null) {
 // dell'app e resta dopo un riavvio. `muto` true o false lo mette, null lo gira. Scrive solo se il file non
 // è cambiato nel frattempo, come la pagina di Impostazioni di Herdr: al terzo giro andato a vuoto lo dice.
 export const muto = () => settings()?.sounds?.enabled === false;
-export async function giraMuto(v = null) {
+async function cambiaPersona(cambia) {
   const file = `${appHome()}/settings.json`;
   let errore = null;
   for (let giro = 0; giro < 3; giro++) {
@@ -61,18 +62,38 @@ export async function giraMuto(v = null) {
       break;
     }
     if (!persona || typeof persona !== "object" || Array.isArray(persona)) { errore = "settings.json non è un oggetto"; break; }
-    const dopo = conMuto(persona, v);
+    const dopo = cambia(persona);
     try {
       await writeTextFile(file, JSON.stringify(dopo, null, 2) + "\n", prima ?? null);
-      const zitto = inMuto(dopo);
-      notify({ title: zitto ? "Volta in muto" : "Suoni accesi", body: zitto ? "Niente suoni quando una sessione ti aspetta o finisce." : undefined, level: "info", timeout: 3000 });
-      return zitto;
+      return { dopo };
     } catch (e) {
       errore = e;
     }
   }
-  notify({ title: "Non ho cambiato il muto", body: `settings.json: ${String(errore?.message ?? errore)}`, level: "error" });
-  return null;
+  return { errore: `settings.json: ${String(errore?.message ?? errore)}` };
+}
+export async function giraMuto(v = null) {
+  const { dopo, errore } = await cambiaPersona((persona) => conMuto(persona, v));
+  if (errore) { notify({ title: "Non ho cambiato il muto", body: errore, level: "error" }); return null; }
+  const zitto = inMuto(dopo);
+  notify({ title: zitto ? "Volta in muto" : "Suoni accesi", body: zitto ? "Niente suoni quando una sessione ti aspetta o finisce." : undefined, level: "info", timeout: 3000 });
+  return zitto;
+}
+
+// Il carattere e la grandezza del testo delle sessioni (11/12/2026): le opzioni "carattere" e "grandezza"
+// del layout. Le stesse voci stanno anche in Impostazioni dell'app, Look. Ogni scelta va nel registro d'uso.
+export async function scegliOpzione(chiave, valore) {
+  const { errore } = await cambiaPersona((persona) => conOpzione(persona, shared("layout") || "arturo", chiave, valore));
+  if (errore) { notify({ title: "Non ho cambiato il carattere", body: errore, level: "error" }); return false; }
+  registra("carattere", { [chiave]: valore });
+  return true;
+}
+// L'interlinea e il contrasto minimo (MISURE di sessioni.js).
+export async function scegliMisura(chiave, valore) {
+  const { errore } = await cambiaPersona((persona) => conMisura(persona, chiave, valore));
+  if (errore) { notify({ title: "Non ho cambiato il testo delle sessioni", body: errore, level: "error" }); return false; }
+  registra("carattere", { [chiave]: valore });
+  return true;
 }
 
 // Il menu di "Impostazioni" nel piede: è un popup, cioè un'altra copia del mod (parte "impostazioni").
@@ -88,6 +109,70 @@ export class Impostazioni {
     cx.timer.after(120, () => this.handle.focus());
   }
   chiudi() { closeOverlay(props().overlay); }
+  // Carattere e grandezza delle sessioni. Un clic su Carattere apre l'elenco, ogni nome scritto col suo
+  // carattere; la grandezza va su e giù con due pulsanti. Con un layout senza queste opzioni non si vedono.
+  carattere(t, voce) {
+    const { carattere, grandezza } = layout()?.options ?? {};
+    // Un'app vecchia (0.1.18) non ha layoutOptions: importarla per nome fa bocciare tutto il mod.
+    if (!carattere || !grandezza || !herdr.layoutOptions) return [];
+    const scelte = { ...herdr.layoutOptions(), ...this.scelte };
+    const scegli = (chiave, valore) => (_e, cx) => {
+      if (!valore) return;
+      const prima = scelte[chiave];
+      this.scelte = { ...this.scelte, [chiave]: valore };
+      cx.notify();
+      cx.spawn(async (cx) => { if (!(await scegliOpzione(chiave, valore))) { this.scelte = { ...this.scelte, [chiave]: prima }; cx.notify(); } });
+    };
+    const nome = (carattere.choices.find((c) => c.value === scelte.carattere) ?? carattere.choices[0]).label;
+    const passo = (id, segno, dice, valore) => this.passo(t, id, segno, dice, valore, scegli("grandezza", valore));
+    return [
+      voce("imp-carattere").py(8).items_center()
+        .on_click((_e, cx) => { this.elenco = !this.elenco; cx.notify(); })
+        .child(div().flex_1().text_size(13).text_color(t.foreground).child("Carattere"))
+        .child(div().font_family(nome).text_size(12).text_color(t.muted).child(`${nome} ${this.elenco ? "▴" : "▾"}`)),
+      ...(this.elenco ? carattere.choices : []).map((c) => voce(`imp-carattere-${c.value}`).h(30).items_center()
+        .on_click(scegli("carattere", c.value))
+        .child(div().flex_1().font_family(c.label).text_size(13).text_color(t.foreground).child(c.label))
+        .when(c.value === scelte.carattere, (el) => el.child(div().text_size(12).text_color(t.accent).child("✓")))),
+      h_flex().id("imp-grandezza").px(10).py(8).gap(8).items_center()
+        .child(div().flex_1().text_size(13).text_color(t.foreground).child("Grandezza"))
+        .child(passo("imp-grandezza-meno", "−", "Testo più piccolo", sceltaAccanto(grandezza, scelte.grandezza, -1)))
+        .child(div().w(48).text_center().text_size(13).text_color(t.foreground).child(String(scelte.grandezza)))
+        .child(passo("imp-grandezza-piu", "+", "Testo più grande", sceltaAccanto(grandezza, scelte.grandezza, 1))),
+    ];
+  }
+  // Un pulsante − o +, spento senza un valore da mettere.
+  passo(t, id, segno, dice, valore, premi) {
+    return div().id(id).w(PULSANTE.fitto).h(PULSANTE.fitto).flex().items_center().justify_center()
+      .rounded(RAGGIO.controllo).border_1().border_color(t.border).text_size(13).text_color(valore ? t.foreground : t.dim)
+      .tooltip(dice).accessibility_label(dice)
+      .when(Boolean(valore), (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(premi))
+      .child(segno);
+  }
+  // Interlinea e contrasto delle sessioni. Herdr rilegge settings.json da sé, poco dopo: il menu mostra subito
+  // ciò che ha scritto.
+  misure(t) {
+    const riga = (id, titolo, chiave, meno, piu, scrivi) => {
+      const adesso = this.scelte?.[chiave] ?? settings()?.[chiave];
+      if (!Number.isFinite(adesso)) return null;
+      const premi = (valore) => (_e, cx) => {
+        this.scelte = { ...this.scelte, [chiave]: valore };
+        cx.notify();
+        cx.spawn(async (cx) => { if (!(await scegliMisura(chiave, valore))) { this.scelte = { ...this.scelte, [chiave]: adesso }; cx.notify(); } });
+      };
+      const giu = misuraAccanto(chiave, adesso, -1), su = misuraAccanto(chiave, adesso, 1);
+      return h_flex().id(id).px(10).py(8).gap(8).items_center()
+        .child(div().flex_1().text_size(13).text_color(t.foreground).child(titolo))
+        .child(this.passo(t, `${id}-meno`, "−", meno, giu, premi(giu)))
+        .child(div().w(48).text_center().text_size(13).text_color(t.foreground).child(scrivi(adesso)))
+        .child(this.passo(t, `${id}-piu`, "+", piu, su, premi(su)));
+    };
+    const numero = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
+    return [
+      riga("imp-interlinea", "Interlinea", "terminal_line_height", "Righe più vicine", "Righe più distanti", numero),
+      riga("imp-contrasto", "Contrasto", "minimum_contrast", "Meno contrasto", "Più contrasto", (v) => (v <= 1 ? "Spento" : numero(v))),
+    ].filter(Boolean);
+  }
   render() {
     const t = theme();
     const acceso = shared("arturo.movimento") !== false;
@@ -119,6 +204,8 @@ export class Impostazioni {
           .child(div().whitespace_normal().text_size(12).text_color(t.muted)
             .child(zitto ? "Niente suoni: gli avvisi restano a schermo." : "Un suono quando una sessione ti aspetta o finisce.")))
         .child(levetta(zitto)))
+      .children(this.carattere(t, voce))
+      .children(this.misure(t))
       .child(div().h(1).mx(6).bg(t.border))
       // Le macchine le aggiunge il dialogo di Herdr (#5591): Volta legge le stesse con `hc machine ls`.
       .child(voce("imp-macchina").h(30).items_center()
