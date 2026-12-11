@@ -8,7 +8,7 @@ import { cartellaNota } from "./nota.js";
 import { altreMacchine, dove, nomeMacchina, registra } from "./dati.js";
 import { inNascita } from "./aperture.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
-import { rigaMod, inMuto, conMuto, conOpzione, sceltaAccanto } from "./sessioni.js";
+import { rigaMod, inMuto, conMuto, conOpzione, sceltaAccanto, conMisura, misuraAccanto } from "./sessioni.js";
 
 export const ICONA = (nome) => `mods/workspace-chrome/${nome}.svg`;
 
@@ -88,6 +88,13 @@ export async function scegliOpzione(chiave, valore) {
   registra("carattere", { [chiave]: valore });
   return true;
 }
+// L'interlinea e il contrasto minimo (MISURE di sessioni.js).
+export async function scegliMisura(chiave, valore) {
+  const { errore } = await cambiaPersona((persona) => conMisura(persona, chiave, valore));
+  if (errore) { notify({ title: "Non ho cambiato il testo delle sessioni", body: errore, level: "error" }); return false; }
+  registra("carattere", { [chiave]: valore });
+  return true;
+}
 
 // Il menu di "Impostazioni" nel piede: è un popup, cioè un'altra copia del mod (parte "impostazioni").
 export function apriImpostazioni() {
@@ -117,11 +124,7 @@ export class Impostazioni {
       cx.spawn(async (cx) => { if (!(await scegliOpzione(chiave, valore))) { this.scelte = { ...this.scelte, [chiave]: prima }; cx.notify(); } });
     };
     const nome = (carattere.choices.find((c) => c.value === scelte.carattere) ?? carattere.choices[0]).label;
-    const passo = (id, segno, dice, valore) => div().id(id).w(PULSANTE.fitto).h(PULSANTE.fitto).flex().items_center().justify_center()
-      .rounded(RAGGIO.controllo).border_1().border_color(t.border).text_size(13).text_color(valore ? t.foreground : t.dim)
-      .tooltip(dice).accessibility_label(dice)
-      .when(Boolean(valore), (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(scegli("grandezza", valore)))
-      .child(segno);
+    const passo = (id, segno, dice, valore) => this.passo(t, id, segno, dice, valore, scegli("grandezza", valore));
     return [
       voce("imp-carattere").py(8).items_center()
         .on_click((_e, cx) => { this.elenco = !this.elenco; cx.notify(); })
@@ -134,9 +137,41 @@ export class Impostazioni {
       h_flex().id("imp-grandezza").px(10).py(8).gap(8).items_center()
         .child(div().flex_1().text_size(13).text_color(t.foreground).child("Grandezza"))
         .child(passo("imp-grandezza-meno", "−", "Testo più piccolo", sceltaAccanto(grandezza, scelte.grandezza, -1)))
-        .child(div().w(22).text_center().text_size(13).text_color(t.foreground).child(String(scelte.grandezza)))
+        .child(div().w(48).text_center().text_size(13).text_color(t.foreground).child(String(scelte.grandezza)))
         .child(passo("imp-grandezza-piu", "+", "Testo più grande", sceltaAccanto(grandezza, scelte.grandezza, 1))),
     ];
+  }
+  // Un pulsante − o +, spento senza un valore da mettere.
+  passo(t, id, segno, dice, valore, premi) {
+    return div().id(id).w(PULSANTE.fitto).h(PULSANTE.fitto).flex().items_center().justify_center()
+      .rounded(RAGGIO.controllo).border_1().border_color(t.border).text_size(13).text_color(valore ? t.foreground : t.dim)
+      .tooltip(dice).accessibility_label(dice)
+      .when(Boolean(valore), (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(premi))
+      .child(segno);
+  }
+  // Interlinea e contrasto delle sessioni. Herdr rilegge settings.json da sé, poco dopo: il menu mostra subito
+  // ciò che ha scritto.
+  misure(t) {
+    const riga = (id, titolo, chiave, meno, piu, scrivi) => {
+      const adesso = this.scelte?.[chiave] ?? settings()?.[chiave];
+      if (!Number.isFinite(adesso)) return null;
+      const premi = (valore) => (_e, cx) => {
+        this.scelte = { ...this.scelte, [chiave]: valore };
+        cx.notify();
+        cx.spawn(async (cx) => { if (!(await scegliMisura(chiave, valore))) { this.scelte = { ...this.scelte, [chiave]: adesso }; cx.notify(); } });
+      };
+      const giu = misuraAccanto(chiave, adesso, -1), su = misuraAccanto(chiave, adesso, 1);
+      return h_flex().id(id).px(10).py(8).gap(8).items_center()
+        .child(div().flex_1().text_size(13).text_color(t.foreground).child(titolo))
+        .child(this.passo(t, `${id}-meno`, "−", meno, giu, premi(giu)))
+        .child(div().w(48).text_center().text_size(13).text_color(t.foreground).child(scrivi(adesso)))
+        .child(this.passo(t, `${id}-piu`, "+", piu, su, premi(su)));
+    };
+    const numero = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
+    return [
+      riga("imp-interlinea", "Interlinea", "terminal_line_height", "Righe più vicine", "Righe più distanti", numero),
+      riga("imp-contrasto", "Contrasto", "minimum_contrast", "Meno contrasto", "Più contrasto", (v) => (v <= 1 ? "Spento" : numero(v))),
+    ].filter(Boolean);
   }
   render() {
     const t = theme();
@@ -170,6 +205,7 @@ export class Impostazioni {
             .child(zitto ? "Niente suoni: gli avvisi restano a schermo." : "Un suono quando una sessione ti aspetta o finisce.")))
         .child(levetta(zitto)))
       .children(this.carattere(t, voce))
+      .children(this.misure(t))
       .child(div().h(1).mx(6).bg(t.border))
       // Le macchine le aggiunge il dialogo di Herdr (#5591): Volta legge le stesse con `hc machine ls`.
       .child(voce("imp-macchina").h(30).items_center()

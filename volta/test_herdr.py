@@ -1137,7 +1137,8 @@ HZ263 il Direttore stretto (10/12/2026, con node): solo le sessioni ferme su di 
       finite (verde), e a zero torna null. aggiornaCoda non mette più le carte UF.
 HZ270 il carattere e la grandezza delle sessioni (11/12/2026, con node): due opzioni del layout arturo, ogni
       carattere offerto arriva col mod o col core, Impostazioni ha il selettore, e conOpzione() scrive solo
-      layouts.<layout>.<chiave> di settings.json. sceltaAccanto() si ferma ai due capi della fila.
+      layouts.<layout>.<chiave> di settings.json. sceltaAccanto() si ferma ai due capi della fila. Interlinea e
+      contrasto scrivono terminal_line_height e minimum_contrast; misuraAccanto() parte anche da un valore fuori fila.
 """
 from __future__ import annotations
 
@@ -21022,6 +21023,9 @@ console.log(JSON.stringify({
   resto: m.conOpzione({ layouts: { arturo: { grandezza: "15" }, altro: { x: true } } }, "arturo", "carattere", "plex"),
   rotto: m.conOpzione({ layouts: "rotto" }, "arturo", "grandezza", "16"),
   accanto: [m.sceltaAccanto(o, "14", -1), m.sceltaAccanto(o, "14", 1), m.sceltaAccanto(o, "16", 1), m.sceltaAccanto(o, "12", -1), m.sceltaAccanto(o, "x", 1)],
+  misura: m.conMisura({ zoom: 2, minimum_contrast: 1 }, "minimum_contrast", 4.5),
+  misure: [["terminal_line_height", 1.2999999523, 1], ["terminal_line_height", 1.2000000477, -1], ["terminal_line_height", 1.4, 1], ["terminal_line_height", undefined, 1],
+    ["minimum_contrast", 1, 1], ["minimum_contrast", 4.5, 1], ["minimum_contrast", 4.5, -1], ["minimum_contrast", 1, -1]].map((x) => m.misuraAccanto(...x)),
 }));
 """
 
@@ -21052,7 +21056,9 @@ def hz270(repo: Path, casa: Path) -> str | None:
         if re.search(r"import \{[^}]*\blayoutOptions\b[^}]*\} from \"herdr\"", f.read_text(encoding="utf-8")):
             return f"{f.name} importa layoutOptions per nome: un'app 0.1.18 boccia tutto il mod"
     cj = (mod_ / "comuni.js").read_text(encoding="utf-8")
-    for pezzo in (".children(this.carattere(t, voce))", "!herdr.layoutOptions) return [];", '.on_click(scegli("carattere", c.value))', '.on_click(scegli("grandezza", valore))',
+    for pezzo in (".children(this.carattere(t, voce))", "!herdr.layoutOptions) return [];", '.on_click(scegli("carattere", c.value))', 'scegli("grandezza", valore)',
+                  ".children(this.misure(t))", 'riga("imp-interlinea", "Interlinea", "terminal_line_height"', 'riga("imp-contrasto", "Contrasto", "minimum_contrast"',
+                  "conMisura(persona, chiave, valore)", "await scegliMisura(chiave, valore)",
                   'conOpzione(persona, shared("layout") || "arturo", chiave, valore)', 'registra("carattere", { [chiave]: valore });'):
         if pezzo not in cj:
             return f"comuni.js non ha più: {pezzo}"
@@ -21072,6 +21078,10 @@ def hz270(repo: Path, casa: Path) -> str | None:
         return f"conOpzione() perde le altre scelte: {d['resto']}"
     if d["accanto"] != ["12", "16", None, None, None]:
         return f"sceltaAccanto() non si ferma ai capi: {d['accanto']}"
+    if d["misura"] != {"zoom": 2, "minimum_contrast": 4.5}:
+        return f"conMisura() non scrive il valore: {d['misura']}"
+    if d["misure"] != [1.4, 1.1, None, None, 3, 7, 3, None]:
+        return f"misuraAccanto() sbaglia il passo: {d['misure']}"
     return None
 
 
@@ -21339,6 +21349,9 @@ VELENI = [
     ('HZ270', 'shared/volta/mods/arturo/comuni.js', '      .children(this.carattere(t, voce))\n', ''),
     ('HZ270', 'shared/volta/mods/arturo/comuni.js', 'writeTextFile, layout } from "herdr";', 'writeTextFile, layout, layoutOptions } from "herdr";'),
     ('HZ270', 'shared/volta/layouts/arturo.json', '"font_size": 18', '"font_size": 14'),
+    ('HZ270', 'shared/volta/mods/arturo/comuni.js', '      .children(this.misure(t))\n', ''),
+    ('HZ270', 'shared/volta/mods/arturo/sessioni.js', 'v > adesso + 0.01', 'v > adesso'),
+    ('HZ270', 'shared/volta/mods/arturo/sessioni.js', '({ ...(oggetto(persona) ?? {}), [chiave]: valore })', '({ [chiave]: valore })'),
     ('HZ263', 'shared/volta/mods/arturo/sessioni.js', '  if (r.fase === "attiva") return null;', '  if (r.fase === "attiva") return "comando";'),
     ('HZ203', 'shared/volta/mods/arturo/coda.js', 'const daGuardare = gruppi.filter((g) => !FUORI_CONTO.includes(g.chiave));', 'const daGuardare = gruppi;'),
     ('HZ204', 'shared/volta/mods/arturo/sessioni.js', '  if (i < 0 && chiavePrima) i = l.findIndex((c) => c?.chiave === gemella(chiavePrima));', ''),
