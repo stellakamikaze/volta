@@ -1111,8 +1111,8 @@ export default class extends View {
 #[gpui::test]
 fn elements_rank_roots_by_what_is_drawn_on_top(cx: &mut TestAppContext) {
     use gpui::{ParentElement, Styled};
-    use gpui_shell::element_registry;
-    cx.update(gpui_shell::init);
+    use herdr_shell::element_registry;
+    cx.update(herdr_shell::init);
     let view = |element: &str| Fixture::new(&format!(r#"
 import {{ View, div }} from "gpui-kit";
 export default class extends View {{

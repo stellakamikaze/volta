@@ -10,6 +10,108 @@
   "font": "Atkinson Hyperlegible Mono",
   "font_size": 14,
   "ui_font": "Atkinson Hyperlegible Next",
+  "options": {
+    "carattere": {
+      "kind": "choice",
+      "label": "Carattere",
+      "description": "Il carattere delle sessioni.",
+      "default": "atkinson",
+      "choices": [
+        {
+          "value": "atkinson",
+          "label": "Atkinson Hyperlegible Mono"
+        },
+        {
+          "value": "plex",
+          "label": "IBM Plex Mono"
+        },
+        {
+          "value": "jetbrains",
+          "label": "JetBrains Mono"
+        },
+        {
+          "value": "geist",
+          "label": "Geist Mono"
+        }
+      ],
+      "set": {
+        "plex": {
+          "root": {
+            "font": "IBM Plex Mono"
+          }
+        },
+        "jetbrains": {
+          "root": {
+            "font": "JetBrains Mono"
+          }
+        },
+        "geist": {
+          "root": {
+            "font": "Geist Mono"
+          }
+        }
+      }
+    },
+    "grandezza": {
+      "kind": "choice",
+      "label": "Grandezza",
+      "description": "La grandezza del testo delle sessioni.",
+      "default": "14",
+      "choices": [
+        {
+          "value": "12",
+          "label": "12"
+        },
+        {
+          "value": "13",
+          "label": "13"
+        },
+        {
+          "value": "14",
+          "label": "14"
+        },
+        {
+          "value": "15",
+          "label": "15"
+        },
+        {
+          "value": "16",
+          "label": "16"
+        },
+        {
+          "value": "18",
+          "label": "18"
+        }
+      ],
+      "set": {
+        "12": {
+          "root": {
+            "font_size": 12
+          }
+        },
+        "13": {
+          "root": {
+            "font_size": 13
+          }
+        },
+        "15": {
+          "root": {
+            "font_size": 15
+          }
+        },
+        "16": {
+          "root": {
+            "font_size": 16
+          }
+        },
+        "18": {
+          "root": {
+            "font_size": 18
+          }
+        }
+      }
+    }
+  },
   "terminal_padding": [
     18,
     16

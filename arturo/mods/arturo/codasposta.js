@@ -2,7 +2,7 @@
 // che sposta una sessione alla volta, gli spostamenti rimasti in volo da una ricarica, e le carte della Coda
 // con le righe dell'Orchestratore in shared. Metodi di Volta: volta.js li mette sulla classe.
 
-import { VOLO_FRESCO_MS, carte, carteUf, chiave, conCapo, fondiDoppie, ordineCoda, rigaMisura, righeOrchestra, riprovaSposta, senzaRisposte, senzaScartate, siOggi, statoGiudice, statoMacchine, titolo, voloSposta } from "./sessioni.js";
+import { VOLO_FRESCO_MS, carte, chiave, conCapo, fondiDoppie, ordineCoda, rigaMisura, righeOrchestra, riprovaSposta, senzaRisposte, senzaScartate, siOggi, statoGiudice, statoMacchine, titolo, voloSposta } from "./sessioni.js";
 import { aFineTurno, nonSiSposta, spostabili } from "./sposta.js";
 import { esito, nomeMacchina } from "./dati.js";
 import { notify, setShared, shared } from "herdr";
@@ -176,8 +176,9 @@ export const codasposta = {
   // svuotavano l'Orchestratore fino al giro dopo. Le carte vengono dalle sessioni visibili, come le righe: una
   // sessione chiusa da te o in congedo non ha carta.
   aggiornaCoda() {
+    // dal 10/12/2026 il Direttore tiene solo le sessioni: i task e le bozze del capo (carteUf) stanno in Da fare
     if (!this.dati) return;
-    const cc = fondiDoppie(senzaScartate(senzaRisposte(ordineCoda([...conCapo(carte(this.vis()?.sessioni), this.uf), ...carteUf(this.uf)]), this.risposte), this.scartate));
+    const cc = fondiDoppie(senzaScartate(senzaRisposte(ordineCoda(conCapo(carte(this.vis()?.sessioni), this.uf)), this.risposte), this.scartate));
     if (JSON.stringify(cc) !== JSON.stringify(shared("arturo.coda") ?? [])) setShared("arturo.coda", cc);
     const m = rigaMisura(this.uf?.misura);
     if (m !== (shared("arturo.coda.misura") ?? null)) setShared("arturo.coda.misura", m);

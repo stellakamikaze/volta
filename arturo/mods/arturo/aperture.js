@@ -5,7 +5,7 @@
 // importa da qui.
 
 import { exec, readTextFile, home, hc, spaces, agents, run, notify, shared, setShared, terminals, focused } from "herdr";
-import { macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, suaScheda, unaPerConversazione, titoloFork, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, slug, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, daAgganciare, tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, sa, normalizza, senzaArturo } from "./sessioni.js";
+import { GUARDATA, macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, suaScheda, unaPerConversazione, titoloFork, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, slug, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, daAgganciare, tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, sa, normalizza, senzaArturo } from "./sessioni.js";
 import { ETICHETTA, SPAZIO_LIBERO, altreMacchine, arturo, cacheVolta, canonico, chiudiSchede, comando, config, dove, elencoVolta, esito, ioQui, libero, mostra, nomeMacchina, nuda, pausa, prima, registra, richiesta, schedaAgganciata, schedeDi, schedeDiClaude, spazio, statoAgganciata, trovaProgetti } from "./dati.js";
 
 // La sessione agganciata nella scheda `g` come la elenca Volta (sessioni.json in cacheVolta()), o null.
@@ -439,6 +439,12 @@ const VISIBILE_OGNI = 250;
 // volta sola, e rilancia l'aggancio; se esce ancora torna { errore }.
 // La scheda in primo piano adesso (il suo terminale), o null.
 export const davantiOra = () => focused()?.terminal ?? null;
+
+// Scrive sul terminale, nel core della sua macchina, che la persona lo guarda adesso (GUARDATA di sessioni.js):
+// la finestra di ogni altra macchina non lo stacca. Torna false se il core non risponde.
+export async function segnaGuardata(indirizzo, adesso = Date.now()) {
+  try { return (await hc(["label", indirizzo, `${GUARDATA}=${adesso}`])).code === 0; } catch { return false; }
+}
 
 // Volta porta davanti una scheda solo per un tuo gesto, e solo se nel frattempo non hai cambiato scheda
 // (23/11/2026, richiesta: "Volta cambia terminale visualizzato senza che glielo chieda"): un aggancio che
