@@ -51,8 +51,8 @@ PB18 l'installatore pubblico nella release di --pubblico (30/11/2026): install.s
      giro dei tester non carica install.sh.
 PB20 il binario di --pubblico (#6890, 1/12/2026): un host della tailnet o una casa (/Users/, /home/, C:\\Users\\)
      nel pacchetto fermano prima di gh e la riga dice quante volte; i nomi di una lettera degli esempi passano.
-PB19 workflow (F8, 30/11/2026): ogni job che gira sul runner self-hosted e prende il codice con actions/checkout
-     ha la guardia che esclude le pull request da un fork.
+PB19 workflow (F8; runner di GitHub dall'11/12/2026): nessun job gira su un runner self-hosted, e i job col codice
+     della pull request hanno la guardia che esclude i fork.
 PB21 le firme fidate (#7233, 5/12/2026): un commit che aggiunge una chiave estranea a volta.allowed_signers, con
      un tag volta-mod-<N> firmato da quella chiave, si ferma prima di scrivere; la chiave vera non lo rifirma.
      Le firme fidate sono quelle della copia installata (VOLTA_FIRME), e senza quel file lo script si ferma.
@@ -1013,14 +1013,20 @@ def pb23() -> str:
 
 
 def pb19(cartella: Path = WORKFLOW) -> str:
-    """Una PR da un fork non gira sul runner self-hosted (F8, 30/11/2026): ogni job che gira lì e prende il
-    codice con actions/checkout porta la guardia sul repository della PR."""
+    """Nessun workflow nomina un runner self-hosted (11/12/2026): il repository è pubblico, e una PR farebbe
+    girare il suo codice su una macchina con le chiavi. Ogni job col codice della PR tiene la guardia sui fork."""
     job = job_dei_workflow(cartella)
-    if not any("self-hosted" in t for t in job.values()):
-        return "nessun job self-hosted letto in %s: il lettore dei job non funziona" % cartella
-    scoperti = [n for n, t in job.items()
-                if "self-hosted" in t and "actions/checkout" in t and GUARDIA_FORK not in t]
-    return "job self-hosted senza la guardia contro i fork: %s" % ", ".join(scoperti) if scoperti else ""
+    if len(job) < 3:
+        return "letti %d job in %s: il lettore dei job non funziona" % (len(job), cartella)
+    privati = [w.name for w in sorted(cartella.glob("*.yml"))
+               if any("self-hosted" in r.split("#", 1)[0] for r in w.read_text(encoding="utf-8").splitlines())]
+    if privati:
+        return "workflow su un runner self-hosted: %s" % ", ".join(privati)
+    for nome, quante in (("ci.yml", 2), ("volta.yml", 1)):
+        trovate = (cartella / nome).read_text(encoding="utf-8").count("    " + GUARDIA_FORK + "\n")
+        if trovate != quante:
+            return "guardia contro i fork in %s: %d, attese %d" % (nome, trovate, quante)
+    return ""
 
 
 def pb22(cartella: Path = WORKFLOW, volta_md: Path = QUI.parent / "VOLTA.md") -> str:
@@ -1041,8 +1047,10 @@ def pb22(cartella: Path = WORKFLOW, volta_md: Path = QUI.parent / "VOLTA.md") ->
 # Veleni di PB19: (file, testo da rompere, testo rotto), applicati a una copia dei workflow.
 VELENI_WORKFLOW = [
     ("volta.yml", "    " + GUARDIA_FORK + "\n", ""),
-    ("ci.yml", "chiavi della macchina (F8).\n    " + GUARDIA_FORK + "\n", "chiavi della macchina (F8).\n"),
-    ("ci.yml", "chiavi della macchina (F8).\n    " + GUARDIA_FORK, "chiavi della macchina (F8).\n    if: github.event_name != 'pull_request'"),
+    ("ci.yml", "da sola (F8).\n    " + GUARDIA_FORK + "\n", "da sola (F8).\n"),
+    ("ci.yml", "da sola (F8).\n    " + GUARDIA_FORK, "da sola (F8).\n    if: github.event_name != 'pull_request'"),
+    ("ci.yml", "runner: macos-15 }", "runner: [self-hosted, volta] }"),
+    ("volta.yml", "runner: [macos-15]", "runner: [[self-hosted, volta]]"),
     ("ci.yml", "  nomi-privati:\n    " + GUARDIA_FORK + "\n", "  nomi-privati:\n"),
 ]
 

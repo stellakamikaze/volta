@@ -302,11 +302,6 @@ struct Layer {
     element: AnyElement,
 }
 
-impl IntoElement for Layer {
-    type Element = Self;
-    fn into_element(self) -> Self { self }
-}
-
 impl gpui::Element for Layer {
     type RequestLayoutState = ();
     type PrepaintState = ();
