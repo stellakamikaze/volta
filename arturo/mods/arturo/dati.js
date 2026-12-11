@@ -3,7 +3,7 @@
 // Tutte le parti del mod leggono da qui, così dicono le stesse cose con le stesse parole.
 
 import { exec, readTextFile, writeTextFile, appHome, home, hc, spaces, agents, run, notify, shared, setShared, terminals, panes } from "herdr";
-import { TOLTI_MS, voloArturo, titolo, etichettaDice, suaScheda, doppi, percorsoWindows, shellPowerShell, promptPowerShell, shellNuda, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, segnoCanonico } from "./sessioni.js";
+import { TOLTI_MS, voloArturo, titolo, etichettaDice, suaScheda, doppi, percorsoWindows, shellPowerShell, promptPowerShell, shellNuda, shellIntatta, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, segnoCanonico } from "./sessioni.js";
 import { tettoDi, entroDi } from "./sessioni.js";
 import { nomeChi } from "./sessioni.js";
 import { normalizza } from "./sessioni.js";
@@ -912,14 +912,39 @@ function chiudiTerminale(indirizzo) {
 // è nota: le stesse regole di chiudiAltrui. Allora la chiude questa finestra, segnata tolta, e fa lei il congedo.
 export function chiudiOrfana(t) {
   if (!t?.address) return false;
+  if (mia(t, ioQui(), shared("arturo.volta.macchine") ?? []) || !senzaPadrone(t)) return false;
+  segnaTolto(t.address);
+  chiudiTerminale(t.address);
+  return true;
+}
+
+// La finestra che ha aperto la scheda non la guarda: la scheda è senza segno, o la macchina del segno non
+// risponde o non è nota.
+function senzaPadrone(t) {
   const mm = shared("arturo.volta.macchine") ?? [];
-  if (mia(t, ioQui(), mm)) return false;
   const giu = new Set(mm.filter((m) => m?.giu && m.macchina).map((m) => nomeFile(m.macchina)));
   const note = new Set(mm.filter((m) => m?.macchina).map((m) => nomeFile(m.macchina)));
   const da = daDi(t.argv) ? segnoCanonico(daDi(t.argv), mm) : null;
   if (da && !giu.has(da) && note.has(da)) return false;
-  segnaTolto(t.address);
-  chiudiTerminale(t.address);
+  return true;
+}
+
+// Gli indirizzi dei terminali `l` che questa finestra può chiudere da sola (#7482): i suoi e quelli senza
+// padrone. Senza il nome di questa macchina, nessuno.
+export function chiudibili(l) {
+  const io = ioQui();
+  const mm = shared("arturo.volta.macchine") ?? [];
+  return new Set(io ? (l ?? []).filter((t) => mia(t, io, mm) || senzaPadrone(t)).map((t) => t.address) : []);
+}
+
+// Chiude la scheda rimasta con la sola shell di una sessione finita (#7482): solo se è nuda davvero e nessuno
+// ci ha scritto (shellIntatta). Lo spazio rimasto vuoto se ne va con l'ultima scheda. true se l'ha chiusa.
+export async function chiudiVuota(indirizzo) {
+  if (!(await nuda(indirizzo))) return false;
+  const r = await hc(["read", indirizzo]);
+  if (r.code !== 0 || !shellIntatta(r.stdout)) return false;
+  segnaTolto(indirizzo);
+  chiudiTerminale(indirizzo);
   return true;
 }
 
