@@ -7,7 +7,7 @@ import { chiudiCon } from "./sessioni.js";
 import { ANNULLA_MS, CAMBIA, GESTI_MAX, MODI, SOLO_MENU, anteprima, arrivoTrascino, azioni, chiave, chiusa, corrente, dettaglio, fase, gruppi, impostaProgetti, inAnnullo, inAttesa, leggiCambio, menu, mia, mosso, mostrate, motoRiga, nomeProgetto, progettiNoti, progettoApribile, progettoDi, sbirciabile, sessioneDavanti, sessioneDi, titolo, xRiga } from "./sessioni.js";
 import { ICONA, colore, motoDi, movimento, segno, tasti } from "./comuni.js";
 import { MARGINE, PULSANTE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
-import { aFineTurno, apriSposta, perSposta } from "./sposta.js";
+import { apriSposta, perSposta } from "./sposta.js";
 import { apriCambio } from "./cambio.js";
 import { apriContesto } from "./contestoui.js";
 import { apriMenuProgetto, apriMenuSessione } from "./menusessione.js";
@@ -265,7 +265,7 @@ export const vista = {
     const apro = this.apro[k];
     const su = nomeMacchina(this.spostoSu?.[k] ?? "qui");
     const lavoro = this.faccio[k] === "sposta" ? `La sposto su ${su}…`
-      : this.codaSposta[k] ? (aFineTurno(s) ? `La sposto su ${su} a turno finito` : `In coda per ${su}…`)
+      : this.codaSposta[k] ? `In coda per ${su}…`
       : LAVORO[this.faccio[k]];
     const d = sposto ? { testo: "La sposto nella finestra…", colore: "working" }
       : apro ? { testo: "La apro…", colore: "working" }

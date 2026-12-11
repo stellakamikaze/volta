@@ -4,19 +4,19 @@
 // "Sposta tutto su…" sotto "Nasce su" nella barra, per tutte le sessioni in background delle altre
 // macchine. I popup sono altre copie del mod: elencano le macchine, chiedono conferma col secondo clic e
 // mandano alla barra "arturo.volta-sposta-<chiave>-<macchina>" o "arturo.volta-spostatutto-<macchina>"
-// (spostaId e spostaTutto di codasposta.js). Lo spostamento non interrompe un turno: una sessione che lavora
-// aspetta in coda la fine del turno (richiesta: "dando continuità al task in corso e senza interromperlo").
+// (spostaId e spostaTutto di codasposta.js). Lo spostamento parte subito, anche a metà turno (richiesta dell'11/12/2026:
+// "immediatamente, interrompendo il task in corso e facendo handoff"); di là la sessione scrive l'handoff e riprende.
 // Lo spostamento vero sta in volta_sposta.py.
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run } from "herdr";
 import { vociMacchina } from "./comuni.js";
-import { titolo, nonSiSposta, aFineTurno, spostabili, perSposta, contoTutto, chiave } from "./sessioni.js";
+import { titolo, nonSiSposta, alLavoro, spostabili, perSposta, contoTutto, chiave } from "./sessioni.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE } from "./misure.js";
 
 // Le regole di Sposta stanno in sessioni.js (pure, provate con node): qui per chi le prende da sposta.js.
-export { nonSiSposta, aFineTurno, spostabili, perSposta, contoTutto };
+export { nonSiSposta, alLavoro, spostabili, perSposta, contoTutto };
 
 export const ICONA_SPOSTA = "mods/arturo/sposta.svg";
 
@@ -101,7 +101,7 @@ export class SceltaSposta {
       .child(div().px(10).pb(2).truncate().text_size(12.5).text_color(t.foreground).child(this.s ? titolo(this.s) : ""))
       .when(Boolean(no), (el) => el.child(div().px(10).pb(2).whitespace_normal().text_size(12).text_color(t.blocked).child(no)))
       .when(this.riprendi, (el) => el.child(div().px(10).pb(2).whitespace_normal().text_size(12).text_color(t.dim).child("Nasce una sessione nuova dall'ultima lettura. La conversazione resta sulla macchina spenta.")))
-      .when(!no && !this.riprendi && aFineTurno(this.s), (el) => el.child(div().px(10).pb(2).whitespace_normal().text_size(12).text_color(t.dim).child("Sta lavorando: la sposto a turno finito.")))
+      .when(!no && !this.riprendi && alLavoro(this.s), (el) => el.child(div().px(10).pb(2).whitespace_normal().text_size(12).text_color(t.dim).child("Sta lavorando: la interrompo, e di là scrive l'handoff e riprende.")))
       .when(!voci.length, (el) => el.child(div().px(10).pb(2).text_size(12).text_color(t.dim).child("Volta non conosce altre macchine.")))
       .child(v_flex().gap(1).children(voci.map(voce)));
   }
@@ -146,7 +146,7 @@ export class SceltaSpostaTutto {
         .child(svg(ICONA_SPOSTA).size(13).text_color(t.muted))
         .child(div().text_size(12.5).text_color(t.muted).child("Sposta tutto su")))
       .child(div().px(10).pb(2).whitespace_normal().text_size(12).text_color(t.dim)
-        .child(scelta ? `Sposto ${scelta.testo}. Chi lavora finisce il turno, poi parte.` : "Le sessioni in background delle altre macchine, una alla volta."))
+        .child(scelta ? `Sposto ${scelta.testo}. Chi lavora si interrompe, e di là riprende.` : "Le sessioni in background delle altre macchine, una alla volta."))
       .child(v_flex().gap(1).children(vociMacchina().map(voce)));
   }
 }
