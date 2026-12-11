@@ -677,7 +677,8 @@ def sposta(da, a, id_lavoro, sid, cartella, progetto=None, titolo=None):
         letto = esegui(da, LEGGI, {"cartella": cartella, "sid": sid})
         if letto.get("errore"):
             return torna(letto["errore"])
-        prima, gi = gi, letto.get("git")
+        prima, nuovo = gi, letto.get("git")
+        gi = nuovo
         if [(prima or {}).get(k) for k in ("top", "ramo", "testa")] != [(gi or {}).get(k) for k in ("top", "ramo", "testa")]:
             pronto = prepara(da, a, letto)
             if pronto.get("errore"):
