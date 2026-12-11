@@ -203,6 +203,10 @@ VM90 senza node nel PATH il banco esce rosso prima dei casi (rev-5/12 n.47): i c
 VM91 i rami di linea_core() che il Banco salta con VOLTA_LINEA_PROVA (rev-5/12 n.49), con launchctl e registro
      finti: sul Mac setenv parte solo se getenv non dà LINEA_RIPROVA_MS, su Windows SetValueEx solo se il
      valore nell'utente è diverso
+VM93 (con gpg) un tag firmato GPG col marcatore SSH scritto nel messaggio è "compromesso" (firma non SSH): conta
+     l'ultimo marcatore, quello che git verifica (12/12/2026)
+VM94 su Windows (simulato con ctypes.windll finto) il core si aggiorna solo a computer fermo da 30 minuti; nella
+     sessione 0 o senza misura aspetta (12/12/2026)
 """
 from __future__ import annotations
 
@@ -219,7 +223,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -4114,12 +4118,97 @@ def vm91(b: Banco):
     return None
 
 
+def vm93(b: Banco):
+    """Una firma GPG col marcatore SSH scritto nel messaggio del tag: git verifica l'ultimo marcatore, quello
+    GPG, e i firmatari non contano. Il controllo guarda l'ultimo marcatore (12/12/2026)."""
+    if not shutil.which("gpg"):
+        return None
+    rc, out = b.lancia("controlla")
+    if "AGGIORNATO" not in out:
+        return f"prima installazione: rc {rc}, {out[-240:]}"
+    gnupg = b.t / "gnupg"
+    gnupg.mkdir(mode=0o700)
+    e = dict(os.environ, GNUPGHOME=str(gnupg))
+    subprocess.run(["gpg", "--batch", "--passphrase", "", "--quick-gen-key", "Banco <banco@example.invalid>", "ed25519", "sign", "1d"],
+                   check=True, capture_output=True, env=e)
+    messaggio = "volta-mod-2\n\n-----BEGIN SSH SIGNATURE-----\nfinta\n-----END SSH SIGNATURE-----\n"
+    subprocess.run(["git", "-c", "gpg.format=openpgp", "-c", "user.signingkey=banco@example.invalid", "tag", "-s", "-m",
+                    messaggio, "volta-mod-2"], cwd=b.repo, check=True, capture_output=True, env=e)
+    b.env.update(GNUPGHOME=str(gnupg), PATH="%s%s%s" % (b.env.get("PATH", os.environ.get("PATH", "")), os.pathsep,
+                                                       os.path.dirname(shutil.which("gpg"))))
+    rc, out = b.lancia("controlla")
+    s = b.stato()
+    if "COMPROMESSO" not in out or s.get("esito") != "compromesso" or "firma non SSH" not in s.get("motivo", ""):
+        return f"tag GPG col marcatore SSH nel messaggio accettato: rc {rc}, {out[-240:]}, stato {s}"
+    if b.versione().get("tag") != "volta-mod-1":
+        return f"il mod è cambiato: {b.versione()}"
+    return None
 
-PROVE = {"VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+
+# core() con sys.platform e os.name di Windows e ctypes.windll finto: GetLastInputInfo dice da quanto nessuno tocca
+# tastiera e mouse. `misura`: "buona", "sessione0" (ssh, servizi: senza desktop) o "assente" (niente windll).
+CORE_WIN_FINTO = r"""import ctypes, importlib.util, json, os, sys, types
+from pathlib import Path
+script, fermo, misura = sys.argv[1], float(sys.argv[2]), sys.argv[3]
+os.environ.pop("VOLTA_FERMO", None)
+spec = importlib.util.spec_from_file_location("volta_mod_win", script)
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+m.Path = type(Path())
+# urllib e ssl col finto "nt" cercano i certificati e i percorsi di Windows: core/latest.json arriva già letto
+m.scarica_testo = lambda *a, **k: '{"version": "0.1.20", "generation": 1}'
+ADESSO = 50_000_000
+class Nucleo:
+    def GetCurrentProcessId(self): return 7
+    def ProcessIdToSessionId(self, pid, rif):
+        rif._obj.value = 0 if misura == "sessione0" else 1
+        return 1
+    def GetTickCount(self): return ADESSO
+class Utente:
+    def GetLastInputInfo(self, rif):
+        rif._obj.dwTime = ADESSO - int(fermo * 1000)
+        return 1
+if misura != "assente":
+    ctypes.windll = types.SimpleNamespace(kernel32=Nucleo(), user32=Utente())
+sys.platform = "win32"
+os.name = "nt"
+print(json.dumps(m.core()))
+"""
+
+
+def vm94(b: Banco):
+    """Su Windows il core si aggiorna solo a computer fermo da 30 minuti: prima l'attività oraria lanciava
+    hc update con la persona al computer e chiudeva le schede (12/12/2026). Senza misura aspetta."""
+    finto = b.t / "core_win_finto.py"
+    finto.write_text(CORE_WIN_FINTO, encoding="utf-8")
+    env = {**b.env, **notte(programmi_banco(b))}
+    log = b.t / "hc.log"
+    for fermo, misura, aggiorna in (("60", "buona", False), ("7200", "sessione0", False), ("7200", "assente", False),
+                                    ("7200", "buona", True)):
+        log.unlink(missing_ok=True)
+        r = subprocess.run([sys.executable, str(finto), str(b.script), fermo, misura], capture_output=True, text=True,
+                           env=env, timeout=120)
+        try:
+            esito = json.loads(r.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return f"core() finto su Windows non risponde: {r.stdout[-200:]} {r.stderr[-300:]}"
+        partito = any(x.startswith("update") for x in righe(log))
+        if partito != aggiorna or (not aggiorna and esito.get("attesa") != "computer in uso"):
+            return f"Windows, fermo {fermo} s, misura {misura}: update {partito}, esito {esito}"
+    return None
+
+
+PROVE = {"VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ("VM93", '    if rc == 0 and (not inizi or inizi[-1] != FIRMA_SSH):\n', '    if rc == 0 and FIRMA_SSH not in testo:\n'),
+    ("VM94", 'if (sys.platform == "darwin" or os.name == "nt") and fermo_da() < FERMO_APP:',
+     'if sys.platform == "darwin" and fermo_da() < FERMO_APP:'),
+    ("VM94", '    if os.name == "nt":\n        # Come volta_davanti.py', '    if False:\n        # Come volta_davanti.py'),
+    ("VM94", 'or sessione.value == 0:\n                return 0.0', 'or sessione.value == 0:\n                pass'),
+    ("VM94", '        except Exception:  # noqa: BLE001 senza misura', '        except ZeroDivisionError:  # noqa: BLE001 senza misura'),
     ("VM89", '                avvisa_ambiente()\n', ''),
     ("VM89", ' or leggi(segno).get("avvisato") != LINEA_RIPROVA_MS:', ':'),
     ("VM89", '    if os.name == "nt":\n        base = Path(os.environ.get("APPDATA")', '    if False:\n        base = Path(os.environ.get("APPDATA")'),
@@ -4182,7 +4271,7 @@ VELENI = [
     ("VM65", 'if leggi(richiesta_core()).get("verso") != ultima:', 'if True:'),
     ("VM65", '        richiesta_core().unlink(missing_ok=True)\n        return {"esito": "allineato", "versione": gira}', '        return {"esito": "allineato", "versione": gira}'),
     ("VM66", 'if not FASCIA_APP[0] <= ora_locale() < FASCIA_APP[1]:\n        return {"esito": "attesa", "versione": gira', 'if False:\n        return {"esito": "attesa", "versione": gira'),
-    ("VM66", 'if sys.platform == "darwin" and fermo_da() < FERMO_APP:', 'if False:'),
+    ("VM66", 'if (sys.platform == "darwin" or os.name == "nt") and fermo_da() < FERMO_APP:', 'if False:'),
     ("VM66", 'd.update(il=time.time(), libero=not in_sandbox(), da="agente del core",', 'd.update(il=time.time(),'),
     ("VM67", '    richiesta_core().unlink(missing_ok=True)\n    rc, out = corri(hc + ["server", "status"], 30)', '    rc, out = corri(hc + ["server", "status"], 30)'),
     ("VM67", 'if pid and pid_in_sandbox(pid):', 'if False:'),
@@ -4191,7 +4280,7 @@ VELENI = [
     ("VM68", '<key>WatchPaths</key><array><string>%s</string></array>', '<key>KeepAlive</key><array><string>%s</string></array>'),
     ("VM69", '            l.mkdir()\n            break', '            break'),
     ("VM62", '    if rc == 0 and tipo.strip() != "tag":\n', '    if False:\n'),
-    ("VM62", '    if rc == 0 and FIRMA_SSH not in testo:\n', '    if False:\n'),
+    ("VM62", '    if rc == 0 and (not inizi or inizi[-1] != FIRMA_SSH):\n', '    if False:\n'),
     ("VM62", '        if not dentro or dentro.group(1) != tag:\n', '        if False:\n'),
     ("VM62", '    if n < noto["n"]:\n', '    if False:\n'),
     ("VM62", '    if n == noto["n"] and noto.get("tag_oggetto") and oggetto != noto["tag_oggetto"] and stessa:\n', '    if False:\n'),

@@ -94,6 +94,9 @@ def firmatari_fidati() -> Path:
 SCRIPT = "volta/pubblica-beta.py"
 MIO = Path(__file__).read_bytes()
 TAG_MOD = re.compile(r"^volta-mod-([1-9][0-9]*)$")
+# I marcatori che git riconosce come inizio di firma: vale l'ultimo del tag (12/12/2026).
+INIZI_FIRMA = ("-----BEGIN PGP SIGNATURE-----", "-----BEGIN PGP MESSAGE-----", "-----BEGIN SIGNED MESSAGE-----",
+               "-----BEGIN SSH SIGNATURE-----")
 OGGETTO = re.compile(r"^Pubblicazione da volta [0-9a-f]{40}$")
 VERSIONE = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]*")
 
@@ -300,8 +303,10 @@ def albero(cwd: Path, riferimento: str) -> str:
 
 def verifica(cwd: Path, tag: str, firmatari: Path) -> None:
     rc, out = corri(["git", "-c", "gpg.format=ssh", "-c", "gpg.ssh.allowedSignersFile=%s" % firmatari, "verify-tag", tag], cwd)
-    # verify-tag accetta anche una firma GPG di qualunque chiave nel portachiavi: si vuole quella SSH (9/12/2026)
-    if rc == 0 and "-----BEGIN SSH SIGNATURE-----" not in corri(["git", "cat-file", "tag", tag], cwd)[1]:
+    # verify-tag accetta anche una firma GPG di qualunque chiave nel portachiavi: si vuole quella SSH (9/12/2026).
+    # Conta l'ultimo marcatore, quello che git verifica: il marcatore SSH nel messaggio non basta (12/12/2026).
+    inizi = [r for r in corri(["git", "cat-file", "tag", tag], cwd)[1].splitlines() if r.startswith(INIZI_FIRMA)]
+    if rc == 0 and (not inizi or inizi[-1] != "-----BEGIN SSH SIGNATURE-----"):
         raise Fermo("il tag %s non ha la firma di Volta: la firma non è SSH" % tag)
     if rc != 0 or corri(["git", "cat-file", "-t", "refs/tags/" + tag], cwd)[1].strip() != "tag":
         raise Fermo("il tag %s non ha la firma di Volta: %s" % (tag, out.splitlines()[-1][:200] if out else "rc %d" % rc))
