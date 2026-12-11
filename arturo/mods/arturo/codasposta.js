@@ -3,7 +3,7 @@
 // con le righe dell'Orchestratore in shared. Metodi di Volta: volta.js li mette sulla classe.
 
 import { VOLO_FRESCO_MS, carte, chiave, conCapo, fondiDoppie, ordineCoda, rigaMisura, righeOrchestra, riprovaSposta, senzaRisposte, senzaScartate, siOggi, statoGiudice, statoMacchine, titolo, voloSposta } from "./sessioni.js";
-import { aFineTurno, nonSiSposta, spostabili } from "./sposta.js";
+import { alLavoro, nonSiSposta, spostabili } from "./sposta.js";
 import { esito, nomeMacchina } from "./dati.js";
 import { notify, setShared, shared } from "herdr";
 import { riprendiSposta, spostaSessione, spostamentiInVolo, togliVolo, tracciaSposta } from "./spostamento.js";
@@ -22,7 +22,7 @@ export const codasposta = {
 
   // "arturo.volta-sposta-<chiave>-<macchina>": "Sposta su" della testata o del menu (sposta.js) o herdr-app
   // do. La sessione entra nella coda: riparte sull'altra macchina con la stessa conversazione
-  // (volta_sposta.py), a turno finito se sta lavorando. Intanto la riga dice dove va, e a fine lavoro un
+  // (volta_sposta.py), subito anche se sta lavorando. Intanto la riga dice dove va, e a fine lavoro un
   // avviso dice com'è andata. `zitto`: niente avvisi per la singola sessione (Sposta tutto ne dà uno).
   // true se la sessione è entrata in coda.
   spostaId(macchina, id, cx, zitto = false) {
@@ -39,10 +39,10 @@ export const codasposta = {
       tracciaSposta(s, "comando", { a: macchina, id, no: "già in corso o in coda", faccio: this.faccio[k] ?? null, coda: this.codaSposta[k] ?? null });
       return false;
     }
-    tracciaSposta(s, "comando", { a: macchina, id, da: s.host ?? "qui", aFineTurno: aFineTurno(s) }, true);
+    tracciaSposta(s, "comando", { a: macchina, id, da: s.host ?? "qui", alLavoro: alLavoro(s) }, true);
     this.codaSposta[k] = { macchina, id: s.id, da: s.host ?? "qui", dopo: 0 };
     this.spostoSu = { ...(this.spostoSu ?? {}), [k]: macchina };
-    if (!zitto && aFineTurno(s)) notify({ title: `La sposto su ${nomeMacchina(macchina)} a turno finito`, body: titolo(s), level: "info", timeout: 5000 });
+    if (!zitto && alLavoro(s)) notify({ title: `La interrompo e la sposto su ${nomeMacchina(macchina)}`, body: titolo(s), level: "info", timeout: 5000 });
     cx.notify();
     this.giraCoda(cx);
     return true;
@@ -54,15 +54,14 @@ export const codasposta = {
     const l = spostabili(this.vis()?.sessioni ?? [], macchina);
     const prese = l.filter((s) => this.spostaId(macchina, chiave(s), cx, true));
     if (!prese.length) return notify({ title: "Niente da spostare", body: `Nessuna sessione in background da portare su ${nomeMacchina(macchina)}.`, level: "info", timeout: 4000 });
-    const dopo = prese.filter(aFineTurno).length;
+    const alLavoroOra = prese.filter(alLavoro).length;
     notify({ title: `Sposto ${prese.length === 1 ? "1 sessione" : `${prese.length} sessioni`} su ${nomeMacchina(macchina)}`,
-      body: `Una alla volta${dopo ? `; ${dopo} a turno finito` : ""}.`, level: "info", timeout: 6000 });
+      body: `Una alla volta${alLavoroOra ? `; ${alLavoroOra} a metà lavoro, che riprende di là` : ""}.`, level: "info", timeout: 6000 });
   },
 
   // La coda di Sposta: una sessione alla volta, perché due spostamenti nello stesso repository farebbero
-  // git pull e worktree add insieme. Una che lavora aspetta il giro dell'elenco in cui il turno è finito:
-  // lo spostamento ferma la sessione, e a metà turno il lavoro si interromperebbe. Se volta_sposta.py
-  // trova che un turno è appena partito (`lavora`), la sessione resta in coda e si riprova dopo un giro.
+  // git pull e worktree add insieme. Una che lavora parte come le altre (11/12/2026):
+  // volta_sposta.py interrompe il turno, e di là la sessione scrive l'handoff e riprende.
   // Un turno che non si legge (`nonLetto`, #6110) si riprova ogni minuto, al più SPOSTA_NON_LETTO_MAX volte
   // (riprovaSposta di sessioni.js), dal primo controllo e dal secondo (#6126). Una sessione sparita dall'elenco, chiusa o già altrove esce dalla coda. La coda vive in questa
   // finestra: chiudere Volta la svuota, e le sessioni restano dove sono.
@@ -76,7 +75,7 @@ export const codasposta = {
       if (!s || nonSiSposta(s)) { delete this.codaSposta[k]; continue; }
       // un aggancio che si sta aprendo (clic in coda, veglia) non ha ancora la scheda che Sposta chiude:
       // partirebbe dopo claude stop e riaccenderebbe la copia di partenza (#5635). Si aspetta il giro dopo.
-      if (aFineTurno(s) || v.dopo > ora || this.apro[k] || this.veglio[k] || this.sposto[k]) continue;
+      if (v.dopo > ora || this.apro[k] || this.veglio[k] || this.sposto[k]) continue;
       const mio = (this.spostando = Date.now());
       this.faccio[k] = "sposta";
       this.pubblicaSposto();
