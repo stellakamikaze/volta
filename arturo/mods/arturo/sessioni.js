@@ -3421,6 +3421,20 @@ export function sceltaAccanto(opzione, adesso, passo) {
   const l = (opzione?.choices ?? []).map((c) => c.value), i = l.indexOf(adesso);
   return i < 0 ? null : l[i + passo] ?? null;
 }
+// L'interlinea e il contrasto minimo del testo delle sessioni (11/12/2026): campi di settings.json di Herdr, che
+// vanno anche con un'app senza le opzioni del layout. 1 è il valore di serie: righe normali, colori intatti.
+export const MISURE = {
+  terminal_line_height: [1, 1.1, 1.2, 1.3, 1.4],
+  minimum_contrast: [1, 3, 4.5, 7],
+};
+export const conMisura = (persona, chiave, valore) => ({ ...(oggetto(persona) ?? {}), [chiave]: valore });
+// Il valore della fila accanto a quello di adesso, che può starne fuori (scritto a mano, o 1.2000000476 letto da
+// Herdr): il primo più grande o il primo più piccolo. null in fondo alla fila o senza un numero.
+export function misuraAccanto(chiave, adesso, passo) {
+  if (!Number.isFinite(adesso)) return null;
+  const l = (MISURE[chiave] ?? []).filter((v) => (passo > 0 ? v > adesso + 0.01 : v < adesso - 0.01));
+  return (passo > 0 ? l[0] : l.at(-1)) ?? null;
+}
 
 // --- Un'unione che non riesce (#6314) ------------------------------------------------------------------
 // Chiesto il 21/11/2026: "quando Unisci dà errore, Arturo lo analizza, lo risolve e permette l'unione".
