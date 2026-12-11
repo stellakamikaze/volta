@@ -2992,6 +2992,14 @@ export const vociRipartenza = (r) => (Array.isArray(r?.filoni) ? r.filoni : []).
 // fare), divisi per chi agisce e numerati da 1. Ogni voce con un ID si lega al todo della vista (`todo`): da lì
 // vengono titolo esatto e chi lo fa, che servono ai gesti. Torna { fonte, filoni, partenza } o null.
 export const GRUPPI_CHECKLIST = [["tu", "Tocca a te"], ["decidi", "Decidi tu"], ["io", "Ci pensa Claude"], ["fermo", "Fermi"]];
+// Il testo della checklist senza voci (12/12/2026). Prima restava "Leggo i task del progetto…" per sempre anche
+// a lettura finita: progetto senza task aperti o errore di arturo todo. `letta`: il progetto della lettura finita.
+export function checklistVuota(progetto, letta, errore) {
+  if (!progetto) return "Questa sessione non ha un progetto né una ripartenza di /inizio.";
+  if (letta !== progetto) return "Leggo i task del progetto…";
+  if (errore) return `Non riesco a leggere i task: ${errore}`;
+  return `Nessun task aperto in ${nomeProgetto(progetto)}.`;
+}
 export function listaChecklist(ripartenza, vista) {
   const todi = new Map();
   for (const g of vista?.gruppi ?? []) for (const t of g?.todo ?? []) if (Number.isInteger(t?.id)) todi.set(t.id, t);

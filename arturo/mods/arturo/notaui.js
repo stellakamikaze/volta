@@ -128,6 +128,8 @@ export class Nota {
 
   manda(cx) {
     if (this.invio || !this.punto) return;
+    // il campo vuoto lo dice, prima di leggere il terminale (12/12/2026): il clic sembrava non fare niente
+    if (!String(this.input.value() ?? "").trim()) return notify({ title: "Scrivi la nota prima di mandarla", level: "info", timeout: 4000 });
     const s = spaces().find((x) => x.active);
     const schermo = s ? s.name : null;
     this.invio = true;
@@ -191,7 +193,7 @@ export class Nota {
     const n = this.aperta;
     if (!n || this.invio) return;
     const testo = this.risposta.value();
-    if (che === "rispondi" && !String(testo ?? "").trim()) return;
+    if (che === "rispondi" && !String(testo ?? "").trim()) return notify({ title: "Scrivi la risposta prima di mandarla", level: "info", timeout: 4000 });
     this.invio = true;
     cx.notify();
     cx.spawn(async (cx) => {

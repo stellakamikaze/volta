@@ -203,8 +203,11 @@ export const vista = {
         // la riga di una sessione chiusa dice già "Si chiude fra N s · Annulla" (#5883): niente avviso sotto
         if (a.verbo !== "chiudi") this.avvisa(s, FATTO[a.verbo], cx);
         // l'esito va in un avviso, col modo di annullare finché l'attesa dura
+        // senza Arturo anche la macchina giù non promette /fine, come chiudiCon (12/12/2026)
+        const giu = `Chiusa: ${s.macchina ?? "la sua macchina"} non risponde`;
         if (a.verbo === "chiudi") notify({ title: titolo(s), level: "info", timeout: 5000,
-          body: (s.vecchia ? `Chiusa: ${s.macchina ?? "la sua macchina"} non risponde, Claude salva con /fine e si ferma quando torna.` : chiudiCon(FATTO.chiudi, shared("arturo.capacita")))
+          body: (s.vecchia ? (conArturo(shared("arturo.capacita")) ? `${giu}, Claude salva con /fine e si ferma quando torna.` : `${giu}, la sessione si ferma quando torna e la conversazione resta.`)
+            : chiudiCon(FATTO.chiudi, shared("arturo.capacita")))
             + (inAnnullo(this.congedi()[chiave(s)]) ? ` Fra ${Math.round(ANNULLA_MS / 1000)} s: per annullare clicca la riga o premi ${tasti().annulla}.` : "") });
         if (a.verbo === "rm") this.menu = null;
         this.aggiorna(cx);
