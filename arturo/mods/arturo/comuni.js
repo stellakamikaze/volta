@@ -2,7 +2,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, props, openOverlay, closeOverlay, window, exec, home, shared, setShared, notify, run, settings, appHome, readTextFile, writeTextFile, layout, layoutOptions } from "herdr";
+import { theme, props, openOverlay, closeOverlay, window, exec, home, shared, setShared, notify, run, settings, appHome, readTextFile, writeTextFile, layout } from "herdr";
+import * as herdr from "herdr";
 import { cartellaNota } from "./nota.js";
 import { altreMacchine, dove, nomeMacchina, registra } from "./dati.js";
 import { inNascita } from "./aperture.js";
@@ -105,8 +106,9 @@ export class Impostazioni {
   // carattere; la grandezza va su e giù con due pulsanti. Con un layout senza queste opzioni non si vedono.
   carattere(t, voce) {
     const { carattere, grandezza } = layout()?.options ?? {};
-    if (!carattere || !grandezza) return [];
-    const scelte = { ...layoutOptions(), ...this.scelte };
+    // Un'app vecchia (0.1.18) non ha layoutOptions: importarla per nome fa bocciare tutto il mod.
+    if (!carattere || !grandezza || !herdr.layoutOptions) return [];
+    const scelte = { ...herdr.layoutOptions(), ...this.scelte };
     const scegli = (chiave, valore) => (_e, cx) => {
       if (!valore) return;
       const prima = scelte[chiave];
