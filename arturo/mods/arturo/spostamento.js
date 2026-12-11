@@ -18,8 +18,8 @@ export async function spostaSessione(s, macchina, dormi = null) {
   const file = `${cacheVolta()}/sposta/${nomeSposta(s)}.json`;
   const traccia = (passo, dati) => tracciaSposta(s, passo, dati);
   const argv = [c.volta, ...entroDi("sposta"), "sposta", s.host ?? "qui", macchina, s.id, s.sessionId, "--cartella", s.cartella || ""];
-  // Prima di chiudere le schede, la macchina della sessione dice se ha appena cominciato un turno (#5635):
-  // lo spostamento aspetta il turno finito, e la scheda resta aperta. Un controllo che non torna (exec
+  // Prima di chiudere le schede, la macchina della sessione dice che risponde (#5635). Un turno in corso non
+  // ferma lo spostamento (11/12/2026): volta_sposta.py lo interrompe. Un controllo che non torna (exec
   // caduto, uscita storta, macchina che non risponde) vale come un turno in corso, `nonLetto` (#6110): prima
   // valeva come via libera, e le schede si chiudevano su una sessione forse a metà turno.
   // Un errore certo (`certo`: l'id non valido, #6126) non si riprova: ogni tentativo darebbe lo stesso.
