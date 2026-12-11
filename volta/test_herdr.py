@@ -1148,6 +1148,14 @@ HZ271 la scheda rimasta con la sola shell di una sessione finita si chiude, e co
       11/12/2026, con node): daChiudereVuote sceglie le schede nude di una sessione chiusa, o senza riga su una
       macchina che risponde, dopo l'attesa; mai una sessione viva, addormentata o con un gesto in corso, né una
       scheda di un'altra finestra viva. chiudiVuota rilegge lo schermo: una shell usata resta.
+HZ280 congediOrfani non elimina con claude rm un congedo riaperto, usato e poi caduto in errore (12/12/2026,
+      con node): conta un messaggio della persona dopo la nascita del lavoro del congedo.
+HZ281 passoCongedo non dà per salvato un /fine chiuso da un errore API (limite d'uso, connessione persa):
+      stop senza salvata, quindi niente rm, con un avviso (12/12/2026, con node).
+HZ282 la chiusura automatica rifiutata o lasciata aperta non torna prima in fila a ogni giro: niente secondo
+      "la chiudo", la fila passa alle altre ferme, e la sessione rientra quando la persona la usa (12/12/2026).
+HZ283 un passo del congedo appeso e lasciato andare esce da this.congedo, anche col passo dopo in "togli", e
+      occupato.json torna libero (12/12/2026, con node).
 """
 from __future__ import annotations
 
@@ -1165,7 +1173,7 @@ import unicodedata
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ201", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211", "HZ212", "HZ213", "HZ214", "HZ215", "HZ216", "HZ217", "HZ218", "HZ219", "HZ220", "HZ221", "HZ222", "HZ223", "HZ224", "HZ225", "HZ226", "HZ227", "HZ228", "HZ229", "HZ230", "HZ231", "HZ232", "HZ233", "HZ234", "HZ235", "HZ236", "HZ237", "HZ238", "HZ239", "HZ241", "HZ242", "HZ243", "HZ244", "HZ245", "HZ246", "HZ247", "HZ248", "HZ249", "HZ250", "HZ251", "HZ252", "HZ253", "HZ254", "HZ255", "HZ256", "HZ257", "HZ258", "HZ259", "HZ260", "HZ261", "HZ262", "HZ263", "HZ270", "HZ271")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ201", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211", "HZ212", "HZ213", "HZ214", "HZ215", "HZ216", "HZ217", "HZ218", "HZ219", "HZ220", "HZ221", "HZ222", "HZ223", "HZ224", "HZ225", "HZ226", "HZ227", "HZ228", "HZ229", "HZ230", "HZ231", "HZ232", "HZ233", "HZ234", "HZ235", "HZ236", "HZ237", "HZ238", "HZ239", "HZ241", "HZ242", "HZ243", "HZ244", "HZ245", "HZ246", "HZ247", "HZ248", "HZ249", "HZ250", "HZ251", "HZ252", "HZ253", "HZ254", "HZ255", "HZ256", "HZ257", "HZ258", "HZ259", "HZ260", "HZ261", "HZ262", "HZ263", "HZ270", "HZ271", "HZ280", "HZ281", "HZ282", "HZ283")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -10415,12 +10423,12 @@ def hz93(repo: Path, casa: Path) -> str | None:
     if inizio < 0:
         return "volta.js non ha la chiusura automatica (congedaFerme)"
     corpo = vj[inizio:vj.find("\n  }\n", inizio)]
-    for pezzo in ('if (cfg.modo === "spento") return;', "const s = scelte[0];", "if (!scelte.length || restanti(fatti, adesso, cfg) < 1) return;",
+    for pezzo in ('if (cfg.modo === "spento") return;', "const s = libere[0];", "if (!libere.length || restanti(fatti, adesso, cfg) < 1) return;",
                   "this.congeda({ sessionId: s.sessionId, id: s.id, host: s.host ?? \"qui\", auto: true }, cx);", "const conScheda = new Set(Object.values(this.schede ?? {})"):
         if pezzo not in corpo:
             return f"congedaFerme non ha più: {pezzo}"
     a = corpo.find('if (cfg.modo === "prova")')
-    prova = corpo[a:corpo.find("const s = scelte[0];")] if a >= 0 else ""
+    prova = corpo[a:corpo.find("const s = libere[0];")] if a >= 0 else ""
     if not prova or "this.congeda(" in prova or "writeTextFile(file," not in prova or "return;" not in prova:
         return "in modo prova congedaFerme non si limita a scrivere il registro"
     if corpo.count(", testo);") < 2:
@@ -11698,6 +11706,184 @@ def hz108(repo: Path, casa: Path) -> str | None:
         return f"congediOrfani sceglie male: {g['tutti']}"
     if g["filtrati"] != ["salvata"]:
         return f"congediOrfani tocca un congedo nel registro o una viva con la scheda aperta, o salta una ferma con la scheda: {g['filtrati']}"
+    return None
+
+
+# HZ280 (12/12/2026): un congedo riaperto, usato e poi caduto in crash non va in claude rm.
+PROVA_ORFANI_RIAPERTA = r"""
+const S = await import(%s);
+const ora = Date.parse("2026-11-13T13:00:00Z");
+const b = (x) => ({ questa: true, tipo: "background", congedo: true, sessionId: x.id + "-s", stato: "errore",
+  ultimo: "2026-11-13T12:40:00Z", nata: "2026-11-12T10:00:00Z", ...x });
+const dati = { sessioni: [b({ id: "riaperta", fineFatta: false, persona: "2026-11-13T12:39:00Z" }),
+  b({ id: "caduta", fineFatta: true, persona: "2026-11-12T09:50:00Z" }), b({ id: "senzaPersona", fineFatta: false })] };
+console.log(JSON.stringify(S.congediOrfani(dati, {}, ora, new Set(["qui:riaperta"])).map((p) => [p.s.id, p.fai])));
+"""
+
+
+def hz280(repo: Path, casa: Path) -> str | None:
+    """congediOrfani non elimina una sessione riaperta dopo il congedo e poi caduta in errore: un messaggio della
+    persona dopo la nascita del lavoro del congedo la tiene. Un /fine caduto senza persona dopo resta rm."""
+    node = shutil.which("node")
+    if not node:
+        return None
+    shutil.copyfile(repo / "shared/volta/mods/arturo/sessioni.js", casa / "sessioni.mjs")
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_ORFANI_RIAPERTA % json.dumps((casa / "sessioni.mjs").as_uri())],
+                       capture_output=True, text=True, encoding="utf-8", timeout=30)
+    if r.returncode != 0:
+        return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[:200]}"
+    g = json.loads(r.stdout.strip().splitlines()[-1])
+    if g != [["caduta", "rm"], ["senzaPersona", "rm"]]:
+        return f"congediOrfani elimina una sessione riaperta e poi in errore, o salva un /fine caduto: {g}"
+    return None
+
+
+# HZ281 (12/12/2026): un /fine finito su un errore API non vale come salvato.
+PROVA_FINE_CADUTO = r"""
+const S = await import(%s);
+const T = Date.parse("2026-11-12T10:00:00Z");
+const s = (x) => ({ tipo: "background", id: "a", sessionId: "S1", host: "qui", stato: "ferma", ultimo: "2026-11-12T10:00:03Z", ...x });
+const c = (x) => ({ sessionId: "S1", id: "a", host: "qui", fase: "fine", da: T, dal: T, ...x });
+const lim = { tipo: "limite", quando: "2026-11-12T10:00:03Z" };
+console.log(JSON.stringify({
+  fine: S.passoCongedo(c({}), s({ errore: lim }), T + 25000),
+  fineOk: S.passoCongedo(c({}), s({}), T + 25000),
+  vecchio: S.passoCongedo(c({}), s({ errore: { tipo: "connessione", quando: "2026-11-12T09:00:00Z" } }), T + 25000),
+  attende: S.passoCongedo(c({ fase: "attende" }), s({ fineFatta: true, errore: lim }), T + 1000),
+  attendeOk: S.passoCongedo(c({ fase: "attende" }), s({ fineFatta: true }), T + 1000),
+}));
+"""
+
+
+def hz281(repo: Path, casa: Path) -> str | None:
+    """passoCongedo non dà per salvato un /fine chiuso dal limite d'uso o dalla connessione persa: stop senza
+    salvata (quindi niente claude rm) e un avviso. Un errore di prima della ripresa non conta."""
+    node = shutil.which("node")
+    if not node:
+        return None
+    shutil.copyfile(repo / "shared/volta/mods/arturo/sessioni.js", casa / "sessioni.mjs")
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_FINE_CADUTO % json.dumps((casa / "sessioni.mjs").as_uri())],
+                       capture_output=True, text=True, encoding="utf-8", timeout=30)
+    if r.returncode != 0:
+        return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[:200]}"
+    g = json.loads(r.stdout.strip().splitlines()[-1])
+    for k in ("fine", "attende"):
+        p = g[k]
+        if p.get("fai") != "stop" or p.get("salvata") or "limite d'uso" not in str(p.get("avviso")):
+            return f"passoCongedo dà per salvato un /fine caduto sul limite d'uso (fase {k}): {p}"
+    for k in ("fineOk", "vecchio", "attendeOk"):
+        if g[k] != {"fai": "stop", "fase": "ferma", "salvata": True}:
+            return f"passoCongedo non salva più un /fine riuscito ({k}): {g[k]}"
+    return None
+
+
+# passiCongedo, congedaFerme e autoSalta di congedo.js su un oggetto finto (HZ282, HZ283): il corpo dei metodi
+# diventa una classe, coi nomi del modulo passati come argomenti.
+PROVA_CONGEDO_GIRI = r"""
+const fs = await import("node:fs");
+const testo = fs.readFileSync(process.argv[1], "utf-8").replace(/\n  },\n/g, "\n  }\n");
+const metodo = (firma) => {
+  const i = testo.indexOf("\n  " + firma);
+  if (i < 0) throw new Error("manca " + firma);
+  return testo.slice(i + 1, testo.indexOf("\n  }\n", i) + 4);
+};
+const vero = Date.now;
+let spinta = 0;
+Date.now = () => vero() + spinta;
+const store = {}, avvisi = [], registro = [];
+let passo = () => ({ fai: "fine", fase: "fine" });
+let congeda = async () => ({});
+const chiave = (s) => `${s?.host ?? "qui"}:${s?.id ?? ""}`;
+const v = {
+  AUTO_PAUSA_MS: 3 * 3600000, CONGEDO_RIPROVA_MS: 60000, CONGEDO_TENTATIVI: 3, chiave,
+  config: async () => ({ congedo: { modo: "acceso", dopoMin: 60 } }), readTextFile: async () => null, writeTextFile: async () => {},
+  daCongedare: (d) => d.sessioni, restanti: () => 99, registroProva: () => [], titolo: (s) => s.id, daQuanto: () => "da ore",
+  diProva: () => false, lascia: (o, campo) => { o[campo] = false; }, registra: (e) => registro.push(e),
+  notify: (n) => avvisi.push(n.title), tettoDi: () => 1000, trova: (l, c) => (l ?? []).find((x) => chiave(x) === chiave(c)),
+  passoCongedo: (...a) => passo(...a), congedaSessione: (...a) => congeda(...a), azioneSessione: async () => ({}),
+  congedoDalVivo: () => false, congedaDalVivo: async () => ({}), congedoSullaCopia: () => null,
+  setShared: (k, x) => { store[k] = x; },
+};
+const corpi = ["passiCongedo(cx) {", "async congedaFerme(cx) {", "autoSalta(kc, s) {"].map(metodo).join("\n");
+const C = new Function(...Object.keys(v), `return class {\n${corpi}\n}`)(...Object.values(v));
+const o = new C();
+o.cartella = "/nessuna"; o.schede = {}; o.congedo = {};
+o.congedi = () => store["arturo.volta.congedi"] ?? {};
+o.aggiorna = o.ricorda = o.riapri = () => {};
+o.congeda = (c) => { const ora = Date.now(); v.setShared("arturo.volta.congedi", { ...o.congedi(), [chiave(c)]: { ...c, fase: "attende", da: ora, dal: ora } }); };
+const corse = [];
+const cx = { spawn: (fn) => corse.push(fn(cx)), notify() {} };
+const giro = async () => { o.passiCongedo(cx); await Promise.all(corse.splice(0)); };
+const out = {};
+if (process.argv[2] === "auto") {
+  // A in una cartella non fidata (rifiutata), B lasciata aperta da un errore: nessuna torna prima in fila
+  o.dati = { sessioni: [{ id: "A", sessionId: "A-s", host: "qui", interazione: "i1" }, { id: "B", sessionId: "B-s", host: "qui", interazione: "i1" }] };
+  congeda = async (c) => (c.id === "A" ? { rifiutata: true, fiducia: true, errore: "cartella non fidata" } : { errore: "non parte" });
+  const scelte = [];
+  for (let i = 0; i < 3; i++) {
+    const prima = Object.keys(o.congedi());
+    await o.congedaFerme(cx);
+    scelte.push(Object.keys(o.congedi()).filter((k) => !prima.includes(k)).join(",") || "-");
+    await giro();
+  }
+  o.dati.sessioni[0].interazione = "i2";   // la persona l'ha usata: rientra
+  await o.congedaFerme(cx);
+  scelte.push(Object.keys(o.congedi()).join(",") || "-");
+  out.scelte = scelte;
+  out.laChiudo = avvisi.filter((t) => t.endsWith(": la chiudo"));
+} else {
+  // un passo appeso, lasciato andare, e il passo dopo che finisce in "togli"
+  o.dati = { sessioni: [{ id: "A", sessionId: "A-s", host: "qui" }] };
+  v.setShared("arturo.volta.congedi", { "qui:A": { id: "A", sessionId: "A-s", host: "qui", fase: "attende", da: Date.now(), dal: Date.now() } });
+  congeda = () => new Promise(() => {});
+  o.congedo["qui:vecchio"] = Date.now();   // un passo appeso di un congedo già uscito dal registro
+  o.passiCongedo(cx);
+  const dentro = Object.keys(o.congedo).sort();
+  spinta = 2500;
+  passo = () => ({ fai: "togli" });
+  o.passiCongedo(cx);
+  out.dentro = dentro;
+  out.dopo = Object.keys(o.congedo);
+  out.registro = o.congedi();
+}
+console.log(JSON.stringify(out));
+"""
+
+
+def giri_congedo(repo: Path, modo: str) -> dict | str | None:
+    node = shutil.which("node")
+    if not node:
+        return None
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_CONGEDO_GIRI, str(repo / "shared/volta/mods/arturo/congedo.js"), modo],
+                       capture_output=True, text=True, encoding="utf-8", timeout=30)
+    if r.returncode != 0:
+        return f"congedo.js non gira: {(r.stderr or r.stdout).strip()[-300:]}"
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+def hz282(repo: Path, casa: Path) -> str | None:
+    """La chiusura automatica rifiutata (cartella non fidata) o lasciata aperta non torna prima in fila: niente
+    secondo "la chiudo" per la stessa sessione, la fila passa alle altre, e chi viene usata di nuovo rientra."""
+    g = giri_congedo(repo, "auto")
+    if g is None or isinstance(g, str):
+        return g
+    if g["scelte"] != ["qui:A", "qui:B", "-", "qui:A"]:
+        return f"la chiusura automatica riprova a ogni giro la stessa sessione rifiutata o lasciata aperta: {g['scelte']}"
+    if g["laChiudo"] != ["A: la chiudo", "B: la chiudo", "A: la chiudo"]:
+        return f"l'avviso 'la chiudo' si ripete per la stessa sessione: {g['laChiudo']}"
+    return None
+
+
+def hz283(repo: Path, casa: Path) -> str | None:
+    """Un passo del congedo appeso e lasciato andare esce da this.congedo, anche quando il passo dopo finisce in
+    "togli"; un passo appeso di un congedo già uscito dal registro si toglie dopo due tetti (occupato.json)."""
+    g = giri_congedo(repo, "appeso")
+    if g is None or isinstance(g, str):
+        return g
+    if g["dentro"] != ["qui:A", "qui:vecchio"]:
+        return f"la prova non parte come atteso: {g['dentro']}"
+    if g["dopo"] != [] or g["registro"] != {}:
+        return f"this.congedo tiene per sempre un passo appeso, e occupato.json non torna libero: {g['dopo']}, {g['registro']}"
     return None
 
 
@@ -21418,7 +21604,7 @@ def hz271(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ201": hz201, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207, "HZ208": hz208, "HZ209": hz209, "HZ210": hz210, "HZ211": hz211, "HZ212": hz212, "HZ213": hz213, "HZ214": hz214, "HZ215": hz215, "HZ216": hz216, "HZ217": hz217, "HZ218": hz218, "HZ219": hz219, "HZ220": hz220, "HZ221": hz221, "HZ222": hz222, "HZ223": hz223, "HZ224": hz224, "HZ225": hz225, "HZ226": hz226, "HZ227": hz227, "HZ228": hz228, "HZ229": hz229, "HZ230": hz230, "HZ231": hz231, "HZ232": hz232, "HZ233": hz233, "HZ234": hz234, "HZ235": hz235, "HZ236": hz236, "HZ237": hz237, "HZ238": hz238, "HZ239": hz239, "HZ241": hz241, "HZ242": hz242, "HZ243": hz243, "HZ244": hz244, "HZ245": hz245, "HZ246": hz246, "HZ247": hz247, "HZ248": hz248, "HZ249": hz249, "HZ250": hz250, "HZ251": hz251, "HZ252": hz252, "HZ253": hz253, "HZ254": hz254, "HZ255": hz255, "HZ256": hz256, "HZ257": hz257, "HZ258": hz258, "HZ259": hz259, "HZ260": hz260, "HZ261": hz261, "HZ262": hz262, "HZ263": hz263, "HZ270": hz270, "HZ271": hz271}
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ201": hz201, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207, "HZ208": hz208, "HZ209": hz209, "HZ210": hz210, "HZ211": hz211, "HZ212": hz212, "HZ213": hz213, "HZ214": hz214, "HZ215": hz215, "HZ216": hz216, "HZ217": hz217, "HZ218": hz218, "HZ219": hz219, "HZ220": hz220, "HZ221": hz221, "HZ222": hz222, "HZ223": hz223, "HZ224": hz224, "HZ225": hz225, "HZ226": hz226, "HZ227": hz227, "HZ228": hz228, "HZ229": hz229, "HZ230": hz230, "HZ231": hz231, "HZ232": hz232, "HZ233": hz233, "HZ234": hz234, "HZ235": hz235, "HZ236": hz236, "HZ237": hz237, "HZ238": hz238, "HZ239": hz239, "HZ241": hz241, "HZ242": hz242, "HZ243": hz243, "HZ244": hz244, "HZ245": hz245, "HZ246": hz246, "HZ247": hz247, "HZ248": hz248, "HZ249": hz249, "HZ250": hz250, "HZ251": hz251, "HZ252": hz252, "HZ253": hz253, "HZ254": hz254, "HZ255": hz255, "HZ256": hz256, "HZ257": hz257, "HZ258": hz258, "HZ259": hz259, "HZ260": hz260, "HZ261": hz261, "HZ262": hz262, "HZ263": hz263, "HZ270": hz270, "HZ271": hz271, "HZ280": hz280, "HZ281": hz281, "HZ282": hz282, "HZ283": hz283}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -22121,7 +22307,7 @@ VELENI = [
     ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '  if (riaperta(c, s)) return { fai: "togli", riaperta: true };\n', ''),
     ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '(Date.parse(s.persona || "") || 0) > Number(c.da) + RIAPERTA_MARGINE_MS', '(Date.parse(s.persona || "") || 0) > 0'),
     ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '  if (!c || !copia?.id || copia.id === c.id) return null;', '  return null;'),
-    ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '    if ((c.fineFatta || s.fineFatta === true) && s.stato !== "lavora") return { fai: "stop", fase: "ferma", salvata: true };', ''),
+    ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '    if ((c.fineFatta || s.fineFatta === true) && s.stato !== "lavora") return s.errore ? { fai: "stop", fase: "ferma", avviso: fineCaduto(nome, s) } : { fai: "stop", fase: "ferma", salvata: true };', ''),
     ('HZ152', 'shared/volta/mods/arturo/volta_sonda.py', '            if not st["fineFatta"] and not tx.startswith(("Another Claude session sent a message", "<agent-message")):', '            if not st["fineFatta"]:'),
     ('HZ152', 'shared/volta/mods/arturo/volta_sonda.py', '            if not st["fineFatta"] and not tx.startswith(("Another Claude session sent a message", "<agent-message")):', '            if not tx.startswith(("Another Claude session sent a message", "<agent-message")):'),
     ('HZ152', 'shared/volta/mods/arturo/congedo.js', '        this.riapri(s);\n        registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "riaperta" });', '        this.ricorda(c);\n        registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "riaperta" });'),
@@ -22430,7 +22616,17 @@ VELENI = [
     ('HZ110', 'shared/volta/mods/arturo/sessioni.js', '  if (ora - v.da < tetto) return { fai: "aspetta" };', '  return { fai: "lancia" };'),
     ('HZ110', 'shared/volta/mods/arturo/sessioni.js', '  return ora - v.da < tetto + ARTURO_PAUSA_MS ? { fai: "appeso" } : { fai: "lancia" };', '  return { fai: "appeso" };'),
     ('HZ110', 'shared/volta/mods/arturo/dati.js', '  if (passo.fai === "aspetta") return voli[chiave].p;\n', ''),
-    ('HZ108', 'shared/volta/mods/arturo/sessioni.js', '    else if (s.stato === "errore") out.push({ s, fai: "rm", avviso:', '    else out.push({ s, fai: "rm", avviso:'),
+    ('HZ108', 'shared/volta/mods/arturo/sessioni.js', '    else if (s.stato === "errore" && !((Date.parse(s.persona', '    else if (!((Date.parse(s.persona'),
+    ('HZ280', 'shared/volta/mods/arturo/sessioni.js', ' && !((Date.parse(s.persona || "") || 0) > (Date.parse(s.nata || "") || 0) + RIAPERTA_MARGINE_MS)) out.push({ s, fai: "rm", avviso:', ') out.push({ s, fai: "rm", avviso:'),
+    ('HZ281', 'shared/volta/mods/arturo/sessioni.js', '    if (s.errore && (Date.parse(s.errore.quando || "") || 0) > dal - 5000) return { fai: "stop", fase: "ferma", avviso: fineCaduto(nome, s) };\n', ''),
+    ('HZ281', 'shared/volta/mods/arturo/sessioni.js', 'if (s.errore && (Date.parse(s.errore.quando || "") || 0) > dal - 5000)', 'if (s.errore)'),
+    ('HZ281', 'shared/volta/mods/arturo/sessioni.js', 'return s.errore ? { fai: "stop", fase: "ferma", avviso: fineCaduto(nome, s) } : { fai: "stop", fase: "ferma", salvata: true };', 'return { fai: "stop", fase: "ferma", salvata: true };'),
+    ('HZ282', 'shared/volta/mods/arturo/congedo.js', '      const s = libere[0];', '      const s = scelte[0];'),
+    ('HZ282', 'shared/volta/mods/arturo/congedo.js', '          if (c.auto) this.autoSalta(kc, s);\n', ''),
+    ('HZ282', 'shared/volta/mods/arturo/congedo.js', 'esito: "lasciata aperta", errore: r.errore });\n          this.autoSalta(kc, s);\n', 'esito: "lasciata aperta", errore: r.errore });\n'),
+    ('HZ282', 'shared/volta/mods/arturo/congedo.js', ' || n.interazione !== (x.interazione || x.ultimo || ""); });', '; });'),
+    ('HZ283', 'shared/volta/mods/arturo/congedo.js', 'Date.now() - this.congedo[kc] }); delete this.congedo[kc]; }', 'Date.now() - this.congedo[kc] }); }'),
+    ('HZ283', 'shared/volta/mods/arturo/congedo.js', '    for (const k of Object.keys(this.congedo)) if (!(k in tutti) && Date.now() - this.congedo[k] >= 2 * tettoDi("congeda")) delete this.congedo[k];\n', ''),
     ('HZ106', 'shared/volta/mods/arturo/volta_sonda.py', '    if any(x > crash[-1][0] for x in nati):\n        return None', '    if False:\n        return None'),
     ('HZ106', 'shared/volta/mods/arturo/volta_sonda.py', '> NASCITE_MIN * 60:', '> NASCITE_MIN * 6000:'),
     ('HZ106', 'shared/volta/mods/arturo/volta_sonda.py', '            s["congedo"] = True', '            pass'),
@@ -22508,10 +22704,10 @@ VELENI = [
     ('HZ93', 'shared/volta/mods/arturo/sessioni.js', '    .sort((a, b) => interazione(a) - interazione(b));', '    .sort((a, b) => interazione(b) - interazione(a));'),
     ('HZ93', 'shared/volta/mods/arturo/sessioni.js', '  return Math.max(0, Math.min((opz.ora ?? 3) - ora,', '  return Math.max(0, Math.min((opz.ora ?? 4) - ora,'),
     ('HZ93', 'shared/volta/mods/arturo/sessioni.js', '      vista: v?.vista ?? adesso, ultima: adesso });', '      vista: adesso, ultima: adesso });'),
-    ('HZ93', 'shared/volta/mods/arturo/sessioni.js', '    if ((c.fineFatta || s.fineFatta === true) && s.stato !== "lavora") return { fai: "stop", fase: "ferma", salvata: true };\n', ''),
+    ('HZ93', 'shared/volta/mods/arturo/sessioni.js', '    if ((c.fineFatta || s.fineFatta === true) && s.stato !== "lavora") return s.errore ? { fai: "stop", fase: "ferma", avviso: fineCaduto(nome, s) } : { fai: "stop", fase: "ferma", salvata: true };\n', ''),
     ('HZ93', 'shared/volta/mods/arturo/congedo.js', '      if (cfg.modo === "prova") {', '      if (cfg.modo === "provaX") {'),
     ('HZ93', 'shared/volta/mods/arturo/congedo.js', '        await writeTextFile(file, JSON.stringify({ ...reg, modo: "prova", prova }, null, 1), testo);\n        return;', '        await writeTextFile(file, JSON.stringify({ ...reg, modo: "prova", prova }, null, 1), testo);\n        this.congeda({ sessionId: scelte[0].sessionId, auto: true }, cx);\n        return;'),
-    ('HZ93', 'shared/volta/mods/arturo/congedo.js', '      if (!scelte.length || restanti(fatti, adesso, cfg) < 1) return;', '      if (!scelte.length) return;'),
+    ('HZ93', 'shared/volta/mods/arturo/congedo.js', '      if (!libere.length || restanti(fatti, adesso, cfg) < 1) return;', '      if (!libere.length) return;'),
     ('HZ93', 'shared/volta/mods/arturo/congedo.js', 'chiuse: [...(reg.chiuse ?? []).slice(-39), { sessionId: s.sessionId, titolo: titolo(s), quando: adesso, interazione: s.interazione || s.ultimo || "" }] }, null, 1), testo);', 'chiuse: [...(reg.chiuse ?? []).slice(-39), { sessionId: s.sessionId, titolo: titolo(s), quando: adesso, interazione: s.interazione || s.ultimo || "" }] }, null, 1), null);'),
     ('HZ93', 'shared/volta/mods/arturo/dati.js', 'modo: ["prova", "acceso", "spento"].includes(c.congedo) ? c.congedo : "prova",', 'modo: ["prova", "acceso", "spento"].includes(c.congedo) ? c.congedo : "acceso",'),
     ('HZ93', 'shared/volta/mods/arturo/volta_sonda.py', 'PROMPT_CONGEDO_AUTO if auto else PROMPT_CONGEDO', 'PROMPT_CONGEDO'),
