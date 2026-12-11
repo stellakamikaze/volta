@@ -93,7 +93,7 @@ export class Guida {
       .when(!forte, (el) => el.border_1().border_color(t.border).text_color(t.foreground).hover((s) => s.bg(t.hover)))
       .on_click((_e, cx) => azione(cx)).child(testo);
     const legenda = h_flex().gap(16).pt(2)
-      .child(h_flex().gap(7).items_center().child(segno(t.blocked, "pulsa")).child(div().text_size(12.5).text_color(t.foreground).child("ti aspetta")))
+      .child(h_flex().gap(7).items_center().child(segno(t.blocked)).child(div().text_size(12.5).text_color(t.foreground).child("ti aspetta")))
       .child(h_flex().gap(7).items_center().child(segno(t.working, "gira")).child(div().text_size(12.5).text_color(t.foreground).child("sta lavorando")))
       .child(h_flex().gap(7).items_center().child(punto(t.done)).child(div().text_size(12.5).text_color(t.foreground).child("ha finito")));
     return v_flex().id("guida").track_focus(this.handle).w_full().p(28).gap(22).bg(t.popover)

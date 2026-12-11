@@ -32,9 +32,8 @@ export const senzaTessere = (lay) => Boolean(lay) && !haTessere(lay);
 export const haCoda = (lay) => (nodo(lay, STACK)?.children ?? []).some((c) => c?.id === CODA);
 export const senzaCoda = (lay) => Boolean(lay) && !haCoda(lay);
 
-// Le tessere sono mostrate al posto del terminale: lo stack "lavoro" ha "casa" come figlio attivo. Senza
-// `active` lo stack mostra il primo figlio, il terminale.
-export const tessereMostrate = (lay) => haTessere(lay) && nodo(lay, STACK).active === CASA;
+// Le tessere mostrate al posto del terminale (lo stack "lavoro" con "casa" attivo) le calcola nota.js da sola,
+// senza import: il 12/12/2026 è uscita tessereMostrate(), che la chiamava solo il banco.
 
 // Il Direttore è mostrato: lo stack "lavoro" ha "coda" come figlio attivo.
 export const codaMostrata = (lay) => haCoda(lay) && nodo(lay, STACK).active === CODA;

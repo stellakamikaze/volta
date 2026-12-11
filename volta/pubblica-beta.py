@@ -86,7 +86,8 @@ def firmatari_fidati() -> Path:
     le sue firme la chiave vera rifirmava qualunque tag per i tester (#7233, revisione del 5/12/2026). Una
     chiave nuova arriva qui solo dentro un mod firmato da una chiave già in elenco, come sulle macchine."""
     base = os.environ.get("VOLTA_FIRME") or Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config" / "herdr-app") / "firme"
-    f = Path(base) / "volta.allowed_signers"
+    # il nome del file viene da FIRMATARI (12/12/2026): prima era scritto due volte, e un cambio ne lasciava uno indietro
+    f = Path(base) / Path(FIRMATARI).name
     if not f.is_file():
         raise Fermo("manca l'elenco delle firme fidate %s: installa Volta su questo Mac, poi rilancia" % f)
     return f

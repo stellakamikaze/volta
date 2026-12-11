@@ -4,7 +4,7 @@
 // mette sulla classe.
 
 import { chiudiCon } from "./sessioni.js";
-import { ANNULLA_MS, CAMBIA, GESTI_MAX, MODI, SOLO_MENU, anteprima, arrivoTrascino, azioni, chiave, chiusa, corrente, dettaglio, fase, gruppi, impostaProgetti, inAnnullo, inAttesa, leggiCambio, menu, mia, mosso, mostrate, motoRiga, nomeProgetto, progettiNoti, progettoApribile, progettoDi, sbirciabile, sessioneDavanti, sessioneDi, titolo, xRiga } from "./sessioni.js";
+import { ANNULLA_MS, CAMBIA, GESTI_MAX, MODI, SOLO_MENU, anteprima, arrivoTrascino, azioni, chiave, chiusa, corrente, dettaglio, gruppi, impostaProgetti, inAnnullo, inAttesa, leggiCambio, menu, mia, mosso, mostrate, motoRiga, nomeProgetto, progettiNoti, progettoApribile, progettoDi, sbirciabile, sessioneDavanti, sessioneDi, titolo, xRiga } from "./sessioni.js";
 import { ICONA, colore, motoDi, movimento, segno, tasti } from "./comuni.js";
 import { MARGINE, PULSANTE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
 import { apriSposta, perSposta } from "./sposta.js";
@@ -329,7 +329,7 @@ export const vista = {
             if (s.annullo) return this.annulla(k, cx);
             return e?.click_count >= 2 ? this.chiedi(s, "nome") : this.premi(s, cx);
           })
-          .child(div().pt(6).child(vivo || sposto || apro || lavoro || this.veglio[k] ? segno(colore(t, d.colore), motoDi(d.colore, !sposto && !apro && !lavoro && !this.veglio[k] && fase(s) === "stasi")) : div().size(8).flex_none()))
+          .child(div().pt(6).child(vivo || sposto || apro || lavoro || this.veglio[k] ? segno(colore(t, d.colore), motoDi(d.colore)) : div().size(8).flex_none()))
           .child(v_flex().flex_1().min_w(0).gap(2)
             // Un titolo scritto (al più 60 caratteri) va a capo su due righe; gli altri si tagliano.
             .child((s.titolo ? div().whitespace_normal() : div().truncate()).id(`vt-${s.host}-${s.id}`).text_size(TESTO.riga).text_color(s.vecchia || s.annullo ? t.muted : t.foreground).child(titolo(s)))

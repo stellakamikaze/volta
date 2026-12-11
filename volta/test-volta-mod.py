@@ -3639,7 +3639,6 @@ def vm81(b: Banco):
     coppia sessione e terminale (#7020: la lettura dell'elenco superava i 500 ms e Herdr la interrompeva); una
     scheda tolta nel giro sparisce subito, e fuori da conFoto schedeDi legge dal vivo."""
     volta = (MOD_JS / "volta.js").read_text(encoding="utf-8")
-    corpo = metodo(volta, "async leggi(cx) {")
     for pezzo in ("conFoto(() => this.ordinaAgentiOra())", "return conFoto(() => conAgenti(d, agents(), (s) => {",
                   "conFoto(() => nuoveInAttesa(prima, this.dati, giaAvvisa))", "conFoto(() => this.idsGiro())"):
         if pezzo not in volta:

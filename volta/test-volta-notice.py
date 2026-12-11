@@ -17,7 +17,6 @@ Il tag di Herdr: VOLTA_TAG_HERDR se c'è, poi il tag v<versione> se il clone lo 
 import os
 import re
 import subprocess
-import sys
 from pathlib import Path
 
 RADICE = Path(__file__).resolve().parent.parent

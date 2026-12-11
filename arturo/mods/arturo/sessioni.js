@@ -718,8 +718,6 @@ export const testoPiano = (t) => String(t ?? "")
 // L'etichetta dell'opzione `i` (da 0): senza il numero davanti se è già il suo ("1 tutte" accanto al tasto 1).
 // La risposta che torna alla sessione resta il testo intero.
 export const etichettaOpzione = (o, i) => testoPiano(o).replace(new RegExp(`^\\s*${i + 1}[\\s.):-]+(?=\\S)`), "");
-// Il conteggio della testata: "Coda · 3", o null con la coda vuota.
-export const rigaCoda = (n) => (Number(n) > 0 ? `Direttore · ${Number(n)}` : null);
 // Il segno del Direttore nella barra di stato (10/12/2026): le sessioni di tutte le macchine ferme su di te.
 // `aspettano` conta domande, permessi ed errori; `finite` le sessioni che hanno finito (gruppo "comando").
 // Torna { aspettano, finite, testo, urgente } o null se non c'è niente: a zero il segno sparisce.

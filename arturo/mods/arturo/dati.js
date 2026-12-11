@@ -76,11 +76,9 @@ export function cacheVolta(nome = "volta") {
 // Un numero intero di arturo.json, non sotto `minimo`; altrimenti quello di serie.
 const numero = (v, serie, minimo) => (Number.isInteger(v) && v >= minimo ? v : serie);
 
+// La cartella di Arturo dal bin di un arturo.json di prima (…/bin/arturo, anche con le barre di Windows).
+// Il 12/12/2026 è uscita radiceDa(), che la usava solo il banco: HZ33 prova config().
 const RADICE_BIN = /^(.+)[\\/]bin[\\/]arturo$/;
-export function radiceDa(bin) {
-  const m = RADICE_BIN.exec(String(bin ?? ""));
-  return m ? m[1] : `${home()}/.claude`;
-}
 
 // Un file c'è e si legge. Un errore di lettura vale no.
 async function esiste(p) {

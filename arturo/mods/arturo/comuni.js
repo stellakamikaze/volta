@@ -28,20 +28,16 @@ export const punto = (colore, d = 8) => div().size(d).flex_none().rounded_full()
 // Transizioni e molle seguono già da sole "Riduci movimento"; loop e rotazioni no, per questo serve qui.
 export const movimento = () => shared("arturo.movimento") !== false && shared("arturo.movimento.ridotto") !== true;
 
-// Quale movimento ha il segno di uno stato: chi lavora gira, chi ti aspetta pulsa, gli altri stanno fermi.
-// `chiave` è il colore del tema della frase di stato (working, blocked, …), come lo dà dettaglio().
-export const motoDi = (chiave, aspetta = chiave === "blocked") => (chiave === "working" ? "gira" : aspetta ? "pulsa" : null);
-
-// Il segno dello stato al posto del pallino fermo. "gira": una stella a quattro punte che fa un giro ogni
-// 2,4 s, nello stesso posto del pallino (non sposta il testo). "pulsa": il pallino va e viene ogni 2 s,
-// più lento della stella del marchio, che chiama. Senza movimento torna il pallino fermo.
-export const GIRO_MS = 2400;
+// Quale segno ha uno stato: chi lavora ha la stella ("gira"), gli altri il pallino (null). `chiave` è il
+// colore del tema della frase di stato (working, blocked, …), come lo dà dettaglio(). Il 12/12/2026 sono
+// usciti "pulsa", PULSA e GIRO_MS: dal 13/11/2026 (#5488) i segni sono fermi e nessuno li leggeva più.
+export const motoDi = (chiave) => (chiave === "working" ? "gira" : null);
 
 // L'interruttore: `acceso` true o false lo mette, null lo gira. Lo dice con un avviso breve.
 export function giraMovimento(acceso = null) {
   const v = acceso === null ? shared("arturo.movimento") === false : Boolean(acceso);
   setShared("arturo.movimento", v);
-  notify({ title: v ? "Movimento acceso" : "Movimento spento", body: v ? undefined : "Le sessioni tengono il pallino fermo.", level: "info", timeout: 3000 });
+  notify({ title: v ? "Movimento acceso" : "Movimento spento", body: v ? undefined : "Le righe entrano ed escono senza dissolvenza.", level: "info", timeout: 3000 });
 }
 
 // Il muto (21/11/2026): spegne i suoni di Herdr quando una sessione ti aspetta o finisce; gli avvisi a
@@ -191,7 +187,7 @@ export class Impostazioni {
         .child(v_flex().flex_1().min_w(0).gap(2)
           .child(div().text_size(13).text_color(t.foreground).child("Movimento"))
           .child(div().whitespace_normal().text_size(12).text_color(t.muted)
-            .child(ridotto ? "Spento da Riduci movimento del sistema." : acceso ? "La stella gira su chi lavora, il pallino pulsa su chi ti aspetta." : "Pallini fermi, righe senza dissolvenza.")))
+            .child(ridotto ? "Spento da Riduci movimento del sistema." : acceso ? "Le righe entrano ed escono in dissolvenza." : "Righe senza dissolvenza.")))
         .child(leva))
       // Il muto: la levetta accesa vuol dire muto, come "Non disturbare" del sistema.
       .child(voce("imp-muto").py(8).items_center()
@@ -231,7 +227,6 @@ export function segnaleImpostazioni(app = false) {
   if (rigaMod(shared("arturo.mod"))?.avviso) return "blocked";
   return app ? "accent" : null;
 }
-export const PULSA = { from: 0.45, to: 1, period: 2000 };
 // Segni fermi (13/11/2026, #5488): ogni segno che girava o pulsava faceva ridisegnare tutta la
 // finestra 30 volte al secondo, il 35% di un processore contro il 4% (misura del 12/11). Chi lavora ha la
 // stella, gli altri il pallino; il colore dice lo stato. `moto` resta per chi chiama: "gira" = la stella.
