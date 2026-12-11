@@ -3394,6 +3394,18 @@ export function conMuto(persona, muto = null) {
   return { ...p, sounds: { ...(oggetto(p.sounds) ?? {}), enabled: !v } };
 }
 
+// Il carattere e la grandezza delle sessioni (11/12/2026): opzioni del layout, e Herdr tiene la scelta in
+// settings.json, campo layouts.<layout>.<chiave>. Il resto del file resta com'era.
+export function conOpzione(persona, layout, chiave, valore) {
+  const p = oggetto(persona) ?? {}, tutti = oggetto(p.layouts) ?? {};
+  return { ...p, layouts: { ...tutti, [layout]: { ...(oggetto(tutti[layout]) ?? {}), [chiave]: valore } } };
+}
+// Il valore accanto a quello di adesso fra le scelte di un'opzione; null in fondo alla fila.
+export function sceltaAccanto(opzione, adesso, passo) {
+  const l = (opzione?.choices ?? []).map((c) => c.value), i = l.indexOf(adesso);
+  return i < 0 ? null : l[i + passo] ?? null;
+}
+
 // --- Un'unione che non riesce (#6314) ------------------------------------------------------------------
 // Chiesto il 21/11/2026: "quando Unisci dà errore, Arturo lo analizza, lo risolve e permette l'unione".
 // I tipi d'errore di arturo progetti unisci --json (bin/unisci.py): gia_unito non è un guasto; transitorio si
