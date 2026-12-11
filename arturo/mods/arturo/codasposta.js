@@ -76,6 +76,9 @@ export const codasposta = {
       // un aggancio che si sta aprendo (clic in coda, veglia) non ha ancora la scheda che Sposta chiude:
       // partirebbe dopo claude stop e riaccenderebbe la copia di partenza (#5635). Si aspetta il giro dopo.
       if (v.dopo > ora || this.apro[k] || this.veglio[k] || this.sposto[k]) continue;
+      // Anche un gesto in corso sulla sessione (12/12/2026): Cambia progetto e allineaSpazi chiudono la scheda e
+      // la riaprono (spostaScheda), e fra le due la coda partiva e la riapertura riaccendeva la partenza.
+      if (this.faccio[k]) continue;
       const mio = (this.spostando = Date.now());
       this.faccio[k] = "sposta";
       this.pubblicaSposto();

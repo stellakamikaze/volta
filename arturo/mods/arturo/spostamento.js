@@ -3,7 +3,7 @@
 // Staccato da dati.js il 27/11/2026 (#5585): dati.js resta la base (config, schede, registro).
 
 import { exec, readTextFile, writeTextFile } from "herdr";
-import { SPOSTA_OGNI_MS, entroDi, esitoSposta, tettoDi, titolo } from "./sessioni.js";
+import { SPOSTA_OGNI_MS, dormito, entroDi, esitoSposta, tettoDi, titolo } from "./sessioni.js";
 import { cacheVolta, chiudiSchede, config, esito, nomeMacchina, pausa, schedeDi, stacca } from "./dati.js";
 import { apriSessione, davantiOra } from "./aperture.js";
 
@@ -104,13 +104,19 @@ async function cambiaVolo(f) {
 // L'attesa dell'esito di uno spostamento staccato e la sua fine, per spostaSessione e per riprendiSposta.
 // A ogni giro segna `preso` in volo.json (questa copia del mod è viva); la voce si toglie dopo la fine, così
 // una ricarica durante l'apertura della scheda la rifà: apriSessione porta davanti una scheda già aperta.
+// Il tetto di SPOSTA_MAX_MS conta il tempo da sveglio (12/12/2026): col coperchio chiuso volta_sposta.py
+// si ferma col Mac, e al risveglio l'attesa dava lo spostamento per perso mentre lavorava ancora. La coda
+// faceva partire il prossimo accanto al primo. I sonni (dormito di sessioni.js) stanno in volo.json, `dormiti`.
 async function attendiSposta(v, dormi) {
   const { s, macchina, file, dal } = v;
   const k = nomeSposta(s);
+  let dormiti = Number(v.dormiti) || 0, ultimo = Date.now();
   for (let giri = 1; ; giri++) {
     await (dormi ? dormi(SPOSTA_OGNI_MS) : pausa(SPOSTA_OGNI_MS));
-    const p = esitoSposta(await readTextFile(file).catch(() => null), dal, Date.now(), nomeMacchina(macchina));
-    await cambiaVolo((d) => { if (d[k]) d[k].preso = Date.now(); });
+    dormiti += dormito(ultimo, Date.now(), SPOSTA_OGNI_MS);
+    ultimo = Date.now();
+    const p = esitoSposta(await readTextFile(file).catch(() => null), dal + dormiti, Date.now(), nomeMacchina(macchina));
+    await cambiaVolo((d) => { if (d[k]) { d[k].preso = Date.now(); d[k].dormiti = dormiti; } });
     // l'attesa una volta al minuto: 25 minuti di giri ogni 5 secondi riempirebbero la traccia
     if (p.attendi) { if (giri === 1 || giri % 12 === 0) await tracciaSposta(s, "attesa", { giri }); continue; }
     await tracciaSposta(s, "esito", { giri, esito: p.fatto ?? p });

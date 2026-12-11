@@ -30,7 +30,8 @@ I passi, in quest'ordine:
      senza macchina. Prima ferma su A una copia partita in ritardo; se su A non si legge o la copia non si
      ferma, non la riprende su DA e risponde con `nonSiSa`, per non tenerla viva su due macchine (rev-5/12 n.20).
   6. segna le due copie e guarda che su DA la copia ferma non abbia un processo: una riaccesa da un aggancio
-     aperto altrove si ferma di nuovo (spegni_partenza, #5875).
+     aperto altrove si ferma di nuovo (spegni_partenza, #5875). Le modifiche portate su A, su DA vanno nello
+     stash "volta-sposta-<sessionId>-partenza" (12/12/2026): la cartella torna pulita per il ritorno.
 Su DA la trascrizione resta com'è. Mai claude rm.
 Lo spostamento parte subito, anche a metà turno (dall'11/12/2026; prima aspettava la fine del turno).
 Prima del passo 1 e prima del 3 guarda se la sessione lavora o aspetta un permesso: se sì, dopo lo stop rilegge
@@ -404,6 +405,9 @@ esci(ok=True)
 # Sulla macchina di arrivo, quando lo spostamento cade dopo APPLICA (#7323, 7/12/2026): il lavoro arrivato va
 # nello stesso stash di indietro(), così la cartella torna pulita e il prossimo tentativo non si ferma su
 # "file non salvati". {"ok", "messo"} oppure {"errore"}.
+# Anche sulla macchina di partenza dopo uno spostamento riuscito (12/12/2026), con l'`impronta` letta da
+# MODIFICHE: il lavoro portato su A restava nella cartella di DA, e il ritorno si fermava su "file non
+# salvati". Se l'impronta non torna (qualcuno ha scritto dopo), la cartella resta com'è.
 SGOMBRA = COMUNE + r'''
 top = os.path.normpath(os.path.join(base, a["top"]))
 rc, out = g(top, "status", "--porcelain")
@@ -411,6 +415,8 @@ if rc != 0:
     esci(errore="lo stato della cartella non si legge: %s" % ultima(out))
 if not out:
     esci(ok=True, messo=False)
+if a.get("impronta") and impronta(top) != a["impronta"]:
+    esci(errore="la cartella è cambiata dopo lo spostamento, e la lascio com'è")
 rc, out = g(top, "stash", "push", "-u", "-m", "volta-sposta-" + a["sid"])
 if rc != 0:
     esci(errore="lo stash non parte: %s" % ultima(out))
@@ -617,6 +623,25 @@ def prepara(da, a, letto):
 
 
 def sposta(da, a, id_lavoro, sid, cartella, progetto=None, titolo=None):
+    """Lo spostamento, con le eccezioni non previste (12/12/2026). Prima le prendeva solo main(), con un errore
+    secco: dopo claude stop la sessione restava ferma su DA, e la cartella su A sporca. Ora un'eccezione dopo
+    lo stop passa da torna() come gli errori previsti. Dopo la ripresa su A la sessione vive là, e l'eccezione
+    arriva come avviso. Un'eccezione dentro torna() non dice dove sia la sessione: `nonSiSa`."""
+    stato = {}
+    try:
+        return _sposta(da, a, id_lavoro, sid, cartella, progetto, titolo, stato)
+    except Exception as e:
+        perche = ("lo spostamento è caduto: %s" % e)[:200]
+        if "fatto" in stato:
+            return dict(stato["fatto"], avviso=perche)
+        if "torna" not in stato:
+            raise
+        if stato.get("tornando"):
+            return {"errore": perche + "; guarda fra le sessioni dove è rimasta", "nonSiSa": True}
+        return stato["torna"](perche, partita=stato.get("partita", False))
+
+
+def _sposta(da, a, id_lavoro, sid, cartella, progetto, titolo, stato):
     for x in (id_lavoro, sid):
         if not vs.ID.fullmatch(x or ""):
             return {"errore": "id di sessione non valido"}
@@ -653,6 +678,7 @@ def sposta(da, a, id_lavoro, sid, cartella, progetto=None, titolo=None):
     def torna(perche, partita=False):
         # `partita`: la ripresa su A è stata lanciata. Una copia partita in ritardo vivrebbe su due macchine
         # con quella di DA: si ferma, e se su A non si legge la sessione non si riapre su DA (rev-5/12 n.20).
+        stato["tornando"] = True
         if partita:
             la = trova(a, sid)
             if la.get("errore"):
@@ -672,6 +698,7 @@ def sposta(da, a, id_lavoro, sid, cartella, progetto=None, titolo=None):
         r = riprendi_su(da, sid, cartella, titolo, INDIETRO % vs.chi(a) if a_meta else "", id_lavoro)
         dove = "riaperta su %s" % vs.chi(da) if not r.get("errore") else "e non si riapre su %s: %s" % (vs.chi(da), r["errore"])
         return {"errore": "%s; la sessione è %s" % (perche, dove)}
+    stato["torna"] = torna
     if a_meta:
         # il turno interrotto può aver fatto un commit o cambiato ramo dopo la prima lettura
         letto = esegui(da, LEGGI, {"cartella": cartella, "sid": sid})
@@ -688,6 +715,7 @@ def sposta(da, a, id_lavoro, sid, cartella, progetto=None, titolo=None):
     dove, progetti = pronto["cartella"], pronto["progetti"]
     if pronto.get("base") and pronto["base"] != dove and vs.nasci(a, cartella=dove, verifica=True).get("fidata") is False:
         dove, progetti = pronto["base"], pronto["progetti_base"]
+    mod = None
     if gi:
         # a sessione ferma il lavoro non cambia più: adesso si legge quello non salvato
         mod = esegui(da, MODIFICHE, {"top": gi["top"], "testa": gi["testa"], "limite": LIMITE_MODIFICHE}, timeout=ATTESA_PACCO)
@@ -709,9 +737,11 @@ def sposta(da, a, id_lavoro, sid, cartella, progetto=None, titolo=None):
     # claude --bg parte solo da una cartella fidata per nome, e un worktree non lo è mai ("Workspace not
     # trusted", provato il 17/11/2026 su 2.1.317, anche con la base dei progetti fidata). Il worktree c'è già
     # su A (PREPARA), e la sessione ci rientra con EnterWorktree e path, che dalla base funziona (#5875).
+    stato["partita"] = True
     nata = riprendi_su(a, sid, dove, titolo, messaggio(da, a, pronto, gi) if a_meta else "")
     if nata.get("errore"):
         return torna("non riparte su %s: %s" % (vs.chi(a), nata["errore"]), partita=True)
+    fatto = stato["fatto"] = {"id": nata["id"], "sessionId": nata.get("sessionId") or sid, "attach": nata["attach"], "macchina": a or "qui", "cartella": dove}
     # Su A col progetto di prima: fonte "teletrasporto", forte per la sonda (FORTI) e senza il segno di
     # /inizio che Cambia progetto lascia e che farebbe scrivere /inizio nella sessione appena spostata; e
     # via il segno di una partenza vecchia, se la conversazione torna dove era già stata.
@@ -727,7 +757,11 @@ def sposta(da, a, id_lavoro, sid, cartella, progetto=None, titolo=None):
     perche = spegni_partenza(da, id_lavoro, sid)
     if perche:
         avvisi.append(perche)
-    fatto = {"id": nata["id"], "sessionId": nata.get("sessionId") or sid, "attach": nata["attach"], "macchina": a or "qui", "cartella": dove}
+    if mod and not mod.get("vuoto"):
+        # il lavoro portato su A, su DA va nello stash (12/12/2026): la cartella torna pulita per il ritorno
+        sg = esegui(da, SGOMBRA, {"top": gi["top"], "sid": sid + "-partenza", "impronta": mod["impronta"]}, timeout=ATTESA_PACCO)
+        if sg.get("errore"):
+            avvisi.append("su %s le modifiche portate restano anche nella cartella di partenza (%s)" % (vs.chi(da), sg["errore"]))
     # La sessione vive già su A: un errore farebbe riaprire a Volta la scheda di partenza, e la
     # conversazione tornerebbe viva su due macchine. Il segno mancato arriva come avviso (#5635).
     return dict(fatto, avviso="; ".join(avvisi)) if avvisi else fatto
