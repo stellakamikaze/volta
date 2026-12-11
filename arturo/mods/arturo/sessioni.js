@@ -2874,16 +2874,16 @@ export const ritardo = (i) => Math.min(i * SCALA_MS, SCALA_MAX);
 
 // Sposta su e Sposta tutto su (sposta.js, 12/11/2026): chi si sposta e come si conta.
 // Perché la sessione non si può spostare, o null. Solo quelle in background: un'interattiva sta in un
-// Terminale, e il suo processo non si ferma da qui. Una che lavora si sposta lo stesso, a turno finito
-// (aFineTurno): la coda di volta.js aspetta che il turno finisca.
+// Terminale, e il suo processo non si ferma da qui. Una che lavora si sposta lo stesso, subito
+// (11/12/2026): il turno si interrompe e riprende di là.
 export function nonSiSposta(s) {
   if (!s) return "Nessuna sessione in questa scheda.";
   if (s.tipo !== "background") return "Si spostano solo le sessioni in background, non quelle aperte in un Terminale.";
   return null;
 }
 
-// Una sessione che sta facendo un turno parte dopo, quando il turno finisce.
-export const aFineTurno = (s) => s?.stato === "lavora";
+// Una sessione che sta facendo un turno: lo spostamento la interrompe, e i testi lo dicono.
+export const alLavoro = (s) => s?.stato === "lavora";
 
 // Le sessioni di "Sposta tutto su <dest>": in background, vive (né chiuse, né in errore, né di una
 // macchina che non risponde), non già su `dest`. `sessioni` è l'elenco visibile di Volta (visibili()).
@@ -2894,12 +2894,12 @@ export const spostabili = (sessioni, dest) => (sessioni ?? []).filter((s) => !s.
 export const perSposta = (s) => (s ? { id: s.id, sessionId: s.sessionId, host: s.host ?? "qui", macchina: s.macchina,
   tipo: s.tipo, stato: s.stato, titolo: titolo(s), progetto: s.progetto ?? null } : null);
 
-// Il conto di "Sposta tutto" su `dest`, per il popup: "3 sessioni", "3 sessioni, 1 a turno finito".
+// Il conto di "Sposta tutto" su `dest`, per il popup: "3 sessioni", "3 sessioni, 1 al lavoro".
 export function contoTutto(sessioni, dest) {
   const l = spostabili(sessioni, dest);
   if (!l.length) return { n: 0, testo: "niente da spostare" };
-  const dopo = l.filter(aFineTurno).length;
-  return { n: l.length, testo: `${l.length === 1 ? "1 sessione" : `${l.length} sessioni`}${dopo ? `, ${dopo} a turno finito` : ""}` };
+  const dopo = l.filter(alLavoro).length;
+  return { n: l.length, testo: `${l.length === 1 ? "1 sessione" : `${l.length} sessioni`}${dopo ? `, ${dopo} al lavoro` : ""}` };
 }
 
 // La macchina dove nasce un progetto aperto da Volta. La scheda del progetto nella memoria dice in

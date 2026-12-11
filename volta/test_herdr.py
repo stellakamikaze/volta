@@ -497,12 +497,13 @@ HZ103 trascinare una sessione su un altro progetto (12/11/2026: "voglio poter fa
      senza movimento e con la macchina giù. volta.js: la pressione sulla riga solo per progetto, il
      movimento sull'elenco, il rilascio sul gruppo che chiama cambia() come Cambia progetto, il clic
      che non apre dopo un trascinamento.
-HZ104 Sposta su dal menu e Sposta tutto su (12/11/2026: "senza interromperlo"): sessioni.js con
+HZ104 Sposta su dal menu e Sposta tutto su (dall'11/12/2026 subito, "interrompendo il task in corso"): sessioni.js con
      node: spostabili() prende le sessioni in background vive delle altre macchine, anche chi lavora, e
-     lascia fuori interattive, chiuse, in errore e di macchine giù; contoTutto() dice quante e quante a
-     turno finito; menu() ha Sposta su… solo in background; comandi.js legge volta-spostatutto-<macchina>.
-     volta_sposta.py rifiuta con lavora: true se la sessione fa un turno, prima di leggere e prima di
-     fermarla, e si ferma se claude stop fallisce e la sessione ha ancora un processo (#5574); volta.js fa girare la coda a ogni giro e non parte su chi lavora; barra, menu e main.js
+     lascia fuori interattive, chiuse, in errore e di macchine giù; contoTutto() dice quante e quante al
+     lavoro; menu() ha Sposta su… solo in background; comandi.js legge volta-spostatutto-<macchina>.
+     volta_sposta.py ferma anche una sessione a metà turno, rilegge il suo git e la riprende di là con un
+     messaggio che chiede l'handoff (a sessione ferma nessun messaggio); una cartella non fidata su A fa
+     riprendere dalla base dei progetti (#7391); e si ferma se claude stop fallisce e la sessione ha ancora un processo (#5574); volta.js fa girare la coda a ogni giro e parte anche su chi lavora; barra, menu e main.js
      hanno la pastiglia, la voce e il popup.
 HZ105 la colonna di sinistra sulla scala comune (13/11/2026, #5371, fase 4 del piano di design): misure.js
      dà spazi, margine, raggi, testo, pulsanti e l'altezza del piede; la cima ha il campo "Cerca o chiedi"
@@ -11167,7 +11168,7 @@ def caso(peso=0, bundle=None, scarica=True, su_a=None):
         return {"ok": True, "messo": True}
     v.esegui = finto
     v.vs.azione = lambda m, verbo, i: st["chiamate"].append("%s@%s" % (verbo, m)) or {}
-    def riprendi(nome, sid, cartella, titolo):
+    def riprendi(nome, sid, cartella, titolo, *a):
         st["chiamate"].append("riprendi@%s" % nome)
         return {"errore": "la sessione abcd1234 non riparte"} if nome == "studio" else {"id": "n1", "attach": ["claude", "attach", "n1"]}
     v.riprendi_su = riprendi
@@ -11328,7 +11329,10 @@ esiti = {}
 for nome, stati, stop, pid in (("subito", ["busy"], {}, None), ("dopo", ["idle", "busy"], {}, None),
                                ("libera", ["idle", "idle", "idle"], {}, None),
                                ("viva", ["idle", "idle", "idle"], {"errore": "rc 1"}, 4242),
-                               ("ferma", ["idle", "idle", "idle"], {"errore": "No job matching"}, None)):
+                               ("ferma", ["idle", "idle", "idle"], {"errore": "No job matching"}, None),
+                               ("permesso", ["waiting"], {}, None),
+                               ("fino", ["busy", "busy"], {}, None), ("fino ferma", ["idle", "idle"], {}, None),
+                               ("fino fidata", ["busy", "busy"], {}, None)):
     giro, chiamate = iter(stati), []
     def finto(macchina, codice, dati, entrata=None, timeout=0):
         if codice is v.TROVA:
@@ -11339,25 +11343,38 @@ for nome, stati, stop, pid in (("subito", ["busy"], {}, None), ("dopo", ["idle",
             return {"rel": "p", "trascrizione": "t", "git": None}
         if codice is v.PREPARA:
             chiamate.append("prepara")
-            return {"cartella": "/x", "progetti": "/y"}
+            return {"cartella": "/x/w", "progetti": "/y/w", "base": "/x", "progetti_base": "/y"}
+        if nome.startswith("fino") and codice is v.PACCO:
+            return {"pacco": "QUJD", "byte": 3}
+        if nome.startswith("fino") and codice is v.SCARICA:
+            chiamate.append("scarica " + dati["progetti"])
+            return {"byte": 3}
+        if nome.startswith("fino") and codice is v.SEGNA:
+            return {"ok": True}
         chiamate.append("altro")
         return {"errore": "fine della prova"}
     v.esegui = finto
     v.vs.azione = lambda m, verbo, i, stop=stop: chiamate.append(verbo) or dict(stop)
-    v.vs.nasci = lambda *a, **k: {"errore": "fine della prova"}
+    v.vs.nasci = lambda *a, **k: {"fidata": nome == "fino fidata"} if k.get("verifica") else {"errore": "fine della prova"}
+    riprese = []
+    def riprendi(macchina, sid, cartella, titolo, prompt="", lavoro=None):
+        riprese.append([macchina, cartella, prompt, lavoro])
+        return {"id": "n1", "attach": ["x"], "sessionId": sid}
+    v.riprendi_su = riprendi
+    v.PAUSA_PARTENZA = 0
     r = v.sposta("qui", "studio", "abcd1234", "abcd1234-0000", "/x")
-    esiti[nome] = {"lavora": r.get("lavora") is True, "chiamate": chiamate, "errore": r.get("errore")}
+    esiti[nome] = {"riprese": riprese, "lavora": r.get("lavora") is True, "chiamate": chiamate, "errore": r.get("errore")}
 print(json.dumps(esiti))
 '''
 
 
 def hz104(repo: Path, casa: Path) -> str | None:
-    """Sposta su dal menu e Sposta tutto su, a turno finito."""
+    """Sposta su dal menu e Sposta tutto su, anche a metà turno."""
     mod = repo / "shared/volta/mods/arturo"
     volta = classe_volta(mod)
     for pezzo, perche in (("      this.passiCongedo(cx);\n      this.giraCoda(cx);", "il giro dell'elenco non fa partire la coda di Sposta"),
-                          ("if (aFineTurno(s) || v.dopo > ora || this.apro[k] || this.veglio[k] || this.sposto[k]) continue;", "la coda sposta una sessione a metà turno"),
-                          ("const ancora = riprovaSposta(v, r, Date.now(), OGNI);\n    if (ancora) this.codaSposta[k] = ancora;", "un turno appena partito toglie la sessione dalla coda"),
+                          ("if (v.dopo > ora || this.apro[k] || this.veglio[k] || this.sposto[k]) continue;", "la coda non sposta subito una sessione che lavora"),
+                          ("const ancora = riprovaSposta(v, r, Date.now(), OGNI);\n    if (ancora) this.codaSposta[k] = ancora;", "un turno non letto toglie la sessione dalla coda"),
                           ('if (verbo === "sposta") return apriSposta(perSposta(this.vistaId(id) ?? s));', "Sposta su… del menu non apre il popup delle macchine")):
         if pezzo not in volta:
             return f"volta.js: {perche}"
@@ -11372,10 +11389,18 @@ def hz104(repo: Path, casa: Path) -> str | None:
     if r.returncode != 0:
         return f"volta_sposta.py non gira: {(r.stderr or r.stdout).strip()[-200:]}"
     t = json.loads(r.stdout.strip().splitlines()[-1])
-    if {k: t["subito"][k] for k in ("lavora", "chiamate")} != {"lavora": True, "chiamate": ["trova"]}:
-        return f"una sessione che lavora non si ferma prima di leggere: {t['subito']}"
-    if not t["dopo"]["lavora"] or "stop" in t["dopo"]["chiamate"]:
-        return f"un turno partito mentre la cartella si prepara viene interrotto: {t['dopo']}"
+    for k in ("subito", "dopo", "permesso"):
+        x = t[k]
+        if x["lavora"] or "stop" not in x["chiamate"] or "leggi" not in x["chiamate"][x["chiamate"].index("stop"):]:
+            return f"una sessione a metà turno non si interrompe subito, o il suo git non si rilegge dopo lo stop ({k}): {x}"
+        if not x["riprese"] or x["riprese"][-1][0] != "qui" or "non è riuscito" not in x["riprese"][-1][2] or x["riprese"][-1][3] != "abcd1234":
+            return f"uno spostamento caduto non fa riprendere il turno interrotto sulla partenza ({k}): {x}"
+    for k, dove, detto in (("fino", ["scarica /y", "/x"], True), ("fino ferma", ["scarica /y", "/x"], False), ("fino fidata", ["scarica /y/w", "/x/w"], True)):
+        x = t[k]
+        if x["errore"] or dove[0] not in x["chiamate"] or x["riprese"][-1][:2] != ["studio", dove[1]]:
+            return f"la sessione non riparte da una cartella fidata ({k}): {x}"
+        if ("handoff" in x["riprese"][-1][2]) is not detto:
+            return f"il turno interrotto riparte senza handoff, o una sessione ferma riceve un messaggio ({k}): {x}"
     if t["libera"]["lavora"] or "stop" not in t["libera"]["chiamate"]:
         return f"una sessione ferma non si sposta: {t['libera']}"
     viva = t["viva"]
@@ -11396,7 +11421,7 @@ def hz104(repo: Path, casa: Path) -> str | None:
     g = json.loads(r.stdout.strip().splitlines()[-1])
     if g["suStudio"] != ["a1", "a2"] or g["suQui"] != ["a3"]:
         return f"spostabili() sbaglia chi va: {g['suStudio']} {g['suQui']}"
-    if [x["testo"] for x in g["conto"]] != ["2 sessioni, 1 a turno finito", "1 sessione", "niente da spostare"]:
+    if [x["testo"] for x in g["conto"]] != ["2 sessioni, 1 al lavoro", "1 sessione", "niente da spostare"]:
         return f"contoTutto() sbaglia il conto: {g['conto']}"
     if g["lavora"] is not None or not g["interattiva"]:
         return f"nonSiSposta() rifiuta chi lavora o accetta un'interattiva: {g['lavora']} {g['interattiva']}"
@@ -12912,7 +12937,7 @@ for nome, rotta in (("bene", None), ("partenza", "qui"), ("arrivo", "studio")):
         return {"errore": "inatteso"}
     v.esegui = finto
     v.vs.azione = lambda m, verbo, i: {}
-    v.riprendi_su = lambda nome_, sid, cartella, titolo: {"id": "n1", "attach": ["ssh", "-t", "studio", "claude", "attach", "n1"]}
+    v.riprendi_su = lambda nome_, sid, cartella, titolo, *a: {"id": "n1", "attach": ["ssh", "-t", "studio", "claude", "attach", "n1"]}
     r = v.sposta("qui", "studio", "abcd1234", "abcd1234-0000", "/x", "prova")
     esiti[nome] = {"r": r, "segni": segni}
 def gira(stato):
@@ -12955,7 +12980,7 @@ def caso(riaccese):
         return {"errore": "inatteso"}
     v.esegui = finto
     v.vs.azione = lambda m, verbo, i: st["stop"].append(m) or {}
-    def riprendi(nome, sid, cartella, titolo):
+    def riprendi(nome, sid, cartella, titolo, *a):
         st["riprendi"] = cartella
         return {"id": "n1", "attach": ["claude", "attach", "n1"]}
     v.riprendi_su = riprendi
@@ -13010,8 +13035,8 @@ def hz122(repo: Path, casa: Path) -> str | None:
     if ar["segni"] != ["studio", "studio", "qui"] or "progetto" not in (ar["r"].get("avviso") or ""):
         return f"un SEGNA fallito all'arrivo non si riprova o non arriva come avviso: {ar}"
     c = t["controlla"]
-    if c[0][1].get("lavora") is not True or c[1] != [0, {"ok": True}]:
-        return f"volta_sonda.py sposta --controlla non dice se la sessione lavora: {c}"
+    if c != [[0, {"ok": True}], [0, {"ok": True}]]:
+        return f"volta_sonda.py sposta --controlla ferma una sessione che lavora: {c}"
     node = shutil.which("node")
     if not node:
         return None
@@ -21167,6 +21192,11 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', '    a_meta = a_meta or ora["aMeta"]\n', ''),
+    ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', ' or ora.get("stato") == "waiting"}', '}'),
+    ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', '        dove, progetti = pronto["base"], pronto["progetti_base"]\n', '        pass\n'),
+    ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', 'messaggio(da, a, pronto, gi) if a_meta else ""', '""'),
+    ('HZ104', 'shared/volta/mods/arturo/codasposta.js', 'if (v.dopo > ora ||', 'if (alLavoro(s) || v.dopo > ora ||'),
     ('HZ102', 'shared/volta/mods/arturo/volta_sposta.py', '            applicato = True\n', ''),
     ('HZ102', 'shared/volta/mods/arturo/volta_sposta.py', 'rc, out = g(top, "stash", "push", "-u", "-m", "volta-sposta-" + a["sid"])\nif rc != 0:\n    esci(errore="lo stash non parte', 'rc, out = 0, ""\nif rc != 0:\n    esci(errore="lo stash non parte'),
     ('HZ102', 'shared/volta/mods/arturo/volta_sposta.py', 'if not out:\n    esci(ok=True, messo=False)\n', ''),
@@ -21966,7 +21996,7 @@ VELENI = [
     ('HZ122', 'shared/volta/mods/arturo/sessioni.js', 'dove è rimasta`, nonSiSa: true };', 'dove è rimasta` };'),
     ('HZ122', 'shared/volta/mods/arturo/volta_sposta.py', '    for _ in range(2):\n        r = esegui(nome, SEGNA, dati)', '    for _ in range(1):\n        r = esegui(nome, SEGNA, dati)'),
     ('HZ122', 'shared/volta/mods/arturo/volta_sposta.py', '    return dict(fatto, avviso="; ".join(avvisi)) if avvisi else fatto', '    return fatto'),
-    ('HZ122', 'shared/volta/mods/arturo/volta_sposta.py', '        print(json.dumps(lavora(resto[0], resto[3]) or {"ok": True}, ensure_ascii=True))', '        print(json.dumps({"ok": True}))'),
+    ('HZ122', 'shared/volta/mods/arturo/volta_sposta.py', 'json.dumps(ora if ora.get("errore") else {"ok": True}', 'json.dumps(ora if ora.get("errore") else {"ok": True, "lavora": ora["aMeta"]}'),
     ('HZ123', 'shared/volta/mods/arturo/sessioni.js', '    if (s && (s.vecchia || chiusa(s)) && !via.has(chiave(s)) && !out.includes(SCHEDA + t.address))', '    if (s && chiusa(s))'),
     ('HZ123', 'shared/volta/mods/arturo/sessioni.js', ' && !via.has(chiave(s)) && !out.includes(SCHEDA', ' && !out.includes(SCHEDA'),
     ('HZ123', 'shared/volta/mods/arturo/volta.js', '.concat(spente) };', ' };'),
@@ -22128,8 +22158,6 @@ VELENI = [
     ('HZ104', 'shared/volta/mods/arturo/sessioni.js', '  if (s.tipo === "background") out.push({ verbo: "sposta", testo: "Sposta su…" });\n', ''),
     ('HZ104', 'shared/volta/mods/arturo/sessioni.js', '  return null;\n}\n\n// Una sessione che sta facendo un turno', '  if (s.stato === "lavora") return "Sta lavorando.";\n  return null;\n}\n\n// Una sessione che sta facendo un turno'),
     ('HZ104', 'shared/volta/mods/arturo/comandi.js', '  if (c.startsWith("volta-spostatutto-")) return { verbo: "volta-spostatutto", arg: dopo("volta-spostatutto-"), lungo: false };\n', ''),
-    ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', '    occupata = lavora(da, sid)\n    if occupata:\n        return occupata\n    # Da qui', '    # Da qui'),
-    ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', '    occupata = lavora(da, sid)\n    if occupata:\n        return occupata\n    letto', '    letto'),
     ('HZ104', 'shared/volta/mods/arturo/volta.js', '      this.passiCongedo(cx);\n      this.giraCoda(cx);', '      this.passiCongedo(cx);'),
     ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', '        if ora.get("errore") or ora.get("pid"):\n', '        if False:\n'),
     ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', '    if fermata.get("errore"):\n', '    if False:\n'),
