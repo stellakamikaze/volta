@@ -300,6 +300,9 @@ def albero(cwd: Path, riferimento: str) -> str:
 
 def verifica(cwd: Path, tag: str, firmatari: Path) -> None:
     rc, out = corri(["git", "-c", "gpg.format=ssh", "-c", "gpg.ssh.allowedSignersFile=%s" % firmatari, "verify-tag", tag], cwd)
+    # verify-tag accetta anche una firma GPG di qualunque chiave nel portachiavi: si vuole quella SSH (9/12/2026)
+    if rc == 0 and "-----BEGIN SSH SIGNATURE-----" not in corri(["git", "cat-file", "tag", tag], cwd)[1]:
+        raise Fermo("il tag %s non ha la firma di Volta: la firma non è SSH" % tag)
     if rc != 0 or corri(["git", "cat-file", "-t", "refs/tags/" + tag], cwd)[1].strip() != "tag":
         raise Fermo("il tag %s non ha la firma di Volta: %s" % (tag, out.splitlines()[-1][:200] if out else "rc %d" % rc))
 
@@ -314,6 +317,17 @@ def tag_della_fonte(repo: Path, commit: str, estratto: Path) -> str:
             verifica(repo, tag, firmatari_fidati())
             return tag
     raise Fermo("la cartella arturo/ del commit %s non ha un tag volta-mod firmato: prima volta/dirama.py" % commit[:7])
+
+
+def ultimo_tag_firmato(repo: Path) -> str:
+    """Il tag volta-mod-<N> più alto della fonte, verificato con le firme fidate: il volta_mod.py di cui fidarsi
+    quando il commit non ha un tag suo (--pubblico)."""
+    git(repo, "fetch", "-q", "origin", "+refs/tags/volta-mod-*:refs/tags/volta-mod-*")
+    elenco = tag_mod(repo)
+    if not elenco:
+        raise Fermo("la fonte non ha un tag volta-mod firmato: prima volta/dirama.py")
+    verifica(repo, elenco[-1][1], firmatari_fidati())
+    return elenco[-1][1]
 
 
 def tag_dei_tester(clone: Path, tag: str, cercato: str) -> bool:
@@ -435,6 +449,8 @@ def pubblica(argv: list, tmp: Path) -> str:
     url = os.environ.get("VOLTA_BETA_SORGENTE") or "https://github.com/%s.git" % nome_repo
 
     if "--commit" in argv:
+        if argv.index("--commit") + 1 >= len(argv):
+            raise Fermo("--commit vuole un commit: --commit <sha o ramo>")
         riferimento = argv[argv.index("--commit") + 1]
     else:
         git(repo, "fetch", "-q", "origin")
@@ -442,7 +458,16 @@ def pubblica(argv: list, tmp: Path) -> str:
     commit = git(repo, "rev-parse", "--verify", riferimento + "^{commit}")
     script_aggiornato(repo, commit, tmp)
     estratto = estrai(repo, commit, tmp)
-    vm = carica_mod(estratto)
+    # prima la firma, poi il codice: carica_mod esegue volta_mod.py, e lo prende solo da un tag firmato
+    # (9/12/2026, revisione). --pubblico non chiede il tag del commit: usa volta_mod.py dell'ultimo tag firmato.
+    if pubblico:
+        tag_mod_fonte = ""
+        firmato = tmp / "firmato"
+        firmato.mkdir()
+        vm = carica_mod(estrai(repo, ultimo_tag_firmato(repo), firmato))
+    else:
+        tag_mod_fonte = tag_della_fonte(repo, commit, estratto)
+        vm = carica_mod(estratto)
     build = build_del_canale(canale, vm)
     tag = "v" + build["versione"]
 
@@ -464,7 +489,6 @@ def pubblica(argv: list, tmp: Path) -> str:
     rc, out = corri(["git", *accesso, "clone", "--quiet", url, clone])
     if rc != 0:
         raise Fermo("non riesco a clonare %s: %s" % (url, out.splitlines()[-1][:200] if out else "rc %d" % rc))
-    tag_mod_fonte = tag_della_fonte(repo, commit, estratto)
     salvato = prepara_main(clone, estratto, commit, nome_repo)
     nuovo_tag = tag_dei_tester(clone, tag_mod_fonte, albero(repo, commit))
     if nuovo_tag and not chiave().is_file():

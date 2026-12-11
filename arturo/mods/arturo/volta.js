@@ -84,8 +84,9 @@ const TETTI_ATTESE = () => ({ noteInCorso: tettoDi("note"), davantiInCorso: tett
   leggoUf: tettoDi("capo"), autoLavora: tettoDi("azione"), riprendoDaSola: tettoDi("ripresa"), handoffLavora: tettoDi("azione"),
   staccoLavora: tettoDi("congeda"), allineaLavora: tettoDi("congeda"), orfaniLavora: tettoDi("respawn"), spostando: SPOSTA_MAX_MS,
   apro: tettoDi("nasci"), sposto: tettoDi("porta"), porto: tettoDi("cambia"), inizio: tettoDi("inizia") });
-// il controllo del mod: volta_mod.py controlla (300 s) più stato (20 s)
-const TETTO_MOD = 320000;
+// il controllo del mod: volta_mod.py controlla (480 s) più stato (20 s). Con 300 s un clone lento più il
+// controllo del mod nuovo superava il tetto, e il controllo moriva a metà (revisione, 9/12/2026)
+const TETTO_MOD = 500000;
 
 // Il mod si aggiorna da solo: volta_mod.py (fuori dalla cartella del mod, così un mod rotto non lo
 // ferma) scarica, controlla con herdr-app check e scambia; Herdr ricarica il mod a file cambiati.
@@ -99,7 +100,7 @@ export async function controllaMod(py) {
   if (controlloMod) registra("attesa appesa", { attesa: "controlloMod", ms: Date.now() - controlloMod });
   const mio = (controlloMod = Date.now());
   try {
-    await exec(py, [script, "controlla"], { timeout: 300000 });
+    await exec(py, [script, "controlla"], { timeout: 480000 });
   } catch { /* l'esito sta in mod-stato.json */ }
   try {
     const r = await exec(py, [script, "stato"], { timeout: 20000 });
@@ -659,7 +660,20 @@ export class Volta {
   async leggiSenzaFermarsi(cx) {
     const ora = Date.now();
     if (this.letturaDa) {
-      if (ora - this.letturaDa < LETTURA_MS) { this.rileggi = true; return; }
+      if (ora - this.letturaDa < LETTURA_MS) {
+        // La lettura chiesta intanto parte alla fine di quella in corso. Una lettura interrotta non finisce
+        // mai, e la chiesta aspettava il giro dopo: fino a 30 s, 12 volte nel registro dell'8-9/12/2026.
+        // Qui riprova appena quella in corso conta come appesa.
+        if (!this.rileggi) {
+          const da = this.letturaDa;
+          cx.spawn(async (cx) => {
+            await cx.sleep(da + LETTURA_MS - ora + 100);
+            if (this.rileggi && this.letturaDa === da) await this.leggiSenzaFermarsi(cx);
+          });
+        }
+        this.rileggi = true;
+        return;
+      }
       registra("lettura appesa", { ms: ora - this.letturaDa, livello: "avviso" });
       this.testoLetto = null;
     }

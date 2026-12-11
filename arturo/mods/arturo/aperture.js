@@ -475,7 +475,29 @@ export async function segnaGuardata(indirizzo, adesso = Date.now()) {
 // giro automatico (allineaSpazi) sempre. `opz.dietro`: un giro automatico, mai davanti. `opz.fuoco`: la
 // scheda che era davanti al momento del gesto, se il gesto è partito prima di apriSessione. `opz.qui`: la
 // scheda nuova nello spazio di questa macchina anche per una sessione di un'altra (aggancia, apriTutte).
+// Due aperture della stessa sessione insieme (il clic in Volta e il clic sul gruppo, o due copie del mod)
+// facevano due schede: tutte e due non trovavano la scheda e ne chiedevano una (revisione, 9/12/2026). La
+// seconda aspetta che la prima finisca, poi trova la scheda e la porta davanti. Il segno sta in shared,
+// visibile a ogni copia del mod; un segno più vecchio di APRO_TETTO è di un'apertura caduta e non conta.
+const APRO_TETTO = 30000;
 export async function apriSessione(s, argv, pronta = false, opz = {}) {
+  // la scheda davanti si legge al gesto, prima dell'attesa
+  opz = { ...opz, fuoco: opz.fuoco !== undefined ? opz.fuoco : davantiOra() };
+  const k = chiaveSessione(s);
+  const inCorso = () => Date.now() - (shared("arturo.volta.aprendo")?.[k] ?? 0) < APRO_TETTO;
+  for (let i = 0; i <= APRO_TETTO / CERCA_OGNI && inCorso(); i++) await pausa(CERCA_OGNI);
+  const mio = Date.now();
+  setShared("arturo.volta.aprendo", { ...(shared("arturo.volta.aprendo") ?? {}), [k]: mio });
+  try {
+    return await apriSessioneSola(s, argv, pronta, opz);
+  } finally {
+    const v = { ...(shared("arturo.volta.aprendo") ?? {}) };
+    if (v[k] === mio) delete v[k];
+    setShared("arturo.volta.aprendo", v);
+  }
+}
+
+async function apriSessioneSola(s, argv, pronta, opz) {
   const fuoco = opz.fuoco !== undefined ? opz.fuoco : davantiOra();
   const davanti = () => !opz.dietro && davantiOra() === fuoco;
   const schede = schedeDi(s);
@@ -530,7 +552,13 @@ export async function apriSessione(s, argv, pronta = false, opz = {}) {
 async function aspettaClaude(indirizzo, ms) {
   // a giri contati, come la ricerca della scheda: con una pausa che torna subito il ciclo finisce lo stesso
   const giri = Math.ceil(ms / VISIBILE_OGNI);
+  let giuPrima = false;
   for (let i = 0; i < giri; i++) {
+    // La scheda morta senza Claude per due sguardi di fila (claude attach non è partito): la veglia lo dice
+    // subito. Prima aspettava tutta l'attesa, e l'errore arrivava dopo 6,5 s (registro dell'8-9/12/2026).
+    const giu = morta(indirizzo);
+    if (giu && giuPrima) return null;
+    giuPrima = giu;
     let t = null;
     try { t = terminals().find((x) => x.address === indirizzo) ?? null; } catch { t = null; }
     if (claudeDavanti(t)) {

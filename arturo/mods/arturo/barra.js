@@ -217,10 +217,10 @@ export class Barra {
     cx.spawn(async (cx) => {
       let r = { ok: false, errore: "la lettura dei todo non è riuscita" };
       try {
-        r = await todo(["--json"]);
-        // I progetti dalla memoria di Arturo. Con un Arturo che non ha ancora il comando: le cartelle dei
-        // progetti e le righe di stato del suo archivio, come prima (una fonte esterna può non averle).
-        this.memoria = await progettiMemoria();
+        // I todo e i progetti dalla memoria di Arturo insieme: sono due processi indipendenti, e in fila il
+        // giro aspettava la somma (revisione, 9/12/2026). Con un Arturo che non ha ancora il comando: le
+        // cartelle dei progetti e le righe di stato del suo archivio, come prima (una fonte esterna può non averle).
+        [r, this.memoria] = await Promise.all([todo(["--json"]), progettiMemoria()]);
         if (!this.memoria) {
           this.cartelle = await cartelle();
           const st = await todo(["progetti", "--json"]);
@@ -245,9 +245,11 @@ export class Barra {
           // Uno spazio aperto col nome alternativo trova lo stesso progetto.
           for (const a of p.alias ?? []) if (!(a in mappa)) mappa[a] = mappa[p.chiave];
         }
-        setShared("arturo.progetti", mappa);
+        // in shared solo se cambiano: ogni scrittura ridisegna le parti che le leggono (revisione, 9/12/2026)
+        if (JSON.stringify(mappa) !== JSON.stringify(shared("arturo.progetti") ?? null)) setShared("arturo.progetti", mappa);
         // Per le tessere di ⌘T (casa.js): i progetti nell'ordine della barra, con la frase dello stato.
-        setShared("arturo.casa.progetti", tutti.map((p) => ({ chiave: p.chiave, titolo: p.titolo, frase: frase(p.stato, p) })));
+        const casa = tutti.map((p) => ({ chiave: p.chiave, titolo: p.titolo, frase: frase(p.stato, p) }));
+        if (JSON.stringify(casa) !== JSON.stringify(shared("arturo.casa.progetti") ?? null)) setShared("arturo.casa.progetti", casa);
         setShared("arturo.letto", Date.now());
         this.settimana();
       }
