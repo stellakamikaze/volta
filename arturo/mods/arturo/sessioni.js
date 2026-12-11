@@ -1509,6 +1509,46 @@ export function daRiagganciare(schede, sessioni, adesso, opz = {}) {
   return out;
 }
 
+// Le schede rimaste con la sola shell dopo la fine della loro sessione (#7482, 11/12/2026: "se chiudo l'ultima
+// sessione di uno spazio deve chiudersi anche lo spazio"). Con /exit, claude stop o un congedo fatto altrove
+// claude attach esce ("Session a1 has exited.") e nella scheda resta la shell: la scheda teneva vivo lo spazio.
+// Una scheda nuda, in un pannello, con l'etichetta di una sessione finita: la riga è chiusa, oppure la macchina
+// risponde e la riga non c'è. Una sessione viva, addormentata, in errore o staccata non è finita. `prima`:
+// { indirizzo: { da, perche } } del giro di prima; si chiude solo se la sessione resta finita per FINITA_MS
+// (chiusa) o ASSENTE_MS (senza riga: una lettura può perderla). `opz`: { terminali, visti, occupate (chiavi con
+// un gesto in corso), miei: indirizzi che questa finestra può chiudere }. Torna { chiudi: [indirizzo], viste }.
+export const FINITA_MS = 10000, ASSENTE_MS = 90000;
+export function daChiudereVuote(dati, prima, adesso, opz = {}) {
+  const chiudi = [], viste = {};
+  if (!dati) return { chiudi, viste };
+  const l = dati.sessioni ?? [];
+  const muti = mute(dati);
+  const note = new Set((dati.macchine ?? []).map((m) => m?.host));
+  const dentro = occupanti(l);
+  for (const t of opz.terminali ?? []) {
+    const a = t?.address;
+    const k = etichettaVista(t);
+    if (!k || !String(k).includes(":") || !opz.visti?.has(a) || !opz.miei?.has(a) || dentro[a] || opz.occupate?.has(k) || !forseNuda(t)) continue;
+    const s = l.find((x) => chiave(x) === k);
+    const host = String(k).slice(0, String(k).indexOf(":"));
+    if (s ? !chiusa(s) : muti[host] || !note.has(host)) continue;
+    const perche = s ? "chiusa" : "assente";
+    const v = prima?.[a];
+    const da = v?.perche === perche && v.k === k ? v.da : adesso;
+    viste[a] = { da, perche, k };
+    if (adesso - da >= (s ? FINITA_MS : ASSENTE_MS)) chiudi.push(a);
+  }
+  return { chiudi, viste };
+}
+// Nella shell rimasta nessuno ha scritto: dopo l'uscita della sessione c'è solo il prompt (al più la riga di
+// ssh e un prompt su due righe), o nient'altro che il prompt. Chi usa quella shell la tiene.
+export function shellIntatta(schermo) {
+  const righe = String(schermo ?? "").replace(/\u001b\[[0-9;?<>]*[A-Za-z]/g, "").split(/\r?\n/).filter((r) => r.trim());
+  const i = righe.reduce((u, r, j) => (/^\s*Session [\w-]+ has exited\./.test(r) ? j : u), -1);
+  const dopo = righe.slice(i + 1).filter((r) => !/^\s*Connection to \S+ closed\./.test(r));
+  return dopo.length >= 1 && dopo.length <= (i >= 0 ? 2 : 1) && /[%$#>❯]\s*$/.test(dopo[dopo.length - 1]);
+}
+
 // La scheda che va nello spazio del suo progetto (14/11/2026: "il progetto associato alle sessioni
 // non viene aggiornato in tempo reale"). aggancia() di aperture.js sceglie lo spazio solo quando apre la scheda:
 // se il progetto arriva dopo (un file scritto, il progetto dedotto dal contenuto), la scheda restava in
@@ -3190,7 +3230,7 @@ export function lascia(o, campo, mio, k = undefined) {
 // l'installazione finché la lista non è vuota. Le letture (giro dell'elenco, note, microfono) non contano:
 // una ricarica le rifà da sola. I campi sono quelli di Volta in volta.js: numeri, true o mappe per chiave.
 export const LAVORI_OCCUPATO = ["apro", "veglio", "faccio", "sposto", "spostando", "codaSposta", "porto", "inizio", "congedo",
-  "escono", "autoLavora", "staccoLavora", "riaggancioLavora", "allineaLavora", "orfaniLavora", "handoffLavora"];
+  "escono", "autoLavora", "staccoLavora", "riaggancioLavora", "vuoteLavora", "allineaLavora", "orfaniLavora", "handoffLavora"];
 export function lavoriInCorso(o, campi = LAVORI_OCCUPATO) {
   return campi.filter((c) => { const v = o?.[c]; return v && typeof v === "object" ? Object.keys(v).length > 0 : Boolean(v); });
 }
