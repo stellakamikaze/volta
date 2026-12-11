@@ -1422,6 +1422,22 @@ export function sparite(prima, adesso, tolti = {}, ora = Date.now(), occupate = 
 // l'interazione della sessione, e la scheda riagganciata al clic si staccava di nuovo al minuto dopo
 // l'uscita dal primo piano. Il 27/11 su un portatile una sessione di un'altra macchina si è staccata 8 volte in 3 ore.
 export const STACCA_DOPO_MS = 45 * 60000;
+// Una scheda guardata dalla finestra di un'altra macchina vale come guardata qui (11/12/2026): la finestra del
+// Mac staccava la scheda che la persona leggeva da un'altra macchina 18-37 secondi dopo ogni apertura, e il
+// riaggancio ristampava la conversazione. Ogni finestra scrive sul terminale, nel suo core, l'etichetta
+// arturo.guardata con l'ora, al più ogni GUARDATA_OGNI_MS.
+export const GUARDATA = "arturo.guardata";
+export const GUARDATA_OGNI_MS = 60000;
+// Le ore guardate per indirizzo: quelle di questa finestra e quelle scritte sui terminali, la più recente.
+// Un'ora nel futuro (l'orologio di un'altra macchina avanti) vale adesso.
+export function guardateDaTutti(guardate, terminali, adesso) {
+  const out = { ...(guardate ?? {}) };
+  for (const t of terminali ?? []) {
+    const v = Number(t?.labels?.[GUARDATA]);
+    if (Number.isFinite(v) && v > 0) out[t.address] = Math.max(out[t.address] ?? 0, Math.min(v, adesso));
+  }
+  return out;
+}
 export function daStaccare(schede, sessioni, adesso, opz = {}) {
   const soglia = adesso - STACCA_DOPO_MS;
   const l = sessioni ?? [];

@@ -551,7 +551,8 @@ HZ117 le correzioni piccole della fase F2 (14/11/2026): la colonna di Volta dice
      Python solo senza orologio o se l'orologio getta (#5579).
 HZ118 lo stacco delle schede ferme (F3.2 di #5587, 14/11/2026): daStaccare sceglie le schede in un pannello
      che agganciano una sessione ferma da 45 minuti, per macchina e id insieme, prima la più vecchia, mai
-     quella in primo piano, una guardata negli ultimi 45 minuti (27/11/2026), una che lavora, aspetta o ha
+     quella in primo piano, una guardata negli ultimi 45 minuti (27/11/2026), qui o dalla finestra di
+     un'altra macchina (etichetta arturo.guardata, 11/12/2026), una che lavora, aspetta o ha
      un lavoro in corso; staccaAggancio manda Ctrl+Z solo
      se in primo piano gira l'aggancio di quella sessione (anche via ssh) e dice ok solo se la shell torna;
      volta.js stacca ogni minuto e riaggancia la scheda staccata quando torna in primo piano.
@@ -12263,7 +12264,7 @@ def hz128(repo: Path, casa: Path) -> str | None:
 
 
 PROVA_STACCO = r"""
-import { daStaccare, STACCA_DOPO_MS } from "./sessioni.mjs";
+import { daStaccare, guardateDaTutti, STACCA_DOPO_MS } from "./sessioni.mjs";
 import { staccaAggancio, impostaDormi } from "./dati.mjs";
 import { inviati } from "./herdr.mjs";
 impostaDormi(async () => {});
@@ -12279,13 +12280,18 @@ const visti = new Set(Object.keys(schede).filter((k) => k !== "t6"));
 const scelte = daStaccare(schede, sessioni, ora, { davanti: "t5", visti, no: new Set(["t10"]) }).map((x) => x.indirizzo);
 // t9 guardata 2 minuti fa resta, t1 guardata 50 minuti fa si stacca (27/11/2026)
 const guardate = daStaccare(schede, sessioni, ora, { davanti: "t5", visti, no: new Set(["t10"]), guardate: { t9: ora - 2 * 60000, t1: ora - 50 * 60000 } }).map((x) => x.indirizzo);
+// t9 guardata un minuto fa dalla finestra di un'altra macchina (l'etichetta sul terminale) resta; t1 ha l'etichetta vecchia (11/12/2026)
+const etichette = [{ address: "t9", labels: { "arturo.guardata": String(ora - 60000) } }, { address: "t1", labels: { "arturo.guardata": String(ora - 50 * 60000) } }, { address: "t4" }, { address: "t3", labels: { "arturo.guardata": "boh" } }];
+const unite = guardateDaTutti({ t1: ora - 60 * 60000, t2: ora - 5 }, [...etichette, { address: "t2", labels: { "arturo.guardata": String(ora - 9000) } }, { address: "t8", labels: { "arturo.guardata": String(ora + 999999) } }], ora);
+const unioneOk = unite.t1 === ora - 50 * 60000 && unite.t2 === ora - 5 && unite.t8 === ora && !("t3" in unite) && !("t4" in unite);
+const daAltri = daStaccare(schede, sessioni, ora, { davanti: "t5", visti, no: new Set(["t10"]), guardate: guardateDaTutti({}, etichette, ora) }).map((x) => x.indirizzo);
 const s = bg("a1", "qui", 50), sr = bg("b1", "studio", 90, { attach: ["ssh", "-t", "studio", "/x/claude", "attach", "b1"] });
 const esiti = {};
 for (const [t, x] of [["fg", s], ["altro", s], ["gia", s], ["resta", s], ["ssh", sr], ["lento", s]]) {
   const prima = inviati.length;
   esiti[t] = { r: await staccaAggancio(t, x), tasti: inviati.slice(prima).filter((a) => a[0] === "keys") };
 }
-console.log(JSON.stringify({ scelte, guardate, dopo: STACCA_DOPO_MS, esiti }));
+console.log(JSON.stringify({ scelte, guardate, daAltri, unioneOk, dopo: STACCA_DOPO_MS, esiti }));
 process.exit(0);
 """
 
@@ -12299,7 +12305,9 @@ def hz118(repo: Path, casa: Path) -> str | None:
                           ("    this.apri(s, s.attach, false, cx);\n  }\n\n  // Il ponte del microfono", "il riaggancio non passa dalla strada del clic (apri)"),
                           ('davanti: focused()?.terminal ?? null, visti, no', "lo stacco non salta la scheda in primo piano o quelle fuori dai pannelli"),
                           ("      if (k) this.guardate[k] = Date.now();\n", "Volta non ricorda quando una scheda è stata in primo piano"),
-                          ("visti, no, guardate: this.guardate })", "lo stacco non sa quali schede sono state guardate da poco")):
+                          ("visti, no, guardate: guardateDaTutti(this.guardate, terminals(), Date.now()) })", "lo stacco non sa quali schede sono state guardate da poco, qui o da un'altra macchina"),
+                          ("      this.segnaGuardata(k);\n", "Volta non scrive sul terminale che lo guardi: un'altra macchina lo stacca"),
+                          ("    segnaGuardata(k);\n  }\n", "segnaGuardata non scrive l'etichetta")):
         if pezzo not in vj:
             return f"volta.js: {perche}"
     node = shutil.which("node")
@@ -12332,6 +12340,10 @@ def hz118(repo: Path, casa: Path) -> str | None:
         return f"daStaccare sceglie male (attese t9 poi t1, ferme da 70 e 50 minuti): {d['scelte']}"
     if d["guardate"] != ["t1"]:
         return f"daStaccare stacca una scheda guardata da poco: la scheda riagganciata al clic si stacca di nuovo (atteso t1): {d['guardate']}"
+    if d["daAltri"] != ["t1"] or not d["unioneOk"]:
+        return f"daStaccare stacca una scheda che la persona guarda da un'altra macchina (atteso t1): {d['daAltri']} {d['unioneOk']}"
+    if 'hc(["label", indirizzo, `${GUARDATA}=${adesso}`])' not in (mod / "aperture.js").read_text(encoding="utf-8"):
+        return "aperture.js: segnaGuardata non scrive l'etichetta arturo.guardata"
     es = d["esiti"]
     ctrlz = [["keys", "fg", "ctrl+z"]]
     if es["fg"] != {"r": {"ok": True}, "tasti": ctrlz}:
@@ -22000,6 +22012,9 @@ VELENI = [
     ('HZ118', 'shared/volta/mods/arturo/volta.js', '    cx.timer.every(OGNI_AUTO, (cx) => this.staccaFerme(cx));\n', ''),
     ('HZ118', 'shared/volta/mods/arturo/sessioni.js', '    if ((opz.guardate?.[indirizzo] ?? 0) > soglia) continue;\n', ''),
     ('HZ118', 'shared/volta/mods/arturo/volta.js', '      if (k) this.guardate[k] = Date.now();\n', ''),
+    ('HZ118', 'shared/volta/mods/arturo/sessioni.js', '    if (Number.isFinite(v) && v > 0) out[t.address] = Math.max(out[t.address] ?? 0, Math.min(v, adesso));\n', ''),
+    ('HZ118', 'shared/volta/mods/arturo/congedo.js', 'guardateDaTutti(this.guardate, terminals(), Date.now())', 'this.guardate'),
+    ('HZ118', 'shared/volta/mods/arturo/volta.js', '      this.segnaGuardata(k);\n', ''),
     ('HZ125', 'shared/volta/mods/arturo/sessioni.js', '    if (!uguale || v.letto === letto || indirizzo === opz.davanti', '    if (!uguale || indirizzo === opz.davanti'),
     ('HZ125', 'shared/volta/mods/arturo/sessioni.js', '    if (!spazio.libero && chiaveProgetto(spazio.nome) === kp) continue;', '    if (!spazio.libero && spazio.nome === p) continue;'),
     ('HZ125', 'shared/volta/mods/arturo/sessioni.js', '  return { sposta: sposta.slice(0, 1), visti };', '  return { sposta, visti };'),

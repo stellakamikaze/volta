@@ -173,8 +173,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   locale prima di ogni push. Senza node nel PATH `test_herdr.py` e `test-volta-mod.py` escono rossi prima dei casi
   (HZ253, VM90): i casi dei moduli JS uscirebbero verdi senza provare niente, e `pubblica-mod.py` salverebbe un mod
   non provato. La CI (`.github/workflows/volta.yml`) li lancia tutti, ma dal 16/11/2026 parte solo a
-  mano e sulle pull request: a ogni push il runner macOS bruciava circa 40 minuti della quota di Actions, e la
-  quota è finita. Un banco nuovo in `volta/` entra in questo elenco e in `volta.yml` (PB22 lo controlla).
+  mano e sulle pull request, sul runner macOS di GitHub (dall'11/12/2026, gratuito sul repository pubblico).
+  Un banco nuovo in `volta/` entra in questo elenco e in `volta.yml` (PB22 lo controlla).
 - Il ciclo di vita di una sessione chiusa (17/11/2026, #5875): ⌘W, la X o Chiudi fanno il congedo
   (`passoCongedo` di `sessioni.js`, applicato da `passiCongedo` di `congedo.js`): /fine una volta sola, poi
   `claude stop` e `claude rm`; la copia nata dalla ripresa riceve il congedo (`congedoSullaCopia`). Una
@@ -994,7 +994,7 @@ Il controllo dell'albero sta nel repository (F8 lotto 8, 30/11/2026): `volta/igi
 `tests/igiene.py` di Arturo con in più l'elenco `PROGETTI` e le `ECCEZIONI`. Un termine nuovo di Arturo va
 copiato anche qui, sempre come impronta (`python3 volta/igiene.py --impronta < file`).
 
-- Il job `nomi-privati` di `.github/workflows/ci.yml` lo lancia su ogni pull request, sul runner self-hosted:
+- Il job `nomi-privati` di `.github/workflows/ci.yml` lo lancia su ogni pull request:
   file del commit di testa (`--commit`, mai la cartella di lavoro, dove restano i file della build) e
   messaggi dei commit della pull request.
 - `volta/pubblica-beta.py` lo lancia sul clone prima di pubblicare (sezione precedente). `VOLTA_IGIENE`
