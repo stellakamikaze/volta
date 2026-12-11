@@ -20,7 +20,8 @@
 
 import { exec, readTextFile, writeTextFile, appHome, home, shared, setShared, watchFolder, notify, focused, terminals, spaces, window, setAgentOrder } from "herdr";
 import { impostaProgetti, gruppi, ordineGiro, statoGiro, passoGiro, GIRO_MS, sessioneDi, sessioneDavanti, titolo, clic, nuoveInAttesa, statiCorti, daPortare, daIniziare, nomeProgetto, progettoDi, chiusa, chiave, vociRipartenza, checklistMandata } from "./sessioni.js";
-import { entrate, fase } from "./sessioni.js";
+import { entrate, fase, GUARDATA_OGNI_MS } from "./sessioni.js";
+import { segnaGuardata } from "./aperture.js";
 import { config, mostra, azioneSessione, esito, altrove, stacca } from "./dati.js";
 import { conFoto, scordaFoto } from "./dati.js";
 import { libero, schedeDi, cacheVolta, nomeMacchina, leggiNomiSchede, salvaNomiSchede, registra, svuotaRegistro, nuda } from "./dati.js";
@@ -186,6 +187,7 @@ export class Volta {
     this.staccoLavora = false; // l'ora di partenza mentre staccaFerme lavora
     this.noStacco = new Set(); // indirizzi delle schede che non si sono staccate: non si riprovano fino al ricarico
     this.guardate = {}; // indirizzo -> ms dell'ultima volta in primo piano: lo stacco le lascia stare per 45 minuti
+    this.segnate = {}; // indirizzo -> ms dell'ultima etichetta arturo.guardata scritta sul terminale
     this.riaggancioLavora = false; // l'ora di partenza mentre riagganciaNude lavora
     this.rilanciate = new Set(); // schede nude già rilanciate da riagganciaNude: si riprovano solo dopo che Claude è tornato
     this.allineaLavora = false; // l'ora di partenza mentre allineaSpazi lavora
@@ -244,6 +246,7 @@ export class Volta {
     cx.timer.every(OGNI_FUOCO, (cx) => {
       const k = focused()?.terminal ?? null;
       if (k) this.guardate[k] = Date.now();
+      this.segnaGuardata(k);
       if (k !== this.fuoco) { this.fuoco = k; cx.notify(); this.riaggancia(k, cx); }
       this.davanti(k);
     });
@@ -261,6 +264,15 @@ export class Volta {
     cx.spawn(async (cx) => { this.scartate = { ...(await leggiScartate()), ...(this.scartate ?? {}) }; this.aggiornaCoda(); cx.notify(); });
     // e le carte UF già risposte restano fuori fino al giro dopo del capo, anche dopo un riavvio (#5742)
     cx.spawn(async (cx) => { this.risposte = { ...(await leggiRecenti()), ...(this.risposte ?? {}) }; this.aggiornaCoda(); cx.notify(); });
+  }
+
+  // La scheda in primo piano che aggancia una sessione porta l'ora in cui la guardi (11/12/2026): così la
+  // finestra di un'altra macchina non la stacca. Al più ogni GUARDATA_OGNI_MS per scheda; un'etichetta che
+  // non arriva si riscrive al giro dopo quel tempo.
+  segnaGuardata(k) {
+    if (!k || !this.schede || !(k in this.schede) || Date.now() - (this.segnate[k] ?? 0) < GUARDATA_OGNI_MS) return;
+    this.segnate[k] = Date.now();
+    segnaGuardata(k);
   }
 
   // Una macchina che smette di far partire sessioni (13/11/2026): un avviso solo per episodio, in shared

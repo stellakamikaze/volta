@@ -31,7 +31,7 @@ export const LAVORO = { chiudi: "La chiudo…", duplica: "La duplico…", fork: 
 // Il font del terminale come lo dicono le impostazioni (font del layout), per lo schermo di claude logs
 // nel riquadro dei gesti: prima era scritto qui fisso (fase 4, #5371).
 export const fontTerminale = () => {
-  try { const f = settings()?.font; return typeof f === "string" && f ? f : "Atkinson Hyperlegible Mono"; } catch { return "Atkinson Hyperlegible Mono"; }
+  try { const f = settings()?.font_family; return typeof f === "string" && f ? f : "Atkinson Hyperlegible Mono"; } catch { return "Atkinson Hyperlegible Mono"; }
 };
 
 // I metodi di Volta (volta.js) staccati qui; volta.js li mette sulla classe con Object.assign.

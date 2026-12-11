@@ -219,7 +219,7 @@ I token vengono da `arturo/themes/arturo.json` e `arturo/themes/arturo-carta.jso
 
 **Display Font:** Arturo Archivo (Archivo SemiBold rinominato, `arturo/mods/arturo/fonts/Archivo-SemiBold.ttf`)
 **Body Font:** Atkinson Hyperlegible Next (`ui_font` in `arturo/layouts/arturo.json`)
-**Label/Mono Font:** Atkinson Hyperlegible Mono (`font` del terminale, 14 px)
+**Label/Mono Font:** Atkinson Hyperlegible Mono (`font` del terminale, 14 px; si cambia in Impostazioni)
 
 **Character:** un grottesco stretto e deciso per i nomi delle cose, un sans pensato per la leggibilità per tutto quello che si legge. Il terminale resta monospazio e non cambia corpo.
 

@@ -2,7 +2,7 @@
 // della chiusura (#5883), le schede chiuse che mandano la sessione in congedo, i passi del congedo e le
 // sessioni ferme da riprendere, congedare o staccare. Metodi di Volta: volta.js li mette sulla classe.
 
-import { ANNULLA_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, unisciStaccate, diProva, fase, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili } from "./sessioni.js";
+import { ANNULLA_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, unisciStaccate, diProva, fase, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili, guardateDaTutti } from "./sessioni.js";
 import { agganciFalliti } from "./aperture.js";
 import { azioneSessione, config, congedaSessione, esito, nuda, registra, schedeAgganciate, scordaFoto, staccaAggancio } from "./dati.js";
 import { focused, notify, panes, readTextFile, setShared, shared, terminals, writeTextFile } from "herdr";
@@ -394,7 +394,7 @@ export const congedo = {
       const visti = new Set(panes().map((p) => p.terminal));
       const no = new Set([...this.noStacco, ...Object.keys(tieni)]);
       for (const a of Object.keys(this.guardate)) if (!(a in this.schede)) delete this.guardate[a];
-      const l = daStaccare(this.schede, this.dati.sessioni, Date.now(), { davanti: focused()?.terminal ?? null, visti, no, guardate: this.guardate });
+      const l = daStaccare(this.schede, this.dati.sessioni, Date.now(), { davanti: focused()?.terminal ?? null, visti, no, guardate: guardateDaTutti(this.guardate, terminals(), Date.now()) });
       for (const { indirizzo, s } of l) {
         const r = await staccaAggancio(indirizzo, s).catch((e) => ({ errore: String(e?.message ?? e).slice(0, 120) }));
         // una scheda che ha già la shell (aggancio caduto da solo) non si segna: il clic sulla riga la riapre

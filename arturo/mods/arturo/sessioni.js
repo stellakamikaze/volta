@@ -407,41 +407,36 @@ export const testoTodo = (t) => `Lavoriamo sul todo #${t.id}: ${t.titolo}`;
 // "Non rispondono" (22/11/2026, step 2 del piano dell'Orchestratore): le sessioni di una macchina che non
 // risponde, con l'ultima fase letta. Prima stavano nella loro fase: la macchina Windows, spenta dal 13/11, aveva
 // sessioni in "Lavorano" da 9 giorni. Il gruppo è chiuso di serie e non entra nel conto della testata.
+// Dal 10/12/2026 il Direttore stretto: solo le sessioni ferme su di te (risposte della persona: "giro le schede a
+// mano"; l'avviso per domanda, permesso, errore e lavoro finito; bozze e task fuori, stanno in Da fare). Lavorano,
+// le bozze, i task UF e i permessi approvati non hanno più un gruppo.
 export const GRUPPI_ORCHESTRA = [
   ["aspettano", "Ti aspettano"],
-  ["lavorano", "Lavorano"],
-  ["comando", "Aspettano un comando"],
-  ["nonrispondono", "Non rispondono"],
   ["errori", "Errori"],
-  ["bozze", "Bozze da mandare"],
-  ["tu", "Tocca a te"],
-  ["decidi", "Decidi tu"],
-  ["approvati", "Approvati da Arturo (oggi)"],
+  ["comando", "Hanno finito"],
+  ["nonrispondono", "Non rispondono"],
 ];
 // Cosa c'è dentro un gruppo, in quattro parole al più, accanto al suo nome (step 5 del piano del Direttore,
 // 22/11/2026): l'intestazione dice cosa fare senza la riga dei tasti.
 export const DENTRO_GRUPPO = {
   aspettano: "rispondi o apri",
-  lavorano: "non serve niente",
-  comando: "hanno finito, scrivi tu",
-  nonrispondono: "la macchina tace",
   errori: "fermate da un errore",
-  bozze: "email pronte da mandare",
-  tu: "task che fai tu",
-  decidi: "scelte che aspettano te",
-  approvati: "niente da fare",
+  comando: "guarda il risultato",
+  nonrispondono: "la macchina tace",
 };
-export const CHIUSI_DI_SERIE = ["nonrispondono", "approvati"];
+export const CHIUSI_DI_SERIE = ["nonrispondono"];
 // I gruppi che il conto della testata salta: non chiedono niente alla persona.
-export const FUORI_CONTO = ["nonrispondono", "approvati"];
+export const FUORI_CONTO = ["nonrispondono"];
+// "Hanno finito" e "Ti aspettano" tengono una sessione per 12 ore: dopo è una sessione lasciata aperta, non un
+// lavoro da guardare, e il segno della barra non la conta più. Per "Ti aspettano" conta l'ora della domanda
+// (scelta del 10/12/2026: "tetto anche lì"). Gli errori restano finché qualcuno li ripara.
+export const FERMA_MS = 12 * 3600 * 1000;
 // La mezzanotte del giorno di `adesso`, ora locale: "oggi" dei permessi approvati comincia qui.
 export function mezzanotte(adesso = Date.now()) {
   const d = new Date(adesso);
   d.setHours(0, 0, 0, 0);
   return d.getTime();
 }
-// Al più tanti permessi approvati nel gruppo in fondo: i più recenti.
-export const APPROVATI_MAX = 20;
 // Le righe di sessione per l'Orchestratore, da vis(): senza chiuse e addormentate, con la fase, la frase di
 // stato e i permessi approvati oggi. aggiornaCoda di codasposta.js le pubblica in shared arturo.orchestra.
 export function righeOrchestra(sessioni, adesso = Date.now()) {
@@ -456,24 +451,7 @@ export function righeOrchestra(sessioni, adesso = Date.now()) {
     verbi: [...new Set([...menu(s), ...azioni(s)].map((v) => v.verbo))],
   }));
 }
-// I permessi approvati oggi da tutte le sessioni, dal più recente: una riga per permesso. Oggi vuol dire da
-// mezzanotte: la riga di una macchina che non risponde porta i giudizi dell'ultima lettura, anche di ieri, e
-// resta fuori.
-export function righeApprovati(righe, adesso = Date.now()) {
-  const out = [];
-  const da = mezzanotte(adesso);
-  for (const r of righe ?? []) {
-    if (r?.vecchia) continue;
-    for (const g of r?.giudizi?.ultimi ?? []) {
-      if (g?.decisione !== "si") continue;
-      const q = Number(g.quando) || 0;
-      if (q * 1000 < da) continue;
-      out.push({ vista: "giudizio", chiave: `g:${r.sessione}:${q}`, sessione: r.sessione, host: r.host, macchina: r.macchina,
-        progetto: r.progetto, titolo: String(g.riga ?? ""), motivo: String(g.motivo ?? ""), quando: q * 1000, di: r.titolo });
-    }
-  }
-  return out.sort((a, b) => b.quando - a.quando).slice(0, APPROVATI_MAX);
-}
+// righeApprovati (il gruppo dei permessi approvati oggi) è tolta dal 10/12/2026: il Direttore stretto non lo mostra.
 // Quanti permessi Arturo ha approvato oggi, su tutte le sessioni (anche le chiuse: il conto è della giornata).
 // Senza le righe di una macchina che non risponde e senza i conti di ieri: il conto della sonda vale per il
 // giorno del suo ultimo giudizio.
@@ -485,11 +463,13 @@ export const siOggi = (sessioni, adesso = Date.now()) => (sessioni ?? []).reduce
 // Il gruppo di una riga di sessione. Una sessione in stasi ha la sua carta in "Ti aspettano"; se la carta non
 // c'è più (risposta o scartata) aspetta un comando. Una macchina che non risponde va in "Non rispondono".
 // Un turno finito con un errore va in "Errori" anche se la sonda la dice ferma.
-export function gruppoSessione(r, inCoda = new Set()) {
+// Una sessione che lavora non ha gruppo (Direttore stretto, 10/12/2026); una finita da più di FERMA_MS nemmeno.
+export function gruppoSessione(r, inCoda = new Set(), adesso = Date.now()) {
   if (r.vecchia) return "nonrispondono";
-  if (r.fase === "attiva") return "lavorano";
+  if (r.fase === "attiva") return null;
   if (r.fase === "stasi" && inCoda.has(r.sessione)) return null;
   if (r.fase === "errore" || r.errore) return "errori";
+  if (!(Number(r.quando) > 0) || adesso - Number(r.quando) > FERMA_MS) return null;
   return "comando";
 }
 // I gruppi dell'Orchestratore: `carte` come shared arturo.coda (già in ordine), `righe` come righeOrchestra.
@@ -500,29 +480,30 @@ export function gruppiOrchestra(carte, righe, adesso = Date.now()) {
   const inCoda = new Set();
   for (const c of carte ?? []) {
     if (!c) continue;
-    const g = gruppoCarta(c);
-    per.get(g === "sessioni" ? "aspettano" : g).push(c);
+    // una carta di task o di bozza (origine "uf") non ha più un gruppo: sta in Da fare
+    if (gruppoCarta(c) !== "sessioni") continue;
     if (c.origine === "sessione") inCoda.add(c.chiave);
     for (const k of Array.isArray(c.doppieChiavi) ? c.doppieChiavi : []) inCoda.add(k);
+    // una domanda di più di FERMA_MS fa una sessione lasciata aperta: né qui né in "Hanno finito"
+    if (Number(c.quando) > 0 && adesso - Number(c.quando) > FERMA_MS) continue;
+    per.get("aspettano").push(c);
   }
   const ss = [...(righe ?? [])].filter(Boolean).sort((a, b) => (b.quando || 0) - (a.quando || 0));
   for (const r of ss) {
-    const g = gruppoSessione(r, inCoda);
+    const g = gruppoSessione(r, inCoda, adesso);
     if (g) per.get(g).push(r);
   }
-  per.set("approvati", righeApprovati(righe, adesso));
   return GRUPPI_ORCHESTRA.map(([chiave, nome]) => ({ chiave, nome, carte: per.get(chiave) })).filter((g) => g.carte.length);
 }
-// Il Direttore in due liste (22/11/2026, richiesta: "una lista di sessioni aperte e una lista di task"): le
-// sessioni, con le loro domande e i loro permessi, e i compiti (bozze, task UF). Ogni voce: [chiave, nome, gruppi].
+// Il Direttore in una lista sola dal 10/12/2026: le sessioni ferme su di te. I compiti (bozze, task UF) stanno in
+// Da fare. Ogni voce: [chiave, nome, gruppi].
 export const SEZIONI_DIRETTORE = [
-  ["sessioni", "Sessioni", ["aspettano", "lavorano", "comando", "errori", "nonrispondono", "approvati"]],
-  ["compiti", "Compiti", ["bozze", "tu", "decidi"]],
+  ["sessioni", "Sessioni", ["aspettano", "errori", "comando", "nonrispondono"]],
 ];
-// I gruppi che nella vista per progetto restano a parte: i permessi approvati sono un registro, non sessioni.
-const FUORI_PROGETTO = ["approvati"];
+// I gruppi che nella vista per progetto restano a parte: nessuno, dal 10/12/2026.
+const FUORI_PROGETTO = [];
 // I gruppi che fanno salire un progetto in cima, nella vista per progetto: chiedono qualcosa a te.
-const URGENTI = ["aspettano", "errori", "bozze", "tu", "decidi"];
+const URGENTI = ["aspettano", "errori"];
 // Le due viste del Direttore (l'interruttore in testata, tasto P): per stato o per progetto.
 export const VISTE_DIRETTORE = ["stato", "progetto"];
 export const vistaDopo = (v) => (v === "progetto" ? "stato" : "progetto");
@@ -739,6 +720,20 @@ export const testoPiano = (t) => String(t ?? "")
 export const etichettaOpzione = (o, i) => testoPiano(o).replace(new RegExp(`^\\s*${i + 1}[\\s.):-]+(?=\\S)`), "");
 // Il conteggio della testata: "Coda · 3", o null con la coda vuota.
 export const rigaCoda = (n) => (Number(n) > 0 ? `Direttore · ${Number(n)}` : null);
+// Il segno del Direttore nella barra di stato (10/12/2026): le sessioni di tutte le macchine ferme su di te.
+// `aspettano` conta domande, permessi ed errori; `finite` le sessioni che hanno finito (gruppo "comando").
+// Torna { aspettano, finite, testo, urgente } o null se non c'è niente: a zero il segno sparisce.
+export function segnoDirettore(carte, righe, adesso = Date.now()) {
+  const gg = gruppiOrchestra(carte, righe, adesso);
+  const n = (k) => gg.filter((g) => g.chiave === k).reduce((x, g) => x + g.carte.length, 0);
+  const aspettano = n("aspettano") + n("errori");
+  const finite = n("comando");
+  if (!aspettano && !finite) return null;
+  const pezzi = [];
+  if (aspettano) pezzi.push(aspettano === 1 ? "1 ti aspetta" : `${aspettano} ti aspettano`);
+  if (finite) pezzi.push(finite === 1 ? "1 ha finito" : `${finite} hanno finito`);
+  return { aspettano, finite, testo: pezzi.join(" · "), urgente: aspettano > 0 };
+}
 
 // La risposta della Coda torna alla sessione (#5721, step 4 del piano). Il canale, dalla sessione `s`,
 // dalla sua carta `c` e dal numero di schede che la mostrano in questa finestra:
@@ -1440,6 +1435,22 @@ export function unisciStaccate(prima, tieni, ora) {
 // l'interazione della sessione, e la scheda riagganciata al clic si staccava di nuovo al minuto dopo
 // l'uscita dal primo piano. Il 27/11 su un portatile una sessione di un'altra macchina si è staccata 8 volte in 3 ore.
 export const STACCA_DOPO_MS = 45 * 60000;
+// Una scheda guardata dalla finestra di un'altra macchina vale come guardata qui (11/12/2026): la finestra del
+// Mac staccava la scheda che la persona leggeva da un'altra macchina 18-37 secondi dopo ogni apertura, e il
+// riaggancio ristampava la conversazione. Ogni finestra scrive sul terminale, nel suo core, l'etichetta
+// arturo.guardata con l'ora, al più ogni GUARDATA_OGNI_MS.
+export const GUARDATA = "arturo.guardata";
+export const GUARDATA_OGNI_MS = 60000;
+// Le ore guardate per indirizzo: quelle di questa finestra e quelle scritte sui terminali, la più recente.
+// Un'ora nel futuro (l'orologio di un'altra macchina avanti) vale adesso.
+export function guardateDaTutti(guardate, terminali, adesso) {
+  const out = { ...(guardate ?? {}) };
+  for (const t of terminali ?? []) {
+    const v = Number(t?.labels?.[GUARDATA]);
+    if (Number.isFinite(v) && v > 0) out[t.address] = Math.max(out[t.address] ?? 0, Math.min(v, adesso));
+  }
+  return out;
+}
 export function daStaccare(schede, sessioni, adesso, opz = {}) {
   const soglia = adesso - STACCA_DOPO_MS;
   const l = sessioni ?? [];
@@ -3410,6 +3421,32 @@ export function conMuto(persona, muto = null) {
   const p = oggetto(persona) ?? {};
   const v = muto === null ? !inMuto(p) : Boolean(muto);
   return { ...p, sounds: { ...(oggetto(p.sounds) ?? {}), enabled: !v } };
+}
+
+// Il carattere e la grandezza delle sessioni (11/12/2026): opzioni del layout, e Herdr tiene la scelta in
+// settings.json, campo layouts.<layout>.<chiave>. Il resto del file resta com'era.
+export function conOpzione(persona, layout, chiave, valore) {
+  const p = oggetto(persona) ?? {}, tutti = oggetto(p.layouts) ?? {};
+  return { ...p, layouts: { ...tutti, [layout]: { ...(oggetto(tutti[layout]) ?? {}), [chiave]: valore } } };
+}
+// Il valore accanto a quello di adesso fra le scelte di un'opzione; null in fondo alla fila.
+export function sceltaAccanto(opzione, adesso, passo) {
+  const l = (opzione?.choices ?? []).map((c) => c.value), i = l.indexOf(adesso);
+  return i < 0 ? null : l[i + passo] ?? null;
+}
+// L'interlinea e il contrasto minimo del testo delle sessioni (11/12/2026): campi di settings.json di Herdr, che
+// vanno anche con un'app senza le opzioni del layout. 1 è il valore di serie: righe normali, colori intatti.
+export const MISURE = {
+  terminal_line_height: [1, 1.1, 1.2, 1.3, 1.4],
+  minimum_contrast: [1, 3, 4.5, 7],
+};
+export const conMisura = (persona, chiave, valore) => ({ ...(oggetto(persona) ?? {}), [chiave]: valore });
+// Il valore della fila accanto a quello di adesso, che può starne fuori (scritto a mano, o 1.2000000476 letto da
+// Herdr): il primo più grande o il primo più piccolo. null in fondo alla fila o senza un numero.
+export function misuraAccanto(chiave, adesso, passo) {
+  if (!Number.isFinite(adesso)) return null;
+  const l = (MISURE[chiave] ?? []).filter((v) => (passo > 0 ? v > adesso + 0.01 : v < adesso - 0.01));
+  return (passo > 0 ? l[0] : l.at(-1)) ?? null;
 }
 
 // --- Un'unione che non riesce (#6314) ------------------------------------------------------------------
