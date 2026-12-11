@@ -32,7 +32,7 @@ I passi, in quest'ordine:
   6. segna le due copie e guarda che su DA la copia ferma non abbia un processo: una riaccesa da un aggancio
      aperto altrove si ferma di nuovo (spegni_partenza, #5875).
 Su DA la trascrizione resta com'è. Mai claude rm.
-Lo spostamento parte subito, anche a metà turno (Federico, 11/12/2026; prima aspettava la fine del turno).
+Lo spostamento parte subito, anche a metà turno (dall'11/12/2026; prima aspettava la fine del turno).
 Prima del passo 1 e prima del 3 guarda se la sessione lavora o aspetta un permesso: se sì, dopo lo stop rilegge
 il git (il turno può aver fatto un commit) e su A la conversazione riparte con MESSAGGIO, che dice cosa è
 cambiato e chiede l'handoff prima di riprendere il lavoro. Una macchina che non dice lo stato della sessione
