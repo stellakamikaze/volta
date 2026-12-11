@@ -489,7 +489,7 @@ def pubblica(argv: list, tmp: Path) -> str:
     rc, out = corri(["git", *accesso, "clone", "--quiet", url, clone])
     if rc != 0:
         raise Fermo("non riesco a clonare %s: %s" % (url, out.splitlines()[-1][:200] if out else "rc %d" % rc))
-    salvato =prepara_main(clone, estratto, commit, nome_repo)
+    salvato = prepara_main(clone, estratto, commit, nome_repo)
     nuovo_tag = tag_dei_tester(clone, tag_mod_fonte, albero(repo, commit))
     if nuovo_tag and not chiave().is_file():
         raise Fermo("manca la chiave di firma %s: senza il tag %s i tester non prendono il mod" % (chiave(), tag_mod_fonte))

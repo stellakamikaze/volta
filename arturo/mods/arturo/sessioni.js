@@ -1522,6 +1522,46 @@ export function daRiagganciare(schede, sessioni, adesso, opz = {}) {
   return out;
 }
 
+// Le schede rimaste con la sola shell dopo la fine della loro sessione (#7482, 11/12/2026: "se chiudo l'ultima
+// sessione di uno spazio deve chiudersi anche lo spazio"). Con /exit, claude stop o un congedo fatto altrove
+// claude attach esce ("Session a1 has exited.") e nella scheda resta la shell: la scheda teneva vivo lo spazio.
+// Una scheda nuda, in un pannello, con l'etichetta di una sessione finita: la riga è chiusa, oppure la macchina
+// risponde e la riga non c'è. Una sessione viva, addormentata, in errore o staccata non è finita. `prima`:
+// { indirizzo: { da, perche } } del giro di prima; si chiude solo se la sessione resta finita per FINITA_MS
+// (chiusa) o ASSENTE_MS (senza riga: una lettura può perderla). `opz`: { terminali, visti, occupate (chiavi con
+// un gesto in corso), miei: indirizzi che questa finestra può chiudere }. Torna { chiudi: [indirizzo], viste }.
+export const FINITA_MS = 10000, ASSENTE_MS = 90000;
+export function daChiudereVuote(dati, prima, adesso, opz = {}) {
+  const chiudi = [], viste = {};
+  if (!dati) return { chiudi, viste };
+  const l = dati.sessioni ?? [];
+  const muti = mute(dati);
+  const note = new Set((dati.macchine ?? []).map((m) => m?.host));
+  const dentro = occupanti(l);
+  for (const t of opz.terminali ?? []) {
+    const a = t?.address;
+    const k = etichettaVista(t);
+    if (!k || !String(k).includes(":") || !opz.visti?.has(a) || !opz.miei?.has(a) || dentro[a] || opz.occupate?.has(k) || !forseNuda(t)) continue;
+    const s = l.find((x) => chiave(x) === k);
+    const host = String(k).slice(0, String(k).indexOf(":"));
+    if (s ? !chiusa(s) : muti[host] || !note.has(host)) continue;
+    const perche = s ? "chiusa" : "assente";
+    const v = prima?.[a];
+    const da = v?.perche === perche && v.k === k ? v.da : adesso;
+    viste[a] = { da, perche, k };
+    if (adesso - da >= (s ? FINITA_MS : ASSENTE_MS)) chiudi.push(a);
+  }
+  return { chiudi, viste };
+}
+// Nella shell rimasta nessuno ha scritto: dopo l'uscita della sessione c'è solo il prompt (al più la riga di
+// ssh e un prompt su due righe), o nient'altro che il prompt. Chi usa quella shell la tiene.
+export function shellIntatta(schermo) {
+  const righe = String(schermo ?? "").replace(/\u001b\[[0-9;?<>]*[A-Za-z]/g, "").split(/\r?\n/).filter((r) => r.trim());
+  const i = righe.reduce((u, r, j) => (/^\s*Session [\w-]+ has exited\./.test(r) ? j : u), -1);
+  const dopo = righe.slice(i + 1).filter((r) => !/^\s*Connection to \S+ closed\./.test(r));
+  return dopo.length >= 1 && dopo.length <= (i >= 0 ? 2 : 1) && /[%$#>❯]\s*$/.test(dopo[dopo.length - 1]);
+}
+
 // La scheda che va nello spazio del suo progetto (14/11/2026: "il progetto associato alle sessioni
 // non viene aggiornato in tempo reale"). aggancia() di aperture.js sceglie lo spazio solo quando apre la scheda:
 // se il progetto arriva dopo (un file scritto, il progetto dedotto dal contenuto), la scheda restava in
@@ -2887,16 +2927,16 @@ export const ritardo = (i) => Math.min(i * SCALA_MS, SCALA_MAX);
 
 // Sposta su e Sposta tutto su (sposta.js, 12/11/2026): chi si sposta e come si conta.
 // Perché la sessione non si può spostare, o null. Solo quelle in background: un'interattiva sta in un
-// Terminale, e il suo processo non si ferma da qui. Una che lavora si sposta lo stesso, a turno finito
-// (aFineTurno): la coda di volta.js aspetta che il turno finisca.
+// Terminale, e il suo processo non si ferma da qui. Una che lavora si sposta lo stesso, subito
+// (11/12/2026): il turno si interrompe e riprende di là.
 export function nonSiSposta(s) {
   if (!s) return "Nessuna sessione in questa scheda.";
   if (s.tipo !== "background") return "Si spostano solo le sessioni in background, non quelle aperte in un Terminale.";
   return null;
 }
 
-// Una sessione che sta facendo un turno parte dopo, quando il turno finisce.
-export const aFineTurno = (s) => s?.stato === "lavora";
+// Una sessione che sta facendo un turno: lo spostamento la interrompe, e i testi lo dicono.
+export const alLavoro = (s) => s?.stato === "lavora";
 
 // Le sessioni di "Sposta tutto su <dest>": in background, vive (né chiuse, né in errore, né di una
 // macchina che non risponde), non già su `dest`. `sessioni` è l'elenco visibile di Volta (visibili()).
@@ -2907,12 +2947,12 @@ export const spostabili = (sessioni, dest) => (sessioni ?? []).filter((s) => !s.
 export const perSposta = (s) => (s ? { id: s.id, sessionId: s.sessionId, host: s.host ?? "qui", macchina: s.macchina,
   tipo: s.tipo, stato: s.stato, titolo: titolo(s), progetto: s.progetto ?? null } : null);
 
-// Il conto di "Sposta tutto" su `dest`, per il popup: "3 sessioni", "3 sessioni, 1 a turno finito".
+// Il conto di "Sposta tutto" su `dest`, per il popup: "3 sessioni", "3 sessioni, 1 al lavoro".
 export function contoTutto(sessioni, dest) {
   const l = spostabili(sessioni, dest);
   if (!l.length) return { n: 0, testo: "niente da spostare" };
-  const dopo = l.filter(aFineTurno).length;
-  return { n: l.length, testo: `${l.length === 1 ? "1 sessione" : `${l.length} sessioni`}${dopo ? `, ${dopo} a turno finito` : ""}` };
+  const dopo = l.filter(alLavoro).length;
+  return { n: l.length, testo: `${l.length === 1 ? "1 sessione" : `${l.length} sessioni`}${dopo ? `, ${dopo} al lavoro` : ""}` };
 }
 
 // La macchina dove nasce un progetto aperto da Volta. La scheda del progetto nella memoria dice in
@@ -3203,7 +3243,7 @@ export function lascia(o, campo, mio, k = undefined) {
 // l'installazione finché la lista non è vuota. Le letture (giro dell'elenco, note, microfono) non contano:
 // una ricarica le rifà da sola. I campi sono quelli di Volta in volta.js: numeri, true o mappe per chiave.
 export const LAVORI_OCCUPATO = ["apro", "veglio", "faccio", "sposto", "spostando", "codaSposta", "porto", "inizio", "congedo",
-  "escono", "autoLavora", "staccoLavora", "riaggancioLavora", "allineaLavora", "orfaniLavora", "handoffLavora"];
+  "escono", "autoLavora", "staccoLavora", "riaggancioLavora", "vuoteLavora", "allineaLavora", "orfaniLavora", "handoffLavora"];
 export function lavoriInCorso(o, campi = LAVORI_OCCUPATO) {
   return campi.filter((c) => { const v = o?.[c]; return v && typeof v === "object" ? Object.keys(v).length > 0 : Boolean(v); });
 }

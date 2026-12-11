@@ -24,13 +24,13 @@ import { entrate, fase, GUARDATA_OGNI_MS } from "./sessioni.js";
 import { segnaGuardata } from "./aperture.js";
 import { config, mostra, azioneSessione, esito, altrove, stacca } from "./dati.js";
 import { conFoto, scordaFoto } from "./dati.js";
-import { libero, schedeDi, cacheVolta, nomeMacchina, leggiNomiSchede, salvaNomiSchede, registra, svuotaRegistro, nuda } from "./dati.js";
+import { libero, schedeDi, cacheVolta, nomeMacchina, leggiNomiSchede, salvaNomiSchede, registra, svuotaRegistro, nuda, chiudibili, chiudiVuota } from "./dati.js";
 import { giuDa, dimenticata, testoHandoff, promptRipresa } from "./sessioni.js";
 import { cartellaHandoff, nomeFile, creaCartella, leggiGiu, scriviGiu } from "./dati.js";
 import { bersaglio, passo } from "./microfono.js";
 import { run, panes, agents } from "herdr";
 import { normalizza, VERSIONE_SESSIONI } from "./sessioni.js";
-import { uscenti, nascitePerAvviso, congediOrfani, tocca, idsDaRileggere, daRiagganciare, schedeSpente, SCHEDA, daAllineare, daRinominare } from "./sessioni.js";
+import { uscenti, nascitePerAvviso, congediOrfani, tocca, idsDaRileggere, daRiagganciare, daChiudereVuote, schedeSpente, SCHEDA, daAllineare, daRinominare } from "./sessioni.js";
 import { avvisoCore, conAgenti, firmaAgenti, conStatiHook, statiHookVivi } from "./sessioni.js";
 import { LETTURA_UF_MS } from "./sessioni.js";
 import { apriSessione, spostaScheda, riprendiSu, conArturo } from "./aperture.js";
@@ -190,6 +190,9 @@ export class Volta {
     this.segnate = {}; // indirizzo -> ms dell'ultima etichetta arturo.guardata scritta sul terminale
     this.riaggancioLavora = false; // l'ora di partenza mentre riagganciaNude lavora
     this.rilanciate = new Set(); // schede nude già rilanciate da riagganciaNude: si riprovano solo dopo che Claude è tornato
+    this.vuoteLavora = false; // l'ora di partenza mentre chiudiVuote lavora
+    this.vuote = {}; // indirizzo -> { da, perche, k }: le schede nude di una sessione finita (daChiudereVuote)
+    this.usate = new Map(); // indirizzo -> ms: schede nude in cui qualcuno ha scritto, riguardate ogni OGNI_AUTO
     this.allineaLavora = false; // l'ora di partenza mentre allineaSpazi lavora
     this.allineati = new Set(); // "chiave|progetto" degli spostamenti già fatti: non si ripetono fino al ricarico
     this.visteTitoli = null; // daRinominare: titolo, sessionId e nomi dati da Volta per sessione, dal giro prima; null = da leggere da nomi-schede.json (#6339)
@@ -241,6 +244,7 @@ export class Volta {
     cx.timer.every(OGNI_MOD, () => controllaMod(this.py));
     cx.timer.every(OGNI_MICROFONO, (cx) => this.microfono(cx));
     cx.timer.every(OGNI_SCHEDE, (cx) => this.guardaSchede(cx));
+    cx.timer.every(OGNI_SCHEDE, () => this.chiudiVuote());
     cx.timer.every(OGNI_AGENTI, (cx) => this.guardaAgenti(cx));
     // la scheda in primo piano cambiata (un clic in testata, ⌘⇧↓): la riga accesa la segue
     cx.timer.every(OGNI_FUOCO, (cx) => {
@@ -394,6 +398,26 @@ export class Volta {
       }
       if (r.sposta.length) cx.notify();
     } finally { lascia(this, "allineaLavora", mio); }
+  }
+
+  // La scheda rimasta con la sola shell quando la sua sessione è finita si chiude (#7482, daChiudereVuote di
+  // sessioni.js), e con l'ultima scheda si chiude lo spazio. Anche quella in primo piano: è il caso di /exit.
+  async chiudiVuote() {
+    if (this.vuoteLavora || !this.dati) return;
+    const mio = (this.vuoteLavora = Date.now());
+    try {
+      const l = terminals();
+      const occupate = new Set([this.congedi(), this.escono, this.sposto, this.apro, this.veglio, this.faccio].flatMap((o) => Object.keys(o ?? {})));
+      const { chiudi, viste } = daChiudereVuote(this.dati, this.vuote, Date.now(), { terminali: l, visti: new Set(panes().map((p) => p.terminal)), occupate, miei: chiudibili(l) });
+      this.vuote = viste;
+      for (const a of [...this.usate.keys()]) if (!(a in viste)) this.usate.delete(a);
+      for (const a of chiudi) {
+        if (Date.now() - (this.usate.get(a) ?? 0) < OGNI_AUTO) continue;
+        const ok = await chiudiVuota(a).catch(() => false);
+        if (ok || !this.usate.has(a)) registra("scheda vuota", { terminale: a, sid: viste[a].k.split(":").pop(), come: viste[a].perche, esito: ok ? "chiusa" : "tenuta" });
+        if (!ok) this.usate.set(a, Date.now());
+      }
+    } finally { lascia(this, "vuoteLavora", mio); }
   }
 
   // Le schede rimaste con la shell dopo un riavvio del core (#6475, daRiagganciare di sessioni.js): ogni
