@@ -21048,8 +21048,11 @@ def hz270(repo: Path, casa: Path) -> str | None:
         for peso in ("Regular", "Medium", "Bold"):
             if c["label"] not in file or not (mod_ / f"fonts/{file[c['label']]}-{peso}.ttf").is_file():
                 return f"il carattere {c['label']} {peso} non arriva col mod"
+    for f in sorted(mod_.glob("*.js")):
+        if re.search(r"import \{[^}]*\blayoutOptions\b[^}]*\} from \"herdr\"", f.read_text(encoding="utf-8")):
+            return f"{f.name} importa layoutOptions per nome: un'app 0.1.18 boccia tutto il mod"
     cj = (mod_ / "comuni.js").read_text(encoding="utf-8")
-    for pezzo in (".children(this.carattere(t, voce))", '.on_click(scegli("carattere", c.value))', '.on_click(scegli("grandezza", valore))',
+    for pezzo in (".children(this.carattere(t, voce))", "!herdr.layoutOptions) return [];", '.on_click(scegli("carattere", c.value))', '.on_click(scegli("grandezza", valore))',
                   'conOpzione(persona, shared("layout") || "arturo", chiave, valore)', 'registra("carattere", { [chiave]: valore });'):
         if pezzo not in cj:
             return f"comuni.js non ha più: {pezzo}"
@@ -21334,6 +21337,7 @@ VELENI = [
     ('HZ203', 'shared/volta/mods/arturo/sessioni.js', 'export const CHIUSI_DI_SERIE = ["nonrispondono"];', 'export const CHIUSI_DI_SERIE = [];'),
     ('HZ270', 'shared/volta/mods/arturo/sessioni.js', '{ ...(oggetto(tutti[layout]) ?? {}), [chiave]: valore }', '{ [chiave]: valore }'),
     ('HZ270', 'shared/volta/mods/arturo/comuni.js', '      .children(this.carattere(t, voce))\n', ''),
+    ('HZ270', 'shared/volta/mods/arturo/comuni.js', 'writeTextFile, layout } from "herdr";', 'writeTextFile, layout, layoutOptions } from "herdr";'),
     ('HZ270', 'shared/volta/layouts/arturo.json', '"font_size": 18', '"font_size": 14'),
     ('HZ263', 'shared/volta/mods/arturo/sessioni.js', '  if (r.fase === "attiva") return null;', '  if (r.fase === "attiva") return "comando";'),
     ('HZ203', 'shared/volta/mods/arturo/coda.js', 'const daGuardare = gruppi.filter((g) => !FUORI_CONTO.includes(g.chiave));', 'const daGuardare = gruppi;'),
