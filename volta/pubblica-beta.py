@@ -238,10 +238,11 @@ def nostro(riga: str) -> bool:
 
 # #6890 (1/12/2026): la 0.1.18.924 è uscita nel repository pubblico con la casa di chi l'ha compilata (1910 percorsi
 # di ~/.cargo) e l'host della tailnet. Un nome di una lettera (C:\Users\x, /Users/x) resta: è un esempio nel codice.
+# /home/linuxbrew/ è la cartella fissa di Homebrew su Linux (src/wsl.rs, da Herdr 0.1.21): non è una persona.
 PRIVATI_NEL_BINARIO = (
     ("un host della tailnet", re.compile(rb"[A-Za-z0-9-]+\.ts\.net")),
     ("una casa /Users/", re.compile(rb"/Users/(?!Shared/)[A-Za-z0-9._-]{2,}/")),
-    ("una casa /home/", re.compile(rb"/home/[A-Za-z0-9._-]{2,}/")),
+    ("una casa /home/", re.compile(rb"/home/(?!linuxbrew/)[A-Za-z0-9._-]{2,}/")),
     ("una casa C:\\Users\\", re.compile(rb"[A-Za-z]:[\\/]{1,2}Users[\\/]{1,2}[^\\/\0\s]{2,}[\\/]")),
 )
 

@@ -1005,7 +1005,8 @@ def pb20() -> str:
                 return "binario con %r: uscita %d, %r" % (corpo[:30], rc, riga)
     with tempfile.TemporaryDirectory() as tmp:
         b = Banco(Path(tmp))
-        b.build("0.1.16.701", corpo="// git says C:/Users/x where Windows says C:\\Users\\x, /Users/Shared/y/")
+        b.build("0.1.16.701", corpo="// git says C:/Users/x where Windows says C:\\Users\\x, /Users/Shared/y/ "
+                                   "/home/linuxbrew/.linuxbrew/bin")
         rc, riga = b.corri("--pubblico", VOLTA_PUBBLICO_REPO="prova/volta")
         if rc != 0 or not riga.startswith("VOLTA PUBBLICO OK"):
             return "binario con nomi di esempio: uscita %d, %r" % (rc, riga)
