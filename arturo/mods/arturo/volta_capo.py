@@ -36,6 +36,7 @@ posto di gws), VOLTA_CAPO_ORA (ms), VOLTA_AGENTE_PROVA (cartella dove scrivere i
 VOLTA_CAPO_SESSIONI (l'elenco delle sessioni), VOLTA_CAPO_MODELLO ("spento", o un file con la risposta del
 modello), VOLTA_CAPO_REPORT (la cartella del report), VOLTA_CARTE_REGISTRO (il registro di questa macchina).
 """
+import base64
 import glob
 import hashlib
 import json
@@ -574,6 +575,9 @@ REGISTRO = ("import json,os,sys;p=os.path.expanduser(sys.argv[1]);r=[]\n"
             "try:\n for x in open(p,encoding='utf-8'):\n  try:\n   d=json.loads(x)\n  except ValueError:\n   continue\n"
             "  if isinstance(d,dict) and str(d.get('quando',''))[:19]>=sys.argv[2]:\n   r.append(d)\n"
             "except OSError:\n pass\nprint(json.dumps(r[-2000:]))")
+# In una riga sola, in base64 come gli altri codici verso un'altra macchina (12/12/2026): verso Windows hc exec
+# passa da una riga di cmd.exe, dove un a capo chiude il comando, e il registro di là non si leggeva mai.
+REGISTRO = "import base64;exec(base64.b64decode('%s'))" % base64.b64encode(REGISTRO.encode()).decode()
 
 
 def py_su(macchina, codice, *args, attesa=ATTESA_CAPO):
@@ -1084,21 +1088,23 @@ def agente(modo):
     return {"ok": True, "agente": "acceso", "plist": f}
 
 
+# Le risposte JSON per Volta escono in ASCII, come in volta_sonda.py (#5536, 12/12/2026): su Windows lo
+# stdout verso una pipe è cp1252, un "→" faceva cadere print e un'accentata arrivava storta.
 def main(argv):
     uso = "uso: volta_capo.py giro | leggi | prendi <capo|qui> | agente acceso|spento"
     if argv == ["giro"]:
-        print(json.dumps(giro(), ensure_ascii=False))
+        print(json.dumps(giro(), ensure_ascii=True))
         return 0
     if argv == ["leggi"]:
         d = leggi_json(file_carte())
-        print(json.dumps(d if valido(d) else {"manca": True}, ensure_ascii=False))
+        print(json.dumps(d if valido(d) else {"manca": True}, ensure_ascii=True))
         return 0
     if len(argv) == 2 and argv[0] == "prendi":
-        print(json.dumps(prendi(argv[1]), ensure_ascii=False))
+        print(json.dumps(prendi(argv[1]), ensure_ascii=True))
         return 0
     if len(argv) == 2 and argv[0] == "agente" and argv[1] in ("acceso", "spento"):
         r = agente(argv[1])
-        print(json.dumps(r, ensure_ascii=False))
+        print(json.dumps(r, ensure_ascii=True))
         return 0 if r.get("ok") else 1
     print(json.dumps({"errore": uso}))
     return 2

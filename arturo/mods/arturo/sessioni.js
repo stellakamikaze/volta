@@ -718,8 +718,6 @@ export const testoPiano = (t) => String(t ?? "")
 // L'etichetta dell'opzione `i` (da 0): senza il numero davanti se è già il suo ("1 tutte" accanto al tasto 1).
 // La risposta che torna alla sessione resta il testo intero.
 export const etichettaOpzione = (o, i) => testoPiano(o).replace(new RegExp(`^\\s*${i + 1}[\\s.):-]+(?=\\S)`), "");
-// Il conteggio della testata: "Coda · 3", o null con la coda vuota.
-export const rigaCoda = (n) => (Number(n) > 0 ? `Direttore · ${Number(n)}` : null);
 // Il segno del Direttore nella barra di stato (10/12/2026): le sessioni di tutte le macchine ferme su di te.
 // `aspettano` conta domande, permessi ed errori; `finite` le sessioni che hanno finito (gruppo "comando").
 // Torna { aspettano, finite, testo, urgente } o null se non c'è niente: a zero il segno sparisce.
@@ -1185,8 +1183,8 @@ export function testoHandoff(s, giuDaMs) {
 }
 
 // Il prompt della sessione nuova di "Riprendi su…": con Arturo parte da /inizio del progetto, e il resto
-// della riga è il compito; senza, il solo testo. Sta sotto PROMPT_RIPRESA_MAX caratteri: il prompt viaggia
-// come argomento (base64 dentro hc exec), e su Windows la riga di comando ha un tetto.
+// della riga è il compito; senza, il solo testo. Sta sotto PROMPT_RIPRESA_MAX caratteri. Verso un'altra
+// macchina il prompt viaggia su stdin di hc exec (12/12/2026), fuori dal tetto della riga di cmd.exe.
 export const PROMPT_RIPRESA_MAX = 3500;
 export function promptRipresa(s, testo, conArturo) {
   const dove = s.macchina ?? s.host ?? "un'altra macchina";
@@ -1498,9 +1496,10 @@ export function forseNuda(t) {
 // Set di chiavi di sessioni con un gesto in corso (apri, sposta, congedo) }. Torna [{ indirizzo, s, come }]:
 // "rilancia" rilancia l'aggancio dietro; "staccata" per una sessione che lo stacco staccherebbe (ferma da
 // STACCA_DOPO_MS) o che il servizio ha già ritirato: la si segna fra le staccate e l'aggancio riparte
-// quando la scheda torna in primo piano, senza risvegliarla prima. Al più RIAGGANCIO_MAX per giro.
+// quando la scheda torna in primo piano, senza risvegliarla prima. Al più opz.max (RIAGGANCIO_MAX) per giro.
 export const RIAGGANCIO_MAX = 4;
 export function daRiagganciare(schede, sessioni, adesso, opz = {}) {
+  const max = opz.max ?? RIAGGANCIO_MAX;
   const l = sessioni ?? [];
   const terminali = new Map((opz.terminali ?? []).map((t) => [t.address, t]));
   const soglia = adesso - STACCA_DOPO_MS;
@@ -1517,7 +1516,22 @@ export function daRiagganciare(schede, sessioni, adesso, opz = {}) {
     const t = interazione(s);
     const ferma = s.dorme || (s.stato === "ferma" && !s.aspetta && !lavoroInCorso(s.coda) && t > 0 && t <= soglia);
     out.push({ indirizzo, s, come: ferma ? "staccata" : "rilancia" });
-    if (out.length >= RIAGGANCIO_MAX) break;
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+// I candidati di daRiagganciare da guardare con nuda() di dati.js, al più `max` per giro (12/12/2026). Su
+// Windows forseNuda dice sì a ogni scheda con PowerShell: col tetto dentro daRiagganciare il giro guardava
+// sempre le stesse prime 4 schede vive, e una scheda nuda dalla quinta in poi non si riagganciava mai. Qui
+// passano prima le schede guardate da più tempo (`provate`: Map indirizzo -> ora dell'ultimo sguardo): in
+// pochi giri le guarda tutte, con le stesse chiamate a hc di prima. Torna i candidati davvero nudi.
+export async function primeNude(candidati, nuda, provate, adesso, max = RIAGGANCIO_MAX) {
+  const l = [...candidati].sort((a, b) => (provate.get(a.indirizzo) ?? 0) - (provate.get(b.indirizzo) ?? 0));
+  const out = [];
+  for (const x of l.slice(0, max)) {
+    provate.set(x.indirizzo, adesso);
+    if (await nuda(x.indirizzo)) out.push(x);
   }
   return out;
 }
@@ -1713,6 +1727,8 @@ export function daAnnullare(congedi = {}, ora = Date.now()) {
 // CONGEDO_RIPROVA_MS. Dopo l'ultima il congedo fa come prima: avviso e stop senza /fine.
 export const CONGEDO_RIPROVA_MS = 60000;
 export const CONGEDO_TENTATIVI = 3;
+// L'avviso di un /fine finito su un errore API (12/12/2026): la sessione resta in claude agents.
+const fineCaduto = (nome, s) => `${nome}: /fine si è fermato (${s.errore?.tipo === "limite" ? "limite d'uso" : s.errore?.tipo === "login" ? "login scaduto" : "connessione persa"}). L'ho fermata senza eliminarla.`;
 export function passoCongedo(c, s, ora = Date.now()) {
   if (inAnnullo(c, ora)) return { fai: "attendi" };
   const da = Number(c?.da) || ora, dal = Number(c?.dal) || da;
@@ -1728,7 +1744,8 @@ export function passoCongedo(c, s, ora = Date.now()) {
     // /fine è già l'ultimo messaggio (un /fine di prima, una ripresa già partita, una domanda di /fine,
     // #5760): niente secondo /fine, la sessione si ferma. Prima lo stop, poi l'rm: il controllo di PRIMA
     // rifiuta l'rm di chi aspetta una risposta. Una ricarica del mod a metà congedo rifaceva /fine (16/11).
-    if ((c.fineFatta || s.fineFatta === true) && s.stato !== "lavora") return { fai: "stop", fase: "ferma", salvata: true };
+    // un /fine caduto su un errore API (limite d'uso, connessione persa, 12/12/2026) non ha salvato: stop senza rm
+    if ((c.fineFatta || s.fineFatta === true) && s.stato !== "lavora") return s.errore ? { fai: "stop", fase: "ferma", avviso: fineCaduto(nome, s) } : { fai: "stop", fase: "ferma", salvata: true };
     if (s.stato === "lavora" && ora - da < CONGEDO_MAX_MS) return { fai: "attendi" };
     // senza Arturo (F5, #6827) non c'è /fine: la sessione si ferma, e senza salvata non c'è rm (resta in claude agents)
     if (c.senzaFine) return { fai: "stop", fase: "ferma" };
@@ -1743,6 +1760,9 @@ export function passoCongedo(c, s, ora = Date.now()) {
     if (chiusa(s) || dorme(s)) return ora - dal > CONGEDO_SENZA_FINE_MS ? { fai: "togli", avviso: `${nome} non è ripartita per /fine: l'ho lasciata chiusa senza salvataggio.` } : { fai: "attendi" };
     if (s.stato === "aspetta") return { fai: "stop", fase: "ferma", avviso: `${nome} ha chiesto qualcosa durante /fine: l'ho fermata lo stesso.` };
     if (s.stato === "lavora") return ora - dal > CONGEDO_MAX_MS ? { fai: "stop", fase: "ferma", avviso: `${nome}: /fine non ha finito in 20 minuti, l'ho fermata.` } : { fai: "attendi" };
+    // /fine finito su un errore API dopo la ripresa (12/12/2026): la riga d'errore fa andare avanti la
+    // trascrizione, e Volta lo dava per salvato e faceva claude rm. Si ferma senza rm, e lo dice.
+    if (s.errore && (Date.parse(s.errore.quando || "") || 0) > dal - 5000) return { fai: "stop", fase: "ferma", avviso: fineCaduto(nome, s) };
     // ferma e viva: /fine ha finito il turno se la trascrizione è andata avanti dopo la ripresa
     if (tempo(s) > dal - 5000) return { fai: "stop", fase: "ferma", salvata: true };
     return ora - dal > CONGEDO_SENZA_FINE_MS ? { fai: "stop", fase: "ferma", avviso: `${nome} non ha fatto /fine: l'ho fermata senza salvataggio.` } : { fai: "attendi" };
@@ -1951,9 +1971,13 @@ export function congediOrfani(dati, congedi = {}, ora = Date.now(), conScheda = 
     if (!morta && conScheda.has(chiave(s))) continue;
     // viva: si ferma solo se /fine è ancora l'ultimo messaggio; riaperta e usata dopo il congedo, resta
     if (!morta) { if (s.fineFatta) out.push({ s, fai: "stop" }); }
-    else if (s.fineFatta && s.stato !== "errore" && s.stato !== "aspetta") out.push({ s, fai: "rm" });
+    // un /fine chiuso da un errore API (s.errore, limite d'uso o connessione persa) non ha salvato: passoCongedo
+    // la ferma senza rm, e un'ora dopo l'rm non deve arrivare da qui (12/12/2026)
+    else if (s.fineFatta && !s.errore && s.stato !== "errore" && s.stato !== "aspetta") out.push({ s, fai: "rm" });
     // ferma o ritirata senza /fine in fondo: riaperta e usata dopo il congedo, poi lasciata. Resta.
-    else if (s.stato === "errore") out.push({ s, fai: "rm", avviso: `${titolo(s)}: chiusa senza salvataggio, /fine non era finito. La conversazione resta su disco.` });
+    // In errore va via solo se nessuno l'ha usata dopo la nascita del lavoro del congedo (12/12/2026): una
+    // riaperta e poi caduta in crash finiva in claude rm con l'avviso falso "/fine non era finito".
+    else if (s.stato === "errore" && !((Date.parse(s.persona || "") || 0) > (Date.parse(s.nata || "") || 0) + RIAPERTA_MARGINE_MS)) out.push({ s, fai: "rm", avviso: `${titolo(s)}: chiusa senza salvataggio, /fine non era finito. La conversazione resta su disco.` });
   }
   return out;
 }
@@ -2992,6 +3016,14 @@ export const vociRipartenza = (r) => (Array.isArray(r?.filoni) ? r.filoni : []).
 // fare), divisi per chi agisce e numerati da 1. Ogni voce con un ID si lega al todo della vista (`todo`): da lì
 // vengono titolo esatto e chi lo fa, che servono ai gesti. Torna { fonte, filoni, partenza } o null.
 export const GRUPPI_CHECKLIST = [["tu", "Tocca a te"], ["decidi", "Decidi tu"], ["io", "Ci pensa Claude"], ["fermo", "Fermi"]];
+// Il testo della checklist senza voci (12/12/2026). Prima restava "Leggo i task del progetto…" per sempre anche
+// a lettura finita: progetto senza task aperti o errore di arturo todo. `letta`: il progetto della lettura finita.
+export function checklistVuota(progetto, letta, errore) {
+  if (!progetto) return "Questa sessione non ha un progetto né una ripartenza di /inizio.";
+  if (letta !== progetto) return "Leggo i task del progetto…";
+  if (errore) return `Non riesco a leggere i task: ${errore}`;
+  return `Nessun task aperto in ${nomeProgetto(progetto)}.`;
+}
 export function listaChecklist(ripartenza, vista) {
   const todi = new Map();
   for (const g of vista?.gruppi ?? []) for (const t of g?.todo ?? []) if (Number.isInteger(t?.id)) todi.set(t.id, t);

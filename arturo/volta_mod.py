@@ -344,6 +344,8 @@ CONTORNO_FATTO = "contorno.json"   # in volta-mod/: la versione il cui contorno(
 # Copie di bin/aggiornamenti.py di Arturo (verifica_tag): questo script vuole la sola libreria standard e non
 # vede il plugin. Una firma che manca o non torna è una possibile compromissione; una verifica che non parte no.
 FIRMA_SSH = "-----BEGIN SSH SIGNATURE-----"
+# I marcatori che git riconosce come inizio di firma: vale l'ultimo del tag (parse_signed_buffer).
+INIZI_FIRMA = ("-----BEGIN PGP SIGNATURE-----", "-----BEGIN PGP MESSAGE-----", "-----BEGIN SIGNED MESSAGE-----", FIRMA_SSH)
 FIRMA_SBAGLIATA = re.compile(r"no signature found|no principal matched|could not verify signature|bad signature|non-tag object",
                              re.I)
 NON_VERIFICABILE = ("questo computer non sa controllare la firma del mod: servono git 2.34 e OpenSSH 8.2, "
@@ -394,8 +396,11 @@ def verifica_tag(clone: Path, tag: str, firmatari: Path) -> tuple[str, bool]:
         return "il mod %s non ha la firma di Volta (tag senza firma)" % tag, True
     # verify-tag sceglie il programma dalla firma, non da gpg.format: una firma GPG di qualunque chiave nel
     # portachiavi passerebbe senza guardare i firmatari (9/12/2026). Si accetta solo la firma SSH.
+    # Conta l'ultimo marcatore, quello che git verifica: il marcatore SSH scritto nel messaggio, con una
+    # firma GPG in coda, passava (12/12/2026).
     rc, testo = git(["cat-file", "tag", tag], cwd=clone)
-    if rc == 0 and FIRMA_SSH not in testo:
+    inizi = [r for r in testo.split("\n") if r.startswith(INIZI_FIRMA)]  # come git: solo \n, non \x1c o \x85
+    if rc == 0 and (not inizi or inizi[-1] != FIRMA_SSH):
         return "il mod %s non ha la firma di Volta (firma non SSH)" % tag, True
     rc, out = git(["-c", "gpg.format=ssh", "-c", "gpg.ssh.allowedSignersFile=" + str(firmatari), "verify-tag", tag], cwd=clone)
     if rc == 0:
@@ -1375,7 +1380,7 @@ def core(senza_aiutante: str | None = None, agente: bool = False) -> dict:
     Dalla sandbox del controllo orario non aggiorna (24/11/2026, #6466): lì `launchctl bootstrap` esce con 5,
     hc avvia il core "directly" e il core nuovo eredita la sandbox, senza Documenti (22/11 su un portatile). Scrive
     la richiesta, e l'aggiorna l'agente del core, che non ha sandbox. L'aggiornamento chiude tutte le schede
-    della macchina: come l'app, solo fra le 2 e le 6, e sul Mac a computer fermo da 30 minuti.
+    della macchina: come l'app, solo fra le 2 e le 6, e sul Mac e su Windows a computer fermo da 30 minuti.
 
     Dalla sandbox, a core spento, non chiama hc (26/11/2026, #6740): `hc server status` avvierebbe il core
     dentro la sandbox, e le schede di un tester nuovo non leggerebbero Documenti fin dal primo giorno.
@@ -1417,7 +1422,8 @@ def core(senza_aiutante: str | None = None, agente: bool = False) -> dict:
                 "motivo": "dalla sandbox non aggiorno: lo fa l'agente del core"}
     if not FASCIA_APP[0] <= ora_locale() < FASCIA_APP[1]:
         return {"esito": "attesa", "versione": gira, "verso": ultima, "attesa": "fuori fascia"}
-    if sys.platform == "darwin" and fermo_da() < FERMO_APP:
+    # Anche su Windows (12/12/2026): l'attività oraria lanciava hc update con la persona al computer.
+    if (sys.platform == "darwin" or os.name == "nt") and fermo_da() < FERMO_APP:
         return {"esito": "attesa", "versione": gira, "verso": ultima, "attesa": "computer in uso"}
     rc, out = corri(hc + ["update", "--version", ultima, "--json"], 300)
     if rc != 0 and RIFIUTO_GESTIONE in out.lower():
@@ -1610,9 +1616,29 @@ def copia_arturo() -> dict:
 
 
 def fermo_da() -> float:
-    """Secondi senza tastiera né mouse (HIDIdleTime). VOLTA_FERMO lo finge per il banco."""
+    """Secondi senza tastiera né mouse (HIDIdleTime sul Mac, GetLastInputInfo su Windows). VOLTA_FERMO lo
+    finge per il banco."""
     if os.environ.get("VOLTA_FERMO"):
         return float(os.environ["VOLTA_FERMO"])
+    if os.name == "nt":
+        # Come volta_davanti.py (12/12/2026). Se non si misura rende 0: l'aggiornamento si rimanda.
+        try:
+            import ctypes
+            k = ctypes.windll.kernel32
+            sessione = ctypes.c_uint(0)
+            # la sessione 0 (ssh, servizi) non ha desktop: il suo "ultimo input" non è la persona
+            if not k.ProcessIdToSessionId(k.GetCurrentProcessId(), ctypes.byref(sessione)) or sessione.value == 0:
+                return 0.0
+
+            class Ultimo(ctypes.Structure):
+                _fields_ = [("cbSize", ctypes.c_uint), ("dwTime", ctypes.c_uint)]
+            u = Ultimo()
+            u.cbSize = ctypes.sizeof(Ultimo)
+            if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(u)):
+                return 0.0
+            return ((k.GetTickCount() - u.dwTime) & 0xFFFFFFFF) / 1000.0
+        except Exception:  # noqa: BLE001 senza misura l'aggiornamento aspetta
+            return 0.0
     rc, out = corri(["/usr/sbin/ioreg", "-c", "IOHIDSystem"], 20)
     for riga in out.splitlines():
         if "HIDIdleTime" in riga:
@@ -2585,6 +2611,8 @@ def cmd_modo(modo: str) -> int:
     return 0
 
 
+# Le risposte JSON per Volta escono in ASCII, come in volta_sonda.py (#5536, 12/12/2026): su Windows lo
+# stdout verso una pipe è cp1252, un "→" faceva cadere print e un'accentata arrivava storta.
 def main(argv: list) -> int:
     if argv[:1] == ["--prova"]:
         return 0
@@ -2602,17 +2630,17 @@ def main(argv: list) -> int:
         return cmd_core_aggiorna()
     if argv[:1] == ["programmi"]:
         # A mano, per le prove: lo stesso giro del sistema, subito (--subito salta l'attesa di OGNI_PROGRAMMI).
-        print(json.dumps(programmi(forza="--subito" in argv), ensure_ascii=False))
+        print(json.dumps(programmi(forza="--subito" in argv), ensure_ascii=True))
         return 0
     if argv[:1] == ["specchio"]:
         stato = leggi(programmi_file())
         d = passo_specchio(stato)
         if d.get("esito") != "spento":
             scrivi(programmi_file(), stato)
-        print(json.dumps(d, ensure_ascii=False))
+        print(json.dumps(d, ensure_ascii=True))
         return 1 if d.get("esito") == "errore" else 0
     if argv[:1] == ["prove"]:
-        print(json.dumps(prove(chiudi="--chiudi" in argv), ensure_ascii=False))
+        print(json.dumps(prove(chiudi="--chiudi" in argv), ensure_ascii=True))
         return 0
     if argv[:1] == ["installa"]:
         return cmd_installa(argv[1:])
@@ -2620,7 +2648,7 @@ def main(argv: list) -> int:
         return cmd_diagnosi(argv[1:])
     if argv[:1] == ["log"]:
         print(json.dumps({"ruotati": ruota_log(), "app": str(cartella_log_app() or ""),
-                          "sistema": str(cartella_log_sistema())}, ensure_ascii=False))
+                          "sistema": str(cartella_log_sistema())}, ensure_ascii=True))
         return 0
     if argv[:1] == ["immagini"]:
         return 1 if passo_immagini()["esito"] == "errore" else 0
@@ -2642,7 +2670,7 @@ def main(argv: list) -> int:
         d["immagini"] = leggi(cache() / "immagini-stato.json")
         d["genera"] = leggi(cache() / "immagini-genera.json")
         d["programmi"] = {k: v for k, v in leggi(programmi_file()).items() if k in ("core", "plugin", "copia", "specchio", "app", "prove")}
-        print(json.dumps(d, ensure_ascii=False))
+        print(json.dumps(d, ensure_ascii=True))
         return 0
     print(__doc__.strip())
     return 2

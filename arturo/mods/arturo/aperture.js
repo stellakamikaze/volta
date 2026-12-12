@@ -479,7 +479,9 @@ export async function segnaGuardata(indirizzo, adesso = Date.now()) {
 // facevano due schede: tutte e due non trovavano la scheda e ne chiedevano una (revisione, 9/12/2026). La
 // seconda aspetta che la prima finisca, poi trova la scheda e la porta davanti. Il segno sta in shared,
 // visibile a ogni copia del mod; un segno più vecchio di APRO_TETTO è di un'apertura caduta e non conta.
-const APRO_TETTO = 30000;
+// Il tetto copre l'apertura più lunga: prepara col riavvio più la ricerca della scheda (12/12/2026). Con
+// 30 s la seconda smetteva di aspettare mentre la prima era ancora in prepara, e le schede erano due.
+const APRO_TETTO = tettoDi("apri_riavvia") + CERCA_ENTRO + 5000;
 export async function apriSessione(s, argv, pronta = false, opz = {}) {
   // la scheda davanti si legge al gesto, prima dell'attesa
   opz = { ...opz, fuoco: opz.fuoco !== undefined ? opz.fuoco : davantiOra() };
@@ -767,6 +769,9 @@ export async function spostaScheda(s, progetto, dietro = false) {
   const r = await apriSessione({ ...s, progetto }, s.attach, false, { dietro });
   // nessuno guarda la scheda nuova: se Claude non compare lo dice un avviso (#6467)
   r.veglia?.then((v) => { if (v?.errore) notify({ title: "La scheda spostata non si è aperta", body: v.errore, level: "warning" }); }).catch(() => {});
+  // il giro automatico ha chiuso la scheda e non la riapre: lo dice un avviso, non solo il registro (12/12/2026).
+  // Cambia progetto lo dice già nel suo avviso.
+  if (dietro && r.errore) notify({ title: "La scheda spostata non si è riaperta", body: `${r.errore} La sessione è ancora viva: aprila dall'elenco.`, level: "warning" });
   return r.errore ? { errore: r.errore } : { spostata: true };
 }
 

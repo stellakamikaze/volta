@@ -25,7 +25,7 @@ sys.dont_write_bytecode = True
 TETTO = 25            # secondi per la risposta del modello
 PROGETTI_MAX = 150    # righe dell'elenco date al modello
 RIGA_MAX = 120        # caratteri della riga di stato di un progetto
-TESTO_MAX = 1000      # caratteri del compito (TESTO_COMPITO_MAX di sessioni.js)
+TESTO_MAX = 1000      # caratteri del compito (TESTO_COMPITO_MAX di sessioni.js, lo lega HZ305)
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,59}")
 NESSUNO = "nessuno"
 ISTRUZIONE = (
@@ -106,12 +106,14 @@ def proponi(file: str, esa: str) -> dict:
     return {"slug": slug} if slug else {"slug": None, "perche": "nessun progetto chiaro"}
 
 
+# Le risposte JSON per Volta escono in ASCII, come in volta_sonda.py (#5536, 12/12/2026): su Windows lo
+# stdout verso una pipe è cp1252, un "→" faceva cadere print e un'accentata arrivava storta.
 def main(argv: list) -> int:
     if len(argv) == 3 and argv[0] == "proponi":
         esito = proponi(argv[1], argv[2])
     else:
         esito = {"slug": None, "perche": "uso: volta_compito.py proponi <file dei progetti> <testo in esadecimale>"}
-    print(json.dumps(esito, ensure_ascii=False))
+    print(json.dumps(esito, ensure_ascii=True))
     return 0
 
 

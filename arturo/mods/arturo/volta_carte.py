@@ -44,9 +44,18 @@ LEGGI = ("import base64,json,os,sys;p=sys.argv[1];n=os.path.getsize(p) if os.pat
 def scrivi(dest, dati):
     os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
     tmp = "%s.%d.tmp" % (dest, os.getpid())
-    with open(tmp, "wb") as fh:
-        fh.write(dati)
-    os.replace(tmp, dest)
+    # Un guasto (disco pieno, rinomina rifiutata) toglie il .tmp, come scrivi_atomico di volta_sonda.py
+    # (12/12/2026): prima ne restava uno a metà per ogni tentativo della Coda.
+    try:
+        with open(tmp, "wb") as fh:
+            fh.write(dati)
+        os.replace(tmp, dest)
+    except BaseException:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+        raise
     return {"ok": True, "byte": len(dati)}
 
 
@@ -91,7 +100,12 @@ def prova(macchina, percorso, dest):
     if os.path.isfile(dest):
         return {"ok": True, "byte": os.path.getsize(dest), "gia": True}
     dati, errore = da_qui(percorso) if macchina in ("qui", "") else da_la(macchina, percorso)
-    return {"errore": errore} if errore else scrivi(dest, dati)
+    if errore:
+        return {"errore": errore}
+    try:
+        return scrivi(dest, dati)
+    except OSError as e:  # la riga JSON promessa, non un traceback (12/12/2026)
+        return {"errore": "non scrivo la prova: %s" % str(e)[:160]}
 
 
 # I campi di una riga del registro delle risposte, col tetto dei caratteri; numero e accettata a parte.
@@ -101,6 +115,7 @@ CAMPI_RISPOSTA = {"chiave": 80, "macchina": 60, "progetto": 40, "tipo": 20, "can
 SCARTATE_MAX = 500
 # Le risposte UF che Volta rilegge dopo un riavvio (#5742): le ultime RECENTI_ORE ore del registro.
 RECENTI_ORE = 48
+# Quanto vale Rimanda su una bozza: la copia di RIMANDA_MS di sessioni.js, che HZ305 lega (12/12/2026).
 RIMANDA_MS = 24 * 3600 * 1000
 
 
@@ -218,7 +233,7 @@ def blocca(fh):
 def recenti(ora=None, ore=RECENTI_ORE):
     """Le risposte alle carte UF delle ultime `ore` ore, dal registro: {chiave: istante in ms}. Dopo un riavvio
     Volta le rimette nelle sue risposte, e una carta già risposta resta fuori fino al giro dopo del capo
-    (#5742). Rimanda su una bozza vale fino a 24 ore dopo, come in volta.js (RIMANDA_MS)."""
+    (#5742). Rimanda su una bozza vale fino a 24 ore dopo, come RIMANDA_MS di sessioni.js."""
     ora = ora if ora is not None else time.time()
     fuori = {}
     try:
@@ -240,6 +255,8 @@ def recenti(ora=None, ore=RECENTI_ORE):
     return fuori
 
 
+# Le risposte JSON per Volta escono in ASCII, come in volta_sonda.py (#5536, 12/12/2026): su Windows lo
+# stdout verso una pipe è cp1252, un "→" faceva cadere print e un'accentata arrivava storta.
 def main(argv):
     if argv == ["recenti"]:
         print(json.dumps(recenti(), ensure_ascii=True))
@@ -256,7 +273,7 @@ def main(argv):
     if len(argv) != 4 or argv[0] != "prova":
         print(json.dumps({"errore": "uso: volta_carte.py prova <macchina|qui> <percorso> <destinazione> | risposta <riga JSON> | scarta <riga JSON> | scartate"}))
         return 2
-    print(json.dumps(prova(argv[1], argv[2], argv[3]), ensure_ascii=False))
+    print(json.dumps(prova(argv[1], argv[2], argv[3]), ensure_ascii=True))
     return 0
 
 

@@ -86,7 +86,8 @@ def firmatari_fidati() -> Path:
     le sue firme la chiave vera rifirmava qualunque tag per i tester (#7233, revisione del 5/12/2026). Una
     chiave nuova arriva qui solo dentro un mod firmato da una chiave già in elenco, come sulle macchine."""
     base = os.environ.get("VOLTA_FIRME") or Path(os.environ.get("HERDR_APP_HOME") or Path.home() / ".config" / "herdr-app") / "firme"
-    f = Path(base) / "volta.allowed_signers"
+    # il nome del file viene da FIRMATARI (12/12/2026): prima era scritto due volte, e un cambio ne lasciava uno indietro
+    f = Path(base) / Path(FIRMATARI).name
     if not f.is_file():
         raise Fermo("manca l'elenco delle firme fidate %s: installa Volta su questo Mac, poi rilancia" % f)
     return f
@@ -94,6 +95,9 @@ def firmatari_fidati() -> Path:
 SCRIPT = "volta/pubblica-beta.py"
 MIO = Path(__file__).read_bytes()
 TAG_MOD = re.compile(r"^volta-mod-([1-9][0-9]*)$")
+# I marcatori che git riconosce come inizio di firma: vale l'ultimo del tag (12/12/2026).
+INIZI_FIRMA = ("-----BEGIN PGP SIGNATURE-----", "-----BEGIN PGP MESSAGE-----", "-----BEGIN SIGNED MESSAGE-----",
+               "-----BEGIN SSH SIGNATURE-----")
 OGGETTO = re.compile(r"^Pubblicazione da volta [0-9a-f]{40}$")
 VERSIONE = re.compile(r"[0-9A-Za-z][0-9A-Za-z.+-]*")
 
@@ -300,8 +304,10 @@ def albero(cwd: Path, riferimento: str) -> str:
 
 def verifica(cwd: Path, tag: str, firmatari: Path) -> None:
     rc, out = corri(["git", "-c", "gpg.format=ssh", "-c", "gpg.ssh.allowedSignersFile=%s" % firmatari, "verify-tag", tag], cwd)
-    # verify-tag accetta anche una firma GPG di qualunque chiave nel portachiavi: si vuole quella SSH (9/12/2026)
-    if rc == 0 and "-----BEGIN SSH SIGNATURE-----" not in corri(["git", "cat-file", "tag", tag], cwd)[1]:
+    # verify-tag accetta anche una firma GPG di qualunque chiave nel portachiavi: si vuole quella SSH (9/12/2026).
+    # Conta l'ultimo marcatore, quello che git verifica: il marcatore SSH nel messaggio non basta (12/12/2026).
+    inizi = [r for r in corri(["git", "cat-file", "tag", tag], cwd)[1].split("\n") if r.startswith(INIZI_FIRMA)]  # come git: solo \n
+    if rc == 0 and (not inizi or inizi[-1] != "-----BEGIN SSH SIGNATURE-----"):
         raise Fermo("il tag %s non ha la firma di Volta: la firma non è SSH" % tag)
     if rc != 0 or corri(["git", "cat-file", "-t", "refs/tags/" + tag], cwd)[1].strip() != "tag":
         raise Fermo("il tag %s non ha la firma di Volta: %s" % (tag, out.splitlines()[-1][:200] if out else "rc %d" % rc))

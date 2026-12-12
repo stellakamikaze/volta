@@ -136,12 +136,12 @@ export class Barra {
     else if (c === "menu-progetto") apriMenuProgetto(arg.slug, shared("arturo.progetti")?.[arg.slug]?.titolo, arg.dove);
     else if (c === "unisci-prova") { const x = leggiUnisci(arg); if (x) apriUnisci(x.perdente, x.vincitore); }
     // Un progetto che la barra non ha ancora letto si rilegge prima di dire "Non conosco" (#6314).
-    else if (c === "unisci-vai") { const x = leggiUnisci(arg); if (x) this.lungo(c, cx, () => unisci(x.perdente, x.vincitore, rileggiProgetti(() => this.carica(cx))).then((v) => { if (v.stato === "fatto" || v.stato === "gia") this.carica(cx); })); }
+    else if (c === "unisci-vai") { const x = leggiUnisci(arg); if (x) this.lungo(c, cx, () => unisci(x.perdente, x.vincitore, rileggiProgetti(() => this.carica(cx, true))).then((v) => { if (v.stato === "fatto" || v.stato === "gia") this.carica(cx); })); }
     // Unisci ed Elimina su più progetti (#6681). "lotto-prova" apre il dialogo del lotto sull'anteprima.
     else if (c === "lotto-prova") { const x = leggiLotto(arg); if (x) apriLotto(x.perdenti, x.vincitore); }
     // "lotto-vai" è il lotto vero, uno alla volta, che si ferma al primo errore. La barra rilegge i progetti a
     // lotto finito, se almeno uno è passato.
-    else if (c === "lotto-vai") { const x = leggiLotto(arg); if (x) this.lungo(c, cx, () => unisciLotto(x.perdenti, x.vincitore, rileggiProgetti(() => this.carica(cx))).then((s) => { if (s.fatti?.length) this.carica(cx); })); }
+    else if (c === "lotto-vai") { const x = leggiLotto(arg); if (x) this.lungo(c, cx, () => unisciLotto(x.perdenti, x.vincitore, rileggiProgetti(() => this.carica(cx, true))).then((s) => { if (s.fatti?.length) this.carica(cx); })); }
     // Cerca doppioni (#6188): la revisione delle coppie probabili; lo scarto di una coppia lo scrive la barra.
     else if (c === "doppioni") apriDoppioni();
     // Nuovo progetto (22/11/2026): il dialogo crea il progetto con Arturo, poi chiede alla barra di rileggere.
@@ -203,7 +203,9 @@ export class Barra {
 
   // Una lettura alla volta. Una che non torna si lascia andare dopo due volte LETTURA_MS (#6109): prima la
   // barra dei progetti restava ferma fino al ricarico del mod. Solo l'ultima partita spegne inCorso.
-  carica(cx) {
+  // `forza`: arturo.letto si scrive anche se i todo sono gli stessi, per chi aspetta la lettura (rileggiProgetti).
+  carica(cx, forza = false) {
+    if (forza) this.forza = true;
     if (this.inCorso && !appesa(this.inCorso, LETTURA_MS)) return;
     const mio = (this.inCorso = this.ultimaCarica = Date.now());
     // Senza la CLI di Arturo niente todo né progetti da leggere: una volta le mappe vuote, poi niente.
@@ -250,7 +252,15 @@ export class Barra {
         // Per le tessere di ⌘T (casa.js): i progetti nell'ordine della barra, con la frase dello stato.
         const casa = tutti.map((p) => ({ chiave: p.chiave, titolo: p.titolo, frase: frase(p.stato, p) }));
         if (JSON.stringify(casa) !== JSON.stringify(shared("arturo.casa.progetti") ?? null)) setShared("arturo.casa.progetti", casa);
-        setShared("arturo.letto", Date.now());
+        // arturo.letto solo se i todo sono cambiati (12/12/2026): a ogni valore nuovo il pannello Da fare e la
+        // checklist rilanciano `arturo todo --progetto`, e ogni giro di GIRO_MS li rilanciava per niente.
+        const impronta = JSON.stringify(r.json ?? null);
+        // anche a impronta uguale se il pannello Da fare o la checklist non sono riusciti a leggere: rileggono al giro dopo
+        if (this.forza || impronta !== this.impronta || shared("arturo.todo.errore")) {
+          this.impronta = impronta; this.forza = false;
+          if (shared("arturo.todo.errore")) setShared("arturo.todo.errore", false);
+          setShared("arturo.letto", Date.now());
+        }
         this.settimana();
       }
       else this.errore = r.errore;

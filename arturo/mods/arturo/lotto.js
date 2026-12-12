@@ -213,7 +213,8 @@ export class Lotto {
     const finito = this.passo === "esito";
     const ok = finito && !this.rifiuto && lt?.stato === "fatto";
     const titolo = this.passo === "scegli" ? `Unisci ${quanti(this.scelti.length)} a…`
-      : ok ? (via ? `${quanti(fatti.length)} eliminati` : `${quanti(fatti.length)} ora sono ${V}`)
+      // al singolare come l'avviso della barra (operazioni.js): "1 progetto ora è X" (12/12/2026)
+      : ok ? (via ? `${quanti(fatti.length)} ${fatti.length === 1 ? "eliminato" : "eliminati"}` : `${quanti(fatti.length)} ${fatti.length === 1 ? "ora è" : "ora sono"} ${V}`)
       : finito ? (this.rifiuto ? "Il lotto non è partito" : `Il lotto si è fermato a ${this.nome(lt?.errore?.perdente ?? "")}`)
       : via ? `Elimina ${quanti(n)}` : `Unisci ${quanti(n)} a ${V}`;
     const sottotitolo = this.passo === "scegli" ? "Scegli il progetto che resta: gli altri entrano in lui, e i loro nomi restano validi e aprono quel progetto."

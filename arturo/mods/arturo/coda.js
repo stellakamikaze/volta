@@ -283,10 +283,12 @@ export class Coda {
   }
 
   // Il pulsante sotto il cursore, per C.
+  // Ridisegna solo se cambia il pulsante: ogni confine ridisegnava tutto il Direttore (12/12/2026).
   passa(gesto, dentro, cx) {
+    const prima = this.sopra;
     if (dentro) this.sopra = String(gesto);
     else if (this.sopra === String(gesto)) this.sopra = null;
-    cx.notify();
+    if (this.sopra !== prima) cx.notify();
   }
 
   // T: la sessione nella sua scheda, con lo stesso gesto del clic sull'elenco. Su una carta UF (#5722) è

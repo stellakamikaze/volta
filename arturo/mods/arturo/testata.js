@@ -4,7 +4,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, run, agents, spaces, panes, focused, layout, shared, setShared, watchFolder, notify, home, nextCommand } from "herdr";
+import { theme, run, agents, spaces, panes, focused, layout, shared, setShared, watchFolder, notify, home, nextCommand, window } from "herdr";
 import { frase, config, statoScheda, eProgetto } from "./dati.js";
 import { PING, daRimandare } from "./comandi.js";
 import { ICONA, punto, pulsante, pulsanteIcona, colore, apriElenco, tasti, nasceSu, segno, motoDi, vociMacchina } from "./comuni.js";
@@ -86,7 +86,7 @@ export class Testata {
       .child(v_flex().flex_1().min_w(0).gap(SPAZIO.xs).pr(SPAZIO.m)
         .child(div().id("testata-titolo").flex_none().font_family("Arturo Archivo").text_size(TESTO.testata).text_color(t.foreground).child(progetto))
         .when(Boolean(sintesi) || Boolean(f) || Boolean(macchina), (el) => el.child(h_flex().id("testata-stato").min_w(0).gap(SPAZIO.s + 2).items_center()
-          .when(Boolean(f), (e) => e.child(segno(colore(t, f.colore), motoDi(f.colore, st === "blocked"), PALLINO)))
+          .when(Boolean(f), (e) => e.child(segno(colore(t, f.colore), motoDi(f.colore), PALLINO)))
           .when(Boolean(sintesi), (e) => e.child(div().id("testata-sintesi").flex_none().text_size(TESTO.etichetta).text_color(t.foreground).child(sintesi)))
           .child(div().id("testata-dove").min_w(0).truncate().text_size(TESTO.etichetta).text_color(t.dim)
             .child(rigaDove(Boolean(sintesi), macchina ? macchinaBreve(macchina) : null, f ? f.testo : null))))))
@@ -133,10 +133,11 @@ export class Schede {
           // la linea accesa in alto: la scheda aperta si vede anche con la coda dell'occhio
           .child(div().id(`scheda-acc-${x.id}`).absolute().top(0).left(SPAZIO.m).right(SPAZIO.m).h(SPAZIO.xs).rounded_full().bg(t.accent)))
         .when(!x.active, (el) => el.border_color(t.chrome).text_color(t.muted).hover((st) => st.bg(t.hover)))
-        .on_hover((h, cx) => { if (h) this.sopra = x.id; else if (this.sopra === x.id) this.sopra = null; cx.notify(); })
+        // ridisegna solo se cambia: passando alla scheda vicina l'uscita arriva dopo l'entrata (12/12/2026)
+        .on_hover((h, cx) => { const prima = this.sopra; if (h) this.sopra = x.id; else if (this.sopra === x.id) this.sopra = null; if (this.sopra !== prima) cx.notify(); })
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => run("tab.select", { id: x.id }))
-        .when(Boolean(fx), (el) => el.child(segno(colore(t, fx.colore), motoDi(fx.colore, x.status === "blocked"), PALLINO)))
+        .when(Boolean(fx), (el) => el.child(segno(colore(t, fx.colore), motoDi(fx.colore), PALLINO)))
         .child(div().min_w(0).truncate().text_size(TESTO.etichetta).child(nomeScheda(x, i)))
         // la X è più piccola delle icone della scala (11 px in un quadrato di 17): sta dentro la scheda
         .child(div().id(`scheda-x-${x.id}`).flex_none().p(3).rounded(RAGGIO.controllo - 1)
@@ -191,7 +192,12 @@ export class Stato {
       this.guarda(cx);
     });
     // Senza la cartella delle note (nessuna nota ancora) il watch non parte: il timer rilegge e riprova.
-    cx.timer.every(30000, (cx) => cx.spawn(async (cx) => { await this.leggi(); cx.notify(); this.guarda(cx); }));
+    // Col watch attivo su macOS e Windows il timer non rilegge (12/12/2026): lì il watch è ricorsivo e vede
+    // già ogni nota.json, e la rilettura era un Python ogni 30 s per niente. Su Linux non è ricorsivo.
+    cx.timer.every(30000, (cx) => {
+      if (this.guardo && window()?.platform !== "linux") return;
+      cx.spawn(async (cx) => { await this.leggi(); cx.notify(); this.guarda(cx); });
+    });
     // Con la barra nascosta (⌘B) i comandi non li legge nessuno: Herdr li consegna solo alle parti
     // mostrate, e i tasti (⌘O, ⌘T, ⌘⇧N) non facevano niente. La barra di stato resta mostrata: legge
     // i comandi anche lei e agisce solo a barra nascosta (daRimandare).
@@ -321,7 +327,7 @@ export class Benvenuto {
       .child(h_flex().flex_wrap().gap(10).items_center()
         // la nascita la fa la barra: il benvenuto sparisce appena nasce uno spazio (suggerimenti.js)
         .child(pulsante("b-nuova", "square-pen", "Nuova richiesta", () => run("arturo.nuova"), !haProgetti ? false : true))
-        .child(div().text_size(12.5).text_color(t.dim).child("Altre richieste in Cosa posso chiedere, in alto")))
+        .child(div().text_size(12.5).text_color(t.dim).child("Altre richieste in Cosa posso chiedere, in basso a sinistra")))
       // la stessa scelta della barra: qui Nuova richiesta la segue, quindi si vede anche qui
       .when(Boolean(nasceSu(t)), (el) => el.child(nasceSu(t)));
   }

@@ -18,6 +18,9 @@ export const RIPROVA_MS = 2 * 60000;
 
 export const SPARITE_MAX = 3;
 
+// la chiusura automatica rifiutata (12/12/2026): la stessa sessione non si riprova prima di tre ore
+export const AUTO_PAUSA_MS = 3 * 3600000;
+
 // I metodi di Volta (volta.js) staccati qui; volta.js li mette sulla classe con Object.assign.
 export const congedo = {
   // Le sessioni in congedo (shared, così restano anche se il mod si ricarica): { chiave: c }. Una voce
@@ -199,11 +202,16 @@ export const congedo = {
   // Un passo per ogni sessione in congedo, dallo stato dell'ultima lettura (passoCongedo di sessioni.js).
   passiCongedo(cx) {
     const tutti = this.congedi();
+    // il passo appeso di un congedo già uscito dal registro (12/12/2026): la sua voce restava in this.congedo
+    // per sempre, e occupato.json non tornava mai libero
+    for (const k of Object.keys(this.congedo)) if (!(k in tutti) && Date.now() - this.congedo[k] >= 2 * tettoDi("congeda")) delete this.congedo[k];
     for (const [kc, c] of Object.entries(tutti)) {
       // un congedo che non torna (19/11/2026) si lascia andare dopo due tetti: prima la sessione restava
-      // fuori dall'elenco e accesa sulla sua macchina, senza /fine, fino al ricarico del mod
+      // fuori dall'elenco e accesa sulla sua macchina, senza /fine, fino al ricarico del mod.
+      // Lasciato andare, esce da this.congedo (12/12/2026): un passo dopo che finisce in "togli" non lo
+      // riscriveva, e occupato.json restava occupato per sempre.
       if (this.congedo[kc] && Date.now() - this.congedo[kc] < 2 * tettoDi("congeda")) continue;
-      if (this.congedo[kc]) registra("congedo appeso", { sid: c.id, ms: Date.now() - this.congedo[kc] });
+      if (this.congedo[kc]) { registra("congedo appeso", { sid: c.id, ms: Date.now() - this.congedo[kc] }); delete this.congedo[kc]; }
       // la riga della stessa macchina e dello stesso id: prima bastava il sessionId o l'id, e dopo Sposta su
       // il congedo prendeva la copia ferma (#5634)
       const s = trova(this.dati?.sessioni, c) ?? undefined;
@@ -261,13 +269,15 @@ export const congedo = {
         if (r?.rifiutata && p.fai !== "rm") {
           // il controllo fresco sulla macchina (#5636): un'altra scheda la aggancia ancora, o l'hai riaperta
           // tu. La sessione resta aperta e il congedo finisce qui: niente stop dopo il rifiuto.
-          // una cartella non fidata (#7076): la chiusura automatica riprova a ogni giro, l'avviso parte una volta
+          // una cartella non fidata (#7076): la chiusura automatica riprova, l'avviso parte una volta. Dal
+          // 12/12/2026 riprova dopo AUTO_PAUSA_MS (autoSalta), non a ogni giro.
           const sid = s?.id ?? c.id;
           this.fiduciaDetta ??= new Set();
           if (!(r.fiducia && c.auto && this.fiduciaDetta.has(sid)))
             notify({ title: `${c.titolo ?? "Sessione"}: resta aperta`, body: r.errore, level: r.fiducia ? "warning" : "info" });
           if (r.fiducia) this.fiduciaDetta.add(sid);
           registra("congedo", { macchina: s?.host, sid, esito: "rifiutato", errore: r.errore });
+          if (c.auto) this.autoSalta(kc, s);
           scrivi(null);
         } else if (p.fai === "rm") {
           // /fine ha salvato e la sessione è ferma: claude rm la toglie anche da claude agents (#5401).
@@ -286,6 +296,7 @@ export const congedo = {
           // la riprova da capo. Con r.fermata lo stop è già passato (#7076): la sessione è ferma, e il ramo
           // sotto lo dice con l'avviso "chiusa senza /fine" invece di registrare "lasciata aperta".
           registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "lasciata aperta", errore: r.errore });
+          this.autoSalta(kc, s);
           scrivi(null);
         } else if (r?.errore && p.fai === "fine") {
           // la ripresa con /fine non parte: la sessione si ferma comunque, e lo si dice
@@ -337,6 +348,13 @@ export const congedo = {
     });
   },
 
+  // Una chiusura automatica rifiutata o lasciata aperta (12/12/2026): la sessione tornava prima in fila a
+  // ogni giro, rifaceva l'avviso "la chiudo" e consumava il tetto orario, e le altre ferme non si chiudevano
+  // mai. Resta fuori dalla fila per AUTO_PAUSA_MS, o finché la sua interazione non cambia.
+  autoSalta(kc, s) {
+    (this.autoNo ??= {})[kc] = { interazione: s?.interazione || s?.ultimo || "", fino: Date.now() + AUTO_PAUSA_MS };
+  },
+
   // La chiusura automatica (#5366, nota dell'11/11): una sessione di questa macchina che
   // aspetta un comando da più di un'ora va in congedo da sola, una alla volta, al più 3 all'ora e 12 al
   // giorno (arturo.json: congedo, congedo_dopo_min, congedo_ora, congedo_giorno). In modo "prova" scrive
@@ -367,8 +385,10 @@ export const congedo = {
         await writeTextFile(file, JSON.stringify({ ...reg, modo: "prova", prova }, null, 1), testo);
         return;
       }
-      if (!scelte.length || restanti(fatti, adesso, cfg) < 1) return;
-      const s = scelte[0];
+      // fuori dalla fila chi ha appena rifiutato la chiusura automatica, con la stessa interazione (autoSalta)
+      const libere = scelte.filter((x) => { const n = this.autoNo?.[chiave(x)]; return !n || n.fino <= adesso || n.interazione !== (x.interazione || x.ultimo || ""); });
+      if (!libere.length || restanti(fatti, adesso, cfg) < 1) return;
+      const s = libere[0];
       await writeTextFile(file, JSON.stringify({ ...reg, modo: "acceso", fatti: [...fatti, adesso],
         chiuse: [...(reg.chiuse ?? []).slice(-39), { sessionId: s.sessionId, titolo: titolo(s), quando: adesso, interazione: s.interazione || s.ultimo || "" }] }, null, 1), testo);
       notify({ title: `${titolo(s)}: la chiudo`, body: `Aspettava un comando ${daQuanto(s.interazione || s.ultimo, adesso)}: ${diProva(s) ? "è una prova, la elimino." : "faccio /fine e la fermo."}`, level: "info" });

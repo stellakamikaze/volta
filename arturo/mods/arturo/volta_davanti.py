@@ -251,18 +251,20 @@ def riga(r):
     return "macchina davanti: un'altra, %s, ultimo tocco %s; %s." % (r["macchina"], quando, via)
 
 
+# Le risposte JSON per Volta escono in ASCII, come in volta_sonda.py (#5536, 12/12/2026): su Windows lo
+# stdout verso una pipe è cp1252, un "→" faceva cadere print e un'accentata arrivava storta.
 def main(argv):
     if argv[:1] == ["giro"]:
         percorso = argv[2] if len(argv) > 2 and argv[1] == "--scrivi" else None
         d = giro()
         if percorso:
             scrivi_atomico(percorso, d)
-        print(json.dumps(d, ensure_ascii=False))
+        print(json.dumps(d, ensure_ascii=True))
         return 0 if d["esito"] == "ok" else 1
     if argv[:1] == ["leggi"]:
         adesso = float(os.environ["VOLTA_ADESSO"]) if os.environ.get("VOLTA_ADESSO") else None
         r = decidi(adesso)
-        print(json.dumps(r, ensure_ascii=False) if "--json" in argv else riga(r))
+        print(json.dumps(r, ensure_ascii=True) if "--json" in argv else riga(r))
         return 0
     print(__doc__)
     return 2

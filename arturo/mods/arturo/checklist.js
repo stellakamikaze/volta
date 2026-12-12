@@ -26,7 +26,7 @@ import { theme, props, closeOverlay, openOverlay, run, shared, setShared, notify
 import { ICONA } from "./comuni.js";
 import { todo } from "./dati.js";
 import { gestiChecklist } from "./azioni.js";
-import { listaChecklist, riportaScelte, testoChecklist, comandoRiga, nomeProgetto, etichettaGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
+import { listaChecklist, checklistVuota, riportaScelte, testoChecklist, comandoRiga, nomeProgetto, etichettaGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE } from "./misure.js";
 
 // La casella è un bersaglio da cliccare, come quella dei todo (todo.js, DESIGN.md: 18 px, raggio 5).
@@ -54,6 +54,8 @@ export class Checklist {
     this.chi = null;          // la lista mostrata (chiaveLista): se cambia, le scelte ripartono
     this.vista = null;        // i task del progetto, da arturo todo
     this.vistaDi = null;      // "progetto|letto": quando cambia, la vista si rilegge
+    this.lettaDi = null;      // il progetto della lettura finita: dopo, niente "Leggo…" (12/12/2026)
+    this.erroreVista = null;  // l'errore di arturo todo, da dire nel dialogo
     this.mando = false;
     this.tutto = false;       // "Su tutto" (#6685): il testo dice "Lavora su tutto." al posto delle righe spuntate
     this.handle = cx.focus_handle();
@@ -91,11 +93,16 @@ export class Checklist {
     const di = `${p}|${shared("arturo.letto")}:${shared("arturo.scritto")}`;
     if (di === this.vistaDi) return;
     this.vistaDi = di;
-    if (!p) { this.vista = null; return; }
+    if (!p) { this.vista = null; this.lettaDi = null; return; }
+    if (this.lettaDi !== p) this.lettaDi = null;
     cx.spawn(async (cx) => {
       const r = await todo(["--progetto", shared("arturo.progetti")?.[p]?.nome ?? p, "--json"]);
       if (!this.vistaDi?.startsWith(`${p}|`)) return;
       this.vista = r.ok ? r.json : null;
+      this.lettaDi = p;
+      this.erroreVista = r.ok ? null : (r.errore ?? "errore della CLI");
+      // un errore chiede alla barra di riscrivere arturo.letto al giro dopo, anche coi todo uguali (12/12/2026)
+      if (!r.ok && !shared("arturo.todo.errore")) setShared("arturo.todo.errore", true);
       cx.notify();
     });
   }
@@ -285,7 +292,7 @@ export class Checklist {
       if (this.galleggia) return div();   // niente sessione con un progetto o niente da fare: niente blocco
       return v_flex().id("checklist").size_full().bg(t.popover).p(SPAZIO.xxl).gap(SPAZIO.m)
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Su cosa lavoro adesso?"))
-        .child(div().text_size(TESTO.corpo).text_color(t.muted).child(this.s?.progetto ? "Leggo i task del progetto…" : "Questa sessione non ha un progetto né una ripartenza di /inizio."));
+        .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.muted).child(checklistVuota(this.s?.progetto, this.lettaDi, this.erroreVista)));
     }
     const quante = this.lista.filoni.reduce((a, f) => a + f.voci.length, 0);
     const testa = [this.s.progetto ? nomeProgetto(this.s.progetto) : "", this.s.titolo].filter(Boolean).join(" · ");
@@ -304,7 +311,8 @@ export class Checklist {
     return radice.track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "escape" && !this.galleggia) this.esc(cx);
-        else if (e.key === "enter" && (e.modifiers?.platform || e.modifiers?.control)) this.manda(cx);
+        // Invio da solo manda, come dice il piede (12/12/2026): le caselle si scelgono col clic e il fuoco resta qui
+        else if (e.key === "enter" && !e.modifiers?.shift && !e.modifiers?.alt) this.manda(cx);
         else return;
         cx.stop_propagation();
       })
