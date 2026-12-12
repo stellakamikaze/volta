@@ -54,6 +54,8 @@ export class Todo {
       if (p !== this.progetto) return;
       if (r.ok) { this.vista = r.json; this.errore = null; this.fatti = ancoraFatti(this.fatti, r.json); }
       else this.errore = r.errore;
+      // un errore chiede alla barra di riscrivere arturo.letto al giro dopo, anche coi todo uguali (12/12/2026)
+      if (!r.ok && !shared("arturo.todo.errore")) setShared("arturo.todo.errore", true);
       cx.notify();
     });
   }

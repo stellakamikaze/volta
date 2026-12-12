@@ -170,7 +170,7 @@ components:
 
 Volta è una sala di osservazione notturna. Il terminale è il telescopio: sta al centro, in un riquadro arrotondato con la sua cornice, sopra un fondo di cielo stellato (`arturo/mods/arturo/img/volta.svg`, sfondo di `work-body` in `arturo/layouts/arturo.json`). Attorno al riquadro gli strumenti restano scuri e quieti: la colonna di sinistra, la testata, la fila delle schede, il pannello Da fare e la barra di stato stanno tutti sul fondo `chrome`. Il nome "Osservatorio" è il nome di lavoro del tema scuro: nel codice il tema si chiama `arturo`.
 
-La densità è quella di uno strumento da usare tutto il giorno. Il testo va da 11,5 a 20 px, le righe sono strette e ogni cosa sta su una scala a base 4 (`arturo/mods/arturo/misure.js`). Il colore porta lo stato delle sessioni, non la decorazione: blu per chi lavora, arancio per chi aspetta, verde per chi ha finito, grigio per chi è fermo. Il movimento ha lo stesso compito: la stella gira su chi lavora, il pallino pulsa su chi aspetta, e tutto si ferma con l'interruttore o con "Riduci movimento".
+La densità è quella di uno strumento da usare tutto il giorno. Il testo va da 11,5 a 20 px, le righe sono strette e ogni cosa sta su una scala a base 4 (`arturo/mods/arturo/misure.js`). Il colore porta lo stato delle sessioni, non la decorazione: blu per chi lavora, arancio per chi aspetta, verde per chi ha finito, grigio per chi è fermo. I segni di stato sono fermi (dal 13/11/2026): la stella su chi lavora, il pallino sugli altri. Il movimento resta solo nella dissolvenza delle righe, che si spegne con l'interruttore o con "Riduci movimento".
 
 Il tema chiaro `arturo-carta` (`arturo/themes/arturo-carta.json`) è lo stesso osservatorio di giorno: carta calda al posto del cielo, accento blu pieno. Ogni regola qui vale nei due temi.
 
@@ -192,7 +192,7 @@ I token vengono da `arturo/themes/arturo.json` e `arturo/themes/arturo-carta.jso
 - **Blu Carta** (`carta-accent`): lo stesso ruolo nel tema chiaro.
 
 ### Secondary
-- **Arancio Attesa** (`blocked`): una sessione che aspetta una risposta. Il pallino pulsa, la frase di stato è arancio, il gruppo "tu" di Da fare ha il titolo arancio, una scadenza passata è arancio. È anche il colore del cursore del terminale.
+- **Arancio Attesa** (`blocked`): una sessione che aspetta una risposta. Il pallino è arancio, la frase di stato è arancio, il gruppo "tu" di Da fare ha il titolo arancio, una scadenza passata è arancio. È anche il colore del cursore del terminale.
 - **Verde Finito** (`done`): la sessione che ha finito e la casella di un todo fatto.
 
 ### Neutral
@@ -325,10 +325,9 @@ Diretti e bassi: un'icona e un verbo. `pulsante()` e `pulsanteIcona()` in `comun
 
 ### Segno di stato
 Il segnale di Volta. `segno()` in `comuni.js` mette nello stesso posto del pallino (7 px, `PALLINO`):
-- chi lavora: la stella a quattro punte, 4 px più grande, che fa un giro ogni 2,4 s (`GIRO_MS`);
-- chi aspetta: il pallino che va e viene da 0,45 a 1 di opacità ogni 2 s (`PULSA`);
-- gli altri: il pallino fermo.
-Senza movimento torna il pallino fermo (`movimento()`). La stella del marchio pulsa da 0,3 a 1 ogni 1,1 s se una sessione aspetta. La levetta dell'interruttore scorre in 140 ms ease-out.
+- chi lavora: la stella a quattro punte, 4 px più grande, ferma (`motoDi` dà "gira" solo per lo stato working);
+- gli altri, anche chi aspetta: il pallino nel colore dello stato.
+I segni non si muovono: il 12/12/2026 sono usciti `PULSA` e `GIRO_MS`, che nessuno leggeva più dal 13/11/2026 (#5488). L'interruttore del movimento (`movimento()`) governa solo la dissolvenza delle righe. La levetta dell'interruttore scorre in 140 ms ease-out.
 
 ## Do's and Don'ts
 

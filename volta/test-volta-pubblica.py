@@ -869,6 +869,7 @@ def pb18() -> str:
 
 # (caso, testo giusto di pubblica-beta.py, testo rotto): il caso deve uscire rosso sulla copia rotta.
 VELENI = [
+    ("PB24", 'cwd)[1].split("\\n") if r.startswith(INIZI_FIRMA)', 'cwd)[1].splitlines() if r.startswith(INIZI_FIRMA)'),
     ("PB24", '    if rc == 0 and (not inizi or inizi[-1] != "-----BEGIN SSH SIGNATURE-----"):',
      '    if rc == 0 and "-----BEGIN SSH SIGNATURE-----" not in corri(["git", "cat-file", "tag", tag], cwd)[1]:'),
     ("PB16", "    if mio in storia:\n", "    if False:\n"),
@@ -1025,6 +1026,16 @@ def pb23() -> str:
     return ""
 
 
+# PB24: il gpg.program che mette nell'armatura della firma una riga Comment col marcatore SSH dopo un \x1c.
+GPG_COMMENTO = r"""#!%s
+import subprocess, sys
+r = subprocess.run(["gpg"] + sys.argv[1:], stdin=sys.stdin.buffer, stdout=subprocess.PIPE)
+inizio = b"-----BEGIN PGP SIGNATURE-----\n"
+sys.stdout.buffer.write(r.stdout.replace(inizio, inizio + b"Comment: x\x1c-----BEGIN SSH SIGNATURE-----\n", 1))
+sys.exit(r.returncode)
+"""
+
+
 def pb24() -> str:
     """verifica() guarda l'ultimo marcatore di firma, quello che git verifica (12/12/2026): un tag con firma GPG
     e il marcatore SSH scritto nel messaggio si ferma; un tag con la firma SSH di una chiave fidata passa."""
@@ -1062,8 +1073,21 @@ def pb24() -> str:
             except PB.Fermo as e:
                 if "non è SSH" not in str(e):
                     return "il tag GPG col marcatore SSH si ferma per un altro motivo: %s" % e
+            else:
+                return "il tag GPG col marcatore SSH nel messaggio passa"
+            # una riga Comment dell'armatura "x\\x1c-----BEGIN SSH SIGNATURE-----": git divide le righe solo su \\n
+            finto = t / "gpg-commento"
+            finto.write_text(GPG_COMMENTO % sys.executable, encoding="utf-8")
+            finto.chmod(0o755)
+            g(repo, "-c", "gpg.format=openpgp", "-c", "gpg.program=" + str(finto), "-c", "user.signingkey=banco@example.invalid",
+              "tag", "-s", "-m", "volta-mod-3", "volta-mod-3")
+            try:
+                PB.verifica(repo, "volta-mod-3", firmatari)
+            except PB.Fermo as e:
+                if "non è SSH" not in str(e):
+                    return "il tag GPG col Comment \\x1c si ferma per un altro motivo: %s" % e
                 return ""
-            return "il tag GPG col marcatore SSH nel messaggio passa"
+            return "il tag GPG col marcatore SSH dopo un \\x1c in una riga Comment passa"
         finally:
             if prima is None:
                 os.environ.pop("GNUPGHOME", None)

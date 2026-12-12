@@ -203,6 +203,8 @@ VM90 senza node nel PATH il banco esce rosso prima dei casi (rev-5/12 n.47): i c
 VM91 i rami di linea_core() che il Banco salta con VOLTA_LINEA_PROVA (rev-5/12 n.49), con launchctl e registro
      finti: sul Mac setenv parte solo se getenv non dà LINEA_RIPROVA_MS, su Windows SetValueEx solo se il
      valore nell'utente è diverso
+VM95 (con gpg) una firma GPG con una riga Comment "x\x1c-----BEGIN SSH SIGNATURE-----" è "compromesso": le
+     righe si dividono solo su \n, come fa git (12/12/2026).
 VM93 (con gpg) un tag firmato GPG col marcatore SSH scritto nel messaggio è "compromesso" (firma non SSH): conta
      l'ultimo marcatore, quello che git verifica (12/12/2026)
 VM94 su Windows (simulato con ctypes.windll finto) il core si aggiorna solo a computer fermo da 30 minuti; nella
@@ -223,7 +225,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -4144,6 +4146,49 @@ def vm93(b: Banco):
     return None
 
 
+
+# VM95: il gpg.program che mette nell'armatura della firma una riga Comment col marcatore SSH dopo un \x1c.
+GPG_COMMENTO = r"""#!%s
+import subprocess, sys
+r = subprocess.run(["gpg"] + sys.argv[1:], stdin=sys.stdin.buffer, stdout=subprocess.PIPE)
+inizio = b"-----BEGIN PGP SIGNATURE-----\n"
+sys.stdout.buffer.write(r.stdout.replace(inizio, inizio + b"Comment: x\x1c-----BEGIN SSH SIGNATURE-----\n", 1))
+sys.exit(r.returncode)
+"""
+
+
+def vm95(b: Banco):
+    """Una firma GPG con una riga Comment "x\\x1c-----BEGIN SSH SIGNATURE-----" nell'armatura: git divide le righe
+    solo su \\n, e l'ultimo marcatore resta quello GPG. splitlines() di Python divide anche su \\x1c e vedeva
+    per ultimo il marcatore SSH (revisione 12/12/2026)."""
+    if not shutil.which("gpg"):
+        return None
+    rc, out = b.lancia("controlla")
+    if "AGGIORNATO" not in out:
+        return f"prima installazione: rc {rc}, {out[-240:]}"
+    gnupg = b.t / "gnupg"
+    gnupg.mkdir(mode=0o700)
+    e = dict(os.environ, GNUPGHOME=str(gnupg))
+    subprocess.run(["gpg", "--batch", "--passphrase", "", "--quick-gen-key", "Banco <banco@example.invalid>", "ed25519", "sign", "1d"],
+                   check=True, capture_output=True, env=e)
+    finto = b.t / "gpg-commento"
+    finto.write_text(GPG_COMMENTO % sys.executable, encoding="utf-8")
+    finto.chmod(0o755)
+    subprocess.run(["git", "-c", "gpg.format=openpgp", "-c", "gpg.program=" + str(finto), "-c", "user.signingkey=banco@example.invalid",
+                    "tag", "-s", "-m", "volta-mod-2", "volta-mod-2"], cwd=b.repo, check=True, capture_output=True, env=e)
+    testo = subprocess.run(["git", "cat-file", "tag", "volta-mod-2"], cwd=b.repo, capture_output=True, env=e).stdout
+    if b"\x1c-----BEGIN SSH SIGNATURE-----" not in testo:
+        return "il gpg finto non ha messo la riga Comment nella firma"
+    b.env.update(GNUPGHOME=str(gnupg), PATH="%s%s%s" % (b.env.get("PATH", os.environ.get("PATH", "")), os.pathsep,
+                                                       os.path.dirname(shutil.which("gpg"))))
+    rc, out = b.lancia("controlla")
+    s = b.stato()
+    if "COMPROMESSO" not in out or s.get("esito") != "compromesso" or "firma non SSH" not in s.get("motivo", ""):
+        return f"tag GPG col marcatore SSH dopo un \\x1c accettato: rc {rc}, {out[-240:]}, stato {s}"
+    if b.versione().get("tag") != "volta-mod-1":
+        return f"il mod è cambiato: {b.versione()}"
+    return None
+
 # core() con sys.platform e os.name di Windows e ctypes.windll finto: GetLastInputInfo dice da quanto nessuno tocca
 # tastiera e mouse. `misura`: "buona", "sessione0" (ssh, servizi: senza desktop) o "assente" (niente windll).
 CORE_WIN_FINTO = r"""import ctypes, importlib.util, json, os, sys, types
@@ -4197,11 +4242,12 @@ def vm94(b: Banco):
     return None
 
 
-PROVE = {"VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+PROVE = {"VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ("VM95", 'testo.split("\\n") if r.startswith(INIZI_FIRMA)', 'testo.splitlines() if r.startswith(INIZI_FIRMA)'),
     ("VM93", '    if rc == 0 and (not inizi or inizi[-1] != FIRMA_SSH):\n', '    if rc == 0 and FIRMA_SSH not in testo:\n'),
     ("VM94", 'if (sys.platform == "darwin" or os.name == "nt") and fermo_da() < FERMO_APP:',
      'if sys.platform == "darwin" and fermo_da() < FERMO_APP:'),

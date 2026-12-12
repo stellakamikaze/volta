@@ -101,6 +101,8 @@ export class Checklist {
       this.vista = r.ok ? r.json : null;
       this.lettaDi = p;
       this.erroreVista = r.ok ? null : (r.errore ?? "errore della CLI");
+      // un errore chiede alla barra di riscrivere arturo.letto al giro dopo, anche coi todo uguali (12/12/2026)
+      if (!r.ok && !shared("arturo.todo.errore")) setShared("arturo.todo.errore", true);
       cx.notify();
     });
   }

@@ -22355,8 +22355,15 @@ def hz304(repo: Path, casa: Path) -> str | None:
     if '      if (this.guardo && window()?.platform !== "linux") return;\n' not in testata:
         return "testata.js: il timer rilegge le note con Python anche col watch attivo"
     barra = (mod_ / "barra.js").read_text(encoding="utf-8")
-    if 'if (this.forza || impronta !== this.impronta) { this.impronta = impronta; this.forza = false; setShared("arturo.letto", Date.now()); }' not in barra:
+    if 'if (this.forza || impronta !== this.impronta || shared("arturo.todo.errore")) {\n          this.impronta = impronta; this.forza = false;\n' not in barra:
         return "barra.js: arturo.letto cambia a ogni lettura e il pannello Da fare rilancia arturo todo per niente"
+    # dopo un errore di arturo todo il pannello Da fare e la checklist rileggono al giro dopo (12/12/2026): con
+    # arturo.letto fermo sui todo uguali restavano sull'errore per sempre
+    if '          if (shared("arturo.todo.errore")) setShared("arturo.todo.errore", false);\n' not in barra:
+        return "barra.js: il segnale d'errore dei todo non si spegne dopo la rilettura"
+    for nome in ("todo.js", "checklist.js"):
+        if 'if (!r.ok && !shared("arturo.todo.errore")) setShared("arturo.todo.errore", true);' not in (mod_ / nome).read_text(encoding="utf-8"):
+            return f"{nome}: una lettura dei todo andata in errore non si ritenta più"
     if barra.count("rileggiProgetti(() => this.carica(cx, true))") != 2 or "    if (forza) this.forza = true;\n" not in barra:
         return "barra.js: rileggiProgetti aspetta arturo.letto, ma la lettura con i todo uguali non lo scrive"
     return None
@@ -24489,7 +24496,10 @@ VELENI = [
     ("HZ303", "shared/volta/mods/arturo/testata.js", "else if (this.sopra === x.id) this.sopra = null; if (this.sopra !== prima) cx.notify(); })", "else if (this.sopra === x.id) this.sopra = null; cx.notify(); })"),
     ("HZ303", "shared/volta/mods/arturo/coda.js", "    else if (this.sopra === String(gesto)) this.sopra = null;\n    if (this.sopra !== prima) cx.notify();\n", "    else if (this.sopra === String(gesto)) this.sopra = null;\n    cx.notify();\n"),
     ("HZ304", "shared/volta/mods/arturo/testata.js", '      if (this.guardo && window()?.platform !== "linux") return;\n', ""),
-    ("HZ304", "shared/volta/mods/arturo/barra.js", 'if (this.forza || impronta !== this.impronta) { this.impronta = impronta; this.forza = false; setShared("arturo.letto", Date.now()); }', 'setShared("arturo.letto", Date.now());'),
+    ("HZ304", "shared/volta/mods/arturo/barra.js", 'impronta !== this.impronta || shared("arturo.todo.errore")) {', 'impronta !== this.impronta) {'),
+    ("HZ304", "shared/volta/mods/arturo/barra.js", '          if (shared("arturo.todo.errore")) setShared("arturo.todo.errore", false);\n', ''),
+    ("HZ304", "shared/volta/mods/arturo/todo.js", 'if (!r.ok && !shared("arturo.todo.errore")) setShared("arturo.todo.errore", true);', ''),
+    ("HZ304", "shared/volta/mods/arturo/checklist.js", 'if (!r.ok && !shared("arturo.todo.errore")) setShared("arturo.todo.errore", true);', ''),
     ("HZ304", "shared/volta/mods/arturo/barra.js", "    if (forza) this.forza = true;\n", ""),
     ('HZ310', 'shared/volta/mods/arturo/sessioni.js', '[...candidati].sort((a, b) => (provate.get(a.indirizzo) ?? 0) - (provate.get(b.indirizzo) ?? 0))', '[...candidati]'),
     ('HZ310', 'shared/volta/mods/arturo/sessioni.js', '  const max = opz.max ?? RIAGGANCIO_MAX;\n', '  const max = RIAGGANCIO_MAX;\n'),

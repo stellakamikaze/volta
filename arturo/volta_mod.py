@@ -399,7 +399,7 @@ def verifica_tag(clone: Path, tag: str, firmatari: Path) -> tuple[str, bool]:
     # Conta l'ultimo marcatore, quello che git verifica: il marcatore SSH scritto nel messaggio, con una
     # firma GPG in coda, passava (12/12/2026).
     rc, testo = git(["cat-file", "tag", tag], cwd=clone)
-    inizi = [r for r in testo.splitlines() if r.startswith(INIZI_FIRMA)]
+    inizi = [r for r in testo.split("\n") if r.startswith(INIZI_FIRMA)]  # come git: solo \n, non \x1c o \x85
     if rc == 0 and (not inizi or inizi[-1] != FIRMA_SSH):
         return "il mod %s non ha la firma di Volta (firma non SSH)" % tag, True
     rc, out = git(["-c", "gpg.format=ssh", "-c", "gpg.ssh.allowedSignersFile=" + str(firmatari), "verify-tag", tag], cwd=clone)

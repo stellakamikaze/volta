@@ -255,7 +255,12 @@ export class Barra {
         // arturo.letto solo se i todo sono cambiati (12/12/2026): a ogni valore nuovo il pannello Da fare e la
         // checklist rilanciano `arturo todo --progetto`, e ogni giro di GIRO_MS li rilanciava per niente.
         const impronta = JSON.stringify(r.json ?? null);
-        if (this.forza || impronta !== this.impronta) { this.impronta = impronta; this.forza = false; setShared("arturo.letto", Date.now()); }
+        // anche a impronta uguale se il pannello Da fare o la checklist non sono riusciti a leggere: rileggono al giro dopo
+        if (this.forza || impronta !== this.impronta || shared("arturo.todo.errore")) {
+          this.impronta = impronta; this.forza = false;
+          if (shared("arturo.todo.errore")) setShared("arturo.todo.errore", false);
+          setShared("arturo.letto", Date.now());
+        }
         this.settimana();
       }
       else this.errore = r.errore;
