@@ -40,7 +40,9 @@ CAMPI = {"ora": 32, "fonte": 20, "evento": 40, "macchina": 60, "sid": 12, "esito
          "azione": 20, "vista": 20, "tipo": 20, "gesto": 30, "tasto": 20, "verbo": 30,
          # ogni lancio di claude --bg (#7054, 7/12/2026): dove è partito, cosa diceva ~/.claude.json in quel
          # momento (fidata: true, false, o none se non si legge), con quale casa e config, il codice d'uscita
-         "cartella": 200, "fidata": 8, "casa": 120, "config": 120, "rc": 8}
+         "cartella": 200, "fidata": 8, "casa": 120, "config": 120, "rc": 8,
+         # le macchine spente di un giro della sonda (#7317), come testo: una lista pulisci() la scartava (12/12/2026)
+         "spente": 200}
 # Il livello di ogni riga (step 7 del piano, 18/11/2026), dal più basso. Chi scrive lo può dare; senza, viene
 # dall'esito: ok o nessun esito è info, ripiego è avviso (il tentativo dopo prova, #5758), il resto è errore.
 LIVELLI = ("debug", "info", "avviso", "errore")
@@ -253,6 +255,8 @@ def altre_macchine(ore: float, minimo: str = "debug") -> list:
     return out
 
 
+# Le risposte JSON per Volta escono in ASCII, come in volta_sonda.py (#5536, 12/12/2026): su Windows lo
+# stdout verso una pipe è cp1252, un "→" faceva cadere print e un'accentata arrivava storta.
 def main(argv: list) -> int:
     if argv[:1] == ["scrivi"]:
         righe = []
@@ -291,11 +295,11 @@ def main(argv: list) -> int:
                 return 2
         r = riassunto(leggi(ore, minimo))
         if "--tutte" not in argv:
-            print(json.dumps(r, ensure_ascii=False) if "--json" in argv else stampa(r, ore))
+            print(json.dumps(r, ensure_ascii=True) if "--json" in argv else stampa(r, ore))
             return 0
         tutte = [("questa macchina", r)] + altre_macchine(ore, minimo)
         if "--json" in argv:
-            print(json.dumps(dict(tutte), ensure_ascii=False))
+            print(json.dumps(dict(tutte), ensure_ascii=True))
         else:
             print("\n\n".join("== %s\n%s" % (n, d["errore"] if "errore" in d else stampa(d, ore, n == "questa macchina"))
                                for n, d in tutte))

@@ -320,35 +320,39 @@ def giro(qui, remota):
     if not di_prova():
         conto["doppioni"] = giro_doppioni(qui, remota, letto.get("doppioni"))
     pacco_qua, pacco_la = [], []
-    for ident in sorted(set(di_qua) | set(di_la)):
-        a, b = di_qua.get(ident), di_la.get(ident)
-        if a is None:
-            if _dati(b["json"]) is None:
+    # Le note già scaricate si scrivono anche se un png dopo va in errore o il tempo scade (12/12/2026): prima
+    # pacco_qua si perdeva tutto, e il giro dopo rifaceva gli stessi download da capo.
+    try:
+        for ident in sorted(set(di_qua) | set(di_la)):
+            a, b = di_qua.get(ident), di_la.get(ident)
+            if a is None:
+                if _dati(b["json"]) is None:
+                    continue
+                png = remota.chiama("png", ident)["png"] if b.get("png") else None
+                pacco_qua.append({"id": ident, "atteso": None, "json": b["json"], "png": png})
+                conto["scaricate"] += 1
                 continue
-            png = remota.chiama("png", ident)["png"] if b.get("png") else None
-            pacco_qua.append({"id": ident, "atteso": None, "json": b["json"], "png": png})
-            conto["scaricate"] += 1
-            continue
-        if b is None:
-            if _dati(a["json"]) is None:
+            if b is None:
+                if _dati(a["json"]) is None:
+                    continue
+                pacco_la.append({"id": ident, "atteso": None, "json": a["json"], "png": qui["png"](ident) if a.get("png") else None})
+                conto["spinte"] += 1
                 continue
-            pacco_la.append({"id": ident, "atteso": None, "json": a["json"], "png": qui["png"](ident) if a.get("png") else None})
-            conto["spinte"] += 1
-            continue
-        da, db = _dati(a["json"]), _dati(b["json"])
-        u = unisci(da, db)
-        if u is None:
-            continue
-        png_la = qui["png"](ident) if a.get("png") and not b.get("png") else None
-        png_qua = remota.chiama("png", ident)["png"] if b.get("png") and not a.get("png") else None
-        if u != da or png_qua:
-            pacco_qua.append({"id": ident, "atteso": a["json"], "json": testo(u) if u != da else a["json"], "png": png_qua})
-        if u != db or png_la:
-            pacco_la.append({"id": ident, "atteso": b["json"], "json": testo(u) if u != db else b["json"], "png": png_la})
-        if u != da or u != db:
-            conto["unite"] += 1
-    if pacco_qua:
-        conto["saltate"] += len(qui["scrivi"](pacco_qua)["saltate"])
+            da, db = _dati(a["json"]), _dati(b["json"])
+            u = unisci(da, db)
+            if u is None:
+                continue
+            png_la = qui["png"](ident) if a.get("png") and not b.get("png") else None
+            png_qua = remota.chiama("png", ident)["png"] if b.get("png") and not a.get("png") else None
+            if u != da or png_qua:
+                pacco_qua.append({"id": ident, "atteso": a["json"], "json": testo(u) if u != da else a["json"], "png": png_qua})
+            if u != db or png_la:
+                pacco_la.append({"id": ident, "atteso": b["json"], "json": testo(u) if u != db else b["json"], "png": png_la})
+            if u != da or u != db:
+                conto["unite"] += 1
+    finally:
+        if pacco_qua:
+            conto["saltate"] += len(qui["scrivi"](pacco_qua)["saltate"])
     if pacco_la:
         for lotto in lotti(pacco_la):
             conto["saltate"] += len(remota.chiama("scrivi", stdin=json.dumps(lotto))["saltate"])
@@ -382,6 +386,8 @@ def sincronizza():
     return {"esito": "errore" if errori else "ok", "quando": time.time(), "macchine": esiti}
 
 
+# Le risposte JSON per Volta escono in ASCII, come in volta_sonda.py (#5536, 12/12/2026): su Windows lo
+# stdout verso una pipe è cp1252, un "→" faceva cadere print e un'accentata arrivava storta.
 def main(argv):
     if not argv or argv[0] != "sincronizza":
         print(__doc__)
@@ -390,7 +396,7 @@ def main(argv):
     d = sincronizza()
     if percorso:
         scrivi_atomico(percorso, d)
-    print(json.dumps(d, ensure_ascii=False))
+    print(json.dumps(d, ensure_ascii=True))
     return 0 if d["esito"] == "ok" else 1
 
 

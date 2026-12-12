@@ -504,7 +504,7 @@ def lucchetto() -> bool:
 
 def cmd_ricevi() -> int:
     def esci(codice: int, **d) -> int:
-        print(json.dumps(d, ensure_ascii=False), flush=True)
+        print(json.dumps(d, ensure_ascii=True), flush=True)
         return codice
     a = audio()
     if a is None:
@@ -916,11 +916,11 @@ def cmd_accendi(argv: list) -> int:
     d = leggi(file_locale())
     stesso = d.get("target") == target
     if stesso and d.get("stato") in ("avvio", "attivo") and nostro(d.get("pid"), "ponte") and not da_cambiare(d):
-        print(json.dumps(stato_locale(), ensure_ascii=False))
+        print(json.dumps(stato_locale(), ensure_ascii=True))
         return 0
     # dopo un errore sullo stesso target si riprova solo dopo mezzo minuto: niente raffica di ssh
     if stesso and d.get("stato") == "errore" and time.time() - float(d.get("fine") or 0) < 30:
-        print(json.dumps(stato_locale(), ensure_ascii=False))
+        print(json.dumps(stato_locale(), ensure_ascii=True))
         return 0
     ferma_locale()
     ruota(cache() / "microfono.log")
@@ -945,10 +945,12 @@ def cmd_stato() -> int:
         r = leggi(file_remoto())
         d["remoto"] = {"virtuale": bool(virtuale(a)), "ingresso": a.predefinito(), "ponte": nostro(r.get("pid"), "ricevi"),
                        "prima": r.get("prima")}
-    print(json.dumps(d, ensure_ascii=False))
+    print(json.dumps(d, ensure_ascii=True))
     return 0
 
 
+# Le risposte JSON per Volta escono in ASCII, come in volta_sonda.py (#5536, 12/12/2026): su Windows lo
+# stdout verso una pipe è cp1252, un "→" faceva cadere print e un'accentata arrivava storta.
 def main(argv: list) -> int:
     if argv[:1] == ["--prova"]:
         return 0

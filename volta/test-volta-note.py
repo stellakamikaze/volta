@@ -2,7 +2,7 @@
 """Banco di arturo/mods/arturo/volta_note.py: due cartelle al posto di due macchine, un hc finto che esegue in
 locale il codice mandato con hc exec. Niente rete, niente Volta vera.
 
-  python3 volta/test-volta-note.py              NS01-NS13 sullo script vero
+  python3 volta/test-volta-note.py              NS01-NS14 sullo script vero
   python3 volta/test-volta-note.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 NS01 una nota solo di là arriva qui: nota.json e finestra.png uguali byte per byte
@@ -18,6 +18,7 @@ NS10 la nota c'è da tutte e due le parti ma il png manca qui: arriva
 NS11 un secondo giro dopo la convergenza non scrive niente
 NS12 note oltre il limite di hc su stdin (8 MB): si spingono a lotti e arrivano tutte
 NS13 una nota il cui png da solo supera il lotto parte senza png, e il giro non fallisce
+NS14 il png di una nota cade a metà giro: le note già scaricate si scrivono lo stesso (12/12/2026)
 """
 import importlib.util
 import json
@@ -53,6 +54,11 @@ if "-i" in resto:
         sys.exit(6)
 i = resto.index("-c")
 codice = resto[i + 1]
+# un png che non arriva (la linea cade a metà giro): hc esce in errore senza JSON
+rotto = os.environ.get("VOLTA_PROVA_PNG_ROTTO")
+if rotto and "'png'" in codice and rotto in codice:
+    sys.stderr.write("linea caduta")
+    sys.exit(1)
 tocca = prova[nome].get("tocca")
 if tocca and "'scrivi'" in codice:
     with open(tocca[0], "w", encoding="utf-8", newline="") as f:
@@ -288,8 +294,21 @@ def ns13(b):
     vero(b.byte("la", i) == b.byte("qui", i), "il testo della nota troppo grande non è arrivato")
 
 
+def ns14(b):
+    # 12/12/2026: due note solo di là, il png della seconda cade. Prima la prima, già scaricata, si perdeva
+    i, j = "2026-12-12_10-00-00", "2026-12-12_10-30-00"
+    b.metti("la", i, nota(i))
+    b.metti("la", j, nota(j))
+    b.env["VOLTA_PROVA_PNG_ROTTO"] = j
+    d = b.giro()
+    vero(d["macchine"]["la"]["esito"] == "errore", "il png caduto non dà errore: %s" % d)
+    vero(b.byte("qui", i) == b.byte("la", i) and b.byte("qui", i, "finestra.png") == PNG,
+         "la nota già scaricata prima dell'errore non è stata scritta")
+    vero(b.byte("qui", j) is None, "la nota col png caduto è stata scritta")
+
+
 CASI = {"NS01": ns01, "NS02": ns02, "NS03": ns03, "NS04": ns04, "NS05": ns05, "NS06": ns06,
-        "NS07": ns07, "NS08": ns08, "NS09": ns09, "NS10": ns10, "NS11": ns11, "NS12": ns12, "NS13": ns13}
+        "NS07": ns07, "NS08": ns08, "NS09": ns09, "NS10": ns10, "NS11": ns11, "NS12": ns12, "NS13": ns13, "NS14": ns14}
 
 VELENI = [
     ("NS01", "            pacco_qua.append({\"id\": ident, \"atteso\": None, \"json\": b[\"json\"], \"png\": png})",
@@ -309,6 +328,7 @@ VELENI = [
     ("NS11", "        if u != db or png_la:", "        if True:"),
     ("NS12", "        if lotto and peso + n > limite:", "        if False:"),
     ("NS13", "        if n > limite and v.get(\"png\"):", "        if False:"),
+    ("NS14", "    finally:\n        if pacco_qua:\n", "    except BaseException:\n        raise\n    if pacco_qua:\n        if True:\n"),
 ]
 
 
