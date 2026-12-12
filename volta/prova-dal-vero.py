@@ -1567,7 +1567,7 @@ TASTI_GIRO = 90
 def giro_di(b: Banco, tasto: str) -> list:
     """L'ordine in cui `tasto` passa dalle tre sessioni di S10: si preme finché una torna dopo aver visto le altre."""
     nostri, visti, ora = set(AGENTI_ID.values()), [], davanti(b.c)
-    # ⌘↓ passa da ogni sessione della colonna, anche da quelle vere della macchina: il 1/12 sul Mac mini erano
+    # ⌘↓ passa da ogni sessione della colonna, anche da quelle vere della macchina: l'1/12 erano
     # più di 25, e il giro non tornava entro il tetto (#6932). TASTI_GIRO tiene una macchina piena.
     for _ in range(TASTI_GIRO):
         ora = dopo_il_tasto(b, tasto, ora)
