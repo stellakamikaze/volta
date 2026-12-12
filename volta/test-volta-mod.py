@@ -3688,7 +3688,8 @@ const writeTextFile = async () => {};
 const daCongedare = () => { scelte++; return []; };
 const chiave = (s) => `${s?.host ?? "qui"}:${s?.id ?? ""}`;
 const C = new Function("config", "readTextFile", "writeTextFile", "daCongedare", "chiave", "lascia", "registra",
-  `return class {\n${corpo}\n}`)(config, readTextFile, writeTextFile, daCongedare, chiave, (o, campo) => { o[campo] = false; }, () => {});
+  "mute", "terminals", "segnoCanonico", "daDi", "etichettaVista", `return class {\n${corpo}\n}`)(config, readTextFile, writeTextFile, daCongedare, chiave, (o, campo) => { o[campo] = false; }, () => {},
+  () => ({}), () => [], () => null, () => null, () => null);
 const o = new C();
 o.cartella = "/nessuna"; o.dati = { sessioni: [] }; o.congedi = () => ({});
 o.schede = null;
