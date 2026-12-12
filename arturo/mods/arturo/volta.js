@@ -327,7 +327,7 @@ export class Volta {
         // come leggi, solo per queste righe: l'avviso "ti aspetta" (senza scheda, Herdr non lo dà), gli stati
         // condivisi delle schede e la Coda
         for (const s of nuoveInAttesa(prima, this.dati, () => false))
-          notify({ title: `${titolo(s)} ti aspetta`, body: `Su ${s.macchina}: aprila da Tutte le sessioni.`, level: "info" });
+          notify({ title: `${titolo(s)} ti aspetta`, body: `Su ${s.macchina}: la trovi nella colonna a sinistra.`, level: "warning" });
         const st = statiCorti(this.dati);
         if (JSON.stringify(st) !== JSON.stringify(shared("arturo.volta.stati") ?? {})) { setShared("arturo.volta.stati", st); scordaFoto(); }
         this.aggiornaCoda();
@@ -609,7 +609,8 @@ export class Volta {
       const daHerdr = new Set(agents().filter((a) => a.app === "claude-code").map((a) => a.address));
       const giaAvvisa = (s) => schedeDi(s).some((t) => daHerdr.has(t.address));
       for (const s of conFoto(() => nuoveInAttesa(prima, this.dati, giaAvvisa)))
-        notify({ title: `${titolo(s)} ti aspetta`, body: `Su ${s.macchina}: aprila da Tutte le sessioni.`, level: "info" });
+        // #6926: "Tutte le sessioni" non esiste più, e "info" dava il pallino blu del lavoro; "warning" è il colore di chi aspetta
+        notify({ title: `${titolo(s)} ti aspetta`, body: `Su ${s.macchina}: la trovi nella colonna a sinistra.`, level: "warning" });
       const st = statiCorti(this.dati);
       if (JSON.stringify(st) !== JSON.stringify(shared("arturo.volta.stati") ?? {})) { setShared("arturo.volta.stati", st); scordaFoto(); }
       // un turno nuovo col suo tetto di 500 ms (#7077, AGENTS.md): la lettura intera in un turno solo superava

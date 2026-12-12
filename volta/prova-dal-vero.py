@@ -1403,7 +1403,9 @@ def scenario_scelta(b: Banco) -> None:
 
 # Il progetto di S9 (#6686, #6710): nuovo, perché fenice ha già le sessioni di S1 e S7. Le sessioni finte
 # stanno in nascite.jsonl col campo `sessione`: qui A e B, R1 e R2 di Torre, E in errore.
-GRUPPO = "gabbiano"
+# Il nome viene prima di ogni progetto vero in ordine alfabetico: dal 27/11 (d842663, #6804) la colonna ordina i
+# progetti per nome, e un gruppo sotto il bordo non è a schermo per `prova elements` (S9-S12 rossi il 30/11, #6932)
+GRUPPO = "aa-gabbiano"
 GRUPPO_ID = {k: "pv%s6710" % k for k in ("A", "B", "R1", "R2", "E")}
 
 
@@ -1415,8 +1417,6 @@ def semina_gruppo(c: dict, *chiavi: str) -> None:
             s = {"stato": "errore", "errore": "finto"} if k == "E" else {"stato": "lavora"}
             if k.startswith("R"):
                 s.update(host="torre", macchina="Torre", questa=False)
-            # l'ora di adesso: la colonna mette in cima il progetto toccato per ultimo, e una riga sotto il bordo
-            # non è a schermo per `prova elements` (prima corsa di S9, 26/11: gabbiano sotto le sessioni di S1-S8)
             riga = {"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora + i)), "id": ident,
                     "sessionId": "67100000-0000-4000-8000-%012d" % (i + 10 * len(k)), "macchina": "qui", "progetto": GRUPPO,
                     "prompt": "prova 6710 %s" % k, "sessione": s}
@@ -1561,10 +1561,15 @@ def dopo_il_tasto(b: Banco, tasto: str, prima: str | None) -> str | None:
     return letto
 
 
+TASTI_GIRO = 90
+
+
 def giro_di(b: Banco, tasto: str) -> list:
     """L'ordine in cui `tasto` passa dalle tre sessioni di S10: si preme finché una torna dopo aver visto le altre."""
     nostri, visti, ora = set(AGENTI_ID.values()), [], davanti(b.c)
-    for _ in range(25):
+    # ⌘↓ passa da ogni sessione della colonna, anche da quelle vere della macchina: il 1/12 sul Mac mini erano
+    # più di 25, e il giro non tornava entro il tetto (#6932). TASTI_GIRO tiene una macchina piena.
+    for _ in range(TASTI_GIRO):
         ora = dopo_il_tasto(b, tasto, ora)
         if ora in nostri:
             if ora in visti:
@@ -1573,7 +1578,7 @@ def giro_di(b: Banco, tasto: str) -> list:
                 visti = [ora]   # un giro a metà: riparte da qui
             else:
                 visti.append(ora)
-    raise Errore("S10: dopo 25 volte %s non ha fatto il giro delle tre sessioni: viste %s" % (tasto, visti))
+    raise Errore("S10: dopo %d volte %s non ha fatto il giro delle tre sessioni: viste %s" % (TASTI_GIRO, tasto, visti))
 
 
 def stesso_giro(a: list, b: list) -> bool:
