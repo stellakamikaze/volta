@@ -31,7 +31,8 @@ I passi, in quest'ordine:
      ferma, non la riprende su DA e risponde con `nonSiSa`, per non tenerla viva su due macchine (rev-5/12 n.20).
   6. segna le due copie e guarda che su DA la copia ferma non abbia un processo: una riaccesa da un aggancio
      aperto altrove si ferma di nuovo (spegni_partenza, #5875). Le modifiche portate su A, su DA vanno nello
-     stash "volta-sposta-<sessionId>-partenza" (12/12/2026): la cartella torna pulita per il ritorno.
+     stash "volta-sposta-<sessionId>-partenza" (12/12/2026): la cartella torna pulita per il ritorno, e un
+     avviso dice il nome dello stash.
 Su DA la trascrizione resta com'è. Mai claude rm.
 Lo spostamento parte subito, anche a metà turno (dall'11/12/2026; prima aspettava la fine del turno).
 Prima del passo 1 e prima del 3 guarda se la sessione lavora o aspetta un permesso: se sì, dopo lo stop rilegge
@@ -638,7 +639,13 @@ def sposta(da, a, id_lavoro, sid, cartella, progetto=None, titolo=None):
             raise
         if stato.get("tornando"):
             return {"errore": perche + "; guarda fra le sessioni dove è rimasta", "nonSiSa": True}
-        return stato["torna"](perche, partita=stato.get("partita", False))
+        # anche il torna() lanciato da qui può cadere (12/12/2026): prima l'eccezione usciva da sposta(), e
+        # arrivava a Volta come errore secco, senza nonSiSa
+        try:
+            return stato["torna"](perche, partita=stato.get("partita", False))
+        except Exception as e2:
+            return {"errore": ("%s; il ritorno è caduto: %s" % (perche, e2))[:300] + "; guarda fra le sessioni dove è rimasta",
+                    "nonSiSa": True}
 
 
 def _sposta(da, a, id_lavoro, sid, cartella, progetto, titolo, stato):
@@ -762,6 +769,11 @@ def _sposta(da, a, id_lavoro, sid, cartella, progetto, titolo, stato):
         sg = esegui(da, SGOMBRA, {"top": gi["top"], "sid": sid + "-partenza", "impronta": mod["impronta"]}, timeout=ATTESA_PACCO)
         if sg.get("errore"):
             avvisi.append("su %s le modifiche portate restano anche nella cartella di partenza (%s)" % (vs.chi(da), sg["errore"]))
+        elif sg.get("messo"):
+            # lo stash prende tutta la cartella, anche il lavoro non salvato di chi la usa ancora su DA: chi lo
+            # cerca deve sapere dove è finito (12/12/2026)
+            avvisi.append("su %s il lavoro non salvato della cartella di partenza è nello stash volta-sposta-%s-partenza"
+                          % (vs.chi(da), sid))
     # La sessione vive già su A: un errore farebbe riaprire a Volta la scheda di partenza, e la
     # conversazione tornerebbe viva su due macchine. Il segno mancato arriva come avviso (#5635).
     return dict(fatto, avviso="; ".join(avvisi)) if avvisi else fatto

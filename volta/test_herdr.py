@@ -1149,15 +1149,17 @@ HZ271 la scheda rimasta con la sola shell di una sessione finita si chiude, e co
       macchina che risponde, dopo l'attesa; mai una sessione viva, addormentata o con un gesto in corso, né una
       scheda di un'altra finestra viva. chiudiVuota rilegge lo schermo: una shell usata resta.
 HZ285 Sposta conta i 25 minuti da sveglio (12/12/2026, con node): un sonno del Mac di 30 minuti non dà per perso
-      uno spostamento che lavora ancora; i minuti dormiti restano in volo.json per una ripresa; da svegli il tetto
-      SPOSTA_MAX_MS ferma l'attesa come prima.
+      uno spostamento che lavora ancora; i minuti dormiti restano in volo.json per una ripresa; una ripresa conta
+      come sonno il buco dopo l'ultimo `preso`; da svegli il tetto SPOSTA_MAX_MS ferma l'attesa come prima.
 HZ286 dopo uno Sposta riuscito la cartella di partenza torna pulita (12/12/2026): le modifiche portate su A vanno
-      nello stash "volta-sposta-<sessionId>-partenza" su DA, solo se l'impronta di MODIFICHE torna; uno stash che
-      non riesce arriva come avviso. Senza modifiche lo stash non si tocca.
+      nello stash "volta-sposta-<sessionId>-partenza" su DA, solo se l'impronta di MODIFICHE torna, e un avviso
+      dice il nome dello stash; uno stash che non riesce arriva come avviso. Senza modifiche lo stash non si tocca.
 HZ287 la coda di Sposta aspetta un gesto in corso sulla sessione (12/12/2026, con node): con faccio acceso
       (Cambia progetto, allineaSpazi che chiude e riapre la scheda) giraCoda non parte; allineaSpazi segna "allinea".
+      Un clic su Sposta durante "allinea" entra in coda; durante un altro gesto no, come prima.
 HZ288 un'eccezione in sposta() dopo claude stop passa da torna() (12/12/2026): la cartella su A va nello stash e
-      la sessione riparte su DA; dopo la ripresa su A l'eccezione arriva come avviso, e DA non si riapre.
+      la sessione riparte su DA; dopo la ripresa su A l'eccezione arriva come avviso, e DA non si riapre; un'altra
+      eccezione dentro torna() dà nonSiSa, senza un secondo torna().
 """
 from __future__ import annotations
 
@@ -21441,8 +21443,9 @@ Date.now = () => vero() + salto;
 const ora = Date.now();
 const s = { id: "a1", sessionId: "s1", host: "qui", questa: true, tipo: "background", nome: "Prova", attach: ["claude", "attach", "a1"] };
 const file = `${dir}/s1.json`;
-const v = { s, macchina: "studio", file, chiuse: 1, fuoco: null, preso: ora,
-  dal: caso === "tardi" ? ora - SPOSTA_MAX_MS - 1000 : caso === "ripreso" ? ora - 30 * 60000 : ora - 60000,
+// "dormiva": il Mac ha dormito 30 minuti dopo l'ultimo `preso`, e la ripresa arriva al risveglio
+const v = { s, macchina: "studio", file, chiuse: 1, fuoco: null, preso: caso === "dormiva" ? ora - 30 * 60000 : ora,
+  dal: caso === "tardi" ? ora - SPOSTA_MAX_MS - 1000 : caso === "ripreso" ? ora - 30 * 60000 : caso === "dormiva" ? ora - 31 * 60000 : ora - 60000,
   ...(caso === "ripreso" ? { dormiti: 29 * 60000 } : {}) };
 writeFileSync(`${dir}/volo.json`, JSON.stringify({ s1: v }), "utf-8");
 const fatto = { id: "n1", sessionId: "s1", attach: ["ssh", "-t", "studio", "claude", "attach", "n1"], macchina: "studio", finito: true };
@@ -21493,6 +21496,9 @@ def hz285(repo: Path, casa: Path) -> str | None:
     g = volta("ripreso")
     if g["r"] != {"ok": True} or g["giri"] != 3:
         return f"una ripresa da volo.json perde i minuti già dormiti e chiude l'attesa: {g}"
+    g = volta("dormiva")
+    if g["r"] != {"ok": True} or g["giri"] != 3:
+        return f"una ripresa dopo un sonno del Mac conta il sonno prima della ricarica come tempo da sveglio: {g}"
     g = volta("tardi")
     if not g["r"].get("errore") or "25 minuti" not in g["r"]["errore"] or g["giri"] != 1:
         return f"da svegli l'attesa non si ferma più a SPOSTA_MAX_MS: {g}"
@@ -21584,8 +21590,13 @@ def hz286(repo: Path, casa: Path) -> str | None:
     t = json.loads(r.stdout.strip().splitlines()[-1])
     b = t["bene"]
     if [x.get("su") for x in b["sgombra"]] != ["qui"] or b["sgombra"][0].get("impronta") != "imp" \
-            or b["sgombra"][0].get("sid") != "abcd1234-0000-partenza" or not b["r"].get("attach") or "avviso" in b["r"]:
+            or b["sgombra"][0].get("sid") != "abcd1234-0000-partenza" or not b["r"].get("attach"):
         return f"dopo uno Sposta riuscito le modifiche portate restano nella cartella di partenza: {b}"
+    # lo stash prende anche il lavoro di chi usa ancora la cartella su DA: l'avviso dice dove è finito
+    if "stash volta-sposta-abcd1234-0000-partenza" not in (b["r"].get("avviso") or ""):
+        return f"lo stash della partenza riuscito non arriva come avviso col suo nome: {b}"
+    if "avviso" in t["vuoto"]["r"]:
+        return f"senza modifiche Sposta dà un avviso sullo stash della partenza: {t['vuoto']}"
     if t["vuoto"]["sgombra"]:
         return f"senza modifiche Sposta tocca lo stash della partenza: {t['vuoto']}"
     c = t["cambiata"]
@@ -21621,7 +21632,16 @@ for (const gesto of ["progetto", "allinea", null]) {
   v.giraCoda(cx);
   esiti.push(partiti);
 }
-console.log(JSON.stringify({ esiti }));
+// un clic su Sposta durante la riapertura di allineaSpazi entra in coda; durante un altro gesto no
+v.vistaId = () => s;
+const clic = [];
+for (const gesto of ["allinea", "progetto"]) {
+  v.faccio = { "qui:a1": gesto };
+  v.codaSposta = {};
+  v.spostando = true;
+  clic.push([v.spostaId("studio", "qui:a1", cx, true), !!v.codaSposta["qui:a1"]]);
+}
+console.log(JSON.stringify({ esiti, clic }));
 process.exit(0);
 """
 
@@ -21653,6 +21673,8 @@ def hz287(repo: Path, casa: Path) -> str | None:
     g = json.loads(r.stdout.strip().splitlines()[-1])
     if g["esiti"] != [0, 0, 1]:
         return f"la coda di Sposta parte mentre Cambia progetto o allineaSpazi riaprono la scheda: {g['esiti']}"
+    if g["clic"] != [[True, True], [False, False]]:
+        return f"un clic su Sposta durante la riapertura di allineaSpazi si perde, o entra durante un altro gesto: {g['clic']}"
     return None
 
 
@@ -21663,13 +21685,13 @@ sys.path.insert(0, sys.argv[1])
 import volta_sposta as v
 v.PAUSA_PARTENZA = 0
 GI = {"top": "prova", "ramo": "main", "testa": "c1", "remoto": "c1", "principale": "prova", "worktree": False}
-def caso(rompe):
+def caso(rompe, anche=None):
     st = {"chiamate": []}
     def finto(macchina, codice, dati, entrata=None, timeout=0):
         nome = next(n for n in ("TROVA", "LEGGI", "COMMIT", "PREPARA", "MODIFICHE", "APPLICA", "PACCO", "SCARICA",
                                 "SGOMBRA", "SEGNA") if getattr(v, n) is codice)
         st["chiamate"].append("%s@%s" % (nome, macchina))
-        if "%s@%s" % (nome, macchina) == rompe:
+        if "%s@%s" % (nome, macchina) in (rompe, anche):
             raise KeyError("pacco")
         if nome == "TROVA":
             return {"ok": True, "nessuno": True} if macchina == "studio" else {"ok": True, "id": "abcd1234", "claude": "claude", "stato": "idle"}
@@ -21690,6 +21712,8 @@ def caso(rompe):
         st["chiamate"].append("riprendi@%s" % nome)
         if rompe == "riprendi@studio" and nome == "studio":
             raise RuntimeError("vs.macchine rotto")
+        if rompe == "nonparte@studio" and nome == "studio":
+            return {"errore": "non parte"}
         return {"id": "n1", "attach": ["claude", "attach", "n1"]}
     v.riprendi_su = riprendi
     try:
@@ -21697,7 +21721,10 @@ def caso(rompe):
     except Exception as e:
         r = {"eccezione": str(e)}
     return {"r": r, "chiamate": st["chiamate"]}
-print(json.dumps({"pacco": caso("PACCO@qui"), "ripresa": caso("riprendi@studio"), "segno": caso("SEGNA@qui")}))
+# "torna": dopo PACCO cade anche lo stash su A, dentro il torna() di sposta(). "dentro": la ripresa su A non
+# parte (errore previsto), e cade la ricerca su A dentro il torna() di _sposta()
+print(json.dumps({"pacco": caso("PACCO@qui"), "ripresa": caso("riprendi@studio"), "segno": caso("SEGNA@qui"),
+                  "torna": caso("PACCO@qui", "SGOMBRA@studio"), "dentro": caso("nonparte@studio", "TROVA@studio")}))
 '''
 
 
@@ -21717,6 +21744,14 @@ def hz288(repo: Path, casa: Path) -> str | None:
     se = t["segno"]
     if not se["r"].get("attach") or "caduto" not in (se["r"].get("avviso") or "") or "riprendi@qui" in se["chiamate"]:
         return f"un'eccezione dopo la ripresa su A fa riaprire la sessione su DA: {se}"
+    to = t["torna"]
+    if not to["r"].get("nonSiSa") or "caduto" not in (to["r"].get("errore") or "") \
+            or to["chiamate"].count("SGOMBRA@studio") != 1 or "riprendi@qui" in to["chiamate"]:
+        return f"un'eccezione dentro torna() non dà nonSiSa, o rifà torna() e riapre la sessione su DA: {to}"
+    de = t["dentro"]
+    if not de["r"].get("nonSiSa") or "caduto" not in (de["r"].get("errore") or "") \
+            or de["chiamate"].count("TROVA@studio") != 1 or "riprendi@qui" in de["chiamate"]:
+        return f"un'eccezione dentro il torna() di un errore previsto non dà nonSiSa, o rifà torna(): {de}"
     return None
 
 
@@ -21782,6 +21817,12 @@ VELENI = [
     ('HZ287', 'shared/volta/mods/arturo/volta.js', '(this.faccio[k] = "allinea")', '"allinea"'),
     ('HZ288', 'shared/volta/mods/arturo/volta_sposta.py', '        return stato["torna"](perche, partita=stato.get("partita", False))', '        raise'),
     ('HZ288', 'shared/volta/mods/arturo/volta_sposta.py', '            return dict(stato["fatto"], avviso=perche)', '            raise'),
+    ('HZ288', 'shared/volta/mods/arturo/volta_sposta.py', '            return {"errore": perche + "; guarda fra le sessioni dove è rimasta", "nonSiSa": True}', '            raise'),
+    ('HZ288', 'shared/volta/mods/arturo/volta_sposta.py', '        stato["tornando"] = True\n', ''),
+    ('HZ288', 'shared/volta/mods/arturo/volta_sposta.py', '        except Exception as e2:\n', '        except ZeroDivisionError as e2:\n'),
+    ('HZ285', 'shared/volta/mods/arturo/spostamento.js', 'ultimo = Number.isFinite(v.preso) ? v.preso : Date.now();', 'ultimo = Date.now();'),
+    ('HZ286', 'shared/volta/mods/arturo/volta_sposta.py', '        elif sg.get("messo"):\n            # lo stash prende tutta', '        elif False:\n            # lo stash prende tutta'),
+    ('HZ287', 'shared/volta/mods/arturo/codasposta.js', '(this.faccio[k] && this.faccio[k] !== "allinea")', 'this.faccio[k]'),
     ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', '    a_meta = a_meta or ora["aMeta"]\n', ''),
     ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', ' or ora.get("stato") == "waiting"}', '}'),
     ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', '        dove, progetti = pronto["base"], pronto["progetti_base"]\n', '        pass\n'),

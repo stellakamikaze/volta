@@ -35,7 +35,9 @@ export const codasposta = {
       return false;
     }
     const k = chiave(s);
-    if (this.faccio[k] || this.codaSposta[k]) {
+    // "allinea" è la riapertura di allineaSpazi: la richiesta entra in coda, e giraCoda aspetta che finisca
+    // (12/12/2026). Prima del segno in faccio entrava in coda; col segno si perdeva senza avviso.
+    if ((this.faccio[k] && this.faccio[k] !== "allinea") || this.codaSposta[k]) {
       tracciaSposta(s, "comando", { a: macchina, id, no: "già in corso o in coda", faccio: this.faccio[k] ?? null, coda: this.codaSposta[k] ?? null });
       return false;
     }

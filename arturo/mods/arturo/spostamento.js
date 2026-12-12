@@ -107,10 +107,13 @@ async function cambiaVolo(f) {
 // Il tetto di SPOSTA_MAX_MS conta il tempo da sveglio (12/12/2026): col coperchio chiuso volta_sposta.py
 // si ferma col Mac, e al risveglio l'attesa dava lo spostamento per perso mentre lavorava ancora. La coda
 // faceva partire il prossimo accanto al primo. I sonni (dormito di sessioni.js) stanno in volo.json, `dormiti`.
+// In una ripresa il primo battito parte da `preso` (12/12/2026): un sonno fra l'ultimo giro della copia di
+// prima e la ricarica del mod contava come tempo da sveglio, e la ripresa dava subito nonSiSa. L'attesa della
+// ricarica (VOLO_FRESCO_MS, decine di secondi) conta come sonno: il tetto arriva un po' dopo, mai prima.
 async function attendiSposta(v, dormi) {
   const { s, macchina, file, dal } = v;
   const k = nomeSposta(s);
-  let dormiti = Number(v.dormiti) || 0, ultimo = Date.now();
+  let dormiti = Number(v.dormiti) || 0, ultimo = Number.isFinite(v.preso) ? v.preso : Date.now();
   for (let giri = 1; ; giri++) {
     await (dormi ? dormi(SPOSTA_OGNI_MS) : pausa(SPOSTA_OGNI_MS));
     dormiti += dormito(ultimo, Date.now(), SPOSTA_OGNI_MS);
