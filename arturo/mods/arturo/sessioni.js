@@ -1971,7 +1971,9 @@ export function congediOrfani(dati, congedi = {}, ora = Date.now(), conScheda = 
     if (!morta && conScheda.has(chiave(s))) continue;
     // viva: si ferma solo se /fine è ancora l'ultimo messaggio; riaperta e usata dopo il congedo, resta
     if (!morta) { if (s.fineFatta) out.push({ s, fai: "stop" }); }
-    else if (s.fineFatta && s.stato !== "errore" && s.stato !== "aspetta") out.push({ s, fai: "rm" });
+    // un /fine chiuso da un errore API (s.errore, limite d'uso o connessione persa) non ha salvato: passoCongedo
+    // la ferma senza rm, e un'ora dopo l'rm non deve arrivare da qui (12/12/2026)
+    else if (s.fineFatta && !s.errore && s.stato !== "errore" && s.stato !== "aspetta") out.push({ s, fai: "rm" });
     // ferma o ritirata senza /fine in fondo: riaperta e usata dopo il congedo, poi lasciata. Resta.
     // In errore va via solo se nessuno l'ha usata dopo la nascita del lavoro del congedo (12/12/2026): una
     // riaperta e poi caduta in crash finiva in claude rm con l'avviso falso "/fine non era finito".

@@ -11820,12 +11820,21 @@ const T = Date.parse("2026-11-12T10:00:00Z");
 const s = (x) => ({ tipo: "background", id: "a", sessionId: "S1", host: "qui", stato: "ferma", ultimo: "2026-11-12T10:00:03Z", ...x });
 const c = (x) => ({ sessionId: "S1", id: "a", host: "qui", fase: "fine", da: T, dal: T, ...x });
 const lim = { tipo: "limite", quando: "2026-11-12T10:00:03Z" };
+// la catena intera: passoCongedo(fine) -> stop -> fase ferma con la sessione chiusa -> congediOrfani due ore dopo
+const catena = (errore) => {
+  const v = s({ questa: true, congedo: true, fineFatta: true, ...(errore ? { errore } : {}) });
+  const p1 = S.passoCongedo(c({}), v, T + 25000);
+  const chiusa = { ...v, chiusa: true };
+  const p2 = S.passoCongedo(c({ fase: "ferma", ...(p1.salvata ? { salvata: true } : {}) }), chiusa, T + 60000);
+  return [p1.fai, p2.fai, S.congediOrfani({ sessioni: [chiusa] }, {}, T + 2 * 3600000).map((x) => x.fai)];
+};
 console.log(JSON.stringify({
   fine: S.passoCongedo(c({}), s({ errore: lim }), T + 25000),
   fineOk: S.passoCongedo(c({}), s({}), T + 25000),
   vecchio: S.passoCongedo(c({}), s({ errore: { tipo: "connessione", quando: "2026-11-12T09:00:00Z" } }), T + 25000),
   attende: S.passoCongedo(c({ fase: "attende" }), s({ fineFatta: true, errore: lim }), T + 1000),
   attendeOk: S.passoCongedo(c({ fase: "attende" }), s({ fineFatta: true }), T + 1000),
+  catena: catena(lim), catenaOk: catena(null),
 }));
 """
 
@@ -11849,6 +11858,10 @@ def hz281(repo: Path, casa: Path) -> str | None:
     for k in ("fineOk", "vecchio", "attendeOk"):
         if g[k] != {"fai": "stop", "fase": "ferma", "salvata": True}:
             return f"passoCongedo non salva più un /fine riuscito ({k}): {g[k]}"
+    if g["catena"] != ["stop", "togli", []]:
+        return f"un /fine caduto su un errore API finisce in claude rm un'ora dopo, da congediOrfani: {g['catena']}"
+    if g["catenaOk"] != ["stop", "rm", ["rm"]]:
+        return f"la catena di un /fine riuscito non arriva più a claude rm: {g['catenaOk']}"
     return None
 
 
@@ -23479,6 +23492,7 @@ VELENI = [
     ('HZ108', 'shared/volta/mods/arturo/sessioni.js', '    else if (s.stato === "errore" && !((Date.parse(s.persona', '    else if (!((Date.parse(s.persona'),
     ('HZ280', 'shared/volta/mods/arturo/sessioni.js', ' && !((Date.parse(s.persona || "") || 0) > (Date.parse(s.nata || "") || 0) + RIAPERTA_MARGINE_MS)) out.push({ s, fai: "rm", avviso:', ') out.push({ s, fai: "rm", avviso:'),
     ('HZ281', 'shared/volta/mods/arturo/sessioni.js', '    if (s.errore && (Date.parse(s.errore.quando || "") || 0) > dal - 5000) return { fai: "stop", fase: "ferma", avviso: fineCaduto(nome, s) };\n', ''),
+    ('HZ281', 'shared/volta/mods/arturo/sessioni.js', 'else if (s.fineFatta && !s.errore && s.stato', 'else if (s.fineFatta && s.stato'),
     ('HZ281', 'shared/volta/mods/arturo/sessioni.js', 'if (s.errore && (Date.parse(s.errore.quando || "") || 0) > dal - 5000)', 'if (s.errore)'),
     ('HZ281', 'shared/volta/mods/arturo/sessioni.js', 'return s.errore ? { fai: "stop", fase: "ferma", avviso: fineCaduto(nome, s) } : { fai: "stop", fase: "ferma", salvata: true };', 'return { fai: "stop", fase: "ferma", salvata: true };'),
     ('HZ282', 'shared/volta/mods/arturo/congedo.js', '      const s = libere[0];', '      const s = scelte[0];'),
