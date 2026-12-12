@@ -2,7 +2,7 @@
 // della chiusura (#5883), le schede chiuse che mandano la sessione in congedo, i passi del congedo e le
 // sessioni ferme da riprendere, congedare o staccare. Metodi di Volta: volta.js li mette sulla classe.
 
-import { ANNULLA_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, unisciStaccate, diProva, fase, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili, guardateDaTutti } from "./sessioni.js";
+import { ANNULLA_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, unisciStaccate, diProva, fase, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili, guardateDaTutti, daDi, dorme, etichettaVista, segnoCanonico } from "./sessioni.js";
 import { agganciFalliti } from "./aperture.js";
 import { azioneSessione, config, congedaSessione, esito, nuda, registra, schedeAgganciate, scordaFoto, staccaAggancio } from "./dati.js";
 import { focused, notify, panes, readTextFile, setShared, shared, terminals, writeTextFile } from "herdr";
@@ -233,6 +233,14 @@ export const congedo = {
         notify({ title: `${c.titolo ?? "Sessione"}: resta aperta`, body: "L'hai riaperta durante la chiusura: non la fermo.", level: "info" });
         continue;
       }
+      if (p.fai === "togli" && p.lasciata) {
+        // la chiusura automatica col /fine caduto su un errore (#7506): niente stop, la sessione resta viva e visibile
+        scrivi(null);
+        this.autoSalta(kc, s);
+        registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "lasciata aperta", errore: p.perche });
+        notify({ title: `${c.titolo ?? "Sessione"}: resta aperta`, body: p.perche, level: "warning" });
+        continue;
+      }
       if (p.fai === "togli" && p.scaduto) {
         // la macchina tace da ore (#6246, B3): niente /fine, e la sessione torna nell'elenco quando risponde
         scrivi(null);
@@ -245,6 +253,8 @@ export const congedo = {
       // ripresa perdeva this.congedo, e la copia nuova del mod trovava ancora "attende". Toglieva il congedo
       // della sessione ferma (la ripresa poi la riaccendeva fuori dal registro, visibile) o rifaceva /fine.
       if (p.fai === "fine") scrivi({ fase: "fine", dal: Date.now() });
+      // un /fine rifatto dopo un'interruzione si segna (#7506), anche per la copia che nasce dalla ripresa
+      if (p.rifatta) scrivi({ rifatta: true });
       const mio = (this.congedo[kc] = Date.now());
       cx.spawn(async (cx) => {
         let r;
@@ -266,6 +276,9 @@ export const congedo = {
           }
           registra("congedo", { macchina: s.host, sid: s.id, esito: "dal vivo fallito", errore: v?.errore });
         }
+        // la cartella non c'è più e la sessione non ha un processo (#7506): niente da tenere vivo, e rifiutare la
+        // lasciava impossibile da chiudere. Se l'ha chiusa la persona, si chiude con l'avviso "senza /fine".
+        if (r?.sparita && !c.auto && dorme(s)) r = { errore: r.errore, fermata: false };
         if (r?.rifiutata && p.fai !== "rm") {
           // il controllo fresco sulla macchina (#5636): un'altra scheda la aggancia ancora, o l'hai riaperta
           // tu. La sessione resta aperta e il congedo finisce qui: niente stop dopo il rifiuto.
@@ -289,7 +302,7 @@ export const congedo = {
           // la macchina non risponde (#6904): /fine non è partito. Il congedo torna ad attendere e riprova dopo
           // CONGEDO_RIPROVA_MS; prima partiva subito lo stop, e la sessione si fermava senza salvataggio.
           registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "riprova", errore: r.errore });
-          scrivi({ fase: "attende", dal: Date.now(), tentativi: (Number(c.tentativi) || 0) + 1, riprova: Date.now() + CONGEDO_RIPROVA_MS });
+          scrivi({ fase: "attende", dal: Date.now(), tentativi: (Number(c.tentativi) || 0) + 1, riprova: Date.now() + CONGEDO_RIPROVA_MS, rifatta: c.rifatta === true });
         } else if (r?.errore && p.fai === "fine" && c.auto && !r.fermata) {
           // la chiusura automatica non ferma mai una sessione senza /fine (1/12/2026: "l'importante
           // è non perdere gli avanzamenti"): il congedo finisce qui, la sessione resta aperta e il giro dopo
@@ -309,7 +322,7 @@ export const congedo = {
           scrivi({ fase: "ferma", dal: Date.now() });
         } else if (p.fai === "fine" && congedoSullaCopia(c, r?.copia)) {
           // la ripresa è nata come copia con un id nuovo: il congedo segue lei, che fa /fine e poi si ferma
-          const nuovo = congedoSullaCopia(c, r.copia, Date.now());
+          const nuovo = congedoSullaCopia(p.rifatta ? { ...c, rifatta: true } : c, r.copia, Date.now());
           const { [kc]: _, ...resto } = this.congedi();
           setShared("arturo.volta.congedi", { ...resto, [nuovo.chiave]: nuovo.voce });
           registra("congedo copia", { macchina: c.host, sid: c.id, copia: nuovo.voce.id, esito: "ok" });
@@ -329,7 +342,7 @@ export const congedo = {
     if (this.riprendoDaSola || !this.dati) return;
     const adesso = Date.now();
     this.provate = Object.fromEntries(Object.entries(this.provate ?? {}).filter(([, t]) => adesso - t < RIPROVA_MS));
-    const s = daRiprendere(this.dati, adesso, { congedi: this.congedi() }).find((x) => !(chiave(x) in this.provate));
+    const s = daRiprendere(this.dati, adesso, { congedi: this.congedi(), chiuse: this.chiuse() }).find((x) => !(chiave(x) in this.provate));
     if (!s) return;
     const mio = (this.riprendoDaSola = adesso);
     this.provate[chiave(s)] = adesso;
@@ -375,6 +388,14 @@ export const congedo = {
       try { reg = JSON.parse(testo ?? "{}") ?? {}; } catch { reg = {}; }
       const adesso = Date.now();
       const conScheda = new Set(Object.values(this.schede ?? {}).filter((x) => x?.id).map(chiave));
+      // le schede aperte qui da un altro Mac (#7506): staccate dopo 45 minuti non hanno più claude attach, e la
+      // chiusura automatica fermava una sessione con la scheda aperta di là. Una macchina muta non protegge.
+      const muti = mute(this.dati), macchine = this.dati.macchine ?? [];
+      const giu = new Set(macchine.filter((m) => muti[m.host]).map((m) => String(m.macchina).toLowerCase()));
+      for (const t of terminals()) {
+        const da = segnoCanonico(daDi(t.argv), macchine), k = da && !giu.has(String(da).toLowerCase()) ? etichettaVista(t) : null;
+        if (k) conScheda.add(k);
+      }
       const scelte = daCongedare(this.dati, adesso, { dopoMin: cfg.dopoMin, congedi: this.congedi(), conScheda });
       const fatti = (reg.fatti ?? []).filter((x) => adesso - Number(x) < 86400000);
       if (cfg.modo === "prova") {

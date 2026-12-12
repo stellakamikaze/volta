@@ -420,7 +420,7 @@ def usata(s):
     if not os.path.isfile(f[0]):
         f = glob.glob(os.path.join(radice, "projects", "*", sid + ".jsonl"))
     try:
-        return bool(f) and os.path.getmtime(f[0]) * 1000 >= soglia
+        return bool(f) and max(os.path.getmtime(x) for x in f) * 1000 >= soglia
     except OSError:
         return False
 sessioni = [s for s in sessioni if s.get("kind") != "background" or (s.get("state") or s.get("status")) not in CHIUSE
@@ -510,7 +510,7 @@ fletture = os.path.join(radice, "cache", "volta-letture.json")
 letture = leggi(fletture)
 letture = letture if isinstance(letture, dict) else {}
 prima_letture = json.dumps(letture, sort_keys=True)
-VUOTO = {"risposta": "", "azione": "", "ultimo": "", "interazione": "", "coda": "", "chi": "", "fineFatta": False, "persona": "", "errore": None, "riuscita": "", "nomeDato": ""}
+VUOTO = {"risposta": "", "azione": "", "ultimo": "", "interazione": "", "coda": "", "chi": "", "fineFatta": False, "persona": "", "errore": None, "fineErrata": "", "riuscita": "", "nomeDato": ""}
 def errore_api(d):
     # La ripresa da sola (#5882): un turno finito col limite d'uso (rate_limit, con l'ora di sblocco) o con
     # la connessione persa (server_error). Il login scaduto (authentication_failed, 22/11/2026) non riparte da
@@ -535,6 +535,8 @@ def passa(st, righe):
     # messaggi di un'altra sessione. Dopo l'ora di un congedo vuol dire che qualcuno l'ha riaperta.
     # `errore` (#5882): il turno è finito con un errore da cui si riparte (errore_api), finché non arriva
     # un messaggio vero; `riuscita` l'ora dell'ultimo messaggio di Claude che non è un errore.
+    # `fineErrata` (#7506, 12/12/2026): l'ora di un errore API di qualsiasi tipo che ha chiuso il turno, vuota dopo un
+    # messaggio vero. `errore` ne conosce tre, quelli che guidano la ripresa: con gli altri un /fine caduto valeva salvato.
     # `nomeDato` (#6245, 21/11/2026): l'ultimo nome dato a mano, con --name o /rename. Claude Code lo scrive
     # in un record custom-title; il nome che inventa da sé sta solo in agent-name. Una prova si riconosce da
     # questo nome: un nome inventato che comincia per "prova-" (una cartella prova, un compito "prova…")
@@ -555,6 +557,7 @@ def passa(st, righe):
             continue
         if d.get("type") == "assistant":
             st["errore"] = errore_api(d) if d.get("isApiErrorMessage") else None
+            st["fineErrata"] = str(d.get("timestamp") or "senza ora") if d.get("isApiErrorMessage") else ""
             if not d.get("isApiErrorMessage"):
                 st["riuscita"] = d.get("timestamp", st["riuscita"])
             for b in m.get("content", []) or []:
@@ -579,6 +582,7 @@ def passa(st, righe):
             if not tx or tx.startswith(("<local-command", "<system-reminder>", "Caveat:", "<task-notification>")):
                 continue
             st["chi"], st["interazione"], st["coda"], st["errore"] = "persona", d.get("timestamp", st["interazione"]), "", None
+            st["fineErrata"] = ""
             st["fineFatta"] = bool(re.match(r"\s*(<command-message>[^<]*</command-message>\s*)?(<command-name>)?/fine\b", tx))
             if not st["fineFatta"] and not tx.startswith(("Another Claude session sent a message", "<agent-message")):
                 st["persona"] = d.get("timestamp", st["persona"])
@@ -615,11 +619,11 @@ def primo_di(v, f, info):
             continue
         return tx[:400], True
     return "", info.st_size > PRIMO_MAX
-def coda_di(sid):
+def coda_di(sid, viva=False):
     """I campi della coda della trascrizione di `sid`, o None senza trascrizione."""
     prima = letture.get(sid) if isinstance(letture.get(sid), dict) else {}
     testa = prima.get("testa") if isinstance(prima.get("testa"), dict) else {}
-    st = coda_sola(sid)
+    st = coda_sola(sid, viva)
     v = letture.get(sid)
     if st is None or not isinstance(v, dict):
         return st
@@ -632,12 +636,24 @@ def coda_di(sid):
         v["testa"] = {"file": v["file"], "ino": info.st_ino, "primo": primo, "regola": PRIMO_REGOLA}
     st["primo"] = primo
     return st
-def coda_sola(sid):
+# La stessa conversazione può avere due trascrizioni (#7506, 12/12/2026): una ripresa dalla cartella base la copia
+# e lascia l'originale. Vale la più recente. Una sessione col processo e il file fermo rifà la ricerca al più
+# ogni COPIE_S secondi: il glob su tutte le cartelle a ogni giro costava mezzo secondo.
+COPIE_S = 150
+def data_di(f):
+    try:
+        return os.path.getmtime(f)
+    except OSError:
+        return 0
+def coda_sola(sid, viva=False):
     v = letture.get(sid) if isinstance(letture.get(sid), dict) else {}
     f = v.get("file") if isinstance(v.get("file"), str) and os.path.basename(v["file"]) == sid + ".jsonl" else None
-    if not f or not os.path.exists(f):
+    cercata = v.get("cercata") if isinstance(v.get("cercata"), (int, float)) else 0
+    manca = not f or not os.path.exists(f)
+    if manca or (viva and time.time() - cercata >= COPIE_S and os.path.getsize(f) == v.get("pos")):
         g = glob.glob(os.path.join(radice, "projects", "*", sid + ".jsonl"))
-        f = g[0] if g else None
+        f = max(g, key=data_di) if g else None
+        cercata = v["cercata"] = time.time()
     if not f:
         letture.pop(sid, None)
         return None
@@ -665,7 +681,7 @@ def coda_sola(sid):
     if taglio:
         righe = righe[1:]  # la prima riga dopo il taglio è a metà
     passa(base, righe)
-    letture[sid] = {"file": f, "ino": info.st_ino, "pos": da + fine + 1 if fine >= 0 else da, "stato": base}
+    letture[sid] = {"file": f, "ino": info.st_ino, "pos": da + fine + 1 if fine >= 0 else da, "stato": base, "cercata": cercata}
     # un pezzo dopo l'ultimo a capo (una riga che si sta scrivendo) conta adesso, ma non entra nel registro
     out = dict(base)
     resto = dati[fine + 1:]
@@ -770,7 +786,7 @@ for s in sessioni:
     # i tentativi della ripresa da sola (#5882), scritti da RIPRESA: al più due per fermata
     s["ripresa"] = leggi(os.path.join(radice, "cache", "volta-ripresa", sid + ".json")) or None
     s["giudizi"] = giudizi_di(os.path.join(radice, "cache", "giudizi", sid + ".jsonl"))
-    st = coda_di(sid) if re.fullmatch(r"[0-9A-Za-z-]{4,64}", sid) else None
+    st = coda_di(sid, bool(s.get("pid"))) if re.fullmatch(r"[0-9A-Za-z-]{4,64}", sid) else None
     if st is None:
         continue
     s.update(st)
@@ -1031,7 +1047,7 @@ if not os.path.isdir(base):
 qui = bool(cartella) and os.path.isdir(cartella)
 if a.get("riprendi") and not qui:
     # claude --resume cerca la conversazione fra quelle della cartella da cui parte
-    esci(errore="la cartella della sessione non c'è più: " + str(cartella or "sconosciuta")[:120])
+    esci(errore="la cartella della sessione non c'è più: " + str(cartella or "sconosciuta")[:120], sparita=True)
 if qui:
     base = cartella
 def fidata(c):
@@ -1508,12 +1524,18 @@ def stato(s):
     return "ferma"
 
 
+def fine_finita(s):
+    """/fine ha salvato (#7506): è l'ultimo messaggio della persona, il turno è chiuso da un testo di Claude e non da
+    un errore. Gemella di fineFinita di sessioni.js. Un /fine tagliato da un riavvio resta su un comando (chi "azione")."""
+    return s.get("fineFatta") is True and s.get("chi") == "claude" and not s.get("errore") and not s.get("fineErrata")
+
+
 def chiusa_senza(s):
     """Una sessione in background senza processo è chiusa se è stata fermata (claude stop), spostata su
-    un'altra macchina, o ha /fine in fondo e non aspetta una risposta (#5760)."""
+    un'altra macchina, o ha finito /fine (fine_finita) e non aspetta una risposta (#5760)."""
     if s.get("state") == "stopped" or s.get("spostata") is True:
         return True
-    return s.get("fineFatta") is True and stato(s) != "aspetta"
+    return fine_finita(s) and stato(s) != "aspetta"
 
 
 def hc():
@@ -2382,6 +2404,8 @@ def righe(voci):
                 # la ripresa da sola (#5882): l'errore che ha chiuso il turno, l'ultimo turno riuscito e
                 # i tentativi già fatti su quella macchina
                 "errore": errore_riga(s.get("errore")),
+                # l'ora di un errore API di qualsiasi tipo in fondo al turno: un /fine così non ha salvato (#7506)
+                "fineErrata": s.get("fineErrata")[:40] if isinstance(s.get("fineErrata"), str) else "",
                 "riuscita": s.get("riuscita") if isinstance(s.get("riuscita"), str) else "",
                 "ripresa": tentativi_riga(s.get("ripresa")),
                 # ripresa da un congedo di Volta (/fine dopo ⌘W): la persona l'aveva chiusa
@@ -2538,7 +2562,7 @@ def servizio(nome):
                 if py is None:
                     return {"errore": "nessun Python"}
         except NonRisponde as e:
-            return {"errore": str(e)[:200]}
+            return {"errore": str(e)[:200], "irraggiungibile": True}
         except (OSError, subprocess.SubprocessError) as e:
             return {"errore": str(e)[:160]}
         try:
@@ -2568,7 +2592,12 @@ def servizio(nome):
         return {"errore": d.get("errore") or "acceso con hc run, ma non risponde ancora"}
     if d.get("acceso"):
         return {"come": d.get("come")}
-    return {"errore": d.get("errore") or "nessuna risposta"}
+    return dict({"errore": d.get("errore") or "nessuna risposta"}, **segni(d, "irraggiungibile"))
+
+
+def segni(d, *nomi):
+    """I segni veri di una risposta che chi chiama deve vedere accanto all'errore (#7506)."""
+    return {k: True for k in nomi if d.get(k) is True}
 
 
 def nasci(nome, prompt="", progetto=None, cartella=None, riprendi=None, titolo=None, stessa=False, lavoro=None,
@@ -2615,12 +2644,12 @@ def _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, v
     else:
         note = macchine()
         if note is None:
-            return {"errore": "Herdr non dice le macchine: riprova fra poco"}
+            return {"errore": "Herdr non dice le macchine: riprova fra poco", "irraggiungibile": True}
         m = next((x for x in note if x["nome"] == nome), None)
         if m is None:
             return {"errore": "%s non è fra le macchine di Herdr" % nome}
         if m["stato"] not in (None, "connected"):
-            return {"errore": "%s non risponde: %s" % (nome, (m["perche"] or "Herdr non la raggiunge")[:160])}
+            return {"errore": "%s non risponde: %s" % (nome, (m["perche"] or "Herdr non la raggiunge")[:160]), "irraggiungibile": True}
         voce = {"questa": False, "target": m["target"]}
         # compressa come la SONDA: senza, NASCI in base64 supera gli 8191 caratteri di una riga di cmd.exe
         codice = "import base64,zlib;exec(zlib.decompress(base64.b64decode('%s')))" % base64.b64encode(zlib.compress(senza_commenti(NASCI).encode(), 9)).decode()
@@ -2628,7 +2657,7 @@ def _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, v
     # tempo dentro hc exec, e la sessione morirebbe con lui (#5208)
     s = servizio(nome)
     if s.get("errore"):
-        return {"errore": "il servizio di Claude non parte su %s: %s" % (chi(nome), s["errore"])}
+        return dict({"errore": "il servizio di Claude non parte su %s: %s" % (chi(nome), s["errore"])}, **segni(s, "irraggiungibile"))
     try:
         if questa:
             rc, out, err = lancia([sys.executable, "-c", NASCI, arg], timeout=ATTESA_NASCITA)
@@ -2640,7 +2669,7 @@ def _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, v
             if py is None:
                 return {"errore": "non parte su %s: nessun Python" % chi(nome)}
     except NonRisponde as e:
-        return {"errore": str(e)[:200]}
+        return {"errore": str(e)[:200], "irraggiungibile": True}
     except (OSError, subprocess.SubprocessError) as e:
         return {"errore": "%s non risponde: %s" % (chi(nome), str(e)[:160])}
     try:
@@ -2650,7 +2679,7 @@ def _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, v
     if isinstance(d.get("lancio"), dict):
         traccia.update(d["lancio"])
     if d.get("errore"):
-        return {"errore": d["errore"]}
+        return dict({"errore": d["errore"]}, **segni(d, "permesso", "sparita"))
     if verifica:  # {"fidata": True|False|None, "cartella"}: niente è nato
         return {"fidata": d.get("fidata"), "cartella": d.get("cartella")}
     if not d.get("id") or not d.get("claude"):
@@ -2783,6 +2812,8 @@ CLAUDE_FUORI_PATH = CLAUDE_FUORI_PATH.replace("#CLAUDE#", CERCA_CLAUDE.strip())
 #   rm       solo se la sessione non gira (stopped, done, failed, crashed, senza pid) e nessuno la aggancia;
 #   respawn  solo se è in errore (failed, crashed) o stopped: mai una sessione che lavora o è accesa;
 #   congedo  (lo stop del congedo) solo se nessuna scheda la aggancia ancora;
+#   congedo-auto (lo stop della chiusura automatica, #7506) come congedo, e in più mai se la sessione è già
+#            fermata, lavora, aspetta, o se l'elenco non si legge;
 #   risposta (lo stop della risposta della Coda, #5721) solo se nessuna scheda la aggancia e la sessione
 #            non lavora e non aspetta in un dialogo: lo stop perderebbe il lavoro o la domanda aperta.
 # Un elenco che non si legge ferma rm e respawn; un elenco di processi che non si legge non ferma niente.
@@ -2939,6 +2970,18 @@ elif regola == "respawn":
 elif regola == "congedo":
     if agganci():
         no("è aperta in un'altra scheda", True)
+elif regola == "congedo-auto":
+    # la chiusura automatica (#7506, 12/12/2026): nessuno l'ha chiesta, quindi solo su una sessione ferma che
+    # l'elenco fresco conferma. "stopped" l'ha fermata qualcun altro (la manutenzione notturna): riaccenderla per
+    # /fine la lasciava a metà. "done" senza processo, ritirata dal servizio, è il caso normale e passa.
+    if s is False:
+        no("non riesco a leggere lo stato della sessione")
+    if stato == "stopped":
+        no("è già ferma")
+    if stato in ("busy", "working", "running", "starting", "waiting", "blocked"):
+        no(detto, True)
+    if agganci():
+        no("è aperta in un'altra scheda", True)
 elif regola == "risposta":
     if s is False:
         no("non riesco a leggere lo stato della sessione")
@@ -3020,7 +3063,7 @@ def azione(nome, verbo, sid, congedo=False, regola=None):
         else:
             rc, out, err = claude_remoto(nome, [verbo, sid], time.monotonic() + ATTESA_AZIONE, regola)
     except NonRisponde as e:
-        return {"errore": str(e)[:200]}
+        return {"errore": str(e)[:200], "irraggiungibile": True}
     except (OSError, subprocess.SubprocessError) as e:
         return {"errore": "%s non risponde: %s" % (chi(nome), str(e)[:160])}
     no = rifiuto(rc, out, err) if regola else None
@@ -3070,14 +3113,25 @@ def riprendi_con(nome, sid_lavoro, session_id, prompt, cartella=None, regola="co
                     "aperta, perché fermarla adesso la chiuderebbe senza /fine. Per chiuderla: nel Terminale lancia "
                     "cd \"%s\" e poi claude, scegli \"Yes, I trust this folder\", esci con /exit e richiudila."
                     % (dove, dove), "rifiutata": True, "fermata": False, "fiducia": True, "prompt": prompt}
+        # La macchina non risponde (#7506): fermata non è, e il congedo riprova fra poco.
+        if prova.get("irraggiungibile"):
+            return {"errore": prova["errore"], "fermata": False, "irraggiungibile": True}
+        # La cartella sparita (un worktree tolto) o un permesso di macOS in attesa: la ripresa cadrebbe di sicuro, e lo
+        # stop lasciava la sessione ferma senza /fine. `fiducia` e `prompt` fanno provare /fine nella sessione viva.
+        if prova.get("sparita") or prova.get("permesso"):
+            return dict({"errore": "%s. Non la fermo: da ferma non potrei riprenderla." % prova["errore"], "rifiutata": True,
+                         "fermata": False, "fiducia": True, "prompt": prompt}, **segni(prova, "sparita"))
     fermata = azione(nome, "stop", sid_lavoro, congedo=True, regola=regola)  # già ferma risponde con un errore: si va avanti
     if fermata.get("rifiutata"):
         return {"errore": fermata["errore"], "rifiutata": True, "fermata": False}
+    if fermata.get("irraggiungibile"):  # la riprova è sicura: se lo stop era passato, la ripresa parte da ferma
+        return {"errore": fermata["errore"], "fermata": False, "irraggiungibile": True}
     r = nasci(nome, prompt, None, cartella, riprendi=session_id, stessa=True, lavoro=sid_lavoro)
     if r.get("errore") and not str(r["errore"]).startswith("è partita"):
         # una copia nata ma senza processo resta da fermare: Volta la ferma con l'originale
         copia = {"copia": {"id": r["copia"], "sessionId": r["copia"]}} if ID.fullmatch(str(r.get("copia") or "")) else {}
-        return dict({"errore": r["errore"], "fermata": bool(fermata.get("ok"))}, **copia)
+        irr = {} if fermata.get("ok") else segni(r, "irraggiungibile")
+        return dict({"errore": r["errore"], "fermata": bool(fermata.get("ok"))}, **copia, **irr)
     out = {"ok": True, "fermata": bool(fermata.get("ok"))}
     # la ripresa è nata come copia con un id nuovo: Volta segue lei fino allo stop (16/11/2026)
     if ID.fullmatch(str(r.get("id") or "")) and r["id"] != sid_lavoro:
@@ -3086,7 +3140,8 @@ def riprendi_con(nome, sid_lavoro, session_id, prompt, cartella=None, regola="co
 
 
 def congeda(nome, sid_lavoro, session_id, cartella=None, auto=False):
-    return riprendi_con(nome, sid_lavoro, session_id, PROMPT_CONGEDO_AUTO if auto else PROMPT_CONGEDO, cartella)
+    return riprendi_con(nome, sid_lavoro, session_id, PROMPT_CONGEDO_AUTO if auto else PROMPT_CONGEDO, cartella,
+                        regola="congedo-auto" if auto else "congedo")
 
 
 def inizia(nome, sid_lavoro, session_id, slug, cartella=None):
