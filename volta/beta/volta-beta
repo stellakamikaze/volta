@@ -149,6 +149,7 @@ def leggi_stato() -> dict:
         "orario": {"acceso": acceso, "dice": orario},
         "arturo": {"radice": arturo.get("radice"), "fonte": str(arturo.get("fonte") or "")},
         "sorgente": d.get("sorgente"),
+        "config_rotta": str(d.get("config_rotta") or "").replace(str(CASA), "~"),
         "progetti": str(base_progetti() or ""),
         "documenti": documenti_core(),
     }
@@ -159,8 +160,12 @@ def guasti(s: dict) -> list:
     g = []
     if not s["app"]["c'è"]:
         g.append("l'app non c'è in %s" % APP)
-    if s["mod"]["esito"] in ("errore", "rifiutato"):
+    if s["config_rotta"]:
+        g.append(s["config_rotta"])
+    elif s["mod"]["esito"] in ("errore", "rifiutato"):
         g.append("il mod non si aggiorna: %s" % (s["mod"]["motivo"] or s["mod"]["esito"]))
+    if s["mod"]["esito"] == "compromesso":
+        g.append("il mod pubblicato potrebbe essere compromesso, Volta tiene quello che ha: %s" % (s["mod"]["motivo"] or "la firma non torna"))
     if s["mod"]["modo"] == "manuale":
         g.append("gli aggiornamenti sono spenti")
     if s["scarico"].get("esito") == "errore":
@@ -172,6 +177,15 @@ def guasti(s: dict) -> list:
     if s["documenti"]["ok"] is False:
         g.append("le schede di Volta non leggono la cartella Documenti: " + RIMEDIO_CORE)
     return g
+
+
+def consiglio(s: dict) -> str:
+    """L'ultima riga di `stato` con un guasto: "aggiorna" solo dove riprovare può servire."""
+    if s["config_rotta"]:
+        return "Correggi il file, poi lancia: volta-beta aggiorna"
+    if s["mod"]["esito"] == "compromesso":
+        return "Riprovare non serve. Avvisa chi ti ha dato Volta: volta-beta segnala"
+    return "Per riprovare subito: volta-beta aggiorna"
 
 
 def righe(s: dict) -> list:
@@ -201,7 +215,7 @@ def cmd_stato(argv: list) -> int:
         print(r)
     for x in g:
         print("NON VA: " + x)
-    print("Volta è a posto." if not g else "Per riprovare subito: volta-beta aggiorna")
+    print("Volta è a posto." if not g else consiglio(s))
     return 1 if g else 0
 
 
@@ -232,8 +246,15 @@ def cmd_aggiorna() -> int:
     elif riga.startswith(("SPENTO", "MANUALE")):
         rosso = True
         print("Mod: gli aggiornamenti sono spenti. Rilancia l'installatore per riaccenderli.")
-    else:
+    elif riga.startswith("RIMANDATO"):
+        print("Mod: c'è una versione nuova, ma Volta sta lavorando: riprova fra poco.")
+    elif riga.startswith("OCCUPATO"):
+        print("Mod: un altro controllo è in corso, riprova fra poco.")
+    elif riga.startswith("ALLINEATO"):
         print("Mod: hai già l'ultima versione.")
+    else:
+        rosso = True
+        print("Mod: non so com'è andato il controllo: %s" % (riga or "nessuna risposta"))
     return 1 if rosso else 0
 
 
