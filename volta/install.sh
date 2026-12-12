@@ -32,6 +32,12 @@ case "$lingua" in it*) it=1 ;; *) it=0 ;; esac
 say() { printf '%s\n' "$*"; }
 # m "<italiano>" "<inglese>": la frase nella lingua della persona
 m() { if [ "$it" = 1 ]; then say "$1"; else say "$2"; fi; }
+# non_scritto "<italiano>" "<inglese>" "<motivo>": tar, cp o mv falliti, quasi sempre per il disco pieno
+non_scritto() {
+  m "VOLTA ERRORE: $1: $3. Controlla lo spazio libero sul disco, poi rilancia questo comando." \
+    "VOLTA ERROR: $2: $3. Check the free space on your disk, then run this command again."
+  exit 1
+}
 
 # Tutto dentro una funzione: letto da una pipe, lo script parte solo quando è arrivato per intero.
 principale() {
@@ -99,7 +105,14 @@ principale() {
   mkdir -p "$cache" "$apps" "$HOME/.local/bin"
   rm -rf "$fonte"
   trap 'rm -rf "$fonte" "$lavoro"' EXIT
-  tag=$(GIT_TERMINAL_PROMPT=0 git ls-remote --tags --refs "$sorgente" 'volta-mod-*' 2>/dev/null </dev/null \
+  # con la rete giù ls-remote fallisce, e non vuol dire che il mod non c'è (12/12/2026)
+  elenco=$(GIT_TERMINAL_PROMPT=0 git ls-remote --tags --refs "$sorgente" 'volta-mod-*' 2>&1 </dev/null) || {
+    motivo=$(printf '%s\n' "$elenco" | grep -E '^(fatal|error): ' | head -n 1 || true)
+    m "VOLTA ERRORE: non riesco a raggiungere $sorgente: $motivo. Controlla la connessione, poi rilancia questo comando." \
+      "VOLTA ERROR: cannot reach $sorgente: $motivo. Check your connection, then run this command again."
+    exit 1
+  }
+  tag=$(printf '%s\n' "$elenco" \
     | sed -n 's|.*refs/tags/volta-mod-\([0-9][0-9]*\)$|\1|p' | sort -n | tail -n 1)
   if [ -z "$tag" ]; then
     m "VOLTA ERRORE: non trovo un mod pubblicato in $sorgente. Riprova più tardi." \
@@ -203,8 +216,8 @@ PY
     esac
     rm -rf "$lavoro"
     mkdir -p "$lavoro"
-    curl -fsSL "$indice" -o "$lavoro/latest.json" 2>/dev/null </dev/null || {
-      m "VOLTA ERRORE: non riesco a leggere $indice." "VOLTA ERROR: cannot read $indice."; exit 1; }
+    scarico=$(curl -fsSL "$indice" -o "$lavoro/latest.json" 2>&1 </dev/null) || {
+      m "VOLTA ERRORE: non riesco a leggere $indice: $scarico" "VOLTA ERROR: cannot read $indice: $scarico"; exit 1; }
     voce=$("$py" -c 'import json, re, sys
 m = json.load(open(sys.argv[1], encoding="utf-8"))
 v = (m.get("targets") or {}).get("macos-aarch64") or {}
@@ -217,8 +230,8 @@ print("%s %s %s" % (ver, sha, url) if ok else "")' "$lavoro/latest.json" 2>/dev/
     resto=${voce#* }
     sha=${resto%% *}
     url=${resto#* }
-    curl -fsSL "$url" -o "$lavoro/$PACCO" 2>/dev/null </dev/null || {
-      m "VOLTA ERRORE: non riesco a scaricare $url." "VOLTA ERROR: cannot download $url."; exit 1; }
+    scarico=$(curl -fsSL "$url" -o "$lavoro/$PACCO" 2>&1 </dev/null) || {
+      m "VOLTA ERRORE: non riesco a scaricare $url: $scarico" "VOLTA ERROR: cannot download $url: $scarico"; exit 1; }
     preso=$("$py" -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$lavoro/$PACCO")
     if [ "$preso" != "$sha" ]; then
       m "VOLTA ERRORE: il pacchetto scaricato è rovinato (sha256 diverso). Non lo installo." \
@@ -231,7 +244,8 @@ print("%s %s %s" % (ver, sha, url) if ok else "")' "$lavoro/latest.json" 2>/dev/
         "VOLTA ERROR: the downloaded package has paths outside its folder. Not installing it."
       exit 1
     fi
-    tar -xzf "$lavoro/$PACCO" -C "$lavoro"
+    scritto=$(tar -xzf "$lavoro/$PACCO" -C "$lavoro" 2>&1) || {
+      non_scritto "non riesco ad aprire il pacchetto dell'app" "cannot unpack the app" "$scritto"; }
     [ -x "$lavoro/Volta.app/Contents/MacOS/Volta" ] || {
       m "VOLTA ERRORE: nel pacchetto non c'è Volta.app." "VOLTA ERROR: Volta.app is not in the package."; exit 1; }
     if ! firma=$(codesign --verify --deep --strict -R="$REQUISITO" "$lavoro/Volta.app" 2>&1); then
@@ -242,7 +256,8 @@ print("%s %s %s" % (ver, sha, url) if ok else "")' "$lavoro/latest.json" 2>/dev/
     fi
     # un'app con la quarantena di macOS non si apre (Gatekeeper): la build non è notarizzata
     xattr -dr com.apple.quarantine "$lavoro/Volta.app" 2>/dev/null || true
-    mv "$lavoro/Volta.app" "$app"
+    scritto=$(mv "$lavoro/Volta.app" "$app" 2>&1) || {
+      non_scritto "non riesco a mettere Volta.app in ~/Applications" "cannot put Volta.app in ~/Applications" "$scritto"; }
     rm -rf "$lavoro"
   fi
   # Il collegamento herdr-app: lo usa il riavvio notturno per trovare il pacchetto. Uno che porta altrove
@@ -281,9 +296,14 @@ print("%s %s %s" % (ver, sha, url) if ok else "")' "$lavoro/latest.json" 2>/dev/
   # Le firme vanno accanto a volta_mod.py prima del primo controllo: il mod arriva solo da un tag volta-mod-<N>
   # firmato da una chiave di volta.allowed_signers (#6244).
   mkdir -p "$app_home/firme"
-  cp "$fonte/arturo/firme/volta.allowed_signers" "$fonte/$REQUISITO_FILE" "$app_home/firme/"
+  scritto=$(cp "$fonte/arturo/firme/volta.allowed_signers" "$fonte/$REQUISITO_FILE" "$app_home/firme/" 2>&1) || {
+    non_scritto "non riesco a copiare le firme di Volta" "cannot copy the Volta signatures" "$scritto"; }
   attivo=$("$py" "$fonte/arturo/volta_mod.py" attiva "$sorgente" 2>&1 </dev/null) || {
     m "VOLTA ERRORE: il controllo orario non si è acceso: $attivo" "VOLTA ERROR: the hourly check did not start: $attivo"; exit 1; }
+  case "$attivo" in
+    *"non caricato"*) m "VOLTA NOTA: macOS non ha caricato il controllo orario, che parte dal prossimo accesso al Mac: $attivo" \
+      "VOLTA NOTE: macOS did not load the hourly check, which starts the next time you log in: $attivo" ;;
+  esac
   controllo=$("$py" "$app_home/volta_mod.py" controlla --forza 2>&1 </dev/null) || {
     m "VOLTA ERRORE: il primo aggiornamento del mod non è riuscito: $controllo" \
       "VOLTA ERROR: the first mod update failed: $controllo"; exit 1; }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco dell'installatore pubblico (volta/install.sh): casa finta, programmi finti, canale file://, niente rete.
 
-  python3 volta/test-volta-install.py              VI01-VI14 sugli script veri (fuori dal Mac solo VI09)
+  python3 volta/test-volta-install.py              VI01-VI15 sugli script veri (fuori dal Mac solo VI09)
   python3 volta/test-volta-install.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 VI01 sistema: su un Mac Intel si ferma subito con la sua frase, e nella casa non nasce niente
@@ -26,6 +26,8 @@ VI13 rilancio con un'app che boccia il mod nuovo: esce 1 col motivo, e mod, VERS
      restano; un controllo che non parte una volta sola non ferma la prima installazione (12/12/2026)
 VI14 un arturo.json con una virgola di troppo: si ferma con la riga, non scarica l'app, il file resta e una copia
      va accanto; corretto il file, il rilancio tiene le scelte della persona (12/12/2026)
+VI15 la causa vera: sorgente irraggiungibile, nessun tag, latest.json e pacchetto che non si scaricano, pacchetto
+     che non si scompatta, firme e app che non si copiano, controllo orario che macOS non carica (12/12/2026)
 """
 from __future__ import annotations
 
@@ -41,7 +43,7 @@ import tempfile
 from pathlib import Path
 
 RADICE = Path(__file__).resolve().parents[1]
-CASI = ["VI01", "VI02", "VI03", "VI04", "VI05", "VI06", "VI07", "VI08", "VI09", "VI10", "VI11", "VI12", "VI13", "VI14"]
+CASI = ["VI01", "VI02", "VI03", "VI04", "VI05", "VI06", "VI07", "VI08", "VI09", "VI10", "VI11", "VI12", "VI13", "VI14", "VI15"]
 REQUISITO = '-R=identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"cb7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"'
 PACCO = "herdr-app-macos-aarch64.tar.gz"
 
@@ -69,6 +71,9 @@ exit 0
     "open": "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$VI_DATI/open.log\"\n",
     "launchctl": "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$VI_DATI/launchctl.log\"\n",
     "claude": "#!/bin/sh\nexit 0\n",
+    # tar, cp e mv veri, finché il banco non chiede il disco pieno
+    **{n: "#!/bin/sh\nif [ -f \"$VI_DATI/pieno-%s\" ]; then\n  case \"$*\" in %s) echo '%s: No space left on device' >&2; exit 1 ;; esac\nfi\nexec %s \"$@\"\n" % (n, c, n, v)
+       for n, c, v in (("tar", "-xzf*", "/usr/bin/tar"), ("cp", "*allowed_signers*/firme/", "/bin/cp"), ("mv", "*/Volta.app*Volta.app", "/bin/mv"))},
     "xcode-select": "#!/bin/sh\n[ ! -f \"$VI_DATI/senza-strumenti\" ] || exit 2\necho /Library/Developer/CommandLineTools\n",
 }
 # l'installer del core che il canale finto serve: lascia hc in ~/.local/bin e una riga nel registro
@@ -380,6 +385,14 @@ VELENI = [
     ("VI10", '  if [ "$firma_ok" != 1 ]; then', '  if false; then'),
     ("VI11", "  [ \"$ultima\" = '-----BEGIN SSH SIGNATURE-----' ] && firma_ok=1 || firma_ok=0",
      "  case \"$oggetto\" in *'-----BEGIN SSH SIGNATURE-----'*) firma_ok=1 ;; *) firma_ok=0 ;; esac"),
+    ("VI15", '    m "VOLTA ERRORE: non riesco a raggiungere $sorgente: $motivo', '    m "VOLTA ERRORE: non trovo un mod pubblicato in $sorgente'),
+    ("VI15", 'm "VOLTA ERRORE: non riesco a leggere $indice: $scarico"', 'm "VOLTA ERRORE: non riesco a leggere $indice."'),
+    ("VI15", 'm "VOLTA ERRORE: non riesco a scaricare $url: $scarico"', 'm "VOLTA ERRORE: non riesco a scaricare $url."'),
+    ("VI15", 'scritto=$(tar -xzf "$lavoro/$PACCO" -C "$lavoro" 2>&1) ||', 'tar -xzf "$lavoro/$PACCO" -C "$lavoro"; false &&'),
+    ("VI15", 'scritto=$(mv "$lavoro/Volta.app" "$app" 2>&1) ||', 'mv "$lavoro/Volta.app" "$app"; false &&'),
+    ("VI15", 'scritto=$(cp "$fonte/arturo/firme/volta.allowed_signers" "$fonte/$REQUISITO_FILE" "$app_home/firme/" 2>&1) ||',
+     'cp "$fonte/arturo/firme/volta.allowed_signers" "$fonte/$REQUISITO_FILE" "$app_home/firme/"; false &&'),
+    ("VI15", '    *"non caricato"*)', '    *"mai"*)'),
     ("VI12", '  [ "$dentro" = "$tag" ] || firma_ok=0\n', "  :\n"),
 ]
 
@@ -464,6 +477,50 @@ def vi14(script: Path) -> str | None:
     c = b.config()
     if rc != 0 or (c.get("congedo"), c.get("chi"), c.get("ripresa")) != ("acceso", "ada", "spenta"):
         return "col file corretto il rilancio non tiene le scelte: rc %d, %s, %s" % (rc, c, out[-200:])
+    return None
+
+
+def vi15(script: Path) -> str | None:
+    """Senza rete la persona leggeva "non trovo un mod pubblicato", col disco pieno solo la riga in inglese di tar."""
+    b = nuovo(script)
+    manca = (b.t / "non-esiste").as_uri()
+    rc, out = b.installa(VOLTA_INSTALLA_SORGENTE=manca)
+    if rc != 1 or "VOLTA ERRORE: non riesco a raggiungere " + manca not in out or "does not appear" not in out or "non trovo un mod" in out:
+        return "una sorgente irraggiungibile non dice la causa: rc %d, %s" % (rc, out[-300:])
+    vuoto = b.t / "vuoto"
+    vuoto.mkdir()
+    g(vuoto, "init", "-q")
+    rc, out = b.installa(VOLTA_INSTALLA_SORGENTE=vuoto.as_uri())
+    if rc != 1 or "VOLTA ERRORE: non trovo un mod pubblicato in " not in out:
+        return "un repository senza tag non lo dice: rc %d, %s" % (rc, out[-300:])
+    indice = b.canale / "app" / "latest.json"
+    buono = indice.read_text(encoding="utf-8")
+    pacco = b.canale / "app" / "0.9.1" / PACCO
+    for f, frase in ((indice, "VOLTA ERRORE: non riesco a leggere "), (pacco, "VOLTA ERRORE: non riesco a scaricare ")):
+        dati = f.read_bytes()
+        f.unlink()
+        rc, out = b.installa()
+        f.write_bytes(dati)
+        if rc != 1 or frase not in out or "curl: (37)" not in out:
+            return "uno scarico fallito non dice il motivo di curl: rc %d, %s" % (rc, out[-300:])
+    assert indice.read_text(encoding="utf-8") == buono
+    for nome, frase in (("tar", "non riesco ad aprire il pacchetto dell'app"), ("mv", "non riesco a mettere Volta.app in ~/Applications"),
+                        ("cp", "non riesco a copiare le firme")):
+        segno = b.dati / ("pieno-" + nome)
+        segno.touch()
+        rc, out = b.installa()
+        segno.unlink()
+        if rc != 1 or "VOLTA ERRORE: " + frase not in out or "No space left" not in out or "spazio libero" not in out:
+            return "col disco pieno (%s) non lo dice: rc %d, %s" % (nome, rc, out[-300:])
+        if nome != "cp" and b.app.exists():
+            return "col disco pieno (%s) l'app è in ~/Applications" % nome
+    rc, out = b.installa()
+    if rc != 0 or "VOLTA NOTA: macOS non ha caricato" in out:
+        return "il rilancio dopo i guasti non riesce, o dice un controllo orario non caricato: rc %d, %s" % (rc, out[-300:])
+    b.finto("launchctl", "#!/bin/sh\n[ \"$1\" != bootstrap ] || { echo 'Bootstrap failed: 5: Input/output error' >&2; exit 5; }\nexit 0\n")
+    rc, out = b.installa(VOLTA_AGENTE_PROVA="")
+    if rc != 0 or "VOLTA NOTA: macOS non ha caricato il controllo orario" not in out or "Bootstrap failed: 5" not in out:
+        return "un controllo orario che macOS non carica non si dice: rc %d, %s" % (rc, out[-400:])
     return None
 
 

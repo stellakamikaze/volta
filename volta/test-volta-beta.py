@@ -426,6 +426,12 @@ def vb03(radice: Path) -> str | None:
     rc, out = b.installa()
     if rc != 1 or "non riesco a scaricare l'app" not in out or "sha256" not in out or b.app.exists() or b.registro("codesign"):
         return "un pacchetto con lo sha256 sbagliato non ferma l'installazione: rc %d, %s" % (rc, out[-300:])
+    # il pacchetto non si scompatta (disco pieno): lo dice, con il rimedio
+    b = nuovo(radice)
+    b.finto("tar", "#!/bin/sh\ncase \"$*\" in -xzf*) echo 'tar: No space left on device' >&2; exit 1 ;; esac\nexec /usr/bin/tar \"$@\"\n")
+    rc, out = b.installa()
+    if rc != 1 or "VOLTA ERRORE: non riesco ad aprire il pacchetto dell'app: tar: No space left" not in out or b.app.exists():
+        return "col disco pieno non dice perché si ferma: rc %d, %s" % (rc, out[-300:])
     # un herdr-app di un altro programma e un core già presente restano
     b = nuovo(radice)
     altro = b.casa / "altro-herdr"
@@ -838,6 +844,7 @@ VELENI = [
     ('VB03', 'volta/beta/installa.sh', '    if [ -n "$base" ]; then PROJECTS_BASE=$base\n', '    if false; then PROJECTS_BASE=$base\n'),
     ('VB02', 'volta/beta/installa.sh', '    else PROJECTS_BASE=$HOME/Progetti; fi', '    else PROJECTS_BASE=$HOME/Documents/ClaudeCode; fi'),
     ('VB02', 'volta/beta/installa.sh', '  export PROJECTS_BASE\n', ''),
+    ('VB03', 'volta/beta/installa.sh', 'scritto=$(tar -xzf "$pacco" -C "$lavoro" 2>&1) ||', 'tar -xzf "$pacco" -C "$lavoro"; false &&'),
     ('VB03', 'volta/beta/installa.sh', '    sys.exit(3)\n', '    c = {}\n'),
     ('VB02', 'volta/beta/installa.sh', '    elif [ -d "$HOME/Documents/ClaudeCode" ]; then', '    elif false; then'),
     ('VB02', 'volta/beta/installa.sh', '    if [ "$documenti" = 1 ]; then', '    if true; then'),

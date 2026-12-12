@@ -295,6 +295,8 @@ def ssh_di_git() -> str:
 
 GITHUB_HTTPS = "https://github.com/"
 SENZA_GH = "gh non c'è: installa GitHub CLI (brew install gh) e lancia gh auth login"
+# GitHub chiede un accesso. Con la rete giù il consiglio su gh mandava a installare un programma per niente.
+SENZA_ACCESSO = re.compile(r"could not read username|error: 40[134]\b|authentication failed|repository .*not found", re.I)
 
 
 def accesso_gh(url: str) -> list:
@@ -477,7 +479,8 @@ def scarica(url: str, ramo: str = RAMO) -> tuple[Path | None, str, dict]:
     accesso = accesso_gh(url)
 
     def con_rimedio(motivo: str) -> str:
-        return motivo + " · " + SENZA_GH if url.lower().startswith(GITHUB_HTTPS) and not accesso else motivo
+        manca = url.lower().startswith(GITHUB_HTTPS) and not accesso and SENZA_ACCESSO.search(motivo)
+        return motivo + " · " + SENZA_GH if manca else motivo
 
     elenco, motivo = tag_remoti(url, accesso)
     if motivo:

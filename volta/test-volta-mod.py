@@ -217,6 +217,8 @@ VM96 un arturo.json che non si legge non è un arturo.json che manca (12/12/2026
 VM97 un mod bocciato si riprova subito se l'app è cambiata, se lo stato non dice quale app l'ha bocciato, o con
      --forza; con la stessa app no, e la versione dell'app si chiede solo quando c'è un rifiuto. `rifiutata_app`
      passa un errore di rete, e `rifiutata_da` resta il primo rifiuto finché un mod nuovo non entra (12/12/2026)
+VM98 una sorgente https di GitHub senza gh: il consiglio di installarlo esce solo se GitHub ha chiesto un accesso
+     (403, 404, repository non trovato), non con la rete giù (12/12/2026)
 """
 from __future__ import annotations
 
@@ -233,7 +235,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97", "VM98"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # `--version` risponde VM_HERDR_VERSIONE, e senza quella variabile fallisce: la versione si legge vuota.
@@ -2548,6 +2550,9 @@ SORGENTE_HTTPS = "https://github.com/tester/volta-beta.git"
 # fallisce come un repository privato senza accesso.
 GIT_SPIA = r"""import json, os, subprocess, sys
 a = sys.argv[1:]
+if os.environ.get("VM_GIT_ERRORE"):
+    sys.stderr.write(os.environ["VM_GIT_ERRORE"] + "\n")
+    sys.exit(128)
 with open(os.environ["VM_GIT_LOG"], "a", encoding="utf-8") as fh:
     fh.write(json.dumps(a) + "\n")
 https = os.environ["VM_HTTPS"]
@@ -4360,7 +4365,28 @@ def vm97(b: Banco):
         return f"un'installazione riuscita non chiude la serie dei rifiuti: {b.stato()}"
 
 
-PROVE = {"VM97": vm97, "VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def vm98(b: Banco):
+    """Senza rete Volta diceva "installa GitHub CLI": il consiglio vale solo se GitHub ha chiesto un accesso."""
+    (b.t / "git_spia.py").write_text(GIT_SPIA, encoding="utf-8")
+    for d in ("vuota", "casa98"):
+        (b.t / d).mkdir()
+    c = json.loads((b.app / "arturo.json").read_text(encoding="utf-8"))
+    (b.app / "arturo.json").write_text(json.dumps(dict(c, mod_sorgente=SORGENTE_HTTPS)), encoding="utf-8")
+    env = {"VOLTA_GIT": json.dumps([sys.executable, str(b.t / "git_spia.py")]), "VOLTA_GH": "", "PATH": str(b.t / "vuota"),
+           "HOME": str(b.t / "casa98"), "USERPROFILE": str(b.t / "casa98")}
+    non_si_legge = "fatal: unable to access '%s/': " % SORGENTE_HTTPS
+    for errore, consiglio in ((non_si_legge + "Could not resolve host: github.com", False),
+                              (non_si_legge + "Failed to connect to github.com port 443", False),
+                              (non_si_legge + "The requested URL returned error: 403", True),
+                              ("remote: Repository not found.\nfatal: repository '%s/' not found" % SORGENTE_HTTPS, True)):
+        rc, out = b.lancia("controlla", **dict(env, VM_GIT_ERRORE=errore))
+        motivo = b.stato().get("motivo", "")
+        if rc != 1 or errore.splitlines()[-1][-30:] not in motivo or ("gh non c'è" in motivo) != consiglio:
+            return f"con {errore[-50:]!r} il consiglio su gh {'manca' if consiglio else 'esce lo stesso'}: rc {rc}, {motivo!r}, {out[-200:]}"
+    return None
+
+
+PROVE = {"VM98": vm98, "VM97": vm97, "VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -4478,7 +4504,10 @@ VELENI = [
     ("VM53", 'rc, out = git(["ls-remote", "--tags", url, PREFISSO_TAG + "*"], prima=accesso)', 'rc, out = git(["ls-remote", "--tags", url, PREFISSO_TAG + "*"])'),
     ("VM53", '"+refs/tags/%s:refs/tags/%s" % (nome, nome)], cwd=clone, prima=accesso)', '"+refs/tags/%s:refs/tags/%s" % (nome, nome)], cwd=clone)'),
     ("VM53", 'GIT + (prima or []) + args', 'GIT + args + (prima or [])'),
-    ("VM53", 'return motivo + " · " + SENZA_GH if url', 'return motivo if url'),
+    ("VM53", 'return motivo + " · " + SENZA_GH if manca', 'return motivo if manca'),
+    ("VM98", 'and not accesso and SENZA_ACCESSO.search(motivo)', 'and not accesso'),
+    ("VM98", r'error: 40[134]\b|', ''),
+    ("VM98", r'|repository .*not found"', '"'),
     ("VM53", '    gh = argv_di("VOLTA_GH", "gh")\n    if not gh:\n        return []', '    gh = argv_di("VOLTA_GH", "gh") or ["gh"]\n    if not gh:\n        return []'),
     ("VM53", '% nome], cwd=clone, prima=accesso)', '% nome], cwd=clone)'),
     ("VM54", '    c.update(mod_modo="manuale")', '    pass'),

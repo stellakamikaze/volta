@@ -214,7 +214,8 @@ print(url2pathname(urlparse(m["targets"]["macos-aarch64"]["url"]).path))' "$cach
     rm -rf "$lavoro"
     mkdir -p "$lavoro"
     # percorsi e sha256 del pacchetto li ha già controllati lo specchio (pacco_buono)
-    tar -xzf "$pacco" -C "$lavoro"
+    scritto=$(tar -xzf "$pacco" -C "$lavoro" 2>&1) || {
+      say "VOLTA ERRORE: non riesco ad aprire il pacchetto dell'app: $scritto. Controlla lo spazio libero sul disco, poi rilancia."; exit 1; }
     [ -x "$lavoro/Volta.app/Contents/MacOS/Volta" ] || { say "VOLTA ERRORE: nel pacchetto non c'è Volta.app."; exit 1; }
     if ! firma=$(codesign --verify --deep --strict -R="$REQUISITO" "$lavoro/Volta.app" 2>&1); then
       say "VOLTA ERRORE: la firma dell'app scaricata non è quella di Volta. Non la installo."
@@ -223,7 +224,8 @@ print(url2pathname(urlparse(m["targets"]["macos-aarch64"]["url"]).path))' "$cach
     fi
     # un'app con la quarantena di macOS non si apre (Gatekeeper): la build non è notarizzata
     xattr -dr com.apple.quarantine "$lavoro/Volta.app" 2>/dev/null || true
-    mv "$lavoro/Volta.app" "$app"
+    scritto=$(mv "$lavoro/Volta.app" "$app" 2>&1) || {
+      say "VOLTA ERRORE: non riesco a mettere Volta.app in ~/Applications: $scritto. Controlla lo spazio libero sul disco, poi rilancia."; exit 1; }
     rm -rf "$lavoro"
     versione=$("$eseguibile" --version 2>/dev/null </dev/null | sed -n 's/^herdr-app //p' || true)
   fi
