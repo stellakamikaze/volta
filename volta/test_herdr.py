@@ -890,7 +890,7 @@ HZ184 installa-herdr.sh con l'app già installata da chi chiama (#6217, step 6):
      Herdr non si scarica, la versione e il controllo del mod li dà quell'eseguibile e non l'herdr-app del
      PATH, Arturo.app non si costruisce e l'app non si apre; un controllo rosso ferma l'installazione prima di
      toccare mod, VERSIONE, layout e temi (12/12/2026); un controllo che non parte si riprova una volta, e poi
-     lo dice senza accusare il mod.
+     lo dice senza accusare il mod. arturo.volta-aspetta prende un tasto che fa ancora agent.next di Herdr.
 HZ185 nessun nome di persona nel mod (#6212): nei file di shared/volta il nome di chi l'ha scritto non c'è; senza
      chiave `chi` l'autore di una nota e il nome di "Prossimo passo:" valgono "tu"; una nota scritta prima, col
      nome di allora nel filo, si legge intera e la finestra mostra "Tu" per ogni autore diverso da claude.
@@ -16859,6 +16859,18 @@ def hz184(repo: Path, casa: Path) -> str | None:
     if r.returncode != 1 or "HERDR ERRORE: il controllo del mod non è partito" not in r.stdout or "rilancia" not in r.stdout \
             or "più vecchia" in r.stdout or len(righe("volta-ferma")) != 2 or foto(cinque / "app") != prima:
         return f"un controllo mai partito non dice di rilanciare: rc={r.returncode} {righe('volta-ferma')} {r.stdout[-300:]}"
+    # la prossima sessione che ti aspetta prende il tasto che fa ancora agent.next di Herdr (PRENDE), non uno della persona
+    fonte = casa / "fonte"
+    shutil.copytree(repo / "shared/volta", fonte / "shared/volta", ignore=shutil.ignore_patterns("node_modules", "__pycache__"))
+    nuovi = leggi(fonte / "shared/volta/keys.json")
+    nuovi["global"].update({"cmd-shift-down": "arturo.volta-aspetta", "cmd-f9": "arturo.volta-aspetta"})
+    (fonte / "shared/volta/keys.json").write_text(json.dumps(nuovi), encoding="utf-8")
+    sei = con_mod("sei")
+    (sei / "app" / "keys.json").write_text(json.dumps({"global": {"cmd-shift-down": "agent.next", "cmd-f9": "mio"}}), encoding="utf-8")
+    r = installa(fonte, sei, "mac-arm", {**fisso, "ARTURO_HERDR_PROGRAMMA": str(buono)})
+    avuti = leggi(sei / "app" / "keys.json").get("global", {})
+    if r.returncode != 0 or (avuti.get("cmd-shift-down"), avuti.get("cmd-f9")) != ("arturo.volta-aspetta", "mio"):
+        return f"⌘⇧↓ di Herdr non passa ad arturo.volta-aspetta: rc={r.returncode} {avuti.get('cmd-shift-down')} {avuti.get('cmd-f9')}"
     return None
 
 
@@ -24354,6 +24366,7 @@ VELENI = [
     ('HZ53', 'shared/volta/installa-herdr.sh', 'mia[k] not in PRENDE.get(v, ()):', 'v not in PRENDE:'),
     ('HZ53', 'shared/volta/mods/arturo/barra.js', '    else if (c === "volta-nuova") this.lungo(c, cx, () => nuovaScheda());\n', ''),
     ('HZ22', 'shared/volta/installa-herdr.sh', 'PRENDE = {"arturo.casa": ("tab.new", "arturo.volta-nuova"),', 'PRENDE = {'),
+    ('HZ184', 'shared/volta/installa-herdr.sh', '          "arturo.volta-aspetta": ("agent.next",)}', '          }'),
     ('HZ54', 'shared/volta/mods/arturo/sessioni.js', 'if (s.tipo === "background" && !chiusa(s) && s.stato !== "errore") out.push({ verbo: "chiudi", testo: "Chiudi con /fine" });', 'out.push({ verbo: "chiudi", testo: "Chiudi con /fine" });'),
     ('HZ54', 'shared/volta/mods/arturo/sessioni.js', '  if (rm) return { ...rm, aiuto: "Elimina la sessione" };\n', ''),
     ('HZ54', 'shared/volta/mods/arturo/sessioni.js', '  if (s.progetto) out.push({ verbo: "contesto", testo: "Contesto del progetto" });\n', ''),

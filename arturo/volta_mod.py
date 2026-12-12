@@ -18,7 +18,7 @@ verifica con firme/volta.allowed_signers della copia già installata e lo confro
   python3 volta_mod.py immagini             copia le immagini dei progetti nella cartella dell'app
   python3 volta_mod.py programmi [--subito] il giro di core, plugin e app, come lo fa il sistema
   python3 volta_mod.py specchio             porta l'ultima release dell'app nello specchio locale (app_specchio)
-  python3 volta_mod.py prove [--chiudi]     i core di prova rimasti accesi (HC_SESSION diversa da default); --chiudi li chiude
+  python3 volta_mod.py prove [--chiudi]     i core di prova rimasti accesi (HC_SESSION che comincia per hzp); --chiudi li chiude
   python3 volta_mod.py diagnosi [--uscita DIR]  archivio zip per capire un guasto: versioni, stati, registro e log,
                                            senza testi né segreti (di serie sulla Scrivania); anche `volta diagnosi`
   python3 volta_mod.py log                  ruota i log dei LaunchAgent oltre LOG_MAX e dice dove stanno i log
@@ -67,9 +67,9 @@ Regole:
     suo, un HEAD staccato o un ramo senza remoto la lasciano com'è (esito "ferma"). ~/.claude e una
     cartella dentro un altro repository non si toccano;
   - nello stesso giro del sistema si chiudono i core di prova rimasti (prove(), 14/11/2026): un core
-    `--hc-launchd` con un socket di sessione diverso da default.sock (le istanze hzp delle prove), acceso da
+    `--hc-launchd` con un socket di sessione che comincia per hzp (PROVA_NOME, le istanze delle prove), acceso da
     più di PROVA_VECCHIA ore e senza un claude fra i suoi discendenti. SIGTERM ai suoi `hold`, poi al core.
-    Il core vero (default) non si tocca mai; un core di cui non si legge il socket nemmeno. Solo macOS e Linux;
+    Il core vero (default) e una sessione con un altro nome, di chi usa HC_SESSION per sé, non si toccano mai; un core di cui non si legge il socket nemmeno. Solo macOS e Linux;
   - se arturo.json ha `app_specchio` (il repository GitHub delle release, "proprietario/nome"), lo stesso giro
     del sistema fa da specchio (specchio(), 20/11/2026): `gh release download` porta l'ultima release in
     <cache>/canale/app/<versione>/, controlla sha256 e contenuto, e scrive <cache>/canale/app/latest.json
@@ -157,13 +157,15 @@ TASTI_SPOSTATI = ("arturo.volta-nuova",)
 # (space.new), che resta nel menu File: in Volta gli spazi nascono dai progetti. Su Windows anche Ctrl+T apre
 # le tessere come ⌘T, accanto a Ctrl+Shift+T (22/11/2026): Herdr non lo usa, quindi arriva da qui come tasto
 # che manca, una volta sola. Da lì Ctrl+T non arriva più alla shell né a Claude Code.
-PRENDE = {"arturo.casa": ("tab.new",), "arturo.volta-chiudi": ("tab.close",), "arturo.compito": ("space.new",)}
+# La prossima sessione che ti aspetta prende l'agent.next di Herdr, che va alla scheda dopo (12/12/2026).
+PRENDE = {"arturo.casa": ("tab.new",), "arturo.volta-chiudi": ("tab.close",), "arturo.compito": ("space.new",),
+          "arturo.volta-aspetta": ("agent.next",)}
 # ⌘W e Ctrl+W chiudono la sessione davanti col congedo e la tolgono subito da elenco e giro
 # (12/11/2026 sera): prendono il tab.close di Herdr. Il registro li segna per tasto e comando, perché su
 # Windows "global ctrl-w" era già segnato da quando Ctrl+W faceva tab.close (TASTI_NUOVI di prima).
 # Lo stesso per ⌘N e Ctrl+Shift+N (#6186): "global cmd-n" era già segnato come tasto di serie di Herdr, e col
 # solo tasto il compito nuovo non arrivava a chi ha già Volta (sonda del 20/11/2026 su due Mac).
-REGISTRO_PER_COMANDO = ("arturo.volta-chiudi", "arturo.compito")
+REGISTRO_PER_COMANDO = ("arturo.volta-chiudi", "arturo.compito", "arturo.volta-aspetta")
 # I tasti di serie di Herdr, copie di defaults/ (il banco VM36 le confronta). Herdr li scrive in keys.json
 # solo se il file manca: un keys.json scritto prima del primo avvio (installa-herdr.sh fino al 12/11/2026)
 # aveva i soli tasti di Arturo, e mancavano ⌘W, ⌘C, ⌘V e gli altri.
@@ -2019,6 +2021,7 @@ def app_volta(prima: dict) -> dict:
 
 
 PROVA_VECCHIA = 6   # ore: oltre, un core di prova senza claude dentro si chiude
+PROVA_NOME = "hzp"   # il nome delle sessioni di core che le prove di Volta avviano (prova-dal-vero.py)
 
 
 def eta_secondi(etime: str) -> int:
@@ -2060,8 +2063,9 @@ def socket_di(pid: int) -> list:
 
 
 def prove(chiudi: bool = False) -> dict:
-    """I core di prova rimasti accesi: le istanze con HC_SESSION=hzp (o un'altra diversa da default) che le prove
-    avviano e non chiudono. Il 14/11/2026 su un portatile ce n'erano tre, dall'8 e dal 12/11, con nove shell vuote."""
+    """I core di prova rimasti accesi: le istanze con un HC_SESSION che comincia per hzp, che le prove avviano e non
+    chiudono. Fino al 12/12/2026 contava ogni nome diverso da default: a chi lavora in HC_SESSION=lavoro il giro
+    orario chiudeva server ed editor. Il 14/11/2026 su un portatile ce n'erano tre, dall'8 e dal 12/11, con nove shell vuote."""
     if os.name == "nt":
         return {"esito": "saltato", "motivo": "solo macOS e Linux"}
     tutti = processi()
@@ -2086,7 +2090,7 @@ def prove(chiudi: bool = False) -> dict:
         if not opzione or Path(eseguibile).name not in ("herdr-core", "hc"):
             continue
         sessioni = [Path(s).name for s in socket_di(pid) if ".holder." not in Path(s).name]
-        if not sessioni or "default.sock" in sessioni:
+        if not sessioni or not all(s.startswith(PROVA_NOME) for s in sessioni):
             continue
         sotto = discendenti(pid)
         con_claude = any("claude" in comando.get(p, "") for p in sotto)

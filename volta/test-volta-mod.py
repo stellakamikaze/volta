@@ -83,7 +83,8 @@ VM45 il giro della sonda in volta.js riparte dopo un errore nella lettura dell'e
      inCorso falso, tengono l'errore in erroreLettura e il secondo giro parte (#5550)
 VM46 i core di prova rimasti (prove di volta_mod.py, 14/11/2026): `prove` li elenca senza chiudere niente;
      `prove --chiudi` manda SIGTERM al core di prova vecchio e al suo hold, e lascia vivi il core default, un core di
-     prova con un claude dentro, uno acceso da poco, uno senza socket leggibile e una riga che nomina solo
+     prova con un claude dentro, uno acceso da poco, uno senza socket leggibile, la sessione `lavoro` di chi usa
+     HC_SESSION per sé (12/12/2026: solo i nomi che cominciano per hzp sono prove) e una riga che nomina solo
      --hc-launchd; il giro del sistema in programmi() chiude davvero
 VM47 la telemetria di Herdr spenta (#5932, 17/11/2026): controlla e installa --da scrivono "telemetry": false in
      settings.json quando la voce manca (anche senza file), lasciano le altre voci, non riscrivono alla seconda
@@ -822,6 +823,16 @@ def vm20(b: Banco):
     rc, out = b.lancia("installa", "--da", str(a))
     if json.loads((b.app / "keys.json").read_text(encoding="utf-8")).get("global", {}).get(w) != "tab.close":
         return f"{w} rimesso a tab.close dalla persona torna ad arturo.volta-chiudi"
+    # la sessione che ti aspetta prende l'agent.next di Herdr, anche dove il registro segna già quel tasto
+    # come tasto di serie; un tasto che la persona ha dato ad altro resta suo
+    (a / "keys.json").write_text(json.dumps({"global": {**mac, giu: "arturo.volta-aspetta", "cmd-]": "arturo.volta-aspetta"}}), encoding="utf-8")
+    (a / "keys-ctrl.json").write_text(json.dumps({"global": {**altri, giu: "arturo.volta-aspetta", "cmd-]": "arturo.volta-aspetta"}}), encoding="utf-8")
+    registro.write_text(json.dumps({"tasti": sorted(set(json.loads(registro.read_text(encoding="utf-8")).get("tasti", [])) | {f"global {giu}"})}), encoding="utf-8")
+    (b.app / "keys.json").write_text(json.dumps({"global": {giu: "agent.next", "cmd-]": "mio"}}), encoding="utf-8")
+    rc, out = b.lancia("installa", "--da", str(a))
+    avuti = json.loads((b.app / "keys.json").read_text(encoding="utf-8")).get("global", {})
+    if (avuti.get(giu), avuti.get("cmd-]")) != ("arturo.volta-aspetta", "mio"):
+        return f"{giu} non passa da agent.next ad arturo.volta-aspetta: rc {rc}, {avuti}"
 
 
 # Un git finto che non risponde: lancia un figlio che eredita l'uscita (come l'ssh di un fetch) e resta lì.
@@ -2235,7 +2246,7 @@ def vm49(b: Banco):
 def vm46(b: Banco):
     if 'stato["prove"] = dict(prove(chiudi=True), il=time.time())' not in b.script.read_text(encoding="utf-8"):
         return "il giro del sistema in programmi() non chiude i core di prova"
-    nomi = ["a1", "a2", "b1", "b2", "c1", "c2", "d1", "e1", "f1"]
+    nomi = ["a1", "a2", "b1", "b2", "c1", "c2", "d1", "e1", "f1", "l1", "l2"]
     vivi = {n: subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"]) for n in nomi}
     try:
         pid = {n: str(pr.pid) for n, pr in vivi.items()}
@@ -2250,12 +2261,14 @@ def vm46(b: Banco):
             (pid["d1"], "1", "01:00:00", core),
             (pid["e1"], "1", "09:00:00", core),
             (pid["f1"], "1", "09:00:00", "/bin/zsh -c echo herdr-core --hc-launchd"),
+            (pid["l1"], "1", "3-02:00:00", core), (pid["l2"], pid["l1"], "3-02:00:00", hold),
+            ("990004", pid["l2"], "3-01:00:00", "node server.js"),
         ]
         ps = b.t / "ps.txt"
         ps.write_text("\n".join("%7s %7s %12s %s" % r for r in righe) + "\n", encoding="utf-8")
         prova = "/Users/x/.local/state/herdr-core/hzp/hzp.sock"
         socket = {pid["a1"]: [prova, "/x/hzp.holder.1.sock"], pid["b1"]: ["/x/default/default.sock"], pid["c1"]: [prova],
-                  pid["d1"]: [prova], pid["f1"]: [prova]}
+                  pid["d1"]: [prova], pid["f1"]: [prova], pid["l1"]: ["/x/lavoro/lavoro.sock", "/x/lavoro.holder.1.sock"]}
         env = {"VOLTA_PS": str(ps), "VOLTA_SOCKET": json.dumps(socket)}
         rc, out = b.lancia("prove", **env)
         d = json.loads(out.splitlines()[-1]) if rc == 0 and out else {}
@@ -4480,7 +4493,9 @@ VELENI = [
     ("VM55", 'return (Path(os.path.expanduser(r)), fonte) if r else (None, "")', 'return (Path(r), fonte) if r else (None, "")'),
     ("VM55", '    fonte = "config"\n    if not r:\n        fonte = "file"', '    fonte = "config"\n    if False:\n        fonte = "file"'),
     ("VM55", "        d[\"arturo\"] = {\"radice\": str(radice) if radice else None, \"fonte\": fonte}", "        pass"),
-    ('VM46', 'if not sessioni or "default.sock" in sessioni:', 'if not sessioni:'),
+    ('VM46', 'if not sessioni or not all(s.startswith(PROVA_NOME) for s in sessioni):', 'if not sessioni:'),
+    ('VM46', 'if not sessioni or not all(s.startswith(PROVA_NOME) for s in sessioni):', 'if not sessioni or "default.sock" in sessioni:'),
+    ('VM46', 'if not sessioni or not all(s.startswith(PROVA_NOME) for s in sessioni):', 'if not all(s.startswith(PROVA_NOME) for s in sessioni):'),
     ('VM46', 'if eta < PROVA_VECCHIA * 3600 or con_claude:', 'if con_claude:'),
     ('VM46', 'if eta < PROVA_VECCHIA * 3600 or con_claude:', 'if eta < PROVA_VECCHIA * 3600:'),
     ('VM46', 'if not opzione or Path(eseguibile).name not in ("herdr-core", "hc"):', 'if not opzione:'),
@@ -4489,8 +4504,10 @@ VELENI = [
     ('VM42', ' < TENUTA_LOCALE * 3600 and not forza:', ' < TENUTA_LOCALE * 3600:'),
     ('VM42', 'rc = cmd_controlla(forza="--forza" in argv)', 'rc = cmd_controlla()'),
     ('VM42', '                try:\n                    tasti(fonte)\n                except OSError:\n                    pass\n                passo_aiutante(fonte)', '                passo_aiutante(fonte)'),
-    ('VM20', 'REGISTRO_PER_COMANDO = ("arturo.volta-chiudi", "arturo.compito")', 'REGISTRO_PER_COMANDO = ("arturo.compito",)'),
-    ('VM20', 'PRENDE = {"arturo.casa": ("tab.new",), "arturo.volta-chiudi": ("tab.close",), "arturo.compito": ("space.new",)}', 'PRENDE = {"arturo.casa": ("tab.new",), "arturo.compito": ("space.new",)}'),
+    ('VM20', 'REGISTRO_PER_COMANDO = ("arturo.volta-chiudi", "arturo.compito", "arturo.volta-aspetta")', 'REGISTRO_PER_COMANDO = ("arturo.compito", "arturo.volta-aspetta")'),
+    ('VM20', '"arturo.compito", "arturo.volta-aspetta")', '"arturo.compito")'),
+    ('VM20', 'PRENDE = {"arturo.casa": ("tab.new",), "arturo.volta-chiudi": ("tab.close",), ', 'PRENDE = {"arturo.casa": ("tab.new",), '),
+    ('VM20', '          "arturo.volta-aspetta": ("agent.next",)}', '          }'),
     ('VM40', '    if prima != testo:\n', '    if True:\n'),
     ('VM40', 'json.dumps(sorted(Path(n).stem for n in nuove)', 'json.dumps(sorted(n for n in nuove)'),
     ('VM40', 'TASTI_SPOSTATI = ("arturo.volta-nuova",)', 'TASTI_SPOSTATI = ()'),
