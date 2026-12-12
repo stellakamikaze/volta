@@ -888,7 +888,9 @@ HZ183 il mod fuori dalle macchine di chi l'ha scritto (#6217, step 4 del piano d
      ~/.claude/arturo/radice ha bin/arturo.
 HZ184 installa-herdr.sh con l'app già installata da chi chiama (#6217, step 6): con ARTURO_HERDR_PROGRAMMA
      Herdr non si scarica, la versione e il controllo del mod li dà quell'eseguibile e non l'herdr-app del
-     PATH, Arturo.app non si costruisce e l'app non si apre; un controllo rosso ferma l'installazione.
+     PATH, Arturo.app non si costruisce e l'app non si apre; un controllo rosso ferma l'installazione prima di
+     toccare mod, VERSIONE, layout e temi (12/12/2026); un controllo che non parte si riprova una volta, e poi
+     lo dice senza accusare il mod.
 HZ185 nessun nome di persona nel mod (#6212): nei file di shared/volta il nome di chi l'ha scritto non c'è; senza
      chiave `chi` l'autore di una nota e il nome di "Prossimo passo:" valgono "tu"; una nota scritta prima, col
      nome di allora nel filo, si legge intera e la finestra mostra "Tu" per ogni autore diverso da claude.
@@ -16784,15 +16786,19 @@ def hz184(repo: Path, casa: Path) -> str | None:
         finto(nome, f"printf '%s\\n' \"$*\" >> '{casa}/{nome}.log'\n")
     finto("python3", f'exec "{sys.executable}" "$@"\n')
 
-    def programma(nome: str, controllo: int) -> Path:
+    def programma(nome: str, controllo: str) -> Path:
         return finto(nome, f"printf '%s\\n' \"$*\" >> '{casa}/{nome}.log'\n"
-                           f"case \"${{1:-}}\" in --version) echo 'herdr-app 0.7.7' ;; check) exit {controllo} ;; esac\nexit 0\n")
+                           f"case \"${{1:-}}\" in --version) echo 'herdr-app 0.7.7' ;; check) {controllo} ;; esac\nexit 0\n")
 
     def righe(nome: str) -> list:
         p = casa / f"{nome}.log"
         return p.read_text(encoding="utf-8").splitlines() if p.exists() else []
 
-    buono, rosso = programma("volta-finta", 0), programma("volta-rossa", 1)
+    buono = programma("volta-finta", "exit 0")
+    rosso = programma("volta-rossa", "echo 'layoutOptions is not exported' >&2; exit 1")
+    muto = "echo 'isolated checker failed: checker job DID NOT CONNECT within 10 seconds' >&2; exit 1"
+    lento = programma("volta-lenta", f"[ -f '{casa}/lenta-provata' ] || {{ : > '{casa}/lenta-provata'; {muto}; }}")
+    ferma = programma("volta-ferma", muto)
     percorso = f"{finti}:/usr/bin:/bin:/usr/sbin:/sbin"
     fisso = {"ARTURO_HERDR_INSTALLER": "", "ARTURO_HERDR_VERSIONE": "", "ARTURO_HERDR_NON_APRIRE": "0",
              "ARTURO_HERDR_FIRMA": "presente", "SHELL": "/bin/zsh", "PATH": percorso}
@@ -16804,7 +16810,8 @@ def hz184(repo: Path, casa: Path) -> str | None:
         return f"col programma di chi chiama l'installazione fallisce: rc={r.returncode} {(r.stdout + r.stderr)[-200:]}"
     if righe("curl") or (uno / "scaricato").exists():
         return f"col programma di chi chiama Herdr si scarica lo stesso: {righe('curl')}"
-    if righe("volta-finta") != ["--version", f"check {uno / 'app' / 'mods' / 'arturo'}"]:
+    lavoro = Path("app") / "volta-mod" / "installa" / "arturo"
+    if righe("volta-finta") != [f"check {uno / lavoro}", "--version"]:
         return f"versione e controllo del mod non passano dal programma di chi chiama: {righe('volta-finta')}"
     if leggi(uno / "app" / "update-notes.json") != {"last_run": "0.7.7", "presented": ["0.7.7"]}:
         return "la versione scritta non è quella del programma di chi chiama"
@@ -16818,12 +16825,40 @@ def hz184(repo: Path, casa: Path) -> str | None:
     r = installa(repo, due, "mac-arm", {**fisso, "ARTURO_HERDR_PROGRAMMA": str(buono)})
     if r.returncode != 0 or righe("herdr-app") or leggi(due / "app" / "update-notes.json")["last_run"] != "0.7.7":
         return f"con un altro herdr-app nel PATH lo script ascolta quello: rc={r.returncode} {righe('herdr-app')}"
-    # un controllo rosso del programma ferma l'installazione
-    tre = casa / "tre"
-    tre.mkdir()
+    # un controllo rosso del programma ferma l'installazione, e quello che c'era resta com'era
+    def foto(app: Path) -> dict:
+        return {str(p.relative_to(app)): p.read_bytes() for p in app.rglob("*") if p.is_file()}
+
+    def con_mod(nome: str) -> Path:
+        c = casa / nome
+        for rel, testo in (("mods/arturo/main.js", "// il mod di prima\n"), ("mods/arturo/VERSIONE", "{}\n"),
+                           ("layouts/arturo.json", "{}\n"), ("themes/arturo.json", "{}\n")):
+            (c / "app" / rel).parent.mkdir(parents=True, exist_ok=True)
+            (c / "app" / rel).write_text(testo, encoding="utf-8")
+        return c
+
+    tre = con_mod("tre")
+    prima = foto(tre / "app")
     r = installa(repo, tre, "mac-arm", {**fisso, "ARTURO_HERDR_PROGRAMMA": str(rosso)})
-    if r.returncode != 1 or "HERDR ERRORE: il mod di Arturo non si carica (volta-rossa check)" not in r.stdout or "HERDR OK" in r.stdout:
-        return f"un controllo rosso del programma non ferma l'installazione: rc={r.returncode} {r.stdout[-200:]}"
+    if r.returncode != 1 or "HERDR ERRORE: l'app non carica il mod nuovo" not in r.stdout or "HERDR OK" in r.stdout \
+            or "più vecchia del mod" not in r.stdout or "layoutOptions is not exported" not in r.stdout:
+        return f"un controllo rosso del programma non ferma l'installazione col suo motivo: rc={r.returncode} {r.stdout[-300:]}"
+    if foto(tre / "app") != prima:
+        return f"un mod bocciato cambia quello che c'era: {sorted(set(foto(tre / 'app').items()) ^ set(prima.items()))[:4]}"
+    if len(righe("volta-rossa")) != 1:
+        return f"un mod bocciato si controlla più volte: {righe('volta-rossa')}"
+    # un controllo che non parte si riprova una volta: la seconda va, e l'installazione arriva in fondo
+    quattro = con_mod("quattro")
+    r = installa(repo, quattro, "mac-arm", {**fisso, "ARTURO_HERDR_PROGRAMMA": str(lento)})
+    if r.returncode != 0 or "HERDR OK" not in r.stdout or (quattro / lavoro).exists() \
+            or foto(quattro / "app").get("mods/arturo/main.js") == b"// il mod di prima\n":
+        return f"un controllo non partito una volta ferma l'installazione: rc={r.returncode} {(r.stdout + r.stderr)[-300:]}"
+    # due volte di fila: lo dice, senza accusare il mod, e il mod di prima resta
+    cinque = con_mod("cinque")
+    r = installa(repo, cinque, "mac-arm", {**fisso, "ARTURO_HERDR_PROGRAMMA": str(ferma)})
+    if r.returncode != 1 or "HERDR ERRORE: il controllo del mod non è partito" not in r.stdout or "rilancia" not in r.stdout \
+            or "più vecchia" in r.stdout or len(righe("volta-ferma")) != 2 or foto(cinque / "app") != prima:
+        return f"un controllo mai partito non dice di rilanciare: rc={r.returncode} {righe('volta-ferma')} {r.stdout[-300:]}"
     return None
 
 
@@ -22919,8 +22954,12 @@ VELENI = [
     ('HZ189', 'shared/volta/mods/arturo/doppioniui.js', '    this.chiudi();\n  }\n\n  // Unisci dalla riga', '    this.chiudi();\n    run("arturo.casa-chiudi");\n  }\n\n  // Unisci dalla riga'),
     ('HZ184', 'shared/volta/installa-herdr.sh', '  [ -n "$programma" ] && return 0\n', ''),
     ('HZ184', 'shared/volta/installa-herdr.sh', '[ -z "$programma" ] || versione=$("$programma" --version', '[ -z "$programma" ] || versione=$(herdr-app --version'),
-    ('HZ184', 'shared/volta/installa-herdr.sh', 'if [ -n "$programma" ]; then\n  "$programma" check', 'if false; then\n  "$programma" check'),
-    ('HZ184', 'shared/volta/installa-herdr.sh', '"$programma" check "$app_home/mods/arturo" >/dev/null || {', '"$programma" check "$app_home/mods/arturo" >/dev/null || true || {'),
+    ('HZ184', 'shared/volta/installa-herdr.sh', 'if [ -n "$programma" ] && ! controlla_nuovo; then', 'if false; then'),
+    ('HZ184', 'shared/volta/installa-herdr.sh', '  if non_girato && controlla_nuovo; then :', '  if false; then :'),
+    ('HZ184', 'shared/volta/installa-herdr.sh', '  elif non_girato; then\n', '  elif false; then\n'),
+    ('HZ184', 'shared/volta/installa-herdr.sh', "grep -qiE 'did not", "grep -qE 'did not"),
+    ('HZ184', 'shared/volta/installa-herdr.sh', 'nuovo=$app_home/volta-mod/installa/arturo\n', 'nuovo=$app_home/mods/arturo.nuovo\nmkdir -p "$app_home/mods"\n'),
+    ('HZ184', 'shared/volta/installa-herdr.sh', 'if [ -n "$programma" ] && ! controlla_nuovo; then', 'mkdir -p "$app_home/themes"\ncp "$qui"/themes/*.json "$app_home/themes/"\nif [ -n "$programma" ] && ! controlla_nuovo; then'),
     ('HZ184', 'shared/volta/installa-herdr.sh', 'if [ "${ARTURO_HERDR_NON_APRIRE:-0}" != 1 ] && [ -z "$programma" ]; then', 'if [ "${ARTURO_HERDR_NON_APRIRE:-0}" != 1 ]; then'),
     ('HZ184', 'shared/volta/installa-herdr.sh', 'if [ "$sistema" = mac-arm ] && [ -z "$programma" ] && [ -z "${ARTURO_HERDR_INSTALLER:-}" ]', 'if [ "$sistema" = mac-arm ] && [ -z "${ARTURO_HERDR_INSTALLER:-}" ]'),
     ('HZ179', 'shared/volta/mods/arturo/sessioni.js', "    if (!fermo || !t || v.letto === letto || !scheda?.id", "    if (!fermo || !t || !scheda?.id"),

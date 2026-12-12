@@ -339,7 +339,7 @@ def vb02(radice: Path) -> str | None:
     if not (b.app_home / "volta_mod.py").is_file() or not b.plist.is_file() or "<string>controlla</string>" not in b.plist.read_text(encoding="utf-8"):
         return "il controllo orario non è acceso"
     chiamate = (b.casa / "volta-chiamate.log").read_text(encoding="utf-8").splitlines()
-    if "check %s" % (b.app_home / "mods" / "arturo") not in chiamate:
+    if "check %s" % (b.app_home / "volta-mod" / "installa" / "arturo") not in chiamate:
         return "il mod non si controlla col programma di Volta: %s" % chiamate
     comando = b.casa / ".local" / "bin" / "volta-beta"
     dove = b.casa / ".local" / "share" / "volta-beta"
@@ -792,7 +792,7 @@ VELENI = [
     ('VB02', 'volta/beta/installa.sh', '  trap \'rm -rf "$fonte" "$lavoro"\' EXIT\n', ''),
     ('VB02', 'volta/beta/installa.sh', '    ln -s "$eseguibile" "$collegamento"\n', '    :\n'),
     ('VB02', 'volta/beta/installa.sh', '    open "$app" || say', '    open "$app"; open "$app" || say'),
-    ('VB02', 'arturo/installa-herdr.sh', 'if [ -n "$programma" ]; then\n  "$programma" check', 'if false; then\n  "$programma" check'),
+    ('VB02', 'arturo/installa-herdr.sh', 'if [ -n "$programma" ] && ! controlla_nuovo; then', 'if false; then'),
     ('VB03', 'volta/beta/installa.sh', '  if [ -x "$eseguibile" ]; then\n    versione=', '  if false; then\n    versione='),
     ('VB03', 'volta/beta/installa.sh', '    if k not in c and v:', '    if v:'),
     ('VB03', 'volta/beta/installa.sh', '    if [ -n "$base" ]; then PROJECTS_BASE=$base\n', '    if false; then PROJECTS_BASE=$base\n'),

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco dell'installatore pubblico (volta/install.sh): casa finta, programmi finti, canale file://, niente rete.
 
-  python3 volta/test-volta-install.py              VI01-VI09 sugli script veri (fuori dal Mac solo VI09)
+  python3 volta/test-volta-install.py              VI01-VI13 sugli script veri (fuori dal Mac solo VI09)
   python3 volta/test-volta-install.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 VI01 sistema: su un Mac Intel si ferma subito con la sua frase, e nella casa non nasce niente
@@ -22,6 +22,8 @@ VI11 (con gpg) un tag firmato GPG col marcatore SSH scritto nel messaggio si fer
      quello che git verifica, e nella casa non nasce niente (12/12/2026)
 VI12 un tag firmato vecchio ripubblicato con un numero alto si ferma prima di eseguire gli script del clone:
      il nome scritto dentro il tag deve essere quello del ref (12/12/2026)
+VI13 rilancio con un'app che boccia il mod nuovo: esce 1 col motivo, e mod, VERSIONE, layout e temi di prima
+     restano; un controllo che non parte una volta sola non ferma la prima installazione (12/12/2026)
 """
 from __future__ import annotations
 
@@ -37,7 +39,7 @@ import tempfile
 from pathlib import Path
 
 RADICE = Path(__file__).resolve().parents[1]
-CASI = ["VI01", "VI02", "VI03", "VI04", "VI05", "VI06", "VI07", "VI08", "VI09", "VI10", "VI11", "VI12"]
+CASI = ["VI01", "VI02", "VI03", "VI04", "VI05", "VI06", "VI07", "VI08", "VI09", "VI10", "VI11", "VI12", "VI13"]
 REQUISITO = '-R=identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"cb7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"'
 PACCO = "herdr-app-macos-aarch64.tar.gz"
 
@@ -46,6 +48,11 @@ printf '%s\\n' "$*" >> "$HOME/volta-chiamate.log"
 case "${1:-}" in
   --version) echo "herdr-app VERSIONE" ;;
   status) exit 1 ;;
+  check)
+    if [ -f "$VI_DATI/check-muto" ]; then
+      rm "$VI_DATI/check-muto"; echo "herdr-app: isolated checker failed: checker job did not connect within 10 seconds" >&2; exit 1
+    fi
+    [ ! -f "$VI_DATI/check-rosso" ] || { echo "main.js: layoutOptions is not exported" >&2; exit 1; } ;;
 esac
 exit 0
 """
@@ -402,6 +409,31 @@ def vi12(script: Path) -> str | None:
     if rc != 1 or "non ha la firma di Volta" not in out:
         return "un tag firmato ripubblicato con un altro nome passa: rc %d, %s" % (rc, out[-200:])
     return b.niente()
+
+
+def vi13(script: Path) -> str | None:
+    """Rilanciare l'installatore è il rimedio che diciamo a tutti: non può togliere il mod che funziona."""
+    b = nuovo(script)
+    (b.dati / "check-muto").touch()
+    rc, out = b.installa()
+    if rc != 0 or (b.dati / "check-muto").exists():
+        return "un controllo non partito una volta ferma la prima installazione: rc %d, %s" % (rc, out[-400:])
+
+    def foto() -> dict:
+        return {str(p.relative_to(b.app_home)): p.read_bytes() for d in ("mods", "layouts", "themes")
+                for p in (b.app_home / d).rglob("*") if p.is_file()}
+
+    prima = foto()
+    for rel in ("mods/arturo/segno.txt", "layouts/arturo.json"):
+        (b.repo / "arturo" / rel).write_text("terza\n", encoding="utf-8")
+    b.salva("terza versione")
+    (b.dati / "check-rosso").touch()
+    rc, out = b.installa()
+    if rc != 1 or "l'app non carica il mod nuovo" not in out or "layoutOptions is not exported" not in out:
+        return "un mod che l'app boccia non ferma il rilancio col suo motivo: rc %d, %s" % (rc, out[-400:])
+    if "mods/arturo/VERSIONE" not in prima or foto() != prima:
+        return "il mod bocciato ha cambiato quello che c'era: %s" % sorted(set(foto()) ^ set(prima))[:4]
+    return None
 
 
 def vi10(script: Path) -> str | None:
