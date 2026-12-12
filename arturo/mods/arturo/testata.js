@@ -86,7 +86,7 @@ export class Testata {
       .child(v_flex().flex_1().min_w(0).gap(SPAZIO.xs).pr(SPAZIO.m)
         .child(div().id("testata-titolo").flex_none().font_family("Arturo Archivo").text_size(TESTO.testata).text_color(t.foreground).child(progetto))
         .when(Boolean(sintesi) || Boolean(f) || Boolean(macchina), (el) => el.child(h_flex().id("testata-stato").min_w(0).gap(SPAZIO.s + 2).items_center()
-          .when(Boolean(f), (e) => e.child(segno(colore(t, f.colore), motoDi(f.colore, st === "blocked"), PALLINO)))
+          .when(Boolean(f), (e) => e.child(segno(colore(t, f.colore), motoDi(f.colore), PALLINO)))
           .when(Boolean(sintesi), (e) => e.child(div().id("testata-sintesi").flex_none().text_size(TESTO.etichetta).text_color(t.foreground).child(sintesi)))
           .child(div().id("testata-dove").min_w(0).truncate().text_size(TESTO.etichetta).text_color(t.dim)
             .child(rigaDove(Boolean(sintesi), macchina ? macchinaBreve(macchina) : null, f ? f.testo : null))))))
@@ -137,7 +137,7 @@ export class Schede {
         .on_hover((h, cx) => { const prima = this.sopra; if (h) this.sopra = x.id; else if (this.sopra === x.id) this.sopra = null; if (this.sopra !== prima) cx.notify(); })
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => run("tab.select", { id: x.id }))
-        .when(Boolean(fx), (el) => el.child(segno(colore(t, fx.colore), motoDi(fx.colore, x.status === "blocked"), PALLINO)))
+        .when(Boolean(fx), (el) => el.child(segno(colore(t, fx.colore), motoDi(fx.colore), PALLINO)))
         .child(div().min_w(0).truncate().text_size(TESTO.etichetta).child(nomeScheda(x, i)))
         // la X è più piccola delle icone della scala (11 px in un quadrato di 17): sta dentro la scheda
         .child(div().id(`scheda-x-${x.id}`).flex_none().p(3).rounded(RAGGIO.controllo - 1)

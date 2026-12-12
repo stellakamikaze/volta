@@ -115,6 +115,7 @@ CAMPI_RISPOSTA = {"chiave": 80, "macchina": 60, "progetto": 40, "tipo": 20, "can
 SCARTATE_MAX = 500
 # Le risposte UF che Volta rilegge dopo un riavvio (#5742): le ultime RECENTI_ORE ore del registro.
 RECENTI_ORE = 48
+# Quanto vale Rimanda su una bozza: la copia di RIMANDA_MS di sessioni.js, che HZ305 lega (12/12/2026).
 RIMANDA_MS = 24 * 3600 * 1000
 
 
@@ -232,7 +233,7 @@ def blocca(fh):
 def recenti(ora=None, ore=RECENTI_ORE):
     """Le risposte alle carte UF delle ultime `ore` ore, dal registro: {chiave: istante in ms}. Dopo un riavvio
     Volta le rimette nelle sue risposte, e una carta già risposta resta fuori fino al giro dopo del capo
-    (#5742). Rimanda su una bozza vale fino a 24 ore dopo, come in volta.js (RIMANDA_MS)."""
+    (#5742). Rimanda su una bozza vale fino a 24 ore dopo, come RIMANDA_MS di sessioni.js."""
     ora = ora if ora is not None else time.time()
     fuori = {}
     try:
