@@ -1304,9 +1304,9 @@ export const chiestaInFine = (s) => dorme(s) && s.fineFatta === true && s.stato 
 // sonda la segna `congedo`) finché /fine è il suo ultimo messaggio, anche mentre lavora, salvo errore
 // (Riavvia) o una domanda di /fine (#5760); riaperta e usata dopo, torna. E l'originale di un congedo
 // passato alla copia (`copiaDi`), finché quel congedo c'è.
-// Dal 12/12/2026 (#7506) un /fine fermo a metà o caduto su un errore si vede: nasconde la riga solo un /fine in corso o finito.
+// Dal 12/12/2026 (#7506) un /fine fermo a metà o caduto su un errore si vede: nasconde la riga solo un /fine in corso (con un processo) o finito.
 export const inChiusura = (s) => Boolean(s) && s.congedo === true && s.fineFatta === true && s.stato !== "errore" && !chiestaInFine(s) &&
-  (s.stato === "lavora" || fineFinita(s));
+  ((s.stato === "lavora" && !dorme(s)) || fineFinita(s));
 // Le sessioni chiuse da chi usa la finestra e rimaste in claude agents (16/11/2026: "continua ad
 // aprire schede che ho chiuso", a sinistra, dopo un po'). Un congedo che finisce senza claude rm (la ripresa
 // che non parte, /fine senza salvataggio, un errore, un tetto, un rm che non va) lascia la sessione ferma

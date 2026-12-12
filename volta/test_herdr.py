@@ -22553,6 +22553,8 @@ def hz312(repo: Path, casa: Path) -> str | None:
         "spenta": {"righe": taglio, "agente": {"state": "done"}}, "viva": {"righe": taglio, "agente": viva},
         "corre": {"righe": taglio, "agente": {"state": "working", "status": "busy", "pid": 9}},
         "fermata": {"righe": taglio, "agente": {"state": "stopped"}},
+        # un riavvio del Mac a metà /fine: l'elenco la dice ancora al lavoro, ma il processo non c'è
+        "persa": {"righe": taglio, "agente": {"state": "working"}},
         "finita": {"righe": intero, "agente": viva}, "finitaSpenta": {"righe": intero, "agente": {"state": "done"}}})
     if righe["spenta"]["chiusa"] or not righe["fermata"]["chiusa"] or not righe["finitaSpenta"]["chiusa"]:
         return f"chiusa_senza: tagliata {righe['spenta']['chiusa']}, fermata {righe['fermata']['chiusa']}, finita {righe['finitaSpenta']['chiusa']}"
@@ -22572,6 +22574,8 @@ def hz312(repo: Path, casa: Path) -> str | None:
             return f"un /fine tagliato ({k}) arriva a claude rm: {g[k]['poi']}"
     if g["corre"]["vis"] != 0 or g["corre"]["fine"] != {"fai": "attendi"}:
         return f"durante /fine la sessione riappare o si ferma: {g['corre']}"
+    if g["persa"]["vis"] != 1 or g["persa"]["orfani"]:
+        return f"un /fine tagliato con la sessione detta al lavoro ma senza processo non si vede: {g['persa']}"
     if g["fermata"]["vis"] != 0 or g["fermata"]["orfani"]:
         return f"una sessione fermata a metà /fine riappare o finisce in claude rm: {g['fermata']}"
     salvata = {"fai": "stop", "fase": "ferma", "salvata": True}
@@ -24989,10 +24993,12 @@ VELENI = [
     ('HZ311', 'shared/volta/mods/arturo/volta.js', '        const p = pp.find((x) => x.terminal === indirizzo);\n', '        const p = panes().find((x) => x.terminal === indirizzo);\n'),
     ('HZ312', 'shared/volta/mods/arturo/sessioni.js', 's.fineFatta === true && s.chi === "claude" && !fineErrata(s) && s.stato !== "errore";',
      's.fineFatta === true && !fineErrata(s) && s.stato !== "errore";'),
-    ('HZ312', 'shared/volta/mods/arturo/sessioni.js', '\n  (s.stato === "lavora" || fineFinita(s));',
+    ('HZ312', 'shared/volta/mods/arturo/sessioni.js', '\n  ((s.stato === "lavora" && !dorme(s)) || fineFinita(s));',
      ';'),
-    ('HZ312', 'shared/volta/mods/arturo/sessioni.js', '  (s.stato === "lavora" || fineFinita(s));',
+    ('HZ312', 'shared/volta/mods/arturo/sessioni.js', '  ((s.stato === "lavora" && !dorme(s)) || fineFinita(s));',
      '  fineFinita(s);'),
+    ('HZ312', 'shared/volta/mods/arturo/sessioni.js', '(s.stato === "lavora" && !dorme(s)) || fineFinita(s)',
+     's.stato === "lavora" || fineFinita(s)'),
     ('HZ312', 'shared/volta/mods/arturo/volta_sonda.py', 's.get("fineFatta") is True and s.get("chi") == "claude"',
      's.get("fineFatta") is True'),
     ('HZ312', 'shared/volta/mods/arturo/sessioni.js', '{ fai: "fine", fase: "fine", ...(aMeta ? { rifatta: true } : {}) }',
