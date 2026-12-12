@@ -30,7 +30,7 @@ import { cartellaHandoff, nomeFile, creaCartella, leggiGiu, scriviGiu } from "./
 import { bersaglio, passo } from "./microfono.js";
 import { run, panes, agents } from "herdr";
 import { normalizza, VERSIONE_SESSIONI } from "./sessioni.js";
-import { uscenti, nascitePerAvviso, congediOrfani, tocca, idsDaRileggere, daRiagganciare, daChiudereVuote, schedeSpente, SCHEDA, daAllineare, daRinominare } from "./sessioni.js";
+import { uscenti, nascitePerAvviso, congediOrfani, tocca, idsDaRileggere, daRiagganciare, primeNude, daChiudereVuote, schedeSpente, SCHEDA, daAllineare, daRinominare } from "./sessioni.js";
 import { avvisoCore, conAgenti, firmaAgenti, conStatiHook, statiHookVivi } from "./sessioni.js";
 import { LETTURA_UF_MS } from "./sessioni.js";
 import { apriSessione, spostaScheda, riprendiSu, conArturo } from "./aperture.js";
@@ -190,6 +190,7 @@ export class Volta {
     this.segnate = {}; // indirizzo -> ms dell'ultima etichetta arturo.guardata scritta sul terminale
     this.riaggancioLavora = false; // l'ora di partenza mentre riagganciaNude lavora
     this.rilanciate = new Set(); // schede nude già rilanciate da riagganciaNude: si riprovano solo dopo che Claude è tornato
+    this.provateNude = new Map(); // indirizzo -> ora dell'ultimo nuda() di riagganciaNude (primeNude, 12/12/2026)
     this.vuoteLavora = false; // l'ora di partenza mentre chiudiVuote lavora
     this.vuote = {}; // indirizzo -> { da, perche, k }: le schede nude di una sessione finita (daChiudereVuote)
     this.usate = new Map(); // indirizzo -> ms: schede nude in cui qualcuno ha scritto, riguardate ogni OGNI_AUTO
@@ -366,10 +367,12 @@ export class Volta {
     const mio = (this.allineaLavora = Date.now());
     try {
       const sp = spaces();
+      // panes() una volta sola, non per ogni scheda (12/12/2026)
+      const pp = panes();
       const voci = [];
       for (const [indirizzo, c] of Object.entries(this.schede)) {
         const s = c && this.dati.sessioni.find((x) => x.id === c.id && x.host === c.host);
-        const p = panes().find((x) => x.terminal === indirizzo);
+        const p = pp.find((x) => x.terminal === indirizzo);
         // anche lo spazio di un'altra macchina: lì stanno le schede delle sue sessioni (#5802)
         const dove = p ? sp.find((x) => (!x.machine || x.machine === s?.host) && x.tabs.some((tb) => tb.id === p.tab)) : null;
         const tb = dove ? dove.tabs.find((x) => x.id === p.tab) : null;
@@ -434,11 +437,14 @@ export class Volta {
     try {
       for (const a of [...this.rilanciate]) if (!(a in this.schede) || !(await nuda(a))) this.rilanciate.delete(a);
       const occupate = new Set([this.congedi(), this.escono, this.sposto, this.apro, this.veglio, this.faccio].flatMap((o) => Object.keys(o ?? {})));
-      const l = daRiagganciare(this.schede, this.dati.sessioni, Date.now(), { terminali: terminals(), davanti: focused()?.terminal ?? null,
-        visti: new Set(panes().map((p) => p.terminal)), staccate: shared("arturo.volta.staccate") ?? {}, no: this.rilanciate, occupate });
+      for (const a of [...this.provateNude.keys()]) if (!(a in this.schede)) this.provateNude.delete(a);
+      // tutti i candidati, e il tetto sulle schede che nuda() guarda (primeNude, 12/12/2026): su Windows
+      // forseNuda dice sì anche alle schede vive, e il tetto di daRiagganciare fermava il giro sulle stesse
+      const c = daRiagganciare(this.schede, this.dati.sessioni, Date.now(), { terminali: terminals(), davanti: focused()?.terminal ?? null,
+        visti: new Set(panes().map((p) => p.terminal)), staccate: shared("arturo.volta.staccate") ?? {}, no: this.rilanciate, occupate, max: Infinity });
+      const l = await primeNude(c, nuda, this.provateNude, Date.now());
       const staccate = {};
       for (const { indirizzo, s, come } of l) {
-        if (!(await nuda(indirizzo))) continue;
         registra("riaggancio nudo", { macchina: s.host, sid: s.id, terminale: indirizzo, come });
         if (come === "staccata") { staccate[indirizzo] = { id: s.id, host: s.host, da: Date.now() }; continue; }
         this.rilanciate.add(indirizzo);
@@ -1055,7 +1061,10 @@ export class Volta {
     const visti = new Set(pannelli);
     const conScheda = new Set(sessioni.filter((s) => (s.terminale && s.tipo !== "background" && visti.has(s.questa ? s.terminale : `${s.host}/${s.terminale}`))
       || schedeDi(s).length).map(chiave));
-    const spente = schedeSpente(pannelli.map((a) => terminals().find((x) => x.address === a) ?? { address: a }), sessioni,
+    // terminals() una volta sola (12/12/2026): chiamata per ogni pannello copiava in QuickJS tutti i
+    // terminali tante volte quanti i pannelli, a ogni lettura dell'elenco e a ogni ⌘↓
+    const tt = new Map(terminals().map((x) => [x.address, x]));
+    const spente = schedeSpente(pannelli.map((a) => tt.get(a) ?? { address: a }), sessioni,
       uscenti(this.congedi(), this.escono, this.forse));
     return { sessioni, ids: ordineGiro(gruppi(this.visGiro(), this.modo()), this.aperti, conScheda).concat(spente) };
   }

@@ -1496,9 +1496,10 @@ export function forseNuda(t) {
 // Set di chiavi di sessioni con un gesto in corso (apri, sposta, congedo) }. Torna [{ indirizzo, s, come }]:
 // "rilancia" rilancia l'aggancio dietro; "staccata" per una sessione che lo stacco staccherebbe (ferma da
 // STACCA_DOPO_MS) o che il servizio ha già ritirato: la si segna fra le staccate e l'aggancio riparte
-// quando la scheda torna in primo piano, senza risvegliarla prima. Al più RIAGGANCIO_MAX per giro.
+// quando la scheda torna in primo piano, senza risvegliarla prima. Al più opz.max (RIAGGANCIO_MAX) per giro.
 export const RIAGGANCIO_MAX = 4;
 export function daRiagganciare(schede, sessioni, adesso, opz = {}) {
+  const max = opz.max ?? RIAGGANCIO_MAX;
   const l = sessioni ?? [];
   const terminali = new Map((opz.terminali ?? []).map((t) => [t.address, t]));
   const soglia = adesso - STACCA_DOPO_MS;
@@ -1515,7 +1516,22 @@ export function daRiagganciare(schede, sessioni, adesso, opz = {}) {
     const t = interazione(s);
     const ferma = s.dorme || (s.stato === "ferma" && !s.aspetta && !lavoroInCorso(s.coda) && t > 0 && t <= soglia);
     out.push({ indirizzo, s, come: ferma ? "staccata" : "rilancia" });
-    if (out.length >= RIAGGANCIO_MAX) break;
+    if (out.length >= max) break;
+  }
+  return out;
+}
+
+// I candidati di daRiagganciare da guardare con nuda() di dati.js, al più `max` per giro (12/12/2026). Su
+// Windows forseNuda dice sì a ogni scheda con PowerShell: col tetto dentro daRiagganciare il giro guardava
+// sempre le stesse prime 4 schede vive, e una scheda nuda dalla quinta in poi non si riagganciava mai. Qui
+// passano prima le schede guardate da più tempo (`provate`: Map indirizzo -> ora dell'ultimo sguardo): in
+// pochi giri le guarda tutte, con le stesse chiamate a hc di prima. Torna i candidati davvero nudi.
+export async function primeNude(candidati, nuda, provate, adesso, max = RIAGGANCIO_MAX) {
+  const l = [...candidati].sort((a, b) => (provate.get(a.indirizzo) ?? 0) - (provate.get(b.indirizzo) ?? 0));
+  const out = [];
+  for (const x of l.slice(0, max)) {
+    provate.set(x.indirizzo, adesso);
+    if (await nuda(x.indirizzo)) out.push(x);
   }
   return out;
 }
