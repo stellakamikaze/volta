@@ -60,6 +60,8 @@ PB22 ogni banco di volta/ (test_herdr.py, test-*.py, test-*.sh) ha un passo in v
      "Banchi qui" di VOLTA.md (revisione del 5/12/2026: dirama, sync, prova e dev-guard non giravano in CI).
 PB23 il binario dei tester (revisione del 5/12/2026): un host della tailnet o una casa nel pacchetto fermano
      anche il giro dei tester prima di ogni push.
+PB24 (con gpg) verifica() ferma un tag con firma GPG e il marcatore SSH scritto nel messaggio: conta l'ultimo
+     marcatore, quello che git verifica; un tag con la firma SSH fidata passa (12/12/2026).
 """
 from __future__ import annotations
 
@@ -69,6 +71,7 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -866,6 +869,8 @@ def pb18() -> str:
 
 # (caso, testo giusto di pubblica-beta.py, testo rotto): il caso deve uscire rosso sulla copia rotta.
 VELENI = [
+    ("PB24", '    if rc == 0 and (not inizi or inizi[-1] != "-----BEGIN SSH SIGNATURE-----"):',
+     '    if rc == 0 and "-----BEGIN SSH SIGNATURE-----" not in corri(["git", "cat-file", "tag", tag], cwd)[1]:'),
     ("PB16", "    if mio in storia:\n", "    if False:\n"),
     ("PB16", "    if mio in storia:\n", "    if mio != attuale.strip():\n"),
     ("PB16", '"--no-renames", "--full-history", commit,', '"--no-renames", "--full-history", "-1", commit,'),
@@ -1020,6 +1025,52 @@ def pb23() -> str:
     return ""
 
 
+def pb24() -> str:
+    """verifica() guarda l'ultimo marcatore di firma, quello che git verifica (12/12/2026): un tag con firma GPG
+    e il marcatore SSH scritto nel messaggio si ferma; un tag con la firma SSH di una chiave fidata passa."""
+    if not shutil.which("gpg"):
+        return ""
+    with tempfile.TemporaryDirectory() as tmp:
+        t = Path(tmp)
+        repo = t / "repo"
+        repo.mkdir()
+        g(repo, "init", "-q", "-b", "volta")
+        (repo / "x.txt").write_text("x\n", encoding="utf-8")
+        g(repo, "add", "-A")
+        g(repo, "commit", "-q", "-m", "x")
+        chiave = t / "chiave"
+        subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "banco", "-f", str(chiave)], check=True)
+        firmatari = t / "volta.allowed_signers"
+        pub = " ".join(chiave.with_name("chiave.pub").read_text(encoding="utf-8").split()[:2])
+        firmatari.write_text('banco namespaces="git" %s\n' % pub, encoding="utf-8")
+        g(repo, "-c", "gpg.format=ssh", "-c", "user.signingkey=" + str(chiave), "tag", "-s", "-m", "volta-mod-1", "volta-mod-1")
+        gnupg = t / "gnupg"
+        gnupg.mkdir(mode=0o700)
+        prima = os.environ.get("GNUPGHOME")
+        os.environ["GNUPGHOME"] = str(gnupg)
+        try:
+            subprocess.run(["gpg", "--batch", "--passphrase", "", "--quick-gen-key", "Banco <banco@example.invalid>", "ed25519",
+                            "sign", "1d"], check=True, capture_output=True)
+            messaggio = "volta-mod-2\n\n-----BEGIN SSH SIGNATURE-----\nfinta\n-----END SSH SIGNATURE-----\n"
+            g(repo, "-c", "gpg.format=openpgp", "-c", "user.signingkey=banco@example.invalid", "tag", "-s", "-m", messaggio, "volta-mod-2")
+            try:
+                PB.verifica(repo, "volta-mod-1", firmatari)
+            except PB.Fermo as e:
+                return "il tag con la firma SSH fidata si ferma: %s" % e
+            try:
+                PB.verifica(repo, "volta-mod-2", firmatari)
+            except PB.Fermo as e:
+                if "non è SSH" not in str(e):
+                    return "il tag GPG col marcatore SSH si ferma per un altro motivo: %s" % e
+                return ""
+            return "il tag GPG col marcatore SSH nel messaggio passa"
+        finally:
+            if prima is None:
+                os.environ.pop("GNUPGHOME", None)
+            else:
+                os.environ["GNUPGHOME"] = prima
+
+
 def pb19(cartella: Path = WORKFLOW) -> str:
     """Nessun workflow nomina un runner self-hosted (11/12/2026): il repository è pubblico, e una PR farebbe
     girare il suo codice su una macchina con le chiavi. Ogni job col codice della PR tiene la guardia sui fork."""
@@ -1084,7 +1135,7 @@ def avvelena_workflow() -> int:
 CASI = {"PB01": pb01, "PB02": pb02, "PB03": pb03, "PB04": pb04, "PB05": pb05, "PB06": pb06, "PB07": pb07,
         "PB08": pb08, "PB09": pb09, "PB10": pb10, "PB11": pb11, "PB12": pb12,
         "PB15": pb15, "PB16": pb16, "PB17": pb17, "PB18": pb18, "PB19": pb19, "PB20": pb20, "PB21": pb21,
-        "PB22": pb22, "PB23": pb23}
+        "PB22": pb22, "PB23": pb23, "PB24": pb24}
 
 
 def main() -> int:

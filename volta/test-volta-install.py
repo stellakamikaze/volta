@@ -18,6 +18,10 @@ VI08 lingua: con LANG inglese, o LC_ALL inglese sopra un LANG italiano, i messag
 VI09 Windows (volta/installa-windows.ps1): lancia scripts/test-install-windows.ps1 prima di Install-HerdrAppFiles.
      Su Windows il banco della sostituzione passa, e con un banco rosso l'installatore si ferma senza toccare
      l'app (repository finto, build saltata, Install-HerdrAppFiles finto). Nessuna CI ha un runner Windows.
+VI11 (con gpg) un tag firmato GPG col marcatore SSH scritto nel messaggio si ferma: conta l'ultimo marcatore,
+     quello che git verifica, e nella casa non nasce niente (12/12/2026)
+VI12 un tag firmato vecchio ripubblicato con un numero alto si ferma prima di eseguire gli script del clone:
+     il nome scritto dentro il tag deve essere quello del ref (12/12/2026)
 """
 from __future__ import annotations
 
@@ -33,7 +37,7 @@ import tempfile
 from pathlib import Path
 
 RADICE = Path(__file__).resolve().parents[1]
-CASI = ["VI01", "VI02", "VI03", "VI04", "VI05", "VI06", "VI07", "VI08", "VI09", "VI10"]
+CASI = ["VI01", "VI02", "VI03", "VI04", "VI05", "VI06", "VI07", "VI08", "VI09", "VI10", "VI11", "VI12"]
 REQUISITO = '-R=identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"cb7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"'
 PACCO = "herdr-app-macos-aarch64.tar.gz"
 
@@ -361,9 +365,43 @@ VELENI = [
     ("VI07", 'if [ ! -f "$HOME/.claude/arturo/radice" ]; then', "if true; then"),
     ("VI08", 'case "$lingua" in it*) it=1 ;; *) it=0 ;; esac', "it=1"),
     ("VI08", 'lingua=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}', 'lingua=${LANG:-}'),
-    ("VI10", "  case \"$oggetto\" in *'-----BEGIN SSH SIGNATURE-----'*) firma_ok=1 ;; *) firma_ok=0 ;; esac", "  firma_ok=1"),
+    ("VI10", "  [ \"$ultima\" = '-----BEGIN SSH SIGNATURE-----' ] && firma_ok=1 || firma_ok=0", "  firma_ok=1"),
     ("VI10", '  if [ "$firma_ok" != 1 ]; then', '  if false; then'),
+    ("VI11", "  [ \"$ultima\" = '-----BEGIN SSH SIGNATURE-----' ] && firma_ok=1 || firma_ok=0",
+     "  case \"$oggetto\" in *'-----BEGIN SSH SIGNATURE-----'*) firma_ok=1 ;; *) firma_ok=0 ;; esac"),
+    ("VI12", '  [ "$dentro" = "$tag" ] || firma_ok=0\n', "  :\n"),
 ]
+
+
+def vi11(script: Path) -> str | None:
+    """Il marcatore SSH scritto nel messaggio di un tag con firma GPG: git verifica con gpg l'ultimo marcatore,
+    e i firmatari non contano (12/12/2026, revisione)."""
+    if not shutil.which("gpg"):
+        return None
+    b = nuovo(script)
+    gnupg = b.dati / "gnupg"
+    gnupg.mkdir(mode=0o700)
+    e = dict(os.environ, GNUPGHOME=str(gnupg))
+    subprocess.run(["gpg", "--batch", "--passphrase", "", "--quick-gen-key", "Banco <banco@example.invalid>", "ed25519", "sign", "1d"],
+                   check=True, capture_output=True, env=e)
+    messaggio = "volta-mod-100\n\n-----BEGIN SSH SIGNATURE-----\nfinta\n-----END SSH SIGNATURE-----\n"
+    subprocess.run(["git", "-c", "gpg.format=openpgp", "-c", "user.signingkey=banco@example.invalid", "tag", "-s", "-m",
+                    messaggio, "volta-mod-100"], cwd=b.repo, check=True, capture_output=True, env=e)
+    rc, out = b.installa(GNUPGHOME=str(gnupg), PATH="%s:%s" % (b.env["PATH"], os.path.dirname(shutil.which("gpg"))))
+    if rc != 1 or "non ha la firma di Volta" not in out:
+        return "un tag GPG col marcatore SSH nel messaggio passa: rc %d, %s" % (rc, out[-200:])
+    return b.niente()
+
+
+def vi12(script: Path) -> str | None:
+    """volta-mod-1, firmato, ripubblicato come volta-mod-99: la firma è buona ma copre il nome di dentro
+    (12/12/2026, revisione). Prima install.sh eseguiva gli script del mod vecchio."""
+    b = nuovo(script)
+    g(b.repo, "update-ref", "refs/tags/volta-mod-99", g(b.repo, "rev-parse", "refs/tags/volta-mod-1"))
+    rc, out = b.installa()
+    if rc != 1 or "non ha la firma di Volta" not in out:
+        return "un tag firmato ripubblicato con un altro nome passa: rc %d, %s" % (rc, out[-200:])
+    return b.niente()
 
 
 def vi10(script: Path) -> str | None:

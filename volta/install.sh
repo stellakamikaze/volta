@@ -125,7 +125,15 @@ principale() {
   if [ -n "${VOLTA_INSTALLA_FIRMATARI:-}" ]; then cat "$VOLTA_INSTALLA_FIRMATARI" > "$firmatari"
   else printf '%s\n' "$FIRMATARI_VOLTA" > "$firmatari"; fi
   oggetto=$(git -C "$fonte" cat-file tag "$tag" 2>/dev/null </dev/null || true)
-  case "$oggetto" in *'-----BEGIN SSH SIGNATURE-----'*) firma_ok=1 ;; *) firma_ok=0 ;; esac
+  # Conta l'ultimo marcatore di firma, quello che git verifica: il marcatore SSH scritto nel messaggio, con
+  # una firma GPG in coda, passava (12/12/2026).
+  ultima=$(printf '%s\n' "$oggetto" \
+    | grep -E '^-----BEGIN (PGP SIGNATURE|PGP MESSAGE|SIGNED MESSAGE|SSH SIGNATURE)-----' | tail -n 1)
+  [ "$ultima" = '-----BEGIN SSH SIGNATURE-----' ] && firma_ok=1 || firma_ok=0
+  # La firma copre il nome scritto dentro il tag, non il ref: un tag firmato vecchio ripubblicato con un
+  # numero alto si installava (12/12/2026). Lo stesso controllo di verifica_tag in volta_mod.py.
+  dentro=$(printf '%s\n' "$oggetto" | sed -n 's/^tag //p' | head -n 1)
+  [ "$dentro" = "$tag" ] || firma_ok=0
   if [ "$firma_ok" = 1 ] && git -C "$fonte" -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$firmatari" \
       verify-tag "$tag" >/dev/null 2>&1 </dev/null; then :; else firma_ok=0; fi
   rm -f "$firmatari"
