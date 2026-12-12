@@ -219,6 +219,8 @@ VM97 un mod bocciato si riprova subito se l'app è cambiata, se lo stato non dic
      passa un errore di rete, e `rifiutata_da` resta il primo rifiuto finché un mod nuovo non entra (12/12/2026)
 VM98 una sorgente https di GitHub senza gh: il consiglio di installarlo esce solo se GitHub ha chiesto un accesso
      (403, 404, repository non trovato), non con la rete giù (12/12/2026)
+VM99 la seconda rinomina dello scambio che fallisce rimette il mod di prima, intero; i nanosecondi di ioreg diventano
+     secondi di computer fermo, e senza la riga HIDIdleTime vale 0 (12/12/2026)
 """
 from __future__ import annotations
 
@@ -235,7 +237,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97", "VM98"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97", "VM98", "VM99"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # `--version` risponde VM_HERDR_VERSIONE, e senza quella variabile fallisce: la versione si legge vuota.
@@ -4386,7 +4388,59 @@ def vm98(b: Banco):
     return None
 
 
-PROVE = {"VM98": vm98, "VM97": vm97, "VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+SCAMBIO_E_FERMO = r"""import importlib.util, json, os, sys
+from pathlib import Path
+os.environ.pop("VOLTA_FERMO", None)
+os.environ.pop("VOLTA_RINOMINA_NEGATA", None)
+spec = importlib.util.spec_from_file_location("volta_mod_99", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+t = Path(sys.argv[2])
+nuovo, mod, prima = t / "nuovo", t / "mods" / "arturo", t / "prima"
+for d, testo in ((nuovo, "nuovo"), (mod, "buono")):
+    d.mkdir(parents=True)
+    (d / "main.js").write_text(testo, encoding="utf-8")
+vero, chiamate = os.replace, []
+def cade(da, a):
+    chiamate.append(a)
+    if len(chiamate) == 2:
+        raise OSError("disco pieno")
+    vero(da, a)
+os.replace = cade
+try:
+    errore = m.scambia(nuovo, mod, prima)
+except OSError as e:
+    errore = str(e)
+os.replace = vero
+f = mod / "main.js"
+fermo = []
+for riga in ('    | |   "HIDIdleTime" = 1800000000000', "niente"):
+    m.corri = lambda argv, *a, **k: (0, "+-o IOHIDSystem\n" + riga + "\n")
+    fermo.append(m.fermo_da())
+print(json.dumps({"errore": errore, "chiamate": len(chiamate), "mod": f.read_text(encoding="utf-8") if f.is_file() else None, "fermo": fermo}))
+"""
+
+
+def vm99(b: Banco):
+    """Due rotture che nessun caso vedeva (revisione, 12/12/2026): la finestra senza mod dopo uno scambio fallito, e
+    "computer fermo" mille volte troppo presto, cioè Volta riavviata mentre la persona lavora."""
+    if os.name == "nt":
+        return None  # ioreg è del Mac; la misura di Windows sta in VM94
+    finto = b.t / "scambio.py"
+    finto.write_text(SCAMBIO_E_FERMO, encoding="utf-8")
+    (b.t / "scambio").mkdir()
+    r = subprocess.run([sys.executable, str(finto), str(b.script), str(b.t / "scambio")], capture_output=True, text=True, env=b.env, timeout=60)
+    if r.returncode != 0:
+        return f"lo scambio di prova non gira: {(r.stderr or r.stdout)[-300:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d["errore"] != "disco pieno" or d["mod"] != "buono":
+        return f"la seconda rinomina fallita non rimette il mod di prima: {d}"
+    if d["fermo"] != [1800.0, 0.0]:
+        return f"i secondi di computer fermo non tornano da ioreg: {d['fermo']}"
+    return None
+
+
+PROVE = {"VM99": vm99, "VM98": vm98, "VM97": vm97, "VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -4505,6 +4559,8 @@ VELENI = [
     ("VM53", '"+refs/tags/%s:refs/tags/%s" % (nome, nome)], cwd=clone, prima=accesso)', '"+refs/tags/%s:refs/tags/%s" % (nome, nome)], cwd=clone)'),
     ("VM53", 'GIT + (prima or []) + args', 'GIT + args + (prima or [])'),
     ("VM53", 'return motivo + " · " + SENZA_GH if manca', 'return motivo if manca'),
+    ("VM99", '        os.replace(str(prima), str(mod))  # torna il mod di prima\n', ''),
+    ("VM99", '/ 1e9', '/ 1e6'),
     ("VM98", 'and not accesso and SENZA_ACCESSO.search(motivo)', 'and not accesso'),
     ("VM98", r'error: 40[134]\b|', ''),
     ("VM98", r'|repository .*not found"', '"'),

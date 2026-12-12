@@ -106,14 +106,14 @@ Funziona:
 - le tessere dei progetti (⌘T).
 - il pannello "Da fare", con i todo di Arturo.
 - il compito nuovo (⌘N).
+- le note sulla finestra: ⌘⇧N ne scrive una, ⌘⇧E apre l'elenco.
+- "Unisci a…" nel menu del progetto e "Cerca doppioni" nella schermata dei progetti. Se non li vedi, aggiorna il plugin Arturo.
 - gli aggiornamenti automatici dell'app e del mod, cioè la parte di Volta che disegna la finestra.
 
 Non c'è in questa versione:
 
 - le sessioni di altri computer. Volta mostra solo questo Mac.
 - lo spostamento di una sessione da un computer a un altro.
-- le note sulla finestra. I tasti ⌘⇧N e ⌘⇧E avvisano che le note non ci sono.
-- "Unisci a…" nel menu del progetto e "Cerca doppioni" nella schermata dei progetti. Arrivano con una prossima versione del plugin Arturo.
 - la riga "Permessi" nell'elenco di tutte le sessioni.
 - Windows, Linux e i Mac con processore Intel.
 
@@ -148,7 +148,7 @@ AVVISO: se Volta mostra l'avviso "Update Volta", non seguirlo. Quell'avviso prop
 Se il Terminale non trova il comando, scrivi `~/.local/bin/volta-beta` al posto di `volta-beta`.
 
 **Se qualcosa non va.** Esegui `volta-beta stato`. Ogni riga che comincia con `NON VA` descrive un guasto.
-Poi esegui `volta-beta aggiorna`. Se il guasto resta, manda una segnalazione.
+L'ultima riga dice cosa fare, di solito `volta-beta aggiorna`. Se il guasto resta, manda una segnalazione.
 
 **Se gli aggiornamenti sono spenti.** Esegui di nuovo il comando della sezione "Installa".
 Nessun altro comando riaccende il controllo orario.
@@ -171,7 +171,7 @@ La disinstallazione toglie:
 
 - l'app e i suoi scarichi.
 - il controllo orario.
-- il comando `volta-beta`.
+- il comando `volta-beta`, e il comando `volta` se lo ha scritto Volta.
 - il collegamento `herdr-app`, solo se porta a Volta.
 
 La disinstallazione lascia Claude Code, il plugin Arturo, il core di Herdr e le tue sessioni.

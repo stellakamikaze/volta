@@ -18,7 +18,7 @@ VB04 volta-beta: stato dice versioni ed esiti ed esce 1 con un guasto; prova Doc
      un mod compromesso e un arturo.json rotto hanno la loro riga e il loro consiglio;
      segnala apre la segnalazione sul repository dei tester senza percorsi della casa; un comando ignoto esce 2
 VB05 disinstalla: senza --si e senza terminale non toglie niente; con --si toglie app, ricevute, controllo
-     orario, scarichi e collegamenti, sposta la configurazione e lascia Arturo, Claude Code e il core; poi
+     orario, scarichi, registri, il comando volta (solo quello suo) e collegamenti, sposta la configurazione e lascia Arturo, Claude Code e il core; poi
      l'installatore riparte da capo
 VB07 Herdr Core e Documenti: con i progetti in Documenti l'installatore avvia il core, prova Documenti dentro
      il core prima di aprire Volta e dice l'esito; se macOS la nega, avviso in fondo e pannello File e
@@ -617,6 +617,12 @@ def vb05(radice: Path) -> str | None:
     registro = b.casa / "Library" / "Logs" / "volta-mod.log"
     registro.parent.mkdir(parents=True)
     registro.write_text("riga\n", encoding="utf-8")
+    registri = [registro.with_name(n) for n in ("volta-mod.1.log", "volta-mod.2.log", "volta-mod.3.log", "volta-core.log")]
+    for f in registri:
+        f.write_text("riga\n", encoding="utf-8")
+    comando = b.casa / ".local" / "bin" / "volta"
+    if not comando.is_file():
+        return "l'installazione non scrive il comando volta: il caso non prova niente"
     rc, out = b.beta("disinstalla")
     if rc != 1 or "non ho tolto niente" not in out or not b.eseguibile.is_file() or not b.plist.is_file() or not b.app_home.is_dir():
         return "senza --si e senza terminale la disinstallazione parte lo stesso: rc %d, %s" % (rc, out[-300:])
@@ -624,7 +630,7 @@ def vb05(radice: Path) -> str | None:
     if rc != 0 or "VOLTA TOLTA" not in out:
         return "disinstalla --si non esce 0: rc %d, %s" % (rc, out[-400:])
     for p in (b.app, ricevuta, b.plist, b.casa / ".cache" / "volta", b.casa / ".local" / "bin" / "volta-beta", b.casa / ".local" / "bin" / "herdr-app",
-              b.casa / ".local" / "share" / "volta-beta", registro, b.app_home):
+              b.casa / ".local" / "share" / "volta-beta", comando, registro, *registri, b.app_home):
         if p.exists() or p.is_symlink():
             return "dopo la disinstallazione resta %s" % p.name
     tolte = sorted((b.casa / ".config").glob("herdr-app.tolta-*"))
@@ -646,6 +652,8 @@ def vb05(radice: Path) -> str | None:
     altro.chmod(0o755)
     (b.casa / ".local" / "bin").mkdir(parents=True)
     os.symlink(str(altro), str(b.casa / ".local" / "bin" / "herdr-app"))
+    altro_volta = b.casa / ".local" / "bin" / "volta"
+    altro_volta.write_text("#!/bin/sh\necho Volta.js\n", encoding="utf-8")
     rc, out = b.installa(VOLTA_BETA_NON_APRIRE="1")
     if rc != 0:
         return "l'installazione accanto a un altro herdr-app non riesce: %s" % out[-300:]
@@ -653,6 +661,8 @@ def vb05(radice: Path) -> str | None:
     collegamento = b.casa / ".local" / "bin" / "herdr-app"
     if rc != 0 or not collegamento.is_symlink() or os.readlink(collegamento) != str(altro) or b.app.exists():
         return "la disinstallazione toglie l'herdr-app di un altro programma, o lascia l'app: rc %d" % rc
+    if not altro_volta.is_file() or "Volta.js" not in altro_volta.read_text(encoding="utf-8"):
+        return "la disinstallazione toglie il comando volta di un altro programma"
     return None
 
 
@@ -783,6 +793,12 @@ def vb06(radice: Path) -> str | None:
     for d in DOVUTI:
         if d not in guida:
             return "la guida non dice più: %s" % d
+    # quello che il mod fa sta sotto "Funziona": la guida diceva che le note e l'unione non c'erano (12/12/2026)
+    funziona, _, manca = guida.partition("\nFunziona:\n")[2].partition("\nNon c'è in questa versione:\n")
+    manca = manca.partition("\n\nTre automatismi")[0]
+    for voce in ("⌘⇧N", "⌘⇧E", '"Unisci a…"', '"Cerca doppioni"'):
+        if voce not in funziona or voce in manca:
+            return "la guida non mette %s fra quello che funziona" % voce
     minimo = re.search(r"^ARTURO_MINIMO=(\S+)$", fonti, re.M)
     if not minimo or any("Arturo, versione %s o successiva" % minimo.group(1) not in t and "Arturo %s o successivo" % minimo.group(1) not in t
                          for t in testi.values()):
@@ -879,7 +895,11 @@ VELENI = [
     ('VB05', 'volta/beta/disinstalla.sh', '  "$eseguibile" do app.quit >/dev/null 2>&1 </dev/null || true', '  :'),
     ('VB05', 'volta/beta/disinstalla.sh', '"$py" "$app_home/volta_mod.py" disattiva >/dev/null', '"$py" "$app_home/volta_mod.py" stato >/dev/null'),
     ('VB05', 'volta/beta/disinstalla.sh', 'rm -rf "$HOME/.local/share/volta-beta"', ':'),
-    ('VB05', 'volta/beta/disinstalla.sh', 'rm -f "$HOME/Library/Logs/volta-mod.log"', ':'),
+    ('VB05', 'volta/beta/disinstalla.sh', '"$HOME/Library/Logs/volta-mod.log" ', ''),
+    ('VB05', 'volta/beta/disinstalla.sh', '"$HOME/Library/Logs/volta-mod.3.log" ', ''),
+    ('VB05', 'volta/beta/disinstalla.sh', ' "$HOME/Library/Logs/volta-core.log"', ''),
+    ('VB05', 'volta/beta/disinstalla.sh', 'if grep -qF "$segno_comando" "$HOME/.local/bin/volta" 2>/dev/null; then', 'if false; then'),
+    ('VB05', 'volta/beta/disinstalla.sh', 'if grep -qF "$segno_comando" "$HOME/.local/bin/volta" 2>/dev/null; then', 'if true; then'),
     ('VB05', 'volta/beta/disinstalla.sh', 'rm -f "$HOME/.local/bin/volta-beta"', ':'),
     ('VB05', 'volta/beta/disinstalla.sh', 'if [ -d "$app" ]; then rm -rf "$app"; tolti="$tolti l\'app,"; fi', ':'),
     ('VB06', 'volta/beta/volta-beta', '    if argv[:1] == ["segnala"]:', '    if argv[:1] == ["segnalazione"]:'),
@@ -894,6 +914,7 @@ VELENI = [
     ('VB06', 'volta/beta/GUIDA.md', 'Ogni ora Volta cerca', 'Ogni ora (#6217) Volta cerca'),
     ('VB06', 'volta/beta/GUIDA.md', 'Volta gira sopra Herdr e', 'Volta gira sopra Herdr, come da ' + NOME_FINTO + ', e'),
     ('VB06', 'volta/beta/GUIDA.md', 'Volta gira sopra Herdr e', 'Volta gira sopra Herdr, come su ' + NOME_FINTO.split()[0].lower() + '-' + NOME_FINTO.split()[1] + ', e'),
+    ('VB06', 'volta/beta/GUIDA.md', '- le note sulla finestra: ⌘⇧N ne scrive una, ⌘⇧E apre l\'elenco.\n', ''),
     ('VB06', 'volta/beta/GUIDA.md', 'fermo da 30 minuti', 'fermo da 10 minuti'),
     ('VB06', 'volta/beta/GUIDA.md', '| `volta-beta aggiorna` | ', '| `volta-beta rinnova` | '),
     ('VB06', 'volta/beta/GUIDA.md', 'non seguirlo. Quell\'avviso', 'non seguirlo — quell\'avviso'),
