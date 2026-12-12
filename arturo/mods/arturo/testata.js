@@ -281,12 +281,16 @@ export class Stato {
     const scorciatoie = `${k.apri} cerca   ${k.giro} giro delle sessioni   ${k.prossima} chi ti aspetta   ${k.impostazioni} impostazioni`;
     return h_flex().size_full().px(18).gap(18).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(12).text_color(t.muted)
       // "scheda", non "sessione" (22/11/2026): le sessioni delle altre macchine ci sono anche senza schede qui
-      .when(a.length === 0, (el) => el.child(pezzo("stato-sessioni", t.idle, "Nessuna scheda aperta")))
+      // #6926: agents() conta le schede con Claude, non tutte le schede: con una scheda nuda aperta "Nessuna scheda
+      // aperta" diceva il falso
+      .when(a.length === 0, (el) => el.child(pezzo("stato-sessioni", t.idle, "Nessuna sessione di Claude nelle schede")))
       // col segno del Direttore i conti delle sole schede di qui tacciono: due numeri diversi per "ti aspetta" confondono
       .when(!sd && n("blocked") > 0, (el) => el.child(pezzo("stato-aspettano", t.blocked, div().text_color(t.foreground).child(`${n("blocked")} ti aspett${n("blocked") > 1 ? "ano" : "a"}`))))
       .when(n("working") > 0, (el) => el.child(pezzo("stato-lavoro", t.working, `${n("working")} al lavoro`)))
       .when(!sd && n("done") > 0, (el) => el.child(pezzo("stato-finito", t.done, `${n("done")} hanno finito`.replace(/^1 hanno/, "1 ha"))))
-      .when(!sd && a.length > 0 && !n("blocked") && !n("working") && !n("done"), (el) => el.child(pezzo("stato-sessioni", t.idle, a.length > 1 ? `${a.length} sessioni aperte, nessuna ti aspetta` : "1 sessione aperta, non ti aspetta")))
+      .when(!sd && a.length > 0 && !n("blocked") && !n("working") && !n("done"), (el) => el.child(pezzo("stato-sessioni", t.idle, a.length > 1 ? `${a.length} schede aperte` : "1 scheda aperta")))
+      // senza "non ti aspetta" (#6919): Herdr la dice ferma, ma la riga della colonna legge la sonda e può dire "Ti
+      // aspetta" (Claude ha finito il turno, o non ha fatto il login). La barra conta le schede e non contraddice la riga
       .when(quante > 0, (el) => el.child(h_flex().id("stato-note").gap(7).items_center().cursor_pointer()
         .text_color(t.foreground).hover((s) => s.text_color(t.accent))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())

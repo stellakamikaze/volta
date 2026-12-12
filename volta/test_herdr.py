@@ -6734,7 +6734,7 @@ def hz71(repo: Path, casa: Path) -> str | None:
             scheda = cartella / "conf/cache/scheda/abcd1234-intero.json"
             if not arturo:
                 # senza il plugin la sessione nasce lo stesso, il motivo esce in `scheda` e il file non c'è
-                if "scheda_file.py" not in str(d.get("scheda")) or scheda.exists():
+                if "Arturo" not in str(d.get("scheda")) or scheda.exists():
                     return f"nasci ({modo}) senza il plugin di Arturo scrive la scheda o non lo dice: {d}"
                 continue
             if d.get("scheda") or not scheda.exists() or json.loads(scheda.read_text(encoding="utf-8")).get("progetto") != "due-monti":
@@ -10236,7 +10236,7 @@ def hz89(repo: Path, casa: Path) -> str | None:
                      "d=base64.b64encode(json.dumps({'sid':'s1','spostata':'torre'}).encode()).decode()\n"
                      "print(subprocess.run([sys.executable,'-c',v.SEGNA,d],capture_output=True,text=True).stdout)")
             r = subprocess.run([sys.executable, "-c", senza, str(mod)], capture_output=True, text=True, timeout=60, env=env)
-            if "scheda_file.py" not in r.stdout or os.path.exists(os.path.join(t, "cache", "scheda", "s1.json")):
+            if "Arturo non c" not in r.stdout or os.path.exists(os.path.join(t, "cache", "scheda", "s1.json")):
                 return f"SEGNA senza il plugin di Arturo scrive lo stesso, o non lo dice: {(r.stdout or r.stderr).strip()[-200:]}"
     # la scheda appena chiusa da Volta non passa per quella della sessione arrivata con lo stesso id
     if "!(tolti[x.address] && Date.now() - tolti[x.address] < TOLTI_MS)" not in (mod / "dati.js").read_text(encoding="utf-8"):
@@ -11341,7 +11341,7 @@ def hz102(repo: Path, casa: Path) -> str | None:
     if g["ripulisci"] != [True, "", True]:
         return f"SGOMBRA non mette nello stash le modifiche arrivate: {g['ripulisci']}"
     if not arturo:
-        if "scheda_file.py" not in str(g["segna"]):
+        if "Arturo non c" not in str(g["segna"]):
             return f"SEGNA senza il plugin di Arturo non dà errore: {g['segna']}"
     elif g["segna"] != ["prova", "teletrasporto", False]:
         return f"SEGNA non porta il progetto come teletrasporto, o lascia il segno di /inizio: {g['segna']}"
@@ -19020,7 +19020,7 @@ def hz212(repo: Path, casa: Path) -> str | None:
         if pezzo in coda:
             return f"coda.js: {perche}"
     testata = (mod_ / "testata.js").read_text(encoding="utf-8")
-    if 'const progetto = direttore ? "Direttore" :' not in testata or '"Nessuna scheda aperta"' not in testata:
+    if 'const progetto = direttore ? "Direttore" :' not in testata or '"Nessuna sessione di Claude nelle schede"' not in testata:
         return "testata.js non dice Direttore col Direttore aperto, o la barra dice ancora \"Nessuna sessione aperta\""
     node = shutil.which("node")
     if not node:
@@ -20685,7 +20685,7 @@ def hz230(repo: Path, casa: Path) -> str | None:
     r = subprocess.run([sys.executable, "-c", PROVA_RADICE_VECCHIA, str(mod)], capture_output=True, text=True,
                        encoding="utf-8", env={**os.environ, "CLAUDE_CONFIG_DIR": str(conf)}, timeout=60)
     d = json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else {}
-    if d.get("file") is not None or "non trovato" not in d.get("perche", ""):
+    if d.get("file") is not None or "Arturo su questa macchina è vecchio" not in d.get("perche", ""):
         return f"radice verso una cartella senza plugin: {d or r.stderr[-200:]}"
     return None
 
