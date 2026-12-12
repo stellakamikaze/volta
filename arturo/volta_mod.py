@@ -2585,6 +2585,8 @@ def cmd_modo(modo: str) -> int:
     return 0
 
 
+# Le risposte JSON per Volta escono in ASCII, come in volta_sonda.py (#5536, 12/12/2026): su Windows lo
+# stdout verso una pipe è cp1252, un "→" faceva cadere print e un'accentata arrivava storta.
 def main(argv: list) -> int:
     if argv[:1] == ["--prova"]:
         return 0
@@ -2602,17 +2604,17 @@ def main(argv: list) -> int:
         return cmd_core_aggiorna()
     if argv[:1] == ["programmi"]:
         # A mano, per le prove: lo stesso giro del sistema, subito (--subito salta l'attesa di OGNI_PROGRAMMI).
-        print(json.dumps(programmi(forza="--subito" in argv), ensure_ascii=False))
+        print(json.dumps(programmi(forza="--subito" in argv), ensure_ascii=True))
         return 0
     if argv[:1] == ["specchio"]:
         stato = leggi(programmi_file())
         d = passo_specchio(stato)
         if d.get("esito") != "spento":
             scrivi(programmi_file(), stato)
-        print(json.dumps(d, ensure_ascii=False))
+        print(json.dumps(d, ensure_ascii=True))
         return 1 if d.get("esito") == "errore" else 0
     if argv[:1] == ["prove"]:
-        print(json.dumps(prove(chiudi="--chiudi" in argv), ensure_ascii=False))
+        print(json.dumps(prove(chiudi="--chiudi" in argv), ensure_ascii=True))
         return 0
     if argv[:1] == ["installa"]:
         return cmd_installa(argv[1:])
@@ -2620,7 +2622,7 @@ def main(argv: list) -> int:
         return cmd_diagnosi(argv[1:])
     if argv[:1] == ["log"]:
         print(json.dumps({"ruotati": ruota_log(), "app": str(cartella_log_app() or ""),
-                          "sistema": str(cartella_log_sistema())}, ensure_ascii=False))
+                          "sistema": str(cartella_log_sistema())}, ensure_ascii=True))
         return 0
     if argv[:1] == ["immagini"]:
         return 1 if passo_immagini()["esito"] == "errore" else 0
@@ -2642,7 +2644,7 @@ def main(argv: list) -> int:
         d["immagini"] = leggi(cache() / "immagini-stato.json")
         d["genera"] = leggi(cache() / "immagini-genera.json")
         d["programmi"] = {k: v for k, v in leggi(programmi_file()).items() if k in ("core", "plugin", "copia", "specchio", "app", "prove")}
-        print(json.dumps(d, ensure_ascii=False))
+        print(json.dumps(d, ensure_ascii=True))
         return 0
     print(__doc__.strip())
     return 2

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco del registro eventi di Volta (arturo/mods/arturo/volta_registro.py, #5549, 14/11/2026).
 
-  python3 volta/test-volta-registro.py              i casi RG01-RG10
+  python3 volta/test-volta-registro.py              i casi RG01-RG11
   python3 volta/test-volta-registro.py --avvelena   ogni veleno rompe una copia del mod: il suo caso deve uscire rosso
 
 RG01 scrivi tiene solo i campi ammessi: niente prompt, errore alla prima riga e tagliato, id ripulito,
@@ -23,6 +23,8 @@ RG09 claude_remoto (#5758): il tentativo che non parte (spawn_failed) e ha un ri
 RG10 livello (step 7, 18/11/2026): una riga senza livello lo prende dall'esito (ok info, ripiego avviso, il resto
      errore), un livello dato e ammesso resta, uno sconosciuto si rifà dall'esito; riassunto --livello avviso
      tiene avvisi ed errori, anche delle righe di prima senza il campo; un livello sconosciuto esce 2.
+RG11 le macchine spente di un giro (#7317, 12/12/2026): la sonda le scrive come testo e il campo spente entra nel
+     registro; prima era una lista, e pulisci() la scartava.
 """
 from __future__ import annotations
 
@@ -348,13 +350,27 @@ def rg10(mod: Path, tmp: Path) -> str | None:
     return None
 
 
-CASI = {"RG08": rg08, "RG01": rg01, "RG02": rg02, "RG03": rg03, "RG04": rg04, "RG05": rg05, "RG06": rg06, "RG07": rg07, "RG09": rg09, "RG10": rg10}
+def rg11(mod: Path, tmp: Path) -> str | None:
+    reg = tmp / "reg"
+    rc, out = cli(mod, reg, "scrivi", stdin=json.dumps({"evento": "giro", "esito": "ok", "spente": "portatile, studio"}) + "\n")
+    if rc != 0 or json.loads(out).get("scritte") != 1:
+        return f"scrivi: rc {rc}, {out.strip()[:120]}"
+    r = righe(reg)
+    if r[0].get("spente") != "portatile, studio":
+        return f"il campo spente non entra nel registro: {r[0]}"
+    sonda = (mod / "volta_sonda.py").read_text(encoding="utf-8")
+    if 'dura.campi["spente"] = ", ".join(spente_ora)' not in sonda:
+        return "la sonda non scrive le macchine spente come testo: una lista il registro la scarta"
+    return None
+
+
+CASI = {"RG08": rg08, "RG01": rg01, "RG02": rg02, "RG03": rg03, "RG04": rg04, "RG05": rg05, "RG06": rg06, "RG07": rg07, "RG09": rg09, "RG10": rg10, "RG11": rg11}
 
 R = MOD + "/volta_registro.py"
 VELENI = [
     ("RG01", R, "        if v is None or isinstance(v, (dict, list)):\n", "        if False:\n"),
     ("RG01", R, "    for k, n in CAMPI.items():", "    for k, n in {**CAMPI, **{x: 999 for x in d}}.items():"),
-    ("RG01", R, '"servizio": 20,\n         "terminale": 40, "progetto": 40, "livello": 8}', '"servizio": 20,\n         "livello": 8}'),
+    ("RG01", R, '"servizio": 20,\n         "terminale": 40, "progetto": 40, "livello": 8,', '"servizio": 20,\n         "livello": 8,'),
     ("RG01", R, '            v = (v.strip().splitlines() or [""])[0]', "            pass"),
     ("RG02", R, '        r["ora"] = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(quando / 1000))', "        pass"),
     ("RG03", R, "        if not f.exists():\n            togli_vecchi(c, adesso)", "        if False:\n            togli_vecchi(c, adesso)"),
@@ -377,6 +393,8 @@ VELENI = [
      '        r["livello"] = "info" if esito in (None, "ok") else "errore"'),
     ("RG10", R, '        v = "info" if e in (None, "ok") else "avviso" if e == "ripiego" else "errore"', '        v = "info"'),
     ("RG10", R, '            if minimo not in LIVELLI:\n                print', '            if False:\n                print'),
+    ("RG11", R, '\n         "spente": 200}', '\n         }'),
+    ("RG11", MOD + "/volta_sonda.py", 'dura.campi["spente"] = ", ".join(spente_ora)', 'dura.campi["spente"] = spente_ora'),
 ]
 
 

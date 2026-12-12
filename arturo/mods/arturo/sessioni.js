@@ -1185,8 +1185,8 @@ export function testoHandoff(s, giuDaMs) {
 }
 
 // Il prompt della sessione nuova di "Riprendi su…": con Arturo parte da /inizio del progetto, e il resto
-// della riga è il compito; senza, il solo testo. Sta sotto PROMPT_RIPRESA_MAX caratteri: il prompt viaggia
-// come argomento (base64 dentro hc exec), e su Windows la riga di comando ha un tetto.
+// della riga è il compito; senza, il solo testo. Sta sotto PROMPT_RIPRESA_MAX caratteri. Verso un'altra
+// macchina il prompt viaggia su stdin di hc exec (12/12/2026), fuori dal tetto della riga di cmd.exe.
 export const PROMPT_RIPRESA_MAX = 3500;
 export function promptRipresa(s, testo, conArturo) {
   const dove = s.macchina ?? s.host ?? "un'altra macchina";

@@ -106,12 +106,14 @@ def proponi(file: str, esa: str) -> dict:
     return {"slug": slug} if slug else {"slug": None, "perche": "nessun progetto chiaro"}
 
 
+# Le risposte JSON per Volta escono in ASCII, come in volta_sonda.py (#5536, 12/12/2026): su Windows lo
+# stdout verso una pipe è cp1252, un "→" faceva cadere print e un'accentata arrivava storta.
 def main(argv: list) -> int:
     if len(argv) == 3 and argv[0] == "proponi":
         esito = proponi(argv[1], argv[2])
     else:
         esito = {"slug": None, "perche": "uso: volta_compito.py proponi <file dei progetti> <testo in esadecimale>"}
-    print(json.dumps(esito, ensure_ascii=False))
+    print(json.dumps(esito, ensure_ascii=True))
     return 0
 
 

@@ -412,7 +412,13 @@ def usata(s):
     if (s.get("startedAt") or 0) >= soglia:
         return True
     sid = s.get("sessionId")
-    f = glob.glob(os.path.join(radice, "projects", "*", sid + ".jsonl")) if isinstance(sid, str) and re.fullmatch(r"[0-9A-Za-z-]{4,64}", sid) else []
+    if not (isinstance(sid, str) and re.fullmatch(r"[0-9A-Za-z-]{4,64}", sid)):
+        return False
+    # Prima la cartella che Claude Code fa dal cwd, poi il glob su tutte (12/12/2026): un glob per
+    # sessione chiusa costava mezzo secondo a giro con 600 cartelle in projects.
+    f = [os.path.join(radice, "projects", re.sub(r"[^A-Za-z0-9]", "-", str(s.get("cwd") or "")), sid + ".jsonl")]
+    if not os.path.isfile(f[0]):
+        f = glob.glob(os.path.join(radice, "projects", "*", sid + ".jsonl"))
     try:
         return bool(f) and os.path.getmtime(f[0]) * 1000 >= soglia
     except OSError:
@@ -422,7 +428,9 @@ sessioni = [s for s in sessioni if s.get("kind") != "background" or (s.get("stat
 def testo(c):
     if isinstance(c, str):
         return c
-    return " ".join(b.get("text", "") for b in c if isinstance(b, dict) and b.get("type") == "text")
+    if not isinstance(c, list):
+        return ""  # content null in una riga: prima un TypeError fermava la sonda di tutta la macchina (12/12/2026)
+    return " ".join(str(b.get("text") or "") for b in c if isinstance(b, dict) and b.get("type") == "text")
 #TERMINALE#
 # Il registro per lavoro (cache/volta-lavori/<lavoro>.json): progetto e nome restano col lavoro. La scheda
 # e il titolo di Arturo portano il sessionId, che /clear e la rotazione cambiano: la scheda nuova riparte
@@ -988,7 +996,8 @@ def senza_commenti(codice):
 # nasci() lo scrive nel registro di Volta: un "Workspace not trusted" su una cartella fidata si ricostruisce.
 NASCI = r'''
 import base64, json, os, re, shutil, subprocess, sys, time
-a = json.loads(base64.b64decode(sys.argv[1]).decode("utf-8"))
+# i dati da sys.argv in locale, da stdin (hc exec -i) verso un'altra macchina (12/12/2026)
+a = json.loads(base64.b64decode(sys.argv[1] if len(sys.argv) > 1 else sys.stdin.read()).decode("utf-8"))
 LANCIO = {}
 def esci(**d):
     print(json.dumps(dict(LANCIO, **d))); raise SystemExit
@@ -2624,8 +2633,10 @@ def _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, v
         if questa:
             rc, out, err = lancia([sys.executable, "-c", NASCI, arg], timeout=ATTESA_NASCITA)
         else:
-            # remoto() passa al secondo Python solo se il primo non è partito: ripetere farebbe due sessioni
-            rc, out, err, py = remoto(nome, codice, [arg], attesa=ATTESA_NASCITA)
+            # remoto() passa al secondo Python solo se il primo non è partito: ripetere farebbe due sessioni.
+            # I dati vanno su stdin (12/12/2026): come argomento, NASCI più un compito di 1000 caratteri accentati
+            # o un "Riprendi su…" lungo superava gli 8191 caratteri di cmd.exe, e la sessione non nasceva.
+            rc, out, err, py = remoto(nome, codice, [], attesa=ATTESA_NASCITA, entrata=arg)
             if py is None:
                 return {"errore": "non parte su %s: nessun Python" % chi(nome)}
     except NonRisponde as e:
@@ -3418,7 +3429,7 @@ def main(argv):
             dura.esito, dura.errore = "parziale", "non rispondono: " + ", ".join(giu)
         spente_ora = [m["macchina"] for m in dati["macchine"] if m.get("spenta")]
         if spente_ora:
-            dura.campi["spente"] = spente_ora
+            dura.campi["spente"] = ", ".join(spente_ora)  # testo: una lista il registro la scarta (12/12/2026)
     # il giro in fondo si confronta con l'ultimo file scritto, anche parziale (D1). Col documento di prima,
     # un finale uguale a quello lasciava sul disco il file parziale, con le righe vecchia: le cartelle vive
     # di questa macchina si guardano a ogni documento, e fra parziale e finale possono cambiare.
