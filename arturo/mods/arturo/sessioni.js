@@ -1748,6 +1748,7 @@ export const CONGEDO_TENTATIVI = 3;
 const CADUTE = { limite: "limite d'uso", login: "login scaduto", connessione: "connessione persa" };
 const percheCaduto = (s) => CADUTE[s.errore?.tipo] ?? "errore di Claude";
 const fineCaduto = (nome, s) => `${nome}: /fine si è fermato (${percheCaduto(s)}). L'ho fermata senza eliminarla.`;
+const fineChiesto = (nome) => `${nome} ha chiesto qualcosa durante /fine: l'ho fermata lo stesso.`;
 const fineTagliato = (nome) => `${nome}: il salvataggio si è interrotto due volte. L'ho fermata senza eliminarla: riaprila per finirlo.`;
 // Un /fine fermo su un comando da più di FINE_TAGLIATO_MS non sta lavorando: si rifà una volta (`rifatta`, #7506).
 export const FINE_TAGLIATO_MS = 60000;
@@ -1777,8 +1778,7 @@ export function passoCongedo(c, s, ora = Date.now()) {
     if (aMeta) {
       if (fineFinita(s)) return { fai: "stop", fase: "ferma", salvata: true };
       if (fineErrata(s)) return passoCaduto(c, nome, s);
-      if (s.stato === "aspetta") return { fai: "stop", fase: "ferma", avviso: `${nome} ha chiesto qualcosa durante /fine: l'ho fermata lo stesso.` };
-      if (c.rifatta) return { fai: "stop", fase: "ferma", avviso: fineTagliato(nome) };
+      if (s.stato === "aspetta" || c.rifatta) return { fai: "stop", fase: "ferma", avviso: (s.stato === "aspetta" ? fineChiesto : fineTagliato)(nome) };
     }
     if (s.stato === "lavora" && ora - da < CONGEDO_MAX_MS) return { fai: "attendi" };
     // senza Arturo (F5, #6827) non c'è /fine: la sessione si ferma, e senza salvata non c'è rm (resta in claude agents)
@@ -1800,14 +1800,16 @@ export function passoCongedo(c, s, ora = Date.now()) {
       return c.rifatta ? { fai: "stop", fase: "ferma", avviso: fineTagliato(nome) } : { fai: "fine", fase: "fine", rifatta: true };
     }
     // senza processo dopo lo stop di Volta: claude agents la dice "stopped" o la lascia "done" (dorme)
-    if (chiusa(s) || dorme(s)) return ora - dal > CONGEDO_SENZA_FINE_MS ? { fai: "togli", avviso: `${nome} non è ripartita per /fine: l'ho lasciata chiusa senza salvataggio.` } : { fai: "attendi" };
-    if (s.stato === "aspetta") return { fai: "stop", fase: "ferma", avviso: `${nome} ha chiesto qualcosa durante /fine: l'ho fermata lo stesso.` };
+    if (chiusa(s) || dorme(s)) return ora - dal > CONGEDO_SENZA_FINE_MS ? { fai: "togli", avviso: caduta ? `${nome}: /fine si è fermato (${percheCaduto(s)}). L'ho lasciata chiusa senza salvataggio.` : `${nome} non è ripartita per /fine: l'ho lasciata chiusa senza salvataggio.` } : { fai: "attendi" };
+    if (s.stato === "aspetta") return { fai: "stop", fase: "ferma", avviso: fineChiesto(nome) };
     if (s.stato === "lavora") return ora - dal > CONGEDO_MAX_MS ? { fai: "stop", fase: "ferma", avviso: `${nome}: /fine non ha finito in 20 minuti, l'ho fermata.` } : { fai: "attendi" };
     // /fine finito su un errore API dopo la ripresa (12/12/2026): la riga d'errore fa andare avanti la
     // trascrizione, e Volta lo dava per salvato e faceva claude rm. Si ferma senza rm, e lo dice.
     if (caduta) return passoCaduto(c, nome, s);
-    // ferma e viva: /fine ha finito il turno se la trascrizione è andata avanti dopo la ripresa
-    if (tempo(s) > dal - 5000 && s.fineFatta === true && s.chi === "claude") return { fai: "stop", fase: "ferma", salvata: true };
+    // ferma e viva: /fine ha finito il turno se la trascrizione è andata avanti dopo la ripresa. Un messaggio di
+    // un'altra sessione arrivato dopo /fine (non è la persona: riaperta()) gli toglie l'ultimo posto, e vale lo stesso
+    const inFondo = s.fineFatta === true || (Date.parse(s.interazione || "") || 0) > dal;
+    if (tempo(s) > dal - 5000 && inFondo && s.chi === "claude") return { fai: "stop", fase: "ferma", salvata: true };
     return ora - dal > CONGEDO_SENZA_FINE_MS ? { fai: "stop", fase: "ferma", avviso: `${nome} non ha fatto /fine: l'ho fermata senza salvataggio.` } : { fai: "attendi" };
   }
   // fase "ferma": aspetta che claude agents la dica senza processo, e riprova lo stop dopo due minuti.

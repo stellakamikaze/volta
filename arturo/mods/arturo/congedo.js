@@ -157,7 +157,7 @@ export const congedo = {
 
   // Mette una sessione in congedo: /fine, poi claude stop (decisione, 12/11/2026). Se lavora
   // aspetta che finisca il turno. Una sessione già chiusa non ha niente da salvare. `c.auto`: la chiusura
-  // automatica (#5366); con `c.fineFatta` la sessione ha già fatto /fine e si ferma soltanto. `c` porta id e
+  // automatica (#5366); se /fine è già in fondo lo dice la riga (passoCongedo). `c` porta id e
   // macchina della sessione: dopo Sposta su il solo sessionId c'è anche sulla copia ferma (#5634).
   congeda(c, cx) {
     const s = trova(this.dati?.sessioni, c);
@@ -168,7 +168,7 @@ export const congedo = {
     const ora = Date.now();
     setShared("arturo.volta.congedi", { ...this.congedi(), [chiave(s)]: { sessionId: s.sessionId, id: s.id, host: s.host, macchina: s.macchina,
       cartella: s.cartella ?? null, titolo: titolo(s), fase: "attende", da: ora, dal: ora,
-      ...(c.auto ? { auto: true } : {}), ...(c.auto && s.fineFatta ? { fineFatta: true } : {}), ...(!conArturo(shared("arturo.capacita")) ? { senzaFine: true } : {}), ...(annulla ? { annulla: ora + ANNULLA_MS } : {}) } });
+      ...(c.auto ? { auto: true } : {}), ...(!conArturo(shared("arturo.capacita")) ? { senzaFine: true } : {}), ...(annulla ? { annulla: ora + ANNULLA_MS } : {}) } });
     if (this.menu === chiave(s)) this.menu = null;
     cx.notify();
     this.passiCongedo(cx);

@@ -2978,7 +2978,7 @@ elif regola == "congedo-auto":
         no("non riesco a leggere lo stato della sessione")
     if stato == "stopped":
         no("è già ferma")
-    if stato in ("busy", "working", "running", "starting", "waiting", "blocked"):
+    if stato in ("starting", "busy", "working", "running", "waiting", "blocked"):
         no(detto, True)
     if agganci():
         no("è aperta in un'altra scheda", True)
@@ -3120,7 +3120,7 @@ def riprendi_con(nome, sid_lavoro, session_id, prompt, cartella=None, regola="co
         # stop lasciava la sessione ferma senza /fine. `fiducia` e `prompt` fanno provare /fine nella sessione viva.
         if prova.get("sparita") or prova.get("permesso"):
             return dict({"errore": "%s. Non la fermo: da ferma non potrei riprenderla." % prova["errore"], "rifiutata": True,
-                         "fermata": False, "fiducia": True, "prompt": prompt}, **segni(prova, "sparita"))
+                         "fermata": False, "prompt": prompt, "fiducia": True}, **segni(prova, "sparita"))
     fermata = azione(nome, "stop", sid_lavoro, congedo=True, regola=regola)  # già ferma risponde con un errore: si va avanti
     if fermata.get("rifiutata"):
         return {"errore": fermata["errore"], "rifiutata": True, "fermata": False}

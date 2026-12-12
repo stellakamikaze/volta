@@ -1200,6 +1200,16 @@ HZ310 su Windows il giro dei riagganci arriva anche alla quinta scheda (12/12/20
       (opz.max) e primeNude guarda al più 4 schede per giro, prima quelle guardate da più tempo.
 HZ311 idsGiro legge terminals() e allineaSpazi legge panes() una volta sola, non per ogni pannello o scheda
       (12/12/2026).
+HZ312 un /fine fermo su un comando non vale come salvato (12/12/2026, #7506, con node e la sonda): niente claude rm, la riga
+     si vede, /fine si rifà una volta sola e poi la sessione si ferma con l'avviso; mentre /fine lavora resta nascosta.
+HZ313 un /fine chiuso da un errore API di qualsiasi tipo non ha salvato (12/12/2026, #7506); un errore di prima non conta.
+HZ314 col limite d'uso o il login scaduto la chiusura automatica non parte, e un suo /fine caduto lascia la sessione viva,
+     visibile e da riprendere allo sblocco (12/12/2026, #7506); chiusa dalla persona non riparte.
+HZ315 una macchina che non risponde a congeda dà `irraggiungibile`, e /fine si riprova invece di fermare (12/12/2026, #7506).
+HZ316 con due trascrizioni della stessa conversazione la sonda legge la più recente, al più ogni COPIE_S (12/12/2026, #7506).
+HZ317 guardaSchede vera: un core muto, una scheda via per un giro o troppe sparite insieme non chiudono niente (12/12/2026).
+HZ318 gli esiti di congeda in passiCongedo: rifiuto, copia, cartella sparita, /fine automatico caduto (12/12/2026, #7506).
+HZ319 la chiusura automatica non sceglie una sessione con la scheda aperta da un altro Mac (12/12/2026, #7506).
 """
 from __future__ import annotations
 
@@ -1217,7 +1227,7 @@ import unicodedata
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ201", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211", "HZ212", "HZ213", "HZ214", "HZ215", "HZ216", "HZ217", "HZ218", "HZ219", "HZ220", "HZ221", "HZ222", "HZ223", "HZ224", "HZ225", "HZ226", "HZ227", "HZ228", "HZ229", "HZ230", "HZ231", "HZ232", "HZ233", "HZ234", "HZ235", "HZ236", "HZ237", "HZ238", "HZ239", "HZ241", "HZ242", "HZ243", "HZ244", "HZ245", "HZ246", "HZ247", "HZ248", "HZ249", "HZ250", "HZ251", "HZ252", "HZ253", "HZ254", "HZ255", "HZ256", "HZ257", "HZ258", "HZ259", "HZ260", "HZ261", "HZ262", "HZ263", "HZ270", "HZ271", "HZ280", "HZ281", "HZ282", "HZ283", "HZ285", "HZ286", "HZ287", "HZ288", "HZ290", "HZ291", "HZ295", "HZ296", "HZ297", "HZ298", "HZ299", "HZ300", "HZ301", "HZ302", "HZ303", "HZ304", "HZ305", "HZ310", "HZ311")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ201", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211", "HZ212", "HZ213", "HZ214", "HZ215", "HZ216", "HZ217", "HZ218", "HZ219", "HZ220", "HZ221", "HZ222", "HZ223", "HZ224", "HZ225", "HZ226", "HZ227", "HZ228", "HZ229", "HZ230", "HZ231", "HZ232", "HZ233", "HZ234", "HZ235", "HZ236", "HZ237", "HZ238", "HZ239", "HZ241", "HZ242", "HZ243", "HZ244", "HZ245", "HZ246", "HZ247", "HZ248", "HZ249", "HZ250", "HZ251", "HZ252", "HZ253", "HZ254", "HZ255", "HZ256", "HZ257", "HZ258", "HZ259", "HZ260", "HZ261", "HZ262", "HZ263", "HZ270", "HZ271", "HZ280", "HZ281", "HZ282", "HZ283", "HZ285", "HZ286", "HZ287", "HZ288", "HZ290", "HZ291", "HZ295", "HZ296", "HZ297", "HZ298", "HZ299", "HZ300", "HZ301", "HZ302", "HZ303", "HZ304", "HZ305", "HZ310", "HZ311", "HZ312", "HZ313", "HZ314", "HZ315", "HZ316", "HZ317", "HZ318", "HZ319")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -8291,11 +8301,11 @@ def hz146(repo: Path, casa: Path) -> str | None:
     mod = repo / "shared/volta/mods/arturo"
     prova = ("import importlib.util,json,sys\nsp=importlib.util.spec_from_file_location('s',sys.argv[1]);m=importlib.util.module_from_spec(sp);sp.loader.exec_module(m)\n"
              "v={'macchina':'M','host':'qui','questa':True,'target':None,'claude':'claude','sessioni':["
-             "{'sessionId':'g7','id':'g7gg','kind':'background','state':'blocked','fineFatta':True},"
-             "{'sessionId':'h8','id':'h8hh','kind':'background','state':'waiting','fineFatta':True},"
+             "{'sessionId':'g7','id':'g7gg','kind':'background','state':'blocked','fineFatta':True,'chi':'claude'},"
+             "{'sessionId':'h8','id':'h8hh','kind':'background','state':'waiting','fineFatta':True,'chi':'claude'},"
              "{'sessionId':'i9','id':'i9ii','kind':'background','state':'blocked'},"
              "{'sessionId':'j1','id':'j1jj','kind':'background','state':'stopped','fineFatta':True},"
-             "{'sessionId':'k2','id':'k2kk','kind':'background','state':'done','fineFatta':True}]}\n"
+             "{'sessionId':'k2','id':'k2kk','kind':'background','state':'done','fineFatta':True,'chi':'claude'}]}\n"
              "print(json.dumps([[x['chiusa'], x['dorme'], x['stato']] for x in m.righe([v])]))")
     r = subprocess.run([sys.executable, "-c", prova, str(mod / "volta_sonda.py")], capture_output=True, text=True, timeout=30)
     atteso = [[False, True, "aspetta"], [False, True, "aspetta"], [False, True, "aspetta"], [True, False, "ferma"], [True, False, "ferma"]]
@@ -10012,7 +10022,7 @@ out.lavora = passoCongedo(c({}), s({ stato: "lavora" }), T + 1000).fai;
 out.lavoraTroppo = passoCongedo(c({}), s({ stato: "lavora" }), T + 21 * 60000).fai;
 out.ferma = passoCongedo(c({}), s({}), T + 1000);
 out.avvio = passoCongedo(c({ fase: "fine" }), s({}), T + 5000).fai;
-out.finita = passoCongedo(c({ fase: "fine" }), s({ ultimo: "2026-11-12T10:01:00Z" }), T + 90000);
+out.finita = passoCongedo(c({ fase: "fine" }), s({ ultimo: "2026-11-12T10:01:00Z", fineFatta: true, chi: "claude" }), T + 90000);
 out.nonFatta = passoCongedo(c({ fase: "fine" }), s({}), T + 4 * 60000);
 out.domanda = passoCongedo(c({ fase: "fine" }), s({ stato: "aspetta" }), T + 60000);
 out.lunga = passoCongedo(c({ fase: "fine" }), s({ stato: "lavora" }), T + 21 * 60000);
@@ -10203,7 +10213,7 @@ def hz89(repo: Path, casa: Path) -> str | None:
              "{'sessionId':'b2','id':'b2bb','kind':'background','state':'done','status':'idle','pid':4},"
              "{'sessionId':'c3','id':'c3cc','kind':'background','state':'failed'},"
              "{'sessionId':'d4','id':'d4dd','kind':'background','state':'done'},"
-             "{'sessionId':'e5','id':'e5ee','kind':'background','state':'done','fineFatta':True},"
+             "{'sessionId':'e5','id':'e5ee','kind':'background','state':'done','fineFatta':True,'chi':'claude'},"
              "{'sessionId':'f6','id':'f6ff','kind':'background','state':'done','spostata':True}]}\n"
              "print(json.dumps([[x['chiusa'], x['dorme']] for x in m.righe([v])]))")
     r = subprocess.run([sys.executable, "-c", prova, str(sonda)], capture_output=True, text=True, timeout=30)
@@ -10482,7 +10492,7 @@ out.restanti = [n.restanti([], T), n.restanti([T - 600000, T - 1200000], T), n.r
 const p1 = n.registroProva([], [s("a")], T - 60000);
 const p2 = n.registroProva(p1, [s("a"), s("b")], T);
 out.prova = p2.map((v) => [v.id, v.vista, v.ultima]);
-out.dopoFine = n.passoCongedo({ sessionId: "Sa", fase: "attende", da: T, dal: T, fineFatta: true, auto: true }, s("a"), T + 1000);
+out.dopoFine = n.passoCongedo({ sessionId: "Sa", fase: "attende", da: T, dal: T, auto: true }, s("a", { fineFatta: true }), T + 1000);
 out.senzaFine = n.passoCongedo({ sessionId: "Sa", fase: "attende", da: T, dal: T, auto: true }, s("a"), T + 1000);
 console.log(JSON.stringify(out));
 """
@@ -11744,12 +11754,12 @@ PROVA_ORFANI = r"""
 const S = await import(%s);
 const ora = Date.parse("2026-11-13T13:00:00Z");
 const b = (x) => ({ questa: true, tipo: "background", congedo: true, sessionId: x.id + "-s", stato: "ferma", ultimo: "2026-11-13T12:40:00Z", ...x });
-const dati = { sessioni: [b({ id: "viva", fineFatta: true }), b({ id: "riaperta", fineFatta: false }), b({ id: "errore", stato: "errore" }),
-  b({ id: "salvata", chiusa: true, fineFatta: true }), b({ id: "fresca", ultimo: "2026-11-13T12:55:00Z", fineFatta: true }),
-  b({ id: "lavora", stato: "lavora", fineFatta: true }), b({ id: "altrove", questa: false, fineFatta: true }),
-  b({ id: "normale", congedo: false, fineFatta: true }), b({ id: "interattiva", tipo: "interattiva", fineFatta: true }),
+const dati = { sessioni: [b({ id: "viva", fineFatta: true, chi: "claude" }), b({ id: "riaperta", fineFatta: false }), b({ id: "errore", stato: "errore" }),
+  b({ id: "salvata", chiusa: true, fineFatta: true, chi: "claude" }), b({ id: "fresca", ultimo: "2026-11-13T12:55:00Z", fineFatta: true, chi: "claude" }),
+  b({ id: "lavora", stato: "lavora", fineFatta: true, chi: "claude" }), b({ id: "altrove", questa: false, fineFatta: true, chi: "claude" }),
+  b({ id: "normale", congedo: false, fineFatta: true, chi: "claude" }), b({ id: "interattiva", tipo: "interattiva", fineFatta: true, chi: "claude" }),
   b({ id: "ritirata", dorme: true, fineFatta: false }), b({ id: "fermata", chiusa: true, fineFatta: false }),
-  b({ id: "chiesta", chiusa: true, fineFatta: true, stato: "aspetta" })] };
+  b({ id: "chiesta", chiusa: true, fineFatta: true, chi: "claude", stato: "aspetta" })] };
 console.log(JSON.stringify({
   tutti: S.congediOrfani(dati, {}, ora).map((p) => [p.s.id, p.fai, Boolean(p.avviso)]),
   filtrati: S.congediOrfani(dati, { "qui:errore": { sessionId: "errore-s", id: "errore", host: "qui" } }, ora, new Set(["qui:viva", "qui:salvata"])).map((p) => p.s.id),
@@ -11817,7 +11827,7 @@ def hz280(repo: Path, casa: Path) -> str | None:
 PROVA_FINE_CADUTO = r"""
 const S = await import(%s);
 const T = Date.parse("2026-11-12T10:00:00Z");
-const s = (x) => ({ tipo: "background", id: "a", sessionId: "S1", host: "qui", stato: "ferma", ultimo: "2026-11-12T10:00:03Z", ...x });
+const s = (x) => ({ tipo: "background", id: "a", sessionId: "S1", host: "qui", stato: "ferma", fineFatta: true, chi: "claude", ultimo: "2026-11-12T10:00:03Z", ...x });
 const c = (x) => ({ sessionId: "S1", id: "a", host: "qui", fase: "fine", da: T, dal: T, ...x });
 const lim = { tipo: "limite", quando: "2026-11-12T10:00:03Z" };
 // la catena intera: passoCongedo(fine) -> stop -> fase ferma con la sessione chiusa -> congediOrfani due ore dopo
@@ -11890,7 +11900,8 @@ const v = {
   notify: (n) => avvisi.push(n.title), tettoDi: () => 1000, trova: (l, c) => (l ?? []).find((x) => chiave(x) === chiave(c)),
   passoCongedo: (...a) => passo(...a), congedaSessione: (...a) => congeda(...a), azioneSessione: async () => ({}),
   congedoDalVivo: () => false, congedaDalVivo: async () => ({}), congedoSullaCopia: () => null,
-  setShared: (k, x) => { store[k] = x; },
+  setShared: (k, x) => { store[k] = x; }, dorme: (s) => s?.dorme === true,
+  terminals: () => [], mute: () => ({}), daDi: () => null, segnoCanonico: (x) => x ?? null, etichettaVista: () => null,
 };
 const corpi = ["passiCongedo(cx) {", "async congedaFerme(cx) {", "autoSalta(kc, s) {"].map(metodo).join("\n");
 const C = new Function(...Object.keys(v), `return class {\n${corpi}\n}`)(...Object.values(v));
@@ -13676,7 +13687,7 @@ const T = Date.parse("2026-11-17T09:00:00Z");
 const iso = (ms) => new Date(ms).toISOString();
 const PASSO = 10000, FINE = T + 45 * 60000;
 const riga = (x) => ({ macchina: "M", host: "qui", questa: true, tipo: "background", nome: x.id, sessionId: `${x.id}-s`, stato: "ferma",
-  fineFatta: false, persona: iso(T - 10 * 60000), ultimo: iso(T - 5 * 60000), interazione: iso(T - 5 * 60000), ...x });
+  fineFatta: false, persona: iso(T - 10 * 60000), ultimo: iso(T - 5 * 60000), interazione: iso(T - 5 * 60000), chi: "claude", ...x });
 const k = (id) => `qui:${id}`;
 const min = (t) => Math.floor((t - T) / 60000);
 function gira(caso) {
@@ -13706,7 +13717,7 @@ function gira(caso) {
         if (s && !(caso.stopNonPrende && stop === 1)) Object.assign(s, { chiusa: true });
         congedi[kc] = { ...c, fase: p.fase ?? "ferma", dal: t, ...(p.salvata ? { salvata: true } : {}) };
       } else if (p.fai === "fine") {
-        congedi[kc] = { ...c, fase: "fine", dal: t };
+        congedi[kc] = { ...c, fase: "fine", dal: t, ...(p.rifatta ? { rifatta: true } : {}) };
         Object.assign(s, { chiusa: true });
         const copia = caso.ripresa ? caso.ripresa(s, t, righe, poi) : null;
         const nuovo = S.congedoSullaCopia(congedi[kc], copia, t);
@@ -13744,7 +13755,7 @@ out.riaperta = gira({ righe: [{ id: "e1", stato: "lavora", ultimo: iso(T) }], ev
 out.dopoStop = gira({ righe: [{ id: "f1" }], stopNonPrende: true, eventi: [
   [at(5), (rr) => Object.assign(rr[k("f1")], { stato: "lavora", fineFatta: false, persona: iso(at(5)), ultimo: iso(at(5)) })]] });
 // un messaggio di un'altra sessione durante /fine non è la persona: la sessione si chiude lo stesso
-out.messaggio = gira({ righe: [{ id: "g1" }], eventi: [[at(2), (rr) => Object.assign(rr[k("g1")], { fineFatta: false, ultimo: iso(at(2)) })]] });
+out.messaggio = gira({ righe: [{ id: "g1" }], eventi: [[at(2), (rr) => Object.assign(rr[k("g1")], { fineFatta: false, interazione: iso(at(2)), ultimo: iso(at(2)) })]] });
 // il congedo perso dal registro (congediOrfani): viva con /fine in fondo si ferma, riaperta e usata resta
 const orf = (x) => riga({ congedo: true, ultimo: iso(at(-20)), interazione: iso(at(-20)), ...x });
 out.orfani = S.congediOrfani({ sessioni: [orf({ id: "h1", fineFatta: true }), orf({ id: "h2", fineFatta: false, persona: iso(at(-21)) })] }, {}, T).map((x) => `${x.fai}:${x.s.id}`);
@@ -14460,7 +14471,7 @@ def hz163(repo: Path, casa: Path) -> str | None:
     sonda = mod / "volta_sonda.py"
     pezzi = {
         "volta.js": ("this.giraCoda(cx);\n      this.riprendiFerme(cx);",
-                     "daRiprendere(this.dati, adesso, { congedi: this.congedi() }).find((x) => !(chiave(x) in this.provate))",
+                     "daRiprendere(this.dati, adesso, { congedi: this.congedi(), chiuse: this.chiuse() }).find((x) => !(chiave(x) in this.provate))",
                      'if ((await config()).ripresa === "spenta") return;', "r = await riprendiDaSola(s, testoRipresa(s));",
                      'registra("ripresa", {'),
         "risposte.js": ('const canale = terminaliDi(s, true).length ? "scheda" : terminaliDi(s).length ? null : s.tipo === "background" ? "background" : null;',
@@ -22459,7 +22470,464 @@ def hz311(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ201": hz201, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207, "HZ208": hz208, "HZ209": hz209, "HZ210": hz210, "HZ211": hz211, "HZ212": hz212, "HZ213": hz213, "HZ214": hz214, "HZ215": hz215, "HZ216": hz216, "HZ217": hz217, "HZ218": hz218, "HZ219": hz219, "HZ220": hz220, "HZ221": hz221, "HZ222": hz222, "HZ223": hz223, "HZ224": hz224, "HZ225": hz225, "HZ226": hz226, "HZ227": hz227, "HZ228": hz228, "HZ229": hz229, "HZ230": hz230, "HZ231": hz231, "HZ232": hz232, "HZ233": hz233, "HZ234": hz234, "HZ235": hz235, "HZ236": hz236, "HZ237": hz237, "HZ238": hz238, "HZ239": hz239, "HZ241": hz241, "HZ242": hz242, "HZ243": hz243, "HZ244": hz244, "HZ245": hz245, "HZ246": hz246, "HZ247": hz247, "HZ248": hz248, "HZ249": hz249, "HZ250": hz250, "HZ251": hz251, "HZ252": hz252, "HZ253": hz253, "HZ254": hz254, "HZ255": hz255, "HZ256": hz256, "HZ257": hz257, "HZ258": hz258, "HZ259": hz259, "HZ260": hz260, "HZ261": hz261, "HZ262": hz262, "HZ263": hz263, "HZ270": hz270, "HZ271": hz271, "HZ280": hz280, "HZ281": hz281, "HZ282": hz282, "HZ283": hz283, "HZ285": hz285, "HZ286": hz286, "HZ287": hz287, "HZ288": hz288, "HZ290": hz290, "HZ291": hz291, "HZ295": hz295, "HZ296": hz296, "HZ297": hz297, "HZ298": hz298, "HZ299": hz299, "HZ300": hz300, "HZ301": hz301, "HZ302": hz302, "HZ303": hz303, "HZ304": hz304, "HZ305": hz305, "HZ310": hz310, "HZ311": hz311}
+# HZ312-HZ319 (#7506, 12/12/2026): una sessione si chiude solo se /fine ha salvato.
+# La strada intera: trascrizione finta -> passa() vera della sonda -> righe() vera -> sessioni.js vero.
+RIGHE_FINE_PY = r"""
+import json, re, sys
+sys.dont_write_bytecode = True
+sys.path.insert(0, sys.argv[1])
+import volta_sonda as vs
+src, g = vs.SONDA, {"re": re, "json": json}
+exec(re.search(r"def testo\(c\):\n(?:[ \t].*\n)+", src)[0], g)
+exec(src[src.index("VUOTO = {"):src.index("PRIMO_MAX = 262144")], g)
+out = {}
+for nome, caso in json.load(sys.stdin).items():
+    st = dict(g["VUOTO"])
+    g["passa"](st, [json.dumps(x) for x in caso["righe"]])
+    s = dict(st, sessionId="aaaa1111-b", id="aaaa1111", kind="background", congedo=True, cwd="/x", startedAt=1, **caso["agente"])
+    out[nome] = vs.righe([{"macchina": "M", "host": "qui", "questa": True, "target": None, "claude": "claude", "sessioni": [s]}])[0]
+print(json.dumps(out))
+"""
+
+
+def _fine_persona(ts):
+    return {"type": "user", "timestamp": ts, "message": {"content": "<command-message>fine</command-message>\n<command-name>/fine</command-name>"}}
+
+
+def _fine_claude(ts, testo=None, errore=None):
+    blocco = {"type": "text", "text": testo} if testo else {"type": "tool_use", "name": "Bash", "input": {"command": "python3 fine-prep.py"}}
+    return {"type": "assistant", "timestamp": ts, "message": {"content": [blocco]},
+            **({"isApiErrorMessage": True, "error": errore} if errore else {})}
+
+
+def righe_fine(mod: Path, casi: dict) -> dict:
+    r = subprocess.run([sys.executable, "-c", RIGHE_FINE_PY, str(mod)], input=json.dumps(casi), capture_output=True, text=True,
+                       encoding="utf-8", timeout=60)
+    if r.returncode != 0:
+        raise RuntimeError(f"la sonda non legge la trascrizione finta: {(r.stderr or r.stdout).strip()[-300:]}")
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+def node_fine(mod: Path, casa: Path, prova_js: str, dati: dict) -> dict:
+    shutil.copyfile(mod / "sessioni.js", casa / "sessioni.mjs")
+    (casa / "prova.mjs").write_text(prova_js, encoding="utf-8")
+    (casa / "dati.json").write_text(json.dumps(dati), encoding="utf-8")
+    r = subprocess.run([shutil.which("node"), str(casa / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=30)
+    if r.returncode != 0:
+        raise RuntimeError(f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[-300:]}")
+    return json.loads(r.stdout.strip().splitlines()[-1])
+
+
+PROVA_FINE_VERO = r"""
+import fs from "node:fs";
+import * as S from "./sessioni.mjs";
+const righe = JSON.parse(fs.readFileSync(new URL("./dati.json", import.meta.url), "utf-8"));
+const T = Date.parse("2026-12-12T10:00:00Z");   // l'ora in cui il congedo ha lanciato /fine
+const out = {};
+for (const [nome, s] of Object.entries(righe)) {
+  const d = { macchine: [], sessioni: [s] };
+  const c = (fase, x) => ({ id: s.id, host: "qui", sessionId: s.sessionId, da: T - 1000, dal: T, fase, ...x });
+  const passo = (x, ora) => S.passoCongedo(x, s, ora);
+  out[nome] = { vis: S.visibili(d).sessioni.length, orfani: S.congediOrfani(d, {}, T + 3600000).map((p) => p.fai),
+    attende: passo(c("attende"), T + 240000), fine: passo(c("fine"), T + 240000), presto: passo(c("fine"), T + 30000),
+    attendeBis: passo(c("attende", { rifatta: true }), T + 240000), fineBis: passo(c("fine", { rifatta: true }), T + 240000),
+    auto: passo(c("fine", { auto: true }), T + 240000), autoAttende: passo(c("attende", { auto: true }), T + 240000),
+    // dopo lo stop: la sessione chiusa, coi segni del passo di prima
+    poi: ["attende", "fine"].map((f) => { const p = passo(c(f), T + 240000);
+      return S.passoCongedo(c("ferma", p.salvata ? { salvata: true } : {}), { ...s, chiusa: true }, T + 250000).fai; }) };
+}
+console.log(JSON.stringify(out));
+"""
+
+
+def hz312(repo: Path, casa: Path) -> str | None:
+    """Un /fine fermo su un comando (tagliato da un riavvio, #7506) non vale come salvato: niente claude rm, la riga
+    si vede, /fine si rifà una volta sola e poi la sessione si ferma con l'avviso. Mentre /fine lavora resta nascosta."""
+    if not shutil.which("node"):
+        return None
+    mod = repo / "shared/volta/mods/arturo"
+    taglio = [_fine_persona("2026-12-12T10:00:05Z"), _fine_claude("2026-12-12T10:00:20Z")]
+    intero = [*taglio, _fine_claude("2026-12-12T10:02:00Z", "Salvato.")]
+    viva = {"state": "idle", "status": "idle", "pid": 9}
+    righe = righe_fine(mod, {
+        "spenta": {"righe": taglio, "agente": {"state": "done"}}, "viva": {"righe": taglio, "agente": viva},
+        "corre": {"righe": taglio, "agente": {"state": "working", "status": "busy", "pid": 9}},
+        "fermata": {"righe": taglio, "agente": {"state": "stopped"}},
+        "finita": {"righe": intero, "agente": viva}, "finitaSpenta": {"righe": intero, "agente": {"state": "done"}}})
+    if righe["spenta"]["chiusa"] or not righe["fermata"]["chiusa"] or not righe["finitaSpenta"]["chiusa"]:
+        return f"chiusa_senza: tagliata {righe['spenta']['chiusa']}, fermata {righe['fermata']['chiusa']}, finita {righe['finitaSpenta']['chiusa']}"
+    g = node_fine(mod, casa, PROVA_FINE_VERO, righe)
+    for k in ("spenta", "viva"):
+        if g[k]["vis"] != 1 or g[k]["orfani"]:
+            return f"un /fine tagliato ({k}) sparisce dall'elenco o finisce a congediOrfani: {g[k]}"
+        for fase in ("attende", "fine"):
+            if g[k][fase] != {"fai": "fine", "fase": "fine", "rifatta": True}:
+                return f"un /fine tagliato ({k}, fase {fase}) non si rifà una volta: {g[k][fase]}"
+            p = g[k][fase + "Bis"]
+            if p.get("fai") != "stop" or p.get("salvata") or "due volte" not in str(p.get("avviso")):
+                return f"un /fine tagliato due volte ({k}, fase {fase}) non ferma con l'avviso: {p}"
+        if g[k]["presto"] != {"fai": "attendi"}:
+            return f"un comando di /fine partito da dieci secondi passa per tagliato ({k}): {g[k]['presto']}"
+        if "rm" in g[k]["poi"]:
+            return f"un /fine tagliato ({k}) arriva a claude rm: {g[k]['poi']}"
+    if g["corre"]["vis"] != 0 or g["corre"]["fine"] != {"fai": "attendi"}:
+        return f"durante /fine la sessione riappare o si ferma: {g['corre']}"
+    if g["fermata"]["vis"] != 0 or g["fermata"]["orfani"]:
+        return f"una sessione fermata a metà /fine riappare o finisce in claude rm: {g['fermata']}"
+    salvata = {"fai": "stop", "fase": "ferma", "salvata": True}
+    if g["finita"]["attende"] != salvata or g["finita"]["fine"] != salvata or g["finita"]["poi"] != ["rm", "rm"]:
+        return f"un /fine riuscito non si chiude più: {g['finita']}"
+    if g["finitaSpenta"]["orfani"] != ["rm"] or g["finitaSpenta"]["vis"] != 0:
+        return f"un /fine riuscito e ritirato dal servizio resta nell'elenco: {g['finitaSpenta']}"
+    return None
+
+
+PROVA_FINE_CRASH = r"""
+import * as S from "./sessioni.mjs";
+const T = Date.parse("2026-12-12T10:00:00Z");
+const s = { id: "a", host: "qui", sessionId: "a-s", tipo: "background", stato: "errore", fineFatta: true, chi: "claude", errore: null, ultimo: "2026-12-12T10:01:00Z" };
+const p = S.passoCongedo({ id: "a", host: "qui", fase: "fine", da: T, dal: T }, s, T + 120000);
+console.log(JSON.stringify({ p, poi: S.passoCongedo({ id: "a", host: "qui", fase: "ferma", da: T, dal: T, ...(p.salvata ? { salvata: true } : {}) }, { ...s, chiusa: true }, T + 130000).fai }));
+"""
+
+
+def hz313(repo: Path, casa: Path) -> str | None:
+    """Un /fine chiuso da un errore API di qualsiasi tipo non ha salvato (#7506): anche i tre che la ripresa non conosce
+    (invalid_request, billing_error, unknown). Un errore di prima di /fine non ferma un /fine buono."""
+    if not shutil.which("node"):
+        return None
+    mod = repo / "shared/volta/mods/arturo"
+    viva = {"state": "idle", "status": "idle", "pid": 9}
+    tipi = ("rate_limit", "server_error", "authentication_failed", "invalid_request", "billing_error", "unknown")
+    casi = {t: {"righe": [_fine_persona("2026-12-12T10:00:05Z"), _fine_claude("2026-12-12T10:00:20Z", "API Error: prova", t)], "agente": viva} for t in tipi}
+    casi["spenta"] = {**casi["unknown"], "agente": {"state": "done"}}
+    casi["vecchio"] = {"righe": [_fine_claude("2026-12-12T09:00:00Z", "API Error: prova", "unknown"), _fine_persona("2026-12-12T10:00:05Z"),
+                                 _fine_claude("2026-12-12T10:02:00Z", "Salvato.")], "agente": viva}
+    righe = righe_fine(mod, casi)
+    if righe["spenta"]["chiusa"]:
+        return "chiusa_senza: un /fine caduto su un errore vale come finito, e la sessione sparisce"
+    if righe["vecchio"].get("fineErrata") or not righe["unknown"].get("fineErrata"):
+        return f"fineErrata: vecchio {righe['vecchio'].get('fineErrata')!r}, caduto {righe['unknown'].get('fineErrata')!r}"
+    g = node_fine(mod, casa, PROVA_FINE_VERO, righe)
+    for t in (*tipi, "spenta"):
+        for fase in ("attende", "fine"):
+            p = g[t][fase]
+            # senza processo e già ripresa non c'è niente da fermare: il congedo si toglie, con lo stesso avviso
+            atteso = "togli" if (t, fase) == ("spenta", "fine") else "stop"
+            if p.get("fai") != atteso or p.get("salvata") or "si è fermato" not in str(p.get("avviso")):
+                return f"un /fine caduto su {t} (fase {fase}) vale come salvato, o non si dice: {p}"
+        if g[t]["orfani"] or "rm" in g[t]["poi"] or g[t]["vis"] != 1:
+            return f"un /fine caduto su {t} finisce in claude rm o sparisce dall'elenco: {g[t]}"
+    for fase in ("attende", "fine"):
+        if g["vecchio"][fase] != {"fai": "stop", "fase": "ferma", "salvata": True}:
+            return f"un errore di prima di /fine ferma un /fine buono (fase {fase}): {g['vecchio'][fase]}"
+    (casa / "crash.mjs").write_text(PROVA_FINE_CRASH, encoding="utf-8")
+    r = subprocess.run([shutil.which("node"), str(casa / "crash.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=30)
+    c = json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else {"p": r.stderr[-200:]}
+    if not isinstance(c["p"], dict) or c["p"].get("fai") != "togli" or not c["p"].get("avviso") or c["poi"] == "rm":
+        return f"una sessione caduta in errore durante /fine arriva a claude rm: {c}"
+    return None
+
+
+PROVA_AUTO_LIMITE = r"""
+import fs from "node:fs";
+import * as S from "./sessioni.mjs";
+const { limite } = JSON.parse(fs.readFileSync(new URL("./dati.json", import.meta.url), "utf-8"));
+const ora = Date.parse("2026-12-12T10:10:00Z"), sblocco = Date.parse("2026-12-12T15:00:00Z");
+const b = (x) => ({ host: "qui", sessionId: `${x.id}-s`, tipo: "background", questa: true, stato: "ferma", chi: "claude", coda: "Fatto.",
+  interazione: "2026-12-12T08:00:00Z", ultimo: "2026-12-12T08:00:00Z", fineFatta: false, errore: null, fineErrata: "", riuscita: "2026-12-12T08:00:00Z", ...x });
+const err = (tipo, x) => ({ errore: { tipo, quando: "2026-12-12T09:50:00Z", sblocco: tipo === "limite" ? sblocco / 1000 : null }, fineErrata: "2026-12-12T09:50:00Z", ...x });
+const scelte = (altra, t = ora) => S.daCongedare({ sessioni: [b({ id: "a" }), b({ id: "z", ...altra })] }, t, { dopoMin: 60 }).map((s) => s.id).filter((x) => x === "a");
+const caduta = { ...limite, errore: { ...limite.errore, sblocco: sblocco / 1000 } };
+const c = { id: caduta.id, host: "qui", auto: true, da: ora - 600000, dal: ora - 600000, fase: "fine" };
+const dopo = sblocco + 600000, rip = (s, opz = {}) => S.daRiprendere({ sessioni: [s] }, dopo, opz).length;
+console.log(JSON.stringify({
+  limite: scelte(err("limite")), sbloccato: scelte(err("limite"), dopo), login: scelte(err("login")), altrove: scelte(err("limite", { questa: false, host: "torre" })),
+  passato: scelte(err("login", { riuscita: "2026-12-12T09:55:00Z" })), connessione: scelte(err("connessione")),
+  sola: S.daCongedare({ sessioni: [b({ id: "e", fineErrata: "2026-12-12T08:00:00Z" })] }, ora, { dopoMin: 60 }).length,
+  passo: S.passoCongedo(c, caduta, ora), passoAttende: S.passoCongedo({ ...c, fase: "attende" }, caduta, ora),
+  presto: S.daRiprendere({ sessioni: [caduta] }, ora).length, ripresa: rip(caduta), vis: S.visibili({ macchine: [], sessioni: [caduta] }).sessioni.length,
+  riaperta: rip({ ...caduta, fineFatta: false }), chiusaDaTe: rip(caduta, { chiuse: { "qui:aaaa1111": { da: ora } } }),
+}));
+"""
+
+
+def hz314(repo: Path, casa: Path) -> str | None:
+    """Col limite d'uso attivo o il login scaduto la chiusura automatica non parte, e un suo /fine caduto lascia la sessione
+    viva e visibile, che riparte allo sblocco (#7506). Chiusa dalla persona non riparte."""
+    if not shutil.which("node"):
+        return None
+    mod = repo / "shared/volta/mods/arturo"
+    righe = righe_fine(mod, {"limite": {"righe": [_fine_persona("2026-12-12T10:00:05Z"), _fine_claude("2026-12-12T10:00:20Z", "You've hit your limit", "rate_limit")],
+                                        "agente": {"state": "done"}}})
+    if (righe["limite"].get("errore") or {}).get("tipo") != "limite":
+        return f"la sonda non riconosce il limite d'uso: {righe['limite'].get('errore')}"
+    g = node_fine(mod, casa, PROVA_AUTO_LIMITE, righe)
+    if g["limite"] or g["login"]:
+        return f"la chiusura automatica parte col limite d'uso attivo o il login scaduto: {g['limite']}, {g['login']}"
+    for k in ("sbloccato", "altrove", "passato", "connessione"):
+        if g[k] != ["a"]:
+            return f"la chiusura automatica resta ferma senza motivo ({k}): {g[k]}"
+    if g["sola"] != 0:
+        return "la chiusura automatica sceglie una sessione col turno chiuso da un errore API"
+    for k in ("passo", "passoAttende"):
+        if g[k].get("fai") != "togli" or g[k].get("lasciata") is not True or not g[k].get("perche"):
+            return f"un /fine automatico caduto sul limite ferma la sessione invece di lasciarla aperta ({k}): {g[k]}"
+    if [g["presto"], g["ripresa"], g["vis"]] != [0, 1, 1]:
+        return f"la sessione lasciata aperta non si vede o non riparte allo sblocco: {[g['presto'], g['ripresa'], g['vis']]}"
+    if g["riaperta"] != 0 or g["chiusaDaTe"] != 0:
+        return f"riparte da sola una sessione riaperta da un congedo o chiusa dalla persona: {g['riaperta']}, {g['chiusaDaTe']}"
+    return None
+
+
+# I metodi veri di congedo.js su un oggetto finto, con le funzioni vere di sessioni.js (HZ282 le ha finte).
+PROVA_CONGEDO_VERO = r"""
+import fs from "node:fs";
+import * as S from "./sessioni.mjs";
+const dati = JSON.parse(fs.readFileSync(new URL("./dati.json", import.meta.url), "utf-8"));
+const testo = fs.readFileSync(dati.congedo, "utf-8").replace(/\n  },\n/g, "\n  }\n");
+const metodo = (firma) => {
+  const i = testo.indexOf("\n  " + firma);
+  if (i < 0) throw new Error("manca " + firma);
+  return testo.slice(i + 1, testo.indexOf("\n  }\n", i) + 4);
+};
+const corpi = ["guardaSchede(cx) {", "passiCongedo(cx) {", "async congedaFerme(cx) {", "autoSalta(kc, s) {"].map(metodo).join("\n");
+export const numero = (nome) => Number(new RegExp(`const ${nome} = (\\d+);`).exec(testo)[1]);
+function nuovo(x = {}) {
+  const m = { store: {}, avvisi: [], registro: [], azioni: [], congedate: [], terminali: [], schede: {}, scritti: 0, ...x };
+  const v = { ...S, SPARITE_MAX: numero("SPARITE_MAX"), AUTO_PAUSA_MS: 3 * 3600000, terminals: () => m.terminali, schedeAgganciate: () => ({ ...m.schede }),
+    agganciFalliti: () => ({}), scordaFoto() {}, shared: (k) => m.store[k] ?? null, setShared: (k, y) => { m.store[k] = y; },
+    notify: (n) => m.avvisi.push(`${n.title} | ${n.body}`), registra: (e, d) => m.registro.push(d?.esito ?? e), tettoDi: () => 1000,
+    config: async () => ({ congedo: { modo: "acceso", dopoMin: 60 } }), readTextFile: async () => null, writeTextFile: async () => { m.scritti += 1; },
+    congedaSessione: async (c) => m.congeda(c), azioneSessione: async (s, verbo) => { m.azioni.push(`${verbo}:${s.id}`); return { ok: true }; },
+    congedaDalVivo: async (s) => { m.azioni.push(`vivo:${s.id}`); return m.vivo ?? { ok: true }; } };
+  const C = new Function(...Object.keys(v), `return class {\n${corpi}\n}`)(...Object.values(v));
+  const o = new C(), corse = [];
+  o.cartella = "/nessuna"; o.schede = {}; o.congedo = {}; o.dati = { macchine: [], sessioni: [] };
+  o.congedi = () => m.store["arturo.volta.congedi"] ?? {};
+  o.aggiorna = o.riapri = () => {};
+  o.ricorda = (c) => m.azioni.push(`ricorda:${c.id}`);
+  o.congeda = (c) => m.congedate.push(c.id);
+  const cx = { spawn: (fn) => corse.push(fn(cx)), notify() {} };
+  m.passi = async () => { o.passiCongedo(cx); await Promise.all(corse.splice(0)); };
+  return { m, o, cx };
+}
+const b = (x) => ({ host: "qui", sessionId: `${x.id}-s`, tipo: "background", questa: true, macchina: "M", stato: "ferma", chi: "claude", coda: "Fatto.", titolo: x.id,
+  interazione: new Date(Date.now() - 3 * 3600000).toISOString(), ultimo: new Date(Date.now() - 3 * 3600000).toISOString(), attach: ["claude", "attach", x.id], ...x });
+// un congedo in "attende" sulla sessione A, e una risposta di congeda: cosa resta dopo il passo
+async function passo(congeda, { c = {}, s = {}, vivo } = {}) {
+  const { m, o } = nuovo({ congeda: () => congeda, vivo });
+  o.dati = { macchine: [], sessioni: [b({ id: "A", ...s })] };
+  m.store["arturo.volta.congedi"] = { "qui:A": { id: "A", sessionId: "A-s", host: "qui", titolo: "A", fase: "attende", da: Date.now(), dal: Date.now(), ...c } };
+  await m.passi();
+  return { azioni: m.azioni, congedi: o.congedi(), avvisi: m.avvisi, registro: m.registro, autoNo: Object.keys(o.autoNo ?? {}) };
+}
+const out = {};
+if (dati.modo === "rifiuti") {
+  out.muta = await passo(dati.muta);
+  out.mutaUltima = await passo(dati.muta, { c: { tentativi: 3 } });
+  out.rifiutata = await passo({ rifiutata: true, errore: "è aperta in un'altra scheda" });
+  out.copia = await passo({ ok: true, copia: { id: "B", sessionId: "B-s" } });
+  out.sparitaFerma = await passo({ rifiutata: true, fiducia: true, prompt: "/fine", sparita: true, errore: "la cartella non c'è più" }, { s: { dorme: true } });
+  out.sparitaViva = await passo({ rifiutata: true, fiducia: true, prompt: "/fine", sparita: true, errore: "la cartella non c'è più" });
+  out.sparitaAuto = await passo({ rifiutata: true, fiducia: true, prompt: "/fine", sparita: true, errore: "la cartella non c'è più" }, { s: { dorme: true }, c: { auto: true } });
+  const ora = new Date().toISOString();
+  out.caduta = await passo({ ok: true }, { c: { auto: true }, s: { fineFatta: true, ultimo: ora, interazione: ora, errore: { tipo: "limite", quando: ora }, fineErrata: ora } });
+  out.tagliata = await passo({ ok: true }, { s: { fineFatta: true, chi: "azione" } });
+} else if (dati.modo === "schede") {
+  // `giri`: le schede agganciate a ogni giro; null è un core muto, senza nessun terminale
+  const giri = (l) => {
+    const { m, o, cx } = nuovo();
+    const avvisi = [];
+    for (const n of l) {
+      m.schede = Object.fromEntries(Array.from({ length: n ?? 0 }, (_, k) => [`t${k}`, b({ id: `s${k}` })]));
+      m.terminali = n === null ? [] : [...Object.keys(m.schede), "altra"].map((address) => ({ address }));
+      o.guardaSchede(cx);
+      avvisi.push(m.avvisi.length);
+    }
+    return { congedate: m.congedate, avvisi };
+  };
+  out.chiusa = giri([2, 1, 1]);
+  out.lampo = giri([2, 1, 2, 2]);
+  out.muto = giri([2, null, null, null, 2]);
+  out.molte = giri([5, 0, 0, 0, 0, 0]);
+} else {
+  const prova = async (prepara) => {
+    const { m, o, cx } = nuovo();
+    o.dati = { macchine: [{ macchina: "M", host: "qui", questa: true }, { macchina: "Portatile", host: "portatile" }], sessioni: [b({ id: "A" })] };
+    prepara(m, o);
+    await o.congedaFerme(cx);
+    return m.congedate;
+  };
+  const altrui = (da) => ({ address: "t9", argv: ["/usr/bin/env", `VOLTA_DA=${da}`, "/bin/zsh"], labels: { "arturo.sessione": "qui:A" } });
+  out.libera = await prova(() => {});
+  out.nonLette = await prova((m, o) => { o.schede = null; });
+  out.altroMac = await prova((m) => { m.terminali = [altrui("Portatile")]; });
+  out.altroMacMuto = await prova((m, o) => { m.terminali = [altrui("Portatile")]; o.dati.giuDa = { portatile: Date.now() - 700000 }; });
+  out.limite = await prova((m, o) => { o.dati.sessioni.push(b({ id: "z", errore: { tipo: "login", quando: new Date().toISOString() } })); });
+}
+console.log(JSON.stringify(out));
+"""
+
+
+def congedo_vero(repo: Path, casa: Path, modo: str, **dati) -> dict:
+    mod = repo / "shared/volta/mods/arturo"
+    return node_fine(mod, casa, PROVA_CONGEDO_VERO, {"modo": modo, "congedo": str(mod / "congedo.js"), **dati})
+
+
+HC_MUTO = r"""import json, sys
+if sys.argv[1:3] == ["machine", "ls"]:
+    print(json.dumps({"machines": [{"name": "studio", "target": "u@s", "state": "STATO"}]})); sys.exit(0)
+print(json.dumps({"error": {"message": "studio is unreachable", "kind": "unreachable"}}), file=sys.stderr); sys.exit(1)
+"""
+
+
+def hz315(repo: Path, casa: Path) -> str | None:
+    """Una macchina che non risponde a congeda (#7506): lo script vero lo dice col segno `irraggiungibile`, e passiCongedo
+    riprova /fine fra poco invece di fermare la sessione. Dopo i tentativi la ferma e lo dice."""
+    if not shutil.which("node"):
+        return None
+    mod = repo / "shared/volta/mods/arturo"
+    muta = None
+    for stato in ("connected", "unreachable"):  # cade durante il comando, oppure Herdr la sa già giù
+        (casa / "hc.py").write_text(HC_MUTO.replace("STATO", stato), encoding="utf-8")
+        for auto in ([], ["--auto"]):
+            r = subprocess.run([sys.executable, str(mod / "volta_sonda.py"), "congeda", "studio", "aaaa1111", "aaaa1111-bbbb", "--cartella", "/x/y", *auto],
+                               capture_output=True, text=True, encoding="utf-8", timeout=120,
+                               env={**os.environ, "VOLTA_HC": json.dumps([sys.executable, str(casa / "hc.py")]), "HOME": str(casa), "USERPROFILE": str(casa),
+                                    "HERDR_APP_HOME": str(casa / "app"), "VOLTA_REMOTI": str(casa / f"remoti-{stato}{len(auto)}.json")})
+            muta = json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else {"uscita": r.stderr[-200:]}
+            if muta.get("irraggiungibile") is not True or muta.get("fermata"):
+                return f"congeda su una macchina {stato} non dice che non risponde: {muta}"
+    g = congedo_vero(repo, casa, "rifiuti", muta=muta)
+    c = g["muta"]["congedi"].get("qui:A") or {}
+    if g["muta"]["azioni"] or c.get("fase") != "attende" or c.get("tentativi") != 1 or not c.get("riprova"):
+        return f"una macchina che non risponde ferma la sessione senza /fine invece di riprovare: {g['muta']}"
+    if g["mutaUltima"]["azioni"] != ["stop:A"] or not any("senza /fine" in a for a in g["mutaUltima"]["avvisi"]):
+        return f"dopo i tentativi il congedo non ferma la sessione con l'avviso: {g['mutaUltima']}"
+    return None
+
+
+def hz316(repo: Path, casa: Path) -> str | None:
+    """Due trascrizioni della stessa conversazione (#7506): la sonda legge la più recente, anche con la vecchia già nel
+    registro delle letture, e rifà la ricerca al più ogni COPIE_S secondi, solo per una sessione col processo."""
+    if os.name == "nt":
+        return None  # il claude finto è uno script con shebang
+    mod = repo / "shared/volta/mods/arturo"
+    (casa / "guida.py").write_text(
+        "import glob, json, os, re, sys, time\nsys.dont_write_bytecode = True\nsys.path.insert(0, sys.argv[1])\nimport volta_sonda as vs\n"
+        "src, rad, sid = vs.SONDA, sys.argv[2], 'aaaa1111-b'\n"
+        "conta = [0]\n"
+        "class G:\n    @staticmethod\n    def glob(p):\n        conta[0] += 1\n        return sorted(glob.glob(p), key=lambda x: 'nuova' in x)\n"
+        "g = dict(CODA_MAX=400000, json=json, re=re, glob=G, os=os, time=time, radice=rad, letture={})\n"
+        "exec(re.search(r'def testo\\(c\\):\\n(?:[ \\t].*\\n)+', src)[0], g)\n"
+        "exec(src[src.index('VUOTO = '):src.index('# il terminale di Herdr delle sole interattive')], g)\n"
+        "def f(d, tx, eta):\n    p = os.path.join(rad, 'projects', d, sid + '.jsonl'); os.makedirs(os.path.dirname(p), exist_ok=True)\n"
+        "    open(p, 'w').write(''.join(json.dumps(x) + '\\n' for x in [{'type': 'user', 'timestamp': '2026-12-12T01:00:00Z', 'message': {'content': 'ciao'}},\n"
+        "        {'type': 'assistant', 'timestamp': '2026-12-12T01:01:00Z', 'message': {'content': [{'type': 'text', 'text': tx}]}}]))\n"
+        "    t = time.time() - eta; os.utime(p, (t, t))\n"
+        "leggi = lambda viva: g['coda_sola'](sid, viva)['risposta']\n"
+        "f('vecchia', 'VECCHIA', 30000); out = {'prima': leggi(True)}\n"
+        "f('nuova', 'NUOVA', 10); out['subito'] = leggi(True); out['cerche'] = conta[0]\n"
+        "g['letture'][sid]['cercata'] -= g['COPIE_S'] + 1; out['spenta'] = leggi(False); out['dopo'] = leggi(True); out['ancora'] = leggi(True)\n"
+        "out['cercheDopo'] = conta[0]; g['letture'].clear(); out['vuota'] = leggi(False)\nprint(json.dumps(out))\n", encoding="utf-8")
+    r = subprocess.run([sys.executable, str(casa / "guida.py"), str(mod), str(casa / "radice")], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    if r.returncode != 0:
+        return f"coda_sola non legge una sessione viva con due trascrizioni: {(r.stderr or r.stdout).strip()[-200:]}"
+    g = json.loads(r.stdout.strip().splitlines()[-1])
+    if g != {"prima": "VECCHIA", "subito": "VECCHIA", "cerche": 1, "spenta": "VECCHIA", "dopo": "NUOVA", "ancora": "NUOVA", "cercheDopo": 2, "vuota": "NUOVA"}:
+        return f"con due trascrizioni la sonda legge la vecchia, o cerca a ogni giro: {g}"
+    # la sonda intera passa `viva` a chi ha il processo
+    radice = casa / ".claude"
+    for d, tx, eta in (("a-vecchia", "VECCHIA", 30000), ("b-nuova", "NUOVA", 10)):
+        f = radice / "projects" / d / "aaaa1111-b.jsonl"
+        f.parent.mkdir(parents=True)
+        f.write_text(json.dumps(_fine_claude("2026-12-12T01:00:00Z", tx)) + "\n", encoding="utf-8")
+        os.utime(f, (time.time() - eta,) * 2)
+    f = radice / "projects" / "a-vecchia" / "aaaa1111-b.jsonl"
+    finto = casa / "claude"
+    finto.write_text("#!/bin/sh\necho '%s'\n" % json.dumps([{"id": "aaaa1111", "sessionId": "aaaa1111-b", "kind": "background", "state": "idle", "status": "idle",
+                                                             "pid": 5, "startedAt": 9999999999999, "cwd": "/tmp"}]), encoding="utf-8")
+    finto.chmod(0o755)
+    (casa / "intera.py").write_text("import sys\nsys.dont_write_bytecode = True\nsys.path.insert(0, sys.argv[1])\nimport volta_sonda as vs\n"
+                                    "src = vs.SONDA.replace('cl = trova_claude()', 'cl = sys.argv[1]')\nsys.argv = ['x', sys.argv[2]]\n"
+                                    "exec(compile(src, 'sonda', 'exec'), {'T': 20, '__name__': 'sonda'})\n", encoding="utf-8")
+
+    def giro():
+        r = subprocess.run([sys.executable, str(casa / "intera.py"), str(mod), str(finto)], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                           env={**os.environ, "HOME": str(casa), "USERPROFILE": str(casa), "CLAUDE_CONFIG_DIR": str(radice), "HERDR_APP_HOME": str(casa / "app")})
+        return json.loads(r.stdout.strip().splitlines()[-1])["sessioni"][0].get("risposta")
+    giro()
+    letture = radice / "cache" / "volta-letture.json"
+    reg = json.loads(letture.read_text(encoding="utf-8"))
+    reg["aaaa1111-b"].update(file=str(f), ino=f.stat().st_ino, pos=f.stat().st_size, cercata=0)
+    reg["aaaa1111-b"]["stato"]["risposta"] = "VECCHIA"
+    letture.write_text(json.dumps(reg), encoding="utf-8")
+    if giro() != "NUOVA":
+        return "la sonda resta sulla trascrizione vecchia di una sessione col processo"
+    return None
+
+
+def hz317(repo: Path, casa: Path) -> str | None:
+    """guardaSchede vera (#7506): una scheda chiusa va in congedo al secondo giro; un core muto, una scheda via per un giro
+    solo e più di SPARITE_MAX schede sparite insieme non chiudono niente, e l'avviso delle tante arriva al terzo giro."""
+    if not shutil.which("node"):
+        return None
+    g = congedo_vero(repo, casa, "schede")
+    if g["chiusa"]["congedate"] != ["s1"]:
+        return f"una scheda chiusa non va in congedo una volta: {g['chiusa']}"
+    if g["lampo"]["congedate"]:
+        return f"una scheda via per un giro solo va in congedo: {g['lampo']}"
+    if g["muto"]["congedate"]:
+        return f"un core muto manda in congedo le schede aperte: {g['muto']}"
+    if g["molte"]["congedate"]:
+        return f"cinque schede sparite insieme vanno in congedo: {g['molte']}"
+    if g["molte"]["avvisi"] != [0, 0, 0, 1, 1, 1]:
+        return f"l'avviso delle tante schede sparite non arriva una volta, al terzo giro: {g['molte']['avvisi']}"
+    return None
+
+
+def hz318(repo: Path, casa: Path) -> str | None:
+    """Gli esiti di congeda in passiCongedo (#7506): un rifiuto non ferma niente, una copia porta con sé il congedo, una
+    cartella sparita chiude solo una sessione senza processo, un /fine automatico caduto la lascia aperta."""
+    if not shutil.which("node"):
+        return None
+    g = congedo_vero(repo, casa, "rifiuti", muta={"errore": "x", "irraggiungibile": True})
+    if g["rifiutata"]["azioni"] or g["rifiutata"]["congedi"] or not any(a.startswith("A: resta aperta") for a in g["rifiutata"]["avvisi"]):
+        return f"un congedo della persona rifiutato dalla macchina ferma la sessione: {g['rifiutata']}"
+    if sorted(g["copia"]["congedi"]) != ["qui:B"] or g["copia"]["azioni"]:
+        return f"il congedo passato alla copia lascia la voce di prima nel registro: {g['copia']}"
+    if g["sparitaFerma"]["azioni"] != ["stop:A"] or not any("chiusa senza /fine" in a for a in g["sparitaFerma"]["avvisi"]):
+        return f"con la cartella sparita una sessione senza processo non si chiude più: {g['sparitaFerma']}"
+    if g["sparitaViva"]["azioni"] != ["vivo:A"] or (g["sparitaViva"]["congedi"].get("qui:A") or {}).get("fase") != "fine":
+        return f"con la cartella sparita /fine non va nella sessione viva: {g['sparitaViva']}"
+    if g["sparitaAuto"]["azioni"] or g["sparitaAuto"]["congedi"]:
+        return f"la chiusura automatica ferma una sessione con la cartella sparita: {g['sparitaAuto']}"
+    c = g["caduta"]
+    if c["azioni"] or c["congedi"] or c["autoNo"] != ["qui:A"] or len(c["avvisi"]) != 1:
+        return f"un /fine automatico caduto ferma la sessione, la nasconde o ci riprova subito: {c}"
+    t = g["tagliata"]["congedi"].get("qui:A") or {}
+    if t.get("rifatta") is not True or t.get("fase") != "fine":
+        return f"un /fine rifatto dopo un'interruzione non si segna, e si rifà senza fine: {g['tagliata']}"
+    return None
+
+
+def hz319(repo: Path, casa: Path) -> str | None:
+    """La chiusura automatica (#7506) non sceglie una sessione con la scheda aperta da un altro Mac, anche staccata dopo 45
+    minuti; una macchina muta non protegge. Senza le schede lette, o col login scaduto, non parte."""
+    if not shutil.which("node"):
+        return None
+    g = congedo_vero(repo, casa, "auto")
+    if g["libera"] != ["A"] or g["altroMacMuto"] != ["A"]:
+        return f"la chiusura automatica non sceglie più una sessione ferma: {g}"
+    for k, perche in (("nonLette", "prima di sapere quali schede sono aperte"), ("altroMac", "su una sessione con la scheda aperta da un altro Mac"),
+                      ("limite", "col login scaduto")):
+        if g[k]:
+            return f"la chiusura automatica parte {perche}: {g[k]}"
+    return None
+
+
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ201": hz201, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207, "HZ208": hz208, "HZ209": hz209, "HZ210": hz210, "HZ211": hz211, "HZ212": hz212, "HZ213": hz213, "HZ214": hz214, "HZ215": hz215, "HZ216": hz216, "HZ217": hz217, "HZ218": hz218, "HZ219": hz219, "HZ220": hz220, "HZ221": hz221, "HZ222": hz222, "HZ223": hz223, "HZ224": hz224, "HZ225": hz225, "HZ226": hz226, "HZ227": hz227, "HZ228": hz228, "HZ229": hz229, "HZ230": hz230, "HZ231": hz231, "HZ232": hz232, "HZ233": hz233, "HZ234": hz234, "HZ235": hz235, "HZ236": hz236, "HZ237": hz237, "HZ238": hz238, "HZ239": hz239, "HZ241": hz241, "HZ242": hz242, "HZ243": hz243, "HZ244": hz244, "HZ245": hz245, "HZ246": hz246, "HZ247": hz247, "HZ248": hz248, "HZ249": hz249, "HZ250": hz250, "HZ251": hz251, "HZ252": hz252, "HZ253": hz253, "HZ254": hz254, "HZ255": hz255, "HZ256": hz256, "HZ257": hz257, "HZ258": hz258, "HZ259": hz259, "HZ260": hz260, "HZ261": hz261, "HZ262": hz262, "HZ263": hz263, "HZ270": hz270, "HZ271": hz271, "HZ280": hz280, "HZ281": hz281, "HZ282": hz282, "HZ283": hz283, "HZ285": hz285, "HZ286": hz286, "HZ287": hz287, "HZ288": hz288, "HZ290": hz290, "HZ291": hz291, "HZ295": hz295, "HZ296": hz296, "HZ297": hz297, "HZ298": hz298, "HZ299": hz299, "HZ300": hz300, "HZ301": hz301, "HZ302": hz302, "HZ303": hz303, "HZ304": hz304, "HZ305": hz305, "HZ310": hz310, "HZ311": hz311, "HZ312": hz312, "HZ313": hz313, "HZ314": hz314, "HZ315": hz315, "HZ316": hz316, "HZ317": hz317, "HZ318": hz318, "HZ319": hz319}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -23110,7 +23578,8 @@ VELENI = [
     ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', 'if tt and (a.get("riuscita") or "") > tt[-1]["ora"]:', 'if False:'),
     ('HZ163', 'shared/volta/mods/arturo/sessioni.js', '  if (s.stato === "lavora" || s.stato === "aspetta" || s.aspetta || s.carta) return null;', '  if (s.stato === "lavora") return null;'),
     ('HZ163', 'shared/volta/mods/arturo/sessioni.js', 'if (tt.length >= RIPRESA_TENTATIVI || tt.some((x) => x.errore === e.quando)) return null;', 'if (tt.length > RIPRESA_TENTATIVI) return null;'),
-    ('HZ163', 'shared/volta/mods/arturo/sessioni.js', '!s.vecchia && !s.errore && fase(s) === "attesa"', '!s.vecchia && fase(s) === "attesa"'),
+    ('HZ163', 'shared/volta/mods/arturo/sessioni.js', '!s.vecchia && !fineErrata(s) && fase(s) === "attesa"',
+     '!s.vecchia && fase(s) === "attesa"'),
     ('HZ163', 'shared/volta/mods/arturo/sessioni.js', 'return tt.length && String(s?.riuscita ?? "") > tt[tt.length - 1].ora ? [] : tt;', 'return tt;'),
     ('HZ163', 'shared/volta/mods/arturo/sessioni.js', 'Number(e.sblocco) * 1000 + RIPRESA_DOPO_SBLOCCO_MS', 'Number(e.sblocco) * 1000'),
     ('HZ162', 'shared/volta/mods/arturo/volta_sonda.py', 'if k not in VOLATILI', 'if True'),
@@ -23187,7 +23656,8 @@ VELENI = [
     ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '  if (riaperta(c, s)) return { fai: "togli", riaperta: true };\n', ''),
     ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '(Date.parse(s.persona || "") || 0) > Number(c.da) + RIAPERTA_MARGINE_MS', '(Date.parse(s.persona || "") || 0) > 0'),
     ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '  if (!c || !copia?.id || copia.id === c.id) return null;', '  return null;'),
-    ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '    if ((c.fineFatta || s.fineFatta === true) && s.stato !== "lavora") return s.errore ? { fai: "stop", fase: "ferma", avviso: fineCaduto(nome, s) } : { fai: "stop", fase: "ferma", salvata: true };', ''),
+    ('HZ152', 'shared/volta/mods/arturo/sessioni.js', '      if (fineFinita(s)) return { fai: "stop", fase: "ferma", salvata: true };\n',
+     ''),
     ('HZ152', 'shared/volta/mods/arturo/volta_sonda.py', '            if not st["fineFatta"] and not tx.startswith(("Another Claude session sent a message", "<agent-message")):', '            if not st["fineFatta"]:'),
     ('HZ152', 'shared/volta/mods/arturo/volta_sonda.py', '            if not st["fineFatta"] and not tx.startswith(("Another Claude session sent a message", "<agent-message")):', '            if not tx.startswith(("Another Claude session sent a message", "<agent-message")):'),
     ('HZ152', 'shared/volta/mods/arturo/congedo.js', '        this.riapri(s);\n        registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "riaperta" });', '        this.ricorda(c);\n        registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "riaperta" });'),
@@ -23239,9 +23709,12 @@ VELENI = [
     ('HZ149', 'shared/volta/mods/arturo/microfono.js', '    host = remota;\n', ''),
     ('HZ149', 'shared/volta/mods/arturo/microfono.js', '    if (argv.some((a) => /(^|[\\\\/])ssh(\\.exe)?$/i.test(String(a)))) return null;\n', ''),
     ('HZ149', 'shared/volta/mods/arturo/vista.js', ' && !chiusa(s) && mia(t, ioQui(), shared("arturo.volta.macchine"))) return this.fare(s', ' && !chiusa(s)) return this.fare(s'),
-    ('HZ146', 'shared/volta/mods/arturo/volta_sonda.py', '    return s.get("fineFatta") is True and stato(s) != "aspetta"', '    return s.get("fineFatta") is True'),
-    ('HZ146', 'shared/volta/mods/arturo/sessioni.js', '    if ((c.fineFatta || s.fineFatta === true) && s.stato !== "lavora")', '    if (c.fineFatta && s.stato !== "lavora")'),
-    ('HZ147', 'shared/volta/mods/arturo/sessioni.js', '    if ((c.fineFatta || s.fineFatta === true) && s.stato !== "lavora")', '    if ((c.fineFatta || chiestaInFine(s)) && s.stato !== "lavora")'),
+    ('HZ146', 'shared/volta/mods/arturo/volta_sonda.py', '    return fine_finita(s) and stato(s) != "aspetta"',
+     '    return fine_finita(s)'),
+    ('HZ146', 'shared/volta/mods/arturo/sessioni.js', '    const aMeta = s.fineFatta === true && s.stato !== "lavora";',
+     '    const aMeta = false;'),
+    ('HZ147', 'shared/volta/mods/arturo/sessioni.js', '    const aMeta = s.fineFatta === true && s.stato !== "lavora";',
+     '    const aMeta = chiestaInFine(s) && s.stato !== "lavora";'),
     ('HZ147', 'shared/volta/mods/arturo/sessioni.js', '  const l = (dati.sessioni ?? []).filter((s) => !chiusa(s) && !inChiusura(s) && !via.has(chiave(s)) && !chiusaDaTe(s, chiuse));', '  const l = (dati.sessioni ?? []).filter((s) => !chiusa(s) && !via.has(chiave(s)) && !chiusaDaTe(s, chiuse));'),
     ('HZ147', 'shared/volta/mods/arturo/sessioni.js', '  for (const c of Object.values(congedi ?? {})) if (c?.copiaDi) via.add(chiave({ host: c.host, id: c.copiaDi }));\n', ''),
     ('HZ147', 'shared/volta/mods/arturo/congedo.js', '      if (p.fai === "fine") scrivi({ fase: "fine", dal: Date.now() });\n', ''),
@@ -23496,12 +23969,17 @@ VELENI = [
     ('HZ110', 'shared/volta/mods/arturo/sessioni.js', '  if (ora - v.da < tetto) return { fai: "aspetta" };', '  return { fai: "lancia" };'),
     ('HZ110', 'shared/volta/mods/arturo/sessioni.js', '  return ora - v.da < tetto + ARTURO_PAUSA_MS ? { fai: "appeso" } : { fai: "lancia" };', '  return { fai: "appeso" };'),
     ('HZ110', 'shared/volta/mods/arturo/dati.js', '  if (passo.fai === "aspetta") return voli[chiave].p;\n', ''),
-    ('HZ108', 'shared/volta/mods/arturo/sessioni.js', '    else if (s.stato === "errore" && !((Date.parse(s.persona', '    else if (!((Date.parse(s.persona'),
+    ('HZ108', 'shared/volta/mods/arturo/sessioni.js', '    else if (s.stato === "errore" && !fineErrata(s) &&',
+     '    else if (!fineErrata(s) &&'),
     ('HZ280', 'shared/volta/mods/arturo/sessioni.js', ' && !((Date.parse(s.persona || "") || 0) > (Date.parse(s.nata || "") || 0) + RIAPERTA_MARGINE_MS)) out.push({ s, fai: "rm", avviso:', ') out.push({ s, fai: "rm", avviso:'),
-    ('HZ281', 'shared/volta/mods/arturo/sessioni.js', '    if (s.errore && (Date.parse(s.errore.quando || "") || 0) > dal - 5000) return { fai: "stop", fase: "ferma", avviso: fineCaduto(nome, s) };\n', ''),
-    ('HZ281', 'shared/volta/mods/arturo/sessioni.js', 'else if (s.fineFatta && !s.errore && s.stato', 'else if (s.fineFatta && s.stato'),
-    ('HZ281', 'shared/volta/mods/arturo/sessioni.js', 'if (s.errore && (Date.parse(s.errore.quando || "") || 0) > dal - 5000)', 'if (s.errore)'),
-    ('HZ281', 'shared/volta/mods/arturo/sessioni.js', 'return s.errore ? { fai: "stop", fase: "ferma", avviso: fineCaduto(nome, s) } : { fai: "stop", fase: "ferma", salvata: true };', 'return { fai: "stop", fase: "ferma", salvata: true };'),
+    ('HZ281', 'shared/volta/mods/arturo/sessioni.js', '    if (caduta) return passoCaduto(c, nome, s);\n',
+     ''),
+    ('HZ281', 'shared/volta/mods/arturo/sessioni.js', 'else if (fineFinita(s) && s.stato !== "aspetta")',
+     'else if (s.fineFatta && s.stato !== "aspetta")'),
+    ('HZ281', 'shared/volta/mods/arturo/sessioni.js', 'const caduta = s.stato !== "lavora" && Math.max(Date.parse(s.errore?.quando || "") || 0, Date.parse(s.fineErrata || "") || 0) > dal - 5000;',
+     'const caduta = s.stato !== "lavora" && Boolean(s.errore);'),
+    ('HZ281', 'shared/volta/mods/arturo/sessioni.js', '      if (fineErrata(s)) return passoCaduto(c, nome, s);\n',
+     ''),
     ('HZ282', 'shared/volta/mods/arturo/congedo.js', '      const s = libere[0];', '      const s = scelte[0];'),
     ('HZ282', 'shared/volta/mods/arturo/congedo.js', '          if (c.auto) this.autoSalta(kc, s);\n', ''),
     ('HZ282', 'shared/volta/mods/arturo/congedo.js', 'esito: "lasciata aperta", errore: r.errore });\n          this.autoSalta(kc, s);\n', 'esito: "lasciata aperta", errore: r.errore });\n'),
@@ -23516,7 +23994,8 @@ VELENI = [
     ('HZ107', 'shared/volta/mods/arturo/sessioni.js', 'if (!viste?.[k]) avvisi.push', 'avvisi.push'),
     ('HZ107', 'shared/volta/mods/arturo/aperture.js', '  if (rc.errore) return { errore: rc.errore };\n', ''),
     ('HZ107', 'shared/volta/mods/arturo/dati.js', '{ cwd: c.base, timeout: ARTURO_MAX_MS }', '{ cwd: c.base }'),
-    ('HZ108', 'shared/volta/mods/arturo/sessioni.js', 'if (!morta) { if (s.fineFatta) out.push({ s, fai: "stop" }); }', 'if (!morta) out.push({ s, fai: "stop" });'),
+    ('HZ108', 'shared/volta/mods/arturo/sessioni.js', 'if (!morta) { if (fineFinita(s)) out.push({ s, fai: "stop" }); }',
+     'if (!morta) out.push({ s, fai: "stop" });'),
     ('HZ108', 'shared/volta/mods/arturo/sessioni.js', 'ora - tempo(s) < CONGEDO_ORFANO_MS) continue;', 'ora - tempo(s) < 0) continue;'),
     ('HZ108', 'shared/volta/mods/arturo/sessioni.js', '    if (!morta && conScheda.has(chiave(s))) continue;', '    if (conScheda.has(chiave(s))) continue;'),
     ('HZ108', 'shared/volta/mods/arturo/volta.js', '        this.orfaniNo.add(chiave(p.s));\n', ''),
@@ -23589,7 +24068,8 @@ VELENI = [
     ('HZ93', 'shared/volta/mods/arturo/sessioni.js', '    .sort((a, b) => interazione(a) - interazione(b));', '    .sort((a, b) => interazione(b) - interazione(a));'),
     ('HZ93', 'shared/volta/mods/arturo/sessioni.js', '  return Math.max(0, Math.min((opz.ora ?? 3) - ora,', '  return Math.max(0, Math.min((opz.ora ?? 4) - ora,'),
     ('HZ93', 'shared/volta/mods/arturo/sessioni.js', '      vista: v?.vista ?? adesso, ultima: adesso });', '      vista: adesso, ultima: adesso });'),
-    ('HZ93', 'shared/volta/mods/arturo/sessioni.js', '    if ((c.fineFatta || s.fineFatta === true) && s.stato !== "lavora") return s.errore ? { fai: "stop", fase: "ferma", avviso: fineCaduto(nome, s) } : { fai: "stop", fase: "ferma", salvata: true };\n', ''),
+    ('HZ93', 'shared/volta/mods/arturo/sessioni.js', '      if (fineFinita(s)) return { fai: "stop", fase: "ferma", salvata: true };\n',
+     ''),
     ('HZ93', 'shared/volta/mods/arturo/congedo.js', '      if (cfg.modo === "prova") {', '      if (cfg.modo === "provaX") {'),
     ('HZ93', 'shared/volta/mods/arturo/congedo.js', '        await writeTextFile(file, JSON.stringify({ ...reg, modo: "prova", prova }, null, 1), testo);\n        return;', '        await writeTextFile(file, JSON.stringify({ ...reg, modo: "prova", prova }, null, 1), testo);\n        this.congeda({ sessionId: scelte[0].sessionId, auto: true }, cx);\n        return;'),
     ('HZ93', 'shared/volta/mods/arturo/congedo.js', '      if (!libere.length || restanti(fatti, adesso, cfg) < 1) return;', '      if (!libere.length) return;'),
@@ -23832,7 +24312,8 @@ VELENI = [
     ("HZ70", "shared/volta/mods/arturo/volta_sonda.py", "    except FileNotFoundError:\n        return []\n", "    except FileNotFoundError:\n        return None\n"),
     ("HZ70", "shared/volta/mods/arturo/volta_sonda.py", "                 for m in (prima or []) if isinstance(m, dict)", "                 for m in [] if isinstance(m, dict)"),
     ("HZ70", "shared/volta/mods/arturo/volta_sonda.py", '        if "irraggiungibile" in v:\n            return v\n        if not v["questa"]', '        if not v["questa"]'),
-    ("HZ70", "shared/volta/mods/arturo/volta_sonda.py", '        if note is None:\n            return {"errore": "Herdr non dice le macchine: riprova fra poco"}\n', "        note = note or []\n"),
+    ('HZ70', 'shared/volta/mods/arturo/volta_sonda.py', '        if note is None:\n            return {"errore": "Herdr non dice le macchine: riprova fra poco", "irraggiungibile": True}\n',
+     '        note = note or []\n'),
     ("HZ70", "shared/volta/mods/arturo/volta_sonda.py", '"~/.local/bin/hc" + (".exe" if os.name == "nt" else "")', '"~/.local/bin/hc"'),
     ("HZ70", "shared/volta/mods/arturo/volta_sonda.py", '(precedente or {}).get("macchine"), entro, "--fresca" in argv,', 'None, entro, "--fresca" in argv,'),
     ("HZ71", "shared/volta/mods/arturo/volta_sonda.py", "    v = elenco(r.stdout)\n    if v is None:", "    try:\n        v = json.loads(r.stdout)\n    except ValueError:\n        v = None\n    if v is None:"),
@@ -24506,6 +24987,88 @@ VELENI = [
     ('HZ310', 'shared/volta/mods/arturo/volta.js', 'occupate, max: Infinity });', 'occupate });'),
     ('HZ311', 'shared/volta/mods/arturo/volta.js', 'pannelli.map((a) => tt.get(a) ?? { address: a })', 'pannelli.map((a) => terminals().find((x) => x.address === a) ?? { address: a })'),
     ('HZ311', 'shared/volta/mods/arturo/volta.js', '        const p = pp.find((x) => x.terminal === indirizzo);\n', '        const p = panes().find((x) => x.terminal === indirizzo);\n'),
+    ('HZ312', 'shared/volta/mods/arturo/sessioni.js', 's.fineFatta === true && s.chi === "claude" && !fineErrata(s) && s.stato !== "errore";',
+     's.fineFatta === true && !fineErrata(s) && s.stato !== "errore";'),
+    ('HZ312', 'shared/volta/mods/arturo/sessioni.js', '\n  (s.stato === "lavora" || fineFinita(s));',
+     ';'),
+    ('HZ312', 'shared/volta/mods/arturo/sessioni.js', '  (s.stato === "lavora" || fineFinita(s));',
+     '  fineFinita(s);'),
+    ('HZ312', 'shared/volta/mods/arturo/volta_sonda.py', 's.get("fineFatta") is True and s.get("chi") == "claude"',
+     's.get("fineFatta") is True'),
+    ('HZ312', 'shared/volta/mods/arturo/sessioni.js', '{ fai: "fine", fase: "fine", ...(aMeta ? { rifatta: true } : {}) }',
+     '{ fai: "fine", fase: "fine" }'),
+    ('HZ312', 'shared/volta/mods/arturo/sessioni.js', '      if (s.stato === "aspetta" || c.rifatta) return',
+     '      if (s.stato === "aspetta") return'),
+    ('HZ312', 'shared/volta/mods/arturo/sessioni.js', 'return c.rifatta ? { fai: "stop", fase: "ferma", avviso: fineTagliato(nome) } : { fai: "fine"',
+     'return false ? {} : { fai: "fine"'),
+    ('HZ312', 'shared/volta/mods/arturo/sessioni.js', '      if (ora - tempo(s) < FINE_TAGLIATO_MS) return { fai: "attendi" };\n',
+     ''),
+    ('HZ312', 'shared/volta/mods/arturo/sessioni.js', '    if (tagliata) {',
+     '    if (false) {'),
+    ('HZ313', 'shared/volta/mods/arturo/volta_sonda.py', '            st["fineErrata"] = str(d.get("timestamp") or "senza ora") if d.get("isApiErrorMessage") else ""\n',
+     ''),
+    ('HZ313', 'shared/volta/mods/arturo/volta_sonda.py', 'not s.get("errore") and not s.get("fineErrata")',
+     'not s.get("errore")'),
+    ('HZ313', 'shared/volta/mods/arturo/sessioni.js', 'Boolean(s?.errore || s?.fineErrata)',
+     'Boolean(s?.errore)'),
+    ('HZ313', 'shared/volta/mods/arturo/sessioni.js', ', Date.parse(s.fineErrata || "") || 0) > dal - 5000;',
+     ') > dal - 5000;'),
+    ('HZ313', 'shared/volta/mods/arturo/sessioni.js', '    if (s.stato === "errore") return { fai: "togli", avviso: `${nome}: /fine si è fermato con un errore. La sessione resta ferma.` };\n',
+     ''),
+    ('HZ314', 'shared/volta/mods/arturo/sessioni.js', '  if (fermoPerTutte(dati, adesso)) return [];\n',
+     ''),
+    ('HZ314', 'shared/volta/mods/arturo/sessioni.js', ' && String(e.quando ?? "") > riuscita && (e.tipo',
+     ' && (e.tipo'),
+    ('HZ314', 'shared/volta/mods/arturo/sessioni.js', 'filter((s) => s.questa && !s.vecchia);\n  const riuscita',
+     'filter((s) => !s.vecchia);\n  const riuscita'),
+    ('HZ314', 'shared/volta/mods/arturo/sessioni.js', '    if (caduta && c.auto) return passoCaduto(c, nome, s);\n',
+     '    if (caduta && c.auto) return { fai: "stop", fase: "ferma" };\n'),
+    ('HZ314', 'shared/volta/mods/arturo/sessioni.js', '(s.congedo && !s.fineFatta)',
+     's.congedo'),
+    ('HZ314', 'shared/volta/mods/arturo/sessioni.js', ' && !chiusaDaTe(x.s, opz.chiuse))',
+     ')'),
+    ('HZ315', 'shared/volta/mods/arturo/volta_sonda.py', '        if prova.get("irraggiungibile"):\n',
+     '        if False:\n'),
+    ('HZ315', 'shared/volta/mods/arturo/volta_sonda.py', '(m["perche"] or "Herdr non la raggiunge")[:160]), "irraggiungibile": True}',
+     '(m["perche"] or "Herdr non la raggiunge")[:160])}'),
+    ('HZ315', 'shared/volta/mods/arturo/congedo.js', '} else if (r?.irraggiungibile && p.fai === "fine"',
+     '} else if (false && p.fai === "fine"'),
+    ('HZ316', 'shared/volta/mods/arturo/volta_sonda.py', 'f = max(g, key=data_di) if g else None',
+     'f = g[0] if g else None'),
+    ('HZ316', 'shared/volta/mods/arturo/volta_sonda.py', 'manca or (viva and time.time() - cercata >= COPIE_S and',
+     'manca or (viva and'),
+    ('HZ316', 'shared/volta/mods/arturo/volta_sonda.py', 'manca or (viva and time.time()',
+     'manca or (False and time.time()'),
+    ('HZ316', 'shared/volta/mods/arturo/volta_sonda.py', 'coda_di(sid, bool(s.get("pid")))',
+     'coda_di(sid)'),
+    ('HZ317', 'shared/volta/mods/arturo/congedo.js', '    if (!this.dati || !terminals().length) return;',
+     '    if (!this.dati) return;'),
+    ('HZ317', 'shared/volta/mods/arturo/congedo.js', '      if (this.troppe < 3) return;\n',
+     ''),
+    ('HZ317', 'shared/volta/mods/arturo/congedo.js', '      ora.length = 0;\n',
+     ''),
+    ('HZ317', 'shared/volta/mods/arturo/congedo.js', 'const via = ora.filter((c) => forse[chiave(c)]);',
+     'const via = ora;'),
+    ('HZ318', 'shared/volta/mods/arturo/congedo.js', 'if (r?.rifiutata && p.fai !== "rm") {',
+     'if (false) {'),
+    ('HZ318', 'shared/volta/mods/arturo/congedo.js', '          const { [kc]: _, ...resto } = this.congedi();\n          setShared("arturo.volta.congedi", { ...resto, [nuovo.chiave]',
+     '          const resto = this.congedi();\n          setShared("arturo.volta.congedi", { ...resto, [nuovo.chiave]'),
+    ('HZ318', 'shared/volta/mods/arturo/congedo.js', '        if (r?.sparita && !c.auto && dorme(s)) r = { errore: r.errore, fermata: false };\n',
+     ''),
+    ('HZ318', 'shared/volta/mods/arturo/congedo.js', 'if (r?.sparita && !c.auto && dorme(s))',
+     'if (r?.sparita && dorme(s))'),
+    ('HZ318', 'shared/volta/mods/arturo/congedo.js', '      if (p.fai === "togli" && p.lasciata) {',
+     '      if (false) {'),
+    ('HZ318', 'shared/volta/mods/arturo/congedo.js', '        scrivi(null);\n        this.autoSalta(kc, s);\n        registra(',
+     '        scrivi(null);\n        registra('),
+    ('HZ318', 'shared/volta/mods/arturo/congedo.js', '      if (p.rifatta) scrivi({ rifatta: true });\n',
+     ''),
+    ('HZ319', 'shared/volta/mods/arturo/congedo.js', '    if (this.autoLavora || !this.dati || !this.schede) return;',
+     '    if (this.autoLavora || !this.dati) return;'),
+    ('HZ319', 'shared/volta/mods/arturo/congedo.js', '        if (k) conScheda.add(k);\n',
+     ''),
+    ('HZ319', 'shared/volta/mods/arturo/congedo.js', 'da && !giu.has(String(da).toLowerCase()) ? etichettaVista(t) : null',
+     'da ? etichettaVista(t) : null'),
 ]
 
 
