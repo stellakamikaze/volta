@@ -22750,7 +22750,7 @@ if (dati.modo === "rifiuti") {
   out.chiusa = giri([2, 1, 1]);
   out.lampo = giri([2, 1, 2, 2]);
   out.muto = giri([2, null, null, null, 2]);
-  out.molte = giri([5, 0, 0, 0, 0, 0]);
+  out.molte = giri([5, 0, 0, 0, 0, 0, 0, 0]);
 } else {
   const prova = async (prepara) => {
     const { m, o, cx } = nuovo();
@@ -22882,7 +22882,7 @@ def hz317(repo: Path, casa: Path) -> str | None:
         return f"un core muto manda in congedo le schede aperte: {g['muto']}"
     if g["molte"]["congedate"]:
         return f"cinque schede sparite insieme vanno in congedo: {g['molte']}"
-    if g["molte"]["avvisi"] != [0, 0, 0, 1, 1, 1]:
+    if g["molte"]["avvisi"] != [0, 0, 0, 1, 1, 1, 1, 1]:
         return f"l'avviso delle tante schede sparite non arriva una volta, al terzo giro: {g['molte']['avvisi']}"
     return None
 
@@ -22901,8 +22901,8 @@ def hz318(repo: Path, casa: Path) -> str | None:
         return f"con la cartella sparita una sessione senza processo non si chiude più: {g['sparitaFerma']}"
     if g["sparitaViva"]["azioni"] != ["vivo:A"] or (g["sparitaViva"]["congedi"].get("qui:A") or {}).get("fase") != "fine":
         return f"con la cartella sparita /fine non va nella sessione viva: {g['sparitaViva']}"
-    if g["sparitaAuto"]["azioni"] or g["sparitaAuto"]["congedi"]:
-        return f"la chiusura automatica ferma una sessione con la cartella sparita: {g['sparitaAuto']}"
+    if g["sparitaAuto"]["azioni"] or g["sparitaAuto"]["congedi"] or len(g["sparitaAuto"]["avvisi"]) != 1:
+        return f"la chiusura automatica ferma una sessione con la cartella sparita, o non lo dice: {g['sparitaAuto']}"
     c = g["caduta"]
     if c["azioni"] or c["congedi"] or c["autoNo"] != ["qui:A"] or len(c["avvisi"]) != 1:
         return f"un /fine automatico caduto ferma la sessione, la nasconde o ci riprova subito: {c}"
@@ -25027,10 +25027,8 @@ VELENI = [
      's.congedo'),
     ('HZ314', 'shared/volta/mods/arturo/sessioni.js', ' && !chiusaDaTe(x.s, opz.chiuse))',
      ')'),
-    ('HZ315', 'shared/volta/mods/arturo/volta_sonda.py', '        if prova.get("irraggiungibile"):\n',
-     '        if False:\n'),
-    ('HZ315', 'shared/volta/mods/arturo/volta_sonda.py', '(m["perche"] or "Herdr non la raggiunge")[:160]), "irraggiungibile": True}',
-     '(m["perche"] or "Herdr non la raggiunge")[:160])}'),
+    ('HZ315', 'shared/volta/mods/arturo/volta_sonda.py', '        if prova.get("irraggiungibile"):\n            return {"errore": prova["errore"], "fermata": False, "irraggiungibile": True}\n        # La cartella sparita (un worktree tolto) o un permesso di macOS in attesa: la ripresa cadrebbe di sicuro, e lo\n        # stop lasciava la sessione ferma senza /fine. `fiducia` e `prompt` fanno provare /fine nella sessione viva.\n        if prova.get("sparita") or prova.get("permesso"):\n            return dict({"errore": "%s. Non la fermo: da ferma non potrei riprenderla." % prova["errore"], "rifiutata": True,\n                         "fermata": False, "prompt": prompt, "fiducia": True}, **segni(prova, "sparita"))\n    fermata = azione(nome, "stop", sid_lavoro, congedo=True, regola=regola)  # già ferma risponde con un errore: si va avanti\n    if fermata.get("rifiutata"):\n        return {"errore": fermata["errore"], "rifiutata": True, "fermata": False}\n    if fermata.get("irraggiungibile"):  # la riprova è sicura: se lo stop era passato, la ripresa parte da ferma\n        return {"errore": fermata["errore"], "fermata": False, "irraggiungibile": True}\n    r = nasci(nome, prompt, None, cartella, riprendi=session_id, stessa=True, lavoro=sid_lavoro)\n    if r.get("errore") and not str(r["errore"]).startswith("è partita"):\n        # una copia nata ma senza processo resta da fermare: Volta la ferma con l\'originale\n        copia = {"copia": {"id": r["copia"], "sessionId": r["copia"]}} if ID.fullmatch(str(r.get("copia") or "")) else {}\n        irr = {} if fermata.get("ok") else segni(r, "irraggiungibile")',
+     '        if False:\n            return {"errore": prova["errore"], "fermata": False, "irraggiungibile": True}\n        # La cartella sparita (un worktree tolto) o un permesso di macOS in attesa: la ripresa cadrebbe di sicuro, e lo\n        # stop lasciava la sessione ferma senza /fine. `fiducia` e `prompt` fanno provare /fine nella sessione viva.\n        if prova.get("sparita") or prova.get("permesso"):\n            return dict({"errore": "%s. Non la fermo: da ferma non potrei riprenderla." % prova["errore"], "rifiutata": True,\n                         "fermata": False, "prompt": prompt, "fiducia": True}, **segni(prova, "sparita"))\n    fermata = azione(nome, "stop", sid_lavoro, congedo=True, regola=regola)  # già ferma risponde con un errore: si va avanti\n    if fermata.get("rifiutata"):\n        return {"errore": fermata["errore"], "rifiutata": True, "fermata": False}\n    if False:  # la riprova è sicura: se lo stop era passato, la ripresa parte da ferma\n        return {"errore": fermata["errore"], "fermata": False, "irraggiungibile": True}\n    r = nasci(nome, prompt, None, cartella, riprendi=session_id, stessa=True, lavoro=sid_lavoro)\n    if r.get("errore") and not str(r["errore"]).startswith("è partita"):\n        # una copia nata ma senza processo resta da fermare: Volta la ferma con l\'originale\n        copia = {"copia": {"id": r["copia"], "sessionId": r["copia"]}} if ID.fullmatch(str(r.get("copia") or "")) else {}\n        irr = {}'),
     ('HZ315', 'shared/volta/mods/arturo/congedo.js', '} else if (r?.irraggiungibile && p.fai === "fine"',
      '} else if (false && p.fai === "fine"'),
     ('HZ316', 'shared/volta/mods/arturo/volta_sonda.py', 'f = max(g, key=data_di) if g else None',
