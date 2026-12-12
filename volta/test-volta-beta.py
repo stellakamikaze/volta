@@ -398,6 +398,14 @@ def vb03(radice: Path) -> str | None:
         return "la seconda corsa riscrive le scelte della persona: %s" % {k: c.get(k) for k in ("ripresa", "chi", "congedo", "base")}
     if not (b.app / "segno").is_file() or len(b.registro("codesign")) != 1 or b.registro("core") != ["installato"]:
         return "la seconda corsa rimette l'app o il core: codesign %d, core %s" % (len(b.registro("codesign")), b.registro("core"))
+    # un arturo.json con una virgola di troppo: si ferma con la riga, il file resta e una copia va accanto
+    f, buono = b.app_home / "arturo.json", (b.app_home / "arturo.json").read_text(encoding="utf-8")
+    rotto = buono.rstrip()[:-1].rstrip() + ",\n}\n"
+    f.write_text(rotto, encoding="utf-8")
+    rc, out = b.installa()
+    copie = [p.read_text(encoding="utf-8") for p in b.app_home.glob("arturo.json.rotto-*")]
+    if rc != 1 or "VOLTA ERRORE: non riesco a leggere" not in out or f.read_text(encoding="utf-8") != rotto or copie != [rotto]:
+        return "un arturo.json rotto si riscrive o non lo dice: rc %d, copie %d, %s" % (rc, len(copie), out[-300:])
     # firma rifiutata: niente app, niente finestra, niente controllo orario
     b = nuovo(radice)
     (b.dati / "firma-rifiutata").touch()
@@ -798,6 +806,7 @@ VELENI = [
     ('VB03', 'volta/beta/installa.sh', '    if [ -n "$base" ]; then PROJECTS_BASE=$base\n', '    if false; then PROJECTS_BASE=$base\n'),
     ('VB02', 'volta/beta/installa.sh', '    else PROJECTS_BASE=$HOME/Progetti; fi', '    else PROJECTS_BASE=$HOME/Documents/ClaudeCode; fi'),
     ('VB02', 'volta/beta/installa.sh', '  export PROJECTS_BASE\n', ''),
+    ('VB03', 'volta/beta/installa.sh', '    sys.exit(3)\n', '    c = {}\n'),
     ('VB02', 'volta/beta/installa.sh', '    elif [ -d "$HOME/Documents/ClaudeCode" ]; then', '    elif false; then'),
     ('VB02', 'volta/beta/installa.sh', '    if [ "$documenti" = 1 ]; then', '    if true; then'),
     ('VB02', 'volta/beta/installa.sh', '    "$HOME/Documents"|"$HOME/Documents/"*) documenti=1 ;;', '    "$HOME/Documenti"*) documenti=1 ;;'),

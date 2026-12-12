@@ -209,6 +209,10 @@ VM93 (con gpg) un tag firmato GPG col marcatore SSH scritto nel messaggio è "co
      l'ultimo marcatore, quello che git verifica (12/12/2026)
 VM94 su Windows (simulato con ctypes.windll finto) il core si aggiorna solo a computer fermo da 30 minuti; nella
      sessione 0 o senza misura aspetta (12/12/2026)
+VM96 un arturo.json che non si legge non è un arturo.json che manca (12/12/2026): attiva, disattiva, manuale e
+     automatico si fermano con la riga dell'errore, il file resta com'è e una copia va in arturo.json.rotto-<data>,
+     una sola per lo stesso testo; controlla dà "errore" col motivo e non SPENTO, e `stato` lo porta a Volta;
+     un file vuoto vale come uno che manca
 """
 from __future__ import annotations
 
@@ -225,7 +229,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -4242,11 +4246,55 @@ def vm94(b: Banco):
     return None
 
 
-PROVE = {"VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def vm96(b: Banco):
+    f = b.app / "arturo.json"
+    rotto = '{\n  "base": "/lavori",\n  "chi": "ada",\n}\n'
+    f.write_text(rotto, encoding="utf-8")
+    for args in (("attiva", b.url()), ("disattiva",), ("manuale",), ("automatico",)):
+        rc, out = b.lancia(*args)
+        if rc != 1 or "arturo.json" not in out or "riga " not in out or "Traceback" in out:
+            return f"{args[0]} con arturo.json rotto non si ferma con la riga: rc {rc}, {out[-300:]}"
+        if f.read_text(encoding="utf-8") != rotto:
+            return f"{args[0]} ha riscritto un arturo.json che non sa leggere"
+        for c in b.app.glob("arturo.json.rotto-2*"):  # come se fosse di un altro giorno: non se ne aggiunge una
+            c.rename(c.with_name("arturo.json.rotto-prima"))
+    copie = sorted(b.app.glob("arturo.json.rotto-*"))
+    if len(copie) != 1 or copie[0].read_text(encoding="utf-8") != rotto or copie[0].name not in out:
+        return f"la copia del file rotto non è una, uguale e nominata: {[c.name for c in copie]}, {out[-200:]}"
+    rc, out = b.lancia("controlla", "--forza")
+    s = b.stato()
+    if rc != 1 or "SPENTO" in out or s.get("esito") != "errore" or "arturo.json" not in s.get("motivo", "") or "riga " not in s["motivo"]:
+        return f"controlla con arturo.json rotto: rc {rc}, {out[-200:]}, stato {s}"
+    if len(list(b.app.glob("arturo.json.rotto-*"))) != 1:
+        return "il controllo orario lascia una copia a ogni giro"
+    rc, out = b.lancia("stato")
+    if not json.loads(out).get("config_rotta"):
+        return "stato non dice che arturo.json non si legge"
+    if "if (d.sorgente || d.config_rotta) setShared(" not in (MOD_JS / "volta.js").read_text(encoding="utf-8"):
+        return "volta.js non mostra l'errore di un arturo.json che non si legge"
+    f.write_text("[]", encoding="utf-8")
+    rc, out = b.lancia("manuale")
+    if rc != 1 or f.read_text(encoding="utf-8") != "[]":
+        return f"un arturo.json che non è un oggetto si riscrive: rc {rc}, {out}"
+    f.write_text("\n", encoding="utf-8")
+    rc, out = b.lancia("attiva", b.url())
+    if rc != 0 or json.loads(f.read_text(encoding="utf-8")).get("mod_sorgente") != b.url():
+        return f"un arturo.json vuoto ferma attiva: rc {rc}, {out}"
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "AGGIORNATO" not in out:
+        return f"con arturo.json di nuovo buono il mod non si aggiorna: rc {rc}, {out}"
+
+
+PROVE = {"VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ("VM96", '        segna("errore", motivo=rotta)\n', '        segna("spento")\n'),
+    ("VM96", '    if not testo.strip():\n        return ""\n', ''),
+    ("VM96", '    if not isinstance(d, dict):\n        return "%s', '    if False:\n        return "%s'),
+    ("VM96", '        if vecchia.read_bytes() == f.read_bytes():\n', '        if False:\n'),
+    ("VM96", '        d["config_rotta"] = config_rotta() or None\n', ''),
     ("VM95", 'testo.split("\\n") if r.startswith(INIZI_FIRMA)', 'testo.splitlines() if r.startswith(INIZI_FIRMA)'),
     ("VM93", '    if rc == 0 and (not inizi or inizi[-1] != FIRMA_SSH):\n', '    if rc == 0 and FIRMA_SSH not in testo:\n'),
     ("VM94", 'if (sys.platform == "darwin" or os.name == "nt") and fermo_da() < FERMO_APP:',

@@ -43,7 +43,8 @@ Regole:
     rinomina (Windows, file in uso) i file si sostituiscono uno alla volta, main.js e poi VERSIONE per
     ultimi; se la copia si rompe a metà torna il mod di prima;
   - un mod installato a mano con `installa --da` resta TENUTA_LOCALE ore, poi torna quello del repo;
-  - keys.json e arturo.json sono della persona: non si toccano;
+  - keys.json e arturo.json sono della persona: non si toccano. Un arturo.json che non si legge è un errore
+    con la riga, non "spento": attiva, disattiva, manuale e automatico ne lasciano una copia e si fermano;
   - a ogni controllo e a ogni `installa --da` la telemetria di Herdr si spegne in settings.json se il file
     non dice niente (telemetria(), #5932): le app di prima la tenevano accesa e mandavano i dati a
     telemetry.herdr.dev. Un valore scritto dalla persona resta;
@@ -203,6 +204,47 @@ def scrivi(f: Path, dati: dict) -> None:
 
 def config() -> dict:
     return leggi(app_home() / "arturo.json")
+
+
+def config_rotta() -> str:
+    """Perché arturo.json non si legge, con la riga; "" se è buono, manca o è vuoto. leggi() li confonde, e chi
+    riscrive il file perdeva tutte le scelte della persona per una virgola di troppo (12/12/2026)."""
+    f = app_home() / "arturo.json"
+    try:
+        testo = f.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+    except (OSError, ValueError) as e:
+        return "%s non si legge: %s" % (f, str(e)[:160])
+    if not testo.strip():
+        return ""
+    try:
+        d = json.loads(testo)
+    except ValueError as e:
+        return "%s ha un errore alla riga %d, o in quella prima: %s" % (f, getattr(e, "lineno", 1), getattr(e, "msg", e))
+    if not isinstance(d, dict):
+        return "%s non è un oggetto JSON fra graffe" % f
+    return ""
+
+
+def fermo_per_config() -> bool:
+    """Vero se arturo.json non si legge: lo dice, ne lascia una copia accanto e chi chiama non riscrive niente."""
+    rotta = config_rotta()
+    if not rotta:
+        return False
+    f = app_home() / "arturo.json"
+    copia = f.with_name("%s.rotto-%s" % (f.name, time.strftime("%Y%m%d-%H%M%S")))
+    try:
+        for vecchia in f.parent.glob(f.name + ".rotto-*"):
+            if vecchia.read_bytes() == f.read_bytes():
+                copia = vecchia
+        if not copia.exists():
+            shutil.copy2(str(f), str(copia))
+        dove = " Una copia sta in %s." % copia.name
+    except OSError:
+        dove = ""
+    print("ERRORE: %s. Non ho cambiato niente: correggi il file e rilancia.%s" % (rotta, dove))
+    return True
 
 
 def stato_file() -> Path:
@@ -1065,6 +1107,11 @@ def cmd_controlla(forza: bool = False) -> int:
     # escono prima. launchctl dimentica HC_RECONNECT_MS al riavvio. Vale anche senza aggiornamento automatico
     # del mod (SPENTO, MANUALE): la linea è di Volta, non del mod (rev-5/12 n.24).
     passo_linea()
+    rotta = config_rotta()
+    if rotta:  # senza, "SPENTO": gli aggiornamenti si fermavano e nessuno lo diceva
+        segna("errore", motivo=rotta)
+        print("ERRORE: " + rotta)
+        return 1
     c = config()
     url = c.get("mod_sorgente")
     if not isinstance(url, str) or not url:
@@ -2572,6 +2619,8 @@ def cmd_attiva(argv: list) -> int:
     if not argv or argv[0].startswith("-"):
         print("uso: volta_mod.py attiva <url del repository> [--ramo <ramo>]")
         return 2
+    if fermo_per_config():
+        return 1
     app = app_home()
     c = leggi(app / "arturo.json")
     c["mod_sorgente"] = argv[0]
@@ -2590,6 +2639,8 @@ def cmd_disattiva() -> int:
     """Il contrario di `attiva` (#6217, 20/11/2026): toglie il controllo orario del sistema e mette il mod in
     "manuale", così anche il controllo che il mod lancia da sé si ferma, e con lui core, plugin, specchio e
     app. La sorgente resta scritta: `attiva <url>` riaccende tutto. Il mod installato resta com'è."""
+    if fermo_per_config():
+        return 1
     app = app_home()
     c = leggi(app / "arturo.json")
     c.update(mod_modo="manuale")
@@ -2600,6 +2651,8 @@ def cmd_disattiva() -> int:
 
 
 def cmd_modo(modo: str) -> int:
+    if fermo_per_config():
+        return 1
     app = app_home()
     c = leggi(app / "arturo.json")
     if modo == "manuale":
@@ -2663,6 +2716,7 @@ def main(argv: list) -> int:
         d["installato"] = leggi(app_home() / "mods" / "arturo" / "VERSIONE")
         d["firma"] = leggi(cache() / TAG_NOTO)   # l'ultimo tag volta-mod-<N> verificato e installato qui
         d["sorgente"] = config().get("mod_sorgente")
+        d["config_rotta"] = config_rotta() or None
         d["modo"] = config().get("mod_modo") or "automatico"
         radice, fonte = radice_di()
         d["arturo"] = {"radice": str(radice) if radice else None, "fonte": fonte}

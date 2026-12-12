@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco dell'installatore pubblico (volta/install.sh): casa finta, programmi finti, canale file://, niente rete.
 
-  python3 volta/test-volta-install.py              VI01-VI13 sugli script veri (fuori dal Mac solo VI09)
+  python3 volta/test-volta-install.py              VI01-VI14 sugli script veri (fuori dal Mac solo VI09)
   python3 volta/test-volta-install.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 VI01 sistema: su un Mac Intel si ferma subito con la sua frase, e nella casa non nasce niente
@@ -24,6 +24,8 @@ VI12 un tag firmato vecchio ripubblicato con un numero alto si ferma prima di es
      il nome scritto dentro il tag deve essere quello del ref (12/12/2026)
 VI13 rilancio con un'app che boccia il mod nuovo: esce 1 col motivo, e mod, VERSIONE, layout e temi di prima
      restano; un controllo che non parte una volta sola non ferma la prima installazione (12/12/2026)
+VI14 un arturo.json con una virgola di troppo: si ferma con la riga, non scarica l'app, il file resta e una copia
+     va accanto; corretto il file, il rilancio tiene le scelte della persona (12/12/2026)
 """
 from __future__ import annotations
 
@@ -39,7 +41,7 @@ import tempfile
 from pathlib import Path
 
 RADICE = Path(__file__).resolve().parents[1]
-CASI = ["VI01", "VI02", "VI03", "VI04", "VI05", "VI06", "VI07", "VI08", "VI09", "VI10", "VI11", "VI12", "VI13"]
+CASI = ["VI01", "VI02", "VI03", "VI04", "VI05", "VI06", "VI07", "VI08", "VI09", "VI10", "VI11", "VI12", "VI13", "VI14"]
 REQUISITO = '-R=identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"cb7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"'
 PACCO = "herdr-app-macos-aarch64.tar.gz"
 
@@ -367,6 +369,8 @@ VELENI = [
      'PROJECTS_BASE=$HOME/Documents/ClaudeCode'),
     ("VI04", 'if [ -x "$eseguibile" ]; then', "if false; then"),
     ("VI04", '    if k not in c and v:\n', "    if v:\n"),
+    ("VI14", "    sys.exit(3)\n", "    c = {}\n"),
+    ("VI14", "        if vecchia.read_bytes() == f.read_bytes():\n", "        if False:\n"),
     ("VI05", 'if [ "$preso" != "$sha" ]; then', "if false; then"),
     ("VI06", "if ! firma=$(codesign --verify", "if ! firma=$(true codesign --verify"),
     ("VI07", 'if [ ! -f "$HOME/.claude/arturo/radice" ]; then', "if true; then"),
@@ -433,6 +437,33 @@ def vi13(script: Path) -> str | None:
         return "un mod che l'app boccia non ferma il rilancio col suo motivo: rc %d, %s" % (rc, out[-400:])
     if "mods/arturo/VERSIONE" not in prima or foto() != prima:
         return "il mod bocciato ha cambiato quello che c'era: %s" % sorted(set(foto()) ^ set(prima))[:4]
+    return None
+
+
+def vi14(script: Path) -> str | None:
+    """GUIDA.md manda a correggere arturo.json a mano: un errore di battitura non può costare le scelte."""
+    b = nuovo(script)
+    f = b.app_home / "arturo.json"
+    f.parent.mkdir(parents=True)
+    rotto = '{\n  "congedo": "acceso",\n  "chi": "ada",\n}\n'
+    f.write_text(rotto, encoding="utf-8")
+    for lingua, frase in (("it_IT.UTF-8", "VOLTA ERRORE: non riesco a leggere"), ("en_US.UTF-8", "VOLTA ERROR: cannot read")):
+        rc, out = b.installa(LANG=lingua)
+        if rc != 1 or frase not in out or "arturo.json.rotto-" not in out or "Traceback" in out:
+            return "con arturo.json rotto non si ferma con la sua frase: rc %d, %s" % (rc, out[-400:])
+        for c in f.parent.glob("arturo.json.rotto-2*"):  # come se fosse di un altro giorno: non se ne aggiunge una
+            if lingua.startswith("it"):
+                c.rename(c.with_name("arturo.json.rotto-prima"))
+    copie = list(f.parent.glob("arturo.json.rotto-*"))
+    if f.read_text(encoding="utf-8") != rotto or len(copie) != 1 or copie[0].read_text(encoding="utf-8") != rotto:
+        return "arturo.json rotto è cambiato, o la copia non è una: %s" % [p.name for p in f.parent.iterdir()]
+    if b.app.exists():
+        return "con arturo.json rotto l'app si è installata lo stesso"
+    f.write_text(rotto.replace('"ada",', '"ada"'), encoding="utf-8")
+    rc, out = b.installa()
+    c = b.config()
+    if rc != 0 or (c.get("congedo"), c.get("chi"), c.get("ripresa")) != ("acceso", "ada", "spenta"):
+        return "col file corretto il rilancio non tiene le scelte: rc %d, %s, %s" % (rc, c, out[-200:])
     return None
 
 

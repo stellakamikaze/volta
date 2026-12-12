@@ -157,15 +157,27 @@ PY
   # li conosce. `chi` è il nome di chi usa la finestra; app_specchio e app_canale dicono da dove arriva l'app.
   mkdir -p "$app_home"
   base=$(VOLTA_BETA_REPO_SCELTO="$repo" "$py" - "$app_home/arturo.json" "$cache" <<'PY'
-import getpass, json, os, re, sys
+import getpass, json, os, re, shutil, sys, time
 from pathlib import Path
 f, cache = Path(sys.argv[1]), Path(sys.argv[2])
+# Un file che manca o è vuoto parte da zero. Uno che non si legge resta com'è, con una copia accanto: prima si
+# riscriveva con le voci di serie, e le scelte della persona andavano perse (12/12/2026). Esce 3 con "<riga> <copia>".
 try:
-    c = json.loads(f.read_text(encoding="utf-8"))
+    testo = f.read_text(encoding="utf-8")
+    c = json.loads(testo) if testo.strip() else {}
     if not isinstance(c, dict):
-        c = {}
-except (OSError, ValueError):
+        raise ValueError("non è un oggetto")
+except FileNotFoundError:
     c = {}
+except (OSError, ValueError) as e:
+    copia = f.with_name("%s.rotto-%s" % (f.name, time.strftime("%Y%m%d-%H%M%S")))
+    for vecchia in f.parent.glob(f.name + ".rotto-*"):
+        if vecchia.read_bytes() == f.read_bytes():
+            copia = vecchia
+    if not copia.exists():
+        shutil.copy2(str(f), str(copia))
+    print("%d %s" % (getattr(e, "lineno", 1), copia.name))
+    sys.exit(3)
 try:
     chi = re.sub(r"[^a-z0-9-]+", "-", getpass.getuser().lower()).strip("-")[:32]
 except Exception:  # noqa: BLE001 senza nome utente la voce non si scrive
@@ -180,7 +192,10 @@ tmp.write_text(json.dumps(c, indent=2, ensure_ascii=False) + "\n", encoding="utf
 os.replace(str(tmp), str(f))
 print(c["base"] if isinstance(c.get("base"), str) else "")
 PY
-  )
+  ) || {
+    say "VOLTA ERRORE: non riesco a leggere $app_home/arturo.json: c'è un errore alla riga ${base%% *}, o in quella prima, spesso una virgola di troppo. Non ho cambiato il file, e una copia sta in ${base#* }. Correggilo e rilancia questo comando."
+    exit 1
+  }
 
   # --- 4. L'app -----------------------------------------------------------------------------------------------
   if [ -x "$eseguibile" ]; then
