@@ -3293,6 +3293,8 @@ impl AppWindow {
         let implicit_close = match crate::keys::current(name).as_str() {
             "tab.close" => Self::arg(&args, "id").is_none(),
             "pane.close" => Self::arg(&args, "pane").is_none(),
+            // Volta: what Cmd W (Ctrl W) runs here. A tab's X runs arturo.volta-chiudi-<id>, its own name.
+            "arturo.volta-chiudi" => true,
             _ => false,
         };
         if implicit_close && self.overlays.iter().any(|o| o.kind.modal_keys())
@@ -8253,11 +8255,11 @@ export default class TestSettings extends Settings {
             this.sync(window, cx);
             this.open_overlay("bottom".into(), json!({"kind": "dialog"}), window, cx);
             for kind in ["dialog", "popup"] {
-                for name in ["tab.close", "pane.close"] {
+                for name in ["tab.close", "pane.close", "arturo.volta-chiudi"] {
                     let mut bindings = vec![None, Some(json!({}))];
                     if name == "tab.close" {
                         bindings.extend([Some(json!({"confirmed": true})), Some(json!({"id": null})), Some(json!({"id": null, "confirmed": true}))]);
-                    } else {
+                    } else if name == "pane.close" {
                         bindings.push(Some(json!({"pane": null})));
                     }
                     for args in bindings {
