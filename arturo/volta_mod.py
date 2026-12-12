@@ -8,7 +8,8 @@ verifica con firme/volta.allowed_signers della copia già installata e lo confro
 ~/.config/herdr-app/mods/arturo (file VERSIONE). Un push sul ramo senza tag non arriva più alle macchine.
 
   python3 volta_mod.py controlla [--forza]  scarica, controlla e installa se c'è una versione nuova; --forza
-                                           non aspetta le ore di un mod installato a mano (volta/dirama.py)
+                                           non aspetta le ore di un mod installato a mano (volta/dirama.py) e
+                                           riprova una versione già bocciata dal controllo
   python3 volta_mod.py installa --da DIR    installa da una cartella `arturo/` locale (prove, /setup)
   python3 volta_mod.py attiva URL [--ramo R]  scrive la sorgente in arturo.json e mette il controllo orario
   python3 volta_mod.py disattiva            toglie il controllo orario e mette "manuale": `attiva URL` riaccende
@@ -37,7 +38,8 @@ Regole:
     (git o OpenSSH vecchi) è un errore, non una compromissione. Una chiave nuova entra solo dentro un mod
     firmato da una chiave già in elenco;
   - la copia nuova passa `herdr-app check` prima dello scambio: se è rossa resta il mod di prima, e
-    quella versione non si riprova per RIPROVA_RIFIUTATA ore. Un controllo che non è girato (herdr-app
+    quella versione non si riprova per RIPROVA_RIFIUTATA ore, salvo con un'app diversa da quella che l'ha
+    bocciata (`rifiutata_app`) o con --forza. Un controllo che non è girato (herdr-app
     assente, timeout, Volta che non risponde) non è un rifiuto: è un errore, e si riprova al giro dopo;
   - lo scambio è una rinomina; il mod di prima resta in volta-mod/prima/. Se il sistema rifiuta la
     rinomina (Windows, file in uso) i file si sostituiscono uno alla volta, main.js e poi VERSIONE per
@@ -252,13 +254,18 @@ def stato_file() -> Path:
 
 
 def segna(esito: str, **altro) -> dict:
-    """L'esito dell'ultimo controllo. `giu_da` resta dal primo errore di fila, per l'avviso del mod."""
+    """L'esito dell'ultimo controllo. `giu_da` resta dal primo errore di fila, per l'avviso del mod, e
+    `rifiutata_da` dal primo rifiuto: dice da quanto il mod è fermo, anche se nel mezzo la rete manca."""
     prima = leggi(stato_file())
     d = {"esito": esito, "controllato": time.time(), **altro}
     if esito == "errore":
         d["giu_da"] = prima.get("giu_da") or d["controllato"]
+    if esito == "rifiutato":
+        d["rifiutata_da"] = prima.get("rifiutata_da") or d["controllato"]
+    elif prima.get("rifiutata_da") and esito not in ("aggiornato", "allineato", "locale"):
+        d["rifiutata_da"] = prima["rifiutata_da"]
     if esito != "aggiornato":  # un'installazione riuscita chiude ogni rifiuto di prima
-        for k in ("rifiutata", "rifiutata_il"):
+        for k in ("rifiutata", "rifiutata_il", "rifiutata_app"):
             if k in prima and k not in d:
                 d[k] = prima[k]
     scrivi(stato_file(), d)
@@ -1183,12 +1190,15 @@ def cmd_controlla(forza: bool = False) -> int:
             print("ALLINEATO %s" % versione["corta"])
             return 0
         prima = leggi(stato_file())
-        if prima.get("rifiutata") == versione["versione"]:
+        if prima.get("rifiutata") == versione["versione"] and not forza:
+            # Un'app nuova può caricare il mod che quella di prima bocciava: il blocco vale per la stessa app
+            # (12/12/2026). Uno stato di prima non dice quale: si riprova una volta.
+            app_ora = versione_app(*(herdr_app() or []))
             # Senza data (stato scritto da uno script di prima) vale come appena rifiutata.
             il = float(prima.get("rifiutata_il") or 0) or time.time()
-            if time.time() - il < RIPROVA_RIFIUTATA * 3600:
-                segna("rifiutato", versione=versione["corta"], motivo=prima.get("motivo") or "", rifiutata_il=il)
-                print("RIFIUTATA %s: il controllo del mod era rosso, la riprovo fra %d ore o con una versione nuova"
+            if prima.get("rifiutata_app") == app_ora and time.time() - il < RIPROVA_RIFIUTATA * 3600:
+                segna("rifiutato", versione=versione["corta"], motivo=prima.get("motivo") or "", rifiutata_il=il, rifiutata_app=app_ora)
+                print("RIFIUTATA %s: il controllo del mod era rosso, la riprovo fra %d ore o con una versione nuova del mod o dell'app"
                       % (versione["corta"], RIPROVA_RIFIUTATA))
                 return 1
         lavori = aspetta_libero()
@@ -1198,7 +1208,8 @@ def cmd_controlla(forza: bool = False) -> int:
             return 0
         riuscito, come, rosso = installa(fonte, versione)
         if not riuscito and rosso:
-            segna("rifiutato", versione=versione["corta"], motivo=come, rifiutata=versione["versione"], rifiutata_il=time.time())
+            segna("rifiutato", versione=versione["corta"], motivo=come, rifiutata=versione["versione"], rifiutata_il=time.time(),
+                  rifiutata_app=versione_app(*(herdr_app() or [])))
             print("RIFIUTATO %s: %s" % (versione["corta"], come))
             return 1
         if not riuscito:
@@ -1709,8 +1720,11 @@ def pacchetto_app() -> Path | None:
     return pacchetto if pacchetto.suffix == ".app" and eseguibile.is_file() else None
 
 
-def versione_app(eseguibile: Path) -> str:
-    rc, out = corri([str(eseguibile), "--version"], 30)
+def versione_app(*argv: Path | str) -> str:
+    """La versione che dice il programma di Volta (un eseguibile, o l'argv di herdr_app()); "" se non risponde."""
+    if not argv:
+        return ""
+    rc, out = corri([*map(str, argv), "--version"], 30)
     return out.strip().splitlines()[-1].replace("herdr-app ", "").strip() if rc == 0 and out.strip() else ""
 
 

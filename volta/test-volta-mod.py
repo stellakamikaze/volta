@@ -213,6 +213,9 @@ VM96 un arturo.json che non si legge non è un arturo.json che manca (12/12/2026
      automatico si fermano con la riga dell'errore, il file resta com'è e una copia va in arturo.json.rotto-<data>,
      una sola per lo stesso testo; controlla dà "errore" col motivo e non SPENTO, e `stato` lo porta a Volta;
      un file vuoto vale come uno che manca
+VM97 un mod bocciato si riprova subito se l'app è cambiata, se lo stato non dice quale app l'ha bocciato, o con
+     --forza; con la stessa app no, e la versione dell'app si chiede solo quando c'è un rifiuto. `rifiutata_app`
+     passa un errore di rete, e `rifiutata_da` resta il primo rifiuto finché un mod nuovo non entra (12/12/2026)
 """
 from __future__ import annotations
 
@@ -229,13 +232,18 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
+# `--version` risponde VM_HERDR_VERSIONE, e senza quella variabile fallisce: la versione si legge vuota.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
 HERDR_FINTO = r"""import os, sys
 with open(os.environ["VM_LOG"], "a", encoding="utf-8") as fh:
     fh.write(" ".join(sys.argv[1:]) + "\n")
+if sys.argv[1:] == ["--version"]:
+    v = os.environ.get("VM_HERDR_VERSIONE")
+    print("herdr-app " + v if v else "")
+    sys.exit(0 if v else 1)
 if os.environ.get("VM_HERDR") == "muta":
     print("herdr-app: isolated checker failed: checker job did not connect within 10 seconds")
     sys.exit(1)
@@ -337,7 +345,11 @@ class Banco:
             return {}
 
     def controlli(self) -> int:
-        return len(self.log.read_text(encoding="utf-8").splitlines()) if self.log.exists() else 0
+        return self.chiamate("check ")
+
+    def chiamate(self, inizio: str) -> int:
+        """Quante volte herdr-app è partito con quel comando."""
+        return sum(r.startswith(inizio) for r in self.log.read_text(encoding="utf-8").splitlines()) if self.log.exists() else 0
 
 
 def vm01(b: Banco):
@@ -4285,11 +4297,68 @@ def vm96(b: Banco):
         return f"con arturo.json di nuovo buono il mod non si aggiorna: rc {rc}, {out}"
 
 
-PROVE = {"VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def vm97(b: Banco):
+    uno, due = {"VM_HERDR_VERSIONE": "0.9.1"}, {"VM_HERDR_VERSIONE": "0.9.9"}
+    b.lancia("controlla", **uno)
+    b.lancia("controlla", **uno)
+    if b.chiamate("--version"):
+        return "senza un rifiuto il controllo chiede lo stesso la versione dell'app"
+    nuova_versione(b, "rotto", ROTTO="x")
+    rc, out = b.lancia("controlla", **uno)
+    s = b.stato()
+    if rc != 1 or "RIFIUTATO" not in out or s.get("rifiutata_app") != "0.9.1" or not s.get("rifiutata_da"):
+        return f"il rifiuto non dice quale app l'ha dato e da quando: rc {rc}, {out}, {s}"
+    da, n = s["rifiutata_da"], b.controlli()
+    rc, out = b.lancia("controlla", **uno)
+    s = b.stato()
+    if "RIFIUTATA" not in out or b.controlli() != n or s.get("rifiutata_app") != "0.9.1" or s.get("rifiutata_da") != da:
+        return f"con la stessa app il mod bocciato si riprova, o lo stato perde qualcosa: {out}, {s}"
+    # un errore di rete in mezzo: chi ha bocciato e da quando restano
+    shutil.move(str(b.repo), str(b.t / "repo-via"))
+    b.lancia("controlla", **uno)
+    shutil.move(str(b.t / "repo-via"), str(b.repo))
+    s = b.stato()
+    if s.get("esito") != "errore" or s.get("rifiutata_app") != "0.9.1" or s.get("rifiutata_da") != da:
+        return f"un errore di rete perde il rifiuto: {s}"
+    b.lancia("controlla", **uno)
+    if b.controlli() != n:
+        return "dopo un errore di rete il mod bocciato si riprova con la stessa app"
+    # un'altra app: si riprova subito. Boccia ancora: la serie è la stessa, l'app è quella nuova
+    rc, out = b.lancia("controlla", **due)
+    s = b.stato()
+    if b.controlli() != n + 1 or s.get("rifiutata_app") != "0.9.9" or s.get("rifiutata_da") != da:
+        return f"con un'app nuova il mod bocciato non si riprova: {out}, {s}"
+    # --forza riprova anche con la stessa app
+    rc, out = b.lancia("controlla", "--forza", **due)
+    if b.controlli() != n + 2 or "RIFIUTATO" not in out:
+        return f"--forza non riprova il mod bocciato: {out}"
+    # uno stato scritto prima di questa voce: vale come un'altra app, una volta
+    s = b.stato()
+    s.pop("rifiutata_app")
+    (b.cache / "mod-stato.json").write_text(json.dumps(s), encoding="utf-8")
+    b.lancia("controlla", **due)
+    b.lancia("controlla", **due)
+    if b.controlli() != n + 3:
+        return f"uno stato senza rifiutata_app non si riprova una volta sola: {b.controlli() - n - 2} volte"
+    (b.repo / "arturo/mods/arturo/ROTTO").unlink()
+    b.salva("riparato")
+    b.lancia("controlla", **due)
+    if set(b.stato()) & {"rifiutata", "rifiutata_app", "rifiutata_da"}:
+        return f"un'installazione riuscita non chiude la serie dei rifiuti: {b.stato()}"
+
+
+PROVE = {"VM97": vm97, "VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ("VM97", 'if prima.get("rifiutata") == versione["versione"] and not forza:', 'if prima.get("rifiutata") == versione["versione"]:'),
+    ("VM97", 'if prima.get("rifiutata_app") == app_ora and time', 'if time'),
+    ("VM97", 'if prima.get("rifiutata_app") == app_ora and time', 'if prima.get("rifiutata_app", app_ora) == app_ora and time'),
+    ("VM97", '("rifiutata", "rifiutata_il", "rifiutata_app")', '("rifiutata", "rifiutata_il")'),
+    ("VM97", '        d["rifiutata_da"] = prima.get("rifiutata_da") or d["controllato"]\n', '        d["rifiutata_da"] = d["controllato"]\n'),
+    ("VM97", '    elif prima.get("rifiutata_da") and esito not in ("aggiornato", "allineato", "locale"):\n', '    elif False:\n'),
+    ("VM97", '    elif prima.get("rifiutata_da") and esito not in ("aggiornato", "allineato", "locale"):\n', '    elif prima.get("rifiutata_da"):\n'),
     ("VM96", '        segna("errore", motivo=rotta)\n', '        segna("spento")\n'),
     ("VM96", '    if not testo.strip():\n        return ""\n', ''),
     ("VM96", '    if not isinstance(d, dict):\n        return "%s', '    if False:\n        return "%s'),
@@ -4475,7 +4544,7 @@ VELENI = [
     ("VM03", '        if versione["versione"] == v:', '        if False:'),
     ("VM04", '        os.replace(str(mod), str(prima))\n    except OSError:', '        shutil.rmtree(str(mod))\n    except OSError:'),
     ("VM05", '        if motivo:\n            return False, motivo, rosso', '        if False:\n            return False, motivo, rosso'),
-    ("VM05", 'if prima.get("rifiutata") == versione["versione"]:', 'if False:'),
+    ("VM05", 'if prima.get("rifiutata") == versione["versione"] and not forza:', 'if False:'),
     ("VM06", '        d["giu_da"] = prima.get("giu_da") or d["controllato"]', '        d["giu_da"] = d["controllato"]'),
     ("VM07", '    if c.get("mod_modo") == "manuale":', '    if False:'),
     ("VM08", '        l.mkdir()\n        return l', '        l.mkdir(exist_ok=True)\n        return l'),
@@ -4487,13 +4556,13 @@ VELENI = [
     ("VM12", '        if parte:\n            sostituisci(io_nuovo', '        if True:\n            sostituisci(io_nuovo'),
     ("VM14", 'return motivo, not any(x in motivo.lower() for x in NON_GIRATO)', 'return motivo, True'),
     ("VM14", 'return "herdr-app check non parte: %s" % str(e)[:160], False', 'return "herdr-app check non parte: %s" % str(e)[:160], True'),
-    ("VM14", 'if time.time() - il < RIPROVA_RIFIUTATA * 3600:', 'if True:'),
+    ("VM14", ' and time.time() - il < RIPROVA_RIFIUTATA * 3600:', ':'),
     ("VM14", 'if esito != "aggiornato":  # un\'installazione riuscita', 'if True:  # un\'installazione riuscita'),
     ("VM15", '            segna("locale", versione="locale", fino=messo + TENUTA_LOCALE * 3600)\n', ''),
     ("VM15", '            segna("locale", versione="locale", fino=adesso + TENUTA_LOCALE * 3600)\n', '            pass\n'),
     ("VM15", '    if l is None:\n        print("OCCUPATO: un controllo è in corso, riprova fra poco")\n        return 1\n', ''),
     ("VM15", '        segna("errore", motivo="installa --da: %s: %s" % (type(e).__name__, str(e)[:160]))\n', ''),
-    ("VM15", '                segna("rifiutato", versione=versione["corta"], motivo=prima.get("motivo") or "", rifiutata_il=il)\n', ''),
+    ("VM15", '                segna("rifiutato", versione=versione["corta"], motivo=prima.get("motivo") or "", rifiutata_il=il, rifiutata_app=app_ora)\n', ''),
     ("VM16", 'for rel in sorted(nuovi, key=lambda r: (r == "VERSIONE", r == "main.js", r)):', 'for rel in sorted(nuovi, key=lambda r: (r == "main.js", r)):'),
     ("VM16", '            un_file_alla_volta(prima, mod)  # torna il mod di prima, intero\n', '            pass\n'),
     ("VM16", '    except Exception as e:  # noqa: BLE001 lo stato deve dire anche il guasto che nessuno aveva previsto\n        segna("errore", motivo="%s: %s" % (type(e).__name__, str(e)[:160]))\n', '    except Exception as e:  # noqa: BLE001\n'),
