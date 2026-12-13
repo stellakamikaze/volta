@@ -5,7 +5,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, notify, setShared } from "herdr";
 import { todo, titoloTodo } from "./dati.js";
-import { ICONA } from "./comuni.js";
+import { ICONA, tastiMenu } from "./comuni.js";
 import { azioni, aggiungi, CHI, QUANDO } from "./azioni.js";
 import { TESTO } from "./misure.js";
 
@@ -34,6 +34,7 @@ export class Azioni {
     this.item = props()?.todo ?? {};
     this.voci = azioni(this.item);
     this.scelta = null;
+    this.at = -1;   // la voce scelta con le frecce; -1 = nessuna
     this.inCorso = false;
     this.input = InputState.new({ placeholder: "" });
     this.input.on("submit", (_e, cx) => this.conferma(cx));
@@ -75,10 +76,11 @@ export class Azioni {
       const g = gruppi.find((x) => x.nome === v.gruppo) ?? (gruppi.push({ nome: v.gruppo, voci: [] }), gruppi.at(-1));
       g.voci.push(v);
     }
+    const lista = gruppi.flatMap((g) => g.voci);
     const nome = (lista, v) => lista.find(([k]) => k === v)?.[1]?.toLowerCase();
     const ora = { "Chi lo fa": nome(CHI, this.item.chi), "Quando": nome(QUANDO, this.item.quando) };
     const voce = (v) => fermaClic(h_flex().id(`m-${v.id}`).h(30).px(10).items_center().rounded(6).cursor_pointer()
-      .when(this.scelta?.id === v.id, (el) => el.bg(t.selected))
+      .when(this.scelta ? this.scelta.id === v.id : v === lista[this.at], (el) => el.bg(t.selected))
       .hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => this.scegli(v, cx))
       .child(div().flex_1().truncate().text_size(13).text_color(v.id === "scarta" ? t.blocked : t.foreground).child(v.etichetta)));
@@ -88,7 +90,11 @@ export class Azioni {
         .child(Input.new(this.input).flex_1().h_full().text_size(13).text_color(t.foreground)))
       .child(div().text_size(11.5).text_color(t.dim).child("Invio conferma · Esc chiude"));
     return v_flex().id("azioni").track_focus(this.handle).w_full().p(8).gap(6).bg(t.popover)
-      .on_key_down((e, cx) => { if (e.key === "escape") { this.chiudi(); cx.stop_propagation(); } })
+      // col campo aperto Invio e frecce sono del campo: al menu resta Esc
+      .on_key_down((e, cx) => {
+        if (this.scelta && e.key !== "escape") return;
+        tastiMenu(e, cx, { voci: lista, at: this.at, metti: (i) => { this.at = i; }, vai: (v) => this.scegli(v, cx), chiudi: () => this.chiudi() });
+      })
       .child(div().px(10).pt(4).pb(2).whitespace_normal().text_size(12.5).text_color(t.muted).child(titoloTodo(this.item.titolo)))
       .children(gruppi.map((g) => v_flex().gap(1)
         .child(div().px(10).pt(4).text_size(11).font_semibold().text_color(t.dim).child(ora[g.nome] ? `${g.nome} · ora ${ora[g.nome]}` : g.nome))

@@ -11,7 +11,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run } from "herdr";
-import { vociMacchina } from "./comuni.js";
+import { vociMacchina, tastiMenu } from "./comuni.js";
 import { titolo, nonSiSposta, alLavoro, spostabili, perSposta, contoTutto, chiave } from "./sessioni.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE } from "./misure.js";
 
@@ -64,16 +64,22 @@ export class SceltaSposta {
     this.s = props()?.sessione ?? null;
     this.riprendi = props()?.modo === "riprendi";
     this.scelta = null;
+    this.at = -1;            // la macchina scelta con le frecce; -1 = nessuna
+    this.conInvio = false;   // la conferma si chiede col gesto di prima: Invio o clic
     this.handle = cx.focus_handle();
     cx.timer.after(120, () => this.handle.focus());
   }
 
   chiudi() { closeOverlay(props().overlay); }
 
-  // Il primo clic sceglie, il secondo sposta. Prima il comando, poi la chiusura: un overlay chiuso
+  // Il primo clic (o Invio) sceglie, il secondo sposta. Prima il comando, poi la chiusura: un overlay chiuso
   // ferma il suo codice.
-  scegli(m, cx) {
-    if (this.scelta !== m.host) { this.scelta = m.host; return cx.notify(); }
+  scegli(m, cx, conInvio = false) {
+    if (this.scelta !== m.host) {
+      this.scelta = m.host;
+      this.conInvio = conInvio;
+      return cx.notify();
+    }
     run(this.riprendi ? comandoRiprendi(m.host, this.s) : comandoSposta(m.host, this.s));
     this.chiudi();
   }
@@ -83,18 +89,19 @@ export class SceltaSposta {
     const no = this.riprendi ? null : nonSiSposta(this.s);
     // per riprendere servono macchine che rispondono
     const voci = destinazioni(this.s, vociMacchina()).filter((m) => !this.riprendi || !m.giu);
+    const attive = no ? [] : voci;
     const voce = (m) => {
       const scelta = this.scelta === m.host;
       return h_flex().id(`sposta-${m.host}`).h(30).px(10).gap(8).items_center().rounded(6)
         .when(!no, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click((_e, cx) => this.scegli(m, cx)))
-        .when(scelta, (el) => el.bg(t.selected))
+        .when(scelta || (this.scelta === null && m === attive[this.at]), (el) => el.bg(t.selected))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .child(div().flex_1().truncate().text_size(13).text_color(no || m.giu ? t.dim : t.foreground).child(m.macchina))
-        .when(scelta, (el) => el.child(div().flex_none().text_size(12).text_color(t.accent).child(this.riprendi ? "Clic per riprendere" : "Clic per spostare")))
+        .when(scelta, (el) => el.child(div().flex_none().text_size(12).text_color(t.accent).child(`${this.conInvio ? "Invio" : "Clic"} per ${this.riprendi ? "riprendere" : "spostare"}`)))
         .when(!scelta && Boolean(m.giu), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child("non risponde")));
     };
     return v_flex().id("scelta-sposta").track_focus(this.handle).w_full().p(8).gap(4).bg(t.popover)
-      .on_key_down((e, cx) => { if (e.key === "escape") { this.chiudi(); cx.stop_propagation(); } })
+      .on_key_down((e, cx) => tastiMenu(e, cx, { voci: attive, at: this.at, metti: (i) => { this.at = i; this.scelta = null; }, vai: (m) => this.scegli(m, cx, true), chiudi: () => this.chiudi() }))
       .child(h_flex().px(10).pt(4).gap(6).items_center()
         .child(svg(ICONA_SPOSTA).size(13).text_color(t.muted))
         .child(div().text_size(12.5).text_color(t.muted).child(this.riprendi ? "Riprendi su" : "Sposta su")))
@@ -107,46 +114,53 @@ export class SceltaSposta {
   }
 }
 
-// "Sposta tutto su…": una voce per macchina col conto di quello che ci andrebbe. Il primo clic sceglie e
+// "Sposta tutto su…": una voce per macchina col conto di quello che ci andrebbe. Il primo clic (o Invio) sceglie e
 // dice il conto, il secondo sposta. Una macchina senza niente da portare resta in grigio.
 export class SceltaSpostaTutto {
   init(_p, cx) {
     this.sessioni = props()?.sessioni ?? [];
     this.scelta = null;
+    this.at = -1;
+    this.conInvio = false;
     this.handle = cx.focus_handle();
     cx.timer.after(120, () => this.handle.focus());
   }
 
   chiudi() { closeOverlay(props().overlay); }
 
-  scegli(m, cx) {
-    if (this.scelta !== m.host) { this.scelta = m.host; return cx.notify(); }
+  scegli(m, cx, conInvio = false) {
+    if (this.scelta !== m.host) {
+      this.scelta = m.host;
+      this.conInvio = conInvio;
+      return cx.notify();
+    }
     run(comandoSpostaTutto(m.host));
     this.chiudi();
   }
 
   render() {
     const t = theme();
-    const voce = (m) => {
-      const c = contoTutto(this.sessioni, m.host);
+    const macchine = vociMacchina().map((m) => ({ m, c: contoTutto(this.sessioni, m.host) }));
+    const attive = macchine.filter(({ m, c }) => c.n > 0 && !m.giu).map(({ m }) => m);
+    const voce = ({ m, c }) => {
       const scelta = this.scelta === m.host;
-      const vuota = c.n === 0 || Boolean(m.giu);
+      const vuota = !attive.includes(m);
       return h_flex().id(`sposta-tutto-${m.host}`).h(30).px(10).gap(8).items_center().rounded(6)
         .when(!vuota, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click((_e, cx) => this.scegli(m, cx)))
-        .when(scelta, (el) => el.bg(t.selected))
+        .when(scelta || (this.scelta === null && m === attive[this.at]), (el) => el.bg(t.selected))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .child(div().flex_1().truncate().text_size(13).text_color(vuota ? t.dim : t.foreground).child(m.macchina))
         .child(div().flex_none().text_size(12).text_color(scelta ? t.accent : t.dim)
-          .child(scelta ? "Clic per spostare" : m.giu ? "non risponde" : c.testo));
+          .child(scelta ? `${this.conInvio ? "Invio" : "Clic"} per spostare` : m.giu ? "non risponde" : c.testo));
     };
     const scelta = this.scelta ? contoTutto(this.sessioni, this.scelta) : null;
     return v_flex().id("scelta-sposta-tutto").track_focus(this.handle).w_full().p(8).gap(4).bg(t.popover)
-      .on_key_down((e, cx) => { if (e.key === "escape") { this.chiudi(); cx.stop_propagation(); } })
+      .on_key_down((e, cx) => tastiMenu(e, cx, { voci: attive, at: this.at, metti: (i) => { this.at = i; this.scelta = null; }, vai: (m) => this.scegli(m, cx, true), chiudi: () => this.chiudi() }))
       .child(h_flex().px(10).pt(4).gap(6).items_center()
         .child(svg(ICONA_SPOSTA).size(13).text_color(t.muted))
         .child(div().text_size(12.5).text_color(t.muted).child("Sposta tutto su")))
       .child(div().px(10).pb(2).whitespace_normal().text_size(12).text_color(t.dim)
         .child(scelta ? `Sposto ${scelta.testo}. Chi lavora si interrompe, e di là riprende.` : "Le sessioni in background delle altre macchine, una alla volta."))
-      .child(v_flex().gap(1).children(vociMacchina().map(voce)));
+      .child(v_flex().gap(1).children(macchine.map(voce)));
   }
 }
