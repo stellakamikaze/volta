@@ -124,6 +124,8 @@ export function instrada(c) {
   if (c === "volta-nuova") return { verbo: "volta-nuova", arg: null, lungo: true };
   // "volta-giro-avanti" e "volta-giro-indietro": ⌘↓ e ⌘↑, la sessione dopo o prima nell'elenco.
   if (c === "volta-giro-avanti" || c === "volta-giro-indietro") return { verbo: "volta-giro", arg: c.endsWith("avanti") ? 1 : -1, lungo: false };
+  // "volta-aspetta": ⌘⇧↓ (Alt+↓ su Windows), la prossima sessione ferma su di te, anche senza scheda (#7506).
+  if (c === "volta-aspetta") return { verbo: "volta-aspetta", arg: null, lungo: false };
   // "volta-chiudi": ⌘W (Ctrl+W su Windows) sulla scheda davanti: una sessione in background va in congedo
   // e fuori dall'elenco subito, il resto si chiude come in Herdr (12/11/2026).
   if (c === "volta-chiudi") return { verbo: "volta-chiudi", arg: null, lungo: false };

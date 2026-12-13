@@ -4,7 +4,8 @@
 
 import { div, image } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
-import { theme, props, closeOverlay, openOverlay, setShared } from "herdr";
+import { theme, props, closeOverlay, openOverlay, setShared, shared } from "herdr";
+import { conArturo } from "./sessioni.js";
 import { punto, tasti, segno } from "./comuni.js";
 
 // `passo` (da 0) apre la guida a quel punto: "arturo.guida3" dai tasti o da herdr-app do.
@@ -12,13 +13,15 @@ export function apriGuida(passo = 0) {
   openOverlay({ mod: "arturo", props: { parte: "guida", passo }, kind: "dialog", width: 680 });
 }
 
-const PASSI = [
+// `senza`: il passo quando Arturo non c'è (#7506), col titolo e le righe di ciò che Volta fa da sola; null lo toglie.
+export const PASSI = [
   {
     zona: null,
     titolo: "Arturo ha una finestra sua",
     righe: [
       "Scrivi a Claude come in una chat. Le regole, la memoria e i todo sono quelli di sempre.",
     ],
+    senza: { titolo: "Le tue sessioni in una finestra", righe: ["Scrivi a Claude come in una chat. Ogni conversazione è una riga a sinistra."] },
   },
   {
     zona: "progetti",
@@ -27,6 +30,13 @@ const PASSI = [
       () => `Apri un progetto e passa al prossimo: Claude lavora su tutti insieme. ${tasti().apri} cerca sessioni e progetti, ${tasti().giro} passa da una sessione all'altra.`,
       () => `Quando uno ha bisogno di te, senti un suono e il suo pallino diventa arancio. ${tasti().prossima} ti porta lì. ${tasti().muto} spegne e riaccende il suono.`,
     ],
+    senza: {
+      titolo: "Più conversazioni alla volta",
+      righe: [
+        () => `Aprine una e passa alla prossima: Claude lavora su tutte insieme. ${tasti().apri} cerca fra le sessioni, ${tasti().giro} passa da una all'altra.`,
+        () => `Quando una ha bisogno di te, senti un suono e il suo pallino diventa arancio. ${tasti().prossima} ti porta lì. ${tasti().muto} spegne e riaccende il suono.`,
+      ],
+    },
     legenda: true,
   },
   {
@@ -37,6 +47,12 @@ const PASSI = [
       () => `${tasti().tessere} mostra le tessere dei progetti, una per progetto: scrivi per cercarne uno, Invio lo apre, Esc torna alla sessione. La prima tessera, Nuova richiesta, apre una conversazione da zero.`,
       "Il tasto destro su una tessera, o su un progetto a sinistra, apre il suo menu: da lì vedi il contesto che Claude legge.",
     ],
+    senza: {
+      righe: [
+        "Le conversazioni continuano anche a finestra chiusa, e le ritrovi dove le avevi lasciate.",
+        () => `${tasti().tessere} apre una conversazione nuova. Con ${tasti().nota} lasci a Claude una nota su un punto della finestra.`,
+      ],
+    },
   },
   {
     zona: "dafare",
@@ -46,11 +62,15 @@ const PASSI = [
       "La settimana, in basso a sinistra, raccoglie i progetti da guardare. Si apre da sola alla prima apertura di ogni settimana.",
       "Cosa posso chiedere ti suggerisce le richieste. A fine giornata scrivi /fine.",
     ],
+    senza: null,
   },
 ];
 
-// Lo schema della finestra: tre colonne, la zona del passo accesa.
-function schema(t, zona) {
+export const passiCon = (passi, capacita) => (conArturo(capacita) ? passi
+  : passi.filter((p) => p.senza !== null).map((p) => ({ ...p, ...p.senza })));
+
+// Lo schema della finestra: tre colonne, la zona del passo accesa. Senza Arturo il pannello Da fare non c'è.
+function schema(t, zona, arturo) {
   const acceso = (nome) => zona === nome;
   const blocco = (nome, w) => div().h_full().rounded(5).border_1()
     .when(w, (el) => el.w(w)).when(!w, (el) => el.flex_1())
@@ -66,7 +86,7 @@ function schema(t, zona) {
   return h_flex().w(220).h(132).flex_none().p(8).gap(6).rounded(9).bg(t.canvas).border_1().border_color(t.border)
     .child(blocco("progetti", 54).child(righe(5, acceso("progetti"), 36)))
     .child(blocco("centro").child(righe(3, acceso("centro"), 56)))
-    .child(blocco("dafare", 50).child(righe(4, acceso("dafare"), 32)));
+    .when(arturo, (el) => el.child(blocco("dafare", 50).child(righe(4, acceso("dafare"), 32))));
 }
 
 export class Guida {
@@ -83,8 +103,12 @@ export class Guida {
 
   render() {
     const t = theme();
-    const p = PASSI[this.passo];
-    const ultimo = this.passo === PASSI.length - 1;
+    // qui e non in init(): la guida parte dopo 900 ms, e le capacità di Arturo possono arrivare dopo
+    const capacita = shared("arturo.capacita");
+    const passi = passiCon(PASSI, capacita);
+    this.passo = Math.min(this.passo, passi.length - 1);
+    const p = passi[this.passo];
+    const ultimo = this.passo === passi.length - 1;
     const avanti = (cx) => { if (ultimo) return this.chiudi(); this.passo++; cx.notify(); };
     const indietro = (cx) => { if (this.passo > 0) { this.passo--; cx.notify(); } };
     const tasto = (id, testo, forte, azione) => div().id(id).h(36).px(16).flex().items_center().rounded(8).cursor_pointer()
@@ -105,15 +129,15 @@ export class Guida {
         cx.stop_propagation();
       })
       .child(h_flex().gap(24).items_start()
-        .child(schema(t, p.zona))
+        .child(schema(t, p.zona, conArturo(capacita)))
         .child(v_flex().w(360).gap(10)
-          .child(div().text_size(12.5).text_color(t.muted).child(`${this.passo + 1} di ${PASSI.length}`))
+          .child(div().text_size(12.5).text_color(t.muted).child(`${this.passo + 1} di ${passi.length}`))
           .child(div().font_family("Arturo Archivo").text_size(21).text_color(t.foreground).child(p.titolo))
           // una riga che nomina un tasto è una funzione: il tasto dipende dal sistema (tasti())
           .children(p.righe.map((r) => div().w(360).whitespace_normal().text_size(14).text_color(t.muted).child(typeof r === "function" ? r() : r)))
           .when(Boolean(p.legenda), (el) => el.child(legenda))))
       .child(h_flex().items_center().gap(10)
-        .child(h_flex().gap(6).children(PASSI.map((_, i) => div().h(6).w(i === this.passo ? 18 : 6).rounded(3)
+        .child(h_flex().gap(6).children(passi.map((_, i) => div().h(6).w(i === this.passo ? 18 : 6).rounded(3)
           .bg(i === this.passo ? t.accent : t.border))))
         .child(div().flex_1())
         .child(tasto("g-salta", ultimo ? "Rileggi" : "Salta", false, (cx) => { if (ultimo) { this.passo = 0; cx.notify(); } else this.chiudi(); }))

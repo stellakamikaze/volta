@@ -14,9 +14,11 @@ import { apriMenuProgetto, apriMenuSessione } from "./menusessione.js";
 import { apriTutte, conArturo, copiaSessione, spostaScheda } from "./aperture.js";
 import { azioneSessione, cambiaSessione, chiudiAltrui, chiudiOrfana, chiudiSchede, ioQui, mostra, nomeMacchina, nomiProgetti, rinominaSchede, schedeDi, slug } from "./dati.js";
 import { div, svg } from "gpui-kit";
-import { focused, notify, panes, run, setShared, settings, shared, spaces, terminals, theme } from "herdr";
+import { focused, layout, notify, panes, run, setShared, settings, shared, spaces, terminals, theme } from "herdr";
 import { h_flex, v_flex } from "gpui-base";
 import { rigaMicrofono } from "./microfono.js";
+import { terminale } from "./casa.js";
+import { CASA, CODA, STACK, nodoLayout } from "./tessere.js";
 
 export const FATTO = { stop: "Fermata: un clic la riapre.", respawn: "Riavviata.", rm: "Eliminata.",
   chiudi: "Chiusa: Claude salva con /fine, poi si ferma.", duplica: "Duplicata: la sessione nuova è nella sua scheda.",
@@ -25,6 +27,9 @@ export const FATTO = { stop: "Fermata: un clic la riapre.", respawn: "Riavviata.
 // La frase della riga mentre un gesto del menu lavora, e quella che resta qualche secondo a gesto fatto.
 // Il progetto di una sessione lo scrive Arturo: senza, Sposta in un progetto e il trascinamento lo dicono così.
 export const SPOSTA_SENZA_ARTURO = "Spostare una sessione in un progetto chiede Arturo: senza, le sessioni restano in Senza progetto.";
+
+// Un gesto durante la riapertura del giro (allineaSpazi): prima si perdeva in silenzio (#7506).
+export const RIAPRO = "La sua scheda si sta riaprendo nel progetto giusto: riprova fra poco.";
 
 export const LAVORO = { chiudi: "La chiudo…", duplica: "La duplico…", fork: "Copio la conversazione…", nome: "Cambio il nome…", progetto: "Cambio il progetto…" };
 
@@ -98,6 +103,7 @@ export const vista = {
   // il progetto spostando la scheda nel suo spazio. L'elenco si rilegge subito.
   cambia(s, cosa, valore, cx) {
     const k = chiave(s);
+    if (this.faccio[k] === "allinea") return this.avvisa(s, RIAPRO, cx);
     if (this.faccio[k]) return;
     if (s.vecchia) return this.avvisa(s, `${s.macchina} non risponde: riprova quando torna.`, cx);
     // il progetto di una sessione lo scrive il modulo di Arturo (volta_sonda.py, scheda_file): senza Arturo
@@ -135,7 +141,10 @@ export const vista = {
   // la scheda, congedo, fuori da elenco e giro subito. Una scheda senza sessione (una shell,
   // un'interattiva) si chiude come il ⌘W di Herdr.
   // `scheda`: la X di una scheda nella fila delle schede (testata.js); senza, la scheda in primo piano.
+  // Con le tessere o il Direttore davanti ⌘W torna alla scheda e si ferma: la sessione nascosta dietro restava
+  // la scheda attiva, e si chiudeva senza vederla (#7506).
   chiudiDavanti(cx, scheda = null) {
+    if (!scheda && [CASA, CODA].includes(nodoLayout(layout(), STACK)?.active)) return terminale();
     const f = focused();
     const tab = scheda ?? f?.tab ?? null;
     const indirizzo = scheda ? panes().find((p) => p.tab === scheda)?.terminal : f?.terminal;
@@ -171,6 +180,7 @@ export const vista = {
   // Elimina chiede prima la conferma, con un secondo clic sullo stesso bottone.
   fare(s, a, cx) {
     const k = chiave(s);
+    if (this.faccio[k] === "allinea") return this.avvisa(s, RIAPRO, cx);
     if (this.faccio[k]) return;
     if (a.verbo === "apri") return this.premi(s, cx);
     if (a.verbo === "contesto") return apriContesto(s.progetto);
@@ -439,7 +449,9 @@ export const vista = {
     const guasto = this.errore || this.erroreLettura;
     let corpo;
     if (!this.dati) corpo = div().id("volta-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s).text_size(TESTO.corpo).text_color(t.muted).child(guasto ? "Non riesco a leggere le sessioni delle macchine." : "Leggo le sessioni delle macchine…");
-    else if (!lista.length) corpo = div().id("volta-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s).text_size(TESTO.corpo).text_color(t.muted).whitespace_normal().child(`Nessuna sessione aperta. Nuova richiesta ne apre una; un progetto si apre da Cerca (${tasti().apri}) o dalle tessere (${tasti().tessere}).`);
+    else if (!lista.length) corpo = div().id("volta-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s).text_size(TESTO.corpo).text_color(t.muted).whitespace_normal().child(conArturo(shared("arturo.capacita"))
+      ? `Nessuna sessione aperta. Nuova richiesta ne apre una; un progetto si apre da Cerca (${tasti().apri}) o dalle tessere (${tasti().tessere}).`
+      : `Nessuna sessione aperta. Nuova richiesta (${tasti().tessere}) ne apre una.`);
     // overflow_y_scroll e non overflow_y_scrollbar, che avvolge l'elenco in un contenitore a cui l'altezza
     // non arriva: lì non scorreva.
     else corpo = v_flex().id("volta-elenco").flex_1().min_h(0).overflow_y_scroll().pb(12).gap(12)

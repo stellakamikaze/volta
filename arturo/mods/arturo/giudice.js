@@ -197,7 +197,7 @@ export const giudice = {
     this.aggiornaCoda();
     cx.spawn(async () => { await scartaCarta(k, quando); });
     registraRisposta(rigaRisposta(c, p.scelta, "scarta", "ok", null, p.nota));
-    notify({ title: "Tolta dalla Coda", body: c.domanda, level: "info", timeout: 4000 });
+    notify({ title: "Tolta dal Direttore", body: c.domanda, level: "info", timeout: 4000 });
   },
 
   // Le carte UF dal capo (volta_capo.py prendi, #5722). Un capo che non risponde lascia le carte di prima,

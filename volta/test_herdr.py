@@ -9780,7 +9780,7 @@ def hz86(repo: Path, casa: Path) -> str | None:
     tasti = leggi(vc / "keys.json").get("global", {})
     if tasti.get("cmd-down") != "arturo.volta-giro-avanti" or tasti.get("cmd-up") != "arturo.volta-giro-indietro":
         return "keys.json non lega ⌘↓ e ⌘↑ al giro fra le sessioni"
-    if tasti.get("cmd-shift-down") != "agent.next":
+    if tasti.get("cmd-shift-down") != "arturo.volta-aspetta":
         return "keys.json ha perso ⌘⇧↓ (la prossima sessione che ti aspetta)"
     if 'else if (c === "volta-giro") this.volta.giro(arg, cx);' not in (mod / "barra.js").read_text(encoding="utf-8"):
         return "barra.js non porta arturo.volta-giro-* a Volta.giro()"
@@ -11547,7 +11547,7 @@ def hz105(repo: Path, casa: Path) -> str | None:
         (".on_click(() => apriFinestra())", "il campo Cerca o chiedi non apre la ricerca"),
         ('.child("Cerca o chiedi"))', "il campo non dice Cerca o chiedi"),
         (".child(tasti().apri))", "il campo non scrive il tasto della ricerca"),
-        ('pulsanteIcona("nuova", "square-pen", `Nuova richiesta · ${tasti().tessere}`, () => nuova(), { forte })', "Nuova richiesta non è l'icona accanto al campo"),
+        ('pulsanteIcona("nuova", "square-pen", `Nuova richiesta · ${tasti().tessere}${conArturo(shared("arturo.capacita")) ? " poi Invio" : ""}`, () => nuova(), { forte })', "Nuova richiesta non è l'icona accanto al campo"),
         ('.id("barra-cima").flex_none().px(MARGINE)', "la cima non parte dal margine comune"),
     ):
         if pezzo not in cima:
@@ -22035,6 +22035,8 @@ if (caso === "lunga") {
   let finita = false;
   impostaDormi((ms) => {
     t += ms;
+    // la prima rinnova il suo segno ogni 5 s, come apriSessione vera (#7506)
+    if (!finita && t - (shared("arturo.volta.aprendo")?.[k] ?? 0) >= 5000) setShared("arturo.volta.aprendo", { ...shared("arturo.volta.aprendo"), [k]: t });
     if (!finita && t - t0 >= 60000) {
       finita = true;
       run("tab.new", { argv: ["claude", "attach", "ffff1111"], prima: true });
@@ -22352,7 +22354,7 @@ def hz304(repo: Path, casa: Path) -> str | None:
     """Niente Python ogni 30 s col watch attivo; arturo.letto solo se i todo cambiano (12/12/2026)."""
     mod_ = repo / "shared/volta/mods/arturo"
     testata = (mod_ / "testata.js").read_text(encoding="utf-8")
-    if '      if (this.guardo && window()?.platform !== "linux") return;\n' not in testata:
+    if '      if (this.guardo && this.letteBene && !this.leggo && window()?.platform !== "linux") return;\n' not in testata:
         return "testata.js: il timer rilegge le note con Python anche col watch attivo"
     barra = (mod_ / "barra.js").read_text(encoding="utf-8")
     if 'if (this.forza || impronta !== this.impronta || shared("arturo.todo.errore")) {\n          this.impronta = impronta; this.forza = false;\n' not in barra:
@@ -22740,6 +22742,7 @@ VELENI = [
     ('HZ271', 'shared/volta/mods/arturo/dati.js', '  if (r.code !== 0 || !shellIntatta(r.stdout)) return false;\n', ''),
     ('HZ271', 'shared/volta/mods/arturo/dati.js', 'filter((t) => mia(t, io, mm) || senzaPadrone(t))', 'filter((t) => Boolean(t))'),
     ('HZ290', 'shared/volta/mods/arturo/aperture.js', 'const APRO_TETTO = tettoDi("apri_riavvia") + CERCA_ENTRO + 5000;', 'const APRO_TETTO = 30000;'),
+    ('HZ290', 'shared/volta/mods/arturo/aperture.js', 'APRO_ORFANO = 30000;', 'APRO_ORFANO = 3000;'),
     ('HZ291', 'shared/volta/mods/arturo/aperture.js', '  if (dietro && r.errore) notify(', '  if (false) notify('),
     ('HZ270', 'shared/volta/mods/arturo/sessioni.js', '{ ...(oggetto(tutti[layout]) ?? {}), [chiave]: valore }', '{ [chiave]: valore }'),
     ('HZ270', 'shared/volta/mods/arturo/comuni.js', '      .children(this.carattere(t, voce))\n', ''),
@@ -24495,7 +24498,7 @@ VELENI = [
     ("HZ302", "shared/volta/mods/arturo/notaui.js", 'if (che === "rispondi" && !String(testo ?? "").trim()) return notify({ title: "Scrivi la risposta prima di mandarla", level: "info", timeout: 4000 });', 'if (che === "rispondi" && !String(testo ?? "").trim()) return;'),
     ("HZ303", "shared/volta/mods/arturo/testata.js", "else if (this.sopra === x.id) this.sopra = null; if (this.sopra !== prima) cx.notify(); })", "else if (this.sopra === x.id) this.sopra = null; cx.notify(); })"),
     ("HZ303", "shared/volta/mods/arturo/coda.js", "    else if (this.sopra === String(gesto)) this.sopra = null;\n    if (this.sopra !== prima) cx.notify();\n", "    else if (this.sopra === String(gesto)) this.sopra = null;\n    cx.notify();\n"),
-    ("HZ304", "shared/volta/mods/arturo/testata.js", '      if (this.guardo && window()?.platform !== "linux") return;\n', ""),
+    ("HZ304", "shared/volta/mods/arturo/testata.js", '      if (this.guardo && this.letteBene && !this.leggo && window()?.platform !== "linux") return;\n', ""),
     ("HZ304", "shared/volta/mods/arturo/barra.js", 'impronta !== this.impronta || shared("arturo.todo.errore")) {', 'impronta !== this.impronta) {'),
     ("HZ304", "shared/volta/mods/arturo/barra.js", '          if (shared("arturo.todo.errore")) setShared("arturo.todo.errore", false);\n', ''),
     ("HZ304", "shared/volta/mods/arturo/todo.js", 'if (!r.ok && !shared("arturo.todo.errore")) setShared("arturo.todo.errore", true);', ''),
