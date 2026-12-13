@@ -145,6 +145,7 @@ async function fineSposta(s, macchina, r, chiuse, opz = {}) {
     const nonSiSa = r?.nonSiSa === true;
     const lavora = r?.lavora === true;
     const x = { errore: (r?.errore ?? "nessuna risposta") + (nonSiSa && chiuse ? "; non riapro la scheda di partenza" : ""), lavora,
+      ...(nonSiSa ? { nonSiSa: true } : {}),
       ...(lavora && r?.nonLetto === true ? { nonLetto: true } : {}) };
     let riaperta = null;
     if (chiuse && !nonSiSa && Array.isArray(s.attach) && s.attach.length) riaperta = await apriSessione(s, s.attach, false, opz).catch((e) => ({ errore: String(e?.message ?? e) }));

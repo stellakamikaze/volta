@@ -409,13 +409,74 @@ esci(ok=True)
 # Anche sulla macchina di partenza dopo uno spostamento riuscito (12/12/2026), con l'`impronta` letta da
 # MODIFICHE: il lavoro portato su A restava nella cartella di DA, e il ritorno si fermava su "file non
 # salvati". Se l'impronta non torna (qualcuno ha scritto dopo), la cartella resta com'è.
-SGOMBRA = COMUNE + r'''
+# Con `sessione` (la conversazione spostata) lo stash parte solo se nessun'altra sessione viva lavora in quella
+# copia di lavoro (13/12/2026, #7506): lo stash prende tutta la cartella, e i file non salvati dell'altra
+# sparivano dal disco mentre lavorava. La cartella di claude agents è quella di nascita, spesso la base dei
+# progetti: conta anche l'ultimo cwd della trascrizione, come in LEGGI. Un worktree dentro la cartella è
+# un'altra copia di lavoro. Un elenco o una trascrizione che non si legge vale come una cartella in uso.
+SGOMBRA = COMUNE + "\n" + vs.ELENCO.strip() + "\n" + vs.CERCA_CLAUDE.strip() + r'''
+def ultimo_cwd(sid):
+    # dalla coda del file, a pezzi che raddoppiano: le righe in fondo bastano quasi sempre
+    trovate = glob.glob(os.path.join(radice, "projects", "*", glob.escape(sid) + ".jsonl"))
+    if not trovate:
+        return None
+    tr = max(trovate, key=os.path.getmtime)
+    lungo, pezzo = os.path.getsize(tr), 1 << 20
+    while True:
+        with open(tr, "rb") as fh:
+            fh.seek(max(0, lungo - pezzo))
+            righe = fh.read().decode("utf-8", "replace").splitlines()
+        for riga in reversed(righe):
+            try:
+                c = json.loads(riga).get("cwd")
+            except (ValueError, AttributeError):
+                continue
+            if c and isinstance(c, str):
+                return c
+        if pezzo >= lungo:
+            return None
+        pezzo *= 4
+def in_uso(top, mia):
+    # il motivo per non toccare la cartella, o None
+    try:
+        r = subprocess.run([trova_claude(), "agents", "--json", "--all"], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", stdin=subprocess.DEVNULL, timeout=a["t"])
+        lista = elenco(r.stdout) if r.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError):
+        lista = None
+    if lista is None:
+        return "non so se un'altra sessione la usa"
+    vero = lambda p: os.path.normcase(os.path.realpath(p))
+    qui = vero(top)
+    for s in lista:
+        if not s.get("pid") or s.get("sessionId") == mia:
+            continue
+        try:
+            ultimo = ultimo_cwd(str(s.get("sessionId") or ""))
+        except OSError:
+            ultimo = None
+        if not ultimo:
+            return "non so se un'altra sessione la usa"
+        for c in (s.get("cwd"), ultimo):
+            p = vero(c) if c else ""
+            if p != qui and not p.startswith(qui.rstrip(os.sep) + os.sep):
+                continue
+            # una cartella che non c'è più sta nella copia di lavoro della prima che c'è sopra di lei
+            while not os.path.isdir(p):
+                p = os.path.dirname(p)
+            rc, suo = g(p, "rev-parse", "--show-toplevel")
+            if rc != 0 or vero(suo) == qui:
+                return "un'altra sessione aperta la usa"
+    return None
 top = os.path.normpath(os.path.join(base, a["top"]))
 rc, out = g(top, "status", "--porcelain")
 if rc != 0:
     esci(errore="lo stato della cartella non si legge: %s" % ultima(out))
 if not out:
     esci(ok=True, messo=False)
+perche = in_uso(top, a["sessione"]) if a.get("sessione") else None
+if perche:
+    esci(errore=perche)
 if a.get("impronta") and impronta(top) != a["impronta"]:
     esci(errore="la cartella è cambiata dopo lo spostamento, e la lascio com'è")
 rc, out = g(top, "stash", "push", "-u", "-m", "volta-sposta-" + a["sid"])
@@ -766,12 +827,13 @@ def _sposta(da, a, id_lavoro, sid, cartella, progetto, titolo, stato):
         avvisi.append(perche)
     if mod and not mod.get("vuoto"):
         # il lavoro portato su A, su DA va nello stash (12/12/2026): la cartella torna pulita per il ritorno
-        sg = esegui(da, SGOMBRA, {"top": gi["top"], "sid": sid + "-partenza", "impronta": mod["impronta"]}, timeout=ATTESA_PACCO)
+        sg = esegui(da, SGOMBRA, {"top": gi["top"], "sid": sid + "-partenza", "impronta": mod["impronta"], "sessione": sid,
+                                  "t": vs.FASI["agenti"]}, timeout=ATTESA_PACCO)
         if sg.get("errore"):
             avvisi.append("su %s le modifiche portate restano anche nella cartella di partenza (%s)" % (vs.chi(da), sg["errore"]))
         elif sg.get("messo"):
-            # lo stash prende tutta la cartella, anche il lavoro non salvato di chi la usa ancora su DA: chi lo
-            # cerca deve sapere dove è finito (12/12/2026)
+            # lo stash prende tutta la cartella, anche i file non salvati di un programma che non è una sessione:
+            # chi li cerca deve sapere dove sono finiti (12/12/2026)
             avvisi.append("su %s il lavoro non salvato della cartella di partenza è nello stash volta-sposta-%s-partenza"
                           % (vs.chi(da), sid))
     # La sessione vive già su A: un errore farebbe riaprire a Volta la scheda di partenza, e la
