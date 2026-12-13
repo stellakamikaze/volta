@@ -441,14 +441,14 @@ def in_uso(top, mia):
     try:
         r = subprocess.run([trova_claude(), "agents", "--json", "--all"], capture_output=True, text=True, encoding="utf-8",
                            errors="replace", stdin=subprocess.DEVNULL, timeout=a["t"])
-        lista = elenco(r.stdout) if r.returncode == 0 else None
+        vive = elenco(r.stdout) if r.returncode == 0 else None
     except (OSError, subprocess.SubprocessError):
-        lista = None
-    if lista is None:
+        vive = None
+    if vive is None:
         return "non so se un'altra sessione la usa"
     vero = lambda p: os.path.normcase(os.path.realpath(p))
     qui = vero(top)
-    for s in lista:
+    for s in vive:
         if not s.get("pid") or s.get("sessionId") == mia:
             continue
         try:

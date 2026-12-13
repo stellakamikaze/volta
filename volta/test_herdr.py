@@ -24912,7 +24912,7 @@ VELENI = [
     ('HZ322', 'shared/volta/mods/arturo/volta_sposta.py', 'if not s.get("pid") or s.get("sessionId") == mia:', 'if s.get("sessionId") == mia:'),
     ('HZ322', 'shared/volta/mods/arturo/volta_sposta.py', 'if not s.get("pid") or s.get("sessionId") == mia:', 'if not s.get("pid"):'),
     ('HZ322', 'shared/volta/mods/arturo/volta_sposta.py', '        if not ultimo:\n            return "non so se', '        if False:\n            return "non so se'),
-    ('HZ322', 'shared/volta/mods/arturo/volta_sposta.py', '    if lista is None:\n        return "non so se', '    if lista is None:\n        return None\n        return "non so se'),
+    ('HZ322', 'shared/volta/mods/arturo/volta_sposta.py', '    if vive is None:\n        return "non so se', '    if vive is None:\n        return None\n        return "non so se'),
     ('HZ322', 'shared/volta/mods/arturo/volta_sposta.py', '        pezzo *= 4\n', '        return None\n'),
     ('HZ286', 'shared/volta/mods/arturo/volta_sposta.py', '"impronta": mod["impronta"], "sessione": sid,', '"impronta": mod["impronta"],'),
     ('HZ323', 'shared/volta/mods/arturo/volta_sposta.py', '        if os.path.lexists(os.path.join(top, nm)):\n', '        if False:\n'),
