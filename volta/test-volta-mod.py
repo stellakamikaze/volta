@@ -2960,6 +2960,9 @@ def vm100(b: Banco):
          "errore": '{"error":{"hint":"machines: mac-di-rossi, la-grigia","message":"unknown machine"}}'},
         {**r, "evento": "giro", "esito": "parziale", "spente": "torre-blu, mac-di-rossi", "livello": "errore",
          "errore": "non rispondono: torre-blu, mac-di-rossi"},
+        # Un nome corto si riconosce solo dal campo, un percorso con lo spazio in fondo solo dalle virgolette.
+        {**r, "evento": "allinea", "progetto": "gas", "esito": "errore", "livello": "errore",
+         "errore": "No such file: '/Volumes/Archivio/Cliente Fucsia'"},
     ]
     sessioni = {"macchine": [{"macchina": "nodo-ocra", "host": "nodo-ocra.local", "alias": ["ocra-vecchio"]}],
                 "sessioni": [{"progetto": "gara-rosa", "cartella": casa + "/Progetti/gara-rosa", "titolo": "x"}]}
@@ -2970,7 +2973,7 @@ def vm100(b: Banco):
     dentro = archivio_di(b, righe, sessioni, log)
     tutto = "\n".join(dentro.values()).lower()
     for nome in ("rossi", "bianchi", "neri", "verdi", "gialli", "viola", "torre-blu", "grigia", "ocra", "rosa", "indaco",
-                 "lilla", "tail12ab", "progetti/"):
+                 "lilla", "tail12ab", "progetti/", "fucsia", '"gas"'):
         if nome in tutto:
             dove = [n for n, t in dentro.items() if nome in t.lower()]
             return f"nell'archivio c'è {nome!r}, in {dove}"
