@@ -1582,9 +1582,9 @@ def stesso_giro(a: list, b: list) -> bool:
 
 
 def scenario_agenti(b: Banco) -> None:
-    """S10, ⌘⇧↓ e ⌘⇧↑ (agent.next e agent.prev di Herdr, #5587) girano fra le schede degli agenti nell'ordine di
+    """S10, ⌘] e ⌘⇧↑ (agent.next e agent.prev di Herdr, #5587; ⌘⇧↓ dal 13/12/2026 va a chi ti aspetta, #7506) girano fra le schede degli agenti nell'ordine di
     ⌘↓ e ⌘↑ di Volta: volta.js lo manda a Herdr con setAgentOrder. ⌘↓ passa anche dalle sessioni senza agente;
-    ⌘⇧↓ solo dalle tre di S10, una dopo l'altra come ⌘↓."""
+    ⌘] solo dalle tre di S10, una dopo l'altra come ⌘↓."""
     semina_agenti(b.c)
     righe_s10 = ["vr-qui-%s" % i for i in AGENTI_ID.values()]
     b.sgombra()
@@ -1600,13 +1600,13 @@ def scenario_agenti(b: Banco) -> None:
     attesi = [AGENTI_ID[k] for k in reversed(AGENTI)]
     if not stesso_giro(avanti, attesi):
         raise Errore("S10: ⌘↓ passa dalle tre sessioni in %s, atteso %s: la prova non decide" % (avanti, attesi))
-    # Anche ⌘⇧↓ si legge solo sulle tre di S10: un agente rimasto da uno scenario prima (S7) è un terminale con
+    # Anche ⌘] si legge solo sulle tre di S10: un agente rimasto da uno scenario prima (S7) è un terminale con
     # stato, e Herdr lo gira; l'ordine che conta è quello delle tre fra loro.
-    for tasto, giro in (("cmd-shift-down", avanti), ("cmd-shift-up", giro_di(b, "cmd-up"))):
+    for tasto, giro in (("cmd-]", avanti), ("cmd-shift-up", giro_di(b, "cmd-up"))):
         sequenza = giro_di(b, tasto)
         if not stesso_giro(sequenza, giro):
-            raise Errore("S10: %s va %s, ⌘%s va %s" % (tasto, sequenza, "↓" if "down" in tasto else "↑", giro))
-        b.scatto(tasto)
+            raise Errore("S10: %s va %s, ⌘%s va %s" % (tasto, sequenza, "↑" if "up" in tasto else "↓", giro))
+        b.scatto(tasto.replace("]", "destra"))
 
 
 def stato_finto(c: dict, ident: str, stato: str) -> None:
@@ -1769,7 +1769,7 @@ VELENI = (
     ("s8", "lotto.js", "fatti.includes(p) ? `lt-fatto-${p}`", "false ? `lt-fatto-${p}`", "a schermo: lt-fatto-"),
     ("s9", "vista.js", ".on_click(() => { apriTutte(g.chiave, g).catch(", ".on_click(() => { Promise.resolve().catch(", "le schede di A e R1"),
     ("s9", "aperture.js", "dietro: !davanti", "dietro: false", "a schermo: vacc-qui-pvA6710"),
-    ("s10", "volta.js", "this.ordineAgenti = f; setAgentOrder([...out]); }", "this.ordineAgenti = f; }", "S10: cmd-shift-down va"),
+    ("s10", "volta.js", "this.ordineAgenti = f; setAgentOrder([...out]); }", "this.ordineAgenti = f; }", "S10: cmd-] va"),
     ("s11", "volta.js", "nuoveInAttesa(prima, this.dati, giaAvvisa)", "nuoveInAttesa(prima, this.dati)", "avvisi per"),
     ("s11", "vista.js", '    if (vivo) return run("terminal.peek", { terminal: vivo });\n', "", "a schermo: keep"),
     ("s12", "volta.js", "    cx.timer.every(OGNI_AGENTI, (cx) => this.guardaAgenti(cx));\n", "", "attesa \"lavora\" da Herdr"),

@@ -3,7 +3,8 @@
 // delle sessioni col trascinamento, l'interruttore dei modi, i gruppi e render. Metodi di Volta: volta.js li
 // mette sulla classe.
 
-import { chiudiCon } from "./sessioni.js";
+// conArturo di sessioni.js prende le capacità; quello di aperture.js prende config(), e con le capacità cadeva (#7506)
+import { chiudiCon, conArturo } from "./sessioni.js";
 import { ANNULLA_MS, CAMBIA, GESTI_MAX, MODI, SOLO_MENU, anteprima, arrivoTrascino, azioni, chiave, chiusa, corrente, dettaglio, gruppi, impostaProgetti, inAnnullo, inAttesa, leggiCambio, menu, mia, mosso, mostrate, motoRiga, nomeProgetto, progettiNoti, progettoApribile, progettoDi, sbirciabile, sessioneDavanti, sessioneDi, titolo, xRiga } from "./sessioni.js";
 import { ICONA, colore, motoDi, movimento, segno, tasti } from "./comuni.js";
 import { MARGINE, PULSANTE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
@@ -11,7 +12,7 @@ import { apriSposta, perSposta } from "./sposta.js";
 import { apriCambio } from "./cambio.js";
 import { apriContesto } from "./contestoui.js";
 import { apriMenuProgetto, apriMenuSessione } from "./menusessione.js";
-import { apriTutte, conArturo, copiaSessione, spostaScheda } from "./aperture.js";
+import { apriTutte, copiaSessione, spostaScheda } from "./aperture.js";
 import { azioneSessione, cambiaSessione, chiudiAltrui, chiudiOrfana, chiudiSchede, ioQui, mostra, nomeMacchina, nomiProgetti, rinominaSchede, schedeDi, slug } from "./dati.js";
 import { div, svg } from "gpui-kit";
 import { focused, layout, notify, panes, run, setShared, settings, shared, spaces, terminals, theme } from "herdr";
