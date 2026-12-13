@@ -678,8 +678,13 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
   cambiano qualcosa.
 - `volta diagnosi` (o `python3 ~/.config/herdr-app/volta_mod.py diagnosi [--uscita DIR]`) scrive sulla
   Scrivania `volta-diagnosi-<data>.zip`: versioni di app, mod, core e claude, gli stati dei controlli, tre
-  giorni di registro con gli errori a parte, la coda dei log. Non entrano sessioni, titoli, progetti né
-  valori delle impostazioni; la casa diventa `~`, i segreti `<segreto>`, le email `<email>`. Il comando
+  giorni di registro con gli errori a parte, la coda dei log. Non entrano sessioni, titoli né
+  valori delle impostazioni; la casa diventa `~`, i segreti `<segreto>`, le email `<email>`. Progetti, cartelle
+  e macchine diventano etichette (`progetto-1`, `cartella-1`, `macchina-1`), uguali in tutto l'archivio (classe
+  `Etichette`, VM100). Restano in chiaro i percorsi di Volta e del sistema (`VIE_NOTE`) e un progetto che si
+  chiama come un programma (`NOMI_COMUNI`). Limite: in una riga di log, l'ultima parola di un percorso con uno
+  spazio resta se Volta non conosce quella cartella. `errori.jsonl` legge i giorni interi e tiene le ultime 100 righe
+  per evento ed esito, 5 per i giri parziali; quelle tolte si contano nel campo `altre` (VM101). Il comando
   `volta` lo scrive `volta_mod.py` in `~/.local/bin` (Mac e Linux): i sottocomandi di `volta_mod.py` vanno
   a lui, il resto a `herdr-app`. Su Windows si lancia `volta_mod.py` con Python.
 

@@ -127,6 +127,10 @@ VM57 i log dei LaunchAgent oltre VOLTA_LOG_MAX passano a <nome>.1.log e si svuot
      il file aperto in coda scrive nel file vuoto; un log piccolo resta; al più LOG_TENUTI vecchi, il nuovo in .1
 VM58 `diagnosi` scrive lo zip con versioni, stati, registro, errori a parte e coda dei log: un guasto provocato
      si ritrova, e non entrano segreti, email, la casa, sessioni.json né i valori delle impostazioni
+VM100 nell'archivio di `diagnosi` progetti, cartelle e macchine sono etichette, le stesse in ogni file (#7503):
+     campi del registro, errori, log, percorsi fuori dalla casa, con spazi, di Windows e nella forma -Users-…
+VM101 errori.jsonl legge il giorno intero e ha un tetto per evento ed esito: i battiti e i giri parziali non
+     coprono un guasto, e le righe tolte si contano
 VM59 il controllo scrive il comando `volta` eseguibile: `volta stato` va a volta_mod.py, `volta status` a
      herdr-app, e un `volta` che non è suo resta com'è
 VM60 il sonno del Mac non è un giro appeso (#6107): un salto dell'orologio fra due battiti va nel registro come
@@ -225,7 +229,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM100", "VM101"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
@@ -2307,6 +2311,13 @@ def vm47(b: Banco):
     pagina = (QUI.parent / "defaults/frame/settings/main.js").read_text(encoding="utf-8")
     if "this.person.telemetry === true" not in pagina or "else p.telemetry = true;" not in pagina:
         return "le Impostazioni non seguono la telemetria spenta di serie: accenderla non scriverebbe niente"
+    # 7. i documenti dicono lo stesso (#7503): docs/security.md la dava accesa, con l'indirizzo
+    for f in sorted((QUI.parent / "docs").rglob("*.md")) + [QUI.parent / "defaults/AGENTS.md"]:
+        testo = f.read_text(encoding="utf-8")
+        if dominio + "/v1" in testo or ("telemetry is **on by default" in testo):
+            return f"{f.relative_to(QUI.parent)} dice che la telemetria è accesa o dove va"
+    if "**Volta:** usage telemetry is off" not in (QUI.parent / "docs/security.md").read_text(encoding="utf-8"):
+        return "docs/security.md non dice che in Volta la telemetria è spenta"
     return None
 
 # --- VM51-VM52: lo specchio delle release per i tester (#6217) ---
@@ -2880,8 +2891,8 @@ def vm58(b: Banco):
         + json.dumps({"ora": ora, "fonte": "sonda", "evento": "exec", "macchina": "m1", "esito": "tetto",
                       "errore": "hc exec scaduto token=abc123456789", "livello": "errore"}) + "\n", encoding="utf-8")
     (applog / "volta.log").write_text(
-        "INFO Volta parte\nERROR panic: guasto-provocato at %s/src/x.rs\n" % casa
-        + "WARN Authorization: Bearer abcdefghijk12345 per ada@example.com da /Users/ada/y\n", encoding="utf-8")
+        "INFO Volta parte\nERROR panic: guasto-provocato at %s/.cache/volta/x.rs\n" % casa
+        + "WARN Authorization: Bearer abcdefghijk12345 per ada@example.com da /Users/ada\n", encoding="utf-8")
     (logs / "volta-mod.log").write_text("ERRORE: clone https://utente:pw-segreta@github.com/r ghp_ABCDEFGHIJKLMNOP1234\n", encoding="utf-8")
     b.cache.mkdir(exist_ok=True)
     (b.cache / "mod-stato.json").write_text('{"esito": "errore", "motivo": "guasto-dello-stato"}', encoding="utf-8")
@@ -2908,8 +2919,93 @@ def vm58(b: Banco):
                     "valore-privato", "conversazione-privata", casa, "/Users/ada"):
         if segreto in tutto:
             return f"nell'archivio c'è {segreto!r}"
-    if "~/src/x.rs" not in dentro["log/volta.log"] or "/Users/<utente>/y" not in dentro["log/volta.log"]:
+    if "~/.cache/volta/x.rs" not in dentro["log/volta.log"] or "/Users/<utente>" not in dentro["log/volta.log"]:
         return f"la casa non diventa ~ o il nome utente non diventa <utente>: {dentro['log/volta.log'][:300]}"
+    return None
+
+
+def archivio_di(b: Banco, righe: list, sessioni: dict, log: str) -> dict:
+    """I file dell'archivio di `diagnosi`, con un registro, un sessioni.json e un volta.log finti."""
+    import zipfile  # noqa: PLC0415
+    reg, applog, logs, uscita = b.t / "reg", b.t / "applog", b.t / "logs", b.t / "uscita"
+    for d in (reg, applog, logs):
+        d.mkdir()
+    (reg / ("eventi-%s.jsonl" % time.strftime("%Y-%m-%d"))).write_text(
+        "".join(json.dumps(r, ensure_ascii=False) + "\n" for r in righe), encoding="utf-8")
+    (applog / "volta.log").write_text(log, encoding="utf-8")
+    b.cache.mkdir(exist_ok=True)
+    (b.cache / "sessioni.json").write_text(json.dumps(sessioni), encoding="utf-8")
+    rc, out = b.lancia("diagnosi", "--uscita", str(uscita), VOLTA_REGISTRO=str(reg), VOLTA_LOG_DIR=str(applog),
+                       VOLTA_LOGS=str(logs), VOLTA_HC=json.dumps(["false"]), VOLTA_CLAUDE=json.dumps(["false"]))
+    archivi = list(uscita.glob("volta-diagnosi-*.zip"))
+    if rc != 0 or len(archivi) != 1:
+        raise RuntimeError(f"diagnosi: rc {rc}, {out[-200:]}")
+    with zipfile.ZipFile(str(archivi[0])) as z:
+        return {n: z.read(n).decode("utf-8") for n in z.namelist()}
+
+
+def vm100(b: Banco):
+    """Nomi di progetti, cartelle e macchine: nell'archivio solo etichette, le stesse in ogni file."""
+    casa, ora = str(Path.home()), time.strftime("%Y-%m-%dT%H:%M:%S%z")
+    r = {"ora": ora, "fonte": "sonda"}
+    righe = [
+        {**r, "evento": "lancio", "progetto": "cliente-rossi", "macchina": "mac-di-rossi", "casa": casa, "config": "",
+         "cartella": casa + "/Progetti/Studio Bianchi", "esito": "errore", "livello": "errore",
+         "errore": "non parte in %s/Progetti/Studio Bianchi (cartella non fidata)" % casa},
+        {**r, "evento": "giro", "esito": "errore", "livello": "errore",
+         "errore": "OSError: No space left: '/Volumes/Disco Neri/gara-verdi/x.json'"},
+        {**r, "evento": "giro", "esito": "errore", "livello": "errore",
+         "errore": "manca -Users-ada-Progetti-gara-gialli e C:\\Lavori\\gara-viola\\a.txt"},
+        {**r, "evento": "hc exec", "macchina": "Torre-Blu", "esito": "rc 4", "livello": "errore",
+         "errore": '{"error":{"hint":"machines: mac-di-rossi, la-grigia","message":"unknown machine"}}'},
+        {**r, "evento": "giro", "esito": "parziale", "spente": "torre-blu, mac-di-rossi", "livello": "errore",
+         "errore": "non rispondono: torre-blu, mac-di-rossi"},
+    ]
+    sessioni = {"macchine": [{"macchina": "nodo-ocra", "host": "nodo-ocra.local", "alias": ["ocra-vecchio"]}],
+                "sessioni": [{"progetto": "gara-rosa", "cartella": casa + "/Progetti/gara-rosa", "titolo": "x"}]}
+    log = ("ERROR layout on \"torre-blu\" could not save: ssh: connect to host casa-indaco.local port 22\n"
+           "WARN apro gara-rosa su ocra-vecchio da https://nodo-ocra.tail12ab.ts.net/volta/app/latest.json\n"
+           "WARN cwd:%s/Progetti/gara-rosa/sotto/b.txt e /private/tmp/gara-lilla/c.txt\n"
+           "INFO legge %s/.config/herdr-app/view.json, scrive /fine\n" % (casa, casa))
+    dentro = archivio_di(b, righe, sessioni, log)
+    tutto = "\n".join(dentro.values()).lower()
+    for nome in ("rossi", "bianchi", "neri", "verdi", "gialli", "viola", "torre-blu", "grigia", "ocra", "rosa", "indaco",
+                 "lilla", "tail12ab", "progetti/"):
+        if nome in tutto:
+            dove = [n for n, t in dentro.items() if nome in t.lower()]
+            return f"nell'archivio c'è {nome!r}, in {dove}"
+    e = [json.loads(x) for x in dentro["registro/errori.jsonl"].splitlines()]
+    lancio, macchine, giro = e[0], e[3], e[4]
+    if lancio["progetto"] != "progetto-1" or lancio["cartella"] not in lancio["errore"] or not lancio["cartella"].startswith("cartella-"):
+        return f"la cartella e il suo errore non hanno la stessa etichetta: {lancio}"
+    if giro["spente"] != "%s, %s" % (macchine["macchina"], lancio["macchina"]) or giro["spente"] not in giro["errore"]:
+        return f"le macchine cambiano etichetta da una riga all'altra: {giro} {macchine['macchina']} {lancio['macchina']}"
+    if macchine["macchina"] not in dentro["log/volta.log"]:
+        return f"nel log la macchina non ha l'etichetta del registro: {dentro['log/volta.log']}"
+    for resta in ("~/.config/herdr-app/view.json", "scrive /fine", "/volta/app/latest.json"):
+        if resta not in dentro["log/volta.log"]:
+            return f"non si legge più {resta!r}: {dentro['log/volta.log']}"
+    if lancio["casa"] != "~":
+        return f"la casa non è ~: {lancio['casa']}"
+    return None
+
+
+def vm101(b: Banco):
+    """Un guasto del mattino resta in errori.jsonl anche dietro 1 MB di battiti e migliaia di giri parziali."""
+    r = {"ora": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "fonte": "sonda"}
+    righe = [{**r, "evento": "congedo", "esito": "rifiutato", "errore": "guasto-del-mattino", "livello": "errore"}]
+    righe += [{**r, "evento": "giro", "esito": "parziale", "errore": "non rispondono: torre", "livello": "errore"}] * 2000
+    righe += [{**r, "evento": "giro", "esito": "ok", "livello": "info", "errore": "x" * 150}] * 5000
+    righe += [{**r, "evento": "note", "esito": "errore", "errore": "n. %d" % i, "livello": "errore"} for i in range(130)]
+    e = [json.loads(x) for x in archivio_di(b, righe, {}, "")["registro/errori.jsonl"].splitlines()]
+    if not any(x.get("errore") == "guasto-del-mattino" for x in e):
+        return f"il guasto del mattino manca: {len(e)} righe"
+    note = [x["errore"] for x in e if x["evento"] == "note" and "altre" not in x]
+    if note != ["n. %d" % i for i in range(30, 130)]:
+        return f"delle note restano {len(note)} righe, da {note[:1]}"
+    altre = {x["evento"]: x["altre"] for x in e if "altre" in x}
+    if altre != {"giro": 1995, "note": 30}:
+        return f"le righe tolte non sono contate: {altre}"
     return None
 
 
@@ -4242,7 +4338,7 @@ def vm94(b: Banco):
     return None
 
 
-PROVE = {"VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+PROVE = {"VM101": vm101, "VM100": vm100, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -4520,7 +4616,22 @@ VELENI = [
     ("VM57", '            if not f.is_file() or f.stat().st_size <= massimo:', '            if not f.is_file():'),
     ("VM57", '        for nome in ruota_log():\n            print', '        for nome in []:\n            print'),
     ("VM58", '    for schema, al_posto in SEGRETI:\n        testo = re.sub(schema, al_posto, testo)', '    pass'),
-    ("VM58", '            testo = testo.replace(c, "~")', '            pass'),
+    ("VM58", '            testo = re.sub(re.escape(c) + r"(?![\\w-])", "~", testo)', '            pass'),
+    ("VM100", 'pulisci_testo(nomi.file(nome, testo))', 'pulisci_testo(testo)'),
+    ("VM100", '    nomi.impara(leggi(cache() / "sessioni.json"))\n', ''),
+    ("VM100", '            nomi.impara(d)\n', ''),
+    ("VM100", '        if campo == "progetto":\n            return self.una("progetto", d)\n', ''),
+    ("VM100", '            if " " in c and c in t:', '            if False:'),
+    ("VM100", '(?:[A-Za-z]-)?-(?:Users|home|private|Volumes)-', 'MAI-'),
+    ("VM100", 'lambda m: m[1] + self.via(m[2]), t)', 'lambda m: m[0], t)'),
+    ("VM100", '        for tipo, schema in self.schemi.items():', '        for tipo, schema in ():'),
+    ("VM100", r'\b(non rispondono|machines): ', r'\b(MAI): '),
+    ("VM100", '"<rete>.ts.net", t)', 'lambda m: m[0], t)'),
+    ("VM100", 'm[1] + self.macchina(m[2]), t)', 'm[0], t)'),
+    ("VM100", 'if ".." not in p.split("/") and (p in VIE_ESATTE', 'if False and (p in VIE_ESATTE'),
+    ("VM101", 'coda_di(f, f.stat().st_size).splitlines()', 'coda_di(f, 4 * DIAGNOSI_CODA).splitlines()'),
+    ("VM101", 'DIAGNOSI_PARZIALI if esito == "parziale" else DIAGNOSI_UGUALI', 'DIAGNOSI_UGUALI'),
+    ("VM101", '        tenute.update(dove[-tetto:])', '        tenute.update(dove[:tetto])'),
     ("VM58", ', r"\\1<utente>", testo)', ', r"\\1<utente>", "") or testo'),
     ("VM58", '            if liv in ("avviso", "errore"):', '            if True:'),
     ("VM58", '        metti("log/" + nome, coda_di(f))', '        pass'),

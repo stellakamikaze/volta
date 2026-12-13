@@ -2129,6 +2129,8 @@ LOG_TENUTI = 3               # quanti log vecchi restano per nome
 LOG_SISTEMA = ("volta-mod.log", "volta-sync.log", "volta-canale.log")
 DIAGNOSI_CODA = 256 * 1024   # byte: di ogni log entra solo la coda
 DIAGNOSI_GIORNI = 3          # giorni del registro nell'archivio
+DIAGNOSI_UGUALI = 100        # errori.jsonl: quante righe restano per ogni coppia evento ed esito
+DIAGNOSI_PARZIALI = 5        # e quante per un giro parziale: una macchina spenta ne scrive migliaia al giorno
 SEGNO_COMANDO = "# volta: lanciatore scritto da volta_mod.py"
 
 
@@ -2236,14 +2238,179 @@ SEGRETI = (
 )
 
 
+def senza_casa(testo: str) -> str:
+    """La casa della persona scritta come ~."""
+    import re  # noqa: PLC0415
+    casa = str(Path.home())
+    for c in sorted({casa, casa.replace("\\", "/"), casa.replace("\\", "\\\\"), os.path.realpath(casa)}, key=len, reverse=True):
+        if len(c) > 3:
+            testo = re.sub(re.escape(c) + r"(?![\w-])", "~", testo)
+    return testo
+
+
+# I percorsi che nella diagnosi restano leggibili: sono di Volta o del sistema, e non dicono su cosa lavora la persona.
+VIE_NOTE = ("~/.config/herdr-app", "~/.config/herdr-core", "~/.cache/volta", "~/.cache/volta-registro", "~/.local/bin",
+            "~/.local/state/volta", "~/.cargo/registry", "~/Library/Logs", "~/Library/LaunchAgents", "~/AppData/Local/Volta",
+            "/usr", "/bin", "/sbin", "/opt/homebrew", "/home/linuxbrew", "/System", "/Applications", "/Library", "/etc",
+            "/dev", "/rustc", "C:/Windows", "C:/Program Files")
+VIE_ESATTE = ("~", "~/.claude", "~/.claude.json", "~/.claude/settings.json")
+# Nomi di programmi: un progetto che si chiama così non si può togliere dai log senza renderli illeggibili.
+NOMI_COMUNI = ("arturo", "claude", "herdr", "volta")
+# Un percorso assoluto in un testo: ~/…, /…, C:\\… o \\\\server\\…. Dopo uno spazio continua solo se più avanti c'è
+# un'altra barra ("/Volumes/Disco Uno/x"); fra virgolette vale fino alla virgoletta.
+_VIA = r"(?:~(?=[/\\])|(?<![\w.~>/\\])(?:[A-Za-z]:(?=[/\\])|(?=/(?!/))|(?=\\\\)))"
+_PEZZO = r"[^\s'\"`<>|,;:()\[\]{}]"
+_PAROLA = r"[^\s'\"`<>|,;:()\[\]{}/\\~]"
+
+
+class Etichette:
+    """I nomi di progetti, cartelle e macchine scritti come etichette (progetto-1, cartella-2, macchina-1), le
+    stesse in tutto l'archivio: si capisce che due righe parlano della stessa macchina, non quale sia
+    (revisione del 12/12/2026, #7503). I nomi si imparano dal registro e da sessioni.json, che non entra."""
+
+    def __init__(self):
+        self.date = {"progetto": {}, "cartella": {}, "macchina": {}}
+        self.fatti = {}
+        self.schemi = None
+
+    def una(self, tipo: str, valore: str) -> str:
+        di = self.date[tipo]
+        chiave = valore if tipo == "cartella" else valore.lower()
+        if chiave not in di:
+            di[chiave] = "%s-%d" % (tipo, len(di) + 1)
+            self.fatti, self.schemi = {}, None
+        return di[chiave]
+
+    def macchina(self, v: str) -> str:
+        v = v.strip()
+        return v if v in ("", "qui") or v.startswith("macchina-") else self.una("macchina", v)
+
+    def via(self, v: str) -> str:
+        """Un percorso intero: noto resta, gli altri diventano cartella-N, con /… se sta dentro una cartella già nota."""
+        import re  # noqa: PLC0415
+        p = re.sub(r"[/\\]+", "/", senza_casa(v)).rstrip("/") or "/"
+        if ".." not in p.split("/") and (p in VIE_ESATTE or any(p == n or p.startswith(n + "/") for n in VIE_NOTE)):
+            return p
+        sopra = p
+        while sopra:
+            if sopra in self.date["cartella"]:
+                return self.date["cartella"][sopra] + ("" if sopra == p else "/…")
+            sopra = sopra.rpartition("/")[0]
+        # "/fine" e "/rename" sono comandi, "/Users/ada" lo riduce pulisci_testo.
+        if re.fullmatch(r"/[^/]*|/(?:Users|home)/[^/]+", p):
+            return p
+        return self.una("cartella", p)
+
+    def impara(self, d) -> None:
+        """I nomi dentro una riga del registro o dentro sessioni.json."""
+        if isinstance(d, list):
+            for x in d:
+                self.impara(x)
+        if not isinstance(d, dict):
+            return
+        for k, v in d.items():
+            if isinstance(v, (dict, list)) and k != "alias":
+                self.impara(v)
+            elif k in ("macchina", "host") and isinstance(v, str):
+                self.macchina(v)
+            elif k in ("alias", "spente"):
+                for x in v if isinstance(v, list) else str(v).split(","):
+                    self.macchina(str(x))
+            elif k == "progetto" and isinstance(v, str) and v:
+                self.una("progetto", v)
+            elif k == "cartella" and isinstance(v, str) and v:
+                self.via(v)
+
+    def testo(self, t: str) -> str:
+        """Un testo libero (un errore, una riga di log): percorsi, progetti e macchine noti diventano etichette."""
+        if t not in self.fatti:
+            nuovo = self._testo(t)
+            self.fatti[t] = nuovo
+        return self.fatti[t]
+
+    def _testo(self, t: str) -> str:
+        import re  # noqa: PLC0415
+        t = senza_casa(t.replace("file://", "file: "))
+        # Le cartelle note per prime: un nome con uno spazio in fondo non si riconosce dalla forma.
+        for c in sorted(self.date["cartella"], key=len, reverse=True):
+            if " " in c and c in t:
+                t = t.replace(c, self.date["cartella"][c])
+        # La forma di Claude Code, -Users-ada-Progetti-x: una cartella intera in un nome solo.
+        t = re.sub(r"(?<![\w/\\])(?:[A-Za-z]-)?-(?:Users|home|private|Volumes)-" + _PEZZO + "+",
+                   lambda m: self.una("cartella", m[0]), t)
+        t = re.sub("(['\"`])(" + _VIA + r"[/\\][^'\"`\n]*?)(?=\\*\1)", lambda m: m[1] + self.via(m[2]), t)
+        t = re.sub(_VIA + r"[/\\]" + _PEZZO + "*(?:(?: " + _PAROLA + r"{1,40}){1,4}[/\\]" + _PEZZO + "*)*",
+                   lambda m: self.via(m[0]), t)
+        t = re.sub(r"\b(non rispondono|machines): ([^\"\\\n]+)",
+                   lambda m: m[1] + ": " + ", ".join(self.macchina(x) for x in m[2].split(",")), t)
+        t = re.sub(r"[\w-]+\.ts\.net\b", "<rete>.ts.net", t)
+        t = re.sub(r"\b(connect to host )(\S+)", lambda m: m[1] + self.macchina(m[2]), t)
+        if self.schemi is None:
+            self.schemi = {}
+            for tipo, corto in (("progetto", 4), ("macchina", 3)):
+                nomi = sorted((n for n in self.date[tipo] if len(n) >= corto and n not in NOMI_COMUNI), key=len, reverse=True)
+                if nomi:
+                    self.schemi[tipo] = re.compile(r"(?<![\w-])(?:%s)(?![\w-])" % "|".join(map(re.escape, nomi)), re.I)
+        for tipo, schema in self.schemi.items():
+            t = schema.sub(lambda m, di=self.date[tipo]: di.get(m[0].lower(), m[0]), t)
+        return t
+
+    def dati(self, d, campo: str = ""):
+        """Un valore JSON, campo per campo: le chiavi non cambiano, salvo quelle che sono un percorso."""
+        if isinstance(d, dict):
+            return {(self.testo(k) if "/" in k or "\\" in k else k): self.dati(v, k) for k, v in d.items()}
+        if isinstance(d, list):
+            return [self.dati(x, campo) for x in d]
+        if not isinstance(d, str) or not d or campo in ("ora", "evento", "fonte", "livello", "esito"):
+            return d
+        if campo in ("macchina", "host"):
+            return self.macchina(d)
+        if campo == "spente":
+            return ", ".join(self.macchina(x) for x in d.split(","))
+        if campo == "progetto":
+            return self.una("progetto", d)
+        if campo in ("cartella", "casa", "config"):
+            return self.via(d)
+        return self.testo(d)
+
+    def file(self, nome: str, testo: str) -> str:
+        """Il contenuto di un file dell'archivio. Un JSON si cambia nei valori, il resto come testo."""
+        try:
+            if nome.endswith(".json"):
+                return json.dumps(self.dati(json.loads(testo)), ensure_ascii=False, indent=2)
+        except ValueError:
+            return self.testo(testo)
+        if not nome.endswith(".jsonl"):
+            return "\n".join(self.testo(r) for r in testo.split("\n"))
+        righe = []
+        for riga in testo.splitlines():
+            try:
+                righe.append(json.dumps(self.dati(json.loads(riga)), ensure_ascii=False, separators=(",", ":")))
+            except ValueError:
+                righe.append(self.testo(riga))
+        return "\n".join(righe) + ("\n" if righe else "")
+
+
+def errori_scelti(righe: list) -> list:
+    """Le righe di errori.jsonl. Il tetto è per evento ed esito, le più recenti: con un tetto solo i giri
+    parziali di una macchina spenta coprivano i guasti veri. Quelle tolte si contano in una riga `altre`."""
+    gruppi = {}
+    for i, d in enumerate(righe):
+        gruppi.setdefault((str(d.get("evento")), str(d.get("esito"))), []).append(i)
+    tenute, conti = set(), []
+    for (evento, esito), dove in gruppi.items():
+        tetto = DIAGNOSI_PARZIALI if esito == "parziale" else DIAGNOSI_UGUALI
+        tenute.update(dove[-tetto:])
+        if len(dove) > tetto:
+            conti.append({"evento": evento, "esito": esito, "altre": len(dove) - tetto, "da": righe[dove[0]].get("ora")})
+    return conti + [d for i, d in enumerate(righe) if i in tenute]
+
+
 def pulisci_testo(testo: str) -> str:
     """Il testo come entra nell'archivio: la casa diventa ~, il nome della persona nei percorsi <utente>,
     i segreti e le email spariscono."""
     import re  # noqa: PLC0415
-    casa = str(Path.home())
-    for c in {casa, casa.replace("\\", "/"), os.path.realpath(casa)}:
-        if len(c) > 3:
-            testo = testo.replace(c, "~")
+    testo = senza_casa(testo)
     testo = re.sub(r"(?i)([/\\](?:Users|home)[/\\])[^/\\\s\"']+", r"\1<utente>", testo)
     for schema, al_posto in SEGRETI:
         testo = re.sub(schema, al_posto, testo)
@@ -2309,16 +2476,40 @@ def diagnosi(uscita: Path, giorni: int = DIAGNOSI_GIORNI) -> tuple[Path, dict]:
     """Scrive volta-diagnosi-<data>.zip in `uscita` e torna (archivio, indice). Dentro: versioni, gli stati
     dei controlli, il registro degli ultimi `giorni` giorni con gli errori a parte, la coda dei log dell'app e
     del sistema, e di settings.json e arturo.json solo le voci che non dicono niente della persona. Non entra
-    sessioni.json né la lettura della sonda (titoli, progetti): ogni testo passa da pulisci_testo()."""
+    sessioni.json né la lettura della sonda (titoli, progetti): ogni testo passa da Etichette e da
+    pulisci_testo()."""
+    import platform  # noqa: PLC0415
     import zipfile  # noqa: PLC0415
     quando = time.strftime("%Y%m%d-%H%M%S")
     uscita.mkdir(parents=True, exist_ok=True)
     archivio = uscita / ("volta-diagnosi-%s.zip" % quando)
     indice = {"creato": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "file": {}}
     pezzi = {}
+    nomi = Etichette()
+    reg = cartella_registro()
+    registro = []
+    errori = []
+    for i in range(giorni - 1, -1, -1):
+        f = reg / ("eventi-%s.jsonl" % time.strftime("%Y-%m-%d", time.localtime(time.time() - i * 86400)))
+        if not f.is_file():
+            continue
+        registro.append(f)
+        for riga in coda_di(f, f.stat().st_size).splitlines():  # intero: la coda perdeva gli errori del mattino
+            try:
+                d = json.loads(riga)
+            except ValueError:
+                continue
+            if not isinstance(d, dict):
+                continue
+            nomi.impara(d)
+            liv = d.get("livello") or ("info" if d.get("esito") in (None, "ok") else "avviso" if d.get("esito") == "ripiego" else "errore")
+            if liv in ("avviso", "errore"):
+                errori.append(d)
+    nomi.impara(leggi(cache() / "sessioni.json"))
+    nomi.macchina(platform.node().split(".")[0])
 
     def metti(nome: str, testo: str) -> None:
-        pezzi[nome] = pulisci_testo(testo)
+        pezzi[nome] = pulisci_testo(nomi.file(nome, testo))
         indice["file"][nome] = len(pezzi[nome].encode("utf-8"))
 
     metti("versioni.json", json.dumps(versioni(), ensure_ascii=False, indent=2))
@@ -2333,33 +2524,19 @@ def diagnosi(uscita: Path, giorni: int = DIAGNOSI_GIORNI) -> tuple[Path, dict]:
         "arturo": {"voci": sorted(c), "mod_modo": c.get("mod_modo") or "automatico", "mod_ramo": c.get("mod_ramo"),
                    "mod_sorgente": bool(c.get("mod_sorgente")), "app_canale": bool(c.get("app_canale"))},
     }, ensure_ascii=False, indent=2))
-    reg = cartella_registro()
-    errori = []
-    for i in range(giorni - 1, -1, -1):
-        g = time.strftime("%Y-%m-%d", time.localtime(time.time() - i * 86400))
-        f = reg / ("eventi-%s.jsonl" % g)
-        if not f.is_file():
-            continue
-        testo = coda_di(f, 4 * DIAGNOSI_CODA)
-        metti("registro/" + f.name, testo)
-        for riga in testo.splitlines():
-            try:
-                d = json.loads(riga)
-            except ValueError:
-                continue
-            liv = d.get("livello") or ("info" if d.get("esito") in (None, "ok") else "avviso" if d.get("esito") == "ripiego" else "errore")
-            if liv in ("avviso", "errore"):
-                errori.append(riga)
-    metti("registro/errori.jsonl", "\n".join(errori[-500:]) + ("\n" if errori else ""))
+    for f in registro:
+        metti("registro/" + f.name, coda_di(f, 4 * DIAGNOSI_CODA))
+    metti("registro/errori.jsonl", "\n".join(json.dumps(d, ensure_ascii=False) for d in errori_scelti(errori)))
     log_app = cartella_log_app()
-    for cartella, nomi in ((log_app, ("volta.log", "volta.1.log")),
+    for cartella, quali in ((log_app, ("volta.log", "volta.1.log")),
                            (cartella_log_sistema(), [n for x in LOG_SISTEMA for n in (x, vecchio_log(Path(x), 1).name)])):
-        for nome in nomi:
+        for nome in quali:
             f = cartella / nome if cartella else None
             if f is not None and f.is_file():
                 metti("log/" + nome, coda_di(f))
     indice["leggimi"] = ("Archivio di diagnosi di Volta. Percorsi della casa scritti come ~, nomi utente come <utente>, "
-                         "segreti come <segreto>, email come <email>. Niente conversazioni, titoli o nomi dei progetti.")
+                         "segreti come <segreto>, email come <email>. Progetti, cartelle e macchine hanno un'etichetta "
+                         "(progetto-1, cartella-1, macchina-1), la stessa in tutti i file. Niente conversazioni o titoli.")
     tmp = archivio.with_name(archivio.name + ".tmp")
     with zipfile.ZipFile(str(tmp), "w", zipfile.ZIP_DEFLATED) as z:
         for nome, testo in pezzi.items():
@@ -2386,7 +2563,8 @@ def cmd_diagnosi(argv: list) -> int:
         print("DIAGNOSI NON SCRITTA: %s" % e)
         return 1
     print("DIAGNOSI: %s (%d file, %d KB)" % (archivio, len(indice["file"]) + 1, max(1, archivio.stat().st_size // 1024)))
-    print("Dentro: versioni, stati, registro, log. Niente conversazioni né segreti: puoi mandarlo a chi ti aiuta.")
+    print("Dentro: versioni, stati, registro, log. Niente conversazioni né segreti, e progetti, cartelle e macchine "
+          "sono etichette (progetto-1): puoi mandarlo a chi ti aiuta.")
     return 0
 
 
