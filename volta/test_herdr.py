@@ -9536,7 +9536,7 @@ def hz82(repo: Path, casa: Path) -> str | None:
     # i due tasti del giro fra le sessioni (HZ86), quello della checklist (HZ156), ⌘Z (HZ159) e il muto (HZ94) e ⌘J del Direttore (HZ133) entrano perché in questo
     # keys.json sono liberi, e così Ctrl+T sulle tessere (PRENDE col tasto che manca, 22/11/2026); un tasto preso dalla persona resta suo
     giro = {k: v for k, v in leggi(vc / ("keys.json" if sys.platform == "darwin" else "keys-ctrl.json")).get("global", {}).items()
-            if (v.startswith("arturo.volta-giro-") or v in ("arturo.volta-chiudi", "arturo.checklist", "arturo.volta-annulla", "arturo.compito", "arturo.muto", "arturo.coda")
+            if (v.startswith("arturo.volta-giro-") or v in ("arturo.volta-chiudi", "arturo.checklist", "arturo.volta-annulla", "arturo.compito", "arturo.muto", "arturo.coda", "arturo.volta-aspetta")
                 or (k, v) == ("ctrl-t", "arturo.casa")) and k not in miei}
     attesi2.update(giro)
     # i tasti di serie di Herdr che questo keys.json non ha entrano, sotto quelli già presenti (#5369)
@@ -22852,7 +22852,7 @@ process.exit(0);
 """
 
 
-def lotto4(repo: Path, casa: Path, *caso: str) -> dict | str:
+def finestra_finta(repo: Path, casa: Path, *caso: str) -> dict | str:
     """Un caso di PROVA_LOTTO4: il JSON che stampa, o il motivo se node cade."""
     mod = casa / "-".join(caso)
     mod.mkdir()
@@ -22869,7 +22869,7 @@ def hz330(repo: Path, casa: Path) -> str | None:
     """⌘W con le tessere o il Direttore davanti torna alla scheda e non chiude niente (#7506)."""
     if not shutil.which("node"):
         return None
-    d = lotto4(repo, casa, "chiudi")
+    d = finestra_finta(repo, casa, "chiudi")
     if isinstance(d, str):
         return d
     torna = {"gesti": [], "fatti": [["layout.select", {"stack": "lavoro", "child": "main"}]]}
@@ -22894,7 +22894,7 @@ def hz331(repo: Path, casa: Path) -> str | None:
         return "barra.js non porta arturo.volta-aspetta a Volta"
     if not shutil.which("node"):
         return None
-    d = lotto4(repo, casa, "aspetta")
+    d = finestra_finta(repo, casa, "aspetta")
     if isinstance(d, str):
         return d
     if d["strada"] != "volta-aspetta":
@@ -22913,7 +22913,7 @@ def hz332(repo: Path, casa: Path) -> str | None:
         return "volta.js: uno dei due avvisi (giro dell'elenco, hook) non usa avvisaAspetta"
     if not shutil.which("node"):
         return None
-    d = lotto4(repo, casa, "avviso")
+    d = finestra_finta(repo, casa, "avviso")
     if isinstance(d, str):
         return d
     if len(d["avvisi"]) != 1 or d["avvisi"][0]["title"] != "Lavoro aaaa1111 ti aspetta" or "Clicca per aprirla" not in d["avvisi"][0]["body"]:
@@ -22927,7 +22927,7 @@ def hz333(repo: Path, casa: Path) -> str | None:
     """La guida senza Arturo: tre passi, senza progetti, todo e /fine; le capacità arrivate dopo contano (#7506)."""
     if not shutil.which("node"):
         return None
-    d = lotto4(repo, casa, "guida")
+    d = finestra_finta(repo, casa, "guida")
     if isinstance(d, str):
         return d
     if len(d["si"]) != 4 or "Da fare, accanto a Claude" not in d["si"][3]:
@@ -22946,7 +22946,7 @@ def hz334(repo: Path, casa: Path) -> str | None:
     """Elenco vuoto, benvenuto e Compito nuovo senza Arturo non promettono progetti; Cambia progetto parte (#7506)."""
     if not shutil.which("node"):
         return None
-    d = lotto4(repo, casa, "senza")
+    d = finestra_finta(repo, casa, "senza")
     if isinstance(d, str):
         return d
     si, no = d["si"], d["no"]
@@ -22969,7 +22969,7 @@ def hz335(repo: Path, casa: Path) -> str | None:
     """La prima lettura dei todo non riuscita: la barra lo dice invece di tacere (#7506)."""
     if not shutil.which("node"):
         return None
-    d = lotto4(repo, casa, "barra")
+    d = finestra_finta(repo, casa, "barra")
     if isinstance(d, str):
         return d
     frase = "Non riesco a leggere i todo di Arturo"
@@ -22986,7 +22986,7 @@ def hz336(repo: Path, casa: Path) -> str | None:
     """Esc in Compito nuovo: col testo scritto il primo avvisa e il secondo chiude (#7506)."""
     if not shutil.which("node"):
         return None
-    d = lotto4(repo, casa, "esc")
+    d = finestra_finta(repo, casa, "esc")
     if isinstance(d, str):
         return d
     if d["passi"] != [1, 1, 1, 2]:
@@ -23000,7 +23000,7 @@ def hz337(repo: Path, casa: Path) -> str | None:
     """Invio nelle tessere con una selezione sceglie o toglie, come il clic, e non apre una conversazione (#7506)."""
     if not shutil.which("node"):
         return None
-    d = lotto4(repo, casa, "invio")
+    d = finestra_finta(repo, casa, "invio")
     if isinstance(d, str):
         return d
     for caso, scelti in (("aggiunge", ["orto", "melo"]), ("toglie", ["melo"]), ("nuova", ["melo"])):
@@ -23015,7 +23015,7 @@ def hz338(repo: Path, casa: Path) -> str | None:
     """Una carta scartata è "Tolta dal Direttore"; il suggerimento di Nuova richiesta dice i tasti veri (#7506)."""
     if not shutil.which("node"):
         return None
-    d = lotto4(repo, casa, "tolta")
+    d = finestra_finta(repo, casa, "tolta")
     if isinstance(d, str):
         return d
     if d["avvisi"] != ["Tolta dal Direttore"]:
@@ -23031,7 +23031,7 @@ def hz339(repo: Path, casa: Path) -> str | None:
         return None
     for modo, ultima, perche in (("caduta", "n2", "la prima lettura è caduta"), ("appesa", "n2", "la prima lettura non è tornata"),
                                  ("cambio", "n4", "la lettura chiesta dal watch non è tornata")):
-        d = lotto4(repo, casa, "note", modo)
+        d = finestra_finta(repo, casa, "note", modo)
         if isinstance(d, str):
             return d
         if d["note"] != 1 or d["ultima"] != ultima:
@@ -23045,7 +23045,7 @@ def hz340(repo: Path, casa: Path) -> str | None:
     """La riapertura del giro: un gesto intanto riceve una risposta, e una appesa libera la sessione (#7506)."""
     if not shutil.which("node"):
         return None
-    d = lotto4(repo, casa, "allinea")
+    d = finestra_finta(repo, casa, "allinea")
     if isinstance(d, str):
         return d
     if len(d["detto"]) != 2 or any("si sta riaprendo" not in x for x in d["detto"]):
@@ -23064,7 +23064,7 @@ def hz341(repo: Path, casa: Path) -> str | None:
     """Il segno di un'apertura si rinnova finché lavora; uno orfano ferma il clic per 30 s, non 3 minuti e mezzo (#7506)."""
     if not shutil.which("node"):
         return None
-    d = lotto4(repo, casa, "segno")
+    d = finestra_finta(repo, casa, "segno")
     if isinstance(d, str):
         return d
     if not d["attesa"] or not 25000 <= d["attesa"] <= 35000:
