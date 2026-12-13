@@ -3160,7 +3160,7 @@ export const comandoChecklist = (k = null) => (k ? `arturo.checklist-${k}` : "ar
 // Lo spostamento (volta_sposta.py) lavora staccato, senza la scadenza del comando: `pacco` per ogni pezzo
 // che viaggia, `prepara` per la cartella sulla macchina d'arrivo (`clone` il git clone lì dentro), `agenti`
 // per una lettura di claude agents, `riparte` per l'attesa della sessione ripresa. Il capo (volta_capo.py)
-// gira da launchd: `todo`, `gmail`, `lettura_capo` (la sonda delle sessioni) e `modello` (claude -p).
+// gira da launchd: `todo`, `lettura_capo` (la sonda delle sessioni) e `modello` (claude -p).
 // `dorme` e `riprova`: una macchina che non ha risposto all'ultima lettura si legge col tetto corto
 // `dorme` (il giro non aspetta 40 s un Mac che dorme), e col tetto pieno solo ogni `riprova` secondi.
 export const TETTI = {
@@ -3182,7 +3182,6 @@ export const TETTI = {
     "agenti": 15,
     "riparte": 90,
     "todo": 120,
-    "gmail": 60,
     "lettura_capo": 120,
     "modello": 300,
     "dorme": 5,
