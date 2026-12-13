@@ -652,7 +652,7 @@
       "carta-dim": {
         "role": "neutral",
         "displayName": "Grigio Lontano (carta)",
-        "canonical": "#949495",
+        "canonical": "#7e7e7f",
         "tonalRamp": [
           "#161616",
           "#2c2c2d",
