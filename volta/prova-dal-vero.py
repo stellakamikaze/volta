@@ -1520,18 +1520,20 @@ def riprendi(c: dict, ident: str) -> Path:
 
 
 def semina_agenti(c: dict) -> None:
-    """Le tre righe di S10, X la più vecchia: la colonna mette prima la più recente (gruppi di sessioni.js), quindi
-    ⌘↓ va Z, Y, X. Le schede si aprono X, Y, Z: l'ordine di Herdr senza setAgentOrder è quello delle schede, il
-    contrario, e così un setAgentOrder che manca si vede."""
+    """Le tre righe di S10, Z la più vecchia: la colonna mette prima la più vecchia (`nata`, ordineFermo di
+    sessioni.js, dal 27/11/2026), quindi ⌘↓ va Z, Y, X. Senza `nata` andrebbe per id, X, Y, Z. Le schede si aprono
+    X, Y, Z: l'ordine di Herdr senza setAgentOrder è quello delle schede, il contrario, e così un setAgentOrder che
+    manca si vede."""
     ora = time.time()
     with open(c["nascite"], "a", encoding="utf-8") as f:
         for i, k in enumerate(AGENTI):
             ident = AGENTI_ID[k]
-            riga = {"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora + i)), "id": ident,
+            riga = {"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora - i)), "id": ident,
                     "sessionId": "55870000-0000-4000-8000-%012d" % i, "macchina": "qui", "progetto": GRUPPO,
                     "prompt": "prova 5587 %s" % k,
                     # la risposta tiene l'Anteprima della riga fuori dalla sonda finta, che rifiuterebbe `logs` (S11)
                     "sessione": {"stato": "lavora", "risposta": "risposta finta di %s" % k,
+                                 "nata": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(ora - i)),
                                  "attach": ["/bin/sh", "-c", OSC_AGENTE % (ident, blocca(c, ident), riprendi(c, ident))]}}
             f.write(json.dumps(riga, ensure_ascii=False) + "\n")
 
@@ -1582,8 +1584,8 @@ def stesso_giro(a: list, b: list) -> bool:
 
 
 def scenario_agenti(b: Banco) -> None:
-    """S10, ⌘] e ⌘⇧↑ (agent.next e agent.prev di Herdr, #5587; ⌘⇧↓ dal 13/12/2026 va a chi ti aspetta, #7506) girano fra le schede degli agenti nell'ordine di
-    ⌘↓ e ⌘↑ di Volta: volta.js lo manda a Herdr con setAgentOrder. ⌘↓ passa anche dalle sessioni senza agente;
+    """S10, ⌘] e ⌘⇧↑ (agent.next e agent.prev di Herdr, #5587; ⌘⇧↓ dal 13/12/2026 va a chi ti aspetta, #7506)
+    girano fra le schede degli agenti nell'ordine di ⌘↓ e ⌘↑ di Volta: volta.js lo manda a Herdr con setAgentOrder. ⌘↓ passa anche dalle sessioni senza agente;
     ⌘] solo dalle tre di S10, una dopo l'altra come ⌘↓."""
     semina_agenti(b.c)
     righe_s10 = ["vr-qui-%s" % i for i in AGENTI_ID.values()]
