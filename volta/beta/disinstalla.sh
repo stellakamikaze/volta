@@ -5,8 +5,8 @@
 #
 # Toglie: ~/Applications/Volta.app, il controllo orario (LaunchAgent org.stellakamikaze.volta.mod e, dal
 # 24/11/2026, org.stellakamikaze.volta.core), la
-# cartella ~/.cache/volta, il registro del controllo, i collegamenti volta-beta e herdr-app (questo solo se
-# porta a Volta) e ~/.local/share/volta-beta. La configurazione non si cancella: ~/.config/herdr-app
+# cartella ~/.cache/volta, i registri in ~/Library/Logs, i collegamenti volta-beta e herdr-app (questo solo se
+# porta a Volta), il comando volta (solo se lo ha scritto Volta) e ~/.local/share/volta-beta. La configurazione non si cancella: ~/.config/herdr-app
 # diventa ~/.config/herdr-app.tolta-<data>, con dentro tasti, layout e scelte.
 # Lascia: Claude Code, il plugin Arturo, il core di Herdr (hc) e le sessioni di Claude.
 #
@@ -65,10 +65,15 @@ done
 collegamento=$HOME/.local/bin/herdr-app
 if [ -L "$collegamento" ] && [ "$(readlink "$collegamento")" = "$eseguibile" ]; then rm -f "$collegamento"; fi
 rm -f "$HOME/.local/bin/volta-beta"
+# Il comando volta chiama volta_mod.py, che fra poco cambia cartella. Uno di un altro programma (Volta.js) resta:
+# il segno è SEGNO_COMANDO di volta_mod.py.
+segno_comando='# volta: lanciatore scritto da volta_mod.py'
+if grep -qF "$segno_comando" "$HOME/.local/bin/volta" 2>/dev/null; then rm -f "$HOME/.local/bin/volta"; fi
 
 # 5. Cache, registro, file del comando.
 if [ -d "$HOME/.cache/volta" ]; then rm -rf "$HOME/.cache/volta"; tolti="$tolti gli scarichi,"; fi
-rm -f "$HOME/Library/Logs/volta-mod.log"
+rm -f "$HOME/Library/Logs/volta-mod.log" "$HOME/Library/Logs/volta-mod.1.log" "$HOME/Library/Logs/volta-mod.2.log" \
+  "$HOME/Library/Logs/volta-mod.3.log" "$HOME/Library/Logs/volta-core.log"
 
 # 6. La configurazione si sposta, non si cancella.
 dove=""

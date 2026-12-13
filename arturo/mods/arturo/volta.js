@@ -110,7 +110,8 @@ export async function controllaMod(py) {
     const r = await exec(py, [script, "stato"], { timeout: 20000 });
     // l'ultima riga JSON, come dati.js (#5578): un avviso stampato dopo il JSON non perde lo stato
     const d = esito(r);
-    if (d.sorgente) setShared("arturo.mod", { corta: d.installato?.corta ?? null, installato: d.installato?.installato ?? null,
+    // con un arturo.json che non si legge la sorgente è vuota, ma l'errore va detto (12/12/2026)
+    if (d.sorgente || d.config_rotta) setShared("arturo.mod", { corta: d.installato?.corta ?? null, installato: d.installato?.installato ?? null,
       esito: d.esito ?? null, giu_da: d.giu_da ?? null, motivo: d.motivo ?? null, modo: d.modo ?? null,
       programmi: d.programmi ?? null });
     // il core che macOS non lascia aggiornare (#6466): un avviso per versione, poi resta nel menu di Impostazioni.

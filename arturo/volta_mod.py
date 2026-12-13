@@ -8,7 +8,8 @@ verifica con firme/volta.allowed_signers della copia già installata e lo confro
 ~/.config/herdr-app/mods/arturo (file VERSIONE). Un push sul ramo senza tag non arriva più alle macchine.
 
   python3 volta_mod.py controlla [--forza]  scarica, controlla e installa se c'è una versione nuova; --forza
-                                           non aspetta le ore di un mod installato a mano (volta/dirama.py)
+                                           non aspetta le ore di un mod installato a mano (volta/dirama.py) e
+                                           riprova una versione già bocciata dal controllo
   python3 volta_mod.py installa --da DIR    installa da una cartella `arturo/` locale (prove, /setup)
   python3 volta_mod.py attiva URL [--ramo R]  scrive la sorgente in arturo.json e mette il controllo orario
   python3 volta_mod.py disattiva            toglie il controllo orario e mette "manuale": `attiva URL` riaccende
@@ -17,7 +18,7 @@ verifica con firme/volta.allowed_signers della copia già installata e lo confro
   python3 volta_mod.py immagini             copia le immagini dei progetti nella cartella dell'app
   python3 volta_mod.py programmi [--subito] il giro di core, plugin e app, come lo fa il sistema
   python3 volta_mod.py specchio             porta l'ultima release dell'app nello specchio locale (app_specchio)
-  python3 volta_mod.py prove [--chiudi]     i core di prova rimasti accesi (HC_SESSION diversa da default); --chiudi li chiude
+  python3 volta_mod.py prove [--chiudi]     i core di prova rimasti accesi (HC_SESSION che comincia per hzp); --chiudi li chiude
   python3 volta_mod.py diagnosi [--uscita DIR]  archivio zip per capire un guasto: versioni, stati, registro e log,
                                            senza testi né segreti (di serie sulla Scrivania); anche `volta diagnosi`
   python3 volta_mod.py log                  ruota i log dei LaunchAgent oltre LOG_MAX e dice dove stanno i log
@@ -37,13 +38,15 @@ Regole:
     (git o OpenSSH vecchi) è un errore, non una compromissione. Una chiave nuova entra solo dentro un mod
     firmato da una chiave già in elenco;
   - la copia nuova passa `herdr-app check` prima dello scambio: se è rossa resta il mod di prima, e
-    quella versione non si riprova per RIPROVA_RIFIUTATA ore. Un controllo che non è girato (herdr-app
+    quella versione non si riprova per RIPROVA_RIFIUTATA ore, salvo con un'app diversa da quella che l'ha
+    bocciata (`rifiutata_app`) o con --forza. Un controllo che non è girato (herdr-app
     assente, timeout, Volta che non risponde) non è un rifiuto: è un errore, e si riprova al giro dopo;
   - lo scambio è una rinomina; il mod di prima resta in volta-mod/prima/. Se il sistema rifiuta la
     rinomina (Windows, file in uso) i file si sostituiscono uno alla volta, main.js e poi VERSIONE per
     ultimi; se la copia si rompe a metà torna il mod di prima;
   - un mod installato a mano con `installa --da` resta TENUTA_LOCALE ore, poi torna quello del repo;
-  - keys.json e arturo.json sono della persona: non si toccano;
+  - keys.json e arturo.json sono della persona: non si toccano. Un arturo.json che non si legge è un errore
+    con la riga, non "spento": attiva, disattiva, manuale e automatico ne lasciano una copia e si fermano;
   - a ogni controllo e a ogni `installa --da` la telemetria di Herdr si spegne in settings.json se il file
     non dice niente (telemetria(), #5932): le app di prima la tenevano accesa e mandavano i dati a
     telemetry.herdr.dev. Un valore scritto dalla persona resta;
@@ -64,9 +67,9 @@ Regole:
     suo, un HEAD staccato o un ramo senza remoto la lasciano com'è (esito "ferma"). ~/.claude e una
     cartella dentro un altro repository non si toccano;
   - nello stesso giro del sistema si chiudono i core di prova rimasti (prove(), 14/11/2026): un core
-    `--hc-launchd` con un socket di sessione diverso da default.sock (le istanze hzp delle prove), acceso da
+    `--hc-launchd` con un socket di sessione che comincia per hzp (PROVA_NOME, le istanze delle prove), acceso da
     più di PROVA_VECCHIA ore e senza un claude fra i suoi discendenti. SIGTERM ai suoi `hold`, poi al core.
-    Il core vero (default) non si tocca mai; un core di cui non si legge il socket nemmeno. Solo macOS e Linux;
+    Il core vero (default) e una sessione con un altro nome, di chi usa HC_SESSION per sé, non si toccano mai; un core di cui non si legge il socket nemmeno. Solo macOS e Linux;
   - se arturo.json ha `app_specchio` (il repository GitHub delle release, "proprietario/nome"), lo stesso giro
     del sistema fa da specchio (specchio(), 20/11/2026): `gh release download` porta l'ultima release in
     <cache>/canale/app/<versione>/, controlla sha256 e contenuto, e scrive <cache>/canale/app/latest.json
@@ -154,13 +157,15 @@ TASTI_SPOSTATI = ("arturo.volta-nuova",)
 # (space.new), che resta nel menu File: in Volta gli spazi nascono dai progetti. Su Windows anche Ctrl+T apre
 # le tessere come ⌘T, accanto a Ctrl+Shift+T (22/11/2026): Herdr non lo usa, quindi arriva da qui come tasto
 # che manca, una volta sola. Da lì Ctrl+T non arriva più alla shell né a Claude Code.
-PRENDE = {"arturo.casa": ("tab.new",), "arturo.volta-chiudi": ("tab.close",), "arturo.compito": ("space.new",)}
+# La prossima sessione che ti aspetta prende l'agent.next di Herdr, che va alla scheda dopo (12/12/2026).
+PRENDE = {"arturo.casa": ("tab.new",), "arturo.volta-chiudi": ("tab.close",), "arturo.compito": ("space.new",),
+          "arturo.volta-aspetta": ("agent.next",)}
 # ⌘W e Ctrl+W chiudono la sessione davanti col congedo e la tolgono subito da elenco e giro
 # (12/11/2026 sera): prendono il tab.close di Herdr. Il registro li segna per tasto e comando, perché su
 # Windows "global ctrl-w" era già segnato da quando Ctrl+W faceva tab.close (TASTI_NUOVI di prima).
 # Lo stesso per ⌘N e Ctrl+Shift+N (#6186): "global cmd-n" era già segnato come tasto di serie di Herdr, e col
 # solo tasto il compito nuovo non arrivava a chi ha già Volta (sonda del 20/11/2026 su due Mac).
-REGISTRO_PER_COMANDO = ("arturo.volta-chiudi", "arturo.compito")
+REGISTRO_PER_COMANDO = ("arturo.volta-chiudi", "arturo.compito", "arturo.volta-aspetta")
 # I tasti di serie di Herdr, copie di defaults/ (il banco VM36 le confronta). Herdr li scrive in keys.json
 # solo se il file manca: un keys.json scritto prima del primo avvio (installa-herdr.sh fino al 12/11/2026)
 # aveva i soli tasti di Arturo, e mancavano ⌘W, ⌘C, ⌘V e gli altri.
@@ -205,18 +210,64 @@ def config() -> dict:
     return leggi(app_home() / "arturo.json")
 
 
+def config_rotta() -> str:
+    """Perché arturo.json non si legge, con la riga; "" se è buono, manca o è vuoto. leggi() li confonde, e chi
+    riscrive il file perdeva tutte le scelte della persona per una virgola di troppo (12/12/2026)."""
+    f = app_home() / "arturo.json"
+    try:
+        testo = f.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return ""
+    except (OSError, ValueError) as e:
+        return "%s non si legge: %s" % (f, str(e)[:160])
+    if not testo.strip():
+        return ""
+    try:
+        d = json.loads(testo)
+    except ValueError as e:
+        return "%s ha un errore alla riga %d, o in quella prima: %s" % (f, getattr(e, "lineno", 1), getattr(e, "msg", e))
+    if not isinstance(d, dict):
+        return "%s non è un oggetto JSON fra graffe" % f
+    return ""
+
+
+def fermo_per_config() -> bool:
+    """Vero se arturo.json non si legge: lo dice, ne lascia una copia accanto e chi chiama non riscrive niente."""
+    rotta = config_rotta()
+    if not rotta:
+        return False
+    f = app_home() / "arturo.json"
+    copia = f.with_name("%s.rotto-%s" % (f.name, time.strftime("%Y%m%d-%H%M%S")))
+    try:
+        for vecchia in f.parent.glob(f.name + ".rotto-*"):
+            if vecchia.read_bytes() == f.read_bytes():
+                copia = vecchia
+        if not copia.exists():
+            shutil.copy2(str(f), str(copia))
+        dove = " Una copia sta in %s." % copia.name
+    except OSError:
+        dove = ""
+    print("ERRORE: %s. Non ho cambiato niente: correggi il file e rilancia.%s" % (rotta, dove))
+    return True
+
+
 def stato_file() -> Path:
     return cache() / "mod-stato.json"
 
 
 def segna(esito: str, **altro) -> dict:
-    """L'esito dell'ultimo controllo. `giu_da` resta dal primo errore di fila, per l'avviso del mod."""
+    """L'esito dell'ultimo controllo. `giu_da` resta dal primo errore di fila, per l'avviso del mod, e
+    `rifiutata_da` dal primo rifiuto: dice da quanto il mod è fermo, anche se nel mezzo la rete manca."""
     prima = leggi(stato_file())
     d = {"esito": esito, "controllato": time.time(), **altro}
     if esito == "errore":
         d["giu_da"] = prima.get("giu_da") or d["controllato"]
+    if esito == "rifiutato":
+        d["rifiutata_da"] = prima.get("rifiutata_da") or d["controllato"]
+    elif prima.get("rifiutata_da") and esito not in ("aggiornato", "allineato", "locale"):
+        d["rifiutata_da"] = prima["rifiutata_da"]
     if esito != "aggiornato":  # un'installazione riuscita chiude ogni rifiuto di prima
-        for k in ("rifiutata", "rifiutata_il"):
+        for k in ("rifiutata", "rifiutata_il", "rifiutata_app"):
             if k in prima and k not in d:
                 d[k] = prima[k]
     scrivi(stato_file(), d)
@@ -244,6 +295,8 @@ def ssh_di_git() -> str:
 
 GITHUB_HTTPS = "https://github.com/"
 SENZA_GH = "gh non c'è: installa GitHub CLI (brew install gh) e lancia gh auth login"
+# GitHub chiede un accesso. Con la rete giù il consiglio su gh mandava a installare un programma per niente.
+SENZA_ACCESSO = re.compile(r"could not read username|error: 40[134]\b|authentication failed|repository .*not found", re.I)
 
 
 def accesso_gh(url: str) -> list:
@@ -426,7 +479,8 @@ def scarica(url: str, ramo: str = RAMO) -> tuple[Path | None, str, dict]:
     accesso = accesso_gh(url)
 
     def con_rimedio(motivo: str) -> str:
-        return motivo + " · " + SENZA_GH if url.lower().startswith(GITHUB_HTTPS) and not accesso else motivo
+        manca = url.lower().startswith(GITHUB_HTTPS) and not accesso and SENZA_ACCESSO.search(motivo)
+        return motivo + " · " + SENZA_GH if manca else motivo
 
     elenco, motivo = tag_remoti(url, accesso)
     if motivo:
@@ -1065,6 +1119,11 @@ def cmd_controlla(forza: bool = False) -> int:
     # escono prima. launchctl dimentica HC_RECONNECT_MS al riavvio. Vale anche senza aggiornamento automatico
     # del mod (SPENTO, MANUALE): la linea è di Volta, non del mod (rev-5/12 n.24).
     passo_linea()
+    rotta = config_rotta()
+    if rotta:  # senza, "SPENTO": gli aggiornamenti si fermavano e nessuno lo diceva
+        segna("errore", motivo=rotta)
+        print("ERRORE: " + rotta)
+        return 1
     c = config()
     url = c.get("mod_sorgente")
     if not isinstance(url, str) or not url:
@@ -1136,12 +1195,15 @@ def cmd_controlla(forza: bool = False) -> int:
             print("ALLINEATO %s" % versione["corta"])
             return 0
         prima = leggi(stato_file())
-        if prima.get("rifiutata") == versione["versione"]:
+        if prima.get("rifiutata") == versione["versione"] and not forza:
+            # Un'app nuova può caricare il mod che quella di prima bocciava: il blocco vale per la stessa app
+            # (12/12/2026). Uno stato di prima non dice quale: si riprova una volta.
+            app_ora = versione_app(*(herdr_app() or []))
             # Senza data (stato scritto da uno script di prima) vale come appena rifiutata.
             il = float(prima.get("rifiutata_il") or 0) or time.time()
-            if time.time() - il < RIPROVA_RIFIUTATA * 3600:
-                segna("rifiutato", versione=versione["corta"], motivo=prima.get("motivo") or "", rifiutata_il=il)
-                print("RIFIUTATA %s: il controllo del mod era rosso, la riprovo fra %d ore o con una versione nuova"
+            if prima.get("rifiutata_app") == app_ora and time.time() - il < RIPROVA_RIFIUTATA * 3600:
+                segna("rifiutato", versione=versione["corta"], motivo=prima.get("motivo") or "", rifiutata_il=il, rifiutata_app=app_ora)
+                print("RIFIUTATA %s: il controllo del mod era rosso, la riprovo fra %d ore o con una versione nuova del mod o dell'app"
                       % (versione["corta"], RIPROVA_RIFIUTATA))
                 return 1
         lavori = aspetta_libero()
@@ -1151,7 +1213,8 @@ def cmd_controlla(forza: bool = False) -> int:
             return 0
         riuscito, come, rosso = installa(fonte, versione)
         if not riuscito and rosso:
-            segna("rifiutato", versione=versione["corta"], motivo=come, rifiutata=versione["versione"], rifiutata_il=time.time())
+            segna("rifiutato", versione=versione["corta"], motivo=come, rifiutata=versione["versione"], rifiutata_il=time.time(),
+                  rifiutata_app=versione_app(*(herdr_app() or [])))
             print("RIFIUTATO %s: %s" % (versione["corta"], come))
             return 1
         if not riuscito:
@@ -1662,8 +1725,11 @@ def pacchetto_app() -> Path | None:
     return pacchetto if pacchetto.suffix == ".app" and eseguibile.is_file() else None
 
 
-def versione_app(eseguibile: Path) -> str:
-    rc, out = corri([str(eseguibile), "--version"], 30)
+def versione_app(*argv: Path | str) -> str:
+    """La versione che dice il programma di Volta (un eseguibile, o l'argv di herdr_app()); "" se non risponde."""
+    if not argv:
+        return ""
+    rc, out = corri([*map(str, argv), "--version"], 30)
     return out.strip().splitlines()[-1].replace("herdr-app ", "").strip() if rc == 0 and out.strip() else ""
 
 
@@ -1958,6 +2024,7 @@ def app_volta(prima: dict) -> dict:
 
 
 PROVA_VECCHIA = 6   # ore: oltre, un core di prova senza claude dentro si chiude
+PROVA_NOME = "hzp"   # il nome delle sessioni di core che le prove di Volta avviano (prova-dal-vero.py)
 
 
 def eta_secondi(etime: str) -> int:
@@ -1999,8 +2066,9 @@ def socket_di(pid: int) -> list:
 
 
 def prove(chiudi: bool = False) -> dict:
-    """I core di prova rimasti accesi: le istanze con HC_SESSION=hzp (o un'altra diversa da default) che le prove
-    avviano e non chiudono. Il 14/11/2026 su un portatile ce n'erano tre, dall'8 e dal 12/11, con nove shell vuote."""
+    """I core di prova rimasti accesi: le istanze con un HC_SESSION che comincia per hzp, che le prove avviano e non
+    chiudono. Fino al 12/12/2026 contava ogni nome diverso da default: a chi lavora in HC_SESSION=lavoro il giro
+    orario chiudeva server ed editor. Il 14/11/2026 su un portatile ce n'erano tre, dall'8 e dal 12/11, con nove shell vuote."""
     if os.name == "nt":
         return {"esito": "saltato", "motivo": "solo macOS e Linux"}
     tutti = processi()
@@ -2025,7 +2093,7 @@ def prove(chiudi: bool = False) -> dict:
         if not opzione or Path(eseguibile).name not in ("herdr-core", "hc"):
             continue
         sessioni = [Path(s).name for s in socket_di(pid) if ".holder." not in Path(s).name]
-        if not sessioni or "default.sock" in sessioni:
+        if not sessioni or not all(s.startswith(PROVA_NOME) for s in sessioni):
             continue
         sotto = discendenti(pid)
         con_claude = any("claude" in comando.get(p, "") for p in sotto)
@@ -2750,6 +2818,8 @@ def cmd_attiva(argv: list) -> int:
     if not argv or argv[0].startswith("-"):
         print("uso: volta_mod.py attiva <url del repository> [--ramo <ramo>]")
         return 2
+    if fermo_per_config():
+        return 1
     app = app_home()
     c = leggi(app / "arturo.json")
     c["mod_sorgente"] = argv[0]
@@ -2768,6 +2838,8 @@ def cmd_disattiva() -> int:
     """Il contrario di `attiva` (#6217, 20/11/2026): toglie il controllo orario del sistema e mette il mod in
     "manuale", così anche il controllo che il mod lancia da sé si ferma, e con lui core, plugin, specchio e
     app. La sorgente resta scritta: `attiva <url>` riaccende tutto. Il mod installato resta com'è."""
+    if fermo_per_config():
+        return 1
     app = app_home()
     c = leggi(app / "arturo.json")
     c.update(mod_modo="manuale")
@@ -2778,6 +2850,8 @@ def cmd_disattiva() -> int:
 
 
 def cmd_modo(modo: str) -> int:
+    if fermo_per_config():
+        return 1
     app = app_home()
     c = leggi(app / "arturo.json")
     if modo == "manuale":
@@ -2841,6 +2915,7 @@ def main(argv: list) -> int:
         d["installato"] = leggi(app_home() / "mods" / "arturo" / "VERSIONE")
         d["firma"] = leggi(cache() / TAG_NOTO)   # l'ultimo tag volta-mod-<N> verificato e installato qui
         d["sorgente"] = config().get("mod_sorgente")
+        d["config_rotta"] = config_rotta() or None
         d["modo"] = config().get("mod_modo") or "automatico"
         radice, fonte = radice_di()
         d["arturo"] = {"radice": str(radice) if radice else None, "fonte": fonte}
