@@ -1257,7 +1257,9 @@ MISC = "miscellanea"   # MISCELLANEA di sessioni.js
 
 def semina_scelta(c: dict) -> None:
     nomi = (LOTTO_VINCE, *LOTTO_ENTRANO, *LOTTO_VIA, RINOMINA_DA, NELLA_BASE)
-    semina_progetti(c, tuple((n, "2026-11-1%d_10-00" % i, "passo di %s." % n, "la scelta", "prova/%s" % n) for i, n in enumerate(nomi)))
+    # i tre pavone hanno lo stesso repository: Arturo rifiuta di unire due progetti con repo diversi (13/12/2026)
+    repo = lambda n: "prova/%s" % (LOTTO_VINCE if n in LOTTO_ENTRANO else n)
+    semina_progetti(c, tuple((n, "2026-11-1%d_10-00" % i, "passo di %s." % n, "la scelta", repo(n)) for i, n in enumerate(nomi)))
     cartella = Path(c["base"]) / NELLA_BASE
     guardia(cartella)
     cartella.mkdir(parents=True, exist_ok=True)
@@ -1403,7 +1405,10 @@ def scenario_scelta(b: Banco) -> None:
 
 # Il progetto di S9 (#6686, #6710): nuovo, perché fenice ha già le sessioni di S1 e S7. Le sessioni finte
 # stanno in nascite.jsonl col campo `sessione`: qui A e B, R1 e R2 di Torre, E in errore.
-GRUPPO = "gabbiano"
+# Il nome comincia per "aaa" perché la colonna per progetto è in ordine alfabetico e tiene anche le sessioni vere di
+# questo Mac: "gabbiano" finiva sotto il bordo, dove `prova elements` non vede le righe (S9-S11 rossi nel giro intero
+# del 13/12/2026, verdi da soli).
+GRUPPO = "aaa-gabbiano"
 GRUPPO_ID = {k: "pv%s6710" % k for k in ("A", "B", "R1", "R2", "E")}
 
 
@@ -1415,8 +1420,6 @@ def semina_gruppo(c: dict, *chiavi: str) -> None:
             s = {"stato": "errore", "errore": "finto"} if k == "E" else {"stato": "lavora"}
             if k.startswith("R"):
                 s.update(host="torre", macchina="Torre", questa=False)
-            # l'ora di adesso: la colonna mette in cima il progetto toccato per ultimo, e una riga sotto il bordo
-            # non è a schermo per `prova elements` (prima corsa di S9, 26/11: gabbiano sotto le sessioni di S1-S8)
             riga = {"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora + i)), "id": ident,
                     "sessionId": "67100000-0000-4000-8000-%012d" % (i + 10 * len(k)), "macchina": "qui", "progetto": GRUPPO,
                     "prompt": "prova 6710 %s" % k, "sessione": s}
