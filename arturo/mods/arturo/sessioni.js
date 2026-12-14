@@ -1024,7 +1024,8 @@ export const rigaMisura = (m) => (Number(m?.su) > 0 ? `Raccomandazioni accettate
 // da più di `dopoMin` minuti, senza un lavoro lasciato in corso, senza una scheda aperta in questa
 // finestra (chi la guarda la sta usando) e non già in congedo. Prima la più vecchia.
 // Una sessione col turno chiuso da un errore (#5882) non ha finito: aspetta la ripresa, o la persona.
-// `opz`: { dopoMin, congedi: { chiave: c }, conScheda: Set di chiavi }.
+// Fuori anche l'originale di un congedo passato alla copia e le chiuse (giaCongedata, #7536).
+// `opz`: { dopoMin, congedi: { chiave: c }, chiuse: { chiave: { da } }, conScheda: Set di chiavi }.
 // Con il limite d'uso attivo o il login scaduto su questa macchina nessuna (#7506): il suo /fine cadrebbe. Un turno
 // riuscito dopo l'errore dice che è passato.
 export function fermoPerTutte(dati, adesso) {
@@ -1039,20 +1040,26 @@ export function daCongedare(dati, adesso, opz = {}) {
   const scheda = opz.conScheda ?? new Set();
   return (dati?.sessioni ?? [])
     .filter((s) => s.questa && s.tipo === "background" && !s.vecchia && !fineErrata(s) && fase(s) === "attesa" && !lavoroInCorso(s.coda))
-    .filter((s) => interazione(s) > 0 && interazione(s) < soglia && !via.has(chiave(s)) && !scheda.has(chiave(s)))
+    .filter((s) => interazione(s) > 0 && interazione(s) < soglia && !via.has(chiave(s)) && !scheda.has(chiave(s)) && !giaCongedata(s, opz.congedi, opz.chiuse))
     .sort((a, b) => interazione(a) - interazione(b));
 }
 
 // La ripresa da sola (#5882, 17/11/2026, dalla prima /revisione: "Riprendi" dopo Connection lost,
 // "Ho resettato, procedi" dopo il limite). Volta fa ripartire una sessione solo se il turno è finito con un
 // errore (campo errore della sonda): il limite d'uso all'ora di sblocco, la connessione persa (anche il Mac
-// andato in stop) quando la rete torna, cioè quando RIPRESA sulla sua macchina raggiunge Anthropic. Mai se
+// andato in stop) quando la rete torna, cioè quando RIPRESA sulla sua macchina raggiunge Anthropic, e dal
+// 14/12/2026 (#7537) il processo morto a metà turno e riaperto, che restava muto fino a "Riprendi". Mai se
 // aspetta la persona (un dialogo, una carta della Coda), mai in congedo, mai un'interattiva fuori da Herdr.
 // Al più RIPRESA_TENTATIVI tentativi per fermata: la fermata finisce con un turno riuscito dopo l'ultimo.
 export const RIPRESA_TENTATIVI = 2;
 // dopo un limite: un minuto oltre lo sblocco. Dopo una connessione persa: un minuto, cinque al secondo tentativo.
 export const RIPRESA_DOPO_SBLOCCO_MS = 60000;
 export const RIPRESA_CONNESSIONE_MS = [60000, 5 * 60000];
+// dopo un'interruzione (#7537): due minuti per chi la riapre con un suo messaggio (la persona, Sposta, il riavvio
+// notturno), e mai oltre sei ore: una rimasta lì da ieri la riprende la persona.
+export const RIPRESA_INTERROTTA_MS = 2 * 60000;
+export const RIPRESA_INTERROTTA_MAX_MS = 6 * 3600000;
+const ERRORI_RIPRESA = { limite: "Limite d'uso", connessione: "Connessione persa", interrotta: "Interrotta a metà" };
 // per quanto la riga dice "ripresa da sola alle HH:MM" dopo l'ultimo tentativo
 export const RIPRESA_RIGA_MS = 60 * 60000;
 
@@ -1067,15 +1074,19 @@ export function tentativiRipresa(s) {
 export function quandoRipresa(s) {
   const e = s?.errore;
   // nata da un congedo riparte solo se è /fine a essere caduto: il salvataggio va finito (#7506)
-  if (!s || s.vecchia || chiusa(s) || (s.congedo && !s.fineFatta) || !e || !["limite", "connessione"].includes(e.tipo)) return null;
+  if (!s || s.vecchia || chiusa(s) || (s.congedo && !s.fineFatta) || !e || !Object.hasOwn(ERRORI_RIPRESA, e.tipo)) return null;
   if (s.stato === "lavora" || s.stato === "aspetta" || s.aspetta || s.carta) return null;
   if (s.tipo !== "background" && !s.terminale) return null;
   const tt = tentativiRipresa(s);
   if (tt.length >= RIPRESA_TENTATIVI || tt.some((x) => x.errore === e.quando)) return null;
   if (e.tipo === "limite") return Number(e.sblocco) > 0 ? Number(e.sblocco) * 1000 + RIPRESA_DOPO_SBLOCCO_MS : null;
   const t = Date.parse(e.quando || "");
+  if (e.tipo === "interrotta") return t ? t + RIPRESA_INTERROTTA_MS : null;
   return t ? t + RIPRESA_CONNESSIONE_MS[Math.min(tt.length, RIPRESA_CONNESSIONE_MS.length - 1)] : null;
 }
+
+// Un'interruzione troppo vecchia per ripartire da sola.
+const tardi = (s, adesso) => s.errore?.tipo === "interrotta" && !(adesso - Date.parse(s.errore.quando) <= RIPRESA_INTERROTTA_MAX_MS);
 
 // Le sessioni da riprendere adesso, la più vecchia prima; non quelle in congedo né quelle chiuse dalla persona.
 // `opz`: { congedi, chiuse }.
@@ -1083,13 +1094,15 @@ export function daRiprendere(dati, adesso, opz = {}) {
   const via = chiaviDi(opz.congedi);
   return (dati?.sessioni ?? [])
     .map((s) => ({ s, quando: quandoRipresa(s) }))
-    .filter((x) => x.quando !== null && x.quando <= adesso && !via.has(chiave(x.s)) && !chiusaDaTe(x.s, opz.chiuse))
+    .filter((x) => x.quando !== null && x.quando <= adesso && !via.has(chiave(x.s)) && !tardi(x.s, adesso) && !chiusaDaTe(x.s, opz.chiuse))
     .sort((a, b) => a.quando - b.quando)
     .map((x) => x.s);
 }
 
 // Il testo che riceve la sessione: una riga, come la risposta della Coda.
 export function testoRipresa(s) {
+  if (s?.errore?.tipo === "interrotta")
+    return "Riprendi da dove ti eri fermato: il processo si è chiuso a metà del turno. Controlla prima se l'ultimo comando era riuscito. Se aspettavi una risposta della persona, rifai la domanda. È una ripresa automatica di Volta.";
   const perche = s?.errore?.tipo === "limite" ? "il limite d'uso, che ora è sbloccato" : "la connessione persa";
   return `Riprendi da dove ti eri fermato: il turno di prima si è interrotto per ${perche}. È una ripresa automatica di Volta.`;
 }
@@ -1100,8 +1113,9 @@ export function fraseRipresa(s, adesso = Date.now()) {
   const e = s?.errore, tt = tentativiRipresa(s);
   // il login scaduto (22/11/2026): non riparte da sola, serve /login della persona
   if (e?.tipo === "login") return { testo: "Login scaduto: rientra con /login", colore: "blocked" };
-  if (e && ["limite", "connessione"].includes(e.tipo)) {
-    const perche = e.tipo === "limite" ? "Limite d'uso" : "Connessione persa";
+  if (e && Object.hasOwn(ERRORI_RIPRESA, e.tipo)) {
+    const perche = ERRORI_RIPRESA[e.tipo];
+    if (tardi(s, adesso)) return { testo: `${perche}: riprendila tu`, colore: "blocked" };
     const q = quandoRipresa(s);
     if (q !== null) return { testo: q > adesso ? `${perche}: riparte da sola alle ${oraCorta(q)}` : `${perche}: riparte da sola fra poco`, colore: "muted" };
     if (tt.length >= RIPRESA_TENTATIVI && !tt.some((x) => x.errore === e.quando))
@@ -1321,6 +1335,12 @@ export function chiusaDaTe(s, chiuse = {}) {
   if (!v || s.stato === "lavora" || chiestaInFine(s)) return false;
   return tempo(s) <= (Number(v.da) || 0) + CHIUSE_MARGINE_MS;
 }
+// Un solo congedo per conversazione (#7536, 14/12/2026). La ripresa con /fine nasce spesso come copia con un id
+// nuovo: il registro segue la copia, e l'originale, ferma e senza /fine in fondo, sembrava da chiudere. La
+// chiusura automatica la riprendeva un minuto dopo, o un'ora dopo: un'altra copia, un altro /fine, task e
+// handoff doppi. Vera per l'originale di un congedo in corso e per una chiusa che nessuno ha più usato.
+export const giaCongedata = (s, congedi = {}, chiuse = {}) => Boolean(s) &&
+  (Object.values(congedi ?? {}).some((c) => c?.copiaDi && chiave({ host: c.host, id: c.copiaDi }) === chiave(s)) || chiusaDaTe(s, chiuse));
 // Il registro delle chiuse con le sessioni `voci` ({ host, id }) segnate ad `ora`, senza le voci scadute.
 export function ricordaChiuse(chiuse = {}, voci = [], ora = Date.now()) {
   const out = Object.fromEntries(Object.entries(chiuse ?? {}).filter(([, v]) => ora - (Number(v?.da) || 0) < CHIUSE_TENUTA_MS));
@@ -1745,7 +1765,7 @@ export function daAnnullare(congedi = {}, ora = Date.now()) {
 export const CONGEDO_RIPROVA_MS = 60000;
 export const CONGEDO_TENTATIVI = 3;
 // L'avviso di un /fine finito su un errore API (12/12/2026): la sessione resta in claude agents.
-const CADUTE = { limite: "limite d'uso", login: "login scaduto", connessione: "connessione persa" };
+const CADUTE = { limite: "limite d'uso", login: "login scaduto", connessione: "connessione persa", interrotta: "processo chiuso a metà" };
 const percheCaduto = (s) => CADUTE[s.errore?.tipo] ?? "errore di Claude";
 const fineCaduto = (nome, s) => `${nome}: /fine si è fermato (${percheCaduto(s)}). L'ho fermata senza eliminarla.`;
 const fineChiesto = (nome) => `${nome} ha chiesto qualcosa durante /fine: l'ho fermata lo stesso.`;

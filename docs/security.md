@@ -45,7 +45,8 @@ Do not assume every download is notarized or signed.
 
 ## Telemetry
 
-Usage telemetry is **on by default**. Release builds send a small daily report to `https://telemetry.herdr.dev/v1/report` with a random install ID.
+**Volta:** usage telemetry is off, and nothing is sent to herdr.dev. See [SECURITY.md](../SECURITY.md).
+The rest of this section describes the original Herdr: its release builds send a small daily report with a random install ID.
 Reports include app and core versions, OS and architecture, bucketed usage time and counts, known agent names, built-in layout names, mod counts, app command names, and fixed event counters.
 Custom layout names become `custom`; custom mod names are not sent.
 Terminal text, prompts, file contents, folder paths and free-text names are not included.

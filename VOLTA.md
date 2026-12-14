@@ -177,7 +177,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   Un banco nuovo in `volta/` entra in questo elenco e in `volta.yml` (PB22 lo controlla).
 - Il ciclo di vita di una sessione chiusa (17/11/2026, #5875): ⌘W, la X o Chiudi fanno il congedo
   (`passoCongedo` di `sessioni.js`, applicato da `passiCongedo` di `congedo.js`): /fine una volta sola, poi
-  `claude stop` e `claude rm`; la copia nata dalla ripresa riceve il congedo (`congedoSullaCopia`). Una
+  `claude stop` e `claude rm`; la copia nata dalla ripresa riceve il congedo (`congedoSullaCopia`). L'originale
+  non si congeda di nuovo, né qui (`giaCongedata`) né da un'altra finestra (`volta-congedi`, #7536). Una
   sessione riaperta durante il congedo resta aperta e torna nell'elenco: la sonda dà in `persona` l'ora
   dell'ultimo messaggio della persona che non è /fine, senza i messaggi di un'altra sessione, e un messaggio
   dopo il gesto di chiusura (oltre 30 secondi) toglie il congedo senza stop. A spostamento fatto
@@ -678,8 +679,13 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
   cambiano qualcosa.
 - `volta diagnosi` (o `python3 ~/.config/herdr-app/volta_mod.py diagnosi [--uscita DIR]`) scrive sulla
   Scrivania `volta-diagnosi-<data>.zip`: versioni di app, mod, core e claude, gli stati dei controlli, tre
-  giorni di registro con gli errori a parte, la coda dei log. Non entrano sessioni, titoli, progetti né
-  valori delle impostazioni; la casa diventa `~`, i segreti `<segreto>`, le email `<email>`. Il comando
+  giorni di registro con gli errori a parte, la coda dei log. Non entrano sessioni, titoli né
+  valori delle impostazioni; la casa diventa `~`, i segreti `<segreto>`, le email `<email>`. Progetti, cartelle
+  e macchine diventano etichette (`progetto-1`, `cartella-1`, `macchina-1`), uguali in tutto l'archivio (classe
+  `Etichette`, VM100). Restano in chiaro i percorsi di Volta e del sistema (`VIE_NOTE`) e un progetto che si
+  chiama come un programma (`NOMI_COMUNI`). Limite: in una riga di log, l'ultima parola di un percorso con uno
+  spazio resta se Volta non conosce quella cartella. `errori.jsonl` legge i giorni interi e tiene le ultime 100 righe
+  per evento ed esito, 5 per i giri parziali; quelle tolte si contano nel campo `altre` (VM101). Il comando
   `volta` lo scrive `volta_mod.py` in `~/.local/bin` (Mac e Linux): i sottocomandi di `volta_mod.py` vanno
   a lui, il resto a `herdr-app`. Su Windows si lancia `volta_mod.py` con Python.
 

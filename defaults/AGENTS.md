@@ -1064,7 +1064,7 @@ What's about the user, never a look:
 - `telemetry`: `false` stops anonymous usage data and deletes what wasn't
   sent (Volta: off when absent, and never sent to herdr.dev, so `true`
   only collects; Settings → Privacy shows each report word for
-  word, and `telemetry()` in mods). Once a day a release of Herdr sends counts:
+  word, and `telemetry()` in mods). Herdr's own releases, not Volta, send counts once a day:
   version, OS, which known agents ran, how many spaces, tabs and
   terminals, which layouts, shipped mods and commands were used. Never
   terminal content, names of files, folders, spaces or the person's own

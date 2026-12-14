@@ -2,7 +2,7 @@
 // della chiusura (#5883), le schede chiuse che mandano la sessione in congedo, i passi del congedo e le
 // sessioni ferme da riprendere, congedare o staccare. Metodi di Volta: volta.js li mette sulla classe.
 
-import { ANNULLA_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, unisciStaccate, diProva, fase, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili, guardateDaTutti, daDi, dorme, etichettaVista, segnoCanonico } from "./sessioni.js";
+import { ANNULLA_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, unisciStaccate, diProva, fase, giaCongedata, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili, guardateDaTutti, daDi, dorme, etichettaVista, segnoCanonico } from "./sessioni.js";
 import { agganciFalliti } from "./aperture.js";
 import { azioneSessione, config, congedaSessione, esito, nuda, registra, schedeAgganciate, scordaFoto, staccaAggancio } from "./dati.js";
 import { focused, notify, panes, readTextFile, setShared, shared, terminals, writeTextFile } from "herdr";
@@ -161,7 +161,7 @@ export const congedo = {
   // macchina della sessione: dopo Sposta su il solo sessionId c'è anche sulla copia ferma (#5634).
   congeda(c, cx) {
     const s = trova(this.dati?.sessioni, c);
-    if (!s || s.tipo !== "background" || chiusa(s) || this.congedi()[chiave(s)]) return;
+    if (!s || s.tipo !== "background" || chiusa(s) || this.congedi()[chiave(s)] || giaCongedata(s, this.congedi(), this.chiuse())) return;
     // un gesto della persona aspetta ANNULLA_MS prima di /fine (#5883): la riga resta, senza dissolvenza
     const annulla = !c.auto;
     if (!annulla && !c.uscita && this.esce(s, c, cx)) return;
@@ -279,7 +279,12 @@ export const congedo = {
         // la cartella non c'è più e la sessione non ha un processo (#7506): niente da tenere vivo, e rifiutare la
         // lasciava impossibile da chiudere. Se l'ha chiusa la persona, si chiude con l'avviso "senza /fine".
         if (r?.sparita && !c.auto && dorme(s)) r = { errore: r.errore, fermata: false };
-        if (r?.rifiutata && p.fai !== "rm") {
+        if (r?.gia && p.fai === "fine") {
+          // un'altra finestra l'ha già congedata, e /fine l'ha fatto la copia (#7536): niente secondo /fine
+          registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "già fatto" });
+          scrivi(null);
+          this.ricorda(c);
+        } else if (r?.rifiutata && p.fai !== "rm") {
           // il controllo fresco sulla macchina (#5636): un'altra scheda la aggancia ancora, o l'hai riaperta
           // tu. La sessione resta aperta e il congedo finisce qui: niente stop dopo il rifiuto.
           // una cartella non fidata (#7076): la chiusura automatica riprova, l'avviso parte una volta. Dal
@@ -355,7 +360,7 @@ export const congedo = {
         registra("ripresa", { macchina: s.host ?? "qui", sid: s.id, tipo: s.errore?.tipo, tentativo: r.tentativo, canale: r.canale,
           esito: r.ok ? "ok" : r.rete === false ? "rete" : r.rifiutata ? "rifiutata" : "errore", errore: r.errore });
         if (!r.ok) return;
-        notify({ title: `${titolo(s)} è ripartita da sola`, body: s.errore?.tipo === "limite" ? "Il limite d'uso si è sbloccato." : "La connessione è tornata.", level: "info", timeout: 6000 });
+        notify({ title: `${titolo(s)} è ripartita da sola`, body: s.errore?.tipo === "limite" ? "Il limite d'uso si è sbloccato." : s.errore?.tipo === "interrotta" ? "Il processo si era chiuso a metà del lavoro." : "La connessione è tornata.", level: "info", timeout: 6000 });
         this.aggiorna(cx);
       } finally { lascia(this, "riprendoDaSola", mio); }
     });
@@ -396,7 +401,7 @@ export const congedo = {
         const da = segnoCanonico(daDi(t.argv), macchine), k = da && !giu.has(String(da).toLowerCase()) ? etichettaVista(t) : null;
         if (k) conScheda.add(k);
       }
-      const scelte = daCongedare(this.dati, adesso, { dopoMin: cfg.dopoMin, congedi: this.congedi(), conScheda });
+      const scelte = daCongedare(this.dati, adesso, { dopoMin: cfg.dopoMin, congedi: this.congedi(), chiuse: this.chiuse(), conScheda });
       const fatti = (reg.fatti ?? []).filter((x) => adesso - Number(x) < 86400000);
       if (cfg.modo === "prova") {
         // si scrive solo quando entra una sessione nuova: ogni scrittura fa rileggere la cartella
