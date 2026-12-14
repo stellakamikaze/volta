@@ -1257,7 +1257,9 @@ MISC = "miscellanea"   # MISCELLANEA di sessioni.js
 
 def semina_scelta(c: dict) -> None:
     nomi = (LOTTO_VINCE, *LOTTO_ENTRANO, *LOTTO_VIA, RINOMINA_DA, NELLA_BASE)
-    semina_progetti(c, tuple((n, "2026-11-1%d_10-00" % i, "passo di %s." % n, "la scelta", "prova/%s" % n) for i, n in enumerate(nomi)))
+    # i tre pavone hanno lo stesso repository: Arturo rifiuta di unire due progetti con repo diversi (13/12/2026)
+    repo = lambda n: "prova/%s" % (LOTTO_VINCE if n in LOTTO_ENTRANO else n)
+    semina_progetti(c, tuple((n, "2026-11-1%d_10-00" % i, "passo di %s." % n, "la scelta", repo(n)) for i, n in enumerate(nomi)))
     cartella = Path(c["base"]) / NELLA_BASE
     guardia(cartella)
     cartella.mkdir(parents=True, exist_ok=True)
@@ -1403,7 +1405,10 @@ def scenario_scelta(b: Banco) -> None:
 
 # Il progetto di S9 (#6686, #6710): nuovo, perché fenice ha già le sessioni di S1 e S7. Le sessioni finte
 # stanno in nascite.jsonl col campo `sessione`: qui A e B, R1 e R2 di Torre, E in errore.
-GRUPPO = "gabbiano"
+# Il nome comincia per "aaa" perché la colonna per progetto è in ordine alfabetico e tiene anche le sessioni vere di
+# questo Mac: "gabbiano" finiva sotto il bordo, dove `prova elements` non vede le righe (S9-S11 rossi nel giro intero
+# del 13/12/2026, verdi da soli).
+GRUPPO = "aaa-gabbiano"
 GRUPPO_ID = {k: "pv%s6710" % k for k in ("A", "B", "R1", "R2", "E")}
 
 
@@ -1415,8 +1420,6 @@ def semina_gruppo(c: dict, *chiavi: str) -> None:
             s = {"stato": "errore", "errore": "finto"} if k == "E" else {"stato": "lavora"}
             if k.startswith("R"):
                 s.update(host="torre", macchina="Torre", questa=False)
-            # l'ora di adesso: la colonna mette in cima il progetto toccato per ultimo, e una riga sotto il bordo
-            # non è a schermo per `prova elements` (prima corsa di S9, 26/11: gabbiano sotto le sessioni di S1-S8)
             riga = {"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora + i)), "id": ident,
                     "sessionId": "67100000-0000-4000-8000-%012d" % (i + 10 * len(k)), "macchina": "qui", "progetto": GRUPPO,
                     "prompt": "prova 6710 %s" % k, "sessione": s}
@@ -1520,18 +1523,20 @@ def riprendi(c: dict, ident: str) -> Path:
 
 
 def semina_agenti(c: dict) -> None:
-    """Le tre righe di S10, X la più vecchia: la colonna mette prima la più recente (gruppi di sessioni.js), quindi
-    ⌘↓ va Z, Y, X. Le schede si aprono X, Y, Z: l'ordine di Herdr senza setAgentOrder è quello delle schede, il
-    contrario, e così un setAgentOrder che manca si vede."""
+    """Le tre righe di S10, Z la più vecchia: la colonna mette prima la più vecchia (`nata`, ordineFermo di
+    sessioni.js, dal 27/11/2026), quindi ⌘↓ va Z, Y, X. Senza `nata` andrebbe per id, X, Y, Z. Le schede si aprono
+    X, Y, Z: l'ordine di Herdr senza setAgentOrder è quello delle schede, il contrario, e così un setAgentOrder che
+    manca si vede."""
     ora = time.time()
     with open(c["nascite"], "a", encoding="utf-8") as f:
         for i, k in enumerate(AGENTI):
             ident = AGENTI_ID[k]
-            riga = {"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora + i)), "id": ident,
+            riga = {"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora - i)), "id": ident,
                     "sessionId": "55870000-0000-4000-8000-%012d" % i, "macchina": "qui", "progetto": GRUPPO,
                     "prompt": "prova 5587 %s" % k,
                     # la risposta tiene l'Anteprima della riga fuori dalla sonda finta, che rifiuterebbe `logs` (S11)
                     "sessione": {"stato": "lavora", "risposta": "risposta finta di %s" % k,
+                                 "nata": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(ora - i)),
                                  "attach": ["/bin/sh", "-c", OSC_AGENTE % (ident, blocca(c, ident), riprendi(c, ident))]}}
             f.write(json.dumps(riga, ensure_ascii=False) + "\n")
 
@@ -1582,9 +1587,9 @@ def stesso_giro(a: list, b: list) -> bool:
 
 
 def scenario_agenti(b: Banco) -> None:
-    """S10, ⌘⇧↓ e ⌘⇧↑ (agent.next e agent.prev di Herdr, #5587) girano fra le schede degli agenti nell'ordine di
-    ⌘↓ e ⌘↑ di Volta: volta.js lo manda a Herdr con setAgentOrder. ⌘↓ passa anche dalle sessioni senza agente;
-    ⌘⇧↓ solo dalle tre di S10, una dopo l'altra come ⌘↓."""
+    """S10, ⌘] e ⌘⇧↑ (agent.next e agent.prev di Herdr, #5587; ⌘⇧↓ dal 13/12/2026 va a chi ti aspetta, #7506)
+    girano fra le schede degli agenti nell'ordine di ⌘↓ e ⌘↑ di Volta: volta.js lo manda a Herdr con setAgentOrder. ⌘↓ passa anche dalle sessioni senza agente;
+    ⌘] solo dalle tre di S10, una dopo l'altra come ⌘↓."""
     semina_agenti(b.c)
     righe_s10 = ["vr-qui-%s" % i for i in AGENTI_ID.values()]
     b.sgombra()
@@ -1600,13 +1605,13 @@ def scenario_agenti(b: Banco) -> None:
     attesi = [AGENTI_ID[k] for k in reversed(AGENTI)]
     if not stesso_giro(avanti, attesi):
         raise Errore("S10: ⌘↓ passa dalle tre sessioni in %s, atteso %s: la prova non decide" % (avanti, attesi))
-    # Anche ⌘⇧↓ si legge solo sulle tre di S10: un agente rimasto da uno scenario prima (S7) è un terminale con
+    # Anche ⌘] si legge solo sulle tre di S10: un agente rimasto da uno scenario prima (S7) è un terminale con
     # stato, e Herdr lo gira; l'ordine che conta è quello delle tre fra loro.
-    for tasto, giro in (("cmd-shift-down", avanti), ("cmd-shift-up", giro_di(b, "cmd-up"))):
+    for tasto, giro in (("cmd-]", avanti), ("cmd-shift-up", giro_di(b, "cmd-up"))):
         sequenza = giro_di(b, tasto)
         if not stesso_giro(sequenza, giro):
-            raise Errore("S10: %s va %s, ⌘%s va %s" % (tasto, sequenza, "↓" if "down" in tasto else "↑", giro))
-        b.scatto(tasto)
+            raise Errore("S10: %s va %s, ⌘%s va %s" % (tasto, sequenza, "↑" if "up" in tasto else "↓", giro))
+        b.scatto(tasto.replace("]", "destra"))
 
 
 def stato_finto(c: dict, ident: str, stato: str) -> None:
@@ -1769,7 +1774,7 @@ VELENI = (
     ("s8", "lotto.js", "fatti.includes(p) ? `lt-fatto-${p}`", "false ? `lt-fatto-${p}`", "a schermo: lt-fatto-"),
     ("s9", "vista.js", ".on_click(() => { apriTutte(g.chiave, g).catch(", ".on_click(() => { Promise.resolve().catch(", "le schede di A e R1"),
     ("s9", "aperture.js", "dietro: !davanti", "dietro: false", "a schermo: vacc-qui-pvA6710"),
-    ("s10", "volta.js", "this.ordineAgenti = f; setAgentOrder([...out]); }", "this.ordineAgenti = f; }", "S10: cmd-shift-down va"),
+    ("s10", "volta.js", "this.ordineAgenti = f; setAgentOrder([...out]); }", "this.ordineAgenti = f; }", "S10: cmd-] va"),
     ("s11", "volta.js", "nuoveInAttesa(prima, this.dati, giaAvvisa)", "nuoveInAttesa(prima, this.dati)", "avvisi per"),
     ("s11", "vista.js", '    if (vivo) return run("terminal.peek", { terminal: vivo });\n', "", "a schermo: keep"),
     ("s12", "volta.js", "    cx.timer.every(OGNI_AGENTI, (cx) => this.guardaAgenti(cx));\n", "", "attesa \"lavora\" da Herdr"),
