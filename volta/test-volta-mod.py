@@ -3789,7 +3789,7 @@ const chiave = (s) => `${s?.host ?? "qui"}:${s?.id ?? ""}`;
 const C = new Function("config", "readTextFile", "writeTextFile", "daCongedare", "chiave", "lascia", "registra",
   `return class {\n${corpo}\n}`)(config, readTextFile, writeTextFile, daCongedare, chiave, (o, campo) => { o[campo] = false; }, () => {});
 const o = new C();
-o.cartella = "/nessuna"; o.dati = { sessioni: [] }; o.congedi = () => ({});
+o.cartella = "/nessuna"; o.dati = { sessioni: [] }; o.congedi = () => ({}); o.chiuse = () => ({});
 o.schede = null;
 await o.congedaFerme({});
 const senza = scelte;
