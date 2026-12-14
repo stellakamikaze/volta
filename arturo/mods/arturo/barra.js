@@ -96,10 +96,12 @@ export class Barra {
   }
 
   // Senza la CLI di Arturo il pannello Da fare si nasconde (pannelloConArturo di tessere.js); quando Arturo
-  // arriva torna, e la barra rilegge todo e progetti.
+  // arriva torna, e la barra rilegge todo e progetti. Al primo avvio la prima lettura parte prima che si sappia
+  // che Arturo non c'è: il suo errore si toglie qui, entro 3 s, e non al giro di GIRO_MS (14/12/2026, #7506).
   pannelloArturo(cx) {
     const con = conArturo(shared("arturo.capacita"));
     if (con && this.senza) { this.senza = false; this.carica(cx); }
+    else if (!con && !this.senza) { this.carica(cx); cx.notify(); }
     const p = nodoLayout(layout(), "pannello");
     if (!p) return;
     const d = pannelloConArturo(con, Boolean(p.hidden), this.pannelloMio);
@@ -207,16 +209,18 @@ export class Barra {
   // `forza`: arturo.letto si scrive anche se i todo sono gli stessi, per chi aspetta la lettura (rileggiProgetti).
   carica(cx, forza = false) {
     if (forza) this.forza = true;
-    if (this.inCorso && !appesa(this.inCorso, LETTURA_MS)) return;
-    const mio = (this.inCorso = this.ultimaCarica = Date.now());
-    // Senza la CLI di Arturo niente todo né progetti da leggere: una volta le mappe vuote, poi niente.
+    // Senza la CLI di Arturo niente todo né progetti da leggere: una volta le mappe vuote, poi niente. Vale anche
+    // con una lettura in corso, che tornando trova ultimaCarica cambiata e non scrive il suo errore.
     if (!conArturo(shared("arturo.capacita"))) {
       // Nessuna lettura parte: inCorso si spegne subito, o la prima carica dopo l'arrivo di Arturo aspetterebbe
       // due volte LETTURA_MS (revisione del 7/12, #7325).
+      this.ultimaCarica = Math.max(Date.now(), (this.ultimaCarica ?? 0) + 1);
       this.inCorso = false;
       if (!this.senza) { this.senza = true; this.vista = null; this.errore = null; this.quanti = 0; setShared("arturo.progetti", {}); setShared("arturo.casa.progetti", []); }
       return;
     }
+    if (this.inCorso && !appesa(this.inCorso, LETTURA_MS)) return;
+    const mio = (this.inCorso = this.ultimaCarica = Date.now());
     cx.spawn(async (cx) => {
       let r = { ok: false, errore: "la lettura dei todo non è riuscita" };
       try {
