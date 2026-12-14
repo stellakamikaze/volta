@@ -14530,7 +14530,7 @@ def hz163(repo: Path, casa: Path) -> str | None:
     (radice / "projects" / "p").mkdir(parents=True)
     trascr = radice / "projects" / "p" / "sid-r.jsonl"
     finto = casa / "claude"
-    finto.write_text("#!/bin/sh\necho '[{\"id\":\"lav7\",\"sessionId\":\"sid-r\",\"kind\":\"background\",\"state\":\"done\",\"status\":\"idle\",\"pid\":5,\"startedAt\":9999999999999,\"cwd\":\"/tmp\"}]'\n", encoding="utf-8")
+    finto.write_text("#!/bin/sh\necho '[{\"id\":\"lav7\",\"sessionId\":\"sid-r\",\"kind\":\"background\",\"state\":\"done\",\"status\":\"idle\",\"pid\":5,\"startedAt\":1794906000000,\"cwd\":\"/tmp\"}]'\n", encoding="utf-8")
     finto.chmod(0o755)
     codice = ("import importlib.util, json, sys\n"
               "spec = importlib.util.spec_from_file_location('vs', sys.argv[1]); vs = importlib.util.module_from_spec(spec); spec.loader.exec_module(vs)\n"
