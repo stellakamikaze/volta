@@ -633,18 +633,17 @@ HZ133 la Coda è collegata: figlio "coda" dello stack lavoro, ⌘⇧J e Ctrl+Shi
 HZ134 volta_carte.py copia una prova nella cartella dell'app, da qui e da un'altra macchina con hc exec; non
      rifà una copia che c'è, e dice l'errore per una prova oltre 8 MB, assente, una macchina spenta o un file
      che non è un'immagine né un video.
-HZ137 volta_capo.py (#5722): il giro scrive le carte UF (bozze ancora in Gmail per data, poi i task che aspettano
-     la persona: scadenze, oggi, primi passi; mai "più avanti", Claude o scaduti da un mese); leggi e prendi le
-     portano a un'altra macchina con l'ultima copia segnata vecchia se il capo è giù, anche con U+2028 in un
-     titolo (rev-5/12 n.13); coi task o Gmail giù gli
-     avvisi lo dicono e le carte di task restano; agente scrive il LaunchAgent orario col PATH completo.
+HZ137 volta_capo.py (#5722): con soli task e bozze il giro non chiama né la posta né il modello e scrive
+     carte-uf.json con "carte" vuota (#7506); leggi e prendi portano giudizi e misura a un'altra macchina con
+     l'ultima copia segnata vecchia se il capo è giù, anche con U+2028 in un testo (rev-5/12 n.13); coi task
+     giù l'avviso lo dice; agente scrive il LaunchAgent orario col PATH completo.
 HZ138 le carte UF nella Coda (#5722, con node): carteUf tiene le sole chiavi uf: e bozza:, l'ordine le mette dopo
      le sessioni, una carta risposta resta fuori fino al giro dopo del capo (una bozza rimandata fino a domani),
      i gesti Fatto, Rimanda, A Claude, Scarta, Apri, la nota libera e Riscrivi con /posta; volta.js, coda.js e
      dati.js li collegano.
-HZ139 il capo di gabinetto (#5723): il giro manda al modello solo le carte nuove o cambiate (task, bozze e
-     sessioni che aspettano, con la carta), tiene riassunto, raccomandazione fra le opzioni, doppia verso una
-     carta che c'è e reversibile mai su un invio (il perche senza maiuscole e spazi, uno ignoto è "gesto", rev-5/12 n.16); un task reversibile raccomanda "A Claude". Conta le
+HZ139 il capo di gabinetto (#5723): il giro manda al modello solo le carte di sessione nuove o cambiate, mai
+     task o bozze (#7506), tiene riassunto, raccomandazione fra le opzioni, doppia verso una carta che c'è e
+     reversibile mai su un passo che solo la persona fa; una carta uscita dalla Coda esce dalla memoria. Conta le
      raccomandazioni accettate della settimana dai registri di tutte le macchine e la domenica sera scrive
      il report una volta sola (se il capo dormiva, il primo giro dopo, rev-5/12 n.17), con le scelte che
      correggono la raccomandazione per progetto.
@@ -1917,8 +1916,7 @@ def scritti_in_data(repo: Path) -> set[str]:
     return {m for testo in testi for m in re.findall(r"\.claude/data/([A-Za-z0-9_.-]+)", testo)} - SOLO_LETTI
 
 
-# Le bozze di posta il capo le legge soltanto (volta_capo.py, le scrive /posta della config, 17/11/2026).
-SOLO_LETTI = {"volta-immagini", "posta"}
+SOLO_LETTI = {"volta-immagini"}
 
 
 def hz15(repo: Path, casa: Path) -> str | None:
@@ -7555,10 +7553,10 @@ def hz136(repo: Path, casa: Path) -> str | None:
 
 
 def hz137(repo: Path, casa: Path) -> str | None:
-    """volta_capo.py (#5722): il giro scrive le carte UF dei task che aspettano la persona e delle bozze ancora
-    in Gmail; leggi e prendi le portano a un'altra macchina, con l'ultima copia se il capo è giù; agente
-    scrive il LaunchAgent orario."""
-    # rev-5/12 n.13: un titolo di task con U+2028, U+2029 o U+0085 resta letterale in carte-uf.json, e prendi
+    """volta_capo.py (#5722, #7506): con soli task e bozze il giro non chiama la posta né il modello; leggi e prendi
+    portano giudizi e misura a un'altra macchina, con l'ultima copia se il capo è giù; agente scrive il
+    LaunchAgent orario."""
+    # rev-5/12 n.13: un riassunto con U+2028, U+2029 o U+0085 resta letterale in carte-uf.json, e prendi
     # su un'altra macchina leggeva solo il pezzo dopo il separatore. Gira anche su Windows: remoto è finto.
     mod = repo / "shared/volta/mods/arturo"
     sys.path.insert(0, str(mod))
@@ -7568,7 +7566,7 @@ def hz137(repo: Path, casa: Path) -> str | None:
         importlib.reload(capo)
     finally:
         sys.path.remove(str(mod))
-    carte = {"versione": 1, "letto": 5, "carte": [{"chiave": "uf:1", "todo": {"titolo": "a b c\x85d"}}], "avvisi": []}
+    carte = {"versione": 1, "letto": 5, "carte": [], "avvisi": [], "giudizi": {"s:S1": {"riassunto": "a b c\x85d"}}}
     vero, prima = capo.remoto, os.environ.get("VOLTA_CACHE")
     capo.remoto = lambda *a, **k: (0, "rumore\n" + json.dumps(carte, ensure_ascii=False) + "\r\n", "", "python3")
     os.environ["VOLTA_CACHE"] = str(casa / "separatori")
@@ -7578,45 +7576,32 @@ def hz137(repo: Path, casa: Path) -> str | None:
         capo.remoto = vero
         os.environ.pop("VOLTA_CACHE") if prima is None else os.environ.__setitem__("VOLTA_CACHE", prima)
     if preso != carte:
-        return f"prendi non legge le carte con un separatore Unicode nel titolo di un task: {str(preso)[:200]}"
+        return f"prendi non legge i giudizi con un separatore Unicode in un riassunto: {str(preso)[:200]}"
     if os.name == "nt":
         return None  # l'hc finto è uno script con shebang
     from datetime import datetime as _dt  # noqa: PLC0415
     script = repo / "shared/volta/mods/arturo/volta_capo.py"
     ora = int(_dt(2026, 11, 15, 12, 0).timestamp() * 1000)
 
-    def task(i, gruppo, **k):
-        return {"id": i, "titolo": f"Task {i} col titolo lungo", "progetto": "uf", "giorni": None, "scadenza_testo": None,
-                "quando": "settimana", "chi": gruppo, "perche": None, "gruppo": gruppo, "priorita": "media", **k}
-    vista = {"gruppi": [
-        {"tipo": "tu", "todo": [task(1, "tu", giorni=-2, scadenza_testo="scaduto da 2 g", perche="persone"),
-                                task(2, "tu", giorni=-30, scadenza_testo="scaduto da 30 g"),
-                                task(3, "tu", quando="oggi"), task(4, "tu", quando="più avanti", giorni=0, scadenza_testo="scade oggi"),
-                                task(5, "tu", progetto="tagete"), task(6, "tu"),
-                                task(7, "tu", giorni=1, scadenza_testo="scade domani", perche="invio a terzi")]},
-        {"tipo": "decidi", "todo": [task(8, "decidi", giorni=3, scadenza_testo="scade tra 3 g"), task(9, "decidi", giorni=4)]},
-        {"tipo": "io", "todo": [task(10, "io", giorni=0)]}],
-        "progetti": [{"slug": "tagete", "da_dove": {"id": 5, "motivo": "Primo passo della catena"}},
-                     {"slug": "uf", "da_dove": {"id": 10, "motivo": "Claude"}}]}
+    # #7506: con soli task e bozze il modello non parte (un file che manca darebbe un avviso) e gws non si chiama.
+    # Il gws finto sta dove il capo lo troverebbe per primo (con_path), la copia della bozza dove la scrive /posta.
+    vista = {"gruppi": [{"tipo": "tu", "todo": [{"id": 1, "titolo": "Task 1", "progetto": "uf", "giorni": 0, "scadenza_testo": "scade oggi",
+                                                 "quando": "oggi", "chi": "tu", "perche": "persone", "gruppo": "tu", "priorita": "alta"}]}],
+             "progetti": [{"slug": "uf", "da_dove": {"id": 1, "motivo": "Primo passo della catena"}}]}
     (casa / "todo.json").write_text(json.dumps(vista), encoding="utf-8")
-    bozze = casa / "bozze"
-    bozze.mkdir()
-    copie = {"A-1.json": {"threadId": "aaa1", "draftId": "d1", "account": "posta-lavoro", "subject": "Re: nuova", "to": ["Ada Rossi <ada@x.it>"], "creato": "2026-11-15T09:00"},
-             "A-2.json": {"threadId": "aaa1", "draftId": "d0", "account": "posta-lavoro", "subject": "Re: vecchia", "to": ["ada@x.it"], "creato": "2026-11-14T09:00"},
-             "B.json": {"threadId": "bbb2", "draftId": "d2", "account": "posta-lavoro", "subject": "Partita", "to": ["b@x.it"], "creato": "2026-11-15T08:00"},
-             "C.json": {"threadId": "ccc3", "draftId": "d3", "account": "posta-lavoro", "subject": "Ferma", "to": ["c@x.it"], "creato": "2026-11-10T08:00"}}
-    for n, c in copie.items():
-        (bozze / n).write_text(json.dumps(c), encoding="utf-8")
-    gm = casa / "gmail.json"
-    gm.write_text(json.dumps({"posta-lavoro": {"email": "f@uf.it", "bozze": [{"id": "d1", "message": {"id": "m1", "threadId": "aaa1"}},
-                                                                       {"id": "d3", "message": {"id": "m3", "threadId": "ccc3"}}]}}), encoding="utf-8")
     capo_home = casa / "capo-home"
+    for d_ in (".local/bin", ".claude/data/posta/bozze"):
+        (capo_home / d_).mkdir(parents=True)
+    (capo_home / ".claude/data/posta/bozze/A.json").write_text(json.dumps({"threadId": "aaa1", "draftId": "d1", "account": "posta-lavoro",
+        "subject": "Re: nuova", "to": ["ada@x.it"], "creato": "2026-11-15T09:00"}), encoding="utf-8")
+    gws = capo_home / ".local/bin/gws"
+    gws.write_text(f"#!/bin/sh\necho chiamato >> '{casa / 'gws.txt'}'\necho '{{}}'\n", encoding="utf-8")
+    gws.chmod(0o755)
     # un elenco letto e vuoto: un file che manca è un elenco che non si legge (#6110)
     (casa / "nessuna.json").write_text(json.dumps({"sessioni": [], "macchine": []}), encoding="utf-8")
-    env = {**os.environ, "VOLTA_CACHE": str(capo_home / ".cache/volta"), "VOLTA_CAPO_TODO": str(casa / "todo.json"),
-           "VOLTA_CAPO_BOZZE": str(bozze), "VOLTA_CAPO_GMAIL": str(gm), "VOLTA_CAPO_ORA": str(ora),
-           # il capo di gabinetto (HZ139) qui è spento: niente modello, sessioni e registri veri
-           "VOLTA_CAPO_MODELLO": "spento", "VOLTA_CAPO_SESSIONI": str(casa / "nessuna.json"), "VOLTA_CAPO_LEAD": "0",
+    env = {**os.environ, "HOME": str(capo_home), "VOLTA_CACHE": str(capo_home / ".cache/volta"), "VOLTA_CAPO_TODO": str(casa / "todo.json"),
+           "VOLTA_CAPO_ORA": str(ora), "VOLTA_CAPO_MODELLO": str(casa / "nessun-modello.txt"),
+           "VOLTA_CAPO_SESSIONI": str(casa / "nessuna.json"), "VOLTA_CAPO_LEAD": "0",
            "VOLTA_CARTE_REGISTRO": str(casa / "registro.jsonl"), "VOLTA_CAPO_REPORT": str(casa / "report")}
 
     def via(*argv, **extra):
@@ -7626,29 +7611,15 @@ def hz137(repo: Path, casa: Path) -> str | None:
         except (ValueError, IndexError):
             return {"rotto": (r.stderr or r.stdout)[-300:]}
     g = via("giro")
+    if (casa / "gws.txt").exists():
+        return "il giro legge ancora la posta: gws è stato chiamato"
     if not g.get("ok") or g.get("avvisi"):
-        return f"il giro non riesce: {g}"
+        return f"il giro con soli task e bozze non riesce, o chiama il modello: {g}"
     d = json.loads((capo_home / ".cache/volta/carte-uf.json").read_text(encoding="utf-8"))
-    chiavi = [c["chiave"] for c in d["carte"]]
-    attese = ["bozza:ccc3", "bozza:aaa1", "uf:1", "uf:7", "uf:8", "uf:3", "uf:5"]
-    if chiavi != attese:
-        return f"le carte del giro (bozze vive per data, poi scadenze, oggi e primi passi; mai più avanti, Claude o scaduti da un mese): {chiavi} (atteso {attese})"
-    k = {c["chiave"]: c for c in d["carte"]}
-    if d["letto"] != ora or any(c["letto"] != ora or c["origine"] != "uf" for c in d["carte"]):
-        return f"le carte non portano l'ora del giro: {d['letto']}"
-    if k["uf:7"]["tipo"] != "invio" or k["uf:1"]["tipo"] != "persone" or k["uf:8"]["gruppo"] != "decidi" or k["uf:8"]["tipo"] != "scelta":
-        return f"tipo e gruppo dei task: {[(c['chiave'], c['tipo'], c['gruppo']) for c in d['carte'] if c['fonte'] == 'task']}"
-    if k["uf:5"]["todo"] != {"id": 5, "titolo": "Task 5 col titolo lungo", "priorita": "media"} or k["uf:5"]["opzioni"] != ["Fatto", "Rimanda", "A Claude", "Scarta", "Apri"] \
-            or k["uf:5"]["esito"] != "Primo passo della catena" or k["uf:5"]["progetto"] != "tagete":
-        return f"la carta di un task non porta titolo atteso, gesti, motivo e progetto: {k['uf:5']}"
-    a, c3 = k["bozza:aaa1"], k["bozza:ccc3"]
-    if a["domanda"] != "Re: nuova" or a["raccomandazione"] != "Apri" or a["titolo"] != "Bozza email a Ada Rossi" \
-            or a["bozza"]["link"] != "https://mail.google.com/mail/?authuser=f@uf.it#drafts?compose=m1":
-        return f"la bozza viva: copia più recente, link a Gmail, destinatario: {a}"
-    if c3["raccomandazione"] != "Riscrivi" or "5 giorni" not in c3["esito"] or c3["opzioni"] != ["Apri", "Rimanda", "Riscrivi"]:
-        return f"una bozza ferma da più di tre giorni non propone di riscriverla: {c3}"
+    if d.get("carte") != [] or d.get("giudizi") != {} or d.get("letto") != ora or not isinstance(d.get("misura"), dict):
+        return f"carte-uf.json vuole carte vuota, giudizi, misura e l'ora del giro: {str(d)[:300]}"
     if via("leggi") != d:
-        return "leggi non stampa le carte del giro così come sono"
+        return "leggi non stampa il file del giro così com'è"
     # un'altra macchina: hc exec --on <capo> esegue il codice con la HOME del capo
     finto = casa / "hc_finto.py"
     finto.write_text("import os, subprocess, sys\na = sys.argv[1:]\nif '--on' in a and a[a.index('--on') + 1] == 'spenta':\n"
@@ -7658,20 +7629,21 @@ def hz137(repo: Path, casa: Path) -> str | None:
     altra = {"VOLTA_CACHE": str(casa / "altra"), "VOLTA_HC": json.dumps([sys.executable, str(finto)])}
     p = via("prendi", "atelier", **altra)
     if p != d or not (casa / "altra/carte-uf-capo.json").is_file():
-        return f"prendi non porta le carte del capo con hc exec, o non ne tiene la copia: {str(p)[:200]}"
+        return f"prendi non porta il file del capo con hc exec, o non ne tiene la copia: {str(p)[:200]}"
     giu = via("prendi", "spenta", **altra)
-    if not giu.get("vecchia") or "not connected" not in str(giu.get("errore")) or [c["chiave"] for c in giu.get("carte", [])] != attese:
+    if not giu.get("vecchia") or "not connected" not in str(giu.get("errore")) or giu.get("misura") != d["misura"] or giu.get("letto") != ora:
         return f"col capo giù prendi non rende l'ultima copia segnata vecchia: {str(giu)[:200]}"
     nuovo = via("prendi", "spenta", VOLTA_CACHE=str(casa / "vuota"), VOLTA_HC=altra["VOLTA_HC"])
     if nuovo.get("carte") != [] or not nuovo.get("vecchia"):
         return f"senza capo e senza copia prendi deve dare zero carte vecchie: {nuovo}"
     if via("prendi", "qui") != d:
-        return "prendi qui non legge le carte di questa macchina"
-    # task non letti e Gmail giù: le carte di task restano quelle di prima, le bozze escono, gli avvisi lo dicono
-    g2 = via("giro", VOLTA_CAPO_TODO=str(casa / "manca.json"), VOLTA_CAPO_GMAIL=str(casa / "vuoto.json"))
-    d2 = json.loads((capo_home / ".cache/volta/carte-uf.json").read_text(encoding="utf-8"))
-    if [c["chiave"] for c in d2["carte"]] != attese[2:] or len(g2.get("avvisi") or []) != 2:
-        return f"un giro coi task e Gmail giù svuota la Coda o tace: {g2}"
+        return "prendi qui non legge il file di questa macchina"
+    # task non letti: un avviso solo, e le carte del giro di prima (un file scritto da un capo vecchio) non tornano
+    f = capo_home / ".cache/volta/carte-uf.json"
+    f.write_text(json.dumps({**d, "carte": [{"fonte": "task", "chiave": "uf:1"}]}), encoding="utf-8")
+    g2 = via("giro", VOLTA_CAPO_TODO=str(casa / "manca.json"))
+    if json.loads(f.read_text(encoding="utf-8"))["carte"] != [] or len(g2.get("avvisi") or []) != 1 or "task" not in g2["avvisi"][0]:
+        return f"un giro coi task giù tace, o rimette le carte di prima: {g2}"
     pl = casa / "agenti"
     ac = via("agente", "acceso", VOLTA_AGENTE_PROVA=str(pl))
     testo = (pl / "org.stellakamikaze.volta.capo.plist").read_text(encoding="utf-8") if (pl / "org.stellakamikaze.volta.capo.plist").is_file() else ""
@@ -7773,8 +7745,6 @@ def hz138(repo: Path, casa: Path) -> str | None:
 
 def hz139(repo: Path, casa: Path) -> str | None:
     """Il capo di gabinetto (#5723): giudizi del modello sulle carte nuove, memoria, misura e report della domenica."""
-    # rev-5/12 n.16: il perche è testo libero. Maiuscole, spazi in più o un perche che TIPI non conosce non
-    # fanno di un passo della persona una "scelta" che il capo può dare a Claude. Gira anche su Windows.
     mod = repo / "shared/volta/mods/arturo"
     sys.path.insert(0, str(mod))
     try:
@@ -7783,13 +7753,25 @@ def hz139(repo: Path, casa: Path) -> str | None:
         importlib.reload(capo)
     finally:
         sys.path.remove(str(mod))
-    attesi = {"Invio a terzi": "invio", "  invio  a terzi ": "invio", "otp/2fa": "otp", "password": "gesto", "": "scelta", None: "scelta"}
-    for perche, tipo in attesi.items():
-        c = capo.carta_task({"id": 9, "titolo": "Passo", "gruppo": "tu", "chi": "tu", "perche": perche}, None, 1)
-        g = capo.leggi_giudizi(json.dumps({"carte": [{"id": "uf:9", "riassunto": "x", "raccomandazione": "", "reversibile": True}]}), [c], [c])
-        rac = capo.con_giudizio(c, g.get("uf:9")).get("raccomandazione")
-        if c["tipo"] != tipo or (rac == "A Claude") != (tipo == "scelta"):
-            return f"un task della persona col perche {perche!r}: tipo {c['tipo']} (atteso {tipo}), raccomandazione {rac!r}"
+    # al modello vanno solo le carte di sessione, senza l'istante; una carta uscita dalla Coda esce dalla memoria
+    def carta(sid, **k):
+        return {"id": "s:" + sid, "origine": "sessione", "quando": 5.0, "progetto": "uf", "titolo": sid, "tipo": "scelta",
+                "esito": "", "domanda": "Quale?", "opzioni": ["a", "b"], "raccomandazione": "", **k}
+    chiesti, vero, cache_prima = [], capo.modello, os.environ.get("VOLTA_CACHE")
+    capo.modello = lambda prompt, avvisi: chiesti.append(prompt) or json.dumps({"carte": [
+        {"id": "s:A", "riassunto": "x", "raccomandazione": "a"}, {"id": "s:B", "riassunto": "y", "raccomandazione": "b"}]})
+    os.environ["VOLTA_CACHE"] = str(casa / "memoria")
+    try:
+        uno = capo.giudica([carta("A"), carta("B")], [], 1)
+        due = capo.giudica([carta("A", quando=9.0)], [], 2)
+        tenuti = sorted(json.loads((casa / "memoria/capo-giudizi.json").read_text(encoding="utf-8")))
+    finally:
+        capo.modello = vero
+        os.environ.pop("VOLTA_CACHE") if cache_prima is None else os.environ.__setitem__("VOLTA_CACHE", cache_prima)
+    if len(chiesti) != 1 or sorted(uno) != ["s:A", "s:B"] or (due.get("s:A") or {}).get("quando") != 9.0 or '"quando"' in chiesti[0]:
+        return f"una carta uguale con un istante nuovo torna al modello, o perde il giudizio: {len(chiesti)} {uno} {due}"
+    if tenuti != ["s:A"]:
+        return f"una carta uscita dalla Coda resta nella memoria dei giudizi: {tenuti}"
     # rev-5/12 n.17: col capo in sonno dalla domenica alle 20 al lunedì il report della settimana non nasceva più.
     # Il primo giro dopo lo scrive, con le sole righe di quella settimana e la domenica nel titolo; poi mai più.
     from datetime import datetime as _dt  # noqa: PLC0415
@@ -7816,13 +7798,11 @@ def hz139(repo: Path, casa: Path) -> str | None:
             or "uf:2" not in testo or "uf:3" in testo or ancora is not None or avvisi:
         return f"il report di una domenica saltata non si recupera il lunedì: {fatto} {ancora} {avvisi} {testo[:200]!r}"
     # il giro di lunedì senza il report di domenica legge i registri dal lunedì prima: il report ha le righe della
-    # sua settimana, la misura solo quelle di questa. Poi la memoria dei giudizi (rev-5/12 n.14): le bozze di un
-    # account non letto escono dalla Coda ma tengono il giudizio, per non tornare al modello quando l'account torna.
+    # sua settimana, la misura solo quelle di questa.
     salva = {k: os.environ.get(k) for k in ("VOLTA_CAPO_REPORT", "VOLTA_CACHE", "VOLTA_CARTE_REGISTRO")}
     os.environ.update(VOLTA_CAPO_REPORT=str(casa / "saltata"), VOLTA_CACHE=str(casa / "cache-saltata"),
                       VOLTA_CARTE_REGISTRO=str(casa / "registro-saltata.jsonl"))
     sys.path.insert(0, str(mod))
-    vere = capo.copie_bozze, capo.gmail
     try:
         (casa / "cache-saltata").mkdir()
         (casa / "registro-saltata.jsonl").write_text("".join(json.dumps(r) + "\n" for r in righe), encoding="utf-8")
@@ -7831,37 +7811,22 @@ def hz139(repo: Path, casa: Path) -> str | None:
         scritto = capo.scrivi_report(tutte, ms(2026, 11, 16, 8, 0), avvisi)
         rep = casa / "saltata/coda-2026-11-15.md"
         testo = rep.read_text(encoding="utf-8") if rep.is_file() else ""
-        f = casa / "cache-saltata/capo-giudizi.json"
-        f.write_text(json.dumps({k: {"impronta": "x", "giudizio": {}, "visto": 1} for k in ("bozza:T1", "bozza:T2")}), encoding="utf-8")
-        capo.copie_bozze = lambda: [{"threadId": "T1", "account": "giu@esempio.it"}]
-        capo.gmail = lambda account: (_ for _ in ()).throw(RuntimeError("rete giù"))
-        ferme, av2 = set(), []
-        bozze = capo.carte_bozze(av2, 1, 1, ferme)
-        capo.giudica(bozze, [], av2, 1, tieni=ferme)
-        memoria = sorted(json.loads(f.read_text(encoding="utf-8")))
     finally:
         sys.path.remove(str(mod))
-        capo.copie_bozze, capo.gmail = vere
         for k, v in salva.items():
             os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
     if scritto != str(rep) or "Risposte date dalla Coda: 2." not in testo or "Raccomandazioni accettate: 1 su 2 (50%)." not in testo:
         return f"il giro di lunedì senza report non legge i registri della settimana prima: {scritto} {avvisi} {testo[:200]!r}"
     if (mis["accettate"], mis["su"], mis["dal"]) != (0, 1, ms(2026, 11, 16)):
         return f"la misura del lunedì con un report da recuperare conta anche la settimana prima: {mis}"
-    if bozze or ferme != {"bozza:T1"} or memoria != ["bozza:T1"]:
-        return f"una bozza di un account non letto perde il giudizio, o resta in Coda: {bozze} {ferme} {memoria}"
     if os.name == "nt":
         return None  # l'hc finto è uno script con shebang
     script = repo / "shared/volta/mods/arturo/volta_capo.py"
     domenica = int(_dt(2026, 11, 15, 21, 0).timestamp() * 1000)
 
-    def task(i, gruppo, **k):
-        return {"id": i, "titolo": f"Task {i}", "progetto": "uf", "giorni": None, "scadenza_testo": None, "quando": "oggi",
-                "chi": gruppo, "perche": None, "gruppo": gruppo, "priorita": "media", **k}
-    (casa / "todo.json").write_text(json.dumps({"gruppi": [
-        {"tipo": "tu", "todo": [task(1, "tu"), task(2, "tu", perche="invio a terzi"), task(4, "tu", perche="persone")]},
-        {"tipo": "decidi", "todo": [task(3, "decidi")]}], "progetti": []}), encoding="utf-8")
-    (casa / "bozze").mkdir()
+    # un task e nessuna bozza: i task non arrivano al modello
+    (casa / "todo.json").write_text(json.dumps({"gruppi": [{"tipo": "tu", "todo": [
+        {"id": 1, "titolo": "Task 1", "progetto": "uf", "quando": "oggi", "chi": "tu", "gruppo": "tu", "priorita": "media"}]}], "progetti": []}), encoding="utf-8")
 
     def sess(sid, **k):
         carta = {"tipo": "scelta", "quando": 1794779374.05317, "esito": "Fatto il passo", "domanda": "Quale strada?",
@@ -7869,15 +7834,18 @@ def hz139(repo: Path, casa: Path) -> str | None:
         return {"host": "qui", "id": sid[:8], "sessionId": sid, "titolo": f"Sessione {sid}", "progetto": "herdr-arturo",
                 "stato": "ferma", "carta": carta, **k}
     elenco = {"sessioni": [sess("S1"), sess("S2", stato="lavora"), sess("S3", vecchia=True), sess("S4", carta={"quando": 0}),
-                           sess("S5", carta={"domanda": "Quale strada prendo?"}), {**sess("S6"), "carta": None}],
+                           sess("S5", carta={"domanda": "Quale strada prendo?"}), {**sess("S6"), "carta": None},
+                           sess("S7", carta={"tipo": "invio", "opzioni": ["Manda", "Rimanda"]}),
+                           sess("S8", carta={"tipo": "persone", "opzioni": ["Fatto", "A Claude"]}),
+                           sess("S9", carta={"opzioni": ["Tieni", "Scarta"]})],
               "macchine": [{"host": "qui", "questa": True}, {"host": "altra", "macchina": "Altra"},
                            {"host": "giu", "irraggiungibile": "timeout"}]}
     (casa / "sessioni.json").write_text(json.dumps(elenco), encoding="utf-8")
     risposta = {"carte": [
-        {"id": "uf:1", "riassunto": "Chiudere il task 1", "raccomandazione": "", "reversibile": True, "doppia": None},
-        {"id": "uf:2", "riassunto": "Mandare la mail", "raccomandazione": "Fatto", "reversibile": True, "doppia": "uf:99"},
-        {"id": "uf:3", "riassunto": "Decidere il 3", "raccomandazione": "Scarta", "reversibile": False},
-        {"id": "uf:4", "riassunto": "Sentire Ada", "raccomandazione": "A Claude", "reversibile": False},
+        {"id": "uf:1", "riassunto": "Un task, che al modello non va", "raccomandazione": "Fatto", "reversibile": True, "doppia": None},
+        {"id": "s:S7", "riassunto": "Mandare la mail", "raccomandazione": "Manda", "reversibile": True, "doppia": "s:S99"},
+        {"id": "s:S8", "riassunto": "Sentire Ada", "raccomandazione": "A Claude", "reversibile": False},
+        {"id": "s:S9", "riassunto": "Decidere il 9", "raccomandazione": "Scarta", "reversibile": False},
         {"id": "s:S1", "riassunto": "Scegliere la strada " + "x" * 300, "raccomandazione": "2 orario", "reversibile": True},
         {"id": "s:S5", "riassunto": "La stessa strada", "raccomandazione": "una che non c'è", "doppia": "s:S1"},
         {"id": "s:intrusa", "riassunto": "non è una carta"}, "storta"]}
@@ -7903,8 +7871,8 @@ def hz139(repo: Path, casa: Path) -> str | None:
                      f"i = a.index('-c')\nsys.exit(subprocess.run([sys.executable, '-c', a[i + 1], *a[i + 2:]], env={{**os.environ, 'HOME': {str(casa / 'altra-home')!r}}}).returncode)\n",
                      encoding="utf-8")
     cache_capo = casa / "cache"
-    env = {**os.environ, "VOLTA_CACHE": str(cache_capo), "VOLTA_CAPO_TODO": str(casa / "todo.json"), "VOLTA_CAPO_BOZZE": str(casa / "bozze"),
-           "VOLTA_CAPO_GMAIL": str(casa / "gmail.json"), "VOLTA_CAPO_ORA": str(domenica), "VOLTA_CAPO_SESSIONI": str(casa / "sessioni.json"),
+    env = {**os.environ, "VOLTA_CACHE": str(cache_capo), "VOLTA_CAPO_TODO": str(casa / "todo.json"),
+           "VOLTA_CAPO_ORA": str(domenica), "VOLTA_CAPO_SESSIONI": str(casa / "sessioni.json"),
            "VOLTA_CAPO_MODELLO": str(casa / "modello.txt"), "VOLTA_CARTE_REGISTRO": str(reg), "VOLTA_CAPO_REPORT": str(casa / "report"),
            "VOLTA_HC": json.dumps([sys.executable, str(finto)]), "VOLTA_CAPO_LEAD": "0"}
 
@@ -7918,19 +7886,16 @@ def hz139(repo: Path, casa: Path) -> str | None:
     if not g.get("ok") or g.get("avvisi") != []:
         return f"il giro del capo non riesce o non dice i registri: {g}"
     d = json.loads((cache_capo / "carte-uf.json").read_text(encoding="utf-8"))
-    k = {c["chiave"]: c for c in d["carte"]}
-    if k["uf:1"].get("raccomandazione") != "A Claude" or not k["uf:1"].get("capoRac") or k["uf:1"].get("reversibile") is not True \
-            or k["uf:1"].get("riassunto") != "Chiudere il task 1":
-        return f"un task reversibile non raccomanda A Claude col riassunto: {k['uf:1']}"
-    if k["uf:2"].get("reversibile") is not False or k["uf:2"].get("doppia") is not None or k["uf:2"].get("raccomandazione") != "Fatto":
-        return f"un invio a terzi risulta reversibile, o una doppia verso una carta che non c'è resta: {k['uf:2']}"
-    if k["uf:4"].get("raccomandazione") != "" or k["uf:4"].get("capoRac"):
-        return f"il capo raccomanda A Claude su un task che solo la persona fa: {k['uf:4']}"
-    if k["uf:3"].get("raccomandazione") != "Scarta" or k["uf:3"].get("reversibile") is not False:
-        return f"la raccomandazione del capo su un task: {k['uf:3']}"
     gg = d.get("giudizi") or {}
-    if sorted(gg) != ["s:S1", "s:S5"]:
-        return f"i giudizi delle sessioni: solo le carte che aspettano, con l'istante, per sessionId: {sorted(gg)}"
+    if d.get("carte") != [] or sorted(gg) != ["s:S1", "s:S5", "s:S7", "s:S8", "s:S9"] or (g.get("sessioni"), g.get("giudicate")) != (5, 5):
+        return f"i giudizi: solo le sessioni che aspettano, per sessionId, mai un task: {sorted(gg)} {d.get('carte')} {g}"
+    s7, s8, s9 = gg["s:S7"], gg["s:S8"], gg["s:S9"]
+    if s7.get("reversibile") is not False or s7.get("doppia") is not None or s7.get("raccomandazione") != "Manda":
+        return f"un invio a terzi risulta reversibile, o una doppia verso una carta che non c'è resta: {s7}"
+    if s8.get("raccomandazione") != "":
+        return f"il capo raccomanda A Claude su un passo che solo la persona fa: {s8}"
+    if s9.get("raccomandazione") != "Scarta" or s9.get("reversibile") is not False:
+        return f"la raccomandazione del capo fra le opzioni: {s9}"
     s1, s5 = gg["s:S1"], gg["s:S5"]
     if s1.get("raccomandazione") != "2 orario" or s1.get("reversibile") is not True or len(s1.get("riassunto", "")) > 140 \
             or abs(s1.get("quando", 0) - 1794779374053.17) > 1:
@@ -8228,15 +8193,14 @@ def hz145(repo: Path, casa: Path) -> str | None:
                           # senza slug: il nome con gli spazi non è una cartella, il lead non nasce
                           {"nome": "Gara X", "parola": "a rischio", "da_dove": {"id": 8}}]}
     (casa / "todo.json").write_text(json.dumps(vista), encoding="utf-8")
-    (casa / "bozze").mkdir()
     elenco = {"sessioni": [{"progetto": "dì", "stato": "ferma", "id": "x1", "questa": False},
                            {"progetto": "g", "stato": "ferma", "id": "x2", "questa": True, "chiusa": True}], "macchine": []}
     sess = casa / "sessioni.json"
     sess.write_text(json.dumps(elenco), encoding="utf-8")
     nasci = casa / "nasci.json"
     ore = lambda h: str(int(_dt(2026, 11, 16, h, 0).timestamp() * 1000))  # noqa: E731
-    env = {**os.environ, "VOLTA_CACHE": str(casa / "cache"), "VOLTA_CAPO_TODO": str(casa / "todo.json"), "VOLTA_CAPO_BOZZE": str(casa / "bozze"),
-           "VOLTA_CAPO_GMAIL": str(casa / "gmail.json"), "VOLTA_CAPO_SESSIONI": str(sess), "VOLTA_CAPO_MODELLO": "spento",
+    env = {**os.environ, "VOLTA_CACHE": str(casa / "cache"), "VOLTA_CAPO_TODO": str(casa / "todo.json"),
+           "VOLTA_CAPO_SESSIONI": str(sess), "VOLTA_CAPO_MODELLO": "spento",
            "VOLTA_CARTE_REGISTRO": str(casa / "registro.jsonl"), "VOLTA_CAPO_REPORT": str(casa / "report"),
            "VOLTA_CAPO_NASCI": str(nasci), "VOLTA_CAPO_LEAD": "1", "VOLTA_CAPO_ORA": ore(10)}
 
@@ -8284,16 +8248,17 @@ def hz145(repo: Path, casa: Path) -> str | None:
     (app / "arturo.json").write_text(json.dumps({"arturo": [sys.executable, str(finto)]}), encoding="utf-8")
     e2 = {k: v for k, v in env.items() if k != "VOLTA_CAPO_TODO"}
     e2.update(HERDR_APP_HOME=str(app), USERPROFILE=str(casa), HZ_CASA=str(casa), VOLTA_CAPO_LEAD="0", VOLTA_CAPO_RILETTURA_MIN_S="0.2", VOLTA_CAPO_RILETTURA_ATTESA_S="0.05")
-    for preso, chiave, avviso in (("2", "uf:9", False), ("99", "uf:8", True)):
+    # leggi_todo da sola: dal #7506 i task servono ai lead e non finiscono più in carte-uf.json
+    leggi = ("import json, sys; sys.path.insert(0, sys.argv[1]); import volta_capo as c; a = []; v = c.leggi_todo(a); "
+             "print(json.dumps([[t['id'] for g in v['gruppi'] for t in g['todo']], a]))")
+    for preso, atteso, avviso in (("2", 9, False), ("99", 8, True)):
         for f in ("tentativi", "riletto"):
             (casa / f).unlink(missing_ok=True)
-        r = subprocess.run([sys.executable, str(script), "giro"], capture_output=True, text=True, encoding="utf-8", timeout=120, env={**e2, "HZ_PRESO": preso})
-        g = json.loads(r.stdout.strip().splitlines()[-1])
-        d = json.loads((casa / "cache/carte-uf.json").read_text(encoding="utf-8"))
-        chiavi = [c["chiave"] for c in d["carte"]]
-        detto = any("un'altra rilettura" in a for a in g.get("avvisi") or [])
-        if chiavi != [chiave] or detto != avviso:
-            return f"col lucchetto preso {preso} volte il giro legge {chiavi} (atteso {chiave}), avviso {detto}: {g.get('avvisi')}"
+        r = subprocess.run([sys.executable, "-c", leggi, str(mod)], capture_output=True, text=True, encoding="utf-8", timeout=120, env={**e2, "HZ_PRESO": preso})
+        letti, avvisi = json.loads(r.stdout.strip().splitlines()[-1])
+        detto = any("un'altra rilettura" in a for a in avvisi)
+        if letti != [atteso] or detto != avviso:
+            return f"col lucchetto preso {preso} volte il giro legge {letti} (atteso {atteso}), avviso {detto}: {avvisi}"
     # #5742: le risposte UF recenti dal registro
     adesso = time.time()
     iso = lambda dt: time.strftime("%Y-%m-%dT%H:%M:%S+0000", time.gmtime(adesso - dt))  # noqa: E731
@@ -13522,14 +13487,13 @@ def hz151(repo: Path, casa: Path) -> str | None:
                           {"slug": "q", "nome": "q", "da_dove": {"id": 2}}, {"slug": "r", "nome": "r", "da_dove": {"id": 3}},
                           {"slug": "s", "nome": "s", "da_dove": {"id": 4}}, {"slug": "u", "nome": "u", "da_dove": {"id": 6}}]}
     (casa / "todo.json").write_text(json.dumps(vista), encoding="utf-8")
-    (casa / "bozze").mkdir()
     sess = casa / "sessioni.json"
     sess.write_text(json.dumps({"sessioni": [], "macchine": []}), encoding="utf-8")
     nasci = casa / "nasci.json"
     cache_lead = casa / "cache/capo-lead.json"
     ore = lambda g, h: str(int(_dt(2026, 11, g, h, 0).timestamp() * 1000))  # noqa: E731
-    env = {**os.environ, "VOLTA_CACHE": str(casa / "cache"), "VOLTA_CAPO_TODO": str(casa / "todo.json"), "VOLTA_CAPO_BOZZE": str(casa / "bozze"),
-           "VOLTA_CAPO_GMAIL": str(casa / "gmail.json"), "VOLTA_CAPO_SESSIONI": str(sess), "VOLTA_CAPO_MODELLO": "spento",
+    env = {**os.environ, "VOLTA_CACHE": str(casa / "cache"), "VOLTA_CAPO_TODO": str(casa / "todo.json"),
+           "VOLTA_CAPO_SESSIONI": str(sess), "VOLTA_CAPO_MODELLO": "spento",
            "VOLTA_CARTE_REGISTRO": str(casa / "registro.jsonl"), "VOLTA_CAPO_REPORT": str(casa / "report"),
            "VOLTA_CAPO_NASCI": str(nasci), "VOLTA_CAPO_LEAD": "1"}
 
@@ -13580,7 +13544,6 @@ def hz153(repo: Path, casa: Path) -> str | None:
           "priorita": "media", "stato": "da fare", "attende": []}
     (casa / "todo.json").write_text(json.dumps({"gruppi": [{"tipo": "io", "todo": [t1]}],
                                                 "progetti": [{"slug": "s", "nome": "s", "da_dove": {"id": 1}}]}), encoding="utf-8")
-    (casa / "bozze").mkdir()
     reg = casa / "registro.jsonl"
     reg.write_text(json.dumps({"quando": "2026-11-17T09:00:00+0100", "chiave": "uf:1", "raccomandazione": "Fatto",
                                "scelta": "Fatto", "accettata": True, "esito": "ok"}) + "\n", encoding="utf-8")
@@ -13599,8 +13562,8 @@ def hz153(repo: Path, casa: Path) -> str | None:
     sess = casa / "sessioni.json"
     nasci = casa / "nasci.json"
     ore = lambda g, h: str(int(_dt(2026, 11, g, h, 0).timestamp() * 1000))  # noqa: E731
-    env = {**os.environ, "VOLTA_CACHE": str(casa / "cache"), "VOLTA_CAPO_TODO": str(casa / "todo.json"), "VOLTA_CAPO_BOZZE": str(casa / "bozze"),
-           "VOLTA_CAPO_GMAIL": str(casa / "gmail.json"), "VOLTA_CAPO_SESSIONI": str(sess), "VOLTA_CAPO_MODELLO": "spento",
+    env = {**os.environ, "VOLTA_CACHE": str(casa / "cache"), "VOLTA_CAPO_TODO": str(casa / "todo.json"),
+           "VOLTA_CAPO_SESSIONI": str(sess), "VOLTA_CAPO_MODELLO": "spento",
            "VOLTA_CARTE_REGISTRO": str(reg), "VOLTA_CAPO_REPORT": str(casa / "report"), "VOLTA_HC": json.dumps([sys.executable, str(finto)]),
            "VOLTA_CAPO_NASCI": str(nasci), "VOLTA_CAPO_LEAD": "1",
            "VOLTA_CAPO_PROGETTI": str(casa / "progetti.json")}  # senza, il capo legge la memoria della macchina (#6892)
@@ -13648,7 +13611,6 @@ def hz256(repo: Path, casa: Path) -> str | None:
           "priorita": "media", "stato": "da fare", "attende": []}
     (casa / "todo.json").write_text(json.dumps({"gruppi": [{"tipo": "io", "todo": [t1]}],
                                                 "progetti": [{"slug": "s", "nome": "s", "da_dove": {"id": 1}}]}), encoding="utf-8")
-    (casa / "bozze").mkdir()
     reg = casa / "registro.jsonl"
     reg.write_text("", encoding="utf-8")
     cache_ = casa / "cache"
@@ -13666,8 +13628,8 @@ def hz256(repo: Path, casa: Path) -> str | None:
     os.utime(sess, (vecchio, vecchio))
     env, _log, _ = lotto4(casa, {"macchine": [{"name": "Studio", "target": "studio", "state": "disconnected"}]})
     env.update({"VOLTA_SONDA_LOCALE": json.dumps({"claude": "/q/claude", "sessioni": []}), "VOLTA_ATTESA_LETTURA": "9",
-                "VOLTA_CACHE": str(cache_), "VOLTA_CAPO_TODO": str(casa / "todo.json"), "VOLTA_CAPO_BOZZE": str(casa / "bozze"),
-                "VOLTA_CAPO_GMAIL": str(casa / "gmail.json"), "VOLTA_CAPO_MODELLO": "spento", "VOLTA_CARTE_REGISTRO": str(reg),
+                "VOLTA_CACHE": str(cache_), "VOLTA_CAPO_TODO": str(casa / "todo.json"),
+                "VOLTA_CAPO_MODELLO": "spento", "VOLTA_CARTE_REGISTRO": str(reg),
                 "VOLTA_CAPO_REPORT": str(casa / "report"), "VOLTA_CAPO_NASCI": str(nasci), "VOLTA_CAPO_LEAD": "1",
                 "VOLTA_CAPO_PROGETTI": str(casa / "progetti.json"),
                 "VOLTA_CAPO_ORA": str(int(_dt(2026, 11, 17, 11, 0).timestamp() * 1000))})
@@ -15593,13 +15555,12 @@ def hz168(repo: Path, casa: Path) -> str | None:
                                                  "chi": "io", "gruppo": "io", "priorita": "media", "stato": "da fare", "attende": []}]}],
              "progetti": [{"slug": "s", "nome": "s", "da_dove": {"id": 4}}]}
     (casa / "todo.json").write_text(json.dumps(vista), encoding="utf-8")
-    (casa / "bozze").mkdir()
     sess = casa / "sessioni.json"
     cache_lead = casa / "cache/capo-lead.json"
     cache_lead.parent.mkdir(parents=True)
     prima = json.dumps({"vivi": {"z": {"id": "vivo1", "task": 9, "nato": 1}}, "storia": {}})
-    env = {**os.environ, "VOLTA_CACHE": str(casa / "cache"), "VOLTA_CAPO_TODO": str(casa / "todo.json"), "VOLTA_CAPO_BOZZE": str(casa / "bozze"),
-           "VOLTA_CAPO_GMAIL": str(casa / "gmail.json"), "VOLTA_CAPO_SESSIONI": str(sess), "VOLTA_CAPO_MODELLO": "spento",
+    env = {**os.environ, "VOLTA_CACHE": str(casa / "cache"), "VOLTA_CAPO_TODO": str(casa / "todo.json"),
+           "VOLTA_CAPO_SESSIONI": str(sess), "VOLTA_CAPO_MODELLO": "spento",
            "VOLTA_CARTE_REGISTRO": str(casa / "registro.jsonl"), "VOLTA_CAPO_REPORT": str(casa / "report"),
            "VOLTA_CAPO_NASCI": str(casa / "nasci.json"), "VOLTA_CAPO_LEAD": "1",
            "VOLTA_CAPO_ORA": str(int(_dt(2026, 11, 19, 10, 0).timestamp() * 1000))}
@@ -15900,7 +15861,6 @@ def hz170(repo: Path, casa: Path) -> str | None:
                           {"slug": "volta", "nome": "volta", "da_dove": {"id": 2}},
                           {"slug": "libero", "nome": "libero", "da_dove": {"id": 3}}]}
     (casa / "todo.json").write_text(json.dumps(vista), encoding="utf-8")
-    (casa / "bozze").mkdir()
     memoria = {"versione": 1, "progetti": [{"slug": "tettorosso", "nome": "tettorosso", "alias": ["altopiano", "tetto-rosso"]},
                                            {"slug": "volta", "nome": "volta", "alias": ["arturo-herdr"]}, "storta"]}
     (casa / "progetti.json").write_text(json.dumps(memoria), encoding="utf-8")
@@ -15908,8 +15868,8 @@ def hz170(repo: Path, casa: Path) -> str | None:
                            {"progetto": "arturo-herdr", "stato": "ferma", "id": "a2", "questa": True}], "macchine": []}
     (casa / "sessioni.json").write_text(json.dumps(elenco), encoding="utf-8")
     nasci = casa / "nasci.json"
-    env = {**os.environ, "VOLTA_CACHE": str(casa / "cache"), "VOLTA_CAPO_TODO": str(casa / "todo.json"), "VOLTA_CAPO_BOZZE": str(casa / "bozze"),
-           "VOLTA_CAPO_GMAIL": str(casa / "gmail.json"), "VOLTA_CAPO_SESSIONI": str(casa / "sessioni.json"), "VOLTA_CAPO_MODELLO": "spento",
+    env = {**os.environ, "VOLTA_CACHE": str(casa / "cache"), "VOLTA_CAPO_TODO": str(casa / "todo.json"),
+           "VOLTA_CAPO_SESSIONI": str(casa / "sessioni.json"), "VOLTA_CAPO_MODELLO": "spento",
            "VOLTA_CARTE_REGISTRO": str(casa / "registro.jsonl"), "VOLTA_CAPO_REPORT": str(casa / "report"),
            "VOLTA_CAPO_NASCI": str(nasci), "VOLTA_CAPO_LEAD": "1", "VOLTA_CAPO_PROGETTI": str(casa / "progetti.json"),
            "VOLTA_CAPO_ORA": str(int(_dt(2026, 11, 19, 10, 0).timestamp() * 1000))}
@@ -20392,7 +20352,6 @@ def hz225(repo: Path, casa: Path) -> str | None:
     vista = {"gruppi": [{"tipo": "io", "todo": [t(4), t(6), t(7), t(8)]}],
              "progetti": [{"slug": s, "nome": s, "da_dove": {"id": i}} for s, i in (("s", 4), ("u", 6), ("w", 7), ("z", 8))]}
     (casa / "todo.json").write_text(json.dumps(vista), encoding="utf-8")
-    (casa / "bozze").mkdir()
     sess = casa / "sessioni.json"
     sess.write_text(json.dumps({"macchine": [], "sessioni": [
         {"id": "a", "sessionId": "sa", "questa": True, "progetto": "altro", "nome": "inizio altro", "titolo": "Lavoro", "primo": v["primo"]},
@@ -20400,8 +20359,8 @@ def hz225(repo: Path, casa: Path) -> str | None:
         {"id": "c", "sessionId": "sc", "questa": True, "progetto": "altro", "nome": "lead #7", "titolo": "", "chiusa": True},
         {"id": "d", "sessionId": "sd", "questa": True, "progetto": "altro", "nome": "#8 tenuto", "titolo": ""}]}), encoding="utf-8")
     ora = str(int(_dt(2026, 11, 26, 10, 0).timestamp() * 1000))
-    env = {**os.environ, "VOLTA_CACHE": str(casa / "cache"), "VOLTA_CAPO_TODO": str(casa / "todo.json"), "VOLTA_CAPO_BOZZE": str(casa / "bozze"),
-           "VOLTA_CAPO_GMAIL": str(casa / "gmail.json"), "VOLTA_CAPO_SESSIONI": str(sess), "VOLTA_CAPO_MODELLO": "spento",
+    env = {**os.environ, "VOLTA_CACHE": str(casa / "cache"), "VOLTA_CAPO_TODO": str(casa / "todo.json"),
+           "VOLTA_CAPO_SESSIONI": str(sess), "VOLTA_CAPO_MODELLO": "spento",
            "VOLTA_CARTE_REGISTRO": str(casa / "registro.jsonl"), "VOLTA_CAPO_REPORT": str(casa / "report"),
            "VOLTA_CAPO_NASCI": str(casa / "nasci.json"), "VOLTA_CAPO_LEAD": "1", "VOLTA_CAPO_ORA": ora}
     r = subprocess.run([sys.executable, str(script), "giro"], capture_output=True, text=True, encoding="utf-8", timeout=120, env=env)
@@ -25007,12 +24966,9 @@ VELENI = [
     ('HZ144', 'shared/volta/mods/arturo/volta_carte.py', '"scelta": 200, "nota": 300,', '"scelta": 200,'),
     ('HZ144', 'shared/volta/mods/arturo/volta_carte.py', '            blocca(chiuso)\n', '            pass\n'),
     ('HZ144', 'shared/volta/mods/arturo/volta_capo.py', ' con la nota \\"%s\\"" % taglia(r.get("nota"), 200) if r.get("nota") else ""', ' " if False else ""'),
-    ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '    conto = "?authuser=%s" % quote(email, safe="@") if email else "u/0/"', '    conto = "u/%s/" % (email or "0")'),
     ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '    riga = (out.strip().split("\\n") or [""])[-1]','    riga = (out.strip().splitlines() or [""])[-1]'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'reversibile": g.get("reversibile") is True and c["tipo"] not in SOLO_PERSONA,', 'reversibile": g.get("reversibile") is True,'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or (c["opzioni"] and rac not in c["opzioni"]) or', ' or'),
-    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'TIPI_PERCHE.get(perche.lower(), "gesto" if perche else "scelta")', 'TIPI_PERCHE.get(perche.lower(), "scelta")'),
-    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'TIPI_PERCHE.get(perche.lower(),', 'TIPI_PERCHE.get(perche,'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '    return d if d.timestamp() * 1000 <= ora else d - timedelta(days=7)', '    return d if d.timestamp() * 1000 <= ora else d + timedelta(days=7)'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '    sue = [r for r in righe if iso(dal) <= str(r.get("quando", ""))[:19] < iso(al)]', '    sue = righe'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or (rac == "A Claude" and c["tipo"] in SOLO_PERSONA):', ':'),
@@ -25025,21 +24981,17 @@ VELENI = [
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or s.get("stato") in ("lavora", "errore") or', ' or'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'righe_registri(elenco, min(dal, inizio_settimana(manca[1].timestamp() * 1000)) if manca else dal, avvisi)', 'righe_registri(elenco, dal, avvisi)'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'misura([r for r in righe if str(r.get("quando", ""))[:19] >= iso(dal)], dal)', 'misura(righe, dal)'),
-    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'if (k in vivi or k in tieni) and', 'if k in vivi and'),
-    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', '                ferme.add("bozza:%s" % c["threadId"])', '                pass'),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'if k in vivi and isinstance(v, dict)}', 'if isinstance(v, dict)}'),
     ('HZ140', 'shared/volta/mods/arturo/sessioni.js', '    const reversibile = g.reversibile === true && !UMANI.includes(c.tipo);', '    const reversibile = g.reversibile === true;'),
     ('HZ140', 'shared/volta/mods/arturo/sessioni.js', ' || Math.abs(Number(g.quando) - Number(c.quando)) >= 1000) return c;', ') return c;'),
     ('HZ140', 'shared/volta/mods/arturo/sessioni.js', 'const rac = String(c.raccomandazione ?? "").trim() ? "" : ', 'const rac = '),
     ('HZ140', 'shared/volta/mods/arturo/sessioni.js', '.filter((c) => !radice(c) && radice(per.get(c.doppia)))', '.filter((c) => !radice(c))'),
     ('HZ140', 'shared/volta/mods/arturo/sessioni.js', 'capo: Boolean(c?.capoRac),', 'capo: false,'),
     ('HZ140', 'shared/volta/mods/arturo/giudice.js', 'rispondiSessione(s, testoPerSessione(testo), canale)', 'rispondiSessione(s, testo, canale)'),
-    ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '        if t["id"] in primi or t.get("quando") == "oggi" or scade:', '        if True:'),
-    ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', ' and t.get("quando") != "più avanti"}', '}'),
-    ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '    vecchia = giorni > BOZZA_VECCHIA_GG', '    vecchia = False'),
+    ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '"carte": [], "avvisi": avvisi,\n', '"avvisi": avvisi,\n'),
+    ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '    if nuove:\n        nuovi =', '    if True:\n        nuovi ='),
+    ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'dict(m["giudizio"], quando=c["quando"])', 'dict(m["giudizio"])'),
     ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '        return dict(d, vecchia=True, errore=errore)', '        return dict(d, errore=errore)'),
-    ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', 'if prima is None or str(c.get("creato") or "") >= str(prima.get("creato") or ""):', 'if True:'),
-    ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '        if viva:\n', '        if viva or c.get("threadId") == "bbb2":\n            viva = viva or {}\n'),
-    ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '        carte += [c for c in prima["carte"] if isinstance(c, dict) and c.get("fonte") == "task"]', '        pass'),
     ('HZ115', 'shared/volta/mods/arturo/volta_capo.py', 'sys.dont_write_bytecode = True\n', ''),
     ('HZ138', 'shared/volta/mods/arturo/sessioni.js', '    if (c?.origine === "uf" && q > 0) return Number(c?.letto) > q;\n', ''),
     ('HZ138', 'shared/volta/mods/arturo/sessioni.js', '/^(uf|bozza):[0-9A-Za-z]+$/.test(', '/./.test('),
