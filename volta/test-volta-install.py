@@ -36,6 +36,9 @@ import tarfile
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from salti_windows import NIENTE_GPG, Salto, dichiara  # noqa: E402
+
 RADICE = Path(__file__).resolve().parents[1]
 CASI = ["VI01", "VI02", "VI03", "VI04", "VI05", "VI06", "VI07", "VI08", "VI09", "VI10", "VI11", "VI12"]
 REQUISITO = '-R=identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"cb7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"'
@@ -324,7 +327,8 @@ def vi09(script: Path) -> str | None:
         return "installa-windows.ps1 non lancia test-install-windows.ps1 prima di Install-HerdrAppFiles"
     ps = shutil.which("pwsh") or shutil.which("powershell")
     if os.name != "nt" or not ps:
-        return None  # il resto chiede Windows: l'installatore si ferma fuori da Windows_NT
+        dichiara("VI09, una parte", "l'installatore di Windows si ferma fuori da Windows: qui si legge solo il suo testo")
+        return None
     r = subprocess.run([ps, "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                         str(RADICE / "scripts" / "test-install-windows.ps1")], capture_output=True, text=True)
     if r.returncode != 0:
@@ -377,7 +381,7 @@ def vi11(script: Path) -> str | None:
     """Il marcatore SSH scritto nel messaggio di un tag con firma GPG: git verifica con gpg l'ultimo marcatore,
     e i firmatari non contano (12/12/2026, revisione)."""
     if not shutil.which("gpg"):
-        return None
+        raise Salto(NIENTE_GPG)
     b = nuovo(script)
     gnupg = b.dati / "gnupg"
     gnupg.mkdir(mode=0o700)
@@ -427,6 +431,7 @@ def vi10(script: Path) -> str | None:
     if b.niente():
         return "dopo il tag con la firma sbagliata qualcosa è installato: " + b.niente()
     if not shutil.which("gpg"):
+        dichiara("VI10, una parte", NIENTE_GPG)
         return None
     gnupg = b.dati / "gnupg"
     gnupg.mkdir(mode=0o700)
@@ -442,11 +447,17 @@ def vi10(script: Path) -> str | None:
     return b.niente()
 
 
+SALTATI: dict = {}  # caso: motivo. Fuori dal conto dei verdi
+
+
 def corri(script: Path, casi: list) -> list:
     rossi = []
     for caso in casi:
         try:
             motivo = globals()[caso.lower()](script)
+        except Salto as e:
+            SALTATI[caso] = str(e)
+            continue
         except Exception as e:  # noqa: BLE001 un caso che si rompe è rosso, col motivo
             motivo = "%s: %s" % (type(e).__name__, e)
         if motivo:
@@ -455,7 +466,7 @@ def corri(script: Path, casi: list) -> list:
 
 
 def avvelena() -> int:
-    vivi = 0
+    vivi = saltati = 0
     testo = (RADICE / "volta" / "install.sh").read_text(encoding="utf-8")
     for caso, vecchio, nuovo_testo in VELENI:
         if testo.count(vecchio) != 1:
@@ -466,12 +477,15 @@ def avvelena() -> int:
         copia = d / "install.sh"
         copia.write_text(testo.replace(vecchio, nuovo_testo), encoding="utf-8")
         rossi = corri(copia, [caso])
-        if rossi:
+        if caso in SALTATI:
+            print("VELENO %s SALTATO: %s" % (caso, SALTATI[caso]))
+            saltati += 1
+        elif rossi:
             print("VELENO %s ROSSO: %s" % (caso, rossi[0][1][:200]))
         else:
             print("VELENO %s VIVO: %r" % (caso, nuovo_testo))
             vivi += 1
-    print("VELENI_ROSSI=%d veleni=%d" % (len(VELENI) - vivi, len(VELENI)))
+    print("VELENI_ROSSI=%d veleni=%d saltati=%d" % (len(VELENI) - vivi - saltati, len(VELENI), saltati))
     return 1 if vivi else 0
 
 
@@ -485,8 +499,10 @@ def main(argv: list) -> int:
     script = RADICE / "volta" / "install.sh"
     rossi = dict(corri(script, casi))
     for caso in casi:
-        print("%s %s" % (caso, "ROSSO: " + rossi[caso] if caso in rossi else "VERDE"))
-    print("volta-install: %d/%d casi verdi" % (len(casi) - len(rossi), len(casi)))
+        print("%s %s" % (caso, "ROSSO: " + rossi[caso] if caso in rossi else "SALTATO: " + SALTATI[caso] if caso in SALTATI else "VERDE"))
+    girati = len(casi) - len(SALTATI)
+    print("volta-install: %d/%d casi verdi%s" % (girati - len(rossi), girati,
+                                                 ", %d saltati: %s" % (len(SALTATI), ", ".join(SALTATI)) if SALTATI else ""))
     return 1 if rossi else 0
 
 

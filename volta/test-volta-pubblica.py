@@ -2,8 +2,8 @@
 """Banco di volta/pubblica-mod.py (#6041, 18/11/2026; dal 23/11/2026 non copia più in Arturo) e di volta/pubblica-beta.py (#6217, 21/11/2026).
 
   python3 volta/test-volta-pubblica.py              tutti i casi
-  python3 volta/test-volta-pubblica.py --avvelena   ogni veleno rompe una copia di pubblica-beta.py: il suo
-                                                    caso deve uscire rosso
+  python3 volta/test-volta-pubblica.py --avvelena   ogni veleno rompe una copia di pubblica-beta.py, di un
+                                                    workflow o di test_herdr.py: il suo caso deve uscire rosso
 
 PB01 esito_banco: uscita 0, riassunto tutto verde e nessun ROSSO danno 0, e il riassunto si stampa.
 PB02 un banco rosso (uscita 1, righe ROSSO, riassunto) dà 1 con i rossi e il riassunto, anche quando
@@ -62,6 +62,9 @@ PB23 il binario dei tester (revisione del 5/12/2026): un host della tailnet o un
      anche il giro dei tester prima di ogni push.
 PB24 (con gpg) verifica() ferma un tag con firma GPG e il marcatore SSH scritto nel messaggio: conta l'ultimo
      marcatore, quello che git verifica; un tag con la firma SSH fidata passa (12/12/2026).
+PB25 il banco del mod conta solo ciò che prova (14/12/2026, #7506), con casi e veleni finti: un caso che qui
+     non gira esce da tutti e due i numeri del riassunto, col motivo; --avvelena nomina tutti i veleni inerti e
+     quelli senza testo, ed esce 1; un veleno vecchio su un file di Volta si vede anche se il caso è saltato.
 """
 from __future__ import annotations
 
@@ -79,6 +82,9 @@ import tempfile
 from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
+sys.path.insert(0, str(QUI))
+from salti_windows import NIENTE_GPG, Salto  # noqa: E402
+
 spec = importlib.util.spec_from_file_location("pubblica_mod", QUI / "pubblica-mod.py")
 pm = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(pm)
@@ -939,7 +945,7 @@ VELENI = [
 def avvelena() -> int:
     global PB
     giusto = BETA_SCRIPT.read_text(encoding="utf-8")
-    rossi = 0
+    rossi = saltati = 0
     try:
         for caso, vecchio, rotto in VELENI:
             if giusto.count(vecchio) != 1:
@@ -951,6 +957,10 @@ def avvelena() -> int:
                 PB = carica_beta(copia)
                 try:
                     motivo = CASI[caso]()
+                except Salto as e:
+                    print("VELENO %s SALTATO: %s" % (caso, e))
+                    saltati += 1
+                    continue
                 except Exception as e:  # noqa: BLE001
                     motivo = "eccezione %s: %s" % (type(e).__name__, e)
             if not motivo:
@@ -960,7 +970,7 @@ def avvelena() -> int:
             rossi += 1
     finally:
         PB = carica_beta(BETA_SCRIPT)
-    print("VELENI_ROSSI=%d veleni=%d" % (rossi, len(VELENI)))
+    print("VELENI_ROSSI=%d veleni=%d saltati=%d" % (rossi, len(VELENI), saltati))
     return 0
 
 
@@ -1041,7 +1051,7 @@ def pb24() -> str:
     """verifica() guarda l'ultimo marcatore di firma, quello che git verifica (12/12/2026): un tag con firma GPG
     e il marcatore SSH scritto nel messaggio si ferma; un tag con la firma SSH di una chiave fidata passa."""
     if not shutil.which("gpg"):
-        return ""
+        raise Salto(NIENTE_GPG)
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
         repo = t / "repo"
@@ -1157,27 +1167,110 @@ def avvelena_workflow() -> int:
     return 0
 
 
+def pb25(banco: Path = QUI / "test_herdr.py") -> str:
+    """Il giro e i veleni di test_herdr.py su quattro casi finti, senza pwsh nel PATH (HZ38 non gira)."""
+    s = importlib.util.spec_from_file_location("banco_herdr", banco)
+    m = importlib.util.module_from_spec(s)
+    s.loader.exec_module(m)
+    rel = "shared/volta/prova.txt"
+
+    def vede(repo: Path, casa: Path):
+        return None if "uno" in (repo / rel).read_text(encoding="utf-8") else "uno non c'è"
+
+    def cieco(repo: Path, casa: Path):
+        return None
+
+    m.PROVE = {"HZ01": vede, "HZ02": cieco, "HZ03": cieco, "HZ38": cieco}
+    m.CASI, m.ALTRI_ARTURO = tuple(m.PROVE), set()
+    m.VELENI = [("HZ01", rel, "sparito", "x"), ("HZ02", rel, "due", "x"), ("HZ03", rel, "tre", "x"),
+                ("HZ38", rel, "quattro", "x"), ("HZ01", rel, "uno", "x")]
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp) / "repo"
+        (repo / rel).parent.mkdir(parents=True)
+        (repo / rel).write_text("uno due tre quattro\n", encoding="utf-8")
+        vuota = Path(tmp) / "vuota"
+        vuota.mkdir()
+        uscita = io.StringIO()
+        with path(str(vuota)), contextlib.redirect_stdout(uscita):
+            rossi = m.prova(repo)
+            riga = m.riassunto(rossi)
+            esito = m.avvelena(repo)
+        out = uscita.getvalue()
+        if rossi or not riga.startswith("herdr: 3/3 casi verdi, 1 saltati: ") or "PowerShell" not in riga or "(HZ38)" not in riga:
+            return "un caso che non gira resta fra i verdi, o il riassunto non dice perché: %r %s" % (riga, rossi)
+        if pm.esito_banco(0, riga + "\n", "")[0] != 0:
+            return "pubblica-mod.py non legge come verde il riassunto coi saltati: %r" % riga
+        if esito != 1 or "VELENO HZ02 NON ATTACCA" not in out or "VELENO HZ03 NON ATTACCA" not in out or "buchi=3" not in out:
+            return "--avvelena non nomina tutti i veleni inerti, o esce %s: %s" % (esito, out[-400:])
+        if "'sparito' c'è 0 volte" not in out or "VELENO HZ01 ROSSO" not in out:
+            return "--avvelena si ferma a un veleno senza testo, o non lo dice: %s" % out[-400:]
+        m.ALTRI_ARTURO = {"HZ03"}
+        m.VELENI = [("HZ03", rel, "sparito", "x"), ("HZ03", "bin/arturo", "x", "y")]
+        vecchi = m.veleni_senza_testo(repo)
+        if len(vecchi) != 1 or "sparito" not in vecchi[0]:
+            return "un veleno vecchio di un caso saltato non si vede, o si chiede un file di Arturo: %s" % vecchi
+        m.PROVE, m.ALTRI_ARTURO = {"HZ08": lambda repo, casa: "girato"}, {"HZ08"}
+        if m.prova(repo):
+            return "un caso che chiede file di Arturo gira lo stesso perché sta in IN_PARTE"
+    return ""
+
+
+# Veleni di PB25: (testo di test_herdr.py da rompere, testo rotto), su una copia del banco.
+VELENI_BANCO = [
+    ("motivo = CHIEDE_ARTURO if codice in salta else non_gira_qui(codice)", "motivo = CHIEDE_ARTURO if codice in salta else None"),
+    ("if motivo and (codice in salta or codice not in IN_PARTE):", "if motivo and codice not in IN_PARTE:"),
+    ("    girati = len(CASI) - len(SALTATI)\n", "    girati = len(CASI)\n"),
+    ("rossi {codici}\")\n                buchi += 1\n                continue\n", "rossi {codici}\")\n                return 1\n"),
+    ("    return 1 if buchi else 0\n", "    return 0\n"),
+    ('        if caso in fuori and not rel.startswith("shared/volta"):', "        if caso in fuori:"),
+]
+
+
+def avvelena_banco() -> int:
+    testo = (QUI / "test_herdr.py").read_text(encoding="utf-8")
+    for vecchio, rotto in VELENI_BANCO:
+        if testo.count(vecchio) != 1:
+            print("VELENO PB25 SENZA TESTO: %r" % vecchio[:70])
+            return 1
+        with tempfile.TemporaryDirectory(prefix="veleno-banco-") as tmp:
+            copia = Path(tmp) / "test_herdr.py"
+            copia.write_text(testo.replace(vecchio, rotto), encoding="utf-8")
+            motivo = pb25(copia)
+        if not motivo:
+            print("VELENO PB25 NON ATTACCA: %r" % vecchio[:70])
+            return 1
+        print("VELENO PB25 ROSSO: %s" % motivo[:120])
+    return 0
+
+
 CASI = {"PB01": pb01, "PB02": pb02, "PB03": pb03, "PB04": pb04, "PB05": pb05, "PB06": pb06, "PB07": pb07,
         "PB08": pb08, "PB09": pb09, "PB10": pb10, "PB11": pb11, "PB12": pb12,
         "PB15": pb15, "PB16": pb16, "PB17": pb17, "PB18": pb18, "PB19": pb19, "PB20": pb20, "PB21": pb21,
-        "PB22": pb22, "PB23": pb23, "PB24": pb24}
+        "PB22": pb22, "PB23": pb23, "PB24": pb24, "PB25": pb25}
 
 
 def main() -> int:
     if "--avvelena" in sys.argv:
-        return avvelena() or avvelena_workflow()
+        return avvelena() or avvelena_workflow() or avvelena_banco()
     rossi = ["%s veleno senza testo: %r" % (v[0], v[1][:60]) for v in VELENI
              if BETA_SCRIPT.read_text(encoding="utf-8").count(v[1]) != 1]
+    saltati = {}
     for nome, caso in CASI.items():
         try:
             motivo = caso()
+        except Salto as e:
+            saltati[nome] = str(e)
+            continue
         except Exception as e:  # noqa: BLE001
             motivo = "eccezione %s: %s" % (type(e).__name__, e)
         if motivo:
             rossi.append("%s %s" % (nome, motivo))
     for r in rossi:
         print("ROSSO", r)
-    print("pubblica: %d/%d casi verdi" % (len(CASI) - len(rossi), len(CASI)))
+    for nome, motivo in saltati.items():
+        print("SALTATO", nome, motivo)
+    girati = len(CASI) - len(saltati)
+    print("pubblica: %d/%d casi verdi%s" % (girati - len(rossi), girati, ", %d saltati: %s" % (len(saltati), ", ".join(saltati)) if saltati else ""))
     return 1 if rossi else 0
 
 
