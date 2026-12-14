@@ -18,8 +18,8 @@ Che cosa fa, nell'ordine:
  3. lancia il banco di questo repository (volta/test_herdr.py) con python3.13, o con questo Python se è almeno
     3.10 (#6041). Esce 0 solo se il banco esce 0 e il suo riassunto "herdr: N/N casi verdi" è tutto verde:
     ogni altro esito è rosso, e lo dice. Il banco controlla anche che ogni veleno trovi ancora il suo testo
-    da rompere (veleni_senza_testo, #5468). Lanciare tutti i veleni (--avvelena) dura circa 15 minuti e lo fa
-    il gate.
+    da rompere (veleni_senza_testo, #5468). Lanciare tutti i veleni (--avvelena) dura circa 80 minuti: nessuno
+    lo fa da solo, si lancia a mano.
 Il controllo dei nomi privati (volta/igiene.py) lo fanno il job nomi-privati di ci.yml su ogni pull request e
 pubblica-beta.py sul commit che pubblica ai tester (PB09).
 Il commit e il push restano a chi lancia.
