@@ -23178,8 +23178,19 @@ const casi = {
   async barra() {
     const { Barra } = await import("./barra.js");
     G.shared["arturo.capacita"] = { arturo: true };
-    const b = (piu) => T(Object.assign(Object.create(Barra.prototype), { vista: null, errore: null, volta: null, senza: false, quanti: 0 }, piu).render(cx));
-    return { errore: b({ errore: "python manca" }), attesa: b({}), senza: b({ senza: true, errore: "x" }), conVolta: b({ errore: "python manca", volta: { render: () => null, vis: () => null, inCoda: () => new Set() } }) };
+    const nuova = (piu) => Object.assign(Object.create(Barra.prototype), { vista: null, errore: null, volta: null, senza: false, quanti: 0 }, piu);
+    const b = (piu) => T(nuova(piu).render(cx));
+    // primo avvio senza Arturo: la prima lettura è caduta, o è ancora in corso, quando arrivano le capacità
+    const primo = (piu) => {
+      G.shared["arturo.capacita"] = { arturo: false };
+      const x = nuova({ ultimaCarica: Date.now(), ...piu }), prima = x.ultimaCarica;
+      x.pannelloArturo(cx);
+      const out = { testo: T(x.render(cx)), senza: x.senza, vecchia: x.ultimaCarica !== prima };
+      G.shared["arturo.capacita"] = { arturo: true };
+      return out;
+    };
+    const primi = { caduta: primo({ inCorso: false, errore: "python manca" }), corso: primo({ inCorso: Date.now() }) };
+    return { primi, errore: b({ errore: "python manca" }), attesa: b({}), senza: b({ senza: true, errore: "x" }), conVolta: b({ errore: "python manca", volta: { render: () => null, vis: () => null, inCoda: () => new Set() } }) };
   },
   async esc() {
     const { Compito } = await import("./compito.js");
@@ -23428,6 +23439,9 @@ def hz335(repo: Path, casa: Path) -> str | None:
         return f"la barra non dice che sta leggendo: {d['attesa']}"
     if frase in d["senza"]:
         return "senza Arturo la barra parla dei todo"
+    for nome, p in d["primi"].items():
+        if frase in p["testo"] or not p["senza"] or not p["vecchia"]:
+            return f"primo avvio senza Arturo, prima lettura {nome}: l'avviso dei todo resta o può tornare: {p}"
     return None
 
 
@@ -26225,6 +26239,8 @@ VELENI = [
     ('HZ334', 'shared/volta/mods/arturo/vista.js', 'import { chiudiCon, conArturo } from "./sessioni.js";', 'import { chiudiCon } from "./sessioni.js";\nimport { conArturo } from "./aperture.js";'),
     ('HZ334', 'shared/volta/mods/arturo/testata.js', ': conArturo(shared("arturo.capacita")) ? "Comincia', ': true ? "Comincia'),
     ('HZ334', 'shared/volta/mods/arturo/compito.js', 'arturo ? "Claude crea scheda e task" : ""', '"Claude crea scheda e task"'),
+    ('HZ335', 'shared/volta/mods/arturo/barra.js', '    else if (!con && !this.senza) { this.carica(cx); cx.notify(); }\n', ''),
+    ('HZ335', 'shared/volta/mods/arturo/barra.js', '      this.ultimaCarica = Math.max(Date.now(), (this.ultimaCarica ?? 0) + 1);\n', ''),
     ('HZ335', 'shared/volta/mods/arturo/barra.js', 'else if (this.vista === null && this.errore) vuoto', 'else if (false) vuoto'),
     ('HZ342', 'shared/volta/mods/arturo/compito.js', 'if (!this.testo.trim() || this.esci) return this.chiudi();', 'return this.chiudi();'),
     ('HZ342', 'shared/volta/mods/arturo/compito.js', 'this.testo = this.input.value(); this.esci = false;', 'this.testo = this.input.value();'),
