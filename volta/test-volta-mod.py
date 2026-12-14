@@ -83,7 +83,8 @@ VM45 il giro della sonda in volta.js riparte dopo un errore nella lettura dell'e
      inCorso falso, tengono l'errore in erroreLettura e il secondo giro parte (#5550)
 VM46 i core di prova rimasti (prove di volta_mod.py, 14/11/2026): `prove` li elenca senza chiudere niente;
      `prove --chiudi` manda SIGTERM al core di prova vecchio e al suo hold, e lascia vivi il core default, un core di
-     prova con un claude dentro, uno acceso da poco, uno senza socket leggibile e una riga che nomina solo
+     prova con un claude dentro, uno acceso da poco, uno senza socket leggibile, la sessione `lavoro` di chi usa
+     HC_SESSION per sé (12/12/2026: solo i nomi che cominciano per hzp sono prove) e una riga che nomina solo
      --hc-launchd; il giro del sistema in programmi() chiude davvero
 VM47 la telemetria di Herdr spenta (#5932, 17/11/2026): controlla e installa --da scrivono "telemetry": false in
      settings.json quando la voce manca (anche senza file), lasciano le altre voci, non riscrivono alla seconda
@@ -213,6 +214,17 @@ VM93 (con gpg) un tag firmato GPG col marcatore SSH scritto nel messaggio è "co
      l'ultimo marcatore, quello che git verifica (12/12/2026)
 VM94 su Windows (simulato con ctypes.windll finto) il core si aggiorna solo a computer fermo da 30 minuti; nella
      sessione 0 o senza misura aspetta (12/12/2026)
+VM96 un arturo.json che non si legge non è un arturo.json che manca (12/12/2026): attiva, disattiva, manuale e
+     automatico si fermano con la riga dell'errore, il file resta com'è e una copia va in arturo.json.rotto-<data>,
+     una sola per lo stesso testo; controlla dà "errore" col motivo e non SPENTO, e `stato` lo porta a Volta;
+     un file vuoto vale come uno che manca
+VM97 un mod bocciato si riprova subito se l'app è cambiata, se lo stato non dice quale app l'ha bocciato, o con
+     --forza; con la stessa app no, e la versione dell'app si chiede solo quando c'è un rifiuto. `rifiutata_app`
+     passa un errore di rete, e `rifiutata_da` resta il primo rifiuto finché un mod nuovo non entra (12/12/2026)
+VM98 una sorgente https di GitHub senza gh: il consiglio di installarlo esce solo se GitHub ha chiesto un accesso
+     (403, 404, repository non trovato), non con la rete giù (12/12/2026)
+VM99 la seconda rinomina dello scambio che fallisce rimette il mod di prima, intero; i nanosecondi di ioreg diventano
+     secondi di computer fermo, e senza la riga HIDIdleTime vale 0 (12/12/2026)
 """
 from __future__ import annotations
 
@@ -229,13 +241,18 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM100", "VM101"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97", "VM98", "VM99", "VM100", "VM101"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
+# `--version` risponde VM_HERDR_VERSIONE, e senza quella variabile fallisce: la versione si legge vuota.
 # Con VM_HERDR=muta risponde come una Volta che non si fa trovare: il controllo non è girato.
 HERDR_FINTO = r"""import os, sys
 with open(os.environ["VM_LOG"], "a", encoding="utf-8") as fh:
     fh.write(" ".join(sys.argv[1:]) + "\n")
+if sys.argv[1:] == ["--version"]:
+    v = os.environ.get("VM_HERDR_VERSIONE")
+    print("herdr-app " + v if v else "")
+    sys.exit(0 if v else 1)
 if os.environ.get("VM_HERDR") == "muta":
     print("herdr-app: isolated checker failed: checker job did not connect within 10 seconds")
     sys.exit(1)
@@ -337,7 +354,11 @@ class Banco:
             return {}
 
     def controlli(self) -> int:
-        return len(self.log.read_text(encoding="utf-8").splitlines()) if self.log.exists() else 0
+        return self.chiamate("check ")
+
+    def chiamate(self, inizio: str) -> int:
+        """Quante volte herdr-app è partito con quel comando."""
+        return sum(r.startswith(inizio) for r in self.log.read_text(encoding="utf-8").splitlines()) if self.log.exists() else 0
 
 
 def vm01(b: Banco):
@@ -810,6 +831,16 @@ def vm20(b: Banco):
     rc, out = b.lancia("installa", "--da", str(a))
     if json.loads((b.app / "keys.json").read_text(encoding="utf-8")).get("global", {}).get(w) != "tab.close":
         return f"{w} rimesso a tab.close dalla persona torna ad arturo.volta-chiudi"
+    # la sessione che ti aspetta prende l'agent.next di Herdr, anche dove il registro segna già quel tasto
+    # come tasto di serie; un tasto che la persona ha dato ad altro resta suo
+    (a / "keys.json").write_text(json.dumps({"global": {**mac, giu: "arturo.volta-aspetta", "cmd-]": "arturo.volta-aspetta"}}), encoding="utf-8")
+    (a / "keys-ctrl.json").write_text(json.dumps({"global": {**altri, giu: "arturo.volta-aspetta", "cmd-]": "arturo.volta-aspetta"}}), encoding="utf-8")
+    registro.write_text(json.dumps({"tasti": sorted(set(json.loads(registro.read_text(encoding="utf-8")).get("tasti", [])) | {f"global {giu}"})}), encoding="utf-8")
+    (b.app / "keys.json").write_text(json.dumps({"global": {giu: "agent.next", "cmd-]": "mio"}}), encoding="utf-8")
+    rc, out = b.lancia("installa", "--da", str(a))
+    avuti = json.loads((b.app / "keys.json").read_text(encoding="utf-8")).get("global", {})
+    if (avuti.get(giu), avuti.get("cmd-]")) != ("arturo.volta-aspetta", "mio"):
+        return f"{giu} non passa da agent.next ad arturo.volta-aspetta: rc {rc}, {avuti}"
 
 
 # Un git finto che non risponde: lancia un figlio che eredita l'uscita (come l'ssh di un fetch) e resta lì.
@@ -2223,7 +2254,7 @@ def vm49(b: Banco):
 def vm46(b: Banco):
     if 'stato["prove"] = dict(prove(chiudi=True), il=time.time())' not in b.script.read_text(encoding="utf-8"):
         return "il giro del sistema in programmi() non chiude i core di prova"
-    nomi = ["a1", "a2", "b1", "b2", "c1", "c2", "d1", "e1", "f1"]
+    nomi = ["a1", "a2", "b1", "b2", "c1", "c2", "d1", "e1", "f1", "l1", "l2"]
     vivi = {n: subprocess.Popen([sys.executable, "-c", "import time; time.sleep(120)"]) for n in nomi}
     try:
         pid = {n: str(pr.pid) for n, pr in vivi.items()}
@@ -2238,12 +2269,14 @@ def vm46(b: Banco):
             (pid["d1"], "1", "01:00:00", core),
             (pid["e1"], "1", "09:00:00", core),
             (pid["f1"], "1", "09:00:00", "/bin/zsh -c echo herdr-core --hc-launchd"),
+            (pid["l1"], "1", "3-02:00:00", core), (pid["l2"], pid["l1"], "3-02:00:00", hold),
+            ("990004", pid["l2"], "3-01:00:00", "node server.js"),
         ]
         ps = b.t / "ps.txt"
         ps.write_text("\n".join("%7s %7s %12s %s" % r for r in righe) + "\n", encoding="utf-8")
         prova = "/Users/x/.local/state/herdr-core/hzp/hzp.sock"
         socket = {pid["a1"]: [prova, "/x/hzp.holder.1.sock"], pid["b1"]: ["/x/default/default.sock"], pid["c1"]: [prova],
-                  pid["d1"]: [prova], pid["f1"]: [prova]}
+                  pid["d1"]: [prova], pid["f1"]: [prova], pid["l1"]: ["/x/lavoro/lavoro.sock", "/x/lavoro.holder.1.sock"]}
         env = {"VOLTA_PS": str(ps), "VOLTA_SOCKET": json.dumps(socket)}
         rc, out = b.lancia("prove", **env)
         d = json.loads(out.splitlines()[-1]) if rc == 0 and out else {}
@@ -2530,6 +2563,9 @@ SORGENTE_HTTPS = "https://github.com/tester/volta-beta.git"
 # fallisce come un repository privato senza accesso.
 GIT_SPIA = r"""import json, os, subprocess, sys
 a = sys.argv[1:]
+if os.environ.get("VM_GIT_ERRORE"):
+    sys.stderr.write(os.environ["VM_GIT_ERRORE"] + "\n")
+    sys.exit(128)
 with open(os.environ["VM_GIT_LOG"], "a", encoding="utf-8") as fh:
     fh.write(json.dumps(a) + "\n")
 https = os.environ["VM_HTTPS"]
@@ -4342,11 +4378,185 @@ def vm94(b: Banco):
     return None
 
 
-PROVE = {"VM101": vm101, "VM100": vm100, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def vm96(b: Banco):
+    f = b.app / "arturo.json"
+    rotto = '{\n  "base": "/lavori",\n  "chi": "ada",\n}\n'
+    f.write_text(rotto, encoding="utf-8")
+    for args in (("attiva", b.url()), ("disattiva",), ("manuale",), ("automatico",)):
+        rc, out = b.lancia(*args)
+        if rc != 1 or "arturo.json" not in out or "riga " not in out or "Traceback" in out:
+            return f"{args[0]} con arturo.json rotto non si ferma con la riga: rc {rc}, {out[-300:]}"
+        if f.read_text(encoding="utf-8") != rotto:
+            return f"{args[0]} ha riscritto un arturo.json che non sa leggere"
+        for c in b.app.glob("arturo.json.rotto-2*"):  # come se fosse di un altro giorno: non se ne aggiunge una
+            c.rename(c.with_name("arturo.json.rotto-prima"))
+    copie = sorted(b.app.glob("arturo.json.rotto-*"))
+    if len(copie) != 1 or copie[0].read_text(encoding="utf-8") != rotto or copie[0].name not in out:
+        return f"la copia del file rotto non è una, uguale e nominata: {[c.name for c in copie]}, {out[-200:]}"
+    rc, out = b.lancia("controlla", "--forza")
+    s = b.stato()
+    if rc != 1 or "SPENTO" in out or s.get("esito") != "errore" or "arturo.json" not in s.get("motivo", "") or "riga " not in s["motivo"]:
+        return f"controlla con arturo.json rotto: rc {rc}, {out[-200:]}, stato {s}"
+    if len(list(b.app.glob("arturo.json.rotto-*"))) != 1:
+        return "il controllo orario lascia una copia a ogni giro"
+    rc, out = b.lancia("stato")
+    if not json.loads(out).get("config_rotta"):
+        return "stato non dice che arturo.json non si legge"
+    if "if (d.sorgente || d.config_rotta) setShared(" not in (MOD_JS / "volta.js").read_text(encoding="utf-8"):
+        return "volta.js non mostra l'errore di un arturo.json che non si legge"
+    f.write_text("[]", encoding="utf-8")
+    rc, out = b.lancia("manuale")
+    if rc != 1 or f.read_text(encoding="utf-8") != "[]":
+        return f"un arturo.json che non è un oggetto si riscrive: rc {rc}, {out}"
+    f.write_text("\n", encoding="utf-8")
+    rc, out = b.lancia("attiva", b.url())
+    if rc != 0 or json.loads(f.read_text(encoding="utf-8")).get("mod_sorgente") != b.url():
+        return f"un arturo.json vuoto ferma attiva: rc {rc}, {out}"
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "AGGIORNATO" not in out:
+        return f"con arturo.json di nuovo buono il mod non si aggiorna: rc {rc}, {out}"
+
+
+def vm97(b: Banco):
+    uno, due = {"VM_HERDR_VERSIONE": "0.9.1"}, {"VM_HERDR_VERSIONE": "0.9.9"}
+    b.lancia("controlla", **uno)
+    b.lancia("controlla", **uno)
+    if b.chiamate("--version"):
+        return "senza un rifiuto il controllo chiede lo stesso la versione dell'app"
+    nuova_versione(b, "rotto", ROTTO="x")
+    rc, out = b.lancia("controlla", **uno)
+    s = b.stato()
+    if rc != 1 or "RIFIUTATO" not in out or s.get("rifiutata_app") != "0.9.1" or not s.get("rifiutata_da"):
+        return f"il rifiuto non dice quale app l'ha dato e da quando: rc {rc}, {out}, {s}"
+    da, n = s["rifiutata_da"], b.controlli()
+    rc, out = b.lancia("controlla", **uno)
+    s = b.stato()
+    if "RIFIUTATA" not in out or b.controlli() != n or s.get("rifiutata_app") != "0.9.1" or s.get("rifiutata_da") != da:
+        return f"con la stessa app il mod bocciato si riprova, o lo stato perde qualcosa: {out}, {s}"
+    # un errore di rete in mezzo: chi ha bocciato e da quando restano
+    shutil.move(str(b.repo), str(b.t / "repo-via"))
+    b.lancia("controlla", **uno)
+    shutil.move(str(b.t / "repo-via"), str(b.repo))
+    s = b.stato()
+    if s.get("esito") != "errore" or s.get("rifiutata_app") != "0.9.1" or s.get("rifiutata_da") != da:
+        return f"un errore di rete perde il rifiuto: {s}"
+    b.lancia("controlla", **uno)
+    if b.controlli() != n:
+        return "dopo un errore di rete il mod bocciato si riprova con la stessa app"
+    # un'altra app: si riprova subito. Boccia ancora: la serie è la stessa, l'app è quella nuova
+    rc, out = b.lancia("controlla", **due)
+    s = b.stato()
+    if b.controlli() != n + 1 or s.get("rifiutata_app") != "0.9.9" or s.get("rifiutata_da") != da:
+        return f"con un'app nuova il mod bocciato non si riprova: {out}, {s}"
+    # --forza riprova anche con la stessa app
+    rc, out = b.lancia("controlla", "--forza", **due)
+    if b.controlli() != n + 2 or "RIFIUTATO" not in out:
+        return f"--forza non riprova il mod bocciato: {out}"
+    # uno stato scritto prima di questa voce: vale come un'altra app, una volta
+    s = b.stato()
+    s.pop("rifiutata_app")
+    (b.cache / "mod-stato.json").write_text(json.dumps(s), encoding="utf-8")
+    b.lancia("controlla", **due)
+    b.lancia("controlla", **due)
+    if b.controlli() != n + 3:
+        return f"uno stato senza rifiutata_app non si riprova una volta sola: {b.controlli() - n - 2} volte"
+    (b.repo / "arturo/mods/arturo/ROTTO").unlink()
+    b.salva("riparato")
+    b.lancia("controlla", **due)
+    if set(b.stato()) & {"rifiutata", "rifiutata_app", "rifiutata_da"}:
+        return f"un'installazione riuscita non chiude la serie dei rifiuti: {b.stato()}"
+
+
+def vm98(b: Banco):
+    """Senza rete Volta diceva "installa GitHub CLI": il consiglio vale solo se GitHub ha chiesto un accesso."""
+    (b.t / "git_spia.py").write_text(GIT_SPIA, encoding="utf-8")
+    for d in ("vuota", "casa98"):
+        (b.t / d).mkdir()
+    c = json.loads((b.app / "arturo.json").read_text(encoding="utf-8"))
+    (b.app / "arturo.json").write_text(json.dumps(dict(c, mod_sorgente=SORGENTE_HTTPS)), encoding="utf-8")
+    env = {"VOLTA_GIT": json.dumps([sys.executable, str(b.t / "git_spia.py")]), "VOLTA_GH": "", "PATH": str(b.t / "vuota"),
+           "HOME": str(b.t / "casa98"), "USERPROFILE": str(b.t / "casa98")}
+    non_si_legge = "fatal: unable to access '%s/': " % SORGENTE_HTTPS
+    for errore, consiglio in ((non_si_legge + "Could not resolve host: github.com", False),
+                              (non_si_legge + "Failed to connect to github.com port 443", False),
+                              (non_si_legge + "The requested URL returned error: 403", True),
+                              ("remote: Repository not found.\nfatal: repository '%s/' not found" % SORGENTE_HTTPS, True)):
+        rc, out = b.lancia("controlla", **dict(env, VM_GIT_ERRORE=errore))
+        motivo = b.stato().get("motivo", "")
+        if rc != 1 or errore.splitlines()[-1][-30:] not in motivo or ("gh non c'è" in motivo) != consiglio:
+            return f"con {errore[-50:]!r} il consiglio su gh {'manca' if consiglio else 'esce lo stesso'}: rc {rc}, {motivo!r}, {out[-200:]}"
+    return None
+
+
+SCAMBIO_E_FERMO = r"""import importlib.util, json, os, sys
+from pathlib import Path
+os.environ.pop("VOLTA_FERMO", None)
+os.environ.pop("VOLTA_RINOMINA_NEGATA", None)
+spec = importlib.util.spec_from_file_location("volta_mod_99", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+t = Path(sys.argv[2])
+nuovo, mod, prima = t / "nuovo", t / "mods" / "arturo", t / "prima"
+for d, testo in ((nuovo, "nuovo"), (mod, "buono")):
+    d.mkdir(parents=True)
+    (d / "main.js").write_text(testo, encoding="utf-8")
+vero, chiamate = os.replace, []
+def cade(da, a):
+    chiamate.append(a)
+    if len(chiamate) == 2:
+        raise OSError("disco pieno")
+    vero(da, a)
+os.replace = cade
+try:
+    errore = m.scambia(nuovo, mod, prima)
+except OSError as e:
+    errore = str(e)
+os.replace = vero
+f = mod / "main.js"
+fermo = []
+for riga in ('    | |   "HIDIdleTime" = 1800000000000', "niente"):
+    m.corri = lambda argv, *a, **k: (0, "+-o IOHIDSystem\n" + riga + "\n")
+    fermo.append(m.fermo_da())
+print(json.dumps({"errore": errore, "chiamate": len(chiamate), "mod": f.read_text(encoding="utf-8") if f.is_file() else None, "fermo": fermo}))
+"""
+
+
+def vm99(b: Banco):
+    """Due rotture che nessun caso vedeva (revisione, 12/12/2026): la finestra senza mod dopo uno scambio fallito, e
+    "computer fermo" mille volte troppo presto, cioè Volta riavviata mentre la persona lavora."""
+    if os.name == "nt":
+        return None  # ioreg è del Mac; la misura di Windows sta in VM94
+    finto = b.t / "scambio.py"
+    finto.write_text(SCAMBIO_E_FERMO, encoding="utf-8")
+    (b.t / "scambio").mkdir()
+    r = subprocess.run([sys.executable, str(finto), str(b.script), str(b.t / "scambio")], capture_output=True, text=True, env=b.env, timeout=60)
+    if r.returncode != 0:
+        return f"lo scambio di prova non gira: {(r.stderr or r.stdout)[-300:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d["errore"] != "disco pieno" or d["mod"] != "buono":
+        return f"la seconda rinomina fallita non rimette il mod di prima: {d}"
+    if d["fermo"] != [1800.0, 0.0]:
+        return f"i secondi di computer fermo non tornano da ioreg: {d['fermo']}"
+    return None
+
+
+PROVE = {"VM101": vm101, "VM100": vm100, "VM99": vm99, "VM98": vm98, "VM97": vm97, "VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
 VELENI = [
+    ("VM97", 'if prima.get("rifiutata") == versione["versione"] and not forza:', 'if prima.get("rifiutata") == versione["versione"]:'),
+    ("VM97", 'if prima.get("rifiutata_app") == app_ora and time', 'if time'),
+    ("VM97", 'if prima.get("rifiutata_app") == app_ora and time', 'if prima.get("rifiutata_app", app_ora) == app_ora and time'),
+    ("VM97", '("rifiutata", "rifiutata_il", "rifiutata_app")', '("rifiutata", "rifiutata_il")'),
+    ("VM97", '        d["rifiutata_da"] = prima.get("rifiutata_da") or d["controllato"]\n', '        d["rifiutata_da"] = d["controllato"]\n'),
+    ("VM97", '    elif prima.get("rifiutata_da") and esito not in ("aggiornato", "allineato", "locale"):\n', '    elif False:\n'),
+    ("VM97", '    elif prima.get("rifiutata_da") and esito not in ("aggiornato", "allineato", "locale"):\n', '    elif prima.get("rifiutata_da"):\n'),
+    ("VM96", '        segna("errore", motivo=rotta)\n', '        segna("spento")\n'),
+    ("VM96", '    if not testo.strip():\n        return ""\n', ''),
+    ("VM96", '    if not isinstance(d, dict):\n        return "%s', '    if False:\n        return "%s'),
+    ("VM96", '        if vecchia.read_bytes() == f.read_bytes():\n', '        if False:\n'),
+    ("VM96", '        d["config_rotta"] = config_rotta() or None\n', ''),
     ("VM95", 'testo.split("\\n") if r.startswith(INIZI_FIRMA)', 'testo.splitlines() if r.startswith(INIZI_FIRMA)'),
     ("VM93", '    if rc == 0 and (not inizi or inizi[-1] != FIRMA_SSH):\n', '    if rc == 0 and FIRMA_SSH not in testo:\n'),
     ("VM94", 'if (sys.platform == "darwin" or os.name == "nt") and fermo_da() < FERMO_APP:',
@@ -4406,7 +4616,7 @@ VELENI = [
     ("VM75", '    except OSError as e:\n        print("AIUTANTE:', '    except ImportError as e:\n        print("AIUTANTE:'),
     ("VM75", '        shutil.rmtree(tmp, ignore_errors=True)\n        raise\n', '        raise\n'),
     ("VM72", '    if os.environ.get("VOLTA_CORE_AIUTANTE") == "1":\n        return ""', '    if False:\n        return ""'),
-    ("VM72", '            d = core(perche)', '            d = core()'),
+    ("VM72", '            d = core(perche, agente=True)', '            d = core(agente=True)'),
     ("VM76", '        if l.is_dir() and time.time() - l.stat().st_mtime <= 3600:\n            return', '        if False:\n            return'),
     ("VM77", '    if in_sandbox() and not core_acceso():\n        return {"esito": "spento"', '    if False:\n        return {"esito": "spento"'),
     ("VM77", '    if hc and in_sandbox() and not core_acceso():', '    if False:'),
@@ -4448,7 +4658,12 @@ VELENI = [
     ("VM53", 'rc, out = git(["ls-remote", "--tags", url, PREFISSO_TAG + "*"], prima=accesso)', 'rc, out = git(["ls-remote", "--tags", url, PREFISSO_TAG + "*"])'),
     ("VM53", '"+refs/tags/%s:refs/tags/%s" % (nome, nome)], cwd=clone, prima=accesso)', '"+refs/tags/%s:refs/tags/%s" % (nome, nome)], cwd=clone)'),
     ("VM53", 'GIT + (prima or []) + args', 'GIT + args + (prima or [])'),
-    ("VM53", 'return motivo + " · " + SENZA_GH if url', 'return motivo if url'),
+    ("VM53", 'return motivo + " · " + SENZA_GH if manca', 'return motivo if manca'),
+    ("VM99", '        os.replace(str(prima), str(mod))  # torna il mod di prima\n', ''),
+    ("VM99", '/ 1e9', '/ 1e6'),
+    ("VM98", 'and not accesso and SENZA_ACCESSO.search(motivo)', 'and not accesso'),
+    ("VM98", r'error: 40[134]\b|', ''),
+    ("VM98", r'|repository .*not found"', '"'),
     ("VM53", '    gh = argv_di("VOLTA_GH", "gh")\n    if not gh:\n        return []', '    gh = argv_di("VOLTA_GH", "gh") or ["gh"]\n    if not gh:\n        return []'),
     ("VM53", '% nome], cwd=clone, prima=accesso)', '% nome], cwd=clone)'),
     ("VM54", '    c.update(mod_modo="manuale")', '    pass'),
@@ -4463,7 +4678,9 @@ VELENI = [
     ("VM55", 'return (Path(os.path.expanduser(r)), fonte) if r else (None, "")', 'return (Path(r), fonte) if r else (None, "")'),
     ("VM55", '    fonte = "config"\n    if not r:\n        fonte = "file"', '    fonte = "config"\n    if False:\n        fonte = "file"'),
     ("VM55", "        d[\"arturo\"] = {\"radice\": str(radice) if radice else None, \"fonte\": fonte}", "        pass"),
-    ('VM46', 'if not sessioni or "default.sock" in sessioni:', 'if not sessioni:'),
+    ('VM46', 'if not sessioni or not all(s.startswith(PROVA_NOME) for s in sessioni):', 'if not sessioni:'),
+    ('VM46', 'if not sessioni or not all(s.startswith(PROVA_NOME) for s in sessioni):', 'if not sessioni or "default.sock" in sessioni:'),
+    ('VM46', 'if not sessioni or not all(s.startswith(PROVA_NOME) for s in sessioni):', 'if not all(s.startswith(PROVA_NOME) for s in sessioni):'),
     ('VM46', 'if eta < PROVA_VECCHIA * 3600 or con_claude:', 'if con_claude:'),
     ('VM46', 'if eta < PROVA_VECCHIA * 3600 or con_claude:', 'if eta < PROVA_VECCHIA * 3600:'),
     ('VM46', 'if not opzione or Path(eseguibile).name not in ("herdr-core", "hc"):', 'if not opzione:'),
@@ -4472,8 +4689,10 @@ VELENI = [
     ('VM42', ' < TENUTA_LOCALE * 3600 and not forza:', ' < TENUTA_LOCALE * 3600:'),
     ('VM42', 'rc = cmd_controlla(forza="--forza" in argv)', 'rc = cmd_controlla()'),
     ('VM42', '                try:\n                    tasti(fonte)\n                except OSError:\n                    pass\n                passo_aiutante(fonte)', '                passo_aiutante(fonte)'),
-    ('VM20', 'REGISTRO_PER_COMANDO = ("arturo.volta-chiudi", "arturo.compito")', 'REGISTRO_PER_COMANDO = ("arturo.compito",)'),
-    ('VM20', 'PRENDE = {"arturo.casa": ("tab.new",), "arturo.volta-chiudi": ("tab.close",), "arturo.compito": ("space.new",)}', 'PRENDE = {"arturo.casa": ("tab.new",), "arturo.compito": ("space.new",)}'),
+    ('VM20', 'REGISTRO_PER_COMANDO = ("arturo.volta-chiudi", "arturo.compito", "arturo.volta-aspetta")', 'REGISTRO_PER_COMANDO = ("arturo.compito", "arturo.volta-aspetta")'),
+    ('VM20', '"arturo.compito", "arturo.volta-aspetta")', '"arturo.compito")'),
+    ('VM20', 'PRENDE = {"arturo.casa": ("tab.new",), "arturo.volta-chiudi": ("tab.close",), ', 'PRENDE = {"arturo.casa": ("tab.new",), '),
+    ('VM20', '          "arturo.volta-aspetta": ("agent.next",)}', '          }'),
     ('VM40', '    if prima != testo:\n', '    if True:\n'),
     ('VM40', 'json.dumps(sorted(Path(n).stem for n in nuove)', 'json.dumps(sorted(n for n in nuove)'),
     ('VM40', 'TASTI_SPOSTATI = ("arturo.volta-nuova",)', 'TASTI_SPOSTATI = ()'),
@@ -4489,7 +4708,7 @@ VELENI = [
     ('VM36', 'TASTI_AGGIUNTI = (("cmd-k", "arturo.apri"),)', 'TASTI_AGGIUNTI = ()'),
     ('VM23', 'nuove = {f.name: f for f in fonte.glob("*.webp") if f.is_file()}', 'nuove = {f.name: f for f in fonte.rglob("*") if f.is_file()}'),
     ('VM23', 'if d.st_size == s.st_size and int(d.st_mtime) == int(s.st_mtime):\n                continue', 'if False:\n                continue'),
-    ('VM23', '    try:\n        passo_immagini()\n        passo_genera()', '    try:\n        passo_genera()'),
+    ('VM23', '        passo_immagini()\n        passo_genera()\n', '        passo_genera()\n'),
     ('VM23', '    shutil.copy2(str(origine), str(tmp))', '    shutil.copyfile(str(origine), str(tmp))'),
     ('VM24', 'if d.st_size == s.st_size and int(d.st_mtime) == int(s.st_mtime):', 'if d.st_size == s.st_size:'),
     ('VM24', 'for vecchia in sorted(arrivo.glob("*.webp")):', 'for vecchia in []:'),
@@ -4527,7 +4746,7 @@ VELENI = [
     ("VM03", '        if versione["versione"] == v:', '        if False:'),
     ("VM04", '        os.replace(str(mod), str(prima))\n    except OSError:', '        shutil.rmtree(str(mod))\n    except OSError:'),
     ("VM05", '        if motivo:\n            return False, motivo, rosso', '        if False:\n            return False, motivo, rosso'),
-    ("VM05", 'if prima.get("rifiutata") == versione["versione"]:', 'if False:'),
+    ("VM05", 'if prima.get("rifiutata") == versione["versione"] and not forza:', 'if False:'),
     ("VM06", '        d["giu_da"] = prima.get("giu_da") or d["controllato"]', '        d["giu_da"] = d["controllato"]'),
     ("VM07", '    if c.get("mod_modo") == "manuale":', '    if False:'),
     ("VM08", '        l.mkdir()\n        return l', '        l.mkdir(exist_ok=True)\n        return l'),
@@ -4539,13 +4758,13 @@ VELENI = [
     ("VM12", '        if parte:\n            sostituisci(io_nuovo', '        if True:\n            sostituisci(io_nuovo'),
     ("VM14", 'return motivo, not any(x in motivo.lower() for x in NON_GIRATO)', 'return motivo, True'),
     ("VM14", 'return "herdr-app check non parte: %s" % str(e)[:160], False', 'return "herdr-app check non parte: %s" % str(e)[:160], True'),
-    ("VM14", 'if time.time() - il < RIPROVA_RIFIUTATA * 3600:', 'if True:'),
+    ("VM14", ' and time.time() - il < RIPROVA_RIFIUTATA * 3600:', ':'),
     ("VM14", 'if esito != "aggiornato":  # un\'installazione riuscita', 'if True:  # un\'installazione riuscita'),
     ("VM15", '            segna("locale", versione="locale", fino=messo + TENUTA_LOCALE * 3600)\n', ''),
     ("VM15", '            segna("locale", versione="locale", fino=adesso + TENUTA_LOCALE * 3600)\n', '            pass\n'),
     ("VM15", '    if l is None:\n        print("OCCUPATO: un controllo è in corso, riprova fra poco")\n        return 1\n', ''),
     ("VM15", '        segna("errore", motivo="installa --da: %s: %s" % (type(e).__name__, str(e)[:160]))\n', ''),
-    ("VM15", '                segna("rifiutato", versione=versione["corta"], motivo=prima.get("motivo") or "", rifiutata_il=il)\n', ''),
+    ("VM15", '                segna("rifiutato", versione=versione["corta"], motivo=prima.get("motivo") or "", rifiutata_il=il, rifiutata_app=app_ora)\n', ''),
     ("VM16", 'for rel in sorted(nuovi, key=lambda r: (r == "VERSIONE", r == "main.js", r)):', 'for rel in sorted(nuovi, key=lambda r: (r == "main.js", r)):'),
     ("VM16", '            un_file_alla_volta(prima, mod)  # torna il mod di prima, intero\n', '            pass\n'),
     ("VM16", '    except Exception as e:  # noqa: BLE001 lo stato deve dire anche il guasto che nessuno aveva previsto\n        segna("errore", motivo="%s: %s" % (type(e).__name__, str(e)[:160]))\n', '    except Exception as e:  # noqa: BLE001\n'),

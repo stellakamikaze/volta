@@ -14,10 +14,11 @@ VB02 installazione buona: Volta.app in ~/Applications dopo la verifica della fir
 VB03 seconda corsa e rifiuti: l'app e le scelte della persona restano, il core non si reinstalla; una firma
      rifiutata o un pacchetto rovinato non lasciano niente; un herdr-app di un altro programma resta suo
 VB04 volta-beta: stato dice versioni ed esiti ed esce 1 con un guasto; prova Documenti dal core solo con i
-     progetti in Documenti; aggiorna porta app e mod nuovi;
+     progetti in Documenti; aggiorna porta app e mod nuovi, e dice quando un controllo è in corso o rimandato;
+     un mod compromesso e un arturo.json rotto hanno la loro riga e il loro consiglio;
      segnala apre la segnalazione sul repository dei tester senza percorsi della casa; un comando ignoto esce 2
 VB05 disinstalla: senza --si e senza terminale non toglie niente; con --si toglie app, ricevute, controllo
-     orario, scarichi e collegamenti, sposta la configurazione e lascia Arturo, Claude Code e il core; poi
+     orario, scarichi, registri, il comando volta (solo quello suo) e collegamenti, sposta la configurazione e lascia Arturo, Claude Code e il core; poi
      l'installatore riparte da capo
 VB07 Herdr Core e Documenti: con i progetti in Documenti l'installatore avvia il core, prova Documenti dentro
      il core prima di aprire Volta e dice l'esito; se macOS la nega, avviso in fondo e pannello File e
@@ -38,6 +39,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import unicodedata
 from pathlib import Path
 
@@ -339,7 +341,7 @@ def vb02(radice: Path) -> str | None:
     if not (b.app_home / "volta_mod.py").is_file() or not b.plist.is_file() or "<string>controlla</string>" not in b.plist.read_text(encoding="utf-8"):
         return "il controllo orario non è acceso"
     chiamate = (b.casa / "volta-chiamate.log").read_text(encoding="utf-8").splitlines()
-    if "check %s" % (b.app_home / "mods" / "arturo") not in chiamate:
+    if "check %s" % (b.app_home / "volta-mod" / "installa" / "arturo") not in chiamate:
         return "il mod non si controlla col programma di Volta: %s" % chiamate
     comando = b.casa / ".local" / "bin" / "volta-beta"
     dove = b.casa / ".local" / "share" / "volta-beta"
@@ -398,6 +400,14 @@ def vb03(radice: Path) -> str | None:
         return "la seconda corsa riscrive le scelte della persona: %s" % {k: c.get(k) for k in ("ripresa", "chi", "congedo", "base")}
     if not (b.app / "segno").is_file() or len(b.registro("codesign")) != 1 or b.registro("core") != ["installato"]:
         return "la seconda corsa rimette l'app o il core: codesign %d, core %s" % (len(b.registro("codesign")), b.registro("core"))
+    # un arturo.json con una virgola di troppo: si ferma con la riga, il file resta e una copia va accanto
+    f, buono = b.app_home / "arturo.json", (b.app_home / "arturo.json").read_text(encoding="utf-8")
+    rotto = buono.rstrip()[:-1].rstrip() + ",\n}\n"
+    f.write_text(rotto, encoding="utf-8")
+    rc, out = b.installa()
+    copie = [p.read_text(encoding="utf-8") for p in b.app_home.glob("arturo.json.rotto-*")]
+    if rc != 1 or "VOLTA ERRORE: non riesco a leggere" not in out or f.read_text(encoding="utf-8") != rotto or copie != [rotto]:
+        return "un arturo.json rotto si riscrive o non lo dice: rc %d, copie %d, %s" % (rc, len(copie), out[-300:])
     # firma rifiutata: niente app, niente finestra, niente controllo orario
     b = nuovo(radice)
     (b.dati / "firma-rifiutata").touch()
@@ -416,6 +426,12 @@ def vb03(radice: Path) -> str | None:
     rc, out = b.installa()
     if rc != 1 or "non riesco a scaricare l'app" not in out or "sha256" not in out or b.app.exists() or b.registro("codesign"):
         return "un pacchetto con lo sha256 sbagliato non ferma l'installazione: rc %d, %s" % (rc, out[-300:])
+    # il pacchetto non si scompatta (disco pieno): lo dice, con il rimedio
+    b = nuovo(radice)
+    b.finto("tar", "#!/bin/sh\ncase \"$*\" in -xzf*) echo 'tar: No space left on device' >&2; exit 1 ;; esac\nexec /usr/bin/tar \"$@\"\n")
+    rc, out = b.installa()
+    if rc != 1 or "VOLTA ERRORE: non riesco ad aprire il pacchetto dell'app: tar: No space left" not in out or b.app.exists():
+        return "col disco pieno non dice perché si ferma: rc %d, %s" % (rc, out[-300:])
     # un herdr-app di un altro programma e un core già presente restano
     b = nuovo(radice)
     altro = b.casa / "altro-herdr"
@@ -488,9 +504,22 @@ def vb04(radice: Path) -> str | None:
     rc, out = b.beta("aggiorna")
     if rc != 0 or "App: hai già l'ultima versione scaricata (0.9.1)" not in out or "Mod: hai già l'ultima versione." not in out:
         return "aggiorna senza novità non lo dice: rc %d, %s" % (rc, out[-300:])
-    b.release("0.9.2")
+    # un altro controllo in corso, poi Volta che lavora: nessuno dei due è "hai già l'ultima versione"
+    lucchetto = b.casa / ".cache" / "volta" / "mod.lucchetto"
+    lucchetto.mkdir(parents=True)
+    rc, out = b.beta("aggiorna")
+    lucchetto.rmdir()
+    if rc != 0 or "Mod: un altro controllo è in corso, riprova fra poco." not in out or "Mod: hai già" in out:
+        return "con un altro controllo in corso aggiorna non lo dice: rc %d, %s" % (rc, out[-300:])
     (b.dist / "arturo" / "mods" / "arturo" / "nuovo-del-banco.txt").write_text("nuovo\n", encoding="utf-8")
     b.salva("mod nuovo")
+    occupato = b.casa / ".cache" / "volta" / "occupato.json"
+    occupato.write_text(json.dumps({"lavori": ["prova"], "da": time.time() * 1000}), encoding="utf-8")
+    rc, out = b.beta("aggiorna", VOLTA_ATTESA_OCCUPATO="0")
+    occupato.unlink()
+    if rc != 0 or "Mod: c'è una versione nuova, ma Volta sta lavorando: riprova fra poco." not in out or "Mod: hai già" in out:
+        return "con l'aggiornamento rimandato aggiorna non lo dice: rc %d, %s" % (rc, out[-300:])
+    b.release("0.9.2")
     rc, out = b.beta("aggiorna")
     if rc != 0 or "App: scaricata la versione 0.9.2" not in out or "Mod: aggiornato" not in out:
         return "aggiorna non porta app e mod nuovi: rc %d, %s" % (rc, out[-300:])
@@ -504,6 +533,23 @@ def vb04(radice: Path) -> str | None:
     rc, out = b.beta("stato")
     if rc != 1 or "NON VA: lo scarico dell'app non riesce" not in out:
         return "dopo uno scarico fallito stato non lo dice: rc %d, %s" % (rc, out[-300:])
+    # il mod segnato come compromesso, e arturo.json rotto: stato non dà il via libera e non manda ad "aggiorna"
+    b.release("0.9.3")
+    b.beta("aggiorna")
+    esiti = b.casa / ".cache" / "volta" / "mod-stato.json"
+    buono = esiti.read_text(encoding="utf-8")
+    esiti.write_text(json.dumps(dict(json.loads(buono), esito="compromesso", motivo="il mod volta-mod-9 non ha la firma di Volta")), encoding="utf-8")
+    rc, out = b.beta("stato")
+    if rc != 1 or "NON VA: il mod pubblicato potrebbe essere compromesso" not in out or "volta-mod-9 non ha la firma" not in out \
+            or "è a posto" in out or "Per riprovare subito" in out or "volta-beta segnala" not in out:
+        return "col mod compromesso stato dà il via libera o un consiglio inutile: rc %d, %s" % (rc, out[-400:])
+    esiti.write_text(buono, encoding="utf-8")
+    salvato = (b.app_home / "arturo.json").read_text(encoding="utf-8")
+    (b.app_home / "arturo.json").write_text(salvato.replace("{", '{"x" 1,', 1), encoding="utf-8")
+    rc, out = b.beta("stato")
+    if rc != 1 or "NON VA: ~/.config/herdr-app/arturo.json ha un errore alla riga" not in out or "Per riprovare subito" in out or "Correggi il file" not in out:
+        return "con arturo.json rotto stato non dice il file da correggere: rc %d, %s" % (rc, out[-400:])
+    (b.app_home / "arturo.json").write_text(salvato, encoding="utf-8")
     # segnala: sul repository dei tester, nel browser, senza percorsi della casa
     (b.dati / "gh.log").unlink()
     rc, out = b.beta("segnala", "La", "finestra", "resta", "vuota")
@@ -571,6 +617,12 @@ def vb05(radice: Path) -> str | None:
     registro = b.casa / "Library" / "Logs" / "volta-mod.log"
     registro.parent.mkdir(parents=True)
     registro.write_text("riga\n", encoding="utf-8")
+    registri = [registro.with_name(n) for n in ("volta-mod.1.log", "volta-mod.2.log", "volta-mod.3.log", "volta-core.log")]
+    for f in registri:
+        f.write_text("riga\n", encoding="utf-8")
+    comando = b.casa / ".local" / "bin" / "volta"
+    if not comando.is_file():
+        return "l'installazione non scrive il comando volta: il caso non prova niente"
     rc, out = b.beta("disinstalla")
     if rc != 1 or "non ho tolto niente" not in out or not b.eseguibile.is_file() or not b.plist.is_file() or not b.app_home.is_dir():
         return "senza --si e senza terminale la disinstallazione parte lo stesso: rc %d, %s" % (rc, out[-300:])
@@ -578,7 +630,7 @@ def vb05(radice: Path) -> str | None:
     if rc != 0 or "VOLTA TOLTA" not in out:
         return "disinstalla --si non esce 0: rc %d, %s" % (rc, out[-400:])
     for p in (b.app, ricevuta, b.plist, b.casa / ".cache" / "volta", b.casa / ".local" / "bin" / "volta-beta", b.casa / ".local" / "bin" / "herdr-app",
-              b.casa / ".local" / "share" / "volta-beta", registro, b.app_home):
+              b.casa / ".local" / "share" / "volta-beta", comando, registro, *registri, b.app_home):
         if p.exists() or p.is_symlink():
             return "dopo la disinstallazione resta %s" % p.name
     tolte = sorted((b.casa / ".config").glob("herdr-app.tolta-*"))
@@ -600,6 +652,8 @@ def vb05(radice: Path) -> str | None:
     altro.chmod(0o755)
     (b.casa / ".local" / "bin").mkdir(parents=True)
     os.symlink(str(altro), str(b.casa / ".local" / "bin" / "herdr-app"))
+    altro_volta = b.casa / ".local" / "bin" / "volta"
+    altro_volta.write_text("#!/bin/sh\necho Volta.js\n", encoding="utf-8")
     rc, out = b.installa(VOLTA_BETA_NON_APRIRE="1")
     if rc != 0:
         return "l'installazione accanto a un altro herdr-app non riesce: %s" % out[-300:]
@@ -607,6 +661,8 @@ def vb05(radice: Path) -> str | None:
     collegamento = b.casa / ".local" / "bin" / "herdr-app"
     if rc != 0 or not collegamento.is_symlink() or os.readlink(collegamento) != str(altro) or b.app.exists():
         return "la disinstallazione toglie l'herdr-app di un altro programma, o lascia l'app: rc %d" % rc
+    if not altro_volta.is_file() or "Volta.js" not in altro_volta.read_text(encoding="utf-8"):
+        return "la disinstallazione toglie il comando volta di un altro programma"
     return None
 
 
@@ -737,6 +793,12 @@ def vb06(radice: Path) -> str | None:
     for d in DOVUTI:
         if d not in guida:
             return "la guida non dice più: %s" % d
+    # quello che il mod fa sta sotto "Funziona": la guida diceva che le note e l'unione non c'erano (12/12/2026)
+    funziona, _, manca = guida.partition("\nFunziona:\n")[2].partition("\nNon c'è in questa versione:\n")
+    manca = manca.partition("\n\nTre automatismi")[0]
+    for voce in ("⌘⇧N", "⌘⇧E", '"Unisci a…"', '"Cerca doppioni"'):
+        if voce not in funziona or voce in manca:
+            return "la guida non mette %s fra quello che funziona" % voce
     minimo = re.search(r"^ARTURO_MINIMO=(\S+)$", fonti, re.M)
     if not minimo or any("Arturo, versione %s o successiva" % minimo.group(1) not in t and "Arturo %s o successivo" % minimo.group(1) not in t
                          for t in testi.values()):
@@ -792,12 +854,14 @@ VELENI = [
     ('VB02', 'volta/beta/installa.sh', '  trap \'rm -rf "$fonte" "$lavoro"\' EXIT\n', ''),
     ('VB02', 'volta/beta/installa.sh', '    ln -s "$eseguibile" "$collegamento"\n', '    :\n'),
     ('VB02', 'volta/beta/installa.sh', '    open "$app" || say', '    open "$app"; open "$app" || say'),
-    ('VB02', 'arturo/installa-herdr.sh', 'if [ -n "$programma" ]; then\n  "$programma" check', 'if false; then\n  "$programma" check'),
+    ('VB02', 'arturo/installa-herdr.sh', 'if [ -n "$programma" ] && ! controlla_nuovo; then', 'if false; then'),
     ('VB03', 'volta/beta/installa.sh', '  if [ -x "$eseguibile" ]; then\n    versione=', '  if false; then\n    versione='),
     ('VB03', 'volta/beta/installa.sh', '    if k not in c and v:', '    if v:'),
     ('VB03', 'volta/beta/installa.sh', '    if [ -n "$base" ]; then PROJECTS_BASE=$base\n', '    if false; then PROJECTS_BASE=$base\n'),
     ('VB02', 'volta/beta/installa.sh', '    else PROJECTS_BASE=$HOME/Progetti; fi', '    else PROJECTS_BASE=$HOME/Documents/ClaudeCode; fi'),
     ('VB02', 'volta/beta/installa.sh', '  export PROJECTS_BASE\n', ''),
+    ('VB03', 'volta/beta/installa.sh', 'scritto=$(tar -xzf "$pacco" -C "$lavoro" 2>&1) ||', 'tar -xzf "$pacco" -C "$lavoro"; false &&'),
+    ('VB03', 'volta/beta/installa.sh', '    sys.exit(3)\n', '    c = {}\n'),
     ('VB02', 'volta/beta/installa.sh', '    elif [ -d "$HOME/Documents/ClaudeCode" ]; then', '    elif false; then'),
     ('VB02', 'volta/beta/installa.sh', '    if [ "$documenti" = 1 ]; then', '    if true; then'),
     ('VB02', 'volta/beta/installa.sh', '    "$HOME/Documents"|"$HOME/Documents/"*) documenti=1 ;;', '    "$HOME/Documenti"*) documenti=1 ;;'),
@@ -808,7 +872,7 @@ VELENI = [
     ('VB03', 'volta/beta/installa.sh', '  if [ ! -e "$collegamento" ] && [ ! -L "$collegamento" ]; then', '  if true; then'),
     ('VB03', 'volta/beta/installa.sh', ' && [ ! -x "$HOME/.local/bin/herdr-core" ]; then', '; then'),
     ('VB03', 'volta/beta/installa.sh', '  if [ "${VOLTA_BETA_NON_APRIRE:-0}" != 1 ]; then', '  if true; then'),
-    ('VB04', 'volta/beta/volta-beta', '    print("Volta è a posto." if not g else "Per riprovare subito: volta-beta aggiorna")\n    return 1 if g else 0', '    print("Volta è a posto." if not g else "Per riprovare subito: volta-beta aggiorna")\n    return 0'),
+    ('VB04', 'volta/beta/volta-beta', '    print("Volta è a posto." if not g else consiglio(s))\n    return 1 if g else 0', '    print("Volta è a posto." if not g else consiglio(s))\n    return 0'),
     ('VB04', 'volta/beta/volta-beta', '    if not s["orario"]["acceso"]:', '    if False:'),
     ('VB04', 'volta/beta/volta-beta', '    if not s["arturo"]["radice"]:', '    if False:'),
     ('VB04', 'volta/beta/volta-beta', '    if s["scarico"].get("esito") == "errore":', '    if False:'),
@@ -818,6 +882,11 @@ VELENI = [
     ('VB04', 'volta/beta/volta-beta', '"--web", ', ''),
     ('VB04', 'volta/beta/volta-beta', '        comando += ["--title", titolo]', '        pass'),
     ('VB04', 'volta/beta/volta-beta', '    print(__doc__.strip())\n    return 2', '    print(__doc__.strip())\n    return 0'),
+    ('VB04', 'volta/beta/volta-beta', '    if s["mod"]["esito"] == "compromesso":\n        g.append', '    if False:\n        g.append'),
+    ('VB04', 'volta/beta/volta-beta', '    if s["mod"]["esito"] == "compromesso":\n        return', '    if False:\n        return'),
+    ('VB04', 'volta/beta/volta-beta', '    if s["config_rotta"]:\n        g.append', '    if False:\n        g.append'),
+    ('VB04', 'volta/beta/volta-beta', '    elif riga.startswith("RIMANDATO"):', '    elif False:'),
+    ('VB04', 'volta/beta/volta-beta', '    elif riga.startswith("OCCUPATO"):', '    elif False:'),
     ('VB05', 'volta/beta/disinstalla.sh', 'if [ "$si" != 1 ]; then', 'if false; then'),
     ('VB05', 'volta/beta/disinstalla.sh', '  if [ -e "$resto" ]; then rm -rf "$resto"; fi', '  :'),
     ('VB05', 'volta/beta/disinstalla.sh', 'if [ -L "$collegamento" ] && [ "$(readlink "$collegamento")" = "$eseguibile" ]; then rm -f "$collegamento"; fi', 'if [ -L "$collegamento" ]; then rm -f "$collegamento"; fi'),
@@ -826,7 +895,11 @@ VELENI = [
     ('VB05', 'volta/beta/disinstalla.sh', '  "$eseguibile" do app.quit >/dev/null 2>&1 </dev/null || true', '  :'),
     ('VB05', 'volta/beta/disinstalla.sh', '"$py" "$app_home/volta_mod.py" disattiva >/dev/null', '"$py" "$app_home/volta_mod.py" stato >/dev/null'),
     ('VB05', 'volta/beta/disinstalla.sh', 'rm -rf "$HOME/.local/share/volta-beta"', ':'),
-    ('VB05', 'volta/beta/disinstalla.sh', 'rm -f "$HOME/Library/Logs/volta-mod.log"', ':'),
+    ('VB05', 'volta/beta/disinstalla.sh', '"$HOME/Library/Logs/volta-mod.log" ', ''),
+    ('VB05', 'volta/beta/disinstalla.sh', '"$HOME/Library/Logs/volta-mod.3.log" ', ''),
+    ('VB05', 'volta/beta/disinstalla.sh', ' "$HOME/Library/Logs/volta-core.log"', ''),
+    ('VB05', 'volta/beta/disinstalla.sh', 'if grep -qF "$segno_comando" "$HOME/.local/bin/volta" 2>/dev/null; then', 'if false; then'),
+    ('VB05', 'volta/beta/disinstalla.sh', 'if grep -qF "$segno_comando" "$HOME/.local/bin/volta" 2>/dev/null; then', 'if true; then'),
     ('VB05', 'volta/beta/disinstalla.sh', 'rm -f "$HOME/.local/bin/volta-beta"', ':'),
     ('VB05', 'volta/beta/disinstalla.sh', 'if [ -d "$app" ]; then rm -rf "$app"; tolti="$tolti l\'app,"; fi', ':'),
     ('VB06', 'volta/beta/volta-beta', '    if argv[:1] == ["segnala"]:', '    if argv[:1] == ["segnalazione"]:'),
@@ -841,6 +914,7 @@ VELENI = [
     ('VB06', 'volta/beta/GUIDA.md', 'Ogni ora Volta cerca', 'Ogni ora (#6217) Volta cerca'),
     ('VB06', 'volta/beta/GUIDA.md', 'Volta gira sopra Herdr e', 'Volta gira sopra Herdr, come da ' + NOME_FINTO + ', e'),
     ('VB06', 'volta/beta/GUIDA.md', 'Volta gira sopra Herdr e', 'Volta gira sopra Herdr, come su ' + NOME_FINTO.split()[0].lower() + '-' + NOME_FINTO.split()[1] + ', e'),
+    ('VB06', 'volta/beta/GUIDA.md', '- le note sulla finestra: ⌘⇧N ne scrive una, ⌘⇧E apre l\'elenco.\n', ''),
     ('VB06', 'volta/beta/GUIDA.md', 'fermo da 30 minuti', 'fermo da 10 minuti'),
     ('VB06', 'volta/beta/GUIDA.md', '| `volta-beta aggiorna` | ', '| `volta-beta rinnova` | '),
     ('VB06', 'volta/beta/GUIDA.md', 'non seguirlo. Quell\'avviso', 'non seguirlo — quell\'avviso'),
