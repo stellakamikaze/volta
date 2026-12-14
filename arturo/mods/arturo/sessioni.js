@@ -391,15 +391,14 @@ export const ordineVisto = (gruppi, chiusi = new Set()) => (gruppi ?? []).flatMa
 // Il testo che porta Claude su un todo in una sessione già aperta (Lavoraci: apri di aperture.js).
 export const testoTodo = (t) => `Lavoriamo sul todo #${t.id}: ${t.titolo}`;
 // L'Orchestratore (Fase 2 del piano del 20/11/2026, #6185): la Coda diventa il posto da cui si guidano tutte le
-// sessioni. In cima le sessioni per stato, sotto i gruppi di prima (bozze, tocca a te, decidi tu), in fondo i
-// permessi approvati da Arturo oggi, chiusi di serie. Le chiuse e le addormentate restano fuori. Le righe di
+// sessioni, raccolte per stato. Le chiuse e le addormentate restano fuori. Le righe di
 // sessione hanno `vista: "sessione"`; una carta non ha `vista`.
 // "Non rispondono" (22/11/2026, step 2 del piano dell'Orchestratore): le sessioni di una macchina che non
 // risponde, con l'ultima fase letta. Prima stavano nella loro fase: la macchina Windows, spenta dal 13/11, aveva
 // sessioni in "Lavorano" da 9 giorni. Il gruppo è chiuso di serie e non entra nel conto della testata.
 // Dal 10/12/2026 il Direttore stretto: solo le sessioni ferme su di te (risposte della persona: "giro le schede a
 // mano"; l'avviso per domanda, permesso, errore e lavoro finito; bozze e task fuori, stanno in Da fare). Lavorano,
-// le bozze, i task UF e i permessi approvati non hanno più un gruppo.
+// le bozze, i task e i permessi approvati non hanno più un gruppo.
 export const GRUPPI_ORCHESTRA = [
   ["aspettano", "Ti aspettano"],
   ["errori", "Errori"],
@@ -483,7 +482,7 @@ export function gruppiOrchestra(carte, righe, adesso = Date.now()) {
   }
   return GRUPPI_ORCHESTRA.map(([chiave, nome]) => ({ chiave, nome, carte: per.get(chiave) })).filter((g) => g.carte.length);
 }
-// Il Direttore in una lista sola dal 10/12/2026: le sessioni ferme su di te. I compiti (bozze, task UF) stanno in
+// Il Direttore in una lista sola dal 10/12/2026: le sessioni ferme su di te. I compiti (bozze, task) stanno in
 // Da fare. Ogni voce: [chiave, nome, gruppi].
 export const SEZIONI_DIRETTORE = [
   ["sessioni", "Sessioni", ["aspettano", "errori", "comando", "nonrispondono"]],
@@ -763,7 +762,7 @@ export function azioniCarta(c) {
   if (ri >= 0) return { forte: { ...opz[ri], testo: `Rispondi: ${opz[ri].testo}`, tasto: "Invio" }, altre: [...opz.filter((_x, i) => i !== ri), apri], quiete };
   const r = testoPiano(String(c?.raccomandazione ?? "").trim());
   if (r) return { forte: { gesto: "rac", testo: `Rispondi: ${r}`, tasto: "Invio" }, altre: [...opz, apri], quiete };
-  return { forte: { ...apri, tasto: invioApre(c) ? "Invio" : "T" }, altre: opz, quiete };
+  return { forte: { ...apri, tasto: "Invio" }, altre: opz, quiete };
 }
 // Il permesso di una carta del giudice, da leggere: la domanda è "Strumento: argomento" (riga_di di
 // giudice-permessi.py). Torna { cosa, testo }: cosa dice in italiano lo strumento ("Comando" per Bash, "File"
