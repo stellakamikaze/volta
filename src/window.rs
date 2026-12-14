@@ -1421,6 +1421,18 @@ impl AppWindow {
         }
     }
 
+    /// Volta: the person chose or typed, so the space they see is theirs. The one saved for a machine
+    /// that is away must not take the window (and the keyboard) when it comes back; its tabs and panes
+    /// are still restored. Before any space is shown there is nothing to keep.
+    fn keep_shown_space(&mut self) {
+        let Some(shown) = self.model.active_space().map(|s| s.id.clone()) else { return };
+        if let Some(view) = &mut self.initial_view {
+            view.active = None;
+        }
+        // `active` may still name a space that left with its machine: coming back, it would be shown.
+        self.model.active = Some(shown);
+    }
+
     /// What installing layouts kept of the person's own, as toasts.
     fn show_layout_notes(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         for clone in mods::take_sync_notes() {
@@ -3289,10 +3301,13 @@ impl AppWindow {
     }
 
     fn run_key(&mut self, name: &str, args: Value, window: &mut Window, cx: &mut Context<Self>) {
+        self.keep_shown_space(); // a bound key never reaches capture_key_down
         // Close the dialog holding the keyboard, not the terminal behind it.
         let implicit_close = match crate::keys::current(name).as_str() {
             "tab.close" => Self::arg(&args, "id").is_none(),
             "pane.close" => Self::arg(&args, "pane").is_none(),
+            // Volta: what Cmd W (Ctrl W) runs here. A tab's X runs arturo.volta-chiudi-<id>, its own name.
+            "arturo.volta-chiudi" => true,
             _ => false,
         };
         if implicit_close && self.overlays.iter().any(|o| o.kind.modal_keys())
@@ -3419,7 +3434,11 @@ impl AppWindow {
             && let Err(error) = self.require_document(space.machine.as_deref())
         { return json!({"error":error}); }
         self.reply = None;
+        let shown = self.model.active.clone();
         self.dispatch(name, &args, person, window, cx);
+        if self.model.active != shown {
+            self.keep_shown_space();
+        }
         self.flush_documents(false, window, cx);
         self.reply.take().unwrap_or_else(|| json!({ "ok": true }))
     }
@@ -4119,14 +4138,14 @@ impl AppWindow {
                         Ok(true) => {}
                         Ok(false) => return self.fail("no update is ready yet"),
                         Err(error) => {
-                            let reason = format!("Couldn't replace Herdr's files: {error}.");
-                            return self.fail(if cfg!(windows) { format!("Close Herdr's terminals (or restart Windows) and try again. {reason}") } else { reason });
+                            let reason = format!("Couldn't replace Volta's files: {error}.");
+                            return self.fail(if cfg!(windows) { format!("Close Volta's terminals (or restart Windows) and try again. {reason}") } else { reason });
                         }
                     }
                     self.drain_documents(window, cx);
                 }
                 if !crate::update::relaunch() && !updating {
-                    return self.fail("cannot restart Herdr; close and reopen it to switch");
+                    return self.fail("cannot restart Volta; close and reopen it to switch");
                 }
                 cx.quit();
             }
@@ -4540,7 +4559,7 @@ impl AppWindow {
             Request::Run { name, args } => self.run(&name, args, window, cx),
             Request::OpenOverlay { id, spec } => self.open_overlay(id, spec, window, cx),
             Request::CloseOverlay { id } => self.close_overlay(&id, window, cx),
-            Request::SetWindowTitle(title) => window.set_window_title(title.as_deref().unwrap_or("Herdr")),
+            Request::SetWindowTitle(title) => window.set_window_title(title.as_deref().unwrap_or("Volta")),
             Request::SetBadge(text) => crate::badge::set(text.as_deref()),
             Request::Refresh => self.refresh_mods(cx),
             Request::SharedChanged => self.refresh_snapshot_mods(cx),
@@ -6354,6 +6373,7 @@ impl Render for AppWindow {
                 }
             }))
             .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
+                this.keep_shown_space();
                 if ev.keystroke.key == "escape" {
                     if this.pane_drag.is_some() {
                         this.cancel_pane_drag(cx);
@@ -6363,7 +6383,10 @@ impl Render for AppWindow {
                     }
                 }
             }))
-            .capture_any_mouse_down(cx.listener(|this, ev: &MouseDownEvent, _, _| this.pointer = ev.position))
+            .capture_any_mouse_down(cx.listener(|this, ev: &MouseDownEvent, _, _| {
+                this.keep_shown_space();
+                this.pointer = ev.position;
+            }))
             .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, window, cx| {
                 this.drag_window(ev, window);
                 if this.drag.is_none() {
@@ -8253,11 +8276,11 @@ export default class TestSettings extends Settings {
             this.sync(window, cx);
             this.open_overlay("bottom".into(), json!({"kind": "dialog"}), window, cx);
             for kind in ["dialog", "popup"] {
-                for name in ["tab.close", "pane.close"] {
+                for name in ["tab.close", "pane.close", "arturo.volta-chiudi"] {
                     let mut bindings = vec![None, Some(json!({}))];
                     if name == "tab.close" {
                         bindings.extend([Some(json!({"confirmed": true})), Some(json!({"id": null})), Some(json!({"id": null, "confirmed": true}))]);
-                    } else {
+                    } else if name == "pane.close" {
                         bindings.push(Some(json!({"pane": null})));
                     }
                     for args in bindings {
@@ -8275,6 +8298,85 @@ export default class TestSettings extends Settings {
                 }
             }
         }));
+    }
+
+    #[test]
+    fn a_machine_that_comes_back_leaves_the_person_where_they_are() {
+        in_own_process_with("machine_comes_back", &[("VOLTA_DIMENTICA_SECONDI", "0")]);
+    }
+
+    /// Volta: a machine's return (after ten silent minutes, out of the list and in again, or the first
+    /// connection after the start) shows its saved space only while the person has not chosen or typed.
+    #[gpui::test]
+    fn machine_comes_back(cx: &mut gpui::TestAppContext) {
+        use serde_json::json;
+        use crate::{mirror::{Document, View}, mirror_sync::Outcome};
+        if !running_alone("machine_comes_back") {
+            return;
+        }
+        let (view, cx) = open_window(cx, "unused", "", json!({
+            "id": "root", "type": "block", "content": { "tab": "active" }
+        }));
+        let document = |ids: &[&str]| {
+            let mut m = crate::model::Model::default();
+            for id in ids {
+                m.add_space(id, "", "/tmp", crate::model::Tab::new(&format!("tb-{id}"), "", &format!("p-{id}"), &format!("t-{id}")));
+            }
+            Document::capture(&m, None)
+        };
+        let (here, there) = (document(&["a", "b"]), document(&["s"]));
+        let listing = |state: Option<&str>| {
+            let mac = state.map(|s| json!({ "name": "mac", "state": s, "since_ms": 1 }));
+            Some(json!({ "machines": mac.into_iter().collect::<Vec<_>>() }))
+        };
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        enum Person { Idle, Chooses, Types, Clicks }
+        #[derive(Clone, Copy, Debug, PartialEq)]
+        enum Gone { Silent, Unlisted, NotYetConnected }
+        for gone in [Gone::Silent, Gone::Unlisted, Gone::NotYetConnected] {
+            for person in [Person::Idle, Person::Chooses, Person::Types, Person::Clicks] {
+                let back = |this: &mut super::AppWindow, window: &mut gpui::Window, cx: &mut gpui::Context<super::AppWindow>| {
+                    this.documents_updated(listing(Some("connected")), vec![], window, cx);
+                    this.documents_updated(None, vec![("mac".into(), Outcome::Read(there.clone(), 1))], window, cx);
+                    this.sync(window, cx);
+                };
+                view.update_in(cx, |this, window, cx| {
+                    this.documents.clear();
+                    this.model = crate::model::Model::default();
+                    this.initial_view = None;
+                    this.documents.entry(String::new()).or_default().connected = true;
+                    this.documents_updated(None, vec![(String::new(), Outcome::Read(here.clone(), 1))], window, cx);
+                    if gone == Gone::NotYetConnected {
+                        // view.json, written when the person was on the other machine.
+                        let mut saved = View::capture(&this.model);
+                        saved.active = Some("mac/s".into());
+                        this.initial_view = Some(saved);
+                    } else {
+                        back(this, window, cx);
+                        this.run_as("space.select", json!({ "id": "mac/s" }), true, window, cx);
+                        assert_eq!(this.model.active_space().map(|s| s.id.as_str()), Some("mac/s"));
+                        this.documents_updated(listing((gone == Gone::Silent).then_some("unavailable")), vec![], window, cx);
+                    }
+                    this.sync(window, cx);
+                    assert!(this.model.space("mac/s").is_none(), "{gone:?}: its spaces left the window");
+                    assert_eq!(this.model.active_space().map(|s| s.id.as_str()), Some("a"));
+                    if person == Person::Chooses {
+                        this.run_as("space.select", json!({ "id": "b" }), true, window, cx);
+                    }
+                });
+                match person {
+                    Person::Types => cx.simulate_keystrokes("x"),
+                    Person::Clicks => cx.simulate_click(gpui::point(gpui::px(200.0), gpui::px(200.0)), gpui::Modifiers::default()),
+                    _ => {}
+                }
+                view.update_in(cx, |this, window, cx| {
+                    back(this, window, cx);
+                    let wanted = match person { Person::Idle => "mac/s", Person::Chooses => "b", _ => "a" };
+                    assert_eq!(this.model.active_space().map(|s| s.id.as_str()), Some(wanted), "{gone:?}, {person:?}");
+                    assert!(this.model.space("mac/s").is_some_and(|s| s.active.is_some()), "its own tab is still restored");
+                });
+            }
+        }
     }
 
     #[test]
@@ -9222,7 +9324,7 @@ export default class Probe extends View {
             cx.window_title()
         };
         assert_eq!(title(json!("acorn"), cx).as_deref(), Some("acorn"));
-        assert_eq!(title(json!(null), cx).as_deref(), Some("Herdr"));
+        assert_eq!(title(json!(null), cx).as_deref(), Some("Volta"));
     }
 
     include!("window/pane_size_tests.rs");
