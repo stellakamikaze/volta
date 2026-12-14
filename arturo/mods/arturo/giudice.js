@@ -1,15 +1,13 @@
 // Il giudice dei permessi e le risposte della Coda (#5585, settimo pezzo): G che accende o spegne il giudice
 // su tutte le macchine e lo rimette su quelle tornate, la checklist di /inizio, la risposta su una carta della
-// Coda (dialogo, permesso, gesto, carta UF) e la lettura delle carte UF dal capo. Metodi di Volta: volta.js li
+// Coda (dialogo, permesso, gesto) e la lettura dei giudizi del capo. Metodi di Volta: volta.js li
 // mette sulla classe.
 
-import { RIMANDA_MS, appesa, canaleRisposta, checklistMandata, chiave, dopoRisposta, gestoCoda, gestoPermesso, giudiceDaRimettere, giudiceDopo, lascia, rigaRisposta, scriviA, statoGiudice, testoPerSessione, testoPiano, tettoDi, titolo, vociRipartenza } from "./sessioni.js";
+import { appesa, canaleRisposta, checklistMandata, chiave, dopoRisposta, gestoCoda, gestoPermesso, giudiceDaRimettere, giudiceDopo, lascia, rigaRisposta, scriviA, statoGiudice, testoPerSessione, testoPiano, tettoDi, titolo, vociRipartenza } from "./sessioni.js";
 import { apriChecklist } from "./checklist.js";
-import { apriLink, esito, leggiGiudiceVoluto, nomeMacchina, prendiCarteUf, registra, scriviGiudiceVoluto, todo } from "./dati.js";
-import { gestoUf } from "./azioni.js";
+import { esito, leggiGiudiceVoluto, nomeMacchina, prendiCarteUf, registra, scriviGiudiceVoluto } from "./dati.js";
 import { giudiceSu, registraRisposta, rispondiPermesso, rispondiSessione, scartaCarta, schedeRisposta } from "./risposte.js";
 import { notify, setShared, shared } from "herdr";
-import { nuova, portaSulTodo } from "./aperture.js";
 import { terminale } from "./casa.js";
 
 // I metodi di Volta (volta.js) staccati qui; volta.js li mette sulla classe con Object.assign.
@@ -103,7 +101,6 @@ export const giudice = {
   // sessione e la riprende con la risposta. Se non arriva, la sessione si apre come per il dialogo.
   // Ogni risposta va nel registro (volta_carte.py risposta). La carta esce subito dalla Coda.
   rispondiCoda(k, testo, cx, p = null, riga = false) {
-    if (/^(uf|bozza):/.test(String(k))) return this.rispondiUf(k, testo, cx, p);
     const s = this.trovaId(k);
     if (!s || !testo) return;
     const carta = (shared("arturo.coda") ?? []).find((x) => x?.chiave === k);
@@ -185,8 +182,8 @@ export const giudice = {
   },
 
   // "arturo.coda-gesto-<chiave>-<esadecimale>" (16/11/2026): Già fatto, Scarta, Note o un'opzione col
-  // commento di C. gestoCoda() di sessioni.js dice cosa fa il gesto; Scarta di una sessione o di una bozza
-  // toglie la carta da questa macchina (scartate.json), il resto passa da rispondiCoda e rispondiUf.
+  // commento di C. gestoCoda() di sessioni.js dice cosa fa il gesto; Scarta toglie la carta
+  // da questa macchina (scartate.json), il resto passa da rispondiCoda.
   gestoDaCoda(k, gesto, commento, cx) {
     const c = (shared("arturo.coda") ?? []).find((x) => x?.chiave === k);
     const p = gestoCoda(c, gesto, commento);
@@ -200,8 +197,8 @@ export const giudice = {
     notify({ title: "Tolta dal Direttore", body: c.domanda, level: "info", timeout: 4000 });
   },
 
-  // Le carte UF dal capo (volta_capo.py prendi, #5722). Un capo che non risponde lascia le carte di prima,
-  // segnate vecchie dallo script; uno script che non risponde lascia le carte com'erano.
+  // I giudizi del capo sulle carte delle sessioni (volta_capo.py prendi, #5723). Un capo che non risponde lascia
+  // quelli di prima, e così uno script che non risponde.
   leggiUf(cx) {
     if (this.leggoUf) return;
     const mio = (this.leggoUf = Date.now());
@@ -210,53 +207,6 @@ export const giudice = {
         const d = await prendiCarteUf();
         if (d) { this.uf = d; this.aggiornaCoda(); cx.notify(); }
       } finally { lascia(this, "leggoUf", mio); }
-    });
-  },
-
-  // La risposta su una carta UF (#5722): il gesto di gestoUf() di azioni.js. Un task si scrive con
-  // `arturo todo` su questa macchina (il titolo atteso ferma il gesto se il task è cambiato); Apri porta
-  // Claude sul task, o Gmail in Firefox per una bozza; Riscrivi fa nascere Claude con /posta. La carta
-  // resta fuori dalla Coda fino al giro dopo del capo (senzaRisposte); se il gesto non riesce, torna.
-  rispondiUf(k, testo, cx, p = null) {
-    const c = (shared("arturo.coda") ?? []).find((x) => x?.chiave === k);
-    const g = gestoUf(c, testo, { nota: p?.nota });
-    if (!g) return notify({ title: "Questa carta non c'è più", body: "Il Direttore si rilegge fra poco.", level: "warning" });
-    const torna = (titoloAvviso, body) => {
-      this.risposte = { ...(this.risposte ?? {}) };
-      delete this.risposte[k];
-      this.aggiornaCoda();
-      notify({ title: titoloAvviso, body, level: "warning", timeout: 8000 });
-      cx.notify();
-    };
-    this.risposte = { ...(this.risposte ?? {}), [k]: Date.now() + (g.azione === "rimanda" ? RIMANDA_MS : 0) };
-    this.aggiornaCoda();
-    registraRisposta(rigaRisposta(c, p?.scelta ?? testo, "uf", "ok", null, p?.nota));
-    if (g.azione === "rimanda" || g.azione === "giafatto") return notify({ title: g.esito, body: c.domanda, level: "info", timeout: 4000 });
-    cx.spawn(async () => {
-      if (g.azione === "link") { if (!(await apriLink(g.url))) torna("Gmail non si apre", c.domanda); return; }
-      if (g.azione === "nuova") { terminale(); await nuova(g.prompt); return; }
-      // il commento della Coda va sul task prima del gesto: un gesto che chiude il task non lo perde
-      for (const argv of g.prima ?? []) {
-        const n = await todo(argv);
-        if (!n.ok) return torna("Il commento non è arrivato sul task", n.errore ?? c.domanda);
-      }
-      if (g.azione === "apri") {
-        terminale();
-        await portaSulTodo(g.progetto, g.todo);
-        return;
-      }
-      const r = await todo(g.argv);
-      setShared("arturo.scritto", Date.now());
-      // "A Claude": il task passa a Claude e Claude ci lavora subito, nella sessione del progetto se c'è,
-      // altrimenti in una nuova con /inizio. La persona resta nella Coda.
-      if (r.ok && g.poi) {
-        notify({ title: g.esito, body: c.domanda, level: "success", timeout: 5000 });
-        await portaSulTodo(g.poi.progetto, g.poi.todo);
-        return;
-      }
-      if (r.ok) return notify({ title: g.esito, body: c.domanda, level: "success", timeout: 4000 });
-      torna(r.codice === 2 ? "Questo task è cambiato nel frattempo" : "Non sono riuscito a scrivere il task",
-        r.codice === 2 ? "La carta torna in Coda: riprova dopo il giro del capo." : r.errore);
     });
   },
 };

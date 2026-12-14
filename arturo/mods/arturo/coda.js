@@ -2,7 +2,7 @@
 // terminale, tutto ciò che le sessioni e i task aspettano dalla persona, di ogni macchina.
 // Dal 18/11/2026 è un elenco e non più una carta per volta (richiesta: "non mi permette di capire chiaramente
 // quali sono le cose pending, come nella schermata Su cosa lavorare"): i gruppi per chi agisce come nella
-// checklist (gruppoCarta di sessioni.js), una riga per carta con le opzioni in pulsanti fitti, e la riga
+// checklist, una riga per carta con le opzioni in pulsanti fitti, e la riga
 // scelta aperta con la domanda intera, le prove e i gesti. Le carte le mette in ordine la barra (volta.js,
 // shared arturo.coda, carte() e ordineCoda() di sessioni.js); ⌘J scrive il segno arturo.coda.apri
 // (barra.js) e la vista riparte dalla prima riga.
@@ -291,12 +291,10 @@ export class Coda {
     if (this.sopra !== prima) cx.notify();
   }
 
-  // T: la sessione nella sua scheda, con lo stesso gesto del clic sull'elenco. Su una carta UF (#5722) è
-  // il gesto Apri: Claude sul task, Gmail per una bozza.
+  // T: la sessione nella sua scheda, con lo stesso gesto del clic sull'elenco.
   apri(c) {
-    if (c.origine === "uf") return this.rispondi(c, "Apri");
     terminale();
-    // una riga di sessione o di permesso porta la chiave della sessione in `sessione`
+    // una riga di sessione porta la chiave della sessione in `sessione`
     run(`arturo.volta-${c.vista ? c.sessione : c.chiave}`);
   }
 
@@ -404,7 +402,7 @@ export class Coda {
           const su = Boolean(c) && x.chiave === c.chiave;
           // per progetto la riga dice il suo stato, che l'intestazione non dice più
           const stato = g.stati?.[x.chiave] ?? null;
-          figli.push(x.vista === "sessione" ? this.rigaSessione(t, x, su) : x.vista === "giudizio" ? this.rigaGiudizio(t, x, su) : this.riga(t, x, su, stato));
+          figli.push(x.vista === "sessione" ? this.rigaSessione(t, x, su) : this.riga(t, x, su, stato));
         }
       }
     }
@@ -512,21 +510,9 @@ export class Coda {
       .when(Boolean(DENTRO_GRUPPO[g.chiave]), (el) => el.child(div().text_size(TESTO.nota).text_color(t.dim).child(`· ${DENTRO_GRUPPO[g.chiave]}`)));
   }
 
-  // Cosa dice una riga: il titolo, la riga sotto e dove viene. Su un task UF il titolo è il task (domanda):
-  // il titolo della carta ("Task #5256 · Decidi tu") è solo il gruppo, che l'intestazione dice già.
+  // Cosa dice una riga: il titolo, la riga sotto e dove viene.
   testi(c) {
-    const uf = c.origine === "uf";
-    const bozza = uf && c.fonte === "bozza";
     const quando = c.quando ? daQuanto(new Date(c.quando).toISOString()) : "";
-    if (uf && !bozza) {
-      return { titolo: testoPiano(c.domanda) || c.titolo || "",
-        sotto: "",
-        dove: [c.progetto ? nomeProgetto(c.progetto) : "", c.todo?.id ? `#${c.todo.id}` : "", c.esito, c.vecchia ? "il capo non risponde, lettura vecchia" : ""].filter(Boolean).join(" · ") };
-    }
-    if (bozza) {
-      return { titolo: c.titolo ?? "", sotto: testoPiano(c.domanda),
-        dove: ["Gmail", c.esito, c.vecchia ? "il capo non risponde, lettura vecchia" : ""].filter(Boolean).join(" · ") };
-    }
     return { titolo: c.titolo ?? "", sotto: testoPiano(c.riassunto || c.domanda),
       dove: [c.progetto ? nomeProgetto(c.progetto) : "Senza progetto", nomeMacchina(c.host), quando].filter(Boolean).join(" · ") };
   }
@@ -628,33 +614,9 @@ export class Coda {
         .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground)));
   }
 
-  // Un permesso approvato da Arturo oggi: il passo, la sessione e il perché. Invio o T aprono la sessione.
-  rigaGiudizio(t, r, scelta) {
-    const quando = r.quando ? daQuanto(new Date(r.quando).toISOString()) : "";
-    const di = [r.di, r.progetto ? nomeProgetto(r.progetto) : "", nomeMacchina(r.host), quando].filter(Boolean).join(" · ");
-    return v_flex().id(`coda-r-${r.chiave}`).w_full().px(SPAZIO.m).py(SPAZIO.xs).gap(SPAZIO.xs).rounded(RAGGIO.riga).cursor_pointer()
-      .when(scelta, (el) => el.bg(t.selected).py(SPAZIO.s + 2))
-      .when(!scelta, (el) => el.hover((s) => s.bg(t.hover)))
-      .on_hover((h, cx) => this.passaRiga(r.chiave, h, cx))
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => this.scegli(r, cx))
-      .child(h_flex().w_full().min_h(PULSANTE.fitto).gap(SPAZIO.m + 2).items_center()
-        .child(svg(ICONA("circle-check")).size(12).flex_none().text_color(t.done ?? t.accent))
-        .child(div().flex_1().min_w(0).when(!scelta, (el) => el.truncate()).when(scelta, (el) => el.whitespace_normal())
-          .font_family("Atkinson Hyperlegible Mono").text_size(TESTO.nota).text_color(t.foreground).child(r.titolo ?? ""))
-        .when(!scelta, (el) => el.child(div().flex_shrink(1).min_w(0).max_w(260).truncate().text_size(TESTO.nota).text_color(t.dim).child(di)))
-        .when(!scelta, (el) => el.child(this.destra(t, r, false, "", t.dim))))
-      .when(scelta, (el) => el.child(div().pl(RIENTRO).truncate().text_size(TESTO.nota).text_color(t.muted).child(di)))
-      .when(scelta && Boolean(r.motivo), (el) => el.child(div().pl(RIENTRO).w_full().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
-        .child(`Perché: ${motivoPermesso(r.motivo)}`)))
-      .when(scelta, (el) => el.child(h_flex().pl(RIENTRO).gap(SPAZIO.m).pt(SPAZIO.s)
-        .child(this.forte(t, "coda-apri", "Apri la sessione", "Invio", () => this.apri(r)))));
-  }
-
   // La riga scelta, aperta. Un permesso: cosa vuole fare (il comando intero, in carattere fisso) e perché Arturo
   // lo lascia a te. Le altre carte: la domanda intera, il riassunto, le doppie, le prove. Poi il campo della nota.
   dettaglio(t, c, sotto, cmd) {
-    const uf = c.origine === "uf";
     const domanda = testoPiano(c.domanda);
     const motivo = motivoPermesso(c.motivo);
     return v_flex().pl(RIENTRO).gap(SPAZIO.m).pt(SPAZIO.xs)
@@ -662,7 +624,7 @@ export class Coda {
         .child(div().text_size(TESTO.nota).text_color(t.muted).child(cmd.cosa))
         .child(div().id("coda-comando").w_full().px(SPAZIO.m + 2).py(SPAZIO.m).rounded(RAGGIO.controllo).bg(t.background).border_1().border_color(t.border)
           .whitespace_normal().font_family("Atkinson Hyperlegible Mono").text_size(TESTO.etichetta).text_color(t.foreground).child(cmd.testo))))
-      .when(!cmd && !uf && Boolean(domanda) && domanda !== sotto, (el) => el.child(div().w_full().whitespace_normal().text_size(TESTO.riga).text_color(t.foreground).child(domanda)))
+      .when(!cmd && Boolean(domanda) && domanda !== sotto, (el) => el.child(div().w_full().whitespace_normal().text_size(TESTO.riga).text_color(t.foreground).child(domanda)))
       .when(Boolean(motivo), (el) => el.child(div().w_full().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
         .child(`Arturo non lo approva da solo: ${motivo}.`)))
       .when(Boolean(c.chiedePermesso), (el) => el.child(div().w_full().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)

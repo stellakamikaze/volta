@@ -196,7 +196,7 @@ export const codasposta = {
   // svuotavano l'Orchestratore fino al giro dopo. Le carte vengono dalle sessioni visibili, come le righe: una
   // sessione chiusa da te o in congedo non ha carta.
   aggiornaCoda() {
-    // dal 10/12/2026 il Direttore tiene solo le sessioni: i task e le bozze del capo (carteUf) stanno in Da fare
+    // dal 10/12/2026 il Direttore tiene solo le sessioni: i task e le bozze stanno in Da fare
     if (!this.dati) return;
     const cc = fondiDoppie(senzaScartate(senzaRisposte(ordineCoda(conCapo(carte(this.vis()?.sessioni), this.uf)), this.risposte), this.scartate));
     if (JSON.stringify(cc) !== JSON.stringify(shared("arturo.coda") ?? [])) setShared("arturo.coda", cc);

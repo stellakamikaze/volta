@@ -323,11 +323,10 @@ export function carte(lista) {
 }
 // L'ordine della Coda: prima ciò che solo la persona fa (invio, pagamento, segreto...), poi le sessioni
 // bloccate (un permesso, una domanda aperta), le scelte con la carta, quelle con la carta minima, le
-// review, i task UF "tocca a te" e "decidi tu" (origine "uf", gruppo "tu"|"decidi", step 5 del piano).
+// review.
 // A parità vince la più vecchia: aspetta da più tempo.
-export const RANGHI = ["umano", "blocco", "scelta", "minima", "review", "tu", "decidi"];
+export const RANGHI = ["umano", "blocco", "scelta", "minima", "review"];
 export function rangoCarta(c) {
-  if (c?.origine === "uf") return RANGHI.indexOf(c.gruppo === "tu" ? "tu" : "decidi");
   if (UMANI.includes(c?.tipo)) return RANGHI.indexOf("umano");
   if (c?.blocco) return RANGHI.indexOf("blocco");
   if (c?.tipo === "review") return RANGHI.indexOf("review");
@@ -372,7 +371,7 @@ export function tastoCoda(k, c) {
     const r = String(c.raccomandazione ?? "").trim();
     if (r) return { azione: "rispondi", testo: r, scelta: 0, accettata: true };
     // senza raccomandata Invio apre la sessione, come il pulsante forte (azioniCarta); mai su un permesso, dove
-    // Invio da solo non fa niente, né su un task UF, dove Apri fa partire Claude
+    // Invio da solo non fa niente
     return invioApre(c) ? { azione: "apri" } : null;
   }
   if (k === "right" || k === "down") return { azione: "salta" };
@@ -387,23 +386,14 @@ export function tastoCoda(k, c) {
   if (k === "escape") return { azione: "esci" };
   return null;
 }
-// Il gruppo di una carta, per chi agisce (18/11/2026: "non mi permette di capire chiaramente quali sono le
-// cose pending, come nella schermata Su cosa lavorare"): "sessioni", "bozze", "tu" o "decidi". I gruppi
-// dell'elenco, coi nomi, li fa gruppiOrchestra qui sotto.
-export function gruppoCarta(c) {
-  if (c?.origine !== "uf") return "sessioni";
-  if (c.fonte === "bozza") return "bozze";
-  return c.gruppo === "tu" ? "tu" : "decidi";
-}
 // Le carte nell'ordine in cui l'elenco le mostra, senza i gruppi chiusi: è l'ordine delle frecce.
 export const ordineVisto = (gruppi, chiusi = new Set()) => (gruppi ?? []).flatMap((g) => (chiusi.has(g.chiave) ? [] : g.carte));
-// Il testo che porta Claude su un todo, in una sessione già aperta o in una nuova senza progetto (Lavoraci,
-// Apri e A Claude dell'Orchestratore: apri e portaSulTodo di aperture.js).
+// Il testo che porta Claude su un todo in una sessione già aperta (Lavoraci: apri di aperture.js).
 export const testoTodo = (t) => `Lavoriamo sul todo #${t.id}: ${t.titolo}`;
 // L'Orchestratore (Fase 2 del piano del 20/11/2026, #6185): la Coda diventa il posto da cui si guidano tutte le
 // sessioni. In cima le sessioni per stato, sotto i gruppi di prima (bozze, tocca a te, decidi tu), in fondo i
 // permessi approvati da Arturo oggi, chiusi di serie. Le chiuse e le addormentate restano fuori. Le righe di
-// sessione hanno `vista: "sessione"`, quelle dei permessi `vista: "giudizio"`; una carta non ha `vista`.
+// sessione hanno `vista: "sessione"`; una carta non ha `vista`.
 // "Non rispondono" (22/11/2026, step 2 del piano dell'Orchestratore): le sessioni di una macchina che non
 // risponde, con l'ultima fase letta. Prima stavano nella loro fase: la macchina Windows, spenta dal 13/11, aveva
 // sessioni in "Lavorano" da 9 giorni. Il gruppo è chiuso di serie e non entra nel conto della testata.
@@ -480,8 +470,6 @@ export function gruppiOrchestra(carte, righe, adesso = Date.now()) {
   const inCoda = new Set();
   for (const c of carte ?? []) {
     if (!c) continue;
-    // una carta di task o di bozza (origine "uf") non ha più un gruppo: sta in Da fare
-    if (gruppoCarta(c) !== "sessioni") continue;
     if (c.origine === "sessione") inCoda.add(c.chiave);
     for (const k of Array.isArray(c.doppieChiavi) ? c.doppieChiavi : []) inCoda.add(k);
     // una domanda di più di FERMA_MS fa una sessione lasciata aperta: né qui né in "Hanno finito"
@@ -550,8 +538,7 @@ export const ordineSezioni = (sezioni, chiusi = new Set()) => (sezioni ?? []).fl
 // secondo clic (Chiudi con /fine).
 export function rapidiRiga(r) {
   if (!r) return [];
-  const apri = { id: "apri", icona: "terminal", testo: r.origine === "uf" ? "Apri" : "Apri la sessione", gesto: "apri" };
-  if (r.vista === "giudizio") return [apri];
+  const apri = { id: "apri", icona: "terminal", testo: "Apri la sessione", gesto: "apri" };
   if (r.vista === "sessione") {
     const v = Array.isArray(r.verbi) ? r.verbi : [];
     const out = [apri];
@@ -759,13 +746,12 @@ export const gestoPermesso = (testo) => (String(testo ?? "").trim() === APPROVA 
 // forte e dice l'azione; il tasto sta nel pulsante, non più in una riga di tasti in testa.
 //   permesso         Approva (forte, 1), Nega (2), Apri (T): Già fatto, Scarta e Nota non vogliono dire niente;
 //   una raccomandata "Rispondi: <raccomandata>" (forte, Invio), le altre opzioni coi numeri, Apri;
-//   nessuna          Apri (forte: Invio sulle sessioni, T sui task UF), le opzioni coi numeri.
+//   nessuna          Apri (forte: Invio), le opzioni coi numeri.
 // Fuori dal permesso, Nota, Già fatto e Scarta stanno in fondo, quieti. Ogni voce: { gesto, testo, tasto, i? }
 // con gesto "opzione" (i = indice in opzioni), "rac" (la raccomandazione libera), "apri", o NOTE, GIA_FATTO, SCARTA.
-export const invioApre = (c) => Boolean(c) && c.origine !== "uf" && c.tipo !== "permesso";
+export const invioApre = (c) => Boolean(c) && c.tipo !== "permesso";
 export function azioniCarta(c) {
-  const uf = c?.origine === "uf";
-  const apri = { gesto: "apri", testo: uf ? "Apri" : "Apri la sessione", tasto: "T" };
+  const apri = { gesto: "apri", testo: "Apri la sessione", tasto: "T" };
   if (c?.tipo === "permesso") {
     return { forte: { gesto: "opzione", i: 0, testo: APPROVA, tasto: "1" },
       altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [] };
@@ -892,37 +878,21 @@ export function senzaRisposte(lista, risposte, ora = Date.now()) {
   const rr = risposte && typeof risposte === "object" ? risposte : {};
   return (lista ?? []).filter((c) => {
     const q = Number(rr[c?.chiave]);
-    // una carta UF (#5722) resta fuori finché il capo non la rilegge dopo la risposta: un giro all'ora,
-    // con i task riletti dall'archivio. Rimanda di una bozza mette l'istante a domani (RIMANDA_MS).
-    if (c?.origine === "uf" && q > 0) return Number(c?.letto) > q;
     return !(q > 0 && ora - q < RISPOSTA_MS && !(Number(c?.quando) > q));
   });
 }
 
-// Le carte UF della Coda (#5722, step 5 del piano): i task che aspettano la persona e le bozze email non
-// partite, scritte dal giro orario del capo (volta_capo.py giro) e lette da ogni Volta con `volta_capo.py
-// prendi` ogni LETTURA_UF_MS. `d`: { letto (ms), carte, vecchia?, errore? }. Una carta tiene solo le chiavi
-// "uf:<numero>" e "bozza:<thread>", le sole che il comando della risposta sa portare (comandi.js).
+// Ogni quanto Volta rilegge dal capo i giudizi e la misura (leggiUf di giudice.js): il capo li rifà ogni ora.
 export const LETTURA_UF_MS = 5 * 60 * 1000;
-export const RIMANDA_MS = 24 * 3600 * 1000;
-export function carteUf(d) {
-  if (!d || !Array.isArray(d.carte)) return [];
-  const letto = Number(d.letto) || 0;
-  return d.carte.filter((c) => c && typeof c === "object" && /^(uf|bozza):[0-9A-Za-z]+$/.test(String(c.chiave ?? "")))
-    .map((c) => ({ ...c, origine: "uf", gruppo: c.gruppo === "tu" ? "tu" : "decidi",
-      opzioni: Array.isArray(c.opzioni) ? c.opzioni.map(String).slice(0, CODA_OPZIONI) : [],
-      prove: [], menu: false, minima: false, blocco: false, host: null, macchina: null,
-      quando: Number(c.quando) > 0 ? Number(c.quando) : 0, letto, vecchia: Boolean(d.vecchia) }));
-}
 
 // Il capo di gabinetto (#5723, step 6 del piano): il giro del capo giudica col modello le carte nuove e
 // scrive i giudizi delle sessioni in carte-uf.json (`giudizi`, per "s:<sessionId>", con l'istante della carta
-// giudicata); le carte UF arrivano già giudicate. conCapo mette il giudizio solo sulla stessa carta: una
+// giudicata). conCapo mette il giudizio solo sulla stessa carta: una
 // carta nuova della sessione aspetta il giro dopo. Una carta reversibile, che non sia di quelle che solo
 // la persona fa, ha "Lascia a Claude" come prima opzione; il segno non agisce da solo.
 export const LASCIA = "Lascia a Claude";
 export const TESTO_LASCIA = "Scegli tu e vai avanti: il passo è reversibile. Fallo e riportalo come fatto.";
-export const idCapo = (c) => (c?.origine === "uf" ? String(c?.chiave ?? "") : `s:${c?.sessionId ?? ""}`);
+export const idCapo = (c) => `s:${c?.sessionId ?? ""}`;
 export function conCapo(lista, d) {
   const gg = d?.giudizi && typeof d.giudizi === "object" ? d.giudizi : {};
   return (lista ?? []).map((c) => {
@@ -953,14 +923,10 @@ export function testoPerSessione(t) {
 
 // I gesti di ogni carta (16/11/2026): Già fatto, Scarta e Note, più il commento che C apre sul
 // pulsante sotto il cursore. Il comando porta gesto e commento insieme, in JSON esadecimale:
-// "arturo.coda-gesto-<chiave>-<esadecimale>". gestoCoda() dice cosa fa il gesto su ogni tipo di carta:
-//   sessione  un'opzione o la raccomandazione col commento "· Nota: …"; Già fatto scrive "L'ho già fatto io.";
-//             Note scrive il commento; Scarta toglie la carta senza scrivere (torna con una carta nuova);
-//   task UF   il gesto di gestoUf (Già fatto = Fatto), col commento come nota prima del gesto; Scarta col
-//             commento lo usa come motivo; Note è la nota;
-//   bozza     Già fatto la toglie fino al giro dopo del capo; Scarta la toglie per sempre da questa
-//             macchina; Note e Riscrivi col commento fanno riscrivere a Claude con le indicazioni.
-// Torna { azione: "rispondi"|"uf"|"scarta", testo?, scelta, nota } o null.
+// "arturo.coda-gesto-<chiave>-<esadecimale>". gestoCoda() dice cosa fa il gesto:
+// un'opzione o la raccomandazione va col commento "· Nota: …"; Già fatto scrive "L'ho già fatto io."; Note scrive
+// il commento; Scarta toglie la carta senza scrivere (torna con una carta nuova).
+// Torna { azione: "rispondi"|"scarta", testo?, scelta, nota } o null.
 export const GIA_FATTO = "Già fatto";
 export const SCARTA = "Scarta";
 export const NOTE = "Note";
@@ -977,24 +943,18 @@ export function gestoCoda(c, gesto, commento = "") {
   const g = String(gesto ?? "").trim();
   const n = String(commento ?? "").replace(/\s+/g, " ").trim().slice(0, COMMENTO_MAX);
   if (!c || !g) return null;
-  const uf = c.origine === "uf";
   if (g === NOTE && !n) return null;
-  if (g === SCARTA && (!uf || c.fonte === "bozza")) return { azione: "scarta", scelta: g, nota: n };
-  if (!uf) {
-    if (g === NOTE) return { azione: "rispondi", testo: n, scelta: g, nota: n };
-    const base = g === GIA_FATTO ? "L'ho già fatto io." : g;
-    return { azione: "rispondi", testo: n ? `${base} · Nota: ${n}` : base, scelta: g, nota: n };
-  }
-  if (g === NOTE) return { azione: "uf", testo: n, scelta: g, nota: "" };
-  return { azione: "uf", testo: g === GIA_FATTO && c.fonte !== "bozza" ? "Fatto" : g, scelta: g, nota: n };
+  if (g === SCARTA) return { azione: "scarta", scelta: g, nota: n };
+  if (g === NOTE) return { azione: "rispondi", testo: n, scelta: g, nota: n };
+  const base = g === GIA_FATTO ? "L'ho già fatto io." : g;
+  return { azione: "rispondi", testo: n ? `${base} · Nota: ${n}` : base, scelta: g, nota: n };
 }
-// Le carte scartate restano fuori: una bozza per sempre, una sessione finché non scrive una carta nuova.
+// Una carta scartata resta fuori finché la sua sessione non ne scrive una nuova.
 // `scartate`: chiave → istante della carta scartata (volta_carte.py scartate).
 export function senzaScartate(lista, scartate) {
   const ss = scartate && typeof scartate === "object" ? scartate : {};
   return (lista ?? []).filter((c) => {
     if (!c || !Object.prototype.hasOwnProperty.call(ss, c.chiave)) return true;
-    if (c.origine === "uf") return false;
     return Number(c.quando) > Number(ss[c.chiave]);
   });
 }
@@ -2961,6 +2921,11 @@ export function rigaMod(m, adesso = Date.now()) {
   if (m.esito === "errore" && m.giu_da && adesso / 1000 - m.giu_da > 86400) {
     const giorni = Math.floor((adesso / 1000 - m.giu_da) / 86400);
     return { testo: `mod ${m.corta} · non controllo da ${giorni} ${giorni === 1 ? "giorno" : "giorni"}`, avviso: m.motivo ?? "" };
+  }
+  // Il mod nuovo bocciato dal controllo dell'app da più di un giorno (#7506): prima la riga era quella di un mod a
+  // posto. Vale anche se l'ultimo giro è caduto per altro (rete, Volta al lavoro): lì `motivo` non parla del rifiuto.
+  if (m.rifiutata_da && adesso / 1000 - m.rifiutata_da > 86400) {
+    return { testo: `mod ${m.corta} · il mod nuovo non si carica`, avviso: (m.esito === "rifiutato" && m.motivo) || "l'app installata non accetta il mod nuovo" };
   }
   // Il core di Herdr che macOS non lascia aggiornare all'agente del core (volta_mod.py core, #6466): serve il
   // gesto in Gestione app. Dopo "non controllo da N giorni": con il controllo fermo l'esito del core è vecchio.
