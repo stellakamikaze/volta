@@ -543,9 +543,9 @@ def passa(st, righe):
     # questo nome: un nome inventato che comincia per "prova-" (una cartella prova, un compito "prova…")
     # non è una prova, e Volta la chiudeva senza /fine.
     # `aperto` (#7537, 14/12/2026): il turno non è finito, cioè l'ultima cosa è un messaggio senza risposta, un
-    # comando o il suo esito. Se il processo muore lì, alla riapertura Claude Code scrive "No response requested."
-    # e la sessione resta muta finché la persona scrive "Riprendi": è l'errore "interrotta". La stessa frase dopo
-    # un turno finito (end_turn senza testo), un Esc o un rifiuto non conta, e non cancella un errore di prima.
+    # comando o il suo esito. Se il processo muore lì, la sessione riaperta resta muta (muta_da). Claude Code
+    # segna quel turno con "No response requested.", ma lo scrive sul disco solo col messaggio dopo (66 casi su
+    # 66 in 30 giorni): come segnale arriva tardi, e qui la riga si salta.
     for l in righe:
         try:
             d = json.loads(l)
@@ -561,9 +561,6 @@ def passa(st, righe):
         if not isinstance(m, dict):
             continue
         if d.get("type") == "assistant" and m.get("model") == "<synthetic>" and testo(m.get("content") or "").strip() == "No response requested.":
-            if st["aperto"]:
-                st["errore"] = {"tipo": "interrotta", "quando": d.get("timestamp") or "", "sblocco": None}
-            st["aperto"] = False
             continue
         if d.get("type") == "assistant":
             st["aperto"] = not d.get("isApiErrorMessage") and m.get("stop_reason") not in ("end_turn", "stop_sequence", "refusal")
@@ -719,6 +716,15 @@ def fermata_a_mano(k, quando):
     if ev and "claimed-spare" in ev[-1]:
         ev.pop()  # la riapertura stessa
     return bool(ev) and "(killed)" in ev[-1]
+# L'ora (ISO UTC) da cui una sessione è muta (#7537), o None: il turno è rimasto aperto, il processo è nato dopo
+# l'ultimo messaggio (startedAt è fisso per processo) e adesso è inattivo. Una ripresa da Claude Code stesso, che
+# dopo un processo caduto riparte da sola, è al lavoro o ha già messaggi più nuovi del processo.
+def muta_da(s, st):
+    nato = s.get("startedAt")
+    if not st.get("aperto") or s.get("status") != "idle" or not isinstance(nato, (int, float)) or nato <= 0:
+        return None
+    ora = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(nato / 1000)) + ".%03dZ" % (nato % 1000)
+    return ora if st.get("interazione") and ora > st["interazione"] else None
 viste = set()
 # il terminale di Herdr delle sole interattive, con un solo ps per tutto il giro (#7034)
 terminali = terminali_di([s.get("pid") for s in sessioni if s.get("kind") != "background"])
@@ -825,9 +831,10 @@ for s in sessioni:
         st = coda_di(v_)
     if st is None:
         continue
+    muta = muta_da(s, st)
     st.pop("aperto", None)
-    if (st.get("errore") or {}).get("tipo") == "interrotta" and fermata_a_mano(s.get("id"), st["errore"]["quando"]):
-        st["errore"] = None
+    if muta and not fermata_a_mano(s.get("id"), muta):
+        st["errore"] = {"tipo": "interrotta", "quando": muta, "sblocco": None}
     s.update(st)
 # il registro delle code: solo le sessioni di questo giro, e lo si scrive solo se è cambiato
 for k_ in [k_ for k_ in letture if k_ not in viste]:
