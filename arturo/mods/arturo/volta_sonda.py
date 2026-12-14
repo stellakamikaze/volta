@@ -232,7 +232,10 @@ def scheda_file():
                 return m, ""
         except Exception:
             pass
-    return None, "hooks/scheda_file.py del plugin di Arturo non trovato o vecchio"
+    # #6926: senza Arturo la riga mostrava il percorso di un file interno; ora dice cosa succede alla persona
+    if not r:
+        return None, "Arturo non c'è su questa macchina: il progetto della sessione resta solo in Volta"
+    return None, "Arturo su questa macchina è vecchio: aggiornalo per salvare il progetto della sessione"
 '''
 
 # L'elenco di `claude agents --json` dentro un'uscita: claude può scrivere un avviso prima del JSON, e

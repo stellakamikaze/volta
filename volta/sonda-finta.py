@@ -69,10 +69,14 @@ def nate(finti: dict) -> list:
 def con_le_finte(elenco: dict, finti: dict) -> dict:
     """L'elenco della sonda vera più le sessioni nate per finta: così la colonna della finestra di prova mostra
     il loro progetto, e il tasto destro sull'intestazione si può provare. Le sessioni finte hanno la forma di
-    quelle vere (documento di volta_sonda.py) e non hanno un terminale."""
+    quelle vere (documento di volta_sonda.py) e non hanno un terminale. Le sessioni vere della macchina escono
+    dall'elenco (#6932): dal 27/11 la colonna ordina i progetti per nome, e con le sessioni vere davanti i progetti
+    di prova finivano sotto il bordo, dove `prova elements` non li vede. Macchine e resto del documento restano."""
     if not isinstance(elenco, dict) or not isinstance(elenco.get("sessioni"), list):
         return elenco
     questa = next((m.get("macchina") for m in elenco.get("macchine") or [] if isinstance(m, dict) and m.get("questa")), None) or "qui"
+    finte = {n.get("id") for n in nate(finti)}
+    elenco["sessioni"] = [s for s in elenco["sessioni"] if isinstance(s, dict) and s.get("id") in finte]
     gia = {s.get("id") for s in elenco["sessioni"] if isinstance(s, dict)}
     for n in nate(finti):
         if n.get("id") in gia:
@@ -83,8 +87,8 @@ def con_le_finte(elenco: dict, finti: dict) -> dict:
         except ValueError:
             nata = time.time()
         adesso = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(nata))
-        # `ultimo` un giorno avanti: la colonna mette in cima il progetto toccato per ultimo, e la prova non sa
-        # scorrere. Così il progetto finto sta sopra quelli delle sessioni vere della macchina.
+        # `ultimo` un giorno avanti: la colonna non ordina più per `ultimo` (dal 27/11 i progetti vanno per nome),
+        # ma altre viste lo leggono ancora come "toccata da poco". Il posto in cima lo dà il nome (GRUPPO della prova).
         in_cima = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(nata + 86400))
         # `sessione` in una riga di nascite.jsonl (seminata da una prova, non da `nasci`) cambia i campi della
         # sessione finta: lo stato, una carta, i giudizi. Così l'Orchestratore si prova con un permesso che aspetta.

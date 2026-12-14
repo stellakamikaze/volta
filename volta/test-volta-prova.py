@@ -11,7 +11,7 @@ PV01 la guardia di prepara: un percorso sotto Documenti, Scrivania o Download (a
      una corsa.json che punta alla casa vera è rifiutata.
 PV02 il contratto della sonda finta: `nasci` risponde come la sonda vera e lascia una riga, senza far nascere
      niente; `--entro` in testa non conta; ogni altro gesto è rifiutato con exit 1; `volta` passa alla sonda vera
-     con gli stessi argomenti e all'elenco aggiunge le sessioni finte, anche con --scrivi; una sonda vera rotta
+     con gli stessi argomenti e nell'elenco mette le sessioni finte al posto delle vere, anche con --scrivi; una sonda vera rotta
      passa col suo codice; l'aggancio di una sessione finta dice "attach <id>", come serve a Volta (#6710).
 PV03 l'involucro di Arturo: lancia solo l'Arturo della HOME finta, con HOME, todo e base della corsa e senza le
      variabili che lo sposterebbero; annota gli argomenti; passa il codice d'uscita; rifiuta la HOME vera, una
@@ -247,8 +247,8 @@ def pv02(volta: Path, tmp: Path) -> str | None:
     except (ValueError, KeyError):
         sessioni = []
     finta = next((s for s in sessioni if s.get("id") == d["id"]), None)
-    if rc != 0 or len(sessioni) != 2 or not finta:
-        return "l'elenco non ha la sessione vera più quella finta: rc %s, %s" % (rc, out[:160])
+    if rc != 0 or len(sessioni) != 1 or not finta:
+        return "l'elenco non ha solo la sessione finta (la vera esce, #6932): rc %s, %s" % (rc, out[:160])
     if finta.get("progetto") != "fenice" or finta.get("macchina") != "atelier" or finta.get("stato") != "lavora" \
             or finta.get("terminale") is not None or not isinstance(finta.get("attach"), list) or finta.get("sessionId") != d["sessionId"]:
         return "la sessione finta non ha la forma di una vera su questa macchina: %s" % finta
@@ -265,7 +265,7 @@ def pv02(volta: Path, tmp: Path) -> str | None:
         nel_file = [s.get("id") for s in json.loads(file.read_text())["sessioni"]]
     except (OSError, ValueError, KeyError):
         nel_file = []
-    if rc != 0 or out.strip() != "scritto" or nel_file != ["vera1", d["id"]]:
+    if rc != 0 or out.strip() != "scritto" or nel_file != [d["id"]]:
         return "con --scrivi l'elenco nel file non ha la sessione finta: rc %s, %s, %s" % (rc, out[:60], nel_file)
     rc, out, _err = sonda("--entro", "60", "volta", "--rotta")
     if rc != 3 or out.strip() != "guasto":

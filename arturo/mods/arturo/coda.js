@@ -43,7 +43,7 @@ export const NOMI_UMANI = { otp: "codice di accesso", oauth: "accesso a un servi
   segreto: "password", gesto: "un gesto a mano" };
 import { sezioniDirettore, ordineSezioni, rapidiRiga, toccoDoppio, vistaDopo, VISTE_DIRETTORE, SENZA } from "./sessioni.js";
 import { gruppiOrchestra, tastoOrchestra, dettaglioRiga, CHIUSI_DI_SERIE, FUORI_CONTO, rigaCambiata, tastoFermo, toccoGiudice } from "./sessioni.js";
-import { azioniCarta, comandoPermesso, motivoPermesso, DENTRO_GRUPPO } from "./sessioni.js";
+import { azioniCarta, comandoPermesso, motivoPermesso, DENTRO_GRUPPO, gruppoCarta } from "./sessioni.js";
 import { codaMostrata, pannelloConCoda } from "./tessere.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { tettoDi, entroDi, daCopiare, PROVA_RIPROVA_MS, chiudiCon } from "./sessioni.js";
@@ -549,7 +549,8 @@ export class Coda {
       .child(h_flex().id(`coda-rt-${c.chiave}`).w_full().min_h(PULSANTE.fitto).gap(SPAZIO.m + 2).items_center().cursor_pointer()
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click((_e, cx) => this.scegli(c, cx))
-        .child(punto(c.blocco || umano ? t.blocked : t.accent, PALLINO))
+        // #6929: una carta di sessione sta in "Ti aspettano", e il pallino blu del lavoro la contraddiceva
+        .child(punto(c.blocco || umano || gruppoCarta(c) === "sessioni" ? t.blocked : t.accent, PALLINO))
         .child(div().flex_1().min_w(0).when(!scelta, (el) => el.truncate()).when(scelta, (el) => el.whitespace_normal())
           .text_size(TESTO.corpo).text_color(t.foreground).child(titolo))
         .when(!scelta, (el) => el.child(div().flex_shrink(1).min_w(0).max_w(260).truncate().text_size(TESTO.nota).text_color(t.dim)

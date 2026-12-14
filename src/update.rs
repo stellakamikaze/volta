@@ -442,6 +442,12 @@ pub fn start() {
         state.refresh = false;
         state.ready = app.as_deref().and_then(verified_stage);
     }
+    // Volta (#6966, 1/12/2026): an app stuck at 0.1.16 for nine days left no line saying whether it
+    // checked at all. Say once where it looks, or why the app itself is never checked.
+    match &app {
+        Some(root) => tracing::info!("update check: app {} at {}, channel {}", env!("VOLTA_VERSIONE"), root.display(), app_releases()),
+        None => tracing::info!("update check: app off (installed bundle not found: {:?})", root()),
+    }
     std::thread::spawn(move || {
         let releases = releases();
         let mut deadline = Instant::now() + Duration::from_secs(10);
@@ -558,10 +564,12 @@ fn latest_app(releases: &str) -> Result<Option<AppRelease>, String> {
     let manifest: serde_json::Value = serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))?;
     let version = manifest["version"].as_str().ok_or(format!("{path}: no version"))?;
     if !newer(version, env!("VOLTA_VERSIONE")) {
+        tracing::info!("update check: {url} offers {version}, running {}: nothing newer", env!("VOLTA_VERSIONE"));
         return Ok(None);
     }
     let entry = &manifest["targets"][target()];
     let (Some(url), Some(sha)) = (entry["url"].as_str(), entry["sha256"].as_str()) else {
+        tracing::warn!("update check: {path} offers {version} but has no url and sha256 for {}", target());
         return Ok(None);
     };
     Ok(Some(AppRelease { version: version.into(), url: url.into(), sha: sha.into() }))
