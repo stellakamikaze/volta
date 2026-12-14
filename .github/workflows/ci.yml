@@ -110,6 +110,7 @@ jobs:
       # Disable optimized dev dependencies in CI to reduce test compile time.
       # herdr-shell's own tests run on Linux only until their macOS and
       # Windows failures (which predate running them anywhere) are sorted out.
+      # Volta: on macOS the "Mod engine" step below runs the modules Volta patches.
       - name: Pick packages
         run: |
           if [ "$RUNNER_OS" = Linux ]; then
@@ -153,6 +154,15 @@ jobs:
             --config 'profile.dev.package."*".opt-level=0' \
             --config 'profile.dev.package.herdr-shell.opt-level=0' \
             "${only[@]}" "${threads[@]}"
+      # Volta (13/12/2026): i test del motore dei mod (quickjs, 137) e del registro degli elementi, dove stanno le patch di Volta.
+      # Il resto dei test di herdr-shell ha rossi su macOS ereditati da Herdr, e resta fuori.
+      - name: Mod engine
+        if: runner.os == 'macOS'
+        run: |
+          cargo test --locked -p herdr-shell --lib \
+            --config 'profile.dev.package."*".opt-level=0' \
+            --config 'profile.dev.package.herdr-shell.opt-level=0' \
+            -- quickjs:: materialize::element_registry
       # Windows runners lack an interactive desktop. Linux uses headless Vulkan
       # in the suite above; macOS exercises the native window renderer here.
       - name: Screenshot pixels

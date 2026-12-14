@@ -45,7 +45,7 @@ colors:
   carta-input: "#00000026"
   carta-foreground: "#1b1b1e"
   carta-muted: "#676769"
-  carta-dim: "#949495"
+  carta-dim: "#7e7e7f"
 typography:
   titolo:
     fontFamily: "Arturo Archivo"

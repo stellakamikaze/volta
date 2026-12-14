@@ -28,6 +28,8 @@
 # VS15 senza VOLTA_RELEASES_URL l'indirizzo viene da app_canale di arturo.json; senza nessuno dei due ERRORE
 # VS16 un conflitto nuovo arriva una sola volta al comando VOLTA_AVVISO
 # VS17 la build non vede VOLTA_RELEASES_URL: l'indirizzo del canale non finisce scritto nel binario
+# VS19 un test Rust rosso (cargo finto) ferma la corsa: niente push, volta e canale fermi, un solo avviso per tag;
+#      tornato verde pubblica, e i due giri di test hanno i pacchetti e i filtri giusti
 # VS18 un tag a quattro numeri sulla punta (release pubblica, pubblica-beta.py --pubblico): resta ALLINEATA (#7232)
 #
 #   AGENTE_SCRIPT=<file> test-volta-sync.sh   VS13 su un'altra versione di volta-agente.sh
@@ -53,7 +55,7 @@ if [[ ${1:-} == --avvelena ]]; then
 fi
 
 rossi=0
-CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08 VS09 VS10 VS11 VS12 VS13 VS14 VS15 VS16 VS17 VS18)
+CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08 VS09 VS10 VS11 VS12 VS13 VS14 VS15 VS16 VS17 VS18 VS19)
 ok() { echo "$1 VERDE"; }
 rossi_casi=" "
 ko() { echo "$1 ROSSO: $2"; rossi=$((rossi + 1)); rossi_casi+="$1 "; }
@@ -111,6 +113,15 @@ unset HERDR_APP_HOME XDG_CONFIG_HOME
 # VS16: l'avviso dei conflitti va a un comando finto che scrive la frase.
 export VOLTA_AVVISO="$t/avviso"
 printf '#!/bin/sh\necho "$1" >> "%s/avvisi.log"\n' "$t" > "$VOLTA_AVVISO" && chmod +x "$VOLTA_AVVISO"
+# VS19: il cargo dei test è finto. Scrive gli argomenti ed esce 1 se c'è il file cargo-rosso con dentro quel pacchetto.
+export VOLTA_CARGO="$t/cargo"
+cat > "$VOLTA_CARGO" <<EOF
+#!/bin/bash
+echo "\$*" >> "$t/cargo.log"
+[[ -f "$t/cargo-rosso" && "\$*" == *"-p \$(cat "$t/cargo-rosso") "* ]] && exit 1
+exit 0
+EOF
+chmod +x "$VOLTA_CARGO"
 mkdir -p "$HOME/Documents" "$TMPDIR"
 corri() { bash "$script" "$@" > "$t/out" 2>&1; echo $? > "$t/rc"; }
 
@@ -257,6 +268,8 @@ g commit -qam "0.5.0" && g tag v0.5.0
 cd "$t/mano"
 g fetch -q origin && g fetch -q "$t/up" --tags
 g checkout -q -B lavoro origin/volta
+# se anche volta~1 comincia per 0 (una volta su sedici) il giro qui sotto non finirebbe mai bene: un commit vuoto in più
+while [[ $(git rev-parse HEAD) == 0* ]]; do g commit -q --allow-empty -m "volta: base"; done
 vecchio=$(git rev-parse HEAD)
 echo 0 > punta.txt && g add punta.txt && g commit -qm "volta: punta"
 i=0
@@ -348,6 +361,47 @@ else
   if [[ $rc != 0 ]]; then ko VS15 "con app_canale: exit $rc, atteso 0: $(tail -1 "$t/out")"
   elif [[ $url15 != https://canale.example/volta/app/*/herdr-app-macos-aarch64.tar.gz ]]; then ko VS15 "url del pacchetto: $url15"
   else ok VS15; fi
+fi
+
+# VS19: i test Rust rossi fermano la corsa. Prima il pacchetto dell'app, poi quello del motore dei mod: due corse
+# rosse, un avviso solo. Poi tornano verdi e la corsa pubblica. Un commit nuovo su volta fa vedere il push mancato.
+cd "$t/mano"
+g fetch -q origin
+g checkout -q -B lavoro19 origin/volta
+echo 19 > diciannove.txt && g add diciannove.txt && g commit -qm "volta: diciannove"
+g push -q origin lavoro19:volta
+cd "$t"
+prima19=$(git -C "$t/origin.git" rev-parse volta)
+canale19=$(cat "$t/canale/app/latest.json")
+esito19=""
+for pacchetto in herdr-app herdr-shell; do
+  echo "$pacchetto" > "$t/cargo-rosso"
+  corri --forza
+  rc=$(cat "$t/rc")
+  if [[ $rc != 1 ]]; then esito19="$pacchetto rosso: exit $rc, atteso 1: $(tail -1 "$t/out")"
+  elif ! tail -1 "$t/out" | grep -q "ERRORE: test Rust rossi"; then esito19="$pacchetto rosso: manca la riga ERRORE: $(tail -1 "$t/out")"
+  elif [[ $(cat "$t/canale/app/latest.json") != "$canale19" ]]; then esito19="$pacchetto rosso: canale cambiato"
+  elif [[ $(git -C "$t/origin.git" rev-parse volta) != "$prima19" ]]; then esito19="$pacchetto rosso: origin/volta spostato"
+  elif [[ $(git -C "$t/fork" branch --show-current) != volta ]]; then esito19="$pacchetto rosso: il clone non è tornato su volta"
+  elif git -C "$t/fork" rev-parse -q --verify volta-nuova >/dev/null; then esito19="$pacchetto rosso: ramo volta-nuova rimasto"
+  fi
+  [[ -n $esito19 ]] && break
+done
+rm -f "$t/cargo-rosso"
+n19=$(grep -c "test Rust di Volta, rossi sul tag v0.6.0" "$t/avvisi.log" 2>/dev/null)
+if [[ -n $esito19 ]]; then ko VS19 "$esito19"
+elif [[ $n19 != 1 ]]; then ko VS19 "avvisi dei test rossi: ${n19:-0}, atteso 1"
+else
+  : > "$t/cargo.log"
+  corri --forza
+  rc=$(cat "$t/rc")
+  if [[ $rc != 0 ]]; then ko VS19 "test verdi: exit $rc, atteso 0: $(tail -1 "$t/out")"
+  elif [[ $(cat "$t/canale/app/latest.json") == "$canale19" ]]; then ko VS19 "test verdi: canale fermo"
+  elif [[ -e $t/canale/.test-rossi-v0.6.0 ]]; then ko VS19 "test verdi: il segno dell'avviso è rimasto"
+  elif ! grep -q -- "--release .*-p herdr-app --bins -- update:: prova:: volta_microfono::$" "$t/cargo.log" \
+    || ! grep -q -- "--release .*-p herdr-shell --lib -- quickjs:: materialize::element_registry$" "$t/cargo.log"; then
+    ko VS19 "giri di test diversi da quelli attesi: $(tr '\n' '|' < "$t/cargo.log")"
+  else ok VS19; fi
 fi
 
 # VS11: un ramo risolto cancellato su GitHub non si sceglie più (fetch --prune). Tag v0.7.0 in conflitto,
