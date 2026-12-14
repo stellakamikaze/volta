@@ -11901,6 +11901,7 @@ const C = new Function(...Object.keys(v), `return class {\n${corpi}\n}`)(...Obje
 const o = new C();
 o.cartella = "/nessuna"; o.schede = {}; o.congedo = {};
 o.congedi = () => store["arturo.volta.congedi"] ?? {};
+o.chiuse = () => ({});
 o.aggiorna = o.ricorda = o.riapri = () => {};
 o.congeda = (c) => { const ora = Date.now(); v.setShared("arturo.volta.congedi", { ...o.congedi(), [chiave(c)]: { ...c, fase: "attende", da: ora, dal: ora } }); };
 const corse = [];
@@ -12957,7 +12958,7 @@ def hz119(repo: Path, casa: Path) -> str | None:
     mod = repo / "shared/volta/mods/arturo"
     vj = classe_volta(mod)
     for pezzo, perche in (("      const s = trova(this.dati?.sessioni, c) ?? undefined;", "il passo del congedo prende la riga per sessionId, anche la copia ferma"),
-                          ("    const s = trova(this.dati?.sessioni, c);\n    if (!s || s.tipo !== \"background\" || chiusa(s) || this.congedi()[chiave(s)]) return;", "il congedo non va per macchina e id"),
+                          ("    const s = trova(this.dati?.sessioni, c);\n    if (!s || s.tipo !== \"background\" || chiusa(s) || this.congedi()[chiave(s)] || giaCongedata(s, this.congedi(), this.chiuse())) return;", "il congedo non va per macchina e id"),
                           ("    return Object.fromEntries(Object.entries(m).map(([k, c]) => [c?.id ? chiave(c) : k, c]));", "i congedi scritti prima del 14/11 non passano alla chiave"),
                           ("      const s = vive.find((x) => chiave(x) === k);", "la coda di Sposta riconosce la sessione dal solo sessionId")):
         if pezzo not in vj:
@@ -23710,7 +23711,7 @@ VELENI = [
     ('HZ92', 'shared/volta/mods/arturo/volta_sonda.py', '            st["fineFatta"] = bool(re.match(', '            st["fineFatta"] = False and bool(re.match('),
     ('HZ92', 'shared/volta/mods/arturo/volta_sonda.py', '"chi": s.get("chi") or "", "fineFatta": s.get("fineFatta") is True,', '"chi": s.get("chi") or "",'),
     ('HZ93', 'shared/volta/mods/arturo/sessioni.js', ' && fase(s) === "attesa" && !lavoroInCorso(s.coda))', ' && fase(s) === "attesa")'),
-    ('HZ93', 'shared/volta/mods/arturo/sessioni.js', ' && !scheda.has(chiave(s)))', ')'),
+    ('HZ93', 'shared/volta/mods/arturo/sessioni.js', ' && !scheda.has(chiave(s)) && ', ' && '),
     ('HZ93', 'shared/volta/mods/arturo/sessioni.js', '.filter((s) => s.questa && s.tipo === "background" && !s.vecchia', '.filter((s) => s.tipo === "background" && !s.vecchia'),
     ('HZ93', 'shared/volta/mods/arturo/sessioni.js', '    .sort((a, b) => interazione(a) - interazione(b));', '    .sort((a, b) => interazione(b) - interazione(a));'),
     ('HZ93', 'shared/volta/mods/arturo/sessioni.js', '  return Math.max(0, Math.min((opz.ora ?? 3) - ora,', '  return Math.max(0, Math.min((opz.ora ?? 4) - ora,'),
@@ -23751,7 +23752,7 @@ VELENI = [
     ('HZ89', 'shared/volta/mods/arturo/dati.js', ' &&\n    !(tolti[x.address] && Date.now() - tolti[x.address] < TOLTI_MS));', ');'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '    fermata = azione(nome, "stop", sid_lavoro, congedo=True, regola=regola)', '    fermata = {}'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', 'return riprendi_con(nome, sid_lavoro, session_id, "/inizio %s" % slug, cartella)', 'return riprendi_con(nome, sid_lavoro, session_id, PROMPT_CONGEDO, cartella)'),
-    ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '    r = nasci(nome, prompt, None, cartella, riprendi=session_id, stessa=True, lavoro=sid_lavoro)', '    r = nasci(nome, prompt, None, cartella, riprendi=session_id, lavoro=sid_lavoro)'),
+    ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '        nome, prompt, None, cartella, riprendi=session_id, stessa=True, lavoro=sid_lavoro, congedo=unica)', '        nome, prompt, None, cartella, riprendi=session_id, lavoro=sid_lavoro, congedo=unica)'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '    if argv and argv[0] == "inizia":\n', '    if False:\n'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '"chiusa": senza and chiusa_senza(s),', '"chiusa": False,'),
     ('HZ89', 'shared/volta/mods/arturo/vista.js', '    chiudiSchede(s);\n    this.congeda(s, cx);', '    chiudiSchede(s);\n    azioneSessione(s, "stop");'),
