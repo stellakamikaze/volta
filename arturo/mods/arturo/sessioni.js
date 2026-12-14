@@ -19,7 +19,7 @@ export const RIGA_VUOTA = Object.freeze({
   macchina: "", host: null, questa: false, sessionId: "", id: "", nome: "", progetto: null, titolo: null, sintesi: null,
   stato: "ferma", aspetta: null, tipo: "interattiva", attach: null, terminale: null, cartella: null, ultimo: null, nata: "",
   cartellaViva: null, risposta: "", azione: "", interazione: "", coda: "", chi: "", fineFatta: false, persona: "",
-  nomeDato: "", primo: "", errore: null, riuscita: "", ripresa: [], congedo: false, daPortare: null, daIniziare: null,
+  nomeDato: "", primo: "", errore: null, fineErrata: "", riuscita: "", ripresa: [], congedo: false, daPortare: null, daIniziare: null,
   carta: null, ripartenza: null, giudizi: null, chiusa: false, dorme: false,
 });
 // Una riga che viene da una lettura di prima, per una macchina che non risponde (documento() di volta_sonda.py).
@@ -1026,12 +1026,20 @@ export const rigaMisura = (m) => (Number(m?.su) > 0 ? `Raccomandazioni accettate
 // Una sessione col turno chiuso da un errore (#5882) non ha finito: aspetta la ripresa, o la persona.
 // Fuori anche l'originale di un congedo passato alla copia e le chiuse (giaCongedata, #7536).
 // `opz`: { dopoMin, congedi: { chiave: c }, chiuse: { chiave: { da } }, conScheda: Set di chiavi }.
+// Con il limite d'uso attivo o il login scaduto su questa macchina nessuna (#7506): il suo /fine cadrebbe. Un turno
+// riuscito dopo l'errore dice che è passato.
+export function fermoPerTutte(dati, adesso) {
+  const qui = (dati?.sessioni ?? []).filter((s) => s.questa && !s.vecchia);
+  const riuscita = qui.reduce((m, s) => (String(s.riuscita ?? "") > m ? String(s.riuscita) : m), "");
+  return qui.some(({ errore: e }) => e && String(e.quando ?? "") > riuscita && (e.tipo === "login" || (e.tipo === "limite" && Number(e.sblocco) * 1000 > adesso)));
+}
 export function daCongedare(dati, adesso, opz = {}) {
+  if (fermoPerTutte(dati, adesso)) return [];
   const soglia = adesso - (Number(opz.dopoMin) || 60) * 60000;
   const via = chiaviDi(opz.congedi);
   const scheda = opz.conScheda ?? new Set();
   return (dati?.sessioni ?? [])
-    .filter((s) => s.questa && s.tipo === "background" && !s.vecchia && !s.errore && fase(s) === "attesa" && !lavoroInCorso(s.coda))
+    .filter((s) => s.questa && s.tipo === "background" && !s.vecchia && !fineErrata(s) && fase(s) === "attesa" && !lavoroInCorso(s.coda))
     .filter((s) => interazione(s) > 0 && interazione(s) < soglia && !via.has(chiave(s)) && !scheda.has(chiave(s)) && !giaCongedata(s, opz.congedi, opz.chiuse))
     .sort((a, b) => interazione(a) - interazione(b));
 }
@@ -1065,7 +1073,8 @@ export function tentativiRipresa(s) {
 // Quando la sessione riparte da sola (ms), o null se non riparte.
 export function quandoRipresa(s) {
   const e = s?.errore;
-  if (!s || s.vecchia || chiusa(s) || s.congedo || !e || !Object.hasOwn(ERRORI_RIPRESA, e.tipo)) return null;
+  // nata da un congedo riparte solo se è /fine a essere caduto: il salvataggio va finito (#7506)
+  if (!s || s.vecchia || chiusa(s) || (s.congedo && !s.fineFatta) || !e || !Object.hasOwn(ERRORI_RIPRESA, e.tipo)) return null;
   if (s.stato === "lavora" || s.stato === "aspetta" || s.aspetta || s.carta) return null;
   if (s.tipo !== "background" && !s.terminale) return null;
   const tt = tentativiRipresa(s);
@@ -1079,12 +1088,13 @@ export function quandoRipresa(s) {
 // Un'interruzione troppo vecchia per ripartire da sola.
 const tardi = (s, adesso) => s.errore?.tipo === "interrotta" && !(adesso - Date.parse(s.errore.quando) <= RIPRESA_INTERROTTA_MAX_MS);
 
-// Le sessioni da riprendere adesso, la più vecchia prima; non quelle in congedo. `opz`: { congedi }.
+// Le sessioni da riprendere adesso, la più vecchia prima; non quelle in congedo né quelle chiuse dalla persona.
+// `opz`: { congedi, chiuse }.
 export function daRiprendere(dati, adesso, opz = {}) {
   const via = chiaviDi(opz.congedi);
   return (dati?.sessioni ?? [])
     .map((s) => ({ s, quando: quandoRipresa(s) }))
-    .filter((x) => x.quando !== null && x.quando <= adesso && !via.has(chiave(x.s)) && !tardi(x.s, adesso))
+    .filter((x) => x.quando !== null && x.quando <= adesso && !via.has(chiave(x.s)) && !tardi(x.s, adesso) && !chiusaDaTe(x.s, opz.chiuse))
     .sort((a, b) => a.quando - b.quando)
     .map((x) => x.s);
 }
@@ -1293,6 +1303,11 @@ export const dorme = (s) => Boolean(s) && s.tipo === "background" && s.dorme ===
 // ferma o in attesa e con l'aggancio. Al lavoro aspetta il giro dopo; ritirata o in errore non si sveglia.
 export const congedoDalVivo = (s) => Boolean(s) && s.tipo === "background" && !s.vecchia && !chiusa(s) && !dorme(s) &&
   s.stato !== "errore" && s.stato !== "lavora" && Array.isArray(s.attach) && s.attach.length > 0;
+// /fine ha salvato (#7506, 12/12/2026): è l'ultimo messaggio della persona, il turno è chiuso da un testo di Claude e
+// non da un errore. È l'unica regola per dire "salvata": la usano passoCongedo, inChiusura e congediOrfani, e
+// fine_finita() di volta_sonda.py. `chi` da solo non basta, perché anche un errore API con un testo lo mette a "claude".
+export const fineErrata = (s) => Boolean(s?.errore || s?.fineErrata);
+export const fineFinita = (s) => Boolean(s) && s.fineFatta === true && s.chi === "claude" && !fineErrata(s) && s.stato !== "errore";
 // Ferma su una domanda di /fine (#5760, 16/11/2026: sì): senza processo, /fine in fondo e
 // claude agents la dice in attesa. La sonda non la segna più chiusa: resta nell'elenco e nella Coda con
 // la sua domanda, così la persona risponde (clic, claude attach) o la chiude (il congedo la ferma e la
@@ -1303,7 +1318,9 @@ export const chiestaInFine = (s) => dorme(s) && s.fineFatta === true && s.stato 
 // sonda la segna `congedo`) finché /fine è il suo ultimo messaggio, anche mentre lavora, salvo errore
 // (Riavvia) o una domanda di /fine (#5760); riaperta e usata dopo, torna. E l'originale di un congedo
 // passato alla copia (`copiaDi`), finché quel congedo c'è.
-export const inChiusura = (s) => Boolean(s) && s.congedo === true && s.fineFatta === true && s.stato !== "errore" && !chiestaInFine(s);
+// Dal 12/12/2026 (#7506) un /fine fermo a metà o caduto su un errore si vede: nasconde la riga solo un /fine in corso (con un processo) o finito.
+export const inChiusura = (s) => Boolean(s) && s.congedo === true && s.fineFatta === true && s.stato !== "errore" && !chiestaInFine(s) &&
+  ((s.stato === "lavora" && !dorme(s)) || fineFinita(s));
 // Le sessioni chiuse da chi usa la finestra e rimaste in claude agents (16/11/2026: "continua ad
 // aprire schede che ho chiuso", a sinistra, dopo un po'). Un congedo che finisce senza claude rm (la ripresa
 // che non parte, /fine senza salvataggio, un errore, un tetto, un rm che non va) lascia la sessione ferma
@@ -1748,7 +1765,18 @@ export function daAnnullare(congedi = {}, ora = Date.now()) {
 export const CONGEDO_RIPROVA_MS = 60000;
 export const CONGEDO_TENTATIVI = 3;
 // L'avviso di un /fine finito su un errore API (12/12/2026): la sessione resta in claude agents.
-const fineCaduto = (nome, s) => `${nome}: /fine si è fermato (${s.errore?.tipo === "limite" ? "limite d'uso" : s.errore?.tipo === "login" ? "login scaduto" : s.errore?.tipo === "interrotta" ? "processo chiuso a metà" : "connessione persa"}). L'ho fermata senza eliminarla.`;
+const CADUTE = { limite: "limite d'uso", login: "login scaduto", connessione: "connessione persa", interrotta: "processo chiuso a metà" };
+const percheCaduto = (s) => CADUTE[s.errore?.tipo] ?? "errore di Claude";
+const fineCaduto = (nome, s) => `${nome}: /fine si è fermato (${percheCaduto(s)}). L'ho fermata senza eliminarla.`;
+const fineChiesto = (nome) => `${nome} ha chiesto qualcosa durante /fine: l'ho fermata lo stesso.`;
+const fineTagliato = (nome) => `${nome}: il salvataggio si è interrotto due volte. L'ho fermata senza eliminarla: riaprila per finirlo.`;
+// Un /fine fermo su un comando da più di FINE_TAGLIATO_MS non sta lavorando: si rifà una volta (`rifatta`, #7506).
+export const FINE_TAGLIATO_MS = 60000;
+// Il /fine caduto su un errore (#7506): la chiusura automatica lascia la sessione aperta e viva, e daRiprendere la fa
+// ripartire allo sblocco; chiesta dalla persona, la sessione si ferma senza claude rm.
+const passoCaduto = (c, nome, s) => (c.auto
+  ? { fai: "togli", lasciata: true, perche: `/fine si è fermato (${percheCaduto(s)}): la sessione resta aperta.` }
+  : { fai: "stop", fase: "ferma", avviso: fineCaduto(nome, s) });
 export function passoCongedo(c, s, ora = Date.now()) {
   if (inAnnullo(c, ora)) return { fai: "attendi" };
   const da = Number(c?.da) || ora, dal = Number(c?.dal) || da;
@@ -1765,26 +1793,43 @@ export function passoCongedo(c, s, ora = Date.now()) {
     // #5760): niente secondo /fine, la sessione si ferma. Prima lo stop, poi l'rm: il controllo di PRIMA
     // rifiuta l'rm di chi aspetta una risposta. Una ricarica del mod a metà congedo rifaceva /fine (16/11).
     // un /fine caduto su un errore API (limite d'uso, connessione persa, 12/12/2026) non ha salvato: stop senza rm
-    if ((c.fineFatta || s.fineFatta === true) && s.stato !== "lavora") return s.errore ? { fai: "stop", fase: "ferma", avviso: fineCaduto(nome, s) } : { fai: "stop", fase: "ferma", salvata: true };
+    // un /fine tagliato a metà (#7506) si rifà una volta sola, poi stop senza rm
+    const aMeta = s.fineFatta === true && s.stato !== "lavora";
+    if (aMeta) {
+      if (fineFinita(s)) return { fai: "stop", fase: "ferma", salvata: true };
+      if (fineErrata(s)) return passoCaduto(c, nome, s);
+      if (s.stato === "aspetta" || c.rifatta) return { fai: "stop", fase: "ferma", avviso: (s.stato === "aspetta" ? fineChiesto : fineTagliato)(nome) };
+    }
     if (s.stato === "lavora" && ora - da < CONGEDO_MAX_MS) return { fai: "attendi" };
     // senza Arturo (F5, #6827) non c'è /fine: la sessione si ferma, e senza salvata non c'è rm (resta in claude agents)
     if (c.senzaFine) return { fai: "stop", fase: "ferma" };
     // la macchina non ha risposto a congeda (#6904): /fine si riprova dopo CONGEDO_RIPROVA_MS
     if (Number(c.riprova) > ora) return { fai: "attendi" };
-    return { fai: "fine", fase: "fine" };
+    return { fai: "fine", fase: "fine", ...(aMeta ? { rifatta: true } : {}) };
   }
   if (c.fase === "fine") {
     if (ora - dal < CONGEDO_AVVIO_MS) return { fai: "attendi" };
+    // un errore di prima della ripresa non conta: solo quello arrivato dopo `dal`
+    const caduta = s.stato !== "lavora" && Math.max(Date.parse(s.errore?.quando || "") || 0, Date.parse(s.fineErrata || "") || 0) > dal - 5000;
+    if (caduta && c.auto) return passoCaduto(c, nome, s);
     if (s.stato === "errore") return { fai: "togli", avviso: `${nome}: /fine si è fermato con un errore. La sessione resta ferma.` };
+    // /fine partito e fermo su un comando (#7506): un riavvio l'ha tagliato. Anche ritirata (dorme), mai se fermata
+    const tagliata = s.fineFatta === true && !caduta && s.chi !== "claude" && ["ferma", undefined].includes(s.stato) && !chiusa(s) && tempo(s) > dal - 5000;
+    if (tagliata) {
+      if (ora - tempo(s) < FINE_TAGLIATO_MS) return { fai: "attendi" };
+      return c.rifatta ? { fai: "stop", fase: "ferma", avviso: fineTagliato(nome) } : { fai: "fine", fase: "fine", rifatta: true };
+    }
     // senza processo dopo lo stop di Volta: claude agents la dice "stopped" o la lascia "done" (dorme)
-    if (chiusa(s) || dorme(s)) return ora - dal > CONGEDO_SENZA_FINE_MS ? { fai: "togli", avviso: `${nome} non è ripartita per /fine: l'ho lasciata chiusa senza salvataggio.` } : { fai: "attendi" };
-    if (s.stato === "aspetta") return { fai: "stop", fase: "ferma", avviso: `${nome} ha chiesto qualcosa durante /fine: l'ho fermata lo stesso.` };
+    if (chiusa(s) || dorme(s)) return ora - dal > CONGEDO_SENZA_FINE_MS ? { fai: "togli", avviso: caduta ? `${nome}: /fine si è fermato (${percheCaduto(s)}). L'ho lasciata chiusa senza salvataggio.` : `${nome} non è ripartita per /fine: l'ho lasciata chiusa senza salvataggio.` } : { fai: "attendi" };
+    if (s.stato === "aspetta") return { fai: "stop", fase: "ferma", avviso: fineChiesto(nome) };
     if (s.stato === "lavora") return ora - dal > CONGEDO_MAX_MS ? { fai: "stop", fase: "ferma", avviso: `${nome}: /fine non ha finito in 20 minuti, l'ho fermata.` } : { fai: "attendi" };
     // /fine finito su un errore API dopo la ripresa (12/12/2026): la riga d'errore fa andare avanti la
     // trascrizione, e Volta lo dava per salvato e faceva claude rm. Si ferma senza rm, e lo dice.
-    if (s.errore && (Date.parse(s.errore.quando || "") || 0) > dal - 5000) return { fai: "stop", fase: "ferma", avviso: fineCaduto(nome, s) };
-    // ferma e viva: /fine ha finito il turno se la trascrizione è andata avanti dopo la ripresa
-    if (tempo(s) > dal - 5000) return { fai: "stop", fase: "ferma", salvata: true };
+    if (caduta) return passoCaduto(c, nome, s);
+    // ferma e viva: /fine ha finito il turno se la trascrizione è andata avanti dopo la ripresa. Un messaggio di
+    // un'altra sessione arrivato dopo /fine (non è la persona: riaperta()) gli toglie l'ultimo posto, e vale lo stesso
+    const inFondo = s.fineFatta === true || (Date.parse(s.interazione || "") || 0) > dal;
+    if (tempo(s) > dal - 5000 && inFondo && s.chi === "claude") return { fai: "stop", fase: "ferma", salvata: true };
     return ora - dal > CONGEDO_SENZA_FINE_MS ? { fai: "stop", fase: "ferma", avviso: `${nome} non ha fatto /fine: l'ho fermata senza salvataggio.` } : { fai: "attendi" };
   }
   // fase "ferma": aspetta che claude agents la dica senza processo, e riprova lo stop dopo due minuti.
@@ -1990,14 +2035,15 @@ export function congediOrfani(dati, congedi = {}, ora = Date.now(), conScheda = 
     // in Volta per sempre (13/11/2026, un PC Windows: scheda t1z con PowerShell sul congedo 261279d3)
     if (!morta && conScheda.has(chiave(s))) continue;
     // viva: si ferma solo se /fine è ancora l'ultimo messaggio; riaperta e usata dopo il congedo, resta
-    if (!morta) { if (s.fineFatta) out.push({ s, fai: "stop" }); }
+    // un /fine a metà o caduto resta com'è e si vede (#7506): fermarla qui la nascondeva senza dirlo
+    if (!morta) { if (fineFinita(s)) out.push({ s, fai: "stop" }); }
     // un /fine chiuso da un errore API (s.errore, limite d'uso o connessione persa) non ha salvato: passoCongedo
     // la ferma senza rm, e un'ora dopo l'rm non deve arrivare da qui (12/12/2026)
-    else if (s.fineFatta && !s.errore && s.stato !== "errore" && s.stato !== "aspetta") out.push({ s, fai: "rm" });
+    else if (fineFinita(s) && s.stato !== "aspetta") out.push({ s, fai: "rm" });
     // ferma o ritirata senza /fine in fondo: riaperta e usata dopo il congedo, poi lasciata. Resta.
     // In errore va via solo se nessuno l'ha usata dopo la nascita del lavoro del congedo (12/12/2026): una
     // riaperta e poi caduta in crash finiva in claude rm con l'avviso falso "/fine non era finito".
-    else if (s.stato === "errore" && !((Date.parse(s.persona || "") || 0) > (Date.parse(s.nata || "") || 0) + RIAPERTA_MARGINE_MS)) out.push({ s, fai: "rm", avviso: `${titolo(s)}: chiusa senza salvataggio, /fine non era finito. La conversazione resta su disco.` });
+    else if (s.stato === "errore" && !fineErrata(s) && !((Date.parse(s.persona || "") || 0) > (Date.parse(s.nata || "") || 0) + RIAPERTA_MARGINE_MS)) out.push({ s, fai: "rm", avviso: `${titolo(s)}: chiusa senza salvataggio, /fine non era finito. La conversazione resta su disco.` });
   }
   return out;
 }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco del controllo fresco prima dei gesti forti (volta_sonda.py, PRIMA, #5636, 14/11/2026).
 
-  python3 volta/test-volta-sonda.py              i casi VS01-VS10
+  python3 volta/test-volta-sonda.py              i casi VS01-VS16
   python3 volta/test-volta-sonda.py --avvelena   ogni veleno rompe una copia del mod: il suo caso deve uscire rosso
 
 Un claude finto in PATH risponde a `agents --json --all` con l'elenco di VS_AGENTI e scrive nel log gli
@@ -24,6 +24,13 @@ VS11 (2/12/2026) una scheda aperta da una macchina spenta da più di 10 minuti (
      macchina è collegata o spenta da poco, e una scheda di qui senza segno la ferma sempre.
 VS10 (20/11/2026, #6217) il campo `giudice` della voce di questa macchina c'è solo dove esiste
      hooks/giudice-permessi.py: senza hook manca, con l'hook dice acceso, o spento con cache/giudice-spento.
+VS14 (12/12/2026, #7506) la cartella della sessione non c'è più: congeda, congeda --auto e rispondi non
+     mandano lo stop, e tornano rifiutata, sparita e il prompt da scrivere nella sessione viva.
+VS15 (12/12/2026, #7506, solo macOS) un permesso in attesa sulla cartella (`ls` dice "Interrupted system
+     call"): gli stessi tre gesti non mandano lo stop, senza il segno sparita.
+VS16 (12/12/2026, #7506) congeda --auto rifiuta una sessione già fermata, che lavora, che aspetta, agganciata
+     o con l'elenco che non si legge; una done senza processo si ferma e riparte con /fine. ⌘W (senza --auto)
+     passa anche su una sessione già fermata.
 """
 from __future__ import annotations
 
@@ -46,6 +53,10 @@ a = sys.argv[1:]
 if a[:3] == ["agents", "--json", "--all"]:
     if os.environ.get("VS_AGENTI_ROTTO"):
         sys.stderr.write("boom\n"); sys.exit(1)
+    # dopo `claude --bg` l'elenco diventa VS_AGENTI_DOPO, se c'è: la sessione ripresa ha un processo
+    dopo = os.environ.get("VS_AGENTI_DOPO")
+    if dopo and os.path.exists(os.environ["VS_LOG"]) and '["--bg"' in open(os.environ["VS_LOG"], encoding="utf-8").read():
+        print(dopo); sys.exit(0)
     print(os.environ.get("VS_AGENTI", "[]")); sys.exit(0)
 if a[:2] == ["daemon", "status"]:
     print("control.sock: reachable"); sys.exit(0)
@@ -483,11 +494,87 @@ def vs13(mod: Path, tmp: Path) -> str | None:
     return None
 
 
+SID = ID + "-aaaa-bbbb"
+
+
+def tre_gesti(b: Banco, cartella: Path, sparita: bool) -> str | None:
+    """congeda, congeda --auto e rispondi su una sessione ferma la cui ripresa cadrebbe: nessuno stop, e la
+    risposta porta ciò che serve a Volta per scrivere il prompt nella sessione viva."""
+    for nome, args, inizio in (("congeda", ["congeda", "qui", ID, SID, "--cartella", str(cartella)], "/fine congedo da Volta"),
+                               ("congeda --auto", ["congeda", "qui", ID, SID, "--cartella", str(cartella), "--auto"], "/fine congedo da Volta"),
+                               ("rispondi", ["rispondi", "qui", ID, SID, "--cartella", str(cartella), "--", "fai la B"], "fai la B")):
+        # senza processo: sul codice sbagliato la ripresa non aspetta 15 s che la sessione si fermi
+        d, g = b.sonda(*args, agenti=[riga("done")], processi=[])
+        if g:
+            return f"{nome} ferma o riprende una sessione che non può ripartire: {d}, claude ha ricevuto {g}"
+        if d.get("rifiutata") is not True or d.get("fermata") is not False or d.get("fiducia") is not True:
+            return f"{nome} non dice che la sessione è rimasta com'era: {d}"
+        if not str(d.get("prompt", "")).startswith(inizio):
+            return f"{nome} non torna il prompt da scrivere nella sessione viva: {d}"
+        if (d.get("sparita") is True) != sparita:
+            return f"{nome}: il segno sparita è {d.get('sparita')}, atteso {sparita}: {d}"
+    return None
+
+
+def vs14(mod: Path, tmp: Path) -> str | None:
+    return tre_gesti(Banco(mod, tmp), tmp / "worktree-tolto", True)
+
+
+def vs15(mod: Path, tmp: Path) -> str | None:
+    if sys.platform != "darwin":
+        return None
+    b = Banco(mod, tmp)
+    ls = b.bin / "ls"
+    ls.write_text('#!/bin/sh\necho "ls: $2: Interrupted system call" >&2\nexit 1\n', encoding="utf-8")
+    ls.chmod(0o755)
+    lavoro = tmp / "lavoro"
+    lavoro.mkdir()
+    return tre_gesti(b, lavoro, False)
+
+
+def vs16(mod: Path, tmp: Path) -> str | None:
+    b = Banco(mod, tmp)
+    lavoro = tmp / "lavoro"
+    lavoro.mkdir()
+    congeda = ["congeda", "qui", ID, SID, "--cartella", str(lavoro)]
+    dopo = {"VS_AGENTI_DOPO": json.dumps([riga("idle", "idle", 43)])}
+    for nome, r, ps, extra, motivo in (
+            ("già fermata", riga("stopped"), [], {}, "già ferma"),
+            ("che lavora", riga("working", "busy", 42), [], {}, "sta lavorando"),
+            ("che aspetta una risposta", riga("waiting", "waiting", 42), [], {}, "aspetta una risposta"),
+            ("agganciata", riga("idle", "idle", 42), [AGGANCIO], {}, "altra scheda"),
+            ("con l'elenco che non si legge", riga("idle", "idle", 42), [], {"VS_AGENTI_ROTTO": "1"}, "non riesco a leggere")):
+        d, g = b.sonda(*congeda, "--auto", agenti=[r], processi=ps, **dopo, **extra)
+        if d.get("rifiutata") is not True or motivo not in d.get("errore", "") or g:
+            return f"la chiusura automatica di una sessione {nome}: {d}, claude ha ricevuto {g}"
+    for nome, args, stato in (("la chiusura automatica di una done senza processo", ["--auto"], "done"),
+                              ("⌘W su una sessione già fermata", [], "stopped")):
+        d, g = b.sonda(*congeda, *args, agenti=[riga(stato)], processi=[], **dopo)
+        if d.get("ok") is not True or [x[0] for x in g] != ["stop", "--bg"] or g[1][1:3] != ["--resume", SID] \
+                or not g[1][-1].startswith("/fine congedo da Volta"):
+            return f"{nome} non passa dallo stop e da /fine: {d}, claude ha ricevuto {g}"
+    return None
+
+
 CASI = {"VS01": vs01, "VS02": vs02, "VS03": vs03, "VS04": vs04, "VS05": vs05, "VS06": vs06, "VS07": vs07, "VS08": vs08, "VS09": vs09,
-        "VS10": vs10, "VS11": vs11, "VS12": vs12, "VS13": vs13}
+        "VS10": vs10, "VS11": vs11, "VS12": vs12, "VS13": vs13, "VS14": vs14, "VS15": vs15, "VS16": vs16}
 
 S = MOD + "/volta_sonda.py"
 VELENI = [
+    ("VS14", S, '[:120], sparita=True)', "[:120])"),
+    ("VS14", S, '**segni(d, "permesso", "sparita"))', '**segni(d, "permesso"))'),
+    ("VS14", S, 'if prova.get("sparita") or prova.get("permesso"):', 'if prova.get("permesso"):'),
+    ("VS14", S, '"fermata": False, "prompt": prompt, "fiducia": True}, **segni(prova, "sparita"))', '"fermata": False}, **segni(prova, "sparita"))'),
+    ("VS15", S, "% (c, appesa), permesso=True)", "% (c, appesa))"),
+    ("VS15", S, 'if prova.get("sparita") or prova.get("permesso"):', 'if prova.get("sparita"):'),
+    ("VS16", S, 'regola="congedo-auto" if auto else "congedo",', 'regola="congedo",'),
+    ("VS16", S, 'regola="congedo-auto" if auto else "congedo",', 'regola="congedo-auto",'),
+    ("VS16", S, '    if stato == "stopped":\n        no("è già ferma")\n', ""),
+    ("VS16", S, '    if stato == "stopped":\n        no("è già ferma")\n', '    if stato in ferme:\n        no("è già ferma")\n'),
+    ("VS16", S, '    if stato in ("starting", "busy", "working", "running", "waiting", "blocked"):', "    if False:"),
+    ("VS16", S, '    if s is False:\n        no("non riesco a leggere lo stato della sessione")\n    if stato == "stopped":', '    if stato == "stopped":'),
+    ("VS16", S, '"waiting", "blocked"):\n        no(detto, True)\n    if agganci():\n        no("è aperta in un\'altra scheda", True)\nelif regola == "risposta":',
+     '"waiting", "blocked"):\n        no(detto, True)\nelif regola == "risposta":'),
     ("VS12", S, '    return isinstance(e, dict) and e.get("kind") == "unavailable" and "lost the line" in str(e.get("message", ""))',
      "    return False"),
     ("VS12", S, "        tentativi = 2 if riprova else 1", "        tentativi = 1"),
