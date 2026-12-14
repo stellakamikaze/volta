@@ -22997,7 +22997,7 @@ VELENI = [
     ('HZ205', 'shared/volta/mods/arturo/sessioni.js', '  if (r.fase === "errore" || r.errore) return "errori";', '  if (r.fase === "errore") return "errori";'),
     ('HZ205', 'shared/volta/mods/arturo/sessioni.js', '    errore: typeof s.errore?.tipo === "string" ? s.errore.tipo : null,', '    errore: null,'),
     ('HZ205', 'shared/volta/mods/arturo/sessioni.js', '  if (e?.tipo === "login") return { testo: "Login scaduto: rientra con /login", colore: "blocked" };', ''),
-    ('HZ205', 'shared/volta/mods/arturo/sessioni.js', '!e || !["limite", "connessione"].includes(e.tipo)) return null;', '!e) return null;'),
+    ('HZ205', 'shared/volta/mods/arturo/sessioni.js', '!e || !Object.hasOwn(ERRORI_RIPRESA, e.tipo)) return null;', '!e) return null;'),
     ('HZ206', 'shared/volta/mods/arturo/sessioni.js', '  return p > 0 && ora - p <= GIUDICE_TOCCO_MS ? { fai: true, prima: null } : { fai: false, prima: ora };', '  return { fai: true, prima: null };'),
     ('HZ206', 'shared/volta/mods/arturo/sessioni.js', '(macchine ?? []).filter((m) => m && !m.irraggiungibile && (m.giudice === "acceso" || m.giudice === "spento"));', '(macchine ?? []).filter((m) => m && (m.giudice === "acceso" || m.giudice === "spento"));'),
     ('HZ206', 'shared/volta/mods/arturo/sessioni.js', '    else if (m.giudice !== voluto.stato) applica.push(h);', '    else applica.push(h);'),
