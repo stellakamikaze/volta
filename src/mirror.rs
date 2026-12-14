@@ -43,7 +43,7 @@ fn empty_root() -> Node {
 
 #[derive(Clone, Default, Serialize, Deserialize)]
 pub struct View {
-    active: Option<String>,
+    pub active: Option<String>,
     spaces: BTreeMap<String, Option<String>>,
     tabs: BTreeMap<String, TabView>,
     recent: Vec<Recent>,

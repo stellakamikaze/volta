@@ -73,6 +73,10 @@ fn parse_for_os(text: &str, os: &str) -> Vec<Note> {
 #[derive(Default, Deserialize, Serialize)]
 struct Record {
     last_run: Option<String>,
+    /// Volta: the last VOLTA_VERSIONE started. Several builds of Volta share one Herdr version, so
+    /// `last_run` alone never sees the update between them. Absent in files written before this field.
+    #[serde(default)]
+    last_volta: Option<String>,
     #[serde(default)]
     presented: Vec<String>,
 }
@@ -85,10 +89,14 @@ struct Launch {
 }
 
 impl Launch {
-    fn new(mut record: Record, running: &str, first_install: bool) -> Self {
+    fn new(mut record: Record, running: &str, volta: &str, first_install: bool) -> Self {
         let previous = record.last_run.clone();
-        let changed = !first_install && previous.as_deref().is_none_or(|v| crate::update::newer(running, v));
+        let changed = !first_install && match record.last_volta.as_deref() {
+            Some(last) => crate::update::newer(volta, last),
+            None => previous.as_deref().is_none_or(|v| crate::update::newer(running, v)),
+        };
         record.last_run = Some(running.into());
+        record.last_volta = Some(volta.into());
         Self { record, previous, running: running.into(), changed }
     }
 
@@ -132,7 +140,7 @@ pub fn started(first_install: bool) {
     let mut launch = LAUNCH.lock().unwrap();
     if launch.is_some() { return; }
     let record = std::fs::read(path("update-notes.json")).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
-    let state = Launch::new(record, env!("CARGO_PKG_VERSION"), first_install);
+    let state = Launch::new(record, env!("CARGO_PKG_VERSION"), env!("VOLTA_VERSIONE"), first_install);
     save(&state.record);
     *launch = Some(state);
     if crate::update::background_updates_allowed() {
@@ -283,7 +291,7 @@ mod tests {
         parse("## [1.8.0] - 2026-10-23\n<!-- spotlight -->\n- New thing\n![demo](https://releases.herdr.dev/demo.png)\n## [1.7.0] - 2026-10-22\n- Another thing\n## [1.5.0] - 2026-10-20\n- Old thing\n")
     }
     fn from(version: Option<&str>, running: &str, fresh: bool) -> Launch {
-        Launch::new(Record { last_run: version.map(str::to_owned), ..Record::default() }, running, fresh)
+        Launch::new(Record { last_run: version.map(str::to_owned), ..Record::default() }, running, running, fresh)
     }
     #[test]
     fn platform_spotlight_is_recognized() {
@@ -368,6 +376,21 @@ mod tests {
         assert_eq!(l.record.last_run.as_deref(), Some("1.5.0"));
     }
     #[test]
+    fn a_new_volta_on_the_same_herdr_is_an_update() {
+        let launch = |record: &str, volta: &str, fresh: bool| Launch::new(serde_json::from_str(record).unwrap(), "0.1.21", volta, fresh);
+        let same_tag = r#"{"last_run":"0.1.21","last_volta":"0.1.21.1530"}"#;
+        let l = launch(same_tag, "0.1.21.2010", false);
+        assert!(l.changed);
+        assert_eq!(l.record.last_volta.as_deref(), Some("0.1.21.2010"));
+        assert_eq!(l.previous.as_deref(), Some("0.1.21"), "the notes' range stays on Herdr's version");
+        assert!(!launch(same_tag, "0.1.21.1530", false).changed, "started again, nothing changed");
+        assert!(!launch(same_tag, "0.1.21.924", false).changed, "an older build is no update");
+        assert!(!launch(same_tag, "0.1.21.2010", true).changed);
+        // A file from before the field: only Herdr's version can tell.
+        assert!(!launch(r#"{"last_run":"0.1.21"}"#, "0.1.21.2010", false).changed);
+        assert!(launch(r#"{"last_run":"0.1.20"}"#, "0.1.21.2010", false).changed);
+    }
+    #[test]
     fn missing_baseline_is_current_release_only() {
         let l = from(None, "1.8.0", false);
         assert!(l.changed);
@@ -381,7 +404,7 @@ mod tests {
     fn spotlight_presented_before_restart_does_not_replay() {
         let mut before = from(Some("1.5.0"), "1.5.0", false);
         before.record.presented.push("1.8.0".into());
-        let after = Launch::new(before.record, "1.8.0", false);
+        let after = Launch::new(before.record, "1.8.0", "1.8.0", false);
         assert!(after.changed);
         assert!(!after.range(&fixture(), None).iter().any(|n| n.spotlight && !after.record.presented.contains(&n.version)));
     }
