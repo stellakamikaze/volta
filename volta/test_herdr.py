@@ -248,7 +248,8 @@ HZ57 il mod si aggiorna da solo (11/11/2026): volta.js chiede a volta_mod.py un 
      a Impostazioni con rigaMod() di sessioni.js (node): ora dell'installazione, giorno se non è oggi,
      avviso dopo un giorno senza controllo, avviso quando il plugin di Arturo è fermo per una possibile
      compromissione (volta_mod.py programmi, 12/11/2026), avviso quando il core aspetta il permesso
-     Gestione app (#6466, 25/11/2026), e la notifica di avvisoCore una volta per versione.
+     Gestione app (#6466, 25/11/2026), e la notifica di avvisoCore una volta per versione; avviso quando l'app
+     boccia il mod nuovo da più di un giorno (rifiutata_da, #7506).
 HZ58 il nome e il progetto scritti dalla persona (#5292): i verbi rinomina e progetto di volta_sonda.py
      scrivono cache/titolo e cache/scheda della sessione con fonte "persona", qui e su un'altra macchina
      (hc finto); un progetto che non è uno slug e un id strano non partono. Senza nome il file sparisce,
@@ -616,8 +617,8 @@ HZ124 il rilancio pulito e la diagnosi giusta (S5 del piano F3·S, #5637 e #5629
 HZ130 la Coda in sessioni.js (#5719, 15/11/2026): carte() dà una carta per ogni sessione in stasi di una
      macchina che risponde (non le chiuse, in errore, al lavoro o che aspettano un comando), con la carta
      dell'hook o con la carta minima letta dalla coda; una sessione con la carta è in stasi. ordineCoda mette
-     prima le categorie umane, poi i blocchi, le scelte, le minime, le review, i task UF "tu" e "decidi", e a
-     parità la carta più vecchia.
+     prima le categorie umane, poi i blocchi, le scelte, le minime e le review, e a parità la carta
+     più vecchia.
 HZ131 la sonda porta la carta della Coda (#5719): legge cache/carte/<sid>.json e righe() la dà coi tetti
      (domanda 600, opzioni 6 da 80, prove 4), un tipo ignoto diventa "scelta"; un file rotto, non oggetto o
      senza domanda né opzioni dà carta null.
@@ -634,10 +635,9 @@ HZ137 volta_capo.py (#5722): con soli task e bozze il giro non chiama né la pos
      carte-uf.json con "carte" vuota (#7506); leggi e prendi portano giudizi e misura a un'altra macchina con
      l'ultima copia segnata vecchia se il capo è giù, anche con U+2028 in un testo (rev-5/12 n.13); coi task
      giù l'avviso lo dice; agente scrive il LaunchAgent orario col PATH completo.
-HZ138 le carte UF nella Coda (#5722, con node): carteUf tiene le sole chiavi uf: e bozza:, l'ordine le mette dopo
-     le sessioni, una carta risposta resta fuori fino al giro dopo del capo (una bozza rimandata fino a domani),
-     i gesti Fatto, Rimanda, A Claude, Scarta, Apri, la nota libera e Riscrivi con /posta; volta.js, coda.js e
-     dati.js li collegano.
+HZ138 una carta risposta resta fuori dalla Coda per RISPOSTA_MS, e una carta nuova della stessa sessione torna subito
+     (con node); Volta legge i giudizi del capo ogni cinque minuti. Del codice delle carte UF (#5722, uscite dal
+     Direttore il 10/12/2026) non resta un nome nel mod (#7506).
 HZ139 il capo di gabinetto (#5723): il giro manda al modello solo le carte di sessione nuove o cambiate, mai
      task o bozze (#7506), tiene riassunto, raccomandazione fra le opzioni, doppia verso una carta che c'è e
      reversibile mai su un passo che solo la persona fa; una carta uscita dalla Coda esce dalla memoria. Conta le
@@ -654,10 +654,8 @@ HZ141 il congedo segue la copia nata dalla ripresa (16/11/2026: "ho usato CTRL+W
      congedoSullaCopia di sessioni.js sposta il congedo sulla copia (fase fine, copiaDi), null senza copia o
      con lo stesso id; volta.js lo usa dopo la ripresa e ferma la copia anche quando la ripresa fallisce.
 HZ143 i gesti di ogni carta della Coda (16/11/2026, con node): F Già fatto, X Scarta, N Note, C commento sul
-     pulsante sotto il cursore; gestoCoda per sessione (testo con la nota, "L'ho già fatto io.", Scarta senza
-     scrivere), task (nota prima del gesto, Scarta col motivo, Già fatto = Fatto) e bozza (Già fatto fuori fino
-     al giro, Scarta per sempre, Riscrivi con le indicazioni); senzaScartate; il comando coda-gesto viaggia
-     intero; volta.js, coda.js, barra.js e dati.js li collegano.
+     pulsante sotto il cursore; gestoCoda (testo con la nota, "L'ho già fatto io.", Scarta senza scrivere);
+     senzaScartate; il comando coda-gesto viaggia intero; volta.js, coda.js, barra.js e dati.js li collegano.
 HZ144 volta_carte.py scarta e scartate (file accanto al registro, tetto, righe storte rifiutate, due scarti
      insieme da due processi, come da giudice.js, senza perdere una chiave, rev-5/12 n.15; HZ247 li prova con
      due thread) e la nota
@@ -665,8 +663,7 @@ HZ144 volta_carte.py scarta e scartate (file accanto al registro, tetto, righe s
 HZ145 i lead a orario (step 7 della Coda): il giro fa nascere al più tre lead vivi, dalle 8 alle 20 e solo con
      l'interruttore acceso, sui progetti col primo passo di Claude e nessuna sessione accesa (a rischio prima,
      poi scadenza e priorità), con /inizio sul task; un lead vivo tiene il posto. Il giro rifà la rilettura dei
-     task se un'altra tiene il lucchetto (#5743). volta_carte.py recenti rende le risposte UF delle ultime 48
-     ore per il riavvio di Volta (#5742), con Rimanda di una bozza a 24 ore dopo.
+     task se un'altra tiene il lucchetto (#5743).
 HZ146 la sessione ferma su una domanda di /fine si vede (#5760, 16/11/2026, con node): righe() non segna chiusa
      una sessione senza processo con /fine in fondo che claude agents dice blocked o waiting, la segna dorme;
      visibili() la tiene, fase() è stasi, la Coda ne fa una carta con la domanda e le opzioni, la riga dice
@@ -803,11 +800,8 @@ HZ166 Documenti appeso da un permesso di macOS senza risposta (18/11/2026, Ateli
      con un tetto di 5 s ed esce subito con permesso=True, senza lanciare claude; il giro della SONDA prova
      ~/Documents al più una volta al minuto e segna la macchina (nascita.permesso); avviso e nota della barra
      dicono del permesso in attesa.
-HZ167 La Coda come elenco e "A Claude" che parte (18/11/2026: "non mi permette di capire quali sono
-     le cose pending" e "quando dò l'ok a far partire dei task non partono mai"): gruppoCarta e ordineVisto
-     dividono le carte per chi agisce, nell'ordine della Coda, senza gruppi vuoti né chiusi (dal 21/11/2026 i
-     gruppi li fa gruppiOrchestra: gruppiCoda è tolto, #6075); "A Claude" su un
-     task porta `poi` col progetto e il todo, e volta.js dopo il todo riuscito porta Claude sul task.
+HZ167 La Coda come elenco (18/11/2026: "non mi permette di capire quali sono le cose pending"): gruppiOrchestra e
+     ordineVisto tengono l'ordine della Coda, senza gruppi vuoti né chiusi, e la vista segue la riga scelta.
 HZ168 "Non letto" vale "occupato", non "libero" (#6110, 19/11/2026): TROVA di volta_sposta.py con claude agents
      che cade, scade o stampa altro dà {errore, nonLetto}, e "nessuno" solo con un elenco letto; Sposta su
      una partenza che non risponde rifiuta con lavora e nonLetto, anche da --controlla, e spegni_partenza lo
@@ -924,8 +918,7 @@ HZ193 più compiti di fila da ⌘N (#6198): un compito mandato durante una nasci
 HZ194 i resti della Coda a elenco (#6075, 21/11/2026): gruppiCoda e GRUPPI_CODA non ci sono più; il pallino e
      l'altezza dei pulsanti dentro una riga (PULSANTE.fitto) vengono da misure.js, e le pastiglie Sposta tutto
      e Nasce su stanno sulla scala comune; il testo che porta Claude su un todo sta solo in testoTodo di
-     sessioni.js, e Apri e A Claude dell'Orchestratore passano da portaSulTodo di aperture.js; i commenti non
-     descrivono più la Coda a una carta per volta.
+     sessioni.js; i commenti non descrivono più la Coda a una carta per volta.
 HZ195 Unisci dalla riga di Cerca doppioni (21/11/2026): il pulsante Unisci della riga chiede prima il conto ad
      Arturo (--prova) e manda l'unione vera alla barra solo se il conto è buono e la fonte dei task risponde;
      la riga dice a che punto è e com'è finita, un'unione più vecchia del clic non conta, mentre una gira le
@@ -1138,7 +1131,7 @@ HZ258 le sessioni del progetto a ogni apertura (9/12/2026, richiesta: "ogni volt
 HZ263 il Direttore stretto (10/12/2026, con node): solo le sessioni ferme su di te. gruppiOrchestra ha quattro
       gruppi (ti aspettano, errori, hanno finito, non rispondono) e salta task, bozze e sessioni che lavorano;
       "hanno finito" e "ti aspettano" tengono una sessione 12 ore. segnoDirettore della barra conta domande ed errori (rosso) e le
-      finite (verde), e a zero torna null. aggiornaCoda non mette più le carte UF.
+      finite (verde), e a zero torna null. I task e le bozze stanno in Da fare.
 HZ270 il carattere e la grandezza delle sessioni (11/12/2026, con node): due opzioni del layout arturo, ogni
       carattere offerto arriva col mod o col core, Impostazioni ha il selettore, e conOpzione() scrive solo
       layouts.<layout>.<chiave> di settings.json. sceltaAccanto() si ferma ai due capi della fila. Interlinea e
@@ -1190,9 +1183,8 @@ HZ303 il puntatore che passa sulle schede della testata o sui pulsanti del Diret
 HZ304 le riletture inutili (12/12/2026): col watch delle note attivo su macOS e Windows il timer della barra di
       stato non rilancia Python; arturo.letto cambia solo se i todo sono cambiati, o se qualcuno aspetta la
       lettura (rileggiProgetti).
-HZ305 le costanti copiate da sessioni.js nei Python del mod hanno lo stesso valore (12/12/2026): RIMANDA_MS in
-      volta_carte.py, TESTO_COMPITO_MAX come TESTO_MAX in volta_compito.py. Senza il caso una copia restava
-      indietro in silenzio, e dopo un riavvio una bozza rimandata tornava prima del tempo.
+HZ305 la costante copiata da sessioni.js in un Python del mod ha lo stesso valore (12/12/2026): TESTO_COMPITO_MAX
+      come TESTO_MAX in volta_compito.py. Senza il caso la copia restava indietro in silenzio.
 HZ310 su Windows il giro dei riagganci arriva anche alla quinta scheda (12/12/2026, con node): forseNuda dice
       sì a ogni PowerShell, e il tetto di 4 stava prima di nuda(). Ora daRiagganciare dà tutti i candidati
       (opz.max) e primeNude guarda al più 4 schede per giro, prima quelle guardate da più tempo.
@@ -4970,6 +4962,10 @@ console.log(JSON.stringify({
   ieri: m.rigaMod({ corta: "abc1234", installato: t(18, 30, 10) }, ora),
   giu: m.rigaMod({ corta: "abc1234", installato: t(9, 5), esito: "errore", giu_da: ora / 1000 - 3 * 86400 - 5, motivo: "rete" }, ora),
   giuDaPoco: m.rigaMod({ corta: "abc1234", installato: t(9, 5), esito: "errore", giu_da: ora / 1000 - 3600 }, ora),
+  rifiutoOra: m.rigaMod({ corta: "abc1234", installato: t(9, 5), esito: "rifiutato", rifiutata_da: ora / 1000 - 3600, motivo: "non si carica" }, ora),
+  rifiuto: m.rigaMod({ corta: "abc1234", installato: t(9, 5), esito: "rifiutato", rifiutata_da: ora / 1000 - 2 * 86400, motivo: "non si carica" }, ora),
+  rifiutoRete: m.rigaMod({ corta: "abc1234", installato: t(9, 5), esito: "errore", giu_da: ora / 1000 - 3600, rifiutata_da: ora / 1000 - 2 * 86400, motivo: "rete" }, ora),
+  rifiutoGiu: m.rigaMod({ corta: "abc1234", installato: t(9, 5), esito: "errore", giu_da: ora / 1000 - 3 * 86400 - 5, rifiutata_da: ora / 1000 - 5 * 86400, motivo: "rete" }, ora),
   bloccato: m.rigaMod({ corta: "abc1234", installato: t(9, 5), programmi: { plugin: { esito: "compromesso", motivo: "tag senza firma" } } }, ora),
   pluginOk: m.rigaMod({ corta: "abc1234", installato: t(9, 5), programmi: { plugin: { esito: "aggiornato" } } }, ora),
   ricompila: m.rigaMod({ corta: "abc1234", installato: t(9, 5), programmi: { app: { esito: "ricompila", versione: "0.1.15.100", canale: "0.1.15.130" } } }, ora),
@@ -5026,7 +5022,7 @@ def hz57(repo: Path, casa: Path) -> str | None:
     mod = vc / "mods/arturo"
     vj = (mod / "volta.js").read_text(encoding="utf-8")
     for pezzo in ("const script = `${appHome()}/volta_mod.py`;", "if ((controlloMod && !appesa(controlloMod, TETTO_MOD)) || !(await esiste(script))) return;",
-                  'await exec(py, [script, "controlla"], { timeout: 480000 });', 'setShared("arturo.mod", {',
+                  'await exec(py, [script, "controlla"], { timeout: 480000 });', 'setShared("arturo.mod", {', "rifiutata_da: d.rifiutata_da ?? null,",
                   "      controllaMod(this.py);\n      const sc = await script(c);",
                   "cx.timer.every(OGNI_MOD, () => controllaMod(this.py));",
                   '    const a = avvisoCore(d.programmi, shared("arturo.mod.core_avvisato") ?? null);\n    if (a) { setShared("arturo.mod.core_avvisato", a.verso); notify(a.notifica); }'):
@@ -5055,6 +5051,10 @@ def hz57(repo: Path, casa: Path) -> str | None:
         d = json.loads(r.stdout.strip().splitlines()[-1])
         attesa = {"niente": None, "oggi": {"testo": "mod abc1234 · 09:05"}, "ieri": {"testo": "mod abc1234 · 10/11 18:30"},
                   "giu": {"testo": "mod abc1234 · non controllo da 3 giorni", "avviso": "rete"}, "giuDaPoco": {"testo": "mod abc1234 · 09:05"},
+                  "rifiutoOra": {"testo": "mod abc1234 · 09:05"},
+                  "rifiuto": {"testo": "mod abc1234 · il mod nuovo non si carica", "avviso": "non si carica"},
+                  "rifiutoRete": {"testo": "mod abc1234 · il mod nuovo non si carica", "avviso": "l'app installata non accetta il mod nuovo"},
+                  "rifiutoGiu": {"testo": "mod abc1234 · non controllo da 3 giorni", "avviso": "rete"},
                   "bloccato": {"testo": "mod abc1234 · Arturo non si aggiorna", "avviso": "tag senza firma"},
                   "pluginOk": {"testo": "mod abc1234 · 09:05"},
                   "ricompila": {"testo": "mod abc1234 · Volta da ricompilare"}, "appOk": {"testo": "mod abc1234 · 09:05"},
@@ -7046,12 +7046,11 @@ const lista = [
   s("minima1", { coda: "Ho finito il giro.\n**sì** o **no**, procedo?", risposta: "Trovato: due file.\naltro", interazione: "2026-11-15T19:00:00Z" }),
 ];
 const c = m.carte(lista);
-const uf = [{ origine: "uf", gruppo: "decidi", quando: 1 }, { origine: "uf", gruppo: "tu", quando: 2 }];
-const o = m.ordineCoda([...c, ...uf, { tipo: "review", quando: 5 }]);
+const o = m.ordineCoda([...c, { tipo: "review", quando: 5 }]);
 const di = (id) => c.find((x) => x.id === id) ?? {};
 console.log(JSON.stringify({
   ids: c.map((x) => x.id),
-  ordine: o.map((x) => x.id ?? (x.origine === "uf" ? "uf-" + x.gruppo : x.tipo)),
+  ordine: o.map((x) => x.id ?? x.tipo),
   minima: [di("minima1").domanda, di("minima1").opzioni, di("minima1").esito, di("minima1").minima, di("minima1").blocco],
   perm: [di("perm1").domanda, di("perm1").blocco, di("perm1").minima, di("perm1").chiedePermesso],
   invio: [di("invio1").chiave, di("invio1").quando, di("invio1").origine, di("invio1").minima],
@@ -7074,7 +7073,7 @@ def hz130(repo: Path, casa: Path) -> str | None:
     d = json.loads(r.stdout.strip().splitlines()[-1])
     if d["ids"] != ["scelta-nuova", "scelta-vecchia", "invio1", "perm1", "minima1"]:
         return f"carte() prende le sessioni sbagliate (solo in stasi, macchina che risponde): {d['ids']}"
-    attesi = ["invio1", "perm1", "scelta-vecchia", "scelta-nuova", "minima1", "review", "uf-tu", "uf-decidi"]
+    attesi = ["invio1", "perm1", "scelta-vecchia", "scelta-nuova", "minima1", "review"]
     if d["ordine"] != attesi:
         return f"ordineCoda sbaglia l'ordine: {d['ordine']} (atteso {attesi})"
     if d["minima"] != ["sì o no, procedo?", ["sì", "no"], "Trovato: due file.", True, False]:
@@ -7142,7 +7141,6 @@ console.log(JSON.stringify({
     m.raccomandata({ opzioni: ["no", "no grazie"], raccomandazione: "direi no grazie" }), m.raccomandata({ opzioni: [], raccomandazione: "x" })],
   uno: t("2"), sette: t("7"), quattro: t("4"), invio: t("enter"),
   invioTesto: t("enter", { opzioni: [], raccomandazione: "Pubblica stasera" }), invioNiente: t("enter", { opzioni: ["a"] }), invioPermesso: t("enter", { tipo: "permesso", origine: "sessione", opzioni: ["Approva", "Nega"] }),
-  invioUf: t("enter", { origine: "uf", opzioni: [] }),
   altri: ["right", "left", "t", "r", "escape", "q"].map((k) => t(k)?.azione ?? null), senza: [t("1", null), t("t", null), t("escape", null)?.azione],
   passo: [m.passoCoda(2, 1, 3), m.passoCoda(0, -1, 3), m.passoCoda(5, 1, 0)],
   davanti: [m.cartaDavanti([{ chiave: "a" }, { chiave: "b" }], "b", 0), m.cartaDavanti([{ chiave: "a" }], "z", 4), m.cartaDavanti([], "a", 2)],
@@ -7175,10 +7173,10 @@ def hz132(repo: Path, casa: Path) -> str | None:
         return f"i tasti 1-6 non scelgono l'opzione col suo numero: {[d['uno'], d['sette'], d['quattro']]}"
     if d["invio"] != {"azione": "rispondi", "testo": "1 tutte", "scelta": 1, "accettata": True}:
         return f"Invio non accetta l'opzione raccomandata: {d['invio']}"
-    # senza raccomandata Invio apre la sessione (step 5 del piano del Direttore), mai su un permesso né su un task UF
+    # senza raccomandata Invio apre la sessione (step 5 del piano del Direttore), mai su un permesso
     if d["invioTesto"] != {"azione": "rispondi", "testo": "Pubblica stasera", "scelta": 0, "accettata": True} or d["invioNiente"] != {"azione": "apri"} \
-            or d["invioPermesso"] is not None or d["invioUf"] is not None:
-        return f"Invio senza opzione raccomandata: {[d['invioTesto'], d['invioNiente'], d['invioPermesso'], d['invioUf']]}"
+            or d["invioPermesso"] is not None:
+        return f"Invio senza opzione raccomandata: {[d['invioTesto'], d['invioNiente'], d['invioPermesso']]}"
     if d["altri"] != ["salta", "indietro", "apri", "scrivi", "esci", None] or d["senza"] != [None, None, "esci"]:
         return f"frecce, T, R ed Esc (anche con la coda vuota): {[d['altri'], d['senza']]}"
     if d["passo"] != [0, 2, 0] or d["davanti"] != [1, 0, 0]:
@@ -7539,92 +7537,50 @@ def hz137(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVA_CARTE_UF = r"""
+# I nomi usciti dal mod col codice delle carte UF (#7506, 14/12/2026): i task e le bozze stanno in Da fare.
+TOLTI_UF = ("carteUf", "rispondiUf", "gestoUf", "gestoTask", "SCARTATA_DALLA_CODA", "apriLink", "portaSulTodo", "rigaGiudizio",
+            "gruppoCarta", "RIMANDA_MS", "RECENTI_ORE", "leggiRecenti")
+
+PROVA_RISPOSTE = r"""
 import * as m from "./sessioni.mjs";
-import * as a from "./azioni.mjs";
-import { instrada } from "./comandi.mjs";
-const gesti = ["Fatto", "Rimanda", "A Claude", "Scarta", "Apri"];
-const d = { letto: 5000, carte: [
-  { chiave: "uf:12", fonte: "task", gruppo: "tu", tipo: "invio", domanda: "Mandare X", opzioni: gesti, progetto: "uf", todo: { id: 12, titolo: "Mandare X" } },
-  { chiave: "uf:13", fonte: "task", gruppo: "decidi", tipo: "scelta", domanda: "Decidere Y", opzioni: gesti, progetto: null, todo: { id: 13, titolo: "Decidere Y" } },
-  { chiave: "bozza:abc1", fonte: "bozza", gruppo: "tu", tipo: "invio", quando: 1000, domanda: "Re: Z", opzioni: ["Apri", "Rimanda", "Riscrivi"], raccomandazione: "Riscrivi",
-    bozza: { thread: "abc1", account: "posta-lavoro", link: "https://mail.google.com/mail/u/f@uf.it/#drafts?compose=m1", oggetto: "Re: Z", creato: "2026-11-10T10:00" } },
-  { chiave: "qui:sess1", domanda: "intrusa" },
-  { chiave: "uf:../x", domanda: "storta" },
-  null,
-] };
-const uf = m.carteUf(d);
-const sess = m.carte([{ host: "atelier", id: "s1", sessionId: "s1-s", tipo: "background", stato: "ferma", chi: "claude", coda: "ok?",
-  risposta: "ok", interazione: "2026-11-15T20:00:00Z", carta: { tipo: "scelta", quando: 100, domanda: "Q?", opzioni: ["a"] } }]);
-const ordine = m.ordineCoda([...uf, ...sess]).map((c) => c.chiave);
-const dopo = 6000 + 10 * 60 * 1000;
-const risposte = { "uf:12": 6000, "bozza:abc1": 6000 + m.RIMANDA_MS };
-const fuori = (letto) => m.senzaRisposte(m.carteUf({ ...d, letto }), risposte, dopo).map((c) => c.chiave);
-const [t12, t13, b] = uf;
-const g = (c, t) => a.gestoUf(c, t);
-const porta = (k) => instrada(m.comandoRisposta(k, "Fatto").replace(/^arturo\./, "")).arg?.chiave ?? null;
-console.log(JSON.stringify({
-  chiavi: uf.map((c) => c.chiave), campi: uf.map((c) => [c.origine, c.host, c.letto, c.vecchia, c.prove.length]),
-  vecchie: m.carteUf({ ...d, vecchia: true }).map((c) => c.vecchia), vuote: [m.carteUf(null).length, m.carteUf({ carte: "x" }).length],
-  ordine, fuori: [fuori(5000), fuori(7000), fuori(6000 + m.RIMANDA_MS + 1)],
-  task: gesti.map((x) => g(t12, x)), nota: g(t13, "  chiama   domani "), apriSenza: g(t13, "Apri"),
-  bozza: [g(b, "Apri"), g(b, "Rimanda"), g(b, "Riscrivi"), g(b, "più corta"), g({ ...b, bozza: {} }, "Apri")],
-  nulli: [g(sess[0], "Fatto"), g(t12, "  "), g({ ...t12, todo: { id: "12", titolo: "x" } }, "Fatto"), g(null, "Fatto")],
-  porta: [porta("uf:12"), porta("bozza:abc1")],
-}));
+const ora = 100 * 60 * 1000;
+const c = (quando) => [{ chiave: "qui:s1", origine: "sessione", quando }];
+const resta = (q, quando = 1) => m.senzaRisposte(c(quando), { "qui:s1": q }, ora).length;
+console.log(JSON.stringify({ appena: resta(ora - 1000), dopo: resta(ora - m.RISPOSTA_MS), nuova: resta(ora - 1000, ora),
+  niente: [m.senzaRisposte(c(1), {}, ora).length, m.senzaRisposte(c(1), null, ora).length], ogni: m.LETTURA_UF_MS, dura: m.RISPOSTA_MS }));
 """
 
 
 def hz138(repo: Path, casa: Path) -> str | None:
-    """Le carte UF nella Coda (#5722, con node): carteUf, l'ordine accanto alle sessioni, l'uscita fino al giro
-    dopo del capo, i gesti di gestoUf e il collegamento in volta.js, coda.js e dati.js."""
+    """I giudizi del capo letti ogni cinque minuti, e una carta risposta fuori per RISPOSTA_MS (#7506, con node):
+    del codice delle carte UF non resta niente nel mod."""
     mod = repo / "shared/volta/mods/arturo"
     volta = classe_volta(mod)
-    # dal 10/12/2026 (HZ263) le carte UF non entrano più nel Direttore: carteUf e i gesti restano provati qui
-    for pezzo in ('if (/^(uf|bozza):/.test(String(k))) return this.rispondiUf(k, testo, cx, p);',
-                  'cx.timer.every(LETTURA_UF_MS, (cx) => this.leggiUf(cx));', 'const r = await todo(g.argv);',
-                  'const g = gestoUf(c, testo, { nota: p?.nota });', '[k]: Date.now() + (g.azione === "rimanda" ? RIMANDA_MS : 0)'):
+    for pezzo, perche in (("cx.timer.every(LETTURA_UF_MS, (cx) => this.leggiUf(cx));", "i giudizi del capo non si rileggono"),
+                          ("    this.risposte = {};\n", "le risposte della Coda non partono vuote")):
         if pezzo not in volta:
-            return f"volta.js non porta le carte UF nella Coda o non ne esegue i gesti: manca {pezzo[:70]}"
-    if 'if (c.origine === "uf") return this.rispondi(c, "Apri");' not in (mod / "coda.js").read_text(encoding="utf-8"):
-        return "T su una carta UF non fa il gesto Apri"
+            return f"volta.js: {perche}"
     dati = (mod / "dati.js").read_text(encoding="utf-8")
     if '"prendi", c.capo]' not in dati or 'capo: typeof c.capo === "string" && c.capo ? c.capo : "qui",' not in dati:
-        return "dati.js non legge le carte dal capo di arturo.json"
+        return "dati.js non legge i giudizi dal capo di arturo.json"
+    for f in sorted([*mod.glob("*.js"), *mod.glob("*.py")]):
+        testo = f.read_text(encoding="utf-8")
+        for nome in TOLTI_UF:
+            if re.search(rf"\b{nome}\b", testo):
+                return f"{f.name} nomina ancora {nome}, uscito con le carte UF"
     node = shutil.which("node")
     if not node:
         return None
-    for n in ("sessioni", "azioni", "comandi"):
-        shutil.copyfile(mod / f"{n}.js", casa / f"{n}.mjs")
-    (casa / "prova.mjs").write_text(PROVA_CARTE_UF, encoding="utf-8")
+    shutil.copyfile(mod / "sessioni.js", casa / "sessioni.mjs")
+    (casa / "prova.mjs").write_text(PROVA_RISPOSTE, encoding="utf-8")
     r = subprocess.run([node, str(casa / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=30)
     if r.returncode != 0:
-        return f"sessioni.js o azioni.js non girano: {(r.stderr or r.stdout).strip()[-200:]}"
+        return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
     d = json.loads(r.stdout.strip().splitlines()[-1])
-    if d["chiavi"] != ["uf:12", "uf:13", "bozza:abc1"] or d["campi"][0] != ["uf", None, 5000, False, 0] or d["vecchie"] != [True] * 3 or d["vuote"] != [0, 0]:
-        return f"carteUf tiene chiavi non sue o non segna ora e capo giù: {d['chiavi']}, {d['campi']}, {d['vecchie']}"
-    if d["ordine"] != ["atelier:s1", "bozza:abc1", "uf:12", "uf:13"]:
-        return f"le carte UF non vanno dopo le sessioni, prima tocca a te e poi decidi tu: {d['ordine']}"
-    if d["fuori"] != [["uf:13"], ["uf:12", "uf:13"], ["uf:12", "uf:13", "bozza:abc1"]]:
-        return f"una carta UF risposta torna prima del giro dopo del capo, o una bozza rimandata prima di domani: {d['fuori']}"
-    atteso = "--titolo-atteso=Mandare X"
-    argv = [x.get("argv") if x else x for x in d["task"][:4]]
-    if argv != [["fatto", "12", atteso], ["modifica", "12", atteso, "--quando", "più avanti"], ["modifica", "12", atteso, "--chi", "io"],
-                ["scarta", "12", atteso, "--", "Scartato dalla Coda di Volta"]]:
-        return f"i gesti Fatto, Rimanda, A Claude e Scarta di un task: {argv}"
-    if d["task"][4] != {"azione": "apri", "progetto": "uf", "todo": {"id": 12, "titolo": "Mandare X"}} or d["apriSenza"]["progetto"] is not None:
-        return f"Apri di un task: {d['task'][4]}, {d['apriSenza']}"
-    if d["nota"] != {"azione": "todo", "argv": ["nota", "13", "--titolo-atteso=Decidere Y", "--", "chiama domani"], "esito": "Nota aggiunta"}:
-        return f"una risposta libera su un task non diventa una nota: {d['nota']}"
-    ap, rim, ris, ind, senza = d["bozza"]
-    if ap != {"azione": "link", "url": "https://mail.google.com/mail/u/f@uf.it/#drafts?compose=m1", "esito": "Aperta in Gmail"} or rim["azione"] != "rimanda" or senza is not None:
-        return f"Apri e Rimanda di una bozza: {[ap, rim, senza]}"
-    if ris["azione"] != "nuova" or not ris["prompt"].startswith("/posta riscrivi la bozza \"Re: Z\" (thread abc1") or "Indicazioni della persona: più corta" not in ind["prompt"]:
-        return f"Riscrivi di una bozza non fa nascere Claude con /posta e le indicazioni: {[ris, ind]}"
-    if d["nulli"] != [None, None, None, None]:
-        return f"un gesto parte su una carta che non è UF, senza testo o senza numero di task: {d['nulli']}"
-    if d["porta"] != ["uf:12", "bozza:abc1"]:
-        return f"il comando della risposta non porta le chiavi delle carte UF: {d['porta']}"
+    if [d["appena"], d["dopo"], d["nuova"]] != [0, 1, 1] or d["niente"] != [1, 1]:
+        return f"una carta risposta non resta fuori per RISPOSTA_MS, o una carta nuova non torna subito: {d}"
+    if d["ogni"] != 5 * 60 * 1000:
+        return f"i giudizi del capo si leggono ogni {d['ogni']} ms invece di cinque minuti"
     return None
 
 
@@ -7832,10 +7788,9 @@ const d = { giudizi: {
   "s:S8": { quando: 1794779300000, riassunto: "vecchio", reversibile: true } } };
 const cc = m.conCapo(sess, d);
 const per = Object.fromEntries(cc.map((c) => [c.sessionId, c]));
-const a = { origine: "uf", chiave: "uf:1", titolo: "Task 1", doppia: "uf:2" };
-const b = { origine: "uf", chiave: "uf:2", titolo: "Task 2", doppia: "uf:1" };
-const x = { origine: "uf", chiave: "uf:3", titolo: "Task 3", doppia: "uf:9" };
-const cat = [{ origine: "uf", chiave: "uf:4", titolo: "Quattro", doppia: "uf:5" }, { origine: "uf", chiave: "uf:5", titolo: "Cinque", doppia: "uf:6" }, { origine: "uf", chiave: "uf:6", titolo: "Sei" }];
+const di = (n, titolo, doppia) => ({ origine: "sessione", chiave: "qui:" + n, sessionId: "D" + n, titolo, ...(doppia ? { doppia: "s:D" + doppia } : {}) });
+const a = di(1, "Una", 2), b = di(2, "Due", 1), x = di(3, "Tre", 9);
+const cat = [di(4, "Quattro", 5), di(5, "Cinque", 6), di(6, "Sei")];
 const fusa = m.fondiDoppie(cc);
 console.log(JSON.stringify({
   s1: [per.S1.riassunto, per.S1.raccomandazione, per.S1.capoRac, per.S1.reversibile, per.S1.opzioni, m.raccomandata(per.S1)],
@@ -7888,7 +7843,7 @@ def hz140(repo: Path, casa: Path) -> str | None:
         return f"un giudizio vecchio finisce su una carta nuova, o senza capo cambia qualcosa: {d['s8']}, {d['vuoto']}"
     if d["fusa"] != [["S1", ["Cinque"]], ["S7", None], ["S8", None]] or d["dopoRisposta"] != ["S5", "S7", "S8"]:
         return f"la doppia non esce finché la principale è in Coda, o non torna dopo: {d['fusa']}, {d['dopoRisposta']}"
-    if d["vicenda"] != ["uf:1", "uf:2"] or d["assente"] != ["uf:3"] or d["catena"] != [["uf:4", None], ["uf:6", ["Cinque"]]]:
+    if d["vicenda"] != ["qui:1", "qui:2"] or d["assente"] != ["qui:3"] or d["catena"] != [["qui:4", None], ["qui:6", ["Cinque"]]]:
         return f"doppie a vicenda, verso una carta assente o in catena: {d['vicenda']}, {d['assente']}, {d['catena']}"
     lascia = "Scegli tu e vai avanti: il passo è reversibile. Fallo e riportalo come fatto."
     if d["testi"] != [lascia, "2 orario", "Risposta: /clear", "Risposta: !rm -rf ~", "a [2Jb c", lascia, "Risposta: /compact"]:
@@ -7902,16 +7857,10 @@ def hz140(repo: Path, casa: Path) -> str | None:
 
 PROVA_GESTI_CODA = r"""
 import * as m from "./sessioni.mjs";
-import * as a from "./azioni.mjs";
 import { instrada } from "./comandi.mjs";
-const gesti = ["Fatto", "Rimanda", "A Claude", "Scarta", "Apri"];
 const sess = { origine: "sessione", chiave: "atelier:s1", quando: 5000, opzioni: ["1 tutte", "2 orario"], domanda: "Quale?" };
-const task = { origine: "uf", fonte: "task", chiave: "uf:12", opzioni: gesti, domanda: "Mandare X", progetto: "uf", todo: { id: 12, titolo: "Mandare X" } };
-const bozza = { origine: "uf", fonte: "bozza", chiave: "bozza:abc1", opzioni: ["Apri", "Rimanda", "Riscrivi"], domanda: "Re: Z",
-  bozza: { thread: "abc1", account: "posta-lavoro", link: "https://x", oggetto: "Re: Z", creato: "2026-11-10T10:00" } };
 const g = (c, x, n) => m.gestoCoda(c, x, n);
-const uf = (c, x, n) => { const p = m.gestoCoda(c, x, n); return p ? a.gestoUf(c, p.testo, { nota: p.nota }) : null; };
-const cmd = m.comandoGesto("uf:12", "Già fatto", "  chiamato   ieri ");
+const cmd = m.comandoGesto("atelier:s1", "Già fatto", "  chiamato   ieri ");
 const r = instrada(cmd.replace(/^arturo\./, ""));
 const t = (k, c = sess) => m.tastoCoda(k, c);
 console.log(JSON.stringify({
@@ -7919,14 +7868,11 @@ console.log(JSON.stringify({
   sess: [g(sess, "2 orario", "ma solo oggi"), g(sess, "2 orario", ""), g(sess, "Già fatto", "ieri"), g(sess, "Già fatto"), g(sess, "Note", "vedi tu"),
          g(sess, "Note", "  "), g(sess, "Scarta", "inutile")],
   lascia: m.testoPerSessione("Lascia a Claude · Nota: con calma"),
-  task: [uf(task, "Già fatto", "chiamato"), uf(task, "Scarta", "non serve più"), uf(task, "Scarta", ""), uf(task, "Note", "da sentire"),
-         uf(task, "Rimanda", "dopo il 20"), uf(task, "Apri", "guarda il doc"), g(task, "Scarta", "x")?.azione],
-  bozza: [g(bozza, "Scarta", "mai"), uf(bozza, "Già fatto", ""), uf(bozza, "Riscrivi", "più corta"), uf(bozza, "Note", "tono più caldo"), uf(bozza, "Apri", "dopo")],
-  nulli: [g(null, "Scarta"), g(sess, ""), g(task, "Note", "")],
-  comando: [r.verbo, r.arg?.chiave, m.leggiGesto(r.arg?.dati), m.leggiGesto("zz"), m.leggiGesto(m.comandoGesto("uf:1", "", "x").split("-").pop())],
+  nulli: [g(null, "Scarta"), g(sess, ""), g(sess, "Note", "")],
+  comando: [r.verbo, r.arg?.chiave, m.leggiGesto(r.arg?.dati), m.leggiGesto("zz"), m.leggiGesto(m.comandoGesto("qui:1", "", "x").split("-").pop())],
   riga: m.rigaRisposta(sess, "Già fatto", "scheda", "ok", null, "ieri").nota ?? null,
-  scartate: m.senzaScartate([{ ...sess, quando: 5000 }, { ...sess, chiave: "atelier:s2", quando: 9000 }, { ...sess, chiave: "atelier:s3", quando: 7000 }, bozza, task],
-    { "atelier:s1": 5000, "atelier:s2": 8000, "bozza:abc1": 1 }).map((c) => c.chiave),
+  scartate: m.senzaScartate([{ ...sess, quando: 5000 }, { ...sess, chiave: "atelier:s2", quando: 9000 }, { ...sess, chiave: "atelier:s3", quando: 7000 }],
+    { "atelier:s1": 5000, "atelier:s2": 8000 }).map((c) => c.chiave),
 }));
 """
 
@@ -7936,8 +7882,7 @@ def hz143(repo: Path, casa: Path) -> str | None:
     mod = repo / "shared/volta/mods/arturo"
     volta = classe_volta(mod)
     for pezzo in ("const p = gestoCoda(c, gesto, commento);", "if (p.azione !== \"scarta\") return this.rispondiCoda(k, p.testo, cx, p);",
-                  "await scartaCarta(k, quando);", "this.scartate = { ...(await leggiScartate()), ...(this.scartate ?? {}) };",
-                  "for (const argv of g.prima ?? []) {", "rigaRisposta(c, p?.scelta ?? testo, \"uf\", \"ok\", null, p?.nota)"):
+                  "await scartaCarta(k, quando);", "this.scartate = { ...(await leggiScartate()), ...(this.scartate ?? {}) };"):
         if pezzo not in volta:
             return f"volta.js non esegue i gesti nuovi della Coda: manca {pezzo[:70]}"
     coda = (mod / "coda.js").read_text(encoding="utf-8")
@@ -7951,12 +7896,12 @@ def hz143(repo: Path, casa: Path) -> str | None:
     node = shutil.which("node")
     if not node:
         return None
-    for n in ("sessioni", "azioni", "comandi"):
+    for n in ("sessioni", "comandi"):
         shutil.copyfile(mod / f"{n}.js", casa / f"{n}.mjs")
     (casa / "prova.mjs").write_text(PROVA_GESTI_CODA, encoding="utf-8")
     r = subprocess.run([node, str(casa / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=30)
     if r.returncode != 0:
-        return f"sessioni.js o azioni.js non girano: {(r.stderr or r.stdout).strip()[-200:]}"
+        return f"sessioni.js o comandi.js non girano: {(r.stderr or r.stdout).strip()[-200:]}"
     d = json.loads(r.stdout.strip().splitlines()[-1])
     if d["tasti"] != [{"azione": "gesto", "gesto": "Già fatto"}, {"azione": "gesto", "gesto": "Scarta"}, "scrivi", "scrivi", "commenta", None, None]:
         return f"i tasti F, X, N, R e C: {d['tasti']}"
@@ -7969,30 +7914,14 @@ def hz143(repo: Path, casa: Path) -> str | None:
         return f"Scarta su una sessione deve togliere la carta senza scrivere: {s7}"
     if not d["lascia"].startswith("Scegli tu e vai avanti") or not d["lascia"].endswith("· Nota: con calma"):
         return f"Lascia a Claude col commento non diventa l'istruzione intera: {d['lascia']}"
-    atteso = "--titolo-atteso=Mandare X"
-    nota = lambda x: [["nota", "12", atteso, "--", x]]  # noqa: E731
-    fatto, scarta, scarta0, note, rimanda, apri, scartaUf = d["task"]
-    if fatto.get("argv") != ["fatto", "12", atteso] or fatto.get("prima") != nota("chiamato"):
-        return f"Già fatto con commento su un task: la nota prima del Fatto: {fatto}"
-    if scarta.get("argv") != ["scarta", "12", atteso, "--", "non serve più"] or "prima" in scarta or scarta0["argv"][-1] != "Scartato dalla Coda di Volta":
-        return f"Scarta con commento usa il commento come motivo: {scarta}, {scarta0}"
-    if note.get("argv") != ["nota", "12", atteso, "--", "da sentire"] or "prima" in note:
-        return f"Note su un task: {note}"
-    if rimanda.get("prima") != nota("dopo il 20") or apri.get("azione") != "apri" or apri.get("prima") != nota("guarda il doc") or scartaUf != "uf":
-        return f"il commento sugli altri gesti di un task: {[rimanda, apri, scartaUf]}"
-    b1, b2, b3, b4, b5 = d["bozza"]
-    if b1 != {"azione": "scarta", "scelta": "Scarta", "nota": "mai"} or b2 != {"azione": "giafatto", "esito": "Tolta dalla Coda"}:
-        return f"Scarta e Già fatto su una bozza: {b1}, {b2}"
-    if "Indicazioni della persona: più corta" not in b3.get("prompt", "") or "Indicazioni della persona: tono più caldo" not in b4.get("prompt", "") or b5.get("azione") != "link":
-        return f"Riscrivi e Note su una bozza portano le indicazioni: {[b3, b4, b5]}"
     if d["nulli"] != [None, None, None]:
         return f"un gesto parte senza carta, senza nome o con una nota vuota: {d['nulli']}"
-    if d["comando"] != ["coda-gesto", "uf:12", {"gesto": "Già fatto", "commento": "chiamato ieri"}, None, None]:
+    if d["comando"] != ["coda-gesto", "atelier:s1", {"gesto": "Già fatto", "commento": "chiamato ieri"}, None, None]:
         return f"il comando coda-gesto non porta gesto e commento: {d['comando']}"
     if d["riga"] != "ieri":
         return f"la nota non entra nella riga del registro: {d['riga']}"
-    if d["scartate"] != ["atelier:s2", "atelier:s3", "uf:12"]:
-        return f"senzaScartate: una sessione torna solo con una carta nuova, una bozza mai, un task non si tocca: {d['scartate']}"
+    if d["scartate"] != ["atelier:s2", "atelier:s3"]:
+        return f"senzaScartate: una sessione torna solo con una carta nuova: {d['scartate']}"
     return None
 
 
@@ -8058,7 +7987,7 @@ def hz144(repo: Path, casa: Path) -> str | None:
 
 
 def hz145(repo: Path, casa: Path) -> str | None:
-    """I lead a orario del capo, la rilettura che aspetta il lucchetto e le risposte recenti."""
+    """I lead a orario del capo e la rilettura che aspetta il lucchetto."""
     if os.name == "nt":
         return None  # l'arturo finto gira con sys.executable, ma i tempi del lucchetto sono da Mac e Linux
     from datetime import datetime as _dt  # noqa: PLC0415
@@ -8144,25 +8073,6 @@ def hz145(repo: Path, casa: Path) -> str | None:
         detto = any("un'altra rilettura" in a for a in avvisi)
         if letti != [atteso] or detto != avviso:
             return f"col lucchetto preso {preso} volte il giro legge {letti} (atteso {atteso}), avviso {detto}: {avvisi}"
-    # #5742: le risposte UF recenti dal registro
-    adesso = time.time()
-    iso = lambda dt: time.strftime("%Y-%m-%dT%H:%M:%S+0000", time.gmtime(adesso - dt))  # noqa: E731
-    righe = [{"quando": iso(3600), "chiave": "uf:1", "canale": "uf", "esito": "ok", "scelta": "Fatto"},
-             {"quando": iso(600), "chiave": "bozza:ab", "canale": "uf", "esito": "ok", "scelta": "Rimanda"},
-             {"quando": iso(3 * 86400), "chiave": "uf:2", "canale": "uf", "esito": "ok"},
-             {"quando": iso(60), "chiave": "uf:3", "canale": "uf", "esito": "errore"},
-             {"quando": iso(60), "chiave": "qui:s1", "canale": "scheda", "esito": "ok"}]
-    reg = casa / "reg2.jsonl"
-    reg.write_text("\n".join(json.dumps(x) for x in righe) + "\nstorta\n", encoding="utf-8")
-    r = subprocess.run([sys.executable, str(mod / "volta_carte.py"), "recenti"], capture_output=True, text=True, encoding="utf-8", timeout=30,
-                       env={**os.environ, "VOLTA_CARTE_REGISTRO": str(reg)})
-    rc = json.loads(r.stdout.strip().splitlines()[-1])
-    giorno = 24 * 3600 * 1000
-    if sorted(rc) != ["bozza:ab", "uf:1"] or abs(rc["uf:1"] - (adesso - 3600) * 1000) > 2000 or abs(rc["bozza:ab"] - ((adesso - 600) * 1000 + giorno)) > 2000:
-        return f"recenti: solo le risposte UF riuscite delle ultime 48 ore, Rimanda di una bozza a 24 ore dopo: {rc}"
-    volta = (mod / "volta.js").read_text(encoding="utf-8")
-    if "this.risposte = { ...(await leggiRecenti()), ...(this.risposte ?? {}) };" not in volta or '"recenti"]' not in (mod / "risposte.js").read_text(encoding="utf-8"):
-        return "volta.js non rilegge le risposte recenti all'avvio"
     return None
 
 
@@ -15270,67 +15180,42 @@ def base64_json(d: dict) -> str:
 
 PROVA_CODA_ELENCO = r"""
 import * as m from %s;
-import * as a from %s;
-const gesti = ["Fatto", "Rimanda", "A Claude", "Scarta", "Apri"];
 const l = [
   { chiave: "atelier:s1", origine: "sessione", tipo: "scelta" },
-  { chiave: "bozza:b1", origine: "uf", fonte: "bozza", gruppo: "tu" },
-  { chiave: "uf:1", origine: "uf", fonte: "task", gruppo: "tu" },
-  { chiave: "uf:2", origine: "uf", fonte: "task", gruppo: "decidi" },
   { chiave: "atelier:s2", origine: "sessione", tipo: "invio" },
-  { chiave: "uf:3", origine: "uf", fonte: "task", gruppo: "tu" },
   null,
 ];
 const gg = m.gruppiOrchestra(l, []);
-const t = { chiave: "uf:9", origine: "uf", fonte: "task", gruppo: "tu", opzioni: gesti, progetto: "uf", todo: { id: 9, titolo: "Mandare X" } };
 console.log(JSON.stringify({
   gruppi: gg.map((g) => [g.chiave, g.nome, g.carte.map((c) => c.chiave)]),
-  soloUf: m.gruppiOrchestra(l.filter((c) => c?.origine === "uf"), []).map((g) => g.chiave),
   vuota: m.gruppiOrchestra(null, null).length,
   visto: m.ordineVisto(gg).map((c) => c.chiave),
-  chiuso: m.ordineVisto(gg, new Set(["aspettano", "tu"])).map((c) => c.chiave),
-  aClaude: a.gestoUf(t, "A Claude"),
-  aClaudeSenza: a.gestoUf({ ...t, progetto: null }, "A Claude").poi,
-  fatto: a.gestoUf(t, "Fatto").poi ?? null,
+  chiuso: m.ordineVisto(gg, new Set(["aspettano"])).map((c) => c.chiave),
 }));
 """
 
 
 def hz167(repo: Path, casa: Path) -> str | None:
-    """La Coda come elenco per chi agisce e "A Claude" che porta Claude sul task (18/11/2026)."""
+    """La Coda come elenco: i gruppi, la riga scelta e le frecce (18/11/2026)."""
     mod = repo / "shared/volta/mods/arturo"
     coda = (mod / "coda.js").read_text(encoding="utf-8")
     for pezzo in ("return ordineSezioni(this.sezioni(), this.chiusi);", "this.scroll.scroll_to_item(scelta)",
                   "figli.push(this.intestazione(t, g));", ".track_scroll(this.scroll)"):
         if pezzo not in coda:
             return f"coda.js non mostra l'elenco per gruppi o non segue la riga scelta: manca {pezzo[:70]}"
-    volta = classe_volta(mod)
-    for pezzo in ("if (r.ok && g.poi) {", "await portaSulTodo(g.poi.progetto, g.poi.todo);"):
-        if pezzo not in volta:
-            return f"volta.js non porta Claude sul task dopo A Claude: manca {pezzo[:70]}"
     node = shutil.which("node")
     if not node:
         return None
     shutil.copyfile(mod / "sessioni.js", casa / "sessioni.mjs")
-    shutil.copyfile(mod / "azioni.js", casa / "azioni.mjs")
-    prova = PROVA_CODA_ELENCO % (json.dumps((casa / "sessioni.mjs").as_uri()), json.dumps((casa / "azioni.mjs").as_uri()))
+    prova = PROVA_CODA_ELENCO % json.dumps((casa / "sessioni.mjs").as_uri())
     r = subprocess.run([node, "--input-type=module", "-e", prova], capture_output=True, text=True, encoding="utf-8", timeout=30, cwd=casa)
     if r.returncode != 0:
-        return f"sessioni.js o azioni.js non girano: {(r.stderr or r.stdout).strip()[-200:]}"
+        return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
     d = json.loads(r.stdout.strip().splitlines()[-1])
-    # dal 10/12/2026 (Direttore stretto, HZ263) bozze e task UF restano fuori dai gruppi: stanno in Da fare
-    if d["gruppi"] != [["aspettano", "Ti aspettano", ["atelier:s1", "atelier:s2"]]]:
-        return f"i gruppi della Coda tengono bozze o task, o perdono l'ordine: {d['gruppi']}"
-    if d["soloUf"] != [] or d["vuota"] != 0:
-        return f"un gruppo vuoto resta nell'elenco: {d['soloUf']}, {d['vuota']}"
+    if d["gruppi"] != [["aspettano", "Ti aspettano", ["atelier:s1", "atelier:s2"]]] or d["vuota"] != 0:
+        return f"i gruppi della Coda perdono l'ordine, o un gruppo vuoto resta nell'elenco: {d['gruppi']}, {d['vuota']}"
     if d["visto"] != ["atelier:s1", "atelier:s2"] or d["chiuso"] != []:
         return f"le frecce non seguono l'ordine dell'elenco o entrano nei gruppi chiusi: {d['visto']}, {d['chiuso']}"
-    ac = d["aClaude"]
-    if ac.get("argv") != ["modifica", "9", "--titolo-atteso=Mandare X", "--chi", "io"] or ac.get("esito") != "Claude ci lavora" \
-            or ac.get("poi") != {"progetto": "uf", "todo": {"id": 9, "titolo": "Mandare X"}}:
-        return f"A Claude cambia solo chi lo fa e non porta Claude sul task: {ac}"
-    if d["aClaudeSenza"] != {"progetto": None, "todo": {"id": 9, "titolo": "Mandare X"}} or d["fatto"] is not None:
-        return f"poi senza progetto o su un gesto che non è A Claude: {d['aClaudeSenza']}, {d['fatto']}"
     return None
 
 
@@ -15540,11 +15425,10 @@ const ss = [
 const righe = m.righeOrchestra(ss, ora);
 // sta2: la carta è stata risposta o scartata, non è più in coda
 const carte = m.ordineCoda(m.carte(ss)).filter((c) => c.id !== "sta2");
-const uf = [{ origine: "uf", fonte: "bozza", chiave: "uf:b1" }, { origine: "uf", gruppo: "tu", chiave: "uf:t1" }];
-const gg = m.gruppiOrchestra([...carte, ...uf], righe);
+const gg = m.gruppiOrchestra(carte, righe);
 const r0 = righe.find((r) => r.sessione === "qui:lav1"), ra = righe.find((r) => r.sessione === "qui:att1");
 console.log(JSON.stringify({
-  gruppi: gg.map((g) => [g.chiave, g.carte.map((c) => c.vista ? c.sessione + (c.vista === "giudizio" ? "@" + c.titolo : "") : c.chiave)]),
+  gruppi: gg.map((g) => [g.chiave, g.carte.map((c) => c.vista ? c.sessione : c.chiave)]),
   nomi: gg.map((g) => g.nome),
   chiusi: m.CHIUSI_DI_SERIE,
   permessoUmano: m.UMANI.includes("permesso"), rango: m.rangoCarta(carte.find((c) => c.id === "per1")),
@@ -15575,7 +15459,7 @@ def hz173(repo: Path, casa: Path) -> str | None:
     if r.returncode != 0:
         return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
     d = json.loads(r.stdout.strip().splitlines()[-1])
-    # dal 10/12/2026 (Direttore stretto, HZ263) niente Lavorano, bozze, task e permessi approvati
+    # dal 10/12/2026 (Direttore stretto, HZ263) niente Lavorano
     attesi = [["aspettano", ["qui:per1", "qui:sta1"]], ["errori", ["atelier:err1"]], ["comando", ["qui:sta2", "qui:att1"]]]
     if d["gruppi"] != attesi:
         return f"gruppiOrchestra sbaglia gruppi o ordine: {d['gruppi']}, attesi {attesi}"
@@ -15596,7 +15480,7 @@ def hz173(repo: Path, casa: Path) -> str | None:
     for pezzo, perche in (("gruppiOrchestra(", "la vista non usa i gruppi dell'Orchestratore"),
                           ("tastoOrchestra(e.key, c, e.modifiers)", "la vista non usa i tasti dell'Orchestratore"),
                           ('run("arturo.giudice")', "G e il clic sulla riga dei permessi non vanno al giudice"),
-                          ("new Set(CHIUSI_DI_SERIE)", "i permessi approvati non sono chiusi di serie"),
+                          ("new Set(CHIUSI_DI_SERIE)", "i gruppi chiusi di serie partono aperti"),
                           ('"Direttore"', "la testata non dice Direttore")):
         if pezzo not in coda:
             return f"coda.js: {perche}"
@@ -17618,12 +17502,9 @@ def hz258(repo: Path, casa: Path) -> str | None:
 
 
 PROVA_APRI_WIN = r"""
-import { apriLink, apriFile } from "./dati.mjs";
+import { apriFile } from "./dati.mjs";
 import { eseguiti } from "./herdr.mjs";
 const visti = [];
-for (const u of ["https://mail.google.com/x?a=1&calc", "https://mail.google.com/x"]) {
-  eseguiti.length = 0; await apriLink(u); visti.push(eseguiti[0]);
-}
 for (const p of ["C:\\Users\\x\\a&b.pdf", "C:\\Users\\x\\ab.pdf"]) {
   eseguiti.length = 0; await apriFile(p); visti.push(eseguiti[0]);
 }
@@ -17632,7 +17513,7 @@ console.log(JSON.stringify(visti));
 
 
 def hz259(repo: Path, casa: Path) -> str | None:
-    """Su Windows un link o un file con & non passa da cmd /c start (revisione Fable, 9/12/2026)."""
+    """Su Windows un file con & non passa da cmd /c start (revisione Fable, 9/12/2026)."""
     node = shutil.which("node")
     if not node:
         return None
@@ -17644,12 +17525,9 @@ def hz259(repo: Path, casa: Path) -> str | None:
     r = subprocess.run([node, str(mod / "prova.mjs")], capture_output=True, text=True, timeout=30, env=env)
     if r.returncode != 0:
         return f"dati.js non gira: {(r.stderr or r.stdout).strip()[:160]}"
-    link_e, link, file_e, file_ = json.loads(r.stdout.strip().splitlines()[-1])
-    for nome, v in (("link con &", link_e), ("file con &", file_e)):
-        if not v or v[0] != "rundll32" or v[1] != "url.dll,FileProtocolHandler":
-            return f"{nome}: passa ancora da cmd, che legge & come un secondo comando: {v}"
-    if link != ["cmd", "/c", "start", "", "firefox", "https://mail.google.com/x"]:
-        return f"link senza segni: non apre più Firefox con cmd: {link}"
+    file_e, file_ = json.loads(r.stdout.strip().splitlines()[-1])
+    if not file_e or file_e[0] != "rundll32" or file_e[1] != "url.dll,FileProtocolHandler":
+        return f"file con &: passa ancora da cmd, che legge & come un secondo comando: {file_e}"
     if file_ != ["cmd", "/c", "start", "", "C:\\Users\\x\\ab.pdf"]:
         return f"file senza segni: non apre più con cmd start: {file_}"
     return None
@@ -17949,12 +17827,9 @@ def hz194(repo: Path, casa: Path) -> str | None:
         ("comuni.js", 'h_flex().id("dove-scelta").h(PULSANTE.piccolo).px(SPAZIO.m).gap(SPAZIO.s + 2).items_center().rounded(RAGGIO.controllo).cursor_pointer().text_size(TESTO.etichetta)',
          "la pastiglia Nasce su non sta sulla scala comune"),
         ("aperture.js", "    const testo = testoTodo(todoScelto);\n", "apri() non prende il testo del todo da testoTodo"),
-        ("aperture.js", "  return progetto ? apri(progetto, t) : nuova(testoTodo(t));\n", "portaSulTodo non sceglie fra la sessione del progetto e una richiesta nuova"),
-        ("volta.js", "        await portaSulTodo(g.progetto, g.todo);\n", "Apri di una carta UF non passa da portaSulTodo"),
-        ("volta.js", "        await portaSulTodo(g.poi.progetto, g.poi.todo);\n", "A Claude non passa da portaSulTodo"),
         ("barra.js", "di ripartire dalla prima riga.", "il commento del comando coda parla ancora della prima carta"),
     ):
-        if pezzo not in (classe_volta(mod) if nome == "volta.js" else js[nome]):
+        if pezzo not in js[nome]:
             return f"{nome}: {perche}"
     quanti = sum(t.count("Lavoriamo sul todo #") for t in js.values())
     if quanti != 1 or "Lavoriamo sul todo #" not in js["sessioni.js"]:
@@ -18419,7 +18294,7 @@ import * as m from "./sessioni.mjs";
 const ora = new Date(2026, 10, 22, 10, 0, 0).getTime();
 const sec = ora / 1000, ieri = sec - 11 * 3600;
 const iso = (min) => new Date(ora - min * 60000).toISOString();
-const chiavi = (gg) => gg.map((g) => [g.chiave, g.carte.map((c) => c.vista ? c.sessione + (c.vista === "giudizio" ? "@" + c.titolo : "") : c.chiave)]);
+const chiavi = (gg) => gg.map((g) => [g.chiave, g.carte.map((c) => c.vista ? c.sessione : c.chiave)]);
 // HZ203: righe vecchie e approvati di oggi
 const ss = [
   { host: "windows", id: "v1", stato: "lavora", vecchia: true, interazione: iso(9 * 1440),
@@ -18846,10 +18721,9 @@ const ora = new Date(2026, 10, 22, 10, 0, 0).getTime();
 const nomi = { qui: "Casa", macbook: "MacBook", windows: "Windows" };
 console.log(JSON.stringify({
   tasti: ["n", "m", "enter", "x"].map((k) => m.tastoOrchestra(k, r)?.azione ?? null),
-  giudizio: [m.tastoOrchestra("n", { vista: "giudizio" })?.azione ?? null, m.tastoOrchestra("m", { vista: "giudizio" })?.azione ?? null],
   scrivi: [m.scriviA(r, { stato: "ferma", chi: "claude", coda: "Fatto." }), m.scriviA(r, { stato: "lavora", tipo: "background" }, 0),
     m.scriviA(r, { stato: "lavora", tipo: "background" }, 1), m.scriviA({ ...r, vecchia: true }, { stato: "ferma", macchina: "MacBook" }),
-    m.scriviA({ vista: "giudizio" }, { stato: "ferma" })],
+    m.scriviA({ vista: "altro" }, { stato: "ferma" })],
   macchine: m.statoMacchine([{ host: "macbook", macchina: "macbook", irraggiungibile: "timeout" }, { host: "qui", questa: true, giudice: "acceso" },
     { host: "windows", giudice: "spento" }, { host: "nuova" }], { macbook: ora - 2 * 3600e3 }, (h) => nomi[h], ora),
   appena: m.statoMacchine([{ host: "macbook", irraggiungibile: "x" }], { macbook: ora - 10e3 }, (h) => nomi[h], ora)[0].testo,
@@ -18894,8 +18768,8 @@ def hz211(repo: Path, casa: Path) -> str | None:
     if r.returncode != 0:
         return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
     d = json.loads(r.stdout.strip().splitlines()[-1])
-    if d["tasti"] != ["scrivi", "menu", "apri", None] or d["giudizio"] != [None, None]:
-        return f"N e M sulla riga di una sessione (e solo lì) non scrivono e non aprono il menu: {d['tasti']} {d['giudizio']}"
+    if d["tasti"] != ["scrivi", "menu", "apri", None]:
+        return f"N e M sulla riga di una sessione non scrivono e non aprono il menu: {d['tasti']}"
     w = d["scrivi"]
     if w[0] != {"chiave": "qui:1"} or "background" not in str(w[1].get("errore")) or w[2] != {"chiave": "qui:1"} \
             or "MacBook non risponde" not in str(w[3].get("errore")) or "non è una sessione" not in str(w[4].get("errore")):
@@ -18930,7 +18804,6 @@ console.log(JSON.stringify({
   rac: forma(m.azioniCarta({ origine: "sessione", opzioni: ["1 tutte", "2 orario", "aspetta"], raccomandazione: "2 orario" })),
   libera: forma(m.azioniCarta({ origine: "sessione", opzioni: [], raccomandazione: "Pubblica **stasera**" })),
   niente: forma(m.azioniCarta({ origine: "sessione", opzioni: ["a"] })),
-  uf: forma(m.azioniCarta({ origine: "uf", opzioni: [] })),
   comando: [m.comandoPermesso({ domanda: "Bash: rm -rf /tmp/x && ls" }), m.comandoPermesso({ domanda: "Write: /a/b.md" }),
     m.comandoPermesso({ domanda: "WebFetch: https://x.it" }), m.comandoPermesso({ domanda: "Aspetta un tuo permesso" })],
   motivo: ["cancellazione ricorsiva (F1)", "push che riscrive o cancella (F1)", "tocca un file protetto (config, segreti, avvio)", ""].map(m.motivoPermesso),
@@ -18988,8 +18861,8 @@ def hz212(repo: Path, casa: Path) -> str | None:
         return f"il forte di una carta con l'opzione raccomandata: {d['rac']}"
     if d["libera"] != ["Rispondi: Pubblica stasera", "Invio", ["Apri la sessione|T"], ["N", "F", "X"]]:
         return f"il forte di una raccomandazione libera: {d['libera']}"
-    if d["niente"] != ["Apri la sessione", "Invio", ["a|1"], ["N", "F", "X"]] or d["uf"] != ["Apri", "T", [], ["N", "F", "X"]]:
-        return f"senza raccomandata il forte è Apri (Invio sulle sessioni, T sui task UF): {d['niente']} {d['uf']}"
+    if d["niente"] != ["Apri la sessione", "Invio", ["a|1"], ["N", "F", "X"]]:
+        return f"senza raccomandata il forte è Apri, con Invio: {d['niente']}"
     if d["comando"] != [{"cosa": "Comando", "testo": "rm -rf /tmp/x && ls"}, {"cosa": "File", "testo": "/a/b.md"},
                         {"cosa": "WebFetch", "testo": "https://x.it"}, None]:
         return f"comandoPermesso non legge strumento e argomento: {d['comando']}"
@@ -19420,9 +19293,9 @@ const righe = [
 ];
 const carte = [
   { origine: "sessione", chiave: "qui:2", tipo: "domanda", progetto: "", opzioni: ["a"] },
-  { origine: "uf", chiave: "uf:1", tipo: "direzione", progetto: "arturo", chi: "direzione" },
-  { origine: "uf", chiave: "uf:2", tipo: "Claude", progetto: "volta", gruppo: "tu" },
 ];
+// una carta di sessione fuori dai gruppi: serve ai comandi rapidi e al tasto P
+const sciolta = { origine: "sessione", chiave: "qui:9", tipo: "scelta", progetto: "arturo", opzioni: ["a"] };
 // adesso = 10: le righe hanno quando da 0 a 3, e "Hanno finito" tiene solo le finite da meno di 12 ore (HZ263)
 const g = m.gruppiOrchestra(carte, righe, 10);
 const forma =(ss) => ss.map((s) => [s.chiave, s.conto, s.gruppi.map((x) => [x.chiave, x.carte.map((c) => c.chiave)])]);
@@ -19433,11 +19306,11 @@ console.log(JSON.stringify({
   progetto: forma(perP),
   stati: perP[0].gruppi.find((x) => x.chiave === "p:sessioni:-")?.stati ?? null,
   ordine: m.ordineSezioni(perP, new Set(["compiti", "p:sessioni:arturo"])).map((c) => c.chiave),
-  rapidi: [righe[0], righe[1], righe[4], carte[1], { tipo: "permesso", origine: "sessione" }, { vista: "giudizio" }].map((r) => m.rapidiRiga(r).map((q) => q.id)),
+  rapidi: [righe[0], righe[1], righe[4], sciolta, { tipo: "permesso", origine: "sessione" }].map((r) => m.rapidiRiga(r).map((q) => q.id)),
   conferma: m.rapidiRiga(righe[0]).filter((q) => q.conferma).map((q) => q.verbo),
   doppio: (() => { const a = m.toccoDoppio(null, "k", 1000); const b = m.toccoDoppio(a.prima, "k", 2500); const c = m.toccoDoppio(a.prima, "k", 3500);
     const d = m.toccoDoppio(a.prima, "j", 1200); return [a.fai, b.fai, c.fai, d.fai]; })(),
-  tasto: [m.tastoOrchestra("p", null), m.tastoOrchestra("p", righe[0]), m.tastoOrchestra("p", carte[1])].map((a) => a?.azione ?? null),
+  tasto: [m.tastoOrchestra("p", null), m.tastoOrchestra("p", righe[0]), m.tastoOrchestra("p", sciolta)].map((a) => a?.azione ?? null),
   fermo: m.tastoFermo({ azione: "vista" }),
   vista: [m.vistaDopo("stato"), m.vistaDopo("progetto")],
   verbi: m.righeOrchestra([sessioneS])[0].verbi,
@@ -19483,7 +19356,7 @@ def hz216(repo: Path, casa: Path) -> str | None:
     if d["ordine"] != ["s:la:5", "qui:2", "s:qui:4"]:
         return f"ordineSezioni non salta le sezioni e i gruppi chiusi: {d['ordine']}"
     if d["rapidi"] != [["apri", "scrivi", "stop", "chiudi", "menu"], ["apri", "scrivi", "menu"], ["apri"], ["apri", "nota", "fatto", "scarta"],
-                       ["si", "no", "apri"], ["apri"]]:
+                       ["si", "no", "apri"]]:
         return f"i comandi rapidi per tipo di riga: {d['rapidi']}"
     if d["conferma"] != ["chiudi"]:
         return f"solo Chiudi con /fine vuole il secondo clic: {d['conferma']}"
@@ -19506,8 +19379,7 @@ const riga = (id, fase, quando, extra = {}) => ({ vista: "sessione", chiave: `s:
   progetto: null, titolo: `S${id}`, fase, quando, vecchia: false, errore: null, verbi: [], ...extra });
 // qui:8 ha una domanda di 13 ore fa: lasciata aperta, fuori da "Ti aspettano" e da "Hanno finito"
 const carte = [{ origine: "sessione", chiave: "qui:2", tipo: "scelta", quando: ore(1) },
-  { origine: "sessione", chiave: "qui:8", tipo: "scelta", quando: ore(13) },
-  { origine: "uf", fonte: "task", gruppo: "tu", chiave: "uf:1" }, { origine: "uf", fonte: "bozza", gruppo: "tu", chiave: "bozza:a1" }];
+  { origine: "sessione", chiave: "qui:8", tipo: "scelta", quando: ore(13) }];
 const righe = [riga(1, "attiva", ore(0)), riga(2, "stasi", ore(1)), riga(3, "attesa", ore(2)), riga(4, "attesa", ore(13)),
   riga(5, "errore", ore(30)), riga(6, "attesa", ore(1), { vecchia: true }), riga(8, "stasi", ore(13))];
 const gg = m.gruppiOrchestra(carte, righe, ora);
@@ -19525,9 +19397,6 @@ console.log(JSON.stringify({
 def hz263(repo: Path, casa: Path) -> str | None:
     """Il Direttore stretto (10/12/2026): solo le sessioni ferme su di te, e il segno nella barra che le conta."""
     mod_ = repo / "shared/volta/mods/arturo"
-    sposta = (mod_ / "codasposta.js").read_text(encoding="utf-8")
-    if "carteUf(" in sposta:
-        return "codasposta.js: aggiornaCoda mette ancora le carte UF nel Direttore"
     testata = (mod_ / "testata.js").read_text(encoding="utf-8")
     for pezzo, perche in (("const sd = segnoInBarra();", "la barra non legge il segno del Direttore"),
                           ('registra("direttore", { azione: "segno"', "il clic sul segno non va nel registro d'uso"),
@@ -19549,7 +19418,7 @@ def hz263(repo: Path, casa: Path) -> str | None:
     if d["sezioni"] != [["sessioni", ["aspettano", "errori", "comando", "nonrispondono"]]]:
         return f"il Direttore non ha una lista sola: {d['sezioni']}"
     if d["gruppi"] != [["aspettano", ["qui:2"]], ["errori", ["s:qui:5"]], ["comando", ["s:qui:3"]], ["nonrispondono", ["s:qui:6"]]]:
-        return f"gruppiOrchestra tiene task, bozze, sessioni al lavoro, finite o ferme su una domanda da più di 12 ore: {d['gruppi']}"
+        return f"gruppiOrchestra tiene sessioni al lavoro, finite o ferme su una domanda da più di 12 ore: {d['gruppi']}"
     if d["pieno"] != {"aspettano": 2, "finite": 1, "testo": "2 ti aspettano · 1 ha finito", "urgente": True}:
         return f"il segno con una domanda, un errore e una finita: {d['pieno']}"
     if d["finite"] != {"aspettano": 0, "finite": 2, "testo": "2 hanno finito", "urgente": False}:
@@ -22337,12 +22206,11 @@ def _costante(testo: str, nome: str, js: bool) -> int | None:
 
 
 def hz305(repo: Path, casa: Path) -> str | None:
-    """Le costanti copiate a mano da sessioni.js nei Python del mod (12/12/2026): il valore è lo stesso.
-    I tetti di tempo hanno già una fonte sola (TETTI, HZ69); queste due no."""
+    """La costante copiata a mano da sessioni.js in un Python del mod (12/12/2026): il valore è lo stesso.
+    I tetti di tempo hanno già una fonte sola (TETTI, HZ69); questa no."""
     mod = repo / "shared/volta/mods/arturo"
     sj = (mod / "sessioni.js").read_text(encoding="utf-8")
-    for nome_js, file, nome_py in (("RIMANDA_MS", "volta_carte.py", "RIMANDA_MS"),
-                                   ("TESTO_COMPITO_MAX", "volta_compito.py", "TESTO_MAX")):
+    for nome_js, file, nome_py in (("TESTO_COMPITO_MAX", "volta_compito.py", "TESTO_MAX"),):
         js = _costante(sj, nome_js, True)
         py = _costante((mod / file).read_text(encoding="utf-8"), nome_py, False)
         if js is None or py is None:
@@ -24461,8 +24329,8 @@ VELENI = [
     ("HZ211", "shared/volta/mods/arturo/comandi.js", "  if (cq) return { verbo: \"coda-riga\", arg: { chiave: cq[1], testo: cq[2] }, lungo: false };\n", ""),
     ("HZ211", "shared/volta/mods/arturo/codasposta.js", "      macchine: statoMacchine(this.dati?.macchine, this.dati?.giuDa, nomeMacchina) };", " };"),
     ('HZ212', 'shared/volta/mods/arturo/sessioni.js', '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [] };', '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [{ gesto: NOTE, testo: "Nota", tasto: "N" }] };'),
-    ('HZ212', 'shared/volta/mods/arturo/sessioni.js', '  return { forte: { ...apri, tasto: invioApre(c) ? "Invio" : "T" }, altre: opz, quiete };', '  return { forte: { ...apri, tasto: "Invio" }, altre: opz, quiete };'),
-    ('HZ212', 'shared/volta/mods/arturo/sessioni.js', 'export const invioApre = (c) => Boolean(c) && c.origine !== "uf" && c.tipo !== "permesso";', 'export const invioApre = (c) => Boolean(c);'),
+    ('HZ212', 'shared/volta/mods/arturo/sessioni.js', '  return { forte: { ...apri, tasto: "Invio" }, altre: opz, quiete };', '  return { forte: apri, altre: opz, quiete };'),
+    ('HZ132', 'shared/volta/mods/arturo/sessioni.js', 'export const invioApre = (c) => Boolean(c) && c.tipo !== "permesso";', 'export const invioApre = (c) => Boolean(c);'),
     ('HZ212', 'shared/volta/mods/arturo/sessioni.js', 'export const motivoPermesso = (m) => testoPiano(String(m ?? "")).replace(/\\s*\\(F\\d+\\)/g, "").trim();', 'export const motivoPermesso = (m) => testoPiano(String(m ?? "")).trim();'),
     ('HZ212', 'shared/volta/mods/arturo/sessioni.js', '  const chiedePermesso = /permission/i.test(String(s?.aspetta ?? ""));', '  const chiedePermesso = false;'),
     ('HZ212', 'shared/volta/mods/arturo/tessere.js', '  if (!ora && era) return { fai: mio && nascosto ? "layout.show" : null, mio: false };', '  if (!ora && era) return { fai: "layout.show", mio: false };'),
@@ -24562,12 +24430,9 @@ VELENI = [
     ('HZ195', 'shared/volta/mods/arturo/doppioniui.js', '    if (!c || (this.unioni[c.chiave] && this.unioni[c.chiave].stato !== "errore")) return;', '    if (!c) return;'),
     ('HZ195', 'shared/volta/mods/arturo/doppioniui.js', '        run(comandoUnisciVai(perdente, vincitore));', '        run(comandoUnisciVai(vincitore, perdente));'),
     ('HZ194', 'shared/volta/mods/arturo/sessioni.js', 'export const testoTodo = (t) => `Lavoriamo sul todo #${t.id}: ${t.titolo}`;', 'export const testoTodo = (t) => `Lavoriamo sul todo ${t.id}: ${t.titolo}`;'),
-    ('HZ194', 'shared/volta/mods/arturo/sessioni.js', 'export function gruppoCarta(c) {', 'export const GRUPPI_CODA = [];\nexport function gruppoCarta(c) {'),
+    ('HZ194', 'shared/volta/mods/arturo/sessioni.js', 'export const ordineVisto = ', 'export const GRUPPI_CODA = [];\nexport const ordineVisto = '),
     ('HZ194', 'shared/volta/mods/arturo/sessioni.js', 'scelta risponde in un tasto. Qui stanno le decisioni', 'una carta per volta, risposta in un tasto. Qui stanno le decisioni'),
     ('HZ194', 'shared/volta/mods/arturo/aperture.js', '    const testo = testoTodo(todoScelto);\n', '    const testo = `Lavoriamo sul todo #${todoScelto.id}: ${todoScelto.titolo}`;\n'),
-    ('HZ194', 'shared/volta/mods/arturo/aperture.js', '  return progetto ? apri(progetto, t) : nuova(testoTodo(t));\n', '  return nuova(testoTodo(t));\n'),
-    ('HZ194', 'shared/volta/mods/arturo/giudice.js', '        await portaSulTodo(g.progetto, g.todo);\n', '        await apriProgetto(g.progetto, g.todo);\n'),
-    ('HZ194', 'shared/volta/mods/arturo/giudice.js', '        await portaSulTodo(g.poi.progetto, g.poi.todo);\n', '        await apriProgetto(g.poi.progetto, g.poi.todo);\n'),
     ('HZ194', 'shared/volta/mods/arturo/coda.js', 'return h_flex().id(id).flex_none().max_w(420).h(PULSANTE.piccolo)', 'return h_flex().id(id).flex_none().max_w(420).h(28)'),
     ('HZ194', 'shared/volta/mods/arturo/coda.js', 'import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";', 'import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";\nconst PALLINO = 7;'),
     ('HZ194', 'shared/volta/mods/arturo/checklist.js', '.px(SPAZIO.m).h(PULSANTE.fitto).flex()', '.px(SPAZIO.m).h(24).flex()'),
@@ -24704,7 +24569,7 @@ VELENI = [
     ('HZ185', 'shared/volta/mods/arturo/nota.js', 'const filo = Array.isArray(d.filo) && d.filo.length ? d.filo : [', 'const filo = false ? d.filo : ['),
     ('HZ185', 'shared/volta/mods/arturo/notaui.js', 'v.chi === "claude" ? "Claude" : "Tu"', 'v.chi === "claude" ? "Claude" : v.chi'),
     ('HZ185', 'shared/volta/mods/arturo/noteui.js', 'v.chi === "claude" ? "Claude" : "Tu"', 'v.chi === "claude" ? "Claude" : v.chi'),
-    ('HZ185', 'shared/volta/mods/arturo/giudice.js', 'con /inizio. La persona resta nella Coda.', 'con /inizio. ' + NOME_FINTO + ' resta nella Coda.'),
+    ('HZ185', 'shared/volta/mods/arturo/giudice.js', 'La carta esce subito dalla Coda.', 'La carta di ' + NOME_FINTO + ' esce subito dalla Coda.'),
     ('HZ186', 'bin/note_finestra.py', 'PERSONA_DI_SERIE = "tu"', 'PERSONA_DI_SERIE = "ada"'),
     ('HZ186', 'bin/note_finestra.py', '        if chi != "claude" and not NOME_PERSONA.fullmatch(chi):', '        if chi not in ("claude", "tu"):'),
     ('HZ186', 'bin/note_finestra.py', '        if chi != "claude" and not NOME_PERSONA.fullmatch(chi):', '        if False:'),
@@ -24812,10 +24677,7 @@ VELENI = [
     ('HZ170', 'shared/volta/mods/arturo/volta_capo.py', "        return capo.get(k, k)", "        return k"),
     ('HZ166', 'shared/volta/mods/arturo/volta_sonda.py', 'if pr.get("appesa"):\n    rotta =', 'if False:\n    rotta ='),
     ('HZ166', 'shared/volta/mods/arturo/sessioni.js', "  if (n.permesso === true)\n", "  if (false)\n"),
-    ('HZ167', 'shared/volta/mods/arturo/azioni.js', ',\n    poi: { progetto: c.progetto ?? null, todo: { id: t.id, titolo: t.titolo } } };', ' };'),
-    ('HZ167', 'shared/volta/mods/arturo/sessioni.js', '    if (gruppoCarta(c) !== "sessioni") continue;\n', ''),
     ('HZ167', 'shared/volta/mods/arturo/sessioni.js', '(chiusi.has(g.chiave) ? [] : g.carte)', '(g.carte)'),
-    ('HZ167', 'shared/volta/mods/arturo/giudice.js', '      if (r.ok && g.poi) {', '      if (false) {'),
     ('HZ166', 'shared/volta/mods/arturo/sessioni.js', "m.nascita.permesso === true ?", "false ?"),
     ('HZ171', 'shared/volta/mods/arturo/sessioni.js', "  return (giro?.n ?? 0) < PROVA_TENTATIVI && ora >= (giro?.dopo ?? 0);", "  return false;"),
     ('HZ171', 'shared/volta/mods/arturo/sessioni.js', "  return (giro?.n ?? 0) < PROVA_TENTATIVI && ora >= (giro?.dopo ?? 0);", "  return ora >= (giro?.dopo ?? 0);"),
@@ -25005,16 +24867,10 @@ VELENI = [
     ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '        if not t or not slug or {chiave(slug), chiave(p.get("nome"))} & accesi:', '        if not t or not slug:'),
     ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '    if not lead_acceso() or vista is None:', '    if vista is None:'),
     ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '            time.sleep(RILETTURA_ATTESA_S)', '            break'),
-    ('HZ145', 'shared/volta/mods/arturo/volta_carte.py', '        ms = int(q * 1000) + (RIMANDA_MS if k.startswith("bozza:") and d.get("scelta") == "Rimanda" else 0)', '        ms = int(q * 1000)'),
-    ('HZ145', 'shared/volta/mods/arturo/volta_carte.py', 'if d.get("canale") != "uf" or d.get("esito") == "errore" or', 'if'),
     ('HZ143', 'shared/volta/mods/arturo/sessioni.js', '  if (k === "x") return c ? { azione: "gesto", gesto: SCARTA } : null;\n', ''),
-    ('HZ143', 'shared/volta/mods/arturo/sessioni.js', '  if (g === SCARTA && (!uf || c.fonte === "bozza")) return', '  if (g === SCARTA && !uf) return'),
+    ('HZ143', 'shared/volta/mods/arturo/sessioni.js', '  if (g === SCARTA) return {', '  if (false) return {'),
     ('HZ143', 'shared/volta/mods/arturo/sessioni.js', 'testo: n ? `${base} · Nota: ${n}` : base,', 'testo: base,'),
     ('HZ143', 'shared/volta/mods/arturo/sessioni.js', '    return Number(c.quando) > Number(ss[c.chiave]);', '    return false;'),
-    ('HZ143', 'shared/volta/mods/arturo/azioni.js', ' "--", nota || SCARTATA_DALLA_CODA]', ' "--", SCARTATA_DALLA_CODA]'),
-    ('HZ143', 'shared/volta/mods/arturo/azioni.js', '    ? { ...g, prima: [["nota", String(t.id), atteso(t), "--", nota]] } : g;', '    ? g : g;'),
-    ('HZ143', 'shared/volta/mods/arturo/azioni.js', '    if (r === "Già fatto") return { azione: "giafatto", esito: "Tolta dalla Coda" };\n', ''),
-    ('HZ143', 'shared/volta/mods/arturo/giudice.js', '      for (const argv of g.prima ?? []) {', '      for (const argv of []) {'),
     ('HZ144', 'shared/volta/mods/arturo/volta_carte.py', '    tutte = dict(list(tutte.items())[-SCARTATE_MAX:])', '    pass'),
     ('HZ144', 'shared/volta/mods/arturo/volta_carte.py', '"scelta": 200, "nota": 300,', '"scelta": 200,'),
     ('HZ144', 'shared/volta/mods/arturo/volta_carte.py', '            blocca(chiuso)\n', '            pass\n'),
@@ -25046,12 +24902,9 @@ VELENI = [
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'dict(m["giudizio"], quando=c["quando"])', 'dict(m["giudizio"])'),
     ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '        return dict(d, vecchia=True, errore=errore)', '        return dict(d, errore=errore)'),
     ('HZ115', 'shared/volta/mods/arturo/volta_capo.py', 'sys.dont_write_bytecode = True\n', ''),
-    ('HZ138', 'shared/volta/mods/arturo/sessioni.js', '    if (c?.origine === "uf" && q > 0) return Number(c?.letto) > q;\n', ''),
-    ('HZ138', 'shared/volta/mods/arturo/sessioni.js', '/^(uf|bozza):[0-9A-Za-z]+$/.test(', '/./.test('),
-    ('HZ138', 'shared/volta/mods/arturo/azioni.js', '"--quando", "più avanti"], esito', '"--quando", "settimana"], esito'),
-    ('HZ138', 'shared/volta/mods/arturo/azioni.js', '  return { azione: "todo", argv: ["nota", String(t.id), atteso(t), "--", r], esito: "Nota aggiunta" };', '  return null;'),
-    ('HZ138', 'shared/volta/mods/arturo/azioni.js', '  if (!t || !Number.isInteger(t.id) || typeof t.titolo !== "string") return null;', '  if (!t) return null;'),
-    ('HZ138', 'shared/volta/mods/arturo/giudice.js', '    if (/^(uf|bozza):/.test(String(k))) return this.rispondiUf(k, testo, cx, p);\n', ''),
+    ('HZ138', 'shared/volta/mods/arturo/sessioni.js', '    return !(q > 0 && ora - q < RISPOSTA_MS && !(Number(c?.quando) > q));', '    return !(q > 0 && !(Number(c?.quando) > q));'),
+    ('HZ138', 'shared/volta/mods/arturo/volta.js', '    cx.timer.every(LETTURA_UF_MS, (cx) => this.leggiUf(cx));\n', ''),
+    ('HZ138', 'shared/volta/mods/arturo/azioni.js', '// Un todo nuovo: titolo, progetto, chi lo fa e quando.', 'export function gestoUf() {}\n// Un todo nuovo: titolo, progetto, chi lo fa e quando.'),
     ('HZ135', 'shared/volta/mods/arturo/sessioni.js', '  if (c?.menu || c?.blocco || s.stato === "aspetta" || s.aspetta) return "dialogo";', '  if (c?.menu) return "dialogo";'),
     ('HZ135', 'shared/volta/mods/arturo/sessioni.js', 'return !(q > 0 && ora - q < RISPOSTA_MS && !(Number(c?.quando) > q));', 'return !(q > 0 && !(Number(c?.quando) > q));'),
     ('HZ135', 'shared/volta/mods/arturo/sessioni.js', 'if (i >= 0) return { numero: i + 1, accettata: i === raccomandata(c) };', 'if (i >= 0) return { numero: i + 1, accettata: true };'),
@@ -25312,7 +25165,6 @@ VELENI = [
     ('HZ94', 'shared/volta/mods/arturo/sessioni.js', '.map(chiave).filter((k) => !viste.has(k));', '.map(chiave);'),
     ('HZ94', 'shared/volta/mods/arturo/sessioni.js', 'export const ESCE = { duration: 140, easing: "ease-in" };', 'export const ESCE = { duration: 400, easing: "ease-in" };'),
     ('HZ94', 'shared/volta/mods/arturo/comuni.js', 'svg("mods/arturo/stella-lavora.svg").size(d + 4).flex_none().text_color(colore));', 'svg("mods/arturo/stella-lavora.svg").size(d + 4).flex_none().text_color(colore).spin(2400));'),
-    ('HZ305', 'shared/volta/mods/arturo/volta_carte.py', 'RIMANDA_MS = 24 * 3600 * 1000', 'RIMANDA_MS = 48 * 3600 * 1000'),
     ('HZ305', 'shared/volta/mods/arturo/volta_compito.py', 'TESTO_MAX = 1000 ', 'TESTO_MAX = 1200 '),
     ('HZ33', 'shared/volta/mods/arturo/dati.js', '    ?? `${home()}/.claude`;', '    ?? `${home()}`;'),
     ('HZ94', 'shared/volta/mods/arturo/comuni.js', 'body: v ? undefined : "Le righe entrano ed escono senza dissolvenza.",', 'body: v ? undefined : "Le sessioni tengono il pallino fermo.",'),
@@ -25436,7 +25288,7 @@ VELENI = [
     ('HZ161', 'shared/volta/mods/arturo/volta_note.py', 'main(togli_entro(sys.argv[1:]))', 'main(sys.argv[1:])'),
     ('HZ161', 'shared/volta/mods/arturo/volta_microfono.py', 'sys.exit(main(argv[2:] if argv[:1] == ["--entro"] else argv))', 'sys.exit(main(argv))'),
     ('HZ161', 'shared/volta/mods/arturo/volta_registro.py', 'main(argv[2:] if argv[:1] == ["--entro"] else argv)', 'main(argv)'),
-    ('HZ161', 'shared/volta/mods/arturo/risposte.js', '`${appHome()}/mods/arturo/volta_carte.py`, ...entroDi("carte"), "recenti"]', '`${appHome()}/mods/arturo/volta_carte.py`, "recenti"]'),
+    ('HZ161', 'shared/volta/mods/arturo/risposte.js', '`${appHome()}/mods/arturo/volta_carte.py`, ...entroDi("carte"), "scartate"]', '`${appHome()}/mods/arturo/volta_carte.py`, "scartate"]'),
     ('HZ161', 'shared/volta/mods/arturo/volta.js', '[this.sposta, ...entroDi("porta"), "porta-volta",', '[this.sposta, "porta-volta",'),
     ('HZ161', 'shared/volta/mods/arturo/volta_sposta.py', 'ATTESA_PACCO = vs.FASI["pacco"]', 'ATTESA_PACCO = 300'),
     ('HZ161', 'shared/volta/mods/arturo/volta_capo.py', 'ATTESA_MODELLO = FASI["modello"]', 'ATTESA_MODELLO = 300'),
@@ -25711,6 +25563,8 @@ VELENI = [
     ("HZ57", "shared/volta/mods/arturo/volta.js", "  if ((controlloMod && !appesa(controlloMod, TETTO_MOD)) || !(await esiste(script))) return;", "  if (!(await esiste(script))) return;"),
     ("HZ57", "shared/volta/mods/arturo/volta.js", "    cx.timer.every(OGNI_MOD, () => controllaMod(this.py));", ""),
     ("HZ57", "shared/volta/mods/arturo/sessioni.js", "adesso / 1000 - m.giu_da > 86400", "adesso / 1000 - m.giu_da > 0"),
+    ("HZ57", "shared/volta/mods/arturo/sessioni.js", "if (m.rifiutata_da && adesso / 1000 - m.rifiutata_da > 86400) {", "if (false) {"),
+    ("HZ57", "shared/volta/mods/arturo/sessioni.js", '(m.esito === "rifiutato" && m.motivo) ||', 'm.motivo ||'),
     ("HZ57", "shared/volta/mods/arturo/sessioni.js", 'if (m.programmi?.app?.esito === "ricompila") return', 'if (false) return'),
     ("HZ57", "shared/volta/volta_mod.py", "    if piu_nuova(canale, qui):\n        return {\"esito\": \"ricompila\"", "    if piu_nuova(qui, canale):\n        return {\"esito\": \"ricompila\""),
     ("HZ57", "shared/volta/volta_mod.py", '    if os.name == "nt" and not os.environ.get("VOLTA_APP_PACCHETTO"):\n        return app_windows()\n', ''),
@@ -25821,7 +25675,6 @@ VELENI = [
     ("HZ260", "shared/volta/mods/arturo/aperture.js", "  for (let i = 0; i <= APRO_TETTO / CERCA_OGNI && inCorso(); i++) await pausa(CERCA_OGNI);", ""),
     ("HZ260", "shared/volta/mods/arturo/vista.js", "        if (this.sopra !== prima || this.chiedo[k] !== chiesto) cx.notify();\n", "        cx.notify();\n"),
     ("HZ260", "shared/volta/mods/arturo/vista.js", "apriTutte(g.chiave, g).catch((e) => notify(", "apriTutte(g.chiave, g).then((e) => notify("),
-    ("HZ259", "shared/volta/mods/arturo/dati.js", '    : SEGNI_CMD.test(url) ? [["rundll32"', '    : false ? [["rundll32"'),
     ("HZ259", "shared/volta/mods/arturo/dati.js", "      : SEGNI_CMD.test(percorso) ? await exec(", "      : false ? await exec("),
     ("HZ257", "shared/volta/mods/arturo/nota.js", '[ -e "$1/nota.json" ] || ', ''),
     ("HZ255", "shared/volta/mods/arturo/notaui.js", 'const progetto = progettoNota(c.note_progetto, eProgetto(s) ? s.name : null);', 'const progetto = progettoNota(c.note_progetto, s && !s.machine && s.named ? s.name : null);'),

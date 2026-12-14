@@ -255,15 +255,6 @@ export async function scartaCarta(chiaveCarta, quando) {
     await exec(cfg.arturo[0], [`${appHome()}/mods/arturo/volta_carte.py`, ...entroDi("carte"), "scarta", JSON.stringify({ chiave: chiaveCarta, quando })], { timeout: tettoDi("carte") });
   } catch { /* resta scartata fino al riavvio */ }
 }
-// Le risposte UF delle ultime 48 ore dal registro (#5742): dopo un riavvio una carta già risposta resta
-// fuori fino al giro dopo del capo. { chiave: istante in ms }, {} se non si legge.
-export async function leggiRecenti() {
-  try {
-    const cfg = await config();
-    const d = esito(await exec(cfg.arturo[0], [`${appHome()}/mods/arturo/volta_carte.py`, ...entroDi("carte"), "recenti"], { timeout: tettoDi("carte") }));
-    return d.errore ? {} : d;
-  } catch { return {}; }
-}
 export async function leggiScartate() {
   try {
     const cfg = await config();

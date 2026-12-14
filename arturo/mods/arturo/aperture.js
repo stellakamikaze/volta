@@ -162,12 +162,6 @@ export async function nuova(prompt, soloQui = false) {
   return nasciSu(soloQui ? "qui" : dove(), prompt, null);
 }
 
-// Porta Claude su un todo (Apri e A Claude dell'Orchestratore, rispondiUf di giudice.js): nella sessione del
-// progetto se il todo ne ha uno (apri), altrimenti in una richiesta nuova senza progetto.
-export async function portaSulTodo(progetto, t) {
-  return progetto ? apri(progetto, t) : nuova(testoTodo(t));
-}
-
 // Una conversazione nuova in un progetto (la tessera di ⌘T, 12/11/2026): sempre una sessione nuova
 // che parte da /inizio, sulla macchina di "Nasce su", in una scheda nuova dello spazio del progetto se c'è
 // (aggancia), altrimenti in uno spazio nuovo. apri() invece porta allo spazio che c'è già.

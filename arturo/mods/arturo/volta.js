@@ -34,7 +34,7 @@ import { uscenti, nascitePerAvviso, congediOrfani, tocca, idsDaRileggere, daRiag
 import { avvisoCore, conAgenti, firmaAgenti, conStatiHook, statiHookVivi } from "./sessioni.js";
 import { LETTURA_UF_MS, gruppiOrchestra } from "./sessioni.js";
 import { apriSessione, spostaScheda, riprendiSu, conArturo } from "./aperture.js";
-import { portaNome, portaInizio, leggiScartate, leggiRecenti } from "./risposte.js";
+import { portaNome, portaInizio, leggiScartate } from "./risposte.js";
 import { terminale } from "./casa.js";
 import { tettoDi, entroDi, appesa, liberaAppese, lascia, dormito, dormitiDa, SPOSTA_MAX_MS, lavoriInCorso, occupatoDa } from "./sessioni.js";
 import { congedo, OGNI_ANNULLO } from "./congedo.js";
@@ -95,7 +95,7 @@ const TETTO_MOD = 500000;
 // Il mod si aggiorna da solo: volta_mod.py (fuori dalla cartella del mod, così un mod rotto non lo
 // ferma) scarica, controlla con herdr-app check e scambia; Herdr ricarica il mod a file cambiati.
 // Poi la versione installata e l'ultimo esito vanno in shared arturo.mod, per il piede della barra:
-// { corta, installato, esito, giu_da, motivo }. Senza volta_mod.py o senza sorgente non fa niente.
+// { corta, installato, esito, giu_da, rifiutata_da, motivo }. Senza volta_mod.py o senza sorgente non fa niente.
 let controlloMod = false;
 export async function controllaMod(py) {
   const script = `${appHome()}/volta_mod.py`;
@@ -112,7 +112,7 @@ export async function controllaMod(py) {
     const d = esito(r);
     // con un arturo.json che non si legge la sorgente è vuota, ma l'errore va detto (12/12/2026)
     if (d.sorgente || d.config_rotta) setShared("arturo.mod", { corta: d.installato?.corta ?? null, installato: d.installato?.installato ?? null,
-      esito: d.esito ?? null, giu_da: d.giu_da ?? null, motivo: d.motivo ?? null, modo: d.modo ?? null,
+      esito: d.esito ?? null, giu_da: d.giu_da ?? null, rifiutata_da: d.rifiutata_da ?? null, motivo: d.motivo ?? null, modo: d.modo ?? null,
       programmi: d.programmi ?? null });
     // il core che macOS non lascia aggiornare (#6466): un avviso per versione, poi resta nel menu di Impostazioni.
     // La versione avvisata sta in shared: Herdr la salva in shared.json, e resta dopo la ricarica del mod o di Volta.
@@ -267,13 +267,13 @@ export class Volta {
     cx.timer.every(OGNI_AUTO, (cx) => this.riagganciaNude(cx));
     cx.timer.every(OGNI_AUTO, (cx) => this.allineaSpazi(cx));
     cx.timer.every(OGNI_AUTO, (cx) => { this.avvisaNascite(); this.chiudiOrfani(cx); });
-    // le carte UF della Coda dal capo (#5722): subito e ogni cinque minuti; il capo le rifà ogni ora
+    // i giudizi del capo sulle carte (#5723): subito e ogni cinque minuti; il capo li rifà ogni ora
     this.leggiUf(cx);
     cx.timer.every(LETTURA_UF_MS, (cx) => this.leggiUf(cx));
     // le carte scartate dalla Coda restano fuori anche dopo un riavvio (scartate.json, 16/11/2026)
     cx.spawn(async (cx) => { this.scartate = { ...(await leggiScartate()), ...(this.scartate ?? {}) }; this.aggiornaCoda(); cx.notify(); });
-    // e le carte UF già risposte restano fuori fino al giro dopo del capo, anche dopo un riavvio (#5742)
-    cx.spawn(async (cx) => { this.risposte = { ...(await leggiRecenti()), ...(this.risposte ?? {}) }; this.aggiornaCoda(); cx.notify(); });
+    // le carte appena risposte, chiave → istante (senzaRisposte): vuote a ogni avvio, la finestra è di RISPOSTA_MS
+    this.risposte = {};
   }
 
   // La scheda in primo piano che aggancia una sessione porta l'ora in cui la guardi (11/12/2026): così la
