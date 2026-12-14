@@ -177,7 +177,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   Un banco nuovo in `volta/` entra in questo elenco e in `volta.yml` (PB22 lo controlla).
 - Il ciclo di vita di una sessione chiusa (17/11/2026, #5875): ⌘W, la X o Chiudi fanno il congedo
   (`passoCongedo` di `sessioni.js`, applicato da `passiCongedo` di `congedo.js`): /fine una volta sola, poi
-  `claude stop` e `claude rm`; la copia nata dalla ripresa riceve il congedo (`congedoSullaCopia`). Una
+  `claude stop` e `claude rm`; la copia nata dalla ripresa riceve il congedo (`congedoSullaCopia`). L'originale
+  non si congeda di nuovo, né qui (`giaCongedata`) né da un'altra finestra (`volta-congedi`, #7536). Una
   sessione riaperta durante il congedo resta aperta e torna nell'elenco: la sonda dà in `persona` l'ora
   dell'ultimo messaggio della persona che non è /fine, senza i messaggi di un'altra sessione, e un messaggio
   dopo il gesto di chiusura (oltre 30 secondi) toglie il congedo senza stop. A spostamento fatto
