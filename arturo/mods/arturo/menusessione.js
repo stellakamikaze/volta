@@ -10,7 +10,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared } from "herdr";
 import { menu, titolo, GRUPPI_MENU, chiave as chiaveSessione, vociCon, comandoUnisci, comandoElimina, comandoRinomina } from "./sessioni.js";
 import { conArturo, chiudiCon } from "./sessioni.js";
-import { vociMacchina } from "./comuni.js";
+import { vociMacchina, tastiMenu } from "./comuni.js";
 import { destinazioni } from "./sposta.js";
 
 // "Sposta su…" c'è solo se Volta conosce un'altra macchina dove la sessione `s` può andare.
@@ -29,6 +29,7 @@ export const comandoGesto = (s, v) => `arturo.volta-gesto-${v.verbo}-${chiaveSes
 export class MenuSessione {
   init(_p, cx) {
     this.s = props()?.sessione ?? {};
+    this.at = -1;   // la voce scelta con le frecce; -1 = nessuna
     this.voci = menu(this.s);
     this.voci = chiudiCon(this.voci, shared("arturo.capacita"));
     this.voci = this.voci.filter(conMacchina(this.s));
@@ -50,6 +51,7 @@ export class MenuSessione {
   render() {
     const t = theme();
     const voce = (v) => h_flex().id(`ms-${v.verbo}`).h(30).px(10).items_center().rounded(6).cursor_pointer()
+      .when(v === lista[this.at], (el) => el.bg(t.selected))
       .hover((st) => st.bg(t.hover))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click(() => this.scegli(v))
@@ -59,9 +61,10 @@ export class MenuSessione {
     const primi = this.voci.filter((v) => GRUPPI_MENU[0].includes(v.verbo));
     const cambi = this.voci.filter((v) => GRUPPI_MENU[1].includes(v.verbo));
     const altri = this.voci.filter((v) => !primi.includes(v) && !cambi.includes(v));
+    const lista = [...primi, ...cambi, ...altri];   // l'ordine disegnato: lo seguono le frecce
     const gruppo = (l) => v_flex().gap(1).pt(4).border_t(1).border_color(t.border).children(l.map(voce));
     return v_flex().id("menu-sessione").track_focus(this.handle).w_full().p(8).gap(4).bg(t.popover)
-      .on_key_down((e, cx) => { if (e.key === "escape") { this.chiudi(); cx.stop_propagation(); } })
+      .on_key_down((e, cx) => tastiMenu(e, cx, { voci: lista, at: this.at, metti: (i) => { this.at = i; }, vai: (v) => this.scegli(v), chiudi: () => this.chiudi() }))
       .child(div().px(10).pt(4).pb(2).truncate().text_size(12.5).text_color(t.muted).child(titolo(this.s)))
       .child(v_flex().gap(1).children(primi.map(voce)))
       .when(cambi.length > 0, (el) => el.child(gruppo(cambi)))
@@ -98,6 +101,7 @@ export const comandoProgetto = (chiave, v) => {
 export class MenuProgetto {
   init(_p, cx) {
     this.chiave = props()?.chiave ?? "";
+    this.at = -1;
     this.titolo = props()?.titolo ?? this.chiave;
     // senza bin/unisci.py nell'Arturo installato "Unisci a…" non si mostra (#6217)
     this.voci = vociCon(vociProgetto(props()?.dove), shared("arturo.capacita"), this.chiave);
@@ -107,15 +111,22 @@ export class MenuProgetto {
 
   chiudi() { closeOverlay(props().overlay); }
 
+  scegli(v) {
+    const c = comandoProgetto(this.chiave, v);
+    if (c) run(c);
+    this.chiudi();
+  }
+
   render() {
     const t = theme();
     return v_flex().id("menu-progetto").track_focus(this.handle).w_full().p(8).gap(1).bg(t.popover)
-      .on_key_down((e, cx) => { if (e.key === "escape") { this.chiudi(); cx.stop_propagation(); } })
+      .on_key_down((e, cx) => tastiMenu(e, cx, { voci: this.voci, at: this.at, metti: (i) => { this.at = i; }, vai: (v) => this.scegli(v), chiudi: () => this.chiudi() }))
       .child(div().px(10).pt(4).pb(2).truncate().text_size(12.5).text_color(t.muted).child(this.titolo))
-      .children(this.voci.map((v) => h_flex().id(`mp-${v.verbo}`).h(30).px(10).items_center().rounded(6).cursor_pointer()
+      .children(this.voci.map((v, i) => h_flex().id(`mp-${v.verbo}`).h(30).px(10).items_center().rounded(6).cursor_pointer()
+        .when(i === this.at, (el) => el.bg(t.selected))
         .hover((st) => st.bg(t.hover))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click(() => { const c = comandoProgetto(this.chiave, v); if (c) run(c); this.chiudi(); })
+        .on_click(() => this.scegli(v))
         .child(div().flex_1().truncate().text_size(13).text_color(v.verbo === "elimina" ? t.blocked : t.foreground).child(v.testo))));
   }
 }

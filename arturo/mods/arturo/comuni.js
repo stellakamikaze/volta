@@ -20,6 +20,24 @@ export function tasti() {
     : { apri: "Ctrl+Shift+A", giro: "Ctrl+↓ Ctrl+↑", prossima: "Alt+↓", impostazioni: "Ctrl+,", nota: "Ctrl+Shift+M", elenco: "Ctrl+Shift+I", tessere: "Ctrl+T", coda: "Ctrl+Shift+J", checklist: "Ctrl+Shift+S", compito: "Ctrl+Shift+N", apriCompito: "Ctrl+Invio", muto: "Ctrl+Alt+M", annulla: "Ctrl+Alt+Z" };
 }
 
+// I tasti di un menu (lotto 10 della revisione del 12/12/2026): le frecce girano fra `voci`, Invio fa quella
+// scelta, Esc chiude. `voci` sono solo quelle che si possono scegliere, nell'ordine disegnato. `at` parte da -1,
+// così Invio appena aperto non chiude e non elimina niente. Un Invio tenuto premuto vale una volta sola: in
+// Sposta su… il secondo è la conferma. Il tasto si ferma prima del gesto: un overlay chiuso ferma il suo codice.
+export function tastiMenu(e, cx, { voci, at, metti, vai, chiudi }) {
+  const n = voci.length;
+  if (e.key === "escape") { cx.stop_propagation(); return chiudi(); }
+  if (e.key === "enter") {
+    cx.stop_propagation();
+    if (!e.is_held && voci[at]) vai(voci[at]);
+    return;
+  }
+  if (!n || (e.key !== "down" && e.key !== "up")) return;
+  cx.stop_propagation();
+  metti(e.key === "down" ? (at + 1) % n : at < 0 ? n - 1 : (at + n - 1) % n);
+  cx.notify();
+}
+
 // Un pallino di stato disegnato, non un carattere.
 export const punto = (colore, d = 8) => div().size(d).flex_none().rounded_full().bg(colore);
 
@@ -304,6 +322,7 @@ export function apriSceltaMacchina() {
 // arturo.dove e si chiude. Una macchina giù resta in elenco, in grigio: la nascita dirà perché non parte.
 export class SceltaMacchina {
   init(_p, cx) {
+    this.at = -1;
     this.handle = cx.focus_handle();
     cx.timer.after(120, () => this.handle.focus());
   }
@@ -316,10 +335,15 @@ export class SceltaMacchina {
     this.chiudi();
   }
 
+  aggiungi() { apriAggiungiMacchina(); this.chiudi(); }
+
   render() {
     const t = theme();
     const d = dove();
-    const voce = (m) => h_flex().id(`macchina-${m.host}`).h(30).px(10).gap(8).items_center().rounded(6).cursor_pointer()
+    const macchine = vociMacchina();
+    const voci = [...macchine.map((m) => () => this.scegli(m.host)), () => this.aggiungi()];
+    const voce = (m, i) => h_flex().id(`macchina-${m.host}`).h(30).px(10).gap(8).items_center().rounded(6).cursor_pointer()
+      .when(i === this.at, (el) => el.bg(t.selected))
       .hover((st) => st.bg(t.hover))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click(() => this.scegli(m.host))
@@ -327,14 +351,15 @@ export class SceltaMacchina {
       .child(div().flex_1().truncate().text_size(13).text_color(m.giu ? t.dim : t.foreground).child(m.macchina))
       .when(Boolean(m.giu), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child("non risponde")));
     return v_flex().id("scelta-macchina").track_focus(this.handle).w_full().p(8).gap(4).bg(t.popover)
-      .on_key_down((e, cx) => { if (e.key === "escape") { this.chiudi(); cx.stop_propagation(); } })
+      .on_key_down((e, cx) => tastiMenu(e, cx, { voci, at: this.at, metti: (i) => { this.at = i; }, vai: (fai) => fai(), chiudi: () => this.chiudi() }))
       .child(div().px(10).pt(4).pb(2).text_size(12.5).text_color(t.muted).child("Nasce su"))
-      .child(v_flex().gap(1).children(vociMacchina().map(voce)))
+      .child(v_flex().gap(1).children(macchine.map(voce)))
       .child(div().h(1).mx(6).bg(t.border))
       .child(h_flex().id("macchina-aggiungi").h(30).px(10).gap(8).items_center().rounded(6).cursor_pointer()
+        .when(this.at === macchine.length, (el) => el.bg(t.selected))
         .hover((st) => st.bg(t.hover))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click(() => { apriAggiungiMacchina(); this.chiudi(); })
+        .on_click(() => this.aggiungi())
         .child(div().w(14).flex_none().child(svg(ICONA("plus")).size(13).text_color(t.muted)))
         .child(div().flex_1().truncate().text_size(13).text_color(t.foreground).child("Aggiungi una macchina")));
   }
