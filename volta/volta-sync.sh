@@ -14,10 +14,11 @@
 # (il più vicino alla punta, se sono più d'uno) e ci riapplica sopra con cherry-pick i commit arrivati
 # su volta dopo <commit>, merge compresi (17/11/2026, tag v0.1.16; merge dal 18/11).
 # Variabili: VOLTA_REPO, VOLTA_CANALE (cartella servita), VOLTA_RELEASES_URL (indirizzo del canale),
-# VOLTA_MODS (clone del ramo herdr di Arturo coi mod), VOLTA_FIRMA (locale|adhoc), VOLTA_AVVISO, ZIG.
+# VOLTA_MODS (clone del ramo herdr di Arturo coi mod), VOLTA_FIRMA (locale|adhoc), VOLTA_AVVISO, ZIG,
+# VOLTA_CARGO (il cargo dei test, di serie quello del PATH: lo cambia solo il banco).
 # L'indirizzo del canale viene da VOLTA_RELEASES_URL, poi da `app_canale` di arturo.json nella casa
 # dell'app, come per l'app (src/update.rs). Senza nessuno dei due la pubblicazione non parte.
-# Un conflitto nuovo si segnala una volta col comando VOLTA_AVVISO (di serie ~/.config/volta/avviso),
+# Un conflitto nuovo, o un test rosso su un tag, si segnala una volta col comando VOLTA_AVVISO (di serie ~/.config/volta/avviso),
 # se è eseguibile: riceve la frase come unico argomento. Senza comando la frase resta solo nel log.
 set -euo pipefail
 
@@ -214,6 +215,29 @@ compgen -G "$mods/*/main.js" >/dev/null || fine "ERRORE: nessun mod in $mods" 1
 for mod in "$mods"/*/; do
   $bin check "$mod" >/dev/null || fine "ERRORE: il mod $(basename "$mod") non si carica con $versione" 1
 done
+
+# I test Rust delle parti di Volta (13/12/2026): un rebase senza conflitti può cambiare un comportamento, e un'ora
+# dopo la build arriva ai tester. In --release e con gli stessi RUSTFLAGS di scripts/package riusano le dipendenze
+# appena compilate; in debug ne prenderebbero oltre 4 GB. Senza VOLTA_RELEASES_URL, che l'app legge anche da viva.
+prove_rust() {
+  local flags="${RUSTFLAGS:+$RUSTFLAGS }--remap-path-prefix=$HOME=~"
+  env -u VOLTA_RELEASES_URL RUSTFLAGS="$flags" "${VOLTA_CARGO:-cargo}" test --release --locked -p herdr-app --bins \
+    -- update:: prova:: volta_microfono:: || return 1
+  env -u VOLTA_RELEASES_URL RUSTFLAGS="$flags" "${VOLTA_CARGO:-cargo}" test --release --locked -p herdr-shell --lib \
+    -- quickjs:: materialize::element_registry
+}
+segno="$canale/.test-rossi-$nuovo"
+say "test Rust di Volta su $app"
+if ! prove_rust; then
+  git checkout -q volta
+  git branch -D volta-nuova >/dev/null
+  if [[ $modo != build && ! -e $segno ]]; then
+    mkdir -p "$canale" && touch "$segno"
+    avvisa "Guardare i test Rust di Volta, rossi sul tag $nuovo di Herdr: la versione nuova non è uscita"
+  fi
+  fine "ERRORE: test Rust rossi su $app; resta pubblicata ${pubblicata:-nessuna}" 1
+fi
+rm -f "$segno"
 
 if [[ $modo == build ]]; then
   git checkout -q volta

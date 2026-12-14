@@ -698,6 +698,9 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
   ogni file cambiato lo dichiara): un file in più o in meno ferma la corsa con ERRORE e dice quale. Sul tag
   nuovo l'elenco si rifà con `git diff --name-only <tag> HEAD -- '*.rs'` (#6423, banco VS14). Lo stesso
   confronto sul ramo vero parte in `volta.yml` su ogni pull request (banco NT01-NT03 in `volta/test-volta-notice.py`).
+  Prima del push lancia i test Rust delle parti di Volta (`update`, `prova` e `volta_microfono` in `herdr-app`,
+  `quickjs` e registro degli elementi in `herdr-shell`). Un rosso ferma la corsa: resta pubblicata la versione di
+  prima, e `VOLTA_AVVISO` parte una volta per tag (banco VS19).
 - Su Windows l'app non si aggiorna da sola: `app_windows()` di `volta_mod.py` confronta `herdr-app --version`
   con `app/latest.json` del canale. Se il canale è più nuovo, la riga del mod in Impostazioni dice "Volta da
   ricompilare" e `versione` ne spiega il motivo (#6423, HZ57). `volta/installa-windows.ps1` ricompila e
@@ -1042,11 +1045,10 @@ prova, `codesign` finto), con `--avvelena`. La CI (`volta.yml`) lancia `sh -n vo
 - NON eseguire il comando dentro la continuazione di un ciclo `for (;;) { await nextCommand(); ... }`: se il
   tetto lo interrompe, il ciclo muore e Cmd+N tace fino al reload. Affidalo a `cx.spawn` con
   `await cx.sleep(0)` prima (`barra.js`, `testata.js`, #7295, HZ248).
-- NON lanciare `cargo test -p gpui-shell` dalla radice del clone: gpui-kit è un workspace a sé, escluso da
-  quello di Volta. Da solo non compila: gli manca `Cargo.lock` e prende gpui-pre senza le patch HERDR.
-  Ricetta provata il 6/12: dopo `entra`, copia il `Cargo.lock` di Volta in `vendor/gpui-kit/` del clone, poi
-  `prova-build.sh cargo test --offline --config volta/gpui-kit-patch.toml --manifest-path
-  vendor/gpui-kit/Cargo.toml --target-dir target/gpui-kit-test -p gpui-shell --lib quickjs::`. Togli quel
-  `Cargo.lock` prima di `esci`: `esci` non tocca i file non tracciati. La CI non gira questi test.
+- NON cercare il pacchetto `gpui-shell` per provare il motore dei mod: si chiama `herdr-shell` (`crates/herdr-shell`)
+  e sta nel workspace di Volta. Dopo `entra`: `bash volta/prova-build.sh cargo test --release --locked
+  -p herdr-shell --lib -- quickjs:: materialize::element_registry`. Quei moduli, dove stanno le patch di
+  Volta, girano anche in `ci.yml` (passo "Mod engine") e nella corsa notturna. `--release` riusa le dipendenze della
+  build: in debug `target` cresce di oltre 4 GB.
 - NON lanciare `volta/test_herdr.py` con il python3 3.9 di sistema: HZ23, HZ35 e HZ36 cadono su
   `write_text(newline=)`. Usa `/opt/homebrew/bin/python3.13`.
