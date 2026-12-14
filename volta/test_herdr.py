@@ -14543,7 +14543,7 @@ def hz163(repo: Path, casa: Path) -> str | None:
     (radice / "projects" / "p").mkdir(parents=True)
     trascr = radice / "projects" / "p" / "sid-r.jsonl"
     finto = casa / "claude"
-    finto.write_text("#!/bin/sh\necho '[{\"id\":\"lav7\",\"sessionId\":\"sid-r\",\"kind\":\"background\",\"state\":\"done\",\"status\":\"idle\",\"pid\":5,\"startedAt\":9999999999999,\"cwd\":\"/tmp\"}]'\n", encoding="utf-8")
+    finto.write_text("#!/bin/sh\necho '[{\"id\":\"lav7\",\"sessionId\":\"sid-r\",\"kind\":\"background\",\"state\":\"done\",\"status\":\"idle\",\"pid\":5,\"startedAt\":1794906000000,\"cwd\":\"/tmp\"}]'\n", encoding="utf-8")
     finto.chmod(0o755)
     codice = ("import importlib.util, json, sys\n"
               "spec = importlib.util.spec_from_file_location('vs', sys.argv[1]); vs = importlib.util.module_from_spec(spec); spec.loader.exec_module(vs)\n"
@@ -23140,7 +23140,8 @@ def hz350(repo: Path, casa: Path) -> str | None:
         (radice / "cache").mkdir(exist_ok=True)
         trascr = radice / "projects" / "p" / "sid-i.jsonl"
         finto = casa / "claude"
-        finto.write_text("#!/bin/sh\necho '[{\"id\":\"lav7\",\"sessionId\":\"sid-i\",\"kind\":\"background\",\"state\":\"done\",\"status\":\"idle\",\"pid\":5,\"startedAt\":9999999999999,\"cwd\":\"/tmp\"}]'\n", encoding="utf-8")
+        finto.write_text("#!/bin/sh\ncat '%s'\n" % (casa / "agenti.json"), encoding="utf-8")
+        nove = 1797238800000  # 2026-12-14T09:00:00Z
         finto.chmod(0o755)
         env = {**os.environ, "HOME": str(casa), "USERPROFILE": str(casa), "CLAUDE_CONFIG_DIR": str(radice), "HERDR_APP_HOME": str(casa / "app")}
         codice = ("import importlib.util, sys\n"
@@ -23171,7 +23172,11 @@ def hz350(repo: Path, casa: Path) -> str | None:
         casi = [("un comando interrotto", persona + uso + morto + muta, "", interrotta),
                 ("un messaggio senza risposta", persona + muta, "", interrotta),
                 ("un comando senza esito", persona + uso + muta, "", interrotta),
-                ("prima della riapertura", persona + uso + morto, "", None),
+                ("muta, e la riga di Claude Code non è ancora sul disco", persona + uso + morto, "", interrotta),
+                ("muta a metà comando, senza altro sul disco", persona + uso, "", interrotta),
+                ("lo stesso processo di prima", persona + uso + morto, "", None, {"startedAt": nove}),
+                ("ripartita da sola e al lavoro", persona + uso + morto, "", None, {"status": "busy"}),
+                ("ripartita da sola, un comando dopo la riapertura", persona + uso + riga("assistant", 6, [{"type": "tool_use", "id": "t2", "name": "Bash", "input": {"command": "ls"}}], m={"stop_reason": "tool_use"}), "", None),
                 ("un turno finito senza testo", persona + uso + esito("ok") + finito + muta, "", None),
                 ("un rifiuto", persona + uso + rifiuto + muta, "", None),
                 ("Esc", persona + uso + morto + esc + muta, "", None),
@@ -23180,10 +23185,12 @@ def hz350(repo: Path, casa: Path) -> str | None:
                 ("una fermata voluta e riaperta", persona + uso + morto + muta, ferma + apre, None),
                 ("un processo caduto dopo una fermata vecchia", persona + uso + morto + muta, ferma + apre.replace("09:04:59", "09:03:30") + cade + apre, interrotta),
                 ("la fermata di un'altra sessione", persona + uso + morto + muta, ferma.replace("lav7", "lav77") + apre, interrotta)]
-        for nome, testo, registro_, atteso in casi:
+        for nome, testo, registro_, atteso, *altro in casi:
             trascr.write_text(testo, encoding="utf-8")
             (radice / "daemon.log").write_text(registro_, encoding="utf-8")
             (radice / "cache" / "volta-letture.json").unlink(missing_ok=True)
+            (casa / "agenti.json").write_text(json.dumps([{"id": "lav7", "sessionId": "sid-i", "kind": "background", "state": "blocked",
+                "status": "idle", "pid": 5, "startedAt": nove + 5 * 60000, "cwd": "/tmp", **(altro[0] if altro else {})}]), encoding="utf-8")
             r = subprocess.run([sys.executable, "-c", codice, str(sonda), str(finto)], capture_output=True, text=True, timeout=60, env=env)
             try:
                 s = json.loads(r.stdout.strip().splitlines()[-1])["sessioni"][0]
@@ -25293,12 +25300,15 @@ VELENI = [
     ('HZ336', 'shared/volta/mods/arturo/volta_sonda.py', '        v_ = vera(s, sid)', '        v_ = sid'),
     ('HZ336', 'shared/volta/mods/arturo/volta_sonda.py', 'r == sid or r in elencate or', 'r == sid or'),
     ('HZ336', 'shared/volta/mods/arturo/volta_sonda.py', '        orig = (orig or []) + (righe_di(r) or [])', '        pass'),
-    ('HZ350', 'shared/volta/mods/arturo/volta_sonda.py', '            if st["aperto"]:\n', '            if True:\n'),
+    ('HZ350', 'shared/volta/mods/arturo/volta_sonda.py', 'if not st.get("aperto") or s.get("status") != "idle"', 'if s.get("status") != "idle"'),
+    ('HZ350', 'shared/volta/mods/arturo/volta_sonda.py', ' or s.get("status") != "idle" or not isinstance(nato', ' or not isinstance(nato'),
+    ('HZ350', 'shared/volta/mods/arturo/volta_sonda.py', 'return ora if st.get("interazione") and ora > st["interazione"] else None', 'return ora'),
+    ('HZ350', 'shared/volta/mods/arturo/volta_sonda.py', ' and m.get("model") == "<synthetic>" and testo(m.get("content") or "").strip() == "No response requested.":', ' and False:'),
     ('HZ350', 'shared/volta/mods/arturo/volta_sonda.py', '    return "[Request interrupted by user" in tx or ', '    return '),
     ('HZ350', 'shared/volta/mods/arturo/volta_sonda.py', ' or "The user doesn\'t want to" in tx', ''),
     ('HZ350', 'shared/volta/mods/arturo/volta_sonda.py', ' and m.get("stop_reason") not in ("end_turn", "stop_sequence", "refusal")', ''),
     ('HZ350', 'shared/volta/mods/arturo/volta_sonda.py', '            st["aperto"] = not interrotto(tx)\n', ''),
-    ('HZ350', 'shared/volta/mods/arturo/volta_sonda.py', 'and fermata_a_mano(s.get("id"), st["errore"]["quando"]):', 'and False:'),
+    ('HZ350', 'shared/volta/mods/arturo/volta_sonda.py', ' and not fermata_a_mano(s.get("id"), muta):', ':'),
     ('HZ350', 'shared/volta/mods/arturo/volta_sonda.py', '        ev.pop()  # la riapertura stessa', '        pass'),
     ('HZ350', 'shared/volta/mods/arturo/volta_sonda.py', 'r"bg (settled|claimed-spare) %s \\("', 'r"bg (settled|claimed-spare) %s"'),
     ('HZ350', 'shared/volta/mods/arturo/volta_sonda.py', '("limite", "connessione", "login", "interrotta")', '("limite", "connessione", "login")'),
