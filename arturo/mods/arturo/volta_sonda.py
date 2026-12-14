@@ -672,6 +672,26 @@ def coda_sola(sid):
     if resto.strip() and not (taglio and fine < 0):
         passa(out, [resto.decode("utf-8", "replace")])
     return out
+# La trascrizione vera di una sessione senza processo (#7536, 14/12/2026). Dopo una rotazione o /clear la
+# conversazione ha un sessionId nuovo, ma a processo spento claude agents torna a quello di nascita: la coda era
+# quella di giorni prima, /fine non si vedeva, e la chiusura automatica ha mandato 14 congedi alla stessa
+# sessione. Quello vero è resumeSessionId di jobs/<id>/state.json: vale se la sua trascrizione è più nuova e se
+# non è di un'altra sessione elencata (una copia).
+elencate = {x for s in sessioni for x in (s.get("id"), s.get("sessionId"))}
+def scritta(x):
+    g = glob.glob(os.path.join(radice, "projects", "*", x + ".jsonl"))
+    return os.path.getmtime(g[0]) if g else 0
+def vera(s, sid):
+    if s.get("pid") or s.get("kind") != "background" or not isinstance(s.get("id"), str):
+        return sid
+    r = leggi(os.path.join(radice, "jobs", s["id"], "state.json")).get("resumeSessionId")
+    if r == sid or r in elencate or not re.fullmatch(r"[0-9A-Za-z-]{4,64}", r if isinstance(r, str) else ""):
+        return sid
+    try:
+        return r if scritta(r) > scritta(sid) else sid
+    except OSError:
+        return sid
+viste = set()
 # il terminale di Herdr delle sole interattive, con un solo ps per tutto il giro (#7034)
 terminali = terminali_di([s.get("pid") for s in sessioni if s.get("kind") != "background"])
 for s in sessioni:
@@ -770,12 +790,15 @@ for s in sessioni:
     # i tentativi della ripresa da sola (#5882), scritti da RIPRESA: al più due per fermata
     s["ripresa"] = leggi(os.path.join(radice, "cache", "volta-ripresa", sid + ".json")) or None
     s["giudizi"] = giudizi_di(os.path.join(radice, "cache", "giudizi", sid + ".jsonl"))
-    st = coda_di(sid) if re.fullmatch(r"[0-9A-Za-z-]{4,64}", sid) else None
+    st = None
+    if re.fullmatch(r"[0-9A-Za-z-]{4,64}", sid):
+        v_ = vera(s, sid)
+        viste.add(v_)
+        st = coda_di(v_)
     if st is None:
         continue
     s.update(st)
 # il registro delle code: solo le sessioni di questo giro, e lo si scrive solo se è cambiato
-viste = {s.get("sessionId") for s in sessioni}
 for k_ in [k_ for k_ in letture if k_ not in viste]:
     letture.pop(k_)
 if json.dumps(letture, sort_keys=True) != prima_letture:
@@ -995,7 +1018,7 @@ def senza_commenti(codice):
 # ~/.claude.json in quel momento, la casa, la cartella della config e il codice d'uscita di claude --bg.
 # nasci() lo scrive nel registro di Volta: un "Workspace not trusted" su una cartella fidata si ricostruisce.
 NASCI = r'''
-import base64, json, os, re, shutil, subprocess, sys, time
+import base64, glob, json, os, re, shutil, subprocess, sys, time
 # i dati da sys.argv in locale, da stdin (hc exec -i) verso un'altra macchina (12/12/2026)
 a = json.loads(base64.b64decode(sys.argv[1] if len(sys.argv) > 1 else sys.stdin.read()).decode("utf-8"))
 LANCIO = {}
@@ -1117,6 +1140,74 @@ def fida_worktree(c):
         return False
 if fidata(base) is False:
     fida_worktree(base)
+# Un solo congedo per conversazione (#7536, 14/12/2026). La ripresa con /fine nasce come copia con un id nuovo,
+# e l'originale resta senza /fine: la finestra di un'altra macchina, o la stessa dopo una ricarica, la
+# congedava ancora, e due copie salvavano due volte. Qui, sulla macchina della sessione, resta scritto quale
+# copia ha fatto /fine: <config>/cache/volta-congedi/<sessionId>.json, per CONGEDI_GIORNI giorni.
+CONGEDI_GIORNI = 30
+radice_ = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(casa, ".claude")
+congedi_ = os.path.join(radice_, "cache", "volta-congedi")
+def righe_di(sid):
+    """I record in fondo alla trascrizione di `sid` (l'ultimo mezzo MB), o None se non c'è."""
+    out = []
+    for f in glob.glob(os.path.join(glob.escape(radice_), "projects", "*", sid + "*.jsonl")):
+        try:
+            with open(f, "rb") as fh:
+                fh.seek(max(0, os.fstat(fh.fileno()).st_size - 524288))
+                dati = fh.read().decode("utf-8", "replace")
+        except OSError:
+            continue
+        for l in dati.splitlines():
+            try:
+                d = json.loads(l)
+            except ValueError:
+                continue
+            if isinstance(d, dict):
+                out.append(d)
+    return out or None
+def gia_congedata(sid):
+    """L'id della copia che ha già fatto /fine per `sid`, o None: mai congedata, usata dopo, o una copia
+    sparita o caduta su un errore API, che non ha salvato. Nel dubbio None: un /fine in più non perde niente."""
+    try:
+        with open(os.path.join(congedi_, sid + ".json"), encoding="utf-8") as fh:
+            v = json.load(fh)
+        copia, quando = str(v["copia"]), float(v["quando"])
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    orig, sua = righe_di(sid), righe_di(copia)
+    # dopo una rotazione la conversazione vera dell'originale sta sotto resumeSessionId
+    try:
+        with open(os.path.join(radice_, "jobs", str(a.get("lavoro")), "state.json"), encoding="utf-8") as fh:
+            r = str(json.load(fh).get("resumeSessionId") or "")
+    except (OSError, ValueError, AttributeError):
+        r = ""
+    if r and r != sid and not r.startswith(copia) and re.fullmatch(r"[0-9A-Za-z-]+", r):
+        orig = (orig or []) + (righe_di(r) or [])
+    if time.time() - quando > CONGEDI_GIORNI * 86400 or not orig or not sua:
+        return None
+    # un record scritto dopo il congedo, della persona o di Claude: qualcuno l'ha riaperta e usata
+    dopo = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(quando))
+    if any(d.get("type") in ("user", "assistant") and not d.get("isMeta") and str(d.get("timestamp") or "") > dopo for d in orig):
+        return None
+    detti = [d for d in sua if d.get("type") == "assistant"]
+    return None if detti and detti[-1].get("isApiErrorMessage") else copia
+def segna_congedo(sid, copia):
+    try:
+        os.makedirs(congedi_, exist_ok=True)
+        for n in os.listdir(congedi_):
+            p = os.path.join(congedi_, n)
+            if time.time() - os.path.getmtime(p) > CONGEDI_GIORNI * 86400:
+                os.remove(p)
+        f = os.path.join(congedi_, sid + ".json")
+        with open(f + ".tmp", "w", encoding="utf-8") as fh:
+            json.dump({"copia": copia, "quando": time.time()}, fh)
+        os.replace(f + ".tmp", f)
+    except OSError:
+        pass
+if a.get("congedo"):
+    gia = gia_congedata(a["riprendi"])
+    if gia:
+        esci(gia=gia, fidata=True, cartella=base)
 if a.get("verifica"):
     # solo la prova, prima di claude stop: riprendi_con non ferma una sessione che poi non riparte
     esci(fidata=fidata(base), cartella=base)
@@ -1188,6 +1279,8 @@ if a.get("stessa"):
             if nuovo:
                 esci(errore="ripresa lanciata, ma la copia %s non parte" % nuovo, copia=nuovo)
             continue
+        if nuovo and a.get("congedo"):
+            segna_congedo(a["riprendi"], nuovo)
         break
     else:
         # cosa ha risposto claude --bg (#6989, 1/12/2026): il solo "non riparte" non diceva se la ripresa era
@@ -2572,14 +2665,14 @@ def servizio(nome):
 
 
 def nasci(nome, prompt="", progetto=None, cartella=None, riprendi=None, titolo=None, stessa=False, lavoro=None,
-          verifica=False):
+          verifica=False, congedo=False):
     """Una sessione nuova in background su `nome`, con una riga "lancio" nel registro di Volta (#7054,
     7/12/2026). La riga dice com'è andata e, se NASCI è arrivato a claude --bg, la cartella, la fiducia
     letta in ~/.claude.json in quel momento, la casa, la cartella della config e il codice d'uscita.
     Così un "Workspace not trusted" su una cartella fidata si ricostruisce dal registro. La sola
     verifica della fiducia non lancia niente e non scrive."""
     t, traccia = time.monotonic(), {}
-    esito = _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, verifica, traccia)
+    esito = _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, verifica, traccia, congedo)
     if not verifica:
         registro.registra("lancio", macchina="qui" if nome in (None, "", "qui") else nome,
                           sid=esito.get("id"), ms=(time.monotonic() - t) * 1000,
@@ -2591,7 +2684,7 @@ def nasci(nome, prompt="", progetto=None, cartella=None, riprendi=None, titolo=N
     return esito
 
 
-def _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, verifica, traccia):
+def _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, verifica, traccia, congedo=False):
     """Una sessione nuova in background su `nome` ("qui" o vuoto = questa macchina).
 
     Duplica e Fork (#5291) passano da qui: `cartella` è quella della sessione di partenza, `riprendi`
@@ -2607,7 +2700,7 @@ def _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, v
     # `lavoro`: l'id del lavoro in background della ripresa (il congedo). Dopo /clear o una rotazione il
     # sessionId non è più quello della nascita, e solo l'id dice che la ripresa ha svegliato la sessione.
     dati.update({k: v for k, v in (("cartella", cartella), ("riprendi", riprendi), ("nome", titolo), ("stessa", stessa),
-                                   ("verifica", verifica),
+                                   ("verifica", verifica), ("congedo", congedo),
                                    ("lavoro", lavoro if lavoro and ID.fullmatch(lavoro) else None)) if v})
     arg = base64.b64encode(json.dumps(dati).encode()).decode()
     if questa:
@@ -2650,7 +2743,9 @@ def _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, v
     if isinstance(d.get("lancio"), dict):
         traccia.update(d["lancio"])
     if d.get("errore"):
-        return {"errore": d["errore"]}
+        return {"errore": d["errore"], **({"copia": d["copia"]} if d.get("copia") else {})}
+    if d.get("gia"):  # un altro congedo l'ha già fatto: niente è nato
+        return {"gia": d["gia"], "fidata": True}
     if verifica:  # {"fidata": True|False|None, "cartella"}: niente è nato
         return {"fidata": d.get("fidata"), "cartella": d.get("cartella")}
     if not d.get("id") or not d.get("claude"):
@@ -3052,18 +3147,19 @@ PROMPT_CONGEDO_AUTO = os.environ.get("VOLTA_PROMPT_CONGEDO") or (
     "Niente rotazione, nessuna domanda e nessun menu: salva e chiudi.")
 
 
-def riprendi_con(nome, sid_lavoro, session_id, prompt, cartella=None, regola="congedo"):
+def riprendi_con(nome, sid_lavoro, session_id, prompt, cartella=None, regola="congedo", unica=False):
     """claude stop, poi la stessa conversazione ripresa in background con `prompt`: il congedo, /inizio
     di un progetto nuovo e la risposta della Coda. Lo stop passa dal controllo fresco di PRIMA con
     `regola`: un rifiuto (un'altra scheda la aggancia, #5636; la sessione lavora) lascia la sessione
-    com'è, senza ripresa. Il progetto non passa a nasci, che riscriverebbe la scheda."""
+    com'è, senza ripresa. Il progetto non passa a nasci, che riscriverebbe la scheda. Con `unica` (il
+    congedo) una conversazione già salvata da una copia non si riprende: si ferma e basta, e torna `gia`."""
     if not ID.fullmatch(sid_lavoro or "") or not ID.fullmatch(session_id or ""):
         return {"errore": "id di sessione non valido"}
     # Prima dello stop, la prova che la ripresa può partire (#7076, 2/12/2026): claude --bg rifiuta una cartella
     # non fidata (un worktree, un repo mai aperto a mano), e lo stop lasciava la sessione ferma senza /fine.
     # Solo un "no" sicuro ferma il congedo; una prova che non risponde lascia il percorso di prima.
     if cartella:
-        prova = nasci(nome, "", None, cartella, riprendi=session_id, stessa=True, lavoro=sid_lavoro, verifica=True)
+        prova = nasci(nome, "", None, cartella, riprendi=session_id, stessa=True, lavoro=sid_lavoro, verifica=True, congedo=unica)
         if prova.get("fidata") is False:
             dove = prova.get("cartella") or cartella
             return {"errore": "Claude non riprende in background una sessione in %s (cartella non fidata): la lascio "
@@ -3073,7 +3169,11 @@ def riprendi_con(nome, sid_lavoro, session_id, prompt, cartella=None, regola="co
     fermata = azione(nome, "stop", sid_lavoro, congedo=True, regola=regola)  # già ferma risponde con un errore: si va avanti
     if fermata.get("rifiutata"):
         return {"errore": fermata["errore"], "rifiutata": True, "fermata": False}
-    r = nasci(nome, prompt, None, cartella, riprendi=session_id, stessa=True, lavoro=sid_lavoro)
+    r = {"gia": prova["gia"]} if cartella and prova.get("gia") else nasci(
+        nome, prompt, None, cartella, riprendi=session_id, stessa=True, lavoro=sid_lavoro, congedo=unica)
+    if r.get("gia"):
+        registro.registra("congedo", macchina=nome or "qui", sid=sid_lavoro, esito="già fatto", copia=r["gia"])
+        return {"ok": True, "gia": r["gia"], "fermata": bool(fermata.get("ok"))}
     if r.get("errore") and not str(r["errore"]).startswith("è partita"):
         # una copia nata ma senza processo resta da fermare: Volta la ferma con l'originale
         copia = {"copia": {"id": r["copia"], "sessionId": r["copia"]}} if ID.fullmatch(str(r.get("copia") or "")) else {}
@@ -3086,7 +3186,7 @@ def riprendi_con(nome, sid_lavoro, session_id, prompt, cartella=None, regola="co
 
 
 def congeda(nome, sid_lavoro, session_id, cartella=None, auto=False):
-    return riprendi_con(nome, sid_lavoro, session_id, PROMPT_CONGEDO_AUTO if auto else PROMPT_CONGEDO, cartella)
+    return riprendi_con(nome, sid_lavoro, session_id, PROMPT_CONGEDO_AUTO if auto else PROMPT_CONGEDO, cartella, unica=True)
 
 
 def inizia(nome, sid_lavoro, session_id, slug, cartella=None):

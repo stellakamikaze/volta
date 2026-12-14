@@ -42,7 +42,9 @@ CAMPI = {"ora": 32, "fonte": 20, "evento": 40, "macchina": 60, "sid": 12, "esito
          # momento (fidata: true, false, o none se non si legge), con quale casa e config, il codice d'uscita
          "cartella": 200, "fidata": 8, "casa": 120, "config": 120, "rc": 8,
          # le macchine spente di un giro della sonda (#7317), come testo: una lista pulisci() la scartava (12/12/2026)
-         "spente": 200}
+         "spente": 200,
+         # la copia nata da un congedo, che fa /fine al posto dell'originale (#7536, 14/12/2026)
+         "copia": 12}
 # Il livello di ogni riga (step 7 del piano, 18/11/2026), dal più basso. Chi scrive lo può dare; senza, viene
 # dall'esito: ok o nessun esito è info, ripiego è avviso (il tentativo dopo prova, #5758), il resto è errore.
 LIVELLI = ("debug", "info", "avviso", "errore")

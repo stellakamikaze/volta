@@ -1024,14 +1024,15 @@ export const rigaMisura = (m) => (Number(m?.su) > 0 ? `Raccomandazioni accettate
 // da più di `dopoMin` minuti, senza un lavoro lasciato in corso, senza una scheda aperta in questa
 // finestra (chi la guarda la sta usando) e non già in congedo. Prima la più vecchia.
 // Una sessione col turno chiuso da un errore (#5882) non ha finito: aspetta la ripresa, o la persona.
-// `opz`: { dopoMin, congedi: { chiave: c }, conScheda: Set di chiavi }.
+// Fuori anche l'originale di un congedo passato alla copia e le chiuse (giaCongedata, #7536).
+// `opz`: { dopoMin, congedi: { chiave: c }, chiuse: { chiave: { da } }, conScheda: Set di chiavi }.
 export function daCongedare(dati, adesso, opz = {}) {
   const soglia = adesso - (Number(opz.dopoMin) || 60) * 60000;
   const via = chiaviDi(opz.congedi);
   const scheda = opz.conScheda ?? new Set();
   return (dati?.sessioni ?? [])
     .filter((s) => s.questa && s.tipo === "background" && !s.vecchia && !s.errore && fase(s) === "attesa" && !lavoroInCorso(s.coda))
-    .filter((s) => interazione(s) > 0 && interazione(s) < soglia && !via.has(chiave(s)) && !scheda.has(chiave(s)))
+    .filter((s) => interazione(s) > 0 && interazione(s) < soglia && !via.has(chiave(s)) && !scheda.has(chiave(s)) && !giaCongedata(s, opz.congedi, opz.chiuse))
     .sort((a, b) => interazione(a) - interazione(b));
 }
 
@@ -1304,6 +1305,12 @@ export function chiusaDaTe(s, chiuse = {}) {
   if (!v || s.stato === "lavora" || chiestaInFine(s)) return false;
   return tempo(s) <= (Number(v.da) || 0) + CHIUSE_MARGINE_MS;
 }
+// Un solo congedo per conversazione (#7536, 14/12/2026). La ripresa con /fine nasce spesso come copia con un id
+// nuovo: il registro segue la copia, e l'originale, ferma e senza /fine in fondo, sembrava da chiudere. La
+// chiusura automatica la riprendeva un minuto dopo, o un'ora dopo: un'altra copia, un altro /fine, task e
+// handoff doppi. Vera per l'originale di un congedo in corso e per una chiusa che nessuno ha più usato.
+export const giaCongedata = (s, congedi = {}, chiuse = {}) => Boolean(s) &&
+  (Object.values(congedi ?? {}).some((c) => c?.copiaDi && chiave({ host: c.host, id: c.copiaDi }) === chiave(s)) || chiusaDaTe(s, chiuse));
 // Il registro delle chiuse con le sessioni `voci` ({ host, id }) segnate ad `ora`, senza le voci scadute.
 export function ricordaChiuse(chiuse = {}, voci = [], ora = Date.now()) {
   const out = Object.fromEntries(Object.entries(chiuse ?? {}).filter(([, v]) => ora - (Number(v?.da) || 0) < CHIUSE_TENUTA_MS));
