@@ -159,8 +159,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   repository dei tester è pubblico, e in `arturo/` non va nessun nome della config privata (macchine, vault,
   servizi). Prima passava da `tests/igiene.py` di Arturo sulla copia, che non c'è più.
 - Banchi qui: `python3 volta/test_herdr.py` (HZ01-HZ197, il banco del mod; dal 14/11/2026 la fonte sta qui e, fino al
-  22/11/2026, `pubblica-mod.py` la copiava in Arturo; ora gira solo qui, e salta, dichiarandoli, i casi che
-  chiedono file di Arturo), `python3 volta/test-volta-beta.py` (VB, l'installazione dei tester), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
+  22/11/2026, `pubblica-mod.py` la copiava in Arturo; ora gira solo qui. I casi che
+  chiedono file di Arturo, o una macchina o un programma che qui non c'è, escono dal conto dei verdi, e il
+  riassunto li nomina col motivo), `python3 volta/test-volta-beta.py` (VB, l'installazione dei tester), `python3 volta/test-volta-mod.py`, `python3 volta/test-volta-note.py` e `python3 volta/test-volta-davanti.py` (tutti
   anche con `--avvelena`), `python3 volta/test-volta-microfono.py`, `python3 volta/test-volta-registro.py` (RG, anche con `--avvelena`),
   `python3 volta/test-volta-pubblica.py` (PB, l'esito di pubblica-mod.py e pubblica-beta.py, anche con `--avvelena`),
   `python3 volta/test-volta-prova.py` (PV, gli script della prova dal vero senza aprire finestre, anche con

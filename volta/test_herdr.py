@@ -36,8 +36,8 @@ HZ11 "La settimana" (settimana.js, con node): ogni progetto in una lista sola, l
      tutti i fatti; un progetto senza niente da guardare resta fuori. La settimana ISO regge il cambio
      d'anno. La finestra è una parte di main.js e il piede la apre. Senza node il caso si salta.
 HZ12 le azioni sui todo del pannello Da fare (azioni.js, con node): ogni gesto del menu e "Aggiungi"
-     girano sulla CLI vera in una casa finta e lasciano il todo come promettono (chi, quando, fermo col
-     motivo, ripreso, nota, scartato, fatto); il menu non propone il chi e il quando che il todo ha già,
+     danno gli argomenti di `arturo todo` scritti qui per esteso (chi, quando, fermo col motivo, ripreso, nota,
+     scartato, fatto), col titolo mostrato; il menu non propone il chi e il quando che il todo ha già,
      né "Fermo" a un todo fermo; un titolo vuoto non aggiunge niente. Lavoraci (#4994) segna il todo
      in corso prima di aprire Claude, non riscrive un todo già in corso, e il menu lo rimette da fare.
      Menu e finestra sono parti di main.js. Senza node il caso si salta.
@@ -91,7 +91,7 @@ HZ26 su cosa è una nota (#5117 passo 1, nota.js con node): regione() rifà i re
 HZ27 il velo delle note (#5117 passo 2, nota.js con node): nota.json versione 2 con id, numero, tipo, stato,
      filo e todo; una nota versione 1 si legge come aperta; i segni delle note aperte del progetto hanno
      numeri unici e si riportano in scala sulla finestra; lo script LEGGI_NOTE legge la cartella col
-     Python; la CLI vera dà l'id del todo con --json, e le note del todo portano `arturo note mostra <id>`.
+     Python; il todo si chiede con --json, e le sue note portano `arturo note mostra <id>`.
      Senza node la parte con node si salta.
 HZ28 l'elenco delle note (#5117 passo 3, nota.js con node): prima le aperte coi numeri dei segni, con
      "tutte" anche le chiuse dalla più recente e senza numero; ultima risposta di Claude, età in parole,
@@ -105,9 +105,8 @@ HZ29 il giro di Claude con `arturo note` (#5117 passo 4, CLI vera in una casa fi
 HZ30 scrittura concorrente: se il velo scrive fra la lettura e la scrittura della CLI, la CLI rilegge e
      rifà la sua modifica, e nel filo restano tutte e due le risposte.
 HZ31 Rispondi, Risolta e Scarta del velo (#5117 passo 5): notaui.js li manda ad `arturo note` con --chi
-     ada (gestoNota di dati.js), senza scrivere nota.json da sé; con la CLI vera in una casa finta la
-     risposta di Ada arriva una volta sul todo, Risolta senza testo chiude nota e todo, Scarta col
-     motivo scarta il todo, e una nota già chiusa da Claude esce 2 col motivo.
+     ada (gestoNota di dati.js), senza scrivere nota.json da sé. Cosa fa poi `arturo note` lo provano i
+     banchi di Arturo.
 HZ32 il formato in due copie (#5117 passo 6): TIPI, TIPO_PREDEFINITO, STATI, APERTE e VUOTO di nota.js
      (node) e di bin/note_finestra.py dicono lo stesso; l'aiuto di arturo note e docs/volta.md
      spiegano --chi e --json, e la guida parla a chi usa Arturo. Fra due note aperte con lo stesso numero
@@ -252,11 +251,9 @@ HZ57 il mod si aggiorna da solo (11/11/2026): volta.js chiede a volta_mod.py un 
      Gestione app (#6466, 25/11/2026), e la notifica di avvisoCore una volta per versione.
 HZ58 il nome e il progetto scritti dalla persona (#5292): i verbi rinomina e progetto di volta_sonda.py
      scrivono cache/titolo e cache/scheda della sessione con fonte "persona", qui e su un'altra macchina
-     (hc finto); un progetto che non è uno slug e un id strano non partono. hooks/titolo-sessione.py non
-     riscrive un nome della persona e non lo spazza finché la sessione ha una trascrizione; senza nome
-     il file sparisce e il titolo torna al modello. hooks/scheda-terminale.py tiene il progetto della
-     persona davanti a un altro /inizio e a un file scritto altrove, e a SessionEnd lascia il file. La
-     sonda porta nell'elenco daPortare finché Claude Code non ha il nome (--portato).
+     (hc finto); un progetto che non è uno slug e un id strano non partono. Senza nome il file sparisce,
+     e un titolo automatico resta. La sonda porta nell'elenco daPortare finché Claude Code non ha il nome
+     (--portato). hooks/scheda_file.py è finto: i due hook di Arturo li provano i banchi di Arturo.
 HZ59 nome e progetto si cambiano dalla finestra (#5292): il menu ha Rinomina e "Sposta in un progetto…",
      che aprono il dialogo di cambio.js, come il doppio clic sul titolo, e il titolo del dialogo del
      progetto ripete la voce del menu senza i puntini (#5504); il dialogo manda il comando
@@ -1665,10 +1662,10 @@ console.log(JSON.stringify({
 }));
 """
 
-# Per ogni todo di prova (in ordine) il gesto da fare e cosa deve lasciare: campo, valore.
-GESTI = [("chi-tu", "chi", "tu"), ("chi-decidi", "chi", "decidi"), ("quando-settimana", "quando", "settimana"),
-         ("quando-più avanti", "quando", "più avanti"), ("ferma", "motivo", "perché sì"), ("nota", "note", ["perché sì"]),
-         ("scarta", "stato", "scartato"), ("fatto", "stato", "fatto"), ("ferma", "stato", "fermo")]
+# I gesti su un todo da fare, di Claude, per oggi: verbo di `arturo todo` e argomenti dopo numero e titolo.
+GESTI = {"chi-tu": ("modifica", "--chi", "tu"), "chi-decidi": ("modifica", "--chi", "decidi"),
+         "quando-settimana": ("modifica", "--quando", "settimana"), "quando-più avanti": ("modifica", "--quando", "più avanti"),
+         "ferma": ("ferma", "--", "perché sì"), "nota": ("nota", "--", "perché sì"), "scarta": ("scarta", "--", "perché sì")}
 
 
 def hz12(repo: Path, casa: Path) -> str | None:
@@ -1689,13 +1686,6 @@ def hz12(repo: Path, casa: Path) -> str | None:
         return None
     copia = casa / "azioni.mjs"
     shutil.copyfile(mod / "azioni.js", copia)
-    env = {**os.environ, "HOME": str(casa), "USERPROFILE": str(casa), "ARTURO_TODO": str(casa / "eventi.jsonl"),
-           "ARTURO_OGGI": "2026-11-08"}
-
-    def cli(argv):
-        return subprocess.run([sys.executable, str(repo / "bin/arturo"), "todo", *argv], capture_output=True,
-                              text=True, timeout=60, env=env, cwd=casa)
-
     def gesti(righe):
         (casa / "righe.json").write_text(json.dumps(righe), encoding="utf-8")
         r = subprocess.run([node, "--input-type=module", "-e", PROVA_AZIONI % (json.dumps(copia.as_uri()),
@@ -1704,50 +1694,33 @@ def hz12(repo: Path, casa: Path) -> str | None:
             raise RuntimeError(f"azioni.js non gira: {(r.stderr or r.stdout).strip()[:160]}")
         return json.loads(r.stdout.strip().splitlines()[-1])
 
-    def mostra(n):
-        return json.loads(cli(["mostra", str(n), "--json"]).stdout)
+    def argv(verbo, *coda):
+        return [verbo, "7", "--titolo-atteso=Il margine", *coda]
 
-    g = gesti([])
+    todo = {"id": 7, "titolo": "Il margine", "chi": "io", "quando": "oggi", "stato": "da fare"}
+    g = gesti([todo, {**todo, "stato": "fermo"}, {**todo, "stato": "in corso"}])
     if g["vuoto"] is not None:
         return "un titolo vuoto aggiunge un todo"
-    for argv in g["aggiungi"]:
-        r = cli(argv)
-        if r.returncode != 0:
-            return f"Aggiungi non va sulla CLI: {argv} → {(r.stderr or r.stdout).strip()[:120]}"
-    righe = [mostra(n) for n in range(1, len(GESTI) + 1)]
-    if [(t["titolo"], t["chi"], t["quando"]) for t in righe[:1]] != [("prova 1", "io", "oggi")]:
-        return f"Aggiungi non scrive titolo, chi e quando: {righe[0]}"
-    voci = gesti(righe)["righe"]
-    if any(k in voci[0]["voci"] for k in ("chi-io", "quando-oggi", "riprendi")):
-        return f"il menu propone quello che il todo ha già: {sorted(voci[0]['voci'])}"
-    for (gesto, campo, valore), riga in zip(GESTI, voci):
-        argv = riga["fatto"] if gesto == "fatto" else riga["voci"][gesto]
-        r = cli(argv)
-        if r.returncode != 0:
-            return f"il gesto {gesto} non va sulla CLI: {argv} → {(r.stderr or r.stdout).strip()[:120]}"
-        avuto = mostra(riga["id"]).get(campo)
-        if avuto != valore:
-            return f"il gesto {gesto} lascia {campo} = {avuto!r}, atteso {valore!r}"
-    fermo = mostra(len(GESTI))
-    voci = gesti([fermo])["righe"][0]["voci"]
-    if "ferma" in voci or "riprendi" not in voci:
-        return f"a un todo fermo il menu propone {sorted(voci)}"
-    r = cli(voci["riprendi"])
-    if r.returncode != 0 or mostra(len(GESTI))["stato"] != "da fare":
-        return f"Riprendi non riapre il todo fermo: {(r.stderr or r.stdout).strip()[:120]}"
+    attesi = [["aggiungi", "--progetto", "prova", "--chi", "io", "--quando", "oggi", "--", f"prova {n}"] for n in range(1, 11)]
+    if g["aggiungi"] != attesi:
+        return f"Aggiungi non scrive titolo, progetto, chi e quando: {g['aggiungi'][0]}"
+    normale, fermo, corso = g["righe"]
+    # chi, quando e stato di adesso non si propongono: l'elenco è quello di GESTI e basta
+    attese = {k: argv(v[0], *v[1:]) for k, v in GESTI.items()}
+    if normale["voci"] != attese:
+        diverse = {k: (normale["voci"].get(k), attese.get(k)) for k in {*normale["voci"], *attese} if normale["voci"].get(k) != attese.get(k)}
+        return f"il menu di un todo da fare (avuto, atteso): {diverse}"
+    if normale["fatto"] != argv("fatto"):
+        return f"Fatto non chiude il todo mostrato: {normale['fatto']}"
+    if "ferma" in fermo["voci"] or fermo["voci"].get("riprendi") != argv("riprendi"):
+        return f"a un todo fermo il menu propone {fermo['voci']}"
     # Lavoraci: il todo passa in corso, non si riscrive se lo è già, e il menu lo rimette da fare.
-    n = len(GESTI) + 1
-    r = cli(gesti([mostra(n)])["righe"][0]["inizia"])
-    if r.returncode != 0 or mostra(n)["stato"] != "in corso":
-        return f"Lavoraci non segna il todo in corso: {mostra(n)['stato']} {(r.stderr or r.stdout).strip()[:120]}"
-    corso = gesti([mostra(n)])["righe"][0]
+    if normale["inizia"] != argv("inizia"):
+        return f"Lavoraci non segna il todo in corso: {normale['inizia']}"
     if corso["inizia"] is not None:
         return "Lavoraci riscrive un todo già in corso"
-    if "riprendi" not in corso["voci"] or "ferma" not in corso["voci"]:
-        return f"a un todo in corso il menu propone {sorted(corso['voci'])}"
-    r = cli(corso["voci"]["riprendi"])
-    if r.returncode != 0 or mostra(n)["stato"] != "da fare":
-        return f"il menu non rimette da fare un todo in corso: {(r.stderr or r.stdout).strip()[:120]}"
+    if corso["voci"].get("riprendi") != argv("riprendi") or "ferma" not in corso["voci"]:
+        return f"a un todo in corso il menu propone {corso['voci']}"
     return None
 
 
@@ -1953,7 +1926,7 @@ def hz16(repo: Path, casa: Path) -> str | None:
         (bin_ / nome).chmod(0o755)
     agenti = casa / "agenti"
     env = dict(os.environ, HOME=str(casa), USERPROFILE=str(casa), SERVIZI_AGENTI=str(agenti), SERVIZI_NO_LAUNCHCTL="1")
-    script = repo / "shared" / "volta" / "servizi-gui.sh"
+    script = repo / "shared/volta/servizi-gui.sh"
 
     def leggi(nome: str) -> dict | None:
         f = agenti / f"org.stellakamikaze.arturo.{nome}.plist"
@@ -2391,15 +2364,6 @@ def hz27(repo: Path, casa: Path) -> str | None:
              for c in (cartella, casa / "manca")]
     if letto != [[["a", '{"x": 1}'], ["c", "ciao"]], []]:
         return f"LEGGI_NOTE non legge la cartella delle note: {letto}"
-    env = {**os.environ, "HOME": str(casa), "USERPROFILE": str(casa), "ARTURO_TODO": str(casa / "eventi.jsonl"),
-           "ARTURO_OGGI": "2026-11-10"}
-    r = subprocess.run([sys.executable, str(repo / "bin/arturo"), "todo", *g["argv"]], capture_output=True,
-                       text=True, timeout=60, env=env, cwd=casa)
-    try:
-        if json.loads(r.stdout)["id"] != 1:
-            return f"la CLI non dà l'id del todo: {r.stdout[:120]}"
-    except (ValueError, KeyError):
-        return f"la CLI con --json non risponde in JSON: {(r.stderr or r.stdout).strip()[:160]}"
     return None
 
 
@@ -2634,48 +2598,6 @@ def hz31(repo: Path, casa: Path) -> str | None:
     corpo = ui[ui.index("  azione(cx, che) {"):ui.index("  // Un riquadro largo w e alto h")]
     if "writeTextFile" in corpo or "todo([" in corpo:
         return "i bottoni della scheda scrivono ancora nota.json o il todo da sé: due copie del gesto"
-    env, base = casa_note(casa)
-    arturo = [sys.executable, str(repo / "bin/arturo")]
-
-    def cli(*argv):
-        return subprocess.run([*arturo, *argv], capture_output=True, text=True, timeout=120, env=env, cwd=casa)
-
-    def gesto(verbo, ident, testo=""):  # gli argomenti di gestoNota()
-        return cli("note", verbo, ident, "--chi", "ada", "--json", *(["--", testo] if testo else []))
-    ids = []
-    for nome in ("n1", "n2", "n3"):
-        r = cli("todo", "aggiungi", "--progetto", "p", "--chi", "io", "--json", "--", f"Nota sulla finestra: {nome}")
-        try:
-            ids.append(json.loads(r.stdout)["id"])
-        except (ValueError, KeyError):
-            return f"il todo della nota non nasce: {(r.stderr or r.stdout)[:120]}"
-        nota_v2(base, nome, ids[-1])
-    r = gesto("rispondi", "n1", "-- è il margine")
-    if r.returncode:
-        return f"Rispondi del velo non passa: {r.stderr.strip()[:120]}"
-    try:
-        esito = json.loads(r.stdout)
-    except ValueError:
-        return f"arturo note con --json non risponde in JSON: {r.stdout[:120]}"
-    filo = json.loads((base / "n1/nota.json").read_text(encoding="utf-8"))["filo"]
-    t = json.loads(cli("todo", "mostra", str(ids[0]), "--json").stdout)
-    if (filo[-1]["chi"], filo[-1]["testo"]) != ("ada", "-- è il margine") \
-            or [x for x in t["note"] if "sulla nota" in x] != ["Ada sulla nota 1: -- è il margine"] \
-            or not str(esito.get("todo_esito", "")).startswith("Todo #"):
-        return f"la risposta di Ada non arriva una volta, sua, su nota e todo: {filo[-1]} {t['note']} {esito.get('todo_esito')}"
-    r = gesto("risolvi", "n2")
-    d = json.loads((base / "n2/nota.json").read_text(encoding="utf-8"))
-    t = json.loads(cli("todo", "mostra", str(ids[1]), "--json").stdout)
-    if r.returncode or (d["stato"], d["riassunto"], len(d["filo"])) != ("risolta", None, 1) or t["stato"] != "fatto":
-        return f"Risolta senza testo non chiude nota e todo: {r.stderr.strip()[:80]} {d['stato']} {t['stato']}"
-    r = gesto("scarta", "n3", "doppia")
-    d = json.loads((base / "n3/nota.json").read_text(encoding="utf-8"))
-    t = json.loads(cli("todo", "mostra", str(ids[2]), "--json").stdout)
-    if r.returncode or (d["stato"], d["motivo"], d["filo"][-1]["chi"]) != ("scartata", "doppia", "ada") or t["stato"] != "scartato":
-        return f"Scarta non chiude la nota col motivo o non scarta il todo: {r.stderr.strip()[:80]} {d['stato']} {t['stato']}"
-    r = gesto("scarta", "n2", "tardi")
-    if r.returncode != 2 or "già risolta" not in r.stderr:
-        return f"Scarta su una nota già chiusa da Claude non lo dice: {r.returncode} {r.stderr.strip()[:80]}"
     return None
 
 
@@ -5166,12 +5088,42 @@ def con_plugin(repo: Path, claude: Path) -> bool:
     return True
 
 
+# Al posto di hooks/scheda_file.py di Arturo, che nel repository di Volta non c'è: le stesse firme e la regola che
+# serve a SCRIVI (stato, quando e segni di prima restano finché il progetto e la fonte sono gli stessi).
+SCHEDA_FILE_FINTO = r'''import json, os, time
+def percorso(sid):
+    return os.path.join(os.environ["CLAUDE_CONFIG_DIR"], "cache", "scheda", sid + ".json")
+def leggi(sid):
+    try:
+        with open(percorso(sid), encoding="utf-8") as fh:
+            return json.load(fh)
+    except (OSError, ValueError):
+        return {}
+def imposta_progetto(sid, progetto, fonte=None, stato=None, quando=None, forza=False, segni=None):
+    prima = leggi(sid)
+    nuovo = {"stato": stato or prima.get("stato") or "nuova", "progetto": progetto, "fonte": fonte,
+             "quando": time.time() if quando is None else quando}
+    if (prima.get("progetto"), prima.get("fonte")) == (progetto, fonte) and "inizio" in prima:
+        nuovo["inizio"] = prima["inizio"]
+    nuovo.update(segni or {})
+    os.makedirs(os.path.dirname(percorso(sid)), exist_ok=True)
+    with open(percorso(sid), "w", encoding="utf-8") as fh:
+        json.dump(nuovo, fh)
+    return True, ""
+def togli_spostata(sid):
+    return True, ""
+'''
+
+
 def hz58(repo: Path, casa: Path) -> str | None:
     import base64  # noqa: PLC0415
     sonda = repo / "shared/volta/mods/arturo/volta_sonda.py"
-    radice, log, uscita = casa / "conf", casa / "log", casa / "scheda.out"
+    radice, log = casa / "conf", casa / "log"
     (radice / "cache").mkdir(parents=True)
-    con_plugin(repo, radice)
+    (casa / "plugin" / "hooks").mkdir(parents=True)
+    (casa / "plugin" / "hooks" / "scheda_file.py").write_text(SCHEDA_FILE_FINTO, encoding="utf-8")
+    (radice / "arturo").mkdir()
+    (radice / "arturo" / "radice").write_text(str(casa / "plugin"), encoding="utf-8")
     log.write_text("", encoding="utf-8")
     sid = "aaaa1111-2222-3333-4444-555555555555"
     conf = {"macchine": [{"name": "Torre", "target": "torre.lan", "state": "connected"}],
@@ -5180,9 +5132,7 @@ def hz58(repo: Path, casa: Path) -> str | None:
     finto.write_text(HC_FINTO, encoding="utf-8")
     hclog = casa / "hc.log"
     env = {**os.environ, "CLAUDE_CONFIG_DIR": str(radice), "HZ_HC": json.dumps(conf), "VOLTA_HC": json.dumps([sys.executable, str(finto)]),
-           "HZ_HC_LOG": str(hclog), "HZ_LOG": str(log), "PYTHONIOENCODING": "utf-8", "ARTURO_SCHEDA_USCITA": str(uscita)}
-    for k in ("ARTURO_TITOLI", "ARTURO_TITOLO_FIGLIO", "ARTURO_TITOLI_OGNI"):
-        env.pop(k, None)
+           "HZ_HC_LOG": str(hclog), "HZ_LOG": str(log), "PYTHONIOENCODING": "utf-8"}
 
     def lancia(*args):
         hclog.write_text("", encoding="utf-8")
@@ -5218,6 +5168,8 @@ def hz58(repo: Path, casa: Path) -> str | None:
     rc, d, _ = lancia("progetto", "qui", sid, "--iniziato", "--", "due-monti")
     if rc != 0 or d.get("iniziato") is not True or leggi(scheda).get("inizio") is not True:
         return f"--iniziato non segna la sessione ripartita da /inizio: {d}, {leggi(scheda)}"
+    if leggi(scheda).get("quando") != p.get("quando"):
+        return "--iniziato cambia la data in cui la persona ha scelto il progetto"
     rc, d, _ = lancia("progetto", "qui", sid, "--", "due-monti")
     if d.get("iniziato") is not True or leggi(scheda).get("inizio") is not True:
         return f"lo stesso progetto di nuovo chiede un altro /inizio: {d}, {leggi(scheda)}"
@@ -5247,95 +5199,28 @@ def hz58(repo: Path, casa: Path) -> str | None:
     arg = json.loads(base64.b64decode(fuori[-1][-1]).decode("utf-8")) if fuori else None
     if rc != 0 or arg != {"cosa": "scheda", "sessionId": sid, "valore": "due-monti", "iniziato": False}:
         return f"progetto su Torre: rc {rc}, alla macchina arriva {arg}"
-    # hooks/scheda-terminale.py: il progetto della persona resta
-    hs = repo / "hooks/scheda-terminale.py"
-    base = casa / "progetti"
-    (base / "altro").mkdir(parents=True)
-
-    def evs(nome: str, sessione: str = sid, **dati) -> int:
-        d_ = {"hook_event_name": nome, "session_id": sessione, "cwd": str(base / "altro"), **dati}
-        return subprocess.run([sys.executable, str(hs)], input=json.dumps(d_), capture_output=True, text=True, timeout=60,
-                              env={**env, "PROJECTS_BASE": str(base)}).returncode
-
-    scheda.write_text(json.dumps({"stato": "nuova", "progetto": "due-monti", "fonte": "persona", "quando": 1}), encoding="utf-8")
-    evs("UserPromptSubmit", prompt="/inizio altro -- fare una cosa")
-    evs("PostToolUse", tool_name="Write", tool_input={"file_path": str(base / "altro" / "x.md")})
-    p = leggi(scheda)
-    if (p.get("progetto"), p.get("fonte"), p.get("stato")) != ("due-monti", "persona", "lavoro"):
-        return f"scheda-terminale.py riscrive il progetto scelto dalla persona: {p}"
-    if "LAVORANDO · due-monti" not in uscita.read_text(encoding="utf-8"):
-        return "la scheda del terminale non porta il progetto scelto dalla persona"
-    evs("SessionEnd")
-    if not scheda.exists() or leggi(scheda).get("progetto") != "due-monti":
-        return "SessionEnd toglie il progetto scelto dalla persona: la sessione fermata lo perde nell'elenco"
-    altra = radice / "cache" / "scheda" / "altra.json"
-    evs("UserPromptSubmit", sessione="altra", prompt="/inizio altro -- fare una cosa")
-    if not altra.exists():
-        return "scheda-terminale.py non scrive la scheda di una sessione normale"
-    evs("SessionEnd", sessione="altra")
-    if altra.exists():
-        return "SessionEnd non toglie più la scheda di una sessione senza progetto della persona"
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
-    # hooks/titolo-sessione.py: il nome della persona resta
-    ht = repo / "hooks/titolo-sessione.py"
-    bindir = casa / "bin"
-    bindir.mkdir()
-    cl = bindir / "claude"
-    cl.write_text(CLAUDE_FINTO_TITOLO, encoding="utf-8")
-    os.chmod(cl, 0o755)
-    envt = {**env, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "ARTURO_TITOLI_OGNI": "0"}
-    tr = casa / "tr.jsonl"
-    tr.write_text(json.dumps({"type": "summary"}) + "\n" + json.dumps({"type": "user", "message": {"content": "Rifai le slide del capitolo due"}}) + "\n"
-                  + json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": "Fatto."}]}}) + "\n", encoding="utf-8")
-
-    def evt(nome: str, sessione: str = sid, prompt: str = "") -> int:
-        d_ = {"hook_event_name": nome, "session_id": sessione, "transcript_path": str(tr), "prompt": prompt}
-        return subprocess.run([sys.executable, str(ht)], input=json.dumps(d_), capture_output=True, text=True, timeout=60, env=envt).returncode
-
-    chiamate = lambda: [x for x in log.read_text(encoding="utf-8").splitlines() if x.strip()]  # noqa: E731
-    evt("UserPromptSubmit", prompt="una richiesta lunga abbastanza per un titolo")
-    evt("Stop")
-    t = leggi(titolo)
-    # il modello può essere chiamato per la sintesi (cosa succede adesso, 12/11/2026), il nome resta
-    if (t.get("titolo"), t.get("fonte"), t.get("portato")) != ("Nome mio della sessione", "persona", True):
-        return f"titolo-sessione.py riscrive il nome della persona: {t}, {len(chiamate())} chiamate"
-    # la pulizia: un nome della persona vecchio resta se la sessione ha una trascrizione, altrimenti va via
-    (radice / "projects" / "p").mkdir(parents=True)
-    (radice / "projects" / "p" / f"{sid}.jsonl").write_text("{}\n", encoding="utf-8")
-    persa = radice / "cache" / "titolo" / "persa.json"
-    persa.write_text(json.dumps({"titolo": "Nome di una sessione sparita", "fonte": "persona"}), encoding="utf-8")
-    automatico = radice / "cache" / "titolo" / "automatico.json"
-    automatico.write_text(json.dumps({"titolo": "Titolo vecchio", "fonte": "modello"}), encoding="utf-8")
-    vecchio = time.time() - 30 * 86400
-    for f in (titolo, persa, automatico):
-        os.utime(f, (vecchio, vecchio))
-    evt("Stop", sessione="spazzina")
-    if not chiamate():
-        return "il fine turno di una sessione senza nome non chiama più il modello"
-    if not (radice / "cache" / "titolo" / "spazzina.json").exists():
-        return "la pulizia dei titoli toglie anche un titolo appena scritto"
-    if not titolo.exists() or persa.exists() or automatico.exists():
-        return f"pulizia dei titoli: nome della persona {titolo.exists()}, di una sessione sparita {persa.exists()}, automatico {automatico.exists()}"
-    # senza nome il file va via e il titolo torna al modello
+    # senza nome il file va via, e un titolo automatico resta
     rc, d, _ = lancia("rinomina", "qui", sid)
     if rc != 0 or titolo.exists():
         return f"rinomina senza nome non toglie il nome scritto: rc {rc}, {d}"
-    prima = len(chiamate())
-    evt("Stop")
-    if len(chiamate()) != prima + 1 or leggi(titolo).get("fonte") != "modello":
-        return "tolto il nome della persona, il titolo non torna al modello"
+    titolo.write_text(json.dumps({"titolo": "Titolo del modello", "fonte": "modello"}), encoding="utf-8")
     lancia("rinomina", "qui", sid)
     if not titolo.exists():
         return "rinomina senza nome toglie anche un titolo automatico"
+    if os.name == "nt":
+        return None  # il claude finto è uno script con shebang
+    bindir = casa / "bin"
+    bindir.mkdir()
+    cl = bindir / "claude"
     # la sonda porta daPortare nell'elenco finché Claude Code non ha il nome
     cl.write_text(CLAUDE_FINTO_ELENCO, encoding="utf-8")
+    os.chmod(cl, 0o755)
     hcf = casa / "hc_vuoto.py"
     hcf.write_text('print(\'{"machines": []}\')\n', encoding="utf-8")
 
     def elenco() -> dict:
         r = subprocess.run([sys.executable, str(sonda), "volta"], capture_output=True, text=True, timeout=60,
-                           env={**envt, "VOLTA_HC": json.dumps([sys.executable, str(hcf)])})
+                           env={**env, "PATH": f"{bindir}{os.pathsep}{os.environ['PATH']}", "VOLTA_HC": json.dumps([sys.executable, str(hcf)])})
         return {x["sessionId"]: x for x in json.loads(r.stdout)["sessioni"]}
 
     try:
@@ -24316,7 +24201,8 @@ def senza_arturo(repo: Path) -> bool:
     return not (repo / "bin" / "arturo").exists()
 
 
-SALTATI: list = []
+SALTATI: list = []  # (caso, motivo): i casi che il giro non ha eseguito, fuori dal conto dei verdi
+CHIEDE_ARTURO = "chiedono file di Arturo"
 
 
 def senza_node(path: str | None = None) -> str | None:
@@ -24334,9 +24220,12 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
     for codice, f in PROVE.items():
         if solo and codice != solo:
             continue
-        if codice in salta:
-            SALTATI.append(codice)
+        motivo = CHIEDE_ARTURO if codice in salta else non_gira_qui(codice)
+        if motivo and (codice in salta or codice not in IN_PARTE):
+            SALTATI.append((codice, motivo))
             continue
+        if motivo:
+            print(f"SALTO {codice}, una parte: {motivo}")
         with tempfile.TemporaryDirectory() as tmp:
             try:
                 motivo = f(repo, Path(tmp))
@@ -25929,6 +25818,8 @@ VELENI = [
     ("HZ259", "shared/volta/mods/arturo/dati.js", "      : SEGNI_CMD.test(percorso) ? await exec(", "      : false ? await exec("),
     ("HZ257", "shared/volta/mods/arturo/nota.js", '[ -e "$1/nota.json" ] || ', ''),
     ("HZ255", "shared/volta/mods/arturo/notaui.js", 'const progetto = progettoNota(c.note_progetto, eProgetto(s) ? s.name : null);', 'const progetto = progettoNota(c.note_progetto, s && !s.machine && s.named ? s.name : null);'),
+    ("HZ12", "shared/volta/mods/arturo/azioni.js", 'const atteso = (t) => `--titolo-atteso=${t.titolo}`;', 'const atteso = (t) => `--titolo=${t.titolo}`;'),
+    ("HZ12", "shared/volta/mods/arturo/azioni.js", '...(testo ? ["--", testo] : [])', '...(testo ? [testo] : [])'),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", "if (quando === t.quando) continue;", ""),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", 'argv: ["inizia"', 'argv: ["riprendi"'),
     ("HZ12", "shared/volta/mods/arturo/todo.js", "const g = inizia(item);", "const g = null;"),
@@ -25998,7 +25889,6 @@ VELENI = [
     ("HZ31", "shared/volta/mods/arturo/notaui.js", 'risolta: "risolvi"', 'risolta: "scarta"'),
     ("HZ31", "shared/volta/mods/arturo/dati.js", '"--chi", (await config()).chi, "--json"', '"--json"'),
     ("HZ31", "shared/volta/mods/arturo/dati.js", '...(t ? ["--", t] : [])', '...(t ? [t] : [])'),
-    ("HZ31", "bin/note_finestra.py", 'if not testo and chi == "claude":', "if not testo:"),
     ("HZ32", "shared/volta/mods/arturo/nota.js", '{ id: "va-bene", etichetta: "Va bene così" }', '{ id: "va-bene", etichetta: "Va bene" }'),
     ("HZ32", "bin/note_finestra.py", '"presa": "Claude ci lavora", "risolta"', '"presa": "Presa", "risolta"'),
     ("HZ32", "bin/note_finestra.py", 'APERTE = ("aperta", "presa")', 'APERTE = ("aperta",)'),
@@ -26221,12 +26111,12 @@ VELENI = [
     ('HZ55', 'shared/volta/mods/arturo/volta_sonda.py', '    if argv and argv[0] in COPIE:\n', '    if False:\n'),
     ('HZ55', 'shared/volta/mods/arturo/volta_sonda.py', '    attesi = 2 if verbo == "fork" else 1\n', '    attesi = len(resto)\n'),
     ('HZ55', 'shared/volta/mods/arturo/volta_sonda.py', 'argv += ["-n", nome]', 'argv += [nome]'),
+    ("HZ58", "shared/volta/mods/arturo/volta_sonda.py", 'valore, "persona", segni={"inizio": inizio})', 'valore, "volta", segni={"inizio": inizio})'),
+    ("HZ58", "shared/volta/mods/arturo/volta_sonda.py", '"persona", quando=prima.get("quando"), segni=', '"persona", segni='),
+    ("HZ58", "shared/volta/mods/arturo/volta_sonda.py", 'inizio = prima.get("inizio", True) if stesso else False', 'inizio = True'),
+    ("HZ58", "shared/volta/mods/arturo/volta_sonda.py", 'inizio = prima.get("inizio", True) if stesso else False', 'inizio = False'),
+    ("HZ58", "shared/volta/mods/arturo/volta_sonda.py", 'if prima.get("fonte") != "persona" or not stesso:', 'if prima.get("fonte") != "persona":'),
     ("HZ58", "shared/volta/mods/arturo/volta_sonda.py", 'nuovo = {"titolo": valore, "fonte": "persona", "quando": time.time(), "peso": 0, "portato": False}', 'nuovo = {"titolo": valore, "fonte": "avvio", "quando": time.time(), "peso": 0, "portato": False}'),
-    ("HZ58", "shared/volta/mods/arturo/volta_sonda.py", 'progetto=valore, fonte="persona", quando=time.time(),\n', 'progetto=valore, quando=time.time(),\n'),
-    ("HZ58", "shared/volta/mods/arturo/volta_sonda.py", 'nuovo = dict(prima or {"stato": "nuova"}, progetto=valore,', 'nuovo = dict({"stato": "nuova"}, progetto=valore,'),
-    ("HZ58", "shared/volta/mods/arturo/volta_sonda.py", 'inizio=prima.get("inizio", True) if stesso else False)', 'inizio=True)'),
-    ("HZ58", "shared/volta/mods/arturo/volta_sonda.py", 'inizio=prima.get("inizio", True) if stesso else False)', 'inizio=False)'),
-    ("HZ58", "shared/volta/mods/arturo/volta_sonda.py", 'if prima.get("fonte") != "persona" or prima.get("progetto") != valore:\n            esci(ok=True, progetto=', 'if prima.get("fonte") != "persona":\n            esci(ok=True, progetto='),
     ("HZ58", "shared/volta/mods/arturo/volta_sonda.py", '            if fonte == "persona" and scheda.get("inizio") is False:', '            if fonte == "persona":'),
     ("HZ58", "shared/volta/mods/arturo/volta_sonda.py", '                "daIniziare": s.get("daIniziare") if isinstance(s.get("daIniziare"), str) else None,\n', ''),
     ("HZ58", "shared/volta/mods/arturo/volta_sonda.py", '    segno = "--portato" if verbo == "rinomina" else "--iniziato"', '    segno = "--portato"'),
@@ -26241,15 +26131,6 @@ VELENI = [
     ("HZ58", "shared/volta/mods/arturo/volta_sonda.py", '            if tit.get("fonte") == "persona" and not tit.get("portato"):', '            if tit.get("fonte") == "persona":'),
     ("HZ58", "shared/volta/mods/arturo/volta_sonda.py", '            if tit.get("fonte") == "persona" and not tit.get("portato"):', '            if not tit.get("portato"):'),
     ("HZ58", "shared/volta/mods/arturo/volta_sonda.py", '                "daPortare": s.get("daPortare") if isinstance(s.get("daPortare"), str) else None,\n', ''),
-    ("HZ58", "hooks/titolo-sessione.py", '    vuole_titolo = not persona and not (', '    vuole_titolo = not ('),
-    ("HZ58", "hooks/titolo-sessione.py", '            if leggi(f).get("fonte") == "persona" and viva(f.stem):\n                continue\n', ''),
-    ("HZ58", "hooks/titolo-sessione.py", '            if leggi(f).get("fonte") == "persona" and viva(f.stem):', '            if leggi(f).get("fonte") == "persona":'),
-    ("HZ58", "hooks/titolo-sessione.py", '            if adesso - f.stat().st_mtime <= VECCHIO:\n                continue\n', ''),
-    ("HZ58", "hooks/scheda-terminale.py", '    persona = salvato.get("fonte") == "persona" and bool(salvato.get("progetto"))', '    persona = False'),
-    ("HZ58", "hooks/scheda-terminale.py", 'progetto, fonte = ("", "") if persona else (progetto_da_prompt(', 'progetto, fonte = (progetto_da_prompt('),
-    ("HZ58", "hooks/scheda-terminale.py", '        if fonte == "file" and salvato.get("fonte") in ("inizio", "persona"):', '        if fonte == "file" and salvato.get("fonte") in ("inizio",):'),
-    ("HZ58", "hooks/scheda-terminale.py", '        if not persona:\n            try:\n                f.unlink()', '        if True:\n            try:\n                f.unlink()'),
-    ("HZ58", "hooks/scheda-terminale.py", '        if not persona:\n            try:\n                f.unlink()', '        if False:\n            try:\n                f.unlink()'),
     ("HZ54", "shared/volta/mods/arturo/sessioni.js", '  out.push({ verbo: "rinomina", testo: "Rinomina…" });\n', ''),
     ("HZ59", "shared/volta/mods/arturo/sessioni.js", '.replace(/\\s+/g, " ").trim().slice(0, 60).trim();', '.trim();'),
     # il veleno rimette lo slug di prima del 7/12/2026, che toglieva gli accenti e teneva i doppi trattini (#5323)
@@ -26524,8 +26405,15 @@ VELENI = [
 ]
 
 
+# I casi che fuori dalla loro macchina provano comunque qualcosa (il testo dei file, o la parte che non chiede
+# il Mac): girano e contano, e una riga SALTO dice la parte che manca.
+IN_PARTE = {"HZ08", "HZ13", "HZ63", "HZ92"}
+
+
 def non_gira_qui(caso: str) -> str | None:
     """Il motivo per cui il caso esce verde subito su questa macchina, o None se gira (#5163).
+
+    Lo chiedono il giro normale, che toglie il caso dal conto dei verdi (lotto 9, #7506), e --avvelena.
 
     Le condizioni sono quelle dei casi: hz04 vuole un pty, hz08 un Mac Apple Silicon, hz13 e hz16
     un Mac. Dove il caso non gira il suo veleno non ha cosa rompere, e il giro lo dichiara saltato
@@ -26555,9 +26443,15 @@ def non_gira_qui(caso: str) -> str | None:
 def avvelena(repo: Path) -> int:
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     from salti_windows import dichiara  # noqa: PLC0415
-    esiti, saltati = [], 0
+    esiti, saltati, buchi = [], 0, 0  # i buchi si contano tutti: il giro dura più di un'ora e non si ferma al primo
     fuori = serve_arturo() if senza_arturo(repo) else set()
+    for r in veleni_senza_testo(repo):
+        print("VELENO", r)
+    senza_testo = {tuple(v[:3]) for v in VELENI if quante_volte(repo, v) != 1}
     for caso, rel, giusto, rotto, *solo in VELENI:
+        if (caso, rel, giusto) in senza_testo and (caso not in fuori or rel.startswith("shared/volta")):
+            buchi += 1
+            continue
         if caso in fuori:
             dichiara(f"veleno {caso} ({rel})", "il caso chiede file di Arturo, che qui non ci sono")
             esiti.append(caso)
@@ -26566,9 +26460,7 @@ def avvelena(repo: Path) -> int:
         motivo = non_gira_qui(caso)
         if not motivo and solo == ["windows"] and os.name != "nt":
             motivo = "il difetto che rompe c'è solo su Windows"
-        if motivo:  # il testo da rompere si controlla lo stesso: un veleno vecchio cade anche qui
-            assert (repo / rel).read_text(encoding="utf-8").count(giusto) == 1, \
-                f"veleno {caso}: il testo da rompere non c'è più in {rel}"
+        if motivo:  # il testo da rompere è già controllato: un veleno vecchio è un buco anche qui
             dichiara(f"veleno {caso} ({rel})", f"{motivo}, il veleno non ha cosa rompere")
             esiti.append(caso)
             saltati += 1
@@ -26577,7 +26469,6 @@ def avvelena(repo: Path) -> int:
             copia = Path(tmp) / "repo"
             shutil.copytree(repo, copia, ignore=shutil.ignore_patterns(".git", "__pycache__", "node_modules", "cache"))
             testo = (copia / rel).read_text(encoding="utf-8")
-            assert testo.count(giusto) == 1, f"veleno {caso}: il testo da rompere non c'è più in {rel}"
             (copia / rel).write_text(testo.replace(giusto, rotto), encoding="utf-8")
             try:
                 rossi = prova(copia, caso)  # solo il caso sorvegliato: tutti i casi per ogni veleno superano i 30 minuti del gate
@@ -26585,12 +26476,13 @@ def avvelena(repo: Path) -> int:
                 ferma_nati_in(copia)
             codici = [r.split()[0] for r in rossi]
             if caso not in codici:
-                print(f"VELENO {caso} NON ATTACCA: rossi {codici}")
-                return 1
+                print(f"VELENO {caso} NON ATTACCA in {rel}: {giusto[:60]!r}, rossi {codici}")
+                buchi += 1
+                continue
             print(f"VELENO {caso} ROSSO: {next(r for r in rossi if r.startswith(caso))[:120]}")
             esiti.append(caso)
-    print(f"VELENI_ROSSI={','.join(esiti)} veleni={len(VELENI)} saltati={saltati}")
-    return 0 if len(esiti) == len(VELENI) else 1
+    print(f"VELENI_ROSSI={','.join(esiti)} veleni={len(VELENI)} saltati={saltati} buchi={buchi}")
+    return 1 if buchi else 0
 
 
 def ferma_nati_in(cartella: Path) -> int:
@@ -26617,18 +26509,25 @@ def ferma_nati_in(cartella: Path) -> int:
     return fermati
 
 
+def quante_volte(repo: Path, veleno: tuple) -> int:
+    """Quante volte il testo da rompere di un veleno c'è nel suo file: 0 se il file non c'è."""
+    f = repo / veleno[1]
+    return f.read_text(encoding="utf-8").count(veleno[2]) if f.is_file() else 0
+
+
 def veleni_senza_testo(repo: Path) -> list:
     """I veleni che non trovano una volta sola il loro testo da rompere, in pochi secondi e senza lanciarli.
     Il 12/11/2026 undici veleni erano rimasti così dopo le copie del mod: il banco era verde, e solo i 15
     minuti di --avvelena del gate li vedevano (#5468). Il banco di ogni giro, e così pubblica-mod.py, li
-    vede subito."""
+    vede subito. Anche per i casi saltati, quando il file è di Volta: cinque veleni di HZ58 erano invecchiati
+    senza che nessuno lo dicesse (lotto 9, #7506)."""
     rossi = []
     fuori = serve_arturo() if senza_arturo(repo) else set()
-    for caso, rel, giusto, *_ in VELENI:
-        if caso in fuori:
+    for veleno in VELENI:
+        caso, rel, giusto = veleno[:3]
+        if caso in fuori and not rel.startswith("shared/volta"):
             continue
-        f = repo / rel
-        n = f.read_text(encoding="utf-8").count(giusto) if f.is_file() else 0
+        n = quante_volte(repo, veleno)
         if n != 1:
             rossi.append(f"{caso} veleno senza testo da rompere: {giusto[:60]!r} c'è {n} volte in {rel}")
     return rossi
@@ -26646,6 +26545,18 @@ def spazio_volta(repo: Path) -> Path:
     shutil.copytree(repo / "arturo", tmp / "shared" / "volta",
                     ignore=shutil.ignore_patterns(".git", "__pycache__", "node_modules", "cache"))
     return tmp
+
+
+def riassunto(rossi: list) -> str:
+    """L'ultima riga del giro. I casi non eseguiti escono da tutti e due i numeri, e la coda li nomina per
+    motivo: pubblica-mod.py legge solo "herdr: N/N casi verdi" e vuole i due numeri uguali."""
+    girati = len(CASI) - len(SALTATI)
+    motivi: dict = {}
+    for caso, motivo in SALTATI:
+        motivi.setdefault(motivo, []).append(caso)
+    coda = "; ".join(f"{len(cc)} {m} ({', '.join(cc)})" for m, cc in motivi.items())
+    return f"herdr: {girati - len({r.split()[0] for r in rossi})}/{girati} casi verdi" + (
+        f", {len(SALTATI)} saltati: {coda}" if SALTATI else "")
 
 
 def main() -> int:
@@ -26681,9 +26592,7 @@ def main() -> int:
     rossi += veleni_senza_testo(repo)
     for r in rossi:
         print("ROSSO", r)
-    girati = len(CASI) - len(SALTATI)
-    print(f"herdr: {girati - len({r.split()[0] for r in rossi})}/{girati} casi verdi"
-          + (f", {len(SALTATI)} saltati perché chiedono file di Arturo" if SALTATI else ""))
+    print(riassunto(rossi))
     return 1 if rossi else 0
 
 

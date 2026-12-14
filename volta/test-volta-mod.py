@@ -239,6 +239,12 @@ import threading
 import time
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from salti_windows import NIENTE_GPG, Salto, dichiara  # noqa: E402
+
+SALTATI: dict = {}  # caso: motivo. Fuori dal conto dei verdi
+A_META: set = set()  # i casi che girano senza la loro parte gpg
+
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
 CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97", "VM98", "VM99", "VM100", "VM101"]
@@ -3112,6 +3118,9 @@ def vm62(b: Banco):
         b.env.update(GNUPGHOME=str(gnupg), PATH="%s%s%s" % (b.env.get("PATH", os.environ.get("PATH", "")), os.pathsep,
                                                            os.path.dirname(shutil.which("gpg"))))
 
+    if not shutil.which("gpg"):
+        A_META.add("VM62")
+        dichiara("VM62, una parte", NIENTE_GPG)
     for come, crea, parola in (("leggero", lambda: g(b.repo, "tag", "volta-mod-2"), "tag senza firma"),
                                ("estranea", lambda: b.tagga(estranea, "volta-mod-2"), "No principal matched"),
                                ("rinominato", lambda: g(b.repo, "update-ref", "refs/tags/volta-mod-2", uno), "ripubblicato"),
@@ -4259,7 +4268,7 @@ def vm93(b: Banco):
     """Una firma GPG col marcatore SSH scritto nel messaggio del tag: git verifica l'ultimo marcatore, quello
     GPG, e i firmatari non contano. Il controllo guarda l'ultimo marcatore (12/12/2026)."""
     if not shutil.which("gpg"):
-        return None
+        raise Salto(NIENTE_GPG)
     rc, out = b.lancia("controlla")
     if "AGGIORNATO" not in out:
         return f"prima installazione: rc {rc}, {out[-240:]}"
@@ -4298,7 +4307,7 @@ def vm95(b: Banco):
     solo su \\n, e l'ultimo marcatore resta quello GPG. splitlines() di Python divide anche su \\x1c e vedeva
     per ultimo il marcatore SSH (revisione 12/12/2026)."""
     if not shutil.which("gpg"):
-        return None
+        raise Salto(NIENTE_GPG)
     rc, out = b.lancia("controlla")
     if "AGGIORNATO" not in out:
         return f"prima installazione: rc {rc}, {out[-240:]}"
@@ -4922,12 +4931,15 @@ VELENI_JS = [
 
 
 def gira(script: Path, casi: list) -> dict:
+    """{caso: motivo del rosso, o None}. Un caso che qui non può girare finisce in SALTATI col motivo."""
     esiti = {}
     for nome in casi:
         t = Path(tempfile.mkdtemp(prefix="vm-"))
         inizio = time.time()
         try:
             esiti[nome] = PROVE[nome](Banco(t, script))
+        except Salto as e:
+            esiti[nome], SALTATI[nome] = None, str(e)
         except Exception as e:  # noqa: BLE001 un caso che scoppia è rosso, col motivo
             esiti[nome] = "eccezione: %s" % e
         finally:
@@ -4967,6 +4979,9 @@ def main() -> int:
             shutil.rmtree(t, ignore_errors=True)
             if motivo:
                 print(f"VELENO {caso} ROSSO: {motivo[:120]}")
+            elif caso in SALTATI or caso in A_META:
+                print(f"VELENO {caso} SALTATO: {SALTATI.get(caso, NIENTE_GPG)}: {vecchio.strip()[:60]}")
+                saltati += 1
             else:
                 print(f"VELENO {caso} VERDE: il caso non vede la rottura: {vecchio[:60]}")
                 buchi += 1
@@ -4994,14 +5009,16 @@ def main() -> int:
                 print(f"VELENO {caso} VERDE: il caso non vede la rottura in {nome}: {vecchio[:60]}")
                 buchi += 1
         tutti = len(VELENI) + len(VELENI_JS) - saltati
-        print(f"veleni: {tutti - buchi}/{tutti} rossi" + (f" · {saltati} saltati per sistema" if saltati else ""))
+        print(f"veleni: {tutti - buchi}/{tutti} rossi" + (f" · {saltati} saltati qui" if saltati else ""))
         return 1 if buchi else 0
     esiti = gira(SCRIPT, CASI)
     for nome in CASI:
-        print(f"{nome} VERDE" if not esiti[nome] else f"{nome} ROSSO: {esiti[nome]}")
+        print(f"{nome} ROSSO: {esiti[nome]}" if esiti[nome] else f"{nome} SALTATO: {SALTATI[nome]}" if nome in SALTATI else f"{nome} VERDE")
     rossi = [n for n in CASI if esiti[n]]
     # I rossi stanno anche nell'ultima riga: un `| tail` non li perde (#5483, il 12/11 un 41/42 senza nome).
-    print(f"volta-mod: {len(CASI) - len(rossi)}/{len(CASI)} casi verdi" + (f" · rossi: {', '.join(rossi)}" if rossi else ""))
+    girati = len(CASI) - len(SALTATI)
+    print(f"volta-mod: {girati - len(rossi)}/{girati} casi verdi" + (f" · {len(SALTATI)} saltati: {', '.join(SALTATI)}" if SALTATI else "")
+          + (f" · rossi: {', '.join(rossi)}" if rossi else ""))
     return 1 if rossi else 0
 
 
