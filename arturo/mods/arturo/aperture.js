@@ -482,17 +482,30 @@ export async function segnaGuardata(indirizzo, adesso = Date.now()) {
 // Il tetto copre l'apertura più lunga: prepara col riavvio più la ricerca della scheda (12/12/2026). Con
 // 30 s la seconda smetteva di aspettare mentre la prima era ancora in prepara, e le schede erano due.
 const APRO_TETTO = tettoDi("apri_riavvia") + CERCA_ENTRO + 5000;
+// Chi apre rinnova il segno ogni APRO_RINNOVO finché lavora: un segno fermo da APRO_ORFANO è di un'apertura
+// interrotta da una ricarica, e il clic dopo non aspetta più tutto APRO_TETTO, 3 minuti e mezzo (#7506).
+const APRO_RINNOVO = 5000, APRO_ORFANO = 30000;
 export async function apriSessione(s, argv, pronta = false, opz = {}) {
   // la scheda davanti si legge al gesto, prima dell'attesa
   opz = { ...opz, fuoco: opz.fuoco !== undefined ? opz.fuoco : davantiOra() };
   const k = chiaveSessione(s);
-  const inCorso = () => Date.now() - (shared("arturo.volta.aprendo")?.[k] ?? 0) < APRO_TETTO;
+  const inCorso = () => Date.now() - (shared("arturo.volta.aprendo")?.[k] ?? 0) < APRO_ORFANO;
   for (let i = 0; i <= APRO_TETTO / CERCA_OGNI && inCorso(); i++) await pausa(CERCA_OGNI);
-  const mio = Date.now();
-  setShared("arturo.volta.aprendo", { ...(shared("arturo.volta.aprendo") ?? {}), [k]: mio });
+  let mio = 0, finita = false;
+  const segna = () => { mio = Date.now(); setShared("arturo.volta.aprendo", { ...(shared("arturo.volta.aprendo") ?? {}), [k]: mio }); };
+  segna();
+  // a giri contati, come le altre attese; si ferma se il segno è passato a un'altra apertura
+  (async () => {
+    for (let i = 0; i < APRO_TETTO / APRO_RINNOVO; i++) {
+      await pausa(APRO_RINNOVO);
+      if (finita || shared("arturo.volta.aprendo")?.[k] !== mio) return;
+      segna();
+    }
+  })().catch(() => {});
   try {
     return await apriSessioneSola(s, argv, pronta, opz);
   } finally {
+    finita = true;
     const v = { ...(shared("arturo.volta.aprendo") ?? {}) };
     if (v[k] === mio) delete v[k];
     setShared("arturo.volta.aprendo", v);

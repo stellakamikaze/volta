@@ -53,7 +53,8 @@ export class Casa {
     this.rinominaVista = shared("arturo.rinomina.fatto")?.quando ?? 0;
     this.input = InputState.new({ placeholder: "Cerca un progetto" });
     this.input.on("change", (_e, cx) => { this.filtro = this.input.value(); this.at = 0; cx.notify(); });
-    this.input.on("submit", () => this.vai(this.elenco()[this.at]));
+    // la stessa regola del clic: con una selezione Invio sceglie o toglie, non apre una conversazione (#7506)
+    this.input.on("submit", (_e, cx) => { const l = this.elenco(), tt = l[this.at]; if (tt) this.clic(tt, null, l, cx); });
     this.handle = cx.focus_handle();
     // Niente terminale() qui: la parte nasce la prima volta che si mostra, cioè a ⌘T, e la rimanderebbe
     // subito al terminale. Il ritorno al terminale all'avvio lo fa la barra (barra.js, init).

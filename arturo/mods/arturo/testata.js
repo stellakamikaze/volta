@@ -195,7 +195,8 @@ export class Stato {
     // Col watch attivo su macOS e Windows il timer non rilegge (12/12/2026): lì il watch è ricorsivo e vede
     // già ogni nota.json, e la rilettura era un Python ogni 30 s per niente. Su Linux non è ricorsivo.
     cx.timer.every(30000, (cx) => {
-      if (this.guardo && window()?.platform !== "linux") return;
+      // Una lettura caduta o appesa si riprova da qui anche col watch attivo: nessun file cambia, e il watch tace (#7506).
+      if (this.guardo && this.letteBene && !this.leggo && window()?.platform !== "linux") return;
       cx.spawn(async (cx) => { await this.leggi(); cx.notify(); this.guarda(cx); });
     });
     // Con la barra nascosta (⌘B) i comandi non li legge nessuno: Herdr li consegna solo alle parti
@@ -237,7 +238,8 @@ export class Stato {
     this.guardo = true;
     cx.spawn(async (cx) => {
       try {
-        for (;;) { await watchFolder(cartellaNote(home())); await this.leggi(); cx.notify(); }
+        // la lettura gira in un lavoro suo: una che non torna fermava il ciclo, e i cambi dopo non si vedevano (#7506)
+        for (;;) { await watchFolder(cartellaNote(home())); cx.spawn(async (cx) => { await this.leggi(); cx.notify(); }); }
       } catch { this.guardo = false; }
     });
   }
@@ -251,8 +253,10 @@ export class Stato {
     try {
       do {
         this.ancora = false;
+        this.letteBene = false;
         const tutte = await leggiTutte(this.py, this.chi);
         if (!tutte) continue;
+        this.letteBene = true;
         const note = tutte.map((x) => ({ ...x.nota, dove: { ...x.nota.dove, testo_terminale: null } }));
         const nuove = risposteNuove(this.viste, note);
         this.viste = risposteClaude(note);
@@ -320,7 +324,8 @@ export class Benvenuto {
         .child(div().id("benvenuto-testo").w_full().whitespace_normal().text_size(14).text_color(t.muted)
           .child(haProgetti
             ? "Scegli un progetto a sinistra, oppure parti da una di queste richieste."
-            : "Comincia facendo trovare a Claude i tuoi progetti. Oppure scrivigli cosa ti serve, come in una chat.")))
+            : conArturo(shared("arturo.capacita")) ? "Comincia facendo trovare a Claude i tuoi progetti. Oppure scrivigli cosa ti serve, come in una chat."
+            : "Scrivi a Claude cosa ti serve, come in una chat.")))
       .child(h_flex().flex_wrap().gap(10)
         // due per riga quando entrano (almeno 200 l'una), altrimenti una sotto l'altra
         .children(visti.map((s, i) => div().flex_1().min_w(200).child(voce(t, s, i === 0)))))

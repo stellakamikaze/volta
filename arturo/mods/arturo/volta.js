@@ -32,7 +32,7 @@ import { run, panes, agents } from "herdr";
 import { normalizza, VERSIONE_SESSIONI } from "./sessioni.js";
 import { uscenti, nascitePerAvviso, congediOrfani, tocca, idsDaRileggere, daRiagganciare, primeNude, daChiudereVuote, schedeSpente, SCHEDA, daAllineare, daRinominare } from "./sessioni.js";
 import { avvisoCore, conAgenti, firmaAgenti, conStatiHook, statiHookVivi } from "./sessioni.js";
-import { LETTURA_UF_MS } from "./sessioni.js";
+import { LETTURA_UF_MS, gruppiOrchestra } from "./sessioni.js";
 import { apriSessione, spostaScheda, riprendiSu, conArturo } from "./aperture.js";
 import { portaNome, portaInizio, leggiScartate, leggiRecenti } from "./risposte.js";
 import { terminale } from "./casa.js";
@@ -76,6 +76,10 @@ const DAVANTI_MS = 60000;
 // quanto resta sulla riga. Finché c'è, il clic dopo stacca quel Terminale e apre la scheda qui.
 const ALTROVE = "È aperta in un Terminale. Un altro clic la porta qui.";
 const ALTROVE_MS = 20000;
+// L'avviso di una sessione che Herdr non vede: il clic la apre, come quello sulla sua riga. Prima mandava a
+// "Tutte le sessioni", un posto che nella finestra non c'è (#7506).
+const avvisaAspetta = (s) => notify({ title: `${titolo(s)} ti aspetta`, body: `Su ${s.macchina}. Clicca per aprirla.`, level: "info",
+  action: { name: `arturo.volta-${chiave(s)}` } });
 // Il tetto di ogni attesa del mod (#6109, liberaAppese di sessioni.js): il tetto del comando che l'attesa
 // aspetta, o il più lungo se ne aspetta più d'uno. Dopo due tetti l'attesa si spegne e il registro lo dice.
 // Uno Sposta aspetta l'esito fino a SPOSTA_MAX_MS. Il giro dell'elenco (inCorso) e il congedo hanno la
@@ -328,7 +332,7 @@ export class Volta {
         // come leggi, solo per queste righe: l'avviso "ti aspetta" (senza scheda, Herdr non lo dà), gli stati
         // condivisi delle schede e la Coda
         for (const s of nuoveInAttesa(prima, this.dati, () => false))
-          notify({ title: `${titolo(s)} ti aspetta`, body: `Su ${s.macchina}: aprila da Tutte le sessioni.`, level: "info" });
+          avvisaAspetta(s);
         const st = statiCorti(this.dati);
         if (JSON.stringify(st) !== JSON.stringify(shared("arturo.volta.stati") ?? {})) { setShared("arturo.volta.stati", st); scordaFoto(); }
         this.aggiornaCoda();
@@ -610,7 +614,7 @@ export class Volta {
       const daHerdr = new Set(agents().filter((a) => a.app === "claude-code").map((a) => a.address));
       const giaAvvisa = (s) => schedeDi(s).some((t) => daHerdr.has(t.address));
       for (const s of conFoto(() => nuoveInAttesa(prima, this.dati, giaAvvisa)))
-        notify({ title: `${titolo(s)} ti aspetta`, body: `Su ${s.macchina}: aprila da Tutte le sessioni.`, level: "info" });
+        avvisaAspetta(s);
       const st = statiCorti(this.dati);
       if (JSON.stringify(st) !== JSON.stringify(shared("arturo.volta.stati") ?? {})) { setShared("arturo.volta.stati", st); scordaFoto(); }
       // un turno nuovo col suo tetto di 500 ms (#7077, AGENTS.md): la lettura intera in un turno solo superava
@@ -797,6 +801,9 @@ export class Volta {
   sciogliAppese() {
     const via = liberaAppese(this, TETTI_ATTESE(), Date.now(), this.sonni);
     for (const a of via) registra("attesa appesa", { ...a, errore: [a.attesa, a.chiave].filter(Boolean).join(" "), livello: "avviso" });
+    // la riapertura del giro appesa libera la sua sessione, ma non la coda: uno Sposta chiesto intanto parte (#7506)
+    if (via.some((a) => a.attesa === "allineaLavora"))
+      for (const [k, v] of Object.entries(this.faccio ?? {})) if (v === "allinea") delete this.faccio[k];
     if (!via.some((a) => a.attesa === "spostando")) return;
     for (const [k, v] of Object.entries(this.faccio ?? {})) if (v === "sposta") { delete this.faccio[k]; delete this.codaSposta?.[k]; }
     this.pubblicaSposto();
@@ -1050,6 +1057,25 @@ export class Volta {
     else notify({ title: "Nessuna sessione da aprire", body: "L'elenco non ha sessioni che un tasto può mostrare.", level: "info", timeout: 3000 });
   }
 
+  // ⌘⇧↓ (Alt+↓ su Windows, "arturo.volta-aspetta", #7506): la prossima sessione ferma su di te, nell'ordine di
+  // "Ti aspettano" del Direttore, di ogni macchina e anche senza scheda. Prima il tasto era agent.next di Herdr,
+  // che va alla scheda dopo. In fondo quelle che un clic non può aprire: la riga dice il perché, e il tasto va avanti.
+  prossimaCheAspetta(cx) {
+    const g = gruppiOrchestra(shared("arturo.coda"), shared("arturo.orchestra")?.righe).find((x) => x.chiave === "aspettano");
+    const per = new Map((this.vis()?.sessioni ?? []).map((s) => [chiave(s), s]));
+    const ids = [...new Set((g?.carte ?? []).flatMap((c) => [c.chiave, ...(c.doppieChiavi ?? [])]))].filter((k) => per.has(k));
+    const apre = (k) => clic(per.get(k)).azione !== "no";
+    const st = statoGiro(this.aspettaSt, [...ids.filter(apre), ...ids.filter((k) => !apre(k))], Date.now());
+    const f = focused();
+    const qui = sessioneDi(f?.terminal ? terminals().find((x) => x.address === f.terminal) : null, this.dati?.sessioni ?? []);
+    const id = passoGiro(st.ids, st.ultimo ?? (qui ? chiave(qui) : null), 1);
+    this.aspettaSt = { ...st, ultimo: id };
+    const s = id ? per.get(id) : null;
+    if (!s) return notify({ title: "Nessuna sessione ti aspetta", body: "Quando una ha bisogno di te, il suo pallino diventa arancio.", level: "info", timeout: 3000 });
+    this.scopri(s);
+    this.premi(s, cx);
+  }
+
   // L'elenco del giro, per ⌘↓ e per l'ordine degli agenti di Herdr: le chiavi delle sessioni (ordineGiro),
   // poi le schede spente come "scheda:<indirizzo>".
   idsGiro() {
@@ -1070,7 +1096,7 @@ export class Volta {
     return { sessioni, ids: ordineGiro(gruppi(this.visGiro(), this.modo()), this.aperti, conScheda).concat(spente) };
   }
 
-  // L'ordine del giro anche per agent.next e agent.prev di Herdr (⌘⇧↓, setAgentOrder, #5587): gli
+  // L'ordine del giro anche per agent.next e agent.prev di Herdr (⌘⇧↑, setAgentOrder, #5587): gli
   // indirizzi delle schede nell'ordine di ⌘↓. Una sessione senza scheda non ha un agente e resta fuori;
   // gli agenti che Volta non elenca Herdr li mette in coda. Si manda solo quando l'ordine cambia.
   // schedeDi per ogni sessione dentro una fotografia sola (conFoto, #7020).

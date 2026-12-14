@@ -20,7 +20,7 @@ import { progettoDavanti } from "./aperture.js";
 import { ICONA, nasceSu, tasti } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { scelteCompito, progettiPerCompito, comandoCompito, testoCompito, nomeDetto, serveModello, codifica, impostaProgetti, nomeProgetto,
-  TESTO_COMPITO_MAX, COMPITO_PAUSA_MS } from "./sessioni.js";
+  TESTO_COMPITO_MAX, COMPITO_PAUSA_MS, conArturo } from "./sessioni.js";
 
 // Il tetto dell'attesa del modello piccolo: il suo (TETTO di volta_compito.py) più l'avvio di Python.
 const MODELLO_MS = 30000;
@@ -37,7 +37,7 @@ export class Compito {
     this.acceso = false;   // il modello piccolo: lo dice arturo.json (compito_modello)
     this.davanti = progettoDavanti();
     this.input = InputState.new({ value: this.testo, placeholder: "Cosa deve fare Claude?" });
-    this.input.on("change", (_e, cx) => { this.testo = this.input.value(); this.at = null; this.battuta = Date.now(); cx.notify(); });
+    this.input.on("change", (_e, cx) => { this.testo = this.input.value(); this.esci = false; this.at = null; this.battuta = Date.now(); cx.notify(); });
     this.input.on("submit", () => this.vai(false));
     this.input.focus();
     cx.timer.after(300, () => this.input.focus());
@@ -107,6 +107,7 @@ export class Compito {
     const t = theme();
     impostaProgetti(shared("arturo.progetti"));
     const scritto = Boolean(testoCompito(this.testo));
+    const arturo = conArturo(shared("arturo.capacita"));
     const { righe, at } = this.scelte();
     const lungo = this.testo.length > TESTO_COMPITO_MAX;
     const perche = { testo: "Proposto · dal testo", modello: "Proposto da Arturo", davanti: "Proposto · il progetto aperto" };
@@ -116,7 +117,7 @@ export class Compito {
       const nome = r.tipo === "progetto" ? nomeProgetto(r.slug) : r.tipo === "nuovo" ? `Progetto nuovo: ${r.slug}` : "Senza progetto";
       const proposta = su && this.at === null && r.tipo === "progetto";
       const dopo = r.tipo === "progetto" ? (proposta ? perche[r.perche] ?? "Proposto" : r.slug)
-        : r.tipo === "nuovo" ? (nomeDetto(this.testo) ? "Claude crea scheda e task" : "nome dalle prime parole")
+        : r.tipo === "nuovo" ? (nomeDetto(this.testo) ? (arturo ? "Claude crea scheda e task" : "") : "nome dalle prime parole")
         : "Claude parte dalla cartella dei progetti";
       return h_flex().id(`compito-r-${r.tipo}-${r.slug || "senza"}`).h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.l).items_center().rounded(RAGGIO.riga).cursor_pointer()
         .when(su, (el) => el.bg(t.selected)).hover((st) => st.bg(t.hover))
@@ -126,12 +127,19 @@ export class Compito {
         .child(div().flex_1().min_w(0).truncate().text_size(TESTO.riga).text_color(t.foreground).child(nome))
         .child(div().flex_none().max_w(260).truncate().text_size(TESTO.etichetta).text_color(proposta ? t.accent : t.dim).child(dopo));
     };
-    const sotto = lungo ? `Il compito è lungo: partono i primi ${TESTO_COMPITO_MAX} caratteri.`
+    const sotto = this.esci ? "Premi di nuovo Esc per chiudere senza far partire il compito."
+      : lungo ? `Il compito è lungo: partono i primi ${TESTO_COMPITO_MAX} caratteri.`
       : this.inVolo ? "Arturo cerca il progetto…"
       : `Invio parte e resti qui · ${tasti().apriCompito} parte e apre la sessione · ↑↓ cambia progetto · Esc chiude`;
     return v_flex().id("compito").track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.l).bg(t.popover)
       .on_key_down((e, cx) => {
-        if (e.key === "escape") return this.chiudi();
+        // col testo scritto il primo Esc avvisa e il secondo chiude, come in Nuovo progetto (#7506)
+        if (e.key === "escape") {
+          if (!this.testo.trim() || this.esci) return this.chiudi();
+          this.esci = true;
+          cx.stop_propagation();
+          return cx.notify();
+        }
         if (e.key === "enter" && (e.modifiers?.platform || e.modifiers?.control)) { cx.stop_propagation(); return this.vai(true); }
         if (e.key === "down") this.at = (at + 1) % Math.max(1, righe.length);
         else if (e.key === "up") this.at = (at + righe.length - 1) % Math.max(1, righe.length);
@@ -148,7 +156,8 @@ export class Compito {
         .child(div().px(SPAZIO.xs).text_size(TESTO.etichetta).text_color(t.muted).child("In quale progetto"))
         .children(righe.map(riga))))
       .when(!scritto, (el) => el.child(div().px(SPAZIO.xs).text_size(TESTO.corpo).text_color(t.muted).whitespace_normal()
-        .child("Scrivi il compito: Arturo propone il progetto mentre scrivi. Per dirlo tu: \"progetto: compito\".")))
-      .child(div().px(SPAZIO.xs).text_size(TESTO.etichetta).text_color(lungo ? t.blocked : t.dim).child(sotto));
+        .child(arturo ? "Scrivi il compito: Arturo propone il progetto mentre scrivi. Per dirlo tu: \"progetto: compito\"."
+          : "Scrivi il compito. Per dargli un progetto: \"progetto: compito\".")))
+      .child(div().px(SPAZIO.xs).text_size(TESTO.etichetta).text_color(lungo || this.esci ? t.blocked : t.dim).child(sotto));
   }
 }

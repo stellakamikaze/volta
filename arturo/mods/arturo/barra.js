@@ -188,6 +188,7 @@ export class Barra {
     else if (c === "coda-gesto") { const x = leggiGesto(arg.dati); if (x) this.volta.gestoDaCoda(arg.chiave, x.gesto, x.commento, cx); }
     else if (c === "volta-nuova") this.lungo(c, cx, () => nuovaScheda());
     else if (c === "volta-giro") this.volta.giro(arg, cx);
+    else if (c === "volta-aspetta") this.volta.prossimaCheAspetta(cx);
     else if (c === "volta-chiudi") this.volta.chiudiDavanti(cx, arg);
     else if (c === "volta-annulla") this.volta.annulla(null, cx);
     else if (c === "contesto") apriContesto(arg);
@@ -294,12 +295,15 @@ export class Barra {
     const dove = nasceSu(t);
     // "Sposta tutto su…" sotto "Nasce su" (12/11/2026): le sessioni delle altre macchine su una sola.
     const tutto = dove && this.volta ? pastigliaTutto(t, this.volta.vis()?.sessioni ?? [], this.volta.inCoda()) : null;
+    const NON_LEGGO = "Non riesco a leggere i todo di Arturo. Le conversazioni funzionano lo stesso.";
     let vuoto = null;
     if (this.senza) vuoto = null;
+    // la prima lettura non è riuscita: vista resta null finché una non riesce, e prima la barra taceva (#7506)
+    else if (this.vista === null && this.errore) vuoto = div().id("progetti-errore").px(MARGINE + SPAZIO.m).py(SPAZIO.s + 2).text_size(TESTO.corpo).text_color(t.muted).whitespace_normal().child(NON_LEGGO);
     else if (this.vista === null && !this.errore && !v) vuoto = div().id("progetti-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s + 2).text_size(TESTO.corpo).text_color(t.muted).child("Leggo i tuoi progetti…");
     else if (!quanti && this.vista !== null) vuoto = v_flex().px(MARGINE).gap(SPAZIO.l)
       .child(div().px(4).text_size(13).text_color(t.muted).whitespace_normal()
-        .child(this.errore ? "Non riesco a leggere i todo di Arturo. Le conversazioni funzionano lo stesso." : "Non hai ancora progetti. Claude può cercarli sul tuo computer e proporteli."))
+        .child(this.errore ? NON_LEGGO : "Non hai ancora progetti. Claude può cercarli sul tuo computer e proporteli."))
       .when(!this.errore, (el) => el.child(pulsante("trova", "search", "Trova i miei progetti", () => esegui(SUGGERIMENTI[0]), true)));
     // In cima (fase 4 del piano di design, #5371): il campo "Cerca o chiedi" apre la ricerca (⌘K), che trova
     // sessioni e progetti e manda anche una richiesta scritta; accanto, Nuova richiesta come icona. "Apri un
@@ -325,7 +329,7 @@ export class Barra {
         })
         .child(h_flex().gap(SPAZIO.m).items_center()
           .child(campo)
-          .child(pulsanteIcona("nuova", "square-pen", `Nuova richiesta · ${tasti().tessere}`, () => nuova(), { forte })))
+          .child(pulsanteIcona("nuova", "square-pen", `Nuova richiesta · ${tasti().tessere}${conArturo(shared("arturo.capacita")) ? " poi Invio" : ""}`, () => nuova(), { forte })))
         .when(fila.length > 0, (el) => el.child(h_flex().flex_wrap().gap(SPAZIO.s + 2).children(fila))))
       .when(Boolean(vuoto), (el) => el.child(vuoto))
       .when(Boolean(v), (el) => el.child(v));
