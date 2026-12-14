@@ -1039,13 +1039,19 @@ export function daCongedare(dati, adesso, opz = {}) {
 // La ripresa da sola (#5882, 17/11/2026, dalla prima /revisione: "Riprendi" dopo Connection lost,
 // "Ho resettato, procedi" dopo il limite). Volta fa ripartire una sessione solo se il turno è finito con un
 // errore (campo errore della sonda): il limite d'uso all'ora di sblocco, la connessione persa (anche il Mac
-// andato in stop) quando la rete torna, cioè quando RIPRESA sulla sua macchina raggiunge Anthropic. Mai se
+// andato in stop) quando la rete torna, cioè quando RIPRESA sulla sua macchina raggiunge Anthropic, e dal
+// 14/12/2026 (#7537) il processo morto a metà turno e riaperto, che restava muto fino a "Riprendi". Mai se
 // aspetta la persona (un dialogo, una carta della Coda), mai in congedo, mai un'interattiva fuori da Herdr.
 // Al più RIPRESA_TENTATIVI tentativi per fermata: la fermata finisce con un turno riuscito dopo l'ultimo.
 export const RIPRESA_TENTATIVI = 2;
 // dopo un limite: un minuto oltre lo sblocco. Dopo una connessione persa: un minuto, cinque al secondo tentativo.
 export const RIPRESA_DOPO_SBLOCCO_MS = 60000;
 export const RIPRESA_CONNESSIONE_MS = [60000, 5 * 60000];
+// dopo un'interruzione (#7537): due minuti per chi la riapre con un suo messaggio (la persona, Sposta, il riavvio
+// notturno), e mai oltre sei ore: una rimasta lì da ieri la riprende la persona.
+export const RIPRESA_INTERROTTA_MS = 2 * 60000;
+export const RIPRESA_INTERROTTA_MAX_MS = 6 * 3600000;
+const ERRORI_RIPRESA = { limite: "Limite d'uso", connessione: "Connessione persa", interrotta: "Interrotta a metà" };
 // per quanto la riga dice "ripresa da sola alle HH:MM" dopo l'ultimo tentativo
 export const RIPRESA_RIGA_MS = 60 * 60000;
 
@@ -1059,28 +1065,34 @@ export function tentativiRipresa(s) {
 // Quando la sessione riparte da sola (ms), o null se non riparte.
 export function quandoRipresa(s) {
   const e = s?.errore;
-  if (!s || s.vecchia || chiusa(s) || s.congedo || !e || !["limite", "connessione"].includes(e.tipo)) return null;
+  if (!s || s.vecchia || chiusa(s) || s.congedo || !e || !Object.hasOwn(ERRORI_RIPRESA, e.tipo)) return null;
   if (s.stato === "lavora" || s.stato === "aspetta" || s.aspetta || s.carta) return null;
   if (s.tipo !== "background" && !s.terminale) return null;
   const tt = tentativiRipresa(s);
   if (tt.length >= RIPRESA_TENTATIVI || tt.some((x) => x.errore === e.quando)) return null;
   if (e.tipo === "limite") return Number(e.sblocco) > 0 ? Number(e.sblocco) * 1000 + RIPRESA_DOPO_SBLOCCO_MS : null;
   const t = Date.parse(e.quando || "");
+  if (e.tipo === "interrotta") return t ? t + RIPRESA_INTERROTTA_MS : null;
   return t ? t + RIPRESA_CONNESSIONE_MS[Math.min(tt.length, RIPRESA_CONNESSIONE_MS.length - 1)] : null;
 }
+
+// Un'interruzione troppo vecchia per ripartire da sola.
+const tardi = (s, adesso) => s.errore?.tipo === "interrotta" && !(adesso - Date.parse(s.errore.quando) <= RIPRESA_INTERROTTA_MAX_MS);
 
 // Le sessioni da riprendere adesso, la più vecchia prima; non quelle in congedo. `opz`: { congedi }.
 export function daRiprendere(dati, adesso, opz = {}) {
   const via = chiaviDi(opz.congedi);
   return (dati?.sessioni ?? [])
     .map((s) => ({ s, quando: quandoRipresa(s) }))
-    .filter((x) => x.quando !== null && x.quando <= adesso && !via.has(chiave(x.s)))
+    .filter((x) => x.quando !== null && x.quando <= adesso && !via.has(chiave(x.s)) && !tardi(x.s, adesso))
     .sort((a, b) => a.quando - b.quando)
     .map((x) => x.s);
 }
 
 // Il testo che riceve la sessione: una riga, come la risposta della Coda.
 export function testoRipresa(s) {
+  if (s?.errore?.tipo === "interrotta")
+    return "Riprendi da dove ti eri fermato: il processo si è chiuso a metà del turno. Controlla prima se l'ultimo comando era riuscito. Se aspettavi una risposta della persona, rifai la domanda. È una ripresa automatica di Volta.";
   const perche = s?.errore?.tipo === "limite" ? "il limite d'uso, che ora è sbloccato" : "la connessione persa";
   return `Riprendi da dove ti eri fermato: il turno di prima si è interrotto per ${perche}. È una ripresa automatica di Volta.`;
 }
@@ -1091,8 +1103,9 @@ export function fraseRipresa(s, adesso = Date.now()) {
   const e = s?.errore, tt = tentativiRipresa(s);
   // il login scaduto (22/11/2026): non riparte da sola, serve /login della persona
   if (e?.tipo === "login") return { testo: "Login scaduto: rientra con /login", colore: "blocked" };
-  if (e && ["limite", "connessione"].includes(e.tipo)) {
-    const perche = e.tipo === "limite" ? "Limite d'uso" : "Connessione persa";
+  if (e && Object.hasOwn(ERRORI_RIPRESA, e.tipo)) {
+    const perche = ERRORI_RIPRESA[e.tipo];
+    if (tardi(s, adesso)) return { testo: `${perche}: riprendila tu`, colore: "blocked" };
     const q = quandoRipresa(s);
     if (q !== null) return { testo: q > adesso ? `${perche}: riparte da sola alle ${oraCorta(q)}` : `${perche}: riparte da sola fra poco`, colore: "muted" };
     if (tt.length >= RIPRESA_TENTATIVI && !tt.some((x) => x.errore === e.quando))
@@ -1735,7 +1748,7 @@ export function daAnnullare(congedi = {}, ora = Date.now()) {
 export const CONGEDO_RIPROVA_MS = 60000;
 export const CONGEDO_TENTATIVI = 3;
 // L'avviso di un /fine finito su un errore API (12/12/2026): la sessione resta in claude agents.
-const fineCaduto = (nome, s) => `${nome}: /fine si è fermato (${s.errore?.tipo === "limite" ? "limite d'uso" : s.errore?.tipo === "login" ? "login scaduto" : "connessione persa"}). L'ho fermata senza eliminarla.`;
+const fineCaduto = (nome, s) => `${nome}: /fine si è fermato (${s.errore?.tipo === "limite" ? "limite d'uso" : s.errore?.tipo === "login" ? "login scaduto" : s.errore?.tipo === "interrotta" ? "processo chiuso a metà" : "connessione persa"}). L'ho fermata senza eliminarla.`;
 export function passoCongedo(c, s, ora = Date.now()) {
   if (inAnnullo(c, ora)) return { fai: "attendi" };
   const da = Number(c?.da) || ora, dal = Number(c?.dal) || da;

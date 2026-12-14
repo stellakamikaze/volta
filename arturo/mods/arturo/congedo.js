@@ -347,7 +347,7 @@ export const congedo = {
         registra("ripresa", { macchina: s.host ?? "qui", sid: s.id, tipo: s.errore?.tipo, tentativo: r.tentativo, canale: r.canale,
           esito: r.ok ? "ok" : r.rete === false ? "rete" : r.rifiutata ? "rifiutata" : "errore", errore: r.errore });
         if (!r.ok) return;
-        notify({ title: `${titolo(s)} è ripartita da sola`, body: s.errore?.tipo === "limite" ? "Il limite d'uso si è sbloccato." : "La connessione è tornata.", level: "info", timeout: 6000 });
+        notify({ title: `${titolo(s)} è ripartita da sola`, body: s.errore?.tipo === "limite" ? "Il limite d'uso si è sbloccato." : s.errore?.tipo === "interrotta" ? "Il processo si era chiuso a metà del lavoro." : "La connessione è tornata.", level: "info", timeout: 6000 });
         this.aggiorna(cx);
       } finally { lascia(this, "riprendoDaSola", mio); }
     });

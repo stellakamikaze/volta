@@ -510,7 +510,7 @@ fletture = os.path.join(radice, "cache", "volta-letture.json")
 letture = leggi(fletture)
 letture = letture if isinstance(letture, dict) else {}
 prima_letture = json.dumps(letture, sort_keys=True)
-VUOTO = {"risposta": "", "azione": "", "ultimo": "", "interazione": "", "coda": "", "chi": "", "fineFatta": False, "persona": "", "errore": None, "riuscita": "", "nomeDato": ""}
+VUOTO = {"risposta": "", "azione": "", "ultimo": "", "interazione": "", "coda": "", "chi": "", "fineFatta": False, "persona": "", "errore": None, "riuscita": "", "nomeDato": "", "aperto": False}
 def errore_api(d):
     # La ripresa da sola (#5882): un turno finito col limite d'uso (rate_limit, con l'ora di sblocco) o con
     # la connessione persa (server_error). Il login scaduto (authentication_failed, 22/11/2026) non riparte da
@@ -526,6 +526,9 @@ def errore_api(d):
     t = r.get("resetsAt") if isinstance(r, dict) else None
     return {"tipo": "limite" if e == "rate_limit" else "connessione", "quando": d.get("timestamp") or "",
             "sblocco": t if isinstance(t, (int, float)) else None}
+def interrotto(tx):
+    # Esc o un rifiuto della persona: quel turno è finito perché l'ha voluto lei
+    return "[Request interrupted by user" in tx or "The user doesn't want to" in tx
 def passa(st, righe):
     # Per le fasi di Volta (#5366): `interazione` è l'ora dell'ultimo messaggio vero (della persona o di
     # Claude, non le righe di sistema), `coda` la fine dell'ultimo testo di Claude, `chi` chi ha parlato
@@ -539,6 +542,10 @@ def passa(st, righe):
     # in un record custom-title; il nome che inventa da sé sta solo in agent-name. Una prova si riconosce da
     # questo nome: un nome inventato che comincia per "prova-" (una cartella prova, un compito "prova…")
     # non è una prova, e Volta la chiudeva senza /fine.
+    # `aperto` (#7537, 14/12/2026): il turno non è finito, cioè l'ultima cosa è un messaggio senza risposta, un
+    # comando o il suo esito. Se il processo muore lì, alla riapertura Claude Code scrive "No response requested."
+    # e la sessione resta muta finché la persona scrive "Riprendi": è l'errore "interrotta". La stessa frase dopo
+    # un turno finito (end_turn senza testo), un Esc o un rifiuto non conta, e non cancella un errore di prima.
     for l in righe:
         try:
             d = json.loads(l)
@@ -553,7 +560,13 @@ def passa(st, righe):
         m = d.get("message") or {}
         if not isinstance(m, dict):
             continue
+        if d.get("type") == "assistant" and m.get("model") == "<synthetic>" and testo(m.get("content") or "").strip() == "No response requested.":
+            if st["aperto"]:
+                st["errore"] = {"tipo": "interrotta", "quando": d.get("timestamp") or "", "sblocco": None}
+            st["aperto"] = False
+            continue
         if d.get("type") == "assistant":
+            st["aperto"] = not d.get("isApiErrorMessage") and m.get("stop_reason") not in ("end_turn", "stop_sequence", "refusal")
             st["errore"] = errore_api(d) if d.get("isApiErrorMessage") else None
             if not d.get("isApiErrorMessage"):
                 st["riuscita"] = d.get("timestamp", st["riuscita"])
@@ -574,11 +587,13 @@ def passa(st, righe):
             c = m.get("content")
             if isinstance(c, list) and any(isinstance(b, dict) and b.get("type") == "tool_result" for b in c):
                 st["interazione"] = d.get("timestamp", st["interazione"])  # l'esito di un comando: Claude lavora ancora
+                st["aperto"] = not interrotto(json.dumps(c, ensure_ascii=False))
                 continue
             tx = testo(c).strip()
             if not tx or tx.startswith(("<local-command", "<system-reminder>", "Caveat:", "<task-notification>")):
                 continue
             st["chi"], st["interazione"], st["coda"], st["errore"] = "persona", d.get("timestamp", st["interazione"]), "", None
+            st["aperto"] = not interrotto(tx)
             st["fineFatta"] = bool(re.match(r"\s*(<command-message>[^<]*</command-message>\s*)?(<command-name>)?/fine\b", tx))
             if not st["fineFatta"] and not tx.startswith(("Another Claude session sent a message", "<agent-message")):
                 st["persona"] = d.get("timestamp", st["persona"])
@@ -691,6 +706,19 @@ def vera(s, sid):
         return r if scritta(r) > scritta(sid) else sid
     except OSError:
         return sid
+# Una sessione fermata apposta (claude stop: Ferma, il congedo, Sposta) e poi riaperta non riparte da sola (#7537).
+# Lo dice il registro del servizio: "bg settled <id> (killed)" è uno stop, "(crashed)" un processo caduto.
+def fermata_a_mano(k, quando):
+    try:
+        with open(os.path.join(radice, "daemon.log"), "rb") as fh:
+            fh.seek(max(0, os.fstat(fh.fileno()).st_size - 400000))
+            righe = fh.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return False
+    ev = [r for r in righe if re.search(r"bg (settled|claimed-spare) %s \(" % re.escape(str(k)), r) and r[1:20] <= quando[:19]]
+    if ev and "claimed-spare" in ev[-1]:
+        ev.pop()  # la riapertura stessa
+    return bool(ev) and "(killed)" in ev[-1]
 viste = set()
 # il terminale di Herdr delle sole interattive, con un solo ps per tutto il giro (#7034)
 terminali = terminali_di([s.get("pid") for s in sessioni if s.get("kind") != "background"])
@@ -797,6 +825,9 @@ for s in sessioni:
         st = coda_di(v_)
     if st is None:
         continue
+    st.pop("aperto", None)
+    if (st.get("errore") or {}).get("tipo") == "interrotta" and fermata_a_mano(s.get("id"), st["errore"]["quando"]):
+        st["errore"] = None
     s.update(st)
 # il registro delle code: solo le sessioni di questo giro, e lo si scrive solo se è cambiato
 for k_ in [k_ for k_ in letture if k_ not in viste]:
@@ -2386,7 +2417,7 @@ def ripartenza_di(r, adesso=None):
 
 def errore_riga(e):
     """L'errore della riga (#5882): { tipo, quando, sblocco } con sblocco in secondi o None, oppure None."""
-    if not isinstance(e, dict) or e.get("tipo") not in ("limite", "connessione", "login") or not isinstance(e.get("quando"), str):
+    if not isinstance(e, dict) or e.get("tipo") not in ("limite", "connessione", "login", "interrotta") or not isinstance(e.get("quando"), str):
         return None
     t = e.get("sblocco")
     return {"tipo": e["tipo"], "quando": e["quando"][:40],
@@ -3310,7 +3341,7 @@ def ripresa(nome, session_id, errore, tipo, riuscita=""):
     rispondi. Lo stesso errore ha un tentativo solo, la stessa fermata al più RIPRESA_MAX."""
     if not ID.fullmatch(session_id or ""):
         return {"errore": "id di sessione non valido"}
-    if tipo not in ("limite", "connessione") or not re.fullmatch(r"[0-9T:.Z+-]{10,40}", errore or ""):
+    if tipo not in ("limite", "connessione", "interrotta") or not re.fullmatch(r"[0-9T:.Z+-]{10,40}", errore or ""):
         return {"errore": "errore da riprendere non valido"}
     return python_su(nome, RIPRESA, {"sessionId": session_id, "errore": errore, "tipo": tipo,
                                      "riuscita": riuscita or "", "max": RIPRESA_MAX})
