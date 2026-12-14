@@ -157,15 +157,27 @@ PY
   # li conosce. `chi` è il nome di chi usa la finestra; app_specchio e app_canale dicono da dove arriva l'app.
   mkdir -p "$app_home"
   base=$(VOLTA_BETA_REPO_SCELTO="$repo" "$py" - "$app_home/arturo.json" "$cache" <<'PY'
-import getpass, json, os, re, sys
+import getpass, json, os, re, shutil, sys, time
 from pathlib import Path
 f, cache = Path(sys.argv[1]), Path(sys.argv[2])
+# Un file che manca o è vuoto parte da zero. Uno che non si legge resta com'è, con una copia accanto: prima si
+# riscriveva con le voci di serie, e le scelte della persona andavano perse (12/12/2026). Esce 3 con "<riga> <copia>".
 try:
-    c = json.loads(f.read_text(encoding="utf-8"))
+    testo = f.read_text(encoding="utf-8")
+    c = json.loads(testo) if testo.strip() else {}
     if not isinstance(c, dict):
-        c = {}
-except (OSError, ValueError):
+        raise ValueError("non è un oggetto")
+except FileNotFoundError:
     c = {}
+except (OSError, ValueError) as e:
+    copia = f.with_name("%s.rotto-%s" % (f.name, time.strftime("%Y%m%d-%H%M%S")))
+    for vecchia in f.parent.glob(f.name + ".rotto-*"):
+        if vecchia.read_bytes() == f.read_bytes():
+            copia = vecchia
+    if not copia.exists():
+        shutil.copy2(str(f), str(copia))
+    print("%d %s" % (getattr(e, "lineno", 1), copia.name))
+    sys.exit(3)
 try:
     chi = re.sub(r"[^a-z0-9-]+", "-", getpass.getuser().lower()).strip("-")[:32]
 except Exception:  # noqa: BLE001 senza nome utente la voce non si scrive
@@ -180,7 +192,10 @@ tmp.write_text(json.dumps(c, indent=2, ensure_ascii=False) + "\n", encoding="utf
 os.replace(str(tmp), str(f))
 print(c["base"] if isinstance(c.get("base"), str) else "")
 PY
-  )
+  ) || {
+    say "VOLTA ERRORE: non riesco a leggere $app_home/arturo.json: c'è un errore alla riga ${base%% *}, o in quella prima, spesso una virgola di troppo. Non ho cambiato il file, e una copia sta in ${base#* }. Correggilo e rilancia questo comando."
+    exit 1
+  }
 
   # --- 4. L'app -----------------------------------------------------------------------------------------------
   if [ -x "$eseguibile" ]; then
@@ -199,7 +214,8 @@ print(url2pathname(urlparse(m["targets"]["macos-aarch64"]["url"]).path))' "$cach
     rm -rf "$lavoro"
     mkdir -p "$lavoro"
     # percorsi e sha256 del pacchetto li ha già controllati lo specchio (pacco_buono)
-    tar -xzf "$pacco" -C "$lavoro"
+    scritto=$(tar -xzf "$pacco" -C "$lavoro" 2>&1) || {
+      say "VOLTA ERRORE: non riesco ad aprire il pacchetto dell'app: $scritto. Controlla lo spazio libero sul disco, poi rilancia."; exit 1; }
     [ -x "$lavoro/Volta.app/Contents/MacOS/Volta" ] || { say "VOLTA ERRORE: nel pacchetto non c'è Volta.app."; exit 1; }
     if ! firma=$(codesign --verify --deep --strict -R="$REQUISITO" "$lavoro/Volta.app" 2>&1); then
       say "VOLTA ERRORE: la firma dell'app scaricata non è quella di Volta. Non la installo."
@@ -208,7 +224,8 @@ print(url2pathname(urlparse(m["targets"]["macos-aarch64"]["url"]).path))' "$cach
     fi
     # un'app con la quarantena di macOS non si apre (Gatekeeper): la build non è notarizzata
     xattr -dr com.apple.quarantine "$lavoro/Volta.app" 2>/dev/null || true
-    mv "$lavoro/Volta.app" "$app"
+    scritto=$(mv "$lavoro/Volta.app" "$app" 2>&1) || {
+      say "VOLTA ERRORE: non riesco a mettere Volta.app in ~/Applications: $scritto. Controlla lo spazio libero sul disco, poi rilancia."; exit 1; }
     rm -rf "$lavoro"
     versione=$("$eseguibile" --version 2>/dev/null </dev/null | sed -n 's/^herdr-app //p' || true)
   fi

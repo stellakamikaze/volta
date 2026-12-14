@@ -67,10 +67,10 @@ La telemetria di Herdr in Volta è spenta: niente arriva a telemetry.herdr.dev, 
 
 ```sh
 python3 ~/.config/herdr-app/volta_mod.py disattiva
-rm -rf ~/Applications/Volta.app ~/.cache/volta
+rm -rf ~/Applications/Volta.app ~/Applications/Volta.app.new.noindex ~/Applications/Volta.app.old.noindex ~/Applications/Volta.app.new.json.noindex ~/.cache/volta
 ```
 
-Il primo comando spegne il controllo orario del mod, il secondo toglie l'app e la sua cache. Se `~/.local/bin/herdr-app` porta a Volta, toglilo con `rm ~/.local/bin/herdr-app`. La configurazione in `~/.config/herdr-app` resta, perché è la stessa cartella di Herdr; restano anche Claude Code, Arturo e il core di Herdr (`hc`).
+Il primo comando spegne il controllo orario del mod, il secondo toglie l'app, le copie lasciate dagli aggiornamenti e la cache. Se `~/.local/bin/herdr-app` porta a Volta, toglilo con `rm ~/.local/bin/herdr-app`. Se `~/.local/bin/volta` è il comando di Volta (la seconda riga nomina `volta_mod.py`), toglilo con `rm ~/.local/bin/volta`. La configurazione in `~/.config/herdr-app` resta, perché è la stessa cartella di Herdr; restano anche Claude Code, Arturo e il core di Herdr (`hc`).
 
 ## Licenza
 

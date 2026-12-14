@@ -70,13 +70,39 @@ else
 fi
 
 # 2. Il layout, il tema, il mod e i font di Arturo.
+# Il mod nuovo si prepara in volta-mod/installa e non in mods/: una Volta aperta carica ogni cartella di mods/.
+# Con ARTURO_HERDR_PROGRAMMA si controlla lì, prima di toccare layout, temi e mod: prima il mod bocciato
+# prendeva il posto di quello buono (12/12/2026).
+nuovo=$app_home/volta-mod/installa/arturo
+rm -rf "$app_home/volta-mod/installa"
+mkdir -p "$app_home/volta-mod/installa"
+cp -R "$qui/mods/arturo" "$nuovo"
+via_il_nuovo() { rm -rf "$app_home/volta-mod/installa"; rmdir "$app_home/volta-mod" 2>/dev/null || true; }
+controlla_nuovo() { esito=$("$programma" check "$nuovo" 2>&1 </dev/null); }
+# Il controllo non è girato: le parole sono quelle di NON_GIRATO in volta_mod.py, cercate nell'ultima riga.
+non_girato() {
+  motivo=$(printf '%s\n' "$esito" | grep -v '^[[:space:]]*$' | tail -n 1 || true)
+  printf '%s\n' "$motivo" | grep -qiE 'did not connect|connection refused|timed out|timeout'
+}
+if [ -n "$programma" ] && ! controlla_nuovo; then
+  # sul Mac lento o carico il primo avvio dell'app può non rispondere: una seconda prova, e basta
+  if non_girato && controlla_nuovo; then :
+  elif non_girato; then
+    via_il_nuovo
+    say "HERDR ERRORE: il controllo del mod non è partito ($motivo). Non ho cambiato niente: rilancia il comando."
+    exit 1
+  else
+    via_il_nuovo
+    say "HERDR ERRORE: l'app non carica il mod nuovo: ${motivo:-check rosso}. Di solito l'app è più vecchia del mod. Non ho cambiato niente: apri Volta, lascia che si aggiorni e rilancia il comando."
+    exit 1
+  fi
+fi
 mkdir -p "$app_home/layouts" "$app_home/themes" "$app_home/mods"
 cp "$qui/layouts/arturo.json" "$qui/layouts/arturo.svg" "$app_home/layouts/"
 cp "$qui"/themes/*.json "$app_home/themes/"
-rm -rf "$app_home/mods/arturo.nuovo"
-cp -R "$qui/mods/arturo" "$app_home/mods/arturo.nuovo"
 rm -rf "$app_home/mods/arturo"
-mv "$app_home/mods/arturo.nuovo" "$app_home/mods/arturo"
+mv "$nuovo" "$app_home/mods/arturo"
+via_il_nuovo
 
 # 3. Come il mod chiama Arturo, e dove stanno i progetti.
 # Il primo Python che risponde davvero: su Windows python3 può essere lo stub dello Store, che
@@ -151,7 +177,9 @@ PRENDE = {"arturo.casa": ("tab.new", "arturo.volta-nuova"),
           # ⌘W e Ctrl+W: la sessione davanti si chiude col congedo e lascia subito elenco e giro (12/11/2026)
           "arturo.volta-chiudi": ("tab.close",),
           # ⌘N e Ctrl+Shift+N: il compito nuovo al posto dello spazio nuovo di Herdr, che resta nel menu File (#6186)
-          "arturo.compito": ("space.new",)}
+          "arturo.compito": ("space.new",),
+          # la prossima sessione che ti aspetta, al posto della scheda dopo di Herdr (12/12/2026)
+          "arturo.volta-aspetta": ("agent.next",)}
 # Un tasto rimasto su un mod di Arturo tolto non apre più niente: vale come libero e si riallinea.
 # Solo questi tre valori esatti, e solo sui tasti di Arturo: ogni altro tasto resta della persona.
 VECCHI = ("mod.open:arturo-progetti", "mod.open:arturo-chrome", "mod.open:arturo-stato")
@@ -267,10 +295,8 @@ if [ "$sistema" = mac-arm ] || [ "$sistema" = windows ]; then
   fi
 fi
 
-# 6. Controllo del mod e apertura.
-if [ -n "$programma" ]; then
-  "$programma" check "$app_home/mods/arturo" >/dev/null || { say "HERDR ERRORE: il mod di Arturo non si carica ($(basename "$programma") check)."; exit 1; }
-elif command -v herdr-app >/dev/null 2>&1 && [ -z "${ARTURO_HERDR_INSTALLER:-}" ]; then
+# 6. Controllo del mod (con ARTURO_HERDR_PROGRAMMA è già fatto al passo 2) e apertura.
+if [ -z "$programma" ] && command -v herdr-app >/dev/null 2>&1 && [ -z "${ARTURO_HERDR_INSTALLER:-}" ]; then
   herdr-app check "$app_home/mods/arturo" >/dev/null || { say "HERDR ERRORE: il mod di Arturo non si carica (herdr-app check)."; exit 1; }
 fi
 if [ "${ARTURO_HERDR_NON_APRIRE:-0}" != 1 ] && [ -z "$programma" ]; then
