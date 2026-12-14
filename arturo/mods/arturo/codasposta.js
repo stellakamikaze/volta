@@ -2,16 +2,20 @@
 // che sposta una sessione alla volta, gli spostamenti rimasti in volo da una ricarica, e le carte della Coda
 // con le righe dell'Orchestratore in shared. Metodi di Volta: volta.js li mette sulla classe.
 
-import { VOLO_FRESCO_MS, carte, chiave, conCapo, fondiDoppie, ordineCoda, rigaMisura, righeOrchestra, riprovaSposta, senzaRisposte, senzaScartate, siOggi, statoGiudice, statoMacchine, titolo, voloSposta } from "./sessioni.js";
+import { VOLO_FRESCO_MS, carte, chiave, conCapo, esitoSposta, fondiDoppie, ordineCoda, rigaMisura, righeOrchestra, riprovaSposta, senzaRisposte, senzaScartate, siOggi, statoGiudice, statoMacchine, titolo, voloSposta } from "./sessioni.js";
 import { alLavoro, nonSiSposta, spostabili } from "./sposta.js";
 import { esito, nomeMacchina } from "./dati.js";
-import { notify, setShared, shared } from "herdr";
+import { notify, readTextFile, setShared, shared } from "herdr";
 import { riprendiSposta, spostaSessione, spostamentiInVolo, togliVolo, tracciaSposta } from "./spostamento.js";
 
 // Il giro dell'elenco: ogni 30 s, e subito dopo un gesto (aggiorna chiesto durante un giro ne fa partire un
 // altro alla fine). Dal 17/11 girava ogni 10 s; dal 27/11 (#5587 F3.4) lo stato delle sessioni con una scheda
 // viene da Herdr (guardaAgenti, ogni OGNI_AGENTI), e la sonda serve solo per ciò che Herdr non sa.
 export const OGNI = 30000;
+
+// Il testo di uno Sposta di cui non si sa la fine (`nonSiSa`, 13/12/2026, #7506): la sessione può essere ferma a
+// metà, e l'elenco nasconde una sessione ferma per lo spostamento. La ricerca la trova lo stesso.
+const cercala = (s, errore) => `"${titolo(s)}": ${errore}. Se non è nell'elenco, cercala con la ricerca.`;
 
 // I metodi di Volta (volta.js) staccati qui; volta.js li mette sulla classe con Object.assign.
 export const codasposta = {
@@ -121,14 +125,26 @@ export const codasposta = {
     else {
       delete this.codaSposta[k];
       if (r.errore) {
-        notify({ title: `Non la sposto su ${nomeMacchina(v.macchina)}`, body: r.errore, level: "error" });
-        this.avvisa(s, `Non la sposto: ${r.errore}`, cx);
+        if (r.nonSiSa) notify({ title: `Non so se è su ${nomeMacchina(v.macchina)}`, body: cercala(s, r.errore), level: "error" });
+        else notify({ title: `Non la sposto su ${nomeMacchina(v.macchina)}`, body: r.errore, level: "error" });
+        this.avvisa(s, r.nonSiSa ? `Non so dov'è finita: ${r.errore}` : `Non la sposto: ${r.errore}`, cx);
       } else if (r.avviso) notify({ title: `Spostata su ${nomeMacchina(v.macchina)}, con un problema`, body: r.avviso, level: "warning" });
       else notify({ title: `Spostata su ${nomeMacchina(v.macchina)}`, body: titolo(s), level: "info", timeout: 5000 });
     }
     this.aggiorna(cx);
     cx.notify();
     this.giraCoda(cx);
+  },
+
+  // Una voce di volo.json scartata perché vecchia (13/12/2026, #7506): il Mac è rimasto spento più di due ore a
+  // metà Sposta, e nessuno diceva com'era andata. Se il file d'esito dice spostata, la sessione sta nell'elenco e
+  // l'avviso non serve. Una voce rotta non ha un titolo da dire, ed esce in silenzio.
+  async avvisaScartata(v) {
+    if (voloSposta(v, v?.dal) === "scarta") return;
+    const p = esitoSposta(await readTextFile(v.file).catch(() => null), v.dal, Date.now(), nomeMacchina(v.macchina));
+    if (p.fatto?.attach?.length) return;
+    const errore = p.fatto?.errore ?? p.errore ?? "nessuna risposta";
+    notify({ title: `Non so se è su ${nomeMacchina(v.macchina)}`, body: cercala(v.s, errore), level: "error" });
   },
 
   // Gli spostamenti rimasti in volo da una ricarica del mod (#5559, voloSposta di sessioni.js): al
@@ -143,7 +159,7 @@ export const codasposta = {
           let altrui = false;
           for (const { k, v } of await spostamentiInVolo()) {
             const che = voloSposta(v, Date.now());
-            if (che === "scarta") { await togliVolo(k); continue; }
+            if (che === "scarta") { await togliVolo(k); await this.avvisaScartata(v); continue; }
             if (che === "altrui" || this.faccio[chiave(v.s)]) { altrui = true; continue; }
             while (this.spostando) await cx.sleep(1000);
             const s = v.s, k2 = chiave(s);
