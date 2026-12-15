@@ -35,6 +35,16 @@ principale() {
   releases=${HERDR_RELEASES_URL:-https://releases.herdr.dev}
   # Volta vera, non una finestra di prova: le cartelle sono quelle di serie.
   unset HERDR_APP_HOME VOLTA_CACHE 2>/dev/null || true
+  # Lanciato da una sessione di Claude Code, questo script ne porta le variabili (#6748): un core avviato da qui le
+  # darebbe a ogni scheda finché vive, e le sessioni aperte in Volta si crederebbero figlie di quella sessione,
+  # senza trascrizione. Si tolgono tutte le CLAUDE*, tranne la cartella di configurazione scelta dalla persona.
+  if [ -n "${CLAUDECODE:-}${CLAUDE_CODE_CHILD_SESSION:-}" ]; then
+    for v in $(env | sed -n 's/^\(CLAUDE[A-Za-z0-9_]*\)=.*/\1/p'); do
+      [ "$v" = CLAUDE_CONFIG_DIR ] || unset "$v"
+    done
+    unset AI_AGENT ARTURO_CODICE ARTURO_CONTINUA
+    [ "${GIT_EDITOR:-}" != true ] || unset GIT_EDITOR
+  fi
   app_home=$HOME/.config/herdr-app
   apps=$HOME/Applications
   app=$apps/Volta.app
@@ -301,10 +311,13 @@ print(url2pathname(urlparse(m["targets"]["macos-aarch64"]["url"]).path))' "$cach
       "$hc" server start >/dev/null 2>&1 </dev/null || true
       rc=0
       prova=$("$py" "$casa_beta/volta-beta" documenti --attesa 180 2>&1 </dev/null) || rc=$?
+      # Il permesso dato dopo l'avvio del core non arriva alle schede: il processo che le tiene resta quello di
+      # prima (#6748). Senza schede aperte il core si riavvia qui, e la prova si ripete.
+      if [ "$rc" = 1 ] && "$py" "$casa_beta/volta-beta" core --attesa 180 >/dev/null 2>&1 </dev/null; then rc=0; fi
       case "$rc" in
         0) say "VOLTA: le schede di Volta leggono Documenti." ;;
         1)
-          avviso="VOLTA ATTENZIONE: macOS nega Documenti a Herdr Core, e le schede di Volta nascono senza cartella. Nel pannello File e cartelle accendi Documenti sotto Herdr Core, poi apri una scheda nuova in Volta. Controlla con $comando stato."
+          avviso="VOLTA ATTENZIONE: macOS nega Documenti a Herdr Core, e le schede di Volta nascono senza cartella. Nel pannello File e cartelle accendi Documenti sotto Herdr Core, poi esegui $comando core."
           say "$avviso"
           [ "${VOLTA_BETA_NON_APRIRE:-0}" = 1 ] \
             || open "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders" 2>/dev/null \

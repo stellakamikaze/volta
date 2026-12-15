@@ -62,7 +62,9 @@ Se macOS nega il permesso, l'installatore apre il pannello File e cartelle. Per 
 
 Se una scheda nuova scrive `getcwd: cannot access parent directories: Operation not permitted`, Herdr Core non ha il permesso.
 Spesso segue `The current working directory must exist to run brew`: lo scrive il tuo profilo della shell, non Volta.
-Per correggere, apri Impostazioni di Sistema > Privacy e sicurezza > File e cartelle, accendi Documenti sotto Herdr Core, poi apri una scheda nuova in Volta.
+Per correggere, apri Impostazioni di Sistema > Privacy e sicurezza > File e cartelle, accendi Documenti sotto Herdr Core, poi esegui `volta-beta core`.
+Il riavvio serve perché le schede tengono il permesso che Herdr Core aveva all'avvio.
+Con schede aperte il comando si ferma e lo dice. Per riavviare lo stesso esegui `volta-beta core --si`, che chiude i programmi delle schede.
 Il comando `volta-beta stato` controlla questo permesso nella riga "Documenti dalle schede".
 
 **L'apertura dell'app.** Volta non passa dal controllo di Apple sulle app scaricate.
@@ -144,6 +146,7 @@ AVVISO: se Volta mostra l'avviso "Update Volta", non seguirlo. Quell'avviso prop
 | `volta-beta segnala` | Apre nel browser una segnalazione già compilata con le tue versioni. |
 | `volta-beta disinstalla` | Toglie Volta dal Mac. |
 | `volta-beta documenti` | Prova se le schede di Volta leggono la cartella Documenti. |
+| `volta-beta core` | Riavvia Herdr Core e ripete la prova di Documenti. |
 
 Se il Terminale non trova il comando, scrivi `~/.local/bin/volta-beta` al posto di `volta-beta`.
 

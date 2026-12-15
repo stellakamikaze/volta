@@ -1307,6 +1307,20 @@ def dal_sistema(argv: list) -> bool:
     return os.environ.get("XPC_SERVICE_NAME") == ETICHETTA or "--sistema" in argv
 
 
+def senza_claude() -> None:
+    """Toglie da questo processo le variabili della sessione di Claude Code che lo ha lanciato (#6748). Ogni
+    comando di hc avvia il core se è spento, e il core dà il suo ambiente a tutte le schede finché vive: con
+    CLAUDE_CODE_CHILD_SESSION le sessioni aperte in Volta non salvano la trascrizione. Resta CLAUDE_CONFIG_DIR,
+    che è una scelta della persona."""
+    if not (os.environ.get("CLAUDECODE") or os.environ.get("CLAUDE_CODE_CHILD_SESSION")):
+        return
+    for v in list(os.environ):
+        if (v.startswith("CLAUDE") and v != "CLAUDE_CONFIG_DIR") or v in ("AI_AGENT", "ARTURO_CODICE", "ARTURO_CONTINUA"):
+            del os.environ[v]
+    if os.environ.get("GIT_EDITOR") == "true":
+        del os.environ["GIT_EDITOR"]
+
+
 def argv_di(variabile: str, nome: str) -> list | None:
     """Un programma come elenco di argomenti: la variabile del banco (JSON), oppure il nome nel PATH o in
     ~/.local/bin. None se non c'è."""
@@ -2930,4 +2944,5 @@ def main(argv: list) -> int:
 
 
 if __name__ == "__main__":
+    senza_claude()
     sys.exit(main(sys.argv[1:]))

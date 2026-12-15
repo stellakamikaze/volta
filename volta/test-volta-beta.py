@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco dell'installazione dei tester (volta/beta): casa finta, programmi finti, niente rete, niente Volta vera.
 
-  python3 volta/test-volta-beta.py              VB01-VB06 sugli script veri
+  python3 volta/test-volta-beta.py              VB01-VB08 sugli script veri
   python3 volta/test-volta-beta.py --avvelena   ogni veleno rompe una copia degli script: il suo caso deve uscire rosso
 
 VB01 prerequisiti: su un Mac Intel si ferma subito; quello che manca (gh, l'accesso di gh, l'accesso al
@@ -23,6 +23,10 @@ VB05 disinstalla: senza --si e senza terminale non toglie niente; con --si togli
 VB07 Herdr Core e Documenti: con i progetti in Documenti l'installatore avvia il core, prova Documenti dentro
      il core prima di aprire Volta e dice l'esito; se macOS la nega, avviso in fondo e pannello File e
      cartelle aperto; con i progetti fuori da Documenti il core non tocca Documenti
+VB08 il core senza le variabili di Claude (#6748): lanciati da una sessione di Claude, installatore, volta-beta e
+     volta_mod.py chiamano hc e aprono Volta senza CLAUDE*, tranne CLAUDE_CONFIG_DIR; il permesso dato dopo l'avvio
+     del core arriva alle schede perché il core si ferma e riparte; con schede aperte `core` non lo ferma senza --si;
+     stato riconosce un core partito da Claude
 VB06 guida e README dei tester: ogni comando, percorso, tasto e frase citati stanno negli script; il comando
      di una riga è quello dell'installatore; i numeri (versione di Arturo, riavvio notturno) sono quelli veri;
      nessun nome interno (persone, macchine, file, task); virgolette dritte, niente lineetta, niente punto e virgola
@@ -44,7 +48,7 @@ import unicodedata
 from pathlib import Path
 
 RADICE = Path(__file__).resolve().parents[1]
-CASI = ["VB01", "VB02", "VB03", "VB04", "VB05", "VB06", "VB07"]
+CASI = ["VB01", "VB02", "VB03", "VB04", "VB05", "VB06", "VB07", "VB08"]
 REPO = "tester/volta-beta"
 REQUISITO = '-R=identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"cb7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"'
 
@@ -120,6 +124,32 @@ printf '%s\\n' "$*" >> "$VB_DATI/hc.log"
 echo 'sh: line 0: cd: Operation not permitted' >&2
 exit 1
 """
+# hc finto con un core vero nei fatti: `server start` fotografa l'ambiente e il permesso di quel momento, e le schede
+# vedono quelli finché il core non si ferma, come fa herdr-core (provato il 15/12/2026, hc 0.1.23)
+HC_CORE = """#!/bin/sh
+printf '%s\\n' "$*" >> "$VB_DATI/hc.log"
+env | cut -d= -f1 | grep -E '^(CLAUDE[A-Z_]*|AI_AGENT)$' >> "$VB_DATI/hc-ambiente.log"
+case "${1:-} ${2:-}" in
+  "server start")
+    [ ! -f "$VB_DATI/core" ] || exit 0
+    if [ -f "$VB_DATI/permesso" ]; then echo legge; else echo nega; fi > "$VB_DATI/core"
+    exit 0 ;;
+  "server stop") rm -f "$VB_DATI/core"; exit 0 ;;
+  "server restart") exit 0 ;;
+  "server status") printf '{"live":%s}\\n' "$(cat "$VB_DATI/vive" 2>/dev/null || echo 0)"; exit 0 ;;
+esac
+[ "${1:-}" = exec ] || exit 0
+while [ "$1" != -- ]; do shift; done
+shift
+case "$*" in
+  *CLAUDECODE*) if [ -f "$VB_DATI/core-di-claude" ]; then CLAUDECODE=1; export CLAUDECODE; fi; exec "$@" ;;
+esac
+if [ "$(cat "$VB_DATI/core" 2>/dev/null)" = legge ]; then exec "$@"; fi
+echo 'sh: line 0: cd: Operation not permitted' >&2
+exit 1
+"""
+DI_CLAUDE = {"CLAUDECODE": "1", "CLAUDE_CODE_CHILD_SESSION": "1", "CLAUDE_CODE_SESSION_ID": "abc", "AI_AGENT": "x",
+             "CLAUDE_CODE_MESSAGING_TOKEN": "finto", "GIT_EDITOR": "true"}
 PANNELLO = "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders"
 
 
@@ -607,6 +637,65 @@ def vb07(radice: Path) -> str | None:
     return None
 
 
+def vb08(radice: Path) -> str | None:
+    import socket
+    b = con_hc(radice, HC_CORE, True)
+    b.finto("open", FINTI["open"] + "env | grep -c '^CLAUDE' >> \"$VB_DATI/open-ambiente.log\"\n")
+    scelta = {"CLAUDE_CONFIG_DIR": str(b.casa / ".claude")}
+    # il permesso manca all'avvio: avviso, e il rimedio è volta-beta core
+    rc, out = b.installa(**DI_CLAUDE, **scelta)
+    if rc != 0 or "VOLTA ATTENZIONE: macOS nega Documenti" not in out or "volta-beta core." not in out:
+        return "con Documenti negata l'installatore non dà il rimedio del riavvio: rc %d, %s" % (rc, out[-300:])
+    if set(b.registro("hc-ambiente")) != {"CLAUDE_CONFIG_DIR"}:
+        return "lanciato da Claude, l'installatore chiama hc con %s" % sorted(set(b.registro("hc-ambiente")))
+    if set(b.registro("open-ambiente")) != {"1"}:
+        return "lanciato da Claude, l'installatore apre Volta con le sue variabili: %s" % b.registro("open-ambiente")
+    # la persona dà il permesso a core acceso, con schede aperte: senza --si il core resta
+    (b.dati / "permesso").touch()
+    (b.dati / "vive").write_text("2", encoding="utf-8")
+    (b.dati / "hc.log").unlink()
+    rc, out = b.beta("core", **DI_CLAUDE)
+    if rc != 3 or "ci sono schede aperte (2)" not in out or "server stop" in b.registro("hc"):
+        return "con schede aperte volta-beta core ferma il core senza --si: rc %d, %s" % (rc, out[-300:])
+    rc, out = b.beta("core", "--si", **DI_CLAUDE)
+    if rc != 0 or "Documenti dalle schede: sì" not in out:
+        return "volta-beta core --si non porta il permesso alle schede: rc %d, %s" % (rc, out[-300:])
+    # di nuovo negata all'avvio e permesso dato dopo, senza schede: basta rilanciare l'installatore
+    (b.dati / "vive").unlink()
+    (b.dati / "core").write_text("nega\n", encoding="utf-8")
+    rc, out = b.installa(**DI_CLAUDE)
+    if rc != 0 or "VOLTA: le schede di Volta leggono Documenti." not in out or "ATTENZIONE" in out:
+        return "rilanciato dopo il permesso, l'installatore non riavvia il core: rc %d, %s" % (rc, out[-300:])
+    if set(b.registro("hc-ambiente")) - {"CLAUDE_CONFIG_DIR"}:
+        return "lanciato da Claude, volta-beta chiama hc con %s" % sorted(set(b.registro("hc-ambiente")))
+    # volta_mod.py: ogni hc accende un core spento, quindi anche lui parte pulito
+    (b.dati / "hc-ambiente.log").unlink(missing_ok=True)
+    (b.dati / "hc.log").unlink()
+    b.lancia([sys.executable, b.app_home / "volta_mod.py", "diagnosi"], **DI_CLAUDE)
+    b.lancia([sys.executable, b.app_home / "volta_mod.py", "core-aggiorna"], VOLTA_SANDBOX="0", **DI_CLAUDE)
+    if not b.registro("hc"):
+        return "volta_mod.py diagnosi non chiama hc: la prova non dice niente"
+    if b.registro("hc-ambiente"):
+        return "lanciato da Claude, volta_mod.py chiama hc con %s" % sorted(set(b.registro("hc-ambiente")))
+    # stato riconosce un core partito da Claude. Il socket sta in una cartella corta: macOS si ferma a 104 caratteri
+    corta = tempfile.mkdtemp(prefix="vb8", dir="/tmp")
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        s.bind(corta + "/s")
+        s.listen(8)
+        rc, out = b.beta("stato", HC_SOCKET=corta + "/s", **DI_CLAUDE)
+        if rc != 0 or "NON VA" in out:
+            return "con un core pulito stato vede un guasto: rc %d, %s" % (rc, out[-300:])
+        (b.dati / "core-di-claude").touch()
+        rc, out = b.beta("stato", HC_SOCKET=corta + "/s")
+        if rc != 1 or "NON VA: Herdr Core è partito da una sessione di Claude" not in out:
+            return "stato non riconosce un core partito da Claude: rc %d, %s" % (rc, out[-300:])
+    finally:
+        s.close()
+        shutil.rmtree(corta, ignore_errors=True)
+    return None
+
+
 def vb05(radice: Path) -> str | None:
     b = nuovo(radice)
     rc, out = b.installa(VOLTA_BETA_NON_APRIRE="1")
@@ -813,10 +902,18 @@ def vb06(radice: Path) -> str | None:
     return None
 
 
-PROVE = {"VB01": vb01, "VB02": vb02, "VB03": vb03, "VB04": vb04, "VB05": vb05, "VB06": vb06, "VB07": vb07}
+PROVE = {"VB01": vb01, "VB02": vb02, "VB03": vb03, "VB04": vb04, "VB05": vb05, "VB06": vb06, "VB07": vb07, "VB08": vb08}
 
 # (caso, file, testo giusto, testo rotto): il caso deve uscire rosso sulla copia rotta
 VELENI = [
+    ('VB08', 'arturo/volta_mod.py', 'if __name__ == "__main__":\n    senza_claude()', 'if __name__ == "__main__":'),
+    ('VB08', 'volta/beta/installa.sh', '      [ "$v" = CLAUDE_CONFIG_DIR ] || unset "$v"', '      :'),
+    ('VB08', 'volta/beta/installa.sh', '      [ "$v" = CLAUDE_CONFIG_DIR ] || unset "$v"', '      unset "$v"'),
+    ('VB08', 'volta/beta/installa.sh', ' && "$py" "$casa_beta/volta-beta" core --attesa 180 >/dev/null 2>&1 </dev/null; then', ' && false; then'),
+    ('VB08', 'volta/beta/volta-beta', 'if __name__ == "__main__":\n    senza_claude()', 'if __name__ == "__main__":'),
+    ('VB08', 'volta/beta/volta-beta', '    if vive != 0 and "--si" not in argv:', '    if False:'),
+    ('VB08', 'volta/beta/volta-beta', '[hc, "server", "stop"]', '[hc, "server", "restart"]'),
+    ('VB08', 'volta/beta/volta-beta', '    if s["core_di_claude"]:', '    if False:'),
     ('VB07', 'volta/beta/installa.sh', '  if [ "$documenti" = 1 ]; then\n    hc=', '  if false; then\n    hc='),
     ('VB07', 'volta/beta/installa.sh', '      "$hc" server start >/dev/null', '      : server start >/dev/null'),
     ('VB07', 'volta/beta/installa.sh', 'documenti --attesa 180 2>&1', 'documenti 2>&1'),
@@ -903,7 +1000,7 @@ VELENI = [
     ('VB05', 'volta/beta/disinstalla.sh', 'rm -f "$HOME/.local/bin/volta-beta"', ':'),
     ('VB05', 'volta/beta/disinstalla.sh', 'if [ -d "$app" ]; then rm -rf "$app"; tolti="$tolti l\'app,"; fi', ':'),
     ('VB06', 'volta/beta/volta-beta', '    if argv[:1] == ["segnala"]:', '    if argv[:1] == ["segnalazione"]:'),
-    ('VB06', 'volta/beta/volta-beta', '[a for a in argv if a == "--si"]', '[a for a in argv if a == "--certo"]'),
+    ('VB06', 'volta/beta/GUIDA.md', '`volta-beta core --si`', '`volta-beta core --certo`'),
     ('VB06', 'arturo/keys.json', '"cmd-n": "arturo.compito"', '"cmd-m": "arturo.compito"'),
     ('VB06', 'arturo/volta_mod.py', 'FASCIA_APP = (2, 6)', 'FASCIA_APP = (1, 5)'),
     ('VB06', 'volta/beta/installa.sh', 'ARTURO_MINIMO=0.2.20', 'ARTURO_MINIMO=0.2.21'),

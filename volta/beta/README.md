@@ -30,6 +30,7 @@ Se li tieni già in `~/Documents/ClaudeCode`, macOS chiede l'accesso alla cartel
 | `volta-beta segnala` | Apre una segnalazione già compilata nel browser. |
 | `volta-beta disinstalla` | Toglie Volta dal Mac. |
 | `volta-beta documenti` | Prova se le schede di Volta leggono la cartella Documenti. |
+| `volta-beta core` | Riavvia Herdr Core e ripete la prova di Documenti. |
 
 Volta si aggiorna da sola ogni ora.
 

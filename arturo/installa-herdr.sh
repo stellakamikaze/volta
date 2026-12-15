@@ -19,6 +19,18 @@
 # la versione e il controllo del mod li dà quell'eseguibile e non l'herdr-app del PATH, e l'app non si apre:
 # la apre chi chiama. Senza la variabile non cambia niente.
 set -eu
+
+# Lanciato da una sessione di Claude Code, questo script ne porta le variabili (#6748): un core avviato da qui le
+# darebbe a ogni scheda finché vive, e le sessioni aperte in Volta si crederebbero figlie di quella sessione,
+# senza trascrizione. Si tolgono tutte le CLAUDE*, tranne la cartella di configurazione scelta dalla persona.
+if [ -n "${CLAUDECODE:-}${CLAUDE_CODE_CHILD_SESSION:-}" ]; then
+  for v in $(env | sed -n 's/^\(CLAUDE[A-Za-z0-9_]*\)=.*/\1/p'); do
+    [ "$v" = CLAUDE_CONFIG_DIR ] || unset "$v"
+  done
+  unset AI_AGENT ARTURO_CODICE ARTURO_CONTINUA
+  [ "${GIT_EDITOR:-}" != true ] || unset GIT_EDITOR
+fi
+
 plugin=${ARTURO_HERDR_PLUGIN:-0}
 programma=${ARTURO_HERDR_PROGRAMMA:-}
 
