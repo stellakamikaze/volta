@@ -3215,6 +3215,7 @@ export const TETTI = {
     "lettura_capo": 120,
     "modello": 300,
     "dorme": 5,
+    "silenzio": 20,
     "riprova": 600
   },
   "comandi": {

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco del controllo fresco prima dei gesti forti (volta_sonda.py, PRIMA, #5636, 14/11/2026).
 
-  python3 volta/test-volta-sonda.py              i casi VS01-VS18
+  python3 volta/test-volta-sonda.py              i casi VS01-VS20
   python3 volta/test-volta-sonda.py --avvelena   ogni veleno rompe una copia del mod: il suo caso deve uscire rosso
 
 Un claude finto in PATH risponde a `agents --json --all` con l'elenco di VS_AGENTI e scrive nel log gli
@@ -35,6 +35,10 @@ VS17 (15/12/2026, #7506) riprendi_su di volta_sposta.py riaccende con respawn un
      (done) e spenta, come quelle fermate; una ancora accesa o che lavora resta rifiutata, e Riavvia pure.
 VS18 (15/12/2026, #7506) LEGGI di volta_sposta.py trova il repository di una sessione arrivata da un'altra macchina
      (Mac o Windows), ferma, dopo un turno nella base e al secondo giro; una mai spostata e tornata nella base non ne ha.
+VS19 (15/12/2026, #7492) un tempo scaduto segna giù una macchina muta, non una che ha già risposto a questo processo
+     né una a cui la scadenza comune ha lasciato pochi secondi.
+VS20 (15/12/2026, #7492) PREPARA di volta_sposta.py con il fetch che non va: passa se il commit è già lì, se no dice la
+     riga "fatal:" di git e non l'ultima del consiglio.
 """
 from __future__ import annotations
 
@@ -639,11 +643,92 @@ def vs18(mod: Path, tmp: Path) -> str | None:
     return None
 
 
+HC_LENTO = r"""import os, sys, time
+if os.path.exists(os.environ["VS_PRONTA"]):
+    os.remove(os.environ["VS_PRONTA"]); print("letto"); sys.exit(0)
+time.sleep(20)
+"""
+GUIDA_MUTA = r"""import json, sys, time
+sys.path.insert(0, sys.argv[1])
+import volta_sonda as v
+v.FASI["silenzio"] = 3
+def prova(nome, **k):
+    try:
+        v.remoto(nome, "x", **k)
+    except v.NonRisponde:
+        pass
+    return bool(v.memoria(nome).get("giu"))
+ora = time.monotonic
+sentita = prova("sentita", attesa=30)
+print(json.dumps({"sentita": [sentita, prova("sentita", attesa=3)], "stretta": prova("stretta", attesa=30, entro=ora() + 2),
+                  "muta": prova("muta", attesa=30, entro=ora() + 4), "corta": prova("corta", attesa=2)}))
+"""
+
+
+def vs19(mod: Path, tmp: Path) -> str | None:
+    (tmp / "hc.py").write_text(HC_LENTO, encoding="utf-8")
+    (tmp / "guida.py").write_text(GUIDA_MUTA, encoding="utf-8")
+    (tmp / "pronta").write_text("", encoding="utf-8")
+    env = {**os.environ, "VOLTA_HC": json.dumps([sys.executable, str(tmp / "hc.py")]), "VS_PRONTA": str(tmp / "pronta"),
+           "VOLTA_REMOTI": str(tmp / "remoti.json"), "VOLTA_REGISTRO": str(tmp / "reg"), "HOME": str(tmp / "casa")}
+    r = subprocess.run([sys.executable, str(tmp / "guida.py"), str(mod)], capture_output=True, text=True, encoding="utf-8",
+                       timeout=60, env=env)
+    try:
+        d = json.loads(r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return f"la guida non gira: {(r.stderr or r.stdout).strip()[-300:]}"
+    attesi = {"sentita": [False, False], "stretta": False, "muta": True, "corta": True}
+    return None if d == attesi else f"macchine segnate giù: {d}, attese {attesi}"
+
+
+def vs20(mod: Path, tmp: Path) -> str | None:
+    import base64  # noqa: PLC0415
+    casa, app = tmp / "casa", tmp / "app"
+    repo = casa / "p"
+    repo.mkdir(parents=True)
+    app.mkdir()
+    (app / "arturo.json").write_text(json.dumps({"base": str(casa)}), encoding="utf-8")
+    env = {**os.environ, "HOME": str(casa), "HERDR_APP_HOME": str(app), "GIT_CONFIG_GLOBAL": os.devnull, "LC_ALL": "C"}
+    env.pop("CLAUDE_CONFIG_DIR", None)
+
+    def git(*a):
+        return subprocess.run(["git", "-C", str(repo), "-c", "user.name=x", "-c", "user.email=x@x", *a], capture_output=True,
+                              text=True, env=env, check=True).stdout.strip()
+    git("init", "-b", "main")
+    git("commit", "--allow-empty", "-m", "uno")
+    git("remote", "add", "origin", str(tmp / "manca"))
+    testa = git("rev-parse", "HEAD")
+    codice = "import sys; sys.path.insert(0, sys.argv.pop(1)); import volta_sposta as s; exec(s.PREPARA)"
+
+    def prepara(commit):
+        dati = {"rel": "p", "nome": "Torre", "git": {"top": "p", "principale": "p", "worktree": False, "ramo": "main",
+                                                      "testa": commit, "url": str(tmp / "manca"), "remoto": commit, "sporchi": 0}}
+        r = subprocess.run([sys.executable, "-c", codice, str(mod), base64.b64encode(json.dumps(dati).encode()).decode()],
+                           capture_output=True, text=True, encoding="utf-8", timeout=60, env=env, stdin=subprocess.DEVNULL)
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"rotto": (r.stderr or r.stdout).strip()[-300:]}
+    d = prepara(testa)
+    if d.get("errore") or not d.get("cartella"):
+        return f"col commit già lì il fetch che non va ferma Sposta: {d}"
+    d = prepara("1" * 40)
+    if "git fetch non va: fatal:" not in str(d.get("errore")):
+        return f"senza il commit l'errore non dice la riga fatal di git: {d}"
+    return None
+
+
 CASI = {"VS01": vs01, "VS02": vs02, "VS03": vs03, "VS04": vs04, "VS05": vs05, "VS06": vs06, "VS07": vs07, "VS08": vs08, "VS09": vs09,
-        "VS10": vs10, "VS11": vs11, "VS12": vs12, "VS13": vs13, "VS14": vs14, "VS15": vs15, "VS16": vs16, "VS17": vs17, "VS18": vs18}
+        "VS10": vs10, "VS11": vs11, "VS12": vs12, "VS13": vs13, "VS14": vs14, "VS15": vs15, "VS16": vs16, "VS17": vs17, "VS18": vs18, "VS19": vs19, "VS20": vs20}
 
 S = MOD + "/volta_sonda.py"
 VELENI = [
+    ("VS19", S, "                if muta(nome, t, pieno):\n", "                if True:\n"),
+    ("VS19", S, "    return nome not in _sentite and t >= min(", "    return t >= min("),
+    ("VS19", S, 't >= min(pieno, FASI["silenzio"])', "t >= pieno"),
+    ("VS19", S, 't >= min(pieno, FASI["silenzio"])', 't >= FASI["silenzio"]'),
+    ("VS20", MOD + "/volta_sposta.py", ' and g(repo, "cat-file", "-e", gi["testa"] + "^{commit}")[0] != 0:', ":"),
+    ("VS20", MOD + "/volta_sposta.py", "(segnate or righe[-1:] or", "(righe[-1:] or"),
     ("VS18", MOD + "/volta_sposta.py", "cartella, ultima, arrivata):", "cartella, ultima):"),
     ("VS18", MOD + "/volta_sposta.py", "if any(altrove(c) for c in giro):", "if giro:"),
     ("VS18", MOD + "/volta_sposta.py", 'c.replace("\\\\", "/").split("/") if x]', 'c.split("/") if x]'),

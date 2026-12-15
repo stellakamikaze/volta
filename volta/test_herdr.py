@@ -1200,7 +1200,7 @@ HZ316 con due trascrizioni della stessa conversazione la sonda legge la più rec
 HZ317 guardaSchede vera: un core muto, una scheda via per un giro o troppe sparite insieme non chiudono niente (12/12/2026).
 HZ318 gli esiti di congeda in passiCongedo: rifiuto, copia, cartella sparita, /fine automatico caduto (12/12/2026, #7506).
 HZ319 la chiusura automatica non sceglie una sessione con la scheda aperta da un altro Mac (12/12/2026, #7506).
-HZ336 un solo /fine per conversazione (#7536): l'originale di un congedo passato alla copia, e una chiusa che
+HZ336 (anche #7492: una copia morta a metà del /fine non vale salvata) un solo /fine per conversazione (#7536): l'originale di un congedo passato alla copia, e una chiusa che
      nessuno ha più usato, non si congedano di nuovo; sulla macchina la sonda ricorda quale copia ha fatto
      /fine, e un secondo congedo (un'altra finestra) torna `gia` senza riprendere. Usata dopo, o con la copia
      caduta su un errore API, si riprende. Di una sessione ruotata e senza processo la sonda legge la coda vera
@@ -22788,7 +22788,7 @@ def hz336(repo: Path, casa: Path) -> str | None:
         d_.mkdir(parents=True)
     (fapp / "arturo.json").write_text(json.dumps({"base": str(casa)}), encoding="utf-8")
     visto, viva, orig, copia = casa / "claude.log", casa / "viva", tr / "aaaa1111-bbbb-cccc.jsonl", tr / "dddd4444-eeee.jsonl"
-    riga = lambda tipo, quando, **x: json.dumps({"type": tipo, "timestamp": quando, "message": {"content": [{"type": "text", "text": "ciao"}]}, **x}) + "\n"  # noqa: E731
+    riga = lambda tipo, quando, fine="end_turn", **x: json.dumps({"type": tipo, "timestamp": quando, "message": {"content": [{"type": "text", "text": "ciao"}], **({"stop_reason": fine} if tipo == "assistant" else {})}, **x}) + "\n"  # noqa: E731
     orig.write_text(riga("user", "2026-12-01T09:00:00.000Z") + riga("assistant", "2026-12-01T09:00:05.000Z"), encoding="utf-8")
     modello = casa / "copia.jsonl"
     modello.write_text(orig.read_text(encoding="utf-8") + riga("assistant", "2026-12-01T10:00:00.000Z"), encoding="utf-8")
@@ -22827,7 +22827,22 @@ def hz336(repo: Path, casa: Path) -> str | None:
     e, g = congeda()
     if e.get("gia") or g.count("--bg") != 1:
         return f"con la copia caduta su un errore API il /fine non si rifà: {e}, {g}"
+    # #7492: la copia morta a metà del /fine non ha salvato; se ci lavora ancora, niente secondo /fine
+    comando, esito_ = riga("assistant", "2026-12-01T10:00:01.000Z", "tool_use"), riga("user", "2026-12-01T10:00:02.000Z")
+    for nome, coda in (("un comando", comando), ("l'esito di un comando", comando + esito_)):
+        copia.write_text(prima + coda, encoding="utf-8")
+        e, g = congeda()
+        if e.get("gia") != "dddd4444" or "--bg" in g:
+            return f"con la copia che lavora ancora ({nome}) parte un secondo /fine: {e}, {g}"
+        viva.unlink()
+        e, g = congeda()
+        if e.get("gia") or g.count("--bg") != 1:
+            return f"una copia interrotta a metà del /fine ({nome}) vale come salvata: {e}, {g}"
+    copia.write_text(prima + riga("user", "2026-12-01T10:00:03.000Z", isMeta=True), encoding="utf-8")
     viva.unlink()
+    e, g = congeda()
+    if e.get("gia") != "dddd4444" or "--bg" in g:
+        return f"una riga di servizio dopo il /fine finito fa rifare il /fine: {e}, {g}"
     orig.write_text(orig.read_text(encoding="utf-8") + riga("user", "2099-01-01T09:00:00.000Z"), encoding="utf-8")
     e, g = congeda()
     if e.get("gia") or g.count("--bg") != 1:
@@ -26122,7 +26137,10 @@ VELENI = [
     ('HZ336', 'shared/volta/mods/arturo/sessioni.js', '=== chiave(s)) || chiusaDaTe(s, chiuse));', '=== chiave(s)));'),
     ('HZ336', 'shared/volta/mods/arturo/congedo.js', ' || giaCongedata(s, this.congedi(), this.chiuse())', ''),
     ('HZ336', 'shared/volta/mods/arturo/volta_sonda.py', '            segna_congedo(a["riprendi"], nuovo)', '            pass'),
-    ('HZ336', 'shared/volta/mods/arturo/volta_sonda.py', 'detti[-1].get("isApiErrorMessage")', 'False'),
+    ('HZ336', 'shared/volta/mods/arturo/volta_sonda.py', 'return not d.get("isApiErrorMessage") and m.get(', 'return m.get('),
+    ('HZ336', 'shared/volta/mods/arturo/volta_sonda.py', ' and m.get("stop_reason") in ("end_turn", "stop_sequence")', ''),
+    ('HZ336', 'shared/volta/mods/arturo/volta_sonda.py', '    return copia if v.get("pid") and v.get("status") != "idle" else None', '    return None'),
+    ('HZ336', 'shared/volta/mods/arturo/volta_sonda.py', 'if not isinstance(m, dict) or d.get("isMeta") or', 'if not isinstance(m, dict) or'),
     ('HZ336', 'shared/volta/mods/arturo/volta_sonda.py', '> dopo for d in orig):', '> "9" for d in orig):'),
     ('HZ336', 'shared/volta/mods/arturo/volta_sonda.py', ' else "congedo", unica=True)', ' else "congedo")'),
     ('HZ336', 'shared/volta/mods/arturo/volta_sonda.py', '        v_ = vera(s, sid)', '        v_ = sid'),

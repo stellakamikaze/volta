@@ -232,29 +232,36 @@ def altre_macchine(ore: float, minimo: str = "debug") -> list:
     """[(nome, riassunto o {"errore"})] delle macchine collegate di Herdr: questo file gira là con hc exec
     (remoto() di volta_sonda.py), così non serve che il mod di là sia aggiornato. Il file viaggia compresso
     e senza commenti, come la SONDA: in base64 semplice erano 17760 caratteri, oltre gli 8191 di una riga
-    di cmd.exe, e da Windows il registro diceva sempre errore."""
+    di cmd.exe, e da Windows il registro diceva sempre errore.
+    Si leggono insieme e con una scadenza sola, FASI["remoto"] secondi (#7492): prima una dopo l'altra, 40 s per
+    ogni macchina spenta. Una che non ha risposto da poco ha il tetto corto, come nel giro (raccogli)."""
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
     import base64  # noqa: PLC0415
     import zlib  # noqa: PLC0415
+    from concurrent.futures import ThreadPoolExecutor  # noqa: PLC0415
     import volta_sonda as vs  # noqa: PLC0415
+    entro = time.monotonic() + vs.FASI["remoto"]
     testo = vs.senza_commenti(Path(__file__).read_text(encoding="utf-8"))
     codice = ("import base64,sys,zlib;sys.argv=['r','riassunto','--json','--ore',%r,'--livello',%r];"
               "exec(compile(zlib.decompress(base64.b64decode(%r)),'volta_registro','exec'))"
               % (str(ore), minimo, base64.b64encode(zlib.compress(testo.encode(), 9)).decode()))
-    out = []
-    for m in vs.macchine() or []:
+
+    def una(m):
         if m.get("stato") != "connected":
-            out.append((m["nome"], {"errore": m.get("perche") or "Herdr non la raggiunge"}))
-            continue
+            return m["nome"], {"errore": m.get("perche") or "Herdr non la raggiunge"}
+        fine = min(entro, time.monotonic() + vs.FASI["dorme"] + 0.5) if vs.dorme(m["nome"]) else entro
         try:
-            rc, so, se, py = vs.remoto(m["nome"], codice)
+            rc, so, se, py = vs.remoto(m["nome"], codice, entro=fine)
             d = {"errore": "nessun Python"} if py is None else json.loads(so.strip().splitlines()[-1])
         except vs.NonRisponde as e:
             d = {"errore": str(e)[:160]}
         except (ValueError, IndexError):
             d = {"errore": vs.ultima_riga(so, se, rc)[:160]}
-        out.append((m["nome"], d))
-    return out
+        return m["nome"], d
+
+    lista = vs.macchine() or []
+    with ThreadPoolExecutor(max_workers=max(1, len(lista))) as ex:
+        return list(ex.map(una, lista))
 
 
 # Le risposte JSON per Volta escono in ASCII, come in volta_sonda.py (#5536, 12/12/2026): su Windows lo

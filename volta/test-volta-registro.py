@@ -364,10 +364,40 @@ def rg11(mod: Path, tmp: Path) -> str | None:
     return None
 
 
-CASI = {"RG08": rg08, "RG01": rg01, "RG02": rg02, "RG03": rg03, "RG04": rg04, "RG05": rg05, "RG06": rg06, "RG07": rg07, "RG09": rg09, "RG10": rg10, "RG11": rg11}
+HC_INSIEME = r"""import json, os, sys, time
+a = sys.argv[1:]
+if a[:1] == ["machine"]:
+    print(json.dumps({"machines": [{"name": n, "target": n, "state": "connected"} for n in ("m1", "m2", "m3", "giu")]})); sys.exit(0)
+time.sleep(30 if a[2] == "giu" else 2)
+print(json.dumps({"eventi": 0}))
+"""
+
+
+def rg12(mod: Path, tmp: Path) -> str | None:
+    """#7492: le macchine si leggono insieme, nell'ordine di Herdr, e una che non risponde da poco ha il tetto corto."""
+    (tmp / "hc.py").write_text(HC_INSIEME, encoding="utf-8")
+    (tmp / "remoti.json").write_text(json.dumps({"giu": {"giu": time.time(), "piena": time.time()}}), encoding="utf-8")
+    env = {**os.environ, "VOLTA_REGISTRO": str(tmp / "reg"), "VOLTA_REMOTI": str(tmp / "remoti.json"),
+           "VOLTA_HC": json.dumps([sys.executable, str(tmp / "hc.py")])}
+    codice = ("import json, sys, time; sys.path.insert(0, sys.argv[1]); import volta_registro as r; t = time.monotonic(); "
+              "d = r.altre_macchine(1); print(json.dumps([time.monotonic() - t, [n for n, _ in d], 'errore' in d[3][1], 'errore' in d[0][1]]))")
+    r = subprocess.run([sys.executable, "-c", codice, str(mod)], capture_output=True, text=True, encoding="utf-8", timeout=90, env=env)
+    try:
+        durata, nomi, giu, prima = json.loads(r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return f"altre_macchine non gira: {(r.stderr or r.stdout).strip()[-300:]}"
+    if nomi != ["m1", "m2", "m3", "giu"] or not giu or prima:
+        return f"macchine lette: {nomi}, giu in errore {giu}, m1 in errore {prima}"
+    # insieme: il tetto corto della macchina giù (5,5 s) più l'avvio; una dopo l'altra sarebbero 11,5 s
+    return None if durata < 9 else f"le macchine si leggono una dopo l'altra, o quella giù tiene tutto: {durata:.1f} s"
+
+
+CASI = {"RG12": rg12, "RG08": rg08, "RG01": rg01, "RG02": rg02, "RG03": rg03, "RG04": rg04, "RG05": rg05, "RG06": rg06, "RG07": rg07, "RG09": rg09, "RG10": rg10, "RG11": rg11}
 
 R = MOD + "/volta_registro.py"
 VELENI = [
+    ("RG12", R, "max_workers=max(1, len(lista))", "max_workers=1"),
+    ("RG12", R, ' if vs.dorme(m["nome"]) else entro', " if False else entro"),
     ("RG01", R, "        if v is None or isinstance(v, (dict, list)):\n", "        if False:\n"),
     ("RG01", R, "    for k, n in CAMPI.items():", "    for k, n in {**CAMPI, **{x: 999 for x in d}}.items():"),
     ("RG01", R, '"servizio": 20,\n         "terminale": 40, "progetto": 40, "livello": 8,', '"servizio": 20,\n         "livello": 8,'),
@@ -383,7 +413,7 @@ VELENI = [
     ("RG07", MOD + "/volta_sonda.py", '        prog = " " + os.path.basename(resto[i])', '        prog = " " + resto[i]'),
     ("RG08", R, '        if m.get("stato") != "connected":\n', '        if False:\n'),
     ("RG08", R, '" (%s)" % cartella() if qui else ""', '" (%s)" % cartella()'),
-    ("RG08", R, '    for m in vs.macchine() or []:', '    for m in []:'),
+    ("RG08", R, '    lista = vs.macchine() or []', '    lista = []'),
     ("RG08", R, "zlib.compress(testo.encode(), 9)", "testo.encode()"),
     ("RG09", MOD + "/volta_sonda.py", "prova=n < len(progs) - 1, entrata=entrata)", "prova=True, entrata=entrata)"),
     ("RG09", MOD + "/volta_sonda.py", '"ok" if r.returncode == 0 else "ripiego" if ripiego else', '"ok" if r.returncode == 0 else'),
@@ -393,7 +423,7 @@ VELENI = [
      '        r["livello"] = "info" if esito in (None, "ok") else "errore"'),
     ("RG10", R, '        v = "info" if e in (None, "ok") else "avviso" if e == "ripiego" else "errore"', '        v = "info"'),
     ("RG10", R, '            if minimo not in LIVELLI:\n                print', '            if False:\n                print'),
-    ("RG11", R, '\n         "spente": 200}', '\n         }'),
+    ("RG11", R, '\n         "spente": 200,\n', '\n'),
     ("RG11", MOD + "/volta_sonda.py", 'dura.campi["spente"] = ", ".join(spente_ora)', 'dura.campi["spente"] = spente_ora'),
 ]
 
@@ -437,6 +467,11 @@ def main(argv: list) -> int:
     if "--avvelena" in argv:
         return avvelena(REPO)
     rossi = prova(REPO)
+    # come in test-volta-sonda.py: un veleno senza testo si vede a ogni giro (RG11 era rotto dal 14/12/2026)
+    for caso, rel, giusto, _ in VELENI:
+        n = (REPO / rel).read_text(encoding="utf-8").count(giusto)
+        if n != 1:
+            rossi.append(f"{caso} veleno senza testo da rompere: {giusto[:60]!r} c'è {n} volte in {rel}")
     for r in rossi:
         print("ROSSO", r)
     print(f"volta-registro: {len(CASI) - len(rossi)}/{len(CASI)} casi verdi")
