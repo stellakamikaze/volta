@@ -1208,6 +1208,8 @@ HZ336 (anche #7492: una copia morta a metà del /fine non vale salvata) un solo 
 HZ350 la sessione interrotta a metà riparte da sola (#7537, 14/12/2026): il processo muore durante un comando o un
      messaggio senza risposta, Claude Code la riapre con "No response requested." e resta muta. Volta la riprende
      dopo due minuti ed entro sei ore. Mai dopo Esc, un rifiuto, un turno finito o una fermata voluta
+HZ352 un solo /fine con due finestre (#7417, 15/12/2026): la chiusura automatica lascia stare una scheda appena chiusa
+     dall'altro Mac o di un Mac muto da poco, due congedi insieme ne fanno partire uno, niente /fine se è aperta altrove
 HZ351 Arturo come clone in ~/.claude (#7161, 15/12/2026): col lanciatore del plugin e senza il suo file, il mod, il
      giro del capo e il lanciatore chiamano la voce del plugin e poi il clone; la tilde di base, radice e arturo si
      apre nel mod, nella nascita, nello spostamento e nell'installatore; ⌘T senza Arturo lo dice una volta
@@ -1257,7 +1259,7 @@ import unicodedata
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ201", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211", "HZ212", "HZ213", "HZ214", "HZ215", "HZ216", "HZ217", "HZ218", "HZ219", "HZ220", "HZ221", "HZ222", "HZ223", "HZ224", "HZ225", "HZ226", "HZ227", "HZ228", "HZ229", "HZ230", "HZ231", "HZ232", "HZ233", "HZ234", "HZ235", "HZ236", "HZ237", "HZ238", "HZ239", "HZ241", "HZ242", "HZ243", "HZ244", "HZ245", "HZ246", "HZ247", "HZ248", "HZ249", "HZ250", "HZ251", "HZ252", "HZ253", "HZ254", "HZ255", "HZ256", "HZ257", "HZ258", "HZ259", "HZ260", "HZ261", "HZ262", "HZ263", "HZ270", "HZ271", "HZ280", "HZ281", "HZ282", "HZ283", "HZ285", "HZ286", "HZ287", "HZ288", "HZ290", "HZ291", "HZ295", "HZ296", "HZ297", "HZ298", "HZ299", "HZ300", "HZ301", "HZ302", "HZ303", "HZ304", "HZ305", "HZ310", "HZ311", "HZ312", "HZ313", "HZ314", "HZ315", "HZ316", "HZ317", "HZ318", "HZ319", "HZ322", "HZ323", "HZ324", "HZ325", "HZ330", "HZ331", "HZ332", "HZ333", "HZ334", "HZ335", "HZ336", "HZ337", "HZ338", "HZ339", "HZ340", "HZ341", "HZ342", "HZ345", "HZ350", "HZ351")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ201", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211", "HZ212", "HZ213", "HZ214", "HZ215", "HZ216", "HZ217", "HZ218", "HZ219", "HZ220", "HZ221", "HZ222", "HZ223", "HZ224", "HZ225", "HZ226", "HZ227", "HZ228", "HZ229", "HZ230", "HZ231", "HZ232", "HZ233", "HZ234", "HZ235", "HZ236", "HZ237", "HZ238", "HZ239", "HZ241", "HZ242", "HZ243", "HZ244", "HZ245", "HZ246", "HZ247", "HZ248", "HZ249", "HZ250", "HZ251", "HZ252", "HZ253", "HZ254", "HZ255", "HZ256", "HZ257", "HZ258", "HZ259", "HZ260", "HZ261", "HZ262", "HZ263", "HZ270", "HZ271", "HZ280", "HZ281", "HZ282", "HZ283", "HZ285", "HZ286", "HZ287", "HZ288", "HZ290", "HZ291", "HZ295", "HZ296", "HZ297", "HZ298", "HZ299", "HZ300", "HZ301", "HZ302", "HZ303", "HZ304", "HZ305", "HZ310", "HZ311", "HZ312", "HZ313", "HZ314", "HZ315", "HZ316", "HZ317", "HZ318", "HZ319", "HZ322", "HZ323", "HZ324", "HZ325", "HZ330", "HZ331", "HZ332", "HZ333", "HZ334", "HZ335", "HZ336", "HZ337", "HZ338", "HZ339", "HZ340", "HZ341", "HZ342", "HZ345", "HZ350", "HZ351", "HZ352")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -9950,6 +9952,8 @@ def hz89(repo: Path, casa: Path) -> str | None:
             return f"congeda elimina la sessione: {argv}"
         # una ripresa che non fa ripartire la sessione si riprova una volta, poi è un errore
         viva.unlink()
+        for p_ in fcasa.rglob("*.presa"):  # la prenotazione del congedo di prima (#7417)
+            p_.unlink()
         fc.write_text(fc.read_text(encoding="utf-8").replace("[ \"$1\" = --bg ] && touch", "[ \"$1\" = --nessuno ] && touch"), encoding="utf-8")
         visto.unlink()
         r = subprocess.run([sys.executable, str(sonda), "congeda", "qui", "aaaa1111", "aaaa1111-bbbb-cccc", "--cartella", str(lavoro)],
@@ -9966,6 +9970,8 @@ def hz89(repo: Path, casa: Path) -> str | None:
         (lavoro / ".git").mkdir()
         conf = fcasa / ".claude.json"
         for fidati, fermare in (([casa], False), ([casa, lavoro], True)):
+            for p_ in fcasa.rglob("*.presa"):  # la prenotazione del congedo di prima (#7417)
+                p_.unlink()
             conf.write_text(json.dumps({"projects": {str(x): {"hasTrustDialogAccepted": True} for x in fidati}}), encoding="utf-8")
             visto.unlink(missing_ok=True)
             viva.unlink(missing_ok=True)
@@ -9996,6 +10002,8 @@ def hz89(repo: Path, casa: Path) -> str | None:
             conf.write_text(json.dumps(prima), encoding="utf-8")
             visto.unlink(missing_ok=True)
             viva.unlink(missing_ok=True)
+            for p_ in fcasa.rglob("*.presa"):
+                p_.unlink()
             r = subprocess.run([sys.executable, str(sonda), "congeda", "qui", "aaaa1111", "aaaa1111-bbbb-cccc", "--cartella", str(lavoro)],
                                capture_output=True, text=True, timeout=90, env=env)
             chiamate = [x.strip().splitlines() for x in (visto.read_text(encoding="utf-8").split("== ") if visto.exists() else []) if x.strip()]
@@ -22636,6 +22644,18 @@ if (dati.modo === "rifiuti") {
   out.nonLette = await prova((m, o) => { o.schede = null; });
   out.altroMac = await prova((m) => { m.terminali = [altrui("Portatile")]; });
   out.altroMacMuto = await prova((m, o) => { m.terminali = [altrui("Portatile")]; o.dati.giuDa = { portatile: Date.now() - 700000 }; });
+  out.altroMacLampo = await prova((m, o) => { m.terminali = [altrui("Portatile")]; o.dati.macchine[1].irraggiungibile = true; o.dati.giuDa = { portatile: Date.now() - 9000 }; });
+  // la scheda dell'altro Mac c'è al primo giro e poi sparisce; `eta` invecchia il ricordo
+  const chiusaDiLa = async (eta) => {
+    let o1, m1;
+    const prima = (await prova((m, o) => { m.terminali = [altrui("Portatile")]; o1 = o; m1 = m; })).length;
+    m1.terminali = [];
+    for (const k of Object.keys(o1.conSchede ?? {})) o1.conSchede[k] -= eta;
+    await o1.congedaFerme({ spawn() {}, notify() {} });
+    return [prima, m1.congedate.length];
+  };
+  out.appenaChiusa = await chiusaDiLa(5000);
+  out.chiusaDaTanto = await chiusaDiLa(11 * 60000);
   out.limite = await prova((m, o) => { o.dati.sessioni.push(b({ id: "z", errore: { tipo: "login", quando: new Date().toISOString() } })); });
 }
 console.log(JSON.stringify(out));
@@ -22947,6 +22967,66 @@ console.log(JSON.stringify({
   aspetta: scelte(3, { ...s, aspetta: "permission" }), congedo: scelte(3, { ...s, congedo: true }),
   frasi: [fraseRipresa(s, T0 + 3 * MIN)?.testo, fraseRipresa(s, T0 + 361 * MIN)?.testo], testo: testoRipresa(s) }));
 """
+
+
+def hz352(repo: Path, casa: Path) -> str | None:
+    """Un solo /fine anche con due finestre (#7417): la chiusura automatica aspetta se la scheda di un altro Mac è
+    appena sparita o se quel Mac tace da poco; due congedi insieme ne fanno partire uno; /fine non si scrive in una
+    sessione viva aperta in un'altra scheda."""
+    mod = repo / "shared/volta/mods/arturo"
+    if shutil.which("node"):
+        g = congedo_vero(repo, casa, "auto")
+        if g["altroMacLampo"]:
+            return "una lettura a vuoto dell'altro Mac basta a chiudere una sessione aperta là"
+        if g["altroMacMuto"] != ["A"]:
+            return f"un Mac giù da più di 10 minuti protegge ancora le sue schede: {g['altroMacMuto']}"
+        if g["appenaChiusa"] != [0, 0]:
+            return f"la chiusura automatica parte sulla scheda appena chiusa dall'altro Mac: {g['appenaChiusa']}"
+        if g["chiusaDaTanto"] != [0, 1]:
+            return f"una sessione con la scheda chiusa da tanto non si chiude più da sola: {g['chiusaDaTanto']}"
+    codice = ("import json, sys\nsys.dont_write_bytecode = True\nsys.path.insert(0, sys.argv[1])\nimport volta_sonda as vs\n"
+              "src = vs.NASCI\ni = src.index('PRESA_S = 55'); j = src.index('if a.get(\"congedo\"):', i)\n"
+              "import os, time, threading\ng = dict(os=os, time=time, congedi_=os.path.join(sys.argv[2], 'congedi'))\nexec(src[i:j], g)\n"
+              "esiti = []\nl = [threading.Thread(target=lambda: esiti.append(g['prenota']('A'))) for _ in range(8)]\n"
+              "[x.start() for x in l]; [x.join() for x in l]\n"
+              "f = os.path.join(sys.argv[2], 'congedi', 'A.presa'); out = {'insieme': sum(esiti), 'altra': g['prenota']('B')}\n"
+              "t = time.time() - 56; os.utime(f, (t, t)); out['dopo'] = g['prenota']('A')\n"
+              "vera = vs.nasci; vs.servizio = lambda *a, **k: {}\n"
+              "out['vera'] = [vera('qui', '', None, sys.argv[2], riprendi='cccc1111-b', stessa=True, lavoro='cccc1111', verifica=True, congedo=True).get('inCorso') for _ in range(2)]\n"
+              "fatte = []\n"
+              "def caso(prova, libera=None):\n"
+              "    fatte.clear()\n"
+              "    vs.nasci = lambda *a, **k: (fatte.append('verifica' if k.get('verifica') else 'fine'), prova if k.get('verifica') else {'ok': True, 'id': 'a'})[1]\n"
+              "    vs.azione = lambda n, v, s, **k: (fatte.append(v), (libera or {'ok': True}) if v == 'prova' else {'ok': True})[1]\n"
+              "    r = vs.congeda('qui', 'aaaa1111', 'aaaa1111-s', '/x'); return [list(fatte), {k: r.get(k) for k in ('ok', 'rifiutata', 'fiducia', 'irraggiungibile')}]\n"
+              "no = {'errore': 'x', 'rifiutata': True}\n"
+              "out['libera'] = caso({'fidata': True}); out['inCorso'] = caso({'inCorso': True})\n"
+              "out['vivo'] = caso({'fidata': False}); out['altrove'] = caso({'fidata': False}, no); out['sparita'] = caso({'errore': 'y', 'sparita': True}, no)\n"
+              "print(json.dumps(out))\n")
+    (casa / "due.py").write_text(codice, encoding="utf-8")
+    if os.name != "nt":
+        (casa / "claude").write_text("#!/bin/sh\n[ \"$1\" = agents ] && echo '[]'\nexit 0\n", encoding="utf-8")
+        (casa / "claude").chmod(0o755)
+    r = subprocess.run([sys.executable, str(casa / "due.py"), str(mod), str(casa)], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                       env={**{k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}, "HOME": str(casa), "USERPROFILE": str(casa),
+                            "HERDR_APP_HOME": str(casa / "app"), "PATH": str(casa) + os.pathsep + os.environ["PATH"]})
+    if r.returncode != 0:
+        return f"la prova dei due congedi non gira: {(r.stderr or r.stdout).strip()[-300:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if [d["insieme"], d["altra"], d["dopo"]] != [1, True, True]:
+        return f"la prenotazione del congedo non ne fa passare uno solo, o non scade: {d}"
+    if os.name != "nt" and d["vera"] != [None, True]:
+        return f"la sonda vera non dice che un altro congedo è in corso: {d['vera']}"
+    if d["libera"][0] != ["verifica", "stop", "fine"] or not d["libera"][1]["ok"]:
+        return f"il congedo normale non fa stop e /fine: {d['libera']}"
+    if d["inCorso"][0] != ["verifica"] or not d["inCorso"][1]["irraggiungibile"]:
+        return f"con un altro congedo in corso la sessione si ferma o riceve /fine: {d['inCorso']}"
+    if d["vivo"][0] != ["verifica", "prova"] or not d["vivo"][1]["fiducia"]:
+        return f"una cartella non fidata non prova più /fine dal vivo: {d['vivo']}"
+    for k in ("altrove", "sparita"):
+        if not d[k][1]["rifiutata"] or d[k][1]["fiducia"]:
+            return f"/fine si scrive in una sessione aperta in un'altra scheda ({k}): {d[k]}"
+    return None
 
 
 def hz351(repo: Path, casa: Path) -> str | None:
@@ -24253,7 +24333,7 @@ def hz345(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ201": hz201, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207, "HZ208": hz208, "HZ209": hz209, "HZ210": hz210, "HZ211": hz211, "HZ212": hz212, "HZ213": hz213, "HZ214": hz214, "HZ215": hz215, "HZ216": hz216, "HZ217": hz217, "HZ218": hz218, "HZ219": hz219, "HZ220": hz220, "HZ221": hz221, "HZ222": hz222, "HZ223": hz223, "HZ224": hz224, "HZ225": hz225, "HZ226": hz226, "HZ227": hz227, "HZ228": hz228, "HZ229": hz229, "HZ230": hz230, "HZ231": hz231, "HZ232": hz232, "HZ233": hz233, "HZ234": hz234, "HZ235": hz235, "HZ236": hz236, "HZ237": hz237, "HZ238": hz238, "HZ239": hz239, "HZ241": hz241, "HZ242": hz242, "HZ243": hz243, "HZ244": hz244, "HZ245": hz245, "HZ246": hz246, "HZ247": hz247, "HZ248": hz248, "HZ249": hz249, "HZ250": hz250, "HZ251": hz251, "HZ252": hz252, "HZ253": hz253, "HZ254": hz254, "HZ255": hz255, "HZ256": hz256, "HZ257": hz257, "HZ258": hz258, "HZ259": hz259, "HZ260": hz260, "HZ261": hz261, "HZ262": hz262, "HZ263": hz263, "HZ270": hz270, "HZ271": hz271, "HZ280": hz280, "HZ281": hz281, "HZ282": hz282, "HZ283": hz283, "HZ285": hz285, "HZ286": hz286, "HZ287": hz287, "HZ288": hz288, "HZ290": hz290, "HZ291": hz291, "HZ295": hz295, "HZ296": hz296, "HZ297": hz297, "HZ298": hz298, "HZ299": hz299, "HZ300": hz300, "HZ301": hz301, "HZ302": hz302, "HZ303": hz303, "HZ304": hz304, "HZ305": hz305, "HZ310": hz310, "HZ311": hz311, "HZ312": hz312, "HZ313": hz313, "HZ314": hz314, "HZ315": hz315, "HZ316": hz316, "HZ317": hz317, "HZ318": hz318, "HZ319": hz319, "HZ322": hz322, "HZ323": hz323, "HZ324": hz324, "HZ325": hz325, "HZ330": hz330, "HZ331": hz331, "HZ332": hz332, "HZ333": hz333, "HZ334": hz334, "HZ335": hz335, "HZ336": hz336, "HZ337": hz337, "HZ338": hz338, "HZ339": hz339, "HZ340": hz340, "HZ341": hz341, "HZ342": hz342, "HZ345": hz345, "HZ350": hz350, "HZ351": hz351}
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ201": hz201, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207, "HZ208": hz208, "HZ209": hz209, "HZ210": hz210, "HZ211": hz211, "HZ212": hz212, "HZ213": hz213, "HZ214": hz214, "HZ215": hz215, "HZ216": hz216, "HZ217": hz217, "HZ218": hz218, "HZ219": hz219, "HZ220": hz220, "HZ221": hz221, "HZ222": hz222, "HZ223": hz223, "HZ224": hz224, "HZ225": hz225, "HZ226": hz226, "HZ227": hz227, "HZ228": hz228, "HZ229": hz229, "HZ230": hz230, "HZ231": hz231, "HZ232": hz232, "HZ233": hz233, "HZ234": hz234, "HZ235": hz235, "HZ236": hz236, "HZ237": hz237, "HZ238": hz238, "HZ239": hz239, "HZ241": hz241, "HZ242": hz242, "HZ243": hz243, "HZ244": hz244, "HZ245": hz245, "HZ246": hz246, "HZ247": hz247, "HZ248": hz248, "HZ249": hz249, "HZ250": hz250, "HZ251": hz251, "HZ252": hz252, "HZ253": hz253, "HZ254": hz254, "HZ255": hz255, "HZ256": hz256, "HZ257": hz257, "HZ258": hz258, "HZ259": hz259, "HZ260": hz260, "HZ261": hz261, "HZ262": hz262, "HZ263": hz263, "HZ270": hz270, "HZ271": hz271, "HZ280": hz280, "HZ281": hz281, "HZ282": hz282, "HZ283": hz283, "HZ285": hz285, "HZ286": hz286, "HZ287": hz287, "HZ288": hz288, "HZ290": hz290, "HZ291": hz291, "HZ295": hz295, "HZ296": hz296, "HZ297": hz297, "HZ298": hz298, "HZ299": hz299, "HZ300": hz300, "HZ301": hz301, "HZ302": hz302, "HZ303": hz303, "HZ304": hz304, "HZ305": hz305, "HZ310": hz310, "HZ311": hz311, "HZ312": hz312, "HZ313": hz313, "HZ314": hz314, "HZ315": hz315, "HZ316": hz316, "HZ317": hz317, "HZ318": hz318, "HZ319": hz319, "HZ322": hz322, "HZ323": hz323, "HZ324": hz324, "HZ325": hz325, "HZ330": hz330, "HZ331": hz331, "HZ332": hz332, "HZ333": hz333, "HZ334": hz334, "HZ335": hz335, "HZ336": hz336, "HZ337": hz337, "HZ338": hz338, "HZ339": hz339, "HZ340": hz340, "HZ341": hz341, "HZ342": hz342, "HZ345": hz345, "HZ350": hz350, "HZ352": hz352, "HZ351": hz351}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -24311,6 +24391,14 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ('HZ352', 'shared/volta/mods/arturo/volta_sonda.py', '        return {"inCorso": True}', '        pass'),
+    ('HZ352', 'shared/volta/mods/arturo/congedo.js', 'dimenticata(this.dati.giuDa, m.host, adesso)', 'mute(this.dati)[m.host]'),
+    ('HZ352', 'shared/volta/mods/arturo/congedo.js', '      for (const k of Object.keys(viste)) conScheda.add(k);\n', ''),
+    ('HZ352', 'shared/volta/mods/arturo/sessioni.js', 'export const SCHEDA_CHIUSA_MS = 10 * 60000;', 'export const SCHEDA_CHIUSA_MS = 1e12;'),
+    ('HZ352', 'shared/volta/mods/arturo/volta_sonda.py', 'os.close(os.open(f, os.O_CREAT | os.O_EXCL | os.O_WRONLY))', 'os.close(os.open(f, os.O_CREAT | os.O_WRONLY))'),
+    ('HZ352', 'shared/volta/mods/arturo/volta_sonda.py', '>= PRESA_S:', '>= 1e9:'),
+    ('HZ352', 'shared/volta/mods/arturo/volta_sonda.py', '        if prova.get("inCorso"):', '        if False:'),
+    ('HZ352', 'shared/volta/mods/arturo/volta_sonda.py', '            if libera.get("rifiutata") or', '            if'),
     ('HZ351', 'shared/volta/mods/arturo/dati.js', '  for (const r of [await radiceVoce(), `${home()}/.claude`]) {', '  for (const r of [await radiceVoce()]) {'),
     ('HZ351', 'shared/volta/mods/arturo/dati.js', '  for (const r of [await radiceVoce(), `${home()}/.claude`]) {', '  for (const r of [`${home()}/.claude`]) {'),
     ('HZ351', 'shared/volta/mods/arturo/dati.js', '  if (dalFile && await esiste(`${dalFile}/bin/arturo`)) return argv;\n', ''),

@@ -553,11 +553,15 @@ def vs16(mod: Path, tmp: Path) -> str | None:
             ("che aspetta una risposta", riga("waiting", "waiting", 42), [], {}, "aspetta una risposta"),
             ("agganciata", riga("idle", "idle", 42), [AGGANCIO], {}, "altra scheda"),
             ("con l'elenco che non si legge", riga("idle", "idle", 42), [], {"VS_AGENTI_ROTTO": "1"}, "non riesco a leggere")):
+        for p_ in tmp.rglob("*.presa"):  # la prenotazione del congedo di prima (#7417)
+            p_.unlink()
         d, g = b.sonda(*congeda, "--auto", agenti=[r], processi=ps, **dopo, **extra)
         if d.get("rifiutata") is not True or motivo not in d.get("errore", "") or g:
             return f"la chiusura automatica di una sessione {nome}: {d}, claude ha ricevuto {g}"
     for nome, args, stato in (("la chiusura automatica di una done senza processo", ["--auto"], "done"),
                               ("⌘W su una sessione già fermata", [], "stopped")):
+        for p_ in tmp.rglob("*.presa"):  # la prenotazione del congedo di prima (#7417)
+            p_.unlink()
         d, g = b.sonda(*congeda, *args, agenti=[riga(stato)], processi=[], **dopo)
         if d.get("ok") is not True or [x[0] for x in g] != ["stop", "--bg"] or g[1][1:3] != ["--resume", SID] \
                 or not g[1][-1].startswith("/fine congedo da Volta"):
@@ -734,7 +738,7 @@ VELENI = [
     ("VS18", MOD + "/volta_sposta.py", 'c.replace("\\\\", "/").split("/") if x]', 'c.split("/") if x]'),
     ("VS18", MOD + "/volta_sposta.py", "        elif os.path.realpath(c) != os.path.realpath(base):\n            arrivata = c\n", ""),
     ("VS17", MOD + "/volta_sposta.py", '"respawn", suo, regola="ripresa")', '"respawn", suo)'),
-    ("VS17", S, 'regola if regola and verbo in ("stop", "respawn") else', 'regola if regola and verbo == "stop" else'),
+    ("VS17", S, 'regola if regola and verbo in ("stop", "respawn", "prova") else', 'regola if regola and verbo in ("stop", "prova") else'),
     ("VS17", S, 'accesa = bool(s) and (s.get("pid") or stato in ("busy", "working", "running", "starting"))',
      'accesa = bool(s) and stato in ("busy", "working", "running", "starting")'),
     ("VS17", S, 'accesa = bool(s) and (s.get("pid") or stato in ("busy", "working", "running", "starting"))', 'accesa = bool(s) and s.get("pid")'),
@@ -768,7 +772,7 @@ VELENI = [
     ("VS03", S, 'elif regola == "congedo":\n    if agganci():\n        no("è aperta in un\'altra scheda", True)', 'elif regola == "congedo":\n    if False:\n        pass'),
     ("VS03", S, r'''r'^(?:"[^"]*[\\/]claude(?:\.exe)?"|(?:\S*[\\/])?claude(?:\.exe)?)\s+attach\s+' ''', r'''r'claude(?:\.exe)?"?\s+attach\s+' '''),
     ("VS03", S, "+ re.escape(sid) + r'(?:\\s|$)'", "+ re.escape(sid)"),
-    ("VS03", S, '              else "congedo" if congedo and verbo == "stop" else None)',
+    ("VS03", S, '              else "congedo" if congedo and verbo == "stop" or verbo == "prova" else None)',
      '              else "congedo" if verbo == "stop" else None)'),
     ("VS04", S, '    if fermata.get("rifiutata"):', '    if False:'),
     ("VS05", S, '        if r.get("rifiutata") and r.get("viva"):', '        if False:'),

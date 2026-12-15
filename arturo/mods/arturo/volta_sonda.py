@@ -1301,10 +1301,34 @@ def segna_congedo(sid, copia):
         os.replace(f + ".tmp", f)
     except OSError:
         pass
+# Due finestre che chiudono la stessa sessione nello stesso momento (#7417, 15/12/2026): il segno della copia nasce a
+# ripresa fatta, e fino ad allora partivano due /fine. La prima prenota il congedo, l'altra riprova dopo
+# CONGEDO_RIPROVA_MS (60 s) e trova /fine in corso o già fatto. Dura meno di quella attesa: se la prima cade, tocca all'altra.
+PRESA_S = 55
+def prenota(chi_):
+    f = os.path.join(congedi_, chi_ + ".presa")
+    try:
+        os.makedirs(congedi_, exist_ok=True)
+        if os.path.exists(f) and time.time() - os.path.getmtime(f) >= PRESA_S:
+            os.remove(f)
+        os.close(os.open(f, os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+        return True
+    except FileExistsError:
+        return False
+    except OSError:
+        return True  # senza prenotazione il congedo va avanti come prima
+def libera():
+    """Il congedo è finito: c'è il segno della copia, oppure la ripresa è fallita e chiunque può riprovare."""
+    try:
+        os.remove(os.path.join(congedi_, str(a.get("lavoro") or a["riprendi"]) + ".presa"))
+    except OSError:
+        pass
 if a.get("congedo"):
     gia = gia_congedata(a["riprendi"])
     if gia:
         esci(gia=gia, fidata=True, cartella=base)
+    if a.get("verifica") and not prenota(str(a.get("lavoro") or a["riprendi"])):
+        esci(inCorso=True, cartella=base)
 if a.get("verifica"):
     # solo la prova, prima di claude stop: riprendi_con non ferma una sessione che poi non riparte
     esci(fidata=fidata(base), cartella=base)
@@ -1366,8 +1390,11 @@ if a.get("stessa"):
             continue
         if nuovo and a.get("congedo"):
             segna_congedo(a["riprendi"], nuovo)
+            libera()
         break
     else:
+        if a.get("congedo"):
+            libera()
         # cosa ha risposto claude --bg (#6989, 1/12/2026): il solo "non riparte" non diceva se la ripresa era
         # stata rifiutata, se era nata altrove o se il processo era arrivato dopo l'attesa
         detto = [x.strip() for x in ((r.stdout or "") + "\n" + (r.stderr or "")).splitlines()
@@ -2855,6 +2882,8 @@ def _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, v
         return dict({"errore": d["errore"], **({"copia": d["copia"]} if d.get("copia") else {})}, **segni(d, "permesso", "sparita"))
     if d.get("gia"):  # un altro congedo l'ha già fatto: niente è nato
         return {"gia": d["gia"], "fidata": True}
+    if d.get("inCorso"):  # un altro congedo è a metà (#7417): niente è nato
+        return {"inCorso": True}
     if verifica:  # {"fidata": True|False|None, "cartella"}: niente è nato
         return {"fidata": d.get("fidata"), "cartella": d.get("cartella")}
     if not d.get("id") or not d.get("claude"):
@@ -2963,7 +2992,7 @@ def schermo(testo, quante=12):
     return viste[-quante:]
 
 
-VERBI = ("logs", "stop", "respawn", "rm")
+VERBI = ("logs", "stop", "respawn", "rm", "prova")
 ID = re.compile(r"[0-9A-Za-z][0-9A-Za-z-]{3,63}")
 
 # Gira sulla macchina della sessione quando hc exec non trova claude (#5555): sui Mac hc exec parte con
@@ -3174,6 +3203,8 @@ elif regola == "risposta":
         no("è aperta in un'altra scheda", True)
 else:
     no("regola sconosciuta: %s" % regola)
+if verbo == "prova":  # solo il controllo, per il /fine scritto nella sessione viva (#7417)
+    raise SystemExit(0)
 raise SystemExit(subprocess.call([cl, verbo, sid], stdin=subprocess.DEVNULL))
 '''
 RIFIUTO = 75
@@ -3226,14 +3257,15 @@ def azione(nome, verbo, sid, congedo=False, regola=None):
 
     rm e respawn, e stop con `congedo`, passano dal controllo fresco di PRIMA sulla macchina della
     sessione (#5636). Un rifiuto torna {errore, rifiutata: True, viva} e va nel registro. `regola` sceglie
-    un altro controllo di PRIMA per lo stop (risposta, #5721) o per respawn (ripresa, di Sposta)."""
+    un altro controllo di PRIMA per lo stop (risposta, #5721) o per respawn (ripresa, di Sposta). Il verbo
+    prova, sempre con una `regola`, fa solo il controllo (#7417)."""
     if verbo not in VERBI:
         return {"errore": "azione sconosciuta: %s" % verbo}
     if not ID.fullmatch(sid or ""):  # mai un'opzione come --all
         return {"errore": "id di sessione non valido"}
     qui = nome in (None, "", "qui")
-    regola = (regola if regola and verbo in ("stop", "respawn") else verbo if verbo in CONTROLLATI
-              else "congedo" if congedo and verbo == "stop" else None)
+    regola = (regola if regola and verbo in ("stop", "respawn", "prova") else verbo if verbo in CONTROLLATI
+              else "congedo" if congedo and verbo == "stop" or verbo == "prova" else None)
     if verbo == "respawn":
         s = servizio(nome)
         if s.get("errore"):
@@ -3291,6 +3323,14 @@ def riprendi_con(nome, sid_lavoro, session_id, prompt, cartella=None, regola="co
     # Solo un "no" sicuro ferma il congedo; una prova che non risponde lascia il percorso di prima.
     if cartella:
         prova = nasci(nome, "", None, cartella, riprendi=session_id, stessa=True, lavoro=sid_lavoro, verifica=True, congedo=unica)
+        if prova.get("inCorso"):  # un'altra finestra la sta chiudendo (#7417): si riprova, come con una macchina muta
+            return {"errore": "un'altra finestra la sta già chiudendo", "fermata": False, "irraggiungibile": True, "inCorso": True}
+        # /fine nella sessione viva non passa dallo stop, e quindi nemmeno da PRIMA (#7417): con una scheda aperta
+        # altrove Volta scriveva /fine e poi rifiutava lo stop, e la sessione restava aperta
+        if unica and (prova.get("fidata") is False or prova.get("sparita") or prova.get("permesso")):
+            libera = azione(nome, "prova", sid_lavoro, regola=regola)
+            if libera.get("rifiutata") or libera.get("irraggiungibile"):
+                return dict({"errore": libera["errore"], "fermata": False}, **segni(libera, "rifiutata", "irraggiungibile"))
         if prova.get("fidata") is False:
             dove = prova.get("cartella") or cartella
             return {"errore": "Claude non riprende in background una sessione in %s (cartella non fidata): la lascio "
