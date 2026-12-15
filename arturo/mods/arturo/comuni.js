@@ -4,8 +4,8 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, props, openOverlay, closeOverlay, window, exec, home, shared, setShared, notify, run, settings, appHome, readTextFile, writeTextFile, layout } from "herdr";
 import * as herdr from "herdr";
-import { cartellaNota } from "./nota.js";
-import { altreMacchine, dove, nomeMacchina, registra } from "./dati.js";
+import { cartellaNota, SCATTA } from "./nota.js";
+import { altreMacchine, config, dove, nomeMacchina, registra } from "./dati.js";
 import { inNascita } from "./aperture.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { rigaMod, inMuto, conMuto, conOpzione, sceltaAccanto, conMisura, misuraAccanto } from "./sessioni.js";
@@ -393,10 +393,12 @@ export function apriCompito(testo = "") {
 // (l'id di una nota, dall'elenco) il velo si apre già sulla scheda di quella nota.
 export async function apriNota(apri = null) {
   const cartella = cartellaNota(home());
+  const py = (await config()).arturo[0];
+  let scatto = false;
   try {
-    await exec("sh", ["-c", 'mkdir -p "$1" && h=$(command -v herdr-app || echo "$HOME/.local/bin/herdr-app") && "$h" shot "$1/finestra.png"', "sh", cartella], {});
+    scatto = (await exec(py, ["-c", SCATTA, cartella], { timeout: 30000 })).code === 0;
   } catch { /* senza screenshot la nota parte lo stesso */ }
-  openOverlay({ mod: "arturo", props: { parte: "nota", cartella, apri }, kind: "dialog", width: 1, height: 1, frame: "none", modal: true });
+  openOverlay({ mod: "arturo", props: { parte: "nota", cartella, apri, scatto, py }, kind: "dialog", width: 1, height: 1, frame: "none", modal: true });
 }
 
 // ⌘⇧E, o il conteggio nella barra di stato: l'elenco delle note del progetto (noteui.js).

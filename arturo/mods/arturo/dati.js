@@ -1021,13 +1021,23 @@ export async function nomiProgetti() {
   return m ? m.map((p) => (p.cartella ? p.nome : p.slug)).filter(Boolean) : cartelle();
 }
 
-// Le cartelle della base dei progetti, dalla più recente.
+// Le cartelle della base dei progetti, dalla più recente. Python e non `ls`, che su Windows non c'è (#7492);
+// in JSON, così un nome con gli accenti arriva intero da ogni console.
+export const LEGGI_CARTELLE = [
+  "import json, os, sys",
+  "o = []",
+  "for n in os.listdir(sys.argv[1]):",
+  "    p = os.path.join(sys.argv[1], n)",
+  "    try:",
+  "        if n[0] not in '._' and os.path.isdir(p): o.append((-os.path.getmtime(p), n))",
+  "    except OSError: pass",
+  "print(json.dumps([n for _, n in sorted(o)]))",
+].join("\n");
 export async function cartelle() {
   try {
     const c = await config();
-    const r = await exec("sh", ["-c", 'cd "$1" 2>/dev/null && ls -td -- */ 2>/dev/null', "sh", c.base], { timeout: 15000 });
-    if (r.code !== 0) return [];
-    return r.stdout.split("\n").map((d) => d.trim().replace(/\/$/, "")).filter((d) => d && !d.startsWith("_") && !d.startsWith("."));
+    const r = await exec(c.arturo[0], ["-c", LEGGI_CARTELLE, c.base], { timeout: 15000 });
+    return r.code === 0 ? JSON.parse(r.stdout) : [];
   } catch {
     return [];
   }

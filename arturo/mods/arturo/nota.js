@@ -15,7 +15,32 @@ export function cartellaNota(home, d = new Date()) {
 // La cartella di un velo chiuso senza nota (Esc, annulla, o solo una risposta a una nota esistente): apriNota()
 // ci ha già messo finestra.png, e senza nota.json nessuno la legge né la toglie (rev-5/12 n.6). Toglie solo lo
 // screenshot e la cartella vuota: con nota.json o con altri file la cartella resta.
-export const VELO_SENZA_NOTA = '[ -e "$1/nota.json" ] || { rm -f "$1/finestra.png"; rmdir "$1"; } 2>/dev/null; exit 0';
+// Python e non sh, che su Windows non c'è (#7492): lo lancia il Python di arturo.json, come LEGGI_NOTE.
+export const VELO_SENZA_NOTA = [
+  "import os, sys",
+  "d = sys.argv[1]",
+  "if not os.path.exists(os.path.join(d, 'nota.json')):",
+  "    for fai, p in ((os.remove, os.path.join(d, 'finestra.png')), (os.rmdir, d)):",
+  "        try: fai(p)",
+  "        except OSError: pass",
+].join("\n");
+
+// Lo screenshot della finestra prima del velo: crea la cartella della nota e lancia `shot` con il programma di
+// Volta, cercato nell'ordine di herdr_app() di volta_mod.py (la Volta installata, il PATH, ~/.local/bin).
+// Esce 0 solo se finestra.png c'è davvero: da lì nota.json sa se dichiararla.
+export const SCATTA = [
+  "import os, shutil, subprocess, sys",
+  "d, casa, win = sys.argv[1], os.path.expanduser('~'), os.name == 'nt'",
+  "os.makedirs(d, exist_ok=True)",
+  "if win: volta = os.path.join(os.environ.get('LOCALAPPDATA') or os.path.join(casa, 'AppData', 'Local'), 'Programs', 'volta-celeste', 'herdr-app.exe')",
+  "else: volta = os.path.join(casa, 'Applications', 'Volta.app', 'Contents', 'MacOS', 'Volta')",
+  "posti = [volta, shutil.which('herdr-app'), os.path.join(casa, '.local', 'bin', 'herdr-app' + ('.exe' if win else ''))]",
+  "app = next((p for p in posti if p and os.path.isfile(p)), None)",
+  "if not app: sys.exit('herdr-app non trovato')",
+  "png = os.path.join(d, 'finestra.png')",
+  "r = subprocess.run([app, 'shot', png], stdin=subprocess.DEVNULL, timeout=25, creationflags=0x08000000 if win else 0)",
+  "sys.exit(0 if r.returncode == 0 and os.path.isfile(png) else 1)",
+].join("\n");
 
 // Le misure che servono a regione(), dal layout vivo (layout() di herdr) e dalle misure che le parti riportano
 // in shared arturo.misura.<parte>: divisore fra barra e lavoro, padding e gap attorno alla sessione, pannello
@@ -310,9 +335,10 @@ const ultimo = (c) => String(c ?? "").split(/[\\/]/).filter(Boolean).pop() ?? nu
 
 // { dati, argv } oppure null se il testo è vuoto. argv è null senza progetto: la nota resta nella cartella.
 // nota.json versione 2: id, numero fra le note aperte, tipo, dove, stato, filo delle risposte, todo.
+// `scatto`: finestra.png c'è; senza, screenshot è null e la riga del todo non la promette.
 // `chi`: l'autore, cioè chi usa la finestra (chiave chi di arturo.json; senza, il nome di serie).
 export const AUTORE_DI_SERIE = "tu";
-export function nota({ testo, x, y, larghezza, altezza, progetto, cartella, schermo, quando, dove, tipo, numero, chi }) {
+export function nota({ testo, x, y, larghezza, altezza, progetto, cartella, schermo, quando, dove, tipo, numero, chi, scatto }) {
   const t = String(testo ?? "").replace(/\s+/g, " ").trim();
   if (!t) return null;
   const punto = { x: Math.round(x), y: Math.round(y) };
@@ -321,13 +347,13 @@ export function nota({ testo, x, y, larghezza, altezza, progetto, cartella, sche
   const dati = { versione: 2, id: ultimo(cartella), numero: Number.isInteger(numero) ? numero : 1, quando, tipo: k,
     testo: t, punto, finestra, progetto: progetto || null, schermo: schermo || null, dove: { ...VUOTO, ...(dove ?? {}) },
     stato: "aperta", chiusa_quando: null, riassunto: null, motivo: null,
-    filo: [{ chi: chi || AUTORE_DI_SERIE, quando, testo: t }], todo: null, screenshot: "finestra.png" };
+    filo: [{ chi: chi || AUTORE_DI_SERIE, quando, testo: t }], todo: null, screenshot: scatto ? "finestra.png" : null };
   const breve = t.length > 110 ? t.slice(0, 110).replace(/\s+\S*$/, "") + "…" : t;
   const riga = `Tipo: ${etichettaTipo(k).toLowerCase()}. Punto ${punto.x},${punto.y} su una finestra di ${finestra.larghezza}x${finestra.altezza}` +
     (schermo ? `, schermata ${schermo}` : "") +
     (dove?.blocco ? `, parte ${dove.blocco}` : "") +
     (dove?.elemento?.id ? `, su ${dove.elemento.nome ?? dove.elemento.id} (${dove.elemento.id})` : "") + (dove?.cwd ? ` (terminale in ${dove.cwd})` : "") +
-    `. Nota e screenshot in ${cartella}. Per partire: arturo note mostra ${dati.id}`;
+    `. ${scatto ? "Nota e screenshot" : "Nota, senza screenshot,"} in ${cartella}. Per partire: arturo note mostra ${dati.id}`;
   const argv = progetto
     ? ["aggiungi", "--progetto", progetto, "--chi", "io", "--quando", "oggi", "--note", riga, "--json", "--", `Nota sulla finestra: ${breve}`]
     : null;

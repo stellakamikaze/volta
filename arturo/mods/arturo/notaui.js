@@ -2,7 +2,7 @@
 // All'apertura il velo mostra le note aperte del progetto come segni numerati: un clic su un segno apre la
 // nota col suo filo, e da lì chi usa la finestra risponde, la dà per risolta o la scarta. Un clic altrove sceglie il
 // punto di una nota nuova: il segno nel punto, le pastiglie del tipo e il campo accanto; Invio manda, Esc
-// annulla. Lo screenshot lo fa barra.js prima di aprire il velo, nella cartella che arriva nei props.
+// annulla. Lo screenshot lo fa apriNota() di comuni.js prima di aprire il velo; cartella ed esito arrivano nei props.
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
@@ -91,7 +91,7 @@ export class Nota {
     this.aperta = null;     // la nota della scheda aperta
     this.progetto = null;
     this.cartella = props()?.cartella ?? null;  // quella dello screenshot di apriNota()
-    this.py = "python3";
+    this.py = props()?.py ?? "python3";  // già da apriNota(): il velo si può chiudere prima di config()
     this.input = InputState.new({ placeholder: "Cosa non va, o cosa vorresti?" });
     this.input.on("submit", (_e, cx) => this.manda(cx));
     this.risposta = InputState.new({ placeholder: "Rispondi, o scrivi perché la chiudi" });
@@ -123,7 +123,7 @@ export class Nota {
   async close() {
     segui(false);
     if (!this.cartella) return;
-    try { await exec("sh", ["-c", VELO_SENZA_NOTA, "sh", this.cartella], {}); } catch { /* resta la cartella */ }
+    try { await exec(this.py, ["-c", VELO_SENZA_NOTA, this.cartella], { timeout: 10000 }); } catch { /* resta la cartella */ }
   }
 
   manda(cx) {
@@ -149,7 +149,8 @@ export class Nota {
     const dove = await doveNota(this.punto, this.misura);
     const aperte = progetto === this.progetto ? this.aperte : noteAperte(this.tutte.map((x) => x.nota), progetto);
     const n = nota({ testo: this.input.value(), ...this.punto, ...this.misura, progetto, cartella, schermo,
-      quando: new Date().toISOString(), dove, tipo: this.tipo, numero: prossimoNumero(aperte), chi: c.chi });
+      quando: new Date().toISOString(), dove, tipo: this.tipo, numero: prossimoNumero(aperte), chi: c.chi,
+      scatto: props().scatto === true });
     if (!n) return;
     const file = `${cartella}/nota.json`;
     let scritto = null;

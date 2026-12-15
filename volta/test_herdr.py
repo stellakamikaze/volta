@@ -1122,9 +1122,10 @@ HZ256 il capo con Volta chiusa e un'altra macchina che dorme (revisione del 5/12
       del capo parte da sessioni.json anche vecchio, così la macchina resta nell'elenco con le sue righe
       vecchia. La sessione che lavora là tiene il progetto e il lead non nasce doppio; le righe del suo
       registro restano in capo-registri.json, e un elenco che non si legge non azzera il file.
-HZ257 il velo chiuso senza nota (rev-5/12 n.6, con node e sh): apriNota() salva finestra.png prima di sapere se
+HZ257 il velo chiuso senza nota (rev-5/12 n.6, con node; dal 15/12 in Python, #7492): apriNota() salva finestra.png prima di sapere se
       nascerà una nota. Alla chiusura il velo esegue VELO_SENZA_NOTA di nota.js: senza nota.json toglie lo
-      screenshot e la cartella; con nota.json, o con altri file, la cartella resta.
+      screenshot e la cartella; con nota.json, o con altri file, la cartella resta. SCATTA esce 0 solo se
+      finestra.png c'è davvero; nessuno dei tre file lancia sh.
 HZ258 le sessioni del progetto a ogni apertura (9/12/2026, richiesta: "ogni volta che il progetto si apre"):
       apri senza todo passa da apriTutte col gruppo del progetto (gruppoDel, mai il gruppo piegato di una macchina
       giù); con un todo Claude va prima sul todo e le altre sessioni entrano dietro solo se lo spazio c'era già.
@@ -1811,7 +1812,7 @@ PROVA_NOTA = r"""
 import { nota, cartellaNota, progettoNota } from %s;
 const base = { x: 412.6, y: 233.2, larghezza: 1440, altezza: 900, cartella: "/casa/.claude/data/note-finestra/x", schermo: "Ricette", quando: "2026-11-09T09:00:00Z" };
 console.log(JSON.stringify({
-  piena: nota({ ...base, testo: "  Il   pulsante è troppo piccolo ", progetto: "prova" }),
+  piena: nota({ ...base, testo: "  Il   pulsante è troppo piccolo ", progetto: "prova", scatto: true }),
   vuota: nota({ ...base, testo: "   ", progetto: "prova" }),
   senza: nota({ ...base, testo: "ciao", progetto: null }),
   cartella: cartellaNota("/casa", new Date(2026, 10, 9, 9, 5, 7)),
@@ -1829,7 +1830,7 @@ def hz14(repo: Path, casa: Path) -> str | None:
     barra = (mod / "barra.js").read_text(encoding="utf-8")
     # apriNota sta in comuni.js dal passo 3 di #5117: la usano la barra e l'elenco delle note.
     corpo = (mod / "comuni.js").read_text(encoding="utf-8").split("export async function apriNota(apri = null) {", 1)[-1].split("\n}\n", 1)[0]
-    if 'else if (c === "nota") this.lungo(c, cx, () => apriNota(arg));' not in barra or corpo.find(" shot ") < 0 or corpo.find(" shot ") > corpo.find("openOverlay("):
+    if 'else if (c === "nota") this.lungo(c, cx, () => apriNota(arg));' not in barra or not 0 <= corpo.find('exec(py, ["-c", SCATTA, cartella]') < corpo.find("openOverlay("):
         return "barra.js non fa lo screenshot prima di aprire il velo delle note"
     if 'arturo = leggi("arturo.json") or {}' not in (repo / INSTALLA).read_text(encoding="utf-8"):
         return "l'installatore riscrive arturo.json perdendo note_progetto"
@@ -1851,6 +1852,8 @@ def hz14(repo: Path, casa: Path) -> str | None:
     if (d["testo"], d["punto"], d["finestra"], d["progetto"], d["screenshot"]) != (
             "Il pulsante è troppo piccolo", {"x": 413, "y": 233}, {"larghezza": 1440, "altezza": 900}, "prova", "finestra.png"):
         return f"nota.json non porta testo, punto, finestra e progetto: {d}"
+    if g["senza"]["dati"]["screenshot"] is not None:
+        return "nota.json dichiara uno screenshot che non c'è"
     if g["cartella"] != "/casa/.claude/data/note-finestra/2026-11-09_09-05-07":
         return f"cartella della nota sbagliata: {g['cartella']}"
     if (g["scelto"], g["aperto"]) != ("arturo", "ricette"):
@@ -2394,7 +2397,7 @@ def hz28(repo: Path, casa: Path) -> str | None:
         ("main.js", "note: Note, casa: Casa,", "main.js non monta la parte note"),
         ("barra.js", 'else if (c === "note") apriElenco();', "il comando arturo.note non apre l'elenco"),
         ("barra.js", 'else if (c === "nota") this.lungo(c, cx, () => apriNota(arg));', "arturo.nota-<id> non apre il velo su quella nota"),
-        ("comuni.js", 'props: { parte: "nota", cartella, apri }', "il velo non riceve la nota da aprire"),
+        ("comuni.js", 'props: { parte: "nota", cartella, apri, scatto, py }', "il velo non riceve la nota da aprire"),
         ("comuni.js", 'props: { parte: "note" }', "apriElenco non apre la parte note"),
         ("comuni.js", 'elenco: "⌘⇧E"', "tasti() non dice ⌘⇧E sui Mac"),
         ("comuni.js", 'elenco: "Ctrl+Shift+I"', "tasti() non dice Ctrl+Shift+I fuori dal Mac"),
@@ -7458,6 +7461,21 @@ def hz137(repo: Path, casa: Path) -> str | None:
     finally:
         capo.remoto = vero
         os.environ.pop("VOLTA_CACHE") if prima is None else os.environ.__setitem__("VOLTA_CACHE", prima)
+    # #7492: la chiamata al modello parte senza il contesto di una sessione (circa 16.000 token a giro)
+    visti, corri, finto = [], capo.corri, os.environ.pop("VOLTA_CAPO_MODELLO", None)
+    capo.corri = lambda argv, attesa, env=None, entrata=None: (
+        visti.append((argv, env, entrata)), subprocess.CompletedProcess(argv, 0, "{}", ""))[1]
+    try:
+        capo.modello("carte", [])
+    finally:
+        capo.corri = corri
+        if finto is not None:
+            os.environ["VOLTA_CAPO_MODELLO"] = finto
+    argv, env, entrata = visti[0]
+    if (entrata != "carte" or argv[argv.index("--model") + 1] != "opus" or "--system-prompt" not in argv
+            or json.loads(argv[argv.index("--settings") + 1]) != {"disableAllHooks": True, "outputStyle": "default"}
+            or env.get("CLAUDE_CODE_DISABLE_CLAUDE_MDS") != "1" or env.get("CLAUDE_CODE_DISABLE_AUTO_MEMORY") != "1"):
+        return f"il giro orario carica nel modello il contesto di una sessione: {argv}"
     if preso != carte:
         return f"prendi non legge i giudizi con un separatore Unicode in un riassunto: {str(preso)[:200]}"
     if os.name == "nt":
@@ -11819,12 +11837,26 @@ def hz110(repo: Path, casa: Path) -> str | None:
     for pezzo, perche in (('if (passo.fai === "appeso") return { ok: false, errore: ARTURO_APPESO };', "un comando appeso non ferma i lanci nuovi"),
                           ('if (passo.fai === "aspetta") return voli[chiave].p;', "due chiamate uguali lanciano due processi"),
                           ("if (r.errore === ARTURO_APPESO) voli[chiave] = { da: voli[chiave].da, appeso: Date.now() };", "un comando appeso non si ricorda"),
-                          ("c.base], { timeout: 15000 });", "cartelle() aspetta i 30 s di serie")):
+                          ('exec(c.arturo[0], ["-c", LEGGI_CARTELLE, c.base], { timeout: 15000 });', "cartelle() non usa il Python di arturo.json o aspetta i 30 s di serie")):
         if pezzo not in dj:
             return f"dati.js: {perche}"
     node = shutil.which("node")
     if not node:
         return None
+    # cartelle() (#7492): solo cartelle, dalla più recente, senza quelle che cominciano con _ o un punto
+    elenco = dj.split("export const LEGGI_CARTELLE = ", 1)[-1].split(";\n", 1)[0]
+    r = subprocess.run([node, "-e", f"console.log(JSON.stringify({elenco}))"], capture_output=True, text=True,
+                       encoding="utf-8", timeout=30)
+    if r.returncode != 0:
+        return f"LEGGI_CARTELLE non si legge: {r.stderr.strip()[:160]}"
+    base = casa / "progetti"
+    for i, nome in enumerate(("vecchio", "Città nuova", "_archivio", ".git")):
+        (base / nome).mkdir(parents=True)
+        os.utime(base / nome, (1700000000 + i, 1700000000 + i))
+    (base / "file.txt").write_text("x", encoding="utf-8")
+    r = subprocess.run([sys.executable, "-c", json.loads(r.stdout), str(base)], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0 or json.loads(r.stdout) != ["Città nuova", "vecchio"]:
+        return f"cartelle() non elenca i progetti dal più recente: {(r.stdout or r.stderr).strip()[:160]}"
     shutil.copyfile(mod / "sessioni.js", casa / "sessioni.mjs")
     r = subprocess.run([node, "--input-type=module", "-e", PROVA_VOLO % json.dumps((casa / "sessioni.mjs").as_uri())],
                        capture_output=True, text=True, encoding="utf-8", timeout=30)
@@ -19247,30 +19279,55 @@ def hz257(repo: Path, casa: Path) -> str | None:
     """Il velo chiuso senza nota toglie la cartella con il solo screenshot (rev-5/12 n.6)."""
     mod = repo / "shared/volta/mods/arturo"
     ui = (mod / "notaui.js").read_text(encoding="utf-8")
-    if ('await exec("sh", ["-c", VELO_SENZA_NOTA, "sh", this.cartella], {});' not in ui
+    if ('await exec(this.py, ["-c", VELO_SENZA_NOTA, this.cartella], { timeout: 10000 });' not in ui
+            or 'this.py = props()?.py ?? "python3";' not in ui or "scatto: props().scatto === true" not in ui
             or "this.cartella = props()?.cartella ?? null;" not in ui):
         return "notaui.js non toglie alla chiusura la cartella dello screenshot senza nota"
-    node, sh = shutil.which("node"), shutil.which("sh")
-    if not node or not sh:
+    for f in ("comuni.js", "notaui.js", "dati.js"):
+        if 'exec("sh"' in (mod / f).read_text(encoding="utf-8"):
+            return f"{f} lancia sh, che su Windows non c'è"
+    node = shutil.which("node")
+    if not node:
         return None
     copia = casa / "nota.mjs"
     shutil.copyfile(mod / "nota.js", copia)
     r = subprocess.run([node, "--input-type=module", "-e",
-                        f"const m = await import({json.dumps(copia.as_uri())}); console.log(JSON.stringify(m.VELO_SENZA_NOTA));"],
+                        f"const m = await import({json.dumps(copia.as_uri())}); "
+                        "const n = (scatto) => m.nota({ testo: 'x', x: 1, y: 1, larghezza: 9, altezza: 9, cartella: '/c/x', scatto }).dati.screenshot; "
+                        "console.log(JSON.stringify([m.VELO_SENZA_NOTA, m.SCATTA, n(true), n(false)]));"],
                        capture_output=True, text=True, timeout=30)
     if r.returncode != 0:
         return f"nota.js non gira: {(r.stderr or r.stdout).strip()[:160]}"
-    comando = json.loads(r.stdout.strip().splitlines()[-1])
-    if not isinstance(comando, str):
-        return "nota.js non esporta VELO_SENZA_NOTA"
+    comando, scatta, *scatti = json.loads(r.stdout.strip().splitlines()[-1])
+    if scatti != ["finestra.png", None]:
+        return f"nota.json dichiara uno screenshot che non c'è: {scatti}"
+    if not isinstance(comando, str) or not isinstance(scatta, str):
+        return "nota.js non esporta VELO_SENZA_NOTA o SCATTA"
     base = casa / "note-finestra"
+    # SCATTA con un'app finta nel posto della Volta installata: esce 0 solo se finestra.png c'è. Su Windows
+    # il posto vuole un .exe vero: lì si prova solo il giro senza programma.
+    finta = casa / "Applications/Volta.app/Contents/MacOS/Volta"
+    env = {**os.environ, "HOME": str(casa), "USERPROFILE": str(casa), "LOCALAPPDATA": str(casa / "locale"), "PATH": str(casa / "vuoto")}
+    giri = [("senza programma", None, False)]
+    if os.name != "nt":
+        giri += [("con lo scatto", '#!/bin/sh\n[ "$1" = shot ] && echo x > "$2"\n', True),
+                 ("uscita 0 senza file", "#!/bin/sh\nexit 0\n", False), ("uscita 2", "#!/bin/sh\nexit 2\n", False)]
+    for i, (nome, corpo, atteso) in enumerate(giri):
+        if corpo:
+            finta.parent.mkdir(parents=True, exist_ok=True)
+            finta.write_text(corpo, encoding="utf-8")
+            finta.chmod(0o755)
+        d = casa / "scatti" / f"à {i}"
+        r = subprocess.run([sys.executable, "-c", scatta, str(d)], capture_output=True, text=True, timeout=30, env=env)
+        if not d.is_dir() or (r.returncode == 0) != atteso or (d / "finestra.png").exists() != atteso:
+            return f"SCATTA sbaglia {nome}: esce {r.returncode} {r.stderr.strip()[-120:]}"
     casi = {"solo-scatto": ["finestra.png"], "con-nota": ["finestra.png", "nota.json"], "altro": ["finestra.png", "altro.txt"]}
     for nome, file in casi.items():
         (base / nome).mkdir(parents=True)
         for f in file:
             (base / nome / f).write_text("x", encoding="utf-8")
     for nome in casi:
-        r = subprocess.run([sh, "-c", comando, "sh", (base / nome).as_posix()], capture_output=True, text=True, timeout=30)
+        r = subprocess.run([sys.executable, "-c", comando, str(base / nome)], capture_output=True, text=True, timeout=30)
         if r.returncode != 0:
             return f"VELO_SENZA_NOTA esce {r.returncode} su {nome}: il velo vedrebbe un errore"
     if (base / "solo-scatto").exists():
@@ -24904,6 +24961,7 @@ VELENI = [
     ('HZ144', 'shared/volta/mods/arturo/volta_carte.py', '"scelta": 200, "nota": 300,', '"scelta": 200,'),
     ('HZ144', 'shared/volta/mods/arturo/volta_carte.py', '            blocca(chiuso)\n', '            pass\n'),
     ('HZ144', 'shared/volta/mods/arturo/volta_capo.py', ' con la nota \\"%s\\"" % taglia(r.get("nota"), 200) if r.get("nota") else ""', ' " if False else ""'),
+    ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', 'CLAUDE_CODE_DISABLE_CLAUDE_MDS="1", ', ''),
     ('HZ137', 'shared/volta/mods/arturo/volta_capo.py', '    riga = (out.strip().split("\\n") or [""])[-1]','    riga = (out.strip().splitlines() or [""])[-1]'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', 'reversibile": g.get("reversibile") is True and c["tipo"] not in SOLO_PERSONA,', 'reversibile": g.get("reversibile") is True,'),
     ('HZ139', 'shared/volta/mods/arturo/volta_capo.py', ' or (c["opzioni"] and rac not in c["opzioni"]) or', ' or'),
@@ -25705,7 +25763,10 @@ VELENI = [
     ("HZ260", "shared/volta/mods/arturo/vista.js", "        if (this.sopra !== prima || this.chiedo[k] !== chiesto) cx.notify();\n", "        cx.notify();\n"),
     ("HZ260", "shared/volta/mods/arturo/vista.js", "apriTutte(g.chiave, g).catch((e) => notify(", "apriTutte(g.chiave, g).then((e) => notify("),
     ("HZ259", "shared/volta/mods/arturo/dati.js", "      : SEGNI_CMD.test(percorso) ? await exec(", "      : false ? await exec("),
-    ("HZ257", "shared/volta/mods/arturo/nota.js", '[ -e "$1/nota.json" ] || ', ''),
+    ("HZ257", "shared/volta/mods/arturo/nota.js", "if not os.path.exists(os.path.join(d, 'nota.json')):", "if True:"),
+    ("HZ257", "shared/volta/mods/arturo/nota.js", " and os.path.isfile(png) else 1)", " else 1)"),
+    ("HZ257", "shared/volta/mods/arturo/nota.js", 'screenshot: scatto ? "finestra.png" : null', 'screenshot: "finestra.png"'),
+    ("HZ110", "shared/volta/mods/arturo/dati.js", "o.append((-os.path.getmtime(p), n))", "o.append((os.path.getmtime(p), n))"),
     ("HZ255", "shared/volta/mods/arturo/notaui.js", 'const progetto = progettoNota(c.note_progetto, eProgetto(s) ? s.name : null);', 'const progetto = progettoNota(c.note_progetto, s && !s.machine && s.named ? s.name : null);'),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", 'const atteso = (t) => `--titolo-atteso=${t.titolo}`;', 'const atteso = (t) => `--titolo=${t.titolo}`;'),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", '...(testo ? ["--", testo] : [])', '...(testo ? [testo] : [])'),

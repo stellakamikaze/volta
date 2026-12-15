@@ -285,6 +285,9 @@ Rispondi solo con un oggetto JSON, senza testo intorno:
 """
 
 
+SISTEMA_CAPO = "Giudichi carte e rispondi solo con l'oggetto JSON chiesto."
+
+
 def modello(prompt, avvisi):
     """Il testo del modello, o None. VOLTA_CAPO_MODELLO: "spento" salta il passo, un file ne fa le veci (banco)."""
     finto = os.environ.get("VOLTA_CAPO_MODELLO")
@@ -297,9 +300,15 @@ def modello(prompt, avvisi):
         except OSError as e:
             avvisi.append("il modello finto non si legge: %s" % taglia(e, 120))
             return None
-    argv = ["claude", "-p", "--model", "opus", "--tools", "", "--strict-mcp-config", "--output-format", "text"]
+    # Senza il contesto di una sessione (#7492, 15/12/2026), come volta_compito.py: CLAUDE.md, memoria, hook, stile di
+    # risposta e prompt di serie pesavano circa 16.000 token a giro, e le istruzioni stanno già tutte nel prompt.
+    # La trascrizione resta: conta_opus.py ci conta i giri.
+    argv = ["claude", "-p", "--model", "opus", "--tools", "", "--strict-mcp-config", "--output-format", "text",
+            "--settings", '{"disableAllHooks":true,"outputStyle":"default"}', "--system-prompt", SISTEMA_CAPO]
+    env = dict(con_path(), ARTURO_TITOLO_FIGLIO="1", CLAUDE_CODE_DISABLE_CLAUDE_MDS="1", CLAUDE_CODE_DISABLE_AUTO_MEMORY="1")
+    env.pop("CLAUDECODE", None)
     try:
-        r = corri(argv, ATTESA_MODELLO, env=con_path(), entrata=prompt)
+        r = corri(argv, ATTESA_MODELLO, env=env, entrata=prompt)
     except (OSError, subprocess.TimeoutExpired) as e:
         avvisi.append("il modello non risponde: %s" % taglia(e, 140))
         return None
