@@ -205,7 +205,7 @@ def temporanea(prefisso: str) -> Path:
 
 
 def pulisci() -> None:
-    """Ogni casa finta pesa circa 14 MB: il 15/12/2026 sul Mac mini ce n'erano 184, per 1,9 GB (#7590)."""
+    """Ogni casa finta pesa circa 14 MB, e lasciarle riempie il disco (#7590)."""
     while CARTELLE:
         t = CARTELLE.pop()
         shutil.rmtree(t, ignore_errors=True)
