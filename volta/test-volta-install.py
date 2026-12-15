@@ -196,8 +196,25 @@ class Banco:
         return None
 
 
+CARTELLE: list = []  # le cartelle temporanee del caso in corso: le toglie pulisci()
+
+
+def temporanea(prefisso: str) -> Path:
+    CARTELLE.append(Path(tempfile.mkdtemp(prefix=prefisso)))
+    return CARTELLE[-1]
+
+
+def pulisci() -> None:
+    """Ogni casa finta pesa circa 14 MB: il 15/12/2026 sul Mac mini ce n'erano 184, per 1,9 GB (#7590)."""
+    while CARTELLE:
+        t = CARTELLE.pop()
+        shutil.rmtree(t, ignore_errors=True)
+        if t.exists():
+            print("volta-install: non riesco a togliere la cartella temporanea %s" % t)
+
+
 def nuovo(script: Path) -> Banco:
-    return Banco(Path(tempfile.mkdtemp(prefix="banco-install-")), script)
+    return Banco(temporanea("banco-install-"), script)
 
 
 def vi01(script: Path) -> str | None:
@@ -590,6 +607,8 @@ def corri(script: Path, casi: list) -> list:
             continue
         except Exception as e:  # noqa: BLE001 un caso che si rompe è rosso, col motivo
             motivo = "%s: %s" % (type(e).__name__, e)
+        finally:
+            pulisci()
         if motivo:
             rossi.append((caso, motivo))
     return rossi
@@ -603,7 +622,7 @@ def avvelena() -> int:
             print("VELENO %s SENZA BERSAGLIO: %r c'è %d volte" % (caso, vecchio, testo.count(vecchio)))
             vivi += 1
             continue
-        d = Path(tempfile.mkdtemp(prefix="veleno-install-"))
+        d = temporanea("veleno-install-")
         copia = d / "install.sh"
         copia.write_text(testo.replace(vecchio, nuovo_testo), encoding="utf-8")
         rossi = corri(copia, [caso])
