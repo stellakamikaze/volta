@@ -23005,8 +23005,10 @@ def hz351(repo: Path, casa: Path) -> str | None:
     if os.name != "nt":
         finto = home / ".local" / "bin" / "claude"
         finto.parent.mkdir(parents=True)
-        finto.write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+        # il servizio di Claude è finto e già acceso: sul Mac di GitHub quello vero non c'è, e la nascita si fermava lì
+        finto.write_text("#!/bin/sh\necho 'control.sock: reachable'\n", encoding="utf-8")
         finto.chmod(0o755)
+        env["PATH"] = os.pathsep.join([str(finto.parent), env.get("PATH", "")])
     codice = ("import json, sys; sys.path.insert(0, sys.argv[1]); import volta_sonda as v, volta_sposta as s, os, io, contextlib\n"
               "v.trova_claude = lambda: sys.executable\n"
               "n = v.nasci('qui', verifica=True).get('cartella')\n"
