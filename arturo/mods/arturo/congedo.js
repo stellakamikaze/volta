@@ -2,7 +2,7 @@
 // della chiusura (#5883), le schede chiuse che mandano la sessione in congedo, i passi del congedo e le
 // sessioni ferme da riprendere, congedare o staccare. Metodi di Volta: volta.js li mette sulla classe.
 
-import { ANNULLA_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, unisciStaccate, diProva, fase, giaCongedata, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili, guardateDaTutti, daDi, dorme, etichettaVista, segnoCanonico } from "./sessioni.js";
+import { ANNULLA_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, SCHEDA_CHIUSA_MS, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, dimenticata, unisciStaccate, diProva, fase, giaCongedata, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili, guardateDaTutti, daDi, dorme, etichettaVista, segnoCanonico } from "./sessioni.js";
 import { agganciFalliti } from "./aperture.js";
 import { azioneSessione, config, congedaSessione, esito, nuda, registra, schedeAgganciate, scordaFoto, staccaAggancio } from "./dati.js";
 import { focused, notify, panes, readTextFile, setShared, shared, terminals, writeTextFile } from "herdr";
@@ -394,13 +394,20 @@ export const congedo = {
       const adesso = Date.now();
       const conScheda = new Set(Object.values(this.schede ?? {}).filter((x) => x?.id).map(chiave));
       // le schede aperte qui da un altro Mac (#7506): staccate dopo 45 minuti non hanno più claude attach, e la
-      // chiusura automatica fermava una sessione con la scheda aperta di là. Una macchina muta non protegge.
-      const muti = mute(this.dati), macchine = this.dati.macchine ?? [];
-      const giu = new Set(macchine.filter((m) => muti[m.host]).map((m) => String(m.macchina).toLowerCase()));
+      // chiusura automatica fermava una sessione con la scheda aperta di là. Una macchina muta protegge per
+      // DIMENTICA_MS, come in PRIMA: il 15/12/2026 una lettura a vuoto del portatile bastava a chiuderne una (#7417).
+      const macchine = this.dati.macchine ?? [];
+      const giu = new Set(macchine.filter((m) => dimenticata(this.dati.giuDa, m.host, adesso)).map((m) => String(m.macchina).toLowerCase()));
       for (const t of terminals()) {
         const da = segnoCanonico(daDi(t.argv), macchine), k = da && !giu.has(String(da).toLowerCase()) ? etichettaVista(t) : null;
         if (k) conScheda.add(k);
       }
+      // una scheda appena chiusa (#7417): dall'altro Mac il suo congedo sta partendo, e chiuderla anche da qui
+      // faceva due /fine nello stesso secondo. Dopo SCHEDA_CHIUSA_MS, se nessuno l'ha chiusa, tocca a questa.
+      const viste = Object.fromEntries(Object.entries(this.conSchede ?? {}).filter(([, t]) => adesso - t < SCHEDA_CHIUSA_MS));
+      for (const k of conScheda) viste[k] = adesso;
+      this.conSchede = viste;
+      for (const k of Object.keys(viste)) conScheda.add(k);
       const scelte = daCongedare(this.dati, adesso, { dopoMin: cfg.dopoMin, congedi: this.congedi(), chiuse: this.chiuse(), conScheda });
       const fatti = (reg.fatti ?? []).filter((x) => adesso - Number(x) < 86400000);
       if (cfg.modo === "prova") {

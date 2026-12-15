@@ -1723,6 +1723,8 @@ export function daAnnullare(congedi = {}, ora = Date.now()) {
 // CONGEDO_RIPROVA_MS. Dopo l'ultima il congedo fa come prima: avviso e stop senza /fine.
 export const CONGEDO_RIPROVA_MS = 60000;
 export const CONGEDO_TENTATIVI = 3;
+// per quanto la chiusura automatica lascia stare una sessione con la scheda appena chiusa (#7417, 15/12/2026)
+export const SCHEDA_CHIUSA_MS = 10 * 60000;
 // L'avviso di un /fine finito su un errore API (12/12/2026): la sessione resta in claude agents.
 const CADUTE = { limite: "limite d'uso", login: "login scaduto", connessione: "connessione persa", interrotta: "processo chiuso a metà" };
 const percheCaduto = (s) => CADUTE[s.errore?.tipo] ?? "errore di Claude";
