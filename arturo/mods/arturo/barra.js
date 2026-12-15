@@ -113,6 +113,14 @@ export class Barra {
     notify({ title: "Un comando di Volta non è riuscito", body: `arturo.${c}: ${String(e?.message ?? e).slice(0, 160)}`, level: "error" });
   }
 
+  // ⌘T senza Arturo apre una sessione nuova al posto delle tessere: la prima volta lo dice (#7161), perché chi ha
+  // Arturo e vede questo avviso sa che Volta non lo trova. Una volta per finestra: senza Arturo Volta va lo stesso.
+  avvisaSenza() {
+    if (this.dettoSenza) return;
+    this.dettoSenza = true;
+    notify({ title: "Volta non trova Arturo", body: "Apro una sessione nuova. I progetti e le cose da fare compaiono quando Arturo è installato su questa macchina.", level: "info" });
+  }
+
   // Un comando lungo (una nascita, lo scatto della finestra per una nota) parte e il ciclo non lo
   // aspetta: con l'await una sessione che nasce in sei minuti teneva in coda tutti i comandi dopo.
   lungo(c, cx, lavoro) {
@@ -173,7 +181,7 @@ export class Barra {
     // ⌘T: le tessere al posto del terminale; il segno dice alla parte Casa di ripartire dal campo vuoto.
     // Un layout senza tessere (fatto a mano, di Herdr) apre la sessione nuova, la prima tessera (#5456).
     // Senza la CLI di Arturo non ci sono progetti da mostrare: ⌘T apre la sessione nuova, come senza tessere.
-    else if (c === "casa" && !conArturo(shared("arturo.capacita"))) this.lungo("volta-nuova", cx, () => nuovaScheda());
+    else if (c === "casa" && !conArturo(shared("arturo.capacita"))) { this.avvisaSenza(); this.lungo("volta-nuova", cx, () => nuovaScheda()); }
     else if (c === "casa" && senzaTessere(layout())) this.lungo("volta-nuova", cx, () => nuovaScheda());
     else if (c === "casa") { run("layout.select", { stack: STACK, child: CASA }); setShared("arturo.casa.apri", Date.now()); }
     else if (c === "casa-chiudi") terminale();

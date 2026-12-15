@@ -129,10 +129,32 @@ def corri(argv, attesa, env=None, entrata=None):
 
 # --- i task ---------------------------------------------------------------------------------------
 
+def con_bin(radice):
+    """bin/arturo dentro `radice`, o "" se non c'è."""
+    f = os.path.join(os.path.expanduser(radice), "bin", "arturo") if isinstance(radice, str) and radice else ""
+    return f if f and os.path.isfile(f) else ""
+
+
 def argv_arturo():
+    """Il comando di Arturo di arturo.json. Il lanciatore `python3 -c` guarda solo il file del plugin: se lì Arturo
+    non c'è, vale la voce del plugin e poi il clone in ~/.claude (#7161), come comandoVero() di dati.js."""
     c = leggi_json(os.path.join(app_home(), "arturo.json"), {}) or {}
     a = c.get("arturo")
     if isinstance(a, list) and a and all(isinstance(x, str) for x in a):
+        if "-c" in a:
+            claude = os.path.join(os.path.expanduser("~"), ".claude")
+            try:
+                with open(os.path.join(claude, "arturo", "radice"), encoding="utf-8") as fh:
+                    dal_file = con_bin(fh.read().strip())
+            except (OSError, ValueError):
+                dal_file = ""
+            try:
+                voce = leggi_json(os.path.join(claude, "plugins", "installed_plugins.json"), {})["plugins"]["arturo@arturo"][0]["installPath"]
+            except (KeyError, IndexError, TypeError):
+                voce = ""
+            altro = "" if dal_file else con_bin(voce) or con_bin(claude)
+            if altro:
+                return [os.path.expanduser(a[0]), altro]
         return [os.path.expanduser(x) for x in a]
     return ["python3", os.path.join(os.path.expanduser("~"), ".claude", "bin", "arturo")]
 

@@ -17,12 +17,13 @@ export async function config() {
   } catch {
     c = {};
   }
-  const arturo = Array.isArray(c.arturo) && c.arturo.length ? c.arturo : ["python3", `${home()}/.claude/bin/arturo`];
+  const arturo = await comandoVero(Array.isArray(c.arturo) && c.arturo.length
+    ? c.arturo.map((a) => (typeof a === "string" ? casaDi(a) : a)) : ["python3", `${home()}/.claude/bin/arturo`]);
   // La cartella di Arturo, dove stanno shared/ e bin/: ~/.claude per chi usa il clone, un'altra cartella
   // per il plugin o per una copia di prova. Un arturo.json di prima ce l'ha solo nel bin: …/bin/arturo.
   // Chi ha Arturo come plugin non ha né l'una né l'altro (#6217): la dice il file che il plugin riscrive a
   // ogni sessione, poi la voce del plugin. Lo stesso ordine di radice_di() in volta_mod.py.
-  const radice = (typeof c.radice === "string" && c.radice ? c.radice : null)
+  const radice = (typeof c.radice === "string" && c.radice ? casaDi(c.radice) : null)
     ?? RADICE_BIN.exec(String(arturo[arturo.length - 1] ?? ""))?.[1]
     ?? (await radicePlugin())
     ?? `${home()}/.claude`;
@@ -34,7 +35,8 @@ export async function config() {
     chi: nomeChi(c.chi),
     // Cosa sa fare l'Arturo installato: { note, unisci, tasks }. Un gesto senza la sua capacità non si mostra.
     capacita: await capacitaDi(radice, arturo),
-    base: typeof c.base === "string" && c.base ? c.base : `${home()}/Documents/ClaudeCode`,
+    // "~/Progetti" scritto a mano si apre qui: exec() usa la cartella così com'è e falliva in silenzio (#7161).
+    base: typeof c.base === "string" && c.base ? casaDi(c.base) : `${home()}/Documents/ClaudeCode`,
     // Il progetto delle note sulla finestra (⌘⇧N); senza, va al progetto aperto.
     note_progetto: typeof c.note_progetto === "string" && c.note_progetto ? c.note_progetto : null,
     // volta_sonda.py: "volta" in arturo.json (una copia di prova), altrimenti quello del mod. L'unico
@@ -87,7 +89,7 @@ async function esiste(p) {
 
 // La cartella dell'Arturo installato come plugin, o null: ~/.claude/arturo/radice, che il plugin riscrive a
 // ogni sessione, poi installPath della sua voce in installed_plugins.json di Claude Code.
-const casaDi = (p) => (p.startsWith("~/") ? `${home()}${p.slice(1)}` : p);
+const casaDi = (p) => (/^~(?=$|[\\/])/.test(p) ? `${home()}${p.slice(1)}` : p);
 // La cartella scritta in ~/.claude/arturo/radice, o null: la legge anche il lanciatore `python3 -c` che
 // installa-herdr.sh mette in arturo.json per chi ha Arturo come plugin.
 async function radiceDalFile() {
@@ -98,10 +100,24 @@ async function radiceDalFile() {
   return null;
 }
 
-async function radicePlugin() {
+// Il comando che chiama davvero Arturo (#7161). Il lanciatore `python3 -c` guarda solo il file del plugin, che un
+// clone in ~/.claude non ha: se lì non c'è bin/arturo si chiama quello della voce del plugin, poi quello del clone.
+// Lo stesso ordine di argv_arturo() in volta_capo.py. Se non c'è da nessuna parte il comando resta com'era.
+async function comandoVero(argv) {
+  if (!argv.includes("-c")) return argv;
+  const dalFile = await radiceDalFile();
+  if (dalFile && await esiste(`${dalFile}/bin/arturo`)) return argv;
+  for (const r of [await radiceVoce(), `${home()}/.claude`]) {
+    if (r && await esiste(`${r}/bin/arturo`)) return [argv[0], `${r}/bin/arturo`];
+  }
+  return argv;
+}
+
+const radicePlugin = async () => (await radiceDalFile()) ?? (await radiceVoce());
+
+// installPath della voce di Arturo in installed_plugins.json, o null.
+async function radiceVoce() {
   const casa = casaDi;
-  const r = await radiceDalFile();
-  if (r) return r;
   try {
     const d = JSON.parse((await readTextFile(`${home()}/.claude/plugins/installed_plugins.json`)) ?? "{}");
     const p = d?.plugins?.["arturo@arturo"]?.[0]?.installPath;

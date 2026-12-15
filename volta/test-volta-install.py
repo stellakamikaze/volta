@@ -268,7 +268,7 @@ def vi04(script: Path) -> str | None:
     if rc != 0:
         return "la prima corsa non esce 0: %s" % out[-300:]
     c = b.config()
-    c["chi"], c["ripresa"] = "nome-scelto", "accesa"
+    c["chi"], c["ripresa"], c["base"] = "nome-scelto", "accesa", "~/Lavori"
     (b.app_home / "arturo.json").write_text(json.dumps(c), encoding="utf-8")
     b.release("0.9.2")
     rc, out = b.installa()
@@ -281,6 +281,8 @@ def vi04(script: Path) -> str | None:
     c = b.config()
     if (c.get("chi"), c.get("ripresa")) != ("nome-scelto", "accesa"):
         return "il rilancio riscrive le scelte della persona: %s" % {k: c.get(k) for k in ("chi", "ripresa")}
+    if c.get("base") != str(b.casa / "Lavori") or not (b.casa / "Lavori").is_dir() or (b.t / "~").exists():
+        return "la tilde della base non si apre (#7161): %s" % c.get("base")
     return None
 
 
@@ -316,6 +318,12 @@ def vi07(script: Path) -> str | None:
     rc, out = b.installa()
     if rc != 0 or "Arturo aggiunge" in out:
         return "con Arturo dice lo stesso di installarlo: rc %d, %s" % (rc, out[-300:])
+    b = nuovo(script)
+    (b.casa / ".claude" / "bin").mkdir(parents=True, exist_ok=True)
+    (b.casa / ".claude" / "bin" / "arturo").write_text("", encoding="utf-8")
+    rc, out = b.installa()
+    if rc != 0 or "Arturo aggiunge" in out:
+        return "con Arturo come clone in ~/.claude dice di installarlo (#7161): rc %d, %s" % (rc, out[-300:])
     return None
 
 
@@ -382,7 +390,9 @@ VELENI = [
     ("VI14", "        if vecchia.read_bytes() == f.read_bytes():\n", "        if False:\n"),
     ("VI05", 'if [ "$preso" != "$sha" ]; then', "if false; then"),
     ("VI06", "if ! firma=$(codesign --verify", "if ! firma=$(true codesign --verify"),
-    ("VI07", 'if [ ! -f "$HOME/.claude/arturo/radice" ]; then', "if true; then"),
+    ("VI07", 'if [ ! -f "$HOME/.claude/arturo/radice" ] && [ ! -f "$HOME/.claude/bin/arturo" ]; then', "if true; then"),
+    ("VI07", ' && [ ! -f "$HOME/.claude/bin/arturo" ]; then', "; then"),
+    ("VI04", '"~/"*) PROJECTS_BASE=$HOME/${PROJECTS_BASE#"~/"} ;; esac', "esac"),
     ("VI08", 'case "$lingua" in it*) it=1 ;; *) it=0 ;; esac', "it=1"),
     ("VI08", 'lingua=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}', 'lingua=${LANG:-}'),
     ("VI10", "  [ \"$ultima\" = '-----BEGIN SSH SIGNATURE-----' ] && firma_ok=1 || firma_ok=0", "  firma_ok=1"),

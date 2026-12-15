@@ -78,7 +78,7 @@ Regole:
   - una sorgente https di GitHub si clona con l'accesso di gh, passato a git per comando (accesso_gh()):
     ~/.gitconfig non si tocca. Le sorgenti ssh e file girano come prima;
   - Arturo si trova da `radice` di arturo.json, poi da ~/.claude/arturo/radice, poi dal plugin installato
-    (radice_di()). Solo la copia che arturo.json nomina si porta avanti col fast-forward.
+    e per ultimo dal clone in ~/.claude (radice_di()). Solo la copia che arturo.json nomina si porta avanti col fast-forward.
 
 Log e diagnosi (step 7, 18/11/2026): a ogni `controlla` i log dei LaunchAgent (LOG_SISTEMA) oltre LOG_MAX
 passano a <nome>.1.log, fino a LOG_TENUTI; l'app ruota il suo volta.log da sé (src/applog.rs). Ogni
@@ -1600,7 +1600,8 @@ def radice_di() -> tuple[Path | None, str]:
     """Dove sta Arturo, e chi lo dice. Nell'ordine: "config", cioè `radice` di arturo.json o la cartella sopra
     `bin/arturo` della voce `arturo` (come config() di dati.js); "file", cioè ~/.claude/arturo/radice, che il
     plugin di Arturo riscrive a ogni sessione; "plugin", cioè installPath di installed_plugins.json. Gli
-    ultimi due servono a chi ha Arturo come plugin e niente `radice` in arturo.json (#6217, 20/11/2026).
+    ultimi due servono a chi ha Arturo come plugin e niente `radice` in arturo.json (#6217, 20/11/2026). Per
+    ultimo "clone", cioè ~/.claude se ha bin/arturo: chi ha Arturo come clone non ha né il file né la voce (#7161).
     (None, "") se nessuno lo dice."""
     c = config()
     r = c.get("radice")
@@ -1618,6 +1619,9 @@ def radice_di() -> tuple[Path | None, str]:
     if not r:
         fonte = "plugin"
         r = str(voce_plugin().get("installPath") or "")
+    if not r and (Path.home() / ".claude" / "bin" / "arturo").is_file():
+        fonte = "clone"
+        r = str(Path.home() / ".claude")
     return (Path(os.path.expanduser(r)), fonte) if r else (None, "")
 
 

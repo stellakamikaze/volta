@@ -70,8 +70,8 @@ app = os.environ.get("HERDR_APP_HOME") or os.path.join(casa, ".config", "herdr-a
 base = casa
 try:
     with open(os.path.join(app, "arturo.json"), encoding="utf-8") as fh:
-        base = json.load(fh).get("base") or casa
-except (OSError, ValueError, AttributeError):
+        base = os.path.expanduser(json.load(fh).get("base") or casa)
+except (OSError, ValueError, AttributeError, TypeError):
     pass
 base = os.path.normpath(base)
 radice = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(casa, ".claude")

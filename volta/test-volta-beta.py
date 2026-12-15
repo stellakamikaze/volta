@@ -417,8 +417,12 @@ def vb03(radice: Path) -> str | None:
         return "con VOLTA_BETA_NON_APRIRE=1 apre lo stesso Volta"
     # le scelte della persona e l'app già installata restano
     c = b.config()
-    progetti = b.casa / "Lavori"
-    c.update(ripresa="accesa", chi="carla", congedo="prova", base=str(progetti))
+    progetti = b.casa / "Documents" / "Lavori"
+    c.update(ripresa="accesa", chi="carla", congedo="prova", base="~/Documents/Lavori")  # la tilde si apre (#7161)
+    # Arturo come clone in ~/.claude, senza plugin: l'installatore lo accetta (#7161)
+    b.arturo(None, radice=False)
+    (b.casa / ".claude" / "bin").mkdir(parents=True, exist_ok=True)
+    (b.casa / ".claude" / "bin" / "arturo").write_text("", encoding="utf-8")
     (b.app_home / "arturo.json").write_text(json.dumps(c), encoding="utf-8")
     (b.app / "segno").write_text("mio", encoding="utf-8")
     b.release("0.9.2")
@@ -428,6 +432,8 @@ def vb03(radice: Path) -> str | None:
     c = b.config()
     if (c.get("ripresa"), c.get("chi"), c.get("congedo"), c.get("base")) != ("accesa", "carla", "prova", str(progetti)):
         return "la seconda corsa riscrive le scelte della persona: %s" % {k: c.get(k) for k in ("ripresa", "chi", "congedo", "base")}
+    if "controllo che le schede di Volta leggano Documenti" not in out:
+        return "con la base ~/Documents/... l'installatore non vede che sta in Documenti (#7161): %s" % out[-300:]
     if not (b.app / "segno").is_file() or len(b.registro("codesign")) != 1 or b.registro("core") != ["installato"]:
         return "la seconda corsa rimette l'app o il core: codesign %d, core %s" % (len(b.registro("codesign")), b.registro("core"))
     # un arturo.json con una virgola di troppo: si ferma con la riga, il file resta e una copia va accanto
@@ -924,6 +930,8 @@ VELENI = [
     ('VB07', 'volta/beta/volta-beta', '"--timeout", str(min(attesa + 10, 600)), ', ''),
     ("VB04", "volta/beta/volta-beta", 'if NEGATO in out:', 'if False:'),
     ("VB06", "volta/beta/GUIDA.md", "Privacy e sicurezza > File e cartelle, accendi", "Privacy e sicurezza, accendi"),
+    ('VB03', 'volta/beta/installa.sh', '"~/"*) PROJECTS_BASE=$HOME/${PROJECTS_BASE#"~/"} ;; esac', 'esac'),
+    ('VB03', 'volta/beta/installa.sh', 'print("ok" if os.path.isfile(os.path.join(casa, ".claude", "bin", "arturo")) else "assente")', 'print("assente")'),
     ('VB01', 'volta/beta/installa.sh', 'if [ "$sistema" != mac-arm ]; then', 'if [ "$sistema" = nessuno ]; then'),
     ('VB01', 'volta/beta/installa.sh', '  elif ! gh auth status >/dev/null 2>&1; then', '  elif false; then'),
     ('VB01', 'volta/beta/installa.sh', '  elif ! gh api "repos/$repo" --jq .full_name >/dev/null 2>&1; then', '  elif false; then'),

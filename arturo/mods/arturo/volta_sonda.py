@@ -1090,8 +1090,9 @@ base = casa
 app = os.environ.get("HERDR_APP_HOME") or os.path.join(casa, ".config", "herdr-app")
 try:
     with open(os.path.join(app, "arturo.json"), encoding="utf-8") as fh:
-        base = json.load(fh).get("base") or casa
-except (OSError, ValueError, AttributeError):
+        # "~/Progetti" scritto a mano (#7161): senza aprirla la sessione nasceva nella casa, che non è fidata
+        base = os.path.expanduser(json.load(fh).get("base") or casa)
+except (OSError, ValueError, AttributeError, TypeError):
     pass
 cartella = a.get("cartella")
 # Documenti appeso (18/11/2026): esce subito col motivo, invece di 42 s e "Can't read the current directory".
