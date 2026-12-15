@@ -101,8 +101,12 @@ def gb(cartella, *args, entrata=None, t=120):
         return 1, str(e).encode()
     return r.returncode, r.stdout if r.returncode == 0 else (r.stderr or r.stdout)
 def ultima(out):
+    # la riga che dice il guasto, se git la segna (fatal:, error:): l'ultima è spesso la coda di un consiglio, come
+    # "and the repository exists." (#7492, 15/12/2026)
     out = out.decode("utf-8", "replace") if isinstance(out, bytes) else str(out)
-    return out.strip().splitlines()[-1][:160] if out.strip() else "nessun messaggio"
+    righe = [x.strip() for x in out.strip().splitlines() if x.strip()]
+    segnate = [x for x in righe if re.match(r"(fatal|fatale|error|errore)\s*:", x, re.I)]
+    return (segnate or righe[-1:] or ["nessun messaggio"])[0][:160]
 def cambiati(top):
     # i file tracciati diversi da HEAD e i file nuovi non ignorati, coi percorsi relativi a top
     a1, d = gb(top, "diff", "--name-only", "-z", "HEAD")
@@ -240,7 +244,8 @@ if gi:
         # la sessione è indietro, e la cartella su A andrebbe oltre il suo commit (rev-5/12 n.21)
         rc, out = g(repo, "fetch", "origin", t=180)
         if pacco is None:
-            if gi.get("remoto") and rc != 0:
+            # il commit può essere già qui (#7492): un repository senza remoto, o la rete giù, non fermano Sposta
+            if gi.get("remoto") and rc != 0 and g(repo, "cat-file", "-e", gi["testa"] + "^{commit}")[0] != 0:
                 esci(errore="su %s git fetch non va: %s" % (nome, ultima(out)))
             return gi["testa"]
         fd, f = tempfile.mkstemp(suffix=".bundle")

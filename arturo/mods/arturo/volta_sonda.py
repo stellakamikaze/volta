@@ -1204,7 +1204,13 @@ congedi_ = os.path.join(radice_, "cache", "volta-congedi")
 def righe_di(sid):
     """I record in fondo alla trascrizione di `sid` (l'ultimo mezzo MB), o None se non c'è."""
     out = []
-    for f in glob.glob(os.path.join(glob.escape(radice_), "projects", "*", sid + "*.jsonl")):
+    def data(f):
+        try:
+            return os.path.getmtime(f)
+        except OSError:
+            return 0
+    # la più recente per ultima: turno_chiuso guarda il fondo
+    for f in sorted(glob.glob(os.path.join(glob.escape(radice_), "projects", "*", sid + "*.jsonl")), key=data):
         try:
             with open(f, "rb") as fh:
                 fh.seek(max(0, os.fstat(fh.fileno()).st_size - 524288))
@@ -1219,9 +1225,42 @@ def righe_di(sid):
             if isinstance(d, dict):
                 out.append(d)
     return out or None
+#ELENCO#
+def voce_di(sid):
+    """La voce di `sid` in claude agents, {} se non c'è, None se l'elenco non si legge."""
+    try:
+        r = subprocess.run([cl, "agents", "--json", "--all"], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", stdin=subprocess.DEVNULL, timeout=15)
+        for s in elenco(r.stdout) or []:
+            if s.get("sessionId") == sid or s.get("id") == sid:
+                return s
+        return {}
+    except (OSError, subprocess.SubprocessError):
+        return None
+def processo(sid):
+    """Il pid della sessione `sid` secondo claude agents, None se non gira, False se non si legge."""
+    v = voce_di(sid)
+    return False if v is None else v.get("pid")
+def turno_chiuso(righe):
+    """L'ultima cosa detta è un messaggio di Claude che chiude il turno (#7492), come `aperto` della sonda: non un
+    errore API, un comando, il suo esito o un messaggio senza risposta, cioè un /fine interrotto a metà."""
+    for d in reversed(righe):
+        m = d.get("message")
+        if not isinstance(m, dict) or d.get("isMeta") or d.get("isSidechain"):
+            continue
+        c = m.get("content") or ""
+        tx = c if isinstance(c, str) else "".join(str(b.get("text") or "") for b in c if isinstance(b, dict))
+        if d.get("type") == "assistant":
+            if m.get("model") == "<synthetic>" and tx.strip() == "No response requested.":
+                continue
+            return not d.get("isApiErrorMessage") and m.get("stop_reason") in ("end_turn", "stop_sequence")
+        if d.get("type") == "user" and not tx.strip().startswith(("<local-command", "<system-reminder>", "Caveat:", "<task-notification>")):
+            return False
+    return False
 def gia_congedata(sid):
-    """L'id della copia che ha già fatto /fine per `sid`, o None: mai congedata, usata dopo, o una copia
-    sparita o caduta su un errore API, che non ha salvato. Nel dubbio None: un /fine in più non perde niente."""
+    """L'id della copia che ha già fatto /fine per `sid`, o lo sta facendo, o None: mai congedata, usata dopo, o una
+    copia sparita, caduta su un errore API o interrotta a metà, che non ha salvato. Nel dubbio None: un /fine in
+    più non perde niente."""
     try:
         with open(os.path.join(congedi_, sid + ".json"), encoding="utf-8") as fh:
             v = json.load(fh)
@@ -1243,8 +1282,11 @@ def gia_congedata(sid):
     dopo = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(quando))
     if any(d.get("type") in ("user", "assistant") and not d.get("isMeta") and str(d.get("timestamp") or "") > dopo for d in orig):
         return None
-    detti = [d for d in sua if d.get("type") == "assistant"]
-    return None if detti and detti[-1].get("isApiErrorMessage") else copia
+    if turno_chiuso(sua):
+        return copia
+    # il turno è aperto: vale solo se la copia ci lavora adesso, se no è morta prima di salvare (#7492)
+    v = voce_di(copia) or {}
+    return copia if v.get("pid") and v.get("status") != "idle" else None
 def segna_congedo(sid, copia):
     try:
         os.makedirs(congedi_, exist_ok=True)
@@ -1276,18 +1318,6 @@ if nome:
 # opzione (--settings, --dangerously-...). Uno spazio davanti lo tiene un prompt (F8, 30/11/2026).
 prompt = str(a.get("prompt") or "")
 argv += [" " + prompt if prompt.startswith("-") else prompt] if prompt else []
-#ELENCO#
-def processo(sid):
-    """Il pid della sessione `sid` secondo claude agents, None se non gira, False se non si legge."""
-    try:
-        r = subprocess.run([cl, "agents", "--json", "--all"], capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", stdin=subprocess.DEVNULL, timeout=15)
-        for s in elenco(r.stdout) or []:
-            if s.get("sessionId") == sid or s.get("id") == sid:
-                return s.get("pid")
-        return None
-    except (OSError, subprocess.SubprocessError):
-        return False
 LANCIO.update(lancio={"cartella": base, "fidata": fidata(base), "casa": casa,
                       "config": os.environ.get("CLAUDE_CONFIG_DIR") or ""})
 def lancia():
@@ -1904,6 +1934,7 @@ def sonda_locale(entro=None):
 PYTHON = ("python3", "python")
 _memoria = {}  # la memoria delle macchine nelle prove (VOLTA_HC senza VOLTA_REMOTI)
 _chiave = threading.Lock()
+_sentite = set()  # le macchine che hanno già risposto a questo processo
 
 
 class NonRisponde(RuntimeError):
@@ -2010,6 +2041,14 @@ def caduta(nome):
     ricorda(nome, giu=v.get("giu") or ora, piena=v.get("piena") or ora)
 
 
+def muta(nome, t, pieno):
+    """Un tempo scaduto dopo `t` secondi dice che `nome` è giù (#7492)? No se ha già risposto a questo processo (è
+    accesa, e quella chiamata era lunga: gli screenshot delle note), né se la scadenza comune ha lasciato alla
+    chiamata meno di FASI["silenzio"] secondi e meno del suo tetto `pieno`. Prima bastava un tetto accorciato, e
+    una macchina accesa si leggeva col tetto corto per FASI["riprova"] secondi."""
+    return nome not in _sentite and t >= min(pieno, FASI["silenzio"])
+
+
 def dorme(nome):
     """Vero se `nome` non ha risposto e l'ultima prova col tetto pieno è più giovane di FASI["riprova"]:
     il giro la legge col tetto corto FASI["dorme"]. Prima un Mac che dorme teneva il giro 40 s (17/11/2026)."""
@@ -2082,7 +2121,7 @@ def remoto(nome, codice, args=(), attesa=None, entro=None, entrata=None, nudo=No
     alla riconnessione 2 s non bastano, così restava irraggiungibile 10 minuti (registro 1-7/12/2026, 145
     episodi su Amaltea accesa). `riprova`: solo per le letture, che si possono ripetere; dopo la linea persa
     aspetta PAUSA_LINEA e ripete una volta, nello stesso tetto. Se anche la seconda perde la linea, la
-    macchina è caduta. Una nascita o un gesto non si ripetono mai."""
+    macchina è caduta. Una nascita o un gesto non si ripetono mai. Un tempo scaduto la segna solo se muta()."""
     buono = memoria(nome).get("python")
     ordine = ([buono] + [p for p in PYTHON if p != buono]) if buono in PYTHON else list(PYTHON)
     progs = ([nudo] if nudo else []) + (ordine if codice is not None else [])
@@ -2090,7 +2129,7 @@ def remoto(nome, codice, args=(), attesa=None, entro=None, entrata=None, nudo=No
     for n, prog in enumerate(progs):
         tentativi = 2 if riprova else 1
         for volta in range(tentativi):
-            t = attesa if attesa is not None else FASI["remoto"]
+            t = pieno = attesa if attesa is not None else FASI["remoto"]
             if entro is not None:
                 t = min(t, entro - time.monotonic())
             resta = resta_al_comando()
@@ -2105,7 +2144,8 @@ def remoto(nome, codice, args=(), attesa=None, entro=None, entrata=None, nudo=No
             try:
                 rc, out, err = lancia(argv, timeout=t, prova=n < len(progs) - 1, entrata=entrata)
             except subprocess.TimeoutExpired:
-                caduta(nome)
+                if muta(nome, t, pieno):
+                    caduta(nome)
                 raise NonRisponde("%s non ha risposto in %d s" % (chi(nome), t)) from None
             except OSError as e:
                 raise NonRisponde("%s non risponde: %s" % (chi(nome), str(e)[:160])) from None
@@ -2126,6 +2166,7 @@ def remoto(nome, codice, args=(), attesa=None, entro=None, entrata=None, nudo=No
         if riga:
             caduta(nome)
             raise NonRisponde("%s non risponde: %s" % (chi(nome), errore_hc(riga)))
+        _sentite.add(nome)
         ricorda(nome, giu=None, piena=None, **({"python": prog} if prog in PYTHON else {}))
         return rc, out, err, prog
     rc, out, err = fermo or (1, "", "nessun Python")
