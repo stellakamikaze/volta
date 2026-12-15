@@ -6,6 +6,7 @@
   volta-beta segnala [testo]   apre nel browser una segnalazione già compilata con le tue versioni
   volta-beta disinstalla [--si]   toglie Volta; la configurazione resta in una cartella a parte
   volta-beta documenti [--attesa N]   prova se le schede di Volta leggono Documenti; esce 0 sì, 1 no, 3 non provato
+  volta-beta core [--si]   riavvia Herdr Core e rifà la prova di Documenti; con schede aperte serve --si, perché le chiude
 
 Lo mette l'installatore in ~/.local/share/volta-beta, con un collegamento in ~/.local/bin. Legge lo stato
 da ~/.config/herdr-app/volta_mod.py, lo stesso script del controllo orario. Solo libreria standard.
@@ -28,6 +29,20 @@ APP = CASA / "Applications" / "Volta.app"
 CASA_BETA = CASA / ".local" / "share" / "volta-beta"
 ETICHETTA = "org.stellakamikaze.volta.mod"
 NON_INSTALLATA = "Volta non è installata su questo Mac (manca %s). Rilancia l'installatore." % MOD
+
+
+def senza_claude() -> None:
+    """Toglie da questo processo le variabili della sessione di Claude Code che lo ha lanciato (#6748). Ogni
+    comando di hc avvia il core se è spento, e il core dà il suo ambiente a tutte le schede finché vive: con
+    CLAUDE_CODE_CHILD_SESSION le sessioni aperte in Volta non salvano la trascrizione. Resta CLAUDE_CONFIG_DIR,
+    che è una scelta della persona."""
+    if not (os.environ.get("CLAUDECODE") or os.environ.get("CLAUDE_CODE_CHILD_SESSION")):
+        return
+    for v in list(os.environ):
+        if (v.startswith("CLAUDE") and v != "CLAUDE_CONFIG_DIR") or v in ("AI_AGENT", "ARTURO_CODICE", "ARTURO_CONTINUA"):
+            del os.environ[v]
+    if os.environ.get("GIT_EDITOR") == "true":
+        del os.environ["GIT_EDITOR"]
 
 
 def corri(argv: list, timeout: int = 900) -> tuple[int, str]:
@@ -85,7 +100,8 @@ def controllo_orario() -> tuple[bool, str]:
 SEGNO_DOCUMENTI = "volta-documenti-ok"
 NEGATO = "Operation not permitted"
 RIMEDIO_CORE = ("apri Impostazioni di Sistema > Privacy e sicurezza > File e cartelle, accendi Documenti sotto Herdr Core, "
-                "poi apri una scheda nuova in Volta")
+                "poi esegui volta-beta core")
+SEGNO_CLAUDE = "volta-core-di-claude"
 
 
 def tilde(percorso: str) -> str:
@@ -128,6 +144,40 @@ def documenti_core(attesa: int = 60) -> dict:
     return {"ok": None, "dice": "non provato (%s)" % (out.strip().splitlines()[-1][:120] if out.strip() else "rc %d" % rc)}
 
 
+def trova_hc() -> str:
+    """hc, "" se manca."""
+    hc = shutil.which("hc") or str(CASA / ".local" / "bin" / "hc")
+    return hc if os.access(hc, os.X_OK) else ""
+
+
+def core_acceso() -> bool:
+    """Il core risponde sul suo socket. Solo un connect, come core_acceso() di volta_mod.py: ogni comando di hc
+    accende un core spento."""
+    import socket  # noqa: PLC0415
+    sessione = os.environ.get("HC_SESSION") or "default"
+    stato = os.environ.get("XDG_STATE_HOME") or str(CASA / ".local" / "state")
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    s.settimeout(2)
+    try:
+        s.connect(os.environ.get("HC_SOCKET") or str(Path(stato) / "herdr-core" / sessione / (sessione + ".sock")))
+        return True
+    except OSError:
+        return False
+    finally:
+        s.close()
+
+
+def core_di_claude() -> bool:
+    """Vero se il core acceso porta le variabili di una sessione di Claude Code (#6748): `hc exec` gira con
+    l'ambiente del core, non con quello di chi lo chiama (provato il 15/12/2026, hc 0.1.23)."""
+    hc = trova_hc()
+    if not hc or not core_acceso():
+        return False
+    prova = '[ -z "${CLAUDECODE:-}${CLAUDE_CODE_CHILD_SESSION:-}" ] || echo %s' % SEGNO_CLAUDE
+    _, out = corri([hc, "exec", "--timeout", "20", "--", "/bin/sh", "-c", prova], 30)
+    return SEGNO_CLAUDE in out
+
+
 def leggi_stato() -> dict:
     """Lo stato di Volta in una forma sola: la usano `stato` e `segnala`."""
     rc, out = corri([sys.executable, str(MOD), "stato"], 60)
@@ -152,6 +202,7 @@ def leggi_stato() -> dict:
         "config_rotta": str(d.get("config_rotta") or "").replace(str(CASA), "~"),
         "progetti": str(base_progetti() or ""),
         "documenti": documenti_core(),
+        "core_di_claude": core_di_claude(),
     }
 
 
@@ -176,6 +227,9 @@ def guasti(s: dict) -> list:
         g.append("Volta non trova Arturo: apri una sessione di Claude Code")
     if s["documenti"]["ok"] is False:
         g.append("le schede di Volta non leggono la cartella Documenti: " + RIMEDIO_CORE)
+    if s["core_di_claude"]:
+        g.append("Herdr Core è partito da una sessione di Claude, e le sessioni aperte in Volta possono non salvare "
+                 "la trascrizione: esegui volta-beta core")
     return g
 
 
@@ -302,18 +356,53 @@ def cmd_disinstalla(argv: list) -> int:
     return subprocess.call(["/bin/sh", str(script)] + [a for a in argv if a == "--si"])
 
 
+def attesa_di(argv: list) -> int:
+    """I secondi di --attesa, 60 senza; un valore che non è un numero ferma il comando con l'uso."""
+    if "--attesa" not in argv:
+        return 60
+    try:
+        return max(5, min(int(argv[argv.index("--attesa") + 1]), 590))
+    except (IndexError, ValueError):
+        print(__doc__.strip())
+        sys.exit(2)
+
+
 def cmd_documenti(argv: list) -> int:
     """La prova di Documenti da sola: la usa l'installatore a fine installazione, con un'attesa lunga."""
-    attesa = 60
-    if "--attesa" in argv:
-        try:
-            attesa = max(5, min(int(argv[argv.index("--attesa") + 1]), 590))
-        except (IndexError, ValueError):
-            print(__doc__.strip())
-            return 2
-    d = documenti_core(attesa)
+    d = documenti_core(attesa_di(argv))
     print("Documenti dalle schede: %s" % d["dice"])
     return 0 if d["ok"] is True else 1 if d["ok"] is False else 3
+
+
+def cmd_core(argv: list) -> int:
+    """Ferma e riavvia Herdr Core, poi riprova Documenti (#6748). `hc server restart` non basta: tiene l'ambiente
+    e il processo `herdr-core hold` di prima, quindi né il permesso nuovo né un ambiente pulito arrivano alle
+    schede. Fermare il core chiude i programmi delle schede: con schede aperte lo fa solo con --si."""
+    hc = trova_hc()
+    if not hc:
+        print("Herdr Core non c'è su questo Mac.")
+        return 3
+    rc, out = corri([hc, "server", "status"], 30)
+    vive = ultimo_json(out).get("live") if rc == 0 else None
+    if vive != 0 and "--si" not in argv:
+        print("Non riavvio Herdr Core: %s. Il riavvio chiude i programmi delle schede. Per farlo lo stesso: volta-beta core --si"
+              % ("ci sono schede aperte (%d)" % vive if isinstance(vive, int) else "non so se ci sono schede aperte"))
+        return 3
+    rc, out = corri([hc, "server", "stop"], 60)
+    if rc != 0:
+        print("Herdr Core non si ferma: %s" % (out.splitlines()[-1][:160] if out else "rc %d" % rc))
+        return 1
+    rc, out = corri([hc, "server", "start"], 60)
+    if rc != 0:
+        print("Herdr Core non riparte: %s" % (out.splitlines()[-1][:160] if out else "rc %d" % rc))
+        return 1
+    if core_di_claude():
+        print("Herdr Core porta ancora le variabili di Claude: lo ha riacceso Volta. Chiudi Volta, poi ripeti volta-beta core.")
+        return 1
+    print("Herdr Core riavviato.")
+    d = documenti_core(attesa_di(argv))
+    print("Documenti dalle schede: %s" % d["dice"])
+    return 0 if d["ok"] or d["dice"].startswith("non serve") else 1 if d["ok"] is False else 3
 
 
 def main(argv: list) -> int:
@@ -327,9 +416,12 @@ def main(argv: list) -> int:
         return cmd_disinstalla(argv[1:])
     if argv[:1] == ["documenti"]:
         return cmd_documenti(argv[1:])
+    if argv[:1] == ["core"]:
+        return cmd_core(argv[1:])
     print(__doc__.strip())
     return 2
 
 
 if __name__ == "__main__":
+    senza_claude()
     sys.exit(main(sys.argv[1:]))
