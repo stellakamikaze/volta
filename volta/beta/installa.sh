@@ -112,7 +112,8 @@ try:
 except (OSError, ValueError, AttributeError):
     versione = ""
 if not versione:
-    print("assente")
+    # Arturo come clone in ~/.claude (#7161): niente plugin, e la CLI sta lì
+    print("ok" if os.path.isfile(os.path.join(casa, ".claude", "bin", "arturo")) else "assente")
 elif numeri(versione) < numeri(sys.argv[1]):
     print("vecchio " + versione)
 else:
@@ -266,6 +267,8 @@ print(url2pathname(urlparse(m["targets"]["macos-aarch64"]["url"]).path))' "$cach
     elif [ -d "$HOME/Documents/ClaudeCode" ]; then PROJECTS_BASE=$HOME/Documents/ClaudeCode
     else PROJECTS_BASE=$HOME/Progetti; fi
   fi
+  # "~/Progetti" scritto a mano in arturo.json (#7161): la shell apre la tilde solo fuori dalle virgolette.
+  case "$PROJECTS_BASE" in "~") PROJECTS_BASE=$HOME ;; "~/"*) PROJECTS_BASE=$HOME/${PROJECTS_BASE#"~/"} ;; esac
   export PROJECTS_BASE
   case "$PROJECTS_BASE" in
     "$HOME/Documents"|"$HOME/Documents/"*) documenti=1 ;;

@@ -130,6 +130,8 @@ tasti=keys.json
 serie=keys-herdr-macos.json
 [ "$sistema" = mac-arm ] || { tasti=keys-ctrl.json; serie=keys-herdr.json; }
 base=${PROJECTS_BASE:-$HOME/Documents/ClaudeCode}
+# Una tilde fra virgolette non la apre la shell (#7161): mkdir farebbe una cartella di nome "~".
+case "$base" in "~") base=$HOME ;; "~/"*) base=$HOME/${base#"~/"} ;; esac
 mkdir -p "$base"
 versione=""
 [ -z "$programma" ] || versione=$("$programma" --version 2>/dev/null | sed -n 's/^herdr-app //p' || true)
@@ -160,7 +162,7 @@ arturo = leggi("arturo.json") or {}
 arturo.update({"arturo": [os.environ["ARTURO_PY"], os.environ["ARTURO_BIN"]], "radice": os.environ["ARTURO_RADICE"], "base": os.environ["ARTURO_BASE"]})
 # Arturo come plugin (ARTURO_HERDR_PLUGIN=1, #6217): la voce cerca Arturo a ogni chiamata nel file che il
 # plugin riscrive a ogni sessione. Resta un argv che comincia col Python (il mod lancia i suoi script con
-# arturo[0]) e che nomina "arturo" (conArturo di aperture.js), ma non finisce in bin/arturo: così il mod e
+# arturo[0]; senza quel file vale il clone in ~/.claude, #7161) e che nomina "arturo" (conArturo di aperture.js), ma non finisce in bin/arturo: così il mod e
 # volta_mod.py prendono la cartella dallo stesso file. Su Windows execv non aspetta il figlio: lì si lancia.
 LANCIA = """import os, subprocess, sys
 f = os.path.join(os.path.expanduser("~"), ".claude", "arturo", "radice")
@@ -169,6 +171,8 @@ try:
 except (OSError, ValueError):
     r = ""
 b = os.path.join(os.path.expanduser(r), "bin", "arturo") if r else ""
+if not os.path.isfile(b):
+    b = os.path.join(os.path.expanduser("~"), ".claude", "bin", "arturo")
 if not os.path.isfile(b):
     sys.exit("Arturo non trovato: " + f + " non dice dove sta. Apri una sessione di Claude Code e riprova.")
 argv = [sys.executable, b] + sys.argv[2:]

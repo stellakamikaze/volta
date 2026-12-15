@@ -118,7 +118,7 @@ VM53 una sorgente https di GitHub si clona con l'accesso di gh (#6217): clone e 
 VM54 `disattiva` toglie il controllo orario e mette "manuale", le altre voci di arturo.json e il mod restano;
      dopo, controllo e giro del sistema non fanno niente; due volte non rompe; `attiva` riaccende
 VM55 dove sta Arturo: `radice` di arturo.json, la voce `arturo`, ~/.claude/arturo/radice, installPath del
-     plugin, in quest'ordine, e `stato` lo dice; una copia git detta dal file del plugin non si porta avanti,
+     plugin, il clone in ~/.claude (#7161), in quest'ordine, e `stato` lo dice; una copia git detta dal file del plugin non si porta avanti,
      quella di arturo.json sì; trova-progetti.md arriva accanto al mod e si aggiorna
 VM56 il programma di Volta prima di herdr-app nel PATH (#6233, 20/11/2026): herdr_app() sceglie la Volta
      installata (Volta.app nelle Applicazioni della persona, Programs\\volta-celeste su Windows), poi herdr-app
@@ -2781,6 +2781,12 @@ def vm55(b: Banco):
     (b.t / "installed_plugins.json").write_text('{"plugins": {}}', encoding="utf-8")
     if arturo_di(b, env) != {"radice": None, "fonte": ""}:
         return f"senza nessuna fonte: {arturo_di(b, env)}"
+    clone = casa / ".claude" / "bin" / "arturo"
+    clone.parent.mkdir(parents=True, exist_ok=True)
+    clone.write_text("", encoding="utf-8")
+    if arturo_di(b, env) != {"radice": str(casa / ".claude"), "fonte": "clone"}:
+        return f"col solo clone in ~/.claude: {arturo_di(b, env)}"
+    clone.unlink()
     # 2. una copia git che arturo.json non nomina non si porta avanti: è l'Arturo installato
     ferma = testa(copia)
     file_radice(str(copia) + "\n")
@@ -4681,6 +4687,7 @@ VELENI = [
     ("VM54", '        if not accendi:\n            (Path(prova) / (ETICHETTA + ".plist")).unlink(missing_ok=True)\n            (Path(prova) / (ETICHETTA_CORE + ".plist")).unlink(missing_ok=True)\n            return "prova tolta"\n', ''),
     ("VM55", '              ("trova-progetti.md", "trova-progetti.md"))', '              )'),
     ("VM55", '    if radice_di()[1] in ("file", "plugin"):', '    if False:'),
+    ("VM55", '        fonte = "clone"\n        r = str(Path.home() / ".claude")\n', '        pass\n'),
     ("VM55", 'r = (Path.home() / ".claude" / "arturo" / "radice").read_text(encoding="utf-8").strip()', 'r = ""'),
     ("VM55", '"radice").read_text(encoding="utf-8").strip()', '"radice").read_text(encoding="utf-8")'),
     ("VM55", '        r = str(voce_plugin().get("installPath") or "")', '        r = ""'),

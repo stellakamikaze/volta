@@ -286,6 +286,8 @@ print("%s %s %s" % (ver, sha, url) if ok else "")' "$lavoro/latest.json" 2>/dev/
   if [ -z "${PROJECTS_BASE:-}" ]; then
     if [ -n "$base" ]; then PROJECTS_BASE=$base; else PROJECTS_BASE=$HOME/Progetti; fi
   fi
+  # "~/Progetti" scritto a mano in arturo.json (#7161): la shell apre la tilde solo fuori dalle virgolette.
+  case "$PROJECTS_BASE" in "~") PROJECTS_BASE=$HOME ;; "~/"*) PROJECTS_BASE=$HOME/${PROJECTS_BASE#"~/"} ;; esac
   export PROJECTS_BASE
   layout=$(ARTURO_HERDR_PLUGIN=1 ARTURO_HERDR_PROGRAMMA="$eseguibile" ARTURO_HERDR_NON_APRIRE=1 \
     sh "$fonte/arturo/installa-herdr.sh" 2>&1 </dev/null) || {
@@ -309,7 +311,7 @@ print("%s %s %s" % (ver, sha, url) if ok else "")' "$lavoro/latest.json" 2>/dev/
       "VOLTA ERROR: the first mod update failed: $controllo"; exit 1; }
 
   # --- 8. Arturo, facoltativo -------------------------------------------------------------------------------------
-  if [ ! -f "$HOME/.claude/arturo/radice" ]; then
+  if [ ! -f "$HOME/.claude/arturo/radice" ] && [ ! -f "$HOME/.claude/bin/arturo" ]; then
     m "VOLTA NOTA: senza Arturo Volta mostra le sessioni di Claude Code. Arturo aggiunge progetti, cose da fare e note: in Claude Code scrivi /plugin marketplace add stellakamikaze/arturo, poi /plugin install arturo@arturo." \
       "VOLTA NOTE: without Arturo, Volta shows your Claude Code sessions. Arturo adds projects, to-dos and notes: in Claude Code type /plugin marketplace add stellakamikaze/arturo, then /plugin install arturo@arturo."
   fi
