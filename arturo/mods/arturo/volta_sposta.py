@@ -619,7 +619,7 @@ def riprendi_su(nome, sid, cartella, titolo, prompt="", lavoro=None):
                 return {"errore": nata["errore"]}
             nata = {}
     if suo and not nata:
-        r = vs.azione(nome, "respawn", suo)
+        r = vs.azione(nome, "respawn", suo, regola="ripresa")
         if r.get("errore"):
             return {"errore": "claude respawn: %s" % r["errore"]}
     viva = trova(nome, sid, vivo=True)
