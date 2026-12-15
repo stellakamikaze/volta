@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco del controllo fresco prima dei gesti forti (volta_sonda.py, PRIMA, #5636, 14/11/2026).
 
-  python3 volta/test-volta-sonda.py              i casi VS01-VS17
+  python3 volta/test-volta-sonda.py              i casi VS01-VS18
   python3 volta/test-volta-sonda.py --avvelena   ogni veleno rompe una copia del mod: il suo caso deve uscire rosso
 
 Un claude finto in PATH risponde a `agents --json --all` con l'elenco di VS_AGENTI e scrive nel log gli
@@ -33,6 +33,8 @@ VS16 (12/12/2026, #7506) congeda --auto rifiuta una sessione già fermata, che l
      passa anche su una sessione già fermata.
 VS17 (15/12/2026, #7506) riprendi_su di volta_sposta.py riaccende con respawn una sessione col turno finito
      (done) e spenta, come quelle fermate; una ancora accesa o che lavora resta rifiutata, e Riavvia pure.
+VS18 (15/12/2026, #7506) LEGGI di volta_sposta.py trova il repository di una sessione arrivata da un'altra macchina
+     (Mac o Windows), ferma, dopo un turno nella base e al secondo giro; una mai spostata e tornata nella base non ne ha.
 """
 from __future__ import annotations
 
@@ -587,11 +589,65 @@ def vs17(mod: Path, tmp: Path) -> str | None:
     return None
 
 
+LEGGI_CASI = """import json, os, subprocess, sys
+sys.path.insert(0, sys.argv[1])
+import volta_sposta as v
+casa = sys.argv[2]
+base = os.path.join(casa, "progetti")
+prova = os.path.join(base, "prova")
+app = os.path.join(casa, "app")
+claude = os.path.join(casa, "claude")
+os.environ.update(HERDR_APP_HOME=app, CLAUDE_CONFIG_DIR=claude)
+tr = os.path.join(claude, "projects", "qui")
+for d in (prova, app, tr):
+    os.makedirs(d)
+with open(os.path.join(app, "arturo.json"), "w", encoding="utf-8") as fh:
+    json.dump({"base": base}, fh)
+for x in (["init", "-q", "-b", "main"], ["-c", "user.name=p", "-c", "user.email=p@p", "commit", "-q", "--allow-empty", "-m", "uno"]):
+    subprocess.run(["git", "-C", prova] + x, check=True)
+with open(os.path.join(prova, "nuovo.txt"), "w") as fh:
+    fh.write("x")
+mac, win = "/Users/altra-casa/lavori", "C:\\\\Users\\\\altra\\\\lavori"
+giri = {"ferma": [base, mac, mac + "/prova"], "windows": [base, win, win + "\\\\prova"], "turno": [base, mac + "/prova", base],
+        "ritorno": [base, prova, mac, base], "mai": [base, prova, base], "ignota": [base, mac + "/manca", base]}
+out = {}
+for nome, cwd in giri.items():
+    sid = nome + "-aaaa-bbbb"
+    # la trascrizione sta nella cartella della base, come quella di una sessione nata o ripresa lì
+    with open(os.path.join(tr, sid + ".jsonl"), "w", encoding="utf-8") as fh:
+        for c in cwd:
+            fh.write(json.dumps({"cwd": c}) + "\\n")
+    cod = os.path.join(claude, "projects", "".join(x if x.isascii() and x.isalnum() else "-" for x in os.path.normpath(base)))
+    os.makedirs(cod, exist_ok=True)
+    os.replace(os.path.join(tr, sid + ".jsonl"), os.path.join(cod, sid + ".jsonl"))
+    r = v.esegui("qui", v.LEGGI, {"cartella": base, "sid": sid})
+    out[nome] = r.get("errore") or ((r.get("git") or {}).get("top"), (r.get("git") or {}).get("sporchi"))
+print(json.dumps(out))
+"""
+
+
+def vs18(mod: Path, tmp: Path) -> str | None:
+    b = Banco(mod, tmp)
+    script = tmp / "leggi.py"
+    script.write_text(LEGGI_CASI, encoding="utf-8")
+    casa = Path(os.path.realpath(tmp)) / "leggi"
+    d, _ = b.sonda(str(mod), str(casa), script=script)
+    atteso = {"ferma": ["prova", 1], "windows": ["prova", 1], "turno": ["prova", 1], "ritorno": ["prova", 1],
+              "mai": [None, None], "ignota": [None, None]}
+    if d != atteso:
+        return f"Sposta non trova il lavoro di una sessione arrivata da un'altra macchina: {d}"
+    return None
+
+
 CASI = {"VS01": vs01, "VS02": vs02, "VS03": vs03, "VS04": vs04, "VS05": vs05, "VS06": vs06, "VS07": vs07, "VS08": vs08, "VS09": vs09,
-        "VS10": vs10, "VS11": vs11, "VS12": vs12, "VS13": vs13, "VS14": vs14, "VS15": vs15, "VS16": vs16, "VS17": vs17}
+        "VS10": vs10, "VS11": vs11, "VS12": vs12, "VS13": vs13, "VS14": vs14, "VS15": vs15, "VS16": vs16, "VS17": vs17, "VS18": vs18}
 
 S = MOD + "/volta_sonda.py"
 VELENI = [
+    ("VS18", MOD + "/volta_sposta.py", "cartella, ultima, arrivata):", "cartella, ultima):"),
+    ("VS18", MOD + "/volta_sposta.py", "if any(altrove(c) for c in giro):", "if giro:"),
+    ("VS18", MOD + "/volta_sposta.py", 'c.replace("\\\\", "/").split("/") if x]', 'c.split("/") if x]'),
+    ("VS18", MOD + "/volta_sposta.py", "        elif os.path.realpath(c) != os.path.realpath(base):\n            arrivata = c\n", ""),
     ("VS17", MOD + "/volta_sposta.py", '"respawn", suo, regola="ripresa")', '"respawn", suo)'),
     ("VS17", S, 'regola if regola and verbo in ("stop", "respawn") else', 'regola if regola and verbo == "stop" else'),
     ("VS17", S, 'accesa = bool(s) and (s.get("pid") or stato in ("busy", "working", "running", "starting"))',
