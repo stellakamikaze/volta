@@ -149,8 +149,8 @@ export class Nota {
     const dove = await doveNota(this.punto, this.misura);
     const aperte = progetto === this.progetto ? this.aperte : noteAperte(this.tutte.map((x) => x.nota), progetto);
     const n = nota({ testo: this.input.value(), ...this.punto, ...this.misura, progetto, cartella, schermo,
-      quando: new Date().toISOString(), dove, tipo: this.tipo, numero: prossimoNumero(aperte), chi: c.chi,
-      scatto: props().scatto === true });
+      quando: new Date().toISOString(), dove, tipo: this.tipo,
+      scatto: props().scatto === true, numero: prossimoNumero(aperte), chi: c.chi });
     if (!n) return;
     const file = `${cartella}/nota.json`;
     let scritto = null;
