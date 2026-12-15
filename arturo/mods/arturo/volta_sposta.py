@@ -173,13 +173,38 @@ if rel is None:
 # Il lavoro git sta dove la sessione era all'ultimo messaggio: una sessione nata nella base ed entrata in un
 # worktree (EnterWorktree, cd) tiene la trascrizione e la cartella di claude agents nella base, ma l'ultimo
 # cwd della trascrizione è il worktree (provato il 13/11/2026, #5500).
-ultima = None
+giro = []
 with open(tr, encoding="utf-8", errors="replace") as fh:
     for riga in fh:
         for m in re.finditer(r'"cwd":\s*"((?:[^"\\]|\\.)*)"', riga):
-            ultima = json.loads('"%s"' % m.group(1))
+            c = json.loads('"%s"' % m.group(1))
+            if not giro or giro[-1] != c:
+                giro.append(c)
+ultima = giro[-1] if giro else None
+# Una sessione arrivata da un'altra macchina riparte nella base dei progetti, e la sua cartella di lavoro sta nella
+# conversazione col percorso di là, che qui non esiste: senza cercarla, il ritorno lasciava qui i file non salvati
+# senza dirlo (#7506, 15/12/2026).
+def altrove(c):
+    return not os.path.isabs(c) or (relativo(c) is None and not os.path.isdir(c))
+def di_qui(c):
+    # la parte finale più lunga del percorso di là che nella base di qui sta in un repository
+    parti = [x for x in c.replace("\\", "/").split("/") if x]
+    for i in range(1, len(parti)):
+        p = os.path.join(base, *parti[i:])
+        if ".." not in parti and os.path.isdir(p) and g(p, "rev-parse", "--is-inside-work-tree")[0] == 0:
+            return p
+    return None
+arrivata = None
+if any(altrove(c) for c in giro):
+    for c in reversed(giro):
+        if altrove(c):
+            arrivata = di_qui(c)
+        elif os.path.realpath(c) != os.path.realpath(base):
+            arrivata = c
+        if arrivata:
+            break
 dove_git = None
-for c in (os.path.normpath(os.path.abspath(a["cartella"])), cartella, ultima):
+for c in (os.path.normpath(os.path.abspath(a["cartella"])), cartella, ultima, arrivata):
     if c and os.path.isdir(c) and relativo(c) is not None and g(c, "rev-parse", "--is-inside-work-tree")[0] == 0:
         dove_git = c
         break
@@ -619,7 +644,7 @@ def riprendi_su(nome, sid, cartella, titolo, prompt="", lavoro=None):
                 return {"errore": nata["errore"]}
             nata = {}
     if suo and not nata:
-        r = vs.azione(nome, "respawn", suo)
+        r = vs.azione(nome, "respawn", suo, regola="ripresa")
         if r.get("errore"):
             return {"errore": "claude respawn: %s" % r["errore"]}
     viva = trova(nome, sid, vivo=True)

@@ -3100,6 +3100,14 @@ elif regola == "respawn":
         no("non riesco a leggere lo stato della sessione")
     if s and stato not in ("failed", "crashed", "stopped"):
         no(detto, stato not in ferme)
+elif regola == "ripresa":
+    # Sposta riaccende la copia spenta di una conversazione (#7506, 15/12/2026). Dopo claude stop un turno finito
+    # resta "done": la regola di Riavvia lo rifiutava, e la sessione non tornava più dove era già stata.
+    if s is False:
+        no("non riesco a leggere lo stato della sessione")
+    accesa = bool(s) and (s.get("pid") or stato in ("busy", "working", "running", "starting"))
+    if accesa:
+        no("è accesa" if stato in ferme else detto, True)
 elif regola == "congedo":
     if agganci():
         no("è aperta in un'altra scheda", True)
@@ -3176,13 +3184,13 @@ def azione(nome, verbo, sid, congedo=False, regola=None):
 
     rm e respawn, e stop con `congedo`, passano dal controllo fresco di PRIMA sulla macchina della
     sessione (#5636). Un rifiuto torna {errore, rifiutata: True, viva} e va nel registro. `regola` sceglie
-    un altro controllo di PRIMA per lo stop (risposta, #5721)."""
+    un altro controllo di PRIMA per lo stop (risposta, #5721) o per respawn (ripresa, di Sposta)."""
     if verbo not in VERBI:
         return {"errore": "azione sconosciuta: %s" % verbo}
     if not ID.fullmatch(sid or ""):  # mai un'opzione come --all
         return {"errore": "id di sessione non valido"}
     qui = nome in (None, "", "qui")
-    regola = (regola if regola and verbo == "stop" else verbo if verbo in CONTROLLATI
+    regola = (regola if regola and verbo in ("stop", "respawn") else verbo if verbo in CONTROLLATI
               else "congedo" if congedo and verbo == "stop" else None)
     if verbo == "respawn":
         s = servizio(nome)

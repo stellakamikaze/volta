@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco del controllo fresco prima dei gesti forti (volta_sonda.py, PRIMA, #5636, 14/11/2026).
 
-  python3 volta/test-volta-sonda.py              i casi VS01-VS16
+  python3 volta/test-volta-sonda.py              i casi VS01-VS18
   python3 volta/test-volta-sonda.py --avvelena   ogni veleno rompe una copia del mod: il suo caso deve uscire rosso
 
 Un claude finto in PATH risponde a `agents --json --all` con l'elenco di VS_AGENTI e scrive nel log gli
@@ -31,6 +31,10 @@ VS15 (12/12/2026, #7506, solo macOS) un permesso in attesa sulla cartella (`ls` 
 VS16 (12/12/2026, #7506) congeda --auto rifiuta una sessione già fermata, che lavora, che aspetta, agganciata
      o con l'elenco che non si legge; una done senza processo si ferma e riparte con /fine. ⌘W (senza --auto)
      passa anche su una sessione già fermata.
+VS17 (15/12/2026, #7506) riprendi_su di volta_sposta.py riaccende con respawn una sessione col turno finito
+     (done) e spenta, come quelle fermate; una ancora accesa o che lavora resta rifiutata, e Riavvia pure.
+VS18 (15/12/2026, #7506) LEGGI di volta_sposta.py trova il repository di una sessione arrivata da un'altra macchina
+     (Mac o Windows), ferma, dopo un turno nella base e al secondo giro; una mai spostata e tornata nella base non ne ha.
 """
 from __future__ import annotations
 
@@ -53,9 +57,10 @@ a = sys.argv[1:]
 if a[:3] == ["agents", "--json", "--all"]:
     if os.environ.get("VS_AGENTI_ROTTO"):
         sys.stderr.write("boom\n"); sys.exit(1)
-    # dopo `claude --bg` l'elenco diventa VS_AGENTI_DOPO, se c'è: la sessione ripresa ha un processo
+    # dopo `claude --bg` o `claude respawn` l'elenco diventa VS_AGENTI_DOPO, se c'è: la sessione ripresa ha un processo
     dopo = os.environ.get("VS_AGENTI_DOPO")
-    if dopo and os.path.exists(os.environ["VS_LOG"]) and '["--bg"' in open(os.environ["VS_LOG"], encoding="utf-8").read():
+    log = open(os.environ["VS_LOG"], encoding="utf-8").read() if dopo and os.path.exists(os.environ["VS_LOG"]) else ""
+    if '["--bg"' in log or '["respawn"' in log:
         print(dopo); sys.exit(0)
     print(os.environ.get("VS_AGENTI", "[]")); sys.exit(0)
 if a[:2] == ["daemon", "status"]:
@@ -97,7 +102,7 @@ class Banco:
         (tmp / "macchine.json").write_text('{"machines": []}', encoding="utf-8")
         self.env.pop("VS_AGENTI_ROTTO", None)
 
-    def sonda(self, *args, agenti=None, processi=None, **extra):
+    def sonda(self, *args, agenti=None, processi=None, script=None, **extra):
         """(json dell'ultima riga, gesti arrivati a claude)."""
         self.log.write_text("", encoding="utf-8")
         self.hclog.write_text("", encoding="utf-8")
@@ -105,7 +110,7 @@ class Banco:
         if processi is not None:
             self.proc.write_text("\n".join(processi) + "\n", encoding="utf-8")
             env["VOLTA_PROCESSI"] = str(self.proc)
-        r = subprocess.run([sys.executable, str(self.mod / "volta_sonda.py"), *args], capture_output=True, text=True,
+        r = subprocess.run([sys.executable, str(script or self.mod / "volta_sonda.py"), *args], capture_output=True, text=True,
                            encoding="utf-8", timeout=120, env=env)
         try:
             d = json.loads(r.stdout.strip().splitlines()[-1])
@@ -556,11 +561,98 @@ def vs16(mod: Path, tmp: Path) -> str | None:
     return None
 
 
+RIPRENDI = """import json, sys
+sys.path.insert(0, sys.argv[1])
+import volta_sposta as v
+print(json.dumps(v.riprendi_su("qui", sys.argv[2], sys.argv[3], "prova")))
+"""
+
+
+def vs17(mod: Path, tmp: Path) -> str | None:
+    b = Banco(mod, tmp)
+    script = tmp / "riprendi.py"
+    script.write_text(RIPRENDI, encoding="utf-8")
+    accesa = json.dumps([riga("done", "idle", 42)])
+    for stato in ("done", "stopped", "failed"):
+        d, g = b.sonda(str(mod), ID + "-aaaa-bbbb", str(tmp), agenti=[riga(stato)], processi=[], script=script,
+                       VS_AGENTI_DOPO=accesa)
+        if d.get("id") != ID or d.get("sessionId") != ID + "-aaaa-bbbb" or g != [["respawn", ID]]:
+            return f"Sposta non riaccende una sessione {stato} e spenta: {d}, claude ha ricevuto {g}"
+    for nome, r in (("done con un processo", riga("done", "idle", 42)), ("done con solo il pid", riga("done", pid=42)),
+                    ("che lavora", riga("working"))):
+        d, g = b.sonda(str(mod), ID + "-aaaa-bbbb", str(tmp), agenti=[r], processi=[], script=script)
+        if "non la riavvio" not in d.get("errore", "") or g:
+            return f"Sposta riavvia una sessione {nome}: {d}, claude ha ricevuto {g}"
+    d, g = b.sonda("azione", "qui", "respawn", ID, agenti=[riga("done")], processi=[])
+    if not d.get("rifiutata") or g:
+        return f"Riavvia dal menu passa su una sessione finita: {d}, {g}"
+    return None
+
+
+LEGGI_CASI = """import json, os, subprocess, sys
+sys.path.insert(0, sys.argv[1])
+import volta_sposta as v
+casa = sys.argv[2]
+base = os.path.join(casa, "progetti")
+prova = os.path.join(base, "prova")
+app = os.path.join(casa, "app")
+claude = os.path.join(casa, "claude")
+os.environ.update(HERDR_APP_HOME=app, CLAUDE_CONFIG_DIR=claude)
+tr = os.path.join(claude, "projects", "qui")
+for d in (prova, app, tr):
+    os.makedirs(d)
+with open(os.path.join(app, "arturo.json"), "w", encoding="utf-8") as fh:
+    json.dump({"base": base}, fh)
+for x in (["init", "-q", "-b", "main"], ["-c", "user.name=p", "-c", "user.email=p@p", "commit", "-q", "--allow-empty", "-m", "uno"]):
+    subprocess.run(["git", "-C", prova] + x, check=True)
+with open(os.path.join(prova, "nuovo.txt"), "w") as fh:
+    fh.write("x")
+mac, win = "/Users/altra-casa/lavori", "C:\\\\Users\\\\altra\\\\lavori"
+giri = {"ferma": [base, mac, mac + "/prova"], "windows": [base, win, win + "\\\\prova"], "turno": [base, mac + "/prova", base],
+        "ritorno": [base, prova, mac, base], "mai": [base, prova, base], "ignota": [base, mac + "/manca", base]}
+out = {}
+for nome, cwd in giri.items():
+    sid = nome + "-aaaa-bbbb"
+    # la trascrizione sta nella cartella della base, come quella di una sessione nata o ripresa lì
+    with open(os.path.join(tr, sid + ".jsonl"), "w", encoding="utf-8") as fh:
+        for c in cwd:
+            fh.write(json.dumps({"cwd": c}) + "\\n")
+    cod = os.path.join(claude, "projects", "".join(x if x.isascii() and x.isalnum() else "-" for x in os.path.normpath(base)))
+    os.makedirs(cod, exist_ok=True)
+    os.replace(os.path.join(tr, sid + ".jsonl"), os.path.join(cod, sid + ".jsonl"))
+    r = v.esegui("qui", v.LEGGI, {"cartella": base, "sid": sid})
+    out[nome] = r.get("errore") or ((r.get("git") or {}).get("top"), (r.get("git") or {}).get("sporchi"))
+print(json.dumps(out))
+"""
+
+
+def vs18(mod: Path, tmp: Path) -> str | None:
+    b = Banco(mod, tmp)
+    script = tmp / "leggi.py"
+    script.write_text(LEGGI_CASI, encoding="utf-8")
+    casa = Path(os.path.realpath(tmp)) / "leggi"
+    d, _ = b.sonda(str(mod), str(casa), script=script)
+    atteso = {"ferma": ["prova", 1], "windows": ["prova", 1], "turno": ["prova", 1], "ritorno": ["prova", 1],
+              "mai": [None, None], "ignota": [None, None]}
+    if d != atteso:
+        return f"Sposta non trova il lavoro di una sessione arrivata da un'altra macchina: {d}"
+    return None
+
+
 CASI = {"VS01": vs01, "VS02": vs02, "VS03": vs03, "VS04": vs04, "VS05": vs05, "VS06": vs06, "VS07": vs07, "VS08": vs08, "VS09": vs09,
-        "VS10": vs10, "VS11": vs11, "VS12": vs12, "VS13": vs13, "VS14": vs14, "VS15": vs15, "VS16": vs16}
+        "VS10": vs10, "VS11": vs11, "VS12": vs12, "VS13": vs13, "VS14": vs14, "VS15": vs15, "VS16": vs16, "VS17": vs17, "VS18": vs18}
 
 S = MOD + "/volta_sonda.py"
 VELENI = [
+    ("VS18", MOD + "/volta_sposta.py", "cartella, ultima, arrivata):", "cartella, ultima):"),
+    ("VS18", MOD + "/volta_sposta.py", "if any(altrove(c) for c in giro):", "if giro:"),
+    ("VS18", MOD + "/volta_sposta.py", 'c.replace("\\\\", "/").split("/") if x]', 'c.split("/") if x]'),
+    ("VS18", MOD + "/volta_sposta.py", "        elif os.path.realpath(c) != os.path.realpath(base):\n            arrivata = c\n", ""),
+    ("VS17", MOD + "/volta_sposta.py", '"respawn", suo, regola="ripresa")', '"respawn", suo)'),
+    ("VS17", S, 'regola if regola and verbo in ("stop", "respawn") else', 'regola if regola and verbo == "stop" else'),
+    ("VS17", S, 'accesa = bool(s) and (s.get("pid") or stato in ("busy", "working", "running", "starting"))',
+     'accesa = bool(s) and stato in ("busy", "working", "running", "starting")'),
+    ("VS17", S, 'accesa = bool(s) and (s.get("pid") or stato in ("busy", "working", "running", "starting"))', 'accesa = bool(s) and s.get("pid")'),
     ("VS14", S, '[:120], sparita=True)', "[:120])"),
     ("VS14", S, '**segni(d, "permesso", "sparita"))', '**segni(d, "permesso"))'),
     ("VS14", S, 'if prova.get("sparita") or prova.get("permesso"):', 'if prova.get("permesso"):'),
