@@ -553,6 +553,9 @@ Volta ha già più funzioni di quante la persona ne usi (revisione del 22/11/202
   lo ferma Herdr senza errore (QuickJS, `sandbox.rs`). In node il banco non lo vede. Il calcolo lungo non va
   nel mod; se resta, cede il turno con `await cx.sleep(0)`. Il 22/11/2026 il dialogo dei doppioni restava
   su "Cerco i doppioni…" per questo.
+- **Ciclo eventi dell'app (#7036).** La finestra rilegge sessioni e layout appena il core manda una novità, e ogni
+  500 ms se tace. Fra due giri passano almeno 100 ms. I battiti del core e i titoli che cambiano solo la
+  rotellina non fanno partire un giro. Codice e test in `src/volta_eventi.rs`, agganciato in `src/window.rs`.
 
 ## Prova dal vero (tasti e clic veri in una finestra di prova)
 
@@ -721,7 +724,7 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
   ogni file cambiato lo dichiara): un file in più o in meno ferma la corsa con ERRORE e dice quale. Sul tag
   nuovo l'elenco si rifà con `git diff --name-only <tag> HEAD -- '*.rs'` (#6423, banco VS14). Lo stesso
   confronto sul ramo vero parte in `volta.yml` su ogni pull request (banco NT01-NT03 in `volta/test-volta-notice.py`).
-  Prima del push lancia i test Rust delle parti di Volta (`update`, `prova` e `volta_microfono` in `herdr-app`,
+  Prima del push lancia i test Rust delle parti di Volta (`update`, `prova`, `volta_eventi` e `volta_microfono` in `herdr-app`,
   `quickjs` e registro degli elementi in `herdr-shell`). Un rosso ferma la corsa: resta pubblicata la versione di
   prima, e `VOLTA_AVVISO` parte una volta per tag (banco VS19).
 - Su Windows l'app non si aggiorna da sola: `app_windows()` di `volta_mod.py` confronta `herdr-app --version`

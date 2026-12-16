@@ -423,7 +423,7 @@ else
   if [[ $rc != 0 ]]; then ko VS19 "test verdi: exit $rc, atteso 0: $(tail -1 "$t/out")"
   elif [[ $(cat "$t/canale/app/latest.json") == "$canale19" ]]; then ko VS19 "test verdi: canale fermo"
   elif [[ -e $t/canale/.test-rossi-v0.6.0 ]]; then ko VS19 "test verdi: il segno dell'avviso è rimasto"
-  elif ! grep -q -- "--release .*-p herdr-app --bins -- update:: prova:: volta_microfono::$" "$t/cargo.log" \
+  elif ! grep -q -- "--release .*-p herdr-app --bins -- update:: prova:: volta_eventi:: volta_microfono::$" "$t/cargo.log" \
     || ! grep -q -- "--release .*-p herdr-shell --lib -- quickjs:: materialize::element_registry$" "$t/cargo.log"; then
     ko VS19 "giri di test diversi da quelli attesi: $(tr '\n' '|' < "$t/cargo.log")"
   else ok VS19; fi

@@ -813,7 +813,11 @@ impl AppWindow {
             let mut subscribed_generation = u64::MAX;
             let mut event_lines = crate::hc::EventLines::default();
             let mut known_machines = Value::Null;
-            let (mut tick, mut relist) = (0u64, false);
+            // VOLTA (#7036): a round starts on the core's news, not every 500 ms (volta_eventi.rs), so what
+            // counted rounds counts time: the machines, and the hidden tabs' wait for a settled window.
+            let mut news = crate::volta_eventi::News::default();
+            let (mut asked, mut fitted) = (None::<Instant>, None::<Instant>);
+            let mut relist = false;
             loop {
                 let Ok((core, generation)) = this.update(cx, |this, _| {
                     (this.core.clone(), this.core_generation)
@@ -834,7 +838,8 @@ impl AppWindow {
                         event_lines = crate::hc::EventLines::new(&snapshot);
                         (channel, events)
                     });
-                    (tick, relist) = (0, true);
+                    (asked, relist) = (None, true);
+                    news = Default::default();
                     if this.update_in(cx, |this, window, cx| {
                         if generation != this.core_generation { return; }
                         this.documents.entry(String::new()).or_default().connection(true, None, None);
@@ -842,13 +847,16 @@ impl AppWindow {
                         this.sync(window, cx);
                     }).is_err() { break; }
                 }
-                let ask_machines = tick.is_multiple_of(5);
-                tick += 1;
+                let ask_machines = asked.is_none_or(|t| t.elapsed() >= crate::volta_eventi::MACHINES);
+                if ask_machines { asked = Some(Instant::now()); }
+                let heard = std::mem::take(&mut news);
                 let relisting = std::mem::take(&mut relist);
+                let subscribed = core.clone();
                 let (sub, machines, refresh, listed, lines, machine_names) = cx.background_executor().spawn(async move {
                     // The local stream forwards remote doc events too.
                     let mut sub = subscription;
-                    let (mut refresh, mut terminals) = (false, relisting);
+                    let (mut refresh, mut terminals) = (heard.docs || heard.closed, relisting || heard.terminals);
+                    if heard.closed { sub = None; }
                     if sub.is_none() && let Ok((channel, events, snapshot)) = core.subscribe() {
                         event_lines = crate::hc::EventLines::new(&snapshot);
                         sub = Some((channel, events));
@@ -878,6 +886,8 @@ impl AppWindow {
                 event_lines = lines;
                 known_machines = machine_names;
                 let (seen, resynced) = event_lines.take_seen();
+                let fit = fitted.is_none_or(|t| t.elapsed() >= crate::volta_eventi::IDLE);
+                if fit { fitted = Some(Instant::now()); }
                 if this.update_in(cx, |this, window, cx| {
                     if generation != this.core_generation { return; }
                     // Our seen writes the core has applied (or, after a fresh
@@ -895,10 +905,18 @@ impl AppWindow {
                         None => this.tend_terminals(false, window, cx),
                     }
                     if changed { this.sync(window, cx); }
-                    this.fit_hidden_tabs(window, cx);
+                    if fit { this.fit_hidden_tabs(window, cx); }
                     this.flush_documents(refresh, window, cx);
                 }).is_err() { break; }
-                cx.background_executor().timer(Duration::from_millis(500)).await;
+                let executor = cx.background_executor().clone();
+                (subscription, event_lines, news) = cx.background_executor().spawn(async move {
+                    let (sub, mut lines) = (subscription, event_lines);
+                    let channel = sub.as_ref().map(|(channel, _)| *channel);
+                    let news = crate::volta_eventi::wait(sub.as_ref().map(|(_, events)| events), &mut lines, &executor, |n| {
+                        if let Some(channel) = channel { subscribed.credit(channel, n); }
+                    }).await;
+                    (sub, lines, news)
+                }).await;
             }
         }));
         w._tasks.push(cx.spawn_in(window, async move |this, cx| {
@@ -2410,7 +2428,7 @@ impl AppWindow {
     fn documents_updated(&mut self, machines: Option<Value>, results: Vec<(String, crate::mirror_sync::Outcome)>, window: &mut Window, cx: &mut Context<Self>) -> bool {
         use crate::mirror_sync::Outcome;
         let mut changed = false;
-        // The listing every 500 ms brings the machines alone: redraw only when
+        // The listing every round brings the machines alone: redraw only when
         // one's state moved, or the whole window draws twice a second for nothing.
         let shown = |d: &std::collections::BTreeMap<String, crate::mirror_sync::Slot>| {
             d.iter().map(|(m, s)| (m.clone(), s.connected, s.available, s.blocked, s.error.clone(), s.layout())).collect::<Vec<_>>()

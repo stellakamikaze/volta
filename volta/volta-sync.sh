@@ -253,7 +253,7 @@ done
 prove_rust() {
   local flags="${RUSTFLAGS:+$RUSTFLAGS }--remap-path-prefix=$HOME=~"
   env -u VOLTA_RELEASES_URL RUSTFLAGS="$flags" "${VOLTA_CARGO:-cargo}" test --release --locked -p herdr-app --bins \
-    -- update:: prova:: volta_microfono:: || return 1
+    -- update:: prova:: volta_eventi:: volta_microfono:: || return 1
   env -u VOLTA_RELEASES_URL RUSTFLAGS="$flags" "${VOLTA_CARGO:-cargo}" test --release --locked -p herdr-shell --lib \
     -- quickjs:: materialize::element_registry
 }
