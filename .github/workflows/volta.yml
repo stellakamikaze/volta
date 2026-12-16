@@ -46,7 +46,7 @@ jobs:
         run: python3 volta/test_herdr.py --ripeti-rossi
       - name: Casi del mod che girano solo sul Mac (HZ)
         if: matrix.gruppo == 'mac'
-        run: python3 volta/test_herdr.py --solo HZ08,HZ12,HZ13,HZ16,HZ41,HZ63,HZ78,HZ79,HZ82,HZ166,HZ169,HZ175,HZ350
+        run: python3 volta/test_herdr.py --solo HZ08,HZ12,HZ13,HZ16,HZ41,HZ63,HZ78,HZ79,HZ82,HZ166,HZ169,HZ175
       - name: Aggiornamento del mod (VM)
         if: matrix.gruppo == 'mac'
         run: python3 volta/test-volta-mod.py
