@@ -24636,6 +24636,14 @@ ALTRI_ARTURO: set = {"HZ56"}  # HZ56: il file ORIGINE c'è solo nella copia dent
 
 
 def serve_arturo() -> set:
+    """La lettura dei sorgenti costa, e prova() la chiede per ogni caso: si fa una volta per ogni PROVE e VELENI."""
+    chiave = (id(PROVE), len(PROVE), id(VELENI), len(VELENI), frozenset(ALTRI_ARTURO))
+    if chiave not in LETTI_ARTURO:
+        LETTI_ARTURO[chiave] = leggi_serve_arturo()
+    return LETTI_ARTURO[chiave]
+
+
+def leggi_serve_arturo() -> set:
     import inspect  # noqa: PLC0415
     fuori = re.compile(r"""repo\s*/\s*["'](?!shared/volta)[^"']+["']""")
     casi = {k for k, f in PROVE.items() if fuori.search(inspect.getsource(f))}
@@ -24647,6 +24655,10 @@ def senza_arturo(repo: Path) -> bool:
     return not (repo / "bin" / "arturo").exists()
 
 
+LETTI_ARTURO: dict = {}
+COPIA_OPERAIO = Path()
+# I casi più lunghi partono per primi nel giro insieme: uno lungo lasciato in fondo lo allunga da solo.
+LENTI = ("HZ122", "HZ89", "HZ41", "HZ220", "HZ55", "HZ169", "HZ161", "HZ336", "HZ69", "HZ185", "HZ166", "HZ39")
 SALTATI: list = []  # (caso, motivo): i casi che il giro non ha eseguito, fuori dal conto dei verdi
 CHIEDE_ARTURO = "chiedono file di Arturo"
 
@@ -27046,30 +27058,97 @@ def riassunto(rossi: list) -> str:
         f", {len(SALTATI)} saltati: {coda}" if SALTATI else "")
 
 
+def operaio_pronto(copie) -> None:
+    """Ogni processo del giro insieme ha la sua copia del mod e il suo registro: i casi scrivono dentro il mod."""
+    global COPIA_OPERAIO  # noqa: PLW0603
+    copia, registro = copie.get()
+    COPIA_OPERAIO, os.environ["VOLTA_REGISTRO"] = Path(copia), registro
+
+
+def un_caso(codice: str) -> tuple[str, list, list]:
+    """Un caso solo in un processo del giro insieme: (codice, rossi, saltati)."""
+    SALTATI.clear()
+    rossi = prova(COPIA_OPERAIO, codice)
+    return codice, rossi, list(SALTATI)
+
+
+def quanti_insieme(chiesti: int, origine: Path) -> int:
+    """Quanti casi alla volta: quelli chiesti, o uno per processore fino a 8. Uno solo su Windows, dove il giro
+    insieme non è provato, e dove spazio_volta non fa una copia: i casi si pesterebbero nello stesso mod."""
+    if os.name == "nt" or not (origine / "arturo" / "mods" / "arturo").is_dir() or (origine / "shared" / "volta").is_dir():
+        return 1
+    return max(1, chiesti or min(8, os.cpu_count() or 1))
+
+
+def prova_insieme(origine: Path, quanti: int) -> list[str]:
+    """Il giro con `quanti` processi (16/12/2026: uno alla volta durava più di 6 minuti, e ogni sessione aspettava).
+    Un caso rosso si ripete da solo, a macchina libera: resta rosso se cade anche lì, altrimenti si dice INSTABILE."""
+    import atexit  # noqa: PLC0415
+    import multiprocessing  # noqa: PLC0415
+    from concurrent.futures import ProcessPoolExecutor  # noqa: PLC0415
+    ctx = multiprocessing.get_context("spawn")
+    copie = ctx.Queue()
+    for _ in range(quanti):
+        registro = tempfile.mkdtemp(prefix="banco-registro-")
+        atexit.register(shutil.rmtree, registro, True)
+        copie.put((str(spazio_volta(origine)), registro))
+    esiti = {}
+    with ProcessPoolExecutor(quanti, ctx, operaio_pronto, (copie,)) as pool:  # un processo morto dà errore, non si appende
+        for codice, rossi, saltati in pool.map(un_caso, sorted(PROVE, key=lambda c: LENTI.index(c) if c in LENTI else len(LENTI))):
+            esiti[codice] = rossi
+            SALTATI.extend(saltati)
+    if set(esiti) != set(PROVE):
+        return [f"{c} il giro insieme non l'ha eseguito" for c in PROVE if c not in esiti]
+    SALTATI.sort()
+    return [r for c in PROVE for r in esiti[c]]
+
+
+def giro_solo(repo: Path, casi: list, coi_veleni: bool) -> int:
+    """Il giro corto mentre si lavora. Non scrive il riassunto "casi verdi", che pubblica-mod.py prenderebbe per intero."""
+    if ignoti := [c for c in casi if c not in PROVE]:
+        print("ROSSO casi che non esistono:", ", ".join(ignoti))
+        return 1
+    if coi_veleni:
+        VELENI[:] = [v for v in VELENI if v[0] in casi]
+        return avvelena(repo)
+    rossi = [r for c in casi for r in prova(repo, c)] + [r for r in veleni_senza_testo(repo) if r.split()[0] in casi]
+    for r in rossi:
+        print("ROSSO", r)
+    print(f"solo {len(casi)} casi: {'rosso' if rossi else 'verde'}" + (f", saltati {SALTATI}" if SALTATI else ""))
+    return 1 if rossi else 0
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
+    parser.add_argument("--insieme", type=int, default=0, help="quanti casi alla volta (0: uno per processore, fino a 8)")
     parser.add_argument("--repo", default=str(Path(__file__).resolve().parents[1]))
     parser.add_argument("--baseline-ref")
     parser.add_argument("--avvelena", action="store_true")
     parser.add_argument("--ripeti-rossi", action="store_true", help="ripete una volta i casi rossi (CI): fa rosso solo chi cade due volte")
+    parser.add_argument("--solo", help="solo questi casi, o i loro veleni con --avvelena: HZ322,HZ323")
     argomenti = parser.parse_args()
     if not argomenti.baseline_ref and (motivo := senza_node()):
         print("ROSSO", motivo)
         print(f"herdr: 0/{len(CASI)} casi verdi")
         return 1
-    repo = spazio_volta(Path(argomenti.repo).resolve())
+    origine = Path(argomenti.repo).resolve()
+    repo = spazio_volta(origine)
     # il registro eventi del mod (#5549) va in una cartella del banco, mai in quello vero della persona
     os.environ["VOLTA_REGISTRO"] = tempfile.mkdtemp(prefix="banco-registro-")
+    if argomenti.solo:
+        return giro_solo(repo, argomenti.solo.split(","), argomenti.avvelena)
     if argomenti.avvelena:
         return avvelena(repo)
     if argomenti.baseline_ref:
         print("BASELINE_DISCRIMINANTE=nessuna (banco nuovo: il veleno lo prova con --avvelena)")
         return 0
-    rossi = prova(repo)
+    quanti = quanti_insieme(argomenti.insieme, origine)
+    rossi = prova(repo) if quanti == 1 else prova_insieme(origine, quanti)
     # --ripeti-rossi (la CI di Volta, 14/11/2026): un caso rosso si ripete una volta sola; se il secondo giro
     # è verde il caso si dice INSTABILE e non fa rosso il banco. HZ63 e HZ79 (microfono) cadevano a volte sul
     # Mac della CI e mandavano un'email per run (#5597, #5618); un guasto vero cade anche la seconda volta.
-    if argomenti.ripeti_rossi and rossi:
+    # Nel giro insieme si ripete sempre: il rosso può venire dal carico degli altri casi.
+    if (argomenti.ripeti_rossi or quanti > 1) and rossi:
         casi = list(dict.fromkeys(r.split()[0] for r in rossi))
         di_nuovo = [r for c in casi for r in prova(repo, c)]
         for c in casi:

@@ -170,12 +170,18 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   altrimenti "VELENO NON ATTACCA"), `python3 volta/test-volta-install.py`
   (VI), `python3 volta/test-volta-sonda.py` (VS), `python3 volta/test-volta-igiene.py` (IG),
   `python3 volta/test-volta-dirama.py` (DR), `python3 volta/test-volta-notice.py` (NT, il NOTICE sul ramo vero)
-  e `python3 volta/test-herdr-dev-guard.py` (HD, solo macOS). Lanciali in
-  locale prima di ogni push. Senza node nel PATH `test_herdr.py` e `test-volta-mod.py` escono rossi prima dei casi
+  e `python3 volta/test-herdr-dev-guard.py` (HD, solo macOS). Prima
+  del push lancia in locale solo i casi che hai toccato (`test_herdr.py --solo HZ322,HZ323`, anche con `--avvelena`)
+  e il banco del file che hai cambiato: il giro intero lo fa la CI (16/12/2026; prima si facevano tutti e due, e
+  ogni sessione aspettava due volte). La CI si aspetta in background, mentre si lavora al passo dopo. `test_herdr.py`
+  prova più casi insieme, uno per processore fino a 8 (`--insieme 1` per la fila): 57 secondi al posto di 391 su un
+  Mac a 8 processori. Un rosso si ripete da solo e, se passa, esce come INSTABILE. Senza node nel PATH `test_herdr.py` e `test-volta-mod.py` escono rossi prima dei casi
   (HZ253, VM90): i casi dei moduli JS uscirebbero verdi senza provare niente, e `pubblica-mod.py` salverebbe un mod
   non provato. La CI (`.github/workflows/volta.yml`) li lancia tutti, ma dal 16/11/2026 parte solo a
   mano e sulle pull request, sul runner macOS di GitHub (dall'11/12/2026, gratuito sul repository pubblico).
-  Un banco nuovo in `volta/` entra in questo elenco e in `volta.yml` (PB22 lo controlla).
+  Un banco nuovo in `volta/` entra in questo elenco e in `volta.yml` (PB22 lo controlla), in uno dei tre gruppi che
+  girano insieme. La prova dell'app Rust (`ci.yml`) parte solo se cambia un file che l'app legge: lo decide
+  `volta/serve-rust.sh` (PB26). Il push su `volta` salva la copia compilata, e le PR ripartono da quella.
 - Il ciclo di vita di una sessione chiusa (17/11/2026, #5875): ⌘W, la X o Chiudi fanno il congedo
   (`passoCongedo` di `sessioni.js`, applicato da `passiCongedo` di `congedo.js`): /fine una volta sola, poi
   `claude stop` e `claude rm`; la copia nata dalla ripresa riceve il congedo (`congedoSullaCopia`). L'originale

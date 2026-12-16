@@ -24,6 +24,8 @@ jobs:
       fail-fast: false
       matrix:
         runner: [macos-15]
+        # Tre gruppi insieme (16/12/2026): in fila duravano 12 minuti.
+        gruppo: [mod, aggiornamento, resto]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     steps:
@@ -38,36 +40,52 @@ jobs:
         with:
           node-version: "22"
       - name: Banco del mod (HZ)
+        if: matrix.gruppo == 'mod'
         run: python3 volta/test_herdr.py --ripeti-rossi
       - name: Aggiornamento del mod (VM)
+        if: matrix.gruppo == 'aggiornamento'
         run: python3 volta/test-volta-mod.py
       - name: Installazione dei tester (VB, solo sul Mac)
+        if: matrix.gruppo == 'aggiornamento'
         run: python3 volta/test-volta-beta.py
       - name: Installatore pubblico (VI, solo sul Mac)
+        if: matrix.gruppo == 'resto'
         run: |
           sh -n volta/install.sh
           python3 volta/test-volta-install.py
       - name: Note (NS)
+        if: matrix.gruppo == 'resto'
         run: python3 volta/test-volta-note.py
       - name: Macchina davanti (DV)
+        if: matrix.gruppo == 'resto'
         run: python3 volta/test-volta-davanti.py
       - name: Registro eventi (RG)
+        if: matrix.gruppo == 'resto'
         run: python3 volta/test-volta-registro.py
       - name: Controllo prima dei gesti forti (VS)
+        if: matrix.gruppo == 'resto'
         run: python3 volta/test-volta-sonda.py
       - name: Microfono
+        if: matrix.gruppo == 'resto'
         run: python3 volta/test-volta-microfono.py
       - name: Esito della pubblicazione (PB)
+        if: matrix.gruppo == 'resto'
         run: python3 volta/test-volta-pubblica.py
       - name: NOTICE e file Rust cambiati (NT)
+        if: matrix.gruppo == 'resto'
         run: python3 volta/test-volta-notice.py
       - name: Nomi privati (IG)
+        if: matrix.gruppo == 'resto'
         run: python3 volta/test-volta-igiene.py
       - name: Diramazione del mod (DR)
+        if: matrix.gruppo == 'resto'
         run: python3 volta/test-volta-dirama.py
       - name: Corsa notturna (VS di volta-sync.sh)
+        if: matrix.gruppo == 'resto'
         run: bash volta/test-volta-sync.sh
       - name: Prova dal vero (PV, solo sul Mac)
+        if: matrix.gruppo == 'resto'
         run: python3 volta/test-volta-prova.py
       - name: Guardia del checkout di sviluppo (HD, solo sul Mac)
+        if: matrix.gruppo == 'resto'
         run: python3 volta/test-herdr-dev-guard.py
