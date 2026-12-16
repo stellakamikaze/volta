@@ -595,7 +595,8 @@ def passa(st, righe):
             st["chi"], st["interazione"], st["coda"], st["errore"] = "persona", d.get("timestamp", st["interazione"]), "", None
             st["fineErrata"] = ""
             st["aperto"] = not interrotto(tx)
-            st["fineFatta"] = bool(re.match(r"\s*(<command-message>[^<]*</command-message>\s*)?(<command-name>)?/fine\b", tx))
+            # con Arturo come plugin il comando arriva come /arturo:fine (#7598)
+            st["fineFatta"] = bool(re.match(r"\s*(<command-message>[^<]*</command-message>\s*)?(<command-name>)?/(?:arturo:)?fine\b", tx))
             if not st["fineFatta"] and not tx.startswith(("Another Claude session sent a message", "<agent-message")):
                 st["persona"] = d.get("timestamp", st["persona"])
 PRIMO_MAX = 262144

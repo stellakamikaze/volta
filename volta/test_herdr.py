@@ -10264,6 +10264,20 @@ def hz92(repo: Path, casa: Path) -> str | None:
     for k, v in attesi.items():
         if voce.get(k) != v:
             return f"la sonda, campo {k}: {voce.get(k)!r}, atteso {v!r}"
+    # Arturo come plugin (#7598): Claude Code scrive /arturo:fine. Senza riconoscerlo Volta prendeva quel /fine per
+    # un messaggio della persona, dava la sessione per riaperta e annullava la chiusura.
+    trascr = radice / "projects" / "p" / "sid-uno.jsonl"
+    trascr.write_text(trascr.read_text(encoding="utf-8").replace("<command-message>fine<", "<command-message>arturo:fine<")
+                      .replace("<command-name>/fine<", "<command-name>/arturo:fine<"), encoding="utf-8")
+    (radice / "cache" / "volta-letture.json").unlink(missing_ok=True)
+    r = subprocess.run([sys.executable, "-c", codice, str(sonda), str(finto)], capture_output=True, text=True, timeout=60,
+                       env={**os.environ, "HOME": str(casa), "USERPROFILE": str(casa), "CLAUDE_CONFIG_DIR": str(radice), "HERDR_APP_HOME": str(casa / "app")})
+    try:
+        plugin = json.loads(r.stdout.strip().splitlines()[-1])["sessioni"][0]
+    except (ValueError, IndexError, KeyError):
+        return f"la sonda non dà la sessione chiusa con /arturo:fine: {(r.stderr or r.stdout).strip()[-200:]}"
+    if plugin.get("fineFatta") is not True or plugin.get("persona"):
+        return f"/arturo:fine non vale /fine: fineFatta {plugin.get('fineFatta')!r}, persona {plugin.get('persona')!r}"
     if not str(voce.get("coda", "")).endswith("Niente da fare per te."):
         return f"la sonda non passa la fine dell'ultimo testo di Claude: {voce.get('coda')!r}"
     vs = sonda.read_text(encoding="utf-8")
@@ -24391,6 +24405,7 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ("HZ92", "shared/volta/mods/arturo/volta_sonda.py", "/(?:arturo:)?fine", "/fine"),
     ('HZ352', 'shared/volta/mods/arturo/volta_sonda.py', '        return {"inCorso": True}', '        pass'),
     ('HZ352', 'shared/volta/mods/arturo/congedo.js', 'dimenticata(this.dati.giuDa, m.host, adesso)', 'mute(this.dati)[m.host]'),
     ('HZ352', 'shared/volta/mods/arturo/congedo.js', '      for (const k of Object.keys(viste)) conScheda.add(k);\n', ''),
