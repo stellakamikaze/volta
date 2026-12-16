@@ -148,7 +148,8 @@ VM62 il mod arriva solo da un tag volta-mod-<N> firmato (#6244, 21/11/2026): un 
      primo rifiuto resta in `dal`; il tag buono chiude il rifiuto; senza tag è un errore che nomina dirama.py
 VM63 su Windows ogni figlio di volta_mod.py parte con CREATE_NO_WINDOW e senza DETACHED_PROCESS, anche chi
      chiede DETACHED, e il generatore delle immagini nasce senza finestra (22/11/2026: l'attività oraria con
-     pythonw apriva una finestra di Terminal per ogni git); altrove subprocess.Popen resta quello di Python
+     pythonw apriva una finestra di Terminal per ogni git); altrove subprocess.Popen resta quello di Python.
+     Nessun Python del mod lancia con DETACHED_PROCESS: Sposta apriva una finestra per ogni figlio (16/12/2026)
 VM64 il giro di volta.js registra quanto ha aspettato exec ("giro exec") e quanto la lettura del file ("giro
      lettura"), a livello debug, prima del "giro"; anche quando exec scoppia (D3, 24/11/2026, con node)
 VM65 dalla sandbox del controllo orario il core non si aggiorna (#6466, 24/11/2026): esito rimandato e la
@@ -230,6 +231,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import socket
 import subprocess
@@ -3202,6 +3204,12 @@ def vm63(b: Banco):
     # Il controllo sul testo vale su ogni sistema: così il suo veleno morde anche sul Mac (#6846).
     if 'staccato = ({"creationflags": getattr(subprocess, "CREATE_NO_WINDOW", 0)' not in b.script.read_text(encoding="utf-8"):
         return "il generatore delle immagini non nasce con CREATE_NO_WINDOW"
+    # I lanci staccati del mod: 0x00000008 è DETACHED_PROCESS, scritto in cifre perché il nome manca fuori da Windows.
+    staccati = ["%s:%d" % (f.name, n) for f in sorted(MOD_JS.glob("*.py"))
+                for n, riga in enumerate(f.read_text(encoding="utf-8").splitlines(), 1)
+                if re.search(r"\b0x0*8\b|DETACHED_PROCESS", riga.split("#")[0])]
+    if staccati:
+        return "un lancio del mod usa DETACHED_PROCESS e apre finestre su Windows: %s" % ", ".join(staccati)
     if os.name != "nt":
         return "" if d["popen"] == "Popen" else "fuori da Windows subprocess.Popen è cambiato: %s" % d["popen"]
     nascosto, staccato, gruppo = 0x08000000, 0x00000008, 0x00000200
@@ -4902,6 +4910,8 @@ FUORI_WINDOWS = {
 # I veleni sui file JS del mod (21/11/2026): (caso, file, testo da rompere, testo rotto). Il caso legge il mod
 # da MOD_JS, che --avvelena punta a una copia rotta.
 VELENI_JS = [
+    ("VM63", "volta_sposta.py", "0x01000000 | 0x08000000 | 0x00000200", "0x01000000 | 0x00000008 | 0x00000200"),
+    ("VM63", "volta_sonda.py", "creationflags=0x08000000 | 0x00000200, **nulla", "creationflags=0x00000008 | 0x00000200, **nulla"),
     ("VM83", "aperture.js", '  try {\n    v = await guardaAggancio(s, argv, indirizzo, riavviata);\n  } catch (e) {\n    v = { errore: `Claude non si riapre: ${String(e?.message ?? e).slice(0, 160)}.` };\n  }',
      '  v = await guardaAggancio(s, argv, indirizzo, riavviata);'),
     ("VM82", "congedo.js", 'if (this.autoLavora || !this.dati || !this.schede) return;', 'if (this.autoLavora || !this.dati) return;'),

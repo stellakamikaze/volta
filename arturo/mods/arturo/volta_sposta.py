@@ -929,8 +929,10 @@ def stacca(argv):
     env = dict(os.environ, VOLTA_SPOSTA_FIGLIO="1")
     cmd = [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "volta_sonda.py"), "sposta"] + argv
     if os.name == "nt":
-        # fuori dal job di chi chiama, se il job lo permette; altrimenti staccato e basta
-        for flag in (0x01000000 | 0x00000008 | 0x00000200, 0x00000008 | 0x00000200):
+        # fuori dal job di chi chiama, se il job lo permette; altrimenti staccato e basta. CREATE_NO_WINDOW e
+        # mai DETACHED_PROCESS: senza console ogni figlio (hc, claude, python) apriva una finestra di
+        # Terminale, 18 in un solo spostamento (16/12/2026, VM63)
+        for flag in (0x01000000 | 0x08000000 | 0x00000200, 0x08000000 | 0x00000200):
             try:
                 subprocess.Popen(cmd, env=env, creationflags=flag, **nulla)
                 return True
