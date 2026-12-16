@@ -2,6 +2,7 @@
 """Banco di arturo/volta_mod.py su un repository git finto: niente rete, niente Volta vera.
 
   python3 volta/test-volta-mod.py              VM01-VM76 sullo script vero
+  python3 volta/test-volta-mod.py --parte 1/3  un terzo dei casi: la CI lancia le tre parti insieme (16/12/2026)
   python3 volta/test-volta-mod.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 VM01 spento senza mod_sorgente: niente clone, exit 0
@@ -4176,7 +4177,7 @@ def vm90(b: Banco):
         return "con node nel PATH senza_node() ferma il banco"
     m = re.search(r"\ndef main\(\) -> int:\n(.*?)\n\n\n", Path(__file__).read_text(encoding="utf-8"), re.S)
     corpo = m.group(1) if m else ""
-    i, j = corpo.find("senza_node()"), corpo.find("esiti = gira(SCRIPT, CASI)")
+    i, j = corpo.find("senza_node()"), corpo.find("esiti = gira(SCRIPT, casi)")
     if i < 0 or j < 0 or i > j or "return 1" not in corpo[i:j] or "casi verdi" not in corpo[i:j]:
         return "main() non si ferma senza node prima dei casi: il riassunto li conterebbe verdi senza provarli"
     return None
@@ -5028,14 +5029,21 @@ def main() -> int:
         tutti = len(VELENI) + len(VELENI_JS) - saltati
         print(f"veleni: {tutti - buchi}/{tutti} rossi" + (f" · {saltati} saltati qui" if saltati else ""))
         return 1 if buchi else 0
-    esiti = gira(SCRIPT, CASI)
-    for nome in CASI:
+    casi, parte = CASI, ""
+    if "--parte" in sys.argv:
+        m = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", (sys.argv + [""])[sys.argv.index("--parte") + 1])
+        if not m or int(m[1]) > int(m[2]):
+            print("ROSSO: --parte vuole I/N, per esempio 1/3")
+            return 2
+        casi, parte = CASI[int(m[1]) - 1::int(m[2])], f" · parte {m[0]}"
+    esiti = gira(SCRIPT, casi)
+    for nome in casi:
         print(f"{nome} ROSSO: {esiti[nome]}" if esiti[nome] else f"{nome} SALTATO: {SALTATI[nome]}" if nome in SALTATI else f"{nome} VERDE")
-    rossi = [n for n in CASI if esiti[n]]
+    rossi = [n for n in casi if esiti[n]]
     # I rossi stanno anche nell'ultima riga: un `| tail` non li perde (#5483, il 12/11 un 41/42 senza nome).
-    girati = len(CASI) - len(SALTATI)
+    girati = len(casi) - len(SALTATI)
     print(f"volta-mod: {girati - len(rossi)}/{girati} casi verdi" + (f" · {len(SALTATI)} saltati: {', '.join(SALTATI)}" if SALTATI else "")
-          + (f" · rossi: {', '.join(rossi)}" if rossi else ""))
+          + parte + (f" · rossi: {', '.join(rossi)}" if rossi else ""))
     return 1 if rossi else 0
 
 

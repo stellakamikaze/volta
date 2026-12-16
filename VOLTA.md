@@ -176,7 +176,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   e il banco del file che hai cambiato: il giro intero lo fa la CI (16/12/2026; prima si facevano tutti e due, e
   ogni sessione aspettava due volte). La CI si aspetta in background, mentre si lavora al passo dopo. `test_herdr.py`
   prova più casi insieme, uno per processore fino a 8 (`--insieme 1` per la fila): 57 secondi al posto di 391 su un
-  Mac a 8 processori. Un rosso si ripete da solo e, se passa, esce come INSTABILE. Senza node nel PATH `test_herdr.py` e `test-volta-mod.py` escono rossi prima dei casi
+  Mac a 8 processori. Un rosso si ripete da solo e, se passa, esce come INSTABILE. Gli altri banchi la CI li
+  lancia insieme con `volta/insieme.py`, che legge un comando per riga. Senza node nel PATH `test_herdr.py` e `test-volta-mod.py` escono rossi prima dei casi
   (HZ253, VM90): i casi dei moduli JS uscirebbero verdi senza provare niente, e `pubblica-mod.py` salverebbe un mod
   non provato. La CI (`.github/workflows/volta.yml`) li lancia tutti, ma dal 16/11/2026 parte solo a
   mano e sulle pull request, sul runner macOS di GitHub (dall'11/12/2026, gratuito sul repository pubblico).

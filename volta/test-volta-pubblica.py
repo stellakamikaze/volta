@@ -68,6 +68,9 @@ PB25 il banco del mod conta solo ciò che prova (14/12/2026, #7506), con casi e 
 PB26 quando la CI salta la prova dell'app (16/12/2026), su un repository git finto: serve-rust.sh dice false solo se
      cambiano il mod, i banchi o i documenti di Volta; dice true con un file Rust, con arturo/firme/ (lo legge
      src/update.rs), con un file tolto o spostato fuori dall'elenco, senza cambi e con un commit che non esiste.
+PB27 insieme.py (16/12/2026), con comandi finti: i banchi girano davvero insieme; uno rosso fa rosso il giro col suo
+     nome e la sua uscita; uno rosso solo la prima volta esce INSTABILE e non fa rosso; senza comandi esce 2. Le
+     parti di test-volta-mod.py in volta.yml coprono tutti i casi.
 """
 from __future__ import annotations
 
@@ -77,6 +80,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1290,6 +1294,49 @@ VELENI_BANCO = [
 ]
 
 
+def pb27(script: Path = QUI / "insieme.py", workflow: Path = WORKFLOW) -> str:
+    """insieme.py lancia i banchi insieme e non perde un rosso; la CI lancia tutte le parti di test-volta-mod.py."""
+    with tempfile.TemporaryDirectory(prefix="pb27-") as tmp:
+        t = Path(tmp)
+        # Ognuno dei due aspetta il segno dell'altro: in fila il primo non finisce mai e cade.
+        (t / "coppia.py").write_text(
+            "import pathlib, sys, time\nq = pathlib.Path(__file__).parent\n(q / sys.argv[1]).touch()\nfine = time.time() + 20\n"
+            "while not (q / sys.argv[2]).exists():\n    time.sleep(0.05)\n    if time.time() > fine: sys.exit(1)\n", encoding="utf-8")
+        (t / "rosso.py").write_text("print('il motivo del rosso')\nraise SystemExit(3)\n", encoding="utf-8")
+        (t / "ballerino.py").write_text(
+            "import pathlib, sys\nf = pathlib.Path(__file__).parent / 'gia'\nif f.exists(): sys.exit(0)\nf.touch(); sys.exit(1)\n", encoding="utf-8")
+
+        def giro(*comandi, lavori="2"):
+            r = subprocess.run([sys.executable, str(script), "--lavori", lavori], input="".join(
+                "python3 '%s' %s\n" % ((t / c.split()[0]).as_posix(), " ".join(c.split()[1:])) for c in comandi) + "\n# una nota\n",
+                capture_output=True, text=True, encoding="utf-8", timeout=90)
+            return r.returncode, r.stdout + r.stderr
+        rc, out = giro("coppia.py a b", "coppia.py b a")
+        if rc != 0 or "INSTABILE" in out or "insieme: 2/2 banchi verdi" not in out:
+            return "due banchi non girano insieme: rc %s, %s" % (rc, out[-300:])
+        rc, out = giro("rosso.py", "coppia.py a b")
+        if rc != 1 or "il motivo del rosso" not in out or "\nROSSO python3" not in out or "insieme: 1/2 banchi verdi" not in out:
+            return "un banco rosso non fa rosso il giro col suo motivo: rc %s, %s" % (rc, out[-300:])
+        rc, out = giro("ballerino.py")
+        if rc != 0 or "INSTABILE" not in out:
+            return "un rosso che da solo passa non esce INSTABILE: rc %s, %s" % (rc, out[-300:])
+        if giro()[0] != 2:
+            return "senza comandi il giro non esce 2"
+    parti = re.findall(r"^ *python3 volta/test-volta-mod\.py(?: --parte (\d+)/(\d+))?$", (workflow / "volta.yml").read_text(encoding="utf-8"), re.M)
+    if parti != [("", "")] and (not parti or sorted(parti) != sorted((str(i + 1), str(len(parti))) for i in range(len(parti)))):
+        return "volta.yml non lancia tutte le parti di test-volta-mod.py: %s" % parti
+    return ""
+
+
+# Veleni di PB27: (testo di insieme.py da rompere, testo rotto).
+VELENI_INSIEME = [
+    ("with ThreadPoolExecutor(quanti) as pool:", "with ThreadPoolExecutor(1) as pool:"),
+    ("            fermi.append(riga)\n", "            pass\n"),
+    ("    for riga in rossi:\n", "    fermi = list(rossi)\n    for riga in []:\n"),
+    ("        return 2\n", "        return 0\n"),
+]
+
+
 # Veleni di PB26: (testo di serve-rust.sh da rompere, testo rotto).
 VELENI_SERVE_RUST = [
     ("arturo/(mods|layouts|themes)/", "arturo/"),
@@ -1308,6 +1355,20 @@ def avvelena_serve_rust() -> int:
             print("VELENO PB26 NON ATTACCA: %r" % vecchio[:70])
             return 1
         print("VELENO PB26 ROSSO: %s" % motivo[:120])
+    return 0
+
+
+def avvelena_insieme() -> int:
+    testo = (QUI / "insieme.py").read_text(encoding="utf-8")
+    for vecchio, rotto in VELENI_INSIEME:
+        with tempfile.TemporaryDirectory(prefix="veleno-insieme-") as tmp:
+            copia = Path(tmp) / "insieme.py"
+            copia.write_text(testo.replace(vecchio, rotto), encoding="utf-8")
+            motivo = pb27(copia) if testo.count(vecchio) == 1 else ""
+        if not motivo:
+            print("VELENO PB27 NON ATTACCA: %r" % vecchio[:70])
+            return 1
+        print("VELENO PB27 ROSSO: %s" % motivo[:120].replace("\n", " "))
     return 0
 
 
@@ -1331,12 +1392,12 @@ def avvelena_banco() -> int:
 CASI = {"PB01": pb01, "PB02": pb02, "PB03": pb03, "PB04": pb04, "PB05": pb05, "PB06": pb06, "PB07": pb07,
         "PB08": pb08, "PB09": pb09, "PB10": pb10, "PB11": pb11, "PB12": pb12,
         "PB15": pb15, "PB16": pb16, "PB17": pb17, "PB18": pb18, "PB19": pb19, "PB20": pb20, "PB21": pb21,
-        "PB22": pb22, "PB23": pb23, "PB24": pb24, "PB25": pb25, "PB26": pb26}
+        "PB22": pb22, "PB23": pb23, "PB24": pb24, "PB25": pb25, "PB26": pb26, "PB27": pb27}
 
 
 def main() -> int:
     if "--avvelena" in sys.argv:
-        return avvelena() or avvelena_workflow() or avvelena_serve_rust() or avvelena_banco()
+        return avvelena() or avvelena_workflow() or avvelena_serve_rust() or avvelena_insieme() or avvelena_banco()
     rossi = ["%s veleno senza testo: %r" % (v[0], v[1][:60]) for v in VELENI
              if BETA_SCRIPT.read_text(encoding="utf-8").count(v[1]) != 1]
     saltati = {}
