@@ -50,7 +50,7 @@ const LETTURA_MS = 10000;
 const STATO_MS = 1000;
 // Lo stesso testo di sessioni.json si rielabora comunque dopo questo tempo (#7077): salvaHandoff dipende dall'ora.
 const RILEGGI_MS = 60000;
-// La scrittura del registro resta ogni 30 s. Le note
+// Ogni 30 s si guarda se il registro ha righe da scrivere (daScrivere di dati.js). Le note
 // ogni 2 minuti (step 6, #5583): volta_note.py va su tutte le macchine insieme, e una nota nuova non ha fretta.
 const NOTE_MS = 120000, REGISTRO_MS = 30000;
 // L'ora di adesso come la scrive la sonda in `letto` (ora locale, "AAAA-MM-GGTHH:MM:SS").
@@ -873,7 +873,6 @@ export class Volta {
       }
       // il giro visto dalla finestra (#5549): la sonda registra il suo, qui anche l'attesa di exec
       registra("giro", { ms: Date.now() - t0, esito: this.errore ? "errore" : "ok", errore: this.errore });
-      if (Date.now() - (this.registroUltimo ?? 0) >= REGISTRO_MS) { this.registroUltimo = Date.now(); svuotaRegistro(this.py); }
       this.passiCongedo(cx);
       this.giraCoda(cx);
       this.riprendiFerme(cx);

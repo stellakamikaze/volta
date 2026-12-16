@@ -14753,7 +14753,6 @@ def hz164(repo: Path, casa: Path) -> str | None:
                           ('registra("apri", { ...apri, visibile: v?.visto ? v.visto - t0 : null });', "l'evento apri non dice quando Claude è visibile"),
                           ("if (!r.errore) this.aggiorna(cx);", "dopo un'apertura l'elenco non si rilegge subito"),
                           ("Date.now() - (this.noteUltimo ?? 0) < NOTE_MS", "le note girano a ogni giro da 10 s"),
-                          ("Date.now() - (this.registroUltimo ?? 0) >= REGISTRO_MS", "il registro si scrive a ogni giro da 10 s"),
                           ("letto: this.giroBuono ?? this.dati.letto,", "lo spostamento delle schede legge `letto`, che ora può restare fermo")):
         if pezzo not in vj:
             return f"volta.js: {perche}"

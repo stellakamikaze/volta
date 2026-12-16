@@ -696,6 +696,14 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
 - Il giro di `volta.js` scrive "giro exec" (quanto ha aspettato `volta_sonda.py volta`) e "giro lettura"
   (quanto la lettura di `sessioni.json`), a livello debug, prima del "giro" (D3, 24/11/2026). Se exec non
   torna, manca "giro exec". Servono a trovare i blocchi da 120 s dopo la fine della sonda.
+- Le righe di routine (debug, e "giro" con esito ok) da sole si scrivono ogni 10 minuti, o ogni 150 righe: ogni
+  scrittura avvia un Python (#7036 P9, 16/12/2026, `daScrivere` di `dati.js`, banco RG13). Un gesto, un avviso o
+  un errore parte entro 30 s con tutta la coda. Chiudere la finestra o ricaricare il mod perde al più 10 minuti di
+  routine: per un giro recente guarda la riga "giro" della sonda, che resta immediata.
+- Guardati e lasciati come sono (#7036, 16/12/2026). P10, `arturo.json` riletto a ogni comando: le tre letture di
+  `config()` costano circa 0,03 ms in tutto (misura con node sul Mac fisso), e una copia in memoria farebbe ignorare
+  una modifica al file. P11, il controllo del mod a ogni ricarica: gira in background, solo all'apertura e quando il
+  mod cambia, e serve a rimettere in `arturo.mod` lo stato della versione appena installata.
 - `volta_sonda.py volta --scrivi` scrive `sessioni.json` appena risponde questa macchina, e di nuovo a ogni
   altra che risponde (D1, 24/11/2026). Una macchina ancora in lettura tiene le righe di prima, segnate
   `vecchia`, senza "Non risponde". La scrittura parziale parte solo se le macchine che hanno risposto
