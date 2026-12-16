@@ -563,6 +563,10 @@ Volta ha già più funzioni di quante la persona ne usi (revisione del 22/11/202
 - **Ciclo eventi dell'app (#7036).** La finestra rilegge sessioni e layout appena il core manda una novità, e ogni
   500 ms se tace. Fra due giri passano almeno 100 ms. I battiti del core e i titoli che cambiano solo la
   rotellina non fanno partire un giro. Codice e test in `src/volta_eventi.rs`, agganciato in `src/window.rs`.
+- **Niente connessione ssh condivisa fra le schede (#7036, 16/12/2026).** Con `ControlMaster` l'apertura di ssh verso un
+  altro Mac scende da circa 0,75 s a 0,15 s. Se però la linea condivisa muore in silenzio, come dopo il sonno del
+  portatile, la scheda dopo ha aspettato 60 s, contro 0,9 s di una connessione nuova nello stesso momento:
+  `ConnectTimeout` non vale per chi riusa una linea. Ogni scheda e il ponte del microfono tengono la loro.
 
 ## Prova dal vero (tasti e clic veri in una finestra di prova)
 
