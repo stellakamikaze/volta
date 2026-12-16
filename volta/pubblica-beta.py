@@ -8,8 +8,8 @@ volta-sync.sh. Porta due cose nel repository dei tester (VOLTA.md, "Distribuzion
 
 1. Sul ramo main, solo i file ammessi: la cartella arturo/ e, alla radice, installa.sh, disinstalla.sh,
    volta-beta, GUIDA.md e README.md (qui stanno in volta/beta/). Vengono da `git archive <commit>`, mai dal
-   disco: un file non salvato o non tracciato non esce. Il commit è origin/volta dopo un fetch, oppure
-   quello di --commit. Ogni altro file di main si toglie.
+   disco: un file non salvato o non tracciato non esce. Il commit è quello dell'ultimo tag volta-mod-<N>
+   firmato di origin, mai la punta di origin/volta (#7404, 16/12/2026), oppure quello di --commit. Ogni altro file di main si toglie.
    Sul commit di main va lo stesso tag annotato `volta-mod-<N>` della fonte (#6244): il tag più alto di origin
    con la stessa cartella arturo/, verificato con le firme della copia di Volta installata qui (mai con quelle
    del commit, che sceglie chi spinge: #7233, 5/12/2026), firmato di nuovo
@@ -34,7 +34,7 @@ Non cancella mai una release e non riscrive main (push senza forza). Se la relea
 già, non la ricrea: sostituisce solo l'asset installa.sh, quando è cambiato.
 --prova fa tutti i controlli e dice cosa pubblicherebbe, senza push e senza toccare le release.
 
---pubblico (F7, 29/11/2026) pubblica invece nel repository pubblico (VOLTA_PUBBLICO_REPO, di serie
+--pubblico (F7, 29/11/2026), dalla punta di origin/volta o da --commit, pubblica invece nel repository pubblico (VOLTA_PUBBLICO_REPO, di serie
 stellakamikaze/volta) solo la release v<versione>: il pacchetto, latest.json con l'indirizzo assoluto del
 pacchetto nella release, changelog.md se non è vuoto e install.sh, l'installatore pubblico preso da
 volta/install.sh del commit (30/11/2026). Niente main, niente tag del mod, niente installa.sh dei tester. Il tag
@@ -154,7 +154,7 @@ def script_aggiornato(repo: Path, commit: str, tmp: Path) -> None:
             storia.update(parti[2:4])
     if mio in storia:
         raise Fermo("questo script è più vecchio di %s del commit %s: porta %s a quel commit "
-                    "(git merge --ff-only origin/volta) e rilancia" % (SCRIPT, commit[:7], repo))
+                    "(python3 volta/firmato.py . --porta) e rilancia" % (SCRIPT, commit[:7], repo))
     print("%s diverso da quello del commit %s e assente dalla sua cronologia: gira questa copia" % (SCRIPT, commit[:7]))
 
 
@@ -312,6 +312,11 @@ def verifica(cwd: Path, tag: str, firmatari: Path) -> None:
         raise Fermo("il tag %s non ha la firma di Volta: la firma non è SSH" % tag)
     if rc != 0 or corri(["git", "cat-file", "-t", "refs/tags/" + tag], cwd)[1].strip() != "tag":
         raise Fermo("il tag %s non ha la firma di Volta: %s" % (tag, out.splitlines()[-1][:200] if out else "rc %d" % rc))
+    # La firma copre il nome scritto nel tag, non quello del ref: un tag vecchio ripubblicato con un numero più alto
+    # riporterebbe indietro i tester con una firma valida (#7404, come volta_mod.py).
+    dentro = re.search(r"^tag (\S+)$", corri(["git", "cat-file", "tag", tag], cwd)[1], re.M)
+    if not dentro or dentro.group(1) != tag:
+        raise Fermo("il tag %s non ha la firma di Volta: è %s ripubblicato con un altro nome" % (tag, dentro.group(1) if dentro else "senza nome"))
 
 
 def tag_della_fonte(repo: Path, commit: str, estratto: Path) -> str:
@@ -328,7 +333,7 @@ def tag_della_fonte(repo: Path, commit: str, estratto: Path) -> str:
 
 def ultimo_tag_firmato(repo: Path) -> str:
     """Il tag volta-mod-<N> più alto della fonte, verificato con le firme fidate: il volta_mod.py di cui fidarsi
-    quando il commit non ha un tag suo (--pubblico)."""
+    quando il commit non ha un tag suo (--pubblico), e il commit che va ai tester (#7404)."""
     git(repo, "fetch", "-q", "origin", "+refs/tags/volta-mod-*:refs/tags/volta-mod-*")
     elenco = tag_mod(repo)
     if not elenco:
@@ -459,9 +464,12 @@ def pubblica(argv: list, tmp: Path) -> str:
         if argv.index("--commit") + 1 >= len(argv):
             raise Fermo("--commit vuole un commit: --commit <sha o ramo>")
         riferimento = argv[argv.index("--commit") + 1]
-    else:
+    elif pubblico:
         git(repo, "fetch", "-q", "origin")
         riferimento = "origin/volta"
+    else:
+        git(repo, "fetch", "-q", "origin")
+        riferimento = ultimo_tag_firmato(repo)
     commit = git(repo, "rev-parse", "--verify", riferimento + "^{commit}")
     script_aggiornato(repo, commit, tmp)
     estratto = estrai(repo, commit, tmp)

@@ -6,8 +6,9 @@
 Pubblicare il mod vuol dire lanciare questo script (#6244, 21/11/2026): un push sul ramo `volta` da solo
 non arriva più alle macchine. Prima di diramare lo script mette sulla punta di origin/volta il tag annotato
 `volta-mod-<N>`, firmato SSH con ~/.ssh/volta-rilasci, con N uno più dell'ultimo del remoto, e lo pubblica.
-Se la cartella arturo/ della punta è già quella dell'ultimo tag non firma niente. Si ferma (exit 3) se
-arturo/ di questo checkout non è identica a quella della punta (indietro o con un mod non pubblicato), se la
+Se l'ultimo tag è già sulla punta non firma niente. Dal 16/12/2026 (#7404) il tag vale per tutto il repository, non
+solo per arturo/: la build della notte e i tester partono dall'ultima versione firmata. Si ferma (exit 3) se i file
+di questo checkout non sono identici a quelli della punta (indietro o con commit non pubblicati), se la
 chiave non è nei firmatari della copia di Volta installata qui (firme/volta.allowed_signers), o se la punta
 aggiunge firmatari che quella copia non ha: questi passano solo con --nuovi-firmatari (#7248, 6/12/2026).
 Una macchina senza chiave (la macchina Windows) non firma e dirama l'ultimo tag. --senza-tag salta la firma.
@@ -21,7 +22,7 @@ Una macchina che non risponde si dice e non ferma le altre.
 
 Poi lo stesso mod va ai tester (24/11/2026: i tester restavano indietro fino alle 6:30 del giorno
 dopo). Sulla prima macchina raggiunta che ha la build del canale (~/volta-canale) e il clone
-~/src/volta-celeste, il clone va avanti a origin/volta con un fast-forward e gira volta/pubblica-beta.py, lo
+~/src/volta-celeste, il clone va all'ultima versione firmata (volta/firmato.py) e gira volta/pubblica-beta.py, lo
 stesso del LaunchAgent delle 6:30. Una macchina senza canale si salta. Il passo non gira con --solo (un giro
 parziale) e con --senza-tester. Il LaunchAgent delle 6:30 resta: porta ai tester anche la build nuova.
 
@@ -96,15 +97,16 @@ def firma_tag(nuovi_firmatari: bool = False) -> str:
     g("fetch", "--quiet", "origin", RAMO, "+refs/tags/volta-mod-*:refs/tags/volta-mod-*")
     punta = g("rev-parse", "origin/" + RAMO)
     albero = g("rev-parse", "origin/%s:arturo" % RAMO)
-    # Si firma solo il mod che questo checkout ha davanti, identico. Un checkout indietro firmerebbe commit mai
-    # visti qui, spinti magari da chi non ha la chiave (#7248); uno con un mod suo non pubblicato non è la punta.
-    if g("rev-parse", "HEAD:arturo") != albero:
+    # Si firma solo ciò che questo checkout ha davanti, identico. Un checkout indietro firmerebbe commit mai
+    # visti qui, spinti magari da chi non ha la chiave (#7248); uno con commit suoi non pubblicati non è la punta.
+    # Tutto il repository, non solo arturo/: dalla versione firmata partono la build e gli script della notte (#7404).
+    if g("rev-parse", "HEAD^{tree}") != g("rev-parse", punta + "^{tree}"):
         if corri("merge-base", "--is-ancestor", "HEAD", punta).returncode == 0:
-            raise Fermo("questo checkout è indietro rispetto a origin/%s: prima git pull, guarda cosa cambia in arturo/ "
-                        "(git diff HEAD origin/%s -- arturo), poi rilancia" % (RAMO, RAMO))
-        raise Fermo("il mod di questo checkout non è sul ramo %s: prima git push origin HEAD:%s" % (RAMO, RAMO))
+            raise Fermo("questo checkout è indietro rispetto a origin/%s: prima git pull, guarda cosa cambia "
+                        "(git diff HEAD origin/%s), poi rilancia" % (RAMO, RAMO))
+        raise Fermo("i commit di questo checkout non sono sul ramo %s: prima git push origin HEAD:%s" % (RAMO, RAMO))
     elenco = tag_remoti()
-    if elenco and g("rev-parse", "%s:arturo" % elenco[-1][1], check=False) == albero:
+    if elenco and g("rev-parse", "refs/tags/%s^{commit}" % elenco[-1][1], check=False) == punta:
         return elenco[-1][1]
     if not CHIAVE.is_file():
         print("FIRMA: questa macchina non firma (manca %s): dirama l'ultimo tag" % CHIAVE, file=sys.stderr)
@@ -231,7 +233,7 @@ print(json.dumps({"esito": stato.get("esito"), "commit": inst.get("commit") or i
 
 # Il passo dei tester, sulla macchina che costruisce Volta: stesse variabili di pubblica-beta.py.
 ATTESA_TESTER = 600   # il massimo che hc exec accetta
-# Fetch, merge e pubblica-beta.py stanno tutti dentro questo tetto, con un margine per ssh e hc: prima
+# Fetch, firma e pubblica-beta.py stanno tutti dentro questo tetto, con un margine per ssh e hc: prima
 # sommavano 780 s e hc chiudeva prima, senza JSON, e lo scadere valeva come macchina saltata (rev-5/12 n.33).
 TETTO_TESTER = ATTESA_TESTER - 60
 PROGRAMMA_TESTER = r'''
@@ -246,28 +248,27 @@ if not (canale / "app" / "latest.json").is_file() or not script.is_file():
     sys.exit(0)
 fine = time.time() + float(os.environ.get("VOLTA_TETTO_TESTER") or @TETTO@)
 env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
-env["PATH"] = os.pathsep.join([str(casa / ".local" / "bin"), "/opt/homebrew/bin", "/usr/local/bin", env.get("PATH", "")])
-def git(*a):
-    try:
-        return subprocess.run(["git", "-C", str(repo), *a], capture_output=True, text=True, env=env,
-                              timeout=max(1, min(120, fine - time.time())))
-    except subprocess.TimeoutExpired:
-        return subprocess.CompletedProcess(a, 124, "", "git %s non ha finito in tempo" % a[0])
-avanti = ""
-r = git("fetch", "--quiet", "origin", "volta")
-if r.returncode == 0:
-    r = git("merge", "--ff-only", "--quiet", "origin/volta")
-if r.returncode != 0:
-    avanti = "clone non portato avanti: " + ((r.stderr or r.stdout).strip().splitlines() or [""])[-1]
+env["PATH"] = os.environ["PATH"] = os.pathsep.join([str(casa / ".local" / "bin"), "/opt/homebrew/bin", "/usr/local/bin", env.get("PATH", "")])
+# Il clone va all'ultima versione firmata, mai alla punta di origin/volta: pubblica-beta.py qui sotto gira da lì, sul
+# Mac che tiene la chiave (#7404). Il controllo è firmato.py di chi dirama, non quello del clone. Se non riesce non si
+# esegue niente: del clone rimasto com'era non si sa se è firmato.
+m = {"__name__": "firmato"}
+exec(compile(@FIRMATO@, "firmato.py", "exec"), m)
+try:
+    _, commit = m["ultimo"](repo, max(1, min(120, fine - time.time())))
+    m["porta"](repo, commit)
+except (m["NonFirmato"], OSError) as e:
+    print(json.dumps({"rc": 1, "esito": "clone non portato alla versione firmata, niente pubblicato: %s" % e}))
+    sys.exit(0)
 resta = max(1, int(fine - time.time()))
 try:
     r = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, env=env, timeout=resta)
 except subprocess.TimeoutExpired:
-    print(json.dumps({"rc": 124, "esito": "pubblica-beta.py scaduto: non ha finito in %d s" % resta, "avanti": avanti}))
+    print(json.dumps({"rc": 124, "esito": "pubblica-beta.py scaduto: non ha finito in %d s" % resta}))
     sys.exit(0)
 righe = [x for x in (r.stdout + "\n" + r.stderr).splitlines() if x.strip()]
-print(json.dumps({"rc": r.returncode, "esito": righe[-1] if righe else "nessuna uscita", "avanti": avanti}))
-'''.replace("@TETTO@", str(TETTO_TESTER))
+print(json.dumps({"rc": r.returncode, "esito": righe[-1] if righe else "nessuna uscita"}))
+'''.replace("@TETTO@", str(TETTO_TESTER)).replace("@FIRMATO@", repr((REPO / "volta" / "firmato.py").read_text(encoding="utf-8")))
 
 
 def macchine() -> list[dict]:
@@ -375,8 +376,6 @@ def main(argv: list) -> int:
             dove = (" da %s" % beta["macchina"]) if beta.get("macchina") else ""
             print("%-18s %s%s%s" % ("tester", "ERRORE · " if beta.get("errore") else "",
                                      beta.get("errore") or beta.get("esito"), dove))
-            if beta.get("avanti"):
-                print("%-18s %s" % ("", beta["avanti"]))
     commit = {e.get("commit") for e in esiti.values() if not e.get("errore")}
     if any(e.get("errore") for e in esiti.values()):
         return 2

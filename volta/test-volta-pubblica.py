@@ -35,8 +35,8 @@ PB12 guardie: --prova non scrive; pacchetto rovinato, canale vuoto, mod bocciato
 PB15 il tag del mod (#6244): main dei tester riceve lo stesso volta-mod-<N> della fonte, firmato e verificabile
      con le firme del commit, e un secondo giro non lo rifà; una cartella arturo/ senza tag firmato nella fonte,
      un tag leggero nella fonte, la chiave che manca, un numero più nuovo o lo stesso numero con un altro mod
-     dai tester fermano senza scrivere niente; dopo volta-sync.sh (stessa cartella, commit nuovo) vale il tag
-     di prima.
+     dai tester fermano senza scrivere niente; un commit senza tag sulla punta non esce e non gira, e ai tester resta
+     l'ultima versione firmata (#7404, 16/12/2026); un tag firmato ripubblicato con un altro numero ferma.
 PB16 lo script che gira e quello del commit (#6358, 22/11/2026): uno script più vecchio del commit che pubblica
      si ferma senza scrivere niente, anche con --prova e con --commit; uguale al commit pubblica; fuori dalla
      cronologia del file gira e lo dice; un commit senza volta/pubblica-beta.py ferma.
@@ -669,15 +669,26 @@ def pb15() -> str:
         b.salva("senza tag", tag=False)
         for come in ("senza tag", "tag leggero"):
             rc, riga = b.corri()
-            if rc != 1 or b.main_beta() != prima or b.tag_beta() != ["volta-mod-1"]:
+            if rc != (0 if come == "senza tag" else 1) or b.main_beta() != prima or b.tag_beta() != ["volta-mod-1"]:
                 return "%s: uscita %d, %r" % (come, rc, riga)
             if eseguito.exists():
                 return "%s: volta_mod.py del commit senza firma è stato eseguito" % come
-            if come == "senza tag" and "dirama.py" not in riga:
-                return "senza tag il motivo non nomina dirama.py: %r" % riga
             if come == "senza tag":
+                if not riga.startswith("VOLTA BETA ALLINEATA"):
+                    return "senza tag non resta la versione firmata: %r" % riga
+                rc, riga = b.corri("--commit", "origin/volta")
+                if rc != 1 or "dirama.py" not in riga or b.main_beta() != prima or eseguito.exists():
+                    return "--commit su un commit senza tag: uscita %d, %r" % (rc, riga)
                 b.tagga(firmato=False)
         g(b.src, "tag", "-d", "volta-mod-2")
+        g(b.src, "push", "-q", "origin", ":refs/tags/volta-mod-2")
+        # volta-mod-1 firmato, ripubblicato col numero 2: la firma è buona, il nome dentro no
+        g(b.src, "update-ref", "refs/tags/volta-mod-2", g(b.src, "rev-parse", "refs/tags/volta-mod-1"))
+        g(b.src, "push", "-q", "origin", "refs/tags/volta-mod-2")
+        rc, riga = b.corri()
+        if rc != 1 or "altro nome" not in riga or b.main_beta() != prima:
+            return "tag ripubblicato: uscita %d, %r" % (rc, riga)
+        g(b.src, "update-ref", "-d", "refs/tags/volta-mod-2")
         g(b.src, "push", "-q", "origin", ":refs/tags/volta-mod-2")
         b.n = 2
         b.tagga()
@@ -875,6 +886,8 @@ def pb18() -> str:
 
 # (caso, testo giusto di pubblica-beta.py, testo rotto): il caso deve uscire rosso sulla copia rotta.
 VELENI = [
+    ("PB15", '        riferimento = ultimo_tag_firmato(repo)\n', '        riferimento = "origin/volta"\n'),
+    ("PB15", "    if not dentro or dentro.group(1) != tag:\n", "    if False:\n"),
     ("PB24", 'cwd)[1].split("\\n") if r.startswith(INIZI_FIRMA)', 'cwd)[1].splitlines() if r.startswith(INIZI_FIRMA)'),
     ("PB24", '    if rc == 0 and (not inizi or inizi[-1] != "-----BEGIN SSH SIGNATURE-----"):',
      '    if rc == 0 and "-----BEGIN SSH SIGNATURE-----" not in corri(["git", "cat-file", "tag", tag], cwd)[1]:'),
@@ -887,7 +900,7 @@ VELENI = [
     ("PB15", '        tag_mod_fonte = tag_della_fonte(repo, commit, estratto)\n        vm = carica_mod(estratto)\n',
      '        vm = carica_mod(estratto)\n        tag_mod_fonte = tag_della_fonte(repo, commit, estratto)\n'),
     ("PB15", '        if albero(repo, tag) == cercato:\n', '        if True:\n'),
-    ("PB15", '    if rc != 0 or corri(["git", "cat-file", "-t", "refs/tags/" + tag], cwd)[1].strip() != "tag":\n', '    if False:\n'),
+    ("PB21", '    if rc != 0 or corri(["git", "cat-file", "-t", "refs/tags/" + tag], cwd)[1].strip() != "tag":\n', '    if False:\n'),
     ("PB15", '    if esistenti and esistenti[-1][0] > n:\n', '    if False:\n'),
     ("PB15", '        if albero(clone, tag) != albero(clone, "HEAD"):\n', '        if False:\n'),
     ("PB15", '    if nuovo_tag and not chiave().is_file():\n', '    if False:\n'),
