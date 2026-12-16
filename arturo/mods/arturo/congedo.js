@@ -2,7 +2,7 @@
 // della chiusura (#5883), le schede chiuse che mandano la sessione in congedo, i passi del congedo e le
 // sessioni ferme da riprendere, congedare o staccare. Metodi di Volta: volta.js li mette sulla classe.
 
-import { ANNULLA_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, SCHEDA_CHIUSA_MS, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, dimenticata, unisciStaccate, diProva, fase, giaCongedata, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili, guardateDaTutti, daDi, dorme, etichettaVista, segnoCanonico } from "./sessioni.js";
+import { ANNULLA_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, SCHEDA_CHIUSA_MS, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, impostaRipresa, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, dimenticata, unisciStaccate, diProva, fase, giaCongedata, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili, guardateDaTutti, daDi, dorme, etichettaVista, segnoCanonico } from "./sessioni.js";
 import { agganciFalliti } from "./aperture.js";
 import { azioneSessione, config, congedaSessione, esito, nuda, registra, schedeAgganciate, scordaFoto, staccaAggancio } from "./dati.js";
 import { focused, notify, panes, readTextFile, setShared, shared, terminals, writeTextFile } from "herdr";
@@ -353,12 +353,14 @@ export const congedo = {
     this.provate[chiave(s)] = adesso;
     cx.spawn(async (cx) => {
       try {
-        if ((await config()).ripresa === "spenta") return;
+        const { ripresa } = await config();
+        impostaRipresa(ripresa);
+        if (ripresa === "spenta") return;
         let r;
         try { r = await riprendiDaSola(s, testoRipresa(s)); } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 160) }; }
         if (r.salta) return;
         registra("ripresa", { macchina: s.host ?? "qui", sid: s.id, tipo: s.errore?.tipo, tentativo: r.tentativo, canale: r.canale,
-          esito: r.ok ? "ok" : r.rete === false ? "rete" : r.rifiutata ? "rifiutata" : "errore", errore: r.errore });
+          esito: r.ok ? "ok" : r.rete === false ? "rete" : r.mancata ? "mancata" : r.rifiutata ? "rifiutata" : "errore", errore: r.errore });
         if (!r.ok) return;
         notify({ title: `${titolo(s)} è ripartita da sola`, body: s.errore?.tipo === "limite" ? "Il limite d'uso si è sbloccato." : s.errore?.tipo === "interrotta" ? "Il processo si era chiuso a metà del lavoro." : "La connessione è tornata.", level: "info", timeout: 6000 });
         this.aggiorna(cx);

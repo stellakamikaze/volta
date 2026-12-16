@@ -77,8 +77,8 @@ const scriviNome = (s, nome) => scriviComando(s, `/rename ${nome}`);
 // (stato blocked dopo una domanda), si riprova una volta con --force.
 async function scriviRisposta(s, testo) {
   const schede = terminaliDi(s, true);
-  if (!schede.length) return { errore: "la scheda della sessione l'ha aperta un'altra finestra" };
-  let errore = "la scheda ha solo la shell, senza Claude";
+  if (!schede.length) return { errore: "la scheda della sessione l'ha aperta un'altra finestra", mancata: true };
+  let errore = "la scheda ha solo la shell, senza Claude", mancata = true;
   for (const a of schede) {
     if (await nuda(a)) continue;
     try {
@@ -87,13 +87,15 @@ async function scriviRisposta(s, testo) {
       errore = r.errore;
     } catch (e) {
       errore = `la scheda non risponde (${String(e?.message ?? e).slice(0, 80)})`;
+      mancata = false;
     }
   }
-  return { errore };
+  return { errore, ...(mancata ? { mancata } : {}) };
 }
 
 // Scrive `testo` nel terminale `a` con Claude dentro, a casella vuota. Torna { ok }, { errore } oppure
 // { errore, avanti: true } quando lo schermo non lo lascia entrare e si può provare un altro terminale.
+// `mancata` (#7598) vuol dire che il testo di sicuro non è entrato; senza, l'esito di un errore è incerto.
 async function scriviNella(a, testo) {
   const schermo = await hc(["read", a]);
   if (schermo.code !== 0) return { errore: "hc read non legge la scheda", avanti: true };
@@ -107,7 +109,7 @@ async function scriviNella(a, testo) {
     let no = dopo.code !== 0 ? "hc read non legge la scheda" : nonForzare(dopo.stdout);
     // un suggerimento comparso dopo il rifiuto non è una bozza (soloSuggerimento salta i dialoghi)
     if (no && dopo.code === 0 && await soloSuggerimento(a, dopo.stdout)) no = null;
-    if (no) return { errore: no };
+    if (no) return { errore: no, mancata: true };
     r = await hc(["send", "--force", a, testo]);
   }
   return r.code === 0 ? { ok: true } : { errore: `hc send non scrive: ${String(r.stderr || r.stdout || "").trim().slice(0, 120)}` };
@@ -229,21 +231,27 @@ export async function giudiceSu(host, stato) {
 // Una scheda di questa finestra: il testo si scrive lì. Una scheda di un'altra finestra: lo fa quella. In
 // background senza schede: stop e ripresa col testo (rispondi). Prima volta_sonda.py ripresa conta il
 // tentativo sulla macchina della sessione, e rifiuta con la rete giù o un tentativo già fatto.
-// Torna { ok, tentativo } | { errore, rifiutata?, rete?, salta? }.
+// Un rifiuto certo (la casella occupata, un dialogo, la sonda che non ferma la sessione) si segna `mancata` nel
+// registro dei tentativi (#7598), e quandoRipresa riprova; un esito incerto no, o il testo partirebbe due volte.
+// Torna { ok, tentativo } | { errore, rifiutata?, rete?, salta?, mancata? }.
 export async function riprendiDaSola(s, testo) {
   const canale = terminaliDi(s, true).length ? "scheda" : terminaliDi(s).length ? null : s.tipo === "background" ? "background" : null;
   if (!canale) return { errore: "la sessione la raggiunge un'altra finestra", salta: true };
   const cfg = await config();
+  const conta = async (...altro) => esito(await exec(cfg.arturo[0], [cfg.volta, ...entroDi("ripresa"), "ripresa", s.host ?? "qui", s.sessionId, "--errore", s.errore.quando,
+    "--tipo", s.errore.tipo, ...(s.riuscita ? ["--riuscita", s.riuscita] : []), ...altro], { timeout: tettoDi("ripresa") }));
   let r;
   try {
-    r = esito(await exec(cfg.arturo[0], [cfg.volta, ...entroDi("ripresa"), "ripresa", s.host ?? "qui", s.sessionId, "--errore", s.errore.quando,
-      "--tipo", s.errore.tipo, ...(s.riuscita ? ["--riuscita", s.riuscita] : [])], { timeout: tettoDi("ripresa") }));
+    r = await conta();
   } catch (e) {
     return { errore: `${s.macchina ?? nomeMacchina(s.host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
   }
   if (r.errore) return r;
   const m = await rispondiSessione(s, testo, canale);
-  return { ...m, tentativo: r.tentativo, canale };
+  const mancata = !m.ok && (m.mancata === true || (m.rifiutata === true && m.fermata === false));
+  // se il segno non si scrive il tentativo resta contato: la riga dice comunque che la ripresa non è arrivata
+  if (mancata) await conta("--mancata").catch(() => null);
+  return { ...m, ...(mancata ? { mancata } : {}), tentativo: r.tentativo, canale };
 }
 
 // Una riga nel registro delle risposte (volta_carte.py risposta, rigaRisposta() di sessioni.js): per la

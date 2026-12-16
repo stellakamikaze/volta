@@ -1246,6 +1246,11 @@ HZ353 la nota che non si scrive (#7598, con node): manda() avvisa, lascia aperta
      secondo invio scrive anche sopra un nota.json rimasto a metà; se l'id del todo non entra nella nota, l'avviso lo dice
 HZ354 la cartella dei progetti di arturo.json arriva ad Arturo come PROJECTS_BASE (#7598, con node): dal mod con
      conBase() di dati.js, in ogni lancio della CLI, e dal giro del capo con con_path()
+HZ355 la ripresa da sola non promette e non tace (#7598, 16/12/2026): con "ripresa": "spenta" la riga diceva lo
+     stesso "riparte da sola fra poco"; un messaggio rifiutato dalla scheda (una bozza nella casella, un dialogo)
+     contava come tentativo fatto, Volta non riprovava e la riga diceva solo "Aspetta un comando". Ora la spenta
+     dice "riprendila tu", un rifiuto certo si segna `mancata` e si riprova al più tre volte, un esito incerto no,
+     e dopo due minuti con lo stesso errore la riga dice che la ripresa non è arrivata.
 """
 from __future__ import annotations
 
@@ -1263,7 +1268,7 @@ import unicodedata
 import time
 from pathlib import Path
 
-CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ201", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211", "HZ212", "HZ213", "HZ214", "HZ215", "HZ216", "HZ217", "HZ218", "HZ219", "HZ220", "HZ221", "HZ222", "HZ223", "HZ224", "HZ225", "HZ226", "HZ227", "HZ228", "HZ229", "HZ230", "HZ231", "HZ232", "HZ233", "HZ234", "HZ235", "HZ236", "HZ237", "HZ238", "HZ239", "HZ241", "HZ242", "HZ243", "HZ244", "HZ245", "HZ246", "HZ247", "HZ248", "HZ249", "HZ250", "HZ251", "HZ252", "HZ253", "HZ254", "HZ255", "HZ256", "HZ257", "HZ258", "HZ259", "HZ260", "HZ261", "HZ262", "HZ263", "HZ270", "HZ271", "HZ280", "HZ281", "HZ282", "HZ283", "HZ285", "HZ286", "HZ287", "HZ288", "HZ290", "HZ291", "HZ295", "HZ296", "HZ297", "HZ298", "HZ299", "HZ300", "HZ301", "HZ302", "HZ303", "HZ304", "HZ305", "HZ310", "HZ311", "HZ312", "HZ313", "HZ314", "HZ315", "HZ316", "HZ317", "HZ318", "HZ319", "HZ322", "HZ323", "HZ324", "HZ325", "HZ330", "HZ331", "HZ332", "HZ333", "HZ334", "HZ335", "HZ336", "HZ337", "HZ338", "HZ339", "HZ340", "HZ341", "HZ342", "HZ345", "HZ350", "HZ351", "HZ352", "HZ353", "HZ354")
+CASI = ("HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ201", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211", "HZ212", "HZ213", "HZ214", "HZ215", "HZ216", "HZ217", "HZ218", "HZ219", "HZ220", "HZ221", "HZ222", "HZ223", "HZ224", "HZ225", "HZ226", "HZ227", "HZ228", "HZ229", "HZ230", "HZ231", "HZ232", "HZ233", "HZ234", "HZ235", "HZ236", "HZ237", "HZ238", "HZ239", "HZ241", "HZ242", "HZ243", "HZ244", "HZ245", "HZ246", "HZ247", "HZ248", "HZ249", "HZ250", "HZ251", "HZ252", "HZ253", "HZ254", "HZ255", "HZ256", "HZ257", "HZ258", "HZ259", "HZ260", "HZ261", "HZ262", "HZ263", "HZ270", "HZ271", "HZ280", "HZ281", "HZ282", "HZ283", "HZ285", "HZ286", "HZ287", "HZ288", "HZ290", "HZ291", "HZ295", "HZ296", "HZ297", "HZ298", "HZ299", "HZ300", "HZ301", "HZ302", "HZ303", "HZ304", "HZ305", "HZ310", "HZ311", "HZ312", "HZ313", "HZ314", "HZ315", "HZ316", "HZ317", "HZ318", "HZ319", "HZ322", "HZ323", "HZ324", "HZ325", "HZ330", "HZ331", "HZ332", "HZ333", "HZ334", "HZ335", "HZ336", "HZ337", "HZ338", "HZ339", "HZ340", "HZ341", "HZ342", "HZ345", "HZ350", "HZ351", "HZ352", "HZ353", "HZ354", "HZ355")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
@@ -14339,7 +14344,7 @@ def hz163(repo: Path, casa: Path) -> str | None:
     pezzi = {
         "volta.js": ("this.giraCoda(cx);\n      this.riprendiFerme(cx);",
                      "daRiprendere(this.dati, adesso, { congedi: this.congedi(), chiuse: this.chiuse() }).find((x) => !(chiave(x) in this.provate))",
-                     'if ((await config()).ripresa === "spenta") return;', "r = await riprendiDaSola(s, testoRipresa(s));",
+                     'if (ripresa === "spenta") return;', "r = await riprendiDaSola(s, testoRipresa(s));",
                      'registra("ripresa", {'),
         "risposte.js": ('const canale = terminaliDi(s, true).length ? "scheda" : terminaliDi(s).length ? null : s.tipo === "background" ? "background" : null;',
                     '[cfg.volta, ...entroDi("ripresa"), "ripresa", s.host ?? "qui", s.sessionId, "--errore", s.errore.quando,',
@@ -24474,7 +24479,153 @@ def hz354(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ201": hz201, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207, "HZ208": hz208, "HZ209": hz209, "HZ210": hz210, "HZ211": hz211, "HZ212": hz212, "HZ213": hz213, "HZ214": hz214, "HZ215": hz215, "HZ216": hz216, "HZ217": hz217, "HZ218": hz218, "HZ219": hz219, "HZ220": hz220, "HZ221": hz221, "HZ222": hz222, "HZ223": hz223, "HZ224": hz224, "HZ225": hz225, "HZ226": hz226, "HZ227": hz227, "HZ228": hz228, "HZ229": hz229, "HZ230": hz230, "HZ231": hz231, "HZ232": hz232, "HZ233": hz233, "HZ234": hz234, "HZ235": hz235, "HZ236": hz236, "HZ237": hz237, "HZ238": hz238, "HZ239": hz239, "HZ241": hz241, "HZ242": hz242, "HZ243": hz243, "HZ244": hz244, "HZ245": hz245, "HZ246": hz246, "HZ247": hz247, "HZ248": hz248, "HZ249": hz249, "HZ250": hz250, "HZ251": hz251, "HZ252": hz252, "HZ253": hz253, "HZ254": hz254, "HZ255": hz255, "HZ256": hz256, "HZ257": hz257, "HZ258": hz258, "HZ259": hz259, "HZ260": hz260, "HZ261": hz261, "HZ262": hz262, "HZ263": hz263, "HZ270": hz270, "HZ271": hz271, "HZ280": hz280, "HZ281": hz281, "HZ282": hz282, "HZ283": hz283, "HZ285": hz285, "HZ286": hz286, "HZ287": hz287, "HZ288": hz288, "HZ290": hz290, "HZ291": hz291, "HZ295": hz295, "HZ296": hz296, "HZ297": hz297, "HZ298": hz298, "HZ299": hz299, "HZ300": hz300, "HZ301": hz301, "HZ302": hz302, "HZ303": hz303, "HZ304": hz304, "HZ305": hz305, "HZ310": hz310, "HZ311": hz311, "HZ312": hz312, "HZ313": hz313, "HZ314": hz314, "HZ315": hz315, "HZ316": hz316, "HZ317": hz317, "HZ318": hz318, "HZ319": hz319, "HZ322": hz322, "HZ323": hz323, "HZ324": hz324, "HZ325": hz325, "HZ330": hz330, "HZ331": hz331, "HZ332": hz332, "HZ333": hz333, "HZ334": hz334, "HZ335": hz335, "HZ336": hz336, "HZ337": hz337, "HZ338": hz338, "HZ339": hz339, "HZ340": hz340, "HZ341": hz341, "HZ342": hz342, "HZ345": hz345, "HZ350": hz350, "HZ352": hz352, "HZ351": hz351, "HZ353": hz353, "HZ354": hz354}
+PROVA_MANCATA = r"""
+import { quandoRipresa, fraseRipresa, fraseStato, impostaRipresa, tentativiRipresa } from "./sessioni.mjs";
+const T0 = Date.parse("2026-11-17T10:00:00Z"), iso = (ms) => new Date(ms).toISOString(), MIN = 60000;
+const base = { host: "qui", questa: true, tipo: "background", id: "a1", sessionId: "s1", stato: "ferma", chi: "claude", coda: "API Error",
+  interazione: iso(T0), ultimo: iso(T0) };
+const con = { ...base, errore: { tipo: "connessione", quando: iso(T0), sblocco: null } };
+const lim = { ...base, errore: { tipo: "limite", quando: iso(T0), sblocco: T0 / 1000 + 3600 } };
+const t = (min, mancata) => ({ ora: iso(T0 + min * MIN), errore: iso(T0), tipo: "connessione", ...(mancata ? { mancata: true } : {}) });
+const q = (s) => { const x = quandoRipresa(s); return x === null ? null : (x - T0) / MIN; };
+const f = (s, min) => { const x = fraseRipresa(s, T0 + min * MIN); return x ? [x.testo, x.colore] : null; };
+const fatta = { ...con, ripresa: [t(1)] }, una = { ...con, ripresa: [t(1, true)] };
+const tre = { ...con, ripresa: [t(1, true), t(4, true), t(7, true)] };
+// due mancate non consumano i due tentativi veri della fermata
+const poi = { ...con, errore: { ...con.errore, quando: iso(T0 + 20 * MIN) }, ripresa: [t(1, true), t(4, true), t(7)] };
+const out = { una: q(una), tre: q(tre), fatta: q(fatta), poi: q(poi),
+  subito: f(fatta, 2), dopo: f(fatta, 4), lavora: f({ ...fatta, stato: "lavora" }, 4), congedo: f({ ...fatta, congedo: true }, 4),
+  treFrase: f(tre, 10), unaFrase: f(una, 2), scritta: f({ ...base, ripresa: [t(1, true)] }, 3), stato: fraseStato(fatta, T0 + 4 * MIN).testo,
+  veri: tentativiRipresa(una).length };
+impostaRipresa("spenta");
+out.spenta = [f(con, 2), f(lim, 1), f(lim, 70), f({ ...con, stato: "lavora" }, 2), q(con)];
+impostaRipresa("accesa");
+out.accesa = f(con, 2);
+console.log(JSON.stringify(out));
+"""
+
+PROVA_CONSEGNA = r"""
+import { impostaDormi } from "./dati.mjs";
+import { riprendiDaSola } from "./risposte.mjs";
+import { inviati, eseguiti } from "./herdr.mjs";
+impostaDormi(async () => {});
+const s = { id: "aaaa1111", sessionId: "aaaa1111-bbbb", host: "qui", tipo: "background", attach: ["claude", "attach", "aaaa1111"],
+  errore: { tipo: "connessione", quando: "2026-11-17T10:00:00.000Z" } };
+const r = await riprendiDaSola(s, "Riprendi");
+console.log(JSON.stringify({ r, inviati: inviati.filter((a) => a[0] === "send"), mancate: eseguiti.filter((a) => a.includes("--mancata")).length }));
+"""
+
+
+def hz355(repo: Path, casa: Path) -> str | None:
+    """La ripresa da sola spenta o non consegnata lo dice (#7598, 16/12/2026)."""
+    import socket  # noqa: PLC0415
+    mod_ = repo / "shared/volta/mods/arturo"
+    if "impostaRipresa(c.ripresa);" not in (mod_ / "main.js").read_text(encoding="utf-8"):
+        return "main.js non dice a sessioni.js se la ripresa da sola è spenta"
+    srv = socket.socket()
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(16)
+    env = {**os.environ, "HOME": str(casa), "USERPROFILE": str(casa), "CLAUDE_CONFIG_DIR": str(casa / ".claude"),
+           "HERDR_APP_HOME": str(casa / "app"), "VOLTA_RETE": "127.0.0.1:%d" % srv.getsockname()[1]}
+    reg = casa / ".claude" / "cache" / "volta-ripresa" / "sid-m.json"
+
+    def rip(errore, *altro):
+        r = subprocess.run([sys.executable, str(mod_ / "volta_sonda.py"), "ripresa", "qui", "sid-m", "--errore", errore, "--tipo", "connessione", *altro],
+                           capture_output=True, text=True, timeout=60, env=env)
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"rotta": (r.stderr or r.stdout).strip()[-200:]}
+    uno, due, tre = ("2026-11-17T10:0%d:00.000Z" % n for n in (0, 5, 9))
+    try:
+        for n in range(3):
+            r = rip(uno)
+            if r.get("tentativo") != 1:
+                return f"dopo {n} consegne mancate RIPRESA non lascia riprovare: {r}"
+            r = rip(uno, "--mancata")
+            if not r.get("ok"):
+                return f"la consegna mancata non si segna: {r}"
+        tt = json.loads(reg.read_text(encoding="utf-8"))["tentativi"]
+        if [x.get("mancata") for x in tt] != [True] * 3:
+            return f"il registro non tiene le tre consegne mancate: {tt}"
+        if not rip(uno).get("rifiutata"):
+            return "dopo tre consegne mancate per lo stesso errore RIPRESA riprova ancora"
+        esiti = [rip(due).get("tentativo"), rip(tre).get("tentativo")]
+        if esiti != [1, 2]:
+            return f"le consegne mancate consumano i due tentativi della fermata: {esiti}"
+    finally:
+        srv.close()
+    sys.path.insert(0, str(mod_))
+    try:
+        import importlib.util  # noqa: PLC0415
+        sp = importlib.util.spec_from_file_location("volta_sonda_hz355", mod_ / "volta_sonda.py")
+        vs = importlib.util.module_from_spec(sp)
+        sp.loader.exec_module(vs)
+    finally:
+        sys.path.pop(0)
+    righe = vs.tentativi_riga(json.loads(reg.read_text(encoding="utf-8")))
+    if [bool(x.get("mancata")) for x in righe] != [True, True, True, False, False]:
+        return f"la sonda non porta le consegne mancate nella riga: {righe}"
+    node = shutil.which("node")
+    if not node:
+        return None
+    mod = casa / "mod"
+    mod.mkdir()
+    mod_dati(repo, mod, (mod_ / "dati.js").read_text(encoding="utf-8"))
+    (mod / "mancata.mjs").write_text(PROVA_MANCATA, encoding="utf-8")
+    (mod / "consegna.mjs").write_text(PROVA_CONSEGNA, encoding="utf-8")
+    app = casa / "app"
+    app.mkdir(exist_ok=True)
+
+    def nodo(nome, **piu):
+        e = dict(os.environ, HZ_APP=str(app), HZ_CASA=str(casa), **piu)
+        r = subprocess.run([node, str(mod / nome)], capture_output=True, text=True, encoding="utf-8", timeout=60, env=e, cwd=str(mod))
+        if r.returncode != 0:
+            raise RuntimeError((r.stderr or r.stdout).strip()[-300:])
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    try:
+        g = nodo("mancata.mjs")
+    except (RuntimeError, ValueError, OSError) as e:
+        return f"sessioni.js non gira: {e}"
+    if [g["una"], g["tre"], g["fatta"], g["veri"]] != [3, None, None, 0] or g["poi"] is None:
+        return f"una consegna mancata non si riprova dopo due minuti, o si riprova senza fine: {g}"
+    no = ["Connessione persa: la ripresa non è arrivata, riprendila tu", "blocked"]
+    if g["subito"] is not None or g["dopo"] != no or g["treFrase"] != no or g["stato"] != no[0]:
+        return f"la riga non dice che la ripresa non è arrivata: {g['subito']} {g['dopo']} {g['treFrase']} {g['stato']}"
+    if g["lavora"] or g["congedo"] or g["scritta"] or "riparte da sola" not in str(g["unaFrase"]):
+        return f"la riga parla della ripresa quando non c'entra: {g['lavora']} {g['congedo']} {g['scritta']} {g['unaFrase']}"
+    ora = time.strftime("%H:%M", time.localtime(1794736800 + 3600))
+    attese = [["Connessione persa: riprendila tu", "blocked"], [f"Limite d'uso: riprendila tu dopo le {ora}", "blocked"],
+              ["Limite d'uso: riprendila tu", "blocked"], None, 1]
+    if g["spenta"] != attese or "riparte da sola" not in str(g["accesa"]):
+        return f"con la ripresa spenta la riga promette lo stesso: {g['spenta']}, attese {attese}; accesa {g['accesa']}"
+    herdr = json.dumps({"terminals": [{"address": "t1", "argv": ["claude", "attach", "aaaa1111"]}], "panes": [{"terminal": "t1", "tab": "tb1"}]})
+
+    def consegna(schermi=None, risposte=None, **piu):
+        lista = [{"code": 0, "stdout": json.dumps(x), "stderr": ""} for x in (risposte or [{"ok": True, "tentativo": 1}])]
+        return nodo("consegna.mjs", HZ_HERDR=herdr if schermi else "{}", HZ_HC_READ=json.dumps({"t1": schermi or []}), HZ_EXEC_LISTA=json.dumps(lista), **piu)
+    bozza = SCHERMO_CASELLA.replace("❯", "❯ una bozza mia", 1)
+    try:
+        ok = consegna([SCHERMO_CASELLA])
+        occupata = consegna([bozza])
+        dialogo = consegna([SCHERMO_BASH])
+        incerta = consegna([SCHERMO_CASELLA], HZ_HC_ROTTO="send")
+        sfondo = consegna(None, [{"ok": True, "tentativo": 1}, {"errore": "lavora", "rifiutata": True, "fermata": False}, {"ok": True}])
+        caduta = consegna(None, [{"ok": True, "tentativo": 1}, {"errore": "non riparte", "fermata": True}])
+    except (RuntimeError, ValueError, OSError) as e:
+        return f"riprendiDaSola non gira con Herdr finto: {e}"
+    if not ok["r"].get("ok") or ok["mancate"]:
+        return f"una ripresa consegnata si segna come mancata: {ok}"
+    for nome, x in (("la casella occupata", occupata), ("un dialogo", dialogo), ("il rifiuto in background", sfondo)):
+        if x["r"].get("ok") or x["mancate"] != 1:
+            return f"{nome} non segna la consegna mancata: {x}"
+    for nome, x in (("hc send che fallisce", incerta), ("la ripresa caduta dopo lo stop", caduta)):
+        if x["r"].get("ok") or x["mancate"]:
+            return f"{nome} è un esito incerto e si riproverebbe: {x}"
+    return None
+
+
+PROVE = {"HZ01": hz01, "HZ02": hz02, "HZ03": hz03, "HZ04": hz04, "HZ05": hz05, "HZ06": hz06, "HZ07": hz07, "HZ08": hz08, "HZ09": hz09, "HZ10": hz10, "HZ11": hz11, "HZ12": hz12, "HZ13": hz13, "HZ14": hz14, "HZ15": hz15, "HZ16": hz16, "HZ17": hz17, "HZ18": hz18, "HZ19": hz19, "HZ20": hz20, "HZ21": hz21, "HZ22": hz22, "HZ23": hz23, "HZ24": hz24, "HZ25": hz25, "HZ26": hz26, "HZ27": hz27, "HZ28": hz28, "HZ29": hz29, "HZ30": hz30, "HZ31": hz31, "HZ32": hz32, "HZ33": hz33, "HZ34": hz34, "HZ35": hz35, "HZ36": hz36, "HZ37": hz37, "HZ38": hz38, "HZ39": hz39, "HZ40": hz40, "HZ41": hz41, "HZ42": hz42, "HZ43": hz43, "HZ44": hz44, "HZ45": hz45, "HZ46": hz46, "HZ47": hz47, "HZ48": hz48, "HZ49": hz49, "HZ50": hz50, "HZ51": hz51, "HZ52": hz52, "HZ53": hz53, "HZ54": hz54, "HZ55": hz55, "HZ56": hz56, "HZ57": hz57, "HZ58": hz58, "HZ59": hz59, "HZ60": hz60, "HZ61": hz61, "HZ62": hz62, "HZ63": hz63, "HZ64": hz64, "HZ65": hz65, "HZ66": hz66, "HZ67": hz67, "HZ68": hz68, "HZ69": hz69, "HZ70": hz70, "HZ71": hz71, "HZ72": hz72, "HZ73": hz73, "HZ74": hz74, "HZ75": hz75, "HZ76": hz76, "HZ77": hz77, "HZ78": hz78, "HZ79": hz79, "HZ80": hz80, "HZ81": hz81, "HZ82": hz82, "HZ83": hz83, "HZ84": hz84, "HZ85": hz85, "HZ86": hz86, "HZ87": hz87, "HZ88": hz88, "HZ89": hz89, "HZ90": hz90, "HZ91": hz91, "HZ92": hz92, "HZ93": hz93, "HZ94": hz94, "HZ95": hz95, "HZ96": hz96, "HZ97": hz97, "HZ98": hz98, "HZ99": hz99, "HZ100": hz100, "HZ101": hz101, "HZ102": hz102, "HZ103": hz103, "HZ104": hz104, "HZ105": hz105, "HZ106": hz106, "HZ107": hz107, "HZ108": hz108, "HZ110": hz110, "HZ111": hz111, "HZ113": hz113, "HZ114": hz114, "HZ115": hz115, "HZ116": hz116, "HZ117": hz117, "HZ118": hz118, "HZ119": hz119, "HZ120": hz120, "HZ121": hz121, "HZ122": hz122, "HZ123": hz123, "HZ124": hz124, "HZ125": hz125, "HZ126": hz126, "HZ127": hz127, "HZ128": hz128, "HZ129": hz129, "HZ130": hz130, "HZ131": hz131, "HZ132": hz132, "HZ133": hz133, "HZ134": hz134, "HZ135": hz135, "HZ136": hz136, "HZ137": hz137, "HZ138": hz138, "HZ139": hz139, "HZ140": hz140, "HZ141": hz141, "HZ143": hz143, "HZ144": hz144, "HZ145": hz145, "HZ146": hz146, "HZ147": hz147, "HZ148": hz148, "HZ149": hz149, "HZ150": hz150, "HZ151": hz151, "HZ152": hz152, "HZ153": hz153, "HZ154": hz154, "HZ155": hz155, "HZ156": hz156, "HZ157": hz157, "HZ158": hz158, "HZ159": hz159, "HZ160": hz160, "HZ161": hz161, "HZ162": hz162, "HZ163": hz163, "HZ164": hz164, "HZ165": hz165, "HZ166": hz166, "HZ167": hz167, "HZ168": hz168, "HZ169": hz169, "HZ170": hz170, "HZ171": hz171, "HZ172": hz172, "HZ173": hz173, "HZ174": hz174, "HZ175": hz175, "HZ176": hz176, "HZ177": hz177, "HZ178": hz178, "HZ179": hz179, "HZ180": hz180, "HZ181": hz181, "HZ182": hz182, "HZ183": hz183, "HZ184": hz184, "HZ185": hz185, "HZ186": hz186, "HZ187": hz187, "HZ188": hz188, "HZ189": hz189, "HZ190": hz190, "HZ191": hz191, "HZ192": hz192, "HZ193": hz193, "HZ194": hz194, "HZ195": hz195, "HZ196": hz196, "HZ197": hz197, "HZ198": hz198, "HZ199": hz199, "HZ200": hz200, "HZ201": hz201, "HZ203": hz203, "HZ204": hz204, "HZ205": hz205, "HZ206": hz206, "HZ207": hz207, "HZ208": hz208, "HZ209": hz209, "HZ210": hz210, "HZ211": hz211, "HZ212": hz212, "HZ213": hz213, "HZ214": hz214, "HZ215": hz215, "HZ216": hz216, "HZ217": hz217, "HZ218": hz218, "HZ219": hz219, "HZ220": hz220, "HZ221": hz221, "HZ222": hz222, "HZ223": hz223, "HZ224": hz224, "HZ225": hz225, "HZ226": hz226, "HZ227": hz227, "HZ228": hz228, "HZ229": hz229, "HZ230": hz230, "HZ231": hz231, "HZ232": hz232, "HZ233": hz233, "HZ234": hz234, "HZ235": hz235, "HZ236": hz236, "HZ237": hz237, "HZ238": hz238, "HZ239": hz239, "HZ241": hz241, "HZ242": hz242, "HZ243": hz243, "HZ244": hz244, "HZ245": hz245, "HZ246": hz246, "HZ247": hz247, "HZ248": hz248, "HZ249": hz249, "HZ250": hz250, "HZ251": hz251, "HZ252": hz252, "HZ253": hz253, "HZ254": hz254, "HZ255": hz255, "HZ256": hz256, "HZ257": hz257, "HZ258": hz258, "HZ259": hz259, "HZ260": hz260, "HZ261": hz261, "HZ262": hz262, "HZ263": hz263, "HZ270": hz270, "HZ271": hz271, "HZ280": hz280, "HZ281": hz281, "HZ282": hz282, "HZ283": hz283, "HZ285": hz285, "HZ286": hz286, "HZ287": hz287, "HZ288": hz288, "HZ290": hz290, "HZ291": hz291, "HZ295": hz295, "HZ296": hz296, "HZ297": hz297, "HZ298": hz298, "HZ299": hz299, "HZ300": hz300, "HZ301": hz301, "HZ302": hz302, "HZ303": hz303, "HZ304": hz304, "HZ305": hz305, "HZ310": hz310, "HZ311": hz311, "HZ312": hz312, "HZ313": hz313, "HZ314": hz314, "HZ315": hz315, "HZ316": hz316, "HZ317": hz317, "HZ318": hz318, "HZ319": hz319, "HZ322": hz322, "HZ323": hz323, "HZ324": hz324, "HZ325": hz325, "HZ330": hz330, "HZ331": hz331, "HZ332": hz332, "HZ333": hz333, "HZ334": hz334, "HZ335": hz335, "HZ336": hz336, "HZ337": hz337, "HZ338": hz338, "HZ339": hz339, "HZ340": hz340, "HZ341": hz341, "HZ342": hz342, "HZ345": hz345, "HZ350": hz350, "HZ352": hz352, "HZ351": hz351, "HZ353": hz353, "HZ354": hz354, "HZ355": hz355}
 
 
 # I casi che leggono file di Arturo fuori da shared/volta (bin/arturo, hooks/, commands/, settings.json...):
@@ -24532,6 +24683,18 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ('HZ355', 'shared/volta/mods/arturo/main.js', '      impostaRipresa(c.ripresa);\n', ''),
+    ('HZ355', 'shared/volta/mods/arturo/sessioni.js', 'if (q !== null && ripresaSpenta)', 'if (false)'),
+    ('HZ355', 'shared/volta/mods/arturo/sessioni.js', 'if (t === null || mm.length >= RIPRESA_MANCATE) return null;', 'if (t === null) return null;'),
+    ('HZ355', 'shared/volta/mods/arturo/sessioni.js', 'provateRipresa(s).filter((x) => x.mancata !== true)', 'provateRipresa(s)'),
+    ('HZ355', 'shared/volta/mods/arturo/sessioni.js', 'if (u && riprendibile(s) && adesso', 'if (u && adesso'),
+    ('HZ355', 'shared/volta/mods/arturo/sessioni.js', 'adesso - Date.parse(u.ora) > RIPRESA_MANCATA_MS', 'false'),
+    ('HZ355', 'shared/volta/mods/arturo/risposte.js', 'if (mancata) await conta("--mancata").catch(() => null);', ''),
+    ('HZ355', 'shared/volta/mods/arturo/risposte.js', 'm.rifiutata === true && m.fermata === false', 'false'),
+    ('HZ355', 'shared/volta/mods/arturo/risposte.js', 'const mancata = !m.ok && (', 'const mancata = !m.ok && (true || '),
+    ('HZ355', 'shared/volta/mods/arturo/volta_sonda.py', 'veri = [x for x in tt if not x.get("mancata")]', 'veri = tt'),
+    ('HZ355', 'shared/volta/mods/arturo/volta_sonda.py', 'if len(mie) >= a["mancate"]:', 'if False:'),
+    ('HZ355', 'shared/volta/mods/arturo/volta_sonda.py', '**({"mancata": True} if x.get("mancata") is True else {})', ''),
     ('HZ354', 'shared/volta/mods/arturo/dati.js', 'return [cmd, "-c", LANCIA_BASE, c.base, ...resto];', 'return c.arturo;'),
     ('HZ354', 'shared/volta/mods/arturo/dati.js', '"argv = [sys.executable] + sys.argv[2:]"', '"argv = [sys.executable] + sys.argv[1:]"'),
     ('HZ354', 'shared/volta/mods/arturo/volta_capo.py', '        env["PROJECTS_BASE"] = os.path.expanduser(base)\n', '        pass\n'),
@@ -24613,7 +24776,7 @@ VELENI = [
     ('HZ140', 'shared/volta/mods/arturo/sessioni.js', '  return /^[/!]/.test(y) ? PREFISSO_RISPOSTA + y : y;', '  return y;'),
     ('HZ140', 'shared/volta/mods/arturo/sessioni.js', 'const x = String(t ?? "").replace(/[\\u0000-\\u001f\\u007f-\\u009f]/g, " ").replace(/\\s+/g, " ").trim();', 'const x = String(t ?? "").trim();'),
     ('HZ210', 'shared/volta/mods/arturo/sessioni.js', '  if (dialogoPermesso(schermo)) return "nella scheda è comparso un dialogo di permesso: rispondi lì";\n', ''),
-    ('HZ210', 'shared/volta/mods/arturo/risposte.js', '    if (no) return { errore: no };\n', ''),
+    ('HZ210', 'shared/volta/mods/arturo/risposte.js', '    if (no) return { errore: no, mancata: true };\n', ''),
     ('HZ236', 'shared/volta/layouts/arturo.json', '"id": "cambiamenti",\n              "type": "block",\n              "hidden": true,', '"id": "cambiamenti",\n              "type": "block",\n              "hidden": false,'),
     ('HZ236', 'shared/volta/layouts/arturo.json', '"content": {\n                "mod": "changes"\n              }', '"content": {\n                "mod": "files"\n              }'),
     ('HZ236', 'shared/volta/mods/arturo/testata.js', '.when(!direttore && Boolean(cambiamenti),', '.when(arturo && Boolean(cambiamenti),'),
@@ -24820,7 +24983,7 @@ VELENI = [
     ('HZ205', 'shared/volta/mods/arturo/sessioni.js', '  if (r.fase === "errore" || r.errore) return "errori";', '  if (r.fase === "errore") return "errori";'),
     ('HZ205', 'shared/volta/mods/arturo/sessioni.js', '    errore: typeof s.errore?.tipo === "string" ? s.errore.tipo : null,', '    errore: null,'),
     ('HZ205', 'shared/volta/mods/arturo/sessioni.js', '  if (e?.tipo === "login") return { testo: "Login scaduto: rientra con /login", colore: "blocked" };', ''),
-    ('HZ205', 'shared/volta/mods/arturo/sessioni.js', '!e || !Object.hasOwn(ERRORI_RIPRESA, e.tipo)) return null;', '!e) return null;'),
+    ('HZ205', 'shared/volta/mods/arturo/sessioni.js', '!e || !Object.hasOwn(ERRORI_RIPRESA, e.tipo)) return false;', '!e) return null;'),
     ('HZ206', 'shared/volta/mods/arturo/sessioni.js', '  return p > 0 && ora - p <= GIUDICE_TOCCO_MS ? { fai: true, prima: null } : { fai: false, prima: ora };', '  return { fai: true, prima: null };'),
     ('HZ206', 'shared/volta/mods/arturo/sessioni.js', '(macchine ?? []).filter((m) => m && !m.irraggiungibile && (m.giudice === "acceso" || m.giudice === "spento"));', '(macchine ?? []).filter((m) => m && (m.giudice === "acceso" || m.giudice === "spento"));'),
     ('HZ206', 'shared/volta/mods/arturo/sessioni.js', '    else if (m.giudice !== voluto.stato) applica.push(h);', '    else applica.push(h);'),
@@ -25165,11 +25328,11 @@ VELENI = [
     ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', '        return {"tipo": "login", "quando": d.get("timestamp") or "", "sblocco": None}', '        return None'),
     ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', 'e.get("tipo") not in ("limite", "connessione", "login", "interrotta")', 'e.get("tipo") not in ("limite", "connessione", "interrotta")'),
     ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', 'st["chi"], st["interazione"], st["coda"], st["errore"] = "persona", d.get("timestamp", st["interazione"]), "", None', 'st["chi"], st["interazione"], st["coda"] = "persona", d.get("timestamp", st["interazione"]), ""'),
-    ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', 'if any(x.get("errore") == a["errore"] for x in tt):', 'if False:'),
-    ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', 'if len(tt) >= a["max"]:', 'if len(tt) > a["max"]:'),
+    ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', 'if any(x.get("errore") == a["errore"] for x in veri):', 'if False:'),
+    ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', 'if len(veri) >= a["max"]:', 'if len(veri) > a["max"]:'),
     ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', '    esci(errore="la rete non arriva ad Anthropic", rete=False)', '    pass'),
     ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', 'if tt and (a.get("riuscita") or "") > tt[-1]["ora"]:', 'if False:'),
-    ('HZ163', 'shared/volta/mods/arturo/sessioni.js', '  if (s.stato === "lavora" || s.stato === "aspetta" || s.aspetta || s.carta) return null;', '  if (s.stato === "lavora") return null;'),
+    ('HZ163', 'shared/volta/mods/arturo/sessioni.js', '  if (s.stato === "lavora" || s.stato === "aspetta" || s.aspetta || s.carta) return false;', '  if (s.stato === "lavora") return false;'),
     ('HZ163', 'shared/volta/mods/arturo/sessioni.js', 'if (tt.length >= RIPRESA_TENTATIVI || tt.some((x) => x.errore === e.quando)) return null;', 'if (tt.length > RIPRESA_TENTATIVI) return null;'),
     ('HZ163', 'shared/volta/mods/arturo/sessioni.js', '!s.vecchia && !fineErrata(s) && fase(s) === "attesa"',
      '!s.vecchia && fase(s) === "attesa"'),

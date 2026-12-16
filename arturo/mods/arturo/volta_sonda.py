@@ -58,10 +58,11 @@ distribuire (#5172, 10/11/2026).
       la risposta della Coda a una sessione in background ferma senza scheda (#5721): claude stop ID col
       controllo "risposta" (rifiuta se lavora, aspetta in un dialogo o un'altra scheda la aggancia), poi
       la stessa conversazione ripresa con TESTO come prompt. Stampa {ok, fermata} oppure {errore}.
-  python3 volta_sonda.py ripresa MACCHINA SESSIONID --errore ORA --tipo limite|connessione [--riuscita ORA]
+  python3 volta_sonda.py ripresa MACCHINA SESSIONID --errore ORA --tipo limite|connessione [--riuscita ORA] [--mancata]
       la ripresa da sola (#5882): conta un tentativo sulla macchina della sessione dopo un turno finito
       col limite d'uso o con la connessione persa. Rifiuta con la rete giù, con un tentativo già fatto
       per quell'errore e oltre due per fermata. Stampa {ok, tentativo} oppure {errore, rifiutata?, rete?}.
+      Con --mancata segna che l'ultimo tentativo non è arrivato: si riprova, al più tre volte per errore.
   python3 volta_sonda.py servizio MACCHINA
       accende il servizio di Claude (claude daemon run) su MACCHINA se manca, dove sopravvive: il
       LaunchAgent di servizi-gui.sh o l'attività di servizio-claude.ps1 se ci sono; altrimenti staccato,
@@ -1532,18 +1533,20 @@ SCRIVI = SCRIVI.replace("#SCHEDA#", SCHEDA_FILE.strip().replace("\n", "\n    "))
 # Rifiuta se la rete non arriva ad Anthropic (si riprova al giro dopo, senza contare), se questo errore
 # ha già avuto il suo tentativo (due finestre di Volta vedono la stessa sessione), se la fermata ha già
 # RIPRESA_MAX tentativi o se un'altra finestra sta scrivendo il registro. La fermata finisce con un turno
-# riuscito dopo l'ultimo tentativo (`riuscita`). Il registro sta in cache/volta-ripresa/<sessionId>.json;
+# riuscito dopo l'ultimo tentativo (`riuscita`). Con `mancata` (#7598) segna l'ultimo tentativo di questo errore
+# come non consegnato: non conta più, e lo stesso errore si riprova fino a RIPRESA_MANCATE volte. Il registro sta in cache/volta-ripresa/<sessionId>.json;
 # i file di più di 14 giorni vanno via. VOLTA_RETE (host:porta) cambia l'indirizzo provato, per le prove.
 RIPRESA = r'''
 import base64, json, os, socket, sys, time
 a = json.loads(base64.b64decode(sys.argv[1]).decode("utf-8"))
 def esci(**d):
     print(json.dumps(d)); raise SystemExit
-h, _, n = (os.environ.get("VOLTA_RETE") or "api.anthropic.com:443").rpartition(":")
-try:
-    socket.create_connection((h, int(n)), 8).close()
-except (OSError, ValueError):
-    esci(errore="la rete non arriva ad Anthropic", rete=False)
+if not a.get("mancata"):
+    h, _, n = (os.environ.get("VOLTA_RETE") or "api.anthropic.com:443").rpartition(":")
+    try:
+        socket.create_connection((h, int(n)), 8).close()
+    except (OSError, ValueError):
+        esci(errore="la rete non arriva ad Anthropic", rete=False)
 d = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude"), "cache", "volta-ripresa")
 f = os.path.join(d, a["sessionId"] + ".json")
 try:
@@ -1574,18 +1577,27 @@ try:
     tt = [x for x in tt if isinstance(x, dict) and isinstance(x.get("ora"), str)]
     if tt and (a.get("riuscita") or "") > tt[-1]["ora"]:
         tt = []
-    if any(x.get("errore") == a["errore"] for x in tt):
-        esci(errore="questo errore ha già avuto la sua ripresa", rifiutata=True)
-    if len(tt) >= a["max"]:
-        esci(errore="già %d riprese per questa fermata" % len(tt), rifiutata=True)
-    t = time.time()
-    tt.append({"ora": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + ".%03dZ" % (int(t * 1000) % 1000),
-               "errore": a["errore"], "tipo": a["tipo"]})
+    mie = [x for x in tt if x.get("errore") == a["errore"]]
+    veri = [x for x in tt if not x.get("mancata")]
+    if a.get("mancata"):
+        if not mie or mie[-1].get("mancata"):
+            esci(errore="nessun tentativo da segnare")
+        mie[-1]["mancata"] = True
+    else:
+        if any(x.get("errore") == a["errore"] for x in veri):
+            esci(errore="questo errore ha già avuto la sua ripresa", rifiutata=True)
+        if len(mie) >= a["mancate"]:
+            esci(errore="la ripresa non è arrivata %d volte" % len(mie), rifiutata=True)
+        if len(veri) >= a["max"]:
+            esci(errore="già %d riprese per questa fermata" % len(veri), rifiutata=True)
+        t = time.time()
+        tt.append({"ora": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t)) + ".%03dZ" % (int(t * 1000) % 1000),
+                   "errore": a["errore"], "tipo": a["tipo"]})
     tmp = "%s.%d.tmp" % (f, os.getpid())
     with open(tmp, "w", encoding="utf-8") as fh:
         json.dump({"tentativi": tt}, fh)
     os.replace(tmp, f)
-    esci(ok=True, tentativo=len(tt))
+    esci(ok=True, tentativo=len([x for x in tt if not x.get("mancata")]))
 except OSError as e:
     esci(errore="non riesco a scrivere: " + str(e)[:160])
 finally:
@@ -1595,6 +1607,7 @@ finally:
         pass
 '''
 RIPRESA_MAX = 2
+RIPRESA_MANCATE = 3  # come in sessioni.js
 
 # Gira sulla macchina dove nascerà la sessione, prima di NASCI (#5208). Il servizio di Claude che tiene
 # le sessioni in background (claude daemon) parte da solo al primo claude --bg, ma a tempo: muore con
@@ -2547,10 +2560,12 @@ def giudizi_riga(g):
 
 
 def tentativi_riga(r):
-    """I tentativi della ripresa da sola scritti da RIPRESA: [{ ora, errore, tipo }], al più gli ultimi 4."""
+    """I tentativi della ripresa da sola scritti da RIPRESA: [{ ora, errore, tipo, mancata? }], al più gli
+    ultimi 8 (due veri, e tre consegne mancate per errore)."""
     tt = r.get("tentativi") if isinstance(r, dict) else None
-    return [{"ora": x["ora"][:40], "errore": str(x.get("errore") or "")[:40], "tipo": str(x.get("tipo") or "")[:12]}
-            for x in (tt if isinstance(tt, list) else []) if isinstance(x, dict) and isinstance(x.get("ora"), str)][-4:]
+    return [{"ora": x["ora"][:40], "errore": str(x.get("errore") or "")[:40], "tipo": str(x.get("tipo") or "")[:12],
+             **({"mancata": True} if x.get("mancata") is True else {})}
+            for x in (tt if isinstance(tt, list) else []) if isinstance(x, dict) and isinstance(x.get("ora"), str)][-8:]
 
 
 def righe(voci):
@@ -3488,16 +3503,18 @@ def giudice(nome, stato):
     return python_su(nome, GIUDICE, {"stato": stato})
 
 
-def ripresa(nome, session_id, errore, tipo, riuscita=""):
+def ripresa(nome, session_id, errore, tipo, riuscita="", mancata=False):
     """Conta un tentativo della ripresa da sola (#5882) sulla macchina della sessione, con RIPRESA:
     {ok, tentativo} oppure {errore, rifiutata?, rete?}. Il testo lo porta poi Volta, nella scheda o con
-    rispondi. Lo stesso errore ha un tentativo solo, la stessa fermata al più RIPRESA_MAX."""
+    rispondi. Lo stesso errore ha un tentativo solo, la stessa fermata al più RIPRESA_MAX.
+    Con `mancata` segna invece che l'ultimo tentativo non è arrivato alla sessione (#7598)."""
     if not ID.fullmatch(session_id or ""):
         return {"errore": "id di sessione non valido"}
     if tipo not in ("limite", "connessione", "interrotta") or not re.fullmatch(r"[0-9T:.Z+-]{10,40}", errore or ""):
         return {"errore": "errore da riprendere non valido"}
     return python_su(nome, RIPRESA, {"sessionId": session_id, "errore": errore, "tipo": tipo,
-                                     "riuscita": riuscita or "", "max": RIPRESA_MAX})
+                                     "riuscita": riuscita or "", "max": RIPRESA_MAX,
+                                     "mancate": RIPRESA_MANCATE, "mancata": bool(mancata)})
 
 
 def main_cambia(verbo, argv):
@@ -3655,6 +3672,8 @@ def main(argv):
         print(json.dumps(esito, ensure_ascii=True))
         return 0 if "errore" not in esito else 1
     if argv and argv[0] == "ripresa":
+        mancata = "--mancata" in argv
+        argv = [x for x in argv if x != "--mancata"]
         opz, resto, i = {}, [], 1
         while i < len(argv):
             if argv[i] in ("--errore", "--tipo", "--riuscita") and i + 1 < len(argv):
@@ -3664,9 +3683,9 @@ def main(argv):
                 resto.append(argv[i])
                 i += 1
         if len(resto) != 2 or not opz.get("errore") or not opz.get("tipo"):
-            print("uso: volta_sonda.py ripresa <macchina> <sessionId> --errore <ora> --tipo limite|connessione [--riuscita <ora>]")
+            print("uso: volta_sonda.py ripresa <macchina> <sessionId> --errore <ora> --tipo limite|connessione [--riuscita <ora>] [--mancata]")
             return 2
-        esito = ripresa(resto[0], resto[1], opz["errore"], opz["tipo"], opz.get("riuscita", ""))
+        esito = ripresa(resto[0], resto[1], opz["errore"], opz["tipo"], opz.get("riuscita", ""), mancata)
         print(json.dumps(esito, ensure_ascii=True))
         return 0 if "errore" not in esito else 1
     if argv and argv[0] == "azione":

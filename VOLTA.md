@@ -221,7 +221,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   oltre due tentativi per fermata. La fermata finisce con un turno riuscito dopo l'ultimo tentativo. Poi il
   testo arriva come la risposta della Coda: nella scheda di questa finestra, o con stop e ripresa in
   background. La riga dice "Limite d'uso: riparte da sola alle HH:MM", poi "ripresa da sola alle HH:MM" per
-  un'ora, e dopo due tentativi a vuoto "riprendila tu". La chiusura automatica lascia stare le sessioni
+  un'ora, e dopo due tentativi a vuoto "riprendila tu". Un rifiuto certo (una bozza nella casella, un dialogo, la
+  sessione che lavora) si segna `mancata`: non conta fra i due tentativi e si riprova dopo due minuti, al più tre
+  volte per errore. Un esito incerto non si riprova, e dopo due minuti la riga dice "la ripresa non è arrivata,
+  riprendila tu" (#7598, banco HZ355). Con la ripresa spenta la riga dice subito "riprendila tu". La chiusura automatica lascia stare le sessioni
   ferme per errore. `"ripresa": "spenta"` in `arturo.json` la toglie. Banco HZ163.
 - L'Orchestratore (20/11/2026, #6185): ⌘⇧J apre al posto della Coda tutte le sessioni per stato. In cima "Ti
   aspettano" (le carte, coi permessi lasciati a te in cima), poi "Lavorano", "Aspettano un comando" ed

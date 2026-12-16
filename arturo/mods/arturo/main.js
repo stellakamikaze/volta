@@ -45,7 +45,7 @@ import { Doppioni } from "./doppioniui.js";
 import { NuovoProgetto } from "./nuovoui.js";
 import { RinominaProgetto } from "./rinominaui.js";
 import { impostaDormi, config } from "./dati.js";
-import { impostaChi } from "./sessioni.js";
+import { impostaChi, impostaRipresa } from "./sessioni.js";
 
 // Le parti del layout riportano la propria misura in px logici (shared arturo.misura.<parte>): al clic di
 // una nota, nota.js ne ricava su quale parte della finestra cade il punto.
@@ -61,6 +61,7 @@ export default class Arturo extends View {
     // config(). Le capacità vanno in shared arturo.capacita, per le parti che disegnano senza aspettare.
     config().then((c) => {
       impostaChi(c.chi);
+      impostaRipresa(c.ripresa);
       if (JSON.stringify(shared("arturo.capacita") ?? null) !== JSON.stringify(c.capacita)) setShared("arturo.capacita", c.capacita);
     }).catch(() => { /* restano il nome di serie e tutti i gesti */ });
     const Parte = PARTI[props()?.parte] ?? (props()?.overlay ? Apri : Barra);

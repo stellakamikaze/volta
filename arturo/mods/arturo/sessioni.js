@@ -1022,21 +1022,48 @@ const ERRORI_RIPRESA = { limite: "Limite d'uso", connessione: "Connessione persa
 // per quanto la riga dice "ripresa da sola alle HH:MM" dopo l'ultimo tentativo
 export const RIPRESA_RIGA_MS = 60 * 60000;
 
+// Un tentativo `mancata` (#7598, 16/12/2026): la scheda o la macchina hanno rifiutato il testo, la sessione non ha
+// ricevuto niente. Non conta fra i tentativi e si riprova dopo RIPRESA_MANCATA_MS, al più RIPRESA_MANCATE volte per
+// errore (come `mancate` di RIPRESA). Lo stesso tempo vale per dire che un tentativo non è arrivato: un messaggio
+// consegnato toglie l'errore dalla riga.
+export const RIPRESA_MANCATE = 3;
+export const RIPRESA_MANCATA_MS = 2 * 60000;
+
+// La ripresa accesa o spenta in arturo.json: ogni copia del mod lo chiama all'avvio (main.js), come impostaChi.
+// Cambia solo la frase della riga: chi riparte lo decide riprendiFerme() di congedo.js, che rilegge config().
+let ripresaSpenta = false;
+export function impostaRipresa(v) {
+  ripresaSpenta = v === "spenta";
+}
+
 // I tentativi della fermata in corso: quelli dopo l'ultimo turno riuscito (le ore sono ISO UTC, si confrontano
 // come stringhe, come fa RIPRESA).
-export function tentativiRipresa(s) {
+function provateRipresa(s) {
   const tt = (Array.isArray(s?.ripresa) ? s.ripresa : []).filter((x) => typeof x?.ora === "string");
   return tt.length && String(s?.riuscita ?? "") > tt[tt.length - 1].ora ? [] : tt;
 }
+export const tentativiRipresa = (s) => provateRipresa(s).filter((x) => x.mancata !== true);
+const mancateRipresa = (s) => provateRipresa(s).filter((x) => x.mancata === true && x.errore === s?.errore?.quando);
 
-// Quando la sessione riparte da sola (ms), o null se non riparte.
-export function quandoRipresa(s) {
+// La sessione è ferma su un errore da cui può ripartire da sola: senza la persona, e fuori da un congedo.
+function riprendibile(s) {
   const e = s?.errore;
   // nata da un congedo riparte solo se è /fine a essere caduto: il salvataggio va finito (#7506)
-  if (!s || s.vecchia || chiusa(s) || (s.congedo && !s.fineFatta) || !e || !Object.hasOwn(ERRORI_RIPRESA, e.tipo)) return null;
-  if (s.stato === "lavora" || s.stato === "aspetta" || s.aspetta || s.carta) return null;
-  if (s.tipo !== "background" && !s.terminale) return null;
-  const tt = tentativiRipresa(s);
+  if (!s || s.vecchia || chiusa(s) || (s.congedo && !s.fineFatta) || !e || !Object.hasOwn(ERRORI_RIPRESA, e.tipo)) return false;
+  if (s.stato === "lavora" || s.stato === "aspetta" || s.aspetta || s.carta) return false;
+  return s.tipo === "background" || Boolean(s.terminale);
+}
+
+// Quando la sessione riparte da sola (ms), o null se non riparte. Dopo una consegna mancata non prima di
+// RIPRESA_MANCATA_MS.
+export function quandoRipresa(s) {
+  if (!riprendibile(s)) return null;
+  const mm = mancateRipresa(s), t = oraRipresa(s);
+  if (t === null || mm.length >= RIPRESA_MANCATE) return null;
+  return mm.length ? Math.max(t, (Date.parse(mm[mm.length - 1].ora) || 0) + RIPRESA_MANCATA_MS) : t;
+}
+function oraRipresa(s) {
+  const e = s.errore, tt = tentativiRipresa(s);
   if (tt.length >= RIPRESA_TENTATIVI || tt.some((x) => x.errore === e.quando)) return null;
   if (e.tipo === "limite") return Number(e.sblocco) > 0 ? Number(e.sblocco) * 1000 + RIPRESA_DOPO_SBLOCCO_MS : null;
   const t = Date.parse(e.quando || "");
@@ -1067,7 +1094,8 @@ export function testoRipresa(s) {
 }
 
 // La riga dell'elenco: prima della ripresa dice quando riparte, dopo che è ripartita da sola, e dopo due
-// tentativi a vuoto che tocca alla persona. null se la ripresa non c'entra.
+// tentativi a vuoto che tocca alla persona. Con la ripresa spenta, o con un tentativo che non è arrivato, tocca
+// alla persona subito (#7598). null se la ripresa non c'entra.
 export function fraseRipresa(s, adesso = Date.now()) {
   const e = s?.errore, tt = tentativiRipresa(s);
   // il login scaduto (22/11/2026): non riparte da sola, serve /login della persona
@@ -1076,9 +1104,13 @@ export function fraseRipresa(s, adesso = Date.now()) {
     const perche = ERRORI_RIPRESA[e.tipo];
     if (tardi(s, adesso)) return { testo: `${perche}: riprendila tu`, colore: "blocked" };
     const q = quandoRipresa(s);
+    if (q !== null && ripresaSpenta) return { testo: `${perche}: riprendila tu${e.tipo === "limite" && q > adesso ? ` dopo le ${oraCorta(Number(e.sblocco) * 1000)}` : ""}`, colore: "blocked" };
     if (q !== null) return { testo: q > adesso ? `${perche}: riparte da sola alle ${oraCorta(q)}` : `${perche}: riparte da sola fra poco`, colore: "muted" };
     if (tt.length >= RIPRESA_TENTATIVI && !tt.some((x) => x.errore === e.quando))
       return { testo: `${perche} di nuovo dopo ${tt.length} riprese: riprendila tu`, colore: "blocked" };
+    const u = provateRipresa(s).filter((x) => x.errore === e.quando).pop();
+    if (u && riprendibile(s) && adesso - Date.parse(u.ora) > RIPRESA_MANCATA_MS)
+      return { testo: `${perche}: la ripresa non è arrivata, riprendila tu`, colore: "blocked" };
     if (e.tipo === "limite" && !(Number(e.sblocco) > 0)) return { testo: `${perche}: non so quando si sblocca, riprendila tu`, colore: "blocked" };
     return null;
   }
