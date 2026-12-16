@@ -700,6 +700,10 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
   scrittura avvia un Python (#7036 P9, 16/12/2026, `daScrivere` di `dati.js`, banco RG13). Un gesto, un avviso o
   un errore parte entro 30 s con tutta la coda. Chiudere la finestra o ricaricare il mod perde al più 10 minuti di
   routine: per un giro recente guarda la riga "giro" della sonda, che resta immediata.
+- Guardati e lasciati come sono (#7036, 16/12/2026). P10, `arturo.json` riletto a ogni comando: le tre letture di
+  `config()` costano circa 0,03 ms in tutto (misura con node sul Mac mini), e una copia in memoria farebbe ignorare
+  una modifica al file. P11, il controllo del mod a ogni ricarica: gira in background, solo all'apertura e quando il
+  mod cambia, e serve a rimettere in `arturo.mod` lo stato della versione appena installata.
 - `volta_sonda.py volta --scrivi` scrive `sessioni.json` appena risponde questa macchina, e di nuovo a ogni
   altra che risponde (D1, 24/11/2026). Una macchina ancora in lettura tiene le righe di prima, segnate
   `vecchia`, senza "Non risponde". La scrittura parziale parte solo se le macchine che hanno risposto
