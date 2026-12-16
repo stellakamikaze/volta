@@ -1669,7 +1669,7 @@ elif os.name == "nt":
     elif remoto:
         esci(serve="hc-run", claude=cl)
     else:
-        subprocess.Popen([cl, "daemon", "run"], cwd=casa, creationflags=0x00000008 | 0x00000200, **nulla)
+        subprocess.Popen([cl, "daemon", "run"], cwd=casa, creationflags=0x08000000 | 0x00000200, **nulla)
         come = "staccato"
 else:
     subprocess.Popen([cl, "daemon", "run"], cwd=casa, start_new_session=True, **nulla)
