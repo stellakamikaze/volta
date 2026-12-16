@@ -222,7 +222,13 @@ impl EventLines {
                 for key in ["status", "records", "reported"] { t[key] = data[key].clone(); }
             }
             "turn" => set(&["turn"]),
-            "title" => set(&["title"]),
+            "title" => {
+                // Volta (#7036): an agent's spinner moves the title many times a second, and nobody shows it.
+                let shown = |v: &Value| v.as_str().map(|s| crate::terminal::shown_title(s).into_owned());
+                let same = shown(&t["title"]) == shown(&data["title"]);
+                t["title"] = data["title"].clone();
+                return !same;
+            }
             "labels" => set(&["labels"]),
             "keep" => set(&["keep"]),
             "size" => set(&["cols", "rows"]),

@@ -41,6 +41,7 @@ mod update;
 mod update_notes;
 mod vt;
 mod win32_keys;
+mod volta_eventi; // VOLTA
 mod volta_microfono; // VOLTA
 mod window;
 mod wsl;
