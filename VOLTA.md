@@ -179,8 +179,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (HZ253, VM90): i casi dei moduli JS uscirebbero verdi senza provare niente, e `pubblica-mod.py` salverebbe un mod
   non provato. La CI (`.github/workflows/volta.yml`) li lancia tutti, ma dal 16/11/2026 parte solo a
   mano e sulle pull request, sul runner macOS di GitHub (dall'11/12/2026, gratuito sul repository pubblico).
-  Un banco nuovo in `volta/` entra in questo elenco e in `volta.yml` (PB22 lo controlla), in uno dei tre gruppi che
-  girano insieme. La prova dell'app Rust (`ci.yml`) parte solo se cambia un file che l'app legge: lo decide
+  Un banco nuovo in `volta/` entra in questo elenco e in `volta.yml` (PB22 lo controlla). Il banco del mod
+  gira su Linux, dove non c'è coda; sul Mac girano gli altri e i casi del mod che chiedono un Mac. La prova dell'app Rust (`ci.yml`) parte solo se cambia un file che l'app legge: lo decide
   `volta/serve-rust.sh` (PB26). Il push su `volta` salva la copia compilata, e le PR ripartono da quella.
 - Il ciclo di vita di una sessione chiusa (17/11/2026, #5875): ⌘W, la X o Chiudi fanno il congedo
   (`passoCongedo` di `sessioni.js`, applicato da `passiCongedo` di `congedo.js`): /fine una volta sola, poi

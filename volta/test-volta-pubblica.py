@@ -1195,7 +1195,7 @@ VELENI_WORKFLOW = [
     ("ci.yml", "da sola (F8).\n    " + GUARDIA_FORK, "da sola (F8).\n    if: github.event_name != 'pull_request'"),
     ("ci.yml", "    needs: cosa-cambia\n", ""),
     ("ci.yml", "runner: macos-15 }", "runner: [self-hosted, volta] }"),
-    ("volta.yml", "runner: [macos-15]", "runner: [[self-hosted, volta]]"),
+    ("volta.yml", "runner: macos-15, gruppo", "runner: [self-hosted, volta], gruppo"),
     ("ci.yml", "  nomi-privati:\n    " + GUARDIA_FORK + "\n", "  nomi-privati:\n"),
 ]
 
