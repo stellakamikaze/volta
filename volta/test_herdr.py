@@ -23231,8 +23231,10 @@ def hz350(repo: Path, casa: Path) -> str | None:
             trascr.write_text(testo, encoding="utf-8")
             (radice / "daemon.log").write_text(registro_, encoding="utf-8")
             (radice / "cache" / "volta-letture.json").unlink(missing_ok=True)
+            # con un pid vivo la sonda riusa l'elenco del caso prima: su Linux il pid 5 c'è, sul Mac no (#7621)
+            (radice / "cache" / "volta-agenti.json").unlink(missing_ok=True)
             (casa / "agenti.json").write_text(json.dumps([{"id": "lav7", "sessionId": "sid-i", "kind": "background", "state": "blocked",
-                "status": "idle", "pid": 5, "startedAt": nove + 5 * 60000, "cwd": "/tmp", **(altro[0] if altro else {})}]), encoding="utf-8")
+                "status": "idle", "pid": os.getpid(), "startedAt": nove + 5 * 60000, "cwd": "/tmp", **(altro[0] if altro else {})}]), encoding="utf-8")
             r = subprocess.run([sys.executable, "-c", codice, str(sonda), str(finto)], capture_output=True, text=True, timeout=60, env=env)
             try:
                 s = json.loads(r.stdout.strip().splitlines()[-1])["sessioni"][0]
@@ -26934,8 +26936,6 @@ def non_gira_qui(caso: str) -> str | None:
         return "il claude finto della sonda è uno script sh: su Windows il caso si ferma prima di fasi e frasi"
     if caso in ("HZ63", "HZ78", "HZ79") and os.name == "nt":
         return "il ponte del microfono c'è solo sul Mac: su Windows mancano il microfono virtuale e i segnali"
-    if caso == "HZ350" and sys.platform.startswith("linux"):
-        return "su Linux la sonda dà un'interruzione in più, da capire: il caso gira sul Mac"
     if caso in ("HZ13", "HZ16") and not mac:
         return "Arturo.app e i servizi di launchd ci sono solo sul Mac"
     return None
