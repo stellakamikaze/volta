@@ -4,7 +4,7 @@
 
 import { exec, readTextFile, writeTextFile, appHome, notify, shared, setShared } from "herdr";
 import { slug, nomeProgetto as nomeProgettoDi, leggiUnione, vistaUnione, percheNonUnire, eliminazione, UNIONE_PROVA_MS, UNIONE_MS, smistaUnione, testoRipara, comandoArturo, riparaLibera, chiaveRipara, UNIONE_RIPROVA_MS } from "./sessioni.js";
-import { arturo, cacheVolta, canonico, config, pausa, prima, registra } from "./dati.js";
+import { arturo, cacheVolta, canonico, conBase, config, pausa, prima, registra } from "./dati.js";
 import { nasciSu } from "./aperture.js";
 
 // Unisci due progetti doppioni (#6187): arturo progetti unisci PERDENTE VINCITORE [--prova] --json, letto da
@@ -15,7 +15,7 @@ export async function unione(perdente, vincitore, prova) {
   const t0 = Date.now();
   try {
     const c = await config();
-    const [cmd, ...pre] = c.arturo;
+    const [cmd, ...pre] = conBase(c);
     const r = await exec(cmd, [...pre, "progetti", "unisci", perdente, vincitore, ...(prova ? ["--prova"] : []), "--json"], { cwd: c.base, timeout: tetto });
     const d = leggiUnione(r.stdout);
     if (d) return vistaUnione(d, perdente, vincitore);
@@ -40,7 +40,7 @@ export const NUOVO_PROGETTO_MS = 30000;
 export async function nuovoProgetto(nome, cosa) {
   try {
     const c = await config();
-    const [cmd, ...pre] = c.arturo;
+    const [cmd, ...pre] = conBase(c);
     const r = await exec(cmd, [...pre, "progetti", "nuovo", String(nome ?? "").trim(), "--cosa", String(cosa ?? "").trim(), "--json"], { cwd: c.base, timeout: NUOVO_PROGETTO_MS });
     return letturaNuovo(r);
   } catch (e) {
@@ -64,7 +64,7 @@ export const RINOMINA_MS = 60000;
 export async function rinominaProgetto(vecchio, nuovo, prova, titolo = "") {
   try {
     const c = await config();
-    const [cmd, ...pre] = c.arturo;
+    const [cmd, ...pre] = conBase(c);
     const r = letturaRinomina(await exec(cmd, [...pre, "progetti", "rinomina", String(vecchio ?? ""), String(nuovo ?? ""), ...(prova ? ["--prova"] : [])], { cwd: c.base, timeout: RINOMINA_MS }));
     if (prova || !r.ok || !String(titolo).trim() || !r.scheda) return r;
     const t = await exec(cmd, [...pre, "progetti", "titolo", slug(nuovo), String(titolo).trim()], { cwd: c.base, timeout: RINOMINA_MS });

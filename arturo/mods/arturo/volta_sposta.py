@@ -788,7 +788,9 @@ def _sposta(da, a, id_lavoro, sid, cartella, progetto, titolo, stato):
                 if accesa:
                     return {"errore": "%s; %s, e non la riapro su %s" % (perche, accesa, vs.chi(da)), "nonSiSa": True}
         if applicato:
-            sg = esegui(a, SGOMBRA, {"top": gi["top"], "sid": sid}, timeout=ATTESA_PACCO)
+            # come la pulizia della partenza: se là un'altra sessione lavora o la cartella è cambiata, non si tocca (#7598)
+            sg = esegui(a, SGOMBRA, {"top": gi["top"], "sid": sid, "impronta": mod["impronta"], "sessione": sid,
+                                     "t": vs.FASI["agenti"]}, timeout=ATTESA_PACCO)
             if sg.get("errore"):
                 perche += "; su %s le modifiche arrivate restano nella cartella (%s)" % (vs.chi(a), sg["errore"])
             elif sg.get("messo"):

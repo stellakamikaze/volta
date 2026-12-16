@@ -114,8 +114,12 @@ def taglia(t, n):
 
 
 def con_path():
-    """L'ambiente dei figli: launchd dà un PATH minimo, e arturo, claude e hc stanno in ~/.local/bin o in Homebrew."""
+    """L'ambiente dei figli: launchd dà un PATH minimo, e arturo, claude e hc stanno in ~/.local/bin o in Homebrew.
+    PROJECTS_BASE è la cartella dei progetti di arturo.json, come conBase() di dati.js (#7598)."""
     env = dict(os.environ)
+    base = (leggi_json(os.path.join(app_home(), "arturo.json"), {}) or {}).get("base")
+    if isinstance(base, str) and base:
+        env["PROJECTS_BASE"] = os.path.expanduser(base)
     pezzi = [os.path.expanduser("~/.local/bin"), "/opt/homebrew/bin", "/usr/local/bin"]
     env["PATH"] = os.pathsep.join(pezzi + [env.get("PATH", "")])
     return env
@@ -695,7 +699,9 @@ def candidati_lead(vista, elenco, memoria=None):
             continue
         t = io.get(((p.get("da_dove") or {}).get("id")))
         # solo i progetti con lo slug: un nome con gli spazi ("Gara Fondazione Torino Musei") non è una cartella
-        slug = p.get("slug") if isinstance(p.get("slug"), str) and re.fullmatch(r"[0-9a-z][0-9a-z._-]*", p.get("slug") or "") else None
+        # L'archivio di serie di Arturo non dà lo slug (#7598): si ricava dal nome, con la memoria dei progetti.
+        slug = p.get("slug") or chiave(p.get("nome"))
+        slug = slug if isinstance(slug, str) and re.fullmatch(r"[0-9a-z][0-9a-z._-]*", slug) else None
         if not t or not slug or {chiave(slug), chiave(p.get("nome"))} & accesi:
             continue
         if t["id"] in tenuti:  # un'altra sessione ci lavora già, anche da un altro progetto (#6400)

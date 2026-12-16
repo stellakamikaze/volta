@@ -6,7 +6,7 @@
 
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { theme, props, closeOverlay, notify, setShared, shared, spaces, writeTextFile, layout, focused, panes, hc,
+import { theme, props, closeOverlay, notify, setShared, shared, spaces, readTextFile, writeTextFile, layout, focused, panes, hc,
   exec, home } from "herdr";
 import { todo, gestoNota, config, eProgetto } from "./dati.js";
 import { sa } from "./sessioni.js";
@@ -153,20 +153,27 @@ export class Nota {
       scatto: props().scatto === true, numero: prossimoNumero(aperte), chi: c.chi });
     if (!n) return;
     const file = `${cartella}/nota.json`;
-    let scritto = null;
-    try { await writeTextFile(file, json(n.dati), null); scritto = json(n.dati); } catch { /* la nota parte lo stesso */ }
+    const scritto = json(n.dati);
+    // Una nota che non si scrive si ferma qui (#7598): manda() avvisa, la bozza resta aperta e il todo non nasce.
+    // Al secondo invio il file può essere rimasto a metà: la cartella è solo di questa nota, e si riscrive sopra.
+    try { await writeTextFile(file, scritto, this.ritenta ? await readTextFile(file) : null); } catch (e) {
+      this.ritenta = true;
+      throw new Error(`Non riesco a scriverla sul disco: il testo è ancora qui, riprova. ${String(e?.message ?? e)}`);
+    }
     let r = { ok: true };
     // Senza le note nell'Arturo installato (F5 del piano, #6827) la nota resta nella cartella, senza todo.
     const conNote = sa(c.capacita, "note");
     if (n.argv && conNote) r = await todo(n.argv);
     // L'id del todo nella nota: Claude e la finestra chiudono l'uno con l'altra.
-    if (r.ok && r.json?.id != null && scritto) {
-      try { await writeTextFile(file, json({ ...n.dati, todo: r.json.id }), scritto); } catch { /* resta senza todo */ }
+    let slegata = false;
+    if (r.ok && r.json?.id != null) {
+      try { await writeTextFile(file, json({ ...n.dati, todo: r.json.id }), scritto); } catch { slegata = true; }
     }
     setShared("arturo.scritto", Date.now());
     this.chiudi();
     if (n.argv && !conNote) notify({ title: `Nota ${n.dati.numero} salvata`, body: `La trovi nell'elenco delle note (${tasti().elenco}).`, level: "success", timeout: 4000 });
     else if (!n.argv) notify({ title: "Nota salvata", body: `Nessun progetto aperto: la trovi nell'elenco delle note (${tasti().elenco}).`, level: "info", timeout: 6000 });
+    else if (slegata) notify({ title: `Nota ${n.dati.numero} mandata a Claude, ma non collegata`, body: `Quando la risolvi, la cosa da fare ${r.json.id} di ${progetto} resta aperta: chiudila tu.`, level: "warning" });
     else if (r.ok) notify({ title: `Nota ${n.dati.numero} mandata a Claude`, body: `La trovi fra le cose da fare di ${progetto}.`, level: "success", timeout: 4000 });
     else notify({ title: "Nota salvata, ma non fra le cose da fare", body: `${r.errore} · La trovi nell'elenco delle note (${tasti().elenco}).`, level: "warning" });
   }
