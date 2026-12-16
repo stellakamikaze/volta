@@ -931,7 +931,7 @@ def stacca(argv):
     if os.name == "nt":
         # fuori dal job di chi chiama, se il job lo permette; altrimenti staccato e basta. CREATE_NO_WINDOW e
         # mai DETACHED_PROCESS: senza console ogni figlio (hc, claude, python) apriva una finestra di
-        # Terminale, decine per ogni spostamento (Balthasar, 16/12/2026, VM63)
+        # Terminale, 18 in un solo spostamento (16/12/2026, VM63)
         for flag in (0x01000000 | 0x08000000 | 0x00000200, 0x08000000 | 0x00000200):
             try:
                 subprocess.Popen(cmd, env=env, creationflags=flag, **nulla)
