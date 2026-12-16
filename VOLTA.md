@@ -144,15 +144,16 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `python3 volta/dirama.py`, da un clone di Volta su una macchina con la chiave di firma: firma sulla punta di
   `origin/volta` il tag `volta-mod-<N>` (N uno più dell'ultimo del remoto), lo pubblica e porta il mod su
   tutte le macchine. **Pubblicare il mod vuol dire lanciare `dirama.py`: un push sul ramo da solo non arriva
-  alle macchine.** Se la cartella `arturo/` della punta è già quella dell'ultimo tag, non firma niente. Si
-  ferma (exit 3) se il mod del checkout non è sul ramo `volta` o se la chiave della macchina non è in
-  elenco. Su una macchina senza chiave, o con `--senza-tag`, dirama l'ultimo tag senza firmare.
+  alle macchine.** Se l'ultimo tag è già sulla punta, non firma niente. Il tag vale per tutto il repository, non solo
+  per `arturo/` (#7404, 16/12/2026): la build della notte e i tester partono da lì, quindi anche un cambio a `src/`
+  o a `volta/` chiede `dirama.py`. Si ferma (exit 3) se i file del checkout non sono quelli della punta di
+  `origin/volta` o se la chiave della macchina non è in elenco. Su una macchina senza chiave, o con `--senza-tag`, dirama l'ultimo tag senza firmare.
   Dal 24/11/2026 `dirama.py` pubblica anche per i tester: sulla prima macchina raggiunta con la build del
-  canale (`~/volta-canale`, il Mac che pubblica) porta avanti il clone `~/src/volta-celeste` e lancia
-  `volta/pubblica-beta.py`. Prima i tester aspettavano le 6:30 del giorno dopo. Il passo salta con `--solo`
+  canale (`~/volta-canale`, il Mac che pubblica) porta il clone `~/src/volta-celeste` all'ultima versione firmata
+  (`volta/firmato.py`) e lancia `volta/pubblica-beta.py`; senza una versione firmata non lancia niente. Prima i tester aspettavano le 6:30 del giorno dopo. Il passo salta con `--solo`
   e con `--senza-tester`; se fallisce con le macchine a posto, lo script esce 4. Banco:
-  `python3 volta/test-volta-dirama.py` (DR01-DR15). Gotcha: `hc exec --timeout` accetta al massimo 600 s:
-  fetch, merge e `pubblica-beta.py` stanno tutti in 540 s, e uno scadere torna come errore "scaduto", non
+  `python3 volta/test-volta-dirama.py` (DR01-DR16). Gotcha: `hc exec --timeout` accetta al massimo 600 s:
+  fetch, firma e `pubblica-beta.py` stanno tutti in 540 s, e uno scadere torna come errore "scaduto", non
   come macchina saltata. Il ripiego da `python3` a `python` scatta solo se `python3` manca, mai dopo un
   traceback (rev-5/12 n.32-33).
 - Il controllo dei nomi privati (#6196, 21/11/2026) sta in `pubblica-beta.py`, sul commit che va ai tester: il
@@ -705,6 +706,20 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
 
 ## Build e aggiornamenti (il Mac che pubblica)
 
+- **Solo versioni firmate (#7404, deciso il 16/12/2026).** La build delle 5:30, l'invio ai tester delle 6:30 e il passo
+  dei tester di `dirama.py` partono dal tag `volta-mod-<N>` più alto di `origin`, verificato da `volta/firmato.py` con
+  le firme della copia di Volta installata, mai dalla punta di `origin/volta`. Chi può spingere su GitHub senza la
+  chiave `~/.ssh/volta-rilasci` non arriva né al Mac che firma né ai tester. Conseguenze pratiche:
+  - un commit su `volta` entra nella build e va ai tester solo dopo `python3 volta/dirama.py`;
+  - il tag più alto senza una firma buona ferma tutto con ERRORE: lo script non ripiega su quello prima;
+  - un tag nuovo di Herdr con commit non firmati sulla punta dà `IN ATTESA` e un avviso: si lancia `dirama.py`, e la
+    corsa dopo va avanti. Il ramo portato sul tag nuovo riceve da `volta-sync.sh` il suo `volta-mod-<N+1>`;
+  - le versioni di Herdr si leggono solo dai tag di `upstream`: di Herdr ci si fida com'è, i suoi tag non si verificano;
+  - un ramo risolto a mano (`volta-<tag>-da-<commit>`) vale solo se la sua punta è firmata:
+    `git -c gpg.format=ssh -c user.signingkey=~/.ssh/volta-rilasci commit --amend --no-edit -S`;
+  - per provare una build non firmata c'è `volta/prova-build.sh`.
+  Banchi: VS20-VS24 in `volta/test-volta-sync.sh`, DR04 e DR16 in `volta/test-volta-dirama.py`, PB15 in
+  `volta/test-volta-pubblica.py`.
 - `volta/volta-sync.sh`: se Herdr ha un tag nuovo, rebase del ramo `volta`, build con
   `scripts/package`, controllo dei mod, pubblicazione di pacchetto e `app/latest.json` nel canale.
   Se il rebase va in conflitto, la versione resta quella di prima e lo script lo dice.
@@ -948,7 +963,7 @@ giorno alle 6:30: un'ora dopo `volta-sync.sh`. Registro: `~/Library/Logs/volta-b
 
 - **Su `main`, solo i file ammessi.** La cartella `arturo/` e, alla radice, `installa.sh`, `disinstalla.sh`,
   `volta-beta`, `GUIDA.md` e `README.md` di `volta/beta/`. Vengono da `git archive <commit>`, mai dal disco.
-  Il commit è `origin/volta` dopo un fetch, oppure quello di `--commit`. Ogni altro file di `main` si toglie.
+  Il commit è quello dell'ultimo tag `volta-mod-<N>` firmato (#7404), oppure quello di `--commit`. Ogni altro file di `main` si toglie.
   Un giro senza differenze non salva niente.
 - **Il tag del mod (#6244).** Sul commit di `main` va lo stesso `volta-mod-<N>` della fonte: il tag più alto
   di `origin` con la stessa cartella `arturo/`, verificato con le firme della copia di Volta installata su
@@ -961,7 +976,7 @@ giorno alle 6:30: un'ora dopo `volta-sync.sh`. Registro: `~/Library/Logs/volta-b
   `main` appena pubblicato.
 - **Lo script deve essere quello del commit (#6358).** Se `volta/pubblica-beta.py` che gira è una versione
   più vecchia di quella del commit da pubblicare, lo script si ferma prima di ogni altro passo: va portato il
-  clone a quel commit (`git merge --ff-only origin/volta`), poi si rilancia. Il 22/11/2026 alle 6:30 il clone
+  clone a quel commit (`python3 volta/firmato.py . --porta`), poi si rilancia. Il 22/11/2026 alle 6:30 il clone
   era a 5584231, rimasto alla corsa delle 5:30, e ha pubblicato 5425a8a senza il tag `volta-mod-1`: lo script
   vecchio non sapeva dei tag, e l'installazione dei tester si fermava. Il confronto è sul contenuto, così
   regge al ribasamento di `volta-sync.sh`; una copia fuori dalla cronologia del file gira e lo dice.
@@ -981,7 +996,7 @@ giorno alle 6:30: un'ora dopo `volta-sync.sh`. Registro: `~/Library/Logs/volta-b
   posto di GitHub), `VOLTA_IGIENE`, più `VOLTA_GH` e `VOLTA_HERDR_APP` di `volta_mod.py`.
 - **Un nome privato in `arturo/` ferma ogni pubblicazione**, finché non si toglie alla fonte. Il 21/11/2026 la
   sonda dal vero ha trovato un nome di macchina in un commento di `sessioni.js`, già tolto su `volta`.
-- **`--pubblico` (F7, 29/11/2026)** pubblica nel repository pubblico (`VOLTA_PUBBLICO_REPO`, di serie
+- **`--pubblico` (F7, 29/11/2026)**, dalla punta di `origin/volta` o da `--commit`, pubblica nel repository pubblico (`VOLTA_PUBBLICO_REPO`, di serie
   `stellakamikaze/volta`) solo la release `v<versione>`: il pacchetto, `latest.json` con l'indirizzo assoluto
   del pacchetto (`.../releases/download/v<versione>/herdr-app-macos-aarch64.tar.gz`), `changelog.md` se non
   è vuoto e `install.sh`, l'installatore pubblico preso da `volta/install.sh` del commit (30/11/2026). Niente
@@ -992,7 +1007,7 @@ giorno alle 6:30: un'ora dopo `volta-sync.sh`. Registro: `~/Library/Logs/volta-b
   decisione di chi mantiene Volta (F9). Banchi PB17 e PB18.
 
 Banco: PB08-PB12, PB15-PB18, PB20-PB23 in `volta/test-volta-pubblica.py` (repository git finti, `gh`, `herdr-app` e
-controllo dei nomi finti; 52 veleni con `--avvelena`) e VS13 in `volta/test-volta-sync.sh` (i tre LaunchAgent, con
+controllo dei nomi finti; veleni con `--avvelena`) e VS13 in `volta/test-volta-sync.sh` (i tre LaunchAgent, con
 `launchctl` finto).
 
 ## Nomi privati (F7, 30/11/2026)

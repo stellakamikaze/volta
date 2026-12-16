@@ -32,6 +32,14 @@
 #      tornato verde pubblica, e i due giri di test hanno i pacchetti e i filtri giusti
 # VS18 un tag a quattro numeri sulla punta (release pubblica, pubblica-beta.py --pubblico): resta ALLINEATA (#7232)
 #
+# VS20 un commit spinto su volta senza firma non si costruisce: --forza pubblica la versione firmata, anche se il clone
+#      era già più avanti, e origin/volta resta com'era (#7404)
+# VS21 tag nuovo di Herdr con un commit non firmato sulla punta: IN ATTESA, un avviso solo, niente push; firmata la
+#      punta, la corsa pubblica e il ramo nuovo riceve il suo tag volta-mod, firmato
+# VS22 il tag volta-mod più alto con una chiave estranea, senza firma, o firmato ma ripubblicato con un altro numero: ERRORE
+# VS23 un ramo risolto con la punta non firmata si ignora
+# VS24 un tag v* spinto su origin che Herdr non ha non vale come versione nuova
+#
 #   AGENTE_SCRIPT=<file> test-volta-sync.sh   VS13 su un'altra versione di volta-agente.sh
 #   VECCHIO_SCRIPT=<file> test-volta-sync.sh  gli stessi casi su un'altra versione dello script
 set -uo pipefail
@@ -55,11 +63,26 @@ if [[ ${1:-} == --avvelena ]]; then
 fi
 
 rossi=0
-CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08 VS09 VS10 VS11 VS12 VS13 VS14 VS15 VS16 VS17 VS18 VS19)
+CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08 VS09 VS10 VS11 VS12 VS13 VS14 VS15 VS16 VS17 VS18 VS19 VS20 VS21 VS22 VS23 VS24)
 ok() { echo "$1 VERDE"; }
 rossi_casi=" "
 ko() { echo "$1 ROSSO: $2"; rossi=$((rossi + 1)); rossi_casi+="$1 "; }
 g() { git -c user.name=banco -c user.email=banco@example.invalid "$@"; }
+# La chiave dei rilasci è finta e fidata; quella estranea non è nell'elenco (#7404). Lo script trova firmato.py qui
+# anche quando gira da una copia avvelenata.
+for k in rilasci estranea; do ssh-keygen -q -t ed25519 -N "" -C "$k" -f "$t/$k"; done
+mkdir -p "$t/firme"
+echo "banco namespaces=\"git\" $(cut -d' ' -f1,2 "$t/rilasci.pub")" > "$t/firme/volta.allowed_signers"
+export VOLTA_FIRME="$t/firme" VOLTA_CHIAVE_FIRMA="$t/rilasci" VOLTA_SYNC_QUI="$qui"
+export GIT_COMMITTER_NAME=banco GIT_COMMITTER_EMAIL=banco@example.invalid
+firma() { g -c gpg.format=ssh -c user.signingkey="$t/rilasci" "$@"; }
+numero() { git -C "$t/origin.git" tag -l 'volta-mod-*' | sed 's/volta-mod-//' | sort -n | tail -1; }
+# come dirama.py: la punta di volta su origin riceve il tag firmato dopo l'ultimo, se non ce l'ha già
+firma_punta() {
+  local n; n=$(numero)
+  [[ -n $n && $(git -C "$t/origin.git" rev-parse "volta-mod-$n^{commit}") == "$(git -C "$t/origin.git" rev-parse volta)" ]] && return 0
+  firma -C "$t/origin.git" tag -s -m "banco" "volta-mod-$(( ${n:-0} + 1 ))" volta
+}
 
 # Upstream finto: v0.1.0, poi v0.2.0 (tocca un file diverso dalla patch), poi v0.3.0 (tocca lo stesso).
 mkdir -p "$t/up/scripts" && cd "$t/up" && git init -q -b master
@@ -123,7 +146,9 @@ exit 0
 EOF
 chmod +x "$VOLTA_CARGO"
 mkdir -p "$HOME/Documents" "$TMPDIR"
-corri() { bash "$script" "$@" > "$t/out" 2>&1; echo $? > "$t/rc"; }
+# Di serie la punta è firmata, come dopo dirama.py; corri_nuda lascia origin com'è.
+corri_nuda() { bash "$script" "$@" > "$t/out" 2>&1; echo $? > "$t/rc"; }
+corri() { firma_punta; corri_nuda "$@"; }
 
 # VS01: solo v0.3.0 è nuovo e va in conflitto.
 git -C "$t/up" tag -d v0.2.0 >/dev/null
@@ -201,7 +226,7 @@ da=$(git -C "$t/origin.git" rev-parse volta)
 git clone -q "$t/origin.git" "$t/mano" && cd "$t/mano"
 g fetch -q "$t/up" --tags
 g checkout -q -b risolto v0.3.0
-echo "nome = Volta Celeste" > nome.txt && g commit -qam "volta: nome"
+echo "nome = Volta Celeste" > nome.txt && firma commit -S -qam "volta: nome"
 estraneo=$(git -C "$t/up" rev-parse tre)
 g push -q origin "risolto:refs/heads/volta-v0.3.0-da-$estraneo"
 corri
@@ -247,7 +272,7 @@ g merge -q "$da7" >/dev/null 2>&1
 printf 'UNO bis\ndue\ntre\n' > f.txt && g add f.txt && g commit -qm "Merge volta into laterale" --no-edit
 g push -q origin laterale:volta
 g checkout -q -b risolto4 v0.4.0
-echo "nome = Volta Celeste" > nome.txt && g checkout "$da7" -- dopo.txt f.txt && g add -A && g commit -qm "volta: nome, dopo, f"
+echo "nome = Volta Celeste" > nome.txt && g checkout "$da7" -- dopo.txt f.txt && g add -A && firma commit -S -qm "volta: nome, dopo, f"
 g push -q origin "risolto4:refs/heads/volta-v0.4.0-da-$da7"
 cd "$t"
 corri
@@ -279,10 +304,10 @@ done
 punta=$(git rev-parse HEAD)
 g push -q origin lavoro:volta
 g checkout -q -b risolto5v v0.5.0
-echo "nome = Volta Celeste" > nome.txt && g checkout "$vecchio" -- dopo.txt f.txt && g add -A && g commit -qm "volta: da volta~1"
+echo "nome = Volta Celeste" > nome.txt && g checkout "$vecchio" -- dopo.txt f.txt && g add -A && firma commit -S -qm "volta: da volta~1"
 g push -q origin "risolto5v:refs/heads/volta-v0.5.0-da-$vecchio"
 g checkout -q -b risolto5p risolto5v
-g checkout "$punta" -- punta.txt && g add -A && g commit -qm "volta: dalla punta"
+g checkout "$punta" -- punta.txt && g add -A && firma commit -S -qm "volta: dalla punta"
 g push -q origin "risolto5p:refs/heads/volta-v0.5.0-da-$punta"
 cd "$t"
 corri
@@ -404,6 +429,83 @@ else
   else ok VS19; fi
 fi
 
+# VS20: un commit spinto su volta senza il tag firmato. Il clone lo ha già preso, come coi vecchi script: --forza torna
+# alla versione firmata, pubblica quella e non tocca origin/volta.
+cd "$t/mano"
+g fetch -q origin
+g checkout -q -B lavoro20 origin/volta
+firmato20=$(git rev-parse HEAD)
+sed -i '' 's/^mkdir -p dist/touch "$HOME\/eseguito20"; mkdir -p dist/' scripts/package
+g commit -qam "estraneo: cambia la build"
+g push -q origin lavoro20:volta
+punta20=$(git rev-parse HEAD)
+cd "$t"
+g -C "$t/fork" fetch -q origin && g -C "$t/fork" checkout -q volta && g -C "$t/fork" merge -q --ff-only origin/volta
+corri_nuda --forza
+rc=$(cat "$t/rc")
+app20=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$t/canale/app/latest.json")
+if [[ $rc != 0 ]]; then ko VS20 "exit $rc, atteso 0: $(tail -1 "$t/out")"
+elif [[ -e $HOME/eseguito20 ]]; then ko VS20 "ha eseguito la build del commit senza firma"
+elif [[ $(cat "$t/canale/app/$app20/commit") != "$firmato20" ]]; then ko VS20 "pubblicato un commit diverso da quello firmato"
+elif [[ $(git -C "$t/fork" rev-parse volta) != "$firmato20" ]]; then ko VS20 "il clone non è sulla versione firmata"
+elif [[ $(git -C "$t/origin.git" rev-parse volta) != "$punta20" ]]; then ko VS20 "origin/volta spostato"
+else ok VS20; fi
+
+# VS24: v9.9.9 spinto su origin, su un commit estraneo che parte da v0.6.0. Herdr non ce l'ha: resta ALLINEATA.
+cd "$t/mano"
+g fetch -q "$t/up" --tags
+g checkout -q -b finto24 v0.6.0
+sed -i '' 's/0.6.0/9.9.9/' Cargo.toml && g commit -qam "9.9.9 finto" && g tag v9.9.9
+g push -q origin finto24 refs/tags/v9.9.9
+cd "$t"
+corri_nuda
+if [[ $(cat "$t/rc") == 0 ]] && grep -q "VOLTA SYNC ALLINEATA: v0.6.0" "$t/out" && git -C "$t/fork" rev-parse -q --verify v9.9.9 >/dev/null; then ok VS24
+else ko VS24 "exit $(cat "$t/rc"), o il tag finto non è arrivato nel clone: $(tail -1 "$t/out")"; fi
+git -C "$t/origin.git" tag -d v9.9.9 >/dev/null; git -C "$t/fork" tag -d v9.9.9 >/dev/null 2>&1; git -C "$t/mano" tag -d v9.9.9 >/dev/null
+
+# VS21: v0.6.1 senza conflitto, con la punta ancora senza firma: IN ATTESA due volte, un avviso solo. Poi la firma.
+cd "$t/up"
+g checkout -q -b seiuno sei
+sed -i '' 's/0.6.0/0.6.1/' Cargo.toml && printf '## [0.6.1]\nsesta bis\n' >> CHANGELOG.md
+g commit -qam "0.6.1" && g tag v0.6.1
+cd "$t"
+canale21=$(cat "$t/canale/app/latest.json")
+corri_nuda; rc1=$(cat "$t/rc"); corri_nuda; rc=$(cat "$t/rc")
+n21=$(grep -c "Herdr v0.6.1 aspetta" "$t/avvisi.log" 2>/dev/null)
+if [[ $rc1 != 0 || $rc != 0 ]] || ! grep -q "VOLTA SYNC IN ATTESA: Herdr v0.6.1" "$t/out"; then ko VS21 "punta senza firma: exit $rc1 e $rc: $(tail -1 "$t/out")"
+elif [[ $(git -C "$t/origin.git" rev-parse volta) != "$punta20" || $(cat "$t/canale/app/latest.json") != "$canale21" ]]; then ko VS21 "punta senza firma: ramo o canale toccati"
+elif [[ $n21 != 1 ]]; then ko VS21 "avvisi dell'attesa: ${n21:-0}, atteso 1"
+else
+  corri
+  rc=$(cat "$t/rc"); n=$(numero)
+  if [[ $rc != 0 ]]; then ko VS21 "punta firmata: exit $rc: $(tail -1 "$t/out")"
+  elif ! grep -q '"version": "0.6.1\.' "$t/canale/app/latest.json"; then ko VS21 "latest.json non dice 0.6.1"
+  elif [[ $(git -C "$t/origin.git" rev-parse "volta-mod-$n^{commit}") != "$(git -C "$t/origin.git" rev-parse volta)" ]]; then ko VS21 "il ramo portato su v0.6.1 non ha il suo tag"
+  elif ! git -C "$t/origin.git" -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$t/firme/volta.allowed_signers" verify-tag "volta-mod-$n" 2>/dev/null; then ko VS21 "volta-mod-$n non è firmato"
+  elif [[ -e $t/canale/.attesa-firma-v0.6.1 ]]; then ko VS21 "il segno dell'attesa è rimasto"
+  else ok VS21; fi
+fi
+
+# VS22: il tag più alto non è buono. Ogni volta ERRORE, canale e clone fermi; tolto il tag la corsa torna ALLINEATA.
+canale22=$(cat "$t/canale/app/latest.json"); volta22=$(git -C "$t/fork" rev-parse volta); n=$(numero); esito22=""
+for come in estranea leggero ripubblicato; do
+  case $come in
+    estranea) g -C "$t/origin.git" -c gpg.format=ssh -c user.signingkey="$t/estranea" tag -s -m x volta-mod-900 volta; atteso="non ha la firma di Volta" ;;
+    leggero) g -C "$t/origin.git" tag volta-mod-900 volta; atteso="tag senza firma" ;;
+    ripubblicato) git -C "$t/origin.git" update-ref refs/tags/volta-mod-900 "$(git -C "$t/origin.git" rev-parse refs/tags/volta-mod-1)"; atteso="ripubblicato con un altro nome" ;;
+  esac
+  corri_nuda --forza
+  rc=$(cat "$t/rc")
+  if [[ $rc != 1 ]] || ! tail -1 "$t/out" | grep -q "$atteso"; then esito22="$come: exit $rc, atteso 1 con \"$atteso\": $(tail -1 "$t/out")"
+  elif [[ $(cat "$t/canale/app/latest.json") != "$canale22" || $(git -C "$t/fork" rev-parse volta) != "$volta22" ]]; then esito22="$come: canale o clone toccati"; fi
+  git -C "$t/origin.git" tag -d volta-mod-900 >/dev/null; git -C "$t/fork" tag -d volta-mod-900 >/dev/null 2>&1
+  [[ -n $esito22 ]] && break
+done
+corri_nuda
+if [[ -n $esito22 ]]; then ko VS22 "$esito22"
+elif [[ $(cat "$t/rc") != 0 ]]; then ko VS22 "tolto il tag: exit $(cat "$t/rc"): $(tail -1 "$t/out")"
+else ok VS22; fi
+
 # VS11: un ramo risolto cancellato su GitHub non si sceglie più (fetch --prune). Tag v0.7.0 in conflitto,
 # ramo risolto valido spinto e poi cancellato: la corsa finisce in CONFLITTO, non lo pubblica.
 cd "$t/up"
@@ -414,9 +516,17 @@ cd "$t/mano"
 g fetch -q origin && g fetch -q "$t/up" --tags
 punta7=$(git rev-parse origin/volta)
 g checkout -q -b risolto7 v0.7.0
-g checkout "$punta7" -- . && git checkout v0.7.0 -- Cargo.toml CHANGELOG.md && echo "nome = Volta Celeste" > nome.txt && g add -A && g commit -qm "volta su 0.7.0"
+g checkout "$punta7" -- . && git checkout v0.7.0 -- Cargo.toml CHANGELOG.md && echo "nome = Volta Celeste" > nome.txt && g add -A && firma commit -S -qm "volta su 0.7.0"
 g push -q origin "risolto7:refs/heads/volta-v0.7.0-da-$punta7"
 cd "$t"
+# VS23: lo stesso ramo, con la punta rifatta senza firma, si ignora e la corsa finisce in CONFLITTO.
+nudo23=$(g -C "$t/mano" commit-tree -p v0.7.0 -m "volta su 0.7.0, senza firma" "risolto7^{tree}")
+g -C "$t/mano" push -q --force origin "$nudo23:refs/heads/volta-v0.7.0-da-$punta7"
+corri
+if [[ $(cat "$t/rc") == 2 ]] && grep -q "ramo origin/volta-v0.7.0-da-$punta7 ignorato: il commit .* non ha la firma" "$t/out"; then ok VS23
+else ko VS23 "exit $(cat "$t/rc"), atteso 2 col ramo ignorato: $(tail -2 "$t/out" | tr '\n' '|')"; fi
+rm -f "$t/canale/.conflitto-v0.7.0" "$t/avvisi.log"
+g -C "$t/mano" push -q --force origin "risolto7:refs/heads/volta-v0.7.0-da-$punta7"
 git -C "$t/fork" fetch -q origin
 git -C "$t/origin.git" branch -D "volta-v0.7.0-da-$punta7" >/dev/null
 corri

@@ -8,8 +8,9 @@ DR02 il passo salta le macchine senza canale, quelle che non rispondono e quelle
      e gira sulla prima che ha il canale.
 DR03 l'uscita: 4 se le macchine sono allineate e i tester no, 0 se tutto è a posto, 2 se una macchina non
      risponde (anche coi tester rossi); con --json l'esito dei tester sta alla voce "tester".
-DR04 PROGRAMMA_TESTER gira davvero: senza canale dice "salta"; con canale e clone lancia pubblica-beta.py e ne
-     riporta l'ultima riga e l'uscita.
+DR04 PROGRAMMA_TESTER gira davvero: senza canale dice "salta"; con canale e clone porta il clone all'ultima versione
+     firmata, lancia pubblica-beta.py e ne riporta l'ultima riga e l'uscita. Un commit senza firma sulla punta non
+     gira, neanche se il clone lo aveva già; senza una versione firmata non gira niente (#7404).
 DR05 il --timeout passato a hc exec sta fra 1 e 600 secondi, il limite di hc.
 DR06 PROGRAMMA gira davvero: se git non entra su GitHub (via ssh gh non legge il portachiavi del Mac) fa partire
      il LaunchAgent del mod e ne riporta l'esito; senza quell'errore non lo tocca; un kickstart fallito lo dice.
@@ -29,6 +30,8 @@ DR14 il passo dei tester sta tutto nel tetto di hc exec: pubblica-beta.py ha il 
      torna rc 124 con "scaduto"; anche un git fetch che non risponde scade col tetto (rev-5/12 n.33).
 DR15 due sessioni firmano insieme: chi trova il suo numero già preso sul remoto (push rifiutato) non lo
      sovrascrive e prende il numero dopo; il tag dell'altra resta com'era (rev-5/12 n.48).
+DR16 un cambio fuori da arturo/ (gli script, l'app) riceve il suo tag, e un checkout indietro su quei file si ferma: la
+     build della notte parte dalla versione firmata (#7404).
 """
 from __future__ import annotations
 
@@ -147,13 +150,46 @@ def dr04() -> str:
             return "senza canale non salta: %r" % r.stdout
         (t / "canale" / "app").mkdir(parents=True)
         (t / "canale" / "app" / "latest.json").write_text("{}", encoding="utf-8")
-        (t / "repo" / "volta").mkdir(parents=True)
-        (t / "repo" / "volta" / "pubblica-beta.py").write_text(
-            "import sys\nprint('riga')\nprint('VOLTA BETA ERRORE: prova')\nsys.exit(1)\n", encoding="utf-8")
-        r = subprocess.run([sys.executable, "-"], input=dr.PROGRAMMA_TESTER, capture_output=True, text=True, env=env)
-        d = json.loads(r.stdout.strip().splitlines()[-1])
+    with rete_firma() as r:
+        t = r["t"]
+        (t / "canale" / "app").mkdir(parents=True)
+        (t / "canale" / "app" / "latest.json").write_text("{}", encoding="utf-8")
+        _spingi(r["firma"], "volta/pubblica-beta.py", "import sys\nprint('riga')\nprint('VOLTA BETA ERRORE: prova')\nsys.exit(1)\n")
+        _firma()
+        _git(t, "clone", "--quiet", "-b", dr.RAMO, str(r["origin"]), str(t / "repo"))
+        env = dict(os.environ, VOLTA_REPO=str(t / "repo"), VOLTA_CANALE=str(t / "canale"))
+
+        def giro(**extra) -> dict:
+            p = subprocess.run([sys.executable, "-"], input=dr.PROGRAMMA_TESTER, capture_output=True, text=True, env=dict(env, **extra))
+            return json.loads(p.stdout.strip().splitlines()[-1]) if p.stdout.strip() else {"stderr": p.stderr[-300:]}
+        d = giro()
         if d.get("rc") != 1 or d.get("esito") != "VOLTA BETA ERRORE: prova":
-            return "pubblica-beta.py finto non riportato: %r %s" % (d, r.stderr[-200:])
+            return "pubblica-beta.py finto non riportato: %r" % d
+        # un push senza firma cambia lo script, e il clone lo ha già preso: non gira
+        _git(r["altro"], "pull", "--quiet", "--ff-only", "origin", dr.RAMO)
+        _spingi(r["altro"], "volta/pubblica-beta.py", "print('VOLTA BETA OK: estraneo')\n")
+        _git(t / "repo", "pull", "--quiet", "--ff-only", "origin", dr.RAMO)
+        d = giro()
+        if d.get("esito") != "VOLTA BETA ERRORE: prova":
+            return "gira lo script di un commit senza firma: %r" % d
+        # senza l'elenco delle firme fidate non gira niente
+        d = giro(VOLTA_FIRME=str(t / "non-c-e"))
+        if d.get("rc") != 1 or "versione firmata" not in d.get("esito", ""):
+            return "senza firme fidate pubblica lo stesso: %r" % d
+    return ""
+
+
+def dr16() -> str:
+    """Il tag vale per tutto il repository: un cambio a src/ o volta/ si firma, e solo se il checkout lo ha."""
+    with rete_firma() as r:
+        _spingi(r["altro"], "src/main.rs", "fn main() {}\n")
+        tag, motivo = _firma()
+        if tag or "git pull" not in motivo:
+            return "firmato un cambio a src/ che questo checkout non ha: %r %r" % (tag, motivo)
+        _git(r["firma"], "pull", "--quiet", "--ff-only", "origin", dr.RAMO)
+        tag, motivo = _firma()
+        if tag != "volta-mod-2":
+            return "un cambio a src/ non riceve il suo tag: %r %r" % (tag, motivo)
     return ""
 
 
@@ -489,15 +525,21 @@ def dr14() -> str:
         t = Path(t)
         (t / "canale" / "app").mkdir(parents=True)
         (t / "canale" / "app" / "latest.json").write_text("{}", encoding="utf-8")
-        (t / "repo" / "volta").mkdir(parents=True)
-        (t / "repo" / "volta" / "pubblica-beta.py").write_text("import time\ntime.sleep(20)\n", encoding="utf-8")
-        env = dict(os.environ, VOLTA_REPO=str(t / "repo"), VOLTA_CANALE=str(t / "canale"), VOLTA_TETTO_TESTER="2")
-        r = subprocess.run([sys.executable, "-"], input=dr.PROGRAMMA_TESTER, capture_output=True, text=True, env=env,
-                           timeout=60)
-        d = json.loads(r.stdout.strip().splitlines()[-1])
+        with rete_firma() as rete:
+            _spingi(rete["firma"], "volta/pubblica-beta.py", "import time\ntime.sleep(20)\n")
+            _firma()
+            env = dict(os.environ, VOLTA_REPO=str(rete["firma"]), VOLTA_CANALE=str(t / "canale"), VOLTA_TETTO_TESTER="4")
+            p = subprocess.run([sys.executable, "-"], input=dr.PROGRAMMA_TESTER, capture_output=True, text=True, env=env,
+                               timeout=60)
+        d = json.loads(p.stdout.strip().splitlines()[-1])
         if d.get("rc") != 124 or "scaduto" not in d.get("esito", ""):
             return "pubblica-beta.py oltre il tetto non scade: %r" % d
-        # Anche fetch e merge stanno nel tetto: un fetch che non risponde scade col tempo che resta, non a 120 s.
+        # Anche il fetch sta nel tetto: uno che non risponde scade col tempo che resta, non a 120 s.
+        (t / "repo" / "volta").mkdir(parents=True)
+        (t / "repo" / "volta" / "pubblica-beta.py").write_text("print('non deve girare')\n", encoding="utf-8")
+        (t / "firme").mkdir()
+        (t / "firme" / "volta.allowed_signers").write_text("# vuoto\n", encoding="utf-8")
+        env.update(VOLTA_REPO=str(t / "repo"), VOLTA_TETTO_TESTER="2", VOLTA_FIRME=str(t / "firme"))
         subprocess.run(["git", "init", "-q", str(t / "repo")], check=True, timeout=60)
         subprocess.run(["git", "-C", str(t / "repo"), "remote", "add", "origin", "ssh://finto/volta.git"], check=True,
                        timeout=60)
@@ -508,14 +550,14 @@ def dr14() -> str:
         r = subprocess.run([sys.executable, "-"], input=dr.PROGRAMMA_TESTER, capture_output=True, text=True, env=env,
                            timeout=60)
         d = json.loads(r.stdout.strip().splitlines()[-1])
-        if "git fetch non ha finito in tempo" not in d.get("avanti", "") or d.get("rc") != 124:
+        if "git fetch non ha finito in tempo" not in d.get("esito", "") or d.get("rc") != 1:
             return "git fetch oltre il tetto non scade: %r" % d
     return ""
 
 
 CASI = {"DR01": dr01, "DR02": dr02, "DR03": dr03, "DR04": dr04, "DR05": dr05, "DR06": dr06, "DR07": dr07, "DR08": dr08, "DR09": dr09, "DR10": dr10,
         "DR11": dr11, "DR12": dr12, "DR13": dr13, "DR14": dr14,
-        "DR15": dr15}
+        "DR15": dr15, "DR16": dr16}
 
 
 def main() -> int:

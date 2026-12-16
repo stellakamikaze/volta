@@ -7,12 +7,19 @@
 #   volta-sync.sh --forza      rifà build e pubblicazione anche senza tag nuovo
 #   volta-sync.sh --solo-build build e controlli, senza push né pubblicazione (firma ad hoc ammessa)
 #
-# Esito: l'ultima riga dice VOLTA SYNC OK, ALLINEATA, CONFLITTO o ERRORE. Exit 0 = ok o allineata,
-# 2 = conflitto di rebase (la versione pubblicata resta quella di prima), 1 = errore.
+# Parte sempre dall'ultima versione firmata, cioè dal tag volta-mod-<N> più alto verificato da firmato.py, mai dalla
+# punta di origin/volta (#7404, 16/12/2026): un push senza la chiave dei rilasci non si costruisce e non va ai tester.
+# Un tag nuovo di Herdr si prende solo se la punta di origin/volta è quella firmata: se no lo script dice IN ATTESA e
+# aspetta volta/dirama.py. Il ramo portato sul tag nuovo riceve qui il suo volta-mod-<N+1>, spinto insieme al ramo.
+#
+# Esito: l'ultima riga dice VOLTA SYNC OK, ALLINEATA, IN ATTESA, CONFLITTO o ERRORE. Exit 0 = ok, allineata o in
+# attesa, 2 = conflitto di rebase (la versione pubblicata resta quella di prima), 1 = errore.
 # Conflitto risolto a mano: si pubblica su GitHub il ramo volta-<tag>-da-<commit>, cioè le patch di
 # Volta già portate su <tag> a partire da <commit> di volta. Alla corsa dopo lo script prende quel ramo
 # (il più vicino alla punta, se sono più d'uno) e ci riapplica sopra con cherry-pick i commit arrivati
 # su volta dopo <commit>, merge compresi (17/11/2026, tag v0.1.16; merge dal 18/11).
+# La punta del ramo risolto va firmata con la chiave dei rilasci, se no il ramo si ignora (#7404):
+#   git -c gpg.format=ssh -c user.signingkey=~/.ssh/volta-rilasci commit --amend --no-edit -S
 # Variabili: VOLTA_REPO, VOLTA_CANALE (cartella servita), VOLTA_RELEASES_URL (indirizzo del canale),
 # VOLTA_MODS (clone del ramo herdr di Arturo coi mod), VOLTA_FIRMA (locale|adhoc), VOLTA_AVVISO, ZIG,
 # VOLTA_CARGO (il cargo dei test, di serie quello del PATH: lo cambia solo il banco).
@@ -31,6 +38,7 @@ set -euo pipefail
 # (sessioni, hook, Volta). Negato dalla sandbox, lo stesso accesso fallisce subito e nessun dialogo si apre.
 # VOLTA_SYNC_SENZA_SANDBOX=1 la toglie, per una prova a mano.
 if [[ -z ${VOLTA_SYNC_COPIA:-} ]]; then
+  export VOLTA_SYNC_QUI=${VOLTA_SYNC_QUI:-$(cd "$(dirname "$0")" && pwd)}   # firmato.py sta accanto allo script vero
   copia=$(mktemp "${TMPDIR:-/tmp}/volta-sync.XXXXXX")
   cp "$0" "$copia"
   if [[ $(uname -s) == Darwin && -x /usr/bin/sandbox-exec && -z ${VOLTA_SYNC_SENZA_SANDBOX:-} ]]; then
@@ -82,21 +90,42 @@ fi
 
 cd "$repo"
 [[ -z $(git status --porcelain --untracked-files=no) ]] || fine "ERRORE: $repo ha modifiche non committate" 1
-git fetch -q upstream --tags --force
 # --prune: un ramo risolto cancellato su GitHub non resta fra i candidati (19/11/2026)
 git fetch -q --prune origin
-git checkout -q volta
-git merge -q --ff-only origin/volta || fine "ERRORE: volta locale e origin/volta divergono" 1
+# Upstream per ultimo e con --force: un tag v* spinto su origin non prende il posto di quello di Herdr (#7404).
+git fetch -q upstream --tags --force
+# Dopo il fetch di upstream, che con --force potrebbe coprire un tag volta-mod: firmato.py li rilegge da origin.
+firmato() { python3 "$VOLTA_SYNC_QUI/firmato.py" "$repo" "$@" 2>&1; }
+firmata=$(firmato --porta) || fine "ERRORE: nessuna versione firmata da costruire: $firmata" 1
+tag_firmato=${firmata%% *}
 
-ultimo_tag() { git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1; }
-base=$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude 'v*.*.*.*' volta)
-nuovo=$(ultimo_tag)
+# Le versioni di Herdr sono i tag che ha Herdr, letti da upstream (#7404): un v9.9.9 spinto su origin finirebbe fra i
+# tag di qui, e lo script ci porterebbe sopra volta e lo firmerebbe. Solo tre numeri: v0.1.21.2102 è di Volta (#7232).
+tag_herdr=$(git ls-remote --tags --refs upstream 'v*' | sed 's|.*refs/tags/||' | { grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' || true; } | sort -Vr)
+[[ -n $tag_herdr ]] || fine "ERRORE: upstream non ha tag di versione" 1
+nuovo=${tag_herdr%%$'\n'*}
+base=""
+for t in $tag_herdr; do
+  if git merge-base --is-ancestor "refs/tags/$t" volta; then base=$t; break; fi
+done
+[[ -n $base ]] || fine "ERRORE: volta non parte da nessun tag di Herdr" 1
 pubblicata=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$canale/app/latest.json" 2>/dev/null || true)
-say "volta su $base · Herdr ultimo $nuovo · canale ${pubblicata:-vuoto}"
+say "volta su $base · versione firmata $tag_firmato · Herdr ultimo $nuovo · canale ${pubblicata:-vuoto}"
 
 # il canale dice 0.1.15.<build>: conta il tag, cioè i primi tre numeri
 if [[ $base == "$nuovo" && $modo == sync && $(echo "$pubblicata" | cut -d. -f1-3) == "${nuovo#v}" ]]; then
   fine "ALLINEATA: $nuovo già pubblicata"
+fi
+
+# Portare volta su un tag nuovo di Herdr riscrive il ramo su GitHub: coi commit non ancora firmati sopra la versione
+# firmata, il push li butterebbe. Si aspetta la firma, e la versione pubblicata resta quella di prima.
+if [[ $modo != build && $base != "$nuovo" && $(git rev-parse volta) != "$(git rev-parse origin/volta)" ]]; then
+  segno="$canale/.attesa-firma-$nuovo"
+  if [[ ! -e $segno ]]; then
+    mkdir -p "$canale" && touch "$segno"
+    avvisa "Firmare Volta con volta/dirama.py: Herdr $nuovo aspetta, su origin/volta ci sono commit dopo $tag_firmato"
+  fi
+  fine "IN ATTESA: Herdr $nuovo aspetta la firma dei commit dopo $tag_firmato (volta/dirama.py); resta pubblicata ${pubblicata:-nessuna}"
 fi
 
 # I file di Volta (arturo/, volta/) non esistono in Herdr: dopo il rebase o la riapplicazione devono
@@ -119,7 +148,9 @@ if [[ $base != "$nuovo" ]]; then
   meno=""
   for ramo in $(git for-each-ref --format='%(refname:short)' "refs/remotes/origin/volta-$nuovo-da-*"); do
     da=${ramo##*-da-}
-    if git merge-base --is-ancestor "$da" volta 2>/dev/null && git merge-base --is-ancestor "$nuovo" "$ramo"; then
+    if ! motivo=$(firmato --commit "$ramo"); then
+      say "ramo $ramo ignorato: $motivo"
+    elif git merge-base --is-ancestor "$da" volta 2>/dev/null && git merge-base --is-ancestor "$nuovo" "$ramo"; then
       quanti=$(git rev-list --count "$da..volta")
       if [[ -z $meno ]] || (( quanti < meno )); then risolto=$ramo; meno=$quanti; fi
     else
@@ -192,7 +223,7 @@ if [[ $elenco_notice != "$elenco_vero" ]]; then
 fi
 
 versione=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-[[ v$versione == "$(git describe --tags --abbrev=0 --match 'v[0-9]*' --exclude 'v*.*.*.*')" ]] || fine "ERRORE: Cargo.toml dice $versione, il tag è un altro" 1
+[[ v$versione == "$nuovo" ]] || fine "ERRORE: Cargo.toml dice $versione, il tag è un altro" 1
 # La versione dell'app è quella del tag più il numero di build di Volta (#5631, 14/11/2026): 0.1.15.<n>,
 # con n i commit del ramo. build.rs la scrive nel binario da VOLTA_BUILD; senza, due build dello
 # stesso tag avevano la stessa versione e le app installate non scaricavano la seconda.
@@ -247,10 +278,21 @@ fi
 # Il ramo nuovo diventa volta, su GitHub solo se nessuno l'ha spostato nel frattempo.
 # Prima il push, poi volta qui (19/11/2026): un push rifiutato (rete, o volta spostato da un'altra macchina)
 # lasciava volta già riscritto qui, e da lì ogni corsa finiva in "volta locale e origin/volta divergono".
-if ! git push -q --force-with-lease="volta:$prima" origin volta-nuova:volta; then
-  git checkout -q volta
-  git branch -D volta-nuova >/dev/null
-  fine "ERRORE: push di volta rifiutato; volta resta com'era e resta pubblicata ${pubblicata:-nessuna}" 1
+# Senza un tag nuovo di Herdr il ramo è la versione firmata com'è: niente push, anche se origin/volta è più avanti.
+# Col tag nuovo il ramo e la sua firma partono insieme (--atomic): mai un ramo riscritto senza il suo tag.
+if [[ $(git rev-parse volta-nuova) != "$prima" ]]; then
+  if ! nuova_firma=$(firmato --firma volta-nuova); then
+    git checkout -q volta
+    git branch -D volta-nuova >/dev/null
+    fine "ERRORE: non riesco a firmare $app: $nuova_firma; resta pubblicata ${pubblicata:-nessuna}" 1
+  fi
+  if ! git push -q --atomic --force-with-lease="volta:$prima" origin volta-nuova:volta "refs/tags/$nuova_firma"; then
+    git checkout -q volta
+    git branch -D volta-nuova >/dev/null
+    git tag -d "$nuova_firma" >/dev/null
+    fine "ERRORE: push di volta rifiutato; volta resta com'era e resta pubblicata ${pubblicata:-nessuna}" 1
+  fi
+  rm -f "$canale/.attesa-firma-$nuovo"
 fi
 git checkout -q volta
 git reset -q --hard volta-nuova
