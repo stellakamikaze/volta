@@ -171,6 +171,19 @@ export async function trovaProgetti(radice) {
 // Il testo di un suggerimento con la cartella di Arturo al posto di {radice}.
 export const richiesta = (prompt, radice) => (prompt ?? "").split("{radice}").join(radice);
 
+// Il comando di Arturo con la cartella dei progetti di Volta (#7598): Arturo la legge da PROJECTS_BASE, e senza cerca
+// in ~/Documents/ClaudeCode. L'installatore di Volta usa ~/Progetti: un progetto nuovo non compariva fino al primo
+// todo. exec() di Herdr non passa variabili d'ambiente: la mette un Python davanti, solo se la cartella non è quella
+// di serie. Su Windows execv non aspetta il figlio: lì si lancia, come nel lanciatore di installa-herdr.sh.
+const LANCIA_BASE = ["import os, sys", "os.environ['PROJECTS_BASE'] = sys.argv[1]", "argv = [sys.executable] + sys.argv[2:]",
+  "if os.name == 'nt':", "    import subprocess", "    sys.exit(subprocess.call(argv))", "os.execv(sys.executable, argv)"].join("\n");
+const PYTHON = /(^|[\\/])py(thon)?[\d.]*(\.exe)?$/i;
+export function conBase(c) {
+  const [cmd, ...resto] = c.arturo;
+  if (c.base === `${home()}/Documents/ClaudeCode` || !PYTHON.test(cmd)) return c.arturo;
+  return [cmd, "-c", LANCIA_BASE, c.base, ...resto];
+}
+
 // arturo <comando> <args>: { ok, json, errore }. Mai un'eccezione verso l'interfaccia.
 // Tempo massimo esplicito (13/11/2026): su un Mac `arturo todo --json` è rimasto appeso cinque ore su
 // una richiesta di permesso di macOS mai vista. exec rifiuta allo scadere ma non ferma il processo:
@@ -201,7 +214,7 @@ async function arturoUnaVolta(comando, args, errore) {
   const t0 = Date.now();
   try {
     const c = await config();
-    const [cmd, ...pre] = c.arturo;
+    const [cmd, ...pre] = conBase(c);
     const r = await exec(cmd, [...pre, comando, ...args], { cwd: c.base, timeout: ARTURO_MAX_MS });
     if (r.code !== 0 && Date.now() - t0 >= ARTURO_MAX_MS - 1000) return { ok: false, errore: ARTURO_APPESO, codice: r.code };
     if (r.code !== 0) return { ok: false, errore: prima(r.stderr) || prima(r.stdout) || `uscita ${r.code}`, codice: r.code };
