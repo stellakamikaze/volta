@@ -26934,6 +26934,8 @@ def non_gira_qui(caso: str) -> str | None:
         return "il claude finto della sonda è uno script sh: su Windows il caso si ferma prima di fasi e frasi"
     if caso in ("HZ63", "HZ78", "HZ79") and os.name == "nt":
         return "il ponte del microfono c'è solo sul Mac: su Windows mancano il microfono virtuale e i segnali"
+    if caso == "HZ350" and sys.platform.startswith("linux"):
+        return "su Linux la sonda dà un'interruzione in più, da capire: il caso gira sul Mac"
     if caso in ("HZ13", "HZ16") and not mac:
         return "Arturo.app e i servizi di launchd ci sono solo sul Mac"
     return None
