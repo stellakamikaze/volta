@@ -65,6 +65,9 @@ PB24 (con gpg) verifica() ferma un tag con firma GPG e il marcatore SSH scritto 
 PB25 il banco del mod conta solo ciò che prova (14/12/2026, #7506), con casi e veleni finti: un caso che qui
      non gira esce da tutti e due i numeri del riassunto, col motivo; --avvelena nomina tutti i veleni inerti e
      quelli senza testo, ed esce 1; un veleno vecchio su un file di Volta si vede anche se il caso è saltato.
+PB26 quando la CI salta la prova dell'app (16/12/2026), su un repository git finto: serve-rust.sh dice false solo se
+     cambiano il mod, i banchi o i documenti di Volta; dice true con un file Rust, con arturo/firme/ (lo legge
+     src/update.rs), con un file tolto o spostato fuori dall'elenco, senza cambi e con un commit che non esiste.
 """
 from __future__ import annotations
 
@@ -1133,6 +1136,53 @@ def pb19(cartella: Path = WORKFLOW) -> str:
         trovate = (cartella / nome).read_text(encoding="utf-8").count("    " + GUARDIA_FORK + "\n")
         if trovate != quante:
             return "guardia contro i fork in %s: %d, attese %d" % (nome, trovate, quante)
+    # platform-tests non ha la guardia scritta: la eredita da cosa-cambia, che su un fork si salta.
+    if "    needs: cosa-cambia\n    if: needs.cosa-cambia.outputs.rust == 'true'" not in job.get("ci.yml:platform-tests", ""):
+        return "platform-tests di ci.yml non dipende da cosa-cambia: su un fork partirebbe"
+    return ""
+
+
+def pb26(script: Path = QUI / "serve-rust.sh") -> str:
+    """serve-rust.sh salta la prova dell'app solo per i file che il codice Rust non legge."""
+    if os.name == "nt":
+        raise Salto("serve-rust.sh gira sul runner Linux della CI")
+    with tempfile.TemporaryDirectory(prefix="pb26-") as tmp:
+        repo = Path(tmp)
+
+        def git_finto(*a: str) -> str:
+            r = subprocess.run(["git", "-c", "user.name=x", "-c", "user.email=x@x", "-c", "commit.gpgsign=false", *a],
+                               cwd=tmp, capture_output=True, text=True, check=True)
+            return r.stdout.strip()
+
+        def dice(base: str, testa: str) -> str:
+            return subprocess.run(["bash", str(script), base, testa], cwd=tmp, capture_output=True, text=True).stdout.strip()
+
+        git_finto("init", "-q")
+        for nome in ("src/a.rs", "arturo/mods/arturo/a.js", "arturo/firme/volta-app.requisito"):
+            (repo / nome).parent.mkdir(parents=True, exist_ok=True)
+            (repo / nome).write_text("uno due tre quattro cinque\n", encoding="utf-8")
+        git_finto("add", "-A")
+        git_finto("commit", "-qm", "base")
+        base = git_finto("rev-parse", "HEAD")
+        mod = ["arturo/mods/arturo/a.js", "arturo/volta_mod.py", "volta/test_herdr.py", "VOLTA.md", ".github/workflows/volta.yml"]
+        for file, atteso in ((mod, "false"), (mod + ["src/a.rs"], "true"), (["arturo/firme/volta-app.requisito"], "true"),
+                             (["defaults/keys.json"], "true"), ([".github/workflows/ci.yml"], "true"), (["Cargo.lock"], "true")):
+            git_finto("checkout", "-q", "--detach", base)
+            for nome in file:
+                (repo / nome).parent.mkdir(parents=True, exist_ok=True)
+                (repo / nome).write_text("cambiato\n", encoding="utf-8")
+            git_finto("add", "-A")
+            git_finto("commit", "-qm", "cambio")
+            if dice(base, "HEAD") != "rust=" + atteso:
+                return "con %s serve-rust.sh dice %r, atteso rust=%s" % (file, dice(base, "HEAD"), atteso)
+        git_finto("checkout", "-q", "--detach", base)
+        (repo / "volta").mkdir(exist_ok=True)
+        git_finto("mv", "src/a.rs", "volta/a.rs")
+        git_finto("commit", "-qm", "sposta")
+        if dice(base, "HEAD") != "rust=true":
+            return "un file Rust spostato dentro volta/ salta la prova dell'app"
+        if dice(base, base) != "rust=true" or dice("0" * 40, "HEAD") != "rust=true":
+            return "senza cambi, o con un commit che non esiste, la prova dell'app si salta"
     return ""
 
 
@@ -1156,8 +1206,9 @@ VELENI_WORKFLOW = [
     ("volta.yml", "    " + GUARDIA_FORK + "\n", ""),
     ("ci.yml", "da sola (F8).\n    " + GUARDIA_FORK + "\n", "da sola (F8).\n"),
     ("ci.yml", "da sola (F8).\n    " + GUARDIA_FORK, "da sola (F8).\n    if: github.event_name != 'pull_request'"),
+    ("ci.yml", "    needs: cosa-cambia\n", ""),
     ("ci.yml", "runner: macos-15 }", "runner: [self-hosted, volta] }"),
-    ("volta.yml", "runner: [macos-15]", "runner: [[self-hosted, volta]]"),
+    ("volta.yml", "runner: macos-15, gruppo", "runner: [self-hosted, volta], gruppo"),
     ("ci.yml", "  nomi-privati:\n    " + GUARDIA_FORK + "\n", "  nomi-privati:\n"),
 ]
 
@@ -1239,6 +1290,27 @@ VELENI_BANCO = [
 ]
 
 
+# Veleni di PB26: (testo di serve-rust.sh da rompere, testo rotto).
+VELENI_SERVE_RUST = [
+    ("arturo/(mods|layouts|themes)/", "arturo/"),
+    (" --no-renames", ""),
+]
+
+
+def avvelena_serve_rust() -> int:
+    testo = (QUI / "serve-rust.sh").read_text(encoding="utf-8")
+    for vecchio, rotto in VELENI_SERVE_RUST:
+        with tempfile.TemporaryDirectory(prefix="veleno-serve-rust-") as tmp:
+            copia = Path(tmp) / "serve-rust.sh"
+            copia.write_text(testo.replace(vecchio, rotto), encoding="utf-8")
+            motivo = pb26(copia) if testo.count(vecchio) == 1 else ""
+        if not motivo:
+            print("VELENO PB26 NON ATTACCA: %r" % vecchio[:70])
+            return 1
+        print("VELENO PB26 ROSSO: %s" % motivo[:120])
+    return 0
+
+
 def avvelena_banco() -> int:
     testo = (QUI / "test_herdr.py").read_text(encoding="utf-8")
     for vecchio, rotto in VELENI_BANCO:
@@ -1259,12 +1331,12 @@ def avvelena_banco() -> int:
 CASI = {"PB01": pb01, "PB02": pb02, "PB03": pb03, "PB04": pb04, "PB05": pb05, "PB06": pb06, "PB07": pb07,
         "PB08": pb08, "PB09": pb09, "PB10": pb10, "PB11": pb11, "PB12": pb12,
         "PB15": pb15, "PB16": pb16, "PB17": pb17, "PB18": pb18, "PB19": pb19, "PB20": pb20, "PB21": pb21,
-        "PB22": pb22, "PB23": pb23, "PB24": pb24, "PB25": pb25}
+        "PB22": pb22, "PB23": pb23, "PB24": pb24, "PB25": pb25, "PB26": pb26}
 
 
 def main() -> int:
     if "--avvelena" in sys.argv:
-        return avvelena() or avvelena_workflow() or avvelena_banco()
+        return avvelena() or avvelena_workflow() or avvelena_serve_rust() or avvelena_banco()
     rossi = ["%s veleno senza testo: %r" % (v[0], v[1][:60]) for v in VELENI
              if BETA_SCRIPT.read_text(encoding="utf-8").count(v[1]) != 1]
     saltati = {}
