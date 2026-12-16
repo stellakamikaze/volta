@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco del registro eventi di Volta (arturo/mods/arturo/volta_registro.py, #5549, 14/11/2026).
 
-  python3 volta/test-volta-registro.py              i casi RG01-RG11
+  python3 volta/test-volta-registro.py              i casi RG01-RG13
   python3 volta/test-volta-registro.py --avvelena   ogni veleno rompe una copia del mod: il suo caso deve uscire rosso
 
 RG01 scrivi tiene solo i campi ammessi: niente prompt, errore alla prima riga e tagliato, id ripulito,
@@ -25,6 +25,9 @@ RG10 livello (step 7, 18/11/2026): una riga senza livello lo prende dall'esito (
      tiene avvisi ed errori, anche delle righe di prima senza il campo; un livello sconosciuto esce 2.
 RG11 le macchine spente di un giro (#7317, 12/12/2026): la sonda le scrive come testo e il campo spente entra nel
      registro; prima era una lista, e pulisci() la scartava.
+RG13 svuotaRegistro di dati.js (node, #7036 P9): venti battiti da 30 s con le sole righe di routine del giro fanno
+     un lancio di Python ogni 10 minuti, non uno a battito; un gesto, un avviso o un giro in errore partono al
+     primo battito con le righe in coda; una coda di 150 righe parte prima. Nessuna riga persa.
 """
 from __future__ import annotations
 
@@ -392,10 +395,63 @@ def rg12(mod: Path, tmp: Path) -> str | None:
     return None if durata < 9 else f"le macchine si leggono una dopo l'altra, o quella giù tiene tutto: {durata:.1f} s"
 
 
-CASI = {"RG12": rg12, "RG08": rg08, "RG01": rg01, "RG02": rg02, "RG03": rg03, "RG04": rg04, "RG05": rg05, "RG06": rg06, "RG07": rg07, "RG09": rg09, "RG10": rg10, "RG11": rg11}
+PROVA_ROUTINE = r"""
+let ora = 1e12;
+Date.now = () => ora;
+globalThis.lanci = [];
+const m = await import(process.argv[2]);
+const giro = (esito = "ok") => {
+  m.registra("giro exec", { ms: 900, livello: "debug" });
+  m.registra("giro lettura", { ms: 9, livello: "debug" });
+  m.registra("giro", { ms: 909, esito });
+};
+const battito = async () => { const n = lanci.length; await m.svuotaRegistro("py"); return lanci.slice(n).flat().length; };
+const d = { routine: [] };
+for (let i = 0; i < 41; i++) { giro(); d.routine.push(await battito()); ora += 30000; }
+await (ora += 600000, battito());
+giro(); d.sola = await battito();
+m.registra("apri", { esito: "ok" }); d.gesto = await battito();
+m.registra("giro appeso", { livello: "avviso" }); d.avviso = await battito();
+giro("errore"); d.errore = await battito();
+for (let i = 0; i < 50; i++) giro();
+d.piena = await battito();
+d.vuota = await battito();
+console.log(JSON.stringify(d));
+"""
+
+
+def rg13(mod: Path, tmp: Path) -> str | None:
+    node = shutil.which("node")
+    if not node:
+        return None
+    testo = (mod / "dati.js").read_text(encoding="utf-8")
+    inizio, fine = testo.find("const REGISTRO_LOTTO"), testo.find("// L'orologio del mod")
+    if inizio < 0 or fine < inizio:
+        return "dati.js non ha più il pezzo del registro"
+    (tmp / "registro.mjs").write_text(
+        "const exec = async (_py, a) => { lanci.push(JSON.parse(a[a.length - 1])); return { code: 0 }; };\n"
+        "const appHome = () => '/x', entroDi = () => [], tettoDi = () => 60000;\n" + testo[inizio:fine], encoding="utf-8")
+    p = tmp / "prova.mjs"
+    p.write_text(PROVA_ROUTINE, encoding="utf-8")
+    r = subprocess.run([node, str(p), (tmp / "registro.mjs").as_uri()], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        return f"node: {(r.stderr or r.stdout).strip()[:200]}"
+    d = json.loads(r.stdout)
+    # la prima riga ha 10 minuti al ventunesimo battito: 21 giri da tre righe, poi si ricomincia
+    if d.pop("routine") != [0] * 20 + [63] + [0] * 20:
+        return "le righe di routine non partono una volta ogni 10 minuti"
+    atteso = {"sola": 0, "gesto": 4, "avviso": 1, "errore": 3, "piena": 150, "vuota": 0}
+    return None if d == atteso else f"righe scritte a ogni passo {d}, attese {atteso}"
+
+
+CASI = {"RG13": rg13, "RG12": rg12, "RG08": rg08, "RG01": rg01, "RG02": rg02, "RG03": rg03, "RG04": rg04, "RG05": rg05, "RG06": rg06, "RG07": rg07, "RG09": rg09, "RG10": rg10, "RG11": rg11}
 
 R = MOD + "/volta_registro.py"
 VELENI = [
+    ("RG13", MOD + "/dati.js", "  if (!daScrivere(codaRegistro)) return;\n", "  if (!codaRegistro.length) return;\n"),
+    ("RG13", MOD + "/dati.js", "ora - coda[0].t >= ROUTINE_MS ||", "false ||"),
+    ("RG13", MOD + "/dati.js", "coda.length >= ROUTINE_RIGHE ||", "false ||"),
+    ("RG13", MOD + "/dati.js", '!(e.evento === "giro" && e.esito === "ok")', '!(e.evento === "giro")'),
     ("RG12", R, "max_workers=max(1, len(lista))", "max_workers=1"),
     ("RG12", R, ' if vs.dorme(m["nome"]) else entro', " if False else entro"),
     ("RG01", R, "        if v is None or isinstance(v, (dict, list)):\n", "        if False:\n"),

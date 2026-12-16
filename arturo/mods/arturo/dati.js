@@ -848,10 +848,19 @@ export function lottiRegistro(coda, tetto = REGISTRO_LOTTO) {
   if (lotto.length) lotti.push(lotto);
   return lotti;
 }
+// Le righe di routine (il debug e il giro andato bene) sono quasi tutto il registro: da sole aspettano
+// ROUTINE_MS, o ROUTINE_RIGHE righe, perché ogni scrittura avvia un Python (#7036 P9, 16/12/2026). Ogni altra
+// riga (un gesto, un avviso, un errore) parte al primo battito e porta con sé quelle in coda.
+const ROUTINE_MS = 600000, ROUTINE_RIGHE = 150;
+export function daScrivere(coda, ora = Date.now()) {
+  if (!coda.length) return false;
+  return coda.length >= ROUTINE_RIGHE || ora - coda[0].t >= ROUTINE_MS ||
+    coda.some((e) => e.livello !== "debug" && !(e.evento === "giro" && e.esito === "ok"));
+}
 export async function svuotaRegistro(py) {
   // una scrittura che non torna non ferma il registro per sempre: dopo due tetti si riparte (19/11/2026)
   if (registroInCorso && Date.now() - registroInCorso < 2 * tettoDi("registro")) return;
-  if (!codaRegistro.length) return;
+  if (!daScrivere(codaRegistro)) return;
   const mio = (registroInCorso = Date.now());
   const coda = codaRegistro.splice(0, codaRegistro.length);
   // Un lotto che fallisce perde solo i suoi eventi: prima il primo errore saltava anche i lotti dopo, già tolti
