@@ -1,4 +1,5 @@
-// Il pannello "Da fare": i todo del progetto aperto, divisi per chi agisce.
+// Il pannello "Da fare": i todo del progetto aperto, divisi per chi agisce e, dentro, per quando (fasce.js):
+// in vista oggi e la settimana, "Più avanti" piegato in fondo al gruppo (#7626).
 // Casella: segna fatto. "Lavoraci": segna il todo in corso e porta Claude su quel todo; finché è in
 // corso la riga dice cosa fa Claude, e /fine lo chiude (#4994). "Altro": chi lo fa, quando, fermo,
 // nota, scarta (menu.js). "Aggiungi" in alto: un todo nuovo senza passare da Claude.
@@ -11,6 +12,7 @@ import { apri } from "./aperture.js";
 import { ICONA, colore, pulsante } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PALLINO, ICONA_MISURA } from "./misure.js";
 import { partenza } from "./partenza.js";
+import { FASCE, POI_APERTE, IO_MAX, dividi, ordina, contoGruppo, riassunto } from "./fasce.js";
 import { fatto, inizia, ancoraFatti } from "./azioni.js";
 import { apriMenu, apriNuovo } from "./menu.js";
 
@@ -41,7 +43,7 @@ export class Todo {
     this.progetto = null;
     this.vista = null;
     this.errore = null;
-    this.aperti = { tu: true, decidi: true, io: false, fermo: false };
+    this.piega();
     this.sopra = null;
     this.letto = null;
     this.fatti = new Set();
@@ -49,13 +51,20 @@ export class Todo {
     cx.timer.every(1500, (cx) => {
       const p = this.attivo();
       const letto = `${shared("arturo.letto")}:${shared("arturo.scritto")}`;
-      if (p !== this.progetto || letto !== this.letto) { this.progetto = p; this.letto = letto; this.carica(cx); }
+      if (p !== this.progetto || letto !== this.letto) { if (p !== this.progetto) this.piega(); this.progetto = p; this.letto = letto; this.carica(cx); }
       // La riga di un todo in corso segue la sessione: lavora, aspetta te, chiusa.
       const sessione = p ? statoSpazio(spazio(p)) ?? "chiusa" : null;
       if (sessione !== this.sessione) { this.sessione = sessione; cx.notify(); }
     });
     this.progetto = this.attivo();
     this.carica(cx);
+  }
+
+  // Cosa è aperto all'avvio e a ogni cambio di progetto. `poi`: i "Più avanti" toccati dalla persona.
+  piega() {
+    this.aperti = { tu: true, decidi: true, io: false, fermo: false };
+    this.poi = {};
+    this.tutte = false;
   }
 
   attivo() {
@@ -129,9 +138,9 @@ export class Todo {
     const sopra = this.sopra === item.id;
     const fatto = this.fatti.has(item.id);
     const scaduto = typeof item.giorni === "number" && item.giorni < 0;
-    const quando = item.scadenza_testo || "";
+    const quando = item.scadenza_testo ? `${item.scadenza_testo}${scaduto && item.quando === "più avanti" ? " · era rimandato" : ""}` : "";
     const lavoro = this.lavoro(item);
-    return h_flex().id(`t-${item.id}`).mx(MARGINE).px(SPAZIO.m).py(SPAZIO.m).gap(SPAZIO.m + 2).items_start().rounded(RAGGIO.riga)
+    return h_flex().id(`t-${item.id}`).relative().mx(MARGINE).px(SPAZIO.m).py(SPAZIO.m).gap(SPAZIO.m + 2).items_start().rounded(RAGGIO.riga)
       .on_hover((h, cx) => { this.sopra = h ? item.id : this.sopra === item.id ? null : this.sopra; cx.notify(); })
       .when(sopra, (el) => el.bg(t.hover))
       // la casella è 18 px, fuori dalla scala delle icone: è un bersaglio da cliccare, non un segno
@@ -147,22 +156,64 @@ export class Todo {
           .child(div().size(PALLINO).flex_none().rounded_full().bg(colore(t, lavoro.colore)))
           .child(div().text_size(TESTO.etichetta).text_color(colore(t, lavoro.colore)).child(lavoro.testo))))
         .when(Boolean(quando), (el) => el.child(div().id(`tq-${item.id}`).text_size(TESTO.etichetta).text_color(scaduto ? t.blocked : t.muted).child(quando))))
-      // Lavoraci e Altro: pulsanti piccoli della scala (28 px), senza icona per lasciare spazio al titolo
-      .when(sopra && !fatto, (el) => el.child(div().flex_none().child(pulsante(`l-${item.id}`, null, this.parola(item), (_e, cx) => this.lavoraci(item, cx), false, "piccolo"))))
-      .when(sopra && !fatto, (el) => el.child(div().flex_none().child(pulsante(`m-${item.id}`, null, "Altro", () => apriMenu(item, this.progetto), false, "piccolo"))));
+      // Lavoraci e Altro stanno sopra la riga, in basso a destra: accanto al titolo lo stringevano, e la riga
+      // cambiava altezza sotto il puntatore (#7626)
+      .when(sopra && !fatto, (el) => el.child(h_flex().id(`tg-${item.id}`).absolute().bottom(SPAZIO.s).right(SPAZIO.s).gap(SPAZIO.s)
+        .rounded(RAGGIO.controllo).bg(t.popover)
+        .child(pulsante(`l-${item.id}`, null, this.parola(item), (_e, cx) => this.lavoraci(item, cx), false, "piccolo"))
+        .child(pulsante(`m-${item.id}`, null, "Altro", () => apriMenu(item, this.progetto), false, "piccolo"))));
+  }
+
+  // Una riga di solo testo che apre o chiude delle voci: "Più avanti · 19" e "Mostra le altre 64".
+  piegata(t, id, testo, azione, freccia = null) {
+    return h_flex().id(id).mx(MARGINE).px(SPAZIO.m).py(SPAZIO.s + 2).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).cursor_pointer()
+      .hover((s) => s.bg(t.hover))
+      .on_click((_e, cx) => { azione(); cx.notify(); })
+      .child(div().flex_1().text_size(TESTO.etichetta).text_color(t.muted).child(testo))
+      .when(Boolean(freccia), (el) => el.child(svg(ICONA(freccia)).size(ICONA_MISURA.piccola).text_color(t.dim)));
+  }
+
+  // Le voci di un gruppo aperto: le fasce in vista col loro titolo, poi "Più avanti". I fermi aspettano
+  // qualcosa, non un giorno: restano un elenco solo.
+  voci(t, tipo, lista) {
+    if (tipo === "fermo") return ordina(lista).map((x) => this.riga(t, x));
+    const d = dividi(lista);
+    const out = [];
+    let posti = tipo === "io" && !this.tutte ? IO_MAX : Infinity;
+    let nascoste = 0;
+    for (const [f, nome] of FASCE) {
+      const qui = d[f].slice(0, posti);
+      posti -= qui.length;
+      nascoste += d[f].length - qui.length;
+      if (!qui.length) continue;
+      out.push(div().id(`tf-${tipo}-${f}`).mx(MARGINE).px(SPAZIO.m).pt(SPAZIO.s).text_size(TESTO.nota).font_semibold()
+        .text_color(f === "ritardo" ? t.blocked : t.dim).child(nome));
+      for (const x of qui) out.push(this.riga(t, x));
+    }
+    if (nascoste) out.push(this.piegata(t, `ta-${tipo}`, nascoste === 1 ? "Mostra l'altra" : `Mostra le altre ${nascoste}`, () => { this.tutte = true; }));
+    if (d.poi.length) {
+      const aperto = this.poi[tipo] ?? d.poi.length <= POI_APERTE;
+      out.push(this.piegata(t, `tp-${tipo}`, `Più avanti · ${d.poi.length}`, () => { this.poi[tipo] = !aperto; }, aperto ? "chevron-down" : "chevron-right"));
+      if (aperto) for (const x of d.poi) out.push(this.riga(t, x));
+    }
+    return out;
   }
 
   gruppo(t, tipo, lista) {
     const aperto = this.aperti[tipo];
+    const conto = tipo === "fermo" ? String(lista.length) : contoGruppo(lista, this.fatti, aperto);
+    // a gruppo chiuso restano le voci in corso: un todo appena dato a Claude non sparisce dal pannello
+    const inCorso = aperto ? [] : lista.filter((x) => x.stato === "in corso");
     // l'intestazione di un gruppo come quella dei gruppi della colonna (volta.js): stesso bordo, stesso raggio
     return v_flex().gap(SPAZIO.xs)
       .child(h_flex().id(`g-${tipo}`).mx(MARGINE).px(SPAZIO.m).py(SPAZIO.s + 2).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).cursor_pointer()
         .hover((s) => s.bg(t.hover))
         .on_click((_e, cx) => { this.aperti[tipo] = !aperto; cx.notify(); })
         .child(div().id(`gt-${tipo}`).flex_1().text_size(TESTO.corpo).font_semibold().text_color(tipo === "tu" ? t.blocked : t.foreground).child(PAROLE[tipo]))
-        .child(div().id(`gn-${tipo}`).text_size(TESTO.etichetta).text_color(t.muted).child(String(lista.length)))
+        .child(div().id(`gn-${tipo}`).text_size(TESTO.etichetta).text_color(t.muted).child(conto))
         .child(svg(ICONA(aperto ? "chevron-down" : "chevron-right")).size(ICONA_MISURA.piccola).text_color(t.dim)))
-      .when(aperto, (el) => el.children(lista.map((x) => this.riga(t, x))));
+      .when(aperto, (el) => el.children(this.voci(t, tipo, lista)))
+      .when(inCorso.length > 0, (el) => el.children(ordina(inCorso).map((x) => this.riga(t, x))));
   }
 
   // In cima: il todo da cui ripartire, col motivo, Lavoraci sempre visibile e i passi che seguono.
@@ -196,6 +247,7 @@ export class Todo {
     this.spazioDisegno = this.progetto ? spazio(this.progetto, null, progetti) ?? null : null;
     const info = progetti?.[this.progetto];
     const cima = this.vista && !this.errore ? this.partenza(t) : null;
+    const perTe = this.vista && !this.errore ? riassunto(this.vista, this.fatti) : null;
     let corpo;
     if (!this.progetto) corpo = this.vuoto(t, "Apri un progetto a sinistra: qui vedi cosa c'è da fare e chi lo fa.");
     else if (this.errore) corpo = this.vuoto(t, `Non riesco a leggere i todo: ${this.errore}`);
@@ -216,10 +268,13 @@ export class Todo {
             () => apriNuovo(info?.nome ?? this.progetto, info?.titolo), false, "piccolo"))))
         .when(Boolean(this.progetto), (el) => {
           return el.child(div().id("todo-progetto").truncate().text_size(TESTO.etichetta).text_color(t.foreground).child(info?.titolo ?? this.progetto))
-            .when(Boolean(info?.riga), (e) => e.child(div().id("todo-riga").pt(SPAZIO.s).whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted).child(info.riga)));
+            .when(Boolean(info?.riga), (e) => e.child(div().id("todo-riga").pt(SPAZIO.s).whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted).child(info.riga)))
+            .when(Boolean(perTe), (e) => e.child(div().id("todo-conto").pt(SPAZIO.s).whitespace_normal().text_size(TESTO.etichetta).text_color(t.foreground).child(perTe)));
         }))
-      .when(Boolean(cima), (el) => el.child(div().px(MARGINE).pb(SPAZIO.m).child(cima)))
       // Uno scorrimento per progetto: cambiando progetto l'elenco riparte dall'alto.
-      .child(v_flex().id(`todo-elenco-${this.progetto ?? ""}`).flex_1().min_h(0).overflow_y_scrollbar().pb(SPAZIO.l).child(corpo));
+      .child(v_flex().id(`todo-elenco-${this.progetto ?? ""}`).flex_1().min_h(0).overflow_y_scrollbar().pb(SPAZIO.l)
+        // la carta scorre con l'elenco: ferma in cima, su una finestra bassa lasciava poche righe (#7626)
+        .when(Boolean(cima), (el) => el.child(div().px(MARGINE).pb(SPAZIO.m).child(cima)))
+        .child(corpo));
   }
 }
