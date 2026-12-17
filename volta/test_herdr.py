@@ -40,7 +40,9 @@ HZ12 le azioni sui todo del pannello Da fare (azioni.js, con node): ogni gesto d
      scartato, fatto), col titolo mostrato; il menu non propone il chi e il quando che il todo ha già,
      né "Fermo" a un todo fermo; un titolo vuoto non aggiunge niente. Lavoraci (#4994) segna il todo
      in corso prima di aprire Claude, non riscrive un todo già in corso, e il menu lo rimette da fare.
-     Menu e finestra sono parti di main.js. Senza node il caso si salta.
+     Menu e finestra sono parti di main.js. Un todo da fare dato a Claude dal menu parte subito (#6981): solo
+     quella voce ha `parte`, mai su un todo fermo o in corso, e il menu manda il comando alla barra dopo la
+     scrittura riuscita. Senza node il caso si salta.
 HZ13 Arturo.app (arturo-app.sh, solo macOS, #5002): da un Herdr.app finto nasce Arturo.app col nome, l'id e
      l'icona di Arturo e la firma locale valida; il secondo giro non la tocca; dopo un aggiornamento che le
      ridà il nome di Herdr torna Arturo alla versione nuova; un Herdr.app più nuovo la rifà; il LaunchAgent
@@ -1665,7 +1667,7 @@ const testo = "perché sì";
 console.log(JSON.stringify({
   aggiungi: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => aggiungi({ titolo: `  prova   ${n} `, progetto: "prova", chi: "io", quando: "oggi" })?.argv),
   vuoto: aggiungi({ titolo: "   ", progetto: "prova" }),
-  righe: righe.map((t) => ({ id: t.id, voci: Object.fromEntries(azioni(t).map((v) => [v.id, v.argv(testo)])), fatto: fatto(t).argv, inizia: inizia(t)?.argv ?? null })),
+  righe: righe.map((t) => ({ id: t.id, voci: Object.fromEntries(azioni(t).map((v) => [v.id, v.argv(testo)])), parte: azioni(t).filter((v) => v.parte).map((v) => v.id), fatto: fatto(t).argv, inizia: inizia(t)?.argv ?? null })),
 }));
 """
 
@@ -1681,13 +1683,19 @@ def hz12(repo: Path, casa: Path) -> str | None:
     if "azioni: Azioni" not in main or "nuovo: Nuovo" not in main:
         return "main.js non ha le parti azioni e nuovo"
     pannello = (mod / "todo.js").read_text(encoding="utf-8")
-    if "apriMenu(item)" not in pannello:
+    if "apriMenu(item, this.progetto)" not in pannello:
         return "il pannello Da fare non apre il menu delle azioni"
     # Lavoraci, nella riga e nella scheda in cima, segna il todo in corso prima di aprire Claude.
-    corpo = pannello.split("  lavoraci(item, cx) {", 1)[-1].split("\n  }\n", 1)[0]
-    if pannello.count("this.lavoraci(item, cx)") != 2 or "const g = inizia(item);" not in corpo \
+    corpo = pannello.split("export async function lavoraSu(progetto, item) {", 1)[-1].split("\n}\n", 1)[0]
+    if pannello.count("this.lavoraci(item, cx)") != 2 or "await lavoraSu(progetto, item);" not in pannello or "const g = inizia(item);" not in corpo \
             or corpo.find("todo(g.argv)") > corpo.find("await apri(progetto, scelto)"):
         return "Lavoraci non segna il todo in corso prima di aprire Claude"
+    # "Chi lo fa: Claude" (#6981): il comando parte solo dopo la scrittura riuscita, e lo esegue la barra
+    if "if (ok && v.parte && progetto) run(comandoTodo(progetto, this.item.id, codifica(titolo)));" not in (mod / "menu.js").read_text(encoding="utf-8"):
+        return "il menu Chi lo fa non fa partire Claude, o lo fa partire senza aver scritto"
+    if 'else if (c === "lavora-todo") this.lungo(c, cx, () => lavoraSu(arg.slug, { id: arg.id, titolo: decodifica(arg.hex), stato: "da fare" }));' \
+            not in (mod / "barra.js").read_text(encoding="utf-8"):
+        return "la barra non fa partire Claude sul todo dato dal menu"
     node = shutil.which("node")
     if not node:
         return None
@@ -1706,6 +1714,10 @@ def hz12(repo: Path, casa: Path) -> str | None:
 
     todo = {"id": 7, "titolo": "Il margine", "chi": "io", "quando": "oggi", "stato": "da fare"}
     g = gesti([todo, {**todo, "stato": "fermo"}, {**todo, "stato": "in corso"}])
+    tuoi = [{**todo, "chi": "tu", "stato": st} for st in ("da fare", "fermo", "in corso")]
+    parte = [r["parte"] for r in gesti([todo, *tuoi])["righe"]]
+    if parte != [[], ["chi-io"], [], []]:
+        return f"il menu fa partire Claude sulle voci sbagliate: {parte}"
     if g["vuoto"] is not None:
         return "un titolo vuoto aggiunge un todo"
     attesi = [["aggiungi", "--progetto", "prova", "--chi", "io", "--quando", "oggi", "--", f"prova {n}"] for n in range(1, 11)]
@@ -2211,7 +2223,7 @@ def hz25(repo: Path, casa: Path) -> str | None:
     attesi = {"suggerimenti.js": "else run(comandoSuggerimento(sug.id)); dopo?.(); })",
               "apri.js": "    if (r.tipo === \"sessione\") run(`arturo.volta-${chiaveSessione(r.s)}`);\n    else if (r.tipo === \"progetto\") run(comandoApri(slug(r.nome)));\n    else if (r.tipo === \"nuova\" && r.testo) run(comandoNuova(r.testo));\n    else return;\n    this.chiudi();",
               "revisione.js": ".on_click(() => { run(comandoApri(k)); this.chiudi(); })",
-              "menu.js": "scrivi(v.argv(testo), v.esito, titolo).finally(() => this.chiudi());"}
+              "menu.js": "    scrivi(v.argv(testo), v.esito, titolo)\n      .then((ok) => { if (ok && v.parte && progetto) run(comandoTodo(progetto, this.item.id, codifica(titolo))); })\n      .finally(() => this.chiudi());"}
     for nome, pezzo in attesi.items():
         if pezzo not in (mod / nome).read_text(encoding="utf-8"):
             return f"{nome} non aspetta l'azione prima di chiudere"
@@ -6283,6 +6295,8 @@ COMANDI = {
     "apri": ["apri", None, False], "apri-due-monti": ["progetto", "due-monti", True], "apri-": ["progetto", "", True],
     "chiedi": ["chiedi", None, False], "suggerimento-trova": ["suggerimento", "trova", True],
     "settimana": ["settimana", None, False], "guida": ["guida", 0, False], "guida3": ["guida", 2, False],
+    "lavoratodo-due-monti-7626-00490061": ["lavora-todo", {"slug": "due-monti", "id": 7626, "hex": "00490061"}, True],
+    "lavoratodo-due-monti-7626-004": [None, None, False],
     "nuova": ["nuova", None, True], "dove-qui": ["dove", "qui", False], "dove-Torre": ["dove", "Torre", False],
     "nota": ["nota", None, True], "nota-n12": ["nota", "n12", True], "note": ["note", None, False],
     "versione": ["versione", None, False], "volta-gruppi-macchina": ["gruppi", "macchina", False],
@@ -26315,6 +26329,9 @@ VELENI = [
     ("HZ12", "shared/volta/mods/arturo/azioni.js", "if (quando === t.quando) continue;", ""),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", 'argv: ["inizia"', 'argv: ["riprendi"'),
     ("HZ12", "shared/volta/mods/arturo/todo.js", "const g = inizia(item);", "const g = null;"),
+    ("HZ12", "shared/volta/mods/arturo/azioni.js", 'chi === "io" && t.stato === "da fare"', 'chi === "io"'),
+    ("HZ12", "shared/volta/mods/arturo/menu.js", "if (ok && v.parte && progetto)", "if (v.parte && progetto)"),
+    ("HZ67", "shared/volta/mods/arturo/comandi.js", 'return { verbo: "lavora-todo",', 'return { verbo: "compito",'),
     ("HZ14", "shared/volta/mods/arturo/nota.js", "if (!t) return null;", ""),
     ("HZ14", "shared/volta/mods/arturo/nota.js", '"--chi", "io"', '"--chi", "tu"'),
     ("HZ13", "shared/volta/arturo-app.sh", 'python3 - "$plist" "$copia/arturo-app.sh"', 'python3 - "$plist" "$qui/arturo-app.sh"'),
