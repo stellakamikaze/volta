@@ -3,11 +3,13 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { theme, props, closeOverlay, openOverlay, notify, setShared } from "herdr";
+import { theme, props, closeOverlay, openOverlay, notify, setShared, run } from "herdr";
 import { todo, titoloTodo } from "./dati.js";
 import { ICONA, tastiMenu } from "./comuni.js";
 import { azioni, aggiungi, CHI, QUANDO } from "./azioni.js";
 import { TESTO } from "./misure.js";
+import { comandoTodo } from "./comandi.js";
+import { codifica } from "./sessioni.js";
 
 // Scrive con `arturo todo`, avvisa com'è andata e fa rileggere barra e pannello.
 export async function scrivi(argv, esito, titolo) {
@@ -18,8 +20,8 @@ export async function scrivi(argv, esito, titolo) {
   return r.ok;
 }
 
-export function apriMenu(item) {
-  openOverlay({ mod: "arturo", props: { parte: "azioni", todo: item }, kind: "popup", width: 300 });
+export function apriMenu(item, progetto) {
+  openOverlay({ mod: "arturo", props: { parte: "azioni", todo: item, progetto }, kind: "popup", width: 300 });
 }
 
 export function apriNuovo(progetto, titolo) {
@@ -66,7 +68,11 @@ export class Azioni {
     cx.notify();
     const titolo = this.item.titolo;
     // prima scrive, poi chiude: un overlay chiuso ferma il suo codice al primo await (9/11/2026)
-    scrivi(v.argv(testo), v.esito, titolo).finally(() => this.chiudi());
+    // dato a Claude, il todo parte: lo fa la barra, che resta viva quando il menu si chiude (#6981)
+    const progetto = props()?.progetto;
+    scrivi(v.argv(testo), v.esito, titolo)
+      .then((ok) => { if (ok && v.parte && progetto) run(comandoTodo(progetto, this.item.id, codifica(titolo))); })
+      .finally(() => this.chiudi());
   }
 
   render() {

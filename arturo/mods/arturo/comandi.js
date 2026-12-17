@@ -13,6 +13,10 @@ export const comandoApri = (slug) => `arturo.apri-${slug}`;
 // Il comando che fa nascere una conversazione nuova in un progetto (la tessera di ⌘T, 12/11/2026).
 export const comandoConversazione = (slug) => `arturo.conversazione-${slug}`;
 
+// Il comando che fa partire Claude su un todo (menu "Chi lo fa" del pannello Da fare, #6981). `hex`: il titolo
+// mostrato, scritto con codifica() di sessioni.js, perché il nome di un comando non porta spazi né accenti.
+export const comandoTodo = (slug, id, hex) => `arturo.lavoratodo-${slug}-${id}-${hex}`;
+
 // Il comando che esegue una richiesta di "Cosa posso chiedere".
 export const comandoSuggerimento = (id) => `arturo.suggerimento-${id}`;
 
@@ -29,6 +33,9 @@ export function instrada(c) {
   if (c.startsWith("apri-")) return { verbo: "progetto", arg: dopo("apri-"), lungo: true };
   // "conversazione-<slug>": una conversazione nuova nel progetto, anche se il suo spazio c'è già.
   if (c.startsWith("conversazione-")) return { verbo: "conversazione", arg: dopo("conversazione-"), lungo: true };
+  // "lavoratodo-<slug>-<id>-<esadecimale>": Claude parte su quel todo, come col pulsante Lavoraci (#6981).
+  const lt0 = /^lavoratodo-([a-z0-9][a-z0-9-]*)-(\d+)-((?:[0-9a-f]{4})+)$/.exec(c);
+  if (lt0) return { verbo: "lavora-todo", arg: { slug: lt0[1], id: Number(lt0[2]), hex: lt0[3] }, lungo: true };
   // "compito": ⌘N, il dialogo del compito nuovo (compito.js, #6186). "compito-<progetto>-<esadecimale>" e
   // "compitoapri-…": il compito scritto, col progetto scelto (comandoCompito di sessioni.js); l'argomento è il
   // comando intero, che la barra legge con leggiCompito.

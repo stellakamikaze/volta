@@ -18,6 +18,24 @@ const ORDINE = ["tu", "decidi", "io", "fermo"];
 // La casella per segnare fatto un todo: un bersaglio da cliccare, più grande delle icone della scala.
 const CASELLA = 18;
 
+// Claude parte su un todo del progetto (slug): prima il todo passa in corso, poi Claude parte. Lo usano Lavoraci e
+// il menu "Chi lo fa", che passa dalla barra (#6981). Se il todo è cambiato nel frattempo (codice 2) Claude non
+// parte: lavorerebbe sul todo sbagliato. Con la fonte giù parte lo stesso, e l'avviso lo dice. Un todo già in
+// corso con la sessione aperta porta solo alla sessione.
+export async function lavoraSu(progetto, item) {
+  const scelto = { id: item.id, titolo: item.titolo };
+  const g = inizia(item);
+  if (!g) return apri(progetto, spazio(progetto) ? undefined : scelto);
+  const r = await todo(g.argv);
+  setShared("arturo.scritto", Date.now());
+  if (!r.ok && r.codice === 2) {
+    notify({ title: "Claude non è partito", body: /cambiat|aspettavi/i.test(r.errore) ? "Questo todo è cambiato nel frattempo: ho riletto l'elenco, riprova." : r.errore, level: "warning" });
+    return;
+  }
+  if (!r.ok) notify({ title: "Claude parte, ma il todo non risulta in corso", body: r.errore, level: "warning" });
+  await apri(progetto, scelto);
+}
+
 export class Todo {
   init(_p, cx) {
     this.progetto = null;
@@ -76,23 +94,12 @@ export class Todo {
     });
   }
 
-  // Lavoraci: prima il todo passa in corso, poi Claude parte su quel todo. Se il todo è cambiato nel
-  // frattempo (codice 2) Claude non parte: lavorerebbe sul todo sbagliato. Con la fonte giù parte lo
-  // stesso, e l'avviso lo dice. Un todo già in corso con la sessione aperta porta solo alla sessione.
+  // Lavoraci: il pannello si rilegge alla fine, anche quando Claude non è partito.
   lavoraci(item, cx) {
     const progetto = this.progetto;
-    const scelto = { id: item.id, titolo: item.titolo };
-    const g = inizia(item);
-    if (!g) return apri(progetto, spazio(progetto) ? undefined : scelto);
     cx.spawn(async (cx) => {
-      const r = await todo(g.argv);
-      setShared("arturo.scritto", Date.now());
-      if (!r.ok && r.codice === 2) {
-        notify({ title: "Claude non è partito", body: /cambiat|aspettavi/i.test(r.errore) ? "Questo todo è cambiato nel frattempo: ho riletto l'elenco, riprova." : r.errore, level: "warning" });
-        return this.carica(cx);
-      }
-      if (!r.ok) notify({ title: "Claude parte, ma il todo non risulta in corso", body: r.errore, level: "warning" });
-      await apri(progetto, scelto);
+      await lavoraSu(progetto, item);
+      this.carica(cx);
     });
   }
 
@@ -142,7 +149,7 @@ export class Todo {
         .when(Boolean(quando), (el) => el.child(div().id(`tq-${item.id}`).text_size(TESTO.etichetta).text_color(scaduto ? t.blocked : t.muted).child(quando))))
       // Lavoraci e Altro: pulsanti piccoli della scala (28 px), senza icona per lasciare spazio al titolo
       .when(sopra && !fatto, (el) => el.child(div().flex_none().child(pulsante(`l-${item.id}`, null, this.parola(item), (_e, cx) => this.lavoraci(item, cx), false, "piccolo"))))
-      .when(sopra && !fatto, (el) => el.child(div().flex_none().child(pulsante(`m-${item.id}`, null, "Altro", () => apriMenu(item), false, "piccolo"))));
+      .when(sopra && !fatto, (el) => el.child(div().flex_none().child(pulsante(`m-${item.id}`, null, "Altro", () => apriMenu(item, this.progetto), false, "piccolo"))));
   }
 
   gruppo(t, tipo, lista) {

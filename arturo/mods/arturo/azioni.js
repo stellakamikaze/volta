@@ -31,7 +31,9 @@ export function azioni(t) {
   const out = [];
   for (const [chi, etichetta] of CHI) {
     if (chi === t.chi) continue;
-    out.push({ id: `chi-${chi}`, gruppo: "Chi lo fa", etichetta, esito: `Ora lo fa: ${etichetta}`,
+    // Un todo da fare dato a Claude parte subito (Federico, 1/12/2026, #6981); uno fermo aspetta qualcosa e non parte.
+    const parte = chi === "io" && t.stato === "da fare";
+    out.push({ id: `chi-${chi}`, gruppo: "Chi lo fa", etichetta: parte ? "Claude, e parte subito" : etichetta, esito: `Ora lo fa: ${etichetta}`, parte,
       argv: () => ["modifica", String(t.id), atteso(t), "--chi", chi] });
   }
   for (const [quando, etichetta] of QUANDO) {
