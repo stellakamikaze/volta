@@ -11443,8 +11443,8 @@ def hz105(repo: Path, casa: Path) -> str | None:
     if 'pulsante("apri", "folder", "Apri un progetto"' in bj:
         return "barra.js: Apri un progetto è ancora un pulsante della colonna"
     piede = bj[bj.find("export class Piede {"):]
-    if piede.count("pulsanteIcona(") != 5 or "voce(" in piede:
-        return "barra.js: il piede non è una fila di cinque pulsanteIcona"
+    if piede.count("pulsanteIcona(") != 6 or "voce(" in piede:
+        return "barra.js: il piede non è una fila di sei pulsanteIcona"
     if "segnale: segnaleImpostazioni(Boolean(updates().app.ready))" not in piede:
         return "barra.js: l'icona di Impostazioni non ha il pallino dell'avviso o dell'app pronta"
     pi = cj[cj.find("export function pulsanteIcona("):cj.find("// La finestra")]
@@ -20114,7 +20114,7 @@ def hz224(repo: Path, casa: Path) -> str | None:
             ("rinominaui.js", "run(COMANDO_RILEGGI_PROGETTI);", "a rinomina fatta la barra non rilegge i progetti"),
             ("rinominaui.js", ".children(frasiRinomina(this.prova.righe).map(", "l'anteprima della rinomina mostra le righe grezze di Arturo"),
             ("barra.js", 'else if (c === "rinomina-progetto") apriRinomina(arg);', "il comando rinomina-<slug> non apre il dialogo"),
-            ("main.js", "rinominaprogetto: RinominaProgetto }", "main.js non registra il dialogo Rinomina"),
+            ("main.js", "rinominaprogetto: RinominaProgetto,", "main.js non registra il dialogo Rinomina"),
             ("casa.js", "rinomina: uno ? () => run(comandoRinomina(uno)) : null,", "Rinomina nella barra della selezione non apre il dialogo"),
             ("casa.js", "this.scelti = new Set([...this.scelti].map((k) => (k === rn.vecchio ? rn.nuovo : k)));", "la selezione tiene il nome vecchio dopo la rinomina"),
             ("menusessione.js", '{ verbo: "rinomina", testo: "Rinomina progetto…" }', 'il menu della tessera non ha "Rinomina progetto…"'),
