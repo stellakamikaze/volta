@@ -222,6 +222,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   il prompt (`uscitaIntatta`), e una lettura dell'elenco partita dopo dice che la sessione è viva
   (`passoDavanti`). Una sessione chiusa apposta resta chiusa. L'uscita ha due forme: "has exited." e "has exited —
   run `claude attach`…". Banco HZ358.
+- La ripresa dopo lo stop non crea una copia (18/12/2026, #7651): dopo `claude stop` l'elenco toglie subito il pid,
+  ma il processo vive ancora circa un secondo, e `claude --bg --resume` in quel momento dice "already running" e
+  copia la conversazione. Lo stop che passa da `PRIMA` di `volta_sonda.py` torna a processo finito, al più dopo
+  `USCITA_S` secondi. Congedo vero su sessioni di prova: prima 3 copie su 4, dopo 0 su 4. Banco HZ359.
 - La ripresa da sola (17/11/2026, #5882): una sessione riparte da sola solo se il turno è finito con un
   errore. La sonda legge dalla trascrizione l'ultimo messaggio di errore di Claude Code (`errore_api`):
   `rate_limit` è il limite d'uso, con l'ora di sblocco (`resetsAt`), e `server_error` è la connessione persa,
