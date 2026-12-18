@@ -18,7 +18,7 @@
 // Al più ogni minuto volta_davanti.py scrive su ogni macchina quale ha davanti la persona (l'ultima toccata, #5881),
 // in ~/.cache/volta-davanti/davanti.json: le sessioni lo leggono prima di aprire una pagina (giraDavanti).
 
-import { exec, readTextFile, writeTextFile, appHome, home, shared, setShared, watchFolder, notify, focused, terminals, spaces, window, setAgentOrder } from "herdr";
+import { exec, hc, readTextFile, writeTextFile, appHome, home, shared, setShared, watchFolder, notify, focused, terminals, spaces, window, setAgentOrder } from "herdr";
 import { impostaProgetti, gruppi, ordineGiro, statoGiro, passoGiro, GIRO_MS, sessioneDi, sessioneDavanti, titolo, clic, nuoveInAttesa, statiCorti, daPortare, daIniziare, nomeProgetto, progettoDi, chiusa, chiave, vociRipartenza, checklistMandata } from "./sessioni.js";
 import { entrate, fase, GUARDATA_OGNI_MS } from "./sessioni.js";
 import { segnaGuardata } from "./aperture.js";
@@ -30,7 +30,7 @@ import { cartellaHandoff, nomeFile, creaCartella, leggiGiu, scriviGiu } from "./
 import { bersaglio, passo } from "./microfono.js";
 import { run, panes, agents } from "herdr";
 import { normalizza, VERSIONE_SESSIONI } from "./sessioni.js";
-import { uscenti, nascitePerAvviso, congediOrfani, tocca, idsDaRileggere, daRiagganciare, primeNude, daChiudereVuote, schedeSpente, SCHEDA, daAllineare, daRinominare } from "./sessioni.js";
+import { uscenti, nascitePerAvviso, congediOrfani, tocca, idsDaRileggere, daRiagganciare, forseNuda, primeNude, uscitaIntatta, passoDavanti, shellPowerShell, daChiudereVuote, schedeSpente, SCHEDA, daAllineare, daRinominare } from "./sessioni.js";
 import { avvisoCore, conAgenti, firmaAgenti, conStatiHook, statiHookVivi } from "./sessioni.js";
 import { LETTURA_UF_MS, gruppiOrchestra } from "./sessioni.js";
 import { apriSessione, spostaScheda, riprendiSu, conArturo } from "./aperture.js";
@@ -195,6 +195,7 @@ export class Volta {
     this.segnate = {}; // indirizzo -> ms dell'ultima etichetta arturo.guardata scritta sul terminale
     this.riaggancioLavora = false; // l'ora di partenza mentre riagganciaNude lavora
     this.rilanciate = new Set(); // schede nude già rilanciate da riagganciaNude: si riprovano solo dopo che Claude è tornato
+    this.davantiNuda = null; // la scheda in primo piano rimasta con la shell: { a, vista, fatta } (riagganciaDavanti)
     this.provateNude = new Map(); // indirizzo -> ora dell'ultimo nuda() di riagganciaNude (primeNude, 12/12/2026)
     this.vuoteLavora = false; // l'ora di partenza mentre chiudiVuote lavora
     this.vuote = {}; // indirizzo -> { da, perche, k }: le schede nude di una sessione finita (daChiudereVuote)
@@ -259,6 +260,7 @@ export class Volta {
       this.segnaGuardata(k);
       if (k !== this.fuoco) { this.fuoco = k; cx.notify(); this.riaggancia(k, cx); }
       this.davanti(k);
+      this.riagganciaDavanti(cx);
     });
     cx.timer.every(OGNI_ANNULLO, (cx) => this.giraAnnullo(cx));
     cx.timer.every(OGNI_OCCUPATO, () => this.segnaOccupato());
@@ -458,6 +460,39 @@ export class Volta {
       }
       if (Object.keys(staccate).length) setShared("arturo.volta.staccate", { ...(shared("arturo.volta.staccate") ?? {}), ...staccate });
     } finally { lascia(this, "riaggancioLavora", mio); }
+  }
+
+  // La scheda che guardi, quando la sua sessione si riavvia da sola dopo un aggiornamento di Arturo (#7650): ogni
+  // secondo, senza processi finché la scheda non è nuda. Rilancia l'aggancio solo se sullo schermo c'è l'uscita di
+  // quella sessione, nella shell non c'è scritto niente, e una lettura partita dopo dice che la sessione è viva
+  // (passoDavanti). Una sessione chiusa dalla persona resta chiusa.
+  async riagganciaDavanti(cx) {
+    const a = focused()?.terminal ?? null;
+    const t = a && this.schede && a in this.schede ? terminals().find((x) => x.address === a) : null;
+    if (!t || !forseNuda(t)) { this.davantiNuda = null; return; }
+    if (this.davantiNuda?.a !== a) this.davantiNuda = { a, vista: 0, fatta: false };
+    const n = this.davantiNuda;
+    const passo = passoDavanti(n, this.lettaDa);
+    if (n.lavora || passo === "fatta" || passo === "aspetta" || !this.dati) return;
+    // Su Windows forseNuda dice sì anche a una scheda viva: lì si guarda lo schermo una volta per lettura
+    if (passo === "guarda" && shellPowerShell(t.argv?.[0]) && n.guardata === this.lettaDa) return;
+    n.guardata = this.lettaDa;
+    n.lavora = true;
+    try {
+      const occupate = new Set([this.congedi(), this.escono, this.sposto, this.apro, this.veglio, this.faccio].flatMap((o) => Object.keys(o ?? {})));
+      const c = daRiagganciare({ [a]: this.schede[a] }, this.dati.sessioni, Date.now(), { terminali: [t], staccate: shared("arturo.volta.staccate") ?? {}, occupate })[0];
+      if (passo === "rilancia" && c?.come !== "rilancia") return;
+      const r = (await nuda(a)) ? await hc(["read", a]) : null;
+      const intatta = r?.code === 0 && uscitaIntatta(r.stdout, this.schede[a]?.id);
+      if (this.davantiNuda !== n || focused()?.terminal !== a) return;
+      if (!intatta) { n.vista = 0; return; }
+      if (passo === "guarda") { n.vista = Date.now(); this.aggiorna(cx); return; }
+      n.fatta = true;
+      registra("riaggancio nudo", { macchina: c.s.host, sid: c.s.id, terminale: a, come: "davanti" });
+      this.apri(c.s, c.s.attach, false, cx, { dietro: true });
+    } catch (e) {
+      registra("riaggancio nudo", { terminale: a, come: "davanti", esito: "eccezione", errore: String(e?.message ?? e).slice(0, 160) });
+    } finally { n.lavora = false; }
   }
 
   // Una scheda staccata da staccaFerme torna in primo piano (un clic sulla scheda, ⌘⇧↓, ⌘↓ e ⌘↑): l'aggancio
@@ -867,6 +902,7 @@ export class Volta {
         // La lettura ha la sua guardia, letturaDa di leggiSenzaFermarsi.
         if (this.giroN === giro) this.inCorso = false;
         await this.leggiSenzaFermarsi(cx);
+        if (!this.errore) this.lettaDa = t0; // quando è partita l'ultima lettura buona (riagganciaDavanti)
         registra("giro lettura", { ms: Date.now() - t1, livello: "debug" });
       } finally {
         if (this.giroN === giro) this.inCorso = false;
