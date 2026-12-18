@@ -3060,6 +3060,7 @@ def riga():
     if v is None:
         return False
     return next((s for s in v if s.get("id") == sid), None)
+USCITA_S = 15
 SPENTA_MS = 10 * 60000
 def spente():
     # Le macchine che herdr-core di qui non raggiunge da almeno SPENTA_MS (hc machine ls, minuscole). Un errore
@@ -3221,7 +3222,29 @@ else:
     no("regola sconosciuta: %s" % regola)
 if verbo == "prova":  # solo il controllo, per il /fine scritto nella sessione viva (#7417)
     raise SystemExit(0)
-raise SystemExit(subprocess.call([cl, verbo, sid], stdin=subprocess.DEVNULL))
+rc = subprocess.call([cl, verbo, sid], stdin=subprocess.DEVNULL)
+# Dopo claude stop l'elenco toglie subito il pid, ma il processo vive ancora circa un secondo (2.1.352): una ripresa in
+# quel momento trova la sessione "already running" e ne crea una copia (#7651, 18/12/2026). Si torna a processo finito.
+def finito(p, entro=USCITA_S):
+    if os.name == "nt":  # lì os.kill(p, 0) terminerebbe il processo
+        import ctypes
+        k = ctypes.WinDLL("kernel32")
+        k.OpenProcess.restype = ctypes.c_void_p
+        h = k.OpenProcess(0x100000, False, p)  # SYNCHRONIZE
+        if h:
+            k.WaitForSingleObject(ctypes.c_void_p(h), int(entro * 1000))
+            k.CloseHandle(ctypes.c_void_p(h))
+        return
+    limite = time.monotonic() + entro
+    while time.monotonic() < limite:
+        try:
+            os.kill(p, 0)
+        except OSError:
+            return
+        time.sleep(0.1)
+if verbo == "stop" and rc == 0 and s and type(s.get("pid")) is int and s["pid"] > 0:
+    finito(s["pid"])
+raise SystemExit(rc)
 '''
 RIFIUTO = 75
 PRIMA = (PRIMA.replace("#CLAUDE#", CERCA_CLAUDE.strip()).replace("#ELENCO#", ELENCO.strip())
