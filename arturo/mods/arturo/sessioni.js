@@ -139,7 +139,12 @@ export function nomeAutomatico(s) {
 export function titolo(s) {
   // 22/11/2026: titoli già scritti come ": fare y" (compito() lasciava i due punti dopo il #): via la
   // punteggiatura in testa, come fa ora titolo-sessione.py.
-  const scritto = String(s.titolo ?? "").replace(/\s+/g, " ").trim().replace(/^[\s,;:.·|—–-]+/, "");
+  // "/inizio fenice -- fenice: apri la scheda" (#6927): è il prompt grezzo della nascita, col progetto due volte.
+  // Resta il compito dopo " -- ", senza --rotazione e senza il nome del progetto; senza compito resta com'è.
+  const grezzo = String(s.titolo ?? "").replace(/\s+/g, " ").trim();
+  const inizio = /^\/inizio (\S+) -- (?:--rotazione\s+)?(.+)$/.exec(grezzo);
+  const compito = !inizio ? grezzo : inizio[2].startsWith(`${inizio[1]}: `) ? inizio[2].slice(inizio[1].length + 2) : inizio[2];
+  const scritto = compito.replace(/^[\s,;:.·|—–-]+/, "");
   if (scritto) return scritto;
   const nome = String(s.nome ?? "").trim();
   if (!nomeAutomatico(s)) return nome;
