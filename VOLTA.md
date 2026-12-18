@@ -386,6 +386,14 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   anche il titolo nella scheda (`arturo progetti titolo`). Il nome vecchio resta valido in /inizio. Un progetto
   con la sua cartella nella base Arturo lo rifiuta, e il dialogo mostra le sue parole. Miscellanea non si
   rinomina. Banchi HZ221, HZ222, HZ223 e HZ224.
+- Skill (18/12/2026): l'icona nel piede, o `arturo.skill`, apre il pannello di `skillui.js` con tutte le skill che si
+  possono attivare su questa macchina, divise in sette categorie, con ricerca, descrizione, chi le fa partire e da dove
+  vengono. Invio o "Copia /nome" mette il comando negli appunti: il pannello non lancia e non spegne niente. L'elenco
+  lo legge `volta_skill.py` dai file di Claude Code a ogni apertura, e rispetta `enabledPlugins`, `skillOverrides` e
+  i `deny` di `settings.json`. Le skill di serie non hanno un file: stanno nella tabella `SERIE` dello script, da
+  rivedere quando Claude Code ne aggiunge (elenco vero: il messaggio `init` di `claude -p "/context" --output-format
+  stream-json --verbose`). Una skill nuova prende la categoria dalle parole di nome e descrizione (`PAROLE`). Quelle
+  di un solo progetto non ci sono. Le funzioni pure stanno in `skill.js`. Banco HZ357.
 - Cerca doppioni (21/11/2026, #6188): nella schermata Progetti (⌘T), accanto al titolo, il pulsante "Cerca
   doppioni" apre la revisione di `doppioniui.js` (`arturo.doppioni`). Legge `arturo progetti --json` e mostra le
   coppie che `doppioni()` di `doppioni.js` dà per probabili: un nome alternativo che è anche un progetto, lo

@@ -23,6 +23,7 @@ import { leggiUnisci, leggiLotto, leggiScartaDoppione, conArturo } from "./sessi
 import { apriUnisci } from "./unisci.js";
 import { apriLotto } from "./lotto.js";
 import { apriDoppioni } from "./doppioniui.js";
+import { apriSkill } from "./skillui.js";
 import { apriNuovoProgetto } from "./nuovoui.js";
 import { apriRinomina } from "./rinominaui.js";
 import { chiaveCoppia } from "./doppioni.js";
@@ -171,6 +172,7 @@ export class Barra {
     else if (c === "suggerimento") { const s = SUGGERIMENTI.find((x) => x.id === arg); if (s) this.lungo(c, cx, () => esegui(s)); }
     else if (c === "settimana") apriRevisione();
     else if (c === "guida") apriGuida(arg);
+    else if (c === "skill") apriSkill();
     else if (c === "nuova") this.lungo(c, cx, () => (arg ? nuova(decodifica(arg)) : nuova()));
     else if (c === "dove-scelta") apriSceltaMacchina();
     else if (c === "dove") setShared("arturo.dove", arg);
@@ -370,6 +372,7 @@ export class Piede {
     const note = aperteNote();
     return h_flex().size_full().bg(t.chrome).border_t(1).border_color(t.border).px(MARGINE - SPAZIO.s).gap(SPAZIO.xs).items_center()
       .child(pulsanteIcona("chiedi", "mods/arturo/chiedi.svg", "Cosa posso chiedere", () => apriSuggerimenti(), { misura: "piccolo" }))
+      .child(pulsanteIcona("apri-skill", "mods/arturo/skill.svg", "Skill", () => apriSkill(), { misura: "piccolo" }))
       .when(conArturo(shared("arturo.capacita")), (el) => el
       .child(pulsanteIcona("settimana", "mods/arturo/settimana.svg", "La settimana", () => apriRevisione(), { misura: "piccolo" })))
       // Le note alla maniera di Agentation: il clic apre l'elenco; la nota nuova parte dallo scatto della
