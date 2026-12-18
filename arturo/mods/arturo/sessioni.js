@@ -1595,13 +1595,33 @@ export function daChiudereVuote(dati, prima, adesso, opz = {}) {
   }
   return { chiudi, viste };
 }
+// Claude Code scrive l'uscita in due forme: "Session a1 has exited." e, dalla 2.1.352, anche "Session a1 has exited —
+// run `claude attach a1` to resume it." (#7650, 18/12/2026).
 // Nella shell rimasta nessuno ha scritto: dopo l'uscita della sessione c'è solo il prompt (al più la riga di
 // ssh e un prompt su due righe), o nient'altro che il prompt. Chi usa quella shell la tiene.
 export function shellIntatta(schermo) {
   const righe = String(schermo ?? "").replace(/\u001b\[[0-9;?<>]*[A-Za-z]/g, "").split(/\r?\n/).filter((r) => r.trim());
-  const i = righe.reduce((u, r, j) => (/^\s*Session [\w-]+ has exited\./.test(r) ? j : u), -1);
+  const i = righe.reduce((u, r, j) => (/^\s*Session [\w-]+ has exited(?:\.|\s+[—–-])/.test(r) ? j : u), -1);
   const dopo = righe.slice(i + 1).filter((r) => !/^\s*Connection to \S+ closed\./.test(r));
   return dopo.length >= 1 && dopo.length <= (i >= 0 ? 2 : 1) && /[%$#>❯]\s*$/.test(dopo[dopo.length - 1]);
+}
+
+// La scheda in primo piano dopo un riavvio della sua sessione (#7650, 18/12/2026): claude attach esce ("Session a1
+// has exited.") e la sessione continua in un processo nuovo. daRiagganciare lascia stare quella scheda, perché lì
+// la persona forse scrive nella shell. Vero solo se l'uscita è di quella sessione e dopo c'è solo il prompt.
+export function uscitaIntatta(schermo, id) {
+  const uscite = [...String(schermo ?? "").replace(/\u001b\[[0-9;?<>]*[A-Za-z]/g, "").matchAll(/^\s*Session ([\w-]+) has exited(?:\.|\s+[—–-])/gm)];
+  return uscite.length > 0 && uscite[uscite.length - 1][1] === id && shellIntatta(schermo);
+}
+
+// Il passo del riaggancio davanti. `n`: { a, vista, fatta } della scheda in primo piano, `lettaDa` quando è partita
+// l'ultima lettura buona dell'elenco. "guarda": la shell non è ancora stata vista. "aspetta": l'elenco è di prima
+// dell'uscita, e dice viva anche una sessione appena chiusa dalla persona: un aggancio la sveglierebbe.
+// "rilancia": una lettura partita dopo l'uscita. "fatta": già rilanciata, non si riprova finché Claude non torna.
+export function passoDavanti(n, lettaDa) {
+  if (n?.fatta) return "fatta";
+  if (!n?.vista) return "guarda";
+  return (lettaDa ?? 0) > n.vista ? "rilancia" : "aspetta";
 }
 
 // La scheda che va nello spazio del suo progetto (14/11/2026: "il progetto associato alle sessioni

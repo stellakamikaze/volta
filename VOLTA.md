@@ -216,6 +216,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   e dice "Si chiude fra N s · Annulla"; Sposta, il giro ⌘↓/⌘↑ e la ricerca usano `vis()` e non la vedono.
   Il clic sulla riga o ⌘Z (Ctrl+Alt+Z su Windows, comando `arturo.volta-annulla`) toglie il congedo e
   riapre la sessione con lo stesso gesto del clic. Niente conferma prima. Banco HZ159.
+- La scheda in primo piano dopo un riavvio della sua sessione (18/12/2026, #7650): Arturo riavvia da sola una
+  sessione in background dopo un aggiornamento, e `claude attach` esce. `riagganciaNude` pensa alle schede dietro,
+  `riagganciaDavanti` di `volta.js` a quella che guardi: sullo schermo c'è l'uscita di quella sessione e dopo solo
+  il prompt (`uscitaIntatta`), e una lettura dell'elenco partita dopo dice che la sessione è viva
+  (`passoDavanti`). Una sessione chiusa apposta resta chiusa. L'uscita ha due forme: "has exited." e "has exited —
+  run `claude attach`…". Banco HZ358.
 - La ripresa da sola (17/11/2026, #5882): una sessione riparte da sola solo se il turno è finito con un
   errore. La sonda legge dalla trascrizione l'ultimo messaggio di errore di Claude Code (`errore_api`):
   `rate_limit` è il limite d'uso, con l'ora di sblocco (`resetsAt`), e `server_error` è la connessione persa,
