@@ -75,6 +75,8 @@ export function instrada(c) {
   if (c === "chiedi") return { verbo: "chiedi", arg: null, lungo: false };
   // "suggerimento-<id>": una richiesta di "Cosa posso chiedere".
   if (c.startsWith("suggerimento-")) return { verbo: "suggerimento", arg: dopo("suggerimento-"), lungo: true };
+  // "skill": il pannello con tutte le skill attivabili su questa macchina (skillui.js, 18/12/2026).
+  if (c === "skill") return { verbo: "skill", arg: null, lungo: false };
   if (c === "settimana") return { verbo: "settimana", arg: null, lungo: false };
   // "guida" e "guida<N>": la guida, alla pagina N (da 1).
   if (/^guida\d?$/.test(c)) return { verbo: "guida", arg: Math.max(0, Number(dopo("guida") || 1) - 1), lungo: false };

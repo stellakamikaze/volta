@@ -138,7 +138,7 @@ export const SCHERMATE = {
   cambio: "Rinomina o sposta", nuovo: "Aggiungi un todo", azioni: "Menu del todo", "menu-sessione": "Menu della sessione",
   "menu-progetto": "Menu del progetto", "scelta-sposta": "Sposta su…", "scelta-sposta-tutto": "Sposta tutto su…",
   "scelta-macchina": "Nasce su", "impostazioni-menu": "Impostazioni", casa: "Tessere dei progetti",
-  "nuovo-progetto": "Nuovo progetto",
+  "nuovo-progetto": "Nuovo progetto", skill: "Skill",
 };
 
 // I nomi degli elementi come li legge la persona. Un elemento è un pezzo di una parte con un id suo: la
@@ -178,6 +178,7 @@ export const NOMI_ELEMENTO = {
   "ripartenza-barra": "Su cosa lavorare, chiusa", "ripartenza-apri": "Apri Su cosa lavorare", "ripartenza-riduci": "Riduci Su cosa lavorare",
   // gli altri dialoghi
   "cx-elenco": "Fonti del contesto", "cx-stato": "Stato del contesto", "cx-titolo": "Titolo del contesto", "cx-chiudi": "Chiudi",
+  "apri-skill": "Skill", "sk-elenco": "Elenco delle skill", "sk-categorie": "Categorie delle skill",
   "dp-elenco": "Coppie di doppioni", "dp-scartate": "Coppie scartate", "nuovo-aggiungi": "Aggiungi", "cambio-fai": "Conferma",
   "imp-versione": "Versione di Volta", "imp-grandezza": "Grandezza del testo", "imp-interlinea": "Interlinea del testo", "imp-contrasto": "Contrasto del testo", "note-elenco": "Elenco delle note", "settimana-elenco": "Elenco della settimana",
   "sposta-tutto-etichetta": "Sposta tutto su", "sposta-tutto": "Sposta tutto su",
@@ -217,6 +218,7 @@ const PREFISSI = [
   ["compito-r-", "Dove parte il compito"], ["cp-", "Progetto da scegliere"],
   ["cx-", "Fonte del contesto"], ["cx-t-", "Nome della fonte"], ["cx-d-", "Dettaglio della fonte"], ["cx-v-", "Anteprima della fonte"],
   ["cx-a-", "Apri la fonte"], ["cx-r-", "Riga dell'anteprima"], ["cx-w-", "Avviso del contesto"],
+  ["sk-", "Skill"], ["sk-cat-", "Categoria di skill"], ["sk-copia-", "Copia il comando"],
   ["dp-", "Coppia di doppioni"], ["dp-via-", "Coppia scartata"],
   ["un-", "Progetto da unire"], ["un-r-", "Cosa cambia"], ["un-a-", "Avviso dell'unione"],
   ["lt-", "Progetto che resta"], ["lt-r-", "Progetto del lotto"], ["lt-x-", "Togli dal lotto"], ["lt-a-", "Avviso del lotto"],

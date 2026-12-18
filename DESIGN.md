@@ -285,7 +285,7 @@ Volta è piatto a strati di tono. La profondità la fanno i fondi: `canvas` diet
 
 Tre raggi da `RAGGIO`: 6 per i controlli piccoli (pulsante piccolo, pastiglia, voce di menu), 8 per righe, pulsanti grandi, campi e schede, 10 per i riquadri (terminale, pannello Da fare, tessere, carta "Da dove partire"). Pallini, levetta e linee d'accento sono tondi (`rounded_full`). Le schede hanno solo gli angoli in alto arrotondati (`rounded_t(RAGGIO.riga)`) e il bordo su tre lati. I bordi sono sempre di 1 px.
 
-Le icone sono a tratto, 24 per 24 con tratto 1,5 (`defaults/mods/workspace-chrome/`, `ICONA()` in `comuni.js`), a 14 o 16 px (`ICONA_MISURA`). I segni propri del mod stanno in `arturo/mods/arturo/`: la stella del marchio (`stella.svg`), la stella a quattro punte che gira (`stella-lavora.svg`), Chiedi, Settimana, Guida, Sposta, Microfono.
+Le icone sono a tratto, 24 per 24 con tratto 1,5 (`defaults/mods/workspace-chrome/`, `ICONA()` in `comuni.js`), a 14 o 16 px (`ICONA_MISURA`). I segni propri del mod stanno in `arturo/mods/arturo/`: la stella del marchio (`stella.svg`), la stella a quattro punte che gira (`stella-lavora.svg`), Chiedi, Skill, Settimana, Guida, Sposta, Microfono.
 
 ### La figura dello stato vuoto
 Quando la ricerca delle tessere non trova niente, casa.js mostra uno schedario da biblioteca in isometria, 400 per 250 (`FIGURA`). Lo genera `scripts/volta-figura-vuoto.mjs` col kit di anatomy: camera isometrica (azimut 36, elevazione 32), solidi a facce tonali, linee di peso unico. Il cassetto è aperto e, al posto del progetto cercato, c'è la scheda di fuori: è l'unica parte accesa, nel colore dell'accento. Il disegno esce in due copie coi colori scritti dentro (`img/vuoto-scuro.svg`, `img/vuoto-chiaro.svg`, palette `TEMI` dello script). `FIGURA_VUOTO()` sceglie la copia dalla luminosità dello sfondo del tema.
@@ -321,7 +321,7 @@ Diretti e bassi: un'icona e un verbo. `pulsante()` e `pulsanteIcona()` in `comun
 - **Gruppi** (`volta.js`, `todo.js`): intestazione con padding 8 e 5 o 6, raggio 8, titolo `corpo` (Archivo nella colonna, Atkinson semibold in Da fare), conto in `dim` e freccia a destra.
 - **Fasce di Da fare** (`fasce.js`, `todo.js`): dentro un gruppo i titoli "In ritardo", "Oggi" e "Questa settimana" in `nota` semibold `dim` ("In ritardo" in `blocked`). In fondo "Più avanti · N" in `etichetta` e `muted` con la freccia, piegato da quattro voci in su. Il conto del gruppo dice le voci in vista, mai quelle rimandate. Lavoraci e Altro compaiono sopra la riga, in basso a destra: il titolo non cambia larghezza.
 - **Schede** (`Schede` in `testata.js`): la scheda aperta prende il fondo del terminale, ha il bordo su tre lati e una linea `accent` alta 2 in cima. Le altre restano su `chrome` in `muted`. La X compare al passaggio o da aperta. In fondo un `+` piccolo apre le tessere.
-- **Piede** (`Piede` in `barra.js`): una fila di icone piccole su `chrome` col filo in alto. Chiedi, Settimana, Note col conto, Guida; Impostazioni in fondo a destra col suo pallino.
+- **Piede** (`Piede` in `barra.js`): una fila di icone piccole su `chrome` col filo in alto. Chiedi, Skill, Settimana, Note col conto, Guida; Impostazioni in fondo a destra col suo pallino.
 - **Finestra Cerca** (`apri.js`): dialogo largo 560, fondo `popover`, padding 24. Righe alte 42, raggio 8, fondo `selected` sulla riga scelta.
 
 ### Segno di stato
