@@ -967,6 +967,7 @@ HZ207 le carte (22/11/2026): solo delle sessioni visibili; la vista non si svuot
 
 HZ208 titolo() di sessioni.js toglie la punteggiatura in testa a un titolo già scritto: ": Sistemare il
       giudice" diventa "Sistemare il giudice", "Step 3: fare" resta com'è (22/11/2026, #6357 step 3).
+      Di "/inizio X -- X: compito" resta il compito, senza --rotazione; "/inizio X" resta com'è (#6927).
 HZ209 il dialogo dei permessi (step 4 del piano dell'Orchestratore, #5501, con node): dialogoPermesso legge le due
       catture vere del 22/11 (Bash col No al 4, file nuovo col No al 3 e un'opzione su due righe), un dialogo
       vecchio più su nella storia non conta; permessoCombacia vuole lo stesso comando o lo stesso file, e un
@@ -6717,7 +6718,7 @@ def hz71(repo: Path, casa: Path) -> str | None:
             scheda = cartella / "conf/cache/scheda/abcd1234-intero.json"
             if not arturo:
                 # senza il plugin la sessione nasce lo stesso, il motivo esce in `scheda` e il file non c'è
-                if "scheda_file.py" not in str(d.get("scheda")) or scheda.exists():
+                if "Arturo" not in str(d.get("scheda")) or scheda.exists():
                     return f"nasci ({modo}) senza il plugin di Arturo scrive la scheda o non lo dice: {d}"
                 continue
             if d.get("scheda") or not scheda.exists() or json.loads(scheda.read_text(encoding="utf-8")).get("progetto") != "due-monti":
@@ -10117,7 +10118,7 @@ def hz89(repo: Path, casa: Path) -> str | None:
                      "d=base64.b64encode(json.dumps({'sid':'s1','spostata':'torre'}).encode()).decode()\n"
                      "print(subprocess.run([sys.executable,'-c',v.SEGNA,d],capture_output=True,text=True).stdout)")
             r = subprocess.run([sys.executable, "-c", senza, str(mod)], capture_output=True, text=True, timeout=60, env=env)
-            if "scheda_file.py" not in r.stdout or os.path.exists(os.path.join(t, "cache", "scheda", "s1.json")):
+            if "Arturo non c" not in r.stdout or os.path.exists(os.path.join(t, "cache", "scheda", "s1.json")):
                 return f"SEGNA senza il plugin di Arturo scrive lo stesso, o non lo dice: {(r.stdout or r.stderr).strip()[-200:]}"
     # la scheda appena chiusa da Volta non passa per quella della sessione arrivata con lo stesso id
     if "!(tolti[x.address] && Date.now() - tolti[x.address] < TOLTI_MS)" not in (mod / "dati.js").read_text(encoding="utf-8"):
@@ -11236,7 +11237,7 @@ def hz102(repo: Path, casa: Path) -> str | None:
     if g["ripulisci"] != [True, "", True]:
         return f"SGOMBRA non mette nello stash le modifiche arrivate: {g['ripulisci']}"
     if not arturo:
-        if "scheda_file.py" not in str(g["segna"]):
+        if "Arturo non c" not in str(g["segna"]):
             return f"SEGNA senza il plugin di Arturo non dà errore: {g['segna']}"
     elif g["segna"] != ["prova", "teletrasporto", False]:
         return f"SEGNA non porta il progetto come teletrasporto, o lascia il segno di /inizio: {g['segna']}"
@@ -18581,7 +18582,8 @@ def hz207(repo: Path, casa: Path) -> str | None:
 
 PROVA_TITOLO_PUNTI = """
 import * as m from %s;
-console.log(JSON.stringify([": Sistemare il giudice", " ; - fare y", "Step 3: fare y", "· Prova"]
+console.log(JSON.stringify([": Sistemare il giudice", " ; - fare y", "Step 3: fare y", "· Prova",
+  "/inizio fenice -- fenice: apri la scheda", "/inizio deck -- --rotazione Rifare le slide -- le ultime due", "/inizio volta"]
   .map((titolo) => m.titolo({ id: "aaaa1111", nome: "volta-x", titolo }))));
 """
 
@@ -18597,7 +18599,8 @@ def hz208(repo: Path, casa: Path) -> str | None:
     if r.returncode != 0:
         return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[:160]}"
     visti = json.loads(r.stdout.strip().splitlines()[-1])
-    attesi = ["Sistemare il giudice", "fare y", "Step 3: fare y", "Prova"]
+    attesi = ["Sistemare il giudice", "fare y", "Step 3: fare y", "Prova",
+              "apri la scheda", "Rifare le slide -- le ultime due", "/inizio volta"]
     return None if visti == attesi else f"titolo() coi due punti in testa: {visti}, atteso {attesi}"
 
 
@@ -18943,7 +18946,7 @@ def hz212(repo: Path, casa: Path) -> str | None:
         if pezzo in coda:
             return f"coda.js: {perche}"
     testata = (mod_ / "testata.js").read_text(encoding="utf-8")
-    if 'const progetto = direttore ? "Direttore" :' not in testata or '"Nessuna scheda aperta"' not in testata:
+    if 'const progetto = direttore ? "Direttore" :' not in testata or '"Nessuna sessione di Claude nelle schede"' not in testata:
         return "testata.js non dice Direttore col Direttore aperto, o la barra dice ancora \"Nessuna sessione aperta\""
     node = shutil.which("node")
     if not node:
@@ -20628,7 +20631,7 @@ def hz230(repo: Path, casa: Path) -> str | None:
     r = subprocess.run([sys.executable, "-c", PROVA_RADICE_VECCHIA, str(mod)], capture_output=True, text=True,
                        encoding="utf-8", env={**os.environ, "CLAUDE_CONFIG_DIR": str(conf)}, timeout=60)
     d = json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else {}
-    if d.get("file") is not None or "non trovato" not in d.get("perche", ""):
+    if d.get("file") is not None or "Arturo su questa macchina è vecchio" not in d.get("perche", ""):
         return f"radice verso una cartella senza plugin: {d or r.stderr[-200:]}"
     return None
 
@@ -25301,7 +25304,7 @@ VELENI = [
     ('HZ212', 'shared/volta/mods/arturo/tessere.js', '  if (ora && !era) return nascosto ? { fai: null, mio: false } : { fai: "layout.hide", mio: true };', '  if (ora && !era) return { fai: "layout.hide", mio: true };'),
     ('HZ212', 'shared/volta/mods/arturo/coda.js', '    if (d.fai) run(d.fai, { id: "pannello" });', ''),
     ('HZ212', 'shared/volta/mods/arturo/testata.js', '    const progetto = direttore ? "Direttore" : s ?', '    const progetto = s ?'),
-    ("HZ208", "shared/volta/mods/arturo/sessioni.js", '.trim().replace(/^[\\s,;:.·|—–-]+/, "");', '.trim();'),
+    ("HZ208", "shared/volta/mods/arturo/sessioni.js", 'compito.replace(/^[\\s,;:.·|—–-]+/, "");', 'compito;'),
     ('HZ203', 'shared/volta/mods/arturo/sessioni.js', '  if (r.vecchia) return "nonrispondono";', ''),
     ('HZ203', 'shared/volta/mods/arturo/sessioni.js', '  if (!s || s.vecchia) return n;', '  if (!s) return n;'),
     ('HZ203', 'shared/volta/mods/arturo/sessioni.js', '  return q > 0 && q * 1000 < mezzanotte(adesso) ? n : n + (Number(s.giudizi?.si) || 0);', '  return n + (Number(s.giudizi?.si) || 0);'),
@@ -26834,6 +26837,8 @@ VELENI = [
     ("HZ45", 'hooks/titolo-sessione.py', '        if " -- " in resto:\n            resto = resto.split(" -- ", 1)[1]\n', ''),
     ("HZ45", 'shared/volta/mods/arturo/volta_sonda.py', '            s["titolo"] = t.strip()[:80]', '            pass'),
     ("HZ45", 'shared/volta/mods/arturo/sessioni.js', '  if (scritto) return scritto;\n', ''),
+    ("HZ208", 'shared/volta/mods/arturo/sessioni.js', 'const compito = !inizio ? grezzo', 'const compito = true ? grezzo'),
+    ("HZ208", 'shared/volta/mods/arturo/sessioni.js', '(?:--rotazione\\s+)?', ''),
     ("HZ45", 'shared/volta/mods/arturo/volta.js', '=== "macchina" ? "macchina" : "progetto"', '=== "progetto" ? "progetto" : "macchina"'),
     ("HZ45", "shared/volta/mods/arturo/vista.js", "(s.titolo ? div().whitespace_normal() : div().truncate())", "div().truncate()"),
     ("HZ46", "shared/volta/mods/arturo/volta_sonda.py", 'tx[:400].rsplit(None, 1)[0] + "\\u2026"', 'tx[:400]'),
