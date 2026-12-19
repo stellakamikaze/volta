@@ -8735,6 +8735,17 @@ def hz75(repo: Path, casa: Path) -> str | None:
     scheda5(cache, "cccc3333-c", "volta-celeste", "cartella")  # un repo vero
     scheda5(cache, "dddd4444-d", "ClaudeCode", "cartella")     # la base di un'altra macchina: qui è una cartella come le altre
     scheda5(cache, "eeee5555-e", "due-monti", "inizio")
+    # le aree della cartella dei progetti (#7665): una sessione aperta in un'area non prende il nome dell'area;
+    # un progetto che si chiama come un'area ("gare" dentro "lavoro/gare") resta un progetto
+    (casa / "conf/data/progetti").mkdir(parents=True, exist_ok=True)
+    (casa / "conf/data/progetti/cartelle.json").write_text(json.dumps({
+        "aree": [{"id": "lavoro/gare"}], "cartelle": {"gare": {"area": "lavoro/gare"}}}), encoding="utf-8")
+    scheda5(cache, "llll1212-l", "gare", "cartella")
+    scheda5(cache, "mmmm1313-m", "gare", "cartella")
+    scheda5(cache, "nnnn1414-n", "lavoro", "cartella")
+    in_area = [fondo5("llll1212", "llll1212-l", cwd=str(casa / "Progetti/lavoro/gare")),
+               fondo5("mmmm1313", "mmmm1313-m", cwd=str(casa / "Progetti/lavoro/gare/gare")),
+               fondo5("nnnn1414", "nnnn1414-n", cwd=str(casa / "Progetti/lavoro"))]
     interattiva = {"sessionId": "eeee5555-e", "kind": "interactive", "status": "idle", "pid": os.getpid(), "cwd": "/p"}
     vecchio = time.time() - 20 * 86400
 
@@ -8763,9 +8774,13 @@ def hz75(repo: Path, casa: Path) -> str | None:
         per = leggi5(sonda, env, [fondo5("aaaa1111", "aaaa1111-a"), fondo5("bbbb2222", "bbbb2222-b"), fondo5("cccc3333", "cccc3333-c"),
                                   fondo5("dddd4444", "dddd4444-d"), interattiva, fondo5("ffff6666", "ffff6666-f"),
                                   fondo5("gggg7777", "gggg7777-g", state="done", startedAt=(time.time() - 10 * 86400) * 1000),
-                                  riusato, dopo_clear])
+                                  riusato, dopo_clear, *in_area])
     except RuntimeError as e:
         return str(e)
+    if per["llll1212"]["progetto"] is not None or per["nnnn1414"]["progetto"] is not None:
+        return f"un'area della cartella dei progetti passa per un progetto: {per['llll1212']['progetto']!r}, {per['nnnn1414']['progetto']!r}"
+    if per["mmmm1313"]["progetto"] != "gare":
+        return f"un progetto col nome di un'area perde il suo nome: {per['mmmm1313']['progetto']!r}"
     r = next((x for x in per.values() if x.get("sessionId") == "hhhh8888-h"), {})
     if r.get("progetto") != "volta-celeste" or r.get("titolo") or (cache / "titolo" / "hhhh8888-h.json").exists():
         return f"un'interattiva col pid di una sessione chiusa prima della sua nascita ne eredita progetto e nome: {r.get('progetto')!r}, {r.get('titolo')!r}"
@@ -11916,6 +11931,7 @@ def hz110(repo: Path, casa: Path) -> str | None:
                        encoding="utf-8", timeout=30)
     if r.returncode != 0:
         return f"LEGGI_CARTELLE non si legge: {r.stderr.strip()[:160]}"
+    elenco_py = r.stdout
     base = casa / "progetti"
     for i, nome in enumerate(("vecchio", "Città nuova", "_archivio", ".git")):
         (base / nome).mkdir(parents=True)
@@ -11924,6 +11940,25 @@ def hz110(repo: Path, casa: Path) -> str | None:
     r = subprocess.run([sys.executable, "-c", json.loads(r.stdout), str(base)], capture_output=True, text=True, timeout=30)
     if r.returncode != 0 or json.loads(r.stdout) != ["Città nuova", "vecchio"]:
         return f"cartelle() non elenca i progetti dal più recente: {(r.stdout or r.stderr).strip()[:160]}"
+    # le aree (#7665): un'area non è un progetto, i suoi progetti sì, col nome dell'elenco; un collegamento
+    # lasciato al posto vecchio non raddoppia il progetto
+    orsa = casa / "orsa-aree"
+    (orsa / "data/progetti").mkdir(parents=True)
+    (orsa / "data/progetti/cartelle.json").write_text(json.dumps({
+        "aree": [{"id": "lavoro/clienti"}, {"id": "personale"}],
+        "cartelle": {"sito-rossi": {"area": "lavoro/clienti"}, "diario": {"area": "personale"},
+                     "deck-rossi": {"area": "lavoro/clienti", "progetto": "rossi", "nome": "deck"},
+                     "landing-rossi": {"area": "lavoro/clienti", "progetto": "rossi", "nome": "landing"}}}), encoding="utf-8")
+    for i, nome in enumerate(("lavoro/clienti/sito-rossi", "lavoro/clienti/rossi/deck", "lavoro/clienti/rossi/landing", "personale/diario")):
+        (base / nome).mkdir(parents=True)
+        os.utime(base / nome, (1700000100 + i, 1700000100 + i))
+    if os.name != "nt":
+        (base / "diario").symlink_to(base / "personale/diario", target_is_directory=True)
+    r2 = subprocess.run([sys.executable, "-c", json.loads(elenco_py), str(base)], capture_output=True, text=True, timeout=30,
+                        env={**os.environ, "CLAUDE_CONFIG_DIR": str(orsa)})
+    atteso = ["diario", "landing-rossi", "deck-rossi", "sito-rossi", "Città nuova", "vecchio"]
+    if r2.returncode != 0 or json.loads(r2.stdout) != atteso:
+        return f"cartelle() non scende nelle aree della cartella dei progetti: {(r2.stdout or r2.stderr).strip()[:200]}, atteso {atteso}"
     shutil.copyfile(mod / "sessioni.js", casa / "sessioni.mjs")
     r = subprocess.run([node, "--input-type=module", "-e", PROVA_VOLO % json.dumps((casa / "sessioni.mjs").as_uri())],
                        capture_output=True, text=True, encoding="utf-8", timeout=30)
@@ -26371,6 +26406,8 @@ VELENI = [
     ('HZ74', 'shared/volta/mods/arturo/volta_sonda.py', '        if nuovo != {x: v for x, v in reg.items() if x != "quando"} and (len(nuovo) > 1 or reg):\n', '        if False:\n'),
     ('HZ75', 'shared/volta/mods/arturo/volta_sonda.py', '        elif s["progetto"] and s["progetto"].lower() in basi:', '        elif False:'),
     ('HZ75', 'shared/volta/mods/arturo/volta_sonda.py', 'for x in (base, casa)}', 'for x in (base,)}'),
+    ('HZ75', 'shared/volta/mods/arturo/volta_sonda.py', '        elif s["progetto"] and in_area(s.get("cwd")):', '        elif False:'),
+    ('HZ75', 'shared/volta/mods/arturo/volta_sonda.py', '            rel |= {"/".join(pezzi[:n]) for n in range(1, len(pezzi) + 1)}', '            rel |= {"/".join(pezzi)}'),
     ('HZ75', 'shared/volta/mods/arturo/volta_sonda.py', 's["progetto"].lower() in basi:', 's["progetto"] in basi:'),
     ('HZ75', 'shared/volta/mods/arturo/volta_sonda.py', '        base = json.load(fh).get("base")\n', '        base = None\n'),
     ('HZ75', 'shared/volta/mods/arturo/volta_sonda.py', '("pid-%d" % s["pid"] if isinstance(s.get("pid"), int) else None)', 'None'),
@@ -26647,7 +26684,9 @@ VELENI = [
     ("HZ257", "shared/volta/mods/arturo/nota.js", "if not os.path.exists(os.path.join(d, 'nota.json')):", "if True:"),
     ("HZ257", "shared/volta/mods/arturo/nota.js", " and os.path.isfile(png) else 1)", " else 1)"),
     ("HZ257", "shared/volta/mods/arturo/nota.js", 'screenshot: scatto ? "finestra.png" : null', 'screenshot: "finestra.png"'),
-    ("HZ110", "shared/volta/mods/arturo/dati.js", "o.append((-os.path.getmtime(p), n))", "o.append((os.path.getmtime(p), n))"),
+    ("HZ110", "shared/volta/mods/arturo/dati.js", "min(o.get(posti.get(r, n), 0), -os.path.getmtime(p))", "max(o.get(posti.get(r, n), 0), os.path.getmtime(p))"),
+    ("HZ110", "shared/volta/mods/arturo/dati.js", "if r in aree and fondo < 6: giro(r, fondo + 1)", "if False: giro(r, fondo + 1)"),
+    ("HZ110", "shared/volta/mods/arturo/dati.js", "else: o[posti.get(r, n)] =", "else: o[n] ="),
     ("HZ255", "shared/volta/mods/arturo/notaui.js", 'const progetto = progettoNota(c.note_progetto, eProgetto(s) ? s.name : null);', 'const progetto = progettoNota(c.note_progetto, s && !s.machine && s.named ? s.name : null);'),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", 'const atteso = (t) => `--titolo-atteso=${t.titolo}`;', 'const atteso = (t) => `--titolo=${t.titolo}`;'),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", '...(testo ? ["--", testo] : [])', '...(testo ? [testo] : [])'),

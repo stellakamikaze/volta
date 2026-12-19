@@ -1061,15 +1061,39 @@ export async function nomiProgetti() {
 
 // Le cartelle della base dei progetti, dalla più recente. Python e non `ls`, che su Windows non c'è (#7492);
 // in JSON, così un nome con gli accenti arriva intero da ogni console.
+// Se la persona ha diviso la cartella in aree (data/progetti/cartelle.json nella cartella di Claude, lo stesso
+// elenco che legge Arturo, #7665) scende nelle aree: un'area non è un progetto, e una cartella che nell'area ha
+// un nome corto ("deck" dentro "rossi") esce col nome dell'elenco. Senza elenco resta il primo livello.
 export const LEGGI_CARTELLE = [
   "import json, os, sys",
-  "o = []",
-  "for n in os.listdir(sys.argv[1]):",
-  "    p = os.path.join(sys.argv[1], n)",
-  "    try:",
-  "        if n[0] not in '._' and os.path.isdir(p): o.append((-os.path.getmtime(p), n))",
-  "    except OSError: pass",
-  "print(json.dumps([n for _, n in sorted(o)]))",
+  "base, aree, posti = sys.argv[1], set(), {}",
+  "try:",
+  "    with open(os.path.join(os.environ.get('CLAUDE_CONFIG_DIR') or os.path.expanduser('~/.claude'), 'data', 'progetti', 'cartelle.json'), encoding='utf-8') as fh:",
+  "        d = json.load(fh)",
+  "    for a in d.get('aree') or []:",
+  "        p = [x for x in str(a.get('id')).split('/') if x]",
+  "        aree |= {'/'.join(p[:n]) for n in range(1, len(p) + 1)}",
+  "    g = {}",
+  "    for n, v in (d.get('cartelle') or {}).items():",
+  "        g.setdefault((v.get('area'), v.get('progetto') or n), []).append(n)",
+  "    for (a, p), nn in g.items():",
+  "        if len(nn) > 1: aree.add('%s/%s' % (a, p))",
+  "        for n in nn: posti['%s/%s' % (a, p) if len(nn) == 1 else '%s/%s/%s' % (a, p, d['cartelle'][n].get('nome') or n)] = n",
+  "except Exception: aree, posti = set(), {}",
+  "o = {}",
+  "def giro(rel, fondo):",
+  "    try: voci = os.listdir(os.path.join(base, rel))",
+  "    except OSError: return",
+  "    for n in voci:",
+  "        r = rel + '/' + n if rel else n",
+  "        p = os.path.join(base, r)",
+  "        try:",
+  "            if n[0] in '._' or not os.path.isdir(p): continue",
+  "            if r in aree and fondo < 6: giro(r, fondo + 1)",
+  "            else: o[posti.get(r, n)] = min(o.get(posti.get(r, n), 0), -os.path.getmtime(p))",
+  "        except OSError: pass",
+  "giro('', 0)",
+  "print(json.dumps([n for _, n in sorted((t, n) for n, t in o.items())]))",
 ].join("\n");
 export async function cartelle() {
   try {
