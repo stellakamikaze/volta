@@ -81,7 +81,8 @@ Con --scrivi il file nasce appena risponde questa macchina e si riscrive a ogni 
 Progetto e nome restano col lavoro: la sonda tiene su ogni macchina un registro per lavoro
 (<cartella di Claude>/cache/volta-lavori/<id del lavoro>.json), perché /clear cambia il sessionId e la
 scheda nuova riparte dalla cartella. Con fonte "cartella" e senza registro la cartella base dei progetti
-non è un progetto: la riga esce con progetto vuoto ("Senza progetto").
+non è un progetto: la riga esce con progetto vuoto ("Senza progetto"). Lo stesso per una sessione aperta in
+un'area della cartella dei progetti (data/progetti/cartelle.json della cartella di Claude, #7665).
 Una lettura dura al più ATTESA_LETTURA secondi, macchine lente comprese (VOLTA_ATTESA_LETTURA la cambia).
 Per le prove: VOLTA_HC (il comando hc), VOLTA_SONDA_LOCALE (un JSON al posto della sonda di questa macchina).
 """
@@ -456,6 +457,34 @@ except (OSError, ValueError, AttributeError):
 if not isinstance(base, str) or not base:
     base = os.environ.get("PROJECTS_BASE") or os.path.join(casa, "Documents", "ClaudeCode")
 basi = {os.path.basename(os.path.normpath(os.path.expanduser(x))).lower() for x in (base, casa)}
+# Le aree della cartella dei progetti (#7665): la persona può dividere i progetti in aree ("lavoro/clienti"),
+# scritte in <cartella di Claude>/data/progetti/cartelle.json, lo stesso elenco che legge Arturo (hooks/radici.py).
+# Un'area, un suo pezzo ("lavoro") e un progetto con più cartelle tengono progetti e non lo sono. Vale il
+# percorso, non il nome: "gare" può essere un'area e anche un progetto. Senza elenco l'insieme è vuoto.
+def leggi_aree():
+    try:
+        with open(os.path.join(radice, "data", "progetti", "cartelle.json"), encoding="utf-8") as fh:
+            d = json.load(fh)
+        rel, gruppi = set(), {}
+        for a in d.get("aree") or []:
+            pezzi = [x for x in str(a.get("id") if isinstance(a, dict) else a).split("/") if x]
+            rel |= {"/".join(pezzi[:n]) for n in range(1, len(pezzi) + 1)}
+        for n, v in (d.get("cartelle") or {}).items():
+            gruppi.setdefault((v.get("area"), v.get("progetto") or n), []).append(n)
+        rel |= {"%s/%s" % k for k, v in gruppi.items() if len(v) > 1 and k[0] in rel}
+    except (OSError, ValueError, AttributeError, TypeError):
+        return set()
+    sotto = os.path.expanduser(base)
+    fuori = set()
+    for r in rel:
+        p = os.path.join(sotto, *r.split("/"))
+        fuori |= {os.path.normcase(os.path.normpath(p)), os.path.normcase(os.path.realpath(p))}
+    return fuori
+aree = leggi_aree()
+def in_area(cwd):
+    if not aree or not isinstance(cwd, str) or not cwd:
+        return False
+    return os.path.normcase(os.path.normpath(cwd)) in aree or os.path.normcase(os.path.realpath(cwd)) in aree
 def lavoro_di(s):
     if not s.get("sessionId"):
         return None
@@ -795,6 +824,8 @@ for s in sessioni:
         if nuovo.get("progetto"):
             s["progetto"] = nuovo["progetto"].strip()[:60]
         elif s["progetto"] and s["progetto"].lower() in basi:
+            s["progetto"] = None
+        elif s["progetto"] and in_area(s.get("cwd")):
             s["progetto"] = None
     # Un'interattiva partita nella shell di una scheda di Herdr porta nell'ambiente il nome di quel
     # terminale: Volta la porta davanti col clic invece di rimandare a "un Terminale" (11/11/2026).
