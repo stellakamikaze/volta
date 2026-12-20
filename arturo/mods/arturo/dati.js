@@ -342,11 +342,12 @@ export const chiave = (p) => slug(p.slug || p.nome);
 
 // Un progetto può avere più nomi nella fonte dei task (la commessa e l'area: "gare (commessa:31)" e "gare"). La
 // voce `v` li tiene tutti in `nomi` e somma i conti: prima restava il primo, e il pannello Da fare perdeva i todo
-// degli altri (#7699). `nome` serve a scrivere: vince quello fatto come uno slug. La riga scritta vince sulla calcolata.
+// degli altri (#7699). `nome` serve a scrivere: con più nomi è la chiave del progetto, perché gli altri possono essere
+// di un progetto unito a questo, e il todo nuovo finirebbe lì (#7702). La riga scritta vince sulla calcolata.
 function stessoProgetto(v, p, c) {
   v.nomi.push(p.nome);
   for (const g of ["tu", "decidi", "io", "fermo"]) v[g] += c?.[g] ?? 0;
-  if (slug(v.nome) !== v.nome && slug(p.nome) === p.nome) v.nome = p.nome;
+  v.nome = v.chiave;
   if (v.calcolato && !p.calcolato && p.riga) { v.riga = p.riga; v.calcolato = false; }
 }
 
