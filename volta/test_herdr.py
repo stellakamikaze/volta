@@ -9489,6 +9489,9 @@ console.log(JSON.stringify({
   nomi: progetti({ oggi: "2026-12-20", gruppi: [{ tipo: "tu", todo: [{ id: 1, progetto: "Studio Alfa" }, { id: 2, progetto: "sa" }] }, { tipo: "io", todo: [{ id: 3, progetto: "sa" }] }],
     progetti: [{ nome: "Studio Alfa", slug: "", riga: "calcolata", calcolato: true }, { nome: "sa", slug: "", riga: "scritta", calcolato: false }] },
     { memoria: [{ slug: "studio-alfa", alias: ["sa"] }] }).filter((p) => p.chiave === "studio-alfa").map((p) => [p.nome, p.nomi, p.tu, p.io, p.riga]),
+  scrive: progetti({ oggi: "2026-12-20", gruppi: [], progetti: ["unito", "capo", "uno", "due", "di-prima"].map((nome) => ({ nome, slug: nome })) },
+    { memoria: [{ slug: "capo", alias: ["unito"] }, { slug: "raccolta", alias: ["uno", "due"] }, { slug: "nuovo", alias: ["di-prima"] }] })
+    .filter((p) => p.nomi).map((p) => [p.chiave, p.nome]),
   unite: ((v) => [v.gruppi.map((g) => [g.tipo, g.todo.map((t) => t.id)]), v.progetti.length])(unisciViste([
     { gruppi: [{ tipo: "tu", todo: [{ id: 1 }] }, { tipo: "io", todo: [] }], progetti: [{}] },
     { gruppi: [{ tipo: "tu", todo: [{ id: 1 }, { id: 2 }] }, { tipo: "io", todo: [{ id: 3 }] }], progetti: [{}] }])),
@@ -9534,8 +9537,10 @@ def hz84(repo: Path, casa: Path) -> str | None:
         return f"eProgetto: {d['e']}"
     if d["p"] != ["volta", "arturo", None, None, None, None]:
         return f"progettoSpazio: {d['p']}: il pannello Da fare resta vuoto davanti a uno spazio di un'altra macchina"
-    if d["nomi"] != [["sa", ["Studio Alfa", "sa"], 2, 1, "scritta"]]:
+    if d["nomi"] != [["studio-alfa", ["Studio Alfa", "sa"], 2, 1, "scritta"]]:
         return f"un progetto con due nomi nella fonte perde i todo di uno: {d['nomi']}"
+    if d["scrive"] != [["nuovo", "di-prima"], ["capo", "capo"], ["raccolta", "raccolta"]]:
+        return f"Aggiungi scrive il todo sotto il nome di un progetto unito: {d['scrive']}"
     if d["unite"] != [[["tu", [1, 2]], ["io", [3]]], 2]:
         return f"unisciViste: {d['unite']}"
     if "const r = await todoDi(p);" not in pannello or "if (codaMostrata(layout())) return TUTTI;" not in corpo:
