@@ -264,6 +264,11 @@ export const libero = (nome) => slug(nome) === "senza-progetto";
 // non ha todo e non va fra i progetti della barra.
 export const eProgetto = (s) => Boolean(s) && !s.machine && Boolean(s.named) && !libero(s.name);
 
+// Il progetto dello spazio `s`, anche su un'altra macchina (#5802), o null. È quello del pannello Da fare: i todo
+// si leggono da qui per nome, dovunque stia lo spazio. Con eProgetto, il pannello restava vuoto
+// davanti a ogni sessione di un'altra macchina (20/12/2026).
+export const progettoSpazio = (s) => (s?.named && !libero(s.name) ? slug(s.name) : null);
+
 // La chiave di un progetto: un nome alternativo ("volta-celeste") porta alla chiave della scheda ("volta"),
 // così il progetto trova il suo spazio e non uno che ha per nome l'alternativo (progettoDi di sessioni.js).
 export const canonico = (nome) => progettoDi(nome, shared("arturo.progetti")).chiave;
@@ -278,6 +283,12 @@ export function spazio(nome, macchina = null, progetti = undefined) {
   const k = progettoDi(nome, m).chiave;
   const dove = (s) => (macchina ? s.machine === macchina : !s.machine);
   return k ? spaces().find((s) => dove(s) && !libero(s.name) && progettoDi(s.name, m).chiave === k) : undefined;
+}
+
+// Lo spazio del progetto dovunque sia: quello di questo computer, altrimenti quello nel core di un'altra macchina.
+export function spazioOvunque(nome, progetti = undefined) {
+  const m = progetti ?? shared("arturo.progetti");
+  return spazio(nome, null, m) ?? spaces().map((x) => x.machine).filter(Boolean).map((h) => spazio(nome, h, m)).find(Boolean);
 }
 
 export const PAROLE = {

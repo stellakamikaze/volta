@@ -7,7 +7,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, spaces, shared, setShared, notify } from "herdr";
-import { todo, slug, spazio, statoSpazio, eProgetto, PAROLE, titoloTodo } from "./dati.js";
+import { todo, spazioOvunque, statoSpazio, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
 import { apri } from "./aperture.js";
 import { ICONA, colore, pulsante } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PALLINO, ICONA_MISURA } from "./misure.js";
@@ -27,7 +27,7 @@ const CASELLA = 18;
 export async function lavoraSu(progetto, item) {
   const scelto = { id: item.id, titolo: item.titolo };
   const g = inizia(item);
-  if (!g) return apri(progetto, spazio(progetto) ? undefined : scelto);
+  if (!g) return apri(progetto, spazioOvunque(progetto) ? undefined : scelto);
   const r = await todo(g.argv);
   setShared("arturo.scritto", Date.now());
   if (!r.ok && r.codice === 2) {
@@ -53,7 +53,7 @@ export class Todo {
       const letto = `${shared("arturo.letto")}:${shared("arturo.scritto")}`;
       if (p !== this.progetto || letto !== this.letto) { if (p !== this.progetto) this.piega(); this.progetto = p; this.letto = letto; this.carica(cx); }
       // La riga di un todo in corso segue la sessione: lavora, aspetta te, chiusa.
-      const sessione = p ? statoSpazio(spazio(p)) ?? "chiusa" : null;
+      const sessione = p ? statoSpazio(spazioOvunque(p)) ?? "chiusa" : null;
       if (sessione !== this.sessione) { this.sessione = sessione; cx.notify(); }
     });
     this.progetto = this.attivo();
@@ -68,8 +68,7 @@ export class Todo {
   }
 
   attivo() {
-    const s = spaces().find((x) => x.active);
-    return eProgetto(s) ? slug(s.name) : null;
+    return progettoSpazio(spaces().find((x) => x.active));
   }
 
   carica(cx) {
@@ -112,10 +111,10 @@ export class Todo {
     });
   }
 
-  // Lo spazio del progetto, letto una volta per disegno da render(): spazio() copia arturo.progetti
+  // Lo spazio del progetto, letto una volta per disegno da render(): spazioOvunque() copia arturo.progetti
   // (decine di KB) a ogni chiamata, e lavoro() e parola() lo chiedevano per ogni riga (#7033).
   qui() {
-    return this.spazioDisegno !== undefined ? this.spazioDisegno : spazio(this.progetto);
+    return this.spazioDisegno !== undefined ? this.spazioDisegno : spazioOvunque(this.progetto);
   }
 
   // Cosa fa Claude su un todo in corso: lo dice la sessione del progetto, se è aperta.
@@ -244,7 +243,7 @@ export class Todo {
   render() {
     const t = theme();
     const progetti = this.progetto ? shared("arturo.progetti") : null;
-    this.spazioDisegno = this.progetto ? spazio(this.progetto, null, progetti) ?? null : null;
+    this.spazioDisegno = this.progetto ? spazioOvunque(this.progetto, progetti) ?? null : null;
     const info = progetti?.[this.progetto];
     const cima = this.vista && !this.errore ? this.partenza(t) : null;
     const perTe = this.vista && !this.errore ? riassunto(this.vista, this.fatti) : null;

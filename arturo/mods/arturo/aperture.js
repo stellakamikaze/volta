@@ -6,7 +6,7 @@
 
 import { exec, readTextFile, home, hc, spaces, agents, run, notify, shared, setShared, terminals, focused } from "herdr";
 import { macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, suaScheda, unaPerConversazione, titoloFork, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, slug, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, daAgganciare, gruppi, visibili, tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, sa, normalizza, senzaArturo, GUARDATA } from "./sessioni.js";
-import { ETICHETTA, SPAZIO_LIBERO, altreMacchine, arturo, cacheVolta, canonico, chiudiSchede, comando, config, dove, elencoVolta, esito, ioQui, libero, mostra, nomeMacchina, nuda, pausa, prima, registra, richiesta, schedaAgganciata, schedeDi, schedeDiClaude, spazio, statoAgganciata, trovaProgetti } from "./dati.js";
+import { ETICHETTA, SPAZIO_LIBERO, altreMacchine, arturo, cacheVolta, canonico, chiudiSchede, comando, config, dove, elencoVolta, esito, ioQui, libero, mostra, nomeMacchina, nuda, pausa, prima, registra, richiesta, schedaAgganciata, schedeDi, schedeDiClaude, spazio, spazioOvunque, statoAgganciata, trovaProgetti } from "./dati.js";
 
 // La sessione agganciata nella scheda `g` come la elenca Volta (sessioni.json in cacheVolta()), o null.
 // Lo stesso id su due macchine (#5634): decide la scheda (etichetta e argv), poi la copia che non è ferma.
@@ -80,7 +80,7 @@ async function gruppoDel(nome) {
 async function apriSpazio(nome, todoScelto) {
   nome = canonico(nome);
   // senza uno spazio qui, quello del progetto nel core di un'altra macchina (aggancia, #5802)
-  const s = spazio(nome) ?? spaces().map((x) => x.machine).filter(Boolean).map((m) => spazio(nome, m)).find(Boolean);
+  const s = spazioOvunque(nome);
   if (s) {
     run("space.select", { id: s.id });
     if (!todoScelto) return;
