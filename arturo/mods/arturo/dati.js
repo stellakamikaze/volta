@@ -265,8 +265,8 @@ export const libero = (nome) => slug(nome) === "senza-progetto";
 export const eProgetto = (s) => Boolean(s) && !s.machine && Boolean(s.named) && !libero(s.name);
 
 // Il progetto dello spazio `s`, anche su un'altra macchina (#5802), o null. È quello del pannello Da fare: i todo
-// si leggono da qui per nome, dovunque stia lo spazio. Con eProgetto, dal MacBook il pannello restava vuoto
-// davanti a ogni sessione del Mac mini (20/12/2026).
+// si leggono da qui per nome, dovunque stia lo spazio. Con eProgetto, il pannello restava vuoto
+// davanti a ogni sessione di un'altra macchina (20/12/2026).
 export const progettoSpazio = (s) => (s?.named && !libero(s.name) ? slug(s.name) : null);
 
 // La chiave di un progetto: un nome alternativo ("volta-celeste") porta alla chiave della scheda ("volta"),
