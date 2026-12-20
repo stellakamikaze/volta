@@ -154,7 +154,7 @@ export const NOMI_ELEMENTO = {
   dafare: "Mostra o nascondi Da fare", cambiamenti: "Mostra o nascondi cosa è cambiato",
   "stato-sessioni": "Sessioni aperte", "stato-aspettano": "Sessioni che ti aspettano", "stato-lavoro": "Sessioni al lavoro",
   "stato-finito": "Sessioni che hanno finito", "stato-note": "Note aperte", "stato-tasti": "Tasti",
-  "todo-titolo": "Titolo di Da fare", "todo-progetto": "Progetto di Da fare", "todo-riga": "Stato del progetto", "todo-conto": "Conto delle cose per te",
+  "todo-titolo": "Titolo di Da fare", "todo-progetto": "Progetto di Da fare", "todo-tutti": "Tutti i progetti in Da fare", "todo-riga": "Stato del progetto", "todo-conto": "Conto delle cose per te",
   "todo-aggiungi": "Aggiungi un todo", partenza: "Da dove partire", "partenza-lavoraci": "Lavoraci",
   "marchio-nome": "Nome dell'app", "progetti-vuoto": "Elenco dei progetti vuoto", "progetti-errore": "Elenco dei progetti non letto", "dove-etichetta": "Etichetta Nasce su",
   "volta-titolo": "Titolo Tutte le sessioni", "volta-conto": "Conto delle sessioni", "volta-vuoto": "Elenco delle sessioni vuoto",

@@ -10,6 +10,8 @@ const PRESTO = 7;
 export const POI_APERTE = 3;
 // Quante voci di "Ci pensa Claude" si vedono prima di "Mostra le altre".
 export const IO_MAX = 10;
+// Nel Direttore, coi todo di tutti i progetti, ogni gruppo parte da IO_MAX voci e ne aggiunge tante per clic.
+export const ALTRE = 40;
 
 const PRIORITA = { alta: 0, media: 1, bassa: 2 };
 const giorni = (t) => (typeof t?.giorni === "number" ? t.giorni : null);
@@ -32,8 +34,16 @@ export function ordina(lista) {
   }).map((x) => x[4]);
 }
 
-// Le voci di un gruppo divise per fascia: { ritardo, oggi, settimana, poi }.
+// Le voci di un gruppo divise per fascia: { ritardo, oggi, settimana, poi }. Il conto si tiene per elenco: il
+// pannello ridisegna a ogni passaggio del puntatore, e nel Direttore le voci sono più di mille.
+const divise = new WeakMap();
 export function dividi(lista) {
+  if (!lista) return dividi([]);
+  if (!divise.has(lista)) divise.set(lista, spartisci(lista));
+  return divise.get(lista);
+}
+
+function spartisci(lista) {
   const out = { ritardo: [], oggi: [], settimana: [], poi: [] };
   for (const t of ordina(lista)) out[fascia(t)].push(t);
   return out;
@@ -41,9 +51,10 @@ export function dividi(lista) {
 
 // I conti di un gruppo: `vista` le voci non rimandate, `ritardo` e `poi`. Le spuntate (`fatti`) non contano.
 export function conti(lista, fatti = new Set()) {
-  const d = dividi((lista ?? []).filter((t) => !fatti.has(t.id)));
-  return { ritardo: d.ritardo.length, oggi: d.oggi.length, settimana: d.settimana.length, poi: d.poi.length,
-    vista: d.ritardo.length + d.oggi.length + d.settimana.length };
+  const d = dividi(lista);
+  const n = (f) => d[f].filter((t) => !fatti.has(t.id)).length;
+  const [ritardo, oggi, settimana, poi] = [n("ritardo"), n("oggi"), n("settimana"), n("poi")];
+  return { ritardo, oggi, settimana, poi, vista: ritardo + oggi + settimana };
 }
 
 // Il conto accanto al nome del gruppo. Un gruppo chiuso dice anche i ritardi, che non si vedono.
@@ -56,8 +67,12 @@ export function contoGruppo(lista, fatti, aperto) {
 // La riga sotto il nome del progetto: quante voci aspettano la persona (gesti e decisioni), per fascia.
 // null se non ce ne sono. Ogni pezzo ha spazi che non vanno a capo: "34 più avanti" resta intero.
 export function riassunto(vista, fatti = new Set()) {
-  const sue = (vista?.gruppi ?? []).filter((g) => g.tipo === "tu" || g.tipo === "decidi").flatMap((g) => g.todo ?? []);
-  const c = conti(sue, fatti);
+  const c = { ritardo: 0, oggi: 0, settimana: 0, poi: 0 };
+  for (const g of vista?.gruppi ?? []) {
+    if (g.tipo !== "tu" && g.tipo !== "decidi") continue;
+    const suoi = conti(g.todo, fatti);
+    for (const f of Object.keys(c)) c[f] += suoi[f];
+  }
   const pezzi = [[c.ritardo, "in ritardo"], [c.oggi, "oggi"], [c.settimana, "questa settimana"], [c.poi, "più avanti"]]
     .filter(([n]) => n > 0).map(([n, cosa]) => `${n} ${cosa}`.replaceAll(" ", "\u00a0"));
   return pezzi.length ? `Per te: ${pezzi.join(" · ")}` : null;

@@ -38,14 +38,15 @@ export const senzaCoda = (lay) => Boolean(lay) && !haCoda(lay);
 // Il Direttore è mostrato: lo stack "lavoro" ha "coda" come figlio attivo.
 export const codaMostrata = (lay) => haCoda(lay) && nodo(lay, STACK).active === CODA;
 
-// Il pannello Da fare si nasconde mentre il Direttore è aperto e torna com'era all'uscita (step 5 del piano del
-// Direttore, 22/11/2026): col Direttore aperto diceva solo "Apri un progetto a sinistra". `era` e `ora`: il
-// Direttore mostrato al giro prima e adesso; `nascosto`: il pannello adesso; `mio`: l'ha nascosto il Direttore.
+// Col Direttore aperto il pannello Da fare elenca i todo di tutti i progetti (#7699, 20/12/2026; dal 22/11 si
+// nascondeva, perché diceva solo "Apri un progetto a sinistra"). Se era nascosto si mostra, e torna nascosto
+// all'uscita. `era` e `ora`: il Direttore mostrato al giro prima e adesso; `nascosto`: il pannello adesso; `mio`:
+// l'ha mostrato il Direttore; `arturo`: la CLI c'è, e senza il pannello resta nascosto (pannelloConArturo).
 // Torna { fai, mio }: fai è il comando di Herdr da lanciare ("layout.hide" o "layout.show") o null. Un pannello
-// già nascosto resta com'è all'uscita; uno riaperto a mano col Direttore aperto non si tocca.
-export function pannelloConCoda(era, ora, nascosto, mio) {
-  if (ora && !era) return nascosto ? { fai: null, mio: false } : { fai: "layout.hide", mio: true };
-  if (!ora && era) return { fai: mio && nascosto ? "layout.show" : null, mio: false };
+// chiuso a mano col Direttore aperto non si tocca.
+export function pannelloConCoda(era, ora, nascosto, mio, arturo = true) {
+  if (ora && !era) return nascosto && arturo ? { fai: "layout.show", mio: true } : { fai: null, mio: false };
+  if (!ora && era) return { fai: mio && !nascosto ? "layout.hide" : null, mio: false };
   return { fai: null, mio: Boolean(mio) };
 }
 

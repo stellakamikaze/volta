@@ -24,7 +24,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared, setShared, notify } from "herdr";
 import { ICONA } from "./comuni.js";
-import { todo } from "./dati.js";
+import { todo, todoDi } from "./dati.js";
 import { gestiChecklist } from "./azioni.js";
 import { listaChecklist, checklistVuota, riportaScelte, testoChecklist, comandoRiga, nomeProgetto, etichettaGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE } from "./misure.js";
@@ -96,7 +96,7 @@ export class Checklist {
     if (!p) { this.vista = null; this.lettaDi = null; return; }
     if (this.lettaDi !== p) this.lettaDi = null;
     cx.spawn(async (cx) => {
-      const r = await todo(["--progetto", shared("arturo.progetti")?.[p]?.nome ?? p, "--json"]);
+      const r = await todoDi(p);
       if (!this.vistaDi?.startsWith(`${p}|`)) return;
       this.vista = r.ok ? r.json : null;
       this.lettaDi = p;

@@ -308,8 +308,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   confrontare. Ogni gruppo dice in quattro parole cosa c'è dentro (`DENTRO_GRUPPO`). In testa: il nome, "+
   Compito", il conto per gruppo, le macchine e a destra i permessi approvati oggi col pulsante "Decidi tu i
   permessi" / "Lascia i permessi ad Arturo" (Maiusc+G due volte da tastiera). Mentre il Direttore è aperto il
-  pannello Da fare si nasconde e torna com'era all'uscita (`pannelloConCoda` di `tessere.js`, chiamato dal timer
-  di `coda.js`), la testata dice "Direttore" e niente della scheda nascosta, la barra in basso dice "Direttore ·
+  pannello Da fare elenca i todo di tutti i progetti, ogni riga col suo (`TUTTI` di `dati.js`, 20/12/2026, #7699), e
+  torna com'era all'uscita (`pannelloConCoda` di `tessere.js`, chiamato dal timer di `coda.js`). Davanti a un
+  progetto mostra solo i suoi, sotto tutti i nomi che ha nella fonte (`nomi`, `todoDi`). Intanto la testata dice "Direttore" e niente della scheda nascosta, la barra in basso dice "Direttore ·
   N". La barra dice "Nessuna scheda aperta" al posto di "Nessuna sessione aperta". Banco HZ212. La sonda finta
   della prova dal vero accetta in `nascite.jsonl` un campo `sessione` che cambia i campi della sessione finta
   (stato, carta): così il Direttore si prova con un permesso che aspetta.

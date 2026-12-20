@@ -3,17 +3,19 @@
 // Casella: segna fatto. "Lavoraci": segna il todo in corso e porta Claude su quel todo; finché è in
 // corso la riga dice cosa fa Claude, e /fine lo chiude (#4994). "Altro": chi lo fa, quando, fermo,
 // nota, scarta (menu.js). "Aggiungi" in alto: un todo nuovo senza passare da Claude.
+// Col Direttore aperto il pannello elenca i todo di tutti i progetti (TUTTI), e ogni riga dice il suo (#7699).
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, spaces, shared, setShared, notify } from "herdr";
-import { todo, spazioOvunque, statoSpazio, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
+import { theme, spaces, shared, setShared, notify, layout } from "herdr";
+import { todo, todoDi, TUTTI, slug, spazioOvunque, statoSpazio, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
 import { apri } from "./aperture.js";
 import { ICONA, colore, pulsante } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PALLINO, ICONA_MISURA } from "./misure.js";
 import { partenza } from "./partenza.js";
-import { FASCE, POI_APERTE, IO_MAX, dividi, ordina, contoGruppo, riassunto } from "./fasce.js";
+import { FASCE, POI_APERTE, IO_MAX, ALTRE, dividi, ordina, contoGruppo, riassunto } from "./fasce.js";
 import { fatto, inizia, ancoraFatti } from "./azioni.js";
+import { codaMostrata } from "./tessere.js";
 import { apriMenu, apriNuovo } from "./menu.js";
 
 const ORDINE = ["tu", "decidi", "io", "fermo"];
@@ -64,10 +66,12 @@ export class Todo {
   piega() {
     this.aperti = { tu: true, decidi: true, io: false, fermo: false };
     this.poi = {};
-    this.tutte = false;
+    this.vista = null;  // mai i todo del progetto di prima sotto il nome di quello nuovo
+    this.limiti = {};   // quante voci mostra un gruppo, dopo "Mostra le altre"
   }
 
   attivo() {
+    if (codaMostrata(layout())) return TUTTI;
     return progettoSpazio(spaces().find((x) => x.active));
   }
 
@@ -75,8 +79,7 @@ export class Todo {
     const p = this.progetto;
     if (!p) { this.vista = null; this.errore = null; cx.notify(); return; }
     cx.spawn(async (cx) => {
-      const nome = shared("arturo.progetti")?.[p]?.nome ?? p;
-      const r = await todo(["--progetto", nome, "--json"]);
+      const r = await todoDi(p);
       if (p !== this.progetto) return;
       if (r.ok) { this.vista = r.json; this.errore = null; this.fatti = ancoraFatti(this.fatti, r.json); }
       else this.errore = r.errore;
@@ -104,7 +107,7 @@ export class Todo {
 
   // Lavoraci: il pannello si rilegge alla fine, anche quando Claude non è partito.
   lavoraci(item, cx) {
-    const progetto = this.progetto;
+    const progetto = this.progettoDi(item);
     cx.spawn(async (cx) => {
       await lavoraSu(progetto, item);
       this.carica(cx);
@@ -117,10 +120,16 @@ export class Todo {
     return this.spazioDisegno !== undefined ? this.spazioDisegno : spazioOvunque(this.progetto);
   }
 
+  // Il progetto di un todo: quello aperto, o nel Direttore quello del nome che porta nella fonte.
+  progettoDi(item) {
+    if (this.progetto !== TUTTI) return this.progetto;
+    return this.perNome?.get(item.progetto) ?? slug(item.progetto);
+  }
+
   // Cosa fa Claude su un todo in corso: lo dice la sessione del progetto, se è aperta.
   lavoro(item) {
     if (item.stato !== "in corso") return null;
-    const s = this.qui();
+    const s = this.spazioDi(item);
     if (!s) return { testo: "In corso, ma la sessione è chiusa: Lavoraci la riapre", colore: "muted" };
     const st = statoSpazio(s);
     if (st === "blocked") return { testo: "Claude ti aspetta", colore: "blocked" };
@@ -128,9 +137,13 @@ export class Todo {
     return { testo: "Claude ci lavora", colore: "working" };
   }
 
+  spazioDi(item) {
+    return this.progetto === TUTTI ? spazioOvunque(this.progettoDi(item), this.noti) : this.qui();
+  }
+
   // Il pulsante della riga e della scheda in cima: "Vai da Claude" se ci lavora già, altrimenti "Lavoraci".
   parola(item) {
-    return item.stato === "in corso" && this.qui() ? "Vai da Claude" : "Lavoraci";
+    return item.stato === "in corso" && this.spazioDi(item) ? "Vai da Claude" : "Lavoraci";
   }
 
   riga(t, item) {
@@ -151,6 +164,8 @@ export class Todo {
         .when(fatto, (el) => el.child(svg(ICONA("check")).size(CASELLA - 5).text_color(t.background))))
       .child(v_flex().flex_1().min_w(0).gap(SPAZIO.xs + 1)
         .child(div().id(`tt-${item.id}`).whitespace_normal().text_size(TESTO.corpo).text_color(fatto ? t.dim : t.foreground).child(titoloTodo(item.titolo)))
+        .when(this.progetto === TUTTI, (el) => el.child(div().id(`tp-${item.id}`).truncate().text_size(TESTO.etichetta).text_color(t.muted)
+          .child(this.noti?.[this.progettoDi(item)]?.titolo ?? item.progetto)))
         .when(Boolean(lavoro), (el) => el.child(h_flex().id(`tl-${item.id}`).gap(SPAZIO.s + 2).items_center()
           .child(div().size(PALLINO).flex_none().rounded_full().bg(colore(t, lavoro.colore)))
           .child(div().text_size(TESTO.etichetta).text_color(colore(t, lavoro.colore)).child(lavoro.testo))))
@@ -160,7 +175,7 @@ export class Todo {
       .when(sopra && !fatto, (el) => el.child(h_flex().id(`tg-${item.id}`).absolute().bottom(SPAZIO.s).right(SPAZIO.s).gap(SPAZIO.s)
         .rounded(RAGGIO.controllo).bg(t.popover)
         .child(pulsante(`l-${item.id}`, null, this.parola(item), (_e, cx) => this.lavoraci(item, cx), false, "piccolo"))
-        .child(pulsante(`m-${item.id}`, null, "Altro", () => apriMenu(item, this.progetto), false, "piccolo"))));
+        .child(pulsante(`m-${item.id}`, null, "Altro", () => apriMenu(item, this.progettoDi(item)), false, "piccolo"))));
   }
 
   // Una riga di solo testo che apre o chiude delle voci: "Più avanti · 19" e "Mostra le altre 64".
@@ -175,10 +190,17 @@ export class Todo {
   // Le voci di un gruppo aperto: le fasce in vista col loro titolo, poi "Più avanti". I fermi aspettano
   // qualcosa, non un giorno: restano un elenco solo.
   voci(t, tipo, lista) {
-    if (tipo === "fermo") return ordina(lista).map((x) => this.riga(t, x));
+    const tutti = this.progetto === TUTTI;
+    const max = this.limiti[tipo] ?? (tutti || tipo === "io" ? IO_MAX : Infinity);
+    const altre = (id, n, vale) => this.piegata(t, id, tutti && n > ALTRE ? `Mostra altre ${ALTRE} di ${n}` : n === 1 ? "Mostra l'altra" : `Mostra le altre ${n}`,
+      () => { this.limiti[vale] = tutti ? (this.limiti[vale] ?? IO_MAX) + ALTRE : Infinity; });
+    if (tipo === "fermo") {
+      const l = ordina(lista);
+      return [...l.slice(0, max).map((x) => this.riga(t, x)), ...(l.length > max ? [altre("ta-fermo", l.length - max, tipo)] : [])];
+    }
     const d = dividi(lista);
     const out = [];
-    let posti = tipo === "io" && !this.tutte ? IO_MAX : Infinity;
+    let posti = max;
     let nascoste = 0;
     for (const [f, nome] of FASCE) {
       const qui = d[f].slice(0, posti);
@@ -189,11 +211,13 @@ export class Todo {
         .text_color(f === "ritardo" ? t.blocked : t.dim).child(nome));
       for (const x of qui) out.push(this.riga(t, x));
     }
-    if (nascoste) out.push(this.piegata(t, `ta-${tipo}`, nascoste === 1 ? "Mostra l'altra" : `Mostra le altre ${nascoste}`, () => { this.tutte = true; }));
+    if (nascoste) out.push(altre(`ta-${tipo}`, nascoste, tipo));
     if (d.poi.length) {
       const aperto = this.poi[tipo] ?? d.poi.length <= POI_APERTE;
       out.push(this.piegata(t, `tp-${tipo}`, `Più avanti · ${d.poi.length}`, () => { this.poi[tipo] = !aperto; }, aperto ? "chevron-down" : "chevron-right"));
-      if (aperto) for (const x of d.poi) out.push(this.riga(t, x));
+      const quante = tutti ? this.limiti[`poi-${tipo}`] ?? IO_MAX : Infinity;
+      if (aperto) for (const x of d.poi.slice(0, quante)) out.push(this.riga(t, x));
+      if (aperto && d.poi.length > quante) out.push(altre(`tap-${tipo}`, d.poi.length - quante, `poi-${tipo}`));
     }
     return out;
   }
@@ -244,8 +268,15 @@ export class Todo {
     const t = theme();
     const progetti = this.progetto ? shared("arturo.progetti") : null;
     this.spazioDisegno = this.progetto ? spazioOvunque(this.progetto, progetti) ?? null : null;
-    const info = progetti?.[this.progetto];
-    const cima = this.vista && !this.errore ? this.partenza(t) : null;
+    const tutti = this.progetto === TUTTI;
+    this.noti = progetti;
+    if (tutti) {
+      this.perNome = new Map();
+      for (const v of Object.values(progetti ?? {})) for (const n of v.nomi ?? [v.nome]) if (!this.perNome.has(n)) this.perNome.set(n, v.chiave);
+    }
+    const info = tutti ? { titolo: "Tutti i progetti" } : progetti?.[this.progetto];
+    // da dove partire vale per un progetto: con tutti insieme non c'è un primo todo
+    const cima = this.vista && !this.errore && !tutti ? this.partenza(t) : null;
     const perTe = this.vista && !this.errore ? riassunto(this.vista, this.fatti) : null;
     let corpo;
     if (!this.progetto) corpo = this.vuoto(t, "Apri un progetto a sinistra: qui vedi cosa c'è da fare e chi lo fa.");
@@ -263,10 +294,10 @@ export class Todo {
       .child(v_flex().pl(MARGINE + SPAZIO.m).pr(MARGINE).pt(SPAZIO.l).pb(SPAZIO.m + 2).gap(SPAZIO.xs)
         .child(h_flex().items_center().gap(SPAZIO.m)
           .child(div().id("todo-titolo").flex_1().font_family("Arturo Archivo").text_size(TESTO.testata).text_color(t.foreground).child("Da fare"))
-          .when(Boolean(this.progetto) && !this.errore, (el) => el.child(pulsante("todo-aggiungi", "plus", "Aggiungi",
+          .when(Boolean(this.progetto) && !tutti && !this.errore, (el) => el.child(pulsante("todo-aggiungi", "plus", "Aggiungi",
             () => apriNuovo(info?.nome ?? this.progetto, info?.titolo), false, "piccolo"))))
         .when(Boolean(this.progetto), (el) => {
-          return el.child(div().id("todo-progetto").truncate().text_size(TESTO.etichetta).text_color(t.foreground).child(info?.titolo ?? this.progetto))
+          return el.child((tutti ? div().id("todo-tutti") : div().id("todo-progetto")).truncate().text_size(TESTO.etichetta).text_color(t.foreground).child(info?.titolo ?? this.progetto))
             .when(Boolean(info?.riga), (e) => e.child(div().id("todo-riga").pt(SPAZIO.s).whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted).child(info.riga)))
             .when(Boolean(perTe), (e) => e.child(div().id("todo-conto").pt(SPAZIO.s).whitespace_normal().text_size(TESTO.etichetta).text_color(t.foreground).child(perTe)));
         }))
