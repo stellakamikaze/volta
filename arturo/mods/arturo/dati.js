@@ -340,6 +340,37 @@ export function frase(stato, p) {
 // La chiave di un progetto: lo slug per /inizio e per lo spazio di Herdr, altrimenti il nome.
 export const chiave = (p) => slug(p.slug || p.nome);
 
+// Un progetto può avere più nomi nella fonte dei task (la commessa e l'area: "gare (commessa:31)" e "gare"). La
+// voce `v` li tiene tutti in `nomi` e somma i conti: prima restava il primo, e il pannello Da fare perdeva i todo
+// degli altri (#7699). `nome` serve a scrivere: vince quello fatto come uno slug. La riga scritta vince sulla calcolata.
+function stessoProgetto(v, p, c) {
+  v.nomi.push(p.nome);
+  for (const g of ["tu", "decidi", "io", "fermo"]) v[g] += c?.[g] ?? 0;
+  if (slug(v.nome) !== v.nome && slug(p.nome) === p.nome) v.nome = p.nome;
+  if (v.calcolato && !p.calcolato && p.riga) { v.riga = p.riga; v.calcolato = false; }
+}
+
+// Più viste di `arturo todo` in una: i gruppi per tipo, senza doppioni, e i blocchi dei progetti in fila.
+export function unisciViste(viste) {
+  if (viste.length === 1) return viste[0];
+  const visti = new Set();
+  const gruppi = new Map();
+  for (const g of viste.flatMap((v) => v?.gruppi ?? [])) {
+    if (!gruppi.has(g.tipo)) gruppi.set(g.tipo, { ...g, todo: [] });
+    for (const t of g.todo ?? []) if (!visti.has(t.id)) { visti.add(t.id); gruppi.get(g.tipo).todo.push(t); }
+  }
+  return { ...viste[0], gruppi: [...gruppi.values()], progetti: viste.flatMap((v) => v?.progetti ?? []) };
+}
+
+// I todo di un progetto, sotto tutti i suoi nomi, o di tutti i progetti con p = TUTTI (il pannello nel Direttore).
+export const TUTTI = "*";
+export async function todoDi(p) {
+  if (p === TUTTI) return todo(["--json"]);
+  const v = shared("arturo.progetti")?.[p];
+  const r = await Promise.all((v?.nomi ?? [v?.nome ?? p]).map((n) => todo(["--progetto", n, "--json"])));
+  return r.find((x) => !x.ok) ?? { ...r[0], json: unisciViste(r.map((x) => x.json)) };
+}
+
 // Tutti i progetti: la vista di Arturo (titolo, categoria, riga), i conti per chi agisce, la memoria
 // di Arturo (extra.memoria) e gli spazi aperti. Ogni voce: { chiave, titolo, categoria, riga, tu, decidi, io, fermo, stato, aperto }.
 export function progetti(vista, extra = {}) {
@@ -357,8 +388,9 @@ export function progetti(vista, extra = {}) {
   for (const m of memoria ?? []) for (const a of m.alias ?? []) capo.set(a, m.slug);
   for (const p of vista?.progetti ?? []) {
     const k = capo.get(chiave(p)) ?? chiave(p);
-    if (!k || per.has(k)) continue;
-    per.set(k, { ...p, ...(conti.get(p.nome) ?? { tu: 0, decidi: 0, io: 0, fermo: 0 }), chiave: k, titolo: bello(p), categoria: p.categoria || "" });
+    if (!k) continue;
+    if (per.has(k)) { stessoProgetto(per.get(k), p, conti.get(p.nome)); continue; }
+    per.set(k, { ...p, nomi: [p.nome], ...(conti.get(p.nome) ?? { tu: 0, decidi: 0, io: 0, fermo: 0 }), chiave: k, titolo: bello(p), categoria: p.categoria || "" });
   }
   const conCategorie = [...per.values()].some((v) => v.categoria);
   // I progetti della memoria senza todo aperti: stato e prossimo passo vengono dall'ultimo handoff. Quelli

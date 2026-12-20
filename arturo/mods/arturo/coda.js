@@ -22,7 +22,7 @@
 // Dal 22/11/2026 (step 5) si chiama Direttore e si capisce senza istruzioni: la riga scelta ha un solo pulsante
 // forte che dice l'azione (azioniCarta di sessioni.js), i tasti stanno nei pulsanti e non più in una riga in
 // testa, ogni gruppo dice cosa c'è dentro, la carta di un permesso mostra il comando intero, e il pannello Da
-// fare si nasconde mentre il Direttore è aperto (pannelloConCoda di tessere.js).
+// fare elenca i todo di tutti i progetti mentre il Direttore è aperto (pannelloConCoda di tessere.js, todo.js).
 // Dal 10/12/2026 il Direttore è stretto: zero aperture nel registro dal 7/12, e 38 voci su 42 erano task già in
 // Da fare. Restano le sessioni di tutte le macchine ferme su di te (Ti aspettano, Errori, Hanno finito da meno di
 // 12 ore, Non rispondono chiuso); task, bozze, "Lavorano", i permessi approvati e "+ Compito" escono. Il segno
@@ -42,7 +42,7 @@ import { comandoGesto, comandoChecklist, comandoRiga, campoSpostato, NOTE, GIA_F
 export const NOMI_UMANI = { otp: "codice di accesso", oauth: "accesso a un servizio", invio: "invio", pagamento: "pagamento",
   segreto: "password", gesto: "un gesto a mano" };
 import { sezioniDirettore, ordineSezioni, rapidiRiga, toccoDoppio, vistaDopo, VISTE_DIRETTORE, SENZA } from "./sessioni.js";
-import { gruppiOrchestra, tastoOrchestra, dettaglioRiga, CHIUSI_DI_SERIE, FUORI_CONTO, rigaCambiata, tastoFermo, toccoGiudice } from "./sessioni.js";
+import { conArturo, gruppiOrchestra, tastoOrchestra, dettaglioRiga, CHIUSI_DI_SERIE, FUORI_CONTO, rigaCambiata, tastoFermo, toccoGiudice } from "./sessioni.js";
 import { azioniCarta, comandoPermesso, motivoPermesso, DENTRO_GRUPPO } from "./sessioni.js";
 import { codaMostrata, pannelloConCoda } from "./tessere.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
@@ -137,14 +137,14 @@ export class Coda {
     });
   }
 
-  // Il pannello Da fare: nascosto mentre il Direttore è aperto, com'era all'uscita (pannelloConCoda).
+  // Il pannello Da fare: in vista mentre il Direttore è aperto, com'era all'uscita (pannelloConCoda).
   pannello() {
     const lay = layout();
     if (!lay) return;
     const ora = codaMostrata(lay);
     const p = nodoDi(lay, "pannello");
     if (!p) return;
-    const d = pannelloConCoda(Boolean(this.mostrata), ora, Boolean(p.hidden), this.pannelloMio);
+    const d = pannelloConCoda(Boolean(this.mostrata), ora, Boolean(p.hidden), this.pannelloMio, conArturo(shared("arturo.capacita")));
     this.mostrata = ora;
     this.pannelloMio = d.mio;
     if (d.fai) run(d.fai, { id: "pannello" });

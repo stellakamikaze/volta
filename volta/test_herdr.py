@@ -981,7 +981,7 @@ HZ211 la riga di una sessione (step 4 del piano): N scrive alla sessione e M apr
       macchine (statoMacchine): questa prima, chi non risponde e da quando, chi decide i permessi.
 HZ212 il Direttore che si capisce da solo (step 5 del piano): azioniCarta dà un pulsante forte per riga (Approva
       su un permesso, Rispondi sulla raccomandata, altrimenti Apri), il permesso mostra il comando e il perché
-      senza sigle, ogni gruppo dice cosa c'è dentro, il pannello Da fare si nasconde e torna com'era
+      senza sigle, ogni gruppo dice cosa c'è dentro, il pannello Da fare si mostra e torna com'era
       (pannelloConCoda), niente riga dei tasti, la testata dice Direttore. Senza la CLI di Arturo carica() spegne
       inCorso, così all'arrivo di Arturo la barra legge subito todo e progetti.
 HZ213 Cerca doppioni da Arturo (22/11/2026, rifatto il 23/11/2026): il calcolo non gira più nel mod, che Herdr
@@ -1699,7 +1699,7 @@ def hz12(repo: Path, casa: Path) -> str | None:
     if "azioni: Azioni" not in main or "nuovo: Nuovo" not in main:
         return "main.js non ha le parti azioni e nuovo"
     pannello = (mod / "todo.js").read_text(encoding="utf-8")
-    if "apriMenu(item, this.progetto)" not in pannello:
+    if "apriMenu(item, this.progettoDi(item))" not in pannello:
         return "il pannello Da fare non apre il menu delle azioni"
     # Lavoraci, nella riga e nella scheda in cima, segna il todo in corso prima di aprire Claude.
     corpo = pannello.split("export async function lavoraSu(progetto, item) {", 1)[-1].split("\n}\n", 1)[0]
@@ -9476,7 +9476,7 @@ def hz83(repo: Path, casa: Path) -> str | None:
 
 
 PROVA_SPAZI = r"""
-import { eProgetto, progettoSpazio, spazioOvunque, progetti } from "./dati.mjs";
+import { eProgetto, progettoSpazio, spazioOvunque, unisciViste, progetti } from "./dati.mjs";
 const vista = { oggi: "2026-11-11", gruppi: [], progetti: [] };
 console.log(JSON.stringify({
   e: [{ name: "Volta", named: true }, { name: "volta", named: true }, { name: "arturo", named: true }, { name: "arturo", named: false },
@@ -9486,6 +9486,12 @@ console.log(JSON.stringify({
       { name: "Senza progetto", named: true, machine: "torre" }, null, undefined].map(progettoSpazio),
   o: ["due-monti", "remoto", "mai-visto"].map((n) => spazioOvunque(n)?.id ?? null),
   chiavi: progetti(vista, { memoria: [] }).map((p) => p.chiave),
+  nomi: progetti({ oggi: "2026-12-20", gruppi: [{ tipo: "tu", todo: [{ id: 1, progetto: "Studio Alfa" }, { id: 2, progetto: "sa" }] }, { tipo: "io", todo: [{ id: 3, progetto: "sa" }] }],
+    progetti: [{ nome: "Studio Alfa", slug: "", riga: "calcolata", calcolato: true }, { nome: "sa", slug: "", riga: "scritta", calcolato: false }] },
+    { memoria: [{ slug: "studio-alfa", alias: ["sa"] }] }).filter((p) => p.chiave === "studio-alfa").map((p) => [p.nome, p.nomi, p.tu, p.io, p.riga]),
+  unite: ((v) => [v.gruppi.map((g) => [g.tipo, g.todo.map((t) => t.id)]), v.progetti.length])(unisciViste([
+    { gruppi: [{ tipo: "tu", todo: [{ id: 1 }] }, { tipo: "io", todo: [] }], progetti: [{}] },
+    { gruppi: [{ tipo: "tu", todo: [{ id: 1 }, { id: 2 }] }, { tipo: "io", todo: [{ id: 3 }] }], progetti: [{}] }])),
 }));
 """
 
@@ -9528,6 +9534,12 @@ def hz84(repo: Path, casa: Path) -> str | None:
         return f"eProgetto: {d['e']}"
     if d["p"] != ["volta", "arturo", None, None, None, None]:
         return f"progettoSpazio: {d['p']}: il pannello Da fare resta vuoto davanti a uno spazio di un'altra macchina"
+    if d["nomi"] != [["sa", ["Studio Alfa", "sa"], 2, 1, "scritta"]]:
+        return f"un progetto con due nomi nella fonte perde i todo di uno: {d['nomi']}"
+    if d["unite"] != [[["tu", [1, 2]], ["io", [3]]], 2]:
+        return f"unisciViste: {d['unite']}"
+    if "const r = await todoDi(p);" not in pannello or "if (codaMostrata(layout())) return TUTTI;" not in corpo:
+        return "todo.js: il pannello non legge tutti i nomi del progetto, o nel Direttore non mostra tutti i progetti"
     if d["o"] != ["s2", "s4", None]:
         return f"spazioOvunque: {d['o']}"
     if d["chiavi"] != ["due-monti"]:
@@ -13973,7 +13985,7 @@ def hz156(repo: Path, casa: Path) -> str | None:
                      'chiave: chiave(s), ripartenza: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? s.ripartenza : null'),
         "checklist.js": ("run(comandoRiga(s.chiave, testo, TESTO_CHECKLIST_MAX));", "const gesti = gestiChecklist(this.lista, this.scelteConNote());",
                          "try { r = await todo(g.argv); }", "listaChecklist(s.ripartenza, this.vista)",
-                         'const r = await todo(["--progetto", shared("arturo.progetti")?.[p]?.nome ?? p, "--json"]);',
+                         'const r = await todoDi(p);',
                          'return this.lista?.fonte === "ripartenza";', 'segna("bozze", s.sessionId, bozza);',
                          'props: { parte: "checklist", sessione: s }, kind: "dialog"',
                          # il cx del gesto che manda, mai uno tenuto da render(): con quello restava su "Mando…"
@@ -18961,7 +18973,8 @@ console.log(JSON.stringify({
   mostrata: [tt.codaMostrata(lay("coda")), tt.codaMostrata(lay("main")), tt.codaMostrata(null)],
   pannello: [tt.pannelloConCoda(false, true, false, false), tt.pannelloConCoda(false, true, true, false),
     tt.pannelloConCoda(true, false, true, true), tt.pannelloConCoda(true, false, false, true), tt.pannelloConCoda(true, false, true, false),
-    tt.pannelloConCoda(true, true, false, true), tt.pannelloConCoda(false, false, false, false)],
+    tt.pannelloConCoda(true, true, false, true), tt.pannelloConCoda(false, false, false, false),
+    tt.pannelloConCoda(false, true, true, false, false)],
   senzaArturo: [tt.pannelloConArturo(false, false, false), tt.pannelloConArturo(false, true, true), tt.pannelloConArturo(false, true, false),
     tt.pannelloConArturo(true, true, true), tt.pannelloConArturo(true, true, false), tt.pannelloConArturo(true, false, true)],
 }));
@@ -18970,7 +18983,7 @@ console.log(JSON.stringify({
 
 def hz212(repo: Path, casa: Path) -> str | None:
     """Il Direttore che si capisce da solo (step 5 del piano, 22/11/2026): un pulsante forte per riga, la carta del
-    permesso col comando, il pannello Da fare nascosto mentre è aperto, il nome Direttore."""
+    permesso col comando, il pannello Da fare in vista mentre è aperto, il nome Direttore."""
     mod_ = repo / "shared/volta/mods/arturo"
     coda = (mod_ / "coda.js").read_text(encoding="utf-8")
     for pezzo, perche in (("const a = azioniCarta(c);", "i pulsanti della riga non vengono da azioniCarta"),
@@ -19023,8 +19036,9 @@ def hz212(repo: Path, casa: Path) -> str | None:
         return f"un gruppo senza descrizione o con più di quattro parole: {d['gruppi']}"
     if d["mostrata"] != [True, False, False]:
         return f"codaMostrata sbaglia: {d['mostrata']}"
-    attesi = [{"fai": "layout.hide", "mio": True}, {"fai": None, "mio": False}, {"fai": "layout.show", "mio": False},
-              {"fai": None, "mio": False}, {"fai": None, "mio": False}, {"fai": None, "mio": True}, {"fai": None, "mio": False}]
+    attesi = [{"fai": None, "mio": False}, {"fai": "layout.show", "mio": True}, {"fai": None, "mio": False},
+              {"fai": "layout.hide", "mio": False}, {"fai": None, "mio": False}, {"fai": None, "mio": True}, {"fai": None, "mio": False},
+              {"fai": None, "mio": False}]
     if d["pannello"] != attesi:
         return f"pannelloConCoda: {d['pannello']} (atteso {attesi})"
     # F5 del piano (#6827): senza la CLI il pannello si nasconde; torna solo quello nascosto da questa regola
@@ -24728,6 +24742,7 @@ def hz356(repo: Path, casa: Path) -> str | None:
             ('const inCorso = aperto ? [] : lista.filter((x) => x.stato === "in corso");', "un todo dato a Claude sparisce nel gruppo chiuso"),
             ("this.poi[tipo] ?? d.poi.length <= POI_APERTE", "Più avanti non parte piegato"),
             ("contoGruppo(lista, this.fatti, aperto)", "il conto del gruppo somma le voci rimandate"),
+            ("    this.vista = null;  // mai", "al cambio di progetto restano i todo di quello prima"),
             ("riassunto(this.vista, this.fatti)", "manca la riga Per te")):
         if pezzo not in todo:
             return f"todo.js: {motivo}"
@@ -25344,8 +25359,8 @@ VELENI = [
     ('HZ132', 'shared/volta/mods/arturo/sessioni.js', 'export const invioApre = (c) => Boolean(c) && c.tipo !== "permesso";', 'export const invioApre = (c) => Boolean(c);'),
     ('HZ212', 'shared/volta/mods/arturo/sessioni.js', 'export const motivoPermesso = (m) => testoPiano(String(m ?? "")).replace(/\\s*\\(F\\d+\\)/g, "").trim();', 'export const motivoPermesso = (m) => testoPiano(String(m ?? "")).trim();'),
     ('HZ212', 'shared/volta/mods/arturo/sessioni.js', '  const chiedePermesso = /permission/i.test(String(s?.aspetta ?? ""));', '  const chiedePermesso = false;'),
-    ('HZ212', 'shared/volta/mods/arturo/tessere.js', '  if (!ora && era) return { fai: mio && nascosto ? "layout.show" : null, mio: false };', '  if (!ora && era) return { fai: "layout.show", mio: false };'),
-    ('HZ212', 'shared/volta/mods/arturo/tessere.js', '  if (ora && !era) return nascosto ? { fai: null, mio: false } : { fai: "layout.hide", mio: true };', '  if (ora && !era) return { fai: "layout.hide", mio: true };'),
+    ('HZ212', 'shared/volta/mods/arturo/tessere.js', '  if (!ora && era) return { fai: mio && !nascosto ? "layout.hide" : null, mio: false };', '  if (!ora && era) return { fai: "layout.hide", mio: false };'),
+    ('HZ212', 'shared/volta/mods/arturo/tessere.js', '  if (ora && !era) return nascosto && arturo ? { fai: "layout.show", mio: true } : { fai: null, mio: false };', '  if (ora && !era) return { fai: "layout.show", mio: true };'),
     ('HZ212', 'shared/volta/mods/arturo/coda.js', '    if (d.fai) run(d.fai, { id: "pannello" });', ''),
     ('HZ212', 'shared/volta/mods/arturo/testata.js', '    const progetto = direttore ? "Direttore" : s ?', '    const progetto = s ?'),
     ("HZ208", "shared/volta/mods/arturo/sessioni.js", 'compito.replace(/^[\\s,;:.·|—–-]+/, "");', 'compito;'),
@@ -26313,6 +26328,9 @@ VELENI = [
     ('HZ113', 'shared/volta/mods/arturo/dati.js', 'export const libero = (nome) => slug(nome) === "senza-progetto";', 'export const libero = (nome) => ["senza-progetto", "volta"].includes(slug(nome));'),
     ('HZ84', 'shared/volta/mods/arturo/dati.js', '    if (!eProgetto(s)) continue;', '    if (s.machine || !s.named) continue;'),
     ('HZ84', 'shared/volta/mods/arturo/todo.js', '    return progettoSpazio(spaces().find((x) => x.active));', '    return spaces().find((x) => x.active)?.name ?? null;'),
+    ('HZ84', 'shared/volta/mods/arturo/todo.js', '    if (codaMostrata(layout())) return TUTTI;\n', ''),
+    ('HZ84', 'shared/volta/mods/arturo/dati.js', 'stessoProgetto(per.get(k), p, conti.get(p.nome)); ', ''),
+    ('HZ84', 'shared/volta/mods/arturo/dati.js', 'if (!visti.has(t.id))', 'if (true)'),
     ('HZ84', 'shared/volta/mods/arturo/todo.js', ': spazioOvunque(this.progetto);', ': spazio(this.progetto);'),
     ('HZ84', 'shared/volta/mods/arturo/dati.js', '(s?.named && !libero(s.name) ? slug(s.name) : null)', '(s?.named && !s.machine && !libero(s.name) ? slug(s.name) : null)'),
     ('HZ84', 'shared/volta/mods/arturo/dati.js', '  return spazio(nome, null, m) ?? spaces()', '  return spazio(nome, null, m); spaces()'),
@@ -26627,8 +26645,8 @@ VELENI = [
     ("HZ237", "shared/volta/mods/arturo/rilettura.js", "  if (scritto !== scrittoPrima) return { leggi: true, scadenza: null };\n", ""),
     ("HZ237", "shared/volta/mods/arturo/rilettura.js", "progetto: t?.progetto, giorni: t?.giorni", "progetto: t?.progetto"),
     ("HZ237", "shared/volta/mods/arturo/rilettura.js", "if (s !== null && adesso >= s)", "if (s !== null && adesso > s)"),
-    ("HZ238", "shared/volta/mods/arturo/todo.js", 'item.stato === "in corso" && this.qui()', 'item.stato === "in corso" && spazio(this.progetto)'),
-    ("HZ238", "shared/volta/mods/arturo/todo.js", "    const s = this.qui();", "    const s = spazio(this.progetto);"),
+    ("HZ238", "shared/volta/mods/arturo/todo.js", 'item.stato === "in corso" && this.spazioDi(item)', 'item.stato === "in corso" && spazio(this.progetto)'),
+    ("HZ238", "shared/volta/mods/arturo/todo.js", "    const s = this.spazioDi(item);", "    const s = spazio(this.progetto);"),
     ("HZ238", "shared/volta/mods/arturo/todo.js", "spazioOvunque(this.progetto, progetti)", "spazioOvunque(this.progetto)"),
     ("HZ238", "shared/volta/mods/arturo/testata.js", "const sd = segnoInBarra();", "const sd = segnoInBarra() && segnoInBarra();"),
     ("HZ238", "shared/volta/mods/arturo/dati.js", 'progetti !== undefined ? progetti : shared("arturo.progetti")', 'shared("arturo.progetti")'),

@@ -1223,8 +1223,8 @@ def semina_permesso(c: dict) -> None:
 
 def scenario_direttore(b: Banco) -> None:
     """S7, il Direttore (#6357, step 5 del piano del 22/11/2026): un permesso lasciato alla persona sta fra chi ti
-    aspetta; il Direttore nasconde il pannello Da fare; scelta, la carta mostra il comando intero e i pulsanti
-    Approva, Nega e Apri, senza Nota, Già fatto e Scarta; Esc torna al terminale e il pannello torna. Nessun tasto
+    aspetta; nel Direttore il pannello Da fare elenca i todo di tutti i progetti; scelta, la carta mostra il comando intero e i pulsanti
+    Approva, Nega e Apri, senza Nota, Già fatto e Scarta; Esc torna al terminale e il pannello torna a un progetto. Nessun tasto
     approva: la sessione è finta e la sonda finta rifiuta ogni gesto."""
     semina_permesso(b.c)
     riga = "coda-rt-qui:%s" % PERMESSO_ID
@@ -1234,7 +1234,7 @@ def scenario_direttore(b: Banco) -> None:
     if rc != 0:
         raise Errore("S7: il comando arturo.coda non apre il Direttore: %s" % out[-200:])
     b.c_e("coda", riga, tetto=60)
-    b.non_c_e("todo-titolo")
+    b.c_e("gt-tu")
     b.clic(riga)
     b.c_e("coda-comando", "coda-a-o1", "coda-a-o2", "coda-a-apri")
     if any(b.visibile(i) for i in ("coda-a-nota", "coda-a-fatto", "coda-a-scarta")):
@@ -1243,6 +1243,7 @@ def scenario_direttore(b: Banco) -> None:
     b.tasto("escape")
     b.non_c_e("coda")
     b.c_e("todo-titolo")
+    b.non_c_e("gt-tu")
     b.scatto("terminale")
 
 
@@ -1767,7 +1768,7 @@ VELENI = (
     ("s5", "operazioni.js", '  if (no && /^Non conosco il progetto /.test(no) && rileggi) {', '  if (false) {', "dp-uniti"),
     ("s6", "doppioni.js", '  if (vista?.stato === "rifiuto" && vista.tipo === "riparabile") return { vai: true, testo: "" };\n', "", "la nascita della sessione che ripara"),
     ("s6", "operazioni.js", '  } else if (via === "ripara") {', '  } else if (false) {', "la nascita della sessione che ripara"),
-    ("s7", "coda.js", '    if (d.fai) run(d.fai, { id: "pannello" });\n', "", "sparire: todo-titolo"),
+    ("s7", "todo.js", "    if (codaMostrata(layout())) return TUTTI;\n", "", "gt-tu"),
     ("s7", "sessioni.js", '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [] };',
      '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [{ gesto: NOTE, testo: "Nota", tasto: "N" }] };',
      "ha ancora Nota"),
