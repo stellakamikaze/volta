@@ -297,7 +297,7 @@ export class Todo {
           .when(Boolean(this.progetto) && !tutti && !this.errore, (el) => el.child(pulsante("todo-aggiungi", "plus", "Aggiungi",
             () => apriNuovo(info?.nome ?? this.progetto, info?.titolo), false, "piccolo"))))
         .when(Boolean(this.progetto), (el) => {
-          return el.child(div().id("todo-progetto").truncate().text_size(TESTO.etichetta).text_color(t.foreground).child(info?.titolo ?? this.progetto))
+          return el.child((tutti ? div().id("todo-tutti") : div().id("todo-progetto")).truncate().text_size(TESTO.etichetta).text_color(t.foreground).child(info?.titolo ?? this.progetto))
             .when(Boolean(info?.riga), (e) => e.child(div().id("todo-riga").pt(SPAZIO.s).whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted).child(info.riga)))
             .when(Boolean(perTe), (e) => e.child(div().id("todo-conto").pt(SPAZIO.s).whitespace_normal().text_size(TESTO.etichetta).text_color(t.foreground).child(perTe)));
         }))
