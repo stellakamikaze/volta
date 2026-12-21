@@ -173,6 +173,7 @@ export class Barra {
     else if (c === "settimana") apriRevisione();
     else if (c === "guida") apriGuida(arg);
     else if (c === "skill") apriSkill();
+    else if (c === "scheda-uso") registra("scheda", arg);
     else if (c === "nuova") this.lungo(c, cx, () => (arg ? nuova(decodifica(arg)) : nuova()));
     else if (c === "dove-scelta") apriSceltaMacchina();
     else if (c === "dove") setShared("arturo.dove", arg);

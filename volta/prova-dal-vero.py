@@ -1747,12 +1747,74 @@ def scenario_dal_vivo(b: Banco) -> None:
     b.scatto("dopo-il-giro")
 
 
+# La scheda di S13: 40 righe, più di quante ne stanno a schermo.
+SCHEDA_ID, SCHEDA_SID = "pvscheda", "13131313-1313-4313-8313-131313131313"
+SCHEDA = {"id": "prova", "titolo": "Scheda di prova", "sotto": "Quaranta righe finte.",
+          "colonne": [{"id": "nome", "nome": "Gioco"}, {"id": "gb", "nome": "GB", "tipo": "numero", "somma": True, "unita": "GB", "largo": 52},
+                      {"id": "tipo", "nome": "Tipo", "filtro": True, "largo": 72}],
+          "azioni": [{"id": "tieni", "nome": "Tieni"}, {"id": "cancella", "nome": "Cancella", "tono": "attenzione"}],
+          "righe": [{"nome": "Gioco %02d" % n, "gb": n / 2, "tipo": "setup" if n % 4 else "portable"} for n in range(1, 41)]}
+
+
+def shared_di(c: dict, chiave: str):
+    """Un valore condiviso del mod, da shared.json della casa di prova."""
+    try:
+        return json.loads((Path(c["casa"]) / "shared.json").read_text(encoding="utf-8")).get(chiave)
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def scenario_scheda(b: Banco) -> None:
+    """S13, le schede nel pannello laterale (21/12/2026): la scheda della sessione davanti si apre da sola al posto di
+    Da fare; un filtro, Seleziona tutte e un'azione; poi due righe, col clic e con la casella, e l'altra azione; Manda
+    lascia l'evento nel registro; "Da fare" la mette da parte."""
+    ora = time.time()
+    with open(b.c["nascite"], "a", encoding="utf-8") as f:
+        f.write(json.dumps({"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora)), "id": SCHEDA_ID, "sessionId": SCHEDA_SID,
+                            "macchina": "qui", "progetto": GRUPPO, "prompt": "prova delle schede",
+                            "sessione": {"stato": "lavora", "risposta": "risposta finta",
+                                         "attach": ["/bin/sh", "-c", OSC_AGENTE % (SCHEDA_ID, blocca(b.c, SCHEDA_ID), riprendi(b.c, SCHEDA_ID))]}}) + "\n")
+    cartella = Path(b.c["casa"]) / "cache" / "volta-schede"
+    guardia(cartella)
+    cartella.mkdir(parents=True, exist_ok=True)
+    scrivi_json(cartella / ("%s.json" % SCHEDA_SID), {**SCHEDA, "versione": "13131313"})
+    b.c_e("vr-qui-%s" % SCHEDA_ID, tetto=45)
+    rc, out = comando(b.c, ["do", "arturo.volta-%s" % SCHEDA_ID])
+    if rc != 0:
+        raise Errore("S13: la sessione non si apre: %s" % out[-200:])
+    b.c_e("scheda-titolo", "scheda-tutte", "scheda-manda", tetto=30)
+    b.scatto("aperta")
+    scelte = lambda: (shared_di(b.c, "arturo.scheda.scelte") or {}).get("prova@13131313") or {}
+    di = lambda azione: sorted(int(n) for n, a in scelte().items() if a == azione)
+    b.clic("scheda-f-tipo-1")   # portable: una riga ogni quattro
+    b.clic("scheda-tutte")
+    b.clic("scheda-a-tieni")
+    b.aspetta(lambda: di("tieni") == list(range(4, 41, 4)), "Tieni sulle dieci righe filtrate, vedo %s" % di("tieni"))
+    b.clic("scheda-f-tipo-1")
+    # le righe di un elenco virtuale non hanno un id per la prova: si cliccano con le coordinate
+    e = b.prova("elements", "--id", "scheda-elenco")["elements"][0]
+    riga = lambda n, x: b.prova("click", str(e["x"] + x), str(e["y"] + 4 + 30 * (n - 0.5)))
+    riga(1, 120)
+    riga(3, 28)
+    b.clic("scheda-a-cancella")
+    b.aspetta(lambda: di("cancella") == [1, 3], "Cancella sulle righe 1 e 3")
+    b.scatto("scelte")
+    b.clic("scheda-manda")
+    b.aspetta(lambda: any(r.get("azione") == "mandata" and r.get("righe") == 12 for r in b.registro("scheda")), "l'evento della scheda mandata", ATTESA_REGISTRO)
+    b.scatto("mandata")
+    b.clic("scheda-dafare")
+    b.c_e("scheda-riapri", "todo-titolo")
+    b.non_c_e("scheda-titolo")
+    b.scatto("dafare")
+
+
 SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
            ("S4 Unisci dalla riga", "s4", scenario_riga), ("S5 Unisci su un progetto non ancora letto", "s5", scenario_rifiuto),
            ("S6 Unisci che si ripara", "s6", scenario_ripara), ("S7 il Direttore", "s7", scenario_direttore),
            ("S8 la selezione", "s8", scenario_scelta), ("S9 il clic sul gruppo", "s9", scenario_gruppo),
            ("S10 ⌘⇧↓ come ⌘↓", "s10", scenario_agenti), ("S11 un avviso solo e l'Anteprima dal vivo", "s11", scenario_avviso),
-           ("S12 lo stato dal vivo di Herdr", "s12", scenario_dal_vivo))
+           ("S12 lo stato dal vivo di Herdr", "s12", scenario_dal_vivo),
+           ("S13 le schede", "s13", scenario_scheda))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -1780,6 +1842,8 @@ VELENI = (
     ("s11", "vista.js", '    if (vivo) return run("terminal.peek", { terminal: vivo });\n', "", "a schermo: keep"),
     ("s12", "volta.js", "    cx.timer.every(OGNI_AGENTI, (cx) => this.guardaAgenti(cx));\n", "", "attesa \"lavora\" da Herdr"),
     ("s12", "volta.js", "      this.dati = this.dalVivo(this.dati);\n", "", "dopo il giro della sonda la riga"),
+    ("s13", "schedaui.js", "if (d && !this.vistaGia(d)) this.apri(true);", "", "a schermo: scheda-titolo"),
+    ("s13", "barra.js", '    else if (c === "scheda-uso") registra("scheda", arg);\n', "", "l'evento della scheda mandata"),
 )
 
 

@@ -77,6 +77,9 @@ export function instrada(c) {
   if (c.startsWith("suggerimento-")) return { verbo: "suggerimento", arg: dopo("suggerimento-"), lungo: true };
   // "skill": il pannello con tutte le skill attivabili su questa macchina (skillui.js, 18/12/2026).
   if (c === "skill") return { verbo: "skill", arg: null, lungo: false };
+  // "scheda-aperta-<righe>" e "scheda-mandata-<scelte>": l'uso delle schede (schedaui.js), per il registro eventi.
+  const us = /^scheda-(aperta|mandata)-(\d+)$/.exec(c);
+  if (us) return { verbo: "scheda-uso", arg: { azione: us[1], righe: Number(us[2]) }, lungo: false };
   if (c === "settimana") return { verbo: "settimana", arg: null, lungo: false };
   // "guida" e "guida<N>": la guida, alla pagina N (da 1).
   if (/^guida\d?$/.test(c)) return { verbo: "guida", arg: Math.max(0, Number(dopo("guida") || 1) - 1), lungo: false };

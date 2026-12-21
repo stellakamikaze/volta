@@ -1,0 +1,103 @@
+// Le schede (21/12/2026): un elenco che Claude prepara e la persona usa nel pannello laterale, con cerca, filtri,
+// ordine, selezione e un'azione per riga. Qui solo i calcoli, senza Herdr, così il banco li prova con node; il
+// disegno sta in schedaui.js, il file lo scrive volta_scheda.py (che lo controlla: qui si rilegge e basta).
+//
+// { id, versione, titolo, sotto, colonne: [{ id, nome, tipo: "testo"|"numero", largo, filtro, somma, unita }],
+//   azioni: [{ id, nome, tono }], righe: [{ <colonna>: valore, scelta? }] }
+// Una riga si nomina col suo numero `n`, da 1, nell'ordine del file: ordinare e filtrare non lo cambiano.
+
+export function leggiScheda(testo) {
+  let d;
+  try { d = JSON.parse(testo ?? "null"); } catch { return null; }
+  const buona = d && d.id && d.versione && [d.colonne, d.azioni, d.righe].every((x) => Array.isArray(x) && x.length);
+  return buona ? d : null;
+}
+
+export const chiaveScheda = (d) => `${d.id}@${d.versione}`;
+
+const piano = (v) => String(v ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+// Un numero come lo scrive un italiano: 12,5. toLocaleString in QuickJS non conosce le lingue.
+export const numero = (v) => (typeof v === "number" ? String(Math.round(v * 10) / 10).replace(".", ",") : String(v ?? ""));
+
+export const valori = (d, col) => [...new Set(d.righe.map((r) => r[col]).filter((v) => v != null && v !== ""))];
+
+// Le righe da mostrare, [{ n, r }]. `vista`: { cerca, filtri: { <colonna>: valore }, ordine, giu, stato }.
+// `stato`: l'id di un'azione, o "nessuna" per le righe ancora senza scelta.
+export function mostra(d, vista = {}, scelte = {}) {
+  const parole = piano(vista.cerca).split(/\s+/).filter(Boolean);
+  const l = d.righe.map((r, i) => ({ n: i + 1, r })).filter(({ n, r }) => {
+    if (vista.stato && (scelte[n] ?? "nessuna") !== vista.stato) return false;
+    if (Object.entries(vista.filtri ?? {}).some(([c, v]) => v != null && r[c] !== v)) return false;
+    const testo = piano(d.colonne.map((c) => r[c.id]).join(" "));
+    return parole.every((p) => testo.includes(p));
+  });
+  const col = d.colonne.find((c) => c.id === vista.ordine);
+  if (!col) return l;
+  const verso = vista.giu ? -1 : 1;
+  // una cella vuota resta in fondo nei due versi; a pari valore vale l'ordine del file
+  return l.sort((a, b) => {
+    const x = a.r[col.id], y = b.r[col.id];
+    if (x == null || y == null) return (x == null) - (y == null) || a.n - b.n;
+    const p = [piano(x), piano(y)];
+    const c = col.tipo === "numero" ? x - y : p[0] < p[1] ? -1 : p[0] > p[1] ? 1 : 0;
+    return c * verso || a.n - b.n;
+  });
+}
+
+// Un clic sulla riga `n`. `sel`: { righe: [n], ancora }. `visti`: i numeri mostrati, nell'ordine a schermo.
+// Clic: solo quella. Shift: dall'ancora fin qui, come la persona le vede. Cmd o Ctrl, e la casella: aggiunge o
+// toglie. Shift con Cmd, o Shift sulla casella: aggiunge l'intervallo a quelle già scelte.
+export function clic(sel, visti, n, { shift = false, piu = false } = {}) {
+  const prima = new Set(sel.righe);
+  const da = visti.indexOf(sel.ancora), a = visti.indexOf(n);
+  if (shift && da >= 0 && a >= 0) {
+    const tratto = visti.slice(Math.min(da, a), Math.max(da, a) + 1);
+    return { righe: [...(piu ? new Set([...prima, ...tratto]) : tratto)], ancora: sel.ancora };
+  }
+  if (!piu) return { righe: [n], ancora: n };
+  if (!prima.delete(n)) prima.add(n);
+  return { righe: [...prima], ancora: n };
+}
+
+// L'azione sulle righe selezionate; `azione` null toglie la scelta.
+export function segna(scelte, righe, azione) {
+  const s = { ...scelte };
+  for (const n of righe) { if (azione) s[n] = azione; else delete s[n]; }
+  return s;
+}
+
+// Le scelte con cui una scheda si apre: quelle che Claude propone nel campo `scelta` di una riga.
+export const proposte = (d) => Object.fromEntries(d.righe.map((r, i) => [i + 1, r.scelta])
+  .filter(([, a]) => d.azioni.some((x) => x.id === a)));
+
+// Quante righe e quanto sommano, per la colonna con `somma`. "3 righe · 52,1 GB"
+export function peso(d, righe) {
+  const col = d.colonne.find((c) => c.somma);
+  const tot = col ? righe.reduce((s, n) => s + (Number(d.righe[n - 1]?.[col.id]) || 0), 0) : null;
+  return { quante: righe.length, somma: tot === null ? "" : `${numero(tot)}${col.unita ? ` ${col.unita}` : ""}` };
+}
+
+const di = (scelte, azione) => Object.keys(scelte).filter((n) => scelte[n] === azione).map(Number).sort((a, b) => a - b);
+export const conti = (d, scelte) => d.azioni.map((a) => ({ ...a, righe: di(scelte, a.id), ...peso(d, di(scelte, a.id)) }));
+
+// [1, 2, 3, 7] → "1-3,7"
+export function intervalli(l) {
+  const f = [];
+  for (const n of [...l].sort((a, b) => a - b)) {
+    const u = f[f.length - 1];
+    if (u && u[1] === n - 1) u[1] = n; else f.push([n, n]);
+  }
+  return f.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(",");
+}
+
+// Il messaggio che arriva alla sessione. I nomi non ci stanno (la casella ha un tetto): i numeri si leggono con
+// `volta_scheda.py nomi`, che rifiuta una versione diversa della scheda. Vuoto senza scelte.
+export function messaggio(d, scelte) {
+  const c = conti(d, scelte).filter((a) => a.quante);
+  if (!c.length) return "";
+  const senza = d.righe.length - c.reduce((s, a) => s + a.quante, 0);
+  return `Scelte dalla scheda "${d.titolo}": ${c.map((a) => `${a.nome} ${a.quante}${a.somma ? ` (${a.somma})` : ""}`).join(", ")}, senza scelta ${senza}. `
+    + `Leggi i nomi con: python3 ~/.config/herdr-app/mods/arturo/volta_scheda.py nomi ${chiaveScheda(d)} ${c.map((a) => `${a.id}=${intervalli(a.righe)}`).join(" ")} `
+    + "La scheda non ha eseguito niente: prima di un'azione che non si annulla mostrami l'elenco coi nomi e aspetta il mio sì.";
+}
