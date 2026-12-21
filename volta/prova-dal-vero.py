@@ -1774,17 +1774,20 @@ def scenario_scheda(b: Banco) -> None:
                             "macchina": "qui", "progetto": GRUPPO, "prompt": "prova delle schede",
                             "sessione": {"stato": "lavora", "risposta": "risposta finta",
                                          "attach": ["/bin/sh", "-c", OSC_AGENTE % (SCHEDA_ID, blocca(b.c, SCHEDA_ID), riprendi(b.c, SCHEDA_ID))]}}) + "\n")
-    # Il pannello è nascosto quando il mod si ricarica, come dopo un rilascio: la sua parte non nasce, e la scheda
-    # nuova la fa comparire la barra (chiamaScheda). Senza la ricarica la parte nascosta gira ancora.
+    # Il pannello è già nascosto quando la finestra si apre: la sua parte non nasce, e la scheda nuova la fa comparire
+    # la barra (chiamaScheda). Cambiare layout e tornare dà lo stesso stato senza riaprire la finestra; una parte
+    # nascosta dopo essere nata gira ancora, e la prova sarebbe verde anche senza chiamaScheda.
     b.c_e("todo-titolo")
     rc, out = comando(b.c, ["do", "layout.hide", '{"id":"pannello"}'])
     if rc != 0:
         raise Errore("S13: il pannello non si nasconde: %s" % out[-200:])
     b.non_c_e("todo-titolo")
-    mod = Path(b.c["casa"]) / "mods" / "arturo" / "misure.js"
-    guardia(mod)
-    mod.write_text(mod.read_text(encoding="utf-8") + "\n// ricarica\n", encoding="utf-8")
-    time.sleep(4)
+    for nome in ("main", "arturo"):
+        rc, out = comando(b.c, ["do", "layout.switch", json.dumps({"name": nome})])
+        if rc != 0:
+            raise Errore("S13: il layout %s non si apre: %s" % (nome, out[-200:]))
+        time.sleep(3)
+    b.non_c_e("todo-titolo")
     cartella = Path(b.c["casa"]) / "cache" / "volta-schede"
     guardia(cartella)
     cartella.mkdir(parents=True, exist_ok=True)

@@ -17,7 +17,7 @@ import { codaMostrata, nodoLayout } from "./tessere.js";
 import { SPAZIO, MARGINE, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { leggiScheda, chiaveScheda, mostra, valori, numero, clic, segna, proposte, peso, conti, messaggio } from "./scheda.js";
 
-const LARGO = 580;
+const LARGO = 560;       // il massimo del nodo "pannello"
 const NORMALE = 340;       // la misura del nodo "pannello" in layouts/arturo.json
 const GIRO_MS = 1000;
 const ANCORA_MS = 3000;
@@ -31,7 +31,7 @@ const ferma = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation()
 const fileScheda = (sid) => `${cacheVolta("volta-schede")}/${sid}.json`;
 const buonSid = (s) => (/^[0-9A-Za-z-]{8,64}$/.test(s?.sessionId ?? "") ? s.sessionId : null);
 
-// Se il mod si carica col pannello chiuso (un avvio, un rilascio) Laterale non nasce e non vede arrivare una scheda
+// Se la finestra si apre col pannello chiuso Laterale non nasce e non vede arrivare una scheda
 // (21/12/2026, la prima scheda vera). Lo guarda la barra, che resta viva: mostra il pannello per una scheda mai aperta, e Laterale la
 // apre. Un pannello richiuso dopo resta chiuso, perché la scheda è già in arturo.scheda.aperte.
 export async function chiamaScheda() {
