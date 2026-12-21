@@ -60,6 +60,14 @@ export function clic(sel, visti, n, { shift = false, piu = false } = {}) {
   return { righe: [...prima], ancora: n };
 }
 
+// La pressione cade sulla casella? `premuto`: l'evento del contenitore, in pixel dello schermo; `largo` e `bordo` sono
+// misure del layout. Con la finestra ingrandita i pixel sono di più: lo zoom è la larghezza vera divisa per quella del
+// layout (21/12/2026: a 1,4 mezza casella contava come riga, e la seconda spunta toglieva la prima).
+export function suCasella(premuto, largo, bordo) {
+  const x = premuto?.local_position?.x, w = premuto?.bounds?.width;
+  return x != null && x < bordo * (w > 0 && largo > 0 ? w / largo : 1);
+}
+
 // L'azione sulle righe selezionate; `azione` null toglie la scelta.
 export function segna(scelte, righe, azione) {
   const s = { ...scelte };
