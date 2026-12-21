@@ -1815,7 +1815,7 @@ def scenario_scheda(b: Banco) -> None:
     if zoom < 1.2:
         raise Errore("S13: lo zoom non cambia (%.2f): la prova della casella non vale" % zoom)
     riga = lambda n, x: b.prova("click", str(e["x"] + x * zoom), str(e["y"] + (4 + 30 * (n - 0.5)) * zoom))
-    riga(1, 34)
+    riga(1, 120)
     riga(3, 34)
     b.clic("scheda-a-cancella")
     b.aspetta(lambda: di("cancella") == [1, 3], "Cancella sulle righe 1 e 3")
