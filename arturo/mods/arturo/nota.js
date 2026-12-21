@@ -146,6 +146,7 @@ export const SCHERMATE = {
 // i prefissi degli id che portano una chiave (una sessione, un progetto, un todo).
 // Un prefisso può essere l'inizio di un altro ("sposta-" e "sposta-tutto-"): vince il più lungo.
 export const NOMI_ELEMENTO = {
+  scheda: "Scheda interattiva",
   nuova: "Nuova richiesta", cerca: "Cerca o chiedi", apri: "Apri un progetto", trova: "Trova i miei progetti", "progetti-elenco": "Elenco dei progetti",
   "volta-testa": "Tutte le sessioni", "volta-macchina": "Vista per macchina", "volta-progetto": "Vista per progetto",
   "volta-elenco": "Elenco delle sessioni", "volta-gesti": "Gesti della sessione", "volta-gesti-chiudi": "Chiudi i gesti",

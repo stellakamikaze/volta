@@ -405,6 +405,14 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   rivedere quando Claude Code ne aggiunge (elenco vero: il messaggio `init` di `claude -p "/context" --output-format
   stream-json --verbose`). Una skill nuova prende la categoria dalle parole di nome e descrizione (`PAROLE`). Quelle
   di un solo progetto non ci sono. Le funzioni pure stanno in `skill.js`. Banco HZ357.
+- Schede (21/12/2026, da rivedere il 21/1/2027): un elenco che Claude prepara e la persona usa nel pannello laterale,
+  al posto di Da fare, solo con quella sessione davanti. Si cerca, si filtra, si ordina; le righe si scelgono con clic,
+  Shift (intervallo), Cmd o Ctrl (aggiunge) e con la casella; ogni riga riceve un'azione, e "Manda ad Arturo" porta le
+  scelte nella sessione come messaggio. Il pannello non esegue niente. Da una sessione: `python3 volta_scheda.py apri
+  FILE.json` (il formato sta in testa allo script) la scrive in `~/.cache/volta-schede/<sessione>.json` qui e sulle
+  macchine collegate; `nomi ID@VERSIONE azione=1-3,7` rilegge i nomi dalla copia di quella versione; `chiudi` la toglie.
+  Il disegno sta in `schedaui.js`, i calcoli in `scheda.js`. Evento d'uso `scheda` (aperta, mandata). Banco HZ360,
+  scenario S13. Volta non ha un componente web: una pagina HTML nel pannello chiederebbe una patch al core.
 - Cerca doppioni (21/11/2026, #6188): nella schermata Progetti (⌘T), accanto al titolo, il pulsante "Cerca
   doppioni" apre la revisione di `doppioniui.js` (`arturo.doppioni`). Legge `arturo progetti --json` e mostra le
   coppie che `doppioni()` di `doppioni.js` dà per probabili: un nome alternativo che è anche un progetto, lo
