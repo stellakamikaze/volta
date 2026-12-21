@@ -24,6 +24,7 @@ import { apriUnisci } from "./unisci.js";
 import { apriLotto } from "./lotto.js";
 import { apriDoppioni } from "./doppioniui.js";
 import { apriSkill } from "./skillui.js";
+import { chiamaScheda } from "./schedaui.js";
 import { apriNuovoProgetto } from "./nuovoui.js";
 import { apriRinomina } from "./rinominaui.js";
 import { chiaveCoppia } from "./doppioni.js";
@@ -76,6 +77,7 @@ export class Barra {
       this.scadenza = p.scadenza;
       if (p.leggi) this.carica(cx);
       this.pannelloArturo(cx);
+      chiamaScheda().catch(() => {});
     });
     // I comandi "arturo.<nome>" (comandi.js dice cosa chiede ognuno). Un comando che si rompe non ferma
     // il ciclo: senza il try la barra smetteva di rispondere ai tasti fino al riavvio.

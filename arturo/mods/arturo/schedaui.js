@@ -17,7 +17,7 @@ import { codaMostrata, nodoLayout } from "./tessere.js";
 import { SPAZIO, MARGINE, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { leggiScheda, chiaveScheda, mostra, valori, numero, clic, segna, proposte, peso, conti, messaggio } from "./scheda.js";
 
-const LARGO = 580;
+const LARGO = 560;       // il massimo del nodo "pannello"
 const NORMALE = 340;       // la misura del nodo "pannello" in layouts/arturo.json
 const GIRO_MS = 1000;
 const ANCORA_MS = 3000;
@@ -27,6 +27,20 @@ const BORDO_CASELLA = MARGINE + SPAZIO.m + CASELLA + SPAZIO.s;  // a sinistra di
 const STATO = 84;          // la colonna con l'azione scelta
 const RICORDA = 20;        // quante schede tengono le loro scelte
 const ferma = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
+
+const fileScheda = (sid) => `${cacheVolta("volta-schede")}/${sid}.json`;
+const buonSid = (s) => (/^[0-9A-Za-z-]{8,64}$/.test(s?.sessionId ?? "") ? s.sessionId : null);
+
+// Se la finestra si apre col pannello chiuso Laterale non nasce e non vede arrivare una scheda
+// (21/12/2026, la prima scheda vera). Lo guarda la barra, che resta viva: mostra il pannello per una scheda mai aperta, e Laterale la
+// apre. Un pannello richiuso dopo resta chiuso, perché la scheda è già in arturo.scheda.aperte.
+export async function chiamaScheda() {
+  const sid = buonSid(shared("arturo.volta.davanti"));
+  if (!sid || codaMostrata(layout()) || !nodoLayout(layout(), "pannello")?.hidden) return;
+  let d = null;
+  try { d = leggiScheda(await readTextFile(fileScheda(sid))); } catch { return; }
+  if (d && (shared("arturo.scheda.aperte") ?? {})[sid]?.scheda !== chiaveScheda(d)) run("layout.show", { id: "pannello" });
+}
 
 export class Laterale {
   init(p, cx) {
@@ -52,12 +66,12 @@ export class Laterale {
   // La scheda della sessione davanti: il file porta il nome della sessione, su questa macchina.
   giro(cx) {
     const s = codaMostrata(layout()) ? null : shared("arturo.volta.davanti");
-    const sid = /^[0-9A-Za-z-]{8,64}$/.test(s?.sessionId ?? "") ? s.sessionId : null;
+    const sid = buonSid(s);
     if (this.leggo) return;
     this.leggo = true;
     cx.spawn(async (cx) => {
       let testo = null;
-      try { testo = sid ? await readTextFile(`${cacheVolta("volta-schede")}/${sid}.json`) : null; }
+      try { testo = sid ? await readTextFile(fileScheda(sid)) : null; }
       catch { testo = null; }  // nessuna scheda per questa sessione
       this.leggo = false;
       if (sid) this.di = { chiave: s.chiave, sessionId: sid };
