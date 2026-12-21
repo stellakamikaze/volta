@@ -1800,7 +1800,7 @@ def scenario_scheda(b: Banco) -> None:
     b.aspetta(lambda: di("cancella") == [1, 3], "Cancella sulle righe 1 e 3")
     b.scatto("scelte")
     b.clic("scheda-manda")
-    b.aspetta(lambda: any(r.get("azione") == "mandata" and r.get("righe") == 12 for r in b.registro("scheda")), "l'evento della scheda mandata", ATTESA_REGISTRO)
+    b.aspetta(lambda: any(r.get("azione") == "mandata" and r.get("righe") == "12" for r in b.registro("scheda")), "l'evento della scheda mandata", ATTESA_REGISTRO)
     b.scatto("mandata")
     b.clic("scheda-dafare")
     b.c_e("scheda-riapri", "todo-titolo")

@@ -20,6 +20,7 @@ import { leggiScheda, chiaveScheda, mostra, valori, numero, clic, segna, propost
 const LARGO = 580;
 const NORMALE = 340;       // la misura del nodo "pannello" in layouts/arturo.json
 const GIRO_MS = 1000;
+const RIMANDA_MS = 3000;
 const RIGA = 30;
 const CASELLA = 16;
 const BORDO_CASELLA = MARGINE + SPAZIO.m + CASELLA + SPAZIO.s;  // a sinistra di qui il clic è sulla casella
@@ -109,11 +110,12 @@ export class Laterale {
 
   manda(cx) {
     const testo = messaggio(this.scheda, this.scelte());
-    if (!testo || this.mandata) return;
+    // un doppio clic manda una volta sola; dopo si può rimandare, perché l'invio può fallire (lo dice un avviso)
+    if (!testo || Date.now() - (this.mandata ?? 0) < RIMANDA_MS) return;
     // la riga di sessione: la barra la scrive nella scheda o in background, e avvisa se non arriva
     run(comandoRiga(this.di.chiave, testo));
     run(`arturo.scheda-mandata-${conti(this.scheda, this.scelte()).reduce((s, a) => s + a.quante, 0)}`);
-    this.mandata = testo;
+    this.mandata = Date.now();
     cx.notify();
   }
 
@@ -198,7 +200,7 @@ export class Laterale {
       v.filtri[col.id] === x, () => { v.filtri = { ...v.filtri, [col.id]: v.filtri[col.id] === x ? null : x }; })));
     const stati = [...c.map((a) => [a.id, `${a.nome} ${a.quante}${a.quante && a.somma ? ` · ${a.somma}` : ""}`]), ["nessuna", `Senza scelta ${d.righe.length - fatte}`]]
       .map(([id, testo]) => filtro(`scheda-s-${id}`, testo, v.stato === id, () => { v.stato = v.stato === id ? null : id; }));
-    const pronto = fatte > 0 && !this.mandata;
+    const pronto = fatte > 0, primo = pronto && !this.mandata;
 
     return v_flex().id("scheda").track_focus(this.handle).size_full().bg(t.chrome).rounded(RAGGIO.riquadro).border_1().border_color(t.border)
       .on_key_down((e, cx) => {
@@ -239,9 +241,9 @@ export class Laterale {
           .children(d.azioni.map((a) => this.bottone(t, `scheda-a-${a.id}`, a.nome, (_e, cx) => this.scegli(a.id, cx), { spento: !scelta.quante, attenzione: a.tono === "attenzione" })))
           .child(this.bottone(t, "scheda-a-nessuna", "Togli scelta", (_e, cx) => this.scegli(null, cx), { spento: !scelta.quante })))
         .child(ferma(h_flex().id("scheda-manda")).h(PULSANTE.grande).items_center().justify_center().rounded(RAGGIO.riga)
-          .text_size(TESTO.riga).font_semibold().bg(pronto ? t.accent : t.raised).text_color(pronto ? t.accent_foreground : t.dim)
+          .text_size(TESTO.riga).font_semibold().bg(primo ? t.accent : t.raised).text_color(primo ? t.accent_foreground : pronto ? t.foreground : t.dim)
           .when(pronto, (el) => el.cursor_pointer().hover((s) => s.opacity(0.9)).on_click((_e, cx) => this.manda(cx)))
-          .child(this.mandata ? "Mandata ad Arturo" : fatte ? `Manda ad Arturo · ${fatte}` : "Manda ad Arturo"))
+          .child(this.mandata ? "Mandata · Manda di nuovo" : fatte ? `Manda ad Arturo · ${fatte}` : "Manda ad Arturo"))
         .child(div().whitespace_normal().text_size(TESTO.nota).text_color(t.dim).child("Il pannello non esegue niente: le scelte arrivano nella sessione come messaggio.")));
   }
 }

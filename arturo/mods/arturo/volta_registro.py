@@ -38,6 +38,8 @@ CAMPI = {"ora": 32, "fonte": 20, "evento": 40, "macchina": 60, "sid": 12, "esito
          # i gesti della finestra (#7318, 7/12/2026): l'uso del Direttore (azione, vista, tipo di riga) e i nomi
          # dei comandi e dei tasti che comando e permesso già mandavano e pulisci() scartava
          "azione": 20, "vista": 20, "tipo": 20, "gesto": 30, "tasto": 20, "verbo": 30,
+         # le schede (21/12/2026): quante righe ha la scheda aperta, o quante scelte sono partite
+         "righe": 8,
          # ogni lancio di claude --bg (#7054, 7/12/2026): dove è partito, cosa diceva ~/.claude.json in quel
          # momento (fidata: true, false, o none se non si legge), con quale casa e config, il codice d'uscita
          "cartella": 200, "fidata": 8, "casa": 120, "config": 120, "rc": 8,
