@@ -1774,6 +1774,12 @@ def scenario_scheda(b: Banco) -> None:
                             "macchina": "qui", "progetto": GRUPPO, "prompt": "prova delle schede",
                             "sessione": {"stato": "lavora", "risposta": "risposta finta",
                                          "attach": ["/bin/sh", "-c", OSC_AGENTE % (SCHEDA_ID, blocca(b.c, SCHEDA_ID), riprendi(b.c, SCHEDA_ID))]}}) + "\n")
+    # il pannello parte nascosto: la scheda nuova lo riapre (chiamaScheda)
+    b.c_e("todo-titolo")
+    rc, out = comando(b.c, ["do", "layout.hide", '{"id":"pannello"}'])
+    if rc != 0:
+        raise Errore("S13: il pannello non si nasconde: %s" % out[-200:])
+    b.non_c_e("todo-titolo")
     cartella = Path(b.c["casa"]) / "cache" / "volta-schede"
     guardia(cartella)
     cartella.mkdir(parents=True, exist_ok=True)
@@ -1842,6 +1848,7 @@ VELENI = (
     ("s11", "vista.js", '    if (vivo) return run("terminal.peek", { terminal: vivo });\n', "", "a schermo: keep"),
     ("s12", "volta.js", "    cx.timer.every(OGNI_AGENTI, (cx) => this.guardaAgenti(cx));\n", "", "attesa \"lavora\" da Herdr"),
     ("s12", "volta.js", "      this.dati = this.dalVivo(this.dati);\n", "", "dopo il giro della sonda la riga"),
+    ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),
     ("s13", "schedaui.js", "if (d && !this.vistaGia(d)) this.apri(true);", "", "a schermo: scheda-titolo"),
     ("s13", "barra.js", '    else if (c === "scheda-uso") registra("scheda", arg);\n', "", "l'evento della scheda mandata"),
 )
