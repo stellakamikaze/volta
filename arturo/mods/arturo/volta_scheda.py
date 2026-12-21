@@ -28,13 +28,13 @@ from concurrent.futures import ThreadPoolExecutor
 sys.dont_write_bytecode = True
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from volta_sonda import macchine, remoto, scrivi_atomico, ultima_riga  # noqa: E402
+from volta_sonda import FASI, macchine, remoto, scrivi_atomico, ultima_riga  # noqa: E402
 
 ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}\Z")
 SESSIONE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z-]{7,63}\Z")
 RIGHE_MAX = 2000
 AZIONI_MAX = 5
-ATTESA_MACCHINA = 20
+ATTESA_MACCHINA = FASI["chiamata_note"]  # come una chiamata delle note: un file piccolo su un'altra macchina
 
 # Di là: scrive (testo su stdin) o toglie la scheda della sessione argv[1]. Il JSON arriva in ASCII.
 CODICE = r'''

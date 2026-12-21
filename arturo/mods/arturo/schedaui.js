@@ -20,7 +20,7 @@ import { leggiScheda, chiaveScheda, mostra, valori, numero, clic, segna, propost
 const LARGO = 580;
 const NORMALE = 340;       // la misura del nodo "pannello" in layouts/arturo.json
 const GIRO_MS = 1000;
-const RIMANDA_MS = 3000;
+const ANCORA_MS = 3000;
 const RIGA = 30;
 const CASELLA = 16;
 const BORDO_CASELLA = MARGINE + SPAZIO.m + CASELLA + SPAZIO.s;  // a sinistra di qui il clic è sulla casella
@@ -111,7 +111,7 @@ export class Laterale {
   manda(cx) {
     const testo = messaggio(this.scheda, this.scelte());
     // un doppio clic manda una volta sola; dopo si può rimandare, perché l'invio può fallire (lo dice un avviso)
-    if (!testo || Date.now() - (this.mandata ?? 0) < RIMANDA_MS) return;
+    if (!testo || Date.now() - (this.mandata ?? 0) < ANCORA_MS) return;
     // la riga di sessione: la barra la scrive nella scheda o in background, e avvisa se non arriva
     run(comandoRiga(this.di.chiave, testo));
     run(`arturo.scheda-mandata-${conti(this.scheda, this.scelte()).reduce((s, a) => s + a.quante, 0)}`);

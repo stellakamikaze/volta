@@ -25012,7 +25012,7 @@ def hz359(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVA_SCHEDA = r"""
+PROVA_SCHEDE_LATO = r"""
 import * as S from %s;
 const d = S.leggiScheda(process.argv[1]);
 const n = (l) => l.map((x) => x.n);
@@ -25094,7 +25094,7 @@ def hz360(repo: Path, casa: Path) -> str | None:
         return None
     copia = casa / "scheda.mjs"
     shutil.copyfile(mod / "scheda.js", copia)
-    r = subprocess.run([node, "--input-type=module", "-e", PROVA_SCHEDA % json.dumps(copia.as_uri()), json.dumps(qui)], capture_output=True, text=True, encoding="utf-8", timeout=30)
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_SCHEDE_LATO % json.dumps(copia.as_uri()), json.dumps(qui)], capture_output=True, text=True, encoding="utf-8", timeout=30)
     if r.returncode != 0:
         return f"scheda.js non gira: {(r.stderr or r.stdout).strip()[:300]}"
     avuto = json.loads(r.stdout.strip().splitlines()[-1])
