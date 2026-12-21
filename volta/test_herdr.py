@@ -25025,6 +25025,7 @@ console.log(JSON.stringify({
   ordine: [m({ ordine: "gb" }), m({ ordine: "gb", giu: true }), m({ ordine: "nome" })],
   clic: [una.righe, tratto.righe, S.clic(tratto, visti, 1, { piu: true }).righe, S.clic(una, visti, 4, { piu: true }).righe,
     S.clic({ righe: [4], ancora: 3 }, visti, 1, { shift: true, piu: true }).righe, S.clic(vuota, visti, 2, { shift: true }).righe, S.clic(tratto, visti, 3, { shift: true }).righe],
+  casella: [[28, 558], [38, 558], [50, 781], [60, 781], [300, 781]].map(([x, width]) => S.suCasella({ local_position: { x, y: 0 }, bounds: { width } }, 560, 40)).concat(S.suCasella(null, 560, 40)),
   segna: [S.segna({ 1: "tieni" }, [1, 2], "via"), S.segna({ 1: "tieni", 2: "via" }, [1], null)],
   proposte: S.proposte(d), intervalli: [S.intervalli([7, 2, 1, 3]), S.intervalli([10, 9, 4])], peso: S.peso(d, [1, 2]),
   messaggio: S.messaggio(d, { 1: "via", 2: "via", 4: "tieni" }), niente: S.messaggio(d, {}) }));
@@ -25102,6 +25103,7 @@ def hz360(repo: Path, casa: Path) -> str | None:
         "rotta": [None, None, None], "cerca": [[2], [2], [1, 3], [1, 2, 3, 4], [2], [1, 3, 4]],
         "ordine": [[1, 4, 2, 3], [2, 4, 1, 3], [3, 4, 2, 1]],
         "clic": [[3], [3, 1, 2], [3, 2], [3, 4], [4, 3, 1], [2], [3]],
+        "casella": [True, True, True, False, False, False],
         "segna": [{"1": "via", "2": "via"}, {"2": "via"}], "proposte": {"2": "via"}, "intervalli": ["1-3,7", "4,9-10"],
         "peso": {"quante": 2, "somma": "12,5 GB"}, "niente": "",
     }
@@ -25198,6 +25200,7 @@ VELENI = [
     ("HZ357", "shared/volta/mods/arturo/skill.js", '.normalize("NFD").replace(/[\\u0300-\\u036f]/g, "")', ""),
     ("HZ357", "shared/volta/mods/arturo/skill.js", "posto: fuori.length }", "posto: i }"),
     ("HZ357", "shared/volta/mods/arturo/barra.js", '    else if (c === "skill") apriSkill();\n', ""),
+    ("HZ360", "shared/volta/mods/arturo/scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1"),
     ("HZ360", "shared/volta/mods/arturo/scheda.js", "return { righe: [...prima], ancora: n };", "return { righe: [n], ancora: n };"),
     ("HZ360", "shared/volta/mods/arturo/scheda.js", "if (x == null || y == null) return (x == null) - (y == null) || a.n - b.n;", ""),
     ("HZ360", "shared/volta/mods/arturo/scheda.js", "if (u && u[1] === n - 1) u[1] = n; else ", ""),

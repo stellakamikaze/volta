@@ -1806,10 +1806,17 @@ def scenario_scheda(b: Banco) -> None:
     b.aspetta(lambda: di("tieni") == list(range(4, 41, 4)), "Tieni sulle dieci righe filtrate, vedo %s" % di("tieni"))
     b.clic("scheda-f-tipo-1")
     # le righe di un elenco virtuale non hanno un id per la prova: si cliccano con le coordinate
+    # e a finestra ingrandita: la casella è più larga dei pixel del layout
+    for _ in range(3):
+        comando(b.c, ["do", "app.zoom_in"])
+    time.sleep(2)
     e = b.prova("elements", "--id", "scheda-elenco")["elements"][0]
-    riga = lambda n, x: b.prova("click", str(e["x"] + x), str(e["y"] + 4 + 30 * (n - 0.5)))
-    riga(1, 120)
-    riga(3, 28)
+    zoom = e["width"] / 558
+    if zoom < 1.2:
+        raise Errore("S13: lo zoom non cambia (%.2f): la prova della casella non vale" % zoom)
+    riga = lambda n, x: b.prova("click", str(e["x"] + x * zoom), str(e["y"] + (4 + 30 * (n - 0.5)) * zoom))
+    riga(1, 34)
+    riga(3, 34)
     b.clic("scheda-a-cancella")
     b.aspetta(lambda: di("cancella") == [1, 3], "Cancella sulle righe 1 e 3")
     b.scatto("scelte")
@@ -1820,6 +1827,7 @@ def scenario_scheda(b: Banco) -> None:
     b.c_e("scheda-riapri", "todo-titolo")
     b.non_c_e("scheda-titolo")
     b.scatto("dafare")
+    comando(b.c, ["do", "app.zoom_reset"])
 
 
 SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
@@ -1856,6 +1864,7 @@ VELENI = (
     ("s11", "vista.js", '    if (vivo) return run("terminal.peek", { terminal: vivo });\n', "", "a schermo: keep"),
     ("s12", "volta.js", "    cx.timer.every(OGNI_AGENTI, (cx) => this.guardaAgenti(cx));\n", "", "attesa \"lavora\" da Herdr"),
     ("s12", "volta.js", "      this.dati = this.dalVivo(this.dati);\n", "", "dopo il giro della sonda la riga"),
+    ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
     ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),
     ("s13", "schedaui.js", "if (d && !this.vistaGia(d)) this.apri(true);", "", "a schermo: scheda-titolo"),
     ("s13", "barra.js", '    else if (c === "scheda-uso") registra("scheda", arg);\n', "", "l'evento della scheda mandata"),

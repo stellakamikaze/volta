@@ -15,7 +15,7 @@ import { ICONA } from "./comuni.js";
 import { comandoRiga } from "./sessioni.js";
 import { codaMostrata, nodoLayout } from "./tessere.js";
 import { SPAZIO, MARGINE, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
-import { leggiScheda, chiaveScheda, mostra, valori, numero, clic, segna, proposte, peso, conti, messaggio } from "./scheda.js";
+import { leggiScheda, chiaveScheda, mostra, valori, numero, clic, suCasella, segna, proposte, peso, conti, messaggio } from "./scheda.js";
 
 const LARGO = 560;       // il massimo del nodo "pannello"
 const NORMALE = 340;       // la misura del nodo "pannello" in layouts/arturo.json
@@ -137,7 +137,7 @@ export class Laterale {
   // chiave: tasti e posizione vengono dalla pressione che il contenitore ha appena visto (this.premuto).
   premi(n, cx) {
     const m = this.premuto?.modifiers ?? {};
-    const casella = (this.premuto?.local_position?.x ?? Infinity) < BORDO_CASELLA;
+    const casella = suCasella(this.premuto, nodoLayout(layout(), "pannello")?.size?.px, BORDO_CASELLA);
     const visti = mostra(this.scheda, this.vista, this.scelte()).map((x) => x.n);
     this.sel = clic(this.sel, visti, n, { shift: Boolean(m.shift), piu: casella || Boolean(m.platform || m.control) });
     this.handle.focus();
