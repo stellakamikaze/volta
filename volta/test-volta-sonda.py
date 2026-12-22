@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco del controllo fresco prima dei gesti forti (volta_sonda.py, PRIMA, #5636, 14/11/2026).
 
-  python3 volta/test-volta-sonda.py              i casi VS01-VS20
+  python3 volta/test-volta-sonda.py              i casi VS01-VS21
   python3 volta/test-volta-sonda.py --avvelena   ogni veleno rompe una copia del mod: il suo caso deve uscire rosso
 
 Un claude finto in PATH risponde a `agents --json --all` con l'elenco di VS_AGENTI e scrive nel log gli
@@ -39,6 +39,8 @@ VS19 (15/12/2026, #7492) un tempo scaduto segna giù una macchina muta, non una 
      né una a cui la scadenza comune ha lasciato pochi secondi.
 VS20 (15/12/2026, #7492) PREPARA di volta_sposta.py con il fetch che non va: passa se il commit è già lì, se no dice la
      riga "fatal:" di git e non l'ultima del consiglio.
+VS21 (22/12/2026) un aggancio di servizio del congedo (arturo.congedo=ID) rimasto aperto da più di due minuti si chiude,
+     e lo stop passa; uno giovane, uno di un'altra sessione o una scheda vera accanto fermano lo stop come prima.
 """
 from __future__ import annotations
 
@@ -87,6 +89,29 @@ prog = sys.executable if a[3] in ("python3", "python") else shutil.which(a[3])
 sys.exit(subprocess.call([prog] + a[4:]))
 """
 
+# hc in PATH, chiamato da PRIMA: le schede di VS_SCHEDE [{address, labels, created_ms, riga}]. `kill` toglie la riga della
+# scheda da VOLTA_PROCESSI, come fa il core vero col processo.
+HC_SCHEDE = r"""#!PY
+import json, os, sys
+a = sys.argv[1:]
+schede = json.loads(os.environ.get("VS_SCHEDE") or "[]")
+if a[0] == "ls":
+    k, v = a[a.index("--label") + 1].split("=", 1)
+    print(json.dumps({"terminals": [{"address": s["address"]} for s in schede if s["labels"].get(k) == v]}))
+elif a[0] == "get":
+    print(json.dumps(next(s for s in schede if s["address"] == a[-1])))
+elif a[0] == "kill":
+    with open(os.environ["VS_HC_LOG"], "a", encoding="utf-8") as fh:
+        fh.write(json.dumps(a) + "\n")
+    f = os.environ["VOLTA_PROCESSI"]
+    via = next(s["riga"] for s in schede if s["address"] == a[-1])
+    righe = [x for x in open(f, encoding="utf-8").read().splitlines() if x != via]
+    open(f, "w", encoding="utf-8").write("\n".join(righe) + "\n")
+    sys.exit(3)  # la scheda nata con --rm sparisce: hc kill vero risponde not_found
+else:
+    sys.exit(2)
+"""
+
 
 class Banco:
     def __init__(self, mod: Path, tmp: Path):
@@ -96,6 +121,9 @@ class Banco:
         cl = self.bin / "claude"
         cl.write_text(CLAUDE_FINTO.replace("#!PY", "#!" + sys.executable), encoding="utf-8")
         cl.chmod(0o755)
+        h = self.bin / "hc"
+        h.write_text(HC_SCHEDE.replace("#!PY", "#!" + sys.executable), encoding="utf-8")
+        h.chmod(0o755)
         self.log, self.hclog, self.proc, self.reg = tmp / "claude.log", tmp / "hc.log", tmp / "processi", tmp / "reg"
         (tmp / "hc.py").write_text(HC_ESEGUE, encoding="utf-8")
         self.env = {**os.environ, "PATH": f"{self.bin}{os.pathsep}{os.environ.get('PATH', '')}", "VS_LOG": str(self.log),
@@ -685,6 +713,31 @@ def vs19(mod: Path, tmp: Path) -> str | None:
     return None if d == attesi else f"macchine segnate giù: {d}, attese {attesi}"
 
 
+def vs21(mod: Path, tmp: Path) -> str | None:
+    b = Banco(mod, tmp)
+    ora, viva = int(time.time() * 1000), [riga("idle", "idle", 42)]
+    servizio, vera = f"101 1 /Users/u/.local/bin/claude attach {ID}", f"202 1 /opt/claude attach {ID}"
+
+    def ferma(eta_min, processi, di=ID, gesto=("azione", "qui", "stop", ID, "--congedo"), agenti=viva):
+        s = {"address": "t7", "labels": {"arturo.congedo": di}, "created_ms": ora - int(eta_min * 60000), "riga": servizio}
+        d, g = b.sonda(*gesto, agenti=agenti, processi=processi, VS_SCHEDE=json.dumps([s]))
+        return d, g, [x for x in b.hc() if x[0] == "kill"]
+    d, g, k = ferma(30, [servizio])
+    if d.get("ok") is not True or g != [["stop", ID]] or k != [["kill", "t7"]]:
+        return f"un aggancio di servizio orfano ferma lo stop del congedo: {d}, {g}, {k}"
+    d, g, k = ferma(30, [servizio], gesto=("azione", "qui", "rm", ID), agenti=[riga("done")])
+    if d.get("ok") is not True or g != [["rm", ID]]:
+        return f"un aggancio di servizio orfano ferma Elimina: {d}, {g}, {k}"
+    for nome, args in (("giovane", (0.5, [servizio])), ("di un'altra sessione", (30, [servizio], "ff00ff00"))):
+        d, g, k = ferma(*args)
+        if not d.get("rifiutata") or g or k:
+            return f"un aggancio di servizio {nome} non ferma lo stop, o viene chiuso: {d}, {g}, {k}"
+    d, g, k = ferma(30, [servizio, vera])
+    if not d.get("rifiutata") or g:
+        return f"con una scheda vera accanto all'orfana lo stop passa: {d}, {g}, {k}"
+    return None
+
+
 def vs20(mod: Path, tmp: Path) -> str | None:
     import base64  # noqa: PLC0415
     casa, app = tmp / "casa", tmp / "app"
@@ -723,10 +776,14 @@ def vs20(mod: Path, tmp: Path) -> str | None:
 
 
 CASI = {"VS01": vs01, "VS02": vs02, "VS03": vs03, "VS04": vs04, "VS05": vs05, "VS06": vs06, "VS07": vs07, "VS08": vs08, "VS09": vs09,
-        "VS10": vs10, "VS11": vs11, "VS12": vs12, "VS13": vs13, "VS14": vs14, "VS15": vs15, "VS16": vs16, "VS17": vs17, "VS18": vs18, "VS19": vs19, "VS20": vs20}
+        "VS10": vs10, "VS11": vs11, "VS12": vs12, "VS13": vs13, "VS14": vs14, "VS15": vs15, "VS16": vs16, "VS17": vs17, "VS18": vs18, "VS19": vs19, "VS20": vs20, "VS21": vs21}
 
 S = MOD + "/volta_sonda.py"
 VELENI = [
+    ("VS21", S, "    if n and chiudi_orfane():", "    if False:"),
+    ("VS21", S, "time.time() * 1000 - float(nata) < ORFANA_MS", "False"),
+    ("VS21", S, '"arturo.congedo=" + sid', '"arturo.congedo=" + sid[:4]'),
+    ("VS21", S, '            chiedi("kill", a)', '            pass'),
     ("VS19", S, "                if muta(nome, t, pieno):\n", "                if True:\n"),
     ("VS19", S, "    return nome not in _sentite and t >= min(", "    return t >= min("),
     ("VS19", S, 't >= min(pieno, FASI["silenzio"])', "t >= pieno"),

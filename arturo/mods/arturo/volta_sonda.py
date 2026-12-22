@@ -3152,7 +3152,43 @@ def terminali():
         return out
     except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
         return {}
+ORFANA_MS = 2 * 60000
+def chiudi_orfane():
+    # Gli agganci di servizio rimasti aperti (22/12/2026). congedaDalVivo di risposte.js scrive /fine da un aggancio
+    # senza scheda, etichettato arturo.congedo=<sid>, e lo chiude dopo pochi secondi. Se la finestra muore prima (quel
+    # giorno il suo computer si riavviava) resta qui, nessuno lo vede, e ogni chiusura era rifiutata. Uno più giovane di
+    # ORFANA_MS può star scrivendo /fine: conta come prima. Torna quanti ne ha chiusi; un errore non chiude niente.
+    try:
+        hc = shutil.which("hc") or os.path.expanduser("~/.local/bin/hc" + fine)
+        def chiedi(*a):
+            r = subprocess.run([hc] + list(a), capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               stdin=subprocess.DEVNULL, timeout=15)
+            return r.stdout if r.returncode == 0 else None
+        n = 0
+        for t in json.loads(chiedi("ls", "--json", "--label", "arturo.congedo=" + sid) or "{}").get("terminals") or []:
+            a = str(t.get("address") or "")
+            if not a or "/" in a:
+                continue
+            v = json.loads(chiedi("get", "--json", a) or "{}")
+            nata = v.get("created_ms")
+            if (v.get("labels") or {}).get("arturo.congedo") != sid or not nata or time.time() * 1000 - float(nata) < ORFANA_MS:
+                continue
+            chiedi("kill", a)  # con --rm la scheda sparisce subito, e hc kill può rispondere "not_found"
+            n += 1
+        return n
+    except (OSError, ValueError, TypeError, AttributeError, subprocess.SubprocessError):
+        return 0
 def agganci():
+    # Le schede aperte su sid, dopo aver chiuso gli agganci di servizio orfani.
+    n = conta_agganci()
+    if n and chiudi_orfane():
+        for _ in range(20):  # il processo esce poco dopo hc kill
+            n = conta_agganci()
+            if not n:
+                break
+            time.sleep(0.25)
+    return n
+def conta_agganci():
     # Le schede che agganciano sid. Una scheda aperta da un'altra macchina porta VOLTA_DA=<macchina> nella shell
     # che la tiene (argvRemoto di sessioni.js). Se quella macchina è spenta, herdr-core di qui tiene viva la
     # scheda, ma nessuno la guarda: non conta, o ⌘W da un'altra finestra non chiuderebbe più (2/12/2026).
