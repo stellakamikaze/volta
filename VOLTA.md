@@ -226,6 +226,11 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   ma il processo vive ancora circa un secondo, e `claude --bg --resume` in quel momento dice "already running" e
   copia la conversazione. Lo stop che passa da `PRIMA` di `volta_sonda.py` torna a processo finito, al più dopo
   `USCITA_S` secondi. Congedo vero su sessioni di prova: prima 3 copie su 4, dopo 0 su 4. Banco HZ359.
+- L'aggancio di servizio del congedo (22/12/2026): in una cartella non fidata `congedaDalVivo` scrive /fine da un aggancio
+  senza scheda, etichettato `arturo.congedo=<id>`, e poi lo chiude. Se la finestra muore prima di chiuderlo (il suo
+  computer si riavvia), l'aggancio resta sulla macchina della sessione e ogni chiusura veniva rifiutata con "è aperta in
+  un'altra scheda". Ora il controllo fresco (`PRIMA` di `volta_sonda.py`, `chiudi_orfane`) chiude quelli più vecchi di
+  `ORFANA_MS`, 2 minuti. Banco VS21.
 - La ripresa da sola (17/11/2026, #5882): una sessione riparte da sola solo se il turno è finito con un
   errore. La sonda legge dalla trascrizione l'ultimo messaggio di errore di Claude Code (`errore_api`):
   `rate_limit` è il limite d'uso, con l'ora di sblocco (`resetsAt`), e `server_error` è la connessione persa,
