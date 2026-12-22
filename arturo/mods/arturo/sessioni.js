@@ -3312,10 +3312,17 @@ export const TETTI = {
     "inizia": 400,
     "carte": 15,
     "registro": 15,
+    "uso": 60,
     "microfono": 30,
     "porta": 60
   }
 };
+
+// Lo stato dei dati d'uso nella riga di Impostazioni (usoui.js, #7503).
+export function statoUso(u) {
+  if (u?.spenta) return "Spenti";
+  return u?.stato === "si" ? "Accesi" : u?.stato === "no" ? "Spenti" : "Da scegliere";
+}
 
 // Il tetto di un comando in millisecondi, per exec.
 export function tettoDi(nome) {

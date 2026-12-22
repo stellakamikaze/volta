@@ -8,7 +8,7 @@ import { cartellaNota, SCATTA } from "./nota.js";
 import { altreMacchine, config, dove, nomeMacchina, registra } from "./dati.js";
 import { inNascita } from "./aperture.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
-import { MODI, rigaMod, inMuto, conMuto, conOpzione, sceltaAccanto, conMisura, misuraAccanto } from "./sessioni.js";
+import { MODI, rigaMod, statoUso, inMuto, conMuto, conOpzione, sceltaAccanto, conMisura, misuraAccanto } from "./sessioni.js";
 
 export const ICONA = (nome) => `mods/workspace-chrome/${nome}.svg`;
 
@@ -245,6 +245,11 @@ export class Impostazioni {
       .child(voce("imp-macchina").h(30).items_center()
         .on_click(() => { apriAggiungiMacchina(); this.chiudi(); })
         .child(div().flex_1().text_size(13).text_color(t.foreground).child("Aggiungi una macchina")))
+      // usoui.js importa questo file: il dialogo si apre col comando, che passa dalla barra.
+      .child(voce("imp-dati").h(30).items_center()
+        .on_click(() => { run("arturo.dati-uso"); this.chiudi(); })
+        .child(div().flex_1().text_size(13).text_color(t.foreground).child("Dati d'uso"))
+        .child(div().text_size(12).text_color(t.dim).child(statoUso(shared("arturo.uso")))))
       .child(voce("imp-app").h(30).items_center()
         .on_click(() => { run("app.settings"); this.chiudi(); })
         .child(div().flex_1().text_size(13).text_color(t.foreground).child("Impostazioni dell'app"))

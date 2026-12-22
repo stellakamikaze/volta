@@ -68,6 +68,7 @@ jobs:
           python3 volta/test-volta-prova.py
           python3 volta/test-volta-microfono.py
           python3 volta/test-volta-davanti.py
+          python3 volta/test-volta-telemetria.py
           python3 volta/test-volta-igiene.py
           python3 volta/test-volta-notice.py
           python3 volta/test-herdr-dev-guard.py

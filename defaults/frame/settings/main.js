@@ -1104,7 +1104,7 @@ export default class Settings extends View {
     const rows = [
       this.row(
           t,
-          "Share anonymous usage data",
+          s && !s.sends ? "Herdr's usage data (never sent)" : "Share anonymous usage data",
           why ?? "Once a day: which agents and features you use, how many spaces and tabs, your system and Herdr's version. Never what's in your terminals, never names of files, folders or projects.",
           this.toggle(t, "st-telemetry", on, (_e, cx) =>
             this.change((p) => {
@@ -1116,7 +1116,7 @@ export default class Settings extends View {
       this.row(
           t,
           "What we send",
-          s && !s.sends ? "Volta never sends Herdr's usage data. You can still see what it would contain." : "Exactly what leaves your computer, word for word.",
+          s && !s.sends ? "Volta never sends Herdr's usage data. You can still see what it would contain. Volta's own choice is in the gear menu, under Dati d'uso." : "Exactly what leaves your computer, word for word.",
           this.button(t, "st-telemetry-show", this.showData ? "Hide" : "Show", (_e, cx) => {
             this.showData = !this.showData;
             cx.notify();

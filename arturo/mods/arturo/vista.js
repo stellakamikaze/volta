@@ -18,6 +18,7 @@ import { div, svg } from "gpui-kit";
 import { focused, layout, notify, panes, run, setShared, settings, shared, spaces, terminals, theme } from "herdr";
 import { h_flex, v_flex } from "gpui-base";
 import { rigaMicrofono } from "./microfono.js";
+import { contaUso } from "./uso.js";
 import { terminale } from "./casa.js";
 import { CASA, CODA, STACK, nodoLayout } from "./tessere.js";
 
@@ -339,6 +340,7 @@ export const vista = {
           // Un clic apre la sessione; il doppio clic sul titolo apre anche il dialogo del nome.
           .on_click((e, cx) => {
             if (this.trascino?.mosso || Date.now() - this.trascinata < 500) return;  // un trascinamento non apre
+            contaUso("sessione"); // anche il clic su una scheda già aperta, che il registro non vede (#7503)
             if (s.annullo) return this.annulla(k, cx);
             return e?.click_count >= 2 ? this.chiedi(s, "nome") : this.premi(s, cx);
           })

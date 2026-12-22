@@ -100,6 +100,8 @@ export function instrada(c) {
   // "movimento", "movimento-acceso", "movimento-spento": l'interruttore delle animazioni (#5410); il primo
   // lo gira, gli altri due lo mettono (prove senza clic, herdr-app do).
   // "impostazioni": il menu di Impostazioni del piede (prove senza clic).
+  // "dati-uso": il dialogo coi dati d'uso di Volta e la scelta (usoui.js, #7503).
+  if (c === "dati-uso") return { verbo: "dati-uso", arg: null, lungo: false };
   if (c === "impostazioni") return { verbo: "impostazioni", arg: null, lungo: false };
   if (c === "movimento" || c === "movimento-acceso" || c === "movimento-spento") return { verbo: "movimento", arg: c === "movimento" ? null : c.endsWith("acceso"), lungo: false };
   // "muto", "muto-acceso", "muto-spento": i suoni degli avvisi (21/11/2026); il primo lo gira, "muto-acceso"
@@ -182,4 +184,27 @@ export function instrada(c) {
 
 // Con la barra nascosta (⌘B) nessuno esegue i comandi: la barra di stato la mostra e rimanda il comando.
 // Con la barra mostrata non fa niente, e il comando di controllo non si rimanda mai.
+// La parte di Volta che un comando usa, per i dati d'uso (uso.js, #7503): un nome dell'elenco chiuso, null per un gesto che
+// non ne ha uno (il muto, le impostazioni), false per un comando di servizio o di prova, che non è un gesto.
+const PARTI_USO = {
+  sessione: ["nuova", "volta-nuova", "conversazione", "volta", "volta-giro", "volta-aspetta", "volta-chiudi", "volta-annulla", "volta-riprendi",
+    "volta-menu", "volta-altro", "volta-cambia", "volta-gesto"],
+  compito: ["compito", "compito-vai", "lavora-todo"],
+  progetti: ["apri", "progetto", "casa", "casa-chiudi", "nuovo-progetto", "rinomina-progetto", "contesto", "menu-progetto"],
+  coda: ["coda", "coda-rispondi", "coda-riga", "coda-gesto", "giudice"],
+  checklist: ["checklist"],
+  note: ["nota", "note"],
+  sposta: ["volta-sposta", "volta-spostatutto"],
+  unisci: ["unisci", "unisci-vai", "lotto-vai", "doppioni", "doppioni-scarta", "doppioni-scartate", "doppioni-riprendi"],
+  suggerimenti: ["chiedi", "suggerimento"],
+  skill: ["skill"],
+  settimana: ["settimana"],
+  guida: ["guida"],
+};
+const SERVIZIO = new Set([PING, "rileggi-progetti", "scheda-uso", "versione", "dati-uso"]);
+export function parteUso(verbo) {
+  if (!verbo || SERVIZIO.has(verbo) || verbo.endsWith("-prova")) return false;
+  return Object.keys(PARTI_USO).find((k) => PARTI_USO[k].includes(verbo)) ?? null;
+}
+
 export const daRimandare = (c, nascosta) => Boolean(nascosta) && c !== PING && instrada(c).verbo !== null;
