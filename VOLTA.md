@@ -169,7 +169,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `--avvelena`; solo macOS, vedi "Prova dal vero"), `bash volta/test-volta-sync.sh` (VS, solo macOS; con `--avvelena`
   VS01 gira senza `git rebase --abort` e gli altri casi sullo script sano: esce 0 solo se cade VS01 e basta,
   altrimenti "VELENO NON ATTACCA"), `python3 volta/test-volta-install.py`
-  (VI), `python3 volta/test-volta-sonda.py` (VS), `python3 volta/test-volta-igiene.py` (IG),
+  (VI), `python3 volta/test-volta-sonda.py` (VS), `python3 volta/test-volta-telemetria.py` (TL), `python3 volta/test-volta-igiene.py` (IG),
   `python3 volta/test-volta-dirama.py` (DR), `python3 volta/test-volta-notice.py` (NT, il NOTICE sul ramo vero)
   e `python3 volta/test-herdr-dev-guard.py` (HD, solo macOS). Prima
   del push lancia in locale solo i casi che hai toccato (`test_herdr.py --solo HZ322,HZ323`, anche con `--avvelena`)

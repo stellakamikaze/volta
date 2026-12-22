@@ -2358,8 +2358,8 @@ def vm47(b: Banco):
         testo = f.read_text(encoding="utf-8")
         if dominio + "/v1" in testo or ("telemetry is **on by default" in testo):
             return f"{f.relative_to(QUI.parent)} dice che la telemetria è accesa o dove va"
-    if "**Volta:** usage telemetry is off" not in (QUI.parent / "docs/security.md").read_text(encoding="utf-8"):
-        return "docs/security.md non dice che in Volta la telemetria è spenta"
+    if "**Volta:** Herdr's usage telemetry is off" not in (QUI.parent / "docs/security.md").read_text(encoding="utf-8"):
+        return "docs/security.md non dice che in Volta la telemetria di Herdr è spenta"
     return None
 
 # --- VM51-VM52: lo specchio delle release per i tester (#6217) ---
