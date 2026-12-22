@@ -175,6 +175,7 @@ La densità è quella di uno strumento da usare tutto il giorno. Il testo va da 
 Il tema chiaro `arturo-carta` (`arturo/themes/arturo-carta.json`) è lo stesso osservatorio di giorno: carta calda al posto del cielo, accento blu pieno. Ogni regola qui vale nei due temi.
 
 **Key Characteristics:**
+- Una cosa si dice una volta sola (22/12/2026): il nome della macchina solo se non è questa, il conto di un gruppo solo da due in su, niente tasti nella barra di stato. Le preferenze (elenco per progetto o per macchina, Nasce su, Sposta tutto su) stanno in Impostazioni.
 - Il terminale al centro, in un riquadro di raggio 10 con bordo `border` e anello `ring` al fuoco.
 - Una sola scala per spazi, raggi, testo, pulsanti e icone: `misure.js`.
 - Colore e movimento dicono lo stato, e lo dicono nello stesso posto del pallino.
@@ -188,7 +189,7 @@ Una notte blu quasi nera, un solo accento azzurro e tre colori di stato; di gior
 I token vengono da `arturo/themes/arturo.json` e `arturo/themes/arturo-carta.json`. I token che `arturo-carta` non scrive (foreground, muted, dim, popover, raised, hover, input) li ricava Herdr dallo sfondo (`resolve()` in `src/settings.rs`): i valori `carta-*` della frontmatter sono quelli ricavati.
 
 ### Primary
-- **Azzurro Osservatorio** (`accent`): il pulsante forte (Nuova richiesta, Lavoraci, Trova i miei progetti), il bordo del campo di ricerca attivo, la linea in cima alla scheda aperta, la barra a sinistra della sessione scelta, il bordo della carta "Da dove partire", la levetta del movimento accesa. Lo stesso valore fa da `ring` (fuoco del riquadro, tessera scelta) e da `working`.
+- **Azzurro Osservatorio** (`accent`): il pulsante forte (Nuova richiesta, Lavoraci, Trova i miei progetti), il bordo del campo di ricerca attivo, la linea in cima alla scheda aperta, la barra a sinistra della sessione scelta, la levetta del movimento accesa. Lo stesso valore fa da `ring` (fuoco del riquadro, tessera scelta) e da `working`.
 - **Blu Carta** (`carta-accent`): lo stesso ruolo nel tema chiaro.
 
 ### Secondary
@@ -299,27 +300,28 @@ Diretti e bassi: un'icona e un verbo. `pulsante()` e `pulsanteIcona()` in `comun
 - **Primary (forte):** fondo `accent`, testo `accent_foreground` in semibold. Al passaggio l'opacità scende a 0,9. Uno solo per zona: Nuova richiesta nella colonna, Lavoraci in "Da dove partire", nel Direttore l'azione della riga scelta (Approva, "Rispondi: …", Apri la sessione), alta 28 col tasto dentro a 11,5 e opacità 0,7.
 - **Tasto nel pulsante:** nel Direttore il tasto sta dentro il pulsante, a destra del testo, in `nota` e `dim` ("Nega 2", "Scrivi N"): non c'è una riga dei tasti in testa.
 - **Quieto:** senza bordo, testo `muted` che diventa `foreground` col fondo `hover`. Per i gesti che servono di rado, in fondo alla riga scelta del Direttore (Nota, Già fatto, Scarta) e per "Decidi tu i permessi" in testa.
-- **Secondary:** bordo 1 px `border`, testo `foreground`, fondo `hover` al passaggio. Grande: padding 12, gap 9, icona 15, testo `corpo`. Piccolo: padding 10, gap 7, icona 14, testo `etichetta`. Senza icona resta il solo testo (Lavoraci e Altro nelle righe di Da fare).
+- **Secondary:** bordo 1 px `border`, testo `foreground`, fondo `hover` al passaggio. Grande: padding 12, gap 8, icona 16, testo `corpo`. Piccolo: padding 10, gap 6, icona 14, testo `etichetta`.
+- **Capsula** (`capsula()` e `gesto()` in `comuni.js`, 22/12/2026): i comandi di una riga compaiono sotto il puntatore, sopra la riga, in un riquadro solo su `popover` col bordo `border`, padding e gap 2. Dentro, gesti di solo testo alti 24, padding 8, senza bordo, in `muted`; il gesto principale in `accent`, quello che aspetta il secondo clic in `blocked`. La usano le righe delle sessioni (Altro, X) e quelle di Da fare (Lavoraci, Scarta, Altro).
 - **Solo icona:** quadrato 36 o 28, raggio 8, icona 16, testo `muted` che diventa `foreground` col fondo `hover`. Il nome sta nel suggerimento e nella lettura a voce (`accessibility_label`). Può portare un conto in `accent` a 11,5 o un pallino di 7 px nell'angolo (`segnale`).
 
 ### Chips
-- **Nasce su** (`nasceSu()` in `comuni.js`): pastiglia alta 28, raggio 6, bordo `border`. "Nasce su" in `dim`, poi la macchina in `foreground` e una freccia giù. Durante una nascita la frase va in `working`. Apre un popup largo 230.
+- **Nasce su** (`nasceSu()` in `comuni.js`): nella colonna compare solo se le richieste nascono su un'altra macchina o una sta nascendo (`nasceAltrove()`); la scelta sta in Impostazioni. Pastiglia alta 28, raggio 6, bordo `border`. "Nasce su" in `dim`, poi la macchina in `foreground` e una freccia giù. Durante una nascita la frase va in `working`. Apre un popup largo 230.
 - **Gesti di una sessione** (`volta.js`): pastiglie a raggio 6 con bordo `border`, che diventa `blocked` quando chiedono conferma.
 
 ### Cards / Containers
 - **Tessera di ⌘T** (`casa.js`): raggio 10, fondo `background`, bordo `border` (`muted` al passaggio, `ring` da scelta). Sopra l'immagine del progetto a 16:10, o le iniziali in Arturo Archivo su una tinta fra blu notte e viola spento (`tinta()` in `tessere.js`). Sotto, padding 12 e 8: titolo `riga`, poi pallino e frase di stato `etichetta` nel colore dello stato. La prima tessera è "Nuova richiesta", su `raised` con l'icona in `accent`.
-- **Da dove partire** (`todo.js`): raggio 10, bordo `accent`, padding 8 e 12. Titolo `etichetta` semibold in `accent`, il todo in `riga`, il motivo in `muted`, il pulsante grande forte, poi i passi numerati.
+- **Da dove partire** (`todo.js`): raggio 10, bordo `border`, padding 8 e 12. Titolo `etichetta` semibold in `muted`, casella e todo in `riga`, il motivo in `muted`, Lavoraci piccolo e forte con Scarta e Altro accanto. Il todo della carta non si ripete nell'elenco sotto.
 - **Pannello Da fare**: fondo `chrome`, raggio 10, bordo `border`, titolo "Da fare" in Arturo Archivo 16.
 
 ### Inputs / Fields
-- **Cerca o chiedi** (`barra.js`): alto 36, raggio 8, fondo `raised`, bordo `border`, lente 15 e testo `corpo` in `muted`, il tasto (⌘K) a destra in `nota` e `dim`. È un campo finto: il clic apre la finestra Cerca.
+- **Cerca o chiedi** (`barra.js`): alto 36, raggio 8, fondo `raised`, bordo `border`, lente 16 e testo `corpo` in `muted`, il tasto (⌘K) a destra in `nota` e `dim`. È un campo finto: il clic apre la finestra Cerca.
 - **Campo attivo** (Cerca in `apri.js`, filtro in `casa.js`): alto 36, raggio 8, fondo `raised`, bordo `accent`, lente 16 in `muted`, testo `riga`.
 - **Casella di un todo**: 18 px, raggio 5, bordo `input`; da fatta fondo `done` e spunta nel colore dello sfondo.
 
 ### Navigation
-- **Righe delle sessioni** (`volta.js`): margine `MARGINE`, padding 8, raggio 8. Il segno di stato, poi titolo `riga` (in `muted` se la sessione è vecchia) e frase di stato `etichetta` nel colore dello stato. La sessione aperta ha fondo `selected` e una barra `accent` larga 3 a sinistra; una riga aperta ha fondo `hover`.
+- **Righe delle sessioni** (`volta.js`): margine `MARGINE`, padding 8, raggio 8. Il segno di stato, poi titolo `riga` (in `muted` se la sessione è vecchia) e frase di stato `etichetta`: in `muted` se lavora (lo dice già la stella), nel colore dello stato negli altri casi, così spicca chi aspetta. La sessione aperta ha fondo `selected` e una barra `accent` larga 3 a sinistra; una riga aperta ha fondo `hover`.
 - **Gruppi** (`volta.js`, `todo.js`): intestazione con padding 8 e 5 o 6, raggio 8, titolo `corpo` (Archivo nella colonna, Atkinson semibold in Da fare), conto in `dim` e freccia a destra.
-- **Fasce di Da fare** (`fasce.js`, `todo.js`): dentro un gruppo i titoli "In ritardo", "Oggi" e "Questa settimana" in `nota` semibold `dim` ("In ritardo" in `blocked`). In fondo "Più avanti · N" in `etichetta` e `muted` con la freccia, piegato da quattro voci in su. Il conto del gruppo dice le voci in vista, mai quelle rimandate. Lavoraci e Altro compaiono sopra la riga, in basso a destra: il titolo non cambia larghezza.
+- **Fasce di Da fare** (`fasce.js`, `todo.js`): dentro un gruppo i titoli "In ritardo", "Oggi" e "Questa settimana" in `nota` semibold `dim` ("In ritardo" in `blocked`). In fondo "Più avanti · N" in `etichetta` e `muted` con la freccia, piegato da quattro voci in su. Il conto del gruppo dice le voci in vista, mai quelle rimandate. Lavoraci, Scarta e Altro compaiono nella capsula sopra la riga, in basso a destra: il titolo non cambia larghezza.
 - **Schede** (`Schede` in `testata.js`): la scheda aperta prende il fondo del terminale, ha il bordo su tre lati e una linea `accent` alta 2 in cima. Le altre restano su `chrome` in `muted`. La X compare al passaggio o da aperta. In fondo un `+` piccolo apre le tessere.
 - **Piede** (`Piede` in `barra.js`): una fila di icone piccole su `chrome` col filo in alto. Chiedi, Skill, Settimana, Note col conto, Guida; Impostazioni in fondo a destra col suo pallino.
 - **Finestra Cerca** (`apri.js`): dialogo largo 560, fondo `popover`, padding 24. Righe alte 42, raggio 8, fondo `selected` sulla riga scelta.
@@ -359,7 +361,7 @@ Parti che non usano ancora `misure.js`, o la usano solo per il titolo. Verificat
 - **Marchio** (`Marchio` in `barra.js`): nome a 17, stella 20, padding destro 14, gap 10.
 - **Stato vuoto della barra** (`barra.js`): testo 13, padding 4.
 - **Pezzi di comuni.js stesso:** il menu Impostazioni (13, 12, padding 10 e 8, raggio 6, voce alta 30), `nasceSu()` (12,5, padding 8, raggio 6, freccia 12) e `SceltaMacchina` (voci alte 30, 13, 11,5, 12,5).
-- **Pulsanti:** il pulsante grande ha gap 9 e icona 15, il piccolo gap 7; la lente del campo Cerca è 15; il pallino di `pulsanteIcona` sta a 5 dall'angolo.
+- **Pulsanti:** il pallino di `pulsanteIcona` sta a 5 dall'angolo.
 - **Tessere:** `GAP` 14 e `MIN_W` 190 in `tessere.js`; l'icona della tessera "Nuova richiesta" a 28, senza commento.
 - **Colonna delle sessioni** (`volta.js`): gesti e pannello dei gesti (padding 8, 6, 5, raggio 6, testo 11, 12, 12,5), gruppi a raggio 10, freccia e microfono a 12, gap 11 fra segno e testo.
 - **Pulsanti fatti a mano:** `menu.js` e `cambio.js` disegnano il loro pulsante d'azione con padding 14 e 7, raggio 7 e testo 13, invece di `pulsante()`.

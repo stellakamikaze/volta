@@ -45,18 +45,15 @@ export function apriSpostaTutto(sessioni) {
 // La pastiglia "Sposta tutto su…" sotto "Nasce su" nella barra, con lo stesso disegno. Niente se Volta non
 // conosce altre macchine o se nessuna sessione si può spostare. `coda`: quante aspettano di partire o
 // stanno partendo (codaSposta di volta.js); allora dice quante e non riapre il popup.
-export function pastigliaTutto(t, sessioni, coda = 0) {
-  const voci = vociMacchina();
-  if (voci.length < 2) return null;
-  if (!coda && !voci.some((m) => spostabili(sessioni, m.host).length > 0)) return null;
+// Nella colonna c'è solo mentre sposta (22/12/2026): il comando sta in Impostazioni.
+export function pastigliaTutto(t, coda = 0) {
+  if (!coda) return null;
   return h_flex().child(h_flex().id("sposta-tutto").h(PULSANTE.piccolo).px(SPAZIO.m).gap(SPAZIO.s + 2).items_center().rounded(RAGGIO.controllo).text_size(TESTO.etichetta)
     .border_1().border_color(t.border)
-    .when(!coda, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover))
-      .on_click(() => apriSpostaTutto((sessioni ?? []).map(perSposta))))
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .child(svg(ICONA_SPOSTA).size(12).text_color(coda ? t.working : t.muted))
-    .child(div().id("sposta-tutto-etichetta").text_color(coda ? t.working : t.dim)
-      .child(coda ? `Sposto ${coda === 1 ? "1 sessione" : `${coda} sessioni`}…` : "Sposta tutto su…")));
+    .child(svg(ICONA_SPOSTA).size(12).text_color(t.working))
+    .child(div().id("sposta-tutto-etichetta").text_color(t.working)
+      .child(`Sposto ${coda === 1 ? "1 sessione" : `${coda} sessioni`}…`)));
 }
 
 export class SceltaSposta {

@@ -1169,9 +1169,10 @@ export function macchinaBreve(nome) {
   return b || s;
 }
 
-// La seconda riga: ciò che il gruppo non dice già (il progetto per macchina, la macchina per progetto).
+// La seconda riga: ciò che il gruppo non dice già (il progetto per macchina, la macchina per progetto). La macchina
+// si scrive solo se è un'altra (22/12/2026): su ogni riga il nome di questa non diceva niente.
 export function dettaglio(s, modo, adesso = Date.now()) {
-  const dove = modo === "progetto" ? macchinaBreve(s.macchina) : (s.progetto ? nomeProgetto(s.progetto) : "");
+  const dove = modo === "progetto" ? (s.host === "qui" ? "" : macchinaBreve(s.macchina)) : (s.progetto ? nomeProgetto(s.progetto) : "");
   const f = fraseStato(s, adesso);
   return { testo: dove ? `${dove} · ${f.testo}` : f.testo, colore: f.colore };
 }

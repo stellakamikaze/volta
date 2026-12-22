@@ -5,9 +5,9 @@
 
 // conArturo di sessioni.js prende le capacità; quello di aperture.js prende config(), e con le capacità cadeva (#7506)
 import { chiudiCon, conArturo } from "./sessioni.js";
-import { ANNULLA_MS, CAMBIA, GESTI_MAX, MODI, SOLO_MENU, anteprima, arrivoTrascino, azioni, chiave, chiusa, corrente, dettaglio, gruppi, impostaProgetti, inAnnullo, inAttesa, leggiCambio, menu, mia, mosso, mostrate, motoRiga, nomeProgetto, progettiNoti, progettoApribile, progettoDi, sbirciabile, sessioneDavanti, sessioneDi, titolo, xRiga } from "./sessioni.js";
-import { ICONA, colore, motoDi, movimento, segno, tasti } from "./comuni.js";
-import { MARGINE, PULSANTE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
+import { ANNULLA_MS, CAMBIA, GESTI_MAX, SOLO_MENU, anteprima, arrivoTrascino, azioni, chiave, chiusa, corrente, dettaglio, gruppi, impostaProgetti, inAnnullo, inAttesa, leggiCambio, menu, mia, mosso, mostrate, motoRiga, nomeProgetto, progettiNoti, progettoApribile, progettoDi, sbirciabile, sessioneDavanti, sessioneDi, titolo, xRiga } from "./sessioni.js";
+import { ICONA, capsula, colore, gesto, motoDi, movimento, segno, tasti } from "./comuni.js";
+import { ICONA_MISURA, MARGINE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
 import { apriSposta, perSposta } from "./sposta.js";
 import { apriCambio } from "./cambio.js";
 import { apriContesto } from "./contestoui.js";
@@ -294,18 +294,17 @@ export const vista = {
     const aperto = this.menu === k && az.length > 0;
     // La X compare col puntatore sopra la riga, e il primo clic chiede la conferma (xRiga di sessioni.js).
     // Su una sessione viva chiude con /fine e la toglie dall'elenco, come ⌘W (12/11/2026); su una
-    // chiusa o in errore la elimina (claude rm, lo stesso Elimina di "Altro"). Nascosta tiene il suo posto:
-    // il titolo non va a capo in modo diverso quando appare.
+    // chiusa o in errore la elimina (claude rm, lo stesso Elimina di "Altro"). Sta sopra la riga: il titolo
+    // non va a capo in modo diverso quando appare.
     const xa = s.annullo ? null : xRiga(s);
     if (xa) Object.assign(xa, chiudiCon(xa, shared("arturo.capacita")));
     const chiedoX = Boolean(xa) && this.chiedo[k] === xa.verbo, faccioX = Boolean(xa) && this.faccio[k] === xa.verbo;
     const vediX = Boolean(xa) && (this.sopra === k || chiedoX || faccioX);
-    const x = xa ? div().id(`vx-${s.host}-${s.id}`).mt(2).px(5).py(2).rounded(6).flex_none()
-      .when(!vediX, (el) => el.invisible())
-      .when(vediX, (el) => el.cursor_pointer().hover((st) => st.bg(t.selected)).tooltip(xa.aiuto).on_click((_e, cx) => this.fare(s, xa, cx)))
-      .child(faccioX ? div().text_size(12).text_color(t.dim).child("…")
-        : chiedoX ? div().text_size(12).text_color(t.blocked).child(xa.conferma)
-        : svg(ICONA("x")).size(12).text_color(t.dim)) : null;
+    const x = xa ? gesto(t, `vx-${s.host}-${s.id}`, faccioX ? "…" : chiedoX ? xa.conferma : svg(ICONA("x")).size(ICONA_MISURA.piccola).text_color(t.muted),
+      (_e, cx) => this.fare(s, xa, cx), chiedoX ? t.blocked : null).tooltip(xa.aiuto) : null;
+    // Altro e la X in un riquadro solo sopra la riga, col puntatore (22/12/2026): "Altro" scritto su ogni riga
+    // stringeva i titoli e riempiva la colonna. Altro apre il menu del tasto destro.
+    const comandi = !s.annullo && (this.sopra === k || vediX) && (az.length > 0 || Boolean(x));
     // Il clic sulla riga apre la sessione; "Altro" sta a fianco, fuori dall'area che apre.
     // Entrata e uscita in dissolvenza (#5410): solo opacità, l'altezza della riga non cambia.
     const mr = movimento() ? motoRiga(this.entrano.get(k), this.escono[k]) : null;
@@ -347,12 +346,10 @@ export const vista = {
           .child(v_flex().flex_1().min_w(0).gap(2)
             // Un titolo scritto (al più 60 caratteri) va a capo su due righe; gli altri si tagliano.
             .child((s.titolo ? div().whitespace_normal() : div().truncate()).id(`vt-${s.host}-${s.id}`).text_size(TESTO.riga).text_color(s.vecchia || s.annullo ? t.muted : t.foreground).child(titolo(s)))
-            .child(div().id(`vd-${s.host}-${s.id}`).truncate().text_size(TESTO.etichetta).text_color(colore(t, d.colore)).child(d.testo))))
-        .when(az.length > 0, (el) => el.child(div().id(`va-${s.host}-${s.id}`).mt(SPAZIO.xs).px(SPAZIO.s + 2).py(1).rounded(RAGGIO.controllo).cursor_pointer()
-          .text_size(TESTO.nota).text_color(aperto ? t.foreground : t.dim).hover((st) => st.bg(t.selected))
-          .on_click((_e, cx) => { this.menu = aperto ? null : k; cx.notify(); })
-          .child("Altro")))
-        .when(Boolean(x), (el) => el.child(x)))
+            .child(div().id(`vd-${s.host}-${s.id}`).truncate().text_size(TESTO.etichetta).text_color(d.colore === "working" && !lavoro && !sposto && !apro ? t.muted : colore(t, d.colore)).child(d.testo)))))
+      .when(comandi, (el) => el.child(capsula(t, `vc-${s.host}-${s.id}`).top(SPAZIO.s).right(SPAZIO.s)
+        .when(!chiedoX && az.length > 0, (e) => e.child(gesto(t, `va-${s.host}-${s.id}`, "Altro", () => apriMenuSessione(s))))
+        .when(Boolean(x), (e) => e.child(x))))
       .when(Boolean(avviso) && !aperto, (el) => el.child(div().id(`vw-${s.host}-${s.id}`).pl(19).whitespace_normal().text_size(TESTO.etichetta).text_color(t.foreground).child(avviso)));
   },
 
@@ -366,17 +363,6 @@ export const vista = {
     const arrivo = g ? arrivoTrascino(tr, g, modo) : null;
     if (arrivo) this.cambia(tr.s, "progetto", arrivo, cx);
     cx.notify();
-  },
-
-  interruttore(t) {
-    const m = this.modo();
-    const voce = (k) => h_flex().id(`volta-${k}`).flex_1().h_full().justify_center().items_center().rounded(RAGGIO.controllo).cursor_pointer().text_size(TESTO.etichetta)
-      .when(m === k, (el) => el.bg(t.selected).text_color(t.foreground))
-      .when(m !== k, (el) => el.text_color(t.muted).hover((s) => s.bg(t.hover)))
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click(() => setShared("arturo.volta.gruppi", k))
-      .child(MODI[k]);
-    return h_flex().mx(MARGINE).mb(SPAZIO.s).h(PULSANTE.piccolo).p(SPAZIO.xs).gap(SPAZIO.xs).rounded(RAGGIO.riga).border_1().border_color(t.border).child(voce("macchina")).child(voce("progetto"));
   },
 
   // Un gruppo: tutte le sue sessioni, anche quelle che aspettano un comando (#6817). Solo il gruppo di una
@@ -410,7 +396,7 @@ export const vista = {
           // il tasto destro: il menu del progetto (VOCI_PROGETTO di menusessione.js)
           .on_mouse_down("right", (_e, cx) => { if (apriMenuProgetto(slug(g.chiave), g.titolo)) cx.stop_propagation(); }))
         .child(div().id(`vgt-${g.chiave || "senza"}`).flex_1().truncate().font_family("Arturo Archivo").text_size(TESTO.corpo).text_color(t.foreground).child(g.titolo))
-        .when(g.sessioni.length > 0, (el) => el.child(div().id(`vgn-${g.chiave || "senza"}`).text_size(TESTO.nota).text_color(t.dim).child(String(g.sessioni.length)))))
+        .when(g.sessioni.length > 1, (el) => el.child(div().id(`vgn-${g.chiave || "senza"}`).text_size(TESTO.nota).text_color(t.dim).child(String(g.sessioni.length)))))
       .when(Boolean(arrivo), (el) => el.child(div().id(`vgl-${g.chiave || "senza"}`).px(MARGINE + SPAZIO.m).pb(SPAZIO.xs).text_size(TESTO.nota).text_color(t.accent)
         .child(`Lascia qui per spostarla in ${g.titolo}`)))
       .when(Boolean(g.nota), (el) => el.child(div().id(`vgo-${g.chiave || "senza"}`).px(MARGINE + SPAZIO.m).pb(SPAZIO.xs).text_size(TESTO.nota).text_color(t.dim).child(g.nota)))
@@ -429,7 +415,7 @@ export const vista = {
   },
 
   // null quando la sezione non serve (manca lo script dell'elenco). La sezione prende tutta l'altezza
-  // della colonna sotto i pulsanti (12/11/2026): l'interruttore in cima, poi i gruppi che scorrono, poi
+  // della colonna sotto i pulsanti (12/11/2026): i gruppi che scorrono, poi
   // il riquadro dei gesti di "Altro" quando è aperto.
   render(cx) {
     if (!this.script) return null;
@@ -468,7 +454,6 @@ export const vista = {
     const vecchio = this.dati && guasto && ultima ? `Non riesco ad aggiornare: lettura delle ${String(ultima).slice(11, 16)}.` : null;
     const gesti = this.pannello(t);
     return v_flex().id("volta").flex_1().min_h(0).gap(6)
-      .child(this.interruttore(t))
       // Il ponte del microfono (microfono.js): dove va la voce adesso. Un clic lo spegne o lo riaccende.
       .when(Boolean(rigaMicrofono(shared("arturo.microfono"))), (el) => { const r = rigaMicrofono(shared("arturo.microfono")); return el.child(h_flex().id("volta-microfono").px(MARGINE + SPAZIO.m).gap(SPAZIO.s + 2).items_center().cursor_pointer()
         .on_click(() => setShared("arturo.microfono.spento", shared("arturo.microfono.spento") !== true))

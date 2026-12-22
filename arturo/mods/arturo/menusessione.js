@@ -1,4 +1,4 @@
-// Il menu del tasto destro su una sessione di Volta (#5291): Apri, Duplica, Fork, Sposta in un progetto
+// Il menu di una sessione di Volta, dal tasto destro e da "Altro" (#5291): Apri, Duplica, Fork, Sposta in un progetto
 // (#5292, apre il dialogo di cambio.js) e Sposta su… (il popup di sposta.js), poi Rinomina e Contesto del
 // progetto, poi Chiudi con /fine e i gesti di "Altro" (Anteprima, Riavvia, Elimina). Le voci le decide menu() di sessioni.js. Il menu è un popup,
 // cioè un'altra copia del mod: non ha l'elenco né i suoi stati, quindi manda il gesto alla barra come
@@ -8,7 +8,7 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared } from "herdr";
-import { menu, titolo, GRUPPI_MENU, chiave as chiaveSessione, vociCon, comandoUnisci, comandoElimina, comandoRinomina } from "./sessioni.js";
+import { menu, azioni, titolo, GRUPPI_MENU, chiave as chiaveSessione, vociCon, comandoUnisci, comandoElimina, comandoRinomina } from "./sessioni.js";
 import { conArturo, chiudiCon } from "./sessioni.js";
 import { vociMacchina, tastiMenu } from "./comuni.js";
 import { destinazioni } from "./sposta.js";
@@ -30,7 +30,8 @@ export class MenuSessione {
   init(_p, cx) {
     this.s = props()?.sessione ?? {};
     this.at = -1;   // la voce scelta con le frecce; -1 = nessuna
-    this.voci = menu(this.s);
+    // "Altro" sulla riga apre questo menu (22/12/2026), l'unico della sessione: per questo c'è anche Ferma
+    this.voci = menu(this.s).concat(azioni(this.s).filter((v) => v.verbo === "stop"));
     this.voci = chiudiCon(this.voci, shared("arturo.capacita"));
     this.voci = this.voci.filter(conMacchina(this.s));
     // il contesto del progetto chiede la CLI di Arturo (F5 del piano, #6827); il progetto della sessione lo
