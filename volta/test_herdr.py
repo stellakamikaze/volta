@@ -17456,7 +17456,7 @@ def hz192(repo: Path, casa: Path) -> str | None:
     # la guida dice il tasto destro, nel passo delle tessere
     guida = leggi("guida.js")
     tessere = guida.find("mostra le tessere dei progetti")
-    destro = guida.find('"Il tasto destro su una tessera, o su un progetto a sinistra, apre il suo menu')
+    destro = guida.find('"Il tasto destro su una tessera, su un progetto o su una sessione a sinistra apre il suo menu')
     if tessere < 0 or destro < tessere or "zona:" in guida[tessere:destro]:
         return "la guida non dice il tasto destro nel passo delle tessere"
     # i commenti rimandano all'elenco delle voci, non lo ricopiano
@@ -25641,7 +25641,7 @@ VELENI = [
     ('HZ192', 'shared/volta/mods/arturo/menusessione.js', 'chiave as chiaveSessione, vociCon, comandoUnisci, comandoElimina, comandoRinomina } from "./sessioni.js";', 'chiave as chiaveSessione, vociCon, comandoElimina } from "./sessioni.js";'),
     ('HZ192', 'shared/volta/mods/arturo/sessioni.js', 'export const comandoUnisci = (perdente) => `arturo.unisci-${slug(perdente)}`;', 'export const comandoUnisci = (perdente) => `arturo.unisci-${perdente}`;'),
     ('HZ192', 'shared/volta/mods/arturo/unisci.js', '    run(comandoUnisciVai(this.perdente, this.vincitore));', '    run(comandoUnisciVai(this.perdente, this.vincitore)); const riapri = `arturo.unisci-${this.perdente}`;'),
-    ('HZ192', 'shared/volta/mods/arturo/guida.js', '      "Il tasto destro su una tessera, o su un progetto a sinistra, apre il suo menu: da lì vedi il contesto che Claude legge.",\n', ''),
+    ('HZ192', 'shared/volta/mods/arturo/guida.js', '      "Il tasto destro su una tessera, su un progetto o su una sessione a sinistra apre il suo menu: da lì vedi il contesto che Claude legge.",\n', ''),
     ('HZ192', 'shared/volta/mods/arturo/vista.js', '// il tasto destro: il menu del progetto (VOCI_PROGETTO di menusessione.js)', '// il tasto destro: Apri il progetto e Contesto del progetto (menusessione.js)'),
     ('HZ192', 'shared/volta/mods/arturo/contestoui.js', 'o su una tessera di ⌘T (VOCI_PROGETTO di menusessione.js)', '(VOCI_PROGETTO di menusessione.js)'),
     ('HZ192', 'shared/volta/mods/arturo/main.js', '// (menuprogetto), il selettore', '// il selettore'),
