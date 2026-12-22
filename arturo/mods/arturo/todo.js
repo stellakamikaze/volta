@@ -1,6 +1,7 @@
 // Il pannello "Da fare": i todo del progetto aperto, divisi per chi agisce e, dentro, per quando (fasce.js):
 // in vista oggi e la settimana, "Più avanti" piegato in fondo al gruppo (#7626).
-// Casella: segna fatto. "Lavoraci": segna il todo in corso e porta Claude su quel todo; finché è in
+// Casella: segna fatto. "Lavoraci": segna il todo in corso e lo dà alla sessione aperta del progetto, che lo
+// affida a un subagente (testoTodo di sessioni.js); senza sessione ne nasce una su quel todo. Finché è in
 // corso la riga dice cosa fa Claude, e /fine lo chiude (#4994). "Altro": chi lo fa, quando, fermo,
 // nota, scarta (menu.js). "Aggiungi" in alto: un todo nuovo senza passare da Claude.
 // Col Direttore aperto il pannello elenca i todo di tutti i progetti (TUTTI), e ogni riga dice il suo (#7699).
