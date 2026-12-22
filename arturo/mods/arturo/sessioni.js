@@ -1019,7 +1019,7 @@ export function daCongedare(dati, adesso, opz = {}) {
 // 14/12/2026 (#7537) il processo morto a metà turno e riaperto, che restava muto fino a "Riprendi". Mai se
 // aspetta la persona (un dialogo, una carta della Coda), mai in congedo, mai un'interattiva fuori da Herdr.
 // Al più RIPRESA_TENTATIVI tentativi per fermata: la fermata finisce con un turno riuscito dopo l'ultimo.
-export const RIPRESA_TENTATIVI = 2;
+export const RIPRESA_TENTATIVI = 2; // come RIPRESA_MAX di volta_sonda.py (HZ163)
 // dopo un limite: un minuto oltre lo sblocco. Dopo una connessione persa: un minuto, cinque al secondo tentativo.
 export const RIPRESA_DOPO_SBLOCCO_MS = 60000;
 export const RIPRESA_CONNESSIONE_MS = [60000, 5 * 60000];
@@ -1127,6 +1127,11 @@ export function fraseRipresa(s, adesso = Date.now()) {
   return t && adesso - t < RIPRESA_RIGA_MS ? { testo: `ripresa da sola alle ${oraCorta(t)}`, colore: null } : null;
 }
 
+// Il turno è finito con un errore che non riparte da solo (login, riprese finite, ripresa spenta): tocca alla
+// persona. Una sessione al lavoro o già in congedo no.
+export const toccaATe = (s, adesso = Date.now()) =>
+  Boolean(s?.errore) && !s.vecchia && !s.congedo && !chiusa(s) && s.stato !== "lavora" && fraseRipresa(s, adesso)?.colore === "blocked";
+
 // Quante chiusure automatiche restano: al più `ora` nell'ultima ora e `giorno` nelle ultime 24 ore.
 // `fatti`: le ore (ms) delle chiusure già fatte.
 export function restanti(fatti, adesso, opz = {}) {
@@ -1188,6 +1193,7 @@ export const dimenticata = (giu, host, ora = Date.now()) => Boolean(giu?.[host])
 // L'handoff di una sessione rimasta su una macchina che non risponde: quello che Volta ha letto per ultimo
 // (la conversazione vera resta sul disco di quella macchina). Markdown, in ~/.cache/volta-handoff/<macchina>/.
 // La riga "Giù da" dice la caduta: un handoff della stessa caduta non si riscrive.
+const ERRORI_HANDOFF = { limite: "limite d'uso", connessione: "connessione persa", interrotta: "interrotta a metà", login: "login scaduto" };
 const ora8601 = (ms) => (ms ? new Date(ms).toISOString().replace(/\.\d+Z$/, "Z") : "");
 export function testoHandoff(s, giuDaMs) {
   const righe = [`# ${titolo(s)}`, "",
@@ -1198,6 +1204,8 @@ export function testoHandoff(s, giuDaMs) {
     `- Sessione: ${s.sessionId ?? ""} (${s.id ?? ""})`,
     `- Ultimo messaggio: ${s.interazione || s.ultimo || "?"}`,
     `- Stato all'ultima lettura: ${s.stato ?? "?"}${s.aspetta ? ", ti aspettava" : ""}`];
+  // l'errore che l'ha fermata (#5980): senza l'ora della ripresa, che su una macchina giù non arriva
+  if (s.errore?.tipo) righe.push(`- Fermata da un errore: ${ERRORI_HANDOFF[s.errore.tipo] ?? "errore di Claude"}${s.errore.quando ? `, ${s.errore.quando}` : ""}`);
   if (s.azione) righe.push(`- Ultima azione: ${s.azione}`);
   righe.push("", "## Ultima risposta di Claude", "", String(s.risposta || s.coda || "(nessun testo letto)").trim());
   righe.push("", "## Come riprenderla", "",
@@ -2092,10 +2100,12 @@ export function mostrate(g, aperto) {
 // un gruppo piegato ha solo righe `vecchia` di una macchina giù, che clic() lascia fuori (#6824, 28/11/2026;
 // prima il giro rimetteva in fondo le righe nascoste di mostrate(), un ramo che dopo #6817 non cambiava
 // niente). Le schede delle sessioni chiuse o di una macchina che non risponde le aggiunge schedeSpente().
+// Una in background ferma su un errore che tocca alla persona (toccaATe) aspetta te come una in stasi, ed entra
+// (#5979, 22/12/2026): la sua fase resta "attesa", e nel Direttore sta già in "Errori".
 // `aperti` resta nella firma per chi lo passa già.
 export function ordineGiro(lista, aperti = {}, conScheda = new Set()) {
   return (lista ?? []).flatMap((g) => g.sessioni)
-    .filter((s) => conScheda.has(chiave(s)) || (s.tipo === "background" && ["attiva", "stasi"].includes(fase(s))))
+    .filter((s) => conScheda.has(chiave(s)) || (s.tipo === "background" && (["attiva", "stasi"].includes(fase(s)) || toccaATe(s))))
     .filter((s) => ["aggancia", "mostra"].includes(clic(s).azione)).map(chiave);
 }
 

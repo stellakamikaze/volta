@@ -243,7 +243,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   sessione che lavora) si segna `mancata`: non conta fra i due tentativi e si riprova dopo due minuti, al più tre
   volte per errore. Un esito incerto non si riprova, e dopo due minuti la riga dice "la ripresa non è arrivata,
   riprendila tu" (#7598, banco HZ355). Con la ripresa spenta la riga dice subito "riprendila tu". La chiusura automatica lascia stare le sessioni
-  ferme per errore. `"ripresa": "spenta"` in `arturo.json` la toglie. Banco HZ163.
+  ferme per errore. `"ripresa": "spenta"` in `arturo.json` la toglie. Banco HZ163. Una sessione che tocca a te
+  (login, riprese finite) entra nel giro ⌘↓/⌘↑ anche senza scheda (#5979, HZ86). Sposta porta il conto dei
+  tentativi sull'altra macchina (HZ102), e l'handoff di una macchina giù dice l'errore (#5980, HZ128).
 - L'Orchestratore (20/11/2026, #6185): ⌘⇧J apre al posto della Coda tutte le sessioni per stato. In cima "Ti
   aspettano" (le carte, coi permessi lasciati a te in cima), poi "Lavorano", "Aspettano un comando" ed
   "Errori", poi bozze, tocca a te e decidi tu, in fondo "Approvati da Arturo (oggi)", chiuso di serie. Le

@@ -311,9 +311,16 @@ esci(ok=True, cartella=cartella, progetti=progetti, base=base, top=top if gi els
 '''
 
 # Su DA: la trascrizione e la sua cartella in un tar.gz, in base64 su una riga.
+# `ripresa`: i tentativi della ripresa da sola (cache/volta-ripresa), che viaggiano con la sessione (#5980).
 PACCO = COMUNE + r'''
 tr = a["trascrizione"]
-print(json.dumps({"ok": True, "byte": os.path.getsize(tr), "pacco": base64.b64encode(pacco_di(tr, a["sid"])).decode()}))
+rip = []
+try:
+    with open(os.path.join(radice, "cache", "volta-ripresa", a["sid"] + ".json"), encoding="utf-8") as fh:
+        rip = [x for x in json.load(fh)["tentativi"] if isinstance(x, dict)][-10:]
+except (OSError, ValueError, KeyError, TypeError):
+    pass
+print(json.dumps({"ok": True, "byte": os.path.getsize(tr), "pacco": base64.b64encode(pacco_di(tr, a["sid"])).decode(), "ripresa": rip}))
 '''
 
 # Su A: il pacco da stdin, aperto nella cartella dei progetti. Solo i nomi della sessione, niente "..".
@@ -335,6 +342,17 @@ with tarfile.open(fileobj=io.BytesIO(dati), mode="r:gz") as t:
         if not (m.isfile() or m.isdir()):
             esci(errore="voce inattesa nel pacco: %s" % n[:80])
     t.extractall(dest)
+if a.get("ripresa"):
+    # senza, su A il conto dei tentativi ripartirebbe da zero (#5980). Se non si scrive, la sessione arriva lo stesso
+    try:
+        d = os.path.join(radice, "cache", "volta-ripresa")
+        os.makedirs(d, exist_ok=True)
+        tmp = os.path.join(d, "%s.%d.tmp" % (sid, os.getpid()))
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump({"tentativi": a["ripresa"]}, fh)
+        os.replace(tmp, os.path.join(d, sid + ".json"))
+    except OSError:
+        pass
 tr = os.path.join(dest, sid + ".jsonl")
 esci(ok=True, byte=os.path.getsize(tr) if os.path.exists(tr) else -1)
 '''
@@ -830,7 +848,7 @@ def _sposta(da, a, id_lavoro, sid, cartella, progetto, titolo, stato):
     pacco = esegui(da, PACCO, {"trascrizione": letto["trascrizione"], "sid": sid}, timeout=ATTESA_PACCO)
     if pacco.get("errore") or not pacco.get("pacco"):
         return torna("non leggo la conversazione su %s: %s" % (vs.chi(da), pacco.get("errore") or "pacco vuoto"))
-    scarico = esegui(a, SCARICA, {"sid": sid, "progetti": progetti}, entrata=pacco["pacco"], timeout=ATTESA_PACCO)
+    scarico = esegui(a, SCARICA, {"sid": sid, "progetti": progetti, "ripresa": pacco.get("ripresa") or []}, entrata=pacco["pacco"], timeout=ATTESA_PACCO)
     if scarico.get("errore") or scarico.get("byte") != pacco["byte"]:
         return torna("la conversazione non arriva intera su %s: %s" % (vs.chi(a), scarico.get("errore") or "%s byte su %s" % (scarico.get("byte"), pacco["byte"])))
     # La ripresa parte dalla cartella della trascrizione, anche per una sessione che lavora in un worktree:

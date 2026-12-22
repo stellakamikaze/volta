@@ -1640,7 +1640,7 @@ finally:
     except OSError:
         pass
 '''
-RIPRESA_MAX = 2
+RIPRESA_MAX = 2  # come RIPRESA_TENTATIVI di sessioni.js (HZ163)
 RIPRESA_MANCATE = 3  # come in sessioni.js
 
 # Gira sulla macchina dove nascerà la sessione, prima di NASCI (#5208). Il servizio di Claude che tiene
