@@ -58,7 +58,7 @@ export const PASSI = [
     zona: "dafare",
     titolo: "Da fare, accanto a Claude",
     righe: [
-      () => `I todo del progetto, divisi fra te e Claude. Spunta quelli fatti; Lavoraci lo affida a un subagente della sessione aperta, o apre una sessione se non c'è, e lo segna in corso; Altro cambia chi lo fa e quando. Con ${tasti().nota} lasci a Claude una nota su un punto della finestra: la ritrovi su ogni macchina collegata.`,
+      () => `I todo del progetto, divisi fra te e Claude. Spunta quelli fatti; Lavoraci lo affida a un subagente della sessione aperta, o apre una sessione se non c'è, e lo segna in corso; Scarta, premuto due volte, lo toglie dall'elenco; Altro cambia chi lo fa e quando. Con ${tasti().nota} lasci a Claude una nota su un punto della finestra: la ritrovi su ogni macchina collegata.`,
       "La settimana, in basso a sinistra, raccoglie i progetti da guardare. Si apre da sola alla prima apertura di ogni settimana.",
       "Cosa posso chiedere ti suggerisce le richieste. A fine giornata scrivi /fine.",
     ],

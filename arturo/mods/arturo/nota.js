@@ -202,7 +202,7 @@ const PREFISSI = [
   ["vr-", "Riga di sessione"], ["va-", "Azioni della sessione"], ["vx-", "Togli la sessione"], ["vf-", "Sessioni ferme"],
   ["vg-", "Gesto della sessione"], ["vl-", "Anteprima della sessione"], ["v-", "Sessione"],
   ["casa-", "Tessera del progetto"], ["p-", "Progetto"], ["g-", "Gruppo di todo"], ["t-", "Cosa da fare"], ["c-", "Spunta del todo"],
-  ["l-", "Lavoraci"], ["m-", "Altro sul todo"], ["s-", "Suggerimento"],
+  ["l-", "Lavoraci"], ["tx-", "Scarta il todo"], ["m-", "Altro sul todo"], ["s-", "Suggerimento"],
   ["vacc-", "Sessione scelta"], ["vgh-", "Gruppo di sessioni"], ["vgl-", "Arrivo nel gruppo"], ["volta-", "Tutte le sessioni"],
   // il Direttore
   ["coda-g-", "Gruppo del Direttore"], ["coda-g-p:", "Progetto nel Direttore"], ["coda-sez-", "Lista del Direttore"],
