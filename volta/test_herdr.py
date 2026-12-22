@@ -28,9 +28,8 @@ HZ09 i suggerimenti della finestra puntano a cose che esistono: ogni comando sla
      commands/, "Trova i miei progetti" alla prima guida di TROVA_PROGETTI che esiste ({trova}, #6217): quella
      di Arturo c'è nel repository, e l'elenco porta anche la copia accanto al mod. trova-progetti.md usa la
      parte 2c del ritratto e i sottocomandi veri di ritratto.py.
-HZ10 "Da dove partire" in cima al pannello Da fare (partenza.js, con node): il todo di da_dove col motivo,
-     poi al massimo tre passi della catena dopo di lui, senza i todo segnati fatti; niente scheda senza
-     da_dove o col todo già fatto. Senza node il caso si salta.
+HZ10 "Da dove partire" in cima al pannello Da fare (partenza.js, con node): il todo di da_dove col motivo;
+     niente scheda senza da_dove o col todo già fatto. I passi che seguono sono le righe dell'elenco (22/12/2026). Senza node il caso si salta.
 HZ11 "La settimana" (settimana.js, con node): ogni progetto in una lista sola, la più urgente (scaduti,
      poi aspettano te, poi fermi da più di sette giorni), ognuna dal caso peggiore, col motivo che dice
      tutti i fatti; un progetto senza niente da guardare resta fuori. La settimana ISO regge il cambio
@@ -1593,7 +1592,7 @@ import { partenza } from %s;
 const t = (id) => ({ id, titolo: "todo " + id });
 const vista = (da, catena) => ({ gruppi: [{ tipo: "io", todo: [1, 2, 3, 4, 5, 6, 7].map(t) }],
   progetti: [{ nome: "p", catena, da_dove: da ? { id: da, motivo: "Sblocca #3" } : null }] });
-const forma = (r) => r && { id: r.todo.id, motivo: r.motivo, poi: r.poi.map((x) => x.id) };
+const forma = (r) => r && { ...r, todo: r.todo.id };
 console.log(JSON.stringify([
   forma(partenza(vista(2, [1, 2, 3, 4, 5, 6]))),
   forma(partenza(vista(2, [1, 2, 3, 4, 5, 6]), new Set([3]))),
@@ -1616,8 +1615,8 @@ def hz10(repo: Path, casa: Path) -> str | None:
                        capture_output=True, text=True, timeout=30)
     if r.returncode != 0:
         return f"partenza.js non gira: {(r.stderr or r.stdout).strip()[:160]}"
-    atteso = [{"id": 2, "motivo": "Sblocca #3", "poi": [3, 4, 5]}, {"id": 2, "motivo": "Sblocca #3", "poi": [4, 5, 6]},
-              None, None, {"id": 7, "motivo": "Sblocca #3", "poi": []}, None]
+    due = {"todo": 2, "motivo": "Sblocca #3"}
+    atteso = [due, due, None, None, {"todo": 7, "motivo": "Sblocca #3"}, None]
     avuto = json.loads(r.stdout.strip().splitlines()[-1])
     for n, (a, b) in enumerate(zip(atteso, avuto), 1):
         if a != b:
@@ -4394,17 +4393,17 @@ def hz48(repo: Path, casa: Path) -> str | None:
 
 def hz49(repo: Path, casa: Path) -> str | None:
     vj = classe_volta(repo / "shared/volta/mods/arturo")
-    inizio, fine = vj.find("  riga(t, s, modo, cx) {"), vj.find("  interruttore(t) {")
+    inizio, fine = vj.find("  riga(t, s, modo, cx) {"), vj.find("  finisciTrascino(g, modo, cx) {")
     if inizio < 0 or fine < inizio:
-        return "volta.js non ha riga() prima di interruttore()"
+        return "volta.js non ha riga() prima di finisciTrascino()"
     corpo = vj[inizio:fine]
     for pezzo, perche in (("const xa = s.annullo ? null : xRiga(s);", "la X non nasce da xRiga() di sessioni.js"),
                           ("const vediX = Boolean(xa) && (this.sopra === k || chiedoX || faccioX);", "la X non segue il puntatore"),
-                          (".when(!vediX, (el) => el.invisible())", "la X nascosta non tiene il suo posto"),
-                          (".on_click((_e, cx) => this.fare(s, xa, cx))", "il clic sulla X non passa da fare() con la conferma"),
+                          ("const comandi = !s.annullo && (this.sopra === k || vediX) && (az.length > 0 || Boolean(x));", "Altro e la X non compaiono solo col puntatore"),
+                          ("(_e, cx) => this.fare(s, xa, cx), chiedoX ? t.blocked : null)", "il clic sulla X non passa da fare() con la conferma"),
                           ('ICONA("x")', "manca l'icona x"),
                           (".on_hover((h, cx) =>", "la riga non segue il puntatore"),
-                          (".when(Boolean(x), (el) => el.child(x))", "la riga non mostra la X")):
+                          (".when(Boolean(x), (e) => e.child(x))", "la riga non mostra la X")):
         if pezzo not in corpo:
             return f"volta.js: {perche} ({pezzo})"
     if "this.sopra = null;" not in vj[:inizio]:
@@ -4833,7 +4832,7 @@ def hz54(repo: Path, casa: Path) -> str | None:
         ("menusessione.js", 'openOverlay({ mod: "arturo", props: { parte: "sessione", sessione: s }, kind: "popup"', "il menu non è un popup del mod"),
         ("menusessione.js", "    run(comandoGesto(this.s, v));\n    this.chiudi();", "il menu si chiude prima di mandare il gesto"),
         ("menusessione.js", "`arturo.volta-gesto-${v.verbo}-${chiaveSessione(s)}`", "il menu non manda il comando che barra.js legge"),
-        ("menusessione.js", "this.voci = menu(this.s);", "le voci del menu non vengono da menu() di sessioni.js"),
+        ("menusessione.js", 'this.voci = menu(this.s).concat(azioni(this.s).filter((v) => v.verbo === "stop"));', "le voci del menu non vengono da menu() e azioni() di sessioni.js, con Ferma"),
     )
     for file, pezzo, motivo in attesi:
         if pezzo not in testi[file]:
@@ -5812,8 +5811,8 @@ def hz64(repo: Path, casa: Path) -> str | None:
         if pezzo not in ui:
             return f"notaui.js {cosa}"
     for file, ids in (("volta.js", ('`vgh-${g.chiave || "senza"}`',)),
-                      ("testata.js", ('"testata-titolo"', '"testata-stato"', '"stato-tasti"', '"stato-lavoro"', '"benvenuto-titolo"')),
-                      ("todo.js", ('"todo-titolo"', '"todo-progetto"', "`poi-${i}`"))):
+                      ("testata.js", ('"testata-titolo"', '"testata-stato"', '"stato-lavoro"', '"benvenuto-titolo"')),
+                      ("todo.js", ('"todo-titolo"', '"todo-tutti"', '"partenza-todo"'))):
         testo = classe_volta(mod) if file == "volta.js" else (mod / file).read_text(encoding="utf-8")
         for i in ids:
             if f".id({i})" not in testo and f"pezzo({i}," not in testo:
@@ -10208,6 +10207,7 @@ import { macchinaBreve, dettaglio, impostaProgetti, nomeProgetto, gruppi, filtra
 const out = {};
 out.brevi = ["MacBook Air di Ada (156)", "Mac Studio di Ufficio", "atelier", "Ada's MacBook Pro"].map(macchinaBreve);
 out.dettaglio = dettaglio({ macchina: "MacBook Air di Ada (156)", stato: "lavora" }, "progetto").testo;
+out.qui = dettaglio({ host: "qui", macchina: "MacBook Air", stato: "lavora" }, "progetto").testo;
 out.prima = nomeProgetto("herdr-arturo");
 const v = { chiave: "herdr-arturo", titolo: "Volta" };
 impostaProgetti({ "herdr-arturo": v, "volta-celeste": v, "pino-studio": { chiave: "pino-studio", titolo: "Porto Ombra" } });
@@ -10256,7 +10256,7 @@ def hz_colonna_node(repo: Path, casa: Path, caso: str) -> str | None:
         return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
     d = json.loads(r.stdout.strip().splitlines()[-1])
     if caso == "HZ90":
-        if d["brevi"] != ["MacBook Air", "Mac Studio", "atelier", "MacBook Pro"] or d["dettaglio"] != "MacBook Air · Sta lavorando":
+        if d["brevi"] != ["MacBook Air", "Mac Studio", "atelier", "MacBook Pro"] or d["dettaglio"] != "MacBook Air · Sta lavorando" or d["qui"] != "Sta lavorando":
             return f"macchinaBreve o dettaglio: {d['brevi']}, {d['dettaglio']}"
         return None
     if d["prima"] != "Herdr arturo" or d["dopo"] != ["Volta", "Volta", "Porto Ombra", "Due monti"]:
@@ -11010,8 +11010,10 @@ def hz101(repo: Path, casa: Path) -> str | None:
             'else if (c === "conversazione") { if (arg) this.lungo(c, cx, () => conversazione(arg)); }' not in (mod / "barra.js").read_text(encoding="utf-8"):
         return "la tessera di un progetto su ⌘T non fa più nascere una conversazione nuova (comandoConversazione, conversazione())"
     testata = (mod / "testata.js").read_text(encoding="utf-8")
-    if 'bottone("sposta", ICONA_SPOSTA' not in testata or "sposta: SceltaSposta" not in (mod / "main.js").read_text(encoding="utf-8"):
-        return "la testata ha perso il pulsante Sposta su, o main.js il suo popup"
+    # dal 22/12/2026 Sposta su parte dal menu della sessione, che si apre anche da Altro sulla riga; la testata lo dice mentre dura
+    if '"sposta-in-corso"' not in testata or "sposta: SceltaSposta" not in (mod / "main.js").read_text(encoding="utf-8") \
+            or '"Altro", () => apriMenuSessione(s))' not in volta:
+        return "Sposta su non si raggiunge da Altro, la testata non dice lo spostamento in corso, o main.js non ha il popup"
     node = shutil.which("node")
     if not node:
         return None
@@ -11529,7 +11531,6 @@ def hz105(repo: Path, casa: Path) -> str | None:
     for pezzo, guasto in (
         ('.id(`vr-${s.host}-${s.id}`).relative().mx(MARGINE)', "le righe non partono dal margine comune"),
         ('.id(`vgh-${g.chiave || "senza"}`).mx(MARGINE)', "le testate dei gruppi non partono dal margine comune"),
-        ('return h_flex().mx(MARGINE).mb(SPAZIO.s).h(PULSANTE.piccolo)', "l'interruttore non parte dal margine comune"),
         (".font_family(fontTerminale())", "lo schermo di claude logs ha ancora il font scritto fisso"),
         ("const f = settings()?.font_family;", "fontTerminale non legge le impostazioni"),
         ("un progetto si apre da Cerca (${tasti().apri}) o dalle tessere (${tasti().tessere})", "il vuoto dell'elenco cita ancora Apri un progetto"),
@@ -17447,7 +17448,7 @@ def hz192(repo: Path, casa: Path) -> str | None:
     if "export const comandoUnisci = (perdente) => `arturo.unisci-${slug(perdente)}`;" not in leggi("sessioni.js"):
         return "sessioni.js non ha più comandoUnisci"
     menu = codice(leggi("menusessione.js"))
-    for pezzo in ('import { menu, titolo, GRUPPI_MENU, chiave as chiaveSessione, vociCon, comandoUnisci, comandoElimina, comandoRinomina } from "./sessioni.js";',
+    for pezzo in ('import { menu, azioni, titolo, GRUPPI_MENU, chiave as chiaveSessione, vociCon, comandoUnisci, comandoElimina, comandoRinomina } from "./sessioni.js";',
                   'if (v?.verbo === "unisci") return comandoUnisci(chiave);',
                   'return ["apri", "contesto"].includes(v?.verbo) ? `arturo.${v.verbo}-${chiave}` : null;'):
         if pezzo not in menu:
@@ -19096,8 +19097,7 @@ def hz212(repo: Path, casa: Path) -> str | None:
                                  (barra, 'CHIEDONO_ARTURO.has(c) && !conArturo(', "senza Arturo contesto, settimana e checklist partono"),
                                  ((mod_ / "menusessione.js").read_text(encoding="utf-8"), 'v.verbo !== "contesto" && v.verbo !== "progetto")', "senza Arturo il menu offre Sposta in un progetto"),
                                  ((mod_ / "vista.js").read_text(encoding="utf-8"), 'if (cosa === "progetto" && !conArturo(shared("arturo.capacita"))) return this.avvisa(s, SPOSTA_SENZA_ARTURO, cx);', "senza Arturo il trascinamento cambia progetto"),
-                                 (testata, '.when(arturo, (el) => el.child(bottone("dafare"', "senza Arturo la testata mostra Da fare"),
-                                 (testata, '.when(arturo && !direttore && Boolean(s)', "senza Arturo la testata mostra il contesto")):
+                                 (testata, '.when(arturo, (el) => el.child(bottone("dafare"', "senza Arturo la testata mostra Da fare")):
         if pezzo not in testo:
             return perche
     # senza Arturo carica() esce prima della lettura: se lascia inCorso acceso, la lettura chiesta da
@@ -26391,7 +26391,7 @@ VELENI = [
     ("HZ88", "shared/volta/layouts/arturo.json", '"color": "ring"', '"color": "#2f6fe0"'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '            if ripresa_viva() or (nuovo and processo(nuovo)):\n                break\n', '            break\n'),
     ('HZ90', 'shared/volta/mods/arturo/sessioni.js', '.replace(/\\s*\\([^)]*\\)\\s*$/, "")', '.replace(/\\s*\\(x\\)\\s*$/, "")'),
-    ('HZ90', 'shared/volta/mods/arturo/sessioni.js', '  const dove = modo === "progetto" ? macchinaBreve(s.macchina) :', '  const dove = modo === "progetto" ? s.macchina :'),
+    ('HZ90', 'shared/volta/mods/arturo/sessioni.js', '(s.host === "qui" ? "" : macchinaBreve(s.macchina))', 'macchinaBreve(s.macchina)'),
     ('HZ90', 'shared/volta/mods/arturo/testata.js', '      .when(arturo, (el) => el.child(bottone("dafare"', '      .child(bottone("altra", "plus", "Altra conversazione", () => run("arturo.volta-nuova")))\n      .when(arturo, (el) => el.child(bottone("dafare"'),
     ('HZ90', 'shared/volta/mods/arturo/testata.js', '    const macchina = tab ? (dv?.schede?.[term] ?? dv?.qui ?? null) : null;', '    const macchina = null;'),
     ('HZ90', 'shared/volta/mods/arturo/vista.js', '(el) => el.on_click(() => { apriTutte(g.chiave, g).catch(', '(el) => el.on_click(() => { Promise.resolve().catch('),
@@ -26538,7 +26538,7 @@ VELENI = [
     ('HZ105', 'shared/volta/mods/arturo/comuni.js', 'h(PULSANTE[grande ? "grande" : "piccolo"])', 'h(36)'),
     ('HZ105', 'shared/volta/mods/arturo/vista.js', '.id(`vr-${s.host}-${s.id}`).relative().mx(MARGINE)', '.id(`vr-${s.host}-${s.id}`).relative().mx(8)'),
     ('HZ105', 'shared/volta/mods/arturo/vista.js', '.id(`vgh-${g.chiave || "senza"}`).mx(MARGINE)', '.id(`vgh-${g.chiave || "senza"}`).mx(8)'),
-    ('HZ105', 'shared/volta/mods/arturo/vista.js', 'return h_flex().mx(MARGINE).mb(SPAZIO.s).h(PULSANTE.piccolo)', 'return h_flex().mx(14).mb(SPAZIO.s).h(PULSANTE.piccolo)'),
+    ('HZ105', 'shared/volta/mods/arturo/vista.js', '.id(`vgh-${g.chiave || "senza"}`).mx(MARGINE)', '.id(`vgh-${g.chiave || "senza"}`).mx(14)'),
     ('HZ105', 'shared/volta/mods/arturo/vista.js', '.font_family(fontTerminale())', '.font_family("Atkinson Hyperlegible Mono")'),
     ('HZ105', 'shared/volta/mods/arturo/vista.js', 'o dalle tessere (${tasti().tessere}).`', 'o da Apri un progetto.`'),
     ('HZ78', 'shared/volta/mods/arturo/volta_microfono.py', '    return salvo if salvo in veri else (veri[0] if veri else None)', '    return salvo'),
@@ -26743,7 +26743,7 @@ VELENI = [
     ("HZ62", "shared/volta/mods/arturo/nota.js", "  if (!el && !r?.rettangolo) return null;\n  const q = el ? el.rettangolo : r.rettangolo,", "  if (!r?.rettangolo) return null;\n  const q = r.rettangolo,"),
     ("HZ64", "shared/volta/mods/arturo/notaui.js", 'const ELEMENTI = typeof W?.elements === "function" && typeof W?.track_elements === "function";', "const ELEMENTI = true;"),
     ("HZ64", "shared/volta/mods/arturo/notaui.js", "  async close() {\n    segui(false);\n", "  async close() {\n"),
-    ("HZ64", "shared/volta/mods/arturo/testata.js", 'div().id("stato-tasti").text_color', "div().text_color"),
+    ("HZ64", "shared/volta/mods/arturo/testata.js", 'div().id("testata-titolo").flex_none()', "div().flex_none()"),
     ("HZ32", "bin/note_finestra.py", '"parte": None, "elemento": None,', '"parte": None,'),
     ("HZ60", "shared/volta/mods/arturo/volta_sonda.py", 'SONDA = SONDA.replace("#TERMINALE#", TERMINALE.strip())\n', ''),
     ("HZ60", "shared/volta/mods/arturo/volta_sonda.py", '        s["terminale"] = terminali.get(s["pid"])', '        s["terminale"] = None'),
@@ -26796,7 +26796,7 @@ VELENI = [
     ("HZ04", "hooks/herdr-stato.sh", '[ -n "${HC_TERMINAL_ID:-}" ] || exit 0', ":"),
     ("HZ05", "settings.json", "herdr-stato.sh done", "herdr-stato.sh idle"),
     ("HZ09", "shared/volta/mods/arturo/aperture.js", 'prompt: "/guidami"', 'prompt: "/guidamii"'),
-    ("HZ10", "shared/volta/mods/arturo/partenza.js", "catena.slice(qui + 1)", "catena.slice(qui)"),
+    ("HZ10", "shared/volta/mods/arturo/partenza.js", "!todo || fatti.has(todo.id)", "!todo"),
     ("HZ11", "shared/volta/mods/arturo/settimana.js", "else if (te) liste.te.push", "if (te) liste.te.push"),
     ("HZ237", "shared/volta/mods/arturo/rilettura.js", "if (LAVORA.has(s) && !LAVORA.has(ora?.[k])) return true;", "if (s !== ora?.[k]) return true;"),
     ("HZ237", "shared/volta/mods/arturo/rilettura.js", "if (s === null && prima && finitoLavoro(prima, ora))", "if (prima && finitoLavoro(prima, ora))"),
@@ -26919,8 +26919,7 @@ VELENI = [
     ("HZ22", "shared/volta/keys-ctrl.json", '"ctrl-shift-i": "arturo.note"', '"ctrl-shift-e": "arturo.note"'),
     ("HZ23", "shared/volta/installa-herdr.sh", 'if "$c" -c "import sys" >/dev/null 2>&1; then py=$c; break; fi',
      'if command -v "$c" >/dev/null 2>&1; then py=$c; break; fi'),
-    ("HZ24", "shared/volta/mods/arturo/testata.js", "const scorciatoie = `${k.apri} cerca",
-     "const scorciatoie = `⌘K cerca"),
+    ("HZ24", "shared/volta/mods/arturo/testata.js", "`${sd.testo} · ${k.coda}`", "`${sd.testo} · ⌘J`"),
     ("HZ25", "shared/volta/mods/arturo/suggerimenti.js", "else run(comandoSuggerimento(sug.id)); dopo?.(); })",
      "else { dopo?.(); run(comandoSuggerimento(sug.id)); } })"),
     ("HZ25", "shared/volta/mods/arturo/apri.js", '    if (r.tipo === "sessione") run(`arturo.volta-${chiaveSessione(r.s)}`);', '    if (r.tipo === "sessione") { this.chiudi(); run(`arturo.volta-${chiaveSessione(r.s)}`); }'),
@@ -27087,7 +27086,7 @@ VELENI = [
     ("HZ48", "shared/volta/mods/arturo/volta_sonda.py", 'corto = lavoro if isinstance(lavoro, str)', 'corto = sid[:8] if isinstance(lavoro, str)'),
     ("HZ49", "shared/volta/mods/arturo/vista.js", 'const xa = s.annullo ? null : xRiga(s);', 'const xa = null;'),
     ("HZ49", "shared/volta/mods/arturo/vista.js", "const vediX = Boolean(xa) && (this.sopra === k || chiedoX || faccioX);", "const vediX = Boolean(xa);"),
-    ("HZ49", "shared/volta/mods/arturo/vista.js", ".on_click((_e, cx) => this.fare(s, xa, cx))", ""),
+    ("HZ49", "shared/volta/mods/arturo/vista.js", "(_e, cx) => this.fare(s, xa, cx), chiedoX", "null, chiedoX"),
     ("HZ50", "shared/volta/mods/arturo/barra.js", ' nuova · ${tasti().elenco} elenco`, () => apriElenco()', ' nuova · ${tasti().elenco} elenco`, () => apriGuida()'),
     ("HZ50", "shared/volta/layouts/arturo.json", '"px": 44', '"px": 156'),
     ("HZ51", "shared/volta/mods/arturo/sessioni.js", "out.sort((a, b) => Number(a.titolo === SENZA) - Number(b.titolo === SENZA) || a.titolo", "out.sort((a, b) => a.titolo"),
@@ -27161,7 +27160,7 @@ VELENI = [
     ('HZ54', 'shared/volta/mods/arturo/menusessione.js', '    run(comandoGesto(this.s, v));\n    this.chiudi();', '    this.chiudi();\n    run(comandoGesto(this.s, v));'),
     ('HZ54', 'shared/volta/mods/arturo/menusessione.js', '`arturo.volta-gesto-${v.verbo}-${chiaveSessione(s)}`', '`arturo.volta-fai-${v.verbo}-${chiaveSessione(s)}`'),
     ('HZ54', 'shared/volta/mods/arturo/menusessione.js', 'props: { parte: "sessione", sessione: s }, kind: "popup", width: 230', 'props: { parte: "sessione", sessione: s }, kind: "dialog", width: 230'),
-    ('HZ54', 'shared/volta/mods/arturo/menusessione.js', 'this.voci = menu(this.s);', 'this.voci = [];'),
+    ('HZ54', 'shared/volta/mods/arturo/menusessione.js', 'this.voci = menu(this.s).concat(', 'this.voci = [].concat('),
     ('HZ55', 'shared/volta/mods/arturo/volta_sonda.py', 'argv += ["--resume", a["riprendi"]] + ([] if a.get("stessa") else ["--fork-session"])', 'argv += ["--resume", a["riprendi"]]'),
     ('HZ55', 'shared/volta/mods/arturo/volta_sonda.py', 'if a.get("riprendi") and not qui:', 'if False:'),
     ('HZ55', 'shared/volta/mods/arturo/volta_sonda.py', 'argv += [" " + prompt if prompt.startswith("-") else prompt] if prompt else []', 'argv += [prompt] if prompt else []'),

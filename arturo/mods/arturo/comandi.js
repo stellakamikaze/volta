@@ -158,6 +158,8 @@ export function instrada(c) {
   // dialogo di cambio.js (#5292). L'argomento è il comando intero: lo legge cambiaComando di vista.js.
   if (c.startsWith("volta-cambia-")) return { verbo: "volta-cambia", arg: c, lungo: false };
   // "volta-spostatutto-<macchina>": tutte le sessioni spostabili su <macchina> (Sposta tutto su…, sposta.js).
+  // Senza macchina: apre il popup che la chiede, da Impostazioni (22/12/2026).
+  if (c === "volta-spostatutto") return { verbo: "volta-spostatutto", arg: null, lungo: false };
   if (c.startsWith("volta-spostatutto-")) return { verbo: "volta-spostatutto", arg: dopo("volta-spostatutto-"), lungo: false };
   // "volta-sposta-<chiave>-<macchina>": la sessione <chiave> (macchina:id, chiave di sessioni.js, #5643)
   // su un'altra macchina (sposta.js). La chiave viene prima: il nome di una macchina può avere trattini, e

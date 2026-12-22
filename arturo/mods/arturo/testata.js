@@ -1,4 +1,4 @@
-// La testata sopra la sessione, la barra di stato in basso e il benvenuto a finestra vuota. La barra di
+// La testata sopra la sessione, la barra di stato in basso (solo stati: i tasti stanno nella Guida, 22/12/2026) e il benvenuto a finestra vuota. La barra di
 // stato tiene d'occhio anche le note sulla finestra: ne mostra il conteggio, che apre l'elenco, e avvisa
 // quando Claude risponde a una nota.
 
@@ -7,15 +7,14 @@ import { h_flex, v_flex } from "gpui-base";
 import { theme, run, agents, spaces, panes, focused, layout, shared, setShared, watchFolder, notify, home, nextCommand, window } from "herdr";
 import { frase, config, statoScheda, eProgetto } from "./dati.js";
 import { PING, daRimandare } from "./comandi.js";
-import { ICONA, punto, pulsante, pulsanteIcona, colore, apriElenco, tasti, nasceSu, segno, motoDi, vociMacchina } from "./comuni.js";
-import { apriSposta, ICONA_SPOSTA } from "./sposta.js";
+import { ICONA, punto, pulsante, pulsanteIcona, colore, apriElenco, tasti, nasceSu, segno, motoDi } from "./comuni.js";
+import { ICONA_SPOSTA } from "./sposta.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { leggiTutte } from "./notaui.js";
 import { macchinaBreve, sintesiTestata, titoloTestata, segnoDirettore, appesa, conArturo, suggerimentiCon } from "./sessioni.js";
 import { codaMostrata } from "./tessere.js";
 import { registra } from "./dati.js";
 import { SUGGERIMENTI } from "./aperture.js";
-import { apriContesto } from "./contestoui.js";
 import { cartellaNote, progettoNota, contaNote, noteAperte, risposteClaude, risposteNuove } from "./nota.js";
 
 const ARANCIO = "#f2a24a";
@@ -49,7 +48,8 @@ function trova(nodo, id) {
 // La testata (12/11/2026 sera: "si affastellano tante cose, non si capisce"): a sinistra il
 // titolo del progetto, che non si taglia, e sotto cosa succede adesso nella sessione aperta, in al più
 // cinque parole (la sintesi di titolo-sessione.py, sintesiTestata di sessioni.js), con macchina e stato.
-// A destra solo icone: Sposta su, Contesto del progetto, Da fare. Le schede stanno nella fila sotto
+// A destra solo icone: Su cosa lavorare, cosa è cambiato, Da fare. Sposta su e Contesto del progetto stanno nel menu
+// della sessione (22/12/2026). Le schede stanno nella fila sotto
 // (Schede), non più qui.
 export class Testata {
   render() {
@@ -73,8 +73,11 @@ export class Testata {
       : panes().find((p) => p.tab === tab?.id)?.terminal;
     const dv = shared("arturo.volta.dove");
     const macchina = tab ? (dv?.schede?.[term] ?? dv?.qui ?? null) : null;
+    // si dice solo una macchina che non è questa, e solo uno stato che il segno accanto non dice già (22/12/2026)
+    const altrove = macchina && macchina !== dv?.qui ? macchinaBreve(macchina) : null;
     const davanti = direttore ? null : shared("arturo.volta.davanti");
     const sintesi = tab ? sintesiTestata(davanti, tab.named ? tab.name : null) : null;
+    const stato = f && (f.colore !== "working" || !sintesi) ? f.testo : null;
     const progetto = direttore ? "Direttore" : s ? titoloTestata(s.name, s.machine ? null : davanti, shared("arturo.progetti")) : "Volta";
     // le icone della testata sono quelle del piede della colonna (pulsanteIcona, 36 px): stessa misura,
     // stesso suggerimento e stessa lettura a voce
@@ -85,25 +88,20 @@ export class Testata {
     return h_flex().size_full().bg(t.chrome).px(MARGINE).gap(SPAZIO.xs).items_center()
       .child(v_flex().flex_1().min_w(0).gap(SPAZIO.xs).pr(SPAZIO.m)
         .child(div().id("testata-titolo").flex_none().font_family("Arturo Archivo").text_size(TESTO.testata).text_color(t.foreground).child(progetto))
-        .when(Boolean(sintesi) || Boolean(f) || Boolean(macchina), (el) => el.child(h_flex().id("testata-stato").min_w(0).gap(SPAZIO.s + 2).items_center()
+        .when(Boolean(sintesi) || Boolean(f) || Boolean(altrove), (el) => el.child(h_flex().id("testata-stato").min_w(0).gap(SPAZIO.s + 2).items_center()
           .when(Boolean(f), (e) => e.child(segno(colore(t, f.colore), motoDi(f.colore), PALLINO)))
           .when(Boolean(sintesi), (e) => e.child(div().id("testata-sintesi").flex_none().text_size(TESTO.etichetta).text_color(t.foreground).child(sintesi)))
           .child(div().id("testata-dove").min_w(0).truncate().text_size(TESTO.etichetta).text_color(t.dim)
-            .child(rigaDove(Boolean(sintesi), macchina ? macchinaBreve(macchina) : null, f ? f.testo : null))))))
+            .child(rigaDove(Boolean(sintesi), altrove, stato))))))
       // La checklist (checklist.js, 17/11/2026): per ogni sessione con un progetto, perché il blocco in basso a
       // destra non c'è più (17/11 sera: "teniamolo solo in alto a dx"). Col numero e acceso finché una
       // ripartenza di /inizio aspetta la scelta; senza, apre i task del progetto della sessione.
-      .when(arturo && (Boolean(davanti?.checklist) || Boolean(davanti?.progetto)), (el) => el.child(div().flex_none().pr(SPAZIO.s)
-        .child(pulsante("checklist", "circle-check", davanti.checklist ? `Su cosa lavorare · ${davanti.checklist}` : "Su cosa lavorare",
-          () => run("arturo.checklist"), Boolean(davanti.checklist), "piccolo"))))
-      // "Sposta su un'altra macchina" (sposta.js): per la sessione in background della scheda in primo
-      // piano, quando Volta conosce un'altra macchina. Durante lo spostamento resta acceso e non riapre.
-      .when(Boolean(davanti) && davanti.tipo === "background" && vociMacchina().length > 1, (el) => el.child(davanti.sposto
-        ? h_flex().id("sposta-in-corso").flex_none().h(PULSANTE.grande).px(SPAZIO.m).gap(SPAZIO.s + 2).items_center().text_size(TESTO.etichetta).text_color(t.working)
-          .child(svg(ICONA_SPOSTA).size(ICONA_MISURA.grande)).child(div().child("La sposto…"))
-        : bottone("sposta", ICONA_SPOSTA, "Sposta la sessione su un'altra macchina", () => apriSposta(davanti))))
-      // il contesto del progetto aperto: cosa legge Claude quando lo apri (contestoui.js)
-      .when(arturo && !direttore && Boolean(s) && !s.machine && Boolean(s.named), (el) => el.child(bottone("contesto", "layers", "Contesto del progetto", () => apriContesto(s.name))))
+      .when(arturo && (Boolean(davanti?.checklist) || Boolean(davanti?.progetto)), (el) => el.child(davanti.checklist
+        ? div().flex_none().pr(SPAZIO.s).child(pulsante("checklist", "circle-check", `Su cosa lavorare · ${davanti.checklist}`, () => run("arturo.checklist"), true, "piccolo"))
+        : bottone("checklist", "circle-check", `Su cosa lavorare · ${tasti().checklist}`, () => run("arturo.checklist"))))
+      // Lo spostamento su un'altra macchina parte dal menu della sessione (Sposta su…): qui si vede mentre dura.
+      .when(Boolean(davanti?.sposto), (el) => el.child(h_flex().id("sposta-in-corso").flex_none().h(PULSANTE.grande).px(SPAZIO.m).gap(SPAZIO.s + 2).items_center().text_size(TESTO.etichetta).text_color(t.working)
+          .child(svg(ICONA_SPOSTA).size(ICONA_MISURA.grande)).child(div().child("La sposto…"))))
       // Cosa è cambiato (#5592): il diff git della cartella della sessione, anche senza Arturo. Col Direttore
       // davanti non c'è una sessione; un layout vecchio senza il nodo non ha il pannello da mostrare.
       .when(!direttore && Boolean(cambiamenti), (el) => el.child(bottone("cambiamenti", "git-compare",
@@ -282,7 +280,6 @@ export class Stato {
     const k = tasti();
     const quante = contaNote(this.note, progettoAdesso(this.scelto)).aperte;
     const sd = segnoInBarra();
-    const scorciatoie = `${k.apri} cerca   ${k.giro} giro delle sessioni   ${k.prossima} chi ti aspetta   ${k.impostazioni} impostazioni`;
     return h_flex().size_full().px(18).gap(18).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(12).text_color(t.muted)
       // "scheda", non "sessione" (22/11/2026): le sessioni delle altre macchine ci sono anche senza schede qui
       // agents() conta le schede con Claude: con una scheda vuota aperta "Nessuna scheda aperta" era falso (#6926)
@@ -304,9 +301,7 @@ export class Stato {
         .text_color(t.foreground).hover((s) => s.text_color(t.accent))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => { registra("direttore", { azione: "segno", aspettano: sd.aspettano, finite: sd.finite }); run("arturo.coda"); })
-        .child(punto(sd.urgente ? t.blocked : t.done ?? t.accent, 7)).child(`${sd.testo} · ${k.coda}`)))
-      .child(div().flex_1())
-      .child(div().id("stato-tasti").text_color(t.dim).child(scorciatoie));
+        .child(punto(sd.urgente ? t.blocked : t.done ?? t.accent, 7)).child(`${sd.testo} · ${k.coda}`)));
   }
 }
 

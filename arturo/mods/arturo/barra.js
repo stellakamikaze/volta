@@ -6,8 +6,8 @@ import { theme, run, agents, window, shared, setShared, nextCommand, updates, no
 import { todo, progetti, cartelle, progettiMemoria, statiQui, frase, registra } from "./dati.js";
 import { STACK, CASA, CODA, senzaTessere, senzaCoda, pannelloConArturo, nodoLayout } from "./tessere.js";
 import { terminale } from "./casa.js";
-import { ICONA, pulsante, pulsanteIcona, segnaleImpostazioni, apriFinestra, apriNota, apriElenco, nasceSu, apriSceltaMacchina, tasti, movimento, giraMovimento, giraMuto, apriImpostazioni } from "./comuni.js";
-import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE } from "./misure.js";
+import { ICONA, pulsante, pulsanteIcona, segnaleImpostazioni, apriFinestra, apriNota, apriElenco, nasceSu, nasceAltrove, apriSceltaMacchina, tasti, movimento, giraMovimento, giraMuto, apriImpostazioni } from "./comuni.js";
+import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { APERTE } from "./nota.js";
 import { apriGuida } from "./guida.js";
 import { apriSuggerimenti, esegui } from "./suggerimenti.js";
@@ -30,7 +30,7 @@ import { apriRinomina } from "./rinominaui.js";
 import { chiaveCoppia } from "./doppioni.js";
 import { apriMenuProgetto } from "./menusessione.js";
 import { instrada } from "./comandi.js";
-import { pastigliaTutto } from "./sposta.js";
+import { apriSpostaTutto, pastigliaTutto, perSposta } from "./sposta.js";
 import { apriContesto } from "./contestoui.js";
 import { unisci, unisciLotto, scartaDoppione, riprendiDoppione, rileggiProgetti } from "./operazioni.js";
 import { statiOra, passo, snella } from "./rilettura.js";
@@ -216,6 +216,7 @@ export class Barra {
     else if (c === "volta-gesto") this.volta.gestoId(arg.verbo, arg.id, cx);
     else if (c === "volta-sposta") this.volta.spostaId(arg.macchina, arg.id, cx);
     else if (c === "volta-riprendi") this.volta.riprendiId(arg.macchina, arg.id, cx);
+    else if (c === "volta-spostatutto" && !arg) apriSpostaTutto((this.volta.vis()?.sessioni ?? []).map(perSposta));
     else if (c === "volta-spostatutto") this.volta.spostaTutto(arg, cx);
     else if (c === "volta") this.volta.premiId(arg, cx);
   }
@@ -313,9 +314,9 @@ export class Barra {
     // progetti() costa (cento e più voci, spazi di Herdr): il conto lo scrive carica()
     const quanti = this.quanti ?? 0;
     const v = this.volta ? this.volta.render(cx) : null;
-    const dove = nasceSu(t);
-    // "Sposta tutto su…" sotto "Nasce su" (12/11/2026): le sessioni delle altre macchine su una sola.
-    const tutto = dove && this.volta ? pastigliaTutto(t, this.volta.vis()?.sessioni ?? [], this.volta.inCoda()) : null;
+    // Nasce su e Sposta tutto stanno in Impostazioni (22/12/2026): qui solo quando dicono qualcosa di adesso.
+    const dove = nasceAltrove() ? nasceSu(t) : null;
+    const tutto = this.volta ? pastigliaTutto(t, this.volta.inCoda()) : null;
     const NON_LEGGO = "Non riesco a leggere i todo di Arturo. Le conversazioni funzionano lo stesso.";
     let vuoto = null;
     if (this.senza) vuoto = null;
@@ -336,7 +337,7 @@ export class Barra {
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click(() => apriFinestra())
       .accessibility_label("Cerca o chiedi")
-      .child(svg(ICONA("search")).size(15).flex_none().text_color(t.muted))
+      .child(svg(ICONA("search")).size(ICONA_MISURA.grande).flex_none().text_color(t.muted))
       .child(div().flex_1().min_w(0).truncate().text_size(TESTO.corpo).text_color(t.muted).child("Cerca o chiedi"))
       .child(div().flex_none().text_size(TESTO.nota).text_color(t.dim).child(tasti().apri));
     const fila = [dove, tutto].filter(Boolean);

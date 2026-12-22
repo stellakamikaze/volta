@@ -8,7 +8,7 @@ import { cartellaNota, SCATTA } from "./nota.js";
 import { altreMacchine, config, dove, nomeMacchina, registra } from "./dati.js";
 import { inNascita } from "./aperture.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
-import { rigaMod, inMuto, conMuto, conOpzione, sceltaAccanto, conMisura, misuraAccanto } from "./sessioni.js";
+import { MODI, rigaMod, inMuto, conMuto, conOpzione, sceltaAccanto, conMisura, misuraAccanto } from "./sessioni.js";
 
 export const ICONA = (nome) => `mods/workspace-chrome/${nome}.svg`;
 
@@ -221,6 +221,26 @@ export class Impostazioni {
       .children(this.carattere(t, voce))
       .children(this.misure(t))
       .child(div().h(1).mx(6).bg(t.border))
+      // L'elenco per progetto o per macchina: una preferenza, dal 22/12/2026 qui e non più in cima alla colonna.
+      .child(h_flex().id("imp-elenco").px(10).py(6).gap(8).items_center()
+        .child(div().flex_1().text_size(13).text_color(t.foreground).child("Sessioni"))
+        .child(h_flex().h(PULSANTE.piccolo).p(SPAZIO.xs).gap(SPAZIO.xs).rounded(RAGGIO.riga).border_1().border_color(t.border)
+          .children(["progetto", "macchina"].map((k) => {
+            const scelto = (shared("arturo.volta.gruppi") === "macchina" ? "macchina" : "progetto") === k;
+            return h_flex().id(`volta-${k}`).h_full().px(SPAZIO.m).items_center().rounded(RAGGIO.controllo).cursor_pointer().text_size(TESTO.etichetta)
+              .text_color(scelto ? t.foreground : t.muted).when(scelto, (el) => el.bg(t.selected)).when(!scelto, (el) => el.hover((st) => st.bg(t.hover)))
+              .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+              .on_click((_e, cx) => { setShared("arturo.volta.gruppi", k); cx.notify(); })
+              .child(MODI[k]);
+          }))))
+      .when(vociMacchina().length > 1, (el) => el
+        .child(voce("imp-dove").h(30).items_center()
+          .on_click(() => { apriSceltaMacchina(); this.chiudi(); })
+          .child(div().flex_none().text_size(13).text_color(t.foreground).child("Nasce su"))
+          .child(div().flex_1().min_w(0).truncate().text_right().text_size(12).text_color(t.muted).child(vociMacchina().find((m) => m.host === dove())?.macchina ?? "questa macchina")))
+        .child(voce("imp-sposta-tutto").h(30).items_center()
+          .on_click(() => { run("arturo.volta-spostatutto"); this.chiudi(); })
+          .child(div().flex_1().text_size(13).text_color(t.foreground).child("Sposta tutto su…"))))
       // Le macchine le aggiunge il dialogo di Herdr (#5591): Volta legge le stesse con `hc machine ls`.
       .child(voce("imp-macchina").h(30).items_center()
         .on_click(() => { apriAggiungiMacchina(); this.chiudi(); })
@@ -259,16 +279,29 @@ export function segno(colore, moto = null, d = 8) {
 export function pulsante(id, icona, testo, azione, forte = false, misura = "grande") {
   const t = theme();
   const grande = misura !== "piccolo";
-  return h_flex().id(id).h(PULSANTE[grande ? "grande" : "piccolo"]).px(grande ? SPAZIO.l : SPAZIO.m + 2).gap(grande ? 9 : 7)
+  return h_flex().id(id).h(PULSANTE[grande ? "grande" : "piccolo"]).px(grande ? SPAZIO.l : SPAZIO.m + 2).gap(grande ? SPAZIO.m : SPAZIO.s + 2)
     .items_center().rounded(grande ? RAGGIO.riga : RAGGIO.controllo).cursor_pointer()
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
     .when(forte, (el) => el.bg(t.accent).text_color(t.accent_foreground).font_semibold().hover((s) => s.opacity(0.9)))
     .when(!forte, (el) => el.border_1().border_color(t.border).text_color(t.foreground).hover((s) => s.bg(t.hover)))
     .on_click(azione)
     // senza icona (icona null) resta il solo testo: Lavoraci e Altro nelle righe di Da fare
-    .when(Boolean(icona), (el) => el.child(svg(ICONA(icona)).size(grande ? 15 : ICONA_MISURA.piccola)))
+    .when(Boolean(icona), (el) => el.child(svg(ICONA(icona)).size(grande ? ICONA_MISURA.grande : ICONA_MISURA.piccola)))
     .child(div().text_size(grande ? TESTO.corpo : TESTO.etichetta).child(testo));
 }
+
+// I gesti di una riga (22/12/2026): compaiono sotto il puntatore, sopra la riga, in un riquadro solo. Tre pulsanti
+// col bordo, uno accanto all'altro sopra il testo, non si distinguevano dal titolo né fra loro.
+export const capsula = (t, id) => h_flex().id(id).absolute().p(SPAZIO.xs).gap(SPAZIO.xs).items_center()
+  .rounded(RAGGIO.riga).border_1().border_color(t.border).bg(t.popover);
+
+// Un gesto dentro la capsula: solo testo, senza bordo. `tinta`: il colore del testo, `muted` se manca.
+export const gesto = (t, id, testo, azione, tinta = null) => h_flex().id(id).flex_none().h(PULSANTE.fitto).px(SPAZIO.m).items_center()
+  .rounded(RAGGIO.controllo).cursor_pointer().text_size(TESTO.etichetta).text_color(tinta ?? t.muted)
+  .hover((s) => (tinta ? s.bg(t.hover) : s.bg(t.hover).text_color(t.foreground)))
+  .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+  .on_click(azione)
+  .child(testo);
 
 // Un pulsante di sola icona, quadrato, col nome nel suggerimento e per la lettura a voce. `forte` come
 // sopra; `segnale` è un pallino nell'angolo (un colore del tema), `numero` un conto accanto all'icona.
@@ -312,6 +345,10 @@ export function nasceSu(t) {
     .when(!nascita, (el) => el.child(div().truncate().text_color(scelta.giu ? t.dim : t.foreground).child(scelta.macchina)))
     .child(svg(ICONA("chevron-down")).size(12).text_color(t.muted)));
 }
+
+// Nella colonna la pastiglia c'è solo quando dice qualcosa (22/12/2026): le richieste nascono su un'altra macchina, o
+// una sta nascendo. La scelta si cambia da Impostazioni.
+export const nasceAltrove = () => dove() !== "qui" || Boolean(inNascita());
 
 // Il selettore di "Nasce su": un popup al puntatore, come il menu di una sessione (menusessione.js).
 export function apriSceltaMacchina() {
