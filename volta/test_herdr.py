@@ -9676,6 +9676,10 @@ const viste = new Set(["qui:a1", "qui:a2", "qui:h1", "qui:t1", "qui:f1"]);
 const o = n.ordineGiro(g, {}, viste);
 console.log(JSON.stringify({ o, aperto: n.ordineGiro(g, { a: true }, viste), vuoto: n.ordineGiro(null), senza: n.ordineGiro(g, {}),
   attese: n.ordineGiro([{ chiave: "c", sessioni: [bg("w1", "aspetta"), bg("w2", "ferma"), { ...bg("w3", "aspetta"), vecchia: true }] }], {}),
+  errori: n.ordineGiro([{ chiave: "e", sessioni: [{ ...bg("e1", "ferma"), errore: { tipo: "login", quando: "2026-12-22T10:00:00.000Z" } },
+    { ...bg("e2", "ferma"), errore: { tipo: "limite", quando: "2026-12-22T10:00:00.000Z", sblocco: 4102444800 } },
+    { ...bg("e3", "ferma"), congedo: true, errore: { tipo: "login", quando: "2026-12-22T10:00:00.000Z" } },
+    { ...bg("e4", "ferma"), errore: { tipo: "limite", quando: "2026-12-22T10:00:00.000Z", sblocco: null } }] }], {}),
   scheda: n.ordineGiro(g, {}, new Set(["qui:a3", "qui:b1"])),
   nuovo: n.statoGiro(null, o, 1000),
   raffica: n.statoGiro({ ids: ["x", "qui:h1", "qui:a1"], ultimo: "qui:h1", quando: 1000 }, o, 1000 + n.GIRO_MS),
@@ -9733,6 +9737,8 @@ def hz86(repo: Path, casa: Path) -> str | None:
         return f"senza schede ordineGiro() deve prendere solo la sessione che lavora (a1), non le ferme che hai chiuso: {g['senza']}"
     if g["attese"] != ["qui:w1"]:
         return f"senza schede ordineGiro() deve prendere la sessione che ti aspetta (w1), non la ferma né quella di una macchina giù: {g['attese']}"
+    if g["errori"] != ["qui:e1", "qui:e4"]:
+        return f"senza schede ordineGiro() deve prendere le ferme per un errore che tocca a te (e1, e4), non quella che riparte da sola né un congedo (#5979): {g['errori']}"
     if g["scheda"] != ["qui:a1", "qui:a3", "qui:b1"]:
         return f"ordineGiro() lascia fuori una ferma che ha una scheda aperta, anche nascosta: {g['scheda']}"
     if g["nuovo"] != {"ids": g["o"], "ultimo": None, "quando": 1000}:
@@ -11089,9 +11095,13 @@ sg1 = lancia("a", vs.SGOMBRA, {"top": letto["rel"], "sid": sid})
 sg2 = lancia("a", vs.SGOMBRA, {"top": letto["rel"], "sid": sid})
 pila = subprocess.run(["git", "-C", dest, "stash", "list"], capture_output=True, text=True).stdout
 out["sgombra"] = [sg1.get("ok"), sg1.get("messo"), sg2.get("messo"), os.path.exists(os.path.join(dest, "z.txt")), ("volta-sposta-" + sid) in pila]
+conti = [os.path.join(casa, x, "claude", "cache", "volta-ripresa", sid + ".json") for x in ("da", "a")]
+os.makedirs(os.path.dirname(conti[0]))
+open(conti[0], "w").write(json.dumps({"tentativi": [{"ora": "2026-12-22T10:00:00.000Z", "errore": "e1", "tipo": "connessione"}]}))
 pacco = lancia("da", vs.PACCO, {"trascrizione": letto["trascrizione"], "sid": sid})
 pacco_letto = letto.get("peso")
-s1 = lancia("a", vs.SCARICA, {"sid": sid, "progetti": pronto["progetti"]}, pacco["pacco"])
+s1 = lancia("a", vs.SCARICA, {"sid": sid, "progetti": pronto["progetti"], "ripresa": pacco.get("ripresa")}, pacco["pacco"])
+out["ripresa"] = os.path.exists(conti[1]) and json.load(open(conti[1])) == json.load(open(conti[0]))
 s2 = lancia("a", vs.SCARICA, {"sid": sid, "progetti": pronto["progetti"]}, pacco["pacco"])
 out["scarica"] = [s1.get("byte") == pacco["byte"], s2.get("byte") == pacco["byte"],
                   os.path.exists(os.path.join(pronto["progetti"], sid, "nota.txt")),
@@ -11257,6 +11267,8 @@ def hz102(repo: Path, casa: Path) -> str | None:
         return f"lo spostamento si ferma davanti a file non salvati o commit non spinti, che viaggiano: {g['sporco']} / {g['non_spinto']}"
     if "HEAD staccata" not in str(g["staccata"]):
         return f"lo spostamento non si ferma su una HEAD staccata: {g['staccata']}"
+    if not g["ripresa"] or '"ripresa": pacco.get("ripresa") or []}' not in (mod / "volta_sposta.py").read_text(encoding="utf-8"):
+        return "Sposta non porta i tentativi della ripresa da sola: sull'altra macchina il conto riparte da zero (#5980)"
     p = g["pronto"]
     if p["errore"] or not p["y"] or not str(p["progetti"]).endswith(re.sub(r"[^A-Za-z0-9]", "-", str(p["cartella"]))):
         return f"PREPARA non porta il repository allo stesso commit, o sbaglia la cartella di Claude: {p}"
@@ -12476,6 +12488,8 @@ console.log(JSON.stringify({
   dim: [n.dimenticata(g2, "torre", ora), n.dimenticata(g2, "torre", g2.torre + n.DIMENTICA_MS - 1), n.dimenticata({}, "torre", ora)],
   raccolta: Boolean(torre?.raccolta), nota: torre?.nota ?? "", presto: Boolean(presto?.raccolta), prestoNota: presto?.nota ?? "",
   chiuso: n.mostrate(torre, false).length, aperto: n.mostrate(torre, true).length,
+  caduta: n.testoHandoff({ ...s, errore: { tipo: "limite", quando: "2026-11-14T18:00:00Z" } }, g2.torre).includes("- Fermata da un errore: limite d'uso, 2026-11-14T18:00:00Z\n"),
+  sana: testo.includes("Fermata da un errore"),
   testo, lungo: lungo.length, max: n.PROMPT_RIPRESA_MAX, conA: lungo.slice(0, 40), senzaA: n.promptRipresa(s, "breve", false),
   senzaProgetto: n.promptRipresa({ ...s, progetto: null }, "breve", true).slice(0, 12),
   perProgetto, menu: n.menu(s).map((v) => v.verbo), menuChiusa: n.menu({ ...s, chiusa: true }).map((v) => v.verbo),
@@ -12518,6 +12532,8 @@ def hz128(repo: Path, casa: Path) -> str | None:
     t0 = 1794686400000 - 11 * 60000
     if d["g1"] != {"torre": t0} or d["g2"] != {"torre": t0} or d["tornata"] != {}:
         return f"giuDa non tiene la prima caduta, o non riparte quando la macchina torna: {d['g1']} {d['g2']} {d['tornata']}"
+    if not d["caduta"] or d["sana"]:
+        return "l'handoff di una macchina giù non dice l'errore che ha fermato la sessione, o lo dice senza errore (#5980)"
     if d["soglia"] != 600000 or d["dim"] != [True, False, False]:
         return f"la soglia di dieci minuti non vale: {d['soglia']} {d['dim']}"
     if not d["raccolta"] or "una sessione salvata" not in d["nota"] or "da 11 min" not in d["nota"]:
@@ -14449,6 +14465,11 @@ def hz163(repo: Path, casa: Path) -> str | None:
         for pezzo in cc:
             if pezzo not in testo:
                 return f"{f} non collega la ripresa da sola: manca {pezzo[:80]}"
+    tetti = [re.search(r"^(?:export const )?%s = (\d+)" % n, (mod / f).read_text(encoding="utf-8"), re.M)
+             for f, n in (("sessioni.js", "RIPRESA_TENTATIVI"), ("volta_sonda.py", "RIPRESA_MAX"),
+                          ("sessioni.js", "RIPRESA_MANCATE"), ("volta_sonda.py", "RIPRESA_MANCATE"))]
+    if not all(tetti) or tetti[0][1] != tetti[1][1] or tetti[2][1] != tetti[3][1]:
+        return "i tetti della ripresa non sono uguali in sessioni.js e volta_sonda.py (#5980)"
     env = {**os.environ, "HOME": str(casa), "USERPROFILE": str(casa), "CLAUDE_CONFIG_DIR": str(casa / ".claude"),
            "HERDR_APP_HOME": str(casa / "app")}
     # 1. RIPRESA conta i tentativi: una porta locale che ascolta fa da Anthropic raggiungibile
@@ -25219,6 +25240,10 @@ VELENI = [
     ("HZ356", "shared/volta/mods/arturo/fasce.js", 'giorni(t) ?? Infinity, ', ""),
     ("HZ356", "shared/volta/mods/arturo/todo.js", "if (p !== this.progetto) this.piega(); ", ""),
     ('HZ355', 'shared/volta/mods/arturo/main.js', '      impostaRipresa(c.ripresa);\n', ''),
+    ('HZ163', 'shared/volta/mods/arturo/volta_sonda.py', 'RIPRESA_MAX = 2 ', 'RIPRESA_MAX = 3 '),
+    ('HZ86', 'shared/volta/mods/arturo/sessioni.js', '.includes(fase(s)) || toccaATe(s))))', '.includes(fase(s)))))'),
+    ('HZ128', 'shared/volta/mods/arturo/sessioni.js', 'if (s.errore?.tipo) righe.push', 'if (false) righe.push'),
+    ('HZ102', 'shared/volta/mods/arturo/volta_sposta.py', 'json.dump({"tentativi": a["ripresa"]}, fh)', 'json.dump({"tentativi": []}, fh)'),
     ('HZ355', 'shared/volta/mods/arturo/sessioni.js', 'if (q !== null && ripresaSpenta)', 'if (false)'),
     ('HZ355', 'shared/volta/mods/arturo/sessioni.js', 'if (t === null || mm.length >= RIPRESA_MANCATE) return null;', 'if (t === null) return null;'),
     ('HZ355', 'shared/volta/mods/arturo/sessioni.js', 'provateRipresa(s).filter((x) => x.mancata !== true)', 'provateRipresa(s)'),
@@ -26407,9 +26432,9 @@ VELENI = [
     ("HZ86", "shared/volta/mods/arturo/sessioni.js", "const tiene = prima && ora - prima.quando <= GIRO_MS;", "const tiene = Boolean(prima);"),
     ("HZ86", "shared/volta/mods/arturo/sessioni.js", "  return ids[(i + (verso < 0 ? -1 : 1) + ids.length) % ids.length];", "  return ids[Math.min(ids.length - 1, Math.max(0, i + (verso < 0 ? -1 : 1)))];"),
     ("HZ86", "shared/volta/mods/arturo/sessioni.js", "  return (lista ?? []).flatMap((g) => g.sessioni)", "  return (lista ?? []).flatMap((g) => g.sessioni.slice(1))"),
-    ("HZ86", "shared/volta/mods/arturo/sessioni.js", '    .filter((s) => conScheda.has(chiave(s)) || (s.tipo === "background" && ["attiva", "stasi"].includes(fase(s))))\n', ""),
-    ("HZ86", "shared/volta/mods/arturo/sessioni.js", '    .filter((s) => conScheda.has(chiave(s)) || (s.tipo === "background" && ["attiva", "stasi"].includes(fase(s))))', '    .filter((s) => conScheda.has(chiave(s)))'),
-    ("HZ86", "shared/volta/mods/arturo/sessioni.js", '(s.tipo === "background" && ["attiva", "stasi"].includes(fase(s))))', '(s.tipo === "background" && fase(s) !== "chiusa"))'),
+    ("HZ86", "shared/volta/mods/arturo/sessioni.js", '    .filter((s) => conScheda.has(chiave(s)) || (s.tipo === "background" && (["attiva", "stasi"].includes(fase(s)) || toccaATe(s))))\n', ""),
+    ("HZ86", "shared/volta/mods/arturo/sessioni.js", '    .filter((s) => conScheda.has(chiave(s)) || (s.tipo === "background" && (["attiva", "stasi"].includes(fase(s)) || toccaATe(s))))', '    .filter((s) => conScheda.has(chiave(s)))'),
+    ("HZ86", "shared/volta/mods/arturo/sessioni.js", '(s.tipo === "background" && (["attiva", "stasi"].includes(fase(s)) || toccaATe(s))))', '(s.tipo === "background" && fase(s) !== "chiusa"))'),
     ("HZ22", "shared/volta/keys-ctrl.json", '"ctrl-w": "arturo.volta-chiudi"', '"ctrl-w": "tab.close"'),
     ("HZ86", "shared/volta/mods/arturo/volta.js", "    if (s) { this.scopri(s); this.premi(s, cx); }", "    if (s) this.premi(s, cx);"),
     ("HZ86", "shared/volta/mods/arturo/sessioni.js", '  const occ = memo.occ[terminale.address];\n  if (occ) return occ;\n', ''),
