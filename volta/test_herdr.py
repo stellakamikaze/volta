@@ -3565,7 +3565,7 @@ def hz39(repo: Path, casa: Path) -> str | None:
             "attach": ["ssh", "-t", "torre.lan", "claude", "attach", "ffff1111"]}]}), encoding="utf-8")
         v = volta("lavoraci", "Torre", herdr=agganciato)
         invii = lambda v: [x for x in v["inviati"] if x[0] == "send"]  # noqa: E731 (prima c'è hc get, HZ65)
-        if v["avvisi"] or invii(v) != [["send", "t7", "Lavoriamo sul todo #42: Prova"]]:
+        if v["avvisi"] or invii(v) != [["send", "t7", TESTO_TODO % (42, "Prova")]]:
             return f"Lavoraci su uno spazio agganciato non scrive nella sua scheda: {v['inviati']}, {v['avvisi']}"
         if {"cmd": "tab.select", "id": "tb1"} not in v["lanciati"] or v["eseguiti"]:
             return f"Lavoraci su uno spazio agganciato non porta alla sua scheda: {v['lanciati']}"
@@ -3601,7 +3601,7 @@ def hz39(repo: Path, casa: Path) -> str | None:
         if invii(v) or not v["avvisi"] or "aspetta" not in v["avvisi"][0].get("title", ""):
             return f"Lavoraci scrive in una scheda agganciata il cui agente aspetta una risposta: {v}"
         v = volta("lavoraci", "Torre", herdr=cc("working"), stati=stati)
-        if v["avvisi"] or invii(v) != [["send", "t7", "Lavoriamo sul todo #42: Prova"]]:
+        if v["avvisi"] or invii(v) != [["send", "t7", TESTO_TODO % (42, "Prova")]]:
             return f"Lavoraci non scrive nella scheda agganciata che Herdr vede come agente: {v['inviati']}, {v['avvisi']}"
         v = volta("lavoraci", "Torre", herdr=agganciato, stati=stati)
         if v["inviati"] or not v["avvisi"] or "aspetta" not in v["avvisi"][0].get("title", ""):
@@ -6129,7 +6129,7 @@ def hz65(repo: Path, casa: Path) -> str | None:
 
     invii = lambda v: [x for x in v["inviati"] if x[0] == "send"]  # noqa: E731
     sonda = lambda v: [x[2:] for x in v["eseguiti"] if len(x) > 2 and x[2] == "apri"]  # noqa: E731
-    todo = "Lavoriamo sul todo #42: Prova"
+    todo = TESTO_TODO % (42, "Prova")
     try:
         # la scheda è tornata alla shell: il testo non parte, la sessione riparte lì e l'avviso lo dice.
         # Letture: prima di scrivere (nuda), in apriSessione (nuda), nella veglia (Claude è tornato).
@@ -17967,9 +17967,14 @@ def hz248(repo: Path, casa: Path) -> str | None:
     return None
 
 
+# Il messaggio di Lavoraci alla sessione aperta (22/12/2026): il todo va a un subagente, la sessione resta libera.
+TESTO_TODO = ("Lavoriamo sul todo #%d: %s. Affidalo a un subagente in background (tool Agent) con il contesto che gli serve, "
+              "in una copia isolata se modifica un repository, e intanto continua quello che stavi facendo. Chiudi la risposta "
+              "dicendo che il subagente lavora in background. Quando finisce, controlla il risultato e segna il todo fatto. "
+              "Se serve una mia scelta, chiedimela tu.")
 PROVA_TESTO_TODO = r"""
 import * as m from %s;
-console.log(JSON.stringify({ testo: m.testoTodo({ id: 9, titolo: "Mandare X" }), nomi: Object.keys(m).filter((k) => /gruppi_?coda/i.test(k)) }));
+console.log(JSON.stringify({ testo: m.testoTodo({ id: 9, titolo: "Mandare X." }), corso: m.lavoroInCorso("Il subagente lavora in background."), nomi: Object.keys(m).filter((k) => /gruppi_?coda/i.test(k)) }));
 """
 
 
@@ -18011,7 +18016,7 @@ def hz194(repo: Path, casa: Path) -> str | None:
     if r.returncode != 0:
         return f"sessioni.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
     d = json.loads(r.stdout.strip().splitlines()[-1])
-    if d["testo"] != "Lavoriamo sul todo #9: Mandare X" or d["nomi"]:
+    if d["testo"] != TESTO_TODO % (9, "Mandare X") or not d["corso"] or d["nomi"]:
         return f"testoTodo scrive altro, o sessioni.js esporta ancora i gruppi della Coda: {d}"
     return None
 
@@ -25574,7 +25579,8 @@ VELENI = [
     ('HZ195', 'shared/volta/mods/arturo/doppioniui.js', '(cx) => this.unisci(c, cx), true, !occupato)', '(cx) => this.unisci(c, cx), true)'),
     ('HZ195', 'shared/volta/mods/arturo/doppioniui.js', '    if (!c || (this.unioni[c.chiave] && this.unioni[c.chiave].stato !== "errore")) return;', '    if (!c) return;'),
     ('HZ195', 'shared/volta/mods/arturo/doppioniui.js', '        run(comandoUnisciVai(perdente, vincitore));', '        run(comandoUnisciVai(vincitore, perdente));'),
-    ('HZ194', 'shared/volta/mods/arturo/sessioni.js', 'export const testoTodo = (t) => `Lavoriamo sul todo #${t.id}: ${t.titolo}`;', 'export const testoTodo = (t) => `Lavoriamo sul todo ${t.id}: ${t.titolo}`;'),
+    ('HZ194', 'shared/volta/mods/arturo/sessioni.js', '`Lavoriamo sul todo #${t.id}: ', '`Lavoriamo sul todo ${t.id}: '),
+    ('HZ194', 'shared/volta/mods/arturo/sessioni.js', '. ${AFFIDA_TODO}`;', '`;'),
     ('HZ194', 'shared/volta/mods/arturo/sessioni.js', 'export const ordineVisto = ', 'export const GRUPPI_CODA = [];\nexport const ordineVisto = '),
     ('HZ194', 'shared/volta/mods/arturo/sessioni.js', 'scelta risponde in un tasto. Qui stanno le decisioni', 'una carta per volta, risposta in un tasto. Qui stanno le decisioni'),
     ('HZ194', 'shared/volta/mods/arturo/aperture.js', '    const testo = testoTodo(todoScelto);\n', '    const testo = `Lavoriamo sul todo #${todoScelto.id}: ${todoScelto.titolo}`;\n'),

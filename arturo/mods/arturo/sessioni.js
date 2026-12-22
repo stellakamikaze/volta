@@ -393,8 +393,12 @@ export function tastoCoda(k, c) {
 }
 // Le carte nell'ordine in cui l'elenco le mostra, senza i gruppi chiusi: è l'ordine delle frecce.
 export const ordineVisto = (gruppi, chiusi = new Set()) => (gruppi ?? []).flatMap((g) => (chiusi.has(g.chiave) ? [] : g.carte));
-// Il testo che porta Claude su un todo in una sessione già aperta (Lavoraci: apri di aperture.js).
-export const testoTodo = (t) => `Lavoriamo sul todo #${t.id}: ${t.titolo}`;
+// Il testo che porta Claude su un todo in una sessione già aperta (Lavoraci: apri di aperture.js). Dal 22/12/2026
+// la sessione lo affida a un suo subagente e resta libera per quello che stava facendo. L'inizio "Lavoriamo sul
+// todo #ID" lo riconosce /fine; "in background" in fondo alla risposta tiene la sessione fuori dalla chiusura
+// automatica finché il subagente lavora (IN_CORSO). Una riga sola: un a capo nel terminale manderebbe il testo a metà.
+const AFFIDA_TODO = "Affidalo a un subagente in background (tool Agent) con il contesto che gli serve, in una copia isolata se modifica un repository, e intanto continua quello che stavi facendo. Chiudi la risposta dicendo che il subagente lavora in background. Quando finisce, controlla il risultato e segna il todo fatto. Se serve una mia scelta, chiedimela tu.";
+export const testoTodo = (t) => `Lavoriamo sul todo #${t.id}: ${String(t.titolo ?? "").replace(/[\s.]+$/, "")}. ${AFFIDA_TODO}`;
 // L'Orchestratore (Fase 2 del piano del 20/11/2026, #6185): la Coda diventa il posto da cui si guidano tutte le
 // sessioni, raccolte per stato. Le chiuse e le addormentate restano fuori. Le righe di
 // sessione hanno `vista: "sessione"`; una carta non ha `vista`.
