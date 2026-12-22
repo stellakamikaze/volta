@@ -989,6 +989,16 @@ def passo_immagini() -> dict:
     return d
 
 
+def impostazioni(f: Path) -> dict | None:
+    """settings.json come dizionario, vuoto se il file manca; None se non si legge come JSON: allora non si tocca."""
+    try:
+        testo = f.read_text(encoding="utf-8") if f.exists() else "{}"
+        dati = json.loads(testo or "{}")
+    except (OSError, ValueError):
+        return None
+    return dati if isinstance(dati, dict) else None
+
+
 def telemetria() -> bool:
     """Spegne la telemetria di Herdr nelle installazioni di prima (#5932, 17/11/2026). Le app costruite fino
     al 17/11 la tengono accesa quando settings.json non dice niente, e mandano un rapporto al giorno a
@@ -996,12 +1006,8 @@ def telemetria() -> bool:
     c'è ancora. Un valore scritto dalla persona resta suo (le build nuove non mandano comunque niente), e un
     file che non si legge come JSON non si tocca. Torna vero se ha scritto."""
     f = app_home() / "settings.json"
-    try:
-        testo = f.read_text(encoding="utf-8") if f.exists() else "{}"
-        dati = json.loads(testo or "{}")
-    except (OSError, ValueError):
-        return False
-    if not isinstance(dati, dict) or "telemetry" in dati:
+    dati = impostazioni(f)
+    if dati is None or "telemetry" in dati:
         return False
     dati["telemetry"] = False
     try:
@@ -1022,12 +1028,8 @@ def leggibilita() -> bool:
     if segno.exists():
         return False
     f = app_home() / "settings.json"
-    try:
-        testo = f.read_text(encoding="utf-8") if f.exists() else "{}"
-        dati = json.loads(testo or "{}")
-    except (OSError, ValueError):
-        return False
-    if not isinstance(dati, dict):
+    dati = impostazioni(f)
+    if dati is None:
         return False
     nuove = {k: v for k, v in LEGGIBILI.items() if k not in dati}
     try:
