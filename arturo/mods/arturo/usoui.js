@@ -6,7 +6,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props, shared, theme } from "herdr";
 import { pulsante } from "./comuni.js";
-import { config } from "./dati.js";
+import { apriFile, config } from "./dati.js";
 import { RAGGIO, SPAZIO, TESTO } from "./misure.js";
 import { chiediUso } from "./uso.js";
 
@@ -24,7 +24,7 @@ export const PARTE = [
   "quanti gesti fai in Volta, in fasce: nessuno, fino a 5, fino a 20, oltre",
   "quali parti usi, da un elenco di dodici: per esempio sessioni, note o checklist",
 ];
-export const MAI = "Mai i testi, i nomi di progetti, sessioni, file o computer. I dati restano 12 mesi sul server di chi mantiene Volta e Arturo, Federico Nejrotti.";
+export const MAI = "Mai i testi, i nomi di progetti, sessioni, file o computer. I dati restano 12 mesi sul server di Stella Kamikaze, cioè di chi mantiene Volta e Arturo: nome e contatto stanno nella pagina sulla privacy.";
 export const PRIVACY = "https://github.com/stellakamikaze/arturo/blob/main/docs/privacy.md#volta";
 
 let aperto = null;
@@ -74,9 +74,9 @@ export class DatiUso {
     const blocco = (titolo, corpo) => v_flex().gap(SPAZIO.xs)
       .child(div().text_size(TESTO.nota).text_color(t.muted).child(titolo))
       .children(JSON.stringify(corpo, null, 2).split("\n").map((r) => div().font_family("JetBrains Mono").text_size(TESTO.nota).text_color(t.foreground).child(r || " ")));
-    return v_flex().id("dati-uso").track_focus(this.handle).w_full().max_h(620).overflow_y_scroll().p(SPAZIO.xxl).gap(SPAZIO.l).bg(t.popover)
-      .on_key_down((e, cx) => { if (e.key === "escape") { this.chiudi(); cx.stop_propagation(); } })
-      .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Volta può contare chi la usa?"))
+    // I pulsanti stanno fuori dallo scorrimento: si vedono sempre, anche in una finestra bassa. "Fammi vedere cosa parte" mette il
+    // testo al posto dell'elenco: sotto l'elenco finiva oltre il bordo, e il clic sembrava a vuoto (prova del 22/12/2026).
+    const elenco = () => v_flex().gap(SPAZIO.l)
       .child(testo(DOMANDA[0]))
       .child(v_flex().gap(SPAZIO.s)
         .child(div().text_size(TESTO.etichetta).text_color(t.muted).child("Cosa parte"))
@@ -84,21 +84,27 @@ export class DatiUso {
       .child(testo(MAI))
       .child(testo(DOMANDA[1]))
       .child(testo(DOMANDA[2]))
-      .child(div().id("du-privacy").whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted).child(`La pagina sulla privacy: ${PRIVACY}`))
-      .when(Boolean(detto), (el) => el.child(div().id("du-stato").whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted).child(detto)))
-      .when(Boolean(this.errore), (el) => el.child(div().id("du-errore").whitespace_normal().text_size(TESTO.corpo).text_color(t.blocked).child(this.errore)))
-      .child(h_flex().gap(SPAZIO.m).items_center()
+      .child(div().id("du-privacy").whitespace_normal().cursor_pointer().text_size(TESTO.etichetta).text_color(t.muted).hover((s) => s.text_color(t.foreground))
+        .on_click((_e, cx) => { cx.spawn(async () => { await apriFile(PRIVACY); }); }).child(`Apri la pagina sulla privacy: ${PRIVACY}`));
+    const lotto = () => v_flex().id("du-lotto").gap(SPAZIO.m).p(SPAZIO.l).rounded(RAGGIO.riga).bg(t.raised)
+      .children((this.lotto.coda ?? []).map((r) => blocco(this.lotto.esempio ? "Un esempio, con le voci di questo computer" : `In attesa: ${r.giorno}. Oggi cambia fino a mezzanotte.`, r)))
+      .children(this.lotto.ultimo ? [blocco(`Ultimo partito: ${this.lotto.ultimo.giorno}`, this.lotto.ultimo)] : []);
+    return v_flex().id("dati-uso").track_focus(this.handle).w_full().max_h(700).p(SPAZIO.xxl).gap(SPAZIO.l).bg(t.popover)
+      .on_key_down((e, cx) => { if (e.key === "escape") { this.chiudi(); cx.stop_propagation(); } })
+      .child(div().flex_none().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Volta può contare chi la usa?"))
+      .child(div().id("du-corpo").flex_1().min_h(0).overflow_y_scroll().child(this.lotto ? lotto() : elenco()))
+      .when(Boolean(detto), (el) => el.child(div().id("du-stato").flex_none().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted).child(detto)))
+      .when(Boolean(this.errore), (el) => el.child(div().id("du-errore").flex_none().whitespace_normal().text_size(TESTO.corpo).text_color(t.blocked).child(this.errore)))
+      .child(h_flex().flex_none().gap(SPAZIO.m).items_center()
         // Sì e No hanno lo stesso peso: nessuno dei due è il pulsante principale.
         .when(!acceso, (el) => el.child(pulsante("du-si", null, "Sì, mandali", premi("si"))).child(pulsante("du-no", null, "No", (e, cx) => {
           if (u.stato === "no") return this.chiudi();
           premi("no")(e, cx);
         })))
         .when(acceso, (el) => el.child(pulsante("du-spegni", null, "Spegni e cancella i dati", premi("no"))))
-        .child(pulsante("du-mostra", null, "Fammi vedere cosa parte", premi("mostra")))
+        .child(this.lotto ? pulsante("du-indietro", null, "Torna all'elenco", (_e, cx) => { this.lotto = null; cx.notify(); })
+          : pulsante("du-mostra", null, "Fammi vedere cosa parte", premi("mostra")))
         .child(div().flex_1())
-        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child(this.lavora ? "Un momento…" : "Esc chiude")))
-      .when(Boolean(this.lotto), (el) => el.child(v_flex().id("du-lotto").gap(SPAZIO.m).p(SPAZIO.l).rounded(RAGGIO.riga).bg(t.raised)
-        .children((this.lotto.coda ?? []).map((r) => blocco(this.lotto.esempio ? "Un esempio, con le voci di questo computer" : `In attesa: ${r.giorno}. Oggi cambia fino a mezzanotte.`, r)))
-        .children(this.lotto.ultimo ? [blocco(`Ultimo partito: ${this.lotto.ultimo.giorno}`, this.lotto.ultimo)] : [])));
+        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child(this.lavora ? "Un momento…" : "Esc chiude")));
   }
 }

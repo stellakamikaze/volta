@@ -63,7 +63,17 @@ Da sola, Volta mostra le tue sessioni di Claude Code. [Arturo](https://github.co
 
 La telemetria di Herdr in Volta è spenta: niente arriva a telemetry.herdr.dev, nemmeno dalle build di rilascio.
 
+Volta ha però dati d'uso suoi, e partono solo dopo un tuo sì. Te lo chiede una volta, con un avviso; se non rispondi vale il no, e Volta funziona allo stesso modo.
+
+- **Cosa parte.** Un riassunto per ogni giorno finito in cui usi Volta: un numero casuale, il giorno, le versioni dell'app e del mod, il sistema, se sul computer c'è Arturo e se manda i suoi dati, quanti gesti fai (in fasce) e quali parti usi, da un elenco di dodici. Mai i testi, né i nomi di progetti, sessioni, file o computer.
+- **Dove va.** Sul server di chi mantiene Volta e Arturo, ospitato da Cloudflare, per 12 mesi.
+- **Come lo vedi, lo spegni e lo cancelli.** Apri Impostazioni con l'ingranaggio in fondo alla colonna di sinistra, poi "Dati d'uso". "Fammi vedere cosa parte" mostra il testo esatto. "Spegni e cancella i dati" ferma l'invio e cancella dal server ciò che è già arrivato. Con `VOLTA_TELEMETRIA=0` o `DO_NOT_TRACK=1` non parte niente.
+
+Il numero casuale resta lo stesso, quindi non sono dati anonimi. La pagina completa: [privacy](https://github.com/stellakamikaze/arturo/blob/main/docs/privacy.md#volta).
+
 ## Disinstallazione
+
+Se hai detto sì ai dati d'uso, prima premi "Spegni e cancella i dati" in Impostazioni > Dati d'uso: dopo la disinstallazione Volta non può più cancellarli dal server.
 
 ```sh
 python3 ~/.config/herdr-app/volta_mod.py disattiva

@@ -84,10 +84,10 @@ DIRITTI = REPO / "scripts" / "macos-entitlements.plist"
 # I lanciatori che l'installazione mette accanto al mod (LANCIATORI di arturo/volta_mod.py).
 LANCIATORI = (("volta-claude.sh", "volta-claude"), ("nascita.sh", "volta-nascita.sh"), ("trova-progetti.md", "trova-progetti.md"),
               ("volta_mod.py", "volta_mod.py"))
-# Della casa vera non si copia: il socket, le copie di scorta, la vista sugli spazi del core vero, lo stato
+# Della casa vera non si copia: i dati d'uso di Volta (l'id e la risposta della persona), il socket, le copie di scorta, la vista sugli spazi del core vero, lo stato
 # condiviso (lo scrive `prepara`), l'aggiornamento del mod e le cache.
 NON_COPIARE = ("herdr-app.sock", "__pycache__", "*.prima*", "view.json", "shared.json", "volta-mod", "cache", "logs",
-               "update-notes-cache.md", "arturo.json")
+               "update-notes-cache.md", "arturo.json", "volta-telemetria.json", "volta-telemetria.lock")
 # La casa finta: i due file che stanno al posto di Arturo e della sonda, le cartelle di Arturo che servono
 # alla sua copia, e i due progetti doppioni (il modello è Lab.prepara di tests/test_unisci_2026_11_20.py, nel
 # repository di Arturo).
@@ -282,7 +282,8 @@ def corsa_o_errore() -> dict:
 def ambiente(c: dict) -> dict:
     """L'ambiente della finestra di prova e dei suoi comandi: niente di ereditato dalla sessione che lancia,
     che porterebbe nel core di prova le variabili di Claude Code e gli indirizzi degli aggiornamenti."""
-    tieni = ("HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "SHELL", "SSH_AUTH_SOCK", "__CF_USER_TEXT_ENCODING")
+    tieni = ("HOME", "USER", "LOGNAME", "PATH", "LANG", "LC_ALL", "LC_CTYPE", "TMPDIR", "SHELL", "SSH_AUTH_SOCK", "__CF_USER_TEXT_ENCODING",
+            "VOLTA_TELEMETRIA_URL")  # un server locale per i dati d'uso: senza, la finestra di prova non manda niente (#7503)
     env = {k: os.environ[k] for k in tieni if os.environ.get(k)}
     env.update(HERDR_APP_HOME=c["casa"], HC_SESSION=c["sessione"], HERDR_PROVA="1")
     return env

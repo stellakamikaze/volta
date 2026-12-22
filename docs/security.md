@@ -45,7 +45,7 @@ Do not assume every download is notarized or signed.
 
 ## Telemetry
 
-**Volta:** usage telemetry is off, and nothing is sent to herdr.dev. See [SECURITY.md](../SECURITY.md).
+**Volta:** Herdr's usage telemetry is off, and nothing is sent to herdr.dev. Volta's own usage data is separate: it goes to Volta's maintainer, and only after you say yes. See [SECURITY.md](../SECURITY.md).
 The rest of this section describes the original Herdr: its release builds send a small daily report with a random install ID.
 Reports include app and core versions, OS and architecture, bucketed usage time and counts, known agent names, built-in layout names, mod counts, app command names, and fixed event counters.
 Custom layout names become `custom`; custom mod names are not sent.

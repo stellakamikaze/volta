@@ -575,6 +575,22 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (`fineSposta` di `spostamento.js`, dopo la preparazione della cartella), e un errore certo di `--controlla` (`certo`,
   l'id non valido) esce subito invece di tornare in coda. Banchi HZ122 e HZ168.
 
+## I dati d'uso di Volta (22/12/2026, #7503)
+
+Servono a sapere quante persone usano Volta, anche senza Arturo. Senza un sì non si segna e non si manda niente, e l'id non esiste.
+
+- **Chi conta.** `uso.js`: `contaUso(parte)` a ogni gesto con la finestra in primo piano, e un giro ogni ora (dieci minuti se c'è
+  qualcosa da segnare) che passa i gesti a `volta_telemetria.py giro`. I comandi arrivati da `herdr-app do` con la finestra dietro non contano.
+- **Chi segna e manda.** `volta_telemetria.py`, un rapporto per ogni giorno finito, a `POST /v1/volta` del server di Arturo. Gli elenchi
+  chiusi stanno lì e in `validaVolta` di `server/logica.js`, nel repository di Arturo: si cambiano insieme.
+- **La domanda.** `usoui.js` (`DOMANDA`, `PARTE`, `MAI`). Se cambia l'elenco dei dati sale `CONSENSO` di `volta_telemetria.py`, e cambia
+  la sezione Volta di `docs/privacy.md` nel repository di Arturo (https://github.com/stellakamikaze/arturo/blob/main/docs/privacy.md#volta).
+- **Il campo `arturo`.** Viene da `arturo telemetria stato --json`, che legge e basta. Un Arturo che non conosce `--json` dà `non-so`.
+- **Lo stato.** `<HERDR_APP_HOME>/volta-telemetria.json`, permessi 600. Una finestra di prova non raggiunge mai il server vero:
+  serve `VOLTA_TELEMETRIA_URL`. Le altre variabili di prova stanno in testa allo script.
+- **L'ordine di uscita.** Prima il server, poi il mod firmato: un mod senza la sua rotta riproverebbe a ogni giro.
+- Banco: `python3 volta/test-volta-telemetria.py` (`--avvelena` per i veleni).
+
 ## Funzioni nuove e potatura (23/11/2026, revisione, passo 9d)
 
 Volta ha già più funzioni di quante la persona ne usi (revisione del 22/11/2026, V7: 434 commit in 15 giorni,

@@ -1070,6 +1070,10 @@ What's about the user, never a look:
   terminal content, names of files, folders, spaces or the person's own
   mods; nothing from herdr-core. `DO_NOT_TRACK=1` or `HERDR_TELEMETRY=0`
   turns it off for one run. A build from source never sends.
+  Volta's own usage data is a separate choice, not this key: the `arturo`
+  mod asks once and sends nothing without a yes. The person sees, stops and
+  deletes it in Impostazioni → Dati d'uso (`arturo.dati-uso`). Never answer
+  that question for them.
 
 ## Programs: `programs.json`
 
