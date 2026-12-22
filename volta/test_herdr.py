@@ -42,7 +42,7 @@ HZ12 le azioni sui todo del pannello Da fare (azioni.js, con node): ogni gesto d
      in corso prima di aprire Claude, non riscrive un todo già in corso, e il menu lo rimette da fare.
      Menu e finestra sono parti di main.js. Un todo da fare dato a Claude dal menu parte subito (#6981): solo
      quella voce ha `parte`, mai su un todo fermo o in corso, e il menu manda il comando alla barra dopo la
-     scrittura riuscita. Senza node il caso si salta.
+     scrittura riuscita. "Scarta" sulla riga scrive un motivo suo e parte al secondo clic (22/12/2026). Senza node il caso si salta.
 HZ13 Arturo.app (arturo-app.sh, solo macOS, #5002): da un Herdr.app finto nasce Arturo.app col nome, l'id e
      l'icona di Arturo e la firma locale valida; il secondo giro non la tocca; dopo un aggiornamento che le
      ridà il nome di Herdr torna Arturo alla versione nuova; un Herdr.app più nuovo la rifà; il LaunchAgent
@@ -1678,14 +1678,14 @@ def hz11(repo: Path, casa: Path) -> str | None:
 
 
 PROVA_AZIONI = r"""
-import { azioni, aggiungi, fatto, inizia } from %s;
+import { azioni, aggiungi, fatto, inizia, scarta } from %s;
 import { readFileSync } from "fs";
 const righe = JSON.parse(readFileSync(%s, "utf-8"));
 const testo = "perché sì";
 console.log(JSON.stringify({
   aggiungi: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => aggiungi({ titolo: `  prova   ${n} `, progetto: "prova", chi: "io", quando: "oggi" })?.argv),
   vuoto: aggiungi({ titolo: "   ", progetto: "prova" }),
-  righe: righe.map((t) => ({ id: t.id, voci: Object.fromEntries(azioni(t).map((v) => [v.id, v.argv(testo)])), parte: azioni(t).filter((v) => v.parte).map((v) => v.id), fatto: fatto(t).argv, inizia: inizia(t)?.argv ?? null })),
+  righe: righe.map((t) => ({ id: t.id, voci: Object.fromEntries(azioni(t).map((v) => [v.id, v.argv(testo)])), parte: azioni(t).filter((v) => v.parte).map((v) => v.id), fatto: fatto(t).argv, scarta: scarta(t).argv, inizia: inizia(t)?.argv ?? null })),
 }));
 """
 
@@ -1749,6 +1749,14 @@ def hz12(repo: Path, casa: Path) -> str | None:
         return f"il menu di un todo da fare (avuto, atteso): {diverse}"
     if normale["fatto"] != argv("fatto"):
         return f"Fatto non chiude il todo mostrato: {normale['fatto']}"
+    # Scarta sulla riga (22/12/2026): un motivo c'è sempre, scrive solo al secondo clic e un rifiuto rimette la riga
+    if normale["scarta"] != argv("scarta", "--", "Scartato dal pannello Da fare di Volta"):
+        return f"Scarta sulla riga non scarta il todo mostrato col suo motivo: {normale['scarta']}"
+    gesto = pannello.split("  scarta(item, cx) {", 1)[-1].split("\n  }\n", 1)[0]
+    if "this.scarta(item, cx)" not in pannello or "if (!tt.fai) {" not in gesto or gesto.find("if (!tt.fai) {") > gesto.find("scrivi(g.argv"):
+        return "Scarta sulla riga scrive al primo clic, o non c'è"
+    if "this.scartati.delete(item.id);" not in gesto:
+        return "uno scarto non riuscito lascia la riga spenta"
     if "ferma" in fermo["voci"] or fermo["voci"].get("riprendi") != argv("riprendi"):
         return f"a un todo fermo il menu propone {fermo['voci']}"
     # Lavoraci: il todo passa in corso, non si riscrive se lo è già, e il menu lo rimette da fare.
@@ -26871,6 +26879,8 @@ VELENI = [
     ("HZ12", "shared/volta/mods/arturo/azioni.js", 'const atteso = (t) => `--titolo-atteso=${t.titolo}`;', 'const atteso = (t) => `--titolo=${t.titolo}`;'),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", '...(testo ? ["--", testo] : [])', '...(testo ? [testo] : [])'),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", "if (quando === t.quando) continue;", ""),
+    ("HZ12", "shared/volta/mods/arturo/azioni.js", '"--", SCARTATO_DAL_PANNELLO]', "SCARTATO_DAL_PANNELLO]"),
+    ("HZ12", "shared/volta/mods/arturo/todo.js", "    if (!tt.fai) { cx.timer.after(GIUDICE_TOCCO_MS + 100, (cx) => cx.notify()); return; }\n", ""),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", 'argv: ["inizia"', 'argv: ["riprendi"'),
     ("HZ12", "shared/volta/mods/arturo/todo.js", "const g = inizia(item);", "const g = null;"),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", 'chi === "io" && t.stato === "da fare"', 'chi === "io"'),

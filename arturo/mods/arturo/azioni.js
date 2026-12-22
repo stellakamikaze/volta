@@ -11,6 +11,10 @@ const atteso = (t) => `--titolo-atteso=${t.titolo}`;
 
 export const fatto = (t) => ({ argv: ["fatto", String(t.id), atteso(t)], esito: "Fatto" });
 
+// "Scarta" sulla riga (22/12/2026): lo stesso gesto del menu Altro, con un motivo già scritto.
+export const SCARTATO_DAL_PANNELLO = "Scartato dal pannello Da fare di Volta";
+export const scarta = (t) => ({ argv: ["scarta", String(t.id), atteso(t), "--", SCARTATO_DAL_PANNELLO], esito: "Scartato" });
+
 // Le spunte messe dalla persona che restano dopo una rilettura: quelle dei todo ancora in elenco. Una
 // rilettura partita mentre "fatto" è in viaggio riporta il todo aperto, e la spunta non si toglie da
 // sola; quando il todo esce dall'elenco la sua spunta non serve più.

@@ -2,8 +2,9 @@
 // in vista oggi e la settimana, "Più avanti" piegato in fondo al gruppo (#7626).
 // Casella: segna fatto. "Lavoraci": segna il todo in corso e lo dà alla sessione aperta del progetto, che lo
 // affida a un subagente (testoTodo di sessioni.js); senza sessione ne nasce una su quel todo. Finché è in
-// corso la riga dice cosa fa Claude, e /fine lo chiude (#4994). "Altro": chi lo fa, quando, fermo,
-// nota, scarta (menu.js). "Aggiungi" in alto: un todo nuovo senza passare da Claude.
+// corso la riga dice cosa fa Claude, e /fine lo chiude (#4994). "Scarta": il secondo clic scarta il todo senza
+// chiedere il motivo. "Altro": chi lo fa, quando, fermo, nota, scarta col motivo (menu.js).
+// "Aggiungi" in alto: un todo nuovo senza passare da Claude.
 // Col Direttore aperto il pannello elenca i todo di tutti i progetti (TUTTI), e ogni riga dice il suo (#7699).
 
 import { div, svg } from "gpui-kit";
@@ -15,9 +16,10 @@ import { ICONA, colore, pulsante } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PALLINO, ICONA_MISURA } from "./misure.js";
 import { partenza } from "./partenza.js";
 import { FASCE, POI_APERTE, IO_MAX, ALTRE, dividi, ordina, contoGruppo, riassunto } from "./fasce.js";
-import { fatto, inizia, ancoraFatti } from "./azioni.js";
+import { fatto, inizia, scarta, ancoraFatti } from "./azioni.js";
 import { codaMostrata } from "./tessere.js";
-import { apriMenu, apriNuovo } from "./menu.js";
+import { apriMenu, apriNuovo, scrivi } from "./menu.js";
+import { toccoDoppio, GIUDICE_TOCCO_MS } from "./sessioni.js";
 
 const ORDINE = ["tu", "decidi", "io", "fermo"];
 // La casella per segnare fatto un todo: un bersaglio da cliccare, più grande delle icone della scala.
@@ -50,6 +52,8 @@ export class Todo {
     this.sopra = null;
     this.letto = null;
     this.fatti = new Set();
+    this.scartati = new Set();  // scartati dalla riga, finché la rilettura non li toglie dall'elenco
+    this.toccoS = null;         // il primo clic su Scarta, che aspetta il secondo
     this.sessione = null;
     cx.timer.every(1500, (cx) => {
       const p = this.attivo();
@@ -82,7 +86,7 @@ export class Todo {
     cx.spawn(async (cx) => {
       const r = await todoDi(p);
       if (p !== this.progetto) return;
-      if (r.ok) { this.vista = r.json; this.errore = null; this.fatti = ancoraFatti(this.fatti, r.json); }
+      if (r.ok) { this.vista = r.json; this.errore = null; this.fatti = ancoraFatti(this.fatti, r.json); this.scartati = ancoraFatti(this.scartati, r.json); }
       else this.errore = r.errore;
       // un errore chiede alla barra di riscrivere arturo.letto al giro dopo, anche coi todo uguali (12/12/2026)
       if (!r.ok && !shared("arturo.todo.errore")) setShared("arturo.todo.errore", true);
@@ -104,6 +108,27 @@ export class Todo {
       }
       this.carica(cx);
     });
+  }
+
+  // Scarta dalla riga: il primo clic chiede "Clicca ancora", il secondo entro due secondi scarta. Un clic solo
+  // sbagliato, accanto a Lavoraci, toglierebbe il todo dall'elenco.
+  scarta(item, cx) {
+    if (this.scartati.has(item.id)) return;
+    const tt = toccoDoppio(this.toccoS, item.id);
+    this.toccoS = tt.prima;
+    cx.notify();
+    if (!tt.fai) { cx.timer.after(GIUDICE_TOCCO_MS + 100, (cx) => cx.notify()); return; }
+    this.scartati.add(item.id);
+    const g = scarta(item);
+    cx.spawn(async (cx) => {
+      if (!(await scrivi(g.argv, g.esito, item.titolo))) this.scartati.delete(item.id);
+      this.carica(cx);
+    });
+  }
+
+  // Vero fra il primo e il secondo clic su Scarta di questo todo.
+  daConfermare(item) {
+    return this.toccoS?.chiave === item.id && Date.now() - this.toccoS.ora <= GIUDICE_TOCCO_MS;
   }
 
   // Lavoraci: il pannello si rilegge alla fine, anche quando Claude non è partito.
@@ -150,6 +175,8 @@ export class Todo {
   riga(t, item) {
     const sopra = this.sopra === item.id;
     const fatto = this.fatti.has(item.id);
+    const via = this.scartati.has(item.id);
+    const conferma = this.daConfermare(item);
     const scaduto = typeof item.giorni === "number" && item.giorni < 0;
     const quando = item.scadenza_testo ? `${item.scadenza_testo}${scaduto && item.quando === "più avanti" ? " · era rimandato" : ""}` : "";
     const lavoro = this.lavoro(item);
@@ -161,21 +188,23 @@ export class Todo {
         .border_color(fatto ? t.done : t.input).when(fatto, (el) => el.bg(t.done))
         .flex().items_center().justify_center()
         .hover((s) => s.border_color(t.done))
-        .on_click((_e, cx) => { if (!fatto) this.fatto(item, cx); })
+        .on_click((_e, cx) => { if (!fatto && !via) this.fatto(item, cx); })
         .when(fatto, (el) => el.child(svg(ICONA("check")).size(CASELLA - 5).text_color(t.background))))
       .child(v_flex().flex_1().min_w(0).gap(SPAZIO.xs + 1)
-        .child(div().id(`tt-${item.id}`).whitespace_normal().text_size(TESTO.corpo).text_color(fatto ? t.dim : t.foreground).child(titoloTodo(item.titolo)))
+        .child(div().id(`tt-${item.id}`).whitespace_normal().text_size(TESTO.corpo).text_color(fatto || via ? t.dim : t.foreground).child(titoloTodo(item.titolo)))
         .when(this.progetto === TUTTI, (el) => el.child(div().id(`tp-${item.id}`).truncate().text_size(TESTO.etichetta).text_color(t.muted)
           .child(this.noti?.[this.progettoDi(item)]?.titolo ?? item.progetto)))
         .when(Boolean(lavoro), (el) => el.child(h_flex().id(`tl-${item.id}`).gap(SPAZIO.s + 2).items_center()
           .child(div().size(PALLINO).flex_none().rounded_full().bg(colore(t, lavoro.colore)))
           .child(div().text_size(TESTO.etichetta).text_color(colore(t, lavoro.colore)).child(lavoro.testo))))
         .when(Boolean(quando), (el) => el.child(div().id(`tq-${item.id}`).text_size(TESTO.etichetta).text_color(scaduto ? t.blocked : t.muted).child(quando))))
-      // Lavoraci e Altro stanno sopra la riga, in basso a destra: accanto al titolo lo stringevano, e la riga
+      // Lavoraci, Scarta e Altro stanno sopra la riga, in basso a destra: accanto al titolo lo stringevano, e la riga
       // cambiava altezza sotto il puntatore (#7626)
-      .when(sopra && !fatto, (el) => el.child(h_flex().id(`tg-${item.id}`).absolute().bottom(SPAZIO.s).right(SPAZIO.s).gap(SPAZIO.s)
+      .when(sopra && !fatto && !via, (el) => el.child(h_flex().id(`tg-${item.id}`).absolute().bottom(SPAZIO.s).right(SPAZIO.s).gap(SPAZIO.s)
         .rounded(RAGGIO.controllo).bg(t.popover)
         .child(pulsante(`l-${item.id}`, null, this.parola(item), (_e, cx) => this.lavoraci(item, cx), false, "piccolo"))
+        .child(pulsante(`tx-${item.id}`, null, conferma ? "Clicca ancora" : "Scarta", (_e, cx) => this.scarta(item, cx), false, "piccolo")
+          .when(conferma, (el) => el.border_color(t.blocked).text_color(t.blocked)))
         .child(pulsante(`m-${item.id}`, null, "Altro", () => apriMenu(item, this.progettoDi(item)), false, "piccolo"))));
   }
 
