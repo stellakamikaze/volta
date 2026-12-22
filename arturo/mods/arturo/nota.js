@@ -189,7 +189,7 @@ export const NOMI_ELEMENTO = {
   "np-crea": "Crea il progetto", "np-chiudi": "Chiudi", "np-avviso": "Avviso del nuovo progetto",
   "rinomina-progetto": "Rinomina progetto", "rp-vai": "Controlla o rinomina", "rp-chiudi": "Chiudi", "rp-prova": "Cosa cambia",
   "rp-rifiuto": "Rifiuto di Arturo", "rp-avviso": "Avviso della rinomina",
-  "du-privacy": "Pagina sulla privacy", "du-stato": "Stato dei dati d'uso", "du-errore": "Errore dei dati d'uso", "du-lotto": "Cosa parte",
+  "du-velo": "Fondo dei dati d'uso", "du-privacy": "Pagina sulla privacy", "du-stato": "Stato dei dati d'uso", "du-errore": "Errore dei dati d'uso", "du-lotto": "Cosa parte",
   "du-si": "Sì, mandali", "du-no": "No", "du-spegni": "Spegni e cancella i dati", "du-mostra": "Fammi vedere cosa parte", "du-indietro": "Torna all'elenco", "du-corpo": "Elenco dei dati d'uso",
 };
 const PREFISSI = [

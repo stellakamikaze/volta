@@ -130,6 +130,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   restano. Lo stato sta in `sounds.enabled` di `~/.config/herdr-app/settings.json` (`conMuto` di
   `sessioni.js`, `giraMuto` di `comuni.js`), quindi resta dopo un riavvio e lo vede anche Impostazioni
   dell'app. `herdr-app do arturo.muto-acceso` e `arturo.muto-spento` lo mettono senza tasti.
+- I terminali partono leggibili (23/12/2026, #7503): interlinea 1,2 e contrasto minimo 4,5, scritti una volta sola in
+  `settings.json` da `leggibilita()` di `volta_mod.py`, solo dove la persona non ha scelto. Non stanno nel layout, dove
+  vincerebbero su Impostazioni. Banco VM102.
 - La nota su Windows (#6423, 23/11/2026): oggi è Ctrl+Shift+M (`nota` in `comuni.js`, `keys-ctrl.json`), mentre sul Mac
   è ⌘⇧N, che su Windows è già il compito nuovo. Ctrl+Alt+N le darebbe la stessa lettera del Mac, ma su Windows
   Ctrl+Alt è AltGr (`defaults/AGENTS.md`): su certe tastiere AltGr+N scrive un carattere nel terminale e il tasto

@@ -227,6 +227,9 @@ VM98 una sorgente https di GitHub senza gh: il consiglio di installarlo esce sol
      (403, 404, repository non trovato), non con la rete giù (12/12/2026)
 VM99 la seconda rinomina dello scambio che fallisce rimette il mod di prima, intero; i nanosecondi di ioreg diventano
      secondi di computer fermo, e senza la riga HIDIdleTime vale 0 (12/12/2026)
+VM102 i terminali partono leggibili (#7503, 23/12/2026): controlla e installa --da scrivono in settings.json
+     terminal_line_height 1.2 e minimum_contrast 4.5 solo dove la voce manca, una volta sola per computer: chi poi le
+     toglie non le ritrova. Un valore della persona, anche 1, e un file che non è JSON restano
 """
 from __future__ import annotations
 
@@ -250,7 +253,7 @@ A_META: set = set()  # i casi che girano senza la loro parte gpg
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97", "VM98", "VM99", "VM100", "VM101"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97", "VM98", "VM99", "VM100", "VM101", "VM102"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # `--version` risponde VM_HERDR_VERSIONE, e senza quella variabile fallisce: la versione si legge vuota.
@@ -2317,7 +2320,7 @@ def vm47(b: Banco):
     rc, out = b.lancia("controlla")
     if rc != 0 or "TELEMETRIA" not in out:
         return f"senza settings.json il controllo non spegne la telemetria: rc {rc}, {out[-200:]}"
-    if not impostazioni.exists() or json.loads(impostazioni.read_text(encoding="utf-8")) != {"telemetry": False}:
+    if not impostazioni.exists() or json.loads(impostazioni.read_text(encoding="utf-8")) != {"telemetry": False, "terminal_line_height": 1.2, "minimum_contrast": 4.5}:
         return f"settings.json dopo il controllo: {impostazioni.read_text(encoding='utf-8') if impostazioni.exists() else 'assente'}"
     # 2. un settings.json senza la voce la riceve, le altre voci restano
     impostazioni.write_text('{\n  "zoom": 1.2,\n  "sounds": {"enabled": true}\n}\n', encoding="utf-8")
@@ -4564,7 +4567,47 @@ def vm99(b: Banco):
     return None
 
 
-PROVE = {"VM101": vm101, "VM100": vm100, "VM99": vm99, "VM98": vm98, "VM97": vm97, "VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def vm102(b: Banco):
+    impostazioni = b.app / "settings.json"
+    segno = b.app / "volta-mod" / "leggibilita.json"
+    base = {"terminal_line_height": 1.2, "minimum_contrast": 4.5}
+
+    def dopo(testo, *comando):
+        """settings.json dopo un giro del comando, da un computer che non l'ha mai ricevuto."""
+        segno.unlink(missing_ok=True)
+        impostazioni.write_text(testo, encoding="utf-8")
+        _, out = b.lancia(*(comando or ("controlla",)))
+        return impostazioni.read_text(encoding="utf-8"), out
+
+    # 1. le voci che mancano arrivano, quella scelta dalla persona resta, anche se vale 1
+    for prima, atteso in (('{"telemetry": false}', base), ('{"telemetry": false, "minimum_contrast": 1}', dict(base, minimum_contrast=1)),
+                          ('{"telemetry": false, "terminal_line_height": 1.4}', dict(base, terminal_line_height=1.4))):
+        testo, _ = dopo(prima)
+        if json.loads(testo) != dict(atteso, telemetry=False):
+            return f"settings.json {prima} è diventato {testo}"
+    # 2. con tutte e due le scelte il file non si riscrive, e un file che non è JSON non si tocca
+    for prima in ('{"telemetry": false, "minimum_contrast": 1, "terminal_line_height": 1}', '{rotto', '[1, 2]'):
+        testo, out = dopo(prima)
+        if testo != prima or "LEGGIBILITÀ" in out:
+            return f"settings.json {prima} è stato riscritto: {testo}"
+    # 3. un file rotto non consuma la volta: riparato, le riceve
+    impostazioni.write_text('{"telemetry": false}', encoding="utf-8")
+    b.lancia("controlla")
+    if json.loads(impostazioni.read_text(encoding="utf-8")) != dict(base, telemetry=False):
+        return "dopo un settings.json rotto e riparato i valori non arrivano più"
+    # 4. la persona le toglie: il giro dopo non le rimette
+    impostazioni.write_text('{"telemetry": false}', encoding="utf-8")
+    b.lancia("controlla")
+    if impostazioni.read_text(encoding="utf-8") != '{"telemetry": false}':
+        return "i valori tolti dalla persona sono tornati"
+    # 5. anche installa --da
+    testo, out = dopo('{"telemetry": false}', "installa", "--da", str(b.repo / "arturo"))
+    if json.loads(testo) != dict(base, telemetry=False):
+        return f"installa --da non li scrive: {testo}, {out[-200:]}"
+    return None
+
+
+PROVE = {"VM102": vm102, "VM101": vm101, "VM100": vm100, "VM99": vm99, "VM98": vm98, "VM97": vm97, "VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -4853,6 +4896,11 @@ VELENI = [
     ("VM39", 'OGNI_PROGRAMMI = 50 * 60', 'OGNI_PROGRAMMI = 0'),
     ("VM49", '    if os.environ.get("VOLTA_SANDBOX") and in_protetta(radice):', '    if False:'),
     ("VM19", '<key>ProgramArguments</key><array><string>/usr/bin/sandbox-exec</string><string>-p</string><string>%s</string><string>/usr/bin/env</string>', '<key>ProgramArguments</key><array><string>/usr/bin/nice</string><string>-p</string><string>%s</string><string>/usr/bin/env</string>'),
+    ("VM102", '        telemetria()\n        leggibilita()\n        comando', '        telemetria()\n        comando'),
+    ("VM102", '            telemetria()\n            leggibilita()\n', '            telemetria()\n'),
+    ("VM102", '    if segno.exists():\n        return False\n', ''),
+    ("VM102", 'for k, v in LEGGIBILI.items() if k not in dati}', 'for k, v in LEGGIBILI.items()}'),
+    ("VM102", '    except (OSError, ValueError):\n        return False\n    if not isinstance(dati, dict):\n        return False\n    nuove', '    except (OSError, ValueError):\n        dati = {}\n    if not isinstance(dati, dict):\n        return False\n    nuove'),
     ("VM47", '        passo_genera()\n        telemetria()\n', '        passo_genera()\n'),
     ("VM47", '            passo_immagini()\n            telemetria()\n', '            passo_immagini()\n'),
     ("VM47", '    if not isinstance(dati, dict) or "telemetry" in dati:', '    if not isinstance(dati, dict):'),
