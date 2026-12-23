@@ -43,8 +43,16 @@ export function apriChecklist(s) {
 // Un segno per sessione in shared arturo.checklist.<chi>: { [sessionId]: valore }.
 const segna = (chi, sid, valore) => setShared(`arturo.checklist.${chi}`, { ...(shared(`arturo.checklist.${chi}`) ?? {}), [sid]: valore });
 // La lista col segno di sessione e ripartenza, per riportaScelte e per la bozza di "Manda".
-const idLista = (s, l) => (l ? { ...l, sessione: s?.sessionId, quando: s?.ripartenza?.quando ?? null } : null);
+export const idLista = (s, l) => (l ? { ...l, sessione: s?.sessionId, quando: s?.ripartenza?.quando ?? null } : null);
 const chiaveLista = (s, l) => (l ? `${s.sessionId}|${l.fonte}|${s.ripartenza?.quando ?? ""}|${l.filoni.flatMap((f) => f.voci.map((v) => `${v.n}:${v.id ?? ""}`)).join(",")}` : null);
+
+// Una scelta parte per la sessione: prima la bozza, che resta finché la risposta non arriva (dopoRisposta di
+// sessioni.js), poi il messaggio. La usa anche la lista nel pannello Da fare (listaui.js).
+export function consegna(s, bozza, testo) {
+  segna("bozze", s.sessionId, bozza);
+  run(comandoRiga(s.chiave, testo, TESTO_CHECKLIST_MAX));
+  segna("aperte", s.sessionId, false);
+}
 
 export class Checklist {
   init(_p, cx) {
@@ -200,9 +208,7 @@ export class Checklist {
           if (!r.ok) errori.push(`${g.n}: ${r.codice === 2 ? "il todo è cambiato nel frattempo" : r.errore}`);
         }
         if (gesti.length) setShared("arturo.scritto", Date.now());
-        segna("bozze", s.sessionId, bozza);
-        run(comandoRiga(s.chiave, testo, TESTO_CHECKLIST_MAX));
-        segna("aperte", s.sessionId, false);
+        consegna(s, bozza, testo);
         if (errori.length) notify({ title: "Alcuni gesti non sono riusciti", body: errori.join(" · ").slice(0, 300), level: "warning" });
       } catch (e) {
         notify({ title: "La checklist non è partita", body: String(e?.message ?? e).slice(0, 200), level: "warning" });

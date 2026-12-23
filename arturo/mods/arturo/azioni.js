@@ -17,10 +17,11 @@ export const scarta = (t) => ({ argv: ["scarta", String(t.id), atteso(t), "--", 
 
 // Le spunte messe dalla persona che restano dopo una rilettura: quelle dei todo ancora in elenco. Una
 // rilettura partita mentre "fatto" è in viaggio riporta il todo aperto, e la spunta non si toglie da
-// sola; quando il todo esce dall'elenco la sua spunta non serve più.
-export function ancoraFatti(fatti, vista) {
+// sola; quando il todo esce dall'elenco la sua spunta non serve più. `viste`: il progetto aperto e, se la lista della
+// sessione davanti ha voci di altri progetti, tutti i todo (listaui.js).
+export function ancoraFatti(fatti, ...viste) {
   const vivi = new Set();
-  for (const g of vista?.gruppi ?? []) for (const t of g.todo ?? []) vivi.add(t.id);
+  for (const vista of viste) for (const g of vista?.gruppi ?? []) for (const t of g.todo ?? []) vivi.add(t.id);
   return new Set([...(fatti ?? [])].filter((id) => vivi.has(id)));
 }
 

@@ -6,6 +6,7 @@
 // chiedere il motivo. "Altro": chi lo fa, quando, fermo, nota, scarta col motivo (menu.js).
 // "Aggiungi" in alto: un todo nuovo senza passare da Claude.
 // Col Direttore aperto il pannello elenca i todo di tutti i progetti (TUTTI), e ogni riga dice il suo (#7699).
+// In testa, se la sessione davanti ha una lista con voci di altri progetti, quelle voci (listaui.js, #7778).
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
@@ -18,6 +19,7 @@ import { partenza } from "./partenza.js";
 import { FASCE, POI_APERTE, IO_MAX, ALTRE, dividi, ordina, contoGruppo, riassunto } from "./fasce.js";
 import { fatto, inizia, scarta, ancoraFatti } from "./azioni.js";
 import { codaMostrata } from "./tessere.js";
+import { ListaDavanti } from "./listaui.js";
 import { apriMenu, apriNuovo, scrivi } from "./menu.js";
 import { toccoDoppio, GIUDICE_TOCCO_MS } from "./sessioni.js";
 
@@ -48,6 +50,7 @@ export class Todo {
     this.progetto = null;
     this.vista = null;
     this.errore = null;
+    this.lista = new ListaDavanti(this);
     this.piega();
     this.sopra = null;
     this.letto = null;
@@ -57,13 +60,17 @@ export class Todo {
     this.sessione = null;
     cx.timer.every(1500, (cx) => {
       const p = this.attivo();
+      let lista = this.lista.giro(p === TUTTI);
       const letto = `${shared("arturo.letto")}:${shared("arturo.scritto")}`;
-      if (p !== this.progetto || letto !== this.letto) { if (p !== this.progetto) this.piega(); this.progetto = p; this.letto = letto; this.carica(cx); }
+      if (p !== this.progetto || letto !== this.letto) { if (p !== this.progetto) this.piega(); this.progetto = p; this.letto = letto; lista = "leggi"; }
+      if (lista === "leggi") this.carica(cx);
+      else if (lista) cx.notify();
       // La riga di un todo in corso segue la sessione: lavora, aspetta te, chiusa.
       const sessione = p ? statoSpazio(spazioOvunque(p)) ?? "chiusa" : null;
       if (sessione !== this.sessione) { this.sessione = sessione; cx.notify(); }
     });
     this.progetto = this.attivo();
+    this.lista.giro(this.progetto === TUTTI);
     this.carica(cx);
   }
 
@@ -72,6 +79,7 @@ export class Todo {
     this.aperti = { tu: true, decidi: true, io: false, fermo: false };
     this.poi = {};
     this.vista = null;  // mai i todo del progetto di prima sotto il nome di quello nuovo
+    this.lista.svuota();
     this.limiti = {};   // quante voci mostra un gruppo, dopo "Mostra le altre"
   }
 
@@ -82,11 +90,15 @@ export class Todo {
 
   carica(cx) {
     const p = this.progetto;
-    if (!p) { this.vista = null; this.errore = null; cx.notify(); return; }
+    const lista = this.lista.chi;
+    if (!p) { this.vista = null; this.errore = null; cx.notify(); if (!lista) return; }
     cx.spawn(async (cx) => {
       const r = await todoDi(p);
+      // i todo di tutti i progetti si leggono solo se la lista della sessione davanti ne ha uno che qui manca
+      const tutti = this.lista.mancano(r.json) ? (await todoDi(TUTTI)).json ?? null : null;
       if (p !== this.progetto) return;
-      if (r.ok) { this.vista = r.json; this.errore = null; this.fatti = ancoraFatti(this.fatti, r.json); this.scartati = ancoraFatti(this.scartati, r.json); }
+      if (lista === this.lista.chi) this.lista.prepara(r.json, tutti);
+      if (r.ok) { this.vista = r.json; this.errore = null; this.fatti = ancoraFatti(this.fatti, r.json, tutti); this.scartati = ancoraFatti(this.scartati, r.json, tutti); }
       else this.errore = r.errore;
       // un errore chiede alla barra di riscrivere arturo.letto al giro dopo, anche coi todo uguali (12/12/2026)
       if (!r.ok && !shared("arturo.todo.errore")) setShared("arturo.todo.errore", true);
@@ -146,9 +158,18 @@ export class Todo {
     return this.spazioDisegno !== undefined ? this.spazioDisegno : spazioOvunque(this.progetto);
   }
 
-  // Il progetto di un todo: quello aperto, o nel Direttore quello del nome che porta nella fonte.
+  // Un todo che può essere di un altro progetto: nel Direttore, o nella lista della sessione davanti (listaui.js).
+  altrove(item) {
+    return this.progetto === TUTTI || this.lista.todi.has(item.id);
+  }
+
+  nomeProgetto(item) {
+    return this.noti?.[this.progettoDi(item)]?.titolo ?? item.progetto;
+  }
+
+  // Il progetto di un todo: quello aperto, o altrove quello del nome che porta nella fonte.
   progettoDi(item) {
-    if (this.progetto !== TUTTI) return this.progetto;
+    if (!this.altrove(item)) return this.progetto;
     return this.perNome?.get(item.progetto) ?? slug(item.progetto);
   }
 
@@ -164,7 +185,7 @@ export class Todo {
   }
 
   spazioDi(item) {
-    return this.progetto === TUTTI ? spazioOvunque(this.progettoDi(item), this.noti) : this.qui();
+    return this.altrove(item) ? spazioOvunque(this.progettoDi(item), this.noti) : this.qui();
   }
 
   // Il pulsante della riga e della scheda in cima: "Vai da Claude" se ci lavora già, altrimenti "Lavoraci".
@@ -186,16 +207,20 @@ export class Todo {
       .child(v_flex().flex_1().min_w(0).gap(SPAZIO.xs + 1)
         .child(div().id(`tt-${item.id}`).whitespace_normal().text_size(TESTO.corpo).text_color(fatto || via ? t.dim : t.foreground).child(titoloTodo(item.titolo)))
         .when(this.progetto === TUTTI, (el) => el.child(div().id(`tp-${item.id}`).truncate().text_size(TESTO.etichetta).text_color(t.muted)
-          .child(this.noti?.[this.progettoDi(item)]?.titolo ?? item.progetto)))
-        .when(Boolean(lavoro), (el) => el.child(h_flex().id(`tl-${item.id}`).gap(SPAZIO.s + 2).items_center()
-          .child(div().size(PALLINO).flex_none().rounded_full().bg(colore(t, lavoro.colore)))
-          .child(div().text_size(TESTO.etichetta).text_color(colore(t, lavoro.colore)).child(lavoro.testo))))
+          .child(this.nomeProgetto(item))))
+        .when(Boolean(lavoro), (el) => el.child(this.segnoLavoro(t, `tl-${item.id}`, lavoro)))
         .when(Boolean(quando), (el) => el.child(div().id(`tq-${item.id}`).text_size(TESTO.etichetta).text_color(scaduto ? t.blocked : t.muted).child(quando))))
       // Lavoraci, Scarta e Altro stanno sopra la riga, in basso a destra: accanto al titolo lo stringevano, e la riga
       // cambiava altezza sotto il puntatore (#7626). In un riquadro solo dal 22/12/2026 (capsula di comuni.js).
       .when(sopra && !fatto && !via, (el) => el.child(capsula(t, `tg-${item.id}`).bottom(SPAZIO.xs).right(SPAZIO.xs)
         .child(gesto(t, `l-${item.id}`, this.parola(item), (_e, cx) => this.lavoraci(item, cx), t.accent))
         .children(this.altri(t, item))));
+  }
+
+  segnoLavoro(t, id, lavoro) {
+    return h_flex().id(id).gap(SPAZIO.s + 2).items_center()
+      .child(div().size(PALLINO).flex_none().rounded_full().bg(colore(t, lavoro.colore)))
+      .child(div().text_size(TESTO.etichetta).text_color(colore(t, lavoro.colore)).child(lavoro.testo));
   }
 
   // La casella di un todo. È di 18 px, fuori dalla scala delle icone: è un bersaglio da cliccare, non un segno.
@@ -284,7 +309,7 @@ export class Todo {
     const { todo: item, motivo } = p;
     const lavoro = this.lavoro(item);
     // il testo della carta parte dallo stesso bordo delle righe (MARGINE + SPAZIO.m); Lavoraci è l'unico pulsante
-    // forte del pannello
+    // forte del pannello, con Manda quando si sceglie dalla lista della sessione (listaui.js)
     return v_flex().id("partenza").px(SPAZIO.m).py(SPAZIO.l).gap(SPAZIO.m).rounded(RAGGIO.riquadro).border_1().border_color(t.border)
       .child(div().id("partenza-titolo").text_size(TESTO.etichetta).font_semibold().text_color(t.muted).child("Da dove partire"))
       .child(h_flex().gap(SPAZIO.m + 2).items_start()
@@ -303,11 +328,11 @@ export class Todo {
 
   render() {
     const t = theme();
-    const progetti = this.progetto ? shared("arturo.progetti") : null;
+    const progetti = this.progetto || this.lista.fuori ? shared("arturo.progetti") : null;
     this.spazioDisegno = this.progetto ? spazioOvunque(this.progetto, progetti) ?? null : null;
     const tutti = this.progetto === TUTTI;
     this.noti = progetti;
-    if (tutti) {
+    if (tutti || this.lista.fuori) {
       this.perNome = new Map();
       for (const v of Object.values(progetti ?? {})) for (const n of v.nomi ?? [v.nome]) if (!this.perNome.has(n)) this.perNome.set(n, v.chiave);
     }
@@ -316,8 +341,10 @@ export class Todo {
     const primo = this.vista && !this.errore && !tutti ? partenza(this.vista, new Set([...this.fatti, ...this.scartati])) : null;
     const cima = this.partenza(t, primo);
     const perTe = this.vista && !this.errore ? riassunto(this.vista, this.fatti) : null;
+    const lista = this.lista.gruppo(t);
+    const piede = lista ? this.lista.piede(t) : null;
     let corpo;
-    if (!this.progetto) corpo = this.vuoto(t, "Apri un progetto a sinistra: qui vedi cosa c'è da fare e chi lo fa.");
+    if (!this.progetto) corpo = lista ? null : this.vuoto(t, "Apri un progetto a sinistra: qui vedi cosa c'è da fare e chi lo fa.");
     else if (this.errore) corpo = this.vuoto(t, `Non riesco a leggere i todo: ${this.errore}`);
     else if (!this.vista) corpo = this.vuoto(t, "Leggo i todo…");
     else {
@@ -342,8 +369,10 @@ export class Todo {
         }))
       // Uno scorrimento per progetto: cambiando progetto l'elenco riparte dall'alto.
       .child(v_flex().id(`todo-elenco-${this.progetto ?? ""}`).flex_1().min_h(0).overflow_y_scrollbar().pb(SPAZIO.l)
+        .when(Boolean(lista), (el) => el.child(lista))
         // la carta scorre con l'elenco: ferma in cima, su una finestra bassa lasciava poche righe (#7626)
         .when(Boolean(cima), (el) => el.child(div().px(MARGINE).pb(SPAZIO.m).child(cima)))
-        .when(Boolean(corpo), (el) => el.child(corpo)));
+        .when(Boolean(corpo), (el) => el.child(corpo)))
+      .when(Boolean(piede), (el) => el.child(piede));
   }
 }

@@ -108,9 +108,21 @@ export const giudice = {
     // se può partire, mai una sessione che lavora in background (rispondi la fermerebbe a metà turno)
     // una scelta o un gesto su una carta sparita nel frattempo non parte: arriverebbe come testo di chat (#7322)
     if (!carta && !riga) return notify({ title: "Questa carta non c'è più", body: "Il Direttore si rilegge fra poco: scegli di nuovo.", level: "warning" });
+    // la checklist resta in bozza finché la risposta non arriva (dopoRisposta di sessioni.js)
+    const esitoChecklist = (ok, errore) => {
+      const st = dopoRisposta({ bozze: shared("arturo.checklist.bozze"), mandate: shared("arturo.checklist.mandate"), aperte: shared("arturo.checklist.aperte") },
+        s.sessionId, { ok, errore, testo });
+      if (!st) return;
+      setShared("arturo.checklist.bozze", st.bozze);
+      setShared("arturo.checklist.mandate", st.mandate);
+      setShared("arturo.checklist.aperte", st.aperte);
+    };
     if (!carta) {
       const w = scriviA({ vista: "sessione", sessione: k, vecchia: s.vecchia }, s, schedeRisposta(s));
-      if (w.errore) return notify({ title: `Non scrivo a ${titolo(s)}`, body: `${w.errore[0].toUpperCase()}${w.errore.slice(1)}.`, level: "warning", timeout: 6000 });
+      if (w.errore) {
+        esitoChecklist(false, w.errore);  // senza, la scelta restava "in viaggio" per sempre (#7778)
+        return notify({ title: `Non scrivo a ${titolo(s)}`, body: `${w.errore[0].toUpperCase()}${w.errore.slice(1)}.`, level: "warning", timeout: 6000 });
+      }
     }
     const c = carta ?? { chiave: k, macchina: s.macchina, progetto: s.progetto ?? null };
     const canale = canaleRisposta(s, c, schedeRisposta(s));
@@ -121,15 +133,6 @@ export const giudice = {
     };
     this.risposte = { ...(this.risposte ?? {}), [k]: Date.now() };
     this.aggiornaCoda();
-    // la checklist resta in bozza finché la risposta non arriva (dopoRisposta di sessioni.js)
-    const esitoChecklist = (ok, errore) => {
-      const st = dopoRisposta({ bozze: shared("arturo.checklist.bozze"), mandate: shared("arturo.checklist.mandate"), aperte: shared("arturo.checklist.aperte") },
-        s.sessionId, { ok, errore, testo });
-      if (!st) return;
-      setShared("arturo.checklist.bozze", st.bozze);
-      setShared("arturo.checklist.mandate", st.mandate);
-      setShared("arturo.checklist.aperte", st.aperte);
-    };
     if (canale === "permesso") return this.rispondiPermesso(s, c, testo, apri, cx, p);
     if (canale === "dialogo" || canale === "apri") {
       apri(null);

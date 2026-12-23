@@ -1167,7 +1167,9 @@ export class Volta {
       // la checklist della ripartenza ancora da mandare (17/11/2026): quante voci, per la testata, e
       // l'elenco intero per il blocco sovrapposto (checklist.js, parte ripartenza)
       checklist: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? vociRipartenza(s.ripartenza).length : 0,
-      chiave: chiave(s), ripartenza: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? s.ripartenza : null } : null;
+      chiave: chiave(s), ripartenza: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? s.ripartenza : null,
+      // già mandata: la checklist non la mostra più, il pannello Da fare la tiene piegata (listaui.js, #7778)
+      mandata: checklistMandata(s, shared("arturo.checklist.mandate")) ? s.ripartenza : null } : null;
     // ogni secondo, anche con Volta dietro (#6711): uguale all'ultimo giro, niente lettura di shared
     const j = JSON.stringify(v);
     if (j === this.davantiScritto) return;
