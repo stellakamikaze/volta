@@ -267,7 +267,8 @@ Valori fuori scala che il codice spiega accanto:
 
 ### Limiti di Herdr
 Il design li rispetta e non li aggira con patch al Rust (PRODUCT.md, Capabilities and Constraints):
-- Il terminale cambia solo con tema, font, `font_size`, `terminal_padding`, `terminal_opacity` e la cornice del riquadro. Altezza di riga (1,15), lampeggio del cursore e barra di scorrimento stanno nel Rust: niente lampeggio, riga fissa.
+- Il terminale cambia solo con tema, font, `font_size`, `terminal_padding`, `terminal_opacity`, `terminal_line_height`, `minimum_contrast` e la cornice del riquadro. Lampeggio del cursore e barra di scorrimento stanno nel Rust: niente lampeggio.
+- Interlinea 1,2 e contrasto minimo 4,5 sono i valori di partenza di Volta (23/12/2026, #7503). Stanno in `settings.json` e non nel layout, perché un valore del layout vincerebbe su quello scelto in Impostazioni. Li scrive `volta_mod.py` una volta sola, dove la persona non ha scelto.
 - Un'immagine di un mod si legge solo da dentro la cartella dell'app (`~/.config/herdr-app`), fino a 16 MiB. Per questo le immagini dei progetti arrivano in `immagini/` con `volta_mod.py`.
 - Gli SVG li disegna resvg, che non legge variabili CSS: un disegno a colori esce in una copia per tema.
 - Niente griglia a colonne: `flex_wrap()` con larghezze calcolate.

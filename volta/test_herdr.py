@@ -4414,7 +4414,7 @@ def hz49(repo: Path, casa: Path) -> str | None:
 def hz50(repo: Path, casa: Path) -> str | None:
     bj = (repo / "shared/volta/mods/arturo/barra.js").read_text(encoding="utf-8")
     piede = bj[bj.find("export class Piede {"):]
-    if 'pulsanteIcona("note", "pin", `Note · ${tasti().nota} nuova · ${tasti().elenco} elenco`, () => apriElenco()' not in piede:
+    if 'pulsanteIcona("note", "pin", `Note · ${tasti().nota} nuova · ${tasti().elenco} elenco`, () => { contaUso("note"); apriElenco(); }' not in piede:
         return "barra.js: il piede non ha l'icona Note che apre l'elenco delle note"
     if "${tasti().nota} nuova · ${tasti().elenco}" not in piede:
         return "barra.js: la voce Note non scrive i tasti della nota nuova e dell'elenco"
@@ -24829,8 +24829,8 @@ console.log(JSON.stringify({
 def hz357(repo: Path, casa: Path) -> str | None:
     """Il pannello Skill: l'elenco di volta_skill.py su una casa finta, le funzioni pure di skill.js e chi lo apre."""
     mod = repo / "shared/volta/mods/arturo"
-    for nome, pezzo in (("main.js", "skill: Skill };"), ("barra.js", 'else if (c === "skill") apriSkill();'),
-                        ("barra.js", 'pulsanteIcona("apri-skill", "mods/arturo/skill.svg", "Skill", () => apriSkill()'),
+    for nome, pezzo in (("main.js", "skill: Skill, "), ("barra.js", 'else if (c === "skill") apriSkill();'),
+                        ("barra.js", 'pulsanteIcona("apri-skill", "mods/arturo/skill.svg", "Skill", () => { contaUso("skill"); apriSkill(); }'),
                         ("comandi.js", 'if (c === "skill") return { verbo: "skill", arg: null, lungo: false };'),
                         ("skillui.js", "this.scroll.scroll_to_item(voci[this.at].posto)")):
         if pezzo not in (mod / nome).read_text(encoding="utf-8"):
@@ -27087,7 +27087,7 @@ VELENI = [
     ("HZ49", "shared/volta/mods/arturo/vista.js", 'const xa = s.annullo ? null : xRiga(s);', 'const xa = null;'),
     ("HZ49", "shared/volta/mods/arturo/vista.js", "const vediX = Boolean(xa) && (this.sopra === k || chiedoX || faccioX);", "const vediX = Boolean(xa);"),
     ("HZ49", "shared/volta/mods/arturo/vista.js", "(_e, cx) => this.fare(s, xa, cx), chiedoX", "null, chiedoX"),
-    ("HZ50", "shared/volta/mods/arturo/barra.js", ' nuova · ${tasti().elenco} elenco`, () => apriElenco()', ' nuova · ${tasti().elenco} elenco`, () => apriGuida()'),
+    ("HZ50", "shared/volta/mods/arturo/barra.js", 'contaUso("note"); apriElenco();', 'contaUso("note"); apriGuida();'),
     ("HZ50", "shared/volta/layouts/arturo.json", '"px": 44', '"px": 156'),
     ("HZ51", "shared/volta/mods/arturo/sessioni.js", "out.sort((a, b) => Number(a.titolo === SENZA) - Number(b.titolo === SENZA) || a.titolo", "out.sort((a, b) => a.titolo"),
     ("HZ51", "shared/volta/mods/arturo/sessioni.js", '.filter((g) => g.sessioni.length).sort((a, b) => String(a.titolo ?? "").localeCompare(String(b.titolo ?? ""), "it")));', ".filter((g) => g.sessioni.length));"),

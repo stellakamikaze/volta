@@ -3312,10 +3312,17 @@ export const TETTI = {
     "inizia": 400,
     "carte": 15,
     "registro": 15,
+    "uso": 60,
     "microfono": 30,
     "porta": 60
   }
 };
+
+// Lo stato dei dati d'uso nella riga di Impostazioni (usoui.js, #7503).
+export function statoUso(u) {
+  if (u?.spenta) return "Spenti";
+  return u?.stato === "si" ? "Accesi" : u?.stato === "no" ? "Spenti" : "Da scegliere";
+}
 
 // Il tetto di un comando in millisecondi, per exec.
 export function tettoDi(nome) {
@@ -3611,7 +3618,8 @@ export function sceltaAccanto(opzione, adesso, passo) {
   return i < 0 ? null : l[i + passo] ?? null;
 }
 // L'interlinea e il contrasto minimo del testo delle sessioni (11/12/2026): campi di settings.json di Herdr, che
-// vanno anche con un'app senza le opzioni del layout. 1 è il valore di serie: righe normali, colori intatti.
+// vanno anche con un'app senza le opzioni del layout. 1 è il valore di Herdr: righe normali, colori intatti. Volta parte
+// da 1,2 e 4,5: li scrive una volta volta_mod.py (leggibilita(), 23/12/2026, #7503) se la persona non ha scelto.
 export const MISURE = {
   terminal_line_height: [1, 1.1, 1.2, 1.3, 1.4],
   minimum_contrast: [1, 3, 4.5, 7],

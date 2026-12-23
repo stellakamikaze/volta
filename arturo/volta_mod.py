@@ -50,6 +50,8 @@ Regole:
   - a ogni controllo e a ogni `installa --da` la telemetria di Herdr si spegne in settings.json se il file
     non dice niente (telemetria(), #5932): le app di prima la tenevano accesa e mandavano i dati a
     telemetry.herdr.dev. Un valore scritto dalla persona resta;
+  - nello stesso punto, una volta sola per computer, l'interlinea 1,2 e il contrasto minimo 4,5 dei terminali
+    vanno in settings.json se la persona non li ha scelti (leggibilita(), #7503);
   - senza rete o senza accesso al repo l'esito va in mod-stato.json, e il mod lo dice dopo un giorno;
   - a ogni controllo e a ogni `installa --da` le immagini dei progetti (i WebP di
     ~/.claude/data/volta-immagini) si copiano in ~/.config/herdr-app/immagini, dove il mod le apre con
@@ -393,6 +395,8 @@ PREFISSO_TAG = "volta-mod-"
 TAG_MOD = re.compile(r"^refs/tags/(volta-mod-([1-9][0-9]*))$")
 FIRMATARI = "volta.allowed_signers"
 TAG_NOTO = "mod-tag.json"   # nella cache: il tag dell'ultima installazione firmata, il pavimento di N
+LEGGIBILITA_FATTA = "leggibilita.json"   # in volta-mod/: i valori di serie dei terminali sono già stati scritti
+LEGGIBILI = {"terminal_line_height": 1.2, "minimum_contrast": 4.5}
 CONTORNO_FATTO = "contorno.json"   # in volta-mod/: la versione il cui contorno() è arrivato in fondo
 # Copie di bin/aggiornamenti.py di Arturo (verifica_tag): questo script vuole la sola libreria standard e non
 # vede il plugin. Una firma che manca o non torna è una possibile compromissione; una verifica che non parte no.
@@ -985,6 +989,16 @@ def passo_immagini() -> dict:
     return d
 
 
+def impostazioni(f: Path) -> dict | None:
+    """settings.json come dizionario, vuoto se il file manca; None se non si legge come JSON: allora non si tocca."""
+    try:
+        testo = f.read_text(encoding="utf-8") if f.exists() else "{}"
+        dati = json.loads(testo or "{}")
+    except (OSError, ValueError):
+        return None
+    return dati if isinstance(dati, dict) else None
+
+
 def telemetria() -> bool:
     """Spegne la telemetria di Herdr nelle installazioni di prima (#5932, 17/11/2026). Le app costruite fino
     al 17/11 la tengono accesa quando settings.json non dice niente, e mandano un rapporto al giorno a
@@ -992,12 +1006,8 @@ def telemetria() -> bool:
     c'è ancora. Un valore scritto dalla persona resta suo (le build nuove non mandano comunque niente), e un
     file che non si legge come JSON non si tocca. Torna vero se ha scritto."""
     f = app_home() / "settings.json"
-    try:
-        testo = f.read_text(encoding="utf-8") if f.exists() else "{}"
-        dati = json.loads(testo or "{}")
-    except (OSError, ValueError):
-        return False
-    if not isinstance(dati, dict) or "telemetry" in dati:
+    dati = impostazioni(f)
+    if dati is None or "telemetry" in dati:
         return False
     dati["telemetry"] = False
     try:
@@ -1006,6 +1016,31 @@ def telemetria() -> bool:
         return False
     print("TELEMETRIA: spenta quella di Herdr in settings.json")
     return True
+
+
+def leggibilita() -> bool:
+    """I terminali partono leggibili (chiesto il 23/12/2026, #7503): Herdr di serie tiene interlinea 1 e colori
+    intatti, e il testo grigio dei programmi non si leggeva. Le voci di LEGGIBILI che mancano in settings.json si
+    scrivono una volta sola: il segno in volta-mod/ lascia libera la persona che poi le toglie. Non stanno nel
+    layout perché lì vincerebbero su Impostazioni. Un valore già scritto resta, e un file che non si legge come
+    JSON non si tocca. Torna vero se ha scritto."""
+    segno = app_home() / "volta-mod" / LEGGIBILITA_FATTA
+    if segno.exists():
+        return False
+    f = app_home() / "settings.json"
+    dati = impostazioni(f)
+    if dati is None:
+        return False
+    nuove = {k: v for k, v in LEGGIBILI.items() if k not in dati}
+    try:
+        if nuove:
+            scrivi(f, dict(dati, **nuove))
+        scrivi(segno, {"scritte": sorted(nuove)})
+    except OSError:
+        return False
+    if nuove:
+        print("LEGGIBILITÀ: interlinea e contrasto dei terminali scritti in settings.json")
+    return bool(nuove)
 
 
 def passo_genera() -> dict:
@@ -1143,6 +1178,7 @@ def cmd_controlla(forza: bool = False) -> int:
         passo_immagini()
         passo_genera()
         telemetria()
+        leggibilita()
         comando_volta()
         installato = leggi(app_home() / "mods" / "arturo" / "VERSIONE")
         v = str(installato.get("versione") or "")
@@ -1251,6 +1287,7 @@ def cmd_installa(argv: list) -> int:
             segna("locale", versione="locale", fino=adesso + TENUTA_LOCALE * 3600)
             passo_immagini()
             telemetria()
+            leggibilita()
             comando_volta()
         print(("INSTALLATO a mano (%s): resta %d ore" % (come, TENUTA_LOCALE)) if riuscito else "NON INSTALLATO: " + come)
         return 0 if riuscito else 1

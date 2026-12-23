@@ -1194,7 +1194,8 @@ export const SEGNI_CMD = /[&|^%<>()"!]/;
 // "Apri" di una fonte del contesto: il file nel programma di sistema (open sul Mac, start su Windows).
 export async function apriFile(percorso) {
   if (!percorso) return;
-  const win = /^[A-Za-z]:[\\/]/.test(percorso) || percorso.includes("\\");
+  // un indirizzo https non dice il sistema: lo dice la cartella dell'app (#7503)
+  const win = /^[A-Za-z]:[\\/]/.test(percorso.startsWith("https://") ? appHome() : percorso) || percorso.includes("\\");
   try {
     const r = !win ? await exec("open", [percorso], { timeout: 10000 })
       : SEGNI_CMD.test(percorso) ? await exec("rundll32", ["url.dll,FileProtocolHandler", percorso], { timeout: 10000 })

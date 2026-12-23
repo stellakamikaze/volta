@@ -122,6 +122,21 @@ Non c'è in questa versione:
 Tre automatismi sono spenti dopo l'installazione: la ripresa automatica di una sessione, il titolo scritto dal modello e la chiusura automatica delle sessioni ferme.
 Nel file `~/.config/herdr-app/arturo.json` sono le voci `ripresa`, `compito_modello` e `congedo`.
 
+## Dati d'uso
+
+Volta può mandare a chi la mantiene un riassunto di ogni giorno in cui la usi. Parte solo se dici sì.
+
+Volta te lo chiede una volta, con un avviso. Clicca l'avviso per leggere l'elenco dei dati, poi scegli "Sì, mandali" o "No". Se non rispondi vale il no, e Volta funziona allo stesso modo.
+
+Per cambiare idea:
+
+1. Clicca l'ingranaggio, in fondo alla colonna di sinistra.
+2. Clicca "Dati d'uso".
+3. Scegli "Spegni e cancella i dati". Volta smette di mandarli e cancella quelli già arrivati al server.
+
+"Fammi vedere cosa parte" mostra il testo esatto di ogni riassunto, anche prima di rispondere.
+Cosa contiene, dove va e per quanto resta: [la pagina sulla privacy](https://github.com/stellakamikaze/arturo/blob/main/docs/privacy.md#volta).
+
 ## Aggiornamenti
 
 Ogni ora Volta cerca una versione nuova nel repository `stellakamikaze/volta-beta`, con l'accesso di GitHub CLI.
@@ -163,6 +178,8 @@ La segnalazione porta versioni ed esiti. Non porta i percorsi delle tue cartelle
 AVVISO: per i problemi di Volta non usare `/segnala` di Arturo. Quel comando apre una segnalazione pubblica.
 
 ## Disinstalla
+
+Se hai detto sì ai dati d'uso, prima scegli "Spegni e cancella i dati" in Impostazioni > Dati d'uso. Dopo la disinstallazione Volta non può più cancellarli dal server.
 
 1. Esegui `volta-beta disinstalla`.
 2. Scrivi `si` per confermare.

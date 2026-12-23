@@ -41,6 +41,7 @@ import { congedo, OGNI_ANNULLO } from "./congedo.js";
 import { codasposta, OGNI } from "./codasposta.js";
 import { giudice } from "./giudice.js";
 import { vista } from "./vista.js";
+import { giroUso } from "./uso.js";
 
 // Ogni quanto si guarda lo stato degli agenti di Herdr (agents(), una lettura in memoria, senza processi).
 const OGNI_AGENTI = 2000;
@@ -249,6 +250,8 @@ export class Volta {
     // a giro finito, e nelle 9 ore del giro appeso del 18/11 non ha scritto niente
     cx.timer.every(REGISTRO_MS, () => svuotaRegistro(this.py));
     cx.timer.every(OGNI_MOD, () => controllaMod(this.py));
+    // i dati d'uso di Volta (#7503): giroUso decide se è ora; senza un sì della persona non parte niente
+    cx.timer.every(OGNI_AUTO, () => giroUso(this.py));
     cx.timer.every(OGNI_MICROFONO, (cx) => this.microfono(cx));
     cx.timer.every(OGNI_SCHEDE, (cx) => this.guardaSchede(cx));
     cx.timer.every(OGNI_SCHEDE, () => this.chiudiVuote());

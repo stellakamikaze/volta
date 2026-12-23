@@ -29,7 +29,9 @@ import { apriNuovoProgetto } from "./nuovoui.js";
 import { apriRinomina } from "./rinominaui.js";
 import { chiaveCoppia } from "./doppioni.js";
 import { apriMenuProgetto } from "./menusessione.js";
-import { instrada } from "./comandi.js";
+import { instrada, parteUso } from "./comandi.js";
+import { contaUso } from "./uso.js";
+import { apriDatiUso } from "./usoui.js";
 import { apriSpostaTutto, pastigliaTutto, perSposta } from "./sposta.js";
 import { apriContesto } from "./contestoui.js";
 import { unisci, unisciLotto, scartaDoppione, riprendiDoppione, rileggiProgetti } from "./operazioni.js";
@@ -90,6 +92,8 @@ export class Barra {
         const x = instrada(c);
         // il percorso di ⌘N lasciava zero righe nel registro (6/12): ora ogni comando ne lascia una
         if (x.verbo !== "ci-sei") registra("comando", { verbo: x.verbo });
+        const parte = parteUso(x.verbo);
+        if (parte !== false) contaUso(parte);
         cx.spawn(async (cx) => {
           await cx.sleep(0);
           try { this.comando(x, cx); } catch (e) { this.rotto(c, e); }
@@ -186,6 +190,7 @@ export class Barra {
     else if (c === "movimento") giraMovimento(arg);
     else if (c === "muto") giraMuto(arg);
     else if (c === "impostazioni") apriImpostazioni();
+    else if (c === "dati-uso") apriDatiUso();
     // ⌘T: le tessere al posto del terminale; il segno dice alla parte Casa di ripartire dal campo vuoto.
     // Un layout senza tessere (fatto a mano, di Herdr) apre la sessione nuova, la prima tessera (#5456).
     // Senza la CLI di Arturo non ci sono progetti da mostrare: ⌘T apre la sessione nuova, come senza tessere.
@@ -376,15 +381,15 @@ export class Piede {
     const t = theme();
     const note = aperteNote();
     return h_flex().size_full().bg(t.chrome).border_t(1).border_color(t.border).px(MARGINE - SPAZIO.s).gap(SPAZIO.xs).items_center()
-      .child(pulsanteIcona("chiedi", "mods/arturo/chiedi.svg", "Cosa posso chiedere", () => apriSuggerimenti(), { misura: "piccolo" }))
-      .child(pulsanteIcona("apri-skill", "mods/arturo/skill.svg", "Skill", () => apriSkill(), { misura: "piccolo" }))
+      .child(pulsanteIcona("chiedi", "mods/arturo/chiedi.svg", "Cosa posso chiedere", () => { contaUso("suggerimenti"); apriSuggerimenti(); }, { misura: "piccolo" }))
+      .child(pulsanteIcona("apri-skill", "mods/arturo/skill.svg", "Skill", () => { contaUso("skill"); apriSkill(); }, { misura: "piccolo" }))
       .when(conArturo(shared("arturo.capacita")), (el) => el
-      .child(pulsanteIcona("settimana", "mods/arturo/settimana.svg", "La settimana", () => apriRevisione(), { misura: "piccolo" })))
+      .child(pulsanteIcona("settimana", "mods/arturo/settimana.svg", "La settimana", () => { contaUso("settimana"); apriRevisione(); }, { misura: "piccolo" })))
       // Le note alla maniera di Agentation: il clic apre l'elenco; la nota nuova parte dallo scatto della
       // finestra, col tasto scritto nel suggerimento (#5156).
       // Senza Arturo le note restano sulla finestra, senza todo (F5 del piano, #6827).
-      .child(pulsanteIcona("note", "pin", `Note · ${tasti().nota} nuova · ${tasti().elenco} elenco`, () => apriElenco(), { misura: "piccolo", numero: note }))
-      .child(pulsanteIcona("guida", "mods/arturo/guida.svg", "Guida", () => apriGuida(), { misura: "piccolo" }))
+      .child(pulsanteIcona("note", "pin", `Note · ${tasti().nota} nuova · ${tasti().elenco} elenco`, () => { contaUso("note"); apriElenco(); }, { misura: "piccolo", numero: note }))
+      .child(pulsanteIcona("guida", "mods/arturo/guida.svg", "Guida", () => { contaUso("guida"); apriGuida(); }, { misura: "piccolo" }))
       .child(div().flex_1())
       // Un clic apre il menu col movimento, il muto, le impostazioni dell'app (⌘, le apre dirette) e la versione del mod.
       .child(pulsanteIcona("impostazioni", "settings", `Impostazioni · ${rigaMod(shared("arturo.mod"))?.testo ?? tasti().impostazioni}`, () => apriImpostazioni(),

@@ -130,6 +130,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   restano. Lo stato sta in `sounds.enabled` di `~/.config/herdr-app/settings.json` (`conMuto` di
   `sessioni.js`, `giraMuto` di `comuni.js`), quindi resta dopo un riavvio e lo vede anche Impostazioni
   dell'app. `herdr-app do arturo.muto-acceso` e `arturo.muto-spento` lo mettono senza tasti.
+- I terminali partono leggibili (23/12/2026, #7503): interlinea 1,2 e contrasto minimo 4,5, scritti una volta sola in
+  `settings.json` da `leggibilita()` di `volta_mod.py`, solo dove la persona non ha scelto. Non stanno nel layout, dove
+  vincerebbero su Impostazioni. Banco VM102.
 - La nota su Windows (#6423, 23/11/2026): oggi è Ctrl+Shift+M (`nota` in `comuni.js`, `keys-ctrl.json`), mentre sul Mac
   è ⌘⇧N, che su Windows è già il compito nuovo. Ctrl+Alt+N le darebbe la stessa lettera del Mac, ma su Windows
   Ctrl+Alt è AltGr (`defaults/AGENTS.md`): su certe tastiere AltGr+N scrive un carattere nel terminale e il tasto
@@ -169,7 +172,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `--avvelena`; solo macOS, vedi "Prova dal vero"), `bash volta/test-volta-sync.sh` (VS, solo macOS; con `--avvelena`
   VS01 gira senza `git rebase --abort` e gli altri casi sullo script sano: esce 0 solo se cade VS01 e basta,
   altrimenti "VELENO NON ATTACCA"), `python3 volta/test-volta-install.py`
-  (VI), `python3 volta/test-volta-sonda.py` (VS), `python3 volta/test-volta-igiene.py` (IG),
+  (VI), `python3 volta/test-volta-sonda.py` (VS), `python3 volta/test-volta-telemetria.py` (TL), `python3 volta/test-volta-igiene.py` (IG),
   `python3 volta/test-volta-dirama.py` (DR), `python3 volta/test-volta-notice.py` (NT, il NOTICE sul ramo vero)
   e `python3 volta/test-herdr-dev-guard.py` (HD, solo macOS). Prima
   del push lancia in locale solo i casi che hai toccato (`test_herdr.py --solo HZ322,HZ323`, anche con `--avvelena`)
@@ -574,6 +577,22 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   settimana, anche con l'elenco che non si legge (revisione del 5/12/2026, n.11 e n.12, banco HZ256). Dal 19/11 (#6126) il segno arriva alla coda anche dal secondo controllo
   (`fineSposta` di `spostamento.js`, dopo la preparazione della cartella), e un errore certo di `--controlla` (`certo`,
   l'id non valido) esce subito invece di tornare in coda. Banchi HZ122 e HZ168.
+
+## I dati d'uso di Volta (22/12/2026, #7503)
+
+Servono a sapere quante persone usano Volta, anche senza Arturo. Senza un sì non si segna e non si manda niente, e l'id non esiste.
+
+- **Chi conta.** `uso.js`: `contaUso(parte)` a ogni gesto con la finestra in primo piano, e un giro ogni ora (dieci minuti se c'è
+  qualcosa da segnare) che passa i gesti a `volta_telemetria.py giro`. I comandi arrivati da `herdr-app do` con la finestra dietro non contano.
+- **Chi segna e manda.** `volta_telemetria.py`, un rapporto per ogni giorno finito, a `POST /v1/volta` del server di Arturo. Gli elenchi
+  chiusi stanno lì e in `validaVolta` di `server/logica.js`, nel repository di Arturo: si cambiano insieme.
+- **La domanda.** `usoui.js` (`DOMANDA`, `PARTE`, `MAI`). Se cambia l'elenco dei dati sale `CONSENSO` di `volta_telemetria.py`, e cambia
+  la sezione Volta di `docs/privacy.md` nel repository di Arturo (https://github.com/stellakamikaze/arturo/blob/main/docs/privacy.md#volta).
+- **Il campo `arturo`.** Viene da `arturo telemetria stato --json`, che legge e basta. Un Arturo che non conosce `--json` dà `non-so`.
+- **Lo stato.** `<HERDR_APP_HOME>/volta-telemetria.json`, permessi 600. Una finestra di prova non raggiunge mai il server vero:
+  serve `VOLTA_TELEMETRIA_URL`. Le altre variabili di prova stanno in testa allo script.
+- **L'ordine di uscita.** Prima il server, poi il mod firmato: un mod senza la sua rotta riproverebbe a ogni giro.
+- Banco: `python3 volta/test-volta-telemetria.py` (`--avvelena` per i veleni).
 
 ## Funzioni nuove e potatura (23/11/2026, revisione, passo 9d)
 

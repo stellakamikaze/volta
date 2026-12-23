@@ -57,12 +57,14 @@ le aggancia, non le sposta.
 - Il mod `arturo` (JavaScript in `arturo/mods/arturo/`) disegna colonna di sinistra, testata, Da fare,
   stato, benvenuto e note. Layout in `arturo/layouts/arturo.json`, temi `arturo` (notte) e
   `arturo-carta` (chiaro) in `arturo/themes/`.
-- Il terminale si cambia solo con tema, font, `font_size`, `terminal_padding`, `terminal_opacity` e la
-  cornice del riquadro. Altezza di riga (1,15), lampeggio del cursore e barra di scorrimento stanno nel
-  Rust di Herdr: il design non li tocca senza una patch della fork.
+- Il terminale si cambia solo con tema, font, `font_size`, `terminal_padding`, `terminal_opacity`,
+  interlinea (`terminal_line_height`, 1,2 di partenza), contrasto minimo (`minimum_contrast`, 4,5 di
+  partenza) e la cornice del riquadro. Lampeggio del cursore e barra di scorrimento stanno nel Rust di
+  Herdr: il design non li tocca senza una patch della fork.
 - Nei mod un'immagine si legge solo da dentro `~/.config/herdr-app`, fino a 16 MiB.
 - La fork segue i tag di Herdr: oggi parte da Herdr 0.1.16, e la versione di Volta è quella del tag.
   Ogni patch al Rust aumenta i conflitti di `volta-sync.sh`. La telemetria di Herdr è spenta.
+  Volta ha dati d'uso suoi, che partono solo dopo un sì (`volta_telemetria.py`).
 - Il mod arriva da solo sulle macchine con `volta_mod.py` (ogni ora e all'apertura). Dal 21/11/2026
   l'app e il mod riconoscono la build dall'impronta del certificato di Volta: un pacchetto firmato
   con un altro certificato non si installa (piano della firma in corso, #6244).

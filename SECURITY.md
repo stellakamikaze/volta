@@ -16,7 +16,8 @@ Riceve correzioni solo l'ultima versione pubblicata.
 
 La nota di Herdr su mod, aggiornamenti e dati in locale vale anche per Volta: [sicurezza e privacy](docs/security.md). Volta cambia questi punti:
 
-- **Telemetria e feedback spenti.** Volta non manda resoconti d'uso né feedback a herdr.dev. Gli indirizzi esistono solo se li imposti tu con `HERDR_TELEMETRY_URL` e `HERDR_FEEDBACK_URL`.
+- **Telemetria e feedback di Herdr spenti.** Volta non manda resoconti d'uso né feedback a herdr.dev. Gli indirizzi esistono solo se li imposti tu con `HERDR_TELEMETRY_URL` e `HERDR_FEEDBACK_URL`.
+- **Dati d'uso di Volta, solo dopo un sì.** Il mod può mandare al server di chi mantiene Volta un riassunto per ogni giorno d'uso, con un numero casuale e valori da elenchi chiusi. Senza un sì non registra e non manda niente. Si spegne e si cancella da Impostazioni > Dati d'uso: [cosa parte](https://github.com/stellakamikaze/arturo/blob/main/docs/privacy.md#volta).
 - **Il mod di Volta ha il tuo accesso.** Il mod `arturo` è JavaScript di fiducia, come ogni mod di Herdr: lancia programmi, legge file e apre le sessioni di Claude Code sulle macchine collegate.
 - **Il mod arriva firmato.** Il controllo orario prende il mod solo da un tag `volta-mod-<N>` firmato con una chiave SSH dell'elenco `arturo/firme/volta.allowed_signers`. Con una firma che non torna il mod resta com'era, e Volta scrive "possibile compromissione" nel piede e in Impostazioni.
 
@@ -38,6 +39,7 @@ Only the latest release gets fixes.
 
 Herdr's note on mods, updates and local data applies to Volta too: [security and privacy](docs/security.md). Volta changes these points:
 
-- **Telemetry and feedback are off.** Volta sends no usage reports and no feedback to herdr.dev. The endpoints exist only if you set `HERDR_TELEMETRY_URL` and `HERDR_FEEDBACK_URL` yourself.
+- **Herdr's telemetry and feedback are off.** Volta sends no usage reports and no feedback to herdr.dev. The endpoints exist only if you set `HERDR_TELEMETRY_URL` and `HERDR_FEEDBACK_URL` yourself.
+- **Volta's usage data, only after a yes.** The mod can send the server of whoever maintains Volta one summary per day of use, with a random number and values from fixed lists. Without a yes it records and sends nothing. Turn it off and delete it from Impostazioni > Dati d'uso: [what is sent](https://github.com/stellakamikaze/arturo/blob/main/docs/privacy.md#volta) (in Italian).
 - **Volta's mod has your access.** The `arturo` mod is trusted JavaScript, like every Herdr mod: it runs programs, reads files and opens Claude Code sessions on connected machines.
 - **The mod arrives signed.** The hourly check takes the mod only from a `volta-mod-<N>` tag signed by an SSH key listed in `arturo/firme/volta.allowed_signers`. If the signature doesn't match, the mod stays as it was and Volta shows "possibile compromissione" in the footer and in Settings.

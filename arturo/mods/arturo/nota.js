@@ -138,7 +138,7 @@ export const SCHERMATE = {
   cambio: "Rinomina o sposta", nuovo: "Aggiungi un todo", azioni: "Menu del todo", "menu-sessione": "Menu della sessione",
   "menu-progetto": "Menu del progetto", "scelta-sposta": "Sposta su…", "scelta-sposta-tutto": "Sposta tutto su…",
   "scelta-macchina": "Nasce su", "impostazioni-menu": "Impostazioni", casa: "Tessere dei progetti",
-  "nuovo-progetto": "Nuovo progetto", skill: "Skill",
+  "nuovo-progetto": "Nuovo progetto", skill: "Skill", "dati-uso": "Dati d'uso",
 };
 
 // I nomi degli elementi come li legge la persona. Un elemento è un pezzo di una parte con un id suo: la
@@ -189,6 +189,8 @@ export const NOMI_ELEMENTO = {
   "np-crea": "Crea il progetto", "np-chiudi": "Chiudi", "np-avviso": "Avviso del nuovo progetto",
   "rinomina-progetto": "Rinomina progetto", "rp-vai": "Controlla o rinomina", "rp-chiudi": "Chiudi", "rp-prova": "Cosa cambia",
   "rp-rifiuto": "Rifiuto di Arturo", "rp-avviso": "Avviso della rinomina",
+  "du-velo": "Fondo dei dati d'uso", "du-privacy": "Pagina sulla privacy", "du-stato": "Stato dei dati d'uso", "du-errore": "Errore dei dati d'uso", "du-lotto": "Cosa parte",
+  "du-si": "Sì, mandali", "du-no": "No", "du-spegni": "Spegni e cancella i dati", "du-mostra": "Fammi vedere cosa parte", "du-indietro": "Torna all'elenco", "du-corpo": "Elenco dei dati d'uso",
 };
 const PREFISSI = [
   ["todo-elenco-", "Elenco delle cose da fare"], ["scheda-", "Scheda"], ["dove-", "Dove nasce la sessione"], ["macchina-", "Macchina dove nasce la sessione"],

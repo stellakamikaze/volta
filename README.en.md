@@ -63,7 +63,17 @@ On its own, Volta shows your Claude Code sessions. [Arturo](https://github.com/s
 
 Herdr's telemetry is off in Volta: nothing reaches telemetry.herdr.dev, release builds included.
 
+Volta does have usage data of its own, and it is sent only after you say yes. Volta asks once, with a notification; no answer means no, and Volta works the same either way.
+
+- **What is sent.** One summary for each finished day you use Volta: a random number, the day, the app and mod versions, the operating system, whether Arturo is on the computer and sends its own data, how many actions you take (in ranges) and which parts you use, from a fixed list of twelve. Never any text, nor the names of projects, sessions, files or computers.
+- **Where it goes.** To the server of whoever maintains Volta and Arturo, hosted by Cloudflare, for 12 months.
+- **How to see it, turn it off and delete it.** Open Settings ("Impostazioni") with the gear at the bottom of the left column, then "Dati d'uso". "Fammi vedere cosa parte" shows the exact text. "Spegni e cancella i dati" stops sending and deletes from the server what has already arrived. With `VOLTA_TELEMETRIA=0` or `DO_NOT_TRACK=1` nothing is sent.
+
+The random number stays the same, so this is not anonymous data. Full page, in Italian: [privacy](https://github.com/stellakamikaze/arturo/blob/main/docs/privacy.md#volta).
+
 ## Uninstall
+
+If you said yes to usage data, first press "Spegni e cancella i dati" in Impostazioni > Dati d'uso: once uninstalled, Volta can no longer delete it from the server.
 
 ```sh
 python3 ~/.config/herdr-app/volta_mod.py disattiva

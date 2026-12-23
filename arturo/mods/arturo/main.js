@@ -18,6 +18,7 @@
 // è un dialogo: Unisci ed Elimina su più progetti scelti in ⌘T, con un'anteprima per progetto e un solo sì.
 // "Rinomina progetto" (rinominaprogetto, #6681) è un dialogo: il nome nuovo, l'anteprima di Arturo e il sì.
 // "Skill" (skill, 18/12/2026) è un dialogo: tutte le skill attivabili su questa macchina, per categoria.
+// "Dati d'uso" (datiuso, 22/12/2026) è un dialogo: cosa può mandare Volta, e la scelta.
 // La parte todo è il pannello laterale (Laterale, schedaui.js): Da fare, o la scheda della sessione davanti (21/12/2026).
 
 import { View } from "gpui-kit";
@@ -47,6 +48,7 @@ import { Doppioni } from "./doppioniui.js";
 import { NuovoProgetto } from "./nuovoui.js";
 import { RinominaProgetto } from "./rinominaui.js";
 import { Skill } from "./skillui.js";
+import { DatiUso } from "./usoui.js";
 import { impostaDormi, config } from "./dati.js";
 import { impostaChi, impostaRipresa } from "./sessioni.js";
 
@@ -54,7 +56,7 @@ import { impostaChi, impostaRipresa } from "./sessioni.js";
 // una nota, nota.js ne ricava su quale parte della finestra cade il punto.
 const MISURATE = new Set(["marchio", "barra", "piede", "testata", "schede", "todo", "stato", "benvenuto", "casa"]);
 
-const PARTI = { impostazioni: Impostazioni, marchio: Marchio, barra: Barra, piede: Piede, testata: Testata, stato: Stato, benvenuto: Benvenuto, todo: Laterale, apri: Apri, guida: Guida, chiedi: Chiedi, settimana: Settimana, azioni: Azioni, sessione: MenuSessione, macchina: SceltaMacchina, cambio: Cambio, nuovo: Nuovo, nota: Nota, note: Note, casa: Casa, coda: Coda, checklist: Checklist, ripartenza: Checklist, sposta: SceltaSposta, spostatutto: SceltaSpostaTutto, contesto: Contesto, menuprogetto: MenuProgetto, schede: Schede, compito: Compito, doppioni: Doppioni, unisci: Unisci, nuovoprogetto: NuovoProgetto, lotto: Lotto, rinominaprogetto: RinominaProgetto, skill: Skill };
+const PARTI = { impostazioni: Impostazioni, marchio: Marchio, barra: Barra, piede: Piede, testata: Testata, stato: Stato, benvenuto: Benvenuto, todo: Laterale, apri: Apri, guida: Guida, chiedi: Chiedi, settimana: Settimana, azioni: Azioni, sessione: MenuSessione, macchina: SceltaMacchina, cambio: Cambio, nuovo: Nuovo, nota: Nota, note: Note, casa: Casa, coda: Coda, checklist: Checklist, ripartenza: Checklist, sposta: SceltaSposta, spostatutto: SceltaSpostaTutto, contesto: Contesto, menuprogetto: MenuProgetto, schede: Schede, compito: Compito, doppioni: Doppioni, unisci: Unisci, nuovoprogetto: NuovoProgetto, lotto: Lotto, rinominaprogetto: RinominaProgetto, skill: Skill, datiuso: DatiUso };
 
 export default class Arturo extends View {
   init(p, cx) {
