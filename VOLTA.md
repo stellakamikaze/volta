@@ -320,7 +320,11 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   permessi" / "Lascia i permessi ad Arturo" (Maiusc+G due volte da tastiera). Mentre il Direttore è aperto il
   pannello Da fare elenca i todo di tutti i progetti, ogni riga col suo (`TUTTI` di `dati.js`, 20/12/2026, #7699), e
   torna com'era all'uscita (`pannelloConCoda` di `tessere.js`, chiamato dal timer di `coda.js`). Davanti a un
-  progetto mostra solo i suoi, sotto tutti i nomi che ha nella fonte (`nomi`, `todoDi`). Intanto la testata dice "Direttore" e niente della scheda nascosta, la barra in basso dice "Direttore ·
+  progetto mostra solo i suoi, sotto tutti i nomi che ha nella fonte (`nomi`, `todoDi`). Un'eccezione (23/12/2026, #7778):
+  se la sessione davanti ha una lista (`ripartenza`, da /inizio o dal report di /monitor) con voci che il progetto non
+  mostra, stanno in testa in un gruppo che si piega (`lista.js`, `listaui.js`). Un clic sceglie, Manda porta i numeri
+  alla sessione come la checklist; Fatto, Scarta e Altro vanno sul todo vero. Mandata, la lista resta piegata. Banco HZ361.
+  Intanto la testata dice "Direttore" e niente della scheda nascosta, la barra in basso dice "Direttore ·
   N". La barra dice "Nessuna scheda aperta" al posto di "Nessuna sessione aperta". Banco HZ212. La sonda finta
   della prova dal vero accetta in `nascite.jsonl` un campo `sessione` che cambia i campi della sessione finta
   (stato, carta): così il Direttore si prova con un permesso che aspetta.

@@ -364,8 +364,10 @@ export function unisciViste(viste) {
 }
 
 // I todo di un progetto, sotto tutti i suoi nomi, o di tutti i progetti con p = TUTTI (il pannello nel Direttore).
+// Senza un progetto la vista è null.
 export const TUTTI = "*";
 export async function todoDi(p) {
+  if (!p) return { ok: true, json: null };
   if (p === TUTTI) return todo(["--json"]);
   const v = shared("arturo.progetti")?.[p];
   const r = await Promise.all((v?.nomi ?? [v?.nome ?? p]).map((n) => todo(["--progetto", n, "--json"])));
