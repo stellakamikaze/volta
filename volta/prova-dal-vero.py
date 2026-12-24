@@ -1898,8 +1898,9 @@ def scenario_piano(b: Banco) -> None:
         if rc != 0:
             raise Errore("S14: il todo non si aggiunge: %s" % err[-200:])
     prima = len(b.nascite())
-    comando(b.c, ["do", "arturo.progetto-%s" % VINCITORE])
-    b.aspetta(lambda: len(b.nascite()) > prima, "la sessione del progetto")
+    compito_nuovo(b, "%s: apri il pannello" % VINCITORE, "compito-r-progetto-%s" % VINCITORE)
+    b.tasto("cmd-enter")
+    nata(b, prima + 1, VINCITORE, "apri il pannello")
     b.c_e("todo-titolo", "partenza", tetto=GIRO_BARRA + 30)
     b.aspetta(lambda: len(todo_in_vista(b)) >= 2, "due righe di todo oltre alla carta in cima", GIRO_BARRA + 30)
     b.non_c_e("scelta-piede")
