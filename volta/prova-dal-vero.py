@@ -1890,13 +1890,53 @@ def scenario_scheda(b: Banco) -> None:
     comando(b.c, ["do", "app.zoom_reset"])
 
 
+def scenario_piano(b: Banco) -> None:
+    """S14, più todo scelti in Da fare (24/12/2026): un clic sulla riga la sceglie, la casella no, il piede compare
+    solo con una scelta, e "Lavoraci con un piano" fa nascere una sessione con /goal e i numeri dei todo."""
+    for titolo in ("Scegliere la carta per la copertina del numero di primavera", "Chiedere il preventivo", "Rileggere le bozze"):
+        rc, _out, err = arturo_finto(b.c, "todo", "aggiungi", titolo, "--progetto", VINCITORE, "--quando", "oggi")
+        if rc != 0:
+            raise Errore("S14: il todo non si aggiunge: %s" % err[-200:])
+    prima = len(b.nascite())
+    comando(b.c, ["do", "arturo.progetto-%s" % VINCITORE])
+    b.aspetta(lambda: len(b.nascite()) > prima, "la sessione del progetto")
+    b.c_e("todo-titolo", "partenza", tetto=GIRO_BARRA + 30)
+    b.aspetta(lambda: len(todo_in_vista(b)) >= 2, "due righe di todo oltre alla carta in cima", GIRO_BARRA + 30)
+    b.non_c_e("scelta-piede")
+    b.scatto("senza-scelta")
+    righe = todo_in_vista(b)[:2]
+    for r in righe:
+        b.clic("tt-%s" % r)
+    b.c_e("scelta-piede", *["tb-%s" % r for r in righe])
+    b.scatto("due-scelti")
+    b.clic("partenza-todo")
+    b.scatto("anche-la-carta")
+    b.clic("tt-%s" % righe[1])
+    b.non_c_e("tb-%s" % righe[1])
+    quante = len(b.nascite())
+    b.clic("scelta-piano")
+    b.aspetta(lambda: len(b.nascite()) == quante + 1, "la sessione del piano")
+    nata_ora = b.nascite()[-1]
+    testo = str(nata_ora.get("prompt"))
+    if nata_ora.get("progetto") != VINCITORE or not testo.startswith("/goal Piano su 2 todo del progetto %s." % VINCITORE) or "#%s" % righe[0] not in testo:
+        raise Errore("S14: la sessione del piano è nata con: %s" % nata_ora)
+    b.non_c_e("scelta-piede")
+    b.scatto("piano-partito")
+    b.aspetta(lambda: any(e.get("azione") == "partito" for e in b.registro("piano")), "l'evento del piano", ATTESA_REGISTRO)
+
+
+def todo_in_vista(b: Banco) -> list:
+    """I numeri dei todo che il pannello elenca, senza quello della carta in cima."""
+    return [i[3:] for i in b.ids("tt-")]
+
+
 SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
            ("S4 Unisci dalla riga", "s4", scenario_riga), ("S5 Unisci su un progetto non ancora letto", "s5", scenario_rifiuto),
            ("S6 Unisci che si ripara", "s6", scenario_ripara), ("S7 il Direttore", "s7", scenario_direttore),
            ("S8 la selezione", "s8", scenario_scelta), ("S9 il clic sul gruppo", "s9", scenario_gruppo),
            ("S10 ⌘⇧↓ come ⌘↓", "s10", scenario_agenti), ("S11 un avviso solo e l'Anteprima dal vivo", "s11", scenario_avviso),
            ("S12 lo stato dal vivo di Herdr", "s12", scenario_dal_vivo),
-           ("S13 le schede", "s13", scenario_scheda))
+           ("S13 le schede", "s13", scenario_scheda), ("S14 più todo e un piano", "s14", scenario_piano))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -1924,6 +1964,7 @@ VELENI = (
     ("s11", "vista.js", '    if (vivo) return run("terminal.peek", { terminal: vivo });\n', "", "a schermo: keep"),
     ("s12", "volta.js", "    cx.timer.every(OGNI_AGENTI, (cx) => this.guardaAgenti(cx));\n", "", "attesa \"lavora\" da Herdr"),
     ("s12", "volta.js", "      this.dati = this.dalVivo(this.dati);\n", "", "dopo il giro della sonda la riga"),
+    ("s14", "todo.js", ".on_click((_e, cx) => this.scegli(item, cx))\n      .when(this.sceglibile(item), (el) => el.cursor_pointer())\n      .when(scelto || sopra", ".when(scelto || sopra", "scelta-piede"),
     ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
     ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),
     ("s13", "schedaui.js", "if (d && !this.vistaGia(d)) this.apri(true);", "", "a schermo: scheda-titolo"),
