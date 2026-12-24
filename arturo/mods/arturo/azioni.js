@@ -29,6 +29,9 @@ export function ancoraFatti(fatti, ...viste) {
 // se il lavoro non è finito (#4994). Un todo già in corso non si riscrive: null.
 export const inizia = (t) => (t.stato === "in corso" ? null : { argv: ["inizia", String(t.id), atteso(t)], esito: "Claude ci lavora" });
 
+// Il contrario di inizia: il todo torna da fare. Anche quando la sessione del piano non nasce (pianoSu di todo.js).
+export const riprendi = (t) => ({ argv: ["riprendi", String(t.id), atteso(t)], esito: "Di nuovo da fare" });
+
 // I gesti del menu di una riga, nell'ordine in cui compaiono. Ognuno:
 // { id, gruppo, etichetta, argv(testo), esito, chiede? }. Con `chiede` il menu mostra un campo
 // prima di scrivere: { domanda, obbligo } (obbligo: senza testo il gesto non parte).
@@ -49,7 +52,7 @@ export function azioni(t) {
   if (t.stato === "fermo" || t.stato === "in corso") {
     const fermo = t.stato === "fermo";
     out.push({ id: "riprendi", gruppo: "Stato", etichetta: fermo ? "Riprendi" : "Claude non ci lavora più", esito: fermo ? "Ripreso" : "Di nuovo da fare",
-      argv: () => ["riprendi", String(t.id), atteso(t)] });
+      argv: () => riprendi(t).argv });
   }
   if (t.stato !== "fermo") {
     out.push({ id: "ferma", gruppo: "Stato", etichetta: "Fermo: aspetta qualcosa", esito: "Fermato",
