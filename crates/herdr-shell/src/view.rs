@@ -279,6 +279,7 @@ impl Drop for ScriptView {
                 // the same operation that removes the child handle. Reaching
                 // back into that RefCell here would re-enter its mutable borrow.
                 crate::engine::quickjs::cancel_view_tasks(&self.runtime, entity_id);
+                crate::materialize::element_registry::forget_view(entity_id); // VOLTA
             }
         }
     }

@@ -1176,3 +1176,75 @@ export default class extends View {{
     assert_eq!(ids(&mut visual), ["sotto"], "a root that went away leaves nothing behind");
     visual.update(|window, cx| { element_registry::set_tracking(window, cx, false); });
 }
+
+// VOLTA: a root that is alive but not drawn, like the mod of a tab in the
+// background, and a nested view its host stopped mounting are not reported;
+// both come back with their entries when they are drawn again (#7081).
+#[gpui::test]
+fn elements_skip_views_alive_but_not_drawn(cx: &mut TestAppContext) {
+    use gpui::{ParentElement, Styled};
+    use herdr_shell::element_registry;
+    cx.update(herdr_shell::init);
+    let front = Fixture::new(r#"
+import { View, div } from "gpui-kit";
+export default class extends View { render() { return div().id("barra").w(50).h(20); } }"#);
+    let back = Fixture::new(r#"
+import { View, div } from "gpui-kit";
+class Child extends View { render() { return div().id("figlia").w(50).h(20); } }
+export default class extends View {
+  init(_props, cx) { this.child = cx.new(Child); this.open = true; }
+  render() {
+    const page = div().size_full()
+      .child(div().id("scheda").w(50).h(20).on_click((_, cx) => { this.open = !this.open; cx.notify(); }));
+    return this.open ? page.child(this.child) : page;
+  }
+}"#);
+    struct Tabs { bar: gpui::Entity<ShellRoot>, tab: gpui::Entity<ShellRoot>, shown: bool }
+    impl Render for Tabs {
+        fn render(&mut self, _: &mut gpui::Window, _: &mut gpui::Context<Self>) -> impl IntoElement {
+            gpui::div().size_full()
+                .children(self.shown.then(|| gpui::div().h(gpui::px(100.)).child(self.tab.clone())))
+                .child(gpui::div().h(gpui::px(100.)).child(self.bar.clone()))
+        }
+    }
+    let runtime = ShellRuntime::new_isolated().unwrap();
+    let window = cx.add_window(|window, cx| Tabs {
+        bar: runtime.try_load(&front.0, window, cx).unwrap(),
+        tab: runtime.try_load(&back.0, window, cx).unwrap(),
+        shown: true,
+    });
+    let mut visual = VisualTestContext::from_window(*window.deref(), cx);
+    visual.simulate_resize(gpui::size(gpui::px(400.), gpui::px(300.)));
+    visual.update(|window, cx| { element_registry::set_tracking(window, cx, true); });
+    let frame = |visual: &mut VisualTestContext| {
+        visual.run_until_parked();
+        visual.update(|window, cx| window.draw(cx).clear(cx));
+        visual.run_until_parked();
+    };
+    let ids = |visual: &mut VisualTestContext| visual.update(|window, _| {
+        let mut ids: Vec<_> = element_registry::elements(window, None).into_iter().map(|found| found.id.to_string()).collect();
+        ids.sort();
+        ids
+    });
+    frame(&mut visual);
+    let all = ids(&mut visual);
+    window.update(cx, |tabs, _, cx| { tabs.shown = false; cx.notify(); }).unwrap();
+    frame(&mut visual);
+    let behind = ids(&mut visual);
+    window.update(cx, |tabs, _, cx| { tabs.shown = true; cx.notify(); }).unwrap();
+    frame(&mut visual);
+    let back = ids(&mut visual);
+    let toggle = |visual: &mut VisualTestContext| {
+        visual.simulate_click(gpui::point(gpui::px(10.), gpui::px(10.)), Default::default());
+        frame(visual);
+        ids(visual)
+    };
+    let (unmounted, mounted) = (toggle(&mut visual), toggle(&mut visual));
+    let whole = vec!["barra", "figlia", "scheda"];
+    assert_eq!(
+        [all, behind, back, unmounted, mounted],
+        [whole.clone(), vec!["barra"], whole.clone(), vec!["barra", "scheda"], whole],
+        "all, tab in the background, tab back, nested view unmounted, mounted again",
+    );
+    visual.update(|window, cx| { element_registry::set_tracking(window, cx, false); });
+}
