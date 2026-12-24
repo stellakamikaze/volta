@@ -138,7 +138,7 @@ export const SCHERMATE = {
   cambio: "Rinomina o sposta", nuovo: "Aggiungi un todo", azioni: "Menu del todo", "menu-sessione": "Menu della sessione",
   "menu-progetto": "Menu del progetto", "scelta-sposta": "Sposta su…", "scelta-sposta-tutto": "Sposta tutto su…",
   "scelta-macchina": "Nasce su", "impostazioni-menu": "Impostazioni", casa: "Tessere dei progetti",
-  "nuovo-progetto": "Nuovo progetto", skill: "Skill", "dati-uso": "Dati d'uso",
+  "nuovo-progetto": "Nuovo progetto", skill: "Skill", "dati-uso": "Dati d'uso", schedapiena: "Scheda a tutto schermo",
 };
 
 // I nomi degli elementi come li legge la persona. Un elemento è un pezzo di una parte con un id suo: la

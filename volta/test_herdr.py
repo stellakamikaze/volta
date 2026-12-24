@@ -1261,7 +1261,7 @@ HZ361 la lista della sessione davanti nel pannello Da fare (#7778, 23/12/2026), 
       le voci che il progetto aperto non mostra, coi numeri della lista; un clic sceglie, Manda porta i numeri alla
       sessione e una scelta non arrivata resta; Fatto e Altro vanno sul todo vero. Senza lista il pannello è quello di prima.
 HZ360 le schede nel pannello laterale (21/12/2026): volta_scheda.py controlla la scheda, la porta sulle macchine
-      collegate e rilegge i nomi; scheda.js filtra, seleziona e scrive il messaggio.
+      collegate e rilegge i nomi; scheda.js filtra, seleziona e scrive il messaggio, con le note per riga e generale.
 HZ357 il pannello Skill (18/12/2026): volta_skill.py legge skill e comandi della persona, dei plugin accesi e di
      claude.ai, con le descrizioni a blocco, fra virgolette e su più righe; una skill spenta non esce, una negata o
      con disable-model-invocation è "solo tu", quella della persona copre quella di serie. skill.js (con node) cerca
@@ -25065,7 +25065,11 @@ console.log(JSON.stringify({
   casella: [[28, 558], [38, 558], [50, 781], [60, 781], [300, 781]].map(([x, width]) => S.suCasella({ local_position: { x, y: 0 }, bounds: { width } }, 560, 40)).concat(S.suCasella(null, 560, 40)),
   segna: [S.segna({ 1: "tieni" }, [1, 2], "via"), S.segna({ 1: "tieni", 2: "via" }, [1], null)],
   proposte: S.proposte(d), intervalli: [S.intervalli([7, 2, 1, 3]), S.intervalli([10, 9, 4])], peso: S.peso(d, [1, 2]),
-  messaggio: S.messaggio(d, { 1: "via", 2: "via", 4: "tieni" }), niente: S.messaggio(d, {}) }));
+  messaggio: S.messaggio(d, { 1: "via", 2: "via", 4: "tieni" }), niente: S.messaggio(d, {}),
+  annota: [S.annota(null, 2, "troppo  cara"), S.annota({ righe: { 2: "a", 3: "b" }, generale: "c" }, 2, "  "), S.annota({ righe: { 2: "a" } }, null, "tutte"), S.annota({ righe: { 2: "a" }, generale: "c" }, null, " ")],
+  quanteNote: [S.quanteNote(null), S.quanteNote({ righe: { 2: "a", 3: "b" }, generale: "c" })],
+  conNote: S.messaggio(d, { 4: "tieni" }, { righe: { 2: "solo\nse scende", 3: "chiedere" }, generale: "entro  gennaio" }),
+  soloNote: S.messaggio(d, {}, { righe: { 1: "boh" }, generale: "" }), tetto: S.TESTO_SCHEDA_MAX }));
 """
 
 
@@ -25074,7 +25078,7 @@ def hz360(repo: Path, casa: Path) -> str | None:
     rilegge i nomi; scheda.js filtra, ordina, seleziona e scrive il messaggio; il mod le mostra al posto di Da fare."""
     mod = repo / "shared/volta/mods/arturo"
     for nome, pezzo in (("main.js", "todo: Laterale,"), ("barra.js", 'else if (c === "scheda-uso") registra("scheda", arg);'),
-                        ("schedaui.js", "piu: casella || Boolean(m.platform || m.control)"), ("schedaui.js", ".on_item_click((k, cx) => this.premi(Number(k), cx))"), ("schedaui.js", "run(comandoRiga(this.di.chiave, testo));"),
+                        ("schedaui.js", "piu: casella || Boolean(m.platform || m.control)"), ("schedaui.js", ".on_item_click((k, cx) => this.premi(Number(k), cx))"), ("schedaui.js", "run(comandoRiga(this.di.chiave, testo, TESTO_SCHEDA_MAX));"), ("main.js", "schedapiena: SchedaPiena,"),
                         ("schedaui.js", 'codaMostrata(layout()) ? null : shared("arturo.volta.davanti")')):
         if pezzo not in (mod / nome).read_text(encoding="utf-8"):
             return f"{nome}: manca {pezzo}"
@@ -25143,6 +25147,9 @@ def hz360(repo: Path, casa: Path) -> str | None:
         "casella": [True, True, True, False, False, False],
         "segna": [{"1": "via", "2": "via"}, {"2": "via"}], "proposte": {"2": "via"}, "intervalli": ["1-3,7", "4,9-10"],
         "peso": {"quante": 2, "somma": "12,5 GB"}, "niente": "",
+        "annota": [{"righe": {"2": "troppo  cara"}, "generale": ""}, {"righe": {"3": "b"}, "generale": "c"},
+                   {"righe": {"2": "a"}, "generale": "tutte"}, {"righe": {"2": "a"}, "generale": ""}],
+        "quanteNote": [0, 3],
     }
     for k, x in atteso.items():
         if avuto.get(k) != x:
@@ -25150,6 +25157,16 @@ def hz360(repo: Path, casa: Path) -> str | None:
     msg = avuto["messaggio"]
     if "Tieni 1 (3 GB), Cancella 2 (12,5 GB), senza scelta 1." not in msg or f"nomi {chiave} tieni=4 via=1-2 " not in msg:
         return f"il messaggio: {msg}"
+    if 'Nota generale: "entro gennaio". Note sulle righe: riga 2, Perù: "solo se scende"; riga 3, alfa: "chiedere". La scheda' not in avuto["conNote"] \
+            or f"nomi {chiave} tieni=4 " not in avuto["conNote"]:
+        return f"il messaggio con le note: {avuto['conNote']}"
+    if not avuto["soloNote"].startswith(f'Note dalla scheda "Prova" ({chiave}), nessuna riga scelta. Note sulle righe: riga 1, zeta: "boh". '):
+        return f"il messaggio di sole note: {avuto['soloNote']}"
+    # una sessione in background riceve il messaggio intero: la sonda non taglia prima del tetto della scheda
+    r = subprocess.run([sys.executable, "-c", "import sys; sys.path.insert(0, sys.argv[1]); from volta_sonda import testo_risposta; print(len(testo_risposta('x' * 9000)))", str(mod)],
+                       capture_output=True, text=True, encoding="utf-8", timeout=60, env={**env, "PYTHONDONTWRITEBYTECODE": "1"})
+    if r.stdout.strip() != str(avuto["tetto"]):
+        return f"la sonda taglia a {r.stdout.strip()} {r.stderr.strip()[-200:]}, la scheda a {avuto['tetto']}"
     return None
 
 
@@ -25390,6 +25407,10 @@ VELENI = [
     ("HZ360", "shared/volta/mods/arturo/volta_scheda.py", "if not 1 <= a <= b <= quante:", "if not m:"),
     ("HZ360", "shared/volta/mods/arturo/volta_scheda.py", "entrata=testo or", "entrata="),
     ("HZ360", "shared/volta/mods/arturo/main.js", "todo: Laterale,", "todo: Todo,"),
+    ("HZ360", "shared/volta/mods/arturo/scheda.js", "if (vuota) delete righe[n]; else righe[n] = testo;", "righe[n] = testo;"),
+    ("HZ360", "shared/volta/mods/arturo/scheda.js", "if (!c.length && !quanteNote(note)) return \"\";", "if (!c.length) return \"\";"),
+    ("HZ360", "shared/volta/mods/arturo/volta_sonda.py", "TESTO_RISPOSTA_MAX = 3000", "TESTO_RISPOSTA_MAX = 400"),
+    ("HZ360", "shared/volta/mods/arturo/schedaui.js", "run(comandoRiga(this.di.chiave, testo, TESTO_SCHEDA_MAX));", "run(comandoRiga(this.di.chiave, testo));"),
     ("HZ361", "shared/volta/mods/arturo/todo.js", '        .when(Boolean(lista), (el) => el.child(lista))\n', ''),
     ("HZ361", "shared/volta/mods/arturo/todo.js", 'return this.progetto === TUTTI || this.lista.todi.has(item.id);', 'return this.progetto === TUTTI;'),
     ("HZ361", "shared/volta/mods/arturo/lista.js", '!qui.has(v.id) && (!tutti || Boolean(v.todo))', '(!tutti || Boolean(v.todo))'),

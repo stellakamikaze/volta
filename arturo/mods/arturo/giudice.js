@@ -146,7 +146,7 @@ export const giudice = {
       esitoChecklist(Boolean(r?.ok), r?.errore);
       registraRisposta(rigaRisposta(c, p?.scelta ?? testo, canale, r?.ok ? "ok" : "errore", r?.errore, p?.nota));
       registra("risposta", { macchina: s.host ?? "qui", sid: s.id, esito: r?.ok ? "ok" : "errore", errore: r?.errore });
-      if (r?.ok) return notify({ title: `Risposta a ${titolo(s)}`, body: testo, level: "info", timeout: 6000 });
+      if (r?.ok) return notify({ title: `Risposta a ${titolo(s)}`, body: testo.length > 400 ? `${testo.slice(0, 399)}…` : testo, level: "info", timeout: 6000 });
       // non è arrivata: la carta torna in Coda e la sessione si apre, col testo da scrivere
       this.risposte = { ...(this.risposte ?? {}) };
       delete this.risposte[k];

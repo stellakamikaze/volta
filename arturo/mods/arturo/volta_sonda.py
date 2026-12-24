@@ -3493,8 +3493,9 @@ def inizia(nome, sid_lavoro, session_id, slug, cartella=None):
     return riprendi_con(nome, sid_lavoro, session_id, "/inizio %s" % slug, cartella)
 
 
-# La risposta della Coda (#5721, step 4 del piano della Coda di Volta): come TESTO_NUOVA_MAX di sessioni.js.
-TESTO_RISPOSTA_MAX = 400
+# La risposta a una sessione in background (#5721). Il tetto lo mette chi scrive (400 la Coda, 1000 la checklist); qui
+# vale il più largo, TESTO_SCHEDA_MAX di scheda.js: con 400 le note di una checklist o di una scheda si perdevano.
+TESTO_RISPOSTA_MAX = 3000
 
 
 def testo_risposta(testo):
