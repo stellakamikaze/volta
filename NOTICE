@@ -58,6 +58,7 @@ real difference from the Herdr tag no longer match):
   - src/update.rs
   - src/update_notes.rs
   - src/volta_eventi.rs
+  - src/volta_marchio.rs
   - src/volta_microfono.rs
   - src/window.rs
 
