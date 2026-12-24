@@ -1092,7 +1092,10 @@ fn materialize_component(
         Component::Registered(_) => {
             unreachable!("registered components dispatch before the built-in component match")
         }
-        Component::ChildView(child) => child.view().clone().into_any_element(),
+        Component::ChildView(child) => {
+            element_registry::child(child.view().entity_id(), window); // VOLTA
+            child.view().clone().into_any_element()
+        }
         Component::Div | Component::HFlex | Component::VFlex => {
             materialize_flex_component(runtime, id, component, parts, window, cx)
         }

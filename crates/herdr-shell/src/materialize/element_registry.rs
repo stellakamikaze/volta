@@ -26,6 +26,13 @@
 //! Such an entry ranks above every entry of the tree. Its layer comes from the
 //! view that draws it: a root names its content, dialogs and sheet as members
 //! of its layer, and a view nested in an overlay takes its host's.
+//!
+//! A view that is no longer drawn but still alive leaves its entries behind:
+//! the mod of a tab in the background, or a view its host stopped mounting.
+//! They are kept, because GPUI may show the view again without building it, and
+//! not reported: a root counts while the window's last frame stamped it
+//! ([`Frame`]), a nested view while its host's last build mounted it
+//! ([`child`]).
 
 use std::{
     cell::{Cell, RefCell},
@@ -56,12 +63,49 @@ struct Registry {
     layers: HashMap<EntityId, (WindowId, u64)>,
     /// The layer of each view a root draws, for what it draws deferred.
     members: HashMap<EntityId, EntityId>,
+    /// The last frame of each window.
+    frames: HashMap<WindowId, Frame>,
+    /// The view each nested view was mounted in last.
+    hosts: HashMap<EntityId, EntityId>,
     order: u64,
 }
 
 struct ViewEntries {
     window: WindowId,
     entries: Vec<Entry>,
+    /// The views mounted in this one when it was built last.
+    children: HashSet<EntityId>,
+}
+
+/// A frame of a window, as its layers see it.
+#[derive(Default)]
+struct Frame {
+    /// The count before its first layer: a lower stamp is of an earlier frame.
+    start: u64,
+    /// Until the draw that began it is over. Two draws in one go count as one
+    /// frame, which can only report a view for a frame too long.
+    open: bool,
+}
+
+impl Registry {
+    /// Whether the last frame of its window drew this layer.
+    fn drawn(&self, owner: EntityId) -> bool {
+        self.layers.get(&owner).is_none_or(|(window, stamp)| {
+            self.frames.get(window).is_none_or(|frame| *stamp > frame.start)
+        })
+    }
+
+    /// Whether every host up to the root still mounts `view`.
+    fn mounted(&self, mut view: EntityId) -> bool {
+        for _ in 0..=self.hosts.len() {
+            let Some(host) = self.hosts.get(&view) else { return true };
+            if !self.views.get(host).is_some_and(|entries| entries.children.contains(&view)) {
+                return false;
+            }
+            view = *host;
+        }
+        false
+    }
 }
 
 struct Entry {
@@ -97,8 +141,10 @@ pub fn set_tracking(window: &mut Window, cx: &mut App, on: bool) -> bool {
         if changed {
             registry.views.retain(|_, view| view.window != id);
             registry.layers.retain(|_, (window, _)| *window != id);
-            let Registry { layers, members, .. } = &mut *registry;
+            registry.frames.remove(&id);
+            let Registry { layers, members, views, hosts, .. } = &mut *registry;
             members.retain(|_, owner| layers.contains_key(owner));
+            hosts.retain(|_, host| views.contains_key(host));
         }
         ON.with(|flag| flag.set(!registry.windows.is_empty()));
         changed
@@ -119,7 +165,32 @@ pub(crate) fn begin_view(window: &Window) {
     REGISTRY.with(|registry| {
         let mut registry = registry.borrow_mut();
         if registry.windows.contains(&id) {
-            registry.views.insert(view, ViewEntries { window: id, entries: Vec::new() });
+            registry.views.insert(view, ViewEntries {
+                window: id,
+                entries: Vec::new(),
+                children: HashSet::new(),
+            });
+        }
+    });
+}
+
+/// Called when the view being built mounts `view` inside itself.
+pub(crate) fn child(view: EntityId, window: &Window) {
+    if !ON.with(Cell::get) || super::checking() {
+        return;
+    }
+    let host = window.current_view();
+    REGISTRY.with(|registry| {
+        let mut registry = registry.borrow_mut();
+        match registry.views.get_mut(&host) {
+            Some(entries) => {
+                entries.children.insert(view);
+                registry.hosts.insert(view, host);
+            }
+            // Built by a view that is not recorded: nothing to go by.
+            None => {
+                registry.hosts.remove(&view);
+            }
         }
     });
 }
@@ -140,8 +211,10 @@ pub fn forget_layer(owner: EntityId) {
         registry.layers.remove(&owner);
         registry.members.retain(|_, layer| *layer != owner);
         registry.views.retain(|view, entries| {
+            // A view without entries of its own may host one that has some.
+            let had = !entries.entries.is_empty();
             entries.entries.retain(|entry| entry.layer != Some(owner));
-            *view != owner && !entries.entries.is_empty()
+            *view != owner && !(had && entries.entries.is_empty())
         });
     });
 }
@@ -155,6 +228,7 @@ pub fn forget_view(view: EntityId) {
     REGISTRY.with(|registry| {
         let mut registry = registry.borrow_mut();
         registry.members.remove(&view);
+        registry.hosts.remove(&view);
         registry.views.remove(&view);
         for entries in registry.views.values_mut() {
             entries.entries.retain(|entry| entry.over != Some(view));
@@ -199,9 +273,13 @@ pub fn elements(window: &Window, at: Option<Point<Pixels>>) -> Vec<Found> {
         let mut found: Vec<((bool, u64, u64), Found)> = registry
             .views
             .iter()
-            .filter(|(_, view)| view.window == id)
+            .filter(|(view, entries)| entries.window == id && registry.mounted(**view))
             .flat_map(|(view, entries)| {
-                entries.entries.iter().map(move |entry| {
+                let drawn = entries
+                    .entries
+                    .iter()
+                    .filter(|entry| entry.layer.is_none_or(|owner| registry.drawn(owner)));
+                drawn.map(move |entry| {
                     let found = Found {
                         id: entry.id.clone(),
                         bounds: entry.bounds,
@@ -322,17 +400,36 @@ impl gpui::Element for Layer {
     ) {
         if ON.with(Cell::get) && !super::checking() {
             let id = window.window_handle().window_id();
-            REGISTRY.with(|registry| {
+            let first = REGISTRY.with(|registry| {
                 let mut registry = registry.borrow_mut();
-                if registry.windows.contains(&id) {
-                    registry.order += 1;
-                    let order = registry.order;
-                    registry.layers.insert(self.owner, (id, order));
-                    for member in &self.members {
-                        registry.members.insert(*member, self.owner);
-                    }
+                if !registry.windows.contains(&id) {
+                    return false;
                 }
+                let start = registry.order;
+                let frame = registry.frames.entry(id).or_default();
+                let first = !frame.open;
+                if first {
+                    *frame = Frame { start, open: true };
+                }
+                registry.order += 1;
+                let order = registry.order;
+                registry.layers.insert(self.owner, (id, order));
+                for member in &self.members {
+                    registry.members.insert(*member, self.owner);
+                    // Drawn by its root, whichever view mounted it before.
+                    registry.hosts.remove(member);
+                }
+                first
             });
+            if first {
+                cx.defer(move |_| {
+                    REGISTRY.with(|registry| {
+                        if let Some(frame) = registry.borrow_mut().frames.get_mut(&id) {
+                            frame.open = false;
+                        }
+                    });
+                });
+            }
         }
         let outer = LAYER.with(|layer| layer.replace(Some(self.owner)));
         self.element.prepaint(window, cx);

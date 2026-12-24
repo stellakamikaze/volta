@@ -37,6 +37,7 @@ real difference from the Herdr tag no longer match):
   - crates/herdr-shell/src/root.rs
   - crates/herdr-shell/src/tests/render.rs
   - crates/herdr-shell/src/typings.rs
+  - crates/herdr-shell/src/view.rs
   - src/applog.rs
   - src/core_bin/cli_link.rs
   - src/feedback.rs
