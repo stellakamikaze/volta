@@ -22,7 +22,7 @@ import { exec, hc, readTextFile, writeTextFile, appHome, home, shared, setShared
 import { impostaProgetti, gruppi, ordineGiro, statoGiro, passoGiro, GIRO_MS, sessioneDi, sessioneDavanti, titolo, clic, nuoveInAttesa, statiCorti, daPortare, daIniziare, nomeProgetto, progettoDi, chiusa, chiave, vociRipartenza, checklistMandata } from "./sessioni.js";
 import { entrate, fase, GUARDATA_OGNI_MS } from "./sessioni.js";
 import { segnaGuardata } from "./aperture.js";
-import { config, mostra, azioneSessione, esito, altrove, stacca } from "./dati.js";
+import { config, mostra, azioneSessione, esito, altrove, stacca, spazio } from "./dati.js";
 import { conFoto, scordaFoto } from "./dati.js";
 import { libero, schedeDi, cacheVolta, nomeMacchina, leggiNomiSchede, salvaNomiSchede, registra, svuotaRegistro, nuda, chiudibili, chiudiVuota } from "./dati.js";
 import { giuDa, dimenticata, testoHandoff, promptRipresa } from "./sessioni.js";
@@ -147,6 +147,22 @@ async function esiste(p) {
 }
 
 // Lo script dell'elenco: volta_sonda.py come lo dice config() di dati.js, se c'è.
+// Un'interattiva che gira nel core senza un pannello (hc run --bg claude, spesso avviata da un'altra sessione): il
+// clic le dà una scheda con terminal.keep, nello spazio del suo progetto. Prima diceva "Sta lavorando nel suo
+// Terminale", ma quel Terminale non esiste e la sessione non si apriva (#7042, 24/12/2026). Herdr vuole la scheda in
+// uno spazio della stessa macchina: se lì non ce n'è nessuno la mostra sopra la scheda (terminal.peek).
+// false se il core non ha quel terminale vivo.
+function daiScheda(s, indirizzo) {
+  if (!terminals().some((t) => t.address === indirizzo && (t.state ?? "live") === "live")) return false;
+  const dove = s.questa ? null : s.host;
+  const li = spaces().filter((x) => (x.machine ?? null) === dove);
+  const sp = (s.progetto && spazio(s.progetto, dove)) || li.find((x) => x.active) || li[0];
+  if (!sp) { run("terminal.peek", { terminal: indirizzo }); return true; }
+  if (!sp.active) run("space.select", { id: sp.id });
+  run("terminal.keep", { terminal: indirizzo, place: "tab" });
+  return true;
+}
+
 // Quello che sposta le sessioni del Terminale: teletrasporto.py della config, se c'è.
 async function script(c) {
   return { elenco: await esiste(c.volta), sposta: await esiste(`${home()}/.claude/scripts/teletrasporto.py`) };
@@ -984,8 +1000,8 @@ export class Volta {
     const secondo = this.avvisi[chiave(s)] === ALTROVE;
     delete this.avvisi[chiave(s)];
     let d = clic(s);
-    // la scheda che la ospita non è in questa finestra: vale la regola di un'interattiva in un Terminale
-    if (d.azione === "mostra") { if (mostra(d.terminale)) return; d = clic({ ...s, terminale: null }); }
+    // il core non ha vivo il terminale che la ospita: vale la regola di un'interattiva in un Terminale
+    if (d.azione === "mostra") { if (mostra(d.terminale) || daiScheda(s, d.terminale)) return; d = clic({ ...s, terminale: null }); }
     if (d.azione === "no") return this.avvisa(s, d.motivo, cx);
     if (d.azione === "aggancia" && this.fuori(s, secondo, cx)) return;
     if (d.azione === "aggancia") return this.apri(s, d.argv, false, cx);

@@ -228,6 +228,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   il prompt (`uscitaIntatta`), e una lettura dell'elenco partita dopo dice che la sessione è viva
   (`passoDavanti`). Una sessione chiusa apposta resta chiusa. L'uscita ha due forme: "has exited." e "has exited —
   run `claude attach`…". Banco HZ358.
+- Il clic su una sessione che gira nel core senza un pannello (24/12/2026, #7042), come dopo `hc run --bg claude`:
+  `daiScheda` di `volta.js` le dà una scheda con `terminal.keep`, nello spazio del progetto e sulla sua macchina;
+  senza spazi là la mostra con `terminal.peek`. L'avviso "nel suo Terminale" resta per chi gira fuori dal core. Banco HZ374.
 - La ripresa dopo lo stop non crea una copia (18/12/2026, #7651): dopo `claude stop` l'elenco toglie subito il pid,
   ma il processo vive ancora circa un secondo, e `claude --bg --resume` in quel momento dice "already running" e
   copia la conversazione. Lo stop che passa da `PRIMA` di `volta_sonda.py` torna a processo finito, al più dopo
@@ -436,6 +439,13 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   sessione in background; con 400, com'era, si perdevano anche le note della checklist.
   Il disegno sta in `schedaui.js`, i calcoli in `scheda.js`. Evento d'uso `scheda` (aperta, mandata). Banco HZ360,
   scenario S13. Volta non ha un componente web: una pagina HTML nel pannello chiederebbe una patch al core.
+- Lavoraci con un piano (24/12/2026, da rivedere il 24/1/2027): nel pannello Da fare un clic sulla riga sceglie il todo, e
+  con una scelta compare in fondo il pulsante. I todo scelti passano in corso e nasce una sessione nuova, una per
+  progetto, il cui primo messaggio è `/goal` (`testoObiettivo` di `sessioni.js`): scrive il piano in chat, lo esegue e si
+  ferma quando ogni todo è fatto con la sua prova o aspetta la persona. Riceve solo i numeri dei todo, mai i titoli
+  (#6898). Una sessione già aperta non si usa: `/goal` ne occupa una intera e toglie l'obiettivo che avesse già. Se la
+  sessione non nasce i todo tornano da fare e restano scelti. `/goal` vuole una cartella fidata, come `claude --bg`.
+  Evento d'uso `piano` (partito, fallito). Banco HZ363.
 - Cerca doppioni (21/11/2026, #6188): nella schermata Progetti (⌘T), accanto al titolo, il pulsante "Cerca
   doppioni" apre la revisione di `doppioniui.js` (`arturo.doppioni`). Legge `arturo progetti --json` e mostra le
   coppie che `doppioni()` di `doppioni.js` dà per probabili: un nome alternativo che è anche un progetto, lo
