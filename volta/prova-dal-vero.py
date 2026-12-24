@@ -954,7 +954,7 @@ def nata(b: Banco, quante: int, progetto: str, testo: str) -> dict:
 
 def scenario_compito(b: Banco) -> None:
     """S1, ⌘N con la tastiera (#6197): Esc non fa nascere niente, Invio fa nascere nel progetto proposto, le
-    frecce cambiano progetto, ⌘Invio fa nascere e apre la scheda. Ogni nascita lascia un evento nel registro."""
+    frecce cambiano progetto, Shift+Invio va a capo, ⌘Invio fa nascere e apre la scheda. Ogni nascita lascia un evento nel registro."""
     prima = len(b.nascite())
     b.tasto("cmd-n")
     b.c_e("compito")
@@ -980,16 +980,26 @@ def scenario_compito(b: Banco) -> None:
     b.tasto("enter")
     nata(b, prima + 2, PERDENTE, "impagina il numero")
 
+    # su più righe (#6198): Shift+Invio va a capo, Tab non fa niente, ↑ torna alla riga prima, Invio manda tutto
+    compito_nuovo(b, "%s: elenco" % VINCITORE, "compito-r-progetto-%s" % VINCITORE)
+    b.tasto("shift-enter")
+    b.scrivi("- voce")
+    b.tasto("tab", "up")
+    b.scrivi("!")
+    b.scatto("due-righe")
+    b.tasto("enter")
+    nata(b, prima + 3, VINCITORE, "%s!: elenco - voce" % VINCITORE)
+
     schede = len([i for i in b.ids("scheda-") if i.startswith("scheda-t")])
     compito_nuovo(b, "%s: apri la scheda" % VINCITORE, "compito-r-progetto-%s" % VINCITORE)
     b.tasto("cmd-enter")
-    nata(b, prima + 3, VINCITORE, "apri la scheda")
+    nata(b, prima + 4, VINCITORE, "apri la scheda")
     b.aspetta(lambda: len([i for i in b.ids("scheda-") if i.startswith("scheda-t")]) == schede + 1, "la scheda aperta da ⌘Invio")
     b.scatto("cmd-invio-apre")
 
     ids = {n["id"] for n in b.nascite()[prima:]}
     b.aspetta(lambda: ids <= {e.get("sid") for e in b.registro("nascita") if e.get("esito") == "ok"},
-              "i tre eventi `nascita` nel registro della finestra", ATTESA_REGISTRO)
+              "gli eventi `nascita` nel registro della finestra", ATTESA_REGISTRO)
 
 
 def scenario_doppioni(b: Banco) -> None:
@@ -1903,6 +1913,8 @@ SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scen
 # la copia del mod nella casa di prova, mai il repository: lo scenario deve uscire rosso con quel motivo, e gli
 # scenari prima devono restare verdi. Il testo giusto sta una volta sola nel file (lo controlla anche PV06).
 VELENI = (
+    ("s1", "compito.js", '["enter", "invio"], ', "", "la nascita numero"),
+    ("s1", "compito.js", '["tab", "tab"], ', "", "no field has the focus"),
     ("s1", "compito.js", "    run(comandoCompito(r, this.testo, apri));\n", "", "la nascita numero"),
     ("s2", "doppioniui.js", "    run(comandoScartaDoppione(c.perdente, c.vincitore));\n", "", "lo scarto in doppioni-scartati.json"),
     ("s2", "operazioni.js", '...(prova ? ["--prova"] : []), "--json"]', '"--json"]', "Arturo ha ricevuto"),
