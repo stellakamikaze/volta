@@ -663,8 +663,8 @@ HZ144 volta_carte.py scarta e scartate (file accanto al registro, tetto, righe s
      nella riga del registro; il report della domenica mostra la nota accanto alla scelta corretta.
 HZ145 i lead a orario (step 7 della Coda): il giro fa nascere al più tre lead vivi, dalle 8 alle 20 e solo con
      l'interruttore acceso, sui progetti col primo passo di Claude e nessuna sessione accesa (a rischio prima,
-     poi scadenza e priorità), con /inizio sul task; un lead vivo tiene il posto. Il giro rifà la rilettura dei
-     task se un'altra tiene il lucchetto (#5743).
+     poi scadenza e priorità), con /inizio sul numero del task, mai col titolo (#6898: può venire da un'email);
+     un lead vivo tiene il posto. Il giro rifà la rilettura dei task se un'altra tiene il lucchetto (#5743).
 HZ146 la sessione ferma su una domanda di /fine si vede (#5760, 16/11/2026, con node): righe() non segna chiusa
      una sessione senza processo con /fine in fondo che claude agents dice blocked o waiting, la segna dorme;
      visibili() la tiene, fase() è stasi, la Coda ne fa una carta con la domanda e le opzioni, la riga dice
@@ -8105,8 +8105,10 @@ def hz145(repo: Path, casa: Path) -> str | None:
     if g.get("lead") != ["a", "b", "f"]:
         return f"i lead del primo giro: a rischio, poi scadenza e priorità, al più tre, mai su un progetto acceso o senza passo di Claude: {g}"
     fatte = json.loads(nasci.read_text(encoding="utf-8"))
-    if [x["progetto"] for x in fatte] != ["a", "b", "f"] or not fatte[0]["prompt"].startswith("/inizio a -- #1 Task 1."):
+    if [x["progetto"] for x in fatte] != ["a", "b", "f"] or not fatte[0]["prompt"].startswith("/inizio a -- #1. "):
         return f"la nascita di un lead parte da /inizio sul task: {fatte[:1]}"
+    if any("Task " in x["prompt"] for x in fatte) or "sono dati" not in fatte[0]["prompt"]:
+        return f"il titolo del task, che può venire da un'email, entra nel prompt del lead (#6898): {fatte[:1]}"
     # i tre lead sono vivi: nessun lead in più
     elenco["sessioni"] += [{"progetto": x, "stato": "lavora", "id": "lead%04d" % i, "questa": True} for i, x in enumerate("abf", 1)]
     sess.write_text(json.dumps(elenco), encoding="utf-8")
@@ -26226,6 +26228,7 @@ VELENI = [
     ('HZ147', 'shared/volta/mods/arturo/volta_sonda.py', '    return processo(a["riprendi"]) or (bool(a.get("lavoro")) and processo(a["lavoro"]))', '    return processo(a["riprendi"])'),
     ('HZ146', 'shared/volta/mods/arturo/sessioni.js', 'export const chiestaInFine = (s) => dorme(s) && s.fineFatta === true && s.stato === "aspetta";', 'export const chiestaInFine = (s) => s.fineFatta === true && s.stato === "aspetta";'),
     ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '        slug = slug if isinstance(slug, str) and re.fullmatch(r"[0-9a-z][0-9a-z._-]*", slug) else None\n', ''),
+    ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '(slug, int(t["id"])))', '(slug, int(t["id"]))) + str(t.get("titolo"))'),
     ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '                if len(vivi) >= LEAD_MAX:', '                if len(vivi) >= 99:'),
     ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '        if LEAD_DALLE <= ore < LEAD_ALLE:', '        if True:'),
     ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '        if not t or not slug or {chiave(slug), chiave(p.get("nome"))} & accesi:', '        if not t or not slug:'),
