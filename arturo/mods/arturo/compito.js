@@ -35,6 +35,8 @@ const RIGHE_MAX = 6;
 const CONTESTO = "CompitoNuovo";
 const TASTI = [["enter", "invio"], ["cmd-enter", "apri"], ["ctrl-enter", "apri"], ["up", "su"], ["down", "giu"], ["tab", "tab"], ["shift-tab", "tab"]]
   .map(([keystroke, a]) => ({ keystroke, action: `compito.${a}`, context: `${CONTESTO} > Input` }));
+// Esc vale in tutto il dialogo: senza questa regola lo prende Herdr, che chiude al primo colpo anche col testo scritto.
+TASTI.push({ keystroke: "escape", action: "compito.esc", context: CONTESTO });
 
 // Dove porta ↑ (verso -1) o ↓ (verso 1) nel testo: la posizione nuova del cursore, stessa colonna, o null se da lì
 // la freccia sceglie il progetto. Le righe sono quelle degli a capo: un testo senza a capo dà sempre null.
@@ -129,6 +131,14 @@ export class Compito {
     cx.notify();
   }
 
+  // Col testo scritto il primo Esc avvisa e il secondo chiude, come in Nuovo progetto (#7506).
+  annulla(cx) {
+    if (!this.testo.trim() || this.esci) return this.chiudi();
+    this.esci = true;
+    cx.stop_propagation();
+    cx.notify();
+  }
+
   // Prima il comando, poi la chiusura. `apri`: ⌘Invio, la scheda si apre.
   vai(apri, riga = null) {
     if (this.partito || !testoCompito(this.testo)) return;
@@ -173,15 +183,10 @@ export class Compito {
       .on_action("compito.apri", () => this.vai(true))
       .on_action("compito.su", (_e, cx) => this.freccia(-1, cx))
       .on_action("compito.giu", (_e, cx) => this.freccia(1, cx))
+      .on_action("compito.esc", (_e, cx) => this.annulla(cx))
       .on_action("compito.tab", () => {})   // un rientro in un compito non serve
       .on_key_down((e, cx) => {
-        // col testo scritto il primo Esc avvisa e il secondo chiude, come in Nuovo progetto (#7506)
-        if (e.key === "escape") {
-          if (!this.testo.trim() || this.esci) return this.chiudi();
-          this.esci = true;
-          cx.stop_propagation();
-          return cx.notify();
-        }
+        if (e.key === "escape") return this.annulla(cx);
         if (e.key === "enter" && (e.modifiers?.platform || e.modifiers?.control)) { cx.stop_propagation(); return this.vai(true); }
         if (e.key !== "down" && e.key !== "up") return;
         cx.stop_propagation();

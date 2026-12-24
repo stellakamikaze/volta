@@ -953,14 +953,20 @@ def nata(b: Banco, quante: int, progetto: str, testo: str) -> dict:
 
 
 def scenario_compito(b: Banco) -> None:
-    """S1, ⌘N con la tastiera (#6197): Esc non fa nascere niente, Invio fa nascere nel progetto proposto, le
-    frecce cambiano progetto, Shift+Invio va a capo, ⌘Invio fa nascere e apre la scheda. Ogni nascita lascia un evento nel registro."""
+    """S1, ⌘N con la tastiera (#6197): Esc avvisa, poi chiude e non fa nascere niente, Invio fa nascere nel progetto
+    proposto, le frecce cambiano progetto, Shift+Invio va a capo, ⌘Invio fa nascere e apre la scheda. Ogni nascita
+    lascia un evento nel registro."""
     prima = len(b.nascite())
     b.tasto("cmd-n")
     b.c_e("compito")
     b.scatto("dialogo-vuoto")
     b.scrivi("%s: questo non parte" % VINCITORE)
     b.c_e("compito-r-progetto-%s" % VINCITORE)
+    b.tasto("escape")
+    time.sleep(1)
+    if not b.visibile("compito"):
+        raise Errore("S1: il primo Esc chiude il dialogo col testo scritto")
+    b.scatto("esc-avvisa")
     b.tasto("escape")
     b.non_c_e("compito")
     time.sleep(2)
@@ -1923,6 +1929,7 @@ VELENI = (
     ("s1", "aperture.js", ", action: { name: `arturo.volta-${chiaveSessione(s)}` }", "", "la scheda aperta dal clic"),
     ("s1", "compito.js", '["enter", "invio"], ', "", "la nascita numero"),
     ("s1", "compito.js", '["tab", "tab"], ', "", "no field has the focus"),
+    ("s1", "compito.js", 'TASTI.push({ keystroke: "escape", action: "compito.esc", context: CONTESTO });', "", "il primo Esc chiude"),
     ("s1", "compito.js", "    run(comandoCompito(r, this.testo, apri));\n", "", "la nascita numero"),
     ("s2", "doppioniui.js", "    run(comandoScartaDoppione(c.perdente, c.vincitore));\n", "", "lo scarto in doppioni-scartati.json"),
     ("s2", "operazioni.js", '...(prova ? ["--prova"] : []), "--json"]', '"--json"]', "Arturo ha ricevuto"),

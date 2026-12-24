@@ -23674,7 +23674,9 @@ const casi = {
     const ex = { ...cx, stop_propagation: () => { fermati++; } };
     const c = new Compito();
     c.init({}, cx);
-    const premi = () => trovaId(c.render(), "compito").__x.su.on_key_down({ key: "escape" }, ex);
+    // Esc arriva dalla regola del dialogo: senza, Herdr lo prende per overlay.close prima di on_key_down
+    const regola = G.tasti.find((x) => x.keystroke === "escape");
+    const premi = () => { const e = trovaId(c.render(), "compito").__x; if (regola?.context === e.contesto) e.azioni[regola.action]({}, ex); else chiusa++; };
     const passi = [];
     premi(); passi.push(chiusa);
     c.input.v = "pota il melo"; c.input.h.change({}, cx);
@@ -27793,6 +27795,7 @@ VELENI = [
     ('HZ335', 'shared/volta/mods/arturo/barra.js', '    else if (!con && !this.senza) { this.carica(cx); cx.notify(); }\n', ''),
     ('HZ335', 'shared/volta/mods/arturo/barra.js', '      this.ultimaCarica = Math.max(Date.now(), (this.ultimaCarica ?? 0) + 1);\n', ''),
     ('HZ335', 'shared/volta/mods/arturo/barra.js', 'else if (this.vista === null && this.errore) vuoto', 'else if (false) vuoto'),
+    ('HZ342', 'shared/volta/mods/arturo/compito.js', 'TASTI.push({ keystroke: "escape", action: "compito.esc", context: CONTESTO });', ''),
     ('HZ342', 'shared/volta/mods/arturo/compito.js', 'if (!this.testo.trim() || this.esci) return this.chiudi();', 'return this.chiudi();'),
     ('HZ370', 'shared/volta/mods/arturo/compito.js', '["enter", "invio"], ', ''),
     ('HZ370', 'shared/volta/mods/arturo/compito.js', '["tab", "tab"], ', ''),
