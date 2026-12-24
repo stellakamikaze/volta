@@ -16,7 +16,8 @@ La prima colonna è il nome e prende lo spazio che resta. "scelta" (facoltativa)
 La finestra della persona può stare su un'altra macchina: la scheda va in ~/.cache/volta-schede/<sessione>.json
 qui e su ogni macchina collegata di Herdr, e il mod la legge per la sessione davanti (schedaui.js). Una copia per
 versione resta qui in archivio/: `nomi` legge quella, e così i numeri valgono per l'elenco che la persona ha visto.
-La scheda non esegue niente: le scelte tornano come messaggio nella sessione.
+La scheda non esegue niente: le scelte tornano come messaggio nella sessione, con le note che la persona ha scritto
+(una per riga e una generale). Le note stanno per intero nel messaggio: `nomi` rilegge solo le righe scelte.
 """
 import hashlib
 import json

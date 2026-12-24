@@ -24,6 +24,8 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      stato di una scheda da Herdr; uno scatto per passo,
                                                                      esce 0 se verdi. PROVA_ARTURO=<cartella> copia un
                                                                      altro Arturo (un ramo non ancora pubblicato)
+                                                                     --solo s13 lancia un solo scenario (S3 vuole
+                                                                     anche S1: --solo s1,s3), e vale per avvelena
   python3 volta/prova-dal-vero.py avvelena [--app build|installata]  i veleni dal vero (anche --avvelena): ogni
                                                                      scenario su un mod rotto apposta esce rosso
   python3 volta/prova-dal-vero.py finta                              le quattro prove della casa finta, senza finestra
@@ -1755,6 +1757,10 @@ SCHEDA = {"id": "prova", "titolo": "Scheda di prova", "sotto": "Quaranta righe f
                       {"id": "tipo", "nome": "Tipo", "filtro": True, "largo": 72}],
           "azioni": [{"id": "tieni", "nome": "Tieni"}, {"id": "cancella", "nome": "Cancella", "tono": "attenzione"}],
           "righe": [{"nome": "Gioco %02d" % n, "gb": n / 2, "tipo": "setup" if n % 4 else "portable"} for n in range(1, 41)]}
+# La sessione finta di S13: mostra la casella vuota di Claude Code e scrive in un file quello che riceve (raw, perché
+# una riga del terminale si ferma a 1024 caratteri).
+SCHEDA_AGENTE = ("printf '\\033]7501;state=working:app=claude-code\\033\\\\'; echo 'sessione finta, attach %s'; "
+                 "printf '" + "─" * 40 + "\\n❯ \\n" + "─" * 40 + "\\n'; stty raw -echo; cat > \"%s\"")
 
 
 def shared_di(c: dict, chiave: str):
@@ -1768,13 +1774,15 @@ def shared_di(c: dict, chiave: str):
 def scenario_scheda(b: Banco) -> None:
     """S13, le schede nel pannello laterale (21/12/2026): la scheda della sessione davanti si apre da sola al posto di
     Da fare; un filtro, Seleziona tutte e un'azione; poi due righe, col clic e con la casella, e l'altra azione; Manda
-    lascia l'evento nel registro; "Da fare" la mette da parte."""
+    lascia l'evento nel registro; "Da fare" la mette da parte. In mezzo il tutto schermo (24/12/2026, #7805): una nota
+    sulla riga e una generale, la selezione che torna nel pannello, e il testo che la sessione riceve."""
+    ricevuto = Path(b.c["cartella"]) / "scheda-ricevuto.txt"
     ora = time.time()
     with open(b.c["nascite"], "a", encoding="utf-8") as f:
         f.write(json.dumps({"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora)), "id": SCHEDA_ID, "sessionId": SCHEDA_SID,
                             "macchina": "qui", "progetto": GRUPPO, "prompt": "prova delle schede",
                             "sessione": {"stato": "lavora", "risposta": "risposta finta",
-                                         "attach": ["/bin/sh", "-c", OSC_AGENTE % (SCHEDA_ID, blocca(b.c, SCHEDA_ID), riprendi(b.c, SCHEDA_ID))]}}) + "\n")
+                                         "attach": ["/bin/sh", "-c", SCHEDA_AGENTE % (SCHEDA_ID, ricevuto)]}}) + "\n")
     # Il pannello è già nascosto quando la finestra si apre: la sua parte non nasce, e la scheda nuova la fa comparire
     # la barra (chiamaScheda). Cambiare layout e tornare dà lo stesso stato senza riaprire la finestra; una parte
     # nascosta dopo essere nata gira ancora, e la prova sarebbe verde anche senza chiamaScheda.
@@ -1821,8 +1829,59 @@ def scenario_scheda(b: Banco) -> None:
     b.clic("scheda-a-cancella")
     b.aspetta(lambda: di("cancella") == [1, 3], "Cancella sulle righe 1 e 3")
     b.scatto("scelte")
+    note = lambda: (shared_di(b.c, "arturo.scheda.note") or {}).get("prova@13131313") or {}
+    riga(5, 120)
+    b.clic("scheda-nota")
+    b.scrivi("la tengo solo se scende")
+    b.aspetta(lambda: note().get("righe") == {"5": "la tengo solo se scende"}, "la nota della riga 5 in shared")
+    b.scatto("nota")
+    # a tutto schermo la scheda copre la finestra, con la stessa riga scelta e la sua nota
+    finestra = max(x["x"] + x["width"] for x in b.prova("elements", "--id", "scheda-elenco")["elements"])
+    b.clic("scheda-piena")
+    b.c_e("scheda-piena-titolo", "scheda-piena-nota", "scheda-piena-generale", "scheda-piena-laterale")
+    grande = b.prova("elements", "--id", "scheda-piena-elenco")["elements"][0]
+    if grande["x"] > 1 or grande["width"] < finestra:
+        raise Errore("S13: a tutto schermo la scheda misura %s, la finestra arriva a %s" % (grande, finestra))
+    # il clic sul nome sceglie solo quella riga, quello sulla casella la aggiunge: la larghezza è un'altra
+    di_piena = lambda n, x: b.prova("click", str(grande["x"] + x * zoom), str(grande["y"] + (4 + 30 * (n - 0.5)) * zoom))
+    di_piena(6, 90)
+    di_piena(7, 90)
+    di_piena(8, 24)
+    b.clic("scheda-piena-a-cancella")
+    b.aspetta(lambda: di("cancella") == [1, 3, 7, 8], "Cancella sulle righe 7 e 8 a tutto schermo, vedo %s" % di("cancella"))
+    b.clic("scheda-piena-a-nessuna")
+    di_piena(5, 90)
+    b.clic("scheda-piena-generale")
+    b.scrivi("decido entro gennaio")
+    b.clic("scheda-piena-f-tipo-1")
+    b.scatto("piena")
+    prima = b.prova("elements", "--id", "scheda-elenco")["elements"][0]
+    b.clic("scheda-piena-laterale")
+    b.non_c_e("scheda-piena-titolo")
+    b.c_e("scheda-titolo", "scheda-nota")
+    dopo = b.prova("elements", "--id", "scheda-elenco")["elements"][0]
+    if any(abs(prima[k] - dopo[k]) > 1 for k in ("x", "y", "width", "height")):
+        raise Errore("S13: il pannello non torna com'era: %s, prima %s" % (dopo, prima))
+    b.aspetta(lambda: note().get("generale") == "decido entro gennaio", "la nota generale in shared")
+    # il filtro messo a tutto schermo vale anche qui: tutte le righe mostrate sono le dieci portable
+    time.sleep(1)
+    b.clic("scheda-tutte")
+    b.scatto("laterale")
+    b.clic("scheda-a-tieni")
+    b.aspetta(lambda: di("tieni") == list(range(4, 41, 4)), "il filtro del tutto schermo nel pannello, vedo %s" % di("tieni"))
+    b.clic("scheda-f-tipo-1")
+    # anche Esc riporta di lato
+    b.clic("scheda-piena")
+    b.c_e("scheda-piena-titolo")
+    b.tasto("escape")
+    b.non_c_e("scheda-piena-titolo")
     b.clic("scheda-manda")
     b.aspetta(lambda: any(r.get("azione") == "mandata" and r.get("righe") == "12" for r in b.registro("scheda")), "l'evento della scheda mandata", ATTESA_REGISTRO)
+    arrivato = lambda: ricevuto.read_text(encoding="utf-8", errors="replace") if ricevuto.exists() else ""
+    b.aspetta(lambda: "mostrami l'elenco coi nomi" in arrivato(), "il messaggio intero nella sessione, arriva %r" % arrivato()[-300:], ATTESA_REGISTRO)
+    for pezzo in ("Tieni 10", "Cancella 2", 'Nota generale: "decido entro gennaio"', 'riga 5, Gioco 05: "la tengo solo se scende"'):
+        if pezzo not in arrivato():
+            raise Errore("S13: nel messaggio alla sessione manca %s: %s" % (pezzo, arrivato()))
     b.scatto("mandata")
     b.clic("scheda-dafare")
     b.c_e("scheda-riapri", "todo-titolo")
@@ -1868,6 +1927,9 @@ VELENI = (
     ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
     ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),
     ("s13", "schedaui.js", "if (d && !this.vistaGia(d)) this.apri(true);", "", "a schermo: scheda-titolo"),
+    ("s13", "schedaui.js", "largo() { return this.larga; }", "largo() { return 560; }", "a tutto schermo, vedo"),
+    ("s13", "schedaui.js", "    this.azzera(da);\n", "", "il filtro del tutto schermo nel pannello"),
+    ("s13", "schedaui.js", "run(comandoRiga(this.di.chiave, testo, TESTO_SCHEDA_MAX));", "run(comandoRiga(this.di.chiave, testo));", "il messaggio intero nella sessione"),
     ("s13", "barra.js", '    else if (c === "scheda-uso") registra("scheda", arg);\n', "", "l'evento della scheda mandata"),
 )
 
@@ -1883,11 +1945,12 @@ def avvelena_mod(c: dict, veleno: tuple) -> None:
     file.write_text(testo.replace(giusto, rotto), encoding="utf-8")
 
 
-def tutto(app: str = "build", fino: str | None = None, veleno: tuple | None = None) -> dict:
+def tutto(app: str = "build", fino: str | None = None, veleno: tuple | None = None, solo: list | None = None) -> dict:
     """Gli scenari di SCENARI di fila in una finestra di prova, sulla casa finta: tasti e clic veri, effetti controllati
     fuori dalla finestra, uno scatto per passo. Uno scenario rosso non ferma gli altri, ma S3 vuole le nascite
     di S1. Alla fine la HOME della persona è uguale a prima e non resta niente della prova. Con `fino` si ferma
-    dopo quello scenario; con `veleno` la finestra parte da un mod rotto apposta."""
+    dopo quello scenario; con `solo` lancia quelle sigle; con `veleno` la finestra parte da un mod rotto apposta."""
+    scenari = [x for x in SCENARI if not solo or x[1] in solo]
     esiti = ESITI / (time.strftime("%Y-%m-%d_%H%M%S") + ("-veleno-%s-%s" % (veleno[0], veleno[1]) if veleno else ""))
     fatto: dict = {"esiti": str(esiti), "app": app, "scenari": {}, "scatti": 0}
     prima = impronta_vera()
@@ -1898,7 +1961,7 @@ def tutto(app: str = "build", fino: str | None = None, veleno: tuple | None = No
         esiti.mkdir(parents=True, exist_ok=True)
         lancia()
         b = Banco(c, esiti)
-        for nome, sigla, scenario in SCENARI:
+        for nome, sigla, scenario in scenari:
             b.scenario, b.n = sigla, 0
             try:
                 b.sgombra()
@@ -1930,21 +1993,22 @@ def tutto(app: str = "build", fino: str | None = None, veleno: tuple | None = No
     if rimasti["processi"] or rimasti["cartelle"]:
         fatto["resti"] = rimasti
         fatto.setdefault("errore", "la pulizia ha lasciato dei resti")
-    verdi = len(fatto["scenari"]) == len(SCENARI) and all(v == "verde" for v in fatto["scenari"].values())
+    verdi = len(fatto["scenari"]) == len(scenari) and all(v == "verde" for v in fatto["scenari"].values())
     fatto["esito"] = "verde" if verdi and "errore" not in fatto else "rosso"
     if esiti.is_dir():
         scrivi_json(esiti / "esito.json", fatto)
     return fatto
 
 
-def avvelena(app: str = "build") -> dict:
+def avvelena(app: str = "build", solo: list | None = None) -> dict:
     """Ogni veleno in una finestra di prova sua: lo scenario avvelenato deve uscire rosso col motivo atteso, gli
     scenari prima verdi, e la prova non deve lasciare resti né toccare la HOME vera."""
     nomi = {sigla: nome for nome, sigla, _f in SCENARI}
     fatto: dict = {"app": app, "veleni": []}
-    for veleno in VELENI:
+    veleni = [v for v in VELENI if not solo or v[0] in solo]
+    for veleno in veleni:
         sigla, file, _giusto, rotto, atteso = veleno
-        giro = tutto(app, fino=sigla, veleno=veleno)
+        giro = tutto(app, fino=sigla, veleno=veleno, solo=solo)
         esito = str(giro["scenari"].get(nomi[sigla], "non è partito"))
         prima = [n for n, s, _f in SCENARI if s != sigla and n in giro["scenari"] and giro["scenari"][n] != "verde"]
         if "errore" in giro:
@@ -1959,7 +2023,7 @@ def avvelena(app: str = "build") -> dict:
             voce = "rosso giusto"
         fatto["veleni"].append({"scenario": sigla, "file": file, "rotto": rotto[:60] or "(riga tolta)", "esito": voce,
                                 "messaggio": esito[:200], "esiti": giro["esiti"]})
-    fatto["esito"] = "verde" if all(v["esito"] == "rosso giusto" for v in fatto["veleni"]) and len(fatto["veleni"]) == len(VELENI) else "rosso"
+    fatto["esito"] = "verde" if all(v["esito"] == "rosso giusto" for v in fatto["veleni"]) and len(fatto["veleni"]) == len(veleni) else "rosso"
     return fatto
 
 
@@ -1977,6 +2041,14 @@ def main(argv: list) -> int:
         i = resto.index("--app")
         app = resto[i + 1] if i + 1 < len(resto) else ""
         resto = resto[:i] + resto[i + 2:]
+    solo = None
+    if "--solo" in resto:
+        i = resto.index("--solo")
+        solo = resto[i + 1].split(",") if i + 1 < len(resto) else [""]
+        resto = resto[:i] + resto[i + 2:]
+        if set(solo) - {s for _n, s, _f in SCENARI}:
+            print("PROVA DAL VERO: --solo vuole le sigle degli scenari, come s13", file=sys.stderr)
+            return 2
     signal.signal(signal.SIGTERM, _segnale)
     signal.signal(signal.SIGINT, _segnale)
     try:
@@ -2004,11 +2076,11 @@ def main(argv: list) -> int:
                 print(json.dumps(fuori, ensure_ascii=False, indent=2))
                 return 0 if fuori["esito"] == "verde" else 1
             elif verbo == "tutto":
-                fuori = tutto(app)
+                fuori = tutto(app, solo=solo)
                 print(json.dumps(fuori, ensure_ascii=False, indent=2))
                 return 0 if fuori["esito"] == "verde" else 1
             elif verbo in ("avvelena", "--avvelena"):
-                fuori = avvelena(app)
+                fuori = avvelena(app, solo)
                 print(json.dumps(fuori, ensure_ascii=False, indent=2))
                 return 0 if fuori["esito"] == "verde" else 1
             elif verbo == "finta":

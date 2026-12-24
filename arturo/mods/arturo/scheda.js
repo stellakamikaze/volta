@@ -99,13 +99,36 @@ export function intervalli(l) {
   return f.map(([a, b]) => (a === b ? `${a}` : `${a}-${b}`)).join(",");
 }
 
-// Il messaggio che arriva alla sessione. I nomi non ci stanno (la casella ha un tetto): i numeri si leggono con
-// `volta_scheda.py nomi`, che rifiuta una versione diversa della scheda. Vuoto senza scelte.
-export function messaggio(d, scelte) {
+// Le note della persona (24/12/2026, #7805): { righe: { [n]: testo }, generale }. `n` null è la nota generale; un testo
+// vuoto toglie la nota.
+export function annota(note, n, testo) {
+  const vuota = !riga(testo);
+  if (n == null) return { righe: note?.righe ?? {}, generale: vuota ? "" : testo };
+  const righe = { ...note?.righe };
+  if (vuota) delete righe[n]; else righe[n] = testo;
+  return { righe, generale: note?.generale ?? "" };
+}
+const riga = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
+const corto = (t) => (t.length > 60 ? `${t.slice(0, 59).trim()}…` : t);
+export const quanteNote = (note) => Object.keys(note?.righe ?? {}).length + (note?.generale ? 1 : 0);
+
+// Il tetto del messaggio. Con quello di serie di comandoRiga (400) le note, e anche la coda del messaggio con tre
+// azioni, si perdevano. La sonda lo ripete per una sessione in background (TESTO_RISPOSTA_MAX, li lega HZ360).
+export const TESTO_SCHEDA_MAX = 3000;
+
+// Il messaggio che arriva alla sessione. I nomi delle righe scelte non ci stanno (la casella ha un tetto): i numeri si
+// leggono con `volta_scheda.py nomi`, che rifiuta una versione diversa della scheda. Le note ci sono per intero, col nome
+// della loro riga. Vuoto senza scelte e senza note.
+export function messaggio(d, scelte, note = {}) {
   const c = conti(d, scelte).filter((a) => a.quante);
-  if (!c.length) return "";
+  const righe = Object.entries(note.righe ?? {}).map(([n, t]) => `riga ${n}, ${corto(riga(d.righe[n - 1]?.[d.colonne[0].id]))}: "${riga(t)}"`);
+  if (!c.length && !quanteNote(note)) return "";
   const senza = d.righe.length - c.reduce((s, a) => s + a.quante, 0);
-  return `Scelte dalla scheda "${d.titolo}": ${c.map((a) => `${a.nome} ${a.quante}${a.somma ? ` (${a.somma})` : ""}`).join(", ")}, senza scelta ${senza}. `
-    + `Leggi i nomi con: python3 ~/.config/herdr-app/mods/arturo/volta_scheda.py nomi ${chiaveScheda(d)} ${c.map((a) => `${a.id}=${intervalli(a.righe)}`).join(" ")} `
+  return (c.length
+    ? `Scelte dalla scheda "${d.titolo}": ${c.map((a) => `${a.nome} ${a.quante}${a.somma ? ` (${a.somma})` : ""}`).join(", ")}, senza scelta ${senza}. `
+      + `Leggi i nomi con: python3 ~/.config/herdr-app/mods/arturo/volta_scheda.py nomi ${chiaveScheda(d)} ${c.map((a) => `${a.id}=${intervalli(a.righe)}`).join(" ")} `
+    : `Note dalla scheda "${d.titolo}" (${chiaveScheda(d)}), nessuna riga scelta. `)
+    + (note.generale ? `Nota generale: "${riga(note.generale)}". ` : "")
+    + (righe.length ? `Note sulle righe: ${righe.join("; ")}. ` : "")
     + "La scheda non ha eseguito niente: prima di un'azione che non si annulla mostrami l'elenco coi nomi e aspetta il mio sì.";
 }

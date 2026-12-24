@@ -425,6 +425,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   scelte nella sessione come messaggio. Il pannello non esegue niente. Da una sessione: `python3 volta_scheda.py apri
   FILE.json` (il formato sta in testa allo script) la scrive in `~/.cache/volta-schede/<sessione>.json` qui e sulle
   macchine collegate; `nomi ID@VERSIONE azione=1-3,7` rilegge i nomi dalla copia di quella versione; `chiudi` la toglie.
+  "Tutto schermo" (24/12/2026, #7805) apre la stessa scheda in un dialogo grande quanto la finestra; "Riporta di lato" o
+  Esc la chiudono, e il pannello riprende filtri, ordine e selezione. Il layout non si tocca: con `layout.hide` sul
+  terminale un'uscita a metà lo lascerebbe nascosto. Con una sola riga scelta compare il campo della sua nota; la nota
+  generale sta sopra il pulsante. Le note arrivano per intero nel messaggio, al più `TESTO_SCHEDA_MAX` caratteri: oltre,
+  il pulsante si spegne e dice di accorciarle. `TESTO_RISPOSTA_MAX` di `volta_sonda.py` ripete quel tetto per una
+  sessione in background; con 400, com'era, si perdevano anche le note della checklist.
   Il disegno sta in `schedaui.js`, i calcoli in `scheda.js`. Evento d'uso `scheda` (aperta, mandata). Banco HZ360,
   scenario S13. Volta non ha un componente web: una pagina HTML nel pannello chiederebbe una patch al core.
 - Cerca doppioni (21/11/2026, #6188): nella schermata Progetti (⌘T), accanto al titolo, il pulsante "Cerca
