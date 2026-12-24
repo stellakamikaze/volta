@@ -13,8 +13,8 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, spaces, shared, setShared, notify, layout, run } from "herdr";
-import { todo, todoDi, TUTTI, slug, spazioOvunque, statoSpazio, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
-import { apri, apriPiano } from "./aperture.js";
+import { todo, todoDi, ARTURO_MAX_MS, TUTTI, slug, spazioOvunque, statoSpazio, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
+import { apri, apriPiano, NASCITA_MAX } from "./aperture.js";
 import { ICONA, capsula, colore, gesto, pulsante } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PALLINO, ICONA_MISURA } from "./misure.js";
 import { partenza } from "./partenza.js";
@@ -23,11 +23,17 @@ import { fatto, inizia, riprendi, scarta, ancoraFatti } from "./azioni.js";
 import { codaMostrata } from "./tessere.js";
 import { ListaDavanti } from "./listaui.js";
 import { apriMenu, apriNuovo, scrivi } from "./menu.js";
-import { toccoDoppio, GIUDICE_TOCCO_MS } from "./sessioni.js";
+import { toccoDoppio, GIUDICE_TOCCO_MS, lascia } from "./sessioni.js";
 
 const ORDINE = ["tu", "decidi", "io", "fermo"];
 // La casella per segnare fatto un todo: un bersaglio da cliccare, più grande delle icone della scala.
 const CASELLA = 18;
+// Quanto dura al massimo lavoraSu: la scrittura del todo, poi la nascita della sessione. Mandare il testo a una
+// sessione aperta dura meno.
+const LAVORA_MAX = ARTURO_MAX_MS + NASCITA_MAX;
+// Quanto dura al massimo pianoSu su `n` todo di un progetto: ognuno passa in corso e, se la sessione non nasce, torna
+// da fare.
+const pianoMax = (n) => 2 * n * ARTURO_MAX_MS + NASCITA_MAX;
 
 // Claude parte su un todo del progetto (slug): prima il todo passa in corso, poi Claude parte. Lo usano Lavoraci e
 // il menu "Chi lo fa", che passa dalla barra (#6981). Se il todo è cambiato nel frattempo (codice 2) Claude non
@@ -44,6 +50,8 @@ export async function lavoraSu(progetto, item) {
     return;
   }
   if (!r.ok) notify({ title: "Claude parte, ma il todo non risulta in corso", body: r.errore, level: "warning" });
+  // scritto: la riga mostrata lo sa prima della rilettura, e un clic in quell'attesa porta solo alla sessione
+  else item.stato = "in corso";
   await apri(progetto, scelto);
 }
 
@@ -88,9 +96,10 @@ export class Todo {
     this.fatti = new Set();
     this.scartati = new Set();  // scartati dalla riga, finché la rilettura non li toglie dall'elenco
     this.toccoS = null;         // il primo clic su Scarta, che aspetta il secondo
+    this.partiti = {};          // i todo che Lavoraci sta dando a Claude: { numero: ora della partenza }
     this.sessione = null;
     this.scelte = {};           // per progetto (o TUTTI): i numeri dei todo scelti. Cambiando progetto restano
-    this.pianifico = false;     // il piano sta nascendo: le scelte sono ferme
+    this.inPiano = null;        // il piano che sta nascendo: { da: ora della partenza, max: durata massima, id: i suoi todo }
     cx.timer.every(1500, (cx) => {
       const p = this.attivo();
       let lista = this.lista.giro(p === TUTTI);
@@ -176,11 +185,21 @@ export class Todo {
     return this.toccoS?.chiave === item.id && Date.now() - this.toccoS.ora <= GIUDICE_TOCCO_MS;
   }
 
-  // Lavoraci: il pannello si rilegge alla fine, anche quando Claude non è partito.
+  // Il piano sta nascendo: le scelte sono ferme. Scade da solo, come `partiti`: un'interruzione salta il finally (#7296).
+  get pianifico() { return Boolean(this.inPiano) && Date.now() - this.inPiano.da < this.inPiano.max; }
+
+  // Un todo che Lavoraci o un piano sta dando a Claude: un altro clic lo darebbe due volte.
+  inViaggio(id) { return Date.now() - (this.partiti[id] ?? 0) < LAVORA_MAX || (this.pianifico && this.inPiano.id.has(id)); }
+
+  // Lavoraci: il pannello si rilegge alla fine, anche quando Claude non è partito. Finché il todo è in viaggio un
+  // altro clic non fa niente: un doppio clic lo mandava due volte alla sessione (24/12/2026, #6981). Una consegna che
+  // non torna mai (un'interruzione salta il finally, #7296) blocca il todo solo fino a LAVORA_MAX.
   lavoraci(item, cx) {
+    if (this.inViaggio(item.id)) return;
+    const ora = this.partiti[item.id] = Date.now();
     const progetto = this.progettoDi(item);
     cx.spawn(async (cx) => {
-      await lavoraSu(progetto, item);
+      try { await lavoraSu(progetto, item); } finally { lascia(this, "partiti", ora, item.id); }
       this.carica(cx);
     });
   }
@@ -215,13 +234,19 @@ export class Todo {
     const gruppi = this.daPianificare();
     if (this.pianifico || !gruppi.size) return;
     const scelti = this.scelti;
-    this.pianifico = true;
+    const liste = [...gruppi.values()];
+    const mio = this.inPiano = { da: Date.now(), max: liste.reduce((ms, l) => ms + pianoMax(l.length), 0), id: new Set(liste.flat().map((x) => x.id)) };
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        for (const [p, items] of gruppi) for (const id of await pianoSu(p, items)) scelti.delete(id);
+        for (const [p, items] of gruppi) {
+          for (const id of await pianoSu(p, items)) {
+            scelti.delete(id);
+            items.find((x) => x.id === id).stato = "in corso";
+          }
+        }
       } finally {
-        this.pianifico = false;
+        if (this.inPiano === mio) this.inPiano = null;
         this.carica(cx);
       }
     });

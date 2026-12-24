@@ -41,7 +41,7 @@ HZ12 le azioni sui todo del pannello Da fare (azioni.js, con node): ogni gesto d
      in corso prima di aprire Claude, non riscrive un todo già in corso, e il menu lo rimette da fare.
      Menu e finestra sono parti di main.js. Un todo da fare dato a Claude dal menu parte subito (#6981): solo
      quella voce ha `parte`, mai su un todo fermo o in corso, e il menu manda il comando alla barra dopo la
-     scrittura riuscita. "Scarta" sulla riga scrive un motivo suo e parte al secondo clic (22/12/2026). Senza node il caso si salta.
+     scrittura riuscita. Più clic su Lavoraci mandano il todo una volta sola, e una consegna che non torna mai lo blocca solo fino alla scadenza. "Scarta" sulla riga scrive un motivo suo e parte al secondo clic (22/12/2026). Senza node il caso si salta.
 HZ13 Arturo.app (arturo-app.sh, solo macOS, #5002): da un Herdr.app finto nasce Arturo.app col nome, l'id e
      l'icona di Arturo e la firma locale valida; il secondo giro non la tocca; dopo un aggiornamento che le
      ridà il nome di Herdr torna Arturo alla versione nuova; un Herdr.app più nuovo la rifà; il LaunchAgent
@@ -1698,6 +1698,56 @@ console.log(JSON.stringify({
 }));
 """
 
+# Lavoraci col pannello vero su un finto Herdr, una sessione aperta e Arturo che ci mette due secondi a scrivere.
+PROVA_LAVORACI_CLIC = r"""
+import { G, cx, passa, trovaId } from "./finto.js";
+const { Todo } = await import("./todo.js");
+const { testoTodo } = await import("./sessioni.js");
+const T = { id: 7, titolo: "Il margine", progetto: "orto", chi: "io", stato: "da fare", quando: "oggi" };
+const appesa = process.argv[2] === "appesa";
+const scritti = [], mandati = [];
+G.f.exec = async (_c, a) => {
+  if (!a.includes("todo")) return { code: 1, stdout: "", stderr: "" };
+  const v = a.slice(a.indexOf("todo") + 1);
+  if (v[0] === "inizia") { scritti.push(v); if (appesa && scritti.length === 1) await new Promise(() => {}); await cx.sleep(2000); return { code: 0, stdout: "ok" }; }
+  await cx.sleep(3000);   // la rilettura arriva dopo: intanto la riga è quella di prima
+  return { code: 0, stdout: JSON.stringify({ gruppi: [{ tipo: "io", todo: [{ ...T }] }], progetti: [{ da_dove: { id: 7 } }] }) };
+};
+G.f.hc = async (a) => { if (a[0] === "send") { mandati.push(a); await cx.sleep(200); } return { code: 0, stdout: "{}" }; };
+G.f.spaces = () => [{ id: "s1", name: "orto", named: true, active: true, tabs: [{ id: "b1", active: true }] }];
+G.f.panes = () => [{ tab: "b1", terminal: "t1" }];
+G.f.terminals = () => [{ address: "t1", state: "live", argv: ["claude"] }];
+G.f.agents = () => [{ address: "t1", space: "s1", status: "working" }];
+G.f.readTextFile = async (f) => (String(f).endsWith("/sessioni.json") ? JSON.stringify({ macchine: [], sessioni: [
+  { id: "aaaa1111", sessionId: "aaaa1111-aaaa", host: "qui", questa: true, progetto: "orto", stato: "lavora", terminale: "t1" }] }) : null);
+G.shared["arturo.progetti"] = { orto: { chiave: "orto", nome: "orto", nomi: ["orto"], titolo: "Orto" } };
+const pannello = new Todo();
+pannello.init({}, cx);
+await passa(4000);
+const premi = () => trovaId(pannello.render(cx), "partenza-lavoraci").__x.su.on_click({}, cx);
+premi();
+await passa(200);
+premi();          // il secondo clic di un doppio clic
+await passa(2000);
+premi();          // Claude ha il todo, il pannello non l'ha ancora riletto
+await passa(6000);
+const prima = scritti.length;
+if (appesa) {      // la prima consegna non torna mai: bloccata fino al tetto (45 s + 420 s), poi riparte
+  await passa(440000);
+  premi();
+  await passa(5000);
+}
+const entro = scritti.length;
+if (appesa) {
+  await passa(20000);
+  premi();
+  await passa(6000);
+}
+console.log(JSON.stringify({ prima, entro, scritti: scritti.length, mandati: mandati.map((a) => a[2] === testoTodo(T) && a[1]) }));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
 # I gesti su un todo da fare, di Claude, per oggi: verbo di `arturo todo` e argomenti dopo numero e titolo.
 GESTI = {"chi-tu": ("modifica", "--chi", "tu"), "chi-decidi": ("modifica", "--chi", "decidi"),
          "quando-settimana": ("modifica", "--quando", "settimana"), "quando-più avanti": ("modifica", "--quando", "più avanti"),
@@ -1775,6 +1825,19 @@ def hz12(repo: Path, casa: Path) -> str | None:
         return "Lavoraci riscrive un todo già in corso"
     if corso["voci"].get("riprendi") != argv("riprendi") or "ferma" not in corso["voci"]:
         return f"a un todo in corso il menu propone {corso['voci']}"
+    # Un doppio clic su Lavoraci manda il todo una volta sola (24/12/2026)
+    intero = casa / "lavoraci"
+    intero.mkdir()
+    mod_intero(repo, intero)
+    (intero / "prova.js").write_text(PROVA_LAVORACI_CLIC, encoding="utf-8")
+    for modo, atteso, cosa in (("", {"prima": 1, "entro": 1, "scritti": 1, "mandati": ["t1"]}, "tre clic su Lavoraci devono mandare il todo alla sessione una volta sola"),
+                               ("appesa", {"prima": 1, "entro": 1, "scritti": 2, "mandati": ["t1"]}, "una consegna che non torna mai deve bloccare Lavoraci solo fino alla scadenza")):
+        r = subprocess.run([node, str(intero / "prova.js"), modo], capture_output=True, text=True, encoding="utf-8", timeout=60)
+        if r.returncode != 0 or not r.stdout.strip():
+            return f"Lavoraci non gira sul pannello vero: {r.stderr.strip()[:300]}"
+        d = json.loads(r.stdout.strip().splitlines()[-1])
+        if d != atteso:
+            return f"{cosa}: {d}"
     return None
 
 
@@ -25565,6 +25628,7 @@ G.f.exec = async (_c, a) => {
   const i = a.indexOf("nasci");
   if (i >= 0) {
     nascite.push([a[a.indexOf("--progetto") + 1], a[a.indexOf("--") + 1]]);
+    await (modo === "appeso" && nascite.length === 1 ? new Promise(() => {}) : cx.sleep(1000));
     return modo === "non-nasce" ? { code: 1, stdout: JSON.stringify({ errore: "servizio spento" }) }
       : { code: 0, stdout: JSON.stringify({ id: `aaaa000${nascite.length}`, sessionId: `s${nascite.length}`, attach: ["claude", "attach", "x"] }) };
   }
@@ -25605,7 +25669,17 @@ if (modo === "") {
 clic("scelta-piano");
 out.mentre = testo("scelta-piede");
 clic("t-4");
+await passa(50);
+if (modo === "") clic("partenza-lavoraci");   // il todo 1 sta già andando alla sessione del piano
 await passa(300000);
+if (modo === "appeso") {   // la sessione non risponde mai: fermo fino al tetto (3 todo: 270 s, più 420 s), poi si riparte
+  await passa(380000);
+  out.entro = testo("scelta-piede");
+  await passa(20000);
+  out.oltre = testo("scelta-piede");
+  if (e("scelta-piano")) clic("scelta-piano");
+  await passa(20000);
+}
 Object.assign(out, { scritte: scritte.filter((x) => x[0] !== "fatto").map((x) => x.slice(0, 2).join(" ")), nascite, scelti: scelti(), avvisi: G.avvisi.map((x) => x.title),
   uso: G.fatti.map((x) => x[0]).filter((x) => x.startsWith("arturo.piano-")) });
 console.log(JSON.stringify(out));
@@ -25634,7 +25708,7 @@ def hz363(repo: Path, casa: Path) -> str | None:
             return f"il pannello non gira ({modo or 'piena'}): {next((x for x in r.stderr.splitlines() if re.match(r"\w*Error: ", x)), r.stderr[:200])}"
         return json.loads(r.stdout.strip().splitlines()[-1])
 
-    d = {m: prova(m) for m in ("", "cambiato", "non-nasce", "direttore")}
+    d = {m: prova(m) for m in ("", "cambiato", "non-nasce", "direttore", "appeso")}
     for x in d.values():
         if isinstance(x, str):
             return x
@@ -25651,7 +25725,7 @@ def hz363(repo: Path, casa: Path) -> str | None:
         return f"mentre nasce si può premere due volte: {p['mentre']}"
     # il todo già in corso non si riscrive; il clic durante la nascita non cambia la scelta
     if p["scritte"] != ["inizia 1"] or p["scelti"] or p["uso"] != ["arturo.piano-partito-2"]:
-        return f"i todo non passano in corso, o restano scelti: {p['scritte']}, {p['scelti']}, {p['uso']}"
+        return f"i todo non passano in corso, partono due volte, o restano scelti: {p['scritte']}, {p['scelti']}, {p['uso']}"
     if len(p["nascite"]) != 1 or p["nascite"][0][0] != "orto":
         return f"doveva nascere una sessione sul progetto: {p['nascite']}"
     testo = p["nascite"][0][1]
@@ -25663,6 +25737,9 @@ def hz363(repo: Path, casa: Path) -> str | None:
     p = d["non-nasce"]
     if p["scritte"] != ["inizia 1", "inizia 2", "riprendi 1", "riprendi 2"] or p["scelti"] != [1, 2, 3] or p["uso"] != ["arturo.piano-fallito-3"]:
         return f"senza sessione i todo restano in corso, o la scelta si perde: {p['scritte']}, {p['scelti']}, {p['uso']}"
+    p = d["appeso"]
+    if "Lavoraci" in p["entro"] or "Lavoraci con un piano · 3" not in p["oltre"] or len(p["nascite"]) != 2:
+        return f"un piano che non torna mai deve bloccare il pannello solo fino alla scadenza: {p['entro']} / {p['oltre']} / {len(p['nascite'])} nascite"
     p = d["direttore"]
     if [x[0] for x in p["nascite"]] != ["orto", "pero"] or "I todo sono #1, #2, #3. " not in p["nascite"][0][1] or "Il todo è #20. " not in p["nascite"][1][1]:
         return f"nel Direttore i progetti si mescolano: {p['nascite']}"
@@ -27434,6 +27511,13 @@ VELENI = [
     ("HZ12", "shared/volta/mods/arturo/todo.js", "    if (!tt.fai) { cx.timer.after(GIUDICE_TOCCO_MS + 100, (cx) => cx.notify()); return; }\n", ""),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", 'argv: ["inizia"', 'argv: ["riprendi"'),
     ("HZ12", "shared/volta/mods/arturo/todo.js", "const g = inizia(item);", "const g = null;"),
+    ("HZ12", "shared/volta/mods/arturo/todo.js", "    if (this.inViaggio(item.id)) return;\n", ""),
+    ("HZ363", "shared/volta/mods/arturo/todo.js", "    if (this.inViaggio(item.id)) return;\n", ""),
+    ("HZ363", "shared/volta/mods/arturo/todo.js", " || (this.pianifico && this.inPiano.id.has(id))", ""),
+    ("HZ363", "shared/volta/mods/arturo/todo.js", "return Boolean(this.inPiano) && Date.now() - this.inPiano.da < this.inPiano.max;", "return Boolean(this.inPiano);"),
+    ("HZ12", "shared/volta/mods/arturo/todo.js", "return Date.now() - (this.partiti[id] ?? 0) < LAVORA_MAX || ", "return id in this.partiti || "),
+    ("HZ12", "shared/volta/mods/arturo/todo.js", "const LAVORA_MAX = ARTURO_MAX_MS + NASCITA_MAX;", "const LAVORA_MAX = ARTURO_MAX_MS;"),
+    ("HZ12", "shared/volta/mods/arturo/todo.js", '  else item.stato = "in corso";\n', ""),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", 'chi === "io" && t.stato === "da fare"', 'chi === "io"'),
     ("HZ12", "shared/volta/mods/arturo/menu.js", "if (ok && v.parte && progetto)", "if (v.parte && progetto)"),
     ("HZ67", "shared/volta/mods/arturo/comandi.js", 'return { verbo: "lavora-todo",', 'return { verbo: "compito",'),
