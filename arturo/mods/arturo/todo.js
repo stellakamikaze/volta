@@ -42,6 +42,8 @@ export async function lavoraSu(progetto, item) {
     return;
   }
   if (!r.ok) notify({ title: "Claude parte, ma il todo non risulta in corso", body: r.errore, level: "warning" });
+  // scritto: la riga mostrata lo sa prima della rilettura, e un clic in quell'attesa porta solo alla sessione
+  else item.stato = "in corso";
   await apri(progetto, scelto);
 }
 
@@ -57,6 +59,7 @@ export class Todo {
     this.fatti = new Set();
     this.scartati = new Set();  // scartati dalla riga, finché la rilettura non li toglie dall'elenco
     this.toccoS = null;         // il primo clic su Scarta, che aspetta il secondo
+    this.partiti = new Set();   // i todo che Lavoraci sta dando a Claude
     this.sessione = null;
     cx.timer.every(1500, (cx) => {
       const p = this.attivo();
@@ -143,11 +146,14 @@ export class Todo {
     return this.toccoS?.chiave === item.id && Date.now() - this.toccoS.ora <= GIUDICE_TOCCO_MS;
   }
 
-  // Lavoraci: il pannello si rilegge alla fine, anche quando Claude non è partito.
+  // Lavoraci: il pannello si rilegge alla fine, anche quando Claude non è partito. Finché il todo è in viaggio un
+  // altro clic non fa niente: un doppio clic lo mandava due volte alla sessione (24/12/2026, #6981).
   lavoraci(item, cx) {
+    if (this.partiti.has(item.id)) return;
+    this.partiti.add(item.id);
     const progetto = this.progettoDi(item);
     cx.spawn(async (cx) => {
-      await lavoraSu(progetto, item);
+      try { await lavoraSu(progetto, item); } finally { this.partiti.delete(item.id); }
       this.carica(cx);
     });
   }

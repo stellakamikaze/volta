@@ -41,7 +41,7 @@ HZ12 le azioni sui todo del pannello Da fare (azioni.js, con node): ogni gesto d
      in corso prima di aprire Claude, non riscrive un todo già in corso, e il menu lo rimette da fare.
      Menu e finestra sono parti di main.js. Un todo da fare dato a Claude dal menu parte subito (#6981): solo
      quella voce ha `parte`, mai su un todo fermo o in corso, e il menu manda il comando alla barra dopo la
-     scrittura riuscita. "Scarta" sulla riga scrive un motivo suo e parte al secondo clic (22/12/2026). Senza node il caso si salta.
+     scrittura riuscita. Più clic su Lavoraci mandano il todo una volta sola. "Scarta" sulla riga scrive un motivo suo e parte al secondo clic (22/12/2026). Senza node il caso si salta.
 HZ13 Arturo.app (arturo-app.sh, solo macOS, #5002): da un Herdr.app finto nasce Arturo.app col nome, l'id e
      l'icona di Arturo e la firma locale valida; il secondo giro non la tocca; dopo un aggiornamento che le
      ridà il nome di Herdr torna Arturo alla versione nuova; un Herdr.app più nuovo la rifà; il LaunchAgent
@@ -1691,6 +1691,43 @@ console.log(JSON.stringify({
 }));
 """
 
+# Lavoraci col pannello vero su un finto Herdr, una sessione aperta e Arturo che ci mette due secondi a scrivere.
+PROVA_LAVORACI_CLIC = r"""
+import { G, cx, passa, trovaId } from "./finto.js";
+const { Todo } = await import("./todo.js");
+const { testoTodo } = await import("./sessioni.js");
+const T = { id: 7, titolo: "Il margine", progetto: "orto", chi: "io", stato: "da fare", quando: "oggi" };
+const scritti = [], mandati = [];
+G.f.exec = async (_c, a) => {
+  if (!a.includes("todo")) return { code: 1, stdout: "", stderr: "" };
+  const v = a.slice(a.indexOf("todo") + 1);
+  if (v[0] === "inizia") { scritti.push(v); await cx.sleep(2000); return { code: 0, stdout: "ok" }; }
+  await cx.sleep(3000);   // la rilettura arriva dopo: intanto la riga è quella di prima
+  return { code: 0, stdout: JSON.stringify({ gruppi: [{ tipo: "io", todo: [{ ...T }] }], progetti: [{ da_dove: { id: 7 } }] }) };
+};
+G.f.hc = async (a) => { if (a[0] === "send") { mandati.push(a); await cx.sleep(200); } return { code: 0, stdout: "{}" }; };
+G.f.spaces = () => [{ id: "s1", name: "orto", named: true, active: true, tabs: [{ id: "b1", active: true }] }];
+G.f.panes = () => [{ tab: "b1", terminal: "t1" }];
+G.f.terminals = () => [{ address: "t1", state: "live", argv: ["claude"] }];
+G.f.agents = () => [{ address: "t1", space: "s1", status: "working" }];
+G.f.readTextFile = async (f) => (String(f).endsWith("/sessioni.json") ? JSON.stringify({ macchine: [], sessioni: [
+  { id: "aaaa1111", sessionId: "aaaa1111-aaaa", host: "qui", questa: true, progetto: "orto", stato: "lavora", terminale: "t1" }] }) : null);
+G.shared["arturo.progetti"] = { orto: { chiave: "orto", nome: "orto", nomi: ["orto"], titolo: "Orto" } };
+const pannello = new Todo();
+pannello.init({}, cx);
+await passa(4000);
+const premi = () => trovaId(pannello.render(cx), "partenza-lavoraci").__x.su.on_click({}, cx);
+premi();
+await passa(200);
+premi();          // il secondo clic di un doppio clic
+await passa(2000);
+premi();          // Claude ha il todo, il pannello non l'ha ancora riletto
+await passa(6000);
+console.log(JSON.stringify({ scritti: scritti.length, mandati: mandati.map((a) => a[2] === testoTodo(T) && a[1]) }));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
 # I gesti su un todo da fare, di Claude, per oggi: verbo di `arturo todo` e argomenti dopo numero e titolo.
 GESTI = {"chi-tu": ("modifica", "--chi", "tu"), "chi-decidi": ("modifica", "--chi", "decidi"),
          "quando-settimana": ("modifica", "--quando", "settimana"), "quando-più avanti": ("modifica", "--quando", "più avanti"),
@@ -1768,6 +1805,17 @@ def hz12(repo: Path, casa: Path) -> str | None:
         return "Lavoraci riscrive un todo già in corso"
     if corso["voci"].get("riprendi") != argv("riprendi") or "ferma" not in corso["voci"]:
         return f"a un todo in corso il menu propone {corso['voci']}"
+    # Un doppio clic su Lavoraci manda il todo una volta sola (24/12/2026)
+    intero = casa / "lavoraci"
+    intero.mkdir()
+    mod_intero(repo, intero)
+    (intero / "prova.js").write_text(PROVA_LAVORACI_CLIC, encoding="utf-8")
+    r = subprocess.run([node, str(intero / "prova.js")], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    if r.returncode != 0 or not r.stdout.strip():
+        return f"Lavoraci non gira sul pannello vero: {r.stderr.strip()[:300]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d != {"scritti": 1, "mandati": ["t1"]}:
+        return f"tre clic su Lavoraci devono mandare il todo alla sessione una volta sola: {d}"
     return None
 
 
@@ -27066,6 +27114,8 @@ VELENI = [
     ("HZ12", "shared/volta/mods/arturo/todo.js", "    if (!tt.fai) { cx.timer.after(GIUDICE_TOCCO_MS + 100, (cx) => cx.notify()); return; }\n", ""),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", 'argv: ["inizia"', 'argv: ["riprendi"'),
     ("HZ12", "shared/volta/mods/arturo/todo.js", "const g = inizia(item);", "const g = null;"),
+    ("HZ12", "shared/volta/mods/arturo/todo.js", "    if (this.partiti.has(item.id)) return;\n", ""),
+    ("HZ12", "shared/volta/mods/arturo/todo.js", '  else item.stato = "in corso";\n', ""),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", 'chi === "io" && t.stato === "da fare"', 'chi === "io"'),
     ("HZ12", "shared/volta/mods/arturo/menu.js", "if (ok && v.parte && progetto)", "if (v.parte && progetto)"),
     ("HZ67", "shared/volta/mods/arturo/comandi.js", 'return { verbo: "lavora-todo",', 'return { verbo: "compito",'),
