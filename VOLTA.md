@@ -195,7 +195,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `claude stop` e `claude rm`; la copia nata dalla ripresa riceve il congedo (`congedoSullaCopia`). L'originale
   non si congeda di nuovo, né qui (`giaCongedata`) né da un'altra finestra (`volta-congedi`, #7536). Due
   congedi nello stesso momento non fanno due /fine (#7417, HZ352): il primo lo prenota (`<id>.presa`, 55 secondi),
-  l'altro riprova dopo un minuto. La chiusura automatica lascia stare per 10 minuti una sessione con la scheda
+  l'altro riprova dopo un minuto. La ripresa che resta nella stessa trascrizione, o /fine scritto dal vivo, non
+  lascia il segno in `volta-congedi`: `congedo_qui` di `volta_sonda.py` guarda l'ultimo messaggio della persona (#7492,
+  HZ364). Se è il /fine di Volta e il turno è chiuso, non si rifà; se ci lavora ancora, si aspetta senza stop, al più
+  per 20 minuti; se è tagliato o caduto su un errore API, riparte. La chiusura automatica lascia stare per 10 minuti una sessione con la scheda
   appena chiusa (`SCHEDA_CHIUSA_MS`), e un altro Mac protegge le sue schede finché non tace da 10 minuti
   (`dimenticata`). /fine nella sessione viva parte solo se nessun'altra scheda la aggancia. Una
   sessione riaperta durante il congedo resta aperta e torna nell'elenco: la sonda dà in `persona` l'ora

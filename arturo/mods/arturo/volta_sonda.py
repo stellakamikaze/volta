@@ -1085,11 +1085,17 @@ def senza_commenti(codice):
     di cmd.exe (8191 caratteri), e i commenti ne prendevano quasi metà (13/11/2026). Un # dentro una
     riga di codice resta: si tolgono solo le righe che cominciano con #. Dal 17/11/2026 (#5489, la
     lettura incrementale portava la riga a 8075) va via anche il commento in fondo a una riga di codice,
-    trovato da tokenize: un # dentro una stringa resta."""
+    trovato da tokenize: un # dentro una stringa resta. Dal 24/12/2026 (#7492, NASCI era a 8122) va via anche la
+    stringa che spiega una funzione, se sotto c'è altro codice."""
     righe = codice.split("\n")
     try:
-        for t in tokenize.generate_tokens(io.StringIO(codice).readline):
-            if t.type == tokenize.COMMENT:
+        tutti = list(tokenize.generate_tokens(io.StringIO(codice).readline))
+        for i, t in enumerate(tutti):
+            if t.type == tokenize.STRING and tutti[i - 1].type == tokenize.INDENT and tutti[i + 1].type == tokenize.NEWLINE:
+                poi = next(x for x in tutti[i + 2:] if x.type not in (tokenize.NL, tokenize.COMMENT))
+                if poi.type != tokenize.DEDENT:
+                    righe[t.start[0] - 1:t.end[0]] = [None] * (t.end[0] - t.start[0] + 1)
+            elif t.type == tokenize.COMMENT:
                 r, c = t.start
                 prima = righe[r - 1][:c].rstrip()
                 righe[r - 1] = prima if prima.strip() else None
@@ -1238,8 +1244,8 @@ if fidata(base) is False:
 CONGEDI_GIORNI = 30
 radice_ = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(casa, ".claude")
 congedi_ = os.path.join(radice_, "cache", "volta-congedi")
-def righe_di(sid):
-    """I record in fondo alla trascrizione di `sid` (l'ultimo mezzo MB), o None se non c'è."""
+def righe_di(*sids, coda=524288):
+    """I record in fondo alle trascrizioni di `sids` (gli ultimi `coda` byte di ognuna), o None se non ce ne sono."""
     out = []
     def data(f):
         try:
@@ -1247,10 +1253,10 @@ def righe_di(sid):
         except OSError:
             return 0
     # la più recente per ultima: turno_chiuso guarda il fondo
-    for f in sorted(glob.glob(os.path.join(glob.escape(radice_), "projects", "*", sid + "*.jsonl")), key=data):
+    for f in sorted({f for s in sids for f in glob.glob(os.path.join(glob.escape(radice_), "projects", "*", s + "*.jsonl"))}, key=data):
         try:
             with open(f, "rb") as fh:
-                fh.seek(max(0, os.fstat(fh.fileno()).st_size - 524288))
+                fh.seek(max(0, os.fstat(fh.fileno()).st_size - coda))
                 dati = fh.read().decode("utf-8", "replace")
         except OSError:
             continue
@@ -1263,21 +1269,26 @@ def righe_di(sid):
                 out.append(d)
     return out or None
 #ELENCO#
-def voce_di(sid):
-    """La voce di `sid` in claude agents, {} se non c'è, None se l'elenco non si legge."""
+def voce_di(*sids):
+    """La voce di `sids` in claude agents, prima quella col processo, {} se non c'è, None se l'elenco non si legge."""
     try:
         r = subprocess.run([cl, "agents", "--json", "--all"], capture_output=True, text=True, encoding="utf-8",
                            errors="replace", stdin=subprocess.DEVNULL, timeout=15)
-        for s in elenco(r.stdout) or []:
-            if s.get("sessionId") == sid or s.get("id") == sid:
-                return s
-        return {}
+        tutte = elenco(r.stdout)
+        if tutte is None:
+            return None
+        voci = [s for s in tutte if s.get("sessionId") in sids or s.get("id") in sids]
+        return next((s for s in voci if s.get("pid")), voci[0] if voci else {})
     except (OSError, subprocess.SubprocessError):
         return None
 def processo(sid):
     """Il pid della sessione `sid` secondo claude agents, None se non gira, False se non si legge."""
     v = voce_di(sid)
     return False if v is None else v.get("pid")
+def testo_di(d):
+    c = d["message"].get("content") or ""
+    return (c if isinstance(c, str) else "".join(str(b.get("text") or "") for b in c if isinstance(b, dict))).strip()
+SERVIZIO = ("<local-command", "<system-reminder>", "Caveat:", "<task-notification>")
 def turno_chiuso(righe):
     """L'ultima cosa detta è un messaggio di Claude che chiude il turno (#7492), come `aperto` della sonda: non un
     errore API, un comando, il suo esito o un messaggio senza risposta, cioè un /fine interrotto a metà."""
@@ -1285,15 +1296,44 @@ def turno_chiuso(righe):
         m = d.get("message")
         if not isinstance(m, dict) or d.get("isMeta") or d.get("isSidechain"):
             continue
-        c = m.get("content") or ""
-        tx = c if isinstance(c, str) else "".join(str(b.get("text") or "") for b in c if isinstance(b, dict))
+        tx = testo_di(d)
         if d.get("type") == "assistant":
-            if m.get("model") == "<synthetic>" and tx.strip() == "No response requested.":
+            if m.get("model") == "<synthetic>" and tx == "No response requested.":
                 continue
             return not d.get("isApiErrorMessage") and m.get("stop_reason") in ("end_turn", "stop_sequence")
-        if d.get("type") == "user" and not tx.strip().startswith(("<local-command", "<system-reminder>", "Caveat:", "<task-notification>")):
+        if d.get("type") == "user" and not tx.startswith(SERVIZIO):
             return False
     return False
+def ruotata():
+    """Dopo una rotazione la conversazione vera del lavoro sta sotto resumeSessionId; "" se non si legge."""
+    try:
+        with open(os.path.join(radice_, "jobs", str(a.get("lavoro")), "state.json"), encoding="utf-8") as fh:
+            r = str(json.load(fh).get("resumeSessionId") or "")
+    except (OSError, ValueError, AttributeError):
+        r = ""
+    return r if re.fullmatch(r"[0-9A-Za-z-]+", r) else ""
+# Il /fine di congedo scritto in questa stessa trascrizione (#7492, 24/12/2026): la ripresa che tiene la
+# conversazione e /fine dal vivo non lasciano il segno di segna_congedo, e una seconda finestra, o la prova dopo una
+# linea persa, lo rifaceva. Un record più giovane di CORSO_S vuol dire che ci lavora ancora, anche se claude agents
+# la dice ferma; oltre, vale tagliato, come FINE_TAGLIATO_MS di sessioni.js.
+# FINE_BYTE: un /fine scrive spesso più del mezzo MB di righe_di (fino a 8,7 MB su 165), e il suo comando restava fuori.
+CORSO_S, FINE_BYTE = 60, 16 << 20
+def congedo_qui(sid):
+    """"fatto" se l'ultima cosa detta dalla persona è il /fine di Volta e il turno è chiuso, "corso" se ci lavora
+    adesso. None se ha scritto altro dopo, se il /fine è caduto su un errore API o se il processo è morto a metà."""
+    r = ruotata()
+    righe = [d for d in righe_di(*([sid, r] if r else [sid]), coda=FINE_BYTE) or [] if d.get("type") in ("user", "assistant")
+             and isinstance(d.get("message"), dict) and not d.get("isMeta") and not d.get("isSidechain")]
+    detti = [x for x in (testo_di(d) for d in righe if d["type"] == "user") if x and not x.startswith(SERVIZIO)]
+    if not detti or not re.match(r"(<command-message>[^<]*</command-message>\s*)?(<command-name>)?/(arturo:)?fine\b[\s\S]*congedo da Volta", detti[-1]):
+        return None
+    if turno_chiuso(righe):
+        return "fatto"
+    v = voce_di(sid, a.get("lavoro") or sid)
+    if righe[-1].get("isApiErrorMessage") or (v is not None and not v.get("pid")):
+        return None
+    fresco = str(righe[-1].get("timestamp") or "") > time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(time.time() - CORSO_S))
+    return "corso" if fresco or (v and v.get("status") != "idle") else None
 def gia_congedata(sid):
     """L'id della copia che ha già fatto /fine per `sid`, o lo sta facendo, o None: mai congedata, usata dopo, o una
     copia sparita, caduta su un errore API o interrotta a metà, che non ha salvato. Nel dubbio None: un /fine in
@@ -1305,13 +1345,8 @@ def gia_congedata(sid):
     except (OSError, ValueError, KeyError, TypeError):
         return None
     orig, sua = righe_di(sid), righe_di(copia)
-    # dopo una rotazione la conversazione vera dell'originale sta sotto resumeSessionId
-    try:
-        with open(os.path.join(radice_, "jobs", str(a.get("lavoro")), "state.json"), encoding="utf-8") as fh:
-            r = str(json.load(fh).get("resumeSessionId") or "")
-    except (OSError, ValueError, AttributeError):
-        r = ""
-    if r and r != sid and not r.startswith(copia) and re.fullmatch(r"[0-9A-Za-z-]+", r):
+    r = ruotata()
+    if r and r != sid and not r.startswith(copia):
         orig = (orig or []) + (righe_di(r) or [])
     if time.time() - quando > CONGEDI_GIORNI * 86400 or not orig or not sua:
         return None
@@ -1360,7 +1395,11 @@ def libera():
     except OSError:
         pass
 if a.get("congedo"):
-    gia = gia_congedata(a["riprendi"])
+    qui_ = congedo_qui(a["riprendi"])
+    # solo nella prova: al lancio la sessione l'abbiamo appena fermata noi, e aspettare la lascerebbe senza /fine
+    if qui_ == "corso" and a.get("verifica"):
+        esci(inCorso=True, cartella=base)
+    gia = a["riprendi"] if qui_ == "fatto" else gia_congedata(a["riprendi"])
     if gia:
         esci(gia=gia, fidata=True, cartella=base)
     if a.get("verifica") and not prenota(str(a.get("lavoro") or a["riprendi"])):
@@ -3468,6 +3507,11 @@ def riprendi_con(nome, sid_lavoro, session_id, prompt, cartella=None, regola="co
         # una copia nata ma senza processo resta da fermare: Volta la ferma con l'originale
         copia = {"copia": {"id": r["copia"], "sessionId": r["copia"]}} if ID.fullmatch(str(r.get("copia") or "")) else {}
         irr = {} if fermata.get("ok") else segni(r, "irraggiungibile")
+        # la linea caduta durante la ripresa (#7492): /fine può essere partito, e l'errore faceva fermare la sessione a
+        # metà del salvataggio. Il congedo passa ad aspettare /fine, e se non è mai partito lo dice passoCongedo.
+        if unica and fermata.get("ok") and r.get("irraggiungibile"):
+            registro.registra("congedo", macchina=nome or "qui", sid=sid_lavoro, esito="linea persa", errore=r["errore"])
+            return {"ok": True, "fermata": True, "persa": r["errore"]}
         return dict({"errore": r["errore"], "fermata": bool(fermata.get("ok"))}, **copia, **irr)
     out = {"ok": True, "fermata": bool(fermata.get("ok"))}
     # la ripresa è nata come copia con un id nuovo: Volta segue lei fino allo stop (16/11/2026)

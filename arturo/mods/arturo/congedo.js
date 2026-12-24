@@ -2,7 +2,7 @@
 // della chiusura (#5883), le schede chiuse che mandano la sessione in congedo, i passi del congedo e le
 // sessioni ferme da riprendere, congedare o staccare. Metodi di Volta: volta.js li mette sulla classe.
 
-import { ANNULLA_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, SCHEDA_CHIUSA_MS, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, impostaRipresa, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, dimenticata, unisciStaccate, diProva, fase, giaCongedata, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili, guardateDaTutti, daDi, dorme, etichettaVista, segnoCanonico } from "./sessioni.js";
+import { ANNULLA_MS, CONGEDO_MAX_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, SCHEDA_CHIUSA_MS, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, impostaRipresa, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, dimenticata, unisciStaccate, diProva, fase, giaCongedata, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili, guardateDaTutti, daDi, dorme, etichettaVista, segnoCanonico } from "./sessioni.js";
 import { agganciFalliti } from "./aperture.js";
 import { azioneSessione, config, congedaSessione, esito, nuda, registra, schedeAgganciate, scordaFoto, staccaAggancio } from "./dati.js";
 import { focused, notify, panes, readTextFile, setShared, shared, terminals, writeTextFile } from "herdr";
@@ -279,6 +279,9 @@ export const congedo = {
         // la cartella non c'è più e la sessione non ha un processo (#7506): niente da tenere vivo, e rifiutare la
         // lasciava impossibile da chiudere. Se l'ha chiusa la persona, si chiude con l'avviso "senza /fine".
         if (r?.sparita && !c.auto && dorme(s)) r = { errore: r.errore, fermata: false };
+        // /fine lavora adesso (#7492): l'attesa non consuma i tentativi, se no al quarto giro lo stop lo tagliava a
+        // metà. Vale fino a CONGEDO_MAX_MS dalla chiusura, lo stesso tetto di un /fine che non finisce.
+        const lavora = r?.inCorso === true && Date.now() - (Number(c.da) || 0) < CONGEDO_MAX_MS;
         if (r?.gia && p.fai === "fine") {
           // un'altra finestra l'ha già congedata, e /fine l'ha fatto la copia (#7536): niente secondo /fine
           registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "già fatto" });
@@ -303,11 +306,11 @@ export const congedo = {
           if (r?.errore) notify({ title: `${c.titolo ?? "Sessione"}: chiusa`, body: `Salvata con /fine, ma non riesco a eliminarla: ${r.errore}`, level: "warning" });
           scrivi(null);
           this.ricorda(c);
-        } else if (r?.irraggiungibile && p.fai === "fine" && (Number(c.tentativi) || 0) < CONGEDO_TENTATIVI) {
+        } else if (r?.irraggiungibile && p.fai === "fine" && (lavora || (Number(c.tentativi) || 0) < CONGEDO_TENTATIVI)) {
           // la macchina non risponde (#6904): /fine non è partito. Il congedo torna ad attendere e riprova dopo
           // CONGEDO_RIPROVA_MS; prima partiva subito lo stop, e la sessione si fermava senza salvataggio.
           registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "riprova", errore: r.errore });
-          scrivi({ fase: "attende", dal: Date.now(), tentativi: (Number(c.tentativi) || 0) + 1, riprova: Date.now() + CONGEDO_RIPROVA_MS, rifatta: c.rifatta === true });
+          scrivi({ fase: "attende", dal: Date.now(), tentativi: (Number(c.tentativi) || 0) + (lavora ? 0 : 1), riprova: Date.now() + CONGEDO_RIPROVA_MS, rifatta: c.rifatta === true });
         } else if (r?.errore && p.fai === "fine" && c.auto && !r.fermata) {
           // la chiusura automatica non ferma mai una sessione senza /fine (1/12/2026: "l'importante
           // è non perdere gli avanzamenti"): il congedo finisce qui, la sessione resta aperta e il giro dopo
