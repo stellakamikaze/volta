@@ -990,6 +990,13 @@ def scenario_compito(b: Banco) -> None:
     b.tasto("enter")
     nata(b, prima + 3, VINCITORE, "%s!: elenco - voce" % VINCITORE)
 
+    # il clic sull'avviso apre la sessione nata dietro (#7301)
+    schede = len([i for i in b.ids("scheda-") if i.startswith("scheda-t")])
+    time.sleep(1)   # l'avviso di questa nascita, sopra quelli di prima
+    b.clic("toast")
+    b.aspetta(lambda: len([i for i in b.ids("scheda-") if i.startswith("scheda-t")]) == schede + 1, "la scheda aperta dal clic sull'avviso")
+    b.scatto("clic-avviso-apre")
+
     schede = len([i for i in b.ids("scheda-") if i.startswith("scheda-t")])
     compito_nuovo(b, "%s: apri la scheda" % VINCITORE, "compito-r-progetto-%s" % VINCITORE)
     b.tasto("cmd-enter")
@@ -1913,6 +1920,7 @@ SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scen
 # la copia del mod nella casa di prova, mai il repository: lo scenario deve uscire rosso con quel motivo, e gli
 # scenari prima devono restare verdi. Il testo giusto sta una volta sola nel file (lo controlla anche PV06).
 VELENI = (
+    ("s1", "aperture.js", ", action: { name: `arturo.volta-${chiaveSessione(s)}` }", "", "la scheda aperta dal clic"),
     ("s1", "compito.js", '["enter", "invio"], ', "", "la nascita numero"),
     ("s1", "compito.js", '["tab", "tab"], ', "", "no field has the focus"),
     ("s1", "compito.js", "    run(comandoCompito(r, this.testo, apri));\n", "", "la nascita numero"),

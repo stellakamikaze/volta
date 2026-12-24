@@ -17,7 +17,7 @@ import { Volta } from "./volta.js";
 import { rigaMod, decodifica, leggiProvaChecklist, appesa } from "./sessioni.js";
 import { leggiGesto, leggiCompito } from "./sessioni.js";
 import { lavoraSu } from "./todo.js";
-import { apri, nuova, nuovaScheda, conversazione, SUGGERIMENTI, compito } from "./aperture.js";
+import { apri, nuova, nuovaScheda, conversazione, SUGGERIMENTI, compito, apriNata, nataDietro } from "./aperture.js";
 import { apriCompito } from "./comuni.js";
 import { leggiUnisci, leggiLotto, leggiScartaDoppione, conArturo } from "./sessioni.js";
 import { apriUnisci } from "./unisci.js";
@@ -223,6 +223,8 @@ export class Barra {
     else if (c === "volta-riprendi") this.volta.riprendiId(arg.macchina, arg.id, cx);
     else if (c === "volta-spostatutto" && !arg) apriSpostaTutto((this.volta.vis()?.sessioni ?? []).map(perSposta));
     else if (c === "volta-spostatutto") this.volta.spostaTutto(arg, cx);
+    // una sessione appena nata da ⌘N non è ancora nell'elenco: la apre chi l'ha fatta nascere (#7301)
+    else if (c === "volta" && nataDietro(arg, this.volta.dati?.sessioni)) this.lungo(c, cx, () => apriNata(arg));
     else if (c === "volta") this.volta.premiId(arg, cx);
   }
 

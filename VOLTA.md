@@ -374,7 +374,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   e HZ176.
   Più compiti di fila (21/11/2026, #6198): le sessioni nascono una alla volta, e un compito mandato durante una
   nascita aspetta il suo turno (`compitiInFila` di `aperture.js`, al più 8). Chi aspetta riceve l'avviso "Compito
-  in attesa", e quando nasce "Compito partito". La fila sta nella memoria della barra: se Volta si chiude, i
+  in attesa", e quando nasce "Compito partito", che resta 10 secondi e col clic apre la sessione (`apriNata`,
+  #7301). La fila sta nella memoria della barra: se Volta si chiude, i
   compiti non ancora nati si perdono. Il clic su una scheda nuova durante una nascita riceve ancora "Sta già
   nascendo un'altra sessione". Banco HZ193.
   Il campo è su più righe (`Textarea` di `gpui-base`) e cresce da una a sei. Da solo quel campo va a capo con

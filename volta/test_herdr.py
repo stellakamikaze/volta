@@ -2104,7 +2104,8 @@ def hz19(repo: Path, casa: Path) -> str | None:
     barra = (mod / "barra.js").read_text(encoding="utf-8")
     volta = classe_volta(mod)
     for pezzo, dove in (('import { Volta } from "./volta.js";', "barra.js"), ("this.volta.init(cx);", "barra.js"),
-                        ("this.volta.render(cx)", "barra.js"), ('else if (c === "volta") this.volta.premiId(arg, cx);', "barra.js")):
+                        ("this.volta.render(cx)", "barra.js"), ('else if (c === "volta") this.volta.premiId(arg, cx);', "barra.js"),
+                        ('else if (c === "volta" && nataDietro(arg, this.volta.dati?.sessioni)) this.lungo(c, cx, () => apriNata(arg));', "barra.js")):
         if pezzo not in barra:
             return f"{dove} senza {pezzo}"
     for pezzo in ('"volta", ...(gesto ? ["--fresca"] : []), "--scrivi"', '"porta-volta"', "if (!this.script) return null;", "if (this.inCorso) { if (gesto) this.ancora = true; return; }",
@@ -17492,14 +17493,24 @@ def hz192(repo: Path, casa: Path) -> str | None:
 
 PROVA_FILA = r"""
 import { impostaDormi } from "./dati.mjs";
-import { compito } from "./aperture.mjs";
-import { eseguiti, avvisi, shared, setShared } from "./herdr.mjs";
+import { compito, apriNata, nataDietro } from "./aperture.mjs";
+import { lanciati, eseguiti, avvisi, shared, setShared } from "./herdr.mjs";
 const caso = process.env.HZ_CASO;
 const dormite = [];
 impostaDormi((ms) => { dormite.push(ms); return new Promise((r) => setTimeout(r, ms)); });
 const x = (testo) => ({ tipo: "progetto", slug: "volta", testo, apri: false });
 const out = {};
 if (caso === "fila") out.esiti = await Promise.all([compito(x("uno")), compito(x("due")), compito({ tipo: "senza", slug: "", testo: "tre", apri: false })]);
+if (caso === "clic") {
+  await compito(x("uno"));
+  const k = avvisi[0].action?.name.replace("arturo.volta-", "");
+  out.sua = [nataDietro(k, []), nataDietro(k, [{ host: "qui", id: "ffff1111" }]), nataDietro("qui:altra", [])];
+  const prima = lanciati.length;
+  // il finto non elenca la scheda nuova: qui conta che il clic la chieda
+  impostaDormi(async () => {});
+  await apriNata(k);
+  out.clic = { prima, scheda: lanciati.slice(prima).filter((l) => /^(tab|space)\.new$/.test(l.cmd)).map((l) => l.argv?.join(" ") ?? "") };
+}
 if (caso === "occupata") {
   // la nascita di un clic finisce dopo un secondo e mezzo
   setTimeout(() => setShared("arturo.nascite", null), 1500);
@@ -17587,6 +17598,14 @@ def hz193(repo: Path, casa: Path) -> str | None:
             return f"gli esiti di tre compiti di fila: {v['esiti']}"
         if v["dopo"] is not None:
             return f"a fila finita arturo.nascite resta: {v['dopo']}"
+        # #7301: il clic su "Compito partito" apre la sessione, anche se l'elenco non la porta ancora
+        v = volta("clic")
+        if v["avvisi"][0].get("action") != {"name": "arturo.volta-qui:ffff1111"} or not str(v["avvisi"][0].get("body")).endswith("Clicca per aprirla."):
+            return f"l'avviso Compito partito non apre la sessione: {v['avvisi'][0]}"
+        if v["sua"] != [True, False, False]:
+            return f"nataDietro non distingue la sessione che l'elenco non ha ancora: {v['sua']}"
+        if v["clic"]["prima"] != 0 or len(v["clic"]["scheda"]) != 1 or "ffff1111" not in v["clic"]["scheda"][0]:
+            return f"Invio apre una scheda, o il clic sull'avviso non la apre: {v['clic']}"
         # #5586: la nascita di un clic su un'altra macchina non ferma il compito, che nasce subito qui
         v = volta("occupata", {"Torre": adesso - 60000})
         if v["nasci"] != ["/inizio volta -- uno"] or titoli(v) != ["Compito partito"] or v["dormite"]:
@@ -25959,6 +25978,9 @@ VELENI = [
     ('HZ194', 'shared/volta/mods/arturo/sposta.js', 'id("sposta-tutto").h(PULSANTE.piccolo).px(SPAZIO.m)', 'id("sposta-tutto").h(28).px(SPAZIO.m)'),
     ('HZ194', 'shared/volta/mods/arturo/comuni.js', 'id("dove-scelta").h(PULSANTE.piccolo).px(SPAZIO.m).gap(SPAZIO.s + 2)', 'id("dove-scelta").h(PULSANTE.piccolo).px(8).gap(6)'),
     ('HZ194', 'shared/volta/mods/arturo/barra.js', 'di ripartire dalla prima riga.', 'di ripartire dalla prima carta.'),
+    ('HZ193', 'shared/volta/mods/arturo/aperture.js', '  nate.set(chiaveSessione(s), { s, attach });\n', ''),
+    ('HZ193', 'shared/volta/mods/arturo/aperture.js', 'timeout: PARTITO_MS, action: { name: `arturo.volta-${chiaveSessione(s)}` } };', 'timeout: PARTITO_MS };'),
+    ('HZ19', 'shared/volta/mods/arturo/barra.js', 'else if (c === "volta" && nataDietro(arg, this.volta.dati?.sessioni)) this.lungo(c, cx, () => apriNata(arg));', ''),
     ('HZ193', 'shared/volta/mods/arturo/aperture.js', '  if (filaPasso) {\n    notify({ title: "Compito in attesa"', '  if (false) {\n    notify({ title: "Compito in attesa"'),
     ('HZ193', 'shared/volta/mods/arturo/aperture.js', '        while (inNascita(args[0])) {\n          const t0 = Date.now();', '        while (false) {\n          const t0 = Date.now();'),
     ('HZ193', 'shared/volta/mods/arturo/aperture.js', '        while (inNascita(args[0])) {\n          const t0 = Date.now();', '        while (inNascita()) {\n          const t0 = Date.now();'),

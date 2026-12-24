@@ -661,8 +661,25 @@ export const riprendiSu = (macchina, prompt, progetto, nome) => nasciSu(macchina
 // Arturo Volta funziona, e il prompt è il solo testo).
 export const conArturo = (c) => c?.capacita?.arturo !== false && (c?.arturo ?? []).some((a) => /(^|[\\/])arturo(\.cmd|\.exe)?$/.test(String(a)));
 
+// Le sessioni nate dietro, per il clic sull'avviso "Compito partito" (#7301): l'elenco della sonda le porta solo al
+// giro dopo, e fino ad allora il clic non troverebbe niente. L'avviso resta PARTITO_MS invece dei 5 s di Herdr.
+const PARTITO_MS = 10000;
+const nate = new Map();
+function alClic(s, attach) {
+  nate.set(chiaveSessione(s), { s, attach });
+  return { timeout: PARTITO_MS, action: { name: `arturo.volta-${chiaveSessione(s)}` } };
+}
+export const nataDietro = (k, elenco) => nate.has(k) && !(elenco ?? []).some((x) => chiaveSessione(x) === k);
+export async function apriNata(k) {
+  const n = nate.get(k);
+  nate.delete(k);
+  const v = await apriSessione(n.s, n.attach, true);
+  if (v.errore) notify({ title: "La sessione è nata, ma non si apre", body: v.errore, level: "error" });
+  v.veglia?.then((x) => { if (x?.errore) notify({ title: "La sessione nuova non resta aperta", body: x.errore, level: "warning" }); }).catch(() => {});
+}
+
 // `dietro` (⌘N con Invio, #6186): la sessione nasce e lavora in background senza una scheda, e la finestra
-// resta dov'è; un avviso dice dove è nata, e la riga compare nell'elenco e nell'Orchestratore.
+// resta dov'è; un avviso dice dove è nata e col clic la apre, e la riga compare nell'elenco e nell'Orchestratore.
 // `pulita` (la scheda nuova di ⌘T): la sessione nasce nel progetto ma senza prompt, nemmeno /inizio.
 export async function nasciSu(macchina, prompt, progetto, nomeScheda = null, copia = null, dietro = false, pulita = false) {
   const dico = (titolo, errore, level = "error") => {
@@ -699,7 +716,8 @@ export async function nasciSu(macchina, prompt, progetto, nomeScheda = null, cop
       // la nascita accende il servizio di Claude su quella macchina: il clic dopo salta prepara (step 5)
       servizioVisto(macchina);
       if (dietro) {
-        notify({ title: "Compito partito", body: avvisoCompito(progetto ? nomeProgettoDi(progetto) : null, nomeMacchina(macchina)), level: "info" });
+        notify({ title: "Compito partito", body: `${avvisoCompito(progetto ? nomeProgettoDi(progetto) : null, nomeMacchina(macchina))} Clicca per aprirla.`, level: "info",
+          ...alClic({ id: nata.id, sessionId: nata.sessionId, nome: progetto ?? pulito(prompt), progetto, questa: macchina === "qui", host: macchina }, nata.attach) });
         return { ok: true, id: nata.id };
       }
       const nome = nomeScheda ?? progetto ?? (prompt ? pulito(prompt) : `Richiesta su ${nomeMacchina(macchina)}`);
