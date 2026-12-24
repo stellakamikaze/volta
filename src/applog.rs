@@ -48,13 +48,15 @@ pub struct Log {
     max: u64,
     file: Option<File>,
     len: u64,
+    /// After a refused rotation: the length to pass before trying again.
+    retry: u64,
 }
 
 impl Log {
     /// Opens (and creates) the log; a file already past `max` rotates first.
     pub fn open(dir: PathBuf, max: u64) -> io::Result<Log> {
         std::fs::create_dir_all(&dir)?;
-        let mut log = Log { dir, max, file: None, len: 0 };
+        let mut log = Log { dir, max, file: None, len: 0, retry: 0 };
         let len = std::fs::metadata(nth(&log.dir, 0)).map(|m| m.len()).unwrap_or(0);
         if len >= max {
             log.rotate();
@@ -71,20 +73,30 @@ impl Log {
     }
 
     /// volta.log → volta.1.log → … → volta.KEPT.log, the oldest dropped. Never fails: a rename the
-    /// system refuses leaves the files as they are, and writing goes on in the same file.
+    /// system refuses leaves the files as they are, and writing goes on in the same file. The live file
+    /// moves first: on Windows another program may hold it, and every line would then drop an old file
+    /// and shift the others for nothing (#7081). The next try comes after another tenth of `max`.
     fn rotate(&mut self) {
         self.file = None; // Windows does not rename an open file
+        let (live, aside) = (nth(&self.dir, 0), self.dir.join("volta.rotating.log"));
+        if std::fs::rename(&live, &aside).is_err() {
+            let len = std::fs::metadata(&live).map(|m| m.len()).unwrap_or(0);
+            self.retry = len + self.max / 10;
+            return;
+        }
+        self.retry = 0;
         let _ = std::fs::remove_file(nth(&self.dir, KEPT));
-        for n in (0..KEPT).rev() {
+        for n in (1..KEPT).rev() {
             let from = nth(&self.dir, n);
             if from.exists() {
                 let _ = std::fs::rename(&from, nth(&self.dir, n + 1));
             }
         }
+        let _ = std::fs::rename(&aside, nth(&self.dir, 1));
     }
 
     pub fn write_line(&mut self, buf: &[u8]) -> io::Result<()> {
-        if self.len > 0 && self.len + buf.len() as u64 > self.max {
+        if self.len > 0 && self.len + buf.len() as u64 > self.max.max(self.retry) {
             self.rotate();
             self.reopen()?;
         }
@@ -151,6 +163,31 @@ mod tests {
         assert!(!nth(&d, KEPT + 1).exists());
         assert!(std::fs::read_to_string(nth(&d, 0)).unwrap().contains("riga 39"));
         assert!(std::fs::read_to_string(nth(&d, 1)).unwrap().contains("riga 3"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    /// #7081: a live file that cannot move costs no old file, and rotation starts again when it can.
+    #[test]
+    fn a_refused_rotation_keeps_the_old_files() {
+        let d = tmp("rifiuta");
+        let mut log = Log::open(d.clone(), 100).unwrap();
+        for n in 1..=KEPT {
+            std::fs::write(nth(&d, n), format!("vecchio {n}")).unwrap();
+        }
+        // a folder with a file in it, where the live file would go: the rename is refused on every system
+        let wall = d.join("volta.rotating.log");
+        std::fs::create_dir_all(wall.join("x")).unwrap();
+        for i in 0..40 {
+            log.write_line(format!("riga {i:02} ..............\n").as_bytes()).unwrap();
+        }
+        for n in 1..=KEPT {
+            assert_eq!(std::fs::read_to_string(nth(&d, n)).unwrap(), format!("vecchio {n}"));
+        }
+        assert_eq!(std::fs::read_to_string(nth(&d, 0)).unwrap().lines().count(), 40, "no line is lost");
+        std::fs::remove_dir_all(&wall).unwrap();
+        log.write_line(b"dopo\n").unwrap();
+        assert_eq!(std::fs::read_to_string(nth(&d, 0)).unwrap(), "dopo\n");
+        assert_eq!(std::fs::read_to_string(nth(&d, 2)).unwrap(), "vecchio 1");
         let _ = std::fs::remove_dir_all(&d);
     }
 
