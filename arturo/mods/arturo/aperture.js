@@ -721,7 +721,7 @@ export async function nasciSu(macchina, prompt, progetto, nomeScheda = null, cop
 
 // Quanto dura al massimo una nascita: l'attesa della sonda (TETTI.comandi.nasci) più un minuto per
 // l'aggancio della scheda.
-const NASCITA_MAX = tettoDi("nasci") + 60000;
+export const NASCITA_MAX = tettoDi("nasci") + 60000;
 
 // Le nascite in corso, una per macchina (#5586, 27/11/2026). shared arturo.nascite è { <macchina>: da },
 // con "qui" per questa macchina e l'host di Herdr per le altre (gli stessi nomi di "Nasce su"). Una nascita

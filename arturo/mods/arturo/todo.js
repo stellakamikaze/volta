@@ -11,8 +11,8 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, spaces, shared, setShared, notify, layout } from "herdr";
-import { todo, todoDi, TUTTI, slug, spazioOvunque, statoSpazio, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
-import { apri } from "./aperture.js";
+import { todo, todoDi, ARTURO_MAX_MS, TUTTI, slug, spazioOvunque, statoSpazio, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
+import { apri, NASCITA_MAX } from "./aperture.js";
 import { ICONA, capsula, colore, gesto, pulsante } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PALLINO, ICONA_MISURA } from "./misure.js";
 import { partenza } from "./partenza.js";
@@ -21,11 +21,14 @@ import { fatto, inizia, scarta, ancoraFatti } from "./azioni.js";
 import { codaMostrata } from "./tessere.js";
 import { ListaDavanti } from "./listaui.js";
 import { apriMenu, apriNuovo, scrivi } from "./menu.js";
-import { toccoDoppio, GIUDICE_TOCCO_MS } from "./sessioni.js";
+import { toccoDoppio, GIUDICE_TOCCO_MS, lascia } from "./sessioni.js";
 
 const ORDINE = ["tu", "decidi", "io", "fermo"];
 // La casella per segnare fatto un todo: un bersaglio da cliccare, più grande delle icone della scala.
 const CASELLA = 18;
+// Quanto dura al massimo lavoraSu: la scrittura del todo, poi la nascita della sessione. Mandare il testo a una
+// sessione aperta dura meno.
+const LAVORA_MAX = ARTURO_MAX_MS + NASCITA_MAX;
 
 // Claude parte su un todo del progetto (slug): prima il todo passa in corso, poi Claude parte. Lo usano Lavoraci e
 // il menu "Chi lo fa", che passa dalla barra (#6981). Se il todo è cambiato nel frattempo (codice 2) Claude non
@@ -59,7 +62,7 @@ export class Todo {
     this.fatti = new Set();
     this.scartati = new Set();  // scartati dalla riga, finché la rilettura non li toglie dall'elenco
     this.toccoS = null;         // il primo clic su Scarta, che aspetta il secondo
-    this.partiti = new Set();   // i todo che Lavoraci sta dando a Claude
+    this.partiti = {};          // i todo che Lavoraci sta dando a Claude: { numero: ora della partenza }
     this.sessione = null;
     cx.timer.every(1500, (cx) => {
       const p = this.attivo();
@@ -146,14 +149,17 @@ export class Todo {
     return this.toccoS?.chiave === item.id && Date.now() - this.toccoS.ora <= GIUDICE_TOCCO_MS;
   }
 
+  inViaggio(id) { return Date.now() - (this.partiti[id] ?? 0) < LAVORA_MAX; }
+
   // Lavoraci: il pannello si rilegge alla fine, anche quando Claude non è partito. Finché il todo è in viaggio un
-  // altro clic non fa niente: un doppio clic lo mandava due volte alla sessione (24/12/2026, #6981).
+  // altro clic non fa niente: un doppio clic lo mandava due volte alla sessione (24/12/2026, #6981). Una consegna che
+  // non torna mai (un'interruzione salta il finally, #7296) blocca il todo solo fino a LAVORA_MAX.
   lavoraci(item, cx) {
-    if (this.partiti.has(item.id)) return;
-    this.partiti.add(item.id);
+    if (this.inViaggio(item.id)) return;
+    const ora = this.partiti[item.id] = Date.now();
     const progetto = this.progettoDi(item);
     cx.spawn(async (cx) => {
-      try { await lavoraSu(progetto, item); } finally { this.partiti.delete(item.id); }
+      try { await lavoraSu(progetto, item); } finally { lascia(this, "partiti", ora, item.id); }
       this.carica(cx);
     });
   }
