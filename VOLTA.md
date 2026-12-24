@@ -870,8 +870,8 @@ Apple Silicon con Claude Code e il plugin pubblico di Arturo, senza Tailscale.
 ### Il canale dell'app (#6217)
 
 `app_releases()` in `src/update.rs` sceglie il canale a ogni controllo, in quest'ordine: la variabile
-`VOLTA_RELEASES_URL`, poi `app_canale` di `arturo.json` nella casa dell'app, poi l'indirizzo scritto nella
-build. Un file assente o rotto, o un valore vuoto, vale come nessun canale. La stessa build serve le
+`VOLTA_RELEASES_URL` (una build di rilascio la ignora, #6902), poi `app_canale` di `arturo.json` nella casa
+dell'app, poi l'indirizzo scritto nella build. Un file assente o rotto, o un valore vuoto, vale come nessun canale. La stessa build serve le
 macchine di chi mantiene Volta e i tester: a un tester `app_canale` indica lo specchio locale (`file://…`). Test:
 `app_channel_env_wins_then_arturo_json_then_build`, `check_from_reads_a_file_channel`.
 
@@ -885,8 +885,10 @@ non risponde. Le Releases di GitHub sono piatte per tag, senza la cartella `app/
 | finisce in `/releases/latest/download` | `<canale>/latest.json` | `<repo>/releases/download/v<versione>/changelog.md` |
 | ogni altro (rete Tailscale, `file://` dei tester) | `<canale>/app/latest.json` | `<canale>/app/<versione>/changelog.md` |
 
-L'indirizzo del pacchetto resta quello assoluto scritto in `latest.json`. `curl` segue i redirect di GitHub
-(`-L`). `file_canale()` di `arturo/volta_mod.py` usa la stessa regola per `sposta_app()` e
+L'indirizzo del pacchetto resta quello assoluto scritto in `latest.json`, e deve stare sullo stesso host del
+canale. `origin()` accetta solo https, `file://` (lo specchio) e http su `127.0.0.1` con la porta (i test); anche
+`volta/install.sh` scarica solo da https o `file://` (#6902, #6893, 24/12/2026, banco VI16). `curl` segue i
+redirect di GitHub (`-L`), mai verso http. `file_canale()` di `arturo/volta_mod.py` usa la stessa regola per `sposta_app()` e
 `versione_canale_app()`. Le macchine di oggi hanno tutte `app_canale`, quindi il cambio non le tocca.
 Test: `channel_url_maps_github_releases_and_app_folders`, `check_from_reads_a_github_channel` (server locale),
 VM79 in `volta/test-volta-mod.py`.

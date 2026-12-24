@@ -83,7 +83,7 @@ fn releases() -> String {
 }
 
 /// Volta: the app comes from its own channel, the core still from Herdr's.
-/// `VOLTA_RELEASES_URL` at run time (tests), else `app_canale` in the app home's
+/// `VOLTA_RELEASES_URL` at run time (tests; a release build ignores it, #6902), else `app_canale` in the app home's
 /// `arturo.json` (a beta tester's local mirror), else at build time, else the public
 /// repo's GitHub Releases (F7: a private mirror answers only inside its own network).
 const VOLTA_RELEASES: &str = match option_env!("VOLTA_RELEASES_URL") {
@@ -92,7 +92,7 @@ const VOLTA_RELEASES: &str = match option_env!("VOLTA_RELEASES_URL") {
 };
 
 fn app_releases() -> String {
-    app_channel(std::env::var("VOLTA_RELEASES_URL").ok(), &crate::mods::app_dir().join("arturo.json"))
+    app_channel(std::env::var("VOLTA_RELEASES_URL").ok().filter(|_| !RELEASE), &crate::mods::app_dir().join("arturo.json"))
 }
 
 fn app_channel(env: Option<String>, config: &Path) -> String {
@@ -564,6 +564,9 @@ fn latest_app(releases: &str) -> Result<Option<AppRelease>, String> {
     let (Some(url), Some(sha)) = (entry["url"].as_str(), entry["sha256"].as_str()) else {
         return Ok(None);
     };
+    if origin(url)? != origin(releases)? {
+        return Err(format!("{path}: the package is not on the channel's host: {url}"));
+    }
     Ok(Some(AppRelease { version: version.into(), url: url.into(), sha: sha.into() }))
 }
 
@@ -571,7 +574,7 @@ fn latest_app(releases: &str) -> Result<Option<AppRelease>, String> {
 /// `release`: this is a release build (RELEASE), which takes only Volta's signature.
 fn unpack(url: &str, sha: &str, work: &Path, release: bool) -> Result<PathBuf, String> {
     let tarball = work.join("app.tar.gz");
-    run(crate::spawn::command(system("curl")).args(["-fsSL", "--max-time", "600", "-o"]).arg(&tarball).arg(url))?;
+    run(curl(url, "600")?.arg("-o").arg(&tarball))?;
     let bytes = std::fs::read(&tarball).map_err(|e| e.to_string())?;
     if sha256(&bytes) != sha.to_ascii_lowercase() {
         return Err("the download is damaged (checksum mismatch)".into());
@@ -678,8 +681,31 @@ pub(crate) fn sha256(bytes: &[u8]) -> String {
     sha2::Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
+/// Volta (#6902): the scheme and the host of an address the app may download from, in lower case. Only
+/// https, a `file://` mirror (no host) and http on this same machine (tests): anything else is refused,
+/// an address without a scheme too, so curl never reads one as an option.
+fn origin(url: &str) -> Result<(&'static str, String), String> {
+    let refused = || format!("only https or file addresses are allowed: {url}");
+    let (scheme, rest) = url.split_once("://").ok_or_else(refused)?;
+    let host = rest.split(['/', '?', '#', '\\']).next().unwrap_or_default().to_ascii_lowercase();
+    match scheme.to_ascii_lowercase().as_str() {
+        "https" if !host.is_empty() => Ok(("https", host)),
+        "file" if host.is_empty() => Ok(("file", host)),
+        "http" if host.strip_prefix("127.0.0.1:").is_some_and(|port| port.parse::<u16>().is_ok()) => Ok(("http", host)),
+        _ => Err(refused()),
+    }
+}
+
+/// curl on an address `origin` allows. A redirect keeps its scheme: https never falls back to http.
+fn curl(url: &str, seconds: &str) -> Result<Command, String> {
+    let scheme = format!("={}", origin(url)?.0);
+    let mut command = crate::spawn::command(system("curl"));
+    command.args(["-fsSL", "--max-time", seconds, "--proto", &scheme, "--proto-redir", &scheme, "--url", url]);
+    Ok(command)
+}
+
 fn curl_text(url: &str) -> Result<String, String> {
-    let out = crate::spawn::command(system("curl")).args(["-fsSL", "--max-time", "30", url]).stdin(Stdio::null()).output().map_err(|e| format!("curl: {e}"))?;
+    let out = curl(url, "30")?.stdin(Stdio::null()).output().map_err(|e| format!("curl: {e}"))?;
     if !out.status.success() {
         return Err(format!("{url}: {}", String::from_utf8_lossy(&out.stderr).trim()));
     }
@@ -1325,6 +1351,46 @@ mod tests {
         for broken in ["", "{", "[]", r#"{"ripresa":true}"#, r#"{"app_canale":""}"#, r#"{"app_canale":"  "}"#, r#"{"app_canale":7}"#] {
             std::fs::write(&config, broken).unwrap();
             assert_eq!(app_channel(None, &config), VOLTA_RELEASES, "{broken}");
+        }
+        std::fs::remove_dir_all(work).unwrap();
+    }
+
+    // Volta (#6902)
+    #[test]
+    fn downloads_only_from_https_a_mirror_or_this_machine() {
+        assert_eq!(origin("https://GitHub.com/o/r"), Ok(("https", "github.com".into())));
+        assert_eq!(origin("file:///tmp/canale"), Ok(("file", String::new())));
+        assert_eq!(origin("http://127.0.0.1:8080/x"), Ok(("http", "127.0.0.1:8080".into())));
+        for bad in [
+            "http://github.com/o/r", "http://127.0.0.1", "http://127.0.0.1:80@evil.example/x", "http://127.0.0.1:1.evil.example/",
+            "ftp://github.com/x", "file://host/share", "https:///x", "-K/tmp/config", "--output=/tmp/x", "github.com/x", "",
+        ] {
+            assert!(origin(bad).is_err(), "{bad}");
+            assert!(curl(bad, "1").is_err(), "{bad}");
+        }
+        assert_ne!(origin("https://github.com@evil.example/x").unwrap(), origin("https://github.com/x").unwrap());
+        let command = curl("https://github.com/x", "1").unwrap();
+        let args: Vec<_> = command.get_args().map(|a| a.to_string_lossy().into_owned()).collect();
+        for pair in [["--proto", "=https"], ["--proto-redir", "=https"], ["--url", "https://github.com/x"]] {
+            assert!(args.windows(2).any(|w| w == pair), "{pair:?} in {args:?}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_package_off_the_channel_s_host_is_refused() {
+        let work = std::env::temp_dir().join(format!("volta-host-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&work);
+        std::fs::create_dir_all(work.join("app")).unwrap();
+        let channel = format!("file://{}", work.display());
+        let offer = |url: &str| {
+            let manifest = serde_json::json!({ "version": "99.0.0", "targets": { (target()): { "url": url, "sha256": "0" } } });
+            std::fs::write(work.join("app/latest.json"), manifest.to_string()).unwrap();
+            latest_app(&channel)
+        };
+        assert!(matches!(offer("file:///tmp/app.tar.gz"), Ok(Some(_))));
+        for url in ["https://evil.example/app.tar.gz", "http://evil.example/app.tar.gz", "-K/tmp/config"] {
+            assert!(offer(url).is_err(), "{url}");
         }
         std::fs::remove_dir_all(work).unwrap();
     }
