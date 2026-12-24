@@ -80,6 +80,9 @@ export function instrada(c) {
   // "scheda-aperta-<righe>" e "scheda-mandata-<scelte>": l'uso delle schede (schedaui.js), per il registro eventi.
   const us = /^scheda-(aperta|mandata)-(\d+)$/.exec(c);
   if (us) return { verbo: "scheda-uso", arg: { azione: us[1], righe: Number(us[2]) }, lungo: false };
+  // "piano-partito-<todo>" e "piano-fallito-<todo>": l'uso di "Lavoraci con un piano" (todo.js), per il registro eventi.
+  const up = /^piano-(partito|fallito)-(\d+)$/.exec(c);
+  if (up) return { verbo: "piano-uso", arg: { azione: up[1], righe: Number(up[2]) }, lungo: false };
   if (c === "settimana") return { verbo: "settimana", arg: null, lungo: false };
   // "guida" e "guida<N>": la guida, alla pagina N (da 1).
   if (/^guida\d?$/.test(c)) return { verbo: "guida", arg: Math.max(0, Number(dopo("guida") || 1) - 1), lungo: false };
@@ -201,7 +204,7 @@ const PARTI_USO = {
   settimana: ["settimana"],
   guida: ["guida"],
 };
-const SERVIZIO = new Set([PING, "rileggi-progetti", "scheda-uso", "versione", "dati-uso"]);
+const SERVIZIO = new Set([PING, "rileggi-progetti", "scheda-uso", "piano-uso", "versione", "dati-uso"]);
 export function parteUso(verbo) {
   if (!verbo || SERVIZIO.has(verbo) || verbo.endsWith("-prova")) return false;
   return Object.keys(PARTI_USO).find((k) => PARTI_USO[k].includes(verbo)) ?? null;
