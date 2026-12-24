@@ -117,7 +117,16 @@ pub(crate) fn microphone_state(address: &str) -> (bool, bool) {
         return (false, false);
     }
     let dir = microphone_dir();
-    (dir.join("microfono.sock").exists(), dir.join("microfono.pronto").exists())
+    (listens(&dir.join("microfono.sock")), dir.join("microfono.pronto").exists())
+}
+
+/// Volta (#7081): whether a program listens on the socket. A bridge that dies leaves its file behind, and
+/// with `exists()` every held space waited a second and a half for it. `connect` sends nothing.
+fn listens(_socket: &std::path::Path) -> bool {
+    #[cfg(unix)]
+    return std::os::unix::net::UnixDatagram::unbound().is_ok_and(|s| s.connect(_socket).is_ok());
+    #[cfg(not(unix))]
+    false
 }
 
 /// Volta: whether the bridge described by `m` (shared `arturo.microfono`) serves the terminal at `address`.
@@ -126,9 +135,12 @@ fn serves(m: Option<&serde_json::Value>, address: &str) -> bool {
 }
 
 /// Volta (#6757): one message to the bridge. Without a bridge there is no socket: the error is ignored.
+/// Never blocks: a bridge that stopped reading fills its queue, and the window would hang (#7081).
 pub(crate) fn microphone_signal(_msg: &[u8]) {
     #[cfg(unix)]
-    if let Ok(s) = std::os::unix::net::UnixDatagram::unbound() {
+    if let Ok(s) = std::os::unix::net::UnixDatagram::unbound()
+        && s.set_nonblocking(true).is_ok()
+    {
         let _ = s.send_to(_msg, microphone_dir().join("microfono.sock"));
     }
 }
@@ -197,6 +209,20 @@ mod tests {
         assert!(!super::serves(Some(&m), "t3"), "a local terminal (a shell, vim) types its spaces as before");
         assert!(!super::serves(Some(&serde_json::json!({"stato": "attivo", "macchina": "studio"})), "studio/t21"), "no terminal named: no one holds the bridge");
         assert!(!super::serves(None, "studio/t21"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn held_space_ignores_the_socket_of_a_dead_bridge() {
+        let socket = std::env::temp_dir().join(format!("volta-mic-{}.sock", std::process::id()));
+        let _ = std::fs::remove_file(&socket);
+        assert!(!super::listens(&socket), "no file");
+        let bridge = std::os::unix::net::UnixDatagram::bind(&socket).unwrap();
+        assert!(super::listens(&socket));
+        drop(bridge);
+        assert!(socket.exists(), "the file stays");
+        assert!(!super::listens(&socket), "and nobody reads it");
+        std::fs::remove_file(&socket).unwrap();
     }
 
     #[test]

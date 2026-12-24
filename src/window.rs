@@ -2380,7 +2380,8 @@ impl AppWindow {
         // VOLTA: every machine's time starts now, not after the one before it.
         // The replies and the writes run at once, so quitting waits at most 2 s
         // for all the other machines together (10 s for this one), not 2 s for
-        // each machine that is off (26/11/2026, #6703).
+        // each machine that is off (26/11/2026, #6703). A write that starts late, after a slow
+        // reply of this machine, still has half a second: with none its layout was lost (#7081).
         let start = Instant::now();
         let deadline = |remote: bool| start + Duration::from_secs(if remote { 2 } else { 10 });
         while let Some(address) = self.pending_terminals.keys().next().cloned() {
@@ -2413,7 +2414,8 @@ impl AppWindow {
             let work = crate::mirror_sync::Work { machine: machine.clone(), version: slot.version, write: Some(doc) };
             let core = self.core.clone();
             writes.push(std::thread::spawn(move || {
-                crate::mirror_sync::round_timeout(&core, work, deadline.saturating_duration_since(Instant::now()))
+                let left = deadline.saturating_duration_since(Instant::now()).max(Duration::from_millis(500));
+                crate::mirror_sync::round_timeout(&core, work, left)
             }));
         }
         for write in writes {
