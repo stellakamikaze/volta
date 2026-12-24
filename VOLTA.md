@@ -7,6 +7,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 
 - Ramo `volta`: l'ultimo tag di Herdr (`upstream`) più una serie corta di patch, una per tema
   (nome e icona, canale di aggiornamento, firma locale, NOTICE). L'elenco sta in `NOTICE`.
+- Una modifica grossa a un file di Herdr sta in un file nostro, e in quello di Herdr resta solo la chiamata
+  (#7024): `src/volta_microfono.rs`, `src/volta_eventi.rs`, `src/volta_marchio.rs` (nome e testi di `window.rs`).
+  Un testo nuovo della finestra va in `volta_marchio.rs`.
 - Restano di Herdr, per compatibilità: la CLI `herdr-app`, `herdr-core` e `hc`, `~/.config/herdr-app`,
   l'API dei mod e i layout. `volta` è un alias di `herdr-app`.
 - Restano col nome vecchio, perché macOS e Windows ci legano permessi e attività: l'id del pacchetto
@@ -801,7 +804,7 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
   ogni file cambiato lo dichiara): un file in più o in meno ferma la corsa con ERRORE e dice quale. Sul tag
   nuovo l'elenco si rifà con `git diff --name-only <tag> HEAD -- '*.rs'` (#6423, banco VS14). Lo stesso
   confronto sul ramo vero parte in `volta.yml` su ogni pull request (banco NT01-NT03 in `volta/test-volta-notice.py`).
-  Prima del push lancia i test Rust delle parti di Volta (`update`, `prova`, `volta_eventi` e `volta_microfono` in `herdr-app`,
+  Prima del push lancia i test Rust delle parti di Volta (`update`, `prova`, `volta_eventi`, `volta_marchio` e `volta_microfono` in `herdr-app`,
   `quickjs` e registro degli elementi in `herdr-shell`). Un rosso ferma la corsa: resta pubblicata la versione di
   prima, e `VOLTA_AVVISO` parte una volta per tag (banco VS19).
 - Su Windows l'app non si aggiorna da sola: `app_windows()` di `volta_mod.py` confronta `herdr-app --version`
