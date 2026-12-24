@@ -228,6 +228,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   il prompt (`uscitaIntatta`), e una lettura dell'elenco partita dopo dice che la sessione è viva
   (`passoDavanti`). Una sessione chiusa apposta resta chiusa. L'uscita ha due forme: "has exited." e "has exited —
   run `claude attach`…". Banco HZ358.
+- Il clic su una sessione che gira nel core senza un pannello (24/12/2026, #7042), come dopo `hc run --bg claude`:
+  `daiScheda` di `volta.js` le dà una scheda con `terminal.keep`, nello spazio del progetto e sulla sua macchina;
+  senza spazi là la mostra con `terminal.peek`. L'avviso "nel suo Terminale" resta per chi gira fuori dal core. Banco HZ374.
 - La ripresa dopo lo stop non crea una copia (18/12/2026, #7651): dopo `claude stop` l'elenco toglie subito il pid,
   ma il processo vive ancora circa un secondo, e `claude --bg --resume` in quel momento dice "already running" e
   copia la conversazione. Lo stop che passa da `PRIMA` di `volta_sonda.py` torna a processo finito, al più dopo
