@@ -5,7 +5,7 @@
 // importa da qui.
 
 import { exec, readTextFile, home, hc, spaces, agents, run, notify, shared, setShared, terminals, focused } from "herdr";
-import { macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, suaScheda, unaPerConversazione, titoloFork, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, slug, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, daAgganciare, gruppi, visibili, tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, sa, normalizza, senzaArturo, GUARDATA } from "./sessioni.js";
+import { macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, suaScheda, unaPerConversazione, titoloFork, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, slug, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, daAgganciare, gruppi, visibili, tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, testoObiettivo, promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, sa, normalizza, senzaArturo, GUARDATA } from "./sessioni.js";
 import { ETICHETTA, SPAZIO_LIBERO, altreMacchine, arturo, cacheVolta, canonico, chiudiSchede, comando, config, dove, elencoVolta, esito, ioQui, libero, mostra, nomeMacchina, nuda, pausa, prima, registra, richiesta, schedaAgganciata, schedeDi, schedeDiClaude, spazio, spazioOvunque, statoAgganciata, trovaProgetti } from "./dati.js";
 
 // La sessione agganciata nella scheda `g` come la elenca Volta (sessioni.json in cacheVolta()), o null.
@@ -117,6 +117,16 @@ async function apriSpazio(nome, todoScelto) {
   const d = dove();
   const sua = d === "qui" ? macchinaDelProgetto(shared("arturo.progetti")?.[nome]?.macchine, shared("arturo.volta.macchine")) : null;
   return nasciSu(sua ?? d, prompt, nome);
+}
+
+// "Lavoraci con un piano" del pannello Da fare (24/12/2026): sempre una sessione nuova, anche con una già aperta sul
+// progetto. L'obiettivo di /goal occupa la sessione fino alla fine, e toglierebbe quello che ci fosse già.
+// Torna { ok, id } o { errore, id? }: con l'id la sessione è nata, anche se la sua scheda non si apre.
+export function apriPiano(nome, ids) {
+  nome = canonico(nome);
+  const d = dove();
+  const sua = d === "qui" ? macchinaDelProgetto(shared("arturo.progetti")?.[nome]?.macchine, shared("arturo.volta.macchine")) : null;
+  return nasciSu(sua ?? d, testoObiettivo(nome, ids), nome, ids.length === 1 ? `Piano sul todo #${ids[0]}` : `Piano su ${ids.length} todo`);
 }
 
 // Il clic sul gruppo di un progetto nella colonna di Volta (#6686, 26/11/2026): mostra come schede tutte le
@@ -708,7 +718,7 @@ export async function nasciSu(macchina, prompt, progetto, nomeScheda = null, cop
       // la veglia non tiene occupata la nascita: se Claude non resta nella scheda arriva un avviso
       v.veglia?.then((x) => { if (x?.errore) notify({ title: "La sessione nuova non resta aperta", body: x.errore, level: "warning" }); })
         .catch((e) => registra("aggancio fallito", { macchina, sid: nata.id, errore: String(e?.message ?? e) }));
-      return v.errore ? dico("La sessione è nata, ma non si apre", v.errore) : { ok: true, id: nata.id };
+      return v.errore ? { ...dico("La sessione è nata, ma non si apre", v.errore), id: nata.id } : { ok: true, id: nata.id };
     }
     return dico(`La sessione non nasce su ${nomeMacchina(macchina)}`, nata.errore ?? "nessuna risposta");
   } catch (e) {
