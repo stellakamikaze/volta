@@ -25,7 +25,7 @@ Nel Terminale:
 curl -fsSL https://github.com/stellakamikaze/volta/releases/latest/download/install.sh | sh
 ```
 
-L'installatore controlla prima i prerequisiti: se ne manca qualcuno li elenca tutti insieme, ognuno col suo rimedio, e si ferma senza installare niente. Poi scarica l'app, controlla sha256 e la firma col certificato di Volta, e la mette in `~/Applications/Volta.app`. Se il core di Herdr non c'è, installa anche quello; poi installa il mod di Volta e apre la finestra. I progetti stanno in `~/Progetti`, una sottocartella per progetto, a meno che tu non abbia già scelto un'altra cartella.
+L'installatore controlla prima i prerequisiti: se ne manca qualcuno li elenca tutti insieme, ognuno col suo rimedio, e si ferma senza installare niente. Poi scarica l'app, controlla sha256 e la firma col certificato di Volta, e la mette in `~/Applications/Volta.app`. Se il core di Herdr non c'è, installa anche quello da `releases.herdr.dev`, il sito di Herdr: lì ci si fida degli autori di Herdr, perché Volta non controlla quella firma. Poi installa il mod di Volta e apre la finestra. I progetti stanno in `~/Progetti`, una sottocartella per progetto, a meno che tu non abbia già scelto un'altra cartella.
 
 Il comando si può rilanciare quando vuoi, perché l'app già installata e le tue scelte restano dove sono. I messaggi sono in italiano se il sistema è in italiano, altrimenti in inglese.
 

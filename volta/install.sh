@@ -32,6 +32,9 @@ case "$lingua" in it*) it=1 ;; *) it=0 ;; esac
 say() { printf '%s\n' "$*"; }
 # m "<italiano>" "<inglese>": la frase nella lingua della persona
 m() { if [ "$it" = 1 ]; then say "$1"; else say "$2"; fi; }
+# scarica <indirizzo> <file>: solo https, o file:// per uno specchio, anche dopo un rinvio (#6893). L'indirizzo
+# viene da latest.json: --url non lo fa mai leggere come un'opzione di curl
+scarica() { curl -fsSL --proto '=https,file' --proto-redir '=https' -o "$2" --url "$1" </dev/null; }
 # non_scritto "<italiano>" "<inglese>" "<motivo>": tar, cp o mv falliti, quasi sempre per il disco pieno
 non_scritto() {
   m "VOLTA ERRORE: $1: $3. Controlla lo spazio libero sul disco, poi rilancia questo comando." \
@@ -216,7 +219,7 @@ PY
     esac
     rm -rf "$lavoro"
     mkdir -p "$lavoro"
-    scarico=$(curl -fsSL "$indice" -o "$lavoro/latest.json" 2>&1 </dev/null) || {
+    scarico=$(scarica "$indice" "$lavoro/latest.json" 2>&1) || {
       m "VOLTA ERRORE: non riesco a leggere $indice: $scarico" "VOLTA ERROR: cannot read $indice: $scarico"; exit 1; }
     voce=$("$py" -c 'import json, re, sys
 m = json.load(open(sys.argv[1], encoding="utf-8"))
@@ -230,7 +233,7 @@ print("%s %s %s" % (ver, sha, url) if ok else "")' "$lavoro/latest.json" 2>/dev/
     resto=${voce#* }
     sha=${resto%% *}
     url=${resto#* }
-    scarico=$(curl -fsSL "$url" -o "$lavoro/$PACCO" 2>&1 </dev/null) || {
+    scarico=$(scarica "$url" "$lavoro/$PACCO" 2>&1) || {
       m "VOLTA ERRORE: non riesco a scaricare $url: $scarico" "VOLTA ERROR: cannot download $url: $scarico"; exit 1; }
     preso=$("$py" -c 'import hashlib, sys; print(hashlib.sha256(open(sys.argv[1], "rb").read()).hexdigest())' "$lavoro/$PACCO")
     if [ "$preso" != "$sha" ]; then
@@ -274,7 +277,7 @@ print("%s %s %s" % (ver, sha, url) if ok else "")' "$lavoro/latest.json" 2>/dev/
   if ! command -v hc >/dev/null 2>&1 && [ ! -x "$HOME/.local/bin/hc" ] && [ ! -x "$HOME/.local/bin/herdr-core" ]; then
     m "VOLTA: installo il core di Herdr, che tiene vivi i terminali..." \
       "VOLTA: installing the Herdr core, which keeps the terminals alive..."
-    if curl -fsSL "$releases/core/install.sh" -o "$cache/core-install.sh" && sh "$cache/core-install.sh" </dev/null >/dev/null 2>&1; then :
+    if scarica "$releases/core/install.sh" "$cache/core-install.sh" 2>/dev/null && sh "$cache/core-install.sh" </dev/null >/dev/null 2>&1; then :
     else m "VOLTA NOTA: il core non si è installato. Volta lo propone alla prima apertura." \
       "VOLTA NOTE: the core did not install. Volta offers it when it first opens."; fi
     rm -f "$cache/core-install.sh"

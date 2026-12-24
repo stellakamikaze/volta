@@ -25,7 +25,7 @@ In Terminal:
 curl -fsSL https://github.com/stellakamikaze/volta/releases/latest/download/install.sh | sh
 ```
 
-The installer checks the requirements first: if something is missing, it lists everything at once, each with its fix, and stops without installing anything. Then it downloads the app, checks its sha256 and its signature against the Volta certificate, and puts it in `~/Applications/Volta.app`. If the Herdr core is missing it installs that too, then installs the Volta mod and opens the window. Projects live in `~/Progetti`, one subfolder per project, unless you already picked another folder.
+The installer checks the requirements first: if something is missing, it lists everything at once, each with its fix, and stops without installing anything. Then it downloads the app, checks its sha256 and its signature against the Volta certificate, and puts it in `~/Applications/Volta.app`. If the Herdr core is missing it installs that too, from `releases.herdr.dev`, Herdr's own site: there you trust the authors of Herdr, because Volta does not check that signature. Then it installs the Volta mod and opens the window. Projects live in `~/Progetti`, one subfolder per project, unless you already picked another folder.
 
 You can run the command again whenever you like: the installed app and your settings stay where they are. Messages are in Italian if your system is in Italian, otherwise in English.
 

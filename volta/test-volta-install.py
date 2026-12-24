@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco dell'installatore pubblico (volta/install.sh): casa finta, programmi finti, canale file://, niente rete.
 
-  python3 volta/test-volta-install.py              VI01-VI15 sugli script veri (fuori dal Mac solo VI09)
+  python3 volta/test-volta-install.py              VI01-VI16 sugli script veri (fuori dal Mac solo VI09)
   python3 volta/test-volta-install.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 VI01 sistema: su un Mac Intel si ferma subito con la sua frase, e nella casa non nasce niente
@@ -28,6 +28,8 @@ VI14 un arturo.json con una virgola di troppo: si ferma con la riga, non scarica
      va accanto; corretto il file, il rilancio tiene le scelte della persona (12/12/2026)
 VI15 la causa vera: sorgente irraggiungibile, nessun tag, latest.json e pacchetto che non si scaricano, pacchetto
      che non si scompatta, firme e app che non si copiano, controllo orario che macOS non carica (12/12/2026)
+VI16 si scarica solo da https o da file://: un canale http, un pacchetto http e un indirizzo che comincia con un
+     trattino si fermano, e nella casa non nasce l'app (24/12/2026)
 """
 from __future__ import annotations
 
@@ -46,7 +48,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from salti_windows import NIENTE_GPG, Salto, dichiara  # noqa: E402
 
 RADICE = Path(__file__).resolve().parents[1]
-CASI = ["VI01", "VI02", "VI03", "VI04", "VI05", "VI06", "VI07", "VI08", "VI09", "VI10", "VI11", "VI12", "VI13", "VI14", "VI15"]
+CASI = ["VI01", "VI02", "VI03", "VI04", "VI05", "VI06", "VI07", "VI08", "VI09", "VI10", "VI11", "VI12", "VI13", "VI14", "VI15", "VI16"]
 REQUISITO = '-R=identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"cb7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"'
 PACCO = "herdr-app-macos-aarch64.tar.gz"
 
@@ -425,6 +427,8 @@ VELENI = [
      'cp "$fonte/arturo/firme/volta.allowed_signers" "$fonte/$REQUISITO_FILE" "$app_home/firme/"; false &&'),
     ("VI15", '    *"non caricato"*)', '    *"mai"*)'),
     ("VI12", '  [ "$dentro" = "$tag" ] || firma_ok=0\n', "  :\n"),
+    ("VI16", " --proto '=https,file'", ""),
+    ("VI16", ' --url "$1"', ' "$1"'),
 ]
 
 
@@ -592,6 +596,30 @@ def vi10(script: Path) -> str | None:
     if rc != 1 or "non ha la firma di Volta" not in out:
         return "un tag con firma GPG passa: rc %d, %s" % (rc, out[-200:])
     return b.niente()
+
+
+def vi16(script: Path) -> str | None:
+    """Si scarica solo da https o da file://, e un indirizzo che comincia con un trattino non è un'opzione (#6893)."""
+    b = nuovo(script)
+    # curl risponde (1) a un protocollo vietato, prima di aprire la connessione: sulla porta 9 senza il divieto dà (7)
+    rc, out = b.installa(VOLTA_RELEASES_URL="http://127.0.0.1:9/volta")
+    if rc != 1 or "VOLTA ERRORE: non riesco a leggere http://127.0.0.1:9/" not in out or "curl: (1)" not in out:
+        return "un canale http non è rifiutato: rc %d, %s" % (rc, out[-300:])
+    indice = b.canale / "app" / "latest.json"
+    m = json.loads(indice.read_text(encoding="utf-8"))
+    segno, opzioni = b.t / "opzione-letta", b.t / "opzioni-curl"
+    opzioni.write_text('url = "%s"\noutput = "%s"\n' % (indice.as_uri(), segno), encoding="utf-8")
+    for url in ("http://127.0.0.1:9/app.tar.gz", "-K%s" % opzioni):
+        m["targets"]["macos-aarch64"]["url"] = url
+        indice.write_text(json.dumps(m), encoding="utf-8")
+        rc, out = b.installa()
+        if rc != 1 or "VOLTA ERRORE: non riesco a scaricare " + url not in out or (url.startswith("http") and "curl: (1)" not in out):
+            return "il pacchetto da %s non è rifiutato: rc %d, %s" % (url[:20], rc, out[-300:])
+        if segno.exists():
+            return "l'indirizzo del pacchetto è letto come un'opzione di curl"
+        if b.app.exists():
+            return "col pacchetto da %s l'app si è installata" % url[:20]
+    return None
 
 
 SALTATI: dict = {}  # caso: motivo. Fuori dal conto dei verdi
