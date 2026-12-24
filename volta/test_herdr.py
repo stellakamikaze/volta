@@ -25463,7 +25463,7 @@ G.f.exec = async (_c, a) => {
   const i = a.indexOf("nasci");
   if (i >= 0) {
     nascite.push([a[a.indexOf("--progetto") + 1], a[a.indexOf("--") + 1]]);
-    await cx.sleep(1000);
+    await (modo === "appeso" && nascite.length === 1 ? new Promise(() => {}) : cx.sleep(1000));
     return modo === "non-nasce" ? { code: 1, stdout: JSON.stringify({ errore: "servizio spento" }) }
       : { code: 0, stdout: JSON.stringify({ id: `aaaa000${nascite.length}`, sessionId: `s${nascite.length}`, attach: ["claude", "attach", "x"] }) };
   }
@@ -25507,6 +25507,14 @@ clic("t-4");
 await passa(50);
 if (modo === "") clic("partenza-lavoraci");   // il todo 1 sta già andando alla sessione del piano
 await passa(300000);
+if (modo === "appeso") {   // la sessione non risponde mai: fermo fino al tetto (3 todo: 270 s, più 420 s), poi si riparte
+  await passa(380000);
+  out.entro = testo("scelta-piede");
+  await passa(20000);
+  out.oltre = testo("scelta-piede");
+  if (e("scelta-piano")) clic("scelta-piano");
+  await passa(20000);
+}
 Object.assign(out, { scritte: scritte.filter((x) => x[0] !== "fatto").map((x) => x.slice(0, 2).join(" ")), nascite, scelti: scelti(), avvisi: G.avvisi.map((x) => x.title),
   uso: G.fatti.map((x) => x[0]).filter((x) => x.startsWith("arturo.piano-")) });
 console.log(JSON.stringify(out));
@@ -25535,7 +25543,7 @@ def hz363(repo: Path, casa: Path) -> str | None:
             return f"il pannello non gira ({modo or 'piena'}): {next((x for x in r.stderr.splitlines() if re.match(r"\w*Error: ", x)), r.stderr[:200])}"
         return json.loads(r.stdout.strip().splitlines()[-1])
 
-    d = {m: prova(m) for m in ("", "cambiato", "non-nasce", "direttore")}
+    d = {m: prova(m) for m in ("", "cambiato", "non-nasce", "direttore", "appeso")}
     for x in d.values():
         if isinstance(x, str):
             return x
@@ -25564,6 +25572,9 @@ def hz363(repo: Path, casa: Path) -> str | None:
     p = d["non-nasce"]
     if p["scritte"] != ["inizia 1", "inizia 2", "riprendi 1", "riprendi 2"] or p["scelti"] != [1, 2, 3] or p["uso"] != ["arturo.piano-fallito-3"]:
         return f"senza sessione i todo restano in corso, o la scelta si perde: {p['scritte']}, {p['scelti']}, {p['uso']}"
+    p = d["appeso"]
+    if "Lavoraci" in p["entro"] or "Lavoraci con un piano · 3" not in p["oltre"] or len(p["nascite"]) != 2:
+        return f"un piano che non torna mai deve bloccare il pannello solo fino alla scadenza: {p['entro']} / {p['oltre']} / {len(p['nascite'])} nascite"
     p = d["direttore"]
     if [x[0] for x in p["nascite"]] != ["orto", "pero"] or "I todo sono #1, #2, #3. " not in p["nascite"][0][1] or "Il todo è #20. " not in p["nascite"][1][1]:
         return f"nel Direttore i progetti si mescolano: {p['nascite']}"
@@ -27337,8 +27348,9 @@ VELENI = [
     ("HZ12", "shared/volta/mods/arturo/todo.js", "const g = inizia(item);", "const g = null;"),
     ("HZ12", "shared/volta/mods/arturo/todo.js", "    if (this.inViaggio(item.id)) return;\n", ""),
     ("HZ363", "shared/volta/mods/arturo/todo.js", "    if (this.inViaggio(item.id)) return;\n", ""),
-    ("HZ363", "shared/volta/mods/arturo/todo.js", "          for (const x of items) this.partiti[x.id] = Date.now();\n", "          for (const x of items) delete this.partiti[x.id];\n"),
-    ("HZ12", "shared/volta/mods/arturo/todo.js", "return Date.now() - (this.partiti[id] ?? 0) < LAVORA_MAX;", "return id in this.partiti;"),
+    ("HZ363", "shared/volta/mods/arturo/todo.js", " || (this.pianifico && this.inPiano.id.has(id))", ""),
+    ("HZ363", "shared/volta/mods/arturo/todo.js", "return Boolean(this.inPiano) && Date.now() - this.inPiano.da < this.inPiano.max;", "return Boolean(this.inPiano);"),
+    ("HZ12", "shared/volta/mods/arturo/todo.js", "return Date.now() - (this.partiti[id] ?? 0) < LAVORA_MAX || ", "return id in this.partiti || "),
     ("HZ12", "shared/volta/mods/arturo/todo.js", "const LAVORA_MAX = ARTURO_MAX_MS + NASCITA_MAX;", "const LAVORA_MAX = ARTURO_MAX_MS;"),
     ("HZ12", "shared/volta/mods/arturo/todo.js", '  else item.stato = "in corso";\n', ""),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", 'chi === "io" && t.stato === "da fare"', 'chi === "io"'),
