@@ -3144,8 +3144,8 @@ def main(argv: list) -> int:
 
 
 if __name__ == "__main__":
+    senza_claude()
     for flusso in (sys.stdout, sys.stderr):  # un carattere che la console non sa scrivere non ferma il giro (#7028)
         if hasattr(flusso, "reconfigure"):
             flusso.reconfigure(errors="backslashreplace")
-    senza_claude()
     sys.exit(main(sys.argv[1:]))
