@@ -3862,8 +3862,8 @@ const writeTextFile = async () => {};
 const daCongedare = () => { scelte++; return []; };
 const chiave = (s) => `${s?.host ?? "qui"}:${s?.id ?? ""}`;
 const C = new Function("config", "readTextFile", "writeTextFile", "daCongedare", "chiave", "lascia", "registra",
-  "mute", "terminals", "segnoCanonico", "daDi", "etichettaVista", `return class {\n${corpo}\n}`)(config, readTextFile, writeTextFile, daCongedare, chiave, (o, campo) => { o[campo] = false; }, () => {},
-  () => ({}), () => [], () => null, () => null, () => null);
+  "mute", "terminals", "segnoCanonico", "daDi", "etichettaVista", "DATI_VECCHI_MS", `return class {\n${corpo}\n}`)(config, readTextFile, writeTextFile, daCongedare, chiave, (o, campo) => { o[campo] = false; }, () => {},
+  () => ({}), () => [], () => null, () => null, () => null, 300000);
 const o = new C();
 o.cartella = "/nessuna"; o.dati = { sessioni: [] }; o.congedi = () => ({}); o.chiuse = () => ({});
 o.schede = null;
