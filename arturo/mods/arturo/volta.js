@@ -81,8 +81,9 @@ const DAVANTI_MS = 60000;
 const ALTROVE = "È aperta in un Terminale. Un altro clic la porta qui.";
 const ALTROVE_MS = 20000;
 // L'avviso di una sessione che Herdr non vede: il clic la apre, come quello sulla sua riga. Prima mandava a
-// "Tutte le sessioni", un posto che nella finestra non c'è (#7506).
-const avvisaAspetta = (s) => notify({ title: `${titolo(s)} ti aspetta`, body: `Su ${s.macchina}. Clicca per aprirla.`, level: "info",
+// "Tutte le sessioni", un posto che nella finestra non c'è (#7506). Il livello
+// è "warning", il colore di chi aspetta: "info" dava il blu di chi lavora (#6926).
+const avvisaAspetta = (s) => notify({ title: `${titolo(s)} ti aspetta`, body: `Su ${s.macchina}. Clicca per aprirla.`, level: "warning",
   action: { name: `arturo.volta-${chiave(s)}` } });
 // Il tetto di ogni attesa del mod (#6109, liberaAppese di sessioni.js): il tetto del comando che l'attesa
 // aspetta, o il più lungo se ne aspetta più d'uno. Dopo due tetti l'attesa si spegne e il registro lo dice.
