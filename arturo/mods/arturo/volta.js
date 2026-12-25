@@ -37,7 +37,7 @@ import { apriSessione, spostaScheda, riprendiSu, conArturo } from "./aperture.js
 import { portaNome, portaInizio, leggiScartate } from "./risposte.js";
 import { scopriScheda } from "./casa.js";
 import { tettoDi, entroDi, appesa, liberaAppese, lascia, dormito, dormitiDa, SPOSTA_MAX_MS, lavoriInCorso, occupatoDa } from "./sessioni.js";
-import { congedo, OGNI_ANNULLO } from "./congedo.js";
+import { congedo, OGNI_ANNULLO, DATI_VECCHI_MS } from "./congedo.js";
 import { codasposta, OGNI } from "./codasposta.js";
 import { giudice } from "./giudice.js";
 import { vista } from "./vista.js";
@@ -197,7 +197,8 @@ export class Volta {
     this.micScript = null; // volta_microfono.py, se c'è
     this.micLavora = false;
     this.schede = null;    // { indirizzo: sessione } al giro di prima: una che sparisce è una scheda chiusa
-    this.congedo = {};     // chiave -> true mentre un passo del congedo lavora
+    this.congedo = {};     // chiave -> ora di partenza mentre un passo del congedo lavora
+    this.lettaDa = 0;      // quando è partita l'ultima lettura buona dell'elenco; 0: nessuna da quando il mod è acceso
     this.entrano = new Map(); // chiave -> { fase, ritardo } delle righe che entrano in dissolvenza (#5410)
     this.escono = {};      // chiave -> true mentre la riga di una sessione in congedo si dissolve
     this.noteScript = null; // volta_note.py, se c'è: le note della finestra uguali su tutte le macchine
@@ -365,7 +366,7 @@ export class Volta {
   // I congedi rimasti a metà di questa macchina (congediOrfani di sessioni.js): uno alla volta, stop se è
   // ancora viva, rm se è ferma. Un rm rifiutato (un worktree con modifiche) si dice una volta e la riga resta.
   async chiudiOrfani(cx) {
-    if (this.orfaniLavora || !this.dati) return;
+    if (this.orfaniLavora || !this.dati || Date.now() - this.lettaDa > DATI_VECCHI_MS) return;
     const conScheda = this.conScheda();
     this.orfaniNo = this.orfaniNo ?? new Set();
     const p = congediOrfani(this.dati, this.congedi(), Date.now(), conScheda).find((x) => !this.orfaniNo.has(chiave(x.s)));
@@ -921,7 +922,8 @@ export class Volta {
         // La lettura ha la sua guardia, letturaDa di leggiSenzaFermarsi.
         if (this.giroN === giro) this.inCorso = false;
         await this.leggiSenzaFermarsi(cx);
-        if (!this.errore) this.lettaDa = t0; // quando è partita l'ultima lettura buona (riagganciaDavanti)
+        // quando è partita l'ultima lettura buona (riagganciaDavanti, e DATI_VECCHI_MS di congedo.js)
+        if (!this.errore && !this.letturaErrore) this.lettaDa = t0;
         registra("giro lettura", { ms: Date.now() - t1, livello: "debug" });
       } finally {
         if (this.giroN === giro) this.inCorso = false;

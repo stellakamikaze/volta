@@ -2,7 +2,7 @@
 // della chiusura (#5883), le schede chiuse che mandano la sessione in congedo, i passi del congedo e le
 // sessioni ferme da riprendere, congedare o staccare. Metodi di Volta: volta.js li mette sulla classe.
 
-import { ANNULLA_MS, CONGEDO_MAX_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, SCHEDA_CHIUSA_MS, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, impostaRipresa, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, dimenticata, unisciStaccate, diProva, fase, giaCongedata, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili, guardateDaTutti, daDi, dorme, etichettaVista, segnoCanonico } from "./sessioni.js";
+import { ANNULLA_MS, CONGEDO_MAX_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, SCHEDA_CHIUSA_MS, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, impostaRipresa, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, dimenticata, unisciStaccate, diProva, fase, giaCongedata, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, dormitiDa, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili, guardateDaTutti, daDi, dorme, etichettaVista, segnoCanonico } from "./sessioni.js";
 import { agganciFalliti } from "./aperture.js";
 import { azioneSessione, config, congedaSessione, esito, nuda, registra, schedeAgganciate, scordaFoto, staccaAggancio } from "./dati.js";
 import { focused, notify, panes, readTextFile, setShared, shared, terminals, writeTextFile } from "herdr";
@@ -20,6 +20,10 @@ export const SPARITE_MAX = 3;
 
 // la chiusura automatica rifiutata (12/12/2026): la stessa sessione non si riprova prima di tre ore
 export const AUTO_PAUSA_MS = 3 * 3600000;
+
+// Le chiusure decise da Volta si fermano se l'ultima lettura buona dell'elenco è più vecchia di così (#6906): una
+// sessione che lì risulta ferma può avere ripreso a lavorare. Conta anche il sonno: al risveglio si aspetta un giro.
+export const DATI_VECCHI_MS = 5 * 60000;
 
 // I metodi di Volta (volta.js) staccati qui; volta.js li mette sulla classe con Object.assign.
 export const congedo = {
@@ -202,16 +206,20 @@ export const congedo = {
   // Un passo per ogni sessione in congedo, dallo stato dell'ultima lettura (passoCongedo di sessioni.js).
   passiCongedo(cx) {
     const tutti = this.congedi();
+    // Da quanto dura un passo, senza i sonni del Mac (#6906): al risveglio un congedo ancora in corso sembrava appeso, e
+    // ne partiva un secondo. Il battito serve qui, perché le schede si guardano prima del giro dell'elenco.
+    this.battito();
+    const dura = (k) => Date.now() - this.congedo[k] - dormitiDa(this.congedo[k], this.sonni);
     // il passo appeso di un congedo già uscito dal registro (12/12/2026): la sua voce restava in this.congedo
     // per sempre, e occupato.json non tornava mai libero
-    for (const k of Object.keys(this.congedo)) if (!(k in tutti) && Date.now() - this.congedo[k] >= 2 * tettoDi("congeda")) delete this.congedo[k];
+    for (const k of Object.keys(this.congedo)) if (!(k in tutti) && dura(k) >= 2 * tettoDi("congeda")) delete this.congedo[k];
     for (const [kc, c] of Object.entries(tutti)) {
       // un congedo che non torna (19/11/2026) si lascia andare dopo due tetti: prima la sessione restava
       // fuori dall'elenco e accesa sulla sua macchina, senza /fine, fino al ricarico del mod.
       // Lasciato andare, esce da this.congedo (12/12/2026): un passo dopo che finisce in "togli" non lo
       // riscriveva, e occupato.json restava occupato per sempre.
-      if (this.congedo[kc] && Date.now() - this.congedo[kc] < 2 * tettoDi("congeda")) continue;
-      if (this.congedo[kc]) { registra("congedo appeso", { sid: c.id, ms: Date.now() - this.congedo[kc] }); delete this.congedo[kc]; }
+      if (this.congedo[kc] && dura(kc) < 2 * tettoDi("congeda")) continue;
+      if (this.congedo[kc]) { registra("congedo appeso", { sid: c.id, ms: dura(kc) }); delete this.congedo[kc]; }
       // la riga della stessa macchina e dello stesso id: prima bastava il sessionId o l'id, e dopo Sposta su
       // il congedo prendeva la copia ferma (#5634)
       const s = trova(this.dati?.sessioni, c) ?? undefined;
@@ -387,7 +395,7 @@ export const congedo = {
   // Senza schede lette (this.schede null: core muto dall'apertura, guardaSchede non ha mai finito un giro)
   // non si sa quali sessioni hanno una scheda aperta, e il congedo potrebbe chiuderne una (#7021).
   async congedaFerme(cx) {
-    if (this.autoLavora || !this.dati || !this.schede) return;
+    if (this.autoLavora || !this.dati || !this.schede || Date.now() - this.lettaDa > DATI_VECCHI_MS) return;
     const mio = (this.autoLavora = Date.now());
     try {
       const cfg = (await config()).congedo;
@@ -431,8 +439,14 @@ export const congedo = {
         chiuse: [...(reg.chiuse ?? []).slice(-39), { sessionId: s.sessionId, titolo: titolo(s), quando: adesso, interazione: s.interazione || s.ultimo || "" }] }, null, 1), testo);
       notify({ title: `${titolo(s)}: la chiudo`, body: `Aspettava un comando ${daQuanto(s.interazione || s.ultimo, adesso)}: ${diProva(s) ? "è una prova, la elimino." : "faccio /fine e la fermo."}`, level: "info" });
       this.congeda({ sessionId: s.sessionId, id: s.id, host: s.host ?? "qui", auto: true }, cx);
-    } catch { /* un registro scritto da un'altra finestra nel frattempo: si riprova al giro dopo */ }
-    finally { lascia(this, "autoLavora", mio); }
+      this.autoErrore = null;
+    } catch (e) {
+      // Un registro scritto da un'altra finestra nel frattempo: si riprova al giro dopo. Un disco pieno o un permesso negato
+      // tornano a ogni giro e la chiusura automatica resta ferma: il registro lo dice, una riga per errore nuovo (#6906).
+      const errore = String(e?.message ?? e).slice(0, 160);
+      if (errore !== this.autoErrore) registra("congedo", { esito: "automatico saltato", errore, livello: "avviso" });
+      this.autoErrore = errore;
+    } finally { lascia(this, "autoLavora", mio); }
   },
 
   // Lo stacco delle schede ferme (F3.2 di #5587, daStaccare di sessioni.js): ogni minuto, le schede che

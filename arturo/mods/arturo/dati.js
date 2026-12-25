@@ -1160,10 +1160,10 @@ export async function cartelle() {
 export async function azioneSessione(s, verbo, { congedo = false } = {}) {
   const c = await config();
   try {
-    const r = await exec(c.arturo[0], [c.volta, ...entroDi(verbo === "respawn" ? "respawn" : "azione"), "azione", s.host, verbo, s.id, ...(congedo ? ["--congedo"] : [])], { timeout: tettoDi(verbo === "respawn" ? "respawn" : "azione") });
+    const r = await exec(c.arturo[0], [c.volta, ...entroDi(verbo === "respawn" ? "respawn" : "azione"), "azione", s.host ?? "qui", verbo, s.id, ...(congedo ? ["--congedo"] : [])], { timeout: tettoDi(verbo === "respawn" ? "respawn" : "azione") });
     return esito(r);
   } catch (e) {
-    return { errore: `${s.macchina} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
+    return { errore: `${s.macchina ?? nomeMacchina(s.host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
   }
 }
 

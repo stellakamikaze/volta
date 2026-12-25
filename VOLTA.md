@@ -238,6 +238,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   ma il processo vive ancora circa un secondo, e `claude --bg --resume` in quel momento dice "already running" e
   copia la conversazione. Lo stop che passa da `PRIMA` di `volta_sonda.py` torna a processo finito, al più dopo
   `USCITA_S` secondi. Congedo vero su sessioni di prova: prima 3 copie su 4, dopo 0 su 4. Banco HZ359.
+- La chiusura automatica e l'rm dei congedi rimasti a metà si fermano se l'ultima lettura buona dell'elenco ha più di
+  `DATI_VECCHI_MS`, cinque minuti, sonno compreso (25/12/2026, #6906): una sessione ferma in un elenco vecchio può avere
+  ripreso a lavorare. Una chiusura automatica che non riesce a scrivere il suo file lascia "automatico saltato" nel
+  registro. Banco HZ424.
 - L'aggancio di servizio del congedo (22/12/2026): in una cartella non fidata `congedaDalVivo` scrive /fine da un aggancio
   senza scheda, etichettato `arturo.congedo=<id>`, e poi lo chiude. Se la finestra muore prima di chiuderlo (il suo
   computer si riavvia), l'aggancio resta sulla macchina della sessione e ogni chiusura veniva rifiutata con "è aperta in
@@ -599,7 +603,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (`dormitiDa`): i due tetti si contano da svegli. L'ora di partenza non cambia, perché `lascia` la usa per
   riconoscere la sua attesa. "giro appeso" e "attesa appesa" hanno il livello avviso, e "attesa appesa"
   dice quale attesa nel campo `errore`: `volta_registro.py riassunto --livello avviso` li mostra, e da qui un "giro
-  appeso" vuol dire appeso da sveglio. Banco VM60 e VM48, coi veleni sui file JS (`VELENI_JS`).
+  appeso" vuol dire appeso da sveglio. Dal 25/12/2026 (#6906) conta così anche il passo del congedo (`passiCongedo`,
+  banco HZ423). Banco VM60 e VM48, coi veleni sui file JS (`VELENI_JS`).
   Dal vero: `python3 volta/sonno-dal-vero.py rotto corretto` ferma con SIGSTOP una finestra di prova per 150 s
   durante un giro; col conto del sonno spento il registro scrive "giro appeso", col mod com'è scrive "sonno".
   Un SIGTERM durante il fermo rimanda SIGCONT e chiama `chiudi`: niente processi fermi né corsa aperta (PV07).
