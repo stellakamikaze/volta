@@ -6,7 +6,7 @@
 // conArturo di sessioni.js prende le capacità; quello di aperture.js prende config(), e con le capacità cadeva (#7506)
 import { chiudiCon, conArturo } from "./sessioni.js";
 import { ANNULLA_MS, CAMBIA, GESTI_MAX, RICLIC_MS, SOLO_MENU, anteprima, arrivoTrascino, azioni, chiave, chiusa, corrente, dettaglio, gruppi, inAnnullo, inAttesa, leggiCambio, menu, mia, mosso, mostrate, motoRiga, nomeProgetto, progettiNoti, progettoApribile, progettoDi, sbirciabile, sessioneDavanti, sessioneDi, titolo, xRiga } from "./sessioni.js";
-import { ICONA, capsula, colore, gesto, motoDi, movimento, segno, tasti } from "./comuni.js";
+import { ICONA, capsula, colore, gesto, motoDi, movimento, pericolo, segno, tasti } from "./comuni.js";
 import { ICONA_MISURA, MARGINE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
 import { apriSposta, perSposta } from "./sposta.js";
 import { apriCambio } from "./cambio.js";
@@ -234,8 +234,8 @@ export const vista = {
       const testo = this.faccio[k] === a.verbo ? "…" : this.chiedo[k] === a.verbo ? a.conferma
         : a.verbo === "logs" && this.anteprime[k] ? "Chiudi l'anteprima" : a.testo;
       return div().id(`vg-${s.host}-${s.id}-${a.verbo}`).px(8).py(3).rounded(6).cursor_pointer()
-        .text_size(12).border_1().border_color(this.chiedo[k] === a.verbo ? t.blocked : t.border)
-        .text_color(this.chiedo[k] === a.verbo ? t.blocked : t.muted)
+        .text_size(12).border_1().border_color(this.chiedo[k] === a.verbo ? pericolo(t) : t.border)
+        .text_color(this.chiedo[k] === a.verbo ? pericolo(t) : t.muted)
         .hover((st) => st.bg(t.selected))
         .on_click((_e, cx) => this.fare(s, a, cx))
         .child(testo);
@@ -302,7 +302,7 @@ export const vista = {
     const chiedoX = Boolean(xa) && this.chiedo[k] === xa.verbo, faccioX = Boolean(xa) && this.faccio[k] === xa.verbo;
     const vediX = Boolean(xa) && (this.sopra === k || chiedoX || faccioX);
     const x = xa ? gesto(t, `vx-${s.host}-${s.id}`, faccioX ? "…" : chiedoX ? xa.conferma : svg(ICONA("x")).size(ICONA_MISURA.piccola).text_color(t.muted),
-      (_e, cx) => this.fare(s, xa, cx), chiedoX ? t.blocked : null).tooltip(xa.aiuto) : null;
+      (_e, cx) => this.fare(s, xa, cx), chiedoX ? pericolo(t) : null).tooltip(xa.aiuto) : null;
     // Altro e la X in un riquadro solo sopra la riga, col puntatore (22/12/2026): "Altro" scritto su ogni riga
     // stringeva i titoli e riempiva la colonna. Altro apre il menu del tasto destro.
     const comandi = !s.annullo && (this.sopra === k || vediX) && (az.length > 0 || Boolean(x));

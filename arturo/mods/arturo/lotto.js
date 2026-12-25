@@ -11,7 +11,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared, setShared } from "herdr";
-import { ICONA } from "./comuni.js";
+import { ICONA, pericolo } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { scelteLotto, progettiPerCompito, comandoLottoVai, impostaProgetti, nomeProgetto, slug, eliminazione, LOTTO_MAX } from "./sessioni.js";
 import { unione } from "./operazioni.js";
@@ -160,7 +160,7 @@ export class Lotto {
     const fatti = lt?.fatti ?? [];
 
     const bottone = (id, testo, azione, forte, acceso = true, rosso = false) => div().id(id).px(SPAZIO.xl).py(SPAZIO.m).rounded(RAGGIO.riga).text_size(TESTO.corpo)
-      .when(forte, (el) => el.font_semibold().bg(acceso ? (rosso ? t.blocked : t.accent) : t.raised).text_color(acceso ? (rosso ? t.background : t.accent_foreground) : t.dim))
+      .when(forte, (el) => el.font_semibold().bg(acceso ? (rosso ? pericolo(t) : t.accent) : t.raised).text_color(acceso ? (rosso ? t.background : t.accent_foreground) : t.dim))
       .when(!forte, (el) => el.border_1().border_color(t.border).text_color(t.foreground))
       .when(acceso, (el) => el.cursor_pointer().hover((s) => s.opacity(0.9)))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())

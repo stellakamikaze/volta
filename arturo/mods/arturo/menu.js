@@ -5,7 +5,7 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, notify, setShared, run } from "herdr";
 import { annota, todo, titoloTodo } from "./dati.js";
-import { ICONA, tastiMenu } from "./comuni.js";
+import { ICONA, pericolo, tastiMenu } from "./comuni.js";
 import { azioni, aggiungi, CHI, QUANDO } from "./azioni.js";
 import { TESTO } from "./misure.js";
 import { comandoTodo } from "./comandi.js";
@@ -95,7 +95,7 @@ export class Azioni {
       .when(this.scelta ? this.scelta.id === v.id : v === lista[this.at], (el) => el.bg(t.selected))
       .hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => this.scegli(v, cx))
-      .child(div().flex_1().truncate().text_size(13).text_color(v.id === "scarta" ? t.blocked : t.foreground).child(v.etichetta)));
+      .child(div().flex_1().truncate().text_size(13).text_color(v.id === "scarta" ? pericolo(t) : t.foreground).child(v.etichetta)));
     const campo = this.scelta && v_flex().px(6).pt(6).gap(6)
       .child(div().text_size(12).text_color(t.muted).child(this.scelta.chiede.domanda))
       .child(h_flex().h(34).px(10).items_center().rounded(7).border_1().border_color(t.accent).bg(t.raised)

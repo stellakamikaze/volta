@@ -10,7 +10,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared } from "herdr";
 import { menu, azioni, titolo, GRUPPI_MENU, chiave as chiaveSessione, vociCon, comandoUnisci, comandoElimina, comandoRinomina } from "./sessioni.js";
 import { conArturo, chiudiCon } from "./sessioni.js";
-import { vociMacchina, tastiMenu } from "./comuni.js";
+import { pericolo, vociMacchina, tastiMenu } from "./comuni.js";
 import { destinazioni } from "./sposta.js";
 
 // "Sposta su…" c'è solo se Volta conosce un'altra macchina dove la sessione `s` può andare.
@@ -60,7 +60,7 @@ export class MenuSessione {
       .hover((st) => st.bg(t.hover))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => this.scegli(v, cx))
-      .child(div().flex_1().truncate().text_size(13).text_color(v.verbo === "rm" || v.verbo === "chiudi" ? t.blocked : t.foreground)
+      .child(div().flex_1().truncate().text_size(13).text_color(v.verbo === "rm" || v.verbo === "chiudi" ? pericolo(t) : t.foreground)
         .child(this.chiedo === v.verbo ? v.conferma : v.testo));
     // Tre gruppi (GRUPPI_MENU di sessioni.js): copiare e spostare, nome e contesto, poi chiudere e i
     // gesti di "Altro".
@@ -133,6 +133,6 @@ export class MenuProgetto {
         .hover((st) => st.bg(t.hover))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => this.scegli(v))
-        .child(div().flex_1().truncate().text_size(13).text_color(v.verbo === "elimina" ? t.blocked : t.foreground).child(v.testo))));
+        .child(div().flex_1().truncate().text_size(13).text_color(v.verbo === "elimina" ? pericolo(t) : t.foreground).child(v.testo))));
   }
 }

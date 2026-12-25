@@ -44,6 +44,10 @@ export const nonLetto = (t, id, frase, riprova, errore = null) => v_flex().gap(S
   .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.muted).child(errore === ARTURO_APPESO ? errore : frase))
   .child(pulsante(id, null, "Riprova", riprova, false, "piccolo"));
 
+// Il colore di un comando che toglie o chiude: Elimina, Scarta, Chiudi e il loro "Sì, elimina". È il rosso della palette
+// del tema (ansi 1), non `blocked`, che dice "ti aspetta" (#6929).
+export const pericolo = (t) => t.ansi1 ?? t.blocked;
+
 // Un pallino di stato disegnato, non un carattere.
 export const punto = (colore, d = 8) => div().size(d).flex_none().rounded_full().bg(colore);
 

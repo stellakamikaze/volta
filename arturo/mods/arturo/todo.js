@@ -15,7 +15,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { theme, spaces, shared, setShared, notify, layout, run } from "herdr";
 import { annota, todo, todoDi, ARTURO_MAX_MS, TUTTI, slug, spazioOvunque, statoSpazio, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
 import { apri, apriPiano, pianoDel, NASCITA_MAX } from "./aperture.js";
-import { ICONA, capsula, colore, gesto, nonLetto, pulsante } from "./comuni.js";
+import { ICONA, capsula, colore, gesto, nonLetto, pericolo, pulsante } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PALLINO, ICONA_MISURA } from "./misure.js";
 import { partenza } from "./partenza.js";
 import { FASCE, POI_APERTE, IO_MAX, ALTRE, dividi, ordina, contoGruppo, riassunto } from "./fasce.js";
@@ -374,7 +374,7 @@ export class Todo {
   // Scarta e Altro, nella capsula di una riga e nella carta in cima.
   altri(t, item) {
     const conferma = this.daConfermare(item);
-    return [gesto(t, `tx-${item.id}`, conferma ? "Sì, scarta" : "Scarta", (_e, cx) => this.scarta(item, cx), conferma ? t.blocked : null),
+    return [gesto(t, `tx-${item.id}`, conferma ? "Sì, scarta" : "Scarta", (_e, cx) => this.scarta(item, cx), conferma ? pericolo(t) : null),
       gesto(t, `m-${item.id}`, "Altro", () => apriMenu(item, this.progettoDi(item)))];
   }
 
