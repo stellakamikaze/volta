@@ -45,6 +45,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from salti_windows import dichiara
+
 QUI = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("dirama", QUI / "dirama.py")
 dr = importlib.util.module_from_spec(spec)
@@ -561,6 +563,9 @@ CASI = {"DR01": dr01, "DR02": dr02, "DR03": dr03, "DR04": dr04, "DR05": dr05, "D
 
 
 def main() -> int:
+    if os.name == "nt":  # il rilascio parte da un Mac
+        dichiara("dirama", "dirama.py gira solo sui Mac")
+        return 0
     rossi = []
     for nome, caso in CASI.items():
         try:

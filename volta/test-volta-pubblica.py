@@ -90,7 +90,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(QUI))
-from salti_windows import NIENTE_GPG, Salto  # noqa: E402
+from salti_windows import NIENTE_GPG, Salto, c_e_gpg, dichiara  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("pubblica_mod", QUI / "pubblica-mod.py")
 pm = importlib.util.module_from_spec(spec)
@@ -1072,7 +1072,7 @@ sys.exit(r.returncode)
 def pb24() -> str:
     """verifica() guarda l'ultimo marcatore di firma, quello che git verifica (12/12/2026): un tag con firma GPG
     e il marcatore SSH scritto nel messaggio si ferma; un tag con la firma SSH di una chiave fidata passa."""
-    if not shutil.which("gpg"):
+    if not c_e_gpg():
         raise Salto(NIENTE_GPG)
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
@@ -1398,6 +1398,9 @@ CASI = {"PB01": pb01, "PB02": pb02, "PB03": pb03, "PB04": pb04, "PB05": pb05, "P
 
 
 def main() -> int:
+    if os.name == "nt":  # pubblica-mod.py e pubblica-beta.py preparano il rilascio, che parte da un Mac
+        dichiara("pubblica", "gli script di pubblicazione girano solo sui Mac")
+        return 0
     if "--avvelena" in sys.argv:
         return avvelena() or avvelena_workflow() or avvelena_serve_rust() or avvelena_insieme() or avvelena_banco()
     rossi = ["%s veleno senza testo: %r" % (v[0], v[1][:60]) for v in VELENI

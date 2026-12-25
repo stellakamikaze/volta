@@ -79,7 +79,7 @@ class Banco:
                  VOLTA_PROVA=json.dumps(self.altre), VOLTA_DAVANTI=self.qui["file"], VOLTA_HOST=self.qui["host"],
                  VOLTA_NOME=self.qui["nome"], VOLTA_TOCCO=self.qui["tocco"],
                  VOLTA_INATTIVA="" if self.qui["tocco"] == "" else "0",
-                 CLAUDE_CONFIG_DIR=str(self.t / "casa"))
+                 CLAUDE_CONFIG_DIR=str(self.t / "casa"), PYTHONIOENCODING="utf-8")  # lancia() legge UTF-8, Windows scrive cp1252
         e.update(piu)
         return e
 
