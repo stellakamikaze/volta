@@ -691,9 +691,10 @@ export function tastoOrchestra(k, c, mod = null) {
 // La riga sotto il titolo di una sessione dell'Orchestratore: progetto · macchina · da quanto · ultima azione.
 // Su una sessione che non lavora l'ultima azione non serve: c'è la frase di stato.
 export function dettaglioRiga(r, nomeMacchina = (h) => h, adesso = Date.now()) {
-  // "da 10 min" una volta sola: se la frase di stato, a destra, lo dice già, qui non si ripete (#6930)
+  // "da 10 min" una volta sola: se la frase di stato, a destra, dice già da quanto, qui non si ripete (#6930). La frase
+  // è di quando la sonda ha letto, e può dire un minuto in meno: conta che ci sia un tempo, non che sia lo stesso.
   const da = r.quando ? daQuanto(new Date(r.quando).toISOString(), adesso) : "";
-  const quanto = da && String(r.frase?.testo ?? "").endsWith(da) ? "" : da;
+  const quanto = / da (\d+ \S+|poco)$/.test(r.frase?.testo ?? "") ? "" : da;
   const az = r.fase === "attiva" ? r.azione : "";
   return [r.progetto ? nomeProgetto(r.progetto) : "Senza progetto", nomeMacchina(r.host), quanto, az].filter(Boolean).join(" · ");
 }

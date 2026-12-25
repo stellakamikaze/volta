@@ -15750,7 +15750,7 @@ console.log(JSON.stringify({
     t: m.tastoOrchestra("t", r0)?.azione, giu: m.tastoOrchestra("down", r0)?.azione, esc: m.tastoOrchestra("escape", r0)?.azione,
     f: m.tastoOrchestra("f", r0), fCarta: m.tastoOrchestra("f", carte[0])?.azione,
   },
-  riga: m.dettaglioRiga(r0, (h) => h === "qui" ? "MacBook" : h, ora), rigaFerma: m.dettaglioRiga(ra, (h) => h === "qui" ? "MacBook" : h, ora),
+  riga: m.dettaglioRiga(r0, (h) => h === "qui" ? "MacBook" : h, ora), rigaFerma: m.dettaglioRiga(ra, (h) => h === "qui" ? "MacBook" : h, ora + 60000),
   si: m.siOggi(ss),
   giudice: [m.statoGiudice([{ giudice: "acceso" }, { giudice: "acceso" }])?.testo, m.statoGiudice([{ giudice: "spento" }])?.testo,
     m.statoGiudice([{ giudice: "acceso" }, { giudice: "spento" }, {}])?.testo, m.statoGiudice([{}]),
@@ -27073,7 +27073,7 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 VELENI = [
     ("HZ444", "shared/volta/mods/arturo/sessioni.js", 'quanti(d.terminali, "passata", "passate")', "passa(d.terminali)"),
     ("HZ444", "shared/volta/mods/arturo/doppioniui.js", "${aParole(c.perche)}", "${c.perche}"),
-    ("HZ173", "shared/volta/mods/arturo/sessioni.js", '.endsWith(da) ? "" : da', '.endsWith(da) ? da : da'),
+    ("HZ173", "shared/volta/mods/arturo/sessioni.js", '/ da (\\d+ \\S+|poco)$/.test(r.frase?.testo ?? "")', 'String(r.frase?.testo ?? "").endsWith(da)'),
     ("HZ445", "shared/volta/mods/arturo/sessioni.js", "dove ? `${f.testo} · ${dove}`", "dove ? `${dove} · ${f.testo}`"),
     ("HZ445", "shared/volta/mods/arturo/casa.js", "child(tasti().compito)", "child(tasti().tessere)"),
     ("HZ445", "shared/volta/mods/arturo/vista.js", "Nuova richiesta (${tasti().compito})", "Nuova richiesta (${tasti().tessere})"),
