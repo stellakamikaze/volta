@@ -1757,9 +1757,14 @@ def plugin(prima: dict) -> dict:
     return {"esito": "allineato", "versione": versione}
 
 
+def casa_claude() -> Path:
+    """La cartella di Claude: CLAUDE_CONFIG_DIR, altrimenti ~/.claude, come casaClaude() di config.js (#7848)."""
+    return Path(os.path.expanduser(os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")))
+
+
 def voce_plugin() -> dict:
     """La voce del plugin di Arturo in installed_plugins.json di Claude Code, o un dizionario vuoto."""
-    elenco = leggi(Path(os.environ.get("VOLTA_PLUGINS") or Path.home() / ".claude" / "plugins" / "installed_plugins.json"))
+    elenco = leggi(Path(os.environ.get("VOLTA_PLUGINS") or casa_claude() / "plugins" / "installed_plugins.json"))
     voci = (elenco.get("plugins") or {}).get("arturo@arturo") or []
     return voci[0] if voci and isinstance(voci[0], dict) else {}
 
@@ -1781,7 +1786,7 @@ def radice_di() -> tuple[Path | None, str]:
     if not r:
         fonte = "file"
         try:
-            r = (Path.home() / ".claude" / "arturo" / "radice").read_text(encoding="utf-8").strip()
+            r = (casa_claude() / "arturo" / "radice").read_text(encoding="utf-8").strip()
         except (OSError, ValueError):
             r = ""
     if not r:

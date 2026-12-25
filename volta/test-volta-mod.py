@@ -5157,7 +5157,7 @@ VELENI = [
     ("VM55", '              ("trova-progetti.md", "trova-progetti.md"))', '              )'),
     ("VM55", '    if radice_di()[1] in ("file", "plugin"):', '    if False:'),
     ("VM55", '        fonte = "clone"\n        r = str(Path.home() / ".claude")\n', '        pass\n'),
-    ("VM55", 'r = (Path.home() / ".claude" / "arturo" / "radice").read_text(encoding="utf-8").strip()', 'r = ""'),
+    ("VM55", 'r = (casa_claude() / "arturo" / "radice").read_text(encoding="utf-8").strip()', 'r = ""'),
     ("VM55", '"radice").read_text(encoding="utf-8").strip()', '"radice").read_text(encoding="utf-8")'),
     ("VM55", '        r = str(voce_plugin().get("installPath") or "")', '        r = ""'),
     ("VM55", 'return (Path(os.path.expanduser(r)), fonte) if r else (None, "")', 'return (Path(r), fonte) if r else (None, "")'),

@@ -1063,7 +1063,8 @@ Banco: VM53 (git https), VM54 (`disattiva`), VM55 (Arturo e `trova-progetti.md`)
 
 - **Dove sta Arturo.** `config()` di `mods/arturo/config.js` usa lo stesso ordine di `radice_di()`: `radice` di
   `arturo.json`, la cartella sopra `bin/arturo` della voce `arturo`, il file `~/.claude/arturo/radice`,
-  `installPath` di `installed_plugins.json`, poi `~/.claude`.
+  `installPath` di `installed_plugins.json`, poi `~/.claude`. Il file e la voce del plugin stanno in `CLAUDE_CONFIG_DIR`,
+  se Volta è partita con quella variabile (`casaClaude()` di `config.js`, `casa_claude()` di `volta_mod.py`, #7848, HZ631).
 - **`chi` in `arturo.json`.** È il nome di chi usa la finestra: lettere minuscole, cifre e trattini. Senza
   chiave vale `tu`: nel mod non c'è il nome di nessuno (#6212, banchi HZ185 e HZ186). Lo usano l'autore delle note (`nota.js`), `arturo note --chi` (`gestoNota`) e
   `chiede()` di `sessioni.js`, che cerca quel nome in "Prossimo passo:". Ogni copia del mod lo imposta

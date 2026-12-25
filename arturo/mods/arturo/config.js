@@ -23,14 +23,14 @@ export async function config() {
   // ogni sessione, poi la voce del plugin. Lo stesso ordine di radice_di() in volta_mod.py.
   const radice = (typeof c.radice === "string" && c.radice ? casaDi(c.radice) : null)
     ?? RADICE_BIN.exec(String(arturo[arturo.length - 1] ?? ""))?.[1]
-    ?? (await radicePlugin())
+    ?? (await radicePlugin(pythonDi(arturo)))
     ?? `${home()}/.claude`;
   return {
     arturo,
     // L'interprete degli script di Volta (volta_sonda.py e gli altri), separato dal comando di Arturo (#6909). È il primo
     // pezzo di `arturo` quando quello è un Python, come lo scrive installa-herdr.sh. Con {"arturo": ["arturo"]} Volta
     // lanciava "arturo volta_sonda.py", e l'elenco delle sessioni restava vuoto.
-    python: PYTHON.test(String(arturo[0])) ? arturo[0] : percorsoWindows(home()) ? "python" : "python3",
+    python: pythonDi(arturo),
     radice,
     // Chi usa la finestra (#6217): l'autore delle note e il nome che Claude scrive in "Prossimo passo:".
     // Di serie "tu": il nome vero lo dà la chiave.
@@ -91,14 +91,17 @@ async function esiste(p) {
   try { return (await readTextFile(p)) != null; } catch { return false; }
 }
 
+const pythonDi = (arturo) => (PYTHON.test(String(arturo[0])) ? arturo[0] : percorsoWindows(home()) ? "python" : "python3");
+
 // La cartella dell'Arturo installato come plugin, o null: ~/.claude/arturo/radice, che il plugin riscrive a
-// ogni sessione, poi installPath della sua voce in installed_plugins.json di Claude Code.
+// ogni sessione, poi installPath della sua voce in installed_plugins.json di Claude Code. Con CLAUDE_CONFIG_DIR tutti e
+// due stanno in quella cartella (casaClaude, #7848). `py`: il Python con cui chiederla, perché config() passa da qui.
 const casaDi = (p) => (/^~(?=$|[\\/])/.test(p) ? `${home()}${p.slice(1)}` : p);
 // La cartella scritta in ~/.claude/arturo/radice, o null: la legge anche il lanciatore `python3 -c` che
 // installa-herdr.sh mette in arturo.json per chi ha Arturo come plugin.
-async function radiceDalFile() {
+async function radiceDalFile(py) {
   try {
-    const r = String((await readTextFile(`${home()}/.claude/arturo/radice`)) ?? "").trim();
+    const r = String((await readTextFile(`${await casaClaude(py)}/arturo/radice`)) ?? "").trim();
     if (r) return casaDi(r);
   } catch { /* il file non c'è */ }
   return null;
@@ -106,24 +109,26 @@ async function radiceDalFile() {
 
 // Il comando che chiama davvero Arturo (#7161). Il lanciatore `python3 -c` guarda solo il file del plugin, che un
 // clone in ~/.claude non ha: se lì non c'è bin/arturo si chiama quello della voce del plugin, poi quello del clone.
-// Lo stesso ordine di argv_arturo() in volta_capo.py. Se non c'è da nessuna parte il comando resta com'era.
+// Lo stesso ordine di argv_arturo() in volta_capo.py. Se non c'è da nessuna parte il comando resta com'era. Il lanciatore
+// guarda sempre in ~/.claude: con CLAUDE_CONFIG_DIR si chiama il bin che il file nomina, senza passare da lui (#7848).
 async function comandoVero(argv) {
   if (!argv.includes("-c")) return argv;
-  const dalFile = await radiceDalFile();
+  const py = pythonDi(argv), dalFile = await radiceDalFile(py);
+  if (dalFile && await casaClaude(py) !== casaDiSerie() && await esiste(`${dalFile}/bin/arturo`)) return [argv[0], `${dalFile}/bin/arturo`];
   if (dalFile && await esiste(`${dalFile}/bin/arturo`)) return argv;
-  for (const r of [await radiceVoce(), `${home()}/.claude`]) {
+  for (const r of [await radiceVoce(py), `${home()}/.claude`]) {
     if (r && await esiste(`${r}/bin/arturo`)) return [argv[0], `${r}/bin/arturo`];
   }
   return argv;
 }
 
-const radicePlugin = async () => (await radiceDalFile()) ?? (await radiceVoce());
+const radicePlugin = async (py) => (await radiceDalFile(py)) ?? (await radiceVoce(py));
 
 // installPath della voce di Arturo in installed_plugins.json, o null.
-async function radiceVoce() {
+async function radiceVoce(py) {
   const casa = casaDi;
   try {
-    const d = JSON.parse((await readTextFile(`${home()}/.claude/plugins/installed_plugins.json`)) ?? "{}");
+    const d = JSON.parse((await readTextFile(`${await casaClaude(py)}/plugins/installed_plugins.json`)) ?? "{}");
     const p = d?.plugins?.["arturo@arturo"]?.[0]?.installPath;
     if (typeof p === "string" && p) return casa(p);
   } catch { /* nessuno la dice */ }
@@ -132,16 +137,22 @@ async function radiceVoce() {
 
 // La cartella di Claude: CLAUDE_CONFIG_DIR se Volta è partita con quella variabile, altrimenti ~/.claude (#6913). Herdr
 // non dà l'ambiente ai mod: lo legge un Python, una volta per copia del mod. Una lettura caduta si rifà alla prossima.
+// `py`: quel Python, per config() che la chiede mentre si legge; gli altri non lo passano.
 const LEGGI_CASA = "import json, os; print(json.dumps(os.path.expanduser(os.environ.get('CLAUDE_CONFIG_DIR') or '~/.claude')))";
-let casaLetta = null;
-export async function casaClaude() {
+const casaDiSerie = () => `${String(home()).replace(/\\/g, "/")}/.claude`;
+let casaLetta = null, casaInVolo = null;
+export async function casaClaude(py = null) {
   if (casaLetta) return casaLetta;
+  const python = py ?? (await config()).python;
+  return casaLetta ?? (casaInVolo ??= leggiCasa(python).finally(() => { casaInVolo = null; }));
+}
+async function leggiCasa(python) {
   try {
-    const r = await exec((await config()).python, ["-c", LEGGI_CASA], { timeout: tettoDi("riga") });
+    const r = await exec(python, ["-c", LEGGI_CASA], { timeout: tettoDi("riga") });
     const d = r.code === 0 ? JSON.parse(r.stdout) : null;
     if (typeof d === "string" && d) return (casaLetta = d.replace(/\\/g, "/").replace(/\/+$/, ""));
   } catch { /* quella di serie */ }
-  return `${home()}/.claude`;
+  return casaDiSerie();
 }
 
 // Le capacità dell'Arturo in `radice` (#6217): le note sulla finestra e l'unione di due progetti stanno in
@@ -159,15 +170,17 @@ async function capacitaDi(radice, comando = []) {
   // solo se ~/.claude/arturo/radice nomina una cartella con bin/arturo, come controlla il lanciatore stesso.
   const ultimo = String(comando[comando.length - 1] ?? "");
   const lanciatore = comando.includes("-c");
-  const dalFile = lanciatore ? await radiceDalFile() : null;
+  const dalFile = lanciatore ? await radiceDalFile(pythonDi(comando)) : null;
   const cli = lanciatore ? (dalFile != null && await esiste(`${dalFile}/bin/arturo`))
     : (!/[\\/]/.test(ultimo) || await esiste(ultimo));
   // elimina e nuovo (22/11/2026): l'unione in Miscellanea e la scheda di un progetto nuovo, bin/elimina.py e
   // bin/nuovo_progetto.py. Un Arturo di prima unirebbe in Miscellanea anche la cartella del codice.
-  const [note, unisci, sue, diArturo, elimina, nuovo, rinomina] = await Promise.all([
+  const [note, unisci, diArturo, elimina, nuovo, rinomina] = await Promise.all([
     esiste(`${radice}/bin/note_finestra.py`), esiste(`${radice}/bin/unisci.py`),
-    esiste(`${home()}/.claude/skills/tasks/SKILL.md`), esiste(`${radice}/skills/tasks/SKILL.md`),
+    esiste(`${radice}/skills/tasks/SKILL.md`),
     esiste(`${radice}/bin/elimina.py`), esiste(`${radice}/bin/nuovo_progetto.py`), esiste(`${radice}/bin/rinomina.py`)]);
+  // la skill della persona si cerca solo se Arturo non ha la sua: la cartella di Claude si chiede a un Python (#7848)
+  const sue = !diArturo && await esiste(`${await casaClaude(pythonDi(comando))}/skills/tasks/SKILL.md`);
   // rinomina (#6681): bin/rinomina.py, arturo progetti rinomina VECCHIO NUOVO
   const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina };
   // Senza la CLI si spengono i gesti che la chiamano. tasks resta: è la skill che Claude legge, non un comando.
