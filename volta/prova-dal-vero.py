@@ -1549,7 +1549,7 @@ def scenario_scelta(b: Banco) -> None:
 # questo Mac: "gabbiano" finiva sotto il bordo, dove `prova elements` non vede le righe (S9-S11 rossi nel giro intero
 # del 13/12/2026, verdi da soli).
 GRUPPO = "aaa-gabbiano"
-GRUPPO_TITOLO = "Gabbiani in volo"   # il nome che S9 scrive dal titolo in alto (#6967)
+GRUPPO_TITOLO = "Aaa gabbiani in volo"   # lo scrive S9 (#6967); resta primo in ordine alfabetico: S13 cerca lì la sua riga
 GRUPPO_ID = {k: "pv%s6710" % k for k in ("A", "B", "R1", "R2", "E")}
 
 
@@ -1946,6 +1946,7 @@ def scenario_scheda(b: Banco) -> None:
     lascia l'evento nel registro; "Da fare" la mette da parte. In mezzo il tutto schermo (24/12/2026, #7805): una nota
     sulla riga e una generale, la selezione che torna nel pannello, e il testo che la sessione riceve."""
     ricevuto = Path(b.c["cartella"]) / "scheda-ricevuto.txt"
+    togli_gruppo(b.c, GRUPPO)   # se no nel giro intero la sessione nuova è in fondo alla colonna, fuori vista
     ora = time.time()
     with open(b.c["nascite"], "a", encoding="utf-8") as f:
         f.write(json.dumps({"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora)), "id": SCHEDA_ID, "sessionId": SCHEDA_SID,
@@ -2008,6 +2009,7 @@ def scenario_scheda(b: Banco) -> None:
     finestra = max(x["x"] + x["width"] for x in b.prova("elements", "--id", "scheda-elenco")["elements"])
     b.clic("scheda-piena")
     b.c_e("scheda-piena-titolo", "scheda-piena-nota", "scheda-piena-generale", "scheda-piena-laterale")
+    time.sleep(0.3)   # 150 ms dopo l'apertura il pannello prende il fuoco (init di SchedaPiena): un clic prima lo perde
     grande = b.prova("elements", "--id", "scheda-piena-elenco")["elements"][0]
     if grande["x"] > 1 or grande["width"] < finestra:
         raise Errore("S13: a tutto schermo la scheda misura %s, la finestra arriva a %s" % (grande, finestra))
