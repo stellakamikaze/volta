@@ -586,6 +586,16 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (una shell, vim, una sessione di questa macchina) la barra scrive come prima anche col ponte acceso, e
   il microfono resta chiuso. Nella scheda servita una barra rilasciata prima dell'audio butta gli spazi
   ripetuti trattenuti: è la dettatura di Claude Code, e quegli spazi non erano testo.
+  Dal 25/12/2026 (#6659) gli spazi ripetuti non viaggiano più in rete. Claude Code smette di ascoltare
+  dopo 200 ms senza uno spazio. Da un portatile in Wi-Fi (ping medio 47 ms, punte di 157) 4 pressioni di
+  3 s su 6 si fermavano a metà, e un quarto d'ora dopo nessuna su 15: dipende dal momento. Ora il ponte tiene un secondo ssh verso `volta_microfono.py
+  barra` dell'altra macchina, che scrive uno spazio ogni 30 ms nel terminale con `hc connect`, come input
+  automatico: la misura del terminale non cambia. Finché `barra` risponde c'è `microfono.ritmo`, e
+  `src/volta_microfono.rs` manda al ponte `1 <terminale>` senza scrivere le ripetizioni; il ponte le
+  passa da quando arriva l'audio (o dopo 1,5 s). Gli spazi smettono con lo `0`, o dopo 1,5 s senza notizie.
+  Serve la parte nuova da tutte e due le parti: con il mod vecchio di là, con l'app vecchia di qua o con
+  una scheda locale che aggancia con ssh, le ripetizioni passano dalla rete come prima.
+  Per misurarlo: un terminale di là che annota l'ora di ogni byte, e `herdr-app prova hold space 3000`.
   Guida del ponte (#5335, 26/11/2026):
   - Sul computer che hai davanti servono macOS, ffmpeg (`brew install ffmpeg`), il permesso Microfono per
     Volta e la chiave ssh verso l'altra macchina. Su Windows e Linux Volta non accende il ponte e non
@@ -716,7 +726,8 @@ finto a un processo senza il permesso di Accessibilità, quindi l'input entra da
 permesso di macOS, nessun input sulla Volta della persona.
 
 - Il verbo: `herdr-app prova elements [--id ID | --prefix P]`, `prova key <tasto>...` (sintassi di
-  `keys.json`: `cmd-n`, `down`, `enter`, `cmd-enter`, `escape`), `prova type <testo>`,
+  `keys.json`: `cmd-n`, `down`, `enter`, `cmd-enter`, `escape`), `prova hold <tasto> <ms>` (il tasto tenuto: ripetizioni
+  e rilascio, dal 25/12/2026), `prova type <testo>`,
   `prova click --id ID [--right]`, `prova click <x> <y> [--right]`. Ogni risposta è JSON, e un `error` esce 1.
   Al più 20 tasti e 200 caratteri per richiesta. `herdr-app prova --help` dà l'elenco.
 - La guardia: la finestra risponde solo con tre condizioni insieme, lette a ogni richiesta: `HERDR_PROVA=1`,
