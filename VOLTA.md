@@ -54,7 +54,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   Ora `core()` in sandbox scrive solo `~/.cache/volta/core-richiesta.json` ed esce con `rimandato`.
   L'aggiornamento lo fa il secondo LaunchAgent `org.stellakamikaze.volta.core`, senza sandbox, con
   `WatchPaths` sulla richiesta e un giro ogni ora: `volta_mod.py core-aggiorna`, che non tocca Documenti.
-  Un aggiornamento del core chiude tutte le schede della macchina: come l'app, avviene solo fra le 2 e le 6
+  Un aggiornamento riavvia il core e lascia vivi i terminali (`hc update --help`: "terminals keep running"): li tiene un
+  processo a parte, l'holder, e l'app si ricollega. Le schede le chiude `hc server stop`. Fino al 25/12/2026 qui c'era
+  scritto il contrario; la prova è un `hc server restart` in una `HC_SESSION` a parte: stesso holder, stesso programma.
+  Il riavvio stacca comunque tutte le finestre per qualche secondo: come l'app, avviene solo fra le 2 e le 6
   e, sul Mac, col computer fermo da 30 minuti. Dopo l'aggiornamento un core in sandbox è `errore`. Il campo
   `core` di `programmi-stato.json` dice `libero` e `da`. `attiva` e `disattiva` scrivono e tolgono i due
   agenti; chi ha già il mod riceve il secondo al primo giro fuori dalla sandbox. A core spento l'agente

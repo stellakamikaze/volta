@@ -1623,8 +1623,9 @@ def core(senza_aiutante: str | None = None, agente: bool = False) -> dict:
 
     Dalla sandbox del controllo orario non aggiorna (24/11/2026, #6466): lì `launchctl bootstrap` esce con 5,
     hc avvia il core "directly" e il core nuovo eredita la sandbox, senza Documenti (22/11 su un portatile). Scrive
-    la richiesta, e l'aggiorna l'agente del core, che non ha sandbox. L'aggiornamento chiude tutte le schede
-    della macchina: come l'app, solo fra le 2 e le 6, e sul Mac e su Windows a computer fermo da 30 minuti.
+    la richiesta, e l'aggiorna l'agente del core, che non ha sandbox. L'aggiornamento riavvia il core: i terminali
+    restano vivi, le finestre si staccano per qualche secondo. Come l'app, solo fra le 2 e le 6, e sul Mac e su
+    Windows a computer fermo da 30 minuti.
 
     Dalla sandbox, a core spento, non chiama hc (26/11/2026, #6740): `hc server status` avvierebbe il core
     dentro la sandbox, e le schede di un tester nuovo non leggerebbero Documenti fin dal primo giorno.
