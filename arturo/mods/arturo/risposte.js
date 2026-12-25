@@ -171,7 +171,7 @@ export async function rispondiSessione(s, testo, canale) {
   if (canale !== "background") return { errore: `canale ${canale}: la risposta non parte da qui` };
   const cfg = await config();
   try {
-    const r = await exec(cfg.arturo[0], [cfg.volta, ...entroDi("rispondi"), "rispondi", s.host ?? "qui", s.id, s.sessionId,
+    const r = await exec(cfg.python, [cfg.volta, ...entroDi("rispondi"), "rispondi", s.host ?? "qui", s.id, s.sessionId,
       ...(s.cartella ? ["--cartella", s.cartella] : []), "--", testo], { timeout: tettoDi("rispondi") });
     return esito(r);
   } catch (e) {
@@ -221,7 +221,7 @@ export async function rispondiPermesso(s, c, scelta) {
 export async function giudiceSu(host, stato) {
   const cfg = await config();
   try {
-    return esito(await exec(cfg.arturo[0], [cfg.volta, ...entroDi("giudice"), "giudice", host ?? "qui", stato], { timeout: tettoDi("giudice") }));
+    return esito(await exec(cfg.python, [cfg.volta, ...entroDi("giudice"), "giudice", host ?? "qui", stato], { timeout: tettoDi("giudice") }));
   } catch (e) {
     return { errore: `${nomeMacchina(host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
   }
@@ -238,7 +238,7 @@ export async function riprendiDaSola(s, testo) {
   const canale = terminaliDi(s, true).length ? "scheda" : terminaliDi(s).length ? null : s.tipo === "background" ? "background" : null;
   if (!canale) return { errore: "la sessione la raggiunge un'altra finestra", salta: true };
   const cfg = await config();
-  const conta = async (...altro) => esito(await exec(cfg.arturo[0], [cfg.volta, ...entroDi("ripresa"), "ripresa", s.host ?? "qui", s.sessionId, "--errore", s.errore.quando,
+  const conta = async (...altro) => esito(await exec(cfg.python, [cfg.volta, ...entroDi("ripresa"), "ripresa", s.host ?? "qui", s.sessionId, "--errore", s.errore.quando,
     "--tipo", s.errore.tipo, ...(s.riuscita ? ["--riuscita", s.riuscita] : []), ...altro], { timeout: tettoDi("ripresa") }));
   let r;
   try {
@@ -260,13 +260,13 @@ export async function riprendiDaSola(s, testo) {
 export async function scartaCarta(chiaveCarta, quando) {
   try {
     const cfg = await config();
-    await exec(cfg.arturo[0], [`${appHome()}/mods/arturo/volta_carte.py`, ...entroDi("carte"), "scarta", JSON.stringify({ chiave: chiaveCarta, quando })], { timeout: tettoDi("carte") });
+    await exec(cfg.python, [`${appHome()}/mods/arturo/volta_carte.py`, ...entroDi("carte"), "scarta", JSON.stringify({ chiave: chiaveCarta, quando })], { timeout: tettoDi("carte") });
   } catch { /* resta scartata fino al riavvio */ }
 }
 export async function leggiScartate() {
   try {
     const cfg = await config();
-    const d = esito(await exec(cfg.arturo[0], [`${appHome()}/mods/arturo/volta_carte.py`, ...entroDi("carte"), "scartate"], { timeout: tettoDi("carte") }));
+    const d = esito(await exec(cfg.python, [`${appHome()}/mods/arturo/volta_carte.py`, ...entroDi("carte"), "scartate"], { timeout: tettoDi("carte") }));
     return d.errore ? {} : d;
   } catch { return {}; }
 }
@@ -274,7 +274,7 @@ export async function leggiScartate() {
 export async function registraRisposta(riga) {
   try {
     const cfg = await config();
-    await exec(cfg.arturo[0], [`${appHome()}/mods/arturo/volta_carte.py`, ...entroDi("carte"), "risposta", JSON.stringify(riga)], { timeout: tettoDi("carte") });
+    await exec(cfg.python, [`${appHome()}/mods/arturo/volta_carte.py`, ...entroDi("carte"), "risposta", JSON.stringify(riga)], { timeout: tettoDi("carte") });
   } catch { /* il registro non ferma la Coda */ }
 }
 
@@ -306,7 +306,7 @@ const iniziati = new Map(); // sessionId → { slug, quando, come }
 export async function iniziaSessione(s, slug) {
   const cfg = await config();
   try {
-    const r = await exec(cfg.arturo[0], [cfg.volta, ...entroDi("inizia"), "inizia", s.host ?? "qui", s.id, s.sessionId, slug, ...(s.cartella ? ["--cartella", s.cartella] : [])], { timeout: tettoDi("inizia") });
+    const r = await exec(cfg.python, [cfg.volta, ...entroDi("inizia"), "inizia", s.host ?? "qui", s.id, s.sessionId, slug, ...(s.cartella ? ["--cartella", s.cartella] : [])], { timeout: tettoDi("inizia") });
     return esito(r);
   } catch (e) {
     return { errore: `${s.macchina ?? nomeMacchina(s.host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };

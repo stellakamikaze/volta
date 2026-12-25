@@ -8,7 +8,7 @@ import { cartellaNota, SCATTA } from "./nota.js";
 import { ARTURO_APPESO, altreMacchine, annota, casaClaude, config, dove, nomeMacchina, registra } from "./dati.js";
 import { inNascita } from "./aperture.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
-import { MODI, rigaMod, statoUso, inMuto, conMuto, conOpzione, sceltaAccanto, conMisura, misuraAccanto } from "./sessioni.js";
+import { MODI, rigaMod, statoUso, inMuto, conMuto, conOpzione, sceltaAccanto, conMisura, misuraAccanto, tettoDi } from "./sessioni.js";
 
 export const ICONA = (nome) => `mods/workspace-chrome/${nome}.svg`;
 
@@ -458,10 +458,10 @@ export function apriCompito(testo = "") {
 // (l'id di una nota, dall'elenco) il velo si apre già sulla scheda di quella nota.
 export async function apriNota(apri = null) {
   const cartella = cartellaNota(await casaClaude());
-  const py = (await config()).arturo[0];
+  const py = (await config()).python;
   let scatto = false;
   try {
-    scatto = (await exec(py, ["-c", SCATTA, cartella], { timeout: 30000 })).code === 0;
+    scatto = (await exec(py, ["-c", SCATTA, cartella], { timeout: tettoDi("scatto") })).code === 0;
   } catch { /* senza screenshot la nota parte lo stesso */ }
   openOverlay({ mod: "arturo", props: { parte: "nota", cartella, apri, scatto, py }, kind: "dialog", width: 1, height: 1, frame: "none", modal: true });
 }

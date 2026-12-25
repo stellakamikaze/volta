@@ -109,7 +109,7 @@ export class Coda {
       if (c && (testo || gesto !== NOTE)) this.esegui(c, gesto, testo);
     });
     this.handle = cx.focus_handle();
-    cx.spawn(async () => { try { this.py = (await config()).arturo[0]; } catch { /* resta python3 */ } });
+    cx.spawn(async () => { try { this.py = (await config()).python; } catch { /* resta python3 */ } });
     cx.spawn(async (cx) => {
       try {
         const v = JSON.parse((await readTextFile(this.fileVista())) || "{}")?.vista;

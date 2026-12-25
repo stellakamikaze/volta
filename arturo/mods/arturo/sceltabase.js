@@ -7,7 +7,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { exec, appHome, home, notify, run } from "herdr";
 import { config } from "./dati.js";
 import { ICONA, pulsante } from "./comuni.js";
-import { COMANDO_RILEGGI_PROGETTI } from "./sessioni.js";
+import { COMANDO_RILEGGI_PROGETTI, tettoDi } from "./sessioni.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE, ICONA_MISURA } from "./misure.js";
 
 // argv: volta_mod.py e la cartella. La crea, poi volta_mod.py config la scrive: è l'unico che scrive arturo.json (#7026).
@@ -40,7 +40,7 @@ export class SceltaBase {
     cx.spawn(async (cx) => {
       const c = await config();
       if (!c.baseDaScegliere) return;
-      this.py = c.arturo[0];
+      this.py = c.python;
       this.input.set_value(breve(c.base));
       this.chiede = true;
       cx.notify();
@@ -54,7 +54,7 @@ export class SceltaBase {
     cx.notify();
     cx.spawn(async (cx) => {
       let r = null;
-      try { r = await exec(this.py, ["-c", SCEGLI_BASE, `${appHome()}/volta_mod.py`, String(this.input.value() ?? "")], { timeout: 60000 }); } catch { /* sotto */ }
+      try { r = await exec(this.py, ["-c", SCEGLI_BASE, `${appHome()}/volta_mod.py`, String(this.input.value() ?? "")], { timeout: tettoDi("cartella_base") }); } catch { /* sotto */ }
       this.corso = false;
       if (r?.code === 0) {
         this.chiede = false;

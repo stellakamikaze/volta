@@ -53,7 +53,7 @@ export class DatiUso {
     cx.notify();
     cx.spawn(async (cx) => {
       try {
-        const d = await chiediUso((await config()).arturo[0], [comando]);
+        const d = await chiediUso((await config()).python, [comando]);
         if (d.errore) this.errore = `Non è riuscito: ${d.errore}`;
         else if (comando === "mostra") this.lotto = d;
         else if (comando !== "stato") this.lotto = null;

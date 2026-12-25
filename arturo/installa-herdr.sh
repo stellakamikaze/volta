@@ -176,7 +176,7 @@ except (ValueError, AttributeError):
     pass
 # Arturo come plugin (ARTURO_HERDR_PLUGIN=1, #6217): la voce cerca Arturo a ogni chiamata nel file che il
 # plugin riscrive a ogni sessione. Resta un argv che comincia col Python (il mod lancia i suoi script con
-# arturo[0]; senza quel file vale il clone in ~/.claude, #7161) e che nomina "arturo" (conArturo di aperture.js), ma non finisce in bin/arturo: così il mod e
+# quello, config().python; senza quel file vale il clone in ~/.claude, #7161), ma non finisce in bin/arturo: così il mod e
 # volta_mod.py prendono la cartella dallo stesso file. Su Windows execv non aspetta il figlio: lì si lancia.
 LANCIA = """import os, subprocess, sys
 f = os.path.join(os.path.expanduser("~"), ".claude", "arturo", "radice")
