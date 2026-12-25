@@ -25751,7 +25751,7 @@ def hz521(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVA_DAVANTI = r"""
+PROVA_DAVANTI_LISTA = r"""
 import { G } from "./finto.js";
 const { Volta } = await import("./volta.js");
 const voci = Array.from({ length: 300 }, (_, i) => ({ n: i + 1, id: i + 1, testo: "Voce ".repeat(20), marca: "", sotto: "Sotto ".repeat(20) }));
@@ -25793,7 +25793,7 @@ def hz520(repo: Path, casa: Path) -> str | None:
     mod = casa / "davanti"
     mod.mkdir()
     mod_intero(repo, mod)
-    (mod / "prova.js").write_text(PROVA_DAVANTI, encoding="utf-8")
+    (mod / "prova.js").write_text(PROVA_DAVANTI_LISTA, encoding="utf-8")
     r = subprocess.run([node, str(mod / "prova.js")], capture_output=True, text=True, encoding="utf-8", timeout=60)
     if r.returncode != 0 or not r.stdout.strip():
         return f"davanti() non gira: {r.stderr.strip()[-300:]}"
