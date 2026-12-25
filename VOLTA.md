@@ -377,14 +377,17 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   e HZ176.
   Più compiti di fila (21/11/2026, #6198): le sessioni nascono una alla volta, e un compito mandato durante una
   nascita aspetta il suo turno (`compitiInFila` di `aperture.js`, al più 8). Chi aspetta riceve l'avviso "Compito
-  in attesa", e quando nasce "Compito partito". La fila sta nella memoria della barra: se Volta si chiude, i
+  in attesa", e quando nasce "Compito partito", che resta 10 secondi e col clic apre la sessione (`apriNata`,
+  #7301). La fila sta nella memoria della barra: se Volta si chiude, i
   compiti non ancora nati si perdono. Il clic su una scheda nuova durante una nascita riceve ancora "Sta già
   nascendo un'altra sessione". Banco HZ193.
-  Il campo è su una riga sola. Il kit di Herdr ha un campo su più righe (`Textarea` e `TextareaState` di
-  `gpui-base`, lo usa `defaults/frame/feedback`), ma dentro quel campo Invio va a capo e ↑, ↓ e Tab restano
-  al testo: il dialogo perderebbe "Invio parte" e la scelta del progetto con le frecce. L'opzione che fa
-  partire con Invio (`submit_on_enter` di `InputBaseState`) non è esposta ai mod. Passare al campo su più
-  righe chiede tasti nuovi per il progetto e una prova con la tastiera: è una decisione da prendere (#6198).
+  Il campo è su più righe (`Textarea` di `gpui-base`) e cresce da una a sei. Da solo quel campo va a capo con
+  Invio e tiene per sé ↑, ↓ e Tab: `TASTI` di `compito.js` li dà al dialogo con `cx.bind_keys` nel contesto
+  `CompitoNuovo > Input`, che a parità di profondità vince sulle regole del kit, scritte prima. Invio manda,
+  Shift+Invio va a capo, Tab non fa niente. ↑ e ↓ si muovono fra gli a capo del testo e, dalla prima e
+  dall'ultima riga, scelgono il progetto (`passoFreccia`). Il compito parte su una riga sola (`testoCompito`):
+  gli a capo diventano spazi. Le regole si riscrivono a ogni apertura, perché rileggere `keys.json` le toglie.
+  Una regola di `keys.json` non basta: le sue sezioni non arrivano dentro un campo. Banco HZ370.
 - Unisci a… (20/11/2026, #6187): il tasto destro su una tessera di ⌘T e sull'intestazione di un progetto nella
   colonna ha la voce "Unisci a…" (`menusessione.js`), che apre il dialogo di `unisci.js`: scegli il progetto che
   resta, poi l'anteprima di `arturo progetti unisci PERDENTE VINCITORE --prova --json` (`unione` di `operazioni.js`,

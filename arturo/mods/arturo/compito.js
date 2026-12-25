@@ -5,15 +5,18 @@
 //   riga di stato dei progetti. "nome: compito" dice il progetto a mano. Quando il testo non nomina un
 //   progetto, dopo un secondo di pausa un modello piccolo (volta_compito.py) può cambiare la proposta,
 //   finché la persona non ha scelto con le frecce.
-// - ↑↓ scorrono: i progetti proposti, "Progetto nuovo: <slug>", "Senza progetto".
+// - ↑↓ scorrono: i progetti proposti, "Progetto nuovo: <slug>", "Senza progetto". Con gli a capo nel testo
+//   muovono il cursore, e scelgono il progetto dalla prima riga in su e dall'ultima in giù (passoFreccia).
 // - Invio: la sessione nasce in background e la finestra resta dov'è. ⌘Invio (Ctrl+Invio): nasce e si apre.
+// - Shift+Invio va a capo. Il campo cresce fino a RIGHE_MAX righe, poi scorre.
 // La nascita la fa la barra: il dialogo manda il comando e si chiude, perché un overlay chiuso ferma il suo
 // codice al primo await (comandi.js). Se un'altra sessione sta nascendo, il compito aspetta il suo turno
 // nella fila della barra (compito di aperture.js, #6198): il dialogo si può riaprire subito per il compito dopo.
-// Il campo è un Input su una riga: nella Textarea del kit Invio va a capo e ↑↓ restano al testo (VOLTA.md).
+// Il campo è la Textarea del kit, dove Invio va a capo, ↑↓ muovono il cursore e Tab scrive un rientro: TASTI dà
+// quei tasti al dialogo prima che al campo (#6198). Il compito parte comunque su una riga sola (testoCompito).
 
 import { div, svg } from "gpui-kit";
-import { v_flex, h_flex, InputState, Input } from "gpui-base";
+import { v_flex, h_flex, TextareaState, Textarea } from "gpui-base";
 import { theme, props, closeOverlay, run, shared, exec, appHome, writeTextFile, readTextFile } from "herdr";
 import { config, cacheVolta, creaCartella } from "./dati.js";
 import { progettoDavanti } from "./aperture.js";
@@ -24,6 +27,28 @@ import { scelteCompito, progettiPerCompito, comandoCompito, testoCompito, nomeDe
 
 // Il tetto dell'attesa del modello piccolo: il suo (TETTO di volta_compito.py) più l'avvio di Python.
 const MODELLO_MS = 30000;
+
+// Le righe del campo prima che il testo scorra.
+const RIGHE_MAX = 6;
+// I tasti che il dialogo prende al campo. Valgono solo dentro CONTESTO: a parità di profondità Herdr usa la regola
+// scritta per ultima, e quelle del kit nascono con l'app. Shift+Invio resta al kit, che va a capo.
+const CONTESTO = "CompitoNuovo";
+const TASTI = [["enter", "invio"], ["cmd-enter", "apri"], ["ctrl-enter", "apri"], ["up", "su"], ["down", "giu"], ["tab", "tab"], ["shift-tab", "tab"]]
+  .map(([keystroke, a]) => ({ keystroke, action: `compito.${a}`, context: `${CONTESTO} > Input` }));
+// Esc vale in tutto il dialogo: senza questa regola lo prende Herdr, che chiude al primo colpo anche col testo scritto.
+TASTI.push({ keystroke: "escape", action: "compito.esc", context: CONTESTO });
+
+// Dove porta ↑ (verso -1) o ↓ (verso 1) nel testo: la posizione nuova del cursore, stessa colonna, o null se da lì
+// la freccia sceglie il progetto. Le righe sono quelle degli a capo: un testo senza a capo dà sempre null.
+export function passoFreccia(testo, cursore, verso) {
+  const righe = testo.split("\n");
+  let r = 0, inizio = 0;
+  while (r < righe.length - 1 && cursore > inizio + righe[r].length) inizio += righe[r++].length + 1;
+  const meta = r + verso;
+  if (meta < 0 || meta >= righe.length) return null;
+  const da = verso < 0 ? inizio - righe[meta].length - 1 : inizio + righe[r].length + 1;
+  return da + Math.min(cursore - inizio, righe[meta].length);
+}
 
 export class Compito {
   init(_p, cx) {
@@ -36,9 +61,11 @@ export class Compito {
     this.partito = false;
     this.acceso = false;   // il modello piccolo: lo dice arturo.json (compito_modello)
     this.davanti = progettoDavanti();
-    this.input = InputState.new({ value: this.testo, placeholder: "Cosa deve fare Claude?" });
+    this.input = TextareaState.new({ value: this.testo, placeholder: "Cosa deve fare Claude?" });
+    this.input.set_auto_grow(1, RIGHE_MAX);
     this.input.on("change", (_e, cx) => { this.testo = this.input.value(); this.esci = false; this.at = null; this.battuta = Date.now(); cx.notify(); });
-    this.input.on("submit", () => this.vai(false));
+    // a ogni apertura: rileggere keys.json toglie le regole dei mod
+    cx.bind_keys(TASTI);
     this.input.focus();
     cx.timer.after(300, () => this.input.focus());
     this.handle = cx.focus_handle();
@@ -92,6 +119,26 @@ export class Compito {
     });
   }
 
+  // ↑ e ↓: nel testo finché c'è una riga da quella parte, poi fra i progetti. Chi sta già scegliendo il progetto
+  // continua a scegliere; una battuta nel testo ricomincia (l'evento change azzera `at`).
+  freccia(verso, cx) {
+    const c = this.input.selected_range();
+    const nuovo = this.at === null ? passoFreccia(this.testo, verso < 0 ? c.start : c.end, verso) : null;
+    if (nuovo !== null) return this.input.set_selected_range({ start: nuovo, end: nuovo });
+    const { righe, at } = this.scelte();
+    const n = Math.max(1, righe.length);
+    this.at = (at + verso + n) % n;
+    cx.notify();
+  }
+
+  // Col testo scritto il primo Esc avvisa e il secondo chiude, come in Nuovo progetto (#7506).
+  annulla(cx) {
+    if (!this.testo.trim() || this.esci) return this.chiudi();
+    this.esci = true;
+    cx.stop_propagation();
+    cx.notify();
+  }
+
   // Prima il comando, poi la chiusura. `apri`: ⌘Invio, la scheda si apre.
   vai(apri, riga = null) {
     if (this.partito || !testoCompito(this.testo)) return;
@@ -130,28 +177,26 @@ export class Compito {
     const sotto = this.esci ? "Premi di nuovo Esc per chiudere senza far partire il compito."
       : lungo ? `Il compito è lungo: partono i primi ${TESTO_COMPITO_MAX} caratteri.`
       : this.inVolo ? "Arturo cerca il progetto…"
-      : `Invio parte e resti qui · ${tasti().apriCompito} parte e apre la sessione · ↑↓ cambia progetto · Esc chiude`;
-    return v_flex().id("compito").track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.l).bg(t.popover)
+      : `Invio parte e resti qui · ${tasti().apriCompito} apre · Shift+Invio a capo · ↑↓ progetto · Esc chiude`;
+    return v_flex().id("compito").key_context(CONTESTO).track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.l).bg(t.popover)
+      .on_action("compito.invio", () => this.vai(false))
+      .on_action("compito.apri", () => this.vai(true))
+      .on_action("compito.su", (_e, cx) => this.freccia(-1, cx))
+      .on_action("compito.giu", (_e, cx) => this.freccia(1, cx))
+      .on_action("compito.esc", (_e, cx) => this.annulla(cx))
+      .on_action("compito.tab", () => {})   // un rientro in un compito non serve
       .on_key_down((e, cx) => {
-        // col testo scritto il primo Esc avvisa e il secondo chiude, come in Nuovo progetto (#7506)
-        if (e.key === "escape") {
-          if (!this.testo.trim() || this.esci) return this.chiudi();
-          this.esci = true;
-          cx.stop_propagation();
-          return cx.notify();
-        }
+        if (e.key === "escape") return this.annulla(cx);
         if (e.key === "enter" && (e.modifiers?.platform || e.modifiers?.control)) { cx.stop_propagation(); return this.vai(true); }
-        if (e.key === "down") this.at = (at + 1) % Math.max(1, righe.length);
-        else if (e.key === "up") this.at = (at + righe.length - 1) % Math.max(1, righe.length);
-        else return;
+        if (e.key !== "down" && e.key !== "up") return;
         cx.stop_propagation();
-        cx.notify();
+        this.freccia(e.key === "up" ? -1 : 1, cx);
       })
       .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Compito nuovo"))
       .when(Boolean(nasceSu(t)), (el) => el.child(nasceSu(t)))
-      .child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).border_1().border_color(t.accent).bg(t.raised)
+      .child(h_flex().min_h(PULSANTE.grande).px(SPAZIO.l).py(SPAZIO.m).gap(SPAZIO.m).items_start().rounded(RAGGIO.riga).border_1().border_color(t.accent).bg(t.raised)
         .child(svg(ICONA("square-pen")).size(ICONA_MISURA.grande).text_color(t.muted))
-        .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground)))
+        .child(Textarea.new(this.input).flex_1().text_size(TESTO.riga).text_color(t.foreground)))
       .when(scritto, (el) => el.child(v_flex().gap(SPAZIO.xs)
         .child(div().px(SPAZIO.xs).text_size(TESTO.etichetta).text_color(t.muted).child("In quale progetto"))
         .children(righe.map(riga))))
