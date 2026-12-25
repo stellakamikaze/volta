@@ -996,6 +996,8 @@ def avvelena() -> int:
 
 WORKFLOW = QUI.parent / ".github" / "workflows"
 GUARDIA_FORK = "if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository"
+# In volta.yml la guardia porta anche il giro a mano su Windows, che non lancia i banchi di Mac e Linux (#7029).
+GUARDIA_VOLTA = "if: (" + GUARDIA_FORK[4:] + ") && inputs.sistema != 'windows'"
 
 
 def job_dei_workflow(cartella: Path) -> dict:
@@ -1136,8 +1138,8 @@ def pb19(cartella: Path = WORKFLOW) -> str:
                if any("self-hosted" in r.split("#", 1)[0] for r in w.read_text(encoding="utf-8").splitlines())]
     if privati:
         return "workflow su un runner self-hosted: %s" % ", ".join(privati)
-    for nome, quante in (("ci.yml", 2), ("volta.yml", 1)):
-        trovate = (cartella / nome).read_text(encoding="utf-8").count("    " + GUARDIA_FORK + "\n")
+    for nome, guardia, quante in (("ci.yml", GUARDIA_FORK, 2), ("volta.yml", GUARDIA_VOLTA, 1)):
+        trovate = (cartella / nome).read_text(encoding="utf-8").count("    " + guardia + "\n")
         if trovate != quante:
             return "guardia contro i fork in %s: %d, attese %d" % (nome, trovate, quante)
     # platform-tests non ha la guardia scritta: la eredita da cosa-cambia, che su un fork si salta.
@@ -1207,7 +1209,7 @@ def pb22(cartella: Path = WORKFLOW, volta_md: Path = QUI.parent / "VOLTA.md") ->
 
 # Veleni di PB19: (file, testo da rompere, testo rotto), applicati a una copia dei workflow.
 VELENI_WORKFLOW = [
-    ("volta.yml", "    " + GUARDIA_FORK + "\n", ""),
+    ("volta.yml", "    " + GUARDIA_VOLTA + "\n", ""),
     ("ci.yml", "da sola (F8).\n    " + GUARDIA_FORK + "\n", "da sola (F8).\n"),
     ("ci.yml", "da sola (F8).\n    " + GUARDIA_FORK, "da sola (F8).\n    if: github.event_name != 'pull_request'"),
     ("ci.yml", "    needs: cosa-cambia\n", ""),

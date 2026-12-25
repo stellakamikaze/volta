@@ -6,6 +6,12 @@ name: volta
 
 on:
   workflow_dispatch:
+    inputs:
+      sistema:
+        description: "tutti: i banchi di Mac e Linux. windows: solo i banchi Python su Windows, a pezzi"
+        type: choice
+        options: [tutti, windows]
+        default: tutti
   pull_request:
     branches: [volta]
 
@@ -19,7 +25,7 @@ concurrency:
 jobs:
   banchi-mod:
     # Una PR da un fork non parte da sola (F8).
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    if: (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && inputs.sistema != 'windows'
     strategy:
       fail-fast: false
       matrix:
@@ -73,3 +79,61 @@ jobs:
           python3 volta/test-volta-notice.py
           python3 volta/test-herdr-dev-guard.py
           BANCHI
+
+  # I banchi Python su Windows (#7029, 25/12/2026): partono solo a mano e non fermano nessuna PR.
+  #   gh workflow run volta.yml -R stellakamikaze/volta --ref <ramo> -f sistema=windows
+  # Un caso per processo: uno che si appende o che rompe l'interprete non nasconde gli altri.
+  banchi-windows:
+    if: github.event_name == 'workflow_dispatch' && inputs.sistema == 'windows'
+    strategy:
+      fail-fast: false
+      matrix:
+        pezzo: [0, 1, 2, 3, 4, 5]
+    runs-on: windows-2022
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+      - name: Un sesto dei casi (HZ, VM) e degli altri banchi
+        shell: python
+        env:
+          PEZZO: ${{ matrix.pezzo }}
+          # La cartella di serie è C:\Users\RUNNER~1\...: il nome corto fa cadere i confronti fra percorsi.
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: |
+          import os, pathlib, re, subprocess, sys, time
+          sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+          def casi(file, sigla):
+              testo = pathlib.Path("volta", file).read_text(encoding="utf-8")
+              trovati = sorted(set(re.findall(r'"(%s\d+)": %s\d+' % (sigla, sigla.lower()), testo)))
+              return [(c, 300, ["volta/" + file, "--solo", c]) for c in trovati]
+          altri = ["pubblica", "sonda", "dirama", "registro", "note", "microfono", "davanti", "telemetria", "igiene", "notice"]
+          tutti = casi("test_herdr.py", "HZ") + casi("test-volta-mod.py", "VM") + [
+              (b, 1200, ["volta/test-volta-%s.py" % b]) for b in altri]
+          miei, rossi = tutti[int(os.environ["PEZZO"])::6], []
+          for nome, tetto, argv in miei:
+              inizio, uscita = time.time(), pathlib.Path(os.environ["TEMP"], "uscita-%s.txt" % nome)
+              with open(uscita, "wb") as f:
+                  p = subprocess.Popen([sys.executable, *argv], stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT)
+                  try:
+                      rc = p.wait(timeout=tetto)
+                  except subprocess.TimeoutExpired:
+                      subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
+                      rc = "fermato dopo %d s" % tetto
+              testo = uscita.read_bytes().decode("utf-8", "replace").strip()
+              salti = [r for r in testo.splitlines() if "SALT" in r.upper()]
+              print("%s %s · %.0f s%s" % ("VERDE" if rc == 0 else "ROSSO", nome, time.time() - inizio, "".join("\n    " + r[:300] for r in salti)), flush=True)
+              if rc != 0:
+                  rossi.append(nome)
+                  print("    rc %s\n    %s" % (rc, testo[-(12000 if tetto > 300 else 2500):].replace("\n", "\n    ")), flush=True)
+          print("windows, pezzo %s: %d/%d verdi%s" % (os.environ["PEZZO"], len(miei) - len(rossi), len(miei), (" · rossi: " + ", ".join(rossi)) if rossi else ""))
+          sys.exit(1 if rossi else 0)
