@@ -97,16 +97,16 @@
       "idle": {
         "role": "secondary",
         "displayName": "Fermo",
-        "canonical": "#59606a",
+        "canonical": "#6b7684",
         "tonalRamp": [
-          "#0d0e10",
-          "#1b1d20",
-          "#2c3035",
-          "#434850",
-          "#7a8088",
-          "#a4a8ad",
-          "#cdcfd2",
-          "#eeeff0"
+          "#101214",
+          "#202328",
+          "#363b42",
+          "#505863",
+          "#89919d",
+          "#aeb4bb",
+          "#d3d6da",
+          "#f0f1f3"
         ]
       },
       "background": {
@@ -322,31 +322,31 @@
       "dim": {
         "role": "neutral",
         "displayName": "Grigio Lontano",
-        "canonical": "#6b7684",
+        "canonical": "#8792a0",
         "tonalRamp": [
-          "#101214",
-          "#202328",
-          "#363b42",
-          "#505863",
-          "#89919d",
-          "#aeb4bb",
-          "#d3d6da",
-          "#f0f1f3"
+          "#141618",
+          "#282c30",
+          "#444950",
+          "#656e78",
+          "#9fa8b3",
+          "#bdc3cb",
+          "#dbdee2",
+          "#f3f4f6"
         ]
       },
       "carta-accent": {
         "role": "primary",
         "displayName": "Blu Carta",
-        "canonical": "#0b5fff",
+        "canonical": "#0a58ee",
         "tonalRamp": [
-          "#020e26",
-          "#031c4c",
-          "#063080",
-          "#0847bf",
-          "#3c7fff",
-          "#79a7ff",
-          "#b6cfff",
-          "#e7efff"
+          "#020d24",
+          "#031a47",
+          "#052c77",
+          "#0842b2",
+          "#3b79f1",
+          "#78a3f6",
+          "#b6cdfa",
+          "#e6eefd"
         ]
       },
       "carta-accent-foreground": {
@@ -367,76 +367,76 @@
       "carta-ring": {
         "role": "primary",
         "displayName": "Anello del Fuoco (carta)",
-        "canonical": "#0b5fff",
+        "canonical": "#0a58ee",
         "tonalRamp": [
-          "#020e26",
-          "#031c4c",
-          "#063080",
-          "#0847bf",
-          "#3c7fff",
-          "#79a7ff",
-          "#b6cfff",
-          "#e7efff"
+          "#020d24",
+          "#031a47",
+          "#052c77",
+          "#0842b2",
+          "#3b79f1",
+          "#78a3f6",
+          "#b6cdfa",
+          "#e6eefd"
         ]
       },
       "carta-working": {
         "role": "primary",
         "displayName": "Al Lavoro (carta)",
-        "canonical": "#0b5fff",
+        "canonical": "#0a58ee",
         "tonalRamp": [
-          "#020e26",
-          "#031c4c",
-          "#063080",
-          "#0847bf",
-          "#3c7fff",
-          "#79a7ff",
-          "#b6cfff",
-          "#e7efff"
+          "#020d24",
+          "#031a47",
+          "#052c77",
+          "#0842b2",
+          "#3b79f1",
+          "#78a3f6",
+          "#b6cdfa",
+          "#e6eefd"
         ]
       },
       "carta-blocked": {
         "role": "secondary",
         "displayName": "Arancio Attesa (carta)",
-        "canonical": "#e8892b",
+        "canonical": "#a35200",
         "tonalRamp": [
-          "#231506",
-          "#46290d",
-          "#744416",
-          "#ae6720",
-          "#eda155",
-          "#f2be8a",
-          "#f8dcbf",
-          "#fdf3ea"
+          "#180c00",
+          "#311900",
+          "#522900",
+          "#7a3e00",
+          "#b57533",
+          "#cca073",
+          "#e3cbb2",
+          "#f6eee6"
         ]
       },
       "carta-done": {
         "role": "secondary",
         "displayName": "Verde Finito (carta)",
-        "canonical": "#1f7a45",
+        "canonical": "#1e7843",
         "tonalRamp": [
-          "#05120a",
-          "#092515",
-          "#103d22",
-          "#175c34",
-          "#4c956a",
-          "#84b699",
-          "#bcd7c7",
-          "#e9f2ec"
+          "#04120a",
+          "#092414",
+          "#0f3c22",
+          "#165a32",
+          "#4b9369",
+          "#83b598",
+          "#bcd6c7",
+          "#e8f2ec"
         ]
       },
       "carta-idle": {
         "role": "secondary",
         "displayName": "Fermo (carta)",
-        "canonical": "#a3abb5",
+        "canonical": "#7b838d",
         "tonalRamp": [
-          "#181a1b",
-          "#313336",
-          "#52565a",
-          "#7a8088",
-          "#b5bcc4",
-          "#ccd1d6",
-          "#e3e6e9",
-          "#f6f7f8"
+          "#121415",
+          "#25272a",
+          "#3e4246",
+          "#5c626a",
+          "#959ca4",
+          "#b6bbc0",
+          "#d7dadd",
+          "#f2f3f4"
         ]
       },
       "carta-background": {
@@ -637,31 +637,31 @@
       "carta-muted": {
         "role": "neutral",
         "displayName": "Grigio Strumento (carta)",
-        "canonical": "#676769",
+        "canonical": "#57575a",
         "tonalRamp": [
-          "#0f0f10",
-          "#1f1f20",
-          "#343434",
-          "#4d4d4f",
-          "#858587",
-          "#ababac",
-          "#d1d1d2",
-          "#f0f0f0"
+          "#0d0d0e",
+          "#1a1a1b",
+          "#2c2c2d",
+          "#414144",
+          "#79797b",
+          "#a3a3a4",
+          "#cdcdce",
+          "#eeeeee"
         ]
       },
       "carta-dim": {
         "role": "neutral",
         "displayName": "Grigio Lontano (carta)",
-        "canonical": "#7e7e7f",
+        "canonical": "#656568",
         "tonalRamp": [
-          "#161616",
-          "#2c2c2d",
-          "#4a4a4a",
-          "#6f6f70",
-          "#a9a9aa",
-          "#c4c4c5",
-          "#dfdfdf",
-          "#f4f4f4"
+          "#0f0f10",
+          "#1e1e1f",
+          "#323234",
+          "#4c4c4e",
+          "#848486",
+          "#aaaaac",
+          "#d1d1d2",
+          "#f0f0f0"
         ]
       }
     },

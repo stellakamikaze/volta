@@ -99,6 +99,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tokenize
@@ -388,10 +389,24 @@ CHIUSE_GIORNI = 3
 CHIUSE = ("done", "stopped", "failed", "crashed")
 #ELENCO#
 guasto = [""]
+def finisci(p, attesa):
+    """Uscite di `p` entro `attesa` secondi. Su Windows claude può essere un .cmd (npm): kill() chiude cmd.exe, il
+    figlio tiene aperte le uscite e la lettura restava ferma oltre il tetto (HZ69 su Windows, #5548)."""
+    try:
+        return p.communicate(timeout=attesa)
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        p.kill()
+        p.wait()  # non communicate(): aspetterebbe chi tiene ancora aperte le uscite
+        raise
 def agenti(extra):
     try:
-        r = subprocess.run([cl, "agents", "--json"] + extra, capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", stdin=subprocess.DEVNULL, timeout=max(2, min(40, scade - time.time())))
+        p = subprocess.Popen([cl, "agents", "--json"] + extra, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
+        uscite = finisci(p, max(2, min(40, scade - time.time())))
+        r = subprocess.CompletedProcess(p.args, p.returncode, *uscite)
     except subprocess.TimeoutExpired:
         guasto[0] = "claude agents non ha risposto in tempo"
         return None
@@ -1902,9 +1917,17 @@ def lancia(argv, timeout=60, prova=False, entrata=None, env=None):
         timeout = max(0.1, resta)
     ev = evento_hc(argv)
     t = time.monotonic()
+    ingresso = subprocess.DEVNULL if entrata is None else None
+    if entrata is not None and os.name == "nt":
+        # Su Windows run() scrive tutto lo stdin prima di guardare il tempo: un hc che non lo legge, verso una macchina
+        # che dorme, teneva fermo il giro oltre il tetto (HZ69 e HZ161 sul runner Windows, 25/12/2026). Da un file no.
+        ingresso = tempfile.TemporaryFile()
+        ingresso.write(entrata.encode("utf-8"))
+        ingresso.seek(0)
+        entrata = None
     try:
         r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           stdin=subprocess.DEVNULL if entrata is None else None, input=entrata,
+                           stdin=ingresso, input=entrata,
                            timeout=timeout, env=dict(os.environ if env is None else env, PYTHONIOENCODING="utf-8",
                                                      # D4: niente __pycache__ dai figli, anche con un env loro
                                                      PYTHONDONTWRITEBYTECODE="1"))
@@ -1913,6 +1936,9 @@ def lancia(argv, timeout=60, prova=False, entrata=None, env=None):
             registro.registra(ev[0], macchina=ev[1], ms=(time.monotonic() - t) * 1000, esito="tetto",
                               errore="oltre %s s" % timeout)
         raise
+    finally:
+        if hasattr(ingresso, "close"):
+            ingresso.close()
     if ev:
         testo = (r.stderr or r.stdout or "").strip() if r.returncode else ""
         ripiego = prova and r.returncode != 0 and (r.returncode == 9009 or non_parte(r.stdout, r.stderr))

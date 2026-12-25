@@ -30,6 +30,8 @@ Prima regola: la Volta della persona non si tocca. La prova apre una finestra su
 
 I casi HZ di un modulo si trovano così: `grep -n "nome-del-modulo.js" volta/test_herdr.py`, poi il `def hzNNN` che
 sta sopra. Lancia quelli che toccano la funzione cambiata e quelli nuovi. Il giro intero lo fa la CI: non rifarlo qui.
+Dopo un cambio a un `.js` del mod aggiungi sempre HZ217, HZ443 e HZ552: leggono tutti i moduli e quella ricerca non li
+trova.
 
 ## 2. I banchi
 
@@ -38,6 +40,9 @@ sta sopra. Lancia quelli che toccano la funzione cambiata e quelli nuovi. Il gir
 - `test-volta-prova.py` prende il turno della finestra, fino a 5 minuti: lancialo da solo, non dentro `insieme.py`.
 - Prima di lanciare cerca con grep, nei `VELENI` dei banchi e di `prova-dal-vero.py`, le righe che hai cambiato: un
   veleno che cita il testo di prima esce rosso con "senza testo".
+  Una riga di `volta_mod.py` la citano anche `test_herdr.py` e `test-volta-beta.py`.
+- Windows: `gh workflow run volta.yml -R stellakamikaze/volta --ref <ramo> -f sistema=windows` lancia i banchi Python su
+  sei computer di GitHub. Serve se cambi un ramo di Windows o un caso che lì si salta; i dettagli stanno in `VOLTA.md`.
 - Una correzione porta un caso nuovo che esce rosso sul codice di prima, e il suo veleno
   (`--solo HZnnn --avvelena`). Un veleno che dice "NON ATTACCA" vuol dire che il caso non prova niente.
 

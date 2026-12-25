@@ -44,13 +44,20 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   temi, firme, lanciatori, `volta_mod.py`), altrimenti solo tasti, aiutante e linea. Se `contorno()` fallisce
   ancora (un file bloccato), il giro lo dice con `CONTORNO:`, resta ALLINEATO, riallinea tasti e aiutante e
   riprova al giro dopo (rev-5/12 n.25). Banco VM87.
+- **Un passo secondario rotto non ferma il giro (25/12/2026, #7028).** Linea, agente, riparazione, immagini, generatore,
+  telemetria, leggibilità, comando, tasti, aiutante e log passano da `passo(nome, fare)` di `volta_mod.py`: il motivo va
+  nell'uscita e in `guasti` di `mod-stato.json`, che `volta stato` mostra, e il mod si aggiorna lo stesso. Configurazione,
+  tag e firma, versione, controllo e scambio restano fuori e fermano il giro. Un passo nuovo si scrive così. Banco VM125.
 - **Il core si aggiorna fuori dalla sandbox (24/11/2026, #6466).** Il controllo orario gira in `sandbox-exec`
   senza Documenti. Lì `hc update` non riesce a passare da launchd e avvia il core "directly": il core nuovo
   eredita la sandbox, le schede in `~/Documents` danno EPERM e Volta le manda in congedo (MacBook, 22/11).
   Ora `core()` in sandbox scrive solo `~/.cache/volta/core-richiesta.json` ed esce con `rimandato`.
   L'aggiornamento lo fa il secondo LaunchAgent `org.stellakamikaze.volta.core`, senza sandbox, con
   `WatchPaths` sulla richiesta e un giro ogni ora: `volta_mod.py core-aggiorna`, che non tocca Documenti.
-  Un aggiornamento del core chiude tutte le schede della macchina: come l'app, avviene solo fra le 2 e le 6
+  Un aggiornamento riavvia il core e lascia vivi i terminali (`hc update --help`: "terminals keep running"): li tiene un
+  processo a parte, l'holder, e l'app si ricollega. Le schede le chiude `hc server stop`. Fino al 25/12/2026 qui c'era
+  scritto il contrario; la prova è un `hc server restart` in una `HC_SESSION` a parte: stesso holder, stesso programma.
+  Il riavvio stacca comunque tutte le finestre per qualche secondo: come l'app, avviene solo fra le 2 e le 6
   e, sul Mac, col computer fermo da 30 minuti. Dopo l'aggiornamento un core in sandbox è `errore`. Il campo
   `core` di `programmi-stato.json` dice `libero` e `da`. `attiva` e `disattiva` scrivono e tolgono i due
   agenti; chi ha già il mod riceve il secondo al primo giro fuori dalla sandbox. A core spento l'agente
@@ -201,6 +208,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   Un banco nuovo in `volta/` entra in questo elenco e in `volta.yml` (PB22 lo controlla). Il banco del mod
   gira su Linux, dove non c'è coda; sul Mac girano gli altri e i casi del mod che chiedono un Mac. La prova dell'app Rust (`ci.yml`) parte solo se cambia un file che l'app legge: lo decide
   `volta/serve-rust.sh` (PB26). Il push su `volta` salva la copia compilata, e le PR ripartono da quella.
+- **I banchi su Windows (25/12/2026, #7029, #6396, #5548).** Partono solo a mano, su sei computer di GitHub, e non fermano
+  nessuna PR: `gh workflow run volta.yml -R stellakamikaze/volta --ref <ramo> -f sistema=windows`, una decina di minuti.
+  Ogni caso gira in un processo suo, e un caso che si appende dà un rosso solo. Un caso che su Windows non ha cosa provare
+  lo dice: `NON_SU_WINDOWS` in `test_herdr.py`, `niente_windows()` in `test-volta-mod.py`. Un programma finto con lo
+  shebang diventa lanciabile con `eseguibile()`. Quel computer può creare link simbolici e non ha Volta aperta: ciò che
+  dipende dal PC della persona resta da provare lì.
 - Il ciclo di vita di una sessione chiusa (17/11/2026, #5875): ⌘W, la X o Chiudi fanno il congedo
   (`passoCongedo` di `sessioni.js`, applicato da `passiCongedo` di `congedo.js`): /fine una volta sola, poi
   `claude stop` e `claude rm`; la copia nata dalla ripresa riceve il congedo (`congedoSullaCopia`). L'originale
@@ -667,7 +680,7 @@ di uno di questi file si aggiunge qui.
 | `doppioni-scartati.json` | `volta_note.py`, chiamato dal mod | |
 | `~/.cache/volta/sessioni.json` | `volta_sonda.py --scrivi` | Il mod lo legge solo da `normalizza()` di `sessioni.js`; un campo nuovo va nelle due liste insieme (HZ231) |
 | `mod-stato.json`, `mod-tag.json` | `volta_mod.py` | |
-| `programmi-stato.json` | `volta_mod.py` (`programmi()` e `core-aggiorna`) | Col turno `programmi.lucchetto`, che prende anche l'app |
+| `programmi-stato.json` | `volta_mod.py` (`programmi()`, `core-aggiorna` e `specchio`) | Col turno `programmi.lucchetto`, che prende anche l'app |
 | `core-richiesta.json` | `core()` di `volta_mod.py` in sandbox | Sveglia l'agente del core |
 | `occupato.json`, `nomi-schede.json` | il mod (`volta.js`, `dati.js`) | `volta_mod.py` legge `occupato.json` e non lo scrive |
 | `config.toml` di herdr-core | `linea_core()` di `volta_mod.py` (`machine_timeout`); `installa-herdr.sh` su Windows (`shell`) | Una voce già scelta resta |
@@ -997,7 +1010,8 @@ runner Windows di GitHub Actions.
 
 `specchio()` in `arturo/volta_mod.py` porta l'ultima release del repo dei tester sul Mac del tester. È
 acceso solo se `arturo.json` ha `app_specchio` (il repo, `proprietario/nome`). Lo lancia il giro orario del
-sistema in `programmi()`, prima dell'app, e a mano `python3 volta_mod.py specchio` (esce 1 se c'è un errore).
+sistema in `programmi()`, prima dell'app, e a mano `python3 volta_mod.py specchio` (esce 1 se c'è un errore, o se per 10 minuti il turno resta a un altro
+giro).
 
 - Scarica con `gh release download --repo <repo>`: prima `latest.json`, poi il pacchetto e `changelog.md`
   solo se la versione è nuova. L'accesso è quello di `gh`: nessun token passa dallo script né dall'app.

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco di arturo/volta_mod.py su un repository git finto: niente rete, niente Volta vera.
 
-  python3 volta/test-volta-mod.py              VM01-VM120 sullo script vero
+  python3 volta/test-volta-mod.py              VM01-VM126 sullo script vero
   python3 volta/test-volta-mod.py --parte 1/3  un terzo dei casi: la CI lancia le tre parti insieme (16/12/2026)
   python3 volta/test-volta-mod.py --solo VM41,VM110   quei casi soli; con --avvelena, i loro veleni (#7828)
   python3 volta/test-volta-mod.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
@@ -245,6 +245,10 @@ VM114 il giro di core, plugin e app tiene il suo lucchetto dopo un sonno del Mac
 VM120 arturo.json ha uno scrittore solo (#7026, 25/12/2026): una voce che la persona salva mentre `manuale` o `attiva`
      riscrivono il file resta; senza niente da cambiare il file non si tocca; `config` legge le voci da stdin per gli
      installatori, scrive quelle di "se_manca" solo dove mancano, e con un file rotto esce 3 con riga e copia
+VM125 un passo secondario che si rompe non ferma il giro (#7028, 25/12/2026): lo dicono l'uscita e `guasti` nello stato, e
+     il mod si aggiorna; una firma estranea ferma il giro come prima, e un carattere fuori da cp1252 non fa cadere print
+VM126 `specchio` da solo prende il lucchetto di programmi() (#7822, 25/12/2026): accanto a un giro vivo non scarica e non
+     tocca programmi-stato.json; a giro finito funziona e lascia le voci degli altri
 """
 from __future__ import annotations
 
@@ -261,14 +265,14 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from salti_windows import NIENTE_GPG, Salto, dichiara  # noqa: E402
+from salti_windows import NIENTE_GPG, Salto, c_e_gpg, dichiara  # noqa: E402
 
 SALTATI: dict = {}  # caso: motivo. Fuori dal conto dei verdi
 A_META: set = set()  # i casi che girano senza la loro parte gpg
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97", "VM98", "VM99", "VM100", "VM101", "VM102", "VM110", "VM111", "VM112", "VM113", "VM114", "VM120"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97", "VM98", "VM99", "VM100", "VM101", "VM102", "VM110", "VM111", "VM112", "VM113", "VM114", "VM120", "VM125", "VM126"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # `--version` risponde VM_HERDR_VERSIONE, e senza quella variabile fallisce: la versione si legge vuota.
@@ -296,6 +300,12 @@ def g(cwd: Path, *args: str) -> str:
     if r.returncode != 0:
         raise RuntimeError("git %s: %s" % (" ".join(args), r.stderr.strip()))
     return r.stdout.strip()
+
+
+def niente_windows(perche: str) -> None:
+    """Il caso prova una parte che su Windows non c'è: esce SALTATO col motivo, non verde né rosso (#6396)."""
+    if os.name == "nt":
+        raise Salto("su Windows " + perche)
 
 
 class Banco:
@@ -364,6 +374,8 @@ class Banco:
         self.tagga()
 
     def lancia(self, *args: str, **env: str) -> tuple[int, str]:
+        if "HOME" in env:  # su Windows la casa è USERPROFILE: con la sola HOME un caso toccava ~/.claude vero (VM39)
+            env.setdefault("USERPROFILE", env["HOME"])
         r = subprocess.run([sys.executable, str(self.script), *args], capture_output=True, text=True,
                            env={**self.env, **env}, timeout=120)
         return r.returncode, (r.stdout + r.stderr).strip()
@@ -737,6 +749,7 @@ def vm17(b: Banco):
 
 
 def vm18(b: Banco):
+    niente_windows("un file aperto non si sostituisce con una rinomina: sostituisci() lì copia sul posto")
     b.lancia("controlla")
     lanciatore = b.app / "volta-claude"
     with open(lanciatore, encoding="utf-8") as aperto:
@@ -1297,6 +1310,7 @@ def vecchia_volta(b: Banco) -> tuple:
 
 
 def vm31(b: Banco):
+    niente_windows("l'app non è un pacchetto .app: sposta_app() gira solo sul Mac")
     env, app, vecchio, exe, bin_ = vecchia_volta(b)
     rc, out = b.lancia("programmi", **env)
     if json.loads(out)["app"].get("esito") != "attesa" or not vecchio.is_dir():
@@ -1338,6 +1352,7 @@ def vm85(b: Banco):
 
 
 def vm61(b: Banco):
+    niente_windows("l'app non è un pacchetto .app: sposta_app() gira solo sul Mac")
     env, app, vecchio, exe, bin_ = vecchia_volta(b)
     canale = canale_app(b, "0.1.16")
     for firma in ("altra", "adhoc", "nessuna"):
@@ -1383,6 +1398,7 @@ print(json.dumps([m.file_canale(base, "latest.json"), m.file_canale(base + "/", 
 
 
 def vm79(b: Banco):
+    niente_windows("l'app non è un pacchetto .app: sposta_app() gira solo sul Mac")
     env, app, vecchio, exe, bin_ = vecchia_volta(b)
     canale_app(b, "0.1.16")
     # file:// che imita GitHub: latest.json in <repo>/releases/latest/download, niente cartella app/ accanto
@@ -1488,7 +1504,7 @@ def vm34(b: Banco):
     rc, out = b.lancia("controlla")
     if rc != 0 or "AGGIORNATO" not in out or (b.mod() / "main.js").read_text(encoding="utf-8") != "// due\n":
         return f"un generatore che non parte ha fermato il mod: rc {rc}, {out[-200:]}"
-    if stato_genera(b).get("esito") != "errore" or "non-esiste" not in str(stato_genera(b).get("motivo")) + out:
+    if stato_genera(b).get("esito") != "errore" or "FileNotFoundError" not in str(stato_genera(b).get("motivo")):
         return f"il generatore che non parte non è nello stato: {stato_genera(b)}"
 
 
@@ -1748,7 +1764,8 @@ def vm35(b: Banco):
     repo = QUI.parent
     for copia, originale in (("keys-herdr-macos.json", "keys.macos.json"), ("keys-herdr.json", "keys.json")):
         a, d = repo / "arturo" / copia, repo / "defaults" / originale
-        if not a.is_file() or a.read_bytes() != d.read_bytes():
+        # git su Windows mette CRLF in defaults/ e non in arturo/, che ha il suo .gitattributes
+        if not a.is_file() or a.read_bytes().replace(b"\r\n", b"\n") != d.read_bytes().replace(b"\r\n", b"\n"):
             return f"arturo/{copia} non è uguale a defaults/{originale}: ricopialo"
 
 
@@ -2282,6 +2299,7 @@ def vm49(b: Banco):
 
 
 def vm46(b: Banco):
+    niente_windows("prove() non gira: i core di prova si cercano con ps e lsof")
     if 'stato["prove"] = dict(prove(chiudi=True), il=time.time())' not in b.script.read_text(encoding="utf-8"):
         return "il giro del sistema in programmi() non chiude i core di prova"
     nomi = ["a1", "a2", "b1", "b2", "c1", "c2", "d1", "e1", "f1", "l1", "l2"]
@@ -2614,6 +2632,12 @@ if sys.argv[1:] == ["auth", "git-credential", "get"]:
     print("password=da-gh")
 """
 
+# Il clone via con togli() dello script: su Windows git scrive i pacchetti di sola lettura, e rmtree non li toglie.
+TOGLI_CLONE = r"""
+import importlib.util, pathlib, sys
+spec = importlib.util.spec_from_file_location("vm", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+m.togli(pathlib.Path(sys.argv[2]))
+"""
 PROVA_ACCESSO = r"""
 import importlib.util, json, sys
 spec = importlib.util.spec_from_file_location("vm", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
@@ -2690,7 +2714,7 @@ def vm53(b: Banco):
     vuota = b.t / "vuota"
     vuota.mkdir()
     (b.t / "casa53").mkdir()
-    shutil.rmtree(b.cache / "mod-git")
+    subprocess.run([sys.executable, "-c", TOGLI_CLONE, str(b.script), str(b.cache / "mod-git")], check=True, env=b.env, timeout=60)
     nuova_versione(b, "tre")
     rc, out = b.lancia("controlla", **dict(env, VOLTA_GH="", PATH=str(vuota), HOME=str(b.t / "casa53"), USERPROFILE=str(b.t / "casa53")))
     motivo = b.stato().get("motivo", "")
@@ -3085,6 +3109,7 @@ def vm101(b: Banco):
 
 
 def vm59(b: Banco):
+    niente_windows("il comando volta non si scrive: comando_volta() è per Mac e Linux")
     bin_ = b.t / "bin"
     rc, out = b.lancia("controlla", VOLTA_BIN=str(bin_))
     f = bin_ / "volta"
@@ -3148,13 +3173,13 @@ def vm62(b: Banco):
         b.env.update(GNUPGHOME=str(gnupg), PATH="%s%s%s" % (b.env.get("PATH", os.environ.get("PATH", "")), os.pathsep,
                                                            os.path.dirname(shutil.which("gpg"))))
 
-    if not shutil.which("gpg"):
+    if not c_e_gpg():
         A_META.add("VM62")
         dichiara("VM62, una parte", NIENTE_GPG)
     for come, crea, parola in (("leggero", lambda: g(b.repo, "tag", "volta-mod-2"), "tag senza firma"),
                                ("estranea", lambda: b.tagga(estranea, "volta-mod-2"), "No principal matched"),
                                ("rinominato", lambda: g(b.repo, "update-ref", "refs/tags/volta-mod-2", uno), "ripubblicato"),
-                               *((("gpg", con_gpg, "firma non SSH"),) if shutil.which("gpg") else ())):
+                               *((("gpg", con_gpg, "firma non SSH"),) if c_e_gpg() else ())):
         crea()
         for volta in (1, 2):
             if giro("COMPROMESSO"):
@@ -3302,6 +3327,7 @@ def vm64(b: Banco):
 
 
 def vm65(b: Banco):
+    niente_windows("non c'è la sandbox del controllo orario, né il socket Unix del core")
     env = notte(programmi_banco(b))
     rc, out = b.lancia("programmi", "--subito", **dict(env, VOLTA_SANDBOX="1"))
     log = righe(b.t / "hc.log")
@@ -3517,6 +3543,7 @@ def vm72(b: Banco):
 
 
 def vm73(b: Banco):
+    niente_windows("non c'è la sandbox del controllo orario, né il socket Unix del core")
     env = notte(programmi_banco(b))
     stato = b.cache / "programmi-stato.json"
     stato.parent.mkdir(parents=True, exist_ok=True)
@@ -3591,6 +3618,7 @@ def vm75(b: Banco):
 
 def vm76(b: Banco):
     """Fuori dalla sandbox, col lucchetto dei programmi tenuto, l'agente del core non si riscrive né si ricarica."""
+    niente_windows("l'agente del core non c'è: è un LaunchAgent")
     casa = b.t / "casa"
     finti = b.t / "finti-lc"
     finti.mkdir(parents=True)
@@ -4264,7 +4292,7 @@ def vm92(b: Banco):
     # con mods/arturo al suo posto e il mod di prima accanto (dopo uno scambio riuscito) non tocca niente
     shutil.copytree(b.mod(), prima)
     rc, out = b.lancia("controlla")
-    if rc != 0 or "RIPARATO" in out or not prima.exists():
+    if rc != 0 or "RIPARATO" in out or not prima.exists() or "guasti" in b.stato():
         return f"la riparazione scatta anche col mod al suo posto: rc {rc}, {out[-240:]}"
     return None
 
@@ -4308,7 +4336,7 @@ def vm91(b: Banco):
 def vm93(b: Banco):
     """Una firma GPG col marcatore SSH scritto nel messaggio del tag: git verifica l'ultimo marcatore, quello
     GPG, e i firmatari non contano. Il controllo guarda l'ultimo marcatore (12/12/2026)."""
-    if not shutil.which("gpg"):
+    if not c_e_gpg():
         raise Salto(NIENTE_GPG)
     rc, out = b.lancia("controlla")
     if "AGGIORNATO" not in out:
@@ -4347,7 +4375,7 @@ def vm95(b: Banco):
     """Una firma GPG con una riga Comment "x\\x1c-----BEGIN SSH SIGNATURE-----" nell'armatura: git divide le righe
     solo su \\n, e l'ultimo marcatore resta quello GPG. splitlines() di Python divide anche su \\x1c e vedeva
     per ultimo il marcatore SSH (revisione 12/12/2026)."""
-    if not shutil.which("gpg"):
+    if not c_e_gpg():
         raise Salto(NIENTE_GPG)
     rc, out = b.lancia("controlla")
     if "AGGIORNATO" not in out:
@@ -4868,7 +4896,121 @@ def vm114(b: Banco):
     return None
 
 
-PROVE = {"VM120": vm120, "VM114": vm114, "VM113": vm113, "VM112": vm112, "VM111": vm111, "VM110": vm110, "VM102": vm102, "VM101": vm101, "VM100": vm100, "VM99": vm99, "VM98": vm98, "VM97": vm97, "VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+# Ogni passo secondario di volta_mod.py solleva; il resto dello script è quello vero.
+PASSI_ROTTI = r"""import importlib.util, sys
+spec = importlib.util.spec_from_file_location("volta_mod_125", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+def rompi(nome):
+    def rotto(*a):
+        raise KeyError(nome)
+    setattr(m, nome, rotto)
+for nome in sys.argv[2].split(","):
+    rompi(nome)
+sys.exit(m.main(sys.argv[3:]))
+"""
+PASSI_DEL_GIRO = {"ruota_log": "log", "passo_linea": "linea", "agente_aggiorna": "agente", "ripara_mod": "riparazione",
+                  "passo_immagini": "immagini", "passo_genera": "generatore", "telemetria": "telemetria",
+                  "leggibilita": "leggibilità", "comando_volta": "comando", "tasti": "tasti", "passo_aiutante": "aiutante"}
+
+
+def vm125(b: Banco):
+    """Un passo secondario che si rompe non ferma il giro (#7028): lo dicono l'uscita e lo stato, e il mod si aggiorna.
+    Firma e versione fermano il giro come prima."""
+    # un file inatteso vero: il registro dei tasti offerti con un elenco dentro l'elenco
+    registro = b.app / "volta-mod" / "tasti-offerti.json"
+    registro.parent.mkdir(parents=True)
+    registro.write_text('{"tasti": [["cmd-k"]]}', encoding="utf-8")
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "AGGIORNATO" not in out or "TASTI: non riuscito (TypeError" not in out or not (b.app / "volta_mod.py").is_file():
+        return f"un passo rotto ferma l'installazione: rc {rc}, {out[-300:]}"
+    if list(b.stato().get("guasti") or {}) != ["tasti"]:
+        return f"lo stato non dice il passo rotto: {b.stato()}"
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "ALLINEATO" not in out or b.stato().get("esito") != "allineato" or "tasti" not in (b.stato().get("guasti") or {}):
+        return f"un passo rotto ferma il giro ALLINEATO: rc {rc}, {out[-300:]}, {b.stato()}"
+    registro.unlink()
+    b.lancia("controlla")
+    if "guasti" in b.stato():
+        return f"tolto il guasto lo stato lo dice ancora: {b.stato()}"
+
+    def rotti(*args: str) -> tuple:
+        r = subprocess.run([sys.executable, "-c", PASSI_ROTTI, str(b.script), ",".join(PASSI_DEL_GIRO), *args],
+                           capture_output=True, text=True, encoding="utf-8", env=dict(b.env, PYTHONIOENCODING="utf-8"), timeout=120)
+        return r.returncode, (r.stdout + r.stderr).strip()
+    # tutti i passi rotti insieme: la versione nuova entra lo stesso, e ognuno sta nello stato
+    nuova_versione(b, "due")
+    rc, out = rotti("controlla")
+    if rc != 0 or "AGGIORNATO" not in out or b.stato().get("esito") != "aggiornato":
+        return f"coi passi secondari rotti la versione nuova non entra: rc {rc}, {out[-400:]}"
+    if set(b.stato().get("guasti") or {}) != set(PASSI_DEL_GIRO.values()):
+        return f"mancano dallo stato: {set(PASSI_DEL_GIRO.values()) ^ set(b.stato().get('guasti') or {})}"
+    rc, out = rotti("installa", "--da", str(b.repo / "arturo"))
+    if rc != 0 or "INSTALLATO a mano" not in out or not {"immagini", "telemetria", "leggibilità", "comando"} <= set(b.stato().get("guasti") or {}):
+        return f"installa --da si ferma su un passo secondario: rc {rc}, {out[-300:]}, {b.stato()}"
+    # la firma ferma il giro anche coi passi rotti
+    rc, out = rotti("controlla", "--forza")
+    prima = b.versione()
+    estranea = b.t / "estranea"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "estranea", "-f", str(estranea)], check=True)
+    (b.repo / "arturo/mods/arturo/main.js").write_text("// non firmato da noi\n", encoding="utf-8")
+    g(b.repo, "add", "-A")
+    g(b.repo, "commit", "-q", "-m", "estraneo")
+    b.tagga(chiave=estranea)
+    rc, out = rotti("controlla")
+    if rc != 1 or "COMPROMESSO" not in out or b.stato().get("esito") != "compromesso" or b.versione() != prima:
+        return f"una firma estranea non ferma il giro: rc {rc}, {out[-300:]}, {b.versione()}"
+    # un carattere che la console non sa scrivere (su Windows è cp1252) non fa cadere print
+    strana = b.t / "casa→app"
+    strana.mkdir()
+    (strana / "arturo.json").write_text("{", encoding="utf-8")
+    r = subprocess.run([sys.executable, str(b.script), "controlla"], capture_output=True, timeout=120,
+                       env=dict(b.env, HERDR_APP_HOME=str(strana), PYTHONIOENCODING="cp1252"))
+    if r.returncode != 1 or b"Traceback" in r.stderr or b"casa\\u2192app" not in r.stdout:
+        return f"un carattere fuori da cp1252 fa cadere il giro: rc {r.returncode}, {r.stdout!r}, {r.stderr[-300:]!r}"
+    if sys.platform != "darwin":
+        return None
+    # sul Mac: un LaunchAgent salvato in forma binaria fermava ogni giro prima dello stato
+    casa = b.t / "casa-125"
+    plist = casa / "Library" / "LaunchAgents" / "org.stellakamikaze.volta.mod.plist"
+    plist.parent.mkdir(parents=True)
+    plist.write_bytes(b"bplist00\xd1\x01\x02\xff")
+    (b.app / "arturo.json").write_text(json.dumps({"base": "/x", "mod_sorgente": b.url()}), encoding="utf-8")
+    rc, out = b.lancia("controlla", HOME=str(casa), VOLTA_NO_AGENTE="")
+    if "AGENTE: non riuscito (UnicodeDecodeError" not in out or "Traceback" in out or "agente" not in (b.stato().get("guasti") or {}):
+        return f"un LaunchAgent in forma binaria ferma il giro: rc {rc}, {out[-300:]}"
+
+
+def vm126(b: Banco):
+    """`specchio` da solo prende il lucchetto di programmi() (#7822): accanto a un giro vivo non scarica e non tocca
+    programmi-stato.json, poi funziona e lascia le voci degli altri."""
+    env = specchio_banco(b)
+    release_beta(b, "0.1.30")
+    stato = b.cache / "programmi-stato.json"
+    stato.parent.mkdir(parents=True, exist_ok=True)
+    stato.write_text('{"core": {"esito": "allineato"}}', encoding="utf-8")
+    finto = b.t / "tiene.py"
+    finto.write_text(TIENE_LUCCHETTO.replace("m.lucchetto()", 'm.lucchetto("programmi", 3600)').replace("- 3600", "- 0"), encoding="utf-8")
+    p = subprocess.Popen([sys.executable, str(finto), str(b.script)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=b.env)
+    try:
+        if p.stdout.readline().strip() != "preso":
+            return "il primo giro non prende il lucchetto"
+        rc, out = b.lancia("specchio", **dict(env, VOLTA_CORE_ATTESA="0"))
+        if rc != 1 or "in corso" not in str(ultimo_json(out).get("motivo")) or righe(b.t / "gh.log") or "specchio" in stato.read_text(encoding="utf-8"):
+            return f"specchio lavora accanto a un giro vivo: rc {rc}, {out[-300:]}, {righe(b.t / 'gh.log')}"
+        p.communicate("\n", timeout=30)
+    finally:
+        p.kill()
+        p.wait()
+    rc, out = b.lancia("specchio", **env)
+    d = json.loads(stato.read_text(encoding="utf-8"))
+    if rc != 0 or d.get("specchio", {}).get("esito") != "aggiornato" or d.get("core") != {"esito": "allineato"}:
+        return f"a giro finito lo specchio non lavora: rc {rc}, {out[-300:]}, {d}"
+    if (b.cache / "programmi.lucchetto").exists():
+        return "specchio lascia il lucchetto dei programmi"
+
+
+PROVE = {"VM126": vm126, "VM125": vm125, "VM120": vm120, "VM114": vm114, "VM113": vm113, "VM112": vm112, "VM111": vm111, "VM110": vm110, "VM102": vm102, "VM101": vm101, "VM100": vm100, "VM99": vm99, "VM98": vm98, "VM97": vm97, "VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -4883,6 +5025,13 @@ VELENI = [
     ("VM96", '        segna("errore", motivo=rotta)\n', '        segna("spento")\n'),
     ("VM96", '    if not testo.strip():\n        return ""\n', ''),
     ("VM96", '    if not isinstance(d, dict):\n        return "%s', '    if False:\n        return "%s'),
+    ("VM125", '    except Exception as e:  # noqa: BLE001 un passo secondario', '    except OSError as e:  # noqa: BLE001 un passo secondario'),
+    ("VM125", '    if GUASTI:\n        d["guasti"] = dict(GUASTI)\n', ''),
+    ("VM125", '        for nome in passo("log", ruota_log) or []:', '        for nome in ruota_log():'),
+    ("VM125", '    passo("agente", agente_aggiorna)\n', '    agente_aggiorna()\n'),
+    ("VM125", '        passo("generatore", passo_genera)\n', '        passo_genera()\n'),
+    ("VM125", '            flusso.reconfigure(errors="backslashreplace")', '            pass'),
+    ("VM126", '    l = aspetta_programmi()\n    if l is None:\n        print(json', '    l = cache()\n    if l is None:\n        print(json'),
     ("VM120", '        if testo() == prima:\n', '        if True:\n'),
     ("VM120", '        if prima is not None and json.dumps(c) == voci:\n            return c\n', ''),
     ("VM120", '.items() if v and k not in c})', '.items() if v})'),
@@ -4906,16 +5055,16 @@ VELENI = [
     ("VM88", '    noti = [leggi(cache() / TAG_NOTO), leggi(app_home() / "mods" / "arturo" / "VERSIONE")]',
      '    noti = [leggi(app_home() / "mods" / "arturo" / "VERSIONE"), leggi(cache() / TAG_NOTO)]'),
     ("VM88", '("n", "tag", "tag_oggetto", "sorgente", "versione", "commit")', '("n", "tag", "tag_oggetto", "versione", "commit")'),
-    ("VM87", '            if leggi(fatto).get("versione") != v:', '            if False:'),
-    ("VM87", '                except OSError as e:\n                    print("CONTORNO', '                except ZeroDivisionError as e:\n                    print("CONTORNO'),
+    ("VM87", '            if leggi(fatto).get("versione") == v or not passo', '            if True or not passo'),
+    ("VM87", 'or not passo("contorno", rifai):', 'or not rifai():'),
     ("VM87", '    scrivi(app / "volta-mod" / CONTORNO_FATTO, {"versione": versione.get("versione")})\n', ''),
     ("VM86", '    if agente and os.name != "nt" and not core_acceso():', '    if False:'),
-    ("VM84", "    passo_aiutante(fonte)\n    passo_linea()\n", "    passo_aiutante(fonte)\n"),
-    ("VM84", "    # del mod (SPENTO, MANUALE): la linea è di Volta, non del mod (rev-5/12 n.24).\n    passo_linea()\n", "\n"),
+    ("VM84", '    passo("aiutante", passo_aiutante, fonte)\n    passo("linea", passo_linea)\n', '    passo("aiutante", passo_aiutante, fonte)\n'),
+    ("VM84", "    # del mod (SPENTO, MANUALE): la linea è di Volta, non del mod (rev-5/12 n.24).\n    passo(\"linea\", passo_linea)\n", "\n"),
     ("VM84", '    if re.search(r"(?m)^\\s*machine_timeout\\s*=", testo):\n        return None', '    if False:\n        return None'),
     ("VM84", "    if m:\n        return testo[:m.start()] + riga", "    if False:\n        return testo[:m.start()] + riga"),
     ("VM84", "<key>HC_RECONNECT_MS</key><string>2000</string></dict>", "</dict>"),
-    ("VM92", "        if ripara_mod():\n", "        if False:\n"),
+    ("VM92", '        if passo("riparazione", ripara_mod):\n', "        if False:\n"),
     ("VM92", '    if mod.exists() or not (prima / "VERSIONE").exists():\n', '    if not (prima / "VERSIONE").exists():\n'),
     ("VM91", "            if r.stdout.strip() != LINEA_RIPROVA_MS:\n", "            if True:\n"),
     ("VM91", "    except (OSError, ValueError) as e:  # ValueError: un config.toml", "    except OSError as e:  # un config.toml"),
@@ -4946,9 +5095,9 @@ VELENI = [
     ("VM73", 'and prima.get("verso") == nuovo.get("verso"))', ')'),
     ("VM73", 'and prima.get("esito") in ("errore", "serve Gestione app")', 'and prima.get("esito") in ("errore", "serve Gestione app", "aggiornato")'),
     ("VM74", '        porta_aiutante(fonte / "volta-core" / AIUTANTE, app_home() / AIUTANTE)', '        pass'),
-    ("VM74", '                passo_aiutante(fonte)  # lo stesso per l\'aiutante del core (#6466)\n', ''),
+    ("VM74", '                passo("tasti", tasti, fonte)\n                passo("aiutante", passo_aiutante, fonte)\n', '                passo("tasti", tasti, fonte)\n'),
     ("VM74", '(radice / r).stat().st_mode & 0o111) for r in file_di(radice)}', '0) for r in file_di(radice)}'),
-    ("VM75", '    except OSError as e:\n        print("AIUTANTE:', '    except ImportError as e:\n        print("AIUTANTE:'),
+    ("VM75", '    passo("aiutante", passo_aiutante, fonte)\n    passo("linea"', '    passo_aiutante(fonte)\n    passo("linea"'),
     ("VM75", '        shutil.rmtree(tmp, ignore_errors=True)\n        raise\n', '        raise\n'),
     ("VM72", '    if os.environ.get("VOLTA_CORE_AIUTANTE") == "1":\n        return ""', '    if False:\n        return ""'),
     ("VM72", '            d = core(perche, agente=True)', '            d = core(agente=True)'),
@@ -4968,7 +5117,7 @@ VELENI = [
     ("VM68", '        (Path(prova) / (ETICHETTA_CORE + ".plist")).write_text(plist_core(script), encoding="utf-8")', '        pass'),
     ("VM68", '            (Path(prova) / (ETICHETTA_CORE + ".plist")).unlink(missing_ok=True)', '            pass'),
     ("VM68", '<key>WatchPaths</key><array><string>%s</string></array>', '<key>KeepAlive</key><array><string>%s</string></array>'),
-    ("VM69", '        l = lucchetto("programmi", PROGRAMMI_VECCHIO)\n        if l is not None:', '        l = lucchetto("programmi", PROGRAMMI_VECCHIO) or cache() / "programmi.lucchetto"\n        if l is not None:'),
+    ("VM69", '        l = lucchetto("programmi", PROGRAMMI_VECCHIO)\n        if l is not None or', '        l = lucchetto("programmi", PROGRAMMI_VECCHIO) or cache() / "programmi.lucchetto"\n        if l is not None:'),
     ("VM62", '    if rc == 0 and tipo.strip() != "tag":\n', '    if False:\n'),
     ("VM62", '    if rc == 0 and (not inizi or inizi[-1] != FIRMA_SSH):\n', '    if False:\n'),
     ("VM62", '        if not dentro or dentro.group(1) != tag:\n', '        if False:\n'),
@@ -5024,7 +5173,7 @@ VELENI = [
     ('VM46', 'stato["prove"] = dict(prove(chiudi=True), il=time.time())', 'stato["prove"] = dict(prove(), il=time.time())'),
     ('VM42', ' < TENUTA_LOCALE * 3600 and not forza:', ' < TENUTA_LOCALE * 3600:'),
     ('VM42', 'rc = cmd_controlla(forza="--forza" in argv)', 'rc = cmd_controlla()'),
-    ('VM42', '                try:\n                    tasti(fonte)\n                except OSError:\n                    pass\n                passo_aiutante(fonte)', '                passo_aiutante(fonte)'),
+    ('VM42', '                passo("tasti", tasti, fonte)\n                passo("aiutante", passo_aiutante, fonte)\n', '                passo("aiutante", passo_aiutante, fonte)\n'),
     ('VM20', 'REGISTRO_PER_COMANDO = ("arturo.volta-chiudi", "arturo.compito", "arturo.volta-aspetta")', 'REGISTRO_PER_COMANDO = ("arturo.compito", "arturo.volta-aspetta")'),
     ('VM20', '"arturo.compito", "arturo.volta-aspetta")', '"arturo.compito")'),
     ('VM20', 'PRENDE = {"arturo.casa": ("tab.new",), "arturo.volta-chiudi": ("tab.close",), ', 'PRENDE = {"arturo.casa": ("tab.new",), '),
@@ -5044,7 +5193,7 @@ VELENI = [
     ('VM36', 'TASTI_AGGIUNTI = (("cmd-k", "arturo.apri"),)', 'TASTI_AGGIUNTI = ()'),
     ('VM23', 'nuove = {f.name: f for f in fonte.glob("*.webp") if f.is_file()}', 'nuove = {f.name: f for f in fonte.rglob("*") if f.is_file()}'),
     ('VM23', 'if d.st_size == s.st_size and int(d.st_mtime) == int(s.st_mtime):\n                continue', 'if False:\n                continue'),
-    ('VM23', '        passo_immagini()\n        passo_genera()\n', '        passo_genera()\n'),
+    ('VM23', '        passo("immagini", passo_immagini)\n        passo("generatore"', '        passo("generatore"'),
     ('VM23', '    shutil.copy2(str(origine), str(tmp))', '    shutil.copyfile(str(origine), str(tmp))'),
     ('VM24', 'if d.st_size == s.st_size and int(d.st_mtime) == int(s.st_mtime):', 'if d.st_size == s.st_size:'),
     ('VM24', 'for vecchia in sorted(arrivo.glob("*.webp")):', 'for vecchia in []:'),
@@ -5052,7 +5201,7 @@ VELENI = [
     ('VM25', '    if not nuove:\n        return', '    if False:\n        return'),
     ('VM25', '    try:\n        d = immagini()\n    except Exception as e:', '    if True:\n        d = immagini()\n    else:'),
     ('VM25', 'return 1 if passo_immagini()["esito"] == "errore" else 0', 'return 0 if passo_immagini() else 0'),
-    ('VM26', '            segna("locale", versione="locale", fino=adesso + TENUTA_LOCALE * 3600)\n            passo_immagini()\n', '            segna("locale", versione="locale", fino=adesso + TENUTA_LOCALE * 3600)\n'),
+    ('VM26', '        if riuscito:\n            passo("immagini", passo_immagini)\n', '        if riuscito:\n'),
     ('VM26', '        d["immagini"] = leggi(cache() / "immagini-stato.json")\n', ''),
     ('VM22', '        if clone.exists():\n            togli(clone)\n', '        if clone.exists():\n            shutil.rmtree(clone, ignore_errors=True)\n'),
     ('VM22', '            os.chmod(os.path.dirname(percorso), stat.S_IRWXU)\n', ''),
@@ -5069,7 +5218,7 @@ VELENI = [
     ('VM20', 'elif tasto not in mia and (comando in TASTI_NUOVI or (tasto, comando) in TASTI_AGGIUNTI):', 'elif False:'),
     ('VM20', 'if mia.get(tasto) in TASTI_VECCHI or (mia.get(tasto) in TASTI_SPOSTATI and comando != mia.get(tasto)):','if tasto in mia:'),
     ('VM20', 'if mia.get(tasto) in TASTI_VECCHI or (mia.get(tasto) in TASTI_SPOSTATI and comando != mia.get(tasto)):','if str(mia.get(tasto)).startswith("mod.open:arturo-"):'),
-    ('VM20', '    try:\n        tasti(fonte)\n', '    try:\n        pass\n'),
+    ('VM20', '\n    passo("tasti", tasti, fonte)\n', '\n'),
     ('VM20', '    if quanti:\n        scrivi(f, miei)', '    if True:\n        scrivi(f, miei)'),
     ('VM20', 'TASTI_VECCHI = ("mod.open:arturo-progetti", "mod.open:arturo-chrome", "mod.open:arturo-stato")', 'TASTI_VECCHI = ("mod.open:arturo-chrome", "mod.open:arturo-stato")'),
     ('VM20', 'TASTI_VECCHI = ("mod.open:arturo-progetti", "mod.open:arturo-chrome", "mod.open:arturo-stato")', 'TASTI_VECCHI = ("mod.open:arturo-progetti", "mod.open:arturo-stato")'),
@@ -5089,7 +5238,7 @@ VELENI = [
     ("VM08", '        if scaduto(l, tetto):\n', '        if False:\n'),
     ("VM112", '    time.sleep(batte() * 1.5)\n', ''),
     ("VM114", '    l = lucchetto("programmi", PROGRAMMI_VECCHIO)\n    if l is None:\n        return {"occupato": True}\n', '    l = cache() / "programmi.lucchetto"\n    try:\n        if l.exists() and time.time() - l.stat().st_mtime > 3600:\n            l.rmdir()\n        l.mkdir()\n    except OSError:\n        return {"occupato": True}\n'),
-    ("VM114", '        l = lucchetto("programmi", PROGRAMMI_VECCHIO)\n        if l is not None:\n', '        l = lucchetto("programmi", 0)\n        if l is not None:\n'),
+    ("VM114", '        l = lucchetto("programmi", PROGRAMMI_VECCHIO)\n        if l is not None or', '        l = lucchetto("programmi", 0)\n        if l is not None or'),
     ("VM114", 'if l.is_dir() and not scaduto(l, PROGRAMMI_VECCHIO):', 'if l.is_dir() and time.time() - l.stat().st_mtime <= 3600:'),
     ("VM112", '    threading.Thread(target=rinnova, daemon=True).start()\n', ''),
     ("VM113", 'd.mkdir(mode=0o700, parents=True, exist_ok=True)\n        try:\n            if os.name != "nt" and', 'd.mkdir(parents=True, exist_ok=True)\n        try:\n            if False and'),
@@ -5157,7 +5306,7 @@ VELENI = [
     ("VM31", '    if not canale:\n        return {"esito": "attesa", "motivo": "arturo.json non ha app_canale', '    if False:\n        return {"esito": "attesa", "motivo": "arturo.json non ha app_canale'),
     ("VM31", '            os.replace(str(tmp), str(collegamento))', '            pass'),
     ("VM32", '    if not argv:\n        return {"esito": "spento"}', '    if False:\n        return {"esito": "spento"}'),
-    ("VM33", '        passo_immagini()\n        passo_genera()\n', '        passo_immagini()\n'),
+    ("VM33", '        passo("generatore", passo_genera)\n        passo("telemetria"', '        passo("telemetria"'),
     ("VM33", '            d = {"esito": "lanciato", "pid": p.pid, "argv": argv}', '            p.wait()\n            d = {"esito": "lanciato", "pid": p.pid, "argv": argv}'),
     ("VM33", 'argv = [os.path.expanduser(x) for x in argv]', 'argv = list(argv)'),
     ("VM33", 'if os.name == "nt" else {"start_new_session": True})', 'if os.name == "nt" else {})'),
@@ -5178,13 +5327,13 @@ VELENI = [
     ("VM39", 'OGNI_PROGRAMMI = 50 * 60', 'OGNI_PROGRAMMI = 0'),
     ("VM49", '    if os.environ.get("VOLTA_SANDBOX") and in_protetta(radice):', '    if False:'),
     ("VM19", '<key>ProgramArguments</key><array><string>/usr/bin/sandbox-exec</string><string>-p</string><string>%s</string><string>/usr/bin/env</string>', '<key>ProgramArguments</key><array><string>/usr/bin/nice</string><string>-p</string><string>%s</string><string>/usr/bin/env</string>'),
-    ("VM102", '        telemetria()\n        leggibilita()\n        comando', '        telemetria()\n        comando'),
-    ("VM102", '            telemetria()\n            leggibilita()\n', '            telemetria()\n'),
+    ("VM102", '        passo("leggibilità", leggibilita)\n        passo("comando", comando_volta)\n        installato', '        passo("comando", comando_volta)\n        installato'),
+    ("VM102", '            passo("leggibilità", leggibilita)\n            passo(', '            passo('),
     ("VM102", '    if segno.exists():\n        return False\n', ''),
     ("VM102", 'for k, v in LEGGIBILI.items() if k not in dati}', 'for k, v in LEGGIBILI.items()}'),
     ("VM102", '    if dati is None:\n        return False\n    nuove', '    dati = dati or {}\n    nuove'),
-    ("VM47", '        passo_genera()\n        telemetria()\n', '        passo_genera()\n'),
-    ("VM47", '            passo_immagini()\n            telemetria()\n', '            passo_immagini()\n'),
+    ("VM47", '        passo("generatore", passo_genera)\n        passo("telemetria", telemetria)\n', '        passo("generatore", passo_genera)\n'),
+    ("VM47", '            passo("immagini", passo_immagini)\n            passo("telemetria", telemetria)\n', '            passo("immagini", passo_immagini)\n'),
     ("VM47", '    if dati is None or "telemetry" in dati:', '    if dati is None:'),
     ("VM47", 'testo = f.read_text(encoding="utf-8") if f.exists() else "{}"', 'testo = f.read_text(encoding="utf-8")'),
     ("VM47", '    except (OSError, ValueError):\n        return None\n    return dati if', '    except OSError:\n        return None\n    except ValueError:\n        dati = {}\n    return dati if'),
@@ -5192,7 +5341,7 @@ VELENI = [
     ("VM57", '            vecchio_log(f, LOG_TENUTI).unlink(missing_ok=True)\n            for n in range(LOG_TENUTI - 1, 0, -1):',
      '            for n in range(LOG_TENUTI, 0, -1):'),
     ("VM57", '            if not f.is_file() or f.stat().st_size <= massimo:', '            if not f.is_file():'),
-    ("VM57", '        for nome in ruota_log():\n            print', '        for nome in []:\n            print'),
+    ("VM57", '        for nome in passo("log", ruota_log) or []:\n            print', '        for nome in []:\n            print'),
     ("VM58", '    for schema, al_posto in SEGRETI:\n        testo = re.sub(schema, al_posto, testo)', '    pass'),
     ("VM58", '            testo = re.sub(re.escape(c) + r"(?![\\w-])", "~", testo)', '            pass'),
     ("VM100", 'pulisci_testo(nomi.file(nome, testo))', 'pulisci_testo(testo)'),
@@ -5216,7 +5365,7 @@ VELENI = [
     ("VM59", '            if SEGNO_COMANDO not in prima:', '            if False:'),
     ("VM59", '        tmp.chmod(0o755)', '        pass'),
     ("VM59", 'exec "$(dirname "$0")/herdr-app" "$@"', 'exit 0'),
-    ("VM59", '        comando_volta()\n        installato', '        installato'),
+    ("VM59", '        passo("comando", comando_volta)\n        installato', '        installato'),
     ("VM63", "    subprocess.Popen = _SenzaFinestra\n", "\n"),
     ("VM63", '            kw["creationflags"] = flag | subprocess.CREATE_NO_WINDOW', '            kw["creationflags"] = flag'),
     ("VM63", '(kw.get("creationflags") or 0) & ~subprocess.DETACHED_PROCESS', '(kw.get("creationflags") or 0)'),
@@ -5299,6 +5448,8 @@ def gira(script: Path, casi: list) -> dict:
 
 
 def main() -> int:
+    for flusso in (sys.stdout, sys.stderr):  # su Windows la console è cp1252, e un "→" in un motivo fermava il banco
+        flusso.reconfigure(encoding="utf-8", errors="replace")
     motivo = senza_node()
     if motivo:
         print("ROSSO: " + motivo)
