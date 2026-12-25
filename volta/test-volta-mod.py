@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco di arturo/volta_mod.py su un repository git finto: niente rete, niente Volta vera.
 
-  python3 volta/test-volta-mod.py              VM01-VM76 sullo script vero
+  python3 volta/test-volta-mod.py              VM01-VM113 sullo script vero
   python3 volta/test-volta-mod.py --parte 1/3  un terzo dei casi: la CI lancia le tre parti insieme (16/12/2026)
   python3 volta/test-volta-mod.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
