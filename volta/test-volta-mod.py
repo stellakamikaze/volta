@@ -4426,8 +4426,8 @@ class Utente:
     def GetLastInputInfo(self, rif):
         rif._obj.dwTime = ADESSO - int(fermo * 1000)
         return 1
-if misura != "assente":
-    ctypes.windll = types.SimpleNamespace(kernel32=Nucleo(), user32=Utente())
+# "assente" su un Windows vero: senza toglierla qui resta la windll vera, e l'esito segue il computer (25/12/2026)
+ctypes.windll = types.SimpleNamespace(**({} if misura == "assente" else {"kernel32": Nucleo(), "user32": Utente()}))
 sys.platform = "win32"
 os.name = "nt"
 print(json.dumps(m.core()))
