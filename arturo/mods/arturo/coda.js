@@ -506,7 +506,7 @@ export class Coda {
         .accessibility_label(`${testo}, tasto P`)
         .child(div().text_size(TESTO.nota).child(testo));
     };
-    return h_flex().id("coda-vista").flex_none().h(PULSANTE.fitto).p(2).gap(2).items_center().rounded(RAGGIO.controllo)
+    return h_flex().id("coda-vista").flex_none().h(PULSANTE.fitto).p(SPAZIO.xs).gap(SPAZIO.xs).items_center().rounded(RAGGIO.controllo)
       .border_1().border_color(t.border).tooltip("Cambia vista: tasto P")
       .child(segmento("stato", "Per stato"))
       .child(segmento("progetto", "Per progetto"));
@@ -519,7 +519,7 @@ export class Coda {
       .border_b(1).border_color(t.border)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => this.giraGruppo(s.chiave, cx))
-      .child(svg(ICONA(chiusa ? "chevron-right" : "chevron-down")).size(12).text_color(t.muted))
+      .child(svg(ICONA(chiusa ? "chevron-right" : "chevron-down")).size(ICONA_MISURA.piccola).text_color(t.muted))
       .child(div().text_size(TESTO.corpo).font_semibold().text_color(t.foreground).child(s.nome))
       .child(div().text_size(TESTO.nota).text_color(t.dim).child(String(s.conto)));
   }
@@ -531,7 +531,7 @@ export class Coda {
     return h_flex().id(`coda-g-${g.chiave}`).px(SPAZIO.s).pt(SPAZIO.m).pb(SPAZIO.xs).gap(SPAZIO.s + 2).items_center().cursor_pointer()
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => this.giraGruppo(g.chiave, cx))
-      .child(svg(ICONA(chiuso ? "chevron-right" : "chevron-down")).size(12).text_color(t.dim))
+      .child(svg(ICONA(chiuso ? "chevron-right" : "chevron-down")).size(ICONA_MISURA.piccola).text_color(t.dim))
       .child(div().text_size(TESTO.etichetta).font_semibold().text_color(g.chiave === "aspettano" || g.chiave === "errori" ? t.blocked : t.muted).child(g.nome))
       .child(div().text_size(TESTO.nota).text_color(t.dim).child(String(g.carte.length)))
       .when(Boolean(DENTRO_GRUPPO[g.chiave]), (el) => el.child(div().text_size(TESTO.nota).text_color(t.dim).child(`· ${DENTRO_GRUPPO[g.chiave]}`)));
@@ -580,7 +580,7 @@ export class Coda {
     if (!scelta && this.sotto === r.chiave) {
       const qq = chiudiCon(rapidiRiga(r), shared("arturo.capacita"));
       const corto = String(r.chiave).replace(/[^0-9A-Za-z_-]+/g, "_");
-      return h_flex().id(`coda-q-${corto}`).flex_none().gap(2).items_center()
+      return h_flex().id(`coda-q-${corto}`).flex_none().gap(SPAZIO.xs).items_center()
         .children(qq.map((q) => this.iconaRapida(t, `coda-q-${q.id}-${corto}`, q, (_e, cx) => this.rapido(r, q, cx))));
     }
     return div().flex_none().text_size(TESTO.nota).text_color(tinta).child(segno ?? "");
@@ -715,7 +715,7 @@ export class Coda {
       .on_click(azione)
       .accessibility_label(k ? `${testo}, tasto ${k}` : testo)
       .child(div().min_w(0).truncate().text_size(TESTO.etichetta).font_semibold().child(testo))
-      .when(Boolean(k), (el) => el.child(div().flex_none().text_size(TESTO.nota).opacity(0.7).child(k)));
+      .when(Boolean(k), (el) => el.child(div().flex_none().text_size(TESTO.nota).opacity(0.85).child(k)));
   }
 
   // Un pulsante secondario (DESIGN.md, Secondary): bordo border, testo foreground, il tasto in dim.

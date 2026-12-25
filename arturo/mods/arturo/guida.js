@@ -7,6 +7,7 @@ import { v_flex, h_flex } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, setShared, shared } from "herdr";
 import { conArturo } from "./sessioni.js";
 import { punto, tasti, segno } from "./comuni.js";
+import { SPAZIO, RAGGIO, TESTO, PULSANTE } from "./misure.js";
 
 // `passo` (da 0) apre la guida a quel punto: "arturo.guida3" dai tasti o da herdr-app do.
 export function apriGuida(passo = 0) {
@@ -69,21 +70,22 @@ export const PASSI = [
 export const passiCon = (passi, capacita) => (conArturo(capacita) ? passi
   : passi.filter((p) => p.senza !== null).map((p) => ({ ...p, ...p.senza })));
 
-// Lo schema della finestra: tre colonne, la zona del passo accesa. Senza Arturo il pannello Da fare non c'è.
+// Lo schema della finestra: tre colonne, la zona del passo accesa. È un disegno in miniatura: le sue barre (alte 5,
+// raggio 3, distanti 5) sono fuori dalla scala. Senza Arturo il pannello Da fare non c'è.
 function schema(t, zona, arturo) {
   const acceso = (nome) => zona === nome;
-  const blocco = (nome, w) => div().h_full().rounded(5).border_1()
+  const blocco = (nome, w) => div().h_full().rounded(RAGGIO.controllo).border_1()
     .when(w, (el) => el.w(w)).when(!w, (el) => el.flex_1())
     .border_color(acceso(nome) ? t.accent : t.border)
     .bg(acceso(nome) ? t.selected : t.raised);
   const righe = (n, chiaro, largo) => v_flex().gap(5).p(7).children(Array.from({ length: n }, (_, i) =>
     div().h(5).rounded(3).w(i % 2 ? largo * 0.7 : largo).bg(chiaro ? t.muted : t.border)));
   if (!zona) {
-    return v_flex().w(220).h(132).flex_none().items_center().justify_center().gap(10).rounded(9).bg(t.canvas).border_1().border_color(t.border)
+    return v_flex().w(220).h(132).flex_none().items_center().justify_center().gap(SPAZIO.m + 2).rounded(RAGGIO.riga).bg(t.canvas).border_1().border_color(t.border)
       .child(image("mods/arturo/stella.svg").size(54))
-      .child(div().font_family("Arturo Archivo").text_size(15).text_color(t.foreground).child("Volta"));
+      .child(div().font_family("Arturo Archivo").text_size(TESTO.testata).text_color(t.foreground).child("Volta"));
   }
-  return h_flex().w(220).h(132).flex_none().p(8).gap(6).rounded(9).bg(t.canvas).border_1().border_color(t.border)
+  return h_flex().w(220).h(132).flex_none().p(SPAZIO.m).gap(SPAZIO.s + 2).rounded(RAGGIO.riga).bg(t.canvas).border_1().border_color(t.border)
     .child(blocco("progetti", 54).child(righe(5, acceso("progetti"), 36)))
     .child(blocco("centro").child(righe(3, acceso("centro"), 56)))
     .when(arturo, (el) => el.child(blocco("dafare", 50).child(righe(4, acceso("dafare"), 32))));
@@ -111,16 +113,16 @@ export class Guida {
     const ultimo = this.passo === passi.length - 1;
     const avanti = (cx) => { if (ultimo) return this.chiudi(); this.passo++; cx.notify(); };
     const indietro = (cx) => { if (this.passo > 0) { this.passo--; cx.notify(); } };
-    const tasto = (id, testo, forte, azione) => div().id(id).h(36).px(16).flex().items_center().rounded(8).cursor_pointer()
-      .text_size(13.5)
+    const tasto = (id, testo, forte, azione) => div().id(id).h(PULSANTE.grande).px(SPAZIO.xl).flex().items_center().rounded(RAGGIO.riga).cursor_pointer()
+      .text_size(TESTO.corpo)
       .when(forte, (el) => el.bg(t.accent).text_color(t.accent_foreground).font_semibold().hover((s) => s.opacity(0.9)))
       .when(!forte, (el) => el.border_1().border_color(t.border).text_color(t.foreground).hover((s) => s.bg(t.hover)))
       .on_click((_e, cx) => azione(cx)).child(testo);
-    const legenda = h_flex().gap(16).pt(2)
-      .child(h_flex().gap(7).items_center().child(segno(t.blocked)).child(div().text_size(12.5).text_color(t.foreground).child("ti aspetta")))
-      .child(h_flex().gap(7).items_center().child(segno(t.working, "gira")).child(div().text_size(12.5).text_color(t.foreground).child("sta lavorando")))
-      .child(h_flex().gap(7).items_center().child(punto(t.done)).child(div().text_size(12.5).text_color(t.foreground).child("ha finito")));
-    return v_flex().id("guida").track_focus(this.handle).w_full().p(28).gap(22).bg(t.popover)
+    const legenda = h_flex().gap(SPAZIO.xl).pt(SPAZIO.xs)
+      .child(h_flex().gap(SPAZIO.s + 2).items_center().child(segno(t.blocked)).child(div().text_size(TESTO.etichetta).text_color(t.foreground).child("ti aspetta")))
+      .child(h_flex().gap(SPAZIO.s + 2).items_center().child(segno(t.working, "gira")).child(div().text_size(TESTO.etichetta).text_color(t.foreground).child("sta lavorando")))
+      .child(h_flex().gap(SPAZIO.s + 2).items_center().child(punto(t.done)).child(div().text_size(TESTO.etichetta).text_color(t.foreground).child("ha finito")));
+    return v_flex().id("guida").track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.xxl).bg(t.popover)
       .on_key_down((e, cx) => {
         if (e.key === "escape") return this.chiudi();
         if (e.key === "right" || e.key === "enter") avanti(cx);
@@ -128,16 +130,16 @@ export class Guida {
         else return;
         cx.stop_propagation();
       })
-      .child(h_flex().gap(24).items_start()
+      .child(h_flex().gap(SPAZIO.xxl).items_start()
         .child(schema(t, p.zona, conArturo(capacita)))
-        .child(v_flex().w(360).gap(10)
-          .child(div().text_size(12.5).text_color(t.muted).child(`${this.passo + 1} di ${passi.length}`))
-          .child(div().font_family("Arturo Archivo").text_size(21).text_color(t.foreground).child(p.titolo))
+        .child(v_flex().w(360).gap(SPAZIO.m + 2)
+          .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(`${this.passo + 1} di ${passi.length}`))
+          .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child(p.titolo))
           // una riga che nomina un tasto è una funzione: il tasto dipende dal sistema (tasti())
-          .children(p.righe.map((r) => div().w(360).whitespace_normal().text_size(14).text_color(t.muted).child(typeof r === "function" ? r() : r)))
+          .children(p.righe.map((r) => div().w(360).whitespace_normal().text_size(TESTO.riga).text_color(t.muted).child(typeof r === "function" ? r() : r)))
           .when(Boolean(p.legenda), (el) => el.child(legenda))))
-      .child(h_flex().items_center().gap(10)
-        .child(h_flex().gap(6).children(passi.map((_, i) => div().h(6).w(i === this.passo ? 18 : 6).rounded(3)
+      .child(h_flex().items_center().gap(SPAZIO.m + 2)
+        .child(h_flex().gap(SPAZIO.s + 2).children(passi.map((_, i) => div().h(SPAZIO.s + 2).w(i === this.passo ? SPAZIO.xl : SPAZIO.s + 2).rounded_full()
           .bg(i === this.passo ? t.accent : t.border))))
         .child(div().flex_1())
         .child(tasto("g-salta", ultimo ? "Rileggi" : "Salta", false, (cx) => { if (ultimo) { this.passo = 0; cx.notify(); } else this.chiudi(); }))

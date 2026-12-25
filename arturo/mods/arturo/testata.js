@@ -7,7 +7,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { theme, run, agents, spaces, panes, focused, layout, shared, setShared, watchFolder, notify, home, nextCommand, window } from "herdr";
 import { frase, config, statoScheda, eProgetto } from "./dati.js";
 import { PING, daRimandare } from "./comandi.js";
-import { ICONA, punto, pulsante, pulsanteIcona, colore, apriElenco, tasti, nasceSu, segno, motoDi } from "./comuni.js";
+import { ICONA, punto, pulsante, pulsanteIcona, colore, apriElenco, segnoNota, tasti, nasceSu, segno, motoDi } from "./comuni.js";
 import { ICONA_SPOSTA } from "./sposta.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { leggiTutte } from "./notaui.js";
@@ -17,7 +17,6 @@ import { registra } from "./dati.js";
 import { SUGGERIMENTI } from "./aperture.js";
 import { cartellaNote, progettoNota, contaNote, noteAperte, risposteClaude, risposteNuove } from "./nota.js";
 
-const ARANCIO = "#f2a24a";
 // il tetto di una lettura delle note (leggiTutte di notaui.js aspetta 10 s), con margine per il ciclo
 const LETTURA_NOTE_MS = 30000;
 // rimanda aspetta la barra al più 20 × 150 ms: oltre, il suo lavoro è morto (#7295)
@@ -274,11 +273,11 @@ export class Stato {
     const t = theme();
     const a = agents();
     const n = (st) => a.filter((x) => x.status === st).length;
-    const pezzo = (id, c, testo) => h_flex().id(id).gap(7).items_center().child(punto(c, 7)).child(testo);
+    const pezzo = (id, c, testo) => h_flex().id(id).gap(SPAZIO.s + 2).items_center().child(punto(c, PALLINO)).child(testo);
     const k = tasti();
     const quante = contaNote(this.note, progettoAdesso(this.scelto)).aperte;
     const sd = segnoInBarra();
-    return h_flex().size_full().px(18).gap(18).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(12).text_color(t.muted)
+    return h_flex().size_full().px(SPAZIO.xl).gap(SPAZIO.xl).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(TESTO.etichetta).text_color(t.muted)
       // "scheda", non "sessione" (22/11/2026): le sessioni delle altre macchine ci sono anche senza schede qui
       // agents() conta le schede con Claude: con una scheda vuota aperta "Nessuna scheda aperta" era falso (#6926)
       .when(a.length === 0, (el) => el.child(pezzo("stato-sessioni", t.idle, "Nessuna sessione nelle schede")))
@@ -288,18 +287,18 @@ export class Stato {
       .when(!sd && n("done") > 0, (el) => el.child(pezzo("stato-finito", t.done, `${n("done")} hanno finito`.replace(/^1 hanno/, "1 ha"))))
       // senza "non ti aspetta" (#6919): la riga della colonna legge la sonda, e può dire "Ti aspetta" della stessa sessione
       .when(!sd && a.length > 0 && !n("blocked") && !n("working") && !n("done"), (el) => el.child(pezzo("stato-sessioni", t.idle, a.length > 1 ? `${a.length} sessioni aperte` : "1 sessione aperta")))
-      .when(quante > 0, (el) => el.child(h_flex().id("stato-note").gap(7).items_center().cursor_pointer()
+      .when(quante > 0, (el) => el.child(h_flex().id("stato-note").gap(SPAZIO.s + 2).items_center().cursor_pointer()
         .text_color(t.foreground).hover((s) => s.text_color(t.accent))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => apriElenco())
-        .child(punto(ARANCIO, 7)).child(`${quante === 1 ? "1 nota" : `${quante} note`} · ${k.elenco}`)))
+        .child(punto(segnoNota(t).fondo, PALLINO)).child(`${quante === 1 ? "1 nota" : `${quante} note`} · ${k.elenco}`)))
       // il segno del Direttore (10/12/2026): le sessioni di tutte le macchine ferme su di te; rosso se una ti
       // aspetta o è in errore, verde se hanno solo finito. Il clic apre il Direttore come ⌘J e va nel registro.
-      .when(Boolean(sd), (el) => el.child(h_flex().id("stato-coda").gap(7).items_center().cursor_pointer()
+      .when(Boolean(sd), (el) => el.child(h_flex().id("stato-coda").gap(SPAZIO.s + 2).items_center().cursor_pointer()
         .text_color(t.foreground).hover((s) => s.text_color(t.accent))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => { registra("direttore", { azione: "segno", aspettano: sd.aspettano, finite: sd.finite }); run("arturo.coda"); })
-        .child(punto(sd.urgente ? t.blocked : t.done ?? t.accent, 7)).child(`${sd.testo} · ${k.coda}`)));
+        .child(punto(sd.urgente ? t.blocked : t.done ?? t.accent, PALLINO)).child(`${sd.testo} · ${k.coda}`)));
   }
 }
 
@@ -313,21 +312,21 @@ export class Benvenuto {
       .map((id) => SUGGERIMENTI.find((x) => x.id === id));
     const visti = suggerimentiCon(scelti, shared("arturo.capacita"));
     // Largo 520 quando c'è spazio; in una finestra stretta si restringe e le carte vanno a capo (#5077).
-    return v_flex().w_full().max_w(520).px(20).pt(24).pb(24).gap(20)
-      .child(v_flex().gap(8)
-        .child(div().id("benvenuto-titolo").font_family("Arturo Archivo").text_size(22).text_color(t.foreground).child("Cosa facciamo oggi?"))
-        .child(div().id("benvenuto-testo").w_full().whitespace_normal().text_size(14).text_color(t.muted)
+    return v_flex().w_full().max_w(520).px(SPAZIO.xl).pt(SPAZIO.xxl).pb(SPAZIO.xxl).gap(SPAZIO.xl)
+      .child(v_flex().gap(SPAZIO.m)
+        .child(div().id("benvenuto-titolo").font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Cosa facciamo oggi?"))
+        .child(div().id("benvenuto-testo").w_full().whitespace_normal().text_size(TESTO.riga).text_color(t.muted)
           .child(haProgetti
             ? "Scegli un progetto a sinistra, oppure parti da una di queste richieste."
             : conArturo(shared("arturo.capacita")) ? "Comincia facendo trovare ad Arturo i tuoi progetti. Oppure scrivigli cosa ti serve, come in una chat."
             : "Scrivi a Claude cosa ti serve, come in una chat.")))
-      .child(h_flex().flex_wrap().gap(10)
+      .child(h_flex().flex_wrap().gap(SPAZIO.m + 2)
         // due per riga quando entrano (almeno 200 l'una), altrimenti una sotto l'altra
         .children(visti.map((s, i) => div().flex_1().min_w(200).child(voce(t, s, i === 0)))))
-      .child(h_flex().flex_wrap().gap(10).items_center()
+      .child(h_flex().flex_wrap().gap(SPAZIO.m + 2).items_center()
         // la nascita la fa la barra: il benvenuto sparisce appena nasce uno spazio (suggerimenti.js)
         .child(pulsante("b-nuova", "square-pen", "Nuova richiesta", () => run("arturo.nuova"), !haProgetti ? false : true))
-        .child(div().text_size(12.5).text_color(t.dim).child("Altre richieste in Cosa posso chiedere, in basso a sinistra")))
+        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Altre richieste in Cosa posso chiedere, in basso a sinistra")))
       // la stessa scelta della barra: qui Nuova richiesta la segue, quindi si vede anche qui
       .when(Boolean(nasceSu(t)), (el) => el.child(nasceSu(t)));
   }

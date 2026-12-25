@@ -48,6 +48,10 @@ export const nonLetto = (t, id, frase, riprova, errore = null) => v_flex().gap(S
 // del tema (ansi 1), non `blocked`, che dice "ti aspetta" (#6929).
 export const pericolo = (t) => t.ansi1 ?? t.blocked;
 
+// I colori del segno di una nota aperta, uguali sul velo, nell'elenco e nella barra di stato: l'arancio di chi aspetta
+// qualcuno, col numero nel colore dello sfondo (#5517). Prima erano due colori scritti, che col tema chiaro restavano.
+export const segnoNota = (t) => ({ fondo: t.blocked, testo: t.background });
+
 // Un pallino di stato disegnato, non un carattere.
 export const punto = (colore, d = 8) => div().size(d).flex_none().rounded_full().bg(colore);
 
@@ -163,25 +167,25 @@ export class Impostazioni {
     const nome = (carattere.choices.find((c) => c.value === scelte.carattere) ?? carattere.choices[0]).label;
     const passo = (id, segno, dice, valore) => this.passo(t, id, segno, dice, valore, scegli("grandezza", valore));
     return [
-      voce("imp-carattere").py(8).items_center()
+      voce("imp-carattere").py(SPAZIO.m).items_center()
         .on_click((_e, cx) => { this.elenco = !this.elenco; cx.notify(); })
-        .child(div().flex_1().text_size(13).text_color(t.foreground).child("Carattere"))
-        .child(div().font_family(nome).text_size(12).text_color(t.muted).child(`${nome} ${this.elenco ? "▴" : "▾"}`)),
-      ...(this.elenco ? carattere.choices : []).map((c) => voce(`imp-carattere-${c.value}`).h(30).items_center()
+        .child(div().flex_1().text_size(TESTO.corpo).text_color(t.foreground).child("Carattere"))
+        .child(div().font_family(nome).text_size(TESTO.etichetta).text_color(t.muted).child(`${nome} ${this.elenco ? "▴" : "▾"}`)),
+      ...(this.elenco ? carattere.choices : []).map((c) => voce(`imp-carattere-${c.value}`).h(PULSANTE.piccolo).items_center()
         .on_click(scegli("carattere", c.value))
-        .child(div().flex_1().font_family(c.label).text_size(13).text_color(t.foreground).child(c.label))
-        .when(c.value === scelte.carattere, (el) => el.child(div().text_size(12).text_color(t.accent).child("✓")))),
-      h_flex().id("imp-grandezza").px(10).py(8).gap(8).items_center()
-        .child(div().flex_1().text_size(13).text_color(t.foreground).child("Grandezza"))
+        .child(div().flex_1().font_family(c.label).text_size(TESTO.corpo).text_color(t.foreground).child(c.label))
+        .when(c.value === scelte.carattere, (el) => el.child(div().text_size(TESTO.etichetta).text_color(t.accent).child("✓")))),
+      h_flex().id("imp-grandezza").px(SPAZIO.m + 2).py(SPAZIO.m).gap(SPAZIO.m).items_center()
+        .child(div().flex_1().text_size(TESTO.corpo).text_color(t.foreground).child("Grandezza"))
         .child(passo("imp-grandezza-meno", "−", "Testo più piccolo", sceltaAccanto(grandezza, scelte.grandezza, -1)))
-        .child(div().w(48).text_center().text_size(13).text_color(t.foreground).child(String(scelte.grandezza)))
+        .child(div().w(48).text_center().text_size(TESTO.corpo).text_color(t.foreground).child(String(scelte.grandezza)))
         .child(passo("imp-grandezza-piu", "+", "Testo più grande", sceltaAccanto(grandezza, scelte.grandezza, 1))),
     ];
   }
   // Un pulsante − o +, spento senza un valore da mettere.
   passo(t, id, segno, dice, valore, premi) {
     return div().id(id).w(PULSANTE.fitto).h(PULSANTE.fitto).flex().items_center().justify_center()
-      .rounded(RAGGIO.controllo).border_1().border_color(t.border).text_size(13).text_color(valore ? t.foreground : t.dim)
+      .rounded(RAGGIO.controllo).border_1().border_color(t.border).text_size(TESTO.corpo).text_color(valore ? t.foreground : t.dim)
       .tooltip(dice).accessibility_label(dice)
       .when(Boolean(valore), (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(premi))
       .child(segno);
@@ -198,10 +202,10 @@ export class Impostazioni {
         cx.spawn(async (cx) => { if (!(await scegliMisura(chiave, valore))) { this.scelte = { ...this.scelte, [chiave]: adesso }; cx.notify(); } });
       };
       const giu = misuraAccanto(chiave, adesso, -1), su = misuraAccanto(chiave, adesso, 1);
-      return h_flex().id(id).px(10).py(8).gap(8).items_center()
-        .child(div().flex_1().text_size(13).text_color(t.foreground).child(titolo))
+      return h_flex().id(id).px(SPAZIO.m + 2).py(SPAZIO.m).gap(SPAZIO.m).items_center()
+        .child(div().flex_1().text_size(TESTO.corpo).text_color(t.foreground).child(titolo))
         .child(this.passo(t, `${id}-meno`, "−", meno, giu, premi(giu)))
-        .child(div().w(48).text_center().text_size(13).text_color(t.foreground).child(scrivi(adesso)))
+        .child(div().w(48).text_center().text_size(TESTO.corpo).text_color(t.foreground).child(scrivi(adesso)))
         .child(this.passo(t, `${id}-piu`, "+", piu, su, premi(su)));
     };
     const numero = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
@@ -215,34 +219,34 @@ export class Impostazioni {
     const acceso = shared("arturo.movimento") !== false;
     const ridotto = shared("arturo.movimento.ridotto") === true;
     const zitto = this.muto ?? muto();
-    const voce = (id) => h_flex().id(id).px(10).gap(10).rounded(6).cursor_pointer().hover((st) => st.bg(t.hover))
+    const voce = (id) => h_flex().id(id).px(SPAZIO.m + 2).gap(SPAZIO.m + 2).rounded(RAGGIO.controllo).cursor_pointer().hover((st) => st.bg(t.hover))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation());
-    return v_flex().id("impostazioni-menu").track_focus(this.handle).w_full().p(8).gap(4).bg(t.popover)
+    return v_flex().id("impostazioni-menu").track_focus(this.handle).w_full().p(SPAZIO.m).gap(SPAZIO.s).bg(t.popover)
       .on_key_down((e, cx) => { if (e.key === "escape") { this.chiudi(); cx.stop_propagation(); } })
-      .child(voce("imp-movimento").py(8).items_center()
+      .child(voce("imp-movimento").py(SPAZIO.m).items_center()
         .on_click(() => giraMovimento())
-        .child(v_flex().flex_1().min_w(0).gap(2)
-          .child(div().text_size(13).text_color(t.foreground).child("Movimento"))
-          .child(div().whitespace_normal().text_size(12).text_color(t.muted)
+        .child(v_flex().flex_1().min_w(0).gap(SPAZIO.xs)
+          .child(div().text_size(TESTO.corpo).text_color(t.foreground).child("Movimento"))
+          .child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
             .child(ridotto ? "Spento da Riduci movimento del sistema." : acceso ? "Le righe entrano ed escono in dissolvenza." : "Righe senza dissolvenza.")))
         .child(levetta(t, acceso)))
       // Il muto: la levetta accesa vuol dire muto, come "Non disturbare" del sistema.
-      .child(voce("imp-muto").py(8).items_center()
+      .child(voce("imp-muto").py(SPAZIO.m).items_center()
         // Herdr rilegge settings.json da sé, poco dopo: il menu mostra subito ciò che ha scritto.
         .on_click((_e, cx) => cx.spawn(async (cx) => { const v = await giraMuto(); if (v !== null) this.muto = v; cx.notify(); }))
-        .child(v_flex().flex_1().min_w(0).gap(2)
-          .child(h_flex().gap(8).items_center()
-            .child(div().text_size(13).text_color(t.foreground).child("Muto"))
-            .child(div().text_size(12).text_color(t.dim).child(tasti().muto)))
-          .child(div().whitespace_normal().text_size(12).text_color(t.muted)
+        .child(v_flex().flex_1().min_w(0).gap(SPAZIO.xs)
+          .child(h_flex().gap(SPAZIO.m).items_center()
+            .child(div().text_size(TESTO.corpo).text_color(t.foreground).child("Muto"))
+            .child(div().text_size(TESTO.etichetta).text_color(t.dim).child(tasti().muto)))
+          .child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
             .child(zitto ? "Niente suoni: gli avvisi restano a schermo." : "Un suono quando una sessione ti aspetta o finisce.")))
         .child(levetta(t, zitto)))
       .children(this.carattere(t, voce))
       .children(this.misure(t))
-      .child(div().h(1).mx(6).bg(t.border))
+      .child(div().h(1).mx(SPAZIO.s + 2).bg(t.border))
       // L'elenco per progetto o per macchina: una preferenza, dal 22/12/2026 qui e non più in cima alla colonna.
-      .child(h_flex().id("imp-elenco").px(10).py(6).gap(8).items_center()
-        .child(div().flex_1().text_size(13).text_color(t.foreground).child("Sessioni"))
+      .child(h_flex().id("imp-elenco").px(SPAZIO.m + 2).py(SPAZIO.s + 2).gap(SPAZIO.m).items_center()
+        .child(div().flex_1().text_size(TESTO.corpo).text_color(t.foreground).child("Sessioni"))
         .child(h_flex().h(PULSANTE.piccolo).p(SPAZIO.xs).gap(SPAZIO.xs).rounded(RAGGIO.riga).border_1().border_color(t.border)
           .children(["progetto", "macchina"].map((k) => {
             const scelto = (shared("arturo.volta.gruppi") === "macchina" ? "macchina" : "progetto") === k;
@@ -253,31 +257,31 @@ export class Impostazioni {
               .child(MODI[k]);
           }))))
       .when(vociMacchina().length > 1, (el) => el
-        .child(voce("imp-dove").h(30).items_center()
+        .child(voce("imp-dove").h(PULSANTE.piccolo).items_center()
           .on_click(() => { apriSceltaMacchina(); this.chiudi(); })
-          .child(div().flex_none().text_size(13).text_color(t.foreground).child("Nasce su"))
-          .child(div().flex_1().min_w(0).truncate().text_right().text_size(12).text_color(t.muted).child(vociMacchina().find((m) => m.host === dove())?.macchina ?? "questa macchina")))
-        .child(voce("imp-sposta-tutto").h(30).items_center()
+          .child(div().flex_none().text_size(TESTO.corpo).text_color(t.foreground).child("Nasce su"))
+          .child(div().flex_1().min_w(0).truncate().text_right().text_size(TESTO.etichetta).text_color(t.muted).child(vociMacchina().find((m) => m.host === dove())?.macchina ?? "questa macchina")))
+        .child(voce("imp-sposta-tutto").h(PULSANTE.piccolo).items_center()
           .on_click(() => { run("arturo.volta-spostatutto"); this.chiudi(); })
-          .child(div().flex_1().text_size(13).text_color(t.foreground).child("Sposta tutto su…"))))
+          .child(div().flex_1().text_size(TESTO.corpo).text_color(t.foreground).child("Sposta tutto su…"))))
       // Le macchine le aggiunge il dialogo di Herdr (#5591): Volta legge le stesse con `hc machine ls`.
-      .child(voce("imp-macchina").h(30).items_center()
+      .child(voce("imp-macchina").h(PULSANTE.piccolo).items_center()
         .on_click(() => { apriAggiungiMacchina(); this.chiudi(); })
-        .child(div().flex_1().text_size(13).text_color(t.foreground).child("Aggiungi una macchina")))
+        .child(div().flex_1().text_size(TESTO.corpo).text_color(t.foreground).child("Aggiungi una macchina")))
       // usoui.js importa questo file: il dialogo si apre col comando, che passa dalla barra.
-      .child(voce("imp-dati").h(30).items_center()
+      .child(voce("imp-dati").h(PULSANTE.piccolo).items_center()
         .on_click(() => { run("arturo.dati-uso"); this.chiudi(); })
-        .child(div().flex_1().text_size(13).text_color(t.foreground).child("Dati d'uso"))
-        .child(div().text_size(12).text_color(t.dim).child(statoUso(shared("arturo.uso")))))
-      .child(voce("imp-app").h(30).items_center()
+        .child(div().flex_1().text_size(TESTO.corpo).text_color(t.foreground).child("Dati d'uso"))
+        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child(statoUso(shared("arturo.uso")))))
+      .child(voce("imp-app").h(PULSANTE.piccolo).items_center()
         .on_click(() => { run("app.settings"); this.chiudi(); })
-        .child(div().flex_1().text_size(13).text_color(t.foreground).child("Impostazioni dell'app"))
-        .child(div().text_size(12).text_color(t.dim).child(tasti().impostazioni)))
+        .child(div().flex_1().text_size(TESTO.corpo).text_color(t.foreground).child("Impostazioni dell'app"))
+        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child(tasti().impostazioni)))
       // La versione del mod sta qui dal 13/11 (#5371): il piede è una fila di icone e non ha più la riga.
       // In rosso se il controllo è fermo o un aggiornamento di Arturo è bloccato, col motivo sotto.
       .when(Boolean(rigaMod(shared("arturo.mod"))), (el) => {
         const r = rigaMod(shared("arturo.mod"));
-        return el.child(v_flex().id("imp-versione").px(10).pt(4).pb(2).gap(2)
+        return el.child(v_flex().id("imp-versione").px(SPAZIO.m + 2).pt(SPAZIO.s).pb(SPAZIO.xs).gap(SPAZIO.xs)
           .child(div().text_size(TESTO.nota).text_color(r.avviso ? t.blocked : t.dim).child(r.testo))
           .when(Boolean(r.avviso), (e) => e.child(div().whitespace_normal().text_size(TESTO.nota).text_color(t.muted).child(r.avviso))));
       });
@@ -343,7 +347,7 @@ export function pulsanteIcona(id, icona, testo, azione, { forte = false, misura 
     .accessibility_label(testo)
     .child(svg(icona.includes("/") ? icona : ICONA(icona)).size(ICONA_MISURA.grande))
     .when(Boolean(conto), (el) => el.child(div().text_size(TESTO.nota).text_color(t.accent).child(conto)))
-    .when(Boolean(segnale), (el) => el.child(div().absolute().top(5).right(5).size(PALLINO).rounded_full().bg(colore(t, segnale))));
+    .when(Boolean(segnale), (el) => el.child(div().absolute().top(SPAZIO.s).right(SPAZIO.s).size(PALLINO).rounded_full().bg(colore(t, segnale))));
 }
 
 export const colore = (t, nome) => t[nome] ?? nome;
@@ -367,7 +371,7 @@ export function nasceSu(t) {
     .on_click(() => apriSceltaMacchina())
     .child(div().id("dove-etichetta").text_color(nascita ? t.working : t.dim).child(nascita ? `Nasce su ${nomeMacchina(nascita)}…` : "Nasce su"))
     .when(!nascita, (el) => el.child(div().truncate().text_color(scelta.giu ? t.dim : t.foreground).child(scelta.macchina)))
-    .child(svg(ICONA("chevron-down")).size(12).text_color(t.muted)));
+    .child(svg(ICONA("chevron-down")).size(ICONA_MISURA.piccola).text_color(t.muted)));
 }
 
 // Nella colonna la pastiglia c'è solo quando dice qualcosa (22/12/2026): le richieste nascono su un'altra macchina, o
@@ -403,26 +407,26 @@ export class SceltaMacchina {
     const d = dove();
     const macchine = vociMacchina();
     const voci = [...macchine.map((m) => () => this.scegli(m.host)), () => this.aggiungi()];
-    const voce = (m, i) => h_flex().id(`macchina-${m.host}`).h(30).px(10).gap(8).items_center().rounded(6).cursor_pointer()
+    const voce = (m, i) => h_flex().id(`macchina-${m.host}`).h(PULSANTE.piccolo).px(SPAZIO.m + 2).gap(SPAZIO.m).items_center().rounded(RAGGIO.controllo).cursor_pointer()
       .when(i === this.at, (el) => el.bg(t.selected))
       .hover((st) => st.bg(t.hover))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click(() => this.scegli(m.host))
-      .child(div().w(14).flex_none().when(d === m.host, (el) => el.child(svg(ICONA("check")).size(13).text_color(t.accent))))
-      .child(div().flex_1().truncate().text_size(13).text_color(m.giu ? t.dim : t.foreground).child(m.macchina))
-      .when(Boolean(m.giu), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child("non risponde")));
-    return v_flex().id("scelta-macchina").track_focus(this.handle).w_full().p(8).gap(4).bg(t.popover)
+      .child(div().w(14).flex_none().when(d === m.host, (el) => el.child(svg(ICONA("check")).size(ICONA_MISURA.piccola).text_color(t.accent))))
+      .child(div().flex_1().truncate().text_size(TESTO.corpo).text_color(m.giu ? t.dim : t.foreground).child(m.macchina))
+      .when(Boolean(m.giu), (el) => el.child(div().flex_none().text_size(TESTO.nota).text_color(t.dim).child("non risponde")));
+    return v_flex().id("scelta-macchina").track_focus(this.handle).w_full().p(SPAZIO.m).gap(SPAZIO.s).bg(t.popover)
       .on_key_down((e, cx) => tastiMenu(e, cx, { voci, at: this.at, metti: (i) => { this.at = i; }, vai: (fai) => fai(), chiudi: () => this.chiudi() }))
-      .child(div().px(10).pt(4).pb(2).text_size(12.5).text_color(t.muted).child("Nasce su"))
-      .child(v_flex().gap(1).children(macchine.map(voce)))
-      .child(div().h(1).mx(6).bg(t.border))
-      .child(h_flex().id("macchina-aggiungi").h(30).px(10).gap(8).items_center().rounded(6).cursor_pointer()
+      .child(div().px(SPAZIO.m + 2).pt(SPAZIO.s).pb(SPAZIO.xs).text_size(TESTO.etichetta).text_color(t.muted).child("Nasce su"))
+      .child(v_flex().gap(SPAZIO.xs).children(macchine.map(voce)))
+      .child(div().h(1).mx(SPAZIO.s + 2).bg(t.border))
+      .child(h_flex().id("macchina-aggiungi").h(PULSANTE.piccolo).px(SPAZIO.m + 2).gap(SPAZIO.m).items_center().rounded(RAGGIO.controllo).cursor_pointer()
         .when(this.at === macchine.length, (el) => el.bg(t.selected))
         .hover((st) => st.bg(t.hover))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => this.aggiungi())
-        .child(div().w(14).flex_none().child(svg(ICONA("plus")).size(13).text_color(t.muted)))
-        .child(div().flex_1().truncate().text_size(13).text_color(t.foreground).child("Aggiungi una macchina")));
+        .child(div().w(14).flex_none().child(svg(ICONA("plus")).size(ICONA_MISURA.piccola).text_color(t.muted)))
+        .child(div().flex_1().truncate().text_size(TESTO.corpo).text_color(t.foreground).child("Aggiungi una macchina")));
   }
 }
 

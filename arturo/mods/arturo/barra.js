@@ -43,7 +43,8 @@ export class Marchio {
     // ferma anche quando una sessione aspetta un permesso: il pulsare ridisegnava la finestra (#5488)
     const stella = image("mods/arturo/stella.svg").size(20).flex_none();
     const mac = window()?.platform === "macos" && !window()?.fullscreen;
-    return h_flex().size_full().bg(t.chrome).pl(mac ? 84 : MARGINE + SPAZIO.m).pr(14).gap(10).items_center()
+    // il nome a 17 e la stella a 20 sono il marchio, fuori dalla scala dei testi; 84 lascia il posto ai semafori
+    return h_flex().size_full().bg(t.chrome).pl(mac ? 84 : MARGINE + SPAZIO.m).pr(SPAZIO.l).gap(SPAZIO.m + 2).items_center()
       .child(stella)
       .child(div().id("marchio-nome").font_family("Arturo Archivo").text_size(17).text_color(t.foreground).child("Volta"));
   }
@@ -342,7 +343,7 @@ export class Barra {
     else if (this.vista === null && this.errore) vuoto = div().id("progetti-errore").px(MARGINE + SPAZIO.m).py(SPAZIO.s + 2).text_size(TESTO.corpo).text_color(t.muted).whitespace_normal().child(NON_LEGGO);
     else if (this.vista === null && !this.errore && !v) vuoto = div().id("progetti-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s + 2).text_size(TESTO.corpo).text_color(t.muted).child("Leggo i tuoi progetti…");
     else if (!quanti && this.vista !== null) vuoto = v_flex().px(MARGINE).gap(SPAZIO.l)
-      .child(div().px(4).text_size(13).text_color(t.muted).whitespace_normal()
+      .child(div().px(SPAZIO.s).text_size(TESTO.corpo).text_color(t.muted).whitespace_normal()
         .child(this.errore ? NON_LEGGO : "Non hai ancora progetti. Arturo può cercarli sul tuo computer e proporteli."))
       .when(!this.errore, (el) => el.child(pulsante("trova", "search", "Trova i miei progetti", () => esegui(SUGGERIMENTI[0]), true)));
     // In cima (fase 4 del piano di design, #5371): il campo "Cerca o chiedi" apre la ricerca (⌘K), che trova

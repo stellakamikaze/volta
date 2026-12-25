@@ -10,7 +10,8 @@ import { theme, props, closeOverlay, notify, setShared, shared, spaces, readText
   exec, home } from "herdr";
 import { todo, gestoNota, config, eProgetto } from "./dati.js";
 import { assistente, sa } from "./sessioni.js";
-import { tasti } from "./comuni.js";
+import { segnoNota, tasti } from "./comuni.js";
+import { SPAZIO, RAGGIO, TESTO, PULSANTE } from "./misure.js";
 import { nota, progettoNota, evidenza, misureDaLayout, ultimeRighe, TIPI, TIPO_PREDEFINITO, etichettaTipo,
   leggiNota, noteAperte, prossimoNumero, segno, cartellaNote, LEGGI_NOTE, gestoLocale, VELO_SENZA_NOTA } from "./nota.js";
 
@@ -20,7 +21,7 @@ const VERBI = { rispondi: "rispondi", risolta: "risolvi", scarta: "scarta" };
 const CAMPO = 360;
 const SCHEDA = 380;
 const SEGNO = 22;
-const ARANCIO = "#f2a24a";
+// Il velo è un'ombra: scura nei due temi, perché deve spegnere la finestra che copre.
 const VELO = "#05080c66";
 const PARTI = ["marchio", "barra", "piede", "testata", "todo", "stato", "benvenuto"];
 
@@ -254,16 +255,16 @@ export class Nota {
   riquadro(t, ev) {
     const q = ev.rettangolo, e = ev.etichetta;
     return [
-      div().absolute().left(q.x).top(q.y).w(q.larghezza).h(q.altezza).rounded(4).border_2().border_color(ARANCIO).bg("#f2a24a14"),
-      div().absolute().left(e.x + (e.dentro ? 4 : 0)).top(e.y).px(8).py(2).rounded(4).bg(ARANCIO)
-        .text_size(11.5).font_semibold().text_color("#1a1206").child(ev.nome),
+      div().absolute().left(q.x).top(q.y).w(q.larghezza).h(q.altezza).rounded(RAGGIO.controllo).border_2().border_color(segnoNota(t).fondo).bg(`${segnoNota(t).fondo}14`),
+      div().absolute().left(e.x + (e.dentro ? 4 : 0)).top(e.y).px(SPAZIO.m).py(SPAZIO.xs).rounded(RAGGIO.controllo).bg(segnoNota(t).fondo)
+        .text_size(TESTO.nota).font_semibold().text_color(segnoNota(t).testo).child(ev.nome),
     ];
   }
 
   pastiglie(t) {
-    return h_flex().gap(6).flex_wrap().children(TIPI.map((k) => {
+    return h_flex().gap(SPAZIO.s + 2).flex_wrap().children(TIPI.map((k) => {
       const scelto = k.id === this.tipo;
-      return div().id(`nota-tipo-${k.id}`).px(9).py(3).rounded_full().cursor_pointer().text_size(12)
+      return div().id(`nota-tipo-${k.id}`).px(SPAZIO.m).py(SPAZIO.s).rounded_full().cursor_pointer().text_size(TESTO.etichetta)
         .border_1().border_color(scelto ? t.accent : t.border).bg(scelto ? t.accent : t.raised)
         .text_color(scelto ? t.accent_foreground : t.muted)
         .hover((s) => s.opacity(0.9))
@@ -279,8 +280,8 @@ export class Nota {
       const scelto = this.aperta?.id === n.id;
       return h_flex().id(`nota-segno-${n.id}`).absolute().left(q.x - SEGNO / 2).top(q.y - SEGNO / 2).size(SEGNO)
         .items_center().justify_center().rounded_full().cursor_pointer().border_2()
-        .border_color(scelto ? t.foreground : t.accent).bg(presa ? t.popover : ARANCIO)
-        .text_size(11.5).font_semibold().text_color(presa ? t.foreground : "#1a1206")
+        .border_color(scelto ? t.foreground : t.accent).bg(presa ? t.popover : segnoNota(t).fondo)
+        .text_size(TESTO.nota).font_semibold().text_color(presa ? t.foreground : segnoNota(t).testo)
         .on_mouse_down("left", (_e, cx) => {
           cx.stop_propagation();
           if (this.punto) return;
@@ -295,25 +296,25 @@ export class Nota {
     const n = this.aperta;
     const q = segno(n, this.dim);
     const pos = this.accanto(q, SCHEDA, 300);
-    const voce = (v) => v_flex().gap(2)
-      .child(div().text_size(11.5).text_color(v.chi === "claude" ? t.accent : t.muted).child(v.chi === "claude" ? assistente(shared("arturo.capacita")) : "Tu"))
-      .child(div().text_size(13).text_color(t.foreground).child(v.testo));
-    const bottone = (id, testo, primario, fa) => div().id(id).px(primario ? 12 : 10).py(5).rounded(6).cursor_pointer()
-      .text_size(12.5).when(primario, (s) => s.bg(t.accent).text_color(t.accent_foreground).font_semibold())
+    const voce = (v) => v_flex().gap(SPAZIO.xs)
+      .child(div().text_size(TESTO.nota).text_color(v.chi === "claude" ? t.accent : t.muted).child(v.chi === "claude" ? assistente(shared("arturo.capacita")) : "Tu"))
+      .child(div().text_size(TESTO.corpo).text_color(t.foreground).child(v.testo));
+    const bottone = (id, testo, primario, fa) => div().id(id).px(primario ? SPAZIO.l : SPAZIO.m + 2).py(SPAZIO.s).rounded(RAGGIO.controllo).cursor_pointer()
+      .text_size(TESTO.etichetta).when(primario, (s) => s.bg(t.accent).text_color(t.accent_foreground).font_semibold())
       .when(!primario, (s) => s.text_color(t.muted).hover((x) => x.bg(t.hover)))
       .on_click((_e, cx) => fa(cx)).child(testo);
-    return v_flex().id("nota-scheda").absolute().left(pos.x).top(pos.y).w(SCHEDA).p(12).gap(10).rounded(10)
+    return v_flex().id("nota-scheda").absolute().left(pos.x).top(pos.y).w(SCHEDA).p(SPAZIO.l).gap(SPAZIO.m + 2).rounded(RAGGIO.riquadro)
       .bg(t.popover).border_1().border_color(t.border).cursor_default()
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .child(h_flex().gap(8).items_center()
-        .child(div().text_size(12.5).font_semibold().text_color(t.foreground).child(`Nota ${n.numero}`))
-        .child(div().px(8).py(1).rounded_full().bg(t.raised).text_size(11.5).text_color(t.muted).child(etichettaTipo(n.tipo)))
-        .when(n.stato === "presa", (el) => el.child(div().text_size(11.5).text_color(t.accent).child(`${assistente(shared("arturo.capacita"))} ci lavora`))))
-      .child(v_flex().gap(8).children(n.filo.slice(-6).map(voce)))
+      .child(h_flex().gap(SPAZIO.m).items_center()
+        .child(div().text_size(TESTO.etichetta).font_semibold().text_color(t.foreground).child(`Nota ${n.numero}`))
+        .child(div().px(SPAZIO.m).py(SPAZIO.xs).rounded_full().bg(t.raised).text_size(TESTO.nota).text_color(t.muted).child(etichettaTipo(n.tipo)))
+        .when(n.stato === "presa", (el) => el.child(div().text_size(TESTO.nota).text_color(t.accent).child(`${assistente(shared("arturo.capacita"))} ci lavora`))))
+      .child(v_flex().gap(SPAZIO.m).children(n.filo.slice(-6).map(voce)))
       // Rispondi, Risolta e Scarta: con Arturo passano da `arturo note`, senza il velo scrive da sé (#6827)
-      .child(h_flex().h(36).px(10).items_center().rounded(8).border_1().border_color(t.border).bg(t.raised)
-        .child(Input.new(this.risposta).flex_1().h_full().text_size(13).text_color(t.foreground)))
-      .child(h_flex().gap(6).justify_end()
+      .child(h_flex().h(PULSANTE.grande).px(SPAZIO.m + 2).items_center().rounded(RAGGIO.riga).border_1().border_color(t.border).bg(t.raised)
+        .child(Input.new(this.risposta).flex_1().h_full().text_size(TESTO.corpo).text_color(t.foreground)))
+      .child(h_flex().gap(SPAZIO.s + 2).justify_end()
         .child(bottone("nota-scarta", "Scarta", false, (cx) => this.azione(cx, "scarta")))
         .child(bottone("nota-risolta", "Risolta", false, (cx) => this.azione(cx, "risolta")))
         .child(bottone("nota-rispondi", this.invio ? "Scrivo…" : "Rispondi", true, (cx) => this.azione(cx, "rispondi"))));
@@ -355,23 +356,23 @@ export class Nota {
         .children(this.riquadro(t, ev)))
       .when(!p, (el) => el.children(this.segni(t)))
       .when(!p && !this.aperta, (el) => el.child(h_flex().absolute().top(18).left(0).w_full().justify_center()
-        .child(div().px(16).py(8).rounded(8).bg(t.popover).border_1().border_color(t.border)
-          .text_size(13.5).text_color(t.foreground).child(invito))))
+        .child(div().px(SPAZIO.xl).py(SPAZIO.m).rounded(RAGGIO.riga).bg(t.popover).border_1().border_color(t.border)
+          .text_size(TESTO.corpo).text_color(t.foreground).child(invito))))
       .when(!p && Boolean(this.aperta), (el) => el.child(this.scheda(t)))
       .when(Boolean(p), (el) => el
-        .child(div().absolute().left(p.x - 9).top(p.y - 9).size(18).rounded_full().border_2().border_color(t.accent).bg(ARANCIO))
-        .child(v_flex().absolute().left(campo.x).top(campo.y).w(CAMPO).p(12).gap(8).rounded(10).bg(t.popover)
+        .child(div().absolute().left(p.x - 9).top(p.y - 9).size(18).rounded_full().border_2().border_color(t.accent).bg(segnoNota(t).fondo))
+        .child(v_flex().absolute().left(campo.x).top(campo.y).w(CAMPO).p(SPAZIO.l).gap(SPAZIO.m).rounded(RAGGIO.riquadro).bg(t.popover)
           .border_1().border_color(t.border).cursor_default()
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .child(div().text_size(12.5).text_color(t.muted).child(`Nota ${prossimoNumero(this.aperte)}${ev ? ` su ${ev.nome}` : " su questo punto"}`))
+          .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(`Nota ${prossimoNumero(this.aperte)}${ev ? ` su ${ev.nome}` : " su questo punto"}`))
           .child(this.pastiglie(t))
-          .child(h_flex().h(38).px(10).items_center().rounded(8).border_1().border_color(t.accent).bg(t.raised)
-            .child(Input.new(this.input).flex_1().h_full().text_size(13.5).text_color(t.foreground)))
-          .child(h_flex().gap(8).justify_end()
-            .child(div().id("nota-annulla").px(10).py(5).rounded(6).cursor_pointer().text_size(12.5).text_color(t.muted)
+          .child(h_flex().h(PULSANTE.grande).px(SPAZIO.m + 2).items_center().rounded(RAGGIO.riga).border_1().border_color(t.accent).bg(t.raised)
+            .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.corpo).text_color(t.foreground)))
+          .child(h_flex().gap(SPAZIO.m).justify_end()
+            .child(div().id("nota-annulla").px(SPAZIO.m + 2).py(SPAZIO.s).rounded(RAGGIO.controllo).cursor_pointer().text_size(TESTO.etichetta).text_color(t.muted)
               .hover((s) => s.bg(t.hover)).on_click(() => this.chiudi()).child("Annulla"))
-            .child(div().id("nota-manda").px(12).py(5).rounded(6).cursor_pointer().bg(t.accent)
-              .text_color(t.accent_foreground).text_size(12.5).font_semibold()
+            .child(div().id("nota-manda").px(SPAZIO.l).py(SPAZIO.s).rounded(RAGGIO.controllo).cursor_pointer().bg(t.accent)
+              .text_color(t.accent_foreground).text_size(TESTO.etichetta).font_semibold()
               .hover((s) => s.opacity(0.9)).on_click((_e, cx) => this.manda(cx))
               .child(this.invio ? "Mando…" : "Manda")))));
   }

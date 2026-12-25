@@ -213,7 +213,7 @@ I token vengono da `arturo/themes/arturo.json` e `arturo/themes/arturo-carta.jso
 - **Fermo** (`idle`): il pallino di una sessione ferma o della finestra senza sessioni. Solo un pallino, mai un testo: sta sopra 3:1 e non sopra 4,5:1.
 
 ### Named Rules
-**The Stato Parla Rule.** `working`, `blocked`, `done` e `idle` servono solo a dire lo stato di una sessione o di un todo. Un pulsante, un titolo o una decorazione non li prende in prestito. Unica eccezione: `blocked` vale anche per un errore, un rifiuto o un avviso scritto (`rp-rifiuto` e `rp-avviso` in `rinominaui.js`): dice "fermati e guarda".
+**The Stato Parla Rule.** `working`, `blocked`, `done` e `idle` servono solo a dire lo stato di una sessione o di un todo. Un pulsante, un titolo o una decorazione non li prende in prestito. Due eccezioni: `blocked` vale anche per un errore, un rifiuto o un avviso scritto (`rp-rifiuto` e `rp-avviso` in `rinominaui.js`), che dicono "fermati e guarda", e per il segno di una nota aperta (`segnoNota()` in `comuni.js`), che aspetta qualcuno.
 
 **The Pericolo Rule** (25/12/2026, #6929). Un comando che toglie (Elimina, Scarta, Cancella) o chiude (Chiudi con /fine nel menu) prende `pericolo(t)`, mai `blocked`: arancio vuol dire "ti aspetta", rosso vuol dire "questo toglie". Il pulsante pieno Elimina ha il testo in `background`. La X di una riga e le voci che non tolgono niente restano in `muted` o `foreground`.
 
@@ -307,7 +307,7 @@ Quando la ricerca delle tessere non trova niente, casa.js mostra uno schedario d
 Diretti e bassi: un'icona e un verbo. `pulsante()` e `pulsanteIcona()` in `comuni.js`.
 - **Shape:** grande alto 36 (`PULSANTE.grande`) con raggio 8; piccolo alto 28 (`PULSANTE.piccolo`) con raggio 6. Dentro una riga della checklist le opzioni sono alte 24 (`PULSANTE.fitto`), con raggio 6 e testo `nota` o `etichetta`; nel Direttore i pulsanti della riga scelta sono piccoli (28).
 - **Comando in carattere fisso:** la carta di un permesso nel Direttore mostra il comando in Atkinson Hyperlegible Mono 12,5 su `background`, bordo `border`, raggio 6, padding 10 e 8: è codice, non decorazione.
-- **Primary (forte):** fondo `accent`, testo `accent_foreground` in semibold. Al passaggio l'opacità scende a 0,9. Uno solo per zona: Nuova richiesta nella colonna, Lavoraci in "Da dove partire", nel Direttore l'azione della riga scelta (Approva, "Rispondi: …", Apri la sessione), alta 28 col tasto dentro a 11,5 e opacità 0,7.
+- **Primary (forte):** fondo `accent`, testo `accent_foreground` in semibold. Al passaggio l'opacità scende a 0,9. Uno solo per zona: Nuova richiesta nella colonna, Lavoraci in "Da dove partire", nel Direttore l'azione della riga scelta (Approva, "Rispondi: …", Apri la sessione), alta 28 col tasto dentro a 11,5 e opacità 0,85.
 - **Tasto nel pulsante:** nel Direttore il tasto sta dentro il pulsante, a destra del testo, in `nota` e `dim` ("Nega 2", "Scrivi N"): non c'è una riga dei tasti in testa.
 - **Quieto:** senza bordo, testo `muted` che diventa `foreground` col fondo `hover`. Per i gesti che servono di rado, in fondo alla riga scelta del Direttore (Nota, Già fatto, Scarta).
 - **Secondary:** bordo 1 px `border`, testo `foreground`, fondo `hover` al passaggio. Grande: padding 12, gap 8, icona 16, testo `corpo`. Piccolo: padding 10, gap 6, icona 14, testo `etichetta`.
@@ -356,7 +356,7 @@ I segni non si muovono: il 12/12/2026 sono usciti `PULSA` e `GIRO_MS`, che nessu
 
 ### Don't:
 - **Don't** scrivere un colore nel codice del mod: passa da `theme()`.
-- **Don't** usare `working`, `blocked`, `done` o `idle` per cose che non sono uno stato, salvo l'eccezione di `blocked` scritta nella Stato Parla Rule (errori e rifiuti).
+- **Don't** usare `working`, `blocked`, `done` o `idle` per cose che non sono uno stato, salvo le eccezioni di `blocked` scritte nella Stato Parla Rule (errori, rifiuti e note aperte).
 - **Don't** mettere un loop o una rotazione senza `movimento()`: "Riduci movimento" non li ferma da solo.
 - **Don't** aggiungere ombre nel mod o patch al Rust per cambiare il terminale.
 - **Don't** usare Arturo Archivo per una frase.
@@ -364,18 +364,12 @@ I segni non si muovono: il 12/12/2026 sono usciti `PULSA` e `GIRO_MS`, che nessu
 
 ## Fuori dalla scala
 
-Parti che non usano ancora `misure.js`, o la usano solo per il titolo. Verificato con grep di `text_size(`, `rounded(`, `px(`, `p(` e simili con numeri letterali, il 13/11/2026.
+Dal 25/12/2026 (#5517) ogni parte prende testi, raggi, spazi, pulsanti e icone da `misure.js`, e i colori dal tema. HZ552 boccia un numero o un colore scritto a mano che non sta in questo elenco:
 
-- **Non importano misure.js:** `guida.js` (corpi 12,5, 13,5, 14, 15, 21; raggi 3, 5, 8, 9), `revisione.js` (titolo a 19), `suggerimenti.js` (titolo a 19, raggio 10), `sposta.js`, `menusessione.js`, `notaui.js` (raggi 4, 6, 8, 10).
-- **Solo il titolo da misure.js:** `cambio.js`, `menu.js`, `noteui.js`, `contestoui.js`. Il resto usa 11, 11,5, 12, 12,5, 13, 13,5, 14 scritti a mano. Il 12 e il 13 non sono nella scala.
-- **Barra di stato** (`Stato` in `testata.js`): padding 18, gap 18, testo 12, pallini 7 letterali, e l'arancio delle note scritto come `ARANCIO = "#f2a24a"`.
-- **Benvenuto** (`Benvenuto` in `testata.js`): titolo 22, testo 14, padding 20 e 24, gap 20, 10, 8, larghezza massima 520.
-- **Marchio** (`Marchio` in `barra.js`): nome a 17, stella 20, padding destro 14, gap 10.
-- **Stato vuoto della barra** (`barra.js`): testo 13, padding 4.
-- **Pezzi di comuni.js stesso:** il menu Impostazioni (13, 12, padding 10 e 8, raggio 6, voce alta 30), `nasceSu()` (12,5, padding 8, raggio 6, freccia 12) e `SceltaMacchina` (voci alte 30, 13, 11,5, 12,5).
-- **Pulsanti:** il pallino di `pulsanteIcona` sta a 5 dall'angolo.
-- **Tessere:** `GAP` 14 e `MIN_W` 190 in `tessere.js`; l'icona della tessera "Nuova richiesta" a 28, senza commento.
-- **Colonna delle sessioni** (`volta.js`): gesti e pannello dei gesti (padding 8, 6, 5, raggio 6, testo 11, 12, 12,5), gruppi a raggio 10, freccia e microfono a 12, gap 11 fra segno e testo.
-- **Pulsanti fatti a mano:** `menu.js` e `cambio.js` disegnano il loro pulsante d'azione con padding 14 e 7, raggio 7 e testo 13, invece di `pulsante()`.
-- **Colori scritti nel codice:** `#1a1206` per il testo sui segni delle note (`notaui.js`, `noteui.js`) e `ARANCIO` in `testata.js`. Non cambiano col tema.
-- **Layout:** `terminal_padding` 18 per 16 e gap 10 fra i riquadri non stanno su `SPAZIO`; il piede alto 44 è scritto nel layout e `PIEDE` non lo usa nessun file.
+- **Marchio** (`Marchio` in `barra.js`): nome a 17 e stella a 20.
+- **Iniziali delle tessere** a 30 (`casa.js`) e icona di "Nuova richiesta" a 28: stanno al posto dell'immagine.
+- **X delle schede** (`testata.js`): 11 in un quadrato di 17, padding 3.
+- **Schema della guida** (`guida.js`): un disegno in miniatura, con barre alte 5, raggio 3 e distanza 5.
+- **Velo delle note** (`VELO` in `notaui.js`, `#05080c66`): è un'ombra, scura nei due temi.
+
+Fuori da `misure.js`, senza un controllo: `terminal_padding` 18 per 16 e gap 10 fra i riquadri nel layout; il piede alto 44, scritto nel layout; `GAP` 14 e `MIN_W` 190 delle tessere.

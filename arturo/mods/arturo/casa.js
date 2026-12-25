@@ -153,6 +153,7 @@ export class Casa {
     const figura = (tt) => {
       if (tt.tipo === "nuova") {
         return v_flex().w(w).h(h).items_center().justify_center().gap(SPAZIO.m).bg(t.raised)
+          // 28, fuori dalla scala delle icone: sta al posto dell'immagine, come le iniziali
           .child(svg(ICONA("square-pen")).size(28).text_color(t.accent))
           .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(tasti().compito));
       }
@@ -200,7 +201,7 @@ export class Casa {
     // Ricerca senza risultati: la figura dello schedario (scripts/volta-figura-vuoto.mjs), col tema della
     // finestra. Finché l'elenco non c'è, solo la riga d'attesa.
     const vuoto = !shared("arturo.casa.progetti")
-      ? div().px(4).py(8).text_size(TESTO.corpo).text_color(t.muted).child("Leggo i tuoi progetti…")
+      ? div().px(SPAZIO.s).py(SPAZIO.m).text_size(TESTO.corpo).text_color(t.muted).child("Leggo i tuoi progetti…")
       : v_flex().id("casa-vuoto").w_full().pt(SPAZIO.xl).items_center().gap(SPAZIO.l)
         .child(image(FIGURA_VUOTO(t)).w(FIGURA.w).h(FIGURA.h))
         .child(v_flex().items_center().gap(SPAZIO.s)

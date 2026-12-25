@@ -7,7 +7,7 @@ import { theme, props, closeOverlay, openOverlay, notify, setShared, run } from 
 import { annota, todo, titoloTodo } from "./dati.js";
 import { ICONA, pericolo, tastiMenu } from "./comuni.js";
 import { azioni, aggiungi, CHI, QUANDO } from "./azioni.js";
-import { TESTO } from "./misure.js";
+import { TESTO, SPAZIO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { comandoTodo } from "./comandi.js";
 import { codifica } from "./sessioni.js";
 
@@ -91,25 +91,25 @@ export class Azioni {
     const lista = gruppi.flatMap((g) => g.voci);
     const nome = (lista, v) => lista.find(([k]) => k === v)?.[1]?.replace(/^(?!Arturo)./, (x) => x.toLowerCase());
     const ora = { "Chi lo fa": nome(CHI, this.item.chi), "Quando": nome(QUANDO, this.item.quando) };
-    const voce = (v) => fermaClic(h_flex().id(`m-${v.id}`).h(30).px(10).items_center().rounded(6).cursor_pointer()
+    const voce = (v) => fermaClic(h_flex().id(`m-${v.id}`).h(PULSANTE.piccolo).px(SPAZIO.m + 2).items_center().rounded(RAGGIO.controllo).cursor_pointer()
       .when(this.scelta ? this.scelta.id === v.id : v === lista[this.at], (el) => el.bg(t.selected))
       .hover((s) => s.bg(t.hover))
       .on_click((_e, cx) => this.scegli(v, cx))
-      .child(div().flex_1().truncate().text_size(13).text_color(v.id === "scarta" ? pericolo(t) : t.foreground).child(v.etichetta)));
-    const campo = this.scelta && v_flex().px(6).pt(6).gap(6)
-      .child(div().text_size(12).text_color(t.muted).child(this.scelta.chiede.domanda))
-      .child(h_flex().h(34).px(10).items_center().rounded(7).border_1().border_color(t.accent).bg(t.raised)
-        .child(Input.new(this.input).flex_1().h_full().text_size(13).text_color(t.foreground)))
-      .child(div().text_size(11.5).text_color(t.dim).child("Invio conferma · Esc chiude"));
-    return v_flex().id("azioni").track_focus(this.handle).w_full().p(8).gap(6).bg(t.popover)
+      .child(div().flex_1().truncate().text_size(TESTO.corpo).text_color(v.id === "scarta" ? pericolo(t) : t.foreground).child(v.etichetta)));
+    const campo = this.scelta && v_flex().px(SPAZIO.s + 2).pt(SPAZIO.s + 2).gap(SPAZIO.s + 2)
+      .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(this.scelta.chiede.domanda))
+      .child(h_flex().h(PULSANTE.grande).px(SPAZIO.m + 2).items_center().rounded(RAGGIO.riga).border_1().border_color(t.accent).bg(t.raised)
+        .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.corpo).text_color(t.foreground)))
+      .child(div().text_size(TESTO.nota).text_color(t.dim).child("Invio conferma · Esc chiude"));
+    return v_flex().id("azioni").track_focus(this.handle).w_full().p(SPAZIO.m).gap(SPAZIO.s + 2).bg(t.popover)
       // col campo aperto Invio e frecce sono del campo: al menu resta Esc
       .on_key_down((e, cx) => {
         if (this.scelta && e.key !== "escape") return;
         tastiMenu(e, cx, { voci: lista, at: this.at, metti: (i) => { this.at = i; }, vai: (v) => this.scegli(v, cx), chiudi: () => this.chiudi() });
       })
-      .child(div().px(10).pt(4).pb(2).whitespace_normal().text_size(12.5).text_color(t.muted).child(titoloTodo(this.item.titolo)))
-      .children(gruppi.map((g) => v_flex().gap(1)
-        .child(div().px(10).pt(4).text_size(11).font_semibold().text_color(t.dim).child(ora[g.nome] ? `${g.nome} · ora ${ora[g.nome]}` : g.nome))
+      .child(div().px(SPAZIO.m + 2).pt(SPAZIO.s).pb(SPAZIO.xs).whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted).child(titoloTodo(this.item.titolo)))
+      .children(gruppi.map((g) => v_flex().gap(SPAZIO.xs)
+        .child(div().px(SPAZIO.m + 2).pt(SPAZIO.s).text_size(TESTO.nota).font_semibold().text_color(t.dim).child(ora[g.nome] ? `${g.nome} · ora ${ora[g.nome]}` : g.nome))
         .children(g.voci.map(voce))))
       .when(Boolean(campo), (el) => el.child(campo));
   }
@@ -149,10 +149,10 @@ export class Nuovo {
   }
 
   scelte(t, nome, opzioni, attuale, metti) {
-    return v_flex().gap(6)
-      .child(div().text_size(12).text_color(t.muted).child(nome))
-      .child(h_flex().gap(6).children(opzioni.map(([valore, etichetta]) => fermaClic(div().id(`n-${nome}-${valore}`)
-        .px(11).py(6).rounded(7).cursor_pointer().text_size(13)
+    return v_flex().gap(SPAZIO.s + 2)
+      .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(nome))
+      .child(h_flex().gap(SPAZIO.s + 2).children(opzioni.map(([valore, etichetta]) => fermaClic(div().id(`n-${nome}-${valore}`)
+        .px(SPAZIO.m + 2).py(SPAZIO.s + 2).rounded(RAGGIO.controllo).cursor_pointer().text_size(TESTO.corpo)
         .border_1().border_color(valore === attuale ? t.accent : t.border)
         .when(valore === attuale, (el) => el.bg(t.selected))
         .text_color(t.foreground).hover((s) => s.bg(t.hover))
@@ -163,22 +163,22 @@ export class Nuovo {
   render() {
     const t = theme();
     const pronto = Boolean(aggiungi({ titolo: this.input.value(), progetto: this.progetto }));
-    return v_flex().id("nuovo").track_focus(this.handle).w_full().p(22).gap(16).bg(t.popover)
+    return v_flex().id("nuovo").track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.xl).bg(t.popover)
       .on_key_down((e, cx) => { if (e.key === "escape") { this.chiudi(); cx.stop_propagation(); } })
-      .child(v_flex().gap(3)
+      .child(v_flex().gap(SPAZIO.s)
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Aggiungi un todo"))
-        .child(div().text_size(12.5).text_color(t.muted).child(this.titolo)))
-      .child(h_flex().h(40).px(12).gap(9).items_center().rounded(9).border_1().border_color(t.accent).bg(t.raised)
-        .child(svg(ICONA("plus")).size(15).text_color(t.muted))
-        .child(Input.new(this.input).flex_1().h_full().text_size(14).text_color(t.foreground)))
+        .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(this.titolo)))
+      .child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).border_1().border_color(t.accent).bg(t.raised)
+        .child(svg(ICONA("plus")).size(ICONA_MISURA.grande).text_color(t.muted))
+        .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground)))
       .child(this.scelte(t, "Chi lo fa", CHI, this.chi, (v) => { this.chi = v; }))
       .child(this.scelte(t, "Quando", QUANDO, this.quando, (v) => { this.quando = v; }))
-      .child(h_flex().gap(10).items_center()
-        .child(fermaClic(div().id("nuovo-aggiungi").px(14).py(7).rounded(7).cursor_pointer().text_size(13).font_semibold()
+      .child(h_flex().gap(SPAZIO.m + 2).items_center()
+        .child(fermaClic(div().id("nuovo-aggiungi").px(SPAZIO.xl).py(SPAZIO.m).rounded(RAGGIO.riga).cursor_pointer().text_size(TESTO.corpo).font_semibold()
           .bg(pronto ? t.accent : t.raised).text_color(pronto ? t.accent_foreground : t.dim)
           .when(pronto, (el) => el.hover((s) => s.opacity(0.9)))
           .on_click((_e, cx) => this.aggiungi(cx))
           .child(this.inCorso ? "Aggiungo…" : "Aggiungi")))
-        .child(div().text_size(12).text_color(t.dim).child("Invio aggiunge · Esc chiude")));
+        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Invio aggiunge · Esc chiude")));
   }
 }
