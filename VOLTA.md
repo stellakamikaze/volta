@@ -400,7 +400,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   in attesa", e quando nasce "Compito partito", che resta 10 secondi e col clic apre la sessione (`apriNata`,
   #7301). La fila sta nella memoria della barra: se Volta si chiude, i
   compiti non ancora nati si perdono. Il clic su una scheda nuova durante una nascita riceve ancora "Sta già
-  nascendo un'altra sessione". Banco HZ193.
+  nascendo un'altra sessione". Se chi svuota la fila si interrompe, `riparteFila` la fa ripartire: `volta.js` la
+  chiama ogni minuto (#7309). Banchi HZ193, HZ249 e HZ564.
   Il campo è su più righe (`Textarea` di `gpui-base`) e cresce da una a sei. Da solo quel campo va a capo con
   Invio e tiene per sé ↑, ↓ e Tab: `TASTI` di `compito.js` li dà al dialogo con `cx.bind_keys` nel contesto
   `CompitoNuovo > Input`, che a parità di profondità vince sulle regole del kit, scritte prima. Invio manda,

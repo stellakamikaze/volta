@@ -33,7 +33,7 @@ import { normalizza, VERSIONE_SESSIONI } from "./sessioni.js";
 import { uscenti, nascitePerAvviso, congediOrfani, tocca, idsDaRileggere, daRiagganciare, forseNuda, primeNude, uscitaIntatta, passoDavanti, shellPowerShell, daChiudereVuote, schedeSpente, SCHEDA, daAllineare, daRinominare } from "./sessioni.js";
 import { avvisoCore, conAgenti, firmaAgenti, conStatiHook, statiHookVivi } from "./sessioni.js";
 import { LETTURA_UF_MS, gruppiOrchestra } from "./sessioni.js";
-import { apriSessione, spostaScheda, riprendiSu } from "./aperture.js";
+import { apriSessione, spostaScheda, riprendiSu, riparteFila } from "./aperture.js";
 import { portaNome, portaInizio, leggiScartate } from "./risposte.js";
 import { scopriScheda } from "./casa.js";
 import { conArturo, tettoDi, entroDi, appesa, liberaAppese, lascia, dormito, dormitiDa, SPOSTA_MAX_MS, lavoriInCorso, occupatoDa } from "./sessioni.js";
@@ -269,6 +269,8 @@ export class Volta {
     cx.timer.every(OGNI_MOD, () => controllaMod(this.py));
     // i dati d'uso di Volta (#7503): giroUso decide se è ora; senza un sì della persona non parte niente
     cx.timer.every(OGNI_AUTO, () => giroUso(this.py));
+    // la fila di ⌘N rimasta ferma riparte da sola (#7309); prima il battito, così un sonno appena finito non conta
+    cx.timer.every(OGNI_AUTO, () => { this.battito(); riparteFila(this.sonni).catch((e) => registra("fila ripartita", { esito: "eccezione", errore: String(e?.message ?? e) })); });
     cx.timer.every(OGNI_MICROFONO, (cx) => this.microfono(cx));
     cx.timer.every(OGNI_SCHEDE, (cx) => this.guardaSchede(cx));
     cx.timer.every(OGNI_SCHEDE, () => this.chiudiVuote());

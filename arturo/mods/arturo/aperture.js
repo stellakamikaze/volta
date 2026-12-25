@@ -5,7 +5,7 @@
 // importa da qui.
 
 import { exec, home, hc, spaces, agents, run, notify, shared, setShared, terminals, focused } from "herdr";
-import { ETICHETTA, macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, suaScheda, unaPerConversazione, titoloFork, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, slug, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, daAgganciare, gruppi, visibili, tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, testoObiettivo, promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, sa, senzaArturo, GUARDATA } from "./sessioni.js";
+import { ETICHETTA, macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, suaScheda, unaPerConversazione, titoloFork, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, slug, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, daAgganciare, gruppi, visibili, tettoDi, entroDi, servizioAcceso, dormitiDa, claudeDavanti, testoTodo, testoObiettivo, promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, sa, senzaArturo, GUARDATA } from "./sessioni.js";
 import { SPAZIO_LIBERO, altreMacchine, annota, arturo, canonico, chiudiSchede, comando, config, dove, elencoVolta, esito, ioQui, libero, mostra, nomeMacchina, nuda, pausa, prima, registra, richiesta, schedaAgganciata, schedeDi, schedeDiClaude, spazio, spazioOvunque, statoAgganciata, trovaProgetti } from "./dati.js";
 
 // La sessione agganciata nella scheda `g` (schedaAgganciata di dati.js) come la elenca Volta, o null: per macchina e
@@ -302,9 +302,9 @@ async function nascitaCompito(x) {
   return [d, promptCompito(x, sa((await config()).capacita, "tasks")), x.tipo === "nuovo" ? x.slug : null, null, null, !x.apri];
 }
 
-export async function compito(x) {
-  if (!x?.testo) return { errore: "compito vuoto" };
-  if (filaPasso && Date.now() - filaPasso > (filaNasce ? 2 * NASCITA_MAX : NASCITA_MAX)) {
+// Libera la fila se chi la svuotava è morto. `sonni`: i sonni del Mac (volta.js), che non contano nell'attesa.
+function liberaFila(sonni = []) {
+  if (filaPasso && Date.now() - filaPasso - dormitiDa(filaPasso, sonni) > (filaNasce ? 2 * NASCITA_MAX : NASCITA_MAX)) {
     const nasceva = filaNasce;
     registra("fila ripartita", { ms: Date.now() - filaPasso, persi: nasceva && compitiInFila.length ? 1 : 0 });
     filaGiro++;
@@ -316,6 +316,18 @@ export async function compito(x) {
       notify({ title: "La richiesta di prima si è interrotta", body: "Cercala fra le sessioni prima di rifarla: può essere nata.", level: "warning" });
     }
   }
+}
+
+// I compiti rimasti in attesa dietro uno svuotatore morto (#7309): volta.js lo chiama ogni minuto. Prima ripartivano
+// solo col ⌘N dopo, e senza un altro ⌘N non nascevano più.
+export async function riparteFila(sonni = []) {
+  liberaFila(sonni);
+  return filaPasso || !compitiInFila.length ? null : svuotaFila();
+}
+
+export async function compito(x) {
+  if (!x?.testo) return { errore: "compito vuoto" };
+  liberaFila();
   if (compitiInFila.length >= COMPITI_IN_FILA_MAX) {
     notify({ title: "Troppe richieste in attesa", body: `Ce ne sono già ${COMPITI_IN_FILA_MAX}: questa non parte. Riprova quando ne è nata una.`, level: "warning" });
     return { errore: "troppi compiti in attesa" };
@@ -328,6 +340,11 @@ export async function compito(x) {
     notify({ title: "Richiesta in attesa", body: avvisoAttesa(Math.max(0, prima - 1)), level: "info" });
     return { ok: true, attesa: prima };
   }
+  return svuotaFila();
+}
+
+// Fa nascere i compiti in fila, uno alla volta. Torna l'esito dell'ultimo.
+async function svuotaFila() {
   const mio = ++filaGiro;
   const vivo = () => filaGiro === mio;
   filaPasso = Date.now();
