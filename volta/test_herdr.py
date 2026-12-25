@@ -9592,7 +9592,7 @@ def hz82(repo: Path, casa: Path) -> str | None:
     if d["quanti"] != 3 + len(giro) + nuovi_serie or dopo != {"global": attesi2, "terminal": terminale}:
         return f"tasti() di volta_mod.py: {d['quanti']} riallineati, keys.json {dopo}"
     vm = (vc / "volta_mod.py").read_text(encoding="utf-8")
-    if vm.count("    try:\n        tasti(fonte)\n") != 1 or vm.index("    try:\n        tasti(fonte)\n") < vm.index("def contorno("):
+    if vm.count('\n    passo("tasti", tasti, fonte)\n') != 1 or vm.index('\n    passo("tasti", tasti, fonte)\n') < vm.index("def contorno("):
         return "volta_mod.py: contorno non riallinea i tasti a ogni installazione"
     return None
 
@@ -29305,7 +29305,7 @@ VELENI = [
     ('HZ82', 'shared/volta/volta_mod.py', 'if mia.get(tasto) in TASTI_VECCHI or (', 'if tasto in mia or ('),
     ('HZ82', 'shared/volta/volta_mod.py', 'if mia.get(tasto) in TASTI_VECCHI or (', 'if str(mia.get(tasto)).startswith("mod.open:arturo-") or ('),
     ('HZ82', 'shared/volta/volta_mod.py', 'TASTI_VECCHI = ("mod.open:arturo-progetti", "mod.open:arturo-chrome", "mod.open:arturo-stato")', 'TASTI_VECCHI = ("mod.open:arturo-progetti", "mod.open:arturo-chrome")'),
-    ('HZ82', 'shared/volta/volta_mod.py', '    try:\n        tasti(fonte)\n', '    try:\n        pass\n'),
+    ('HZ82', 'shared/volta/volta_mod.py', '\n    passo("tasti", tasti, fonte)\n', '\n'),
     ('HZ82', 'shared/volta/volta_mod.py', '    if quanti:\n        scrivi(f, miei)', '    if False:\n        scrivi(f, miei)'),
     ('HZ81', 'shared/volta/mods/arturo/barra.js', '.size_full().overflow_hidden().bg(t.chrome)\n      .child(v_flex().id("barra-cima")', '.size_full().bg(t.chrome)\n      .child(v_flex().id("barra-cima")'),
     ('HZ81', 'shared/volta/mods/arturo/barra.js', 'setShared("arturo.misura.cima", v);', ''),
