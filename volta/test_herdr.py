@@ -18189,7 +18189,7 @@ def hz248(repo: Path, casa: Path) -> str | None:
     if 'registra("comando"' not in corpo:
         return "barra.js: un comando ricevuto non lascia una riga nel registro"
     t = re.search(r"const c = await nextCommand\(\);(.*?)\n      \}\n    \}\);", testata, re.S)
-    if not t or "await Promise.race([lavoro, new Promise((scade) => { tetto = cx.timer.after(RIMANDA_MAX_MS, () => scade()); })]);" not in t.group(1) or "await cx.sleep(0);" not in t.group(1):
+    if not t or "await Promise.race([lavoro, scaduto]);" not in t.group(1) or "cx.timer.after(RIMANDA_MAX_MS, () => scade())" not in t.group(1) or "await cx.sleep(0);" not in t.group(1):
         return "testata.js: il ciclo aspetta rimanda senza tetto, e un rimanda interrotto lo ferma per sempre"
     return None
 
@@ -28160,7 +28160,7 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 VELENI = [
     ("HZ564", "shared/volta/mods/arturo/aperture.js", "return filaPasso || !compitiInFila.length ? null : svuotaFila();", "return null;"),
     ("HZ564", "shared/volta/mods/arturo/aperture.js", " - dormitiDa(filaPasso, sonni) > ", " > "),
-    ("HZ564", "shared/volta/mods/arturo/testata.js", "        tetto?.cancel();\n", ""),
+    ("HZ564", "shared/volta/mods/arturo/testata.js", "        tetto.cancel();\n", ""),
     ("HZ564", "shared/volta/mods/arturo/testata.js", "const RIMANDA_MAX_MS = 6000;", "const RIMANDA_MAX_MS = 4000;"),
     ("HZ563", "shared/volta/mods/arturo/aperture.js", "filter((x) => (g.host ? chiaveSessione(x) === `${g.host}:${g.id}` : x?.id === g.id) && ", "filter((x) => x?.id === g.id && "),
     ("HZ563", "shared/volta/mods/arturo/aperture.js", " : x?.id === g.id) && Array", " : false) && Array"),
@@ -29956,7 +29956,7 @@ VELENI = [
     ("HZ245", "shared/volta/mods/arturo/volta_capo.py", '    riga = (out.strip().split("\\n") or [""])[-1]', '    riga = (out.strip().splitlines() or [""])[-1]'),
     ("HZ247", "shared/volta/mods/arturo/volta_carte.py", "            blocca(chiuso)\n", ""),
     ("HZ248", "shared/volta/mods/arturo/barra.js", "          await cx.sleep(0);\n          try { this.comando(x, cx);", "          try { this.comando(x, cx);"),
-    ("HZ248", "shared/volta/mods/arturo/testata.js", "await Promise.race([lavoro, new Promise((scade) => { tetto = cx.timer.after(RIMANDA_MAX_MS, () => scade()); })]);", "await lavoro;"),
+    ("HZ248", "shared/volta/mods/arturo/testata.js", "await Promise.race([lavoro, scaduto]);", "await lavoro;"),
     ("HZ249", "shared/volta/mods/arturo/aperture.js", "  if (filaPasso && Date.now() - filaPasso - dormitiDa(filaPasso, sonni) > (filaNasce ? 2 * NASCITA_MAX : NASCITA_MAX)) {", "  if (false) {"),
     ("HZ249", "shared/volta/mods/arturo/aperture.js", "    if (nasceva) {\n      compitiInFila.shift();", "    {\n      compitiInFila.shift();"),
     ("HZ249", "shared/volta/mods/arturo/aperture.js", "          if (!vivo()) return esito;\n          filaPasso = Date.now();", "          filaPasso = Date.now();"),

@@ -216,9 +216,11 @@ export class Stato {
           fatto();
         }));
         // il tetto si toglie appena rimanda torna: prima ogni comando lasciava un'attesa di 4 s (#7309)
-        let tetto = null;
-        await Promise.race([lavoro, new Promise((scade) => { tetto = cx.timer.after(RIMANDA_MAX_MS, () => scade()); })]);
-        tetto?.cancel();
+        let scade = () => {};
+        const scaduto = new Promise((f) => { scade = f; });
+        const tetto = cx.timer.after(RIMANDA_MAX_MS, () => scade());
+        await Promise.race([lavoro, scaduto]);
+        tetto.cancel();
       }
     });
   }
