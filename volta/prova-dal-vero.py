@@ -2063,6 +2063,19 @@ def scenario_piano(b: Banco) -> None:
     b.non_c_e("scelta-piede")
     b.scatto("piano-partito")
     b.aspetta(lambda: any(e.get("azione") == "partito" for e in b.registro("piano")), "l'evento del piano", ATTESA_REGISTRO)
+    # col Direttore aperto anche il clic nella colonna lo toglie; poi "Vai da Claude" riporta alla scheda del piano (#7829)
+    b.tasto("cmd-j")
+    b.c_e("todo-tutti")
+    b.clic("vr-qui-%s" % altra)
+    b.aspetta(lambda: davanti(b.c) == altra and not b.visibile("todo-tutti"), "la scheda cliccata nella colonna, senza il Direttore davanti", 20)
+    b.scatto("dalla-colonna")
+    b.c_e("tt-%s" % righe[0], tetto=30)
+    b.clic("tt-%s" % righe[0])
+    b.c_e("l-%s" % righe[0])
+    b.scatto("vai-da-claude")
+    b.clic("l-%s" % righe[0])
+    b.aspetta(lambda: davanti(b.c) == nata_ora["id"], "la scheda del piano davanti dopo Vai da Claude", 20)
+    b.scatto("dal-piano")
 
 
 def rallenta(c: dict, **secondi: float) -> None:
@@ -2166,6 +2179,8 @@ VELENI = (
     ("s14", "todo.js", ".on_click((_e, cx) => this.scegli(item, cx))\n      .when(this.sceglibile(item), (el) => el.cursor_pointer())\n      .when(scelto || sopra", ".when(scelto || sopra", "scelta-piede"),
     ("s14", "aperture.js", ", ...alClic({ host, id: r.id }) });", " });", "la scheda del piano davanti"),
     ("s14", "barra.js", '    if (c === "volta") terminale();\n', "", "la scheda del piano davanti"),
+    ("s14", "volta.js", "const avanti = () => { if (!resta) scopriScheda(); };", "const avanti = () => {};", "la scheda cliccata nella colonna"),
+    ("s14", "todo.js", "  if (piano) return run(`arturo.volta-${piano}`);\n", "", "la scheda del piano davanti dopo Vai da Claude"),
     ("s15", "aperture.js", "[...elenco, ...nuove]", "elenco", "una seconda sessione"),
     ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
     ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),

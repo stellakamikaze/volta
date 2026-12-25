@@ -14,7 +14,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, spaces, shared, setShared, notify, layout, run } from "herdr";
 import { todo, todoDi, ARTURO_MAX_MS, TUTTI, slug, spazioOvunque, statoSpazio, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
-import { apri, apriPiano, NASCITA_MAX } from "./aperture.js";
+import { apri, apriPiano, pianoDel, NASCITA_MAX } from "./aperture.js";
 import { ICONA, capsula, colore, gesto, pulsante } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PALLINO, ICONA_MISURA } from "./misure.js";
 import { partenza } from "./partenza.js";
@@ -28,9 +28,9 @@ import { toccoDoppio, GIUDICE_TOCCO_MS, lascia } from "./sessioni.js";
 const ORDINE = ["tu", "decidi", "io", "fermo"];
 // La casella per segnare fatto un todo: un bersaglio da cliccare, più grande delle icone della scala.
 const CASELLA = 18;
-// Quanto dura al massimo lavoraSu: la scrittura del todo, l'attesa di una sessione che sta già nascendo, poi la nascita
-// della sua. Mandare il testo a una sessione aperta dura meno.
-const LAVORA_MAX = ARTURO_MAX_MS + 2 * NASCITA_MAX;
+// Quanto dura al massimo lavoraSu: la scrittura del todo e il suo ritorno a da fare, l'attesa di una sessione che sta
+// già nascendo, poi la nascita della sua. Mandare il testo a una sessione aperta dura meno.
+const LAVORA_MAX = 2 * ARTURO_MAX_MS + 2 * NASCITA_MAX;
 // Quanto dura al massimo pianoSu su `n` todo di un progetto: ognuno passa in corso e, se la sessione non nasce, torna
 // da fare.
 const pianoMax = (n) => 2 * n * ARTURO_MAX_MS + NASCITA_MAX;
@@ -38,10 +38,13 @@ const pianoMax = (n) => 2 * n * ARTURO_MAX_MS + NASCITA_MAX;
 // Claude parte su un todo del progetto (slug): prima il todo passa in corso, poi Claude parte. Lo usano Lavoraci e
 // il menu "Chi lo fa", che passa dalla barra (#6981). Se il todo è cambiato nel frattempo (codice 2) Claude non
 // parte: lavorerebbe sul todo sbagliato. Con la fonte giù parte lo stesso, e l'avviso lo dice. Un todo già in
-// corso con la sessione aperta porta solo alla sessione.
+// corso con la sessione aperta porta solo alla sessione: quella del piano, se il todo è di un piano ancora aperto. Se il
+// todo non arriva a nessuna sessione torna da fare (#7829).
 export async function lavoraSu(progetto, item) {
   const scelto = { id: item.id, titolo: item.titolo };
   const g = inizia(item);
+  const piano = g ? null : await pianoDel(item.id);
+  if (piano) return run(`arturo.volta-${piano}`);
   if (!g) return apri(progetto, spazioOvunque(progetto) ? undefined : scelto);
   const r = await todo(g.argv);
   setShared("arturo.scritto", Date.now());
@@ -52,7 +55,10 @@ export async function lavoraSu(progetto, item) {
   if (!r.ok) notify({ title: "Claude parte, ma il todo non risulta in corso", body: r.errore, level: "warning" });
   // scritto: la riga mostrata lo sa prima della rilettura, e un clic in quell'attesa porta solo alla sessione
   else item.stato = "in corso";
-  await apri(progetto, scelto);
+  const e = await apri(progetto, scelto);
+  if (!r.ok || !e?.errore || e.id) return;
+  if ((await todo(riprendi(item).argv)).ok) item.stato = "da fare";
+  setShared("arturo.scritto", Date.now());
 }
 
 // Una sessione nuova con un piano sui todo scelti di un progetto (slug). Come Lavoraci, i todo passano in corso prima

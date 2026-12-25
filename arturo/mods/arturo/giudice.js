@@ -169,7 +169,7 @@ export const giudice = {
       registraRisposta(rigaRisposta(c, p?.scelta ?? testo, "permesso", "aperta", null, p?.nota));
       return;
     }
-    if (!schedeRisposta(s)) this.premi(s, cx);
+    if (!schedeRisposta(s)) this.premi(s, cx, true);
     cx.spawn(async (cx) => {
       let r;
       try { r = await rispondiPermesso(s, c, g); } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 160) }; }

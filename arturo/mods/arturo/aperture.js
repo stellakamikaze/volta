@@ -60,6 +60,7 @@ export async function tornataShell(g) {
 // un'aggancia in parallelo ne farebbe un secondo.
 export async function apri(nome, todoScelto) {
   if (!todoScelto) return apriTutte(nome, await gruppoDel(nome));
+  segnaPiano([todoScelto.id], null);
   const cera = Boolean(spazio(canonico(nome)));
   const r = await apriSpazio(nome, todoScelto);
   if (cera) apriTutte(nome, await gruppoDel(nome), true).catch(() => {});
@@ -76,8 +77,10 @@ async function gruppoDel(nome) {
 }
 
 // Lo spazio del progetto se c'è, altrimenti una sessione nuova che parte da /inizio, sulla macchina di "Nasce
-// su". `todoScelto` ({id, titolo}) porta Claude direttamente su quel todo.
+// su". `todoScelto` ({id, titolo}) porta Claude direttamente su quel todo. Se il todo non arriva a nessuno l'avviso lo
+// dice e torna { errore }: lavoraSu lo rimette da fare (#7829).
 async function apriSpazio(nome, todoScelto) {
+  const ferma = (title, body, level = "warning") => { notify({ title, body, level }); return { errore: title }; };
   nome = canonico(nome);
   if (todoScelto) await aspettaNascita(nome);
   // senza uno spazio qui, quello del progetto nel core di un'altra macchina (aggancia, #5802)
@@ -98,18 +101,18 @@ async function apriSpazio(nome, todoScelto) {
     const g = x?.g ?? null;
     if (g) {
       run("tab.select", { id: g.tab });
-      if (statoAgganciata(g) === "blocked") return notify({ title: "Claude aspetta una tua risposta", body: "Rispondi nella sessione, poi riprova.", level: "warning" });
+      if (statoAgganciata(g) === "blocked") return ferma("Claude aspetta una tua risposta", "Rispondi nella sessione, poi riprova.");
       // la scheda di una sessione appena nata: il testo scritto prima che Claude compaia può perdersi
       if (nuove.some((n) => n.id === g.id)) await aspettaDavanti(g.terminal);
-      if (await tornataShell(g)) return;
+      if (await tornataShell(g)) return { errore: "la sessione era chiusa" };
       const r = await hc(["send", g.terminal, testo]);
-      if (r.code !== 0) notify({ title: "Non sono riuscito a scrivere a Claude", body: prima(r.stderr) || "Se Claude aspetta una tua risposta, rispondi nella sessione e riprova.", level: "warning" });
+      if (r.code !== 0) return ferma("Non sono riuscito a scrivere a Claude", prima(r.stderr) || "Se Claude aspetta una tua risposta, rispondi nella sessione e riprova.");
       return;
     }
     if (a) {
-      if (a.status === "blocked") return notify({ title: "Claude aspetta una tua risposta", body: "Rispondi nella sessione, poi riprova.", level: "warning" });
+      if (a.status === "blocked") return ferma("Claude aspetta una tua risposta", "Rispondi nella sessione, poi riprova.");
       const r = await hc(["send", a.address, testo]);
-      if (r.code !== 0) notify({ title: "Non sono riuscito a scrivere a Claude", body: prima(r.stderr), level: "error" });
+      if (r.code !== 0) return ferma("Non sono riuscito a scrivere a Claude", prima(r.stderr), "error");
       return;
     }
     // Nessuna sessione dello spazio lavora su questo progetto: il todo non va a quella di un altro, e
@@ -153,8 +156,28 @@ export async function apriPiano(nome, ids) {
   const sua = d === "qui" ? macchinaDelProgetto(shared("arturo.progetti")?.[nome]?.macchine, shared("arturo.volta.macchine")) : null;
   const host = sua ?? d, scheda = ids.length === 1 ? `Piano sul todo #${ids[0]}` : `Piano su ${ids.length} todo`;
   const r = await nasciSu(host, testoObiettivo(nome, ids), nome, scheda);
+  if (r.id) segnaPiano(ids, chiaveSessione({ host, id: r.id }));
   if (r.ok) notify({ title: "Il piano è partito", body: `${nomeProgettoDi(nome)} · ${nomeMacchina(host)}, nella scheda "${scheda}". Clicca per aprirla.`, level: "info", ...alClic({ host, id: r.id }) });
   return r;
+}
+
+// Quale sessione lavora sui todo di un piano (#7829): shared arturo.volta.piani, { numero del todo: chiave della sessione },
+// al più PIANI_MAX, e oltre escono i numeri più bassi. "Vai da Claude" porta alla sua scheda; senza, apriva lo spazio del
+// progetto. Con `k` null il todo non è più del piano: Lavoraci lo ha dato a un'altra sessione.
+const PIANI_MAX = 40;
+function segnaPiano(ids, k) {
+  const prima = shared("arturo.volta.piani") ?? {}, suoi = ids.map(String);
+  if (!k && !suoi.some((id) => id in prima)) return;
+  const altri = Object.entries(prima).filter(([id]) => !suoi.includes(id)).slice(-Math.max(1, PIANI_MAX - suoi.length));
+  setShared("arturo.volta.piani", Object.fromEntries([...altri, ...(k ? suoi.map((id) => [id, k]) : [])]));
+}
+
+// La chiave della sessione del piano che ha il todo `id`, se è ancora aperta; altrimenti null.
+export async function pianoDel(id) {
+  const k = shared("arturo.volta.piani")?.[String(id)];
+  if (!k) return null;
+  const { sessioni } = visibili(await elencoVolta(), shared("arturo.volta.congedi") ?? {}, shared("arturo.volta.chiuse") ?? {});
+  return nataDietro(k, sessioni) || sessioni.some((s) => chiaveSessione(s) === k) ? k : null;
 }
 
 // Il clic sul gruppo di un progetto nella colonna di Volta (#6686, 26/11/2026): mostra come schede tutte le
