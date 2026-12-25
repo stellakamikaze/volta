@@ -4350,15 +4350,13 @@ def hz45(repo: Path, casa: Path) -> str | None:
         voci = [h for e in conf["hooks"].get(evento, []) for h in e.get("hooks", []) if "titolo-sessione.py" in h.get("command", "")]
         if len(voci) != 1 or voci[0].get("async") is not True:
             return f"settings.json: titolo-sessione.py su {evento} deve esserci una volta, asincrono: {voci}"
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     bindir, radice, log = casa / "bin", casa / "conf", casa / "log"
     bindir.mkdir()
     (radice / "cache" / "scheda").mkdir(parents=True)
     log.write_text("", encoding="utf-8")
     cl = bindir / "claude"
     cl.write_text(CLAUDE_FINTO_TITOLO, encoding="utf-8")
-    os.chmod(cl, 0o755)
+    eseguibile(cl)
     (radice / "cache" / "scheda" / "sess1.json").write_text(json.dumps({"progetto": "deck"}), encoding="utf-8")
     tr = casa / "tr.jsonl"
 
@@ -4476,13 +4474,11 @@ def hz46(repo: Path, casa: Path) -> str | None:
         for k, v in attesi.items():
             if d.get(k) != v:
                 return f"anteprima() {k}: {d.get(k)}, atteso {v}"
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     bindir = casa / "bin"
     bindir.mkdir()
     cl = bindir / "claude"
     cl.write_text(CLAUDE_FINTO_ELENCO, encoding="utf-8")
-    os.chmod(cl, 0o755)
+    eseguibile(cl)
     hcf = casa / "hc_finto.py"
     hcf.write_text('print(\'{"machines": []}\')\n', encoding="utf-8")
     tr = casa / "conf" / "projects" / "-p"
@@ -5117,8 +5113,6 @@ def hz55(repo: Path, casa: Path) -> str | None:
         rc, d, ch = lancia(*strano)
         if rc == 0 or ch:
             return f"{strano} non rifiutato, o lanciato lo stesso: rc {rc}, {d}"
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     fbin, fapp, fbase, fcasa, lavoro = (casa / n for n in ("fbin", "fapp", "fbase", "fcasa", "lavoro x"))
     for d_ in (fbin, fapp, fbase, fcasa, lavoro):
         d_.mkdir()
@@ -5127,7 +5121,7 @@ def hz55(repo: Path, casa: Path) -> str | None:
     fc = fbin / "claude"
     fc.write_text("#!/bin/sh\n[ \"$1\" = agents ] && { echo '[]'; exit 0; }\n[ \"$1\" = daemon ] && { echo 'control.sock: reachable'; exit 0; }\n"
                   "{ pwd; printf '%%s\\n' \"$@\"; } > %s\necho 'claude attach abcd1234'\n" % shlex.quote(str(visto)), encoding="utf-8")
-    fc.chmod(0o755)
+    eseguibile(fc)
     locale = {"PATH": f"{fbin}{os.pathsep}{os.environ.get('PATH', '')}", "HOME": str(fcasa), "USERPROFILE": str(fcasa), "HERDR_APP_HOME": str(fapp)}
 
     def qui(*args):
@@ -5422,14 +5416,12 @@ def hz58(repo: Path, casa: Path) -> str | None:
     lancia("rinomina", "qui", sid)
     if not titolo.exists():
         return "rinomina senza nome toglie anche un titolo automatico"
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     bindir = casa / "bin"
     bindir.mkdir()
     cl = bindir / "claude"
     # la sonda porta daPortare nell'elenco finché Claude Code non ha il nome
     cl.write_text(CLAUDE_FINTO_ELENCO, encoding="utf-8")
-    os.chmod(cl, 0o755)
+    eseguibile(cl)
     hcf = casa / "hc_vuoto.py"
     hcf.write_text('print(\'{"machines": []}\')\n', encoding="utf-8")
 
@@ -6654,7 +6646,7 @@ def lotto4(casa: Path, conf: dict, hc_finto: str = HC_LENTO) -> tuple[dict, Path
     bindir.mkdir(exist_ok=True)
     cl = bindir / "claude"
     cl.write_text(CLAUDE_FINTO_LOTTO4, encoding="utf-8")
-    os.chmod(cl, 0o755)
+    eseguibile(cl)
     (casa / "conf").mkdir(exist_ok=True)
     log = casa / "hc.log"
     env = {**os.environ, "HZ_HC": json.dumps(conf), "VOLTA_HC": json.dumps([sys.executable, str(finto)]), "HZ_HC_LOG": str(log),
@@ -6717,8 +6709,6 @@ def hz69(repo: Path, casa: Path) -> str | None:
         dentro = re.match(r"T=(\d+);", c[-1])
         if not 1 <= entro <= 7 or not dentro or not 1 <= int(dentro.group(1)) <= entro:
             return f"hc exec verso {c[2]}: --timeout {entro}, sonda {c[-1][:12]!r}: attesi i secondi che restano, al più 7"
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     # dentro la sonda claude agents non aspetta oltre i secondi ricevuti
     sp = importlib_spec("volta_sonda_hz69", sonda)
     da = time.monotonic()
@@ -6826,8 +6816,6 @@ def hz71(repo: Path, casa: Path) -> str | None:
             compile(getattr(m, nome), nome, "exec")
         except SyntaxError as e:
             return f"{nome} non è Python valido: {e}"
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     # startedAt di adesso: la sonda lascia fuori le sessioni chiuse nate da più di tre giorni
     sessione = lambda sid, **k: dict({"id": sid[:8], "sessionId": sid, "kind": "background", "state": "done", "cwd": "/p", "startedAt": time.time() * 1000}, **k)  # noqa: E731
     prima = {"letto": "prima", "macchine": [{"macchina": "Questa", "host": "qui", "questa": True}],
@@ -6897,8 +6885,6 @@ def hz71(repo: Path, casa: Path) -> str | None:
 
 
 def hz72(repo: Path, casa: Path) -> str | None:
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     sonda = repo / "shared/volta/mods/arturo/volta_sonda.py"
     env, _log, _ = lotto4(casa, {"macchine": []})
     sid = "aaaa1111-trascritta"
@@ -7061,8 +7047,6 @@ def registro5(cache: Path, lavoro: str) -> dict:
 
 
 def hz74(repo: Path, casa: Path) -> str | None:
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     sonda = repo / "shared/volta/mods/arturo/volta_sonda.py"
     env, cache = lotto5(casa)
     try:
@@ -7169,8 +7153,6 @@ def hz129(repo: Path, casa: Path) -> str | None:
 
 
 def hz126(repo: Path, casa: Path) -> str | None:
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     sonda = repo / "shared/volta/mods/arturo/volta_sonda.py"
     env, cache = lotto5(casa)
     (cache / "titolo").mkdir(parents=True, exist_ok=True)
@@ -7309,8 +7291,6 @@ def hz130(repo: Path, casa: Path) -> str | None:
 
 def hz131(repo: Path, casa: Path) -> str | None:
     """La sonda porta la carta della Coda (#5719, 15/11/2026), coi tetti."""
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     sonda = repo / "shared/volta/mods/arturo/volta_sonda.py"
     env, cache = lotto5(casa)
     carte = cache / "carte"
@@ -7456,8 +7436,6 @@ def _nodi(n):
 
 def hz134(repo: Path, casa: Path) -> str | None:
     """volta_carte.py copia le prove di una carta nella cartella dell'app (#5720), qui e da un'altra macchina."""
-    if os.name == "nt":
-        return None  # l'hc finto è uno script con shebang
     script = repo / "shared/volta/mods/arturo/volta_carte.py"
     sorgente = casa / "scatto.png"
     sorgente.write_bytes(b"\x89PNG\r\n" + b"x" * 100)
@@ -7591,8 +7569,6 @@ def hz136(repo: Path, casa: Path) -> str | None:
                        timeout=30, env={k: v for k, v in {**os.environ, "HERDR_APP_HOME": str(app), "HOME": str(casa), "USERPROFILE": str(casa)}.items() if k != "VOLTA_CARTE_REGISTRO"})
     if r.returncode != 0 or not (app / "cache/volta-carte/registro.jsonl").exists():
         return f"la finestra di prova non scrive il registro in <app>/cache/volta-carte: {(r.stdout or r.stderr)[-200:]}"
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     sonda = repo / "shared/volta/mods/arturo/volta_sonda.py"
     fbin, fapp, fcasa, lavoro = (casa / n for n in ("fbin", "fapp", "fcasa", "lavoro r"))
     for d_ in (fbin, fapp, fcasa, lavoro):
@@ -7606,7 +7582,7 @@ def hz136(repo: Path, casa: Path) -> str | None:
                   "[ \"$1\" = --bg ] && echo '[{\"id\": \"aaaa1111\", \"sessionId\": \"aaaa1111-bbbb-cccc\", \"pid\": 7}]' > %s\n"
                   "{ echo \"== $(pwd)\"; printf '%%s\\n' \"$@\"; } >> %s\necho 'Woke session'\n"
                   % (shlex.quote(str(stato)), shlex.quote(str(stato)), shlex.quote(str(visto))), encoding="utf-8")
-    fc.chmod(0o755)
+    eseguibile(fc)
     env = {**os.environ, "PATH": f"{fbin}{os.pathsep}{os.environ.get('PATH', '')}", "HOME": str(fcasa), "USERPROFILE": str(fcasa),
            "HERDR_APP_HOME": str(fapp), "VOLTA_PROCESSI": str(processi)}
     testo = 'tutte e due, "sì" $(rm -rf x)\tpoi\nvai'
@@ -7693,8 +7669,6 @@ def hz137(repo: Path, casa: Path) -> str | None:
         return f"il giro orario carica nel modello il contesto di una sessione: {argv}"
     if preso != carte:
         return f"prendi non legge i giudizi con un separatore Unicode in un riassunto: {str(preso)[:200]}"
-    if os.name == "nt":
-        return None  # l'hc finto è uno script con shebang
     from datetime import datetime as _dt  # noqa: PLC0415
     script = repo / "shared/volta/mods/arturo/volta_capo.py"
     ora = int(_dt(2026, 11, 15, 12, 0).timestamp() * 1000)
@@ -7712,7 +7686,7 @@ def hz137(repo: Path, casa: Path) -> str | None:
         "subject": "Re: nuova", "to": ["ada@x.it"], "creato": "2026-11-15T09:00"}), encoding="utf-8")
     gws = capo_home / ".local/bin/gws"
     gws.write_text(f"#!/bin/sh\necho chiamato >> '{casa / 'gws.txt'}'\necho '{{}}'\n", encoding="utf-8")
-    gws.chmod(0o755)
+    eseguibile(gws)
     # un elenco letto e vuoto: un file che manca è un elenco che non si legge (#6110)
     (casa / "nessuna.json").write_text(json.dumps({"sessioni": [], "macchine": []}), encoding="utf-8")
     env = {**os.environ, "HOME": str(capo_home), "VOLTA_CACHE": str(capo_home / ".cache/volta"), "VOLTA_CAPO_TODO": str(casa / "todo.json"),
@@ -7893,8 +7867,6 @@ def hz139(repo: Path, casa: Path) -> str | None:
         return f"il giro di lunedì senza report non legge i registri della settimana prima: {scritto} {avvisi} {testo[:200]!r}"
     if (mis["accettate"], mis["su"], mis["dal"]) != (0, 1, ms(2026, 11, 16)):
         return f"la misura del lunedì con un report da recuperare conta anche la settimana prima: {mis}"
-    if os.name == "nt":
-        return None  # l'hc finto è uno script con shebang
     script = repo / "shared/volta/mods/arturo/volta_capo.py"
     domenica = int(_dt(2026, 11, 15, 21, 0).timestamp() * 1000)
 
@@ -8422,8 +8394,6 @@ def hz147(repo: Path, casa: Path) -> str | None:
             return f"una sessione chiusa con /fine già in fondo rifà /fine: {g['fatta']}"
         if g["daFare"] != {"fai": "fine", "fase": "fine"}:
             return f"una sessione chiusa senza /fine non riprende con /fine: {g['daFare']}"
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     # la sonda: una sessione ruotata (sessionId nuovo) svegliata dalla ripresa ha il processo sotto l'id del
     # lavoro; cercata solo per sessionId sembrava ferma e partiva una seconda ripresa, cioè una copia
     fbin, fapp, fcasa, lavoro = (casa / n for n in ("fbin", "fapp", "fcasa", "lavoro"))
@@ -8437,7 +8407,7 @@ def hz147(repo: Path, casa: Path) -> str | None:
                   "{ echo \"== $(pwd)\"; printf '%%s\\n' \"$@\"; } >> %s\n"
                   "[ \"$1\" = --bg ] && { touch %s; echo 'Started in background.'; exit 0; }\necho ok\n"
                   % (shlex.quote(str(viva)), shlex.quote(str(visto)), shlex.quote(str(viva))), encoding="utf-8")
-    fc.chmod(0o755)
+    eseguibile(fc)
     env = {**os.environ, "PATH": f"{fbin}{os.pathsep}{os.environ.get('PATH', '')}", "HOME": str(fcasa), "USERPROFILE": str(fcasa), "HERDR_APP_HOME": str(fapp)}
     r = subprocess.run([sys.executable, str(mod / "volta_sonda.py"), "congeda", "qui", "aaaa1111", "bbbb2222-cccc", "--cartella", str(lavoro)],
                        capture_output=True, text=True, timeout=120, env=env)
@@ -8894,8 +8864,6 @@ def hz124(repo: Path, casa: Path) -> str | None:
 
 
 def hz75(repo: Path, casa: Path) -> str | None:
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     sonda = repo / "shared/volta/mods/arturo/volta_sonda.py"
     env, cache = lotto5(casa, base="Progetti")
     lavori = cache / "volta-lavori"
@@ -8986,8 +8954,6 @@ def hz75(repo: Path, casa: Path) -> str | None:
 
 
 def hz76(repo: Path, casa: Path) -> str | None:
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     sonda = repo / "shared/volta/mods/arturo/volta_sonda.py"
     env, cache = lotto5(casa)
 
@@ -11712,6 +11678,21 @@ if sys.argv[1:2] == ["agents"]:
 """
 
 
+def eseguibile(finto: Path) -> Path:
+    """Rende eseguibile un programma finto con lo shebang, anche su Windows (#5548): lì gli mette accanto <nome>.cmd,
+    che lo lancia con Python o con la sh di Git, e che shutil.which trova. Torna il percorso da lanciare."""
+    finto.chmod(0o755)
+    if os.name != "nt":
+        return finto
+    testo = finto.read_text(encoding="utf-8")
+    con = sys.executable if "python" in testo.split("\n", 1)[0] else shutil.which("sh")
+    # write_text mette CRLF, che sh non legge, e pwd di Git Bash dice /c/... al posto di C:/...
+    finto.write_text(testo.replace("$(pwd)", "$(pwd -W)").replace("{ pwd;", "{ pwd -W;"), encoding="utf-8", newline="\n")
+    comando = finto.with_name(finto.name + ".cmd")
+    comando.write_text(f'@"{con}" "%~dp0{finto.name}" %*\n', encoding="utf-8")
+    return comando
+
+
 def claude_finto_ovunque(bindir: Path, codice: str) -> None:
     """Un claude finto che shutil.which trova anche su Windows: claude.cmd che lancia lo script Python."""
     bindir.mkdir(parents=True, exist_ok=True)
@@ -12871,8 +12852,6 @@ def hz141(repo: Path, casa: Path) -> str | None:
             return f"congedoSullaCopia non sposta il congedo sulla copia: {d['copia']}"
         if d["stesso"] is not None or d["niente"] is not None:
             return f"congedoSullaCopia sposta il congedo senza una copia diversa: {d}"
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     sonda = mod / "volta_sonda.py"
     fbin, fapp, fcasa, lavoro = (casa / n for n in ("fbin", "fapp", "fcasa", "lavoro"))
     for d_ in (fbin, fapp, fcasa, lavoro):
@@ -12886,7 +12865,7 @@ def hz141(repo: Path, casa: Path) -> str | None:
                   "{ echo \"== $(pwd)\"; printf '%%s\\n' \"$@\"; } >> %s\n"
                   "[ \"$1\" = --bg ] && { touch %s; echo 'Started. claude attach dddd4444'; exit 0; }\necho ok\n"
                   % (shlex.quote(str(viva)), shlex.quote(str(visto)), shlex.quote(str(viva))), encoding="utf-8")
-    fc.chmod(0o755)
+    eseguibile(fc)
     env = {**os.environ, "PATH": f"{fbin}{os.pathsep}{os.environ.get('PATH', '')}", "HOME": str(fcasa), "USERPROFILE": str(fcasa), "HERDR_APP_HOME": str(fapp)}
     r = subprocess.run([sys.executable, str(sonda), "congeda", "qui", "aaaa1111", "aaaa1111-bbbb-cccc", "--cartella", str(lavoro)],
                        capture_output=True, text=True, timeout=120, env=env)
@@ -13701,7 +13680,7 @@ def hz153(repo: Path, casa: Path) -> str | None:
     finto = casa / "hc_finto.py"
     finto.write_text("import os, subprocess, sys\na = sys.argv[1:]\nm = a[a.index('--on') + 1]\n"
                      "if m != 'altra' or os.environ.get('ALTRA_GIU'):\n    print('{\"error\": {\"message\": \"machine ' + m + ' is not connected\"}}'); sys.exit(1)\n"
-                     f"i = a.index('-c')\nsys.exit(subprocess.run([sys.executable, '-c', a[i + 1], *a[i + 2:]], env={{**os.environ, 'HOME': {str(casa / 'altra-home')!r}}}).returncode)\n",
+                     f"i = a.index('-c')\nsys.exit(subprocess.run([sys.executable, '-c', a[i + 1], *a[i + 2:]], env={{**os.environ, 'HOME': {str(casa / 'altra-home')!r}, 'USERPROFILE': {str(casa / 'altra-home')!r}}}).returncode)\n",
                      encoding="utf-8")
     sess = casa / "sessioni.json"
     nasci = casa / "nasci.json"
@@ -14006,8 +13985,6 @@ def hz152(repo: Path, casa: Path) -> str | None:
 
 def hz154(repo: Path, casa: Path) -> str | None:
     """La sonda porta la ripartenza di /inizio (17/11/2026), coi tetti."""
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     sonda = repo / "shared/volta/mods/arturo/volta_sonda.py"
     env, cache = lotto5(casa)
     rip = cache / "ripartenza"
@@ -14287,8 +14264,6 @@ def hz157(repo: Path, casa: Path) -> str | None:
 
 
 def hz158(repo: Path, casa: Path) -> str | None:
-    if os.name == "nt":
-        return None
     sonda = repo / "shared/volta/mods/arturo/volta_sonda.py"
     radice = casa / ".claude"
     (radice / "projects" / "p").mkdir(parents=True)
@@ -14296,7 +14271,7 @@ def hz158(repo: Path, casa: Path) -> str | None:
     letture = radice / "cache" / "volta-letture.json"
     finto = casa / "claude"
     finto.write_text("#!/bin/sh\necho '[{\"id\":\"lav9\",\"sessionId\":\"sid-inc\",\"kind\":\"background\",\"state\":\"done\",\"status\":\"idle\",\"pid\":5,\"startedAt\":9999999999999,\"cwd\":\"/tmp\"}]'\n", encoding="utf-8")
-    finto.chmod(0o755)
+    finto = eseguibile(finto)
     codice = ("import importlib.util, json, sys\n"
               "spec = importlib.util.spec_from_file_location('vs', sys.argv[1]); vs = importlib.util.module_from_spec(spec); spec.loader.exec_module(vs)\n"
               "g = {'T': 20, '__name__': 'sonda'}\n"
@@ -14683,15 +14658,13 @@ def hz163(repo: Path, casa: Path) -> str | None:
             return f"col registro occupato da un'altra finestra RIPRESA conta lo stesso: {r}"
     finally:
         srv.close()
-    if os.name == "nt":
-        return None
     # 2. la sonda legge errore, riuscita e tentativi dalla trascrizione e dal registro
     radice = casa / ".claude"
     (radice / "projects" / "p").mkdir(parents=True)
     trascr = radice / "projects" / "p" / "sid-r.jsonl"
     finto = casa / "claude"
     finto.write_text("#!/bin/sh\necho '[{\"id\":\"lav7\",\"sessionId\":\"sid-r\",\"kind\":\"background\",\"state\":\"done\",\"status\":\"idle\",\"pid\":5,\"startedAt\":1794906000000,\"cwd\":\"/tmp\"}]'\n", encoding="utf-8")
-    finto.chmod(0o755)
+    finto = eseguibile(finto)
     codice = ("import importlib.util, json, sys\n"
               "spec = importlib.util.spec_from_file_location('vs', sys.argv[1]); vs = importlib.util.module_from_spec(spec); spec.loader.exec_module(vs)\n"
               "g = {'T': 20, '__name__': 'sonda'}\n"
@@ -15851,8 +15824,6 @@ def hz173(repo: Path, casa: Path) -> str | None:
 
 def hz174(repo: Path, casa: Path) -> str | None:
     """La sonda porta i giudizi dei permessi e lo stato del giudice (#6185)."""
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     sonda = repo / "shared/volta/mods/arturo/volta_sonda.py"
     env, cache = lotto5(casa)
     gd = cache / "giudizi"
@@ -16201,14 +16172,12 @@ exit "${FINTO_RC:-0}"
 
 def hz176(repo: Path, casa: Path) -> str | None:
     """volta_compito.py: il modello piccolo propone il progetto di un compito, e vale solo uno slug dell'elenco (#6186)."""
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     mod = casa / "mod"
     mod.mkdir()
     shutil.copyfile(repo / "shared/volta/mods/arturo/volta_compito.py", mod / "volta_compito.py")
     finto = casa / "claude"
     finto.write_text(CLAUDE_FINTO_COMPITO, encoding="utf-8")
-    finto.chmod(0o755)
+    finto = eseguibile(finto)
     progetti = casa / "progetti.json"
     progetti.write_text(json.dumps([{"chiave": "volta", "titolo": "Volta", "riga": "Orchestratore  attivo\nsu due Mac " + "x" * 300},
                                     {"chiave": "sito-ab", "titolo": "Sito AB", "riga": ""}, {"chiave": "volta", "titolo": "Doppio"},
@@ -16666,21 +16635,24 @@ def hz183(repo: Path, casa: Path) -> str | None:
         # la guida dei progetti: la prima che esiste, e la prima dell'elenco se non ce n'è nessuna
         conf = {"arturo": lanciatore}
         attesa = plugin / "shared/volta/trova-progetti.md"
-        if str(attesa) not in (gira(conf, "trova")["prompt"] or ""):
+
+        def prompt() -> str:  # dati.js scrive i percorsi con la barra dritta anche su Windows
+            return (gira(conf, "trova")["prompt"] or "").replace("\\", "/")
+        if attesa.as_posix() not in prompt():
             return "senza nessuna guida il prompt non nomina quella di Arturo"
         (casa / "app/trova-progetti.md").write_text("x", encoding="utf-8")
-        p = gira(conf, "trova")["prompt"] or ""
-        if f"Segui {casa / 'app/trova-progetti.md'}: la cartella di Arturo è {plugin}." not in p:
+        p = prompt()
+        if f"Segui {(casa / 'app/trova-progetti.md').as_posix()}: la cartella di Arturo è {plugin.as_posix()}." not in p:
             return f"con la sola guida accanto al mod il prompt non la segue: {p[:200]}"
         vecchia = plugin / "shared/volta-celeste/trova-progetti.md"
         vecchia.parent.mkdir(parents=True)
         vecchia.write_text("x", encoding="utf-8")
-        if f"Segui {vecchia}:" not in (gira(conf, "trova")["prompt"] or ""):
+        if f"Segui {vecchia.as_posix()}:" not in prompt():
             return "la guida di un Arturo di prima non vince su quella accanto al mod"
         attesa.parent.mkdir(parents=True)
         attesa.write_text("x", encoding="utf-8")
-        p = gira(conf, "trova")["prompt"] or ""
-        if f"Segui {attesa}:" not in p or "{" in p:
+        p = prompt()
+        if f"Segui {attesa.as_posix()}:" not in p or "{" in p:
             return f"la guida dell'Arturo di oggi non è la prima, o il prompt ha un segnaposto: {p[:200]}"
     except RuntimeError as e:
         return f"dati.js non gira: {e}"
@@ -18020,8 +17992,6 @@ def hz262(repo: Path, casa: Path) -> str | None:
 
 def hz252(repo: Path, casa: Path) -> str | None:
     """Ogni lancio di claude --bg nel registro di Volta (#7054)."""
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     mod = repo / "shared/volta/mods/arturo"
     sonda = mod / "volta_sonda.py"
     fcasa, fapp, fbase, fbin, reg = (casa / x for x in ("u251", "app251", "ClaudeCode", "bin251", "reg251"))
@@ -18051,7 +18021,7 @@ def hz252(repo: Path, casa: Path) -> str | None:
             return {"uscita": (r.stderr or r.stdout).strip()[-160:]}
 
     fc.write_text(rifiuta, encoding="utf-8")
-    fc.chmod(0o755)
+    eseguibile(fc)
     d = nasci()
     if "Workspace not trusted" not in d.get("errore", ""):
         return f"il claude finto doveva rifiutare: {d}"
@@ -22385,14 +22355,12 @@ def hz295(repo: Path, casa: Path) -> str | None:
 
 def hz296(repo: Path, casa: Path) -> str | None:
     """Una riga utente con content null non ferma la sonda della macchina (12/12/2026)."""
-    if os.name == "nt":
-        return None
     sonda = repo / "shared/volta/mods/arturo/volta_sonda.py"
     radice = casa / ".claude"
     (radice / "projects" / "p").mkdir(parents=True)
     finto = casa / "claude"
     finto.write_text("#!/bin/sh\necho '[{\"id\":\"lav9\",\"sessionId\":\"sid-nul\",\"kind\":\"background\",\"state\":\"done\",\"status\":\"idle\",\"pid\":5,\"startedAt\":9999999999999,\"cwd\":\"/tmp\"}]'\n", encoding="utf-8")
-    finto.chmod(0o755)
+    finto = eseguibile(finto)
     righe = [{"type": "user", "timestamp": "2026-12-12T09:00:00Z", "message": {"role": "user", "content": "ciao"}},
              {"type": "user", "timestamp": "2026-12-12T09:00:30Z", "message": {"role": "user", "content": None}},
              {"type": "assistant", "timestamp": "2026-12-12T09:01:00Z", "message": {"content": [{"type": "text", "text": "Risposta dopo la riga nulla."}]}}]
@@ -22416,8 +22384,6 @@ def hz296(repo: Path, casa: Path) -> str | None:
 
 def hz297(repo: Path, casa: Path) -> str | None:
     """Una sessione chiusa e vecchia: la sonda cerca la trascrizione nella cartella del cwd prima del glob (12/12/2026)."""
-    if os.name == "nt":
-        return None
     sonda = repo / "shared/volta/mods/arturo/volta_sonda.py"
     radice = casa / ".claude"
     vecchie = [("sid-dir", "/tmp/pro.va", "-tmp-pro-va", True), ("sid-alt", "/altrove", "-spostata", True),
@@ -22433,7 +22399,7 @@ def hz297(repo: Path, casa: Path) -> str | None:
                        "startedAt": 1000, "cwd": cwd})
     finto = casa / "claude"
     finto.write_text("#!/bin/sh\necho '" + json.dumps(elenco) + "'\n", encoding="utf-8")
-    finto.chmod(0o755)
+    finto = eseguibile(finto)
     conta = casa / "conta.json"
     codice = ("import importlib.util, json, sys, glob as _g\n"
               "spec = importlib.util.spec_from_file_location('vs', sys.argv[1]); vs = importlib.util.module_from_spec(spec); spec.loader.exec_module(vs)\n"
@@ -23050,8 +23016,6 @@ def hz315(repo: Path, casa: Path) -> str | None:
 def hz316(repo: Path, casa: Path) -> str | None:
     """Due trascrizioni della stessa conversazione (#7506): la sonda legge la più recente, anche con la vecchia già nel
     registro delle letture, e rifà la ricerca al più ogni COPIE_S secondi, solo per una sessione col processo."""
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     mod = repo / "shared/volta/mods/arturo"
     (casa / "guida.py").write_text(
         "import glob, json, os, re, sys, time\nsys.dont_write_bytecode = True\nsys.path.insert(0, sys.argv[1])\nimport volta_sonda as vs\n"
@@ -23087,7 +23051,7 @@ def hz316(repo: Path, casa: Path) -> str | None:
     finto = casa / "claude"
     finto.write_text("#!/bin/sh\necho '%s'\n" % json.dumps([{"id": "aaaa1111", "sessionId": "aaaa1111-b", "kind": "background", "state": "idle", "status": "idle",
                                                              "pid": 5, "startedAt": 9999999999999, "cwd": "/tmp"}]), encoding="utf-8")
-    finto.chmod(0o755)
+    finto = eseguibile(finto)
     (casa / "intera.py").write_text("import sys\nsys.dont_write_bytecode = True\nsys.path.insert(0, sys.argv[1])\nimport volta_sonda as vs\n"
                                     "src = vs.SONDA.replace('cl = trova_claude()', 'cl = sys.argv[1]')\nsys.argv = ['x', sys.argv[2]]\n"
                                     "exec(compile(src, 'sonda', 'exec'), {'T': 20, '__name__': 'sonda'})\n", encoding="utf-8")
@@ -23207,8 +23171,6 @@ def hz336(repo: Path, casa: Path) -> str | None:
             return f"daCongedare senza registri lascia fuori qualcuno: {d['senza']}"
         if d["altrove"]:
             return "giaCongedata confonde la stessa sessione su due macchine"
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     fbin, fapp, fcasa, lavoro = (casa / n for n in ("fbin", "fapp", "fcasa", "lavoro"))
     tr = fcasa / ".claude" / "projects" / "p"
     for d_ in (fbin, fapp, tr, lavoro):
@@ -23226,7 +23188,7 @@ def hz336(repo: Path, casa: Path) -> str | None:
                   "printf '%%s\\n' \"$1\" >> %s\n"
                   "[ \"$1\" = --bg ] && { touch %s; cp %s %s; echo 'Started. claude attach dddd4444'; exit 0; }\necho ok\n"
                   % tuple(shlex.quote(str(x)) for x in (viva, visto, viva, modello, copia)), encoding="utf-8")
-    fc.chmod(0o755)
+    eseguibile(fc)
     env = {**os.environ, "PATH": f"{fbin}{os.pathsep}{os.environ.get('PATH', '')}", "HOME": str(fcasa), "USERPROFILE": str(fcasa), "HERDR_APP_HOME": str(fapp)}
     env.pop("CLAUDE_CONFIG_DIR", None)
 
@@ -23432,15 +23394,13 @@ def hz364(repo: Path, casa: Path) -> str | None:
             return f"un /fine in corso da più di 20 minuti tiene il congedo per sempre: {g['corsoVecchio']}"
         if g["persa"]["azioni"] or (g["persa"]["congedi"].get("qui:A") or {}).get("fase") != "fine":
             return f"con la linea persa dopo il lancio il congedo non aspetta /fine: {g['persa']}"
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     fcasa, fbin, lavoro = casa / "fcasa", casa / "fbin", casa / "lavoro"
     tr, lav = fcasa / ".claude" / "projects" / "p", fcasa / ".claude" / "jobs" / "aaaa1111"
     for d_ in (fbin, tr, lav, lavoro):
         d_.mkdir(parents=True)
     fc, viva, log, vera, perdi = fbin / "claude", casa / "viva", casa / "claude.log", casa / "trascrizione", casa / "perdi"
     fc.write_text(CLAUDE_UN_FINE.replace("PY", sys.executable, 1).replace("DOVE", str(casa)), encoding="utf-8")
-    fc.chmod(0o755)
+    eseguibile(fc)
     (casa / "hc.py").write_text(HC_PERDE.replace("DOVE", str(casa)), encoding="utf-8")
     os.symlink(vera, tr / "aaaa1111-bbbb.jsonl")
     env = {**os.environ, "PATH": f"{fbin}{os.pathsep}{os.environ.get('PATH', '')}", "HOME": str(fcasa), "USERPROFILE": str(fcasa),
@@ -25387,7 +25347,7 @@ def hz358(repo: Path, casa: Path) -> str | None:
     if not node:
         return None
     (casa / "sessioni.mjs").write_text((mod / "sessioni.js").read_text(encoding="utf-8"), encoding="utf-8")
-    (casa / "volta.js").write_text(vj, encoding="utf-8")
+    (casa / "volta.js").write_text(vj, encoding="utf-8", newline="\n")  # la prova cerca "\n  }\n" nel testo
     (casa / "prova.mjs").write_text(PROVA_RIAGGANCIO_DAVANTI, encoding="utf-8")
     r = subprocess.run([node, "prova.mjs"], cwd=str(casa), capture_output=True, text=True, encoding="utf-8", timeout=30)
     if r.returncode != 0:
@@ -25408,8 +25368,6 @@ def hz358(repo: Path, casa: Path) -> str | None:
 def hz359(repo: Path, casa: Path) -> str | None:
     """Lo stop del congedo torna a processo finito (#7651): prima la ripresa ne creava una copia."""
     import importlib.util
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     sp = importlib.util.spec_from_file_location("volta_sonda_hz359", repo / "shared/volta/mods/arturo/volta_sonda.py")
     m = importlib.util.module_from_spec(sp)
     sp.loader.exec_module(m)
@@ -25420,7 +25378,7 @@ def hz359(repo: Path, casa: Path) -> str | None:
     # come claude vero: stop torna subito e toglie il pid dall'elenco, il processo esce dopo
     fc.write_text("#!/bin/sh\nif [ \"$1\" = agents ]; then cat %s; exit 0; fi\n: > %s\necho '[]' > %s\n"
                   % tuple(shlex.quote(str(x)) for x in (stato, ferma, stato)), encoding="utf-8")
-    fc.chmod(0o755)
+    eseguibile(fc)
     env = {**os.environ, "PATH": f"{fbin}{os.pathsep}{os.environ.get('PATH', '')}", "HOME": str(casa), "USERPROFILE": str(casa),
            "VOLTA_PROCESSI": str(processi)}
 
@@ -26360,8 +26318,6 @@ def hz424(repo: Path, casa: Path) -> str | None:
 
 def hz425(repo: Path, casa: Path) -> str | None:
     """Una cartella non fidata lascia nel registro cosa ha fatto fida_worktree, anche dalla prova prima dello stop (#7320)."""
-    if os.name == "nt":
-        return None  # il claude finto è uno script con shebang
     mod = repo / "shared/volta/mods/arturo"
     fcasa, fapp, fbin, reg, principale, lavoro = (casa / x for x in ("u", "app", "bin", "reg", "principale", "lavoro"))
     for d in (fcasa, fapp, fbin, principale / ".git" / "worktrees" / "w", lavoro, casa / "sciolta"):
@@ -26370,7 +26326,7 @@ def hz425(repo: Path, casa: Path) -> str | None:
     (principale / ".git" / "worktrees" / "w" / "commondir").write_text("../..\n", encoding="utf-8")
     (lavoro / ".git").write_text(f"gitdir: {principale / '.git' / 'worktrees' / 'w'}\n", encoding="utf-8")
     (fbin / "claude").write_text(CLAUDE_251 % "echo 'claude attach abcd1234'", encoding="utf-8")
-    (fbin / "claude").chmod(0o755)
+    eseguibile(fbin / "claude")
     e = {k: v for k, v in os.environ.items() if k != "CLAUDE_CONFIG_DIR"}
     e.update(PATH=f"{fbin}{os.pathsep}{os.environ.get('PATH', '')}", HOME=str(fcasa), USERPROFILE=str(fcasa), HERDR_APP_HOME=str(fapp),
              VOLTA_REGISTRO=str(reg))
@@ -30302,7 +30258,19 @@ VELENI = [
 
 # I casi che fuori dalla loro macchina provano comunque qualcosa (il testo dei file, o la parte che non chiede
 # il Mac): girano e contano, e una riga SALTO dice la parte che manca.
-IN_PARTE = {"HZ08", "HZ13", "HZ63", "HZ92"}
+IN_PARTE = {"HZ08", "HZ13", "HZ41", "HZ63", "HZ92", "HZ149", "HZ168"}
+# Fino al 25/12/2026 questi casi uscivano su Windows con `return None` e contavano come verdi (#5548).
+NON_SU_WINDOWS = {
+    "HZ41": "SERVIZIO accende claude daemon con launchd: qui si provano le altre parti",
+    "HZ145": "il lucchetto del capo è fcntl, e il capo gira sui Mac",
+    "HZ149": "lo stato dopo l'aggancio si guarda con ps e un claude finto in perl: qui si provano le altre parti",
+    "HZ151": "il lucchetto del capo è fcntl, e il capo gira sui Mac",
+    "HZ168": "il claude finto è uno script sh e il lucchetto del capo è fcntl: qui si prova Sposta",
+    "HZ225": "il lucchetto del capo è fcntl, e il capo gira sui Mac",
+    "HZ391": "il git vecchio del caso è uno script sh",
+    "HZ393": "un collegamento simbolico su Windows chiede un permesso",
+    "HZ470": "il git vecchio del caso è uno script sh",
+}
 
 
 def non_gira_qui(caso: str) -> str | None:
@@ -30315,6 +30283,8 @@ def non_gira_qui(caso: str) -> str | None:
     invece di fermarsi su "NON ATTACCA". Dove il caso gira, il veleno resta obbligatorio.
     """
     mac = sys.platform == "darwin"
+    if os.name == "nt" and caso in NON_SU_WINDOWS:
+        return NON_SU_WINDOWS[caso]
     if caso == "HZ04" and os.name == "nt":
         return "niente pty su Windows: il caso gira su macOS e Linux"
     if caso == "HZ08" and not (mac and subprocess.run(["sysctl", "-n", "hw.optional.arm64"],
@@ -30322,6 +30292,8 @@ def non_gira_qui(caso: str) -> str | None:
         return "l'invito a Herdr parte solo sui Mac Apple Silicon"
     if caso in ("HZ182", "HZ184") and os.name == "nt":
         return "Arturo come plugin si installa per ora solo sul Mac"
+    if caso == "HZ254" and os.name == "nt":
+        return "firma-locale.sh firma l'app del Mac: Git Bash mette i suoi programmi davanti a quelli finti del caso"
     if caso == "HZ36" and os.name == "nt":
         return "su Windows la nascita va nel profilo di PowerShell, non nei file di zsh e bash"
     if caso == "HZ38" and not (shutil.which("pwsh") or shutil.which("powershell")):
