@@ -14,7 +14,7 @@ import { apriSuggerimenti, esegui } from "./suggerimenti.js";
 import { apriRevisione } from "./revisione.js";
 import { revisione, settimanaDi } from "./settimana.js";
 import { Volta } from "./volta.js";
-import { rigaMod, decodifica, leggiProvaChecklist, appesa } from "./sessioni.js";
+import { impostaProgetti, rigaMod, decodifica, leggiProvaChecklist, appesa } from "./sessioni.js";
 import { leggiGesto, leggiCompito } from "./sessioni.js";
 import { lavoraSu } from "./todo.js";
 import { apri, nuova, nuovaScheda, conversazione, SUGGERIMENTI, compito, apriNata, nataDietro } from "./aperture.js";
@@ -53,6 +53,9 @@ export class Barra {
   init(_p, cx) {
     this.vista = null;
     this.errore = null;
+    // I progetti noti per la colonna, letti da shared una volta sola (#7298): 65 KB che ogni disegno e ogni giro
+    // rileggevano. Li scrive solo carica(), che da lì in poi li dà alla colonna da sé.
+    impostaProgetti(shared("arturo.progetti"));
     // In cima alla barra: tutte le sessioni di tutte le macchine (Volta, volta.js).
     this.volta = new Volta();
     this.volta.init(cx);
@@ -241,7 +244,7 @@ export class Barra {
       // due volte LETTURA_MS (revisione del 7/12, #7325).
       this.ultimaCarica = Math.max(Date.now(), (this.ultimaCarica ?? 0) + 1);
       this.inCorso = false;
-      if (!this.senza) { this.senza = true; this.vista = null; this.errore = null; this.quanti = 0; setShared("arturo.progetti", {}); setShared("arturo.casa.progetti", []); }
+      if (!this.senza) { this.senza = true; this.vista = null; this.errore = null; this.quanti = 0; impostaProgetti({}); setShared("arturo.progetti", {}); setShared("arturo.casa.progetti", []); }
       return;
     }
     if (this.inCorso && !appesa(this.inCorso, LETTURA_MS)) return;
@@ -278,6 +281,7 @@ export class Barra {
           // Uno spazio aperto col nome alternativo trova lo stesso progetto.
           for (const a of p.alias ?? []) if (!(a in mappa)) mappa[a] = mappa[p.chiave];
         }
+        impostaProgetti(mappa);
         // in shared solo se cambiano: ogni scrittura ridisegna le parti che le leggono (revisione, 9/12/2026)
         if (JSON.stringify(mappa) !== JSON.stringify(shared("arturo.progetti") ?? null)) setShared("arturo.progetti", mappa);
         // Per le tessere di ⌘T (casa.js): i progetti nell'ordine della barra, con la frase dello stato.
