@@ -51,6 +51,11 @@ export const movimento = () => shared("arturo.movimento") !== false && shared("a
 // usciti "pulsa", PULSA e GIRO_MS: dal 13/11/2026 (#5488) i segni sono fermi e nessuno li leggeva più.
 export const motoDi = (chiave) => (chiave === "working" ? "gira" : null);
 
+// La levetta di un interruttore: scorre in 140 ms. Il clic lo prende la riga che la contiene.
+export const levetta = (t, su) => div().relative().w(30).h(18).flex_none().rounded_full().bg(su ? t.accent : t.border)
+  .child(div().absolute().top(2).left(su ? 14 : 2).size(14).rounded_full().bg(su ? t.accent_foreground : t.muted)
+    .transition("left", { duration: 140, easing: "ease-out" }));
+
 // L'interruttore: `acceso` true o false lo mette, null lo gira. Lo dice con un avviso breve.
 export function giraMovimento(acceso = null) {
   const v = acceso === null ? shared("arturo.movimento") === false : Boolean(acceso);
@@ -192,10 +197,6 @@ export class Impostazioni {
     const acceso = shared("arturo.movimento") !== false;
     const ridotto = shared("arturo.movimento.ridotto") === true;
     const zitto = this.muto ?? muto();
-    const levetta = (su) => div().relative().w(30).h(18).flex_none().rounded_full().bg(su ? t.accent : t.border)
-      .child(div().absolute().top(2).left(su ? 14 : 2).size(14).rounded_full().bg(su ? t.accent_foreground : t.muted)
-        .transition("left", { duration: 140, easing: "ease-out" }));
-    const leva = levetta(acceso);
     const voce = (id) => h_flex().id(id).px(10).gap(10).rounded(6).cursor_pointer().hover((st) => st.bg(t.hover))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation());
     return v_flex().id("impostazioni-menu").track_focus(this.handle).w_full().p(8).gap(4).bg(t.popover)
@@ -206,7 +207,7 @@ export class Impostazioni {
           .child(div().text_size(13).text_color(t.foreground).child("Movimento"))
           .child(div().whitespace_normal().text_size(12).text_color(t.muted)
             .child(ridotto ? "Spento da Riduci movimento del sistema." : acceso ? "Le righe entrano ed escono in dissolvenza." : "Righe senza dissolvenza.")))
-        .child(leva))
+        .child(levetta(t, acceso)))
       // Il muto: la levetta accesa vuol dire muto, come "Non disturbare" del sistema.
       .child(voce("imp-muto").py(8).items_center()
         // Herdr rilegge settings.json da sé, poco dopo: il menu mostra subito ciò che ha scritto.
@@ -217,7 +218,7 @@ export class Impostazioni {
             .child(div().text_size(12).text_color(t.dim).child(tasti().muto)))
           .child(div().whitespace_normal().text_size(12).text_color(t.muted)
             .child(zitto ? "Niente suoni: gli avvisi restano a schermo." : "Un suono quando una sessione ti aspetta o finisce.")))
-        .child(levetta(zitto)))
+        .child(levetta(t, zitto)))
       .children(this.carattere(t, voce))
       .children(this.misure(t))
       .child(div().h(1).mx(6).bg(t.border))

@@ -35,7 +35,13 @@ export function normalizza(d) {
   const macchine = (Array.isArray(o.macchine) ? o.macchine : []).filter(ogg).map((m) => ({ ...MACCHINA_VUOTA, ...m }));
   const sessioni = (Array.isArray(o.sessioni) ? o.sessioni : []).filter((s) => ogg(s) && typeof s.id === "string" && s.id)
     .map((s) => { const r = { ...RIGA_VUOTA, ripresa: [], ...s }; if (!r.nome) r.nome = r.id; return r; });
-  return { ...o, versione, letto: typeof o.letto === "string" ? o.letto : null, macchine, sessioni };
+  return { ...o, versione, letto: typeof o.letto === "string" ? o.letto : null, macchine, sessioni: conOre(sessioni) };
+}
+// Due sessioni senza titolo sulla stessa macchina si chiamerebbero uguale: `gemella` dice a titolo() di metterci l'ora.
+function conOre(sessioni) {
+  const quante = {};
+  for (const s of sessioni) quante[titolo(s)] = (quante[titolo(s)] ?? 0) + 1;
+  return sessioni.map((s) => (titolo(s).startsWith(SENZA_TITOLO) && quante[titolo(s)] > 1 && oraNata(s) ? { ...s, gemella: true } : s));
 }
 
 export const MODI = { macchina: "Per macchina", progetto: "Per progetto" };
@@ -135,7 +141,15 @@ export function nomeAutomatico(s) {
 // Il titolo di una sessione. Prima quello che hooks/titolo-sessione.py scrive a fine turno (poche
 // parole in italiano sul lavoro in corso, campo "titolo"). Senza, il nome di Claude; i nomi automatici
 // ("claudecode-ca": cartella più due lettere, nomeAutomatico) non dicono niente: al loro posto la prima
-// riga dell'ultima risposta.
+// riga dell'ultima risposta. Senza niente di tutto questo è "Richiesta su <macchina>", come alla nascita, con l'ora
+// se un'altra si chiama uguale (#6973): prima era "Sessione" con l'id.
+const SENZA_TITOLO = "Richiesta su ";
+function oraNata(s) {
+  const d = new Date(s.nata || s.interazione || s.ultimo || "");
+  if (Number.isNaN(d.getTime())) return "";
+  const giorno = d.toDateString() === new Date().toDateString() ? "" : `${d.getDate()}/${d.getMonth() + 1} `;
+  return `${giorno}${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+}
 export function titolo(s) {
   // 22/11/2026: titoli già scritti come ": fare y" (compito() lasciava i due punti dopo il #): via la
   // punteggiatura in testa, come fa ora titolo-sessione.py.
@@ -147,10 +161,13 @@ export function titolo(s) {
   const scritto = compito.replace(/^[\s,;:.·|—–-]+/, "");
   if (scritto) return scritto;
   const nome = String(s.nome ?? "").trim();
-  if (!nomeAutomatico(s)) return nome;
+  const nata = nome.startsWith(SENZA_TITOLO);
+  if (!nata && !nomeAutomatico(s)) return nome;
   const riga = String(s.risposta ?? "").split("\n").map((r) => r.replace(/[*_`#>]/g, "").replace(/\s+/g, " ").trim()).find(Boolean);
-  if (riga) return riga.length > 70 ? riga.slice(0, 70).replace(/\s+\S*$/, "") + "…" : riga;
-  return `Sessione ${s.id}`;
+  if (riga && !nata) return riga.length > 70 ? riga.slice(0, 70).replace(/\s+\S*$/, "") + "…" : riga;
+  const base = s.macchina ? SENZA_TITOLO + macchinaBreve(s.macchina) : nata ? nome : `${SENZA_TITOLO}questa macchina`;
+  const ora = s.gemella ? oraNata(s) : "";
+  return ora ? `${base} · ${ora}` : base;
 }
 
 // "da 4 min", "da 3 ore", "da 2 giorni"; vuoto senza data.
@@ -2809,7 +2826,7 @@ export function leggiCompito(c, noti = NOTI) {
 // L'avviso di un compito che aspetta il suo turno (#6198). `prima`: i compiti in attesa davanti a lui, senza
 // la sessione che sta nascendo.
 export const avvisoAttesa = (prima) => "Parte quando è nata la sessione di prima."
-  + (prima > 1 ? ` Prima partono altri ${prima} compiti.` : prima === 1 ? " Prima parte un altro compito." : "");
+  + (prima > 1 ? ` Prima partono altre ${prima} richieste.` : prima === 1 ? " Prima parte un'altra richiesta." : "");
 // L'avviso dopo Invio: dove è nata la sessione che lavora dietro.
 export const avvisoCompito = (progetto, macchina) => `${progetto || "Senza progetto"} · ${macchina}. Claude ci lavora: la trovi nell'elenco e nel Direttore.`;
 // Il primo messaggio della sessione nata da ⌘N. `conTasks`: l'Arturo di questa macchina ha la skill dei task

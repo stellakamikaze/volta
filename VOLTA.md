@@ -324,9 +324,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (`motivoPermesso`); la riga non scelta mostra il comando su una riga. Un permesso che non è passato dal giudice
   (modalità auto, giudice spento, macchina senza hook) ha la carta minima "Aspetta un tuo permesso"
   (`chiedePermesso`) e si apre: Approva e Nega restano sulle carte del giudice, che portano il comando da
-  confrontare. Ogni gruppo dice in quattro parole cosa c'è dentro (`DENTRO_GRUPPO`). In testa: il nome, "+
-  Compito", il conto per gruppo, le macchine e a destra i permessi approvati oggi col pulsante "Decidi tu i
-  permessi" / "Lascia i permessi ad Arturo" (Maiusc+G due volte da tastiera). Mentre il Direttore è aperto il
+  confrontare. Ogni gruppo dice in quattro parole cosa c'è dentro (`DENTRO_GRUPPO`). In testa: il nome,
+  il conto per gruppo, le macchine e a destra l'interruttore dei permessi, che dice chi decide adesso e quanti
+  Arturo ne ha approvati oggi (#6973, 25/12/2026; Maiusc+G due volte da tastiera). Mentre il Direttore è aperto il
   pannello Da fare elenca i todo di tutti i progetti, ogni riga col suo (`TUTTI` di `dati.js`, 20/12/2026, #7699), e
   torna com'era all'uscita (`pannelloConCoda` di `tessere.js`, chiamato dal timer di `coda.js`). Davanti a un
   progetto mostra solo i suoi, sotto tutti i nomi che ha nella fonte (`nomi`, `todoDi`). Un'eccezione (23/12/2026, #7778):
@@ -359,7 +359,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   i prefissi di `PREFISSI` vince il più lungo. Senza `window.elements()` lo stack `lavoro` su `coda` dà il
   blocco `direttore`. HZ217 legge ogni id del mod (`.id(...)` e il primo argomento dei pulsanti) e boccia un
   id senza nome: una schermata nuova deve dare un nome ai suoi id. Provato dal vero: ⌘⇧N si apre anche sopra
-  Nuovo compito.
+  Nuova richiesta.
 - Il compito nuovo (20/11/2026, #6186): ⌘N (Ctrl+Shift+N su Windows, comando `arturo.compito`) apre il dialogo
   di `compito.js`; lo apre anche "+ Compito" nella testata dell'Orchestratore. Scrivi il compito e Volta propone
   il progetto mentre scrivi (`scelteCompito` di `sessioni.js`): prima i progetti che il testo nomina (slug,

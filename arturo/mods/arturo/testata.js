@@ -48,7 +48,7 @@ function trova(nodo, id) {
 // La testata (12/11/2026 sera: "si affastellano tante cose, non si capisce"): a sinistra il
 // titolo del progetto, che non si taglia, e sotto cosa succede adesso nella sessione aperta, in al più
 // cinque parole (la sintesi di titolo-sessione.py, sintesiTestata di sessioni.js), con macchina e stato.
-// A destra solo icone: Su cosa lavorare, cosa è cambiato, Da fare. Sposta su e Contesto del progetto stanno nel menu
+// A destra: Su cosa lavorare se una ripartenza aspetta, poi due icone, cosa è cambiato e Da fare. Sposta su e Contesto del progetto stanno nel menu
 // della sessione (22/12/2026). Le schede stanno nella fila sotto
 // (Schede), non più qui.
 export class Testata {
@@ -93,12 +93,10 @@ export class Testata {
           .when(Boolean(sintesi), (e) => e.child(div().id("testata-sintesi").flex_none().text_size(TESTO.etichetta).text_color(t.foreground).child(sintesi)))
           .child(div().id("testata-dove").min_w(0).truncate().text_size(TESTO.etichetta).text_color(t.dim)
             .child(rigaDove(Boolean(sintesi), altrove, stato))))))
-      // La checklist (checklist.js, 17/11/2026): per ogni sessione con un progetto, perché il blocco in basso a
-      // destra non c'è più (17/11 sera: "teniamolo solo in alto a dx"). Col numero e acceso finché una
-      // ripartenza di /inizio aspetta la scelta; senza, apre i task del progetto della sessione.
-      .when(arturo && (Boolean(davanti?.checklist) || Boolean(davanti?.progetto)), (el) => el.child(davanti.checklist
-        ? div().flex_none().pr(SPAZIO.s).child(pulsante("checklist", "circle-check", `Su cosa lavorare · ${davanti.checklist}`, () => run("arturo.checklist"), true, "piccolo"))
-        : bottone("checklist", "circle-check", `Su cosa lavorare · ${tasti().checklist}`, () => run("arturo.checklist"))))
+      // La checklist (checklist.js, 17/11/2026), col suo numero: solo finché una ripartenza di /inizio aspetta la
+      // scelta (#6973). Senza, i todo del progetto stanno in Da fare, e ⌘⇧S apre lo stesso la checklist.
+      .when(arturo && Boolean(davanti?.checklist), (el) => el.child(div().flex_none().pr(SPAZIO.s)
+        .child(pulsante("checklist", "circle-check", `Su cosa lavorare · ${davanti.checklist}`, () => run("arturo.checklist"), true, "piccolo"))))
       // Lo spostamento su un'altra macchina parte dal menu della sessione (Sposta su…): qui si vede mentre dura.
       .when(Boolean(davanti?.sposto), (el) => el.child(h_flex().id("sposta-in-corso").flex_none().h(PULSANTE.grande).px(SPAZIO.m).gap(SPAZIO.s + 2).items_center().text_size(TESTO.etichetta).text_color(t.working)
           .child(svg(ICONA_SPOSTA).size(ICONA_MISURA.grande)).child(div().child("La sposto…"))))

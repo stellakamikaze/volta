@@ -31,7 +31,7 @@
 import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { theme, shared, run, exec, appHome, notify, layout, readTextFile, writeTextFile } from "herdr";
-import { ICONA, punto, tasti, colore } from "./comuni.js";
+import { ICONA, punto, tasti, colore, levetta } from "./comuni.js";
 import { terminale } from "./casa.js";
 import { config, apriFile, nomeMacchina, registra } from "./dati.js";
 import { passoCoda, cartaDavanti, tipoProva, copiaProva, comandoRisposta, daQuanto, nomeProgetto, testoPiano, etichettaOpzione, CODA_OPZIONI } from "./sessioni.js";
@@ -444,8 +444,8 @@ export class Coda {
   }
 
   // La testata (step 5 del piano, 22/11/2026): il nome e quante righe chiedono uno sguardo, + Compito; sotto il
-  // conto per gruppo; poi le macchine (chi risponde, chi decide i permessi) e a destra i sì di oggi col pulsante
-  // che cambia chi decide. Niente riga dei tasti: i tasti stanno nei pulsanti. Se il capo l'ha contata (#5723),
+  // conto per gruppo; poi le macchine (chi risponde, chi decide i permessi) e a destra l'interruttore dei permessi
+  // coi sì di oggi. Niente riga dei tasti: i tasti stanno nei pulsanti. Se il capo l'ha contata (#5723),
   // la quota di raccomandazioni accettate.
   testa(t, gruppi, quante) {
     const misura = shared("arturo.coda.misura");
@@ -467,18 +467,29 @@ export class Coda {
           .child(quante > 0 ? (nGuardare > 0 ? conti : "Niente da guardare adesso") : ""))
         // dal 10/12/2026 niente "+ Compito": il Direttore tiene solo le sessioni ferme su di te
         .child(this.interruttore(t)))
-      // lo stato delle macchine (step 4 del piano): chi risponde, da quando no, chi decide i permessi; a destra i
-      // sì di Arturo oggi e il pulsante che cambia chi decide (Maiusc+G due volte da tastiera, toccoGiudice)
+      // lo stato delle macchine (step 4 del piano): chi risponde, da quando no; a destra chi decide i permessi e i sì
+      // di Arturo oggi (Maiusc+G due volte da tastiera, toccoGiudice)
       .when(mm.length > 0 || Boolean(gd), (el) => el.child(h_flex().id("coda-macchine").gap(SPAZIO.l).items_center()
         .children(mm.map((m, i) => h_flex().id(`coda-m-${i}`).flex_none().gap(SPAZIO.s + 2).items_center()
           .child(punto(m.accesa ? t.done ?? t.accent : m.spenta ? t.dim : t.blocked, PALLINO))
           .child(div().text_size(TESTO.nota).text_color(m.accesa ? t.muted : m.spenta ? t.dim : t.blocked).child(m.testo))))
         .child(div().flex_1())
-        .when(Boolean(gd), (e) => e.child(div().flex_none().text_size(TESTO.nota).text_color(t.dim)
-          .child(si === 1 ? "1 permesso approvato oggi" : `${si} permessi approvati oggi`)))
-        .when(Boolean(gd), (e) => e.child(this.quieto(t, "coda-giudice", gd.accese ? "Decidi tu i permessi" : "Lascia i permessi ad Arturo", "⇧G ⇧G",
-          () => { usoDirettore("giudice"); run("arturo.giudice"); }, "Anche da tastiera: Maiusc+G due volte")))))
+        .when(Boolean(gd), (e) => e.child(this.permessi(t, gd, si)))))
       .when(typeof misura === "string" && misura.length > 0, (el) => el.child(div().text_size(TESTO.nota).text_color(t.dim).child(misura)));
+  }
+
+  // Chi approva i permessi adesso, con la levetta che lo cambia (#6973): accesa decide Arturo. Prima un pulsante diceva
+  // solo cosa sarebbe successo col clic.
+  permessi(t, gd, si) {
+    const testo = `Permessi: ${gd.testo}${si ? ` · ${si} ${si === 1 ? "approvato" : "approvati"} oggi` : ""}`;
+    return h_flex().id("coda-giudice").flex_none().h(PULSANTE.piccolo).px(SPAZIO.m).gap(SPAZIO.m).items_center().rounded(RAGGIO.controllo)
+      .cursor_pointer().text_size(TESTO.etichetta).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(() => { usoDirettore("giudice"); run("arturo.giudice"); })
+      .tooltip("Anche da tastiera: Maiusc+G due volte")
+      .accessibility_label(`${testo}. Tasto Maiusc+G due volte`)
+      .child(testo)
+      .child(levetta(t, gd.accese > 0));
   }
 
   // Lo stato vuoto dice cosa fare. Prima della prima lettura (il mod appena ricaricato, 22/11/2026) non dice
@@ -733,7 +744,7 @@ export class Coda {
   }
 
   // Un pulsante quieto: senza bordo, testo muted, fondo hover al passaggio. Per i gesti che servono di rado
-  // (Nota, Già fatto, Scarta) e per cambiare chi decide i permessi.
+  // (Nota, Già fatto, Scarta).
   quieto(t, id, testo, k, azione, suggerimento = null, nome = null) {
     return h_flex().id(id).flex_none().h(PULSANTE.piccolo).px(SPAZIO.m).gap(SPAZIO.s + 2).items_center().rounded(RAGGIO.controllo)
       .cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))

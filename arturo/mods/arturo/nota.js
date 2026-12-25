@@ -132,7 +132,7 @@ export const NOMI_BLOCCO = { marchio: "Marchio", progetti: "Barra dei progetti",
 // note"): il Direttore e ogni dialogo o menu, per l'id della loro radice. Un elemento dentro una di queste
 // prende il nome "Elemento · Schermata". Il Direttore è il blocco "direttore", gli altri sono "dialogo".
 export const SCHERMATE = {
-  coda: "Direttore", checklist: "Su cosa lavorare", ripartenza: "Su cosa lavorare", compito: "Nuovo compito",
+  coda: "Direttore", checklist: "Su cosa lavorare", ripartenza: "Su cosa lavorare", compito: "Nuova richiesta",
   doppioni: "Cerca doppioni", unisci: "Unisci a…", lotto: "Unisci o elimina più progetti", contesto: "Contesto del progetto", guida: "Guida",
   settimana: "La settimana", chiedi: "Cosa posso chiedere", note: "Note", apri: "Apri un progetto",
   cambio: "Rinomina o sposta", nuovo: "Aggiungi un todo", azioni: "Menu del todo", "menu-sessione": "Menu della sessione",
@@ -173,8 +173,8 @@ export const NOMI_ELEMENTO = {
   "stato-coda": "Direttore", volta: "Tutte le sessioni",
   // il Direttore (coda.js)
   "coda-corpo": "Elenco del Direttore", "coda-conti": "Cosa c'è da guardare", "coda-macchine": "Stato delle macchine",
-  "coda-vuota": "Direttore vuoto", "coda-vuota-compito": "Nuovo compito", "coda-vista": "Vista per stato o per progetto",
-  "coda-vista-stato": "Vista per stato", "coda-vista-progetto": "Vista per progetto", "coda-compito": "Nuovo compito",
+  "coda-vuota": "Direttore vuoto", "coda-vista": "Vista per stato o per progetto",
+  "coda-vista-stato": "Vista per stato", "coda-vista-progetto": "Vista per progetto",
   "coda-giudice": "Chi decide i permessi", "coda-apri": "Apri la sessione", "coda-scrivi": "Scrivi alla sessione",
   "coda-stop": "Ferma la sessione", "coda-chiudi": "Chiudi con /fine", "coda-menu": "Altri comandi",
   "coda-checklist": "Su cosa lavorare", "coda-comando": "Comando del permesso", "coda-prove": "Prove della carta",
@@ -224,7 +224,7 @@ const PREFISSI = [
   // Su cosa lavorare
   ["ck-", "Task da scegliere"], ["ck-t-", "Testo del task"], ["ck-c-", "Casella del task"], ["ck-f-", "Filone"], ["ck-fn-", "Nome del filone"], ["ck-g-", "Gesto sul task"], ["ck-n-", "Nota sul task"],
   // gli altri dialoghi e i menu
-  ["compito-r-", "Dove parte il compito"], ["cp-", "Progetto da scegliere"],
+  ["compito-r-", "Dove parte la richiesta"], ["cp-", "Progetto da scegliere"],
   ["cx-", "Fonte del contesto"], ["cx-t-", "Nome della fonte"], ["cx-d-", "Dettaglio della fonte"], ["cx-v-", "Anteprima della fonte"],
   ["cx-a-", "Apri la fonte"], ["cx-r-", "Riga dell'anteprima"], ["cx-w-", "Avviso del contesto"],
   ["sk-", "Skill"], ["sk-cat-", "Categoria di skill"], ["sk-copia-", "Copia il comando"],

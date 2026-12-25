@@ -278,11 +278,11 @@ export async function compito(x) {
     // Il compito in testa stava nascendo quando chi svuotava è morto: può essere nato, quindi non si rifà.
     if (nasceva) {
       compitiInFila.shift();
-      notify({ title: "Il compito di prima si è interrotto", body: "Cercalo fra le sessioni prima di rifarlo: può essere nato.", level: "warning" });
+      notify({ title: "La richiesta di prima si è interrotta", body: "Cercala fra le sessioni prima di rifarla: può essere nata.", level: "warning" });
     }
   }
   if (compitiInFila.length >= COMPITI_IN_FILA_MAX) {
-    notify({ title: "Troppi compiti in attesa", body: `Ce ne sono già ${COMPITI_IN_FILA_MAX}: questo non parte. Riprova quando ne è nato uno.`, level: "warning" });
+    notify({ title: "Troppe richieste in attesa", body: `Ce ne sono già ${COMPITI_IN_FILA_MAX}: questa non parte. Riprova quando ne è nata una.`, level: "warning" });
     return { errore: "troppi compiti in attesa" };
   }
   const prima = compitiInFila.length;
@@ -290,7 +290,7 @@ export async function compito(x) {
   // la fila la svuota chi l'ha fatta partire: gli altri lasciano il compito e tornano. Davanti a lui: i
   // compiti in attesa, senza quello che sta nascendo.
   if (filaPasso) {
-    notify({ title: "Compito in attesa", body: avvisoAttesa(Math.max(0, prima - 1)), level: "info" });
+    notify({ title: "Richiesta in attesa", body: avvisoAttesa(Math.max(0, prima - 1)), level: "info" });
     return { ok: true, attesa: prima };
   }
   const mio = ++filaGiro;
@@ -307,7 +307,7 @@ export async function compito(x) {
         // un'altra nascita sulla stessa macchina (un clic, un'altra finestra): inNascita la conta al più
         // NASCITA_MAX, poi si parte. Una nascita su un'altra macchina non ferma il compito (#5586).
         // Il primo compito dice qui che aspetta: gli altri l'hanno detto entrando in fila.
-        if (primo && inNascita(args[0])) notify({ title: "Compito in attesa", body: avvisoAttesa(0), level: "info" });
+        if (primo && inNascita(args[0])) notify({ title: "Richiesta in attesa", body: avvisoAttesa(0), level: "info" });
         // Una pausa che torna subito (né orologio né Python) non aspetta niente: si esce, e nasciSu dice lui
         // se la nascita di prima è ancora in corso.
         while (inNascita(args[0])) {
@@ -322,7 +322,7 @@ export async function compito(x) {
         esito = await nasciSu(...args);
       } catch (e) {
         esito = { errore: String(e?.message ?? e).slice(0, 160) };
-        notify({ title: "Il compito non parte", body: esito.errore, level: "error" });
+        notify({ title: "La richiesta non parte", body: esito.errore, level: "error" });
       }
       if (!vivo()) return esito;
       compitiInFila.shift();
@@ -759,7 +759,7 @@ export async function nasciSu(macchina, prompt, progetto, nomeScheda = null, cop
         progetto, questa: macchina === "qui", host: macchina, attach: nata.attach };
       nate.set(chiaveSessione(s), { s, da: Date.now() });
       if (dietro) {
-        notify({ title: "Compito partito", body: `${avvisoCompito(progetto ? nomeProgettoDi(progetto) : null, nomeMacchina(macchina))} Clicca per aprirla.`, level: "info",
+        notify({ title: "Richiesta partita", body: `${avvisoCompito(progetto ? nomeProgettoDi(progetto) : null, nomeMacchina(macchina))} Clicca per aprirla.`, level: "info",
           ...alClic(s) });
         return { ok: true, id: nata.id };
       }

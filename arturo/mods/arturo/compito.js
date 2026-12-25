@@ -1,4 +1,4 @@
-// Il dialogo "Compito nuovo" (⌘N, Ctrl+Shift+N su Windows, #6186, 20/11/2026): scrivi il compito, Volta
+// Il dialogo "Nuova richiesta" (⌘N, Ctrl+Shift+N su Windows, #6186, 20/11/2026; un nome solo dal 25/12/2026, #6973): scrivi il compito, Volta
 // propone il progetto mentre scrivi, Invio fa nascere la sessione che ci lavora. Decisione del
 // 20/11: "Volta propone il progetto e Invio conferma".
 // - La proposta viene dalle parole del testo (scelteCompito di sessioni.js): slug, titolo, nomi alternativi e
@@ -174,8 +174,8 @@ export class Compito {
         .child(div().flex_1().min_w(0).truncate().text_size(TESTO.riga).text_color(t.foreground).child(nome))
         .child(div().flex_none().max_w(260).truncate().text_size(TESTO.etichetta).text_color(proposta ? t.accent : t.dim).child(dopo));
     };
-    const sotto = this.esci ? "Premi di nuovo Esc per chiudere senza far partire il compito."
-      : lungo ? `Il compito è lungo: partono i primi ${TESTO_COMPITO_MAX} caratteri.`
+    const sotto = this.esci ? "Premi di nuovo Esc per chiudere senza far partire la richiesta."
+      : lungo ? `La richiesta è lunga: partono i primi ${TESTO_COMPITO_MAX} caratteri.`
       : this.inVolo ? "Arturo cerca il progetto…"
       : `Invio parte e resti qui · ${tasti().apriCompito} apre · Shift+Invio a capo · ↑↓ progetto · Esc chiude`;
     return v_flex().id("compito").key_context(CONTESTO).track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.l).bg(t.popover)
@@ -192,7 +192,7 @@ export class Compito {
         cx.stop_propagation();
         this.freccia(e.key === "up" ? -1 : 1, cx);
       })
-      .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Compito nuovo"))
+      .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Nuova richiesta"))
       .when(Boolean(nasceSu(t)), (el) => el.child(nasceSu(t)))
       .child(h_flex().min_h(PULSANTE.grande).px(SPAZIO.l).py(SPAZIO.m).gap(SPAZIO.m).items_start().rounded(RAGGIO.riga).border_1().border_color(t.accent).bg(t.raised)
         .child(svg(ICONA("square-pen")).size(ICONA_MISURA.grande).text_color(t.muted))
@@ -201,8 +201,8 @@ export class Compito {
         .child(div().px(SPAZIO.xs).text_size(TESTO.etichetta).text_color(t.muted).child("In quale progetto"))
         .children(righe.map(riga))))
       .when(!scritto, (el) => el.child(div().px(SPAZIO.xs).text_size(TESTO.corpo).text_color(t.muted).whitespace_normal()
-        .child(arturo ? "Scrivi il compito: Arturo propone il progetto mentre scrivi. Per dirlo tu: \"progetto: compito\"."
-          : "Scrivi il compito. Per dargli un progetto: \"progetto: compito\".")))
+        .child(arturo ? "Scrivi cosa ti serve: Arturo propone il progetto mentre scrivi. Per dirlo tu: \"progetto: richiesta\"."
+          : "Scrivi cosa ti serve. Per darle un progetto: \"progetto: richiesta\".")))
       .child(div().px(SPAZIO.xs).text_size(TESTO.etichetta).text_color(lungo || this.esci ? t.blocked : t.dim).child(sotto));
   }
 }
