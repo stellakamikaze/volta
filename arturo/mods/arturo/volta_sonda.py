@@ -386,10 +386,24 @@ CHIUSE_GIORNI = 3
 CHIUSE = ("done", "stopped", "failed", "crashed")
 #ELENCO#
 guasto = [""]
+def finisci(p, attesa):
+    """Uscite di `p` entro `attesa` secondi. Su Windows claude può essere un .cmd (npm): kill() chiude cmd.exe, il
+    figlio tiene aperte le uscite e la lettura restava ferma oltre il tetto (HZ69 su Windows, #5548)."""
+    try:
+        return p.communicate(timeout=attesa)
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        p.kill()
+        p.wait()  # non communicate(): aspetterebbe chi tiene ancora aperte le uscite
+        raise
 def agenti(extra):
     try:
-        r = subprocess.run([cl, "agents", "--json"] + extra, capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", stdin=subprocess.DEVNULL, timeout=max(2, min(40, scade - time.time())))
+        p = subprocess.Popen([cl, "agents", "--json"] + extra, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
+        uscite = finisci(p, max(2, min(40, scade - time.time())))
+        r = subprocess.CompletedProcess(p.args, p.returncode, *uscite)
     except subprocess.TimeoutExpired:
         guasto[0] = "claude agents non ha risposto in tempo"
         return None
