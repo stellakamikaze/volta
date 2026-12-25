@@ -123,6 +123,16 @@ def pacco_di(tr, sid):
         if os.path.isdir(os.path.join(os.path.dirname(tr), sid)):
             t.add(os.path.join(os.path.dirname(tr), sid), arcname=sid)
     return buf.getvalue()
+def in_stash(top, nome, voci=()):
+    # il lavoro della cartella in uno stash: (rc, uscita), con l'uscita vuota se non c'era niente. `voci`: i file
+    # che la partenza ha portato. git stash -u salta gli ignorati: uno che solo il git di qui ignora restava nella
+    # cartella, e il tentativo dopo si fermava su "un file nuovo c'è già qui" (#7830). Nell'indice, lo stash lo prende
+    qui = [p.encode("utf-8", "surrogateescape") for p in voci if os.path.lexists(os.path.join(top, p))]
+    rc, out = gb(top, "check-ignore", "-z", "--stdin", entrata=b"\0".join(qui)) if qui else (1, b"")
+    if rc == 0 and out:
+        gb(top, "update-index", "--add", "-z", "--stdin", entrata=out)
+    rc, out = g(top, "status", "--porcelain")
+    return g(top, "stash", "push", "-u", "-m", "volta-sposta-" + nome) if rc == 0 and out else (rc, out)
 def impronta(top, voci=()):
     # contenuto di ogni file cambiato o nuovo, non il testo della diff: due macchine con git configurati in
     # modo diverso scrivono diff diverse per lo stesso lavoro. `voci`: i file che la partenza ha portato. Un file
@@ -427,11 +437,9 @@ top = os.path.normpath(os.path.join(base, a["top"]))
 if g(top, "rev-parse", "HEAD")[1] != a["testa"]:
     esci(errore="la cartella su questa macchina non è al commit della sessione")
 dati = json.loads(sys.stdin.read())
-def indietro(perche):
+def indietro(perche, voci=()):
     # niente da mettere da parte si legge dallo stato, in ogni lingua di git (#7323)
-    rc, out = g(top, "status", "--porcelain")
-    if rc == 0 and out:
-        rc, out = g(top, "stash", "push", "-u", "-m", "volta-sposta-" + a["sid"])
+    rc, out = in_stash(top, a["sid"], voci)
     messo = rc == 0 and bool(out)
     esci(errore=perche + ("; il lavoro arrivato è nello stash volta-sposta-%s" % a["sid"][:8] if messo else ""))
 diff = base64.b64decode(dati.get("diff") or "")
@@ -460,7 +468,7 @@ with tarfile.open(fileobj=io.BytesIO(base64.b64decode(dati.get("nuovi") or "")),
             indietro("un file nuovo c'è già qui: %s" % nm[:80])
     t.extractall(top, members=voci)
 if impronta(top, dati.get("voci") or []) != a["impronta"]:
-    indietro("le modifiche arrivate non sono uguali a quelle di partenza")
+    indietro("le modifiche arrivate non sono uguali a quelle di partenza", dati.get("voci") or [])
 esci(ok=True)
 '''
 
@@ -533,7 +541,7 @@ top = os.path.normpath(os.path.join(base, a["top"]))
 rc, out = g(top, "status", "--porcelain")
 if rc != 0:
     esci(errore="lo stato della cartella non si legge: %s" % ultima(out))
-if not out:
+if not out and not a.get("voci"):  # con `voci` può restare un file che solo il git di qui ignora
     esci(ok=True, messo=False)
 perche = in_uso(top, a["sessione"]) if a.get("sessione") else None
 if perche:
@@ -541,10 +549,10 @@ if perche:
 voci = json.loads(sys.stdin.read()) if a.get("voci") else []
 if a.get("impronta") and impronta(top, voci) != a["impronta"]:
     esci(errore="la cartella è cambiata dopo lo spostamento, e la lascio com'è")
-rc, out = g(top, "stash", "push", "-u", "-m", "volta-sposta-" + a["sid"])
+rc, out = in_stash(top, a["sid"], voci)
 if rc != 0:
     esci(errore="lo stash non parte: %s" % ultima(out))
-esci(ok=True, messo=True)
+esci(ok=True, messo=bool(out))
 '''
 
 # Su una macchina: il lavoro di claude agents che tiene la conversazione `sid`, e il percorso di claude.

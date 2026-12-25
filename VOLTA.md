@@ -238,6 +238,14 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   ma il processo vive ancora circa un secondo, e `claude --bg --resume` in quel momento dice "already running" e
   copia la conversazione. Lo stop che passa da `PRIMA` di `volta_sonda.py` torna a processo finito, al più dopo
   `USCITA_S` secondi. Congedo vero su sessioni di prova: prima 3 copie su 4, dopo 0 su 4. Banco HZ359.
+- La chiusura automatica e l'rm dei congedi rimasti a metà si fermano se l'ultima lettura buona dell'elenco ha più di
+  `DATI_VECCHI_MS`, cinque minuti, sonno compreso (25/12/2026, #6906): una sessione ferma in un elenco vecchio può avere
+  ripreso a lavorare. Una chiusura automatica che non riesce a scrivere il suo file lascia "automatico saltato" nel
+  registro. Banco HZ424.
+- Un worktree prende la fiducia dal suo repository, se la persona ha già fidato quello (`fida_worktree` di
+  `volta_sonda.py`, 7/12/2026, #7320); un repository mai fidato resta com'è. Dal 25/12/2026 ogni cartella trovata non
+  fidata lascia nel registro la riga "fiducia", anche dalla prova prima dello stop: cosa ha fatto `fida_worktree`, e cosa
+  legge `fidata()` dopo. Banco HZ89 e HZ425.
 - L'aggancio di servizio del congedo (22/12/2026): in una cartella non fidata `congedaDalVivo` scrive /fine da un aggancio
   senza scheda, etichettato `arturo.congedo=<id>`, e poi lo chiude. Se la finestra muore prima di chiuderlo (il suo
   computer si riavvia), l'aggancio resta sulla macchina della sessione e ogni chiusura veniva rifiutata con "è aperta in
@@ -324,9 +332,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (`motivoPermesso`); la riga non scelta mostra il comando su una riga. Un permesso che non è passato dal giudice
   (modalità auto, giudice spento, macchina senza hook) ha la carta minima "Aspetta un tuo permesso"
   (`chiedePermesso`) e si apre: Approva e Nega restano sulle carte del giudice, che portano il comando da
-  confrontare. Ogni gruppo dice in quattro parole cosa c'è dentro (`DENTRO_GRUPPO`). In testa: il nome, "+
-  Compito", il conto per gruppo, le macchine e a destra i permessi approvati oggi col pulsante "Decidi tu i
-  permessi" / "Lascia i permessi ad Arturo" (Maiusc+G due volte da tastiera). Mentre il Direttore è aperto il
+  confrontare. Ogni gruppo dice in quattro parole cosa c'è dentro (`DENTRO_GRUPPO`). In testa: il nome,
+  il conto per gruppo, le macchine e a destra l'interruttore dei permessi, che dice chi decide adesso e quanti
+  Arturo ne ha approvati oggi (#6973, 25/12/2026; Maiusc+G due volte da tastiera). Mentre il Direttore è aperto il
   pannello Da fare elenca i todo di tutti i progetti, ogni riga col suo (`TUTTI` di `dati.js`, 20/12/2026, #7699), e
   torna com'era all'uscita (`pannelloConCoda` di `tessere.js`, chiamato dal timer di `coda.js`). Davanti a un
   progetto mostra solo i suoi, sotto tutti i nomi che ha nella fonte (`nomi`, `todoDi`). Un'eccezione (23/12/2026, #7778):
@@ -345,7 +353,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `direttore.json` nella cartella dell'app. Ogni riga sta su una linea; sotto il puntatore, al posto dello
   stato, ci sono i comandi rapidi (`rapidiRiga`): su una sessione Apri, Scrivi, Ferma (se lavora), Chiudi con
   /fine e Menu; su un task UF Apri, Nota, Già fatto, Scarta; su un permesso Approva, Nega, Apri. Chiudi con
-  /fine vuole il secondo clic entro 2 s ("Clicca ancora per chiudere", `toccoDoppio`). La riga di sessione
+  /fine parte al primo clic e si annulla per dieci secondi, come dalla X, dal menu e con ⌘W; Elimina vuole ovunque il
+  secondo clic su "Sì, elimina" (#7141, 25/12/2026). La riga di sessione
   scelta ha gli stessi comandi come pulsanti (`PULSANTI_SESSIONE` di `coda.js`). `righeOrchestra` porta i
   `verbi` della sessione (menu e Ferma). Banco HZ216.
 - Lo strumento note su ogni schermata (22/11/2026): il velo (⌘⇧N) riconosce il Direttore e ogni dialogo o menu
@@ -359,7 +368,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   i prefissi di `PREFISSI` vince il più lungo. Senza `window.elements()` lo stack `lavoro` su `coda` dà il
   blocco `direttore`. HZ217 legge ogni id del mod (`.id(...)` e il primo argomento dei pulsanti) e boccia un
   id senza nome: una schermata nuova deve dare un nome ai suoi id. Provato dal vero: ⌘⇧N si apre anche sopra
-  Nuovo compito.
+  Nuova richiesta.
 - Il compito nuovo (20/11/2026, #6186): ⌘N (Ctrl+Shift+N su Windows, comando `arturo.compito`) apre il dialogo
   di `compito.js`; lo apre anche "+ Compito" nella testata dell'Orchestratore. Scrivi il compito e Volta propone
   il progetto mentre scrivi (`scelteCompito` di `sessioni.js`): prima i progetti che il testo nomina (slug,
@@ -452,8 +461,14 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (#6898). Una sessione già aperta non si usa: `/goal` ne occupa una intera e toglie l'obiettivo che avesse già. Se la
   sessione non nasce i todo tornano da fare e restano scelti. `/goal` vuole una cartella fidata, come `claude --bg`.
   Evento d'uso `piano` (partito, fallito). Quando la sessione è nata un avviso dice progetto, macchina e scheda, e il
-  clic la porta davanti: la scheda nasce dietro se intanto guardi altro, e resta coperta dal Direttore (#7825). Banco
-  HZ363 e HZ380, scenario S14.
+  clic la porta davanti: la scheda nasce dietro se intanto guardi altro, e resta coperta dal Direttore (#7825). La
+  sessione di ogni todo del piano sta in shared `arturo.volta.piani`: "Vai da Claude" porta alla sua scheda, e allo
+  spazio del progetto quando quella sessione è finita (`pianoDel` di `aperture.js`, #7829). Banco HZ363, HZ380 e HZ422,
+  scenario S14.
+- Col Direttore o le tessere davanti il clic su una sessione, ⌘↓ e ⌘⇧↓ tornano al terminale (`scopriScheda` di `casa.js`,
+  25/12/2026, #7829); Approva e Nega dal Direttore lo lasciano davanti. Banco HZ420, scenario S14.
+- Lavoraci che non arriva a nessuna sessione (un'altra nascita sulla stessa macchina, Claude che aspetta una risposta, il
+  testo non scritto) rimette il todo da fare: restava in corso senza nessuno (25/12/2026, #7829). Banco HZ421.
 - Lavoraci mentre nasce una sessione del progetto, o prima che l'elenco la porti (#7817): il todo la aspetta e va lì, non
   ne nasce una seconda (`aspettaNascita` e `nonElencate` di `aperture.js`). Banco HZ381, scenario S15.
 - Cerca doppioni (21/11/2026, #6188): nella schermata Progetti (⌘T), accanto al titolo, il pulsante "Cerca
@@ -466,7 +481,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   se lega lo stesso progetto a più candidati o se quel progetto ha già una coppia forte; due nomi che cambiano
   solo nelle cifre sono due edizioni; un repository condiviso da più di due progetti non conta. Ogni riga dice perché e
   quale resta (`vincitoreProposto`: nome alternativo, scheda, filoni, handoff, data, cartella, nome corto). Quattro
-  gesti: "Unisci" unisce dalla riga, "Guarda l'unione" apre "Unisci a…" già sull'anteprima
+  gesti: "Unisci" unisce dalla riga, "Guarda cosa passa" apre "Unisci a…" già sull'anteprima
   (`arturo.unisciprova-…`), "Al contrario" scambia i due, "Non sono doppioni" scarta la coppia. Unisci dalla
   riga (21/11/2026: niente altre schermate): il clic è il sì; il dialogo chiede prima il
   conto ad Arturo (`--prova`, `dopoProva` di `doppioni.js`) e manda `arturo.uniscivai-…` alla barra solo se il
@@ -593,7 +608,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (`dormitiDa`): i due tetti si contano da svegli. L'ora di partenza non cambia, perché `lascia` la usa per
   riconoscere la sua attesa. "giro appeso" e "attesa appesa" hanno il livello avviso, e "attesa appesa"
   dice quale attesa nel campo `errore`: `volta_registro.py riassunto --livello avviso` li mostra, e da qui un "giro
-  appeso" vuol dire appeso da sveglio. Banco VM60 e VM48, coi veleni sui file JS (`VELENI_JS`).
+  appeso" vuol dire appeso da sveglio. Dal 25/12/2026 (#6906) conta così anche il passo del congedo (`passiCongedo`,
+  banco HZ423). Banco VM60 e VM48, coi veleni sui file JS (`VELENI_JS`).
   Dal vero: `python3 volta/sonno-dal-vero.py rotto corretto` ferma con SIGSTOP una finestra di prova per 150 s
   durante un giro; col conto del sonno spento il registro scrive "giro appeso", col mod com'è scrive "sonno".
   Un SIGTERM durante il fermo rimanda SIGCONT e chiama `chiudi`: niente processi fermi né corsa aperta (PV07).
@@ -734,7 +750,8 @@ mano, un passo alla volta: `prepara`, `lancia`, `passo <argomenti di herdr-app>`
   la prova non vale. S6 semina `airone-vecchio` e `airone`, con la cartella degli handoff di `airone-vecchio`
   collegata ad `airone-archivio`: il clic su Unisci deve far nascere la sessione che ripara in `airone`, e la
   riga dire "Arturo la ripara" (`dp-ripara-<chiave>`). La chiave `volta` punta a `volta/sonda-finta.py`: una nascita diventa una riga di
-  `<corsa>/nascite.jsonl`, l'elenco passa alla sonda vera, ogni altro gesto è rifiutato. Le chiamate stanno in
+  `<corsa>/nascite.jsonl`, dell'elenco restano le macchine della sonda vera e le sole sessioni finte (#7828: quelle vere
+  mandavano avvisi loro, e i loro titoli finivano negli scatti), ogni altro gesto è rifiutato. Le chiamate stanno in
   `<corsa>/arturo.jsonl` e `<corsa>/sonda.jsonl`. A fine `tutto` lo script controlla che la HOME vera sia
   uguale a prima.
 
@@ -748,9 +765,10 @@ mano, un passo alla volta: `prepara`, `lancia`, `passo <argomenti di herdr-app>`
   sul bundle di prova, che poi sparisce.
 - `hc server status` accende un core spento: lo stato del core di prova (`HC_SESSION=hzp-dalvero`) si legge
   dai processi.
-- Una corsa alla volta (`corsa.json`) e un comando alla volta (`lucchetto`). Con `--attendi 900` un comando che apre
-  una corsa aspetta il suo turno invece di uscire con 2: serve quando più sessioni provano insieme (#7822). La pulizia gira sempre: in
-  `finally`, e su SIGINT e SIGTERM.
+- Una corsa alla volta (`corsa.json`) e un comando alla volta (`lucchetto`). Con `--attendi 3000` un comando che apre
+  una corsa si mette in fila invece di uscire con 2: serve quando più sessioni provano insieme (#7822). La fila va in
+  ordine di arrivo (`fila/`, un biglietto per chi aspetta, #7828), e chi arriva senza `--attendi` non la salta. La
+  pulizia gira sempre: in `finally`, e su SIGINT e SIGTERM.
 - La finestra risponde prima di avere caricato l'elenco: uno scenario aspetta l'elemento che gli serve
   (`c_e`, `aspetta` di `Banco`) e giudica dagli effetti (file, registri), non dal disegno.
 - Uno scenario nuovo entra in `SCENARI` con almeno un veleno in `VELENI`; il testo da rompere sta una volta
@@ -852,7 +870,9 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
 - Firma: identità "Arturo firma locale" del portachiavi (`firma-locale.sh` del ramo `herdr` di Arturo);
   `VOLTA_FIRMA=adhoc` firma ad hoc, solo per le prove. Dal 21/11/2026 (#6244) l'app di rilascio installa solo
   una build che soddisfa `arturo/firme/volta-app.requisito`, cioè l'impronta del certificato del Mac che pubblica:
-  una build ad hoc o non firmata non entra dal canale, e l'app non la rifirma più.
+  una build ad hoc o non firmata non entra dal canale, e l'app non la rifirma più. Dal 25/12/2026 (#6901) l'app
+  rifiuta un pacchetto con dentro un collegamento, e controlla di nuovo la firma della versione già scaricata
+  (`Volta.app.new.noindex`) prima di lanciarla.
 - NON lanciare la build di prova non firmata (`target/release/herdr-app`, anche con `cargo run`) con Documenti
   a portata: cwd, mod o casa di Herdr sotto `~/Documents`. macOS apre il dialogo dei permessi, e senza risposta ogni accesso a
   Documenti della macchina scade con EINTR, ssh compreso (18/11/2026, due ore). Usa la build firmata, oppure

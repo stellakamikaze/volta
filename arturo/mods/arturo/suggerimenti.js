@@ -49,7 +49,7 @@ export class Chiedi {
       .on_key_down((e, cx) => { if (e.key === "escape") { chiudi(); cx.stop_propagation(); } })
       .child(v_flex().gap(4)
         .child(div().font_family("Arturo Archivo").text_size(19).text_color(t.foreground).child("Cosa posso chiedere"))
-        .child(div().text_size(13).text_color(t.muted).child("Un clic e Claude parte. Puoi anche scrivergli queste cose con parole tue.")))
+        .child(div().text_size(13).text_color(t.muted).child("Un clic e la richiesta parte. Puoi anche scriverla con parole tue.")))
       .child(v_flex().gap(10).children(coppie.map((c) => h_flex().gap(10).children(c.map((s) =>
         div().flex_1().min_w(0).child(voce(t, s, false, chiudi)))))))
       .child(div().text_size(12).text_color(t.dim).child("Esc chiude"));

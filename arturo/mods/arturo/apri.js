@@ -84,10 +84,10 @@ export class Apri {
       return base("c-nuova", i, r)
         .child(svg(ICONA("square-pen")).size(ICONA_MISURA.piccola).flex_none().text_color(t.accent))
         .child(div().flex_1().min_w(0).child(testo(`Nuova richiesta: ${r.testo}`)))
-        .child(dopo("Claude parte da qui", t.dim));
+        .child(dopo("parte da qui", t.dim));
     };
     const vuoto = this.lista === null ? "Cerco sessioni e progetti…"
-      : "Non ci sono ancora sessioni né progetti. Scrivi una richiesta: Invio la manda a Claude.";
+      : "Non ci sono ancora sessioni né progetti. Scrivi una richiesta: Invio la manda.";
     return v_flex().id("apri").track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.l).bg(t.popover)
       .on_key_down((e, cx) => {
         if (e.key === "escape") return this.chiudi();

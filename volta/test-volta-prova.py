@@ -11,7 +11,8 @@ PV01 la guardia di prepara: un percorso sotto Documenti, Scrivania o Download (a
      una corsa.json che punta alla casa vera è rifiutata.
 PV02 il contratto della sonda finta: `nasci` risponde come la sonda vera e lascia una riga, senza far nascere
      niente; `--entro` in testa non conta; ogni altro gesto è rifiutato con exit 1; `volta` passa alla sonda vera
-     con gli stessi argomenti e all'elenco aggiunge le sessioni finte, anche con --scrivi; una sonda vera rotta
+     con gli stessi argomenti, tiene le macchine e mette le sessioni finte al posto delle vere (#7828); con --scrivi
+     la sonda vera scrive in un file accanto, mai in quello che la finestra legge; una sonda vera rotta
      passa col suo codice; l'aggancio di una sessione finta dice "attach <id>", come serve a Volta (#6710).
 PV03 l'involucro di Arturo: lancia solo l'Arturo della HOME finta, con HOME, todo e base della corsa e senza le
      variabili che lo sposterebbero; annota gli argomenti; passa il codice d'uscita; rifiuta la HOME vera, una
@@ -29,7 +30,9 @@ PV07 il sonno dal vero (sonno-dal-vero.py, con una prova-dal-vero.py finta): un 
      lascia processi fermi né la corsa aperta; la corsa esce, rimanda SIGCONT e chiama chiudi (revisione del 5/12);
      stampa la riga della corsa con "interrotto" e i resti di chiudi, e salta le parole dopo.
 PV08 il turno (--attendi, #7822): aspetta il lucchetto di un'altra prova e la sua corsa aperta, poi lo prende; oltre
-     il tempo esce col motivo e lascia lucchetto e corsa dell'altra; interrotta mentre aspetta non chiude niente.
+     il tempo esce col motivo e lascia lucchetto e corsa dell'altra; interrotta mentre aspetta non chiude niente. La
+     fila (#7828): entra chi è arrivato prima, un biglietto di un processo morto non conta, chi non aspetta non salta
+     la fila, i comandi della corsa aperta non ci passano, e chiudi lascia i biglietti degli altri.
 
 I casi lavorano in una cartella temporanea, con la cartella delle prove spostata lì. Solo PV03 usa
 ~/.cache/prova-dal-vero (l'involucro accetta una HOME finta solo lì): prende il lucchetto e toglie la sua cartella.
@@ -76,7 +79,7 @@ def isola(m, tmp: Path) -> Path:
     """Sposta in `tmp` tutto ciò che il modulo tocca: cartella delle prove, corsa, lucchetto, esiti, stato del
     core di prova e casa vera di Volta."""
     m.RADICE = tmp / "radice"
-    m.ESITI, m.CORSA, m.LUCCHETTO = m.RADICE / "esiti", m.RADICE / "corsa.json", m.RADICE / "lucchetto"
+    m.ESITI, m.CORSA, m.LUCCHETTO, m.FILA = m.RADICE / "esiti", m.RADICE / "corsa.json", m.RADICE / "lucchetto", m.RADICE / "fila"
     m.STATO_CORE = tmp / "stato-core"
     m.CASA_VERA = tmp / "vera"
     m.RADICE.mkdir()
@@ -206,8 +209,8 @@ def pv02(volta: Path, tmp: Path) -> str | None:
     sonda = lambda *argv: lancia(finti / S, *argv)  # noqa: E731
 
     rc, out, _err = sonda("--entro", "60", "volta")
-    if rc != 0 or json.loads(out).get("sessioni") != [{"id": "vera1", "progetto": "altro"}]:
-        return "senza nascite l'elenco della sonda vera non passa com'è: rc %s, %s" % (rc, out[:120])
+    if rc != 0 or json.loads(out).get("sessioni") != [] or len(json.loads(out).get("macchine") or []) != 2:
+        return "senza nascite l'elenco deve avere le macchine e nessuna sessione vera: rc %s, %s" % (rc, out[:160])
     if righe(finti / "vera.jsonl") != [["--entro", "60", "volta"]]:
         return "la sonda vera non riceve gli argomenti di Volta: %s" % righe(finti / "vera.jsonl")
 
@@ -250,8 +253,8 @@ def pv02(volta: Path, tmp: Path) -> str | None:
     except (ValueError, KeyError):
         sessioni = []
     finta = next((s for s in sessioni if s.get("id") == d["id"]), None)
-    if rc != 0 or len(sessioni) != 2 or not finta:
-        return "l'elenco non ha la sessione vera più quella finta: rc %s, %s" % (rc, out[:160])
+    if rc != 0 or len(sessioni) != 1 or not finta:
+        return "l'elenco non ha la sola sessione finta: rc %s, %s" % (rc, out[:160])
     if finta.get("progetto") != "fenice" or finta.get("macchina") != "atelier" or finta.get("stato") != "lavora" \
             or finta.get("terminale") is not None or not isinstance(finta.get("attach"), list) or finta.get("sessionId") != d["sessionId"]:
         return "la sessione finta non ha la forma di una vera su questa macchina: %s" % finta
@@ -268,8 +271,10 @@ def pv02(volta: Path, tmp: Path) -> str | None:
         nel_file = [s.get("id") for s in json.loads(file.read_text())["sessioni"]]
     except (OSError, ValueError, KeyError):
         nel_file = []
-    if rc != 0 or out.strip() != "scritto" or nel_file != ["vera1", d["id"]]:
-        return "con --scrivi l'elenco nel file non ha la sessione finta: rc %s, %s, %s" % (rc, out[:60], nel_file)
+    if rc != 0 or out.strip() != "scritto" or nel_file != [d["id"]]:
+        return "con --scrivi l'elenco nel file non ha la sola sessione finta: rc %s, %s, %s" % (rc, out[:60], nel_file)
+    if righe(finti / "vera.jsonl")[-1][-1] != str(file) + ".vera":
+        return "la sonda vera scrive nel file che la finestra legge: %s" % righe(finti / "vera.jsonl")[-1]
     rc, out, _err = sonda("--entro", "60", "volta", "--rotta")
     if rc != 3 or out.strip() != "guasto":
         return "una sonda vera rotta deve passare col suo codice: rc %s, %s" % (rc, out[:80])
@@ -673,6 +678,7 @@ def pv08(volta: Path, tmp: Path) -> str | None:
     radice = isola(m, tmp)
     radice.mkdir(parents=True, exist_ok=True)
     chiuse: list = []
+    vera_chiudi, m.di_prova = m.chiudi, lambda: []
     m.chiudi = lambda: chiuse.append(1) or {"processi": [], "cartelle": []}
     m.senza_finestra = lambda: {"esito": "verde"}
     altra = subprocess.Popen(["/bin/sleep", "60"])
@@ -727,6 +733,35 @@ def pv08(volta: Path, tmp: Path) -> str | None:
         m.time.sleep = dormi
         if m.main(["passo", "x", "--attendi", "3"]) != 2 or m.main(["finta", "--attendi"]) != 2:
             return "--attendi senza secondi o con passo non è rifiutato"
+        if m.in_fila():
+            return "chi esce dall'attesa lascia il suo biglietto: %s" % m.in_fila()
+
+        # La fila. `altra` è arrivata prima; un biglietto ancora più vecchio è di un processo morto.
+        m.LUCCHETTO.unlink()
+        m.CORSA.unlink()
+        morto = subprocess.Popen(["/usr/bin/true"])
+        morto.wait()
+        prima, orfano = m.FILA / ("%020d-%d" % (2, altra.pid)), m.FILA / ("%020d-%d" % (1, morto.pid))
+        dopo = m.FILA / ("%020d-%d" % (m.time.time_ns() + 10 ** 12, altra.pid))
+        for b in (prima, orfano, dopo):
+            b.touch()
+        for attesa in (0.3, 0):
+            try:
+                with m.Turno(attesa, 0.1):
+                    return "il turno è entrato prima di chi è arrivato prima (attesa %s)" % attesa
+            except m.Errore as e:
+                if "una prova in fila" not in str(e):
+                    return "in fila il motivo è %r" % str(e)
+        if orfano.exists():
+            return "il biglietto di un processo morto resta in fila"
+        with m.Turno(0, 0.1, apre=False):
+            pass   # un comando di chi ha la corsa aperta non fa la fila
+        if vera_chiudi() != {"processi": [], "cartelle": []} or not prima.exists():
+            return "chiudi toglie i biglietti di chi aspetta, o resti li conta"
+        prima.unlink()
+        with m.Turno(0, 0.1):   # dopo di noi c'è solo chi è arrivato dopo
+            if m.in_fila() != [dopo.name]:
+                return "chi entra lascia il suo biglietto: %s" % m.in_fila()
     finally:
         m.time.sleep = dormi
         altra.kill()
@@ -753,10 +788,12 @@ VELENI = [
     ("PV02", S, '    annota(Path(finti["nascite"]), {"id": corto,', '    dict(n={"id": corto,'),
     ("PV02", S, '    if verbo == "nasci":', "    if True:"),
     ("PV02", S, '    return 0 if "errore" not in esito else 1', "    return 0"),
-    ("PV02", S, "    if r.returncode != 0 or not nate(finti):", "    if not nate(finti):"),
+    ("PV02", S, "    if r.returncode != 0:", "    if False:"),
+    ("PV02", S, '    elenco["sessioni"] = []\n', ""),
+    ("PV02", S, "        suoi[i] = str(suo)\n", "        suo = file\n"),
     ("PV02", S, "gmtime(nata + 86400))", "gmtime(nata))"),
     ("PV02", S, '"macchina": questa, "host": "qui"', '"macchina": "qui", "host": "qui"'),
-    ("PV02", S, "    r = subprocess.run([sys.executable, vera, *argv],", "    r = subprocess.run([sys.executable, vera, *senza_entro(argv)],"),
+    ("PV02", S, "    r = subprocess.run([sys.executable, vera, *suoi],", "    r = subprocess.run([sys.executable, vera, *senza_entro(suoi)],"),
     ("PV02", S, "echo 'sessione finta, attach %s'", "echo 'sessione finta %s'"),
     ("PV02", S, '            "attach": aggancio(corto)}', '            "attach": ["/bin/sh", "-c", "exec sleep 900"]}'),
     ("PV02", S, '            "attach": aggancio(str(n.get("id"))),', '            "attach": ["/bin/sh", "-c", "exec sleep 900"],'),
@@ -779,11 +816,17 @@ VELENI = [
     ("PV05", P, "        for p, _cmd in rimasti:", "        for p, _cmd in ():"),
     ("PV05", P, "    if STATO_CORE.exists():\n        hc = ", "    if True:\n        hc = "),
     ("PV05", P, "        if cartella != STATO_CORE:\n            guardia(cartella)", "        if False:\n            guardia(cartella)"),
-    ("PV05", P, "            if p.is_dir() and p.name != ESITI.name:", "            if p.is_dir():"),
+    ("PV05", P, "            if p.is_dir() and p.name not in (ESITI.name, FILA.name):", "            if p.is_dir() and p.name != FILA.name:"),
+    ("PV08", P, "            if p.is_dir() and p.name not in (ESITI.name, FILA.name):", "            if p.is_dir() and p.name != ESITI.name:"),
     ("PV05", P, "    CORSA.unlink(missing_ok=True)\n    return resti()", "    return resti()"),
     ("PV05", P, "                if altro and altro != os.getpid() and vivo(altro):", "                if False:"),
-    ("PV08", P, "                c = leggi_corsa() if self.attendi else None", "                c = None"),
-    ("PV08", P, "            if time.time() >= fine:\n                raise Errore(motivo)\n            if not detto", "            if True:\n                raise Errore(motivo)\n            if not detto"),
+    ("PV08", P, "        c = leggi_corsa()\n        if c:\n            return", "        c = None\n        if c:\n            return"),
+    ("PV08", P, "            if time.time() >= fine:\n                raise Errore(motivo)\n            if motivo", "            if True:\n                raise Errore(motivo)\n            if motivo"),
+    ("PV08", P, "        prima = [b for b in in_fila() if b < biglietto]", "        prima = []"),
+    ("PV08", P, "        prima = [b for b in in_fila() if b < biglietto]", "        prima = [b for b in in_fila() if b != biglietto]"),
+    ("PV08", P, "        if pid.isdigit() and vivo(int(pid)):", "        if pid.isdigit():"),
+    ("PV08", P, "        if not self.apre:", "        if False:"),
+    ("PV08", P, "        finally:\n            (FILA / biglietto).unlink(missing_ok=True)", "        finally:\n            pass"),
     ("PV08", P, "        if not entrato:", "        if False:"),
     ("PV06", P, "    guardia(file)\n    testo = file.read_text", "    testo = file.read_text"),
     ("PV06", P, "    if testo.count(giusto) != 1:", "    if False:"),

@@ -18,7 +18,7 @@ import { unione } from "./operazioni.js";
 
 const quanti = (n) => (n === 1 ? "1 progetto" : `${n} progetti`);
 // Le righe dell'anteprima che dicono quanto pesa un progetto: le altre le mostra il dialogo della coppia.
-const CONTI = ["Todo di Arturo", "Handoff", "Task", "Scheda"];
+const CONTI = ["Todo", "Appunti delle sessioni", "Scheda"];
 const stessi = (a, b) => Array.isArray(a) && a.length === b.length && a.every((x, i) => x === b[i]);
 
 // Uno solo aperto. `scelti`: i progetti scelti, nell'ordine di scelta. Con `vincitore` il dialogo parte
@@ -186,7 +186,7 @@ export class Lotto {
           stato = vista.righe.filter((r) => CONTI.includes(r.cosa)).map((r) => `${r.cosa}: ${r.quanto}`).join(" · ");
           colore = t.foreground;
           avvisi = vista.avvisi ?? [];
-        } else { stato = vista.stato === "anteprima" ? "La fonte dei task non risponde: riprova fra poco." : vista.testo || "Arturo non ha detto perché."; colore = t.blocked; }
+        } else { stato = vista.stato === "anteprima" ? "I todo adesso non si leggono: riprova fra poco." : vista.testo || "Arturo non ha detto perché."; colore = t.blocked; }
       } else if (this.rifiuto) { stato = "Resta com'era"; colore = t.dim; }
       else if (fatti.includes(p)) { stato = via ? "Eliminato" : `Ora è in ${V}`; colore = t.accent; }
       else if (lt?.errore?.perdente === p) { stato = "Non riuscito"; colore = t.blocked; sotto = lt.errore.testo; }
@@ -218,7 +218,7 @@ export class Lotto {
       : finito ? (this.rifiuto ? "Il lotto non è partito" : `Il lotto si è fermato a ${this.nome(lt?.errore?.perdente ?? "")}`)
       : via ? `Elimina ${quanti(n)}` : `Unisci ${quanti(n)} a ${V}`;
     const sottotitolo = this.passo === "scegli" ? "Scegli il progetto che resta: gli altri entrano in lui, e i loro nomi restano validi e aprono quel progetto."
-      : via ? "La memoria di questi progetti (todo, handoff, scheda) entra in Miscellanea, il progetto che raccoglie quelli eliminati. Le cartelle del codice restano dove sono."
+      : via ? "La memoria di questi progetti (todo, appunti delle sessioni, scheda) entra in Miscellanea, il progetto che raccoglie quelli eliminati. Le cartelle del codice restano dove sono."
       : `La memoria di questi progetti entra in ${V}. I loro nomi restano validi e aprono ${V}.`;
 
     const corpo = () => {
@@ -238,7 +238,7 @@ export class Lotto {
           : this.perdenti.every((p) => this.viste[p]) ? "Togli dal lotto i progetti che Arturo rifiuta, con la X sulla loro riga." : "")
         : this.passo === "corso" ? "Arturo passa un progetto alla volta. Puoi chiudere questa finestra: un avviso ti dice com'è andata."
         : this.rifiuto ? this.rifiuto
-        : lt?.errore ? "Prima di riprovare guarda la copia che Arturo ha salvato prima di cominciare." : "";
+        : lt?.errore ? "Arturo ha tenuto una copia di prima: chiedigli di guardarla, poi riprova." : "";
       return v_flex().gap(SPAZIO.l)
         .child(v_flex().id("lt-righe").max_h(360).overflow_y_scroll().p(SPAZIO.l).gap(SPAZIO.m).rounded(RAGGIO.riga).border_1().border_color(t.border)
           .children(this.perdenti.map(riga)))
@@ -252,9 +252,7 @@ export class Lotto {
       return h_flex().gap(SPAZIO.l).items_center()
         .child(bottone("lt-vai", `${via ? "Elimina" : "Unisci"} ${quanti(n)}`, (cx) => this.vai(cx), true, this.pronto(), via))
         .when(!via, (el) => el.child(bottone("lt-indietro", "Scegli un altro progetto", (cx) => this.indietro(cx), false)))
-        .child(bottone("lt-annulla", "Annulla", () => this.chiudi(), false))
-        .child(div().flex_1())
-        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Esc chiude"));
+        .child(bottone("lt-annulla", "Annulla", () => this.chiudi(), false));
     };
 
     return v_flex().id("lotto").track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.xl).bg(t.popover)

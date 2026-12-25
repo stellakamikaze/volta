@@ -9,7 +9,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, notify, setShared, shared, spaces, readTextFile, writeTextFile, layout, focused, panes, hc,
   exec, home } from "herdr";
 import { todo, gestoNota, config, eProgetto } from "./dati.js";
-import { sa } from "./sessioni.js";
+import { assistente, sa } from "./sessioni.js";
 import { tasti } from "./comuni.js";
 import { nota, progettoNota, evidenza, misureDaLayout, ultimeRighe, TIPI, TIPO_PREDEFINITO, etichettaTipo,
   leggiNota, noteAperte, prossimoNumero, segno, cartellaNote, LEGGI_NOTE, gestoLocale, VELO_SENZA_NOTA } from "./nota.js";
@@ -173,9 +173,9 @@ export class Nota {
     this.chiudi();
     if (n.argv && !conNote) notify({ title: `Nota ${n.dati.numero} salvata`, body: `La trovi nell'elenco delle note (${tasti().elenco}).`, level: "success", timeout: 4000 });
     else if (!n.argv) notify({ title: "Nota salvata", body: `Nessun progetto aperto: la trovi nell'elenco delle note (${tasti().elenco}).`, level: "info", timeout: 6000 });
-    else if (slegata) notify({ title: `Nota ${n.dati.numero} mandata a Claude, ma non collegata`, body: `Quando la risolvi, la cosa da fare ${r.json.id} di ${progetto} resta aperta: chiudila tu.`, level: "warning" });
-    else if (r.ok) notify({ title: `Nota ${n.dati.numero} mandata a Claude`, body: `La trovi fra le cose da fare di ${progetto}.`, level: "success", timeout: 4000 });
-    else notify({ title: "Nota salvata, ma non fra le cose da fare", body: `${r.errore} · La trovi nell'elenco delle note (${tasti().elenco}).`, level: "warning" });
+    else if (slegata) notify({ title: `Nota ${n.dati.numero} mandata, ma non collegata`, body: `Quando la risolvi, il todo ${r.json.id} di ${progetto} resta aperto: chiudilo tu.`, level: "warning" });
+    else if (r.ok) notify({ title: `Nota ${n.dati.numero} mandata`, body: `La trovi fra i todo di ${progetto}.`, level: "success", timeout: 4000 });
+    else notify({ title: "Nota salvata, ma non fra i todo", body: `${r.errore} · La trovi nell'elenco delle note (${tasti().elenco}).`, level: "warning" });
   }
 
   // Rispondi, Risolta o Scarta senza la CLI di Arturo (F5 del piano, #6827): il velo riscrive da sé nota.json
@@ -296,7 +296,7 @@ export class Nota {
     const q = segno(n, this.dim);
     const pos = this.accanto(q, SCHEDA, 300);
     const voce = (v) => v_flex().gap(2)
-      .child(div().text_size(11.5).text_color(v.chi === "claude" ? t.accent : t.muted).child(v.chi === "claude" ? "Claude" : "Tu"))
+      .child(div().text_size(11.5).text_color(v.chi === "claude" ? t.accent : t.muted).child(v.chi === "claude" ? assistente(shared("arturo.capacita")) : "Tu"))
       .child(div().text_size(13).text_color(t.foreground).child(v.testo));
     const bottone = (id, testo, primario, fa) => div().id(id).px(primario ? 12 : 10).py(5).rounded(6).cursor_pointer()
       .text_size(12.5).when(primario, (s) => s.bg(t.accent).text_color(t.accent_foreground).font_semibold())
@@ -308,7 +308,7 @@ export class Nota {
       .child(h_flex().gap(8).items_center()
         .child(div().text_size(12.5).font_semibold().text_color(t.foreground).child(`Nota ${n.numero}`))
         .child(div().px(8).py(1).rounded_full().bg(t.raised).text_size(11.5).text_color(t.muted).child(etichettaTipo(n.tipo)))
-        .when(n.stato === "presa", (el) => el.child(div().text_size(11.5).text_color(t.accent).child("Claude ci lavora"))))
+        .when(n.stato === "presa", (el) => el.child(div().text_size(11.5).text_color(t.accent).child(`${assistente(shared("arturo.capacita"))} ci lavora`))))
       .child(v_flex().gap(8).children(n.filo.slice(-6).map(voce)))
       // Rispondi, Risolta e Scarta: con Arturo passano da `arturo note`, senza il velo scrive da sé (#6827)
       .child(h_flex().h(36).px(10).items_center().rounded(8).border_1().border_color(t.border).bg(t.raised)
@@ -363,7 +363,7 @@ export class Nota {
         .child(v_flex().absolute().left(campo.x).top(campo.y).w(CAMPO).p(12).gap(8).rounded(10).bg(t.popover)
           .border_1().border_color(t.border).cursor_default()
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-          .child(div().text_size(12.5).text_color(t.muted).child(`Nota ${prossimoNumero(this.aperte)} per Claude${ev ? ` su ${ev.nome}` : " su questo punto"}`))
+          .child(div().text_size(12.5).text_color(t.muted).child(`Nota ${prossimoNumero(this.aperte)}${ev ? ` su ${ev.nome}` : " su questo punto"}`))
           .child(this.pastiglie(t))
           .child(h_flex().h(38).px(10).items_center().rounded(8).border_1().border_color(t.accent).bg(t.raised)
             .child(Input.new(this.input).flex_1().h_full().text_size(13.5).text_color(t.foreground)))
@@ -373,6 +373,6 @@ export class Nota {
             .child(div().id("nota-manda").px(12).py(5).rounded(6).cursor_pointer().bg(t.accent)
               .text_color(t.accent_foreground).text_size(12.5).font_semibold()
               .hover((s) => s.opacity(0.9)).on_click((_e, cx) => this.manda(cx))
-              .child(this.invio ? "Mando…" : "Manda a Claude")))));
+              .child(this.invio ? "Mando…" : "Manda")))));
   }
 }

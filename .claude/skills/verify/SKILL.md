@@ -21,7 +21,7 @@ Prima regola: la Volta della persona non si tocca. La prova apre una finestra su
 | `arturo/mods/arturo/volta_sonda.py` | lo stesso, più `volta/test-volta-sonda.py` | se cambia ciò che la finestra mostra |
 | `volta_registro.py`, `volta_note.py`, `volta_davanti.py`, `volta_microfono.py`, `volta_telemetria.py` | `volta/test-volta-<nome>.py` | no |
 | gli altri `arturo/mods/arturo/*.py` | `volta/test_herdr.py --solo <casi>` | se cambia ciò che la finestra mostra |
-| `arturo/volta_mod.py` | `volta/test-volta-mod.py`, in tre parti insieme (`--parte 1/3`, `2/3`, `3/3`) | no |
+| `arturo/volta_mod.py` | `volta/test-volta-mod.py`, in tre parti insieme (`--parte 1/3`, `2/3`, `3/3`); per un caso `--solo VM110`, anche con `--avvelena` | no |
 | `arturo/installa-herdr.sh`, `volta/install.sh`, `volta/beta/` | `test-volta-install.py`, `test-volta-beta.py` | no |
 | `volta/pubblica-*.py`, `dirama.py`, `igiene.py`, `volta-sync.sh` | il `test-volta-*` con lo stesso nome (`pubblica`, `dirama`, `igiene`, `sync`) | no |
 | `volta/prova-dal-vero.py`, `arturo-finto.py`, `sonda-finta.py` | `volta/test-volta-prova.py`, che la CI non prova con la finestra | sì |
@@ -35,7 +35,9 @@ sta sopra. Lancia quelli che toccano la funzione cambiata e quelli nuovi. Il gir
 
 - Python: `/opt/homebrew/bin/python3.13`, perché quello di sistema fa cadere HZ23, HZ35 e HZ36.
 - Più banchi vanno insieme, un comando per riga: `python3 volta/insieme.py < elenco.txt`.
-- `test-volta-prova.py` usa la stessa finestra: lancialo da solo, non dentro `insieme.py` mentre altri provano.
+- `test-volta-prova.py` prende il turno della finestra, fino a 5 minuti: lancialo da solo, non dentro `insieme.py`.
+- Prima di lanciare cerca con grep, nei `VELENI` dei banchi e di `prova-dal-vero.py`, le righe che hai cambiato: un
+  veleno che cita il testo di prima esce rosso con "senza testo".
 - Una correzione porta un caso nuovo che esce rosso sul codice di prima, e il suo veleno
   (`--solo HZnnn --avvelena`). Un veleno che dice "NON ATTACCA" vuol dire che il caso non prova niente.
 
@@ -53,10 +55,15 @@ python3 volta/prova-dal-vero.py tutto --solo s1,s14 --app installata --attendi 3
 
 - `--app installata` usa l'app che la persona ha adesso, col mod di questo worktree. `--app build` serve solo se hai
   cambiato il Rust.
-- `--attendi 3000` mette in coda la prova se un'altra sessione sta usando la finestra. Lancialo in background: può
-  aspettare minuti. La coda non segue l'ordine di arrivo. Se scade e la corsa aperta è di qualcuno che non lavora più, `prova-dal-vero.py chiudi`.
+- `--attendi 3000` mette in fila la prova se un'altra sessione sta usando la finestra, in ordine di arrivo. Lancialo in
+  background: può aspettare minuti. Se scade e la corsa aperta è di qualcuno che non lavora più, `prova-dal-vero.py chiudi`.
 - Se nessuno scenario passa dalla tua modifica, ne scrivi uno nuovo, o allunghi quello più vicino: entra in `SCENARI`
   con almeno un veleno in `VELENI`. Poi `python3 volta/prova-dal-vero.py avvelena --solo sNN --app installata --attendi 3000`.
+- `avvelena` apre una finestra per ogni veleno dello scenario, tutte nello stesso turno: lancialo una volta sola, alla
+  fine, perché gli altri aspettano.
+- La finestra di prova elenca solo sessioni finte. Una nascita finta è istantanea: se la tua modifica vive mentre la
+  sessione nasce, o prima che entri nell'elenco, lo scenario chiama `rallenta(b.c, nascita_dura=…, elenco_dopo=…)`.
+- Se la modifica apre una scheda, un avviso o un pannello, provala anche col Direttore aperto: copre tutto il resto.
 - Per guardare soltanto, un passo alla volta: `prepara --app installata --attendi 3000`, `lancia`,
   `passo prova key cmd-n`, `passo prova click --id X`, `passo shot /percorso/f.png`, e alla fine sempre `chiudi`: finché
   la corsa è aperta le altre sessioni aspettano.

@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Banco di arturo/volta_mod.py su un repository git finto: niente rete, niente Volta vera.
 
-  python3 volta/test-volta-mod.py              VM01-VM113 sullo script vero
+  python3 volta/test-volta-mod.py              VM01-VM114 sullo script vero
   python3 volta/test-volta-mod.py --parte 1/3  un terzo dei casi: la CI lancia le tre parti insieme (16/12/2026)
+  python3 volta/test-volta-mod.py --solo VM41,VM110   quei casi soli; con --avvelena, i loro veleni (#7828)
   python3 volta/test-volta-mod.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 VM01 spento senza mod_sorgente: niente clone, exit 0
@@ -237,7 +238,10 @@ VM111 un lavoro di Volta cominciato durante il controllo del mod ferma lo scambi
      rimanda col mod di prima intero, installa --da aspetta e poi dice che Volta sta lavorando
 VM112 un giro vivo tiene il suo lucchetto anche se sembra vecchio, come dopo un sonno del Mac a metà giro (#6899,
      25/12/2026): il secondo giro dice OCCUPATO, e a giro finito il lucchetto non torna
-VM113 la cartella di Volta nella cache la legge solo la persona (#6899): nasce 700, e una nata aperta si chiude
+VM113 la cartella di Volta nella cache la legge solo la persona (#6899): nasce 700, e una nata aperta si chiude; anche
+     quella degli handoff lì accanto (#7830)
+VM114 il giro di core, plugin e app tiene il suo lucchetto dopo un sonno del Mac (#7830, 25/12/2026): un secondo giro,
+     l'agente del core e il suo ricarico aspettano; quello di un giro morto si toglie
 """
 from __future__ import annotations
 
@@ -261,7 +265,7 @@ A_META: set = set()  # i casi che girano senza la loro parte gpg
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97", "VM98", "VM99", "VM100", "VM101", "VM102", "VM110", "VM111", "VM112", "VM113"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97", "VM98", "VM99", "VM100", "VM101", "VM102", "VM110", "VM111", "VM112", "VM113", "VM114"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # `--version` risponde VM_HERDR_VERSIONE, e senza quella variabile fallisce: la versione si legge vuota.
@@ -3861,8 +3865,8 @@ const writeTextFile = async () => {};
 const daCongedare = () => { scelte++; return []; };
 const chiave = (s) => `${s?.host ?? "qui"}:${s?.id ?? ""}`;
 const C = new Function("config", "readTextFile", "writeTextFile", "daCongedare", "chiave", "lascia", "registra",
-  "mute", "terminals", "segnoCanonico", "daDi", "etichettaVista", `return class {\n${corpo}\n}`)(config, readTextFile, writeTextFile, daCongedare, chiave, (o, campo) => { o[campo] = false; }, () => {},
-  () => ({}), () => [], () => null, () => null, () => null);
+  "mute", "terminals", "segnoCanonico", "daDi", "etichettaVista", "DATI_VECCHI_MS", `return class {\n${corpo}\n}`)(config, readTextFile, writeTextFile, daCongedare, chiave, (o, campo) => { o[campo] = false; }, () => {},
+  () => ({}), () => [], () => null, () => null, () => null, 300000);
 const o = new C();
 o.cartella = "/nessuna"; o.dati = { sessioni: [] }; o.congedi = () => ({}); o.chiuse = () => ({});
 o.schede = null;
@@ -4743,19 +4747,59 @@ def vm113(b: Banco):
     """La cartella della cache è della sola persona, anche dove era nata aperta (#6899)."""
     if os.name == "nt":
         return None  # i permessi POSIX su Windows non ci sono
-    if b.cache.exists():
+    cartelle = (b.cache, b.cache.with_name("volta-handoff"))  # la seconda tiene gli handoff (#7830)
+    if any(d.exists() for d in cartelle):
         return "il banco crea già la cartella della cache: il caso non prova la nascita"
-    b.lancia("controlla")
-    if b.cache.stat().st_mode & 0o777 != 0o700:
-        return f"la cartella di Volta nasce {b.cache.stat().st_mode & 0o777:o}"
-    b.cache.chmod(0o755)
-    b.lancia("controlla")
-    if b.cache.stat().st_mode & 0o777 != 0o700:
-        return f"una cartella nata aperta resta {b.cache.stat().st_mode & 0o777:o}"
+    for quando in ("nata adesso", "nata aperta"):
+        b.lancia("controlla")
+        for d in cartelle:
+            if not d.is_dir() or d.stat().st_mode & 0o777 != 0o700:
+                return f"la cartella {d.name}, {quando}, è {d.stat().st_mode & 0o777 if d.is_dir() else 0:o}"
+            d.chmod(0o755)
     return None
 
 
-PROVE = {"VM113": vm113, "VM112": vm112, "VM111": vm111, "VM110": vm110, "VM102": vm102, "VM101": vm101, "VM100": vm100, "VM99": vm99, "VM98": vm98, "VM97": vm97, "VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+def vm114(b: Banco):
+    """Il lucchetto dei programmi si rinnova come quello del mod (#7830): un giro sospeso dal sonno del Mac non passa a
+    un secondo giro, né all'agente del core, né a chi vuole ricaricarlo."""
+    env = notte(programmi_banco(b))
+    finto = b.t / "tiene.py"
+    # senza il rinnovo di chi lo tiene, un lucchetto di due ore è scaduto davvero
+    finto.write_text(TIENE_LUCCHETTO.replace("m.lucchetto()", 'm.lucchetto("programmi", 3600)').replace("- 3600", "- 7200"), encoding="utf-8")
+    corto = dict(env, VOLTA_CORE_ATTESA="0")
+    chiede = ("import importlib.util, sys\ns = importlib.util.spec_from_file_location('vm', sys.argv[1])\n"
+              "m = importlib.util.module_from_spec(s); s.loader.exec_module(m)\n%s\n")
+    # ogni volta il lucchetto torna vecchio subito prima: come al risveglio, prima del rinnovo
+    prove = {"il giro": "print(m.programmi(True))", "l'agente del core": "print(m.cmd_core_aggiorna())",
+             "il ricarico dell'agente": "m.subprocess = None\nm.agente_core_aggiorna('/x/volta_mod.py')"}
+    casa = b.t / "casa-114"
+    (casa / "Library" / "LaunchAgents").mkdir(parents=True)
+    for chi, codice in prove.items():
+        p = subprocess.Popen([sys.executable, str(finto), str(b.script)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=b.env)
+        try:
+            if p.stdout.readline().strip() != "preso":
+                return "il primo giro non prende il lucchetto"
+            extra = dict(b.env, **dict(corto, HOME=str(casa), VOLTA_SANDBOX="0", VOLTA_AIUTANTE=str(b.t / "nessuno.app"))) if "ricarico" in chi else dict(b.env, **corto)
+            r = subprocess.run([sys.executable, "-c", chiede % codice, str(b.script)], env=extra, capture_output=True, text=True, timeout=60)
+            fermo = r.returncode == 0 and ("ricarico" in chi or "occupato" in r.stdout.lower())
+            if not fermo or any(x.startswith("update") for x in righe(b.t / "hc.log")):
+                return f"{chi} parte accanto a un giro dei programmi vivo: {(r.stdout + r.stderr).strip()[-200:]}"
+            fine, _ = p.communicate("\n", timeout=30)
+        finally:
+            p.kill()
+            p.wait()
+        if fine.strip() != "via":
+            return f"a giro finito il lucchetto dei programmi resta: {fine}"
+    l = b.cache / "programmi.lucchetto"
+    l.mkdir()
+    os.utime(str(l), (time.time() - 7200,) * 2)  # rimasto da un giro morto: si toglie, e il giro parte
+    r = subprocess.run([sys.executable, "-c", chiede % prove["il giro"], str(b.script)], env=dict(b.env, **corto), capture_output=True, text=True, timeout=120)
+    if r.returncode != 0 or "occupato" in r.stdout or l.exists():
+        return f"il lucchetto di un giro morto ferma i programmi: {(r.stdout + r.stderr).strip()[-200:]}"
+    return None
+
+
+PROVE = {"VM114": vm114, "VM113": vm113, "VM112": vm112, "VM111": vm111, "VM110": vm110, "VM102": vm102, "VM101": vm101, "VM100": vm100, "VM99": vm99, "VM98": vm98, "VM97": vm97, "VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -4832,7 +4876,7 @@ VELENI = [
     ("VM75", '        shutil.rmtree(tmp, ignore_errors=True)\n        raise\n', '        raise\n'),
     ("VM72", '    if os.environ.get("VOLTA_CORE_AIUTANTE") == "1":\n        return ""', '    if False:\n        return ""'),
     ("VM72", '            d = core(perche, agente=True)', '            d = core(agente=True)'),
-    ("VM76", '        if l.is_dir() and time.time() - l.stat().st_mtime <= 3600:\n            return', '        if False:\n            return'),
+    ("VM76", '        if l.is_dir() and not scaduto(l, PROGRAMMI_VECCHIO):\n            return', '        if False:\n            return'),
     ("VM77", '    if in_sandbox() and not core_acceso():\n        return {"esito": "spento"', '    if False:\n        return {"esito": "spento"'),
     ("VM77", '    if hc and in_sandbox() and not core_acceso():', '    if False:'),
     ("VM77", '        s.connect(socket_core())\n        return True', '        return True'),
@@ -4967,10 +5011,14 @@ VELENI = [
     ("VM07", '    if c.get("mod_modo") == "manuale":', '    if False:'),
     ("VM08", '        l.mkdir()\n    except OSError:\n        return None\n    threading', '        l.mkdir(exist_ok=True)\n    except OSError:\n        return None\n    threading'),
     ("VM08", '        if vecchio():\n            time.sleep(batte * 1.5)\n', '        if False:\n            time.sleep(batte * 1.5)\n'),
-    ("VM112", '            time.sleep(batte * 1.5)\n', ''),
+    ("VM112", '    time.sleep(batte() * 1.5)\n', ''),
+    ("VM114", '    l = lucchetto("programmi", PROGRAMMI_VECCHIO)\n    if l is None:\n        return {"occupato": True}\n', '    l = cache() / "programmi.lucchetto"\n    try:\n        if l.exists() and time.time() - l.stat().st_mtime > 3600:\n            l.rmdir()\n        l.mkdir()\n    except OSError:\n        return {"occupato": True}\n'),
+    ("VM114", '        l = lucchetto("programmi", PROGRAMMI_VECCHIO)\n        if l is not None:\n', '        l = lucchetto("programmi", 0)\n        if l is not None:\n'),
+    ("VM114", 'if l.is_dir() and not scaduto(l, PROGRAMMI_VECCHIO):', 'if l.is_dir() and time.time() - l.stat().st_mtime <= 3600:'),
     ("VM112", '    threading.Thread(target=rinnova, daemon=True).start()\n', ''),
-    ("VM113", 'l.parent.mkdir(mode=0o700, parents=True, exist_ok=True)\n    try:\n        if os.name != "nt" and', 'l.parent.mkdir(parents=True, exist_ok=True)\n    try:\n        if False and'),
-    ("VM113", 'if os.name != "nt" and l.parent.stat()', 'if False and l.parent.stat()'),
+    ("VM113", 'd.mkdir(mode=0o700, parents=True, exist_ok=True)\n        try:\n            if os.name != "nt" and', 'd.mkdir(parents=True, exist_ok=True)\n        try:\n            if False and'),
+    ("VM113", 'if os.name != "nt" and d.stat()', 'if False and d.stat()'),
+    ("VM113", 'for d in (l.parent, l.parent.with_name("volta-handoff")):', 'for d in (l.parent,):'),
     ("VM09", '        if rel not in nuovi and "__pycache__" not in rel:', '        if False:'),
     ("VM09", 'for rel in sorted(nuovi, key=lambda r: (r == "VERSIONE", r == "main.js", r)):', 'for rel in sorted(nuovi, key=lambda r: (r == "VERSIONE", r != "main.js", r)):'),
     ("VM10", 'if v.startswith("locale") and time.time() - messo < TENUTA_LOCALE * 3600 and not forza:', 'if False:'),
@@ -5119,7 +5167,7 @@ FUORI_WINDOWS = {
 VELENI_JS = [
     ("VM63", "volta_sposta.py", "0x01000000 | 0x08000000 | 0x00000200", "0x01000000 | 0x00000008 | 0x00000200"),
     ("VM63", "volta_sonda.py", "creationflags=0x08000000 | 0x00000200, **nulla", "creationflags=0x00000008 | 0x00000200, **nulla"),
-    ("VM83", "aperture.js", '  try {\n    v = await guardaAggancio(s, argv, indirizzo, riavviata);\n  } catch (e) {\n    v = { errore: `Claude non si riapre: ${String(e?.message ?? e).slice(0, 160)}.` };\n  }',
+    ("VM83", "aperture.js", '  try {\n    v = await guardaAggancio(s, argv, indirizzo, riavviata);\n  } catch (e) {\n    v = { errore: `La sessione non si riapre: ${String(e?.message ?? e).slice(0, 160)}.` };\n  }',
      '  v = await guardaAggancio(s, argv, indirizzo, riavviata);'),
     ("VM82", "congedo.js", 'if (this.autoLavora || !this.dati || !this.schede) return;', 'if (this.autoLavora || !this.dati) return;'),
     ("VM81", "dati.js", '  const { visti, terminali, tolti, occupate, stati } = f ?? leggiFoto();', '  const { visti, terminali, tolti, occupate, stati } = leggiFoto();'),
@@ -5180,10 +5228,21 @@ def main() -> int:
         print("ROSSO: " + motivo)
         print(f"volta-mod: 0/{len(CASI)} casi verdi · rossi: node")
         return 1
+    solo = None
+    if "--solo" in sys.argv:
+        solo = (sys.argv + [""])[sys.argv.index("--solo") + 1].split(",")
+        ignoti = [n for n in solo if n not in CASI]
+        if ignoti or "--parte" in sys.argv:
+            print("ROSSO: --solo vuole i nomi dei casi, per esempio VM41,VM110, e non va con --parte" + (f": non conosco {', '.join(ignoti)}" if ignoti else ""))
+            return 2
     if "--avvelena" in sys.argv:
+        veleni, veleni_js = ([v for v in elenco if not solo or v[0] in solo] for elenco in (VELENI, VELENI_JS))
+        if not veleni and not veleni_js:
+            print(f"ROSSO: nessun veleno per {', '.join(solo)}")
+            return 1
         testo = SCRIPT.read_text(encoding="utf-8")
         buchi = saltati = 0
-        for caso, vecchio, nuovo in VELENI:
+        for caso, vecchio, nuovo in veleni:
             if testo.count(vecchio) != 1:
                 print(f"VELENO {caso} NON ATTACCA: il testo da rompere c'è {testo.count(vecchio)} volte: {vecchio[:60]}")
                 buchi += 1
@@ -5211,7 +5270,7 @@ def main() -> int:
                 buchi += 1
         global MOD_JS
         vero = MOD_JS
-        for caso, nome, vecchio, nuovo in VELENI_JS:
+        for caso, nome, vecchio, nuovo in veleni_js:
             js = (vero / nome).read_text(encoding="utf-8")
             if js.count(vecchio) != 1:
                 print(f"VELENO {caso} NON ATTACCA: in {nome} il testo da rompere c'è {js.count(vecchio)} volte: {vecchio[:60]}")
@@ -5232,10 +5291,10 @@ def main() -> int:
             else:
                 print(f"VELENO {caso} VERDE: il caso non vede la rottura in {nome}: {vecchio[:60]}")
                 buchi += 1
-        tutti = len(VELENI) + len(VELENI_JS) - saltati
+        tutti = len(veleni) + len(veleni_js) - saltati
         print(f"veleni: {tutti - buchi}/{tutti} rossi" + (f" · {saltati} saltati qui" if saltati else ""))
         return 1 if buchi else 0
-    casi, parte = CASI, ""
+    casi, parte = [n for n in CASI if not solo or n in solo], ""
     if "--parte" in sys.argv:
         m = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", (sys.argv + [""])[sys.argv.index("--parte") + 1])
         if not m or int(m[1]) > int(m[2]):

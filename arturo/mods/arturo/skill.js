@@ -39,9 +39,9 @@ export function righe(categorie, trovate, scelta = null) {
 
 // Chi la fa partire. Di serie la persona e Claude: lo dice solo la riga aperta.
 export const CHI = {
-  tutti: { corto: null, lungo: "La attivi tu col comando, oppure Claude da solo quando serve." },
-  persona: { corto: "solo tu", lungo: "La attivi solo tu, col comando: Claude non la fa partire da solo." },
-  claude: { corto: "solo Claude", lungo: "La usa Claude da solo quando serve: il comando non c'è." },
+  tutti: { corto: null, lungo: "La attivi tu col comando, oppure parte da sola quando serve." },
+  persona: { corto: "solo tu", lungo: "La attivi solo tu, col comando: da sola non parte." },
+  claude: { corto: "parte da sola", lungo: "Parte da sola quando serve: il comando non c'è." },
 };
 export const chi = (s) => CHI[s?.chi] ?? CHI.tutti;
 

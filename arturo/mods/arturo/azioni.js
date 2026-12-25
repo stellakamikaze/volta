@@ -4,7 +4,7 @@
 // Ogni gesto che tocca un todo porta il titolo mostrato: se il numero ora indica un altro todo
 // (dopo una rinumerazione), la CLI si ferma invece di scrivere sul todo sbagliato.
 
-export const CHI = [["io", "Claude"], ["tu", "Tu"], ["decidi", "Decidi tu, poi Claude"]];
+export const CHI = [["io", "Arturo"], ["tu", "Tu"], ["decidi", "Decidi tu, poi Arturo"]];
 export const QUANDO = [["oggi", "Oggi"], ["settimana", "Questa settimana"], ["più avanti", "Più avanti"]];
 
 const atteso = (t) => `--titolo-atteso=${t.titolo}`;
@@ -27,7 +27,7 @@ export function ancoraFatti(fatti, ...viste) {
 
 // "Lavoraci": il todo passa in corso prima che Claude parta. /fine lo chiude, o lo rimette da fare
 // se il lavoro non è finito (#4994). Un todo già in corso non si riscrive: null.
-export const inizia = (t) => (t.stato === "in corso" ? null : { argv: ["inizia", String(t.id), atteso(t)], esito: "Claude ci lavora" });
+export const inizia = (t) => (t.stato === "in corso" ? null : { argv: ["inizia", String(t.id), atteso(t)], esito: "Arturo ci lavora" });
 
 // Il contrario di inizia: il todo torna da fare. Anche quando la sessione del piano non nasce (pianoSu di todo.js).
 export const riprendi = (t) => ({ argv: ["riprendi", String(t.id), atteso(t)], esito: "Di nuovo da fare" });
@@ -41,7 +41,7 @@ export function azioni(t) {
     if (chi === t.chi) continue;
     // Un todo da fare dato a Claude parte subito (1/12/2026, #6981); uno fermo aspetta qualcosa e non parte.
     const parte = chi === "io" && t.stato === "da fare";
-    out.push({ id: `chi-${chi}`, gruppo: "Chi lo fa", etichetta: parte ? "Claude, e parte subito" : etichetta, esito: parte ? "Dato a Claude: parte ora" : `Ora lo fa: ${etichetta}`, parte,
+    out.push({ id: `chi-${chi}`, gruppo: "Chi lo fa", etichetta: parte ? "Arturo, e parte subito" : etichetta, esito: parte ? "Dato ad Arturo: parte ora" : `Ora lo fa: ${etichetta}`, parte,
       argv: () => ["modifica", String(t.id), atteso(t), "--chi", chi] });
   }
   for (const [quando, etichetta] of QUANDO) {
@@ -51,7 +51,7 @@ export function azioni(t) {
   }
   if (t.stato === "fermo" || t.stato === "in corso") {
     const fermo = t.stato === "fermo";
-    out.push({ id: "riprendi", gruppo: "Stato", etichetta: fermo ? "Riprendi" : "Claude non ci lavora più", esito: fermo ? "Ripreso" : "Di nuovo da fare",
+    out.push({ id: "riprendi", gruppo: "Stato", etichetta: fermo ? "Riprendi" : "Arturo non ci lavora più", esito: fermo ? "Ripreso" : "Di nuovo da fare",
       argv: () => riprendi(t).argv });
   }
   if (t.stato !== "fermo") {
@@ -92,7 +92,7 @@ export function gestiChecklist(lista, scelte = {}) {
     else if (g === "rimanda") out.push({ n: v.n, esito: "Spostato a più avanti", argv: ["modifica", String(t.id), atteso(t), "--quando", "più avanti"] });
     else if (g === "chi") {
       const chi = t.chi === "io" ? "tu" : "io";
-      out.push({ n: v.n, argv: ["modifica", String(t.id), atteso(t), "--chi", chi], esito: chi === "io" ? "Ora lo fa: Claude" : "Ora lo fai tu" });
+      out.push({ n: v.n, argv: ["modifica", String(t.id), atteso(t), "--chi", chi], esito: chi === "io" ? "Ora lo fa: Arturo" : "Ora lo fai tu" });
     }
   }
   return out;

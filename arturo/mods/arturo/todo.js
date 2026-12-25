@@ -13,9 +13,9 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, spaces, shared, setShared, notify, layout, run } from "herdr";
-import { todo, todoDi, ARTURO_MAX_MS, TUTTI, slug, spazioOvunque, statoSpazio, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
-import { apri, apriPiano, NASCITA_MAX } from "./aperture.js";
-import { ICONA, capsula, colore, gesto, pulsante } from "./comuni.js";
+import { annota, todo, todoDi, ARTURO_MAX_MS, TUTTI, slug, spazioOvunque, statoSpazio, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
+import { apri, apriPiano, pianoDel, NASCITA_MAX } from "./aperture.js";
+import { ICONA, capsula, colore, gesto, nonLetto, pulsante } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PALLINO, ICONA_MISURA } from "./misure.js";
 import { partenza } from "./partenza.js";
 import { FASCE, POI_APERTE, IO_MAX, ALTRE, dividi, ordina, contoGruppo, riassunto } from "./fasce.js";
@@ -28,9 +28,9 @@ import { toccoDoppio, GIUDICE_TOCCO_MS, lascia } from "./sessioni.js";
 const ORDINE = ["tu", "decidi", "io", "fermo"];
 // La casella per segnare fatto un todo: un bersaglio da cliccare, più grande delle icone della scala.
 const CASELLA = 18;
-// Quanto dura al massimo lavoraSu: la scrittura del todo, l'attesa di una sessione che sta già nascendo, poi la nascita
-// della sua. Mandare il testo a una sessione aperta dura meno.
-const LAVORA_MAX = ARTURO_MAX_MS + 2 * NASCITA_MAX;
+// Quanto dura al massimo lavoraSu: la scrittura del todo e il suo ritorno a da fare, l'attesa di una sessione che sta
+// già nascendo, poi la nascita della sua. Mandare il testo a una sessione aperta dura meno.
+const LAVORA_MAX = 2 * ARTURO_MAX_MS + 2 * NASCITA_MAX;
 // Quanto dura al massimo pianoSu su `n` todo di un progetto: ognuno passa in corso e, se la sessione non nasce, torna
 // da fare.
 const pianoMax = (n) => 2 * n * ARTURO_MAX_MS + NASCITA_MAX;
@@ -38,21 +38,30 @@ const pianoMax = (n) => 2 * n * ARTURO_MAX_MS + NASCITA_MAX;
 // Claude parte su un todo del progetto (slug): prima il todo passa in corso, poi Claude parte. Lo usano Lavoraci e
 // il menu "Chi lo fa", che passa dalla barra (#6981). Se il todo è cambiato nel frattempo (codice 2) Claude non
 // parte: lavorerebbe sul todo sbagliato. Con la fonte giù parte lo stesso, e l'avviso lo dice. Un todo già in
-// corso con la sessione aperta porta solo alla sessione.
+// corso con la sessione aperta porta solo alla sessione: quella del piano, se il todo è di un piano ancora aperto. Se il
+// todo non arriva a nessuna sessione torna da fare (#7829).
 export async function lavoraSu(progetto, item) {
   const scelto = { id: item.id, titolo: item.titolo };
   const g = inizia(item);
+  const piano = g ? null : await pianoDel(item.id);
+  if (piano) return run(`arturo.volta-${piano}`);
   if (!g) return apri(progetto, spazioOvunque(progetto) ? undefined : scelto);
   const r = await todo(g.argv);
   setShared("arturo.scritto", Date.now());
   if (!r.ok && r.codice === 2) {
-    notify({ title: "Claude non è partito", body: /cambiat|aspettavi/i.test(r.errore) ? "Questo todo è cambiato nel frattempo: ho riletto l'elenco, riprova." : r.errore, level: "warning" });
+    notify({ title: "Arturo non è partito", body: /cambiat|aspettavi/i.test(r.errore) ? "Questo todo è cambiato nel frattempo: ho riletto l'elenco, riprova." : r.errore, level: "warning" });
     return;
   }
-  if (!r.ok) notify({ title: "Claude parte, ma il todo non risulta in corso", body: r.errore, level: "warning" });
+  if (!r.ok) {
+    annota("todo in corso", r.errore);
+    notify({ title: "Arturo parte, ma il todo non risulta in corso", body: "Non sono riuscito a segnarlo. Il lavoro va avanti lo stesso.", level: "warning" });
+  }
   // scritto: la riga mostrata lo sa prima della rilettura, e un clic in quell'attesa porta solo alla sessione
   else item.stato = "in corso";
-  await apri(progetto, scelto);
+  const e = await apri(progetto, scelto);
+  if (!r.ok || !e?.errore || e.id) return;
+  if ((await todo(riprendi(item).argv)).ok) item.stato = "da fare";
+  setShared("arturo.scritto", Date.now());
 }
 
 // Una sessione nuova con un piano sui todo scelti di un progetto (slug). Come Lavoraci, i todo passano in corso prima
@@ -70,8 +79,9 @@ export async function pianoSu(progetto, items) {
   }
   if (fuori.length) {
     const cambiati = fuori.every((r) => r.codice === 2);
+    if (!cambiati) annota("piano", fuori.find((r) => r.codice !== 2).errore);
     notify({ title: presi.length ? `Il piano parte senza ${fuori.length} todo` : "Il piano non è partito", level: "warning",
-      body: cambiati ? "Sono cambiati nel frattempo: ho riletto l'elenco, riprova con quelli rimasti scelti." : fuori.find((r) => r.codice !== 2).errore });
+      body: cambiati ? "Sono cambiati nel frattempo: ho riletto l'elenco, riprova con quelli rimasti scelti." : "Non riesco a segnarli in corso: riprova fra poco con quelli rimasti scelti." });
   }
   let nata = null;
   if (presi.length) {
@@ -141,7 +151,7 @@ export class Todo {
       if (p !== this.progetto) return;
       if (lista === this.lista.chi) this.lista.prepara(r.json, tutti);
       if (r.ok) { this.vista = r.json; this.errore = null; this.fatti = ancoraFatti(this.fatti, r.json, tutti); this.scartati = ancoraFatti(this.scartati, r.json, tutti); }
-      else this.errore = r.errore;
+      else { if (r.errore !== this.errore) annota("lettura todo", r.errore); this.errore = r.errore; }
       // un errore chiede alla barra di riscrivere arturo.letto al giro dopo, anche coi todo uguali (12/12/2026)
       if (!r.ok && !shared("arturo.todo.errore")) setShared("arturo.todo.errore", true);
       cx.notify();
@@ -158,13 +168,14 @@ export class Todo {
       if (r.ok) notify({ title: "Fatto", body: t.titolo, level: "success", timeout: 4000 });
       else {
         this.fatti.delete(t.id);
-        notify({ title: r.codice === 2 ? "Questo todo è cambiato nel frattempo" : "Non sono riuscito a segnarlo", body: r.codice === 2 ? "Ho riletto l'elenco: riprova." : r.errore, level: "warning" });
+        if (r.codice !== 2) annota("todo fatto", r.errore);
+        notify({ title: r.codice === 2 ? "Questo todo è cambiato nel frattempo" : "Non sono riuscito a segnarlo", body: r.codice === 2 ? "Ho riletto l'elenco: riprova." : "Il todo è ancora da fare: riprova fra poco.", level: "warning" });
       }
       this.carica(cx);
     });
   }
 
-  // Scarta dalla riga: il primo clic chiede "Clicca ancora", il secondo entro due secondi scarta. Un clic solo
+  // Scarta dalla riga: il primo clic chiede "Sì, scarta", il secondo entro due secondi scarta. Un clic solo
   // sbagliato, accanto a Lavoraci, toglierebbe il todo dall'elenco.
   scarta(item, cx) {
     if (this.scartati.has(item.id)) return;
@@ -299,18 +310,18 @@ export class Todo {
     const s = this.spazioDi(item);
     if (!s) return { testo: "In corso, ma la sessione è chiusa: Lavoraci la riapre", colore: "muted" };
     const st = statoSpazio(s);
-    if (st === "blocked") return { testo: "Claude ti aspetta", colore: "blocked" };
-    if (st === "working") return { testo: "Claude ci sta lavorando", colore: "working" };
-    return { testo: "Claude ci lavora", colore: "working" };
+    if (st === "blocked") return { testo: "Arturo ti aspetta", colore: "blocked" };
+    if (st === "working") return { testo: "Arturo ci sta lavorando", colore: "working" };
+    return { testo: "Arturo ci lavora", colore: "working" };
   }
 
   spazioDi(item) {
     return this.altrove(item) ? spazioOvunque(this.progettoDi(item), this.noti) : this.qui();
   }
 
-  // Il pulsante della riga e della scheda in cima: "Vai da Claude" se ci lavora già, altrimenti "Lavoraci".
+  // Il pulsante della riga e della scheda in cima: "Vai da Arturo" se ci lavora già, altrimenti "Lavoraci".
   parola(item) {
-    return item.stato === "in corso" && this.spazioDi(item) ? "Vai da Claude" : "Lavoraci";
+    return item.stato === "in corso" && this.spazioDi(item) ? "Vai da Arturo" : "Lavoraci";
   }
 
   riga(t, item) {
@@ -363,7 +374,7 @@ export class Todo {
   // Scarta e Altro, nella capsula di una riga e nella carta in cima.
   altri(t, item) {
     const conferma = this.daConfermare(item);
-    return [gesto(t, `tx-${item.id}`, conferma ? "Clicca ancora" : "Scarta", (_e, cx) => this.scarta(item, cx), conferma ? t.blocked : null),
+    return [gesto(t, `tx-${item.id}`, conferma ? "Sì, scarta" : "Scarta", (_e, cx) => this.scarta(item, cx), conferma ? t.blocked : null),
       gesto(t, `m-${item.id}`, "Altro", () => apriMenu(item, this.progettoDi(item)))];
   }
 
@@ -476,13 +487,14 @@ export class Todo {
     const scelta = this.piedeScelta(t);
     let corpo;
     if (!this.progetto) corpo = lista ? null : this.vuoto(t, "Apri un progetto a sinistra: qui vedi cosa c'è da fare e chi lo fa.");
-    else if (this.errore) corpo = this.vuoto(t, `Non riesco a leggere i todo: ${this.errore}`);
+    else if (this.errore) corpo = div().id("todo-errore").px(MARGINE + SPAZIO.m).py(SPAZIO.m + 2)
+      .child(nonLetto(t, "todo-riprova", "Non riesco a leggere i todo adesso.", (_e, cx) => { this.errore = null; cx.notify(); this.carica(cx); }, this.errore));
     else if (!this.vista) corpo = this.vuoto(t, "Leggo i todo…");
     else {
       const gruppi = ORDINE.map((tipo) => [tipo, (this.vista.gruppi ?? []).find((g) => g.tipo === tipo)?.todo?.filter((x) => x.id !== primo?.todo.id) ?? []]).filter(([, l]) => l.length);
       corpo = gruppi.length
         ? v_flex().gap(SPAZIO.m).children(gruppi.map(([tipo, l]) => this.gruppo(t, tipo, l)))
-        : cima ? null : this.vuoto(t, "Niente da fare qui. Quando tu o Claude aggiungete un todo, compare in questo pannello.");
+        : cima ? null : this.vuoto(t, "Niente da fare qui. Quando tu o Arturo aggiungete un todo, compare in questo pannello.");
     }
     // Il pannello ha il raggio del riquadro della sessione (radius 10 in layouts/arturo.json); titolo,
     // carta in cima, gruppi e righe partono tutti da MARGINE + SPAZIO.m, come nella colonna di sinistra.

@@ -22,7 +22,7 @@ export const giudice = {
     if (this.giudicando && !appesa(this.giudicando, tettoDi("giudice"))) return;
     const stato = giudiceDopo(statoGiudice(this.dati?.macchine));
     const mm = (this.dati?.macchine ?? []).filter((m) => !m.irraggiungibile && (m.giudice === "acceso" || m.giudice === "spento"));
-    if (!mm.length) return notify({ title: "Il giudice dei permessi non si vede", body: "Nessuna macchina dice se il giudice è acceso: aggiorna il mod.", level: "warning" });
+    if (!mm.length) return notify({ title: "Non so chi decide i permessi", body: "Nessuna macchina lo dice: aggiorna Volta.", level: "warning" });
     const fuori = (this.dati?.macchine ?? []).filter((m) => m.irraggiungibile);
     const mio = (this.giudicando = Date.now());
     cx.spawn(async (cx) => {
@@ -89,7 +89,7 @@ export const giudice = {
     const s = k ? this.trovaId(k) : davanti ? this.trovaId(`${davanti.host ?? "qui"}:${davanti.id}`) : null;
     if (!s) return notify({ title: "Nessuna sessione davanti", body: "La checklist è quella della sessione nella scheda in primo piano.", level: "info", timeout: 4000 });
     // senza ripartenza la lista sono i task del progetto della sessione (checklist.js); senza progetto non c'è
-    if (!vociRipartenza(s.ripartenza).length && !s.progetto) return notify({ title: `${titolo(s)} non ha una checklist`, body: "La checklist viene dalla ripartenza di /inizio o dai task del progetto: questa sessione non ha un progetto.", level: "info", timeout: 5000 });
+    if (!vociRipartenza(s.ripartenza).length && !s.progetto) return notify({ title: `${titolo(s)} non ha una checklist`, body: "La checklist viene dalla ripartenza di /inizio o dai todo del progetto: questa sessione non ha un progetto.", level: "info", timeout: 5000 });
     const mandata = checklistMandata(s, shared("arturo.checklist.mandate"));
     apriChecklist({ chiave: chiave(s), sessionId: s.sessionId, titolo: titolo(s), progetto: s.progetto ?? null, ripartenza: mandata ? null : s.ripartenza });
   },
@@ -169,7 +169,7 @@ export const giudice = {
       registraRisposta(rigaRisposta(c, p?.scelta ?? testo, "permesso", "aperta", null, p?.nota));
       return;
     }
-    if (!schedeRisposta(s)) this.premi(s, cx);
+    if (!schedeRisposta(s)) this.premi(s, cx, true);
     cx.spawn(async (cx) => {
       let r;
       try { r = await rispondiPermesso(s, c, g); } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 160) }; }

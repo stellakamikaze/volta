@@ -35,9 +35,9 @@ import { avvisoCore, conAgenti, firmaAgenti, conStatiHook, statiHookVivi } from 
 import { LETTURA_UF_MS, gruppiOrchestra } from "./sessioni.js";
 import { apriSessione, spostaScheda, riprendiSu, conArturo } from "./aperture.js";
 import { portaNome, portaInizio, leggiScartate } from "./risposte.js";
-import { terminale } from "./casa.js";
+import { scopriScheda } from "./casa.js";
 import { tettoDi, entroDi, appesa, liberaAppese, lascia, dormito, dormitiDa, SPOSTA_MAX_MS, lavoriInCorso, occupatoDa } from "./sessioni.js";
-import { congedo, OGNI_ANNULLO } from "./congedo.js";
+import { congedo, OGNI_ANNULLO, DATI_VECCHI_MS } from "./congedo.js";
 import { codasposta, OGNI } from "./codasposta.js";
 import { giudice } from "./giudice.js";
 import { vista } from "./vista.js";
@@ -197,7 +197,8 @@ export class Volta {
     this.micScript = null; // volta_microfono.py, se c'è
     this.micLavora = false;
     this.schede = null;    // { indirizzo: sessione } al giro di prima: una che sparisce è una scheda chiusa
-    this.congedo = {};     // chiave -> true mentre un passo del congedo lavora
+    this.congedo = {};     // chiave -> ora di partenza mentre un passo del congedo lavora
+    this.lettaDa = 0;      // quando è partita l'ultima lettura buona dell'elenco; 0: nessuna da quando il mod è acceso
     this.entrano = new Map(); // chiave -> { fase, ritardo } delle righe che entrano in dissolvenza (#5410)
     this.escono = {};      // chiave -> true mentre la riga di una sessione in congedo si dissolve
     this.noteScript = null; // volta_note.py, se c'è: le note della finestra uguali su tutte le macchine
@@ -365,7 +366,7 @@ export class Volta {
   // I congedi rimasti a metà di questa macchina (congediOrfani di sessioni.js): uno alla volta, stop se è
   // ancora viva, rm se è ferma. Un rm rifiutato (un worktree con modifiche) si dice una volta e la riga resta.
   async chiudiOrfani(cx) {
-    if (this.orfaniLavora || !this.dati) return;
+    if (this.orfaniLavora || !this.dati || Date.now() - this.lettaDa > DATI_VECCHI_MS) return;
     const conScheda = this.conScheda();
     this.orfaniNo = this.orfaniNo ?? new Set();
     const p = congediOrfani(this.dati, this.congedi(), Date.now(), conScheda).find((x) => !this.orfaniNo.has(chiave(x.s)));
@@ -921,7 +922,8 @@ export class Volta {
         // La lettura ha la sua guardia, letturaDa di leggiSenzaFermarsi.
         if (this.giroN === giro) this.inCorso = false;
         await this.leggiSenzaFermarsi(cx);
-        if (!this.errore) this.lettaDa = t0; // quando è partita l'ultima lettura buona (riagganciaDavanti)
+        // quando è partita l'ultima lettura buona (riagganciaDavanti, e DATI_VECCHI_MS di congedo.js)
+        if (!this.errore && !this.letturaErrore) this.lettaDa = t0;
         registra("giro lettura", { ms: Date.now() - t1, livello: "debug" });
       } finally {
         if (this.giroN === giro) this.inCorso = false;
@@ -988,12 +990,15 @@ export class Volta {
     notify({ title: `${titolo(s)} non si apre`, body: testo, level: "warning" });
   }
 
-  // Il clic su una sessione: aggancia, sposta e poi aggancia, oppure dice perché no.
-  premi(s, cx) {
+  // Il clic su una sessione: aggancia, sposta e poi aggancia, oppure dice perché no. Il Direttore o le tessere
+  // coprirebbero la scheda: quando la sessione si apre se ne vanno (#7829). `resta`: Approva e Nega dal Direttore, che
+  // aprono la scheda solo per leggerla.
+  premi(s, cx, resta = false) {
+    const avanti = () => { if (!resta) scopriScheda(); };
     // un secondo clic mentre il primo lavora non lancia un secondo aggancio nella stessa scheda
     if (this.sposto[chiave(s)] || this.apro[chiave(s)]) return;
     // Durante la veglia la scheda c'è già: il clic la porta davanti (prima si perdeva in silenzio per 6 s)
-    if (this.veglio[chiave(s)]) { if (typeof this.veglio[chiave(s)] === "string") mostra(this.veglio[chiave(s)]); return; }
+    if (this.veglio[chiave(s)]) { if (typeof this.veglio[chiave(s)] === "string") { avanti(); mostra(this.veglio[chiave(s)]); } return; }
     // Durante uno Sposta l'aggancio riaccenderebbe la copia di partenza dopo claude stop: la stessa
     // conversazione resterebbe viva su due macchine (#5635). La scheda d'arrivo la apre la fine di Sposta.
     if (this.faccio[chiave(s)] === "sposta") return this.avvisa(s, `La sposto su ${nomeMacchina(this.spostoSu?.[chiave(s)] ?? "qui")}…`, cx);
@@ -1001,12 +1006,14 @@ export class Volta {
     delete this.avvisi[chiave(s)];
     let d = clic(s);
     // il core non ha vivo il terminale che la ospita: vale la regola di un'interattiva in un Terminale
-    if (d.azione === "mostra") { if (mostra(d.terminale) || daiScheda(s, d.terminale)) return; d = clic({ ...s, terminale: null }); }
+    if (d.azione === "mostra") { if (mostra(d.terminale) || daiScheda(s, d.terminale)) return avanti(); d = clic({ ...s, terminale: null }); }
     if (d.azione === "no") return this.avvisa(s, d.motivo, cx);
     if (d.azione === "aggancia" && this.fuori(s, secondo, cx)) return;
+    if (d.azione === "aggancia") avanti();
     if (d.azione === "aggancia") return this.apri(s, d.argv, false, cx);
     // senza teletrasporto.py nessuno sa scrivere /bg nel Terminale di quella sessione
     if (!this.sposta) return this.avvisa(s, "È aperta in un Terminale: aprila da lì.", cx);
+    avanti();
     const mioSposto = (this.sposto[chiave(s)] = Date.now());
     cx.notify();
     cx.spawn(async (cx) => {
@@ -1105,7 +1112,7 @@ export class Volta {
     cx.notify();
     cx.timer.after(GIRO_MS + 50, (cx) => cx.notify());
     // la scheda di una sessione chiusa o di una macchina giù: davanti e basta, niente da riagganciare
-    if (id?.startsWith(SCHEDA)) { mostra(id.slice(SCHEDA.length)); return; }
+    if (id?.startsWith(SCHEDA)) { scopriScheda(); mostra(id.slice(SCHEDA.length)); return; }
     const s = id ? sessioni.find((x) => chiave(x) === id) : null;
     if (s) { this.scopri(s); this.premi(s, cx); }
     else notify({ title: "Nessuna sessione da aprire", body: "L'elenco non ha sessioni che un tasto può mostrare.", level: "info", timeout: 3000 });

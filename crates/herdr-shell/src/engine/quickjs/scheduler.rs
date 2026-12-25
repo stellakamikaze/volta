@@ -425,7 +425,8 @@ pub(crate) fn cancel_application_generation(generation: &Rc<ApplicationGeneratio
             }
         }
     });
-    if !stranded.is_empty() {
+    // VOLTA (#7300): a copy closed on purpose, like a dialog with a timer, is not a reload.
+    if !stranded.is_empty() && generation.close_deadline.get().is_none() {
         let summary = stranded.iter().map(|(api, n)| format!("{n} {api}")).collect::<Vec<_>>().join(", ");
         tracing::warn!("a reload stranded script tasks that will never settle ({summary}); re-register background work from init()");
     }

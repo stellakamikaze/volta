@@ -579,12 +579,14 @@ fn unpack(url: &str, sha: &str, work: &Path, release: bool) -> Result<PathBuf, S
     if sha256(&bytes) != sha.to_ascii_lowercase() {
         return Err("the download is damaged (checksum mismatch)".into());
     }
-    // Volta (#6244): nothing is written until every path is inside the app's own folder.
-    let listing = crate::spawn::command(system("tar")).arg("-tzf").arg(&tarball).stdin(Stdio::null()).output().map_err(|e| format!("tar: {e}"))?;
-    if !listing.status.success() {
-        return Err(format!("tar: {}", String::from_utf8_lossy(&listing.stderr).trim()));
+    // Volta (#6244): nothing is written until every path is inside the app's own folder, and none is a link (#6901).
+    for (list, check) in [("-tzf", archive_paths as fn(&str) -> Result<(), String>), ("-tvzf", archive_links)] {
+        let listing = crate::spawn::command(system("tar")).arg(list).arg(&tarball).stdin(Stdio::null()).output().map_err(|e| format!("tar: {e}"))?;
+        if !listing.status.success() {
+            return Err(format!("tar: {}", String::from_utf8_lossy(&listing.stderr).trim()));
+        }
+        check(&String::from_utf8_lossy(&listing.stdout))?;
     }
-    archive_paths(&String::from_utf8_lossy(&listing.stdout))?;
     run(crate::spawn::command(system("tar")).arg("-xzf").arg(&tarball).arg("-C").arg(work))?;
     let app = packed_in(work);
     if cfg!(target_os = "macos") {
@@ -618,6 +620,15 @@ fn archive_paths(listing: &str) -> Result<(), String> {
         return Err("the download is empty".into());
     }
     Ok(())
+}
+
+/// Volta (#6901): a release archive has no links. One that points outside would put the files listed under it there,
+/// with every path still inside the app. In `tar -tvzf` a symlink's line starts with `l`, a hard link's with `h`.
+fn archive_links(listing: &str) -> Result<(), String> {
+    match listing.lines().find(|line| line.starts_with(['l', 'h'])) {
+        Some(line) => Err(format!("the download has a link: {line}")),
+        None => Ok(()),
+    }
 }
 
 /// Volta (#6244): the codesign requirement of its builds, the identifier and the fingerprint of the
@@ -766,12 +777,19 @@ pub(crate) fn newer(a: &str, b: &str) -> bool {
 /// A receipt is published only after the archive and its executable were verified.
 /// Legacy stages without one are left for the normal checker to download again.
 fn staged_version(root: &Path) -> Option<String> {
+    staged_in(root, RELEASE)
+}
+
+/// Volta (#6901): the stage waits next to the app for hours, so a release build checks its signature again before
+/// running it. `release` as in `unpack`.
+fn staged_in(root: &Path, release: bool) -> Option<String> {
     let staged = beside(root, ".new");
     let receipt = beside(root, ".new.json");
     let version = std::fs::read(&receipt).ok().and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
         .and_then(|value| value["version"].as_str().map(str::to_owned));
     let version = version?;
-    if version_of(&staged).as_deref() != Some(&version) {
+    let signed = !(release && cfg!(target_os = "macos")) || verify_command(&staged).output().is_ok_and(|out| out.status.success());
+    if !signed || version_of(&staged).as_deref() != Some(&version) {
         tracing::warn!("update: staged executable does not match its verified manifest; discarding it");
         let _ = std::fs::remove_file(receipt);
         let _ = std::fs::remove_dir_all(staged);
@@ -1616,6 +1634,50 @@ mod tests {
         }
         assert_eq!(archive_paths(""), Err("the download is empty".into()));
         assert_eq!(archive_paths("./\n"), Err("the download is empty".into()));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_package_with_a_link_is_refused_before_unpacking() {
+        let work = std::env::temp_dir().join(format!("herdr-archive-links-{}", std::process::id()));
+        for kind in ["symlink", "hardlink"] {
+            let from = work.join(kind).join("from");
+            let to = work.join(kind).join("to");
+            std::fs::create_dir_all(from.join(PACKED)).unwrap();
+            std::fs::create_dir_all(&to).unwrap();
+            std::fs::write(from.join(PACKED).join("a"), "a").unwrap();
+            let link = from.join(PACKED).join("b");
+            if kind == "symlink" { std::os::unix::fs::symlink("/tmp", link).unwrap() } else { std::fs::hard_link(from.join(PACKED).join("a"), link).unwrap() }
+            let archive = work.join(kind).join("x.tar.gz");
+            run(Command::new("tar").arg("-czf").arg(&archive).arg("-C").arg(&from).arg(PACKED)).unwrap();
+            let sha = sha256(&std::fs::read(&archive).unwrap());
+            let err = unpack(&format!("file://{}", archive.display()), &sha, &to, true).unwrap_err();
+            assert!(err.starts_with("the download has a link:"), "{kind}: {err}");
+            assert!(!to.join(PACKED).exists(), "{kind}: unpacked");
+        }
+        std::fs::remove_dir_all(work).unwrap();
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_release_never_runs_a_stage_volta_did_not_sign() {
+        let work = std::env::temp_dir().join(format!("herdr-stage-signature-{}", std::process::id()));
+        let root = work.join(PACKED);
+        let staged = beside(&root, ".new");
+        let receipt = beside(&root, ".new.json");
+        let ran = work.join("ran");
+        std::fs::create_dir_all(exe_in(&staged).parent().unwrap()).unwrap();
+        write_version_script(&exe_in(&staged), "9.9.9");
+        // In a child, like write_version_script.
+        run(Command::new("sh").args(["-c", "printf \"touch '%s'\\n\" \"$2\" >> \"$1\"", "sh"]).arg(exe_in(&staged)).arg(&ran)).unwrap();
+        std::fs::write(&receipt, r#"{"version":"9.9.9"}"#).unwrap();
+        assert_eq!(staged_in(&root, false).as_deref(), Some("9.9.9"));
+        assert!(ran.exists());
+        std::fs::remove_file(&ran).unwrap();
+        assert_eq!(staged_in(&root, true), None);
+        assert!(!ran.exists(), "an unsigned stage ran");
+        assert!(!staged.exists() && !receipt.exists());
+        std::fs::remove_dir_all(work).unwrap();
     }
 
     #[cfg(target_os = "macos")]

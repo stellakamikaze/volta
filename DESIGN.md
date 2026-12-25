@@ -234,6 +234,8 @@ I corpi vengono da `TESTO` in `misure.js`. Il codice non imposta `line_height`: 
 - **Nota** (Atkinson Next, 11,5 px, `TESTO.nota`): il tasto nel campo Cerca, i conti, la macchina sotto il titolo di una riga, la versione del mod.
 
 ### Named Rules
+**The Una Parola Per Concetto Rule** (25/12/2026, #7138). Nei testi a schermo: **todo** (non task, cose da fare), **comando** (non gesto), **richiesta** per ⌘N (non compito), **Copia la conversazione** (non Fork), **versione** (non mod, core), **appunti delle sessioni** (non handoff). L'assistente si chiama **Arturo**, Claude solo per chi usa Volta senza Arturo (`assistente()` di `sessioni.js`), e "Claude Code" resta il nome del programma. "Chiudi con /fine" resta per chi ha Arturo. Un errore è una frase con Riprova (`nonLetto()`), e il messaggio grezzo va nel registro (`annota()`). HZ442 e HZ443 lo controllano.
+
 **The Archivo Per I Nomi Rule.** Arturo Archivo scrive solo nomi: il marchio, il titolo di una vista, di un progetto, di un gruppo. Una frase non usa mai Archivo.
 
 **The Grassetto Per Le Intestazioni Rule.** Il semibold di Atkinson segna il testo del pulsante forte e un'intestazione breve: il titolo di un gruppo di Da fare, di una carta, di una nota, di un suggerimento. Una frase di testo resta regular: la gerarchia la fanno corpo e colore.
@@ -300,7 +302,7 @@ Diretti e bassi: un'icona e un verbo. `pulsante()` e `pulsanteIcona()` in `comun
 - **Comando in carattere fisso:** la carta di un permesso nel Direttore mostra il comando in Atkinson Hyperlegible Mono 12,5 su `background`, bordo `border`, raggio 6, padding 10 e 8: è codice, non decorazione.
 - **Primary (forte):** fondo `accent`, testo `accent_foreground` in semibold. Al passaggio l'opacità scende a 0,9. Uno solo per zona: Nuova richiesta nella colonna, Lavoraci in "Da dove partire", nel Direttore l'azione della riga scelta (Approva, "Rispondi: …", Apri la sessione), alta 28 col tasto dentro a 11,5 e opacità 0,7.
 - **Tasto nel pulsante:** nel Direttore il tasto sta dentro il pulsante, a destra del testo, in `nota` e `dim` ("Nega 2", "Scrivi N"): non c'è una riga dei tasti in testa.
-- **Quieto:** senza bordo, testo `muted` che diventa `foreground` col fondo `hover`. Per i gesti che servono di rado, in fondo alla riga scelta del Direttore (Nota, Già fatto, Scarta) e per "Decidi tu i permessi" in testa.
+- **Quieto:** senza bordo, testo `muted` che diventa `foreground` col fondo `hover`. Per i gesti che servono di rado, in fondo alla riga scelta del Direttore (Nota, Già fatto, Scarta).
 - **Secondary:** bordo 1 px `border`, testo `foreground`, fondo `hover` al passaggio. Grande: padding 12, gap 8, icona 16, testo `corpo`. Piccolo: padding 10, gap 6, icona 14, testo `etichetta`.
 - **Capsula** (`capsula()` e `gesto()` in `comuni.js`, 22/12/2026): i comandi di una riga compaiono sotto il puntatore, sopra la riga, in un riquadro solo su `popover` col bordo `border`, padding e gap 2. Dentro, gesti di solo testo alti 24, padding 8, senza bordo, in `muted`; il gesto principale in `accent`, quello che aspetta il secondo clic in `blocked`. La usano le righe delle sessioni (Altro, X) e quelle di Da fare (Lavoraci, Scarta, Altro).
 - **Solo icona:** quadrato 36 o 28, raggio 8, icona 16, testo `muted` che diventa `foreground` col fondo `hover`. Il nome sta nel suggerimento e nella lettura a voce (`accessibility_label`). Può portare un conto in `accent` a 11,5 o un pallino di 7 px nell'angolo (`segnale`).

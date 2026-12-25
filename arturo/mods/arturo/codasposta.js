@@ -59,7 +59,7 @@ export const codasposta = {
   spostaTutto(macchina, cx) {
     const l = spostabili(this.vis()?.sessioni ?? [], macchina);
     const prese = l.filter((s) => this.spostaId(macchina, chiave(s), cx, true));
-    if (!prese.length) return notify({ title: "Niente da spostare", body: `Nessuna sessione in background da portare su ${nomeMacchina(macchina)}.`, level: "info", timeout: 4000 });
+    if (!prese.length) return notify({ title: "Niente da spostare", body: `Nessuna sessione da portare su ${nomeMacchina(macchina)}.`, level: "info", timeout: 4000 });
     const alLavoroOra = prese.filter(alLavoro).length;
     notify({ title: `Sposto ${prese.length === 1 ? "1 sessione" : `${prese.length} sessioni`} su ${nomeMacchina(macchina)}`,
       body: `Una alla volta${alLavoroOra ? `; ${alLavoroOra} a metà lavoro, che riprende di là` : ""}.`, level: "info", timeout: 6000 });

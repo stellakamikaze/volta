@@ -11,7 +11,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, shared, setShared, run, readTextFile, appHome, layout } from "herdr";
 import { comandoConversazione } from "./comandi.js";
 import { ICONA, punto, colore, tasti } from "./comuni.js";
-import { tessere, passo, colonne, iniziali, tinta, immagine, senzaTessere, alterna, fino, azioniScelta, STACK, TERMINALE, GAP, MIN_W } from "./tessere.js";
+import { tessere, passo, colonne, iniziali, tinta, immagine, senzaTessere, alterna, fino, azioniScelta, nodoLayout, STACK, TERMINALE, CASA, CODA, GAP, MIN_W } from "./tessere.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { apriMenuTessera } from "./menusessione.js";
 import { COMANDO_DOPPIONI, COMANDO_NUOVO_PROGETTO, comandoUnisci, comandoElimina, comandoLottoProva, comandoRinomina, MISCELLANEA, sa } from "./sessioni.js";
@@ -34,6 +34,10 @@ export const FIGURA_VUOTO = (t) => `mods/arturo/img/vuoto-${temaChiaro(t) ? "chi
 export const NATA_DA_CMD_T = 5000;
 
 export const terminale = () => { if (!senzaTessere(layout())) run("layout.select", { stack: STACK, child: TERMINALE }); };
+
+// Col Direttore o le tessere davanti torna al terminale, altrimenti non fa niente: è il passo prima di mostrare una
+// scheda, che resterebbe coperta (#7829).
+export const scopriScheda = () => { if ([CASA, CODA].includes(nodoLayout(layout(), STACK)?.active)) terminale(); };
 
 export class Casa {
   init(_p, cx) {
@@ -150,7 +154,7 @@ export class Casa {
       if (tt.tipo === "nuova") {
         return v_flex().w(w).h(h).items_center().justify_center().gap(SPAZIO.m).bg(t.raised)
           .child(svg(ICONA("square-pen")).size(28).text_color(t.accent))
-          .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(`${tasti().tessere} poi Invio`));
+          .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(tasti().compito));
       }
       const img = immagine(tt.chiave, this.arrivate);
       if (img) return image(img).w(w).h(h);
@@ -190,7 +194,7 @@ export class Casa {
           .child(h_flex().gap(SPAZIO.m).items_center()
             .when(tt.tipo !== "nuova", (el) => el.child(punto(f ? colore(t, f.colore) : t.border, PALLINO)))
             .child(div().flex_1().truncate().text_size(TESTO.etichetta).text_color(f ? colore(t, f.colore) : t.muted)
-              .child(tt.tipo === "nuova" ? "Una sessione di Claude da zero" : f?.testo ?? ""))));
+              .child(tt.tipo === "nuova" ? "Una sessione da zero" : f?.testo ?? ""))));
     };
 
     // Ricerca senza risultati: la figura dello schedario (scripts/volta-figura-vuoto.mjs), col tema della

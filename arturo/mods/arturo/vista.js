@@ -5,7 +5,7 @@
 
 // conArturo di sessioni.js prende le capacità; quello di aperture.js prende config(), e con le capacità cadeva (#7506)
 import { chiudiCon, conArturo } from "./sessioni.js";
-import { ANNULLA_MS, CAMBIA, GESTI_MAX, SOLO_MENU, anteprima, arrivoTrascino, azioni, chiave, chiusa, corrente, dettaglio, gruppi, inAnnullo, inAttesa, leggiCambio, menu, mia, mosso, mostrate, motoRiga, nomeProgetto, progettiNoti, progettoApribile, progettoDi, sbirciabile, sessioneDavanti, sessioneDi, titolo, xRiga } from "./sessioni.js";
+import { ANNULLA_MS, CAMBIA, GESTI_MAX, RICLIC_MS, SOLO_MENU, anteprima, arrivoTrascino, azioni, chiave, chiusa, corrente, dettaglio, gruppi, inAnnullo, inAttesa, leggiCambio, menu, mia, mosso, mostrate, motoRiga, nomeProgetto, progettiNoti, progettoApribile, progettoDi, sbirciabile, sessioneDavanti, sessioneDi, titolo, xRiga } from "./sessioni.js";
 import { ICONA, capsula, colore, gesto, motoDi, movimento, segno, tasti } from "./comuni.js";
 import { ICONA_MISURA, MARGINE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
 import { apriSposta, perSposta } from "./sposta.js";
@@ -23,7 +23,7 @@ import { terminale } from "./casa.js";
 import { CASA, CODA, STACK, nodoLayout } from "./tessere.js";
 
 export const FATTO = { stop: "Fermata: un clic la riapre.", respawn: "Riavviata.", rm: "Eliminata.",
-  chiudi: "Chiusa: Claude salva con /fine, poi si ferma.", duplica: "Duplicata: la sessione nuova è nella sua scheda.",
+  chiudi: "Chiusa: Arturo salva con /fine, poi si ferma.", duplica: "La sessione nuova è nella sua scheda.",
   fork: "Copiata: la copia è nella sua scheda." };
 
 // La frase della riga mentre un gesto del menu lavora, e quella che resta qualche secondo a gesto fatto.
@@ -33,7 +33,7 @@ export const SPOSTA_SENZA_ARTURO = "Spostare una sessione in un progetto chiede 
 // Un gesto durante la riapertura del giro (allineaSpazi): prima si perdeva in silenzio (#7506).
 export const RIAPRO = "La sua scheda si sta riaprendo nel progetto giusto: riprova fra poco.";
 
-export const LAVORO = { chiudi: "La chiudo…", duplica: "La duplico…", fork: "Copio la conversazione…", nome: "Cambio il nome…", progetto: "Cambio il progetto…" };
+export const LAVORO = { chiudi: "La chiudo…", duplica: "Apro la sessione nuova…", fork: "Copio la conversazione…", nome: "Cambio il nome…", progetto: "Cambio il progetto…" };
 
 // Il font del terminale come lo dicono le impostazioni (font del layout), per lo schermo di claude logs
 // nel riquadro dei gesti: prima era scritto qui fisso (fase 4, #5371).
@@ -48,7 +48,7 @@ export const vista = {
   altroId(id, cx) {
     const s = this.trovaId(id);
     if (!s) return;
-    if (!azioni(s).length) return notify({ title: "Niente gesti su questa sessione", body: "Altro c'è solo sulle sessioni in background.", level: "warning" });
+    if (!azioni(s).length) return notify({ title: "Questa sessione non ha altri comandi", body: "Gira in un Terminale fuori da Volta: da qui si apre e basta.", level: "warning" });
     this.menu = this.menu === chiave(s) ? null : chiave(s);
     this.scopri(s);
     cx.notify();
@@ -73,7 +73,7 @@ export const vista = {
     if (!s) return;
     const voci = menu(s).concat(azioni(s).filter((x) => x.verbo === "stop"));
     const a = voci.find((x) => x.verbo === verbo);
-    if (!a) return notify({ title: `${verbo}: gesto che qui non c'è`, body: `Su questa sessione: ${voci.map((x) => x.verbo).join(", ") || "nessuno"}.`, level: "warning" });
+    if (!a) return notify({ title: "Questo comando qui non c'è", body: voci.length ? `Su questa sessione: ${voci.map((x) => x.testo).join(", ")}.` : "Questa sessione si apre e basta.", level: "warning" });
     if (verbo in CAMBIA) return this.chiedi(s, CAMBIA[verbo]);
     // Sposta su… del menu: il popup delle macchine (sposta.js), per la copia che l'elenco mostra.
     if (verbo === "sposta") return apriSposta(perSposta(this.vistaId(id) ?? s));
@@ -204,10 +204,10 @@ export const vista = {
           : await azioneSessione(s, a.verbo);
       } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 120) }; }
       delete this.faccio[k];
-      // Duplica e Fork dicono sempre com'è andata anche fuori dalla riga: la copia nasce in un'altra
+      // Nuova richiesta qui e Copia la conversazione dicono sempre com'è andata anche fuori dalla riga: la copia nasce in un'altra
       // scheda, e un errore sulla sola riga passava inosservato (12/11/2026).
       if (a.verbo === "duplica" || a.verbo === "fork") notify(r.errore
-        ? { title: a.verbo === "fork" ? "Fork non riuscito" : "Duplica non riuscita", body: r.errore, level: "warning" }
+        ? { title: a.verbo === "fork" ? "La conversazione non si è copiata" : "La sessione nuova non è partita", body: r.errore, level: "warning" }
         : { title: FATTO[a.verbo], body: titolo(s), level: "info", timeout: 4000 });
       if (r.errore) this.avvisa(s, `Non riesco: ${r.errore}`, cx);
       else if (a.verbo === "logs") this.anteprime[k] = r.righe?.length ? r.righe : ["(niente da mostrare)"];
@@ -218,7 +218,7 @@ export const vista = {
         // senza Arturo anche la macchina giù non promette /fine, come chiudiCon (12/12/2026)
         const giu = `Chiusa: ${s.macchina ?? "la sua macchina"} non risponde`;
         if (a.verbo === "chiudi") notify({ title: titolo(s), level: "info", timeout: 5000,
-          body: (s.vecchia ? (conArturo(shared("arturo.capacita")) ? `${giu}, Claude salva con /fine e si ferma quando torna.` : `${giu}, la sessione si ferma quando torna e la conversazione resta.`)
+          body: (s.vecchia ? (conArturo(shared("arturo.capacita")) ? `${giu}, Arturo salva con /fine e si ferma quando torna.` : `${giu}, la sessione si ferma quando torna e la conversazione resta.`)
             : chiudiCon(FATTO.chiudi, shared("arturo.capacita")))
             + (inAnnullo(this.congedi()[chiave(s)]) ? ` Fra ${Math.round(ANNULLA_MS / 1000)} s: per annullare clicca la riga o premi ${tasti().annulla}.` : "") });
         if (a.verbo === "rm") this.menu = null;
@@ -284,7 +284,7 @@ export const vista = {
       : LAVORO[this.faccio[k]];
     const d = sposto ? { testo: "La sposto nella finestra…", colore: "working" }
       : apro ? { testo: "La apro…", colore: "working" }
-      : this.veglio[k] ? { testo: "Aperta: guardo se Claude resta nella scheda…", colore: "working" }
+      : this.veglio[k] ? { testo: "Aperta: controllo che resti nella scheda…", colore: "working" }
       : lavoro ? { testo: lavoro, colore: "working" }
       : s.annullo ? { testo: s.annullo, colore: "accent" } : dettaglio(s, modo);
     const avviso = this.avvisi[chiave(s)];
@@ -293,9 +293,9 @@ export const vista = {
     // la riga di una sessione appena chiusa (#5883): niente "Altro" e niente X, il clic annulla la chiusura
     const az = s.annullo ? [] : azioni(s);
     const aperto = this.menu === k && az.length > 0;
-    // La X compare col puntatore sopra la riga, e il primo clic chiede la conferma (xRiga di sessioni.js).
-    // Su una sessione viva chiude con /fine e la toglie dall'elenco, come ⌘W (12/11/2026); su una
-    // chiusa o in errore la elimina (claude rm, lo stesso Elimina di "Altro"). Sta sopra la riga: il titolo
+    // La X compare col puntatore sopra la riga (xRiga di sessioni.js). Su una sessione viva chiude con /fine, come ⌘W
+    // (12/11/2026), e la riga dice come annullare; su una chiusa o in errore la elimina col secondo clic (claude rm, lo
+    // stesso Elimina di "Altro"). Sta sopra la riga: il titolo
     // non va a capo in modo diverso quando appare.
     const xa = s.annullo ? null : xRiga(s);
     if (xa) Object.assign(xa, chiudiCon(xa, shared("arturo.capacita")));
@@ -329,7 +329,7 @@ export const vista = {
         else if (this.sopra === k) {
           this.sopra = null;
           // Una conferma chiesta dalla X e lasciata lì non resta armata; quella del pannello sì.
-          if ((this.chiedo[k] === "rm" || this.chiedo[k] === "chiudi") && this.menu !== k) delete this.chiedo[k];
+          if (this.chiedo[k] === "rm" && this.menu !== k) delete this.chiedo[k];
         }
         if (this.sopra !== prima || this.chiedo[k] !== chiesto) cx.notify();
       })
@@ -341,7 +341,8 @@ export const vista = {
           .on_click((e, cx) => {
             if (this.trascino?.mosso || Date.now() - this.trascinata < 500) return;  // un trascinamento non apre
             contaUso("sessione"); // anche il clic su una scheda già aperta, che il registro non vede (#7503)
-            if (s.annullo) return this.annulla(k, cx);
+            // il secondo clic di un doppio clic sulla X cade sulla riga, che annullerebbe la chiusura
+            if (s.annullo) return Date.now() - (this.congedi()[k]?.da ?? 0) < RICLIC_MS ? undefined : this.annulla(k, cx);
             return e?.click_count >= 2 ? this.chiedi(s, "nome") : this.premi(s, cx);
           })
           .child(div().pt(6).child(vivo || sposto || apro || lavoro || this.veglio[k] ? segno(colore(t, d.colore), motoDi(d.colore)) : div().size(8).flex_none()))
@@ -440,7 +441,7 @@ export const vista = {
     if (!this.dati) corpo = div().id("volta-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s).text_size(TESTO.corpo).text_color(t.muted).child(guasto ? "Non riesco a leggere le sessioni delle macchine." : "Leggo le sessioni delle macchine…");
     else if (!lista.length) corpo = div().id("volta-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s).text_size(TESTO.corpo).text_color(t.muted).whitespace_normal().child(conArturo(shared("arturo.capacita"))
       ? `Nessuna sessione aperta. Nuova richiesta ne apre una; un progetto si apre da Cerca (${tasti().apri}) o dalle tessere (${tasti().tessere}).`
-      : `Nessuna sessione aperta. Nuova richiesta (${tasti().tessere}) ne apre una.`);
+      : `Nessuna sessione aperta. Nuova richiesta (${tasti().compito}) ne apre una.`);
     // overflow_y_scroll e non overflow_y_scrollbar, che avvolge l'elenco in un contenitore a cui l'altezza
     // non arriva: lì non scorreva.
     else corpo = v_flex().id("volta-elenco").flex_1().min_h(0).overflow_y_scroll().pb(12).gap(12)

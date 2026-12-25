@@ -4,9 +4,10 @@
 La finestra di prova la chiama al posto di volta_sonda.py (chiave `volta` di arturo.json), con gli stessi
 argomenti:
 
-  volta …    l'elenco delle sessioni: passa alla sonda vera del mod di prova, che legge soltanto; all'elenco
-             si aggiungono le sessioni nate per finta, così la colonna mostra il loro progetto. Con la chiave
-             `elenco_dopo` di finti.json una nata ci entra solo dopo quei secondi, come dalla sonda vera;
+  volta …    l'elenco delle sessioni: passa alla sonda vera del mod di prova, che legge soltanto. Dell'elenco restano
+             le macchine; le sessioni vere si tolgono, perché mandano avvisi loro e i titoli finiscono negli scatti
+             (#7828), e al loro posto entrano quelle nate per finta. Con la chiave `elenco_dopo` di finti.json una
+             nata ci entra solo dopo quei secondi, come dalla sonda vera;
   nasci …    non fa nascere niente: scrive una riga in nascite.jsonl e risponde come la sonda vera
              ({"id", "sessionId", "attach", "macchina", "progetto", "cartella"}). Con la chiave `nascita_dura` di
              finti.json risponde dopo quei secondi;
@@ -69,14 +70,14 @@ def nate(finti: dict) -> list:
         return []
 
 
-def con_le_finte(elenco: dict, finti: dict) -> dict:
-    """L'elenco della sonda vera più le sessioni nate per finta: così la colonna della finestra di prova mostra
-    il loro progetto, e il tasto destro sull'intestazione si può provare. Le sessioni finte hanno la forma di
-    quelle vere (documento di volta_sonda.py) e non hanno un terminale."""
+def solo_finte(elenco: dict, finti: dict) -> dict:
+    """L'elenco della sonda vera con le sessioni nate per finta al posto delle vere: la colonna della finestra di
+    prova mostra solo il loro progetto. Le sessioni finte hanno la forma di quelle vere (documento di
+    volta_sonda.py) e non hanno un terminale."""
     if not isinstance(elenco, dict) or not isinstance(elenco.get("sessioni"), list):
         return elenco
     questa = next((m.get("macchina") for m in elenco.get("macchine") or [] if isinstance(m, dict) and m.get("questa")), None) or "qui"
-    gia = {s.get("id") for s in elenco["sessioni"] if isinstance(s, dict)}
+    elenco["sessioni"] = []
     for n in nate(finti):
         # l'ora della nascita, non quella di adesso: l'elenco non cambia da un giro all'altro
         try:
@@ -84,11 +85,11 @@ def con_le_finte(elenco: dict, finti: dict) -> dict:
         except ValueError:
             nata = time.time()
         dopo = finti.get("elenco_dopo")
-        if n.get("id") in gia or (dopo and time.time() - nata < dopo):
+        if dopo and time.time() - nata < dopo:
             continue
         adesso = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(nata))
         # `ultimo` un giorno avanti: la colonna mette in cima il progetto toccato per ultimo, e la prova non sa
-        # scorrere. Così il progetto finto sta sopra quelli delle sessioni vere della macchina.
+        # scorrere. Così una nata sta sopra i progetti finti che hanno solo un handoff.
         in_cima = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(nata + 86400))
         # `sessione` in una riga di nascite.jsonl (seminata da una prova, non da `nasci`) cambia i campi della
         # sessione finta: lo stato, una carta, i giudizi. Così l'Orchestratore si prova con un permesso che aspetta.
@@ -106,27 +107,34 @@ def con_le_finte(elenco: dict, finti: dict) -> dict:
 
 
 def elenco(argv: list, vera: str, finti: dict) -> int:
-    """`volta`: la sonda vera legge, poi all'elenco si aggiungono le sessioni finte. Con --scrivi FILE l'elenco sta
-    nel file, altrimenti sull'uscita. Un elenco che non si legge passa com'è."""
-    r = subprocess.run([sys.executable, vera, *argv], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace")
+    """`volta`: la sonda vera legge, poi le sessioni finte prendono il posto delle vere. Con --scrivi FILE la sonda
+    vera scrive in FILE.vera, che è anche il suo elenco di prima: scrive a ogni macchina che risponde, e in FILE le
+    sessioni vere si vedrebbero fino alla fine del giro. Senza --scrivi l'elenco sta sull'uscita."""
+    file, suoi = None, list(argv)
+    if "--scrivi" in argv[:-1]:
+        i = argv.index("--scrivi") + 1
+        file = Path(argv[i])
+        suo = file.with_name(file.name + ".vera")
+        suoi[i] = str(suo)
+    r = subprocess.run([sys.executable, vera, *suoi], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace")
     sys.stderr.write(r.stderr)
-    file = Path(argv[argv.index("--scrivi") + 1]) if "--scrivi" in argv[:-1] else None
     # riletto adesso: la sonda vera dura secondi, e intanto la prova può aver chiesto `elenco_dopo`
     finti = json.loads((QUI / "finti.json").read_text(encoding="utf-8"))
-    if r.returncode != 0 or not nate(finti):
+    if r.returncode != 0:
         sys.stdout.write(r.stdout)
         return r.returncode
     try:
         if file:
-            dati = con_le_finte(json.loads(file.read_text(encoding="utf-8")), finti)
+            dati = solo_finte(json.loads(suo.read_text(encoding="utf-8")), finti)
             tmp = file.with_name(file.name + ".finta")
             tmp.write_text(json.dumps(dati, ensure_ascii=False), encoding="utf-8")
             os.replace(tmp, file)
             sys.stdout.write(r.stdout)
         else:
-            print(json.dumps(con_le_finte(json.loads(r.stdout), finti), ensure_ascii=False))
-    except (OSError, ValueError):
-        sys.stdout.write(r.stdout)
+            print(json.dumps(solo_finte(json.loads(r.stdout), finti), ensure_ascii=False))
+    except (OSError, ValueError) as e:
+        print(json.dumps({"errore": "sonda finta: l'elenco della sonda vera non si legge (%s)" % type(e).__name__}))
+        return 1
     return 0
 
 

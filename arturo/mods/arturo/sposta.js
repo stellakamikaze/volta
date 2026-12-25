@@ -105,7 +105,7 @@ export class SceltaSposta {
       .child(div().px(10).pb(2).truncate().text_size(12.5).text_color(t.foreground).child(this.s ? titolo(this.s) : ""))
       .when(Boolean(no), (el) => el.child(div().px(10).pb(2).whitespace_normal().text_size(12).text_color(t.blocked).child(no)))
       .when(this.riprendi, (el) => el.child(div().px(10).pb(2).whitespace_normal().text_size(12).text_color(t.dim).child("Nasce una sessione nuova dall'ultima lettura. La conversazione resta sulla macchina spenta.")))
-      .when(!no && !this.riprendi && alLavoro(this.s), (el) => el.child(div().px(10).pb(2).whitespace_normal().text_size(12).text_color(t.dim).child("Sta lavorando: la interrompo, e di là scrive l'handoff e riprende.")))
+      .when(!no && !this.riprendi && alLavoro(this.s), (el) => el.child(div().px(10).pb(2).whitespace_normal().text_size(12).text_color(t.dim).child("Sta lavorando: la interrompo, e di là scrive a che punto è e riprende.")))
       .when(!voci.length, (el) => el.child(div().px(10).pb(2).text_size(12).text_color(t.dim).child("Volta non conosce altre macchine.")))
       .child(v_flex().gap(1).children(voci.map(voce)));
   }
@@ -157,7 +157,7 @@ export class SceltaSpostaTutto {
         .child(svg(ICONA_SPOSTA).size(13).text_color(t.muted))
         .child(div().text_size(12.5).text_color(t.muted).child("Sposta tutto su")))
       .child(div().px(10).pb(2).whitespace_normal().text_size(12).text_color(t.dim)
-        .child(scelta ? `Sposto ${scelta.testo}. Chi lavora si interrompe, e di là riprende.` : "Le sessioni in background delle altre macchine, una alla volta."))
+        .child(scelta ? `Sposto ${scelta.testo}. Chi lavora si interrompe, e di là riprende.` : "Le sessioni delle altre macchine, una alla volta."))
       .child(v_flex().gap(1).children(macchine.map(voce)));
   }
 }

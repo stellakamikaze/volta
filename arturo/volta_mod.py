@@ -130,6 +130,7 @@ RIPROVA_RIFIUTATA = 24         # ore dopo cui una versione col controllo rosso s
 # Uscite di `herdr-app check` che dicono "il controllo non è girato", non "il mod è rotto".
 NON_GIRATO = ("did not connect", "connection refused", "timed out", "timeout")
 LUCCHETTO_VECCHIO = 15 * 60    # secondi: oltre, un lucchetto rimasto si ignora
+PROGRAMMI_VECCHIO = 60 * 60    # lo stesso per core, plugin e app, che scaricano di più
 LUCCHETTO_BATTE = 10           # secondi fra due rinnovi del lucchetto di chi lavora (VOLTA_LUCCHETTO_BATTE per i banchi)
 ATTESA_GIT = 90                # secondi per fetch e clone
 ETICHETTA = "org.stellakamikaze.volta.mod"   # LaunchAgent
@@ -1140,36 +1141,49 @@ def installa(fonte: Path, versione: dict) -> tuple[bool, str, bool]:
     return True, come, False
 
 
-def lucchetto() -> Path | None:
-    """Un giro alla volta. Chi lo tiene lo rinnova finché vive (#6899, 25/12/2026): prima un download lungo, o il Mac
-    che dormiva a metà giro, lo facevano sembrare vecchio, e un secondo giro scambiava il mod insieme al primo. Uno
-    vecchio si guarda due volte: al risveglio il giro sospeso lo rinnova entro LUCCHETTO_BATTE secondi."""
-    l = cache() / "mod.lucchetto"
-    batte = float(os.environ.get("VOLTA_LUCCHETTO_BATTE") or LUCCHETTO_BATTE)
-    # la cartella tiene titoli e compiti delle sessioni: la legge solo la persona, anche dov'era nata aperta
-    l.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-    try:
-        if os.name != "nt" and l.parent.stat().st_mode & 0o077:
-            l.parent.chmod(0o700)
-    except OSError:
-        pass
+def batte() -> float:
+    return float(os.environ.get("VOLTA_LUCCHETTO_BATTE") or LUCCHETTO_BATTE)
 
+
+def scaduto(l: Path, tetto: float) -> bool:
+    """Vero se nessuno rinnova più il lucchetto `l`. Uno vecchio si guarda due volte: al risveglio del Mac il giro
+    sospeso lo rinnova entro LUCCHETTO_BATTE secondi."""
     def vecchio() -> bool:
-        return l.exists() and time.time() - l.stat().st_mtime > LUCCHETTO_VECCHIO
+        return l.exists() and time.time() - l.stat().st_mtime > tetto
+
+    if not vecchio():
+        return False
+    time.sleep(batte() * 1.5)
+    return vecchio()
+
+
+def lucchetto(nome: str = "mod", tetto: float = LUCCHETTO_VECCHIO) -> Path | None:
+    """Un giro alla volta. Chi lo tiene lo rinnova finché vive (#6899, 25/12/2026): prima un download lungo, o il Mac
+    che dormiva a metà giro, lo facevano sembrare vecchio, e un secondo giro scambiava il mod insieme al primo.
+    `programmi` è quello di core, plugin e app (#7830)."""
+    l = cache() / (nome + ".lucchetto")
+    # la cartella tiene titoli e compiti delle sessioni, quella accanto gli handoff delle macchine che non rispondono
+    # (cartellaHandoff di dati.js): le legge solo la persona, anche dov'erano nate aperte
+    for d in (l.parent, l.parent.with_name("volta-handoff")):
+        d.mkdir(mode=0o700, parents=True, exist_ok=True)
+        try:
+            if os.name != "nt" and d.stat().st_mode & 0o077:
+                d.chmod(0o700)
+        except OSError:
+            pass
+    passo = batte()
 
     def rinnova() -> None:
         try:
             while True:
-                time.sleep(batte)
+                time.sleep(passo)
                 os.utime(str(l))
         except OSError:  # il giro è finito e il lucchetto non c'è più
             pass
 
     try:
-        if vecchio():
-            time.sleep(batte * 1.5)
-            if vecchio():
-                l.rmdir()
+        if scaduto(l, tetto):
+            l.rmdir()
         l.mkdir()
     except OSError:
         return None
@@ -1645,20 +1659,15 @@ def cmd_core_aggiorna() -> int:
     di `programmi()`, esito nel campo `core` di programmi-stato.json con `libero`, cioè se questo processo
     girava fuori dalla sandbox. Non tocca Documenti. Il lucchetto si aspetta fino a 10 minuti: la richiesta
     arriva proprio mentre il giro in sandbox lo tiene."""
-    l = cache() / "programmi.lucchetto"
-    l.parent.mkdir(parents=True, exist_ok=True)
     fine = time.time() + float(os.environ.get("VOLTA_CORE_ATTESA") or 600)
     while True:
-        try:
-            if l.exists() and time.time() - l.stat().st_mtime > 3600:
-                l.rmdir()
-            l.mkdir()
+        l = lucchetto("programmi", PROGRAMMI_VECCHIO)
+        if l is not None:
             break
-        except OSError:
-            if time.time() >= fine:
-                print("OCCUPATO: il giro dei programmi tiene il lucchetto, riprovo al prossimo giro")
-                return 0
-            time.sleep(5)
+        if time.time() >= fine:
+            print("OCCUPATO: il giro dei programmi tiene il lucchetto, riprovo al prossimo giro")
+            return 0
+        time.sleep(5)
     try:
         stato = leggi(programmi_file())
         perche = chi_lancia_core()
@@ -2249,13 +2258,8 @@ def prove(chiudi: bool = False) -> dict:
 def programmi(forza: bool = False) -> dict:
     """Un giro su core, plugin, copia di Arturo e app. I primi tre al più ogni OGNI_PROGRAMMI secondi, l'app a ogni giro
     del sistema (fa da sé i controlli di fascia e di riposo). L'esito va in programmi-stato.json."""
-    l = cache() / "programmi.lucchetto"
-    l.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        if l.exists() and time.time() - l.stat().st_mtime > 3600:
-            l.rmdir()
-        l.mkdir()
-    except OSError:
+    l = lucchetto("programmi", PROGRAMMI_VECCHIO)
+    if l is None:
         return {"occupato": True}
     try:
         stato = leggi(programmi_file())
@@ -2861,7 +2865,7 @@ def agente_core_aggiorna(script: str) -> None:
     # ucciderebbe a metà, e un plist atteso diverso può venire da un codesign lento (#6466). Riprova il giro dopo.
     l = cache() / "programmi.lucchetto"
     try:
-        if l.is_dir() and time.time() - l.stat().st_mtime <= 3600:
+        if l.is_dir() and not scaduto(l, PROGRAMMI_VECCHIO):
             return
     except OSError:
         pass
