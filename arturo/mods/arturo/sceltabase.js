@@ -5,9 +5,10 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { exec, appHome, home, notify, run } from "herdr";
-import { config } from "./dati.js";
+import { config } from "./config.js";
 import { ICONA, pulsante } from "./comuni.js";
-import { COMANDO_RILEGGI_PROGETTI, tettoDi } from "./sessioni.js";
+import { COMANDO_RILEGGI_PROGETTI } from "./progetti-logica.js";
+import { tettoDi } from "./tetti.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE, ICONA_MISURA } from "./misure.js";
 
 // argv: volta_mod.py e la cartella. La crea, poi volta_mod.py config la scrive: è l'unico che scrive arturo.json (#7026).

@@ -215,7 +215,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   shebang diventa lanciabile con `eseguibile()`. Quel computer può creare link simbolici e non ha Volta aperta: ciò che
   dipende dal PC della persona resta da provare lì.
 - Il ciclo di vita di una sessione chiusa (17/11/2026, #5875): ⌘W, la X o Chiudi fanno il congedo
-  (`passoCongedo` di `sessioni.js`, applicato da `passiCongedo` di `congedo.js`): /fine una volta sola, poi
+  (`passoCongedo` di `congedo-logica.js`, applicato da `passiCongedo` di `congedo.js`): /fine una volta sola, poi
   `claude stop` e `claude rm`; la copia nata dalla ripresa riceve il congedo (`congedoSullaCopia`). L'originale
   non si congeda di nuovo, né qui (`giaCongedata`) né da un'altra finestra (`volta-congedi`, #7536). Due
   congedi nello stesso momento non fanno due /fine (#7417, HZ352): il primo lo prenota (`<id>.presa`, 55 secondi),
@@ -235,7 +235,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   sonda, gli orfani, le schede occupate e Sposta.
 - Il nome della scheda dopo /inizio o una rotazione (20/11/2026, #5547): ogni minuto `allineaSpazi` di
   `volta.js` sposta la scheda nello spazio del progetto (`daAllineare`, HZ125) e le dà il titolo scritto
-  della sessione (`daRinominare` di `sessioni.js`). Rinomina un segnaposto della nascita ("/inizio x",
+  della sessione (`daRinominare` di `aggancio.js`). Rinomina un segnaposto della nascita ("/inizio x",
   "Richiesta su …") o, dopo un /clear, un nome dato da Volta; un nome scelto dalla persona resta, e un
   titolo rifatto a metà lavoro non cambia la scheda. Banco HZ179.
   Dal 21/11/2026 (#6339) i nomi dati da Volta sopravvivono alla ricarica del mod: stanno in
@@ -243,7 +243,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   resta fuori dalla finestra degli otto titoli visti. Prima un aggiornamento del mod, o sette titoli rifatti
   dal modello, lasciava la scheda col nome di prima per sempre. Banco HZ197.
 - ⌘W da annullare (17/11/2026, #5883): la scheda si chiude subito, ma /fine, stop e rm aspettano 10 secondi
-  (`ANNULLA_MS` di `sessioni.js`). La voce del congedo di un gesto della persona porta `annulla`, l'ora in cui
+  (`ANNULLA_MS` di `congedo-logica.js`). La voce del congedo di un gesto della persona porta `annulla`, l'ora in cui
   il congedo parte, e `passoCongedo` aspetta fino ad allora; la chiusura automatica non ha l'attesa. Nei 10
   secondi la riga resta nell'elenco disegnato (`visLista` di `congedo.js`, con `senzaAnnullo` e `conAnnullo`)
   e dice "Si chiude fra N s · Annulla"; Sposta, il giro ⌘↓/⌘↑ e la ricerca usano `vis()` e non la vedono.
@@ -308,7 +308,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 - L'Orchestratore (20/11/2026, #6185): ⌘⇧J apre al posto della Coda tutte le sessioni per stato. In cima "Ti
   aspettano" (le carte, coi permessi lasciati a te in cima), poi "Lavorano", "Aspettano un comando" ed
   "Errori", poi bozze, tocca a te e decidi tu, in fondo "Approvati da Arturo (oggi)", chiuso di serie. Le
-  chiuse e le addormentate restano fuori. I gruppi li fa `gruppiOrchestra` di `sessioni.js` dalle carte
+  chiuse e le addormentate restano fuori. I gruppi li fa `gruppiOrchestra` di `coda-logica.js` dalle carte
   (shared `arturo.coda`) e dalle righe di `righeOrchestra` (shared `arturo.orchestra`, scritto da
   `aggiornaCoda` di `codasposta.js`). La sonda legge per sessione i giudizi di oggi da
   `cache/giudizi/<sessionId>.jsonl` (hook `giudice-permessi.py` della config) e per macchina lo stato del
@@ -340,7 +340,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   Approva (1) e Nega (2), senza raccomandata: Invio da solo non fa niente, e il capo non ne aggiunge una.
   `canaleRisposta` dà il canale "permesso"; `rispondiPermesso` di `risposte.js` cerca la scheda della sessione
   (se manca, `volta.js` la apre col clic di sempre, anche su un'altra macchina), legge lo schermo fino a 15 s,
-  legge il dialogo con `dialogoPermesso` di `sessioni.js` e controlla con `permessoCombacia` che chieda la
+  legge il dialogo con `dialogoPermesso` di `coda-logica.js` e controlla con `permessoCombacia` che chieda la
   stessa cosa della carta: lo stesso comando Bash (senza spazi, o il suo inizio se la carta è accorciata con
   "…"), lo stesso file. Poi preme il numero di Yes o di No letto dallo schermo e rilegge: il dialogo deve
   essere sparito. Ogni dubbio non preme niente: la sessione si apre e la carta torna. Una nota su un permesso
@@ -357,7 +357,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `volta_mod.py` (`arturo.coda` sta in `TASTI_NUOVI`, il tasto è libero): ⌘⇧J resta nel suo `keys.json` e apre
   ancora il Direttore. Il tasto nuovo entra al secondo giro di `dirama.py` (errore comune
   `volta-tasto-preso-a-herdr-non-arriva`). Niente più riga dei tasti in testa: la riga scelta ha un solo
-  pulsante forte, col tasto dentro (`azioniCarta` di `sessioni.js`): Approva (1) su un permesso, "Rispondi:
+  pulsante forte, col tasto dentro (`azioniCarta` di `coda-logica.js`): Approva (1) su un permesso, "Rispondi:
   <raccomandata>" (Invio) su una carta con la raccomandata, altrimenti Apri (Invio sulle sessioni, T sui task
   UF; Invio senza raccomandata ora apre la sessione, mai su un permesso). Poi i pulsanti secondari (le altre
   opzioni coi numeri, Nega, Apri, Scrivi, Menu) e in fondo, quieti, Nota, Già fatto e Scarta, che su un permesso
@@ -381,7 +381,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (stato, carta): così il Direttore si prova con un permesso che aspetta.
 - Il Direttore compatto (22/11/2026): due liste, Sessioni (gruppi aspettano, lavorano,
   comando, errori, non rispondono, approvati) e Compiti (bozze, Tocca a te, Decidi tu), da `sezioniDirettore` di
-  `sessioni.js`. In testa, su una riga, l'interruttore "Per stato | Per progetto" (anche P da tastiera): per
+  `coda-logica.js`. In testa, su una riga, l'interruttore "Per stato | Per progetto" (anche P da tastiera): per
   progetto i gruppi sono i progetti, prima quelli con qualcosa che ti aspetta, poi per nome, "Senza progetto" in
   fondo; ogni riga dice allora il suo stato, e il dove non ripete il progetto. La scelta resta in
   `direttore.json` nella cartella dell'app. Ogni riga sta su una linea; sotto il puntatore, al posto dello
@@ -405,7 +405,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   Nuova richiesta.
 - Il compito nuovo (20/11/2026, #6186): ⌘N (Ctrl+Shift+N su Windows, comando `arturo.compito`) apre il dialogo
   di `compito.js`; lo apre anche "+ Compito" nella testata dell'Orchestratore. Scrivi il compito e Volta propone
-  il progetto mentre scrivi (`scelteCompito` di `sessioni.js`): prima i progetti che il testo nomina (slug,
+  il progetto mentre scrivi (`scelteCompito` di `compito-logica.js`): prima i progetti che il testo nomina (slug,
   titolo, nomi alternativi, riga di stato), poi il progetto aperto, "Progetto nuovo" e "Senza progetto".
   "nome: compito" dice il progetto a mano. Se il testo non nomina un progetto, dopo un secondo di pausa
   `volta_compito.py` chiede a Haiku (senza strumenti, hook e MCP) e la sua risposta va in cima, solo se è un
@@ -435,7 +435,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 - Unisci a… (20/11/2026, #6187): il tasto destro su una tessera di ⌘T e sull'intestazione di un progetto nella
   colonna ha la voce "Unisci a…" (`menusessione.js`), che apre il dialogo di `unisci.js`: scegli il progetto che
   resta, poi l'anteprima di `arturo progetti unisci PERDENTE VINCITORE --prova --json` (`unione` di `operazioni.js`,
-  letta da `vistaUnione` di `sessioni.js`), che non scrive niente. L'unione vera parte solo dal clic sul
+  letta da `vistaUnione` di `progetti-logica.js`), che non scrive niente. L'unione vera parte solo dal clic sul
   pulsante Unisci, che è il sì della persona: il dialogo manda `arturo.uniscivai-<perdente esadecimale>-<vincitore
   esadecimale>` e la barra la esegue (`unisci` di `operazioni.js`), una alla volta; lo stato sta in shared
   `arturo.unione` e a fine lavoro la barra rilegge i progetti. Serve un Arturo che conosce `progetti unisci`
@@ -443,14 +443,14 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `herdr-app do arturo.unisci-<slug>` apre il dialogo, `arturo.unisciprova-<esadecimale>-<esadecimale>` lo apre
   già sull'anteprima, `arturo.menuprogetto-<slug>` apre il menu del tasto destro di un progetto della colonna
   e `arturo.menutessera-<slug>` quello di una tessera di ⌘T. Mai `uniscivai` in una prova sui dati veri. Il
-  comando `arturo.unisci-<slug>` lo scrive solo `comandoUnisci` di `sessioni.js`. Banchi HZ177, HZ178 e HZ192.
+  comando `arturo.unisci-<slug>` lo scrive solo `comandoUnisci` di `progetti-logica.js`. Banchi HZ177, HZ178 e HZ192.
 - Più progetti insieme (26/11/2026, #6681): nella schermata Progetti (⌘T) ⌘-clic (Ctrl-clic su Windows) sceglie
   o toglie una tessera, Maiusc-clic sceglie l'intervallo dall'ultima scelta, Maiusc+Spazio la tessera sotto il
   cursore, Esc svuota la scelta. Con una scelta il clic semplice sceglie invece di aprire, e la barra della
   selezione prende il posto della riga d'aiuto: "N progetti scelti", Unisci…, Rinomina…, Elimina… e Annulla
   (`azioniScelta` di `tessere.js`). Le azioni spente restano grigie col motivo al passaggio del mouse:
   Miscellanea fra gli scelti, una capacità che l'Arturo installato non ha, Rinomina con più di un progetto,
-  Unisci ed Elimina oltre i 30 progetti (`SCELTA_MAX`, uguale a `LOTTO_MAX` di `sessioni.js`). Con un solo
+  Unisci ed Elimina oltre i 30 progetti (`SCELTA_MAX`, uguale a `LOTTO_MAX` di `progetti-logica.js`). Con un solo
   progetto Unisci ed Elimina aprono i dialoghi del menu della tessera; con più progetti il dialogo del lotto
   (`lotto.js`): Unisci parte dalla scelta del progetto che resta, Elimina dall'anteprima verso Miscellanea. Il
   dialogo chiede l'anteprima (`--prova`) per ogni progetto; il pulsante si accende solo con tutte le anteprime
@@ -464,7 +464,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   anteprima: Invio manda `arturo progetti titolo <slug> "<Titolo>"`, e slug, todo, cartella e la fonte dei task restano.
   Rinomina progetto (#6681): dalla barra con un progetto scelto e dal menu del tasto destro della tessera e
   dell'intestazione del progetto (`arturo.rinomina-<slug>`, `rinominaui.js`). Il campo è controllato da
-  `rinominaDa` di `sessioni.js`; il pulsante prima dice "Controlla" (`arturo progetti rinomina VECCHIO NUOVO
+  `rinominaDa` di `progetti-logica.js`; il pulsante prima dice "Controlla" (`arturo progetti rinomina VECCHIO NUOVO
   --prova`) e mostra cosa sposta Arturo, poi "Rinomina". Un nome cambiato spegne l'anteprima. Rinomina scrive
   anche il titolo nella scheda (`arturo progetti titolo`). Il nome vecchio resta valido in /inizio. Un progetto
   con la sua cartella nella base Arturo lo rifiuta, e il dialogo mostra le sue parole. Miscellanea non si
@@ -493,7 +493,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   scenario S13. Volta non ha un componente web: una pagina HTML nel pannello chiederebbe una patch al core.
 - Lavoraci con un piano (24/12/2026, da rivedere il 24/1/2027): nel pannello Da fare un clic sulla riga sceglie il todo, e
   con una scelta compare in fondo il pulsante. I todo scelti passano in corso e nasce una sessione nuova, una per
-  progetto, il cui primo messaggio è `/goal` (`testoObiettivo` di `sessioni.js`): scrive il piano in chat, lo esegue e si
+  progetto, il cui primo messaggio è `/goal` (`testoObiettivo` di `coda-logica.js`): scrive il piano in chat, lo esegue e si
   ferma quando ogni todo è fatto con la sua prova o aspetta la persona. Riceve solo i numeri dei todo, mai i titoli
   (#6898). Una sessione già aperta non si usa: `/goal` ne occupa una intera e toglie l'obiettivo che avesse già. Se la
   sessione non nasce i todo tornano da fare e restano scelti. `/goal` vuole una cartella fidata, come `claude --bg`.
@@ -546,7 +546,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 - Unisci che si ripara (21/11/2026, #6314): un errore di Unisci non resta un vicolo. `arturo progetti unisci
   --json` dà a ogni errore un `tipo` (gia_unito, transitorio, scelta, riparabile), la `fase` e la copia di
   prima; ogni giro scrive `esito.json` nella copia, un guasto a metà anche `errore.txt`. `smistaUnione` di
-  `sessioni.js` decide cosa fa `unisci()` della barra: già unito diventa "Già uniti"; transitorio (la fonte dei
+  `progetti-logica.js` decide cosa fa `unisci()` della barra: già unito diventa "Già uniti"; transitorio (la fonte dei
   task giù) fa un secondo giro dopo due minuti, uno solo; riparabile (una scheda rotta, una cartella degli
   handoff collegata altrove, un Arturo caduto senza JSON) fa nascere su questa macchina, in background nel
   vincitore, la sessione col compito di `testoRipara`: errore, fase, copia, il conto prima dell'unione,
@@ -561,7 +561,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   è il sì della persona per quella coppia sola. Banchi HZ198, HZ199, HZ200; prova dal vero S5 e S6.
 - Le schede delle sessioni di un'altra macchina (16/11/2026, #5802): nascono in uno spazio di quella macchina
   (`space.new` con `machine`), con `/usr/bin/env VOLTA_DA=<questa macchina> claude attach <id>` lanciato là
-  (`argvRemoto` di `sessioni.js`). Così restano aperte a questa macchina spenta, e l'app Herdr del telefono,
+  (`argvRemoto` di `aggancio.js`). Così restano aperte a questa macchina spenta, e l'app Herdr del telefono,
   che parla col core di quella macchina, le vede. Il segno `VOLTA_DA` dice quale finestra ha aperto la scheda:
   solo quella la chiude, la stacca e la manda in congedo quando sparisce (`mia`, `mie`); le altre la portano
   soltanto davanti. Restano qui con ssh le sessioni di una macchina giù o Windows, e quelle aperte prima che
@@ -642,7 +642,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 - Le attese del mod (19/11/2026, #6109): ogni lavoro "in corso" di `volta.js` (note, macchina davanti,
   microfono, carte UF, chiusura automatica, ripresa, handoff, stacco, allinea, orfani, Sposta, apri, porta,
   nomi, inizi) salva l'ora di partenza al posto di `true`. A ogni giro dell'elenco `sciogliAppese` spegne
-  quelle accese da due tetti (`TETTI_ATTESE`, con `liberaAppese` di `sessioni.js`) e il registro scrive
+  quelle accese da due tetti (`TETTI_ATTESE`, con `liberaAppese` di `tetti.js`) e il registro scrive
   "attesa appesa". `lascia` spegne un'attesa solo se è ancora la sua: una vecchia tornata tardi non spegne
   la nuova. Uno Sposta appeso libera anche la sessione e la sua voce in coda. La barra dei progetti, le
   note della testata e il controllo del mod hanno lo stesso tetto all'ingresso. Banco VM50.
@@ -650,7 +650,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   sveglia pochi secondi ogni tanto: l'orologio salta, il giro in corso no, e torna da sé al risveglio. Dal
   19 al 21/11 sul MacBook 18 "giro appeso" su 25 erano sonni (confronto con `pmset -g log`), e a ogni
   risveglio partiva un secondo giro accanto al primo. `battito` di `volta.js` gira a ogni `aggiorna`: un
-  salto fra due battiti oltre `OGNI` più `SONNO_MS` (`dormito` di `sessioni.js`) è un sonno, va nel registro
+  salto fra due battiti oltre `OGNI` più `SONNO_MS` (`dormito` di `tetti.js`) è un sonno, va nel registro
   come "sonno" e in `this.sonni`. Il giro e `liberaAppese` tolgono dall'età i sonni finiti dopo la partenza
   (`dormitiDa`): i due tetti si contano da svegli. L'ora di partenza non cambia, perché `lascia` la usa per
   riconoscere la sua attesa. "giro appeso" e "attesa appesa" hanno il livello avviso, e "attesa appesa"
@@ -696,7 +696,7 @@ di uno di questi file si aggiunge qui.
 | `config.toml` di herdr-core | `linea_core()` di `volta_mod.py` (`machine_timeout`); `installa-herdr.sh` su Windows (`shell`) | Una voce già scelta resta |
 
 L'ordine con cui Volta trova Arturo è scritto due volte, perché il mod non può chiamare Python a ogni avvio: `radice_di()`
-di `volta_mod.py` e `config()` di `dati.js`. Chi ne cambia uno cambia anche l'altro.
+di `volta_mod.py` e `config()` di `config.js`. Chi ne cambia uno cambia anche l'altro.
 
 ## I dati d'uso di Volta (22/12/2026, #7503)
 
@@ -879,7 +879,7 @@ che tocca uno di questi script.
   (quanto la lettura di `sessioni.json`), a livello debug, prima del "giro" (D3, 24/11/2026). Se exec non
   torna, manca "giro exec". Servono a trovare i blocchi da 120 s dopo la fine della sonda.
 - Le righe di routine (debug, e "giro" con esito ok) da sole si scrivono ogni 10 minuti, o ogni 150 righe: ogni
-  scrittura avvia un Python (#7036 P9, 16/12/2026, `daScrivere` di `dati.js`, banco RG13). Un gesto, un avviso o
+  scrittura avvia un Python (#7036 P9, 16/12/2026, `daScrivere` di `registro.js`, banco RG13). Un gesto, un avviso o
   un errore parte entro 30 s con tutta la coda. Chiudere la finestra o ricaricare il mod perde al più 10 minuti di
   routine: per un giro recente guarda la riga "giro" della sonda, che resta immediata.
 - Guardati e lasciati come sono (#7036, 16/12/2026). P10, `arturo.json` riletto a ogni comando: le tre letture di
@@ -1061,7 +1061,7 @@ Banco: VM53 (git https), VM54 (`disattiva`), VM55 (Arturo e `trova-progetti.md`)
 
 ### Il mod fuori dalle macchine di chi mantiene Volta (#6217)
 
-- **Dove sta Arturo.** `config()` di `mods/arturo/dati.js` usa lo stesso ordine di `radice_di()`: `radice` di
+- **Dove sta Arturo.** `config()` di `mods/arturo/config.js` usa lo stesso ordine di `radice_di()`: `radice` di
   `arturo.json`, la cartella sopra `bin/arturo` della voce `arturo`, il file `~/.claude/arturo/radice`,
   `installPath` di `installed_plugins.json`, poi `~/.claude`.
 - **`chi` in `arturo.json`.** È il nome di chi usa la finestra: lettere minuscole, cifre e trattini. Senza

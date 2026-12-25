@@ -50,7 +50,8 @@ import { NuovoProgetto } from "./nuovoui.js";
 import { RinominaProgetto } from "./rinominaui.js";
 import { Skill } from "./skillui.js";
 import { DatiUso } from "./usoui.js";
-import { impostaDormi, config } from "./dati.js";
+import { impostaDormi } from "./registro.js";
+import { config } from "./config.js";
 import { impostaChi, impostaRipresa } from "./sessioni.js";
 
 // Le parti del layout riportano la propria misura in px logici (shared arturo.misura.<parte>): al clic di

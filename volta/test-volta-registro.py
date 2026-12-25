@@ -11,7 +11,7 @@ RG03 tenuta: alla prima scrittura del giorno i file oltre TENUTA giorni si tolgo
 RG04 riassunto: volte, errori, mediana e p95 col rango più vicino, messaggi più frequenti; --ore lascia
      fuori le righe vecchie; --json dà lo stesso in JSON.
 RG05 registra() non solleva quando la cartella non si crea.
-RG06 lottiRegistro di dati.js (node): ogni lotto sotto il tetto, l'ordine tenuto, un evento troppo lungo
+RG06 lottiRegistro di registro.js (node): ogni lotto sotto il tetto, l'ordine tenuto, un evento troppo lungo
      scartato. Senza node il caso si salta.
 RG08 riassunto --tutte: questa macchina più quelle collegate di hc machine ls, lette con hc exec; una
      macchina scollegata dice perché; il riassunto di un'altra macchina non cita la cartella di questa. La riga
@@ -25,7 +25,7 @@ RG10 livello (step 7, 18/11/2026): una riga senza livello lo prende dall'esito (
      tiene avvisi ed errori, anche delle righe di prima senza il campo; un livello sconosciuto esce 2.
 RG11 le macchine spente di un giro (#7317, 12/12/2026): la sonda le scrive come testo e il campo spente entra nel
      registro; prima era una lista, e pulisci() la scartava.
-RG13 svuotaRegistro di dati.js (node, #7036 P9): venti battiti da 30 s con le sole righe di routine del giro fanno
+RG13 svuotaRegistro di registro.js (node, #7036 P9): venti battiti da 30 s con le sole righe di routine del giro fanno
      un lancio di Python ogni 10 minuti, non uno a battito; un gesto, un avviso o un giro in errore partono al
      primo battito con le righe in coda; una coda di 150 righe parte prima. Nessuna riga persa.
 """

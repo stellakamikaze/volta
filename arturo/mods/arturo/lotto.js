@@ -13,7 +13,9 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared, setShared } from "herdr";
 import { ICONA, pericolo } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
-import { scelteLotto, progettiPerCompito, comandoLottoVai, impostaProgetti, nomeProgetto, slug, eliminazione, LOTTO_MAX } from "./sessioni.js";
+import { scelteLotto, comandoLottoVai, eliminazione, LOTTO_MAX } from "./progetti-logica.js";
+import { progettiPerCompito } from "./compito-logica.js";
+import { impostaProgetti, nomeProgetto, slug } from "./sessioni.js";
 import { unione } from "./operazioni.js";
 
 const quanti = (n) => (n === 1 ? "1 progetto" : `${n} progetti`);

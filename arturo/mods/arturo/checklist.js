@@ -24,9 +24,11 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared, setShared, notify } from "herdr";
 import { ICONA, nonLetto } from "./comuni.js";
-import { annota, todo, todoDi } from "./dati.js";
+import { annota } from "./registro.js";
+import { todo, todoDi } from "./dati.js";
 import { gestiChecklist } from "./azioni.js";
-import { listaChecklist, checklistVuota, riportaScelte, testoChecklist, comandoRiga, nomeProgetto, etichettaGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
+import { listaChecklist, checklistVuota, riportaScelte, testoChecklist, nomeProgetto, etichettaGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
+import { comandoRiga } from "./coda-logica.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, colonnaNumero } from "./misure.js";
 
 // La casella è un bersaglio da cliccare, come quella dei todo (todo.js, DESIGN.md: 18 px, raggio 5).

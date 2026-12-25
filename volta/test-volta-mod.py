@@ -70,7 +70,7 @@ VM40 le tessere di ⌘T (#5371): la copia scrive immagini/elenco.json con gli sl
      (arturo.casa), un tasto della persona che la fonte non nomina resta suo
 VM41 una finestra di prova non scrive i file della vera (#5449): con HERDR_APP_HOME di serie (anche con la
      barra finale o con un passo indietro, che solo abspath riconosce) la cartella è ~/.cache/volta, con un'altra cartella di Herdr è <cartella>/cache/volta,
-     VOLTA_CACHE vince; cache() di volta_mod.py e di volta_microfono.py e cacheVolta() di dati.js (con
+     VOLTA_CACHE vince; cache() di volta_mod.py e di volta_microfono.py e cacheVolta() di config.js (con
      node, se c'è) dicono lo stesso
 VM42 un mod installato a mano tiene fermo `controlla` per le sue ore, non `controlla --forza` (volta/dirama.py la
      usa per portare una prova su tutte le macchine); un controllo già allineato riallinea i tasti (#5470)
@@ -1684,7 +1684,7 @@ def vm40(b: Banco):
         return f"tasti dopo il controllo: rc {rc}, {avuti}"
 
 
-# cacheVolta() di dati.js con un herdr finto: casa e cartella di Herdr dall'ambiente (VM41).
+# cacheVolta() di config.js con un herdr finto: casa e cartella di Herdr dall'ambiente (VM41).
 HERDR_CACHE = """export const appHome = () => process.env.VM_APP;
 export const home = () => process.env.VM_CASA;
 const niente = () => null;
@@ -1937,7 +1937,7 @@ const exec = async () => { chiamate++; return { code: 0, stdout: "", stderr: "" 
 const registrati = [];
 const registra = (evento, campi = {}) => registrati.push({ evento, ...campi });
 const svuotaRegistro = () => {};
-// i tetti di TETTI (sessioni.js, #5581): qui bastano due funzioni che danno un numero e un --entro
+// i tetti di TETTI (tetti.js, #5581): qui bastano due funzioni che danno un numero e un --entro
 const tettoDi = () => 60000;
 const entroDi = () => ["--entro", "55"];
 // il giro a 10 s (step 5 del piano, 17/11/2026): il registro si scrive al più ogni REGISTRO_MS, l'ora del giro buono con oraQui

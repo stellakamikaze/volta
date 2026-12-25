@@ -1,11 +1,11 @@
 // Il pannello "Da fare": i todo del progetto aperto, divisi per chi agisce e, dentro, per quando (fasce.js):
 // in vista oggi e la settimana, "Più avanti" piegato in fondo al gruppo (#7626).
 // Casella: segna fatto. "Lavoraci": segna il todo in corso e lo dà alla sessione aperta del progetto, che lo
-// affida a un subagente (testoTodo di sessioni.js); senza sessione ne nasce una su quel todo. Finché è in
+// affida a un subagente (testoTodo di coda-logica.js); senza sessione ne nasce una su quel todo. Finché è in
 // corso la riga dice cosa fa Claude, e /fine lo chiude (#4994). "Scarta": il secondo clic scarta il todo senza
 // chiedere il motivo. "Altro": chi lo fa, quando, fermo, nota, scarta col motivo (menu.js).
 // Un clic sulla riga la sceglie; con una scelta, in fondo c'è "Lavoraci con un piano": una sessione nuova su tutti i todo
-// scelti, con un obiettivo solo (testoObiettivo di sessioni.js, 24/12/2026).
+// scelti, con un obiettivo solo (testoObiettivo di coda-logica.js, 24/12/2026).
 // "Aggiungi" in alto: un todo nuovo senza passare da Claude.
 // Col Direttore aperto il pannello elenca i todo di tutti i progetti (TUTTI), e ogni riga dice il suo (#7699).
 // In testa, se la sessione davanti ha una lista con voci di altri progetti, quelle voci (listaui.js, #7778).
@@ -13,7 +13,10 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, spaces, shared, setShared, notify, layout, run } from "herdr";
-import { annota, todo, todoDi, ARTURO_MAX_MS, TUTTI, slug, spazioOvunque, statoSpazio, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
+import { annota } from "./registro.js";
+import { todo, todoDi, TUTTI, slug, spazioOvunque, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
+import { ARTURO_MAX_MS } from "./config.js";
+import { statoSpazio } from "./terminali.js";
 import { apri, apriPiano, pianoDel, NASCITA_MAX } from "./aperture.js";
 import { ICONA, capsula, colore, gesto, nonLetto, pericolo, pulsante } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PALLINO, ICONA_MISURA } from "./misure.js";
@@ -24,7 +27,8 @@ import { codaMostrata } from "./tessere.js";
 import { scopriScheda } from "./casa.js";
 import { ListaDavanti } from "./listaui.js";
 import { apriMenu, apriNuovo, scrivi } from "./menu.js";
-import { toccoDoppio, GIUDICE_TOCCO_MS, lascia } from "./sessioni.js";
+import { toccoDoppio, GIUDICE_TOCCO_MS } from "./coda-logica.js";
+import { lascia } from "./tetti.js";
 
 const ORDINE = ["tu", "decidi", "io", "fermo"];
 // La casella per segnare fatto un todo: un bersaglio da cliccare, più grande delle icone della scala.

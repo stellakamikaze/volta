@@ -3,9 +3,13 @@
 // Coda (dialogo, permesso, gesto) e la lettura dei giudizi del capo. Metodi di Volta: volta.js li
 // mette sulla classe.
 
-import { appesa, canaleRisposta, checklistMandata, chiave, dopoRisposta, gestoCoda, gestoPermesso, giudiceDaRimettere, giudiceDopo, lascia, rigaRisposta, scriviA, statoGiudice, testoPerSessione, testoPiano, tettoDi, titolo, vociRipartenza } from "./sessioni.js";
+import { appesa, lascia, tettoDi } from "./tetti.js";
+import { canaleRisposta, gestoCoda, gestoPermesso, giudiceDaRimettere, giudiceDopo, rigaRisposta, scriviA, statoGiudice, testoPerSessione, testoPiano } from "./coda-logica.js";
+import { checklistMandata, chiave, dopoRisposta, titolo, vociRipartenza } from "./sessioni.js";
 import { apriChecklist } from "./checklist.js";
-import { esito, leggiGiudiceVoluto, nomeMacchina, prendiCarteUf, registra, scriviGiudiceVoluto } from "./dati.js";
+import { esito } from "./config.js";
+import { leggiGiudiceVoluto, nomeMacchina, prendiCarteUf, scriviGiudiceVoluto } from "./dati.js";
+import { registra } from "./registro.js";
 import { giudiceSu, registraRisposta, rispondiPermesso, rispondiSessione, scartaCarta, schedeRisposta } from "./risposte.js";
 import { notify, setShared, shared } from "herdr";
 import { terminale } from "./casa.js";
@@ -51,7 +55,7 @@ export const giudice = {
   },
 
   // Il giudice voluto dall'ultimo G, rimesso sulle macchine che allora non rispondevano (giudiceDaRimettere di
-  // sessioni.js). Gira dopo ogni lettura, una volta alla volta; un host che non risponde ancora resta in lista.
+  // coda-logica.js). Gira dopo ogni lettura, una volta alla volta; un host che non risponde ancora resta in lista.
   rimettiGiudice(cx) {
     if (this.rimetto) return;
     const mio = (this.rimetto = Date.now());
@@ -96,7 +100,7 @@ export const giudice = {
 
   // "arturo.coda-rispondi-<chiave>-<esadecimale>": la risposta scelta su una carta della Coda (#5720),
   // che torna alla sessione su qualunque macchina (#5721). Il canale lo sceglie canaleRisposta() di
-  // sessioni.js: un dialogo aperto o un'interattiva fuori da Herdr si aprono nella scheda con un avviso
+  // coda-logica.js: un dialogo aperto o un'interattiva fuori da Herdr si aprono nella scheda con un avviso
   // che dice il testo; con una scheda qui la risposta si scrive lì; in background la sonda ferma la
   // sessione e la riprende con la risposta. Se non arriva, la sessione si apre come per il dialogo.
   // Ogni risposta va nel registro (volta_carte.py risposta). La carta esce subito dalla Coda.
@@ -185,7 +189,7 @@ export const giudice = {
   },
 
   // "arturo.coda-gesto-<chiave>-<esadecimale>" (16/11/2026): Già fatto, Scarta, Note o un'opzione col
-  // commento di C. gestoCoda() di sessioni.js dice cosa fa il gesto; Scarta toglie la carta
+  // commento di C. gestoCoda() di coda-logica.js dice cosa fa il gesto; Scarta toglie la carta
   // da questa macchina (scartate.json), il resto passa da rispondiCoda.
   gestoDaCoda(k, gesto, commento, cx) {
     const c = (shared("arturo.coda") ?? []).find((x) => x?.chiave === k);

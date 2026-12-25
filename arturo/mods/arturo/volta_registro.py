@@ -9,7 +9,7 @@
                                                    --livello avviso tiene solo avvisi ed errori
 
 Un file per giorno, eventi-AAAA-MM-GG.jsonl, in <cartella di Volta>-registro (come cacheVolta("volta-registro")
-di dati.js): ~/.cache/volta-registro per la finestra vera, <HERDR_APP_HOME>/cache/volta-registro per una
+di config.js): ~/.cache/volta-registro per la finestra vera, <HERDR_APP_HOME>/cache/volta-registro per una
 finestra di prova, VOLTA_REGISTRO per i banchi. Non in cacheVolta(): volta.js rilegge l'elenco a ogni cambio
 di quella cartella. I file più vecchi di TENUTA giorni si tolgono alla prima scrittura del giorno.
 
@@ -320,7 +320,7 @@ def main(argv: list) -> int:
 
 
 if __name__ == "__main__":
-    # --entro di Volta (TETTI di sessioni.js): `scrivi` non lancia figli, e questo file gira anche da solo
+    # --entro di Volta (TETTI di tetti.js): `scrivi` non lancia figli, e questo file gira anche da solo
     # su un'altra macchina (altre_macchine), senza volta_sonda.py accanto: qui basta toglierlo.
     argv = sys.argv[1:]
     raise SystemExit(main(argv[2:] if argv[:1] == ["--entro"] else argv))

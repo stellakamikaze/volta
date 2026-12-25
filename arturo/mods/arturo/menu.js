@@ -4,7 +4,8 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, notify, setShared, run } from "herdr";
-import { annota, todo, titoloTodo } from "./dati.js";
+import { annota } from "./registro.js";
+import { todo, titoloTodo } from "./dati.js";
 import { ICONA, pericolo, tastiMenu } from "./comuni.js";
 import { azioni, aggiungi, CHI, QUANDO } from "./azioni.js";
 import { TESTO, SPAZIO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";

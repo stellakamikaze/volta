@@ -5,7 +5,7 @@
 // spaziatrice tenuta premuta resta quella di Claude Code. Qui stanno solo le decisioni, senza Herdr:
 // a chi va il ponte, quando accenderlo e spegnerlo, cosa dice la riga.
 
-import { macchinaIndirizzo, sessioneDi } from "./sessioni.js";
+import { macchinaIndirizzo, sessioneDi } from "./aggancio.js";
 
 // Ogni quanto il ponte acceso va rinnovato (volta_microfono.py lo chiude dopo 100 s senza rinnovo),
 // ogni quanto si richiede lo stato mentre si collega, e quanto resta acceso dopo che il fuoco è
@@ -15,7 +15,7 @@ export const IN_AVVIO = 2000;
 export const TENUTA = 60000;
 
 // La macchina a cui portare il microfono: { target, macchina, terminale } se il terminale in primo piano aggancia
-// una sessione di un'altra macchina, altrimenti null. La sessione della scheda la dice sessioneDi di sessioni.js:
+// una sessione di un'altra macchina, altrimenti null. La sessione della scheda la dice sessioneDi di aggancio.js:
 // l'interattiva che ci gira, poi l'etichetta, poi l'argv. Fino al 25/12/2026 qui c'era una regola a parte (#5644).
 // La scheda sta in questo core e passa da ssh, oppure nel core di quella macchina ("studio/t21", #5802) e aggancia in
 // locale: il ponte serve lo stesso, perché Claude registra dalla macchina dove gira. Una scheda di là che mostra

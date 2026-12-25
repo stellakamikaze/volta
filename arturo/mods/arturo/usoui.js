@@ -6,7 +6,8 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { closeOverlay, openOverlay, props, shared, theme } from "herdr";
 import { pulsante } from "./comuni.js";
-import { apriFile, config } from "./dati.js";
+import { apriFile } from "./dati.js";
+import { config } from "./config.js";
 import { RAGGIO, SPAZIO, TESTO } from "./misure.js";
 import { chiediUso } from "./uso.js";
 

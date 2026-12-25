@@ -1,14 +1,21 @@
 // Le aperture di Volta: le schede che agganciano una sessione (apriSessione, aggancia, la veglia
 // sull'aggancio), le nascite delle sessioni nuove (nasciSu, Duplica, Fork, la fila dei compiti) e i gesti
 // che le aprono dalla barra, dall'Orchestratore e dai comandi (apri, nuova, compito, chiedi, spostaScheda).
-// Staccato da dati.js il 27/11/2026 (#5585): dati.js resta la base (config, schede, registro, pausa) e non
-// importa da qui.
+// Staccato da dati.js il 27/11/2026 (#5585): dati.js, config.js, terminali.js e registro.js restano la base e non
+// importano da qui.
 
 import { exec, home, hc, spaces, agents, run, notify, shared, setShared, terminals, focused } from "herdr";
-import { ETICHETTA, macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, suaScheda, unaPerConversazione, titoloFork, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, slug, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, daAgganciare, gruppi, visibili, tettoDi, entroDi, servizioAcceso, dormitiDa, claudeDavanti, testoTodo, testoObiettivo, promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, sa, senzaArturo, GUARDATA } from "./sessioni.js";
-import { SPAZIO_LIBERO, altreMacchine, annota, arturo, canonico, chiudiSchede, comando, config, dove, elencoVolta, esito, ioQui, libero, mostra, nomeMacchina, nuda, pausa, prima, registra, richiesta, schedaAgganciata, schedeDi, schedeDiClaude, spazio, spazioOvunque, statoAgganciata, trovaProgetti } from "./dati.js";
+import { ETICHETTA, suaScheda, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, GUARDATA } from "./aggancio.js";
+import { macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, unaPerConversazione, titoloFork, slug, daAgganciare, gruppi, visibili, servizioAcceso, claudeDavanti, nomeProgetto as nomeProgettoDi, sa, senzaArturo } from "./sessioni.js";
+import { tettoDi, entroDi, dormitiDa } from "./tetti.js";
+import { testoTodo, testoObiettivo } from "./coda-logica.js";
+import { promptCompito, avvisoCompito, avvisoAttesa } from "./compito-logica.js";
+import { SPAZIO_LIBERO, canonico, elencoVolta, libero, nomeMacchina, spazio, spazioOvunque } from "./dati.js";
+import { altreMacchine, chiudiSchede, comando, dove, ioQui, mostra, nuda, schedaAgganciata, schedeDi, schedeDiClaude, statoAgganciata } from "./terminali.js";
+import { annota, pausa, registra } from "./registro.js";
+import { arturo, config, esito, prima, richiesta, trovaProgetti } from "./config.js";
 
-// La sessione agganciata nella scheda `g` (schedaAgganciata di dati.js) come la elenca Volta, o null: per macchina e
+// La sessione agganciata nella scheda `g` (schedaAgganciata di terminali.js) come la elenca Volta, o null: per macchina e
 // id (#6911). Se la scheda non dice la macchina decide l'argv, poi la copia che non è ferma (#5634).
 async function sessioneDi(g) {
   try {
@@ -24,7 +31,7 @@ async function sessioneDi(g) {
   }
 }
 
-// Il nome di una sessione nata senza una richiesta: finché resta quello, daRinominare di sessioni.js dà alla scheda il
+// Il nome di una sessione nata senza una richiesta: finché resta quello, daRinominare di aggancio.js dà alla scheda il
 // titolo vero appena c'è (#6973).
 const senzaTitolo = (macchina) => `Richiesta su ${nomeMacchina(macchina)}`;
 
@@ -260,7 +267,7 @@ export function progettoDavanti() {
   return s?.named && !libero(s.name) ? canonico(s.name) : null;
 }
 
-// Il compito di ⌘N (#6186, leggiCompito di sessioni.js): un progetto noto parte da "/inizio <slug> -- <compito>"
+// Il compito di ⌘N (#6186, leggiCompito di compito-logica.js): un progetto noto parte da "/inizio <slug> -- <compito>"
 // sulla macchina del progetto, come apri() con un todo; un progetto nuovo e un compito senza progetto nascono
 // sulla macchina di "Nasce su". Con `apri` (⌘Invio) la scheda si apre, altrimenti la sessione lavora dietro.
 //
@@ -421,7 +428,7 @@ export async function chiedi(sug) {
 // Gli agganci che Volta ha aperto e in cui Claude non è comparso (#6467, 25/11/2026), in shared
 // arturo.volta.falliti: { indirizzo: { fase: "veglia" | "fallito", da } }. La veglia segna "veglia" appena
 // la scheda c'è, toglie il segno quando Claude compare o l'aggancio riesce, e scrive "fallito" se la scheda
-// muore prima di mostrare Claude o se Claude non resta. sparite() di sessioni.js salta questi indirizzi.
+// muore prima di mostrare Claude o se Claude non resta. sparite() di aggancio.js salta questi indirizzi.
 // Un segno vive FALLITI_MS: dopo un riavvio del core gli indirizzi ricominciano, e uno vecchio non deve
 // coprire una scheda nuova.
 const FALLITI_MS = 6 * 3600000;
@@ -452,7 +459,7 @@ function morta(indirizzo) {
   }
 }
 
-// Sul core di un'altra macchina l'etichetta usa la chiave di là, "qui:<id>" (etichettaVista di sessioni.js):
+// Sul core di un'altra macchina l'etichetta usa la chiave di là, "qui:<id>" (etichettaVista di aggancio.js):
 // così anche la finestra di quella macchina riconosce la scheda della sua sessione.
 async function etichetta(t, s) {
   const v = chiaveSessione(macchinaIndirizzo(t?.address) ? { ...s, host: "qui" } : s);
@@ -546,7 +553,7 @@ const VISIBILE_OGNI = 250;
 // La scheda in primo piano adesso (il suo terminale), o null.
 export const davantiOra = () => focused()?.terminal ?? null;
 
-// Scrive sul terminale, nel core della sua macchina, che la persona lo guarda adesso (GUARDATA di sessioni.js):
+// Scrive sul terminale, nel core della sua macchina, che la persona lo guarda adesso (GUARDATA di aggancio.js):
 // la finestra di ogni altra macchina non lo stacca. Torna false se il core non risponde.
 export async function segnaGuardata(indirizzo, adesso = Date.now()) {
   try { return (await hc(["label", indirizzo, `${GUARDATA}=${adesso}`])).code === 0; } catch { return false; }
@@ -674,7 +681,7 @@ async function aspettaClaude(indirizzo, ms) {
 
 // Il rilancio dell'aggancio nella shell rimasta in una scheda (#5637): prima pulisce la riga (un mouse
 // rimasto acceso ci scrive "35;16;1M"), poi scrive l'aggancio col segno e il reset dei modi
-// (rigaRilancio di sessioni.js). Il codice d'uscita è quello di hc send.
+// (rigaRilancio di aggancio.js). Il codice d'uscita è quello di hc send.
 // In locale l'aggancio rilanciato parte con lo stato già noto, come quello di una scheda nuova (argvConStato, #5587).
 async function rilanciaAggancio(indirizzo, argv) {
   const a = argvConStato(argvScheda(argv));
@@ -683,7 +690,7 @@ async function rilanciaAggancio(indirizzo, argv) {
   return hc(["send", indirizzo, rigaRilancio(comando(a), powershell)]);
 }
 
-// Perché Claude è uscito dalla scheda: lo dice lo schermo della scheda (motivoUscita di sessioni.js),
+// Perché Claude è uscito dalla scheda: lo dice lo schermo della scheda (motivoUscita di aggancio.js),
 // letto con l'argv dell'aggancio che la scheda ha lanciato.
 async function perche(s, indirizzo, argv) {
   try {

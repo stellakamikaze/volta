@@ -37,7 +37,7 @@ export function instrada(c) {
   const lt0 = /^lavoratodo-([a-z0-9][a-z0-9-]*)-(\d+)-((?:[0-9a-f]{4})+)$/.exec(c);
   if (lt0) return { verbo: "lavora-todo", arg: { slug: lt0[1], id: Number(lt0[2]), hex: lt0[3] }, lungo: true };
   // "compito": ⌘N, il dialogo del compito nuovo (compito.js, #6186). "compito-<progetto>-<esadecimale>" e
-  // "compitoapri-…": il compito scritto, col progetto scelto (comandoCompito di sessioni.js); l'argomento è il
+  // "compitoapri-…": il compito scritto, col progetto scelto (comandoCompito di compito-logica.js); l'argomento è il
   // comando intero, che la barra legge con leggiCompito.
   if (c === "compito") return { verbo: "compito", arg: null, lungo: false };
   // "compitoscritto-<esadecimale>": il dialogo aperto con quel testo già scritto (prove senza tastiera, herdr-app do).
@@ -45,7 +45,7 @@ export function instrada(c) {
   if (/^compito(apri)?-[a-z0-9-]+-(?:[0-9a-f]{4})+$/.test(c)) return { verbo: "compito-vai", arg: c, lungo: true };
   // "unisciprova-<esadecimale>-<esadecimale>": il dialogo dell'unione aperto già sull'anteprima di quei due progetti
   // (prove senza tastiera). "uniscivai-…": l'unione vera, che manda solo il pulsante Unisci (#6187). L'argomento è
-  // il comando intero: lo legge leggiUnisci di sessioni.js. "unisci-<slug>": il dialogo, per scegliere dove entra.
+  // il comando intero: lo legge leggiUnisci di progetti-logica.js. "unisci-<slug>": il dialogo, per scegliere dove entra.
   if (/^unisciprova-(?:[0-9a-f]{4})+-(?:[0-9a-f]{4})+$/.test(c)) return { verbo: "unisci-prova", arg: c, lungo: false };
   if (/^uniscivai-(?:[0-9a-f]{4})+-(?:[0-9a-f]{4})+$/.test(c)) return { verbo: "unisci-vai", arg: c, lungo: true };
   if (/^unisci-[a-z0-9][a-z0-9-]*$/.test(c)) return { verbo: "unisci", arg: dopo("unisci-"), lungo: false };
@@ -54,12 +54,12 @@ export function instrada(c) {
   // "titolo-<slug>": lo stesso dialogo per il solo nome che si vede (#6967).
   if (/^titolo-[a-z0-9][a-z0-9-]*$/.test(c)) return { verbo: "titolo-progetto", arg: dopo("titolo-"), lungo: false };
   // "lottoprova-<esadecimale>-<esadecimale>…" e "lottovai-…": Unisci ed Elimina su più progetti (#6681). Il primo
-  // pezzo è il progetto che resta, poi i perdenti. L'argomento è il comando intero: lo legge leggiLotto di sessioni.js.
+  // pezzo è il progetto che resta, poi i perdenti. L'argomento è il comando intero: lo legge leggiLotto di progetti-logica.js.
   const lt = /^lotto(prova|vai)-(?:[0-9a-f]{4})+(?:-(?:[0-9a-f]{4})+)+$/.exec(c);
   if (lt) return { verbo: lt[1] === "vai" ? "lotto-vai" : "lotto-prova", arg: c, lungo: lt[1] === "vai" };
   // "doppioni": la revisione delle coppie di progetti che sembrano lo stesso (doppioniui.js, #6188).
   // "doppioniscarta-<esadecimale>-<esadecimale>": quella coppia non è un doppione e non torna. L'argomento è il
-  // comando intero: lo legge leggiScartaDoppione di sessioni.js.
+  // comando intero: lo legge leggiScartaDoppione di progetti-logica.js.
   if (c === "doppioni") return { verbo: "doppioni", arg: null, lungo: false };
   // "nuovoprogetto": il dialogo Nuovo progetto della schermata Progetti (nuovoui.js). "rileggiprogetti": la barra
   // rilegge i progetti, dopo che il dialogo ne ha creato uno (22/11/2026).
@@ -118,7 +118,7 @@ export function instrada(c) {
   // al terminale (prove senza clic, herdr-app do).
   if (c === "casa" || c === "casa-chiudi") return { verbo: c, arg: null, lungo: false };
   // "coda": la Coda delle decisioni al posto del terminale (⌘J, #5720); "coda-rispondi-<chiave>-<esadecimale>":
-  // la risposta scelta su una carta (comandoRisposta di sessioni.js), per macchina:id.
+  // la risposta scelta su una carta (comandoRisposta di coda-logica.js), per macchina:id.
   if (c === "coda") return { verbo: "coda", arg: null, lungo: false };
   // "giudice": il tasto G dell'Orchestratore, spegne o accende il giudice dei permessi su tutte le macchine.
   if (c === "giudice") return { verbo: "giudice", arg: null, lungo: false };
@@ -127,7 +127,7 @@ export function instrada(c) {
   // "coda-riga-<macchina:id>-<esadecimale>": il testo di N sulla riga di una sessione (comandoRiga, #7322).
   const cq = /^coda-riga-([^:]+:[0-9A-Za-z]+)-((?:[0-9a-f]{4})+)$/.exec(c);
   if (cq) return { verbo: "coda-riga", arg: { chiave: cq[1], testo: cq[2] }, lungo: false };
-  // "coda-gesto-<chiave>-<esadecimale>": un gesto della carta col suo commento (comandoGesto di sessioni.js).
+  // "coda-gesto-<chiave>-<esadecimale>": un gesto della carta col suo commento (comandoGesto di coda-logica.js).
   const cg = /^coda-gesto-([^:]+:[0-9A-Za-z]+)-((?:[0-9a-f]{4})+)$/.exec(c);
   if (cg) return { verbo: "coda-gesto", arg: { chiave: cg[1], dati: cg[2] }, lungo: false };
   // "checklist" (⌘⇧S): la ripartenza di /inizio della sessione davanti come checklist con le note

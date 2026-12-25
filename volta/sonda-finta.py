@@ -40,7 +40,7 @@ def annota(dove: Path, riga: dict) -> None:
 
 def aggancio(ident: str) -> list:
     """L'aggancio di una sessione finta: una shell che dorme. La riga dice "attach <id>" come quella vera, perché
-    Volta riconosce la scheda di una sessione dal suo argv (agganciata di sessioni.js). Senza, apriSessione non
+    Volta riconosce la scheda di una sessione dal suo argv (agganciata di aggancio.js). Senza, apriSessione non
     ritrova la scheda nuova, aspetta 8 s e non la etichetta (prova #6686 del 26/11/2026)."""
     return ["/bin/sh", "-c", "echo 'sessione finta, attach %s'; exec sleep %d" % (ident, SCHEDA_FINTA)]
 

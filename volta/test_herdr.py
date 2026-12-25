@@ -179,7 +179,7 @@ HZ41 il servizio di Claude prima della nascita (#5208, volta_sonda.py servizio c
 HZ42 le attese della nascita (#5214): Volta (aperture.js nasciSu) aspetta più della somma dei tetti di
      volta_sonda.py, con 30 s di margine; il servizio che non risponde si ferma al suo tetto, anche
      dopo hc run. Riavvia aspetta servizio più azione più il margine, gli altri gesti azione più il
-     margine (#5215). I tetti stanno in TETTI di sessioni.js, una tabella sola per JS e Python (#5581).
+     margine (#5215). I tetti stanno in TETTI di tetti.js, una tabella sola per JS e Python (#5581).
 HZ43 il servizio fisso con un nome solo (#5213): l'etichetta del LaunchAgent di servizi-gui.sh e il nome
      dell'attività di servizio-claude.ps1 sono gli stessi in installa-herdr.sh e in volta_sonda.py; ogni
      riga HERDR che l'installazione stampa ha la sua istruzione in shared/setup-herdr.md.
@@ -385,10 +385,10 @@ HZ85 la spunta di un todo e /rename (revisione dell'11/11/2026): ancoraFatti di 
      un'altra sessione e i 5 minuti passati lo riscrivono; un /rename non riuscito non conta come scritto.
 HZ86 ⌘↓ e ⌘↑ girano fra le sessioni con una scheda (12/11/2026, ristretto il 14/11): keys.json li lega ad
      arturo.volta-giro-avanti e -indietro, instrada() li legge prima di volta-<id>, la barra li porta a
-     Volta.giro(). sessioni.js con node: ordineGiro() prende solo le sessioni con una scheda in questa
+     Volta.giro(). aggancio.js con node: ordineGiro() prende solo le sessioni con una scheda in questa
      finestra, in ogni stato e anche nascoste (dal 14/11), e lascia fuori quelle che stanno in un Terminale; statoGiro() tiene l'ordine dentro una raffica di tasti; passoGiro() gira
      in tondo; sessioneDi() riconosce la scheda in primo piano per etichetta, argv o terminale.
-HZ87 il motivo di una sessione che non si apre (11/11/2026, #5358): motivoUscita di sessioni.js (con node)
+HZ87 il motivo di una sessione che non si apre (11/11/2026, #5358): motivoUscita di aggancio.js (con node)
      legge dallo schermo della scheda perché Claude è uscito, guarda solo l'ultimo aggancio scritto nella
      shell, e dice `fermo` quando riprovare non serve (macchina che non si raggiunge, cartella illeggibile,
      sessione che non c'è più). La veglia di aperture.js (con node) mette quella frase sulla riga, non riprova
@@ -471,7 +471,7 @@ HZ99 i tasti della ricerca (#5369): ⌘K e ⌘O aprono Cerca, su Windows Ctrl+Sh
 HZ100 installa-herdr.sh senza keys.json parte dai tasti di serie di Herdr (shared/volta/keys-herdr*.json):
      Volta ha ⌘W, ⌘C e gli altri, la sezione terminal, e i tasti di Arturo sopra, ⌘T sulle tessere (#5369).
 HZ101 la riga accesa, il comando di Sposta su e la tessera che fa nascere una conversazione nel progetto
-     (conversazione-<slug>, casa.js e barra.js; 12/11/2026): sessioni.js con node: corrente() è
+     (conversazione-<slug>, casa.js e barra.js; 12/11/2026): aggancio.js con node: corrente() è
      l'ultima sessione del giro dentro la raffica di ⌘↓ e ⌘↑ (su una scheda spenta, la sessione che la
      scheda mostra), poi quella della scheda in primo piano;
      sessioneDavanti() riconosce chi gira nel terminale di una scheda in uno spazio di un'altra macchina
@@ -548,7 +548,7 @@ HZ117 le correzioni piccole della fase F2 (14/11/2026): la colonna di Volta dice
      lettura dell'elenco (#5575); i gesti su questa macchina trovano claude in ~/.local/bin con la ricerca
      sola trova_claude, che sta anche negli script per le macchine (#5576); statiCorti tiene la copia viva
      di un id che compare due volte, in tutti e due gli ordini (#5577); volta.js legge le risposte dei
-     Python con esito() (#5578); pausa() di dati.js aspetta con l'orologio di main.js (cx.sleep) e torna a
+     Python con esito() (#5578); pausa() di registro.js aspetta con l'orologio di main.js (cx.sleep) e torna a
      Python solo senza orologio o se l'orologio getta (#5579).
 HZ118 lo stacco delle schede ferme (F3.2 di #5587, 14/11/2026): daStaccare sceglie le schede in un pannello
      che agganciano una sessione ferma da 45 minuti, per macchina e id insieme, prima la più vecchia, mai
@@ -580,7 +580,7 @@ HZ122 niente aggancio durante uno Sposta (S3 del piano F3·S, #5635, 14/11/2026)
      schede. Senza esito (25 minuti) la scheda di partenza resta chiusa. SEGNA si riprova una volta, e un
      segno mancato arriva come avviso: la sessione è già di là, e un errore riaprirebbe la partenza.
 HZ123 ⌘↓ e ⌘W sulle schede che ci sono (14/11/2026: "mi apre schede chiuse, non va su
-     determinate schede", "con CMD + W non chiude davvero alcune schede"): schedeSpente di sessioni.js (con
+     determinate schede", "con CMD + W non chiude davvero alcune schede"): schedeSpente di aggancio.js (con
      node) dà le schede di sessioni chiuse o di una macchina giù, una volta sola, nell'ordine dei pannelli,
      senza quelle delle sessioni che stanno uscendo (uscenti, come visGiro);
      giro() conta come scheda solo un terminale in un pannello, le aggiunge in coda e le porta davanti senza
@@ -652,7 +652,7 @@ HZ140 i giudizi del capo nella Coda (#5723, con node): conCapo li mette solo sul
 HZ141 il congedo segue la copia nata dalla ripresa (16/11/2026: "ho usato CTRL+W più volte ma non si
      è mai davvero chiusa"): claude --bg --resume di una sessione fermata stampa "claude attach <id nuovo>";
      la sonda riconosce la copia, non rilancia una seconda ripresa e la restituisce in `copia`;
-     congedoSullaCopia di sessioni.js sposta il congedo sulla copia (fase fine, copiaDi), null senza copia o
+     congedoSullaCopia di congedo-logica.js sposta il congedo sulla copia (fase fine, copiaDi), null senza copia o
      con lo stesso id; volta.js lo usa dopo la ripresa e ferma la copia anche quando la ripresa fallisce.
 HZ143 i gesti di ogni carta della Coda (16/11/2026, con node): F Già fatto, X Scarta, N Note, C commento sul
      pulsante sotto il cursore; gestoCoda (testo con la nota, "L'ho già fatto io.", Scarta senza scrivere);
@@ -777,7 +777,7 @@ HZ163 la ripresa da sola (#5882, 17/11/2026, prima /revisione: "Riprendi" dopo C
      chiusura automatica lascia stare le sessioni ferme per errore. volta.js e dati.js la collegano.
 HZ161 il lancio remoto unico e i tetti in una tabella (17/11/2026, #5580 e #5581): nel mod un solo hc exec,
      dentro remoto() di volta_sonda.py, e nessuna copia di "python3, poi python"; ogni script che Volta
-     chiama toglie --entro, e ogni chiamata JS lo passa con un nome di TETTI (sessioni.js). Con --entro 3 un hc appeso
+     chiama toglie --entro, e ogni chiamata JS lo passa con un nome di TETTI (tetti.js). Con --entro 3 un hc appeso
      si ferma prima e non resta vivo; --entro dopo `--` resta testo. Una macchina che non ha risposto si
      legge col tetto corto, e il giro sta sotto 3 s; passato FASI["riprova"] si riprova col tetto pieno.
      Dal 18/11/2026 (#5997) anche le chiamate locali (carte, registro, microfono, porta-volta) passano
@@ -819,13 +819,13 @@ HZ169 Documenti appeso col blocco vero di isdir (#6111, 19/11/2026): con un dial
 HZ170 lead e alias dei progetti (#6132, 19/11/2026): il capo legge slug e alias da arturo progetti e non fa nascere
      un lead su "altopiano" accanto a una sessione accesa su "tettorosso", né su "volta" accanto a "arturo-herdr";
      un progetto senza sessione lo riceve.
-HZ171 la Coda riprova una copia delle prove fallita (#6112, 19/11/2026): daCopiare di sessioni.js dice sì a una
+HZ171 la Coda riprova una copia delle prove fallita (#6112, 19/11/2026): daCopiare di coda-logica.js dice sì a una
      prova mai copiata e a un errore dopo PROVA_RIPROVA_MS, al più PROVA_TENTATIVI volte; no a "copio" e "ok".
      coda.js lo usa, segna l'ora della ripresa prima di ridisegnare e si risveglia con cx.sleep.
-HZ172 Lavoraci e progetto della sessione (#5485, 19/11/2026): schedaDelProgetto di sessioni.js dà il todo solo alla
+HZ172 Lavoraci e progetto della sessione (#5485, 19/11/2026): schedaDelProgetto di aggancio.js dà il todo solo alla
      scheda la cui sessione ha la chiave del progetto (anche sotto un alias); un'altra sessione, una senza
      progetto o una che Volta non elenca no. apri() di aperture.js la usa e, senza scheda, fa nascere una sessione.
-HZ173 l'Orchestratore (#6185, Fase 2 del piano del 20/11/2026): gruppiOrchestra di sessioni.js mette le carte delle
+HZ173 l'Orchestratore (#6185, Fase 2 del piano del 20/11/2026): gruppiOrchestra di coda-logica.js mette le carte delle
      sessioni in "Ti aspettano" (il permesso lasciato a te in cima), le sessioni che lavorano, aspettano un comando o
      sono in errore nei loro gruppi, la più recente prima, e i permessi approvati oggi in fondo, chiusi di serie;
      chiuse e addormentate restano fuori. tastoOrchestra apre una riga di sessione con Invio e T, G va al giudice;
@@ -834,7 +834,7 @@ HZ174 la sonda porta i giudizi dei permessi (#6185): da cache/giudizi/<sessionId
      conti dei sì e gli ultimi tre sì coi tetti; una riga storta non ferma la lettura. La voce della macchina dice
      se il giudice è acceso o spento (cache/giudice-spento), volta_sonda.py giudice lo cambia, e la carta "permesso"
      tiene tipo e motivo.
-HZ175 ⌘N, il compito nuovo (#6186, Fase 3 del piano del 20/11/2026): scelteCompito di sessioni.js propone il progetto
+HZ175 ⌘N, il compito nuovo (#6186, Fase 3 del piano del 20/11/2026): scelteCompito di compito-logica.js propone il progetto
      dalle parole del testo (slug, titolo, nomi alternativi, riga di stato; "nome: compito" lo dice a mano; le
      parole comuni non contano), poi il progetto aperto, "Progetto nuovo" e "Senza progetto"; lo slug del modello
      piccolo va in cima solo se è un progetto noto. comandoCompito e leggiCompito portano progetto, testo (al più
@@ -871,7 +871,7 @@ HZ182 installa-herdr.sh per chi ha Arturo come plugin (#6217, step 5): con ARTUR
      chiamata (argomenti e uscita passano com'erano, "~/" si apre, senza file lo dice ed esce diversa da 0);
      `radice` non si scrive e una di prima se ne va; HERDR NASCITA e HERDR SERVIZIO non si propongono. Senza la
      variabile, o con 0, la voce resta il bin di Arturo con `radice` e le due proposte.
-HZ183 il mod fuori dalle macchine di chi l'ha scritto (#6217, step 4 del piano dei tester): config() di dati.js
+HZ183 il mod fuori dalle macchine di chi l'ha scritto (#6217, step 4 del piano dei tester): config() di config.js
      trova Arturo da `radice` o dal bin di arturo.json, poi da ~/.claude/arturo/radice, poi dalla voce del plugin;
      `chi` vale "tu" senza chiave o con una chiave storta; le capacità (note, unisci, tasks) vengono dai
      file dell'Arturo installato; "Trova i miei progetti" segue la prima guida che esiste, anche accanto al mod.
@@ -906,7 +906,7 @@ HZ191 Cerca doppioni su tutte le macchine (#6268): il giro delle note di volta_n
      doppioni-scartati.json, senza una chiamata in più; fra due copie vale il conto più alto, un file rotto non si
      unisce e non si riscrive, due copie che dicono lo stesso non si riscrivono, e una finestra di prova non
      manda i suoi scarti alle macchine vere.
-HZ192 dopo Unisci a… (#6215): il comando "arturo.unisci-<slug>" lo scrive solo comandoUnisci di sessioni.js, e il
+HZ192 dopo Unisci a… (#6215): il comando "arturo.unisci-<slug>" lo scrive solo comandoUnisci di progetti-logica.js, e il
      menu del progetto lo prende da lì; la guida dice il tasto destro sulle tessere; i commenti di volta.js e di
      contestoui.js rimandano a VOCI_PROGETTO invece di elencare le voci; l'intestazione di main.js nomina ogni
      parte di PARTI.
@@ -919,7 +919,7 @@ HZ193 più compiti di fila da ⌘N (#6198): un compito mandato durante una nasci
 HZ194 i resti della Coda a elenco (#6075, 21/11/2026): gruppiCoda e GRUPPI_CODA non ci sono più; il pallino e
      l'altezza dei pulsanti dentro una riga (PULSANTE.fitto) vengono da misure.js, e le pastiglie Sposta tutto
      e Nasce su stanno sulla scala comune; il testo che porta Claude su un todo sta solo in testoTodo di
-     sessioni.js; i commenti non descrivono più la Coda a una carta per volta.
+     coda-logica.js; i commenti non descrivono più la Coda a una carta per volta.
 HZ195 Unisci dalla riga di Cerca doppioni (21/11/2026): il pulsante Unisci della riga chiede prima il conto ad
      Arturo (--prova) e manda l'unione vera alla barra solo se il conto è buono e la fonte dei task risponde;
      la riga dice a che punto è e com'è finita, un'unione più vecchia del clic non conta, mentre una gira le
@@ -1046,7 +1046,7 @@ HZ227 il riaggancio delle schede rimaste con la shell dopo un riavvio del core (
 HZ228 meno CPU dai timer con Volta dietro (#6711, 26/11/2026, con node): sessioneDi riconosce le schede come
       prima (46 sessioni, un id su due macchine, schede con e senza etichetta, shell senza sessione); dentro()
       compila una RegExp per id e non per parola, sessioneDi ricorda la scheda sullo stesso elenco, sshDi
-      ricorda l'argv, doppi() trova gli id su più macchine in un giro; schedeAgganciate di dati.js usa doppi(),
+      ricorda l'argv, doppi() trova gli id su più macchine in un giro; schedeAgganciate di terminali.js usa doppi(),
       davanti() di volta.js non rilegge shared quando la sessione davanti non cambia.
 HZ229 il nome canonico delle macchine da data/macchine.json (#6416, 26/11/2026, con node): nome_qui() e i nomi di
       Herdr diventano la chiave canonica (VOLTA_MACCHINE per il banco), il documento porta gli alias di ogni
@@ -1250,7 +1250,7 @@ HZ325 la coda di Sposta (13/12/2026, con node e cx.spawn vero): uno spostamento 
 HZ353 la nota che non si scrive (#7598, con node): manda() avvisa, lascia aperta la bozza e non crea il todo; il
      secondo invio scrive anche sopra un nota.json rimasto a metà; se l'id del todo non entra nella nota, l'avviso lo dice
 HZ354 la cartella dei progetti di arturo.json arriva ad Arturo come PROJECTS_BASE (#7598, con node): dal mod con
-     conBase() di dati.js, in ogni lancio della CLI, e dal giro del capo con con_path()
+     conBase() di config.js, in ogni lancio della CLI, e dal giro del capo con con_path()
 HZ355 la ripresa da sola non promette e non tace (#7598, 16/12/2026): con "ripresa": "spenta" la riga diceva lo
      stesso "riparte da sola fra poco"; un messaggio rifiutato dalla scheda (una bozza nella casella, un dialogo)
      contava come tentativo fatto, Volta non riprovava e la riga diceva solo "Aspetta un comando". Ora la spenta
@@ -1358,7 +1358,7 @@ HZ556 tre resti dei testi (#7822, 25/12/2026), con node e le parti vere: annulla
 HZ560 l'interprete Python sta a parte dal comando di Arturo (#6909, 25/12/2026), con node: con {"arturo": ["arturo"]} in
      arturo.json gli script di Volta partono con python3, su Windows con python, e non con "arturo volta_sonda.py"; un
      Python scritto lì resta quello. conArturo è una sola, in sessioni.js, e legge le capacità.
-HZ561 i tetti di tempo stanno tutti in TETTI di sessioni.js (#6910, 25/12/2026): nessun exec del mod ha un numero scritto
+HZ561 i tetti di tempo stanno tutti in TETTI di tetti.js (#6910, 25/12/2026): nessun exec del mod ha un numero scritto
      a mano, in nessun modulo, e un tetto col nome viene da tettoDi. Il modello piccolo di ⌘N riceve --entro e si ferma da
      sé prima del tetto; i due numeri che restano fuori (volta_compito.py a mano, doppioni.js) sono legati alla tabella.
 HZ562 lo stesso id su due macchine, dopo Sposta su (#5644, 25/12/2026), con node: ogni scheda dice lo stato della sua
@@ -1415,10 +1415,10 @@ from pathlib import Path
 CASI = ("HZ600", "HZ601", "HZ602", "HZ603", "HZ604", "HZ605", "HZ606", "HZ607", "HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ201", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211", "HZ212", "HZ213", "HZ214", "HZ215", "HZ216", "HZ217", "HZ218", "HZ219", "HZ220", "HZ221", "HZ222", "HZ223", "HZ224", "HZ225", "HZ226", "HZ227", "HZ228", "HZ229", "HZ230", "HZ231", "HZ232", "HZ233", "HZ234", "HZ235", "HZ236", "HZ237", "HZ238", "HZ239", "HZ241", "HZ242", "HZ243", "HZ244", "HZ245", "HZ246", "HZ247", "HZ248", "HZ249", "HZ250", "HZ251", "HZ252", "HZ253", "HZ254", "HZ255", "HZ256", "HZ257", "HZ258", "HZ259", "HZ260", "HZ261", "HZ262", "HZ263", "HZ270", "HZ271", "HZ280", "HZ281", "HZ282", "HZ283", "HZ285", "HZ286", "HZ287", "HZ288", "HZ290", "HZ291", "HZ295", "HZ296", "HZ297", "HZ298", "HZ299", "HZ300", "HZ301", "HZ302", "HZ303", "HZ304", "HZ305", "HZ310", "HZ311", "HZ312", "HZ313", "HZ314", "HZ315", "HZ316", "HZ317", "HZ318", "HZ319", "HZ322", "HZ323", "HZ324", "HZ325", "HZ330", "HZ331", "HZ332", "HZ333", "HZ334", "HZ335", "HZ336", "HZ337", "HZ338", "HZ339", "HZ340", "HZ341", "HZ342", "HZ345", "HZ350", "HZ351", "HZ352", "HZ353", "HZ354", "HZ355", "HZ356", "HZ357", "HZ358", "HZ359", "HZ360", "HZ361", "HZ363", "HZ364", "HZ370", "HZ374", "HZ380", "HZ381", "HZ420", "HZ421", "HZ422", "HZ423", "HZ424", "HZ425", "HZ410", "HZ411", "HZ390", "HZ391", "HZ392", "HZ393", "HZ394", "HZ470", "HZ440", "HZ441", "HZ442", "HZ443", "HZ444", "HZ445", "HZ520", "HZ521", "HZ500", "HZ550", "HZ551", "HZ552", "HZ553", "HZ554", "HZ555", "HZ556", "HZ560", "HZ561", "HZ562", "HZ563", "HZ564")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
-# Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di sessioni.js, 11/11/2026):
+# Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di aggancio.js, 11/11/2026):
 # tetto alla connessione e battito, perché una connessione morta non tenga la scheda ferma.
 OPZIONI_SSH = ["-o", "ConnectTimeout=10", "-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=3"]
-# Il rilancio dell'aggancio in una scheda (rigaRilancio di sessioni.js, #5637): segno, reset dei modi
+# Il rilancio dell'aggancio in una scheda (rigaRilancio di aggancio.js, #5637): segno, reset dei modi
 # (RESET_INPUT_MODES di src/window.rs), aggancio, reset. In PowerShell solo il segno.
 SEGNO_AGGANCIO = "[volta-aggancio]"
 RESET_MODI = r"test -t 1 && printf '\033[?1000l\033[?1002l\033[?1003l\033[?1006l\033[?1015l\033[?1004l\033[?2004l\033[<u'"
@@ -2933,7 +2933,7 @@ export const avvisi = [];
 const condivisi = JSON.parse(process.env.HZ_SHARED || "{}");
 export const nascite = [];
 export const exec = async (cmd, args) => {
-  // conBase() di dati.js mette davanti un Python che dice ad Arturo la cartella dei progetti (#7598): i casi guardano
+  // conBase() di config.js mette davanti un Python che dice ad Arturo la cartella dei progetti (#7598): i casi guardano
   // il comando vero, il giro lo prova HZ354
   if (args[0] === "-c" && String(args[1]).includes("PROJECTS_BASE")) args = args.slice(3);
   // la scadenza di Volta (--entro di TETTI, #5581) sta fra lo script e il verbo: i casi guardano il resto,
@@ -3156,7 +3156,7 @@ def hz34(repo: Path, casa: Path) -> str | None:
     mod = repo / "shared/volta/mods/arturo"
     volta = (mod / "volta.js").read_text(encoding="utf-8")
     dati = (mod / "dati.js").read_text(encoding="utf-8")
-    # il percorso sta solo in config() di dati.js, e volta.js lo prende da lì
+    # il percorso sta solo in config() di config.js, e volta.js lo prende da lì
     if "${appHome()}/mods/arturo/volta_sonda.py" not in dati or "esiste(c.volta)" not in volta or "volta_sonda.py`" in volta:
         return "volta.js non lancia volta_sonda.py del mod"
     if "[this.sposta, ...entroDi(\"porta\"), \"porta-volta\"" not in volta:
@@ -4221,7 +4221,7 @@ print(json.dumps({"esito": d, "secondi": time.monotonic() - t0}))
 def hz42(repo: Path, casa: Path) -> str | None:
     mod = repo / "shared/volta/mods/arturo"
     sonda = mod / "volta_sonda.py"
-    # i tetti stanno in TETTI di sessioni.js (#5581): una tabella sola, letta da dati.js e da volta_sonda.py
+    # i tetti stanno in TETTI di tetti.js (#5581): una tabella sola, letta da dati.js e da volta_sonda.py
     testo = (mod / "sessioni.js").read_text(encoding="utf-8")
     i = testo.index("export const TETTI = ")
     tetti = json.loads(testo[testo.index("{", i):testo.index("\n};", i) + 2])
@@ -6318,7 +6318,7 @@ def hz65(repo: Path, casa: Path) -> str | None:
     riga_s = lambda ident, host: {"id": ident, "sessionId": ident + "-aaaa", "host": host, "macchina": host, "questa": False,  # noqa: E731
                                   "nome": "Progetto x", "progetto": "progetto-x", "stato": "ferma", "tipo": "background",
                                   "attach": ["ssh", "-t", host.lower() + ".lan", "claude", "attach", ident]}
-    # HZ_APP non è ~/.config/herdr-app della casa: per cacheVolta() di dati.js è una finestra di prova,
+    # HZ_APP non è ~/.config/herdr-app della casa: per cacheVolta() di config.js è una finestra di prova,
     # che legge l'elenco in <cartella di Herdr>/cache/volta (#5449)
     cache = app / "cache/volta"
     cache.mkdir(parents=True)
@@ -8155,7 +8155,7 @@ def hz143(repo: Path, casa: Path) -> str | None:
         if pezzo not in volta:
             return f"volta.js non esegue i gesti nuovi della Coda: manca {pezzo[:70]}"
     coda = (mod / "coda.js").read_text(encoding="utf-8")
-    # dal 22/11/2026 (step 5 del piano del Direttore) i gesti vengono da azioniCarta di sessioni.js, quieti in fondo
+    # dal 22/11/2026 (step 5 del piano del Direttore) i gesti vengono da azioniCarta di coda-logica.js, quieti in fondo
     for pezzo in ("const a = azioniCarta(c);", "a.quiete.map((v) => this.quieto(", "this.passa(nome, h, cx)", 'if (a.azione === "commenta")', "run(comandoGesto(c.chiave, gesto, commento));"):
         if pezzo not in coda:
             return f"coda.js non mostra i gesti nuovi o il commento con C: manca {pezzo}"
@@ -11862,7 +11862,7 @@ console.log(JSON.stringify({
 def hz107(repo: Path, casa: Path) -> str | None:
     """Niente ripartenza al clic su una macchina che non fa partire sessioni, avviso una volta, Arturo con un tempo massimo."""
     mod = repo / "shared/volta/mods/arturo"
-    # apriSessione e la veglia stanno in aperture.js, arturo() in dati.js
+    # apriSessione e la veglia stanno in aperture.js, arturo() in config.js
     dj = (mod / "dati.js").read_text(encoding="utf-8") + (mod / "aperture.js").read_text(encoding="utf-8")
     a = dj.find("export async function apriSessione(")
     guardia = dj.find("if (rc.errore) return { errore: rc.errore };", a)
@@ -14952,7 +14952,7 @@ def hz161(repo: Path, casa: Path) -> str | None:
         for dentro in re.findall(r"\b(?:entroDi|tettoDi)\(([^()]*)\)", t):
             for nome in re.findall(r'"(\w+)"', dentro):
                 if nome not in comandi:
-                    return f"{f} chiede il tetto {nome!r}, che TETTI di sessioni.js non ha"
+                    return f"{f} chiede il tetto {nome!r}, che TETTI di tetti.js non ha"
     (casa / "hc_lento.py").write_text(HC_APPESO, encoding="utf-8")
     log = casa / "hc_lento.log"
     vecchio = {k: os.environ.get(k) for k in ("VOLTA_HC", "HZ_HC_LOG", "HZ_HC_MODO", "VOLTA_REGISTRO", "VOLTA_SONDA_LOCALE")}
@@ -17633,7 +17633,7 @@ def hz192(repo: Path, casa: Path) -> str | None:
     def codice(testo: str) -> str:
         return "\n".join(r for r in testo.splitlines() if not r.lstrip().startswith("//"))
 
-    # il comando si scrive in un posto solo: comandoUnisci di sessioni.js
+    # il comando si scrive in un posto solo: comandoUnisci di progetti-logica.js
     dove = [f.name for f in sorted(mod.glob("*.js")) if "arturo.unisci-" in codice(f.read_text(encoding="utf-8"))]
     if dove != ["sessioni.js"] or codice(leggi("sessioni.js")).count("arturo.unisci-") != 1:
         return f"il comando arturo.unisci-<slug> è scritto in più posti, o non è più in sessioni.js: {dove}"
@@ -18242,7 +18242,7 @@ def hz194(repo: Path, casa: Path) -> str | None:
             return f"{nome}: {perche}"
     quanti = sum(t.count("Lavoriamo sul todo #") for t in js.values())
     if quanti != 1 or "Lavoriamo sul todo #" not in js["sessioni.js"]:
-        return f"il testo che porta Claude su un todo sta in {quanti} punti del mod: deve stare solo in testoTodo di sessioni.js"
+        return f"il testo che porta Claude su un todo sta in {quanti} punti del mod: deve stare solo in testoTodo di coda-logica.js"
     if "una carta per volta, risposta in un tasto" in js["sessioni.js"]:
         return "sessioni.js descrive ancora la Coda a una carta per volta"
     node = shutil.which("node")
@@ -20247,7 +20247,7 @@ def hz221(repo: Path, casa: Path) -> str | None:
         return f"azioniScelta non dice perché Unisci è spenta: {d['perche']}"
     m = re.search(r"export const LOTTO_MAX = (\d+);", (mod_ / "sessioni.js").read_text(encoding="utf-8"))
     if not m or d["tetto"][0] != int(m.group(1)):
-        return f"SCELTA_MAX di tessere.js ({d['tetto'][0]}) non è LOTTO_MAX di sessioni.js ({m and m.group(1)})"
+        return f"SCELTA_MAX di tessere.js ({d['tetto'][0]}) non è LOTTO_MAX di progetti-logica.js ({m and m.group(1)})"
     if d["tetto"][1] != [True, True, False] or d["tetto"][2] != [False, False, False] or str(d["tetto"][0] + 1) not in str(d["tetto"][3]):
         return f"oltre il tetto del lotto Unisci ed Elimina restano accese, o non dicono quanti ne hai scelti: {d['tetto']}"
     return None
@@ -20657,7 +20657,7 @@ def hz227(repo: Path, casa: Path) -> str | None:
         if pezzo not in vj:
             return f"volta.js: {perche}"
     if 'return d.state === "live" && shellNuda(d.argv, d.pid, d.foreground);' not in (mod / "dati.js").read_text(encoding="utf-8"):
-        return "dati.js: nuda() non riconosce la shell rimessa dal core al riavvio (#7228)"
+        return "terminali.js: nuda() non riconosce la shell rimessa dal core al riavvio (#7228)"
     node = shutil.which("node")
     if not node:
         return None
@@ -20746,7 +20746,7 @@ def hz228(repo: Path, casa: Path) -> str | None:
         return "volta.js: davanti() rilegge shared ogni secondo anche quando la sessione davanti non cambia"
     dj = (mod / "dati.js").read_text(encoding="utf-8")
     if "const dice = (y) => etichettaDice(e, y, due.has(y.id));" not in dj:
-        return "dati.js: schedeAgganciate rifà doppio() per ogni sessione e per ogni scheda"
+        return "terminali.js: schedeAgganciate rifà doppio() per ogni sessione e per ogni scheda"
     node = shutil.which("node")
     if not node:
         return None
@@ -20851,7 +20851,7 @@ def hz229(repo: Path, casa: Path) -> str | None:
     if d["progetto"] != [None, "macbook"]:
         return f"macchinaDelProgetto non legge le etichette negli alias: un progetto dell'iMac nasce altrove: {d['progetto']}"
 
-    # chiudiAltrui (dati.js): la scheda nel core di Atelier firmata dalla finestra di Studio col nome di prima
+    # chiudiAltrui (terminali.js): la scheda nel core di Atelier firmata dalla finestra di Studio col nome di prima
     shutil.rmtree(m)
     m.mkdir()
     mod_dati(repo, m, (mod / "dati.js").read_text(encoding="utf-8"))
@@ -25016,7 +25016,7 @@ def hz354(repo: Path, casa: Path) -> str | None:
     mod = repo / "shared/volta/mods/arturo"
     for f in sorted(mod.glob("*.js")):
         if "...pre] = c.arturo;" in f.read_text(encoding="utf-8"):
-            return f"{f.name} lancia Arturo senza dirgli la cartella dei progetti: serve conBase() di dati.js"
+            return f"{f.name} lancia Arturo senza dirgli la cartella dei progetti: serve conBase() di config.js"
     gira = dati_fuori(repo, casa)
     if gira is None:
         (casa / "app").mkdir()
@@ -28130,7 +28130,7 @@ def hz561(repo: Path, casa: Path) -> str | None:
                 continue
             visti += 1
             tetto = m.group(1)
-            if tetto == "ms + 10000" or "tettoDi(" in tetto:  # pausa() di dati.js: l'attesa chiesta più un margine
+            if tetto == "ms + 10000" or "tettoDi(" in tetto:  # pausa() di registro.js: l'attesa chiesta più un margine
                 continue
             const = r"(?:const|let) %s = (?:prova \? \w+ : )?(?:tettoDi\(|\w+_MS;)" % re.escape(tetto)
             if not re.search(const, tutto):

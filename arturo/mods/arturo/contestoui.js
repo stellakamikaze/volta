@@ -8,7 +8,8 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, spaces, notify, shared } from "herdr";
-import { annota, contestoProgetto, apriFile, slug } from "./dati.js";
+import { annota } from "./registro.js";
+import { contestoProgetto, apriFile, slug } from "./dati.js";
 import { vistaContesto } from "./contesto.js";
 import { nomeVisto } from "./sessioni.js";
 import { ICONA, nonLetto } from "./comuni.js";

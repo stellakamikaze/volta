@@ -3,7 +3,9 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, run, agents, window, shared, setShared, nextCommand, updates, notify, layout } from "herdr";
-import { todo, progetti, cartelle, progettiMemoria, statiQui, frase, registra, annota } from "./dati.js";
+import { todo, progetti, cartelle, progettiMemoria, frase } from "./dati.js";
+import { statiQui } from "./terminali.js";
+import { registra, annota } from "./registro.js";
 import { STACK, CASA, CODA, senzaTessere, senzaCoda, pannelloConArturo, nodoLayout } from "./tessere.js";
 import { scopriScheda, terminale } from "./casa.js";
 import { ICONA, pulsante, pulsanteIcona, segnaleImpostazioni, apriFinestra, apriNota, apriElenco, nasceSu, nasceAltrove, apriSceltaMacchina, tasti, movimento, giraMovimento, giraMuto, apriImpostazioni } from "./comuni.js";
@@ -14,12 +16,15 @@ import { apriSuggerimenti, esegui } from "./suggerimenti.js";
 import { apriRevisione } from "./revisione.js";
 import { revisione, settimanaDi } from "./settimana.js";
 import { Volta } from "./volta.js";
-import { impostaProgetti, rigaMod, decodifica, leggiProvaChecklist, appesa } from "./sessioni.js";
-import { leggiGesto, leggiCompito } from "./sessioni.js";
+import { impostaProgetti, rigaMod, decodifica, leggiProvaChecklist } from "./sessioni.js";
+import { appesa } from "./tetti.js";
+import { leggiGesto } from "./coda-logica.js";
+import { leggiCompito } from "./compito-logica.js";
 import { lavoraSu } from "./todo.js";
 import { apri, nuova, nuovaScheda, conversazione, SUGGERIMENTI, compito, apriNata, nataDietro } from "./aperture.js";
 import { apriCompito } from "./comuni.js";
-import { leggiUnisci, leggiLotto, leggiScartaDoppione, conArturo } from "./sessioni.js";
+import { leggiUnisci, leggiLotto, leggiScartaDoppione } from "./progetti-logica.js";
+import { conArturo } from "./sessioni.js";
 import { apriUnisci } from "./unisci.js";
 import { apriLotto } from "./lotto.js";
 import { apriDoppioni } from "./doppioniui.js";
@@ -383,7 +388,7 @@ export class Barra {
 }
 
 // Le note ancora da guardare (aperte o prese da Claude), da shared arturo.note della barra di stato.
-// il tetto di una lettura della barra: tre comandi di Arturo (ARTURO_MAX_MS di dati.js, 45 s) e le cartelle
+// il tetto di una lettura della barra: tre comandi di Arturo (ARTURO_MAX_MS di config.js, 45 s) e le cartelle
 const LETTURA_MS = 150000;
 // Ogni quanto la barra rilegge i todo anche senza sessioni che finiscono (#7032).
 const GIRO_MS = 120000;

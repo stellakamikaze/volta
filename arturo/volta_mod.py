@@ -185,7 +185,7 @@ def app_home() -> Path:
 
 
 def cache() -> Path:
-    """La cartella di Volta, come cacheVolta() di dati.js: VOLTA_CACHE (banchi), altrimenti ~/.cache/volta
+    """La cartella di Volta, come cacheVolta() di config.js: VOLTA_CACHE (banchi), altrimenti ~/.cache/volta
     per la finestra vera e <HERDR_APP_HOME>/cache/volta per una finestra di prova, che così non scrive
     i file della vera (#5449)."""
     if os.environ.get("VOLTA_CACHE"):
@@ -1766,7 +1766,7 @@ def voce_plugin() -> dict:
 
 def radice_di() -> tuple[Path | None, str]:
     """Dove sta Arturo, e chi lo dice. Nell'ordine: "config", cioè `radice` di arturo.json o la cartella sopra
-    `bin/arturo` della voce `arturo` (come config() di dati.js); "file", cioè ~/.claude/arturo/radice, che il
+    `bin/arturo` della voce `arturo` (come config() di config.js); "file", cioè ~/.claude/arturo/radice, che il
     plugin di Arturo riscrive a ogni sessione; "plugin", cioè installPath di installed_plugins.json. Gli
     ultimi due servono a chi ha Arturo come plugin e niente `radice` in arturo.json (#6217, 20/11/2026). Per
     ultimo "clone", cioè ~/.claude se ha bin/arturo: chi ha Arturo come clone non ha né il file né la voce (#7161).

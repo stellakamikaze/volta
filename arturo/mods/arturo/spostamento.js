@@ -1,10 +1,14 @@
 // Sposta di Volta: una sessione in background passa su un'altra macchina (volta_sposta.py), con il suo
 // volo su disco (cacheVolta()/sposta/volo.json) e la traccia dei passi. Lo chiama la coda di volta.js.
-// Staccato da dati.js il 27/11/2026 (#5585): dati.js resta la base (config, schede, registro).
+// Staccato da dati.js il 27/11/2026 (#5585): dati.js resta la base, con config.js, terminali.js e registro.js.
 
 import { exec, readTextFile, writeTextFile } from "herdr";
-import { SPOSTA_OGNI_MS, dormito, entroDi, esitoSposta, tettoDi, titolo } from "./sessioni.js";
-import { cacheVolta, chiudiSchede, config, esito, nomeMacchina, pausa, schedeDi, stacca } from "./dati.js";
+import { SPOSTA_OGNI_MS, esitoSposta, titolo } from "./sessioni.js";
+import { dormito, entroDi, tettoDi } from "./tetti.js";
+import { cacheVolta, config, esito } from "./config.js";
+import { chiudiSchede, schedeDi, stacca } from "./terminali.js";
+import { nomeMacchina } from "./dati.js";
+import { pausa } from "./registro.js";
 import { apriSessione, davantiOra } from "./aperture.js";
 
 // Sposta una sessione in background su un'altra macchina (volta_sonda.py sposta, 12/11/2026): la stessa
@@ -133,7 +137,7 @@ const cambiaVolo = (f) => scriviFile(fileVolo(), (prima) => {
 // una ricarica durante l'apertura della scheda la rifà: apriSessione porta davanti una scheda già aperta.
 // Il tetto di SPOSTA_MAX_MS conta il tempo da sveglio (12/12/2026): col coperchio chiuso volta_sposta.py
 // si ferma col Mac, e al risveglio l'attesa dava lo spostamento per perso mentre lavorava ancora. La coda
-// faceva partire il prossimo accanto al primo. I sonni (dormito di sessioni.js) stanno in volo.json, `dormiti`.
+// faceva partire il prossimo accanto al primo. I sonni (dormito di tetti.js) stanno in volo.json, `dormiti`.
 // In una ripresa il primo battito parte da `preso` (12/12/2026): un sonno fra l'ultimo giro della copia di
 // prima e la ricarica del mod contava come tempo da sveglio, e la ripresa dava subito nonSiSa. L'attesa della
 // ricarica (VOLO_FRESCO_MS, decine di secondi) conta come sonno: il tetto arriva un po' dopo, mai prima.

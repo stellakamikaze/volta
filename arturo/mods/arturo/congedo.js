@@ -2,9 +2,15 @@
 // della chiusura (#5883), le schede chiuse che mandano la sessione in congedo, i passi del congedo e le
 // sessioni ferme da riprendere, congedare o staccare. Metodi di Volta: volta.js li mette sulla classe.
 
-import { ANNULLA_MS, CONGEDO_MAX_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, SCHEDA_CHIUSA_MS, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, impostaRipresa, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, dimenticata, unisciStaccate, diProva, fase, giaCongedata, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, dormitiDa, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili, guardateDaTutti, daDi, dorme, etichettaVista, segnoCanonico } from "./sessioni.js";
+import { ANNULLA_MS, CONGEDO_MAX_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, SCHEDA_CHIUSA_MS, conAnnullo, congedoSullaCopia, daAnnullare, daCongedare, diProva, inAnnullo, passoCongedo, registroProva, restanti, senzaAnnullo } from "./congedo-logica.js";
+import { ENTRA, ESCE, SCALA_MAX, chiave, chiusa, impostaRipresa, congedoDalVivo, daQuanto, daRiprendere, dimenticata, fase, giaCongedata, macchinaQui, conArturo, ricordaChiuse, ritardo, testoRipresa, titolo, trova, uscenti, visibili, dorme } from "./sessioni.js";
+import { daStaccare, unisciStaccate, mute, occupanti, sparite, guardateDaTutti, daDi, etichettaVista, segnoCanonico } from "./aggancio.js";
+import { lascia, dormitiDa, tettoDi } from "./tetti.js";
 import { agganciFalliti } from "./aperture.js";
-import { azioneSessione, config, congedaSessione, esito, nuda, registra, schedeAgganciate, scordaFoto, staccaAggancio } from "./dati.js";
+import { azioneSessione, congedaSessione } from "./dati.js";
+import { config, esito } from "./config.js";
+import { nuda, schedeAgganciate, scordaFoto, staccaAggancio } from "./terminali.js";
+import { registra } from "./registro.js";
 import { closeOverlay, focused, notify, panes, readTextFile, setShared, shared, terminals, writeTextFile } from "herdr";
 import { movimento } from "./comuni.js";
 import { congedaDalVivo, riprendiDaSola } from "./risposte.js";
@@ -204,7 +210,7 @@ export const congedo = {
     return true;
   },
 
-  // Un passo per ogni sessione in congedo, dallo stato dell'ultima lettura (passoCongedo di sessioni.js).
+  // Un passo per ogni sessione in congedo, dallo stato dell'ultima lettura (passoCongedo di congedo-logica.js).
   passiCongedo(cx) {
     const tutti = this.congedi();
     // Da quanto dura un passo, senza i sonni del Mac (#6906): al risveglio un congedo ancora in corso sembrava appeso, e
@@ -451,7 +457,7 @@ export const congedo = {
     } finally { lascia(this, "autoLavora", mio); }
   },
 
-  // Lo stacco delle schede ferme (F3.2 di #5587, daStaccare di sessioni.js): ogni minuto, le schede che
+  // Lo stacco delle schede ferme (F3.2 di #5587, daStaccare di aggancio.js): ogni minuto, le schede che
   // agganciano una sessione ferma da 45 minuti lasciano andare claude attach, così il servizio di Claude
   // la ritira dopo un'ora. La scheda resta con la shell. Le schede staccate da Volta stanno in shared
   // arturo.volta.staccate ({ indirizzo: { id, host, da } }, così restano anche se il mod si ricarica):

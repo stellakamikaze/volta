@@ -1,7 +1,7 @@
 // Il dialogo "Nuovo progetto" (22/11/2026): si apre dal pulsante della schermata Progetti (⌘T, casa.js) o con
 // "arturo.nuovoprogetto". Due campi, il nome e una riga che dice di cosa si tratta; il pulsante Crea chiede ad
 // Arturo la scheda del progetto (nuovoProgetto di operazioni.js, arturo progetti nuovo). Un nome che è già un progetto, o
-// un suo nome alternativo, si ferma qui (nuovoDa di sessioni.js) e poi in Arturo. A progetto creato il dialogo
+// un suo nome alternativo, si ferma qui (nuovoDa di progetti-logica.js) e poi in Arturo. A progetto creato il dialogo
 // manda "arturo.rileggiprogetti" alla barra, così la tessera compare subito, e si chiude.
 // La cartella del codice e la voce nella fonte dei task non nascono qui: le crea la prima sessione che ne ha bisogno.
 
@@ -10,7 +10,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared, notify } from "herdr";
 import { ICONA } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
-import { nuovoDa, COMANDO_RILEGGI_PROGETTI } from "./sessioni.js";
+import { nuovoDa, COMANDO_RILEGGI_PROGETTI } from "./progetti-logica.js";
 import { nuovoProgetto } from "./operazioni.js";
 
 // Uno solo aperto.

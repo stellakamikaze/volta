@@ -14,10 +14,10 @@
 import { div, svg, uniform_list } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, shared, setShared, run, layout, readTextFile, openOverlay, closeOverlay, props, window } from "herdr";
-import { cacheVolta } from "./dati.js";
+import { cacheVolta } from "./config.js";
 import { Todo } from "./todo.js";
 import { ICONA, pericolo } from "./comuni.js";
-import { comandoRiga } from "./sessioni.js";
+import { comandoRiga } from "./coda-logica.js";
 import { codaMostrata, nodoLayout } from "./tessere.js";
 import { SPAZIO, MARGINE, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { leggiScheda, chiaveScheda, mostra, valori, numero, clic, suCasella, segna, proposte, peso, conti, messaggio, annota, quanteNote, TESTO_SCHEDA_MAX } from "./scheda.js";

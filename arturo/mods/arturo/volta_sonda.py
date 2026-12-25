@@ -928,7 +928,7 @@ except OSError:
     pass
 # Un ricevitore del microfono morto male (kill -9, riavvio) lascia microfono.json e l'ingresso sul
 # virtuale: ripara lo rimette. Gira solo se il file c'è, e un ponte vivo non lo tocca.
-# La cartella di Volta come cacheVolta() di dati.js: una finestra di prova (HERDR_APP_HOME fuori da
+# La cartella di Volta come cacheVolta() di config.js: una finestra di prova (HERDR_APP_HOME fuori da
 # ~/.config/herdr-app) tiene la sua sotto la sua cartella di Herdr e non tocca il ponte della vera (#5449).
 app_vc = os.environ.get("HERDR_APP_HOME") or os.path.join(casa, ".config", "herdr-app")
 di_prova = os.path.normcase(os.path.abspath(app_vc)) != os.path.normcase(os.path.abspath(os.path.join(casa, ".config", "herdr-app")))
@@ -1345,7 +1345,7 @@ def ruotata():
 # Il /fine di congedo scritto in questa stessa trascrizione (#7492, 24/12/2026): la ripresa che tiene la
 # conversazione e /fine dal vivo non lasciano il segno di segna_congedo, e una seconda finestra, o la prova dopo una
 # linea persa, lo rifaceva. Un record più giovane di CORSO_S vuol dire che ci lavora ancora, anche se claude agents
-# la dice ferma; oltre, vale tagliato, come FINE_TAGLIATO_MS di sessioni.js.
+# la dice ferma; oltre, vale tagliato, come FINE_TAGLIATO_MS di congedo-logica.js.
 # FINE_BYTE: un /fine scrive spesso più del mezzo MB di righe_di (fino a 8,7 MB su 165), e il suo comando restava fuori.
 CORSO_S, FINE_BYTE = 60, 16 << 20
 def congedo_qui(sid):
@@ -1788,8 +1788,8 @@ SERVIZIO = SERVIZIO.replace("#CLAUDE#", CERCA_CLAUDE.strip())
 
 
 def leggi_tetti():
-    """La tabella dei tetti di tempo (#5581): l'oggetto TETTI di sessioni.js, accanto a questo file, come JSON."""
-    t = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "sessioni.js"), encoding="utf-8").read()
+    """La tabella dei tetti di tempo (#5581): l'oggetto TETTI di tetti.js, accanto a questo file, come JSON."""
+    t = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "tetti.js"), encoding="utf-8").read()
     i = t.index("export const TETTI = ")
     return json.loads(t[t.index("{", i):t.index("\n};", i) + 2])
 
@@ -1887,7 +1887,7 @@ def resta_al_comando():
 
 
 def togli_entro(argv):
-    """Toglie `--entro SECONDI` dalla testa di argv e fissa SCADENZA (#5581). Volta (TETTI di sessioni.js) lo
+    """Toglie `--entro SECONDI` dalla testa di argv e fissa SCADENZA (#5581). Volta (TETTI di tetti.js) lo
     mette subito dopo lo script: allo scadere del suo exec Herdr uccide solo Python, e hc, ssh e claude restavano
     orfani. Con la scadenza ogni figlio di lancia() finisce prima. Solo in testa: dopo `--` c'è testo
     libero (un prompt, un nome) che può dire anche "--entro". La scadenza resta in questo processo: un
@@ -1949,7 +1949,7 @@ def lancia(argv, timeout=60, prova=False, entrata=None, env=None):
 
 
 def chiave_nome(x):
-    """Un nome di macchina come lo confronta Volta: nomeFile di dati.js, in minuscolo, senza ".local"."""
+    """Un nome di macchina come lo confronta Volta: nomeFile di terminali.js, in minuscolo, senza ".local"."""
     s = re.sub(r"[^\w.-]+", "-", str(x or ""), flags=re.ASCII).strip("-").lower()
     return s[:-len(".local")] if s.endswith(".local") else s
 
@@ -3317,7 +3317,7 @@ def agganci():
     return n
 def conta_agganci():
     # Le schede che agganciano sid. Una scheda aperta da un'altra macchina porta VOLTA_DA=<macchina> nella shell
-    # che la tiene (argvRemoto di sessioni.js). Se quella macchina è spenta, herdr-core di qui tiene viva la
+    # che la tiene (argvRemoto di aggancio.js). Se quella macchina è spenta, herdr-core di qui tiene viva la
     # scheda, ma nessuno la guarda: non conta, o ⌘W da un'altra finestra non chiuderebbe più (2/12/2026).
     # Le righe sono "pid ppid comando" (ps vero, e prove che lo scrivono) oppure il solo comando.
     forma = re.compile(r'^(?:"[^"]*[\\/]claude(?:\.exe)?"|(?:\S*[\\/])?claude(?:\.exe)?)\s+attach\s+' + re.escape(sid) + r'(?:\s|$)', re.I)
@@ -3533,7 +3533,7 @@ def azione(nome, verbo, sid, congedo=False, regola=None):
 
 # Il congedo (12/11/2026): chiudere una sessione da Volta vuol dire /fine e poi claude stop. Qui il primo
 # tempo: claude stop (se gira ancora), poi la stessa conversazione ripresa in background col solo /fine.
-# Il secondo stop lo chiede congedo.js quando /fine ha finito il turno (passoCongedo di sessioni.js).
+# Il secondo stop lo chiede congedo.js quando /fine ha finito il turno (passoCongedo di congedo-logica.js).
 # Mai claude rm. "è partita, ma non ho letto il suo id" vale come ripresa: --resume non stampa l'aggancio.
 # VOLTA_PROMPT_CONGEDO sostituisce il testo solo per le prove dal vivo, su una sessione usa e getta.
 PROMPT_CONGEDO = os.environ.get("VOLTA_PROMPT_CONGEDO") or (

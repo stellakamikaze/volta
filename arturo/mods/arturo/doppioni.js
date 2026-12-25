@@ -19,7 +19,7 @@ export const alContrario = (c) => ({ ...c, perdente: c.vincitore, vincitore: c.p
 
 // Unisci dalla riga di Cerca doppioni (21/11/2026): prima il conto di Arturo (--prova), poi l'unione vera.
 // dopoProva legge il conto: si parte solo se Arturo lo dà per buono e la fonte dei task risponde, altrimenti
-// la riga dice perché. `vista` è quella di vistaUnione (sessioni.js).
+// la riga dice perché. `vista` è quella di vistaUnione (progetti-logica.js).
 export function dopoProva(vista) {
   if (vista?.stato === "anteprima" && vista.pronta) return { vai: true, testo: "" };
   // già unito, per esempio da un'altra finestra: non è un errore, la riga lo dice come fatto (#6314)
@@ -50,7 +50,7 @@ export function dopoUnione(u, da, rifiuto = null, coppia = null, ora = null) {
   return { stato: "errore", testo: String(u.vista?.testo || "La barra non ha detto com'è andata."), backup: null };
 }
 
-// Il tetto di una barra muta: due volte UNIONE_MS di sessioni.js (420 s), più di una riprova (UNIONE_RIPROVA_MS
+// Il tetto di una barra muta: due volte UNIONE_MS di progetti-logica.js (420 s), più di una riprova (UNIONE_RIPROVA_MS
 // più un'altra unione) dopo l'ultimo "corso" scritto. Qui un numero: doppioni.js non importa niente.
 const UNIONE_MUTA_MS = 2 * 420000;
 const muta = (ora, da) => (ora != null && ora - da >= UNIONE_MUTA_MS

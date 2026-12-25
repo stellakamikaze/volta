@@ -4,49 +4,52 @@
 // quali sono le cose pending, come nella schermata Su cosa lavorare"): i gruppi per chi agisce come nella
 // checklist, una riga per carta con le opzioni in pulsanti fitti, e la riga
 // scelta aperta con la domanda intera, le prove e i gesti. Le carte le mette in ordine la barra (volta.js,
-// shared arturo.coda, carte() e ordineCoda() di sessioni.js); ⌘J scrive il segno arturo.coda.apri
+// shared arturo.coda, carte() e ordineCoda() di coda-logica.js); ⌘J scrive il segno arturo.coda.apri
 // (barra.js) e la vista riparte dalla prima riga.
 // Tasti sulla riga scelta: ↑↓ scelgono la riga, 1-6 un'opzione, Invio la raccomandata, T apre la sessione,
 // F Già fatto, X Scarta, N (o R) Note, C il commento sul pulsante sotto il cursore (16/11/2026: Tab lo prende
-// il motore per il fuoco), Esc torna al terminale. Le decisioni dei tasti stanno in sessioni.js (tastoCoda),
+// il motore per il fuoco), Esc torna al terminale. Le decisioni dei tasti stanno in coda-logica.js (tastoCoda),
 // senza Herdr. Le prove (screenshot, video) arrivano qui con volta_carte.py: Herdr mostra solo le immagini
 // dentro la cartella dell'app.
 // Dal 20/11/2026 è l'Orchestratore (Fase 2 del piano dell'Orchestratore, #6185): in cima tutte le sessioni per
 // stato (ti aspettano, lavorano, aspettano un comando, errori), sotto i gruppi di prima e in fondo i permessi
-// approvati da Arturo oggi (gruppiOrchestra di sessioni.js, shared arturo.orchestra di codasposta.js). Su una riga di
+// approvati da Arturo oggi (gruppiOrchestra di coda-logica.js, shared arturo.orchestra di codasposta.js). Su una riga di
 // sessione Invio o T aprono la scheda; Maiusc+G due volte spegne o accende il giudice dei permessi sulle macchine
 // che rispondono. Dal 22/11/2026 (step 2 del piano dell'Orchestratore) in più "Non rispondono", chiuso di serie,
 // e una riga cambiata sotto il cursore ferma i tasti che agiscono finché la persona non si muove.
 // Dal 22/11/2026 (step 4, #5501) un permesso si approva (1) o si nega (2) dalla sua carta; sulla riga di una
 // sessione N le scrive e M apre il suo menu; in testa lo stato delle macchine.
 // Dal 22/11/2026 (step 5) si chiama Direttore e si capisce senza istruzioni: la riga scelta ha un solo pulsante
-// forte che dice l'azione (azioniCarta di sessioni.js), i tasti stanno nei pulsanti e non più in una riga in
+// forte che dice l'azione (azioniCarta di coda-logica.js), i tasti stanno nei pulsanti e non più in una riga in
 // testa, ogni gruppo dice cosa c'è dentro, la carta di un permesso mostra il comando intero, e il pannello Da
 // fare elenca i todo di tutti i progetti mentre il Direttore è aperto (pannelloConCoda di tessere.js, todo.js).
 // Dal 10/12/2026 il Direttore è stretto: zero aperture nel registro dal 7/12, e 38 voci su 42 erano task già in
 // Da fare. Restano le sessioni di tutte le macchine ferme su di te (Ti aspettano, Errori, Hanno finito da meno di
 // 12 ore, Non rispondono chiuso); task, bozze, "Lavorano", i permessi approvati e "+ Compito" escono. Il segno
-// nella barra di stato (segnoDirettore di sessioni.js, testata.js) le conta e sparisce a zero.
+// nella barra di stato (segnoDirettore di coda-logica.js, testata.js) le conta e sparisce a zero.
 
 import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { theme, shared, run, exec, appHome, notify, layout, readTextFile, writeTextFile } from "herdr";
 import { ICONA, punto, tasti, colore, levetta } from "./comuni.js";
 import { terminale } from "./casa.js";
-import { config, apriFile, nomeMacchina, registra } from "./dati.js";
-import { passoCoda, cartaDavanti, tipoProva, copiaProva, comandoRisposta, daQuanto, nomeProgetto, testoPiano, etichettaOpzione, CODA_OPZIONI } from "./sessioni.js";
-import { comandoGesto, comandoChecklist, comandoRiga, campoSpostato, NOTE, GIA_FATTO, SCARTA, UMANI } from "./sessioni.js";
+import { config } from "./config.js";
+import { apriFile, nomeMacchina } from "./dati.js";
+import { registra } from "./registro.js";
+import { passoCoda, cartaDavanti, tipoProva, copiaProva, comandoRisposta, testoPiano, etichettaOpzione, CODA_OPZIONI, comandoGesto, comandoRiga, campoSpostato, NOTE, GIA_FATTO, SCARTA, UMANI } from "./coda-logica.js";
+import { daQuanto, nomeProgetto, comandoChecklist } from "./sessioni.js";
 
-// I nomi da mostrare dei tipi di carta che solo la persona può chiudere (UMANI di sessioni.js): il segno della
+// I nomi da mostrare dei tipi di carta che solo la persona può chiudere (UMANI di coda-logica.js): il segno della
 // riga dice "Solo tu: codice di accesso", mai il nome interno (#7139).
 export const NOMI_UMANI = { otp: "codice di accesso", oauth: "accesso a un servizio", invio: "invio", pagamento: "pagamento",
   segreto: "password", gesto: "una cosa a mano" };
-import { sezioniDirettore, ordineSezioni, rapidiRiga, RICLIC_MS, vistaDopo, VISTE_DIRETTORE, SENZA } from "./sessioni.js";
-import { conArturo, gruppiOrchestra, tastoOrchestra, dettaglioRiga, CHIUSI_DI_SERIE, FUORI_CONTO, rigaCambiata, tastoFermo, toccoGiudice } from "./sessioni.js";
-import { azioniCarta, comandoPermesso, motivoPermesso, DENTRO_GRUPPO } from "./sessioni.js";
+import { sezioniDirettore, ordineSezioni, rapidiRiga, RICLIC_MS, vistaDopo, VISTE_DIRETTORE, gruppiOrchestra, tastoOrchestra, dettaglioRiga, CHIUSI_DI_SERIE, FUORI_CONTO, rigaCambiata, tastoFermo, toccoGiudice, azioniCarta, comandoPermesso, motivoPermesso, DENTRO_GRUPPO } from "./coda-logica.js";
+import { SENZA, conArturo } from "./sessioni.js";
 import { codaMostrata, pannelloConCoda } from "./tessere.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
-import { tettoDi, entroDi, daCopiare, PROVA_RIPROVA_MS, chiudiCon } from "./sessioni.js";
+import { tettoDi, entroDi } from "./tetti.js";
+import { daCopiare, PROVA_RIPROVA_MS } from "./coda-logica.js";
+import { chiudiCon } from "./sessioni.js";
 
 // Altezza massima di uno screenshot nella riga aperta: il resto della riga deve restare in vista.
 const PROVA_H = 300;
@@ -181,7 +184,7 @@ export class Coda {
     return gruppiOrchestra(Array.isArray(l) ? l : [], Array.isArray(o?.righe) ? o.righe : []);
   }
 
-  // Le due liste (Sessioni, Compiti), per stato o per progetto (sezioniDirettore di sessioni.js).
+  // Le due liste (Sessioni, Compiti), per stato o per progetto (sezioniDirettore di coda-logica.js).
   sezioni() {
     return sezioniDirettore(this.gruppi(), this.vista);
   }
@@ -217,7 +220,7 @@ export class Coda {
     else if (!dentro && this.sotto === k) { this.sotto = null; cx.notify(); }
   }
 
-  // Un comando rapido (rapidiRiga di sessioni.js) sulla riga `r`. Chiudi con /fine parte al primo clic, come nel menu:
+  // Un comando rapido (rapidiRiga di coda-logica.js) sulla riga `r`. Chiudi con /fine parte al primo clic, come nel menu:
   // la riga sparisce e quella sotto sale sotto il puntatore, quindi per RICLIC_MS i comandi non rispondono.
   rapido(r, q, cx) {
     if (Date.now() - (this.chiusaOra ?? 0) < RICLIC_MS) return;
@@ -242,7 +245,7 @@ export class Coda {
     return testo.startsWith(p) ? testo.slice(p.length) : testo;
   }
 
-  // La riga sotto il cursore. Se è cambiata senza un tasto (rigaCambiata di sessioni.js: una riga di sessione
+  // La riga sotto il cursore. Se è cambiata senza un tasto (rigaCambiata di coda-logica.js: una riga di sessione
   // diventata carta, una riga sparita), Invio e 1-6 restano fermi finché la persona non si muove.
   davanti() {
     const l = this.elenco();
@@ -326,7 +329,7 @@ export class Coda {
   }
 
   // Le prove della riga scelta, copiate nella cartella dell'app. Una copia fallita riparte dopo
-  // PROVA_RIPROVA_MS, al più PROVA_TENTATIVI volte (daCopiare di sessioni.js, #6112).
+  // PROVA_RIPROVA_MS, al più PROVA_TENTATIVI volte (daCopiare di coda-logica.js, #6112).
   copiaProve(c, cx) {
     for (const p of (c?.prove ?? []).slice(0, 4)) {
       const dest = copiaProva(c, p);
@@ -524,7 +527,7 @@ export class Coda {
       .child(div().text_size(TESTO.nota).text_color(t.dim).child(String(s.conto)));
   }
 
-  // L'intestazione di un gruppo: apre e chiude, col conto e cosa c'è dentro (DENTRO_GRUPPO di sessioni.js). Per
+  // L'intestazione di un gruppo: apre e chiude, col conto e cosa c'è dentro (DENTRO_GRUPPO di coda-logica.js). Per
   // progetto il gruppo è un progetto.
   intestazione(t, g) {
     const chiuso = this.chiusi.has(g.chiave);
@@ -667,7 +670,7 @@ export class Coda {
           .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground)))));
   }
 
-  // I pulsanti della riga scelta (azioniCarta di sessioni.js): il forte, gli altri, la checklist della
+  // I pulsanti della riga scelta (azioniCarta di coda-logica.js): il forte, gli altri, la checklist della
   // ripartenza se c'è, e in fondo Nota, Già fatto e Scarta, quieti. C sul pulsante sotto il cursore apre il
   // commento di quel gesto.
   azioni(t, c) {

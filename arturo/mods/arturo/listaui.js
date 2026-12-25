@@ -9,7 +9,8 @@ import { h_flex, v_flex } from "gpui-base";
 import { shared } from "herdr";
 import { ICONA, capsula, gesto, pulsante } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, ICONA_MISURA, colonnaNumero } from "./misure.js";
-import { testoChecklist, tettoDi, TESTO_CHECKLIST_MAX } from "./sessioni.js";
+import { testoChecklist, TESTO_CHECKLIST_MAX } from "./sessioni.js";
+import { tettoDi } from "./tetti.js";
 import { consegna, idLista } from "./checklist.js";
 import { listaFuori, mancano } from "./lista.js";
 

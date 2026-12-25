@@ -7,7 +7,7 @@
 import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, props, closeOverlay, shared, run } from "herdr";
-import { config } from "./dati.js";
+import { config } from "./config.js";
 import { segnoNota, tasti } from "./comuni.js";
 import { leggiTutte } from "./notaui.js";
 import { progettoAdesso } from "./testata.js";

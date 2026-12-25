@@ -8,8 +8,8 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared } from "herdr";
-import { menu, azioni, titolo, GRUPPI_MENU, chiave as chiaveSessione, vociCon, comandoUnisci, comandoElimina, comandoRinomina, comandoTitolo } from "./sessioni.js";
-import { conArturo, chiudiCon } from "./sessioni.js";
+import { menu, azioni, titolo, GRUPPI_MENU, chiave as chiaveSessione, conArturo, chiudiCon } from "./sessioni.js";
+import { vociCon, comandoUnisci, comandoElimina, comandoRinomina, comandoTitolo } from "./progetti-logica.js";
 import { pericolo, vociMacchina, tastiMenu } from "./comuni.js";
 import { destinazioni } from "./sposta.js";
 import { luogo } from "./luogo.js";
@@ -97,7 +97,7 @@ export function apriMenuProgetto(chiave, titoloProgetto, dove = "colonna") {
 }
 export const apriMenuTessera = (chiave, titoloProgetto) => apriMenuProgetto(chiave, titoloProgetto, "tessera");
 
-// "Elimina progetto…" (22/11/2026): la memoria del progetto entra in Miscellanea (comandoElimina di sessioni.js).
+// "Elimina progetto…" (22/11/2026): la memoria del progetto entra in Miscellanea (comandoElimina di progetti-logica.js).
 // "Rinomina progetto…" (#6681): il dialogo di rinominaui.js, con la capacità rinomina.
 export const VOCI_PROGETTO = [{ verbo: "apri", testo: "Apri il progetto" }, { verbo: "contesto", testo: "Contesto del progetto" }, { verbo: "rinomina", testo: "Rinomina progetto…" }, { verbo: "unisci", testo: "Unisci a…" }, { verbo: "elimina", testo: "Elimina progetto…" }];
 export const VOCI_TESSERA = VOCI_PROGETTO.filter((v) => v.verbo !== "apri");
@@ -105,7 +105,7 @@ export const VOCI_TESSERA = VOCI_PROGETTO.filter((v) => v.verbo !== "apri");
 export const VOCI_TESTATA = [{ verbo: "titolo", testo: "Rinomina…" }, VOCI_PROGETTO[1]];
 export const vociProgetto = (dove) => ({ tessera: VOCI_TESSERA, testata: VOCI_TESTATA })[dove] ?? VOCI_PROGETTO;
 
-// Il comando di una voce: "arturo.apri-<slug>", "arturo.contesto-<slug>" o quello di comandoUnisci di sessioni.js,
+// Il comando di una voce: "arturo.apri-<slug>", "arturo.contesto-<slug>" o quello di comandoUnisci di progetti-logica.js,
 // l'unico posto che lo scrive (instrada di comandi.js li legge). Un verbo che non conosce non manda niente.
 export const comandoProgetto = (chiave, v) => {
   if (v?.verbo === "unisci") return comandoUnisci(chiave);
