@@ -139,7 +139,7 @@ export async function scegliMisura(chiave, valore) {
 
 // Il menu di "Impostazioni" nel piede: è un popup, cioè un'altra copia del mod (parte "impostazioni").
 export function apriImpostazioni() {
-  openOverlay({ mod: "arturo", props: { parte: "impostazioni" }, kind: "popup", width: 270 });
+  openOverlay({ mod: "arturo", props: { parte: "impostazioni" }, kind: "popup", width: 284 });
 }
 
 // Il menu: gli interruttori del movimento e del muto, disegnati (la levetta scorre in 140 ms), poi le
