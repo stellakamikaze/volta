@@ -1211,11 +1211,12 @@ export function macchinaBreve(nome) {
 }
 
 // La seconda riga: ciò che il gruppo non dice già (il progetto per macchina, la macchina per progetto). La macchina
-// si scrive solo se è un'altra (22/12/2026): su ogni riga il nome di questa non diceva niente.
+// si scrive solo se è un'altra (22/12/2026): su ogni riga il nome di questa non diceva niente. Prima lo stato, poi il
+// dove: la riga si taglia a destra, e "MacBook Air · Aspetta un comando da 10…" perdeva l'unità (#6930).
 export function dettaglio(s, modo, adesso = Date.now()) {
   const dove = modo === "progetto" ? (s.host === "qui" ? "" : macchinaBreve(s.macchina)) : (s.progetto ? nomeProgetto(s.progetto) : "");
   const f = fraseStato(s, adesso);
-  return { testo: dove ? `${dove} · ${f.testo}` : f.testo, colore: f.colore };
+  return { testo: dove ? `${f.testo} · ${dove}` : f.testo, colore: f.colore };
 }
 
 // Le macchine che non rispondono (14/11/2026: le schede di una macchina spenta non si chiudono,

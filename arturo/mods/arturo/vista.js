@@ -441,7 +441,7 @@ export const vista = {
     if (!this.dati) corpo = div().id("volta-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s).text_size(TESTO.corpo).text_color(t.muted).child(guasto ? "Non riesco a leggere le sessioni delle macchine." : "Leggo le sessioni delle macchine…");
     else if (!lista.length) corpo = div().id("volta-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s).text_size(TESTO.corpo).text_color(t.muted).whitespace_normal().child(conArturo(shared("arturo.capacita"))
       ? `Nessuna sessione aperta. Nuova richiesta ne apre una; un progetto si apre da Cerca (${tasti().apri}) o dalle tessere (${tasti().tessere}).`
-      : `Nessuna sessione aperta. Nuova richiesta (${tasti().tessere}) ne apre una.`);
+      : `Nessuna sessione aperta. Nuova richiesta (${tasti().compito}) ne apre una.`);
     // overflow_y_scroll e non overflow_y_scrollbar, che avvolge l'elenco in un contenitore a cui l'altezza
     // non arriva: lì non scorreva.
     else corpo = v_flex().id("volta-elenco").flex_1().min_h(0).overflow_y_scroll().pb(12).gap(12)

@@ -370,7 +370,7 @@ export class Barra {
         })
         .child(h_flex().gap(SPAZIO.m).items_center()
           .child(campo)
-          .child(pulsanteIcona("nuova", "square-pen", `Nuova richiesta · ${tasti().tessere}${conArturo(shared("arturo.capacita")) ? " poi Invio" : ""}`, () => nuova(), { forte })))
+          .child(pulsanteIcona("nuova", "square-pen", `Nuova richiesta · ${tasti().compito}`, () => nuova(), { forte })))
         .when(fila.length > 0, (el) => el.child(h_flex().flex_wrap().gap(SPAZIO.s + 2).children(fila))))
       .when(Boolean(vuoto), (el) => el.child(vuoto))
       .when(Boolean(v), (el) => el.child(v));

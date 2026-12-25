@@ -150,7 +150,7 @@ export class Casa {
       if (tt.tipo === "nuova") {
         return v_flex().w(w).h(h).items_center().justify_center().gap(SPAZIO.m).bg(t.raised)
           .child(svg(ICONA("square-pen")).size(28).text_color(t.accent))
-          .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(`${tasti().tessere} poi Invio`));
+          .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(tasti().compito));
       }
       const img = immagine(tt.chiave, this.arrivate);
       if (img) return image(img).w(w).h(h);
