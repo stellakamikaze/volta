@@ -111,6 +111,10 @@ export const titoloNoto = (p) => progettoDi(p).titolo;
 // su un progetto che non esiste (12/11/2026). Senza elenco dei progetti non si sa: resta apribile.
 export const progettoApribile = (p) => Boolean(p) && (Object.keys(NOTI).length === 0 || Boolean(NOTI[slugDi(p)]));
 
+// Il nome da mostrare per un progetto, dalla mappa di shared arturo.progetti: per i dialoghi, che sono un'altra copia del
+// mod e non hanno NOTI (#7822).
+export const nomeVisto = (p, noti) => progettoDi(p, noti).titolo ?? nomeProgetto(p);
+
 // Il nome di un progetto per le persone: il titolo noto, altrimenti "due-monti" → "Due monti", "uf" → "UF".
 // Un progetto fatto di soli separatori ("-") non ha parole: vale come senza progetto, invece di far
 // cadere la barra.

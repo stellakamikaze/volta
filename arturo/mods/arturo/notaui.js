@@ -9,7 +9,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, notify, setShared, shared, spaces, readTextFile, writeTextFile, layout, focused, panes, hc,
   exec, home } from "herdr";
 import { todo, gestoNota, config, eProgetto } from "./dati.js";
-import { assistente, sa } from "./sessioni.js";
+import { assistente, nomeVisto, sa } from "./sessioni.js";
 import { segnoNota, tasti } from "./comuni.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE } from "./misure.js";
 import { nota, progettoNota, evidenza, misureDaLayout, ultimeRighe, TIPI, TIPO_PREDEFINITO, etichettaTipo,
@@ -174,8 +174,8 @@ export class Nota {
     this.chiudi();
     if (n.argv && !conNote) notify({ title: `Nota ${n.dati.numero} salvata`, body: `La trovi nell'elenco delle note (${tasti().elenco}).`, level: "success", timeout: 4000 });
     else if (!n.argv) notify({ title: "Nota salvata", body: `Nessun progetto aperto: la trovi nell'elenco delle note (${tasti().elenco}).`, level: "info", timeout: 6000 });
-    else if (slegata) notify({ title: `Nota ${n.dati.numero} mandata, ma non collegata`, body: `Quando la risolvi, il todo ${r.json.id} di ${progetto} resta aperto: chiudilo tu.`, level: "warning" });
-    else if (r.ok) notify({ title: `Nota ${n.dati.numero} mandata`, body: `La trovi fra i todo di ${progetto}.`, level: "success", timeout: 4000 });
+    else if (slegata) notify({ title: `Nota ${n.dati.numero} mandata, ma non collegata`, body: `Quando la risolvi, il todo ${r.json.id} di ${nomeVisto(progetto, shared("arturo.progetti"))} resta aperto: chiudilo tu.`, level: "warning" });
+    else if (r.ok) notify({ title: `Nota ${n.dati.numero} mandata`, body: `La trovi fra i todo di ${nomeVisto(progetto, shared("arturo.progetti"))}.`, level: "success", timeout: 4000 });
     else notify({ title: "Nota salvata, ma non fra i todo", body: `${r.errore} · La trovi nell'elenco delle note (${tasti().elenco}).`, level: "warning" });
   }
 

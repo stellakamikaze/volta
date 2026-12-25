@@ -21,6 +21,7 @@ import { partenza } from "./partenza.js";
 import { FASCE, POI_APERTE, IO_MAX, ALTRE, dividi, ordina, contoGruppo, riassunto } from "./fasce.js";
 import { fatto, inizia, riprendi, scarta, ancoraFatti } from "./azioni.js";
 import { codaMostrata } from "./tessere.js";
+import { scopriScheda } from "./casa.js";
 import { ListaDavanti } from "./listaui.js";
 import { apriMenu, apriNuovo, scrivi } from "./menu.js";
 import { toccoDoppio, GIUDICE_TOCCO_MS, lascia } from "./sessioni.js";
@@ -45,7 +46,8 @@ export async function lavoraSu(progetto, item) {
   const g = inizia(item);
   const piano = g ? null : await pianoDel(item.id);
   if (piano) return run(`arturo.volta-${piano}`);
-  if (!g) return apri(progetto, spazioOvunque(progetto) ? undefined : scelto);
+  // la sessione viene davanti: le tessere di ⌘T o il Direttore la coprirebbero (#7822)
+  if (!g) { scopriScheda(); return apri(progetto, spazioOvunque(progetto) ? undefined : scelto); }
   const r = await todo(g.argv);
   setShared("arturo.scritto", Date.now());
   if (!r.ok && r.codice === 2) {
@@ -58,6 +60,7 @@ export async function lavoraSu(progetto, item) {
   }
   // scritto: la riga mostrata lo sa prima della rilettura, e un clic in quell'attesa porta solo alla sessione
   else item.stato = "in corso";
+  scopriScheda();
   const e = await apri(progetto, scelto);
   if (!r.ok || !e?.errore || e.id) return;
   if ((await todo(riprendi(item).argv)).ok) item.stato = "da fare";

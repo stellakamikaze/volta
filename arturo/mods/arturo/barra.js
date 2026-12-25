@@ -147,18 +147,22 @@ export class Barra {
     });
   }
 
+  // Un gesto della persona che porta davanti una sessione: prima toglie le tessere o il Direttore, che la coprirebbero
+  // (#7822). Subito e non a sessione nata: chi intanto riapre le tessere le tiene.
+  davanti(c, cx, lavoro) { scopriScheda(); this.lungo(c, cx, lavoro); }
+
   // Esegue un comando già letto da instrada(). Niente await: i lunghi passano da lungo().
   comando({ verbo, arg }, cx) {
     const c = verbo;
     if (c === "ci-sei") setShared("arturo.barra.viva", Date.now());
     else if (c === "apri") apriFinestra();
-    else if (c === "progetto") { if (arg) this.lungo(c, cx, () => apri(arg)); }
+    else if (c === "progetto") { if (arg) this.davanti(c, cx, () => apri(arg)); }
     else if (c === "conversazione") { if (arg) this.lungo(c, cx, () => conversazione(arg)); }
     // "Chi lo fa: Claude" nel pannello Da fare: il todo è da fare, lavoraSu lo mette in corso e fa partire Claude (#6981).
     else if (c === "lavora-todo") this.lungo(c, cx, () => lavoraSu(arg.slug, { id: arg.id, titolo: decodifica(arg.hex), stato: "da fare" }));
     // ⌘N: il dialogo del compito nuovo; il compito scritto fa nascere la sessione nel progetto scelto (#6186).
     else if (c === "compito") apriCompito(arg ? decodifica(arg) : "");
-    else if (c === "compito-vai") { const x = leggiCompito(arg, shared("arturo.progetti")); if (x) this.lungo(c, cx, () => compito(x)); }
+    else if (c === "compito-vai") { const x = leggiCompito(arg, shared("arturo.progetti")); if (x) this[x.apri ? "davanti" : "lungo"](c, cx, () => compito(x)); }
     // Unisci a… (#6187): il dialogo dal menu di un progetto; l'unione vera solo dal suo pulsante Unisci. Dopo
     // un'unione riuscita la barra rilegge i progetti, così il doppione sparisce subito.
     else if (c === "unisci") apriUnisci(arg);
@@ -191,7 +195,7 @@ export class Barra {
     else if (c === "skill") apriSkill();
     else if (c === "scheda-uso") registra("scheda", arg);
     else if (c === "piano-uso") registra("piano", arg);
-    else if (c === "nuova") this.lungo(c, cx, () => (arg ? nuova(decodifica(arg)) : nuova()));
+    else if (c === "nuova") this.davanti(c, cx, () => (arg ? nuova(decodifica(arg)) : nuova()));
     else if (c === "dove-scelta") apriSceltaMacchina();
     else if (c === "dove") setShared("arturo.dove", arg);
     else if (c === "nota") this.lungo(c, cx, () => apriNota(arg));

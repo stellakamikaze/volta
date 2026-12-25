@@ -425,6 +425,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   rifiutato perché un altro gira in `arturo.lotto.rifiuto`; a lotto finito un solo avviso e la rilettura dei
   progetti. Per le prove senza mouse: `herdr-app do arturo.lottoprova-<vincitore>-<p1>-…` apre il dialogo
   sull'anteprima. Mai `lottovai` in una prova sui dati veri.
+  Il solo nome che si vede (#6967, 25/12/2026): tasto destro sul titolo in alto, Rinomina. Il dialogo è lo stesso, senza
+  anteprima: Invio manda `arturo progetti titolo <slug> "<Titolo>"`, e slug, todo, cartella e la fonte dei task restano.
   Rinomina progetto (#6681): dalla barra con un progetto scelto e dal menu del tasto destro della tessera e
   dell'intestazione del progetto (`arturo.rinomina-<slug>`, `rinominaui.js`). Il campo è controllato da
   `rinominaDa` di `sessioni.js`; il pulsante prima dice "Controlla" (`arturo progetti rinomina VECCHIO NUOVO

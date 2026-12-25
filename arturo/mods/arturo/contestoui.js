@@ -7,9 +7,10 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, props, closeOverlay, openOverlay, spaces, notify } from "herdr";
+import { theme, props, closeOverlay, openOverlay, spaces, notify, shared } from "herdr";
 import { annota, contestoProgetto, apriFile, slug } from "./dati.js";
 import { vistaContesto } from "./contesto.js";
+import { nomeVisto } from "./sessioni.js";
 import { ICONA, nonLetto } from "./comuni.js";
 import { TESTO, SPAZIO, RAGGIO, ICONA_MISURA } from "./misure.js";
 
@@ -88,7 +89,7 @@ export class Contesto {
       .on_key_down((e, cx) => { if (e.key === "escape") { this.chiudi(); cx.stop_propagation(); } })
       .child(h_flex().gap(SPAZIO.l).items_start()
         .child(v_flex().flex_1().min_w(0).gap(SPAZIO.s)
-          .child(div().id("cx-titolo").truncate().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child(v ? `Contesto di ${v.titolo}` : "Contesto del progetto"))
+          .child(div().id("cx-titolo").truncate().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child(v ? `Contesto di ${v.titolo && v.titolo !== v.slug ? v.titolo : nomeVisto(this.progetto, shared("arturo.progetti"))}` : "Contesto del progetto"))
           .child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
             .child(v ? `Cosa legge Arturo quando apri il progetto, nell'ordine. In tutto: ${v.totale}.` : "Cosa legge Arturo quando apri il progetto.")))
         .child(div().id("cx-chiudi").flex_none().p(SPAZIO.s).rounded(RAGGIO.controllo).cursor_pointer().hover((s) => s.bg(t.hover))

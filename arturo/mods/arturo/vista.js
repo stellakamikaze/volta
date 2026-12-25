@@ -19,7 +19,7 @@ import { focused, layout, notify, panes, run, setShared, settings, shared, space
 import { h_flex, v_flex } from "gpui-base";
 import { rigaMicrofono } from "./microfono.js";
 import { contaUso } from "./uso.js";
-import { terminale } from "./casa.js";
+import { scopriScheda, terminale } from "./casa.js";
 import { CASA, CODA, STACK, nodoLayout } from "./tessere.js";
 
 export const FATTO = { stop: "Fermata: un clic la riapre.", respawn: "Riavviata.", rm: "Eliminata.",
@@ -217,7 +217,8 @@ export const vista = {
         // l'esito va in un avviso, col modo di annullare finché l'attesa dura
         // senza Arturo anche la macchina giù non promette /fine, come chiudiCon (12/12/2026)
         const giu = `Chiusa: ${s.macchina ?? "la sua macchina"} non risponde`;
-        if (a.verbo === "chiudi") notify({ title: titolo(s), level: "info", timeout: 5000,
+        // l'id dell'avviso: annulla() lo toglie, o direbbe "Chiusa" di una sessione riaperta (#7822)
+        if (a.verbo === "chiudi") (this.avvisiChiusa ??= {})[k] = notify({ title: titolo(s), level: "info", timeout: 5000,
           body: (s.vecchia ? (conArturo(shared("arturo.capacita")) ? `${giu}, Arturo salva con /fine e si ferma quando torna.` : `${giu}, la sessione si ferma quando torna e la conversazione resta.`)
             : chiudiCon(FATTO.chiudi, shared("arturo.capacita")))
             + (inAnnullo(this.congedi()[chiave(s)]) ? ` Fra ${Math.round(ANNULLA_MS / 1000)} s: per annullare clicca la riga o premi ${tasti().annulla}.` : "") });
@@ -395,7 +396,7 @@ export const vista = {
         .when(attivo, (el) => el.bg(t.selected))
         .when(progetto && !attivo, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)))
         // il clic apre il progetto e aggancia come schede le sue sessioni vive senza scheda (apriTutte, #6686)
-        .when(progetto, (el) => el.on_click(() => { apriTutte(g.chiave, g).catch((e) => notify({ title: `Non riesco ad aprire ${g.titolo}`, body: String(e?.message ?? e).slice(0, 160), level: "warning" })); })
+        .when(progetto, (el) => el.on_click(() => { scopriScheda(); apriTutte(g.chiave, g).catch((e) => notify({ title: `Non riesco ad aprire ${g.titolo}`, body: String(e?.message ?? e).slice(0, 160), level: "warning" })); })
           // il tasto destro: il menu del progetto (VOCI_PROGETTO di menusessione.js)
           .on_mouse_down("right", (_e, cx) => { if (apriMenuProgetto(slug(g.chiave), g.titolo)) cx.stop_propagation(); }))
         .child(div().id(`vgt-${g.chiave || "senza"}`).flex_1().truncate().font_family("Arturo Archivo").text_size(TESTO.corpo).text_color(t.foreground).child(g.titolo))

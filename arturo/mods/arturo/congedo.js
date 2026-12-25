@@ -5,7 +5,7 @@
 import { ANNULLA_MS, CONGEDO_MAX_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, SCHEDA_CHIUSA_MS, ENTRA, ESCE, SCALA_MAX, chiave, chiusa, conAnnullo, impostaRipresa, congedoDalVivo, congedoSullaCopia, daAnnullare, daCongedare, daQuanto, daRiprendere, daStaccare, dimenticata, unisciStaccate, diProva, fase, giaCongedata, inAnnullo, lascia, macchinaQui, mute, occupanti, passoCongedo, conArturo, registroProva, restanti, ricordaChiuse, dormitiDa, ritardo, senzaAnnullo, sparite, testoRipresa, tettoDi, titolo, trova, uscenti, visibili, guardateDaTutti, daDi, dorme, etichettaVista, segnoCanonico } from "./sessioni.js";
 import { agganciFalliti } from "./aperture.js";
 import { azioneSessione, config, congedaSessione, esito, nuda, registra, schedeAgganciate, scordaFoto, staccaAggancio } from "./dati.js";
-import { focused, notify, panes, readTextFile, setShared, shared, terminals, writeTextFile } from "herdr";
+import { closeOverlay, focused, notify, panes, readTextFile, setShared, shared, terminals, writeTextFile } from "herdr";
 import { movimento } from "./comuni.js";
 import { congedaDalVivo, riprendiDaSola } from "./risposte.js";
 import { terminale } from "./casa.js";
@@ -100,6 +100,7 @@ export const congedo = {
     const { [kc]: _, ...resto } = tutti;
     setShared("arturo.volta.congedi", resto);
     delete this.escono[kc];
+    if (this.avvisiChiusa?.[kc]) { closeOverlay(this.avvisiChiusa[kc]); delete this.avvisiChiusa[kc]; }
     registra("congedo", { macchina: c.host, sid: c.id, esito: "annullato" });
     const s = trova(this.dati?.sessioni, c);
     if (s) this.premi(s, cx);

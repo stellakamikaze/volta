@@ -13,7 +13,7 @@ import { leggiTutte } from "./notaui.js";
 import { progettoAdesso } from "./testata.js";
 import { righeElenco, contaNote } from "./nota.js";
 import { TESTO, SPAZIO, RAGGIO } from "./misure.js";
-import { assistente } from "./sessioni.js";
+import { assistente, nomeVisto } from "./sessioni.js";
 
 // Il segno col numero di una nota, largo come sul velo (notaui.js).
 const SEGNO = 22;
@@ -112,7 +112,7 @@ export class Note {
       .child(v_flex().gap(SPAZIO.s)
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Note sulla finestra"))
         .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.muted)
-          .child(`${progetto ? `Le note di ${progetto}` : "Le note senza progetto"}. Una nota aperta si apre nel suo punto: lì rispondi, la dai per risolta o la scarti.`)))
+          .child(`${progetto ? `Le note di ${nomeVisto(progetto, shared("arturo.progetti"))}` : "Le note senza progetto"}. Una nota aperta si apre nel suo punto: lì rispondi, la dai per risolta o la scarti.`)))
       .child(h_flex().gap(SPAZIO.m).children(FILTRI.map((f) => this.pastiglia(t, f, f.id === "aperte" ? conta.aperte : conta.tutte))))
       .child(v_flex().id("note-elenco").flex_1().min_h(0).overflow_y_scrollbar().child(corpo))
       .child(div().text_size(TESTO.etichetta).text_color(t.dim).child(`${k.nota} nuova nota · Esc chiude`));

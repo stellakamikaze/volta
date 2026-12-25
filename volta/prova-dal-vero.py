@@ -2131,14 +2131,14 @@ def schermo(c: dict, ident: str) -> str:
 
 def scenario_lavoraci(b: Banco) -> None:
     """S15, Lavoraci pochi secondi dopo la nascita di una sessione (#7817): l'elenco non la porta ancora, il todo arriva
-    alla sua scheda e non ne nasce una seconda."""
+    alla sua scheda e non ne nasce una seconda. Tutte e due vengono davanti anche con la vista Progetti aperta."""
     semina_progetti(b.c, ((LAVORACI, "2026-11-19_12-00", "seguo le tracce.", "le tracce", "prova/lince"),))
     rc, _out, err = arturo_finto(b.c, "todo", "aggiungi", "Contare le tracce", "--progetto", LAVORACI, "--quando", "oggi")
     if rc != 0:
         raise Errore("S15: il todo non si aggiunge: %s" % err[-200:])
     b.tasto("cmd-t")
     b.c_e("casa-%s" % LAVORACI, tetto=GIRO_BARRA + 30)
-    b.tasto("escape")
+    # la vista Progetti resta aperta: la sessione di ⌘Invio e quella di Lavoraci devono venire davanti lo stesso (#7822)
     rallenta(b.c, elenco_dopo=60)
     prima = len(b.nascite())
     compito_nuovo(b, "%s: apri il progetto" % LAVORACI, "compito-r-progetto-%s" % LAVORACI)
@@ -2147,10 +2147,14 @@ def scenario_lavoraci(b: Banco) -> None:
     # il pannello è quello di lince: una scheda sola nello spazio, e un todo solo, nella carta in cima
     b.aspetta(lambda: len([i for i in b.ids("scheda-") if i.startswith("scheda-t")]) == 1 and not todo_in_vista(b) and b.visibile("partenza-lavoraci"),
               "il pannello del progetto appena aperto")
+    b.non_c_e("casa-tessere", tetto=5)
     b.scatto("appena-nata")
+    b.tasto("cmd-t")
+    b.c_e("casa-tessere")
     b.clic("partenza-lavoraci")
     b.aspetta(lambda: b.arturo("todo", "inizia"), "il todo in corso")
     b.aspetta(lambda: len(b.nascite()) > prima + 1 or "Lavoriamo sul todo" in schermo(b.c, ident), "il todo nella scheda appena nata", 30)
+    b.non_c_e("casa-tessere", tetto=5)
     b.scatto("lavoraci")
     if len(b.nascite()) != prima + 1:
         raise Errore("S15: Lavoraci ha aperto una seconda sessione: %s" % b.nascite()[prima:])
@@ -2197,7 +2201,7 @@ VELENI = (
      "ha ancora Nota"),
     ("s7", "coda.js", "    this.seguiPannello(cx);\n", "", "a schermo: coda, todo-tutti"),
     ("s8", "lotto.js", "fatti.includes(p) ? `lt-fatto-${p}`", "false ? `lt-fatto-${p}`", "a schermo: lt-fatto-"),
-    ("s9", "vista.js", ".on_click(() => { apriTutte(g.chiave, g).catch(", ".on_click(() => { Promise.resolve().catch(", "le schede di A e R1"),
+    ("s9", "vista.js", ".on_click(() => { scopriScheda(); apriTutte(g.chiave, g).catch(", ".on_click(() => { Promise.resolve().catch(", "le schede di A e R1"),
     ("s9", "aperture.js", "dietro: !davanti", "dietro: false", "a schermo: vacc-qui-pvA6710"),
     ("s9", "testata.js", 'if (apriMenuProgetto(suo.chiave, suo.titolo, "testata")) cx.stop_propagation();', "", "a schermo: menu-progetto"),
     ("s10", "volta.js", "this.ordineAgenti = f; setAgentOrder([...out]); }", "this.ordineAgenti = f; }", "S10: cmd-] va"),
@@ -2211,6 +2215,7 @@ VELENI = (
     ("s14", "todo.js", "  if (piano) return run(`arturo.volta-${piano}`);\n", "", "la scheda del piano davanti dopo Vai"),
     ("s14", "todo.js", 'this.spazioDi(item) ? "Vai"', 'this.spazioDi(item) ? "Vai da Arturo adesso"', "coprono chi ci lavora"),
     ("s15", "aperture.js", "[...elenco, ...nuove]", "elenco", "una seconda sessione"),
+    ("s15", "barra.js", 'this[x.apri ? "davanti" : "lungo"]', "this.lungo", "sparire: casa-tessere"),
     ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
     ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),
     ("s13", "schedaui.js", "if (d && !this.vistaGia(d)) this.apri(true);", "", "a schermo: scheda-titolo"),
