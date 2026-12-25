@@ -1035,7 +1035,7 @@ def nata(b: Banco, quante: int, progetto: str, testo: str) -> dict:
 def scenario_compito(b: Banco) -> None:
     """S1, ⌘N con la tastiera (#6197): Esc avvisa, poi chiude e non fa nascere niente, Invio fa nascere nel progetto
     proposto, le frecce cambiano progetto, Shift+Invio va a capo, ⌘Invio fa nascere e apre la scheda. Ogni nascita
-    lascia un evento nel registro."""
+    lascia un evento nel registro. ⌘N funziona anche con la barra di sinistra nascosta (#7309)."""
     prima = len(b.nascite())
     b.tasto("cmd-n")
     b.c_e("compito")
@@ -1053,6 +1053,17 @@ def scenario_compito(b: Banco) -> None:
     if len(b.nascite()) != prima:
         raise Errore("S1: Esc ha fatto nascere una sessione")
     b.scatto("esc-chiude")
+
+    # con la barra di sinistra nascosta (⌘B) i comandi li legge la barra di stato, che la mostra e li rimanda: due volte
+    # di fila, perché il ciclo aspetta il primo prima di leggere il secondo (#7309)
+    for _ in range(2):
+        b.tasto("cmd-b")
+        b.non_c_e("barra-cima")
+        b.tasto("cmd-n")
+        b.c_e("compito", "barra-cima")
+        b.scatto("barra-nascosta")
+        b.tasto("escape")
+        b.non_c_e("compito")
 
     compito_nuovo(b, "%s: scrivi il sommario è-ok" % VINCITORE, "compito-r-progetto-%s" % VINCITORE)
     b.scatto("compito-scritto")
@@ -2200,6 +2211,7 @@ VELENI = (
     ("s1", "compito.js", '["tab", "tab"], ', "", "no field has the focus"),
     ("s1", "compito.js", 'TASTI.push({ keystroke: "escape", action: "compito.esc", context: CONTESTO });', "", "il primo Esc chiude"),
     ("s1", "compito.js", "    run(comandoCompito(r, this.testo, apri));\n", "", "la nascita numero"),
+    ("s1", "testata.js", "if (Number(shared(\"arturo.barra.viva\")) >= da) return run(`arturo.${c}`);", 'if (Number(shared("arturo.barra.viva")) >= da) return;', "a schermo: compito"),
     ("s2", "doppioniui.js", "    run(comandoScartaDoppione(c.perdente, c.vincitore));\n", "", "lo scarto in doppioni-scartati.json"),
     ("s2", "operazioni.js", '...(prova ? ["--prova"] : []), "--json"]', '"--json"]', "Arturo ha ricevuto"),
     ("s3", "unisci.js", "    run(comandoUnisciVai(this.perdente, this.vincitore));\n", "", "la chiamata dell'unione vera"),
