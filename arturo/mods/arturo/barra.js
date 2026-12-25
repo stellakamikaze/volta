@@ -178,6 +178,7 @@ export class Barra {
     else if (c === "rileggi-progetti") this.carica(cx);
     // Rinomina un progetto (#6681): il dialogo chiama Arturo da sé, poi chiede alla barra di rileggere.
     else if (c === "rinomina-progetto") apriRinomina(arg);
+    else if (c === "titolo-progetto") apriRinomina(arg, "", true);
     else if (c === "doppioni-scarta") { const x = leggiScartaDoppione(arg); if (x) this.lungo(c, cx, () => scartaDoppione(chiaveCoppia(x.a, x.b))); }
     else if (c === "doppioni-scartate") apriDoppioni(true);
     else if (c === "doppioni-riprendi") { const x = leggiScartaDoppione(arg); if (x) this.lungo(c, cx, () => riprendiDoppione(chiaveCoppia(x.a, x.b))); }

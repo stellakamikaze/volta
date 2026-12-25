@@ -11,7 +11,8 @@ import { ICONA, punto, pulsante, pulsanteIcona, colore, apriElenco, segnoNota, t
 import { ICONA_SPOSTA } from "./sposta.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { leggiTutte } from "./notaui.js";
-import { macchinaBreve, sintesiTestata, titoloTestata, segnoDirettore, appesa, conArturo, suggerimentiCon } from "./sessioni.js";
+import { apriMenuProgetto } from "./menusessione.js";
+import { macchinaBreve, progettoTestata, sintesiTestata, titoloTestata, segnoDirettore, appesa, conArturo, suggerimentiCon } from "./sessioni.js";
 import { codaMostrata } from "./tessere.js";
 import { registra } from "./dati.js";
 import { SUGGERIMENTI } from "./aperture.js";
@@ -77,7 +78,10 @@ export class Testata {
     const davanti = direttore ? null : shared("arturo.volta.davanti");
     const sintesi = tab ? sintesiTestata(davanti, tab.named ? tab.name : null) : null;
     const stato = f && (f.colore !== "working" || !sintesi) ? f.testo : null;
-    const progetto = direttore ? "Direttore" : s ? titoloTestata(s.name, s.machine ? null : davanti, shared("arturo.progetti")) : "Volta";
+    const noti = shared("arturo.progetti");
+    const progetto = direttore ? "Direttore" : s ? titoloTestata(s.name, s.machine ? null : davanti, noti) : "Volta";
+    // il tasto destro sul titolo: il menu di quel progetto, con Rinomina (#6967)
+    const suo = !direttore && s ? progettoTestata(s.name, s.machine ? null : davanti, noti) : null;
     // le icone della testata sono quelle del piede della colonna (pulsanteIcona, 36 px): stessa misura,
     // stesso suggerimento e stessa lettura a voce
     const bottone = (id, icona, testo, azione) => pulsanteIcona(id, icona, testo, azione);
@@ -86,7 +90,9 @@ export class Testata {
     // il titolo parte dal bordo del riquadro della sessione sotto (padding di work-body, 12 = MARGINE)
     return h_flex().size_full().bg(t.chrome).px(MARGINE).gap(SPAZIO.xs).items_center()
       .child(v_flex().flex_1().min_w(0).gap(SPAZIO.xs).pr(SPAZIO.m)
-        .child(div().id("testata-titolo").flex_none().font_family("Arturo Archivo").text_size(TESTO.testata).text_color(t.foreground).child(progetto))
+        .child(div().id("testata-titolo").flex_none()
+          .when(Boolean(suo), (el) => el.on_mouse_down("right", (_e, cx) => { if (apriMenuProgetto(suo.chiave, suo.titolo, "testata")) cx.stop_propagation(); }))
+          .font_family("Arturo Archivo").text_size(TESTO.testata).text_color(t.foreground).child(progetto))
         .when(Boolean(sintesi) || Boolean(f) || Boolean(altrove), (el) => el.child(h_flex().id("testata-stato").min_w(0).gap(SPAZIO.s + 2).items_center()
           .when(Boolean(f), (e) => e.child(segno(colore(t, f.colore), motoDi(f.colore), PALLINO)))
           .when(Boolean(sintesi), (e) => e.child(div().id("testata-sintesi").flex_none().text_size(TESTO.etichetta).text_color(t.foreground).child(sintesi)))
