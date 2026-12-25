@@ -374,6 +374,8 @@ class Banco:
         self.tagga()
 
     def lancia(self, *args: str, **env: str) -> tuple[int, str]:
+        if "HOME" in env:  # su Windows la casa è USERPROFILE: con la sola HOME un caso toccava ~/.claude vero (VM39)
+            env.setdefault("USERPROFILE", env["HOME"])
         r = subprocess.run([sys.executable, str(self.script), *args], capture_output=True, text=True,
                            env={**self.env, **env}, timeout=120)
         return r.returncode, (r.stdout + r.stderr).strip()
