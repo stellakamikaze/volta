@@ -632,6 +632,36 @@ def un_file_alla_volta(nuovo: Path, mod: Path, rotta: str = "") -> None:
                 pass
 
 
+def rimetti(prima: Path, mod: Path) -> list:
+    """Il mod di prima dopo una copia file per file rotta a metà. Ogni file per conto suo (#6896, 25/12/2026):
+    su Windows il file in uso che ha rotto la copia rompeva anche il ritorno, e i file nuovi restavano nel mod
+    vecchio. Un file già uguale non si tocca, uno occupato si riprova per un secondo. Torna quelli non tornati."""
+    restano = []
+    for rel in sorted(set(file_di(prima)) | set(file_di(mod)), key=lambda r: (r == "VERSIONE", r == "main.js", r)):
+        if "__pycache__" in rel:
+            continue
+        da, arrivo = prima / rel, mod / rel
+        tmp = arrivo.with_name(arrivo.name + ".nuovo")
+        for ultimo in (False, False, False, False, True):
+            try:
+                if not da.is_file():
+                    arrivo.unlink(missing_ok=True)
+                elif not arrivo.is_file() or arrivo.read_bytes() != da.read_bytes():
+                    shutil.copyfile(str(da), str(tmp))
+                    os.replace(str(tmp), str(arrivo))
+                break
+            except OSError:
+                if ultimo:
+                    restano.append(rel)
+                else:
+                    time.sleep(0.25)
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+    return restano
+
+
 def scambia(nuovo: Path, mod: Path, prima: Path) -> str:
     """Mette `nuovo` al posto di `mod`. Torna come: "rinomina" o "file"."""
     if not mod.exists():
@@ -648,8 +678,10 @@ def scambia(nuovo: Path, mod: Path, prima: Path) -> str:
         shutil.copytree(str(mod), str(prima), ignore=shutil.ignore_patterns("__pycache__"))
         try:
             un_file_alla_volta(nuovo, mod, os.environ.get("VOLTA_COPIA_ROTTA") or "")
-        except OSError:
-            un_file_alla_volta(prima, mod)  # torna il mod di prima, intero
+        except OSError as e:
+            restano = rimetti(prima, mod)
+            if restano:
+                raise OSError("il mod è rimasto in parte nuovo (%s), il prossimo giro lo rifà: %s" % (", ".join(restano[:3]), e)) from e
             raise
         shutil.rmtree(nuovo, ignore_errors=True)
         return "file"
