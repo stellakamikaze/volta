@@ -5,9 +5,11 @@ La finestra di prova la chiama al posto di volta_sonda.py (chiave `volta` di art
 argomenti:
 
   volta …    l'elenco delle sessioni: passa alla sonda vera del mod di prova, che legge soltanto; all'elenco
-             si aggiungono le sessioni nate per finta, così la colonna mostra il loro progetto;
+             si aggiungono le sessioni nate per finta, così la colonna mostra il loro progetto. Con la chiave
+             `elenco_dopo` di finti.json una nata ci entra solo dopo quei secondi, come dalla sonda vera;
   nasci …    non fa nascere niente: scrive una riga in nascite.jsonl e risponde come la sonda vera
-             ({"id", "sessionId", "attach", "macchina", "progetto", "cartella"});
+             ({"id", "sessionId", "attach", "macchina", "progetto", "cartella"}). Con la chiave `nascita_dura` di
+             finti.json risponde dopo quei secondi;
   il resto   (apri, azione, congeda, sposta, rinomina, fork, duplica, servizio, …) agisce su sessioni vere:
              rifiutato con {"errore": …} ed exit 1.
 
@@ -56,6 +58,7 @@ def nasci(argv: list, finti: dict) -> dict:
     nata = {"id": corto, "sessionId": str(uuid.uuid4()), "macchina": testa[0] or "qui", "progetto": progetto, "cartella": None,
             "attach": aggancio(corto)}
     annota(Path(finti["nascite"]), {"id": corto, "sessionId": nata["sessionId"], "macchina": nata["macchina"], "progetto": progetto, "prompt": prompt})
+    time.sleep(finti.get("nascita_dura", 0))
     return nata
 
 
@@ -75,13 +78,14 @@ def con_le_finte(elenco: dict, finti: dict) -> dict:
     questa = next((m.get("macchina") for m in elenco.get("macchine") or [] if isinstance(m, dict) and m.get("questa")), None) or "qui"
     gia = {s.get("id") for s in elenco["sessioni"] if isinstance(s, dict)}
     for n in nate(finti):
-        if n.get("id") in gia:
-            continue
         # l'ora della nascita, non quella di adesso: l'elenco non cambia da un giro all'altro
         try:
             nata = time.mktime(time.strptime(str(n.get("quando")), "%Y-%m-%d %H:%M:%S"))
         except ValueError:
             nata = time.time()
+        dopo = finti.get("elenco_dopo")
+        if n.get("id") in gia or (dopo and time.time() - nata < dopo):
+            continue
         adesso = time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(nata))
         # `ultimo` un giorno avanti: la colonna mette in cima il progetto toccato per ultimo, e la prova non sa
         # scorrere. Così il progetto finto sta sopra quelli delle sessioni vere della macchina.
@@ -107,6 +111,8 @@ def elenco(argv: list, vera: str, finti: dict) -> int:
     r = subprocess.run([sys.executable, vera, *argv], stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace")
     sys.stderr.write(r.stderr)
     file = Path(argv[argv.index("--scrivi") + 1]) if "--scrivi" in argv[:-1] else None
+    # riletto adesso: la sonda vera dura secondi, e intanto la prova può aver chiesto `elenco_dopo`
+    finti = json.loads((QUI / "finti.json").read_text(encoding="utf-8"))
     if r.returncode != 0 or not nate(finti):
         sys.stdout.write(r.stdout)
         return r.returncode

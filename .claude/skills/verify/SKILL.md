@@ -43,7 +43,7 @@ sta sopra. Lancia quelli che toccano la funzione cambiata e quelli nuovi. Il gir
 Scegli gli scenari che passano dalla cosa cambiata. L'elenco è in cima a `volta/prova-dal-vero.py`:
 s1 ⌘N · s2 Cerca doppioni · s3 e s4 Unisci (s3 vuole s1) · s5 progetto non ancora letto · s6 errore riparabile ·
 s7 Direttore · s8 selezione dei progetti · s9 clic sul gruppo · s10 ⌘⇧↓ · s11 avvisi e Anteprima · s12 stato della
-scheda · s13 schede · s14 più todo e un piano.
+scheda · s13 schede · s14 più todo e un piano · s15 Lavoraci appena nata.
 
 ```
 python3 volta/prova-dal-vero.py tutto --solo s1,s14 --app installata --attendi 900

@@ -11,7 +11,7 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      prova click --id X, do app.quit, shot f.png
   python3 volta/prova-dal-vero.py chiudi                             chiude finestra e core, toglie la corsa
   python3 volta/prova-dal-vero.py fumo [--app build|installata]      tutto il giro una volta, esce 0 se regge
-  python3 volta/prova-dal-vero.py tutto [--app build|installata]     i dodici scenari: S1 un compito da ⌘N, S2 Cerca
+  python3 volta/prova-dal-vero.py tutto [--app build|installata]     gli scenari: S1 un compito da ⌘N, S2 Cerca
                                                                      doppioni col mouse, S3 Unisci a… dal tasto
                                                                      destro, S4 Unisci dalla riga, S5 un progetto che la
                                                                      barra non conosce ancora, S6 un errore riparabile fa
@@ -21,7 +21,9 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      il rifiuto di Arturo), S9 il clic sul gruppo di
                                                                      un progetto, S10 ⌘⇧↓ nell'ordine di ⌘↓, S11 un solo
                                                                      avviso (di Herdr) e l'Anteprima dal vivo, S12 lo
-                                                                     stato di una scheda da Herdr; uno scatto per passo,
+                                                                     stato di una scheda da Herdr, S13 le schede, S14 più
+                                                                     todo e un piano, S15 Lavoraci su una sessione appena
+                                                                     nata; uno scatto per passo,
                                                                      esce 0 se verdi. PROVA_ARTURO=<cartella> copia un
                                                                      altro Arturo (un ramo non ancora pubblicato)
                                                                      --solo s13 lancia un solo scenario (S3 vuole
@@ -114,6 +116,7 @@ PERDENTE3, VINCITORE3 = "cervo-vecchio", "cervo"
 REPO_FINTO3 = "prova/cervo"
 COPPIA3 = "|".join(sorted((PERDENTE3, VINCITORE3)))
 SPIA = "spia-giro"
+LAVORACI = "lince"   # il progetto di S15: nessuna sessione prima di quella che lo scenario fa nascere
 GIRO_BARRA = 120   # cx.timer.every(GIRO_MS, ...) di barra.js, GIRO_MS = 120000 (#7032)
 # La quarta coppia, per S6 (#6314): la cartella degli handoff del perdente è un collegamento a un'altra cartella,
 # un errore che Arturo dice riparabile. Il clic su Unisci deve far nascere la sessione che ripara, senza unire.
@@ -1956,9 +1959,13 @@ def scenario_piano(b: Banco) -> None:
         if rc != 0:
             raise Errore("S14: il todo non si aggiunge: %s" % err[-200:])
     prima = len(b.nascite())
+    compito_nuovo(b, "%s: leggi intanto" % VINCITORE, "compito-r-progetto-%s" % VINCITORE)
+    b.tasto("cmd-enter")
+    altra = nata(b, prima + 1, VINCITORE, "leggi intanto")["id"]
+    b.aspetta(lambda: davanti(b.c) == altra, "la scheda di prima davanti", 45)
     compito_nuovo(b, "%s: apri il pannello" % VINCITORE, "compito-r-progetto-%s" % VINCITORE)
     b.tasto("cmd-enter")
-    nata(b, prima + 1, VINCITORE, "apri il pannello")
+    nata(b, prima + 2, VINCITORE, "apri il pannello")
     b.c_e("todo-titolo", "partenza", tetto=GIRO_BARRA + 30)
     b.aspetta(lambda: len(todo_in_vista(b)) >= 2, "due righe di todo oltre alla carta in cima", GIRO_BARRA + 30)
     b.non_c_e("scelta-piede")
@@ -1973,15 +1980,81 @@ def scenario_piano(b: Banco) -> None:
     b.clic("tt-%s" % righe[1])
     b.non_c_e("tb-%s" % righe[1])
     quante = len(b.nascite())
+    rallenta(b.c, nascita_dura=8)
     b.clic("scelta-piano")
     b.aspetta(lambda: len(b.nascite()) == quante + 1, "la sessione del piano")
     nata_ora = b.nascite()[-1]
     testo = str(nata_ora.get("prompt"))
     if nata_ora.get("progetto") != VINCITORE or not testo.startswith("/goal Piano su 2 todo del progetto %s." % VINCITORE) or "#%s" % righe[0] not in testo:
         raise Errore("S14: la sessione del piano è nata con: %s" % nata_ora)
+    # mentre nasce si guarda un'altra scheda: quella del piano resta dietro, e ci porta il clic sull'avviso (#7825)
+    b.clic("vr-qui-%s" % altra)
+    b.aspetta(lambda: davanti(b.c) == altra, "la scheda di prima davanti mentre il piano nasce", 6)
+    b.non_c_e("toast")
+    b.aspetta(lambda: toast(b), "l'avviso del piano partito")
+    if davanti(b.c) != altra:
+        raise Errore("S14: la scheda del piano è venuta davanti a quella che si guardava")
+    b.scatto("avviso-del-piano")
+    b.tasto("cmd-j")   # col Direttore aperto il clic lo toglie, o la scheda resterebbe coperta
+    b.c_e("todo-tutti")
+    b.clic("toast")
+    b.aspetta(lambda: davanti(b.c) == nata_ora["id"] and not b.visibile("todo-tutti"), "la scheda del piano davanti dopo il clic sull'avviso", 45)
     b.non_c_e("scelta-piede")
     b.scatto("piano-partito")
     b.aspetta(lambda: any(e.get("azione") == "partito" for e in b.registro("piano")), "l'evento del piano", ATTESA_REGISTRO)
+
+
+def rallenta(c: dict, **secondi: float) -> None:
+    """Rende lenta la sonda finta: `nascita_dura`, quanto dura una nascita, ed `elenco_dopo`, dopo quanto una sessione
+    nata entra nell'elenco. Senza argomenti torna veloce."""
+    file = Path(c["finti"]) / "finti.json"
+    d = {k: v for k, v in json.loads(file.read_text(encoding="utf-8")).items() if k not in ("nascita_dura", "elenco_dopo")}
+    tmp = file.with_name("finti.nuovo")
+    scrivi_json(tmp, {**d, **secondi})
+    os.replace(tmp, file)
+
+
+def schermo(c: dict, ident: str) -> str:
+    """Il testo della scheda che aggancia la sessione finta `ident`, letto dal core di prova."""
+    hc = shutil.which("hc") or str(CASA / ".local" / "bin" / "hc")
+    env = {**ambiente(c), "HC_SESSION": c["sessione"]}
+    _rc, out, _err = esegui([hc, "ls", "--json"], 20, env=env, cwd=RADICE)
+    try:
+        schede = json.loads(out).get("terminals") or []
+    except (ValueError, AttributeError):
+        return ""
+    testi = (esegui([hc, "read", t.get("address", "")], 20, env=env, cwd=RADICE)[1] for t in schede)
+    return next((x for x in testi if "attach %s" % ident in x), "")
+
+
+def scenario_lavoraci(b: Banco) -> None:
+    """S15, Lavoraci pochi secondi dopo la nascita di una sessione (#7817): l'elenco non la porta ancora, il todo arriva
+    alla sua scheda e non ne nasce una seconda."""
+    semina_progetti(b.c, ((LAVORACI, "2026-11-19_12-00", "seguo le tracce.", "le tracce", "prova/lince"),))
+    rc, _out, err = arturo_finto(b.c, "todo", "aggiungi", "Contare le tracce", "--progetto", LAVORACI, "--quando", "oggi")
+    if rc != 0:
+        raise Errore("S15: il todo non si aggiunge: %s" % err[-200:])
+    b.tasto("cmd-t")
+    b.c_e("casa-%s" % LAVORACI, tetto=GIRO_BARRA + 30)
+    b.tasto("escape")
+    rallenta(b.c, elenco_dopo=60)
+    prima = len(b.nascite())
+    compito_nuovo(b, "%s: apri il progetto" % LAVORACI, "compito-r-progetto-%s" % LAVORACI)
+    b.tasto("cmd-enter")
+    ident = nata(b, prima + 1, LAVORACI, "apri il progetto")["id"]
+    # il pannello è quello di lince: una scheda sola nello spazio, e un todo solo, nella carta in cima
+    b.aspetta(lambda: len([i for i in b.ids("scheda-") if i.startswith("scheda-t")]) == 1 and not todo_in_vista(b) and b.visibile("partenza-lavoraci"),
+              "il pannello del progetto appena aperto")
+    b.scatto("appena-nata")
+    b.clic("partenza-lavoraci")
+    b.aspetta(lambda: b.arturo("todo", "inizia"), "il todo in corso")
+    b.aspetta(lambda: len(b.nascite()) > prima + 1 or "Lavoriamo sul todo" in schermo(b.c, ident), "il todo nella scheda appena nata", 30)
+    b.scatto("lavoraci")
+    if len(b.nascite()) != prima + 1:
+        raise Errore("S15: Lavoraci ha aperto una seconda sessione: %s" % b.nascite()[prima:])
+    elenco = json.loads((Path(b.c["casa"]) / "cache" / "volta" / "sessioni.json").read_text(encoding="utf-8"))
+    if any(s.get("id") == ident for s in elenco.get("sessioni") or []):
+        raise Errore("S15: l'elenco aveva già la sessione nuova, la prova non vale")
 
 
 def todo_in_vista(b: Banco) -> list:
@@ -1995,7 +2068,8 @@ SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scen
            ("S8 la selezione", "s8", scenario_scelta), ("S9 il clic sul gruppo", "s9", scenario_gruppo),
            ("S10 ⌘⇧↓ come ⌘↓", "s10", scenario_agenti), ("S11 un avviso solo e l'Anteprima dal vivo", "s11", scenario_avviso),
            ("S12 lo stato dal vivo di Herdr", "s12", scenario_dal_vivo),
-           ("S13 le schede", "s13", scenario_scheda), ("S14 più todo e un piano", "s14", scenario_piano))
+           ("S13 le schede", "s13", scenario_scheda), ("S14 più todo e un piano", "s14", scenario_piano),
+           ("S15 Lavoraci appena nata", "s15", scenario_lavoraci))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -2028,6 +2102,9 @@ VELENI = (
     ("s12", "volta.js", "    cx.timer.every(OGNI_AGENTI, (cx) => this.guardaAgenti(cx));\n", "", "attesa \"lavora\" da Herdr"),
     ("s12", "volta.js", "      this.dati = this.dalVivo(this.dati);\n", "", "dopo il giro della sonda la riga"),
     ("s14", "todo.js", ".on_click((_e, cx) => this.scegli(item, cx))\n      .when(this.sceglibile(item), (el) => el.cursor_pointer())\n      .when(scelto || sopra", ".when(scelto || sopra", "scelta-piede"),
+    ("s14", "aperture.js", ", ...alClic({ host, id: r.id }) });", " });", "la scheda del piano davanti"),
+    ("s14", "barra.js", '    if (c === "volta") terminale();\n', "", "la scheda del piano davanti"),
+    ("s15", "aperture.js", "[...elenco, ...nuove]", "elenco", "una seconda sessione"),
     ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
     ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),
     ("s13", "schedaui.js", "if (d && !this.vistaGia(d)) this.apri(true);", "", "a schermo: scheda-titolo"),
@@ -2069,6 +2146,7 @@ def tutto(app: str = "build", fino: str | None = None, veleno: tuple | None = No
             b.scenario, b.n = sigla, 0
             try:
                 b.sgombra()
+                rallenta(c)   # uno scenario rosso può averla lasciata lenta
                 scenario(b)
                 fatto["scenari"][nome] = "verde"
             except Errore as e:
