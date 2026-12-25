@@ -869,7 +869,9 @@ lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `artu
 - Firma: identità "Arturo firma locale" del portachiavi (`firma-locale.sh` del ramo `herdr` di Arturo);
   `VOLTA_FIRMA=adhoc` firma ad hoc, solo per le prove. Dal 21/11/2026 (#6244) l'app di rilascio installa solo
   una build che soddisfa `arturo/firme/volta-app.requisito`, cioè l'impronta del certificato del Mac che pubblica:
-  una build ad hoc o non firmata non entra dal canale, e l'app non la rifirma più.
+  una build ad hoc o non firmata non entra dal canale, e l'app non la rifirma più. Dal 25/12/2026 (#6901) l'app
+  rifiuta un pacchetto con dentro un collegamento, e controlla di nuovo la firma della versione già scaricata
+  (`Volta.app.new.noindex`) prima di lanciarla.
 - NON lanciare la build di prova non firmata (`target/release/herdr-app`, anche con `cargo run`) con Documenti
   a portata: cwd, mod o casa di Herdr sotto `~/Documents`. macOS apre il dialogo dei permessi, e senza risposta ogni accesso a
   Documenti della macchina scade con EINTR, ssh compreso (18/11/2026, due ore). Usa la build firmata, oppure

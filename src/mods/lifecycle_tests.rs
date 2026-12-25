@@ -1041,6 +1041,37 @@ export default class extends View {
     window.update(cx, |_, window, _| window.remove_window()).unwrap();
 }
 
+// VOLTA (#7300): the log names the tasks a reload drops, not those of a copy the person closes.
+#[gpui::test]
+fn only_a_reload_reports_the_tasks_it_drops(cx: &mut TestAppContext) {
+    cx.update(herdr_shell::init);
+    let source = r#"
+import { View, div } from "gpui-kit";
+export default class extends View {
+  init(_, cx) { cx.timer.every(60000, () => {}); }
+  render() { return div(); }
+}"#;
+    let fixture = Fixture::new(source);
+    herdr_shell::policy::set_default(Policy::new());
+    let runtime = ShellRuntime::new_isolated().unwrap();
+    let window = cx.add_window(|_, _| Empty);
+    let root = window.update(cx, |_, window, cx| runtime.try_load(&fixture.0, window, cx).unwrap()).unwrap();
+    let log = fixture.0.join("log.txt");
+    let lines = || std::fs::read_to_string(&log).unwrap().matches("a reload stranded script tasks").count();
+    let subscriber = tracing_subscriber::fmt().with_ansi(false).with_writer(std::sync::Mutex::new(std::fs::File::create(&log).unwrap())).finish();
+    tracing::subscriber::with_default(subscriber, || {
+        std::fs::write(fixture.0.join("main.js"), format!("{source}\n")).unwrap();
+        window.update(cx, |_, window, cx| runtime.reload_now(&root, window, cx).unwrap()).unwrap();
+        cx.run_until_parked();
+        assert_eq!(lines(), 1, "a reload names the timer it drops");
+        window.update(cx, |_, window, cx| runtime.close(&root, Instant::now() + Duration::from_millis(15), window, cx).detach()).unwrap();
+        drop(root);
+        cx.run_until_parked();
+        assert_eq!(lines(), 1, "a closed copy is not a reload");
+    });
+    window.update(cx, |_, window, _| window.remove_window()).unwrap();
+}
+
 // VOLTA: `window.elements()` reports where the elements with an id are drawn.
 #[gpui::test]
 fn elements_report_clipped_rects_of_ids(cx: &mut TestAppContext) {
