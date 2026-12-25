@@ -35,33 +35,36 @@ sta sopra. Lancia quelli che toccano la funzione cambiata e quelli nuovi. Il gir
 
 - Python: `/opt/homebrew/bin/python3.13`, perché quello di sistema fa cadere HZ23, HZ35 e HZ36.
 - Più banchi vanno insieme, un comando per riga: `python3 volta/insieme.py < elenco.txt`.
+- `test-volta-prova.py` usa la stessa finestra: lancialo da solo, non dentro `insieme.py` mentre altri provano.
 - Una correzione porta un caso nuovo che esce rosso sul codice di prima, e il suo veleno
   (`--solo HZnnn --avvelena`). Un veleno che dice "NON ATTACCA" vuol dire che il caso non prova niente.
 
 ## 3. La finestra vera
 
 Scegli gli scenari che passano dalla cosa cambiata. L'elenco è in cima a `volta/prova-dal-vero.py`:
-s1 ⌘N · s2 Cerca doppioni · s3 e s4 Unisci (s3 vuole s1) · s5 progetto non ancora letto · s6 errore riparabile ·
+s1 ⌘N · s2 Cerca doppioni · s3 e s4 Unisci (s3 vuole prima s1) · s5 progetto non ancora letto · s6 errore riparabile ·
 s7 Direttore · s8 selezione dei progetti · s9 clic sul gruppo · s10 ⌘⇧↓ · s11 avvisi e Anteprima · s12 stato della
-scheda · s13 schede · s14 più todo e un piano · s15 Lavoraci appena nata.
+scheda (vuole prima s10, che crea le sue sessioni) · s13 schede · s14 più todo e un piano · s15 Lavoraci appena nata.
+Anche s11 vuole prima s10.
 
 ```
-python3 volta/prova-dal-vero.py tutto --solo s1,s14 --app installata --attendi 900
+python3 volta/prova-dal-vero.py tutto --solo s1,s14 --app installata --attendi 3000
 ```
 
 - `--app installata` usa l'app che la persona ha adesso, col mod di questo worktree. `--app build` serve solo se hai
   cambiato il Rust.
-- `--attendi 900` mette in coda la prova se un'altra sessione sta usando la finestra. Lancialo in background: può
-  aspettare minuti. Se scade e la corsa aperta è di qualcuno che non lavora più, `prova-dal-vero.py chiudi`.
+- `--attendi 3000` mette in coda la prova se un'altra sessione sta usando la finestra. Lancialo in background: può
+  aspettare minuti. La coda non segue l'ordine di arrivo. Se scade e la corsa aperta è di qualcuno che non lavora più, `prova-dal-vero.py chiudi`.
 - Se nessuno scenario passa dalla tua modifica, ne scrivi uno nuovo, o allunghi quello più vicino: entra in `SCENARI`
-  con almeno un veleno in `VELENI`. Poi `python3 volta/prova-dal-vero.py avvelena --solo sNN --app installata --attendi 900`.
-- Per guardare soltanto, un passo alla volta: `prepara --app installata --attendi 900`, `lancia`,
+  con almeno un veleno in `VELENI`. Poi `python3 volta/prova-dal-vero.py avvelena --solo sNN --app installata --attendi 3000`.
+- Per guardare soltanto, un passo alla volta: `prepara --app installata --attendi 3000`, `lancia`,
   `passo prova key cmd-n`, `passo prova click --id X`, `passo shot /percorso/f.png`, e alla fine sempre `chiudi`: finché
   la corsa è aperta le altre sessioni aspettano.
 
 **Guarda gli scatti.** Stanno in `~/.cache/prova-dal-vero/esiti/<data_ora>/`: apri con Read almeno quello del passo
 cambiato. Controlla testo intero e non tagliato, niente di sovrapposto, l'elemento nuovo dove deve stare. Uno
-scenario verde con uno scatto sbagliato è rosso. Alla fine `prova-dal-vero.py resti` deve dare due elenchi vuoti.
+scenario verde con uno scatto sbagliato è rosso. Alla fine `prova-dal-vero.py resti`
+deve dare due elenchi vuoti, salvo la corsa che un'altra sessione ha aperto adesso.
 
 ## App Rust
 
