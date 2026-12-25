@@ -23,8 +23,8 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared, setShared, notify } from "herdr";
-import { ICONA } from "./comuni.js";
-import { todo, todoDi } from "./dati.js";
+import { ICONA, nonLetto } from "./comuni.js";
+import { annota, todo, todoDi } from "./dati.js";
 import { gestiChecklist } from "./azioni.js";
 import { listaChecklist, checklistVuota, riportaScelte, testoChecklist, comandoRiga, nomeProgetto, etichettaGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, colonnaNumero } from "./misure.js";
@@ -108,7 +108,9 @@ export class Checklist {
       if (!this.vistaDi?.startsWith(`${p}|`)) return;
       this.vista = r.ok ? r.json : null;
       this.lettaDi = p;
-      this.erroreVista = r.ok ? null : (r.errore ?? "errore della CLI");
+      const errore = r.ok ? null : (r.errore ?? "errore della CLI");
+      if (errore && errore !== this.erroreVista) annota("checklist", errore);
+      this.erroreVista = errore;
       // un errore chiede alla barra di riscrivere arturo.letto al giro dopo, anche coi todo uguali (12/12/2026)
       if (!r.ok && !shared("arturo.todo.errore")) setShared("arturo.todo.errore", true);
       cx.notify();
@@ -205,13 +207,15 @@ export class Checklist {
         for (const g of gesti) {
           let r;
           try { r = await todo(g.argv); } catch (e) { r = { ok: false, errore: String(e?.message ?? e) }; }
-          if (!r.ok) errori.push(`${g.n}: ${r.codice === 2 ? "il todo è cambiato nel frattempo" : r.errore}`);
+          if (!r.ok) errori.push(`${g.n}: ${r.codice === 2 ? "il todo è cambiato nel frattempo" : "il todo non si è salvato"}`);
+          if (!r.ok && r.codice !== 2) annota("checklist", r.errore);
         }
         if (gesti.length) setShared("arturo.scritto", Date.now());
         consegna(s, bozza, testo);
         if (errori.length) notify({ title: "Alcuni gesti non sono riusciti", body: errori.join(" · ").slice(0, 300), level: "warning" });
       } catch (e) {
-        notify({ title: "La checklist non è partita", body: String(e?.message ?? e).slice(0, 200), level: "warning" });
+        annota("checklist", e);
+        notify({ title: "La checklist non è partita", body: "Le scelte non sono arrivate alla sessione: riprova.", level: "warning" });
       } finally {
         this.mando = false;
         this.chi = null;   // la lista si rifà al giro dopo, coi task riletti, e le scelte ripartono da zero
@@ -298,7 +302,9 @@ export class Checklist {
       if (this.galleggia) return div();   // niente sessione con un progetto o niente da fare: niente blocco
       return v_flex().id("checklist").size_full().bg(t.popover).p(SPAZIO.xxl).gap(SPAZIO.m)
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Su cosa lavoro adesso?"))
-        .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.muted).child(checklistVuota(this.s?.progetto, this.lettaDi, this.erroreVista)));
+        .child(this.erroreVista && this.lettaDi === this.s?.progetto
+          ? nonLetto(t, "checklist-riprova", checklistVuota(this.s?.progetto, this.lettaDi, this.erroreVista), (_e, cx) => { this.vistaDi = this.erroreVista = this.lettaDi = null; this.carica(this.s, cx); cx.notify(); }, this.erroreVista)
+          : div().whitespace_normal().text_size(TESTO.corpo).text_color(t.muted).child(checklistVuota(this.s?.progetto, this.lettaDi, null)));
     }
     const quante = this.lista.filoni.reduce((a, f) => a + f.voci.length, 0);
     const testa = [this.s.progetto ? nomeProgetto(this.s.progetto) : "", this.s.titolo].filter(Boolean).join(" · ");

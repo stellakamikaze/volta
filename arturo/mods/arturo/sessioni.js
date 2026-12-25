@@ -3164,7 +3164,7 @@ export const GRUPPI_CHECKLIST = [["tu", "Tocca a te"], ["decidi", "Decidi tu"], 
 export function checklistVuota(progetto, letta, errore) {
   if (!progetto) return "Questa sessione non ha un progetto né una ripartenza di /inizio.";
   if (letta !== progetto) return "Leggo i task del progetto…";
-  if (errore) return `Non riesco a leggere i task: ${errore}`;
+  if (errore) return "Non riesco a leggere i todo adesso.";
   return `Nessun task aperto in ${nomeProgetto(progetto)}.`;
 }
 export function listaChecklist(ripartenza, vista) {

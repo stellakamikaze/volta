@@ -921,6 +921,12 @@ export async function svuotaRegistro(py) {
     if (registroInCorso === mio) registroInCorso = false;
   }
 }
+// Un errore da mostrare (#7140): a schermo va una frase che si capisce, il messaggio grezzo va qui, nel registro. Ogni
+// parte e ogni finestra ha la sua coda, e la barra scrive solo la propria: per questo la riga parte subito.
+export async function annota(dove, errore) {
+  registra("errore mostrato", { azione: dove, errore: String(errore?.message ?? errore ?? ""), livello: "errore" });
+  try { await svuotaRegistro((await config()).arturo[0]); } catch { /* senza Python la riga aspetta il giro dopo */ }
+}
 
 // L'orologio del mod: cx.sleep del contesto che main.js riceve in init e che vale anche dopo un await
 // (#5579, 14/11/2026). Prima ogni attesa lanciava un processo Python, fino a dieci per apertura, e senza

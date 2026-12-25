@@ -8,9 +8,9 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, spaces, notify } from "herdr";
-import { contestoProgetto, apriFile, slug } from "./dati.js";
+import { annota, contestoProgetto, apriFile, slug } from "./dati.js";
 import { vistaContesto } from "./contesto.js";
-import { ICONA } from "./comuni.js";
+import { ICONA, nonLetto } from "./comuni.js";
 import { TESTO } from "./misure.js";
 
 // `progetto`: lo slug o il nome; senza, quello dello spazio aperto. false se non c'è un progetto.
@@ -33,10 +33,16 @@ export class Contesto {
     this.aperte = {};
     this.handle = cx.focus_handle();
     cx.timer.after(150, () => this.handle.focus());
+    this.leggi(cx);
+  }
+
+  leggi(cx) {
+    this.errore = null;
+    cx.notify();
     cx.spawn(async (cx) => {
       const r = await contestoProgetto(this.progetto);
       if (r.ok) this.vista = vistaContesto(r.json);
-      if (!this.vista) this.errore = r.errore || "Arturo non ha risposto come mi aspettavo.";
+      if (!this.vista) { this.errore = r.errore || "Arturo non ha risposto come mi aspettavo."; annota("contesto", this.errore); }
       cx.notify();
     });
   }
@@ -73,8 +79,8 @@ export class Contesto {
       ? v_flex().id("cx-elenco").flex_1().min_h(0).overflow_y_scrollbar().gap(8).pr(4)
         .children(v.fonti.map((f, i) => this.fonte(t, f, i)))
         .when(v.avvisi.length > 0, (el) => el.child(v_flex().gap(2).pt(4).children(v.avvisi.map((a, i) => div().id(`cx-w-${i}`).whitespace_normal().text_size(12.5).text_color(t.blocked).child(a)))))
-      : div().id("cx-stato").text_size(13).text_color(this.errore ? t.blocked : t.muted).whitespace_normal()
-        .child(this.errore ? `Non riesco a leggere il contesto: ${this.errore}` : "Leggo il contesto del progetto…");
+      : div().id("cx-stato").text_size(13).text_color(t.muted).whitespace_normal()
+        .child(this.errore ? nonLetto(t, "cx-riprova", "Non riesco a leggere il contesto adesso.", (_e, cx) => this.leggi(cx), this.errore) : "Leggo il contesto del progetto…");
     return v_flex().id("contesto").track_focus(this.handle).size_full().p(20).gap(14).bg(t.popover)
       .on_key_down((e, cx) => { if (e.key === "escape") { this.chiudi(); cx.stop_propagation(); } })
       .child(h_flex().gap(12).items_start()

@@ -6,7 +6,7 @@
 
 import { exec, readTextFile, home, hc, spaces, agents, run, notify, shared, setShared, terminals, focused } from "herdr";
 import { macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, suaScheda, unaPerConversazione, titoloFork, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, slug, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, daAgganciare, gruppi, visibili, tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, testoObiettivo, promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, sa, normalizza, senzaArturo, GUARDATA } from "./sessioni.js";
-import { ETICHETTA, SPAZIO_LIBERO, altreMacchine, arturo, cacheVolta, canonico, chiudiSchede, comando, config, dove, elencoVolta, esito, ioQui, libero, mostra, nomeMacchina, nuda, pausa, prima, registra, richiesta, schedaAgganciata, schedeDi, schedeDiClaude, spazio, spazioOvunque, statoAgganciata, trovaProgetti } from "./dati.js";
+import { ETICHETTA, SPAZIO_LIBERO, altreMacchine, annota, arturo, cacheVolta, canonico, chiudiSchede, comando, config, dove, elencoVolta, esito, ioQui, libero, mostra, nomeMacchina, nuda, pausa, prima, registra, richiesta, schedaAgganciata, schedeDi, schedeDiClaude, spazio, spazioOvunque, statoAgganciata, trovaProgetti } from "./dati.js";
 
 // La sessione agganciata nella scheda `g` come la elenca Volta (sessioni.json in cacheVolta()), o null.
 // Lo stesso id su due macchine (#5634): decide la scheda (etichetta e argv), poi la copia che non è ferma.
@@ -23,6 +23,12 @@ async function sessioneDi(g) {
   } catch {
     return null;
   }
+}
+
+// Un testo che non è arrivato alla sessione: cosa fare a schermo, il motivo di hc nel registro (#7140).
+function nonScritto(r, poi = "Riprova fra poco.") {
+  annota("testo alla sessione", prima(r.stderr) || `uscita ${r.code}`);
+  notify({ title: "Non sono riuscito a scrivere alla sessione", body: poi, level: "warning" });
 }
 
 // Prima di scrivere a Claude in una scheda agganciata: se claude attach è uscito, nella scheda c'è la
@@ -103,13 +109,13 @@ async function apriSpazio(nome, todoScelto) {
       if (nuove.some((n) => n.id === g.id)) await aspettaDavanti(g.terminal);
       if (await tornataShell(g)) return;
       const r = await hc(["send", g.terminal, testo]);
-      if (r.code !== 0) notify({ title: "Non sono riuscito a scrivere a Claude", body: prima(r.stderr) || "Se Claude aspetta una tua risposta, rispondi nella sessione e riprova.", level: "warning" });
+      if (r.code !== 0) nonScritto(r, "Se aspetta una tua risposta, rispondi nella sessione e riprova.");
       return;
     }
     if (a) {
       if (a.status === "blocked") return notify({ title: "Claude aspetta una tua risposta", body: "Rispondi nella sessione, poi riprova.", level: "warning" });
       const r = await hc(["send", a.address, testo]);
-      if (r.code !== 0) notify({ title: "Non sono riuscito a scrivere a Claude", body: prima(r.stderr), level: "error" });
+      if (r.code !== 0) nonScritto(r);
       return;
     }
     // Nessuna sessione dello spazio lavora su questo progetto: il todo non va a quella di un altro, e
@@ -363,7 +369,7 @@ export async function chiedi(sug) {
   if ((a ? a.status : statoAgganciata(g)) === "blocked") return notify({ title: "Claude aspetta una tua risposta", body: "Rispondi nella conversazione, poi riprova.", level: "warning" });
   if (!a && (await tornataShell(g))) return;
   const r = await hc(["send", a ? a.address : g.terminal, prompt]);
-  if (r.code !== 0) notify({ title: "Non sono riuscito a scrivere a Claude", body: prima(r.stderr), level: "error" });
+  if (r.code !== 0) nonScritto(r);
 }
 
 // Gli agganci che Volta ha aperto e in cui Claude non è comparso (#6467, 25/11/2026), in shared

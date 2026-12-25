@@ -5,7 +5,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { theme, props, openOverlay, closeOverlay, window, exec, home, shared, setShared, notify, run, settings, appHome, readTextFile, writeTextFile, layout } from "herdr";
 import * as herdr from "herdr";
 import { cartellaNota, SCATTA } from "./nota.js";
-import { altreMacchine, config, dove, nomeMacchina, registra } from "./dati.js";
+import { ARTURO_APPESO, altreMacchine, annota, config, dove, nomeMacchina, registra } from "./dati.js";
 import { inNascita } from "./aperture.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { MODI, rigaMod, statoUso, inMuto, conMuto, conOpzione, sceltaAccanto, conMisura, misuraAccanto } from "./sessioni.js";
@@ -37,6 +37,12 @@ export function tastiMenu(e, cx, { voci, at, metti, vai, chiudi }) {
   metti(e.key === "down" ? (at + 1) % n : at < 0 ? n - 1 : (at + n - 1) % n);
   cx.notify();
 }
+
+// Una lettura non riuscita, uguale in ogni pannello: la frase e Riprova. `id` è quello del pulsante. Arturo che non
+// risponde ha già una frase sua, che dice cosa guardare: con quell'`errore` vale quella.
+export const nonLetto = (t, id, frase, riprova, errore = null) => v_flex().gap(SPAZIO.m).items_start()
+  .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.muted).child(errore === ARTURO_APPESO ? errore : frase))
+  .child(pulsante(id, null, "Riprova", riprova, false, "piccolo"));
 
 // Un pallino di stato disegnato, non un carattere.
 export const punto = (colore, d = 8) => div().size(d).flex_none().rounded_full().bg(colore);
@@ -70,7 +76,7 @@ export function giraMovimento(acceso = null) {
 export const muto = () => settings()?.sounds?.enabled === false;
 async function cambiaPersona(cambia) {
   const file = `${appHome()}/settings.json`;
-  let errore = null;
+  let errore = null, rotto = false;
   for (let giro = 0; giro < 3; giro++) {
     let prima, persona;
     try {
@@ -78,9 +84,10 @@ async function cambiaPersona(cambia) {
       persona = prima ? JSON.parse(prima) : {};
     } catch (e) {
       errore = e;
+      rotto = e instanceof SyntaxError;
       break;
     }
-    if (!persona || typeof persona !== "object" || Array.isArray(persona)) { errore = "settings.json non è un oggetto"; break; }
+    if (!persona || typeof persona !== "object" || Array.isArray(persona)) { errore = "settings.json non è un oggetto"; rotto = true; break; }
     const dopo = cambia(persona);
     try {
       await writeTextFile(file, JSON.stringify(dopo, null, 2) + "\n", prima ?? null);
@@ -89,11 +96,18 @@ async function cambiaPersona(cambia) {
       errore = e;
     }
   }
-  return { errore: `settings.json: ${String(errore?.message ?? errore)}` };
+  annota("impostazioni", errore);
+  // un file rotto non si sistema riprovando
+  return rotto ? { errore: "Il file settings.json di Volta ha un errore: chiedi in una sessione di correggerlo.", rotto }
+    : { errore: "Le impostazioni non si sono salvate: riprova." };
 }
 export async function giraMuto(v = null) {
-  const { dopo, errore } = await cambiaPersona((persona) => conMuto(persona, v));
-  if (errore) { notify({ title: "Non ho cambiato il muto", body: errore, level: "error" }); return null; }
+  const { dopo, errore, rotto } = await cambiaPersona((persona) => conMuto(persona, v));
+  if (errore) {
+    notify({ title: "Non ho cambiato il muto", level: "error",
+      ...(rotto ? { body: errore } : { body: "Le impostazioni non si sono salvate. Clicca per riprovare.", action: { name: `arturo.muto-${v ?? !muto() ? "acceso" : "spento"}` } }) });
+    return null;
+  }
   const zitto = inMuto(dopo);
   notify({ title: zitto ? "Volta in muto" : "Suoni accesi", body: zitto ? "Niente suoni quando una sessione ti aspetta o finisce." : undefined, level: "info", timeout: 3000 });
   return zitto;

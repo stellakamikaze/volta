@@ -4,7 +4,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, notify, setShared, run } from "herdr";
-import { todo, titoloTodo } from "./dati.js";
+import { annota, todo, titoloTodo } from "./dati.js";
 import { ICONA, tastiMenu } from "./comuni.js";
 import { azioni, aggiungi, CHI, QUANDO } from "./azioni.js";
 import { TESTO } from "./misure.js";
@@ -15,7 +15,13 @@ import { codifica } from "./sessioni.js";
 export async function scrivi(argv, esito, titolo) {
   const r = await todo(argv);
   if (r.ok) notify({ title: esito, body: titolo ? titoloTodo(titolo) : undefined, level: "success", timeout: 4000 });
-  else notify({ title: r.codice === 2 ? "Non l'ho scritto" : "Non riesco a scrivere sui todo", body: r.codice === 2 && /cambiat|aspettavi/i.test(r.errore) ? "Questo todo è cambiato nel frattempo: ho riletto l'elenco, riprova." : r.errore, level: "warning" });
+  else {
+    // codice 2: Arturo dice perché non si può, con parole sue. Il resto è un guasto, e va nel registro (#7140)
+    const rifiuto = r.codice === 2;
+    if (!rifiuto) annota("todo scritto", r.errore);
+    notify({ title: rifiuto ? "Non l'ho scritto" : "Non riesco a scrivere sui todo", level: "warning",
+      body: !rifiuto ? "Niente è cambiato: riprova fra poco." : /cambiat|aspettavi/i.test(r.errore) ? "Questo todo è cambiato nel frattempo: ho riletto l'elenco, riprova." : r.errore });
+  }
   setShared("arturo.scritto", Date.now());
   return r.ok;
 }

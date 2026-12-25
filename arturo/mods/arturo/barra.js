@@ -3,7 +3,7 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, run, agents, window, shared, setShared, nextCommand, updates, notify, layout } from "herdr";
-import { todo, progetti, cartelle, progettiMemoria, statiQui, frase, registra } from "./dati.js";
+import { todo, progetti, cartelle, progettiMemoria, statiQui, frase, registra, annota } from "./dati.js";
 import { STACK, CASA, CODA, senzaTessere, senzaCoda, pannelloConArturo, nodoLayout } from "./tessere.js";
 import { terminale } from "./casa.js";
 import { ICONA, pulsante, pulsanteIcona, segnaleImpostazioni, apriFinestra, apriNota, apriElenco, nasceSu, nasceAltrove, apriSceltaMacchina, tasti, movimento, giraMovimento, giraMuto, apriImpostazioni } from "./comuni.js";
@@ -51,6 +51,7 @@ export class Marchio {
 
 export class Barra {
   init(_p, cx) {
+    this.chiesto = {};   // l'ultimo comando arrivato per ogni verbo, per rifarlo dall'avviso di rotto()
     this.vista = null;
     this.errore = null;
     // I progetti noti per la colonna, letti da shared una volta sola (#7298): 65 KB che ogni disegno e ogni giro
@@ -95,6 +96,7 @@ export class Barra {
         const x = instrada(c);
         // il percorso di ⌘N lasciava zero righe nel registro (6/12): ora ogni comando ne lascia una
         if (x.verbo !== "ci-sei") registra("comando", { verbo: x.verbo });
+        this.chiesto[x.verbo] = c;
         const parte = parteUso(x.verbo);
         if (parte !== false) contaUso(parte);
         cx.spawn(async (cx) => {
@@ -120,8 +122,11 @@ export class Barra {
     if (d.fai) run(d.fai, { id: "pannello" });
   }
 
+  // `c`: il comando, o il suo verbo da lungo(). Il clic sull'avviso rimanda il comando com'era arrivato (#7140).
   rotto(c, e) {
-    notify({ title: "Un comando di Volta non è riuscito", body: `arturo.${c}: ${String(e?.message ?? e).slice(0, 160)}`, level: "error" });
+    annota(c, e);
+    notify({ title: "Un comando di Volta non è riuscito", body: "Clicca per riprovare. Se torna, chiedi in una sessione di guardare il registro di Volta.", level: "error",
+      action: { name: `arturo.${this.chiesto[c] ?? c}` } });
   }
 
   // ⌘T senza Arturo apre una sessione nuova al posto delle tessere: la prima volta lo dice (#7161), perché chi ha

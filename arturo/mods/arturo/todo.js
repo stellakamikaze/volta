@@ -13,9 +13,9 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, spaces, shared, setShared, notify, layout, run } from "herdr";
-import { todo, todoDi, ARTURO_MAX_MS, TUTTI, slug, spazioOvunque, statoSpazio, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
+import { annota, todo, todoDi, ARTURO_MAX_MS, TUTTI, slug, spazioOvunque, statoSpazio, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
 import { apri, apriPiano, NASCITA_MAX } from "./aperture.js";
-import { ICONA, capsula, colore, gesto, pulsante } from "./comuni.js";
+import { ICONA, capsula, colore, gesto, nonLetto, pulsante } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PALLINO, ICONA_MISURA } from "./misure.js";
 import { partenza } from "./partenza.js";
 import { FASCE, POI_APERTE, IO_MAX, ALTRE, dividi, ordina, contoGruppo, riassunto } from "./fasce.js";
@@ -49,7 +49,10 @@ export async function lavoraSu(progetto, item) {
     notify({ title: "Claude non è partito", body: /cambiat|aspettavi/i.test(r.errore) ? "Questo todo è cambiato nel frattempo: ho riletto l'elenco, riprova." : r.errore, level: "warning" });
     return;
   }
-  if (!r.ok) notify({ title: "Claude parte, ma il todo non risulta in corso", body: r.errore, level: "warning" });
+  if (!r.ok) {
+    annota("todo in corso", r.errore);
+    notify({ title: "Claude parte, ma il todo non risulta in corso", body: "Non sono riuscito a segnarlo. Il lavoro va avanti lo stesso.", level: "warning" });
+  }
   // scritto: la riga mostrata lo sa prima della rilettura, e un clic in quell'attesa porta solo alla sessione
   else item.stato = "in corso";
   await apri(progetto, scelto);
@@ -70,8 +73,9 @@ export async function pianoSu(progetto, items) {
   }
   if (fuori.length) {
     const cambiati = fuori.every((r) => r.codice === 2);
+    if (!cambiati) annota("piano", fuori.find((r) => r.codice !== 2).errore);
     notify({ title: presi.length ? `Il piano parte senza ${fuori.length} todo` : "Il piano non è partito", level: "warning",
-      body: cambiati ? "Sono cambiati nel frattempo: ho riletto l'elenco, riprova con quelli rimasti scelti." : fuori.find((r) => r.codice !== 2).errore });
+      body: cambiati ? "Sono cambiati nel frattempo: ho riletto l'elenco, riprova con quelli rimasti scelti." : "Non riesco a segnarli in corso: riprova fra poco con quelli rimasti scelti." });
   }
   let nata = null;
   if (presi.length) {
@@ -141,7 +145,7 @@ export class Todo {
       if (p !== this.progetto) return;
       if (lista === this.lista.chi) this.lista.prepara(r.json, tutti);
       if (r.ok) { this.vista = r.json; this.errore = null; this.fatti = ancoraFatti(this.fatti, r.json, tutti); this.scartati = ancoraFatti(this.scartati, r.json, tutti); }
-      else this.errore = r.errore;
+      else { if (r.errore !== this.errore) annota("lettura todo", r.errore); this.errore = r.errore; }
       // un errore chiede alla barra di riscrivere arturo.letto al giro dopo, anche coi todo uguali (12/12/2026)
       if (!r.ok && !shared("arturo.todo.errore")) setShared("arturo.todo.errore", true);
       cx.notify();
@@ -158,7 +162,8 @@ export class Todo {
       if (r.ok) notify({ title: "Fatto", body: t.titolo, level: "success", timeout: 4000 });
       else {
         this.fatti.delete(t.id);
-        notify({ title: r.codice === 2 ? "Questo todo è cambiato nel frattempo" : "Non sono riuscito a segnarlo", body: r.codice === 2 ? "Ho riletto l'elenco: riprova." : r.errore, level: "warning" });
+        if (r.codice !== 2) annota("todo fatto", r.errore);
+        notify({ title: r.codice === 2 ? "Questo todo è cambiato nel frattempo" : "Non sono riuscito a segnarlo", body: r.codice === 2 ? "Ho riletto l'elenco: riprova." : "Il todo è ancora da fare: riprova fra poco.", level: "warning" });
       }
       this.carica(cx);
     });
@@ -476,7 +481,8 @@ export class Todo {
     const scelta = this.piedeScelta(t);
     let corpo;
     if (!this.progetto) corpo = lista ? null : this.vuoto(t, "Apri un progetto a sinistra: qui vedi cosa c'è da fare e chi lo fa.");
-    else if (this.errore) corpo = this.vuoto(t, `Non riesco a leggere i todo: ${this.errore}`);
+    else if (this.errore) corpo = div().id("todo-errore").px(MARGINE + SPAZIO.m).py(SPAZIO.m + 2)
+      .child(nonLetto(t, "todo-riprova", "Non riesco a leggere i todo adesso.", (_e, cx) => { this.errore = null; cx.notify(); this.carica(cx); }, this.errore));
     else if (!this.vista) corpo = this.vuoto(t, "Leggo i todo…");
     else {
       const gruppi = ORDINE.map((tipo) => [tipo, (this.vista.gruppi ?? []).find((g) => g.tipo === tipo)?.todo?.filter((x) => x.id !== primo?.todo.id) ?? []]).filter(([, l]) => l.length);

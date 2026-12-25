@@ -5,9 +5,9 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run } from "herdr";
-import { todo, bello, chiave } from "./dati.js";
+import { annota, todo, bello, chiave } from "./dati.js";
 import { comandoApri } from "./comandi.js";
-import { ICONA } from "./comuni.js";
+import { ICONA, nonLetto } from "./comuni.js";
 import { revisione, FERMO_GG } from "./settimana.js";
 
 const MOSTRA = 5;
@@ -29,10 +29,16 @@ export class Settimana {
     this.tutti = {};
     this.handle = cx.focus_handle();
     cx.timer.after(150, () => this.handle.focus());
+    this.leggi(cx);
+  }
+
+  leggi(cx) {
+    this.errore = null;
+    cx.notify();
     cx.spawn(async (cx) => {
       const r = await todo(["--json"]);
       if (r.ok) this.liste = revisione(r.json);
-      else this.errore = r.errore;
+      else { this.errore = r.errore; annota("settimana", r.errore); }
       cx.notify();
     });
   }
@@ -75,7 +81,7 @@ export class Settimana {
   render() {
     const t = theme();
     let corpo;
-    if (this.errore) corpo = div().px(12).text_size(13).text_color(t.muted).whitespace_normal().child(`Non riesco a leggere i todo: ${this.errore}`);
+    if (this.errore) corpo = div().px(12).child(nonLetto(t, "settimana-riprova", "Non riesco a leggere i todo adesso.", (_e, cx) => this.leggi(cx), this.errore));
     else if (!this.liste) corpo = div().px(12).text_size(13).text_color(t.muted).child("Leggo i progetti…");
     else if (!LISTE.some((x) => this.liste[x.tipo].length)) corpo = div().px(12).text_size(13).text_color(t.muted).child("Tutto in ordine: niente da guardare questa settimana.");
     else corpo = v_flex().gap(18).children(LISTE.map((x) => this.lista(t, x)));
