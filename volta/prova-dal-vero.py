@@ -2095,10 +2095,10 @@ def scenario_piano(b: Banco) -> None:
     b.scatto("dalla-colonna")
     b.c_e("tt-%s" % righe[0], tetto=30)
     b.clic("tt-%s" % righe[0])
-    b.c_e("l-%s" % righe[0], "tl-%s-testo" % righe[0])
+    b.c_e("l-%s" % righe[0], "tl-testo-tl-%s" % righe[0])
     b.scatto("vai")
     # i comandi della riga non coprono la scritta di chi ci lavora (#7833)
-    testo, comandi = (b.prova("elements", "--id", i)["elements"][0] for i in ("tl-%s-testo" % righe[0], "tg-%s" % righe[0]))
+    testo, comandi = (b.prova("elements", "--id", i)["elements"][0] for i in ("tl-testo-tl-%s" % righe[0], "tg-%s" % righe[0]))
     if testo["x"] + testo["width"] > comandi["x"]:
         raise Errore("S14: i comandi della riga coprono chi ci lavora: %s, %s" % (testo, comandi))
     b.clic("l-%s" % righe[0])

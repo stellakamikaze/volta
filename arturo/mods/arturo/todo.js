@@ -356,7 +356,7 @@ export class Todo {
   segnoLavoro(t, id, lavoro) {
     return h_flex().id(id).gap(SPAZIO.s + 2).items_center()
       .child(div().size(PALLINO).flex_none().rounded_full().bg(colore(t, lavoro.colore)))
-      .child(div().id(`${id}-testo`).text_size(TESTO.etichetta).text_color(colore(t, lavoro.colore)).child(lavoro.testo));
+      .child(div().id(`tl-testo-${id}`).text_size(TESTO.etichetta).text_color(colore(t, lavoro.colore)).child(lavoro.testo));
   }
 
   // La casella di un todo. È di 18 px, fuori dalla scala delle icone: è un bersaglio da cliccare, non un segno.
