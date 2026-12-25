@@ -447,7 +447,7 @@ def pv04(volta: Path, tmp: Path) -> str | None:
         return "il mod della casa di prova non è quello del repository"
     a = json.loads((casa / "arturo.json").read_text())
     atteso = {"chi": "tizio", "arturo": ["python3", str(finti / A), c["arturo_bin"]], "radice": str(home / ".claude"), "volta": str(finti / S),
-              "base": str(base), "lead": False, "congedo": "spento", "ripresa": "spenta", "mod_modo": "manuale", "compito_modello": "spento"}
+              "base": str(base), "lead": False, "congedo": "spento", "ripresa": "spenta", "mod_modo": "manuale", "compito_modello": "spento", "base_da_scegliere": True}
     if a != atteso:
         diversi = sorted(k for k in set(a) | set(atteso) if a.get(k) != atteso.get(k))
         return "arturo.json della casa di prova: diversi dall'atteso %s" % {k: a.get(k) for k in diversi}
@@ -901,7 +901,7 @@ VELENI = [
     ("PV04", P, 'NON_COPIARE = ("herdr-app.sock", ', "NON_COPIARE = ("),
     ("PV04", P, '    arturo = {k: vero[k] for k in ("chi",) if k in vero}', "    arturo = dict(vero)"),
     ("PV04", P, 'lead=False, congedo="spento", ripresa="spenta",', "lead=False,"),
-    ("PV04", P, 'mod_modo="manuale", compito_modello="spento")', 'mod_modo="manuale")'),
+    ("PV04", P, 'mod_modo="manuale", compito_modello="spento",', 'mod_modo="manuale",'),
     ("PV04", P, '"frame.welcomed": "skipped", ', ""),
     ("PV04", P, '    firma_valida(bundle, lavoro)\n    rc, out = comando(c, ["prova", "--help"])', '    rc, out = comando(c, ["prova", "--help"])'),
     ("PV05", P, "        if cmd.startswith(segno_corsa) or (len(parole) > 1 and parole[1].startswith(segno_corsa)):", "        if segno_corsa in cmd:"),

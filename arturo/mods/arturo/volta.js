@@ -22,21 +22,22 @@ import { exec, hc, readTextFile, writeTextFile, appHome, home, shared, setShared
 import { gruppi, ordineGiro, statoGiro, passoGiro, GIRO_MS, sessioneDi, sessioneDavanti, titolo, clic, nuoveInAttesa, statiCorti, daPortare, daIniziare, nomeProgetto, progettoDi, chiusa, chiave, vociRipartenza, checklistMandata } from "./sessioni.js";
 import { entrate, fase, GUARDATA_OGNI_MS } from "./sessioni.js";
 import { segnaGuardata } from "./aperture.js";
-import { config, mostra, azioneSessione, esito, altrove, stacca, spazio } from "./dati.js";
+import { config, casaClaude, mostra, azioneSessione, esito, altrove, stacca, spazio } from "./dati.js";
 import { conFoto, scordaFoto } from "./dati.js";
 import { libero, schedeDi, cacheVolta, nomeMacchina, leggiNomiSchede, salvaNomiSchede, registra, svuotaRegistro, nuda, chiudibili, chiudiVuota } from "./dati.js";
 import { giuDa, dimenticata, testoHandoff, promptRipresa } from "./sessioni.js";
 import { cartellaHandoff, nomeFile, creaCartella, leggiGiu, scriviGiu } from "./dati.js";
+import { luogoDiverso } from "./luogo.js";
 import { bersaglio, passo } from "./microfono.js";
 import { run, panes, agents } from "herdr";
 import { normalizza, VERSIONE_SESSIONI } from "./sessioni.js";
 import { uscenti, nascitePerAvviso, congediOrfani, tocca, idsDaRileggere, daRiagganciare, forseNuda, primeNude, uscitaIntatta, passoDavanti, shellPowerShell, daChiudereVuote, schedeSpente, SCHEDA, daAllineare, daRinominare } from "./sessioni.js";
 import { avvisoCore, conAgenti, firmaAgenti, conStatiHook, statiHookVivi } from "./sessioni.js";
 import { LETTURA_UF_MS, gruppiOrchestra } from "./sessioni.js";
-import { apriSessione, spostaScheda, riprendiSu, conArturo } from "./aperture.js";
+import { apriSessione, spostaScheda, riprendiSu, riparteFila } from "./aperture.js";
 import { portaNome, portaInizio, leggiScartate } from "./risposte.js";
 import { scopriScheda } from "./casa.js";
-import { tettoDi, entroDi, appesa, liberaAppese, lascia, dormito, dormitiDa, SPOSTA_MAX_MS, lavoriInCorso, occupatoDa } from "./sessioni.js";
+import { conArturo, tettoDi, entroDi, appesa, liberaAppese, lascia, dormito, dormitiDa, SPOSTA_MAX_MS, lavoriInCorso, occupatoDa } from "./sessioni.js";
 import { congedo, OGNI_ANNULLO, DATI_VECCHI_MS } from "./congedo.js";
 import { codasposta, OGNI } from "./codasposta.js";
 import { giudice } from "./giudice.js";
@@ -67,6 +68,8 @@ const OGNI_MICROFONO = 2000;
 const OGNI_SCHEDE = 3000;
 // Ogni quanto si guarda se la scheda in primo piano è cambiata, per la riga accesa dell'elenco.
 const OGNI_FUOCO = 1000;
+// fra due controlli della misura della stessa scheda (#5626): passare avanti e indietro non lancia un processo ogni volta
+const RIMISURA_OGNI_MS = 10000;
 // Ogni quanto si guarda se c'è una sessione da chiudere da sola (#5366): una ferma da un'ora non ha fretta.
 const OGNI_AUTO = 60000;
 // il battito di occupato.json (#5582): la lista dei lavori in corso si guarda ogni 2 s
@@ -91,7 +94,7 @@ const TETTI_ATTESE = () => ({ noteInCorso: tettoDi("note"), davantiInCorso: tett
   apro: tettoDi("nasci"), sposto: tettoDi("porta"), porto: tettoDi("cambia"), inizio: tettoDi("inizia") });
 // il controllo del mod: volta_mod.py controlla (480 s) più stato (20 s). Con 300 s un clone lento più il
 // controllo del mod nuovo superava il tetto, e il controllo moriva a metà (revisione, 9/12/2026)
-const TETTO_MOD = 500000;
+const TETTO_MOD = tettoDi("mod") + tettoDi("mod_stato");
 
 // Il mod si aggiorna da solo: volta_mod.py (fuori dalla cartella del mod, così un mod rotto non lo
 // ferma) scarica, controlla con herdr-app check e scambia; Herdr ricarica il mod a file cambiati.
@@ -105,10 +108,10 @@ export async function controllaMod(py) {
   if (controlloMod) registra("attesa appesa", { attesa: "controlloMod", ms: Date.now() - controlloMod });
   const mio = (controlloMod = Date.now());
   try {
-    await exec(py, [script, "controlla"], { timeout: 480000 });
+    await exec(py, [script, "controlla"], { timeout: tettoDi("mod") });
   } catch { /* l'esito sta in mod-stato.json */ }
   try {
-    const r = await exec(py, [script, "stato"], { timeout: 20000 });
+    const r = await exec(py, [script, "stato"], { timeout: tettoDi("mod_stato") });
     // l'ultima riga JSON, come dati.js (#5578): un avviso stampato dopo il JSON non perde lo stato
     const d = esito(r);
     // con un arturo.json che non si legge la sorgente è vuota, ma l'errore va detto (12/12/2026)
@@ -134,8 +137,8 @@ export const RIDOTTO_WINDOWS = "import ctypes\nb = ctypes.c_int(1)\nctypes.windl
 async function ridotto(py = "python") {
   try {
     const p = window()?.platform;
-    const r = p === "macos" ? await exec("defaults", ["read", "com.apple.universalaccess", "reduceMotion"], { timeout: 5000 })
-      : p === "windows" ? await exec(py, ["-c", RIDOTTO_WINDOWS], { timeout: 10000 }) : null;
+    const r = p === "macos" ? await exec("defaults", ["read", "com.apple.universalaccess", "reduceMotion"], { timeout: tettoDi("sistema") })
+      : p === "windows" ? await exec(py, ["-c", RIDOTTO_WINDOWS], { timeout: tettoDi("riga") }) : null;
     if (!r) return;
     const v = r.code === 0 && r.stdout.trim() === "1";
     if (shared("arturo.movimento.ridotto") !== v) setShared("arturo.movimento.ridotto", v);
@@ -165,7 +168,7 @@ function daiScheda(s, indirizzo) {
 
 // Quello che sposta le sessioni del Terminale: teletrasporto.py della config, se c'è.
 async function script(c) {
-  return { elenco: await esiste(c.volta), sposta: await esiste(`${home()}/.claude/scripts/teletrasporto.py`) };
+  return { elenco: await esiste(c.volta), sposta: await esiste(`${await casaClaude()}/scripts/teletrasporto.py`) };
 }
 
 export class Volta {
@@ -181,6 +184,7 @@ export class Volta {
     this.menu = null;      // la chiave della sessione con i gesti aperti
     // Le mappe delle sessioni vanno per chiave (macchina:id, chiave() di sessioni.js, #5634): dopo Sposta su
     // lo stesso sessionId c'è su due macchine, e un /clear lo cambia.
+    this.rimisurate = {};  // terminale -> ora dell'ultimo controllo della misura (#5626)
     this.anteprime = {};   // chiave -> true (risposta e azione lette dalla riga) o righe di claude logs
     this.chiedo = {};      // chiave -> verbo che aspetta la conferma
     this.faccio = {};      // chiave -> verbo in corso
@@ -225,7 +229,7 @@ export class Volta {
     cx.spawn(async (cx) => {
       // Il Python che installa-herdr.sh ha trovato e scritto in arturo.json: su Windows può essere "python".
       const c = await config();
-      this.py = c.arturo[0];
+      this.py = c.python;
       ridotto(this.py);
       controllaMod(this.py);
       const sc = await script(c);
@@ -269,6 +273,8 @@ export class Volta {
     cx.timer.every(OGNI_MOD, () => controllaMod(this.py));
     // i dati d'uso di Volta (#7503): giroUso decide se è ora; senza un sì della persona non parte niente
     cx.timer.every(OGNI_AUTO, () => giroUso(this.py));
+    // la fila di ⌘N rimasta ferma riparte da sola (#7309); prima il battito, così un sonno appena finito non conta
+    cx.timer.every(OGNI_AUTO, () => { this.battito(); riparteFila(this.sonni).catch((e) => registra("fila ripartita", { esito: "eccezione", errore: String(e?.message ?? e) })); });
     cx.timer.every(OGNI_MICROFONO, (cx) => this.microfono(cx));
     cx.timer.every(OGNI_SCHEDE, (cx) => this.guardaSchede(cx));
     cx.timer.every(OGNI_SCHEDE, () => this.chiudiVuote());
@@ -279,6 +285,9 @@ export class Volta {
       if (k) this.guardate[k] = Date.now();
       this.segnaGuardata(k);
       if (k !== this.fuoco) { this.fuoco = k; cx.notify(); this.riaggancia(k, cx); }
+      // la scheda che torna sotto gli occhi, da un'altra scheda o da un altro programma (#5626)
+      const visto = window()?.active ? k : null;
+      if (visto !== this.visto) { this.visto = visto; this.rimisura(visto, cx); }
       this.davanti(k);
       this.riagganciaDavanti(cx);
     });
@@ -296,6 +305,21 @@ export class Volta {
     cx.spawn(async (cx) => { this.scartate = { ...(await leggiScartate()), ...(this.scartate ?? {}) }; this.aggiornaCoda(); cx.notify(); });
     // le carte appena risposte, chiave → istante (senzaRisposte): vuote a ogni avvio, la finestra è di RISPOSTA_MS
     this.risposte = {};
+  }
+
+  // La scheda che guardi vince sulla misura (#5626): se un'altra scheda, qui o su un altro computer, aggancia la stessa
+  // sessione, Claude disegna per l'ultima che gliel'ha detta, e le righe qui si spezzano. Decide volta_sonda.py rimisura.
+  rimisura(indirizzo, cx) {
+    if (!indirizzo || !this.script || window()?.platform === "windows" || Date.now() - (this.rimisurate[indirizzo] ?? 0) < RIMISURA_OGNI_MS) return;
+    const s = sessioneDavanti(terminals().find((x) => x.address === indirizzo) ?? { address: indirizzo }, this.dati?.sessioni ?? []);
+    if (!s || s.tipo !== "background" || !s.attach?.length) return;
+    this.rimisurate[indirizzo] = Date.now();
+    cx.spawn(async () => {
+      try {
+        const r = esito(await exec(this.py, [this.script, ...entroDi("rimisura"), "rimisura", s.host ?? "qui", s.id, indirizzo], { timeout: tettoDi("rimisura") }));
+        if (r?.rimessa || r?.errore) registra("rimisura", { macchina: s.host, sid: s.id, terminale: indirizzo, schede: r.schede, errore: r.errore });
+      } catch (e) { registra("rimisura", { sid: s.id, terminale: indirizzo, errore: String(e?.message ?? e).slice(0, 120) }); }
+    });
   }
 
   // La scheda in primo piano che aggancia una sessione porta l'ora in cui la guardi (11/12/2026): così la
@@ -582,7 +606,7 @@ export class Volta {
       let r;
       try {
         const c = await config();
-        const prompt = promptRipresa(s, testoHandoff(s, this.dati?.giuDa?.[s.host]), conArturo(c));
+        const prompt = promptRipresa(s, testoHandoff(s, this.dati?.giuDa?.[s.host]), conArturo(c.capacita));
         r = await riprendiSu(macchina, prompt, s.progetto ?? null, `Ripresa: ${titolo(s)}`);
       } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 160) }; }
       lascia(this, "apro", mio, k);
@@ -1184,6 +1208,7 @@ export class Volta {
     const t = indirizzo ? terminals().find((x) => x.address === indirizzo) ?? { address: indirizzo } : null;
     const s = sessioneDavanti(t, this.dati?.sessioni ?? []);
     const v = s ? { id: s.id, sessionId: s.sessionId, host: s.host ?? "qui", macchina: s.macchina, tipo: s.tipo,
+      luogo: luogoDiverso(s, this.dati?.sessioni),
       stato: s.stato, titolo: titolo(s), progetto: s.progetto ?? null, sintesi: s.sintesi ?? null, fase: fase(s),
       sposto: this.faccio?.[chiave(s)] === "sposta" || Boolean(this.codaSposta?.[chiave(s)]),
       // la checklist della ripartenza ancora da mandare (17/11/2026): quante voci, per la testata, e
@@ -1198,13 +1223,6 @@ export class Volta {
     if (j === this.davantiScritto) return;
     this.davantiScritto = j;
     if (JSON.stringify(v) !== JSON.stringify(shared("arturo.volta.davanti") ?? null)) setShared("arturo.volta.davanti", v);
-  }
-
-  // La sessione `id` come la vede l'elenco: dopo uno spostamento lo stesso id c'è su due macchine, e vale
-  // la copia che l'elenco mostra. Una chiave macchina:id (i comandi di Volta dal 14/11, #5643) passa da trovaId, che
-  // la cerca per chiave.
-  vistaId(id) {
-    return (this.vis()?.sessioni ?? []).find((x) => x.id === id) ?? this.trovaId(id);
   }
 }
 Object.assign(Volta.prototype, congedo);

@@ -5,8 +5,8 @@
 // spaziatrice tenuta premuta resta quella di Claude Code. Qui stanno solo le decisioni, senza Herdr:
 // a chi va il ponte, quando accenderlo e spegnerlo, cosa dice la riga.
 
-// L'etichetta di Herdr sul terminale che aggancia una sessione (ETICHETTA di dati.js).
-const ETICHETTA = "arturo.sessione";
+import { macchinaIndirizzo, sessioneDi } from "./sessioni.js";
+
 // Ogni quanto il ponte acceso va rinnovato (volta_microfono.py lo chiude dopo 100 s senza rinnovo),
 // ogni quanto si richiede lo stato mentre si collega, e quanto resta acceso dopo che il fuoco è
 // passato altrove: cambiare scheda per un attimo non deve toccare l'ingresso dell'altra macchina.
@@ -15,36 +15,20 @@ export const IN_AVVIO = 2000;
 export const TENUTA = 60000;
 
 // La macchina a cui portare il microfono: { target, macchina, terminale } se il terminale in primo piano aggancia
-// con ssh una sessione di un'altra macchina, altrimenti null. `target` è il nome che ssh usa già per
-// l'aggancio (argv_attach di volta_sonda.py: ssh, -t, target, claude, attach, id). La sessione si
-// riconosce dall'etichetta della scheda, poi dall'argv: una scheda rilanciata ha l'argv della shell.
+// una sessione di un'altra macchina, altrimenti null. La sessione della scheda la dice sessioneDi di sessioni.js:
+// l'interattiva che ci gira, poi l'etichetta, poi l'argv. Fino al 25/12/2026 qui c'era una regola a parte (#5644).
+// La scheda sta in questo core e passa da ssh, oppure nel core di quella macchina ("studio/t21", #5802) e aggancia in
+// locale: il ponte serve lo stesso, perché Claude registra dalla macchina dove gira. Una scheda di là che mostra
+// una sessione di una terza macchina non è nostra.
+// `target` è il nome che ssh usa già per l'aggancio (argv_attach di volta_sonda.py: ssh, -t, target, claude, attach, id).
 // Una macchina Windows non ha il ricevitore (niente microfono virtuale, e la sua shell ssh è PowerShell):
 // si riconosce dal percorso di claude nell'argv, e il ponte non parte invece di dare un errore a ogni giro.
 // `terminale` è l'indirizzo della scheda: la barra tenuta apre il microfono solo lì (revisione del 5/12/2026).
-// Dal 16/11/2026 (#5802) la scheda di una sessione di un'altra macchina sta nel core di quella macchina
-// ("studio/t21") e aggancia in locale: la macchina viene dall'indirizzo, e l'etichetta "qui:<id>" è scritta
-// con le chiavi di là. Il ponte serve lo stesso: Claude registra sempre dalla macchina dove gira.
 export function bersaglio(terminale, sessioni) {
-  if (!terminale || typeof terminale.address !== "string") return null;
-  const k = terminale.address.indexOf("/");
-  const remota = k > 0 ? terminale.address.slice(0, k) : null;
-  const argv = Array.isArray(terminale.argv) ? terminale.argv : [];
-  const i = argv.indexOf("attach");
-  // l'etichetta è la chiave macchina:id dal 14/11/2026 (#5634), prima il solo id
-  let e = terminale.labels?.[ETICHETTA] ? String(terminale.labels[ETICHETTA]) : null;
-  if (remota && e) e = e.startsWith("qui:") ? `${remota}:${e.slice(4)}` : e.includes(":") ? e : `${remota}:${e}`;
-  let [host, id] = e?.includes(":") ? [e.slice(0, e.indexOf(":")), e.slice(e.indexOf(":") + 1)] : [null, e ?? (i >= 0 ? argv[i + 1] : null)];
-  if (remota) {
-    // una scheda di là che non aggancia una sessione di là (un ssh verso un'altra macchina) non è nostra
-    if (host !== null && host !== remota) return null;
-    if (argv.some((a) => /(^|[\\/])ssh(\.exe)?$/i.test(String(a)))) return null;
-    host = remota;
-  }
-  if (!id) return null;
-  const l = (sessioni ?? []).filter((x) => x && x.id === id && !x.questa && Array.isArray(x.attach) && (host === null || (x.host ?? "qui") === host));
-  // lo stesso id su due altre macchine senza la chiave: decide la macchina che l'argv raggiunge con ssh
-  const s = l.length > 1 ? l.find((x) => argv.includes(String(x.attach[2] ?? ""))) : l[0];
-  if (!s) return null;
+  if (typeof terminale?.address !== "string") return null;
+  const remota = macchinaIndirizzo(terminale.address);
+  const s = sessioneDi(terminale, sessioni);
+  if (!s || s.questa || !Array.isArray(s.attach) || (remota && s.host !== remota)) return null;
   const a = s.attach;
   if (a.length !== 6 || !/(^|[\\/])ssh(\.exe)?$/.test(String(a[0])) || a[1] !== "-t" || a[4] !== "attach") return null;
   if (/\.exe$/i.test(String(a[3])) || /^[a-z]:[\\/]/i.test(String(a[3]))) return null;

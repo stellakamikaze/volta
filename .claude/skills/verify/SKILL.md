@@ -30,14 +30,20 @@ Prima regola: la Volta della persona non si tocca. La prova apre una finestra su
 
 I casi HZ di un modulo si trovano così: `grep -n "nome-del-modulo.js" volta/test_herdr.py`, poi il `def hzNNN` che
 sta sopra. Lancia quelli che toccano la funzione cambiata e quelli nuovi. Il giro intero lo fa la CI: non rifarlo qui.
+Dopo un cambio a un `.js` del mod aggiungi sempre HZ217, HZ443 e HZ552: leggono tutti i moduli e quella ricerca non li
+trova.
 
 ## 2. I banchi
 
 - Python: `/opt/homebrew/bin/python3.13`, perché quello di sistema fa cadere HZ23, HZ35 e HZ36.
 - Più banchi vanno insieme, un comando per riga: `python3 volta/insieme.py < elenco.txt`.
+- Dopo un cambio a `casa_di_prova` lancia `test-volta-prova.py`: PV04 confronta `arturo.json` voce per voce.
 - `test-volta-prova.py` prende il turno della finestra, fino a 5 minuti: lancialo da solo, non dentro `insieme.py`.
 - Prima di lanciare cerca con grep, nei `VELENI` dei banchi e di `prova-dal-vero.py`, le righe che hai cambiato: un
   veleno che cita il testo di prima esce rosso con "senza testo".
+  Una riga di `volta_mod.py` la citano anche `test_herdr.py` e `test-volta-beta.py`.
+- Windows: `gh workflow run volta.yml -R stellakamikaze/volta --ref <ramo> -f sistema=windows` lancia i banchi Python su
+  sei computer di GitHub. Serve se cambi un ramo di Windows o un caso che lì si salta; i dettagli stanno in `VOLTA.md`.
 - Una correzione porta un caso nuovo che esce rosso sul codice di prima, e il suo veleno
   (`--solo HZnnn --avvelena`). Un veleno che dice "NON ATTACCA" vuol dire che il caso non prova niente.
 
@@ -46,7 +52,8 @@ sta sopra. Lancia quelli che toccano la funzione cambiata e quelli nuovi. Il gir
 Scegli gli scenari che passano dalla cosa cambiata. L'elenco è in cima a `volta/prova-dal-vero.py`:
 s1 ⌘N · s2 Cerca doppioni · s3 e s4 Unisci (s3 vuole prima s1) · s5 progetto non ancora letto · s6 errore riparabile ·
 s7 Direttore · s8 selezione dei progetti · s9 clic sul gruppo · s10 ⌘⇧↓ · s11 avvisi e Anteprima · s12 stato della
-scheda (vuole prima s10, che crea le sue sessioni) · s13 schede · s14 più todo e un piano · s15 Lavoraci appena nata.
+scheda (vuole prima s10, che crea le sue sessioni) · s13 schede · s14 più todo e un piano · s15 Lavoraci appena nata ·
+s16 cartella dei progetti al primo avvio · s17 ramo e cartella di una sessione · s18 righe spezzate da un'altra finestra.
 Anche s11 vuole prima s10.
 
 ```
@@ -59,6 +66,7 @@ python3 volta/prova-dal-vero.py tutto --solo s1,s14 --app installata --attendi 3
   background: può aspettare minuti. Se scade e la corsa aperta è di qualcuno che non lavora più, `prova-dal-vero.py chiudi`.
 - Se nessuno scenario passa dalla tua modifica, ne scrivi uno nuovo, o allunghi quello più vicino: entra in `SCENARI`
   con almeno un veleno in `VELENI`. Poi `python3 volta/prova-dal-vero.py avvelena --solo sNN --app installata --attendi 3000`.
+- Uno scenario che usa un pty lo chiude prima di aspettare il processo, o la prova resta appesa.
 - `avvelena` apre una finestra per ogni veleno dello scenario, tutte nello stesso turno: lancialo una volta sola, alla
   fine, perché gli altri aspettano.
 - La finestra di prova elenca solo sessioni finte. Una nascita finta è istantanea: se la tua modifica vive mentre la

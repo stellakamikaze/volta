@@ -63,6 +63,9 @@ distribuire (#5172, 10/11/2026).
       col limite d'uso o con la connessione persa. Rifiuta con la rete giù, con un tentativo già fatto
       per quell'errore e oltre due per fermata. Stampa {ok, tentativo} oppure {errore, rifiutata?, rete?}.
       Con --mancata segna che l'ultimo tentativo non è arrivato: si riprova, al più tre volte per errore.
+  python3 volta_sonda.py rimisura MACCHINA ID TERMINALE
+      la scheda TERMINALE di questa macchina, che aggancia la sessione ID di MACCHINA, rimanda la sua misura a Claude
+      se un'altra scheda o un altro computer aggancia la stessa sessione (#5626). Stampa {ok, schede, rimessa}.
   python3 volta_sonda.py servizio MACCHINA
       accende il servizio di Claude (claude daemon run) su MACCHINA se manca, dove sopravvive: il
       LaunchAgent di servizi-gui.sh o l'attività di servizio-claude.ps1 se ci sono; altrimenti staccato,
@@ -96,6 +99,7 @@ import platform
 import shutil
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import tokenize
@@ -385,10 +389,24 @@ CHIUSE_GIORNI = 3
 CHIUSE = ("done", "stopped", "failed", "crashed")
 #ELENCO#
 guasto = [""]
+def finisci(p, attesa):
+    """Uscite di `p` entro `attesa` secondi. Su Windows claude può essere un .cmd (npm): kill() chiude cmd.exe, il
+    figlio tiene aperte le uscite e la lettura restava ferma oltre il tetto (HZ69 su Windows, #5548)."""
+    try:
+        return p.communicate(timeout=attesa)
+    except subprocess.TimeoutExpired:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/T", "/F", "/PID", str(p.pid)], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        p.kill()
+        p.wait()  # non communicate(): aspetterebbe chi tiene ancora aperte le uscite
+        raise
 def agenti(extra):
     try:
-        r = subprocess.run([cl, "agents", "--json"] + extra, capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", stdin=subprocess.DEVNULL, timeout=max(2, min(40, scade - time.time())))
+        p = subprocess.Popen([cl, "agents", "--json"] + extra, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             text=True, encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
+        uscite = finisci(p, max(2, min(40, scade - time.time())))
+        r = subprocess.CompletedProcess(p.args, p.returncode, *uscite)
     except subprocess.TimeoutExpired:
         guasto[0] = "claude agents non ha risposto in tempo"
         return None
@@ -543,7 +561,7 @@ fletture = os.path.join(radice, "cache", "volta-letture.json")
 letture = leggi(fletture)
 letture = letture if isinstance(letture, dict) else {}
 prima_letture = json.dumps(letture, sort_keys=True)
-VUOTO = {"risposta": "", "azione": "", "ultimo": "", "interazione": "", "coda": "", "chi": "", "fineFatta": False, "persona": "", "errore": None, "fineErrata": "", "riuscita": "", "nomeDato": "", "aperto": False}
+VUOTO = {"risposta": "", "azione": "", "ultimo": "", "interazione": "", "coda": "", "chi": "", "fineFatta": False, "persona": "", "errore": None, "fineErrata": "", "riuscita": "", "nomeDato": "", "aperto": False, "lavoraIn": "", "ramo": ""}
 def errore_api(d):
     # La ripresa da sola (#5882): un turno finito col limite d'uso (rate_limit, con l'ora di sblocco) o con
     # la connessione persa (server_error). Il login scaduto (authentication_failed, 22/11/2026) non riparte da
@@ -577,6 +595,8 @@ def passa(st, righe):
     # in un record custom-title; il nome che inventa da sé sta solo in agent-name. Una prova si riconosce da
     # questo nome: un nome inventato che comincia per "prova-" (una cartella prova, un compito "prova…")
     # non è una prova, e Volta la chiudeva senza /fine.
+    # `lavoraIn` e `ramo` (#7115, 25/12/2026): la cartella e il ramo di git dell'ultima riga. Il cwd di claude agents
+    # è quello di partenza, uguale per tutte le sessioni di un progetto. "HEAD" vuol dire senza un ramo.
     # `aperto` (#7537, 14/12/2026): il turno non è finito, cioè l'ultima cosa è un messaggio senza risposta, un
     # comando o il suo esito. Se il processo muore lì, la sessione riaperta resta muta (muta_da). Claude Code
     # segna quel turno con "No response requested.", ma lo scrive sul disco solo col messaggio dopo (66 casi su
@@ -592,6 +612,9 @@ def passa(st, righe):
             st["nomeDato"] = str(d.get("customTitle") or "")[:80]
             continue
         st["ultimo"] = d.get("timestamp", st["ultimo"])
+        if isinstance(d.get("cwd"), str) and not d.get("isSidechain"):
+            st["lavoraIn"], r = d["cwd"][:300], d.get("gitBranch")
+            st["ramo"] = r[:120] if isinstance(r, str) and r != "HEAD" else ""
         m = d.get("message") or {}
         if not isinstance(m, dict):
             continue
@@ -1894,9 +1917,17 @@ def lancia(argv, timeout=60, prova=False, entrata=None, env=None):
         timeout = max(0.1, resta)
     ev = evento_hc(argv)
     t = time.monotonic()
+    ingresso = subprocess.DEVNULL if entrata is None else None
+    if entrata is not None and os.name == "nt":
+        # Su Windows run() scrive tutto lo stdin prima di guardare il tempo: un hc che non lo legge, verso una macchina
+        # che dorme, teneva fermo il giro oltre il tetto (HZ69 e HZ161 sul runner Windows, 25/12/2026). Da un file no.
+        ingresso = tempfile.TemporaryFile()
+        ingresso.write(entrata.encode("utf-8"))
+        ingresso.seek(0)
+        entrata = None
     try:
         r = subprocess.run(argv, capture_output=True, text=True, encoding="utf-8", errors="replace",
-                           stdin=subprocess.DEVNULL if entrata is None else None, input=entrata,
+                           stdin=ingresso, input=entrata,
                            timeout=timeout, env=dict(os.environ if env is None else env, PYTHONIOENCODING="utf-8",
                                                      # D4: niente __pycache__ dai figli, anche con un env loro
                                                      PYTHONDONTWRITEBYTECODE="1"))
@@ -1905,6 +1936,9 @@ def lancia(argv, timeout=60, prova=False, entrata=None, env=None):
             registro.registra(ev[0], macchina=ev[1], ms=(time.monotonic() - t) * 1000, esito="tetto",
                               errore="oltre %s s" % timeout)
         raise
+    finally:
+        if hasattr(ingresso, "close"):
+            ingresso.close()
     if ev:
         testo = (r.stderr or r.stdout or "").strip() if r.returncode else ""
         ripiego = prova and r.returncode != 0 and (r.returncode == 9009 or non_parte(r.stdout, r.stderr))
@@ -2683,6 +2717,8 @@ def righe(voci):
                 # la scheda di Herdr che la ospita, se è partita lì dentro: il clic la porta davanti
                 "terminale": ospite if isinstance(ospite, str) and re.fullmatch(r"t[0-9a-z]{1,12}", ospite) else None,
                 "cartella": s.get("cwd"), "ultimo": s.get("ultimo") or nascita(s),
+                # dove lavora adesso, dall'ultima riga della trascrizione (#7115): luogo.js li mostra
+                "lavoraIn": s.get("lavoraIn") or "", "ramo": s.get("ramo") or "",
                 # l'ora di nascita: tiene ferma la riga nell'elenco, che non segue più il lavoro (27/11/2026)
                 "nata": nascita(s),
                 # dove si apre la scheda (cartella_viva): solo qui, la cartella di un'altra macchina non si guarda
@@ -3693,6 +3729,62 @@ def giudice(nome, stato):
     return python_su(nome, GIUDICE, {"stato": stato})
 
 
+# Una sessione aperta in due schede di misura diversa (#5626, 25/12/2026): Claude disegna per l'ultima misura che riceve
+# (2.1.358), e la scheda più stretta mostra le righe spezzate finché l'altra resta agganciata. Quando la scheda viene
+# davanti le si toglie e le si ridà una riga: Claude ridisegna per lei. Senza una seconda scheda non si tocca niente,
+# perché il ridisegno riscrive la conversazione. Le schede si contano dove gira la sessione, un tty per ciascuna.
+AGGANCI = r'''
+import base64, json, os, re, subprocess, sys
+a = json.loads(base64.b64decode(sys.argv[1]).decode("utf-8"))
+forma = re.compile(r"^(\S+)\s+(?:\S*/)?claude(?:\.exe)? attach " + re.escape(a["id"]) + r"(?:\s|$)")
+righe = [] if os.name == "nt" else subprocess.run(["ps", "axww", "-o", "tty=,command="], capture_output=True, text=True,
+    encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=15).stdout.splitlines()
+print(json.dumps({"ok": True, "schede": len({m.group(1) for m in map(forma.match, righe) if m and "?" not in m.group(1)})}))
+'''
+
+
+def tty_di(sid, terminale):
+    """Il tty della scheda `terminale` di herdr-core che aggancia `sid`, o None. HC_TERMINAL_ID si legge
+    nell'ambiente di claude; ssh è un programma protetto di macOS e non lo mostra: lì basta che sia l'unica."""
+    r = lancia(["ps", "axeww", "-o", "tty=,command="], timeout=15)[1]
+    righe = [x.split(None, 1) for x in r.splitlines() if re.search(r" attach %s(?:\s|'|$)" % re.escape(sid), x)]
+    righe = [x for x in righe if len(x) == 2 and "?" not in x[0]]
+    sua = {t for t, c in righe if re.search(r"(?:^|\s)HC_TERMINAL_ID=%s(?:\s|$)" % re.escape(terminale), c)}
+    tutte = sua or {t for t, _c in righe}
+    return tutte.pop() if len(tutte) == 1 else None
+
+
+def rimisura(nome, sid, terminale):
+    """{ok, schede, rimessa} oppure {errore}: vedi AGGANCI."""
+    if not ID.fullmatch(sid or "") or not re.fullmatch(r"t[0-9a-z]{1,12}", terminale or ""):
+        return {"errore": "sessione o scheda non valida"}
+    if os.name == "nt":
+        return {"ok": True, "schede": None, "rimessa": False}
+    d = python_su(nome, AGGANCI, {"id": sid})
+    if "errore" in d or not isinstance(d.get("schede"), int) or d["schede"] < 2:
+        return dict(d, rimessa=False)
+    tty = tty_di(sid, terminale)
+    if not tty:
+        return dict(d, rimessa=False)
+    import fcntl
+    import struct
+    import termios
+    try:
+        fd = os.open("/dev/" + tty, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        try:
+            righe, colonne, x, y = struct.unpack("HHHH", fcntl.ioctl(fd, termios.TIOCGWINSZ, b"\0" * 8))
+            if righe < 3:
+                return dict(d, rimessa=False)
+            for n in (righe - 1, righe):
+                fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", n, colonne, x, y))
+                time.sleep(0.05)  # due segnali attaccati diventano uno, con la misura di prima
+        finally:
+            os.close(fd)
+    except OSError as e:
+        return {"errore": "la scheda non riceve la misura: %s" % str(e)[:120]}
+    return dict(d, rimessa=True)
+
+
 def ripresa(nome, session_id, errore, tipo, riuscita="", mancata=False):
     """Conta un tentativo della ripresa da sola (#5882) sulla macchina della sessione, con RIPRESA:
     {ok, tentativo} oppure {errore, rifiutata?, rete?}. Il testo lo porta poi Volta, nella scheda o con
@@ -3852,6 +3944,13 @@ def main(argv):
             print("uso: volta_sonda.py rispondi <macchina> <id> <sessionId> [--cartella <dir>] -- <testo>")
             return 2
         esito = rispondi(resto[0], resto[1], resto[2], testo, cartella)
+        print(json.dumps(esito, ensure_ascii=True))
+        return 0 if "errore" not in esito else 1
+    if argv and argv[0] == "rimisura":
+        if len(argv) != 4:
+            print("uso: volta_sonda.py rimisura <macchina> <id> <terminale>")
+            return 2
+        esito = rimisura(*argv[1:])
         print(json.dumps(esito, ensure_ascii=True))
         return 0 if "errore" not in esito else 1
     if argv and argv[0] == "giudice":

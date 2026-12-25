@@ -5,4 +5,4 @@
 # una voce per macchina. Formato: man ssh-keygen, ALLOWED SIGNERS. Niente nomi della config privata
 # qui: il file finisce nel repository pubblico di Arturo, e il controllo igiene lo boccia (#6196).
 volta-fisso namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMxigdTwbY7QlBMadn1asHr6iiK+Jv0PMPkTQhl0ZVMw
-volta-macbook namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEAmRA34WusYdcwiGvyjByLcms7SxOBTP4ASXRMV7PCX
+volta-firma namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEAmRA34WusYdcwiGvyjByLcms7SxOBTP4ASXRMV7PCX

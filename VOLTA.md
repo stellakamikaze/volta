@@ -44,13 +44,20 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   temi, firme, lanciatori, `volta_mod.py`), altrimenti solo tasti, aiutante e linea. Se `contorno()` fallisce
   ancora (un file bloccato), il giro lo dice con `CONTORNO:`, resta ALLINEATO, riallinea tasti e aiutante e
   riprova al giro dopo (rev-5/12 n.25). Banco VM87.
+- **Un passo secondario rotto non ferma il giro (25/12/2026, #7028).** Linea, agente, riparazione, immagini, generatore,
+  telemetria, leggibilità, comando, tasti, aiutante e log passano da `passo(nome, fare)` di `volta_mod.py`: il motivo va
+  nell'uscita e in `guasti` di `mod-stato.json`, che `volta stato` mostra, e il mod si aggiorna lo stesso. Configurazione,
+  tag e firma, versione, controllo e scambio restano fuori e fermano il giro. Un passo nuovo si scrive così. Banco VM125.
 - **Il core si aggiorna fuori dalla sandbox (24/11/2026, #6466).** Il controllo orario gira in `sandbox-exec`
   senza Documenti. Lì `hc update` non riesce a passare da launchd e avvia il core "directly": il core nuovo
   eredita la sandbox, le schede in `~/Documents` danno EPERM e Volta le manda in congedo (MacBook, 22/11).
   Ora `core()` in sandbox scrive solo `~/.cache/volta/core-richiesta.json` ed esce con `rimandato`.
   L'aggiornamento lo fa il secondo LaunchAgent `org.stellakamikaze.volta.core`, senza sandbox, con
   `WatchPaths` sulla richiesta e un giro ogni ora: `volta_mod.py core-aggiorna`, che non tocca Documenti.
-  Un aggiornamento del core chiude tutte le schede della macchina: come l'app, avviene solo fra le 2 e le 6
+  Un aggiornamento riavvia il core e lascia vivi i terminali (`hc update --help`: "terminals keep running"): li tiene un
+  processo a parte, l'holder, e l'app si ricollega. Le schede le chiude `hc server stop`. Fino al 25/12/2026 qui c'era
+  scritto il contrario; la prova è un `hc server restart` in una `HC_SESSION` a parte: stesso holder, stesso programma.
+  Il riavvio stacca comunque tutte le finestre per qualche secondo: come l'app, avviene solo fra le 2 e le 6
   e, sul Mac, col computer fermo da 30 minuti. Dopo l'aggiornamento un core in sandbox è `errore`. Il campo
   `core` di `programmi-stato.json` dice `libero` e `da`. `attiva` e `disattiva` scrivono e tolgono i due
   agenti; chi ha già il mod riceve il secondo al primo giro fuori dalla sandbox. A core spento l'agente
@@ -108,7 +115,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   da `bin/aggiornamenti.py` di Arturo) e con `firme/volta.allowed_signers` della copia già installata. Solo
   dopo prende i file.
   - Chi firma: le chiavi `~/.ssh/volta-rilasci` del Mac fisso (`volta-fisso` dal 21/11, #6196: il file
-    finisce nel repository pubblico di Arturo) e di un portatile (`volta-macbook`), elencate in `arturo/firme/volta.allowed_signers`. La macchina Windows non firma.
+    finisce nel repository pubblico di Arturo) e di un portatile (`volta-firma`), elencate in `arturo/firme/volta.allowed_signers`. La macchina Windows non firma.
   - Esito `compromesso` in `mod-stato.json`, mod invariato, "possibile compromissione" nel piede e in
     Impostazioni: tag leggero, nome dentro il tag diverso dal ref, chiave fuori elenco, N più basso di quello
     installato (`mod-tag.json` nella cache), stesso N con un altro oggetto. Si ricontrolla a ogni giro, e il mod
@@ -201,6 +208,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   Un banco nuovo in `volta/` entra in questo elenco e in `volta.yml` (PB22 lo controlla). Il banco del mod
   gira su Linux, dove non c'è coda; sul Mac girano gli altri e i casi del mod che chiedono un Mac. La prova dell'app Rust (`ci.yml`) parte solo se cambia un file che l'app legge: lo decide
   `volta/serve-rust.sh` (PB26). Il push su `volta` salva la copia compilata, e le PR ripartono da quella.
+- **I banchi su Windows (25/12/2026, #7029, #6396, #5548).** Partono solo a mano, su sei computer di GitHub, e non fermano
+  nessuna PR: `gh workflow run volta.yml -R stellakamikaze/volta --ref <ramo> -f sistema=windows`, una decina di minuti.
+  Ogni caso gira in un processo suo, e un caso che si appende dà un rosso solo. Un caso che su Windows non ha cosa provare
+  lo dice: `NON_SU_WINDOWS` in `test_herdr.py`, `niente_windows()` in `test-volta-mod.py`. Un programma finto con lo
+  shebang diventa lanciabile con `eseguibile()`. Quel computer può creare link simbolici e non ha Volta aperta: ciò che
+  dipende dal PC della persona resta da provare lì.
 - Il ciclo di vita di una sessione chiusa (17/11/2026, #5875): ⌘W, la X o Chiudi fanno il congedo
   (`passoCongedo` di `sessioni.js`, applicato da `passiCongedo` di `congedo.js`): /fine una volta sola, poi
   `claude stop` e `claude rm`; la copia nata dalla ripresa riceve il congedo (`congedoSullaCopia`). L'originale
@@ -282,6 +295,16 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   ferme per errore. `"ripresa": "spenta"` in `arturo.json` la toglie. Banco HZ163. Una sessione che tocca a te
   (login, riprese finite) entra nel giro ⌘↓/⌘↑ anche senza scheda (#5979, HZ86). Sposta porta il conto dei
   tentativi sull'altra macchina (HZ102), e l'handoff di una macchina giù dice l'errore (#5980, HZ128).
+- Dove lavora una sessione (25/12/2026, #7115). `cartella` è quella di partenza, uguale per quasi tutte le sessioni.
+  `lavoraIn` e `ramo` vengono dall'ultima riga della trascrizione (`passa()` della sonda, "HEAD" vuol dire senza ramo).
+  Il menu della sessione li mostra sempre, sotto il titolo. La testata dice "ramo x" o "cartella y" solo se un'altra
+  sessione viva dello stesso progetto lavora altrove (`luogoDiverso` di `luogo.js`). Banchi HZ601 e HZ602.
+- Una sessione aperta in due schede di misura diversa (25/12/2026, #5626). Claude disegna per l'ultima misura che riceve da
+  uno qualsiasi dei suoi client (provato con 2.1.358), e la scheda più stretta mostra le righe spezzate finché l'altra resta
+  agganciata; staccata quella, Claude si rimette a posto da sé. Quando una scheda torna sotto gli occhi, da un'altra
+  scheda o da un altro programma, `rimisura` di `volta.js` chiama `volta_sonda.py rimisura`, al più ogni 10 s: conta le
+  schede dove gira la sessione e, se sono almeno due, toglie e ridà una riga al tty di quella davanti. Con una scheda sola
+  non tocca niente, perché il ridisegno riscrive la conversazione. Windows non ce l'ha. Banchi HZ606 e HZ607, scenario S18.
 - L'Orchestratore (20/11/2026, #6185): ⌘⇧J apre al posto della Coda tutte le sessioni per stato. In cima "Ti
   aspettano" (le carte, coi permessi lasciati a te in cima), poi "Lavorano", "Aspettano un comando" ed
   "Errori", poi bozze, tocca a te e decidi tu, in fondo "Approvati da Arturo (oggi)", chiuso di serie. Le
@@ -400,7 +423,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   in attesa", e quando nasce "Compito partito", che resta 10 secondi e col clic apre la sessione (`apriNata`,
   #7301). La fila sta nella memoria della barra: se Volta si chiude, i
   compiti non ancora nati si perdono. Il clic su una scheda nuova durante una nascita riceve ancora "Sta già
-  nascendo un'altra sessione". Banco HZ193.
+  nascendo un'altra sessione". Se chi svuota la fila si interrompe, `riparteFila` la fa ripartire: `volta.js` la
+  chiama ogni minuto (#7309). Banchi HZ193, HZ249 e HZ564.
   Il campo è su più righe (`Textarea` di `gpui-base`) e cresce da una a sei. Da solo quel campo va a capo con
   Invio e tiene per sé ↑, ↓ e Tab: `TASTI` di `compito.js` li dà al dialogo con `cx.bind_keys` nel contesto
   `CompitoNuovo > Input`, che a parità di profondità vince sulle regole del kit, scritte prima. Invio manda,
@@ -569,7 +593,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   macchina dove gira la sessione. `arturo/mods/arturo/volta_microfono.py` porta là il microfono di
   questa macchina: ffmpeg lo cattura, ssh lo manda, il ricevitore lo suona in BlackHole 2ch e per la
   durata del ponte mette BlackHole come ingresso predefinito, poi rimette quello di prima. Lo accende
-  `volta.js` (decisioni in `microfono.js`) quando la scheda in primo piano aggancia con ssh una sessione
+  `volta.js` (decisioni in `microfono.js`) quando la scheda in primo piano aggancia una sessione
   di un'altra macchina. Solo fra Mac; la macchina della sessione deve avere BlackHole e ffmpeg.
   La cattura passa da `aresample=async` (`comando_cattura`, 15/11/2026): avfoundation lascia buchi nei
   campioni, il PCM grezzo non porta i tempi, e senza il filtro l'altra macchina suona solo silenzio.
@@ -666,7 +690,7 @@ di uno di questi file si aggiunge qui.
 | `doppioni-scartati.json` | `volta_note.py`, chiamato dal mod | |
 | `~/.cache/volta/sessioni.json` | `volta_sonda.py --scrivi` | Il mod lo legge solo da `normalizza()` di `sessioni.js`; un campo nuovo va nelle due liste insieme (HZ231) |
 | `mod-stato.json`, `mod-tag.json` | `volta_mod.py` | |
-| `programmi-stato.json` | `volta_mod.py` (`programmi()` e `core-aggiorna`) | Col turno `programmi.lucchetto`, che prende anche l'app |
+| `programmi-stato.json` | `volta_mod.py` (`programmi()`, `core-aggiorna` e `specchio`) | Col turno `programmi.lucchetto`, che prende anche l'app |
 | `core-richiesta.json` | `core()` di `volta_mod.py` in sandbox | Sveglia l'agente del core |
 | `occupato.json`, `nomi-schede.json` | il mod (`volta.js`, `dati.js`) | `volta_mod.py` legge `occupato.json` e non lo scrive |
 | `config.toml` di herdr-core | `linea_core()` di `volta_mod.py` (`machine_timeout`); `installa-herdr.sh` su Windows (`shell`) | Una voce già scelta resta |
@@ -997,7 +1021,8 @@ runner Windows di GitHub Actions.
 
 `specchio()` in `arturo/volta_mod.py` porta l'ultima release del repo dei tester sul Mac del tester. È
 acceso solo se `arturo.json` ha `app_specchio` (il repo, `proprietario/nome`). Lo lancia il giro orario del
-sistema in `programmi()`, prima dell'app, e a mano `python3 volta_mod.py specchio` (esce 1 se c'è un errore).
+sistema in `programmi()`, prima dell'app, e a mano `python3 volta_mod.py specchio` (esce 1 se c'è un errore, o se per 10 minuti il turno resta a un altro
+giro).
 
 - Scarica con `gh release download --repo <repo>`: prima `latest.json`, poi il pacchetto e `changelog.md`
   solo se la versione è nuova. L'accesso è quello di `gh`: nessun token passa dallo script né dall'app.
@@ -1069,13 +1094,20 @@ Arturo. Senza la variabile lo script fa quello che faceva prima.
   cartella con gli stessi argomenti e la stessa uscita. Così un aggiornamento del plugin non lascia la voce
   puntata a una versione tolta. Se il file manca o la cartella non c'è più, esce diversa da 0 e scrive
   "Arturo non trovato".
-- **Tre vincoli sulla voce.** Comincia col Python, perché il mod lancia i suoi script con `arturo[0]`.
-  Nomina `arturo`, perché `conArturo` di `aperture.js` lo cerca per far partire la ripresa da `/inizio`. Non
-  finisce in `bin/arturo`, perché lì `config()` e `radice_di()` leggerebbero una cartella.
+- **Due vincoli sulla voce.** Comincia col Python, perché il mod lancia i suoi script con quello
+  (`config().python`; se il primo pezzo non è un Python vale `python3`, su Windows `python`, #6909). Non
+  finisce in `bin/arturo`, perché lì `config()` e `radice_di()` leggerebbero una cartella. L'ultimo pezzo,
+  `arturo`, è un segnaposto: il codice lancia ciò che viene dopo.
 - **Niente `radice`.** Non si scrive, e una `radice` di un giro di prima si toglie: la cartella la dà il file
   del plugin, per il mod e per `volta_mod.py`.
 - **Niente proposte.** Le righe `HERDR NASCITA` e `HERDR SERVIZIO` non escono: i loro comandi li conosce
   `/setup` del clone. I file della nascita si copiano lo stesso.
+
+**La cartella dei progetti (#6976, 25/12/2026).** Alla prima installazione `installa-herdr.sh` scrive `base` e segna
+`base_da_scegliere`. Il benvenuto mostra quella cartella e la persona la tiene o ne scrive un'altra (`sceltabase.js`, che
+salva con `volta_mod.py config`). La proposta è `~/Documents/ClaudeCode`; `volta/install.sh` e l'installatore dei tester
+passano `~/Progetti`, perché in Documenti macOS chiede un permesso a Volta e uno a Herdr Core (#6740). Chi ha già una
+`base` non vede la domanda, e un rilancio senza `PROJECTS_BASE` tiene la sua. Banchi HZ603 e HZ604.
 
 Banco: HZ182 in `volta/test_herdr.py`. Su Windows il caso si salta: la prima versione è solo per il Mac.
 
@@ -1199,8 +1231,6 @@ servizi privati di chi mantiene Volta, né i suoi progetti. I banchi usano nomi 
 - Due file di Herdr non toccati, per non portare conflitti al rebase: `defaults/frame/welcome/main.js` e
   `defaults/mods/machine-add/main.js` (un modello di Mac come tipo di computer). Sono le `ECCEZIONI` di
   `volta/igiene.py`.
-- `arturo/firme/volta.allowed_signers`: l'etichetta `volta-macbook` di una chiave. Cambiarla tocca la verifica
-  delle firme su tutte le macchine.
 
 I banchi che controllano i nomi li tengono solo come impronte sha256 del termine normalizzato (`PRIVATI` in
 `volta/test-volta-beta.py`, `PERSONE` in `volta/test_herdr.py`), come `tests/igiene.py` di Arturo. I loro

@@ -24,7 +24,7 @@ PACCO=herdr-app-macos-aarch64.tar.gz
 # Le chiavi che firmano i tag volta-mod-<N>, scritte qui e non lette dal clone: chi crea un tag nel repository
 # pubblico non sceglie da solo i firmatari (9/12/2026). Uguali a arturo/firme/volta.allowed_signers (banco VI10).
 FIRMATARI_VOLTA='volta-fisso namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMxigdTwbY7QlBMadn1asHr6iiK+Jv0PMPkTQhl0ZVMw
-volta-macbook namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEAmRA34WusYdcwiGvyjByLcms7SxOBTP4ASXRMV7PCX'
+volta-firma namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEAmRA34WusYdcwiGvyjByLcms7SxOBTP4ASXRMV7PCX'
 
 # La lingua dei messaggi: la prima variabile non vuota fra LC_ALL, LC_MESSAGES e LANG.
 lingua=${LC_ALL:-${LC_MESSAGES:-${LANG:-}}}

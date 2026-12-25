@@ -4,16 +4,15 @@
 // Staccato da dati.js il 27/11/2026 (#5585): dati.js resta la base (config, schede, registro, pausa) e non
 // importa da qui.
 
-import { exec, readTextFile, home, hc, spaces, agents, run, notify, shared, setShared, terminals, focused } from "herdr";
-import { macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, suaScheda, unaPerConversazione, titoloFork, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, slug, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, daAgganciare, gruppi, visibili, tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, testoObiettivo, promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, sa, normalizza, senzaArturo, GUARDATA } from "./sessioni.js";
-import { ETICHETTA, SPAZIO_LIBERO, altreMacchine, annota, arturo, cacheVolta, canonico, chiudiSchede, comando, config, dove, elencoVolta, esito, ioQui, libero, mostra, nomeMacchina, nuda, pausa, prima, registra, richiesta, schedaAgganciata, schedeDi, schedeDiClaude, spazio, spazioOvunque, statoAgganciata, trovaProgetti } from "./dati.js";
+import { exec, home, hc, spaces, agents, run, notify, shared, setShared, terminals, focused } from "herdr";
+import { ETICHETTA, macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, suaScheda, unaPerConversazione, titoloFork, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, slug, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, daAgganciare, gruppi, visibili, tettoDi, entroDi, servizioAcceso, dormitiDa, claudeDavanti, testoTodo, testoObiettivo, promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, sa, senzaArturo, GUARDATA } from "./sessioni.js";
+import { SPAZIO_LIBERO, altreMacchine, annota, arturo, canonico, chiudiSchede, comando, config, dove, elencoVolta, esito, ioQui, libero, mostra, nomeMacchina, nuda, pausa, prima, registra, richiesta, schedaAgganciata, schedeDi, schedeDiClaude, spazio, spazioOvunque, statoAgganciata, trovaProgetti } from "./dati.js";
 
-// La sessione agganciata nella scheda `g` come la elenca Volta (sessioni.json in cacheVolta()), o null.
-// Lo stesso id su due macchine (#5634): decide la scheda (etichetta e argv), poi la copia che non è ferma.
+// La sessione agganciata nella scheda `g` (schedaAgganciata di dati.js) come la elenca Volta, o null: per macchina e
+// id (#6911). Se la scheda non dice la macchina decide l'argv, poi la copia che non è ferma (#5634).
 async function sessioneDi(g) {
   try {
-    const d = normalizza(JSON.parse((await readTextFile(`${cacheVolta()}/sessioni.json`)) ?? "{}"));
-    const l = d.sessioni.filter((x) => x?.id === g.id && Array.isArray(x.attach));
+    const l = (await elencoVolta()).sessioni.filter((x) => (g.host ? chiaveSessione(x) === `${g.host}:${g.id}` : x?.id === g.id) && Array.isArray(x.attach));
     if (l.length < 2) return l[0] ?? null;
     const t = terminals().find((x) => x.address === g.terminal);
     const sua = t ? l.find((x) => suaScheda(t, x, true)) : null;
@@ -116,7 +115,7 @@ async function apriSpazio(nome, todoScelto) {
       run("tab.select", { id: g.tab });
       if (statoAgganciata(g) === "blocked") return ferma("La sessione aspetta una tua risposta", "Rispondi nella sessione, poi riprova.");
       // la scheda di una sessione appena nata: il testo scritto prima che Claude compaia può perdersi
-      if (nuove.some((n) => n.id === g.id)) await aspettaDavanti(g.terminal);
+      if (nuove.some((n) => n.id === g.id && (!g.host || (n.host ?? "qui") === g.host))) await aspettaDavanti(g.terminal);
       if (await tornataShell(g)) return { errore: "la sessione era chiusa" };
       const r = await hc(["send", g.terminal, testo]);
       if (r.code !== 0) return nonScritto(r, "Se aspetta una tua risposta, rispondi nella sessione e riprova.");
@@ -303,9 +302,9 @@ async function nascitaCompito(x) {
   return [d, promptCompito(x, sa((await config()).capacita, "tasks")), x.tipo === "nuovo" ? x.slug : null, null, null, !x.apri];
 }
 
-export async function compito(x) {
-  if (!x?.testo) return { errore: "compito vuoto" };
-  if (filaPasso && Date.now() - filaPasso > (filaNasce ? 2 * NASCITA_MAX : NASCITA_MAX)) {
+// Libera la fila se chi la svuotava è morto. `sonni`: i sonni del Mac (volta.js), che non contano nell'attesa.
+function liberaFila(sonni = []) {
+  if (filaPasso && Date.now() - filaPasso - dormitiDa(filaPasso, sonni) > (filaNasce ? 2 * NASCITA_MAX : NASCITA_MAX)) {
     const nasceva = filaNasce;
     registra("fila ripartita", { ms: Date.now() - filaPasso, persi: nasceva && compitiInFila.length ? 1 : 0 });
     filaGiro++;
@@ -317,6 +316,18 @@ export async function compito(x) {
       notify({ title: "La richiesta di prima si è interrotta", body: "Cercala fra le sessioni prima di rifarla: può essere nata.", level: "warning" });
     }
   }
+}
+
+// I compiti rimasti in attesa dietro uno svuotatore morto (#7309): volta.js lo chiama ogni minuto. Prima ripartivano
+// solo col ⌘N dopo, e senza un altro ⌘N non nascevano più.
+export async function riparteFila(sonni = []) {
+  liberaFila(sonni);
+  return filaPasso || !compitiInFila.length ? null : svuotaFila();
+}
+
+export async function compito(x) {
+  if (!x?.testo) return { errore: "compito vuoto" };
+  liberaFila();
   if (compitiInFila.length >= COMPITI_IN_FILA_MAX) {
     notify({ title: "Troppe richieste in attesa", body: `Ce ne sono già ${COMPITI_IN_FILA_MAX}: questa non parte. Riprova quando ne è nata una.`, level: "warning" });
     return { errore: "troppi compiti in attesa" };
@@ -329,6 +340,11 @@ export async function compito(x) {
     notify({ title: "Richiesta in attesa", body: avvisoAttesa(Math.max(0, prima - 1)), level: "info" });
     return { ok: true, attesa: prima };
   }
+  return svuotaFila();
+}
+
+// Fa nascere i compiti in fila, uno alla volta. Torna l'esito dell'ultimo.
+async function svuotaFila() {
   const mio = ++filaGiro;
   const vivo = () => filaGiro === mio;
   filaPasso = Date.now();
@@ -439,7 +455,7 @@ function morta(indirizzo) {
 // Sul core di un'altra macchina l'etichetta usa la chiave di là, "qui:<id>" (etichettaVista di sessioni.js):
 // così anche la finestra di quella macchina riconosce la scheda della sua sessione.
 async function etichetta(t, s) {
-  const v = macchinaIndirizzo(t?.address) ? `qui:${s.id}` : chiaveSessione(s);
+  const v = chiaveSessione(macchinaIndirizzo(t?.address) ? { ...s, host: "qui" } : s);
   if (!t || t.labels?.[ETICHETTA] === v) return;
   try { await hc(["label", t.address, `${ETICHETTA}=${v}`]); } catch { /* resta l'argv */ }
 }
@@ -450,7 +466,7 @@ async function etichetta(t, s) {
 export async function prepara(s, riavvia = false) {
   const c = await config();
   try {
-    const r = await exec(c.arturo[0], [c.volta, ...entroDi(riavvia ? "apri_riavvia" : "apri"), "apri", s.host ?? "qui", s.id, ...(riavvia ? ["--riavvia"] : [])], { timeout: tettoDi(riavvia ? "apri_riavvia" : "apri") });
+    const r = await exec(c.python, [c.volta, ...entroDi(riavvia ? "apri_riavvia" : "apri"), "apri", s.host ?? "qui", s.id, ...(riavvia ? ["--riavvia"] : [])], { timeout: tettoDi(riavvia ? "apri_riavvia" : "apri") });
     const e = esito(r);
     if (!e.errore) servizioVisto(s.host);
     return e;
@@ -473,7 +489,7 @@ export function servizioVisto(host, ora = Date.now()) {
 // Una sessione di un'altra macchina (#5802, 16/11/2026) apre la scheda in uno spazio di quella macchina, con
 // claude attach in locale (argvRemoto): resta aperta anche a questa macchina spenta, e il telefono la vede.
 // Resta qui con ssh se quella macchina non è fra le macchine di Volta o non risponde, se è Windows, o se
-// non si sa ancora il nome di questa. Torna l'argv che la scheda lancia: lo rilanciano apriSessione e veglia.
+// non si sa ancora il nome di questa. Il terminale lo cerca chi chiama (apriSessione): run() non dice quale ha creato.
 // `qui` (#6686): la scheda resta nello spazio del progetto di questa macchina, con ssh, anche per una sessione
 // di un'altra macchina che risponde: lo chiede il clic sul gruppo del progetto (apriTutte).
 export function aggancia(s, argv, davanti = true, qui = false) {
@@ -491,7 +507,7 @@ export function aggancia(s, argv, davanti = true, qui = false) {
       if (davanti) run("space.select", { id: sp.id });
       run("tab.new", { name: nome, space: sp.id, argv: remoto, ...dietro });
     } else run("space.new", { name: nomeSpazio, machine: s.host, tab: nome, argv: remoto, ...dietro });
-    return remoto;
+    return;
   }
   const sp = s.progetto ? spazio(nomeSpazio) : spaces().find((x) => !x.machine && libero(x.name));
   // una cartella che non c'è più (un worktree tolto) non apre la scheda: la sonda dà la più vicina che c'è (#5669)
@@ -502,7 +518,6 @@ export function aggancia(s, argv, davanti = true, qui = false) {
     if (davanti) run("space.select", { id: sp.id });
     run("tab.new", { name: nome, space: sp.id, folder: cartella, argv: lancia, ...dietro });
   } else run("space.new", { name: nomeSpazio, folder: cartella, machine: "", tab: nome, argv: lancia, ...dietro });
-  return argv;
 }
 
 // L'aggancio da rilanciare nella scheda `indirizzo`: una scheda nel core della macchina della sessione
@@ -731,10 +746,6 @@ async function guardaAggancio(s, argv, indirizzo, riavviata) {
 // sessioni.js), nella cartella del progetto se c'è. Torna { ok, id } o { errore }, come nasciSu.
 export const riprendiSu = (macchina, prompt, progetto, nome) => nasciSu(macchina, prompt, progetto, nome);
 
-// Arturo c'è se arturo.json nomina la sua CLI: allora la ripresa parte da /inizio del progetto (F5: senza
-// Arturo Volta funziona, e il prompt è il solo testo).
-export const conArturo = (c) => c?.capacita?.arturo !== false && (c?.arturo ?? []).some((a) => /(^|[\\/])arturo(\.cmd|\.exe)?$/.test(String(a)));
-
 // Le sessioni appena nate, { chiave: { s, da } }: l'elenco della sonda le porta solo al giro dopo. Fino ad allora il
 // clic sull'avviso "Compito partito" (#7301) e Lavoraci (#7817) le trovano qui, al più per NATA_MS: dopo, una sessione
 // che l'elenco non ha è finita. L'avviso resta PARTITO_MS invece dei 5 s di Herdr.
@@ -782,7 +793,7 @@ export async function nasciSu(macchina, prompt, progetto, nomeScheda = null, cop
     try {
       // TETTI.comandi.nasci (sessioni.js): le attese di volta_sonda.py (macchine, servizio, nascita) più un
       // margine, così Volta non dice "non risponde" mentre la sessione sta ancora nascendo (#5214)
-      nata = esito(await exec(c.arturo[0], args, { timeout: tettoDi("nasci") }));
+      nata = esito(await exec(c.python, args, { timeout: tettoDi("nasci") }));
     } catch (e) {
       registra("nascita", { macchina, ms: Date.now() - t0, esito: "eccezione", errore: String(e?.message ?? e) });
       nata = { errore: `${nomeMacchina(macchina)} non ha risposto in ${Math.round(tettoDi("nasci") / 60000)} minuti: se la sessione è nata, la trovi fra le sessioni` };

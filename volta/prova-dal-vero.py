@@ -23,7 +23,10 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      avviso (di Herdr) e l'Anteprima dal vivo, S12 lo
                                                                      stato di una scheda da Herdr, S13 le schede, S14 più
                                                                      todo e un piano, S15 Lavoraci su una sessione appena
-                                                                     nata; uno scatto per passo,
+                                                                     nata, S16 il benvenuto chiede la cartella dei
+                                                                     progetti, S17 ramo e cartella di due sessioni che
+                                                                     divergono, S18 una sessione aperta in due schede di
+                                                                     misura diversa; uno scatto per passo,
                                                                      esce 0 se verdi. PROVA_ARTURO=<cartella> copia un
                                                                      altro Arturo (un ramo non ancora pubblicato)
                                                                      --solo s13 lancia un solo scenario (S3 vuole
@@ -528,13 +531,13 @@ def casa_di_prova(c: dict) -> None:
         vero = {}
     # Di arturo.json resta solo chi è la persona: niente sorgente del mod, niente canale dell'app, niente
     # generatore di immagini, niente lead. Arturo è quello finto: l'ultima voce finisce in /bin/arturo, perché il
-    # mod riconosce Arturo da lì (conArturo in aperture.js). La sonda è quella finta. Il modello piccolo di ⌘N è
+    # mod legge da lì la cartella e le capacità di Arturo (config() di dati.js). La sonda è quella finta. Il modello piccolo di ⌘N è
     # spento: la prova non chiama nessun modello.
     python, _radice = arturo_vero()
     arturo = {k: vero[k] for k in ("chi",) if k in vero}
     arturo.update(arturo=[python, str(Path(c["finti"]) / FINTI[0]), c["arturo_bin"]], radice=str(Path(c["home"]) / ".claude"),
                   volta=str(Path(c["finti"]) / FINTI[1]), base=str(base), lead=False, congedo="spento", ripresa="spenta",
-                  mod_modo="manuale", compito_modello="spento")
+                  mod_modo="manuale", compito_modello="spento", base_da_scegliere=True)   # la domanda del benvenuto: S16
     scrivi_json(casa / "arturo.json", arturo)
     # Senza i due benvenuti: sono finestre a parte, e un tasto finirebbe lì. Senza la revisione della settimana,
     # che si apre da sola alla prima lettura di ogni settimana (settimana() di barra.js) e coprirebbe la finestra.
@@ -1035,7 +1038,7 @@ def nata(b: Banco, quante: int, progetto: str, testo: str) -> dict:
 def scenario_compito(b: Banco) -> None:
     """S1, ⌘N con la tastiera (#6197): Esc avvisa, poi chiude e non fa nascere niente, Invio fa nascere nel progetto
     proposto, le frecce cambiano progetto, Shift+Invio va a capo, ⌘Invio fa nascere e apre la scheda. Ogni nascita
-    lascia un evento nel registro."""
+    lascia un evento nel registro. ⌘N funziona anche con la barra di sinistra nascosta (#7309)."""
     prima = len(b.nascite())
     b.tasto("cmd-n")
     b.c_e("compito")
@@ -1053,6 +1056,17 @@ def scenario_compito(b: Banco) -> None:
     if len(b.nascite()) != prima:
         raise Errore("S1: Esc ha fatto nascere una sessione")
     b.scatto("esc-chiude")
+
+    # con la barra di sinistra nascosta (⌘B) i comandi li legge la barra di stato, che la mostra e li rimanda: due volte
+    # di fila, perché il ciclo aspetta il primo prima di leggere il secondo (#7309)
+    for _ in range(2):
+        b.tasto("cmd-b")
+        b.non_c_e("barra-cima")
+        b.tasto("cmd-n")
+        b.c_e("compito", "barra-cima")
+        b.scatto("barra-nascosta")
+        b.tasto("escape")
+        b.non_c_e("compito")
 
     compito_nuovo(b, "%s: scrivi il sommario è-ok" % VINCITORE, "compito-r-progetto-%s" % VINCITORE)
     b.scatto("compito-scritto")
@@ -1538,7 +1552,7 @@ def scenario_scelta(b: Banco) -> None:
 # questo Mac: "gabbiano" finiva sotto il bordo, dove `prova elements` non vede le righe (S9-S11 rossi nel giro intero
 # del 13/12/2026, verdi da soli).
 GRUPPO = "aaa-gabbiano"
-GRUPPO_TITOLO = "Gabbiani in volo"   # il nome che S9 scrive dal titolo in alto (#6967)
+GRUPPO_TITOLO = "Aaa gabbiani in volo"   # lo scrive S9 (#6967); resta primo in ordine alfabetico: S13 cerca lì la sua riga
 GRUPPO_ID = {k: "pv%s6710" % k for k in ("A", "B", "R1", "R2", "E")}
 
 
@@ -1851,7 +1865,7 @@ def stato_riga(c: dict, ident: str) -> str | None:
         v = json.loads((Path(c["casa"]) / "shared.json").read_text(encoding="utf-8")).get("arturo.volta.stati")
     except (OSError, ValueError, AttributeError):
         return None
-    s = v.get(ident) if isinstance(v, dict) else None
+    s = v.get(f"qui:{ident}") if isinstance(v, dict) else None
     return s.get("stato") if isinstance(s, dict) else None
 
 
@@ -1935,6 +1949,7 @@ def scenario_scheda(b: Banco) -> None:
     lascia l'evento nel registro; "Da fare" la mette da parte. In mezzo il tutto schermo (24/12/2026, #7805): una nota
     sulla riga e una generale, la selezione che torna nel pannello, e il testo che la sessione riceve."""
     ricevuto = Path(b.c["cartella"]) / "scheda-ricevuto.txt"
+    togli_gruppo(b.c, GRUPPO)   # se no nel giro intero la sessione nuova è in fondo alla colonna, fuori vista
     ora = time.time()
     with open(b.c["nascite"], "a", encoding="utf-8") as f:
         f.write(json.dumps({"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora)), "id": SCHEDA_ID, "sessionId": SCHEDA_SID,
@@ -1997,6 +2012,7 @@ def scenario_scheda(b: Banco) -> None:
     finestra = max(x["x"] + x["width"] for x in b.prova("elements", "--id", "scheda-elenco")["elements"])
     b.clic("scheda-piena")
     b.c_e("scheda-piena-titolo", "scheda-piena-nota", "scheda-piena-generale", "scheda-piena-laterale")
+    time.sleep(0.3)   # 150 ms dopo l'apertura il pannello prende il fuoco (init di SchedaPiena): un clic prima lo perde
     grande = b.prova("elements", "--id", "scheda-piena-elenco")["elements"][0]
     if grande["x"] > 1 or grande["width"] < finestra:
         raise Errore("S13: a tutto schermo la scheda misura %s, la finestra arriva a %s" % (grande, finestra))
@@ -2181,6 +2197,120 @@ def todo_in_vista(b: Banco) -> list:
     return [i[3:] for i in b.ids("tt-")]
 
 
+def scenario_base(b: Banco) -> None:
+    """S16, la cartella dei progetti alla prima installazione (#6976): il benvenuto propone quella di arturo.json, un
+    percorso sbagliato dice perché, uno buono nasce, finisce in arturo.json e la domanda sparisce."""
+    for _ in range(12):   # il benvenuto si vede solo senza spazi aperti: nel giro intero ci sono quelli di prima
+        if b.visibile("benvenuto-base"):
+            break
+        comando(b.c, ["do", "space.close", '{"confirmed":true}'])
+        time.sleep(0.5)
+    b.c_e("benvenuto-base", "base-usa")
+    b.scatto("proposta")
+    conf = lambda: json.loads((Path(b.c["casa"]) / "arturo.json").read_text(encoding="utf-8"))
+    prima, scelta = conf(), Path(b.c["cartella"]) / "progetti miei"
+    b.clic("base-campo")
+    b.tasto("cmd-a")
+    b.scrivi("progetti")
+    b.tasto("enter")
+    b.c_e("base-errore")
+    b.scatto("percorso-sbagliato")
+    if conf() != prima:
+        raise Errore("S16: un percorso sbagliato cambia arturo.json")
+    b.tasto("cmd-a")
+    b.scrivi(str(scelta))
+    b.clic("base-usa")
+    b.non_c_e("benvenuto-base")
+    b.scatto("scelta")
+    if conf() != {**{k: v for k, v in prima.items() if k != "base_da_scegliere"}, "base": str(scelta)} or not scelta.is_dir():
+        raise Errore("S16: la scelta non è in arturo.json, o la cartella non c'è: %s" % conf().get("base"))
+
+
+# S17 e S18: le sessioni finte di un progetto solo loro, coi campi che ogni prova chiede.
+def semina_sessioni(c: dict, progetto: str, voci: dict) -> None:
+    ora = time.time()
+    # al posto di quelle degli scenari prima: nel giro intero la colonna passa l'altezza della finestra (togli_gruppo)
+    with open(c["nascite"], "w", encoding="utf-8") as f:
+        for i, (ident, (titolo, campi)) in enumerate(voci.items()):
+            f.write(json.dumps({"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora + i)), "id": ident, "sessionId": "56260000-0000-4000-8000-%s" % ident.ljust(12, "0"),
+                                "macchina": "qui", "progetto": progetto, "prompt": titolo, "sessione": {"stato": "lavora", **campi}}, ensure_ascii=False) + "\n")
+
+
+def scenario_luogo(b: Banco) -> None:
+    """S17, ramo e cartella (#7115): il menu di una sessione li dice; in alto compaiono solo se un'altra sessione viva del
+    progetto lavora altrove."""
+    luogo = lambda ramo, dove="/lavoro/tinte": {"lavoraIn": dove, "ramo": ramo}
+    semina_sessioni(b.c, "tinte", {"pvL17115": ("Provo i colori", luogo("colori")), "pvL27115": ("Provo le forme", luogo("colori"))})
+    b.c_e("vr-qui-pvL17115", "vr-qui-pvL27115", tetto=45)
+    b.clic("vr-qui-pvL17115")
+    b.aspetta(lambda: davanti(b.c) == "pvL17115", "la scheda dei colori davanti", 45)
+    uguali = shared_di(b.c, "arturo.volta.davanti") or {}
+    if uguali.get("luogo") is not None:
+        raise Errore("S17: due sessioni sullo stesso ramo e in alto si legge %s" % uguali["luogo"])
+    b.scatto("stesso-ramo")
+    semina_sessioni(b.c, "tinte", {"pvL17115": ("Provo i colori", luogo("colori")),
+                                   "pvL27115": ("Provo le forme", luogo("forme", "/lavoro/tinte/.claude/worktrees/forme-nuove"))})
+    b.aspetta(lambda: (shared_di(b.c, "arturo.volta.davanti") or {}).get("luogo") == "ramo colori", "il ramo in alto", 45)
+    time.sleep(1)
+    b.scatto("ramo-in-alto")
+    b.clic("vr-qui-pvL27115", destro=True)
+    b.c_e("menu-sessione", "ms-ramo", "ms-cartella")
+    b.scatto("menu")
+    b.tasto("escape")
+
+
+# Un `claude attach` finto (S18), come Claude 2.1.358: tutti i client di una sessione disegnano per l'ultima misura
+# arrivata, che qui sta in un file.
+CLIENTE_FINTO = """const fs = require("fs"), f = process.argv[1], o = process.stdout;
+const mia = () => fs.writeFileSync(f, o.getWindowSize().join("x"));
+let prima = "";
+o.on("resize", mia); mia();
+setInterval(() => { const m = fs.readFileSync(f, "utf-8"); if (!m || m === prima) return; prima = m; const [w, h] = m.split("x").map(Number);
+  o.write("\\x1b[2J\\x1b[H" + Array.from({ length: h - 1 }, (_, i) => (i % 3 ? "riga " + i + " " : "").padEnd(w, "─")).join("\\r\\n")); }, 100);
+"""
+
+
+def scenario_misura(b: Banco) -> None:
+    """S18, una sessione aperta in due schede di misura diversa (#5626): mentre l'altra resta agganciata, la scheda che
+    torna davanti ridà la sua misura."""
+    node = shutil.which("node") or "/opt/homebrew/bin/node"
+    script, misura = Path(b.c["finti"]) / "cliente.js", Path(b.c["cartella"]) / "misura.txt"
+    script.write_text(CLIENTE_FINTO, encoding="utf-8")
+    ident = "pvM15626"
+    argv = ["/bin/bash", "-c", "exec -a 'claude attach %s' '%s' -e \"$(cat '%s')\" '%s'" % (ident, node, script, misura)]
+    semina_sessioni(b.c, "misure", {ident: ("Leggo le bozze", {"attach": argv}), "pvM25626": ("Conto le pagine", {})})
+    b.c_e("vr-qui-%s" % ident, "vr-qui-pvM25626", tetto=45)
+    b.clic("vr-qui-%s" % ident)
+    b.aspetta(lambda: davanti(b.c) == ident and misura.is_file() and misura.read_text(), "la scheda delle bozze davanti", 45)
+    time.sleep(2)
+    mia = misura.read_text()
+    b.scatto("intera")
+    import fcntl  # noqa: PLC0415
+    import pty  # noqa: PLC0415
+    import struct  # noqa: PLC0415
+    import termios  # noqa: PLC0415
+    pid, fd = pty.fork()
+    if pid == 0:
+        fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 70, 260, 0, 0))
+        os.execv(argv[0], argv)
+    try:
+        b.aspetta(lambda: misura.read_text() == "260x70", "la misura dell'altra scheda")
+        time.sleep(1)
+        b.scatto("spezzata")
+        b.clic("vr-qui-pvM25626")
+        b.aspetta(lambda: davanti(b.c) == "pvM25626", "la scheda delle pagine davanti", 45)
+        time.sleep(11)   # RIMISURA_OGNI_MS di volta.js
+        b.clic("vr-qui-%s" % ident)
+        b.aspetta(lambda: davanti(b.c) == ident, "di nuovo la scheda delle bozze davanti", 45)
+        b.aspetta(lambda: misura.read_text() == mia, "la misura della scheda davanti (%s, adesso %s)" % (mia, misura.read_text()), 20)
+        time.sleep(1)
+        b.scatto("di-nuovo-intera")
+    finally:
+        os.close(fd)   # prima del pty: col buffer pieno il processo non finisce di uscire
+        os.kill(pid, signal.SIGKILL)
+        os.waitpid(pid, 0)
+
+
 SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
            ("S4 Unisci dalla riga", "s4", scenario_riga), ("S5 Unisci su un progetto non ancora letto", "s5", scenario_rifiuto),
            ("S6 Unisci che si ripara", "s6", scenario_ripara), ("S7 il Direttore", "s7", scenario_direttore),
@@ -2188,7 +2318,8 @@ SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scen
            ("S10 ⌘⇧↓ come ⌘↓", "s10", scenario_agenti), ("S11 un avviso solo e l'Anteprima dal vivo", "s11", scenario_avviso),
            ("S12 lo stato dal vivo di Herdr", "s12", scenario_dal_vivo),
            ("S13 le schede", "s13", scenario_scheda), ("S14 più todo e un piano", "s14", scenario_piano),
-           ("S15 Lavoraci appena nata", "s15", scenario_lavoraci))
+           ("S15 Lavoraci appena nata", "s15", scenario_lavoraci), ("S16 la cartella dei progetti", "s16", scenario_base),
+           ("S17 ramo e cartella", "s17", scenario_luogo), ("S18 due schede di misura diversa", "s18", scenario_misura))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -2200,6 +2331,7 @@ VELENI = (
     ("s1", "compito.js", '["tab", "tab"], ', "", "no field has the focus"),
     ("s1", "compito.js", 'TASTI.push({ keystroke: "escape", action: "compito.esc", context: CONTESTO });', "", "il primo Esc chiude"),
     ("s1", "compito.js", "    run(comandoCompito(r, this.testo, apri));\n", "", "la nascita numero"),
+    ("s1", "testata.js", "if (Number(shared(\"arturo.barra.viva\")) >= da) return run(`arturo.${c}`);", 'if (Number(shared("arturo.barra.viva")) >= da) return;', "a schermo: compito"),
     ("s2", "doppioniui.js", "    run(comandoScartaDoppione(c.perdente, c.vincitore));\n", "", "lo scarto in doppioni-scartati.json"),
     ("s2", "operazioni.js", '...(prova ? ["--prova"] : []), "--json"]', '"--json"]', "Arturo ha ricevuto"),
     ("s3", "unisci.js", "    run(comandoUnisciVai(this.perdente, this.vincitore));\n", "", "la chiamata dell'unione vera"),
@@ -2229,6 +2361,9 @@ VELENI = (
     ("s14", "todo.js", 'this.spazioDi(item) ? "Vai"', 'this.spazioDi(item) ? "Vai da Arturo adesso"', "coprono chi ci lavora"),
     ("s15", "aperture.js", "[...elenco, ...nuove]", "elenco", "una seconda sessione"),
     ("s15", "barra.js", 'this[x.apri ? "davanti" : "lungo"]', "this.lungo", "sparire: casa-tessere"),
+    ("s16", "sceltabase.js", "      this.chiede = true;\n", "", "a schermo: benvenuto-base"),
+    ("s17", "luogo.js", "if (!viva(s) || !s.progetto) return null;", "return null;", "il ramo in alto"),
+    ("s18", "volta.js", "this.rimisura(visto, cx); }", "}", "la misura della scheda davanti"),
     ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
     ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),
     ("s13", "schedaui.js", "if (d && !this.vistaGia(d)) this.apri(true);", "", "a schermo: scheda-titolo"),

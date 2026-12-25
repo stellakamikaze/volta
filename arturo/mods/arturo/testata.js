@@ -4,8 +4,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, run, agents, spaces, panes, focused, layout, shared, setShared, watchFolder, notify, home, nextCommand, window } from "herdr";
-import { frase, config, statoScheda, eProgetto } from "./dati.js";
+import { theme, run, agents, spaces, panes, focused, layout, shared, setShared, watchFolder, notify, nextCommand, window } from "herdr";
+import { frase, config, casaClaude, statoScheda, eProgetto } from "./dati.js";
 import { PING, daRimandare } from "./comandi.js";
 import { ICONA, punto, pulsante, pulsanteIcona, colore, apriElenco, segnoNota, tasti, nasceSu, segno, motoDi } from "./comuni.js";
 import { ICONA_SPOSTA } from "./sposta.js";
@@ -18,10 +18,11 @@ import { registra } from "./dati.js";
 import { SUGGERIMENTI } from "./aperture.js";
 import { cartellaNote, progettoNota, contaNote, noteAperte, risposteClaude, risposteNuove } from "./nota.js";
 
-// il tetto di una lettura delle note (leggiTutte di notaui.js aspetta 10 s), con margine per il ciclo
+// il tetto di una lettura delle note (leggiTutte di notaui.js aspetta 15 s), con margine per il ciclo
 const LETTURA_NOTE_MS = 30000;
-// rimanda aspetta la barra al più 20 × 150 ms: oltre, il suo lavoro è morto (#7295)
-const RIMANDA_MAX_MS = 4000;
+// rimanda aspetta la barra al più 20 × 150 ms, più il tempo dei suoi comandi: al doppio il suo lavoro è morto (#7295,
+// #7309: con 4 s bastava una finestra lenta, e due rimanda insieme mostrano e nascondono la barra)
+const RIMANDA_MAX_MS = 6000;
 // Le carte della Coda (#5720), come le pubblica la barra (volta.js).
 // Una lettura sola: shared() copia la coda intera (decine di KB) a ogni chiamata (#7033).
 // Il segno del Direttore (10/12/2026): le sessioni di tutte le macchine ferme su di te, da arturo.coda e
@@ -38,6 +39,7 @@ export function progettoAdesso(scelto) {
   return progettoNota(scelto, eProgetto(s) ? s.name : null);
 }
 import { voce } from "./suggerimenti.js";
+import { SceltaBase } from "./sceltabase.js";
 
 function trova(nodo, id) {
   if (nodo?.id === id) return nodo;
@@ -76,6 +78,8 @@ export class Testata {
     // si dice solo una macchina che non è questa, e solo uno stato che il segno accanto non dice già (22/12/2026)
     const altrove = macchina && macchina !== dv?.qui ? macchinaBreve(macchina) : null;
     const davanti = direttore ? null : shared("arturo.volta.davanti");
+    // su quale ramo o in quale cartella, solo se un'altra sessione viva del progetto lavora altrove (#7115)
+    const luogo = tab ? davanti?.luogo ?? null : null;
     const sintesi = tab ? sintesiTestata(davanti, tab.named ? tab.name : null) : null;
     const stato = f && (f.colore !== "working" || !sintesi) ? f.testo : null;
     const noti = shared("arturo.progetti");
@@ -93,11 +97,11 @@ export class Testata {
         .child(div().id("testata-titolo").flex_none()
           .when(Boolean(suo), (el) => el.on_mouse_down("right", (_e, cx) => { if (apriMenuProgetto(suo.chiave, suo.titolo, "testata")) cx.stop_propagation(); }))
           .font_family("Arturo Archivo").text_size(TESTO.testata).text_color(t.foreground).child(progetto))
-        .when(Boolean(sintesi) || Boolean(f) || Boolean(altrove), (el) => el.child(h_flex().id("testata-stato").min_w(0).gap(SPAZIO.s + 2).items_center()
+        .when(Boolean(sintesi) || Boolean(f) || Boolean(altrove) || Boolean(luogo), (el) => el.child(h_flex().id("testata-stato").min_w(0).gap(SPAZIO.s + 2).items_center()
           .when(Boolean(f), (e) => e.child(segno(colore(t, f.colore), motoDi(f.colore), PALLINO)))
           .when(Boolean(sintesi), (e) => e.child(div().id("testata-sintesi").flex_none().text_size(TESTO.etichetta).text_color(t.foreground).child(sintesi)))
           .child(div().id("testata-dove").min_w(0).truncate().text_size(TESTO.etichetta).text_color(t.dim)
-            .child(rigaDove(Boolean(sintesi), altrove, stato))))))
+            .child(rigaDove(Boolean(sintesi), altrove, stato, luogo))))))
       // La checklist (checklist.js, 17/11/2026), col suo numero: solo finché una ripartenza di /inizio aspetta la
       // scelta (#6973). Senza, i todo del progetto stanno in Da fare, e ⌘⇧S apre lo stesso la checklist.
       .when(arturo && Boolean(davanti?.checklist), (el) => el.child(div().flex_none().pr(SPAZIO.s)
@@ -171,9 +175,9 @@ function chiudiScheda(x) {
   run(`arturo.volta-chiudi-${x.id}`);
 }
 
-// Dopo la sintesi, macchina e stato in grigio: "· MacBook Air · Claude sta lavorando".
-export function rigaDove(conSintesi, macchina, stato) {
-  const r = [macchina, stato].filter(Boolean).join(" · ");
+// Dopo la sintesi, macchina, ramo o cartella e stato in grigio: "· MacBook Air · ramo colori · Claude sta lavorando".
+export function rigaDove(conSintesi, macchina, stato, luogo = null) {
+  const r = [macchina, luogo, stato].filter(Boolean).join(" · ");
   return r && conSintesi ? `· ${r}` : r;
 }
 
@@ -185,7 +189,7 @@ export class Stato {
     this.viste = null;      // le risposte di Claude già viste, per nota
     cx.spawn(async (cx) => {
       const c = await config();
-      this.py = c.arturo[0];
+      this.py = c.python;
       this.chi = c.chi;
       this.scelto = c.note_progetto;
       await this.leggi();
@@ -214,7 +218,12 @@ export class Stato {
           try { await this.rimanda(c, cx); } catch { /* il comando dopo si legge lo stesso */ }
           fatto();
         }));
-        await Promise.race([lavoro, cx.sleep(RIMANDA_MAX_MS)]);
+        // il tetto si toglie appena rimanda torna: prima ogni comando lasciava un'attesa di 4 s (#7309)
+        let scade = () => {};
+        const scaduto = new Promise((f) => { scade = f; });
+        const tetto = cx.timer.after(RIMANDA_MAX_MS, () => scade());
+        await Promise.race([lavoro, scaduto]);
+        tetto.cancel();
       }
     });
   }
@@ -240,7 +249,7 @@ export class Stato {
     cx.spawn(async (cx) => {
       try {
         // la lettura gira in un lavoro suo: una che non torna fermava il ciclo, e i cambi dopo non si vedevano (#7506)
-        for (;;) { await watchFolder(cartellaNote(home())); cx.spawn(async (cx) => { await this.leggi(); cx.notify(); }); }
+        for (;;) { await watchFolder(cartellaNote(await casaClaude())); cx.spawn(async (cx) => { await this.leggi(); cx.notify(); }); }
       } catch { this.guardo = false; }
     });
   }
@@ -309,6 +318,11 @@ export class Stato {
 }
 
 export class Benvenuto {
+  init(_p, cx) {
+    this.base = new SceltaBase();   // la cartella dei progetti, alla prima installazione (#6976)
+    this.base.init(cx);
+  }
+
   render() {
     const t = theme();
     if (spaces().length > 0 || shared("arturo.guida.aperta")) return div();
@@ -317,6 +331,7 @@ export class Benvenuto {
     const scelti = (haProgetti ? ["guidami", "riprendi", "ricorda", "trova"] : ["trova", "riprendi", "ricorda", "guidami"])
       .map((id) => SUGGERIMENTI.find((x) => x.id === id));
     const visti = suggerimentiCon(scelti, shared("arturo.capacita"));
+    const base = this.base?.render(t) ?? null;
     // Largo 520 quando c'è spazio; in una finestra stretta si restringe e le carte vanno a capo (#5077).
     return v_flex().w_full().max_w(520).px(SPAZIO.xl).pt(SPAZIO.xxl).pb(SPAZIO.xxl).gap(SPAZIO.xl)
       .child(v_flex().gap(SPAZIO.m)
@@ -326,6 +341,7 @@ export class Benvenuto {
             ? "Scegli un progetto a sinistra, oppure parti da una di queste richieste."
             : conArturo(shared("arturo.capacita")) ? "Comincia facendo trovare ad Arturo i tuoi progetti. Oppure scrivigli cosa ti serve, come in una chat."
             : "Scrivi a Claude cosa ti serve, come in una chat.")))
+      .when(Boolean(base), (el) => el.child(base))
       .child(h_flex().flex_wrap().gap(SPAZIO.m + 2)
         // due per riga quando entrano (almeno 200 l'una), altrimenti una sotto l'altra
         .children(visti.map((s, i) => div().flex_1().min_w(200).child(voce(t, s, i === 0)))))

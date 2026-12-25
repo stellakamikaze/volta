@@ -10,6 +10,9 @@ import sys
 import tempfile
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from salti_windows import dichiara  # noqa: E402
+
 QUI = Path(__file__).resolve().parent.parent
 spec = importlib.util.spec_from_file_location("volta_microfono", QUI / "arturo/mods/arturo/volta_microfono.py")
 m = importlib.util.module_from_spec(spec)
@@ -129,6 +132,11 @@ for nome, entra, atteso, tolti in ALLINEA:
     if not ok:
         rossi += 1
         print("ROSSO %s: tolti %d (attesi %d), livello coda %.1f dB" % (nome, t, tolti, coda(uscito)))
+
+if os.name == "nt":  # niente SIGHUP, fcntl e /bin/sh: `ricevi` e `ponte` girano solo sul Mac
+    dichiara("microfono, una parte", "il ponte del microfono c'è solo sul Mac: su Windows si provano ingressi e allineamento")
+    print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA), rossi))
+    sys.exit(1 if rossi else 0)
 
 # lo stesso dentro `ricevi`, con audio e uscita finti: il file scritto dall'uscita torna allineato e il log lo dice
 with tempfile.TemporaryDirectory() as d:

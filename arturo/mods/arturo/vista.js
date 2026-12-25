@@ -3,7 +3,6 @@
 // delle sessioni col trascinamento, l'interruttore dei modi, i gruppi e render. Metodi di Volta: volta.js li
 // mette sulla classe.
 
-// conArturo di sessioni.js prende le capacità; quello di aperture.js prende config(), e con le capacità cadeva (#7506)
 import { chiudiCon, conArturo } from "./sessioni.js";
 import { ANNULLA_MS, CAMBIA, GESTI_MAX, RICLIC_MS, SOLO_MENU, anteprima, arrivoTrascino, azioni, chiave, chiusa, corrente, dettaglio, gruppi, inAnnullo, inAttesa, leggiCambio, menu, mia, mosso, mostrate, motoRiga, nomeProgetto, progettiNoti, progettoApribile, progettoDi, sbirciabile, sessioneDavanti, sessioneDi, titolo, xRiga } from "./sessioni.js";
 import { ICONA, capsula, colore, gesto, motoDi, movimento, pericolo, segno, tasti } from "./comuni.js";
@@ -76,7 +75,7 @@ export const vista = {
     if (!a) return notify({ title: "Questo comando qui non c'è", body: voci.length ? `Su questa sessione: ${voci.map((x) => x.testo).join(", ")}.` : "Questa sessione si apre e basta.", level: "warning" });
     if (verbo in CAMBIA) return this.chiedi(s, CAMBIA[verbo]);
     // Sposta su… del menu: il popup delle macchine (sposta.js), per la copia che l'elenco mostra.
-    if (verbo === "sposta") return apriSposta(perSposta(this.vistaId(id) ?? s));
+    if (verbo === "sposta") return apriSposta(perSposta(s));
     if (verbo === "riprendi") return apriSposta(perSposta(s), "riprendi");
     if (SOLO_MENU.has(verbo)) return this.fare(s, a, cx);
     this.menu = chiave(s);

@@ -5,11 +5,12 @@
 
 const due = (n) => String(n).padStart(2, "0");
 
-// La cartella di una nota: ~/.claude/data/note-finestra/AAAA-MM-GG_HH-MM-SS.
-export const cartellaNote = (home) => `${home}/.claude/data/note-finestra`;
-export function cartellaNota(home, d = new Date()) {
+// La cartella di una nota: <cartella di Claude>/data/note-finestra/AAAA-MM-GG_HH-MM-SS. `claude` è casaClaude() di
+// dati.js (#6913): con CLAUDE_CONFIG_DIR le note stanno lì, come per volta_note.py e per arturo note.
+export const cartellaNote = (claude) => `${claude}/data/note-finestra`;
+export function cartellaNota(claude, d = new Date()) {
   const quando = `${d.getFullYear()}-${due(d.getMonth() + 1)}-${due(d.getDate())}_${due(d.getHours())}-${due(d.getMinutes())}-${due(d.getSeconds())}`;
-  return `${cartellaNote(home)}/${quando}`;
+  return `${cartellaNote(claude)}/${quando}`;
 }
 
 // La cartella di un velo chiuso senza nota (Esc, annulla, o solo una risposta a una nota esistente): apriNota()
@@ -167,6 +168,7 @@ export const NOMI_ELEMENTO = {
   "volta-gesti-avviso": "Avviso dei comandi", "todo-vuoto": "Da fare vuoto", "partenza-titolo": "Titolo Da dove partire",
   "partenza-todo": "Todo da cui partire", "partenza-motivo": "Motivo della partenza",
   "benvenuto-titolo": "Titolo del benvenuto", "benvenuto-testo": "Testo del benvenuto", "b-nuova": "Nuova richiesta",
+  "benvenuto-base": "Cartella dei progetti", "base-campo": "Percorso della cartella dei progetti", "base-usa": "Usa questa cartella", "base-errore": "Errore della cartella dei progetti",
   "casa-tessere": "Elenco delle tessere", "casa-nuova": "Tessera Nuova richiesta",
   "barra-cima": "Cima della colonna", "casa-doppioni": "Cerca doppioni", "casa-vuoto": "Nessuna tessera",
   sposta: "Sposta la sessione", "testata-sintesi": "Sintesi della sessione", "testata-dove": "Dove gira la sessione", "sposta-in-corso": "Spostamento in corso",
@@ -188,6 +190,7 @@ export const NOMI_ELEMENTO = {
   "apri-skill": "Skill", "sk-elenco": "Elenco delle skill", "sk-categorie": "Categorie delle skill",
   "dp-elenco": "Coppie di doppioni", "dp-scartate": "Coppie scartate", "nuovo-aggiungi": "Aggiungi", "cambio-fai": "Conferma",
   "imp-versione": "Versione di Volta", "imp-grandezza": "Grandezza del testo", "imp-interlinea": "Interlinea del testo", "imp-contrasto": "Contrasto del testo", "note-elenco": "Elenco delle note", "settimana-elenco": "Elenco della settimana",
+  "ms-ramo": "Ramo della sessione", "ms-cartella": "Cartella della sessione",
   "sposta-tutto-etichetta": "Sposta tutto su", "sposta-tutto": "Sposta tutto su",
   "un-chiudi": "Chiudi", "un-indietro": "Scegli un altro progetto", "un-vai": "Unisci",
   "lt-chiudi": "Chiudi", "lt-indietro": "Scegli un altro progetto", "lt-vai": "Unisci o elimina il lotto", "lt-righe": "Progetti del lotto",
