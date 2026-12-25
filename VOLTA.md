@@ -451,7 +451,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   ferma quando ogni todo è fatto con la sua prova o aspetta la persona. Riceve solo i numeri dei todo, mai i titoli
   (#6898). Una sessione già aperta non si usa: `/goal` ne occupa una intera e toglie l'obiettivo che avesse già. Se la
   sessione non nasce i todo tornano da fare e restano scelti. `/goal` vuole una cartella fidata, come `claude --bg`.
-  Evento d'uso `piano` (partito, fallito). Banco HZ363.
+  Evento d'uso `piano` (partito, fallito). Quando la sessione è nata un avviso dice progetto, macchina e scheda, e il
+  clic la porta davanti: la scheda nasce dietro se intanto guardi altro, e resta coperta dal Direttore (#7825). Banco
+  HZ363 e HZ380, scenario S14.
 - Lavoraci mentre nasce una sessione del progetto, o prima che l'elenco la porti (#7817): il todo la aspetta e va lì, non
   ne nasce una seconda (`aspettaNascita` e `nonElencate` di `aperture.js`). Banco HZ381, scenario S15.
 - Cerca doppioni (21/11/2026, #6188): nella schermata Progetti (⌘T), accanto al titolo, il pulsante "Cerca

@@ -145,11 +145,16 @@ async function aspettaDavanti(indirizzo) {
 // "Lavoraci con un piano" del pannello Da fare (24/12/2026): sempre una sessione nuova, anche con una già aperta sul
 // progetto. L'obiettivo di /goal occupa la sessione fino alla fine, e toglierebbe quello che ci fosse già.
 // Torna { ok, id } o { errore, id? }: con l'id la sessione è nata, anche se la sua scheda non si apre.
-export function apriPiano(nome, ids) {
+// Un avviso dice scheda, progetto e macchina, e col clic la porta davanti (#7825): la scheda nasce dietro se nel
+// frattempo ne hai guardata un'altra (apriSessione).
+export async function apriPiano(nome, ids) {
   nome = canonico(nome);
   const d = dove();
   const sua = d === "qui" ? macchinaDelProgetto(shared("arturo.progetti")?.[nome]?.macchine, shared("arturo.volta.macchine")) : null;
-  return nasciSu(sua ?? d, testoObiettivo(nome, ids), nome, ids.length === 1 ? `Piano sul todo #${ids[0]}` : `Piano su ${ids.length} todo`);
+  const host = sua ?? d, scheda = ids.length === 1 ? `Piano sul todo #${ids[0]}` : `Piano su ${ids.length} todo`;
+  const r = await nasciSu(host, testoObiettivo(nome, ids), nome, scheda);
+  if (r.ok) notify({ title: "Il piano è partito", body: `${nomeProgettoDi(nome)} · ${nomeMacchina(host)}, nella scheda "${scheda}". Clicca per aprirla.`, level: "info", ...alClic({ host, id: r.id }) });
+  return r;
 }
 
 // Il clic sul gruppo di un progetto nella colonna di Volta (#6686, 26/11/2026): mostra come schede tutte le

@@ -1959,9 +1959,13 @@ def scenario_piano(b: Banco) -> None:
         if rc != 0:
             raise Errore("S14: il todo non si aggiunge: %s" % err[-200:])
     prima = len(b.nascite())
+    compito_nuovo(b, "%s: leggi intanto" % VINCITORE, "compito-r-progetto-%s" % VINCITORE)
+    b.tasto("cmd-enter")
+    altra = nata(b, prima + 1, VINCITORE, "leggi intanto")["id"]
+    b.aspetta(lambda: davanti(b.c) == altra, "la scheda di prima davanti", 45)
     compito_nuovo(b, "%s: apri il pannello" % VINCITORE, "compito-r-progetto-%s" % VINCITORE)
     b.tasto("cmd-enter")
-    nata(b, prima + 1, VINCITORE, "apri il pannello")
+    nata(b, prima + 2, VINCITORE, "apri il pannello")
     b.c_e("todo-titolo", "partenza", tetto=GIRO_BARRA + 30)
     b.aspetta(lambda: len(todo_in_vista(b)) >= 2, "due righe di todo oltre alla carta in cima", GIRO_BARRA + 30)
     b.non_c_e("scelta-piede")
@@ -1976,12 +1980,25 @@ def scenario_piano(b: Banco) -> None:
     b.clic("tt-%s" % righe[1])
     b.non_c_e("tb-%s" % righe[1])
     quante = len(b.nascite())
+    rallenta(b.c, nascita_dura=8)
     b.clic("scelta-piano")
     b.aspetta(lambda: len(b.nascite()) == quante + 1, "la sessione del piano")
     nata_ora = b.nascite()[-1]
     testo = str(nata_ora.get("prompt"))
     if nata_ora.get("progetto") != VINCITORE or not testo.startswith("/goal Piano su 2 todo del progetto %s." % VINCITORE) or "#%s" % righe[0] not in testo:
         raise Errore("S14: la sessione del piano è nata con: %s" % nata_ora)
+    # mentre nasce si guarda un'altra scheda: quella del piano resta dietro, e ci porta il clic sull'avviso (#7825)
+    b.clic("vr-qui-%s" % altra)
+    b.aspetta(lambda: davanti(b.c) == altra, "la scheda di prima davanti mentre il piano nasce", 6)
+    b.non_c_e("toast")
+    b.aspetta(lambda: toast(b), "l'avviso del piano partito")
+    if davanti(b.c) != altra:
+        raise Errore("S14: la scheda del piano è venuta davanti a quella che si guardava")
+    b.scatto("avviso-del-piano")
+    b.tasto("cmd-j")   # col Direttore aperto il clic lo toglie, o la scheda resterebbe coperta
+    b.c_e("todo-tutti")
+    b.clic("toast")
+    b.aspetta(lambda: davanti(b.c) == nata_ora["id"] and not b.visibile("todo-tutti"), "la scheda del piano davanti dopo il clic sull'avviso", 45)
     b.non_c_e("scelta-piede")
     b.scatto("piano-partito")
     b.aspetta(lambda: any(e.get("azione") == "partito" for e in b.registro("piano")), "l'evento del piano", ATTESA_REGISTRO)
@@ -2085,6 +2102,8 @@ VELENI = (
     ("s12", "volta.js", "    cx.timer.every(OGNI_AGENTI, (cx) => this.guardaAgenti(cx));\n", "", "attesa \"lavora\" da Herdr"),
     ("s12", "volta.js", "      this.dati = this.dalVivo(this.dati);\n", "", "dopo il giro della sonda la riga"),
     ("s14", "todo.js", ".on_click((_e, cx) => this.scegli(item, cx))\n      .when(this.sceglibile(item), (el) => el.cursor_pointer())\n      .when(scelto || sopra", ".when(scelto || sopra", "scelta-piede"),
+    ("s14", "aperture.js", ", ...alClic({ host, id: r.id }) });", " });", "la scheda del piano davanti"),
+    ("s14", "barra.js", '    if (c === "volta") terminale();\n', "", "la scheda del piano davanti"),
     ("s15", "aperture.js", "[...elenco, ...nuove]", "elenco", "una seconda sessione"),
     ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
     ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),

@@ -141,6 +141,8 @@ export class Barra {
   // Esegue un comando già letto da instrada(). Niente await: i lunghi passano da lungo().
   comando({ verbo, arg }, cx) {
     const c = verbo;
+    // aprire una sessione toglie il Direttore o le tessere, che la coprirebbero: il clic su un avviso arriva da lì (#7825)
+    if (c === "volta") terminale();
     if (c === "ci-sei") setShared("arturo.barra.viva", Date.now());
     else if (c === "apri") apriFinestra();
     else if (c === "progetto") { if (arg) this.lungo(c, cx, () => apri(arg)); }
