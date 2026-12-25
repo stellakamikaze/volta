@@ -40,6 +40,9 @@ trova.
 - `test-volta-prova.py` prende il turno della finestra, fino a 5 minuti: lancialo da solo, non dentro `insieme.py`.
 - Prima di lanciare cerca con grep, nei `VELENI` dei banchi e di `prova-dal-vero.py`, le righe che hai cambiato: un
   veleno che cita il testo di prima esce rosso con "senza testo".
+  Una riga di `volta_mod.py` la citano anche `test_herdr.py` e `test-volta-beta.py`.
+- Windows: `gh workflow run volta.yml -R stellakamikaze/volta --ref <ramo> -f sistema=windows` lancia i banchi Python su
+  sei computer di GitHub. Serve se cambi un ramo di Windows o un caso che lì si salta; i dettagli stanno in `VOLTA.md`.
 - Una correzione porta un caso nuovo che esce rosso sul codice di prima, e il suo veleno
   (`--solo HZnnn --avvelena`). Un veleno che dice "NON ATTACCA" vuol dire che il caso non prova niente.
 
