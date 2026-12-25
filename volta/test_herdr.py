@@ -8192,8 +8192,8 @@ def hz143(repo: Path, casa: Path) -> str | None:
     node = shutil.which("node")
     if not node:
         return None
-    for n in ("sessioni", "comandi"):
-        shutil.copyfile(mod / f"{n}.js", casa / f"{n}.mjs")
+    copia_sessioni(mod, casa / "sessioni.mjs")
+    shutil.copyfile(mod / "comandi.js", casa / "comandi.mjs")
     (casa / "prova.mjs").write_text(PROVA_GESTI_CODA, encoding="utf-8")
     r = subprocess.run([node, str(casa / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=30)
     if r.returncode != 0:
@@ -9138,8 +9138,9 @@ def hz77(repo: Path, casa: Path) -> str | None:
                   "    this.avvisa(s, ALTROVE, cx, ALTROVE_MS);\n    return true;\n  }"):
         if pezzo not in volta_js:
             return f"volta.js senza {pezzo[:70]}"
-    # dal taglio a mixin (#5585) gli import stanno in volta.js e in congedo.js: conta che ogni nome arrivi da dati.js
-    importati = {n.strip() for g in re.findall(r'import \{([^}]*)\} from "\./dati\.js";', volta_js) for n in g.split(",")}
+    # dal taglio a mixin (#5585) gli import stanno in volta.js e in congedo.js: conta che ogni nome arrivi da dati.js, o da
+    # un modulo nato da lui (#7027)
+    importati = {n.strip() for g, da in re.findall(r'import \{([^}]*)\} from "\./([\w-]+\.js)";', volta_js) if da in FAMIGLIA["dati.js"] for n in g.split(",")}
     manca = [n for n in ("esito", "altrove", "stacca", "schedeAgganciate", "congedaSessione") if n not in importati]
     if manca:
         return f"volta.js non importa da dati.js: {manca}"
@@ -9942,8 +9943,8 @@ def hz86(repo: Path, casa: Path) -> str | None:
     node = shutil.which("node")
     if not node:
         return None
-    for nome in ("sessioni", "comandi"):
-        shutil.copyfile(mod / f"{nome}.js", casa / f"{nome}.mjs")
+    copia_sessioni(mod, casa / "sessioni.mjs")
+    shutil.copyfile(mod / "comandi.js", casa / "comandi.mjs")
     r = subprocess.run([node, "--input-type=module", "-e",
                         PROVA_GIRO % (json.dumps((casa / "sessioni.mjs").as_uri()), json.dumps((casa / "comandi.mjs").as_uri()))],
                        capture_output=True, text=True, timeout=30)
@@ -11235,8 +11236,8 @@ def hz101(repo: Path, casa: Path) -> str | None:
     node = shutil.which("node")
     if not node:
         return None
-    for nome in ("sessioni", "comandi"):
-        shutil.copyfile(mod / f"{nome}.js", casa / f"{nome}.mjs")
+    copia_sessioni(mod, casa / "sessioni.mjs")
+    shutil.copyfile(mod / "comandi.js", casa / "comandi.mjs")
     r = subprocess.run([node, "--input-type=module", "-e",
                         PROVA_ACCESA % (json.dumps((casa / "sessioni.mjs").as_uri()), json.dumps((casa / "comandi.mjs").as_uri()))],
                        capture_output=True, text=True, timeout=30)
@@ -11685,8 +11686,8 @@ def hz104(repo: Path, casa: Path) -> str | None:
     node = shutil.which("node")
     if not node:
         return None
-    for nome in ("sessioni", "comandi"):
-        shutil.copyfile(mod / f"{nome}.js", casa / f"{nome}.mjs")
+    copia_sessioni(mod, casa / "sessioni.mjs")
+    shutil.copyfile(mod / "comandi.js", casa / "comandi.mjs")
     r = subprocess.run([node, "--input-type=module", "-e",
                         PROVA_SPOSTA_TUTTO % (json.dumps((casa / "sessioni.mjs").as_uri()), json.dumps((casa / "comandi.mjs").as_uri()))],
                        capture_output=True, text=True, timeout=30)
@@ -13649,7 +13650,7 @@ def hz150(repo: Path, casa: Path) -> str | None:
     """Una sessione di prova (nome prova-) si chiude senza /fine e poi si elimina (#5877, 17/11/2026)."""
     mod = repo / "shared/volta/mods/arturo"
     volta = classe_volta(mod)
-    if not re.search(r"import \{[^}]*\bdiProva\b[^}]*\} from \"\./sessioni\.js\"", volta) \
+    if not re.search(r"import \{[^}]*\bdiProva\b[^}]*\} from \"\./congedo-logica\.js\"", volta) \
             or 'diProva(s) ? "è una prova, la elimino."' not in volta:
         return "la chiusura automatica di volta.js non riconosce una sessione di prova"
     if '"nomeDato": s.get("nomeDato") if isinstance(s.get("nomeDato"), str) else "",' not in (mod / "volta_sonda.py").read_text(encoding="utf-8"):
@@ -17234,7 +17235,8 @@ def hz187(repo: Path, casa: Path) -> str | None:
     for tornato in ("export function doppioni(", "export function segniDoppione(", "export function vincitoreProposto(", "doppioniACedere", "export const guscio"):
         if tornato in testo:
             return f"doppioni.js calcola di nuovo le coppie ({tornato}): il calcolo è di arturo progetti doppioni (bin/doppioni.py di Arturo)"
-    for nome in ("doppioni", "sessioni", "comandi"):
+    copia_sessioni(mod, casa / "sessioni.mjs")
+    for nome in ("doppioni", "comandi"):
         shutil.copyfile(mod / f"{nome}.js", casa / f"{nome}.mjs")
     (casa / "prova.mjs").write_text(PROVA_DOPPIONI, encoding="utf-8")
     r = subprocess.run([node, str(casa / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=30)
@@ -24776,7 +24778,7 @@ def hz325(repo: Path, casa: Path) -> str | None:
     m.mkdir()
     mod_dati(repo, m)
     cs = (mod / "codasposta.js").read_text(encoding="utf-8").replace('from "herdr";', 'from "./herdr.mjs";')
-    (m / "codasposta.mjs").write_text(re.sub(r'from "\./(\w+)\.js";', r'from "./\1.mjs";', cs), encoding="utf-8")
+    (m / "codasposta.mjs").write_text(re.sub(r'from "\./(sessioni|dati|sposta|spostamento)\.js";', r'from "./\1.mjs";', cs), encoding="utf-8")
     (m / "sposta.mjs").write_text('export { alLavoro, nonSiSposta, spostabili } from "./sessioni.mjs";\n', encoding="utf-8")
     (m / "spostamento.mjs").write_text(SPOSTAMENTO_FINTO, encoding="utf-8")
     (m / "prova.mjs").write_text(PROVA_CODA_VOLO, encoding="utf-8")
