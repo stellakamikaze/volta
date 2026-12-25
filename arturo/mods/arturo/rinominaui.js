@@ -1,5 +1,5 @@
 // Il dialogo "Rinomina progetto" (#6681, passo 4): si apre dal menu della tessera, dalla barra della selezione di
-// ⌘T (casa.js) o con "arturo.rinomina-<slug>". Un campo col nome nuovo, controllato da rinominaDa di sessioni.js
+// ⌘T (casa.js) o con "arturo.rinomina-<slug>". Un campo col nome nuovo, controllato da rinominaDa di progetti-logica.js
 // (gli stessi rifiuti di Nuovo progetto, più lo stesso nome e Miscellanea). Il primo pulsante chiede ad Arturo
 // cosa cambierebbe (rinominaProgetto con `prova`, arturo progetti rinomina … --prova) e lo mostra; il secondo è
 // il sì della persona e rinomina davvero. Un progetto con la sua cartella nella base Arturo lo rifiuta, e il
@@ -13,7 +13,8 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared, setShared, notify } from "herdr";
 import { ICONA } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
-import { rinominaDa, nomeNuovo, nomeProgetto, slug, COMANDO_RILEGGI_PROGETTI } from "./sessioni.js";
+import { rinominaDa, COMANDO_RILEGGI_PROGETTI } from "./progetti-logica.js";
+import { nomeNuovo, nomeProgetto, slug } from "./sessioni.js";
 import { rinominaProgetto, titoloProgetto, frasiRinomina } from "./operazioni.js";
 
 // Uno solo aperto.

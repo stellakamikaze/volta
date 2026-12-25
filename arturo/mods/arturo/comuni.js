@@ -5,10 +5,14 @@ import { h_flex, v_flex } from "gpui-base";
 import { theme, props, openOverlay, closeOverlay, window, exec, home, shared, setShared, notify, run, settings, appHome, readTextFile, writeTextFile, layout } from "herdr";
 import * as herdr from "herdr";
 import { cartellaNota, SCATTA } from "./nota.js";
-import { ARTURO_APPESO, altreMacchine, annota, casaClaude, config, dove, nomeMacchina, registra } from "./dati.js";
+import { ARTURO_APPESO, casaClaude, config } from "./config.js";
+import { altreMacchine, dove } from "./terminali.js";
+import { annota, registra } from "./registro.js";
+import { nomeMacchina } from "./dati.js";
 import { inNascita } from "./aperture.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
-import { MODI, rigaMod, statoUso, inMuto, conMuto, conOpzione, sceltaAccanto, conMisura, misuraAccanto, tettoDi } from "./sessioni.js";
+import { MODI, rigaMod, statoUso, inMuto, conMuto, conOpzione, sceltaAccanto, conMisura, misuraAccanto } from "./sessioni.js";
+import { tettoDi } from "./tetti.js";
 
 export const ICONA = (nome) => `mods/workspace-chrome/${nome}.svg`;
 

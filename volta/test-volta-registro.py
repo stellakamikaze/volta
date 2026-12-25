@@ -11,7 +11,7 @@ RG03 tenuta: alla prima scrittura del giorno i file oltre TENUTA giorni si tolgo
 RG04 riassunto: volte, errori, mediana e p95 col rango più vicino, messaggi più frequenti; --ore lascia
      fuori le righe vecchie; --json dà lo stesso in JSON.
 RG05 registra() non solleva quando la cartella non si crea.
-RG06 lottiRegistro di dati.js (node): ogni lotto sotto il tetto, l'ordine tenuto, un evento troppo lungo
+RG06 lottiRegistro di registro.js (node): ogni lotto sotto il tetto, l'ordine tenuto, un evento troppo lungo
      scartato. Senza node il caso si salta.
 RG08 riassunto --tutte: questa macchina più quelle collegate di hc machine ls, lette con hc exec; una
      macchina scollegata dice perché; il riassunto di un'altra macchina non cita la cartella di questa. La riga
@@ -25,7 +25,7 @@ RG10 livello (step 7, 18/11/2026): una riga senza livello lo prende dall'esito (
      tiene avvisi ed errori, anche delle righe di prima senza il campo; un livello sconosciuto esce 2.
 RG11 le macchine spente di un giro (#7317, 12/12/2026): la sonda le scrive come testo e il campo spente entra nel
      registro; prima era una lista, e pulisci() la scartava.
-RG13 svuotaRegistro di dati.js (node, #7036 P9): venti battiti da 30 s con le sole righe di routine del giro fanno
+RG13 svuotaRegistro di registro.js (node, #7036 P9): venti battiti da 30 s con le sole righe di routine del giro fanno
      un lancio di Python ogni 10 minuti, non uno a battito; un gesto, un avviso o un giro in errore partono al
      primo battito con le righe in coda; una coda di 150 righe parte prima. Nessuna riga persa.
 """
@@ -193,11 +193,11 @@ def rg06(mod: Path, tmp: Path) -> str | None:
         return None
     (tmp / "herdr.mjs").write_text("export const exec = async () => ({ code: 0 }); export const appHome = () => '/x';\n"
                                    "export const shared = () => null; export const setShared = () => {};\n", encoding="utf-8")
-    # dati.js importa molti nomi da herdr: il banco prende solo il pezzo del registro
-    testo = (mod / "dati.js").read_text(encoding="utf-8")
+    # registro.js importa da herdr, config.js e tetti.js: il banco prende solo il pezzo del registro
+    testo = (mod / "registro.js").read_text(encoding="utf-8")
     inizio, fine = testo.find("const REGISTRO_LOTTO"), testo.find("export async function svuotaRegistro")
     if inizio < 0 or fine < 0:
-        return "dati.js non ha più REGISTRO_LOTTO e svuotaRegistro"
+        return "registro.js non ha più REGISTRO_LOTTO e svuotaRegistro"
     (tmp / "registro.mjs").write_text(testo[inizio:fine], encoding="utf-8")
     p = tmp / "prova.mjs"
     p.write_text(PROVA_LOTTI, encoding="utf-8")
@@ -424,10 +424,10 @@ def rg13(mod: Path, tmp: Path) -> str | None:
     node = shutil.which("node")
     if not node:
         return None
-    testo = (mod / "dati.js").read_text(encoding="utf-8")
+    testo = (mod / "registro.js").read_text(encoding="utf-8")
     inizio, fine = testo.find("const REGISTRO_LOTTO"), testo.find("// L'orologio del mod")
     if inizio < 0 or fine < inizio:
-        return "dati.js non ha più il pezzo del registro"
+        return "registro.js non ha più il pezzo del registro"
     (tmp / "registro.mjs").write_text(
         "const exec = async (_py, a) => { lanci.push(JSON.parse(a[a.length - 1])); return { code: 0 }; };\n"
         "const appHome = () => '/x', entroDi = () => [], tettoDi = () => 60000;\n" + testo[inizio:fine], encoding="utf-8")
@@ -448,10 +448,10 @@ CASI = {"RG13": rg13, "RG12": rg12, "RG08": rg08, "RG01": rg01, "RG02": rg02, "R
 
 R = MOD + "/volta_registro.py"
 VELENI = [
-    ("RG13", MOD + "/dati.js", "  if (!daScrivere(codaRegistro)) return;\n", "  if (!codaRegistro.length) return;\n"),
-    ("RG13", MOD + "/dati.js", "ora - coda[0].t >= ROUTINE_MS ||", "false ||"),
-    ("RG13", MOD + "/dati.js", "coda.length >= ROUTINE_RIGHE ||", "false ||"),
-    ("RG13", MOD + "/dati.js", '!(e.evento === "giro" && e.esito === "ok")', '!(e.evento === "giro")'),
+    ("RG13", MOD + "/registro.js", "  if (!daScrivere(codaRegistro)) return;\n", "  if (!codaRegistro.length) return;\n"),
+    ("RG13", MOD + "/registro.js", "ora - coda[0].t >= ROUTINE_MS ||", "false ||"),
+    ("RG13", MOD + "/registro.js", "coda.length >= ROUTINE_RIGHE ||", "false ||"),
+    ("RG13", MOD + "/registro.js", '!(e.evento === "giro" && e.esito === "ok")', '!(e.evento === "giro")'),
     ("RG12", R, "max_workers=max(1, len(lista))", "max_workers=1"),
     ("RG12", R, ' if vs.dorme(m["nome"]) else entro', " if False else entro"),
     ("RG01", R, "        if v is None or isinstance(v, (dict, list)):\n", "        if False:\n"),
@@ -463,8 +463,8 @@ VELENI = [
     ("RG04", R, "    return s[min(len(s) - 1, max(0, math.ceil(q * len(s)) - 1))] if s else 0", "    return s[min(len(s) - 1, int(q * len(s)))] if s else 0"),
     ("RG04", R, "            if t >= dal and livello(d) >= soglia:\n", "            if livello(d) >= soglia:\n"),
     ("RG05", R, "    except (OSError, ValueError, TypeError):\n        return 0", "    except ValueError:\n        return 0"),
-    ("RG06", MOD + "/dati.js", "    if (n + l > tetto) { lotti.push(lotto); lotto = []; n = 2; }\n", ""),
-    ("RG06", MOD + "/dati.js", "    if (l + 2 > tetto) continue;", "    if (false) continue;"),
+    ("RG06", MOD + "/registro.js", "    if (n + l > tetto) { lotti.push(lotto); lotto = []; n = 2; }\n", ""),
+    ("RG06", MOD + "/registro.js", "    if (l + 2 > tetto) continue;", "    if (false) continue;"),
     ("RG07", MOD + "/volta_sonda.py", '        if ev:  # il registro (#5549): le chiamate a hc che scadono\n', "        if False:\n"),
     ("RG07", MOD + "/volta_sonda.py", '        prog = " " + os.path.basename(resto[i])', '        prog = " " + resto[i]'),
     ("RG08", R, '        if m.get("stato") != "connected":\n', '        if False:\n'),

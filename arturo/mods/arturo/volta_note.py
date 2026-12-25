@@ -200,7 +200,7 @@ def lotti(pacco, limite=None):
         yield lotto
 
 
-ATTESA_GIRO = FASI["giro_note"]  # tutto il giro: sta sotto il tetto "note" di TETTI (sessioni.js)
+ATTESA_GIRO = FASI["giro_note"]  # tutto il giro: sta sotto il tetto "note" di TETTI (tetti.js)
 ATTESA_CHIAMATA = FASI["chiamata_note"]  # una chiamata a un'altra macchina
 RANGO = {"aperta": 0, "presa": 1, "risolta": 2, "scartata": 2}
 CHIUSURA = ("stato", "chiusa_quando", "riassunto", "motivo")

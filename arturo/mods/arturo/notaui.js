@@ -8,8 +8,10 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, notify, setShared, shared, spaces, readTextFile, writeTextFile, layout, focused, panes, hc,
   exec } from "herdr";
-import { todo, gestoNota, config, casaClaude, eProgetto } from "./dati.js";
-import { assistente, nomeVisto, sa, tettoDi } from "./sessioni.js";
+import { todo, gestoNota, eProgetto } from "./dati.js";
+import { config, casaClaude } from "./config.js";
+import { assistente, nomeVisto, sa } from "./sessioni.js";
+import { tettoDi } from "./tetti.js";
 import { segnoNota, tasti } from "./comuni.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE } from "./misure.js";
 import { nota, progettoNota, evidenza, misureDaLayout, ultimeRighe, TIPI, TIPO_PREDEFINITO, etichettaTipo,

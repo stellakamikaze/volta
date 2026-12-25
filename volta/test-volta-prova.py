@@ -112,7 +112,7 @@ def righe(file: Path) -> list:
 
 
 def aggancia(argv, ident) -> bool:
-    """Volta riconosce in `argv` l'aggancio della sessione `ident`: la regola di `dentro` in sessioni.js
+    """Volta riconosce in `argv` l'aggancio della sessione `ident`: la regola di `dentro` in aggancio.js
     (agganciata), "attach <id>" dentro la riga della shell."""
     pid = re.sub(r"[^\w-]", "", str(ident))
     return isinstance(argv, list) and bool(pid) and any(isinstance(a, str) and re.search(r"\battach['\"]?\s+['\"]?%s\b" % pid, a) for a in argv)

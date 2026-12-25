@@ -19,7 +19,8 @@ import { progettiMemoria } from "./dati.js";
 import { ICONA } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, ICONA_MISURA } from "./misure.js";
 import { aParole, alContrario, dopoProva, dopoUnione, unioneInCorso } from "./doppioni.js";
-import { comandoUnisciProva, comandoUnisciVai, comandoScartaDoppione, comandoRiprendiDoppione, impostaProgetti, nomeProgetto, slug } from "./sessioni.js";
+import { comandoUnisciProva, comandoUnisciVai, comandoScartaDoppione, comandoRiprendiDoppione } from "./progetti-logica.js";
+import { impostaProgetti, nomeProgetto, slug } from "./sessioni.js";
 import { doppioniScartati, cercaDoppioni, aspettaRimessa, unione } from "./operazioni.js";
 
 // Ogni quanto il dialogo guarda l'esito dell'unione che la barra sta facendo.

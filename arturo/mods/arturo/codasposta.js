@@ -2,9 +2,11 @@
 // che sposta una sessione alla volta, gli spostamenti rimasti in volo da una ricarica, e le carte della Coda
 // con le righe dell'Orchestratore in shared. Metodi di Volta: volta.js li mette sulla classe.
 
-import { VOLO_FRESCO_MS, carte, chiave, conCapo, esitoSposta, fondiDoppie, ordineCoda, rigaMisura, righeOrchestra, riprovaSposta, senzaRisposte, senzaScartate, siOggi, statoGiudice, statoMacchine, titolo, voloSposta } from "./sessioni.js";
+import { VOLO_FRESCO_MS, chiave, esitoSposta, riprovaSposta, titolo, voloSposta } from "./sessioni.js";
+import { carte, conCapo, fondiDoppie, ordineCoda, rigaMisura, righeOrchestra, senzaRisposte, senzaScartate, siOggi, statoGiudice, statoMacchine } from "./coda-logica.js";
 import { alLavoro, nonSiSposta, spostabili } from "./sposta.js";
-import { esito, nomeMacchina } from "./dati.js";
+import { esito } from "./config.js";
+import { nomeMacchina } from "./dati.js";
 import { notify, readTextFile, setShared, shared } from "herdr";
 import { riprendiSposta, spostaSessione, spostamentiInVolo, togliVolo, tracciaSposta } from "./spostamento.js";
 

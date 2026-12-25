@@ -82,7 +82,7 @@ def app_home():
 
 
 def cache():
-    """La cartella di Volta, come cache() di volta_mod.py e cacheVolta() di dati.js."""
+    """La cartella di Volta, come cache() di volta_mod.py e cacheVolta() di config.js."""
     if os.environ.get("VOLTA_CACHE"):
         return os.environ["VOLTA_CACHE"]
     serie = os.path.join(os.path.expanduser("~"), ".config", "herdr-app")
@@ -115,7 +115,7 @@ def taglia(t, n):
 
 def con_path():
     """L'ambiente dei figli: launchd dà un PATH minimo, e arturo, claude e hc stanno in ~/.local/bin o in Homebrew.
-    PROJECTS_BASE è la cartella dei progetti di arturo.json, come conBase() di dati.js (#7598)."""
+    PROJECTS_BASE è la cartella dei progetti di arturo.json, come conBase() di config.js (#7598)."""
     env = dict(os.environ)
     base = (leggi_json(os.path.join(app_home(), "arturo.json"), {}) or {}).get("base")
     if isinstance(base, str) and base:
@@ -141,22 +141,26 @@ def con_bin(radice):
 
 def argv_arturo():
     """Il comando di Arturo di arturo.json. Il lanciatore `python3 -c` guarda solo il file del plugin: se lì Arturo
-    non c'è, vale la voce del plugin e poi il clone in ~/.claude (#7161), come comandoVero() di dati.js."""
+    non c'è, vale la voce del plugin e poi il clone in ~/.claude (#7161), come comandoVero() di config.js. Il file e la
+    voce stanno in CLAUDE_CONFIG_DIR, se c'è: il lanciatore non la guarda, e lì si chiama il bin da qui (#7848)."""
     c = leggi_json(os.path.join(app_home(), "arturo.json"), {}) or {}
     a = c.get("arturo")
     if isinstance(a, list) and a and all(isinstance(x, str) for x in a):
         if "-c" in a:
             claude = os.path.join(os.path.expanduser("~"), ".claude")
+            scelta = os.path.expanduser(os.environ.get("CLAUDE_CONFIG_DIR") or claude)
             try:
-                with open(os.path.join(claude, "arturo", "radice"), encoding="utf-8") as fh:
+                with open(os.path.join(scelta, "arturo", "radice"), encoding="utf-8") as fh:
                     dal_file = con_bin(fh.read().strip())
             except (OSError, ValueError):
                 dal_file = ""
             try:
-                voce = leggi_json(os.path.join(claude, "plugins", "installed_plugins.json"), {})["plugins"]["arturo@arturo"][0]["installPath"]
+                voce = leggi_json(os.path.join(scelta, "plugins", "installed_plugins.json"), {})["plugins"]["arturo@arturo"][0]["installPath"]
             except (KeyError, IndexError, TypeError):
                 voce = ""
             altro = "" if dal_file else con_bin(voce) or con_bin(claude)
+            if dal_file and os.path.normpath(scelta) != os.path.normpath(claude):
+                altro = dal_file
             if altro:
                 return [os.path.expanduser(a[0]), altro]
         return [os.path.expanduser(x) for x in a]
@@ -205,7 +209,7 @@ def leggi_todo(avvisi):
 # Un passo col modello sulle carte nuove dell'ora: claude -p sul modello di punta, senza strumenti (i flag
 # di arturo-ciclo-lunedi.sh). Per ogni carta nuova: un riassunto di una riga, la raccomandazione se manca,
 # la carta doppia da fondere e il segno "reversibile: la fa Claude". Il segno non agisce: la carta
-# mostra "Lascia a Claude" come prima opzione (sessioni.js conCapo). Una carta già giudicata con lo stesso
+# mostra "Lascia a Claude" come prima opzione (coda-logica.js conCapo). Una carta già giudicata con lo stesso
 # testo non torna al modello: la memoria sta in capo-giudizi.json.
 
 def file_sessioni():

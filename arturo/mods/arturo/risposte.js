@@ -1,11 +1,17 @@
 // Le risposte di Volta alle sessioni: il nome e /inizio portati in Claude Code, la risposta della Coda e
 // della checklist nella scheda o in background, Approva e Nega sui permessi, la ripresa da sola, il giudice
 // dei permessi e il registro delle carte (volta_carte.py). Lo chiamano la Coda e la colonna di volta.js.
-// Staccato da dati.js il 27/11/2026 (#5585): dati.js resta la base (config, schede, registro).
+// Staccato da dati.js il 27/11/2026 (#5585): dati.js resta la base, con config.js, terminali.js e registro.js.
 
 import { exec, appHome, hc, terminals } from "herdr";
-import { attachLocale, percorsoWindows, claudeDavanti, casellaVuota, daIniziare, eraSuggerimento, nonForzare, PROVA_SUGGERIMENTO, testoCasella, daPortare, dialogoPermesso, entroDi, percheNonEntra, permessoCombacia, tettoDi } from "./sessioni.js";
-import { altreMacchine, cambiaSessione, config, esito, nomeMacchina, nuda, pausa, terminaliDi } from "./dati.js";
+import { attachLocale, percorsoWindows } from "./aggancio.js";
+import { claudeDavanti, daIniziare, daPortare } from "./sessioni.js";
+import { casellaVuota, eraSuggerimento, nonForzare, PROVA_SUGGERIMENTO, testoCasella, dialogoPermesso, percheNonEntra, permessoCombacia } from "./coda-logica.js";
+import { entroDi, tettoDi } from "./tetti.js";
+import { altreMacchine, nuda, terminaliDi } from "./terminali.js";
+import { cambiaSessione, nomeMacchina } from "./dati.js";
+import { config, esito } from "./config.js";
+import { pausa } from "./registro.js";
 
 // Porta in Claude Code il nome scritto dalla persona: /rename nella scheda della sessione, così il
 // nome compare anche in claude agents e in /resume. Solo se la sessione è ferma (daPortare), ha una
@@ -18,7 +24,7 @@ import { altreMacchine, cambiaSessione, config, esito, nomeMacchina, nuda, pausa
 export const PORTA_MS = 5 * 60 * 1000;
 const portati = new Map(); // sessionId → { nome, quando }
 
-// La casella mostra solo il suggerimento grigio di Claude Code (eraSuggerimento di sessioni.js)? Scrive la
+// La casella mostra solo il suggerimento grigio di Claude Code (eraSuggerimento di coda-logica.js)? Scrive la
 // lettera di prova, rilegge e la toglie: con una bozza vera la casella torna com'era. Torna true se era vuota.
 // Il backspace parte anche se la rilettura lancia (rev-5/12): senza, la "x" restava nella bozza.
 async function soloSuggerimento(a, schermo) {
@@ -159,7 +165,7 @@ export async function congedaDalVivo(s, testo) {
   }
 }
 
-// Quante schede di questa finestra mostrano la sessione: per canaleRisposta() di sessioni.js.
+// Quante schede di questa finestra mostrano la sessione: per canaleRisposta() di coda-logica.js.
 export const schedeRisposta = (s) => terminaliDi(s).length;
 
 // La risposta della Coda alla sessione (#5721), sul canale scelto da canaleRisposta(): "scheda" la scrive
@@ -182,7 +188,7 @@ export async function rispondiSessione(s, testo, canale) {
 // Approva o Nega su una carta di permesso (#5501, step 4 del piano dell'Orchestratore, 22/11/2026). `scelta`:
 // "si" o "no". Cerca la scheda che mostra la sessione (volta.js la apre prima se manca: su un'altra macchina
 // compare quando il suo core risponde), legge lo schermo finché il dialogo arriva, controlla che chieda la
-// stessa cosa della carta (permessoCombacia di sessioni.js) e preme il numero di Yes o di No letto dallo
+// stessa cosa della carta (permessoCombacia di coda-logica.js) e preme il numero di Yes o di No letto dallo
 // schermo: il tasto sceglie subito, senza Invio (VOLTA.md, step 1). Poi rilegge: il dialogo deve essere
 // sparito. Ogni dubbio torna { errore } senza aver premuto niente. Torna { ok, tasto } | { errore }.
 export const PERMESSO_ENTRO_MS = 15000;
@@ -254,7 +260,7 @@ export async function riprendiDaSola(s, testo) {
   return { ...m, ...(mancata ? { mancata } : {}), tentativo: r.tentativo, canale };
 }
 
-// Una riga nel registro delle risposte (volta_carte.py risposta, rigaRisposta() di sessioni.js): per la
+// Una riga nel registro delle risposte (volta_carte.py risposta, rigaRisposta() di coda-logica.js): per la
 // misura delle raccomandazioni accettate. Una scrittura che non riesce non ferma la Coda.
 // Le carte scartate dalla Coda (16/11/2026): volta_carte.py le tiene in scartate.json accanto al registro.
 export async function scartaCarta(chiaveCarta, quando) {

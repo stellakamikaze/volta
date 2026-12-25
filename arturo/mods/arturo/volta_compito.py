@@ -1,7 +1,7 @@
 """Volta: il progetto di un compito nuovo, chiesto a un modello piccolo (⌘N, #6186, 20/11/2026).
 
 Il dialogo del compito (compito.js) propone il progetto dalle parole del testo (progettoProbabile di
-sessioni.js). Quando il testo non nomina nessun progetto, dopo un secondo di pausa chiede qui: un giro di
+compito-logica.js). Quando il testo non nomina nessun progetto, dopo un secondo di pausa chiede qui: un giro di
 `claude -p --model haiku` senza strumenti, hook, MCP, CLAUDE.md e memoria, come hooks/titolo-sessione.py
 della config. La risposta vale solo se è lo slug di un progetto dell'elenco.
 
@@ -22,10 +22,10 @@ import sys
 # Niente .pyc nella cartella del mod: Herdr ricarica il mod a ogni file nuovo (#5556, come volta_note.py).
 sys.dont_write_bytecode = True
 
-TETTO = 25            # secondi per la risposta del modello; Volta lo dà con --entro ("compito" in TETTI di sessioni.js)
+TETTO = 25            # secondi per la risposta del modello; Volta lo dà con --entro ("compito" in TETTI di tetti.js)
 PROGETTI_MAX = 150    # righe dell'elenco date al modello
 RIGA_MAX = 120        # caratteri della riga di stato di un progetto
-TESTO_MAX = 1000      # caratteri del compito (TESTO_COMPITO_MAX di sessioni.js, lo lega HZ305)
+TESTO_MAX = 1000      # caratteri del compito (TESTO_COMPITO_MAX di compito-logica.js, lo lega HZ305)
 SLUG = re.compile(r"[a-z0-9][a-z0-9-]{0,59}")
 NESSUNO = "nessuno"
 ISTRUZIONE = (

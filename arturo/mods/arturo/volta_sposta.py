@@ -615,7 +615,7 @@ if not ok:
 esci(ok=True)
 '''
 
-# I tetti dello spostamento stanno in TETTI di sessioni.js (fasi): lo spostamento lavora staccato, senza
+# I tetti dello spostamento stanno in TETTI di tetti.js (fasi): lo spostamento lavora staccato, senza
 # la scadenza del comando, e ogni passo ha il suo.
 ATTESA_PACCO = vs.FASI["pacco"]
 

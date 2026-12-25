@@ -1,6 +1,6 @@
 // Volta nella barra: tutte le sessioni di Claude di tutte le macchine, per macchina o per
 // progetto. L'elenco lo scrive volta_sonda.py (accanto a questo file) in ~/.cache/volta/sessioni.json ogni 30 s
-// (una finestra di prova nella sua cartella di Herdr: cacheVolta() di dati.js, #5449),
+// (una finestra di prova nella sua cartella di Herdr: cacheVolta() di config.js, #5449),
 // con le macchine aggiunte a Herdr (#5172); un
 // clic aggancia la sessione in una scheda (claude attach, via ssh se è su un'altra macchina), o la
 // sposta prima in background se è aperta in un Terminale ed è ferma.
@@ -19,25 +19,26 @@
 // in ~/.cache/volta-davanti/davanti.json: le sessioni lo leggono prima di aprire una pagina (giraDavanti).
 
 import { exec, hc, readTextFile, writeTextFile, appHome, home, shared, setShared, watchFolder, notify, focused, terminals, spaces, window, setAgentOrder } from "herdr";
-import { gruppi, ordineGiro, statoGiro, passoGiro, GIRO_MS, sessioneDi, sessioneDavanti, titolo, clic, nuoveInAttesa, statiCorti, daPortare, daIniziare, nomeProgetto, progettoDi, chiusa, chiave, vociRipartenza, checklistMandata } from "./sessioni.js";
-import { entrate, fase, GUARDATA_OGNI_MS } from "./sessioni.js";
+import { gruppi, titolo, clic, nuoveInAttesa, statiCorti, daPortare, daIniziare, nomeProgetto, progettoDi, chiusa, chiave, vociRipartenza, checklistMandata, entrate, fase } from "./sessioni.js";
+import { ordineGiro, statoGiro, passoGiro, GIRO_MS, sessioneDi, sessioneDavanti, GUARDATA_OGNI_MS } from "./aggancio.js";
 import { segnaGuardata } from "./aperture.js";
-import { config, casaClaude, mostra, azioneSessione, esito, altrove, stacca, spazio } from "./dati.js";
-import { conFoto, scordaFoto } from "./dati.js";
-import { libero, schedeDi, cacheVolta, nomeMacchina, leggiNomiSchede, salvaNomiSchede, registra, svuotaRegistro, nuda, chiudibili, chiudiVuota } from "./dati.js";
+import { config, casaClaude, esito, cacheVolta } from "./config.js";
+import { mostra, altrove, stacca, conFoto, scordaFoto, schedeDi, nuda, chiudibili, chiudiVuota, nomeFile } from "./terminali.js";
+import { azioneSessione, spazio, libero, nomeMacchina, leggiNomiSchede, salvaNomiSchede, cartellaHandoff, creaCartella, leggiGiu, scriviGiu } from "./dati.js";
+import { registra, svuotaRegistro } from "./registro.js";
 import { giuDa, dimenticata, testoHandoff, promptRipresa } from "./sessioni.js";
-import { cartellaHandoff, nomeFile, creaCartella, leggiGiu, scriviGiu } from "./dati.js";
 import { luogoDiverso } from "./luogo.js";
 import { bersaglio, passo } from "./microfono.js";
 import { run, panes, agents } from "herdr";
-import { normalizza, VERSIONE_SESSIONI } from "./sessioni.js";
-import { uscenti, nascitePerAvviso, congediOrfani, tocca, idsDaRileggere, daRiagganciare, forseNuda, primeNude, uscitaIntatta, passoDavanti, shellPowerShell, daChiudereVuote, schedeSpente, SCHEDA, daAllineare, daRinominare } from "./sessioni.js";
-import { avvisoCore, conAgenti, firmaAgenti, conStatiHook, statiHookVivi } from "./sessioni.js";
-import { LETTURA_UF_MS, gruppiOrchestra } from "./sessioni.js";
+import { normalizza, VERSIONE_SESSIONI, uscenti, nascitePerAvviso, tocca, idsDaRileggere, avvisoCore, conAgenti, firmaAgenti, conStatiHook, statiHookVivi } from "./sessioni.js";
+import { congediOrfani } from "./congedo-logica.js";
+import { daRiagganciare, forseNuda, primeNude, uscitaIntatta, passoDavanti, shellPowerShell, daChiudereVuote, schedeSpente, SCHEDA, daAllineare, daRinominare } from "./aggancio.js";
+import { LETTURA_UF_MS, gruppiOrchestra } from "./coda-logica.js";
 import { apriSessione, spostaScheda, riprendiSu, riparteFila } from "./aperture.js";
 import { portaNome, portaInizio, leggiScartate } from "./risposte.js";
 import { scopriScheda } from "./casa.js";
-import { conArturo, tettoDi, entroDi, appesa, liberaAppese, lascia, dormito, dormitiDa, SPOSTA_MAX_MS, lavoriInCorso, occupatoDa } from "./sessioni.js";
+import { conArturo, SPOSTA_MAX_MS } from "./sessioni.js";
+import { tettoDi, entroDi, appesa, liberaAppese, lascia, dormito, dormitiDa, lavoriInCorso, occupatoDa } from "./tetti.js";
 import { congedo, OGNI_ANNULLO, DATI_VECCHI_MS } from "./congedo.js";
 import { codasposta, OGNI } from "./codasposta.js";
 import { giudice } from "./giudice.js";
@@ -52,7 +53,7 @@ const LETTURA_MS = 10000;
 const STATO_MS = 1000;
 // Lo stesso testo di sessioni.json si rielabora comunque dopo questo tempo (#7077): salvaHandoff dipende dall'ora.
 const RILEGGI_MS = 60000;
-// Ogni 30 s si guarda se il registro ha righe da scrivere (daScrivere di dati.js). Le note
+// Ogni 30 s si guarda se il registro ha righe da scrivere (daScrivere di registro.js). Le note
 // ogni 2 minuti (step 6, #5583): volta_note.py va su tutte le macchine insieme, e una nota nuova non ha fretta.
 const NOTE_MS = 120000, REGISTRO_MS = 30000;
 // L'ora di adesso come la scrive la sonda in `letto` (ora locale, "AAAA-MM-GGTHH:MM:SS").
@@ -85,7 +86,7 @@ const ALTROVE_MS = 20000;
 // è "warning", il colore di chi aspetta: "info" dava il blu di chi lavora (#6926).
 const avvisaAspetta = (s) => notify({ title: `${titolo(s)} ti aspetta`, body: `Su ${s.macchina}. Clicca per aprirla.`, level: "warning",
   action: { name: `arturo.volta-${chiave(s)}` } });
-// Il tetto di ogni attesa del mod (#6109, liberaAppese di sessioni.js): il tetto del comando che l'attesa
+// Il tetto di ogni attesa del mod (#6109, liberaAppese di tetti.js): il tetto del comando che l'attesa
 // aspetta, o il più lungo se ne aspetta più d'uno. Dopo due tetti l'attesa si spegne e il registro lo dice.
 // Uno Sposta aspetta l'esito fino a SPOSTA_MAX_MS. Il giro dell'elenco (inCorso) e il congedo hanno la
 // loro guardia, con giroN e this.congedo.
@@ -150,7 +151,7 @@ async function esiste(p) {
   try { return (await readTextFile(p)) ? p : null; } catch { return null; }
 }
 
-// Lo script dell'elenco: volta_sonda.py come lo dice config() di dati.js, se c'è.
+// Lo script dell'elenco: volta_sonda.py come lo dice config() di config.js, se c'è.
 // Un'interattiva che gira nel core senza un pannello (hc run --bg claude, spesso avviata da un'altra sessione): il
 // clic le dà una scheda con terminal.keep, nello spazio del suo progetto. Prima diceva "Sta lavorando nel suo
 // Terminale", ma quel Terminale non esiste e la sessione non si apriva (#7042, 24/12/2026). Herdr vuole la scheda in
@@ -388,7 +389,7 @@ export class Volta {
     });
   }
 
-  // I congedi rimasti a metà di questa macchina (congediOrfani di sessioni.js): uno alla volta, stop se è
+  // I congedi rimasti a metà di questa macchina (congediOrfani di congedo-logica.js): uno alla volta, stop se è
   // ancora viva, rm se è ferma. Un rm rifiutato (un worktree con modifiche) si dice una volta e la riga resta.
   async chiudiOrfani(cx) {
     if (this.orfaniLavora || !this.dati || Date.now() - this.lettaDa > DATI_VECCHI_MS) return;
@@ -409,7 +410,7 @@ export class Volta {
     } finally { lascia(this, "orfaniLavora", mio); }
   }
 
-  // Lo spazio della scheda segue il progetto della sessione (daAllineare di sessioni.js, 14/11/2026): ogni
+  // Lo spazio della scheda segue il progetto della sessione (daAllineare di aggancio.js, 14/11/2026): ogni
   // minuto, una scheda in "Senza progetto" o nello spazio di un altro progetto passa a quello del progetto
   // che l'elenco le dà da due letture. Lo spostamento è quello di "Cambia progetto" (spostaScheda): chiude
   // l'aggancio senza congedo e lo riapre nello spazio giusto. Uno spostamento fatto non si ripete finché il
@@ -459,7 +460,7 @@ export class Volta {
   }
 
   // La scheda rimasta con la sola shell quando la sua sessione è finita si chiude (#7482, daChiudereVuote di
-  // sessioni.js), e con l'ultima scheda si chiude lo spazio. Anche quella in primo piano: è il caso di /exit.
+  // aggancio.js), e con l'ultima scheda si chiude lo spazio. Anche quella in primo piano: è il caso di /exit.
   async chiudiVuote() {
     if (this.vuoteLavora || !this.dati) return;
     const mio = (this.vuoteLavora = Date.now());
@@ -478,7 +479,7 @@ export class Volta {
     } finally { lascia(this, "vuoteLavora", mio); }
   }
 
-  // Le schede rimaste con la shell dopo un riavvio del core (#6475, daRiagganciare di sessioni.js): ogni
+  // Le schede rimaste con la shell dopo un riavvio del core (#6475, daRiagganciare di aggancio.js): ogni
   // minuto l'aggancio riparte dietro, con la strada del clic (apri) e senza cambiare la scheda che guardi.
   // Una sessione ferma da 45 minuti o ritirata non si risveglia: la scheda va fra le staccate, e riaggancia()
   // la riapre quando torna in primo piano. Una scheda rilanciata e rimasta nuda (la veglia non ce l'ha
@@ -708,7 +709,7 @@ export class Volta {
     this.portaInizi();
     await cx.sleep(0);
     this.ordinaAgenti();
-    // Le macchine per la riga "Nasce su" (dati.js altreMacchine), scritte solo quando cambiano.
+    // Le macchine per la riga "Nasce su" (terminali.js altreMacchine), scritte solo quando cambiano.
     const m = (this.dati?.macchine ?? []).map((x) => ({ host: x.host, macchina: x.macchina, questa: Boolean(x.questa), giu: Boolean(x.irraggiungibile),
       ...(Array.isArray(x.alias) ? { alias: x.alias } : {}) }));
     if (JSON.stringify(m) !== JSON.stringify(shared("arturo.volta.macchine") ?? [])) setShared("arturo.volta.macchine", m);
@@ -843,7 +844,7 @@ export class Volta {
     }
   }
 
-  // I lavori in corso in cacheVolta()/occupato.json (#5582, lavoriInCorso e occupatoDa di sessioni.js):
+  // I lavori in corso in cacheVolta()/occupato.json (#5582, lavoriInCorso e occupatoDa di tetti.js):
   // volta_mod.py controlla non installa il mod finché la lista non è vuota. Quando la lista si svuota e
   // l'ultimo controllo ha rimandato (mod-stato.json, scritto da volta_mod.py nella stessa cartella),
   // il controllo riparte subito, senza aspettare il giro di OGNI_MOD.
@@ -874,7 +875,7 @@ export class Volta {
     } catch { /* senza stato resta il giro di OGNI_MOD */ }
   }
 
-  // Le attese appese del mod (#6109, liberaAppese di sessioni.js): a ogni giro si spengono quelle accese da
+  // Le attese appese del mod (#6109, liberaAppese di tetti.js): a ogni giro si spengono quelle accese da
   // due tetti, e il registro scrive "attesa appesa". Uno Sposta appeso libera anche la sua sessione
   // (faccio), che altrimenti non si apriva più, e la toglie dalla coda: dopo due volte SPOSTA_MAX_MS lo
   // spostamento staccato è finito da sé, e la coda non deve farne partire un secondo.
@@ -890,7 +891,7 @@ export class Volta {
   }
 
   // Il battito del mod (#6107, 21/11/2026): ogni chiamata di aggiorna, quindi almeno una ogni OGNI da svegli.
-  // Un salto dell'orologio fra due battiti è un sonno del Mac (dormito di sessioni.js): va nel registro e
+  // Un salto dell'orologio fra due battiti è un sonno del Mac (dormito di tetti.js): va nel registro e
   // in this.sonni, da dove il giro e le attese lo tolgono dalla loro età. Bastano gli ultimi 50.
   battito() {
     const ora = Date.now();
@@ -1057,7 +1058,7 @@ export class Volta {
     });
   }
 
-  // La sessione è già agganciata in un Terminale fuori dalla finestra (dati.js altrove): il primo clic lo
+  // La sessione è già agganciata in un Terminale fuori dalla finestra (terminali.js altrove): il primo clic lo
   // dice sulla riga, il secondo (finché l'avviso è lì) stacca quel terminale e lascia aprire la scheda.
   // La sessione continua: si chiude solo l'aggancio. Torna true se il clic si ferma all'avviso.
   fuori(s, secondo, cx) {

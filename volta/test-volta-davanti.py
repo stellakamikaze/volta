@@ -255,7 +255,7 @@ def main():
     if "--avvelena" in sys.argv:
         testo = SCRIPT.read_text(encoding="utf-8")
         # a vuoto (#6112): la copia senza veleno deve essere verde, se no ogni veleno è rosso per la copia rotta.
-        # Fino al 19/11/2026 la copia aveva tre file e la sonda non trovava sessioni.js: rossi tutti, nessuno vero.
+        # Fino al 19/11/2026 la copia aveva tre file e la sonda non trovava sessioni.js (i tetti, oggi in tetti.js): rossi tutti, nessuno vero.
         t = copia_mod()
         vuoto = {k: v for k, v in gira(t / "volta_davanti.py", list(CASI)).items() if v}
         shutil.rmtree(t, ignore_errors=True)

@@ -428,7 +428,7 @@ def main():
                 buchi += 1
                 continue
             t = Path(tempfile.mkdtemp(prefix="vn-veleno-"))
-            # i moduli e i .js accanto (volta_sonda, volta_registro, sessioni.js coi tetti): senza, ogni veleno usciva rosso per l'import
+            # i moduli e i .js accanto (volta_sonda, volta_registro, tetti.js): senza, ogni veleno usciva rosso per l'import
             for vicino in [*SCRIPT.parent.glob("*.py"), *SCRIPT.parent.glob("*.js")]:
                 shutil.copy(str(vicino), str(t / vicino.name))
             rotto = t / "volta_note.py"

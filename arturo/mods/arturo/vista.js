@@ -3,8 +3,10 @@
 // delle sessioni col trascinamento, l'interruttore dei modi, i gruppi e render. Metodi di Volta: volta.js li
 // mette sulla classe.
 
-import { chiudiCon, conArturo } from "./sessioni.js";
-import { ANNULLA_MS, CAMBIA, GESTI_MAX, RICLIC_MS, SOLO_MENU, anteprima, arrivoTrascino, azioni, chiave, chiusa, corrente, dettaglio, gruppi, inAnnullo, inAttesa, leggiCambio, menu, mia, mosso, mostrate, motoRiga, nomeProgetto, progettiNoti, progettoApribile, progettoDi, sbirciabile, sessioneDavanti, sessioneDi, titolo, xRiga } from "./sessioni.js";
+import { chiudiCon, conArturo, CAMBIA, GESTI_MAX, SOLO_MENU, anteprima, arrivoTrascino, azioni, chiave, chiusa, dettaglio, gruppi, inAttesa, leggiCambio, menu, mosso, mostrate, motoRiga, nomeProgetto, progettiNoti, progettoApribile, progettoDi, sbirciabile, titolo, xRiga } from "./sessioni.js";
+import { ANNULLA_MS, inAnnullo } from "./congedo-logica.js";
+import { RICLIC_MS } from "./coda-logica.js";
+import { corrente, mia, sessioneDavanti, sessioneDi } from "./aggancio.js";
 import { ICONA, capsula, colore, gesto, motoDi, movimento, pericolo, segno, tasti } from "./comuni.js";
 import { ICONA_MISURA, MARGINE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
 import { apriSposta, perSposta } from "./sposta.js";
@@ -12,7 +14,8 @@ import { apriCambio } from "./cambio.js";
 import { apriContesto } from "./contestoui.js";
 import { apriMenuProgetto, apriMenuSessione } from "./menusessione.js";
 import { apriTutte, copiaSessione, spostaScheda } from "./aperture.js";
-import { azioneSessione, cambiaSessione, chiudiAltrui, chiudiOrfana, chiudiSchede, ioQui, mostra, nomeMacchina, nomiProgetti, rinominaSchede, schedeDi, slug } from "./dati.js";
+import { azioneSessione, cambiaSessione, nomeMacchina, nomiProgetti, slug } from "./dati.js";
+import { chiudiAltrui, chiudiOrfana, chiudiSchede, ioQui, mostra, rinominaSchede, schedeDi } from "./terminali.js";
 import { div, svg } from "gpui-kit";
 import { focused, layout, notify, panes, run, setShared, settings, shared, spaces, terminals, theme } from "herdr";
 import { h_flex, v_flex } from "gpui-base";
@@ -166,7 +169,7 @@ export const vista = {
 
   // Chiudi del menu: via la scheda, poi il congedo (/fine e claude stop), come ⌘W sulla scheda.
   // Con la scheda aperta dalla finestra di un'altra macchina (#5811) chiude anche quella, e il congedo lo fa
-  // l'altra finestra quando la vede sparire (chiudiAltrui di dati.js): qui niente congedo, o sarebbero due /fine.
+  // l'altra finestra quando la vede sparire (chiudiAltrui di terminali.js): qui niente congedo, o sarebbero due /fine.
   async chiudi(s, cx) {
     if (chiudiAltrui(s)) {
       chiudiSchede(s);
@@ -309,7 +312,7 @@ export const vista = {
     // Il clic sulla riga apre la sessione; "Altro" sta a fianco, fuori dall'area che apre.
     // Entrata e uscita in dissolvenza (#5410): solo opacità, l'altezza della riga non cambia.
     const mr = movimento() ? motoRiga(this.entrano.get(k), this.escono[k]) : null;
-    // La sessione che hai davanti (corrente di sessioni.js): una barra accesa sul bordo sinistro e il fondo
+    // La sessione che hai davanti (corrente di aggancio.js): una barra accesa sul bordo sinistro e il fondo
     // della selezione. La barra sta sopra il padding, così il testo non si sposta.
     const acceso = this.acceso === k;
     const trascinata = Boolean(this.trascino?.mosso) && chiave(this.trascino.s) === k;

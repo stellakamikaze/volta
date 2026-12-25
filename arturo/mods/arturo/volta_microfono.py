@@ -94,7 +94,7 @@ SILENZIO = float(os.environ.get("VOLTA_MIC_SILENZIO") or 8)     # secondi senza 
 
 
 def cache() -> Path:
-    """La cartella di Volta, come cacheVolta() di dati.js: VOLTA_CACHE (banchi), altrimenti ~/.cache/volta
+    """La cartella di Volta, come cacheVolta() di config.js: VOLTA_CACHE (banchi), altrimenti ~/.cache/volta
     per la finestra vera e <HERDR_APP_HOME>/cache/volta per una finestra di prova, che così non scrive
     i file della vera (#5449)."""
     if os.environ.get("VOLTA_CACHE"):
@@ -1217,7 +1217,7 @@ def main(argv: list) -> int:
 
 
 if __name__ == "__main__":
-    # --entro di Volta (TETTI di sessioni.js): qui i figli hanno tetti propri sotto quello del comando
+    # --entro di Volta (TETTI di tetti.js): qui i figli hanno tetti propri sotto quello del comando
     # (microfono, 30 s), e il ponte è staccato apposta. Basta toglierlo, senza volta_sonda.py: il ricevitore
     # gira anche sull'altra macchina via ssh.
     argv = sys.argv[1:]

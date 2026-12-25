@@ -13,10 +13,12 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared } from "herdr";
 import { ICONA, pericolo } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
-import { scelteUnione, progettiPerCompito, comandoUnisciVai, impostaProgetti, nomeProgetto, slug, eliminazione } from "./sessioni.js";
+import { scelteUnione, comandoUnisciVai, eliminazione } from "./progetti-logica.js";
+import { progettiPerCompito } from "./compito-logica.js";
+import { impostaProgetti, nomeProgetto, slug } from "./sessioni.js";
 import { unione } from "./operazioni.js";
 // Elimina progetto (22/11/2026): lo stesso dialogo, aperto già sull'anteprima verso Miscellanea (comandoElimina di
-// sessioni.js). Cambiano le parole, il pulsante si chiama Elimina e non c'è "Scegli un altro progetto".
+// progetti-logica.js). Cambiano le parole, il pulsante si chiama Elimina e non c'è "Scegli un altro progetto".
 
 // Un conto che Arturo rifiuta per un errore che sa riparare (#6314): il pulsante "Ripara e unisci" manda
 // l'unione alla barra, che fa nascere la sessione che ripara. Il clic è il sì della persona per questa coppia.

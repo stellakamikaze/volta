@@ -7,8 +7,8 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, exec, appHome } from "herdr";
-import { config } from "./dati.js";
-import { tettoDi } from "./sessioni.js";
+import { config } from "./config.js";
+import { tettoDi } from "./tetti.js";
 import { ICONA } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { cerca, conti, righe, chi, comando, inizia } from "./skill.js";

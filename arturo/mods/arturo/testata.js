@@ -5,16 +5,20 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, run, agents, spaces, panes, focused, layout, shared, setShared, watchFolder, notify, nextCommand, window } from "herdr";
-import { frase, config, casaClaude, statoScheda, eProgetto } from "./dati.js";
+import { frase, eProgetto } from "./dati.js";
+import { config, casaClaude } from "./config.js";
+import { statoScheda } from "./terminali.js";
 import { PING, daRimandare } from "./comandi.js";
 import { ICONA, punto, pulsante, pulsanteIcona, colore, apriElenco, segnoNota, tasti, nasceSu, segno, motoDi } from "./comuni.js";
 import { ICONA_SPOSTA } from "./sposta.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { leggiTutte } from "./notaui.js";
 import { apriMenuProgetto } from "./menusessione.js";
-import { macchinaBreve, progettoTestata, sintesiTestata, titoloTestata, segnoDirettore, appesa, conArturo, suggerimentiCon } from "./sessioni.js";
+import { macchinaBreve, progettoTestata, sintesiTestata, titoloTestata, conArturo, suggerimentiCon } from "./sessioni.js";
+import { segnoDirettore } from "./coda-logica.js";
+import { appesa } from "./tetti.js";
 import { codaMostrata } from "./tessere.js";
-import { registra } from "./dati.js";
+import { registra } from "./registro.js";
 import { SUGGERIMENTI } from "./aperture.js";
 import { cartellaNote, progettoNota, contaNote, noteAperte, risposteClaude, risposteNuove } from "./nota.js";
 

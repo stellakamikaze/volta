@@ -124,10 +124,10 @@ export function fino(scelti, lista, a) {
 }
 
 // Le azioni della barra sulla selezione: { unisci, elimina, rinomina }, ognuna { ok, perche } col motivo quando
-// è spenta. Le regole sono quelle del menu della tessera (vociCon e sa di sessioni.js, qui ricopiate perché
+// è spenta. Le regole sono quelle del menu della tessera (vociCon di progetti-logica.js e sa di sessioni.js, qui ricopiate perché
 // tessere.js gira con node senza altri file): una capacità che manca vale sì, Miscellanea non entra in un altro
 // progetto e non si elimina. Rinomina vale per un progetto alla volta. Unisci ed Elimina prendono al più
-// SCELTA_MAX progetti, il tetto del lotto (LOTTO_MAX di sessioni.js): oltre, il lotto ne prenderebbe una parte
+// SCELTA_MAX progetti, il tetto del lotto (LOTTO_MAX di progetti-logica.js): oltre, il lotto ne prenderebbe una parte
 // senza dirlo, e l'azione resta spenta col motivo.
 const MISCELLANEA = "miscellanea";
 export const SCELTA_MAX = 30;

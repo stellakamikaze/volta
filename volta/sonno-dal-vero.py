@@ -23,7 +23,7 @@ sys.modules["pdv"] = pdv
 spec.loader.exec_module(pdv)
 
 FERMO = 150
-VELENO = ("SONNO", "sessioni.js", "ora - prima > passo + SONNO_MS ? ora - prima - passo : 0);", "ora - prima > passo + SONNO_MS ? 0 : 0);", "")
+VELENO = ("SONNO", "tetti.js", "ora - prima > passo + SONNO_MS ? ora - prima - passo : 0);", "ora - prima > passo + SONNO_MS ? 0 : 0);", "")
 
 
 def eventi(c):

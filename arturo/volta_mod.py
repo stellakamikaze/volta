@@ -185,7 +185,7 @@ def app_home() -> Path:
 
 
 def cache() -> Path:
-    """La cartella di Volta, come cacheVolta() di dati.js: VOLTA_CACHE (banchi), altrimenti ~/.cache/volta
+    """La cartella di Volta, come cacheVolta() di config.js: VOLTA_CACHE (banchi), altrimenti ~/.cache/volta
     per la finestra vera e <HERDR_APP_HOME>/cache/volta per una finestra di prova, che così non scrive
     i file della vera (#5449)."""
     if os.environ.get("VOLTA_CACHE"):
@@ -1757,16 +1757,21 @@ def plugin(prima: dict) -> dict:
     return {"esito": "allineato", "versione": versione}
 
 
+def casa_claude() -> Path:
+    """La cartella di Claude: CLAUDE_CONFIG_DIR, altrimenti ~/.claude, come casaClaude() di config.js (#7848)."""
+    return Path(os.path.expanduser(os.environ.get("CLAUDE_CONFIG_DIR") or str(Path.home() / ".claude")))
+
+
 def voce_plugin() -> dict:
     """La voce del plugin di Arturo in installed_plugins.json di Claude Code, o un dizionario vuoto."""
-    elenco = leggi(Path(os.environ.get("VOLTA_PLUGINS") or Path.home() / ".claude" / "plugins" / "installed_plugins.json"))
+    elenco = leggi(Path(os.environ.get("VOLTA_PLUGINS") or casa_claude() / "plugins" / "installed_plugins.json"))
     voci = (elenco.get("plugins") or {}).get("arturo@arturo") or []
     return voci[0] if voci and isinstance(voci[0], dict) else {}
 
 
 def radice_di() -> tuple[Path | None, str]:
     """Dove sta Arturo, e chi lo dice. Nell'ordine: "config", cioè `radice` di arturo.json o la cartella sopra
-    `bin/arturo` della voce `arturo` (come config() di dati.js); "file", cioè ~/.claude/arturo/radice, che il
+    `bin/arturo` della voce `arturo` (come config() di config.js); "file", cioè ~/.claude/arturo/radice, che il
     plugin di Arturo riscrive a ogni sessione; "plugin", cioè installPath di installed_plugins.json. Gli
     ultimi due servono a chi ha Arturo come plugin e niente `radice` in arturo.json (#6217, 20/11/2026). Per
     ultimo "clone", cioè ~/.claude se ha bin/arturo: chi ha Arturo come clone non ha né il file né la voce (#7161).
@@ -1781,7 +1786,7 @@ def radice_di() -> tuple[Path | None, str]:
     if not r:
         fonte = "file"
         try:
-            r = (Path.home() / ".claude" / "arturo" / "radice").read_text(encoding="utf-8").strip()
+            r = (casa_claude() / "arturo" / "radice").read_text(encoding="utf-8").strip()
         except (OSError, ValueError):
             r = ""
     if not r:

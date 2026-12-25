@@ -112,7 +112,7 @@ Fonte: `arturo/mods/arturo/volta_sonda.py`, `README.md` (Cosa serve)
 ### Arturo
 Cosa: l'harness di Claude Code a cui Volta fa da finestra. Volta ne chiama i verbi per progetti, note e contesto, e ne legge lo stato delle sessioni dagli hook.
 Con: Mod dell'interfaccia, Claude in sessione
-Fonte: `VOLTA.md` (Il mod di Arturo), `arturo/mods/arturo/dati.js`
+Fonte: `VOLTA.md` (Il mod di Arturo), `arturo/mods/arturo/config.js`
 
 ### GitHub
 Cosa: tiene il codice, i tag firmati del mod, le Releases pubbliche dell'app e il repository dei tester.

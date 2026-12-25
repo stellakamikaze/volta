@@ -4,8 +4,8 @@
 // script. I riagganci e le aperture che Volta fa da sola non passano di qui.
 
 import { appHome, exec, notify, setShared, shared, window } from "herdr";
-import { esito } from "./dati.js";
-import { appesa, entroDi, tettoDi } from "./sessioni.js";
+import { esito } from "./config.js";
+import { appesa, entroDi, tettoDi } from "./tetti.js";
 
 // Un'ora fra due giri; dieci minuti se c'è qualcosa da segnare. Ogni giro lancia un Python.
 const GIRO_USO_MS = 3600000, SEGNA_MS = 600000;

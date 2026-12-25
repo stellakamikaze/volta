@@ -1,7 +1,7 @@
 // Il dialogo "Nuova richiesta" (⌘N, Ctrl+Shift+N su Windows, #6186, 20/11/2026; un nome solo dal 25/12/2026, #6973): scrivi il compito, Volta
 // propone il progetto mentre scrivi, Invio fa nascere la sessione che ci lavora. Decisione del
 // 20/11: "Volta propone il progetto e Invio conferma".
-// - La proposta viene dalle parole del testo (scelteCompito di sessioni.js): slug, titolo, nomi alternativi e
+// - La proposta viene dalle parole del testo (scelteCompito di compito-logica.js): slug, titolo, nomi alternativi e
 //   riga di stato dei progetti. "nome: compito" dice il progetto a mano. Quando il testo non nomina un
 //   progetto, dopo un secondo di pausa un modello piccolo (volta_compito.py) può cambiare la proposta,
 //   finché la persona non ha scelto con le frecce.
@@ -18,12 +18,14 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea } from "gpui-base";
 import { theme, props, closeOverlay, run, shared, exec, appHome, writeTextFile, readTextFile } from "herdr";
-import { config, cacheVolta, creaCartella } from "./dati.js";
+import { config, cacheVolta } from "./config.js";
+import { creaCartella } from "./dati.js";
 import { progettoDavanti } from "./aperture.js";
 import { ICONA, nasceSu, tasti } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
-import { scelteCompito, progettiPerCompito, comandoCompito, testoCompito, nomeDetto, serveModello, codifica, impostaProgetti, nomeProgetto,
-  TESTO_COMPITO_MAX, COMPITO_PAUSA_MS, conArturo, tettoDi, entroDi } from "./sessioni.js";
+import { scelteCompito, progettiPerCompito, comandoCompito, testoCompito, nomeDetto, serveModello, TESTO_COMPITO_MAX, COMPITO_PAUSA_MS } from "./compito-logica.js";
+import { codifica, impostaProgetti, nomeProgetto, conArturo } from "./sessioni.js";
+import { tettoDi, entroDi } from "./tetti.js";
 
 // Le righe del campo prima che il testo scorra.
 const RIGHE_MAX = 6;

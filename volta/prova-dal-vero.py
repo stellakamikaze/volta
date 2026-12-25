@@ -531,7 +531,7 @@ def casa_di_prova(c: dict) -> None:
         vero = {}
     # Di arturo.json resta solo chi è la persona: niente sorgente del mod, niente canale dell'app, niente
     # generatore di immagini, niente lead. Arturo è quello finto: l'ultima voce finisce in /bin/arturo, perché il
-    # mod legge da lì la cartella e le capacità di Arturo (config() di dati.js). La sonda è quella finta. Il modello piccolo di ⌘N è
+    # mod legge da lì la cartella e le capacità di Arturo (config() di config.js). La sonda è quella finta. Il modello piccolo di ⌘N è
     # spento: la prova non chiama nessun modello.
     python, _radice = arturo_vero()
     arturo = {k: vero[k] for k in ("chi",) if k in vero}
@@ -1395,7 +1395,7 @@ LOTTO_VINCE, LOTTO_ENTRANO = "pavone", ("pavone-uno", "pavone-due")
 LOTTO_VIA = ("corvo-uno", "corvo-due")
 RINOMINA_DA, RINOMINA_A, RINOMINA_TITOLO = "gufo", "gufo-reale", "gufo reale"
 NELLA_BASE = "falco"
-MISC = "miscellanea"   # MISCELLANEA di sessioni.js
+MISC = "miscellanea"   # MISCELLANEA di progetti-logica.js
 
 
 def semina_scelta(c: dict) -> None:
@@ -2341,7 +2341,7 @@ VELENI = (
     ("s6", "doppioni.js", '  if (vista?.stato === "rifiuto" && vista.tipo === "riparabile") return { vai: true, testo: "" };\n', "", "la nascita della sessione che ripara"),
     ("s6", "operazioni.js", '  } else if (via === "ripara") {', '  } else if (false) {', "la nascita della sessione che ripara"),
     ("s7", "todo.js", "    if (codaMostrata(layout())) return TUTTI;\n", "", "todo-tutti"),
-    ("s7", "sessioni.js", '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [] };',
+    ("s7", "coda-logica.js", '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [] };',
      '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [{ gesto: NOTE, testo: "Nota", tasto: "N" }] };',
      "ha ancora Nota"),
     ("s7", "coda.js", "    this.seguiPannello(cx);\n", "", "a schermo: coda, todo-tutti"),

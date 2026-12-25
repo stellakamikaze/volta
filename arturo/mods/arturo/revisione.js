@@ -5,7 +5,8 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run } from "herdr";
-import { annota, todo, bello, chiave } from "./dati.js";
+import { annota } from "./registro.js";
+import { todo, bello, chiave } from "./dati.js";
 import { comandoApri } from "./comandi.js";
 import { ICONA, nonLetto } from "./comuni.js";
 import { revisione, FERMO_GG } from "./settimana.js";

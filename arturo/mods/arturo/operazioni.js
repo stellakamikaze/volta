@@ -1,14 +1,18 @@
 // Le operazioni di Arturo sui progetti, chieste dai dialoghi di Volta: unisci due doppioni (anche a lotti),
 // rinomina, crea un progetto nuovo, ripara un'unione non riuscita e tieni gli scarti dei doppioni.
-// Staccate da dati.js il 27/11/2026 (#5585): dati.js resta la base (config, arturo(), sessioni).
+// Staccate da dati.js il 27/11/2026 (#5585): dati.js resta la base, con arturo() in config.js.
 
 import { exec, readTextFile, writeTextFile, appHome, notify, shared, setShared } from "herdr";
-import { slug, nomeProgetto as nomeProgettoDi, leggiUnione, vistaUnione, percheNonUnire, eliminazione, UNIONE_PROVA_MS, UNIONE_MS, smistaUnione, testoRipara, comandoArturo, riparaLibera, chiaveRipara, UNIONE_RIPROVA_MS, tettoDi } from "./sessioni.js";
-import { annota, arturo, cacheVolta, canonico, conBase, config, pausa, prima, registra } from "./dati.js";
+import { slug, nomeProgetto as nomeProgettoDi } from "./sessioni.js";
+import { leggiUnione, vistaUnione, percheNonUnire, eliminazione, UNIONE_PROVA_MS, UNIONE_MS, smistaUnione, testoRipara, comandoArturo, riparaLibera, chiaveRipara, UNIONE_RIPROVA_MS } from "./progetti-logica.js";
+import { tettoDi } from "./tetti.js";
+import { annota, pausa, registra } from "./registro.js";
+import { arturo, cacheVolta, conBase, config, prima } from "./config.js";
+import { canonico } from "./dati.js";
 import { nasciSu } from "./aperture.js";
 
 // Unisci due progetti doppioni (#6187): arturo progetti unisci PERDENTE VINCITORE [--prova] --json, letto da
-// vistaUnione di sessioni.js. Con `prova` Arturo conta e non scrive niente. Arturo esce 2 col motivo in JSON
+// vistaUnione di progetti-logica.js. Con `prova` Arturo conta e non scrive niente. Arturo esce 2 col motivo in JSON
 // quando rifiuta: per questo non passa da arturo(), che di un'uscita diversa da 0 tiene solo la prima riga.
 export async function unione(perdente, vincitore, prova) {
   const tetto = prova ? UNIONE_PROVA_MS : UNIONE_MS;
@@ -149,7 +153,7 @@ async function finche(pronto, ms, passo = 1000) {
 }
 
 // Un errore dell'unione vera non resta un vicolo (#6314). Prima di cominciare: un progetto che la barra non ha
-// ancora letto si rilegge (`rileggi`, la lettura della barra), e due nomi dello stesso progetto sono già uniti. Dopo: smistaUnione di sessioni.js dice se era già unito, se riprovare una
+// ancora letto si rilegge (`rileggi`, la lettura della barra), e due nomi dello stesso progetto sono già uniti. Dopo: smistaUnione di progetti-logica.js dice se era già unito, se riprovare una
 // volta, se far nascere la sessione che ripara, o se resta l'errore con le parole di Arturo.
 // `zitto` (il lotto, #6681): niente avvisi della singola unione; quello del lotto, alla fine, dice fatti ed errore.
 export async function unisci(perdente, vincitore, rileggi = null, zitto = false) {
