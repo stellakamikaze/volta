@@ -1991,6 +1991,7 @@ def scenario_scheda(b: Banco) -> None:
     note = lambda: (shared_di(b.c, "arturo.scheda.note") or {}).get("prova@13131313") or {}
     riga(5, 120)
     b.clic("scheda-nota")
+    time.sleep(0.6)   # il campo prende il fuoco dopo il clic
     b.scrivi("la tengo solo se scende")
     b.aspetta(lambda: note().get("righe") == {"5": "la tengo solo se scende"}, "la nota della riga 5 in shared")
     b.scatto("nota")
@@ -2011,6 +2012,7 @@ def scenario_scheda(b: Banco) -> None:
     b.clic("scheda-piena-a-nessuna")
     di_piena(5, 90)
     b.clic("scheda-piena-generale")
+    time.sleep(0.6)   # il campo prende il fuoco dopo il clic
     b.scrivi("decido entro gennaio")
     b.clic("scheda-piena-f-tipo-1")
     b.scatto("piena")

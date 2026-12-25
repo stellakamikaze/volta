@@ -30,6 +30,8 @@ Prima regola: la Volta della persona non si tocca. La prova apre una finestra su
 
 I casi HZ di un modulo si trovano così: `grep -n "nome-del-modulo.js" volta/test_herdr.py`, poi il `def hzNNN` che
 sta sopra. Lancia quelli che toccano la funzione cambiata e quelli nuovi. Il giro intero lo fa la CI: non rifarlo qui.
+Dopo un cambio a un `.js` del mod aggiungi sempre HZ217, HZ443 e HZ552: leggono tutti i moduli e quella ricerca non li
+trova.
 
 ## 2. I banchi
 
