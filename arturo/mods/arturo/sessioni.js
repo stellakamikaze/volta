@@ -111,6 +111,10 @@ export const titoloNoto = (p) => progettoDi(p).titolo;
 // su un progetto che non esiste (12/11/2026). Senza elenco dei progetti non si sa: resta apribile.
 export const progettoApribile = (p) => Boolean(p) && (Object.keys(NOTI).length === 0 || Boolean(NOTI[slugDi(p)]));
 
+// Il nome da mostrare per un progetto, dalla mappa di shared arturo.progetti: per i dialoghi, che sono un'altra copia del
+// mod e non hanno NOTI (#7822).
+export const nomeVisto = (p, noti) => progettoDi(p, noti).titolo ?? nomeProgetto(p);
+
 // Il nome di un progetto per le persone: il titolo noto, altrimenti "due-monti" → "Due monti", "uf" → "UF".
 // Un progetto fatto di soli separatori ("-") non ha parole: vale come senza progetto, invece di far
 // cadere la barra.
@@ -245,9 +249,9 @@ export const suggerimentiCon = (sug, capacita) => (sug ?? []).filter((x) => x &&
 // rifiuta tutte e due le cose (`chiave`, lo slug del progetto).
 export const vociCon = (voci, capacita, chiave = "") => (voci ?? []).filter((v) =>
   (v?.verbo !== "unisci" || sa(capacita, "unisci"))
-  && !(slug(chiave) === MISCELLANEA && (v?.verbo === "unisci" || v?.verbo === "elimina" || v?.verbo === "rinomina"))
+  && !(slug(chiave) === MISCELLANEA && ["unisci", "elimina", "rinomina", "titolo"].includes(v?.verbo))
   && (v?.verbo !== "elimina" || sa(capacita, "elimina"))
-  && (v?.verbo !== "contesto" || conArturo(capacita))
+  && ((v?.verbo !== "contesto" && v?.verbo !== "titolo") || conArturo(capacita))
   && (v?.verbo !== "rinomina" || sa(capacita, "rinomina")));
 
 // Il nome dell'assistente nei testi (#7138, 25/12/2026): Arturo per chi ce l'ha, Claude per chi usa Volta da sola. Resta
@@ -1427,11 +1431,17 @@ export function sintesiTestata(davanti, nomeScheda = null) {
 // lo spazio (14/11/2026: "a sinistra è correttamente sistemato, mentre in alto no"). La scheda in
 // primo piano non cambia spazio sotto le mani (daAllineare), quindi lo spazio può restare "Senza progetto"
 // mentre la colonna dice già il progetto. `noti` è la mappa di shared arturo.progetti.
+const nomeTestata = (nomeSpazio, davanti) => (typeof davanti?.progetto === "string" && davanti.progetto.trim()) || nomeSpazio || "";
 export function titoloTestata(nomeSpazio, davanti, noti) {
-  const p = typeof davanti?.progetto === "string" ? davanti.progetto.trim() : "";
-  const nome = p || nomeSpazio || "";
+  const nome = nomeTestata(nomeSpazio, davanti);
   if (!nome) return "Volta";
   return progettoDi(nome, noti).titolo ?? nome;
+}
+
+// Il progetto di quel titolo, per il menu del tasto destro (#6967): null se non è uno dei progetti noti.
+export function progettoTestata(nomeSpazio, davanti, noti) {
+  const { chiave: k, titolo: t } = progettoDi(nomeTestata(nomeSpazio, davanti), noti);
+  return t && noti?.[k] ? { chiave: k, titolo: t } : null;
 }
 
 // Le sessioni che il giro ⌘↓/⌘↑ salta, nella forma dei congedi di visibili(): quelle in congedo, quelle
@@ -3492,6 +3502,8 @@ export function nuovoDa(nome, noti = NOTI) {
 // tessera o dalla barra della selezione. Il dialogo chiama Arturo da sé, come Nuovo progetto. Miscellanea non si
 // rinomina: Elimina la cerca con quel nome.
 export const comandoRinomina = (chiave) => `arturo.rinomina-${slug(chiave)}`;
+// "arturo.titolo-<slug>" (#6967): lo stesso dialogo per il solo nome che si vede, dal tasto destro sul titolo in alto.
+export const comandoTitolo = (chiave) => `arturo.titolo-${slug(chiave)}`;
 // Il nome nuovo di `vecchio`, o il motivo per cui no: le regole di nuovoDa, più lo stesso nome e Miscellanea. Un
 // nome alternativo dello stesso progetto va bene: Arturo lo toglie dagli alias. { slug } oppure { errore }.
 export function rinominaDa(vecchio, nome, noti = NOTI) {

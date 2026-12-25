@@ -10,7 +10,7 @@ import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, shared, setShared, run, readTextFile, appHome, layout } from "herdr";
 import { comandoConversazione } from "./comandi.js";
-import { ICONA, punto, colore, tasti } from "./comuni.js";
+import { ICONA, punto, colore, pericolo, tasti } from "./comuni.js";
 import { tessere, passo, colonne, iniziali, tinta, immagine, senzaTessere, alterna, fino, azioniScelta, nodoLayout, STACK, TERMINALE, CASA, CODA, GAP, MIN_W } from "./tessere.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { apriMenuTessera } from "./menusessione.js";
@@ -153,6 +153,7 @@ export class Casa {
     const figura = (tt) => {
       if (tt.tipo === "nuova") {
         return v_flex().w(w).h(h).items_center().justify_center().gap(SPAZIO.m).bg(t.raised)
+          // 28, fuori dalla scala delle icone: sta al posto dell'immagine, come le iniziali
           .child(svg(ICONA("square-pen")).size(28).text_color(t.accent))
           .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(tasti().compito));
       }
@@ -200,7 +201,7 @@ export class Casa {
     // Ricerca senza risultati: la figura dello schedario (scripts/volta-figura-vuoto.mjs), col tema della
     // finestra. Finché l'elenco non c'è, solo la riga d'attesa.
     const vuoto = !shared("arturo.casa.progetti")
-      ? div().px(4).py(8).text_size(TESTO.corpo).text_color(t.muted).child("Leggo i tuoi progetti…")
+      ? div().px(SPAZIO.s).py(SPAZIO.m).text_size(TESTO.corpo).text_color(t.muted).child("Leggo i tuoi progetti…")
       : v_flex().id("casa-vuoto").w_full().pt(SPAZIO.xl).items_center().gap(SPAZIO.l)
         .child(image(FIGURA_VUOTO(t)).w(FIGURA.w).h(FIGURA.h))
         .child(v_flex().items_center().gap(SPAZIO.s)
@@ -233,11 +234,11 @@ export class Casa {
       const a = az[verbo];
       const acceso = a.ok && Boolean(comandi[verbo]);
       return h_flex().id(`casa-scelta-${verbo}`).h(PULSANTE.piccolo).px(SPAZIO.l).items_center().rounded(RAGGIO.controllo)
-        .border_1().border_color(acceso && rosso ? t.blocked : t.border)
+        .border_1().border_color(acceso && rosso ? pericolo(t) : t.border)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .when(acceso, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => comandi[verbo]()))
         .when(!acceso, (el) => el.opacity(0.5).tooltip(a.perche ?? "Si rinomina un progetto alla volta."))
-        .child(div().text_size(TESTO.etichetta).text_color(rosso ? t.blocked : t.foreground).child(testo));
+        .child(div().text_size(TESTO.etichetta).text_color(rosso ? pericolo(t) : t.foreground).child(testo));
     };
     const n = this.scelti.size;
     const barra = h_flex().id("casa-scelta").items_center().gap(SPAZIO.m)

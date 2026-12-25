@@ -8,10 +8,11 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared } from "herdr";
-import { menu, azioni, titolo, GRUPPI_MENU, chiave as chiaveSessione, vociCon, comandoUnisci, comandoElimina, comandoRinomina } from "./sessioni.js";
+import { menu, azioni, titolo, GRUPPI_MENU, chiave as chiaveSessione, vociCon, comandoUnisci, comandoElimina, comandoRinomina, comandoTitolo } from "./sessioni.js";
 import { conArturo, chiudiCon } from "./sessioni.js";
-import { vociMacchina, tastiMenu } from "./comuni.js";
+import { pericolo, vociMacchina, tastiMenu } from "./comuni.js";
 import { destinazioni } from "./sposta.js";
+import { SPAZIO, RAGGIO, TESTO, PULSANTE } from "./misure.js";
 
 // "Sposta su…" c'è solo se Volta conosce un'altra macchina dove la sessione `s` può andare.
 const conMacchina = (s) => (v) => v.verbo !== "sposta" || destinazioni(s, vociMacchina()).length > 0;
@@ -55,12 +56,12 @@ export class MenuSessione {
 
   render() {
     const t = theme();
-    const voce = (v) => h_flex().id(`ms-${v.verbo}`).h(30).px(10).items_center().rounded(6).cursor_pointer()
+    const voce = (v) => h_flex().id(`ms-${v.verbo}`).h(PULSANTE.piccolo).px(SPAZIO.m + 2).items_center().rounded(RAGGIO.controllo).cursor_pointer()
       .when(v === lista[this.at], (el) => el.bg(t.selected))
       .hover((st) => st.bg(t.hover))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => this.scegli(v, cx))
-      .child(div().flex_1().truncate().text_size(13).text_color(v.verbo === "rm" || v.verbo === "chiudi" ? t.blocked : t.foreground)
+      .child(div().flex_1().truncate().text_size(TESTO.corpo).text_color(v.verbo === "rm" || v.verbo === "chiudi" ? pericolo(t) : t.foreground)
         .child(this.chiedo === v.verbo ? v.conferma : v.testo));
     // Tre gruppi (GRUPPI_MENU di sessioni.js): copiare e spostare, nome e contesto, poi chiudere e i
     // gesti di "Altro".
@@ -68,11 +69,11 @@ export class MenuSessione {
     const cambi = this.voci.filter((v) => GRUPPI_MENU[1].includes(v.verbo));
     const altri = this.voci.filter((v) => !primi.includes(v) && !cambi.includes(v));
     const lista = [...primi, ...cambi, ...altri];   // l'ordine disegnato: lo seguono le frecce
-    const gruppo = (l) => v_flex().gap(1).pt(4).border_t(1).border_color(t.border).children(l.map(voce));
-    return v_flex().id("menu-sessione").track_focus(this.handle).w_full().p(8).gap(4).bg(t.popover)
+    const gruppo = (l) => v_flex().gap(SPAZIO.xs).pt(SPAZIO.s).border_t(1).border_color(t.border).children(l.map(voce));
+    return v_flex().id("menu-sessione").track_focus(this.handle).w_full().p(SPAZIO.m).gap(SPAZIO.s).bg(t.popover)
       .on_key_down((e, cx) => tastiMenu(e, cx, { voci: lista, at: this.at, metti: (i) => { this.at = i; }, vai: (v) => this.scegli(v, cx), chiudi: () => this.chiudi() }))
-      .child(div().px(10).pt(4).pb(2).truncate().text_size(12.5).text_color(t.muted).child(titolo(this.s)))
-      .child(v_flex().gap(1).children(primi.map(voce)))
+      .child(div().px(SPAZIO.m + 2).pt(SPAZIO.s).pb(SPAZIO.xs).truncate().text_size(TESTO.etichetta).text_color(t.muted).child(titolo(this.s)))
+      .child(v_flex().gap(SPAZIO.xs).children(primi.map(voce)))
       .when(cambi.length > 0, (el) => el.child(gruppo(cambi)))
       .when(altri.length > 0, (el) => el.child(gruppo(altri)));
   }
@@ -93,7 +94,9 @@ export const apriMenuTessera = (chiave, titoloProgetto) => apriMenuProgetto(chia
 // "Rinomina progetto…" (#6681): il dialogo di rinominaui.js, con la capacità rinomina.
 export const VOCI_PROGETTO = [{ verbo: "apri", testo: "Apri il progetto" }, { verbo: "contesto", testo: "Contesto del progetto" }, { verbo: "rinomina", testo: "Rinomina progetto…" }, { verbo: "unisci", testo: "Unisci a…" }, { verbo: "elimina", testo: "Elimina progetto…" }];
 export const VOCI_TESSERA = VOCI_PROGETTO.filter((v) => v.verbo !== "apri");
-export const vociProgetto = (dove) => (dove === "tessera" ? VOCI_TESSERA : VOCI_PROGETTO);
+// Sul titolo in alto (#6967): il nome che si vede e il contesto. Il resto sta nella colonna e nelle tessere.
+export const VOCI_TESTATA = [{ verbo: "titolo", testo: "Rinomina…" }, VOCI_PROGETTO[1]];
+export const vociProgetto = (dove) => ({ tessera: VOCI_TESSERA, testata: VOCI_TESTATA })[dove] ?? VOCI_PROGETTO;
 
 // Il comando di una voce: "arturo.apri-<slug>", "arturo.contesto-<slug>" o quello di comandoUnisci di sessioni.js,
 // l'unico posto che lo scrive (instrada di comandi.js li legge). Un verbo che non conosce non manda niente.
@@ -101,6 +104,7 @@ export const comandoProgetto = (chiave, v) => {
   if (v?.verbo === "unisci") return comandoUnisci(chiave);
   if (v?.verbo === "elimina") return comandoElimina(chiave);
   if (v?.verbo === "rinomina") return comandoRinomina(chiave);
+  if (v?.verbo === "titolo") return comandoTitolo(chiave);
   return ["apri", "contesto"].includes(v?.verbo) ? `arturo.${v.verbo}-${chiave}` : null;
 };
 
@@ -125,14 +129,14 @@ export class MenuProgetto {
 
   render() {
     const t = theme();
-    return v_flex().id("menu-progetto").track_focus(this.handle).w_full().p(8).gap(1).bg(t.popover)
+    return v_flex().id("menu-progetto").track_focus(this.handle).w_full().p(SPAZIO.m).gap(SPAZIO.xs).bg(t.popover)
       .on_key_down((e, cx) => tastiMenu(e, cx, { voci: this.voci, at: this.at, metti: (i) => { this.at = i; }, vai: (v) => this.scegli(v), chiudi: () => this.chiudi() }))
-      .child(div().px(10).pt(4).pb(2).truncate().text_size(12.5).text_color(t.muted).child(this.titolo))
-      .children(this.voci.map((v, i) => h_flex().id(`mp-${v.verbo}`).h(30).px(10).items_center().rounded(6).cursor_pointer()
+      .child(div().px(SPAZIO.m + 2).pt(SPAZIO.s).pb(SPAZIO.xs).truncate().text_size(TESTO.etichetta).text_color(t.muted).child(this.titolo))
+      .children(this.voci.map((v, i) => h_flex().id(`mp-${v.verbo}`).h(PULSANTE.piccolo).px(SPAZIO.m + 2).items_center().rounded(RAGGIO.controllo).cursor_pointer()
         .when(i === this.at, (el) => el.bg(t.selected))
         .hover((st) => st.bg(t.hover))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .on_click(() => this.scegli(v))
-        .child(div().flex_1().truncate().text_size(13).text_color(v.verbo === "elimina" ? t.blocked : t.foreground).child(v.testo))));
+        .child(div().flex_1().truncate().text_size(TESTO.corpo).text_color(v.verbo === "elimina" ? pericolo(t) : t.foreground).child(v.testo))));
   }
 }

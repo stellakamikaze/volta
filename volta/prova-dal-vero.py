@@ -19,7 +19,7 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      permesso che aspetta, S8 la selezione nella
                                                                      schermata Progetti (lotto, Elimina, Rinomina e
                                                                      il rifiuto di Arturo), S9 il clic sul gruppo di
-                                                                     un progetto, S10 ⌘⇧↓ nell'ordine di ⌘↓, S11 un solo
+                                                                     un progetto e il suo nome cambiato dal titolo, S10 ⌘⇧↓ nell'ordine di ⌘↓, S11 un solo
                                                                      avviso (di Herdr) e l'Anteprima dal vivo, S12 lo
                                                                      stato di una scheda da Herdr, S13 le schede, S14 più
                                                                      todo e un piano, S15 Lavoraci su una sessione appena
@@ -1538,6 +1538,7 @@ def scenario_scelta(b: Banco) -> None:
 # questo Mac: "gabbiano" finiva sotto il bordo, dove `prova elements` non vede le righe (S9-S11 rossi nel giro intero
 # del 13/12/2026, verdi da soli).
 GRUPPO = "aaa-gabbiano"
+GRUPPO_TITOLO = "Gabbiani in volo"   # il nome che S9 scrive dal titolo in alto (#6967)
 GRUPPO_ID = {k: "pv%s6710" % k for k in ("A", "B", "R1", "R2", "E")}
 
 
@@ -1625,6 +1626,26 @@ def scenario_gruppo(b: Banco) -> None:
     if not b.visibile("vacc-%s" % q("A").replace(":", "-")):
         raise Errore("S9: dopo il secondo giro la scheda davanti non è più quella di A")
     b.scatto("doppio-clic")
+
+    # Il nome del progetto si cambia dal titolo in alto (#6967): tasto destro, Rinomina, Invio. Cambia solo il titolo.
+    b.clic("testata-titolo", destro=True)
+    b.c_e("menu-progetto", "mp-titolo", "mp-contesto")
+    if b.visibile("mp-elimina") or b.visibile("mp-unisci"):
+        raise Errore("S9: il menu del titolo in alto ha anche Unisci o Elimina")
+    b.scatto("menu-titolo")
+    b.clic("mp-titolo")
+    b.c_e("rinomina-progetto", "rp-vai")
+    time.sleep(0.6)   # il campo prende il fuoco 200 ms dopo l'apertura
+    b.tasto("cmd-a")
+    b.scrivi(GRUPPO_TITOLO)
+    b.scatto("rinomina-titolo")
+    b.tasto("enter")
+    b.non_c_e("rinomina-progetto", tetto=60)
+    if b.arturo("progetti", "titolo", GRUPPO) != [["progetti", "titolo", GRUPPO, GRUPPO_TITOLO]]:
+        raise Errore("S9: il titolo mandato ad Arturo è %s" % b.arturo("progetti", "titolo"))
+    b.aspetta(lambda: ((shared_di(b.c, "arturo.progetti") or {}).get(GRUPPO) or {}).get("titolo") == GRUPPO_TITOLO, "il titolo nuovo nella barra", 60)
+    time.sleep(1)
+    b.scatto("titolo-nuovo")
 
 
 # S10 (#5587): tre sessioni finte che sono agenti di Herdr. agent.next gira solo fra i terminali con uno stato
@@ -2079,7 +2100,7 @@ def scenario_piano(b: Banco) -> None:
     b.non_c_e("scelta-piede")
     b.scatto("piano-partito")
     b.aspetta(lambda: any(e.get("azione") == "partito" for e in b.registro("piano")), "l'evento del piano", ATTESA_REGISTRO)
-    # col Direttore aperto anche il clic nella colonna lo toglie; poi "Vai da Claude" riporta alla scheda del piano (#7829)
+    # col Direttore aperto anche il clic nella colonna lo toglie; poi "Vai" riporta alla scheda del piano (#7829)
     b.tasto("cmd-j")
     b.c_e("todo-tutti")
     b.clic("vr-qui-%s" % altra)
@@ -2087,10 +2108,14 @@ def scenario_piano(b: Banco) -> None:
     b.scatto("dalla-colonna")
     b.c_e("tt-%s" % righe[0], tetto=30)
     b.clic("tt-%s" % righe[0])
-    b.c_e("l-%s" % righe[0])
-    b.scatto("vai-da-claude")
+    b.c_e("l-%s" % righe[0], "tl-%s-testo" % righe[0])
+    b.scatto("vai")
+    # i comandi della riga non coprono la scritta di chi ci lavora (#7833)
+    testo, comandi = (b.prova("elements", "--id", i)["elements"][0] for i in ("tl-%s-testo" % righe[0], "tg-%s" % righe[0]))
+    if testo["x"] + testo["width"] > comandi["x"]:
+        raise Errore("S14: i comandi della riga coprono chi ci lavora: %s, %s" % (testo, comandi))
     b.clic("l-%s" % righe[0])
-    b.aspetta(lambda: davanti(b.c) == nata_ora["id"], "la scheda del piano davanti dopo Vai da Claude", 20)
+    b.aspetta(lambda: davanti(b.c) == nata_ora["id"], "la scheda del piano davanti dopo Vai", 20)
     b.scatto("dal-piano")
 
 
@@ -2119,14 +2144,14 @@ def schermo(c: dict, ident: str) -> str:
 
 def scenario_lavoraci(b: Banco) -> None:
     """S15, Lavoraci pochi secondi dopo la nascita di una sessione (#7817): l'elenco non la porta ancora, il todo arriva
-    alla sua scheda e non ne nasce una seconda."""
+    alla sua scheda e non ne nasce una seconda. Tutte e due vengono davanti anche con la vista Progetti aperta."""
     semina_progetti(b.c, ((LAVORACI, "2026-11-19_12-00", "seguo le tracce.", "le tracce", "prova/lince"),))
     rc, _out, err = arturo_finto(b.c, "todo", "aggiungi", "Contare le tracce", "--progetto", LAVORACI, "--quando", "oggi")
     if rc != 0:
         raise Errore("S15: il todo non si aggiunge: %s" % err[-200:])
     b.tasto("cmd-t")
     b.c_e("casa-%s" % LAVORACI, tetto=GIRO_BARRA + 30)
-    b.tasto("escape")
+    # la vista Progetti resta aperta: la sessione di ⌘Invio e quella di Lavoraci devono venire davanti lo stesso (#7822)
     rallenta(b.c, elenco_dopo=60)
     prima = len(b.nascite())
     compito_nuovo(b, "%s: apri il progetto" % LAVORACI, "compito-r-progetto-%s" % LAVORACI)
@@ -2135,10 +2160,14 @@ def scenario_lavoraci(b: Banco) -> None:
     # il pannello è quello di lince: una scheda sola nello spazio, e un todo solo, nella carta in cima
     b.aspetta(lambda: len([i for i in b.ids("scheda-") if i.startswith("scheda-t")]) == 1 and not todo_in_vista(b) and b.visibile("partenza-lavoraci"),
               "il pannello del progetto appena aperto")
+    b.non_c_e("casa-tessere", tetto=5)
     b.scatto("appena-nata")
+    b.tasto("cmd-t")
+    b.c_e("casa-tessere")
     b.clic("partenza-lavoraci")
     b.aspetta(lambda: b.arturo("todo", "inizia"), "il todo in corso")
     b.aspetta(lambda: len(b.nascite()) > prima + 1 or "Lavoriamo sul todo" in schermo(b.c, ident), "il todo nella scheda appena nata", 30)
+    b.non_c_e("casa-tessere", tetto=5)
     b.scatto("lavoraci")
     if len(b.nascite()) != prima + 1:
         raise Errore("S15: Lavoraci ha aperto una seconda sessione: %s" % b.nascite()[prima:])
@@ -2185,8 +2214,9 @@ VELENI = (
      "ha ancora Nota"),
     ("s7", "coda.js", "    this.seguiPannello(cx);\n", "", "a schermo: coda, todo-tutti"),
     ("s8", "lotto.js", "fatti.includes(p) ? `lt-fatto-${p}`", "false ? `lt-fatto-${p}`", "a schermo: lt-fatto-"),
-    ("s9", "vista.js", ".on_click(() => { apriTutte(g.chiave, g).catch(", ".on_click(() => { Promise.resolve().catch(", "le schede di A e R1"),
+    ("s9", "vista.js", ".on_click(() => { scopriScheda(); apriTutte(g.chiave, g).catch(", ".on_click(() => { Promise.resolve().catch(", "le schede di A e R1"),
     ("s9", "aperture.js", "dietro: !davanti", "dietro: false", "a schermo: vacc-qui-pvA6710"),
+    ("s9", "testata.js", 'if (apriMenuProgetto(suo.chiave, suo.titolo, "testata")) cx.stop_propagation();', "", "a schermo: menu-progetto"),
     ("s10", "volta.js", "this.ordineAgenti = f; setAgentOrder([...out]); }", "this.ordineAgenti = f; }", "S10: cmd-] va"),
     ("s11", "volta.js", "nuoveInAttesa(prima, this.dati, giaAvvisa)", "nuoveInAttesa(prima, this.dati)", "avvisi per"),
     ("s11", "vista.js", '    if (vivo) return run("terminal.peek", { terminal: vivo });\n', "", "a schermo: keep"),
@@ -2195,8 +2225,10 @@ VELENI = (
     ("s14", "todo.js", ".on_click((_e, cx) => this.scegli(item, cx))\n      .when(this.sceglibile(item), (el) => el.cursor_pointer())\n      .when(scelto || sopra", ".when(scelto || sopra", "scelta-piede"),
     ("s14", "aperture.js", ", ...alClic({ host, id: r.id }) });", " });", "la scheda del piano davanti"),
     ("s14", "volta.js", "const avanti = () => { if (!resta) scopriScheda(); };", "const avanti = () => {};", "non vedo la scheda"),
-    ("s14", "todo.js", "  if (piano) return run(`arturo.volta-${piano}`);\n", "", "la scheda del piano davanti dopo Vai da Claude"),
+    ("s14", "todo.js", "  if (piano) return run(`arturo.volta-${piano}`);\n", "", "la scheda del piano davanti dopo Vai"),
+    ("s14", "todo.js", 'this.spazioDi(item) ? "Vai"', 'this.spazioDi(item) ? "Vai da Arturo adesso"', "coprono chi ci lavora"),
     ("s15", "aperture.js", "[...elenco, ...nuove]", "elenco", "una seconda sessione"),
+    ("s15", "barra.js", 'this[x.apri ? "davanti" : "lungo"]', "this.lungo", "sparire: casa-tessere"),
     ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
     ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),
     ("s13", "schedaui.js", "if (d && !this.vistaGia(d)) this.apri(true);", "", "a schermo: scheda-titolo"),

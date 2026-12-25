@@ -436,6 +436,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   rifiutato perché un altro gira in `arturo.lotto.rifiuto`; a lotto finito un solo avviso e la rilettura dei
   progetti. Per le prove senza mouse: `herdr-app do arturo.lottoprova-<vincitore>-<p1>-…` apre il dialogo
   sull'anteprima. Mai `lottovai` in una prova sui dati veri.
+  Il solo nome che si vede (#6967, 25/12/2026): tasto destro sul titolo in alto, Rinomina. Il dialogo è lo stesso, senza
+  anteprima: Invio manda `arturo progetti titolo <slug> "<Titolo>"`, e slug, todo, cartella e la fonte dei task restano.
   Rinomina progetto (#6681): dalla barra con un progetto scelto e dal menu del tasto destro della tessera e
   dell'intestazione del progetto (`arturo.rinomina-<slug>`, `rinominaui.js`). Il campo è controllato da
   `rinominaDa` di `sessioni.js`; il pulsante prima dice "Controlla" (`arturo progetti rinomina VECCHIO NUOVO
@@ -473,7 +475,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   sessione non nasce i todo tornano da fare e restano scelti. `/goal` vuole una cartella fidata, come `claude --bg`.
   Evento d'uso `piano` (partito, fallito). Quando la sessione è nata un avviso dice progetto, macchina e scheda, e il
   clic la porta davanti: la scheda nasce dietro se intanto guardi altro, e resta coperta dal Direttore (#7825). La
-  sessione di ogni todo del piano sta in shared `arturo.volta.piani`: "Vai da Claude" porta alla sua scheda, e allo
+  sessione di ogni todo del piano sta in shared `arturo.volta.piani`: "Vai" porta alla sua scheda, e allo
   spazio del progetto quando quella sessione è finita (`pianoDel` di `aperture.js`, #7829). Banco HZ363, HZ380 e HZ422,
   scenario S14.
 - Col Direttore o le tessere davanti il clic su una sessione, ⌘↓ e ⌘⇧↓ tornano al terminale (`scopriScheda` di `casa.js`,

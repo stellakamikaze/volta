@@ -15,12 +15,13 @@ import { h_flex, v_flex } from "gpui-base";
 import { theme, spaces, shared, setShared, notify, layout, run } from "herdr";
 import { annota, todo, todoDi, ARTURO_MAX_MS, TUTTI, slug, spazioOvunque, statoSpazio, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
 import { apri, apriPiano, pianoDel, NASCITA_MAX } from "./aperture.js";
-import { ICONA, capsula, colore, gesto, nonLetto, pulsante } from "./comuni.js";
+import { ICONA, capsula, colore, gesto, nonLetto, pericolo, pulsante } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PALLINO, ICONA_MISURA } from "./misure.js";
 import { partenza } from "./partenza.js";
 import { FASCE, POI_APERTE, IO_MAX, ALTRE, dividi, ordina, contoGruppo, riassunto } from "./fasce.js";
 import { fatto, inizia, riprendi, scarta, ancoraFatti } from "./azioni.js";
 import { codaMostrata } from "./tessere.js";
+import { scopriScheda } from "./casa.js";
 import { ListaDavanti } from "./listaui.js";
 import { apriMenu, apriNuovo, scrivi } from "./menu.js";
 import { toccoDoppio, GIUDICE_TOCCO_MS, lascia } from "./sessioni.js";
@@ -45,7 +46,8 @@ export async function lavoraSu(progetto, item) {
   const g = inizia(item);
   const piano = g ? null : await pianoDel(item.id);
   if (piano) return run(`arturo.volta-${piano}`);
-  if (!g) return apri(progetto, spazioOvunque(progetto) ? undefined : scelto);
+  // la sessione viene davanti: le tessere di ⌘T o il Direttore la coprirebbero (#7822)
+  if (!g) { scopriScheda(); return apri(progetto, spazioOvunque(progetto) ? undefined : scelto); }
   const r = await todo(g.argv);
   setShared("arturo.scritto", Date.now());
   if (!r.ok && r.codice === 2) {
@@ -58,6 +60,7 @@ export async function lavoraSu(progetto, item) {
   }
   // scritto: la riga mostrata lo sa prima della rilettura, e un clic in quell'attesa porta solo alla sessione
   else item.stato = "in corso";
+  scopriScheda();
   const e = await apri(progetto, scelto);
   if (!r.ok || !e?.errore || e.id) return;
   if ((await todo(riprendi(item).argv)).ok) item.stato = "da fare";
@@ -304,24 +307,22 @@ export class Todo {
     return this.perNome?.get(item.progetto) ?? slug(item.progetto);
   }
 
-  // Cosa fa Claude su un todo in corso: lo dice la sessione del progetto, se è aperta.
+  // Cosa fa Claude su un todo in corso: lo dice la sessione del progetto, se è aperta. Frasi e pulsanti corti: sotto il
+  // puntatore la capsula sta sulla stessa riga, e con parole più lunghe le copriva (#7833).
   lavoro(item) {
     if (item.stato !== "in corso") return null;
     const s = this.spazioDi(item);
-    if (!s) return { testo: "In corso, ma la sessione è chiusa: Lavoraci la riapre", colore: "muted" };
-    const st = statoSpazio(s);
-    if (st === "blocked") return { testo: "Arturo ti aspetta", colore: "blocked" };
-    if (st === "working") return { testo: "Arturo ci sta lavorando", colore: "working" };
-    return { testo: "Arturo ci lavora", colore: "working" };
+    if (!s) return { testo: "Sessione chiusa", colore: "muted" };
+    return statoSpazio(s) === "blocked" ? { testo: "Arturo ti aspetta", colore: "blocked" } : { testo: "Arturo ci lavora", colore: "working" };
   }
 
   spazioDi(item) {
     return this.altrove(item) ? spazioOvunque(this.progettoDi(item), this.noti) : this.qui();
   }
 
-  // Il pulsante della riga e della scheda in cima: "Vai da Arturo" se ci lavora già, altrimenti "Lavoraci".
+  // Il pulsante della riga e della scheda in cima: "Vai" alla sessione che ci lavora già, "Riapri" se è chiusa.
   parola(item) {
-    return item.stato === "in corso" && this.spazioDi(item) ? "Vai da Arturo" : "Lavoraci";
+    return item.stato !== "in corso" ? "Lavoraci" : this.spazioDi(item) ? "Vai" : "Riapri";
   }
 
   riga(t, item) {
@@ -355,7 +356,7 @@ export class Todo {
   segnoLavoro(t, id, lavoro) {
     return h_flex().id(id).gap(SPAZIO.s + 2).items_center()
       .child(div().size(PALLINO).flex_none().rounded_full().bg(colore(t, lavoro.colore)))
-      .child(div().text_size(TESTO.etichetta).text_color(colore(t, lavoro.colore)).child(lavoro.testo));
+      .child(div().id(`${id}-testo`).text_size(TESTO.etichetta).text_color(colore(t, lavoro.colore)).child(lavoro.testo));
   }
 
   // La casella di un todo. È di 18 px, fuori dalla scala delle icone: è un bersaglio da cliccare, non un segno.
@@ -374,7 +375,7 @@ export class Todo {
   // Scarta e Altro, nella capsula di una riga e nella carta in cima.
   altri(t, item) {
     const conferma = this.daConfermare(item);
-    return [gesto(t, `tx-${item.id}`, conferma ? "Sì, scarta" : "Scarta", (_e, cx) => this.scarta(item, cx), conferma ? t.blocked : null),
+    return [gesto(t, `tx-${item.id}`, conferma ? "Sì, scarta" : "Scarta", (_e, cx) => this.scarta(item, cx), conferma ? pericolo(t) : null),
       gesto(t, `m-${item.id}`, "Altro", () => apriMenu(item, this.progettoDi(item)))];
   }
 

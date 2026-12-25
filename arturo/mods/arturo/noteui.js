@@ -8,14 +8,15 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, props, closeOverlay, shared, run } from "herdr";
 import { config } from "./dati.js";
-import { tasti } from "./comuni.js";
+import { segnoNota, tasti } from "./comuni.js";
 import { leggiTutte } from "./notaui.js";
 import { progettoAdesso } from "./testata.js";
 import { righeElenco, contaNote } from "./nota.js";
-import { TESTO } from "./misure.js";
-import { assistente } from "./sessioni.js";
+import { TESTO, SPAZIO, RAGGIO } from "./misure.js";
+import { assistente, nomeVisto } from "./sessioni.js";
 
-const ARANCIO = "#f2a24a";
+// Il segno col numero di una nota, largo come sul velo (notaui.js).
+const SEGNO = 22;
 const FILTRI = [{ id: "aperte", etichetta: "Aperte" }, { id: "tutte", etichetta: "Tutte" }];
 
 export class Note {
@@ -48,7 +49,7 @@ export class Note {
 
   pastiglia(t, f, n) {
     const scelto = f.id === this.filtro;
-    return div().id(`note-filtro-${f.id}`).px(11).py(4).rounded_full().cursor_pointer().text_size(12.5)
+    return div().id(`note-filtro-${f.id}`).px(SPAZIO.m + 2).py(SPAZIO.s).rounded_full().cursor_pointer().text_size(TESTO.etichetta)
       .border_1().border_color(scelto ? t.accent : t.border).bg(scelto ? t.accent : t.raised)
       .text_color(scelto ? t.accent_foreground : t.muted)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -61,35 +62,35 @@ export class Note {
 
   riga(t, r) {
     const aperta = this.espansa === r.id;
-    const voce = (v) => v_flex().gap(1)
-      .child(div().text_size(11.5).text_color(v.chi === "claude" ? t.accent : t.muted).child(v.chi === "claude" ? this.chi() : "Tu"))
-      .child(div().whitespace_normal().text_size(12.5).text_color(t.foreground).child(v.testo));
+    const voce = (v) => v_flex().gap(SPAZIO.xs)
+      .child(div().text_size(TESTO.nota).text_color(v.chi === "claude" ? t.accent : t.muted).child(v.chi === "claude" ? this.chi() : "Tu"))
+      .child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.foreground).child(v.testo));
     const numero = r.numero != null
-      ? h_flex().size(22).flex_none().items_center().justify_center().rounded_full().border_2()
-        .border_color(t.accent).bg(r.stato === "presa" ? t.popover : ARANCIO)
-        .text_size(11.5).font_semibold().text_color(r.stato === "presa" ? t.foreground : "#1a1206").child(String(r.numero))
-      : h_flex().size(22).flex_none().items_center().justify_center().child(div().size(8).rounded_full().bg(t.dim));
-    return v_flex().id(`note-riga-${r.id}`).px(12).py(10).gap(8).rounded(8).cursor_pointer().hover((s) => s.bg(t.hover))
+      ? h_flex().size(SEGNO).flex_none().items_center().justify_center().rounded_full().border_2()
+        .border_color(t.accent).bg(r.stato === "presa" ? t.popover : segnoNota(t).fondo)
+        .text_size(TESTO.nota).font_semibold().text_color(r.stato === "presa" ? t.foreground : segnoNota(t).testo).child(String(r.numero))
+      : h_flex().size(SEGNO).flex_none().items_center().justify_center().child(div().size(8).rounded_full().bg(t.dim));
+    return v_flex().id(`note-riga-${r.id}`).px(SPAZIO.l).py(SPAZIO.m + 2).gap(SPAZIO.m).rounded(RAGGIO.riga).cursor_pointer().hover((s) => s.bg(t.hover))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => {
         if (r.aperta) return this.apri(r);
         this.espansa = aperta ? null : r.id;
         cx.notify();
       })
-      .child(h_flex().gap(12).items_start()
+      .child(h_flex().gap(SPAZIO.l).items_start()
         .child(numero)
-        .child(v_flex().flex_1().min_w(0).gap(4)
-          .child(h_flex().gap(8).items_center()
-            .child(div().px(8).py(1).rounded_full().bg(t.raised).text_size(11.5).text_color(t.muted).child(r.tipo))
-            .child(div().text_size(11.5).text_color(r.stato === "presa" ? t.accent : r.aperta ? t.foreground : t.dim).child(r.etichettaStato))
+        .child(v_flex().flex_1().min_w(0).gap(SPAZIO.s)
+          .child(h_flex().gap(SPAZIO.m).items_center()
+            .child(div().px(SPAZIO.m).py(SPAZIO.xs).rounded_full().bg(t.raised).text_size(TESTO.nota).text_color(t.muted).child(r.tipo))
+            .child(div().text_size(TESTO.nota).text_color(r.stato === "presa" ? t.accent : r.aperta ? t.foreground : t.dim).child(r.etichettaStato))
             .child(div().flex_1())
-            .child(div().text_size(11.5).text_color(t.dim).child(r.eta)))
-          .child(div().whitespace_normal().text_size(13.5).text_color(r.aperta ? t.foreground : t.muted).child(r.testo))
-          .when(Boolean(r.risposta) && !aperta, (el) => el.child(div().truncate().text_size(12.5).text_color(t.accent)
+            .child(div().text_size(TESTO.nota).text_color(t.dim).child(r.eta)))
+          .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(r.aperta ? t.foreground : t.muted).child(r.testo))
+          .when(Boolean(r.risposta) && !aperta, (el) => el.child(div().truncate().text_size(TESTO.etichetta).text_color(t.accent)
             .child(`${this.chi()}: ${r.risposta}`)))
-          .when(!r.aperta && Boolean(r.chiusura) && !aperta, (el) => el.child(div().truncate().text_size(12.5).text_color(t.muted)
+          .when(!r.aperta && Boolean(r.chiusura) && !aperta, (el) => el.child(div().truncate().text_size(TESTO.etichetta).text_color(t.muted)
             .child(`${r.stato === "risolta" ? "Risolta" : "Scartata"}: ${r.chiusura}`)))))
-      .when(aperta, (el) => el.child(v_flex().pl(34).gap(8).children(r.filo.slice(1).map(voce))));
+      .when(aperta, (el) => el.child(v_flex().pl(SEGNO + SPAZIO.l).gap(SPAZIO.m).children(r.filo.slice(1).map(voce))));
   }
 
   render() {
@@ -100,20 +101,20 @@ export class Note {
     const conta = contaNote(note, progetto);
     const righe = righeElenco(note, progetto, this.filtro, new Date(), this.chi());
     let corpo;
-    if (!this.pronto && !shared("arturo.note")) corpo = div().px(12).text_size(13).text_color(t.muted).child("Leggo le note…");
-    else if (!righe.length) corpo = div().px(12).whitespace_normal().text_size(13).text_color(t.muted)
+    if (!this.pronto && !shared("arturo.note")) corpo = div().px(SPAZIO.l).text_size(TESTO.corpo).text_color(t.muted).child("Leggo le note…");
+    else if (!righe.length) corpo = div().px(SPAZIO.l).whitespace_normal().text_size(TESTO.corpo).text_color(t.muted)
       .child(this.filtro === "aperte"
         ? `Nessuna nota aperta. Premi ${k.nota} e clicca il punto della finestra di cui vuoi parlare.`
         : `Nessuna nota in questo progetto. Premi ${k.nota} e clicca il punto della finestra di cui vuoi parlare.`);
-    else corpo = v_flex().gap(2).children(righe.map((r) => this.riga(t, r)));
-    return v_flex().id("note").track_focus(this.handle).size_full().p(24).gap(14).bg(t.popover)
+    else corpo = v_flex().gap(SPAZIO.xs).children(righe.map((r) => this.riga(t, r)));
+    return v_flex().id("note").track_focus(this.handle).size_full().p(SPAZIO.xxl).gap(SPAZIO.l).bg(t.popover)
       .on_key_down((e, cx) => { if (e.key === "escape") { this.chiudi(); cx.stop_propagation(); } })
-      .child(v_flex().gap(4)
+      .child(v_flex().gap(SPAZIO.s)
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Note sulla finestra"))
-        .child(div().whitespace_normal().text_size(13).text_color(t.muted)
-          .child(`${progetto ? `Le note di ${progetto}` : "Le note senza progetto"}. Una nota aperta si apre nel suo punto: lì rispondi, la dai per risolta o la scarti.`)))
-      .child(h_flex().gap(8).children(FILTRI.map((f) => this.pastiglia(t, f, f.id === "aperte" ? conta.aperte : conta.tutte))))
+        .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.muted)
+          .child(`${progetto ? `Le note di ${nomeVisto(progetto, shared("arturo.progetti"))}` : "Le note senza progetto"}. Una nota aperta si apre nel suo punto: lì rispondi, la dai per risolta o la scarti.`)))
+      .child(h_flex().gap(SPAZIO.m).children(FILTRI.map((f) => this.pastiglia(t, f, f.id === "aperte" ? conta.aperte : conta.tutte))))
       .child(v_flex().id("note-elenco").flex_1().min_h(0).overflow_y_scrollbar().child(corpo))
-      .child(div().text_size(12).text_color(t.dim).child(`${k.nota} nuova nota · Esc chiude`));
+      .child(div().text_size(TESTO.etichetta).text_color(t.dim).child(`${k.nota} nuova nota · Esc chiude`));
   }
 }

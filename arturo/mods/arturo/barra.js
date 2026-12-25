@@ -43,7 +43,8 @@ export class Marchio {
     // ferma anche quando una sessione aspetta un permesso: il pulsare ridisegnava la finestra (#5488)
     const stella = image("mods/arturo/stella.svg").size(20).flex_none();
     const mac = window()?.platform === "macos" && !window()?.fullscreen;
-    return h_flex().size_full().bg(t.chrome).pl(mac ? 84 : MARGINE + SPAZIO.m).pr(14).gap(10).items_center()
+    // il nome a 17 e la stella a 20 sono il marchio, fuori dalla scala dei testi; 84 lascia il posto ai semafori
+    return h_flex().size_full().bg(t.chrome).pl(mac ? 84 : MARGINE + SPAZIO.m).pr(SPAZIO.l).gap(SPAZIO.m + 2).items_center()
       .child(stella)
       .child(div().id("marchio-nome").font_family("Arturo Archivo").text_size(17).text_color(t.foreground).child("Volta"));
   }
@@ -146,18 +147,22 @@ export class Barra {
     });
   }
 
+  // Un gesto della persona che porta davanti una sessione: prima toglie le tessere o il Direttore, che la coprirebbero
+  // (#7822). Subito e non a sessione nata: chi intanto riapre le tessere le tiene.
+  davanti(c, cx, lavoro) { scopriScheda(); this.lungo(c, cx, lavoro); }
+
   // Esegue un comando già letto da instrada(). Niente await: i lunghi passano da lungo().
   comando({ verbo, arg }, cx) {
     const c = verbo;
     if (c === "ci-sei") setShared("arturo.barra.viva", Date.now());
     else if (c === "apri") apriFinestra();
-    else if (c === "progetto") { if (arg) this.lungo(c, cx, () => apri(arg)); }
+    else if (c === "progetto") { if (arg) this.davanti(c, cx, () => apri(arg)); }
     else if (c === "conversazione") { if (arg) this.lungo(c, cx, () => conversazione(arg)); }
     // "Chi lo fa: Claude" nel pannello Da fare: il todo è da fare, lavoraSu lo mette in corso e fa partire Claude (#6981).
     else if (c === "lavora-todo") this.lungo(c, cx, () => lavoraSu(arg.slug, { id: arg.id, titolo: decodifica(arg.hex), stato: "da fare" }));
     // ⌘N: il dialogo del compito nuovo; il compito scritto fa nascere la sessione nel progetto scelto (#6186).
     else if (c === "compito") apriCompito(arg ? decodifica(arg) : "");
-    else if (c === "compito-vai") { const x = leggiCompito(arg, shared("arturo.progetti")); if (x) this.lungo(c, cx, () => compito(x)); }
+    else if (c === "compito-vai") { const x = leggiCompito(arg, shared("arturo.progetti")); if (x) this[x.apri ? "davanti" : "lungo"](c, cx, () => compito(x)); }
     // Unisci a… (#6187): il dialogo dal menu di un progetto; l'unione vera solo dal suo pulsante Unisci. Dopo
     // un'unione riuscita la barra rilegge i progetti, così il doppione sparisce subito.
     else if (c === "unisci") apriUnisci(arg);
@@ -177,6 +182,7 @@ export class Barra {
     else if (c === "rileggi-progetti") this.carica(cx);
     // Rinomina un progetto (#6681): il dialogo chiama Arturo da sé, poi chiede alla barra di rileggere.
     else if (c === "rinomina-progetto") apriRinomina(arg);
+    else if (c === "titolo-progetto") apriRinomina(arg, "", true);
     else if (c === "doppioni-scarta") { const x = leggiScartaDoppione(arg); if (x) this.lungo(c, cx, () => scartaDoppione(chiaveCoppia(x.a, x.b))); }
     else if (c === "doppioni-scartate") apriDoppioni(true);
     else if (c === "doppioni-riprendi") { const x = leggiScartaDoppione(arg); if (x) this.lungo(c, cx, () => riprendiDoppione(chiaveCoppia(x.a, x.b))); }
@@ -189,7 +195,7 @@ export class Barra {
     else if (c === "skill") apriSkill();
     else if (c === "scheda-uso") registra("scheda", arg);
     else if (c === "piano-uso") registra("piano", arg);
-    else if (c === "nuova") this.lungo(c, cx, () => (arg ? nuova(decodifica(arg)) : nuova()));
+    else if (c === "nuova") this.davanti(c, cx, () => (arg ? nuova(decodifica(arg)) : nuova()));
     else if (c === "dove-scelta") apriSceltaMacchina();
     else if (c === "dove") setShared("arturo.dove", arg);
     else if (c === "nota") this.lungo(c, cx, () => apriNota(arg));
@@ -342,7 +348,7 @@ export class Barra {
     else if (this.vista === null && this.errore) vuoto = div().id("progetti-errore").px(MARGINE + SPAZIO.m).py(SPAZIO.s + 2).text_size(TESTO.corpo).text_color(t.muted).whitespace_normal().child(NON_LEGGO);
     else if (this.vista === null && !this.errore && !v) vuoto = div().id("progetti-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s + 2).text_size(TESTO.corpo).text_color(t.muted).child("Leggo i tuoi progetti…");
     else if (!quanti && this.vista !== null) vuoto = v_flex().px(MARGINE).gap(SPAZIO.l)
-      .child(div().px(4).text_size(13).text_color(t.muted).whitespace_normal()
+      .child(div().px(SPAZIO.s).text_size(TESTO.corpo).text_color(t.muted).whitespace_normal()
         .child(this.errore ? NON_LEGGO : "Non hai ancora progetti. Arturo può cercarli sul tuo computer e proporteli."))
       .when(!this.errore, (el) => el.child(pulsante("trova", "search", "Trova i miei progetti", () => esegui(SUGGERIMENTI[0]), true)));
     // In cima (fase 4 del piano di design, #5371): il campo "Cerca o chiedi" apre la ricerca (⌘K), che trova

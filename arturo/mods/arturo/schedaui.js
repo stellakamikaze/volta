@@ -16,7 +16,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, shared, setShared, run, layout, readTextFile, openOverlay, closeOverlay, props, window } from "herdr";
 import { cacheVolta } from "./dati.js";
 import { Todo } from "./todo.js";
-import { ICONA } from "./comuni.js";
+import { ICONA, pericolo } from "./comuni.js";
 import { comandoRiga } from "./sessioni.js";
 import { codaMostrata, nodoLayout } from "./tessere.js";
 import { SPAZIO, MARGINE, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
@@ -237,7 +237,7 @@ export class Laterale {
   bottone(t, id, testo, azione, { acceso = false, spento = false, attenzione = false } = {}) {
     return ferma(h_flex().id(id)).flex_none().h(PULSANTE.piccolo).px(SPAZIO.m + 2).items_center().rounded(RAGGIO.controllo)
       .border_1().border_color(acceso ? t.accent : t.border).text_size(TESTO.etichetta)
-      .text_color(spento ? t.dim : attenzione ? t.blocked : t.foreground).when(acceso, (el) => el.bg(t.selected))
+      .text_color(spento ? t.dim : attenzione ? pericolo(t) : t.foreground).when(acceso, (el) => el.bg(t.selected))
       .when(!spento, (el) => el.cursor_pointer().hover((s) => s.bg(t.hover)).on_click(azione))
       .child(testo);
   }
@@ -283,7 +283,7 @@ export class Laterale {
         // la nota per intero dove c'è posto, nel pannello stretto il suo segno
         .child(this.piena ? div().flex_1().min_w(0).truncate().text_color(t.muted).child(this.note.righe[n] ?? "")
           : div().size(ICONA_MISURA.piccola).flex_none().when(Boolean(this.note.righe[n]), (el) => el.child(svg(ICONA("square-pen")).size(ICONA_MISURA.piccola).text_color(t.accent))))
-        .child(div().w(STATO).flex_none().truncate().text_color(!a ? t.dim : a.tono === "attenzione" ? t.blocked : t.accent).child(a?.nome ?? "—"));
+        .child(div().w(STATO).flex_none().truncate().text_color(!a ? t.dim : a.tono === "attenzione" ? pericolo(t) : t.accent).child(a?.nome ?? "—"));
     };
 
     // un filtro per valore: un clic lo accende, un altro lo spegne

@@ -13,7 +13,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run } from "herdr";
 import { vociMacchina, tastiMenu } from "./comuni.js";
 import { titolo, nonSiSposta, alLavoro, spostabili, perSposta, contoTutto, chiave } from "./sessioni.js";
-import { SPAZIO, RAGGIO, TESTO, PULSANTE } from "./misure.js";
+import { SPAZIO, RAGGIO, TESTO, PULSANTE, ICONA_MISURA } from "./misure.js";
 
 // Le regole di Sposta stanno in sessioni.js (pure, provate con node): qui per chi le prende da sposta.js.
 export { nonSiSposta, alLavoro, spostabili, perSposta, contoTutto };
@@ -51,7 +51,7 @@ export function pastigliaTutto(t, coda = 0) {
   return h_flex().child(h_flex().id("sposta-tutto").h(PULSANTE.piccolo).px(SPAZIO.m).gap(SPAZIO.s + 2).items_center().rounded(RAGGIO.controllo).text_size(TESTO.etichetta)
     .border_1().border_color(t.border)
     .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-    .child(svg(ICONA_SPOSTA).size(12).text_color(t.working))
+    .child(svg(ICONA_SPOSTA).size(ICONA_MISURA.piccola).text_color(t.working))
     .child(div().id("sposta-tutto-etichetta").text_color(t.working)
       .child(`Sposto ${coda === 1 ? "1 sessione" : `${coda} sessioni`}…`)));
 }
@@ -89,25 +89,25 @@ export class SceltaSposta {
     const attive = no ? [] : voci;
     const voce = (m) => {
       const scelta = this.scelta === m.host;
-      return h_flex().id(`sposta-${m.host}`).h(30).px(10).gap(8).items_center().rounded(6)
+      return h_flex().id(`sposta-${m.host}`).h(PULSANTE.piccolo).px(SPAZIO.m + 2).gap(SPAZIO.m).items_center().rounded(RAGGIO.controllo)
         .when(!no, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click((_e, cx) => this.scegli(m, cx)))
         .when(scelta || (this.scelta === null && m === attive[this.at]), (el) => el.bg(t.selected))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .child(div().flex_1().truncate().text_size(13).text_color(no || m.giu ? t.dim : t.foreground).child(m.macchina))
-        .when(scelta, (el) => el.child(div().flex_none().text_size(12).text_color(t.accent).child(`${this.conInvio ? "Invio" : "Clic"} per ${this.riprendi ? "riprendere" : "spostare"}`)))
-        .when(!scelta && Boolean(m.giu), (el) => el.child(div().flex_none().text_size(11.5).text_color(t.dim).child("non risponde")));
+        .child(div().flex_1().truncate().text_size(TESTO.corpo).text_color(no || m.giu ? t.dim : t.foreground).child(m.macchina))
+        .when(scelta, (el) => el.child(div().flex_none().text_size(TESTO.etichetta).text_color(t.accent).child(`${this.conInvio ? "Invio" : "Clic"} per ${this.riprendi ? "riprendere" : "spostare"}`)))
+        .when(!scelta && Boolean(m.giu), (el) => el.child(div().flex_none().text_size(TESTO.nota).text_color(t.dim).child("non risponde")));
     };
-    return v_flex().id("scelta-sposta").track_focus(this.handle).w_full().p(8).gap(4).bg(t.popover)
+    return v_flex().id("scelta-sposta").track_focus(this.handle).w_full().p(SPAZIO.m).gap(SPAZIO.s).bg(t.popover)
       .on_key_down((e, cx) => tastiMenu(e, cx, { voci: attive, at: this.at, metti: (i) => { this.at = i; this.scelta = null; }, vai: (m) => this.scegli(m, cx, true), chiudi: () => this.chiudi() }))
-      .child(h_flex().px(10).pt(4).gap(6).items_center()
-        .child(svg(ICONA_SPOSTA).size(13).text_color(t.muted))
-        .child(div().text_size(12.5).text_color(t.muted).child(this.riprendi ? "Riprendi su" : "Sposta su")))
-      .child(div().px(10).pb(2).truncate().text_size(12.5).text_color(t.foreground).child(this.s ? titolo(this.s) : ""))
-      .when(Boolean(no), (el) => el.child(div().px(10).pb(2).whitespace_normal().text_size(12).text_color(t.blocked).child(no)))
-      .when(this.riprendi, (el) => el.child(div().px(10).pb(2).whitespace_normal().text_size(12).text_color(t.dim).child("Nasce una sessione nuova dall'ultima lettura. La conversazione resta sulla macchina spenta.")))
-      .when(!no && !this.riprendi && alLavoro(this.s), (el) => el.child(div().px(10).pb(2).whitespace_normal().text_size(12).text_color(t.dim).child("Sta lavorando: la interrompo, e di là scrive a che punto è e riprende.")))
-      .when(!voci.length, (el) => el.child(div().px(10).pb(2).text_size(12).text_color(t.dim).child("Volta non conosce altre macchine.")))
-      .child(v_flex().gap(1).children(voci.map(voce)));
+      .child(h_flex().px(SPAZIO.m + 2).pt(SPAZIO.s).gap(SPAZIO.s + 2).items_center()
+        .child(svg(ICONA_SPOSTA).size(ICONA_MISURA.piccola).text_color(t.muted))
+        .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(this.riprendi ? "Riprendi su" : "Sposta su")))
+      .child(div().px(SPAZIO.m + 2).pb(SPAZIO.xs).truncate().text_size(TESTO.etichetta).text_color(t.foreground).child(this.s ? titolo(this.s) : ""))
+      .when(Boolean(no), (el) => el.child(div().px(SPAZIO.m + 2).pb(SPAZIO.xs).whitespace_normal().text_size(TESTO.etichetta).text_color(t.blocked).child(no)))
+      .when(this.riprendi, (el) => el.child(div().px(SPAZIO.m + 2).pb(SPAZIO.xs).whitespace_normal().text_size(TESTO.etichetta).text_color(t.dim).child("Nasce una sessione nuova dall'ultima lettura. La conversazione resta sulla macchina spenta.")))
+      .when(!no && !this.riprendi && alLavoro(this.s), (el) => el.child(div().px(SPAZIO.m + 2).pb(SPAZIO.xs).whitespace_normal().text_size(TESTO.etichetta).text_color(t.dim).child("Sta lavorando: la interrompo, e di là scrive a che punto è e riprende.")))
+      .when(!voci.length, (el) => el.child(div().px(SPAZIO.m + 2).pb(SPAZIO.xs).text_size(TESTO.etichetta).text_color(t.dim).child("Volta non conosce altre macchine.")))
+      .child(v_flex().gap(SPAZIO.xs).children(voci.map(voce)));
   }
 }
 
@@ -142,22 +142,22 @@ export class SceltaSpostaTutto {
     const voce = ({ m, c }) => {
       const scelta = this.scelta === m.host;
       const vuota = !attive.includes(m);
-      return h_flex().id(`sposta-tutto-${m.host}`).h(30).px(10).gap(8).items_center().rounded(6)
+      return h_flex().id(`sposta-tutto-${m.host}`).h(PULSANTE.piccolo).px(SPAZIO.m + 2).gap(SPAZIO.m).items_center().rounded(RAGGIO.controllo)
         .when(!vuota, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click((_e, cx) => this.scegli(m, cx)))
         .when(scelta || (this.scelta === null && m === attive[this.at]), (el) => el.bg(t.selected))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .child(div().flex_1().truncate().text_size(13).text_color(vuota ? t.dim : t.foreground).child(m.macchina))
-        .child(div().flex_none().text_size(12).text_color(scelta ? t.accent : t.dim)
+        .child(div().flex_1().truncate().text_size(TESTO.corpo).text_color(vuota ? t.dim : t.foreground).child(m.macchina))
+        .child(div().flex_none().text_size(TESTO.etichetta).text_color(scelta ? t.accent : t.dim)
           .child(scelta ? `${this.conInvio ? "Invio" : "Clic"} per spostare` : m.giu ? "non risponde" : c.testo));
     };
     const scelta = this.scelta ? contoTutto(this.sessioni, this.scelta) : null;
-    return v_flex().id("scelta-sposta-tutto").track_focus(this.handle).w_full().p(8).gap(4).bg(t.popover)
+    return v_flex().id("scelta-sposta-tutto").track_focus(this.handle).w_full().p(SPAZIO.m).gap(SPAZIO.s).bg(t.popover)
       .on_key_down((e, cx) => tastiMenu(e, cx, { voci: attive, at: this.at, metti: (i) => { this.at = i; this.scelta = null; }, vai: (m) => this.scegli(m, cx, true), chiudi: () => this.chiudi() }))
-      .child(h_flex().px(10).pt(4).gap(6).items_center()
-        .child(svg(ICONA_SPOSTA).size(13).text_color(t.muted))
-        .child(div().text_size(12.5).text_color(t.muted).child("Sposta tutto su")))
-      .child(div().px(10).pb(2).whitespace_normal().text_size(12).text_color(t.dim)
+      .child(h_flex().px(SPAZIO.m + 2).pt(SPAZIO.s).gap(SPAZIO.s + 2).items_center()
+        .child(svg(ICONA_SPOSTA).size(ICONA_MISURA.piccola).text_color(t.muted))
+        .child(div().text_size(TESTO.etichetta).text_color(t.muted).child("Sposta tutto su")))
+      .child(div().px(SPAZIO.m + 2).pb(SPAZIO.xs).whitespace_normal().text_size(TESTO.etichetta).text_color(t.dim)
         .child(scelta ? `Sposto ${scelta.testo}. Chi lavora si interrompe, e di là riprende.` : "Le sessioni delle altre macchine, una alla volta."))
-      .child(v_flex().gap(1).children(macchine.map(voce)));
+      .child(v_flex().gap(SPAZIO.xs).children(macchine.map(voce)));
   }
 }

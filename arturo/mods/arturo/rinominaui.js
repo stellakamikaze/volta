@@ -5,22 +5,24 @@
 // il sì della persona e rinomina davvero. Un progetto con la sua cartella nella base Arturo lo rifiuta, e il
 // dialogo mostra le sue parole. A rinomina fatta il dialogo scrive shared arturo.rinomina.fatto (la selezione di
 // casa.js passa al nome nuovo), manda "arturo.rileggiprogetti" alla barra e si chiude.
+// Dal tasto destro sul titolo in alto (`solo`, #6967) lo stesso dialogo cambia il solo nome che si vede: niente
+// anteprima, Invio lo salva (titoloProgetto).
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared, setShared, notify } from "herdr";
 import { ICONA } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
-import { rinominaDa, nomeProgetto, slug, COMANDO_RILEGGI_PROGETTI } from "./sessioni.js";
-import { rinominaProgetto, frasiRinomina } from "./operazioni.js";
+import { rinominaDa, nomeNuovo, nomeProgetto, slug, COMANDO_RILEGGI_PROGETTI } from "./sessioni.js";
+import { rinominaProgetto, titoloProgetto, frasiRinomina } from "./operazioni.js";
 
 // Uno solo aperto.
 let aperto = null;
-export function apriRinomina(chiave, titolo = "") {
+export function apriRinomina(chiave, titolo = "", solo = false) {
   const k = slug(chiave);
   if (!k) return false;
   if (aperto) closeOverlay(aperto);
-  aperto = openOverlay({ mod: "arturo", props: { parte: "rinominaprogetto", chiave: k, titolo: titolo || shared("arturo.progetti")?.[k]?.titolo || nomeProgetto(k) }, kind: "dialog", width: 520 });
+  aperto = openOverlay({ mod: "arturo", props: { parte: "rinominaprogetto", solo, chiave: k, titolo: titolo || shared("arturo.progetti")?.[k]?.titolo || nomeProgetto(k) }, kind: "dialog", width: 520 });
   return true;
 }
 
@@ -28,6 +30,7 @@ export class RinominaProgetto {
   init(_p, cx) {
     this.chiave = props()?.chiave ?? "";
     this.titolo = props()?.titolo ?? this.chiave;
+    this.solo = props()?.solo === true;
     this.errore = "";
     this.corso = false;
     this.esci = false;
@@ -35,6 +38,7 @@ export class RinominaProgetto {
     this.prova = null;
     this.nome = InputState.new({ placeholder: "Il nome nuovo del progetto" });
     this.nome.set_value(this.titolo);
+    if (this.solo) this.nome.set_selected_range?.({ start: 0, end: this.titolo.length });
     this.nome.on("change", (_e, cx) => { this.errore = ""; this.esci = false; cx.notify(); });
     this.nome.on("submit", (_e, cx) => this.avanti(cx));
     this.handle = cx.focus_handle();
@@ -48,6 +52,7 @@ export class RinominaProgetto {
   scelta() {
     const nome = this.nome.value().trim();
     if (!nome) return { errore: "Scrivi il nome nuovo del progetto." };
+    if (this.solo) return nomeNuovo(nome) === this.titolo ? {} : { slug: this.chiave };
     return rinominaDa(this.chiave, nome, shared("arturo.progetti"));
   }
 
@@ -59,6 +64,7 @@ export class RinominaProgetto {
     if (this.corso) return;
     const d = this.scelta();
     if (d.errore) { this.errore = d.errore; cx.notify(); return; }
+    if (this.solo) return d.slug ? this.titola(nomeNuovo(this.nome.value()), cx) : this.chiudi();
     const vero = this.provaValida() && this.prova.ok;
     const titolo = this.nome.value().trim();
     this.corso = true;
@@ -76,13 +82,29 @@ export class RinominaProgetto {
     });
   }
 
+  // Il solo nome che si vede: Arturo lo scrive nella scheda, poi la barra rilegge i progetti.
+  titola(titolo, cx) {
+    this.corso = true;
+    this.errore = "";
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const r = await titoloProgetto(this.chiave, titolo);
+      this.corso = false;
+      if (!r.ok) { this.errore = r.testo; cx.notify(); return; }
+      run(COMANDO_RILEGGI_PROGETTI);
+      notify({ title: `${this.titolo} ora si chiama ${titolo}`, level: "info", timeout: 4000 });
+      this.chiudi();
+    });
+  }
+
   render() {
     const t = theme();
     const d = this.nome.value().trim() ? this.scelta() : {};
     const valida = this.provaValida();
     const pronta = valida && this.prova.ok;
     const acceso = !this.corso && Boolean(d.slug) && !(valida && !this.prova.ok);
-    const testo = this.corso ? (pronta ? "Rinomino…" : "Controllo…") : pronta ? "Rinomina" : "Controlla";
+    const ultimo = pronta || this.solo;   // il prossimo clic rinomina davvero
+    const testo = this.corso ? (ultimo ? "Rinomino…" : "Controllo…") : ultimo ? "Rinomina" : "Controlla";
     const bottone = (id, scritta, azione, forte, on = true) => div().id(id).px(SPAZIO.xl).py(SPAZIO.m).rounded(RAGGIO.riga).text_size(TESTO.corpo)
       .when(forte, (el) => el.font_semibold().bg(on ? t.accent : t.raised).text_color(on ? t.accent_foreground : t.dim))
       .when(!forte, (el) => el.border_1().border_color(t.border).text_color(t.foreground))
@@ -109,7 +131,8 @@ export class RinominaProgetto {
       .child(v_flex().gap(SPAZIO.s)
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child(`Rinomina ${this.titolo}`))
         .child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
-          .child("Arturo sposta todo, appunti delle sessioni e scheda sotto il nome nuovo. Il nome vecchio resta valido in /inizio.")))
+          .child(this.solo ? "Cambia il nome che vedi. Todo, appunti e cartella restano dove sono."
+            : "Arturo sposta todo, appunti delle sessioni e scheda sotto il nome nuovo. Il nome vecchio resta valido in /inizio.")))
       .child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).border_1().border_color(t.border).bg(t.raised)
         .child(svg(ICONA("square-pen")).size(ICONA_MISURA.grande).text_color(t.muted))
         .child(Input.new(this.nome).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground)))
@@ -119,6 +142,6 @@ export class RinominaProgetto {
         .child(bottone("rp-vai", testo, (cx) => this.avanti(cx), true, acceso))
         .child(bottone("rp-chiudi", "Annulla", () => this.chiudi(), false))
         .child(div().flex_1())
-        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Invio prosegue")));
+        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child(this.solo ? "Invio salva · Esc chiude" : "Invio prosegue")));
   }
 }

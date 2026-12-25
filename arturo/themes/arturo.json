@@ -24,7 +24,7 @@
   "colors": {
     "foreground": "#e8ecf1",
     "muted": "#9ba5b1",
-    "dim": "#6b7684",
+    "dim": "#8792a0",
     "surface": "#0a111c",
     "canvas": "#05080c",
     "chrome": "#10151c",
@@ -42,7 +42,7 @@
     "working": "#8cc2ff",
     "blocked": "#f2a24a",
     "done": "#7fd39b",
-    "idle": "#59606a",
-    "unknown": "#59606a"
+    "idle": "#6b7684",
+    "unknown": "#6b7684"
   }
 }
