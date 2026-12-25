@@ -749,7 +749,7 @@ def vm17(b: Banco):
 
 
 def vm18(b: Banco):
-    niente_windows("un file aperto non si sostituisce con una rinomina: sostituisci() lì copia sul posto, e lo prova VM110")
+    niente_windows("un file aperto non si sostituisce con una rinomina: sostituisci() lì copia sul posto")
     b.lancia("controlla")
     lanciatore = b.app / "volta-claude"
     with open(lanciatore, encoding="utf-8") as aperto:
