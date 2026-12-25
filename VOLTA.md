@@ -56,6 +56,17 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   agenti; chi ha già il mod riceve il secondo al primo giro fuori dalla sandbox. A core spento l'agente
   non chiama `hc` (6/12/2026): `hc server status` lo riaccenderebbe, e un core fermato apposta tornava
   acceso entro un'ora. Banco VM65-VM69, VM86.
+- **Chi aggiorna che cosa (25/12/2026, #7025).** Ogni pezzo ha un proprietario solo.
+  - `Volta.app`: la scarica, la controlla e la scambia solo l'app (`src/update.rs`). `volta_mod.py` di notte le chiede
+    soltanto di riavviarsi (`herdr-app do app.update`). Due eccezioni: `sposta_app()`, una volta sola, per chi ha ancora
+    `Volta Celeste.app`, e gli installatori, solo se l'app manca.
+  - Il core: `hc update` lo lancia chi ha il turno, cioè la cartella `~/.cache/volta/programmi.lucchetto`. La prendono
+    `programmi()` e `core-aggiorna` di `volta_mod.py`, e l'app per i suoi tre `hc update` (il clic della persona, il primo
+    avvio dopo un aggiornamento, un core troppo vecchio): passano tutti da `core_bin::update_to`, che chiede il turno a
+    `src/volta_turno.rs`. Chi ha il turno rinnova la data della cartella ogni 10 s. Chi arriva secondo aspetta fino a 10
+    minuti e trova il core già nuovo; oltre, l'app dice che un altro aggiornamento è in corso. Prima di questo turno il
+    riavvio notturno dell'app e l'agente del core potevano lanciare `hc update` insieme, fra le 2 e le 6.
+  - Un programma nuovo che aggiorna il core prende lo stesso turno. Test: `volta_turno::` in `src/volta_turno.rs`, VM114.
 - **La linea fra i core su rete instabile (4/12/2026).** Tutte le sessioni di un'altra macchina passano da una
   sola linea ssh del core: herdr-core la chiude dopo `machine_timeout` + 15 s senza dati, e dopo una caduta
   riprova con un'attesa che sale fino a `HC_RECONNECT_MS` (default 30 s e 30 s). `linea_core()` di

@@ -2,7 +2,7 @@
 """Veleni dei test Rust di Volta: ogni rottura deve far rosso il suo test.
 
   python3 volta/prova-veleni-rust.py            tutti i file
-  python3 volta/prova-veleni-rust.py update     solo i veleni di src/update.rs (o prova, ricarico, terminale)
+  python3 volta/prova-veleni-rust.py update     solo i veleni di src/update.rs (o prova, ricarico, turno, core, terminale)
   python3 volta/prova-veleni-rust.py --solo update/percorsi,update/vuoto   solo quei veleni (#7833)
 
 Gira nel clone di build, sul ramo di prova: prima `bash volta/prova-build.sh entra <commit>`, alla fine `esci`.
@@ -12,6 +12,7 @@ src/prova.rs, il verbo `herdr-app prova`: il ridisegno prima del clic non ha un 
 test disegna da sola e quella vera in secondo piano no. Lo copre la prova dal vero (volta/prova-dal-vero.py).
 src/update.rs, la firma dell'app per impronta e i percorsi dell'archivio (#6244, 21/11/2026).
 scheduler.rs di herdr-shell, la riga "stranded" del registro solo per i reload veri (#7300, 25/12/2026).
+src/volta_turno.rs e il suo gancio in src/core_bin.rs, un solo `hc update` alla volta (#7025, 25/12/2026).
 src/volta_microfono.rs, la barra tenuta che apre il microfono e trattiene gli spazi finché l'audio non arriva (#6757, 27/11/2026).
 """
 import argparse
@@ -45,6 +46,16 @@ FILE = {
     "ricarico": ("crates/herdr-shell/src/engine/quickjs/scheduler.rs", "only_a_reload_reports", [
         ("chiusura", " && generation.close_deadline.get().is_none() {", " {", "only_a_reload_reports_the_tasks_it_drops"),
         ("muto", "    if !stranded.is_empty() && generation", "    if false && generation", "only_a_reload_reports_the_tasks_it_drops"),
+    ]),
+    "turno": ("src/volta_turno.rs", "volta_turno::", [
+        ("aspetta", "        if Instant::now() >= deadline {", "        if true {", "a_second_update_waits_for_the_first"),
+        ("rende", "        let _ = remove_dir(&self.folder);\n", "", "a_second_update_waits_for_the_first"),
+        ("rinnovo", "    File::open(folder)?.set_modified(SystemTime::now())", "    metadata(folder).map(drop)", "only_a_turn_nobody_renews_is_taken_away"),
+        ("vecchio", "        if stale(folder, pace.old) {\n            // After", "        if false {\n            // After", "only_a_turn_nobody_renews_is_taken_away"),
+        ("cartella", " if app != home.join(\".config/herdr-app\") =>", " =>", "the_turn_is_the_folder_of_volta_mod"),
+    ]),
+    "core": ("src/core_bin.rs", "volta_turno::", [
+        ("turno", "    let _turn = crate::volta_turno::take()?; // VOLTA\n", "", "a_core_update_runs_inside_the_turn"),
     ]),
     "terminale": ("src/volta_microfono.rs", "volta_microfono::tests::held_space", [
         ("attesa", "                if bridge && !ready && now.saturating_duration_since(since) < SPACE_WAIT_MAX {", "                if false {", "held_space_waits_for_the_microphone_then_types_every_space"),
