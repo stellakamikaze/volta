@@ -10,6 +10,7 @@ Il file buono è quello del worktree che contiene questo script; il veleno va ne
 src/prova.rs, il verbo `herdr-app prova`: il ridisegno prima del clic non ha un veleno, perché la finestra dei
 test disegna da sola e quella vera in secondo piano no. Lo copre la prova dal vero (volta/prova-dal-vero.py).
 src/update.rs, la firma dell'app per impronta e i percorsi dell'archivio (#6244, 21/11/2026).
+scheduler.rs di herdr-shell, la riga "stranded" del registro solo per i reload veri (#7300, 25/12/2026).
 src/volta_microfono.rs, la barra tenuta che apre il microfono e trattiene gli spazi finché l'audio non arriva (#6757, 27/11/2026).
 """
 import subprocess, sys
@@ -36,6 +37,10 @@ FILE = {
         ("elenco dei legami", ', ("-tvzf", archive_links)]', ']', "a_package_with_a_link_is_refused_before_unpacking"),
         ("pronta", "    if !signed || version_of(", "    if version_of(", "a_release_never_runs_a_stage_volta_did_not_sign"),
         ("sviluppo", "    if (success && signature.lines().any(|line| line == \"Signature=adhoc\"))\n        || (!success", "    if success\n        || (!success", "a_dev_build_re_signs_only_ad_hoc_or_unsigned"),
+    ]),
+    "ricarico": ("crates/herdr-shell/src/engine/quickjs/scheduler.rs", "only_a_reload_reports", [
+        ("chiusura", " && generation.close_deadline.get().is_none() {", " {", "only_a_reload_reports_the_tasks_it_drops"),
+        ("muto", "    if !stranded.is_empty() && generation", "    if false && generation", "only_a_reload_reports_the_tasks_it_drops"),
     ]),
     "terminale": ("src/volta_microfono.rs", "volta_microfono::tests::held_space", [
         ("attesa", "                if bridge && !ready && now.saturating_duration_since(since) < SPACE_WAIT_MAX {", "                if false {", "held_space_waits_for_the_microphone_then_types_every_space"),
