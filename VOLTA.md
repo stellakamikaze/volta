@@ -44,6 +44,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   temi, firme, lanciatori, `volta_mod.py`), altrimenti solo tasti, aiutante e linea. Se `contorno()` fallisce
   ancora (un file bloccato), il giro lo dice con `CONTORNO:`, resta ALLINEATO, riallinea tasti e aiutante e
   riprova al giro dopo (rev-5/12 n.25). Banco VM87.
+- **Un passo secondario rotto non ferma il giro (25/12/2026, #7028).** Linea, agente, riparazione, immagini, generatore,
+  telemetria, leggibilità, comando, tasti, aiutante e log passano da `passo(nome, fare)` di `volta_mod.py`: il motivo va
+  nell'uscita e in `guasti` di `mod-stato.json`, che `volta stato` mostra, e il mod si aggiorna lo stesso. Configurazione,
+  tag e firma, versione, controllo e scambio restano fuori e fermano il giro. Un passo nuovo si scrive così. Banco VM125.
 - **Il core si aggiorna fuori dalla sandbox (24/11/2026, #6466).** Il controllo orario gira in `sandbox-exec`
   senza Documenti. Lì `hc update` non riesce a passare da launchd e avvia il core "directly": il core nuovo
   eredita la sandbox, le schede in `~/Documents` danno EPERM e Volta le manda in congedo (MacBook, 22/11).
