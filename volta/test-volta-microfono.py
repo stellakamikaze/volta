@@ -445,30 +445,42 @@ with tempfile.TemporaryDirectory(dir="/tmp") as d:
                                                                       sys.executable, SCRIPT_MIC, "barra"])))
     s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
 
-    def tieni_r(msg: bytes, secondi: float) -> float:
-        """Manda `msg` come le ripetizioni; torna l'ora in cui è comparso microfono.pronto (0 se mai)."""
-        fino, visto = time.monotonic() + secondi, 0.0
-        while time.monotonic() < fino:
+    def tieni_r(msg: bytes, secondi: float, basta=lambda: False) -> float:
+        """Manda `msg` come le ripetizioni, per `secondi` o finché `basta()`; torna l'ora in cui è nato
+        microfono.pronto (0 se mai). L'ora è quella del file: letta quando il ciclo se ne accorge, su un Mac
+        carico arriva dopo il primo spazio e il caso cade per niente."""
+        fino = time.monotonic() + secondi
+        while time.monotonic() < fino and not basta():
             s.sendto(msg, str(cache_r / "microfono.sock"))
-            visto = visto or (time.monotonic() if pronto.exists() else 0.0)
             time.sleep(0.03)
-        return visto
+        try:
+            return pronto.stat().st_mtime - time.time() + time.monotonic()
+        except OSError:
+            return 0.0
     try:
         RITMO.append(("il ponte lancia barra e crea microfono.ritmo", aspetta(ritmo_f.exists, 10)))
         tieni_r(b"1", 0.5)
         s.sendto(b"0", str(cache_r / "microfono.sock"))
         RITMO.append(("una Volta di prima (`1` senza terminale) non fa scrivere spazi di là", not spazi(f)))
-        aspetta(lambda: not pronto.exists(), 3)
-        audio_da = tieni_r(b"1 t21", 1.0)
+        # la cattura di prima è chiusa: se è lenta a partire microfono.pronto non c'è ancora, e la barra dopo la riuserebbe
+        time.sleep(0.6)   # CODA, 0,4 s, più il giro del ponte
+        aspetta(lambda: not pronto.exists() and not any(vivo_pid(int(x)) for x in (avvii.read_text() if avvii.exists() else "").split()), 5)
+        # la barra resta giù finché di là sono usciti cinque spazi: con un secondo fisso, sul Mac di GitHub gli
+        # avvii della cattura e di `hc connect` lo consumavano quasi tutto (25/12/2026)
+        inizio = time.monotonic()
+        audio_da = tieni_r(b"1 t21", 15, lambda: len(spazi(f)) >= 5 and pronto.exists())
         s.sendto(b"0", str(cache_r / "microfono.sock"))
         rilascio = time.monotonic()
         aspetta(lambda: any(k == 2 for _, k, _ in frames(f)), 3)
         visti = spazi(f)
-        RITMO.append(("barra tenuta: gli spazi escono di là, e solo quando l'audio passa",
-                      len(visti) >= 5 and bool(audio_da) and visti[0][0] > audio_da - 0.05))
+        # dopo ATTESA_AUDIO (1,5 s) gli spazi partono anche senza audio: una cattura più lenta di così non è un errore
+        primo = visti[0][0] - inizio if visti else -1
+        RITMO.append(("barra tenuta: gli spazi escono di là, e solo quando l'audio passa (attesi almeno 5 spazi, il primo dopo "
+                      "l'audio o dopo 1,5 s; avuti %d, il primo a %.2f s, l'audio a %.2f s)" % (len(visti), primo, audio_da - inizio if audio_da else -1),
+                      len(visti) >= 5 and bool(audio_da) and primo > min(audio_da - inizio, 1.5) - 0.02))
         time.sleep(0.3)
         # senza lo `0` si fermerebbero da soli, ma SENZA_NOTIZIE secondi dopo
-        RITMO.append(("al rilascio il ponte ferma gli spazi di là", len(spazi(f)) == len(visti) and visti[-1][0] < rilascio + 1))
+        RITMO.append(("al rilascio il ponte ferma gli spazi di là", bool(visti) and len(spazi(f)) == len(visti) and visti[-1][0] < rilascio + 1))
         os.kill(int(segno.read_text()), 9)
         RITMO.append(("barra morta: microfono.ritmo sparisce, e le ripetizioni tornano a Volta",
                       aspetta(lambda: not ritmo_f.exists(), 3) and ponte.poll() is None))
