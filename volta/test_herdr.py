@@ -17061,8 +17061,8 @@ def hz185(repo: Path, casa: Path) -> str | None:
     if con:
         return f"il nome di chi ha scritto il mod sta nei file di Volta: {', '.join(con[:6])}"
     mod = volta / "mods/arturo"
-    for file in ("notaui.js", "noteui.js"):
-        if 'v.chi === "claude" ? "Claude" : "Tu"' not in (mod / file).read_text(encoding="utf-8"):
+    for file, chi in (("notaui.js", 'assistente(shared("arturo.capacita"))'), ("noteui.js", "this.chi()")):
+        if f'v.chi === "claude" ? {chi} : "Tu"' not in (mod / file).read_text(encoding="utf-8"):
             return f"{file} non mostra Tu per ogni autore diverso da claude: una nota di prima perde chi l'ha scritta"
     node = shutil.which("node")
     if not node:
