@@ -307,6 +307,21 @@ export class Volta {
     this.risposte = {};
   }
 
+  // La scheda che guardi vince sulla misura (#5626): se un'altra scheda, qui o su un altro computer, aggancia la stessa
+  // sessione, Claude disegna per l'ultima che gliel'ha detta, e le righe qui si spezzano. Decide volta_sonda.py rimisura.
+  rimisura(indirizzo, cx) {
+    if (!indirizzo || !this.script || window()?.platform === "windows" || Date.now() - (this.rimisurate[indirizzo] ?? 0) < RIMISURA_OGNI_MS) return;
+    const s = sessioneDavanti(terminals().find((x) => x.address === indirizzo) ?? { address: indirizzo }, this.dati?.sessioni ?? []);
+    if (!s || s.tipo !== "background" || !s.attach?.length) return;
+    this.rimisurate[indirizzo] = Date.now();
+    cx.spawn(async () => {
+      try {
+        const r = esito(await exec(this.py, [this.script, ...entroDi("rimisura"), "rimisura", s.host ?? "qui", s.id, indirizzo], { timeout: tettoDi("rimisura") }));
+        if (r?.rimessa || r?.errore) registra("rimisura", { macchina: s.host, sid: s.id, terminale: indirizzo, schede: r.schede, errore: r.errore });
+      } catch (e) { registra("rimisura", { sid: s.id, terminale: indirizzo, errore: String(e?.message ?? e).slice(0, 120) }); }
+    });
+  }
+
   // La scheda in primo piano che aggancia una sessione porta l'ora in cui la guardi (11/12/2026): così la
   // finestra di un'altra macchina non la stacca. Al più ogni GUARDATA_OGNI_MS per scheda; un'etichetta che
   // non arriva si riscrive al giro dopo quel tempo.
@@ -539,21 +554,6 @@ export class Volta {
     if (this.sposto[chiave(s)] || this.apro[chiave(s)] || this.veglio[chiave(s)] || this.faccio[chiave(s)] === "sposta") return;
     registra("riaggancio", { macchina: s.host, sid: s.id, terminale: indirizzo });
     this.apri(s, s.attach, false, cx);
-  }
-
-  // La scheda che guardi vince sulla misura (#5626): se un'altra scheda, qui o su un altro computer, aggancia la stessa
-  // sessione, Claude disegna per l'ultima che gliel'ha detta, e le righe qui si spezzano. Decide volta_sonda.py rimisura.
-  rimisura(indirizzo, cx) {
-    if (!indirizzo || !this.script || window()?.platform === "windows" || Date.now() - (this.rimisurate[indirizzo] ?? 0) < RIMISURA_OGNI_MS) return;
-    const s = sessioneDavanti(terminals().find((x) => x.address === indirizzo) ?? { address: indirizzo }, this.dati?.sessioni ?? []);
-    if (!s || s.tipo !== "background" || !s.attach?.length) return;
-    this.rimisurate[indirizzo] = Date.now();
-    cx.spawn(async () => {
-      try {
-        const r = esito(await exec(this.py, [this.script, ...entroDi("rimisura"), "rimisura", s.host ?? "qui", s.id, indirizzo], { timeout: tettoDi("rimisura") }));
-        if (r?.rimessa || r?.errore) registra("rimisura", { macchina: s.host, sid: s.id, terminale: indirizzo, schede: r.schede, errore: r.errore });
-      } catch (e) { registra("rimisura", { sid: s.id, terminale: indirizzo, errore: String(e?.message ?? e).slice(0, 120) }); }
-    });
   }
 
   // Il ponte del microfono: acceso finché la scheda in primo piano aggancia una sessione di un'altra

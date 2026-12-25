@@ -2203,7 +2203,7 @@ def scenario_base(b: Banco) -> None:
     for _ in range(12):   # il benvenuto si vede solo senza spazi aperti: nel giro intero ci sono quelli di prima
         if b.visibile("benvenuto-base"):
             break
-        comando(b.c, ["do", "space.close", "confirmed=true"])
+        comando(b.c, ["do", "space.close", '{"confirmed":true}'])
         time.sleep(0.5)
     b.c_e("benvenuto-base", "base-usa")
     b.scatto("proposta")
