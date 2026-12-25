@@ -297,6 +297,8 @@ def segna(esito: str, **altro) -> dict:
     `rifiutata_da` dal primo rifiuto: dice da quanto il mod è fermo, anche se nel mezzo la rete manca."""
     prima = leggi(stato_file())
     d = {"esito": esito, "controllato": time.time(), **altro}
+    if GUASTI:
+        d["guasti"] = dict(GUASTI)
     if esito == "errore":
         d["giu_da"] = prima.get("giu_da") or d["controllato"]
     if esito == "rifiutato":
@@ -309,6 +311,22 @@ def segna(esito: str, **altro) -> dict:
                 d[k] = prima[k]
     scrivi(stato_file(), d)
     return d
+
+
+GUASTI: dict = {}   # i passi secondari caduti in questo giro: nome -> motivo. segna() li mette nello stato
+
+
+def passo(nome: str, fare, *argomenti):
+    """Un passo secondario del giro (#7028, 25/12/2026): se si rompe, il motivo va nell'uscita e nello stato (`guasti`)
+    e il giro prosegue. Prima un file inatteso, per esempio un LaunchAgent salvato in forma binaria, fermava ogni
+    aggiornamento del mod, a ogni giro. Il passo riprova al giro dopo. Restano fuori, e fermano il giro, i passi che
+    decidono che cosa si installa: configurazione, tag e firma, versione, controllo e scambio."""
+    try:
+        return fare(*argomenti)
+    except Exception as e:  # noqa: BLE001 un passo secondario non ferma gli aggiornamenti
+        GUASTI[nome] = "%s: %s" % (type(e).__name__, str(e)[:160])
+        print("%s: non riuscito (%s), riprovo al prossimo giro" % (nome.upper(), GUASTI[nome]))
+        return None
 
 
 # Il programma git, come elenco di argomenti. VOLTA_GIT (JSON) lo cambia: serve al banco.
@@ -826,10 +844,7 @@ def contorno(fonte: Path) -> None:
             continue
         if (fonte / origine).is_file():
             sostituisci(fonte / origine, app / arrivo)
-    try:
-        tasti(fonte)
-    except OSError:
-        pass  # keys.json non scrivibile: il mod è già a posto, il tasto aspetta la prossima installazione
+    passo("tasti", tasti, fonte)
     # Questo script si sostituisce solo con una copia che parte.
     io_nuovo = fonte / "volta_mod.py"
     if io_nuovo.is_file():
@@ -839,8 +854,8 @@ def contorno(fonte: Path) -> None:
             parte = False
         if parte:
             sostituisci(io_nuovo, app / "volta_mod.py")
-    passo_aiutante(fonte)
-    passo_linea()
+    passo("aiutante", passo_aiutante, fonte)
+    passo("linea", passo_linea)
 
 
 AIUTANTE = "Volta Core.app"   # l'aiutante firmato dell'agente del core (#6466), in arturo/volta-core del repository
@@ -951,13 +966,9 @@ def passo_linea() -> None:
 def passo_aiutante(fonte: Path) -> None:
     """porta_aiutante() dal repository scaricato, sul Mac. Gira a ogni controllo, anche ALLINEATO: un bundle
     che non è arrivato una volta arriva al giro dopo, senza aspettare una versione nuova del mod. Un guasto
-    qui lo dice e basta: l'installazione del mod resta riuscita, e l'agente torna a python3."""
-    if sys.platform != "darwin" or not (fonte / "volta-core" / AIUTANTE).is_dir():
-        return
-    try:
+    qui (passo()) lascia riuscita l'installazione del mod, e l'agente torna a python3."""
+    if sys.platform == "darwin" and (fonte / "volta-core" / AIUTANTE).is_dir():
         porta_aiutante(fonte / "volta-core" / AIUTANTE, app_home() / AIUTANTE)
-    except OSError as e:
-        print("AIUTANTE: Volta Core.app non portato (%s: %s), riprovo al prossimo giro" % (type(e).__name__, str(e)[:160]))
 
 
 def porta_aiutante(origine: Path, arrivo: Path) -> None:
@@ -1267,7 +1278,7 @@ def cmd_controlla(forza: bool = False) -> int:
     # La linea fra i core prima di tutto (#7243): al login senza rete scarica() fallisce, e i rami d'errore
     # escono prima. launchctl dimentica HC_RECONNECT_MS al riavvio. Vale anche senza aggiornamento automatico
     # del mod (SPENTO, MANUALE): la linea è di Volta, non del mod (rev-5/12 n.24).
-    passo_linea()
+    passo("linea", passo_linea)
     rotta = config_rotta()
     if rotta:  # senza, "SPENTO": gli aggiornamenti si fermavano e nessuno lo diceva
         segna("errore", motivo=rotta)
@@ -1281,19 +1292,19 @@ def cmd_controlla(forza: bool = False) -> int:
     if c.get("mod_modo") == "manuale":
         print("MANUALE: il controllo è spento (volta_mod.py automatico lo riaccende)")
         return 0
-    agente_aggiorna()
+    passo("agente", agente_aggiorna)
     l = lucchetto()
     if l is None:
         print("OCCUPATO: un altro controllo è in corso")
         return 0
     try:
-        if ripara_mod():
+        if passo("riparazione", ripara_mod):
             print("RIPARATO: mods/arturo mancava, è tornato il mod di prima")
-        passo_immagini()
-        passo_genera()
-        telemetria()
-        leggibilita()
-        comando_volta()
+        passo("immagini", passo_immagini)
+        passo("generatore", passo_genera)
+        passo("telemetria", telemetria)
+        passo("leggibilità", leggibilita)
+        passo("comando", comando_volta)
         installato = leggi(app_home() / "mods" / "arturo" / "VERSIONE")
         v = str(installato.get("versione") or "")
         messo = float(installato.get("installato") or 0)
@@ -1320,27 +1331,22 @@ def cmd_controlla(forza: bool = False) -> int:
         if versione["versione"] == v:
             ricorda_tag(versione)
             fatto = app_home() / "volta-mod" / CONTORNO_FATTO
-            rifatto = False
-            if leggi(fatto).get("versione") != v:
+
+            def rifai() -> bool:
                 # Un contorno() interrotto dopo scambia() (6/12/2026): volta.js uccide il controllo a 300 s, o
                 # contorno() solleva. VERSIONE dice già la versione nuova, e layout, temi, firme, lanciatori e
                 # questo script restavano vecchi fino alla versione dopo. Qui si rifà intero, una volta.
                 # Un guasto che si ripete (un file bloccato da Windows) lo dice e basta: il giro resta
                 # ALLINEATO, e tasti e aiutante si riallineano lo stesso, come prima (rev-5/12 n.25).
-                try:
-                    contorno(fonte)
-                    scrivi(fatto, {"versione": v})
-                    rifatto = True
-                except OSError as e:
-                    print("CONTORNO: non rifatto (%s: %s), riprovo al prossimo giro" % (type(e).__name__, str(e)[:160]))
-            if not rifatto:
-                # I tasti si riallineano anche qui: alla versione nuova il controllo gira ancora con lo script
-                # di prima, e un tasto nuovo (⌘K, #5369) arrivava solo alla versione dopo (#5470).
-                try:
-                    tasti(fonte)
-                except OSError:
-                    pass
-                passo_aiutante(fonte)  # lo stesso per l'aiutante del core (#6466)
+                contorno(fonte)
+                scrivi(fatto, {"versione": v})
+                return True
+            # I tasti si riallineano anche a contorno già fatto: alla versione nuova il controllo gira ancora con lo
+            # script di prima, e un tasto nuovo (⌘K, #5369) arrivava solo alla versione dopo (#5470). Lo stesso per
+            # l'aiutante del core (#6466).
+            if leggi(fatto).get("versione") == v or not passo("contorno", rifai):
+                passo("tasti", tasti, fonte)
+                passo("aiutante", passo_aiutante, fonte)
             segna("allineato", versione=versione["corta"])
             print("ALLINEATO %s" % versione["corta"])
             return 0
@@ -1405,11 +1411,11 @@ def cmd_installa(argv: list) -> int:
         adesso = time.time()
         riuscito, come, _ = installa(Path(argv[1]).resolve(), {"versione": "locale:%d" % adesso, "corta": "locale", "commit": "", "data": ""})
         if riuscito:
+            passo("immagini", passo_immagini)
+            passo("telemetria", telemetria)
+            passo("leggibilità", leggibilita)
+            passo("comando", comando_volta)
             segna("locale", versione="locale", fino=adesso + TENUTA_LOCALE * 3600)
-            passo_immagini()
-            telemetria()
-            leggibilita()
-            comando_volta()
         print(("INSTALLATO a mano (%s): resta %d ore" % (come, TENUTA_LOCALE)) if riuscito else "NON INSTALLATO: " + come)
         return 0 if riuscito else 1
     except Occupata as e:
@@ -1617,8 +1623,9 @@ def core(senza_aiutante: str | None = None, agente: bool = False) -> dict:
 
     Dalla sandbox del controllo orario non aggiorna (24/11/2026, #6466): lì `launchctl bootstrap` esce con 5,
     hc avvia il core "directly" e il core nuovo eredita la sandbox, senza Documenti (22/11 su un portatile). Scrive
-    la richiesta, e l'aggiorna l'agente del core, che non ha sandbox. L'aggiornamento chiude tutte le schede
-    della macchina: come l'app, solo fra le 2 e le 6, e sul Mac e su Windows a computer fermo da 30 minuti.
+    la richiesta, e l'aggiorna l'agente del core, che non ha sandbox. L'aggiornamento riavvia il core: i terminali
+    restano vivi, le finestre si staccano per qualche secondo. Come l'app, solo fra le 2 e le 6, e sul Mac e su
+    Windows a computer fermo da 30 minuti.
 
     Dalla sandbox, a core spento, non chiama hc (26/11/2026, #6740): `hc server status` avvierebbe il core
     dentro la sandbox, e le schede di un tester nuovo non leggerebbero Documenti fin dal primo giorno.
@@ -1686,20 +1693,25 @@ def core(senza_aiutante: str | None = None, agente: bool = False) -> dict:
     return {"esito": "aggiornato", "versione": ultima, "prima": gira}
 
 
+def aspetta_programmi() -> Path | None:
+    """Il lucchetto di `programmi()`, aspettato fino a 10 minuti (VOLTA_CORE_ATTESA per i banchi); None se resta preso."""
+    fine = time.time() + float(os.environ.get("VOLTA_CORE_ATTESA") or 600)
+    while True:
+        l = lucchetto("programmi", PROGRAMMI_VECCHIO)
+        if l is not None or time.time() >= fine:
+            return l
+        time.sleep(5)
+
+
 def cmd_core_aggiorna() -> int:
     """Il giro dell'agente del core (`org.stellakamikaze.volta.core`, senza sandbox): `core()` col lucchetto
     di `programmi()`, esito nel campo `core` di programmi-stato.json con `libero`, cioè se questo processo
     girava fuori dalla sandbox. Non tocca Documenti. Il lucchetto si aspetta fino a 10 minuti: la richiesta
     arriva proprio mentre il giro in sandbox lo tiene."""
-    fine = time.time() + float(os.environ.get("VOLTA_CORE_ATTESA") or 600)
-    while True:
-        l = lucchetto("programmi", PROGRAMMI_VECCHIO)
-        if l is not None:
-            break
-        if time.time() >= fine:
-            print("OCCUPATO: il giro dei programmi tiene il lucchetto, riprovo al prossimo giro")
-            return 0
-        time.sleep(5)
+    l = aspetta_programmi()
+    if l is None:
+        print("OCCUPATO: il giro dei programmi tiene il lucchetto, riprovo al prossimo giro")
+        return 0
     try:
         stato = leggi(programmi_file())
         perche = chi_lancia_core()
@@ -2049,6 +2061,28 @@ def passo_specchio(stato: dict) -> dict:
     else:
         stato["specchio"] = dict(d, il=time.time())
     return d
+
+
+def cmd_specchio() -> int:
+    """Lo specchio da solo, per l'installatore dei tester e `volta-beta aggiorna`. Prende il lucchetto di programmi()
+    (25/12/2026): riscrive lo stesso programmi-stato.json, e senza copriva l'esito di un giro orario in corso, o i due
+    scaricavano nella stessa cartella."""
+    l = aspetta_programmi()
+    if l is None:
+        print(json.dumps({"esito": "errore", "motivo": "un altro aggiornamento è in corso: riprova fra qualche minuto"}))
+        return 1
+    try:
+        stato = leggi(programmi_file())
+        d = passo_specchio(stato)
+        if d.get("esito") != "spento":
+            scrivi(programmi_file(), stato)
+        print(json.dumps(d, ensure_ascii=True))
+        return 1 if d.get("esito") == "errore" else 0
+    finally:
+        try:
+            l.rmdir()
+        except OSError:
+            pass
 
 
 def sposta_app(vecchio: Path, app: list) -> dict:
@@ -3052,7 +3086,7 @@ def main(argv: list) -> int:
     if argv[:1] == ["--prova"]:
         return 0
     if argv[:1] == ["controlla"]:
-        for nome in ruota_log():
+        for nome in passo("log", ruota_log) or []:
             print("LOG: %s ruotato" % nome)
         rc = cmd_controlla(forza="--forza" in argv)
         c = config()
@@ -3068,12 +3102,7 @@ def main(argv: list) -> int:
         print(json.dumps(programmi(forza="--subito" in argv), ensure_ascii=True))
         return 0
     if argv[:1] == ["specchio"]:
-        stato = leggi(programmi_file())
-        d = passo_specchio(stato)
-        if d.get("esito") != "spento":
-            scrivi(programmi_file(), stato)
-        print(json.dumps(d, ensure_ascii=True))
-        return 1 if d.get("esito") == "errore" else 0
+        return cmd_specchio()
     if argv[:1] == ["prove"]:
         print(json.dumps(prove(chiudi="--chiudi" in argv), ensure_ascii=True))
         return 0
@@ -3116,4 +3145,7 @@ def main(argv: list) -> int:
 
 if __name__ == "__main__":
     senza_claude()
+    for flusso in (sys.stdout, sys.stderr):  # un carattere che la console non sa scrivere non ferma il giro (#7028)
+        if hasattr(flusso, "reconfigure"):
+            flusso.reconfigure(errors="backslashreplace")
     sys.exit(main(sys.argv[1:]))

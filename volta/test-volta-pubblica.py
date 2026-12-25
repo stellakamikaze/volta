@@ -90,7 +90,7 @@ from pathlib import Path
 
 QUI = Path(__file__).resolve().parent
 sys.path.insert(0, str(QUI))
-from salti_windows import NIENTE_GPG, Salto  # noqa: E402
+from salti_windows import NIENTE_GPG, Salto, c_e_gpg, dichiara  # noqa: E402
 
 spec = importlib.util.spec_from_file_location("pubblica_mod", QUI / "pubblica-mod.py")
 pm = importlib.util.module_from_spec(spec)
@@ -996,6 +996,8 @@ def avvelena() -> int:
 
 WORKFLOW = QUI.parent / ".github" / "workflows"
 GUARDIA_FORK = "if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository"
+# In volta.yml la guardia porta anche il giro a mano su Windows, che non lancia i banchi di Mac e Linux (#7029).
+GUARDIA_VOLTA = "if: (" + GUARDIA_FORK[4:] + ") && inputs.sistema != 'windows'"
 
 
 def job_dei_workflow(cartella: Path) -> dict:
@@ -1070,7 +1072,7 @@ sys.exit(r.returncode)
 def pb24() -> str:
     """verifica() guarda l'ultimo marcatore di firma, quello che git verifica (12/12/2026): un tag con firma GPG
     e il marcatore SSH scritto nel messaggio si ferma; un tag con la firma SSH di una chiave fidata passa."""
-    if not shutil.which("gpg"):
+    if not c_e_gpg():
         raise Salto(NIENTE_GPG)
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
@@ -1136,8 +1138,8 @@ def pb19(cartella: Path = WORKFLOW) -> str:
                if any("self-hosted" in r.split("#", 1)[0] for r in w.read_text(encoding="utf-8").splitlines())]
     if privati:
         return "workflow su un runner self-hosted: %s" % ", ".join(privati)
-    for nome, quante in (("ci.yml", 2), ("volta.yml", 1)):
-        trovate = (cartella / nome).read_text(encoding="utf-8").count("    " + GUARDIA_FORK + "\n")
+    for nome, guardia, quante in (("ci.yml", GUARDIA_FORK, 2), ("volta.yml", GUARDIA_VOLTA, 1)):
+        trovate = (cartella / nome).read_text(encoding="utf-8").count("    " + guardia + "\n")
         if trovate != quante:
             return "guardia contro i fork in %s: %d, attese %d" % (nome, trovate, quante)
     # platform-tests non ha la guardia scritta: la eredita da cosa-cambia, che su un fork si salta.
@@ -1207,7 +1209,7 @@ def pb22(cartella: Path = WORKFLOW, volta_md: Path = QUI.parent / "VOLTA.md") ->
 
 # Veleni di PB19: (file, testo da rompere, testo rotto), applicati a una copia dei workflow.
 VELENI_WORKFLOW = [
-    ("volta.yml", "    " + GUARDIA_FORK + "\n", ""),
+    ("volta.yml", "    " + GUARDIA_VOLTA + "\n", ""),
     ("ci.yml", "da sola (F8).\n    " + GUARDIA_FORK + "\n", "da sola (F8).\n"),
     ("ci.yml", "da sola (F8).\n    " + GUARDIA_FORK, "da sola (F8).\n    if: github.event_name != 'pull_request'"),
     ("ci.yml", "    needs: cosa-cambia\n", ""),
@@ -1396,6 +1398,9 @@ CASI = {"PB01": pb01, "PB02": pb02, "PB03": pb03, "PB04": pb04, "PB05": pb05, "P
 
 
 def main() -> int:
+    if os.name == "nt":  # pubblica-mod.py e pubblica-beta.py preparano il rilascio, che parte da un Mac
+        dichiara("pubblica", "gli script di pubblicazione girano solo sui Mac")
+        return 0
     if "--avvelena" in sys.argv:
         return avvelena() or avvelena_workflow() or avvelena_serve_rust() or avvelena_insieme() or avvelena_banco()
     rossi = ["%s veleno senza testo: %r" % (v[0], v[1][:60]) for v in VELENI
