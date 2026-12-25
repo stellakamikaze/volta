@@ -26338,7 +26338,7 @@ def hz425(repo: Path, casa: Path) -> str | None:
 
     def giro(cartella: Path, fidati: list, verifica: str = "si") -> tuple:
         shutil.rmtree(reg, ignore_errors=True)
-        conf.write_text(json.dumps({"projects": {str(x): {"hasTrustDialogAccepted": True} for x in fidati}}), encoding="utf-8")
+        conf.write_text(json.dumps({"projects": {str(x).replace(os.sep, "/"): {"hasTrustDialogAccepted": True} for x in fidati}}), encoding="utf-8")
         r = subprocess.run([sys.executable, "-c", prova, str(mod), str(cartella), verifica], capture_output=True, text=True, timeout=90, env=e)
         righe = [json.loads(x) for f in sorted(reg.glob("eventi-*.jsonl")) for x in f.read_text(encoding="utf-8").splitlines() if x.strip()]
         voce = json.loads(conf.read_text(encoding="utf-8"))["projects"].get(str(lavoro).replace(os.sep, "/"))
@@ -30268,6 +30268,7 @@ NON_SU_WINDOWS = {
     "HZ149": "lo stato dopo l'aggancio si guarda con ps e un claude finto in perl: qui si provano le altre parti",
     "HZ151": "il lucchetto del capo è fcntl, e il capo gira sui Mac",
     "HZ168": "il claude finto è uno script sh e il lucchetto del capo è fcntl: qui si prova Sposta",
+    "HZ176": "il claude finto è un .cmd, e cmd.exe toglie le virgolette delle impostazioni: claude vero è un .exe",
     "HZ225": "il lucchetto del capo è fcntl, e il capo gira sui Mac",
     "HZ391": "il git vecchio del caso è uno script sh",
     "HZ393": "un collegamento simbolico su Windows chiede un permesso",
