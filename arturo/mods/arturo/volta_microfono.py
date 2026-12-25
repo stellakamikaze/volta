@@ -927,7 +927,13 @@ def cmd_accendi(argv: list) -> int:
     registro = open(cache() / "microfono.log", "ab")
     p = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "ponte", target], stdin=subprocess.DEVNULL,
                          stdout=registro, stderr=registro, start_new_session=True)
-    scrivi(file_locale(), {"pid": p.pid, "target": target, "stato": "avvio", "da": time.time()})
+    # Il ponte scrive il suo stato da sé. Qui si scrive solo se il file non c'è ancora (#5618): sotto carico questa
+    # riga arrivava dopo il ponte, "avvio" copriva "attivo" e Volta diceva "collego…" fino al ponte dopo.
+    try:
+        with open(file_locale(), "x", encoding="utf-8") as f:
+            json.dump({"pid": p.pid, "target": target, "stato": "avvio", "da": time.time()}, f)
+    except FileExistsError:
+        pass
     print(json.dumps({"stato": "avvio", "target": target}))
     return 0
 

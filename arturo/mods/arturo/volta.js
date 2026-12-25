@@ -1192,11 +1192,12 @@ export class Volta {
       chiave: chiave(s), ripartenza: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? s.ripartenza : null,
       // già mandata: la checklist non la mostra più, il pannello Da fare la tiene piegata (listaui.js, #7778)
       mandata: checklistMandata(s, shared("arturo.checklist.mandate")) ? s.ripartenza : null } : null;
-    // ogni secondo, anche con Volta dietro (#6711): uguale all'ultimo giro, niente lettura di shared
-    const j = JSON.stringify(v);
+    // ogni secondo, anche con Volta dietro (#6711): uguale all'ultimo giro, niente lettura di shared. Della lista di
+    // /inizio, fino a 300 voci, si confronta solo `quando`, che ogni scrittura cambia (#7136, come listaui.js)
+    const j = JSON.stringify(v && { ...v, ripartenza: v.ripartenza?.quando ?? null, mandata: v.mandata?.quando ?? null });
     if (j === this.davantiScritto) return;
     this.davantiScritto = j;
-    if (j !== JSON.stringify(shared("arturo.volta.davanti") ?? null)) setShared("arturo.volta.davanti", v);
+    if (JSON.stringify(v) !== JSON.stringify(shared("arturo.volta.davanti") ?? null)) setShared("arturo.volta.davanti", v);
   }
 
   // La sessione `id` come la vede l'elenco: dopo uno spostamento lo stesso id c'è su due macchine, e vale

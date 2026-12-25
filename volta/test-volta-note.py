@@ -2,7 +2,7 @@
 """Banco di arturo/mods/arturo/volta_note.py: due cartelle al posto di due macchine, un hc finto che esegue in
 locale il codice mandato con hc exec. Niente rete, niente Volta vera.
 
-  python3 volta/test-volta-note.py              NS01-NS14 sullo script vero
+  python3 volta/test-volta-note.py              NS01-NS15 sullo script vero
   python3 volta/test-volta-note.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 NS01 una nota solo di là arriva qui: nota.json e finestra.png uguali byte per byte
@@ -19,6 +19,8 @@ NS11 un secondo giro dopo la convergenza non scrive niente
 NS12 note oltre il limite di hc su stdin (8 MB): si spingono a lotti e arrivano tutte
 NS13 una nota il cui png da solo supera il lotto parte senza png, e il giro non fallisce
 NS14 il png di una nota cade a metà giro: le note già scaricate si scrivono lo stesso (12/12/2026)
+NS15 doppioni-scartati.json (#7026): di due giri che scrivono insieme ne passa uno solo, e un gesto della persona arrivato
+     fra il confronto e la scrittura resta
 """
 import importlib.util
 import json
@@ -27,6 +29,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -132,6 +135,14 @@ def vero(cond, motivo):
         raise AssertionError(motivo)
 
 
+def carica(b):
+    spec = importlib.util.spec_from_file_location("vn", b.script)
+    m = importlib.util.module_from_spec(spec)
+    sys.path.insert(0, str(Path(b.script).parent))
+    spec.loader.exec_module(m)
+    return m
+
+
 def ns01(b):
     b.metti("la", "2026-11-12_16-19-23", nota("2026-11-12_16-19-23"))
     d = b.giro()
@@ -219,10 +230,7 @@ def ns07(b):
 
 
 def ns08(b):
-    spec = importlib.util.spec_from_file_location("vn", b.script)
-    m = importlib.util.module_from_spec(spec)
-    sys.path.insert(0, str(Path(b.script).parent))
-    spec.loader.exec_module(m)
+    m = carica(b)
     i = "x"
     casi = [
         (nota(i, stato="presa"), nota(i, filo=nota(i)["filo"] + [{"chi": "claude", "quando": "2026-11-12T16:00:00Z", "testo": "a"}])),
@@ -307,8 +315,43 @@ def ns14(b):
     vero(b.byte("qui", j) is None, "la nota col png caduto è stata scritta")
 
 
+def ns15(b):
+    m = carica(b)
+    app = b.t / "app"
+    app.mkdir()
+    f = app / "doppioni-scartati.json"
+    f.write_text("{}", encoding="utf-8")
+
+    def lato(dopo):
+        """Il CODICE di una macchina, con `dopo` che gira subito dopo ogni lettura del file."""
+        s = m.locale()
+        s["app"] = lambda: str(app)
+        leggi = s["doppioni_leggi"]
+
+        def lenta():
+            testo = leggi()
+            dopo()
+            return testo
+        s["doppioni_leggi"] = lenta
+        return s
+    esiti = {}
+    fili = [threading.Thread(target=lambda n=n: esiti.update({n: lato(lambda: time.sleep(0.2))["doppioni_scrivi"](
+        {"atteso": "{}", "json": '{"%s": 1}' % n})["scritto"]})) for n in ("a|b", "c|d")]
+    for x in fili:
+        x.start()
+    for x in fili:
+        x.join()
+    vero(sorted(esiti.values()) == [False, True], "due giri insieme scrivono tutti e due, e uno si perde: %s" % esiti)
+    vero(esiti[next(iter(json.loads(f.read_text(encoding="utf-8"))))], "nel file c'è la scrittura rifiutata: %s" % esiti)
+    f.write_text("{}", encoding="utf-8")
+    gesto = lambda: f.write_text('{"gesto|mio": 1}', encoding="utf-8")  # noqa: E731
+    d = lato(gesto)["doppioni_scrivi"]({"atteso": "{}", "json": '{"a|b": 1}'})
+    vero(d == {"scritto": False} and "gesto|mio" in f.read_text(encoding="utf-8"), "il giro cancella un gesto arrivato in mezzo: %s" % d)
+    vero(sorted(x.name for x in app.iterdir()) == [f.name, f.name + ".lock"], "resta un file a metà: %s" % sorted(app.iterdir()))
+
+
 CASI = {"NS01": ns01, "NS02": ns02, "NS03": ns03, "NS04": ns04, "NS05": ns05, "NS06": ns06,
-        "NS07": ns07, "NS08": ns08, "NS09": ns09, "NS10": ns10, "NS11": ns11, "NS12": ns12, "NS13": ns13, "NS14": ns14}
+        "NS07": ns07, "NS08": ns08, "NS09": ns09, "NS10": ns10, "NS11": ns11, "NS12": ns12, "NS13": ns13, "NS14": ns14, "NS15": ns15}
 
 VELENI = [
     ("NS01", "            pacco_qua.append({\"id\": ident, \"atteso\": None, \"json\": b[\"json\"], \"png\": png})",
@@ -328,6 +371,8 @@ VELENI = [
     ("NS11", "        if u != db or png_la:", "        if True:"),
     ("NS12", "        if lotto and peso + n > limite:", "        if False:"),
     ("NS13", "        if n > limite and v.get(\"png\"):", "        if False:"),
+    ("NS15", "    if fd is None:\n        return {\"scritto\": False}\n", "    os.close(fd)\n    fd = os.open(os.devnull, os.O_RDONLY)\n"),
+    ("NS15", "        if ancora and not ancora():", "        if False:"),
     ("NS14", "    finally:\n        if pacco_qua:\n", "    except BaseException:\n        raise\n    if pacco_qua:\n        if True:\n"),
 ]
 

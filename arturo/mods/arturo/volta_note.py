@@ -45,7 +45,7 @@ import volta_registro as registro  # noqa: E402
 # Il codice che gira da tutte e due le parti: qui con exec(), di là compresso dentro hc exec. Legge e
 # scrive solo la cartella delle note; MODO e il pacco arrivano dal chiamante.
 CODICE = r'''
-import base64, json, os, re, sys, tempfile
+import base64, json, os, re, sys, tempfile, time
 ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$")
 
 def base():
@@ -75,12 +75,16 @@ def png(ident):
     except OSError:
         return None
 
-def _sostituisci(file, dati, binario=False):
+def _sostituisci(file, dati, binario=False, ancora=None):
     fd, tmp = tempfile.mkstemp(prefix=".nota.", suffix=".tmp", dir=os.path.dirname(file))
     try:
         with os.fdopen(fd, "wb" if binario else "w", **({} if binario else {"encoding": "utf-8", "newline": "\n"})) as f:
             f.write(dati)
+        if ancora and not ancora():
+            os.unlink(tmp)
+            return False
         os.replace(tmp, file)
+        return True
     except BaseException:
         try:
             os.unlink(tmp)
@@ -123,12 +127,39 @@ def doppioni_leggi():
     except OSError:
         return None
 
+def _fila(file):
+    # il lucchetto fra processi, per 5 secondi al massimo: None se non arriva. Si scioglie alla chiusura
+    fd, scade = os.open(file, os.O_CREAT | os.O_RDWR, 0o600), time.time() + 5
+    while True:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return fd
+        except OSError:
+            if time.time() > scade:
+                os.close(fd)
+                return None
+            time.sleep(0.05)
+
 def doppioni_scrivi(v):
     # senza la cartella di Volta la macchina non ha Volta: niente da scrivere
-    if not os.path.isdir(app()) or doppioni_leggi() != v.get("atteso"):
+    if not os.path.isdir(app()):
         return {"scritto": False}
-    _sostituisci(os.path.join(app(), "doppioni-scartati.json"), v["json"])
-    return {"scritto": True}
+    file = os.path.join(app(), "doppioni-scartati.json")
+    # Un giro per volta, e il confronto si rifà subito prima di sostituire il file, come writeTextFile dell'app
+    # (#7026): se no due giri, o un giro e un gesto della persona, si cancellavano a vicenda.
+    fd = _fila(file + ".lock")
+    if fd is None:
+        return {"scritto": False}
+    try:
+        uguale = lambda: doppioni_leggi() == v.get("atteso")
+        return {"scritto": uguale() and _sostituisci(file, v["json"], ancora=uguale)}
+    finally:
+        os.close(fd)
 
 def esegui(modo, arg):
     if modo == "leggi":
