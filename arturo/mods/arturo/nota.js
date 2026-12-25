@@ -5,11 +5,12 @@
 
 const due = (n) => String(n).padStart(2, "0");
 
-// La cartella di una nota: ~/.claude/data/note-finestra/AAAA-MM-GG_HH-MM-SS.
-export const cartellaNote = (home) => `${home}/.claude/data/note-finestra`;
-export function cartellaNota(home, d = new Date()) {
+// La cartella di una nota: <cartella di Claude>/data/note-finestra/AAAA-MM-GG_HH-MM-SS. `claude` è casaClaude() di
+// dati.js (#6913): con CLAUDE_CONFIG_DIR le note stanno lì, come per volta_note.py e per arturo note.
+export const cartellaNote = (claude) => `${claude}/data/note-finestra`;
+export function cartellaNota(claude, d = new Date()) {
   const quando = `${d.getFullYear()}-${due(d.getMonth() + 1)}-${due(d.getDate())}_${due(d.getHours())}-${due(d.getMinutes())}-${due(d.getSeconds())}`;
-  return `${cartellaNote(home)}/${quando}`;
+  return `${cartellaNote(claude)}/${quando}`;
 }
 
 // La cartella di un velo chiuso senza nota (Esc, annulla, o solo una risposta a una nota esistente): apriNota()

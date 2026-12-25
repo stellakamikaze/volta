@@ -7,8 +7,8 @@
 import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, notify, setShared, shared, spaces, readTextFile, writeTextFile, layout, focused, panes, hc,
-  exec, home } from "herdr";
-import { todo, gestoNota, config, eProgetto } from "./dati.js";
+  exec } from "herdr";
+import { todo, gestoNota, config, casaClaude, eProgetto } from "./dati.js";
 import { assistente, nomeVisto, sa } from "./sessioni.js";
 import { segnoNota, tasti } from "./comuni.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE } from "./misure.js";
@@ -68,7 +68,7 @@ async function doveNota(punto, misura) {
 // conta le risposte di Claude (la barra di stato) tiene allora l'ultima lettura buona.
 export async function leggiTutte(py, chi) {
   try {
-    const r = await exec(py, ["-c", LEGGI_NOTE, cartellaNote(home())], { timeout: 10000 });
+    const r = await exec(py, ["-c", LEGGI_NOTE, cartellaNote(await casaClaude())], { timeout: 10000 });
     if (r.code !== 0) return null;
     return JSON.parse(r.stdout).map(([id, testo]) => ({ nota: leggiNota(testo, id, chi), testo })).filter((x) => x.nota);
   } catch {
@@ -188,7 +188,7 @@ export class Nota {
     const g = gestoLocale({ ...x.nota, numero: x.nota.numero ?? n.numero }, verbo, testo, this.chi, new Date().toISOString());
     if (g.errore) return { ok: false, errore: g.errore };
     try {
-      await writeTextFile(`${cartellaNote(home())}/${n.id}/nota.json`, json(g.nota), x.testo);
+      await writeTextFile(`${cartellaNote(await casaClaude())}/${n.id}/nota.json`, json(g.nota), x.testo);
     } catch {
       return { ok: false, errore: "La nota è cambiata mentre la scrivevo: riprova." };
     }

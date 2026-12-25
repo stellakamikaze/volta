@@ -5,7 +5,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { theme, props, openOverlay, closeOverlay, window, exec, home, shared, setShared, notify, run, settings, appHome, readTextFile, writeTextFile, layout } from "herdr";
 import * as herdr from "herdr";
 import { cartellaNota, SCATTA } from "./nota.js";
-import { ARTURO_APPESO, altreMacchine, annota, config, dove, nomeMacchina, registra } from "./dati.js";
+import { ARTURO_APPESO, altreMacchine, annota, casaClaude, config, dove, nomeMacchina, registra } from "./dati.js";
 import { inNascita } from "./aperture.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { MODI, rigaMod, statoUso, inMuto, conMuto, conOpzione, sceltaAccanto, conMisura, misuraAccanto } from "./sessioni.js";
@@ -457,7 +457,7 @@ export function apriCompito(testo = "") {
 // ⌘⇧N: prima lo screenshot della finestra com'è, poi il velo per scegliere il punto (notaui.js). Con `apri`
 // (l'id di una nota, dall'elenco) il velo si apre già sulla scheda di quella nota.
 export async function apriNota(apri = null) {
-  const cartella = cartellaNota(home());
+  const cartella = cartellaNota(await casaClaude());
   const py = (await config()).arturo[0];
   let scatto = false;
   try {

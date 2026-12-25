@@ -126,6 +126,20 @@ async function radiceVoce() {
   return null;
 }
 
+// La cartella di Claude: CLAUDE_CONFIG_DIR se Volta è partita con quella variabile, altrimenti ~/.claude (#6913). Herdr
+// non dà l'ambiente ai mod: lo legge un Python, una volta per copia del mod. Una lettura caduta si rifà alla prossima.
+const LEGGI_CASA = "import json, os; print(json.dumps(os.path.expanduser(os.environ.get('CLAUDE_CONFIG_DIR') or '~/.claude')))";
+let casaLetta = null;
+export async function casaClaude() {
+  if (casaLetta) return casaLetta;
+  try {
+    const r = await exec((await config()).arturo[0], ["-c", LEGGI_CASA], { timeout: 10000 });
+    const d = r.code === 0 ? JSON.parse(r.stdout) : null;
+    if (typeof d === "string" && d) return (casaLetta = d.replace(/\\/g, "/").replace(/\/+$/, ""));
+  } catch { /* quella di serie */ }
+  return `${home()}/.claude`;
+}
+
 // Le capacità dell'Arturo in `radice` (#6217): le note sulla finestra e l'unione di due progetti stanno in
 // bin/, la procedura dei task è la skill tasks della persona o di Arturo. Si rileggono al più una volta al
 // minuto: config() gira a ogni comando.

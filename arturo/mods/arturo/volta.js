@@ -22,7 +22,7 @@ import { exec, hc, readTextFile, writeTextFile, appHome, home, shared, setShared
 import { gruppi, ordineGiro, statoGiro, passoGiro, GIRO_MS, sessioneDi, sessioneDavanti, titolo, clic, nuoveInAttesa, statiCorti, daPortare, daIniziare, nomeProgetto, progettoDi, chiusa, chiave, vociRipartenza, checklistMandata } from "./sessioni.js";
 import { entrate, fase, GUARDATA_OGNI_MS } from "./sessioni.js";
 import { segnaGuardata } from "./aperture.js";
-import { config, mostra, azioneSessione, esito, altrove, stacca, spazio } from "./dati.js";
+import { config, casaClaude, mostra, azioneSessione, esito, altrove, stacca, spazio } from "./dati.js";
 import { conFoto, scordaFoto } from "./dati.js";
 import { libero, schedeDi, cacheVolta, nomeMacchina, leggiNomiSchede, salvaNomiSchede, registra, svuotaRegistro, nuda, chiudibili, chiudiVuota } from "./dati.js";
 import { giuDa, dimenticata, testoHandoff, promptRipresa } from "./sessioni.js";
@@ -165,7 +165,7 @@ function daiScheda(s, indirizzo) {
 
 // Quello che sposta le sessioni del Terminale: teletrasporto.py della config, se c'è.
 async function script(c) {
-  return { elenco: await esiste(c.volta), sposta: await esiste(`${home()}/.claude/scripts/teletrasporto.py`) };
+  return { elenco: await esiste(c.volta), sposta: await esiste(`${await casaClaude()}/scripts/teletrasporto.py`) };
 }
 
 export class Volta {

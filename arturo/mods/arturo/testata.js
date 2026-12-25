@@ -4,8 +4,8 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, run, agents, spaces, panes, focused, layout, shared, setShared, watchFolder, notify, home, nextCommand, window } from "herdr";
-import { frase, config, statoScheda, eProgetto } from "./dati.js";
+import { theme, run, agents, spaces, panes, focused, layout, shared, setShared, watchFolder, notify, nextCommand, window } from "herdr";
+import { frase, config, casaClaude, statoScheda, eProgetto } from "./dati.js";
 import { PING, daRimandare } from "./comandi.js";
 import { ICONA, punto, pulsante, pulsanteIcona, colore, apriElenco, segnoNota, tasti, nasceSu, segno, motoDi } from "./comuni.js";
 import { ICONA_SPOSTA } from "./sposta.js";
@@ -240,7 +240,7 @@ export class Stato {
     cx.spawn(async (cx) => {
       try {
         // la lettura gira in un lavoro suo: una che non torna fermava il ciclo, e i cambi dopo non si vedevano (#7506)
-        for (;;) { await watchFolder(cartellaNote(home())); cx.spawn(async (cx) => { await this.leggi(); cx.notify(); }); }
+        for (;;) { await watchFolder(cartellaNote(await casaClaude())); cx.spawn(async (cx) => { await this.leggi(); cx.notify(); }); }
       } catch { this.guardo = false; }
     });
   }
