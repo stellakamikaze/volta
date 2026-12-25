@@ -206,8 +206,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   dopo il gesto di chiusura (oltre 30 secondi) toglie il congedo senza stop. A spostamento fatto
   `spegni_partenza` di `volta_sposta.py` guarda la copia di partenza e la ferma di nuovo se un aggancio aperto
   altrove l'ha riaccesa. La ripresa su A parte dalla cartella della trascrizione anche per una sessione che
-  lavora in un worktree: `claude --bg` parte solo da una cartella fidata per nome, e un worktree non lo è mai
-  ("Workspace not trusted", 17/11/2026). Il banco unico è HZ152: sette linee del tempo dai casi veri, più la
+  lavora in un worktree: `claude --bg` parte solo da una cartella fidata per nome. Un worktree lo è solo se il suo
+  repository è fidato, perché Volta gli passa quella fiducia (`fida_worktree`, 7/12/2026). Il banco unico è HZ152: sette linee del tempo dai casi veri, più la
   sonda, gli orfani, le schede occupate e Sposta.
 - Il nome della scheda dopo /inizio o una rotazione (20/11/2026, #5547): ogni minuto `allineaSpazi` di
   `volta.js` sposta la scheda nello spazio del progetto (`daAllineare`, HZ125) e le dà il titolo scritto
@@ -700,14 +700,15 @@ permesso di macOS, nessun input sulla Volta della persona.
    bash volta/prova-build.sh stato                          # ramo e punta del clone
    bash volta/prova-build.sh entra <commit>...              # ramo prova-dalvero da origin/volta, coi commit sopra
    bash volta/prova-build.sh copia <worktree> <file>...     # i file ancora in lavorazione
-   bash volta/prova-build.sh cargo test --locked prova::
+   bash volta/prova-build.sh cargo test --release --locked prova::
    bash volta/prova-build.sh cargo build --release --locked
    cp ~/src/volta-celeste/target/release/herdr-app ~/.cache/prova-dal-vero-build/herdr-app-prova
    bash volta/prova-build.sh esci                           # il clone torna al ramo di prima, pulito
    ```
-   `esci` è obbligatorio: la build notturna usa lo stesso clone. I veleni dei test Rust stanno in
-   `python3 volta/prova-veleni-rust.py [prova|update]` (il verbo prova e la firma dell'app, #6244), da
-   lanciare fra `entra` ed `esci`.
+   `esci` è obbligatorio: la build notturna usa lo stesso clone. Toglie anche i programmi di test compilati. `cargo`
+   qui vuole `--release` (in debug `target` cresce di 10 GB) e non parte sotto 9 GB liberi (#7833, banco PV09). I
+   veleni dei test Rust stanno in `python3 volta/prova-veleni-rust.py`, da lanciare fra `entra` ed `esci`: tutti, quelli
+   di un file (`update`), o solo alcuni (`--solo update/percorsi`).
 2. **Il giro corto.** `python3 volta/prova-dal-vero.py fumo` prepara la corsa, apre la finestra, manda un
    tasto e uno scatto, chiude e pulisce. Esce 0 se regge.
 3. **Gli scenari.** `python3 volta/prova-dal-vero.py tutto` esegue S1 (un compito da ⌘N), S2 (Cerca doppioni

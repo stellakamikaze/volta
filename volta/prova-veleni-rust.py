@@ -2,7 +2,8 @@
 """Veleni dei test Rust di Volta: ogni rottura deve far rosso il suo test.
 
   python3 volta/prova-veleni-rust.py            tutti i file
-  python3 volta/prova-veleni-rust.py update     solo src/update.rs (o prova)
+  python3 volta/prova-veleni-rust.py update     solo i veleni di src/update.rs (o prova, ricarico, terminale)
+  python3 volta/prova-veleni-rust.py --solo update/percorsi,update/vuoto   solo quei veleni (#7833)
 
 Gira nel clone di build, sul ramo di prova: prima `bash volta/prova-build.sh entra <commit>`, alla fine `esci`.
 Il file buono è quello del worktree che contiene questo script; il veleno va nella copia del clone.
@@ -13,9 +14,12 @@ src/update.rs, la firma dell'app per impronta e i percorsi dell'archivio (#6244,
 scheduler.rs di herdr-shell, la riga "stranded" del registro solo per i reload veri (#7300, 25/12/2026).
 src/volta_microfono.rs, la barra tenuta che apre il microfono e trattiene gli spazi finché l'audio non arriva (#6757, 27/11/2026).
 """
-import subprocess, sys
-from pathlib import Path
+import argparse
 import os
+import subprocess
+import sys
+from pathlib import Path
+
 W = Path(__file__).resolve().parents[1]
 R = Path(os.environ.get("VOLTA_REPO") or Path.home() / "src" / "volta-celeste")
 B = str(Path(__file__).with_name("prova-build.sh"))
@@ -50,17 +54,30 @@ FILE = {
         ("modificatori", "    k.key == \"space\" && !k.modifiers.modified()", "    k.key == \"space\"", "held_space_without_the_bridge_types_as_before"),
     ]),
 }
-scelti = sys.argv[1:] or list(FILE)
+# Il pacchetto dei test di ogni file: senza -p cargo prova solo herdr-app, e i test di herdr-shell non partivano.
+PACCHETTO = {"ricarico": ["-p", "herdr-shell", "--lib"]}
+a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+a.add_argument("file", nargs="*", metavar="file", help="fra " + ", ".join(FILE))
+a.add_argument("--solo", default="", help="veleni scelti, come file/nome, separati da virgole")
+a = a.parse_args()
+solo = [x for x in a.solo.split(",") if x]
+noti = [f"{chiave}/{v[0]}" for chiave in FILE for v in FILE[chiave][2]]
+ignoti = [x for x in a.file if x not in FILE] + [x for x in solo if x not in noti]
+if ignoti or (solo and a.file):
+    print(("Non conosco " + ", ".join(ignoti) if ignoti else "--solo non va con i nomi dei file") + ". I veleni: " + ", ".join(noti))
+    sys.exit(2)
 esito = 0
-for chiave in scelti:
+for chiave in a.file or [k for k in FILE if not solo or any(x.startswith(k + "/") for x in solo)]:
     percorso, filtro, veleni = FILE[chiave]
+    veleni = [v for v in veleni if not solo or f"{chiave}/{v[0]}" in solo]
     buono = (W / percorso).read_text(encoding="utf-8")
     try:
-        for nome, a, b, test in veleni:
-            if buono.count(a) != 1:
-                print(f"INERTE {chiave}/{nome}: il punto compare {buono.count(a)} volte"); esito = 1; continue
-            (R / percorso).write_text(buono.replace(a, b), encoding="utf-8")
-            r = subprocess.run(["bash", B, "cargo", "test", "--locked", filtro], capture_output=True, text=True)
+        for nome, prima, dopo, test in veleni:
+            if buono.count(prima) != 1:
+                print(f"INERTE {chiave}/{nome}: il punto compare {buono.count(prima)} volte"); esito = 1; continue
+            (R / percorso).write_text(buono.replace(prima, dopo), encoding="utf-8")
+            r = subprocess.run(["bash", B, "cargo", "test", "--release", "--locked", *PACCHETTO.get(chiave, []), filtro],
+                               capture_output=True, text=True)
             rossi = [l.split()[1].split("::")[-1] for l in r.stdout.splitlines() if l.startswith("test ") and l.rstrip().endswith("FAILED")]
             compila = "could not compile" in r.stderr
             attesi = (test,) if isinstance(test, str) else test
@@ -69,6 +86,7 @@ for chiave in scelti:
             if not ok:
                 esito = 1
                 if compila: print(r.stderr[-800:])
+                elif not rossi: print((r.stdout + r.stderr).strip()[-300:])  # i test non sono partiti, o sono verdi
     finally:
         (R / percorso).write_text(buono, encoding="utf-8")
 sys.exit(esito)

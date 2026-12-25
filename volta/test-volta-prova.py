@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Banco della prova dal vero di Volta (volta/prova-dal-vero.py, arturo-finto.py, sonda-finta.py; 21/11/2026).
 
-  python3 volta/test-volta-prova.py              i casi PV01-PV08, senza aprire nessuna finestra
+  python3 volta/test-volta-prova.py              i casi PV01-PV10, senza aprire nessuna finestra
   python3 volta/test-volta-prova.py --solo PV03  un caso solo
   python3 volta/test-volta-prova.py --avvelena   ogni veleno rompe una copia degli script: il suo caso deve uscire rosso
+  python3 volta/test-volta-prova.py --help       questo testo, senza lanciare niente
 
 PV01 la guardia di prepara: un percorso sotto Documenti, Scrivania o Download (anche attraverso un collegamento),
      nella casa vera di Volta o fuori dalla cartella delle prove è rifiutato; prepara rifiuta un'app sconosciuta,
@@ -33,6 +34,11 @@ PV08 il turno (--attendi, #7822): aspetta il lucchetto di un'altra prova e la su
      il tempo esce col motivo e lascia lucchetto e corsa dell'altra; interrotta mentre aspetta non chiude niente. La
      fila (#7828): entra chi è arrivato prima, un biglietto di un processo morto non conta, chi non aspetta non salta
      la fila, i comandi della corsa aperta non ci passano, e chiudi lascia i biglietti degli altri.
+PV09 il clone di build (prova-build.sh, #7833), con un repository, una casa e un cargo finti: cargo non parte con poco
+     spazio né senza --release; parte coi RUSTFLAGS di scripts/package; esci toglie i programmi di test compilati e
+     lascia l'app, le librerie e il ramo di prima.
+PV10 i veleni Rust (prova-veleni-rust.py, #7833), con un prova-build.sh finto: --help e un nome sbagliato non lanciano
+     niente; --solo lancia solo quel veleno, in --release, e rimette il file buono; un test di herdr-shell chiede -p.
 
 I casi lavorano in una cartella temporanea, con la cartella delle prove spostata lì. Solo PV03 usa
 ~/.cache/prova-dal-vero (l'involucro accetta una HOME finta solo lì): prende il lucchetto e toglie la sua cartella.
@@ -56,8 +62,9 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 P, A, S = "prova-dal-vero.py", "arturo-finto.py", "sonda-finta.py"
+BUILD, RUST = "prova-build.sh", "prova-veleni-rust.py"
 SONNO = "sonno-dal-vero.py"
-SCRIPT = (P, A, S, SONNO)
+SCRIPT = (P, A, S, SONNO, BUILD, RUST)
 CASA = Path.home()
 RADICE_VERA = CASA / ".cache" / "prova-dal-vero"
 N = [0]
@@ -771,10 +778,89 @@ def pv08(volta: Path, tmp: Path) -> str | None:
     return None
 
 
+def pv09(volta: Path, tmp: Path) -> str | None:
+    casa, repo, visto = tmp / "casa", tmp / "clone", tmp / "cargo.log"
+    segno = casa / ".cache" / "prova-dal-vero-build" / "ref-di-prima"
+    finto = tmp / "cargo"
+    scrivi(finto, '#!/bin/sh\nprintf "%s|%s\\n" "$*" "$RUSTFLAGS" >> "' + str(visto) + '"\n')
+    finto.chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if k != "RUSTFLAGS"}
+    casa.mkdir()
+    env.update(HOME=str(casa), VOLTA_REPO=str(repo), VOLTA_CARGO=str(finto), VOLTA_DISCO_MIN="0")
+    scrivi(repo / "a.txt", "uno")
+    scrivi(repo / ".gitignore", "target\n")
+    for g in (["init", "-q", "-b", "volta"], ["add", "-A"], ["commit", "-q", "-m", "uno"], ["checkout", "-q", "-b", "prova-dalvero"]):
+        subprocess.run(["git", "-c", "user.name=banco", "-c", "user.email=banco@example.invalid", *g], cwd=repo, check=True, capture_output=True)
+
+    def build(*argv, **altro):
+        r = subprocess.run(["bash", str(volta / BUILD), *argv], capture_output=True, text=True, env=dict(env, **altro), timeout=60)
+        return r.returncode, (r.stdout + r.stderr).strip()
+
+    rc, out = build("cargo", "test", "--release", "x", VOLTA_DISCO_MIN="9999999")
+    if rc != 1 or "GB liberi" not in out or visto.exists():
+        return "con poco spazio cargo parte: rc %d, %s" % (rc, out[-200:])
+    for verbo in ("test", "build"):
+        rc, out = build("cargo", verbo, "--locked", "x")
+        if rc != 1 or "--release" not in out or visto.exists():
+            return "cargo %s in debug parte: rc %d, %s" % (verbo, rc, out[-200:])
+    rc, out = build("cargo", "test", "--release", "x")
+    atteso = "test --release x|--remap-path-prefix=%s=~" % casa
+    if rc != 0 or visto.read_text(encoding="utf-8").strip() != atteso:
+        return "cargo parte con %r, atteso %r (rc %d, %s)" % (visto.read_text() if visto.exists() else "", atteso, rc, out[-200:])
+
+    deps = repo / "target" / "release" / "deps"
+    for nome, corpo, bit in (("herdr_app-1", "app", 0o755), ("herdr_app-2", "test", 0o755), ("libx.rlib", "l", 0o644), ("libm.dylib", "m", 0o755),
+                             ("../herdr-app", "app", 0o755)):
+        scrivi(deps / nome, corpo)
+        (deps / nome).chmod(bit)
+    scrivi(segno, "volta\n")
+    rc, out = build("esci")
+    restano = sorted(f.name for f in deps.iterdir())
+    ramo = subprocess.run(["git", "branch", "--show-current"], cwd=repo, capture_output=True, text=True).stdout.strip()
+    if rc != 0 or restano != ["herdr_app-1", "libm.dylib", "libx.rlib"] or ramo != "volta" or segno.exists():
+        return "dopo esci: rc %d, in deps %s, ramo %s, %s" % (rc, restano, ramo, out[-200:])
+    return None
+
+
+def pv10(volta: Path, tmp: Path) -> str | None:
+    qui, clone, visto = tmp / "w" / "volta", tmp / "clone", tmp / "build.log"
+    qui.mkdir(parents=True)
+    shutil.copy2(volta / RUST, qui / RUST)
+    file = ("src/update.rs", "crates/herdr-shell/src/engine/quickjs/scheduler.rs")
+    for f in file:
+        scrivi(qui.parent / f, (REPO / f).read_text(encoding="utf-8"))
+        scrivi(clone / f, "vecchio")
+    # il finto prova-build.sh: annota gli argomenti e dice rossi i test dei due veleni usati qui
+    scrivi(qui / BUILD, 'echo "$@" >> "%s"\necho "test update::tests::archive_paths_stay_inside_the_app ... FAILED"\n'
+                        'echo "test quickjs::only_a_reload_reports_the_tasks_it_drops ... FAILED"\nexit 101\n' % visto)
+    env = dict(os.environ, VOLTA_REPO=str(clone))
+    for argv, atteso in ((["--help"], 0), (["--solo", "update/inventato"], 2), (["inventato"], 2)):
+        rc, out, _ = lancia(qui / RUST, *argv, env=env)
+        if rc != atteso or visto.exists() or "update" not in out:
+            return "%s: rc %d, atteso %d, build lanciata %s, %s" % (argv, rc, atteso, visto.exists(), out[-120:])
+    rc, out, err = lancia(qui / RUST, "--solo", "update/percorsi,ricarico/muto", env=env)
+    chiamate = visto.read_text(encoding="utf-8").splitlines() if visto.exists() else []
+    if rc != 0 or chiamate != ["cargo test --release --locked update::", "cargo test --release --locked -p herdr-shell --lib only_a_reload_reports"]:
+        return "--solo con due veleni: rc %d, chiamate %s, %s" % (rc, chiamate, (out + err)[-300:])
+    for f in file:
+        if (clone / f).read_text(encoding="utf-8") != (REPO / f).read_text(encoding="utf-8"):
+            return "dopo i veleni il file buono di %s non è tornato nel clone" % f
+    return None
+
+
 CASI = {"PV01": pv01, "PV02": pv02, "PV03": pv03, "PV04": pv04, "PV05": pv05, "PV06": pv06, "PV07": pv07,
-        "PV08": pv08}
+        "PV08": pv08, "PV09": pv09, "PV10": pv10}
 
 VELENI = [
+    ("PV09", BUILD, "    spazio\n", ""),
+    ("PV09", BUILD, "      test|build) ", "      test) "),
+    ("PV09", BUILD, ' && ! cmp -s "$f" "$R/target/release/herdr-app"; then rm', '; then rm'),
+    ("PV09", BUILD, 'then rm -f "$f"; fi', "then :; fi"),
+    ("PV09", BUILD, '    export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--remap-path-prefix=$HOME=~"\n', ""),
+    ("PV10", RUST, '"test", "--release", "--locked"', '"test", "--locked"'),
+    ("PV10", RUST, "    veleni = [v for v in veleni if not solo", "    veleni = [v for v in veleni if True"),
+    ("PV10", RUST, "*PACCHETTO.get(chiave, []), ", ""),
+    ("PV10", RUST, "    sys.exit(2)\n", "    pass\n"),
     ("PV01", P, '    for vietata in ("Documents", "Desktop", "Downloads"):', "    for vietata in ():"),
     ("PV01", P, "    f, p = Path(os.path.realpath(figlio)), Path(os.path.realpath(padre))", "    f, p = Path(os.path.abspath(figlio)), Path(os.path.abspath(padre))"),
     ("PV01", P, "    if dentro(percorso, vera):", "    if False:"),
@@ -875,6 +961,9 @@ def avvelena() -> int:
 
 
 def main(argv: list) -> int:
+    if "--help" in argv or "-h" in argv:   # prima lanciava il banco, e con lui il turno della finestra (#7833)
+        print(__doc__)
+        return 0
     if sys.platform != "darwin":
         print("volta-prova: saltato, la prova dal vero gira solo su macOS")
         return 0
