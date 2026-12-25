@@ -1285,7 +1285,8 @@ def semina_permesso(c: dict) -> None:
 def scenario_direttore(b: Banco) -> None:
     """S7, il Direttore (#6357, step 5 del piano del 22/11/2026): un permesso lasciato alla persona sta fra chi ti
     aspetta; nel Direttore il pannello Da fare elenca i todo di tutti i progetti; scelta, la carta mostra il comando intero e i pulsanti
-    Approva, Nega e Apri, senza Nota, Già fatto e Scarta; Esc torna al terminale e il pannello torna a un progetto. Nessun tasto
+    Approva, Nega e Apri, senza Nota, Già fatto e Scarta; Esc torna al terminale e il pannello torna a un progetto; un pannello
+    nascosto a mano si mostra col Direttore e torna nascosto all'uscita. Nessun tasto
     approva: la sessione è finta e la sonda finta rifiuta ogni gesto."""
     semina_permesso(b.c)
     riga = "coda-rt-qui:%s" % PERMESSO_ID
@@ -1306,6 +1307,24 @@ def scenario_direttore(b: Banco) -> None:
     b.c_e("todo-titolo")
     b.non_c_e("todo-tutti")
     b.scatto("terminale")
+    # col pannello nascosto a mano il Direttore lo mostra e all'uscita lo rinasconde (pannelloConCoda), anche alla
+    # seconda apertura: fra l'una e l'altra il Direttore non si sveglia (#7299)
+    for azione, chi in (("layout.hide", None), ("arturo.coda", "todo-tutti")):
+        rc, out = comando(b.c, ["do", azione, *([] if chi else ['{"id":"pannello"}'])])
+        if rc != 0:
+            raise Errore("S7: %s non riesce: %s" % (azione, out[-200:]))
+        if chi:
+            b.c_e("coda", chi)
+        else:
+            b.non_c_e("todo-titolo")
+    b.scatto("pannello-mostrato")
+    b.tasto("escape")
+    b.non_c_e("coda", "todo-titolo")
+    b.scatto("pannello-nascosto")
+    rc, out = comando(b.c, ["do", "layout.show", '{"id":"pannello"}'])
+    if rc != 0:
+        raise Errore("S7: il pannello Da fare non torna: %s" % out[-200:])
+    b.c_e("todo-titolo")
 
 
 # I progetti di S8 (#6681): due entrano in pavone col lotto, due vanno in Miscellanea con Elimina, gufo cambia
@@ -1336,7 +1355,7 @@ def filtra(b: Banco, testo: str) -> None:
     if not b.visibile("casa-doppioni") and not b.visibile("casa-scelta"):
         b.tasto("cmd-t")
         b.c_e("casa-doppioni")
-        time.sleep(0.8)   # il campo prende il fuoco al giro di casa.js
+        time.sleep(0.8)   # il campo prende il fuoco dopo il primo disegno di casa.js
     b.tasto("cmd-a", "backspace")
     if testo:
         b.scrivi(testo)
@@ -1359,7 +1378,7 @@ def scenario_scelta(b: Banco) -> None:
     prima_u, prima_r = len(vere("unisci")), len(vere("rinomina"))
     b.tasto("cmd-t")
     b.c_e("casa-doppioni")   # la radice "casa" non compare fra gli elementi di `prova elements`
-    # Il campo prende il fuoco al giro di casa.js che vede il segno di ⌘T, ogni 200 ms: casa-doppioni c'è già
+    # Il campo prende il fuoco subito dopo il disegno che vede il segno di ⌘T (guarda di casa.js): casa-doppioni c'è già
     # prima, perché S6 ha lasciato la schermata Progetti dietro al terminale.
     time.sleep(0.8)
     filtra(b, LOTTO_VINCE)
@@ -1523,7 +1542,7 @@ def scenario_gruppo(b: Banco) -> None:
     semina_progetti(b.c, ((GRUPPO, "2026-11-20_10-00", "conto i gabbiani.", "lo stormo", "prova/%s" % GRUPPO),))
     b.tasto("cmd-t")
     b.c_e("casa-doppioni")
-    time.sleep(0.8)   # il campo prende il fuoco al giro di casa.js (S8)
+    time.sleep(0.8)   # il campo prende il fuoco dopo il primo disegno di casa.js (S8)
     filtra(b, GRUPPO)
     b.c_e("casa-%s" % GRUPPO, tetto=GIRO_BARRA + 30)
     filtra(b, "")
@@ -2019,6 +2038,7 @@ VELENI = (
     ("s7", "sessioni.js", '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [] };',
      '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [{ gesto: NOTE, testo: "Nota", tasto: "N" }] };',
      "ha ancora Nota"),
+    ("s7", "coda.js", "    this.seguiPannello(cx);\n", "", "a schermo: coda, todo-tutti"),
     ("s8", "lotto.js", "fatti.includes(p) ? `lt-fatto-${p}`", "false ? `lt-fatto-${p}`", "a schermo: lt-fatto-"),
     ("s9", "vista.js", ".on_click(() => { apriTutte(g.chiave, g).catch(", ".on_click(() => { Promise.resolve().catch(", "le schede di A e R1"),
     ("s9", "aperture.js", "dietro: !davanti", "dietro: false", "a schermo: vacc-qui-pvA6710"),
