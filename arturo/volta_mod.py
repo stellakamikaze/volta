@@ -106,6 +106,7 @@ import signal
 import stat
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -129,6 +130,7 @@ RIPROVA_RIFIUTATA = 24         # ore dopo cui una versione col controllo rosso s
 # Uscite di `herdr-app check` che dicono "il controllo non è girato", non "il mod è rotto".
 NON_GIRATO = ("did not connect", "connection refused", "timed out", "timeout")
 LUCCHETTO_VECCHIO = 15 * 60    # secondi: oltre, un lucchetto rimasto si ignora
+LUCCHETTO_BATTE = 10           # secondi fra due rinnovi del lucchetto di chi lavora (VOLTA_LUCCHETTO_BATTE per i banchi)
 ATTESA_GIT = 90                # secondi per fetch e clone
 ETICHETTA = "org.stellakamikaze.volta.mod"   # LaunchAgent
 ATTIVITA = "VoltaCelesteMod"                  # attività pianificata di Windows
@@ -632,6 +634,36 @@ def un_file_alla_volta(nuovo: Path, mod: Path, rotta: str = "") -> None:
                 pass
 
 
+def rimetti(prima: Path, mod: Path) -> list:
+    """Il mod di prima dopo una copia file per file rotta a metà. Ogni file per conto suo (#6896, 25/12/2026):
+    su Windows il file in uso che ha rotto la copia rompeva anche il ritorno, e i file nuovi restavano nel mod
+    vecchio. Un file già uguale non si tocca, uno occupato si riprova per un secondo. Torna quelli non tornati."""
+    restano = []
+    for rel in sorted(set(file_di(prima)) | set(file_di(mod)), key=lambda r: (r == "VERSIONE", r == "main.js", r)):
+        if "__pycache__" in rel:
+            continue
+        da, arrivo = prima / rel, mod / rel
+        tmp = arrivo.with_name(arrivo.name + ".nuovo")
+        for ultimo in (False, False, False, False, True):
+            try:
+                if not da.is_file():
+                    arrivo.unlink(missing_ok=True)
+                elif not arrivo.is_file() or arrivo.read_bytes() != da.read_bytes():
+                    shutil.copyfile(str(da), str(tmp))
+                    os.replace(str(tmp), str(arrivo))
+                break
+            except OSError:
+                if ultimo:
+                    restano.append(rel)
+                else:
+                    time.sleep(0.25)
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
+    return restano
+
+
 def scambia(nuovo: Path, mod: Path, prima: Path) -> str:
     """Mette `nuovo` al posto di `mod`. Torna come: "rinomina" o "file"."""
     if not mod.exists():
@@ -648,8 +680,10 @@ def scambia(nuovo: Path, mod: Path, prima: Path) -> str:
         shutil.copytree(str(mod), str(prima), ignore=shutil.ignore_patterns("__pycache__"))
         try:
             un_file_alla_volta(nuovo, mod, os.environ.get("VOLTA_COPIA_ROTTA") or "")
-        except OSError:
-            un_file_alla_volta(prima, mod)  # torna il mod di prima, intero
+        except OSError as e:
+            restano = rimetti(prima, mod)
+            if restano:
+                raise OSError("il mod è rimasto in parte nuovo (%s), il prossimo giro lo rifà: %s" % (", ".join(restano[:3]), e)) from e
             raise
         shutil.rmtree(nuovo, ignore_errors=True)
         return "file"
@@ -1075,9 +1109,14 @@ def passo_genera() -> dict:
     return d
 
 
+class Occupata(Exception):
+    """Volta sta lavorando e il mod non si scambia: `args[0]` è l'elenco dei lavori (#7080)."""
+
+
 def installa(fonte: Path, versione: dict) -> tuple[bool, str, bool]:
     """Copia, controlla e scambia. Torna (riuscito, come o motivo, rosso): `rosso` è vero solo se il
-    controllo del mod è girato e l'ha bocciato."""
+    controllo del mod è girato e l'ha bocciato. Occupata se Volta sta lavorando al momento dello scambio: il
+    controllo dura fino a due minuti, e un congedo cominciato lì in mezzo si interrompeva."""
     app = app_home()
     sorgente = fonte / "mods" / "arturo"
     if not (sorgente / "main.js").is_file():
@@ -1090,6 +1129,9 @@ def installa(fonte: Path, versione: dict) -> tuple[bool, str, bool]:
         motivo, rosso = controlla_mod(nuovo)
         if motivo:
             return False, motivo, rosso
+        lavori = occupato()
+        if lavori:
+            raise Occupata(lavori)
         come = scambia(nuovo, app / "mods" / "arturo", app / "volta-mod" / "prima" / "arturo")
     finally:
         shutil.rmtree(nuovo.parent, ignore_errors=True)
@@ -1099,22 +1141,48 @@ def installa(fonte: Path, versione: dict) -> tuple[bool, str, bool]:
 
 
 def lucchetto() -> Path | None:
+    """Un giro alla volta. Chi lo tiene lo rinnova finché vive (#6899, 25/12/2026): prima un download lungo, o il Mac
+    che dormiva a metà giro, lo facevano sembrare vecchio, e un secondo giro scambiava il mod insieme al primo. Uno
+    vecchio si guarda due volte: al risveglio il giro sospeso lo rinnova entro LUCCHETTO_BATTE secondi."""
     l = cache() / "mod.lucchetto"
-    l.parent.mkdir(parents=True, exist_ok=True)
+    batte = float(os.environ.get("VOLTA_LUCCHETTO_BATTE") or LUCCHETTO_BATTE)
+    # la cartella tiene titoli e compiti delle sessioni: la legge solo la persona, anche dov'era nata aperta
+    l.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
-        if l.exists() and time.time() - l.stat().st_mtime > LUCCHETTO_VECCHIO:
-            l.rmdir()
+        if os.name != "nt" and l.parent.stat().st_mode & 0o077:
+            l.parent.chmod(0o700)
+    except OSError:
+        pass
+
+    def vecchio() -> bool:
+        return l.exists() and time.time() - l.stat().st_mtime > LUCCHETTO_VECCHIO
+
+    def rinnova() -> None:
+        try:
+            while True:
+                time.sleep(batte)
+                os.utime(str(l))
+        except OSError:  # il giro è finito e il lucchetto non c'è più
+            pass
+
+    try:
+        if vecchio():
+            time.sleep(batte * 1.5)
+            if vecchio():
+                l.rmdir()
         l.mkdir()
-        return l
     except OSError:
         return None
+    threading.Thread(target=rinnova, daemon=True).start()
+    return l
 
 
 # Il mod non si installa a metà di un lavoro di Volta (#5582, 27/11/2026): volta.js scrive i lavori in corso
 # (aprire, congedare, far nascere, spostare) in cache()/occupato.json, e lo riscrive ogni 10 s finché lavora.
 # Un file più vecchio di OCCUPATO_FRESCO vuol dire Volta chiusa o mod fermo; lavori di fila da più di
 # OCCUPATO_MAX sono appesi. In tutti e due i casi il file non ferma l'aggiornamento. Prima di installare,
-# il controllo aspetta fino ad ATTESA_OCCUPATO secondi (VOLTA_ATTESA_OCCUPATO per i banchi), poi rimanda:
+# il controllo aspetta fino ad ATTESA_OCCUPATO secondi (VOLTA_ATTESA_OCCUPATO per i banchi), poi rimanda, e
+# installa() riguarda subito prima dello scambio (#7080):
 # volta.js rilancia il controllo appena la lista si svuota.
 OCCUPATO_FRESCO = 30
 OCCUPATO_MAX = 30 * 60
@@ -1243,11 +1311,15 @@ def cmd_controlla(forza: bool = False) -> int:
                       % (versione["corta"], RIPROVA_RIFIUTATA))
                 return 1
         lavori = aspetta_libero()
+        if not lavori:
+            try:
+                riuscito, come, rosso = installa(fonte, versione)
+            except Occupata as e:
+                lavori = e.args[0]
         if lavori:
             segna("rimandato", versione=versione["corta"], lavori=lavori)
             print("RIMANDATO %s: Volta sta lavorando (%s), installo quando ha finito" % (versione["corta"], ", ".join(lavori)))
             return 0
-        riuscito, come, rosso = installa(fonte, versione)
         if not riuscito and rosso:
             segna("rifiutato", versione=versione["corta"], motivo=come, rifiutata=versione["versione"], rifiutata_il=time.time(),
                   rifiutata_app=versione_app(*(herdr_app() or [])))
@@ -1281,6 +1353,9 @@ def cmd_installa(argv: list) -> int:
         print("OCCUPATO: un controllo è in corso, riprova fra poco")
         return 1
     try:
+        lavori = aspetta_libero()
+        if lavori:
+            raise Occupata(lavori)
         adesso = time.time()
         riuscito, come, _ = installa(Path(argv[1]).resolve(), {"versione": "locale:%d" % adesso, "corta": "locale", "commit": "", "data": ""})
         if riuscito:
@@ -1291,6 +1366,9 @@ def cmd_installa(argv: list) -> int:
             comando_volta()
         print(("INSTALLATO a mano (%s): resta %d ore" % (come, TENUTA_LOCALE)) if riuscito else "NON INSTALLATO: " + come)
         return 0 if riuscito else 1
+    except Occupata as e:
+        print("NON INSTALLATO: Volta sta lavorando (%s), riprova quando ha finito" % ", ".join(e.args[0]))
+        return 1
     except Exception as e:  # noqa: BLE001
         segna("errore", motivo="installa --da: %s: %s" % (type(e).__name__, str(e)[:160]))
         print("NON INSTALLATO: %s: %s" % (type(e).__name__, e))
