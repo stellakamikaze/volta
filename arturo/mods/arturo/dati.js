@@ -3,7 +3,7 @@
 // Tutte le parti del mod leggono da qui, così dicono le stesse cose con le stesse parole.
 
 import { exec, readTextFile, writeTextFile, appHome, home, hc, spaces, agents, run, notify, shared, setShared, terminals, panes } from "herdr";
-import { TOLTI_MS, voloArturo, titolo, etichettaDice, suaScheda, doppi, percorsoWindows, shellPowerShell, promptPowerShell, shellNuda, shellIntatta, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, segnoCanonico } from "./sessioni.js";
+import { TOLTI_MS, voloArturo, titolo, etichettaDice, suaScheda, doppi, percorsoWindows, shellPowerShell, promptPowerShell, shellNuda, shellIntatta, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, segnoCanonico, chiave as chiaveSessione, sshDi } from "./sessioni.js";
 import { tettoDi, entroDi } from "./sessioni.js";
 import { nomeChi } from "./sessioni.js";
 import { normalizza } from "./sessioni.js";
@@ -29,6 +29,10 @@ export async function config() {
     ?? `${home()}/.claude`;
   return {
     arturo,
+    // L'interprete degli script di Volta (volta_sonda.py e gli altri), separato dal comando di Arturo (#6909). È il primo
+    // pezzo di `arturo` quando quello è un Python, come lo scrive installa-herdr.sh. Con {"arturo": ["arturo"]} Volta
+    // lanciava "arturo volta_sonda.py", e l'elenco delle sessioni restava vuoto.
+    python: PYTHON.test(String(arturo[0])) ? arturo[0] : percorsoWindows(home()) ? "python" : "python3",
     radice,
     // Chi usa la finestra (#6217): l'autore delle note e il nome che Claude scrive in "Prossimo passo:".
     // Di serie "tu": il nome vero lo dà la chiave.
@@ -188,7 +192,7 @@ export function conBase(c) {
 // Tempo massimo esplicito (13/11/2026): su un Mac `arturo todo --json` è rimasto appeso cinque ore su
 // una richiesta di permesso di macOS mai vista. exec rifiuta allo scadere ma non ferma il processo:
 // la risposta dice almeno perché, invece del solo "non riesco a leggere".
-export const ARTURO_MAX_MS = 45000;
+export const ARTURO_MAX_MS = tettoDi("arturo");
 export const ARTURO_APPESO = "Arturo non risponde su questa macchina: forse macOS aspetta un permesso sullo schermo.";
 // Un solo comando per argomenti in volo, e niente processi nuovi dopo uno appeso (13/11/2026): la barra
 // ne lanciava fino a quattro ogni 30 s e i todo uno a ogni cambio di spazio, e su un Mac se ne erano
@@ -475,6 +479,7 @@ export function sezioni(lista) {
 // Una scheda dove gira un'interattiva di questa macchina (occupate) è la scheda di quella sessione, non
 // dell'aggancio con cui è nata: su Windows Herdr non la vede come agente, e senza questo la testata
 // mostrava lo stato di un'altra scheda dello spazio (12/11/2026).
+// `host`: la macchina della sessione come la chiama Volta (#5644), o null se la scheda non la dice.
 export function schedaAgganciata(s) {
   const tabs = new Set((s?.tabs ?? []).map((tb) => tb.id));
   const attiva = s?.tabs?.find((tb) => tb.active)?.id;
@@ -482,10 +487,22 @@ export function schedaAgganciata(s) {
   for (const p of [...panes()].sort((a, b) => (b.tab === attiva) - (a.tab === attiva))) {
     if (!tabs.has(p.tab)) continue;
     const t = terminals().find((x) => x.address === p.terminal);
-    const id = occupate[p.terminal] ?? idAggancio(t?.argv);
-    if (id) return { terminal: p.terminal, tab: p.tab, id };
+    const x = agganciaDi(t, p.terminal, occupate);
+    if (x) return { terminal: p.terminal, tab: p.tab, ...x };
   }
   return null;
+}
+
+// La sessione che il terminale aggancia: { id, host }, o null. Prima l'interattiva che ci gira (occupate, chiave
+// macchina:id), poi l'argv dell'aggancio. La macchina la dice l'etichetta, poi l'indirizzo della scheda (nel core di
+// un'altra macchina l'aggancio è in locale); un argv senza ssh aggancia di qui. Un ssh senza etichetta non la dice.
+function agganciaDi(t, indirizzo, occupate) {
+  const da = (k) => ({ id: k.slice(k.indexOf(":") + 1), host: k.includes(":") ? k.slice(0, k.indexOf(":")) : "qui" });
+  if (occupate[indirizzo]) return da(String(occupate[indirizzo]));
+  const id = idAggancio(t?.argv);
+  if (!id) return null;
+  const e = String(etichettaVista(t) ?? "");
+  return { id, host: e.endsWith(`:${id}`) ? da(e).host : macchinaIndirizzo(indirizzo) ?? (sshDi(t.argv) ? null : "qui") };
 }
 
 // Le schede di uno spazio dove c'è Claude, l'attiva per prima (Lavoraci, #5485): { terminale, a } per un
@@ -502,9 +519,9 @@ export function schedeDiClaude(s) {
     if (!tabs.has(p.tab)) continue;
     const t = terminale(p.terminal);
     const a = qui.find((x) => x.address === p.terminal);
-    const id = a ? null : occupate[p.terminal] ?? idAggancio(t.argv);
+    const x = a ? null : agganciaDi(t, p.terminal, occupate);
     if (a) out.push({ terminale: t, a });
-    else if (id) out.push({ terminale: t, g: { terminal: p.terminal, tab: p.tab, id } });
+    else if (x) out.push({ terminale: t, g: { terminal: p.terminal, tab: p.tab, ...x } });
   }
   for (const a of qui) if (!out.some((x) => x.a === a)) out.push({ terminale: terminale(a.address), a });
   return out;
@@ -518,19 +535,22 @@ const DA_VOLTA = { aspetta: "blocked", lavora: "working", ferma: "idle" };
 // Lo stato della sessione agganciata nella scheda `g` (schedaAgganciata). Prima quello che Herdr legge
 // sulla scheda, se lì un agente dice di essere Claude Code (app=claude-code, l'OSC che l'aggancio scrive
 // dal 25/11, #5587): arriva subito, mentre Volta rilegge ogni 30 s. Poi l'ultima lettura di Volta
-// (shared arturo.volta.stati, { <id corto>: { stato, host } }, volta.js). null se nessuno dei due la vede.
+// (shared arturo.volta.stati di statiCorti, per macchina:id). null se nessuno dei due la vede. Se la scheda non dice la
+// macchina vale la copia che non è ferma.
 export function statoAgganciata(g) {
   const a = g?.terminal ? agents().find((x) => x.address === g.terminal && x.app === "claude-code") : null;
   if (a?.status) return a.status;
-  const st = g?.id ? shared("arturo.volta.stati")?.[g.id.slice(0, 8)] : null;
-  return DA_VOLTA[st?.stato] ?? null;
+  if (!g?.id) return null;
+  const stati = shared("arturo.volta.stati") ?? {}, id = g.id.slice(0, 8);
+  const l = g.host ? [stati[`${g.host}:${id}`]] : Object.keys(stati).filter((k) => k.endsWith(`:${id}`)).map((k) => stati[k]);
+  return DA_VOLTA[(l.find((x) => x?.stato && x.stato !== "ferma") ?? l.find((x) => x?.stato))?.stato] ?? null;
 }
 
 // Le sessioni di questa macchina nell'ultima lettura di Volta: { <id corto>: aspetta|lavora|ferma|errore }.
 // La barra le guarda come guarda gli agenti di Herdr, che non vedono le sessioni in background.
 export function statiQui() {
   const out = {};
-  for (const [id, v] of Object.entries(shared("arturo.volta.stati") ?? {})) if (v?.host === "qui") out[id] = v.stato;
+  for (const [k, v] of Object.entries(shared("arturo.volta.stati") ?? {})) if (k.startsWith("qui:")) out[k.slice(4)] = v?.stato;
   return out;
 }
 
@@ -559,7 +579,8 @@ export async function sessioniVolta() {
   return (await elencoVolta()).sessioni;
 }
 
-// L'elenco intero di Volta ({ macchine, sessioni }): le macchine portano `nascita` quando non fanno
+// L'elenco intero di Volta ({ macchine, sessioni }), l'unica lettura del file (#6911) oltre a quella della barra (leggi
+// di volta.js, che lo tiene in memoria e lo rilegge quando cambia): le macchine portano `nascita` quando non fanno
 // partire sessioni (riparteAlClic di sessioni.js). Vuoto se il file non si legge.
 export async function elencoVolta() {
   try {
@@ -594,15 +615,9 @@ export function mostra(indirizzo) {
   return true;
 }
 
-// L'etichetta di Herdr sul terminale che aggancia una sessione (hc label): la sua chiave macchina:id
-// (chiave() di sessioni.js, qui chiaveSessione, dal 14/11/2026: #5634), prima il solo id di claude attach. Con l'argv dice di chi
-// è una scheda; il nome della scheda no, perché due schede possono chiamarsi uguale e una rinominata cambia
-// nome (#5290).
-export const ETICHETTA = "arturo.sessione";
-
 // L'id sta su due macchine nell'ultima lettura di Volta (statiCorti, shared arturo.volta.stati): allora
 // un'etichetta vecchia col solo id non dice quale copia aggancia la scheda (etichettaDice di sessioni.js).
-const ambiguo = (id, stati = shared("arturo.volta.stati")) => Boolean(stati?.[id]?.doppio);
+const ambiguo = (s, stati = shared("arturo.volta.stati")) => Boolean(stati?.[chiaveSessione(s)]?.doppio);
 
 // La fotografia di pannelli, terminali e chiavi condivise per schedeDi (#7020, 1/12/2026). Ogni shared()
 // copia la chiave intera, e schedeDi la leggeva per ogni coppia sessione e terminale: con molte sessioni il
@@ -661,7 +676,7 @@ export function schedeDi(s) {
   const casa = s.host ?? "qui";
   const l = terminali.filter((x) => visti.has(x.address) && [null, casa].includes(macchinaIndirizzo(x.address)) && !occupataDaAltra(x, s, occupate) &&
     !(tolti[x.address] && Date.now() - tolti[x.address] < TOLTI_MS));
-  const amb = ambiguo(s.id, stati);
+  const amb = ambiguo(s, stati);
   const dice = (x) => etichettaDice(etichettaVista(x), s, amb);
   const etichetta = l.filter((x) => dice(x) === true);
   const r = etichetta.concat(l.filter((x) => !etichetta.includes(x) && dice(x) === null && agganciataDa(x.argv, s, x.address)));
@@ -697,7 +712,7 @@ export function altrove(s) {
   if (!s?.id || mie(s).length) return [];
   const visti = new Set(panes().map((p) => p.terminal));
   const occupate = shared("arturo.volta.dove")?.occupate;
-  const amb = ambiguo(s.id);
+  const amb = ambiguo(s);
   return terminals().filter((x) => !String(x.address).includes("/") && !visti.has(x.address) && (x.state ?? "live") === "live" &&
     !occupataDaAltra(x, s, occupate) && suaScheda(x, s, amb));
 }
@@ -706,8 +721,8 @@ export function altrove(s) {
 // in shared arturo.volta.dove.occupate): etichetta e argv di nascita non valgono più. Il clic non la
 // porta davanti, non ci scrive l'aggancio e non la chiude come se fosse sua.
 function occupataDaAltra(x, s, occupate = shared("arturo.volta.dove")?.occupate) {
-  const id = occupate?.[x.address];
-  return Boolean(id) && id !== s.id;
+  const k = occupate?.[x.address];
+  return Boolean(k) && k !== chiaveSessione(s);
 }
 
 // Stacca quei terminali: chiude l'aggancio, la sessione continua in background. Torna quanti erano.
@@ -724,7 +739,7 @@ export function stacca(s) {
 export const cartellaHandoff = () => cacheVolta("volta-handoff");
 export const nomeFile = (x) => String(x ?? "").replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "") || "senza-nome";
 export async function creaCartella(cartella, py) {
-  try { await exec(py ?? (await config()).arturo[0], ["-c", "import os,sys; os.makedirs(sys.argv[1], exist_ok=True)", cartella], { timeout: 15000 }); }
+  try { await exec(py ?? (await config()).python, ["-c", "import os,sys; os.makedirs(sys.argv[1], exist_ok=True)", cartella], { timeout: tettoDi("riga") }); }
   catch (e) { registra("cartella", { esito: "errore", errore: String(e?.message ?? e).slice(0, 120) }); }
 }
 export async function leggiGiu() {
@@ -836,7 +851,7 @@ export function schedeAgganciate(sessioni) {
 export async function congedaSessione(c) {
   const cfg = await config();
   try {
-    const r = await exec(cfg.arturo[0], [cfg.volta, ...entroDi("congeda"), "congeda", c.host ?? "qui", c.id, c.sessionId, ...(c.cartella ? ["--cartella", c.cartella] : []), ...(c.auto ? ["--auto"] : [])], { timeout: tettoDi("congeda") });
+    const r = await exec(cfg.python, [cfg.volta, ...entroDi("congeda"), "congeda", c.host ?? "qui", c.id, c.sessionId, ...(c.cartella ? ["--cartella", c.cartella] : []), ...(c.auto ? ["--auto"] : [])], { timeout: tettoDi("congeda") });
     return esito(r);
   } catch (e) {
     // `irraggiungibile` (#6904): la macchina non ha risposto, /fine non è partito e il congedo riprova
@@ -925,7 +940,7 @@ export async function svuotaRegistro(py) {
 // parte e ogni finestra ha la sua coda, e la barra scrive solo la propria: per questo la riga parte subito.
 export async function annota(dove, errore) {
   registra("errore mostrato", { azione: dove, errore: String(errore?.message ?? errore ?? ""), livello: "errore" });
-  try { await svuotaRegistro((await config()).arturo[0]); } catch { /* senza Python la riga aspetta il giro dopo */ }
+  try { await svuotaRegistro((await config()).python); } catch { /* senza Python la riga aspetta il giro dopo */ }
 }
 
 // L'orologio del mod: cx.sleep del contesto che main.js riceve in init e che vale anche dopo un await
@@ -943,7 +958,7 @@ export async function pausa(ms) {
   }
   try {
     const c = await config();
-    await exec(c.arturo[0], ["-c", "import sys,time;time.sleep(float(sys.argv[1]))", String(ms / 1000)], { timeout: ms + 10000 });
+    await exec(c.python, ["-c", "import sys,time;time.sleep(float(sys.argv[1]))", String(ms / 1000)], { timeout: ms + 10000 });
   } catch (e) { registra("pausa", { esito: "eccezione", errore: String(e?.message ?? e) }); /* senza Python si va avanti senza attesa */ }
 }
 
@@ -1066,7 +1081,7 @@ export function chiudiAltrui(s) {
 export async function cambiaSessione(s, cosa, valore, opzioni = []) {
   const c = await config();
   try {
-    const r = await exec(c.arturo[0], [c.volta, ...entroDi("cambia"), cosa === "nome" ? "rinomina" : "progetto", s.host ?? "qui", s.sessionId, ...opzioni,
+    const r = await exec(c.python, [c.volta, ...entroDi("cambia"), cosa === "nome" ? "rinomina" : "progetto", s.host ?? "qui", s.sessionId, ...opzioni,
       ...(valore ? ["--", valore] : [])], { timeout: tettoDi("cambia") });
     return esito(r);
   } catch (e) {
@@ -1150,7 +1165,7 @@ export const LEGGI_CARTELLE = [
 export async function cartelle() {
   try {
     const c = await config();
-    const r = await exec(c.arturo[0], ["-c", LEGGI_CARTELLE, c.base], { timeout: 15000 });
+    const r = await exec(c.python, ["-c", LEGGI_CARTELLE, c.base], { timeout: tettoDi("riga") });
     return r.code === 0 ? JSON.parse(r.stdout) : [];
   } catch {
     return [];
@@ -1166,7 +1181,7 @@ export async function cartelle() {
 export async function azioneSessione(s, verbo, { congedo = false } = {}) {
   const c = await config();
   try {
-    const r = await exec(c.arturo[0], [c.volta, ...entroDi(verbo === "respawn" ? "respawn" : "azione"), "azione", s.host ?? "qui", verbo, s.id, ...(congedo ? ["--congedo"] : [])], { timeout: tettoDi(verbo === "respawn" ? "respawn" : "azione") });
+    const r = await exec(c.python, [c.volta, ...entroDi(verbo === "respawn" ? "respawn" : "azione"), "azione", s.host ?? "qui", verbo, s.id, ...(congedo ? ["--congedo"] : [])], { timeout: tettoDi(verbo === "respawn" ? "respawn" : "azione") });
     return esito(r);
   } catch (e) {
     return { errore: `${s.macchina ?? nomeMacchina(s.host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
@@ -1187,7 +1202,7 @@ export async function contestoProgetto(progetto) {
 export async function prendiCarteUf() {
   try {
     const c = await config();
-    const r = await exec(c.arturo[0], [`${appHome()}/mods/arturo/volta_capo.py`, ...entroDi("capo"), "prendi", c.capo], { timeout: tettoDi("capo") });
+    const r = await exec(c.python, [`${appHome()}/mods/arturo/volta_capo.py`, ...entroDi("capo"), "prendi", c.capo], { timeout: tettoDi("capo") });
     const d = JSON.parse(String(r.stdout ?? "").trim().split("\n").pop() || "null");
     return d && Array.isArray(d.carte) ? d : null;
   } catch {
@@ -1205,9 +1220,9 @@ export async function apriFile(percorso) {
   // un indirizzo https non dice il sistema: lo dice la cartella dell'app (#7503)
   const win = /^[A-Za-z]:[\\/]/.test(percorso.startsWith("https://") ? appHome() : percorso) || percorso.includes("\\");
   try {
-    const r = !win ? await exec("open", [percorso], { timeout: 10000 })
-      : SEGNI_CMD.test(percorso) ? await exec("rundll32", ["url.dll,FileProtocolHandler", percorso], { timeout: 10000 })
-      : await exec("cmd", ["/c", "start", "", percorso], { timeout: 10000 });
+    const r = !win ? await exec("open", [percorso], { timeout: tettoDi("sistema") })
+      : SEGNI_CMD.test(percorso) ? await exec("rundll32", ["url.dll,FileProtocolHandler", percorso], { timeout: tettoDi("sistema") })
+      : await exec("cmd", ["/c", "start", "", percorso], { timeout: tettoDi("sistema") });
     if (r.code !== 0) notify({ title: "Non riesco ad aprire il file", body: percorso, level: "warning" });
   } catch {
     notify({ title: "Non riesco ad aprire il file", body: percorso, level: "warning" });

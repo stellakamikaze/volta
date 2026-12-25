@@ -400,7 +400,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   in attesa", e quando nasce "Compito partito", che resta 10 secondi e col clic apre la sessione (`apriNata`,
   #7301). La fila sta nella memoria della barra: se Volta si chiude, i
   compiti non ancora nati si perdono. Il clic su una scheda nuova durante una nascita riceve ancora "Sta già
-  nascendo un'altra sessione". Banco HZ193.
+  nascendo un'altra sessione". Se chi svuota la fila si interrompe, `riparteFila` la fa ripartire: `volta.js` la
+  chiama ogni minuto (#7309). Banchi HZ193, HZ249 e HZ564.
   Il campo è su più righe (`Textarea` di `gpui-base`) e cresce da una a sei. Da solo quel campo va a capo con
   Invio e tiene per sé ↑, ↓ e Tab: `TASTI` di `compito.js` li dà al dialogo con `cx.bind_keys` nel contesto
   `CompitoNuovo > Input`, che a parità di profondità vince sulle regole del kit, scritte prima. Invio manda,
@@ -569,7 +570,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   macchina dove gira la sessione. `arturo/mods/arturo/volta_microfono.py` porta là il microfono di
   questa macchina: ffmpeg lo cattura, ssh lo manda, il ricevitore lo suona in BlackHole 2ch e per la
   durata del ponte mette BlackHole come ingresso predefinito, poi rimette quello di prima. Lo accende
-  `volta.js` (decisioni in `microfono.js`) quando la scheda in primo piano aggancia con ssh una sessione
+  `volta.js` (decisioni in `microfono.js`) quando la scheda in primo piano aggancia una sessione
   di un'altra macchina. Solo fra Mac; la macchina della sessione deve avere BlackHole e ffmpeg.
   La cattura passa da `aresample=async` (`comando_cattura`, 15/11/2026): avfoundation lascia buchi nei
   campioni, il PCM grezzo non porta i tempi, e senza il filtro l'altra macchina suona solo silenzio.
@@ -1058,9 +1059,10 @@ Arturo. Senza la variabile lo script fa quello che faceva prima.
   cartella con gli stessi argomenti e la stessa uscita. Così un aggiornamento del plugin non lascia la voce
   puntata a una versione tolta. Se il file manca o la cartella non c'è più, esce diversa da 0 e scrive
   "Arturo non trovato".
-- **Tre vincoli sulla voce.** Comincia col Python, perché il mod lancia i suoi script con `arturo[0]`.
-  Nomina `arturo`, perché `conArturo` di `aperture.js` lo cerca per far partire la ripresa da `/inizio`. Non
-  finisce in `bin/arturo`, perché lì `config()` e `radice_di()` leggerebbero una cartella.
+- **Due vincoli sulla voce.** Comincia col Python, perché il mod lancia i suoi script con quello
+  (`config().python`; se il primo pezzo non è un Python vale `python3`, su Windows `python`, #6909). Non
+  finisce in `bin/arturo`, perché lì `config()` e `radice_di()` leggerebbero una cartella. L'ultimo pezzo,
+  `arturo`, è un segnaposto: il codice lancia ciò che viene dopo.
 - **Niente `radice`.** Non si scrive, e una `radice` di un giro di prima si toglie: la cartella la dà il file
   del plugin, per il mod e per `volta_mod.py`.
 - **Niente proposte.** Le righe `HERDR NASCITA` e `HERDR SERVIZIO` non escono: i loro comandi li conosce

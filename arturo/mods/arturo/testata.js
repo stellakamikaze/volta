@@ -18,10 +18,11 @@ import { registra } from "./dati.js";
 import { SUGGERIMENTI } from "./aperture.js";
 import { cartellaNote, progettoNota, contaNote, noteAperte, risposteClaude, risposteNuove } from "./nota.js";
 
-// il tetto di una lettura delle note (leggiTutte di notaui.js aspetta 10 s), con margine per il ciclo
+// il tetto di una lettura delle note (leggiTutte di notaui.js aspetta 15 s), con margine per il ciclo
 const LETTURA_NOTE_MS = 30000;
-// rimanda aspetta la barra al più 20 × 150 ms: oltre, il suo lavoro è morto (#7295)
-const RIMANDA_MAX_MS = 4000;
+// rimanda aspetta la barra al più 20 × 150 ms, più il tempo dei suoi comandi: al doppio il suo lavoro è morto (#7295,
+// #7309: con 4 s bastava una finestra lenta, e due rimanda insieme mostrano e nascondono la barra)
+const RIMANDA_MAX_MS = 6000;
 // Le carte della Coda (#5720), come le pubblica la barra (volta.js).
 // Una lettura sola: shared() copia la coda intera (decine di KB) a ogni chiamata (#7033).
 // Il segno del Direttore (10/12/2026): le sessioni di tutte le macchine ferme su di te, da arturo.coda e
@@ -185,7 +186,7 @@ export class Stato {
     this.viste = null;      // le risposte di Claude già viste, per nota
     cx.spawn(async (cx) => {
       const c = await config();
-      this.py = c.arturo[0];
+      this.py = c.python;
       this.chi = c.chi;
       this.scelto = c.note_progetto;
       await this.leggi();
@@ -214,7 +215,12 @@ export class Stato {
           try { await this.rimanda(c, cx); } catch { /* il comando dopo si legge lo stesso */ }
           fatto();
         }));
-        await Promise.race([lavoro, cx.sleep(RIMANDA_MAX_MS)]);
+        // il tetto si toglie appena rimanda torna: prima ogni comando lasciava un'attesa di 4 s (#7309)
+        let scade = () => {};
+        const scaduto = new Promise((f) => { scade = f; });
+        const tetto = cx.timer.after(RIMANDA_MAX_MS, () => scade());
+        await Promise.race([lavoro, scaduto]);
+        tetto.cancel();
       }
     });
   }

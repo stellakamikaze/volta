@@ -2383,8 +2383,9 @@ export function argvConStato(argv) {
 // macchina:id (#5634). Cosa dice su `s`: true è sua, false è di un'altra sessione, null non lo dice. Non lo
 // dice una scheda senza etichetta, e un'etichetta di prima col solo id quando l'id sta su due macchine
 // (`ambiguo`): lì decide l'argv. Un'etichetta vecchia con un id che una macchina sola ha vale ancora: le
-// schede aperte prima restano riconosciute.
-const ETICHETTA = "arturo.sessione";
+// schede aperte prima restano riconosciute. Il nome dell'etichetta sta solo qui (#5644): lo usano aperture.js, che la
+// scrive, ed etichettaVista.
+export const ETICHETTA = "arturo.sessione";
 export function etichettaDice(valore, s, ambiguo = false) {
   if (!valore || !s?.id) return null;
   const v = String(valore);
@@ -3018,21 +3019,20 @@ export function conAgenti(dati, agenti, indirizzi) {
   return cambiate ? { ...dati, sessioni } : dati;
 }
 
-// Lo stato di ogni sessione per id corto, per le parti che agganciano una sessione in background in
-// una scheda: lì Herdr non ha lo stato del terminale, e lo prendono da qui (shared arturo.volta.stati).
-// Lo stesso id su due macchine (una sessione spostata, #5577): resta la copia che non è ferma, come in
-// unaPerConversazione; prima vinceva l'ultima dell'elenco, e la scheda mostrava ferma la copia viva.
-// Un id su più macchine porta `doppio`: le parti senza elenco (schedeDi di dati.js) sanno così che
-// un'etichetta vecchia col solo id non dice quale copia è (#5634).
+// Lo stato di ogni sessione per chiave macchina:id (#5644), per le parti che agganciano una sessione in background
+// in una scheda: lì Herdr non ha lo stato del terminale, e lo prendono da qui (shared arturo.volta.stati). Fino al
+// 25/12/2026 la chiave era il solo id: di una sessione spostata (#5577) restava la copia che non è ferma, e la scheda
+// dell'altra mostrava il suo stato. Un id su più macchine porta `doppio`: le parti senza elenco (schedeDi di dati.js)
+// sanno così che un'etichetta vecchia col solo id non dice quale copia è (#5634). Una riga vecchia, di una macchina
+// che non risponde, non ha uno stato: porta solo `doppio`.
 export function statiCorti(dati) {
-  /** @type {Record<string, { stato: string, host: string, doppio?: true }>} */
+  /** @type {Record<string, { stato?: string, doppio?: true }>} */
   const out = {};
   const l = dati?.sessioni ?? [];
   const d = doppi(l);
   for (const s of l) {
-    if (!s.id || s.vecchia) continue;
-    if (out[s.id] && out[s.id].stato !== "ferma" && s.stato === "ferma") continue;
-    out[s.id] = { stato: s.stato, host: s.host, ...(d.has(s.id) ? { doppio: true } : {}) };
+    if (!s.id || (s.vecchia && !d.has(s.id))) continue;
+    out[chiave(s)] = { ...(s.vecchia ? {} : { stato: s.stato }), ...(d.has(s.id) ? { doppio: true } : {}) };
   }
   return out;
 }
@@ -3313,10 +3313,13 @@ export const comandoChecklist = (k = null) => (k ? `arturo.checklist-${k}` : "ar
 // l'oggetto TETTI di questo file come JSON: fra le due graffe di TETTI
 // solo JSON, chiavi fra virgolette e niente commenti.
 //
-// `comandi`: quanto Volta aspetta un comando Python (exec di Herdr). Allo scadere Herdr uccide solo il
-// figlio diretto (src/mods.rs): hc, ssh e claude lanciati da Python restavano orfani e si accumulavano.
-// Per questo Volta passa a ogni comando `--entro`, il tetto meno `margine`: Python si ferma prima e
-// chiude da sé i suoi figli.
+// `comandi`: quanto Volta aspetta un comando (exec di Herdr), tutti (#6910). Allo scadere Herdr uccide il figlio
+// col suo gruppo sui Mac (src/mods.rs, #7023), e su Windows solo il figlio diretto: lì hc, ssh e claude lanciati da
+// Python restano orfani. Per questo Volta passa a ogni suo script `--entro`, il tetto meno `margine`: Python si ferma
+// prima e chiude da sé i suoi figli. Le voci senza `--entro`: `arturo*` (la CLI di Arturo, che non lo conosce; nella
+// barra sono tre di fila, LETTURA_MS di barra.js), `mod` e `mod_stato` (volta_mod.py, che ha i suoi tetti), `skill`
+// (nessun figlio), `riga` (poche righe di Python con -c), `scatto` (lo screenshot di una nota) e `sistema` (open,
+// defaults, rundll32).
 // `fasi`: i tetti dentro Python. Le somme stanno sotto i comandi (il banco HZ42 tiene i conti):
 // nasci aspetta macchine + servizio + nascita, Riavvia servizio + azione, gli altri gesti azione.
 // `risveglio`: dopo il sonno del Mac, l'attesa di una macchina prima di nascere, solo nel tempo che avanza (#7297).
@@ -3374,7 +3377,19 @@ export const TETTI = {
     "registro": 15,
     "uso": 60,
     "microfono": 30,
-    "porta": 60
+    "porta": 60,
+    "compito": 30,
+    "arturo": 45,
+    "arturo_nuovo": 30,
+    "arturo_rinomina": 60,
+    "arturo_unisci_prova": 90,
+    "arturo_unisci": 420,
+    "mod": 480,
+    "mod_stato": 20,
+    "skill": 15,
+    "riga": 15,
+    "scatto": 30,
+    "sistema": 10
   }
 };
 
@@ -3469,8 +3484,8 @@ export function occupatoDa(lavori, prima, ora = Date.now()) {
 
 // Le attese: l'anteprima chiede alla fonte dei task quanti ne sposterebbe; l'unione vera li sposta uno
 // per uno (ATTESA_FONTE di unisci.py è 300 s).
-export const UNIONE_PROVA_MS = 90000;
-export const UNIONE_MS = 420000;
+export const UNIONE_PROVA_MS = tettoDi("arturo_unisci_prova");
+export const UNIONE_MS = tettoDi("arturo_unisci");
 
 export const comandoUnisci = (perdente) => `arturo.unisci-${slug(perdente)}`;
 

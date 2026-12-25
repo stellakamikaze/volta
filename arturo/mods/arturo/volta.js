@@ -33,10 +33,10 @@ import { normalizza, VERSIONE_SESSIONI } from "./sessioni.js";
 import { uscenti, nascitePerAvviso, congediOrfani, tocca, idsDaRileggere, daRiagganciare, forseNuda, primeNude, uscitaIntatta, passoDavanti, shellPowerShell, daChiudereVuote, schedeSpente, SCHEDA, daAllineare, daRinominare } from "./sessioni.js";
 import { avvisoCore, conAgenti, firmaAgenti, conStatiHook, statiHookVivi } from "./sessioni.js";
 import { LETTURA_UF_MS, gruppiOrchestra } from "./sessioni.js";
-import { apriSessione, spostaScheda, riprendiSu, conArturo } from "./aperture.js";
+import { apriSessione, spostaScheda, riprendiSu, riparteFila } from "./aperture.js";
 import { portaNome, portaInizio, leggiScartate } from "./risposte.js";
 import { scopriScheda } from "./casa.js";
-import { tettoDi, entroDi, appesa, liberaAppese, lascia, dormito, dormitiDa, SPOSTA_MAX_MS, lavoriInCorso, occupatoDa } from "./sessioni.js";
+import { conArturo, tettoDi, entroDi, appesa, liberaAppese, lascia, dormito, dormitiDa, SPOSTA_MAX_MS, lavoriInCorso, occupatoDa } from "./sessioni.js";
 import { congedo, OGNI_ANNULLO, DATI_VECCHI_MS } from "./congedo.js";
 import { codasposta, OGNI } from "./codasposta.js";
 import { giudice } from "./giudice.js";
@@ -91,7 +91,7 @@ const TETTI_ATTESE = () => ({ noteInCorso: tettoDi("note"), davantiInCorso: tett
   apro: tettoDi("nasci"), sposto: tettoDi("porta"), porto: tettoDi("cambia"), inizio: tettoDi("inizia") });
 // il controllo del mod: volta_mod.py controlla (480 s) più stato (20 s). Con 300 s un clone lento più il
 // controllo del mod nuovo superava il tetto, e il controllo moriva a metà (revisione, 9/12/2026)
-const TETTO_MOD = 500000;
+const TETTO_MOD = tettoDi("mod") + tettoDi("mod_stato");
 
 // Il mod si aggiorna da solo: volta_mod.py (fuori dalla cartella del mod, così un mod rotto non lo
 // ferma) scarica, controlla con herdr-app check e scambia; Herdr ricarica il mod a file cambiati.
@@ -105,10 +105,10 @@ export async function controllaMod(py) {
   if (controlloMod) registra("attesa appesa", { attesa: "controlloMod", ms: Date.now() - controlloMod });
   const mio = (controlloMod = Date.now());
   try {
-    await exec(py, [script, "controlla"], { timeout: 480000 });
+    await exec(py, [script, "controlla"], { timeout: tettoDi("mod") });
   } catch { /* l'esito sta in mod-stato.json */ }
   try {
-    const r = await exec(py, [script, "stato"], { timeout: 20000 });
+    const r = await exec(py, [script, "stato"], { timeout: tettoDi("mod_stato") });
     // l'ultima riga JSON, come dati.js (#5578): un avviso stampato dopo il JSON non perde lo stato
     const d = esito(r);
     // con un arturo.json che non si legge la sorgente è vuota, ma l'errore va detto (12/12/2026)
@@ -134,8 +134,8 @@ export const RIDOTTO_WINDOWS = "import ctypes\nb = ctypes.c_int(1)\nctypes.windl
 async function ridotto(py = "python") {
   try {
     const p = window()?.platform;
-    const r = p === "macos" ? await exec("defaults", ["read", "com.apple.universalaccess", "reduceMotion"], { timeout: 5000 })
-      : p === "windows" ? await exec(py, ["-c", RIDOTTO_WINDOWS], { timeout: 10000 }) : null;
+    const r = p === "macos" ? await exec("defaults", ["read", "com.apple.universalaccess", "reduceMotion"], { timeout: tettoDi("sistema") })
+      : p === "windows" ? await exec(py, ["-c", RIDOTTO_WINDOWS], { timeout: tettoDi("riga") }) : null;
     if (!r) return;
     const v = r.code === 0 && r.stdout.trim() === "1";
     if (shared("arturo.movimento.ridotto") !== v) setShared("arturo.movimento.ridotto", v);
@@ -225,7 +225,7 @@ export class Volta {
     cx.spawn(async (cx) => {
       // Il Python che installa-herdr.sh ha trovato e scritto in arturo.json: su Windows può essere "python".
       const c = await config();
-      this.py = c.arturo[0];
+      this.py = c.python;
       ridotto(this.py);
       controllaMod(this.py);
       const sc = await script(c);
@@ -269,6 +269,8 @@ export class Volta {
     cx.timer.every(OGNI_MOD, () => controllaMod(this.py));
     // i dati d'uso di Volta (#7503): giroUso decide se è ora; senza un sì della persona non parte niente
     cx.timer.every(OGNI_AUTO, () => giroUso(this.py));
+    // la fila di ⌘N rimasta ferma riparte da sola (#7309); prima il battito, così un sonno appena finito non conta
+    cx.timer.every(OGNI_AUTO, () => { this.battito(); riparteFila(this.sonni).catch((e) => registra("fila ripartita", { esito: "eccezione", errore: String(e?.message ?? e) })); });
     cx.timer.every(OGNI_MICROFONO, (cx) => this.microfono(cx));
     cx.timer.every(OGNI_SCHEDE, (cx) => this.guardaSchede(cx));
     cx.timer.every(OGNI_SCHEDE, () => this.chiudiVuote());
@@ -582,7 +584,7 @@ export class Volta {
       let r;
       try {
         const c = await config();
-        const prompt = promptRipresa(s, testoHandoff(s, this.dati?.giuDa?.[s.host]), conArturo(c));
+        const prompt = promptRipresa(s, testoHandoff(s, this.dati?.giuDa?.[s.host]), conArturo(c.capacita));
         r = await riprendiSu(macchina, prompt, s.progetto ?? null, `Ripresa: ${titolo(s)}`);
       } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 160) }; }
       lascia(this, "apro", mio, k);
@@ -1198,13 +1200,6 @@ export class Volta {
     if (j === this.davantiScritto) return;
     this.davantiScritto = j;
     if (JSON.stringify(v) !== JSON.stringify(shared("arturo.volta.davanti") ?? null)) setShared("arturo.volta.davanti", v);
-  }
-
-  // La sessione `id` come la vede l'elenco: dopo uno spostamento lo stesso id c'è su due macchine, e vale
-  // la copia che l'elenco mostra. Una chiave macchina:id (i comandi di Volta dal 14/11, #5643) passa da trovaId, che
-  // la cerca per chiave.
-  vistaId(id) {
-    return (this.vis()?.sessioni ?? []).find((x) => x.id === id) ?? this.trovaId(id);
   }
 }
 Object.assign(Volta.prototype, congedo);

@@ -24,7 +24,7 @@ export async function spostaSessione(s, macchina, dormi = null) {
   // valeva come via libera, e le schede si chiudevano su una sessione forse a metà turno.
   // Un errore certo (`certo`: l'id non valido, #6126) non si riprova: ogni tentativo darebbe lo stesso.
   let prima;
-  try { prima = esito(await exec(c.arturo[0], [...argv, "--controlla"], { timeout: tettoDi("sposta") })); } catch (e) {
+  try { prima = esito(await exec(c.python, [...argv, "--controlla"], { timeout: tettoDi("sposta") })); } catch (e) {
     prima = { errore: String(e?.message ?? e).slice(0, 120) };
   }
   if (prima?.certo === true && prima.errore && !prima.lavora) {
@@ -61,7 +61,7 @@ export async function spostaSessione(s, macchina, dormi = null) {
   };
   let r;
   try {
-    r = esito(await exec(c.arturo[0], [...argv, ...(s.progetto ? ["--progetto", String(s.progetto)] : []),
+    r = esito(await exec(c.python, [...argv, ...(s.progetto ? ["--progetto", String(s.progetto)] : []),
       "--titolo", titolo(s).slice(0, 60), "--esito", file], { timeout: tettoDi("sposta") }));
   } catch (e) {
     // exec è caduto dopo aver forse lanciato lo spostamento: non si sa dove sia la sessione (nonSiSa)

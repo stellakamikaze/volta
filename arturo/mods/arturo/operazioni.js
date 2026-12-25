@@ -3,7 +3,7 @@
 // Staccate da dati.js il 27/11/2026 (#5585): dati.js resta la base (config, arturo(), sessioni).
 
 import { exec, readTextFile, writeTextFile, appHome, notify, shared, setShared } from "herdr";
-import { slug, nomeProgetto as nomeProgettoDi, leggiUnione, vistaUnione, percheNonUnire, eliminazione, UNIONE_PROVA_MS, UNIONE_MS, smistaUnione, testoRipara, comandoArturo, riparaLibera, chiaveRipara, UNIONE_RIPROVA_MS } from "./sessioni.js";
+import { slug, nomeProgetto as nomeProgettoDi, leggiUnione, vistaUnione, percheNonUnire, eliminazione, UNIONE_PROVA_MS, UNIONE_MS, smistaUnione, testoRipara, comandoArturo, riparaLibera, chiaveRipara, UNIONE_RIPROVA_MS, tettoDi } from "./sessioni.js";
 import { annota, arturo, cacheVolta, canonico, conBase, config, pausa, prima, registra } from "./dati.js";
 import { nasciSu } from "./aperture.js";
 
@@ -36,7 +36,7 @@ export const alTetto = (e) => / took longer than [\d.]+ s and was stopped/.test(
 // Nuovo progetto (22/11/2026): arturo progetti nuovo "<Nome>" --cosa "<riga>" --json crea la scheda del progetto.
 // { ok, slug, titolo } oppure { ok: false, testo }: Arturo rifiuta un nome che è già un progetto o un suo nome
 // alternativo, e lo dice. Il dialogo (nuovoui.js) lo chiama da sé, poi chiede alla barra di rileggere.
-export const NUOVO_PROGETTO_MS = 30000;
+export const NUOVO_PROGETTO_MS = tettoDi("arturo_nuovo");
 export async function nuovoProgetto(nome, cosa) {
   try {
     const c = await config();
@@ -60,7 +60,7 @@ export function letturaNuovo(r) {
 // `prova` Arturo dice cosa cambierebbe e non scrive niente. rinomina.py non ha --json: letturaRinomina legge
 // l'uscita. A rinomina fatta, `titolo` (il nome come la persona l'ha scritto) va nella scheda con arturo progetti
 // titolo, così la tessera lo mostra; un titolo non scritto resta un avviso, perché la rinomina è già fatta.
-export const RINOMINA_MS = 60000;
+export const RINOMINA_MS = tettoDi("arturo_rinomina");
 export async function rinominaProgetto(vecchio, nuovo, prova, titolo = "") {
   try {
     const c = await config();

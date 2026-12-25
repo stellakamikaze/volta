@@ -153,7 +153,7 @@ export const congedo = {
     const qui = macchinaQui(this.dati);
     const dove = Object.fromEntries(Object.entries(adesso).map(([a, s]) => [a, s.questa ? qui : s.macchina]));
     for (const a of Object.keys(dentro)) dove[a] = qui;
-    const occupate = Object.fromEntries(Object.entries(dentro).map(([a, s]) => [a, s.id]));
+    const occupate = Object.fromEntries(Object.entries(dentro).map(([a, s]) => [a, chiave(s)]));
     const m = { qui, schede: dove, occupate };
     if (JSON.stringify(m) !== JSON.stringify(shared("arturo.volta.dove") ?? null)) { setShared("arturo.volta.dove", m); scordaFoto(); }
     for (const c of via) this.congeda(c, cx);
