@@ -36,7 +36,7 @@ PV08 il turno (--attendi, #7822): aspetta il lucchetto di un'altra prova e la su
      la fila, i comandi della corsa aperta non ci passano, e chiudi lascia i biglietti degli altri.
 PV09 il clone di build (prova-build.sh, #7833), con un repository, una casa e un cargo finti: cargo non parte con poco
      spazio né senza --release; parte coi RUSTFLAGS di scripts/package; esci toglie i programmi di test compilati e
-     lascia l'app, le librerie e il ramo di prima.
+     lascia l'app, le librerie e il ramo di prima, senza i file nuovi portati da copia.
 PV10 i veleni Rust (prova-veleni-rust.py, #7833), con un prova-build.sh finto: --help e un nome sbagliato non lanciano
      niente; --solo lancia solo quel veleno, in --release, e rimette il file buono; un test di herdr-shell chiede -p.
 
@@ -814,7 +814,13 @@ def pv09(volta: Path, tmp: Path) -> str | None:
         scrivi(deps / nome, corpo)
         (deps / nome).chmod(bit)
     scrivi(segno, "volta\n")
+    scrivi(tmp / "w" / "src" / "nuovo.rs", "x")
+    rc, out = build("copia", str(tmp / "w"), "src/nuovo.rs")
+    if rc != 0 or not (repo / "src" / "nuovo.rs").is_file():
+        return "copia: rc %d, %s" % (rc, out[-200:])
     rc, out = build("esci")
+    if (repo / "src" / "nuovo.rs").exists():
+        return "un file nuovo portato da copia resta nel clone dopo esci"
     restano = sorted(f.name for f in deps.iterdir())
     ramo = subprocess.run(["git", "branch", "--show-current"], cwd=repo, capture_output=True, text=True).stdout.strip()
     if rc != 0 or restano != ["herdr_app-1", "libm.dylib", "libx.rlib"] or ramo != "volta" or segno.exists():
@@ -853,6 +859,7 @@ CASI = {"PV01": pv01, "PV02": pv02, "PV03": pv03, "PV04": pv04, "PV05": pv05, "P
 
 VELENI = [
     ("PV09", BUILD, "    spazio\n", ""),
+    ("PV09", BUILD, '    git -C "$R" add -- "$@"', "    :"),
     ("PV09", BUILD, "      test|build) ", "      test) "),
     ("PV09", BUILD, ' && ! cmp -s "$f" "$R/target/release/herdr-app"; then rm', '; then rm'),
     ("PV09", BUILD, 'then rm -f "$f"; fi', "then :; fi"),

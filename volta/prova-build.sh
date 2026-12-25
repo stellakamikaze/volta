@@ -60,6 +60,7 @@ case "${1:-}" in
     shift; W=$1; shift
     [[ $(git -C "$R" branch --show-current) == "$RAMO" ]] || { echo "il clone non è sul ramo di prova"; exit 1; }
     for f in "$@"; do mkdir -p "$R/$(dirname "$f")"; cp "$W/$f" "$R/$f"; done
+    git -C "$R" add -- "$@"   # un file nuovo entra nell'indice: senza, esci lo lascia nel clone della notte
     git -C "$R" status --short | head
     ;;
   cargo)  # cargo <argomenti>
