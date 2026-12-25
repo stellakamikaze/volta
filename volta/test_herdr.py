@@ -27839,6 +27839,7 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ("HZ69", "shared/volta/mods/arturo/volta_sonda.py", 'if entrata is not None and os.name == "nt":', 'if False:', "windows"),
     ("HZ556", "shared/volta/mods/arturo/congedo.js", "closeOverlay(this.avvisiChiusa[kc]); ", ""),
     ("HZ556", "shared/volta/mods/arturo/noteui.js", '${nomeVisto(progetto, shared("arturo.progetti"))}', "${progetto}"),
     ("HZ556", "shared/volta/mods/arturo/contestoui.js", "v.titolo && v.titolo !== v.slug ? v.titolo : ", "v.titolo ? v.titolo : "),
