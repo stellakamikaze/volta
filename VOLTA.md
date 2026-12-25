@@ -812,13 +812,13 @@ mano, un passo alla volta: `prepara`, `lancia`, `passo <argomenti di herdr-app>`
 
 ### Il banco PV
 
-`python3 volta/test-volta-prova.py` (PV01-PV08, `--solo PV03` per un caso, `--avvelena` per i veleni) prova
+`python3 volta/test-volta-prova.py` (PV01-PV10, `--solo PV03` per un caso, `--avvelena` per i veleni) prova
 gli script senza aprire finestre: la guardia di `prepara`, il contratto della sonda finta, l'involucro di
 Arturo, l'ambiente di lancio, la pulizia, che ogni scenario abbia il suo veleno e la pulizia di
 `sonno-dal-vero.py` dopo un SIGTERM. Lavora in una cartella
-temporanea; solo PV03 usa `~/.cache/prova-dal-vero`, col lucchetto. Non è nella CI: gira solo su macOS e va
-lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `arturo-finto.py`,
-`sonda-finta.py` o `sonno-dal-vero.py`.
+temporanea; solo PV03 usa `~/.cache/prova-dal-vero`, col lucchetto. PV09 e PV10 provano `prova-build.sh` e
+`prova-veleni-rust.py` con un cargo finto. Gira solo su macOS, nella CI sul Mac: lancialo in locale prima di ogni push
+che tocca uno di questi script.
 
 ### Cosa la prova non copre
 
