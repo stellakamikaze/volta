@@ -1641,7 +1641,7 @@ def scenario_gruppo(b: Banco) -> None:
     b.scatto("rinomina-titolo")
     b.tasto("enter")
     b.non_c_e("rinomina-progetto", tetto=60)
-    if b.arturo("progetti", "titolo") != [["progetti", "titolo", GRUPPO, GRUPPO_TITOLO]]:
+    if b.arturo("progetti", "titolo", GRUPPO) != [["progetti", "titolo", GRUPPO, GRUPPO_TITOLO]]:
         raise Errore("S9: il titolo mandato ad Arturo è %s" % b.arturo("progetti", "titolo"))
     b.aspetta(lambda: ((shared_di(b.c, "arturo.progetti") or {}).get(GRUPPO) or {}).get("titolo") == GRUPPO_TITOLO, "il titolo nuovo nella barra", 60)
     time.sleep(1)
