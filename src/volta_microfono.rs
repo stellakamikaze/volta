@@ -255,6 +255,12 @@ mod tests {
         assert!(super::listens(&socket));
         drop(bridge);
         assert!(socket.exists(), "the file stays");
+        // Another test that starts a program holds a copy of the descriptor between fork and exec: on 25/12/2026
+        // the socket still answered right after the drop, in CI. Nobody may read it once those copies are gone.
+        let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        while super::listens(&socket) && std::time::Instant::now() < end {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
         assert!(!super::listens(&socket), "and nobody reads it");
         std::fs::remove_file(&socket).unwrap();
     }
