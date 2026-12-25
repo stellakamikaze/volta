@@ -175,7 +175,7 @@ export async function apriPiano(nome, ids) {
 }
 
 // Quale sessione lavora sui todo di un piano (#7829): shared arturo.volta.piani, { numero del todo: chiave della sessione },
-// al più PIANI_MAX, e oltre escono i numeri più bassi. "Vai da Claude" porta alla sua scheda; senza, apriva lo spazio del
+// al più PIANI_MAX, e oltre escono i numeri più bassi. "Vai" porta alla sua scheda; senza, apriva lo spazio del
 // progetto. Con `k` null il todo non è più del piano: Lavoraci lo ha dato a un'altra sessione.
 const PIANI_MAX = 40;
 function segnaPiano(ids, k) {

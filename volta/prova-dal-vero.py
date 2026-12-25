@@ -2087,7 +2087,7 @@ def scenario_piano(b: Banco) -> None:
     b.non_c_e("scelta-piede")
     b.scatto("piano-partito")
     b.aspetta(lambda: any(e.get("azione") == "partito" for e in b.registro("piano")), "l'evento del piano", ATTESA_REGISTRO)
-    # col Direttore aperto anche il clic nella colonna lo toglie; poi "Vai da Claude" riporta alla scheda del piano (#7829)
+    # col Direttore aperto anche il clic nella colonna lo toglie; poi "Vai" riporta alla scheda del piano (#7829)
     b.tasto("cmd-j")
     b.c_e("todo-tutti")
     b.clic("vr-qui-%s" % altra)
@@ -2095,10 +2095,14 @@ def scenario_piano(b: Banco) -> None:
     b.scatto("dalla-colonna")
     b.c_e("tt-%s" % righe[0], tetto=30)
     b.clic("tt-%s" % righe[0])
-    b.c_e("l-%s" % righe[0])
-    b.scatto("vai-da-claude")
+    b.c_e("l-%s" % righe[0], "tl-%s-testo" % righe[0])
+    b.scatto("vai")
+    # i comandi della riga non coprono la scritta di chi ci lavora (#7833)
+    testo, comandi = (b.prova("elements", "--id", i)["elements"][0] for i in ("tl-%s-testo" % righe[0], "tg-%s" % righe[0]))
+    if testo["x"] + testo["width"] > comandi["x"]:
+        raise Errore("S14: i comandi della riga coprono chi ci lavora: %s, %s" % (testo, comandi))
     b.clic("l-%s" % righe[0])
-    b.aspetta(lambda: davanti(b.c) == nata_ora["id"], "la scheda del piano davanti dopo Vai da Claude", 20)
+    b.aspetta(lambda: davanti(b.c) == nata_ora["id"], "la scheda del piano davanti dopo Vai", 20)
     b.scatto("dal-piano")
 
 
@@ -2204,7 +2208,8 @@ VELENI = (
     ("s14", "todo.js", ".on_click((_e, cx) => this.scegli(item, cx))\n      .when(this.sceglibile(item), (el) => el.cursor_pointer())\n      .when(scelto || sopra", ".when(scelto || sopra", "scelta-piede"),
     ("s14", "aperture.js", ", ...alClic({ host, id: r.id }) });", " });", "la scheda del piano davanti"),
     ("s14", "volta.js", "const avanti = () => { if (!resta) scopriScheda(); };", "const avanti = () => {};", "non vedo la scheda"),
-    ("s14", "todo.js", "  if (piano) return run(`arturo.volta-${piano}`);\n", "", "la scheda del piano davanti dopo Vai da Claude"),
+    ("s14", "todo.js", "  if (piano) return run(`arturo.volta-${piano}`);\n", "", "la scheda del piano davanti dopo Vai"),
+    ("s14", "todo.js", 'this.spazioDi(item) ? "Vai"', 'this.spazioDi(item) ? "Vai da Arturo adesso"', "coprono chi ci lavora"),
     ("s15", "aperture.js", "[...elenco, ...nuove]", "elenco", "una seconda sessione"),
     ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
     ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),

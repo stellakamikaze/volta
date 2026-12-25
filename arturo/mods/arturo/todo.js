@@ -304,24 +304,22 @@ export class Todo {
     return this.perNome?.get(item.progetto) ?? slug(item.progetto);
   }
 
-  // Cosa fa Claude su un todo in corso: lo dice la sessione del progetto, se è aperta.
+  // Cosa fa Claude su un todo in corso: lo dice la sessione del progetto, se è aperta. Frasi e pulsanti corti: sotto il
+  // puntatore la capsula sta sulla stessa riga, e con parole più lunghe le copriva (#7833).
   lavoro(item) {
     if (item.stato !== "in corso") return null;
     const s = this.spazioDi(item);
-    if (!s) return { testo: "In corso, ma la sessione è chiusa: Lavoraci la riapre", colore: "muted" };
-    const st = statoSpazio(s);
-    if (st === "blocked") return { testo: "Arturo ti aspetta", colore: "blocked" };
-    if (st === "working") return { testo: "Arturo ci sta lavorando", colore: "working" };
-    return { testo: "Arturo ci lavora", colore: "working" };
+    if (!s) return { testo: "Sessione chiusa", colore: "muted" };
+    return statoSpazio(s) === "blocked" ? { testo: "Arturo ti aspetta", colore: "blocked" } : { testo: "Arturo ci lavora", colore: "working" };
   }
 
   spazioDi(item) {
     return this.altrove(item) ? spazioOvunque(this.progettoDi(item), this.noti) : this.qui();
   }
 
-  // Il pulsante della riga e della scheda in cima: "Vai da Arturo" se ci lavora già, altrimenti "Lavoraci".
+  // Il pulsante della riga e della scheda in cima: "Vai" alla sessione che ci lavora già, "Riapri" se è chiusa.
   parola(item) {
-    return item.stato === "in corso" && this.spazioDi(item) ? "Vai da Arturo" : "Lavoraci";
+    return item.stato !== "in corso" ? "Lavoraci" : this.spazioDi(item) ? "Vai" : "Riapri";
   }
 
   riga(t, item) {
@@ -355,7 +353,7 @@ export class Todo {
   segnoLavoro(t, id, lavoro) {
     return h_flex().id(id).gap(SPAZIO.s + 2).items_center()
       .child(div().size(PALLINO).flex_none().rounded_full().bg(colore(t, lavoro.colore)))
-      .child(div().text_size(TESTO.etichetta).text_color(colore(t, lavoro.colore)).child(lavoro.testo));
+      .child(div().id(`${id}-testo`).text_size(TESTO.etichetta).text_color(colore(t, lavoro.colore)).child(lavoro.testo));
   }
 
   // La casella di un todo. È di 18 px, fuori dalla scala delle icone: è un bersaglio da cliccare, non un segno.
