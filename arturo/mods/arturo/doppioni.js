@@ -23,7 +23,7 @@ export function dopoProva(vista) {
   // un errore che Arturo sa riparare (una scheda rotta, un collegamento) si vede già nel conto: il clic su Unisci
   // va lo stesso alla barra, che riprova, trova lo stesso errore prima di scrivere e fa nascere la riparazione
   if (vista?.stato === "rifiuto" && vista.tipo === "riparabile") return { vai: true, testo: "" };
-  if (vista?.stato === "anteprima") return { vai: false, testo: "La fonte dei task non risponde: l'unione aspetta che torni. Riprova fra poco." };
+  if (vista?.stato === "anteprima") return { vai: false, testo: "I todo adesso non si leggono: l'unione aspetta. Riprova fra poco." };
   return { vai: false, testo: String(vista?.testo || "Arturo non ha detto perché.") };
 }
 

@@ -119,6 +119,6 @@ export class RinominaProgetto {
         .child(bottone("rp-vai", testo, (cx) => this.avanti(cx), true, acceso))
         .child(bottone("rp-chiudi", "Annulla", () => this.chiudi(), false))
         .child(div().flex_1())
-        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Invio prosegue · Esc chiude")));
+        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Invio prosegue")));
   }
 }

@@ -3609,22 +3609,25 @@ export function vistaUnione(d, perdente, vincitore) {
   const fatto = d.fatto === true;
   if (fatto && !(typeof d.backup === "string" && d.backup)) return fuori("errore", "Arturo dice fatto ma non dice dov'è la copia di prima.");
   if (!fatto && d.prova !== true) return fuori("errore", "Arturo non ha né provato né unito.");
-  const verbo = fatto ? "passati" : "passano";
-  const righe = [
-    { cosa: "Todo di Arturo", quanto: d.todo ? `${d.todo} ${verbo}` : "nessuno" },
-    { cosa: "Handoff", quanto: d.handoff ? `${d.handoff} ${verbo}${d.altri_file ? `, con ${quanti(d.altri_file, "altro file", "altri file")}` : ""}` : "nessuno" },
-    { cosa: "Riga di stato", quanto: d.stato ? `quella di ${d.perdente}, più recente` : `resta quella di ${d.vincitore}` },
-    { cosa: "Scheda", quanto: String(d.scheda ?? "") || "nessuna" },
-    { cosa: "Link nelle altre note", quanto: d.link ? `${d.link} ${fatto ? "riscritti" : "da riscrivere"} verso ${d.vincitore}` : "nessuno" },
-    { cosa: "Schede dei terminali", quanto: d.terminali ? `${d.terminali} ${verbo}` : "nessuna" },
-  ];
+  // Cosa passa, in parole di chi usa Volta (#6928): i todo di Arturo e quelli della sua fonte sono un conto solo, una voce
+  // a zero non si scrive, niente nomi di file né percorsi.
   const f = d.fonte && typeof d.fonte === "object" ? d.fonte : null;
   const giu = Boolean(f?.giu);
-  if (giu) righe.push({ cosa: "Task", quanto: "la fonte dei task non risponde" });
-  else if (f) righe.push({ cosa: "Task", quanto: `${Number(f.task) || 0} ${verbo}${f.riassunto ? ` (${f.riassunto})` : ""}` });
-  for (const x of Array.isArray(d.rinominati) ? d.rinominati : [])
-    if (x?.da && x?.a) righe.push({ cosa: "Nome già preso", quanto: `${x.da} diventa ${x.a}` });
-  const avvisi = (Array.isArray(d.avvisi) ? d.avvisi : []).map((a) => String(a).trim()).filter(Boolean);
+  const passa = (n) => (fatto ? quanti(n, "passato", "passati") : quanti(n, "passa", "passano"));
+  const todo = d.todo + (Number(f?.task) || 0);
+  const nuovi = (Array.isArray(d.rinominati) ? d.rinominati : []).filter((x) => x?.da && x?.a).length;
+  const scheda = String(d.scheda ?? "");
+  const righe = [
+    { cosa: "Todo", quanto: giu ? "adesso non si leggono" : todo ? `${passa(todo)}${f?.riassunto && !d.todo ? ` (${f.riassunto})` : ""}` : "nessuno" },
+    d.handoff && { cosa: "Appunti delle sessioni", quanto: [passa(d.handoff), d.altri_file && `con ${quanti(d.altri_file, "altro file", "altri file")}`,
+      nuovi && `${nuovi} con un nome nuovo`].filter(Boolean).join(", ") },
+    d.stato && { cosa: "A che punto è", quanto: `vale ciò che dice ${nomeProgetto(d.perdente)}, più recente` },
+    /\.md\b/.test(scheda) && !/solo una cartella/.test(scheda) && { cosa: "Scheda", quanto: / diventa /.test(scheda)
+      ? `${fatto ? "ha preso" : "prende"} il nome di ${nomeProgetto(d.vincitore)}` : `${fatto ? "è entrata" : "entra"} in quella di ${nomeProgetto(d.vincitore)}` },
+    d.link && { cosa: "Rimandi nelle note", quanto: fatto ? quanti(d.link, "aggiornato", "aggiornati") : `${d.link} da aggiornare` },
+    d.terminali && { cosa: "Sessioni", quanto: passa(d.terminali) },
+  ].filter(Boolean);
+  const avvisi = (Array.isArray(d.avvisi) ? d.avvisi : []).map((a) => String(a).trim().replace(/(?:~|(?<![\w.]))\/[^\s:,;]*\/([^\s/:,;]+)\/?/g, "$1")).filter(Boolean);
   return { stato: fatto ? "fatto" : "anteprima", testo: "", righe, avvisi, pronta: !fatto && !giu, backup: fatto ? d.backup : null };
 }
 

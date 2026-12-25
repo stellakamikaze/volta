@@ -467,7 +467,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   se lega lo stesso progetto a più candidati o se quel progetto ha già una coppia forte; due nomi che cambiano
   solo nelle cifre sono due edizioni; un repository condiviso da più di due progetti non conta. Ogni riga dice perché e
   quale resta (`vincitoreProposto`: nome alternativo, scheda, filoni, handoff, data, cartella, nome corto). Quattro
-  gesti: "Unisci" unisce dalla riga, "Guarda l'unione" apre "Unisci a…" già sull'anteprima
+  gesti: "Unisci" unisce dalla riga, "Guarda cosa passa" apre "Unisci a…" già sull'anteprima
   (`arturo.unisciprova-…`), "Al contrario" scambia i due, "Non sono doppioni" scarta la coppia. Unisci dalla
   riga (21/11/2026: niente altre schermate): il clic è il sì; il dialogo chiede prima il
   conto ad Arturo (`--prova`, `dopoProva` di `doppioni.js`) e manda `arturo.uniscivai-…` alla barra solo se il

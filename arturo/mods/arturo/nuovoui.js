@@ -101,6 +101,6 @@ export class NuovoProgetto {
         .child(bottone("np-crea", this.corso ? "Creo…" : "Crea", (cx) => this.crea(cx), true, acceso))
         .child(bottone("np-chiudi", "Annulla", () => this.chiudi(), false))
         .child(div().flex_1())
-        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Invio crea · Esc chiude")));
+        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Invio crea")));
   }
 }

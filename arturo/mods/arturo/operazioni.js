@@ -97,17 +97,17 @@ export function frasiRinomina(righe) {
     const [, chiave, valore = ""] = /^([^:]+):\s*(.*)$/.exec(String(riga)) ?? [null, null, String(riga)];
     const v = valore.trim();
     if (chiave === "todo") return v === "0" ? null : `${v} todo ${n(v, "passa", "passano")} al nome nuovo`;
-    if (chiave === "riga di stato") return v === "sì" ? "La riga di stato passa al nome nuovo" : null;
+    if (chiave === "riga di stato") return v === "sì" ? "Il punto a cui è il progetto passa al nome nuovo" : null;
     if (chiave === "handoff") {
       const k = /^(\d+)/.exec(v)?.[1] ?? "0";
       return k === "0" ? null : `${k} ${n(k, "appunto", "appunti")} delle sessioni ${n(k, "passa", "passano")} al nome nuovo`;
     }
     if (chiave === "scheda") {
       if (!v || v === "nessuna") return null;
-      const [da, a] = v.split(/\s*→\s*/);
-      return a ? `La scheda ${da} diventa ${a}` : `La scheda: ${v}`;
+      const [, a] = v.split(/\s*→\s*/);
+      return a ? "La scheda prende il nome nuovo" : `La scheda: ${v}`;
     }
-    if (chiave === "link nelle altre note") return v === "0" ? null : `${v} link nelle altre note ${n(v, "passa", "passano")} al nome nuovo`;
+    if (chiave === "link nelle altre note") return v === "0" ? null : `${v} ${n(v, "rimando nelle note passa", "rimandi nelle note passano")} al nome nuovo`;
     return String(riga);
   }).filter(Boolean);
   return frasi.length ? frasi : ["Cambia solo il nome."];
@@ -125,6 +125,8 @@ const rifiutaUnione = (perdente, vincitore, testo, gia = false) => {
   setShared("arturo.unione.rifiuto", { perdente, vincitore, testo, quando: Date.now(), gia });
   return { stato: gia ? "gia" : "errore", testo };
 };
+
+const COPIA = "Arturo ha tenuto una copia di prima.";
 
 // Aspetta finché `pronto()` è vero, al più `ms`; torna l'ultimo valore.
 async function finche(pronto, ms, passo = 1000) {
@@ -166,11 +168,13 @@ export async function unisci(perdente, vincitore, rileggi = null, zitto = false)
     vista = await unione(p, v, false);
   }
   const via = smistaUnione(vista);
+  // a schermo non vanno né il percorso della copia né l'errore grezzo di un'unione che si ripara (#6928): stanno qui
+  registra("unione", { progetto: p, esito: via === "fatto" || via === "gia" ? "ok" : via, cartella: vista.backup, errore: vista.testo || undefined });
   if (via === "fatto") {
     scrivi("fatto", vista);
     // Elimina progetto (22/11/2026): l'unione in Miscellanea si racconta come eliminazione
-    if (eliminazione(v)) avvisa({ title: `${nomeProgettoDi(p)} è eliminato`, body: `La sua memoria è in Miscellanea, la cartella del codice resta dov'era. Copia di prima: ${vista.backup}`, level: "info" });
-    else avvisa({ title: `${nomeProgettoDi(p)} ora è ${nomeProgettoDi(v)}`, body: `Il nome ${p} resta valido. Copia di prima: ${vista.backup}`, level: "info" });
+    if (eliminazione(v)) avvisa({ title: `${nomeProgettoDi(p)} è eliminato`, body: `La sua memoria è in Miscellanea, la cartella del codice resta dov'era. ${COPIA}`, level: "info" });
+    else avvisa({ title: `${nomeProgettoDi(p)} ora è ${nomeProgettoDi(v)}`, body: `Il nome ${p} resta valido. ${COPIA}`, level: "info" });
   } else if (via === "gia") {
     scrivi("gia", vista);
     avvisa({ title: `${nomeProgettoDi(p)} è già in ${nomeProgettoDi(v)}`, body: "Non resta niente da unire.", level: "info" });
@@ -178,11 +182,11 @@ export async function unisci(perdente, vincitore, rileggi = null, zitto = false)
     const r = await riparaUnione(p, v, vista);
     vista = { ...vista, ripara: r };
     scrivi(r.ok ? "ripara" : "errore", vista);
-    if (r.ok) avvisa({ title: "L'unione non è riuscita: Arturo la ripara", body: `${vista.testo} Una sessione in background legge l'errore, ripara la causa e rifà l'unione.`, level: "warning" });
+    if (r.ok) avvisa({ title: `Arturo ripara l'unione di ${nomeProgettoDi(p)}`, body: "Ha trovato un errore nei dati: lo ripara in una sessione sua, poi rifà l'unione.", level: "warning" });
     else avvisa({ title: "L'unione non è riuscita", body: `${vista.testo} ${r.errore}`, level: "error" });
   } else {
     scrivi("errore", vista);
-    avvisa({ title: "L'unione non è riuscita", body: `${vista.testo || "Arturo non ha confermato."}${vista.backup ? ` Copia di prima: ${vista.backup}` : ""}`, level: "error" });
+    avvisa({ title: "L'unione non è riuscita", body: `${vista.testo || "Arturo non ha confermato."}${vista.backup ? ` ${COPIA}` : ""}`, level: "error" });
   }
   return vista;
 }

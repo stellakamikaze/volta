@@ -166,8 +166,8 @@ export class Unisci {
       : v?.stato === "ripara" ? `Arturo ripara ${via ? "l'eliminazione" : "l'unione"} di ${P}`
       : via ? `Elimina ${P}` : `Unisci ${P} a ${V}`;
     const sotto = this.passo === "scegli" ? `${P} entra nel progetto che scegli. Il nome ${this.perdente} resta valido e apre quel progetto.`
-      : via ? `La memoria di ${P} (todo, handoff, scheda) entra in ${V}, il progetto che raccoglie quelli eliminati. La cartella del codice resta dov'è.`
-      : `${this.perdente} entra in ${this.vincitore}`;
+      : via ? `La memoria di ${P} (todo, appunti delle sessioni, scheda) entra in ${V}, il progetto che raccoglie quelli eliminati. La cartella del codice resta dov'è.`
+      : `Il nome ${this.perdente} resta valido e apre ${V}.`;
 
     const corpo = () => {
       if (this.passo === "scegli") {
@@ -184,28 +184,28 @@ export class Unisci {
         return v_flex().gap(SPAZIO.m)
           .child(div().text_size(TESTO.riga).text_color(t.foreground).child("Arturo copia tutto, poi unisce…"))
           .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.muted)
-            .child("Può durare qualche minuto se i task sono tanti. Puoi chiudere questa finestra: un avviso ti dice com'è andata."));
+            .child("Può durare qualche minuto se i todo sono tanti. Puoi chiudere questa finestra: un avviso ti dice com'è andata."));
       }
       if (!v) return div().text_size(TESTO.riga).text_color(t.muted).child("Arturo conta cosa passa…");
       // #6314: già unito non è un errore; un errore riparabile è passato a una sessione di Arturo
       if (v.stato === "gia") return div().whitespace_normal().text_size(TESTO.corpo).text_color(t.foreground)
         .child(`Non resta niente da unire: il nome ${this.perdente} apre già ${V}.`);
       if (v.stato === "ripara") return v_flex().gap(SPAZIO.m)
-        .child(div().text_size(TESTO.riga).text_color(t.blocked).child("L'unione non è riuscita"))
-        .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.foreground).child(v.testo || "Arturo non ha detto perché."))
+        // l'errore di Arturo dice "sistemala a mano": qui lo fa lui, e il testo grezzo sta nel registro (#6928)
+        .child(div().text_size(TESTO.riga).text_color(t.foreground).child("Non ancora: Arturo ha trovato un errore nei dati"))
         .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.muted)
-          .child(`Arturo la ripara: una sessione in background, "Ripara unione ${this.perdente}", legge l'errore e la copia di prima, ripara la causa e rifà l'unione. Se serve una tua scelta, te la chiede lì.`));
+          .child(`Lo ripara adesso nella sessione "Ripara unione ${this.perdente}", poi rifà ${via ? "l'eliminazione" : "l'unione"}. Se serve una tua scelta, te la chiede lì.`));
       const buono = v.stato === "anteprima" || v.stato === "fatto";
       return v_flex().gap(SPAZIO.l)
         .when(!buono, (el) => el.child(v_flex().gap(SPAZIO.s)
           .child(div().text_size(TESTO.riga).text_color(t.blocked)
             .child(riparabile(v) ? "Arturo trova un errore che sa riparare" : v.stato === "rifiuto" ? (via ? "Questo progetto non si elimina" : "Questi due progetti non si uniscono")
               : this.passo === "esito" ? (via ? "L'eliminazione non è riuscita" : "L'unione non è riuscita") : via ? "Non riesco a preparare l'eliminazione" : "Non riesco a preparare l'unione"))
-          .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.foreground).child(v.testo || "Arturo non ha detto perché."))
+          .when(!riparabile(v) || this.passo === "esito", (e2) => e2.child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.foreground).child(v.testo || "Arturo non ha detto perché.")))
           .when(this.passo === "esito", (e2) => e2.child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
-            .child("Prima di riprovare guarda la copia che Arturo ha salvato prima di cominciare.")))
+            .child("Se Arturo aveva già cominciato, ha tenuto una copia di prima: chiedigli di guardarla, poi riprova.")))
           .when(riparabile(v) && this.passo !== "esito", (e2) => e2.child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
-            .child("Con Ripara e unisci, una sessione di Arturo in background legge l'errore, ripara la causa e rifà l'unione di questi due progetti, e di nessun altro.")))))
+            .child(`Con ${via ? "Ripara ed elimina" : "Ripara e unisci"}, Arturo lo ripara in una sessione sua, poi rifà ${via ? "l'eliminazione" : "l'unione"} di questi due progetti, e di nessun altro.`)))))
         .when(buono, (el) => el.child(v_flex().p(SPAZIO.l).gap(SPAZIO.m).rounded(RAGGIO.riga).border_1().border_color(t.border).children(v.righe.map(riga))))
         .when(v.avvisi.length > 0, (el) => el.child(v_flex().gap(SPAZIO.s).children(v.avvisi.map((a, i) =>
           h_flex().id(`un-a-${i}`).gap(SPAZIO.m).items_start()
@@ -214,9 +214,9 @@ export class Unisci {
         .when(v.stato === "anteprima", (el) => el.child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
           .child(v.pronta
             ? `Niente è ancora scritto. Con ${via ? "Elimina" : "Unisci"}, Arturo salva prima una copia di tutto, poi sposta. La scheda di ${this.perdente} va in archivio, non si cancella.`
-            : "La fonte dei task non risponde: l'unione aspetta che torni. Riprova fra poco.")))
+            : "I todo adesso non si leggono: l'unione aspetta. Riprova fra poco.")))
         .when(v.stato === "fatto", (el) => el.child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
-          .child(`Copia di prima: ${v.backup}`)));
+          .child("Arturo ha tenuto una copia di prima: se ci ripensi, chiedigli di rimetterla.")));
     };
 
     const piede = () => {
