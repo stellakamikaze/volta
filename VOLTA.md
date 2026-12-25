@@ -286,6 +286,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `lavoraIn` e `ramo` vengono dall'ultima riga della trascrizione (`passa()` della sonda, "HEAD" vuol dire senza ramo).
   Il menu della sessione li mostra sempre, sotto il titolo. La testata dice "ramo x" o "cartella y" solo se un'altra
   sessione viva dello stesso progetto lavora altrove (`luogoDiverso` di `luogo.js`). Banchi HZ601 e HZ602.
+- Una sessione aperta in due schede di misura diversa (25/12/2026, #5626). Claude disegna per l'ultima misura che riceve da
+  uno qualsiasi dei suoi client (provato con 2.1.358), e la scheda più stretta mostra le righe spezzate finché l'altra resta
+  agganciata; staccata quella, Claude si rimette a posto da sé. Quando una scheda torna sotto gli occhi, da un'altra
+  scheda o da un altro programma, `rimisura` di `volta.js` chiama `volta_sonda.py rimisura`, al più ogni 10 s: conta le
+  schede dove gira la sessione e, se sono almeno due, toglie e ridà una riga al tty di quella davanti. Con una scheda sola
+  non tocca niente, perché il ridisegno riscrive la conversazione. Windows non ce l'ha. Banchi HZ606 e HZ607, scenario S18.
 - L'Orchestratore (20/11/2026, #6185): ⌘⇧J apre al posto della Coda tutte le sessioni per stato. In cima "Ti
   aspettano" (le carte, coi permessi lasciati a te in cima), poi "Lavorano", "Aspettano un comando" ed
   "Errori", poi bozze, tocca a te e decidi tu, in fondo "Approvati da Arturo (oggi)", chiuso di serie. Le

@@ -68,6 +68,8 @@ const OGNI_MICROFONO = 2000;
 const OGNI_SCHEDE = 3000;
 // Ogni quanto si guarda se la scheda in primo piano è cambiata, per la riga accesa dell'elenco.
 const OGNI_FUOCO = 1000;
+// fra due controlli della misura della stessa scheda (#5626): passare avanti e indietro non lancia un processo ogni volta
+const RIMISURA_OGNI_MS = 10000;
 // Ogni quanto si guarda se c'è una sessione da chiudere da sola (#5366): una ferma da un'ora non ha fretta.
 const OGNI_AUTO = 60000;
 // il battito di occupato.json (#5582): la lista dei lavori in corso si guarda ogni 2 s
@@ -182,6 +184,7 @@ export class Volta {
     this.menu = null;      // la chiave della sessione con i gesti aperti
     // Le mappe delle sessioni vanno per chiave (macchina:id, chiave() di sessioni.js, #5634): dopo Sposta su
     // lo stesso sessionId c'è su due macchine, e un /clear lo cambia.
+    this.rimisurate = {};  // terminale -> ora dell'ultimo controllo della misura (#5626)
     this.anteprime = {};   // chiave -> true (risposta e azione lette dalla riga) o righe di claude logs
     this.chiedo = {};      // chiave -> verbo che aspetta la conferma
     this.faccio = {};      // chiave -> verbo in corso
@@ -282,6 +285,9 @@ export class Volta {
       if (k) this.guardate[k] = Date.now();
       this.segnaGuardata(k);
       if (k !== this.fuoco) { this.fuoco = k; cx.notify(); this.riaggancia(k, cx); }
+      // la scheda che torna sotto gli occhi, da un'altra scheda o da un altro programma (#5626)
+      const visto = window()?.active ? k : null;
+      if (visto !== this.visto) { this.visto = visto; this.rimisura(visto, cx); }
       this.davanti(k);
       this.riagganciaDavanti(cx);
     });
@@ -533,6 +539,21 @@ export class Volta {
     if (this.sposto[chiave(s)] || this.apro[chiave(s)] || this.veglio[chiave(s)] || this.faccio[chiave(s)] === "sposta") return;
     registra("riaggancio", { macchina: s.host, sid: s.id, terminale: indirizzo });
     this.apri(s, s.attach, false, cx);
+  }
+
+  // La scheda che guardi vince sulla misura (#5626): se un'altra scheda, qui o su un altro computer, aggancia la stessa
+  // sessione, Claude disegna per l'ultima che gliel'ha detta, e le righe qui si spezzano. Decide volta_sonda.py rimisura.
+  rimisura(indirizzo, cx) {
+    if (!indirizzo || !this.script || window()?.platform === "windows" || Date.now() - (this.rimisurate[indirizzo] ?? 0) < RIMISURA_OGNI_MS) return;
+    const s = sessioneDavanti(terminals().find((x) => x.address === indirizzo) ?? { address: indirizzo }, this.dati?.sessioni ?? []);
+    if (!s || s.tipo !== "background" || !s.attach?.length) return;
+    this.rimisurate[indirizzo] = Date.now();
+    cx.spawn(async () => {
+      try {
+        const r = esito(await exec(this.py, [this.script, ...entroDi("rimisura"), "rimisura", s.host ?? "qui", s.id, indirizzo], { timeout: tettoDi("rimisura") }));
+        if (r?.rimessa || r?.errore) registra("rimisura", { macchina: s.host, sid: s.id, terminale: indirizzo, schede: r.schede, errore: r.errore });
+      } catch (e) { registra("rimisura", { sid: s.id, terminale: indirizzo, errore: String(e?.message ?? e).slice(0, 120) }); }
+    });
   }
 
   // Il ponte del microfono: acceso finché la scheda in primo piano aggancia una sessione di un'altra

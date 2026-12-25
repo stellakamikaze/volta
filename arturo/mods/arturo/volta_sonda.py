@@ -63,6 +63,9 @@ distribuire (#5172, 10/11/2026).
       col limite d'uso o con la connessione persa. Rifiuta con la rete giù, con un tentativo già fatto
       per quell'errore e oltre due per fermata. Stampa {ok, tentativo} oppure {errore, rifiutata?, rete?}.
       Con --mancata segna che l'ultimo tentativo non è arrivato: si riprova, al più tre volte per errore.
+  python3 volta_sonda.py rimisura MACCHINA ID TERMINALE
+      la scheda TERMINALE di questa macchina, che aggancia la sessione ID di MACCHINA, rimanda la sua misura a Claude
+      se un'altra scheda o un altro computer aggancia la stessa sessione (#5626). Stampa {ok, schede, rimessa}.
   python3 volta_sonda.py servizio MACCHINA
       accende il servizio di Claude (claude daemon run) su MACCHINA se manca, dove sopravvive: il
       LaunchAgent di servizi-gui.sh o l'attività di servizio-claude.ps1 se ci sono; altrimenti staccato,
@@ -3700,6 +3703,62 @@ def giudice(nome, stato):
     return python_su(nome, GIUDICE, {"stato": stato})
 
 
+# Una sessione aperta in due schede di misura diversa (#5626, 25/12/2026): Claude disegna per l'ultima misura che riceve
+# (2.1.358), e la scheda più stretta mostra le righe spezzate finché l'altra resta agganciata. Quando la scheda viene
+# davanti le si toglie e le si ridà una riga: Claude ridisegna per lei. Senza una seconda scheda non si tocca niente,
+# perché il ridisegno riscrive la conversazione. Le schede si contano dove gira la sessione, un tty per ciascuna.
+AGGANCI = r'''
+import base64, json, os, re, subprocess, sys
+a = json.loads(base64.b64decode(sys.argv[1]).decode("utf-8"))
+forma = re.compile(r"^(\S+)\s+(?:\S*/)?claude(?:\.exe)? attach " + re.escape(a["id"]) + r"(?:\s|$)")
+righe = [] if os.name == "nt" else subprocess.run(["ps", "axww", "-o", "tty=,command="], capture_output=True, text=True,
+    encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL, timeout=15).stdout.splitlines()
+print(json.dumps({"ok": True, "schede": len({m.group(1) for m in map(forma.match, righe) if m and "?" not in m.group(1)})}))
+'''
+
+
+def tty_di(sid, terminale):
+    """Il tty della scheda `terminale` di herdr-core che aggancia `sid`, o None. HC_TERMINAL_ID si legge
+    nell'ambiente di claude; ssh è un programma protetto di macOS e non lo mostra: lì basta che sia l'unica."""
+    r = lancia(["ps", "axeww", "-o", "tty=,command="], timeout=15)[1]
+    righe = [x.split(None, 1) for x in r.splitlines() if re.search(r" attach %s(?:\s|'|$)" % re.escape(sid), x)]
+    righe = [x for x in righe if len(x) == 2 and "?" not in x[0]]
+    sua = {t for t, c in righe if re.search(r"(?:^|\s)HC_TERMINAL_ID=%s(?:\s|$)" % re.escape(terminale), c)}
+    tutte = sua or {t for t, _c in righe}
+    return tutte.pop() if len(tutte) == 1 else None
+
+
+def rimisura(nome, sid, terminale):
+    """{ok, schede, rimessa} oppure {errore}: vedi AGGANCI."""
+    if not ID.fullmatch(sid or "") or not re.fullmatch(r"t[0-9a-z]{1,12}", terminale or ""):
+        return {"errore": "sessione o scheda non valida"}
+    if os.name == "nt":
+        return {"ok": True, "schede": None, "rimessa": False}
+    d = python_su(nome, AGGANCI, {"id": sid})
+    if "errore" in d or not isinstance(d.get("schede"), int) or d["schede"] < 2:
+        return dict(d, rimessa=False)
+    tty = tty_di(sid, terminale)
+    if not tty:
+        return dict(d, rimessa=False)
+    import fcntl
+    import struct
+    import termios
+    try:
+        fd = os.open("/dev/" + tty, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+        try:
+            righe, colonne, x, y = struct.unpack("HHHH", fcntl.ioctl(fd, termios.TIOCGWINSZ, b"\0" * 8))
+            if righe < 3:
+                return dict(d, rimessa=False)
+            for n in (righe - 1, righe):
+                fcntl.ioctl(fd, termios.TIOCSWINSZ, struct.pack("HHHH", n, colonne, x, y))
+                time.sleep(0.05)  # due segnali attaccati diventano uno, con la misura di prima
+        finally:
+            os.close(fd)
+    except OSError as e:
+        return {"errore": "la scheda non riceve la misura: %s" % str(e)[:120]}
+    return dict(d, rimessa=True)
+
+
 def ripresa(nome, session_id, errore, tipo, riuscita="", mancata=False):
     """Conta un tentativo della ripresa da sola (#5882) sulla macchina della sessione, con RIPRESA:
     {ok, tentativo} oppure {errore, rifiutata?, rete?}. Il testo lo porta poi Volta, nella scheda o con
@@ -3859,6 +3918,13 @@ def main(argv):
             print("uso: volta_sonda.py rispondi <macchina> <id> <sessionId> [--cartella <dir>] -- <testo>")
             return 2
         esito = rispondi(resto[0], resto[1], resto[2], testo, cartella)
+        print(json.dumps(esito, ensure_ascii=True))
+        return 0 if "errore" not in esito else 1
+    if argv and argv[0] == "rimisura":
+        if len(argv) != 4:
+            print("uso: volta_sonda.py rimisura <macchina> <id> <terminale>")
+            return 2
+        esito = rimisura(*argv[1:])
         print(json.dumps(esito, ensure_ascii=True))
         return 0 if "errore" not in esito else 1
     if argv and argv[0] == "giudice":

@@ -11,6 +11,7 @@ argomenti:
   nasci …    non fa nascere niente: scrive una riga in nascite.jsonl e risponde come la sonda vera
              ({"id", "sessionId", "attach", "macchina", "progetto", "cartella"}). Con la chiave `nascita_dura` di
              finti.json risponde dopo quei secondi;
+  rimisura   passa alla sonda vera (#5626): tocca solo la misura della scheda che aggancia quella sessione finta;
   il resto   (apri, azione, congeda, sposta, rinomina, fork, duplica, servizio, …) agisce su sessioni vere:
              rifiutato con {"errore": …} ed exit 1.
 
@@ -151,6 +152,9 @@ def main(argv: list) -> int:
     if verbo == "volta":
         annota(registro, {"verbo": verbo, "argv": resto[1:], "esito": "passata alla sonda vera"})
         return elenco(argv, vera, finti)
+    if verbo == "rimisura":
+        annota(registro, {"verbo": verbo, "argv": resto[1:], "esito": "passata alla sonda vera"})
+        return subprocess.run([sys.executable, vera, *argv], stdin=subprocess.DEVNULL).returncode
     if verbo == "nasci":
         esito = nasci(resto[1:], finti)
         annota(registro, {"verbo": verbo, "argv": resto[1:], "esito": "errore" if "errore" in esito else "finta"})

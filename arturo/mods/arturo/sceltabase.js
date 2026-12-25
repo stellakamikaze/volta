@@ -73,7 +73,7 @@ export class SceltaBase {
       .child(div().w_full().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
         .child("Una sottocartella per progetto. Le sessioni nuove nascono qui. Tieni questa cartella, o scrivine un'altra."))
       .child(h_flex().w_full().gap(SPAZIO.m).items_center()
-        .child(h_flex().flex_1().min_w(0).h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).border_1().border_color(t.border).bg(t.background)
+        .child(h_flex().id("base-campo").flex_1().min_w(0).h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).border_1().border_color(t.border).bg(t.background)
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .child(svg(ICONA("folder")).size(ICONA_MISURA.grande).text_color(t.muted))
           .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground)))

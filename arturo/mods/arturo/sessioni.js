@@ -3368,6 +3368,7 @@ export const TETTI = {
     "cambia": 90,
     "ripresa": 90,
     "giudice": 90,
+    "rimisura": 90,
     "nasci": 360,
     "sposta": 60,
     "congeda": 400,
