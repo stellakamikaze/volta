@@ -282,7 +282,7 @@ if gi:
             os.makedirs(os.path.dirname(top), exist_ok=True)
             sul_remoto = bool(gi.get("remoto")) and pacco is None
             try:
-                r = subprocess.run(["git", "clone"] + (["--branch", ramo] if sul_remoto else []) + [gi["url"], top],
+                r = subprocess.run(["git", "clone"] + (["--branch", ramo] if sul_remoto else []) + ["--", gi["url"], top],
                                    capture_output=True, text=True, encoding="utf-8", errors="replace",
                                    stdin=subprocess.DEVNULL, timeout=a["clone"])
                 rc, out = r.returncode, (r.stderr or r.stdout or "").strip()
@@ -441,10 +441,16 @@ if diff:
         indietro("la diff non entra: %s" % ultima(out))
 with tarfile.open(fileobj=io.BytesIO(base64.b64decode(dati.get("nuovi") or "")), mode="r:gz") as t:
     voci = t.getmembers()
+    # in minuscole: sui Mac e su Windows .GIT e .git sono la stessa cartella
+    legami = {m.name.replace("\\", "/").lower() for m in voci if m.issym()}
     for m in voci:
         nm = m.name.replace("\\", "/")
         parti = nm.split("/")
-        if ".." in parti or nm.startswith("/") or re.match(r"^[A-Za-z]:", nm) or ".git" in parti:
+        # git non elenca mai un file sotto un collegamento: scritto lì finirebbe altrove, anche dentro .git (#6899)
+        madri = ["/".join(parti[:i]) for i in range(1, len(parti))]
+        if any(x.lower() in legami or os.path.islink(os.path.join(top, x)) for x in madri):
+            indietro("file sotto un collegamento: %s" % nm[:80])
+        if ".." in parti or nm.startswith("/") or re.match(r"^[A-Za-z]:", nm) or ".git" in nm.lower().split("/"):
             indietro("nome inatteso fra i file nuovi: %s" % nm[:80])
         if not (m.isfile() or m.isdir() or m.issym()):
             indietro("voce inattesa fra i file nuovi: %s" % nm[:80])

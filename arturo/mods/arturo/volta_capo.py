@@ -8,7 +8,7 @@ Step 6 (#5723, 16/11/2026): il capo di gabinetto. Il giro legge le carte delle s
 della Volta di qui, o la sonda se Volta è chiusa) e manda le carte nuove al modello (claude -p sul modello di
 punta, senza strumenti): riassunto, raccomandazione se manca, carta doppia, segno "reversibile". Poi legge i
 registri delle risposte di tutte le macchine e conta le raccomandazioni accettate della settimana (misura);
-la domenica dalle REPORT_ORA scrive ~/.claude/data/report-uso/coda-AAAA-MM-GG.md, che /rivedi-settimana legge;
+la domenica dalle REPORT_ORA scrive ~/.claude/data/report-uso/coda-AAAA-MM-GG.md, il report della settimana;
 se il capo dormiva, lo scrive il primo giro dopo, con le righe di quella settimana.
 carte-uf.json porta `giudizi` (delle sessioni, per "s:<sessionId>") e `misura`.
 
@@ -62,7 +62,7 @@ LEAD_DALLE, LEAD_ALLE = 8, 20  # ore in cui un lead può nascere
 LEAD_FINESTRA_H = 24           # al più un lead per task in questa finestra (#5876)
 ETICHETTA = "org.stellakamikaze.volta.capo"   # LaunchAgent, accanto a org.stellakamikaze.volta.mod
 OGNI_S = 3600
-# Le categorie umane di A20 come le scrive il campo Chi dei task, col tipo della carta di hooks/carta-sessione.py.
+# Ciò che può fare solo la persona, come lo scrive il campo Chi dei task, col tipo della carta di hooks/carta-sessione.py.
 TIPI = {"invio a terzi": "invio", "pagamento": "pagamento", "segreto": "segreto", "OTP/2FA": "otp",
         "consenso OAuth": "oauth", "gesto fisico": "gesto", "persone": "persone"}
 # I tipi di carta che solo la persona fa: il capo non li segna mai reversibili.
@@ -204,7 +204,7 @@ def leggi_todo(avvisi):
 # --- il capo di gabinetto (step 6) ----------------------------------------------------------------
 # Un passo col modello sulle carte nuove dell'ora: claude -p sul modello di punta, senza strumenti (i flag
 # di arturo-ciclo-lunedi.sh). Per ogni carta nuova: un riassunto di una riga, la raccomandazione se manca,
-# la carta doppia da fondere e il segno "reversibile: la fa Claude" (A20). Il segno non agisce: la carta
+# la carta doppia da fondere e il segno "reversibile: la fa Claude". Il segno non agisce: la carta
 # mostra "Lascia a Claude" come prima opzione (sessioni.js conCapo). Una carta già giudicata con lo stesso
 # testo non torna al modello: la memoria sta in capo-giudizi.json.
 

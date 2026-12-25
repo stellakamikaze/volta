@@ -235,6 +235,9 @@ VM110 la copia file per file rotta da un file in uso (#6896, 25/12/2026; il rifi
      poco torna da sé; se uno non torna, l'errore dice quale
 VM111 un lavoro di Volta cominciato durante il controllo del mod ferma lo scambio (#7080, 25/12/2026): controlla
      rimanda col mod di prima intero, installa --da aspetta e poi dice che Volta sta lavorando
+VM112 un giro vivo tiene il suo lucchetto anche se sembra vecchio, come dopo un sonno del Mac a metà giro (#6899,
+     25/12/2026): il secondo giro dice OCCUPATO, e a giro finito il lucchetto non torna
+VM113 la cartella di Volta nella cache la legge solo la persona (#6899): nasce 700, e una nata aperta si chiude
 """
 from __future__ import annotations
 
@@ -258,7 +261,7 @@ A_META: set = set()  # i casi che girano senza la loro parte gpg
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97", "VM98", "VM99", "VM100", "VM101", "VM102", "VM110", "VM111"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97", "VM98", "VM99", "VM100", "VM101", "VM102", "VM110", "VM111", "VM112", "VM113"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # `--version` risponde VM_HERDR_VERSIONE, e senza quella variabile fallisce: la versione si legge vuota.
@@ -303,7 +306,7 @@ class Banco:
                         VOLTA_HERDR_APP=json.dumps([sys.executable, str(finto)]), VOLTA_NO_AGENTE="1",
                         VOLTA_IMMAGINI=str(t / "immagini-fonte"), VOLTA_LOGS=str(t / "logs"), VOLTA_BIN=str(t / "bin"),
                         VOLTA_REGISTRO=str(t / "reg"), VOLTA_LOG_DIR=str(t / "applog"),
-                        XDG_CONFIG_HOME=str(t / "xdg"), APPDATA=str(t / "appdata"), VOLTA_LINEA_PROVA="1")
+                        XDG_CONFIG_HOME=str(t / "xdg"), APPDATA=str(t / "appdata"), VOLTA_LINEA_PROVA="1", VOLTA_LUCCHETTO_BATTE="0.4")
         self.env.pop("VOLTA_RINOMINA_NEGATA", None)
         a = self.repo / "arturo"
         (a / "mods/arturo").mkdir(parents=True)
@@ -4699,7 +4702,60 @@ def vm111(b: Banco):
     return None
 
 
-PROVE = {"VM111": vm111, "VM110": vm110, "VM102": vm102, "VM101": vm101, "VM100": vm100, "VM99": vm99, "VM98": vm98, "VM97": vm97, "VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+TIENE_LUCCHETTO = r"""import importlib.util, os, sys, time
+spec = importlib.util.spec_from_file_location("volta_mod_112", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+l = m.lucchetto()
+os.utime(str(l), (time.time() - 3600,) * 2)  # il Mac si è svegliato dopo un'ora: il giro sospeso non ha ancora rinnovato
+print("preso", flush=True)
+sys.stdin.readline()
+l.rmdir()
+time.sleep(1)
+print("resta" if l.exists() else "via", flush=True)
+"""
+
+
+def vm112(b: Banco):
+    """Il lucchetto di un giro sospeso dal sonno non passa a un secondo giro (#6899)."""
+    finto = b.t / "tiene.py"
+    finto.write_text(TIENE_LUCCHETTO, encoding="utf-8")
+    p = subprocess.Popen([sys.executable, str(finto), str(b.script)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, env=b.env)
+    try:
+        if p.stdout.readline().strip() != "preso":
+            return "il primo giro non prende il lucchetto"
+        rc, out = b.lancia("controlla")
+        if rc != 0 or "OCCUPATO" not in out or b.mod().exists():
+            return f"un secondo giro parte accanto a uno vivo appena svegliato: rc {rc}, {out}"
+        fine, _ = p.communicate("\n", timeout=30)
+    finally:
+        p.kill()
+        p.wait()
+    if fine.strip() != "via":
+        return f"a giro finito il lucchetto resta: {fine}"
+    rc, out = b.lancia("controlla")
+    if rc != 0 or "AGGIORNATO" not in out:
+        return f"dopo il primo giro il secondo non parte: rc {rc}, {out}"
+    return None
+
+
+def vm113(b: Banco):
+    """La cartella della cache è della sola persona, anche dove era nata aperta (#6899)."""
+    if os.name == "nt":
+        return None  # i permessi POSIX su Windows non ci sono
+    if b.cache.exists():
+        return "il banco crea già la cartella della cache: il caso non prova la nascita"
+    b.lancia("controlla")
+    if b.cache.stat().st_mode & 0o777 != 0o700:
+        return f"la cartella di Volta nasce {b.cache.stat().st_mode & 0o777:o}"
+    b.cache.chmod(0o755)
+    b.lancia("controlla")
+    if b.cache.stat().st_mode & 0o777 != 0o700:
+        return f"una cartella nata aperta resta {b.cache.stat().st_mode & 0o777:o}"
+    return None
+
+
+PROVE = {"VM113": vm113, "VM112": vm112, "VM111": vm111, "VM110": vm110, "VM102": vm102, "VM101": vm101, "VM100": vm100, "VM99": vm99, "VM98": vm98, "VM97": vm97, "VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -4909,8 +4965,12 @@ VELENI = [
     ("VM05", 'if prima.get("rifiutata") == versione["versione"] and not forza:', 'if False:'),
     ("VM06", '        d["giu_da"] = prima.get("giu_da") or d["controllato"]', '        d["giu_da"] = d["controllato"]'),
     ("VM07", '    if c.get("mod_modo") == "manuale":', '    if False:'),
-    ("VM08", '        l.mkdir()\n        return l', '        l.mkdir(exist_ok=True)\n        return l'),
-    ("VM08", 'if l.exists() and time.time() - l.stat().st_mtime > LUCCHETTO_VECCHIO:', 'if False:'),
+    ("VM08", '        l.mkdir()\n    except OSError:\n        return None\n    threading', '        l.mkdir(exist_ok=True)\n    except OSError:\n        return None\n    threading'),
+    ("VM08", '        if vecchio():\n            time.sleep(batte * 1.5)\n', '        if False:\n            time.sleep(batte * 1.5)\n'),
+    ("VM112", '            time.sleep(batte * 1.5)\n', ''),
+    ("VM112", '    threading.Thread(target=rinnova, daemon=True).start()\n', ''),
+    ("VM113", 'l.parent.mkdir(mode=0o700, parents=True, exist_ok=True)\n    try:\n        if os.name != "nt" and', 'l.parent.mkdir(parents=True, exist_ok=True)\n    try:\n        if False and'),
+    ("VM113", 'if os.name != "nt" and l.parent.stat()', 'if False and l.parent.stat()'),
     ("VM09", '        if rel not in nuovi and "__pycache__" not in rel:', '        if False:'),
     ("VM09", 'for rel in sorted(nuovi, key=lambda r: (r == "VERSIONE", r == "main.js", r)):', 'for rel in sorted(nuovi, key=lambda r: (r == "VERSIONE", r != "main.js", r)):'),
     ("VM10", 'if v.startswith("locale") and time.time() - messo < TENUTA_LOCALE * 3600 and not forza:', 'if False:'),

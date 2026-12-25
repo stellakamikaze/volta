@@ -106,6 +106,7 @@ import signal
 import stat
 import subprocess
 import sys
+import threading
 import time
 from pathlib import Path
 
@@ -129,6 +130,7 @@ RIPROVA_RIFIUTATA = 24         # ore dopo cui una versione col controllo rosso s
 # Uscite di `herdr-app check` che dicono "il controllo non è girato", non "il mod è rotto".
 NON_GIRATO = ("did not connect", "connection refused", "timed out", "timeout")
 LUCCHETTO_VECCHIO = 15 * 60    # secondi: oltre, un lucchetto rimasto si ignora
+LUCCHETTO_BATTE = 10           # secondi fra due rinnovi del lucchetto di chi lavora (VOLTA_LUCCHETTO_BATTE per i banchi)
 ATTESA_GIT = 90                # secondi per fetch e clone
 ETICHETTA = "org.stellakamikaze.volta.mod"   # LaunchAgent
 ATTIVITA = "VoltaCelesteMod"                  # attività pianificata di Windows
@@ -1139,15 +1141,40 @@ def installa(fonte: Path, versione: dict) -> tuple[bool, str, bool]:
 
 
 def lucchetto() -> Path | None:
+    """Un giro alla volta. Chi lo tiene lo rinnova finché vive (#6899, 25/12/2026): prima un download lungo, o il Mac
+    che dormiva a metà giro, lo facevano sembrare vecchio, e un secondo giro scambiava il mod insieme al primo. Uno
+    vecchio si guarda due volte: al risveglio il giro sospeso lo rinnova entro LUCCHETTO_BATTE secondi."""
     l = cache() / "mod.lucchetto"
-    l.parent.mkdir(parents=True, exist_ok=True)
+    batte = float(os.environ.get("VOLTA_LUCCHETTO_BATTE") or LUCCHETTO_BATTE)
+    # la cartella tiene titoli e compiti delle sessioni: la legge solo la persona, anche dov'era nata aperta
+    l.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
     try:
-        if l.exists() and time.time() - l.stat().st_mtime > LUCCHETTO_VECCHIO:
-            l.rmdir()
+        if os.name != "nt" and l.parent.stat().st_mode & 0o077:
+            l.parent.chmod(0o700)
+    except OSError:
+        pass
+
+    def vecchio() -> bool:
+        return l.exists() and time.time() - l.stat().st_mtime > LUCCHETTO_VECCHIO
+
+    def rinnova() -> None:
+        try:
+            while True:
+                time.sleep(batte)
+                os.utime(str(l))
+        except OSError:  # il giro è finito e il lucchetto non c'è più
+            pass
+
+    try:
+        if vecchio():
+            time.sleep(batte * 1.5)
+            if vecchio():
+                l.rmdir()
         l.mkdir()
-        return l
     except OSError:
         return None
+    threading.Thread(target=rinnova, daemon=True).start()
+    return l
 
 
 # Il mod non si installa a metà di un lavoro di Volta (#5582, 27/11/2026): volta.js scrive i lavori in corso

@@ -2531,7 +2531,7 @@ def cartella_viva(c):
     return p
 
 
-# I tipi della carta: le categorie umane di A20 che scrive hooks/carta-sessione.py, più scelta e review.
+# I tipi della carta: ciò che può fare solo la persona, come lo scrive hooks/carta-sessione.py, più scelta e review.
 TIPI_CARTA = ("invio", "pagamento", "segreto", "otp", "oauth", "gesto", "permesso", "scelta", "review")
 
 
