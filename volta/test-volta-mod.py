@@ -4962,7 +4962,7 @@ VELENI = [
     ("VM68", '        (Path(prova) / (ETICHETTA_CORE + ".plist")).write_text(plist_core(script), encoding="utf-8")', '        pass'),
     ("VM68", '            (Path(prova) / (ETICHETTA_CORE + ".plist")).unlink(missing_ok=True)', '            pass'),
     ("VM68", '<key>WatchPaths</key><array><string>%s</string></array>', '<key>KeepAlive</key><array><string>%s</string></array>'),
-    ("VM69", '            l.mkdir()\n            break', '            break'),
+    ("VM69", '        l = lucchetto("programmi", PROGRAMMI_VECCHIO)\n        if l is not None:', '        l = lucchetto("programmi", PROGRAMMI_VECCHIO) or cache() / "programmi.lucchetto"\n        if l is not None:'),
     ("VM62", '    if rc == 0 and tipo.strip() != "tag":\n', '    if False:\n'),
     ("VM62", '    if rc == 0 and (not inizi or inizi[-1] != FIRMA_SSH):\n', '    if False:\n'),
     ("VM62", '        if not dentro or dentro.group(1) != tag:\n', '        if False:\n'),
@@ -4995,7 +4995,7 @@ VELENI = [
     ("VM98", r'|repository .*not found"', '"'),
     ("VM53", '    gh = argv_di("VOLTA_GH", "gh")\n    if not gh:\n        return []', '    gh = argv_di("VOLTA_GH", "gh") or ["gh"]\n    if not gh:\n        return []'),
     ("VM53", '% nome], cwd=clone, prima=accesso)', '% nome], cwd=clone)'),
-    ("VM54", '    c.update(mod_modo="manuale")', '    pass'),
+    ("VM54", '    c = scrivi_config(lambda c: c.update(mod_modo="manuale"))', '    c = scrivi_config(lambda c: None)'),
     ("VM54", '(agente(False), c.get(', '(agente(True), c.get('),
     ("VM54", '    if argv[:1] == ["disattiva"]:\n        return cmd_disattiva()\n', ''),
     ("VM54", '        if not accendi:\n            (Path(prova) / (ETICHETTA + ".plist")).unlink(missing_ok=True)\n            (Path(prova) / (ETICHETTA_CORE + ".plist")).unlink(missing_ok=True)\n            return "prova tolta"\n', ''),
@@ -5080,7 +5080,7 @@ VELENI = [
     ("VM06", '        d["giu_da"] = prima.get("giu_da") or d["controllato"]', '        d["giu_da"] = d["controllato"]'),
     ("VM07", '    if c.get("mod_modo") == "manuale":', '    if False:'),
     ("VM08", '        l.mkdir()\n    except OSError:\n        return None\n    threading', '        l.mkdir(exist_ok=True)\n    except OSError:\n        return None\n    threading'),
-    ("VM08", '        if vecchio():\n            time.sleep(batte * 1.5)\n', '        if False:\n            time.sleep(batte * 1.5)\n'),
+    ("VM08", '        if scaduto(l, tetto):\n', '        if False:\n'),
     ("VM112", '    time.sleep(batte() * 1.5)\n', ''),
     ("VM114", '    l = lucchetto("programmi", PROGRAMMI_VECCHIO)\n    if l is None:\n        return {"occupato": True}\n', '    l = cache() / "programmi.lucchetto"\n    try:\n        if l.exists() and time.time() - l.stat().st_mtime > 3600:\n            l.rmdir()\n        l.mkdir()\n    except OSError:\n        return {"occupato": True}\n'),
     ("VM114", '        l = lucchetto("programmi", PROGRAMMI_VECCHIO)\n        if l is not None:\n', '        l = lucchetto("programmi", 0)\n        if l is not None:\n'),
@@ -5092,7 +5092,7 @@ VELENI = [
     ("VM09", '        if rel not in nuovi and "__pycache__" not in rel:', '        if False:'),
     ("VM09", 'for rel in sorted(nuovi, key=lambda r: (r == "VERSIONE", r == "main.js", r)):', 'for rel in sorted(nuovi, key=lambda r: (r == "VERSIONE", r != "main.js", r)):'),
     ("VM10", 'if v.startswith("locale") and time.time() - messo < TENUTA_LOCALE * 3600 and not forza:', 'if False:'),
-    ("VM11", '    c.pop("mod_modo", None)\n    scrivi(app / "arturo.json", c)\n    qui', '    c = {"mod_sorgente": argv[0]}\n    scrivi(app / "arturo.json", c)\n    qui'),
+    ("VM11", '        c["mod_sorgente"] = argv[0]\n', '        c.clear()\n        c["mod_sorgente"] = argv[0]\n'),
     ("VM12", '        if parte:\n            sostituisci(io_nuovo', '        if True:\n            sostituisci(io_nuovo'),
     ("VM14", 'return motivo, not any(x in motivo.lower() for x in NON_GIRATO)', 'return motivo, True'),
     ("VM14", 'return "herdr-app check non parte: %s" % str(e)[:160], False', 'return "herdr-app check non parte: %s" % str(e)[:160], True'),
@@ -5375,6 +5375,12 @@ def main() -> int:
     for nome in casi:
         print(f"{nome} ROSSO: {esiti[nome]}" if esiti[nome] else f"{nome} SALTATO: {SALTATI[nome]}" if nome in SALTATI else f"{nome} VERDE")
     rossi = [n for n in casi if esiti[n]]
+    # Un veleno che cita il codice di prima usciva rosso solo con --avvelena, che la CI non lancia (#7492).
+    testo = SCRIPT.read_text(encoding="utf-8")
+    for caso, vecchio, _ in VELENI:
+        if caso in casi and testo.count(vecchio) != 1:
+            print(f"ROSSO {caso} veleno senza testo: {vecchio[:70]!r} c'è {testo.count(vecchio)} volte in volta_mod.py")
+            rossi += [caso] if caso not in rossi else []
     # I rossi stanno anche nell'ultima riga: un `| tail` non li perde (#5483, il 12/11 un 41/42 senza nome).
     girati = len(casi) - len(SALTATI)
     print(f"volta-mod: {girati - len(rossi)}/{girati} casi verdi" + (f" · {len(SALTATI)} saltati: {', '.join(SALTATI)}" if SALTATI else "")
