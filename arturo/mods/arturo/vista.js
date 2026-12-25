@@ -5,7 +5,7 @@
 
 // conArturo di sessioni.js prende le capacità; quello di aperture.js prende config(), e con le capacità cadeva (#7506)
 import { chiudiCon, conArturo } from "./sessioni.js";
-import { ANNULLA_MS, CAMBIA, GESTI_MAX, SOLO_MENU, anteprima, arrivoTrascino, azioni, chiave, chiusa, corrente, dettaglio, gruppi, impostaProgetti, inAnnullo, inAttesa, leggiCambio, menu, mia, mosso, mostrate, motoRiga, nomeProgetto, progettiNoti, progettoApribile, progettoDi, sbirciabile, sessioneDavanti, sessioneDi, titolo, xRiga } from "./sessioni.js";
+import { ANNULLA_MS, CAMBIA, GESTI_MAX, SOLO_MENU, anteprima, arrivoTrascino, azioni, chiave, chiusa, corrente, dettaglio, gruppi, inAnnullo, inAttesa, leggiCambio, menu, mia, mosso, mostrate, motoRiga, nomeProgetto, progettiNoti, progettoApribile, progettoDi, sbirciabile, sessioneDavanti, sessioneDi, titolo, xRiga } from "./sessioni.js";
 import { ICONA, capsula, colore, gesto, motoDi, movimento, segno, tasti } from "./comuni.js";
 import { ICONA_MISURA, MARGINE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
 import { apriSposta, perSposta } from "./sposta.js";
@@ -422,7 +422,6 @@ export const vista = {
   render(cx) {
     if (!this.script) return null;
     const t = theme();
-    impostaProgetti(shared("arturo.progetti"));
     const modo = this.modo();
     const lista = gruppi(this.visLista(), modo);
     // lo spazio aperto, letto una volta sola: spaces() passa il confine con Herdr, e una chiamata per
@@ -430,9 +429,10 @@ export const vista = {
     const aperto = progettoDi(spaces().find((x) => x.active)?.name).chiave;
     // la riga accesa a sinistra: l'ultima del giro, altrimenti quella della scheda in primo piano
     const f = focused();
-    const scheda = f?.terminal ? terminals().find((x) => x.address === f.terminal) ?? { address: f.terminal } : null;
+    const tt = terminals();
+    const scheda = f?.terminal ? tt.find((x) => x.address === f.terminal) ?? { address: f.terminal } : null;
     const davanti = sessioneDavanti(scheda, this.dati?.sessioni ?? []);
-    this.acceso = corrente(this.giroSt, davanti ? chiave(davanti) : null, Date.now(), terminals(), this.dati?.sessioni ?? []);
+    this.acceso = corrente(this.giroSt, davanti ? chiave(davanti) : null, Date.now(), tt, this.dati?.sessioni ?? []);
     // il guasto del giro della sonda, o quello della lettura dell'elenco dopo il giro (#5575): prima il
     // secondo restava nel registro, e la colonna mostrava un elenco vecchio come se fosse fresco
     const guasto = this.errore || this.erroreLettura;
