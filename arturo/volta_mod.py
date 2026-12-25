@@ -14,6 +14,7 @@ verifica con firme/volta.allowed_signers della copia già installata e lo confro
   python3 volta_mod.py attiva URL [--ramo R]  scrive la sorgente in arturo.json e mette il controllo orario
   python3 volta_mod.py disattiva            toglie il controllo orario e mette "manuale": `attiva URL` riaccende
   python3 volta_mod.py automatico | manuale   accende o spegne il controllo, la sorgente resta
+  python3 volta_mod.py config               scrive in arturo.json le voci lette da stdin, per gli installatori (cmd_config)
   python3 volta_mod.py stato                l'ultimo esito, in JSON (anche immagini, core, plugin, app e dove sta Arturo)
   python3 volta_mod.py immagini             copia le immagini dei progetti nella cartella dell'app
   python3 volta_mod.py programmi [--subito] il giro di core, plugin e app, come lo fa il sistema
@@ -236,11 +237,8 @@ def config_rotta() -> str:
     return ""
 
 
-def fermo_per_config() -> bool:
-    """Vero se arturo.json non si legge: lo dice, ne lascia una copia accanto e chi chiama non riscrive niente."""
-    rotta = config_rotta()
-    if not rotta:
-        return False
+def copia_rotta() -> str:
+    """Una copia di arturo.json che non si legge, accanto, una sola per lo stesso testo. Torna il nome, "" se non riesce."""
     f = app_home() / "arturo.json"
     copia = f.with_name("%s.rotto-%s" % (f.name, time.strftime("%Y%m%d-%H%M%S")))
     try:
@@ -249,11 +247,45 @@ def fermo_per_config() -> bool:
                 copia = vecchia
         if not copia.exists():
             shutil.copy2(str(f), str(copia))
-        dove = " Una copia sta in %s." % copia.name
+        return copia.name
     except OSError:
-        dove = ""
-    print("ERRORE: %s. Non ho cambiato niente: correggi il file e rilancia.%s" % (rotta, dove))
-    return True
+        return ""
+
+
+def scrivi_config(cambia) -> dict | None:
+    """L'unico scrittore di arturo.json (#7026, 25/12/2026): `attiva`, `disattiva`, `manuale`, `automatico` e, con
+    `config`, i tre installatori. `cambia` riceve le voci e le modifica. Il file è anche della persona: se cambia fra
+    la lettura e la scrittura si rilegge e si rifà, e senza niente da cambiare non si tocca. None se non si legge:
+    lo dice, ne lascia una copia accanto e non scrive."""
+    f = app_home() / "arturo.json"
+
+    def testo() -> bytes | None:
+        return f.read_bytes() if f.exists() else None
+    for _ in range(5):
+        rotta = config_rotta()
+        if rotta:
+            copia = copia_rotta()
+            print("ERRORE: %s. Non ho cambiato niente: correggi il file e rilancia.%s"
+                  % (rotta, " Una copia sta in %s." % copia if copia else ""))
+            return None
+        prima = testo()
+        try:
+            c = json.loads((prima or b"").decode("utf-8").strip() or "{}")
+        except ValueError:
+            continue  # salvato a metà adesso: al giro dopo config_rotta() lo dice
+        voci = json.dumps(c)
+        cambia(c)
+        if prima is not None and json.dumps(c) == voci:
+            return c
+        tmp = f.with_name(f.name + ".%d.tmp" % os.getpid())
+        f.parent.mkdir(parents=True, exist_ok=True)
+        tmp.write_text(json.dumps(c, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        if testo() == prima:
+            os.replace(str(tmp), str(f))
+            return c
+        tmp.unlink()
+    print("ERRORE: %s cambia di continuo, non ho scritto niente: riprova" % f)
+    return None
 
 
 def stato_file() -> Path:
@@ -2951,19 +2983,43 @@ def agente(accendi: bool) -> str:
     return "nessun controllo orario su questo sistema: resta quello del mod"
 
 
+def cmd_config() -> int:
+    """Le voci di arturo.json scritte da un installatore (installa-herdr.sh, volta/install.sh, beta/installa.sh), in
+    JSON su stdin: "metti" le scrive, "se_manca" solo dove mancano e hanno un valore, "togli" le leva. Stampa la
+    cartella dei progetti (`base`). Con un file che non si legge esce 3 e stampa "<riga> <copia>": la frase, nella
+    lingua della persona, la scrive l'installatore."""
+    d = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+    rotta = config_rotta()
+    if rotta:
+        riga = re.search(r"alla riga (\d+)", rotta)
+        print("%s %s" % (riga.group(1) if riga else 1, copia_rotta()))
+        return 3
+
+    def cambia(c: dict) -> None:
+        c.update(d.get("metti") or {})
+        c.update({k: v for k, v in (d.get("se_manca") or {}).items() if v and k not in c})
+        for k in d.get("togli") or []:
+            c.pop(k, None)
+    c = scrivi_config(cambia)
+    if c is None:
+        return 1
+    print(c["base"] if isinstance(c.get("base"), str) else "")
+    return 0
+
+
 def cmd_attiva(argv: list) -> int:
     if not argv or argv[0].startswith("-"):
         print("uso: volta_mod.py attiva <url del repository> [--ramo <ramo>]")
         return 2
-    if fermo_per_config():
+
+    def cambia(c: dict) -> None:
+        c["mod_sorgente"] = argv[0]
+        if "--ramo" in argv[1:] and argv.index("--ramo") + 1 < len(argv):
+            c["mod_ramo"] = argv[argv.index("--ramo") + 1]
+        c.pop("mod_modo", None)
+    if scrivi_config(cambia) is None:
         return 1
     app = app_home()
-    c = leggi(app / "arturo.json")
-    c["mod_sorgente"] = argv[0]
-    if "--ramo" in argv[1:] and argv.index("--ramo") + 1 < len(argv):
-        c["mod_ramo"] = argv[argv.index("--ramo") + 1]
-    c.pop("mod_modo", None)
-    scrivi(app / "arturo.json", c)
     qui = Path(__file__).resolve()
     if qui != (app / "volta_mod.py").resolve():
         shutil.copy2(str(qui), str(app / "volta_mod.py"))
@@ -2975,27 +3031,17 @@ def cmd_disattiva() -> int:
     """Il contrario di `attiva` (#6217, 20/11/2026): toglie il controllo orario del sistema e mette il mod in
     "manuale", così anche il controllo che il mod lancia da sé si ferma, e con lui core, plugin, specchio e
     app. La sorgente resta scritta: `attiva <url>` riaccende tutto. Il mod installato resta com'è."""
-    if fermo_per_config():
+    c = scrivi_config(lambda c: c.update(mod_modo="manuale"))
+    if c is None:
         return 1
-    app = app_home()
-    c = leggi(app / "arturo.json")
-    c.update(mod_modo="manuale")
-    scrivi(app / "arturo.json", c)
     print("DISATTIVO: il mod non si aggiorna più, controllo orario: %s. Per riaccendere: volta_mod.py attiva %s"
           % (agente(False), c.get("mod_sorgente") or "<url del repository>"))
     return 0
 
 
 def cmd_modo(modo: str) -> int:
-    if fermo_per_config():
+    if scrivi_config((lambda c: c.update(mod_modo="manuale")) if modo == "manuale" else (lambda c: c.pop("mod_modo", None))) is None:
         return 1
-    app = app_home()
-    c = leggi(app / "arturo.json")
-    if modo == "manuale":
-        c["mod_modo"] = "manuale"
-    else:
-        c.pop("mod_modo", None)
-    scrivi(app / "arturo.json", c)
     print("Il mod di Volta ora %s." % ("si aggiorna solo a mano" if modo == "manuale" else "si aggiorna da solo"))
     return 0
 
@@ -3041,6 +3087,8 @@ def main(argv: list) -> int:
         return 0
     if argv[:1] == ["immagini"]:
         return 1 if passo_immagini()["esito"] == "errore" else 0
+    if argv[:1] == ["config"]:
+        return cmd_config()
     if argv[:1] == ["attiva"]:
         return cmd_attiva(argv[1:])
     if argv[:1] == ["disattiva"]:

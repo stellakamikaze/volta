@@ -638,6 +638,30 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (`fineSposta` di `spostamento.js`, dopo la preparazione della cartella), e un errore certo di `--controlla` (`certo`,
   l'id non valido) esce subito invece di tornare in coda. Banchi HZ122 e HZ168.
 
+### Chi scrive quale file (25/12/2026, #7026)
+
+Un file condiviso fra Python, JavaScript, shell e Rust ha uno scrittore solo, o una regola per dividerselo. Il modello è
+`sessioni.json`: una versione nel file, una sola funzione che lo legge e un banco che lega i due lati. Uno scrittore nuovo
+di uno di questi file si aggiunge qui.
+
+| File | Chi lo scrive | Regola |
+|---|---|---|
+| `~/.config/herdr-app/arturo.json` | `scrivi_config()` di `volta_mod.py`, e la persona a mano. `installa-herdr.sh`, `volta/install.sh` e `volta/beta/installa.sh` gli passano le voci con `volta_mod.py config` | Se il file cambia fra lettura e scrittura si rilegge e si rifà; uno che non si legge resta com'è, con una copia accanto. Banchi VM96, VM120, HZ500, VI14, VB03 |
+| `keys.json` | l'app; `installa-herdr.sh` alla prima installazione; `tasti()` di `volta_mod.py` | Un tasto nuovo si offre una volta sola (`volta-mod/tasti-offerti.json`), quelli della persona restano |
+| `settings.json` | l'app; il mod dal menu Impostazioni (`comuni.js`); `telemetria()` e `leggibilita()` di `volta_mod.py`; `installa-herdr.sh` | Python e installatore scrivono solo le voci che mancano; il mod rilegge se il file è cambiato |
+| `shared.json`, `update-notes.json` | l'app; `installa-herdr.sh` solo se mancano | |
+| `mods/arturo/`, `layouts/`, `themes/`, `firme/`, i lanciatori | `volta_mod.py`, col lucchetto `mod.lucchetto`; `installa-herdr.sh` alla prima installazione | Nessuno li modifica a mano |
+| `doppioni-scartati.json` | `volta_note.py`, chiamato dal mod | |
+| `~/.cache/volta/sessioni.json` | `volta_sonda.py --scrivi` | Il mod lo legge solo da `normalizza()` di `sessioni.js`; un campo nuovo va nelle due liste insieme (HZ231) |
+| `mod-stato.json`, `mod-tag.json` | `volta_mod.py` | |
+| `programmi-stato.json` | `volta_mod.py` (`programmi()` e `core-aggiorna`) | Col turno `programmi.lucchetto`, che prende anche l'app |
+| `core-richiesta.json` | `core()` di `volta_mod.py` in sandbox | Sveglia l'agente del core |
+| `occupato.json`, `nomi-schede.json` | il mod (`volta.js`, `dati.js`) | `volta_mod.py` legge `occupato.json` e non lo scrive |
+| `config.toml` di herdr-core | `linea_core()` di `volta_mod.py` (`machine_timeout`); `installa-herdr.sh` su Windows (`shell`) | Una voce già scelta resta |
+
+L'ordine con cui Volta trova Arturo è scritto due volte, perché il mod non può chiamare Python a ogni avvio: `radice_di()`
+di `volta_mod.py` e `config()` di `dati.js`. Chi ne cambia uno cambia anche l'altro.
+
 ## I dati d'uso di Volta (22/12/2026, #7503)
 
 Servono a sapere quante persone usano Volta, anche senza Arturo. Senza un sì non si segna e non si manda niente, e l'id non esiste.

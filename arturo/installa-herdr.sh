@@ -139,7 +139,7 @@ versione=""
 [ -n "$versione" ] || [ -n "$programma" ] || versione=$("$HOME/.local/bin/herdr-app" --version 2>/dev/null | sed -n 's/^herdr-app //p' || true)
 ARTURO_HERDR_VERSIONE="${ARTURO_HERDR_VERSIONE:-$versione}" ARTURO_TASTI="$tasti" ARTURO_SERIE="$serie" ARTURO_PY="$py" ARTURO_BIN="$(percorso "$radice/bin/arturo")" ARTURO_RADICE="$(percorso "$radice")" ARTURO_BASE="$(percorso "$base")" \
 "$py" - "$qui" "$app_home" <<'PY'
-import json, os, sys
+import json, os, subprocess, sys
 qui, app = sys.argv[1], sys.argv[2]
 
 def scrivi(nome, dati):
@@ -158,8 +158,8 @@ def leggi(nome):
 
 # arturo.json: arturo, radice e base si riscrivono, le altre chiavi della persona (note_progetto) restano.
 # radice è la cartella di Arturo: i suggerimenti la usano per i file di istruzioni, che non sempre stanno in ~/.claude.
-arturo = leggi("arturo.json") or {}
-arturo.update({"arturo": [os.environ["ARTURO_PY"], os.environ["ARTURO_BIN"]], "radice": os.environ["ARTURO_RADICE"], "base": os.environ["ARTURO_BASE"]})
+# Le scrive volta_mod.py, l'unico che scrive arturo.json (#7026).
+arturo = {"metti": {"arturo": [os.environ["ARTURO_PY"], os.environ["ARTURO_BIN"]], "radice": os.environ["ARTURO_RADICE"], "base": os.environ["ARTURO_BASE"]}}
 # Arturo come plugin (ARTURO_HERDR_PLUGIN=1, #6217): la voce cerca Arturo a ogni chiamata nel file che il
 # plugin riscrive a ogni sessione. Resta un argv che comincia col Python (il mod lancia i suoi script con
 # arturo[0]; senza quel file vale il clone in ~/.claude, #7161) e che nomina "arturo" (conArturo di aperture.js), ma non finisce in bin/arturo: così il mod e
@@ -181,9 +181,16 @@ if os.name == "nt":
 os.execv(sys.executable, argv)
 """
 if os.environ.get("ARTURO_HERDR_PLUGIN") == "1":
-    arturo["arturo"] = [os.environ["ARTURO_PY"], "-c", LANCIA, "arturo"]
-    arturo.pop("radice", None)
-scrivi("arturo.json", arturo)
+    arturo["metti"]["arturo"] = [os.environ["ARTURO_PY"], "-c", LANCIA, "arturo"]
+    del arturo["metti"]["radice"]
+    arturo["togli"] = ["radice"]
+r = subprocess.run([sys.executable, os.path.join(qui, "volta_mod.py"), "config"], input=json.dumps(arturo).encode("ascii"),
+                   stdout=subprocess.PIPE, env=dict(os.environ, HERDR_APP_HOME=app))
+if r.returncode == 3:
+    riga, _, copia = r.stdout.decode("utf-8", "replace").strip().partition(" ")
+    sys.exit(f"HERDR ERRORE: arturo.json ha un errore alla riga {riga}, o in quella prima. Non l'ho cambiato, e una copia sta in {copia}. Correggilo e rilancia.")
+if r.returncode != 0:
+    sys.exit("HERDR ERRORE: non riesco a scrivere arturo.json: " + r.stdout.decode("utf-8", "replace").strip())
 
 # Tasti: si aggiungono; un tasto che la persona usa già per altro resta suo.
 # Uno solo si prende a Herdr: il tasto della scheda nuova (tab.new, una shell), e solo se fa ancora quella
