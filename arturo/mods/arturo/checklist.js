@@ -27,7 +27,7 @@ import { ICONA } from "./comuni.js";
 import { todo, todoDi } from "./dati.js";
 import { gestiChecklist } from "./azioni.js";
 import { listaChecklist, checklistVuota, riportaScelte, testoChecklist, comandoRiga, nomeProgetto, etichettaGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
-import { SPAZIO, TESTO, RAGGIO, PULSANTE } from "./misure.js";
+import { SPAZIO, TESTO, RAGGIO, PULSANTE, colonnaNumero } from "./misure.js";
 
 // La casella è un bersaglio da cliccare, come quella dei todo (todo.js, DESIGN.md: 18 px, raggio 5).
 const CASELLA = 18;
@@ -377,7 +377,8 @@ export class Checklist {
     const nota = this.aperte.has(v.n) ? this.campi[v.n] : null;
     const parto = this.lista.partenza?.n === v.n;
     // il rientro di marca, gesti e nota: casella + spazio + numero, così stanno sotto il testo
-    const rientro = CASELLA + SPAZIO.m + 2 + 22 + SPAZIO.m;
+    const numero = colonnaNumero(this.lista.filoni, TESTO.corpo, 22, 5);
+    const rientro = CASELLA + SPAZIO.m + 2 + numero + SPAZIO.m;
     return v_flex().id(`ck-${v.n}`).w_full().px(SPAZIO.m).py(SPAZIO.s + 2).gap(SPAZIO.xs + 2).rounded(RAGGIO.riga)
       .when(preso || Boolean(x.gesto), (el) => el.bg(t.raised))
       // casella, numero e testo: un bersaglio solo, senza zone morte fra la casella e il testo
@@ -388,7 +389,7 @@ export class Checklist {
           .border_color(preso ? t.accent : t.input).when(preso, (el) => el.bg(t.accent))
           .flex().items_center().justify_center()
           .when(preso, (el) => el.child(svg(ICONA("check")).size(CASELLA - 5).text_color(t.accent_foreground))))
-        .child(div().w(22).flex_none().text_size(TESTO.corpo).text_color(t.muted).child(`${v.n}.`))
+        .child(div().id(`ck-num-${v.n}`).w(numero).flex_none().text_size(TESTO.corpo).text_color(t.muted).child(`${v.n}.`))
         .child(div().flex_1().min_w(0).whitespace_normal().text_size(TESTO.corpo).text_color(via ? t.dim : t.foreground).child(v.testo)))
       .when(Boolean(v.marca) || parto || Boolean(x.gesto), (el) => el.child(h_flex().pl(rientro).gap(SPAZIO.m).items_center().flex_wrap()
         .when(Boolean(v.marca), (e) => e.child(div().text_size(TESTO.nota).text_color(t.muted).child(v.marca)))

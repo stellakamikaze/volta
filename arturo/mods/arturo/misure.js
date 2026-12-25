@@ -24,3 +24,10 @@ export const PALLINO = 7;
 
 // Il piede della colonna: una fila di icone. Il layout gli dà questa altezza (layouts/arturo.json).
 export const PIEDE = 44;
+
+// La colonna del numero in un elenco di voci: larga quanto il numero più lungo, uguale per tutte le righe, così i testi
+// restano allineati. Con /inizio il numero è l'ID del todo, anche a quattro cifre. Una cifra di Inter è 0,63 del corpo.
+export function colonnaNumero(filoni, corpo, minimo, aria) {
+  const cifre = Math.max(1, ...filoni.flatMap((f) => f.voci).map((v) => String(v.n).length));
+  return Math.max(minimo, Math.ceil(cifre * corpo * 0.63) + aria);
+}

@@ -8,14 +8,14 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { shared } from "herdr";
 import { ICONA, capsula, gesto, pulsante } from "./comuni.js";
-import { SPAZIO, MARGINE, RAGGIO, TESTO, ICONA_MISURA } from "./misure.js";
+import { SPAZIO, MARGINE, RAGGIO, TESTO, ICONA_MISURA, colonnaNumero } from "./misure.js";
 import { testoChecklist, tettoDi, TESTO_CHECKLIST_MAX } from "./sessioni.js";
 import { consegna, idLista } from "./checklist.js";
 import { listaFuori, mancano } from "./lista.js";
 
 // Il numero della voce: un bersaglio come la casella di un todo (todo.js), ma tondo e col numero, perché sceglie e non
-// segna fatto. Largo per tre cifre: una lista arriva a 300 voci.
-const NUMERO = { alto: 20, largo: 26 };
+// segna fatto. Largo quanto il numero più lungo della lista (colonnaNumero).
+const NUMERO = { alto: 20, largo: 26, aria: 8 };
 
 export class ListaDavanti {
   constructor(pannello) {
@@ -113,7 +113,7 @@ export class ListaDavanti {
       .on_hover((h, cx) => { p.sopra = h ? chi : p.sopra === chi ? null : p.sopra; cx.notify(); })
       .on_click((_e, cx) => { if (!via) this.scegli(v.n, cx); })
       .when(scelta || sopra, (el) => el.bg(scelta ? t.raised : t.hover))
-      .child(div().id(`ls-n-${v.n}`).flex_none().w(NUMERO.largo).h(NUMERO.alto).flex().items_center().justify_center().rounded_full().border_1()
+      .child(div().id(`ls-n-${v.n}`).flex_none().w(colonnaNumero(this.fuori.filoni, TESTO.nota, NUMERO.largo, NUMERO.aria)).h(NUMERO.alto).flex().items_center().justify_center().rounded_full().border_1()
         .border_color(scelta ? t.accent : t.input).when(scelta, (el) => el.bg(t.accent))
         .text_size(TESTO.nota).text_color(scelta ? t.accent_foreground : t.muted).child(String(v.n)))
       .child(v_flex().flex_1().min_w(0).gap(SPAZIO.xs + 1)

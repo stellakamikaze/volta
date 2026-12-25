@@ -4,28 +4,36 @@
 // affida a un subagente (testoTodo di sessioni.js); senza sessione ne nasce una su quel todo. Finché è in
 // corso la riga dice cosa fa Claude, e /fine lo chiude (#4994). "Scarta": il secondo clic scarta il todo senza
 // chiedere il motivo. "Altro": chi lo fa, quando, fermo, nota, scarta col motivo (menu.js).
+// Un clic sulla riga la sceglie; con una scelta, in fondo c'è "Lavoraci con un piano": una sessione nuova su tutti i todo
+// scelti, con un obiettivo solo (testoObiettivo di sessioni.js, 24/12/2026).
 // "Aggiungi" in alto: un todo nuovo senza passare da Claude.
 // Col Direttore aperto il pannello elenca i todo di tutti i progetti (TUTTI), e ogni riga dice il suo (#7699).
 // In testa, se la sessione davanti ha una lista con voci di altri progetti, quelle voci (listaui.js, #7778).
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, spaces, shared, setShared, notify, layout } from "herdr";
-import { todo, todoDi, TUTTI, slug, spazioOvunque, statoSpazio, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
-import { apri } from "./aperture.js";
+import { theme, spaces, shared, setShared, notify, layout, run } from "herdr";
+import { todo, todoDi, ARTURO_MAX_MS, TUTTI, slug, spazioOvunque, statoSpazio, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
+import { apri, apriPiano, NASCITA_MAX } from "./aperture.js";
 import { ICONA, capsula, colore, gesto, pulsante } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PALLINO, ICONA_MISURA } from "./misure.js";
 import { partenza } from "./partenza.js";
 import { FASCE, POI_APERTE, IO_MAX, ALTRE, dividi, ordina, contoGruppo, riassunto } from "./fasce.js";
-import { fatto, inizia, scarta, ancoraFatti } from "./azioni.js";
+import { fatto, inizia, riprendi, scarta, ancoraFatti } from "./azioni.js";
 import { codaMostrata } from "./tessere.js";
 import { ListaDavanti } from "./listaui.js";
 import { apriMenu, apriNuovo, scrivi } from "./menu.js";
-import { toccoDoppio, GIUDICE_TOCCO_MS } from "./sessioni.js";
+import { toccoDoppio, GIUDICE_TOCCO_MS, lascia } from "./sessioni.js";
 
 const ORDINE = ["tu", "decidi", "io", "fermo"];
 // La casella per segnare fatto un todo: un bersaglio da cliccare, più grande delle icone della scala.
 const CASELLA = 18;
+// Quanto dura al massimo lavoraSu: la scrittura del todo, poi la nascita della sessione. Mandare il testo a una
+// sessione aperta dura meno.
+const LAVORA_MAX = ARTURO_MAX_MS + NASCITA_MAX;
+// Quanto dura al massimo pianoSu su `n` todo di un progetto: ognuno passa in corso e, se la sessione non nasce, torna
+// da fare.
+const pianoMax = (n) => 2 * n * ARTURO_MAX_MS + NASCITA_MAX;
 
 // Claude parte su un todo del progetto (slug): prima il todo passa in corso, poi Claude parte. Lo usano Lavoraci e
 // il menu "Chi lo fa", che passa dalla barra (#6981). Se il todo è cambiato nel frattempo (codice 2) Claude non
@@ -42,7 +50,38 @@ export async function lavoraSu(progetto, item) {
     return;
   }
   if (!r.ok) notify({ title: "Claude parte, ma il todo non risulta in corso", body: r.errore, level: "warning" });
+  // scritto: la riga mostrata lo sa prima della rilettura, e un clic in quell'attesa porta solo alla sessione
+  else item.stato = "in corso";
   await apri(progetto, scelto);
+}
+
+// Una sessione nuova con un piano sui todo scelti di un progetto (slug). Come Lavoraci, i todo passano in corso prima
+// che Claude parta. Un todo che non si può segnare resta fuori e resta scelto: è cambiato, o la fonte è giù e la
+// sessione, che riceve solo i numeri, non saprebbe leggerlo. Se la sessione non nasce i todo tornano da fare.
+// Torna gli id partiti; gli errori li ha già detti un avviso.
+export async function pianoSu(progetto, items) {
+  const presi = [], segnati = [], fuori = [];
+  for (const item of items) {
+    const segna = inizia(item);
+    const r = segna ? await todo(segna.argv) : { ok: true };
+    if (!r.ok) { fuori.push(r); continue; }
+    presi.push(item.id);
+    if (segna) segnati.push(item);
+  }
+  if (fuori.length) {
+    const cambiati = fuori.every((r) => r.codice === 2);
+    notify({ title: presi.length ? `Il piano parte senza ${fuori.length} todo` : "Il piano non è partito", level: "warning",
+      body: cambiati ? "Sono cambiati nel frattempo: ho riletto l'elenco, riprova con quelli rimasti scelti." : fuori.find((r) => r.codice !== 2).errore });
+  }
+  let nata = null;
+  if (presi.length) {
+    nata = await apriPiano(progetto, presi);
+    if (!nata?.ok && !nata?.id) for (const item of segnati) await todo(riprendi(item).argv);
+  }
+  setShared("arturo.scritto", Date.now());
+  const partito = Boolean(nata?.ok || nata?.id);
+  run(`arturo.piano-${partito ? "partito" : "fallito"}-${items.length}`);
+  return partito ? presi : [];
 }
 
 export class Todo {
@@ -57,7 +96,10 @@ export class Todo {
     this.fatti = new Set();
     this.scartati = new Set();  // scartati dalla riga, finché la rilettura non li toglie dall'elenco
     this.toccoS = null;         // il primo clic su Scarta, che aspetta il secondo
+    this.partiti = {};          // i todo che Lavoraci sta dando a Claude: { numero: ora della partenza }
     this.sessione = null;
+    this.scelte = {};           // per progetto (o TUTTI): i numeri dei todo scelti. Cambiando progetto restano
+    this.inPiano = null;        // il piano che sta nascendo: { da: ora della partenza, max: durata massima, id: i suoi todo }
     cx.timer.every(1500, (cx) => {
       const p = this.attivo();
       let lista = this.lista.giro(p === TUTTI);
@@ -143,13 +185,91 @@ export class Todo {
     return this.toccoS?.chiave === item.id && Date.now() - this.toccoS.ora <= GIUDICE_TOCCO_MS;
   }
 
-  // Lavoraci: il pannello si rilegge alla fine, anche quando Claude non è partito.
+  // Il piano sta nascendo: le scelte sono ferme. Scade da solo, come `partiti`: un'interruzione salta il finally (#7296).
+  get pianifico() { return Boolean(this.inPiano) && Date.now() - this.inPiano.da < this.inPiano.max; }
+
+  // Un todo che Lavoraci o un piano sta dando a Claude: un altro clic lo darebbe due volte.
+  inViaggio(id) { return Date.now() - (this.partiti[id] ?? 0) < LAVORA_MAX || (this.pianifico && this.inPiano.id.has(id)); }
+
+  // Lavoraci: il pannello si rilegge alla fine, anche quando Claude non è partito. Finché il todo è in viaggio un
+  // altro clic non fa niente: un doppio clic lo mandava due volte alla sessione (24/12/2026, #6981). Una consegna che
+  // non torna mai (un'interruzione salta il finally, #7296) blocca il todo solo fino a LAVORA_MAX.
   lavoraci(item, cx) {
+    if (this.inViaggio(item.id)) return;
+    const ora = this.partiti[item.id] = Date.now();
     const progetto = this.progettoDi(item);
     cx.spawn(async (cx) => {
-      await lavoraSu(progetto, item);
+      try { await lavoraSu(progetto, item); } finally { lascia(this, "partiti", ora, item.id); }
       this.carica(cx);
     });
+  }
+
+  get scelti() { return (this.scelte[this.progetto] ??= new Set()); }
+
+  // Anche un todo in corso si sceglie: spesso lo è da ieri, e se ci lavora un'altra sessione il piano lo lascia a lei.
+  sceglibile(item) { return !this.fatti.has(item.id) && !this.scartati.has(item.id); }
+
+  scelto(item) { return this.scelti.has(item.id) && this.sceglibile(item); }
+
+  scegli(item, cx) {
+    if (this.pianifico || !this.sceglibile(item)) return;
+    if (!this.scelti.delete(item.id)) this.scelti.add(item.id);
+    cx.notify();
+  }
+
+  // I todo scelti che ci sono ancora, divisi per progetto (slug), nell'ordine dell'elenco.
+  daPianificare() {
+    const out = new Map();
+    if (this.errore || !this.scelti.size) return out;
+    for (const tipo of ORDINE) for (const g of this.vista?.gruppi ?? []) if (g.tipo === tipo) for (const x of g.todo ?? []) {
+      if (!this.scelto(x)) continue;
+      const p = this.progettoDi(x);
+      out.set(p, [...(out.get(p) ?? []), x]);
+    }
+    return out;
+  }
+
+  // Una sessione per progetto, una dopo l'altra: su una macchina ne nasce una alla volta.
+  piano(cx) {
+    const gruppi = this.daPianificare();
+    if (this.pianifico || !gruppi.size) return;
+    const scelti = this.scelti;
+    const liste = [...gruppi.values()];
+    const mio = this.inPiano = { da: Date.now(), max: liste.reduce((ms, l) => ms + pianoMax(l.length), 0), id: new Set(liste.flat().map((x) => x.id)) };
+    cx.notify();
+    cx.spawn(async (cx) => {
+      try {
+        for (const [p, items] of gruppi) {
+          for (const id of await pianoSu(p, items)) {
+            scelti.delete(id);
+            items.find((x) => x.id === id).stato = "in corso";
+          }
+        }
+      } finally {
+        if (this.inPiano === mio) this.inPiano = null;
+        this.carica(cx);
+      }
+    });
+  }
+
+  // Il piede con la scelta, fuori dallo scorrimento: c'è solo con un todo scelto. Il pulsante sta sotto il testo, perché
+  // il pannello è stretto.
+  piedeScelta(t) {
+    const gruppi = this.daPianificare();
+    const quanti = [...gruppi.values()].reduce((n, l) => n + l.length, 0);
+    if (!quanti && !this.pianifico) return null;
+    const avviso = this.pianifico ? "Segno i todo in corso e apro la sessione…"
+      : `${gruppi.size > 1 ? `Nascono ${gruppi.size} sessioni, una per progetto: ognuna` : "Nasce una sessione che"} scrive il piano e lavora finché ${quanti === 1 ? "il todo è fatto o aspetta" : "ogni todo è fatto o aspetta"} te.`;
+    return v_flex().id("scelta-piede").flex_none().px(MARGINE + SPAZIO.m).py(SPAZIO.m + 2).gap(SPAZIO.m).border_t(1).border_color(t.border)
+      .child(div().id("scelta-avviso").whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted).child(avviso))
+      .when(!this.pianifico, (el) => el.child(h_flex().gap(SPAZIO.s).items_center()
+        .child(pulsante("scelta-piano", null, `Lavoraci con un piano · ${quanti}`, (_e, cx) => this.piano(cx), true, "piccolo"))
+        .child(gesto(t, "scelta-togli", "Togli", (_e, cx) => { this.scelti.clear(); cx.notify(); }))));
+  }
+
+  // La linea d'accento di un todo scelto, come nella riga della sessione scelta (vista.js).
+  segnoScelto(t, item) {
+    return div().id(`tb-${item.id}`).absolute().left(2).top(SPAZIO.m).bottom(SPAZIO.m).w(3).rounded_full().bg(t.accent);
   }
 
   // Lo spazio del progetto, letto una volta per disegno da render(): spazioOvunque() copia arturo.progetti
@@ -197,12 +317,16 @@ export class Todo {
     const sopra = this.sopra === item.id;
     const fatto = this.fatti.has(item.id);
     const via = this.scartati.has(item.id);
+    const scelto = this.scelto(item);
     const scaduto = typeof item.giorni === "number" && item.giorni < 0;
     const quando = item.scadenza_testo ? `${item.scadenza_testo}${scaduto && item.quando === "più avanti" ? " · era rimandato" : ""}` : "";
     const lavoro = this.lavoro(item);
     return h_flex().id(`t-${item.id}`).relative().mx(MARGINE).px(SPAZIO.m).py(SPAZIO.m).gap(SPAZIO.m + 2).items_start().rounded(RAGGIO.riga)
       .on_hover((h, cx) => { this.sopra = h ? item.id : this.sopra === item.id ? null : this.sopra; cx.notify(); })
-      .when(sopra, (el) => el.bg(t.hover))
+      .on_click((_e, cx) => this.scegli(item, cx))
+      .when(this.sceglibile(item), (el) => el.cursor_pointer())
+      .when(scelto || sopra, (el) => el.bg(scelto ? t.selected : t.hover))
+      .when(scelto, (el) => el.child(this.segnoScelto(t, item)))
       .child(this.casella(t, item))
       .child(v_flex().flex_1().min_w(0).gap(SPAZIO.xs + 1)
         .child(div().id(`tt-${item.id}`).whitespace_normal().text_size(TESTO.corpo).text_color(fatto || via ? t.dim : t.foreground).child(titoloTodo(item.titolo)))
@@ -230,6 +354,8 @@ export class Todo {
       .border_color(fatto ? t.done : t.input).when(fatto, (el) => el.bg(t.done))
       .flex().items_center().justify_center()
       .hover((s) => s.border_color(t.done))
+      // la riga sotto sceglie il todo: il clic sulla casella non deve arrivarle
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { if (!fatto && !this.scartati.has(item.id)) this.fatto(item, cx); })
       .when(fatto, (el) => el.child(svg(ICONA("check")).size(CASELLA - 5).text_color(t.background)));
   }
@@ -310,7 +436,11 @@ export class Todo {
     const lavoro = this.lavoro(item);
     // il testo della carta parte dallo stesso bordo delle righe (MARGINE + SPAZIO.m); Lavoraci è l'unico pulsante
     // forte del pannello, con Manda quando si sceglie dalla lista della sessione (listaui.js)
-    return v_flex().id("partenza").px(SPAZIO.m).py(SPAZIO.l).gap(SPAZIO.m).rounded(RAGGIO.riquadro).border_1().border_color(t.border)
+    const scelto = this.scelto(item);
+    return v_flex().id("partenza").relative().px(SPAZIO.m).py(SPAZIO.l).gap(SPAZIO.m).rounded(RAGGIO.riquadro).border_1().border_color(t.border)
+      .on_click((_e, cx) => this.scegli(item, cx))
+      .when(this.sceglibile(item), (el) => el.cursor_pointer())
+      .when(scelto, (el) => el.bg(t.selected).child(this.segnoScelto(t, item)))
       .child(div().id("partenza-titolo").text_size(TESTO.etichetta).font_semibold().text_color(t.muted).child("Da dove partire"))
       .child(h_flex().gap(SPAZIO.m + 2).items_start()
         .child(this.casella(t, item))
@@ -343,6 +473,7 @@ export class Todo {
     const perTe = this.vista && !this.errore ? riassunto(this.vista, this.fatti) : null;
     const lista = this.lista.gruppo(t);
     const piede = lista ? this.lista.piede(t) : null;
+    const scelta = this.piedeScelta(t);
     let corpo;
     if (!this.progetto) corpo = lista ? null : this.vuoto(t, "Apri un progetto a sinistra: qui vedi cosa c'è da fare e chi lo fa.");
     else if (this.errore) corpo = this.vuoto(t, `Non riesco a leggere i todo: ${this.errore}`);
@@ -373,6 +504,7 @@ export class Todo {
         // la carta scorre con l'elenco: ferma in cima, su una finestra bassa lasciava poche righe (#7626)
         .when(Boolean(cima), (el) => el.child(div().px(MARGINE).pb(SPAZIO.m).child(cima)))
         .when(Boolean(corpo), (el) => el.child(corpo)))
-      .when(Boolean(piede), (el) => el.child(piede));
+      .when(Boolean(piede), (el) => el.child(piede))
+      .when(Boolean(scelta), (el) => el.child(scelta));
   }
 }
