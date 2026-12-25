@@ -1692,20 +1692,25 @@ def core(senza_aiutante: str | None = None, agente: bool = False) -> dict:
     return {"esito": "aggiornato", "versione": ultima, "prima": gira}
 
 
+def aspetta_programmi() -> Path | None:
+    """Il lucchetto di `programmi()`, aspettato fino a 10 minuti (VOLTA_CORE_ATTESA per i banchi); None se resta preso."""
+    fine = time.time() + float(os.environ.get("VOLTA_CORE_ATTESA") or 600)
+    while True:
+        l = lucchetto("programmi", PROGRAMMI_VECCHIO)
+        if l is not None or time.time() >= fine:
+            return l
+        time.sleep(5)
+
+
 def cmd_core_aggiorna() -> int:
     """Il giro dell'agente del core (`org.stellakamikaze.volta.core`, senza sandbox): `core()` col lucchetto
     di `programmi()`, esito nel campo `core` di programmi-stato.json con `libero`, cioè se questo processo
     girava fuori dalla sandbox. Non tocca Documenti. Il lucchetto si aspetta fino a 10 minuti: la richiesta
     arriva proprio mentre il giro in sandbox lo tiene."""
-    fine = time.time() + float(os.environ.get("VOLTA_CORE_ATTESA") or 600)
-    while True:
-        l = lucchetto("programmi", PROGRAMMI_VECCHIO)
-        if l is not None:
-            break
-        if time.time() >= fine:
-            print("OCCUPATO: il giro dei programmi tiene il lucchetto, riprovo al prossimo giro")
-            return 0
-        time.sleep(5)
+    l = aspetta_programmi()
+    if l is None:
+        print("OCCUPATO: il giro dei programmi tiene il lucchetto, riprovo al prossimo giro")
+        return 0
     try:
         stato = leggi(programmi_file())
         perche = chi_lancia_core()
@@ -2055,6 +2060,28 @@ def passo_specchio(stato: dict) -> dict:
     else:
         stato["specchio"] = dict(d, il=time.time())
     return d
+
+
+def cmd_specchio() -> int:
+    """Lo specchio da solo, per l'installatore dei tester e `volta-beta aggiorna`. Prende il lucchetto di programmi()
+    (25/12/2026): riscrive lo stesso programmi-stato.json, e senza copriva l'esito di un giro orario in corso, o i due
+    scaricavano nella stessa cartella."""
+    l = aspetta_programmi()
+    if l is None:
+        print(json.dumps({"esito": "errore", "motivo": "un altro aggiornamento è in corso: riprova fra qualche minuto"}))
+        return 1
+    try:
+        stato = leggi(programmi_file())
+        d = passo_specchio(stato)
+        if d.get("esito") != "spento":
+            scrivi(programmi_file(), stato)
+        print(json.dumps(d, ensure_ascii=True))
+        return 1 if d.get("esito") == "errore" else 0
+    finally:
+        try:
+            l.rmdir()
+        except OSError:
+            pass
 
 
 def sposta_app(vecchio: Path, app: list) -> dict:
@@ -3074,12 +3101,7 @@ def main(argv: list) -> int:
         print(json.dumps(programmi(forza="--subito" in argv), ensure_ascii=True))
         return 0
     if argv[:1] == ["specchio"]:
-        stato = leggi(programmi_file())
-        d = passo_specchio(stato)
-        if d.get("esito") != "spento":
-            scrivi(programmi_file(), stato)
-        print(json.dumps(d, ensure_ascii=True))
-        return 1 if d.get("esito") == "errore" else 0
+        return cmd_specchio()
     if argv[:1] == ["prove"]:
         print(json.dumps(prove(chiudi="--chiudi" in argv), ensure_ascii=True))
         return 0
