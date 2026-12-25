@@ -1203,18 +1203,19 @@ def fida_worktree(c):
     suo repo è fidato, e il congedo lasciava aperte le sessioni dei worktree (26 su 52 in una settimana). Se `c`
     sta in un worktree e il repo principale è fidato, il worktree diventa fidato in ~/.claude.json. Un repo mai
     aperto a mano resta com'è. Claude Code scrive lo stesso file: si rilegge subito prima, si cambia solo la
-    voce del worktree e si sostituisce il file in un colpo solo. Torna True se ha scritto."""
+    voce del worktree e si sostituisce il file in un colpo solo. Torna "scritta", o perché no: nasci() lo mette nel
+    registro, anche dalla prova prima dello stop."""
     p = os.path.abspath(c)
     while not os.path.exists(os.path.join(p, ".git")):
         su = os.path.dirname(p)
         if su == p:
-            return False
+            return "non è un worktree"
         p = su
     if not os.path.isfile(os.path.join(p, ".git")):
-        return False
+        return "non è un worktree"
     repo = repo_del_worktree(p)
     if not repo or fidata(repo) is not True:
-        return False
+        return "repo non fidato: %s" % repo
     conf = os.path.join(os.environ.get("CLAUDE_CONFIG_DIR") or casa, ".claude.json")
     tmp = "%s.volta-%d" % (conf, os.getpid())
     try:
@@ -1222,7 +1223,7 @@ def fida_worktree(c):
             d = json.load(fh)
         pr = d.setdefault("projects", {})
         if not isinstance(pr, dict):
-            return False
+            return "projects non è un oggetto"
         chiave = p.replace("\\", "/")  # come le scrive Claude Code, anche su Windows
         voce = pr.get(chiave) if isinstance(pr.get(chiave), dict) else {}
         voce["hasTrustDialogAccepted"] = True
@@ -1234,15 +1235,15 @@ def fida_worktree(c):
         except OSError:
             pass
         os.replace(tmp, conf)
-        return True
-    except (OSError, ValueError, AttributeError, TypeError):
+        return "scritta"
+    except (OSError, ValueError, AttributeError, TypeError) as e:
         try:
             os.remove(tmp)
         except OSError:
             pass
-        return False
+        return "non scritta: %s" % e
 if fidata(base) is False:
-    fida_worktree(base)
+    LANCIO["worktree"] = fida_worktree(base)
 # Un solo congedo per conversazione (#7536, 14/12/2026). La ripresa con /fine nasce come copia con un id nuovo,
 # e l'originale resta senza /fine: la finestra di un'altra macchina, o la stessa dopo una ricarica, la
 # congedava ancora, e due copie salvavano due volte. Qui, sulla macchina della sessione, resta scritto quale
@@ -2901,9 +2902,17 @@ def nasci(nome, prompt="", progetto=None, cartella=None, riprendi=None, titolo=N
     7/12/2026). La riga dice com'è andata e, se NASCI è arrivato a claude --bg, la cartella, la fiducia
     letta in ~/.claude.json in quel momento, la casa, la cartella della config e il codice d'uscita.
     Così un "Workspace not trusted" su una cartella fidata si ricostruisce dal registro. La sola
-    verifica della fiducia non lancia niente e non scrive."""
+    verifica della fiducia non lancia niente e non scrive quella riga. Una cartella trovata non fidata, anche dalla
+    verifica, lascia la riga "fiducia" (#7320): cosa ha fatto fida_worktree e cosa legge fidata() dopo."""
     t, traccia = time.monotonic(), {}
     esito = _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, verifica, traccia, congedo)
+    if traccia.get("worktree"):
+        dopo = esito.get("fidata") if "fidata" in esito else traccia.get("fidata")
+        presa = traccia["worktree"] == "scritta" and dopo is not False
+        registro.registra("fiducia", macchina="qui" if nome in (None, "", "qui") else nome, sid=lavoro or esito.get("id"),
+                          esito="ok" if presa else "non fidata", livello="info" if presa else "avviso",
+                          errore=None if presa else traccia["worktree"], cartella=traccia.get("cartella") or cartella,
+                          fidata=str(dopo).lower(), come="verifica" if verifica else "lancio")
     if not verifica:
         registro.registra("lancio", macchina="qui" if nome in (None, "", "qui") else nome,
                           sid=esito.get("id"), ms=(time.monotonic() - t) * 1000,
@@ -3008,6 +3017,8 @@ def _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, v
         d = {}
     if isinstance(d.get("lancio"), dict):
         traccia.update(d["lancio"])
+    if d.get("worktree"):
+        traccia.update(worktree=str(d["worktree"]), cartella=d.get("cartella") or traccia.get("cartella"))
     if d.get("errore"):
         return dict({"errore": d["errore"], **({"copia": d["copia"]} if d.get("copia") else {})}, **segni(d, "permesso", "sparita"))
     if d.get("gia"):  # un altro congedo l'ha già fatto: niente è nato

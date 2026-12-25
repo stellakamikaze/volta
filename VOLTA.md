@@ -242,6 +242,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `DATI_VECCHI_MS`, cinque minuti, sonno compreso (25/12/2026, #6906): una sessione ferma in un elenco vecchio può avere
   ripreso a lavorare. Una chiusura automatica che non riesce a scrivere il suo file lascia "automatico saltato" nel
   registro. Banco HZ424.
+- Un worktree prende la fiducia dal suo repository, se la persona ha già fidato quello (`fida_worktree` di
+  `volta_sonda.py`, 7/12/2026, #7320); un repository mai fidato resta com'è. Dal 25/12/2026 ogni cartella trovata non
+  fidata lascia nel registro la riga "fiducia", anche dalla prova prima dello stop: cosa ha fatto `fida_worktree`, e cosa
+  legge `fidata()` dopo. Banco HZ89 e HZ425.
 - L'aggancio di servizio del congedo (22/12/2026): in una cartella non fidata `congedaDalVivo` scrive /fine da un aggancio
   senza scheda, etichettato `arturo.congedo=<id>`, e poi lo chiude. Se la finestra muore prima di chiuderlo (il suo
   computer si riavvia), l'aggancio resta sulla macchina della sessione e ogni chiusura veniva rifiutata con "è aperta in
