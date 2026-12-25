@@ -32,6 +32,9 @@ FILE = {
         ("percorsi", "        if !ours || parts.any(|part| part == \"..\") {", "        if !ours {", "archive_paths_stay_inside_the_app"),
         ("cartella", "        let ours = top == PACKED || (cfg!(target_os = \"macos\") && top == PACKED_OLD);", "        let ours = true;", "archive_paths_stay_inside_the_app"),
         ("vuoto", "    if paths == 0 {", "    if false {", "archive_paths_stay_inside_the_app"),
+        ("legami", 'line.starts_with([\'l\', \'h\'])', 'line.starts_with([\'l\'])', "a_package_with_a_link_is_refused_before_unpacking"),
+        ("elenco dei legami", ', ("-tvzf", archive_links)]', ']', "a_package_with_a_link_is_refused_before_unpacking"),
+        ("pronta", "    if !signed || version_of(", "    if version_of(", "a_release_never_runs_a_stage_volta_did_not_sign"),
         ("sviluppo", "    if (success && signature.lines().any(|line| line == \"Signature=adhoc\"))\n        || (!success", "    if success\n        || (!success", "a_dev_build_re_signs_only_ad_hoc_or_unsigned"),
     ]),
     "terminale": ("src/volta_microfono.rs", "volta_microfono::tests::held_space", [
