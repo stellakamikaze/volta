@@ -4297,6 +4297,11 @@ def vm91(b: Banco):
     v = giro("nt", giusto)
     if v["chiamate"] or v["esito"] != "allineata":
         return f"Windows, variabile già giusta: SetValueEx parte lo stesso: {v}"
+    cfg.parent.mkdir(exist_ok=True)
+    cfg.write_bytes(b'nome = "\xff"\n')   # non in UTF-8: il giro lo dice, lo lascia com'è e va avanti (#7028)
+    v = giro("darwin", giusto)
+    if "config del core non scritta" not in v["esito"] or cfg.read_bytes() != b'nome = "\xff"\n':
+        return f"config.toml non in UTF-8: {v}"
     return None
 
 
@@ -4913,6 +4918,7 @@ VELENI = [
     ("VM92", "        if ripara_mod():\n", "        if False:\n"),
     ("VM92", '    if mod.exists() or not (prima / "VERSIONE").exists():\n', '    if not (prima / "VERSIONE").exists():\n'),
     ("VM91", "            if r.stdout.strip() != LINEA_RIPROVA_MS:\n", "            if True:\n"),
+    ("VM91", "    except (OSError, ValueError) as e:  # ValueError: un config.toml", "    except OSError as e:  # un config.toml"),
     ("VM91", 'subprocess.run(["launchctl", "setenv", "HC_RECONNECT_MS", LINEA_RIPROVA_MS], capture_output=True, timeout=10)', "None"),
     ("VM91", "                if str(attuale) != LINEA_RIPROVA_MS:\n", "                if True:\n"),
     ("VM91", 'winreg.SetValueEx(k, "HC_RECONNECT_MS", 0, winreg.REG_SZ, LINEA_RIPROVA_MS)', "None"),

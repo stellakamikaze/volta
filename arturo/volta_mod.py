@@ -900,7 +900,7 @@ def linea_core() -> str:
             tmp.write_text(nuovo, encoding="utf-8")
             os.replace(str(tmp), str(p))
             esiti.append("machine_timeout scritto")
-    except OSError as e:
+    except (OSError, ValueError) as e:  # ValueError: un config.toml non in UTF-8 fermava ogni aggiornamento (#7028)
         esiti.append("config del core non scritta (%s)" % type(e).__name__)
     if os.environ.get("VOLTA_LINEA_PROVA"):
         return ", ".join(esiti) or "allineata"
