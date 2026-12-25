@@ -90,25 +90,36 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   controllo la mette anche senza aggiornamento automatico del mod, con `SPENTO` e `MANUALE` (rev-5/12 n.24). Oltre 75 s di buco il tetto è ssh (`ServerAliveCountMax=4`, nel codice del core). Banco VM84; VM91 prova
   i rami launchctl e registro con finti, che il Banco salta con `VOLTA_LINEA_PROVA`: la variabile si scrive solo se
   manca o è diversa.
-- **L'aiutante firmato del core (25/11/2026, #6466).** Da launchd macOS nega a python3 la scrittura nel
-  bundle di Herdr Core (protezione Gestione app), e `hc update` rifiuta con "update herdr-core the way it
-  was installed". Il permesso va al programma che launchd lancia. Ora l'agente del core lancia
-  `<app_home>/Volta Core.app/Contents/MacOS/volta-core`, con `AssociatedBundleIdentifiers`: un programma C
-  firmato "Arturo firma locale" (`arturo/volta-core/`, requisito in `arturo/firme/volta-core.requisito`) che
-  lancia solo `python3 <app_home>/volta_mod.py core-aggiorna`. `contorno()` porta il bundle in app_home
-  solo se cambia. Senza bundle, o con la firma che non regge, il plist torna a python3, e il campo
-  `aiutante` dell'esito lo dice. Il rifiuto diventa l'esito `serve Gestione app`: la persona accende Volta
-  Core in Impostazioni > Privacy e sicurezza > Gestione app, una volta per Mac. Il `rimandato` del giro in
-  sandbox non copre più un rifiuto dell'agente verso la stessa versione (`copre_agente`). Nel mod, `rigaMod`
-  scrive "il core non si aggiorna" nel menu di Impostazioni con il gesto come avviso, e `controllaMod` manda
-  una notifica una volta per versione (`avvisoCore` di sessioni.js, versione avvisata in shared
-  `arturo.mod.core_avvisato`, che Herdr salva in shared.json). Dopo la review del 25/11: l'eseguibile mette
-  `VOLTA_CORE_AIUTANTE=1` nell'ambiente del figlio, e `chi_lancia_core()` decide da lì gesto e campo
-  `aiutante` (codesign gira solo se il segno manca); `passo_aiutante()` porta il bundle anche al giro
-  ALLINEATO, confronta byte e bit di esecuzione, e un suo rifiuto non fa fallire il mod; col lucchetto dei
-  programmi tenuto `agente_core_aggiorna` non fa bootout. Banco: VM70-VM76 in `volta/test-volta-mod.py`
-  (plist, ritorno a python3, rifiuto, `copre_agente`, argv fisso dell'eseguibile vero, rifiuto della copia,
-  lucchetto) e HZ57 in `volta/test_herdr.py`.
+- **L'aiutante firmato del core (25/11/2026, #6466; senza Python dal 25/12/2026, #7847).** Da launchd macOS nega a
+  python3 la scrittura nel bundle di Herdr Core (protezione Gestione app), e `hc update` rifiuta con "update herdr-core
+  the way it was installed". Il permesso va al programma che launchd lancia, e i figli lo ereditano. Lo ha
+  `<app_home>/Volta Core.app`, un programma C firmato "Arturo firma locale" (`arturo/volta-core/`, requisito in
+  `arturo/firme/volta-core.requisito`). Fino al 25/12 l'aiutante lanciava `volta_mod.py`, e il permesso di riscrivere le
+  app passava a python3 e a ciò che python3 carica. Ora i compiti sono divisi:
+  - L'agente `org.stellakamikaze.volta.core` lancia sempre python3, senza permesso: decide versione, fascia e computer
+    fermo, tiene il turno e scrive l'esito.
+  - `lancia_aiutante()` scrive la sola versione in `~/.cache/volta/core-ora.txt`, fa caricare a launchd il job
+    `org.stellakamikaze.volta.core-ora`, che lancia l'aiutante una volta, e aspetta `core-esito.txt` fino a 330 s. Poi
+    toglie job e file. Il job non sta in LaunchAgents: launchd lega un job caricato all'impronta del programma di
+    allora, e un bundle nuovo sotto un job vecchio non parte.
+  - `main.c` accetta solo numeri e punti, al più 32 caratteri, da una richiesta di meno di 10 minuti che non sia un
+    collegamento. Ignora argomenti, `HOME` e ambiente. Fa nascere hc fermo, controlla che quel processo sia di Herdr
+    (`dev.herdr.core`, team 2W9652Q7QR) e solo allora lo lascia partire con `update --version X --json`. Una richiesta
+    falsa ottiene al più un core di Herdr più nuovo.
+  Senza bundle, o con la firma che non regge, `hc update` lo lancia python3 e il campo `aiutante` dell'esito dice perché.
+  Il rifiuto diventa l'esito `serve Gestione app`: la persona accende Volta Core in Impostazioni > Privacy e sicurezza >
+  Gestione app, una volta per Mac. Una firma nuova con lo stesso certificato tiene il permesso: provato il 25/12 sul
+  MacBook con un `hc update` vero da 0.1.22 a 0.1.23 in una casa finta. La decisione di macOS si legge con
+  `/usr/bin/log show --last 5m --info --debug --predicate 'process == "tccd"'`, riga `kTCCServiceSystemPolicyAppBundles`.
+  Dopo un cambio a `main.c` si lancia `sh arturo/volta-core/costruisci.sh` sul Mac col certificato: scrive l'impronta del
+  sorgente nel bundle, e VM74 è rosso se non torna. `passo_aiutante()` porta il bundle anche al giro ALLINEATO, confronta
+  byte e bit di esecuzione, e un suo rifiuto non fa fallire il mod. Col lucchetto dei programmi tenuto
+  `agente_core_aggiorna` non fa bootout; ricarica l'agente se launchd ha ancora il job di prima, quello che lanciava
+  l'aiutante. Il `rimandato` del giro in sandbox non copre un rifiuto dell'agente verso la stessa versione
+  (`copre_agente`). Nel mod, `rigaMod` scrive "il core non si aggiorna" nel menu di Impostazioni con il gesto come avviso,
+  e `controllaMod` manda una notifica una volta per versione (`avvisoCore` di sessioni.js, versione avvisata in shared
+  `arturo.mod.core_avvisato`, che Herdr salva in shared.json). Banco: VM70-VM76, VM127 (`main.c` compilato con un hc di
+  prova) e VM128 (il giro intero con un launchctl finto) in `volta/test-volta-mod.py`, HZ57 in `volta/test_herdr.py`.
 - **La firma del mod (21/11/2026, #6244).** Il mod arriva solo da un tag annotato `volta-mod-<N>` firmato
   SSH, non più dalla punta del ramo `volta`. `scarica()` di `volta_mod.py` legge i tag del remoto
   (`ls-remote --tags`), porta il più alto con `fetch --depth 1` e lo verifica con `verifica_tag()` (copiata

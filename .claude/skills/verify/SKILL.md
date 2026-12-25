@@ -22,6 +22,7 @@ Prima regola: la Volta della persona non si tocca. La prova apre una finestra su
 | `volta_registro.py`, `volta_note.py`, `volta_davanti.py`, `volta_microfono.py`, `volta_telemetria.py` | `volta/test-volta-<nome>.py` | no |
 | gli altri `arturo/mods/arturo/*.py` | `volta/test_herdr.py --solo <casi>` | se cambia ciò che la finestra mostra |
 | `arturo/volta_mod.py` | `volta/test-volta-mod.py`, in tre parti insieme (`--parte 1/3`, `2/3`, `3/3`); per un caso `--solo VM110`, anche con `--avvelena` | no |
+| `arturo/volta-core/main.c` | prima `sh arturo/volta-core/costruisci.sh` sul Mac col certificato, poi `test-volta-mod.py --solo VM74,VM127` | no |
 | `arturo/installa-herdr.sh`, `volta/install.sh`, `volta/beta/` | `test-volta-install.py`, `test-volta-beta.py` | no |
 | `volta/pubblica-*.py`, `dirama.py`, `igiene.py`, `volta-sync.sh` | il `test-volta-*` con lo stesso nome (`pubblica`, `dirama`, `igiene`, `sync`) | no |
 | `volta/prova-dal-vero.py`, `arturo-finto.py`, `sonda-finta.py` | `volta/test-volta-prova.py`, che la CI non prova con la finestra | sì |

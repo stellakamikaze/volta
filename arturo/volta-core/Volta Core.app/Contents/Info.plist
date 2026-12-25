@@ -2,14 +2,25 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>CFBundleIdentifier</key><string>org.stellakamikaze.volta-core</string>
-  <key>CFBundleName</key><string>Volta Core</string>
-  <key>CFBundleDisplayName</key><string>Volta Core</string>
-  <key>CFBundleExecutable</key><string>volta-core</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleVersion</key><string>1</string>
-  <key>CFBundleShortVersionString</key><string>1.0</string>
-  <key>LSMinimumSystemVersion</key><string>13.0</string>
-  <key>LSBackgroundOnly</key><true/>
+	<key>CFBundleDisplayName</key>
+	<string>Volta Core</string>
+	<key>CFBundleExecutable</key>
+	<string>volta-core</string>
+	<key>CFBundleIdentifier</key>
+	<string>org.stellakamikaze.volta-core</string>
+	<key>CFBundleName</key>
+	<string>Volta Core</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>2.0</string>
+	<key>CFBundleVersion</key>
+	<string>2</string>
+	<key>LSBackgroundOnly</key>
+	<true/>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>VoltaSorgente</key>
+	<string>9d711ffee01282570d47bdcdd7b3df97b52d94b3c218097a0f879724dcc131c2</string>
 </dict>
 </plist>
