@@ -395,7 +395,8 @@ export const congedo = {
   // Senza schede lette (this.schede null: core muto dall'apertura, guardaSchede non ha mai finito un giro)
   // non si sa quali sessioni hanno una scheda aperta, e il congedo potrebbe chiuderne una (#7021).
   async congedaFerme(cx) {
-    if (this.autoLavora || !this.dati || !this.schede || Date.now() - this.lettaDa > DATI_VECCHI_MS) return;
+    if (this.autoLavora || !this.dati || !this.schede) return;
+    if (Date.now() - this.lettaDa > DATI_VECCHI_MS) return;
     const mio = (this.autoLavora = Date.now());
     try {
       const cfg = (await config()).congedo;

@@ -3897,7 +3897,7 @@ def hz40(repo: Path, casa: Path) -> str | None:
                   "return conFoto(() => conAgenti(d, agents(), (s) => {", "const f = firmaAgenti(agents());"):
         if pezzo not in vj:
             return f"volta.js non usa {pezzo}"
-    if '[c.volta, ...entroDi(verbo === "respawn" ? "respawn" : "azione"), "azione", s.host, verbo, s.id, ...(congedo ? ["--congedo"] : [])]' not in (mod / "dati.js").read_text(encoding="utf-8"):
+    if '[c.volta, ...entroDi(verbo === "respawn" ? "respawn" : "azione"), "azione", s.host ?? "qui", verbo, s.id, ...(congedo ? ["--congedo"] : [])]' not in (mod / "dati.js").read_text(encoding="utf-8"):
         return "dati.js non passa da volta_sonda.py azione"
     return None
 
@@ -27338,7 +27338,7 @@ VELENI = [
     ('HZ423', 'shared/volta/mods/arturo/congedo.js', ' - dormitiDa(this.congedo[k], this.sonni);', ';'),
     ('HZ423', 'shared/volta/mods/arturo/congedo.js', '    this.battito();\n', ''),
     ('HZ423', 'shared/volta/mods/arturo/congedo.js', 'if (this.congedo[kc] && dura(kc) < 2 * tettoDi("congeda")) continue;', 'if (this.congedo[kc]) continue;'),
-    ('HZ424', 'shared/volta/mods/arturo/congedo.js', ' || Date.now() - this.lettaDa > DATI_VECCHI_MS) return;', ') return;'),
+    ('HZ424', 'shared/volta/mods/arturo/congedo.js', '    if (Date.now() - this.lettaDa > DATI_VECCHI_MS) return;\n', ''),
     ('HZ424', 'shared/volta/mods/arturo/volta.js', ' || Date.now() - this.lettaDa > DATI_VECCHI_MS) return;', ') return;'),
     ('HZ424', 'shared/volta/mods/arturo/congedo.js', 'if (errore !== this.autoErrore) registra(', 'registra('),
     ('HZ424', 'shared/volta/mods/arturo/dati.js', '"azione", s.host ?? "qui", verbo', '"azione", s.host, verbo'),
