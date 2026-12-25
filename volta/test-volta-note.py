@@ -2,7 +2,7 @@
 """Banco di arturo/mods/arturo/volta_note.py: due cartelle al posto di due macchine, un hc finto che esegue in
 locale il codice mandato con hc exec. Niente rete, niente Volta vera.
 
-  python3 volta/test-volta-note.py              NS01-NS15 sullo script vero
+  python3 volta/test-volta-note.py              NS01-NS16 sullo script vero
   python3 volta/test-volta-note.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 NS01 una nota solo di là arriva qui: nota.json e finestra.png uguali byte per byte
@@ -21,6 +21,7 @@ NS13 una nota il cui png da solo supera il lotto parte senza png, e il giro non 
 NS14 il png di una nota cade a metà giro: le note già scaricate si scrivono lo stesso (12/12/2026)
 NS15 doppioni-scartati.json (#7026): di due giri che scrivono insieme ne passa uno solo, e un gesto della persona arrivato
      fra il confronto e la scrittura resta
+NS16 una risposta di Claude arrivata mentre il giro scrive la stessa nota resta: la nota si salta (#7822)
 """
 import importlib.util
 import json
@@ -350,8 +351,33 @@ def ns15(b):
     vero(sorted(x.name for x in app.iterdir()) == [f.name, f.name + ".lock"], "resta un file a metà: %s" % sorted(app.iterdir()))
 
 
+def ns16(b):
+    m = carica(b)
+    base = b.t / "note"
+    f = base / "n1" / "nota.json"
+    f.parent.mkdir(parents=True)
+    s = m.locale()
+    s["base"] = lambda: str(base)
+    leggi, risposta = s["nota_leggi"], '{"risposta": "arrivata adesso"}'
+
+    def lenta(file):
+        """La risposta arriva subito dopo la prima lettura."""
+        testo = leggi(file)
+        f.write_text(risposta, encoding="utf-8")
+        return testo
+    f.write_text("{}", encoding="utf-8")
+    s["nota_leggi"] = lenta
+    d = s["scrivi"]([{"id": "n1", "atteso": "{}", "json": '{"giro": 1}'}])
+    vero(f.read_text(encoding="utf-8") == risposta, "il giro cancella la risposta arrivata in mezzo: %s" % d)
+    vero(d == {"scritte": [], "saltate": ["n1"]}, "la nota non risulta saltata: %s" % d)
+    s["nota_leggi"] = leggi
+    d = s["scrivi"]([{"id": "n1", "atteso": risposta, "json": '{"giro": 2}'}])
+    vero(d == {"scritte": ["n1"], "saltate": []} and "giro" in f.read_text(encoding="utf-8"), "la nota ferma non si scrive: %s" % d)
+    vero([x.name for x in f.parent.iterdir()] == ["nota.json"], "resta un file a metà")
+
+
 CASI = {"NS01": ns01, "NS02": ns02, "NS03": ns03, "NS04": ns04, "NS05": ns05, "NS06": ns06,
-        "NS07": ns07, "NS08": ns08, "NS09": ns09, "NS10": ns10, "NS11": ns11, "NS12": ns12, "NS13": ns13, "NS14": ns14, "NS15": ns15}
+        "NS07": ns07, "NS08": ns08, "NS09": ns09, "NS10": ns10, "NS11": ns11, "NS12": ns12, "NS13": ns13, "NS14": ns14, "NS15": ns15, "NS16": ns16}
 
 VELENI = [
     ("NS01", "            pacco_qua.append({\"id\": ident, \"atteso\": None, \"json\": b[\"json\"], \"png\": png})",
@@ -362,7 +388,8 @@ VELENI = [
     ("NS04", "    if peso(a) != peso(b):", "    if False:"),
     ("NS05", "str(d.get(\"chiusa_quando\") or \"\"), str(d.get(\"stato\") or \"\"))",
      "-len(str(d.get(\"chiusa_quando\") or \"\")), str(d.get(\"stato\") or \"\"))"),
-    ("NS06", "        if ora != v.get(\"atteso\"):", "        if False:"),
+    ("NS06", "        if not uguale() or not _sostituisci(f, v[\"json\"], ancora=uguale):", "        if not _sostituisci(f, v[\"json\"]):"),
+    ("NS16", "_sostituisci(f, v[\"json\"], ancora=uguale)", "_sostituisci(f, v[\"json\"])"),
     ("NS07", "        if u != da or png_qua:", "        if True:"),
     ("NS08", "    base, altra = sorted((a, b), key=_canonico)", "    base, altra = a, b"),
     ("NS09", "    if m.get(\"stato\") not in (None, \"connected\"):", "    if False:"),

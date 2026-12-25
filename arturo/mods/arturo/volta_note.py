@@ -92,6 +92,13 @@ def _sostituisci(file, dati, binario=False, ancora=None):
             pass
         raise
 
+def nota_leggi(f):
+    try:
+        with open(f, encoding="utf-8", newline="") as h:
+            return h.read()
+    except OSError:
+        return None
+
 def scrivi(pacco):
     scritte, saltate = [], []
     for v in pacco:
@@ -105,15 +112,11 @@ def scrivi(pacco):
         if v.get("png") and not os.path.isfile(p):
             _sostituisci(p, base64.b64decode(v["png"]), binario=True)
         f = os.path.join(d, "nota.json")
-        try:
-            with open(f, encoding="utf-8", newline="") as h:
-                ora = h.read()
-        except OSError:
-            ora = None
-        if ora != v.get("atteso"):
+        # si rifà subito prima di sostituire il file: una risposta di Claude arrivata in mezzo resta (#7822)
+        uguale = lambda: nota_leggi(f) == v.get("atteso")
+        if not uguale() or not _sostituisci(f, v["json"], ancora=uguale):
             saltate.append(ident)
             continue
-        _sostituisci(f, v["json"])
         scritte.append(ident)
     return {"scritte": scritte, "saltate": saltate}
 
