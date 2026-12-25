@@ -164,7 +164,7 @@ export class Todo {
     });
   }
 
-  // Scarta dalla riga: il primo clic chiede "Clicca ancora", il secondo entro due secondi scarta. Un clic solo
+  // Scarta dalla riga: il primo clic chiede "Sì, scarta", il secondo entro due secondi scarta. Un clic solo
   // sbagliato, accanto a Lavoraci, toglierebbe il todo dall'elenco.
   scarta(item, cx) {
     if (this.scartati.has(item.id)) return;
@@ -363,7 +363,7 @@ export class Todo {
   // Scarta e Altro, nella capsula di una riga e nella carta in cima.
   altri(t, item) {
     const conferma = this.daConfermare(item);
-    return [gesto(t, `tx-${item.id}`, conferma ? "Clicca ancora" : "Scarta", (_e, cx) => this.scarta(item, cx), conferma ? t.blocked : null),
+    return [gesto(t, `tx-${item.id}`, conferma ? "Sì, scarta" : "Scarta", (_e, cx) => this.scarta(item, cx), conferma ? t.blocked : null),
       gesto(t, `m-${item.id}`, "Altro", () => apriMenu(item, this.progettoDi(item)))];
   }
 

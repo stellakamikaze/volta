@@ -5,7 +5,7 @@
 
 // conArturo di sessioni.js prende le capacità; quello di aperture.js prende config(), e con le capacità cadeva (#7506)
 import { chiudiCon, conArturo } from "./sessioni.js";
-import { ANNULLA_MS, CAMBIA, GESTI_MAX, SOLO_MENU, anteprima, arrivoTrascino, azioni, chiave, chiusa, corrente, dettaglio, gruppi, inAnnullo, inAttesa, leggiCambio, menu, mia, mosso, mostrate, motoRiga, nomeProgetto, progettiNoti, progettoApribile, progettoDi, sbirciabile, sessioneDavanti, sessioneDi, titolo, xRiga } from "./sessioni.js";
+import { ANNULLA_MS, CAMBIA, GESTI_MAX, RICLIC_MS, SOLO_MENU, anteprima, arrivoTrascino, azioni, chiave, chiusa, corrente, dettaglio, gruppi, inAnnullo, inAttesa, leggiCambio, menu, mia, mosso, mostrate, motoRiga, nomeProgetto, progettiNoti, progettoApribile, progettoDi, sbirciabile, sessioneDavanti, sessioneDi, titolo, xRiga } from "./sessioni.js";
 import { ICONA, capsula, colore, gesto, motoDi, movimento, segno, tasti } from "./comuni.js";
 import { ICONA_MISURA, MARGINE, RAGGIO, SPAZIO, TESTO } from "./misure.js";
 import { apriSposta, perSposta } from "./sposta.js";
@@ -293,9 +293,9 @@ export const vista = {
     // la riga di una sessione appena chiusa (#5883): niente "Altro" e niente X, il clic annulla la chiusura
     const az = s.annullo ? [] : azioni(s);
     const aperto = this.menu === k && az.length > 0;
-    // La X compare col puntatore sopra la riga, e il primo clic chiede la conferma (xRiga di sessioni.js).
-    // Su una sessione viva chiude con /fine e la toglie dall'elenco, come ⌘W (12/11/2026); su una
-    // chiusa o in errore la elimina (claude rm, lo stesso Elimina di "Altro"). Sta sopra la riga: il titolo
+    // La X compare col puntatore sopra la riga (xRiga di sessioni.js). Su una sessione viva chiude con /fine, come ⌘W
+    // (12/11/2026), e la riga dice come annullare; su una chiusa o in errore la elimina col secondo clic (claude rm, lo
+    // stesso Elimina di "Altro"). Sta sopra la riga: il titolo
     // non va a capo in modo diverso quando appare.
     const xa = s.annullo ? null : xRiga(s);
     if (xa) Object.assign(xa, chiudiCon(xa, shared("arturo.capacita")));
@@ -329,7 +329,7 @@ export const vista = {
         else if (this.sopra === k) {
           this.sopra = null;
           // Una conferma chiesta dalla X e lasciata lì non resta armata; quella del pannello sì.
-          if ((this.chiedo[k] === "rm" || this.chiedo[k] === "chiudi") && this.menu !== k) delete this.chiedo[k];
+          if (this.chiedo[k] === "rm" && this.menu !== k) delete this.chiedo[k];
         }
         if (this.sopra !== prima || this.chiedo[k] !== chiesto) cx.notify();
       })
@@ -341,7 +341,8 @@ export const vista = {
           .on_click((e, cx) => {
             if (this.trascino?.mosso || Date.now() - this.trascinata < 500) return;  // un trascinamento non apre
             contaUso("sessione"); // anche il clic su una scheda già aperta, che il registro non vede (#7503)
-            if (s.annullo) return this.annulla(k, cx);
+            // il secondo clic di un doppio clic sulla X cade sulla riga, che annullerebbe la chiusura
+            if (s.annullo) return Date.now() - (this.congedi()[k]?.da ?? 0) < RICLIC_MS ? undefined : this.annulla(k, cx);
             return e?.click_count >= 2 ? this.chiedi(s, "nome") : this.premi(s, cx);
           })
           .child(div().pt(6).child(vivo || sposto || apro || lavoro || this.veglio[k] ? segno(colore(t, d.colore), motoDi(d.colore)) : div().size(8).flex_none()))

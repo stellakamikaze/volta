@@ -227,7 +227,7 @@ export function senzaArturo(prompt) {
 }
 // I testi di Chiudi (menu, xRiga, rapidiRiga, pulsanti della Coda, avviso di vista.js) senza Arturo non
 // promettono /fine: la chiusura ferma la sessione e la conversazione resta. Con Arturo restano com'erano.
-export const TESTI_SENZA_FINE = { "Chiudi con /fine": "Chiudi", "Chiudi con /fine?": "Chiudi la sessione?",
+export const TESTI_SENZA_FINE = { "Chiudi con /fine": "Chiudi",
   "Chiudi: Claude salva con /fine, poi la sessione si ferma": "Chiudi: la sessione si ferma, la conversazione resta",
   "Chiusa: Claude salva con /fine, poi si ferma.": "Chiusa: la sessione si ferma, la conversazione resta." };
 const testoSenzaFine = (x) => TESTI_SENZA_FINE[x] ?? x;
@@ -578,8 +578,7 @@ export const ordineSezioni = (sezioni, chiusi = new Set()) => (sezioni ?? []).fl
 // I comandi rapidi di una riga del Direttore (22/11/2026, "per ciascuno voglio poter selezionare rapidamente i
 // comandi principali di gestione"): le icone a destra della riga sotto il puntatore e della riga scelta. Ogni
 // voce: { id, icona, testo, gesto } con gesto "apri", "scrivi", "menu", "verbo" (un gesto di sessione: `verbo`,
-// come il menu), "opzione" (`i`, una risposta della carta) o NOTE, GIA_FATTO, SCARTA. `conferma` vuole il
-// secondo clic (Chiudi con /fine).
+// come il menu), "opzione" (`i`, una risposta della carta) o NOTE, GIA_FATTO, SCARTA.
 export function rapidiRiga(r) {
   if (!r) return [];
   const apri = { id: "apri", icona: "terminal", testo: "Apri la sessione", gesto: "apri" };
@@ -588,7 +587,7 @@ export function rapidiRiga(r) {
     const out = [apri];
     if (!r.vecchia) out.push({ id: "scrivi", icona: "square-pen", testo: "Scrivi alla sessione", gesto: "scrivi" });
     if (v.includes("stop")) out.push({ id: "stop", icona: "square", testo: "Ferma", gesto: "verbo", verbo: "stop" });
-    if (v.includes("chiudi")) out.push({ id: "chiudi", icona: "x", testo: "Chiudi con /fine", gesto: "verbo", verbo: "chiudi", conferma: "Clicca ancora per chiudere" });
+    if (v.includes("chiudi")) out.push({ id: "chiudi", icona: "x", testo: "Chiudi con /fine", gesto: "verbo", verbo: "chiudi" });
     if (!r.vecchia || v.length) out.push({ id: "menu", icona: "layers", testo: "Altri comandi", gesto: "menu" });
     return out;
   }
@@ -598,11 +597,13 @@ export function rapidiRiga(r) {
   return [apri, { id: "nota", icona: "square-pen", testo: "Nota", gesto: NOTE },
     { id: "fatto", icona: "circle-check", testo: GIA_FATTO, gesto: GIA_FATTO }, { id: "scarta", icona: "archive", testo: SCARTA, gesto: SCARTA }];
 }
-// Un gesto col secondo clic (Chiudi con /fine dalle icone rapide): come toccoGiudice, per chiave. `prima` è
+// Un gesto col secondo clic (Scarta su un todo): come toccoGiudice, per chiave. `prima` è
 // { chiave, ora } del primo clic o null. Torna { fai, prima }.
 export function toccoDoppio(prima, chiave, ora = Date.now()) {
   return prima && prima.chiave === chiave && ora - prima.ora <= GIUDICE_TOCCO_MS ? { fai: true, prima: null } : { fai: false, prima: { chiave, ora } };
 }
+// Dopo Chiudi, quanto il secondo clic di un doppio clic resta senza effetto (#7141).
+export const RICLIC_MS = 1000;
 // Lo stato del giudice sulle macchine che lo dicono (campo `giudice` della voce di macchina della sonda):
 // { accese, spente, testo } con testo "decide Arturo", "decidi tu" o "decide Arturo su 2 di 3 macchine".
 // null se nessuna macchina lo dice (una sonda di prima).
@@ -2593,14 +2594,16 @@ export function menu(s) {
 export const GRUPPI_MENU = [["apri", "duplica", "fork", "progetto", "sposta", "riprendi"], ["rinomina", "contesto"]];
 
 // La X della riga (12/11/2026: "la X per chiudere e innescare il processo di fine"): su una
-// sessione in background viva è Chiudi con /fine, con la conferma; su una chiusa o in errore è Elimina.
+// sessione in background viva è Chiudi con /fine; su una chiusa o in errore è Elimina.
+// Uno schema solo in tutta la finestra (#7141, 25/12/2026): Chiudi parte al primo clic e si annulla per ANNULLA_MS,
+// come ⌘W; Elimina, che non si annulla, vuole il secondo clic su "Sì, elimina".
 // Anche la riga di una macchina che non risponde ha Chiudi, come ⌘W: il congedo aspetta che torni.
 // Un'interattiva non ha X: non ha un congedo. Una riga vecchia già chiusa neanche: Elimina vuole la macchina.
 export function xRiga(s) {
   if (!s || s.tipo !== "background" || (s.vecchia && chiusa(s))) return null;
   const rm = azioni(s).find((a) => a.verbo === "rm");
   if (rm) return { ...rm, aiuto: "Elimina la sessione" };
-  return { verbo: "chiudi", testo: "Chiudi", conferma: "Chiudi con /fine?", aiuto: "Chiudi: Claude salva con /fine, poi la sessione si ferma" };
+  return { verbo: "chiudi", testo: "Chiudi", aiuto: "Chiudi: Claude salva con /fine, poi la sessione si ferma" };
 }
 
 // I gesti che stanno solo nel menu: lavorano sulla riga, senza aprire il riquadro di "Altro".

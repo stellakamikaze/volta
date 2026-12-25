@@ -345,7 +345,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `direttore.json` nella cartella dell'app. Ogni riga sta su una linea; sotto il puntatore, al posto dello
   stato, ci sono i comandi rapidi (`rapidiRiga`): su una sessione Apri, Scrivi, Ferma (se lavora), Chiudi con
   /fine e Menu; su un task UF Apri, Nota, Già fatto, Scarta; su un permesso Approva, Nega, Apri. Chiudi con
-  /fine vuole il secondo clic entro 2 s ("Clicca ancora per chiudere", `toccoDoppio`). La riga di sessione
+  /fine parte al primo clic e si annulla per dieci secondi, come dalla X, dal menu e con ⌘W; Elimina vuole ovunque il
+  secondo clic su "Sì, elimina" (#7141, 25/12/2026). La riga di sessione
   scelta ha gli stessi comandi come pulsanti (`PULSANTI_SESSIONE` di `coda.js`). `righeOrchestra` porta i
   `verbi` della sessione (menu e Ferma). Banco HZ216.
 - Lo strumento note su ogni schermata (22/11/2026): il velo (⌘⇧N) riconosce il Direttore e ogni dialogo o menu
