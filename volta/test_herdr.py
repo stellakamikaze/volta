@@ -6586,8 +6586,18 @@ HC_LENTO = r"""
 import json, os, sys, time
 conf = json.loads(os.environ["HZ_HC"])
 a = sys.argv[1:]
+turno = os.environ["HZ_HC_LOG"] + ".turno"  # su Windows due aggiunte insieme si coprono, e una riga usciva vuota
+for _ in range(200):
+    try:
+        os.mkdir(turno); break
+    except OSError:
+        time.sleep(0.01)
 with open(os.environ["HZ_HC_LOG"], "a", encoding="utf-8") as fh:
     fh.write(json.dumps(a) + "\n")
+try:
+    os.rmdir(turno)
+except OSError:
+    pass
 if a[:2] == ["machine", "ls"]:
     ls = conf.get("ls", {})
     time.sleep(ls.get("dorme", 0))
