@@ -40,7 +40,7 @@ import { comandoGesto, comandoChecklist, comandoRiga, campoSpostato, NOTE, GIA_F
 // I nomi da mostrare dei tipi di carta che solo la persona può chiudere (UMANI di sessioni.js): il segno della
 // riga dice "Solo tu: codice di accesso", mai il nome interno (#7139).
 export const NOMI_UMANI = { otp: "codice di accesso", oauth: "accesso a un servizio", invio: "invio", pagamento: "pagamento",
-  segreto: "password", gesto: "un gesto a mano" };
+  segreto: "password", gesto: "una cosa a mano" };
 import { sezioniDirettore, ordineSezioni, rapidiRiga, RICLIC_MS, vistaDopo, VISTE_DIRETTORE, SENZA } from "./sessioni.js";
 import { conArturo, gruppiOrchestra, tastoOrchestra, dettaglioRiga, CHIUSI_DI_SERIE, FUORI_CONTO, rigaCambiata, tastoFermo, toccoGiudice } from "./sessioni.js";
 import { azioniCarta, comandoPermesso, motivoPermesso, DENTRO_GRUPPO } from "./sessioni.js";
@@ -553,7 +553,7 @@ export class Coda {
     const cmd = c.tipo === "permesso" ? comandoPermesso(c) : null;
     // la vista compatta (22/11/2026): una linea sola, col dove in tenue e, sotto il puntatore, i comandi rapidi
     // al posto del segno di chi agisce; la riga scelta si apre col dettaglio e i pulsanti
-    const segno = umano ? (c.tipo === "permesso" ? "Permesso" : `Solo tu: ${NOMI_UMANI[c.tipo] ?? "un gesto a mano"}`) : stato;
+    const segno = umano ? (c.tipo === "permesso" ? "Permesso" : `Solo tu: ${NOMI_UMANI[c.tipo] ?? "una cosa a mano"}`) : stato;
     return v_flex().id(`coda-r-${c.chiave}`).w_full().px(SPAZIO.m).py(SPAZIO.xs).gap(SPAZIO.xs).rounded(RAGGIO.riga)
       .when(scelta, (el) => el.bg(t.selected).py(SPAZIO.s + 2))
       .when(!scelta, (el) => el.hover((s) => s.bg(t.hover)))
@@ -691,7 +691,7 @@ export class Coda {
     return h_flex().pl(RIENTRO).gap(SPAZIO.m).pt(SPAZIO.s).flex_wrap().items_center()
       .child(this.forte(t, id(a.forte), a.forte.testo, a.forte.tasto, fai(a.forte), nome(a.forte)))
       // la raccomandazione l'ha data il capo (#5723), non la sessione
-      .when(Boolean(c.capoRac) && a.forte.tasto === "Invio", (el) => el.child(div().flex_none().text_size(TESTO.nota).text_color(t.dim).child("la raccomanda il capo")))
+      .when(Boolean(c.capoRac) && a.forte.tasto === "Invio", (el) => el.child(div().flex_none().text_size(TESTO.nota).text_color(t.dim).child("la raccomanda Arturo")))
       .children(a.altre.map((v) => this.secondario(t, id(v), v.gesto === "apri" ? "terminal" : null, v.testo, v.tasto, fai(v), nome(v))))
       // la ripartenza di /inizio ancora da mandare: la checklist con le note (checklist.js)
       .when(ripartenza, (el) => el.child(this.secondario(t, "coda-checklist", "circle-check", `Su cosa lavorare · ${c.checklist}`, null, () => run(comandoChecklist(c.chiave)))))

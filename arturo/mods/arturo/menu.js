@@ -89,7 +89,7 @@ export class Azioni {
       g.voci.push(v);
     }
     const lista = gruppi.flatMap((g) => g.voci);
-    const nome = (lista, v) => lista.find(([k]) => k === v)?.[1]?.toLowerCase();
+    const nome = (lista, v) => lista.find(([k]) => k === v)?.[1]?.replace(/^(?!Arturo)./, (x) => x.toLowerCase());
     const ora = { "Chi lo fa": nome(CHI, this.item.chi), "Quando": nome(QUANDO, this.item.quando) };
     const voce = (v) => fermaClic(h_flex().id(`m-${v.id}`).h(30).px(10).items_center().rounded(6).cursor_pointer()
       .when(this.scelta ? this.scelta.id === v.id : v === lista[this.at], (el) => el.bg(t.selected))

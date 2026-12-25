@@ -8,7 +8,7 @@
 // sessione (`arturo todo --progetto X --json`, come il pannello Da fare). Due parti:
 //
 //   ripartenza  blocco sovrapposto alla sessione davanti (floating del blocco "main" in layouts/arturo.json,
-//               in basso a destra). Chiuso è una barra "Su cosa lavoro adesso? · N · Apri"; dopo /inizio si
+//               in basso a destra). Chiuso è una barra "Su cosa lavorare · N · Apri"; dopo /inizio si
 //               apre da solo. Lo stato aperto o chiuso resta per sessione (shared arturo.checklist.aperte).
 //               Dal 17/11 sera il layout non lo mostra più (richiesta: "teniamolo solo in alto a dx"): resta
 //               la parte, per chi ha un layout suo che la nomina.
@@ -138,7 +138,7 @@ export class Checklist {
     this.scelte = {};
     this.aperte = new Set();
     // coi task del progetto i gruppi di Claude e dei fermi partono chiusi, come nel pannello Da fare
-    if (!stessa) this.chiusi = new Set(l.fonte === "progetto" ? ["Ci pensa Claude", "Fermi"] : []);
+    if (!stessa) this.chiusi = new Set(l.fonte === "progetto" ? ["Ci pensa Arturo", "Fermi"] : []);
     this.esci = false;
     if (!stessa) this.generale.set_value("");
     for (const v of l.filoni.flatMap((f) => f.voci)) {
@@ -212,7 +212,7 @@ export class Checklist {
         }
         if (gesti.length) setShared("arturo.scritto", Date.now());
         consegna(s, bozza, testo);
-        if (errori.length) notify({ title: "Alcuni gesti non sono riusciti", body: errori.join(" · ").slice(0, 300), level: "warning" });
+        if (errori.length) notify({ title: "Alcuni todo non sono cambiati", body: errori.join(" · ").slice(0, 300), level: "warning" });
       } catch (e) {
         annota("checklist", e);
         notify({ title: "La checklist non è partita", body: "Le scelte non sono arrivate alla sessione: riprova.", level: "warning" });
@@ -301,7 +301,7 @@ export class Checklist {
     if (!this.s || !this.lista) {
       if (this.galleggia) return div();   // niente sessione con un progetto o niente da fare: niente blocco
       return v_flex().id("checklist").size_full().bg(t.popover).p(SPAZIO.xxl).gap(SPAZIO.m)
-        .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Su cosa lavoro adesso?"))
+        .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Su cosa lavorare"))
         .child(this.erroreVista && this.lettaDi === this.s?.progetto
           ? nonLetto(t, "checklist-riprova", checklistVuota(this.s?.progetto, this.lettaDi, this.erroreVista), (_e, cx) => { this.vistaDi = this.erroreVista = this.lettaDi = null; this.carica(this.s, cx); cx.notify(); }, this.erroreVista)
           : div().whitespace_normal().text_size(TESTO.corpo).text_color(t.muted).child(checklistVuota(this.s?.progetto, this.lettaDi, null)));
@@ -319,7 +319,7 @@ export class Checklist {
     const radice = this.galleggia
       ? v_flex().id("ripartenza").w(LARGO).px(SPAZIO.l).pt(SPAZIO.m).pb(SPAZIO.s).gap(SPAZIO.m)
       : v_flex().id("checklist").size_full().bg(t.popover);
-    const fonte = this.lista.fonte === "ripartenza" ? "La ripartenza di /inizio" : `I task del progetto · ${quante}`;
+    const fonte = this.lista.fonte === "ripartenza" ? "La ripartenza di /inizio" : `I todo del progetto · ${quante}`;
     return radice.track_focus(this.handle)
       .on_key_down((e, cx) => {
         if (e.key === "escape" && !this.galleggia) this.esc(cx);
@@ -331,11 +331,11 @@ export class Checklist {
       .child(this.galleggia
         ? h_flex().gap(SPAZIO.m).items_center()
           .child(v_flex().flex_1().min_w(0)
-            .child(div().font_family("Arturo Archivo").text_size(TESTO.testata).text_color(t.foreground).child("Su cosa lavoro adesso?"))
+            .child(div().font_family("Arturo Archivo").text_size(TESTO.testata).text_color(t.foreground).child("Su cosa lavorare"))
             .child(div().truncate().text_size(TESTO.nota).text_color(t.muted).child(`${testa} · ${fonte}`)))
           .child(this.piccolo(t, "ripartenza-riduci", "Riduci", (_e, cx) => this.apri(false, cx)))
         : v_flex().flex_none().px(SPAZIO.xxl).pt(SPAZIO.xxl).pb(SPAZIO.l).gap(SPAZIO.xs + 1)
-          .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Su cosa lavoro adesso?"))
+          .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Su cosa lavorare"))
           .child(div().truncate().text_size(TESTO.etichetta).text_color(t.muted).child(`${testa} · ${fonte}`)))
       .child(corpo)
       .child(this.piede(t, testo, troppo, pronto));
@@ -348,7 +348,7 @@ export class Checklist {
       .on_click((_e, cx) => this.apri(true, cx))
       .child(svg(ICONA("circle-check")).size(16).flex_none().text_color(t.accent))
       .child(v_flex().flex_1().min_w(0)
-        .child(div().text_size(TESTO.corpo).font_semibold().text_color(t.foreground).child(`Su cosa lavoro adesso? · ${quante}`))
+        .child(div().text_size(TESTO.corpo).font_semibold().text_color(t.foreground).child(`Su cosa lavorare · ${quante}`))
         .child(div().truncate().text_size(TESTO.nota).text_color(t.muted).child(testa)))
       .child(div().id("ripartenza-apri").flex_none().px(SPAZIO.l).h(PULSANTE.piccolo).flex().items_center().rounded(RAGGIO.controllo)
         .bg(t.accent).text_color(t.accent_foreground).text_size(TESTO.etichetta).font_semibold().child("Apri"));

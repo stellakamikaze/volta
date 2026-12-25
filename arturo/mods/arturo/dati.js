@@ -293,8 +293,8 @@ export function spazioOvunque(nome, progetti = undefined) {
 
 export const PAROLE = {
   tu: "Tocca a te",
-  decidi: "Decidi tu, poi fa Claude",
-  io: "Ci pensa Claude",
+  decidi: "Decidi tu, poi fa Arturo",
+  io: "Ci pensa Arturo",
   fermo: "Fermi",
 };
 
@@ -323,14 +323,14 @@ export function titoloTodo(t) {
 
 // La frase di un progetto: prima la sessione viva, poi la riga scritta da Arturo, poi i conti.
 export function frase(stato, p) {
-  if (stato === "blocked") return { testo: "Claude ti aspetta", colore: "blocked" };
-  if (stato === "working") return { testo: "Claude sta lavorando", colore: "working" };
-  if (stato === "done") return { testo: "Claude ha finito", colore: "done" };
+  if (stato === "blocked") return { testo: "Ti aspetta", colore: "blocked" };
+  if (stato === "working") return { testo: "Sta lavorando", colore: "working" };
+  if (stato === "done") return { testo: "Ha finito", colore: "done" };
   if (p) {
     if (p.riga && !p.calcolato) return { testo: p.riga.replace(/\s+$/, ""), colore: "muted" };
-    if (p.tu) return { testo: `${p.tu} ${p.tu > 1 ? "cose toccano" : "cosa tocca"} a te`, colore: "muted" };
+    if (p.tu) return { testo: `${p.tu} todo ${p.tu > 1 ? "toccano" : "tocca"} a te`, colore: "muted" };
     if (p.decidi) return { testo: `${p.decidi} ${p.decidi > 1 ? "scelte aspettano" : "scelta aspetta"} te`, colore: "muted" };
-    if (p.io) return { testo: "Va avanti con Claude", colore: "muted" };
+    if (p.io) return { testo: "Va avanti con Arturo", colore: "muted" };
     if (p.fermo) return { testo: "Fermo", colore: "muted" };
   }
   if (stato === "idle") return { testo: "Aspetta un tuo comando", colore: "muted" };

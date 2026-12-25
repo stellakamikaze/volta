@@ -190,7 +190,7 @@ export class Casa {
           .child(h_flex().gap(SPAZIO.m).items_center()
             .when(tt.tipo !== "nuova", (el) => el.child(punto(f ? colore(t, f.colore) : t.border, PALLINO)))
             .child(div().flex_1().truncate().text_size(TESTO.etichetta).text_color(f ? colore(t, f.colore) : t.muted)
-              .child(tt.tipo === "nuova" ? "Una sessione di Claude da zero" : f?.testo ?? ""))));
+              .child(tt.tipo === "nuova" ? "Una sessione da zero" : f?.testo ?? ""))));
     };
 
     // Ricerca senza risultati: la figura dello schedario (scripts/volta-figura-vuoto.mjs), col tema della

@@ -46,12 +46,12 @@ export async function lavoraSu(progetto, item) {
   const r = await todo(g.argv);
   setShared("arturo.scritto", Date.now());
   if (!r.ok && r.codice === 2) {
-    notify({ title: "Claude non è partito", body: /cambiat|aspettavi/i.test(r.errore) ? "Questo todo è cambiato nel frattempo: ho riletto l'elenco, riprova." : r.errore, level: "warning" });
+    notify({ title: "Arturo non è partito", body: /cambiat|aspettavi/i.test(r.errore) ? "Questo todo è cambiato nel frattempo: ho riletto l'elenco, riprova." : r.errore, level: "warning" });
     return;
   }
   if (!r.ok) {
     annota("todo in corso", r.errore);
-    notify({ title: "Claude parte, ma il todo non risulta in corso", body: "Non sono riuscito a segnarlo. Il lavoro va avanti lo stesso.", level: "warning" });
+    notify({ title: "Arturo parte, ma il todo non risulta in corso", body: "Non sono riuscito a segnarlo. Il lavoro va avanti lo stesso.", level: "warning" });
   }
   // scritto: la riga mostrata lo sa prima della rilettura, e un clic in quell'attesa porta solo alla sessione
   else item.stato = "in corso";
@@ -304,18 +304,18 @@ export class Todo {
     const s = this.spazioDi(item);
     if (!s) return { testo: "In corso, ma la sessione è chiusa: Lavoraci la riapre", colore: "muted" };
     const st = statoSpazio(s);
-    if (st === "blocked") return { testo: "Claude ti aspetta", colore: "blocked" };
-    if (st === "working") return { testo: "Claude ci sta lavorando", colore: "working" };
-    return { testo: "Claude ci lavora", colore: "working" };
+    if (st === "blocked") return { testo: "Arturo ti aspetta", colore: "blocked" };
+    if (st === "working") return { testo: "Arturo ci sta lavorando", colore: "working" };
+    return { testo: "Arturo ci lavora", colore: "working" };
   }
 
   spazioDi(item) {
     return this.altrove(item) ? spazioOvunque(this.progettoDi(item), this.noti) : this.qui();
   }
 
-  // Il pulsante della riga e della scheda in cima: "Vai da Claude" se ci lavora già, altrimenti "Lavoraci".
+  // Il pulsante della riga e della scheda in cima: "Vai da Arturo" se ci lavora già, altrimenti "Lavoraci".
   parola(item) {
-    return item.stato === "in corso" && this.spazioDi(item) ? "Vai da Claude" : "Lavoraci";
+    return item.stato === "in corso" && this.spazioDi(item) ? "Vai da Arturo" : "Lavoraci";
   }
 
   riga(t, item) {
@@ -488,7 +488,7 @@ export class Todo {
       const gruppi = ORDINE.map((tipo) => [tipo, (this.vista.gruppi ?? []).find((g) => g.tipo === tipo)?.todo?.filter((x) => x.id !== primo?.todo.id) ?? []]).filter(([, l]) => l.length);
       corpo = gruppi.length
         ? v_flex().gap(SPAZIO.m).children(gruppi.map(([tipo, l]) => this.gruppo(t, tipo, l)))
-        : cima ? null : this.vuoto(t, "Niente da fare qui. Quando tu o Claude aggiungete un todo, compare in questo pannello.");
+        : cima ? null : this.vuoto(t, "Niente da fare qui. Quando tu o Arturo aggiungete un todo, compare in questo pannello.");
     }
     // Il pannello ha il raggio del riquadro della sessione (radius 10 in layouts/arturo.json); titolo,
     // carta in cima, gruppi e righe partono tutti da MARGINE + SPAZIO.m, come nella colonna di sinistra.

@@ -234,6 +234,8 @@ I corpi vengono da `TESTO` in `misure.js`. Il codice non imposta `line_height`: 
 - **Nota** (Atkinson Next, 11,5 px, `TESTO.nota`): il tasto nel campo Cerca, i conti, la macchina sotto il titolo di una riga, la versione del mod.
 
 ### Named Rules
+**The Una Parola Per Concetto Rule** (25/12/2026, #7138). Nei testi a schermo: **todo** (non task, cose da fare), **comando** (non gesto), **richiesta** per ⌘N (non compito), **Copia la conversazione** (non Fork), **versione** (non mod, core), **appunti delle sessioni** (non handoff). L'assistente si chiama **Arturo**, Claude solo per chi usa Volta senza Arturo (`assistente()` di `sessioni.js`), e "Claude Code" resta il nome del programma. "Chiudi con /fine" resta per chi ha Arturo. Un errore è una frase con Riprova (`nonLetto()`), e il messaggio grezzo va nel registro (`annota()`). HZ442 e HZ443 lo controllano.
+
 **The Archivo Per I Nomi Rule.** Arturo Archivo scrive solo nomi: il marchio, il titolo di una vista, di un progetto, di un gruppo. Una frase non usa mai Archivo.
 
 **The Grassetto Per Le Intestazioni Rule.** Il semibold di Atkinson segna il testo del pulsante forte e un'intestazione breve: il titolo di un gruppo di Da fare, di una carta, di una nota, di un suggerimento. Una frase di testo resta regular: la gerarchia la fanno corpo e colore.

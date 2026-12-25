@@ -61,7 +61,7 @@ export class Compito {
     this.partito = false;
     this.acceso = false;   // il modello piccolo: lo dice arturo.json (compito_modello)
     this.davanti = progettoDavanti();
-    this.input = TextareaState.new({ value: this.testo, placeholder: "Cosa deve fare Claude?" });
+    this.input = TextareaState.new({ value: this.testo, placeholder: "Cosa c'è da fare?" });
     this.input.set_auto_grow(1, RIGHE_MAX);
     this.input.on("change", (_e, cx) => { this.testo = this.input.value(); this.esci = false; this.at = null; this.battuta = Date.now(); cx.notify(); });
     // a ogni apertura: rileggere keys.json toglie le regole dei mod
@@ -164,8 +164,8 @@ export class Compito {
       const nome = r.tipo === "progetto" ? nomeProgetto(r.slug) : r.tipo === "nuovo" ? `Progetto nuovo: ${r.slug}` : "Senza progetto";
       const proposta = su && this.at === null && r.tipo === "progetto";
       const dopo = r.tipo === "progetto" ? (proposta ? perche[r.perche] ?? "Proposto" : r.slug)
-        : r.tipo === "nuovo" ? (nomeDetto(this.testo) ? (arturo ? "Claude crea scheda e task" : "") : "nome dalle prime parole")
-        : "Claude parte dalla cartella dei progetti";
+        : r.tipo === "nuovo" ? (nomeDetto(this.testo) ? (arturo ? "Arturo crea la scheda e la voce dei todo" : "") : "nome dalle prime parole")
+        : "parte dalla cartella dei progetti";
       return h_flex().id(`compito-r-${r.tipo}-${r.slug || "senza"}`).h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.l).items_center().rounded(RAGGIO.riga).cursor_pointer()
         .when(su, (el) => el.bg(t.selected)).hover((st) => st.bg(t.hover))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())

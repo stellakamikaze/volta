@@ -90,7 +90,7 @@ export class Settimana {
       .child(v_flex().gap(4)
         .child(div().font_family("Arturo Archivo").text_size(19).text_color(t.foreground).child("La settimana"))
         .child(div().whitespace_normal().text_size(13).text_color(t.muted)
-          .child("I progetti da guardare. Fai il punto apre Claude sul progetto e ti dice da dove ripartire.")))
+          .child("I progetti da guardare. Fai il punto apre Arturo sul progetto e ti dice da dove ripartire.")))
       .child(v_flex().id("settimana-elenco").flex_1().min_h(0).overflow_y_scrollbar().child(corpo))
       .child(div().text_size(12).text_color(t.dim).child("Esc chiude"));
   }

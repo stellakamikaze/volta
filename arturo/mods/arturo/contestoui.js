@@ -87,7 +87,7 @@ export class Contesto {
         .child(v_flex().flex_1().min_w(0).gap(4)
           .child(div().id("cx-titolo").truncate().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child(v ? `Contesto di ${v.titolo}` : "Contesto del progetto"))
           .child(div().whitespace_normal().text_size(12.5).text_color(t.muted)
-            .child(v ? `Cosa legge Claude quando apri il progetto, nell'ordine. In tutto: ${v.totale}.` : "Cosa legge Claude quando apri il progetto.")))
+            .child(v ? `Cosa legge Arturo quando apri il progetto, nell'ordine. In tutto: ${v.totale}.` : "Cosa legge Arturo quando apri il progetto.")))
         .child(div().id("cx-chiudi").flex_none().p(4).rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
           .on_click(() => this.chiudi())
           .child(svg(ICONA("x")).size(14).text_color(t.muted))))

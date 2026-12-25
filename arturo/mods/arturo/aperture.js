@@ -25,6 +25,10 @@ async function sessioneDi(g) {
   }
 }
 
+// Il nome di una sessione nata senza una richiesta: finché resta quello, daRinominare di sessioni.js dà alla scheda il
+// titolo vero appena c'è (#6973).
+const senzaTitolo = (macchina) => `Richiesta su ${nomeMacchina(macchina)}`;
+
 // Un testo che non è arrivato alla sessione: cosa fare a schermo, il motivo di hc nel registro (#7140).
 function nonScritto(r, poi = "Riprova fra poco.") {
   annota("testo alla sessione", prima(r.stderr) || `uscita ${r.code}`);
@@ -104,7 +108,7 @@ async function apriSpazio(nome, todoScelto) {
     const g = x?.g ?? null;
     if (g) {
       run("tab.select", { id: g.tab });
-      if (statoAgganciata(g) === "blocked") return notify({ title: "Claude aspetta una tua risposta", body: "Rispondi nella sessione, poi riprova.", level: "warning" });
+      if (statoAgganciata(g) === "blocked") return notify({ title: "La sessione aspetta una tua risposta", body: "Rispondi nella sessione, poi riprova.", level: "warning" });
       // la scheda di una sessione appena nata: il testo scritto prima che Claude compaia può perdersi
       if (nuove.some((n) => n.id === g.id)) await aspettaDavanti(g.terminal);
       if (await tornataShell(g)) return;
@@ -113,7 +117,7 @@ async function apriSpazio(nome, todoScelto) {
       return;
     }
     if (a) {
-      if (a.status === "blocked") return notify({ title: "Claude aspetta una tua risposta", body: "Rispondi nella sessione, poi riprova.", level: "warning" });
+      if (a.status === "blocked") return notify({ title: "La sessione aspetta una tua risposta", body: "Rispondi nella sessione, poi riprova.", level: "warning" });
       const r = await hc(["send", a.address, testo]);
       if (r.code !== 0) nonScritto(r);
       return;
@@ -221,7 +225,7 @@ export async function conversazione(nome) {
 // /inizio (21/11/2026: "deve aprire una sessione pulita senza alcun inizio"): /inizio resta ad Apri un
 // progetto, alla tessera di un progetto e a Duplica.
 export async function nuovaScheda() {
-  return nasciSu(dove(), "", progettoDavanti(), "Nuova sessione", null, false, true);
+  return nasciSu(dove(), "", progettoDavanti(), senzaTitolo(dove()), null, false, true);
 }
 
 // Il progetto dello spazio che la persona sta guardando, o null dallo spazio libero o senza spazio.
@@ -343,14 +347,14 @@ export async function compito(x) {
 // dove: "nuova" apre sempre una conversazione nuova; "qui" scrive nella conversazione aperta,
 // e senza conversazione ne apre una; "apri" apre la finestra dei progetti.
 export const SUGGERIMENTI = [
-  { id: "trova", titolo: "Trova i miei progetti", testo: "Claude cerca sul computer le cartelle di lavoro e te le propone come progetti.",
+  { id: "trova", titolo: "Trova i miei progetti", testo: "Arturo cerca sul computer le cartelle di lavoro e te le propone come progetti.",
     prompt: "Trova i miei progetti sul computer e proponimeli. Segui {trova}: la cartella di Arturo è {radice}.", dove: "nuova" },
-  { id: "guidami", titolo: "Cosa faccio adesso?", testo: "Claude guarda il lavoro recente e ti propone da dove partire.", prompt: "/guidami", dove: "qui" },
-  { id: "ricorda", titolo: "Ricordami una cosa", testo: "Un todo nuovo, per te o per Claude, nel progetto giusto.",
+  { id: "guidami", titolo: "Cosa faccio adesso?", testo: "Arturo guarda il lavoro recente e ti propone da dove partire.", prompt: "/guidami", dove: "qui" },
+  { id: "ricorda", titolo: "Ricordami una cosa", testo: "Un todo nuovo, per te o per Arturo, nel progetto giusto.",
     prompt: "Voglio aggiungere un todo. Chiedimi cosa, per quale progetto e chi lo fa.", dove: "qui" },
-  { id: "riprendi", titolo: "Riprendi un progetto", testo: "Scegli fra le tue cartelle: Claude riparte da dove eri rimasto.", dove: "apri" },
-  { id: "fine", titolo: "Chiudi la giornata", testo: "Claude salva il punto, aggiorna i todo e ti dice cosa resta.", prompt: "/fine", dove: "qui" },
-  { id: "diagnosi", titolo: "Controlla che Arturo funzioni", testo: "Claude prova la configurazione e ti dice se c'è qualcosa da sistemare.", prompt: "/diagnosi", dove: "nuova" },
+  { id: "riprendi", titolo: "Riprendi un progetto", testo: "Scegli fra le tue cartelle: si riparte da dove eri rimasto.", dove: "apri" },
+  { id: "fine", titolo: "Chiudi la giornata", testo: "Arturo salva il punto, aggiorna i todo e ti dice cosa resta.", prompt: "/fine", dove: "qui" },
+  { id: "diagnosi", titolo: "Controlla che Arturo funzioni", testo: "Arturo prova la configurazione e ti dice se c'è qualcosa da sistemare.", prompt: "/diagnosi", dove: "nuova" },
 ];
 
 // Esegue un suggerimento: nella conversazione aperta se c'è e non aspetta una risposta, altrimenti in una
@@ -366,7 +370,7 @@ export async function chiedi(sug) {
   // Senza agente di Herdr: la scheda che aggancia una sessione in background, se lo spazio ne ha una.
   const g = a || !s ? null : schedaAgganciata(s);
   if (!a && !g) return nuova(prompt, true);
-  if ((a ? a.status : statoAgganciata(g)) === "blocked") return notify({ title: "Claude aspetta una tua risposta", body: "Rispondi nella conversazione, poi riprova.", level: "warning" });
+  if ((a ? a.status : statoAgganciata(g)) === "blocked") return notify({ title: "La sessione aspetta una tua risposta", body: "Rispondi nella conversazione, poi riprova.", level: "warning" });
   if (!a && (await tornataShell(g))) return;
   const r = await hc(["send", a ? a.address : g.terminal, prompt]);
   if (r.code !== 0) nonScritto(r);
@@ -663,7 +667,7 @@ async function veglia(s, argv, indirizzo, riavviata) {
   try {
     v = await guardaAggancio(s, argv, indirizzo, riavviata);
   } catch (e) {
-    v = { errore: `Claude non si riapre: ${String(e?.message ?? e).slice(0, 160)}.` };
+    v = { errore: `La sessione non si riapre: ${String(e?.message ?? e).slice(0, 160)}.` };
   }
   if (v.errore) {
     segnaAggancio(indirizzo, "fallito");
@@ -676,13 +680,13 @@ async function guardaAggancio(s, argv, indirizzo, riavviata) {
   // `visto`: quando Claude è comparso nella scheda, per l'evento apri (step 5)
   const visto = await aspettaClaude(indirizzo, VEGLIA);
   // la scheda è morta senza mostrare Claude: claude attach non è mai partito (cartella negata, EPERM)
-  if (!visto && morta(indirizzo)) return { errore: "La scheda si è chiusa prima che Claude comparisse: la sessione resta aperta in background." };
+  if (!visto && morta(indirizzo)) return { errore: "La scheda si è chiusa prima che la sessione comparisse: la sessione è ancora viva, aprila dall'elenco." };
   if (!(await nuda(indirizzo))) return visto ? { visto } : {};
-  const fallita = (m) => ({ errore: m?.testo ?? "Claude non resta aperto in questa sessione: riprova, oppure eliminala da Altro." });
+  const fallita = (m) => ({ errore: m?.testo ?? "La sessione non resta aperta: riprova, oppure eliminala da Altro." });
   const m = await perche(s, indirizzo, argv);
   if (riavviata || m?.fermo) return fallita(m);
   const a = await prepara(s);
-  if (a.errore) return { errore: `Claude non si riapre: ${a.errore}.` };
+  if (a.errore) return { errore: `La sessione non si riapre: ${a.errore}.` };
   const r = await rilanciaAggancio(indirizzo, argv);
   if (r.code !== 0) return fallita(m);
   await pausa(VEGLIA);
@@ -761,7 +765,7 @@ export async function nasciSu(macchina, prompt, progetto, nomeScheda = null, cop
     if (nata.attach?.length) {
       // la nascita accende il servizio di Claude su quella macchina: il clic dopo salta prepara (step 5)
       servizioVisto(macchina);
-      const s = { id: nata.id, sessionId: nata.sessionId, nome: nomeScheda ?? progetto ?? (prompt ? pulito(prompt) : `Richiesta su ${nomeMacchina(macchina)}`),
+      const s = { id: nata.id, sessionId: nata.sessionId, nome: nomeScheda ?? progetto ?? (prompt ? pulito(prompt) : senzaTitolo(macchina)),
         progetto, questa: macchina === "qui", host: macchina, attach: nata.attach };
       nate.set(chiaveSessione(s), { s, da: Date.now() });
       if (dietro) {
@@ -824,10 +828,10 @@ export function inNascita(macchina, ora = Date.now()) {
 
 // Duplica e Fork del menu di una sessione (#5291), sulla macchina della sessione e non su "Nasce su":
 // la copia sta accanto all'originale, nella sua cartella e nel suo progetto. Duplica nasce vuota; Fork
-// porta la conversazione (serve il sessionId di adesso, non l'id del lavoro) e si chiama "<titolo> (fork)".
+// porta la conversazione (serve il sessionId di adesso, non l'id del lavoro) e si chiama "<titolo> (copia)".
 export function copiaSessione(s, verbo) {
   const fork = verbo === "fork";
-  return nasciSu(s.host ?? "qui", "", s.progetto ? String(s.progetto) : null, fork ? titoloFork(s).slice(0, 40) : "Nuova sessione",
+  return nasciSu(s.host ?? "qui", "", s.progetto ? String(s.progetto) : null, fork ? titoloFork(s).slice(0, 40) : senzaTitolo(s.host ?? "qui"),
     { verbo: fork ? "fork" : "duplica", sessionId: s.sessionId, cartella: s.cartella || null, titolo: fork ? titoloFork(s) : null });
 }
 

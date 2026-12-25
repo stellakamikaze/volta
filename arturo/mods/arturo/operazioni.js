@@ -100,7 +100,7 @@ export function frasiRinomina(righe) {
     if (chiave === "riga di stato") return v === "sì" ? "La riga di stato passa al nome nuovo" : null;
     if (chiave === "handoff") {
       const k = /^(\d+)/.exec(v)?.[1] ?? "0";
-      return k === "0" ? null : `${k} handoff ${n(k, "va", "vanno")} nella cartella del nome nuovo`;
+      return k === "0" ? null : `${k} ${n(k, "appunto", "appunti")} delle sessioni ${n(k, "passa", "passano")} al nome nuovo`;
     }
     if (chiave === "scheda") {
       if (!v || v === "nessuna") return null;

@@ -18,7 +18,7 @@ export const DOMANDA = [
 export const PARTE = [
   "un numero casuale, creato dopo il tuo sì e diverso da quello di Arturo",
   "il giorno, mai l'ora",
-  "la versione dell'app e quella del mod",
+  "la versione dell'app e quella della sua interfaccia",
   "il sistema: macOS, Windows o Linux",
   "se su questo computer c'è Arturo, e se manda i suoi dati",
   "quanti gesti fai in Volta, in fasce: nessuno, fino a 5, fino a 20, oltre",

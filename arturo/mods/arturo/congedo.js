@@ -131,7 +131,7 @@ export const congedo = {
     if (ora.length > SPARITE_MAX) {
       this.troppe = (this.troppe ?? 0) + 1;
       if (this.troppe < 3) return;
-      notify({ title: `${ora.length} schede chiuse insieme`, body: "Le sessioni restano aperte in background: per chiuderle usa Chiudi dal menu di ognuna.", level: "info" });
+      notify({ title: `${ora.length} schede chiuse insieme`, body: "Le sessioni sono ancora vive: per chiuderle usa Chiudi dal menu di ognuna.", level: "info" });
       ora.length = 0;
     }
     this.troppe = 0;

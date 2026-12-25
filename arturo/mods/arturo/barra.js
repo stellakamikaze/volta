@@ -134,7 +134,7 @@ export class Barra {
   avvisaSenza() {
     if (this.dettoSenza) return;
     this.dettoSenza = true;
-    notify({ title: "Volta non trova Arturo", body: "Apro una sessione nuova. I progetti e le cose da fare compaiono quando Arturo è installato su questa macchina.", level: "info" });
+    notify({ title: "Volta non trova Arturo", body: "Apro una sessione nuova. I progetti e i todo compaiono quando Arturo è installato su questa macchina.", level: "info" });
   }
 
   // Un comando lungo (una nascita, lo scatto della finestra per una nota) parte e il ciclo non lo
@@ -183,7 +183,7 @@ export class Barra {
     else if (c === "doppioni-scartate") apriDoppioni(true);
     else if (c === "doppioni-riprendi") { const x = leggiScartaDoppione(arg); if (x) this.lungo(c, cx, () => riprendiDoppione(chiaveCoppia(x.a, x.b))); }
     // i gesti fatti coi todo e la memoria di Arturo, senza la sua CLI (F5 del piano, #6827): lo dice
-    else if (CHIEDONO_ARTURO.has(c) && !conArturo(shared("arturo.capacita"))) notify({ title: "Questo gesto chiede Arturo", body: "Volta funziona anche senza: todo, progetti e contesto arrivano con Arturo installato.", level: "info", timeout: 4000 });
+    else if (CHIEDONO_ARTURO.has(c) && !conArturo(shared("arturo.capacita"))) notify({ title: "Questo comando chiede Arturo", body: "Volta funziona anche senza: todo, progetti e contesto arrivano con Arturo installato.", level: "info", timeout: 4000 });
     else if (c === "chiedi") apriSuggerimenti();
     else if (c === "suggerimento") { const s = SUGGERIMENTI.find((x) => x.id === arg); if (s) this.lungo(c, cx, () => esegui(s)); }
     else if (c === "settimana") apriRevisione();
@@ -196,7 +196,7 @@ export class Barra {
     else if (c === "dove") setShared("arturo.dove", arg);
     else if (c === "nota") this.lungo(c, cx, () => apriNota(arg));
     else if (c === "note") apriElenco();
-    else if (c === "versione") { const m = shared("arturo.mod"); notify({ title: rigaMod(m)?.testo ?? "Il mod non ha una versione", body: (m?.programmi?.app?.esito === "ricompila" ? m.programmi.app.motivo : null) ?? m?.motivo ?? `Ultimo controllo: ${m?.esito ?? "mai"}.`, level: "info" }); }
+    else if (c === "versione") { const m = shared("arturo.mod"); notify({ title: rigaMod(m)?.testo ?? "Volta non ha ancora una versione", body: (m?.programmi?.app?.esito === "ricompila" ? m.programmi.app.motivo : null) ?? m?.motivo ?? `Ultimo controllo: ${m?.esito ?? "mai"}.`, level: "info" }); }
     else if (c === "gruppi") setShared("arturo.volta.gruppi", arg);
     else if (c === "movimento") giraMovimento(arg);
     else if (c === "muto") giraMuto(arg);
@@ -344,7 +344,7 @@ export class Barra {
     else if (this.vista === null && !this.errore && !v) vuoto = div().id("progetti-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s + 2).text_size(TESTO.corpo).text_color(t.muted).child("Leggo i tuoi progetti…");
     else if (!quanti && this.vista !== null) vuoto = v_flex().px(MARGINE).gap(SPAZIO.l)
       .child(div().px(4).text_size(13).text_color(t.muted).whitespace_normal()
-        .child(this.errore ? NON_LEGGO : "Non hai ancora progetti. Claude può cercarli sul tuo computer e proporteli."))
+        .child(this.errore ? NON_LEGGO : "Non hai ancora progetti. Arturo può cercarli sul tuo computer e proporteli."))
       .when(!this.errore, (el) => el.child(pulsante("trova", "search", "Trova i miei progetti", () => esegui(SUGGERIMENTI[0]), true)));
     // In cima (fase 4 del piano di design, #5371): il campo "Cerca o chiedi" apre la ricerca (⌘K), che trova
     // sessioni e progetti e manda anche una richiesta scritta; accanto, Nuova richiesta come icona. "Apri un

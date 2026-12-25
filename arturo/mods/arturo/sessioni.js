@@ -228,8 +228,8 @@ export function senzaArturo(prompt) {
 // I testi di Chiudi (menu, xRiga, rapidiRiga, pulsanti della Coda, avviso di vista.js) senza Arturo non
 // promettono /fine: la chiusura ferma la sessione e la conversazione resta. Con Arturo restano com'erano.
 export const TESTI_SENZA_FINE = { "Chiudi con /fine": "Chiudi",
-  "Chiudi: Claude salva con /fine, poi la sessione si ferma": "Chiudi: la sessione si ferma, la conversazione resta",
-  "Chiusa: Claude salva con /fine, poi si ferma.": "Chiusa: la sessione si ferma, la conversazione resta." };
+  "Chiudi: Arturo salva con /fine, poi la sessione si ferma": "Chiudi: la sessione si ferma, la conversazione resta",
+  "Chiusa: Arturo salva con /fine, poi si ferma.": "Chiusa: la sessione si ferma, la conversazione resta." };
 const testoSenzaFine = (x) => TESTI_SENZA_FINE[x] ?? x;
 export function chiudiCon(voci, capacita) {
   if (conArturo(capacita)) return voci;
@@ -249,6 +249,10 @@ export const vociCon = (voci, capacita, chiave = "") => (voci ?? []).filter((v) 
   && (v?.verbo !== "elimina" || sa(capacita, "elimina"))
   && (v?.verbo !== "contesto" || conArturo(capacita))
   && (v?.verbo !== "rinomina" || sa(capacita, "rinomina")));
+
+// Il nome dell'assistente nei testi (#7138, 25/12/2026): Arturo per chi ce l'ha, Claude per chi usa Volta da sola. Resta
+// "Claude Code" dove si parla del programma. Le parti che chiedono Arturo (Da fare, la checklist) lo scrivono e basta.
+export const assistente = (capacita) => (conArturo(capacita) ? "Arturo" : "Claude");
 
 // Un lavoro lasciato in corso: Claude aspetta l'esito di qualcosa che gira da solo (un comando in
 // background, un altro agente) e riprenderà da sé. Una sessione così non va chiusa, anche se tace.
@@ -663,7 +667,7 @@ export function giudiceDaRimettere(voluto, macchine) {
 export function scriviA(r, s, schede = 0) {
   if (!r || r.vista !== "sessione" || !s) return { errore: "questa riga non è una sessione" };
   if (r.vecchia || s.vecchia) return { errore: `${s.macchina ?? "la sua macchina"} non risponde` };
-  if (fase(s) === "attiva" && !(Number(schede) > 0)) return { errore: "lavora in background: aprila e scrivi nella sua scheda" };
+  if (fase(s) === "attiva" && !(Number(schede) > 0)) return { errore: "sta lavorando: aprila e scrivi nella sua scheda" };
   return { chiave: r.sessione };
 }
 // Cosa fa un tasto sulla riga `c` dell'Orchestratore. Una riga di sessione o di permesso si apre con Invio o T;
@@ -934,8 +938,8 @@ export const LETTURA_UF_MS = 5 * 60 * 1000;
 // scrive i giudizi delle sessioni in carte-uf.json (`giudizi`, per "s:<sessionId>", con l'istante della carta
 // giudicata). conCapo mette il giudizio solo sulla stessa carta: una
 // carta nuova della sessione aspetta il giro dopo. Una carta reversibile, che non sia di quelle che solo
-// la persona fa, ha "Lascia a Claude" come prima opzione; il segno non agisce da solo.
-export const LASCIA = "Lascia a Claude";
+// la persona fa, ha "Lascia ad Arturo" come prima opzione; il segno non agisce da solo.
+export const LASCIA = "Lascia ad Arturo";
 export const TESTO_LASCIA = "Scegli tu e vai avanti: il passo è reversibile. Fallo e riportalo come fatto.";
 export const idCapo = (c) => `s:${c?.sessionId ?? ""}`;
 export function conCapo(lista, d) {
@@ -953,7 +957,7 @@ export function conCapo(lista, d) {
       ...(reversibile ? { opzioni: [LASCIA, ...oo.filter((o) => o !== LASCIA)].slice(0, CODA_OPZIONI) } : {}) };
   });
 }
-// Il testo che arriva alla sessione: "Lascia a Claude" diventa l'istruzione intera. Le opzioni delle carte le
+// Il testo che arriva alla sessione: "Lascia ad Arturo" diventa l'istruzione intera. Le opzioni delle carte le
 // scrive Claude (F8, #6905, 30/11/2026): i caratteri di controllo diventano spazi, come in nomeNuovo, e un testo
 // che comincia con / o ! prende davanti "Risposta: ". Senza, un'opzione "/clear" lanciava il comando nella
 // sessione e "!rm" passava alla shell. Il prefisso è una parola e non uno spazio: Claude Code può togliere gli
@@ -2565,8 +2569,8 @@ export function azioni(s) {
 }
 
 // Il menu del tasto destro su una sessione (#5291), in tre gruppi (menusessione.js). Primo: Apri è il
-// clic; Duplica ne apre una nuova e vuota nella stessa cartella, sulla stessa macchina, nello stesso
-// progetto; Fork ne apre una con una copia della conversazione; "Sposta in un progetto…" è il taglia e
+// clic; "Nuova richiesta qui" (verbo duplica) ne apre una nuova e vuota nella stessa cartella, sulla stessa macchina, nello
+// stesso progetto; "Copia la conversazione" (verbo fork) ne apre una con una copia della conversazione; "Sposta in un progetto…" è il taglia e
 // incolla (12/11/2026: "tagliare"), il dialogo di cambio.js (#5292). Secondo: Rinomina e il
 // contesto del progetto (contestoui.js), se la sessione ne ha uno. Terzo: Chiudi (/fine, poi stop, come
 // ⌘W) e i gesti di "Altro", senza Ferma: qui la ferma Chiudi. Un'interattiva non ha un lavoro in
@@ -2578,7 +2582,7 @@ export function menu(s) {
   if (s?.vecchia) return s.tipo === "background" && !chiusa(s)
     ? [{ verbo: "riprendi", testo: "Riprendi su…" }, { verbo: "chiudi", testo: "Chiudi con /fine" }] : [];
   if (!s) return [];
-  const out = [{ verbo: "apri", testo: "Apri" }, { verbo: "duplica", testo: "Duplica" }, { verbo: "fork", testo: "Fork" },
+  const out = [{ verbo: "apri", testo: "Apri" }, { verbo: "duplica", testo: "Nuova richiesta qui" }, { verbo: "fork", testo: "Copia la conversazione" },
     { verbo: "progetto", testo: "Sposta in un progetto…" }];
   // Sposta su… (12/11/2026): la stessa conversazione su un'altra macchina, col popup di sposta.js. Solo in
   // background; il menu la toglie se Volta non conosce altre macchine (menusessione.js).
@@ -2603,7 +2607,7 @@ export function xRiga(s) {
   if (!s || s.tipo !== "background" || (s.vecchia && chiusa(s))) return null;
   const rm = azioni(s).find((a) => a.verbo === "rm");
   if (rm) return { ...rm, aiuto: "Elimina la sessione" };
-  return { verbo: "chiudi", testo: "Chiudi", aiuto: "Chiudi: Claude salva con /fine, poi la sessione si ferma" };
+  return { verbo: "chiudi", testo: "Chiudi", aiuto: "Chiudi: Arturo salva con /fine, poi la sessione si ferma" };
 }
 
 // I gesti che stanno solo nel menu: lavorano sulla riga, senza aprire il riquadro di "Altro".
@@ -2831,7 +2835,7 @@ export function leggiCompito(c, noti = NOTI) {
 export const avvisoAttesa = (prima) => "Parte quando è nata la sessione di prima."
   + (prima > 1 ? ` Prima partono altre ${prima} richieste.` : prima === 1 ? " Prima parte un'altra richiesta." : "");
 // L'avviso dopo Invio: dove è nata la sessione che lavora dietro.
-export const avvisoCompito = (progetto, macchina) => `${progetto || "Senza progetto"} · ${macchina}. Claude ci lavora: la trovi nell'elenco e nel Direttore.`;
+export const avvisoCompito = (progetto, macchina) => `${progetto || "Senza progetto"} · ${macchina}. La trovi nell'elenco a sinistra.`;
 // Il primo messaggio della sessione nata da ⌘N. `conTasks`: l'Arturo di questa macchina ha la skill dei task
 // (capacita.tasks di config()); senza, un progetto nuovo è la sua cartella (#6217).
 export function promptCompito(x, conTasks = true) {
@@ -2926,8 +2930,8 @@ export function arrivoTrascino(t, g, modo) {
   return progettoNuovo(g.chiave) || null;
 }
 
-// Il nome della copia di una conversazione: "<titolo> (fork)", entro i 60 caratteri di un titolo.
-export const titoloFork = (s) => `${titolo(s).slice(0, 53).trim()} (fork)`;
+// Il nome della copia di una conversazione: "<titolo> (copia)", entro i 60 caratteri di un titolo.
+export const titoloFork = (s) => `${titolo(s).slice(0, 52).trim()} (copia)`;
 
 // L'Anteprima di una sessione senza aprirla (#5240): l'ultima risposta e l'ultima azione che la sonda
 // legge dalla trascrizione (campi risposta e azione), come blocchi { etichetta, righe } da mandare a
@@ -3020,37 +3024,37 @@ export function statiCorti(dati) {
 }
 
 // La versione del mod nel menu di "Impostazioni" (shared arturo.mod, lo scrive controllaMod di volta.js; la disegna Impostazioni di comuni.js):
-// "mod abc1234 · 09:52", l'ora dell'ultima installazione (col giorno se non è oggi). Dopo un giorno
+// "versione abc1234 · 09:52", l'ora dell'ultima installazione (col giorno se non è oggi). Dopo un giorno
 // senza riuscire a controllare lo dice, col motivo; così un plugin di Arturo bloccato perché forse manomesso. Dal 13/11 la riga sta nel menu di Impostazioni, e il piede ne mostra solo il pallino (#5371).
 export function rigaMod(m, adesso = Date.now()) {
   if (!m?.corta) return null;
   const due = (n) => String(n).padStart(2, "0");
   // Un aggiornamento di Arturo fermato per una possibile compromissione (volta_mod.py programmi): non si riprova da solo.
   const plugin = m.programmi?.plugin;
-  if (plugin?.esito === "compromesso") return { testo: `mod ${m.corta} · Arturo non si aggiorna`, avviso: plugin.motivo || "possibile compromissione: non aggiornare e segnalalo" };
+  if (plugin?.esito === "compromesso") return { testo: `versione ${m.corta} · Arturo non si aggiorna`, avviso: plugin.motivo || "possibile compromissione: non aggiornare e segnalalo" };
   // Un mod nuovo senza la firma di Volta (#6244, volta_mod.py scarica): resta quello installato.
-  if (m.esito === "compromesso") return { testo: `mod ${m.corta} · non si aggiorna`, avviso: `possibile compromissione: ${m.motivo || "il mod nuovo non ha la firma di Volta"}. Non installarlo a mano e segnalalo` };
+  if (m.esito === "compromesso") return { testo: `versione ${m.corta} · non si aggiorna`, avviso: `possibile compromissione: ${m.motivo || "la versione nuova non ha la firma di Volta"}. Non installarlo a mano e segnalalo` };
   if (m.esito === "errore" && m.giu_da && adesso / 1000 - m.giu_da > 86400) {
     const giorni = Math.floor((adesso / 1000 - m.giu_da) / 86400);
-    return { testo: `mod ${m.corta} · non controllo da ${giorni} ${giorni === 1 ? "giorno" : "giorni"}`, avviso: m.motivo ?? "" };
+    return { testo: `versione ${m.corta} · non controllo da ${giorni} ${giorni === 1 ? "giorno" : "giorni"}`, avviso: m.motivo ?? "" };
   }
   // Il mod nuovo bocciato dal controllo dell'app da più di un giorno (#7506): prima la riga era quella di un mod a
   // posto. Vale anche se l'ultimo giro è caduto per altro (rete, Volta al lavoro): lì `motivo` non parla del rifiuto.
   if (m.rifiutata_da && adesso / 1000 - m.rifiutata_da > 86400) {
-    return { testo: `mod ${m.corta} · il mod nuovo non si carica`, avviso: (m.esito === "rifiutato" && m.motivo) || "l'app installata non accetta il mod nuovo" };
+    return { testo: `versione ${m.corta} · quella nuova non si carica`, avviso: (m.esito === "rifiutato" && m.motivo) || "l'app installata non accetta la versione nuova" };
   }
   // Il core di Herdr che macOS non lascia aggiornare all'agente del core (volta_mod.py core, #6466): serve il
   // gesto in Gestione app. Dopo "non controllo da N giorni": con il controllo fermo l'esito del core è vecchio.
   const core = m.programmi?.core;
-  if (core?.esito === "serve Gestione app") return { testo: `mod ${m.corta} · il core non si aggiorna`, avviso: core.motivo || GESTO_CORE };
+  if (core?.esito === "serve Gestione app") return { testo: `versione ${m.corta} · una parte non si aggiorna`, avviso: core.motivo || GESTO_CORE };
   // Su Windows l'app non si aggiorna da sola (volta_mod.py app_windows, #6423): se il canale ha una versione
   // più nuova di `herdr-app --version`, la riga lo dice. Niente avviso rosso: serve una ricompilazione, non un allarme.
-  if (m.programmi?.app?.esito === "ricompila") return { testo: `mod ${m.corta} · Volta da ricompilare` };
-  if (!m.installato) return { testo: `mod ${m.corta}` };
+  if (m.programmi?.app?.esito === "ricompila") return { testo: `versione ${m.corta} · Volta da ricompilare` };
+  if (!m.installato) return { testo: `versione ${m.corta}` };
   const d = new Date(m.installato * 1000);
   const oggi = new Date(adesso);
   const giorno = d.toDateString() === oggi.toDateString() ? "" : `${d.getDate()}/${d.getMonth() + 1} `;
-  return { testo: `mod ${m.corta} · ${giorno}${due(d.getHours())}:${due(d.getMinutes())}` };
+  return { testo: `versione ${m.corta} · ${giorno}${due(d.getHours())}:${due(d.getMinutes())}` };
 }
 
 // Il gesto che sblocca l'aggiornamento del core sul Mac (#6466), se l'esito non porta il suo motivo.
@@ -3063,7 +3067,7 @@ export function avvisoCore(programmi, detto) {
   if (c?.esito !== "serve Gestione app") return null;
   const verso = String(c.verso ?? "");
   if (verso === detto) return null;
-  return { verso, notifica: { title: "Il core di Volta non si aggiorna", body: c.motivo || GESTO_CORE, level: "warning" } };
+  return { verso, notifica: { title: "Una parte di Volta non si aggiorna", body: c.motivo || GESTO_CORE, level: "warning" } };
 }
 
 // Le animazioni delle righe (#5410). Le sessioni nuove fra due letture: entrano in dissolvenza. Alla prima
@@ -3098,7 +3102,7 @@ export const ritardo = (i) => Math.min(i * SCALA_MS, SCALA_MAX);
 // (11/12/2026): il turno si interrompe e riprende di là.
 export function nonSiSposta(s) {
   if (!s) return "Nessuna sessione in questa scheda.";
-  if (s.tipo !== "background") return "Si spostano solo le sessioni in background, non quelle aperte in un Terminale.";
+  if (s.tipo !== "background") return "Questa sessione gira in un Terminale fuori da Volta: da qui non si sposta.";
   return null;
 }
 
@@ -3158,14 +3162,14 @@ export const vociRipartenza = (r) => (Array.isArray(r?.filoni) ? r.filoni : []).
 // progetto della sessione (`vista`: l'uscita di `arturo todo --progetto X --json`, la stessa del pannello Da
 // fare), divisi per chi agisce e numerati da 1. Ogni voce con un ID si lega al todo della vista (`todo`): da lì
 // vengono titolo esatto e chi lo fa, che servono ai gesti. Torna { fonte, filoni, partenza } o null.
-export const GRUPPI_CHECKLIST = [["tu", "Tocca a te"], ["decidi", "Decidi tu"], ["io", "Ci pensa Claude"], ["fermo", "Fermi"]];
-// Il testo della checklist senza voci (12/12/2026). Prima restava "Leggo i task del progetto…" per sempre anche
+export const GRUPPI_CHECKLIST = [["tu", "Tocca a te"], ["decidi", "Decidi tu"], ["io", "Ci pensa Arturo"], ["fermo", "Fermi"]];
+// Il testo della checklist senza voci (12/12/2026). Prima restava "Leggo i todo del progetto…" per sempre anche
 // a lettura finita: progetto senza task aperti o errore di arturo todo. `letta`: il progetto della lettura finita.
 export function checklistVuota(progetto, letta, errore) {
   if (!progetto) return "Questa sessione non ha un progetto né una ripartenza di /inizio.";
-  if (letta !== progetto) return "Leggo i task del progetto…";
+  if (letta !== progetto) return "Leggo i todo del progetto…";
   if (errore) return "Non riesco a leggere i todo adesso.";
-  return `Nessun task aperto in ${nomeProgetto(progetto)}.`;
+  return `Nessun todo aperto in ${nomeProgetto(progetto)}.`;
 }
 export function listaChecklist(ripartenza, vista) {
   const todi = new Map();
@@ -3198,8 +3202,9 @@ export function riportaScelte(prima, dopo, vecchie = {}) {
 }
 
 // I gesti di una riga, oltre alla casella "lavoraci adesso": l'etichetta e la parola nel testo per la sessione.
-// "chi" passa il task a Claude, o alla persona se è già di Claude.
-export const GESTI_CHECKLIST = [["fatto", "Già fatto", "Già fatto"], ["scarta", "Scarta", "Scartati"], ["rimanda", "Rimanda", "Rimandati"], ["chi", "A Claude", "A Claude"]];
+// "chi" passa il todo ad Arturo, o alla persona se è già suo. Nel testo per la sessione resta "A Claude": lo legge
+// shared/inizio-risposta.md di Arturo.
+export const GESTI_CHECKLIST = [["fatto", "Già fatto", "Già fatto"], ["scarta", "Scarta", "Scartati"], ["rimanda", "Rimanda", "Rimandati"], ["chi", "Ad Arturo", "A Claude"]];
 export const etichettaGesto = (g, v) => (g === "chi" && v?.todo?.chi === "io" ? "A te" : GESTI_CHECKLIST.find((x) => x[0] === g)?.[1] ?? "");
 
 // Il testo che torna alla sessione. `lista`: quella di listaChecklist, oppure la sola ripartenza (le prove di
