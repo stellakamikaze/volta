@@ -2228,9 +2228,9 @@ def scenario_base(b: Banco) -> None:
 
 # S17 e S18: le sessioni finte di un progetto solo loro, coi campi che ogni prova chiede.
 def semina_sessioni(c: dict, progetto: str, voci: dict) -> None:
-    togli_gruppo(c, GRUPPO)
     ora = time.time()
-    with open(c["nascite"], "a", encoding="utf-8") as f:
+    # al posto di quelle degli scenari prima: nel giro intero la colonna passa l'altezza della finestra (togli_gruppo)
+    with open(c["nascite"], "w", encoding="utf-8") as f:
         for i, (ident, (titolo, campi)) in enumerate(voci.items()):
             f.write(json.dumps({"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora + i)), "id": ident, "sessionId": "56260000-0000-4000-8000-%s" % ident.ljust(12, "0"),
                                 "macchina": "qui", "progetto": progetto, "prompt": titolo, "sessione": {"stato": "lavora", **campi}}, ensure_ascii=False) + "\n")
@@ -2248,7 +2248,6 @@ def scenario_luogo(b: Banco) -> None:
     if uguali.get("luogo") is not None:
         raise Errore("S17: due sessioni sullo stesso ramo e in alto si legge %s" % uguali["luogo"])
     b.scatto("stesso-ramo")
-    togli_gruppo(b.c, "tinte")
     semina_sessioni(b.c, "tinte", {"pvL17115": ("Provo i colori", luogo("colori")),
                                    "pvL27115": ("Provo le forme", luogo("forme", "/lavoro/tinte/.claude/worktrees/forme-nuove"))})
     b.aspetta(lambda: (shared_di(b.c, "arturo.volta.davanti") or {}).get("luogo") == "ramo colori", "il ramo in alto", 45)
