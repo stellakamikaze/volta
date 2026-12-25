@@ -42,24 +42,35 @@ export async function spostaSessione(s, macchina, dormi = null) {
   // spostamento non va, la scheda si riapre sulla sessione rimasta qui. Si staccano anche gli agganci di
   // questa macchina fuori dalle schede (hc run, una finestra del Terminale): stacca() dopo chiudiSchede,
   // perché altrove() vede quei terminali solo quando la sessione non ha più schede.
+  // Prima di chiudere, lo spostamento va in volo.json (#7080, 25/12/2026): una ricarica del mod fra la chiusura
+  // e la risposta di exec lasciava la sessione senza scheda, qui o di là. `partito: false`, qui e nel file
+  // d'esito, dice che volta_sposta.py non è ancora partito: appena parte riscrive il file d'esito.
   const schede = schedeDi(s).map((t) => t.address);
+  const k = nomeSposta(s), ora = Date.now();
+  if (await scriviFile(file, () => JSON.stringify({ finito: false, partito: false })))
+    await cambiaVolo((d) => { d[k] = { s, macchina, file, dal: ora, chiuse: schede.length, preso: ora, partito: false }; });
   const chiuse = chiudiSchede(s);
   const staccati = stacca(s);
   await traccia("inizio", { da: s.host ?? "qui", a: macchina, id: s.id, attach: s.attach ?? null, schede, chiuse, staccati });
   // la scheda che guardi a schede chiuse: la scheda d'arrivo viene davanti solo se resti lì (apriSessione)
   const fuoco = davantiOra();
+  const nonPartito = async (r) => {
+    const x = await fineSposta(s, macchina, r, chiuse, { fuoco });
+    await togliVolo(k);
+    return x;
+  };
   let r;
   try {
     r = esito(await exec(c.arturo[0], [...argv, ...(s.progetto ? ["--progetto", String(s.progetto)] : []),
       "--titolo", titolo(s).slice(0, 60), "--esito", file], { timeout: tettoDi("sposta") }));
   } catch (e) {
     // exec è caduto dopo aver forse lanciato lo spostamento: non si sa dove sia la sessione (nonSiSa)
-    return fineSposta(s, macchina, { errore: `non riesco a far partire lo spostamento su ${nomeMacchina(macchina)} (${String(e?.message ?? e).slice(0, 80)})`, nonSiSa: true }, chiuse, { fuoco });
+    return nonPartito({ errore: `non riesco a far partire lo spostamento su ${nomeMacchina(macchina)} (${String(e?.message ?? e).slice(0, 80)})`, nonSiSa: true });
   }
   await traccia("avvio", { risposta: r });
-  if (!r.avviato) return fineSposta(s, macchina, r, chiuse, { fuoco });
+  if (!r.avviato) return nonPartito(r);
   const v = { s, macchina, file, dal: Date.now(), chiuse, fuoco };
-  await cambiaVolo((d) => { d[nomeSposta(s)] = { ...v, preso: Date.now() }; });
+  await cambiaVolo((d) => { d[k] = { ...v, preso: Date.now() }; });
   return attendiSposta(v, dormi);
 }
 
@@ -68,7 +79,18 @@ export async function spostaSessione(s, macchina, dormi = null) {
 // chiusa. `v`: la voce di volo.json. Torna come spostaSessione.
 export async function riprendiSposta(v, dormi = null) {
   await tracciaSposta(v.s, "ripresa", { a: v.macchina, dal: v.dal, chiuse: v.chiuse ?? 0 });
+  if (v.partito === false && !(await partito(v.file))) {
+    const x = await fineSposta(v.s, v.macchina, { errore: "Volta si è ricaricata prima di cominciare: è rimasta dov'era, riprova" }, v.chiuse, { dietro: true });
+    await togliVolo(nomeSposta(v.s));
+    return x;
+  }
   return attendiSposta(v, dormi);
+}
+
+// volta_sposta.py è partito? Il file d'esito non è più quello scritto da spostaSessione. Un file che non si legge
+// vale come partito: riaprire la scheda di partenza di una sessione già di là la terrebbe viva su due macchine.
+async function partito(file) {
+  try { return JSON.parse(await readTextFile(file))?.partito !== false; } catch { return true; }
 }
 
 // Gli spostamenti in volo di questa macchina: le voci di volo.json, rotte comprese (le scarta chi chiama).
@@ -84,22 +106,27 @@ export const togliVolo = (k) => cambiaVolo((d) => { delete d[k]; });
 
 const fileVolo = () => `${cacheVolta()}/sposta/volo.json`;
 
-// Cambia volo.json con `f(d)`, solo se il file è ancora quello letto: un'altra copia del mod può scrivere
-// in mezzo. Tre tentativi; false se non ci è riuscita (lo spostamento va avanti lo stesso).
-async function cambiaVolo(f) {
+// Scrive `file` col testo che `f(prima)` ricava da quello di adesso (null se manca), solo se nel frattempo non è
+// cambiato: un'altra copia del mod può scrivere in mezzo. Tre tentativi; false se non ci è riuscita.
+async function scriviFile(file, f) {
   for (let i = 0; i < 3; i++) {
     try {
-      const prima = await readTextFile(fileVolo()).catch(() => null);
-      let d = {};
-      try { d = JSON.parse(prima ?? "{}"); } catch { d = {}; }
-      if (!d || typeof d !== "object" || Array.isArray(d)) d = {};
-      f(d);
-      await writeTextFile(fileVolo(), JSON.stringify(d, null, 1), prima);
+      const prima = await readTextFile(file).catch(() => null);
+      await writeTextFile(file, f(prima), prima);
       return true;
     } catch { /* scritto in mezzo, o la cartella manca: si riprova */ }
   }
   return false;
 }
+
+// Cambia volo.json con `f(d)`; false se non ci è riuscita (lo spostamento va avanti lo stesso).
+const cambiaVolo = (f) => scriviFile(fileVolo(), (prima) => {
+  let d = {};
+  try { d = JSON.parse(prima ?? "{}"); } catch { d = {}; }
+  if (!d || typeof d !== "object" || Array.isArray(d)) d = {};
+  f(d);
+  return JSON.stringify(d, null, 1);
+});
 
 // L'attesa dell'esito di uno spostamento staccato e la sua fine, per spostaSessione e per riprendiSposta.
 // A ogni giro segna `preso` in volo.json (questa copia del mod è viva); la voce si toglie dopo la fine, così
