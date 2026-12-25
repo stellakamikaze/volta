@@ -72,7 +72,7 @@ export class Compito {
     cx.spawn(async () => {
       try {
         const c = await config();
-        this.py = c.arturo[0];
+        this.py = c.python;
         this.acceso = c.compito_modello === "acceso";
       } catch { /* senza configurazione resta la proposta dalle parole */ }
     });

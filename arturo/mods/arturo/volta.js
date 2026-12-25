@@ -33,10 +33,10 @@ import { normalizza, VERSIONE_SESSIONI } from "./sessioni.js";
 import { uscenti, nascitePerAvviso, congediOrfani, tocca, idsDaRileggere, daRiagganciare, forseNuda, primeNude, uscitaIntatta, passoDavanti, shellPowerShell, daChiudereVuote, schedeSpente, SCHEDA, daAllineare, daRinominare } from "./sessioni.js";
 import { avvisoCore, conAgenti, firmaAgenti, conStatiHook, statiHookVivi } from "./sessioni.js";
 import { LETTURA_UF_MS, gruppiOrchestra } from "./sessioni.js";
-import { apriSessione, spostaScheda, riprendiSu, conArturo } from "./aperture.js";
+import { apriSessione, spostaScheda, riprendiSu } from "./aperture.js";
 import { portaNome, portaInizio, leggiScartate } from "./risposte.js";
 import { scopriScheda } from "./casa.js";
-import { tettoDi, entroDi, appesa, liberaAppese, lascia, dormito, dormitiDa, SPOSTA_MAX_MS, lavoriInCorso, occupatoDa } from "./sessioni.js";
+import { conArturo, tettoDi, entroDi, appesa, liberaAppese, lascia, dormito, dormitiDa, SPOSTA_MAX_MS, lavoriInCorso, occupatoDa } from "./sessioni.js";
 import { congedo, OGNI_ANNULLO, DATI_VECCHI_MS } from "./congedo.js";
 import { codasposta, OGNI } from "./codasposta.js";
 import { giudice } from "./giudice.js";
@@ -225,7 +225,7 @@ export class Volta {
     cx.spawn(async (cx) => {
       // Il Python che installa-herdr.sh ha trovato e scritto in arturo.json: su Windows può essere "python".
       const c = await config();
-      this.py = c.arturo[0];
+      this.py = c.python;
       ridotto(this.py);
       controllaMod(this.py);
       const sc = await script(c);
@@ -582,7 +582,7 @@ export class Volta {
       let r;
       try {
         const c = await config();
-        const prompt = promptRipresa(s, testoHandoff(s, this.dati?.giuDa?.[s.host]), conArturo(c));
+        const prompt = promptRipresa(s, testoHandoff(s, this.dati?.giuDa?.[s.host]), conArturo(c.capacita));
         r = await riprendiSu(macchina, prompt, s.progetto ?? null, `Ripresa: ${titolo(s)}`);
       } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 160) }; }
       lascia(this, "apro", mio, k);

@@ -528,7 +528,7 @@ def casa_di_prova(c: dict) -> None:
         vero = {}
     # Di arturo.json resta solo chi è la persona: niente sorgente del mod, niente canale dell'app, niente
     # generatore di immagini, niente lead. Arturo è quello finto: l'ultima voce finisce in /bin/arturo, perché il
-    # mod riconosce Arturo da lì (conArturo in aperture.js). La sonda è quella finta. Il modello piccolo di ⌘N è
+    # mod legge da lì la cartella e le capacità di Arturo (config() di dati.js). La sonda è quella finta. Il modello piccolo di ⌘N è
     # spento: la prova non chiama nessun modello.
     python, _radice = arturo_vero()
     arturo = {k: vero[k] for k in ("chi",) if k in vero}

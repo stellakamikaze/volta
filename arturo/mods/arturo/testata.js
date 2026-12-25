@@ -185,7 +185,7 @@ export class Stato {
     this.viste = null;      // le risposte di Claude già viste, per nota
     cx.spawn(async (cx) => {
       const c = await config();
-      this.py = c.arturo[0];
+      this.py = c.python;
       this.chi = c.chi;
       this.scelto = c.note_progetto;
       await this.leggi();

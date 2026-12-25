@@ -3,7 +3,6 @@
 // delle sessioni col trascinamento, l'interruttore dei modi, i gruppi e render. Metodi di Volta: volta.js li
 // mette sulla classe.
 
-// conArturo di sessioni.js prende le capacità; quello di aperture.js prende config(), e con le capacità cadeva (#7506)
 import { chiudiCon, conArturo } from "./sessioni.js";
 import { ANNULLA_MS, CAMBIA, GESTI_MAX, RICLIC_MS, SOLO_MENU, anteprima, arrivoTrascino, azioni, chiave, chiusa, corrente, dettaglio, gruppi, inAnnullo, inAttesa, leggiCambio, menu, mia, mosso, mostrate, motoRiga, nomeProgetto, progettiNoti, progettoApribile, progettoDi, sbirciabile, sessioneDavanti, sessioneDi, titolo, xRiga } from "./sessioni.js";
 import { ICONA, capsula, colore, gesto, motoDi, movimento, pericolo, segno, tasti } from "./comuni.js";

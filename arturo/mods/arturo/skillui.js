@@ -43,7 +43,7 @@ export class Skill {
     this.handle = cx.focus_handle();
     cx.spawn(async (cx) => {
       try {
-        const py = (await config()).arturo[0];
+        const py = (await config()).python;
         const r = await exec(py, [`${appHome()}/mods/arturo/volta_skill.py`], { timeout: LEGGI_MS });
         if (r.code !== 0) throw new Error(String(r.stderr ?? "").trim().split("\n").pop() || `uscita ${r.code}`);
         const d = JSON.parse(r.stdout);

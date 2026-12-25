@@ -29,6 +29,10 @@ export async function config() {
     ?? `${home()}/.claude`;
   return {
     arturo,
+    // L'interprete degli script di Volta (volta_sonda.py e gli altri), separato dal comando di Arturo (#6909). È il primo
+    // pezzo di `arturo` quando quello è un Python, come lo scrive installa-herdr.sh. Con {"arturo": ["arturo"]} Volta
+    // lanciava "arturo volta_sonda.py", e l'elenco delle sessioni restava vuoto.
+    python: PYTHON.test(String(arturo[0])) ? arturo[0] : percorsoWindows(home()) ? "python" : "python3",
     radice,
     // Chi usa la finestra (#6217): l'autore delle note e il nome che Claude scrive in "Prossimo passo:".
     // Di serie "tu": il nome vero lo dà la chiave.
@@ -724,7 +728,7 @@ export function stacca(s) {
 export const cartellaHandoff = () => cacheVolta("volta-handoff");
 export const nomeFile = (x) => String(x ?? "").replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "") || "senza-nome";
 export async function creaCartella(cartella, py) {
-  try { await exec(py ?? (await config()).arturo[0], ["-c", "import os,sys; os.makedirs(sys.argv[1], exist_ok=True)", cartella], { timeout: 15000 }); }
+  try { await exec(py ?? (await config()).python, ["-c", "import os,sys; os.makedirs(sys.argv[1], exist_ok=True)", cartella], { timeout: 15000 }); }
   catch (e) { registra("cartella", { esito: "errore", errore: String(e?.message ?? e).slice(0, 120) }); }
 }
 export async function leggiGiu() {
@@ -836,7 +840,7 @@ export function schedeAgganciate(sessioni) {
 export async function congedaSessione(c) {
   const cfg = await config();
   try {
-    const r = await exec(cfg.arturo[0], [cfg.volta, ...entroDi("congeda"), "congeda", c.host ?? "qui", c.id, c.sessionId, ...(c.cartella ? ["--cartella", c.cartella] : []), ...(c.auto ? ["--auto"] : [])], { timeout: tettoDi("congeda") });
+    const r = await exec(cfg.python, [cfg.volta, ...entroDi("congeda"), "congeda", c.host ?? "qui", c.id, c.sessionId, ...(c.cartella ? ["--cartella", c.cartella] : []), ...(c.auto ? ["--auto"] : [])], { timeout: tettoDi("congeda") });
     return esito(r);
   } catch (e) {
     // `irraggiungibile` (#6904): la macchina non ha risposto, /fine non è partito e il congedo riprova
@@ -925,7 +929,7 @@ export async function svuotaRegistro(py) {
 // parte e ogni finestra ha la sua coda, e la barra scrive solo la propria: per questo la riga parte subito.
 export async function annota(dove, errore) {
   registra("errore mostrato", { azione: dove, errore: String(errore?.message ?? errore ?? ""), livello: "errore" });
-  try { await svuotaRegistro((await config()).arturo[0]); } catch { /* senza Python la riga aspetta il giro dopo */ }
+  try { await svuotaRegistro((await config()).python); } catch { /* senza Python la riga aspetta il giro dopo */ }
 }
 
 // L'orologio del mod: cx.sleep del contesto che main.js riceve in init e che vale anche dopo un await
@@ -943,7 +947,7 @@ export async function pausa(ms) {
   }
   try {
     const c = await config();
-    await exec(c.arturo[0], ["-c", "import sys,time;time.sleep(float(sys.argv[1]))", String(ms / 1000)], { timeout: ms + 10000 });
+    await exec(c.python, ["-c", "import sys,time;time.sleep(float(sys.argv[1]))", String(ms / 1000)], { timeout: ms + 10000 });
   } catch (e) { registra("pausa", { esito: "eccezione", errore: String(e?.message ?? e) }); /* senza Python si va avanti senza attesa */ }
 }
 
@@ -1066,7 +1070,7 @@ export function chiudiAltrui(s) {
 export async function cambiaSessione(s, cosa, valore, opzioni = []) {
   const c = await config();
   try {
-    const r = await exec(c.arturo[0], [c.volta, ...entroDi("cambia"), cosa === "nome" ? "rinomina" : "progetto", s.host ?? "qui", s.sessionId, ...opzioni,
+    const r = await exec(c.python, [c.volta, ...entroDi("cambia"), cosa === "nome" ? "rinomina" : "progetto", s.host ?? "qui", s.sessionId, ...opzioni,
       ...(valore ? ["--", valore] : [])], { timeout: tettoDi("cambia") });
     return esito(r);
   } catch (e) {
@@ -1150,7 +1154,7 @@ export const LEGGI_CARTELLE = [
 export async function cartelle() {
   try {
     const c = await config();
-    const r = await exec(c.arturo[0], ["-c", LEGGI_CARTELLE, c.base], { timeout: 15000 });
+    const r = await exec(c.python, ["-c", LEGGI_CARTELLE, c.base], { timeout: 15000 });
     return r.code === 0 ? JSON.parse(r.stdout) : [];
   } catch {
     return [];
@@ -1166,7 +1170,7 @@ export async function cartelle() {
 export async function azioneSessione(s, verbo, { congedo = false } = {}) {
   const c = await config();
   try {
-    const r = await exec(c.arturo[0], [c.volta, ...entroDi(verbo === "respawn" ? "respawn" : "azione"), "azione", s.host ?? "qui", verbo, s.id, ...(congedo ? ["--congedo"] : [])], { timeout: tettoDi(verbo === "respawn" ? "respawn" : "azione") });
+    const r = await exec(c.python, [c.volta, ...entroDi(verbo === "respawn" ? "respawn" : "azione"), "azione", s.host ?? "qui", verbo, s.id, ...(congedo ? ["--congedo"] : [])], { timeout: tettoDi(verbo === "respawn" ? "respawn" : "azione") });
     return esito(r);
   } catch (e) {
     return { errore: `${s.macchina ?? nomeMacchina(s.host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };
@@ -1187,7 +1191,7 @@ export async function contestoProgetto(progetto) {
 export async function prendiCarteUf() {
   try {
     const c = await config();
-    const r = await exec(c.arturo[0], [`${appHome()}/mods/arturo/volta_capo.py`, ...entroDi("capo"), "prendi", c.capo], { timeout: tettoDi("capo") });
+    const r = await exec(c.python, [`${appHome()}/mods/arturo/volta_capo.py`, ...entroDi("capo"), "prendi", c.capo], { timeout: tettoDi("capo") });
     const d = JSON.parse(String(r.stdout ?? "").trim().split("\n").pop() || "null");
     return d && Array.isArray(d.carte) ? d : null;
   } catch {

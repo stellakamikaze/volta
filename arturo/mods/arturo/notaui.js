@@ -100,7 +100,7 @@ export class Nota {
     segui(true);
     cx.spawn(async (cx) => {
       const c = await config();
-      this.py = c.arturo[0];
+      this.py = c.python;
       this.chi = c.chi;
       const s = spaces().find((x) => x.active);
       this.progetto = progettoNota(c.note_progetto, eProgetto(s) ? s.name : null);

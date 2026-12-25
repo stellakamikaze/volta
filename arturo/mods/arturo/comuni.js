@@ -458,7 +458,7 @@ export function apriCompito(testo = "") {
 // (l'id di una nota, dall'elenco) il velo si apre già sulla scheda di quella nota.
 export async function apriNota(apri = null) {
   const cartella = cartellaNota(home());
-  const py = (await config()).arturo[0];
+  const py = (await config()).python;
   let scatto = false;
   try {
     scatto = (await exec(py, ["-c", SCATTA, cartella], { timeout: 30000 })).code === 0;

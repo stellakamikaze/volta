@@ -450,7 +450,7 @@ async function etichetta(t, s) {
 export async function prepara(s, riavvia = false) {
   const c = await config();
   try {
-    const r = await exec(c.arturo[0], [c.volta, ...entroDi(riavvia ? "apri_riavvia" : "apri"), "apri", s.host ?? "qui", s.id, ...(riavvia ? ["--riavvia"] : [])], { timeout: tettoDi(riavvia ? "apri_riavvia" : "apri") });
+    const r = await exec(c.python, [c.volta, ...entroDi(riavvia ? "apri_riavvia" : "apri"), "apri", s.host ?? "qui", s.id, ...(riavvia ? ["--riavvia"] : [])], { timeout: tettoDi(riavvia ? "apri_riavvia" : "apri") });
     const e = esito(r);
     if (!e.errore) servizioVisto(s.host);
     return e;
@@ -731,10 +731,6 @@ async function guardaAggancio(s, argv, indirizzo, riavviata) {
 // sessioni.js), nella cartella del progetto se c'è. Torna { ok, id } o { errore }, come nasciSu.
 export const riprendiSu = (macchina, prompt, progetto, nome) => nasciSu(macchina, prompt, progetto, nome);
 
-// Arturo c'è se arturo.json nomina la sua CLI: allora la ripresa parte da /inizio del progetto (F5: senza
-// Arturo Volta funziona, e il prompt è il solo testo).
-export const conArturo = (c) => c?.capacita?.arturo !== false && (c?.arturo ?? []).some((a) => /(^|[\\/])arturo(\.cmd|\.exe)?$/.test(String(a)));
-
 // Le sessioni appena nate, { chiave: { s, da } }: l'elenco della sonda le porta solo al giro dopo. Fino ad allora il
 // clic sull'avviso "Compito partito" (#7301) e Lavoraci (#7817) le trovano qui, al più per NATA_MS: dopo, una sessione
 // che l'elenco non ha è finita. L'avviso resta PARTITO_MS invece dei 5 s di Herdr.
@@ -782,7 +778,7 @@ export async function nasciSu(macchina, prompt, progetto, nomeScheda = null, cop
     try {
       // TETTI.comandi.nasci (sessioni.js): le attese di volta_sonda.py (macchine, servizio, nascita) più un
       // margine, così Volta non dice "non risponde" mentre la sessione sta ancora nascendo (#5214)
-      nata = esito(await exec(c.arturo[0], args, { timeout: tettoDi("nasci") }));
+      nata = esito(await exec(c.python, args, { timeout: tettoDi("nasci") }));
     } catch (e) {
       registra("nascita", { macchina, ms: Date.now() - t0, esito: "eccezione", errore: String(e?.message ?? e) });
       nata = { errore: `${nomeMacchina(macchina)} non ha risposto in ${Math.round(tettoDi("nasci") / 60000)} minuti: se la sessione è nata, la trovi fra le sessioni` };

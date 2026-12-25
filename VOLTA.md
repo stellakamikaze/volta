@@ -1058,9 +1058,10 @@ Arturo. Senza la variabile lo script fa quello che faceva prima.
   cartella con gli stessi argomenti e la stessa uscita. Così un aggiornamento del plugin non lascia la voce
   puntata a una versione tolta. Se il file manca o la cartella non c'è più, esce diversa da 0 e scrive
   "Arturo non trovato".
-- **Tre vincoli sulla voce.** Comincia col Python, perché il mod lancia i suoi script con `arturo[0]`.
-  Nomina `arturo`, perché `conArturo` di `aperture.js` lo cerca per far partire la ripresa da `/inizio`. Non
-  finisce in `bin/arturo`, perché lì `config()` e `radice_di()` leggerebbero una cartella.
+- **Due vincoli sulla voce.** Comincia col Python, perché il mod lancia i suoi script con quello
+  (`config().python`; se il primo pezzo non è un Python vale `python3`, su Windows `python`, #6909). Non
+  finisce in `bin/arturo`, perché lì `config()` e `radice_di()` leggerebbero una cartella. L'ultimo pezzo,
+  `arturo`, è un segnaposto: il codice lancia ciò che viene dopo.
 - **Niente `radice`.** Non si scrive, e una `radice` di un giro di prima si toglie: la cartella la dà il file
   del plugin, per il mod e per `volta_mod.py`.
 - **Niente proposte.** Le righe `HERDR NASCITA` e `HERDR SERVIZIO` non escono: i loro comandi li conosce
