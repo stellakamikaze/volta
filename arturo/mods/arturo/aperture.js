@@ -439,7 +439,7 @@ function morta(indirizzo) {
 // Sul core di un'altra macchina l'etichetta usa la chiave di là, "qui:<id>" (etichettaVista di sessioni.js):
 // così anche la finestra di quella macchina riconosce la scheda della sua sessione.
 async function etichetta(t, s) {
-  const v = macchinaIndirizzo(t?.address) ? `qui:${s.id}` : chiaveSessione(s);
+  const v = chiaveSessione(macchinaIndirizzo(t?.address) ? { ...s, host: "qui" } : s);
   if (!t || t.labels?.[ETICHETTA] === v) return;
   try { await hc(["label", t.address, `${ETICHETTA}=${v}`]); } catch { /* resta l'argv */ }
 }
@@ -473,7 +473,7 @@ export function servizioVisto(host, ora = Date.now()) {
 // Una sessione di un'altra macchina (#5802, 16/11/2026) apre la scheda in uno spazio di quella macchina, con
 // claude attach in locale (argvRemoto): resta aperta anche a questa macchina spenta, e il telefono la vede.
 // Resta qui con ssh se quella macchina non è fra le macchine di Volta o non risponde, se è Windows, o se
-// non si sa ancora il nome di questa. Torna l'argv che la scheda lancia: lo rilanciano apriSessione e veglia.
+// non si sa ancora il nome di questa. Il terminale lo cerca chi chiama (apriSessione): run() non dice quale ha creato.
 // `qui` (#6686): la scheda resta nello spazio del progetto di questa macchina, con ssh, anche per una sessione
 // di un'altra macchina che risponde: lo chiede il clic sul gruppo del progetto (apriTutte).
 export function aggancia(s, argv, davanti = true, qui = false) {
@@ -491,7 +491,7 @@ export function aggancia(s, argv, davanti = true, qui = false) {
       if (davanti) run("space.select", { id: sp.id });
       run("tab.new", { name: nome, space: sp.id, argv: remoto, ...dietro });
     } else run("space.new", { name: nomeSpazio, machine: s.host, tab: nome, argv: remoto, ...dietro });
-    return remoto;
+    return;
   }
   const sp = s.progetto ? spazio(nomeSpazio) : spaces().find((x) => !x.machine && libero(x.name));
   // una cartella che non c'è più (un worktree tolto) non apre la scheda: la sonda dà la più vicina che c'è (#5669)
@@ -502,7 +502,6 @@ export function aggancia(s, argv, davanti = true, qui = false) {
     if (davanti) run("space.select", { id: sp.id });
     run("tab.new", { name: nome, space: sp.id, folder: cartella, argv: lancia, ...dietro });
   } else run("space.new", { name: nomeSpazio, folder: cartella, machine: "", tab: nome, argv: lancia, ...dietro });
-  return argv;
 }
 
 // L'aggancio da rilanciare nella scheda `indirizzo`: una scheda nel core della macchina della sessione

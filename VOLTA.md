@@ -569,7 +569,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   macchina dove gira la sessione. `arturo/mods/arturo/volta_microfono.py` porta là il microfono di
   questa macchina: ffmpeg lo cattura, ssh lo manda, il ricevitore lo suona in BlackHole 2ch e per la
   durata del ponte mette BlackHole come ingresso predefinito, poi rimette quello di prima. Lo accende
-  `volta.js` (decisioni in `microfono.js`) quando la scheda in primo piano aggancia con ssh una sessione
+  `volta.js` (decisioni in `microfono.js`) quando la scheda in primo piano aggancia una sessione
   di un'altra macchina. Solo fra Mac; la macchina della sessione deve avere BlackHole e ffmpeg.
   La cattura passa da `aresample=async` (`comando_cattura`, 15/11/2026): avfoundation lascia buchi nei
   campioni, il PCM grezzo non porta i tempi, e senza il filtro l'altra macchina suona solo silenzio.
