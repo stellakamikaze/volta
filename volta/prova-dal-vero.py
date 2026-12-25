@@ -1935,6 +1935,7 @@ def scenario_scheda(b: Banco) -> None:
     lascia l'evento nel registro; "Da fare" la mette da parte. In mezzo il tutto schermo (24/12/2026, #7805): una nota
     sulla riga e una generale, la selezione che torna nel pannello, e il testo che la sessione riceve."""
     ricevuto = Path(b.c["cartella"]) / "scheda-ricevuto.txt"
+    togli_gruppo(b.c, GRUPPO)   # se no nel giro intero la sessione nuova è in fondo alla colonna, fuori vista
     ora = time.time()
     with open(b.c["nascite"], "a", encoding="utf-8") as f:
         f.write(json.dumps({"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora)), "id": SCHEDA_ID, "sessionId": SCHEDA_SID,
