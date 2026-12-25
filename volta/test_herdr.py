@@ -27653,7 +27653,7 @@ const stato = (status) => {
   p.init({}, cx);
   p.progetto = "orto"; p.sopra = 1; p.vista = { gruppi: [] };
   const r = p.riga({}, item);
-  return [testi(trovaId(r, "tl-1-testo"))[0], testi(trovaId(r, "l-1"))[0]];
+  return [testi(trovaId(r, "tl-testo-tl-1"))[0], testi(trovaId(r, "l-1"))[0]];
 };
 console.log(JSON.stringify(["working", "done", "blocked", null].map(stato)));
 process.exit(0);
