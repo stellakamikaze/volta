@@ -976,14 +976,20 @@ try:
 except OSError:
     pass
 rotta = nascite()
-# Documenti appeso: al più una prova al minuto, e "da" resta l'ora della prima volta finché dura
+# Documenti appeso: al più una prova al minuto, e "da" resta l'ora della prima volta finché dura. Solo se i progetti
+# o una sessione stanno lì: a chi li tiene altrove la prova apriva da sola il dialogo del permesso (#6897)
 #PERMESSO#
+documenti = os.path.join(casa, "Documents")
+def in_documenti(p):
+    return isinstance(p, str) and (os.path.normpath(os.path.expanduser(p)) + os.sep).startswith(documenti + os.sep)
 fp = os.path.join(radice, "cache", "volta-permesso.json")
-pr = leggi(fp)
-if time.time() - float(pr.get("quando") or 0) > 60:
-    ap = cartella_appesa(os.path.join(os.path.expanduser("~"), "Documents"))
-    pr = {"quando": time.time(), "appesa": ap, "da": (pr.get("da") or time.strftime("%Y-%m-%dT%H:%M:%S")) if ap else None}
-    scrivi(fp, pr)
+pr = {}
+if any(in_documenti(p) for p in [base] + [s.get("cwd") for s in sessioni]):
+    pr = leggi(fp)
+    if time.time() - float(pr.get("quando") or 0) > 60:
+        ap = cartella_appesa(documenti)
+        pr = {"quando": time.time(), "appesa": ap, "da": (pr.get("da") or time.strftime("%Y-%m-%dT%H:%M:%S")) if ap else None}
+        scrivi(fp, pr)
 if pr.get("appesa"):
     rotta = {"rotta": True, "permesso": True, "da": pr.get("da"), "motivo": "Documenti non si legge: " + str(pr["appesa"])}
 if rotta:
