@@ -31,6 +31,9 @@ pub(crate) fn core_update_failed(error: &str) -> String {
     format!("Aggiornamento del core di Volta non riuscito: {error} · {OPEN_UPDATES}")
 }
 
+/// The turn of `volta_turno.rs` never came: the hourly round of the mod is still updating.
+pub(crate) const CORE_BUSY: &str = "un altro aggiornamento è in corso su questo computer, riprova fra qualche minuto";
+
 /// After an update. Volta's own version, not Herdr's (`CARGO_PKG_VERSION`).
 pub(crate) fn updated() -> String {
     format!("Volta aggiornata alla {}", env!("VOLTA_VERSIONE"))
@@ -71,7 +74,7 @@ mod tests {
     fn no_text_names_herdr() {
         let texts = [
             NAME.into(), NO_SPACE.into(), RESTART.into(), WHAT_CHANGED.into(), OPEN_UPDATES.into(), CANNOT_RESTART.into(),
-            cannot_replace("x"), empty_hint(None), empty_hint(Some("⌘N")), core_update_failed("x"), updated(),
+            cannot_replace("x"), empty_hint(None), empty_hint(Some("⌘N")), core_update_failed("x"), CORE_BUSY.into(), updated(),
         ];
         for text in texts {
             assert!(!text.to_lowercase().contains("herdr"), "{text}");

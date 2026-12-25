@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco di arturo/volta_mod.py su un repository git finto: niente rete, niente Volta vera.
 
-  python3 volta/test-volta-mod.py              VM01-VM114 sullo script vero
+  python3 volta/test-volta-mod.py              VM01-VM120 sullo script vero
   python3 volta/test-volta-mod.py --parte 1/3  un terzo dei casi: la CI lancia le tre parti insieme (16/12/2026)
   python3 volta/test-volta-mod.py --solo VM41,VM110   quei casi soli; con --avvelena, i loro veleni (#7828)
   python3 volta/test-volta-mod.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
@@ -242,6 +242,9 @@ VM113 la cartella di Volta nella cache la legge solo la persona (#6899): nasce 7
      quella degli handoff lì accanto (#7830)
 VM114 il giro di core, plugin e app tiene il suo lucchetto dopo un sonno del Mac (#7830, 25/12/2026): un secondo giro,
      l'agente del core e il suo ricarico aspettano; quello di un giro morto si toglie
+VM120 arturo.json ha uno scrittore solo (#7026, 25/12/2026): una voce che la persona salva mentre `manuale` o `attiva`
+     riscrivono il file resta; senza niente da cambiare il file non si tocca; `config` legge le voci da stdin per gli
+     installatori, scrive quelle di "se_manca" solo dove mancano, e con un file rotto esce 3 con riga e copia
 """
 from __future__ import annotations
 
@@ -265,7 +268,7 @@ A_META: set = set()  # i casi che girano senza la loro parte gpg
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97", "VM98", "VM99", "VM100", "VM101", "VM102", "VM110", "VM111", "VM112", "VM113", "VM114"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97", "VM98", "VM99", "VM100", "VM101", "VM102", "VM110", "VM111", "VM112", "VM113", "VM114", "VM120"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # `--version` risponde VM_HERDR_VERSIONE, e senza quella variabile fallisce: la versione si legge vuota.
@@ -4448,7 +4451,7 @@ def vm96(b: Banco):
         return "volta.js non mostra l'errore di un arturo.json che non si legge"
     f.write_text("[]", encoding="utf-8")
     rc, out = b.lancia("manuale")
-    if rc != 1 or f.read_text(encoding="utf-8") != "[]":
+    if rc != 1 or "Traceback" in out or f.read_text(encoding="utf-8") != "[]":
         return f"un arturo.json che non è un oggetto si riscrive: rc {rc}, {out}"
     f.write_text("\n", encoding="utf-8")
     rc, out = b.lancia("attiva", b.url())
@@ -4457,6 +4460,67 @@ def vm96(b: Banco):
     rc, out = b.lancia("controlla")
     if rc != 0 or "AGGIORNATO" not in out:
         return f"con arturo.json di nuovo buono il mod non si aggiorna: rc {rc}, {out}"
+
+
+# La persona salva una voce sua proprio fra la lettura e la scrittura di chi cambia arturo.json: il salvataggio
+# avviene alla prima scrittura del file di lavoro accanto, quando il testo nuovo è già deciso.
+SALVA_IN_MEZZO = r"""import importlib.util, json, os, sys
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("vm_config", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+f = m.app_home() / "arturo.json"
+vera, fatto = os.replace, []
+scrivi_vera = Path.write_text
+def scrive(p, *a, **k):
+    r = scrivi_vera(p, *a, **k)
+    if p.name.startswith("arturo.json.") and not fatto:
+        fatto.append(1)
+        d = json.loads(f.read_text(encoding="utf-8"))
+        d["note_progetto"] = "mio"
+        scrivi_vera(f, json.dumps(d), encoding="utf-8")
+    return r
+Path.write_text = scrive
+sys.exit(m.main(sys.argv[2:]))
+"""
+
+
+def vm120(b: Banco):
+    f = b.app / "arturo.json"
+    for args in (("manuale",), ("attiva", b.url()), ("disattiva",)):
+        f.write_text(json.dumps({"base": "/x"}), encoding="utf-8")
+        r = subprocess.run([sys.executable, "-c", SALVA_IN_MEZZO, str(b.script), *args], capture_output=True, text=True, env=b.env, timeout=60)
+        d = json.loads(f.read_text(encoding="utf-8"))
+        if r.returncode != 0 or d.get("note_progetto") != "mio" or d.get("base") != "/x":
+            return f"{args[0]} perde la voce salvata mentre scriveva: rc {r.returncode}, {d}, {r.stderr[-300:]}"
+        if (d.get("mod_sorgente") != b.url()) if args[0] == "attiva" else (d.get("mod_modo") != "manuale"):
+            return f"{args[0]} non ha scritto la sua voce: {d}"
+    if list(b.app.glob("arturo.json.*")):
+        return f"resta un file di lavoro: {[x.name for x in b.app.glob('arturo.json.*')]}"
+    prima = '{"mod_modo":   "manuale"}'   # scritto a mano, con la forma della persona
+    f.write_text(prima, encoding="utf-8")
+    b.lancia("manuale")
+    if f.read_text(encoding="utf-8") != prima:
+        return "senza niente da cambiare arturo.json si riscrive"
+
+    def config(voci: dict) -> tuple:
+        r = subprocess.run([sys.executable, str(b.script), "config"], input=json.dumps(voci).encode(), capture_output=True, env=b.env, timeout=60)
+        return r.returncode, r.stdout.decode("utf-8").strip(), r.stderr.decode("utf-8")
+    f.write_text(json.dumps({"base": "/lavori", "chi": "ada", "radice": "/vecchia"}), encoding="utf-8")
+    rc, out, err = config({"metti": {"arturo": ["python3", "è"]}, "se_manca": {"chi": "altro", "ripresa": "spenta", "vuota": ""}, "togli": ["radice"]})
+    d = json.loads(f.read_text(encoding="utf-8"))
+    if rc != 0 or out != "/lavori" or d != {"base": "/lavori", "chi": "ada", "arturo": ["python3", "è"], "ripresa": "spenta"}:
+        return f"config: rc {rc}, base {out!r}, {d}, {err[-300:]}"
+    f.unlink()
+    rc, out, err = config({"se_manca": {"ripresa": "spenta"}})
+    if rc != 0 or out or json.loads(f.read_text(encoding="utf-8")) != {"ripresa": "spenta"}:
+        return f"config senza arturo.json: rc {rc}, {out}, {err[-300:]}"
+    rotto = '{\n  "base": "/lavori",\n  "chi": "ada",\n}\n'
+    f.write_text(rotto, encoding="utf-8")
+    rc, out, err = config({"metti": {"base": "/altra"}})
+    riga, _, copia = out.partition(" ")
+    if rc != 3 or not riga.isdigit() or not (b.app / copia).is_file() or f.read_text(encoding="utf-8") != rotto:
+        return f"config con un file rotto: rc {rc}, {out!r}, {err[-300:]}"
 
 
 def vm97(b: Banco):
@@ -4799,7 +4863,7 @@ def vm114(b: Banco):
     return None
 
 
-PROVE = {"VM114": vm114, "VM113": vm113, "VM112": vm112, "VM111": vm111, "VM110": vm110, "VM102": vm102, "VM101": vm101, "VM100": vm100, "VM99": vm99, "VM98": vm98, "VM97": vm97, "VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+PROVE = {"VM120": vm120, "VM114": vm114, "VM113": vm113, "VM112": vm112, "VM111": vm111, "VM110": vm110, "VM102": vm102, "VM101": vm101, "VM100": vm100, "VM99": vm99, "VM98": vm98, "VM97": vm97, "VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -4814,6 +4878,12 @@ VELENI = [
     ("VM96", '        segna("errore", motivo=rotta)\n', '        segna("spento")\n'),
     ("VM96", '    if not testo.strip():\n        return ""\n', ''),
     ("VM96", '    if not isinstance(d, dict):\n        return "%s', '    if False:\n        return "%s'),
+    ("VM120", '        if testo() == prima:\n', '        if True:\n'),
+    ("VM120", '        if prima is not None and json.dumps(c) == voci:\n            return c\n', ''),
+    ("VM120", '.items() if v and k not in c})', '.items() if v})'),
+    ("VM120", '.items() if v and k not in c})', '.items() if k not in c})'),
+    ("VM120", '        return 3\n', '        return 1\n'),
+    ("VM120", '            c.pop(k, None)\n', '            pass\n'),
     ("VM96", '        if vecchia.read_bytes() == f.read_bytes():\n', '        if False:\n'),
     ("VM96", '        d["config_rotta"] = config_rotta() or None\n', ''),
     ("VM95", 'testo.split("\\n") if r.startswith(INIZI_FIRMA)', 'testo.splitlines() if r.startswith(INIZI_FIRMA)'),
@@ -4892,7 +4962,7 @@ VELENI = [
     ("VM68", '        (Path(prova) / (ETICHETTA_CORE + ".plist")).write_text(plist_core(script), encoding="utf-8")', '        pass'),
     ("VM68", '            (Path(prova) / (ETICHETTA_CORE + ".plist")).unlink(missing_ok=True)', '            pass'),
     ("VM68", '<key>WatchPaths</key><array><string>%s</string></array>', '<key>KeepAlive</key><array><string>%s</string></array>'),
-    ("VM69", '            l.mkdir()\n            break', '            break'),
+    ("VM69", '        l = lucchetto("programmi", PROGRAMMI_VECCHIO)\n        if l is not None:', '        l = lucchetto("programmi", PROGRAMMI_VECCHIO) or cache() / "programmi.lucchetto"\n        if l is not None:'),
     ("VM62", '    if rc == 0 and tipo.strip() != "tag":\n', '    if False:\n'),
     ("VM62", '    if rc == 0 and (not inizi or inizi[-1] != FIRMA_SSH):\n', '    if False:\n'),
     ("VM62", '        if not dentro or dentro.group(1) != tag:\n', '        if False:\n'),
@@ -4925,7 +4995,7 @@ VELENI = [
     ("VM98", r'|repository .*not found"', '"'),
     ("VM53", '    gh = argv_di("VOLTA_GH", "gh")\n    if not gh:\n        return []', '    gh = argv_di("VOLTA_GH", "gh") or ["gh"]\n    if not gh:\n        return []'),
     ("VM53", '% nome], cwd=clone, prima=accesso)', '% nome], cwd=clone)'),
-    ("VM54", '    c.update(mod_modo="manuale")', '    pass'),
+    ("VM54", '    c = scrivi_config(lambda c: c.update(mod_modo="manuale"))', '    c = scrivi_config(lambda c: None)'),
     ("VM54", '(agente(False), c.get(', '(agente(True), c.get('),
     ("VM54", '    if argv[:1] == ["disattiva"]:\n        return cmd_disattiva()\n', ''),
     ("VM54", '        if not accendi:\n            (Path(prova) / (ETICHETTA + ".plist")).unlink(missing_ok=True)\n            (Path(prova) / (ETICHETTA_CORE + ".plist")).unlink(missing_ok=True)\n            return "prova tolta"\n', ''),
@@ -5010,7 +5080,7 @@ VELENI = [
     ("VM06", '        d["giu_da"] = prima.get("giu_da") or d["controllato"]', '        d["giu_da"] = d["controllato"]'),
     ("VM07", '    if c.get("mod_modo") == "manuale":', '    if False:'),
     ("VM08", '        l.mkdir()\n    except OSError:\n        return None\n    threading', '        l.mkdir(exist_ok=True)\n    except OSError:\n        return None\n    threading'),
-    ("VM08", '        if vecchio():\n            time.sleep(batte * 1.5)\n', '        if False:\n            time.sleep(batte * 1.5)\n'),
+    ("VM08", '        if scaduto(l, tetto):\n', '        if False:\n'),
     ("VM112", '    time.sleep(batte() * 1.5)\n', ''),
     ("VM114", '    l = lucchetto("programmi", PROGRAMMI_VECCHIO)\n    if l is None:\n        return {"occupato": True}\n', '    l = cache() / "programmi.lucchetto"\n    try:\n        if l.exists() and time.time() - l.stat().st_mtime > 3600:\n            l.rmdir()\n        l.mkdir()\n    except OSError:\n        return {"occupato": True}\n'),
     ("VM114", '        l = lucchetto("programmi", PROGRAMMI_VECCHIO)\n        if l is not None:\n', '        l = lucchetto("programmi", 0)\n        if l is not None:\n'),
@@ -5022,7 +5092,7 @@ VELENI = [
     ("VM09", '        if rel not in nuovi and "__pycache__" not in rel:', '        if False:'),
     ("VM09", 'for rel in sorted(nuovi, key=lambda r: (r == "VERSIONE", r == "main.js", r)):', 'for rel in sorted(nuovi, key=lambda r: (r == "VERSIONE", r != "main.js", r)):'),
     ("VM10", 'if v.startswith("locale") and time.time() - messo < TENUTA_LOCALE * 3600 and not forza:', 'if False:'),
-    ("VM11", '    c.pop("mod_modo", None)\n    scrivi(app / "arturo.json", c)\n    qui', '    c = {"mod_sorgente": argv[0]}\n    scrivi(app / "arturo.json", c)\n    qui'),
+    ("VM11", '        c["mod_sorgente"] = argv[0]\n', '        c.clear()\n        c["mod_sorgente"] = argv[0]\n'),
     ("VM12", '        if parte:\n            sostituisci(io_nuovo', '        if True:\n            sostituisci(io_nuovo'),
     ("VM14", 'return motivo, not any(x in motivo.lower() for x in NON_GIRATO)', 'return motivo, True'),
     ("VM14", 'return "herdr-app check non parte: %s" % str(e)[:160], False', 'return "herdr-app check non parte: %s" % str(e)[:160], True'),
@@ -5305,6 +5375,12 @@ def main() -> int:
     for nome in casi:
         print(f"{nome} ROSSO: {esiti[nome]}" if esiti[nome] else f"{nome} SALTATO: {SALTATI[nome]}" if nome in SALTATI else f"{nome} VERDE")
     rossi = [n for n in casi if esiti[n]]
+    # Un veleno che cita il codice di prima usciva rosso solo con --avvelena, che la CI non lancia (#7492).
+    testo = SCRIPT.read_text(encoding="utf-8")
+    for caso, vecchio, _ in VELENI:
+        if caso in casi and testo.count(vecchio) != 1:
+            print(f"ROSSO {caso} veleno senza testo: {vecchio[:70]!r} c'è {testo.count(vecchio)} volte in volta_mod.py")
+            rossi += [caso] if caso not in rossi else []
     # I rossi stanno anche nell'ultima riga: un `| tail` non li perde (#5483, il 12/11 un 41/42 senza nome).
     girati = len(casi) - len(SALTATI)
     print(f"volta-mod: {girati - len(rossi)}/{girati} casi verdi" + (f" · {len(SALTATI)} saltati: {', '.join(SALTATI)}" if SALTATI else "")
