@@ -38,7 +38,7 @@ PV09 il clone di build (prova-build.sh, #7833), con un repository, una casa e un
      spazio né senza --release; parte coi RUSTFLAGS di scripts/package; esci toglie i programmi di test compilati e
      lascia l'app, le librerie e il ramo di prima, senza i file nuovi portati da copia.
 PV10 i veleni Rust (prova-veleni-rust.py, #7833), con un prova-build.sh finto: --help e un nome sbagliato non lanciano
-     niente; --solo lancia solo quel veleno, in --release, e rimette il file buono; un test di herdr-shell chiede -p.
+     niente; --solo lancia solo quel veleno, in --release, e rimette il file buono.
 
 I casi lavorano in una cartella temporanea, con la cartella delle prove spostata lì. Solo PV03 usa
 ~/.cache/prova-dal-vero (l'involucro accetta una HOME finta solo lì): prende il lucchetto e toglie la sua cartella.
@@ -846,7 +846,7 @@ def pv10(volta: Path, tmp: Path) -> str | None:
             return "%s: rc %d, atteso %d, build lanciata %s, %s" % (argv, rc, atteso, visto.exists(), out[-120:])
     rc, out, err = lancia(qui / RUST, "--solo", "update/percorsi,ricarico/muto", env=env)
     chiamate = visto.read_text(encoding="utf-8").splitlines() if visto.exists() else []
-    if rc != 0 or chiamate != ["cargo test --release --locked update::", "cargo test --release --locked -p herdr-shell --lib only_a_reload_reports"]:
+    if rc != 0 or chiamate != ["cargo test --release --locked update::", "cargo test --release --locked only_a_reload_reports"]:
         return "--solo con due veleni: rc %d, chiamate %s, %s" % (rc, chiamate, (out + err)[-300:])
     for f in file:
         if (clone / f).read_text(encoding="utf-8") != (REPO / f).read_text(encoding="utf-8"):
@@ -866,7 +866,6 @@ VELENI = [
     ("PV09", BUILD, '    export RUSTFLAGS="${RUSTFLAGS:+$RUSTFLAGS }--remap-path-prefix=$HOME=~"\n', ""),
     ("PV10", RUST, '"test", "--release", "--locked"', '"test", "--locked"'),
     ("PV10", RUST, "    veleni = [v for v in veleni if not solo", "    veleni = [v for v in veleni if True"),
-    ("PV10", RUST, "*PACCHETTO.get(chiave, []), ", ""),
     ("PV10", RUST, "    sys.exit(2)\n", "    pass\n"),
     ("PV01", P, '    for vietata in ("Documents", "Desktop", "Downloads"):', "    for vietata in ():"),
     ("PV01", P, "    f, p = Path(os.path.realpath(figlio)), Path(os.path.realpath(padre))", "    f, p = Path(os.path.abspath(figlio)), Path(os.path.abspath(padre))"),
