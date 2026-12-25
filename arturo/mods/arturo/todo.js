@@ -28,9 +28,9 @@ import { toccoDoppio, GIUDICE_TOCCO_MS, lascia } from "./sessioni.js";
 const ORDINE = ["tu", "decidi", "io", "fermo"];
 // La casella per segnare fatto un todo: un bersaglio da cliccare, più grande delle icone della scala.
 const CASELLA = 18;
-// Quanto dura al massimo lavoraSu: la scrittura del todo, poi la nascita della sessione. Mandare il testo a una
-// sessione aperta dura meno.
-const LAVORA_MAX = ARTURO_MAX_MS + NASCITA_MAX;
+// Quanto dura al massimo lavoraSu: la scrittura del todo, l'attesa di una sessione che sta già nascendo, poi la nascita
+// della sua. Mandare il testo a una sessione aperta dura meno.
+const LAVORA_MAX = ARTURO_MAX_MS + 2 * NASCITA_MAX;
 // Quanto dura al massimo pianoSu su `n` todo di un progetto: ognuno passa in corso e, se la sessione non nasce, torna
 // da fare.
 const pianoMax = (n) => 2 * n * ARTURO_MAX_MS + NASCITA_MAX;

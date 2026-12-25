@@ -79,6 +79,7 @@ async function gruppoDel(nome) {
 // su". `todoScelto` ({id, titolo}) porta Claude direttamente su quel todo.
 async function apriSpazio(nome, todoScelto) {
   nome = canonico(nome);
+  if (todoScelto) await aspettaNascita(nome);
   // senza uno spazio qui, quello del progetto nel core di un'altra macchina (aggancia, #5802)
   const s = spazioOvunque(nome);
   if (s) {
@@ -88,7 +89,9 @@ async function apriSpazio(nome, todoScelto) {
     // Il todo va solo a una scheda la cui sessione lavora su questo progetto (#5485): Claude in una
     // scheda (agente di Herdr) o la scheda che aggancia una sessione in background. Senza, nasce sotto.
     const schede = schedeDiClaude(s);
-    const x = schedaDelProgetto(schede, nome, (await elencoVolta()).sessioni, shared("arturo.progetti"));
+    // Una sessione nata da poco può mancare nell'elenco: senza, ne nascerebbe una seconda (#7817).
+    const elenco = (await elencoVolta()).sessioni, nuove = nonElencate(elenco);
+    const x = schedaDelProgetto(schede, nome, [...elenco, ...nuove], shared("arturo.progetti"));
     const a = x?.a ?? null;
     // Uno spazio nato su un'altra macchina: si scrive nella scheda che la aggancia. hc send non scrive
     // se il programma aspetta una risposta, e così non risponde al posto della persona.
@@ -96,6 +99,8 @@ async function apriSpazio(nome, todoScelto) {
     if (g) {
       run("tab.select", { id: g.tab });
       if (statoAgganciata(g) === "blocked") return notify({ title: "Claude aspetta una tua risposta", body: "Rispondi nella sessione, poi riprova.", level: "warning" });
+      // la scheda di una sessione appena nata: il testo scritto prima che Claude compaia può perdersi
+      if (nuove.some((n) => n.id === g.id)) await aspettaDavanti(g.terminal);
       if (await tornataShell(g)) return;
       const r = await hc(["send", g.terminal, testo]);
       if (r.code !== 0) notify({ title: "Non sono riuscito a scrivere a Claude", body: prima(r.stderr) || "Se Claude aspetta una tua risposta, rispondi nella sessione e riprova.", level: "warning" });
@@ -117,6 +122,24 @@ async function apriSpazio(nome, todoScelto) {
   const d = dove();
   const sua = d === "qui" ? macchinaDelProgetto(shared("arturo.progetti")?.[nome]?.macchine, shared("arturo.volta.macchine")) : null;
   return nasciSu(sua ?? d, prompt, nome);
+}
+
+// Lavoraci mentre nasce una sessione dello stesso progetto (#7817): aspetta che la sua scheda ci sia, e il todo va lì.
+// A giri contati, come le altre attese; `inArrivo` ({ progetto: ora }) scade come il segno della nascita (NASCITA_MAX).
+const ASPETTO_OGNI = 500;
+const inArrivo = new Map();
+async function aspettaNascita(nome) {
+  const nasce = () => Date.now() - (inArrivo.get(nome) ?? 0) < NASCITA_MAX;
+  if (!nasce()) return;
+  notify({ title: "Il todo aspetta la sessione che sta nascendo", body: "Glielo mando appena è pronta.", level: "info" });
+  for (let i = 0; i < NASCITA_MAX / ASPETTO_OGNI && nasce(); i++) await pausa(ASPETTO_OGNI);
+}
+
+// Aspetta che Claude compaia nella scheda, al più DAVANTI_ENTRO ms; poi si scrive lo stesso, come in ogni scheda.
+const DAVANTI_ENTRO = 10000;
+async function aspettaDavanti(indirizzo) {
+  const visto = () => claudeDavanti(terminals().find((x) => x.address === indirizzo));
+  for (let i = 0; i < DAVANTI_ENTRO / VISIBILE_OGNI && !visto(); i++) await pausa(VISIBILE_OGNI);
 }
 
 // "Lavoraci con un piano" del pannello Da fare (24/12/2026): sempre una sessione nuova, anche con una già aperta sul
@@ -671,19 +694,20 @@ export const riprendiSu = (macchina, prompt, progetto, nome) => nasciSu(macchina
 // Arturo Volta funziona, e il prompt è il solo testo).
 export const conArturo = (c) => c?.capacita?.arturo !== false && (c?.arturo ?? []).some((a) => /(^|[\\/])arturo(\.cmd|\.exe)?$/.test(String(a)));
 
-// Le sessioni nate dietro, per il clic sull'avviso "Compito partito" (#7301): l'elenco della sonda le porta solo al
-// giro dopo, e fino ad allora il clic non troverebbe niente. L'avviso resta PARTITO_MS invece dei 5 s di Herdr.
-const PARTITO_MS = 10000;
+// Le sessioni appena nate, { chiave: { s, da } }: l'elenco della sonda le porta solo al giro dopo. Fino ad allora il
+// clic sull'avviso "Compito partito" (#7301) e Lavoraci (#7817) le trovano qui, al più per NATA_MS: dopo, una sessione
+// che l'elenco non ha è finita. L'avviso resta PARTITO_MS invece dei 5 s di Herdr.
+const PARTITO_MS = 10000, NATA_MS = 5 * 60000;
 const nate = new Map();
-function alClic(s, attach) {
-  nate.set(chiaveSessione(s), { s, attach });
+function alClic(s) {
   return { timeout: PARTITO_MS, action: { name: `arturo.volta-${chiaveSessione(s)}` } };
 }
-export const nataDietro = (k, elenco) => nate.has(k) && !(elenco ?? []).some((x) => chiaveSessione(x) === k);
+const nonElencate = (elenco) => [...nate.values()].filter((n) => Date.now() - n.da < NATA_MS
+  && !(elenco ?? []).some((x) => chiaveSessione(x) === chiaveSessione(n.s))).map((n) => n.s);
+export const nataDietro = (k, elenco) => nonElencate(elenco).some((s) => chiaveSessione(s) === k);
 export async function apriNata(k) {
   const n = nate.get(k);
-  nate.delete(k);
-  const v = await apriSessione(n.s, n.attach, true);
+  const v = await apriSessione(n.s, n.s.attach, true);
   if (v.errore) notify({ title: "La sessione è nata, ma non si apre", body: v.errore, level: "error" });
   v.veglia?.then((x) => { if (x?.errore) notify({ title: "La sessione nuova non resta aperta", body: x.errore, level: "warning" }); }).catch(() => {});
 }
@@ -704,6 +728,7 @@ export async function nasciSu(macchina, prompt, progetto, nomeScheda = null, cop
   if (progetto && !prompt && !pulita && copia?.verbo !== "fork") prompt = `/inizio ${progetto}`;
   const da = Date.now();
   segnaNascita(macchina, da);
+  if (progetto) inArrivo.set(canonico(progetto), da);
   try {
     const c = await config();
     // senza la CLI di Arturo (F5 punto 2, #6827) /inizio e /fine non ci sono: resta il compito
@@ -725,14 +750,16 @@ export async function nasciSu(macchina, prompt, progetto, nomeScheda = null, cop
     if (nata.attach?.length) {
       // la nascita accende il servizio di Claude su quella macchina: il clic dopo salta prepara (step 5)
       servizioVisto(macchina);
+      const s = { id: nata.id, sessionId: nata.sessionId, nome: nomeScheda ?? progetto ?? (prompt ? pulito(prompt) : `Richiesta su ${nomeMacchina(macchina)}`),
+        progetto, questa: macchina === "qui", host: macchina, attach: nata.attach };
+      nate.set(chiaveSessione(s), { s, da: Date.now() });
       if (dietro) {
         notify({ title: "Compito partito", body: `${avvisoCompito(progetto ? nomeProgettoDi(progetto) : null, nomeMacchina(macchina))} Clicca per aprirla.`, level: "info",
-          ...alClic({ id: nata.id, sessionId: nata.sessionId, nome: progetto ?? pulito(prompt), progetto, questa: macchina === "qui", host: macchina }, nata.attach) });
+          ...alClic(s) });
         return { ok: true, id: nata.id };
       }
-      const nome = nomeScheda ?? progetto ?? (prompt ? pulito(prompt) : `Richiesta su ${nomeMacchina(macchina)}`);
       // La scheda parte dalla home anche qui: claude attach non ha bisogno della cartella della sessione.
-      const v = await apriSessione({ id: nata.id, sessionId: nata.sessionId, nome, progetto, questa: macchina === "qui", host: macchina }, nata.attach, true, { fuoco });
+      const v = await apriSessione(s, nata.attach, true, { fuoco });
       // la veglia non tiene occupata la nascita: se Claude non resta nella scheda arriva un avviso
       v.veglia?.then((x) => { if (x?.errore) notify({ title: "La sessione nuova non resta aperta", body: x.errore, level: "warning" }); })
         .catch((e) => registra("aggancio fallito", { macchina, sid: nata.id, errore: String(e?.message ?? e) }));
@@ -744,6 +771,7 @@ export async function nasciSu(macchina, prompt, progetto, nomeScheda = null, cop
   } finally {
     // solo la propria: se questa è scaduta e ne è partita un'altra, quella resta segnata
     segnaNascita(macchina, da, false);
+    if (progetto && inArrivo.get(canonico(progetto)) === da) inArrivo.delete(canonico(progetto));
   }
 }
 

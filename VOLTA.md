@@ -452,6 +452,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (#6898). Una sessione già aperta non si usa: `/goal` ne occupa una intera e toglie l'obiettivo che avesse già. Se la
   sessione non nasce i todo tornano da fare e restano scelti. `/goal` vuole una cartella fidata, come `claude --bg`.
   Evento d'uso `piano` (partito, fallito). Banco HZ363.
+- Lavoraci mentre nasce una sessione del progetto, o prima che l'elenco la porti (#7817): il todo la aspetta e va lì, non
+  ne nasce una seconda (`aspettaNascita` e `nonElencate` di `aperture.js`). Banco HZ381, scenario S15.
 - Cerca doppioni (21/11/2026, #6188): nella schermata Progetti (⌘T), accanto al titolo, il pulsante "Cerca
   doppioni" apre la revisione di `doppioniui.js` (`arturo.doppioni`). Legge `arturo progetti --json` e mostra le
   coppie che `doppioni()` di `doppioni.js` dà per probabili: un nome alternativo che è anche un progetto, lo
