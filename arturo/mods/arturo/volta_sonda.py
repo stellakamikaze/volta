@@ -976,14 +976,20 @@ try:
 except OSError:
     pass
 rotta = nascite()
-# Documenti appeso: al più una prova al minuto, e "da" resta l'ora della prima volta finché dura
+# Documenti appeso: al più una prova al minuto, e "da" resta l'ora della prima volta finché dura. Solo se i progetti
+# o una sessione stanno lì: a chi li tiene altrove la prova apriva da sola il dialogo del permesso (#6897)
 #PERMESSO#
+documenti = os.path.join(casa, "Documents")
+def in_documenti(p):
+    return isinstance(p, str) and (os.path.normpath(os.path.expanduser(p)) + os.sep).startswith(documenti + os.sep)
 fp = os.path.join(radice, "cache", "volta-permesso.json")
-pr = leggi(fp)
-if time.time() - float(pr.get("quando") or 0) > 60:
-    ap = cartella_appesa(os.path.join(os.path.expanduser("~"), "Documents"))
-    pr = {"quando": time.time(), "appesa": ap, "da": (pr.get("da") or time.strftime("%Y-%m-%dT%H:%M:%S")) if ap else None}
-    scrivi(fp, pr)
+pr = {}
+if any(in_documenti(p) for p in [base] + [s.get("cwd") for s in sessioni]):
+    pr = leggi(fp)
+    if time.time() - float(pr.get("quando") or 0) > 60:
+        ap = cartella_appesa(documenti)
+        pr = {"quando": time.time(), "appesa": ap, "da": (pr.get("da") or time.strftime("%Y-%m-%dT%H:%M:%S")) if ap else None}
+        scrivi(fp, pr)
 if pr.get("appesa"):
     rotta = {"rotta": True, "permesso": True, "da": pr.get("da"), "motivo": "Documenti non si legge: " + str(pr["appesa"])}
 if rotta:
@@ -2525,7 +2531,7 @@ def cartella_viva(c):
     return p
 
 
-# I tipi della carta: le categorie umane di A20 che scrive hooks/carta-sessione.py, più scelta e review.
+# I tipi della carta: ciò che può fare solo la persona, come lo scrive hooks/carta-sessione.py, più scelta e review.
 TIPI_CARTA = ("invio", "pagamento", "segreto", "otp", "oauth", "gesto", "permesso", "scelta", "review")
 
 
@@ -2909,6 +2915,38 @@ def nasci(nome, prompt="", progetto=None, cartella=None, riprendi=None, titolo=N
     return esito
 
 
+# Dopo il sonno del Mac herdr-core tiene l'esito di prima ("no answer within 20 s") finché non riapre la linea, e una
+# nascita chiesta subito falliva in un decimo di secondo con la macchina accesa (#7297, 6/12/2026).
+SVEGLIO_DA = 180      # secondi dal risveglio in cui una macchina irraggiungibile si aspetta, fino ad ATTESA_RISVEGLIO
+ATTESA_RISVEGLIO = FASI["risveglio"]
+
+
+def appena_sveglio():
+    """Vero se questo Mac si è svegliato da meno di SVEGLIO_DA secondi. Altrove, e su un Mac che non ha mai dormito, no:
+    lì una macchina spenta deve dirlo subito, non dopo un minuto."""
+    if sys.platform != "darwin":
+        return False
+    try:
+        _, out, _ = lancia(["/usr/sbin/sysctl", "-n", "kern.waketime"], timeout=5)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    m = re.search(r"\bsec = (\d+)", out or "")
+    return bool(m) and 0 <= time.time() - int(m[1]) < SVEGLIO_DA
+
+
+def aspetta_macchina(nome):
+    """La voce di `nome` in macchine() appena risulta connessa, o None dopo ATTESA_RISVEGLIO secondi. Il servizio e la
+    nascita tengono il loro tempo: tagliata a metà, la sessione nascerebbe mentre Volta dice "non risponde"."""
+    t, resta = time.monotonic(), resta_al_comando()
+    entro = ATTESA_RISVEGLIO if resta is None else min(ATTESA_RISVEGLIO, resta - ATTESA_SERVIZIO - ATTESA_NASCITA)
+    m = None
+    while m is None and time.monotonic() - t < entro:
+        time.sleep(2)
+        m = next((x for x in macchine() or [] if x["nome"] == nome and x["stato"] in (None, "connected")), None)
+    registro.registra("risveglio", macchina=nome, ms=(time.monotonic() - t) * 1000, esito="tornata" if m else "giù", livello="avviso")
+    return m
+
+
 def _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, verifica, traccia, congedo=False):
     """Una sessione nuova in background su `nome` ("qui" o vuoto = questa macchina).
 
@@ -2937,6 +2975,9 @@ def _nasci(nome, prompt, progetto, cartella, riprendi, titolo, stessa, lavoro, v
         m = next((x for x in note if x["nome"] == nome), None)
         if m is None:
             return {"errore": "%s non è fra le macchine di Herdr" % nome}
+        # niente è ancora partito: aspettare qui non può far nascere due sessioni. Il congedo riprova da sé
+        if m["stato"] not in (None, "connected") and not (verifica or stessa) and appena_sveglio():
+            m = aspetta_macchina(nome) or m
         if m["stato"] not in (None, "connected"):
             return {"errore": "%s non risponde: %s" % (nome, (m["perche"] or "Herdr non la raggiunge")[:160]), "irraggiungibile": True}
         voce = {"questa": False, "target": m["target"]}

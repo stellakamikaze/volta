@@ -3280,6 +3280,7 @@ export const comandoChecklist = (k = null) => (k ? `arturo.checklist-${k}` : "ar
 // chiude da sé i suoi figli.
 // `fasi`: i tetti dentro Python. Le somme stanno sotto i comandi (il banco HZ42 tiene i conti):
 // nasci aspetta macchine + servizio + nascita, Riavvia servizio + azione, gli altri gesti azione.
+// `risveglio`: dopo il sonno del Mac, l'attesa di una macchina prima di nascere, solo nel tempo che avanza (#7297).
 // Lo spostamento (volta_sposta.py) lavora staccato, senza la scadenza del comando: `pacco` per ogni pezzo
 // che viaggia, `prepara` per la cartella sulla macchina d'arrivo (`clone` il git clone lì dentro), `agenti`
 // per una lettura di claude agents, `riparte` per l'attesa della sessione ripresa. Il capo (volta_capo.py)
@@ -3292,6 +3293,7 @@ export const TETTI = {
     "macchine": 15,
     "servizio": 120,
     "nascita": 180,
+    "risveglio": 60,
     "azione": 60,
     "lettura": 45,
     "margine_lettura": 3,

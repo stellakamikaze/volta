@@ -198,14 +198,26 @@ export const codasposta = {
   aggiornaCoda() {
     // dal 10/12/2026 il Direttore tiene solo le sessioni: i task e le bozze stanno in Da fare
     if (!this.dati) return;
-    const cc = fondiDoppie(senzaScartate(senzaRisposte(ordineCoda(conCapo(carte(this.vis()?.sessioni), this.uf)), this.risposte), this.scartate));
-    if (JSON.stringify(cc) !== JSON.stringify(shared("arturo.coda") ?? [])) setShared("arturo.coda", cc);
+    const inVista = this.vis()?.sessioni;
+    const cc = fondiDoppie(senzaScartate(senzaRisposte(ordineCoda(conCapo(carte(inVista), this.uf)), this.risposte), this.scartate));
+    this.scriviSeCambia("arturo.coda", cc);
     const m = rigaMisura(this.uf?.misura);
     if (m !== (shared("arturo.coda.misura") ?? null)) setShared("arturo.coda.misura", m);
     // l'Orchestratore (Fase 2, #6185): tutte le sessioni visibili, i sì di oggi e lo stato del giudice
     // in testa lo stato delle macchine (step 4 del piano, 22/11/2026): chi risponde, da quando no, chi decide
-    const o = { righe: righeOrchestra(this.vis()?.sessioni), si: siOggi(this.dati?.sessioni), giudice: statoGiudice(this.dati?.macchine),
+    const o = { righe: righeOrchestra(inVista), si: siOggi(this.dati?.sessioni), giudice: statoGiudice(this.dati?.macchine),
       macchine: statoMacchine(this.dati?.macchine, this.dati?.giuDa, nomeMacchina) };
-    if (JSON.stringify(o) !== JSON.stringify(shared("arturo.orchestra") ?? null)) setShared("arturo.orchestra", o);
+    this.scriviSeCambia("arturo.orchestra", o);
+  },
+
+  // Scrive una chiave grande di shared solo se cambia, dal confronto col testo scritto l'ultima volta (#7298): prima
+  // ogni giro la rileggeva intera da Herdr e ne rifaceva il testo per confrontarla. Vale per arturo.coda e
+  // arturo.orchestra, che scrive solo questo metodo. La prima volta scrive sempre, e Herdr scarta un valore uguale.
+  scriviSeCambia(k, v) {
+    const testo = JSON.stringify(v);
+    this.scritti ??= {};
+    if (this.scritti[k] === testo) return;
+    this.scritti[k] = testo;
+    setShared(k, v);
   },
 };

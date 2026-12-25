@@ -123,12 +123,14 @@ def pacco_di(tr, sid):
         if os.path.isdir(os.path.join(os.path.dirname(tr), sid)):
             t.add(os.path.join(os.path.dirname(tr), sid), arcname=sid)
     return buf.getvalue()
-def impronta(top):
+def impronta(top, voci=()):
     # contenuto di ogni file cambiato o nuovo, non il testo della diff: due macchine con git configurati in
-    # modo diverso scrivono diff diverse per lo stesso lavoro
+    # modo diverso scrivono diff diverse per lo stesso lavoro. `voci`: i file che la partenza ha portato. Un file
+    # che solo la configurazione git dell'arrivo ignora manca dal suo elenco, e l'impronta non tornava (#6897)
     d, n = cambiati(top)
     if d is None:
         return None
+    n = n + list(voci)
     h = hashlib.sha256(g(top, "rev-parse", "HEAD")[1].encode())
     for p in sorted(set(d) | set(n)):
         f = os.path.join(top, p)
@@ -215,7 +217,8 @@ for c in (os.path.normpath(os.path.abspath(a["cartella"])), cartella, ultima, ar
 git = None
 if dove_git:
     top = os.path.normpath(g(dove_git, "rev-parse", "--show-toplevel")[1])
-    comune = g(dove_git, "rev-parse", "--path-format=absolute", "--git-common-dir")[1]
+    # senza --path-format=absolute, che un git prima della 2.31 non capisce e ripete nell'uscita (#6897)
+    comune = os.path.normpath(os.path.join(top, g(top, "rev-parse", "--git-common-dir")[1]))
     principale = os.path.normpath(os.path.dirname(comune)) if comune.endswith(".git") else top
     if relativo(top) is None or relativo(principale) is None:
         esci(errore="il repository di %s non sta nella base dei progetti (%s)" % (dove_git, base))
@@ -225,6 +228,7 @@ if dove_git:
     git = {"top": relativo(top), "principale": relativo(principale), "worktree": principale != top,
            "ramo": ramo, "testa": g(dove_git, "rev-parse", "HEAD")[1], "url": url if rc == 0 else None,
            "remoto": lr.split()[0] if rcl == 0 and lr.split() else None,
+           "annidati": [x for x in cambiati(top)[1] or [] if x.endswith("/")][:3],
            "sporchi": len([x for x in g(dove_git, "status", "--porcelain")[1].splitlines() if x.strip()])}
 esci(ok=True, rel=rel, trascrizione=tr, byte=os.path.getsize(tr), peso=len(base64.b64encode(pacco_di(tr, sid))), git=git)
 '''
@@ -278,7 +282,7 @@ if gi:
             os.makedirs(os.path.dirname(top), exist_ok=True)
             sul_remoto = bool(gi.get("remoto")) and pacco is None
             try:
-                r = subprocess.run(["git", "clone"] + (["--branch", ramo] if sul_remoto else []) + [gi["url"], top],
+                r = subprocess.run(["git", "clone"] + (["--branch", ramo] if sul_remoto else []) + ["--", gi["url"], top],
                                    capture_output=True, text=True, encoding="utf-8", errors="replace",
                                    stdin=subprocess.DEVNULL, timeout=a["clone"])
                 rc, out = r.returncode, (r.stderr or r.stdout or "").strip()
@@ -398,6 +402,9 @@ if testa != a["testa"]:
 d, n = cambiati(top)
 if d is None:
     esci(errore="git non dice quali file sono cambiati")
+annidato = next((x for x in n if x.endswith("/")), None)
+if annidato:  # nato nel turno interrotto, dopo il controllo di controlla_git
+    esci(errore="%s è un repository dentro il repository, che git non porta" % annidato.rstrip("/"))
 if not d and not n:
     esci(ok=True, vuoto=True)
 rc, diff = gb(top, "diff", "--binary", "HEAD", t=300)
@@ -409,7 +416,7 @@ with tarfile.open(fileobj=buf, mode="w:gz") as t:
         t.add(os.path.join(top, p), arcname=p, recursive=False)
 if len(diff) + buf.tell() > a["limite"]:
     esci(errore="le modifiche non salvate pesano %d MB: troppo per portarle" % ((len(diff) + buf.tell()) // 1048576))
-print(json.dumps({"ok": True, "file": len(d) + len(n), "impronta": impronta(top),
+print(json.dumps({"ok": True, "file": len(d) + len(n), "voci": d + n, "impronta": impronta(top),
                   "diff": base64.b64encode(diff).decode(), "nuovi": base64.b64encode(buf.getvalue()).decode()}))
 '''
 
@@ -434,10 +441,16 @@ if diff:
         indietro("la diff non entra: %s" % ultima(out))
 with tarfile.open(fileobj=io.BytesIO(base64.b64decode(dati.get("nuovi") or "")), mode="r:gz") as t:
     voci = t.getmembers()
+    # in minuscole: sui Mac e su Windows .GIT e .git sono la stessa cartella
+    legami = {m.name.replace("\\", "/").lower() for m in voci if m.issym()}
     for m in voci:
         nm = m.name.replace("\\", "/")
         parti = nm.split("/")
-        if ".." in parti or nm.startswith("/") or re.match(r"^[A-Za-z]:", nm) or ".git" in parti:
+        # git non elenca mai un file sotto un collegamento: scritto lì finirebbe altrove, anche dentro .git (#6899)
+        madri = ["/".join(parti[:i]) for i in range(1, len(parti))]
+        if any(x.lower() in legami or os.path.islink(os.path.join(top, x)) for x in madri):
+            indietro("file sotto un collegamento: %s" % nm[:80])
+        if ".." in parti or nm.startswith("/") or re.match(r"^[A-Za-z]:", nm) or ".git" in nm.lower().split("/"):
             indietro("nome inatteso fra i file nuovi: %s" % nm[:80])
         if not (m.isfile() or m.isdir() or m.issym()):
             indietro("voce inattesa fra i file nuovi: %s" % nm[:80])
@@ -446,7 +459,7 @@ with tarfile.open(fileobj=io.BytesIO(base64.b64decode(dati.get("nuovi") or "")),
         if os.path.lexists(os.path.join(top, nm)):
             indietro("un file nuovo c'è già qui: %s" % nm[:80])
     t.extractall(top, members=voci)
-if impronta(top) != a["impronta"]:
+if impronta(top, dati.get("voci") or []) != a["impronta"]:
     indietro("le modifiche arrivate non sono uguali a quelle di partenza")
 esci(ok=True)
 '''
@@ -525,7 +538,8 @@ if not out:
 perche = in_uso(top, a["sessione"]) if a.get("sessione") else None
 if perche:
     esci(errore=perche)
-if a.get("impronta") and impronta(top) != a["impronta"]:
+voci = json.loads(sys.stdin.read()) if a.get("voci") else []
+if a.get("impronta") and impronta(top, voci) != a["impronta"]:
     esci(errore="la cartella è cambiata dopo lo spostamento, e la lascio com'è")
 rc, out = g(top, "stash", "push", "-u", "-m", "volta-sposta-" + a["sid"])
 if rc != 0:
@@ -628,11 +642,15 @@ def esegui(nome, codice, dati, entrata=None, timeout=vs.ATTESA_AZIONE):
 
 def controlla_git(gi):
     """Il motivo per non spostare, o None. File non salvati e commit non spinti viaggiano con la sessione
-    (MODIFICHE e COMMIT); una HEAD staccata no, perché sull'altra macchina non c'è un ramo da preparare."""
+    (MODIFICHE e COMMIT); una HEAD staccata no, perché sull'altra macchina non c'è un ramo da preparare, e nemmeno
+    un repository annidato nuovo: git ne elenca solo la cartella, e di là arrivava vuota (#6897)."""
     if not gi:
         return None
     if gi["ramo"] == "HEAD":
         return "la cartella non sta su un ramo (HEAD staccata)"
+    if gi.get("annidati"):
+        return ("%s è un repository dentro il repository, che git non porta: spostalo fuori o aggiungilo a .gitignore"
+                % gi["annidati"][0].rstrip("/"))
     return None
 
 
@@ -807,8 +825,8 @@ def _sposta(da, a, id_lavoro, sid, cartella, progetto, titolo, stato):
                     return {"errore": "%s; %s, e non la riapro su %s" % (perche, accesa, vs.chi(da)), "nonSiSa": True}
         if applicato:
             # come la pulizia della partenza: se là un'altra sessione lavora o la cartella è cambiata, non si tocca (#7598)
-            sg = esegui(a, SGOMBRA, {"top": gi["top"], "sid": sid, "impronta": mod["impronta"], "sessione": sid,
-                                     "t": vs.FASI["agenti"]}, timeout=ATTESA_PACCO)
+            sg = esegui(a, SGOMBRA, {"top": gi["top"], "sid": sid, "impronta": mod["impronta"], "sessione": sid, "voci": True,
+                                     "t": vs.FASI["agenti"]}, entrata=json.dumps(mod.get("voci") or []), timeout=ATTESA_PACCO)
             if sg.get("errore"):
                 perche += "; su %s le modifiche arrivate restano nella cartella (%s)" % (vs.chi(a), sg["errore"])
             elif sg.get("messo"):
@@ -841,7 +859,7 @@ def _sposta(da, a, id_lavoro, sid, cartella, progetto, titolo, stato):
             return torna("non leggo le modifiche non salvate su %s: %s" % (vs.chi(da), mod["errore"]))
         if not mod.get("vuoto"):
             messe = esegui(a, APPLICA, {"top": gi["top"], "testa": gi["testa"], "impronta": mod["impronta"], "sid": sid},
-                           entrata=json.dumps({"diff": mod["diff"], "nuovi": mod["nuovi"]}), timeout=ATTESA_PACCO)
+                           entrata=json.dumps({"diff": mod["diff"], "nuovi": mod["nuovi"], "voci": mod.get("voci")}), timeout=ATTESA_PACCO)
             if messe.get("errore"):
                 return torna("le modifiche non salvate non arrivano su %s: %s" % (vs.chi(a), messe["errore"]))
             applicato = True

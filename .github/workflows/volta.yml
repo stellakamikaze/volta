@@ -46,7 +46,7 @@ jobs:
         run: python3 volta/test_herdr.py --ripeti-rossi
       - name: Casi del mod che girano solo sul Mac (HZ)
         if: matrix.gruppo == 'mac'
-        run: python3 volta/test_herdr.py --solo HZ08,HZ12,HZ13,HZ16,HZ41,HZ63,HZ78,HZ79,HZ82,HZ166,HZ169,HZ175
+        run: python3 volta/test_herdr.py --solo HZ08,HZ12,HZ13,HZ16,HZ41,HZ63,HZ78,HZ79,HZ82,HZ166,HZ169,HZ175,HZ392
       # 16/12/2026: in fila questi banchi duravano quasi 5 minuti. Vanno insieme, i più lunghi per primi.
       # VB, VI, PV e HD girano solo sul Mac.
       - name: Gli altri banchi, più insieme (VM, VB, PB, VI, VS, DR, RG, NS, DV, PV, IG, NT, HD, microfono)

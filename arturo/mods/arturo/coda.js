@@ -73,6 +73,9 @@ function nodoDi(n, id) {
   return null;
 }
 
+// Ogni quanto il Direttore in vista rilegge il layout, per il pannello Da fare.
+const GIRO_PANNELLO_MS = 1000;
+
 export class Coda {
   init(_p, cx) {
     this.at = 0;
@@ -115,26 +118,47 @@ export class Coda {
     });
     // La parte nasce la prima volta che si mostra, cioè al primo ⌘J: la tastiera va subito all'elenco.
     cx.timer.after(150, () => this.handle.focus());
-    // ⌘J scrive arturo.coda.apri: prima riga, niente risposta libera, tastiera sull'elenco. La parte
-    // resta viva anche nascosta (figlio di uno stack), come la casa: basta guardare il segno.
-    // Il segno si guarda 5 volte al secondo; il layout, che copia tutto l'albero, una volta al secondo e
-    // a ogni ⌘J subito e al giro dopo, quando layout.select è arrivato di sicuro (revisione 1/12/2026, P6, #7035).
-    let giri = 0;
-    cx.timer.every(200, (cx) => {
-      const a = shared("arturo.coda.apri") ?? 0;
-      if (a !== this.aperta) { this.pannello(); giri = 4; } else if (++giri >= 5) { giri = 0; this.pannello(); }
-      if (a === this.aperta) return;
-      this.aperta = a;
-      usoDirettore("apri");
-      this.at = 0;
-      this.chiave = null;
-      this.cambiata = false;
-      this.scrivo = null;
-      this.input.set_value("");
-      this.handle.focus();
-      this.scroll.scroll_to_item(0);
-      cx.notify();
-    });
+  }
+
+  // ⌘J scrive arturo.coda.apri. Il segno si guarda a ogni disegno, senza timer (#7299), come in casa.js: Herdr
+  // ridisegna la parte quando il segno cambia, e se è nascosta la disegna appena torna in vista. Lo stato di un
+  // campo non si tocca durante un disegno: si riparte da capo in un giro a parte, subito dopo.
+  guarda(cx) {
+    const a = shared("arturo.coda.apri") ?? 0;
+    if (a !== this.aperta) { this.aperta = a; cx.timer.after(0, (cx) => this.daCapo(cx)); }
+    this.seguiPannello(cx);
+  }
+
+  // Prima riga, niente risposta libera, tastiera sull'elenco.
+  daCapo(cx) {
+    usoDirettore("apri");
+    this.at = 0;
+    this.chiave = null;
+    this.cambiata = false;
+    this.scrivo = null;
+    this.input.set_value("");
+    this.handle.focus();
+    this.scroll.scroll_to_item(0);
+    cx.notify();
+  }
+
+  // Il pannello Da fare segue il Direttore finché è in vista: il layout, che copia tutto l'albero, si legge una
+  // volta al secondo (#7035), e a Direttore nascosto il giro finisce (#7299). Lo fa ripartire il primo disegno,
+  // che arriva solo quando la parte torna in vista. Le tre letture ravvicinate senza il Direttore servono
+  // all'apertura, quando layout.select può non essere ancora arrivato. Un giro fermo da tre passi (un turno
+  // interrotto da QuickJS) lascia il posto a uno nuovo.
+  seguiPannello(cx) {
+    if (this.giro && Date.now() - this.giro.ora < 3 * GIRO_PANNELLO_MS) return;
+    const mio = (this.giro = { ora: Date.now(), senza: 0 });
+    const passo = (cx) => {
+      if (this.giro !== mio) return;
+      mio.ora = Date.now();
+      this.pannello();
+      mio.senza = this.mostrata ? 0 : mio.senza + 1;
+      if (mio.senza > 2) { this.giro = null; return; }
+      cx.timer.after(this.mostrata ? GIRO_PANNELLO_MS : 200, passo);
+    };
+    cx.timer.after(0, passo);
   }
 
   // Il pannello Da fare: in vista mentre il Direttore è aperto, com'era all'uscita (pannelloConCoda).
@@ -382,6 +406,7 @@ export class Coda {
   }
 
   render(cx) {
+    this.guarda(cx);
     const t = theme();
     const gruppi = this.gruppi();
     const sezioni = sezioniDirettore(gruppi, this.vista);

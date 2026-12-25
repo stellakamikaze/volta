@@ -45,8 +45,8 @@ export class Casa {
     this.sopra = null;
     this.arrivate = new Set();
     // La parte nasce al primo ⌘T, dopo che la barra ha già scritto il segno (barra.js): un segno di pochi
-    // secondi fa vuol dire "nata da ⌘T", e il primo giro del timer dà il fuoco al campo. Un input.focus() qui
-    // non basta: il campo non è ancora disegnato, e la tastiera resta alla finestra (#6681, 26/11/2026).
+    // secondi fa vuol dire "nata da ⌘T", e il giro dopo il primo disegno (guarda) dà il fuoco al campo. Un
+    // input.focus() qui non basta: il campo non è ancora disegnato, e la tastiera resta alla finestra (#6681, 26/11/2026).
     const segno = shared("arturo.casa.apri") ?? 0;
     this.aperta = segno && Date.now() - segno < NATA_DA_CMD_T ? 0 : segno;
     this.lottoVisto = shared("arturo.lotto")?.quando ?? 0;
@@ -60,32 +60,44 @@ export class Casa {
     // subito al terminale. Il ritorno al terminale all'avvio lo fa la barra (barra.js, init).
     this.leggiImmagini(cx);
     cx.timer.every(60000, (cx) => this.leggiImmagini(cx));
-    // ⌘T scrive arturo.casa.apri (barra.js): campo vuoto, prima tessera, tastiera nel campo. La parte
-    // resta viva anche nascosta (figlio di uno stack): basta guardare il segno, piano.
-    cx.timer.every(200, (cx) => {
-      // a lotto finito (#6681) i progetti passati escono dalla selezione: le loro tessere non ci sono più
-      const lt = shared("arturo.lotto");
-      if (lt?.quando && lt.quando !== this.lottoVisto && lt.stato !== "corso") {
-        this.lottoVisto = lt.quando;
-        const via = new Set(lt.fatti ?? []);
-        if ([...this.scelti].some((k) => via.has(k))) { this.scelti = new Set([...this.scelti].filter((k) => !via.has(k))); cx.notify(); }
-      }
-      // a rinomina fatta (rinominaui.js) il progetto scelto passa al nome nuovo
-      const rn = shared("arturo.rinomina.fatto");
-      if (rn?.quando && rn.quando !== this.rinominaVista) {
-        this.rinominaVista = rn.quando;
-        if (this.scelti.has(rn.vecchio)) { this.scelti = new Set([...this.scelti].map((k) => (k === rn.vecchio ? rn.nuovo : k))); cx.notify(); }
-      }
-      const a = shared("arturo.casa.apri") ?? 0;
-      if (a === this.aperta) return;
-      this.aperta = a;
-      this.filtro = "";
-      this.at = 0;
-      this.scelti = new Set();
-      this.input.set_value("");
-      this.input.focus();
-      cx.notify();
-    });
+  }
+
+  // I segni scritti dalle altre parti (⌘T, un lotto, una rinomina) si guardano a ogni disegno, senza timer (#7299):
+  // Herdr ridisegna la parte quando cambia una chiave che ha letto, e se è nascosta la disegna appena torna in
+  // vista. Prima un timer li leggeva 5 volte al secondo anche con le tessere nascoste. Lo stato di un campo non si
+  // tocca durante un disegno: i segni nuovi si seguono in un giro a parte, subito dopo.
+  guarda(cx) {
+    const lt = shared("arturo.lotto"), rn = shared("arturo.rinomina.fatto");
+    const segni = [shared("arturo.casa.apri") ?? 0, lt?.quando, lt?.stato, rn?.quando].join("|");
+    if (segni === this.segni) return;
+    this.segni = segni;
+    cx.timer.after(0, (cx) => this.segui(cx));
+  }
+
+  segui(cx) {
+    // a lotto finito (#6681) i progetti passati escono dalla selezione: le loro tessere non ci sono più
+    const lt = shared("arturo.lotto");
+    if (lt?.quando && lt.quando !== this.lottoVisto && lt.stato !== "corso") {
+      this.lottoVisto = lt.quando;
+      const via = new Set(lt.fatti ?? []);
+      if ([...this.scelti].some((k) => via.has(k))) { this.scelti = new Set([...this.scelti].filter((k) => !via.has(k))); cx.notify(); }
+    }
+    // a rinomina fatta (rinominaui.js) il progetto scelto passa al nome nuovo
+    const rn = shared("arturo.rinomina.fatto");
+    if (rn?.quando && rn.quando !== this.rinominaVista) {
+      this.rinominaVista = rn.quando;
+      if (this.scelti.has(rn.vecchio)) { this.scelti = new Set([...this.scelti].map((k) => (k === rn.vecchio ? rn.nuovo : k))); cx.notify(); }
+    }
+    // ⌘T scrive arturo.casa.apri (barra.js): campo vuoto, prima tessera, tastiera nel campo
+    const a = shared("arturo.casa.apri") ?? 0;
+    if (a === this.aperta) return;
+    this.aperta = a;
+    this.filtro = "";
+    this.at = 0;
+    this.scelti = new Set();
+    this.input.set_value("");
+    this.input.focus();
+    cx.notify();
   }
 
   leggiImmagini(cx) {
@@ -124,7 +136,8 @@ export class Casa {
     cx.notify();
   }
 
-  render() {
+  render(cx) {
+    this.guarda(cx);
     const t = theme();
     const l = this.elenco();
     this.at = Math.max(0, Math.min(this.at, l.length - 1));

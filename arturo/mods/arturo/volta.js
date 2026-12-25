@@ -19,7 +19,7 @@
 // in ~/.cache/volta-davanti/davanti.json: le sessioni lo leggono prima di aprire una pagina (giraDavanti).
 
 import { exec, hc, readTextFile, writeTextFile, appHome, home, shared, setShared, watchFolder, notify, focused, terminals, spaces, window, setAgentOrder } from "herdr";
-import { impostaProgetti, gruppi, ordineGiro, statoGiro, passoGiro, GIRO_MS, sessioneDi, sessioneDavanti, titolo, clic, nuoveInAttesa, statiCorti, daPortare, daIniziare, nomeProgetto, progettoDi, chiusa, chiave, vociRipartenza, checklistMandata } from "./sessioni.js";
+import { gruppi, ordineGiro, statoGiro, passoGiro, GIRO_MS, sessioneDi, sessioneDavanti, titolo, clic, nuoveInAttesa, statiCorti, daPortare, daIniziare, nomeProgetto, progettoDi, chiusa, chiave, vociRipartenza, checklistMandata } from "./sessioni.js";
 import { entrate, fase, GUARDATA_OGNI_MS } from "./sessioni.js";
 import { segnaGuardata } from "./aperture.js";
 import { config, mostra, azioneSessione, esito, altrove, stacca, spazio } from "./dati.js";
@@ -1133,7 +1133,6 @@ export class Volta {
   // L'elenco del giro, per ⌘↓ e per l'ordine degli agenti di Herdr: le chiavi delle sessioni (ordineGiro),
   // poi le schede spente come "scheda:<indirizzo>".
   idsGiro() {
-    impostaProgetti(shared("arturo.progetti"));
     const sessioni = this.dati?.sessioni ?? [];
     // Nel giro solo le sessioni con una scheda in un pannello di questa finestra (ordineGiro): l'aggancio
     // (schedeDi) o il terminale dove gira l'interattiva, qui o su un'altra macchina ("studio/t2s"). Un
