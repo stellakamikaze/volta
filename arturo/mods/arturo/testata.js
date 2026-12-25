@@ -38,6 +38,7 @@ export function progettoAdesso(scelto) {
   return progettoNota(scelto, eProgetto(s) ? s.name : null);
 }
 import { voce } from "./suggerimenti.js";
+import { SceltaBase } from "./sceltabase.js";
 
 function trova(nodo, id) {
   if (nodo?.id === id) return nodo;
@@ -311,6 +312,11 @@ export class Stato {
 }
 
 export class Benvenuto {
+  init(_p, cx) {
+    this.base = new SceltaBase();   // la cartella dei progetti, alla prima installazione (#6976)
+    this.base.init(cx);
+  }
+
   render() {
     const t = theme();
     if (spaces().length > 0 || shared("arturo.guida.aperta")) return div();
@@ -319,6 +325,7 @@ export class Benvenuto {
     const scelti = (haProgetti ? ["guidami", "riprendi", "ricorda", "trova"] : ["trova", "riprendi", "ricorda", "guidami"])
       .map((id) => SUGGERIMENTI.find((x) => x.id === id));
     const visti = suggerimentiCon(scelti, shared("arturo.capacita"));
+    const base = this.base?.render(t) ?? null;
     // Largo 520 quando c'è spazio; in una finestra stretta si restringe e le carte vanno a capo (#5077).
     return v_flex().w_full().max_w(520).px(SPAZIO.xl).pt(SPAZIO.xxl).pb(SPAZIO.xxl).gap(SPAZIO.xl)
       .child(v_flex().gap(SPAZIO.m)
@@ -328,6 +335,7 @@ export class Benvenuto {
             ? "Scegli un progetto a sinistra, oppure parti da una di queste richieste."
             : conArturo(shared("arturo.capacita")) ? "Comincia facendo trovare ad Arturo i tuoi progetti. Oppure scrivigli cosa ti serve, come in una chat."
             : "Scrivi a Claude cosa ti serve, come in una chat.")))
+      .when(Boolean(base), (el) => el.child(base))
       .child(h_flex().flex_wrap().gap(SPAZIO.m + 2)
         // due per riga quando entrano (almeno 200 l'una), altrimenti una sotto l'altra
         .children(visti.map((s, i) => div().flex_1().min_w(200).child(voce(t, s, i === 0)))))

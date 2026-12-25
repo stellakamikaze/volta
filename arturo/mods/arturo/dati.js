@@ -37,6 +37,8 @@ export async function config() {
     capacita: await capacitaDi(radice, arturo),
     // "~/Progetti" scritto a mano si apre qui: exec() usa la cartella così com'è e falliva in silenzio (#7161).
     base: typeof c.base === "string" && c.base ? casaDi(c.base) : `${home()}/Documents/ClaudeCode`,
+    // Alla prima installazione la persona non l'ha ancora scelta: la chiede il benvenuto (sceltabase.js, #6976).
+    baseDaScegliere: c.base_da_scegliere === true,
     // Il progetto delle note sulla finestra (⌘⇧N); senza, va al progetto aperto.
     note_progetto: typeof c.note_progetto === "string" && c.note_progetto ? c.note_progetto : null,
     // volta_sonda.py: "volta" in arturo.json (una copia di prova), altrimenti quello del mod. L'unico

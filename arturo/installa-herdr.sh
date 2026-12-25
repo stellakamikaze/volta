@@ -114,6 +114,8 @@ cp "$qui/layouts/arturo.json" "$qui/layouts/arturo.svg" "$app_home/layouts/"
 cp "$qui"/themes/*.json "$app_home/themes/"
 rm -rf "$app_home/mods/arturo"
 mv "$nuovo" "$app_home/mods/arturo"
+# volta_mod.py accanto al mod: la scelta della cartella dei progetti nel benvenuto passa da lui (#6976, #7026)
+cp "$qui/volta_mod.py" "$app_home/volta_mod.py"
 via_il_nuovo
 
 # 3. Come il mod chiama Arturo, e dove stanno i progetti.
@@ -129,7 +131,12 @@ done
 tasti=keys.json
 serie=keys-herdr-macos.json
 [ "$sistema" = mac-arm ] || { tasti=keys-ctrl.json; serie=keys-herdr.json; }
-base=${PROJECTS_BASE:-$HOME/Documents/ClaudeCode}
+# Senza PROJECTS_BASE resta la cartella già scelta (#6976): un rilancio la rimetteva a quella di serie.
+base=${PROJECTS_BASE:-}
+[ -n "$base" ] || base=$("$py" -c 'import json, sys
+b = json.load(open(sys.argv[1], encoding="utf-8")).get("base")
+sys.stdout.buffer.write((b if isinstance(b, str) else "").encode("utf-8"))' "$app_home/arturo.json" 2>/dev/null) || base=""
+[ -n "$base" ] || base=$HOME/Documents/ClaudeCode
 # Una tilde fra virgolette non la apre la shell (#7161): mkdir farebbe una cartella di nome "~".
 case "$base" in "~") base=$HOME ;; "~/"*) base=$HOME/${base#"~/"} ;; esac
 mkdir -p "$base"
@@ -160,6 +167,13 @@ def leggi(nome):
 # radice è la cartella di Arturo: i suggerimenti la usano per i file di istruzioni, che non sempre stanno in ~/.claude.
 # Le scrive volta_mod.py, l'unico che scrive arturo.json (#7026).
 arturo = {"metti": {"arturo": [os.environ["ARTURO_PY"], os.environ["ARTURO_BIN"]], "radice": os.environ["ARTURO_RADICE"], "base": os.environ["ARTURO_BASE"]}}
+# Alla prima installazione il benvenuto chiede dove stanno i progetti e propone questa cartella (#6976). Chi ha già una
+# base non se lo sente chiedere. Un file che non si legge lo ferma "config", qui sotto.
+try:
+    if not (leggi("arturo.json") or {}).get("base"):
+        arturo["metti"]["base_da_scegliere"] = True
+except (ValueError, AttributeError):
+    pass
 # Arturo come plugin (ARTURO_HERDR_PLUGIN=1, #6217): la voce cerca Arturo a ogni chiamata nel file che il
 # plugin riscrive a ogni sessione. Resta un argv che comincia col Python (il mod lancia i suoi script con
 # arturo[0]; senza quel file vale il clone in ~/.claude, #7161) e che nomina "arturo" (conArturo di aperture.js), ma non finisce in bin/arturo: così il mod e

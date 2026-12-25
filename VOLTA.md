@@ -108,7 +108,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   da `bin/aggiornamenti.py` di Arturo) e con `firme/volta.allowed_signers` della copia già installata. Solo
   dopo prende i file.
   - Chi firma: le chiavi `~/.ssh/volta-rilasci` del Mac fisso (`volta-fisso` dal 21/11, #6196: il file
-    finisce nel repository pubblico di Arturo) e di un portatile (`volta-macbook`), elencate in `arturo/firme/volta.allowed_signers`. La macchina Windows non firma.
+    finisce nel repository pubblico di Arturo) e di un portatile (`volta-firma`), elencate in `arturo/firme/volta.allowed_signers`. La macchina Windows non firma.
   - Esito `compromesso` in `mod-stato.json`, mod invariato, "possibile compromissione" nel piede e in
     Impostazioni: tag leggero, nome dentro il tag diverso dal ref, chiave fuori elenco, N più basso di quello
     installato (`mod-tag.json` nella cache), stesso N con un altro oggetto. Si ricontrolla a ogni giro, e il mod
@@ -1070,6 +1070,12 @@ Arturo. Senza la variabile lo script fa quello che faceva prima.
 - **Niente proposte.** Le righe `HERDR NASCITA` e `HERDR SERVIZIO` non escono: i loro comandi li conosce
   `/setup` del clone. I file della nascita si copiano lo stesso.
 
+**La cartella dei progetti (#6976, 25/12/2026).** Alla prima installazione `installa-herdr.sh` scrive `base` e segna
+`base_da_scegliere`. Il benvenuto mostra quella cartella e la persona la tiene o ne scrive un'altra (`sceltabase.js`, che
+salva con `volta_mod.py config`). La proposta è `~/Documents/ClaudeCode`; `volta/install.sh` e l'installatore dei tester
+passano `~/Progetti`, perché in Documenti macOS chiede un permesso a Volta e uno a Herdr Core (#6740). Chi ha già una
+`base` non vede la domanda, e un rilancio senza `PROJECTS_BASE` tiene la sua. Banchi HZ603 e HZ604.
+
 Banco: HZ182 in `volta/test_herdr.py`. Su Windows il caso si salta: la prima versione è solo per il Mac.
 
 **`ARTURO_HERDR_PROGRAMMA=<eseguibile>`.** Chi chiama ha già installato l'app e passa il suo eseguibile.
@@ -1192,8 +1198,6 @@ servizi privati di chi mantiene Volta, né i suoi progetti. I banchi usano nomi 
 - Due file di Herdr non toccati, per non portare conflitti al rebase: `defaults/frame/welcome/main.js` e
   `defaults/mods/machine-add/main.js` (un modello di Mac come tipo di computer). Sono le `ECCEZIONI` di
   `volta/igiene.py`.
-- `arturo/firme/volta.allowed_signers`: l'etichetta `volta-macbook` di una chiave. Cambiarla tocca la verifica
-  delle firme su tutte le macchine.
 
 I banchi che controllano i nomi li tengono solo come impronte sha256 del termine normalizzato (`PRIVATI` in
 `volta/test-volta-beta.py`, `PERSONE` in `volta/test_herdr.py`), come `tests/igiene.py` di Arturo. I loro
