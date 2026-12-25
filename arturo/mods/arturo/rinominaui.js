@@ -109,7 +109,7 @@ export class RinominaProgetto {
       .child(v_flex().gap(SPAZIO.s)
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child(`Rinomina ${this.titolo}`))
         .child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
-          .child("Arturo sposta todo, handoff e scheda sotto il nome nuovo. Il nome vecchio resta valido in /inizio.")))
+          .child("Arturo sposta todo, appunti delle sessioni e scheda sotto il nome nuovo. Il nome vecchio resta valido in /inizio.")))
       .child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).border_1().border_color(t.border).bg(t.raised)
         .child(svg(ICONA("square-pen")).size(ICONA_MISURA.grande).text_color(t.muted))
         .child(Input.new(this.nome).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground)))
@@ -119,6 +119,6 @@ export class RinominaProgetto {
         .child(bottone("rp-vai", testo, (cx) => this.avanti(cx), true, acceso))
         .child(bottone("rp-chiudi", "Annulla", () => this.chiudi(), false))
         .child(div().flex_1())
-        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Invio prosegue · Esc chiude")));
+        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Invio prosegue")));
   }
 }

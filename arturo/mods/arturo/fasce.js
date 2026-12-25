@@ -8,7 +8,7 @@ export const FASCE = [["ritardo", "In ritardo"], ["oggi", "Oggi"], ["settimana",
 const PRESTO = 7;
 // Fino a tante voci rimandate il gruppo le mostra senza piegarle.
 export const POI_APERTE = 3;
-// Quante voci di "Ci pensa Claude" si vedono prima di "Mostra le altre".
+// Quante voci di "Ci pensa Arturo" si vedono prima di "Mostra le altre".
 export const IO_MAX = 10;
 // Nel Direttore, coi todo di tutti i progetti, ogni gruppo parte da IO_MAX voci e ne aggiunge tante per clic.
 export const ALTRE = 40;

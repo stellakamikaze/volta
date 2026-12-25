@@ -842,8 +842,8 @@ VELENI = [
      'uscita["giudice"] = "acceso"'),
     ("VS08", MOD + "/volta.js", '      const r = await azioneSessione(p.s, p.fai, { congedo: true })', '      const r = await azioneSessione(p.s, p.fai)'),
     ("VS08", MOD + "/congedo.js", 'if (r?.rifiutata && p.fai !== "rm")', 'if (false)'),
-    ("VS08", MOD + "/aperture.js", "  const a = await prepara(s);\n  if (a.errore) return { errore: `Claude non si riapre",
-     "  const a = await prepara(s, true);\n  if (a.errore) return { errore: `Claude non si riapre"),
+    ("VS08", MOD + "/aperture.js", "  const a = await prepara(s);\n  if (a.errore) return { errore: `La sessione non si riapre",
+     "  const a = await prepara(s, true);\n  if (a.errore) return { errore: `La sessione non si riapre"),
 ]
 
 

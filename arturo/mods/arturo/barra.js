@@ -3,7 +3,7 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, run, agents, window, shared, setShared, nextCommand, updates, notify, layout } from "herdr";
-import { todo, progetti, cartelle, progettiMemoria, statiQui, frase, registra } from "./dati.js";
+import { todo, progetti, cartelle, progettiMemoria, statiQui, frase, registra, annota } from "./dati.js";
 import { STACK, CASA, CODA, senzaTessere, senzaCoda, pannelloConArturo, nodoLayout } from "./tessere.js";
 import { scopriScheda, terminale } from "./casa.js";
 import { ICONA, pulsante, pulsanteIcona, segnaleImpostazioni, apriFinestra, apriNota, apriElenco, nasceSu, nasceAltrove, apriSceltaMacchina, tasti, movimento, giraMovimento, giraMuto, apriImpostazioni } from "./comuni.js";
@@ -51,6 +51,7 @@ export class Marchio {
 
 export class Barra {
   init(_p, cx) {
+    this.chiesto = {};   // l'ultimo comando arrivato per ogni verbo, per rifarlo dall'avviso di rotto()
     this.vista = null;
     this.errore = null;
     // I progetti noti per la colonna, letti da shared una volta sola (#7298): 65 KB che ogni disegno e ogni giro
@@ -95,6 +96,7 @@ export class Barra {
         const x = instrada(c);
         // il percorso di ⌘N lasciava zero righe nel registro (6/12): ora ogni comando ne lascia una
         if (x.verbo !== "ci-sei") registra("comando", { verbo: x.verbo });
+        this.chiesto[x.verbo] = c;
         const parte = parteUso(x.verbo);
         if (parte !== false) contaUso(parte);
         cx.spawn(async (cx) => {
@@ -120,8 +122,11 @@ export class Barra {
     if (d.fai) run(d.fai, { id: "pannello" });
   }
 
+  // `c`: il comando, o il suo verbo da lungo(). Il clic sull'avviso rimanda il comando com'era arrivato (#7140).
   rotto(c, e) {
-    notify({ title: "Un comando di Volta non è riuscito", body: `arturo.${c}: ${String(e?.message ?? e).slice(0, 160)}`, level: "error" });
+    annota(c, e);
+    notify({ title: "Un comando di Volta non è riuscito", body: "Clicca per riprovare. Se torna, chiedi in una sessione di guardare il registro di Volta.", level: "error",
+      action: { name: `arturo.${this.chiesto[c] ?? c}` } });
   }
 
   // ⌘T senza Arturo apre una sessione nuova al posto delle tessere: la prima volta lo dice (#7161), perché chi ha
@@ -129,7 +134,7 @@ export class Barra {
   avvisaSenza() {
     if (this.dettoSenza) return;
     this.dettoSenza = true;
-    notify({ title: "Volta non trova Arturo", body: "Apro una sessione nuova. I progetti e le cose da fare compaiono quando Arturo è installato su questa macchina.", level: "info" });
+    notify({ title: "Volta non trova Arturo", body: "Apro una sessione nuova. I progetti e i todo compaiono quando Arturo è installato su questa macchina.", level: "info" });
   }
 
   // Un comando lungo (una nascita, lo scatto della finestra per una nota) parte e il ciclo non lo
@@ -176,7 +181,7 @@ export class Barra {
     else if (c === "doppioni-scartate") apriDoppioni(true);
     else if (c === "doppioni-riprendi") { const x = leggiScartaDoppione(arg); if (x) this.lungo(c, cx, () => riprendiDoppione(chiaveCoppia(x.a, x.b))); }
     // i gesti fatti coi todo e la memoria di Arturo, senza la sua CLI (F5 del piano, #6827): lo dice
-    else if (CHIEDONO_ARTURO.has(c) && !conArturo(shared("arturo.capacita"))) notify({ title: "Questo gesto chiede Arturo", body: "Volta funziona anche senza: todo, progetti e contesto arrivano con Arturo installato.", level: "info", timeout: 4000 });
+    else if (CHIEDONO_ARTURO.has(c) && !conArturo(shared("arturo.capacita"))) notify({ title: "Questo comando chiede Arturo", body: "Volta funziona anche senza: todo, progetti e contesto arrivano con Arturo installato.", level: "info", timeout: 4000 });
     else if (c === "chiedi") apriSuggerimenti();
     else if (c === "suggerimento") { const s = SUGGERIMENTI.find((x) => x.id === arg); if (s) this.lungo(c, cx, () => esegui(s)); }
     else if (c === "settimana") apriRevisione();
@@ -189,7 +194,7 @@ export class Barra {
     else if (c === "dove") setShared("arturo.dove", arg);
     else if (c === "nota") this.lungo(c, cx, () => apriNota(arg));
     else if (c === "note") apriElenco();
-    else if (c === "versione") { const m = shared("arturo.mod"); notify({ title: rigaMod(m)?.testo ?? "Il mod non ha una versione", body: (m?.programmi?.app?.esito === "ricompila" ? m.programmi.app.motivo : null) ?? m?.motivo ?? `Ultimo controllo: ${m?.esito ?? "mai"}.`, level: "info" }); }
+    else if (c === "versione") { const m = shared("arturo.mod"); notify({ title: rigaMod(m)?.testo ?? "Volta non ha ancora una versione", body: (m?.programmi?.app?.esito === "ricompila" ? m.programmi.app.motivo : null) ?? m?.motivo ?? `Ultimo controllo: ${m?.esito ?? "mai"}.`, level: "info" }); }
     else if (c === "gruppi") setShared("arturo.volta.gruppi", arg);
     else if (c === "movimento") giraMovimento(arg);
     else if (c === "muto") giraMuto(arg);
@@ -338,7 +343,7 @@ export class Barra {
     else if (this.vista === null && !this.errore && !v) vuoto = div().id("progetti-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s + 2).text_size(TESTO.corpo).text_color(t.muted).child("Leggo i tuoi progetti…");
     else if (!quanti && this.vista !== null) vuoto = v_flex().px(MARGINE).gap(SPAZIO.l)
       .child(div().px(4).text_size(13).text_color(t.muted).whitespace_normal()
-        .child(this.errore ? NON_LEGGO : "Non hai ancora progetti. Claude può cercarli sul tuo computer e proporteli."))
+        .child(this.errore ? NON_LEGGO : "Non hai ancora progetti. Arturo può cercarli sul tuo computer e proporteli."))
       .when(!this.errore, (el) => el.child(pulsante("trova", "search", "Trova i miei progetti", () => esegui(SUGGERIMENTI[0]), true)));
     // In cima (fase 4 del piano di design, #5371): il campo "Cerca o chiedi" apre la ricerca (⌘K), che trova
     // sessioni e progetti e manda anche una richiesta scritta; accanto, Nuova richiesta come icona. "Apri un
@@ -364,7 +369,7 @@ export class Barra {
         })
         .child(h_flex().gap(SPAZIO.m).items_center()
           .child(campo)
-          .child(pulsanteIcona("nuova", "square-pen", `Nuova richiesta · ${tasti().tessere}${conArturo(shared("arturo.capacita")) ? " poi Invio" : ""}`, () => nuova(), { forte })))
+          .child(pulsanteIcona("nuova", "square-pen", `Nuova richiesta · ${tasti().compito}`, () => nuova(), { forte })))
         .when(fila.length > 0, (el) => el.child(h_flex().flex_wrap().gap(SPAZIO.s + 2).children(fila))))
       .when(Boolean(vuoto), (el) => el.child(vuoto))
       .when(Boolean(v), (el) => el.child(v));

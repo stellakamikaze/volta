@@ -154,7 +154,7 @@ export class Casa {
       if (tt.tipo === "nuova") {
         return v_flex().w(w).h(h).items_center().justify_center().gap(SPAZIO.m).bg(t.raised)
           .child(svg(ICONA("square-pen")).size(28).text_color(t.accent))
-          .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(`${tasti().tessere} poi Invio`));
+          .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(tasti().compito));
       }
       const img = immagine(tt.chiave, this.arrivate);
       if (img) return image(img).w(w).h(h);
@@ -194,7 +194,7 @@ export class Casa {
           .child(h_flex().gap(SPAZIO.m).items_center()
             .when(tt.tipo !== "nuova", (el) => el.child(punto(f ? colore(t, f.colore) : t.border, PALLINO)))
             .child(div().flex_1().truncate().text_size(TESTO.etichetta).text_color(f ? colore(t, f.colore) : t.muted)
-              .child(tt.tipo === "nuova" ? "Una sessione di Claude da zero" : f?.testo ?? ""))));
+              .child(tt.tipo === "nuova" ? "Una sessione da zero" : f?.testo ?? ""))));
     };
 
     // Ricerca senza risultati: la figura dello schedario (scripts/volta-figura-vuoto.mjs), col tema della

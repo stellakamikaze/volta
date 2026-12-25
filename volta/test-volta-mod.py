@@ -5167,7 +5167,7 @@ FUORI_WINDOWS = {
 VELENI_JS = [
     ("VM63", "volta_sposta.py", "0x01000000 | 0x08000000 | 0x00000200", "0x01000000 | 0x00000008 | 0x00000200"),
     ("VM63", "volta_sonda.py", "creationflags=0x08000000 | 0x00000200, **nulla", "creationflags=0x00000008 | 0x00000200, **nulla"),
-    ("VM83", "aperture.js", '  try {\n    v = await guardaAggancio(s, argv, indirizzo, riavviata);\n  } catch (e) {\n    v = { errore: `Claude non si riapre: ${String(e?.message ?? e).slice(0, 160)}.` };\n  }',
+    ("VM83", "aperture.js", '  try {\n    v = await guardaAggancio(s, argv, indirizzo, riavviata);\n  } catch (e) {\n    v = { errore: `La sessione non si riapre: ${String(e?.message ?? e).slice(0, 160)}.` };\n  }',
      '  v = await guardaAggancio(s, argv, indirizzo, riavviata);'),
     ("VM82", "congedo.js", 'if (this.autoLavora || !this.dati || !this.schede) return;', 'if (this.autoLavora || !this.dati) return;'),
     ("VM81", "dati.js", '  const { visti, terminali, tolti, occupate, stati } = f ?? leggiFoto();', '  const { visti, terminali, tolti, occupate, stati } = leggiFoto();'),

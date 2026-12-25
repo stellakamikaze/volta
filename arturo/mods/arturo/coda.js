@@ -31,7 +31,7 @@
 import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { theme, shared, run, exec, appHome, notify, layout, readTextFile, writeTextFile } from "herdr";
-import { ICONA, punto, tasti, colore } from "./comuni.js";
+import { ICONA, punto, tasti, colore, levetta } from "./comuni.js";
 import { terminale } from "./casa.js";
 import { config, apriFile, nomeMacchina, registra } from "./dati.js";
 import { passoCoda, cartaDavanti, tipoProva, copiaProva, comandoRisposta, daQuanto, nomeProgetto, testoPiano, etichettaOpzione, CODA_OPZIONI } from "./sessioni.js";
@@ -40,8 +40,8 @@ import { comandoGesto, comandoChecklist, comandoRiga, campoSpostato, NOTE, GIA_F
 // I nomi da mostrare dei tipi di carta che solo la persona può chiudere (UMANI di sessioni.js): il segno della
 // riga dice "Solo tu: codice di accesso", mai il nome interno (#7139).
 export const NOMI_UMANI = { otp: "codice di accesso", oauth: "accesso a un servizio", invio: "invio", pagamento: "pagamento",
-  segreto: "password", gesto: "un gesto a mano" };
-import { sezioniDirettore, ordineSezioni, rapidiRiga, toccoDoppio, vistaDopo, VISTE_DIRETTORE, SENZA } from "./sessioni.js";
+  segreto: "password", gesto: "una cosa a mano" };
+import { sezioniDirettore, ordineSezioni, rapidiRiga, RICLIC_MS, vistaDopo, VISTE_DIRETTORE, SENZA } from "./sessioni.js";
 import { conArturo, gruppiOrchestra, tastoOrchestra, dettaglioRiga, CHIUSI_DI_SERIE, FUORI_CONTO, rigaCambiata, tastoFermo, toccoGiudice } from "./sessioni.js";
 import { azioniCarta, comandoPermesso, motivoPermesso, DENTRO_GRUPPO } from "./sessioni.js";
 import { codaMostrata, pannelloConCoda } from "./tessere.js";
@@ -217,15 +217,12 @@ export class Coda {
     else if (!dentro && this.sotto === k) { this.sotto = null; cx.notify(); }
   }
 
-  // Un comando rapido (rapidiRiga di sessioni.js) sulla riga `r`. Chiudi con /fine vuole il secondo clic.
+  // Un comando rapido (rapidiRiga di sessioni.js) sulla riga `r`. Chiudi con /fine parte al primo clic, come nel menu:
+  // la riga sparisce e quella sotto sale sotto il puntatore, quindi per RICLIC_MS i comandi non rispondono.
   rapido(r, q, cx) {
+    if (Date.now() - (this.chiusaOra ?? 0) < RICLIC_MS) return;
+    if (q.verbo === "chiudi") this.chiusaOra = Date.now();
     usoDirettore("rapido", { gesto: q.verbo ?? q.id ?? q.gesto, tipo: r.vista ?? "carta" });
-    if (q.conferma) {
-      const tt = toccoDoppio(this.toccoQ, `${r.chiave}|${q.id}`);
-      this.toccoQ = tt.prima;
-      cx.notify();
-      if (!tt.fai) { cx.timer.after(2100, (cx) => cx.notify()); return; }
-    }
     if (q.gesto === "apri") return this.apri(r);
     if (q.gesto === "menu") return this.menu(r);
     if (q.gesto === "verbo") return run(`arturo.volta-gesto-${q.verbo}-${r.sessione}`);
@@ -243,12 +240,6 @@ export class Coda {
     if (this.vista !== "progetto") return testo;
     const p = `${r.progetto ? nomeProgetto(r.progetto) : SENZA} · `;
     return testo.startsWith(p) ? testo.slice(p.length) : testo;
-  }
-
-  // Il secondo clic che manca su un comando rapido, per l'etichetta "Clicca ancora".
-  attende(r, q) {
-    const p = this.toccoQ;
-    return Boolean(q.conferma) && Boolean(p) && p.chiave === `${r.chiave}|${q.id}` && Date.now() - p.ora <= 2000;
   }
 
   // La riga sotto il cursore. Se è cambiata senza un tasto (rigaCambiata di sessioni.js: una riga di sessione
@@ -444,8 +435,8 @@ export class Coda {
   }
 
   // La testata (step 5 del piano, 22/11/2026): il nome e quante righe chiedono uno sguardo, + Compito; sotto il
-  // conto per gruppo; poi le macchine (chi risponde, chi decide i permessi) e a destra i sì di oggi col pulsante
-  // che cambia chi decide. Niente riga dei tasti: i tasti stanno nei pulsanti. Se il capo l'ha contata (#5723),
+  // conto per gruppo; poi le macchine (chi risponde, chi decide i permessi) e a destra l'interruttore dei permessi
+  // coi sì di oggi. Niente riga dei tasti: i tasti stanno nei pulsanti. Se il capo l'ha contata (#5723),
   // la quota di raccomandazioni accettate.
   testa(t, gruppi, quante) {
     const misura = shared("arturo.coda.misura");
@@ -467,18 +458,29 @@ export class Coda {
           .child(quante > 0 ? (nGuardare > 0 ? conti : "Niente da guardare adesso") : ""))
         // dal 10/12/2026 niente "+ Compito": il Direttore tiene solo le sessioni ferme su di te
         .child(this.interruttore(t)))
-      // lo stato delle macchine (step 4 del piano): chi risponde, da quando no, chi decide i permessi; a destra i
-      // sì di Arturo oggi e il pulsante che cambia chi decide (Maiusc+G due volte da tastiera, toccoGiudice)
+      // lo stato delle macchine (step 4 del piano): chi risponde, da quando no; a destra chi decide i permessi e i sì
+      // di Arturo oggi (Maiusc+G due volte da tastiera, toccoGiudice)
       .when(mm.length > 0 || Boolean(gd), (el) => el.child(h_flex().id("coda-macchine").gap(SPAZIO.l).items_center()
         .children(mm.map((m, i) => h_flex().id(`coda-m-${i}`).flex_none().gap(SPAZIO.s + 2).items_center()
           .child(punto(m.accesa ? t.done ?? t.accent : m.spenta ? t.dim : t.blocked, PALLINO))
           .child(div().text_size(TESTO.nota).text_color(m.accesa ? t.muted : m.spenta ? t.dim : t.blocked).child(m.testo))))
         .child(div().flex_1())
-        .when(Boolean(gd), (e) => e.child(div().flex_none().text_size(TESTO.nota).text_color(t.dim)
-          .child(si === 1 ? "1 permesso approvato oggi" : `${si} permessi approvati oggi`)))
-        .when(Boolean(gd), (e) => e.child(this.quieto(t, "coda-giudice", gd.accese ? "Decidi tu i permessi" : "Lascia i permessi ad Arturo", "⇧G ⇧G",
-          () => { usoDirettore("giudice"); run("arturo.giudice"); }, "Anche da tastiera: Maiusc+G due volte")))))
+        .when(Boolean(gd), (e) => e.child(this.permessi(t, gd, si)))))
       .when(typeof misura === "string" && misura.length > 0, (el) => el.child(div().text_size(TESTO.nota).text_color(t.dim).child(misura)));
+  }
+
+  // Chi approva i permessi adesso, con la levetta che lo cambia (#6973): accesa decide Arturo. Prima un pulsante diceva
+  // solo cosa sarebbe successo col clic.
+  permessi(t, gd, si) {
+    const testo = `Permessi: ${gd.testo}${si ? ` · ${si} ${si === 1 ? "approvato" : "approvati"} oggi` : ""}`;
+    return h_flex().id("coda-giudice").flex_none().h(PULSANTE.piccolo).px(SPAZIO.m).gap(SPAZIO.m).items_center().rounded(RAGGIO.controllo)
+      .cursor_pointer().text_size(TESTO.etichetta).text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .on_click(() => { usoDirettore("giudice"); run("arturo.giudice"); })
+      .tooltip("Anche da tastiera: Maiusc+G due volte")
+      .accessibility_label(`${testo}. Tasto Maiusc+G due volte`)
+      .child(testo)
+      .child(levetta(t, gd.accese > 0));
   }
 
   // Lo stato vuoto dice cosa fare. Prima della prima lettura (il mod appena ricaricato, 22/11/2026) non dice
@@ -551,7 +553,7 @@ export class Coda {
     const cmd = c.tipo === "permesso" ? comandoPermesso(c) : null;
     // la vista compatta (22/11/2026): una linea sola, col dove in tenue e, sotto il puntatore, i comandi rapidi
     // al posto del segno di chi agisce; la riga scelta si apre col dettaglio e i pulsanti
-    const segno = umano ? (c.tipo === "permesso" ? "Permesso" : `Solo tu: ${NOMI_UMANI[c.tipo] ?? "un gesto a mano"}`) : stato;
+    const segno = umano ? (c.tipo === "permesso" ? "Permesso" : `Solo tu: ${NOMI_UMANI[c.tipo] ?? "una cosa a mano"}`) : stato;
     return v_flex().id(`coda-r-${c.chiave}`).w_full().px(SPAZIO.m).py(SPAZIO.xs).gap(SPAZIO.xs).rounded(RAGGIO.riga)
       .when(scelta, (el) => el.bg(t.selected).py(SPAZIO.s + 2))
       .when(!scelta, (el) => el.hover((s) => s.bg(t.hover)))
@@ -578,23 +580,20 @@ export class Coda {
       const qq = chiudiCon(rapidiRiga(r), shared("arturo.capacita"));
       const corto = String(r.chiave).replace(/[^0-9A-Za-z_-]+/g, "_");
       return h_flex().id(`coda-q-${corto}`).flex_none().gap(2).items_center()
-        .children(qq.map((q) => this.iconaRapida(t, `coda-q-${q.id}-${corto}`, q, this.attende(r, q), (_e, cx) => this.rapido(r, q, cx))));
+        .children(qq.map((q) => this.iconaRapida(t, `coda-q-${q.id}-${corto}`, q, (_e, cx) => this.rapido(r, q, cx))));
     }
     return div().flex_none().text_size(TESTO.nota).text_color(tinta).child(segno ?? "");
   }
 
-  // Un comando rapido: un'icona quieta col suggerimento. In attesa del secondo clic dice "Clicca ancora".
-  iconaRapida(t, id, q, attesa, azione) {
-    return h_flex().id(id).flex_none().h(PULSANTE.fitto).min_w(PULSANTE.fitto).px(attesa ? SPAZIO.m : 0).gap(SPAZIO.s).justify_center().items_center()
-      .rounded(RAGGIO.controllo).cursor_pointer()
-      .when(attesa, (el) => el.bg(t.blocked).text_color(t.background))
-      .when(!attesa, (el) => el.text_color(t.muted).hover((s) => s.bg(t.raised).text_color(t.foreground)))
+  // Un comando rapido: un'icona quieta col suggerimento.
+  iconaRapida(t, id, q, azione) {
+    return h_flex().id(id).flex_none().h(PULSANTE.fitto).min_w(PULSANTE.fitto).justify_center().items_center()
+      .rounded(RAGGIO.controllo).cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.raised).text_color(t.foreground))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click(azione)
       .tooltip(q.testo)
       .accessibility_label(q.testo)
-      .child(svg(ICONA(q.icona)).size(ICONA_MISURA.piccola).flex_none())
-      .when(attesa, (el) => el.child(div().text_size(TESTO.nota).font_semibold().child(q.conferma)));
+      .child(svg(ICONA(q.icona)).size(ICONA_MISURA.piccola).flex_none());
   }
 
   // Una sessione: pallino del colore della fase, titolo, progetto · macchina · da quanto in tenue, frase di stato
@@ -620,12 +619,11 @@ export class Coda {
       .when(scelta, (el) => el.child(h_flex().pl(RIENTRO).gap(SPAZIO.m).pt(SPAZIO.s).flex_wrap().items_center()
         .child(this.forte(t, "coda-apri", "Apri la sessione", "Invio", () => this.apri(r)))
         // step 4 del piano (22/11/2026): scrivere alla sessione e il suo menu, senza aprirla; dal 22/11 anche
-        // Ferma e Chiudi con /fine (due clic), gli stessi comandi rapidi della riga
+        // Ferma e Chiudi con /fine, gli stessi comandi rapidi della riga
         .children(altri.map((q) => {
           const [id, testo0, tasto] = PULSANTI_SESSIONE[q.id];
           const testo = chiudiCon(testo0, shared("arturo.capacita"));
-          return this.attende(r, q) ? this.iconaRapida(t, id, q, true, (_e, cx) => this.rapido(r, q, cx))
-            : this.secondario(t, id, q.icona, testo, tasto, (_e, cx) => this.rapido(r, q, cx));
+          return this.secondario(t, id, q.icona, testo, tasto, (_e, cx) => this.rapido(r, q, cx));
         }))));
   }
 
@@ -693,7 +691,7 @@ export class Coda {
     return h_flex().pl(RIENTRO).gap(SPAZIO.m).pt(SPAZIO.s).flex_wrap().items_center()
       .child(this.forte(t, id(a.forte), a.forte.testo, a.forte.tasto, fai(a.forte), nome(a.forte)))
       // la raccomandazione l'ha data il capo (#5723), non la sessione
-      .when(Boolean(c.capoRac) && a.forte.tasto === "Invio", (el) => el.child(div().flex_none().text_size(TESTO.nota).text_color(t.dim).child("la raccomanda il capo")))
+      .when(Boolean(c.capoRac) && a.forte.tasto === "Invio", (el) => el.child(div().flex_none().text_size(TESTO.nota).text_color(t.dim).child("la raccomanda Arturo")))
       .children(a.altre.map((v) => this.secondario(t, id(v), v.gesto === "apri" ? "terminal" : null, v.testo, v.tasto, fai(v), nome(v))))
       // la ripartenza di /inizio ancora da mandare: la checklist con le note (checklist.js)
       .when(ripartenza, (el) => el.child(this.secondario(t, "coda-checklist", "circle-check", `Su cosa lavorare · ${c.checklist}`, null, () => run(comandoChecklist(c.chiave)))))
@@ -733,7 +731,7 @@ export class Coda {
   }
 
   // Un pulsante quieto: senza bordo, testo muted, fondo hover al passaggio. Per i gesti che servono di rado
-  // (Nota, Già fatto, Scarta) e per cambiare chi decide i permessi.
+  // (Nota, Già fatto, Scarta).
   quieto(t, id, testo, k, azione, suggerimento = null, nome = null) {
     return h_flex().id(id).flex_none().h(PULSANTE.piccolo).px(SPAZIO.m).gap(SPAZIO.s + 2).items_center().rounded(RAGGIO.controllo)
       .cursor_pointer().text_color(t.muted).hover((s) => s.bg(t.hover).text_color(t.foreground))

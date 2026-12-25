@@ -332,9 +332,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (`motivoPermesso`); la riga non scelta mostra il comando su una riga. Un permesso che non è passato dal giudice
   (modalità auto, giudice spento, macchina senza hook) ha la carta minima "Aspetta un tuo permesso"
   (`chiedePermesso`) e si apre: Approva e Nega restano sulle carte del giudice, che portano il comando da
-  confrontare. Ogni gruppo dice in quattro parole cosa c'è dentro (`DENTRO_GRUPPO`). In testa: il nome, "+
-  Compito", il conto per gruppo, le macchine e a destra i permessi approvati oggi col pulsante "Decidi tu i
-  permessi" / "Lascia i permessi ad Arturo" (Maiusc+G due volte da tastiera). Mentre il Direttore è aperto il
+  confrontare. Ogni gruppo dice in quattro parole cosa c'è dentro (`DENTRO_GRUPPO`). In testa: il nome,
+  il conto per gruppo, le macchine e a destra l'interruttore dei permessi, che dice chi decide adesso e quanti
+  Arturo ne ha approvati oggi (#6973, 25/12/2026; Maiusc+G due volte da tastiera). Mentre il Direttore è aperto il
   pannello Da fare elenca i todo di tutti i progetti, ogni riga col suo (`TUTTI` di `dati.js`, 20/12/2026, #7699), e
   torna com'era all'uscita (`pannelloConCoda` di `tessere.js`, chiamato dal timer di `coda.js`). Davanti a un
   progetto mostra solo i suoi, sotto tutti i nomi che ha nella fonte (`nomi`, `todoDi`). Un'eccezione (23/12/2026, #7778):
@@ -353,7 +353,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `direttore.json` nella cartella dell'app. Ogni riga sta su una linea; sotto il puntatore, al posto dello
   stato, ci sono i comandi rapidi (`rapidiRiga`): su una sessione Apri, Scrivi, Ferma (se lavora), Chiudi con
   /fine e Menu; su un task UF Apri, Nota, Già fatto, Scarta; su un permesso Approva, Nega, Apri. Chiudi con
-  /fine vuole il secondo clic entro 2 s ("Clicca ancora per chiudere", `toccoDoppio`). La riga di sessione
+  /fine parte al primo clic e si annulla per dieci secondi, come dalla X, dal menu e con ⌘W; Elimina vuole ovunque il
+  secondo clic su "Sì, elimina" (#7141, 25/12/2026). La riga di sessione
   scelta ha gli stessi comandi come pulsanti (`PULSANTI_SESSIONE` di `coda.js`). `righeOrchestra` porta i
   `verbi` della sessione (menu e Ferma). Banco HZ216.
 - Lo strumento note su ogni schermata (22/11/2026): il velo (⌘⇧N) riconosce il Direttore e ogni dialogo o menu
@@ -367,7 +368,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   i prefissi di `PREFISSI` vince il più lungo. Senza `window.elements()` lo stack `lavoro` su `coda` dà il
   blocco `direttore`. HZ217 legge ogni id del mod (`.id(...)` e il primo argomento dei pulsanti) e boccia un
   id senza nome: una schermata nuova deve dare un nome ai suoi id. Provato dal vero: ⌘⇧N si apre anche sopra
-  Nuovo compito.
+  Nuova richiesta.
 - Il compito nuovo (20/11/2026, #6186): ⌘N (Ctrl+Shift+N su Windows, comando `arturo.compito`) apre il dialogo
   di `compito.js`; lo apre anche "+ Compito" nella testata dell'Orchestratore. Scrivi il compito e Volta propone
   il progetto mentre scrivi (`scelteCompito` di `sessioni.js`): prima i progetti che il testo nomina (slug,
@@ -480,7 +481,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   se lega lo stesso progetto a più candidati o se quel progetto ha già una coppia forte; due nomi che cambiano
   solo nelle cifre sono due edizioni; un repository condiviso da più di due progetti non conta. Ogni riga dice perché e
   quale resta (`vincitoreProposto`: nome alternativo, scheda, filoni, handoff, data, cartella, nome corto). Quattro
-  gesti: "Unisci" unisce dalla riga, "Guarda l'unione" apre "Unisci a…" già sull'anteprima
+  gesti: "Unisci" unisce dalla riga, "Guarda cosa passa" apre "Unisci a…" già sull'anteprima
   (`arturo.unisciprova-…`), "Al contrario" scambia i due, "Non sono doppioni" scarta la coppia. Unisci dalla
   riga (21/11/2026: niente altre schermate): il clic è il sì; il dialogo chiede prima il
   conto ad Arturo (`--prova`, `dopoProva` di `doppioni.js`) e manda `arturo.uniscivai-…` alla barra solo se il

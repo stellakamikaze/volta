@@ -132,7 +132,7 @@ export const NOMI_BLOCCO = { marchio: "Marchio", progetti: "Barra dei progetti",
 // note"): il Direttore e ogni dialogo o menu, per l'id della loro radice. Un elemento dentro una di queste
 // prende il nome "Elemento · Schermata". Il Direttore è il blocco "direttore", gli altri sono "dialogo".
 export const SCHERMATE = {
-  coda: "Direttore", checklist: "Su cosa lavorare", ripartenza: "Su cosa lavorare", compito: "Nuovo compito",
+  coda: "Direttore", checklist: "Su cosa lavorare", ripartenza: "Su cosa lavorare", compito: "Nuova richiesta",
   doppioni: "Cerca doppioni", unisci: "Unisci a…", lotto: "Unisci o elimina più progetti", contesto: "Contesto del progetto", guida: "Guida",
   settimana: "La settimana", chiedi: "Cosa posso chiedere", note: "Note", apri: "Apri un progetto",
   cambio: "Rinomina o sposta", nuovo: "Aggiungi un todo", azioni: "Menu del todo", "menu-sessione": "Menu della sessione",
@@ -149,22 +149,22 @@ export const NOMI_ELEMENTO = {
   scheda: "Scheda interattiva",
   nuova: "Nuova richiesta", cerca: "Cerca o chiedi", apri: "Apri un progetto", trova: "Trova i miei progetti", "progetti-elenco": "Elenco dei progetti",
   "volta-testa": "Tutte le sessioni", "volta-macchina": "Vista per macchina", "volta-progetto": "Vista per progetto",
-  "volta-elenco": "Elenco delle sessioni", "volta-gesti": "Gesti della sessione", "volta-gesti-chiudi": "Chiudi i gesti",
+  "volta-elenco": "Elenco delle sessioni", "volta-gesti": "Comandi della sessione", "volta-gesti-chiudi": "Chiudi i comandi",
   chiedi: "Cosa posso chiedere", settimana: "La settimana", note: "Note", guida: "Guida", impostazioni: "Impostazioni",
   "testata-titolo": "Titolo del progetto", "testata-stato": "Stato della sessione",
   dafare: "Mostra o nascondi Da fare", cambiamenti: "Mostra o nascondi cosa è cambiato",
   "stato-sessioni": "Sessioni aperte", "stato-aspettano": "Sessioni che ti aspettano", "stato-lavoro": "Sessioni al lavoro",
   "imp-elenco": "Sessioni per progetto o per macchina",
   "stato-finito": "Sessioni che hanno finito", "stato-note": "Note aperte",
-  "todo-titolo": "Titolo di Da fare", "todo-tutti": "Tutti i progetti in Da fare", "todo-riga": "Stato del progetto", "todo-conto": "Conto delle cose per te",
+  "todo-titolo": "Titolo di Da fare", "todo-tutti": "Tutti i progetti in Da fare", "todo-riga": "Stato del progetto", "todo-conto": "Conto dei todo per te",
   "todo-aggiungi": "Aggiungi un todo", lista: "Lista della sessione", "lista-testa": "Lista della sessione", "lista-titolo": "Titolo della lista",
   "lista-conto": "Conto della lista", "lista-piede": "Manda la scelta", "lista-avviso": "Cosa arriva alla sessione", "lista-manda": "Manda la scelta",
   "scelta-piede": "Lavoraci con un piano", "scelta-avviso": "Cosa succede ai todo scelti", "scelta-piano": "Lavoraci con un piano", "scelta-togli": "Togli la scelta",
   partenza: "Da dove partire", "partenza-lavoraci": "Lavoraci",
   "marchio-nome": "Nome dell'app", "progetti-vuoto": "Elenco dei progetti vuoto", "progetti-errore": "Elenco dei progetti non letto", "dove-etichetta": "Etichetta Nasce su",
   "volta-titolo": "Titolo Tutte le sessioni", "volta-conto": "Conto delle sessioni", "volta-vuoto": "Elenco delle sessioni vuoto",
-  "volta-vecchio": "Avviso di lettura vecchia", "volta-microfono": "Microfono", "volta-gesti-titolo": "Sessione dei gesti",
-  "volta-gesti-avviso": "Avviso dei gesti", "todo-vuoto": "Da fare vuoto", "partenza-titolo": "Titolo Da dove partire",
+  "volta-vecchio": "Avviso di lettura vecchia", "volta-microfono": "Microfono", "volta-gesti-titolo": "Sessione dei comandi",
+  "volta-gesti-avviso": "Avviso dei comandi", "todo-vuoto": "Da fare vuoto", "partenza-titolo": "Titolo Da dove partire",
   "partenza-todo": "Todo da cui partire", "partenza-motivo": "Motivo della partenza",
   "benvenuto-titolo": "Titolo del benvenuto", "benvenuto-testo": "Testo del benvenuto", "b-nuova": "Nuova richiesta",
   "casa-tessere": "Elenco delle tessere", "casa-nuova": "Tessera Nuova richiesta",
@@ -173,14 +173,16 @@ export const NOMI_ELEMENTO = {
   "stato-coda": "Direttore", volta: "Tutte le sessioni",
   // il Direttore (coda.js)
   "coda-corpo": "Elenco del Direttore", "coda-conti": "Cosa c'è da guardare", "coda-macchine": "Stato delle macchine",
-  "coda-vuota": "Direttore vuoto", "coda-vuota-compito": "Nuovo compito", "coda-vista": "Vista per stato o per progetto",
-  "coda-vista-stato": "Vista per stato", "coda-vista-progetto": "Vista per progetto", "coda-compito": "Nuovo compito",
+  "coda-vuota": "Direttore vuoto", "coda-vista": "Vista per stato o per progetto",
+  "coda-vista-stato": "Vista per stato", "coda-vista-progetto": "Vista per progetto",
   "coda-giudice": "Chi decide i permessi", "coda-apri": "Apri la sessione", "coda-scrivi": "Scrivi alla sessione",
   "coda-stop": "Ferma la sessione", "coda-chiudi": "Chiudi con /fine", "coda-menu": "Altri comandi",
   "coda-checklist": "Su cosa lavorare", "coda-comando": "Comando del permesso", "coda-prove": "Prove della carta",
   // Su cosa lavorare (checklist.js)
-  "checklist-corpo": "Elenco dei task", "checklist-manda": "Manda la scelta", "checklist-tutto": "Su tutto", "ripartenza-corpo": "Elenco dei task",
+  "checklist-corpo": "Elenco dei todo", "checklist-manda": "Manda la scelta", "checklist-tutto": "Su tutto", "ripartenza-corpo": "Elenco dei todo",
   "ripartenza-barra": "Su cosa lavorare, chiusa", "ripartenza-apri": "Apri Su cosa lavorare", "ripartenza-riduci": "Riduci Su cosa lavorare",
+  // un errore di lettura (nonLetto di comuni.js)
+  "todo-errore": "Todo non letti", "todo-riprova": "Riprova", "settimana-riprova": "Riprova", "cx-riprova": "Riprova", "checklist-riprova": "Riprova",
   // gli altri dialoghi
   "cx-elenco": "Fonti del contesto", "cx-stato": "Stato del contesto", "cx-titolo": "Titolo del contesto", "cx-chiudi": "Chiudi",
   "apri-skill": "Skill", "sk-elenco": "Elenco delle skill", "sk-categorie": "Categorie delle skill",
@@ -196,20 +198,20 @@ export const NOMI_ELEMENTO = {
   "du-si": "Sì, mandali", "du-no": "No", "du-spegni": "Spegni e cancella i dati", "du-mostra": "Fammi vedere cosa parte", "du-indietro": "Torna all'elenco", "du-corpo": "Elenco dei dati d'uso",
 };
 const PREFISSI = [
-  ["todo-elenco-", "Elenco delle cose da fare"], ["scheda-", "Scheda"], ["dove-", "Dove nasce la sessione"], ["macchina-", "Macchina dove nasce la sessione"],
+  ["todo-elenco-", "Elenco dei todo"], ["scheda-", "Scheda"], ["dove-", "Dove nasce la sessione"], ["macchina-", "Macchina dove nasce la sessione"],
   ["sez-", "Titolo di sezione"],
   ["vgt-", "Nome del gruppo (macchina o progetto)"], ["vgn-", "Conto del gruppo"], ["vgo-", "Nota del gruppo"],
   ["vt-", "Titolo della sessione"], ["vd-", "Macchina e stato della sessione"], ["vw-", "Avviso della sessione"],
   ["pt-", "Nome del progetto"], ["ps-", "Stato del progetto"],
   ["tt-", "Testo del todo"], ["tb-", "Todo scelto"], ["tl-", "Chi lavora al todo"], ["tq-", "Scadenza del todo"],
-  ["tf-", "Fascia di Da fare"], ["tp-", "Più avanti, nel gruppo di todo"], ["ta-", "Mostra le altre cose da fare"], ["tg-", "Pulsanti del todo"],
+  ["tf-", "Fascia di Da fare"], ["tp-", "Più avanti, nel gruppo di todo"], ["ta-", "Mostra gli altri todo"], ["tg-", "Pulsanti del todo"],
   ["ls-", "Voce della lista della sessione"], ["ls-n-", "Numero della voce"], ["ls-t-", "Testo della voce"], ["ls-p-", "Progetto della voce"],
   ["ls-l-", "Chi lavora alla voce"], ["ls-q-", "Scadenza della voce"], ["ls-f-", "Filone della lista"], ["ls-ok-", "Segna fatto"],
   ["gt-", "Nome del gruppo di todo"], ["gn-", "Conto del gruppo di todo"],
   ["st-", "Titolo del suggerimento"], ["sx-", "Testo del suggerimento"],
   ["vr-", "Riga di sessione"], ["va-", "Azioni della sessione"], ["vc-", "Comandi della sessione"], ["vx-", "Togli la sessione"], ["vf-", "Sessioni ferme"],
-  ["vg-", "Gesto della sessione"], ["vl-", "Anteprima della sessione"], ["v-", "Sessione"],
-  ["casa-", "Tessera del progetto"], ["p-", "Progetto"], ["g-", "Gruppo di todo"], ["t-", "Cosa da fare"], ["c-", "Spunta del todo"],
+  ["vg-", "Comando della sessione"], ["vl-", "Anteprima della sessione"], ["v-", "Sessione"],
+  ["casa-", "Tessera del progetto"], ["p-", "Progetto"], ["g-", "Gruppo di todo"], ["t-", "Todo"], ["c-", "Spunta del todo"],
   ["l-", "Lavoraci"], ["tx-", "Scarta il todo"], ["m-", "Altro sul todo"], ["s-", "Suggerimento"],
   ["vacc-", "Sessione scelta"], ["vgh-", "Gruppo di sessioni"], ["vgl-", "Arrivo nel gruppo"], ["volta-", "Tutte le sessioni"],
   // il Direttore
@@ -222,9 +224,9 @@ const PREFISSI = [
   ["coda-a-", "Risposta della carta"], ["coda-vista-", "Vista"], ["coda-a-apri", "Apri"], ["coda-a-rac", "Rispondi con la raccomandata"], ["coda-a-nota", "Nota"],
   ["coda-a-fatto", "Già fatto"], ["coda-a-scarta", "Scarta"], ["coda-m-", "Macchina"], ["coda-prova-", "Prova della carta"],
   // Su cosa lavorare
-  ["ck-", "Task da scegliere"], ["ck-t-", "Testo del task"], ["ck-c-", "Casella del task"], ["ck-f-", "Filone"], ["ck-fn-", "Nome del filone"], ["ck-g-", "Gesto sul task"], ["ck-n-", "Nota sul task"],
+  ["ck-", "Todo da scegliere"], ["ck-t-", "Testo del todo"], ["ck-c-", "Casella del todo"], ["ck-f-", "Filone"], ["ck-fn-", "Nome del filone"], ["ck-g-", "Comando sul todo"], ["ck-n-", "Nota sul todo"],
   // gli altri dialoghi e i menu
-  ["compito-r-", "Dove parte il compito"], ["cp-", "Progetto da scegliere"],
+  ["compito-r-", "Dove parte la richiesta"], ["cp-", "Progetto da scegliere"],
   ["cx-", "Fonte del contesto"], ["cx-t-", "Nome della fonte"], ["cx-d-", "Dettaglio della fonte"], ["cx-v-", "Anteprima della fonte"],
   ["cx-a-", "Apri la fonte"], ["cx-r-", "Riga dell'anteprima"], ["cx-w-", "Avviso del contesto"],
   ["sk-", "Skill"], ["sk-cat-", "Categoria di skill"], ["sk-copia-", "Copia il comando"],
@@ -233,7 +235,7 @@ const PREFISSI = [
   ["lt-", "Progetto che resta"], ["lt-r-", "Progetto del lotto"], ["lt-x-", "Togli dal lotto"], ["lt-a-", "Avviso del lotto"],
   ["n-", "Scelta del todo"], ["ms-", "Voce del menu della sessione"], ["mp-", "Voce del menu del progetto"],
   ["note-filtro-", "Filtro delle note"], ["note-riga-", "Nota"],
-  ["r-", "Proposta della settimana"], ["r-punto-", "Gesto della proposta"], ["r-altri-", "Mostra le altre"],
+  ["r-", "Proposta della settimana"], ["r-punto-", "Comando della proposta"], ["r-altri-", "Mostra le altre"],
   ["sposta-", "Macchina dove spostare"], ["sposta-tutto-", "Macchina dove spostare tutto"],
 ];
 
@@ -449,7 +451,7 @@ const vociClaude = (n) => (n.filo ?? []).filter((v) => v.chi === "claude");
 
 // Le righe dell'elenco per un progetto: prima le aperte coi numeri dei segni, poi, con filtro "tutte", le
 // chiuse dalla più recente. Una chiusa non ha numero: il suo l'ha già ripreso una nota nuova.
-export function righeElenco(lista, progetto, filtro, ora) {
+export function righeElenco(lista, progetto, filtro, ora, chi = "Arturo") {
   const qui = (lista ?? []).filter((n) => n && (n.progetto || null) === (progetto || null));
   const recente = (n) => String(n.chiusa_quando ?? n.quando ?? n.id);
   const chiuse = filtro === "tutte"
@@ -457,7 +459,7 @@ export function righeElenco(lista, progetto, filtro, ora) {
   return [...noteAperte(qui, progetto), ...chiuse].map((n) => {
     const aperta = APERTE.has(n.stato);
     const claude = vociClaude(n);
-    return { id: n.id, numero: aperta ? n.numero : null, aperta, stato: n.stato, etichettaStato: STATI[n.stato],
+    return { id: n.id, numero: aperta ? n.numero : null, aperta, stato: n.stato, etichettaStato: n.stato === "presa" ? `${chi} ci lavora` : STATI[n.stato],
       tipo: etichettaTipo(n.tipo), testo: n.testo, risposta: claude.length ? claude[claude.length - 1].testo : null,
       chiusura: n.riassunto ?? n.motivo ?? null, filo: n.filo ?? [],
       eta: eta(aperta ? n.quando : (n.chiusa_quando ?? n.quando), ora) };

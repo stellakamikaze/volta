@@ -1354,6 +1354,9 @@ def scenario_direttore(b: Banco) -> None:
     b.scatto("terminale")
     # col pannello nascosto a mano il Direttore lo mostra e all'uscita lo rinasconde (pannelloConCoda), anche alla
     # seconda apertura: fra l'una e l'altra il Direttore non si sveglia (#7299)
+    # Il Direttore guarda il layout una volta al secondo (GIRO_PANNELLO_MS di coda.js): riaperto entro quel secondo non
+    # sa di essere uscito, e il pannello nascosto resta com'è. A mano non capita, qui sì (#7828).
+    time.sleep(1.5)
     for azione, chi in (("layout.hide", None), ("arturo.coda", "todo-tutti")):
         rc, out = comando(b.c, ["do", azione, *([] if chi else ['{"id":"pannello"}'])])
         if rc != 0:

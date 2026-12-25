@@ -19,7 +19,7 @@ export const PASSI = [
     zona: null,
     titolo: "Arturo ha una finestra sua",
     righe: [
-      "Scrivi a Claude come in una chat. Le regole, la memoria e i todo sono quelli di sempre.",
+      "Scrivi ad Arturo come in una chat. Le regole, la memoria e i todo sono quelli di sempre.",
     ],
     senza: { titolo: "Le tue sessioni in una finestra", righe: ["Scrivi a Claude come in una chat. Ogni conversazione è una riga a sinistra."] },
   },
@@ -27,7 +27,7 @@ export const PASSI = [
     zona: "progetti",
     titolo: "Più progetti alla volta",
     righe: [
-      () => `Apri un progetto e passa al prossimo: Claude lavora su tutti insieme. ${tasti().apri} cerca sessioni e progetti, ${tasti().giro} passa da una sessione all'altra.`,
+      () => `Apri un progetto e passa al prossimo: Arturo lavora su tutti insieme. ${tasti().apri} cerca sessioni e progetti, ${tasti().giro} passa da una sessione all'altra.`,
       () => `Quando uno ha bisogno di te, senti un suono e il suo pallino diventa arancio. ${tasti().prossima} ti porta lì. ${tasti().muto} spegne e riaccende il suono.`,
     ],
     senza: {
@@ -45,7 +45,7 @@ export const PASSI = [
     righe: [
       "Le conversazioni continuano anche a finestra chiusa, e le ritrovi dove le avevi lasciate.",
       () => `${tasti().tessere} mostra le tessere dei progetti, una per progetto: scrivi per cercarne uno, Invio lo apre, Esc torna alla sessione. La prima tessera, Nuova richiesta, apre una conversazione da zero.`,
-      "Il tasto destro su una tessera, su un progetto o su una sessione a sinistra apre il suo menu: da lì vedi il contesto che Claude legge.",
+      "Il tasto destro su una tessera, su un progetto o su una sessione a sinistra apre il suo menu: da lì vedi il contesto che Arturo legge.",
     ],
     senza: {
       righe: [
@@ -56,9 +56,9 @@ export const PASSI = [
   },
   {
     zona: "dafare",
-    titolo: "Da fare, accanto a Claude",
+    titolo: "Da fare, accanto ad Arturo",
     righe: [
-      () => `I todo del progetto, divisi fra te e Claude. Spunta quelli fatti; Lavoraci lo affida a un subagente della sessione aperta, o apre una sessione se non c'è, e lo segna in corso; Scarta, premuto due volte, lo toglie dall'elenco; Altro cambia chi lo fa e quando. Per più todo insieme clicca le righe e premi Lavoraci con un piano: nasce una sessione che scrive il piano e lavora finché ogni todo è fatto o aspetta te. Se Claude ti ha dato una lista con cose di altri progetti, sta in testa: clicca quelle da fare e premi Manda. Con ${tasti().nota} lasci a Claude una nota su un punto della finestra: la ritrovi su ogni macchina collegata.`,
+      () => `I todo del progetto, divisi fra te e Arturo. Spunta quelli fatti; Lavoraci lo affida a un subagente della sessione aperta, o apre una sessione se non c'è, e lo segna in corso; Scarta, premuto due volte, lo toglie dall'elenco; Altro cambia chi lo fa e quando. Per più todo insieme clicca le righe e premi Lavoraci con un piano: nasce una sessione che scrive il piano e lavora finché ogni todo è fatto o aspetta te. Se Arturo ti ha dato una lista con todo di altri progetti, sta in testa: clicca quelle da fare e premi Manda. Con ${tasti().nota} lasci ad Arturo una nota su un punto della finestra: la ritrovi su ogni macchina collegata.`,
       "La settimana, in basso a sinistra, raccoglie i progetti da guardare. Si apre da sola alla prima apertura di ogni settimana.",
       "Cosa posso chiedere ti suggerisce le richieste. A fine giornata scrivi /fine.",
     ],

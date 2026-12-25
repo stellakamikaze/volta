@@ -129,8 +129,8 @@ export class Skill {
         ? `Niente in ${this.categoria}. Nelle altre categorie: ${trovate.length}.` : "Nessuna skill con queste parole. Prova con una parola sola.")
       : v_flex().id("sk-elenco").size_full().overflow_y_scroll().track_scroll(this.scroll).children(l.map((r) => (r.tipo === "titolo" ? titolo(r) : riga(r))));
 
-    const sotto = this.skill === null ? "Le skill di Claude su questo computer."
-      : `${this.skill.length} skill su questo computer. Scrivi il comando in una sessione, oppure chiedi la cosa a parole tue: Claude sceglie la skill da solo, tranne quelle segnate "solo tu".`;
+    const sotto = this.skill === null ? "Le skill su questo computer."
+      : `${this.skill.length} skill su questo computer. Scrivi il comando in una sessione, oppure chiedi la cosa a parole tue: la skill giusta parte da sola, tranne quelle segnate "solo tu".`;
 
     return v_flex().id("skill").track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.l).bg(t.popover)
       .on_key_down((e, cx) => {

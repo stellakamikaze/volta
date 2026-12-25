@@ -13,6 +13,7 @@ import { leggiTutte } from "./notaui.js";
 import { progettoAdesso } from "./testata.js";
 import { righeElenco, contaNote } from "./nota.js";
 import { TESTO } from "./misure.js";
+import { assistente } from "./sessioni.js";
 
 const ARANCIO = "#f2a24a";
 const FILTRI = [{ id: "aperte", etichetta: "Aperte" }, { id: "tutte", etichetta: "Tutte" }];
@@ -55,10 +56,13 @@ export class Note {
       .child(`${f.etichetta} · ${n}`);
   }
 
+  // Il nome dell'assistente (assistente di sessioni.js).
+  chi() { return assistente(shared("arturo.capacita")); }
+
   riga(t, r) {
     const aperta = this.espansa === r.id;
     const voce = (v) => v_flex().gap(1)
-      .child(div().text_size(11.5).text_color(v.chi === "claude" ? t.accent : t.muted).child(v.chi === "claude" ? "Claude" : "Tu"))
+      .child(div().text_size(11.5).text_color(v.chi === "claude" ? t.accent : t.muted).child(v.chi === "claude" ? this.chi() : "Tu"))
       .child(div().whitespace_normal().text_size(12.5).text_color(t.foreground).child(v.testo));
     const numero = r.numero != null
       ? h_flex().size(22).flex_none().items_center().justify_center().rounded_full().border_2()
@@ -82,7 +86,7 @@ export class Note {
             .child(div().text_size(11.5).text_color(t.dim).child(r.eta)))
           .child(div().whitespace_normal().text_size(13.5).text_color(r.aperta ? t.foreground : t.muted).child(r.testo))
           .when(Boolean(r.risposta) && !aperta, (el) => el.child(div().truncate().text_size(12.5).text_color(t.accent)
-            .child(`Claude: ${r.risposta}`)))
+            .child(`${this.chi()}: ${r.risposta}`)))
           .when(!r.aperta && Boolean(r.chiusura) && !aperta, (el) => el.child(div().truncate().text_size(12.5).text_color(t.muted)
             .child(`${r.stato === "risolta" ? "Risolta" : "Scartata"}: ${r.chiusura}`)))))
       .when(aperta, (el) => el.child(v_flex().pl(34).gap(8).children(r.filo.slice(1).map(voce))));
@@ -94,7 +98,7 @@ export class Note {
     const progetto = progettoAdesso(this.scelto);
     const note = this.note();
     const conta = contaNote(note, progetto);
-    const righe = righeElenco(note, progetto, this.filtro, new Date());
+    const righe = righeElenco(note, progetto, this.filtro, new Date(), this.chi());
     let corpo;
     if (!this.pronto && !shared("arturo.note")) corpo = div().px(12).text_size(13).text_color(t.muted).child("Leggo le note…");
     else if (!righe.length) corpo = div().px(12).whitespace_normal().text_size(13).text_color(t.muted)
@@ -107,7 +111,7 @@ export class Note {
       .child(v_flex().gap(4)
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Note sulla finestra"))
         .child(div().whitespace_normal().text_size(13).text_color(t.muted)
-          .child(`${progetto ? `Le note di ${progetto}` : "Le note senza progetto"}. Una nota aperta si apre nel suo punto: lì rispondi a Claude, la dai per risolta o la scarti.`)))
+          .child(`${progetto ? `Le note di ${progetto}` : "Le note senza progetto"}. Una nota aperta si apre nel suo punto: lì rispondi, la dai per risolta o la scarti.`)))
       .child(h_flex().gap(8).children(FILTRI.map((f) => this.pastiglia(t, f, f.id === "aperte" ? conta.aperte : conta.tutte))))
       .child(v_flex().id("note-elenco").flex_1().min_h(0).overflow_y_scrollbar().child(corpo))
       .child(div().text_size(12).text_color(t.dim).child(`${k.nota} nuova nota · Esc chiude`));

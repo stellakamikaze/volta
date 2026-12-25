@@ -4,7 +4,7 @@
 // - "Unisci" (21/11/2026: unire dalla lista, senza altre schermate): il clic è il sì. Arturo
 //   prima conta (--prova, non scrive niente); se il conto è buono parte l'unione vera, che fa la barra come per il
 //   pulsante Unisci di unisci.js. La riga dice a che punto è e com'è finita, e il dialogo resta aperto.
-// - "Guarda l'unione": apre "Unisci a…" già sull'anteprima di quei due (unisci.js), per chi vuole i conti prima.
+// - "Guarda cosa passa": apre "Unisci a…" già sull'anteprima di quei due (unisci.js), per chi vuole vederlo prima.
 // - "Al contrario": resta l'altro progetto.
 // - "Non sono doppioni": la coppia sparisce e non torna (doppioni-scartati.json, lo scrive la barra).
 // Le coppie scartate valgono su tutte le macchine (volta_note.py porta il file, #6268). Per ripensarci: "Rivedi le
@@ -18,7 +18,7 @@ import { theme, props, closeOverlay, openOverlay, run, shared, setShared } from 
 import { progettiMemoria } from "./dati.js";
 import { ICONA } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, ICONA_MISURA } from "./misure.js";
-import { alContrario, dopoProva, dopoUnione, unioneInCorso } from "./doppioni.js";
+import { aParole, alContrario, dopoProva, dopoUnione, unioneInCorso } from "./doppioni.js";
 import { comandoUnisciProva, comandoUnisciVai, comandoScartaDoppione, comandoRiprendiDoppione, impostaProgetti, nomeProgetto, slug } from "./sessioni.js";
 import { doppioniScartati, cercaDoppioni, aspettaRimessa, unione } from "./operazioni.js";
 
@@ -194,17 +194,16 @@ export class Doppioni {
       if (u?.stato === "corso") return detto(`dp-corso-${c.chiave}`, "Arturo copia tutto, poi unisce… Puoi chiudere: un avviso ti dice com'è andata.", t.muted).pt(SPAZIO.xs);
       if (u?.stato === "fatto") return v_flex().gap(SPAZIO.xs).pt(SPAZIO.xs)
         .child(detto(`dp-uniti-${c.chiave}`, `Uniti: ${u.perdente} ora apre ${u.vincitore}.`, t.foreground))
-        .when(Boolean(u.backup), (el) => el.child(detto(`dp-copia-${c.chiave}`, `Copia di prima: ${u.backup}`, t.muted)));
+        .when(Boolean(u.backup), (el) => el.child(detto(`dp-copia-${c.chiave}`, "Arturo ha tenuto una copia di prima.", t.muted)));
       // #6314: già unito non è un errore; un errore riparabile ha fatto nascere la sessione che lo ripara
       if (u?.stato === "gia") return detto(`dp-gia-${c.chiave}`, `Già uniti: ${u.perdente} apre già ${u.vincitore}.`, t.foreground).pt(SPAZIO.xs);
-      if (u?.stato === "ripara") return v_flex().gap(SPAZIO.xs).pt(SPAZIO.xs)
-        .child(detto(`dp-nonuniti-${c.chiave}`, `Non uniti: ${u.testo}`, t.blocked))
-        .child(detto(`dp-ripara-${c.chiave}`, "Arturo la ripara: una sessione in background legge l'errore e la copia, ripara la causa e rifà l'unione. Quando finisce, questa coppia non torna più qui.", t.muted));
+      if (u?.stato === "ripara") return detto(`dp-ripara-${c.chiave}`,
+        "Non ancora: Arturo ha trovato un errore nei dati e lo ripara adesso, in una sessione sua. Poi rifà l'unione, e questa coppia sparisce da qui.", t.foreground).pt(SPAZIO.xs);
       return v_flex().gap(SPAZIO.m).pt(SPAZIO.xs)
         .when(u?.stato === "errore", (el) => el.child(detto(`dp-nonuniti-${c.chiave}`, `Non uniti: ${u.testo}`, t.blocked)))
         .child(h_flex().gap(SPAZIO.m).items_center()
           .child(bottone(`dp-unisci-${c.chiave}`, "Unisci", (cx) => this.unisci(c, cx), true, !occupato))
-          .child(bottone(`dp-guarda-${c.chiave}`, "Guarda l'unione", () => this.guarda(c), false))
+          .child(bottone(`dp-guarda-${c.chiave}`, "Guarda cosa passa", () => this.guarda(c), false))
           .child(bottone(`dp-gira-${c.chiave}`, "Al contrario", (cx) => this.gira(c, cx), false))
           .child(div().flex_1())
           .child(bottone(`dp-scarta-${c.chiave}`, "Non sono doppioni", (cx) => this.scarta(c, cx), false)));
@@ -220,9 +219,9 @@ export class Doppioni {
         .child(div().flex_1().min_w(0).truncate().font_semibold().text_size(TESTO.riga).text_color(t.foreground).child(nomi(c)[1])))
       // sotto i titoli, i due slug: sono i nomi che il motivo usa. Se la riga sopra li mostra già, basta quella.
       .when(nomi(c)[0] !== c.perdente || nomi(c)[1] !== c.vincitore, (el) => el
-        .child(div().truncate().text_size(TESTO.nota).text_color(t.dim).child(`${c.perdente} entra in ${c.vincitore}`)))
-      .child(frase("Perché", `${c.motivo}.`))
-      .child(frase("Resta", c.perche ? `${c.vincitore}: ${c.perche}.` : `${c.vincitore}: l'hai scelto tu.`))
+        .child(div().truncate().text_size(TESTO.nota).text_color(t.dim).child(`${c.perdente} e ${c.vincitore}`)))
+      .child(frase("Perché", `${aParole(c.motivo)}.`))
+      .child(frase("Resta", c.perche ? `${c.vincitore}: ${aParole(c.perche)}.` : `${c.vincitore}: l'hai scelto tu.`))
       .child(piede(c));
 
     // Una coppia scartata: i due progetti e il pulsante per ripensarci.
@@ -240,7 +239,7 @@ export class Doppioni {
 
     const conto = (n, uno, tanti) => `${n} ${n === 1 ? uno : tanti}`;
     const sotto = this.errore ? ""
-      : this.coppie === null ? "Guardo nomi, titoli, righe di stato e repository dei tuoi progetti."
+      : this.coppie === null ? "Confronto i nomi, le descrizioni e il codice dei tuoi progetti."
       : rivedi ? `${conto(scartate.length, "coppia scartata", "coppie scartate")}: non ${scartate.length === 1 ? "torna" : "tornano"} su nessuna delle tue macchine, finché non la rimetti fra i doppioni.`
       : `${conto(l.length, "coppia probabile", "coppie probabili")} su ${conto(this.quanti, "progetto", "progetti")}`
         + (scartate.length ? ` · ${conto(scartate.length, "coppia scartata", "coppie scartate")}, che non ${scartate.length === 1 ? "torna" : "tornano"}` : "");
@@ -271,7 +270,7 @@ export class Doppioni {
       .child(corpo)
       .child(h_flex().items_center()
         .child(div().flex_1().text_size(TESTO.etichetta).text_color(t.dim)
-          .child(l.length ? "Unisci copia tutto, poi unisce · Invio mostra prima i conti · ↑↓ scegli · Esc chiude" : "Esc chiude"))
+          .child(l.length ? "Unisci copia tutto, poi unisce · Invio mostra cosa passa · ↑↓ scegli · Esc chiude" : "Esc chiude"))
         .when(this.coppie !== null && scartate.length > 0, (el) => el
           .child(bottone("dp-rivedi", rivedi ? "Torna ai doppioni" : "Rivedi le scartate", (cx) => this.volta(cx), false))));
   }

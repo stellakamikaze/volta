@@ -44,7 +44,11 @@ export class MenuSessione {
   chiudi() { closeOverlay(props().overlay); }
 
   // Prima il comando, poi la chiusura: un overlay chiuso ferma il suo codice.
-  scegli(v) {
+  // Elimina chiede il secondo clic qui, sulla stessa voce (#7141). La barra lo chiede anche a chi le manda il comando
+  // (fare di vista.js): il sì già dato nel menu sono due comandi di fila.
+  scegli(v, cx) {
+    if (v.conferma && this.chiedo !== v.verbo) { this.chiedo = v.verbo; return cx.notify(); }
+    if (v.conferma) run(comandoGesto(this.s, v));
     run(comandoGesto(this.s, v));
     this.chiudi();
   }
@@ -55,8 +59,9 @@ export class MenuSessione {
       .when(v === lista[this.at], (el) => el.bg(t.selected))
       .hover((st) => st.bg(t.hover))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click(() => this.scegli(v))
-      .child(div().flex_1().truncate().text_size(13).text_color(v.verbo === "rm" || v.verbo === "chiudi" ? t.blocked : t.foreground).child(v.testo));
+      .on_click((_e, cx) => this.scegli(v, cx))
+      .child(div().flex_1().truncate().text_size(13).text_color(v.verbo === "rm" || v.verbo === "chiudi" ? t.blocked : t.foreground)
+        .child(this.chiedo === v.verbo ? v.conferma : v.testo));
     // Tre gruppi (GRUPPI_MENU di sessioni.js): copiare e spostare, nome e contesto, poi chiudere e i
     // gesti di "Altro".
     const primi = this.voci.filter((v) => GRUPPI_MENU[0].includes(v.verbo));
@@ -65,7 +70,7 @@ export class MenuSessione {
     const lista = [...primi, ...cambi, ...altri];   // l'ordine disegnato: lo seguono le frecce
     const gruppo = (l) => v_flex().gap(1).pt(4).border_t(1).border_color(t.border).children(l.map(voce));
     return v_flex().id("menu-sessione").track_focus(this.handle).w_full().p(8).gap(4).bg(t.popover)
-      .on_key_down((e, cx) => tastiMenu(e, cx, { voci: lista, at: this.at, metti: (i) => { this.at = i; }, vai: (v) => this.scegli(v), chiudi: () => this.chiudi() }))
+      .on_key_down((e, cx) => tastiMenu(e, cx, { voci: lista, at: this.at, metti: (i) => { this.at = i; }, vai: (v) => this.scegli(v, cx), chiudi: () => this.chiudi() }))
       .child(div().px(10).pt(4).pb(2).truncate().text_size(12.5).text_color(t.muted).child(titolo(this.s)))
       .child(v_flex().gap(1).children(primi.map(voce)))
       .when(cambi.length > 0, (el) => el.child(gruppo(cambi)))
