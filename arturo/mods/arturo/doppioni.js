@@ -10,6 +10,10 @@
 // chiave_coppia di bin/doppioni.py.
 export const chiaveCoppia = (a, b) => [String(a ?? ""), String(b ?? "")].sort().join("|");
 
+// I motivi di una coppia li scrive Arturo (doppioni.py), con le sue parole: a schermo diventano quelle di Volta (#6928).
+export const aParole = (t) => String(t ?? "").replace(/l'handoff più recente/g, "gli appunti più recenti").replace(/\bhandoff\b/g, "appunti")
+  .replace(/\bfiloni\b(?! di)/g, "filoni di lavoro");
+
 // La stessa coppia al contrario: lo sceglie la persona col pulsante, e allora il perché non è più quello di Volta.
 export const alContrario = (c) => ({ ...c, perdente: c.vincitore, vincitore: c.perdente, perche: null });
 

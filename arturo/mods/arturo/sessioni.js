@@ -691,7 +691,9 @@ export function tastoOrchestra(k, c, mod = null) {
 // La riga sotto il titolo di una sessione dell'Orchestratore: progetto · macchina · da quanto · ultima azione.
 // Su una sessione che non lavora l'ultima azione non serve: c'è la frase di stato.
 export function dettaglioRiga(r, nomeMacchina = (h) => h, adesso = Date.now()) {
-  const quanto = r.quando ? daQuanto(new Date(r.quando).toISOString(), adesso) : "";
+  // "da 10 min" una volta sola: se la frase di stato, a destra, lo dice già, qui non si ripete (#6930)
+  const da = r.quando ? daQuanto(new Date(r.quando).toISOString(), adesso) : "";
+  const quanto = da && String(r.frase?.testo ?? "").endsWith(da) ? "" : da;
   const az = r.fase === "attiva" ? r.azione : "";
   return [r.progetto ? nomeProgetto(r.progetto) : "Senza progetto", nomeMacchina(r.host), quanto, az].filter(Boolean).join(" · ");
 }
@@ -3626,7 +3628,7 @@ export function vistaUnione(d, perdente, vincitore) {
     /\.md\b/.test(scheda) && !/solo una cartella/.test(scheda) && { cosa: "Scheda", quanto: / diventa /.test(scheda)
       ? `${fatto ? "ha preso" : "prende"} il nome di ${nomeProgetto(d.vincitore)}` : `${fatto ? "è entrata" : "entra"} in quella di ${nomeProgetto(d.vincitore)}` },
     d.link && { cosa: "Rimandi nelle note", quanto: fatto ? quanti(d.link, "aggiornato", "aggiornati") : `${d.link} da aggiornare` },
-    d.terminali && { cosa: "Sessioni", quanto: passa(d.terminali) },
+    d.terminali && { cosa: "Sessioni", quanto: fatto ? quanti(d.terminali, "passata", "passate") : passa(d.terminali) },
   ].filter(Boolean);
   const avvisi = (Array.isArray(d.avvisi) ? d.avvisi : []).map((a) => String(a).trim().replace(/(?:~|(?<![\w.]))\/[^\s:,;]*\/([^\s/:,;]+)\/?/g, "$1")).filter(Boolean);
   return { stato: fatto ? "fatto" : "anteprima", testo: "", righe, avvisi, pronta: !fatto && !giu, backup: fatto ? d.backup : null };

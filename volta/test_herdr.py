@@ -15782,7 +15782,7 @@ def hz173(repo: Path, casa: Path) -> str | None:
     tt = d["tasti"]
     if (tt["g"], tt["gCarta"], tt["gSola"], tt["invio"], tt["t"], tt["giu"], tt["esc"], tt["f"], tt["fCarta"]) != ("giudice", "giudice", None, "apri", "apri", "salta", "esci", None, "gesto"):
         return f"tastoOrchestra sbaglia: {tt}"
-    if d["riga"] != "Volta · MacBook · da 30 min · Bash: ls" or d["rigaFerma"] != "Senza progetto · MacBook · da 10 min":
+    if d["riga"] != "Volta · MacBook · da 30 min · Bash: ls" or d["rigaFerma"] != "Senza progetto · MacBook":
         return f"dettaglioRiga sbaglia: {d['riga']!r} / {d['rigaFerma']!r}"
     if d["si"] != 7:
         return f"siOggi non conta i sì di tutte le sessioni, chiuse comprese: {d['si']}"
@@ -17145,8 +17145,8 @@ def hz187(repo: Path, casa: Path) -> str | None:
     d = json.loads(r.stdout.strip().splitlines()[-1])
     if d["chiavi"] != ["herdr-arturo|volta", "herdr-arturo|volta", "|a", "|b"]:
         return f"la chiave di una coppia cambia col verso, o un valore vuoto la rompe: {d['chiavi']}"
-    if d["esporta"] != ["alContrario", "chiaveCoppia", "dopoProva", "dopoUnione", "unioneInCorso"]:
-        return f"doppioni.js esporta altro che le cinque funzioni pure (chiave, al contrario, esito dell'unione): {d['esporta']}"
+    if d["esporta"] != ["aParole", "alContrario", "chiaveCoppia", "dopoProva", "dopoUnione", "unioneInCorso"]:
+        return f"doppioni.js esporta altro che le sei funzioni pure (parole, chiave, al contrario, esito dell'unione): {d['esporta']}"
     if d["contrario"] != ["volta", "herdr-arturo", None, True, True, 3]:
         return f"alContrario non scambia i due progetti, o tiene il perché di Arturo: {d['contrario']}"
     if d["comandi"] != ["arturo.doppioni", True, "arturo.doppioniscarta", 3]:
@@ -26901,7 +26901,7 @@ const GREZZO = "handoffs/fenice-vecchia è un collegamento: sistemala a mano, po
 const d = new Doppioni();
 d.init({}, cx);
 await passa(50);
-const c = { chiave: "fenice|fenice-vecchia", perdente: "fenice-vecchia", vincitore: "fenice", motivo: "stesso repository", perche: "è più recente" };
+const c = { chiave: "fenice|fenice-vecchia", perdente: "fenice-vecchia", vincitore: "fenice", motivo: "il nome fenice-vecchia contiene fenice, e fenice-vecchia ha handoff ma non ha la scheda", perche: "ha più filoni (1 contro 0) e l'handoff più recente" };
 d.coppie = [c]; d.quanti = 2; d.errore = null;
 const riga = (u) => { d.unioni = u ? { [c.chiave]: { ...u, perdente: c.perdente, vincitore: c.vincitore } } : {}; return T(d.render(cx)); };
 out.riga = riga(null);
@@ -26937,14 +26937,16 @@ def hz444(repo: Path, casa: Path) -> str | None:
     if d is None:
         return motivo
     if d["una"] != [["Todo: 1 passa", "Appunti delle sessioni: 1 passa", "Scheda: prende il nome di Fenice", "Rimandi nelle note: 1 da aggiornare", "Sessioni: 1 passa"],
-                    ["Todo: 1 passato", "Appunti delle sessioni: 1 passato", "Scheda: ha preso il nome di Fenice", "Rimandi nelle note: 1 aggiornato", "Sessioni: 1 passato"]]:
+                    ["Todo: 1 passato", "Appunti delle sessioni: 1 passato", "Scheda: ha preso il nome di Fenice", "Rimandi nelle note: 1 aggiornato", "Sessioni: 1 passata"]]:
         return f"una voce sola non è al singolare, o porta un nome di file: {d['una']}"
     if d["zero"] != ["Todo: nessuno"]:
         return f"le voci a zero restano nell'anteprima: {d['zero']}"
     if d["avvisi"] != ["la cartella del codice fenice-codice resta dov'è"]:
         return f"un avviso di Arturo mostra un percorso intero: {d['avvisi']}"
-    if d["riga"].count("entra in") != 1 or "conti" in d["riga"] or "Guarda cosa passa" not in d["riga"]:
+    if d["riga"].count("entra in") != 1 or re.search(r"\bconti\b", d["riga"]) or "Guarda cosa passa" not in d["riga"]:
         return f"la riga di una coppia ripete il verso o parla di conti: {d['riga']}"
+    if "ha appunti ma non ha la scheda." not in d["riga"] or "ha più filoni di lavoro (1 contro 0) e gli appunti più recenti." not in d["riga"]:
+        return f"il motivo di una coppia dice le parole interne di Arturo: {d['riga']}"
     for k in ("ripara", "dialogoRipara", "dialogoRiparabile"):
         if "a mano" in d[k] or "ripar" not in d[k]:
             return f"{k}: dice di sistemarla a mano e insieme che la ripara Arturo: {d[k]}"
@@ -27069,6 +27071,9 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ("HZ444", "shared/volta/mods/arturo/sessioni.js", 'quanti(d.terminali, "passata", "passate")', "passa(d.terminali)"),
+    ("HZ444", "shared/volta/mods/arturo/doppioniui.js", "${aParole(c.perche)}", "${c.perche}"),
+    ("HZ173", "shared/volta/mods/arturo/sessioni.js", '.endsWith(da) ? "" : da', '.endsWith(da) ? da : da'),
     ("HZ445", "shared/volta/mods/arturo/sessioni.js", "dove ? `${f.testo} · ${dove}`", "dove ? `${dove} · ${f.testo}`"),
     ("HZ445", "shared/volta/mods/arturo/casa.js", "child(tasti().compito)", "child(tasti().tessere)"),
     ("HZ445", "shared/volta/mods/arturo/vista.js", "Nuova richiesta (${tasti().compito})", "Nuova richiesta (${tasti().tessere})"),

@@ -18,7 +18,7 @@ import { theme, props, closeOverlay, openOverlay, run, shared, setShared } from 
 import { progettiMemoria } from "./dati.js";
 import { ICONA } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, ICONA_MISURA } from "./misure.js";
-import { alContrario, dopoProva, dopoUnione, unioneInCorso } from "./doppioni.js";
+import { aParole, alContrario, dopoProva, dopoUnione, unioneInCorso } from "./doppioni.js";
 import { comandoUnisciProva, comandoUnisciVai, comandoScartaDoppione, comandoRiprendiDoppione, impostaProgetti, nomeProgetto, slug } from "./sessioni.js";
 import { doppioniScartati, cercaDoppioni, aspettaRimessa, unione } from "./operazioni.js";
 
@@ -220,8 +220,8 @@ export class Doppioni {
       // sotto i titoli, i due slug: sono i nomi che il motivo usa. Se la riga sopra li mostra già, basta quella.
       .when(nomi(c)[0] !== c.perdente || nomi(c)[1] !== c.vincitore, (el) => el
         .child(div().truncate().text_size(TESTO.nota).text_color(t.dim).child(`${c.perdente} e ${c.vincitore}`)))
-      .child(frase("Perché", `${c.motivo}.`))
-      .child(frase("Resta", c.perche ? `${c.vincitore}: ${c.perche}.` : `${c.vincitore}: l'hai scelto tu.`))
+      .child(frase("Perché", `${aParole(c.motivo)}.`))
+      .child(frase("Resta", c.perche ? `${c.vincitore}: ${aParole(c.perche)}.` : `${c.vincitore}: l'hai scelto tu.`))
       .child(piede(c));
 
     // Una coppia scartata: i due progetti e il pulsante per ripensarci.
