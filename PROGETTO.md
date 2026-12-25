@@ -42,7 +42,7 @@ Porte: ricevono app e mod dalla pubblicazione; consegnano la macchina all'aggior
 Si prova con: `python3 volta/test-volta-install.py` e `python3 volta/test-volta-beta.py`.
 
 ### Aggiornamento sulle macchine
-Cosa: `volta_mod.py`, fuori dalla cartella del mod, che ogni ora e a ogni apertura prende il tag firmato più alto, lo verifica, passa `herdr-app check` e scambia il mod. Lo stesso giro aggiorna il core fuori dalla sandbox con l'aiutante firmato e porta le immagini dei progetti.
+Cosa: `volta_mod.py`, fuori dalla cartella del mod, che ogni ora e a ogni apertura prende il tag firmato più alto, lo verifica, passa `herdr-app check` e scambia il mod. Lo stesso giro aggiorna il core fuori dalla sandbox: decide python3, scrive l'aiutante firmato, il solo col permesso Gestione app, e porta le immagini dei progetti.
 Dove: `arturo/volta_mod.py`, `arturo/volta-core/`, `arturo/firme/`, i LaunchAgent `org.stellakamikaze.volta.mod` e `org.stellakamikaze.volta.core`.
 Porte: riceve dalla pubblicazione il tag `volta-mod-<N>` e la build; installa il mod per il core; scrive gli esiti che il mod mostra in Impostazioni.
 Si prova con: `python3 volta/test-volta-mod.py`.

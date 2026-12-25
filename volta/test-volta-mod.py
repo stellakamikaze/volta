@@ -161,20 +161,21 @@ VM66 l'agente del core fuori fascia, o sul Mac col computer in uso, aspetta: nie
 VM67 di notte e a computer fermo l'agente del core aggiorna e toglie la richiesta; un core nuovo in sandbox è errore
 VM68 attiva scrive l'agente del core senza sandbox, con WatchPaths sulla richiesta; disattiva lo toglie
 VM69 col lucchetto dei programmi preso l'agente del core non lavora
-VM70 con l'aiutante Volta Core.app firmato, l'agente del core lancia il suo eseguibile con
-     AssociatedBundleIdentifiers; codesign riceve il requisito di volta-core.requisito (#6466, 25/11/2026)
-VM71 con l'aiutante firmato da un altro certificato, senza firma o assente, l'agente torna a /usr/bin/env python3,
-     e l'esito del core dice perché nel campo aiutante
-VM72 il rifiuto "the way it was installed" di hc update dà "serve Gestione app" col gesto della persona, rc 1 e la
-     richiesta che resta; senza aiutante buono il gesto è reinstallare; un altro rifiuto resta errore
+VM70 l'agente del core lancia sempre python3, anche con l'aiutante Volta Core.app firmato accanto (#7847, 25/12/2026):
+     il permesso Gestione app va al programma che launchd lancia, e python3 non lo deve avere
+VM71 con l'aiutante firmato da un altro certificato, senza firma o assente, `hc update` lo lancia python3, e l'esito del
+     core dice perché nel campo aiutante; codesign riceve il requisito di volta-core.requisito (#6466, 25/11/2026)
+VM72 senza aiutante, il rifiuto "the way it was installed" di hc update dà "serve Gestione app", rc 1, la richiesta che
+     resta e il gesto di reinstallare; un altro rifiuto resta errore
 VM73 il "rimandato" del giro in sandbox non copre il rifiuto dell'agente verso la stessa versione (copre_agente);
      copre un esito buono e un rifiuto verso un'altra versione
-VM74 (Mac) il controllo porta Volta Core.app accanto al mod, e il suo eseguibile lancia solo
-     `python3 <app_home>/volta_mod.py core-aggiorna` con VOLTA_CORE_AIUTANTE=1, ignora i suoi argomenti ed esce col
-     codice del figlio; il bundle mancante torna anche al giro ALLINEATO, e il bit di esecuzione perso si ripara
+VM74 (Mac) il controllo porta Volta Core.app accanto al mod: firmato, costruito dal main.c di adesso e senza python3
+     dentro; senza richiesta esce 0, e non guarda HOME; il bundle mancante torna anche al giro ALLINEATO, e il bit di
+     esecuzione perso si ripara
 VM75 (Mac) un rifiuto mentre porta l'aiutante non fa fallire l'installazione del mod, lo dice, non lascia la copia
      a metà e lascia il bundle di prima
-VM76 fuori dalla sandbox, col lucchetto dei programmi tenuto, l'agente del core non si riscrive né si ricarica
+VM76 fuori dalla sandbox, col lucchetto dei programmi tenuto, l'agente del core non si riscrive né si ricarica; senza,
+     un job di prima che lancia ancora l'aiutante si ricarica anche col file già giusto (#7847)
 VM77 dalla sandbox, a core spento (socket assente o rimasto da un core caduto), il giro dei programmi e la diagnosi
      non chiamano hc, che avvierebbe il core in sandbox (#6740, 26/11/2026); a core acceso e fuori dalla
      sandbox hc server status resta
@@ -249,6 +250,12 @@ VM125 un passo secondario che si rompe non ferma il giro (#7028, 25/12/2026): lo
      il mod si aggiorna; una firma estranea ferma il giro come prima, e un carattere fuori da cp1252 non fa cadere print
 VM126 `specchio` da solo prende il lucchetto di programmi() (#7822, 25/12/2026): accanto a un giro vivo non scarica e non
      tocca programmi-stato.json; a giro finito funziona e lascia le voci degli altri
+VM127 (Mac) l'aiutante del core, compilato da main.c con una casa e un hc di prova (#7847, 25/12/2026): lancia solo
+     `hc update --version X --json` con l'ambiente suo, e scrive l'esito; con una versione storta, una richiesta assente,
+     vecchia o che è un collegamento, un hc senza firma, di un altro o che è uno script non lancia niente
+VM128 con l'aiutante firmato il giro dell'agente gli chiede l'aggiornamento (#7847): la sola versione nella richiesta, un
+     job di launchd che lancia solo l'aiutante, niente hc update da python3; il suo rifiuto dà il gesto di accendere
+     Volta Core; muto, con l'esito di un'altra versione o non caricato è errore; non lascia file né job
 """
 from __future__ import annotations
 
@@ -272,7 +279,7 @@ A_META: set = set()  # i casi che girano senza la loro parte gpg
 
 QUI = Path(__file__).resolve().parent
 SCRIPT = QUI.parent / "arturo" / "volta_mod.py"
-CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97", "VM98", "VM99", "VM100", "VM101", "VM102", "VM110", "VM111", "VM112", "VM113", "VM114", "VM120", "VM125", "VM126"]
+CASI = ["VM%02d" % i for i in range(1, 37)] + ["VM37", "VM38", "VM39", "VM40", "VM41", "VM42", "VM43", "VM44", "VM45", "VM46", "VM47", "VM48", "VM49", "VM50", "VM51", "VM52", "VM53", "VM54", "VM55", "VM56", "VM57", "VM58", "VM59", "VM60", "VM61", "VM62", "VM63", "VM64", "VM65", "VM66", "VM67", "VM68", "VM69", "VM70", "VM71", "VM72", "VM73", "VM74", "VM75", "VM76", "VM77", "VM78", "VM79", "VM80", "VM81", "VM82", "VM83", "VM84", "VM85", "VM86", "VM87", "VM88", "VM89", "VM90", "VM91", "VM92", "VM93", "VM94", "VM95", "VM96", "VM97", "VM98", "VM99", "VM100", "VM101", "VM102", "VM110", "VM111", "VM112", "VM113", "VM114", "VM120", "VM125", "VM126", "VM127", "VM128"]
 
 # herdr-app finto: `check <cartella>` esce 1 se nella cartella c'è il file ROTTO, e segna la chiamata.
 # `--version` risponde VM_HERDR_VERSIONE, e senza quella variabile fallisce: la versione si legge vuota.
@@ -3445,10 +3452,11 @@ def vm69(b: Banco):
         return f"col lucchetto preso l'agente del core ha lavorato: {out}, {righe(b.t / 'hc.log')}"
 
 
-# --- VM70-VM74: l'aiutante firmato Volta Core.app dell'agente del core (#6466, 25/11/2026) ---
+# --- VM70-VM74, VM127, VM128: l'aiutante firmato Volta Core.app del core (#6466, 25/11/2026; #7847, 25/12/2026) ---
 
 REQUISITO_CORE = (FIRME / "volta-core.requisito").read_text(encoding="utf-8").strip()
 AIUTANTE_VERO = QUI.parent / "arturo" / "volta-core" / "Volta Core.app"
+MAIN_C = QUI.parent / "arturo" / "volta-core" / "main.c"
 
 
 def aiutante_banco(b: Banco, env: dict | None = None, firma: str = "buona", assente: bool = False) -> tuple[dict, Path]:
@@ -3479,67 +3487,248 @@ def plist_di(b: Banco, env: dict) -> dict:
 def vm70(b: Banco):
     env, exe = aiutante_banco(b)
     d = plist_di(b, env)
-    if d.get("ProgramArguments") != [str(exe)]:
-        return f"con l'aiutante firmato l'agente del core non lancia il suo eseguibile: {d.get('ProgramArguments')}"
-    if d.get("AssociatedBundleIdentifiers") != ["org.stellakamikaze.volta-core"]:
-        return f"manca AssociatedBundleIdentifiers dell'aiutante: {d.get('AssociatedBundleIdentifiers')}"
+    if d.get("ProgramArguments") != ["/usr/bin/env", "python3", str(b.app / "volta_mod.py"), "core-aggiorna"]:
+        return f"con l'aiutante firmato l'agente del core non lancia python3: {d.get('ProgramArguments')}"
+    if "AssociatedBundleIdentifiers" in d:
+        return f"l'agente del core si dice ancora dell'aiutante: {d.get('AssociatedBundleIdentifiers')}"
     if "core-richiesta.json" not in str(d.get("WatchPaths")):
-        return f"con l'aiutante l'agente non guarda più la richiesta: {d.get('WatchPaths')}"
-    controlli = righe(b.t / "codesign.log")
-    if not any(r.startswith("--verify --deep --strict -R=" + REQUISITO_CORE + " ") for r in controlli):
-        return f"codesign non ha avuto il requisito di volta-core.requisito: {controlli}"
+        return f"l'agente non guarda più la richiesta: {d.get('WatchPaths')}"
+    nati = sorted(p.name for p in (b.t / "agenti").iterdir())
+    if nati != ["org.stellakamikaze.volta.core.plist", "org.stellakamikaze.volta.mod.plist"]:
+        return f"attiva lascia un agente in più: {nati}"
 
 
 def vm71(b: Banco):
-    script = str(b.app / "volta_mod.py")
-    base = programmi_banco(b)
+    base = notte(programmi_banco(b))
     for firma, assente, perche in (("altra", False, "certificato di Volta"), ("nessuna", False, "certificato di Volta"),
                                    ("buona", True, "manca")):
         env, exe = aiutante_banco(b, base, firma=firma, assente=assente)
         quale = firma + (" assente" if assente else "")
-        d = plist_di(b, env)
-        if d.get("ProgramArguments") != ["/usr/bin/env", "python3", script, "core-aggiorna"] or "AssociatedBundleIdentifiers" in d:
-            return f"aiutante {quale}: l'agente non torna a python3: {d}"
+        (b.t / "hc.log").unlink(missing_ok=True)
         b.lancia("core-aggiorna", **env)
         st = json.loads((b.cache / "programmi-stato.json").read_text(encoding="utf-8"))["core"]
         if not str(st.get("aiutante", "")).startswith("python3: ") or perche not in str(st.get("aiutante")):
             return f"aiutante {quale}: l'esito non dice perché torna a python3: {st}"
+        if "update --version 0.1.20 --json" not in righe(b.t / "hc.log"):
+            return f"aiutante {quale}: hc update non parte da python3: {righe(b.t / 'hc.log')}"
+        controlli = righe(b.t / "codesign.log")
+        if not assente and not any(r.startswith("--verify --deep --strict -R=" + REQUISITO_CORE + " ") for r in controlli):
+            return f"codesign non ha avuto il requisito di volta-core.requisito: {controlli}"
 
 
 def vm72(b: Banco):
-    env, exe = aiutante_banco(b, notte(programmi_banco(b)))
+    env, exe = aiutante_banco(b, notte(programmi_banco(b)), firma="altra")
     richiesta = b.cache / "core-richiesta.json"
     richiesta.parent.mkdir(parents=True, exist_ok=True)
     richiesta.write_text('{"verso": "0.1.20", "il": 1}', encoding="utf-8")
     stato = b.cache / "programmi-stato.json"
-    log = b.t / "codesign.log"
-    log.unlink(missing_ok=True)
-    # Il giro lanciato dall'aiutante (main.c mette VOLTA_CORE_AIUTANTE=1): il gesto è accendere, e codesign non gira.
-    rc, out = b.lancia("core-aggiorna", **dict(env, VM_HC_UPDATE="rifiuta", VOLTA_CORE_AIUTANTE="1"))
+    rc, out = b.lancia("core-aggiorna", **dict(env, VM_HC_UPDATE="rifiuta"))
     st = json.loads(stato.read_text(encoding="utf-8"))["core"]
     if rc != 1 or st.get("esito") != "serve Gestione app" or st.get("verso") != "0.1.20":
         return f"il rifiuto di Gestione app non dà serve Gestione app con rc 1: rc {rc}, {st}"
-    if "Gestione app" not in str(st.get("motivo")) or "accendi Volta Core" not in str(st.get("motivo")) or st.get("aiutante") != "Volta Core":
-        return f"serve Gestione app non dice il gesto: {st}"
-    if righe(log):
-        return f"col giro lanciato dall'aiutante codesign gira lo stesso: {righe(log)}"
+    if "reinstalla" not in str(st.get("motivo")) or "Gestione app" not in str(st.get("motivo")):
+        return f"senza aiutante buono il gesto non è reinstallare: {st}"
     if not richiesta.exists():
         return "dopo il rifiuto la richiesta sparisce: l'agente non riproverebbe"
-    # Bundle buono su disco, ma il giro non viene dall'aiutante (plist ancora a python3, o a mano): niente "accendi".
-    rc, out = b.lancia("core-aggiorna", **dict(env, VM_HC_UPDATE="rifiuta"))
-    st = json.loads(stato.read_text(encoding="utf-8"))["core"]
-    if "reinstalla" not in str(st.get("motivo")) or not str(st.get("aiutante", "")).startswith("python3: questo giro"):
-        return f"un giro senza l'aiutante dice di accendere Volta Core: {st}"
-    if len([r for r in righe(log) if r.startswith("--verify")]) != 1:
-        return f"sul rifiuto codesign non gira una volta sola: {righe(log)}"
-    rc, out = b.lancia("core-aggiorna", **dict(env, VM_HC_UPDATE="rifiuta", VM_FIRMA="altra"))
-    st = json.loads(stato.read_text(encoding="utf-8"))["core"]
-    if st.get("esito") != "serve Gestione app" or "reinstalla" not in str(st.get("motivo")):
-        return f"senza aiutante buono il gesto non è reinstallare: {st}"
     rc, out = b.lancia("core-aggiorna", **dict(env, VM_HC_UPDATE="rompe"))
     st = json.loads(stato.read_text(encoding="utf-8"))["core"]
     if rc != 1 or st.get("esito") != "errore" or "connessione" not in str(st.get("motivo")):
         return f"un altro rifiuto di hc update non resta errore: rc {rc}, {st}"
+
+
+# launchctl finto: al bootstrap tiene il plist e la richiesta, e risponde al posto dell'aiutante.
+LAUNCHCTL_FINTO = r"""#!/bin/sh
+echo "$@" >> "$VM_LC_LOG"
+[ "$1" = bootstrap ] || exit 0
+if [ "$VM_LC" = rotto ]; then echo "Bootstrap failed: 5: Input/output error" >&2; exit 5; fi
+cp "$3" "$VM_LC_VISTO/job.plist"
+cp "$VOLTA_CACHE/core-ora.txt" "$VM_LC_VISTO/ora.txt"
+[ "$VM_LC" = muto ] && exit 0
+v=$(cat "$VOLTA_CACHE/core-ora.txt")
+[ "$VM_LC" = altra ] && v=0.1.19
+printf '%s\n\nvolta-core %s %s\n' "$VM_LC_USCITA" "${VM_LC_RC:-0}" "$v" > "$VOLTA_CACHE/core-esito.txt"
+"""
+
+
+def vm128(b: Banco):
+    niente_windows("l'aiutante del core non c'è: è un programma del Mac")
+    import plistlib  # noqa: PLC0415
+    env, exe = aiutante_banco(b, notte(programmi_banco(b)))
+    finti, visto = b.t / "finti-128", b.t / "visto"
+    finti.mkdir()
+    visto.mkdir()
+    (finti / "launchctl").write_text(LAUNCHCTL_FINTO, encoding="utf-8")
+    (finti / "launchctl").chmod(0o755)
+    lc = b.t / "launchctl.log"
+    env.update(PATH=str(finti) + ":" + os.environ.get("PATH", ""), VM_LC_LOG=str(lc), VM_LC_VISTO=str(visto), VOLTA_AIUTANTE_TETTO="0.6")
+    stato = b.cache / "programmi-stato.json"
+    richiesta = b.cache / "core-richiesta.json"
+
+    def giro(**extra) -> tuple[int, dict]:
+        richiesta.parent.mkdir(parents=True, exist_ok=True)
+        richiesta.write_text('{"verso": "0.1.20", "il": 1}', encoding="utf-8")
+        for f in (lc, b.t / "hc.log", visto / "job.plist", visto / "ora.txt"):
+            f.unlink(missing_ok=True)
+        (b.cache / "core-esito.txt").write_text("di ieri\n\nvolta-core 0 0.1.20\n", encoding="utf-8")
+        rc, _ = b.lancia("core-aggiorna", **dict(env, **extra))
+        return rc, json.loads(stato.read_text(encoding="utf-8"))["core"]
+
+    def resti() -> list:
+        return sorted(p.name for p in b.cache.iterdir() if p.name.startswith(("core-ora", "core-esito", "org.")))
+
+    rc, st = giro(VM_LC_USCITA='{"now":"hc 0.1.20"}')
+    if rc != 0 or st.get("esito") != "aggiornato" or st.get("aiutante") != "Volta Core":
+        return f"con l'aiutante il core non risulta aggiornato: rc {rc}, {st}"
+    if any(x.startswith("update") for x in righe(b.t / "hc.log")):
+        return f"con l'aiutante hc update parte anche da python3: {righe(b.t / 'hc.log')}"
+    if (visto / "ora.txt").read_text(encoding="utf-8") != "0.1.20\n":
+        return f"la richiesta all'aiutante non è la sola versione: {(visto / 'ora.txt').read_text(encoding='utf-8')!r}"
+    d = plistlib.loads((visto / "job.plist").read_bytes())
+    if d.get("ProgramArguments") != [str(exe)] or d.get("RunAtLoad") is not True or "EnvironmentVariables" in d:
+        return f"il job di launchd non lancia solo l'aiutante: {d}"
+    if resti() or not righe(lc)[-1].startswith("bootout") or not righe(lc)[-1].endswith(d["Label"]):
+        return f"a giro finito restano file o il job: {resti()}, {righe(lc)}"
+    if richiesta.exists():
+        return "dopo l'aggiornamento la richiesta resta"
+    rifiuto = '{"error":{"hint":"update herdr-core the way it was installed","kind":"refused"}}'
+    rc, st = giro(VM_LC_USCITA=rifiuto, VM_LC_RC="1")
+    if rc != 1 or st.get("esito") != "serve Gestione app" or "accendi Volta Core" not in str(st.get("motivo")):
+        return f"il rifiuto dell'aiutante non dice di accendere Volta Core: rc {rc}, {st}"
+    if not richiesta.exists():
+        return "dopo il rifiuto dell'aiutante la richiesta sparisce"
+    for come, parola in (("muto", "non ha risposto"), ("altra", "non ha risposto"), ("rotto", "launchd non carica")):
+        rc, st = giro(VM_LC=come)
+        if rc != 1 or st.get("esito") != "errore" or parola not in str(st.get("motivo")) or resti():
+            return f"aiutante {come}: rc {rc}, {st}, restano {resti()}"
+    # Una versione storta dal canale non arriva all'aiutante.
+    (b.t / "rel" / "core" / "latest.json").write_text('{"version": "0.1.20 --force"}', encoding="utf-8")
+    rc, st = giro()
+    if st.get("esito") != "errore" or "soli numeri" not in str(st.get("motivo")) or righe(lc):
+        return f"una versione storta arriva all'aiutante: {st}, {righe(lc)}"
+    # Un giro partito a mano ha i permessi di chi lo lancia: l'aiutante serve solo all'agente.
+    (b.t / "rel" / "core" / "latest.json").write_text('{"version": "0.1.20"}', encoding="utf-8")
+    lc.unlink(missing_ok=True)
+    b.lancia("programmi", "--subito", **env)
+    if any("core-ora" in r for r in righe(lc)) or "update --version 0.1.20 --json" not in righe(b.t / "hc.log"):
+        return f"un giro a mano passa dall'aiutante: {righe(lc)}, {righe(b.t / 'hc.log')}"
+
+
+# hc finto per l'aiutante, compilato e firmato: scrive accanto alla casa come l'hanno lanciato.
+HC_C = r"""#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
+extern char **environ;
+int main(int c, char **v) {
+  char f[2048];
+  snprintf(f, sizeof f, "%s/hc.log", getenv("HOME"));
+  FILE *o = fopen(f, "a");
+  for (int i = 1; i < c; i++) fprintf(o, "%s ", v[i]);
+  fprintf(o, "\n");
+  for (char **e = environ; *e; e++) fprintf(o, "env %s\n", *e);
+  fclose(o);
+  snprintf(f, sizeof f, "%s/dormi", getenv("HOME"));
+  if (access(f, F_OK) == 0) sleep(60);
+  puts("{\"now\":\"hc finto\"}");
+  return 3;
+}
+"""
+
+
+def vm127(b: Banco):
+    if sys.platform != "darwin":
+        return None
+    casa = Path(os.path.realpath(str(b.t))) / "casa"
+    cache, hc, log = casa / ".cache" / "volta", casa / ".local" / "bin" / "hc", casa / "hc.log"
+    cache.mkdir(parents=True)
+    hc.parent.mkdir(parents=True)
+    (b.t / "hc.c").write_text(HC_C, encoding="utf-8")
+    exe = b.t / "volta-core"
+
+    def compila(sorgente: Path, arrivo: Path, *extra: str) -> None:
+        r = subprocess.run(["clang", "-Wall", "-Wextra", "-Werror", "-o", str(arrivo), str(sorgente), *extra], capture_output=True, text=True, timeout=90)
+        if r.returncode != 0:
+            raise RuntimeError("clang: " + r.stderr[-300:])
+
+    def firma(f: Path, *come: str) -> None:
+        subprocess.run(["codesign", "--force", *come, str(f)], check=True, capture_output=True, timeout=30)
+
+    quadri = ["-framework", "Security", "-framework", "CoreFoundation", '-DVOLTA_CASA="%s"' % casa]
+    compila(MAIN_C, exe, *quadri, "-DVOLTA_TETTO_S=2", r'-DVOLTA_REQUISITO_HC="identifier \"volta.banco.hc\""')
+    compila(b.t / "hc.c", hc)
+    firma(hc, "-s", "-", "-i", "volta.banco.hc")
+    buono = hc.read_bytes()
+    ora, esito = cache / "core-ora.txt", cache / "core-esito.txt"
+
+    def lancia(testo: bytes | None, programma: Path = exe) -> int:
+        for f in (log, esito):
+            f.unlink(missing_ok=True)
+        if testo is not None:
+            ora.write_bytes(testo)
+        return subprocess.run([str(programma), "--altro", "rm"], capture_output=True, timeout=30,
+                              env=dict(os.environ, HOME=str(b.t / "altra"), VM_SPIA="1", HERDR_RELEASES_URL="file:///x")).returncode
+
+    rc = lancia(b"0.1.24\n")
+    visto = righe(log)
+    if rc != 3 or not visto or visto[0].strip() != "update --version 0.1.24 --json":
+        return f"l'aiutante non lancia hc update con la versione: rc {rc}, {visto[:1]}, {righe(esito)}"
+    nomi = sorted(x[4:].split("=")[0] for x in visto[1:] if not x.startswith("env __CF"))
+    if nomi != ["HC_RECONNECT_MS", "HOME", "LOGNAME", "PATH", "SHELL", "TMPDIR", "USER"] or f"env HOME={casa}" not in visto:
+        return f"l'ambiente di hc non è quello scritto in main.c: {nomi}"
+    if righe(esito)[:1] != ['{"now":"hc finto"}'] or righe(esito)[-1] != "volta-core 3 0.1.24" or ora.exists():
+        return f"l'esito non porta l'uscita di hc, il codice e la versione, o la richiesta resta: {righe(esito)}, {ora.exists()}"
+    if lancia(None) != 0 or log.exists() or esito.exists():
+        return "senza richiesta l'aiutante non esce 0 in silenzio"
+    for storta in (b"--force", b"0.1.24 --force", b"0.1.24\n--force\n", b"", b"\n", b"a", b"v0.1.24", b"0.1.24;id", b".1", b"1.", b"1..2",
+                   b"0.1.24-rc.1", b"0.1.24\0x", b"1" * 33, b"1." * 40):
+        rc = lancia(storta)
+        if rc != 65 or log.exists() or esito.exists() or ora.exists():
+            return f"la versione storta {storta!r} passa, o la richiesta resta: rc {rc}, {righe(log)[:1]}, {ora.exists()}"
+    ora.write_bytes(b"0.1.24\n")
+    os.utime(str(ora), (time.time() - 3600,) * 2)
+    rc = lancia(None)
+    if rc != 65 or log.exists():
+        return f"una richiesta di un'ora fa vale ancora: rc {rc}, {righe(log)[:1]}"
+    (b.t / "vera.txt").write_text("0.1.24\n", encoding="utf-8")
+    ora.symlink_to(b.t / "vera.txt")
+    rc = lancia(None)
+    if rc != 65 or log.exists() or not (b.t / "vera.txt").exists():
+        return f"una richiesta che è un collegamento vale: rc {rc}, {righe(log)[:1]}"
+    # hc che non è di Herdr: un'altra firma, nessuna firma, uno script. Nessuno deve eseguire niente.
+    firma(hc, "-s", "-", "-i", "un.altro")
+    rc = lancia(b"0.1.24")
+    if rc != 77 or log.exists() or "non è firmato da Herdr" not in " ".join(righe(esito)):
+        return f"un hc firmato da un altro parte: rc {rc}, {righe(log)[:1]}, {righe(esito)}"
+    subprocess.run(["codesign", "--remove-signature", str(hc)], check=True, capture_output=True, timeout=30)
+    rc = lancia(b"0.1.24")
+    if rc not in (71, 77) or log.exists() or not righe(esito)[-1].startswith("volta-core 7"):
+        return f"un hc non firmato parte: rc {rc}, {righe(log)[:1]}, {righe(esito)}"
+    hc.unlink()
+    hc.write_text('#!/bin/sh\necho parte > "$HOME/hc.log"\n', encoding="utf-8")
+    hc.chmod(0o755)
+    rc = lancia(b"0.1.24")
+    if rc != 77 or log.exists():
+        return f"uno script al posto di hc parte: rc {rc}, {righe(log)[:1]}, {righe(esito)}"
+    hc.unlink()
+    hc.write_bytes(buono)
+    hc.chmod(0o755)
+    # Col requisito vero, quello del binario che parte sui Mac, l'hc del banco non è di Herdr.
+    vero = b.t / "volta-core-vero"
+    compila(MAIN_C, vero, *quadri)
+    rc = lancia(b"0.1.24", vero)
+    if rc != 77 or log.exists():
+        return f"il requisito vero di Herdr accetta un hc qualunque: rc {rc}, {righe(log)[:1]}"
+    (casa / "dormi").write_text("", encoding="utf-8")
+    rc = lancia(b"0.1.24")
+    if rc != 124 or righe(esito)[-1] != "volta-core 124 0.1.24":
+        return f"un hc che non finisce tiene l'aiutante: rc {rc}, {righe(esito)}"
+    (casa / "dormi").unlink()
+    # La cartella dei file è un collegamento verso un'altra: col permesso in mano l'esito finirebbe là.
+    altrove = b.t / "altrove"
+    os.replace(str(cache), str(altrove))
+    cache.symlink_to(altrove)
+    rc = lancia(b"0.1.24")
+    if rc != 70 or log.exists() or (altrove / "core-esito.txt").exists():
+        return f"l'aiutante segue una cartella che è un collegamento: rc {rc}, {righe(log)[:1]}"
 
 
 def vm73(b: Banco):
@@ -3575,19 +3764,26 @@ def vm74(b: Banco):
     rc, out = b.lancia("controlla")
     if not os.access(exe, os.X_OK):
         return f"il bit di esecuzione perso dell'aiutante non si ripara: {oct(exe.stat().st_mode)}"
-    finti = b.t / "finti"
-    finti.mkdir()
-    (finti / "python3").write_text('#!/bin/sh\nprintf "%s\\n" "$@" "aiutante=$VOLTA_CORE_AIUTANTE" > "$VM_ARGV"\nexit 7\n', encoding="utf-8")
-    (finti / "python3").chmod(0o755)
-    argv = b.t / "argv.txt"
-    ambiente = {k: v for k, v in os.environ.items() if k != "VOLTA_CORE_AIUTANTE"}
-    r = subprocess.run([str(exe), "--altro", "rm", "-rf"], capture_output=True, text=True, timeout=30,
-                       env=dict(ambiente, PATH=str(finti) + ":/usr/bin:/bin", VM_ARGV=str(argv)))
-    letto = righe(argv)
-    if letto != [os.path.realpath(str(b.app / "volta_mod.py")), "core-aggiorna", "aiutante=1"]:
-        return f"l'aiutante non lancia solo il comando fisso col suo segno: {letto}, {r.stderr.strip()[:160]}"
-    if r.returncode != 7:
-        return f"l'aiutante non esce col codice del figlio: rc {r.returncode}"
+    r = subprocess.run(["codesign", "--verify", "--deep", "--strict", "-R=" + REQUISITO_CORE, str(exe.parents[2])], capture_output=True, text=True, timeout=60)
+    if r.returncode != 0:
+        return f"il bundle nel repository non ha la firma di Volta Core: {r.stderr.strip()[-200:]}"
+    import hashlib  # noqa: PLC0415
+    import plistlib  # noqa: PLC0415
+    info = plistlib.loads((exe.parents[1] / "Info.plist").read_bytes())
+    if info.get("VoltaSorgente") != hashlib.sha256(MAIN_C.read_bytes()).hexdigest():
+        return "main.c è cambiato e il bundle no: serve arturo/volta-core/costruisci.sh sul Mac col certificato"
+    dentro = exe.read_bytes()
+    if b"python" in dentro or b"core-ora.txt" not in dentro:
+        return "l'eseguibile firmato parla ancora di python3, o non legge core-ora.txt"
+    # Il binario vero guarda la casa vera: qui si lancia solo se lì nessuno sta chiedendo un aggiornamento.
+    if (Path.home() / ".cache" / "volta" / "core-ora.txt").exists():
+        return None
+    finta = b.t / "casa-finta"
+    (finta / ".cache" / "volta").mkdir(parents=True)
+    (finta / ".cache" / "volta" / "core-ora.txt").write_text("0.1.24\n", encoding="utf-8")
+    r = subprocess.run([str(exe), "--altro"], capture_output=True, text=True, timeout=30, env=dict(os.environ, HOME=str(finta)))
+    if r.returncode != 0 or r.stdout or r.stderr or not (finta / ".cache" / "volta" / "core-ora.txt").exists():
+        return f"senza richiesta l'aiutante non esce 0 in silenzio, o segue HOME: rc {r.returncode}, {(r.stdout + r.stderr).strip()[:160]}"
 
 
 def vm75(b: Banco):
@@ -3641,6 +3837,13 @@ def vm76(b: Banco):
     r = subprocess.run([sys.executable, "-c", codice, str(b.script)], env=env, capture_output=True, text=True, timeout=60)
     if not plist.exists() or not any(x.startswith("bootstrap") for x in righe(lc)):
         return f"senza lucchetto l'agente del core non si scrive: {righe(lc)}, {r.stderr.strip()[-160:]}"
+    # File già giusto: il job di prima (l'aiutante, scritto dal giro in sandbox) si ricarica, quello nuovo resta.
+    for stampa, ricarica in (("program = /x/Volta Core.app/Contents/MacOS/volta-core", True), ("arguments = { python3 core-aggiorna }", False)):
+        lc.unlink()
+        (finti / "launchctl").write_text('#!/bin/sh\necho "$@" >> "$VM_LC_LOG"\necho "%s"\n' % stampa, encoding="utf-8")
+        subprocess.run([sys.executable, "-c", codice, str(b.script)], env=env, capture_output=True, text=True, timeout=60)
+        if any(x.startswith("bootstrap") for x in righe(lc)) != ricarica:
+            return f"col job '{stampa}' l'agente del core {'non ' if ricarica else ''}si ricarica: {righe(lc)}"
 
 
 PROVA_OCCUPATO = r"""
@@ -5010,7 +5213,7 @@ def vm126(b: Banco):
         return "specchio lascia il lucchetto dei programmi"
 
 
-PROVE = {"VM126": vm126, "VM125": vm125, "VM120": vm120, "VM114": vm114, "VM113": vm113, "VM112": vm112, "VM111": vm111, "VM110": vm110, "VM102": vm102, "VM101": vm101, "VM100": vm100, "VM99": vm99, "VM98": vm98, "VM97": vm97, "VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
+PROVE = {"VM128": vm128, "VM127": vm127, "VM126": vm126, "VM125": vm125, "VM120": vm120, "VM114": vm114, "VM113": vm113, "VM112": vm112, "VM111": vm111, "VM110": vm110, "VM102": vm102, "VM101": vm101, "VM100": vm100, "VM99": vm99, "VM98": vm98, "VM97": vm97, "VM96": vm96, "VM95": vm95, "VM94": vm94, "VM93": vm93, "VM92": vm92, "VM91": vm91, "VM90": vm90, "VM89": vm89, "VM88": vm88, "VM87": vm87, "VM86": vm86, "VM85": vm85, "VM84": vm84, "VM83": vm83, "VM82": vm82, "VM81": vm81, "VM80": vm80, "VM79": vm79, "VM78": vm78,"VM77": vm77, "VM76": vm76, "VM75": vm75, "VM74": vm74, "VM73": vm73, "VM72": vm72, "VM71": vm71, "VM70": vm70, "VM69": vm69, "VM68": vm68, "VM67": vm67, "VM66": vm66, "VM65": vm65, "VM64": vm64, "VM63": vm63, "VM62": vm62, "VM61": vm61,"VM60": vm60, "VM59": vm59, "VM58": vm58, "VM57": vm57, "VM56": vm56, "VM55": vm55,"VM54": vm54, "VM53": vm53, "VM52": vm52, "VM51": vm51, "VM50": vm50,"VM49": vm49, "VM48": vm48, "VM47": vm47, "VM46": vm46, "VM45": vm45, "VM44": vm44, "VM43": vm43, "VM42": vm42, "VM41": vm41, "VM36": vm36, "VM35": vm35, "VM40": vm40, "VM39": vm39, "VM38": vm38, "VM37": vm37, "VM34": vm34, "VM33": vm33, "VM32": vm32, "VM31": vm31, "VM30": vm30, "VM29": vm29, "VM28": vm28, "VM27": vm27, "VM26": vm26, "VM25": vm25, "VM24": vm24, "VM23": vm23, "VM22": vm22, "VM21": vm21, "VM20": vm20, "VM14": vm14, "VM15": vm15, "VM16": vm16, "VM17": vm17, "VM18": vm18, "VM19": vm19, "VM01": vm01, "VM02": vm02, "VM03": vm03, "VM04": vm04, "VM05": vm05, "VM06": vm06,
          "VM07": vm07, "VM08": vm08, "VM09": vm09, "VM10": vm10, "VM11": vm11, "VM12": vm12, "VM13": vm13}
 
 # (caso che deve uscire rosso, testo dello script, testo rotto)
@@ -5082,15 +5285,25 @@ VELENI = [
     ("VM78", " or eta > OCCUPATO_FRESCO:", ":"),
     ("VM78", "    if isinstance(da, (int, float)) and time.time() - da / 1000 > OCCUPATO_MAX:", "    if False:"),
     ("VM78", "        if not lavori or time.time() >= fine:\n            return lavori", "        if True:\n            return lavori"),
-    ("VM70", '    if aiutante:\n        programma = "<string>%s</string>" % aiutante', '    if False:\n        programma = "<string>%s</string>" % aiutante'),
-    ("VM70", '<key>AssociatedBundleIdentifiers</key><array><string>org.stellakamikaze.volta-core</string>', '<key>AssociatedBundleIdentifiers</key><array><string>org.stellakamikaze.volta</string>'),
-    ("VM70", 'perche = firma_buona(bundle, REQUISITO_CORE)', 'perche = firma_buona(bundle)'),
+    ("VM70", '<string>python3</string><string>%s</string><string>core-aggiorna</string></array>\n', '<string>python3</string><string>%s</string><string>core-aggiorna</string></array>\n<key>AssociatedBundleIdentifiers</key><array><string>org.stellakamikaze.volta-core</string></array>\n'),
+    ("VM71", 'perche = firma_buona(bundle, REQUISITO_CORE)', 'perche = firma_buona(bundle)'),
+    ("VM71", 'aiutante="Volta Core" if aiutante[0] else "python3: " + aiutante[1])', 'aiutante="Volta Core")'),
+    ("VM72", '"l\'aiutante Volta Core non si usa (%s): reinstalla il mod, poi accendilo in Gestione app" % senza_aiutante)', '"accendi Volta Core in Gestione app" + "%.0s" % senza_aiutante)'),
+    ("VM76", 'caricato = r.returncode == 0 and "core-aggiorna" in (r.stdout or "")', 'caricato = r.returncode == 0'),
+    ("VM128", 'rc, out = lancia_aiutante(exe, ultima) if exe else corri(', 'rc, out = corri('),
+    ("VM128", '            d = core(aiutante, agente=True)', '            d = core(agente=True)'),
+    ("VM128", '    exe, senza_aiutante = aiutante or (None, "")', '    exe, senza_aiutante = aiutante or aiutante_core()'),
+    ("VM128", 'if m and m.group(2) == versione:', 'if m:'),
+    ("VM128", '        esito.unlink(missing_ok=True)\n        plist.write_text', '        plist.write_text'),
+    ("VM128", '    if not re.fullmatch(r"[0-9]+(\\.[0-9]+)*", versione) or len(versione) > 32:', '    if False:'),
+    ("VM128", '        for f in (richiesta, esito, plist):\n            f.unlink(missing_ok=True)\n', '        pass\n'),
+    ("VM128", '    finally:\n        corri(fuori, 30)\n', '    finally:\n'),
+    ("VM128", '        if rc != 0:\n            return 71, "launchd non carica', '        if False:\n            return 71, "launchd non carica'),
+    ("VM128", '"accendi Volta Core in Impostazioni > Privacy e sicurezza > Gestione app" if exe else', '"reinstalla" if exe else'),
     ("VM71", '    if not exe.is_file():\n        return None, "manca %s" % bundle', '    if False:\n        return None, "manca %s" % bundle'),
     ("VM71", 'return (None, perche) if perche else (exe, "")', 'return (exe, "")'),
-    ("VM71", 'aiutante="Volta Core" if not perche else "python3: " + perche)', 'aiutante="Volta Core")'),
     ("VM72", 'if rc != 0 and RIFIUTO_GESTIONE in out.lower():', 'if False:'),
     ("VM72", 'return 1 if d.get("esito") in ("errore", "serve Gestione app") else 0', 'return 1 if d.get("esito") == "errore" else 0'),
-    ("VM72", 'gesto = ("accendi Volta Core in Impostazioni > Privacy e sicurezza > Gestione app" if not senza_aiutante else', 'gesto = ("accendi Volta Core in Impostazioni > Privacy e sicurezza > Gestione app" if True else'),
     ("VM73", '                    if nome == "core" and copre_agente(stato.get("core") or {}, nuovo):\n                        continue\n', ''),
     ("VM73", 'and prima.get("verso") == nuovo.get("verso"))', ')'),
     ("VM73", 'and prima.get("esito") in ("errore", "serve Gestione app")', 'and prima.get("esito") in ("errore", "serve Gestione app", "aggiornato")'),
@@ -5099,8 +5312,6 @@ VELENI = [
     ("VM74", '(radice / r).stat().st_mode & 0o111) for r in file_di(radice)}', '0) for r in file_di(radice)}'),
     ("VM75", '    passo("aiutante", passo_aiutante, fonte)\n    passo("linea"', '    passo_aiutante(fonte)\n    passo("linea"'),
     ("VM75", '        shutil.rmtree(tmp, ignore_errors=True)\n        raise\n', '        raise\n'),
-    ("VM72", '    if os.environ.get("VOLTA_CORE_AIUTANTE") == "1":\n        return ""', '    if False:\n        return ""'),
-    ("VM72", '            d = core(perche, agente=True)', '            d = core(agente=True)'),
     ("VM76", '        if l.is_dir() and not scaduto(l, PROGRAMMI_VECCHIO):\n            return', '        if False:\n            return'),
     ("VM77", '    if in_sandbox() and not core_acceso():\n        return {"esito": "spento"', '    if False:\n        return {"esito": "spento"'),
     ("VM77", '    if hc and in_sandbox() and not core_acceso():', '    if False:'),
@@ -5426,6 +5637,24 @@ VELENI_JS = [
     ("VM60", "volta.js", '{ ...a, errore: [a.attesa, a.chiave].filter(Boolean).join(" "), ', '{ ...a, '),
 ]
 
+# I veleni su main.c dell'aiutante (#7847): il caso compila il file che MAIN_C indica.
+VELENI_C = [
+    ("VM127", '  if (firma != errSecSuccess) {', '  if (0) {'),
+    ("VM127", 'SecCodeCheckValidity(codice, kSecCSDefaultFlags, requisito)', 'SecCodeCheckValidity(codice, kSecCSDefaultFlags, NULL)'),
+    ("VM127", '  if (!versione_buona(testo)) {', '  if (0 && !versione_buona(testo)) {'),
+    ("VM127", '  if (n == 0 || n > VERSIONE_MAX) return 0;', '  if (n == 0) return 0;'),
+    ("VM127", '    else if (*v == \'.\' && cifra) cifra = 0;', '    else if (*v == \'.\') cifra = 0;'),
+    ("VM127", '  if (memchr(testo, \'\\0\', (size_t)n)) {', '  if (0) {'),
+    ("VM127", '  if (eta > RICHIESTA_VECCHIA_S || eta < -RICHIESTA_VECCHIA_S) {', '  if (0 && eta) {'),
+    ("VM127", 'O_RDONLY | O_NOFOLLOW | O_NONBLOCK', 'O_RDONLY | O_NONBLOCK'),
+    ("VM127", '  unlinkat(cache, RICHIESTA, 0);\n', ''),
+    ("VM127", 'O_DIRECTORY | O_NOFOLLOW_ANY', 'O_DIRECTORY'),
+    ("VM127", '"--json", NULL};', 'NULL};'),
+    ("VM127", '&come, argv, ambiente);', '&come, argv, (ambiente[0] ? *_NSGetEnviron() : ambiente));'),
+    ("VM127", '    if (giri >= VOLTA_TETTO_S * 10L) {', '    if (giri >= 30 * 10L) {'),
+    ("VM127", 'identifier \\"dev.herdr.core\\" and anchor apple generic', '!identifier \\"dev.herdr.core\\" or anchor apple generic'),
+]
+
 
 def gira(script: Path, casi: list) -> dict:
     """{caso: motivo del rosso, o None}. Un caso che qui non può girare finisce in SALTATI col motivo."""
@@ -5463,8 +5692,8 @@ def main() -> int:
             print("ROSSO: --solo vuole i nomi dei casi, per esempio VM41,VM110, e non va con --parte" + (f": non conosco {', '.join(ignoti)}" if ignoti else ""))
             return 2
     if "--avvelena" in sys.argv:
-        veleni, veleni_js = ([v for v in elenco if not solo or v[0] in solo] for elenco in (VELENI, VELENI_JS))
-        if not veleni and not veleni_js:
+        veleni, veleni_js, veleni_c = ([v for v in elenco if not solo or v[0] in solo] for elenco in (VELENI, VELENI_JS, VELENI_C))
+        if not veleni and not veleni_js and not veleni_c:
             print(f"ROSSO: nessun veleno per {', '.join(solo)}")
             return 1
         testo = SCRIPT.read_text(encoding="utf-8")
@@ -5518,7 +5747,32 @@ def main() -> int:
             else:
                 print(f"VELENO {caso} VERDE: il caso non vede la rottura in {nome}: {vecchio[:60]}")
                 buchi += 1
-        tutti = len(veleni) + len(veleni_js) - saltati
+        global MAIN_C
+        vero_c = MAIN_C
+        for caso, vecchio, nuovo in veleni_c:
+            c = vero_c.read_text(encoding="utf-8")
+            if c.count(vecchio) != 1:
+                print(f"VELENO {caso} NON ATTACCA: in main.c il testo da rompere c'è {c.count(vecchio)} volte: {vecchio[:60]}")
+                buchi += 1
+                continue
+            if sys.platform != "darwin":
+                print(f"VELENO {caso} SALTATO fuori dal Mac: {vecchio.strip()[:60]}")
+                saltati += 1
+                continue
+            t = Path(tempfile.mkdtemp(prefix="vm-veleno-c-"))
+            MAIN_C = t / "main.c"
+            MAIN_C.write_text("#include <crt_externs.h>\n" + c.replace(vecchio, nuovo), encoding="utf-8")
+            try:
+                motivo = gira(SCRIPT, [caso])[caso]
+            finally:
+                MAIN_C = vero_c
+                shutil.rmtree(t, ignore_errors=True)
+            if motivo and "clang: " not in motivo:
+                print(f"VELENO {caso} ROSSO: {motivo[:120]}")
+            else:
+                print(f"VELENO {caso} VERDE: il caso non vede la rottura in main.c: {vecchio[:60]} {motivo or ''}")
+                buchi += 1
+        tutti = len(veleni) + len(veleni_js) + len(veleni_c) - saltati
         print(f"veleni: {tutti - buchi}/{tutti} rossi" + (f" · {saltati} saltati qui" if saltati else ""))
         return 1 if buchi else 0
     casi, parte = [n for n in CASI if not solo or n in solo], ""

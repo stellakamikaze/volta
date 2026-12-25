@@ -1543,6 +1543,9 @@ def piu_nuova(a: str, b: str) -> bool:
 ETICHETTA_CORE = "org.stellakamikaze.volta.core"   # LaunchAgent senza sandbox, solo per `hc update` (#6466)
 # Il rifiuto di `hc update` quando macOS nega la scrittura nel bundle del core (protezione Gestione app, 25/11/2026).
 RIFIUTO_GESTIONE = "the way it was installed"
+# L'aiutante firmato Volta Core.app (#7847, 25/12/2026): i due file che scambia con questo script, i nomi stanno in main.c.
+ETICHETTA_AIUTANTE = "org.stellakamikaze.volta.core-ora"
+AIUTANTE_TETTO = 330   # secondi per l'esito: main.c ne concede 300 a `hc update` (VOLTA_AIUTANTE_TETTO per i banchi)
 
 
 def richiesta_core() -> Path:
@@ -1606,17 +1609,48 @@ def core_acceso() -> bool:
         s.close()
 
 
-def chi_lancia_core() -> str:
-    """"" se questo giro l'ha lanciato l'aiutante Volta Core.app: main.c mette VOLTA_CORE_AIUTANTE=1
-    nell'ambiente del figlio (#6466). Altrimenti il motivo: il bundle che manca o non regge la firma, oppure
-    un giro partito da python3 (agente scritto prima dell'aiutante, o giro lanciato a mano)."""
-    if os.environ.get("VOLTA_CORE_AIUTANTE") == "1":
-        return ""
-    aiutante, perche = aiutante_core()
-    return perche or "questo giro non l'ha lanciato l'aiutante: l'agente lancia python3, o il giro è partito a mano"
+def lancia_aiutante(exe: Path, versione: str) -> tuple[int, str]:
+    """`hc update --version <versione>` dall'aiutante firmato Volta Core.app, il solo programma col permesso Gestione
+    app (#7847, 25/12/2026). Il permesso va a chi launchd lancia, e i figli lo ereditano: fino al 25/12 l'aiutante
+    lanciava questo script, e il permesso passava a python3 e a tutto ciò che python3 carica. Ora nessun Python sta
+    fra launchd e hc. Questo giro scrive in core-ora.txt la sola versione, fa caricare a launchd un job che lancia
+    l'aiutante una volta, e aspetta core-esito.txt: l'uscita di hc e, in fondo, `volta-core <codice> <versione>`.
+
+    Il job nasce e muore qui, non sta in LaunchAgents: launchd lega un job caricato all'impronta del programma di
+    allora, e un bundle nuovo sotto un job vecchio non partirebbe più."""
+    richiesta, esito = cache() / "core-ora.txt", cache() / "core-esito.txt"
+    if not re.fullmatch(r"[0-9]+(\.[0-9]+)*", versione) or len(versione) > 32:
+        return 65, "la versione %r non è fatta di soli numeri e punti" % versione[:40]
+    tetto = float(os.environ.get("VOLTA_AIUTANTE_TETTO") or AIUTANTE_TETTO)
+    dominio = "gui/%d" % os.getuid()
+    plist = cache() / (ETICHETTA_AIUTANTE + ".plist")
+    fuori = ["launchctl", "bootout", dominio + "/" + ETICHETTA_AIUTANTE]
+    try:
+        esito.unlink(missing_ok=True)
+        plist.write_text(plist_aiutante(exe), encoding="utf-8")
+        tmp = richiesta.with_name(richiesta.name + ".%d.tmp" % os.getpid())
+        tmp.write_text(versione + "\n", encoding="utf-8")
+        os.replace(str(tmp), str(richiesta))
+        corri(fuori, 30)
+        rc, out = corri(["launchctl", "bootstrap", dominio, str(plist)], 30)
+        if rc != 0:
+            return 71, "launchd non carica l'aiutante Volta Core: " + ultima_riga(out)
+        fine = time.time() + tetto
+        while time.time() < fine:
+            if esito.is_file():
+                testo, _, coda = esito.read_text(encoding="utf-8", errors="replace").rstrip().rpartition("\n")
+                m = re.fullmatch(r"volta-core (\d+) (\S+)", coda)
+                if m and m.group(2) == versione:
+                    return int(m.group(1)), testo.strip()
+            time.sleep(0.2)
+        return 124, "l'aiutante Volta Core non ha risposto in %d s: guarda ~/Library/Logs/volta-core.log" % tetto
+    finally:
+        corri(fuori, 30)
+        for f in (richiesta, esito, plist):
+            f.unlink(missing_ok=True)
 
 
-def core(senza_aiutante: str | None = None, agente: bool = False) -> dict:
+def core(aiutante: tuple[Path | None, str] | None = None, agente: bool = False) -> dict:
     """Il core che gira (`hc server status`, non `hc --version`: il binario può essere già nuovo e la
     memoria no) contro core/latest.json di Herdr. Solo verso una versione più nuova; mai --force, mai
     `hc server stop`. Un core di un gestore di pacchetti (Homebrew) resta a lui.
@@ -1634,7 +1668,8 @@ def core(senza_aiutante: str | None = None, agente: bool = False) -> dict:
     sandbox, e un core fermato apposta (`hc server stop`) tornava acceso entro un'ora. Un core spento non va
     aggiornato. Senza socket Unix (Windows) core_acceso() non sa rispondere, e lì l'agente non c'è.
 
-    `senza_aiutante` è chi_lancia_core() già letto da cmd_core_aggiorna; None lo legge qui, solo al rifiuto."""
+    `aiutante` è aiutante_core() già letto da cmd_core_aggiorna: con un aiutante buono `hc update` lo lancia lui
+    (lancia_aiutante). Senza, e nei giri che non sono dell'agente, lo lancia questo script, coi permessi che ha."""
     hc = argv_di("VOLTA_HC", "hc")
     if not hc:
         return {"esito": "assente"}
@@ -1670,12 +1705,13 @@ def core(senza_aiutante: str | None = None, agente: bool = False) -> dict:
     # Anche su Windows (12/12/2026): l'attività oraria lanciava hc update con la persona al computer.
     if (sys.platform == "darwin" or os.name == "nt") and fermo_da() < FERMO_APP:
         return {"esito": "attesa", "versione": gira, "verso": ultima, "attesa": "computer in uso"}
-    rc, out = corri(hc + ["update", "--version", ultima, "--json"], 300)
+    exe, senza_aiutante = aiutante or (None, "")
+    rc, out = lancia_aiutante(exe, ultima) if exe else corri(hc + ["update", "--version", ultima, "--json"], 300)
     if rc != 0 and RIFIUTO_GESTIONE in out.lower():
         # macOS nega la scrittura nel bundle del core al processo responsabile (#6466): serve il gesto della persona
-        if senza_aiutante is None:
-            senza_aiutante = chi_lancia_core()
-        gesto = ("accendi Volta Core in Impostazioni > Privacy e sicurezza > Gestione app" if not senza_aiutante else
+        if not exe and not senza_aiutante:
+            senza_aiutante = aiutante_core()[1] or "questo giro è partito a mano, e l'aiutante lo usa solo l'agente"
+        gesto = ("accendi Volta Core in Impostazioni > Privacy e sicurezza > Gestione app" if exe else
                  "l'aiutante Volta Core non si usa (%s): reinstalla il mod, poi accendilo in Gestione app" % senza_aiutante)
         return {"esito": "serve Gestione app", "versione": gira, "verso": ultima,
                 "motivo": "il core resta a %s: %s" % (gira, gesto)}
@@ -1714,13 +1750,13 @@ def cmd_core_aggiorna() -> int:
         return 0
     try:
         stato = leggi(programmi_file())
-        perche = chi_lancia_core()
+        aiutante = aiutante_core()
         try:
-            d = core(perche, agente=True)
+            d = core(aiutante, agente=True)
         except Exception as e:  # noqa: BLE001 lo stato deve dire anche il guasto imprevisto
             d = {"esito": "errore", "motivo": "%s: %s" % (type(e).__name__, str(e)[:160])}
         d.update(il=time.time(), libero=not in_sandbox(), da="agente del core",
-                 aiutante="Volta Core" if not perche else "python3: " + perche)
+                 aiutante="Volta Core" if aiutante[0] else "python3: " + aiutante[1])
         stato["core"] = d
         scrivi(programmi_file(), stato)
         print("CORE: %s%s" % (d.get("esito"), (" · " + str(d["motivo"])) if d.get("motivo") else ""))
@@ -2880,31 +2916,37 @@ def plist_core(script: str) -> str:
     nuovo legge Documenti. Parte quando il controllo in sandbox scrive la richiesta (WatchPaths) e ogni ora.
     Fa solo `core-aggiorna`, che non tocca Documenti: da launchd nessun dialogo dei permessi.
 
-    Dal 25/11 lancia l'aiutante firmato Volta Core.app, che lancia lo stesso `core-aggiorna`: da launchd
-    macOS nega a python3 la scrittura nel bundle del core (Gestione app), e il permesso va al programma che
-    launchd lancia. Senza aiutante, o con la firma che non regge, torna a python3: lo dice il campo
-    `aiutante` dell'esito del core."""
-    aiutante, _perche = aiutante_core()
-    if aiutante:
-        programma = "<string>%s</string>" % aiutante
-        associato = "\n<key>AssociatedBundleIdentifiers</key><array><string>org.stellakamikaze.volta-core</string></array>"
-    else:
-        programma = "<string>/usr/bin/env</string><string>python3</string><string>%s</string><string>core-aggiorna</string>" % script
-        associato = ""
+    Lancia sempre python3, che decide se e quando e non ha il permesso Gestione app. `hc update` lo lancia
+    l'aiutante firmato, da un job suo (lancia_aiutante, #7847): questo agente non lo deve lanciare mai."""
     percorso = ":".join([str(Path.home() / ".local" / "bin"), "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin", "/bin"])
     registro = Path.home() / "Library/Logs/volta-core.log"
     return """<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
 <key>Label</key><string>%s</string>
-<key>ProgramArguments</key><array>%s</array>%s
+<key>ProgramArguments</key><array><string>/usr/bin/env</string><string>python3</string><string>%s</string><string>core-aggiorna</string></array>
 <key>EnvironmentVariables</key><dict><key>PATH</key><string>%s</string><key>HC_RECONNECT_MS</key><string>2000</string></dict>
 <key>WatchPaths</key><array><string>%s</string></array>
 <key>StartInterval</key><integer>3600</integer>
 <key>StandardOutPath</key><string>%s</string>
 <key>StandardErrorPath</key><string>%s</string>
 </dict></plist>
-""" % (ETICHETTA_CORE, programma, associato, percorso, richiesta_core(), registro, registro)
+""" % (ETICHETTA_CORE, script, percorso, richiesta_core(), registro, registro)
+
+
+def plist_aiutante(exe: Path) -> str:
+    """Il job di lancia_aiutante(): l'aiutante firmato, da solo e senza argomenti, una volta."""
+    registro = Path.home() / "Library/Logs/volta-core.log"
+    return """<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>%s</string>
+<key>ProgramArguments</key><array><string>%s</string></array>
+<key>RunAtLoad</key><true/>
+<key>StandardOutPath</key><string>%s</string>
+<key>StandardErrorPath</key><string>%s</string>
+</dict></plist>
+""" % (ETICHETTA_AIUTANTE, exe, registro, registro)
 
 
 def agente_core(accendi: bool, plist: Path, script: str, dominio: str) -> str:
@@ -2941,7 +2983,9 @@ def agente_core_aggiorna(script: str) -> None:
     except OSError:
         pass
     dominio = "gui/%d" % os.getuid()
-    caricato = subprocess.run(["launchctl", "print", dominio + "/" + ETICHETTA_CORE], capture_output=True).returncode == 0
+    # Il giro in sandbox riscrive solo il file: launchd può avere ancora il job di prima, che lanciava l'aiutante (#7847).
+    r = subprocess.run(["launchctl", "print", dominio + "/" + ETICHETTA_CORE], capture_output=True, text=True, errors="replace")
+    caricato = r.returncode == 0 and "core-aggiorna" in (r.stdout or "")
     if not uguale or not caricato:
         agente_core(True, plist, script, dominio)
 
