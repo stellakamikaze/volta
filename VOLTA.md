@@ -704,6 +704,9 @@ permesso di macOS, nessun input sulla Volta della persona.
 6. **I resti.** `python3 volta/prova-dal-vero.py resti` elenca processi e cartelle di prova rimasti. Esce 0
    solo se non c'è niente.
 
+Una sessione che ha cambiato qualcosa segue la skill `verify` del repository (`.claude/skills/verify/SKILL.md`): quali
+banchi, quali scenari, cosa guardare negli scatti e la forma dell'esito.
+
 `fumo`, `tutto` e `avvelena` prendono `--app build` (di serie: il binario del punto 1) o `--app installata`
 (`~/Applications/Volta.app`, valida solo quando la Volta installata ha il verbo `prova`). Per lavorare a
 mano, un passo alla volta: `prepara`, `lancia`, `passo <argomenti di herdr-app>` (`passo prova key cmd-n`,
@@ -741,7 +744,8 @@ mano, un passo alla volta: `prepara`, `lancia`, `passo <argomenti di herdr-app>`
   sul bundle di prova, che poi sparisce.
 - `hc server status` accende un core spento: lo stato del core di prova (`HC_SESSION=hzp-dalvero`) si legge
   dai processi.
-- Una corsa alla volta (`corsa.json`) e un comando alla volta (`lucchetto`). La pulizia gira sempre: in
+- Una corsa alla volta (`corsa.json`) e un comando alla volta (`lucchetto`). Con `--attendi 900` un comando che apre
+  una corsa aspetta il suo turno invece di uscire con 2: serve quando più sessioni provano insieme (#7822). La pulizia gira sempre: in
   `finally`, e su SIGINT e SIGTERM.
 - La finestra risponde prima di avere caricato l'elenco: uno scenario aspetta l'elemento che gli serve
   (`c_e`, `aspetta` di `Banco`) e giudica dagli effetti (file, registri), non dal disegno.
@@ -750,7 +754,7 @@ mano, un passo alla volta: `prepara`, `lancia`, `passo <argomenti di herdr-app>`
 
 ### Il banco PV
 
-`python3 volta/test-volta-prova.py` (PV01-PV07, `--solo PV03` per un caso, `--avvelena` per i veleni) prova
+`python3 volta/test-volta-prova.py` (PV01-PV08, `--solo PV03` per un caso, `--avvelena` per i veleni) prova
 gli script senza aprire finestre: la guardia di `prepara`, il contratto della sonda finta, l'involucro di
 Arturo, l'ambiente di lancio, la pulizia, che ogni scenario abbia il suo veleno e la pulizia di
 `sonno-dal-vero.py` dopo un SIGTERM. Lavora in una cartella

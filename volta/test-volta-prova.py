@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco della prova dal vero di Volta (volta/prova-dal-vero.py, arturo-finto.py, sonda-finta.py; 21/11/2026).
 
-  python3 volta/test-volta-prova.py              i casi PV01-PV07, senza aprire nessuna finestra
+  python3 volta/test-volta-prova.py              i casi PV01-PV08, senza aprire nessuna finestra
   python3 volta/test-volta-prova.py --solo PV03  un caso solo
   python3 volta/test-volta-prova.py --avvelena   ogni veleno rompe una copia degli script: il suo caso deve uscire rosso
 
@@ -28,6 +28,8 @@ PV06 i veleni dal vero: ogni scenario ne ha almeno uno, il testo da rompere sta 
 PV07 il sonno dal vero (sonno-dal-vero.py, con una prova-dal-vero.py finta): un SIGTERM durante il fermo non
      lascia processi fermi né la corsa aperta; la corsa esce, rimanda SIGCONT e chiama chiudi (revisione del 5/12);
      stampa la riga della corsa con "interrotto" e i resti di chiudi, e salta le parole dopo.
+PV08 il turno (--attendi, #7822): aspetta il lucchetto di un'altra prova e la sua corsa aperta, poi lo prende; oltre
+     il tempo esce col motivo e lascia lucchetto e corsa dell'altra; interrotta mentre aspetta non chiude niente.
 
 I casi lavorano in una cartella temporanea, con la cartella delle prove spostata lì. Solo PV03 usa
 ~/.cache/prova-dal-vero (l'involucro accetta una HOME finta solo lì): prende il lucchetto e toglie la sua cartella.
@@ -42,6 +44,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -302,7 +305,7 @@ def pv03(volta: Path, tmp: Path) -> str | None:
     pulito.guardia(banco)
     RADICE_VERA.mkdir(parents=True, exist_ok=True)
     try:
-        with pulito.Lucchetto():
+        with pulito.Turno(300):
             try:
                 return involucro(volta, tmp, banco)
             finally:
@@ -665,7 +668,76 @@ def pv07(volta: Path, tmp: Path) -> str | None:
                 subprocess.run(["kill", "-" + segnale, str(p)], capture_output=True)
 
 
-CASI = {"PV01": pv01, "PV02": pv02, "PV03": pv03, "PV04": pv04, "PV05": pv05, "PV06": pv06, "PV07": pv07}
+def pv08(volta: Path, tmp: Path) -> str | None:
+    m = carica(volta)
+    radice = isola(m, tmp)
+    radice.mkdir(parents=True, exist_ok=True)
+    chiuse: list = []
+    m.chiudi = lambda: chiuse.append(1) or {"processi": [], "cartelle": []}
+    m.senza_finestra = lambda: {"esito": "verde"}
+    altra = subprocess.Popen(["/bin/sleep", "60"])
+    segnali = [(s, signal.getsignal(s)) for s in (signal.SIGTERM, signal.SIGINT)]
+    dormi = m.time.sleep
+    try:
+        m.LUCCHETTO.write_text(str(altra.pid))
+        try:
+            with m.Turno(0.3, 0.1):
+                return "il turno è entrato col lucchetto di un'altra prova viva"
+        except m.Errore as e:
+            if "un'altra prova" not in str(e):
+                return "il motivo dell'attesa scaduta è %r" % str(e)
+        if m.LUCCHETTO.read_text() != str(altra.pid):
+            return "l'attesa scaduta ha tolto il lucchetto dell'altra prova"
+        # L'altra finisce il comando ma tiene la corsa aperta, poi la chiude: si entra solo alla fine.
+        passi: list = []
+
+        def passo(_s):
+            passi.append(1)
+            if len(passi) == 1:
+                m.LUCCHETTO.unlink()
+                scrivi(m.CORSA, {"cartella": "x", "nata": "ora"})
+            elif len(passi) == 2:
+                m.CORSA.unlink()
+            else:
+                dormi(0.05)
+
+        m.time.sleep = passo
+        with m.Turno(20, 0.1):
+            if len(passi) != 2:
+                return "il turno è entrato dopo %s attese, non dopo la chiusura della corsa" % len(passi)
+        if m.LUCCHETTO.exists():
+            return "il turno finito lascia il lucchetto"
+        m.time.sleep = dormi
+        scrivi(m.CORSA, {"cartella": "x", "nata": "ora"})
+        try:
+            with m.Turno(0.3, 0.1):
+                return "il turno è entrato con la corsa di un'altra sessione aperta"
+        except m.Errore as e:
+            if "corsa aperta" not in str(e) or not m.CORSA.exists() or m.LUCCHETTO.exists():
+                return "con la corsa aperta l'attesa scaduta dice %r, corsa %s, lucchetto %s" % (str(e), m.CORSA.exists(), m.LUCCHETTO.exists())
+        # Un SIGTERM durante l'attesa: niente chiudi, la corsa è dell'altra.
+        m.LUCCHETTO.write_text(str(altra.pid))
+
+        def ferma(_s):
+            raise KeyboardInterrupt("prova")
+
+        m.time.sleep = ferma
+        if m.main(["finta", "--attendi", "30"]) != 130 or chiuse or m.LUCCHETTO.read_text() != str(altra.pid):
+            return "interrotta mentre aspetta: chiudi chiamata %s volte, lucchetto %s" % (len(chiuse), m.LUCCHETTO.exists())
+        m.time.sleep = dormi
+        if m.main(["passo", "x", "--attendi", "3"]) != 2 or m.main(["finta", "--attendi"]) != 2:
+            return "--attendi senza secondi o con passo non è rifiutato"
+    finally:
+        m.time.sleep = dormi
+        altra.kill()
+        altra.wait()
+        for s, prima in segnali:
+            signal.signal(s, prima)
+    return None
+
+
+CASI = {"PV01": pv01, "PV02": pv02, "PV03": pv03, "PV04": pv04, "PV05": pv05, "PV06": pv06, "PV07": pv07,
+        "PV08": pv08}
 
 VELENI = [
     ("PV01", P, '    for vietata in ("Documents", "Desktop", "Downloads"):', "    for vietata in ():"),
@@ -710,6 +782,9 @@ VELENI = [
     ("PV05", P, "            if p.is_dir() and p.name != ESITI.name:", "            if p.is_dir():"),
     ("PV05", P, "    CORSA.unlink(missing_ok=True)\n    return resti()", "    return resti()"),
     ("PV05", P, "                if altro and altro != os.getpid() and vivo(altro):", "                if False:"),
+    ("PV08", P, "                c = leggi_corsa() if self.attendi else None", "                c = None"),
+    ("PV08", P, "            if time.time() >= fine:\n                raise Errore(motivo)\n            if not detto", "            if True:\n                raise Errore(motivo)\n            if not detto"),
+    ("PV08", P, "        if not entrato:", "        if False:"),
     ("PV06", P, "    guardia(file)\n    testo = file.read_text", "    testo = file.read_text"),
     ("PV06", P, "    if testo.count(giusto) != 1:", "    if False:"),
     ("PV07", SONNO, "signal.signal(signal.SIGTERM, pdv._segnale)\n", ""),
