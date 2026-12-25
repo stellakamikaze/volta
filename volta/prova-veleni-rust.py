@@ -62,6 +62,8 @@ FILE = {
         ("segnale", "                    step.signal = Some(b\"1\");\n", "", "held_space_waits_for_the_microphone_then_types_every_space"),
         ("scadenza", "(ready || waited || !bridge)", "(ready || !bridge)", "held_space_stops_waiting_after_a_second_and_a_half"),
         ("rilascio", "                    step.signal = Some(b\"0\");\n                }\n                *self = HeldSpace::default();\n", "                    step.signal = Some(b\"0\");\n                }\n", "held_space_released_before_the_audio_drops_its_spaces"),
+        ("ritmo", "SpaceEvent::Down { held: true } if bridge && paced => {", "SpaceEvent::Down { held: true } if false && paced => {", "held_space_paced_by_the_bridge_sends_no_repeat"),
+        ("ponte morto", ".filter(|_| bridge && dir.join", ".filter(|_| dir.join", "held_space_is_paced_only_in_a_terminal_of_the_other_machine"),
         ("modificatori", "    k.key == \"space\" && !k.modifiers.modified()", "    k.key == \"space\"", "held_space_without_the_bridge_types_as_before"),
     ]),
 }

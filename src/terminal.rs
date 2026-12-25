@@ -17,7 +17,7 @@ use std::collections::HashMap;
 use std::future::Future;
 use std::task::Poll;
 use crate::links;
-use crate::volta_microfono::{HeldSpace, SpaceEvent, SPACE_WAIT_TICK, is_bare_space, microphone_signal, microphone_state}; // VOLTA
+use crate::volta_microfono::{HeldSpace, SpaceEvent, SPACE_WAIT_TICK, is_bare_space, message, microphone_signal, microphone_state}; // VOLTA
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -1272,10 +1272,10 @@ impl TerminalView {
     /// Volta (#6757): a space event through `HeldSpace`, and the wait for the
     /// microphone while repeated spaces are held back.
     fn space_step(&mut self, ev: SpaceEvent, bytes: &[u8], cx: &mut Context<Self>) {
-        let (bridge, ready) = microphone_state(&self.address);
-        let step = self.held_space.step(ev, bytes, bridge, ready, Instant::now());
-        if let Some(msg) = step.signal {
-            microphone_signal(msg);
+        let mic = microphone_state(&self.address);
+        let step = self.held_space.step(ev, bytes, mic.bridge, mic.ready, mic.paced.is_some(), Instant::now());
+        if let Some(signal) = step.signal {
+            microphone_signal(&message(signal, mic.paced));
         }
         // One write per key: the program counts the repeats of a held key.
         for key in &step.send {

@@ -14,6 +14,7 @@ Lato locale (lo lancia il mod, microfono.js):
 Lato remoto (lo lancia il ponte via ssh, o il mod prima di accendere):
   python3 volta_microfono.py ricevi           suona in BlackHole il PCM che arriva da stdin
   python3 volta_microfono.py ripara           rimette l'ingresso di prima se un ponte è morto male
+  python3 volta_microfono.py barra            scrive qui gli spazi della barra tenuta là, a ritmo regolare
 Tutti e due:
   python3 volta_microfono.py stato            JSON: ponte locale, ingresso attuale, BlackHole presente
   python3 volta_microfono.py --prova          esce 0
@@ -43,7 +44,13 @@ Regole:
   - il microfono si apre solo con la barra tenuta (#6757, 27/11/2026): a barra rilasciata il ponte manda
     silenzio e nessuna cattura gira, quindi la luce della webcam resta spenta. Volta manda `1` a
     microfono.sock a ogni ripetizione della barra e `0` al rilascio (`Cattura`); microfono.pronto c'è
-    mentre arriva audio vero, e fino ad allora Volta trattiene gli spazi ripetuti.
+    mentre arriva audio vero, e fino ad allora Volta trattiene gli spazi ripetuti;
+  - gli spazi ripetuti li scrive `barra`, sull'altra macchina (#6659, 25/12/2026). Claude Code smette di
+    ascoltare dopo 200 ms senza uno spazio, e un Wi-Fi con la rete buona lascia già buchi di 200 ms: la
+    dettatura si fermava a metà frase. Con `microfono.ritmo` Volta non manda più le ripetizioni nella
+    scheda: dice `1 <terminale>` al ponte, il ponte lo passa in ssh (`Ritmo`), e là gli spazi escono ogni
+    30 ms dall'orologio di quella macchina. Senza `microfono.ritmo` (mod vecchio di là, ssh caduto) le
+    ripetizioni passano dalla rete come prima.
 
 Sta nella cartella del mod, come volta_sonda.py: arriva su ogni macchina con l'aggiornamento del mod, e
 il ponte lo trova là allo stesso posto (~/.config/herdr-app/mods/arturo).
@@ -53,6 +60,7 @@ non lancia il ponte. microfono.log e microfono-ricevi.log ruotano oltre REGISTRO
 Variabili per i banchi: VOLTA_CACHE, VOLTA_MIC_AUDIO (un file JSON al posto di CoreAudio:
 {"predefinito": uid, "ingressi": [{"uid", "nome", "trasporto"}], "coperchio_chiuso": bool}), VOLTA_MIC_CATTURA, VOLTA_MIC_SUONA e
 VOLTA_MIC_SSH (JSON: l'argv che sostituisce ffmpeg di cattura, ffmpeg di uscita e ssh col comando),
+VOLTA_MIC_SSH_BARRA e VOLTA_MIC_HC (JSON: l'argv al posto di ssh verso `barra` e di `hc connect`),
 VOLTA_MIC_SCADENZA e VOLTA_MIC_SILENZIO (secondi).
 Solo libreria standard, Python 3.8+.
 """
@@ -66,6 +74,7 @@ import select
 import shutil
 import signal
 import socket
+import struct
 import subprocess
 import sys
 import threading
@@ -574,6 +583,130 @@ def cmd_ricevi() -> int:
         file_remoto().unlink(missing_ok=True)
 
 
+# ---- la barra tenuta, sull'altra macchina ----
+
+RIPETE = 0.03       # uno spazio ogni 30 ms, la ripetizione del tasto di macOS
+SENZA_NOTIZIE = 1.5  # secondi senza una riga dal ponte dopo i quali `barra` smette: rete caduta, rilascio perso
+TERMINALE = re.compile(r"t[0-9a-z]{1,31}")
+DATI, CREDITO, CHIUDE, AUTOMATICO = 0, 1, 2, 6   # i tipi di frame di hc connect (src/hc.rs)
+
+
+class Core:
+    """Una connessione framed al core di questa macchina (`hc connect`), quanto basta per scrivere spazi.
+
+    Gli spazi partono come input automatico: il core li passa al programma e la misura del terminale resta
+    quella della finestra della persona. Un core senza input automatico li riceve come tasti, e allora la
+    misura dell'aggancio è quella che il terminale ha già."""
+
+    def __init__(self, argv: list):
+        self.p = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=0)
+        self.buf, self.n = b"", 0
+        self.p.stdin.write(b'{"jsonrpc":"2.0","id":0,"method":"hello","params":{"framed":true}}\n')
+        fine = time.monotonic() + 10
+        while b"\n" not in self.buf:
+            self.arriva(fine)
+        riga, self.buf = self.buf.split(b"\n", 1)
+        if not (json.loads(riga.decode("utf-8", "replace")).get("result") or {}).get("framed"):
+            raise OSError("il core non parla a frame")
+
+    def fd(self) -> int:
+        return self.p.stdout.fileno()
+
+    def arriva(self, fine: float) -> None:
+        pronto, _, _ = select.select([self.fd()], [], [], max(0.0, fine - time.monotonic()))
+        b = os.read(self.fd(), 65536) if pronto else b""
+        if not b:
+            raise OSError("il core non risponde")
+        self.buf += b
+
+    def frame(self, canale: int, tipo: int, dati: bytes) -> None:
+        self.p.stdin.write(struct.pack("<IBI", canale, tipo, len(dati)) + dati)
+
+    def leggi(self) -> list:
+        """I frame arrivati interi. Lo schermo del terminale si butta e si ridà il credito, così il core non si ferma."""
+        fuori = []
+        while len(self.buf) >= 9:
+            canale, tipo, n = struct.unpack("<IBI", self.buf[:9])
+            if len(self.buf) < 9 + n:
+                break
+            dati, self.buf = self.buf[9:9 + n], self.buf[9 + n:]
+            if canale and tipo == DATI:
+                self.frame(canale, CREDITO, struct.pack("<I", n))
+            fuori.append((canale, tipo, dati))
+        return fuori
+
+    def chiedi(self, metodo: str, **parametri) -> dict:
+        self.n += 1
+        self.frame(0, DATI, json.dumps({"jsonrpc": "2.0", "id": self.n, "method": metodo, "params": parametri}).encode())
+        fine = time.monotonic() + 5
+        while True:
+            for canale, _, dati in self.leggi():
+                d = json.loads(dati.decode("utf-8", "replace")) if canale == 0 else {}
+                if d.get("id") == self.n:
+                    return d.get("result") or {}
+            self.arriva(fine)
+
+    def aggancia(self, terminale: str) -> tuple:
+        """(canale, tipo di frame) per scrivere nel terminale. Se non si aggancia `barra` esce, e le ripetizioni
+        tornano a passare da Volta."""
+        t = self.chiedi("terminal.get", terminal=terminale)
+        r = self.chiedi("terminal.attach", terminal=terminale, cols=t.get("cols") or 80, rows=t.get("rows") or 24,
+                        history=0, display={}, resumed=True)
+        if not isinstance(r.get("channel"), int):
+            raise OSError("il terminale non si aggancia")
+        self.frame(r["channel"], CREDITO, struct.pack("<I", 1 << 20))
+        return r["channel"], AUTOMATICO if r.get("automatic_input") else DATI
+
+
+def cmd_barra() -> int:
+    """Legge da stdin `1 <terminale>` (la barra è tenuta, ripetuto) e `0` (rilasciata), e scrive gli spazi.
+
+    Le righe possono arrivare a gruppi o in ritardo: contano solo il primo `1`, lo `0`, e che non passino
+    SENZA_NOTIZIE secondi fra una e l'altra. Il ritmo degli spazi lo dà l'orologio di qui."""
+    hc = finto("VOLTA_MIC_HC") or [shutil.which("hc") or os.path.expanduser("~/.local/bin/hc"), "connect"]
+    core = None
+    try:
+        core = Core(hc)
+        print(json.dumps({"esito": "attivo"}), flush=True)
+        righe, attivo, canale, notizia, prossimo = b"", None, None, 0.0, 0.0
+        while True:
+            ora = time.monotonic()
+            pronti, _, _ = select.select([0, core.fd()], [], [], max(0.0, min(prossimo - ora, 1.0)) if canale else None)
+            ora = time.monotonic()
+            if core.fd() in pronti:
+                core.arriva(ora + 1)
+                if any(c and canale and c == canale[0] and tipo == CHIUDE for c, tipo, _ in core.leggi()):
+                    canale = None   # il programma è uscito: `attivo` resta, e non si riaggancia fino al rilascio
+            if 0 in pronti:
+                b = os.read(0, 4096)
+                if not b:
+                    return 0
+                *intere, righe = (righe + b).split(b"\n")
+                for riga in intere:
+                    verbo, _, terminale = riga.decode("ascii", "replace").strip().partition(" ")
+                    if verbo == "1" and TERMINALE.fullmatch(terminale):
+                        notizia = ora
+                        if attivo != terminale:
+                            if canale:
+                                core.frame(canale[0], CHIUDE, b"")
+                            attivo, canale, prossimo = terminale, core.aggancia(terminale), ora
+                    elif verbo == "0":
+                        notizia = 0.0
+            if attivo and ora - notizia >= SENZA_NOTIZIE:
+                if canale:
+                    core.frame(canale[0], CHIUDE, b"")
+                attivo = canale = None
+            if canale and ora >= prossimo:
+                core.frame(canale[0], canale[1], b" ")
+                prossimo = max(prossimo + RIPETE, ora)
+    except (OSError, ValueError) as e:
+        print(json.dumps({"esito": "errore", "motivo": str(e)[:160]}), flush=True)
+        return 1
+    finally:
+        if core is not None:
+            core.p.kill()
+
+
 # ---- lato locale ----
 
 def file_locale() -> Path:
@@ -584,9 +717,15 @@ def file_rinnovo() -> Path:
     return cache() / "microfono-rinnovo"
 
 
-REMOTO = ('for p in /opt/homebrew/bin/python3 /usr/local/bin/python3 /usr/bin/python3; do '
-          'if [ -x "$p" ]; then exec "$p" "$HOME/.config/herdr-app/mods/arturo/volta_microfono.py" ricevi; fi; done; '
-          'echo \'{"esito": "errore", "motivo": "manca python3"}\'')
+def remoto(verbo: str) -> str:
+    return ('for p in /opt/homebrew/bin/python3 /usr/local/bin/python3 /usr/bin/python3; do '
+            'if [ -x "$p" ]; then exec "$p" "$HOME/.config/herdr-app/mods/arturo/volta_microfono.py" ' + verbo + '; fi; done; '
+            'echo \'{"esito": "errore", "motivo": "manca python3"}\'')
+
+
+def argv_ssh(target: str, verbo: str) -> list:
+    return ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
+            "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2", target, remoto(verbo)]
 
 
 def perche(testo: str) -> str:
@@ -628,6 +767,11 @@ def file_comando() -> Path:
 def file_pronto() -> Path:
     """C'è mentre la cattura manda audio vero: Volta trattiene gli spazi ripetuti finché non compare."""
     return cache() / "microfono.pronto"
+
+
+def file_ritmo() -> Path:
+    """C'è mentre `barra` risponde dall'altra macchina: Volta non manda più le ripetizioni nella scheda."""
+    return cache() / "microfono.ritmo"
 
 
 def apri_comando():
@@ -721,6 +865,94 @@ class Cattura:
         self.resto, self.audio, self.rilascio = b"", False, None
 
 
+class Ritmo:
+    """La barra tenuta passata a `barra` dell'altra macchina, su un ssh suo che vive quanto il ponte.
+
+    Manda `1 <terminale>` da quando l'audio passa (o dopo ATTESA_AUDIO secondi, come il terminale quando
+    aspetta microfono.pronto), lo ripete ogni OGNI secondi finché la barra è tenuta, e `0` al rilascio.
+    Se ssh cade si riprova dopo RIPROVA secondi, e intanto microfono.ritmo non c'è."""
+
+    ATTESA_AUDIO = 1.5
+    OGNI = 0.1
+    RIPROVA = 30.0
+
+    def __init__(self, argv: list):
+        self.argv = argv
+        self.p = None
+        self.lanciato = -self.RIPROVA
+        self.terminale = None
+        self.primo = self.ultimo = self.mandato = 0.0
+        self.scrive = False     # di là gli spazi stanno uscendo
+
+    def tasto(self, msg: bytes, ora: float) -> None:
+        if msg.startswith(b"1 "):
+            if self.terminale is None:
+                self.primo = ora
+            self.terminale, self.ultimo = msg[2:], ora
+        elif msg in (b"0", b"1"):
+            self.rilascia()
+
+    def rilascia(self) -> None:
+        self.terminale = None
+        if self.scrive:
+            self.manda(b"0\n")
+        self.scrive = False
+
+    def manda(self, riga: bytes) -> None:
+        try:
+            os.write(self.p.stdin.fileno(), riga)
+        except (OSError, AttributeError):
+            pass    # coda piena o ssh caduto: `giro` se ne accorge, e di là scade SENZA_NOTIZIE
+
+    def giro(self, ora: float, audio: bool) -> None:
+        if self.p is not None and self.p.poll() is not None:
+            self.chiudi()
+        if self.p is None and ora - self.lanciato >= self.RIPROVA:
+            self.apri(ora)
+        if self.terminale is None:
+            return
+        if ora - self.ultimo >= SENZA_TASTO:
+            self.rilascia()
+        elif (audio or ora - self.primo >= self.ATTESA_AUDIO) and ora - self.mandato >= self.OGNI:
+            self.manda(b"1 " + self.terminale + b"\n")
+            self.mandato, self.scrive = ora, True
+
+    def apri(self, ora: float) -> None:
+        self.lanciato = ora
+        try:
+            # niente stderr: microfono.err porta il motivo del ponte dell'audio, e questo ssh non lo decide
+            p = self.p = subprocess.Popen(self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        except OSError:
+            return
+        os.set_blocking(p.stdin.fileno(), False)
+
+        def ascolta():
+            for riga in p.stdout:
+                try:
+                    pronto = json.loads(riga.decode("utf-8", "replace")).get("esito") == "attivo"
+                except (ValueError, AttributeError):
+                    continue
+                if pronto and self.p is p:
+                    file_ritmo().touch()
+        threading.Thread(target=ascolta, daemon=True).start()
+
+    def chiudi(self) -> None:
+        p, self.p = self.p, None
+        file_ritmo().unlink(missing_ok=True)
+        self.scrive = False
+        if p is not None:
+            try:
+                p.stdin.close()
+            except OSError:
+                pass
+            if p.poll() is None:
+                p.terminate()
+            try:
+                p.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                p.kill()
+
+
 def cmd_ponte(target: str) -> int:
     """Il processo che tiene il ponte: silenzio o cattura | ssh. Lo lancia `accendi`, staccato da Volta.
 
@@ -729,6 +961,7 @@ def cmd_ponte(target: str) -> int:
     stato = {"pid": os.getpid(), "target": target, "stato": "avvio", "da": time.time()}
     scrivi(file_locale(), stato)
     file_pronto().unlink(missing_ok=True)
+    file_ritmo().unlink(missing_ok=True)
     cattura = finto("VOLTA_MIC_CATTURA")
     if not cattura:
         ff = ffmpeg()
@@ -739,8 +972,7 @@ def cmd_ponte(target: str) -> int:
         nome = sorgente(audio())
         stato["ingresso"] = nome or "predefinito"
         cattura = comando_cattura(ff, nome)
-    ssh = finto("VOLTA_MIC_SSH") or ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
-                                     "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2", target, REMOTO]
+    ssh = finto("VOLTA_MIC_SSH") or argv_ssh(target, "ricevi")
     errori = cache() / "microfono.err"
     fermo = {"motivo": None}
 
@@ -752,6 +984,8 @@ def cmd_ponte(target: str) -> int:
     with open(errori, "wb") as err:
         b = subprocess.Popen(ssh, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err)
         a = Cattura(cattura, err)
+        # un banco che finge ssh finge anche questo, o ne fa a meno: mai un ssh vero da una prova
+        ritmo = Ritmo(finto("VOLTA_MIC_SSH_BARRA") or (["false"] if finto("VOLTA_MIC_SSH") else argv_ssh(target, "barra")))
         verso = b.stdin.fileno()
         os.set_blocking(verso, False)
 
@@ -794,7 +1028,9 @@ def cmd_ponte(target: str) -> int:
                 if comando is not None and comando in pronti:
                     while True:
                         try:
-                            a.tasto(comando.recv(64).strip(), ora)
+                            msg = comando.recv(64).strip()
+                            a.tasto(msg[:1], ora)
+                            ritmo.tasto(msg, ora)
                         except (BlockingIOError, InterruptedError):
                             break
                         except OSError:
@@ -804,6 +1040,7 @@ def cmd_ponte(target: str) -> int:
                     if pezzo and not scrivi_entro(verso, pezzo, 10):
                         caduto()
                         break
+                ritmo.giro(ora, a.audio)
                 if a.scaduta(ora):
                     a.chiudi()
                     prossimo = ora
@@ -815,6 +1052,7 @@ def cmd_ponte(target: str) -> int:
                     prossimo = max(prossimo + PASSO, ora - PASSO)
         finally:
             a.chiudi()
+            ritmo.chiudi()
             if comando is not None:
                 comando.close()
                 try:  # solo il suo: un ponte nuovo può averne già aperto un altro allo stesso posto
@@ -968,6 +1206,8 @@ def main(argv: list) -> int:
         return cmd_spegni()
     if argv[:1] == ["ricevi"]:
         return cmd_ricevi()
+    if argv[:1] == ["barra"]:
+        return cmd_barra()
     if argv[:1] == ["ripara"]:
         return cmd_ripara()
     if argv[:1] == ["stato"]:

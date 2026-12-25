@@ -1,5 +1,6 @@
 //! Volta (#6757, #7024): the space bar held for the microphone. Held down, it opens the bridge of
-//! `volta_microfono.py`; the repeated spaces wait for the audio. Kept out of terminal.rs so a new tag
+//! `volta_microfono.py`; the repeated spaces wait for the audio, or the bridge types them on the other
+//! machine (#6659). Kept out of terminal.rs so a new tag
 //! of Herdr merges there with only the hooks: two fields, the space branch of key_down, key_up and
 //! space_step.
 
@@ -45,10 +46,17 @@ pub(crate) struct SpaceStep {
 
 impl HeldSpace {
     /// `bytes` is what the key sends to the program (empty for Up and Tick),
-    /// `bridge` whether the bridge's socket exists, `ready` whether audio flows.
-    pub(crate) fn step(&mut self, ev: SpaceEvent, bytes: &[u8], bridge: bool, ready: bool, now: Instant) -> SpaceStep {
+    /// `bridge` whether the bridge's socket exists, `ready` whether audio flows, `paced` whether the
+    /// bridge types the repeats on the other machine (#6659): none leaves from here then.
+    pub(crate) fn step(&mut self, ev: SpaceEvent, bytes: &[u8], bridge: bool, ready: bool, paced: bool, now: Instant) -> SpaceStep {
         let mut step = SpaceStep::default();
         match ev {
+            SpaceEvent::Down { held: true } if bridge && paced => {
+                self.held = true;
+                self.since.get_or_insert(now);
+                self.queued.clear();
+                step.signal = Some(b"1");
+            }
             SpaceEvent::Down { held: false } => {
                 *self = HeldSpace::default();
                 step.send = vec![bytes.to_vec()];
@@ -108,16 +116,42 @@ fn microphone_dir() -> PathBuf {
     }
 }
 
-/// Volta (#6757): whether the bridge listens for the terminal at `address` and whether its capture
-/// sends audio. The bridge serves one terminal, the one that attaches the session of the other
+/// What the bridge does for one terminal.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Microphone<'a> {
+    /// The bridge listens for this terminal.
+    pub(crate) bridge: bool,
+    /// Its capture sends audio.
+    pub(crate) ready: bool,
+    /// The terminal's id on the other machine, when the bridge types the repeated spaces there (#6659).
+    pub(crate) paced: Option<&'a str>,
+}
+
+/// Volta (#6757): whether the bridge listens for the terminal at `address`, whether its capture
+/// sends audio, and whether it types the repeats itself. The bridge serves one terminal, the one that attaches the session of the other
 /// machine (`terminale` in shared `arturo.microfono`, written by volta.js): a space held in any other
 /// terminal types as before and does not open the microphone (revisione del 5/12/2026).
-pub(crate) fn microphone_state(address: &str) -> (bool, bool) {
+pub(crate) fn microphone_state(address: &str) -> Microphone<'_> {
     if !cfg!(unix) || !serves(crate::mods::shared("arturo.microfono").as_ref(), address) {
-        return (false, false);
+        return Microphone::default();
     }
-    let dir = microphone_dir();
-    (listens(&dir.join("microfono.sock")), dir.join("microfono.pronto").exists())
+    state_in(&microphone_dir(), address)
+}
+
+/// `microfono.ritmo` is there while the other machine answers. Only a terminal of that machine's core
+/// ("studio/t21") can be typed into from there.
+fn state_in<'a>(dir: &std::path::Path, address: &'a str) -> Microphone<'a> {
+    let bridge = listens(&dir.join("microfono.sock"));
+    let paced = address.split_once('/').map(|(_, id)| id).filter(|_| bridge && dir.join("microfono.ritmo").exists());
+    Microphone { bridge, ready: dir.join("microfono.pronto").exists(), paced }
+}
+
+/// The message for the bridge: a repeat names the terminal when the bridge types there (#6659).
+pub(crate) fn message(signal: &[u8], paced: Option<&str>) -> Vec<u8> {
+    match paced {
+        Some(id) if signal == b"1" => [b"1 ", id.as_bytes()].concat(),
+        _ => signal.to_vec(),
+    }
 }
 
 /// Volta (#7081): whether a program listens on the socket. A bridge that dies leaves its file behind, and
@@ -152,7 +186,7 @@ mod tests {
     /// Volta (#6757): a held space bar, step by step: `at` is ms from the first press.
     fn space(h: &mut super::HeldSpace, ev: super::SpaceEvent, bridge: bool, ready: bool, t0: std::time::Instant, at: u64) -> super::SpaceStep {
         let bytes: &[u8] = if matches!(ev, super::SpaceEvent::Down { .. }) { b" " } else { b"" };
-        h.step(ev, bytes, bridge, ready, t0 + std::time::Duration::from_millis(at))
+        h.step(ev, bytes, bridge, ready, false, t0 + std::time::Duration::from_millis(at))
     }
 
     #[test]
@@ -223,6 +257,43 @@ mod tests {
         assert!(socket.exists(), "the file stays");
         assert!(!super::listens(&socket), "and nobody reads it");
         std::fs::remove_file(&socket).unwrap();
+    }
+
+    /// #6659: over a Wi-Fi the repeats came with gaps of 200 ms, and Claude Code stopped listening mid-sentence.
+    #[test]
+    fn held_space_paced_by_the_bridge_sends_no_repeat() {
+        use super::SpaceEvent::{Down, Tick, Up};
+        let t0 = std::time::Instant::now();
+        let at = |ms| t0 + std::time::Duration::from_millis(ms);
+        let mut h = super::HeldSpace::default();
+        assert_eq!(h.step(Down { held: false }, b" ", true, false, true, at(0)).send, vec![b" ".to_vec()], "the first space still goes at once");
+        for ms in [225, 255, 1900] {
+            let r = h.step(Down { held: true }, b" ", true, false, true, at(ms));
+            assert_eq!((r.signal, r.send.len(), h.waiting()), (Some(&b"1"[..]), 0, false), "a repeat at {ms} ms only tells the bridge");
+        }
+        let r = h.step(Down { held: true }, b" ", true, true, false, at(1930));
+        assert_eq!((r.signal, r.send.len()), (Some(&b"1"[..]), 1), "the other machine stopped answering: the repeats go from here again");
+        assert_eq!(h.step(Up, b"", true, true, true, at(1960)).signal, Some(&b"0"[..]));
+        assert!(h.step(Tick, b"", true, true, true, at(1990)).send.is_empty());
+        assert_eq!(super::message(b"1", Some("t21")), b"1 t21");
+        assert_eq!(super::message(b"0", Some("t21")), b"0");
+        assert_eq!(super::message(b"1", None), b"1");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn held_space_is_paced_only_in_a_terminal_of_the_other_machine() {
+        let dir = std::env::temp_dir().join(format!("volta-mic-ritmo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("microfono.ritmo"), "").unwrap();
+        assert_eq!(super::state_in(&dir, "studio/t21").paced, None, "a bridge that died left its file: nobody types there");
+        let _bridge = std::os::unix::net::UnixDatagram::bind(dir.join("microfono.sock")).unwrap();
+        assert_eq!(super::state_in(&dir, "studio/t21").paced, Some("t21"));
+        assert_eq!(super::state_in(&dir, "t3").paced, None, "a local terminal that attaches with ssh is not in the other core");
+        std::fs::remove_file(dir.join("microfono.ritmo")).unwrap();
+        assert_eq!(super::state_in(&dir, "studio/t21"), super::Microphone { bridge: true, ready: false, paced: None });
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
