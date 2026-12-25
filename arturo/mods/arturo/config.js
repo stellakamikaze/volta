@@ -195,10 +195,16 @@ export const richiesta = (prompt, radice) => (prompt ?? "").split("{radice}").jo
 // di serie. Su Windows execv non aspetta il figlio: lì si lancia, come nel lanciatore di installa-herdr.sh.
 const LANCIA_BASE = ["import os, sys", "os.environ['PROJECTS_BASE'] = sys.argv[1]", "argv = [sys.executable] + sys.argv[2:]",
   "if os.name == 'nt':", "    import subprocess", "    sys.exit(subprocess.call(argv))", "os.execv(sys.executable, argv)"].join("\n");
+// Lo stesso per un comando che non comincia con un Python, come {"arturo": ["arturo"]} (#7027): davanti va il Python di Volta
+// (`python` di config()), che cerca il comando nel PATH e lo dice in una riga se manca.
+const LANCIA_COMANDO = ["import os, shutil, sys", "os.environ['PROJECTS_BASE'] = sys.argv[1]", "argv = [shutil.which(sys.argv[2])] + sys.argv[3:]",
+  "if not argv[0]:", "    print(sys.argv[2] + ': comando non trovato', file=sys.stderr)", "    sys.exit(127)",
+  "if os.name == 'nt':", "    import subprocess", "    sys.exit(subprocess.call(argv))", "os.execv(argv[0], argv)"].join("\n");
 const PYTHON = /(^|[\\/])py(thon)?[\d.]*(\.exe)?$/i;
 export function conBase(c) {
   const [cmd, ...resto] = c.arturo;
-  if (c.base === `${home()}/Documents/ClaudeCode` || !PYTHON.test(cmd)) return c.arturo;
+  if (c.base === `${home()}/Documents/ClaudeCode`) return c.arturo;
+  if (!PYTHON.test(cmd)) return [c.python, "-c", LANCIA_COMANDO, c.base, ...c.arturo];
   return [cmd, "-c", LANCIA_BASE, c.base, ...resto];
 }
 
