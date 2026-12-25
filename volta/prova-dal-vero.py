@@ -1670,6 +1670,18 @@ def semina_agenti(c: dict) -> None:
             f.write(json.dumps(riga, ensure_ascii=False) + "\n")
 
 
+def togli_gruppo(c: dict, progetto: str) -> None:
+    """Toglie dall'elenco finto le sessioni di un progetto già provato. Nel giro intero la colonna passa l'altezza della
+    finestra, e `prova click` non arriva a una riga fuori vista (S14, 25/12/2026)."""
+    file = Path(c["nascite"])
+    if not file.is_file():
+        return
+    righe = [r for r in file.read_text(encoding="utf-8").splitlines() if r.strip() and json.loads(r).get("progetto") != progetto]
+    tmp = file.with_name(file.name + ".nuovo")
+    tmp.write_text("".join(r + "\n" for r in righe), encoding="utf-8")
+    os.replace(tmp, file)
+
+
 def davanti(c: dict) -> str | None:
     """L'id della sessione della scheda in primo piano: shared arturo.volta.davanti, che volta.js scrive ogni
     secondo e Herdr salva in shared.json della casa di prova."""
@@ -2022,6 +2034,7 @@ def scenario_piano(b: Banco) -> None:
         rc, _out, err = arturo_finto(b.c, "todo", "aggiungi", titolo, "--progetto", VINCITORE, "--quando", "oggi")
         if rc != 0:
             raise Errore("S14: il todo non si aggiunge: %s" % err[-200:])
+    togli_gruppo(b.c, GRUPPO)
     prima = len(b.nascite())
     compito_nuovo(b, "%s: leggi intanto" % VINCITORE, "compito-r-progetto-%s" % VINCITORE)
     b.tasto("cmd-enter")
