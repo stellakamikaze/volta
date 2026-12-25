@@ -6713,7 +6713,8 @@ def hz69(repo: Path, casa: Path) -> str | None:
     sp = importlib_spec("volta_sonda_hz69", sonda)
     da = time.monotonic()
     try:
-        r = subprocess.run([sys.executable, "-c", "T = 3\n" + sp.SONDA], capture_output=True, text=True, timeout=20, env={**env, "HZ_AGENTI": "dorme"})
+        (casa / "sonda69.py").write_text("T = 3\n" + sp.SONDA, encoding="utf-8")  # con -c Windows la rifiuta: troppo lunga
+        r = subprocess.run([sys.executable, str(casa / "sonda69.py")], capture_output=True, text=True, timeout=20, env={**env, "HZ_AGENTI": "dorme"})
     except subprocess.TimeoutExpired:
         return "la sonda con 3 secondi a disposizione non torna in 20"
     if time.monotonic() - da > 9:
@@ -7714,7 +7715,7 @@ def hz137(repo: Path, casa: Path) -> str | None:
     finto = casa / "hc_finto.py"
     finto.write_text("import os, subprocess, sys\na = sys.argv[1:]\nif '--on' in a and a[a.index('--on') + 1] == 'spenta':\n"
                      "    print('{\"error\": {\"message\": \"machine spenta is not connected\"}}'); sys.exit(1)\n"
-                     f"i = a.index('-c')\nsys.exit(subprocess.run([sys.executable, '-c', a[i + 1], *a[i + 2:]], env={{**os.environ, 'HOME': {str(capo_home)!r}}}).returncode)\n",
+                     f"i = a.index('-c')\nsys.exit(subprocess.run([sys.executable, '-c', a[i + 1], *a[i + 2:]], env={{**os.environ, 'HOME': {str(capo_home)!r}, 'USERPROFILE': {str(capo_home)!r}}}).returncode)\n",
                      encoding="utf-8")
     altra = {"VOLTA_CACHE": str(casa / "altra"), "VOLTA_HC": json.dumps([sys.executable, str(finto)])}
     p = via("prendi", "atelier", **altra)
@@ -7914,7 +7915,7 @@ def hz139(repo: Path, casa: Path) -> str | None:
     finto = casa / "hc_finto.py"
     finto.write_text("import os, subprocess, sys\na = sys.argv[1:]\nm = a[a.index('--on') + 1]\n"
                      "if m != 'altra':\n    print('{\"error\": {\"message\": \"machine ' + m + ' is not connected\"}}'); sys.exit(1)\n"
-                     f"i = a.index('-c')\nsys.exit(subprocess.run([sys.executable, '-c', a[i + 1], *a[i + 2:]], env={{**os.environ, 'HOME': {str(casa / 'altra-home')!r}}}).returncode)\n",
+                     f"i = a.index('-c')\nsys.exit(subprocess.run([sys.executable, '-c', a[i + 1], *a[i + 2:]], env={{**os.environ, 'HOME': {str(casa / 'altra-home')!r}, 'USERPROFILE': {str(casa / 'altra-home')!r}}}).returncode)\n",
                      encoding="utf-8")
     cache_capo = casa / "cache"
     env = {**os.environ, "VOLTA_CACHE": str(cache_capo), "VOLTA_CAPO_TODO": str(casa / "todo.json"),
@@ -23254,6 +23255,7 @@ def hz336(repo: Path, casa: Path) -> str | None:
     for elenco_, atteso in (([], "2026-12-12T17:37:38.000Z"), ([{"id": "eeee5555", "sessionId": "eeee5555-ffff", "kind": "background", "state": "done", "startedAt": int(time.time() * 1000)}], "2026-12-01T10:00:00.000Z")):
         righe_ = [{"id": "aaaa1111", "sessionId": "aaaa1111-bbbb-cccc", "kind": "background", "state": "done", "cwd": str(lavoro), "startedAt": int(time.time() * 1000)}, *elenco_]
         fc.write_text("#!/bin/sh\necho %s\n" % shlex.quote(json.dumps(righe_)), encoding="utf-8")
+        eseguibile(fc)  # su Windows la cache dell'elenco guarda claude.cmd: va riscritto anche lui
         r = subprocess.run([sys.executable, "-c", "import sys; sys.dont_write_bytecode = True; sys.path.insert(0, sys.argv[1]); import volta_sonda as v; sys.argv = ['x']; exec(v.SONDA)", str(mod)],
                            capture_output=True, text=True, encoding="utf-8", timeout=60, env=env)
         try:
@@ -23399,9 +23401,9 @@ def hz364(repo: Path, casa: Path) -> str | None:
     for d_ in (fbin, tr, lav, lavoro):
         d_.mkdir(parents=True)
     fc, viva, log, vera, perdi = fbin / "claude", casa / "viva", casa / "claude.log", casa / "trascrizione", casa / "perdi"
-    fc.write_text(CLAUDE_UN_FINE.replace("PY", sys.executable, 1).replace("DOVE", str(casa)), encoding="utf-8")
+    fc.write_text(CLAUDE_UN_FINE.replace("PY", sys.executable, 1).replace("DOVE", casa.as_posix()), encoding="utf-8")
     eseguibile(fc)
-    (casa / "hc.py").write_text(HC_PERDE.replace("DOVE", str(casa)), encoding="utf-8")
+    (casa / "hc.py").write_text(HC_PERDE.replace("DOVE", casa.as_posix()), encoding="utf-8")
     os.symlink(vera, tr / "aaaa1111-bbbb.jsonl")
     env = {**os.environ, "PATH": f"{fbin}{os.pathsep}{os.environ.get('PATH', '')}", "HOME": str(fcasa), "USERPROFILE": str(fcasa),
            "HERDR_APP_HOME": str(casa / "app"), "VOLTA_HC": json.dumps([sys.executable, str(casa / "hc.py")]), "VOLTA_REMOTI": str(casa / "remoti.json")}
