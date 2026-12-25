@@ -2209,7 +2209,7 @@ def hz19(repo: Path, casa: Path) -> str | None:
     volta = classe_volta(mod)
     for pezzo, dove in (('import { Volta } from "./volta.js";', "barra.js"), ("this.volta.init(cx);", "barra.js"),
                         ("this.volta.render(cx)", "barra.js"), ('else if (c === "volta") this.volta.premiId(arg, cx);', "barra.js"),
-                        ('else if (c === "volta" && nataDietro(arg, this.volta.dati?.sessioni)) this.lungo(c, cx, () => apriNata(arg));', "barra.js")):
+                        ('else if (c === "volta" && nataDietro(arg, this.volta.dati?.sessioni)) { scopriScheda(); this.lungo(c, cx, () => apriNata(arg)); }', "barra.js")):
         if pezzo not in barra:
             return f"{dove} senza {pezzo}"
     for pezzo in ('"volta", ...(gesto ? ["--fresca"] : []), "--scrivi"', '"porta-volta"', "if (!this.script) return null;", "if (this.inCorso) { if (gesto) this.ancora = true; return; }",
@@ -25997,7 +25997,7 @@ def prova_nasce(repo: Path, casa: Path, caso: str) -> dict:
 
 def hz380(repo: Path, casa: Path) -> str | None:
     """L'avviso di "Lavoraci con un piano" dice dove lavora la sessione, e il clic ci porta (#7825)."""
-    if '    if (c === "volta") terminale();\n' not in (repo / "shared/volta/mods/arturo/barra.js").read_text(encoding="utf-8"):
+    if '{ scopriScheda(); this.lungo(c, cx, () => apriNata(arg)); }' not in (repo / "shared/volta/mods/arturo/barra.js").read_text(encoding="utf-8"):
         return "col Direttore aperto il clic sull'avviso lascia la scheda coperta (la finestra lo prova in S14)"
     if not shutil.which("node"):
         return None
@@ -27357,7 +27357,7 @@ VELENI = [
     ('HZ380', 'shared/volta/mods/arturo/aperture.js', '  if (r.ok) notify({ title: "Il piano è partito"', '  if (false) notify({ title: "Il piano è partito"'),
     ('HZ380', 'shared/volta/mods/arturo/aperture.js', ', ...alClic({ host, id: r.id }) });', ' });'),
     ('HZ380', 'shared/volta/mods/arturo/aperture.js', '  if (r.ok) notify({ title: "Il piano', '  notify({ title: "Il piano'),
-    ('HZ380', 'shared/volta/mods/arturo/barra.js', '    if (c === "volta") terminale();\n', ''),
+    ('HZ380', 'shared/volta/mods/arturo/barra.js', '{ scopriScheda(); this.lungo(c, cx, () => apriNata(arg)); }', 'this.lungo(c, cx, () => apriNata(arg));'),
     ('HZ381', 'shared/volta/mods/arturo/aperture.js', '[...elenco, ...nuove]', 'elenco'),
     ('HZ381', 'shared/volta/mods/arturo/aperture.js', '  if (todoScelto) await aspettaNascita(nome);\n', ''),
     ('HZ381', 'shared/volta/mods/arturo/aperture.js', '      if (nuove.some((n) => n.id === g.id)) await aspettaDavanti(g.terminal);\n', ''),
@@ -27377,7 +27377,7 @@ VELENI = [
     ('HZ194', 'shared/volta/mods/arturo/barra.js', 'di ripartire dalla prima riga.', 'di ripartire dalla prima carta.'),
     ('HZ193', 'shared/volta/mods/arturo/aperture.js', '      nate.set(chiaveSessione(s), { s, da: Date.now() });\n', ''),
     ('HZ193', 'shared/volta/mods/arturo/aperture.js', 'timeout: PARTITO_MS, action: { name: `arturo.volta-${chiaveSessione(s)}` } };', 'timeout: PARTITO_MS };'),
-    ('HZ19', 'shared/volta/mods/arturo/barra.js', 'else if (c === "volta" && nataDietro(arg, this.volta.dati?.sessioni)) this.lungo(c, cx, () => apriNata(arg));', ''),
+    ('HZ19', 'shared/volta/mods/arturo/barra.js', 'else if (c === "volta" && nataDietro(arg, this.volta.dati?.sessioni)) { scopriScheda(); this.lungo(c, cx, () => apriNata(arg)); }', ''),
     ('HZ193', 'shared/volta/mods/arturo/aperture.js', '  if (filaPasso) {\n    notify({ title: "Compito in attesa"', '  if (false) {\n    notify({ title: "Compito in attesa"'),
     ('HZ193', 'shared/volta/mods/arturo/aperture.js', '        while (inNascita(args[0])) {\n          const t0 = Date.now();', '        while (false) {\n          const t0 = Date.now();'),
     ('HZ193', 'shared/volta/mods/arturo/aperture.js', '        while (inNascita(args[0])) {\n          const t0 = Date.now();', '        while (inNascita()) {\n          const t0 = Date.now();'),

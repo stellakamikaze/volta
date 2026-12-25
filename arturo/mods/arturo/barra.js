@@ -5,7 +5,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { theme, run, agents, window, shared, setShared, nextCommand, updates, notify, layout } from "herdr";
 import { todo, progetti, cartelle, progettiMemoria, statiQui, frase, registra } from "./dati.js";
 import { STACK, CASA, CODA, senzaTessere, senzaCoda, pannelloConArturo, nodoLayout } from "./tessere.js";
-import { terminale } from "./casa.js";
+import { scopriScheda, terminale } from "./casa.js";
 import { ICONA, pulsante, pulsanteIcona, segnaleImpostazioni, apriFinestra, apriNota, apriElenco, nasceSu, nasceAltrove, apriSceltaMacchina, tasti, movimento, giraMovimento, giraMuto, apriImpostazioni } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { APERTE } from "./nota.js";
@@ -144,8 +144,6 @@ export class Barra {
   // Esegue un comando già letto da instrada(). Niente await: i lunghi passano da lungo().
   comando({ verbo, arg }, cx) {
     const c = verbo;
-    // aprire una sessione toglie il Direttore o le tessere, che la coprirebbero: il clic su un avviso arriva da lì (#7825)
-    if (c === "volta") terminale();
     if (c === "ci-sei") setShared("arturo.barra.viva", Date.now());
     else if (c === "apri") apriFinestra();
     else if (c === "progetto") { if (arg) this.lungo(c, cx, () => apri(arg)); }
@@ -229,8 +227,9 @@ export class Barra {
     else if (c === "volta-riprendi") this.volta.riprendiId(arg.macchina, arg.id, cx);
     else if (c === "volta-spostatutto" && !arg) apriSpostaTutto((this.volta.vis()?.sessioni ?? []).map(perSposta));
     else if (c === "volta-spostatutto") this.volta.spostaTutto(arg, cx);
-    // una sessione appena nata da ⌘N non è ancora nell'elenco: la apre chi l'ha fatta nascere (#7301)
-    else if (c === "volta" && nataDietro(arg, this.volta.dati?.sessioni)) this.lungo(c, cx, () => apriNata(arg));
+    // una sessione appena nata da ⌘N non è ancora nell'elenco: la apre chi l'ha fatta nascere (#7301). Il Direttore e le
+    // tessere la coprirebbero (#7825); per le altre li toglie premi()
+    else if (c === "volta" && nataDietro(arg, this.volta.dati?.sessioni)) { scopriScheda(); this.lungo(c, cx, () => apriNata(arg)); }
     else if (c === "volta") this.volta.premiId(arg, cx);
   }
 
