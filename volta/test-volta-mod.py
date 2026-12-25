@@ -265,7 +265,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from salti_windows import NIENTE_GPG, Salto, dichiara  # noqa: E402
+from salti_windows import NIENTE_GPG, Salto, c_e_gpg, dichiara  # noqa: E402
 
 SALTATI: dict = {}  # caso: motivo. Fuori dal conto dei verdi
 A_META: set = set()  # i casi che girano senza la loro parte gpg
@@ -300,6 +300,12 @@ def g(cwd: Path, *args: str) -> str:
     if r.returncode != 0:
         raise RuntimeError("git %s: %s" % (" ".join(args), r.stderr.strip()))
     return r.stdout.strip()
+
+
+def niente_windows(perche: str) -> None:
+    """Il caso prova una parte che su Windows non c'è: esce SALTATO col motivo, non verde né rosso (#6396)."""
+    if os.name == "nt":
+        raise Salto("su Windows " + perche)
 
 
 class Banco:
@@ -741,6 +747,7 @@ def vm17(b: Banco):
 
 
 def vm18(b: Banco):
+    niente_windows("un file aperto non si sostituisce con una rinomina: sostituisci() lì copia sul posto, e lo prova VM110")
     b.lancia("controlla")
     lanciatore = b.app / "volta-claude"
     with open(lanciatore, encoding="utf-8") as aperto:
@@ -1301,6 +1308,7 @@ def vecchia_volta(b: Banco) -> tuple:
 
 
 def vm31(b: Banco):
+    niente_windows("l'app non è un pacchetto .app: sposta_app() gira solo sul Mac")
     env, app, vecchio, exe, bin_ = vecchia_volta(b)
     rc, out = b.lancia("programmi", **env)
     if json.loads(out)["app"].get("esito") != "attesa" or not vecchio.is_dir():
@@ -1342,6 +1350,7 @@ def vm85(b: Banco):
 
 
 def vm61(b: Banco):
+    niente_windows("l'app non è un pacchetto .app: sposta_app() gira solo sul Mac")
     env, app, vecchio, exe, bin_ = vecchia_volta(b)
     canale = canale_app(b, "0.1.16")
     for firma in ("altra", "adhoc", "nessuna"):
@@ -1387,6 +1396,7 @@ print(json.dumps([m.file_canale(base, "latest.json"), m.file_canale(base + "/", 
 
 
 def vm79(b: Banco):
+    niente_windows("l'app non è un pacchetto .app: sposta_app() gira solo sul Mac")
     env, app, vecchio, exe, bin_ = vecchia_volta(b)
     canale_app(b, "0.1.16")
     # file:// che imita GitHub: latest.json in <repo>/releases/latest/download, niente cartella app/ accanto
@@ -1492,7 +1502,7 @@ def vm34(b: Banco):
     rc, out = b.lancia("controlla")
     if rc != 0 or "AGGIORNATO" not in out or (b.mod() / "main.js").read_text(encoding="utf-8") != "// due\n":
         return f"un generatore che non parte ha fermato il mod: rc {rc}, {out[-200:]}"
-    if stato_genera(b).get("esito") != "errore" or "non-esiste" not in str(stato_genera(b).get("motivo")) + out:
+    if stato_genera(b).get("esito") != "errore" or "FileNotFoundError" not in str(stato_genera(b).get("motivo")):
         return f"il generatore che non parte non è nello stato: {stato_genera(b)}"
 
 
@@ -1752,7 +1762,8 @@ def vm35(b: Banco):
     repo = QUI.parent
     for copia, originale in (("keys-herdr-macos.json", "keys.macos.json"), ("keys-herdr.json", "keys.json")):
         a, d = repo / "arturo" / copia, repo / "defaults" / originale
-        if not a.is_file() or a.read_bytes() != d.read_bytes():
+        # git su Windows mette CRLF in defaults/ e non in arturo/, che ha il suo .gitattributes
+        if not a.is_file() or a.read_bytes().replace(b"\r\n", b"\n") != d.read_bytes().replace(b"\r\n", b"\n"):
             return f"arturo/{copia} non è uguale a defaults/{originale}: ricopialo"
 
 
@@ -2286,6 +2297,7 @@ def vm49(b: Banco):
 
 
 def vm46(b: Banco):
+    niente_windows("prove() non gira: i core di prova si cercano con ps e lsof")
     if 'stato["prove"] = dict(prove(chiudi=True), il=time.time())' not in b.script.read_text(encoding="utf-8"):
         return "il giro del sistema in programmi() non chiude i core di prova"
     nomi = ["a1", "a2", "b1", "b2", "c1", "c2", "d1", "e1", "f1", "l1", "l2"]
@@ -2618,6 +2630,12 @@ if sys.argv[1:] == ["auth", "git-credential", "get"]:
     print("password=da-gh")
 """
 
+# Il clone via con togli() dello script: su Windows git scrive i pacchetti di sola lettura, e rmtree non li toglie.
+TOGLI_CLONE = r"""
+import importlib.util, pathlib, sys
+spec = importlib.util.spec_from_file_location("vm", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+m.togli(pathlib.Path(sys.argv[2]))
+"""
 PROVA_ACCESSO = r"""
 import importlib.util, json, sys
 spec = importlib.util.spec_from_file_location("vm", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
@@ -2694,7 +2712,7 @@ def vm53(b: Banco):
     vuota = b.t / "vuota"
     vuota.mkdir()
     (b.t / "casa53").mkdir()
-    shutil.rmtree(b.cache / "mod-git")
+    subprocess.run([sys.executable, "-c", TOGLI_CLONE, str(b.script), str(b.cache / "mod-git")], check=True, env=b.env, timeout=60)
     nuova_versione(b, "tre")
     rc, out = b.lancia("controlla", **dict(env, VOLTA_GH="", PATH=str(vuota), HOME=str(b.t / "casa53"), USERPROFILE=str(b.t / "casa53")))
     motivo = b.stato().get("motivo", "")
@@ -3089,6 +3107,7 @@ def vm101(b: Banco):
 
 
 def vm59(b: Banco):
+    niente_windows("il comando volta non si scrive: comando_volta() è per Mac e Linux")
     bin_ = b.t / "bin"
     rc, out = b.lancia("controlla", VOLTA_BIN=str(bin_))
     f = bin_ / "volta"
@@ -3152,13 +3171,13 @@ def vm62(b: Banco):
         b.env.update(GNUPGHOME=str(gnupg), PATH="%s%s%s" % (b.env.get("PATH", os.environ.get("PATH", "")), os.pathsep,
                                                            os.path.dirname(shutil.which("gpg"))))
 
-    if not shutil.which("gpg"):
+    if not c_e_gpg():
         A_META.add("VM62")
         dichiara("VM62, una parte", NIENTE_GPG)
     for come, crea, parola in (("leggero", lambda: g(b.repo, "tag", "volta-mod-2"), "tag senza firma"),
                                ("estranea", lambda: b.tagga(estranea, "volta-mod-2"), "No principal matched"),
                                ("rinominato", lambda: g(b.repo, "update-ref", "refs/tags/volta-mod-2", uno), "ripubblicato"),
-                               *((("gpg", con_gpg, "firma non SSH"),) if shutil.which("gpg") else ())):
+                               *((("gpg", con_gpg, "firma non SSH"),) if c_e_gpg() else ())):
         crea()
         for volta in (1, 2):
             if giro("COMPROMESSO"):
@@ -3306,6 +3325,7 @@ def vm64(b: Banco):
 
 
 def vm65(b: Banco):
+    niente_windows("non c'è la sandbox del controllo orario, né il socket Unix del core")
     env = notte(programmi_banco(b))
     rc, out = b.lancia("programmi", "--subito", **dict(env, VOLTA_SANDBOX="1"))
     log = righe(b.t / "hc.log")
@@ -3521,6 +3541,7 @@ def vm72(b: Banco):
 
 
 def vm73(b: Banco):
+    niente_windows("non c'è la sandbox del controllo orario, né il socket Unix del core")
     env = notte(programmi_banco(b))
     stato = b.cache / "programmi-stato.json"
     stato.parent.mkdir(parents=True, exist_ok=True)
@@ -3595,6 +3616,7 @@ def vm75(b: Banco):
 
 def vm76(b: Banco):
     """Fuori dalla sandbox, col lucchetto dei programmi tenuto, l'agente del core non si riscrive né si ricarica."""
+    niente_windows("l'agente del core non c'è: è un LaunchAgent")
     casa = b.t / "casa"
     finti = b.t / "finti-lc"
     finti.mkdir(parents=True)
@@ -4312,7 +4334,7 @@ def vm91(b: Banco):
 def vm93(b: Banco):
     """Una firma GPG col marcatore SSH scritto nel messaggio del tag: git verifica l'ultimo marcatore, quello
     GPG, e i firmatari non contano. Il controllo guarda l'ultimo marcatore (12/12/2026)."""
-    if not shutil.which("gpg"):
+    if not c_e_gpg():
         raise Salto(NIENTE_GPG)
     rc, out = b.lancia("controlla")
     if "AGGIORNATO" not in out:
@@ -4351,7 +4373,7 @@ def vm95(b: Banco):
     """Una firma GPG con una riga Comment "x\\x1c-----BEGIN SSH SIGNATURE-----" nell'armatura: git divide le righe
     solo su \\n, e l'ultimo marcatore resta quello GPG. splitlines() di Python divide anche su \\x1c e vedeva
     per ultimo il marcatore SSH (revisione 12/12/2026)."""
-    if not shutil.which("gpg"):
+    if not c_e_gpg():
         raise Salto(NIENTE_GPG)
     rc, out = b.lancia("controlla")
     if "AGGIORNATO" not in out:
@@ -5424,6 +5446,8 @@ def gira(script: Path, casi: list) -> dict:
 
 
 def main() -> int:
+    for flusso in (sys.stdout, sys.stderr):  # su Windows la console è cp1252, e un "→" in un motivo fermava il banco
+        flusso.reconfigure(encoding="utf-8", errors="replace")
     motivo = senza_node()
     if motivo:
         print("ROSSO: " + motivo)

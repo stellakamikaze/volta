@@ -11,11 +11,17 @@ versione di Arturo, e nessun banco di Volta li chiamava.
 from __future__ import annotations
 
 import os
+import shutil
 
 MOTIVO = ("Windows non concede i link simbolici (WinError 1314): "
           "con la Modalità sviluppatore il controllo si prova")
 
-NIENTE_GPG = "gpg non c'è nel PATH: il rifiuto di una firma GPG non si prova"
+NIENTE_GPG = "gpg non c'è nel PATH, o è quello di Windows: il rifiuto di una firma GPG non si prova"
+
+
+def c_e_gpg() -> bool:
+    """Vero se gpg può fare una chiave di prova. Quello di Windows non la fa in una GNUPGHOME a parte (exit 2, #6396)."""
+    return os.name != "nt" and shutil.which("gpg") is not None
 
 
 class Salto(Exception):
