@@ -8,16 +8,18 @@
     "#6b717a", "#8a2316", "#1f4d2b", "#946800", "#0047d6", "#55309f", "#0b5d66", "#0b0d10"
   ],
   "colors": {
+    "muted": "#57575a",
+    "dim": "#656568",
     "canvas": "#ebebe8",
     "chrome": "#f5f5f3",
     "border": "#d6d8d4",
     "selected": "#e3efff",
-    "ring": "#0b5fff",
-    "accent": "#0b5fff",
+    "ring": "#0a58ee",
+    "accent": "#0a58ee",
     "accent_foreground": "#ffffff",
-    "working": "#0b5fff",
-    "blocked": "#e8892b",
-    "done": "#1f7a45",
-    "idle": "#a3abb5"
+    "working": "#0a58ee",
+    "blocked": "#a35200",
+    "done": "#1e7843",
+    "idle": "#7b838d"
   }
 }

@@ -39,6 +39,7 @@ real difference from the Herdr tag no longer match):
   - crates/herdr-shell/src/typings.rs
   - crates/herdr-shell/src/view.rs
   - src/applog.rs
+  - src/core_bin.rs
   - src/core_bin/cli_link.rs
   - src/feedback.rs
   - src/hc.rs
@@ -61,6 +62,7 @@ real difference from the Herdr tag no longer match):
   - src/volta_eventi.rs
   - src/volta_marchio.rs
   - src/volta_microfono.rs
+  - src/volta_turno.rs
   - src/window.rs
 
 The command line (herdr-app), herdr-core, ~/.config/herdr-app, mods and

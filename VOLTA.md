@@ -56,6 +56,17 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   agenti; chi ha già il mod riceve il secondo al primo giro fuori dalla sandbox. A core spento l'agente
   non chiama `hc` (6/12/2026): `hc server status` lo riaccenderebbe, e un core fermato apposta tornava
   acceso entro un'ora. Banco VM65-VM69, VM86.
+- **Chi aggiorna che cosa (25/12/2026, #7025).** Ogni pezzo ha un proprietario solo.
+  - `Volta.app`: la scarica, la controlla e la scambia solo l'app (`src/update.rs`). `volta_mod.py` di notte le chiede
+    soltanto di riavviarsi (`herdr-app do app.update`). Due eccezioni: `sposta_app()`, una volta sola, per chi ha ancora
+    `Volta Celeste.app`, e gli installatori, solo se l'app manca.
+  - Il core: `hc update` lo lancia chi ha il turno, cioè la cartella `~/.cache/volta/programmi.lucchetto`. La prendono
+    `programmi()` e `core-aggiorna` di `volta_mod.py`, e l'app per i suoi tre `hc update` (il clic della persona, il primo
+    avvio dopo un aggiornamento, un core troppo vecchio): passano tutti da `core_bin::update_to`, che chiede il turno a
+    `src/volta_turno.rs`. Chi ha il turno rinnova la data della cartella ogni 10 s. Chi arriva secondo aspetta fino a 10
+    minuti e trova il core già nuovo; oltre, l'app dice che un altro aggiornamento è in corso. Prima di questo turno il
+    riavvio notturno dell'app e l'agente del core potevano lanciare `hc update` insieme, fra le 2 e le 6.
+  - Un programma nuovo che aggiorna il core prende lo stesso turno. Test: `volta_turno::` in `src/volta_turno.rs`, VM114.
 - **La linea fra i core su rete instabile (4/12/2026).** Tutte le sessioni di un'altra macchina passano da una
   sola linea ssh del core: herdr-core la chiude dopo `machine_timeout` + 15 s senza dati, e dopo una caduta
   riprova con un'attesa che sale fino a `HC_RECONNECT_MS` (default 30 s e 30 s). `linea_core()` di
@@ -206,8 +217,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   dopo il gesto di chiusura (oltre 30 secondi) toglie il congedo senza stop. A spostamento fatto
   `spegni_partenza` di `volta_sposta.py` guarda la copia di partenza e la ferma di nuovo se un aggancio aperto
   altrove l'ha riaccesa. La ripresa su A parte dalla cartella della trascrizione anche per una sessione che
-  lavora in un worktree: `claude --bg` parte solo da una cartella fidata per nome, e un worktree non lo è mai
-  ("Workspace not trusted", 17/11/2026). Il banco unico è HZ152: sette linee del tempo dai casi veri, più la
+  lavora in un worktree: `claude --bg` parte solo da una cartella fidata per nome. Un worktree lo è solo se il suo
+  repository è fidato, perché Volta gli passa quella fiducia (`fida_worktree`, 7/12/2026). Il banco unico è HZ152: sette linee del tempo dai casi veri, più la
   sonda, gli orfani, le schede occupate e Sposta.
 - Il nome della scheda dopo /inizio o una rotazione (20/11/2026, #5547): ogni minuto `allineaSpazi` di
   `volta.js` sposta la scheda nello spazio del progetto (`daAllineare`, HZ125) e le dà il titolo scritto
@@ -425,6 +436,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   rifiutato perché un altro gira in `arturo.lotto.rifiuto`; a lotto finito un solo avviso e la rilettura dei
   progetti. Per le prove senza mouse: `herdr-app do arturo.lottoprova-<vincitore>-<p1>-…` apre il dialogo
   sull'anteprima. Mai `lottovai` in una prova sui dati veri.
+  Il solo nome che si vede (#6967, 25/12/2026): tasto destro sul titolo in alto, Rinomina. Il dialogo è lo stesso, senza
+  anteprima: Invio manda `arturo progetti titolo <slug> "<Titolo>"`, e slug, todo, cartella e la fonte dei task restano.
   Rinomina progetto (#6681): dalla barra con un progetto scelto e dal menu del tasto destro della tessera e
   dell'intestazione del progetto (`arturo.rinomina-<slug>`, `rinominaui.js`). Il campo è controllato da
   `rinominaDa` di `sessioni.js`; il pulsante prima dice "Controlla" (`arturo progetti rinomina VECCHIO NUOVO
@@ -462,7 +475,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   sessione non nasce i todo tornano da fare e restano scelti. `/goal` vuole una cartella fidata, come `claude --bg`.
   Evento d'uso `piano` (partito, fallito). Quando la sessione è nata un avviso dice progetto, macchina e scheda, e il
   clic la porta davanti: la scheda nasce dietro se intanto guardi altro, e resta coperta dal Direttore (#7825). La
-  sessione di ogni todo del piano sta in shared `arturo.volta.piani`: "Vai da Claude" porta alla sua scheda, e allo
+  sessione di ogni todo del piano sta in shared `arturo.volta.piani`: "Vai" porta alla sua scheda, e allo
   spazio del progetto quando quella sessione è finita (`pianoDel` di `aperture.js`, #7829). Banco HZ363, HZ380 e HZ422,
   scenario S14.
 - Col Direttore o le tessere davanti il clic su una sessione, ⌘↓ e ⌘⇧↓ tornano al terminale (`scopriScheda` di `casa.js`,
@@ -627,6 +640,30 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (`fineSposta` di `spostamento.js`, dopo la preparazione della cartella), e un errore certo di `--controlla` (`certo`,
   l'id non valido) esce subito invece di tornare in coda. Banchi HZ122 e HZ168.
 
+### Chi scrive quale file (25/12/2026, #7026)
+
+Un file condiviso fra Python, JavaScript, shell e Rust ha uno scrittore solo, o una regola per dividerselo. Il modello è
+`sessioni.json`: una versione nel file, una sola funzione che lo legge e un banco che lega i due lati. Uno scrittore nuovo
+di uno di questi file si aggiunge qui.
+
+| File | Chi lo scrive | Regola |
+|---|---|---|
+| `~/.config/herdr-app/arturo.json` | `scrivi_config()` di `volta_mod.py`, e la persona a mano. `installa-herdr.sh`, `volta/install.sh` e `volta/beta/installa.sh` gli passano le voci con `volta_mod.py config` | Se il file cambia fra lettura e scrittura si rilegge e si rifà; uno che non si legge resta com'è, con una copia accanto. Banchi VM96, VM120, HZ500, VI14, VB03 |
+| `keys.json` | l'app; `installa-herdr.sh` alla prima installazione; `tasti()` di `volta_mod.py` | Un tasto nuovo si offre una volta sola (`volta-mod/tasti-offerti.json`), quelli della persona restano |
+| `settings.json` | l'app; il mod dal menu Impostazioni (`comuni.js`); `telemetria()` e `leggibilita()` di `volta_mod.py`; `installa-herdr.sh` | Python e installatore scrivono solo le voci che mancano; il mod rilegge se il file è cambiato |
+| `shared.json`, `update-notes.json` | l'app; `installa-herdr.sh` solo se mancano | |
+| `mods/arturo/`, `layouts/`, `themes/`, `firme/`, i lanciatori | `volta_mod.py`, col lucchetto `mod.lucchetto`; `installa-herdr.sh` alla prima installazione | Nessuno li modifica a mano |
+| `doppioni-scartati.json` | `volta_note.py`, chiamato dal mod | |
+| `~/.cache/volta/sessioni.json` | `volta_sonda.py --scrivi` | Il mod lo legge solo da `normalizza()` di `sessioni.js`; un campo nuovo va nelle due liste insieme (HZ231) |
+| `mod-stato.json`, `mod-tag.json` | `volta_mod.py` | |
+| `programmi-stato.json` | `volta_mod.py` (`programmi()` e `core-aggiorna`) | Col turno `programmi.lucchetto`, che prende anche l'app |
+| `core-richiesta.json` | `core()` di `volta_mod.py` in sandbox | Sveglia l'agente del core |
+| `occupato.json`, `nomi-schede.json` | il mod (`volta.js`, `dati.js`) | `volta_mod.py` legge `occupato.json` e non lo scrive |
+| `config.toml` di herdr-core | `linea_core()` di `volta_mod.py` (`machine_timeout`); `installa-herdr.sh` su Windows (`shell`) | Una voce già scelta resta |
+
+L'ordine con cui Volta trova Arturo è scritto due volte, perché il mod non può chiamare Python a ogni avvio: `radice_di()`
+di `volta_mod.py` e `config()` di `dati.js`. Chi ne cambia uno cambia anche l'altro.
+
 ## I dati d'uso di Volta (22/12/2026, #7503)
 
 Servono a sapere quante persone usano Volta, anche senza Arturo. Senza un sì non si segna e non si manda niente, e l'id non esiste.
@@ -700,14 +737,15 @@ permesso di macOS, nessun input sulla Volta della persona.
    bash volta/prova-build.sh stato                          # ramo e punta del clone
    bash volta/prova-build.sh entra <commit>...              # ramo prova-dalvero da origin/volta, coi commit sopra
    bash volta/prova-build.sh copia <worktree> <file>...     # i file ancora in lavorazione
-   bash volta/prova-build.sh cargo test --locked prova::
+   bash volta/prova-build.sh cargo test --release --locked prova::
    bash volta/prova-build.sh cargo build --release --locked
    cp ~/src/volta-celeste/target/release/herdr-app ~/.cache/prova-dal-vero-build/herdr-app-prova
    bash volta/prova-build.sh esci                           # il clone torna al ramo di prima, pulito
    ```
-   `esci` è obbligatorio: la build notturna usa lo stesso clone. I veleni dei test Rust stanno in
-   `python3 volta/prova-veleni-rust.py [prova|update]` (il verbo prova e la firma dell'app, #6244), da
-   lanciare fra `entra` ed `esci`.
+   `esci` è obbligatorio: la build notturna usa lo stesso clone. Toglie anche i programmi di test compilati. `cargo`
+   qui vuole `--release` (in debug `target` cresce di 10 GB) e non parte sotto 9 GB liberi (#7833, banco PV09). I
+   veleni dei test Rust stanno in `python3 volta/prova-veleni-rust.py`, da lanciare fra `entra` ed `esci`: tutti, quelli
+   di un file (`update`), o solo alcuni (`--solo update/percorsi`).
 2. **Il giro corto.** `python3 volta/prova-dal-vero.py fumo` prepara la corsa, apre la finestra, manda un
    tasto e uno scatto, chiude e pulisce. Esce 0 se regge.
 3. **Gli scenari.** `python3 volta/prova-dal-vero.py tutto` esegue S1 (un compito da ⌘N), S2 (Cerca doppioni
@@ -776,13 +814,13 @@ mano, un passo alla volta: `prepara`, `lancia`, `passo <argomenti di herdr-app>`
 
 ### Il banco PV
 
-`python3 volta/test-volta-prova.py` (PV01-PV08, `--solo PV03` per un caso, `--avvelena` per i veleni) prova
+`python3 volta/test-volta-prova.py` (PV01-PV10, `--solo PV03` per un caso, `--avvelena` per i veleni) prova
 gli script senza aprire finestre: la guardia di `prepara`, il contratto della sonda finta, l'involucro di
 Arturo, l'ambiente di lancio, la pulizia, che ogni scenario abbia il suo veleno e la pulizia di
 `sonno-dal-vero.py` dopo un SIGTERM. Lavora in una cartella
-temporanea; solo PV03 usa `~/.cache/prova-dal-vero`, col lucchetto. Non è nella CI: gira solo su macOS e va
-lanciato in locale prima di ogni push che tocca `volta/prova-dal-vero.py`, `arturo-finto.py`,
-`sonda-finta.py` o `sonno-dal-vero.py`.
+temporanea; solo PV03 usa `~/.cache/prova-dal-vero`, col lucchetto. PV09 e PV10 provano `prova-build.sh` e
+`prova-veleni-rust.py` con un cargo finto. Gira solo su macOS, nella CI sul Mac: lancialo in locale prima di ogni push
+che tocca uno di questi script.
 
 ### Cosa la prova non copre
 

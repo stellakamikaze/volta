@@ -7,11 +7,12 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, props, closeOverlay, openOverlay, spaces, notify } from "herdr";
+import { theme, props, closeOverlay, openOverlay, spaces, notify, shared } from "herdr";
 import { annota, contestoProgetto, apriFile, slug } from "./dati.js";
 import { vistaContesto } from "./contesto.js";
+import { nomeVisto } from "./sessioni.js";
 import { ICONA, nonLetto } from "./comuni.js";
-import { TESTO } from "./misure.js";
+import { TESTO, SPAZIO, RAGGIO, ICONA_MISURA } from "./misure.js";
 
 // `progetto`: lo slug o il nome; senza, quello dello spazio aperto. false se non c'è un progetto.
 export function apriContesto(progetto) {
@@ -24,6 +25,9 @@ export function apriContesto(progetto) {
   openOverlay({ mod: "arturo", props: { parte: "contesto", progetto: slug(p) }, kind: "dialog", width: 680, height: 0.84 });
   return true;
 }
+
+// La colonna del numero di una fonte.
+const NUMERO = 22;
 
 export class Contesto {
   init(_p, cx) {
@@ -51,46 +55,46 @@ export class Contesto {
 
   fonte(t, f, i) {
     const aperta = Boolean(this.aperte[f.id]);
-    return v_flex().id(`cx-${f.id}`).px(12).py(10).gap(6).rounded(8).border_1().border_color(t.border)
-      .when(!f.presente, (el) => el.opacity(0.6))
-      .child(h_flex().gap(10).items_start()
-        .child(div().flex_none().w(22).pt(1).text_size(12).text_color(t.dim).child(`${i + 1}.`))
-        .child(v_flex().flex_1().min_w(0).gap(2)
-          .child(div().id(`cx-t-${f.id}`).truncate().text_size(14).text_color(t.foreground).child(f.titolo))
-          .when(Boolean(f.perche), (el) => el.child(div().whitespace_normal().text_size(12.5).text_color(t.muted).child(f.perche)))
-          .child(div().id(`cx-d-${f.id}`).truncate().text_size(12).text_color(f.presente ? t.dim : t.blocked).child(f.dettaglio)))
-        .when(f.anteprima.length > 0, (el) => el.child(div().id(`cx-v-${f.id}`).flex_none().px(8).py(3).rounded(6).cursor_pointer()
-          .text_size(12).text_color(t.muted).hover((s) => s.bg(t.hover))
+    const rientro = NUMERO + SPAZIO.m + 2;   // sotto il titolo, dopo il numero e il suo gap
+    return v_flex().id(`cx-${f.id}`).px(SPAZIO.l).py(SPAZIO.m + 2).gap(SPAZIO.s + 2).rounded(RAGGIO.riga).border_1().border_color(t.border)
+      .child(h_flex().gap(SPAZIO.m + 2).items_start()
+        .child(div().flex_none().w(NUMERO).pt(SPAZIO.xs).text_size(TESTO.etichetta).text_color(t.dim).child(`${i + 1}.`))
+        .child(v_flex().flex_1().min_w(0).gap(SPAZIO.xs)
+          .child(div().id(`cx-t-${f.id}`).truncate().text_size(TESTO.riga).text_color(f.presente ? t.foreground : t.muted).child(f.titolo))
+          .when(Boolean(f.perche), (el) => el.child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted).child(f.perche)))
+          .child(div().id(`cx-d-${f.id}`).truncate().text_size(TESTO.etichetta).text_color(f.presente ? t.dim : t.blocked).child(f.dettaglio)))
+        .when(f.anteprima.length > 0, (el) => el.child(div().id(`cx-v-${f.id}`).flex_none().px(SPAZIO.m).py(SPAZIO.s).rounded(RAGGIO.controllo).cursor_pointer()
+          .text_size(TESTO.etichetta).text_color(t.muted).hover((s) => s.bg(t.hover))
           .on_click((_e, cx) => { this.aperte[f.id] = !aperta; cx.notify(); })
           .child(aperta ? "Nascondi" : "Anteprima")))
-        .when(Boolean(f.percorso), (el) => el.child(div().id(`cx-a-${f.id}`).flex_none().px(8).py(3).rounded(6).cursor_pointer()
-          .text_size(12).text_color(t.accent).border_1().border_color(t.border).hover((s) => s.bg(t.selected))
+        .when(Boolean(f.percorso), (el) => el.child(div().id(`cx-a-${f.id}`).flex_none().px(SPAZIO.m).py(SPAZIO.s).rounded(RAGGIO.controllo).cursor_pointer()
+          .text_size(TESTO.etichetta).text_color(t.accent).border_1().border_color(t.border).hover((s) => s.bg(t.selected))
           .on_click(() => apriFile(f.percorso))
           .child("Apri"))))
-      .when(Boolean(f.percorso), (el) => el.child(div().pl(32).truncate().font_family("Atkinson Hyperlegible Mono").text_size(11.5).text_color(t.dim).child(f.percorso)))
-      .when(aperta, (el) => el.child(v_flex().ml(32).p(8).gap(2).rounded(6).bg(t.hover)
-        .children(f.anteprima.map((r, j) => div().id(`cx-r-${f.id}-${j}`).truncate().font_family("Atkinson Hyperlegible Mono").text_size(11.5).text_color(t.muted).child(r || " ")))));
+      .when(Boolean(f.percorso), (el) => el.child(div().pl(rientro).truncate().font_family("Atkinson Hyperlegible Mono").text_size(TESTO.nota).text_color(t.dim).child(f.percorso)))
+      .when(aperta, (el) => el.child(v_flex().ml(rientro).p(SPAZIO.m).gap(SPAZIO.xs).rounded(RAGGIO.controllo).bg(t.hover)
+        .children(f.anteprima.map((r, j) => div().id(`cx-r-${f.id}-${j}`).truncate().font_family("Atkinson Hyperlegible Mono").text_size(TESTO.nota).text_color(t.muted).child(r || " ")))));
   }
 
   render() {
     const t = theme();
     const v = this.vista;
     const corpo = v
-      ? v_flex().id("cx-elenco").flex_1().min_h(0).overflow_y_scrollbar().gap(8).pr(4)
+      ? v_flex().id("cx-elenco").flex_1().min_h(0).overflow_y_scrollbar().gap(SPAZIO.m).pr(SPAZIO.s)
         .children(v.fonti.map((f, i) => this.fonte(t, f, i)))
-        .when(v.avvisi.length > 0, (el) => el.child(v_flex().gap(2).pt(4).children(v.avvisi.map((a, i) => div().id(`cx-w-${i}`).whitespace_normal().text_size(12.5).text_color(t.blocked).child(a)))))
-      : div().id("cx-stato").text_size(13).text_color(t.muted).whitespace_normal()
+        .when(v.avvisi.length > 0, (el) => el.child(v_flex().gap(SPAZIO.xs).pt(SPAZIO.s).children(v.avvisi.map((a, i) => div().id(`cx-w-${i}`).whitespace_normal().text_size(TESTO.etichetta).text_color(t.blocked).child(a)))))
+      : div().id("cx-stato").text_size(TESTO.corpo).text_color(t.muted).whitespace_normal()
         .child(this.errore ? nonLetto(t, "cx-riprova", "Non riesco a leggere il contesto adesso.", (_e, cx) => this.leggi(cx), this.errore) : "Leggo il contesto del progetto…");
-    return v_flex().id("contesto").track_focus(this.handle).size_full().p(20).gap(14).bg(t.popover)
+    return v_flex().id("contesto").track_focus(this.handle).size_full().p(SPAZIO.xl).gap(SPAZIO.l).bg(t.popover)
       .on_key_down((e, cx) => { if (e.key === "escape") { this.chiudi(); cx.stop_propagation(); } })
-      .child(h_flex().gap(12).items_start()
-        .child(v_flex().flex_1().min_w(0).gap(4)
-          .child(div().id("cx-titolo").truncate().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child(v ? `Contesto di ${v.titolo}` : "Contesto del progetto"))
-          .child(div().whitespace_normal().text_size(12.5).text_color(t.muted)
+      .child(h_flex().gap(SPAZIO.l).items_start()
+        .child(v_flex().flex_1().min_w(0).gap(SPAZIO.s)
+          .child(div().id("cx-titolo").truncate().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child(v ? `Contesto di ${v.titolo && v.titolo !== v.slug ? v.titolo : nomeVisto(this.progetto, shared("arturo.progetti"))}` : "Contesto del progetto"))
+          .child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
             .child(v ? `Cosa legge Arturo quando apri il progetto, nell'ordine. In tutto: ${v.totale}.` : "Cosa legge Arturo quando apri il progetto.")))
-        .child(div().id("cx-chiudi").flex_none().p(4).rounded(6).cursor_pointer().hover((s) => s.bg(t.hover))
+        .child(div().id("cx-chiudi").flex_none().p(SPAZIO.s).rounded(RAGGIO.controllo).cursor_pointer().hover((s) => s.bg(t.hover))
           .on_click(() => this.chiudi())
-          .child(svg(ICONA("x")).size(14).text_color(t.muted))))
+          .child(svg(ICONA("x")).size(ICONA_MISURA.piccola).text_color(t.muted))))
       .child(corpo);
   }
 }

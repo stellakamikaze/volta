@@ -274,6 +274,7 @@ pub fn update() -> Result<String, String> {
 
 /// `hc update --version X`: at least X (a newer core stays). Cores before 0.1.5 lack it.
 pub fn update_to(at_least: Option<&str>) -> Result<String, String> {
+    let _turn = crate::volta_turno::take()?; // VOLTA
     let mut cmd = command();
     cmd.args(["update", "--json"]);
     if let Some(v) = at_least {

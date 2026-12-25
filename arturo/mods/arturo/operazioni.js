@@ -4,7 +4,7 @@
 
 import { exec, readTextFile, writeTextFile, appHome, notify, shared, setShared } from "herdr";
 import { slug, nomeProgetto as nomeProgettoDi, leggiUnione, vistaUnione, percheNonUnire, eliminazione, UNIONE_PROVA_MS, UNIONE_MS, smistaUnione, testoRipara, comandoArturo, riparaLibera, chiaveRipara, UNIONE_RIPROVA_MS } from "./sessioni.js";
-import { arturo, cacheVolta, canonico, conBase, config, pausa, prima, registra } from "./dati.js";
+import { annota, arturo, cacheVolta, canonico, conBase, config, pausa, prima, registra } from "./dati.js";
 import { nasciSu } from "./aperture.js";
 
 // Unisci due progetti doppioni (#6187): arturo progetti unisci PERDENTE VINCITORE [--prova] --json, letto da
@@ -73,6 +73,19 @@ export async function rinominaProgetto(vecchio, nuovo, prova, titolo = "") {
     if (alTetto(e)) return { ok: false, testo: `Volta ha fermato Arturo dopo ${RINOMINA_MS / 1000} secondi: la rinomina può essere rimasta a metà. Prima di riprovare, guarda il conto per vedere cosa resta da cambiare.` };
     return { ok: false, testo: String(e?.message ?? e).slice(0, 160) || "Arturo non ha risposto." };
   }
+}
+// Il solo nome che si vede (#6967): arturo progetti titolo SLUG "Titolo", che lo scrive nella scheda del progetto e
+// vince sul titolo della fonte. Todo, appunti e slug restano. { ok } oppure { ok: false, testo }.
+export async function titoloProgetto(chiave, titolo) {
+  try {
+    const c = await config();
+    const [cmd, ...pre] = conBase(c);
+    const r = await exec(cmd, [...pre, "progetti", "titolo", slug(chiave), titolo], { cwd: c.base, timeout: RINOMINA_MS });
+    if (r.code === 0) return { ok: true };
+    annota("titolo del progetto", prima(r.stderr) || `uscita ${r.code}`);
+    if (r.code === 2) return { ok: false, testo: "Questo progetto non ha ancora una scheda, e il nome si scrive lì. Chiedi ad Arturo di crearla, poi riprova." };
+  } catch (e) { annota("titolo del progetto", e); }
+  return { ok: false, testo: "Il nome non è cambiato: riprova fra poco." };
 }
 // L'uscita di rinomina.py, letta. Uscita 0: { ok: true, righe, avvisi, scheda }, con `righe` le voci di cosa cambia
 // ("todo: 3", "handoff: 2 file…") e `scheda` vero se il progetto ha una scheda. Uscita 2 (non si può) e 3 (uso

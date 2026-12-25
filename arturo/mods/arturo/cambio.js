@@ -8,7 +8,7 @@ import { div } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared } from "herdr";
 import { titolo, nomeNuovo, progettoNuovo, nomeProgetto, filtraProgetti, comandoCambio, impostaProgetti } from "./sessioni.js";
-import { TESTO } from "./misure.js";
+import { TESTO, SPAZIO, RAGGIO, PULSANTE } from "./misure.js";
 
 // `noti`: i progetti fra cui scegliere (progettiNoti di sessioni.js), solo per cosa = "progetto".
 export function apriCambio(s, cosa, noti = []) {
@@ -67,13 +67,13 @@ export class Cambio {
     const scelte = this.scelte();
     const pronto = this.pronto();
     this.at = Math.min(this.at, scelte.length - 1);
-    const voce = (p, i) => h_flex().id(`cp-${p}`).h(30).px(10).gap(8).items_center().rounded(6).cursor_pointer()
+    const voce = (p, i) => h_flex().id(`cp-${p}`).h(PULSANTE.piccolo).px(SPAZIO.m + 2).gap(SPAZIO.m).items_center().rounded(RAGGIO.controllo).cursor_pointer()
       .when(i === this.at, (el) => el.bg(t.selected)).hover((st) => st.bg(t.hover))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click(() => this.conferma(p))
-      .child(div().flex_1().truncate().text_size(13).text_color(t.foreground).child(nomeProgetto(p)))
-      .child(div().text_size(12).text_color(t.dim).child(p));
-    return v_flex().id("cambio").track_focus(this.handle).w_full().p(22).gap(14).bg(t.popover)
+      .child(div().flex_1().truncate().text_size(TESTO.corpo).text_color(t.foreground).child(nomeProgetto(p)))
+      .child(div().text_size(TESTO.etichetta).text_color(t.dim).child(p));
+    return v_flex().id("cambio").track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.l).bg(t.popover)
       .on_key_down((e, cx) => {
         if (e.key === "escape") this.chiudi();
         else if (e.key === "down" && scelte.length) this.at = (this.at + 1) % scelte.length;
@@ -82,22 +82,22 @@ export class Cambio {
         cx.stop_propagation();
         cx.notify();
       })
-      .child(v_flex().gap(3)
+      .child(v_flex().gap(SPAZIO.s)
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child(x.titolo))
-        .child(div().truncate().text_size(12.5).text_color(t.muted).child(titolo(this.s))))
-      .child(h_flex().h(40).px(12).items_center().rounded(9).border_1().border_color(t.accent).bg(t.raised)
-        .child(Input.new(this.input).flex_1().h_full().text_size(14).text_color(t.foreground)))
-      .when(scelte.length > 0, (el) => el.child(v_flex().gap(1).children(scelte.map(voce))))
+        .child(div().truncate().text_size(TESTO.etichetta).text_color(t.muted).child(titolo(this.s))))
+      .child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).items_center().rounded(RAGGIO.riga).border_1().border_color(t.accent).bg(t.raised)
+        .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground)))
+      .when(scelte.length > 0, (el) => el.child(v_flex().gap(SPAZIO.xs).children(scelte.map(voce))))
       .when(this.cosa === "progetto" && this.at < 0 && ![ "", this.input.value().trim() ].includes(progettoNuovo(this.input.value())), (el) =>
-        el.child(div().text_size(12).text_color(t.dim).child(`Diventa: ${progettoNuovo(this.input.value())}`)))
-      .child(div().whitespace_normal().text_size(12).text_color(t.dim).child(x.nota))
-      .child(h_flex().gap(10).items_center()
-        .child(div().id("cambio-fai").px(14).py(7).rounded(7).cursor_pointer().text_size(13).font_semibold()
+        el.child(div().text_size(TESTO.etichetta).text_color(t.dim).child(`Diventa: ${progettoNuovo(this.input.value())}`)))
+      .child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.dim).child(x.nota))
+      .child(h_flex().gap(SPAZIO.m + 2).items_center()
+        .child(div().id("cambio-fai").px(SPAZIO.xl).py(SPAZIO.m).rounded(RAGGIO.riga).cursor_pointer().text_size(TESTO.corpo).font_semibold()
           .bg(pronto ? t.accent : t.raised).text_color(pronto ? t.accent_foreground : t.dim)
           .when(pronto, (el) => el.hover((s) => s.opacity(0.9)))
           .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
           .on_click(() => this.conferma())
           .child(x.fai))
-        .child(div().text_size(12).text_color(t.dim).child(`Invio conferma · Esc chiude${scelte.length ? " · frecce per scegliere" : ""}`)));
+        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child(`Invio conferma · Esc chiude${scelte.length ? " · frecce per scegliere" : ""}`)));
   }
 }

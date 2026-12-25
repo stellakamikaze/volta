@@ -51,6 +51,8 @@ export function instrada(c) {
   if (/^unisci-[a-z0-9][a-z0-9-]*$/.test(c)) return { verbo: "unisci", arg: dopo("unisci-"), lungo: false };
   // "rinomina-<slug>": il dialogo Rinomina di un progetto (rinominaui.js, #6681). Le sessioni usano "volta-gesto-rinomina-…".
   if (/^rinomina-[a-z0-9][a-z0-9-]*$/.test(c)) return { verbo: "rinomina-progetto", arg: dopo("rinomina-"), lungo: false };
+  // "titolo-<slug>": lo stesso dialogo per il solo nome che si vede (#6967).
+  if (/^titolo-[a-z0-9][a-z0-9-]*$/.test(c)) return { verbo: "titolo-progetto", arg: dopo("titolo-"), lungo: false };
   // "lottoprova-<esadecimale>-<esadecimale>…" e "lottovai-…": Unisci ed Elimina su più progetti (#6681). Il primo
   // pezzo è il progetto che resta, poi i perdenti. L'argomento è il comando intero: lo legge leggiLotto di sessioni.js.
   const lt = /^lotto(prova|vai)-(?:[0-9a-f]{4})+(?:-(?:[0-9a-f]{4})+)+$/.exec(c);
@@ -68,10 +70,10 @@ export function instrada(c) {
   if (c === "doppioniscartate") return { verbo: "doppioni-scartate", arg: null, lungo: false };
   // "doppioniriprendi-<esadecimale>-<esadecimale>": la coppia scartata torna fra le probabili (#6268).
   if (/^doppioniriprendi-(?:[0-9a-f]{4})+-(?:[0-9a-f]{4})+$/.test(c)) return { verbo: "doppioni-riprendi", arg: c, lungo: true };
-  // "menuprogetto-<slug>" e "menutessera-<slug>": il menu del tasto destro su un progetto della colonna e su una
-  // tessera di ⌘T, senza clic (prove, herdr-app do).
-  const mp = /^menu(progetto|tessera)-([a-z0-9][a-z0-9-]*)$/.exec(c);
-  if (mp) return { verbo: "menu-progetto", arg: { dove: mp[1] === "tessera" ? "tessera" : "colonna", slug: mp[2] }, lungo: false };
+  // "menuprogetto-<slug>", "menutessera-<slug>" e "menutestata-<slug>": il menu del tasto destro su un progetto della
+  // colonna, su una tessera di ⌘T e sul titolo in alto, senza clic (prove, herdr-app do).
+  const mp = /^menu(progetto|tessera|testata)-([a-z0-9][a-z0-9-]*)$/.exec(c);
+  if (mp) return { verbo: "menu-progetto", arg: { dove: mp[1] === "progetto" ? "colonna" : mp[1], slug: mp[2] }, lungo: false };
   if (c === "chiedi") return { verbo: "chiedi", arg: null, lungo: false };
   // "suggerimento-<id>": una richiesta di "Cosa posso chiedere".
   if (c.startsWith("suggerimento-")) return { verbo: "suggerimento", arg: dopo("suggerimento-"), lungo: true };
@@ -193,7 +195,7 @@ const PARTI_USO = {
   sessione: ["nuova", "volta-nuova", "conversazione", "volta", "volta-giro", "volta-aspetta", "volta-chiudi", "volta-annulla", "volta-riprendi",
     "volta-menu", "volta-altro", "volta-cambia", "volta-gesto"],
   compito: ["compito", "compito-vai", "lavora-todo"],
-  progetti: ["apri", "progetto", "casa", "casa-chiudi", "nuovo-progetto", "rinomina-progetto", "contesto", "menu-progetto"],
+  progetti: ["apri", "progetto", "casa", "casa-chiudi", "nuovo-progetto", "rinomina-progetto", "titolo-progetto", "contesto", "menu-progetto"],
   coda: ["coda", "coda-rispondi", "coda-riga", "coda-gesto", "giudice"],
   checklist: ["checklist"],
   note: ["nota", "note"],

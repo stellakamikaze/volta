@@ -44,6 +44,7 @@ mod win32_keys;
 mod volta_eventi; // VOLTA
 mod volta_marchio; // VOLTA
 mod volta_microfono; // VOLTA
+mod volta_turno; // VOLTA
 mod window;
 mod wsl;
 
