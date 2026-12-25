@@ -28731,7 +28731,7 @@ VELENI = [
     ('HZ380', 'shared/volta/mods/arturo/barra.js', '{ scopriScheda(); this.lungo(c, cx, () => apriNata(arg)); }', 'this.lungo(c, cx, () => apriNata(arg));'),
     ('HZ381', 'shared/volta/mods/arturo/aperture.js', '[...elenco, ...nuove]', 'elenco'),
     ('HZ381', 'shared/volta/mods/arturo/aperture.js', '  if (todoScelto) await aspettaNascita(nome);\n', ''),
-    ('HZ381', 'shared/volta/mods/arturo/aperture.js', '      if (nuove.some((n) => n.id === g.id)) await aspettaDavanti(g.terminal);\n', ''),
+    ('HZ381', 'shared/volta/mods/arturo/aperture.js', '      if (nuove.some((n) => n.id === g.id && (!g.host || (n.host ?? "qui") === g.host))) await aspettaDavanti(g.terminal);\n', ''),
     ('HZ381', 'shared/volta/mods/arturo/aperture.js', 'i < NASCITA_MAX / ASPETTO_OGNI && nasce(); i++', 'inArrivo.has(nome); i++'),
     ('HZ381', 'shared/volta/mods/arturo/aperture.js', 'Date.now() - n.da < NATA_MS', 'true'),
     ('HZ194', 'shared/volta/mods/arturo/sessioni.js', '`Lavoriamo sul todo #${t.id}: ', '`Lavoriamo sul todo ${t.id}: '),
@@ -29369,7 +29369,7 @@ VELENI = [
     # 16/11/2026 (#5744): col PATH completato dai lanciatori (#5728) anche shutil.which("claude") trova
     # ~/.local/bin, e il veleno di prima non rompeva niente: questo toglie davvero il claude trovato.
     ('HZ117', 'shared/volta/mods/arturo/volta_sonda.py', 'SERVIZIO = SERVIZIO.replace("#CLAUDE#", CERCA_CLAUDE.strip())\n', ''),
-    ('HZ117', 'shared/volta/mods/arturo/sessioni.js', '    if (out[s.id] && out[s.id].stato !== "ferma" && s.stato === "ferma") continue;\n', ''),
+    ('HZ117', 'shared/volta/mods/arturo/sessioni.js', '    out[chiave(s)] = { ...(s.vecchia', '    out[s.id] = { ...(s.vecchia'),
     ('HZ117', 'shared/volta/mods/arturo/volta.js', '      risposta = d.errore && !d.stato ? { stato: "errore", motivo: d.errore } : d;', '      risposta = d;'),
     ('HZ117', 'shared/volta/mods/arturo/dati.js', '    try { return await orologio(ms); } catch (e) { orologio = null;', '    try { return await orologio(ms); } catch (e) {'),
     ('HZ117', 'shared/volta/mods/arturo/dati.js', '  if (orologio) {\n    try {', '  if (false) {\n    try {'),
@@ -30147,7 +30147,7 @@ VELENI = [
     ("HZ40", "shared/volta/mods/arturo/sessioni.js", "const b = daSonda(s);", "const b = s;"),  # il secondo passaggio non riparte dalla sonda
     ("HZ40", "shared/volta/mods/arturo/volta.js", "    cx.timer.every(OGNI_AGENTI, (cx) => this.guardaAgenti(cx));\n", ""),
     ("HZ164", "shared/volta/mods/arturo/codasposta.js", "const OGNI = 30000;", "const OGNI = 10000;"),
-    ("HZ40", "shared/volta/mods/arturo/sessioni.js", "if (!s.id || s.vecchia) continue;", "if (!s.id) continue;"),
+    ("HZ40", "shared/volta/mods/arturo/sessioni.js", "if (!s.id || (s.vecchia && !d.has(s.id))) continue;\n    out[chiave(s)] = { ...(s.vecchia ? {} : ", "if (!s.id) continue;\n    out[chiave(s)] = { ...(false ? {} : "),
     ("HZ40", "shared/volta/mods/arturo/sessioni.js", 'out.push({ verbo: "rm", testo: "Elimina", conferma: "Sì, elimina" })', 'out.push({ verbo: "rm", testo: "Elimina" })'),
     ("HZ39", "shared/volta/mods/arturo/volta_sonda.py", 'dati = {"prompt": prompt or "", "progetto": progetto}', 'dati = {"prompt": "", "progetto": progetto}'),
     ("HZ39", "shared/volta/mods/arturo/volta_sonda.py", 'if m["stato"] not in (None, "connected"):', "if False:"),

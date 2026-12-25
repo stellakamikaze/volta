@@ -3032,9 +3032,7 @@ export function statiCorti(dati) {
   const d = doppi(l);
   for (const s of l) {
     if (!s.id || (s.vecchia && !d.has(s.id))) continue;
-    const k = chiave(s);
-    if (out[k] && out[k].stato !== "ferma" && s.stato === "ferma") continue;
-    out[k] = { ...(s.vecchia ? {} : { stato: s.stato }), ...(d.has(s.id) ? { doppio: true } : {}) };
+    out[chiave(s)] = { ...(s.vecchia ? {} : { stato: s.stato }), ...(d.has(s.id) ? { doppio: true } : {}) };
   }
   return out;
 }
