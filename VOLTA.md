@@ -208,6 +208,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   Un banco nuovo in `volta/` entra in questo elenco e in `volta.yml` (PB22 lo controlla). Il banco del mod
   gira su Linux, dove non c'è coda; sul Mac girano gli altri e i casi del mod che chiedono un Mac. La prova dell'app Rust (`ci.yml`) parte solo se cambia un file che l'app legge: lo decide
   `volta/serve-rust.sh` (PB26). Il push su `volta` salva la copia compilata, e le PR ripartono da quella.
+- **I banchi su Windows (25/12/2026, #7029, #6396, #5548).** Partono solo a mano, su sei computer di GitHub, e non fermano
+  nessuna PR: `gh workflow run volta.yml -R stellakamikaze/volta --ref <ramo> -f sistema=windows`, una decina di minuti.
+  Ogni caso gira in un processo suo, e un caso che si appende dà un rosso solo. Un caso che su Windows non ha cosa provare
+  lo dice: `NON_SU_WINDOWS` in `test_herdr.py`, `niente_windows()` in `test-volta-mod.py`. Un programma finto con lo
+  shebang diventa lanciabile con `eseguibile()`. Quel computer può creare link simbolici e non ha Volta aperta: ciò che
+  dipende dal PC della persona resta da provare lì.
 - Il ciclo di vita di una sessione chiusa (17/11/2026, #5875): ⌘W, la X o Chiudi fanno il congedo
   (`passoCongedo` di `sessioni.js`, applicato da `passiCongedo` di `congedo.js`): /fine una volta sola, poi
   `claude stop` e `claude rm`; la copia nata dalla ripresa riceve il congedo (`congedoSullaCopia`). L'originale
