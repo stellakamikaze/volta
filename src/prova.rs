@@ -1,4 +1,4 @@
-//! VOLTA: `herdr-app prova <elements|key|type|click>`: keys and clicks from
+//! VOLTA: `herdr-app prova <elements|key|hold|type|click>`: keys and clicks from
 //! inside the window, for a test window only.
 //!
 //! A test cannot press keys from outside: the system refuses synthetic input
@@ -17,7 +17,7 @@
 
 use crate::mods;
 use gpui::{
-    App, AsyncWindowContext, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
+    App, AsyncWindowContext, KeyDownEvent, KeyUpEvent, Keystroke, Modifiers, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels,
     PlatformInput, Point, Window, point, px,
 };
 use herdr_shell::element_registry::{self, Found};
@@ -32,6 +32,11 @@ use uds_windows::UnixStream;
 
 /// One request carries at most this many keys: the window answers within 5 s.
 pub const MAX_KEYS: usize = 20;
+/// `hold` keeps a key down at most this long: past it, the person's bench is stuck, not testing.
+pub const MAX_HOLD: u64 = 30_000;
+/// The key repeat of a Mac set to the fastest: the first repeat, and the ones after.
+const REPEAT_AFTER: u64 = 225;
+const REPEAT_EVERY: u64 = 30;
 /// One request types at most this many characters; the caller splits a longer text.
 pub const MAX_CHARS: usize = 200;
 
@@ -41,6 +46,7 @@ HERDR_PROVA=1, a HERDR_APP_HOME that is not ~/.config/herdr-app, and an HC_SESSI
 
   herdr-app prova elements [--id ID | --prefix P]   the elements with an id, and where they are
   herdr-app prova key <key>...                      keys as in keys.json: cmd-n down enter cmd-enter escape
+  herdr-app prova hold <key> <ms>                   keep a key down: press, repeats, release (30000 ms at most)
   herdr-app prova type <text>                       type into the focused field, at most 200 characters
   herdr-app prova click --id ID [--right]           click the middle of that element
   herdr-app prova click <x> <y> [--right]           click a point, in window pixels
@@ -88,7 +94,63 @@ pub fn serve(cmd: &Value, cx: &mut AsyncWindowContext) -> Value {
     if let Err(error) = consentito(|k| std::env::var(k).ok(), &mods::app_dir(), &casa_di_serie()) {
         return json!({ "error": error });
     }
+    if cmd.get("verbo").and_then(Value::as_str) == Some("hold") {
+        return tieni(cmd, cx).unwrap_or_else(|error| json!({ "error": error }));
+    }
     esegui(cmd, cx).unwrap_or_else(|error| json!({ "error": error }))
+}
+
+/// A key as keys.json writes it. Keystroke::parse wants a static string since v0.1.20: dynamic input
+/// goes through parse_with_os.
+fn tasto(key: &str) -> Result<Keystroke, String> {
+    let os = if cfg!(target_os = "macos") {
+        gpui::OperatingSystem::Mac
+    } else if cfg!(target_os = "windows") {
+        gpui::OperatingSystem::Windows
+    } else {
+        gpui::OperatingSystem::Linux
+    };
+    Keystroke::parse_with_os(key, os).map_err(|e| format!("prova key: {key:?} is not a key: {e}"))
+}
+
+/// The events of a key kept down for `ms`: (when, press or release).
+fn tenuta(key: &str, ms: u64) -> Result<Vec<(u64, PlatformInput)>, String> {
+    if ms == 0 || ms > MAX_HOLD {
+        return Err(format!("prova hold: between 1 and {MAX_HOLD} ms, got {ms}"));
+    }
+    let mut keystroke = tasto(key)?;
+    if keystroke.key == "space" && !keystroke.modifiers.modified() {
+        keystroke.key_char = Some(" ".into());
+    }
+    let down = |is_held| PlatformInput::KeyDown(KeyDownEvent { keystroke: keystroke.clone(), is_held, prefer_character_input: false });
+    let mut eventi = vec![(0, down(false))];
+    eventi.extend((REPEAT_AFTER..ms).step_by(REPEAT_EVERY as usize).map(|at| (at, down(true))));
+    eventi.push((ms, PlatformInput::KeyUp(KeyUpEvent { keystroke: keystroke.clone() })));
+    Ok(eventi)
+}
+
+/// Keeps a key down with the timing of a keyboard. The answer comes at once, before the release: a
+/// request is served within 5 s and the window must not stop for it.
+fn tieni(cmd: &Value, cx: &mut AsyncWindowContext) -> Result<Value, String> {
+    let key = cmd.get("key").and_then(Value::as_str).unwrap_or_default();
+    let ms = cmd.get("ms").and_then(Value::as_u64).unwrap_or_default();
+    let eventi = tenuta(key, ms)?;
+    let repeats = eventi.len() - 2;
+    ridisegna(cx)?;
+    cx.spawn(async move |cx| {
+        let start = std::time::Instant::now();
+        for (at, evento) in eventi {
+            let wait = Duration::from_millis(at).saturating_sub(start.elapsed());
+            if !wait.is_zero() {
+                cx.background_executor().timer(wait).await;
+            }
+            if cx.update(|window, cx| window.dispatch_event(evento, cx)).is_err() {
+                return;
+            }
+        }
+    })
+    .detach();
+    Ok(json!({ "key": key, "ms": ms, "repeats": repeats }))
 }
 
 /// Forgets what closed views left in the registry, then draws: the frame the
@@ -151,17 +213,9 @@ pub fn esegui(cmd: &Value, f: &mut impl Finestra) -> Result<Value, String> {
             if keys.is_empty() || keys.len() > MAX_KEYS {
                 return Err(format!("prova key: between 1 and {MAX_KEYS} keys, got {}", keys.len()));
             }
-            // Keystroke::parse wants a static string since v0.1.20: dynamic input goes through parse_with_os.
-            let os = if cfg!(target_os = "macos") {
-                gpui::OperatingSystem::Mac
-            } else if cfg!(target_os = "windows") {
-                gpui::OperatingSystem::Windows
-            } else {
-                gpui::OperatingSystem::Linux
-            };
             let mut parsed = Vec::new();
             for key in &keys {
-                parsed.push(Keystroke::parse_with_os(key, os).map_err(|e| format!("prova key: {key:?} is not a key: {e}"))?);
+                parsed.push(tasto(key)?);
             }
             ridisegna(f)?;
             let mut handled = Vec::new();
@@ -220,7 +274,7 @@ pub fn esegui(cmd: &Value, f: &mut impl Finestra) -> Result<Value, String> {
             clic(f, at, if right { MouseButton::Right } else { MouseButton::Left })?;
             json!({ "x": f32::from(at.x), "y": f32::from(at.y), "under": under, "button": if right { "right" } else { "left" } })
         }
-        other => return Err(format!("prova: expected elements, key, type or click, got {other:?}")),
+        other => return Err(format!("prova: expected elements, key, hold, type or click, got {other:?}")),
     };
     // Dirty on the way out: the next frame, and the next `shot`, show the result.
     f.con(|window, _| window.refresh())?;
@@ -249,11 +303,15 @@ pub fn richiesta(args: &[String]) -> Result<Value, String> {
     let flag = |name: &str| args.iter().any(|a| a == name);
     let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
     let Some(verbo) = args.first().map(String::as_str) else {
-        return Err("prova: expected elements, key, type or click".into());
+        return Err("prova: expected elements, key, hold, type or click".into());
     };
     Ok(match verbo {
         "elements" => json!({ "verbo": "elements", "id": value("--id"), "prefix": value("--prefix") }),
         "key" if args.len() > 1 => json!({ "verbo": "key", "keys": &args[1..] }),
+        "hold" if args.len() == 3 => match args[2].parse::<u64>() {
+            Ok(ms) => json!({ "verbo": "hold", "key": args[1], "ms": ms }),
+            Err(_) => return Err("prova hold: <key> <ms>".into()),
+        },
         "type" if args.len() == 2 => json!({ "verbo": "type", "text": args[1] }),
         "click" => {
             let rest: Vec<&String> = args[1..].iter().filter(|a| *a != "--right").collect();
@@ -413,7 +471,23 @@ export default class extends View {
         assert_eq!(s(&["type", "ciao a tutti"]).unwrap()["text"], "ciao a tutti");
         assert!(s(&["click", "dieci", "20"]).is_err());
         assert!(s(&["key"]).is_err());
+        assert_eq!(s(&["hold", "space", "3000"]).unwrap(), json!({ "verbo": "hold", "key": "space", "ms": 3000 }));
+        assert!(s(&["hold", "space"]).is_err());
         assert!(s(&["quit"]).is_err());
+    }
+
+    #[test]
+    fn a_held_key_presses_repeats_and_releases() {
+        let eventi = tenuta("space", 300).unwrap();
+        let visti: Vec<(u64, &str)> = eventi.iter().map(|(at, e)| (*at, match e {
+            PlatformInput::KeyDown(e) if e.keystroke.key != "space" => "another key",
+            PlatformInput::KeyDown(e) if e.is_held => "repeat",
+            PlatformInput::KeyDown(_) => "press",
+            PlatformInput::KeyUp(_) => "release",
+            _ => "something else",
+        })).collect();
+        assert_eq!(visti, vec![(0, "press"), (225, "repeat"), (255, "repeat"), (285, "repeat"), (300, "release")]);
+        assert!(tenuta("space", MAX_HOLD + 1).is_err() && tenuta("space", 0).is_err() && tenuta("non-un-tasto-x", 300).is_err());
     }
 
     #[gpui::test]

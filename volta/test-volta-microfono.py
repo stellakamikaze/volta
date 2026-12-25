@@ -339,5 +339,171 @@ for nome, ok in PONTE:
     if not ok:
         rossi += 1
         print("ROSSO ponte, %s" % nome)
-print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA) + 2 + 4 + len(PONTE), rossi))
+
+# #6659: gli spazi della barra tenuta li scrive `barra` sull'altra macchina, con un ritmo suo. Il core finto
+# parla come `hc connect` e annota ogni frame verso il terminale: ora, tipo, byte.
+CORE = r"""
+import json, os, struct, sys, time
+diario, senza = open(sys.argv[1], 'a', buffering=1), sys.argv[2:]
+sys.stdin.readline()
+print(json.dumps({'id': 0, 'result': {'framed': True}}), flush=True)
+def frame(c, k, b):
+    sys.stdout.buffer.write(struct.pack('<IBI', c, k, len(b)) + b); sys.stdout.buffer.flush()
+while True:
+    h = sys.stdin.buffer.read(9)
+    if len(h) < 9: break
+    c, k, n = struct.unpack('<IBI', h)
+    b = sys.stdin.buffer.read(n)
+    if c:
+        diario.write('%f %d %s\n' % (time.monotonic(), k, b.hex() or '-'))
+        continue
+    d = json.loads(b)
+    if 'terminale' in senza:
+        frame(0, 0, json.dumps({'id': d['id'], 'error': {'code': -32000}}).encode()); continue
+    diario.write('%f rpc %s %s %s\n' % (time.monotonic(), d['method'], d['params']['terminal'], d['params'].get('cols')))
+    r = {'cols': 101, 'rows': 31} if d['method'] == 'terminal.get' else {'channel': 7, 'automatic_input': 'automatico' not in senza}
+    frame(0, 0, json.dumps({'id': d['id'], 'result': r}).encode())
+    if d['method'] == 'terminal.attach': frame(7, 0, b'schermo')
+"""
+SCRIPT_MIC = str(QUI / "arturo/mods/arturo/volta_microfono.py")
+RITMO = []
+
+
+def frames(diario: Path) -> list:
+    """[(ora, tipo, dati)] dei frame verso il terminale."""
+    righe = [r.split() for r in diario.read_text().splitlines()] if diario.exists() else []
+    return [(float(r[0]), int(r[1]), "" if r[2] == "-" else r[2]) for r in righe if r[1] != "rpc"]
+
+
+def spazi(diario: Path) -> list:
+    return [(o, k) for o, k, b in frames(diario) if b == "20" and k in (0, 6)]
+
+
+def argv_core(diario: Path, *senza: str) -> str:
+    return json.dumps([sys.executable, "-u", "-c", CORE, str(diario), *senza])
+
+
+with tempfile.TemporaryDirectory(dir="/tmp") as d:
+    d = Path(d)
+
+    def barra(diario: Path, *senza: str):
+        return subprocess.Popen([sys.executable, SCRIPT_MIC, "barra"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                env=dict(os.environ, VOLTA_MIC_HC=argv_core(diario, *senza)))
+
+    def scrivi(p, riga: bytes) -> None:
+        p.stdin.write(riga)
+        p.stdin.flush()
+
+    f = d / "uno"
+    p = barra(f)
+    RITMO.append(("barra risponde attivo", json.loads(p.stdout.readline() or b"{}").get("esito") == "attivo"))
+    scrivi(p, b"1 ../altro\n1\n0\n")
+    time.sleep(0.3)
+    RITMO.append(("un terminale scritto male non si tocca", not f.exists() or not f.read_text()))
+    # le righe arrivano come da una rete che trema: una, poi niente per 400 ms, poi tre insieme
+    for attesa, riga in ((0, b"1 t21\n"), (0.4, b"1 t21\n1 t21\n1 t21\n"), (0.4, b"1 t21\n"), (0.2, b"0\n")):
+        time.sleep(attesa)
+        scrivi(p, riga)
+    aspetta(lambda: any(k == 2 for _, k, _ in frames(f)), 3)
+    visti = spazi(f)
+    buchi = [b[0] - a[0] for a, b in zip(visti, visti[1:])]
+    RITMO.append(("gli spazi escono a ritmo anche con le righe a gruppi (%d, buco massimo %.0f ms)" % (len(visti), 1000 * max(buchi or [9])),
+                  len(visti) >= 12 and max(buchi) < 0.15))
+    RITMO.append(("spazi come input automatico, e l'aggancio ha la misura del terminale",
+                  {k for _, k in visti} == {6} and "terminal.attach t21 101" in f.read_text()))
+    time.sleep(0.2)
+    RITMO.append(("rilascio: gli spazi smettono e il canale si chiude", len(spazi(f)) == len(visti) and frames(f)[-1][1] == 2))
+    scrivi(p, b"1 t21\n")
+    chiusi = [k for _, k, _ in frames(f)].count(2)
+    RITMO.append(("rilascio perso: senza notizie gli spazi smettono", aspetta(lambda: len(spazi(f)) > len(visti), 2)
+                  and aspetta(lambda: [k for _, k, _ in frames(f)].count(2) > chiusi, 4)))
+    p.stdin.close()
+    try:
+        RITMO.append(("chiuso il collegamento barra esce", p.wait(timeout=5) == 0))
+    except subprocess.TimeoutExpired:
+        p.kill()
+        RITMO.append(("chiuso il collegamento barra esce", False))
+
+    f = d / "due"
+    p = barra(f, "automatico")
+    p.stdout.readline()
+    scrivi(p, b"1 t21\n")
+    RITMO.append(("un core senza input automatico riceve tasti", aspetta(lambda: {k for _, k in spazi(f)} == {0}, 3)))
+    p.kill()
+
+    p = barra(d / "tre", "terminale")
+    p.stdout.readline()
+    scrivi(p, b"1 t21\n")
+    try:
+        RITMO.append(("terminale che non si aggancia: barra esce, e le ripetizioni tornano a Volta", p.wait(timeout=5) == 1))
+    except subprocess.TimeoutExpired:
+        p.kill()
+        RITMO.append(("terminale che non si aggancia: barra esce, e le ripetizioni tornano a Volta", False))
+
+    # il giro intero: socket della barra → ponte → `barra` → core finto
+    cache_r, f, avvii = d / "c", d / "quattro", d / "avvii"
+    cache_r.mkdir()
+    (cache_r / "microfono-rinnovo").write_text("x", encoding="utf-8")
+    segno, ritmo_f, pronto = d / "pid", cache_r / "microfono.ritmo", cache_r / "microfono.pronto"
+    ponte = subprocess.Popen([sys.executable, SCRIPT_MIC, "ponte", "finto"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             env=dict(os.environ, VOLTA_CACHE=str(cache_r), VOLTA_MIC_HC=argv_core(f),
+                                      VOLTA_MIC_CATTURA=json.dumps([sys.executable, "-c", FINTA, str(avvii)]),
+                                      VOLTA_MIC_SSH=json.dumps(["/bin/sh", "-c", "cat > /dev/null"]),
+                                      VOLTA_MIC_SSH_BARRA=json.dumps(["/bin/sh", "-c", 'echo $$ > "$0"; exec "$@"', str(segno),
+                                                                      sys.executable, SCRIPT_MIC, "barra"])))
+    s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+
+    def tieni_r(msg: bytes, secondi: float, basta=lambda: False) -> float:
+        """Manda `msg` come le ripetizioni, per `secondi` o finché `basta()`; torna l'ora in cui è nato
+        microfono.pronto (0 se mai). L'ora è quella del file: letta quando il ciclo se ne accorge, su un Mac
+        carico arriva dopo il primo spazio e il caso cade per niente."""
+        fino = time.monotonic() + secondi
+        while time.monotonic() < fino and not basta():
+            s.sendto(msg, str(cache_r / "microfono.sock"))
+            time.sleep(0.03)
+        try:
+            return pronto.stat().st_mtime - time.time() + time.monotonic()
+        except OSError:
+            return 0.0
+    try:
+        RITMO.append(("il ponte lancia barra e crea microfono.ritmo", aspetta(ritmo_f.exists, 10)))
+        tieni_r(b"1", 0.5)
+        s.sendto(b"0", str(cache_r / "microfono.sock"))
+        RITMO.append(("una Volta di prima (`1` senza terminale) non fa scrivere spazi di là", not spazi(f)))
+        # la cattura di prima è chiusa: se è lenta a partire microfono.pronto non c'è ancora, e la barra dopo la riuserebbe
+        time.sleep(0.6)   # CODA, 0,4 s, più il giro del ponte
+        aspetta(lambda: not pronto.exists() and not any(vivo_pid(int(x)) for x in (avvii.read_text() if avvii.exists() else "").split()), 5)
+        # la barra resta giù finché di là sono usciti cinque spazi: con un secondo fisso, sul Mac di GitHub gli
+        # avvii della cattura e di `hc connect` lo consumavano quasi tutto (25/12/2026)
+        inizio = time.monotonic()
+        audio_da = tieni_r(b"1 t21", 15, lambda: len(spazi(f)) >= 5 and pronto.exists())
+        s.sendto(b"0", str(cache_r / "microfono.sock"))
+        rilascio = time.monotonic()
+        aspetta(lambda: any(k == 2 for _, k, _ in frames(f)), 3)
+        visti = spazi(f)
+        # dopo ATTESA_AUDIO (1,5 s) gli spazi partono anche senza audio: una cattura più lenta di così non è un errore
+        primo = visti[0][0] - inizio if visti else -1
+        RITMO.append(("barra tenuta: gli spazi escono di là, e solo quando l'audio passa (attesi almeno 5 spazi, il primo dopo "
+                      "l'audio o dopo 1,5 s; avuti %d, il primo a %.2f s, l'audio a %.2f s)" % (len(visti), primo, audio_da - inizio if audio_da else -1),
+                      len(visti) >= 5 and bool(audio_da) and primo > min(audio_da - inizio, 1.5) - 0.02))
+        time.sleep(0.3)
+        # senza lo `0` si fermerebbero da soli, ma SENZA_NOTIZIE secondi dopo
+        RITMO.append(("al rilascio il ponte ferma gli spazi di là", bool(visti) and len(spazi(f)) == len(visti) and visti[-1][0] < rilascio + 1))
+        os.kill(int(segno.read_text()), 9)
+        RITMO.append(("barra morta: microfono.ritmo sparisce, e le ripetizioni tornano a Volta",
+                      aspetta(lambda: not ritmo_f.exists(), 3) and ponte.poll() is None))
+    except (OSError, ValueError) as e:
+        RITMO.append(("il giro intero: %s" % e, False))
+    finally:
+        ponte.terminate()
+        try:
+            ponte.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            ponte.kill()
+        s.close()
+for nome, ok in RITMO:
+    if not ok:
+        rossi += 1
+        print("ROSSO ritmo della barra, %s" % nome)
+print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA) + 2 + 4 + len(PONTE) + len(RITMO), rossi))
 sys.exit(1 if rossi else 0)
