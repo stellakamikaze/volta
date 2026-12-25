@@ -4,16 +4,15 @@
 // Staccato da dati.js il 27/11/2026 (#5585): dati.js resta la base (config, schede, registro, pausa) e non
 // importa da qui.
 
-import { exec, readTextFile, home, hc, spaces, agents, run, notify, shared, setShared, terminals, focused } from "herdr";
-import { ETICHETTA, macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, suaScheda, unaPerConversazione, titoloFork, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, slug, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, daAgganciare, gruppi, visibili, tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, testoObiettivo, promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, sa, normalizza, senzaArturo, GUARDATA } from "./sessioni.js";
-import { SPAZIO_LIBERO, altreMacchine, annota, arturo, cacheVolta, canonico, chiudiSchede, comando, config, dove, elencoVolta, esito, ioQui, libero, mostra, nomeMacchina, nuda, pausa, prima, registra, richiesta, schedaAgganciata, schedeDi, schedeDiClaude, spazio, spazioOvunque, statoAgganciata, trovaProgetti } from "./dati.js";
+import { exec, home, hc, spaces, agents, run, notify, shared, setShared, terminals, focused } from "herdr";
+import { ETICHETTA, macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, suaScheda, unaPerConversazione, titoloFork, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, slug, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, daAgganciare, gruppi, visibili, tettoDi, entroDi, servizioAcceso, claudeDavanti, testoTodo, testoObiettivo, promptCompito, avvisoCompito, avvisoAttesa, nomeProgetto as nomeProgettoDi, sa, senzaArturo, GUARDATA } from "./sessioni.js";
+import { SPAZIO_LIBERO, altreMacchine, annota, arturo, canonico, chiudiSchede, comando, config, dove, elencoVolta, esito, ioQui, libero, mostra, nomeMacchina, nuda, pausa, prima, registra, richiesta, schedaAgganciata, schedeDi, schedeDiClaude, spazio, spazioOvunque, statoAgganciata, trovaProgetti } from "./dati.js";
 
-// La sessione agganciata nella scheda `g` come la elenca Volta (sessioni.json in cacheVolta()), o null.
-// Lo stesso id su due macchine (#5634): decide la scheda (etichetta e argv), poi la copia che non è ferma.
+// La sessione agganciata nella scheda `g` (schedaAgganciata di dati.js) come la elenca Volta, o null: per macchina e
+// id (#6911). Se la scheda non dice la macchina decide l'argv, poi la copia che non è ferma (#5634).
 async function sessioneDi(g) {
   try {
-    const d = normalizza(JSON.parse((await readTextFile(`${cacheVolta()}/sessioni.json`)) ?? "{}"));
-    const l = d.sessioni.filter((x) => x?.id === g.id && Array.isArray(x.attach));
+    const l = (await elencoVolta()).sessioni.filter((x) => (g.host ? chiaveSessione(x) === `${g.host}:${g.id}` : x?.id === g.id) && Array.isArray(x.attach));
     if (l.length < 2) return l[0] ?? null;
     const t = terminals().find((x) => x.address === g.terminal);
     const sua = t ? l.find((x) => suaScheda(t, x, true)) : null;
@@ -116,7 +115,7 @@ async function apriSpazio(nome, todoScelto) {
       run("tab.select", { id: g.tab });
       if (statoAgganciata(g) === "blocked") return ferma("La sessione aspetta una tua risposta", "Rispondi nella sessione, poi riprova.");
       // la scheda di una sessione appena nata: il testo scritto prima che Claude compaia può perdersi
-      if (nuove.some((n) => n.id === g.id)) await aspettaDavanti(g.terminal);
+      if (nuove.some((n) => n.id === g.id && (!g.host || (n.host ?? "qui") === g.host))) await aspettaDavanti(g.terminal);
       if (await tornataShell(g)) return { errore: "la sessione era chiusa" };
       const r = await hc(["send", g.terminal, testo]);
       if (r.code !== 0) return nonScritto(r, "Se aspetta una tua risposta, rispondi nella sessione e riprova.");

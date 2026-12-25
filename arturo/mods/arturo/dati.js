@@ -579,7 +579,8 @@ export async function sessioniVolta() {
   return (await elencoVolta()).sessioni;
 }
 
-// L'elenco intero di Volta ({ macchine, sessioni }): le macchine portano `nascita` quando non fanno
+// L'elenco intero di Volta ({ macchine, sessioni }), l'unica lettura del file (#6911) oltre a quella della barra (leggi
+// di volta.js, che lo tiene in memoria e lo rilegge quando cambia): le macchine portano `nascita` quando non fanno
 // partire sessioni (riparteAlClic di sessioni.js). Vuoto se il file non si legge.
 export async function elencoVolta() {
   try {

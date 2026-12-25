@@ -1199,13 +1199,6 @@ export class Volta {
     this.davantiScritto = j;
     if (JSON.stringify(v) !== JSON.stringify(shared("arturo.volta.davanti") ?? null)) setShared("arturo.volta.davanti", v);
   }
-
-  // La sessione `id` come la vede l'elenco: dopo uno spostamento lo stesso id c'è su due macchine, e vale
-  // la copia che l'elenco mostra. Una chiave macchina:id (i comandi di Volta dal 14/11, #5643) passa da trovaId, che
-  // la cerca per chiave.
-  vistaId(id) {
-    return (this.vis()?.sessioni ?? []).find((x) => x.id === id) ?? this.trovaId(id);
-  }
 }
 Object.assign(Volta.prototype, congedo);
 Object.assign(Volta.prototype, codasposta);

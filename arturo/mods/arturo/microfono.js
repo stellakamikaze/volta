@@ -5,7 +5,7 @@
 // spaziatrice tenuta premuta resta quella di Claude Code. Qui stanno solo le decisioni, senza Herdr:
 // a chi va il ponte, quando accenderlo e spegnerlo, cosa dice la riga.
 
-import { macchinaIndirizzo, sessioneDi, sshDi } from "./sessioni.js";
+import { macchinaIndirizzo, sessioneDi } from "./sessioni.js";
 
 // Ogni quanto il ponte acceso va rinnovato (volta_microfono.py lo chiude dopo 100 s senza rinnovo),
 // ogni quanto si richiede lo stato mentre si collega, e quanto resta acceso dopo che il fuoco è
@@ -18,8 +18,8 @@ export const TENUTA = 60000;
 // una sessione di un'altra macchina, altrimenti null. La sessione della scheda la dice sessioneDi di sessioni.js:
 // l'interattiva che ci gira, poi l'etichetta, poi l'argv. Fino al 25/12/2026 qui c'era una regola a parte (#5644).
 // La scheda sta in questo core e passa da ssh, oppure nel core di quella macchina ("studio/t21", #5802) e aggancia in
-// locale: il ponte serve lo stesso, perché Claude registra dalla macchina dove gira. Una scheda di là che passa da
-// ssh va su una terza macchina, e non è nostra.
+// locale: il ponte serve lo stesso, perché Claude registra dalla macchina dove gira. Una scheda di là che mostra
+// una sessione di una terza macchina non è nostra.
 // `target` è il nome che ssh usa già per l'aggancio (argv_attach di volta_sonda.py: ssh, -t, target, claude, attach, id).
 // Una macchina Windows non ha il ricevitore (niente microfono virtuale, e la sua shell ssh è PowerShell):
 // si riconosce dal percorso di claude nell'argv, e il ponte non parte invece di dare un errore a ogni giro.
@@ -27,7 +27,6 @@ export const TENUTA = 60000;
 export function bersaglio(terminale, sessioni) {
   if (typeof terminale?.address !== "string") return null;
   const remota = macchinaIndirizzo(terminale.address);
-  if (remota && sshDi(terminale.argv)) return null;
   const s = sessioneDi(terminale, sessioni);
   if (!s || s.questa || !Array.isArray(s.attach) || (remota && s.host !== remota)) return null;
   const a = s.attach;

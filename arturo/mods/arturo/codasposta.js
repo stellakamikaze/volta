@@ -30,7 +30,7 @@ export const codasposta = {
   // avviso dice com'è andata. `zitto`: niente avvisi per la singola sessione (Sposta tutto ne dà uno).
   // true se la sessione è entrata in coda.
   spostaId(macchina, id, cx, zitto = false) {
-    const s = this.vistaId(id);
+    const s = this.trovaId(id);
     if (!s) return false;
     const no = nonSiSposta(s) ?? ((s.host ?? "qui") === macchina ? `È già su ${nomeMacchina(macchina)}.` : null);
     if (no) {

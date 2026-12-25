@@ -75,7 +75,7 @@ export const vista = {
     if (!a) return notify({ title: "Questo comando qui non c'è", body: voci.length ? `Su questa sessione: ${voci.map((x) => x.testo).join(", ")}.` : "Questa sessione si apre e basta.", level: "warning" });
     if (verbo in CAMBIA) return this.chiedi(s, CAMBIA[verbo]);
     // Sposta su… del menu: il popup delle macchine (sposta.js), per la copia che l'elenco mostra.
-    if (verbo === "sposta") return apriSposta(perSposta(this.vistaId(id) ?? s));
+    if (verbo === "sposta") return apriSposta(perSposta(s));
     if (verbo === "riprendi") return apriSposta(perSposta(s), "riprendi");
     if (SOLO_MENU.has(verbo)) return this.fare(s, a, cx);
     this.menu = chiave(s);
