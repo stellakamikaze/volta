@@ -1538,7 +1538,7 @@ def scenario_scelta(b: Banco) -> None:
 # questo Mac: "gabbiano" finiva sotto il bordo, dove `prova elements` non vede le righe (S9-S11 rossi nel giro intero
 # del 13/12/2026, verdi da soli).
 GRUPPO = "aaa-gabbiano"
-GRUPPO_TITOLO = "Gabbiani in volo"   # il nome che S9 scrive dal titolo in alto (#6967)
+GRUPPO_TITOLO = "Aaa gabbiani in volo"   # lo scrive S9 (#6967); resta primo in ordine alfabetico: S13 cerca lì la sua riga
 GRUPPO_ID = {k: "pv%s6710" % k for k in ("A", "B", "R1", "R2", "E")}
 
 
