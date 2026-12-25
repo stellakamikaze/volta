@@ -3,6 +3,7 @@
 
   python3 volta/test-volta-mod.py              VM01-VM113 sullo script vero
   python3 volta/test-volta-mod.py --parte 1/3  un terzo dei casi: la CI lancia le tre parti insieme (16/12/2026)
+  python3 volta/test-volta-mod.py --solo VM41,VM110   quei casi soli; con --avvelena, i loro veleni (#7828)
   python3 volta/test-volta-mod.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 VM01 spento senza mod_sorgente: niente clone, exit 0
@@ -5180,10 +5181,21 @@ def main() -> int:
         print("ROSSO: " + motivo)
         print(f"volta-mod: 0/{len(CASI)} casi verdi · rossi: node")
         return 1
+    solo = None
+    if "--solo" in sys.argv:
+        solo = (sys.argv + [""])[sys.argv.index("--solo") + 1].split(",")
+        ignoti = [n for n in solo if n not in CASI]
+        if ignoti or "--parte" in sys.argv:
+            print("ROSSO: --solo vuole i nomi dei casi, per esempio VM41,VM110, e non va con --parte" + (f": non conosco {', '.join(ignoti)}" if ignoti else ""))
+            return 2
     if "--avvelena" in sys.argv:
+        veleni, veleni_js = ([v for v in elenco if not solo or v[0] in solo] for elenco in (VELENI, VELENI_JS))
+        if not veleni and not veleni_js:
+            print(f"ROSSO: nessun veleno per {', '.join(solo)}")
+            return 1
         testo = SCRIPT.read_text(encoding="utf-8")
         buchi = saltati = 0
-        for caso, vecchio, nuovo in VELENI:
+        for caso, vecchio, nuovo in veleni:
             if testo.count(vecchio) != 1:
                 print(f"VELENO {caso} NON ATTACCA: il testo da rompere c'è {testo.count(vecchio)} volte: {vecchio[:60]}")
                 buchi += 1
@@ -5211,7 +5223,7 @@ def main() -> int:
                 buchi += 1
         global MOD_JS
         vero = MOD_JS
-        for caso, nome, vecchio, nuovo in VELENI_JS:
+        for caso, nome, vecchio, nuovo in veleni_js:
             js = (vero / nome).read_text(encoding="utf-8")
             if js.count(vecchio) != 1:
                 print(f"VELENO {caso} NON ATTACCA: in {nome} il testo da rompere c'è {js.count(vecchio)} volte: {vecchio[:60]}")
@@ -5232,10 +5244,10 @@ def main() -> int:
             else:
                 print(f"VELENO {caso} VERDE: il caso non vede la rottura in {nome}: {vecchio[:60]}")
                 buchi += 1
-        tutti = len(VELENI) + len(VELENI_JS) - saltati
+        tutti = len(veleni) + len(veleni_js) - saltati
         print(f"veleni: {tutti - buchi}/{tutti} rossi" + (f" · {saltati} saltati qui" if saltati else ""))
         return 1 if buchi else 0
-    casi, parte = CASI, ""
+    casi, parte = [n for n in CASI if not solo or n in solo], ""
     if "--parte" in sys.argv:
         m = re.fullmatch(r"([1-9]\d*)/([1-9]\d*)", (sys.argv + [""])[sys.argv.index("--parte") + 1])
         if not m or int(m[1]) > int(m[2]):

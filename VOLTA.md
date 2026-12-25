@@ -734,7 +734,8 @@ mano, un passo alla volta: `prepara`, `lancia`, `passo <argomenti di herdr-app>`
   la prova non vale. S6 semina `airone-vecchio` e `airone`, con la cartella degli handoff di `airone-vecchio`
   collegata ad `airone-archivio`: il clic su Unisci deve far nascere la sessione che ripara in `airone`, e la
   riga dire "Arturo la ripara" (`dp-ripara-<chiave>`). La chiave `volta` punta a `volta/sonda-finta.py`: una nascita diventa una riga di
-  `<corsa>/nascite.jsonl`, l'elenco passa alla sonda vera, ogni altro gesto è rifiutato. Le chiamate stanno in
+  `<corsa>/nascite.jsonl`, dell'elenco restano le macchine della sonda vera e le sole sessioni finte (#7828: quelle vere
+  mandavano avvisi loro, e i loro titoli finivano negli scatti), ogni altro gesto è rifiutato. Le chiamate stanno in
   `<corsa>/arturo.jsonl` e `<corsa>/sonda.jsonl`. A fine `tutto` lo script controlla che la HOME vera sia
   uguale a prima.
 
@@ -748,9 +749,10 @@ mano, un passo alla volta: `prepara`, `lancia`, `passo <argomenti di herdr-app>`
   sul bundle di prova, che poi sparisce.
 - `hc server status` accende un core spento: lo stato del core di prova (`HC_SESSION=hzp-dalvero`) si legge
   dai processi.
-- Una corsa alla volta (`corsa.json`) e un comando alla volta (`lucchetto`). Con `--attendi 900` un comando che apre
-  una corsa aspetta il suo turno invece di uscire con 2: serve quando più sessioni provano insieme (#7822). La pulizia gira sempre: in
-  `finally`, e su SIGINT e SIGTERM.
+- Una corsa alla volta (`corsa.json`) e un comando alla volta (`lucchetto`). Con `--attendi 3000` un comando che apre
+  una corsa si mette in fila invece di uscire con 2: serve quando più sessioni provano insieme (#7822). La fila va in
+  ordine di arrivo (`fila/`, un biglietto per chi aspetta, #7828), e chi arriva senza `--attendi` non la salta. La
+  pulizia gira sempre: in `finally`, e su SIGINT e SIGTERM.
 - La finestra risponde prima di avere caricato l'elenco: uno scenario aspetta l'elemento che gli serve
   (`c_e`, `aspetta` di `Banco`) e giudica dagli effetti (file, registri), non dal disegno.
 - Uno scenario nuovo entra in `SCENARI` con almeno un veleno in `VELENI`; il testo da rompere sta una volta

@@ -33,8 +33,9 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
   python3 volta/prova-dal-vero.py finta                              le quattro prove della casa finta, senza finestra
   python3 volta/prova-dal-vero.py resti                              processi e cartelle di prova rimasti
 
-  --attendi 900   con ogni comando che apre una corsa (prepara, fumo, tutto, avvelena, finta): se un'altra
-                  sessione sta provando, aspetta il suo turno fino a 900 secondi invece di uscire con 2
+  --attendi 3000  con ogni comando che apre una corsa (prepara, fumo, tutto, avvelena, finta): se un'altra
+                  sessione sta provando, si mette in fila e aspetta fino a 3000 secondi invece di uscire con 2. La
+                  fila va in ordine di arrivo, e chi arriva senza --attendi non la salta (#7828)
 
 Dove sta tutto: ~/.cache/prova-dal-vero/<corsa>/ (app = la casa, base = dove nascono le sessioni, lavoro = la
 cartella di lavoro, Volta Prova.app = il bundle, home = la HOME finta di Arturo, finti = arturo-finto.py e
@@ -43,7 +44,8 @@ sonda-finta.py). Alla chiusura resta solo ~/.cache/prova-dal-vero/esiti/.
 La casa finta: la finestra di prova non parla con l'Arturo della persona. In arturo.json la chiave `arturo`
 punta ad arturo-finto.py, che lancia una copia di Arturo con HOME = <corsa>/home; lì ci sono due progetti
 doppioni, fenice-vecchia e fenice, con todo, handoff e schede. La chiave `volta` punta a sonda-finta.py: una
-nascita diventa una riga di <corsa>/nascite.jsonl, l'elenco passa alla sonda vera, ogni altro gesto è rifiutato.
+nascita diventa una riga di <corsa>/nascite.jsonl, l'elenco ha le macchine della sonda vera e le sole sessioni finte
+(#7828), ogni altro gesto è rifiutato.
 Gli argomenti di ogni chiamata stanno in <corsa>/arturo.jsonl e <corsa>/sonda.jsonl.
 
 Regole:
@@ -77,6 +79,7 @@ RADICE = CASA / ".cache" / "prova-dal-vero"
 ESITI = RADICE / "esiti"
 CORSA = RADICE / "corsa.json"
 LUCCHETTO = RADICE / "lucchetto"
+FILA = RADICE / "fila"   # un biglietto per ogni prova che aspetta: <ora in ns>-<pid>
 BUILD = CASA / ".cache" / "prova-dal-vero-build" / "herdr-app-prova"
 INSTALLATA = CASA / "Applications" / "Volta.app"
 CASA_VERA = CASA / ".config" / "herdr-app"
@@ -235,7 +238,7 @@ def resti() -> dict:
     """Cosa è rimasto di una prova: processi e cartelle. Vuoto = pulito."""
     cartelle = []
     if RADICE.is_dir():
-        cartelle = [str(p) for p in sorted(RADICE.iterdir()) if p.name not in (ESITI.name, LUCCHETTO.name)]
+        cartelle = [str(p) for p in sorted(RADICE.iterdir()) if p.name not in (ESITI.name, LUCCHETTO.name, FILA.name)]
     if STATO_CORE.exists():
         cartelle.append(str(STATO_CORE))
     return {"processi": [{"pid": pid, "comando": cmd[:160]} for pid, cmd in di_prova()], "cartelle": cartelle}
@@ -270,31 +273,68 @@ class Lucchetto:
             pass
 
 
-class Turno:
-    """Il lucchetto, aspettando fino a `attendi` secondi che un'altra sessione finisca (#7822): si aspetta sia il suo
-    comando sia la sua corsa aperta passo per passo, che fra un comando e l'altro non ha lucchetto. Con 0 non aspetta."""
+def in_fila() -> list:
+    """I biglietti di chi aspetta il turno, dal primo arrivato. Quello di un processo morto si toglie."""
+    vivi = []
+    for p in sorted(FILA.iterdir()) if FILA.is_dir() else []:
+        pid = p.name.rpartition("-")[2]
+        if pid.isdigit() and vivo(int(pid)):
+            vivi.append(p.name)
+        else:
+            p.unlink(missing_ok=True)
+    return vivi
 
-    def __init__(self, attendi: float = 0, pausa: float = 2):
-        self.attendi, self.pausa, self.mio, self.lucchetto = attendi, pausa, False, Lucchetto()
+
+class Turno:
+    """Il lucchetto. Chi apre una corsa (`apre`) entra solo se nessuna altra è aperta e nessuno è arrivato prima, e
+    aspetta fino a `attendi` secondi (#7822) in ordine di arrivo (#7828): si aspetta sia il comando di un'altra sessione
+    sia la sua corsa aperta passo per passo, che fra un comando e l'altro non ha lucchetto. Gli altri comandi (lancia,
+    passo, chiudi) sono di chi ha già la corsa: niente fila."""
+
+    def __init__(self, attendi: float = 0, pausa: float = 2, apre: bool = True):
+        self.attendi, self.pausa, self.apre, self.mio, self.lucchetto = attendi, pausa, apre, False, Lucchetto()
+
+    def impedito(self, biglietto: str) -> str | None:
+        """Perché non tocca ancora a noi, o None."""
+        c = leggi_corsa()
+        if c:
+            return "c'è già una corsa aperta alle %s (%s): se chi l'ha aperta non lavora più, lancia `chiudi`" % (c.get("nata"), c.get("cartella"))
+        prima = [b for b in in_fila() if b < biglietto]
+        return "prima di questa ci sono %d prove in fila" % len(prima) if len(prima) > 1 else "prima di questa c'è una prova in fila" if prima else None
 
     def __enter__(self):
-        fine, detto = time.time() + self.attendi, False
+        if not self.apre:
+            self.lucchetto.__enter__()
+            self.mio = True
+            return self
+        FILA.mkdir(parents=True, exist_ok=True)
+        biglietto = "%020d-%d" % (time.time_ns(), os.getpid())
+        (FILA / biglietto).touch()
+        try:
+            return self.aspetta(biglietto)
+        finally:
+            (FILA / biglietto).unlink(missing_ok=True)
+
+    def aspetta(self, biglietto: str):
+        fine, detto = time.time() + self.attendi, None
         while True:
-            try:
-                self.lucchetto.__enter__()
-                self.mio = True
-                c = leggi_corsa() if self.attendi else None
-                if not c:
-                    return self
-                motivo = "c'è una corsa aperta alle %s (%s): se chi l'ha aperta non lavora più, lancia `chiudi`" % (c.get("nata"), c.get("cartella"))
-                self.__exit__()
-            except Errore as e:
-                motivo = str(e)
+            # si guarda prima senza lucchetto: chi aspetta non lo toglie ai comandi di chi ha la corsa aperta
+            motivo = self.impedito(biglietto)
+            if not motivo:
+                try:
+                    self.lucchetto.__enter__()
+                    self.mio = True
+                    motivo = self.impedito(biglietto)
+                    if not motivo:
+                        return self
+                    self.__exit__()
+                except Errore as e:
+                    motivo = str(e)
             if time.time() >= fine:
                 raise Errore(motivo)
-            if not detto:
+            if motivo != detto:
                 print("PROVA DAL VERO: aspetto il turno, %s" % motivo, file=sys.stderr, flush=True)
-                detto = True
+                detto = motivo
             time.sleep(self.pausa)
 
     def __exit__(self, *_):
@@ -647,7 +687,7 @@ def chiudi() -> dict:
     # Una corsa rotta prima di scrivere corsa.json: le sue cartelle hanno il nome di una data.
     if RADICE.is_dir():
         for p in RADICE.iterdir():
-            if p.is_dir() and p.name != ESITI.name:
+            if p.is_dir() and p.name not in (ESITI.name, FILA.name):
                 guardia(p)
                 shutil.rmtree(p, ignore_errors=True)
     CORSA.unlink(missing_ok=True)
@@ -812,7 +852,7 @@ def prova_involucro(c: dict) -> None:
 
 def prova_sonda(c: dict) -> None:
     """F3: una nascita diventa una riga e risponde col contratto; un gesto che agisce è rifiutato; l'elenco
-    passa alla sonda vera."""
+    ha le macchine della sonda vera e solo sessioni finte."""
     rc, out, err = sonda_finta(c, "--entro", "30", "nasci", "qui", "--progetto", VINCITORE, "--", "scrivi", "il sommario")
     d = risposta(out)
     if rc != 0 or not all(d.get(k) for k in ("id", "sessionId", "attach", "macchina")) or d.get("progetto") != VINCITORE:
@@ -834,6 +874,8 @@ def prova_sonda(c: dict) -> None:
         elenco = {}
     if rc != 0 or not isinstance(elenco.get("sessioni"), list) or not isinstance(elenco.get("macchine"), list):
         raise Errore("l'elenco non passa dalla sonda vera: codice %s, %s" % (rc, (err or out).strip()[-300:]))
+    if [s.get("id") for s in elenco["sessioni"]] != [d["id"]]:
+        raise Errore("nell'elenco ci sono %d sessioni che la prova non ha fatto nascere" % (len(elenco["sessioni"]) - 1))
     esiti = [(r.get("verbo"), r.get("esito")) for r in righe(c["sonda_log"])]
     if esiti.count(("nasci", "finta")) != 1 or esiti.count(("volta", "passata alla sonda vera")) != 1 or sum(1 for _v, e in esiti if e == "rifiutato") != 6:
         raise Errore("sonda.jsonl non racconta le chiamate: %s" % esiti)
@@ -1489,7 +1531,7 @@ def scenario_scelta(b: Banco) -> None:
 
 # Il progetto di S9 (#6686, #6710): nuovo, perché fenice ha già le sessioni di S1 e S7. Le sessioni finte
 # stanno in nascite.jsonl col campo `sessione`: qui A e B, R1 e R2 di Torre, E in errore.
-# Il nome comincia per "aaa" perché la colonna per progetto è in ordine alfabetico e tiene anche le sessioni vere di
+# Il nome comincia per "aaa" perché la colonna per progetto è in ordine alfabetico e teneva anche le sessioni vere di
 # questo Mac: "gabbiano" finiva sotto il bordo, dove `prova elements` non vede le righe (S9-S11 rossi nel giro intero
 # del 13/12/2026, verdi da soli).
 GRUPPO = "aaa-gabbiano"
@@ -2229,6 +2271,10 @@ def avvelena(app: str = "build", solo: list | None = None) -> dict:
     return fatto
 
 
+# I comandi che aprono una corsa: aspettano il turno. Gli altri lavorano sulla corsa già aperta.
+APRONO = ("prepara", "fumo", "tutto", "avvelena", "--avvelena", "finta")
+
+
 def _segnale(numero, _quadro):
     raise KeyboardInterrupt("segnale %s" % numero)
 
@@ -2259,12 +2305,12 @@ def main(argv: list) -> int:
         except (IndexError, ValueError):
             attendi = -1
         resto = resto[:i] + resto[i + 2:]
-        if attendi < 0 or verbo not in ("prepara", "fumo", "tutto", "avvelena", "--avvelena", "finta"):
+        if attendi < 0 or verbo not in APRONO:
             print("PROVA DAL VERO: --attendi vuole i secondi, e vale per prepara, fumo, tutto, avvelena e finta", file=sys.stderr)
             return 2
     signal.signal(signal.SIGTERM, _segnale)
     signal.signal(signal.SIGINT, _segnale)
-    turno, entrato = Turno(attendi), False
+    turno, entrato = Turno(attendi, apre=verbo in APRONO), False
     try:
         if verbo == "resti":
             r = resti()
