@@ -31,6 +31,9 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
   python3 volta/prova-dal-vero.py finta                              le quattro prove della casa finta, senza finestra
   python3 volta/prova-dal-vero.py resti                              processi e cartelle di prova rimasti
 
+  --attendi 900   con ogni comando che apre una corsa (prepara, fumo, tutto, avvelena, finta): se un'altra
+                  sessione sta provando, aspetta il suo turno fino a 900 secondi invece di uscire con 2
+
 Dove sta tutto: ~/.cache/prova-dal-vero/<corsa>/ (app = la casa, base = dove nascono le sessioni, lavoro = la
 cartella di lavoro, Volta Prova.app = il bundle, home = la HOME finta di Arturo, finti = arturo-finto.py e
 sonda-finta.py). Alla chiusura resta solo ~/.cache/prova-dal-vero/esiti/.
@@ -262,6 +265,38 @@ class Lucchetto:
                 LUCCHETTO.unlink()
         except OSError:
             pass
+
+
+class Turno:
+    """Il lucchetto, aspettando fino a `attendi` secondi che un'altra sessione finisca (#7822): si aspetta sia il suo
+    comando sia la sua corsa aperta passo per passo, che fra un comando e l'altro non ha lucchetto. Con 0 non aspetta."""
+
+    def __init__(self, attendi: float = 0, pausa: float = 2):
+        self.attendi, self.pausa, self.mio, self.lucchetto = attendi, pausa, False, Lucchetto()
+
+    def __enter__(self):
+        fine, detto = time.time() + self.attendi, False
+        while True:
+            try:
+                self.lucchetto.__enter__()
+                self.mio = True
+                c = leggi_corsa() if self.attendi else None
+                if not c:
+                    return self
+                motivo = "c'è una corsa aperta alle %s (%s): se chi l'ha aperta non lavora più, lancia `chiudi`" % (c.get("nata"), c.get("cartella"))
+                self.__exit__()
+            except Errore as e:
+                motivo = str(e)
+            if time.time() >= fine:
+                raise Errore(motivo)
+            if not detto:
+                print("PROVA DAL VERO: aspetto il turno, %s" % motivo, file=sys.stderr, flush=True)
+                detto = True
+            time.sleep(self.pausa)
+
+    def __exit__(self, *_):
+        self.lucchetto.__exit__()
+        self.mio = False
 
 
 def leggi_corsa() -> dict | None:
@@ -2118,14 +2153,27 @@ def main(argv: list) -> int:
         if set(solo) - {s for _n, s, _f in SCENARI}:
             print("PROVA DAL VERO: --solo vuole le sigle degli scenari, come s13", file=sys.stderr)
             return 2
+    attendi = 0.0
+    if "--attendi" in resto:
+        i = resto.index("--attendi")
+        try:
+            attendi = float(resto[i + 1])
+        except (IndexError, ValueError):
+            attendi = -1
+        resto = resto[:i] + resto[i + 2:]
+        if attendi < 0 or verbo not in ("prepara", "fumo", "tutto", "avvelena", "--avvelena", "finta"):
+            print("PROVA DAL VERO: --attendi vuole i secondi, e vale per prepara, fumo, tutto, avvelena e finta", file=sys.stderr)
+            return 2
     signal.signal(signal.SIGTERM, _segnale)
     signal.signal(signal.SIGINT, _segnale)
+    turno, entrato = Turno(attendi), False
     try:
         if verbo == "resti":
             r = resti()
             print(json.dumps(r, ensure_ascii=False, indent=2))
             return 1 if r["processi"] or r["cartelle"] else 0
-        with Lucchetto():
+        with turno:
+            entrato = True
             if verbo == "prepara":
                 fuori = prepara(app)
             elif verbo == "lancia":
@@ -2164,6 +2212,12 @@ def main(argv: list) -> int:
         print("PROVA DAL VERO: %s" % e, file=sys.stderr)
         return 2
     except KeyboardInterrupt as e:
+        # Interrotta mentre aspettava il turno: la corsa aperta è di un'altra sessione e non si tocca.
+        if not entrato:
+            print("PROVA DAL VERO: interrotta (%s) mentre aspettavo il turno" % e, file=sys.stderr)
+            if turno.mio:
+                turno.__exit__()
+            return 130
         # Interrotta a metà: la corsa non resta aperta.
         print("PROVA DAL VERO: interrotta (%s), pulisco" % e, file=sys.stderr)
         try:
