@@ -2341,7 +2341,7 @@ VELENI = (
     ("s6", "doppioni.js", '  if (vista?.stato === "rifiuto" && vista.tipo === "riparabile") return { vai: true, testo: "" };\n', "", "la nascita della sessione che ripara"),
     ("s6", "operazioni.js", '  } else if (via === "ripara") {', '  } else if (false) {', "la nascita della sessione che ripara"),
     ("s7", "todo.js", "    if (codaMostrata(layout())) return TUTTI;\n", "", "todo-tutti"),
-    ("s7", "sessioni.js", '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [] };',
+    ("s7", "coda-logica.js", '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [] };',
      '      altre: [{ gesto: "opzione", i: 1, testo: NEGA, tasto: "2" }, apri], quiete: [{ gesto: NOTE, testo: "Nota", tasto: "N" }] };',
      "ha ancora Nota"),
     ("s7", "coda.js", "    this.seguiPannello(cx);\n", "", "a schermo: coda, todo-tutti"),

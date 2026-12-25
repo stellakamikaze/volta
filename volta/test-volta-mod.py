@@ -1619,7 +1619,7 @@ def vm39(b: Banco):
     rc, out = b.lancia("programmi", "--subito", **env)
     if testa(copia) != ferma or esito_copia(out).get("esito") != "assente":
         return f"una cartella dentro un repository ha mosso il repository: {esito_copia(out)}"
-    # Senza radice la copia viene dal bin di `arturo`, come in dati.js.
+    # Senza radice la copia viene dal bin di `arturo`, come in config.js.
     altra = b.t / "altra"
     g(b.t, "clone", "-q", "-b", "herdr", origine.as_uri(), str(altra))
     g(altra, "reset", "-q", "--hard", "HEAD~1")
@@ -1741,7 +1741,7 @@ def vm41(b: Banco):
     (js / "node_modules" / "herdr" / "index.js").write_text(HERDR_CACHE, encoding="utf-8")
     (js / "package.json").write_text('{"type":"module"}', encoding="utf-8")
     mod = QUI.parent / "arturo" / "mods" / "arturo"
-    for f in ("dati.js", "sessioni.js"):
+    for f in ("config.js", "aggancio.js", "sessioni.js", "tetti.js"):  # config.js e ciò che importa
         shutil.copy2(str(mod / f), str(js / f))
     windows = str(casa).replace("/", "\\") + "\\.config\\herdr-app"
     for nome, app, attesa in (("di serie", f"{casa}/.config/herdr-app", f"{casa}/.cache"),
@@ -1749,11 +1749,11 @@ def vm41(b: Banco):
                               ("di serie alla Windows", windows, f"{casa}/.cache"),
                               ("di prova", str(prova), f"{prova}/cache")):
         env = dict(b.env, VM_APP=app, VM_CASA=str(casa))
-        r = subprocess.run([node, "--input-type=module", "-e", PROVA_CACHE, (js / "dati.js").as_uri()], env=env,
+        r = subprocess.run([node, "--input-type=module", "-e", PROVA_CACHE, (js / "config.js").as_uri()], env=env,
                            capture_output=True, text=True, timeout=30, cwd=str(js))
         if r.returncode != 0:
             errore = [x for x in (r.stderr or r.stdout).splitlines() if "Error" in x]
-            return f"dati.js non gira: {(errore or [(r.stderr or r.stdout).strip()])[0][:200]}"
+            return f"config.js non gira: {(errore or [(r.stderr or r.stdout).strip()])[0][:200]}"
         avuto = json.loads(r.stdout.strip().splitlines()[-1])
         if avuto != [f"{attesa}/volta", f"{attesa}/volta-note"]:
             return f"cacheVolta() {nome} dice {avuto}, attesa {attesa}/volta"
@@ -2055,8 +2055,8 @@ def vm48(b: Banco):
     node = shutil.which("node")
     if not node:
         return None
-    sess = b.t / "sessioni.mjs"
-    shutil.copyfile(MOD_JS / "sessioni.js", sess)
+    sess = b.t / "tetti.mjs"
+    shutil.copyfile(MOD_JS / "tetti.js", sess)
     r = subprocess.run([node, "--input-type=module", "-e", PROVA_APPESO, json.dumps([sess.as_uri(), battito, aggiorna, lsf])],
                        capture_output=True, text=True, timeout=30, cwd=str(b.t))
     if r.returncode != 0:
@@ -2137,8 +2137,8 @@ def vm60(b: Banco):
     node = shutil.which("node")
     if not node:
         return None
-    sess = b.t / "sessioni.mjs"
-    shutil.copyfile(MOD_JS / "sessioni.js", sess)
+    sess = b.t / "tetti.mjs"
+    shutil.copyfile(MOD_JS / "tetti.js", sess)
     r = subprocess.run([node, "--input-type=module", "-e", PROVA_SONNO, json.dumps([sess.as_uri(), *pezzi])],
                        capture_output=True, text=True, timeout=30, cwd=str(b.t))
     if r.returncode != 0:
@@ -2240,8 +2240,8 @@ def vm50(b: Banco):
     node = shutil.which("node")
     if not node:
         return None
-    sess = b.t / "sessioni.mjs"
-    shutil.copyfile(mod / "sessioni.js", sess)
+    sess = b.t / "tetti.mjs"
+    shutil.copyfile(mod / "tetti.js", sess)
     r = subprocess.run([node, "--input-type=module", "-e", PROVA_ATTESE, json.dumps([sess.as_uri(), *pezzi])],
                        capture_output=True, text=True, timeout=30, cwd=str(b.t))
     if r.returncode != 0:
@@ -3709,8 +3709,8 @@ def vm78(b: Banco):
     node = shutil.which("node")
     if not node:
         return None
-    sess = b.t / "sessioni.mjs"
-    shutil.copyfile(MOD_JS / "sessioni.js", sess)
+    sess = b.t / "tetti.mjs"
+    shutil.copyfile(MOD_JS / "tetti.js", sess)
     r = subprocess.run([node, "--input-type=module", "-e", PROVA_OCCUPATO, json.dumps([sess.as_uri()])],
                        capture_output=True, text=True, timeout=30, cwd=str(b.t))
     if r.returncode != 0:
@@ -3788,8 +3788,8 @@ def vm80(b: Banco):
     node = shutil.which("node")
     if not node:
         return None
-    sess = b.t / "sessioni.mjs"
-    shutil.copyfile(MOD_JS / "sessioni.js", sess)
+    sess = b.t / "tetti.mjs"
+    shutil.copyfile(MOD_JS / "tetti.js", sess)
     cartella = b.t / "cache"
     cartella.mkdir()
     r = subprocess.run([node, "--input-type=module", "-e", PROVA_SCRIVE_OCCUPATO,
@@ -3865,9 +3865,9 @@ def vm81(b: Banco):
     (js / "node_modules" / "herdr" / "package.json").write_text('{"name":"herdr","type":"module","main":"index.js"}', encoding="utf-8")
     (js / "node_modules" / "herdr" / "index.js").write_text(HERDR_CONTA, encoding="utf-8")
     (js / "package.json").write_text('{"type":"module"}', encoding="utf-8")
-    for f in ("dati.js", "sessioni.js"):
+    for f in ("terminali.js", "aggancio.js", "config.js", "registro.js", "sessioni.js", "tetti.js"):  # terminali.js e ciò che importa
         shutil.copy2(str(MOD_JS / f), str(js / f))
-    r = subprocess.run([node, "--input-type=module", "-e", PROVA_SCHEDE, (js / "dati.js").as_uri()],
+    r = subprocess.run([node, "--input-type=module", "-e", PROVA_SCHEDE, (js / "terminali.js").as_uri()],
                        capture_output=True, text=True, timeout=60, cwd=str(js))
     if r.returncode != 0:
         return f"la prova di schedeDi non gira: {(r.stderr or r.stdout).strip()[-300:]}"
@@ -5395,26 +5395,26 @@ VELENI_JS = [
     ("VM83", "aperture.js", '  try {\n    v = await guardaAggancio(s, argv, indirizzo, riavviata);\n  } catch (e) {\n    v = { errore: `La sessione non si riapre: ${String(e?.message ?? e).slice(0, 160)}.` };\n  }',
      '  v = await guardaAggancio(s, argv, indirizzo, riavviata);'),
     ("VM82", "congedo.js", 'if (this.autoLavora || !this.dati || !this.schede) return;', 'if (this.autoLavora || !this.dati) return;'),
-    ("VM81", "dati.js", '  const { visti, terminali, tolti, occupate, stati } = f ?? leggiFoto();', '  const { visti, terminali, tolti, occupate, stati } = leggiFoto();'),
-    ("VM81", "dati.js", '!occupataDaAltra(x, s, occupate) &&\n    !(tolti', '!occupataDaAltra(x, s) &&\n    !(tolti'),
-    ("VM81", "dati.js", '  setShared("arturo.volta.tolti", { ...tieni, [indirizzo]: ora });\n  scordaFoto();', '  setShared("arturo.volta.tolti", { ...tieni, [indirizzo]: ora });'),
-    ("VM81", "dati.js", '  try { return fn(); } finally { foto = null; }', '  return fn();'),
+    ("VM81", "terminali.js", '  const { visti, terminali, tolti, occupate, stati } = f ?? leggiFoto();', '  const { visti, terminali, tolti, occupate, stati } = leggiFoto();'),
+    ("VM81", "terminali.js", '!occupataDaAltra(x, s, occupate) &&\n    !(tolti', '!occupataDaAltra(x, s) &&\n    !(tolti'),
+    ("VM81", "terminali.js", '  setShared("arturo.volta.tolti", { ...tieni, [indirizzo]: ora });\n  scordaFoto();', '  setShared("arturo.volta.tolti", { ...tieni, [indirizzo]: ora });'),
+    ("VM81", "terminali.js", '  try { return fn(); } finally { foto = null; }', '  return fn();'),
     ("VM81", "volta.js", 'conFoto(() => this.ordinaAgentiOra())', 'this.ordinaAgentiOra()'),
     ("VM80", "volta.js", 'await writeTextFile(file, JSON.stringify(d), prima ?? null);', 'await writeTextFile(file, JSON.stringify(d));'),
     ("VM80", "volta.js", '    const file = `${this.cartella}/occupato.json`;', '    this.occupato = d;\n    const file = `${this.cartella}/occupato.json`;'),
     ("VM80", "volta.js", 'if (errore !== this.occupatoErrore) registra(', 'registra('),
-    ("VM78", "sessioni.js", 'return v && typeof v === "object" ? Object.keys(v).length > 0 : Boolean(v);', 'return Boolean(v);'),
-    ("VM78", "sessioni.js", '(prima?.lavori.length ? prima.da : ora)', 'ora'),
-    ("VM78", "sessioni.js", '(!lavori.length || ora - prima.scritto < OCCUPATO_RISCRIVI_MS)', '(ora - prima.scritto < OCCUPATO_RISCRIVI_MS)'),
+    ("VM78", "tetti.js", 'return v && typeof v === "object" ? Object.keys(v).length > 0 : Boolean(v);', 'return Boolean(v);'),
+    ("VM78", "tetti.js", '(prima?.lavori.length ? prima.da : ora)', 'ora'),
+    ("VM78", "tetti.js", '(!lavori.length || ora - prima.scritto < OCCUPATO_RISCRIVI_MS)', '(ora - prima.scritto < OCCUPATO_RISCRIVI_MS)'),
     ("VM64", "volta.js", '        registra("giro exec", { ms: t1 - t0, livello: "debug" });\n', ''),
     ("VM64", "volta.js", '        registra("giro lettura", { ms: Date.now() - t1, livello: "debug" });', '        registra("giro lettura", { ms: Date.now() - t0, livello: "debug" });'),
     ("VM48", "volta.js", '      registra("giro appeso", { ms: sveglio, livello: "avviso" });\n      this.inCorso = false;', '      registra("giro appeso", { ms: sveglio, livello: "avviso" });'),
     ("VM48", "volta.js", 'if (this.inCorso && sveglio > 2 * tettoDi("volta")) {', 'if (this.inCorso && sveglio > 1 * tettoDi("volta")) {'),
-    ("VM60", "sessioni.js", 'ora - prima > passo + SONNO_MS ? ora - prima - passo : 0);', 'ora - prima > passo + SONNO_MS ? 0 : 0);'),
-    ("VM60", "sessioni.js", 'export const SONNO_MS = 10000;', 'export const SONNO_MS = 30000;'),
-    ("VM60", "sessioni.js", '(s.fine > da ? n + s.ms : n), 0);', '(s.fine > da ? n : n), 0);'),
-    ("VM60", "sessioni.js", '(s.fine > da ? n + s.ms : n), 0);', '(s.fine >= 0 ? n + s.ms : n), 0);'),
-    ("VM60", "sessioni.js", 'const sveglia = (da) => (typeof da === "number" ? ora - dormitiDa(da, sonni) : ora);', 'const sveglia = (da) => ora;'),
+    ("VM60", "tetti.js", 'ora - prima > passo + SONNO_MS ? ora - prima - passo : 0);', 'ora - prima > passo + SONNO_MS ? 0 : 0);'),
+    ("VM60", "tetti.js", 'export const SONNO_MS = 10000;', 'export const SONNO_MS = 30000;'),
+    ("VM60", "tetti.js", '(s.fine > da ? n + s.ms : n), 0);', '(s.fine > da ? n : n), 0);'),
+    ("VM60", "tetti.js", '(s.fine > da ? n + s.ms : n), 0);', '(s.fine >= 0 ? n + s.ms : n), 0);'),
+    ("VM60", "tetti.js", 'const sveglia = (da) => (typeof da === "number" ? ora - dormitiDa(da, sonni) : ora);', 'const sveglia = (da) => ora;'),
     ("VM60", "volta.js", '- dormitiDa(this.inCorsoDa ?? 0, this.sonni);', ';'),
     ("VM60", "volta.js", '    this.battitoUltimo = ora;\n', ''),
     ("VM60", "volta.js", '    this.sonni = [...(this.sonni ?? []).slice(-49), { fine: ora, ms }];\n', ''),
@@ -5504,8 +5504,8 @@ def main() -> int:
                 buchi += 1
                 continue
             t = Path(tempfile.mkdtemp(prefix="vm-veleno-js-"))
-            for altro in ("volta.js", "sessioni.js"):
-                shutil.copyfile(vero / altro, t / altro)
+            for altro in vero.glob("*.js"):
+                shutil.copyfile(altro, t / altro.name)
             (t / nome).write_text(js.replace(vecchio, nuovo), encoding="utf-8")
             MOD_JS = t
             try:
