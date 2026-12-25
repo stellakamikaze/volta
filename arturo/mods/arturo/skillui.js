@@ -8,11 +8,11 @@ import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, exec, appHome } from "herdr";
 import { config } from "./dati.js";
+import { tettoDi } from "./sessioni.js";
 import { ICONA } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { cerca, conti, righe, chi, comando, inizia } from "./skill.js";
 
-const LEGGI_MS = 15000;
 // L'altezza delle due colonne, la larghezza del dialogo e quella delle categorie.
 const ALTO = 440;
 const LARGO = 820;
@@ -44,7 +44,7 @@ export class Skill {
     cx.spawn(async (cx) => {
       try {
         const py = (await config()).python;
-        const r = await exec(py, [`${appHome()}/mods/arturo/volta_skill.py`], { timeout: LEGGI_MS });
+        const r = await exec(py, [`${appHome()}/mods/arturo/volta_skill.py`], { timeout: tettoDi("skill") });
         if (r.code !== 0) throw new Error(String(r.stderr ?? "").trim().split("\n").pop() || `uscita ${r.code}`);
         const d = JSON.parse(r.stdout);
         this.categorie = d.categorie;

@@ -192,7 +192,7 @@ export function conBase(c) {
 // Tempo massimo esplicito (13/11/2026): su un Mac `arturo todo --json` è rimasto appeso cinque ore su
 // una richiesta di permesso di macOS mai vista. exec rifiuta allo scadere ma non ferma il processo:
 // la risposta dice almeno perché, invece del solo "non riesco a leggere".
-export const ARTURO_MAX_MS = 45000;
+export const ARTURO_MAX_MS = tettoDi("arturo");
 export const ARTURO_APPESO = "Arturo non risponde su questa macchina: forse macOS aspetta un permesso sullo schermo.";
 // Un solo comando per argomenti in volo, e niente processi nuovi dopo uno appeso (13/11/2026): la barra
 // ne lanciava fino a quattro ogni 30 s e i todo uno a ogni cambio di spazio, e su un Mac se ne erano
@@ -728,7 +728,7 @@ export function stacca(s) {
 export const cartellaHandoff = () => cacheVolta("volta-handoff");
 export const nomeFile = (x) => String(x ?? "").replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "") || "senza-nome";
 export async function creaCartella(cartella, py) {
-  try { await exec(py ?? (await config()).python, ["-c", "import os,sys; os.makedirs(sys.argv[1], exist_ok=True)", cartella], { timeout: 15000 }); }
+  try { await exec(py ?? (await config()).python, ["-c", "import os,sys; os.makedirs(sys.argv[1], exist_ok=True)", cartella], { timeout: tettoDi("riga") }); }
   catch (e) { registra("cartella", { esito: "errore", errore: String(e?.message ?? e).slice(0, 120) }); }
 }
 export async function leggiGiu() {
@@ -1154,7 +1154,7 @@ export const LEGGI_CARTELLE = [
 export async function cartelle() {
   try {
     const c = await config();
-    const r = await exec(c.python, ["-c", LEGGI_CARTELLE, c.base], { timeout: 15000 });
+    const r = await exec(c.python, ["-c", LEGGI_CARTELLE, c.base], { timeout: tettoDi("riga") });
     return r.code === 0 ? JSON.parse(r.stdout) : [];
   } catch {
     return [];
@@ -1209,9 +1209,9 @@ export async function apriFile(percorso) {
   // un indirizzo https non dice il sistema: lo dice la cartella dell'app (#7503)
   const win = /^[A-Za-z]:[\\/]/.test(percorso.startsWith("https://") ? appHome() : percorso) || percorso.includes("\\");
   try {
-    const r = !win ? await exec("open", [percorso], { timeout: 10000 })
-      : SEGNI_CMD.test(percorso) ? await exec("rundll32", ["url.dll,FileProtocolHandler", percorso], { timeout: 10000 })
-      : await exec("cmd", ["/c", "start", "", percorso], { timeout: 10000 });
+    const r = !win ? await exec("open", [percorso], { timeout: tettoDi("sistema") })
+      : SEGNI_CMD.test(percorso) ? await exec("rundll32", ["url.dll,FileProtocolHandler", percorso], { timeout: tettoDi("sistema") })
+      : await exec("cmd", ["/c", "start", "", percorso], { timeout: tettoDi("sistema") });
     if (r.code !== 0) notify({ title: "Non riesco ad aprire il file", body: percorso, level: "warning" });
   } catch {
     notify({ title: "Non riesco ad aprire il file", body: percorso, level: "warning" });

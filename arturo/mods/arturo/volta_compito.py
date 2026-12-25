@@ -5,7 +5,7 @@ sessioni.js). Quando il testo non nomina nessun progetto, dopo un secondo di pau
 `claude -p --model haiku` senza strumenti, hook, MCP, CLAUDE.md e memoria, come hooks/titolo-sessione.py
 della config. La risposta vale solo se è lo slug di un progetto dell'elenco.
 
-  python3 volta_compito.py proponi <file dei progetti> <testo in esadecimale>
+  python3 volta_compito.py [--entro SECONDI] proponi <file dei progetti> <testo in esadecimale>
 
 Il file dei progetti lo scrive il dialogo: [{"chiave", "titolo", "riga"}]. Il testo viaggia in esadecimale
 (quattro cifre per carattere, codifica di sessioni.js) perché exec di Herdr non ha stdin.
@@ -22,7 +22,7 @@ import sys
 # Niente .pyc nella cartella del mod: Herdr ricarica il mod a ogni file nuovo (#5556, come volta_note.py).
 sys.dont_write_bytecode = True
 
-TETTO = 25            # secondi per la risposta del modello
+TETTO = 25            # secondi per la risposta del modello; Volta lo dà con --entro ("compito" in TETTI di sessioni.js)
 PROGETTI_MAX = 150    # righe dell'elenco date al modello
 RIGA_MAX = 120        # caratteri della riga di stato di un progetto
 TESTO_MAX = 1000      # caratteri del compito (TESTO_COMPITO_MAX di sessioni.js, lo lega HZ305)
@@ -109,6 +109,9 @@ def proponi(file: str, esa: str) -> dict:
 # Le risposte JSON per Volta escono in ASCII, come in volta_sonda.py (#5536, 12/12/2026): su Windows lo
 # stdout verso una pipe è cp1252, un "→" faceva cadere print e un'accentata arrivava storta.
 def main(argv: list) -> int:
+    global TETTO
+    if argv[:1] == ["--entro"]:
+        TETTO, argv = float(argv[1]), argv[2:]
     if len(argv) == 3 and argv[0] == "proponi":
         esito = proponi(argv[1], argv[2])
     else:

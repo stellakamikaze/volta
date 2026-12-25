@@ -23,10 +23,7 @@ import { progettoDavanti } from "./aperture.js";
 import { ICONA, nasceSu, tasti } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { scelteCompito, progettiPerCompito, comandoCompito, testoCompito, nomeDetto, serveModello, codifica, impostaProgetti, nomeProgetto,
-  TESTO_COMPITO_MAX, COMPITO_PAUSA_MS, conArturo } from "./sessioni.js";
-
-// Il tetto dell'attesa del modello piccolo: il suo (TETTO di volta_compito.py) più l'avvio di Python.
-const MODELLO_MS = 30000;
+  TESTO_COMPITO_MAX, COMPITO_PAUSA_MS, conArturo, tettoDi, entroDi } from "./sessioni.js";
 
 // Le righe del campo prima che il testo scorra.
 const RIGHE_MAX = 6;
@@ -109,7 +106,7 @@ export class Compito {
         const prima = await readTextFile(file).catch(() => null);
         const dati = JSON.stringify(progetti.map((p) => ({ chiave: p.chiave, titolo: p.titolo, riga: p.riga })));
         if (prima !== dati) await writeTextFile(file, dati, prima ?? null);
-        const r = await exec(this.py, [`${appHome()}/mods/arturo/volta_compito.py`, "proponi", file, codifica(testoCompito(testo))], { timeout: MODELLO_MS });
+        const r = await exec(this.py, [`${appHome()}/mods/arturo/volta_compito.py`, ...entroDi("compito"), "proponi", file, codifica(testoCompito(testo))], { timeout: tettoDi("compito") });
         const d = JSON.parse(String(r.stdout ?? "").trim().split("\n").pop() || "{}");
         // una scelta già fatta con le frecce resta: la risposta arrivata dopo non sposta le righe sotto il cursore
         if (typeof d.slug === "string" && d.slug && this.at === null) this.modello = { testo, slug: d.slug };

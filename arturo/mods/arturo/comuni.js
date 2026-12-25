@@ -8,7 +8,7 @@ import { cartellaNota, SCATTA } from "./nota.js";
 import { ARTURO_APPESO, altreMacchine, annota, config, dove, nomeMacchina, registra } from "./dati.js";
 import { inNascita } from "./aperture.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
-import { MODI, rigaMod, statoUso, inMuto, conMuto, conOpzione, sceltaAccanto, conMisura, misuraAccanto } from "./sessioni.js";
+import { MODI, rigaMod, statoUso, inMuto, conMuto, conOpzione, sceltaAccanto, conMisura, misuraAccanto, tettoDi } from "./sessioni.js";
 
 export const ICONA = (nome) => `mods/workspace-chrome/${nome}.svg`;
 
@@ -461,7 +461,7 @@ export async function apriNota(apri = null) {
   const py = (await config()).python;
   let scatto = false;
   try {
-    scatto = (await exec(py, ["-c", SCATTA, cartella], { timeout: 30000 })).code === 0;
+    scatto = (await exec(py, ["-c", SCATTA, cartella], { timeout: tettoDi("scatto") })).code === 0;
   } catch { /* senza screenshot la nota parte lo stesso */ }
   openOverlay({ mod: "arturo", props: { parte: "nota", cartella, apri, scatto, py }, kind: "dialog", width: 1, height: 1, frame: "none", modal: true });
 }

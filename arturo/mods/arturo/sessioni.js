@@ -3313,10 +3313,13 @@ export const comandoChecklist = (k = null) => (k ? `arturo.checklist-${k}` : "ar
 // l'oggetto TETTI di questo file come JSON: fra le due graffe di TETTI
 // solo JSON, chiavi fra virgolette e niente commenti.
 //
-// `comandi`: quanto Volta aspetta un comando Python (exec di Herdr). Allo scadere Herdr uccide solo il
-// figlio diretto (src/mods.rs): hc, ssh e claude lanciati da Python restavano orfani e si accumulavano.
-// Per questo Volta passa a ogni comando `--entro`, il tetto meno `margine`: Python si ferma prima e
-// chiude da sé i suoi figli.
+// `comandi`: quanto Volta aspetta un comando (exec di Herdr), tutti (#6910). Allo scadere Herdr uccide il figlio
+// col suo gruppo sui Mac (src/mods.rs, #7023), e su Windows solo il figlio diretto: lì hc, ssh e claude lanciati da
+// Python restano orfani. Per questo Volta passa a ogni suo script `--entro`, il tetto meno `margine`: Python si ferma
+// prima e chiude da sé i suoi figli. Le voci senza `--entro`: `arturo*` (la CLI di Arturo, che non lo conosce; nella
+// barra sono tre di fila, LETTURA_MS di barra.js), `mod` e `mod_stato` (volta_mod.py, che ha i suoi tetti), `skill`
+// (nessun figlio), `riga` (poche righe di Python con -c), `scatto` (lo screenshot di una nota) e `sistema` (open,
+// defaults, rundll32).
 // `fasi`: i tetti dentro Python. Le somme stanno sotto i comandi (il banco HZ42 tiene i conti):
 // nasci aspetta macchine + servizio + nascita, Riavvia servizio + azione, gli altri gesti azione.
 // `risveglio`: dopo il sonno del Mac, l'attesa di una macchina prima di nascere, solo nel tempo che avanza (#7297).
@@ -3374,7 +3377,19 @@ export const TETTI = {
     "registro": 15,
     "uso": 60,
     "microfono": 30,
-    "porta": 60
+    "porta": 60,
+    "compito": 30,
+    "arturo": 45,
+    "arturo_nuovo": 30,
+    "arturo_rinomina": 60,
+    "arturo_unisci_prova": 90,
+    "arturo_unisci": 420,
+    "mod": 480,
+    "mod_stato": 20,
+    "skill": 15,
+    "riga": 15,
+    "scatto": 30,
+    "sistema": 10
   }
 };
 
@@ -3469,8 +3484,8 @@ export function occupatoDa(lavori, prima, ora = Date.now()) {
 
 // Le attese: l'anteprima chiede alla fonte dei task quanti ne sposterebbe; l'unione vera li sposta uno
 // per uno (ATTESA_FONTE di unisci.py è 300 s).
-export const UNIONE_PROVA_MS = 90000;
-export const UNIONE_MS = 420000;
+export const UNIONE_PROVA_MS = tettoDi("arturo_unisci_prova");
+export const UNIONE_MS = tettoDi("arturo_unisci");
 
 export const comandoUnisci = (perdente) => `arturo.unisci-${slug(perdente)}`;
 

@@ -91,7 +91,7 @@ const TETTI_ATTESE = () => ({ noteInCorso: tettoDi("note"), davantiInCorso: tett
   apro: tettoDi("nasci"), sposto: tettoDi("porta"), porto: tettoDi("cambia"), inizio: tettoDi("inizia") });
 // il controllo del mod: volta_mod.py controlla (480 s) più stato (20 s). Con 300 s un clone lento più il
 // controllo del mod nuovo superava il tetto, e il controllo moriva a metà (revisione, 9/12/2026)
-const TETTO_MOD = 500000;
+const TETTO_MOD = tettoDi("mod") + tettoDi("mod_stato");
 
 // Il mod si aggiorna da solo: volta_mod.py (fuori dalla cartella del mod, così un mod rotto non lo
 // ferma) scarica, controlla con herdr-app check e scambia; Herdr ricarica il mod a file cambiati.
@@ -105,10 +105,10 @@ export async function controllaMod(py) {
   if (controlloMod) registra("attesa appesa", { attesa: "controlloMod", ms: Date.now() - controlloMod });
   const mio = (controlloMod = Date.now());
   try {
-    await exec(py, [script, "controlla"], { timeout: 480000 });
+    await exec(py, [script, "controlla"], { timeout: tettoDi("mod") });
   } catch { /* l'esito sta in mod-stato.json */ }
   try {
-    const r = await exec(py, [script, "stato"], { timeout: 20000 });
+    const r = await exec(py, [script, "stato"], { timeout: tettoDi("mod_stato") });
     // l'ultima riga JSON, come dati.js (#5578): un avviso stampato dopo il JSON non perde lo stato
     const d = esito(r);
     // con un arturo.json che non si legge la sorgente è vuota, ma l'errore va detto (12/12/2026)
@@ -134,8 +134,8 @@ export const RIDOTTO_WINDOWS = "import ctypes\nb = ctypes.c_int(1)\nctypes.windl
 async function ridotto(py = "python") {
   try {
     const p = window()?.platform;
-    const r = p === "macos" ? await exec("defaults", ["read", "com.apple.universalaccess", "reduceMotion"], { timeout: 5000 })
-      : p === "windows" ? await exec(py, ["-c", RIDOTTO_WINDOWS], { timeout: 10000 }) : null;
+    const r = p === "macos" ? await exec("defaults", ["read", "com.apple.universalaccess", "reduceMotion"], { timeout: tettoDi("sistema") })
+      : p === "windows" ? await exec(py, ["-c", RIDOTTO_WINDOWS], { timeout: tettoDi("riga") }) : null;
     if (!r) return;
     const v = r.code === 0 && r.stdout.trim() === "1";
     if (shared("arturo.movimento.ridotto") !== v) setShared("arturo.movimento.ridotto", v);

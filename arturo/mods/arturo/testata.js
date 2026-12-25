@@ -18,7 +18,7 @@ import { registra } from "./dati.js";
 import { SUGGERIMENTI } from "./aperture.js";
 import { cartellaNote, progettoNota, contaNote, noteAperte, risposteClaude, risposteNuove } from "./nota.js";
 
-// il tetto di una lettura delle note (leggiTutte di notaui.js aspetta 10 s), con margine per il ciclo
+// il tetto di una lettura delle note (leggiTutte di notaui.js aspetta 15 s), con margine per il ciclo
 const LETTURA_NOTE_MS = 30000;
 // rimanda aspetta la barra al più 20 × 150 ms: oltre, il suo lavoro è morto (#7295)
 const RIMANDA_MAX_MS = 4000;

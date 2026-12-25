@@ -9,7 +9,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, notify, setShared, shared, spaces, readTextFile, writeTextFile, layout, focused, panes, hc,
   exec, home } from "herdr";
 import { todo, gestoNota, config, eProgetto } from "./dati.js";
-import { assistente, nomeVisto, sa } from "./sessioni.js";
+import { assistente, nomeVisto, sa, tettoDi } from "./sessioni.js";
 import { segnoNota, tasti } from "./comuni.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE } from "./misure.js";
 import { nota, progettoNota, evidenza, misureDaLayout, ultimeRighe, TIPI, TIPO_PREDEFINITO, etichettaTipo,
@@ -68,7 +68,7 @@ async function doveNota(punto, misura) {
 // conta le risposte di Claude (la barra di stato) tiene allora l'ultima lettura buona.
 export async function leggiTutte(py, chi) {
   try {
-    const r = await exec(py, ["-c", LEGGI_NOTE, cartellaNote(home())], { timeout: 10000 });
+    const r = await exec(py, ["-c", LEGGI_NOTE, cartellaNote(home())], { timeout: tettoDi("riga") });
     if (r.code !== 0) return null;
     return JSON.parse(r.stdout).map(([id, testo]) => ({ nota: leggiNota(testo, id, chi), testo })).filter((x) => x.nota);
   } catch {
@@ -124,7 +124,7 @@ export class Nota {
   async close() {
     segui(false);
     if (!this.cartella) return;
-    try { await exec(this.py, ["-c", VELO_SENZA_NOTA, this.cartella], { timeout: 10000 }); } catch { /* resta la cartella */ }
+    try { await exec(this.py, ["-c", VELO_SENZA_NOTA, this.cartella], { timeout: tettoDi("riga") }); } catch { /* resta la cartella */ }
   }
 
   manda(cx) {
