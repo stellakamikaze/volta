@@ -2383,8 +2383,9 @@ export function argvConStato(argv) {
 // macchina:id (#5634). Cosa dice su `s`: true è sua, false è di un'altra sessione, null non lo dice. Non lo
 // dice una scheda senza etichetta, e un'etichetta di prima col solo id quando l'id sta su due macchine
 // (`ambiguo`): lì decide l'argv. Un'etichetta vecchia con un id che una macchina sola ha vale ancora: le
-// schede aperte prima restano riconosciute.
-const ETICHETTA = "arturo.sessione";
+// schede aperte prima restano riconosciute. Il nome dell'etichetta sta solo qui (#5644): lo usano aperture.js, che la
+// scrive, ed etichettaVista.
+export const ETICHETTA = "arturo.sessione";
 export function etichettaDice(valore, s, ambiguo = false) {
   if (!valore || !s?.id) return null;
   const v = String(valore);
@@ -3018,21 +3019,22 @@ export function conAgenti(dati, agenti, indirizzi) {
   return cambiate ? { ...dati, sessioni } : dati;
 }
 
-// Lo stato di ogni sessione per id corto, per le parti che agganciano una sessione in background in
-// una scheda: lì Herdr non ha lo stato del terminale, e lo prendono da qui (shared arturo.volta.stati).
-// Lo stesso id su due macchine (una sessione spostata, #5577): resta la copia che non è ferma, come in
-// unaPerConversazione; prima vinceva l'ultima dell'elenco, e la scheda mostrava ferma la copia viva.
-// Un id su più macchine porta `doppio`: le parti senza elenco (schedeDi di dati.js) sanno così che
-// un'etichetta vecchia col solo id non dice quale copia è (#5634).
+// Lo stato di ogni sessione per chiave macchina:id (#5644), per le parti che agganciano una sessione in background
+// in una scheda: lì Herdr non ha lo stato del terminale, e lo prendono da qui (shared arturo.volta.stati). Fino al
+// 25/12/2026 la chiave era il solo id: di una sessione spostata (#5577) restava la copia che non è ferma, e la scheda
+// dell'altra mostrava il suo stato. Un id su più macchine porta `doppio`: le parti senza elenco (schedeDi di dati.js)
+// sanno così che un'etichetta vecchia col solo id non dice quale copia è (#5634). Una riga vecchia, di una macchina
+// che non risponde, non ha uno stato: porta solo `doppio`.
 export function statiCorti(dati) {
-  /** @type {Record<string, { stato: string, host: string, doppio?: true }>} */
+  /** @type {Record<string, { stato?: string, doppio?: true }>} */
   const out = {};
   const l = dati?.sessioni ?? [];
   const d = doppi(l);
   for (const s of l) {
-    if (!s.id || s.vecchia) continue;
-    if (out[s.id] && out[s.id].stato !== "ferma" && s.stato === "ferma") continue;
-    out[s.id] = { stato: s.stato, host: s.host, ...(d.has(s.id) ? { doppio: true } : {}) };
+    if (!s.id || (s.vecchia && !d.has(s.id))) continue;
+    const k = chiave(s);
+    if (out[k] && out[k].stato !== "ferma" && s.stato === "ferma") continue;
+    out[k] = { ...(s.vecchia ? {} : { stato: s.stato }), ...(d.has(s.id) ? { doppio: true } : {}) };
   }
   return out;
 }

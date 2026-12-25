@@ -3,7 +3,7 @@
 // Tutte le parti del mod leggono da qui, così dicono le stesse cose con le stesse parole.
 
 import { exec, readTextFile, writeTextFile, appHome, home, hc, spaces, agents, run, notify, shared, setShared, terminals, panes } from "herdr";
-import { TOLTI_MS, voloArturo, titolo, etichettaDice, suaScheda, doppi, percorsoWindows, shellPowerShell, promptPowerShell, shellNuda, shellIntatta, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, segnoCanonico } from "./sessioni.js";
+import { TOLTI_MS, voloArturo, titolo, etichettaDice, suaScheda, doppi, percorsoWindows, shellPowerShell, promptPowerShell, shellNuda, shellIntatta, occupanti, idAggancio, slug, progettoDi, nomeMacchina as nomeMacchinaDi, etichettaVista, agganciataDa, macchinaIndirizzo, mia, daDi, segnoCanonico, chiave as chiaveSessione, sshDi } from "./sessioni.js";
 import { tettoDi, entroDi } from "./sessioni.js";
 import { nomeChi } from "./sessioni.js";
 import { normalizza } from "./sessioni.js";
@@ -479,6 +479,7 @@ export function sezioni(lista) {
 // Una scheda dove gira un'interattiva di questa macchina (occupate) è la scheda di quella sessione, non
 // dell'aggancio con cui è nata: su Windows Herdr non la vede come agente, e senza questo la testata
 // mostrava lo stato di un'altra scheda dello spazio (12/11/2026).
+// `host`: la macchina della sessione come la chiama Volta (#5644), o null se la scheda non la dice.
 export function schedaAgganciata(s) {
   const tabs = new Set((s?.tabs ?? []).map((tb) => tb.id));
   const attiva = s?.tabs?.find((tb) => tb.active)?.id;
@@ -486,10 +487,22 @@ export function schedaAgganciata(s) {
   for (const p of [...panes()].sort((a, b) => (b.tab === attiva) - (a.tab === attiva))) {
     if (!tabs.has(p.tab)) continue;
     const t = terminals().find((x) => x.address === p.terminal);
-    const id = occupate[p.terminal] ?? idAggancio(t?.argv);
-    if (id) return { terminal: p.terminal, tab: p.tab, id };
+    const x = agganciaDi(t, p.terminal, occupate);
+    if (x) return { terminal: p.terminal, tab: p.tab, ...x };
   }
   return null;
+}
+
+// La sessione che il terminale aggancia: { id, host }, o null. Prima l'interattiva che ci gira (occupate, chiave
+// macchina:id), poi l'argv dell'aggancio. La macchina la dice l'etichetta, poi l'indirizzo della scheda (nel core di
+// un'altra macchina l'aggancio è in locale); un argv senza ssh aggancia di qui. Un ssh senza etichetta non la dice.
+function agganciaDi(t, indirizzo, occupate) {
+  const da = (k) => ({ id: k.slice(k.indexOf(":") + 1), host: k.includes(":") ? k.slice(0, k.indexOf(":")) : "qui" });
+  if (occupate[indirizzo]) return da(String(occupate[indirizzo]));
+  const id = idAggancio(t?.argv);
+  if (!id) return null;
+  const e = String(etichettaVista(t) ?? "");
+  return { id, host: e.endsWith(`:${id}`) ? da(e).host : macchinaIndirizzo(indirizzo) ?? (sshDi(t.argv) ? null : "qui") };
 }
 
 // Le schede di uno spazio dove c'è Claude, l'attiva per prima (Lavoraci, #5485): { terminale, a } per un
@@ -506,9 +519,9 @@ export function schedeDiClaude(s) {
     if (!tabs.has(p.tab)) continue;
     const t = terminale(p.terminal);
     const a = qui.find((x) => x.address === p.terminal);
-    const id = a ? null : occupate[p.terminal] ?? idAggancio(t.argv);
+    const x = a ? null : agganciaDi(t, p.terminal, occupate);
     if (a) out.push({ terminale: t, a });
-    else if (id) out.push({ terminale: t, g: { terminal: p.terminal, tab: p.tab, id } });
+    else if (x) out.push({ terminale: t, g: { terminal: p.terminal, tab: p.tab, ...x } });
   }
   for (const a of qui) if (!out.some((x) => x.a === a)) out.push({ terminale: terminale(a.address), a });
   return out;
@@ -522,19 +535,22 @@ const DA_VOLTA = { aspetta: "blocked", lavora: "working", ferma: "idle" };
 // Lo stato della sessione agganciata nella scheda `g` (schedaAgganciata). Prima quello che Herdr legge
 // sulla scheda, se lì un agente dice di essere Claude Code (app=claude-code, l'OSC che l'aggancio scrive
 // dal 25/11, #5587): arriva subito, mentre Volta rilegge ogni 30 s. Poi l'ultima lettura di Volta
-// (shared arturo.volta.stati, { <id corto>: { stato, host } }, volta.js). null se nessuno dei due la vede.
+// (shared arturo.volta.stati di statiCorti, per macchina:id). null se nessuno dei due la vede. Se la scheda non dice la
+// macchina vale la copia che non è ferma.
 export function statoAgganciata(g) {
   const a = g?.terminal ? agents().find((x) => x.address === g.terminal && x.app === "claude-code") : null;
   if (a?.status) return a.status;
-  const st = g?.id ? shared("arturo.volta.stati")?.[g.id.slice(0, 8)] : null;
-  return DA_VOLTA[st?.stato] ?? null;
+  if (!g?.id) return null;
+  const stati = shared("arturo.volta.stati") ?? {}, id = g.id.slice(0, 8);
+  const l = g.host ? [stati[`${g.host}:${id}`]] : Object.keys(stati).filter((k) => k.endsWith(`:${id}`)).map((k) => stati[k]);
+  return DA_VOLTA[(l.find((x) => x?.stato && x.stato !== "ferma") ?? l.find((x) => x?.stato))?.stato] ?? null;
 }
 
 // Le sessioni di questa macchina nell'ultima lettura di Volta: { <id corto>: aspetta|lavora|ferma|errore }.
 // La barra le guarda come guarda gli agenti di Herdr, che non vedono le sessioni in background.
 export function statiQui() {
   const out = {};
-  for (const [id, v] of Object.entries(shared("arturo.volta.stati") ?? {})) if (v?.host === "qui") out[id] = v.stato;
+  for (const [k, v] of Object.entries(shared("arturo.volta.stati") ?? {})) if (k.startsWith("qui:")) out[k.slice(4)] = v?.stato;
   return out;
 }
 
@@ -598,15 +614,9 @@ export function mostra(indirizzo) {
   return true;
 }
 
-// L'etichetta di Herdr sul terminale che aggancia una sessione (hc label): la sua chiave macchina:id
-// (chiave() di sessioni.js, qui chiaveSessione, dal 14/11/2026: #5634), prima il solo id di claude attach. Con l'argv dice di chi
-// è una scheda; il nome della scheda no, perché due schede possono chiamarsi uguale e una rinominata cambia
-// nome (#5290).
-export const ETICHETTA = "arturo.sessione";
-
 // L'id sta su due macchine nell'ultima lettura di Volta (statiCorti, shared arturo.volta.stati): allora
 // un'etichetta vecchia col solo id non dice quale copia aggancia la scheda (etichettaDice di sessioni.js).
-const ambiguo = (id, stati = shared("arturo.volta.stati")) => Boolean(stati?.[id]?.doppio);
+const ambiguo = (s, stati = shared("arturo.volta.stati")) => Boolean(stati?.[chiaveSessione(s)]?.doppio);
 
 // La fotografia di pannelli, terminali e chiavi condivise per schedeDi (#7020, 1/12/2026). Ogni shared()
 // copia la chiave intera, e schedeDi la leggeva per ogni coppia sessione e terminale: con molte sessioni il
@@ -665,7 +675,7 @@ export function schedeDi(s) {
   const casa = s.host ?? "qui";
   const l = terminali.filter((x) => visti.has(x.address) && [null, casa].includes(macchinaIndirizzo(x.address)) && !occupataDaAltra(x, s, occupate) &&
     !(tolti[x.address] && Date.now() - tolti[x.address] < TOLTI_MS));
-  const amb = ambiguo(s.id, stati);
+  const amb = ambiguo(s, stati);
   const dice = (x) => etichettaDice(etichettaVista(x), s, amb);
   const etichetta = l.filter((x) => dice(x) === true);
   const r = etichetta.concat(l.filter((x) => !etichetta.includes(x) && dice(x) === null && agganciataDa(x.argv, s, x.address)));
@@ -701,7 +711,7 @@ export function altrove(s) {
   if (!s?.id || mie(s).length) return [];
   const visti = new Set(panes().map((p) => p.terminal));
   const occupate = shared("arturo.volta.dove")?.occupate;
-  const amb = ambiguo(s.id);
+  const amb = ambiguo(s);
   return terminals().filter((x) => !String(x.address).includes("/") && !visti.has(x.address) && (x.state ?? "live") === "live" &&
     !occupataDaAltra(x, s, occupate) && suaScheda(x, s, amb));
 }
@@ -710,8 +720,8 @@ export function altrove(s) {
 // in shared arturo.volta.dove.occupate): etichetta e argv di nascita non valgono più. Il clic non la
 // porta davanti, non ci scrive l'aggancio e non la chiude come se fosse sua.
 function occupataDaAltra(x, s, occupate = shared("arturo.volta.dove")?.occupate) {
-  const id = occupate?.[x.address];
-  return Boolean(id) && id !== s.id;
+  const k = occupate?.[x.address];
+  return Boolean(k) && k !== chiaveSessione(s);
 }
 
 // Stacca quei terminali: chiude l'aggancio, la sessione continua in background. Torna quanti erano.

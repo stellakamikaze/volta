@@ -1851,7 +1851,7 @@ def stato_riga(c: dict, ident: str) -> str | None:
         v = json.loads((Path(c["casa"]) / "shared.json").read_text(encoding="utf-8")).get("arturo.volta.stati")
     except (OSError, ValueError, AttributeError):
         return None
-    s = v.get(ident) if isinstance(v, dict) else None
+    s = v.get(f"qui:{ident}") if isinstance(v, dict) else None
     return s.get("stato") if isinstance(s, dict) else None
 
 
