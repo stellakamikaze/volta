@@ -76,6 +76,8 @@ export class Testata {
     // si dice solo una macchina che non è questa, e solo uno stato che il segno accanto non dice già (22/12/2026)
     const altrove = macchina && macchina !== dv?.qui ? macchinaBreve(macchina) : null;
     const davanti = direttore ? null : shared("arturo.volta.davanti");
+    // su quale ramo o in quale cartella, solo se un'altra sessione viva del progetto lavora altrove (#7115)
+    const luogo = tab ? davanti?.luogo ?? null : null;
     const sintesi = tab ? sintesiTestata(davanti, tab.named ? tab.name : null) : null;
     const stato = f && (f.colore !== "working" || !sintesi) ? f.testo : null;
     const noti = shared("arturo.progetti");
@@ -93,11 +95,11 @@ export class Testata {
         .child(div().id("testata-titolo").flex_none()
           .when(Boolean(suo), (el) => el.on_mouse_down("right", (_e, cx) => { if (apriMenuProgetto(suo.chiave, suo.titolo, "testata")) cx.stop_propagation(); }))
           .font_family("Arturo Archivo").text_size(TESTO.testata).text_color(t.foreground).child(progetto))
-        .when(Boolean(sintesi) || Boolean(f) || Boolean(altrove), (el) => el.child(h_flex().id("testata-stato").min_w(0).gap(SPAZIO.s + 2).items_center()
+        .when(Boolean(sintesi) || Boolean(f) || Boolean(altrove) || Boolean(luogo), (el) => el.child(h_flex().id("testata-stato").min_w(0).gap(SPAZIO.s + 2).items_center()
           .when(Boolean(f), (e) => e.child(segno(colore(t, f.colore), motoDi(f.colore), PALLINO)))
           .when(Boolean(sintesi), (e) => e.child(div().id("testata-sintesi").flex_none().text_size(TESTO.etichetta).text_color(t.foreground).child(sintesi)))
           .child(div().id("testata-dove").min_w(0).truncate().text_size(TESTO.etichetta).text_color(t.dim)
-            .child(rigaDove(Boolean(sintesi), altrove, stato))))))
+            .child(rigaDove(Boolean(sintesi), altrove, stato, luogo))))))
       // La checklist (checklist.js, 17/11/2026), col suo numero: solo finché una ripartenza di /inizio aspetta la
       // scelta (#6973). Senza, i todo del progetto stanno in Da fare, e ⌘⇧S apre lo stesso la checklist.
       .when(arturo && Boolean(davanti?.checklist), (el) => el.child(div().flex_none().pr(SPAZIO.s)
@@ -171,9 +173,9 @@ function chiudiScheda(x) {
   run(`arturo.volta-chiudi-${x.id}`);
 }
 
-// Dopo la sintesi, macchina e stato in grigio: "· MacBook Air · Claude sta lavorando".
-export function rigaDove(conSintesi, macchina, stato) {
-  const r = [macchina, stato].filter(Boolean).join(" · ");
+// Dopo la sintesi, macchina, ramo o cartella e stato in grigio: "· MacBook Air · ramo colori · Claude sta lavorando".
+export function rigaDove(conSintesi, macchina, stato, luogo = null) {
+  const r = [macchina, luogo, stato].filter(Boolean).join(" · ");
   return r && conSintesi ? `· ${r}` : r;
 }
 

@@ -27,6 +27,7 @@ import { conFoto, scordaFoto } from "./dati.js";
 import { libero, schedeDi, cacheVolta, nomeMacchina, leggiNomiSchede, salvaNomiSchede, registra, svuotaRegistro, nuda, chiudibili, chiudiVuota } from "./dati.js";
 import { giuDa, dimenticata, testoHandoff, promptRipresa } from "./sessioni.js";
 import { cartellaHandoff, nomeFile, creaCartella, leggiGiu, scriviGiu } from "./dati.js";
+import { luogoDiverso } from "./luogo.js";
 import { bersaglio, passo } from "./microfono.js";
 import { run, panes, agents } from "herdr";
 import { normalizza, VERSIONE_SESSIONI } from "./sessioni.js";
@@ -1184,6 +1185,7 @@ export class Volta {
     const t = indirizzo ? terminals().find((x) => x.address === indirizzo) ?? { address: indirizzo } : null;
     const s = sessioneDavanti(t, this.dati?.sessioni ?? []);
     const v = s ? { id: s.id, sessionId: s.sessionId, host: s.host ?? "qui", macchina: s.macchina, tipo: s.tipo,
+      luogo: luogoDiverso(s, this.dati?.sessioni),
       stato: s.stato, titolo: titolo(s), progetto: s.progetto ?? null, sintesi: s.sintesi ?? null, fase: fase(s),
       sposto: this.faccio?.[chiave(s)] === "sposta" || Boolean(this.codaSposta?.[chiave(s)]),
       // la checklist della ripartenza ancora da mandare (17/11/2026): quante voci, per la testata, e

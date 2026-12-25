@@ -189,6 +189,7 @@ export const NOMI_ELEMENTO = {
   "apri-skill": "Skill", "sk-elenco": "Elenco delle skill", "sk-categorie": "Categorie delle skill",
   "dp-elenco": "Coppie di doppioni", "dp-scartate": "Coppie scartate", "nuovo-aggiungi": "Aggiungi", "cambio-fai": "Conferma",
   "imp-versione": "Versione di Volta", "imp-grandezza": "Grandezza del testo", "imp-interlinea": "Interlinea del testo", "imp-contrasto": "Contrasto del testo", "note-elenco": "Elenco delle note", "settimana-elenco": "Elenco della settimana",
+  "ms-ramo": "Ramo della sessione", "ms-cartella": "Cartella della sessione",
   "sposta-tutto-etichetta": "Sposta tutto su", "sposta-tutto": "Sposta tutto su",
   "un-chiudi": "Chiudi", "un-indietro": "Scegli un altro progetto", "un-vai": "Unisci",
   "lt-chiudi": "Chiudi", "lt-indietro": "Scegli un altro progetto", "lt-vai": "Unisci o elimina il lotto", "lt-righe": "Progetti del lotto",

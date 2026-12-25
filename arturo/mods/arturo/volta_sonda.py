@@ -543,7 +543,7 @@ fletture = os.path.join(radice, "cache", "volta-letture.json")
 letture = leggi(fletture)
 letture = letture if isinstance(letture, dict) else {}
 prima_letture = json.dumps(letture, sort_keys=True)
-VUOTO = {"risposta": "", "azione": "", "ultimo": "", "interazione": "", "coda": "", "chi": "", "fineFatta": False, "persona": "", "errore": None, "fineErrata": "", "riuscita": "", "nomeDato": "", "aperto": False}
+VUOTO = {"risposta": "", "azione": "", "ultimo": "", "interazione": "", "coda": "", "chi": "", "fineFatta": False, "persona": "", "errore": None, "fineErrata": "", "riuscita": "", "nomeDato": "", "aperto": False, "lavoraIn": "", "ramo": ""}
 def errore_api(d):
     # La ripresa da sola (#5882): un turno finito col limite d'uso (rate_limit, con l'ora di sblocco) o con
     # la connessione persa (server_error). Il login scaduto (authentication_failed, 22/11/2026) non riparte da
@@ -577,6 +577,8 @@ def passa(st, righe):
     # in un record custom-title; il nome che inventa da sé sta solo in agent-name. Una prova si riconosce da
     # questo nome: un nome inventato che comincia per "prova-" (una cartella prova, un compito "prova…")
     # non è una prova, e Volta la chiudeva senza /fine.
+    # `lavoraIn` e `ramo` (#7115, 25/12/2026): la cartella e il ramo di git dell'ultima riga. Il cwd di claude agents
+    # è quello di partenza, uguale per tutte le sessioni di un progetto. "HEAD" vuol dire senza un ramo.
     # `aperto` (#7537, 14/12/2026): il turno non è finito, cioè l'ultima cosa è un messaggio senza risposta, un
     # comando o il suo esito. Se il processo muore lì, la sessione riaperta resta muta (muta_da). Claude Code
     # segna quel turno con "No response requested.", ma lo scrive sul disco solo col messaggio dopo (66 casi su
@@ -592,6 +594,9 @@ def passa(st, righe):
             st["nomeDato"] = str(d.get("customTitle") or "")[:80]
             continue
         st["ultimo"] = d.get("timestamp", st["ultimo"])
+        if isinstance(d.get("cwd"), str) and not d.get("isSidechain"):
+            st["lavoraIn"], r = d["cwd"][:300], d.get("gitBranch")
+            st["ramo"] = r[:120] if isinstance(r, str) and r != "HEAD" else ""
         m = d.get("message") or {}
         if not isinstance(m, dict):
             continue
@@ -2683,6 +2688,8 @@ def righe(voci):
                 # la scheda di Herdr che la ospita, se è partita lì dentro: il clic la porta davanti
                 "terminale": ospite if isinstance(ospite, str) and re.fullmatch(r"t[0-9a-z]{1,12}", ospite) else None,
                 "cartella": s.get("cwd"), "ultimo": s.get("ultimo") or nascita(s),
+                # dove lavora adesso, dall'ultima riga della trascrizione (#7115): luogo.js li mostra
+                "lavoraIn": s.get("lavoraIn") or "", "ramo": s.get("ramo") or "",
                 # l'ora di nascita: tiene ferma la riga nell'elenco, che non segue più il lavoro (27/11/2026)
                 "nata": nascita(s),
                 # dove si apre la scheda (cartella_viva): solo qui, la cartella di un'altra macchina non si guarda

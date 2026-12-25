@@ -17,7 +17,7 @@
 export const VERSIONE_SESSIONI = 1;
 export const RIGA_VUOTA = Object.freeze({
   macchina: "", host: null, questa: false, sessionId: "", id: "", nome: "", progetto: null, titolo: null, sintesi: null,
-  stato: "ferma", aspetta: null, tipo: "interattiva", attach: null, terminale: null, cartella: null, ultimo: null, nata: "",
+  stato: "ferma", aspetta: null, tipo: "interattiva", attach: null, terminale: null, cartella: null, ultimo: null, nata: "", lavoraIn: "", ramo: "",
   cartellaViva: null, risposta: "", azione: "", interazione: "", coda: "", chi: "", fineFatta: false, persona: "",
   nomeDato: "", primo: "", errore: null, fineErrata: "", riuscita: "", ripresa: [], congedo: false, daPortare: null, daIniziare: null,
   carta: null, ripartenza: null, giudizi: null, chiusa: false, dorme: false,

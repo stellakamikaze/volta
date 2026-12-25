@@ -282,6 +282,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   ferme per errore. `"ripresa": "spenta"` in `arturo.json` la toglie. Banco HZ163. Una sessione che tocca a te
   (login, riprese finite) entra nel giro ⌘↓/⌘↑ anche senza scheda (#5979, HZ86). Sposta porta il conto dei
   tentativi sull'altra macchina (HZ102), e l'handoff di una macchina giù dice l'errore (#5980, HZ128).
+- Dove lavora una sessione (25/12/2026, #7115). `cartella` è quella di partenza, uguale per quasi tutte le sessioni.
+  `lavoraIn` e `ramo` vengono dall'ultima riga della trascrizione (`passa()` della sonda, "HEAD" vuol dire senza ramo).
+  Il menu della sessione li mostra sempre, sotto il titolo. La testata dice "ramo x" o "cartella y" solo se un'altra
+  sessione viva dello stesso progetto lavora altrove (`luogoDiverso` di `luogo.js`). Banchi HZ601 e HZ602.
 - L'Orchestratore (20/11/2026, #6185): ⌘⇧J apre al posto della Coda tutte le sessioni per stato. In cima "Ti
   aspettano" (le carte, coi permessi lasciati a te in cima), poi "Lavorano", "Aspettano un comando" ed
   "Errori", poi bozze, tocca a te e decidi tu, in fondo "Approvati da Arturo (oggi)", chiuso di serie. Le

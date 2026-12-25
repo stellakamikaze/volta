@@ -12,6 +12,7 @@ import { menu, azioni, titolo, GRUPPI_MENU, chiave as chiaveSessione, vociCon, c
 import { conArturo, chiudiCon } from "./sessioni.js";
 import { pericolo, vociMacchina, tastiMenu } from "./comuni.js";
 import { destinazioni } from "./sposta.js";
+import { luogo } from "./luogo.js";
 import { SPAZIO, RAGGIO, TESTO, PULSANTE } from "./misure.js";
 
 // "Sposta su…" c'è solo se Volta conosce un'altra macchina dove la sessione `s` può andare.
@@ -69,10 +70,16 @@ export class MenuSessione {
     const cambi = this.voci.filter((v) => GRUPPI_MENU[1].includes(v.verbo));
     const altri = this.voci.filter((v) => !primi.includes(v) && !cambi.includes(v));
     const lista = [...primi, ...cambi, ...altri];   // l'ordine disegnato: lo seguono le frecce
+    // dove lavora: il ramo e la cartella, sotto il titolo (#7115). Il percorso intero sta nel suggerimento.
+    const qui = luogo(this.s);
+    const riga = (id, testo) => div().id(id).w_full().truncate().text_size(TESTO.nota).text_color(t.dim).tooltip(qui.cartella).child(testo);
     const gruppo = (l) => v_flex().gap(SPAZIO.xs).pt(SPAZIO.s).border_t(1).border_color(t.border).children(l.map(voce));
     return v_flex().id("menu-sessione").track_focus(this.handle).w_full().p(SPAZIO.m).gap(SPAZIO.s).bg(t.popover)
       .on_key_down((e, cx) => tastiMenu(e, cx, { voci: lista, at: this.at, metti: (i) => { this.at = i; }, vai: (v) => this.scegli(v, cx), chiudi: () => this.chiudi() }))
       .child(div().px(SPAZIO.m + 2).pt(SPAZIO.s).pb(SPAZIO.xs).truncate().text_size(TESTO.etichetta).text_color(t.muted).child(titolo(this.s)))
+      .when(Boolean(qui.breve), (el) => el.child(v_flex().px(SPAZIO.m + 2).pb(SPAZIO.s).gap(SPAZIO.xs)
+        .when(Boolean(qui.ramo), (x) => x.child(riga("ms-ramo", `Ramo ${qui.ramo}`)))
+        .child(riga("ms-cartella", `Cartella ${qui.breve}`))))
       .child(v_flex().gap(SPAZIO.xs).children(primi.map(voce)))
       .when(cambi.length > 0, (el) => el.child(gruppo(cambi)))
       .when(altri.length > 0, (el) => el.child(gruppo(altri)));
