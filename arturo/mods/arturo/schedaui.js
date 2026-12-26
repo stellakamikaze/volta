@@ -4,7 +4,8 @@
 // porta le scelte nella sessione come messaggio. Il pannello non esegue niente. I calcoli stanno in scheda.js.
 //
 // La scheda si apre da sola quando ne arriva una nuova; "Da fare" e "Scheda" passano dall'una all'altra. Largo LARGO
-// con la scheda, poi torna com'era. Le scelte restano in shared arturo.scheda.scelte finché la scheda non cambia.
+// con la scheda, poi torna com'era. Le scelte restano in shared arturo.scheda.scelte finché la scheda non cambia, per
+// sessione: due sessioni possono avere la stessa scheda, con la stessa versione (#7885).
 //
 // Le note (24/12/2026, #7805): una per riga, nel campo che compare con una sola riga selezionata, e una generale.
 // Stanno in shared arturo.scheda.note e partono col messaggio. "Tutto schermo" apre la stessa scheda in un dialogo
@@ -80,12 +81,15 @@ export class Laterale {
     this.giro(cx);
   }
 
+  // La scheda di questa sessione: la chiave delle sue scelte e delle sue note.
+  mia() { return `${this.di?.sessionId}|${chiaveScheda(this.scheda)}`; }
+
   // La vista da capo, o quella che arriva dall'altra misura (`da`), con le note già scritte su questa scheda.
   azzera(da = null) {
     this.sel = da?.sel ?? { righe: [], ancora: null };
     this.vista = da?.vista ?? { cerca: "", filtri: {}, ordine: null, giu: false, stato: null };
     this.mandata = da?.mandata ?? null;
-    this.note = (this.scheda && shared("arturo.scheda.note")?.[chiaveScheda(this.scheda)]) ?? { righe: {}, generale: "" };
+    this.note = (this.scheda && shared("arturo.scheda.note")?.[this.mia()]) ?? { righe: {}, generale: "" };
     this.sporca = false;
     this.notaDi = null;
     this.input.set_value(this.vista.cerca);
@@ -113,7 +117,7 @@ export class Laterale {
   salvaNote() {
     if (!this.sporca || !this.scheda) return;
     this.sporca = false;
-    ricorda("arturo.scheda.note", chiaveScheda(this.scheda), this.note);
+    ricorda("arturo.scheda.note", this.mia(), this.note);
   }
 
   apriPiena() {
@@ -126,7 +130,7 @@ export class Laterale {
     const da = shared("arturo.scheda.torna");
     if (!da || da.quando === this.tornato) return;
     this.tornato = da.quando;
-    if (!this.scheda || da.chiave !== chiaveScheda(this.scheda)) return;
+    if (!this.scheda || da.chiave !== this.mia()) return;
     this.azzera(da);
     cx.notify();
   }
@@ -143,12 +147,13 @@ export class Laterale {
       try { testo = sid ? await readTextFile(fileScheda(sid)) : null; }
       catch { testo = null; }  // nessuna scheda per questa sessione
       this.leggo = false;
+      this.salvaNote();  // prima di cambiare sessione: la nota è di quella di prima
+      const passata = Boolean(sid) && sid !== this.di?.sessionId;
       if (sid) this.di = { chiave: s.chiave, sessionId: sid };
-      if (testo !== this.testo) {
+      if (testo !== this.testo || (passata && testo)) {
         this.testo = testo;
         const d = leggiScheda(testo);
-        const altra = (d && chiaveScheda(d)) !== (this.scheda && chiaveScheda(this.scheda));
-        this.salvaNote();
+        const altra = passata || (d && chiaveScheda(d)) !== (this.scheda && chiaveScheda(this.scheda));
         this.scheda = d;
         if (this.piena && !d) return this.chiudi();
         if (altra) { this.azzera(this.da); this.da = null; }
@@ -183,11 +188,11 @@ export class Laterale {
 
   largo() { return nodoLayout(layout(), "pannello")?.size?.px; }
 
-  scelte() { return (shared("arturo.scheda.scelte") ?? {})[chiaveScheda(this.scheda)] ?? proposte(this.scheda); }
+  scelte() { return (shared("arturo.scheda.scelte") ?? {})[this.mia()] ?? proposte(this.scheda); }
 
   scegli(azione, cx) {
     if (!this.sel.righe.length) return;
-    ricorda("arturo.scheda.scelte", chiaveScheda(this.scheda), segna(this.scelte(), this.sel.righe, azione));
+    ricorda("arturo.scheda.scelte", this.mia(), segna(this.scelte(), this.sel.righe, azione));
     this.mandata = null;
     cx.notify();
   }
@@ -373,7 +378,7 @@ export class SchedaPiena extends Laterale {
   close() {
     if (!this.scheda) return;
     this.salvaNote();
-    setShared("arturo.scheda.torna", { chiave: chiaveScheda(this.scheda), vista: this.vista, sel: this.sel, mandata: this.mandata, quando: Date.now() });
+    setShared("arturo.scheda.torna", { chiave: this.mia(), vista: this.vista, sel: this.sel, mandata: this.mandata, quando: Date.now() });
   }
 
   // la larghezza in px del layout, per sapere se un clic cade sulla casella: qui non la dà il nodo "pannello"

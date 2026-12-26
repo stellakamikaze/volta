@@ -1418,6 +1418,8 @@ HZ684 la scelta per "Lavoraci con un piano" vale per il todo scelto, non per il 
      numero passa a un altro todo la scelta si toglie e un avviso lo dice; una rilettura uguale non la tocca.
 HZ685 la risposta scritta resta della sua nota (#7885, 26/12/2026, con node e notaui.js vero): cambiando nota il campo cambia con lei, e una
      risposta partita non svuota quella che si scrive intanto in un'altra.
+HZ686 due sessioni con la stessa scheda interattiva tengono scelte e note separate (#7885, 26/12/2026, con node e schedaui.js vero), anche
+     passando dall'una all'altra mentre una nota non è ancora salvata.
 """
 from __future__ import annotations
 
@@ -29123,6 +29125,79 @@ def hz685(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_SCHEDA_DOPPIA = r"""
+import { G, cx, passa } from "./finto.js";
+const { Laterale } = await import("./schedaui.js");
+const { decodifica } = await import("./sessioni.js");
+const S = JSON.stringify({ id: "prova", versione: "12345678", titolo: "Prova", colonne: [{ id: "nome", nome: "Nome" }], azioni: [{ id: "tieni", nome: "Tieni" }],
+  righe: [{ nome: "uno" }, { nome: "due" }] });
+const file = {};
+G.f.readTextFile = async (f) => { const t = file[/([^/]+)[.]json$/.exec(f)?.[1]]; if (!t) throw new Error("manca"); return t; };
+G.f.layout = () => ({ id: "radice", children: [{ id: "pannello", size: { px: 340 } }] });
+for (const k of ["aaaaaaaa", "bbbbbbbb"]) file[k] = S;
+const davanti = async (k) => { G.shared["arturo.volta.davanti"] = k && { chiave: `qui:${k}`, sessionId: k }; await passa(2100); };
+const p = new Laterale();
+await davanti(null);
+p.init({}, cx);
+const manda = () => { G.fatti = []; p.manda(cx); return G.fatti.map(([c]) => /^arturo[.]coda-riga-(.+)-([0-9a-f]+)$/.exec(c)).filter(Boolean).map((m) => [m[1], decodifica(m[2])]); };
+const vedi = () => [Object.keys(p.scelte()).length, p.note.generale, p.generale.value(), p.sel.righe.length, p.aperta()];
+const out = {};
+await davanti("aaaaaaaa");
+p.sel = { righe: [1], ancora: 1 };
+p.scegli("tieni", cx);
+p.generale.v = "solo per la prima"; p.generale.h.change({}, cx);
+out.prima = vedi();
+// di fila, senza una sessione senza scheda in mezzo, e con la nota ancora da salvare
+await davanti("bbbbbbbb");
+out.seconda = vedi();
+out.vuota = manda();
+p.sel = { righe: [2], ancora: 2 };
+p.scegli("tieni", cx);
+await davanti(null);
+await davanti("aaaaaaaa");
+out.tornata = vedi();
+out.mandata = manda();
+await davanti("bbbbbbbb");
+out.sua = vedi();
+// una nota scritta mentre il giro sta già leggendo la scheda dell'altra
+let apri;
+G.f.readTextFile = async (f) => { await new Promise((r) => { apri = r; }); return S; };
+G.shared["arturo.volta.davanti"] = { chiave: "qui:aaaaaaaa", sessionId: "aaaaaaaa" };
+await passa(1000);
+p.generale.v = "ultima della seconda"; p.generale.h.change({}, cx);
+apri();
+await passa(10);
+out.inVolo = vedi();
+G.f.readTextFile = async () => S;
+await davanti("bbbbbbbb");
+out.ultima = vedi();
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz686(repo: Path, casa: Path) -> str | None:
+    """Scelte e note di una scheda sono della sua sessione (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_SCHEDA_DOPPIA)
+    if d is None:
+        return motivo
+    prima = "solo per la prima"
+    if d["prima"] != [1, prima, prima, 1, True]:
+        return f"la scheda della prima sessione non tiene scelta e nota: {d['prima']}"
+    if d["seconda"] != [0, "", "", 0, True] or d["vuota"]:
+        return f"la seconda sessione ha la stessa scheda e trova scelte e note della prima: {d['seconda']}, {d['vuota']}"
+    if d["tornata"][:3] != [1, prima, prima] or [x[0] for x in d["mandata"]] != ["qui:aaaaaaaa"] or "Tieni 1" not in d["mandata"][0][1] or prima not in d["mandata"][0][1]:
+        return f"tornando alla prima sessione la scelta o la nota si perde: {d['tornata']}, {d['mandata']}"
+    if d["sua"][:3] != [1, "", ""]:
+        return f"la scelta della seconda sessione si perde: {d['sua']}"
+    if d["inVolo"][:3] != [1, prima, prima]:
+        return f"una nota scritta nel cambio di sessione finisce nell'altra: {d['inVolo']}"
+    if d["ultima"][:2] != [1, "ultima della seconda"]:
+        return f"una nota scritta nel cambio di sessione si perde: {d['ultima']}"
+    return None
+
+
 PROVE_DIALOGHI: dict = {
     "HZ680": hz680,
     "HZ681": hz681,
@@ -29130,6 +29205,7 @@ PROVE_DIALOGHI: dict = {
     "HZ683": hz683,
     "HZ684": hz684,
     "HZ685": hz685,
+    "HZ686": hz686,
 }
 
 
@@ -31762,6 +31838,9 @@ VELENI += [  # dialoghi
     ("HZ685", "shared/volta/mods/arturo/notaui.js", '    this.risposta.set_value((n && this.bozze[n.id]) ?? "");\n', ''),
     ("HZ685", "shared/volta/mods/arturo/notaui.js", 'if (davanti && this.risposta.value() === testo) this.risposta', 'if (true) this.risposta'),
     ("HZ685", "shared/volta/mods/arturo/notaui.js", 'if (che !== "rispondi" && davanti) this.mostra(null);', 'if (che !== "rispondi") this.mostra(null);'),
+    ("HZ686", "shared/volta/mods/arturo/schedaui.js", 'mia() { return `${this.di?.sessionId}|${chiaveScheda(this.scheda)}`; }', 'mia() { return chiaveScheda(this.scheda); }'),
+    ("HZ686", "shared/volta/mods/arturo/schedaui.js", '      this.salvaNote();  // prima di cambiare sessione: la nota è di quella di prima\n', ''),
+    ("HZ686", "shared/volta/mods/arturo/schedaui.js", ' || (passata && testo)', ''),
 ]
 
 VELENI += [  # python
