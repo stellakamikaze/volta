@@ -3,7 +3,7 @@
 // disegna).
 
 // La prima tessera: "Sessione vuota". ⌘T e Invio fanno quello che faceva ⌘T prima (12/11/2026). "Nuova richiesta" è
-// solo il dialogo di ⌘N (Federico, 26/12/2026, #7889).
+// solo il dialogo di ⌘N (26/12/2026, #7889).
 export const NUOVA = { tipo: "nuova", chiave: "", titolo: "Sessione vuota" };
 
 // Lo stack del layout che tiene il terminale e le tessere, e i suoi due figli (layouts/arturo.json).
