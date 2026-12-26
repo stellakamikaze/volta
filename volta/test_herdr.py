@@ -14263,7 +14263,7 @@ def hz156(repo: Path, casa: Path) -> str | None:
                      'checklist: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? vociRipartenza(s.ripartenza).length : 0',
                      'chiave: chiave(s), ripartenza: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? s.ripartenza : null'),
         "checklist.js": ("run(comandoRiga(s.chiave, testo, TESTO_CHECKLIST_MAX));", "const gesti = gestiChecklist(this.lista, this.scelteConNote());",
-                         "try { r = await todo(g.argv); }", "listaChecklist(s.ripartenza, this.vista)",
+                         "try { r = await todo(g.argv); }", "listaChecklist(s.ripartenza, this.vista, this.legati)",
                          'const r = await todoDi(p);',
                          'return this.lista?.fonte === "ripartenza";', 'segna("bozze", s.sessionId, bozza);',
                          'props: { parte: "checklist", sessione: s }, kind: "dialog"',
@@ -31519,9 +31519,10 @@ VELENI += [  # permessi
 VELENI += [  # dialoghi
     ("HZ680", "shared/volta/mods/arturo/operazioni.js", 'const mosso = p !== slug(perdente) ? perdente : v !== slug(vincitore) ? vincitore : null;', 'const mosso = v !== slug(vincitore) ? vincitore : null;'),
     ("HZ680", "shared/volta/mods/arturo/operazioni.js", 'const mosso = p !== slug(perdente) ? perdente : v !== slug(vincitore) ? vincitore : null;', 'const mosso = p !== slug(perdente) ? perdente : null;'),
-    ("HZ681", "shared/volta/mods/arturo/sessioni.js", '  if (t.titolo === suo.titolo) return { todo: t };\n', '  return { todo: t };\n'),
-    ("HZ681", "shared/volta/mods/arturo/sessioni.js", 'x.titolo === suo.titolo && x.progetto === suo.progetto', 'false'),
+    ("HZ681", "shared/volta/mods/arturo/sessioni.js", 'if (!t || !suo || firmaTodo(t) === suo) return { todo: t };', 'return { todo: t };'),
+    ("HZ681", "shared/volta/mods/arturo/sessioni.js", 'find((x) => firmaTodo(x) === suo)', 'find(() => false)'),
     ("HZ681", "shared/volta/mods/arturo/lista.js", ' || v.cambiato', ''),
+    ("HZ681", "shared/volta/mods/arturo/checklist.js", '  if (dopo !== prima) setShared("arturo.lista.legati", dopo);\n', ''),
 ]
 
 VELENI += [  # python

@@ -27,7 +27,7 @@ import { ICONA, nonLetto } from "./comuni.js";
 import { annota } from "./registro.js";
 import { todo, todoDi } from "./dati.js";
 import { gestiChecklist } from "./azioni.js";
-import { listaChecklist, checklistVuota, riportaScelte, testoChecklist, nomeProgetto, etichettaGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
+import { listaChecklist, legaTodi, checklistVuota, riportaScelte, testoChecklist, nomeProgetto, etichettaGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
 import { comandoRiga } from "./coda-logica.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, colonnaNumero } from "./misure.js";
 
@@ -56,6 +56,14 @@ export function consegna(s, bozza, testo) {
   segna("aperte", s.sessionId, false);
 }
 
+// I todo delle voci di una ripartenza come erano alla prima lettura, coi nuovi delle `viste` (legaTodi, #7885).
+export function ricordaTodi(ripartenza, ...viste) {
+  const prima = shared("arturo.lista.legati") ?? {};
+  const dopo = legaTodi(prima, ripartenza, ...viste);
+  if (dopo !== prima) setShared("arturo.lista.legati", dopo);
+  return dopo;
+}
+
 export class Checklist {
   init(_p, cx) {
     this.galleggia = props()?.parte === "ripartenza";
@@ -76,7 +84,7 @@ export class Checklist {
     const giro = (cx) => {
       const s = this.galleggia ? this.davanti() : props()?.sessione ?? null;
       this.carica(s, cx);
-      const l = s ? listaChecklist(s.ripartenza, this.vista) : null;
+      const l = s ? listaChecklist(s.ripartenza, this.vista, this.legati) : null;
       const k = s ? chiaveLista(s, l) : null;
       if (this.fuoco != null) { this.campi[this.fuoco]?.focus(); this.fuoco = null; }
       if (k === this.chi) { if (s) this.s = s; if (this.riprendi()) cx.notify(); this.provaChecklist(cx); return; }
@@ -109,6 +117,7 @@ export class Checklist {
       const r = await todoDi(p);
       if (!this.vistaDi?.startsWith(`${p}|`)) return;
       this.vista = r.ok ? r.json : null;
+      if (r.ok && s.ripartenza) this.legati = ricordaTodi(s.ripartenza, r.json);
       this.lettaDi = p;
       const errore = r.ok ? null : (r.errore ?? "errore della CLI");
       if (errore && errore !== this.erroreVista) annota("checklist", errore);

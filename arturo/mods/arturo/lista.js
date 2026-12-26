@@ -15,8 +15,9 @@ export function mancano(ripartenza, vista) {
 // Le voci che il pannello non mostra già, coi numeri della lista: { fonte, titolo, filoni } per testoChecklist, o null.
 // `vista`: i todo del progetto aperto. `tutti`: quelli di ogni progetto, da cui la voce prende il suo todo (`todo`),
 // o null se non si leggono: allora la voce resta, senza gesti. Un todo che non è più aperto non si mostra.
-export function listaFuori(ripartenza, vista, tutti) {
-  const l = listaChecklist(ripartenza, tutti);
+// `legati`: i todo delle voci alla prima lettura (legaTodi di sessioni.js).
+export function listaFuori(ripartenza, vista, tutti, legati = null) {
+  const l = listaChecklist(ripartenza, tutti, legati);
   if (l?.fonte !== "ripartenza") return null;
   const qui = numeri(vista);
   const resta = (v) => !Number.isInteger(v.id) || (!qui.has(v.id) && (!tutti || Boolean(v.todo) || v.cambiato));

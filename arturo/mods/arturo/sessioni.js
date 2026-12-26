@@ -1307,21 +1307,32 @@ export function checklistVuota(progetto, letta, errore) {
 }
 // Il todo di ogni voce la prima volta che si legge, per ripartenza (#7885). Il numero può passare a un altro todo (due
 // computer senza rete), e il testo della voce lo scrive la sessione: da solo non dice se il todo è ancora quello.
-const LEGATI = new Map();
-function todoDellaVoce(r, v, todi) {
+// `legati`: { "<quando>|<progetto>": { [id]: firma } }, in shared arturo.lista.legati (ricordaTodi di checklist.js), perché
+// ogni finestra è una copia del mod. Torna lo stesso oggetto se non c'è niente di nuovo. Restano due giorni, come le ripartenze.
+const firmaTodo = (t) => `${t.progetto}|${String(t.titolo ?? "").slice(0, 80)}`;
+const chiaveLegati = (r) => `${r?.quando}|${r?.progetto}`;
+export function legaTodi(legati, ripartenza, ...viste) {
+  const k = chiaveLegati(ripartenza), suoi = { ...(legati?.[k] ?? {}) };
+  const servono = new Set(vociRipartenza(ripartenza).map((v) => v.id).filter((id) => Number.isInteger(id) && !(id in suoi)));
+  let nuovi = 0;
+  for (const vista of viste) for (const g of vista?.gruppi ?? []) for (const t of g?.todo ?? []) {
+    if (servono.delete(t?.id)) { suoi[t.id] = firmaTodo(t); nuovi += 1; }
+  }
+  if (!nuovi) return legati ?? {};
+  const vive = Object.entries(legati ?? {}).filter(([x]) => ripartenza.quando - Number(x.split("|")[0]) < 2 * 86400);
+  return { ...Object.fromEntries(vive), [k]: suoi };
+}
+function todoDellaVoce(suo, v, todi) {
   const t = todi.get(v.id) ?? null;
-  if (!t) return { todo: null };
-  const k = `${r?.quando}|${r?.progetto}|${v.id}|${v.testo}`;
-  if (!LEGATI.has(k)) LEGATI.set(k, { titolo: t.titolo, progetto: t.progetto });
-  const suo = LEGATI.get(k);
-  if (t.titolo === suo.titolo) return { todo: t };
-  const altrove = [...todi.values()].find((x) => x.titolo === suo.titolo && x.progetto === suo.progetto);
+  if (!t || !suo || firmaTodo(t) === suo) return { todo: t };
+  const altrove = [...todi.values()].find((x) => firmaTodo(x) === suo);
   return altrove ? { id: altrove.id, todo: altrove } : { todo: null, cambiato: true, marca: "Il suo todo è cambiato" };
 }
-export function listaChecklist(ripartenza, vista) {
+export function listaChecklist(ripartenza, vista, legati = null) {
   const todi = new Map();
   for (const g of vista?.gruppi ?? []) for (const t of g?.todo ?? []) if (Number.isInteger(t?.id)) todi.set(t.id, t);
-  const lega = (v) => ({ ...v, ...(Number.isInteger(v.id) ? todoDellaVoce(ripartenza, v, todi) : { todo: null }) });
+  const suoi = legati?.[chiaveLegati(ripartenza)] ?? {};
+  const lega = (v) => ({ ...v, ...(Number.isInteger(v.id) ? todoDellaVoce(suoi[v.id], v, todi) : { todo: null }) });
   if (vociRipartenza(ripartenza).length) {
     return { fonte: "ripartenza", partenza: ripartenza.partenza ?? null,
       filoni: ripartenza.filoni.map((f) => ({ nome: f.nome ?? "", voci: (f.voci ?? []).map(lega) })).filter((f) => f.voci.length) };
