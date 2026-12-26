@@ -17811,7 +17811,8 @@ import { compito, apriNata, nataDietro } from "./aperture.mjs";
 import { lanciati, eseguiti, avvisi, shared, setShared } from "./herdr.mjs";
 const caso = process.env.HZ_CASO;
 const dormite = [];
-impostaDormi((ms) => { dormite.push(ms); return new Promise((r) => setTimeout(r, ms)); });
+// il battito e l'attesa di un volo (config.js, #6392) non sono della fila
+impostaDormi((ms) => { if (!String(new Error().stack).includes("config.js")) dormite.push(ms); return new Promise((r) => setTimeout(r, ms)); });
 const x = (testo) => ({ tipo: "progetto", slug: "volta", testo, apri: false });
 const out = {};
 if (caso === "fila") out.esiti = await Promise.all([compito(x("uno")), compito(x("due")), compito({ tipo: "senza", slug: "", testo: "tre", apri: false })]);
@@ -17947,7 +17948,7 @@ def hz193(repo: Path, casa: Path) -> str | None:
 
 # Le copie del mod come le tratta Herdr (#6392): stessi moduli, ma un'attesa e un exec sono della copia che li ha chiesti, e
 # dopo la sua chiusura non tornano più. La copia di chi chiama la dice AsyncLocalStorage; il tempo corre venti volte.
-PROVA_COPIE = r"""
+PROVA_COPIE_MOD = r"""
 import { AsyncLocalStorage } from "node:async_hooks";
 const VELOCE = 20, vero = Date.now, inizio = vero();
 Date.now = () => inizio + (vero() - inizio) * VELOCE;
@@ -17996,7 +17997,7 @@ def hz698(repo: Path, casa: Path) -> str | None:
     mod_dati(repo, mod)
     (mod / "herdr.mjs").write_text(HERDR_FINTO.replace("export const exec = async (cmd, args) => {", "export const exec = async (cmd, args) => {\n  return globalThis.__exec(cmd, args);", 1),
                                    encoding="utf-8")
-    (mod / "prova.mjs").write_text(PROVA_COPIE, encoding="utf-8")
+    (mod / "prova.mjs").write_text(PROVA_COPIE_MOD, encoding="utf-8")
     r = subprocess.run([node, str(mod / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=60)
     if r.returncode != 0:
         return f"config.js non gira: {(r.stderr or r.stdout).strip()[-300:]}"
