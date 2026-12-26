@@ -437,6 +437,10 @@ def casa_finta(c: dict) -> None:
     cl.mkdir(parents=True)
     for cartella in ARTURO_COPIA:
         shutil.copytree(radice / cartella, cl / cartella, ignore=shutil.ignore_patterns("__pycache__", "*.local"))
+    guida = radice / "shared" / "collega-database.md"   # S21, con un Arturo che collega i database
+    if guida.is_file():
+        (cl / "shared").mkdir()
+        shutil.copyfile(guida, cl / "shared" / guida.name)
     finti.mkdir()
     for nome in FINTI:
         shutil.copy2(REPO / "volta" / nome, finti / nome)
@@ -2356,7 +2360,7 @@ def scenario_dove(b: Banco) -> None:
     chieste = lambda: righe(Path(b.c["finti"]) / "claude.jsonl")
     scheda = lambda slug: (home / "data" / "memory" / "progetti" / ("progetto-%s.md" % slug)).is_file()
     collega = (home / "bin" / "collega.py").is_file()   # un Arturo di prima: il dialogo resta com'era
-    nate = lambda: righe(Path(b.c["finti"]) / "nascite.jsonl")
+    nate = lambda: righe(b.c["nascite"])
     prima = len(nate())
     eventi, esempi = len(b.registro("nuovo progetto")), len(chieste())
 
