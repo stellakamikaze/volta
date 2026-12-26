@@ -270,11 +270,14 @@ export const congedo = {
       if (p.fai === "fine") scrivi({ fase: "fine", dal: Date.now() });
       // un /fine rifatto dopo un'interruzione si segna (#7506), anche per la copia che nasce dalla ripresa
       if (p.rifatta) scrivi({ rifatta: true });
+      // nessuno ha chiesto la chiusura automatica: se l'elenco dava la sessione ferma, la macchina lo conferma prima dello
+      // stop. Dopo un /fine di prima lo stop partiva dalla lettura vecchia, sopra un turno appena cominciato (#7885).
+      const seFerma = c.auto === true && p.fai === "stop" && s?.stato === "ferma";
       const mio = (this.congedo[kc] = Date.now());
       cx.spawn(async (cx) => {
         let r;
         try {
-          r = p.fai === "fine" ? await congedaSessione({ ...c, id: s?.id ?? c.id }) : await azioneSessione({ ...s, ...c, id: s?.id ?? c.id }, p.fai === "rm" ? "rm" : "stop", { congedo: true });
+          r = p.fai === "fine" ? await congedaSessione({ ...c, id: s?.id ?? c.id }) : await azioneSessione({ ...s, ...c, id: s?.id ?? c.id }, p.fai === "rm" ? "rm" : "stop", { congedo: true, seFerma });
         } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 120) }; }
         if (this.congedo[kc] !== mio) return;  // lasciato andare per appeso: un altro passo l'ha già ripreso
         delete this.congedo[kc];

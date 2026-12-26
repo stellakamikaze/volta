@@ -20,12 +20,13 @@ distribuire (#5172, 10/11/2026).
       una copia della conversazione SESSIONID in una sessione nuova (claude --bg --resume SESSIONID
       --fork-session), nella cartella della sessione: l'originale resta com'è. Stesso contratto di nasci;
       se la cartella non c'è più risponde {errore}, perché claude cerca lì la conversazione (#5291).
-  python3 volta_sonda.py azione MACCHINA logs|stop|respawn|rm ID [--congedo]
+  python3 volta_sonda.py azione MACCHINA logs|stop|respawn|rm ID [--congedo] [--se-ferma]
       un gesto su una sessione in background. logs: le ultime righe dello schermo, per chi non ha
       trascrizione. respawn (Riavvia) accende prima il servizio di Claude su MACCHINA, come nasci: il
       processo nuovo nasce da lì (#5215). stop, rm e logs non fanno nascere processi e non lo toccano.
       rm e respawn, e stop con --congedo, passano dal controllo fresco sulla macchina (PRIMA, #5636):
       un rifiuto stampa {errore, rifiutata, viva}. congeda ferma col controllo del congedo, inizia con quello di rispondi.
+      --se-ferma: lo stop della chiusura automatica, col controllo di rispondi (#7885).
   python3 volta_sonda.py congeda MACCHINA ID SESSIONID [--cartella DIR] [--auto]
       il primo tempo della chiusura di una sessione (12/11/2026): claude stop ID, poi la stessa
       conversazione ripresa in background col solo /fine (claude --bg --resume SESSIONID, senza
@@ -3195,7 +3196,7 @@ CLAUDE_FUORI_PATH = CLAUDE_FUORI_PATH.replace("#CLAUDE#", CERCA_CLAUDE.strip())
 #   congedo  (lo stop del congedo) solo se nessuna scheda la aggancia ancora;
 #   congedo-auto (lo stop della chiusura automatica, #7506) come congedo, e in più mai se la sessione è già
 #            fermata, lavora, aspetta, o se l'elenco non si legge;
-#   risposta (lo stop della risposta della Coda, #5721, e di /inizio dopo Cambia progetto) solo se nessuna scheda la aggancia e la sessione
+#   risposta (lo stop della risposta della Coda, #5721, di /inizio dopo Cambia progetto e della chiusura automatica a /fine finito) solo se nessuna scheda la aggancia e la sessione
 #            non lavora e non aspetta in un dialogo: lo stop perderebbe il lavoro o la domanda aperta.
 # Un elenco che non si legge ferma rm e respawn; un elenco di processi che non si legge non ferma niente.
 # Il rifiuto esce con codice RIFIUTO e una riga "volta-prima {json}" su stderr: {"motivo", "viva"}.
@@ -3979,12 +3980,12 @@ def main(argv):
         print(json.dumps(esito, ensure_ascii=True))
         return 0 if "errore" not in esito else 1
     if argv and argv[0] == "azione":
-        congedo = "--congedo" in argv[1:]
-        argv = [a for a in argv if a != "--congedo"]
+        congedo, se_ferma = "--congedo" in argv[1:], "--se-ferma" in argv[1:]
+        argv = [a for a in argv if a not in ("--congedo", "--se-ferma")]
         if len(argv) != 4:
-            print("uso: volta_sonda.py azione <macchina> <logs|stop|respawn|rm> <id> [--congedo]")
+            print("uso: volta_sonda.py azione <macchina> <logs|stop|respawn|rm> <id> [--congedo] [--se-ferma]")
             return 2
-        esito = azione(argv[1], argv[2], argv[3], congedo)
+        esito = azione(argv[1], argv[2], argv[3], congedo, "risposta" if se_ferma else None)
         print(json.dumps(esito, ensure_ascii=True))
         return 0 if "errore" not in esito else 1
     if not argv or argv[0] != "volta":

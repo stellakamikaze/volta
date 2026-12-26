@@ -410,10 +410,11 @@ export async function cartelle() {
 // volta_sonda.py, più 30 s; gli altri gesti ATTESA_AZIONE più 30 s (il banco HZ42 tiene i conti).
 // `congedo`: lo stop o l'rm li chiede il congedo, non la persona. Lo stop passa allora dal controllo fresco
 // di volta_sonda.py (#5636): con un'altra scheda che la aggancia torna { errore, rifiutata }.
-export async function azioneSessione(s, verbo, { congedo = false } = {}) {
+// `seFerma`: lo stop della chiusura automatica si rifiuta anche se la sessione si è rimessa al lavoro (#7885).
+export async function azioneSessione(s, verbo, { congedo = false, seFerma = false } = {}) {
   const c = await config();
   try {
-    const r = await exec(c.python, [c.volta, ...entroDi(verbo === "respawn" ? "respawn" : "azione"), "azione", s.host ?? "qui", verbo, s.id, ...(congedo ? ["--congedo"] : [])], { timeout: tettoDi(verbo === "respawn" ? "respawn" : "azione") });
+    const r = await exec(c.python, [c.volta, ...entroDi(verbo === "respawn" ? "respawn" : "azione"), "azione", s.host ?? "qui", verbo, s.id, ...(congedo ? ["--congedo"] : []), ...(seFerma ? ["--se-ferma"] : [])], { timeout: tettoDi(verbo === "respawn" ? "respawn" : "azione") });
     return esito(r);
   } catch (e) {
     return { errore: `${s.macchina ?? nomeMacchina(s.host ?? "qui")} non risponde (${String(e?.message ?? e).slice(0, 120)})` };

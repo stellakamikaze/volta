@@ -321,7 +321,7 @@ def vs07(mod: Path, tmp: Path) -> str | None:
 def vs08(mod: Path, tmp: Path) -> str | None:
     volta = classe_volta(mod)
     dati = (mod / "dati.js").read_text(encoding="utf-8")
-    if volta.count("{ congedo: true }") < 2:
+    if volta.count("{ congedo: true, seFerma") < 2:
         return "il congedo o chiudiOrfani non chiedono il controllo (--congedo)"
     if 'if (r?.rifiutata && p.fai !== "rm")' not in volta:
         return "un rifiuto del controllo non chiude il congedo"
@@ -840,7 +840,7 @@ VELENI = [
     ("VS10", S, 'if os.path.exists(os.path.join(radice, "hooks", "giudice-permessi.py")):\n    uscita["giudice"]', 'if True:\n    uscita["giudice"]'),
     ("VS10", S, 'uscita["giudice"] = "spento" if os.path.exists(os.path.join(radice, "cache", "giudice-spento")) else "acceso"',
      'uscita["giudice"] = "acceso"'),
-    ("VS08", MOD + "/volta.js", '      const r = await azioneSessione(p.s, p.fai, { congedo: true })', '      const r = await azioneSessione(p.s, p.fai)'),
+    ("VS08", MOD + "/volta.js", '      const r = await azioneSessione(p.s, p.fai, { congedo: true, seFerma: p.fai === "stop" && p.s.stato === "ferma" })', '      const r = await azioneSessione(p.s, p.fai)'),
     ("VS08", MOD + "/congedo.js", 'if (r?.rifiutata && p.fai !== "rm")', 'if (false)'),
     ("VS08", MOD + "/aperture.js", "  const a = await prepara(s);\n  if (a.errore) return { errore: `La sessione non si riapre",
      "  const a = await prepara(s, true);\n  if (a.errore) return { errore: `La sessione non si riapre"),

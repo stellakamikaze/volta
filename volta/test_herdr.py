@@ -1404,6 +1404,9 @@ HZ640 il popup di "Sposta tutto" non conta le sessioni di una macchina che non r
      ne offriva cinque, e dopo la conferma la barra diceva "Niente da spostare".
 HZ641 Cambia progetto non ferma un turno partito dopo l'ultima lettura (#7885), con volta_sonda.py vera e un claude finto: una
      sessione che lavora, che aspetta una risposta o che non si legge resta com'è, senza stop; una ferma o finita riparte.
+HZ642 la chiusura automatica non ferma un turno partito dopo un /fine di prima (#7885), con node e la Volta vera, poi con
+     volta_sonda.py vera e un claude finto sugli argomenti usciti da lì: lo stop di una sessione letta ferma si rifiuta se
+     lavora, aspetta o non si legge. Passa se è ferma, finita o già fermata, e la chiusura chiesta da te resta com'era.
 HZ608 la testata dice lo stato con le parole e il colore della colonna, e il segno della scheda lo segue (#7862, 26/12/2026,
      con node, volta.js, vista e testata veri): una sessione ferma con una carta aperta, o con un errore, diceva
      "Aspetta un tuo comando" in alto e "Ti aspetta" a sinistra. Una che Herdr vede al lavoro resta al lavoro.
@@ -4039,7 +4042,7 @@ def hz40(repo: Path, casa: Path) -> str | None:
                   "return conFoto(() => conAgenti(d, agents(), (s) => {", "const f = firmaAgenti(agents());"):
         if pezzo not in vj:
             return f"volta.js non usa {pezzo}"
-    if '[c.volta, ...entroDi(verbo === "respawn" ? "respawn" : "azione"), "azione", s.host ?? "qui", verbo, s.id, ...(congedo ? ["--congedo"] : [])]' not in testo_di(mod, "dati.js"):
+    if '[c.volta, ...entroDi(verbo === "respawn" ? "respawn" : "azione"), "azione", s.host ?? "qui", verbo, s.id, ...(congedo ? ["--congedo"] : []), ...(seFerma ? ["--se-ferma"] : [])]' not in testo_di(mod, "dati.js"):
         return "dati.js non passa da volta_sonda.py azione"
     return None
 
@@ -11980,7 +11983,7 @@ def hz108(repo: Path, casa: Path) -> str | None:
     for pezzo, perche in (("this.chiudiOrfani(cx); });", "nessun giro chiude i congedi rimasti a metà"),
                           ("congediOrfani(this.dati, this.congedi(), Date.now(), conScheda).find((x) => !this.orfaniNo.has(chiave(x.s)))", "il giro non salta le sessioni già rifiutate"),
                           ("this.orfaniNo.add(chiave(p.s));", "un rm rifiutato si riprova e si ridice a ogni giro"),
-                          ("await azioneSessione(p.s, p.fai, { congedo: true })", "il giro non usa l'azione della sonda col controllo del congedo")):
+                          ("await azioneSessione(p.s, p.fai, { congedo: true, seFerma: ", "il giro non usa l'azione della sonda col controllo del congedo")):
         if pezzo not in vj:
             return f"volta.js: {perche}"
     node = shutil.which("node")
@@ -28827,7 +28830,84 @@ def hz641(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_MACCHINE: dict = {"HZ640": hz640, "HZ641": hz641}
+# Un passo del congedo con la Volta vera: `caso` mette una sessione e il suo congedo, fa `giri` passi a due minuti l'uno e dice
+# cosa è arrivato a volta_sonda.py, cosa resta del congedo, gli avvisi e se la sessione si vede.
+PROVA_PASSI_CONGEDO = r"""
+import { G, cx, passa } from "./finto.js";
+const { Barra } = await import("./barra.js");
+const iso = (ms) => new Date(ms).toISOString();
+const caso = async (c, s, risposta = () => ({ ok: true }), giri = 1) => {
+  Object.assign(G, { shared: { "arturo.capacita": { arturo: true } }, avvisi: [], sveglie: [] });
+  const chiesti = [];
+  G.f.exec = async (_c, a) => {
+    const i = a.findIndex((x) => x === "azione" || x === "congeda");
+    if (i < 0) return { code: 1, stdout: "", stderr: "" };
+    chiesti.push(a.slice(i));
+    return { code: 0, stdout: JSON.stringify(risposta(a.slice(i))) };
+  };
+  const b = new Barra();
+  b.carica = () => {};
+  b.init({}, cx);
+  G.sveglie = [];
+  const v = b.volta;
+  v.aggiorna = () => {};
+  const ore = iso(G.ora - 3 * 3600000);
+  v.dati = { macchine: [], sessioni: [{ id: "aaaa1111", sessionId: "aaaa1111-bbbb", host: "qui", macchina: "Questa", questa: true, tipo: "background", nome: "Pota il melo",
+    stato: "ferma", chi: "claude", coda: "Fatto.", interazione: ore, ultimo: ore, attach: ["claude", "attach", "aaaa1111"], ...s }] };
+  G.shared["arturo.volta.congedi"] = { "qui:aaaa1111": { id: "aaaa1111", sessionId: "aaaa1111-bbbb", host: "qui", titolo: "Pota il melo", fase: "attende", da: G.ora, dal: G.ora, ...c } };
+  for (let i = 0; i < giri; i++) { v.passiCongedo(cx); await passa(130000); }
+  // senza giri: il congedo non è più nel registro, e tocca ai congedi rimasti a metà
+  if (!giri) { G.shared["arturo.volta.congedi"] = {}; v.lettaDa = G.ora; await v.chiudiOrfani(cx); }
+  return { chiesti, congedo: Object.values(v.congedi())[0] ?? null, avvisi: G.avvisi.map((a) => `${a.title} | ${a.body}`), vista: v.vis().sessioni.length,
+    salta: Object.keys(v.autoNo ?? {}).length };
+};
+const out = {};
+"""
+
+PROVA_STOP_FRESCO = PROVA_PASSI_CONGEDO + r"""
+const fine = { fineFatta: true }, rifiuto = () => ({ errore: "non la fermo: sta lavorando", rifiutata: true, viva: true });
+out.auto = await caso({ auto: true }, fine);
+out.autoDopo = await caso({ auto: true, fase: "fine", dal: G.ora - 60000 }, { ...fine, ultimo: iso(G.ora - 30000) });
+out.tua = await caso({}, fine);
+out.chiede = await caso({ auto: true, fase: "fine", dal: G.ora - 60000 }, { ...fine, stato: "aspetta" });
+out.rifiutata = await caso({ auto: true }, fine, rifiuto);
+out.orfana = await caso({}, { ...fine, congedo: true }, undefined, 0);
+out.rm = await caso({ auto: true, fase: "ferma", salvata: true }, { ...fine, chiusa: true });
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz642(repo: Path, casa: Path) -> str | None:
+    """Lo stop della chiusura automatica guarda se la sessione è ancora ferma (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_STOP_FRESCO)
+    if d is None:
+        return motivo
+    stop = ["azione", "qui", "stop", "aaaa1111", "--congedo"]
+    for k in ("auto", "autoDopo"):
+        if len(d[k]["chiesti"]) != 1 or d[k]["chiesti"][0][:5] != stop or (d[k]["congedo"] or {}).get("fase") != "ferma":
+            return f"la chiusura automatica non ferma più una sessione che ha finito /fine ({k}): {d[k]}"
+    if d["tua"]["chiesti"] != [stop] or d["chiede"]["chiesti"] != [stop] or d["rm"]["chiesti"] != [["azione", "qui", "rm", "aaaa1111", "--congedo"]]:
+        return f"il controllo in più tocca gli altri gesti: {d['tua']['chiesti']}, {d['chiede']['chiesti']}, {d['rm']['chiesti']}"
+    r = d["rifiutata"]
+    if r["congedo"] or not r["vista"] or not r["salta"] or "resta aperta" not in " ".join(r["avvisi"]):
+        return f"una chiusura automatica rifiutata resta a metà, o torna subito prima in fila: {r}"
+    argv = d["auto"]["chiesti"][0]
+    if d["orfana"]["chiesti"] != [argv]:
+        return f"il congedo rimasto a metà si ferma senza guardare se la sessione lavora: {d['orfana']['chiesti']}"
+    for nome, s in (("che si è rimessa al lavoro", {"status": "busy", "pid": 999999}), ("che aspetta una risposta", {"status": "waiting", "pid": 999999}), ("che non si legge", None)):
+        e, g = gesto_finto(repo, casa, argv, s)
+        if g or not e.get("rifiutata"):
+            return f"la chiusura automatica ferma una sessione {nome}: claude riceve {g}, {e}"
+    for nome, s in (("ferma", {"status": "idle", "pid": 999999}), ("a turno finito e ritirata", {"state": "done"}), ("già fermata", {"state": "stopped"})):
+        e, g = gesto_finto(repo, casa, argv, s)
+        if not e.get("ok") or g != [["stop", "aaaa1111"]]:
+            return f"la chiusura automatica non ferma più una sessione {nome}: claude riceve {g}, {e}"
+    return None
+
+
+PROVE_MACCHINE: dict = {"HZ640": hz640, "HZ641": hz641, "HZ642": hz642}
 
 
 # --- revisione, permessi, Direttore, destinatario (HZ660-HZ679)
@@ -31456,6 +31536,12 @@ VELENI += [  # macchine
     ("HZ640", "shared/volta/mods/arturo/sessioni.js", "(s.vecchia ? { vecchia: true } : {}) } : null);", "{ vecchia: true } } : null);"),
     ("HZ641", "shared/volta/mods/arturo/volta_sonda.py", '"/inizio %s" % slug, cartella, regola="risposta")', '"/inizio %s" % slug, cartella)'),
     ("HZ641", "shared/volta/mods/arturo/volta_sonda.py", '"/inizio %s" % slug, cartella, regola="risposta")', '"/inizio %s" % slug, cartella, regola="rm")'),
+    ("HZ642", "shared/volta/mods/arturo/congedo.js", '"stop", { congedo: true, seFerma });', '"stop", { congedo: true });'),
+    ("HZ642", "shared/volta/mods/arturo/congedo.js", 'const seFerma = c.auto === true && p.fai', 'const seFerma = p.fai'),
+    ("HZ642", "shared/volta/mods/arturo/congedo.js", ' && p.fai === "stop" && s?.stato === "ferma";', ' && p.fai === "stop";'),
+    ("HZ642", "shared/volta/mods/arturo/volta_sonda.py", '"risposta" if se_ferma else None', '"congedo-auto" if se_ferma else None'),
+    ("HZ642", "shared/volta/mods/arturo/volta_sonda.py", '"risposta" if se_ferma else None', 'None'),
+    ("HZ642", "shared/volta/mods/arturo/volta.js", ', seFerma: p.fai === "stop" && p.s.stato === "ferma" })', ' })'),
 ]
 
 VELENI += [  # permessi
