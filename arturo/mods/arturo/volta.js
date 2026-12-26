@@ -19,7 +19,7 @@
 // in ~/.cache/volta-davanti/davanti.json: le sessioni lo leggono prima di aprire una pagina (giraDavanti).
 
 import { exec, hc, readTextFile, writeTextFile, appHome, home, shared, setShared, watchFolder, notify, focused, terminals, spaces, window, setAgentOrder } from "herdr";
-import { gruppi, titolo, clic, nuoveInAttesa, statiCorti, daPortare, daIniziare, nomeProgetto, progettoDi, chiusa, chiave, vociRipartenza, checklistMandata, entrate, fase } from "./sessioni.js";
+import { gruppi, titolo, clic, fraseStato, nuoveInAttesa, statiCorti, daPortare, daIniziare, nomeProgetto, progettoDi, chiusa, chiave, vociRipartenza, checklistMandata, entrate, fase } from "./sessioni.js";
 import { ordineGiro, statoGiro, passoGiro, GIRO_MS, sessioneDi, sessioneDavanti, GUARDATA_OGNI_MS } from "./aggancio.js";
 import { segnaGuardata } from "./aperture.js";
 import { config, casaClaude, esito, cacheVolta } from "./config.js";
@@ -1212,6 +1212,8 @@ export class Volta {
     const v = s ? { id: s.id, sessionId: s.sessionId, host: s.host ?? "qui", macchina: s.macchina, tipo: s.tipo,
       luogo: luogoDiverso(s, this.dati?.sessioni),
       stato: s.stato, titolo: titolo(s), progetto: s.progetto ?? null, sintesi: s.sintesi ?? null, fase: fase(s),
+      // lo stato con le parole e il colore della riga in colonna: la testata ripete questo (#7862)
+      frase: fraseStato(s),
       sposto: this.faccio?.[chiave(s)] === "sposta" || Boolean(this.codaSposta?.[chiave(s)]),
       // la checklist della ripartenza ancora da mandare (17/11/2026): quante voci, per la testata, e
       // l'elenco intero per il blocco sovrapposto (checklist.js, parte ripartenza)

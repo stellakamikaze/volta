@@ -499,7 +499,7 @@ export class Todo {
       const gruppi = ORDINE.map((tipo) => [tipo, (this.vista.gruppi ?? []).find((g) => g.tipo === tipo)?.todo?.filter((x) => x.id !== primo?.todo.id) ?? []]).filter(([, l]) => l.length);
       corpo = gruppi.length
         ? v_flex().gap(SPAZIO.m).children(gruppi.map(([tipo, l]) => this.gruppo(t, tipo, l)))
-        : cima ? null : this.vuoto(t, "Niente da fare qui. Quando tu o Arturo aggiungete un todo, compare in questo pannello.");
+        : cima || lista ? null : this.vuoto(t, "Niente da fare qui. Quando tu o Arturo aggiungete un todo, compare in questo pannello.");
     }
     // Il pannello ha il raggio del riquadro della sessione (radius 10 in layouts/arturo.json); titolo,
     // carta in cima, gruppi e righe partono tutti da MARGINE + SPAZIO.m, come nella colonna di sinistra.

@@ -2259,6 +2259,34 @@ def scenario_luogo(b: Banco) -> None:
     b.tasto("escape")
 
 
+def scenario_stato_unico(b: Banco) -> None:
+    """S19, uno stato solo (#7862): una sessione ferma con una carta aperta "ti aspetta" nella colonna e in testata, e sotto le
+    voci della sua lista il pannello Da fare non dice "Niente da fare qui"."""
+    ora = time.time()
+    carta = {"versione": 1, "quando": ora - 300, "fonte": "sessione", "tipo": "domanda", "esito": "Copertina pronta", "domanda": "Quale copertina?",
+             "motivo": "", "opzioni": [], "raccomandazione": "", "prove": [], "link": [], "menu": False}
+    lista = {"quando": ora, "progetto": "smalti", "titolo": "Da dove ripartire", "partenza": None,
+             "filoni": [{"nome": "Decidi", "voci": [{"n": 1, "id": None, "testo": "Scegliere la copertina", "marca": "", "sotto": ""}]}]}
+    # si aprono mentre lavorano: il clic su una ferma la riprende con un gesto che la sonda finta rifiuta
+    semina_sessioni(b.c, "smalti", {"pvU17862": ("Scelgo la copertina", {}), "pvU27862": ("Conto le tinte", {})})
+    b.c_e("vr-qui-pvU17862", "vr-qui-pvU27862", tetto=45)
+    for ident in ("pvU27862", "pvU17862"):
+        b.clic("vr-qui-" + ident)
+        b.aspetta(lambda: davanti(b.c) == ident, "la scheda di %s davanti" % ident, 45)
+    semina_sessioni(b.c, "smalti", {"pvU17862": ("Scelgo la copertina", {"stato": "ferma", "chi": "claude", "carta": carta, "ripartenza": lista}),
+                                    "pvU27862": ("Conto le tinte", {"stato": "ferma", "chi": "claude"})})
+    in_alto = lambda inizio: lambda: ((shared_di(b.c, "arturo.volta.davanti") or {}).get("frase") or {}).get("testo", "").startswith(inizio)
+    b.aspetta(in_alto("Ti aspetta"), "in alto lo stato della colonna", 45)
+    b.c_e("lista", "testata-stato", tetto=GIRO_BARRA + 30)
+    time.sleep(1)
+    b.scatto("ti-aspetta")
+    b.non_c_e("todo-vuoto")
+    b.clic("vr-qui-pvU27862")
+    b.aspetta(in_alto("Aspetta un comando"), "in alto l'altra sessione, che aspetta un comando", 45)
+    b.c_e("todo-vuoto", tetto=20)
+    b.scatto("aspetta-un-comando")
+
+
 # Un `claude attach` finto (S18), come Claude 2.1.358: tutti i client di una sessione disegnano per l'ultima misura
 # arrivata, che qui sta in un file.
 CLIENTE_FINTO = """const fs = require("fs"), f = process.argv[1], o = process.stdout;
@@ -2319,7 +2347,8 @@ SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scen
            ("S12 lo stato dal vivo di Herdr", "s12", scenario_dal_vivo),
            ("S13 le schede", "s13", scenario_scheda), ("S14 più todo e un piano", "s14", scenario_piano),
            ("S15 Lavoraci appena nata", "s15", scenario_lavoraci), ("S16 la cartella dei progetti", "s16", scenario_base),
-           ("S17 ramo e cartella", "s17", scenario_luogo), ("S18 due schede di misura diversa", "s18", scenario_misura))
+           ("S17 ramo e cartella", "s17", scenario_luogo), ("S18 due schede di misura diversa", "s18", scenario_misura),
+           ("S19 uno stato solo", "s19", scenario_stato_unico))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -2364,6 +2393,8 @@ VELENI = (
     ("s16", "sceltabase.js", "      this.chiede = true;\n", "", "a schermo: benvenuto-base"),
     ("s17", "luogo.js", "if (!viva(s) || !s.progetto) return null;", "return null;", "il ramo in alto"),
     ("s18", "volta.js", "this.rimisura(visto, cx); }", "}", "la misura della scheda davanti"),
+    ("s19", "volta.js", "      frase: fraseStato(s),\n", "", "in alto lo stato della colonna"),
+    ("s19", "todo.js", ": cima || lista ? null", ": cima ? null", "todo-vuoto"),
     ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
     ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),
     ("s13", "schedaui.js", "if (d && !this.vistaGia(d)) this.apri(true);", "", "a schermo: scheda-titolo"),
