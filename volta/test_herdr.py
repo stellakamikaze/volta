@@ -1406,6 +1406,8 @@ HZ608 la testata dice lo stato con le parole e il colore della colonna, e il seg
 HZ609 "Niente da fare qui" non compare sotto le voci della lista di /inizio (#7862, 26/12/2026, con node e todo.js vero).
 HZ610 la barra di stato dice "Nessuna sessione al lavoro" solo se nessuna lavora e nessuna ti aspetta (26/12/2026, con node e
      testata.js vero): "Nessuna sessione nelle schede" usciva sotto quattro schede aperte e accanto a "4 al lavoro".
+HZ700 un registro delle risposte che c'è e non si apre tiene il conto di prima e dà un avviso; uno che non c'è vale zero (#7885).
+HZ701 sessioni.json sta sotto 1 MiB anche con 24 checklist da 250 voci: cedono le checklist più vecchie, mai le righe (#7885).
 """
 from __future__ import annotations
 
@@ -28756,7 +28758,85 @@ PROVE_DIALOGHI: dict = {}
 # --- revisione, script Python (HZ700-HZ709)
 
 
-PROVE_PYTHON: dict = {}
+def hz700(repo: Path, casa: Path) -> str | None:
+    """Un registro delle risposte che c'è e non si apre non vale zero risposte (#7885)."""
+    from datetime import datetime as _dt  # noqa: PLC0415
+    script = repo / "shared/volta/mods/arturo/volta_capo.py"
+    riga = {"quando": "2026-11-16T09:00:00+0100", "chiave": "uf:2", "raccomandazione": "Fatto", "scelta": "Fatto", "accettata": True, "esito": "ok"}
+    (casa / "todo.json").write_text(json.dumps({"gruppi": [], "progetti": []}), encoding="utf-8")
+    reg, la = casa / "registro.jsonl", casa / "altra-home" / ".cache" / "volta-carte" / "registro.jsonl"
+    la.parent.mkdir(parents=True)
+    finto = casa / "hc_finto.py"
+    finto.write_text("import os, subprocess, sys\na = sys.argv[1:]\ni = a.index('-c')\n"
+                     f"sys.exit(subprocess.run([sys.executable, '-c', a[i + 1], *a[i + 2:]], env={{**os.environ, 'HOME': {str(casa / 'altra-home')!r}, 'USERPROFILE': {str(casa / 'altra-home')!r}}}).returncode)\n",
+                     encoding="utf-8")
+    sess = casa / "sessioni.json"
+    sess.write_text(json.dumps({"sessioni": [], "macchine": [{"host": "qui", "questa": True}, {"host": "altra", "macchina": "Altra"}]}), encoding="utf-8")
+    env = {**os.environ, "VOLTA_CACHE": str(casa / "cache"), "VOLTA_CAPO_TODO": str(casa / "todo.json"), "VOLTA_CAPO_SESSIONI": str(sess),
+           "VOLTA_CAPO_MODELLO": "spento", "VOLTA_CARTE_REGISTRO": str(reg), "VOLTA_CAPO_REPORT": str(casa / "report"),
+           "VOLTA_HC": json.dumps([sys.executable, str(finto)]), "VOLTA_CAPO_NASCI": str(casa / "nasci.json"),
+           "VOLTA_CAPO_PROGETTI": str(casa / "progetti.json"), "VOLTA_CAPO_ORA": str(int(_dt(2026, 11, 17, 11, 0).timestamp() * 1000))}
+
+    def giro():
+        r = subprocess.run([sys.executable, str(script), "giro"], capture_output=True, text=True, encoding="utf-8", timeout=120, env=env)
+        try:
+            return json.loads(r.stdout.strip().splitlines()[-1])
+        except (ValueError, IndexError):
+            return {"rotto": (r.stderr or r.stdout)[-300:]}
+    # senza registro, qui e di là, zero risposte e nessun avviso: è una Coda mai usata
+    g = giro()
+    if g.get("misura") != "0 su 0" or g.get("avvisi") != []:
+        return f"un registro che non c'è ancora dà un avviso o un conto: {g}"
+    la.write_text((json.dumps(riga) + "\n") * 2, encoding="utf-8")
+    if (g := giro()).get("misura") != "2 su 2":
+        return f"le risposte dell'altra macchina non contano: {g}"
+    # una cartella al posto del file: aprirla dà un OSError su ogni sistema, come un disco o un permesso guasto
+    la.unlink()
+    la.mkdir()
+    g = giro()
+    if g.get("misura") != "2 su 2" or not any("Altra non si legge" in a for a in g.get("avvisi") or []):
+        return f"un registro guasto dell'altra macchina vale zero risposte: {g}"
+    reg.mkdir()
+    g = giro()
+    if not any("di questa macchina non si legge" in a for a in g.get("avvisi") or []):
+        return f"il registro guasto di questa macchina passa sotto silenzio: {g}"
+    return None
+
+
+def hz701(repo: Path, casa: Path) -> str | None:
+    """sessioni.json sta sotto 1 MiB, il massimo che la finestra legge, anche con molte checklist lunghe (#7885)."""
+    import importlib.util  # noqa: PLC0415
+    sp = importlib.util.spec_from_file_location("volta_sonda_hz701", repo / "shared/volta/mods/arturo/volta_sonda.py")
+    vs = importlib.util.module_from_spec(sp)
+    sp.loader.exec_module(vs)
+    ora = time.time()
+    f = casa / "sessioni.json"
+
+    def voce(n, k, quando, testo="à" * 180):
+        return {"macchina": "Torre", "host": "torre", "target": "torre", "questa": False, "claude": "claude", "sessioni": [
+            {"sessionId": f"{i:08d}-s", "kind": "background", "state": "blocked", "name": f"Sessione {i}",
+             "ripartenza": {"quando": quando(i), "progetto": "orto", "titolo": "Ripartenza",
+                            "filoni": [{"nome": "Filone", "voci": [{"n": j, "testo": testo} for j in range(k)]}]}} for i in range(n)]}
+    # come adesso: poche checklist restano tutte intere
+    d = vs.documento([voce(4, 80, lambda i: ora - i)])
+    if len(d["sessioni"]) != 4 or any(len(r["ripartenza"]["filoni"][0]["voci"]) != 80 for r in d["sessioni"]):
+        return "una checklist normale si perde"
+    d = vs.documento([voce(24, 250, lambda i: ora - 60 * i)])
+    vs.scrivi_atomico(str(f), d)
+    if (peso := f.stat().st_size) >= 1024 * 1024:
+        return f"sessioni.json pesa {peso} byte, e la finestra ne legge al massimo 1048576: l'elenco resta fermo"
+    con = [r["id"] for r in d["sessioni"] if r["ripartenza"]]
+    if len(d["sessioni"]) != 24 or not con or con != [r["id"] for r in d["sessioni"]][:len(con)]:
+        return f"si perdono sessioni, o non cedono le checklist più vecchie: restano {len(d['sessioni'])} righe, checklist {con}"
+    # le righe di una macchina spenta arrivano dal documento di prima, e contano nel peso
+    prima = {"sessioni": [dict(r, host="spenta") for r in d["sessioni"]]}
+    d = vs.documento([voce(24, 250, lambda i: ora - 60 * i), {"macchina": "Spenta", "host": "spenta", "target": "spenta", "questa": False, "claude": "claude", "irraggiungibile": "giù"}], prima)
+    if len(json.dumps(d, ensure_ascii=False).encode()) >= 1024 * 1024 or len(d["sessioni"]) != 48:
+        return "con le righe tenute di una macchina spenta il file torna troppo grande"
+    return None
+
+
+PROVE_PYTHON: dict = {"HZ700": hz700, "HZ701": hz701}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -31372,6 +31452,10 @@ VELENI += [  # dialoghi
 ]
 
 VELENI += [  # python
+    ("HZ700", "shared/volta/mods/arturo/volta_capo.py", "\\nexcept OSError as e:\\n sys.exit('registro illeggibile: '+str(e)[:120])", "\\nexcept OSError:\\n pass"),
+    ("HZ700", "shared/volta/mods/arturo/volta_capo.py", '        avvisi.append("il registro di questa macchina non si legge: %s" % taglia(e, 120))\n', "        pass\n"),
+    ("HZ701", "shared/volta/mods/arturo/volta_sonda.py", '"sessioni": alleggerisci(sessioni)}', '"sessioni": sessioni}'),
+    ("HZ701", "shared/volta/mods/arturo/volta_sonda.py", 'sessioni[i]["ripartenza"].get("quando") or 0)', '-(sessioni[i]["ripartenza"].get("quando") or 0))'),
 ]
 
 

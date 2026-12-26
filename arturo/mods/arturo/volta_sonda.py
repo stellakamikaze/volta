@@ -2801,7 +2801,28 @@ def documento(voci, precedente=None, adesso=None):
         elif v.get("in_lettura"):
             sessioni += [dict(r) for r in (precedente or {}).get("sessioni", []) if r.get("host") == v["host"]]
         elenco.append(voce)
-    return {"versione": VERSIONE_SESSIONI, "letto": adesso, "macchine": elenco, "sessioni": sessioni}
+    return {"versione": VERSIONE_SESSIONI, "letto": adesso, "macchine": elenco, "sessioni": alleggerisci(sessioni)}
+
+
+# readTextFile di Herdr legge al massimo 1 MiB: oltre, Volta terrebbe per sempre l'elenco di prima (#7885). Il margine
+# copre le macchine, le chiavi del documento e il testo che la fine riga di Windows allunga.
+SESSIONI_MAX = 900_000
+
+
+def alleggerisci(sessioni, limite=SESSIONI_MAX):
+    """Le stesse righe sotto `limite` byte: cedono le checklist, dalla più vecchia. Senza checklist nel file, la
+    sessione resta nell'elenco e la sua checklist si rivede al prossimo /inizio."""
+    pesa = lambda x: len(json.dumps(x, ensure_ascii=False).encode("utf-8", "replace")) + 2  # noqa: E731
+    peso = sum(pesa(r) for r in sessioni)
+    if peso <= limite:
+        return sessioni
+    togli = set()
+    for i in sorted((i for i, r in enumerate(sessioni) if r.get("ripartenza")), key=lambda i: sessioni[i]["ripartenza"].get("quando") or 0):
+        if peso <= limite:
+            break
+        peso -= pesa(sessioni[i]["ripartenza"])
+        togli.add(i)
+    return [dict(r, ripartenza=None) if i in togli else r for i, r in enumerate(sessioni)]
 
 
 # sessioni.json si riscrive solo se cambia qualcosa oltre a `letto` (step 5 del piano di revisione, 17/11/2026):

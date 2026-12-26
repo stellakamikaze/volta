@@ -180,6 +180,9 @@ def esegui(modo, arg):
 # note di un portatile, coi loro screenshot, facevano 11 MB, e ogni giro verso una macchina senza note falliva.
 # Le note si spingono a lotti sotto PACCO_MAX; una nota che da sola non ci sta parte senza screenshot.
 PACCO_MAX = int(os.environ.get("VOLTA_PACCO_MAX") or 6 * 1024 * 1024)
+# Nell'altro verso hc exec rende solo i primi 8 MB dell'uscita: uno screenshot più grande arrivava tagliato, il JSON non
+# si leggeva e il giro si fermava lì ogni volta, con le note dopo (#7885). Il base64 porta questo peso a 7,5 MB.
+PNG_MAX = PACCO_MAX * 15 // 16
 
 
 def lotti(pacco, limite=None):
@@ -354,6 +357,10 @@ def giro(qui, remota):
     if not di_prova():
         conto["doppioni"] = giro_doppioni(qui, remota, letto.get("doppioni"))
     pacco_qua, pacco_la = [], []
+
+    def png_di_la(ident, peso):
+        """Lo screenshot dell'altra macchina, o None se non c'è o è troppo grande: la nota arriva senza."""
+        return remota.chiama("png", ident)["png"] if peso and peso <= PNG_MAX else None
     # Le note già scaricate si scrivono anche se un png dopo va in errore o il tempo scade (12/12/2026): prima
     # pacco_qua si perdeva tutto, e il giro dopo rifaceva gli stessi download da capo.
     try:
@@ -362,7 +369,7 @@ def giro(qui, remota):
             if a is None:
                 if _dati(b["json"]) is None:
                     continue
-                png = remota.chiama("png", ident)["png"] if b.get("png") else None
+                png = png_di_la(ident, b.get("png"))
                 pacco_qua.append({"id": ident, "atteso": None, "json": b["json"], "png": png})
                 conto["scaricate"] += 1
                 continue
@@ -377,7 +384,7 @@ def giro(qui, remota):
             if u is None:
                 continue
             png_la = qui["png"](ident) if a.get("png") and not b.get("png") else None
-            png_qua = remota.chiama("png", ident)["png"] if b.get("png") and not a.get("png") else None
+            png_qua = png_di_la(ident, b.get("png")) if not a.get("png") else None
             if u != da or png_qua:
                 pacco_qua.append({"id": ident, "atteso": a["json"], "json": testo(u) if u != da else a["json"], "png": png_qua})
             if u != db or png_la:

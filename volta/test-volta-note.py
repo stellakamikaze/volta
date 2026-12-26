@@ -2,7 +2,7 @@
 """Banco di arturo/mods/arturo/volta_note.py: due cartelle al posto di due macchine, un hc finto che esegue in
 locale il codice mandato con hc exec. Niente rete, niente Volta vera.
 
-  python3 volta/test-volta-note.py              NS01-NS16 sullo script vero
+  python3 volta/test-volta-note.py              NS01-NS17 sullo script vero
   python3 volta/test-volta-note.py --avvelena   ogni veleno rompe una copia dello script: il suo caso deve uscire rosso
 
 NS01 una nota solo di là arriva qui: nota.json e finestra.png uguali byte per byte
@@ -22,6 +22,8 @@ NS14 il png di una nota cade a metà giro: le note già scaricate si scrivono lo
 NS15 doppioni-scartati.json (#7026): di due giri che scrivono insieme ne passa uno solo, e un gesto della persona arrivato
      fra il confronto e la scrittura resta
 NS16 una risposta di Claude arrivata mentre il giro scrive la stessa nota resta: la nota si salta (#7822)
+NS17 uno screenshot solo di là, più grande di ciò che hc exec rende (i primi 8 MB): la nota arriva senza, e le note dopo
+     arrivano e partono lo stesso (#7885)
 """
 import importlib.util
 import json
@@ -69,7 +71,8 @@ if tocca and "'scrivi'" in codice:
         f.write(tocca[1])
 r = subprocess.run([sys.executable, "-c", codice], input=stdin or "", capture_output=True, text=True,
                    encoding="utf-8", env=dict(os.environ, CLAUDE_CONFIG_DIR=prova[nome]["dir"]))
-sys.stdout.write(r.stdout)
+# come hc vero: dell'uscita rende solo i primi 8 MB (qui lo dice la prova)
+sys.stdout.write(r.stdout[:int(os.environ.get("VOLTA_PROVA_USCITA") or 8 * 1024 * 1024)])
 sys.stderr.write(r.stderr)
 sys.exit(r.returncode)
 '''
@@ -118,7 +121,8 @@ class Banco:
         return f.read_bytes() if f.exists() else None
 
     def giro(self):
-        env = dict(os.environ, VOLTA_HC=json.dumps([sys.executable, str(self.t / "hc_finto.py")]), **self.env,
+        # il registro è del banco: senza, le righe finte finivano in quello vero della persona (#7885)
+        env = dict(os.environ, VOLTA_REGISTRO=str(self.t / "registro"), VOLTA_HC=json.dumps([sys.executable, str(self.t / "hc_finto.py")]), **self.env,
                    VOLTA_PROVA=json.dumps(self.prova), CLAUDE_CONFIG_DIR=str(self.qui), PYTHONIOENCODING="utf-8")
         r = subprocess.run([sys.executable, str(self.script), "sincronizza"], capture_output=True, text=True,
                            encoding="utf-8", env=env, timeout=120)
@@ -376,8 +380,25 @@ def ns16(b):
     vero([x.name for x in f.parent.iterdir()] == ["nota.json"], "resta un file a metà")
 
 
+def ns17(b):
+    b.env.update(VOLTA_PROVA_USCITA="30000", VOLTA_PACCO_MAX="20000")
+    grande, dopo, mia, senza = "2026-12-26_10-00-00", "2026-12-26_10-30-00", "2026-12-26_11-00-00", "2026-12-26_09-00-00"
+    for i in (grande, dopo, senza):
+        b.metti("la", i, nota(i))
+    b.metti("qui", mia, nota(mia))
+    b.metti("qui", senza, nota(senza), png=False)
+    for i in (grande, senza):
+        (b.cartella("la") / i / "finestra.png").write_bytes(PNG * 3)
+    for passo in ("primo", "secondo"):
+        d = b.giro()
+        vero(d["esito"] == "ok", "%s giro: uno screenshot troppo grande ferma le note: %s" % (passo, d))
+    vero(b.byte("qui", grande) == b.byte("la", grande), "il testo della nota con lo screenshot grande non arriva")
+    vero(b.byte("qui", dopo, "finestra.png") == PNG, "la nota dopo quella grande non arriva intera")
+    vero(b.byte("la", mia, "finestra.png") == PNG, "la nota di qua non parte")
+
+
 CASI = {"NS01": ns01, "NS02": ns02, "NS03": ns03, "NS04": ns04, "NS05": ns05, "NS06": ns06,
-        "NS07": ns07, "NS08": ns08, "NS09": ns09, "NS10": ns10, "NS11": ns11, "NS12": ns12, "NS13": ns13, "NS14": ns14, "NS15": ns15, "NS16": ns16}
+        "NS07": ns07, "NS08": ns08, "NS09": ns09, "NS10": ns10, "NS11": ns11, "NS12": ns12, "NS13": ns13, "NS14": ns14, "NS15": ns15, "NS16": ns16, "NS17": ns17}
 
 VELENI = [
     ("NS01", "            pacco_qua.append({\"id\": ident, \"atteso\": None, \"json\": b[\"json\"], \"png\": png})",
@@ -393,7 +414,8 @@ VELENI = [
     ("NS07", "        if u != da or png_qua:", "        if True:"),
     ("NS08", "    base, altra = sorted((a, b), key=_canonico)", "    base, altra = a, b"),
     ("NS09", "    if m.get(\"stato\") not in (None, \"connected\"):", "    if False:"),
-    ("NS10", "        png_qua = remota.chiama(\"png\", ident)[\"png\"] if b.get(\"png\") and not a.get(\"png\") else None",
+    ("NS17", "if peso and peso <= PNG_MAX else None", "if peso else None"),
+    ("NS10", "        png_qua = png_di_la(ident, b.get(\"png\")) if not a.get(\"png\") else None",
      "        png_qua = None"),
     ("NS11", "        if u != db or png_la:", "        if True:"),
     ("NS12", "        if lotto and peso + n > limite:", "        if False:"),
