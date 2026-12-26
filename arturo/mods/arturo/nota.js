@@ -169,7 +169,7 @@ export const NOMI_ELEMENTO = {
   "partenza-todo": "Todo da cui partire", "partenza-motivo": "Motivo della partenza",
   "benvenuto-titolo": "Titolo del benvenuto", "benvenuto-testo": "Testo del benvenuto", "b-nuova": "Nuova richiesta",
   "benvenuto-base": "Cartella dei progetti", "base-campo": "Percorso della cartella dei progetti", "base-usa": "Usa questa cartella", "base-errore": "Errore della cartella dei progetti",
-  "casa-tessere": "Elenco delle tessere", "casa-nuova": "Tessera Nuova richiesta",
+  "casa-tessere": "Elenco delle tessere", "casa-nuova": "Tessera Sessione vuota",
   "barra-cima": "Cima della colonna", "casa-doppioni": "Cerca doppioni", "casa-vuoto": "Nessuna tessera",
   sposta: "Sposta la sessione", "testata-sintesi": "Sintesi della sessione", "testata-dove": "Dove gira la sessione", "sposta-in-corso": "Spostamento in corso",
   "stato-coda": "Direttore", volta: "Tutte le sessioni",

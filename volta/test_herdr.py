@@ -1481,6 +1481,8 @@ HZ694 l'elenco delle note che non si legge lo dice, con Riprova e senza conti (#
      "Nessuna nota aperta" escono solo da una lettura buona.
 HZ695 le iniziali di una tessera senza immagine si leggono nei due temi (#7885, 26/12/2026, con node, casa.js e i due temi veri): contrasto
      almeno 4,5:1 sulla tinta scura, per ogni tono che tinta() può dare.
+HZ696 "Nuova richiesta" è un gesto solo (#7889, 26/12/2026, con node, barra.js, testata.js e casa.js veri): la matita e il pulsante
+     iniziale aprono il dialogo di ⌘N; la prima tessera di ⌘T si chiama Sessione vuota e apre una sessione senza richiesta.
 HZ681 la lista della sessione e la checklist non agiscono su un altro todo dopo una rinumerazione (#7885, 26/12/2026, con node, todo.js e
      checklist.js veri): il gesto segue il todo che la voce aveva alla prima lettura, o si spegne.
 """
@@ -6685,7 +6687,7 @@ def hz67(repo: Path, casa: Path) -> str | None:
         ("revisione.js", ".on_click(() => { run(comandoApri(k)); this.chiudi(); })", "Fai il punto non manda il comando alla barra"),
         ("suggerimenti.js", '.on_click(() => { if (sug.dove === "apri") apriFinestra(); else run(comandoSuggerimento(sug.id)); dopo?.(); })',
          "una richiesta di Cosa posso chiedere non manda il comando alla barra"),
-        ("testata.js", 'pulsante("b-nuova", "square-pen", "Nuova richiesta", () => run("arturo.nuova"),', "Nuova richiesta del benvenuto non manda il comando alla barra"),
+        ("testata.js", 'pulsante("b-nuova", "square-pen", "Nuova richiesta", () => run("arturo.compito"),', "Nuova richiesta del benvenuto non manda il comando alla barra"),
         ("barra.js", "          try { this.comando(x, cx); } catch (e) { this.rotto(c, e); }\n", "il ciclo dei comandi non ha il try: un comando rotto ferma la barra"),
         ("barra.js", "      try { await lavoro(); } catch (e) { this.rotto(c, e); }\n", "un comando lungo che si rompe non lo dice"),
         ("barra.js", 'else if (c === "progetto") { if (arg) this.davanti(c, cx, () => apri(arg)); }', "barra.js non apre il progetto di arturo.apri-<slug>"),
@@ -11023,7 +11025,6 @@ def hz96(repo: Path, casa: Path) -> str | None:
         ("readTextFile(`${appHome()}/immagini/elenco.json`)", "le tessere non leggono l'elenco delle immagini"),
         ("this.input.set_value(\"\");\n    this.input.focus();", "⌘T non riparte dal campo vuoto"),
         ('export const terminale = () => { if (!senzaTessere(layout())) run("layout.select"', "il ritorno al terminale manda layout.select anche a un layout senza tessere, con un avviso d'errore (#5456)"),
-        ("child(tasti().compito)", "la tessera Nuova richiesta non scrive il tasto della macchina (#5456)"),
     ]:
         if pezzo not in cs:
             return f"casa.js: {perche}"
@@ -11061,7 +11062,7 @@ def hz96(repo: Path, casa: Path) -> str | None:
         return f"una nota sulle tessere mostrate va alla sessione: {t['regione']}"
     if (t["sotto"] or {}).get("blocco") != "tessere" or (t["sotto"] or {}).get("nome") != "Tessera del progetto · Tessere dei progetti":
         return f"elementoSotto() non riconosce una tessera: {t['sotto']}"
-    if t["nomi"] != ["Elenco delle tessere", "Tessera Nuova richiesta", "Tessera del progetto", None]:
+    if t["nomi"] != ["Elenco delle tessere", "Tessera Sessione vuota", "Tessera del progetto", None]:
         return f"nomi degli elementi delle tessere sbagliati: {t['nomi']}"
     if o["vuoto"] != ["nuova", "sei-ore", "celestina", "arturo", "radio-lago", "solaris"] or o["nessuno"] != ["nuova"]:
         return f"le tessere senza filtro non sono Nuova richiesta e poi i progetti in ordine: {o['vuoto']} {o['nessuno']}"
@@ -11824,7 +11825,7 @@ def hz105(repo: Path, casa: Path) -> str | None:
         (".on_click(() => apriFinestra())", "il campo Cerca o chiedi non apre la ricerca"),
         ('.child("Cerca o chiedi"))', "il campo non dice Cerca o chiedi"),
         (".child(tasti().apri))", "il campo non scrive il tasto della ricerca"),
-        ('pulsanteIcona("nuova", "square-pen", `Nuova richiesta · ${tasti().compito}`, () => nuova(), { forte })', "Nuova richiesta non è l'icona accanto al campo"),
+        ('pulsanteIcona("nuova", "square-pen", `Nuova richiesta · ${tasti().compito}`, () => apriCompito(), { forte })', "Nuova richiesta non è l'icona accanto al campo"),
         ('.id("barra-cima").flex_none().px(MARGINE)', "la cima non parte dal margine comune"),
     ):
         if pezzo not in cima:
@@ -27676,8 +27677,8 @@ def hz445(repo: Path, casa: Path) -> str | None:
         return motivo
     if d["riga"] != ["Aspetta un comando da 10 min · MacBook Air", "Aspetta un comando da 10 min · Orto", "Aspetta un comando da 10 min"]:
         return f"la riga di una sessione comincia dal dove, e il bordo taglia da quanto aspetta: {d['riga']}"
-    if d["tessera"] != "⌘N | Nuova richiesta | Una sessione da zero" or "(⌘N)" not in d["vuoto"]:
-        return f"Nuova richiesta dice ancora ⌘T, che apre i progetti: {d['tessera']}, {d['vuoto']}"
+    if d["tessera"] != "Sessione vuota | Una sessione da zero" or "(⌘N)" not in d["vuoto"]:
+        return f"la prima tessera non è Sessione vuota, o ha ancora il tasto di Nuova richiesta: {d['tessera']}, {d['vuoto']}"
     return None
 
 
@@ -30731,6 +30732,52 @@ def hz695(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_UN_NOME = r"""
+import { G, cx, testi, trovaId } from "./finto.js";
+const { Barra } = await import("./barra.js");
+const { Benvenuto } = await import("./testata.js");
+const { Casa } = await import("./casa.js");
+const { instrada } = await import("./comandi.js");
+const aperti = [];
+G.f.openOverlay = (o) => { aperti.push(o.props?.parte); return "o1"; };
+G.shared["arturo.capacita"] = { arturo: true };
+G.shared["arturo.casa.progetti"] = [{ chiave: "orto", titolo: "Orto" }];
+const out = {};
+const barra = Object.assign(Object.create(Barra.prototype), { vista: null, errore: null, volta: null, quanti: 0 });
+trovaId(barra.render(cx), "nuova").__x.su.on_click({}, cx);
+out.matita = [...aperti];
+aperti.length = 0;
+const b = new Benvenuto();
+b.init?.({}, cx);
+G.fatti = [];
+trovaId(b.render(cx), "b-nuova").__x.su.on_click({}, cx);
+for (const [c] of G.fatti) barra.comando(instrada(c.replace("arturo.", "")), cx);
+out.iniziale = [...aperti];
+const c = new Casa();
+c.init({}, cx);
+G.fatti = [];
+const tessera = trovaId(c.render(cx), "casa-nuova");
+out.nome = testi(tessera)[0];
+tessera.__x.su.on_click({}, cx);
+out.tessera = G.fatti.map((x) => x[0]).filter((x) => x !== "layout.select");
+console.log(JSON.stringify(out));
+process.exit(0);
+"""
+
+
+def hz696(repo: Path, casa: Path) -> str | None:
+    """"Nuova richiesta" è sempre il dialogo; la prima tessera si chiama Sessione vuota (#7889)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_UN_NOME)
+    if d is None:
+        return motivo
+    for dove in ("matita", "iniziale"):
+        if d[dove] != ["compito"]:
+            return f"Nuova richiesta ({dove}) non apre il dialogo di ⌘N: {d[dove]}"
+    if d["nome"] != "Sessione vuota" or d["tessera"] != ["arturo.volta-nuova"]:
+        return f"la prima tessera non è una sessione vuota: {d['nome']}, {d['tessera']}"
+    return None
+
+
 PROVA_RINUMERATO = r"""
 import { G, cx, passa, testi, trovaId } from "./finto.js";
 const { Todo } = await import("./todo.js");
@@ -30830,6 +30877,7 @@ PROVE_DIALOGHI: dict = {
     "HZ693": hz693,
     "HZ694": hz694,
     "HZ695": hz695,
+    "HZ696": hz696,
     "HZ681": hz681,
 }
 
@@ -31073,7 +31121,7 @@ VELENI = [
     ("HZ444", "shared/volta/mods/arturo/doppioniui.js", "${aParole(c.perche)}", "${c.perche}"),
     ("HZ173", "shared/volta/mods/arturo/coda-logica.js", '/ da (\\d+ \\S+|poco)$/.test(r.frase?.testo ?? "")', 'String(r.frase?.testo ?? "").endsWith(da)'),
     ("HZ445", "shared/volta/mods/arturo/sessioni.js", "dove ? `${f.testo} · ${dove}`", "dove ? `${dove} · ${f.testo}`"),
-    ("HZ445", "shared/volta/mods/arturo/casa.js", "child(tasti().compito)", "child(tasti().tessere)"),
+    ("HZ445", "shared/volta/mods/arturo/tessere.js", 'titolo: "Sessione vuota" };', 'titolo: "Nuova richiesta" };'),
     ("HZ445", "shared/volta/mods/arturo/vista.js", "Nuova richiesta (${tasti().compito})", "Nuova richiesta (${tasti().tessere})"),
     ("HZ444", "shared/volta/mods/arturo/progetti-logica.js", 'quanti(n, "passato", "passati")', "`${n} passati`"),
     ("HZ444", "shared/volta/mods/arturo/progetti-logica.js", "    d.terminali && {", "    {"),
@@ -32692,7 +32740,7 @@ VELENI = [
     ("HZ67", "shared/volta/mods/arturo/revisione.js", ".on_click(() => { run(comandoApri(k)); this.chiudi(); })", ".on_click(async () => { try { await apri(k); } finally { this.chiudi(); } })"),
     ("HZ67", "shared/volta/mods/arturo/suggerimenti.js", '.on_click(() => { if (sug.dove === "apri") apriFinestra(); else run(comandoSuggerimento(sug.id)); dopo?.(); })',
      ".on_click(async () => { try { await esegui(sug); } finally { dopo?.(); } })"),
-    ("HZ67", "shared/volta/mods/arturo/testata.js", '() => run("arturo.nuova"),', "() => nuova(),"),
+    ("HZ67", "shared/volta/mods/arturo/testata.js", '() => run("arturo.compito"),', "() => nuova(),"),
     ("HZ67", "shared/volta/mods/arturo/barra.js", "          try { this.comando(x, cx); } catch (e) { this.rotto(c, e); }\n", "          this.comando(x, cx);\n"),
     ("HZ67", "shared/volta/mods/arturo/barra.js", "      try { await lavoro(); } catch (e) { this.rotto(c, e); }\n", "      await lavoro();\n"),
     ("HZ67", "shared/volta/mods/arturo/barra.js", "          try { this.comando(x, cx); } catch (e) { this.rotto(c, e); }\n",
@@ -33630,6 +33678,8 @@ VELENI += [  # dialoghi
     ("HZ694", "shared/volta/mods/arturo/noteui.js", '!note ? null : f.id', 'f.id'),
     ("HZ695", "shared/volta/mods/arturo/casa.js", 'text_color(temaChiaro(t) ? t.background : t.foreground)', 'text_color(t.foreground)'),
     ("HZ695", "shared/volta/mods/arturo/casa.js", 'text_color(temaChiaro(t) ? t.background : t.foreground)', 'text_color(t.background)'),
+    ("HZ696", "shared/volta/mods/arturo/barra.js", "() => apriCompito(), { forte })", "() => nuova(), { forte })"),
+    ("HZ696", "shared/volta/mods/arturo/testata.js", 'run("arturo.compito"), !haProgetti', 'run("arturo.nuova"), !haProgetti'),
     ("HZ681", "shared/volta/mods/arturo/sessioni.js", 'if (!t || !suo || firmaTodo(t)[0] === suo[0]) return { todo: t };', 'return { todo: t };'),
     ("HZ681", "shared/volta/mods/arturo/sessioni.js", 'firmaTodo(x)[0] === suo[0] && (x.progetto ?? null) === suo[1]', 'false'),
     ("HZ681", "shared/volta/mods/arturo/lista.js", ' || v.cambiato', ''),

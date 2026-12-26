@@ -1,5 +1,5 @@
 // Le tessere su ⌘T (#5371): al posto del terminale, una tessera per progetto con la sua immagine, il
-// titolo e lo stato. La prima tessera è "Nuova richiesta", così ⌘T e Invio fanno quello che faceva ⌘T.
+// titolo e lo stato. La prima tessera è "Sessione vuota", così ⌘T e Invio fanno quello che faceva ⌘T.
 // Scrivi per filtrare, frecce per muoverti, Invio apre, Esc torna al terminale. L'elenco lo scrive la
 // barra (shared arturo.casa.progetti, barra.js); le immagini le copia volta_mod.py in immagini/ con
 // l'elenco in immagini/elenco.json. Ordine, filtro e tastiera stanno in tessere.js, senza Herdr.
@@ -132,7 +132,7 @@ export class Casa {
 
   // Il clic su una tessera. ⌘-clic (Ctrl-clic su Windows) sceglie o toglie, Maiusc-clic sceglie fino a lì
   // dall'ultima scelta. Con una selezione il clic semplice sceglie o toglie anche lui, così nessun clic apre
-  // per sbaglio una conversazione mentre scegli. "Nuova richiesta" non si sceglie, e con una selezione non apre.
+  // per sbaglio una conversazione mentre scegli. "Sessione vuota" non si sceglie, e con una selezione non apre.
   clic(tt, m, l, cx) {
     const scegli = m?.platform || m?.control;
     if (!m?.shift && !scegli && !this.scelti.size) return this.vai(tt);
@@ -155,8 +155,7 @@ export class Casa {
       if (tt.tipo === "nuova") {
         return v_flex().w(w).h(h).items_center().justify_center().gap(SPAZIO.m).bg(t.raised)
           // 28, fuori dalla scala delle icone: sta al posto dell'immagine, come le iniziali
-          .child(svg(ICONA("square-pen")).size(28).text_color(t.accent))
-          .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(tasti().compito));
+          .child(svg(ICONA("terminal")).size(28).text_color(t.accent));
       }
       const img = immagine(tt.chiave, this.arrivate);
       if (img) return image(img).w(w).h(h);
@@ -188,7 +187,7 @@ export class Casa {
           if (dopo !== this.sopra) { this.sopra = dopo; cx.notify(); }
         }))
         .on_click((e, cx) => this.clic(tt, e?.modifiers, l, cx))
-        // tasto destro: il contesto del progetto e "Unisci a…" (#6187). "Nuova richiesta" non ha menu.
+        // tasto destro: il contesto del progetto e "Unisci a…" (#6187). "Sessione vuota" non ha menu.
         .on_mouse_down("right", (_e, cx) => { if (tt.tipo !== "nuova" && apriMenuTessera(tt.chiave, tt.titolo)) cx.stop_propagation(); })
         .child(div().relative().child(figura(tt))
           .when(tt.tipo !== "nuova" && (presa || this.scelti.size > 0 || this.sopra === tt.chiave), (el) => el.child(cerchio(tt, presa))))

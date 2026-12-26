@@ -360,8 +360,8 @@ export class Benvenuto {
         .items_stretch()
         .children(visti.map((s, i) => v_flex().flex_1().min_w(200).child(voce(t, s, i === 0).flex_1()))))
       .child(h_flex().flex_wrap().gap(SPAZIO.m + 2).items_center()
-        // la nascita la fa la barra: il benvenuto sparisce appena nasce uno spazio (suggerimenti.js)
-        .child(pulsante("b-nuova", "square-pen", "Nuova richiesta", () => run("arturo.nuova"), !haProgetti ? false : true))
+        // il dialogo di ⌘N, un nome per un gesto solo (#7889): lo apre la barra
+        .child(pulsante("b-nuova", "square-pen", "Nuova richiesta", () => run("arturo.compito"), !haProgetti ? false : true))
         .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Altre richieste in Cosa posso chiedere, in basso a sinistra")))
       // la stessa scelta della barra: qui Nuova richiesta la segue, quindi si vede anche qui
       .when(Boolean(nasceSu(t)), (el) => el.child(nasceSu(t)));
