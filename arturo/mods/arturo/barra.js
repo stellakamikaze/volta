@@ -10,7 +10,8 @@ import { STACK, CASA, CODA, senzaTessere, senzaCoda, pannelloConArturo, nodoLayo
 import { scopriScheda, terminale } from "./casa.js";
 import { ICONA, pulsante, pulsanteIcona, segnaleImpostazioni, apriFinestra, apriNota, apriElenco, nasceSu, nasceAltrove, apriSceltaMacchina, tasti, movimento, giraMovimento, giraMuto, apriImpostazioni } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE, ICONA_MISURA } from "./misure.js";
-import { APERTE } from "./nota.js";
+import { contaNote } from "./nota.js";
+import { progettoAdesso } from "./testata.js";
 import { apriGuida } from "./guida.js";
 import { apriSuggerimenti, esegui } from "./suggerimenti.js";
 import { apriRevisione } from "./revisione.js";
@@ -387,14 +388,15 @@ export class Barra {
   }
 }
 
-// Le note ancora da guardare (aperte o prese da Claude), da shared arturo.note della barra di stato.
 // il tetto di una lettura della barra: tre comandi di Arturo (ARTURO_MAX_MS di config.js, 45 s) e le cartelle
 const LETTURA_MS = 150000;
 // Ogni quanto la barra rilegge i todo anche senza sessioni che finiscono (#7032).
 const GIRO_MS = 120000;
 // I comandi che senza la CLI di Arturo non hanno dati: il contesto, la settimana dei todo, la checklist.
 const CHIEDONO_ARTURO = new Set(["contesto", "settimana", "checklist"]);
-const aperteNote = () => (shared("arturo.note") ?? []).filter((n) => APERTE.has(n?.stato)).length;
+// Le note ancora da guardare (aperte o prese da Claude), da shared arturo.note della barra di stato: quelle che il clic
+// mostra, cioè del progetto delle note. Prima contava ogni progetto, e diceva 6 accanto alle 5 della barra (26/12/2026).
+const aperteNote = () => contaNote(shared("arturo.note"), progettoAdesso(shared("arturo.note.progetto"))).aperte;
 
 export class Piede {
   // Una fila di icone alta PIEDE px (fase 4, #5371): prima erano cinque righe in 192 px, che toglievano
