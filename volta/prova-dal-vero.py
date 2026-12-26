@@ -2345,7 +2345,8 @@ FONTE_FINTA = "comando = /usr/bin/true\nnome = Airtable\n"
 def scenario_dove(b: Banco) -> None:
     """S21, Nuovo progetto chiede dove tenere le cose da fare (#6982). La domanda esce finché non ha una risposta: con soli Tab
     e Invio si arriva all'esempio, al sì e alla correzione, e dentro la descrizione Tab ed Esc fanno il loro. Dopo il primo
-    Crea resta la riga "I todo vanno in", e con una fonte collegata la riga non si cambia."""
+    Crea resta la riga "I todo vanno in", e con una fonte collegata la riga non si cambia. Se l'Arturo ha bin/collega.py, il
+    Crea col database approvato apre anche la sessione che lo collega, una volta sola."""
     home = Path(b.c["home"]) / ".claude"
     if not (home / "bin" / "dove_task.py").is_file():
         raise Errore("S21 vuole un Arturo con `arturo progetti dove` (bin/dove_task.py): PROVA_ARTURO=<cartella di Arturo>")
@@ -2354,6 +2355,9 @@ def scenario_dove(b: Banco) -> None:
     scritte = lambda: [a for a in b.arturo("progetti", "dove") if a[2:3] in (["computer"], ["database"])]
     chieste = lambda: righe(Path(b.c["finti"]) / "claude.jsonl")
     scheda = lambda slug: (home / "data" / "memory" / "progetti" / ("progetto-%s.md" % slug)).is_file()
+    collega = (home / "bin" / "collega.py").is_file()   # un Arturo di prima: il dialogo resta com'era
+    nate = lambda: righe(Path(b.c["finti"]) / "nascite.jsonl")
+    prima = len(nate())
     eventi, esempi = len(b.registro("nuovo progetto")), len(chieste())
 
     def apri(*attesi: str) -> None:
@@ -2430,6 +2434,14 @@ def scenario_dove(b: Banco) -> None:
     b.clic("np-crea")
     b.non_c_e("nuovo-progetto")
     b.tasto("cmd-0")
+    if collega:
+        # la sessione che collega il database nasce qui, con la guida di questo Arturo, e la sua scheda viene davanti
+        nata = b.aspetta(lambda: nate()[prima:], "la sessione che collega il database", 45)
+        guida = (home / "shared" / "collega-database.md").as_posix()
+        if len(nata) != 1 or nata[0]["macchina"] != "qui" or nata[0]["progetto"] or guida not in nata[0]["prompt"] or not Path(guida).is_file():
+            raise Errore("S21: attesa una sessione con la guida %s, trovate %s" % (guida, nata))
+        b.aspetta(lambda: davanti(b.c) == nata[0]["id"], "davanti la scheda della sessione che collega il database", 45)
+        time.sleep(1)
     b.scatto("creato")
     try:
         salvata = json.loads(scelta.read_text(encoding="utf-8"))
@@ -2454,6 +2466,9 @@ def scenario_dove(b: Banco) -> None:
         raise Errore("S21: il secondo progetto %s, e la scelta è stata scritta %s volte" % ("c'è" if scheda("molo") else "manca", len(scritte())))
 
     # una fonte già collegata: la riga dice il suo nome, e non si cambia
+    time.sleep(3)   # una seconda sessione avrebbe il tempo di nascere
+    if len(nate()) - prima != (1 if collega else 0):
+        raise Errore("S21: sessioni nate per il database: %s" % nate()[prima:])
     fonte.parent.mkdir(parents=True, exist_ok=True)
     fonte.write_text(FONTE_FINTA, encoding="utf-8")
     try:
@@ -2587,6 +2602,7 @@ VELENI = (
     ("s21", "nuovoui.js", ', { keystroke: "escape", action: "np.esc", context: CONTESTO }]', "]", "a schermo: np-avviso"),
     ("s21", "nuovoui.js", "[...tastiPulsanti(CONTESTO), ", "[", "a schermo: "),
     ("s21", "nuovoui.js", ".w_full().min_h(0).p(", ".w_full().p(", "np-esempio"),
+    ("s21", "barra.js", 'else if (c === "collega-database") this.davanti', 'else if (c === "collega-database") this.lungo', "davanti la scheda della sessione"),
     ("s21", "dovetaskui.js", "      this.vista = vistaDove(this.dove);\n", '      this.vista = "domanda";\n', "np-dove, np-cambia"),
     ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
     ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),

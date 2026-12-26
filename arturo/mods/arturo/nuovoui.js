@@ -4,7 +4,8 @@
 // un suo nome alternativo, si ferma qui (nuovoDa di progetti-logica.js) e poi in Arturo. A progetto creato il dialogo
 // manda "arturo.rileggiprogetti" alla barra, così la tessera compare subito, e si chiude.
 // La cartella del codice e la voce nella fonte dei task non nascono qui: le crea la prima sessione che ne ha bisogno.
-// Sotto i due campi, dove tenere le cose da fare (dovetaskui.js, #6982): la scelta si salva prima di creare il progetto.
+// Sotto i due campi, dove tenere le cose da fare (dovetaskui.js, #6982): la scelta si salva prima di creare il progetto. Con un
+// database approvato, a progetto creato, parte la sessione che lo collega (COMANDO_COLLEGA): la fa nascere la barra.
 // Tab gira fra campi, scelte e pulsanti nell'ordine disegnato (`pulsanti` e `acceso`, come in comuni.js): su un campo dà la
 // tastiera al campo, sul resto alla radice, dove Invio preme la voce col contorno.
 
@@ -13,6 +14,7 @@ import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared, notify } from "herdr";
 import { ICONA, tastiPulsanti, giraPulsanti, premiAcceso, contorno } from "./comuni.js";
 import { DoveTask } from "./dovetaskui.js";
+import { COMANDO_COLLEGA } from "./dovetask-logica.js";
 import { registra } from "./registro.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { nuovoDa, COMANDO_RILEGGI_PROGETTI } from "./progetti-logica.js";
@@ -112,6 +114,7 @@ export class NuovoProgetto {
       if (!r.ok) { this.errore = r.testo; cx.notify(); return; }
       run(COMANDO_RILEGGI_PROGETTI);
       notify({ title: `${r.titolo} è un progetto`, body: "La sua tessera è nella schermata Progetti.", level: "info" });
+      if (this.dove.daCollegare) run(COMANDO_COLLEGA);
       this.chiudi();
     });
   }

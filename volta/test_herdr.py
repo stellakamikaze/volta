@@ -1445,6 +1445,9 @@ HZ710 volta_esempio.py (Nuovo progetto, #6982, 26/12/2026): da un database descr
 HZ711 Nuovo progetto chiede dove tenere le cose da fare (#6982, 26/12/2026, con node e il dialogo vero): la domanda una volta sola,
      poi la riga; con una fonte solo la riga; senza bin/dove_task.py il dialogo di prima. Un database vale solo dopo il sì
      sull'esempio, e la descrizione cambiata toglie il sì. La scelta si salva prima del progetto; un rifiuto si dice una volta.
+HZ712 dopo Crea con un database approvato nasce la sessione "Collega il database" (#6982, 27/12/2026, con node, dialogo, barra e
+     aperture.js veri): una volta sola, solo a progetto creato, su questa macchina, in coda se ne nasce un'altra, con la guida
+     dell'Arturo in uso. Senza bin/collega.py il dialogo e la riga restano quelli di prima.
 HZ660 il sì dato a un permesso non approva quello arrivato dopo nella stessa sessione (#7885, 26/12/2026, con node, Direttore,
      barra e giudice.js veri): la chiave macchina:id è la stessa. I tasti aspettano un passo, il comando porta l'impronta
      della carta e il clic si ferma per un secondo; un permesso solo, che non cambia, si approva con un tasto.
@@ -6658,6 +6661,7 @@ COMANDI = {
     "settimana": ["settimana", None, False], "guida": ["guida", 0, False], "guida3": ["guida", 2, False],
     "lavoratodo-due-monti-7626-00490061": ["lavora-todo", {"slug": "due-monti", "id": 7626, "hex": "00490061"}, True],
     "lavoratodo-due-monti-7626-004": [None, None, False],
+    "collegadatabase": ["collega-database", None, True], "collegadatabase-x": [None, None, False],
     "nuova": ["nuova", None, True], "dove-qui": ["dove", "qui", False], "dove-Torre": ["dove", "Torre", False],
     "nota": ["nota", None, True], "nota-n12": ["nota", "n12", True], "note": ["note", None, False],
     "versione": ["versione", None, False], "volta-gruppi-macchina": ["gruppi", "macchina", False],
@@ -16778,7 +16782,7 @@ def hz183(repo: Path, casa: Path) -> str | None:
         if gira({"arturo": lancia_c})["capacita"]["arturo"]:
             return "col lanciatore python3 -c e senza ~/.claude/arturo/radice Volta crede che Arturo ci sia"
         d = gira({"arturo": lanciatore})
-        if d["capacita"] != {"arturo": False, "note": False, "unisci": False, "tasks": False, "elimina": False, "nuovo": False, "rinomina": False, "dove": False}:
+        if d["capacita"] != {"arturo": False, "note": False, "unisci": False, "tasks": False, "elimina": False, "nuovo": False, "rinomina": False, "dove": False, "collega": False}:
             return f"senza il file della CLI Volta crede che Arturo ci sia: {d['capacita']}"
         (casa / "lancia-arturo").write_text("", encoding="utf-8")
         if not gira({"arturo": ["arturo"]})["capacita"]["arturo"]:
@@ -16786,7 +16790,7 @@ def hz183(repo: Path, casa: Path) -> str | None:
         d = gira({"arturo": lanciatore})
         if d["radice"] != f"{home}/.claude" or d["chi"] != "tu":
             return f"senza niente che lo dica, Arturo non sta in ~/.claude o chi non è quello di serie: {d}"
-        if d["capacita"] != {"arturo": True, "note": False, "unisci": False, "tasks": False, "elimina": False, "nuovo": False, "rinomina": False, "dove": False}:
+        if d["capacita"] != {"arturo": True, "note": False, "unisci": False, "tasks": False, "elimina": False, "nuovo": False, "rinomina": False, "dove": False, "collega": False}:
             return f"un Arturo senza note, unione e task dichiara capacità che non ha: {d['capacita']}"
         (home / ".claude/plugins").mkdir(parents=True)
         (home / ".claude/plugins/installed_plugins.json").write_text(json.dumps({"plugins": {"arturo@arturo": [{"installPath": str(voce)}]}}), encoding="utf-8")
@@ -16800,7 +16804,7 @@ def hz183(repo: Path, casa: Path) -> str | None:
         d = gira({"arturo": lanciatore, "chi": "bruno"})
         if d["radice"] != str(plugin) or d["chi"] != "bruno":
             return f"il file ~/.claude/arturo/radice non vince sulla voce del plugin, o chi non si legge: {d}"
-        if d["capacita"] != {"arturo": True, "note": True, "unisci": False, "tasks": False, "elimina": False, "nuovo": False, "rinomina": False, "dove": False}:
+        if d["capacita"] != {"arturo": True, "note": True, "unisci": False, "tasks": False, "elimina": False, "nuovo": False, "rinomina": False, "dove": False, "collega": False}:
             return f"le capacità non vengono dai file dell'Arturo installato: {d['capacita']}"
         if gira({"arturo": lancia_c})["capacita"]["arturo"]:
             return "col lanciatore python3 -c Volta crede Arturo presente anche se la cartella del file non ha bin/arturo"
@@ -16827,7 +16831,7 @@ def hz183(repo: Path, casa: Path) -> str | None:
         (home / ".claude/bin").mkdir(parents=True)
         (home / ".claude/bin/arturo").write_text("", encoding="utf-8")
         d = gira({"radice": str(clone)})
-        if d["capacita"] != {"arturo": True, "note": False, "unisci": True, "tasks": True, "elimina": False, "nuovo": False, "rinomina": False, "dove": False}:
+        if d["capacita"] != {"arturo": True, "note": False, "unisci": True, "tasks": True, "elimina": False, "nuovo": False, "rinomina": False, "dove": False, "collega": False}:
             return f"unisci.py e la skill dei task della persona non danno le loro capacità: {d['capacita']}"
         for storto in ("Bruno Neri", "", 7, "a|b", "x" * 40):
             if gira({"chi": storto})["chi"] != "tu":
@@ -20649,7 +20653,7 @@ def hz224(repo: Path, casa: Path) -> str | None:
             ("menusessione.js", '{ verbo: "rinomina", testo: "Rinomina progetto…" }', 'il menu della tessera non ha "Rinomina progetto…"'),
             ("menusessione.js", 'if (v?.verbo === "rinomina") return comandoRinomina(chiave);', "la voce Rinomina non manda il comando"),
             ("dati.js", "esiste(`${radice}/bin/rinomina.py`)", "la capacità rinomina non guarda bin/rinomina.py"),
-            ("dati.js", "elimina: unisci && elimina, nuovo, rinomina, dove };", "le capacità non dicono rinomina"),
+            ("dati.js", "elimina: unisci && elimina, nuovo, rinomina, dove, collega };", "le capacità non dicono rinomina"),
             ("tessere.js", 'misc ? no("Miscellanea non si rinomina: raccoglie i progetti eliminati.")', "la barra rinomina Miscellanea")):
         if pezzo not in testi[f]:
             return f"{f}: {perche}"
@@ -31169,7 +31173,7 @@ const ESEMPIO = { esempio: { strumento: "Notion", campi: CAMPI, task: ["Uno", "D
 const usi = [], push = Array.prototype.push;
 Array.prototype.push = function (...x) { if (x[0]?.evento === "nuovo progetto") usi[usi.length] = x[0]; return push.apply(this, x); };
 let dove = VUOTA, rifiuto = null, risposta = ESEMPIO, c_e = true, chiamate = [], chiusi = 0;
-G.f.readTextFile = async (p) => (p.endsWith("dove_task.py") && !c_e ? null : p.includes("/bin/") ? "x" : null);
+G.f.readTextFile = async (p) => (p.endsWith("collega.py") || (p.endsWith("dove_task.py") && !c_e) ? null : p.includes("/bin/") ? "x" : null);
 G.f.closeOverlay = () => { chiusi++; };
 G.shared["arturo.progetti"] = {};
 G.f.exec = async (_c, a) => {
@@ -31298,6 +31302,134 @@ def hz711(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_COLLEGA = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { NuovoProgetto } = await import("./nuovoui.js");
+const { Barra } = await import("./barra.js");
+const { instrada } = await import("./comandi.js");
+const { impostaDormi } = await import("./registro.js");
+const { nuova } = await import("./aperture.js");
+impostaDormi((ms) => cx.sleep(ms));
+const T = (e) => testi(e).join(" | ");
+const VUOTA = { fonte: null, scelta: null, strumento: "", descrizione: "", campi: null };
+const ESEMPIO = { esempio: { strumento: "Notion", campi: { titolo: "attività", progetto: null, scadenza: null, stato: null },
+  task: ["Uno", "Due", "Tre"].map((x) => ({ titolo: x, progetto: null, scadenza: null, stato: null })) } };
+let dove = VUOTA, cade = false, sa = true, dura = 0, comandi = [];
+const nascite = [], schede = [];
+G.f.readTextFile = async (p) => (p.endsWith("arturo.json") ? JSON.stringify({ arturo: ["python3", "/altra/arturo/bin/arturo"], radice: "/altra/arturo" })
+  : p === "/altra/arturo/bin/collega.py" ? (sa ? "x" : null) : p.includes("/bin/") ? "x" : null);
+G.f.closeOverlay = () => {};
+G.f.run = (c, x) => { if (String(c).startsWith("arturo.")) comandi.push(c); else if (/\.new$/.test(c)) schede.push(x.tab ?? x.name); };
+G.shared["arturo.progetti"] = {};
+G.shared["arturo.dove"] = "torre";
+G.shared["arturo.volta.macchine"] = [{ host: "qui", macchina: "Studio", questa: true }, { host: "torre", macchina: "Torre", giu: false }];
+G.f.exec = async (_c, a) => {
+  if (a.includes("esempio")) return { code: 0, stdout: JSON.stringify(ESEMPIO) };
+  const n = a.indexOf("nasci");
+  if (n >= 0) {
+    nascite.push(a.slice(n + 1));
+    await cx.sleep(dura);
+    return { code: 0, stdout: JSON.stringify({ id: `aaaa000${nascite.length}`, sessionId: `s${nascite.length}`, attach: ["claude", "attach", "x"] }) };
+  }
+  const v = a.includes("progetti") ? a.slice(a.indexOf("progetti") + 1) : [];
+  if (v[0] === "nuovo") return cade ? { code: 2, stdout: JSON.stringify({ fatto: false, rifiuto: "il disco è pieno" }) } : { code: 0, stdout: JSON.stringify({ fatto: true, slug: "orto", titolo: "Orto" }) };
+  if (v[0] !== "dove") return { code: 1, stdout: "" };
+  if (v.length > 2) dove = { ...VUOTA, scelta: v[1], strumento: v.includes("--strumento") ? "Notion" : "", descrizione: v.includes("--descrizione") ? v[v.indexOf("--descrizione") + 1] : "" };
+  return { code: 0, stdout: JSON.stringify(dove) };
+};
+const apri = async () => {
+  comandi = [];
+  const d = new NuovoProgetto();
+  d.init({}, cx);
+  await passa(500);
+  d.nome.v = "Orto"; d.cosa.v = "le aiuole";
+  return d;
+};
+const clic = async (d, id) => { trovaId(d.render(), id).__x.su.on_click({}, cx); await passa(50); return T(d.render()); };
+const approva = async (d) => {
+  if (trovaId(d.render(), "np-cambia")) await clic(d, "np-cambia");
+  await clic(d, "np-dove-database");
+  d.dove.campo.v = "Notion: attività"; d.dove.campo.h.change({}, cx);
+  await clic(d, "np-esempio");
+  return clic(d, "np-esempio-si");
+};
+const out = {};
+let d = await apri();
+await clic(d, "np-crea");
+out.computer = comandi;
+d = await apri();
+out.annuncio = await approva(d);
+await clic(d, "np-crea");
+out.database = comandi;
+d = await apri();
+out.riga = T(d.render());
+await clic(d, "np-crea");
+out.secondo = comandi;
+// il progetto non nasce: niente sessione, finché un altro Crea non riesce
+d = await apri();
+await approva(d);
+cade = true;
+await clic(d, "np-crea");
+out.caduto = [...comandi];
+cade = false;
+await clic(d, "np-crea");
+out.ripreso = comandi;
+// la barra, mentre nasce un'altra sessione: aspetta il suo turno e nasce qui, con la guida dell'Arturo in uso
+dura = 8000;
+cx.spawn(() => nuova("altro", true));
+await passa(1000);
+const barra = Object.assign(Object.create(Barra.prototype), { chiesto: {} });
+const passo = instrada("collegadatabase");
+out.passo = passo;
+barra.comando(passo, cx);
+await passa(60000);
+out.nascite = nascite.map((x) => [x[0], x.includes("--progetto"), x.at(-1)]);
+out.scheda = schede.includes("Collega il database");
+// un Arturo che non sa collegare
+sa = false; dove = VUOTA;
+G.ora += 120000;
+d = await apri();
+out.vecchio = await approva(d);
+await clic(d, "np-crea");
+out.vecchioCrea = comandi;
+out.vecchiaRiga = T((await apri()).render());
+barra.comando(passo, cx);
+await passa(20000);
+out.dopo = nascite.length;
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz712(repo: Path, casa: Path) -> str | None:
+    """Dopo Crea con un database approvato nasce la sessione che lo collega (#6982)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_COLLEGA)
+    if d is None:
+        return motivo
+    rileggi, collega = "arturo.rileggiprogetti", "arturo.collegadatabase"
+    if d["computer"] != [rileggi] or d["database"] != [rileggi, collega]:
+        return f"la sessione non parte dopo il database approvato, o parte anche col computer: {d['computer']} {d['database']}"
+    if "Dopo Crea si apre la sessione che collega Notion. Fino ad allora i todo restano su questo computer." not in d["annuncio"]:
+        return f"il dialogo non dice che dopo Crea parte una sessione: {d['annuncio']}"
+    if d["secondo"] != [rileggi] or 'Per collegarlo scrivi ad Arturo "collega il mio database".' not in d["riga"]:
+        return f"al secondo progetto la sessione riparte, o la riga non dice come collegare: {d['secondo']} {d['riga']}"
+    if d["caduto"] != [] or d["ripreso"] != [rileggi, collega]:
+        return f"col progetto caduto la sessione parte, o al Crea dopo non parte più: {d['caduto']} {d['ripreso']}"
+    if d["passo"] != {"verbo": "collega-database", "arg": None, "lungo": True}:
+        return f"instrada() non conosce il comando: {d['passo']}"
+    if len(d["nascite"]) != 2 or d["nascite"][1][:2] != ["qui", False]:
+        return f"la sessione non aspetta quella che nasce, o non nasce qui: {d['nascite']}"
+    testo = d["nascite"][1][2]
+    if "/altra/arturo/shared/collega-database.md" not in testo or 'python3 "/altra/arturo/bin/arturo"' not in testo or "~" in testo:
+        return f"la sessione non riceve la guida e il comando dell'Arturo in uso: {testo}"
+    if not d["scheda"]:
+        return "la scheda non si chiama Collega il database"
+    if "Finché Notion non è collegato" not in d["vecchio"] or "Dopo Crea" in d["vecchio"] or d["vecchioCrea"] != [rileggi] or "scrivi ad Arturo" in d["vecchiaRiga"] or d["dopo"] != 2:
+        return f"con un Arturo senza bin/collega.py il dialogo non è quello di prima: {d['vecchio']} {d['vecchioCrea']} {d['vecchiaRiga']} {d['dopo']}"
+    return None
+
+
 def hz700(repo: Path, casa: Path) -> str | None:
     """Un registro delle risposte che c'è e non si apre non vale zero risposte (#7885)."""
     from datetime import datetime as _dt  # noqa: PLC0415
@@ -31376,7 +31508,7 @@ def hz701(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_PYTHON: dict = {"HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711}
+PROVE_PYTHON: dict = {"HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -31906,7 +32038,7 @@ VELENI = [
     ('HZ214', 'shared/volta/mods/arturo/progetti-logica.js', '  if (k === MISCELLANEA) return { errore: `${s} è un progetto eliminato, ora in Miscellanea: scegli un altro nome.` };\n', ''),
     ('HZ214', 'shared/volta/mods/arturo/operazioni.js', '    if (eliminazione(v)) avvisa(', '    if (false) avvisa('),
     ('HZ214', 'shared/volta/mods/arturo/unisci.js', '        .when(!via, (el) => el.child(bottone("un-indietro"', '        .when(true, (el) => el.child(bottone("un-indietro"'),
-    ('HZ215', 'shared/volta/mods/arturo/config.js', 'elimina: unisci && elimina, nuovo, rinomina, dove };', 'elimina, nuovo };'),
+    ('HZ215', 'shared/volta/mods/arturo/config.js', 'elimina: unisci && elimina, nuovo, rinomina, dove, collega };', 'elimina, nuovo };'),
     ('HZ215', 'shared/volta/mods/arturo/operazioni.js', '"progetti", "nuovo", String(nome ?? "").trim(),', '"progetti", "nuovo", String(nome ?? ""),'),
     ('HZ215', 'shared/volta/mods/arturo/operazioni.js', '  if (typeof d?.rifiuto === "string" && d.rifiuto.trim()) return { ok: false, testo: d.rifiuto.trim() };\n', ''),
     ('HZ215', 'shared/volta/mods/arturo/barra.js', '    else if (c === "rileggi-progetti") this.carica(cx);\n', ''),
@@ -32229,8 +32361,8 @@ VELENI = [
     ('HZ183', 'shared/volta/mods/arturo/config.js', '    if (typeof p === "string" && p) return casa(p);\n', ''),
     ('HZ183', 'shared/volta/mods/arturo/config.js', '    chi: nomeChi(c.chi),', '    chi: c.chi ?? "ada",'),
     ('HZ183', 'shared/volta/mods/arturo/config.js', '  try { return (await readTextFile(p)) != null; } catch { return false; }', '  return true;'),
-    ('HZ183', 'shared/volta/mods/arturo/config.js', '  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina, dove };', '  const valore = { note, unisci: note, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina, dove };'),
-    ('HZ183', 'shared/volta/mods/arturo/config.js', '  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina, dove };', '  const valore = { note, unisci, tasks: diArturo, elimina: unisci && elimina, nuovo, rinomina, dove };'),
+    ('HZ183', 'shared/volta/mods/arturo/config.js', '  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina, dove, collega };', '  const valore = { note, unisci: note, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina, dove, collega };'),
+    ('HZ183', 'shared/volta/mods/arturo/config.js', '  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina, dove, collega };', '  const valore = { note, unisci, tasks: diArturo, elimina: unisci && elimina, nuovo, rinomina, dove, collega };'),
     ('HZ183', 'shared/volta/mods/arturo/config.js', '  if (!cli) for (const k of', '  if (false) for (const k of'),
     ('HZ183', 'shared/volta/mods/arturo/config.js', "    : (!/[\\\\/]/.test(ultimo) || await esiste(ultimo));", "    : true;"),
     ('HZ183', 'shared/volta/mods/arturo/config.js', 'const lanciatore = comando.includes("-c");', 'const lanciatore = false;'),
@@ -34057,7 +34189,7 @@ VELENI += [  # dialoghi
     ("HZ680", "shared/volta/mods/arturo/operazioni.js", 'const mosso = p !== slug(perdente) ? perdente : v !== slug(vincitore) ? vincitore : null;', 'const mosso = v !== slug(vincitore) ? vincitore : null;'),
     ("HZ680", "shared/volta/mods/arturo/operazioni.js", 'const mosso = p !== slug(perdente) ? perdente : v !== slug(vincitore) ? vincitore : null;', 'const mosso = p !== slug(perdente) ? perdente : null;'),
     ("HZ682", "shared/volta/mods/arturo/compito-logica.js", '? `nuovo--${riga.slug}`', '? `nuovo-${riga.slug}`'),
-    ("HZ683", "shared/volta/mods/arturo/aperture.js", 'compitiInFila.push({ ...x, macchina: dove() });', 'compitiInFila.push(x);'),
+    ("HZ683", "shared/volta/mods/arturo/aperture.js", 'compitiInFila.push({ ...x, macchina: x.macchina ?? dove() });', 'compitiInFila.push(x);'),
     ("HZ684", "shared/volta/mods/arturo/todo.js", '    for (const x of cambiati) scelti.delete(x.id);\n', ''),
     ("HZ684", "shared/volta/mods/arturo/todo.js", '    if (cambiati.length === 1) notify({', '    if (false) notify({'),
     ("HZ685", "shared/volta/mods/arturo/notaui.js", '    this.risposta.set_value((n && this.bozze[n.id]) ?? "");\n', ''),
@@ -34120,7 +34252,14 @@ VELENI += [  # python
     ('HZ711', 'shared/volta/mods/arturo/dovetask-logica.js', '(!d ? null : d.fonte ? "fonte" : d.scelta', '(!d ? null : d.scelta'),
     ('HZ711', 'shared/volta/mods/arturo/dovetask-logica.js', 'scelta === "database" && approvato && esempio) {', 'scelta === "database") {'),
     ('HZ711', 'shared/volta/mods/arturo/nuovoui.js', '    this.acceso = id;\n    this.visto = Date.now();\n', '    this.acceso = id;\n'),
-    ('HZ711', 'shared/volta/mods/arturo/config.js', 'nuovo, rinomina, dove };', 'nuovo, rinomina, dove: true };'),
+    ('HZ711', 'shared/volta/mods/arturo/config.js', 'nuovo, rinomina, dove, collega };', 'nuovo, rinomina, dove: true, collega };'),
+    ('HZ712', 'shared/volta/mods/arturo/nuovoui.js', 'if (this.dove.daCollegare) run(COMANDO_COLLEGA);', ''),
+    ('HZ712', 'shared/volta/mods/arturo/dovetaskui.js', 'this.daCollegare = this.collega && s.dove.scelta', 'this.daCollegare = s.dove.scelta'),
+    ('HZ712', 'shared/volta/mods/arturo/dovetaskui.js', 's.dove.scelta === "database";', 'true;'),
+    ('HZ712', 'shared/volta/mods/arturo/aperture.js', 'macchina: x.macchina ?? dove() });', 'macchina: dove() });'),
+    ('HZ712', 'shared/volta/mods/arturo/aperture.js', 'x.scheda ?? null, null, !x.apri', 'null, null, !x.apri'),
+    ('HZ712', 'shared/volta/mods/arturo/aperture.js', 'testoCollega(c.radice, c.python)', 'testoCollega("~/.claude", c.python)'),
+    ('HZ712', 'shared/volta/mods/arturo/barra.js', '    else if (c === "collega-database") this.davanti(c, cx, () => collegaDatabase());\n', ''),
     ("HZ710", "shared/volta/mods/arturo/volta_esempio.py", "        task.append({p: v if campi[p] else None for p, v in voce.items()})", "        task.append(voce)"),
     ("HZ710", "shared/volta/mods/arturo/volta_esempio.py", "    if len(task) < QUANTI:", "    if not task:"),
     ("HZ710", "shared/volta/mods/arturo/volta_esempio.py", '        return {"domanda": SENZA_TITOLO}', '        return {"perche": "manca"}'),

@@ -9,7 +9,7 @@ import { ETICHETTA, suaScheda, argvScheda, motivoUscita, rigaRilancio, tastiPuli
 import { macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, unaPerConversazione, titoloFork, slug, daAgganciare, gruppi, visibili, servizioAcceso, claudeDavanti, nomeProgetto as nomeProgettoDi, sa, senzaArturo } from "./sessioni.js";
 import { tettoDi, entroDi, dormitiDa } from "./tetti.js";
 import { testoTodo, testoObiettivo } from "./coda-logica.js";
-import { promptCompito, avvisoCompito, avvisoAttesa, comandoRiscrivi } from "./compito-logica.js";
+import { promptCompito, avvisoCompito, avvisoAttesa, comandoRiscrivi, testoCollega, SCHEDA_COLLEGA } from "./compito-logica.js";
 import { SPAZIO_LIBERO, canonico, elencoVolta, libero, nomeMacchina, spazio, spazioOvunque } from "./dati.js";
 import { altreMacchine, chiudiSchede, comando, dove, ioQui, mostra, nuda, schedeDi, schedeDiClaude, statoAgganciata } from "./terminali.js";
 import { annota, pausa, registra } from "./registro.js";
@@ -311,7 +311,7 @@ async function nascitaCompito(x) {
     return [sua ?? d, promptCompito({ ...x, slug: nome }), nome, null, null, !x.apri, false, x];
   }
   // un progetto nuovo: senza la skill dei task la sessione crea la cartella e basta (#6217)
-  return [d, promptCompito(x, sa((await config()).capacita, "tasks")), x.tipo === "nuovo" ? x.slug : null, null, null, !x.apri, false, x];
+  return [d, promptCompito(x, sa((await config()).capacita, "tasks")), x.tipo === "nuovo" ? x.slug : null, x.scheda ?? null, null, !x.apri, false, x];
 }
 
 // Libera la fila se chi la svuotava è morto. `sonni`: i sonni del Mac (volta.js), che non contano nell'attesa.
@@ -345,8 +345,8 @@ export async function compito(x) {
     return { errore: "troppi compiti in attesa" };
   }
   const prima = compitiInFila.length;
-  // la macchina è quella di adesso: quando tocca a lui, "Nasce su" può già servire alla richiesta dopo (#7885)
-  compitiInFila.push({ ...x, macchina: dove() });
+  // la macchina è quella che la richiesta nomina, o quella di adesso: quando tocca a lui, "Nasce su" può già servire alla richiesta dopo (#7885)
+  compitiInFila.push({ ...x, macchina: x.macchina ?? dove() });
   // la fila la svuota chi l'ha fatta partire: gli altri lasciano il compito e tornano. Davanti a lui: i
   // compiti in attesa, senza quello che sta nascendo.
   if (filaPasso) {
@@ -354,6 +354,14 @@ export async function compito(x) {
     return { ok: true, attesa: prima };
   }
   return svuotaFila();
+}
+
+// La sessione "Collega il database" (#6982): dopo Crea di Nuovo progetto, con un database approvato. Nasce su questa macchina, dove
+// Arturo tiene i todo, e davanti, perché chiede tre sì e la chiave. Passa dalla fila di ⌘N: se intanto ne nasce un'altra aspetta.
+export async function collegaDatabase() {
+  const c = await config();
+  if (!c.capacita.collega) return { errore: "questo Arturo non collega i database" };
+  return compito({ tipo: "senza", slug: "", testo: testoCollega(c.radice, c.python), apri: true, macchina: "qui", scheda: SCHEDA_COLLEGA });
 }
 
 // Fa nascere i compiti in fila, uno alla volta. Torna l'esito dell'ultimo.
