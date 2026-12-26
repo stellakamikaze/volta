@@ -1432,8 +1432,9 @@ def scegli_col_tasto(b: Banco, chiave: str) -> None:
 
 
 def scenario_scelta(b: Banco) -> None:
-    """S8, la selezione nella schermata Progetti (#6681): Maiusc+Spazio e il cerchio scelgono; la barra unisce due
-    progetti in pavone col lotto (anteprima, poi il sì) ed elimina due progetti verso Miscellanea; Rinomina cambia
+    """S8, la selezione nella schermata Progetti (#6681): due progetti entrano in pavone col lotto con soli tasti
+    (Maiusc+Spazio, Tab, Invio, #7889), e prima due Invio di fila e Invio su Annulla non uniscono niente; col mouse, il
+    cerchio e la barra eliminano due progetti verso Miscellanea; Rinomina cambia
     il nome a gufo; Arturo rifiuta la rinomina di falco, che ha la cartella nella base, e il dialogo lo dice."""
     semina_scelta(b.c)
     vere = lambda verbo: [a for a in b.arturo("progetti", verbo) if "--prova" not in a]
@@ -1447,24 +1448,41 @@ def scenario_scelta(b: Banco) -> None:
     b.c_e(*("casa-%s" % n for n in (LOTTO_VINCE, *LOTTO_ENTRANO)), tetto=GIRO_BARRA + 30)
     b.scatto("progetti")
 
-    # Unisci in lotto: pavone-uno col tasto, gli altri due col cerchio, che con una scelta si vede su ogni tessera.
-    scegli_col_tasto(b, LOTTO_ENTRANO[0])
+    # Unisci in lotto con soli tasti (#7889): pavone è scelto per primo, quindi sta in cima ai progetti che restano.
+    for k in (LOTTO_VINCE, *LOTTO_ENTRANO):
+        scegli_col_tasto(b, k)
     filtra(b, LOTTO_VINCE)
-    for k in (LOTTO_ENTRANO[1], LOTTO_VINCE):
-        b.clic("casa-scegli-%s" % k)
-    b.scatto("tre-scelti")
-    b.clic("casa-scelta-unisci")
-    b.c_e("lotto", "lt-%s" % LOTTO_VINCE)
+
+    def apri_lotto() -> None:
+        b.tasto("tab")
+        b.c_e("acceso-casa-scelta-unisci")
+        b.scatto("tre-scelti")
+        b.tasto("enter")
+        b.c_e("lotto", "lt-%s" % LOTTO_VINCE)
+        time.sleep(0.6)   # il campo del dialogo prende il fuoco 300 ms dopo l'apertura
+
+    apri_lotto()
     b.scatto("lotto-scegli")
+    b.tasto("enter", "enter")   # il secondo arriva sull'anteprima appena aperta: non preme niente
+    b.c_e("acceso-lt-annulla")
+    time.sleep(1)
+    b.tasto("enter")   # e un Invio dato con calma preme Annulla
+    b.non_c_e("lotto")
+    if len(vere("unisci")) != prima_u:
+        raise Errore("S8: Invio senza Tab ha unito: %s" % vere("unisci")[prima_u:])
+    apri_lotto()
     prove = len(b.arturo("progetti", "unisci"))
-    b.clic("lt-%s" % LOTTO_VINCE)
+    b.tasto("enter")
     b.aspetta(lambda: len(b.arturo("progetti", "unisci")) >= prove + 2, "le due anteprime del lotto nel registro di Arturo", 60)
     b.c_e("lt-r-%s" % LOTTO_ENTRANO[0], "lt-r-%s" % LOTTO_ENTRANO[1], "lt-vai")
     if len(vere("unisci")) != prima_u or b.handoff(LOTTO_ENTRANO[0]) != 1:
         raise Errore("S8: l'anteprima del lotto ha già unito qualcosa: %s" % vere("unisci")[prima_u:])
     time.sleep(1)   # il pulsante si accende quando l'ultima anteprima è arrivata al dialogo
     b.scatto("lotto-anteprima")
-    b.clic("lt-vai")
+    b.tasto("tab")
+    b.c_e("acceso-lt-vai")
+    b.scatto("lotto-unisci-acceso")
+    b.tasto("enter")
     b.aspetta(lambda: all(b.handoff(p) == 0 for p in LOTTO_ENTRANO) and b.handoff(LOTTO_VINCE) == 3,
               "i tre handoff nella cartella di %s" % LOTTO_VINCE, 90)
     b.c_e(*("lt-fatto-%s" % p for p in LOTTO_ENTRANO), tetto=60)   # l'esito di ogni riga: Chiudi c'è anche in corso
@@ -1472,7 +1490,8 @@ def scenario_scelta(b: Banco) -> None:
     if vere("unisci")[prima_u:] != attese:
         raise Errore("S8: le unioni del lotto sono %s, attese %s" % (vere("unisci")[prima_u:], attese))
     b.scatto("lotto-unito")
-    b.clic("lt-chiudi")
+    time.sleep(0.5)
+    b.tasto("enter")   # a lotto finito Invio preme Chiudi
     b.non_c_e("lotto")
     b.tasto("escape")   # chiuso il dialogo la tastiera torna al campo (Herdr, #6681): Esc svuota la scelta
     b.non_c_e("casa-scelta")
@@ -2375,6 +2394,8 @@ VELENI = (
      "ha ancora Nota"),
     ("s7", "coda.js", "    this.seguiPannello(cx);\n", "", "a schermo: coda, todo-tutti"),
     ("s8", "lotto.js", "fatti.includes(p) ? `lt-fatto-${p}`", "false ? `lt-fatto-${p}`", "a schermo: lt-fatto-"),
+    ("s8", "comuni.js", "[contesto, `${contesto} > Input`]", "[contesto]", "a schermo: acceso-casa-scelta-unisci"),
+    ("s8", "lotto.js", 'anteprima: "lt-annulla"', 'anteprima: "lt-vai"', "a schermo: acceso-lt-annulla"),
     ("s9", "vista.js", ".on_click(() => { scopriScheda(); apriTutte(g.chiave, g).catch(", ".on_click(() => { Promise.resolve().catch(", "le schede di A e R1"),
     ("s9", "aperture.js", "dietro: !davanti", "dietro: false", "a schermo: vacc-qui-pvA6710"),
     ("s9", "testata.js", 'if (apriMenuProgetto(suo.chiave, suo.titolo, "testata")) cx.stop_propagation();', "", "a schermo: menu-progetto"),

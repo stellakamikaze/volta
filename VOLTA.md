@@ -448,8 +448,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 - Unisci a… (20/11/2026, #6187): il tasto destro su una tessera di ⌘T e sull'intestazione di un progetto nella
   colonna ha la voce "Unisci a…" (`menusessione.js`), che apre il dialogo di `unisci.js`: scegli il progetto che
   resta, poi l'anteprima di `arturo progetti unisci PERDENTE VINCITORE --prova --json` (`unione` di `operazioni.js`,
-  letta da `vistaUnione` di `progetti-logica.js`), che non scrive niente. L'unione vera parte solo dal clic sul
-  pulsante Unisci, che è il sì della persona: il dialogo manda `arturo.uniscivai-<perdente esadecimale>-<vincitore
+  letta da `vistaUnione` di `progetti-logica.js`), che non scrive niente. L'unione vera parte solo dal
+  pulsante Unisci, che è il sì della persona, col clic o dalla tastiera (26/12/2026, #7889): Tab e Maiusc+Tab girano fra
+  i pulsanti, Invio preme quello col contorno, e l'anteprima parte da Annulla. Un Invio entro 300 ms dal passo nuovo, o
+  tenuto giù, non preme niente (`premiAcceso` di `comuni.js`). Banco HZ697. Al sì il dialogo manda `arturo.uniscivai-<perdente esadecimale>-<vincitore
   esadecimale>` e la barra la esegue (`unisci` di `operazioni.js`), una alla volta; lo stato sta in shared
   `arturo.unione` e a fine lavoro la barra rilegge i progetti. Serve un Arturo che conosce `progetti unisci`
   (dev dal 20/11/2026): con uno più vecchio il dialogo dice che va aggiornato. Per le prove senza tastiera:
@@ -464,7 +466,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (`azioniScelta` di `tessere.js`). Le azioni spente restano grigie col motivo al passaggio del mouse:
   Miscellanea fra gli scelti, una capacità che l'Arturo installato non ha, Rinomina con più di un progetto,
   Unisci ed Elimina oltre i 30 progetti (`SCELTA_MAX`, uguale a `LOTTO_MAX` di `progetti-logica.js`). Con un solo
-  progetto Unisci ed Elimina aprono i dialoghi del menu della tessera; con più progetti il dialogo del lotto
+  progetto Unisci ed Elimina aprono i dialoghi del menu della tessera. Con una scelta Tab gira fra i pulsanti accesi
+  della barra e Invio preme quello col contorno (#7889); frecce, testo e scelte nuove lo spengono. Con più progetti si apre il dialogo del lotto
   (`lotto.js`): Unisci parte dalla scelta del progetto che resta, Elimina dall'anteprima verso Miscellanea. Il
   dialogo chiede l'anteprima (`--prova`) per ogni progetto; il pulsante si accende solo con tutte le anteprime
   pronte, e un rifiuto di Arturo si toglie dal lotto. Il pulsante manda `arturo.lottovai-<vincitore>-<p1>-<p2>…`

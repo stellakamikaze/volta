@@ -4,14 +4,14 @@
 // 2. l'anteprima: Arturo conta cosa passa per ogni progetto (unione(…, true) di dati.js), uno dopo l'altro, e non
 //    scrive niente. Un progetto che Arturo rifiuta si toglie dal lotto con la X sulla sua riga;
 // 3. il pulsante "Unisci N progetti" / "Elimina N progetti", acceso solo con tutte le anteprime pronte: è il sì
-//    della persona. Il lotto vero lo fa la barra (unisciLotto di operazioni.js), uno alla volta, e si ferma al primo
+//    della persona, col clic o con Tab fino a lui e Invio (il contorno parte da Annulla, #7889). Il lotto vero lo fa la barra (unisciLotto di operazioni.js), uno alla volta, e si ferma al primo
 //    errore. Il dialogo legge shared arturo.lotto e mostra, per ogni progetto, fatto, errore o rimasto com'era.
 //    Se la persona lo chiude prima, l'avviso della barra a fine lotto dice com'è andata.
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared, setShared } from "herdr";
-import { ICONA, pericolo } from "./comuni.js";
+import { ICONA, pericolo, tastiPulsanti, giraPulsanti, passoPulsanti, premiAcceso, contorno } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { scelteLotto, comandoLottoVai, eliminazione, LOTTO_MAX } from "./progetti-logica.js";
 import { progettiPerCompito } from "./compito-logica.js";
@@ -22,6 +22,10 @@ const quanti = (n) => (n === 1 ? "1 progetto" : `${n} progetti`);
 // Le righe dell'anteprima che dicono quanto pesa un progetto: le altre le mostra il dialogo della coppia.
 const CONTI = ["Todo", "Appunti delle sessioni", "Scheda"];
 const stessi = (a, b) => Array.isArray(a) && a.length === b.length && a.every((x, i) => x === b[i]);
+
+// Il contesto dei tasti e il pulsante acceso all'inizio di ogni passo: dall'anteprima si parte da Annulla.
+const CONTESTO = "LottoProgetti";
+const PARTENZA = { anteprima: "lt-annulla", esito: "lt-chiudi" };
 
 // Uno solo aperto. `scelti`: i progetti scelti, nell'ordine di scelta. Con `vincitore` il dialogo parte
 // dall'anteprima: Miscellanea per Elimina, o il progetto del comando arturo.lottoprova-….
@@ -50,6 +54,8 @@ export class Lotto {
     this.input = InputState.new({ placeholder: "Scrivi o scegli il progetto che resta" });
     this.input.on("change", (_e, cx) => { this.at = 0; cx.notify(); });
     this.input.on("submit", (_e, cx) => this.scegli(cx));
+    // a ogni apertura: rileggere keys.json toglie le regole dei mod
+    cx.bind_keys(tastiPulsanti(CONTESTO));
     this.input.focus();
     this.handle = cx.focus_handle();
     cx.timer.after(300, () => { if (this.passo === "scegli") this.input.focus(); else this.handle.focus(); });
@@ -153,6 +159,7 @@ export class Lotto {
     const t = theme();
     impostaProgetti(shared("arturo.progetti"));
     this.leggi();
+    passoPulsanti(this, PARTENZA);
     const l = this.passo === "scegli" ? this.scelte() : [];
     this.at = Math.max(0, Math.min(this.at, l.length - 1));
     const via = this.passo !== "scegli" && eliminazione(this.vincitore);
@@ -161,13 +168,17 @@ export class Lotto {
     const lt = this.lotto;
     const fatti = lt?.fatti ?? [];
 
-    const bottone = (id, testo, azione, forte, acceso = true, rosso = false) => div().id(id).px(SPAZIO.xl).py(SPAZIO.m).rounded(RAGGIO.riga).text_size(TESTO.corpo)
+    const disegna = (id, testo, azione, forte, acceso, rosso) => div().id(id).px(SPAZIO.xl).py(SPAZIO.m).rounded(RAGGIO.riga).text_size(TESTO.corpo)
       .when(forte, (el) => el.font_semibold().bg(acceso ? (rosso ? pericolo(t) : t.accent) : t.raised).text_color(acceso ? (rosso ? t.background : t.accent_foreground) : t.dim))
       .when(!forte, (el) => el.border_1().border_color(t.border).text_color(t.foreground))
       .when(acceso, (el) => el.cursor_pointer().hover((s) => s.opacity(0.9)))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { if (acceso) azione(cx); })
       .child(testo);
+    const bottone = (id, testo, azione, forte, acceso = true, rosso = false) => {
+      if (acceso) this.pulsanti.push({ id, azione });
+      return contorno(t, id, acceso && this.acceso === id, t.popover, disegna(id, testo, azione, forte, acceso, rosso));
+    };
 
     const voce = (x, i) => h_flex().id(`lt-${x.chiave}`).h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.l).items_center().rounded(RAGGIO.riga).cursor_pointer()
       .when(i === this.at, (el) => el.bg(t.selected)).hover((st) => st.bg(t.hover))
@@ -251,15 +262,19 @@ export class Lotto {
       if (this.passo === "scegli") return div();
       if (this.passo === "corso") return h_flex().child(bottone("lt-chiudi", "Chiudi", () => this.chiudi(), false));
       if (finito) return h_flex().child(bottone("lt-chiudi", "Chiudi", () => this.chiudi(), true));
-      return h_flex().gap(SPAZIO.l).items_center()
+      return v_flex().gap(SPAZIO.m).child(h_flex().gap(SPAZIO.s).items_center()
         .child(bottone("lt-vai", `${via ? "Elimina" : "Unisci"} ${quanti(n)}`, (cx) => this.vai(cx), true, this.pronto(), via))
         .when(!via, (el) => el.child(bottone("lt-indietro", "Scegli un altro progetto", (cx) => this.indietro(cx), false)))
-        .child(bottone("lt-annulla", "Annulla", () => this.chiudi(), false));
+        .child(bottone("lt-annulla", "Annulla", () => this.chiudi(), false)))
+        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Tab cambia pulsante · Invio preme"));
     };
 
-    return v_flex().id("lotto").track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.xl).bg(t.popover)
+    return v_flex().id("lotto").key_context(CONTESTO).track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.xl).bg(t.popover)
+      .on_action("pulsanti.avanti", (_e, cx) => { giraPulsanti(this, 1); cx.notify(); })
+      .on_action("pulsanti.indietro", (_e, cx) => { giraPulsanti(this, -1); cx.notify(); })
       .on_key_down((e, cx) => {
         if (e.key === "escape") return this.chiudi();
+        if (e.key === "enter") return premiAcceso(this, e, cx);
         if (this.passo !== "scegli" || !l.length) return;
         if (e.key === "down") this.at = (this.at + 1) % l.length;
         else if (e.key === "up") this.at = (this.at + l.length - 1) % l.length;

@@ -3,6 +3,7 @@
 // Scrivi per filtrare, frecce per muoverti, Invio apre, Esc torna al terminale. L'elenco lo scrive la
 // barra (shared arturo.casa.progetti, barra.js); le immagini le copia volta_mod.py in immagini/ con
 // l'elenco in immagini/elenco.json. Ordine, filtro e tastiera stanno in tessere.js, senza Herdr.
+// Con una selezione Tab gira fra Unisci, Rinomina, Elimina e Annulla, e Invio preme quello acceso (#7889).
 // Accanto al titolo, "Cerca doppioni" (#6188): apre la revisione delle coppie di progetti che sembrano lo stesso
 // (doppioniui.js). Senza un Arturo che sa unire due progetti il pulsante non c'è, come "Unisci a…" nel menu.
 
@@ -10,7 +11,7 @@ import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, shared, setShared, run, readTextFile, appHome, layout } from "herdr";
 import { comandoConversazione } from "./comandi.js";
-import { ICONA, punto, colore, pericolo, tasti } from "./comuni.js";
+import { ICONA, punto, colore, pericolo, tasti, tastiPulsanti, giraPulsanti, contorno } from "./comuni.js";
 import { tessere, passo, colonne, iniziali, tinta, immagine, senzaTessere, alterna, fino, azioniScelta, nodoLayout, STACK, TERMINALE, CASA, CODA, GAP, MIN_W } from "./tessere.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA, PALLINO } from "./misure.js";
 import { apriMenuTessera } from "./menusessione.js";
@@ -28,6 +29,12 @@ export const temaChiaro = (t) => {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 140;
 };
 export const FIGURA_VUOTO = (t) => `mods/arturo/img/vuoto-${temaChiaro(t) ? "chiaro" : "scuro"}.svg`;
+
+// Il contesto dei tasti della barra della selezione: c'è solo con una tessera scelta, senza Tab resta a Herdr.
+const CONTESTO = "ProgettiScelti";
+// Dopo un pulsante premuto con Invio, un Invio tenuto giù non sceglie e non apre la tessera sotto il cursore: il campo
+// non dice se il tasto è tenuto, quindi si guarda quanto è vicino al precedente, in ms.
+export const INVIO_TENUTO = 700;
 
 // Torna al terminale: lo stack del layout mostra di nuovo la scheda. Un layout senza tessere non ha lo
 // stack: niente comando, che aprirebbe un avviso d'errore a ogni avvio della barra (#5456).
@@ -48,6 +55,10 @@ export class Casa {
     // scelta. Si svuota a ogni ⌘T. `sopra`: la tessera sotto il puntatore, che mostra il suo cerchio.
     this.scelti = new Set();
     this.sopra = null;
+    // I pulsanti accesi della barra e quello col contorno (comuni.js). Frecce, testo e scelte nuove lo spengono.
+    this.pulsanti = [];
+    this.acceso = null;
+    this.premuto = 0;
     this.arrivate = new Set();
     // La parte nasce al primo ⌘T, dopo che la barra ha già scritto il segno (barra.js): un segno di pochi
     // secondi fa vuol dire "nata da ⌘T", e il giro dopo il primo disegno (guarda) dà il fuoco al campo. Un
@@ -57,9 +68,9 @@ export class Casa {
     this.lottoVisto = shared("arturo.lotto")?.quando ?? 0;
     this.rinominaVista = shared("arturo.rinomina.fatto")?.quando ?? 0;
     this.input = InputState.new({ placeholder: "Cerca un progetto" });
-    this.input.on("change", (_e, cx) => { this.filtro = this.input.value(); this.at = 0; cx.notify(); });
+    this.input.on("change", (_e, cx) => { this.filtro = this.input.value(); this.at = 0; this.acceso = null; cx.notify(); });
     // la stessa regola del clic: con una selezione Invio sceglie o toglie, non apre una conversazione (#7506)
-    this.input.on("submit", (_e, cx) => { const l = this.elenco(), tt = l[this.at]; if (tt) this.clic(tt, null, l, cx); });
+    this.input.on("submit", (_e, cx) => { if (this.premi(cx)) return; const l = this.elenco(), tt = l[this.at]; if (tt) this.clic(tt, null, l, cx); });
     this.handle = cx.focus_handle();
     // Niente terminale() qui: la parte nasce la prima volta che si mostra, cioè a ⌘T, e la rimanderebbe
     // subito al terminale. Il ritorno al terminale all'avvio lo fa la barra (barra.js, init).
@@ -97,6 +108,7 @@ export class Casa {
     const a = shared("arturo.casa.apri") ?? 0;
     if (a === this.aperta) return;
     this.aperta = a;
+    this.acceso = null;
     this.filtro = "";
     this.at = 0;
     this.scelti = new Set();
@@ -138,7 +150,33 @@ export class Casa {
     if (!m?.shift && !scegli && !this.scelti.size) return this.vai(tt);
     if (tt.tipo === "nuova") return;
     this.scelti = m?.shift ? fino(this.scelti, l, tt.chiave) : alterna(this.scelti, tt.chiave);
+    this.scelta(cx);
+  }
+
+  // Una scelta cambiata coi gesti: il contorno si spegne, e i tasti della barra si legano adesso, perché rileggere
+  // keys.json toglie le regole dei mod.
+  scelta(cx) {
+    this.acceso = null;
+    if (this.scelti.size) cx.bind_keys(tastiPulsanti(CONTESTO));
     cx.notify();
+  }
+
+  // Tab e Maiusc+Tab. La tastiera torna al campo: dopo un clic su una tessera Invio non arriverebbe a "submit".
+  gira(verso, cx) {
+    giraPulsanti(this, verso);
+    this.input.focus();
+    cx.notify();
+  }
+
+  // Invio col contorno su un pulsante lo preme. Dice se l'Invio è finito qui.
+  premi(cx) {
+    const p = this.acceso && this.pulsanti.find((x) => x.id === this.acceso);
+    if (!p && Date.now() - this.premuto >= INVIO_TENUTO) return false;
+    this.premuto = Date.now();
+    this.acceso = null;
+    p?.azione(cx);
+    cx.notify();
+    return true;
   }
 
   render(cx) {
@@ -171,7 +209,7 @@ export class Casa {
       .size(22).rounded_full().items_center().justify_center().cursor_pointer()
       .border_1().border_color(presa ? t.accent : t.foreground).bg(presa ? t.accent : t.background).opacity(presa ? 1 : 0.85)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => { this.scelti = alterna(this.scelti, tt.chiave); cx.notify(); })
+      .on_click((_e, cx) => { this.scelti = alterna(this.scelti, tt.chiave); this.scelta(cx); })
       .when(presa, (el) => el.child(svg(ICONA("check")).size(ICONA_MISURA.piccola).text_color(t.accent_foreground)));
 
     const tessera = (tt, i) => {
@@ -231,33 +269,42 @@ export class Casa {
       elimina: () => run(uno ? comandoElimina(uno) : comandoLottoProva(sc, MISCELLANEA)),
       rinomina: uno ? () => run(comandoRinomina(uno)) : null,
     };
+    this.pulsanti = [];
+    // un pulsante della barra, col contorno quando Tab è arrivato a lui
+    const tasto = (id, premi, el) => {
+      if (premi) this.pulsanti.push({ id, azione: premi });
+      return contorno(t, id, Boolean(premi) && this.acceso === id, t.background, el);
+    };
     const azione = (verbo, testo, rosso = false) => {
       const a = az[verbo];
       const acceso = a.ok && Boolean(comandi[verbo]);
-      return h_flex().id(`casa-scelta-${verbo}`).h(PULSANTE.piccolo).px(SPAZIO.l).items_center().rounded(RAGGIO.controllo)
+      return tasto(`casa-scelta-${verbo}`, acceso ? comandi[verbo] : null, h_flex().id(`casa-scelta-${verbo}`).h(PULSANTE.piccolo).px(SPAZIO.l).items_center().rounded(RAGGIO.controllo)
         .border_1().border_color(acceso && rosso ? pericolo(t) : t.border)
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
         .when(acceso, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click(() => comandi[verbo]()))
         .when(!acceso, (el) => el.opacity(0.5).tooltip(a.perche ?? "Si rinomina un progetto alla volta."))
-        .child(div().text_size(TESTO.etichetta).text_color(rosso ? pericolo(t) : t.foreground).child(testo));
+        .child(div().text_size(TESTO.etichetta).text_color(rosso ? pericolo(t) : t.foreground).child(testo)));
     };
     const n = this.scelti.size;
-    const barra = h_flex().id("casa-scelta").items_center().gap(SPAZIO.m)
-      .child(div().text_size(TESTO.etichetta).text_color(t.foreground).child(n === 1 ? "1 progetto scelto" : `${n} progetti scelti`))
+    const svuota = (cx) => { this.scelti = new Set(); this.acceso = null; cx.notify(); };
+    const barra = h_flex().id("casa-scelta").items_center().gap(SPAZIO.xs)
+      .child(div().text_size(TESTO.etichetta).text_color(t.foreground).pr(SPAZIO.m).child(`${n === 1 ? "1 progetto scelto" : `${n} progetti scelti`} · Tab e Invio`))
       .child(azione("unisci", "Unisci…"))
       .child(azione("rinomina", "Rinomina…"))
       .child(azione("elimina", "Elimina…", true))
-      .child(h_flex().id("casa-scelta-annulla").h(PULSANTE.piccolo).px(SPAZIO.l).items_center().rounded(RAGGIO.controllo)
+      .child(tasto("casa-scelta-annulla", svuota, h_flex().id("casa-scelta-annulla").h(PULSANTE.piccolo).px(SPAZIO.l).items_center().rounded(RAGGIO.controllo)
         .cursor_pointer().hover((st) => st.bg(t.hover))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-        .on_click((_e, cx) => { this.scelti = new Set(); cx.notify(); })
-        .child(div().text_size(TESTO.etichetta).text_color(t.muted).child("Annulla")));
+        .on_click((_e, cx) => svuota(cx))
+        .child(div().text_size(TESTO.etichetta).text_color(t.muted).child("Annulla"))));
     // la riga d'aiuto corta (#6431): quella lunga era tagliata a destra
     const scegli = tasti().tessere.startsWith("⌘") ? "⌘-clic" : "Ctrl-clic";
     const aiuto = div().text_size(TESTO.etichetta).text_color(t.dim).child(`Invio apre · ${scegli} sceglie · Esc torna`);
 
-    return v_flex().id("casa").track_focus(this.handle).size_full().bg(t.background).rounded(RAGGIO.riquadro)
+    return v_flex().id("casa").when(n > 0, (el) => el.key_context(CONTESTO)).track_focus(this.handle).size_full().bg(t.background).rounded(RAGGIO.riquadro)
       .border_1().border_color(t.border).overflow_hidden()
+      .on_action("pulsanti.avanti", (_e, cx) => this.gira(1, cx))
+      .on_action("pulsanti.indietro", (_e, cx) => this.gira(-1, cx))
       .on_key_down((e, cx) => {
         // Esc con una selezione la svuota; senza, torna al terminale come prima
         if (e.key === "escape") {
@@ -272,7 +319,7 @@ export class Casa {
           const tt = l[this.at];
           if (tt && tt.tipo !== "nuova") this.scelti = alterna(this.scelti, tt.chiave);
           cx.stop_propagation();
-          cx.notify();
+          this.scelta(cx);
           return;
         }
         const dopo = passo(this.at, e.key, l.length, col);
@@ -281,6 +328,7 @@ export class Casa {
         // solo col campo vuoto
         if ((e.key === "left" || e.key === "right") && this.filtro) return;
         this.at = dopo;
+        this.acceso = null;
         cx.stop_propagation();
         cx.notify();
       })

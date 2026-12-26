@@ -854,7 +854,8 @@ HZ177 Unisci a… (#6187, Fase 4 del piano del 20/11/2026): scelteUnione propone
 HZ178 Unisci a… (#6187): unione() di dati.js chiama Arturo con --prova e tiene il motivo di un rifiuto; unisci() fa
      l'unione vera, una alla volta, mai fra due nomi dello stesso progetto, e non dà per riuscita una risposta che
      non è un'unione. La voce "Unisci a…" sta nel menu del progetto e della tessera di ⌘T; nel dialogo l'unione
-     vera parte solo dal clic sul pulsante Unisci, con l'anteprima pronta, e nessun tasto la manda.
+     vera parte solo dal pulsante Unisci, con l'anteprima pronta: un clic, o Tab fino a lui e Invio (#7889). Invio da
+     solo non la manda mai, perché l'anteprima parte con Annulla acceso.
 HZ179 il nome della scheda dopo /inizio o una rotazione (20/11/2026, #5547): daRinominare dà alla scheda il
      titolo scritto della sessione, stesso in due letture, se il nome è un segnaposto della nascita o se la
      sessione ha cambiato sessionId e il nome è uno che Volta le ha dato; mai un nome dato dalla persona, mai
@@ -1483,6 +1484,10 @@ HZ695 le iniziali di una tessera senza immagine si leggono nei due temi (#7885, 
      almeno 4,5:1 sulla tinta scura, per ogni tono che tinta() può dare.
 HZ696 "Nuova richiesta" è un gesto solo (#7889, 26/12/2026, con node, barra.js, testata.js e casa.js veri): la matita e il pulsante
      iniziale aprono il dialogo di ⌘N; la prima tessera di ⌘T si chiama Sessione vuota e apre una sessione senza richiesta.
+HZ697 i progetti si uniscono e si eliminano dalla tastiera (#7889, 26/12/2026, con node, casa.js, unisci.js e lotto.js veri): Tab e
+     Maiusc+Tab girano fra i soli pulsanti accesi, nell'ordine disegnato, e Invio preme quello col contorno. L'anteprima
+     parte da Annulla: due Invio di fila, o uno tenuto giù, non uniscono niente. In Progetti frecce e testo spengono il
+     contorno, senza una scelta Tab resta a Herdr, e l'Invio tenuto su Annulla non apre una sessione.
 HZ681 la lista della sessione e la checklist non agiscono su un altro todo dopo una rinumerazione (#7885, 26/12/2026, con node, todo.js e
      checklist.js veri): il gesto segue il todo che la voce aveva alla prima lettura, o si spegne.
 """
@@ -16633,13 +16638,16 @@ def hz178(repo: Path, casa: Path) -> str | None:
         for pezzo in pezzi:
             if pezzo not in testo:
                 return f"{file} non porta l'unione dei progetti: manca {pezzo[:80]!r}"
-    # il sì è il clic sul pulsante: nel dialogo l'unione vera parte da un punto solo, e nessun tasto la manda
+    # il sì è il pulsante Unisci: l'unione vera parte da un punto solo, e Invio preme il pulsante acceso, che all'inizio
+    # dell'anteprima è Annulla (#7889). I gesti veri li prova HZ697.
     dialogo = (mod_vero / "unisci.js").read_text(encoding="utf-8")
     if dialogo.count("comandoUnisciVai(") != 1 or dialogo.count("this.unisci(cx)") != 1:
         return "unisci.js manda l'unione vera da più di un punto: deve partire solo dal pulsante Unisci"
     tasti = dialogo[dialogo.index(".on_key_down("):dialogo.index('.child(v_flex().gap(SPAZIO.s)\n        .child(div().font_family')]
-    if "unisci" in tasti or "enter" in tasti:
-        return "unisci.js: un tasto manda l'unione vera, che deve partire solo dal clic su Unisci"
+    if "unisci" in tasti or 'if (e.key === "enter") return premiAcceso(this, e, cx);' not in tasti:
+        return "unisci.js: Invio non passa dal pulsante acceso, e può mandare l'unione vera da solo"
+    if 'const PARTENZA = { anteprima: "un-annulla", ' not in dialogo:
+        return "unisci.js: l'anteprima non parte da Annulla"
     return None
 
 
@@ -20344,7 +20352,7 @@ def hz221(repo: Path, casa: Path) -> str | None:
                           ("const acceso = a.ok && Boolean(comandi[verbo]);", "la barra accende un'azione che azioniScelta spegne"),
                           (".when(!acceso, (el) => el.opacity(0.5).tooltip(a.perche ??", "un'azione spenta della barra non dice perché"),
                           ("unisci: uno ? () => run(comandoUnisci(uno)) : () => apriLotto(sc, null),", "con più progetti Unisci non apre il dialogo del lotto"),
-                          (".on_click((_e, cx) => { this.scelti = new Set(); cx.notify(); })", "Annulla non svuota la selezione"),
+                          ("const svuota = (cx) => { this.scelti = new Set(); this.acceso = null; cx.notify(); };", "Annulla non svuota la selezione"),
                           (".child(n ? barra : aiuto))", "la barra della selezione non prende il posto della riga d'aiuto"),
                           ("this.aperta = segno && Date.now() - segno < NATA_DA_CMD_T ? 0 : segno;", "nata dal primo ⌘T, la parte Casa non dà il fuoco al campo")):
         if pezzo not in c:
@@ -30778,6 +30786,136 @@ def hz696(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_TASTIERA = r"""
+import { G, cx, passa, trovaId } from "./finto.js";
+const { Casa } = await import("./casa.js");
+const { Unisci } = await import("./unisci.js");
+const { Lotto } = await import("./lotto.js");
+G.shared["arturo.capacita"] = { arturo: true, unisci: true, elimina: true, rinomina: true };
+const nomi = ["orto", "pero", "melo"];
+G.shared["arturo.casa.progetti"] = nomi.map((k) => ({ chiave: k, titolo: k }));
+G.shared["arturo.progetti"] = Object.fromEntries([...nomi, "miscellanea"].map((k) => [k, { chiave: k, nome: k, titolo: k }]));
+let chiusi = 0, aperti = [], pronta = true;
+G.f.closeOverlay = () => { chiusi++; };
+G.f.openOverlay = (o) => { aperti.push(o.props); return "o1"; };
+G.f.exec = async (_c, a) => { const i = a.indexOf("unisci"); if (i < 0) return { code: 1, stdout: "", stderr: "" };
+  return { code: 0, stdout: JSON.stringify(pronta ? { perdente: a[i + 1], vincitore: a[i + 2], todo: 1, stato: false, handoff: 1, altri_file: 0, rinominati: [], link: 0,
+    terminali: 0, scheda: "nessuna scheda del perdente", fonte: null, avvisi: [], prova: true, fatto: false, backup: null }
+    : { perdente: a[i + 1], vincitore: a[i + 2], fatto: false, rifiuto: "due repo diversi" }), stderr: "" }; };
+// Un tasto come in Herdr: Tab passa solo da una regola legata nel contesto della parte, anche dentro il campo; Invio nel
+// campo fa "submit" e poi arriva lo stesso alla parte.
+const premi = async (d, tasto, o = {}) => {
+  const r = d.render(cx).__x;
+  const regola = (G.tasti ?? []).find((x) => x.keystroke === tasto && x.context === `${r.contesto} > Input`) && (G.tasti ?? []).find((x) => x.keystroke === tasto && x.context === r.contesto);
+  if (regola && r.azioni?.[regola.action]) r.azioni[regola.action]({}, cx);
+  else {
+    if (tasto === "enter" && (d instanceof Casa || d.passo === "scegli")) d.input.h.submit({}, cx);
+    if (tasto !== "tab" && tasto !== "shift-tab") r.su.on_key_down({ key: tasto, is_held: Boolean(o.tenuto), modifiers: o.mod ?? {} }, cx);
+  }
+  d.render(cx);
+  await passa(o.dopo ?? 20);
+};
+const acceso = (d) => { const e = d.render(cx); return (d.pulsanti ?? []).map((x) => x.id).find((id) => trovaId(e, `acceso-${id}`)) ?? null; };
+const fatti = () => G.fatti.map((x) => x[0]).filter((x) => x !== "layout.select");
+const out = {};
+const giro = async (d, n, tasto = "tab") => { const l = []; for (let i = 0; i < n; i++) { await premi(d, tasto); l.push(acceso(d)); } return l; };
+{
+  const c = new Casa(); c.init({}, cx); c.at = 1;
+  G.tasti = null;
+  await premi(c, "tab");
+  out.senzaScelta = [acceso(c), c.render(cx).__x.contesto ?? null];
+  await premi(c, "space", { mod: { shift: true } });
+  out.unaScelta = [acceso(c), await giro(c, 5), await giro(c, 1, "shift-tab")];
+  await premi(c, "right"); out.freccia = acceso(c);
+  await premi(c, "tab"); c.input.h.change({}, cx); out.testo = acceso(c);
+  c.at = 2; G.fatti = [];
+  await premi(c, "space", { mod: { shift: true } });
+  out.dueScelte = await giro(c, 4);
+  await premi(c, "tab"); await premi(c, "enter");
+  out.elimina = [fatti(), c.scelti.size];
+  await passa(1000);
+  c.acceso = null; await premi(c, "tab"); aperti = []; await premi(c, "enter");
+  out.apreUnisci = aperti.map((p) => [p.parte, p.scelti]);
+  await passa(1000);
+  await premi(c, "shift-tab"); G.fatti = [];
+  await premi(c, "enter");
+  for (let i = 0; i < 20; i++) await premi(c, "enter", { tenuto: true, dopo: i ? 40 : 400 });
+  out.annulla = [c.scelti.size, fatti()];
+  await passa(1000); c.at = 1; await premi(c, "enter"); out.dopo = fatti().length;
+}
+const dialogo = (Parte, props) => { G.f.props = () => ({ overlay: 1, ...props }); chiusi = 0; G.fatti = []; const d = new Parte(); d.init({}, cx); return d; };
+for (const [nome, Parte, props, vai] of [["unisci", Unisci, { perdente: "orto" }, "un-vai"], ["lotto", Lotto, { scelti: ["orto", "pero"] }, "lt-vai"]]) {
+  const o = out[nome] = {};
+  let d = dialogo(Parte, props);
+  await passa(400);
+  o.scegli = await giro(d, 2);
+  await premi(d, "enter"); await premi(d, "enter");
+  o.dueInvio = [d.passo, chiusi, fatti()];
+  for (let i = 0; i < 20; i++) await premi(d, "enter", { tenuto: true, dopo: 40 });
+  o.tenuto = [d.passo, chiusi, fatti()];
+  o.parte = acceso(d);
+  await premi(d, "enter");
+  o.annulla = [chiusi, fatti()];
+  d = dialogo(Parte, props);
+  await passa(400); await premi(d, "enter"); await passa(400);
+  o.giro = await giro(d, 4);
+  o.indietro = await giro(d, 1, "shift-tab");
+  for (let i = 0; i < 4 && acceso(d) !== vai; i++) await premi(d, "tab");
+  await premi(d, "enter");
+  o.si = [d.passo, fatti().map((x) => x.split("-")[0])];
+  await passa(400); await premi(d, "enter"); await premi(d, "enter");
+  o.ancora = [chiusi, fatti().length];
+  pronta = false;
+  d = dialogo(Parte, { ...props, vincitore: "miscellanea" });
+  await passa(400);
+  o.rifiuto = await giro(d, 2);
+  await premi(d, "enter");
+  o.rifiutato = fatti();
+  pronta = true;
+}
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz697(repo: Path, casa: Path) -> str | None:
+    """I progetti si uniscono e si eliminano dalla tastiera, e Invio da solo non unisce mai (#7889)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_TASTIERA)
+    if d is None:
+        return motivo
+    b = lambda *v: [f"casa-scelta-{x}" for x in v]
+    if d["senzaScelta"] != [None, None]:
+        return f"in Progetti, senza una scelta, Tab non resta a Herdr: {d['senzaScelta']}"
+    if d["unaScelta"] != [None, b("unisci", "rinomina", "elimina", "annulla", "unisci"), b("annulla")]:
+        return f"in Progetti Tab non gira fra i pulsanti nell'ordine disegnato: {d['unaScelta']}"
+    if d["freccia"] is not None or d["testo"] is not None:
+        return f"una freccia o il testo scritto non spengono il pulsante acceso: {d['freccia']}, {d['testo']}"
+    if d["dueScelte"] != b("unisci", "elimina", "annulla", "unisci"):
+        return f"Tab passa da un pulsante spento: {d['dueScelte']}"
+    if len(d["elimina"][0]) != 1 or not d["elimina"][0][0].startswith("arturo.lottoprova-") or d["elimina"][1] != 2:
+        return f"Invio su Elimina non apre l'anteprima dei due progetti: {d['elimina']}"
+    if d["apreUnisci"] != [["lotto", ["orto", "pero"]]]:
+        return f"Invio su Unisci non apre il dialogo dei due progetti: {d['apreUnisci']}"
+    if d["annulla"] != [0, []] or d["dopo"] != 1:
+        return f"Invio tenuto giù su Annulla apre una sessione, o quello dopo non apre più niente: {d['annulla']}, {d['dopo']}"
+    for nome, p in (("unisci", "un"), ("lotto", "lt")):
+        o, vai, ann = d[nome], f"{p}-vai", f"{p}-annulla"
+        if o["scegli"] != [None, None]:
+            return f"{nome}.js: Tab accende un pulsante mentre si sceglie il progetto: {o['scegli']}"
+        if o["dueInvio"] != ["anteprima", 0, []] or o["tenuto"] != ["anteprima", 0, []]:
+            return f"{nome}.js: due Invio di fila, o uno tenuto giù, vanno oltre l'anteprima: {o['dueInvio']}, {o['tenuto']}"
+        if o["parte"] != ann or o["annulla"] != [1, []]:
+            return f"{nome}.js: l'anteprima non parte da Annulla, o Invio su Annulla non chiude e basta: {o['parte']}, {o['annulla']}"
+        if o["giro"] != [vai, f"{p}-indietro", ann, vai] or o["indietro"] != [ann]:
+            return f"{nome}.js: Tab non gira fra i pulsanti nell'ordine disegnato: {o['giro']}, {o['indietro']}"
+        if o["si"] != ["corso", ["arturo.uniscivai" if p == "un" else "arturo.lottovai"]] or o["ancora"] != [0, 1]:
+            return f"{nome}.js: Tab e Invio non mandano l'unione una volta sola: {o['si']}, {o['ancora']}"
+        if vai in o["rifiuto"] or o["rifiutato"]:
+            return f"{nome}.js: con un'anteprima rifiutata la tastiera arriva al sì: {o['rifiuto']}, {o['rifiutato']}"
+    return None
+
+
 PROVA_RINUMERATO = r"""
 import { G, cx, passa, testi, trovaId } from "./finto.js";
 const { Todo } = await import("./todo.js");
@@ -30878,6 +31016,7 @@ PROVE_DIALOGHI: dict = {
     "HZ694": hz694,
     "HZ695": hz695,
     "HZ696": hz696,
+    "HZ697": hz697,
     "HZ681": hz681,
 }
 
@@ -31420,7 +31559,7 @@ VELENI = [
     ('HZ224', 'shared/volta/mods/arturo/operazioni.js', 'return v === "0" ? null : `${v} todo', 'return `${v} todo'),
     ('HZ224', 'shared/volta/mods/arturo/operazioni.js', 'return a ? "La scheda prende il nome nuovo" : `La scheda: ${v}`;', 'return `scheda: ${v}`;'),
     ('HZ224', 'shared/volta/mods/arturo/rinominaui.js', '.children(frasiRinomina(this.prova.righe).map(', '.children(this.prova.righe.map('),
-    ('HZ223', 'shared/volta/mods/arturo/lotto.js', '        .child(bottone("lt-annulla", "Annulla", () => this.chiudi(), false));\n', '        ;\n'),
+    ('HZ223', 'shared/volta/mods/arturo/lotto.js', '        .child(bottone("lt-annulla", "Annulla", () => this.chiudi(), false)))\n', '        )\n'),
     ('HZ224', 'shared/volta/mods/arturo/operazioni.js', 'if (prova || !r.ok || !String(titolo).trim() || !r.scheda) return r;', 'return r;'),
     ('HZ224', 'shared/volta/mods/arturo/progetti-logica.js', '  if (s && s === v) return', '  if (false) return'),
     ('HZ224', 'shared/volta/mods/arturo/progetti-logica.js', '\n  && (v?.verbo !== "rinomina" || sa(capacita, "rinomina")));', ');'),
@@ -31894,7 +32033,8 @@ VELENI = [
     ('HZ178', 'shared/volta/mods/arturo/operazioni.js', '  if (ora?.stato === "corso" && Date.now() - ora.quando < UNIONE_MS) {', '  if (false) {'),
     ('HZ178', 'shared/volta/mods/arturo/operazioni.js', '  if (ora?.stato === "corso" && Date.now() - ora.quando < UNIONE_MS) {', '  if (ora?.stato === "corso") {'),
     ('HZ178', 'shared/volta/mods/arturo/unisci.js', '    if (this.passo !== "anteprima" || !(this.vista?.pronta || riparabile(this.vista))) return;\n', ''),
-    ('HZ178', 'shared/volta/mods/arturo/unisci.js', '        if (e.key === "escape") return this.chiudi();\n        if (this.passo', '        if (e.key === "escape") return this.chiudi();\n        if (e.key === "enter") return this.unisci(cx);\n        if (this.passo'),
+    ('HZ178', 'shared/volta/mods/arturo/unisci.js', '        if (e.key === "escape") return this.chiudi();\n        if (e.key === "enter") return premiAcceso(this, e, cx);', '        if (e.key === "escape") return this.chiudi();\n        if (e.key === "enter") return this.unisci(cx);'),
+    ('HZ178', 'shared/volta/mods/arturo/unisci.js', '{ anteprima: "un-annulla"', '{ anteprima: "un-vai"'),
     ('HZ178', 'shared/volta/mods/arturo/menusessione.js', ', { verbo: "unisci", testo: "Unisci a…" }, { verbo: "elimina"', ', { verbo: "elimina"'),
     ('HZ178', 'shared/volta/mods/arturo/casa.js', 'if (tt.tipo !== "nuova" && apriMenuTessera(tt.chiave, tt.titolo))', 'if (apriMenuTessera(tt.chiave, tt.titolo))'),
     ('HZ176', 'shared/volta/mods/arturo/volta_compito.py', '    if len(righe) != 1:\n        return None', '    if not righe:\n        return None'),
@@ -33678,6 +33818,16 @@ VELENI += [  # dialoghi
     ("HZ694", "shared/volta/mods/arturo/noteui.js", '!note ? null : f.id', 'f.id'),
     ("HZ695", "shared/volta/mods/arturo/casa.js", 'text_color(temaChiaro(t) ? t.background : t.foreground)', 'text_color(t.foreground)'),
     ("HZ695", "shared/volta/mods/arturo/casa.js", 'text_color(temaChiaro(t) ? t.background : t.foreground)', 'text_color(t.background)'),
+    ("HZ697", "shared/volta/mods/arturo/unisci.js", 'anteprima: "un-annulla"', 'anteprima: "un-vai"'),
+    ("HZ697", "shared/volta/mods/arturo/lotto.js", 'anteprima: "lt-annulla"', 'anteprima: "lt-vai"'),
+    ("HZ697", "shared/volta/mods/arturo/comuni.js", "if (p && !e.is_held && Date.now()", "if (p && Date.now()"),
+    ("HZ697", "shared/volta/mods/arturo/comuni.js", " && Date.now() - d.visto >= PAUSA_INVIO) p.azione(cx);", ") p.azione(cx);"),
+    ("HZ697", "shared/volta/mods/arturo/comuni.js", "[contesto, `${contesto} > Input`]", "[contesto]"),
+    ("HZ697", "shared/volta/mods/arturo/unisci.js", "    cx.bind_keys(tastiPulsanti(CONTESTO));\n", ""),
+    ("HZ697", "shared/volta/mods/arturo/casa.js", "if (!p && Date.now() - this.premuto >= INVIO_TENUTO) return false;", "if (!p) return false;"),
+    ("HZ697", "shared/volta/mods/arturo/casa.js", "      if (premi) this.pulsanti.push({ id, azione: premi });", "      this.pulsanti.push({ id, azione: premi ?? (() => {}) });"),
+    ("HZ697", "shared/volta/mods/arturo/casa.js", "        this.at = dopo;\n        this.acceso = null;\n", "        this.at = dopo;\n"),
+    ("HZ697", "shared/volta/mods/arturo/casa.js", '.when(n > 0, (el) => el.key_context(CONTESTO))', '.key_context(CONTESTO)'),
     ("HZ696", "shared/volta/mods/arturo/barra.js", "() => apriCompito(), { forte })", "() => nuova(), { forte })"),
     ("HZ696", "shared/volta/mods/arturo/testata.js", 'run("arturo.compito"), !haProgetti', 'run("arturo.nuova"), !haProgetti'),
     ("HZ681", "shared/volta/mods/arturo/sessioni.js", 'if (!t || !suo || firmaTodo(t)[0] === suo[0]) return { todo: t };', 'return { todo: t };'),
