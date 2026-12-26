@@ -4,7 +4,7 @@
 // Serve `arturo progetti dove` (capacità `dove` di config.js): senza, il dialogo resta coi soli due campi.
 
 import { div } from "gpui-kit";
-import { v_flex, h_flex, TextareaState, Textarea } from "gpui-base";
+import { v_flex, h_flex, TextareaState, Textarea, ScrollHandle } from "gpui-base";
 import { exec, appHome } from "herdr";
 import { config, conBase, arturo } from "./config.js";
 import { codifica } from "./sessioni.js";
@@ -29,6 +29,7 @@ export class DoveTask {
     this.domanda = "";      // cosa manca alla descrizione, o perché l'esempio non c'è
     this.inVolo = null;     // la descrizione mandata, finché non torna
     this.esempi = 0;
+    this.scroll = ScrollHandle.new();
     this.campo = TextareaState.new({ placeholder: "Una tabella Notion con titolo, cliente, scadenza e uno stato: da fare, in corso, finito" });
     this.campo.set_auto_grow(RIGHE_MIN, RIGHE_MAX);
     // un esempio vale per la descrizione da cui è nato: cambiata quella, il sì cade
@@ -136,26 +137,34 @@ export class DoveTask {
           .child(piccolo(cosa)));
     };
     const dice = annuncio(this.stato());
-    return v_flex().id("np-dove").w_full().gap(SPAZIO.m)
-      .child(div().text_size(TESTO.riga).font_semibold().text_color(t.foreground).child("Dove tieni le cose da fare?"))
-      .children(SCELTE.map(scelta))
-      .when(this.scelta === "database", (el) => el.child(this.esempio ? this.vediEsempio(t, piccolo) : this.descrivi(t, piccolo)))
-      .when(Boolean(dice), (el) => el.child(div().id("np-annuncio").w_full().child(piccolo(dice, this.approvato ? t.foreground : t.muted))));
+    // In una finestra bassa scorre il corpo, e annuncio e pulsanti restano a schermo. I pezzi sono figli piatti, ognuno col primo
+    // id della tastiera che contiene: così scroll_to_item porta in vista la voce col contorno (come in coda.js).
+    const pezzi = [["", div().text_size(TESTO.riga).font_semibold().text_color(t.foreground).child("Dove tieni le cose da fare?")],
+      ...SCELTE.map((s) => [`np-dove-${s[0]}`, scelta(s)]),
+      ...(this.scelta !== "database" ? [] : this.esempio ? this.vediEsempio(t, piccolo) : this.descrivi(t, piccolo))];
+    // chi scrive la descrizione vede anche il pulsante dell'esempio, che le sta sotto
+    const con = { "np-correggi": "np-esempio-si", "np-descrizione": "np-esempio" };
+    const posto = pezzi.findIndex(([id]) => id && id === (con[this.padre.acceso] ?? this.padre.acceso));
+    if (this.padre.segui && posto >= 0) this.scroll.scroll_to_item(posto);
+    this.padre.segui = false;
+    return v_flex().id("np-dove").w_full().flex_1().min_h(0).gap(SPAZIO.m)
+      .child(v_flex().id("np-dove-corpo").w_full().flex_1().min_h(0).overflow_y_scroll().track_scroll(this.scroll).gap(SPAZIO.m)
+        .children(pezzi.map(([, el]) => el.flex_none())))
+      .when(Boolean(dice), (el) => el.child(div().id("np-annuncio").w_full().flex_none().child(piccolo(dice, this.approvato ? t.foreground : t.muted))));
   }
 
   descrivi(t, piccolo) {
     const lungo = this.testo().length > DESCRIZIONE_MAX;
     const pronto = Boolean(this.testo()) && !lungo && !this.inVolo;
     this.padre.voce("np-descrizione", () => {}, this.campo);
-    return v_flex().w_full().gap(SPAZIO.m)
-      .child(piccolo("Descrivilo come lo diresti a un collega: che cos'è, e come si chiamano i suoi campi.", t.foreground))
-      .child(div().id("np-descrizione").w_full().px(SPAZIO.l).py(SPAZIO.m).rounded(RAGGIO.riga).border_1().bg(t.raised)
+    return [["", piccolo("Descrivilo come lo diresti a un collega: che cos'è, e come si chiamano i suoi campi.", t.foreground)],
+      ["np-descrizione", div().id("np-descrizione").w_full().px(SPAZIO.l).py(SPAZIO.m).rounded(RAGGIO.riga).border_1().bg(t.raised)
         .border_color(this.padre.acceso === "np-descrizione" ? t.ring : t.border)
-        .child(Textarea.new(this.campo).w_full().text_size(TESTO.riga).text_color(t.foreground)))
-      .child(piccolo("Non scrivere password o chiavi: la descrizione va a Claude Code, che prepara l'esempio."))
-      .when(lungo, (el) => el.child(piccolo(`La descrizione è lunga: accorciala sotto i ${DESCRIZIONE_MAX} caratteri.`, t.blocked)))
-      .when(Boolean(this.domanda), (el) => el.child(div().id("np-manca").w_full().child(piccolo(this.domanda, t.blocked))))
-      .child(h_flex().child(this.padre.bottone("np-esempio", this.inVolo ? "Preparo l'esempio…" : "Mostrami un esempio", (cx) => this.mostra(cx), false, pronto)));
+        .child(Textarea.new(this.campo).w_full().text_size(TESTO.riga).text_color(t.foreground))],
+      ["", piccolo("Non scrivere password o chiavi: la descrizione va a Claude Code, che prepara l'esempio.")],
+      ...(lungo ? [["", piccolo(`La descrizione è lunga: accorciala sotto i ${DESCRIZIONE_MAX} caratteri.`, t.blocked)]] : []),
+      ...(this.domanda ? [["", div().id("np-manca").w_full().child(piccolo(this.domanda, t.blocked))]] : []),
+      ["np-esempio", h_flex().child(this.padre.bottone("np-esempio", this.inVolo ? "Preparo l'esempio…" : "Mostrami un esempio", (cx) => this.mostra(cx), false, pronto))]];
   }
 
   vediEsempio(t, piccolo) {
@@ -171,13 +180,12 @@ export class DoveTask {
             .child(div().flex_none().max_w(150).truncate().text_size(TESTO.nota).text_color(t.dim).child(v.campo)))
           .when(v.parti.length > 0, (el) => el.child(piccolo(v.parti.map((p) => `${p.campo}: ${p.valore}`).join(" · ")))));
     };
-    return v_flex().id("np-todo").w_full().gap(SPAZIO.m)
-      .child(v_flex().w_full().p(SPAZIO.l).gap(SPAZIO.l).rounded(RAGGIO.riga).border_1().border_color(t.border).bg(t.raised)
+    return [["", v_flex().id("np-todo").w_full().p(SPAZIO.l).gap(SPAZIO.l).rounded(RAGGIO.riga).border_1().border_color(t.border).bg(t.raised)
         .child(piccolo(`${nomeStrumento(e.strumento)} · Esempio inventato: Arturo non ha ancora letto il tuo database`))
-        .children(e.task.map(todo)))
-      .when(Boolean(manca), (el) => el.child(piccolo(manca)))
-      .child(h_flex().gap(SPAZIO.s).items_center()
+        .children(e.task.map(todo))],
+      ...(manca ? [["", piccolo(manca)]] : []),
+      ["np-esempio-si", h_flex().gap(SPAZIO.s).items_center()
         .when(!this.approvato, (el) => el.child(this.padre.bottone("np-esempio-si", "Sì, è così", (cx) => this.approva(cx), false)))
-        .child(this.padre.bottone("np-correggi", "Correggo la descrizione", (cx) => this.correggi(cx), false)));
+        .child(this.padre.bottone("np-correggi", "Correggo la descrizione", (cx) => this.correggi(cx), false))]];
   }
 }

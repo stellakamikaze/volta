@@ -31271,7 +31271,7 @@ def hz711(repo: Path, casa: Path) -> str | None:
         return f"al secondo progetto la domanda torna, o la scelta si riscrive: {d['seconda']} {d['secondoCrea']}"
     if d["spento"] or "Se crei adesso, i todo restano su questo computer" not in d["annuncio"]:
         return f"senza descrizione l'esempio si può chiedere, o non è detto dove restano i todo: {d['spento']} {d['annuncio']}"
-    for pezzo in ("Esempio inventato: Arturo non ha ancora letto il tuo database", "Uno | attività | cliente: Studio Alba · entro: 31 dicembre", "non trovo lo stato"):
+    for pezzo in ("Esempio inventato: Arturo non ha ancora letto il tuo database", "Uno | attività | cliente: Studio Alba · entro: 31 dicembre", "non trovo lo stato. Se c'è, aggiungilo."):
         if pezzo not in d["esempio"]:
             return f"nell'esempio manca {pezzo!r}: {d['esempio']}"
     if d["acceso"] != "np-esempio-si" or d["subito"] or not d["approvato"][0] or "Finché Notion non è collegato" not in d["approvato"][1]:

@@ -518,6 +518,17 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   sessione di ogni todo del piano sta in shared `arturo.volta.piani`: "Vai" porta alla sua scheda, e allo
   spazio del progetto quando quella sessione è finita (`pianoDel` di `aperture.js`, #7829). Banco HZ363, HZ380 e HZ422,
   scenario S14.
+- Nuovo progetto chiede dove tenere le cose da fare (26/12/2026, #6982, da rivedere il 26 gennaio 2027): una scelta sola per
+  persona, "Su questo computer" o "In un database che uso già". La domanda (`dovetaskui.js`, conti in `dovetask-logica.js`)
+  torna finché non si crea un progetto; poi resta la riga "I todo vanno in", con Cambia. Il database si descrive a parole:
+  `volta_esempio.py` chiede a Sonnet tre todo inventati, ognuno col campo da cui verrebbe, e la persona dice "Sì, è così" o
+  corregge la descrizione. Nessuno legge il database: i todo restano su questo computer finché non è collegato, e il
+  dialogo lo dice. Con una fonte già collegata (`fonte-task.local` di Arturo, riga `nome = …`) c'è solo la riga, senza Cambia.
+  La scelta la salva Arturo (`arturo progetti dove`), prima di creare il progetto; una descrizione con una password è
+  rifiutata, e un secondo Crea va avanti senza salvarla. Con un Arturo senza `bin/dove_task.py` il dialogo resta quello di
+  prima. In una finestra bassa scorre il mezzo del dialogo (`min_h(0)` sulla radice), e Crea resta a schermo: Herdr taglia un
+  dialogo oltre l'85% della finestra. Evento d'uso `nuovo progetto`: azione (domanda, riga, fonte, senza, non salvata), tipo
+  (computer, database, descritto), righe (esempi chiesti). Banchi HZ710 e HZ711, scenario S21.
 - Col Direttore o le tessere davanti il clic su una sessione, ⌘↓ e ⌘⇧↓ tornano al terminale (`scopriScheda` di `casa.js`,
   25/12/2026, #7829); Approva e Nega dal Direttore lo lasciano davanti. Banco HZ420, scenario S14.
 - Lavoraci che non arriva a nessuna sessione (un'altra nascita sulla stessa macchina, Claude che aspetta una risposta, il
@@ -809,7 +820,8 @@ permesso di macOS, nessun input sulla Volta della persona.
    progetto che la barra non ha ancora letto, #6290 e #6314), S6 (un errore riparabile fa nascere la sessione
    che ripara, #6314) e S7 (il Direttore con un permesso che aspetta: comando, Approva, Nega, Apri, pannello Da
    fare nascosto e ripristinato, #6357). Ogni passo lascia uno scatto. Esce 0 se i sette sono verdi. `PROVA_ARTURO=<cartella>`
-   copia nella casa finta un altro Arturo, per provare un ramo di Arturo prima di pubblicarlo.
+   copia nella casa finta un altro Arturo, per provare un ramo di Arturo prima di pubblicarlo (S21 lo vuole, finché
+   l'Arturo installato non ha `bin/dove_task.py`).
 4. **I veleni dal vero.** `python3 volta/prova-dal-vero.py avvelena` (anche `--avvelena`) rilancia ogni
    scenario su una copia rotta del mod. Ogni veleno deve dare "rosso giusto"; "NON ATTACCA" vuol dire che lo
    scenario non sorveglia quel punto.
@@ -846,7 +858,8 @@ mano, un passo alla volta: `prepara`, `lancia`, `passo <argomenti di herdr-app>`
   riga dire "Arturo la ripara" (`dp-ripara-<chiave>`). La chiave `volta` punta a `volta/sonda-finta.py`: una nascita diventa una riga di
   `<corsa>/nascite.jsonl`, dell'elenco restano le macchine della sonda vera e le sole sessioni finte (#7828: quelle vere
   mandavano avvisi loro, e i loro titoli finivano negli scatti), ogni altro gesto è rifiutato. Le chiamate stanno in
-  `<corsa>/arturo.jsonl` e `<corsa>/sonda.jsonl`. A fine `tutto` lo script controlla che la HOME vera sia
+  `<corsa>/arturo.jsonl` e `<corsa>/sonda.jsonl`. Il modello piccolo degli script del mod è `volta/claude-finto.py`
+  (`VOLTA_COMPITO_CLAUDE`): la prova non chiama nessun modello. A fine `tutto` lo script controlla che la HOME vera sia
   uguale a prima.
 
 ### Regole

@@ -64,6 +64,7 @@ export class NuovoProgetto {
 
   // Sposta il contorno. Un Invio ancora giù non preme la voce nuova (PAUSA_INVIO di comuni.js).
   vaiA(id) {
+    this.segui = true;   // dovetaskui.js la porta in vista, se è lì
     this.acceso = id;
     this.visto = Date.now();
     const campi = { "np-nome": this.nome, "np-cosa": this.cosa, "np-descrizione": this.dove.campo };
@@ -136,11 +137,12 @@ export class NuovoProgetto {
       return contorno(t, id, on && this.acceso === id, t.popover, disegna(id, testo, azione, forte, on));
     };
     const bottone = this.bottone;
-    const campi = v_flex().gap(SPAZIO.l).child(campo("np-nome", this.nome, "folder")).child(campo("np-cosa", this.cosa, "square-pen"));
+    const campi = v_flex().flex_none().gap(SPAZIO.l).child(campo("np-nome", this.nome, "folder")).child(campo("np-cosa", this.cosa, "square-pen"));
     const dove = this.dove.render(t);
     const avviso = this.errore || no;
     const invio = this.acceso === "np-descrizione" ? "Invio va a capo" : ["np-nome", "np-cosa"].includes(this.acceso) ? "Invio crea" : "Invio preme";
-    return v_flex().id("nuovo-progetto").key_context(CONTESTO).track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.xl).bg(t.popover)
+    // min_h(0): in una finestra bassa il dialogo si stringe e scorre il pezzo di dovetaskui.js, non si tagliano i pulsanti
+    return v_flex().id("nuovo-progetto").key_context(CONTESTO).track_focus(this.handle).w_full().min_h(0).p(SPAZIO.xxl).gap(SPAZIO.xl).bg(t.popover)
       .on_action("pulsanti.avanti", (_e, cx) => this.gira(1, cx))
       .on_action("pulsanti.indietro", (_e, cx) => this.gira(-1, cx))
       .on_action("np.esc", (_e, cx) => this.annulla(cx))
@@ -148,14 +150,14 @@ export class NuovoProgetto {
         if (e.key === "escape") return this.annulla(cx);
         if (e.key === "enter") premiAcceso(this, e, cx);
       })
-      .child(v_flex().gap(SPAZIO.s)
+      .child(v_flex().flex_none().gap(SPAZIO.s)
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Nuovo progetto"))
         .child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
           .child("Arturo crea la scheda del progetto, e la tessera compare fra i progetti. La cartella del codice nasce quando serve.")))
       .child(campi)
       .when(Boolean(dove), (el) => el.child(dove))
-      .when(Boolean(avviso), (el) => el.child(div().id("np-avviso").whitespace_normal().text_size(TESTO.corpo).text_color(t.blocked).child(avviso)))
-      .child(h_flex().gap(SPAZIO.s).items_center()
+      .when(Boolean(avviso), (el) => el.child(div().id("np-avviso").flex_none().whitespace_normal().text_size(TESTO.corpo).text_color(t.blocked).child(avviso)))
+      .child(h_flex().flex_none().gap(SPAZIO.s).items_center()
         .child(bottone("np-crea", this.corso ? "Creo…" : "Crea", (cx) => this.crea(cx), true, acceso))
         .child(bottone("np-chiudi", "Annulla", () => this.chiudi(), false))
         .child(div().flex_1())

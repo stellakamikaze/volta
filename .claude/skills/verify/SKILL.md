@@ -25,7 +25,7 @@ Prima regola: la Volta della persona non si tocca. La prova apre una finestra su
 | `arturo/volta-core/main.c` | prima `sh arturo/volta-core/costruisci.sh` sul Mac col certificato, poi `test-volta-mod.py --solo VM74,VM127` | no |
 | `arturo/installa-herdr.sh`, `volta/install.sh`, `volta/beta/` | `test-volta-install.py`, `test-volta-beta.py` | no |
 | `volta/pubblica-*.py`, `dirama.py`, `igiene.py`, `volta-sync.sh` | il `test-volta-*` con lo stesso nome (`pubblica`, `dirama`, `igiene`, `sync`) | no |
-| `volta/prova-dal-vero.py`, `arturo-finto.py`, `sonda-finta.py` | `volta/test-volta-prova.py`, che la CI non prova con la finestra | sì |
+| `volta/prova-dal-vero.py`, `arturo-finto.py`, `sonda-finta.py`, `claude-finto.py` | `volta/test-volta-prova.py`, che la CI non prova con la finestra | sì |
 | `src/`, `crates/`, `vendor/`, `defaults/` | `volta/prova-build.sh`, vedi "App Rust" | sì, con `--app build` |
 | solo testi (`*.md`) | nessuno | no |
 
@@ -55,7 +55,9 @@ s1 ⌘N · s2 Cerca doppioni · s3 e s4 Unisci (s3 vuole prima s1) · s5 progett
 s7 Direttore · s8 selezione dei progetti · s9 clic sul gruppo · s10 ⌘⇧↓ · s11 avvisi e Anteprima · s12 stato della
 scheda (vuole prima s10, che crea le sue sessioni) · s13 schede · s14 più todo e un piano · s15 Lavoraci appena nata ·
 s16 cartella dei progetti al primo avvio · s17 ramo e cartella di una sessione · s18 righe spezzate da un'altra finestra ·
-s19 stato uguale in colonna e testata · s20 dialogo chiuso e riaperto mentre Arturo risponde.
+s19 stato uguale in colonna e testata · s20 dialogo chiuso e riaperto mentre Arturo risponde ·
+s21 Nuovo progetto chiede dove tenere le cose da fare (vuole un Arturo con `bin/dove_task.py`: finché quello installato non
+ce l'ha, `PROVA_ARTURO=<clone di Arturo, ramo dev>`).
 Anche s11 vuole prima s10.
 
 ```

@@ -82,10 +82,11 @@ export function vistaTodo(x, campi) {
   return { titolo: testo(x?.titolo), campo: testo(campi?.titolo), parti };
 }
 
-// Le parti che la descrizione non nomina: "Nella descrizione non trovo la scadenza e lo stato."
+// Le parti che la descrizione non nomina: "Nella descrizione non trovo la scadenza e lo stato. Se ci sono, aggiungili."
 export function mancano(campi) {
   const nomi = { progetto: "il progetto", scadenza: "la scadenza", stato: "lo stato" };
   const l = PARTI.slice(1).filter((p) => !testo(campi?.[p])).map((p) => nomi[p]);
   if (!l.length) return "";
-  return `Nella descrizione non trovo ${l.length > 1 ? `${l.slice(0, -1).join(", ")} e ${l[l.length - 1]}` : l[0]}. Se ci sono, aggiungili.`;
+  if (l.length === 1) return `Nella descrizione non trovo ${l[0]}. Se c'è, aggiungi${l[0].startsWith("la ") ? "la" : "lo"}.`;
+  return `Nella descrizione non trovo ${l.slice(0, -1).join(", ")} e ${l[l.length - 1]}. Se ci sono, aggiungili.`;
 }
