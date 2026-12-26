@@ -9,7 +9,7 @@ import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, spaces, notify, shared } from "herdr";
 import { annota } from "./registro.js";
-import { contestoProgetto, apriFile, slug } from "./dati.js";
+import { contestoProgetto, apriFile, nomeSpazio, slug } from "./dati.js";
 import { vistaContesto } from "./contesto.js";
 import { nomeVisto } from "./sessioni.js";
 import { ICONA, nonLetto } from "./comuni.js";
@@ -18,7 +18,7 @@ import { TESTO, SPAZIO, RAGGIO, ICONA_MISURA } from "./misure.js";
 // `progetto`: lo slug o il nome; senza, quello dello spazio aperto. false se non c'è un progetto.
 export function apriContesto(progetto) {
   const s = spaces().find((x) => x.active);
-  const p = progetto || (s && !s.machine && s.named ? s.name : null);
+  const p = progetto || nomeSpazio(s);
   if (!p) {
     notify({ title: "Nessun progetto aperto", body: "Apri un progetto, o usa il tasto destro su un progetto a sinistra.", level: "info", timeout: 4000 });
     return false;

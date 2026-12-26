@@ -1120,6 +1120,7 @@ HZ254 firma-locale.sh non mette la password del Mac negli argomenti (rev-5/12, c
 HZ255 il progetto di una nota (rev-5/12 n.5, con node): lo spazio libero "Senza progetto" non dà il progetto alla
       nota. Il velo (apertura e invio) e progettoAdesso di testata.js passano da nomeSpazio di dati.js, che lo esclude:
       una nota presa lì resta solo nella cartella, senza un todo nel progetto "Senza progetto".
+      Da lì passa anche il contesto del progetto (contestoui.js, #5812).
 HZ256 il capo con Volta chiusa e un'altra macchina che dorme (revisione del 5/12/2026, n.11 e n.12): la sonda
       del capo parte da sessioni.json anche vecchio, così la macchina resta nell'elenco con le sue righe
       vecchia. La sessione che lavora là tiene il progetto e il lead non nasce doppio; le righe del suo
@@ -19669,6 +19670,8 @@ def hz255(repo: Path, casa: Path) -> str | None:
         testo = (mod / nome).read_text(encoding="utf-8")
         if testo.count(f"progettoNota(c.note_progetto, {giusto})" if nome == "notaui.js" else f"progettoNota(scelto, {giusto})") != quante:
             return f"{nome} non sceglie il progetto della nota con nomeSpazio: lo spazio libero diventa un progetto"
+    if "const p = progetto || nomeSpazio(s);" not in (mod / "contestoui.js").read_text(encoding="utf-8"):
+        return "contestoui.js non apre il contesto dello spazio di un'altra macchina, o lo apre per lo spazio libero"
     node = shutil.which("node")
     if not node:
         return None
@@ -30557,6 +30560,7 @@ VELENI = [
     ("HZ110", "shared/volta/mods/arturo/dati.js", "min(o.get(posti.get(r, n), 0), -os.path.getmtime(p))", "max(o.get(posti.get(r, n), 0), os.path.getmtime(p))"),
     ("HZ110", "shared/volta/mods/arturo/dati.js", "if r in aree and fondo < 6: giro(r, fondo + 1)", "if False: giro(r, fondo + 1)"),
     ("HZ110", "shared/volta/mods/arturo/dati.js", "else: o[posti.get(r, n)] =", "else: o[n] ="),
+    ("HZ255", "shared/volta/mods/arturo/contestoui.js", "progetto || nomeSpazio(s);", "progetto || (s && !s.machine && s.named ? s.name : null);"),
     ("HZ255", "shared/volta/mods/arturo/notaui.js", 'const progetto = progettoNota(c.note_progetto, nomeSpazio(s));', 'const progetto = progettoNota(c.note_progetto, s && !s.machine && s.named ? s.name : null);'),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", 'const atteso = (t) => `--titolo-atteso=${t.titolo}`;', 'const atteso = (t) => `--titolo=${t.titolo}`;'),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", '...(testo ? ["--", testo] : [])', '...(testo ? [testo] : [])'),

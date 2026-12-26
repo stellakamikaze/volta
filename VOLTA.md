@@ -577,7 +577,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   solo quella la chiude, la stacca e la manda in congedo quando sparisce (`mia`, `mie`); le altre la portano
   soltanto davanti. Restano qui con ssh le sessioni di una macchina giù o Windows, e quelle aperte prima che
   Volta conosca il nome di questa macchina. Il pannello Da fare segue anche questi spazi (`progettoSpazio` e
-  `spazioOvunque` di `dati.js`, 20/12/2026), e dal 26/12/2026 anche le note, la testata e l'elenco dei progetti
+  `spazioOvunque` di `dati.js`, 20/12/2026), e dal 26/12/2026 anche le note, la testata, il contesto e l'elenco dei progetti
   (`nomeSpazio`, #5812): prima guardavano solo questo computer. Banchi HZ84 e HZ255.
 - Le note sulla finestra fra le macchine (12/11/2026): dopo ogni giro dell'elenco `volta.js` lancia
   `arturo/mods/arturo/volta_note.py sincronizza`. Per ogni macchina di `hc machine ls` legge le note di là,
