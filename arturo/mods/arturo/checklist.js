@@ -71,6 +71,7 @@ export class Checklist {
     this.lista = null;
     this.chi = null;          // la lista mostrata (chiaveLista): se cambia, le scelte ripartono
     this.vista = null;        // i task del progetto, da arturo todo
+    this.vistaP = null;       // il progetto di `vista`: una lettura che non riesce la tiene, se il progetto è lo stesso
     this.vistaDi = null;      // "progetto|letto": quando cambia, la vista si rilegge
     this.lettaDi = null;      // il progetto della lettura finita: dopo, niente "Leggo…" (12/12/2026)
     this.erroreVista = null;  // l'errore di arturo todo, da dire nel dialogo
@@ -116,7 +117,9 @@ export class Checklist {
     cx.spawn(async (cx) => {
       const r = await todoDi(p);
       if (!this.vistaDi?.startsWith(`${p}|`)) return;
-      this.vista = r.ok ? r.json : null;
+      // Una rilettura che cade non butta l'elenco: con lui sparivano le scelte e le note in preparazione (#7885)
+      if (r.ok || this.vistaP !== p) this.vista = r.ok ? r.json : null;
+      if (r.ok) this.vistaP = p;
       if (r.ok && s.ripartenza) this.legati = ricordaTodi(s.ripartenza, r.json);
       this.lettaDi = p;
       const errore = r.ok ? null : (r.errore ?? "errore della CLI");
@@ -314,7 +317,7 @@ export class Checklist {
       return v_flex().id("checklist").size_full().bg(t.popover).p(SPAZIO.xxl).gap(SPAZIO.m)
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Su cosa lavorare"))
         .child(this.erroreVista && this.lettaDi === this.s?.progetto
-          ? nonLetto(t, "checklist-riprova", checklistVuota(this.s?.progetto, this.lettaDi, this.erroreVista), (_e, cx) => { this.vistaDi = this.erroreVista = this.lettaDi = null; this.carica(this.s, cx); cx.notify(); }, this.erroreVista)
+          ? this.riprova(t, checklistVuota(this.s?.progetto, this.lettaDi, this.erroreVista))
           : div().whitespace_normal().text_size(TESTO.corpo).text_color(t.muted).child(checklistVuota(this.s?.progetto, this.lettaDi, null)));
     }
     const quante = this.lista.filoni.reduce((a, f) => a + f.voci.length, 0);
@@ -348,8 +351,14 @@ export class Checklist {
         : v_flex().flex_none().px(SPAZIO.xxl).pt(SPAZIO.xxl).pb(SPAZIO.l).gap(SPAZIO.xs + 1)
           .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Su cosa lavorare"))
           .child(div().truncate().text_size(TESTO.etichetta).text_color(t.muted).child(`${testa} · ${fonte}`)))
+      .when(Boolean(this.erroreVista) && !this.galleggia, (el) => el.child(div().flex_none().px(SPAZIO.xxl).pb(SPAZIO.m)
+        .child(this.riprova(t, "Non riesco a leggere i todo adesso. L'elenco, le scelte e le note restano qui."))))
       .child(corpo)
       .child(this.piede(t, testo, troppo, pronto));
+  }
+
+  riprova(t, frase) {
+    return nonLetto(t, "checklist-riprova", frase, (_e, cx) => { this.vistaDi = this.erroreVista = this.lettaDi = null; this.carica(this.s, cx); cx.notify(); }, this.erroreVista);
   }
 
   // Il blocco chiuso: una barra sola, cliccabile tutta, col pulsante Apri.

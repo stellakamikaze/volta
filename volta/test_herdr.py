@@ -1424,6 +1424,8 @@ HZ687 Da fare è del progetto che la testata nomina (#7885, 26/12/2026, con node
      progetto senza cambiare spazio porta i suoi todo; un nome che non è un progetto lascia quelli dello spazio.
 HZ688 una Nuova richiesta che non parte non perde il testo (#7885, 26/12/2026, con node, compito.js e aperture.js veri): il clic sull'avviso
      riapre il dialogo con la richiesta e il suo progetto, col computer spento, senza risposta e a fila piena; mai se la sessione è nata.
+HZ689 una rilettura dei todo che non riesce non cancella la checklist in preparazione (#7885, 26/12/2026, con node e checklist.js vero):
+     restano l'elenco, le scelte e le note, il dialogo lo dice con Riprova, e alla lettura buona si riprende da lì.
 """
 from __future__ import annotations
 
@@ -29321,6 +29323,62 @@ def hz688(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_CHECKLIST_GIU = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Checklist } = await import("./checklist.js");
+const t = (id, titolo) => ({ id, progetto: "orto", titolo, chi: "tu", stato: "da fare", quando: "oggi" });
+let aperti = [t(1, "Potare"), t(2, "Seminare")], giu = false;
+G.f.exec = async (_c, a) => (a.includes("todo") && !giu ? { code: 0, stdout: JSON.stringify({ gruppi: [{ tipo: "tu", todo: aperti }], progetti: [] }) } : { code: 1, stdout: "", stderr: "giù" });
+G.f.props = () => ({ parte: "checklist", sessione: { chiave: "qui:aaaa1111", sessionId: "aaaa1111-s", titolo: "Giro", progetto: "orto", ripartenza: null } });
+const c = new Checklist();
+const rileggi = async () => { G.shared["arturo.letto"] = G.ora; await passa(1200); };
+const vedi = () => {
+  const e = c.render(cx), tutto = testi(e).join(" | ");
+  return { voci: c.lista?.filoni.flatMap((f) => f.voci.map((v) => v.testo)) ?? null, testo: c.testo(), nonLetti: tutto.includes("Non riesco a"), riprova: Boolean(trovaId(e, "checklist-riprova")) };
+};
+const out = {};
+giu = true;
+c.init({}, cx);
+await passa(1200);
+out.maiLetta = vedi();
+giu = false;
+await rileggi();
+c.gira(2, cx);
+c.apriNota(1, cx);
+c.campi[1].v = "solo i rami bassi";
+c.generale.v = "entro sera";
+out.prima = vedi();
+giu = true;
+await rileggi();
+out.caduta = vedi();
+giu = false;
+aperti = [t(3, "Annaffiare"), ...aperti];
+trovaId(c.render(cx), "checklist-riprova")?.__x.su.on_click({}, cx);
+await passa(1200);
+out.dopo = vedi();
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz689(repo: Path, casa: Path) -> str | None:
+    """Le note della checklist restano se i todo non si rileggono (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_CHECKLIST_GIU)
+    if d is None:
+        return motivo
+    testo = "Lavora su #2 Seminare. Note: #1 Potare: solo i rami bassi. entro sera"
+    if d["maiLetta"] != {"voci": None, "testo": "", "nonLetti": True, "riprova": True}:
+        return f"senza una lettura buona la checklist non dice che non legge i todo: {d['maiLetta']}"
+    if d["prima"] != {"voci": ["Potare", "Seminare"], "testo": testo, "nonLetti": False, "riprova": False}:
+        return f"la checklist coi todo del progetto: {d['prima']}"
+    if d["caduta"] != {"voci": ["Potare", "Seminare"], "testo": testo, "nonLetti": True, "riprova": True}:
+        return f"una rilettura fallita cancella le scelte, o non si dice: {d['caduta']}"
+    if d["dopo"] != {"voci": ["Annaffiare", "Potare", "Seminare"], "testo": testo, "nonLetti": False, "riprova": False}:
+        return f"alla lettura buona scelte e note non tornano sulle loro righe: {d['dopo']}"
+    return None
+
+
 PROVE_DIALOGHI: dict = {
     "HZ680": hz680,
     "HZ681": hz681,
@@ -29331,6 +29389,7 @@ PROVE_DIALOGHI: dict = {
     "HZ686": hz686,
     "HZ687": hz687,
     "HZ688": hz688,
+    "HZ689": hz689,
 }
 
 
@@ -31972,6 +32031,8 @@ VELENI += [  # dialoghi
     ("HZ688", "shared/volta/mods/arturo/aperture.js", '      x = null;  // la richiesta è già nella sessione: niente da riscrivere\n', ''),
     ("HZ688", "shared/volta/mods/arturo/aperture.js", 'notify({ title: "Troppe richieste in attesa", level: "warning", ...daRiscrivere(x, ', 'notify({ title: "Troppe richieste in attesa", level: "warning", body: String('),
     ("HZ688", "shared/volta/mods/arturo/compito-logica.js", 'codifica(detto ? x.testo : `${x.slug}: ${x.testo}`)', 'codifica(x.testo)'),
+    ("HZ689", "shared/volta/mods/arturo/checklist.js", 'if (r.ok || this.vistaP !== p) this.vista = ', 'this.vista = '),
+    ("HZ689", "shared/volta/mods/arturo/checklist.js", '.when(Boolean(this.erroreVista) && !this.galleggia, (el) => el', '.when(false, (el) => el'),
 ]
 
 VELENI += [  # python
