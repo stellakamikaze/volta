@@ -353,7 +353,9 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (se manca, `volta.js` la apre col clic di sempre, anche su un'altra macchina), legge lo schermo fino a 15 s,
   legge il dialogo con `dialogoPermesso` di `coda-logica.js` e controlla con `permessoCombacia` che chieda la
   stessa cosa della carta: lo stesso comando Bash (senza spazi, o il suo inizio se la carta è accorciata con
-  "…"), lo stesso file. Poi preme il numero di Yes o di No letto dallo schermo e rilegge: il dialogo deve
+  "…"), lo stesso file col suo percorso (`stessoFile`, #7885: il dialogo lo scrive dalla cartella della sessione e può
+  tagliarne l'inizio; il solo nome non basta). La carta davanti alla persona viaggia nel comando con la sua
+  impronta (`improntaCarta`): se la sessione intanto chiede un'altra cosa, la risposta non parte. Poi preme il numero di Yes o di No letto dallo schermo e rilegge: il dialogo deve
   essere sparito. Ogni dubbio non preme niente: la sessione si apre e la carta torna. Una nota su un permesso
   apre la sessione. Sulla riga di una sessione "Scrivi · N" manda un testo alla sessione (stessi canali della
   Coda; `scriviA` rifiuta una sessione che lavora in background senza scheda qui, perché `rispondi` la

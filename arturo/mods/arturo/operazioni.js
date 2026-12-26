@@ -169,6 +169,14 @@ export async function unisci(perdente, vincitore, rileggi = null, zitto = false)
   }
   if (no) { avvisa({ title: eliminazione(vincitore) ? "Non elimino" : "Non unisco", body: no, level: "warning" }); return rifiutaUnione(perdente, vincitore, no); }
   const p = canonico(perdente), v = canonico(vincitore);
+  // Un nome che adesso apre un altro progetto (unito da un'altra finestra ad anteprima aperta, #7885): il sì della
+  // persona valeva per quello di prima, e non passa al progetto che lo contiene.
+  const mosso = p !== slug(perdente) ? perdente : v !== slug(vincitore) ? vincitore : null;
+  if (mosso) {
+    const testo = `${mosso} intanto è entrato in ${nomeProgettoDi(canonico(mosso))}. Non ho toccato niente: riapri questa finestra e rifai il conto.`;
+    avvisa({ title: eliminazione(vincitore) ? "Non elimino" : "Non unisco", body: testo, level: "warning" });
+    return rifiutaUnione(perdente, vincitore, testo);
+  }
   // Un'unione in corso non si aspetta qui: nella riga e nel dialogo gli altri Unisci sono spenti finché gira,
   // e una seconda arriva solo da un'altra finestra. Il rifiuto lo dice, e la riga torna ai pulsanti (#6290).
   const ora = shared("arturo.unione");
@@ -265,7 +273,7 @@ export async function riparaUnione(perdente, vincitore, vista) {
     registra("ripara-unione", { perdente, vincitore, esito: "gia-provata" });
     return { errore: "Arturo ha già provato a ripararla nelle ultime sei ore: guarda la sua sessione prima di riprovare." };
   }
-  const n = await nasciSu("qui", testoRipara(perdente, vincitore, vista, c.chi, comandoArturo(c.arturo)), vincitore, `Ripara unione ${perdente}`.slice(0, 60), null, true);
+  const n = await nasciSu("qui", testoRipara(perdente, vincitore, vista, c.chi, comandoArturo(c.arturo)), vincitore, `Ripara unione ${perdente}`.slice(0, 60), null, "zitta");
   registra("ripara-unione", { perdente, vincitore, esito: n.ok ? "nata" : "errore", errore: n.errore, sid: n.id });
   if (!n.ok) return { errore: `La sessione che ripara non è nata: ${n.errore ?? "nessuna risposta"}.` };
   fatte[chiaveRipara(perdente, vincitore)] = Date.now();

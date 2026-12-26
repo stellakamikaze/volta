@@ -27,7 +27,7 @@ import { ICONA, nonLetto } from "./comuni.js";
 import { annota } from "./registro.js";
 import { todo, todoDi } from "./dati.js";
 import { gestiChecklist } from "./azioni.js";
-import { listaChecklist, checklistVuota, riportaScelte, testoChecklist, nomeProgetto, etichettaGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
+import { listaChecklist, legaTodi, checklistVuota, riportaScelte, testoChecklist, nomeProgetto, etichettaGesto, versoGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
 import { comandoRiga } from "./coda-logica.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, colonnaNumero } from "./misure.js";
 
@@ -46,7 +46,7 @@ export function apriChecklist(s) {
 const segna = (chi, sid, valore) => setShared(`arturo.checklist.${chi}`, { ...(shared(`arturo.checklist.${chi}`) ?? {}), [sid]: valore });
 // La lista col segno di sessione e ripartenza, per riportaScelte e per la bozza di "Manda".
 export const idLista = (s, l) => (l ? { ...l, sessione: s?.sessionId, quando: s?.ripartenza?.quando ?? null } : null);
-const chiaveLista = (s, l) => (l ? `${s.sessionId}|${l.fonte}|${s.ripartenza?.quando ?? ""}|${l.filoni.flatMap((f) => f.voci.map((v) => `${v.n}:${v.id ?? ""}`)).join(",")}` : null);
+const chiaveLista = (s, l) => (l ? `${s.sessionId}|${l.fonte}|${s.ripartenza?.quando ?? ""}|${l.filoni.flatMap((f) => f.voci.map((v) => `${v.n}:${v.id ?? ""}${l.fonte === "progetto" ? `:${v.testo}` : ""}`)).join(",")}` : null);
 
 // Una scelta parte per la sessione: prima la bozza, che resta finché la risposta non arriva (dopoRisposta di
 // sessioni.js), poi il messaggio. La usa anche la lista nel pannello Da fare (listaui.js).
@@ -56,6 +56,14 @@ export function consegna(s, bozza, testo) {
   segna("aperte", s.sessionId, false);
 }
 
+// I todo delle voci di una ripartenza come erano alla prima lettura, coi nuovi delle `viste` (legaTodi, #7885).
+export function ricordaTodi(ripartenza, ...viste) {
+  const prima = shared("arturo.lista.legati") ?? {};
+  const dopo = legaTodi(prima, ripartenza, ...viste);
+  if (dopo !== prima) setShared("arturo.lista.legati", dopo);
+  return dopo;
+}
+
 export class Checklist {
   init(_p, cx) {
     this.galleggia = props()?.parte === "ripartenza";
@@ -63,6 +71,7 @@ export class Checklist {
     this.lista = null;
     this.chi = null;          // la lista mostrata (chiaveLista): se cambia, le scelte ripartono
     this.vista = null;        // i task del progetto, da arturo todo
+    this.vistaP = null;       // il progetto di `vista`: una lettura che non riesce la tiene, se il progetto è lo stesso
     this.vistaDi = null;      // "progetto|letto": quando cambia, la vista si rilegge
     this.lettaDi = null;      // il progetto della lettura finita: dopo, niente "Leggo…" (12/12/2026)
     this.erroreVista = null;  // l'errore di arturo todo, da dire nel dialogo
@@ -76,9 +85,13 @@ export class Checklist {
     const giro = (cx) => {
       const s = this.galleggia ? this.davanti() : props()?.sessione ?? null;
       this.carica(s, cx);
-      const l = s ? listaChecklist(s.ripartenza, this.vista) : null;
+      const l = s ? listaChecklist(s.ripartenza, this.vista, this.legati) : null;
       const k = s ? chiaveLista(s, l) : null;
       if (this.fuoco != null) { this.campi[this.fuoco]?.focus(); this.fuoco = null; }
+      // Le righe sono le stesse ma i todo sono appena letti: la lista prende i collegamenti, o "Ad Arturo", Scarta e gli
+      // altri gesti su una ripartenza non arriverebbero mai ai todo (#7885)
+      if (k === this.chi && l && this.vista !== this.usata) { this.lista = l; cx.notify(); }
+      this.usata = this.vista;
       if (k === this.chi) { if (s) this.s = s; if (this.riprendi()) cx.notify(); this.provaChecklist(cx); return; }
       if (s && l) this.prepara(s, l);
       else { this.s = s; this.lista = null; this.chi = null; }
@@ -108,7 +121,10 @@ export class Checklist {
     cx.spawn(async (cx) => {
       const r = await todoDi(p);
       if (!this.vistaDi?.startsWith(`${p}|`)) return;
-      this.vista = r.ok ? r.json : null;
+      // Una rilettura che cade non butta l'elenco: con lui sparivano le scelte e le note in preparazione (#7885)
+      if (r.ok || this.vistaP !== p) this.vista = r.ok ? r.json : null;
+      if (r.ok) this.vistaP = p;
+      if (r.ok && s.ripartenza) this.legati = ricordaTodi(s.ripartenza, r.json);
       this.lettaDi = p;
       const errore = r.ok ? null : (r.errore ?? "errore della CLI");
       if (errore && errore !== this.erroreVista) annota("checklist", errore);
@@ -145,7 +161,7 @@ export class Checklist {
     if (!stessa) this.generale.set_value("");
     for (const v of l.filoni.flatMap((f) => f.voci)) {
       const p = resta[v.n];
-      this.scelte[v.n] = { spunta: Boolean(p?.spunta), gesto: p?.gesto ?? null };
+      this.scelte[v.n] = { spunta: Boolean(p?.spunta), gesto: p?.gesto ?? null, a: p?.a };
       if (p?.aperta) this.aperte.add(v.n);
       if (!this.campi[v.n]) {
         const x = InputState.new({ placeholder: "Nota per questa riga" });
@@ -239,6 +255,7 @@ export class Checklist {
   gesto(n, g, cx) {
     const x = this.scelte[n];
     x.gesto = x.gesto === g ? null : g;
+    x.a = x.gesto === "chi" ? versoGesto(this.lista.filoni.flatMap((f) => f.voci).find((v) => v.n === n)) : undefined;
     if (x.gesto === "fatto" || x.gesto === "scarta") x.spunta = false;
     this.esci = false;
     cx.notify();
@@ -261,7 +278,7 @@ export class Checklist {
     this.ripresa = r.quando;
     for (const [n, p] of Object.entries(r.scelte)) {
       if (!this.scelte?.[n]) continue;
-      this.scelte[n] = { spunta: Boolean(p.spunta), gesto: p.gesto ?? null };
+      this.scelte[n] = { spunta: Boolean(p.spunta), gesto: p.gesto ?? null, a: p.a };
       if (p.nota) { this.aperte.add(Number(n)); this.campi[n]?.set_value(p.nota); }
     }
     if (r.generale) this.generale.set_value(r.generale);
@@ -305,7 +322,7 @@ export class Checklist {
       return v_flex().id("checklist").size_full().bg(t.popover).p(SPAZIO.xxl).gap(SPAZIO.m)
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Su cosa lavorare"))
         .child(this.erroreVista && this.lettaDi === this.s?.progetto
-          ? nonLetto(t, "checklist-riprova", checklistVuota(this.s?.progetto, this.lettaDi, this.erroreVista), (_e, cx) => { this.vistaDi = this.erroreVista = this.lettaDi = null; this.carica(this.s, cx); cx.notify(); }, this.erroreVista)
+          ? this.riprova(t, checklistVuota(this.s?.progetto, this.lettaDi, this.erroreVista))
           : div().whitespace_normal().text_size(TESTO.corpo).text_color(t.muted).child(checklistVuota(this.s?.progetto, this.lettaDi, null)));
     }
     const quante = this.lista.filoni.reduce((a, f) => a + f.voci.length, 0);
@@ -339,8 +356,14 @@ export class Checklist {
         : v_flex().flex_none().px(SPAZIO.xxl).pt(SPAZIO.xxl).pb(SPAZIO.l).gap(SPAZIO.xs + 1)
           .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Su cosa lavorare"))
           .child(div().truncate().text_size(TESTO.etichetta).text_color(t.muted).child(`${testa} · ${fonte}`)))
+      .when(Boolean(this.erroreVista) && !this.galleggia, (el) => el.child(div().flex_none().px(SPAZIO.xxl).pb(SPAZIO.m)
+        .child(this.riprova(t, "Non riesco a leggere i todo adesso. L'elenco, le scelte e le note restano qui."))))
       .child(corpo)
       .child(this.piede(t, testo, troppo, pronto));
+  }
+
+  riprova(t, frase) {
+    return nonLetto(t, "checklist-riprova", frase, (_e, cx) => { this.vistaDi = this.erroreVista = this.lettaDi = null; this.carica(this.s, cx); cx.notify(); }, this.erroreVista);
   }
 
   // Il blocco chiuso: una barra sola, cliccabile tutta, col pulsante Apri.
@@ -402,9 +425,9 @@ export class Checklist {
       .when(Boolean(v.marca) || parto || Boolean(x.gesto), (el) => el.child(h_flex().pl(rientro).gap(SPAZIO.m).items_center().flex_wrap()
         .when(Boolean(v.marca), (e) => e.child(div().text_size(TESTO.nota).text_color(t.muted).child(v.marca)))
         .when(parto, (e) => e.child(div().text_size(TESTO.nota).text_color(t.accent).child("Da dove partirei")))
-        .when(Boolean(x.gesto), (e) => e.child(div().text_size(TESTO.nota).font_semibold().text_color(t.accent).child(`Scelto: ${etichettaGesto(x.gesto, v)}`)))))
+        .when(Boolean(x.gesto), (e) => e.child(div().text_size(TESTO.nota).font_semibold().text_color(t.accent).child(`Scelto: ${etichettaGesto(x.gesto, v, x)}`)))))
       .child(h_flex().pl(rientro).gap(SPAZIO.s + 2).items_center().flex_wrap()
-        .children(GESTI_CHECKLIST.map(([g]) => this.piccolo(t, `ck-g-${v.n}-${g}`, etichettaGesto(g, v), (_e, cx) => this.gesto(v.n, g, cx), x.gesto === g)))
+        .children(GESTI_CHECKLIST.map(([g]) => this.piccolo(t, `ck-g-${v.n}-${g}`, etichettaGesto(g, v, x), (_e, cx) => this.gesto(v.n, g, cx), x.gesto === g)))
         .when(!nota, (e) => e.child(this.piccolo(t, `ck-n-${v.n}`, "+ Nota", (_e, cx) => this.apriNota(v.n, cx)))))
       .when(Boolean(nota), (el) => el.child(div().pl(rientro).child(h_flex().h(30).px(SPAZIO.m).items_center().rounded(RAGGIO.controllo)
         .border_1().border_color(t.accent).bg(t.background)

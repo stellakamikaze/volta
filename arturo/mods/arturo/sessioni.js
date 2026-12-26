@@ -1249,8 +1249,9 @@ export const spostabili = (sessioni, dest) => (sessioni ?? []).filter((s) => !s.
   && s.stato !== "errore" && !nonSiSposta(s) && (s.host ?? "qui") !== dest);
 
 // Quello che passa al popup, che è un'altra copia del mod: i soli campi che servono, non la riga intera.
+// `vecchia` serve al conto: senza, il popup contava le sessioni di una macchina che non risponde (#7885).
 export const perSposta = (s) => (s ? { id: s.id, sessionId: s.sessionId, host: s.host ?? "qui", macchina: s.macchina,
-  tipo: s.tipo, stato: s.stato, titolo: titolo(s), progetto: s.progetto ?? null } : null);
+  tipo: s.tipo, stato: s.stato, titolo: titolo(s), progetto: s.progetto ?? null, ...(s.vecchia ? { vecchia: true } : {}) } : null);
 
 // Il conto di "Sposta tutto" su `dest`, per il popup: "3 sessioni", "3 sessioni, 1 al lavoro".
 export function contoTutto(sessioni, dest) {
@@ -1305,10 +1306,35 @@ export function checklistVuota(progetto, letta, errore) {
   if (errore) return "Non riesco a leggere i todo adesso.";
   return `Nessun todo aperto in ${nomeProgetto(progetto)}.`;
 }
-export function listaChecklist(ripartenza, vista) {
+// Il todo di ogni voce la prima volta che si legge, per ripartenza (#7885). Il numero può passare a un altro todo (due
+// computer senza rete), e il testo della voce lo scrive la sessione: da solo non dice se il todo è ancora quello.
+// `legati`: { "<quando>|<progetto>": { [id]: [titolo, progetto] } }, in shared arturo.lista.legati (ricordaTodi di checklist.js), perché
+// ogni finestra è una copia del mod. Torna lo stesso oggetto se non c'è niente di nuovo. Restano due giorni, come le ripartenze.
+const firmaTodo = (t) => [String(t.titolo ?? "").slice(0, 80), t.progetto ?? null];
+const chiaveLegati = (r) => `${r?.quando}|${r?.progetto}`;
+export function legaTodi(legati, ripartenza, ...viste) {
+  const k = chiaveLegati(ripartenza), suoi = { ...(legati?.[k] ?? {}) };
+  const servono = new Set(vociRipartenza(ripartenza).map((v) => v.id).filter((id) => Number.isInteger(id) && !(id in suoi)));
+  let nuovi = 0;
+  for (const vista of viste) for (const g of vista?.gruppi ?? []) for (const t of g?.todo ?? []) {
+    if (servono.delete(t?.id)) { suoi[t.id] = firmaTodo(t); nuovi += 1; }
+  }
+  if (!nuovi) return legati ?? {};
+  const vive = Object.entries(legati ?? {}).filter(([x]) => ripartenza.quando - Number(x.split("|")[0]) < 2 * 86400);
+  return { ...Object.fromEntries(vive), [k]: suoi };
+}
+function todoDellaVoce(suo, v, todi) {
+  const t = todi.get(v.id) ?? null;
+  // stesso titolo in un altro progetto: è lo stesso todo, dopo un'unione o uno spostamento
+  if (!t || !suo || firmaTodo(t)[0] === suo[0]) return { todo: t };
+  const altrove = [...todi.values()].find((x) => firmaTodo(x)[0] === suo[0] && (x.progetto ?? null) === suo[1]);
+  return altrove ? { id: altrove.id, todo: altrove } : { todo: null, cambiato: true, marca: "Il suo todo è cambiato" };
+}
+export function listaChecklist(ripartenza, vista, legati = null) {
   const todi = new Map();
   for (const g of vista?.gruppi ?? []) for (const t of g?.todo ?? []) if (Number.isInteger(t?.id)) todi.set(t.id, t);
-  const lega = (v) => ({ ...v, todo: Number.isInteger(v.id) ? todi.get(v.id) ?? null : null });
+  const suoi = legati?.[chiaveLegati(ripartenza)] ?? {};
+  const lega = (v) => ({ ...v, ...(Number.isInteger(v.id) ? todoDellaVoce(suoi[v.id], v, todi) : { todo: null }) });
   if (vociRipartenza(ripartenza).length) {
     return { fonte: "ripartenza", partenza: ripartenza.partenza ?? null,
       filoni: ripartenza.filoni.map((f) => ({ nome: f.nome ?? "", voci: (f.voci ?? []).map(lega) })).filter((f) => f.voci.length) };
@@ -1324,14 +1350,19 @@ export function listaChecklist(ripartenza, vista) {
 // Le scelte che restano quando la lista si rifà: un task nuovo nel progetto, uno chiuso altrove, una rilettura
 // che cambia l'ordine. `vecchie`: { [n]: { spunta, gesto, nota, aperta } } sulla lista di prima. Una voce si
 // riconosce dall'ID del task, o dal numero se non ne ha; con un'altra sessione, un'altra fonte o un'altra
-// ripartenza non resta niente. Torna le scelte sui numeri della lista nuova.
+// ripartenza non resta niente. Un task del progetto col titolo cambiato può essere un altro (#7885): resta la nota, che la
+// persona rilegge accanto al titolo, e non la casella né il gesto. Torna le scelte sui numeri della lista nuova.
 export function riportaScelte(prima, dopo, vecchie = {}) {
   const out = {};
   if (!prima || !dopo || prima.fonte !== dopo.fonte || prima.sessione !== dopo.sessione || prima.quando !== dopo.quando) return out;
   const chi = (v) => (Number.isInteger(v.id) ? `#${v.id}` : `n${v.n}`);
   const per = new Map();
-  for (const v of (prima.filoni ?? []).flatMap((f) => f?.voci ?? [])) if (vecchie?.[v.n]) per.set(chi(v), vecchie[v.n]);
-  for (const v of (dopo.filoni ?? []).flatMap((f) => f?.voci ?? [])) if (per.has(chi(v))) out[v.n] = per.get(chi(v));
+  for (const v of (prima.filoni ?? []).flatMap((f) => f?.voci ?? [])) if (vecchie?.[v.n]) per.set(chi(v), [vecchie[v.n], v.testo]);
+  for (const v of (dopo.filoni ?? []).flatMap((f) => f?.voci ?? [])) {
+    if (!per.has(chi(v))) continue;
+    const [x, testo] = per.get(chi(v));
+    out[v.n] = dopo.fonte === "progetto" && testo !== v.testo ? { ...x, spunta: false, gesto: null } : x;
+  }
   return out;
 }
 
@@ -1339,7 +1370,10 @@ export function riportaScelte(prima, dopo, vecchie = {}) {
 // "chi" passa il todo ad Arturo, o alla persona se è già suo. Nel testo per la sessione resta "A Claude": lo legge
 // shared/inizio-risposta.md di Arturo.
 export const GESTI_CHECKLIST = [["fatto", "Già fatto", "Già fatto"], ["scarta", "Scarta", "Scartati"], ["rimanda", "Rimanda", "Rimandati"], ["chi", "Ad Arturo", "A Claude"]];
-export const etichettaGesto = (g, v) => (g === "chi" && v?.todo?.chi === "io" ? "A te" : GESTI_CHECKLIST.find((x) => x[0] === g)?.[1] ?? "");
+// `x`: la scelta della riga. `x.a` ("io" o "tu") è a chi va il todo, fissato quando la persona preme (#7885): riprovando una
+// checklist non arrivata il todo può essere già passato, e "il contrario di adesso" lo ridarebbe a chi lo aveva.
+export const versoGesto = (v, x) => x?.a ?? (v?.todo?.chi === "io" ? "tu" : "io");
+export const etichettaGesto = (g, v, x = null) => (g === "chi" && versoGesto(v, x) === "tu" ? "A te" : GESTI_CHECKLIST.find((x) => x[0] === g)?.[1] ?? "");
 
 // Il testo che torna alla sessione. `lista`: quella di listaChecklist, oppure la sola ripartenza (le prove di
 // prima). `scelte`: { [n]: { spunta, gesto, nota } }; `generale`: la nota in fondo. Solo le righe scelte, in
@@ -1365,8 +1399,8 @@ export function testoChecklist(lista, scelte = {}, generale = "", tutto = false)
   for (const [g, , parola] of GESTI_CHECKLIST) {
     const x = voci.filter((v) => scelte?.[v.n]?.gesto === g);
     if (g === "chi") {
-      const a = x.filter((v) => v.todo?.chi !== "io").map(rif);
-      const b = x.filter((v) => v.todo?.chi === "io").map(rif);
+      const a = x.filter((v) => versoGesto(v, scelte[v.n]) === "io").map(rif);
+      const b = x.filter((v) => versoGesto(v, scelte[v.n]) === "tu").map(rif);
       if (a.length) parti.push(`A Claude: ${a.join(sep)}.`);
       if (b.length) parti.push(`A me: ${b.join(sep)}.`);
     } else if (x.length) parti.push(`${parola}: ${x.map(rif).join(sep)}.`);

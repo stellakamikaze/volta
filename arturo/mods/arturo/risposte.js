@@ -208,7 +208,9 @@ export async function rispondiPermesso(s, c, scelta) {
     if (!d) await pausa(PERMESSO_OGNI_MS);
   }
   if (!d) return { errore: vuota ? "la sua scheda non si è aperta in tempo" : "nella sua scheda non vedo il dialogo del permesso" };
-  if (!permessoCombacia(c, d)) return { errore: "il dialogo nella scheda chiede un'altra cosa: guarda tu" };
+  // il dialogo scrive i percorsi dalla cartella dove la sessione lavora adesso, o da quella dove è nata
+  const cartelle = [s.lavoraIn, s.cartella];
+  if (!permessoCombacia(c, d, cartelle)) return { errore: "il dialogo nella scheda chiede un'altra cosa: guarda tu" };
   const n = scelta === "si" ? d.si : d.no;
   if (!n) return { errore: `nel dialogo non trovo ${scelta === "si" ? "Yes" : "No"}` };
   const k = await hc(["keys", a, String(n)]);
@@ -217,7 +219,7 @@ export async function rispondiPermesso(s, c, scelta) {
   try {
     const dopo = await hc(["read", a]);
     const ancora = dopo.code === 0 ? dialogoPermesso(dopo.stdout) : null;
-    if (ancora && permessoCombacia(c, ancora)) return { errore: "il dialogo è ancora lì dopo il tasto" };
+    if (ancora && permessoCombacia(c, ancora, cartelle)) return { errore: "il dialogo è ancora lì dopo il tasto" };
   } catch { /* la rilettura non decide: il tasto è arrivato */ }
   return { ok: true, tasto: n };
 }

@@ -117,15 +117,15 @@ export function scelteCompito(testo, progetti, davanti = null, modello = null) {
 }
 
 // Il comando del dialogo, come lo riceve la barra: "arturo.compito-<slug>-<esadecimale>" per un progetto noto,
-// "…-nuovo-<slug>-…" per uno nuovo, "…-senza-progetto-…" senza progetto. Con ⌘Invio il verbo è "compitoapri":
+// "…-nuovo--<slug>-…" per uno nuovo, "…-senza-progetto-…" senza progetto. I due trattini, che uno slug non ha mai,
+// distinguono "crea atlante" dal progetto nuovo-atlante (#7885). Con ⌘Invio il verbo è "compitoapri":
 // la sessione nasce e la scheda si apre; con Invio nasce in background e la finestra resta dov'è.
 export const SENZA_PROGETTO = "senza-progetto";
 export function comandoCompito(riga, testo, apri = false) {
-  const dove = riga?.tipo === "progetto" ? riga.slug : riga?.tipo === "nuovo" ? `nuovo-${riga.slug}` : SENZA_PROGETTO;
+  const dove = riga?.tipo === "progetto" ? riga.slug : riga?.tipo === "nuovo" ? `nuovo--${riga.slug}` : SENZA_PROGETTO;
   return `arturo.compito${apri ? "apri" : ""}-${dove}-${codifica(testoCompito(testo, riga?.tipo === "nuovo" && riga.slug === progettoNuovo(nomeDetto(testo))))}`;
 }
-// { tipo, slug, testo, apri } o null. `noti`: la mappa dei progetti; un progetto noto che si chiama
-// "nuovo-qualcosa" resta quel progetto.
+// { tipo, slug, testo, apri } o null. `noti`: la mappa dei progetti.
 export function leggiCompito(c, noti = NOTI) {
   const m = /^compito(apri)?-([a-z0-9-]+)-((?:[0-9a-f]{4})+)$/.exec(String(c ?? ""));
   if (!m) return null;
@@ -133,10 +133,16 @@ export function leggiCompito(c, noti = NOTI) {
   if (!testo) return null;
   const apri = Boolean(m[1]);
   if (m[2] === SENZA_PROGETTO) return { tipo: "senza", slug: "", testo, apri };
+  if (m[2].startsWith("nuovo--") && progettoNuovo(m[2].slice(7))) return { tipo: "nuovo", slug: progettoNuovo(m[2].slice(7)), testo, apri };
   if (noti?.[m[2]]) return { tipo: "progetto", slug: noti[m[2]].chiave ?? m[2], testo, apri };
-  if (m[2].startsWith("nuovo-") && progettoNuovo(m[2].slice(6))) return { tipo: "nuovo", slug: progettoNuovo(m[2].slice(6)), testo, apri };
   // un progetto che la mappa non ha (elenco non ancora letto): /inizio lo trova o lo dice
   return { tipo: "progetto", slug: m[2], testo, apri };
+}
+// Una richiesta che non è partita non perde il testo (#7885): il comando che riapre il dialogo già scritto, col progetto
+// davanti ("nome: richiesta") se il testo non lo dice già.
+export function comandoRiscrivi(x) {
+  const detto = !x?.slug || progettoNuovo(nomeDetto(x.testo)) === x.slug;
+  return `arturo.compitoscritto-${codifica(detto ? x.testo : `${x.slug}: ${x.testo}`)}`;
 }
 // L'avviso di un compito che aspetta il suo turno (#6198). `prima`: i compiti in attesa davanti a lui, senza
 // la sessione che sta nascendo.

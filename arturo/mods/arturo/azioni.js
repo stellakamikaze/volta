@@ -91,8 +91,9 @@ export function gestiChecklist(lista, scelte = {}) {
     else if (g === "scarta") out.push({ n: v.n, argv: ["scarta", String(t.id), atteso(t), "--", nota || SCARTATA_DALLA_CHECKLIST], esito: "Scartato" });
     else if (g === "rimanda") out.push({ n: v.n, esito: "Spostato a più avanti", argv: ["modifica", String(t.id), atteso(t), "--quando", "più avanti"] });
     else if (g === "chi") {
-      const chi = t.chi === "io" ? "tu" : "io";
-      out.push({ n: v.n, argv: ["modifica", String(t.id), atteso(t), "--chi", chi], esito: chi === "io" ? "Ora lo fa: Arturo" : "Ora lo fai tu" });
+      // a chi va lo dice la scelta (`a`, versoGesto di sessioni.js): già suo, non si riscrive (#7885)
+      const chi = scelte[v.n].a ?? (t.chi === "io" ? "tu" : "io");
+      if (chi !== t.chi) out.push({ n: v.n, argv: ["modifica", String(t.id), atteso(t), "--chi", chi], esito: chi === "io" ? "Ora lo fa: Arturo" : "Ora lo fai tu" });
     }
   }
   return out;

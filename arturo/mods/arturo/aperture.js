@@ -4,14 +4,14 @@
 // Staccato da dati.js il 27/11/2026 (#5585): dati.js, config.js, terminali.js e registro.js restano la base e non
 // importano da qui.
 
-import { exec, home, hc, spaces, agents, run, notify, shared, setShared, terminals, focused } from "herdr";
+import { exec, home, hc, spaces, run, notify, shared, setShared, terminals, focused } from "herdr";
 import { ETICHETTA, suaScheda, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, GUARDATA } from "./aggancio.js";
 import { macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, unaPerConversazione, titoloFork, slug, daAgganciare, gruppi, visibili, servizioAcceso, claudeDavanti, nomeProgetto as nomeProgettoDi, sa, senzaArturo } from "./sessioni.js";
 import { tettoDi, entroDi, dormitiDa } from "./tetti.js";
 import { testoTodo, testoObiettivo } from "./coda-logica.js";
-import { promptCompito, avvisoCompito, avvisoAttesa } from "./compito-logica.js";
+import { promptCompito, avvisoCompito, avvisoAttesa, comandoRiscrivi } from "./compito-logica.js";
 import { SPAZIO_LIBERO, canonico, elencoVolta, libero, nomeMacchina, spazio, spazioOvunque } from "./dati.js";
-import { altreMacchine, chiudiSchede, comando, dove, ioQui, mostra, nuda, schedaAgganciata, schedeDi, schedeDiClaude, statoAgganciata } from "./terminali.js";
+import { altreMacchine, chiudiSchede, comando, dove, ioQui, mostra, nuda, schedeDi, schedeDiClaude, statoAgganciata } from "./terminali.js";
 import { annota, pausa, registra } from "./registro.js";
 import { arturo, config, esito, prima, richiesta, trovaProgetti } from "./config.js";
 
@@ -296,17 +296,22 @@ let filaPasso = 0;
 let filaGiro = 0;
 let filaNasce = false;
 
+// L'avviso di una richiesta che non parte: il clic riapre il dialogo col suo testo (#7885). Resta RISCRIVI_MS, perché il
+// testo non sta da nessun'altra parte.
+const RISCRIVI_MS = 10 * 60000;
+const daRiscrivere = (x, motivo) => ({ body: `${String(motivo).replace(/[.\s]+$/, "")}. Clicca per riaprire la richiesta.`, timeout: RISCRIVI_MS, action: { name: comandoRiscrivi(x) } });
+
 // Gli argomenti di nasciSu per un compito. Si calcolano prima dell'attesa: fra la fine dell'attesa e
 // nasciSu non c'è nessun await, così un'altra nascita non si infila in mezzo.
 async function nascitaCompito(x) {
-  const d = dove();
+  const d = x.macchina ?? dove();
   if (x.tipo === "progetto") {
     const nome = canonico(x.slug);
     const sua = d === "qui" ? macchinaDelProgetto(shared("arturo.progetti")?.[nome]?.macchine, shared("arturo.volta.macchine")) : null;
-    return [sua ?? d, promptCompito({ ...x, slug: nome }), nome, null, null, !x.apri];
+    return [sua ?? d, promptCompito({ ...x, slug: nome }), nome, null, null, !x.apri, false, x];
   }
   // un progetto nuovo: senza la skill dei task la sessione crea la cartella e basta (#6217)
-  return [d, promptCompito(x, sa((await config()).capacita, "tasks")), x.tipo === "nuovo" ? x.slug : null, null, null, !x.apri];
+  return [d, promptCompito(x, sa((await config()).capacita, "tasks")), x.tipo === "nuovo" ? x.slug : null, null, null, !x.apri, false, x];
 }
 
 // Libera la fila se chi la svuotava è morto. `sonni`: i sonni del Mac (volta.js), che non contano nell'attesa.
@@ -319,8 +324,8 @@ function liberaFila(sonni = []) {
     filaNasce = false;
     // Il compito in testa stava nascendo quando chi svuotava è morto: può essere nato, quindi non si rifà.
     if (nasceva) {
-      compitiInFila.shift();
-      notify({ title: "La richiesta di prima si è interrotta", body: "Cercala fra le sessioni prima di rifarla: può essere nata.", level: "warning" });
+      const x = compitiInFila.shift();
+      if (x) notify({ title: "La richiesta di prima si è interrotta", level: "warning", ...daRiscrivere(x, "Cercala fra le sessioni prima di rifarla: può essere nata") });
     }
   }
 }
@@ -336,11 +341,12 @@ export async function compito(x) {
   if (!x?.testo) return { errore: "compito vuoto" };
   liberaFila();
   if (compitiInFila.length >= COMPITI_IN_FILA_MAX) {
-    notify({ title: "Troppe richieste in attesa", body: `Ce ne sono già ${COMPITI_IN_FILA_MAX}: questa non parte. Riprova quando ne è nata una.`, level: "warning" });
+    notify({ title: "Troppe richieste in attesa", level: "warning", ...daRiscrivere(x, `Ce ne sono già ${COMPITI_IN_FILA_MAX}: questa non parte. Riprova quando ne è nata una`) });
     return { errore: "troppi compiti in attesa" };
   }
   const prima = compitiInFila.length;
-  compitiInFila.push(x);
+  // la macchina è quella di adesso: quando tocca a lui, "Nasce su" può già servire alla richiesta dopo (#7885)
+  compitiInFila.push({ ...x, macchina: dove() });
   // la fila la svuota chi l'ha fatta partire: gli altri lasciano il compito e tornano. Davanti a lui: i
   // compiti in attesa, senza quello che sta nascendo.
   if (filaPasso) {
@@ -381,7 +387,7 @@ async function svuotaFila() {
         esito = await nasciSu(...args);
       } catch (e) {
         esito = { errore: String(e?.message ?? e).slice(0, 160) };
-        notify({ title: "La richiesta non parte", body: esito.errore, level: "error" });
+        notify({ title: "La richiesta non parte", level: "error", ...daRiscrivere(compitiInFila[0], esito.errore) });
       }
       if (!vivo()) return esito;
       compitiInFila.shift();
@@ -408,16 +414,20 @@ export const SUGGERIMENTI = [
 
 // Esegue un suggerimento: nella conversazione aperta se c'è e non aspetta una risposta, altrimenti in una
 // nuova su questa macchina, qualunque sia "Nasce su": tutti parlano di questa macchina (nuova()).
+// La conversazione aperta è quella della scheda davanti, presa al momento del gesto (#7885): con un'altra scheda dello
+// stesso spazio come ripiego, /fine chiudeva una sessione che la persona non stava guardando.
 export async function chiedi(sug) {
+  const s = spaces().find((x) => x.active && !x.machine);
+  const tab = s?.tabs.find((t) => t.active);
+  const davanti = tab ? schedeDiClaude({ ...s, tabs: [tab] }).filter((x) => !x.a || x.a.tab === tab.id) : [];
+  const fuoco = focused()?.terminal;
   const c = await config();
   // {trova}: la guida di "Trova i miei progetti" che c'è davvero su questa macchina (TROVA_PROGETTI)
   const testo = String(sug.prompt ?? "");
   const prompt = richiesta(testo.includes("{trova}") ? testo.split("{trova}").join(await trovaProgetti(c.radice)) : testo, c.radice);
   if (sug.dove === "nuova") return nuova(prompt, true);
-  const s = spaces().find((x) => x.active && !x.machine);
-  const a = s ? agents().find((x) => x.space === s.id && x.tab === s.tabs.find((t) => t.active)?.id) ?? agents().find((x) => x.space === s.id) : null;
-  // Senza agente di Herdr: la scheda che aggancia una sessione in background, se lo spazio ne ha una.
-  const g = a || !s ? null : schedaAgganciata(s);
+  // un agente di Herdr, oppure la scheda che aggancia una sessione (Herdr lì vede ssh o attach)
+  const { a = null, g = null } = davanti.find((x) => x.terminale.address === fuoco) ?? davanti[0] ?? {};
   if (!a && !g) return nuova(prompt, true);
   if ((a ? a.status : statoAgganciata(g)) === "blocked") return notify({ title: "La sessione aspetta una tua risposta", body: "Rispondi nella conversazione, poi riprova.", level: "warning" });
   if (!a && (await tornataShell(g))) return;
@@ -774,9 +784,10 @@ export async function apriNata(k) {
 // `dietro` (⌘N con Invio, #6186): la sessione nasce e lavora in background senza una scheda, e la finestra
 // resta dov'è; un avviso dice dove è nata e col clic la apre, e la riga compare nell'elenco e nell'Orchestratore.
 // `pulita` (la scheda nuova di ⌘T): la sessione nasce nel progetto ma senza prompt, nemmeno /inizio.
-export async function nasciSu(macchina, prompt, progetto, nomeScheda = null, copia = null, dietro = false, pulita = false) {
+// `x`: la richiesta di ⌘N, da riaprire se la sessione non nasce.
+export async function nasciSu(macchina, prompt, progetto, nomeScheda = null, copia = null, dietro = false, pulita = false, x = null) {
   const dico = (titolo, errore, level = "error") => {
-    if (!copia) notify({ title: titolo, body: errore, level });
+    if (!copia) notify({ title: titolo, body: errore, level, ...(x ? daRiscrivere(x, errore) : {}) });
     return { errore };
   };
   if (inNascita(macchina)) return dico(`Sta già nascendo un'altra sessione su ${nomeMacchina(macchina)}`, "riprova fra poco, o scegli un'altra macchina in Nasce su", "warning");
@@ -809,11 +820,13 @@ export async function nasciSu(macchina, prompt, progetto, nomeScheda = null, cop
     if (nata.attach?.length) {
       // la nascita accende il servizio di Claude su quella macchina: il clic dopo salta prepara (step 5)
       servizioVisto(macchina);
+      x = null;  // la richiesta è già nella sessione: niente da riscrivere
       const s = { id: nata.id, sessionId: nata.sessionId, nome: nomeScheda ?? progetto ?? (prompt ? pulito(prompt) : senzaTitolo(macchina)),
         progetto, questa: macchina === "qui", host: macchina, attach: nata.attach };
       nate.set(chiaveSessione(s), { s, da: Date.now() });
       if (dietro) {
-        notify({ title: "Richiesta partita", body: `${avvisoCompito(progetto ? nomeProgettoDi(progetto) : null, nomeMacchina(macchina))} Clicca per aprirla.`, level: "info",
+        // "zitta": chi l'ha chiesta (la riparazione di un'unione) lo dice già con un avviso suo
+        if (dietro !== "zitta") notify({ title: "Richiesta partita", body: `${avvisoCompito(progetto ? nomeProgettoDi(progetto) : null, nomeMacchina(macchina))} Clicca per aprirla.`, level: "info",
           ...alClic(s) });
         return { ok: true, id: nata.id };
       }

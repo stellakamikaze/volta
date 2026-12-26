@@ -158,7 +158,7 @@ export const congedo = {
     // un'interattiva partita nella shell di una scheda; le altre schede sono di questa macchina.
     const qui = macchinaQui(this.dati);
     const dove = Object.fromEntries(Object.entries(adesso).map(([a, s]) => [a, s.questa ? qui : s.macchina]));
-    for (const a of Object.keys(dentro)) dove[a] = qui;
+    for (const [a, s] of Object.entries(dentro)) dove[a] = s.questa ? qui : s.macchina;
     const occupate = Object.fromEntries(Object.entries(dentro).map(([a, s]) => [a, chiave(s)]));
     const m = { qui, schede: dove, occupate };
     if (JSON.stringify(m) !== JSON.stringify(shared("arturo.volta.dove") ?? null)) { setShared("arturo.volta.dove", m); scordaFoto(); }
@@ -270,11 +270,14 @@ export const congedo = {
       if (p.fai === "fine") scrivi({ fase: "fine", dal: Date.now() });
       // un /fine rifatto dopo un'interruzione si segna (#7506), anche per la copia che nasce dalla ripresa
       if (p.rifatta) scrivi({ rifatta: true });
+      // nessuno ha chiesto la chiusura automatica: se l'elenco dava la sessione ferma, la macchina lo conferma prima dello
+      // stop. Dopo un /fine di prima lo stop partiva dalla lettura vecchia, sopra un turno appena cominciato (#7885).
+      const seFerma = c.auto === true && p.fai === "stop" && s?.stato === "ferma";
       const mio = (this.congedo[kc] = Date.now());
       cx.spawn(async (cx) => {
         let r;
         try {
-          r = p.fai === "fine" ? await congedaSessione({ ...c, id: s?.id ?? c.id }) : await azioneSessione({ ...s, ...c, id: s?.id ?? c.id }, p.fai === "rm" ? "rm" : "stop", { congedo: true });
+          r = p.fai === "fine" ? await congedaSessione({ ...c, id: s?.id ?? c.id }) : await azioneSessione({ ...s, ...c, id: s?.id ?? c.id }, p.fai === "rm" ? "rm" : "stop", { congedo: true, seFerma });
         } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 120) }; }
         if (this.congedo[kc] !== mio) return;  // lasciato andare per appeso: un altro passo l'ha già ripreso
         delete this.congedo[kc];
@@ -297,6 +300,8 @@ export const congedo = {
         // /fine lavora adesso (#7492): l'attesa non consuma i tentativi, se no al quarto giro lo stop lo tagliava a
         // metà. Vale fino a CONGEDO_MAX_MS dalla chiusura, lo stesso tetto di un /fine che non finisce.
         const lavora = r?.inCorso === true && Date.now() - (Number(c.da) || 0) < CONGEDO_MAX_MS;
+        // gli stop falliti di fila; una macchina che non risponde ha già la sua scadenza (CONGEDO_VECCHIO_MS)
+        const stopNo = p.fai === "stop" && r?.errore && !r.irraggiungibile ? (Number(c.stopNo) || 0) + 1 : 0;
         if (r?.gia && p.fai === "fine") {
           // un'altra finestra l'ha già congedata, e /fine l'ha fatto la copia (#7536): niente secondo /fine
           registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "già fatto" });
@@ -335,21 +340,37 @@ export const congedo = {
           this.autoSalta(kc, s);
           scrivi(null);
         } else if (r?.errore && p.fai === "fine") {
-          // la ripresa con /fine non parte: la sessione si ferma comunque, e lo si dice
-          notify({ title: `${c.titolo ?? "Sessione"}: chiusa senza /fine`, body: r.errore, level: "warning" });
-          registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "senza fine", errore: r.errore });
-          const ferma = await azioneSessione({ ...s, ...c, id: s?.id ?? c.id }, "stop").catch((e) => ({ errore: String(e?.message ?? e) }));
-          if (ferma?.errore) registra("congedo stop", { macchina: s?.host, sid: s?.id ?? c.id, esito: "errore", errore: ferma.errore });
+          // la ripresa con /fine non parte: la sessione si ferma comunque, e lo si dice. Anche questo stop guarda gli
+          // agganci: mentre la macchina non rispondeva qualcuno può averla riaperta da un altro computer (#7885)
+          const via = (x) => azioneSessione(x, "stop", { congedo: true }).catch((e) => ({ errore: String(e?.message ?? e) }));
+          const ferma = await via({ ...s, ...c, id: s?.id ?? c.id });
           // una copia nata dalla ripresa e rimasta senza processo si ferma anche lei
-          if (congedoSullaCopia(c, r?.copia)) await azioneSessione({ ...c, id: r.copia.id, sessionId: r.copia.sessionId }, "stop").catch(() => null);
-          scrivi({ fase: "ferma", dal: Date.now() });
+          if (congedoSullaCopia(c, r?.copia)) await via({ ...c, id: r.copia.id, sessionId: r.copia.sessionId });
+          if (ferma?.rifiutata) {
+            registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "rifiutato", errore: ferma.errore });
+            notify({ title: `${c.titolo ?? "Sessione"}: resta aperta`, body: ferma.errore, level: "info" });
+            if (c.auto) this.autoSalta(kc, s);
+            scrivi(null);
+          } else {
+            notify({ title: `${c.titolo ?? "Sessione"}: chiusa senza /fine`, body: r.errore, level: "warning" });
+            registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "senza fine", errore: r.errore });
+            if (ferma?.errore) registra("congedo stop", { macchina: s?.host, sid: s?.id ?? c.id, esito: "errore", errore: ferma.errore });
+            scrivi({ fase: "ferma", dal: Date.now() });
+          }
         } else if (p.fai === "fine" && congedoSullaCopia(c, r?.copia)) {
           // la ripresa è nata come copia con un id nuovo: il congedo segue lei, che fa /fine e poi si ferma
           const nuovo = congedoSullaCopia(p.rifatta ? { ...c, rifatta: true } : c, r.copia, Date.now());
           const { [kc]: _, ...resto } = this.congedi();
           setShared("arturo.volta.congedi", { ...resto, [nuovo.chiave]: nuovo.voce });
           registra("congedo copia", { macchina: c.host, sid: c.id, copia: nuovo.voce.id, esito: "ok" });
-        } else scrivi({ fase: p.fase ?? c.fase, dal: Date.now(), ...(p.salvata ? { salvata: true } : {}) });
+        } else if (stopNo >= CONGEDO_TENTATIVI) {
+          // la macchina risponde e la sessione non si ferma (#7885): lo stop si riprovava ogni due minuti senza dirlo, con la
+          // sessione viva fuori dall'elenco. Al terzo errore di fila il congedo finisce, e la sessione torna
+          registra("congedo", { macchina: s?.host, sid: s?.id ?? c.id, esito: "non si ferma", errore: r.errore });
+          notify({ title: `${c.titolo ?? "Sessione"}: resta aperta`, body: `Ho provato ${stopNo} volte a fermarla, e non si ferma: ${r.errore}`, level: "warning" });
+          if (c.auto) this.autoSalta(kc, s);
+          scrivi(null);
+        } else scrivi({ fase: p.fase ?? c.fase, dal: Date.now(), stopNo, ...(p.salvata ? { salvata: true } : {}) });
         this.aggiorna(cx);
         cx.notify();
       });

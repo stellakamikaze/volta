@@ -419,11 +419,12 @@ def giudica(tutte, avvisi, ora):
 # Ogni Volta scrive le risposte della Coda nel suo registro.jsonl (volta_carte.py risposta). Il capo li
 # legge tutti, questo e quelli delle macchine di Herdr, e conta le raccomandazioni accettate della settimana.
 
-# Il codice che gira su ogni macchina: le righe del registro da `dal` (ISO) in poi, in una riga JSON.
+# Il codice che gira su ogni macchina: le righe del registro da `dal` (ISO) in poi, in una riga JSON. Un registro che
+# non c'è vale zero risposte; uno che c'è e non si apre è un errore, e restano le righe lette prima (#7885).
 REGISTRO = ("import json,os,sys;p=os.path.expanduser(sys.argv[1]);r=[]\n"
             "try:\n for x in open(p,encoding='utf-8'):\n  try:\n   d=json.loads(x)\n  except ValueError:\n   continue\n"
             "  if isinstance(d,dict) and str(d.get('quando',''))[:19]>=sys.argv[2]:\n   r.append(d)\n"
-            "except OSError:\n pass\nprint(json.dumps(r[-2000:]))")
+            "except FileNotFoundError:\n pass\nexcept OSError as e:\n sys.exit('registro illeggibile: '+str(e)[:120])\nprint(json.dumps(r[-2000:]))")
 # In una riga sola, in base64 come gli altri codici verso un'altra macchina (12/12/2026): verso Windows hc exec
 # passa da una riga di cmd.exe, dove un a capo chiude il comando, e il registro di là non si leggeva mai.
 REGISTRO = "import base64;exec(base64.b64decode('%s'))" % base64.b64encode(REGISTRO.encode()).decode()
@@ -465,8 +466,10 @@ def righe_registri(elenco, dal, avvisi):
                     continue
                 if isinstance(d, dict) and str(d.get("quando", ""))[:19] >= iso(dal):
                     righe.append(dict(d, da="qui"))
-    except OSError:
+    except FileNotFoundError:
         pass
+    except OSError as e:
+        avvisi.append("il registro di questa macchina non si legge: %s" % taglia(e, 120))
     # #5767 (17/11/2026): la misura passava da "2 su 9" a "1 su 1" a ogni giro con un portatile spento, perché una
     # macchina irraggiungibile restava fuori. Le righe lette di ogni macchina stanno in capo-registri.json, e
     # una macchina che non risponde conta con le righe dell'ultima lettura della settimana.

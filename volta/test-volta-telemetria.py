@@ -2,7 +2,7 @@
 """Banco di arturo/mods/arturo/volta_telemetria.py e uso.js (i dati d'uso di Volta, #7503): un server HTTP finto in locale,
 una cartella di Volta di prova. Mai il server vero.
 
-  python3 volta/test-volta-telemetria.py              TL01-TL10
+  python3 volta/test-volta-telemetria.py              TL01-TL11
   python3 volta/test-volta-telemetria.py --avvelena   ogni veleno rompe una copia del mod: il suo caso deve uscire rosso
 
 TL01 senza una risposta, e dopo un no, un giro con gesti non manda niente e non scrive né id né giorni
@@ -15,6 +15,8 @@ TL07 una finestra di prova (HERDR_APP_HOME sua, o HOME temporanea) senza indiriz
 TL08 DO_NOT_TRACK e VOLTA_TELEMETRIA=0 fermano segno e invio, e la domanda non compare
 TL09 `arturo`: no se manca il programma (anche col file `radice` rimasto), manda, tace, non-so con un Arturo vecchio
 TL10 comandi.js e uso.js con node: le parti sono quelle dello script, un comando di servizio non è un gesto, giroDaFare
+TL11 un no arrivato mentre un rapporto è in viaggio: il server riceve la cancellazione anche dopo quel rapporto, e
+     arrivato prima dell'invio non parte niente (#7885)
 """
 from __future__ import annotations
 
@@ -36,12 +38,14 @@ CAMPI = {"installazione", "giorno", "consenso", "app", "mod", "sistema", "arturo
 class Banco:
     def __init__(self, arturo: Path):
         self.t = Path(tempfile.mkdtemp(prefix="vt-banco-"))
-        self.arrivati, self.esito = [], 200
+        self.arrivati, self.esito, self.durante = [], 200, None
         banco = self
 
         class Gestore(http.server.BaseHTTPRequestHandler):
             def do_POST(self):  # noqa: N802
                 banco.arrivati.append((self.path, json.loads(self.rfile.read(int(self.headers["content-length"])))))
+                if banco.durante:  # un altro processo che lavora mentre la richiesta è in viaggio
+                    banco.durante(self.path)
                 self.send_response(banco.esito)
                 self.end_headers()
 
@@ -216,7 +220,32 @@ def tl10(b, a):
         assert pezzo in (mod / f).read_text(encoding="utf-8"), "%s non ha più: %s" % (f, pezzo)
 
 
-CASI = {"TL%02d" % i: f for i, f in enumerate((tl01, tl02, tl03, tl04, tl05, tl06, tl07, tl08, tl09, tl10), 1)}
+def tl11(b, _a):
+    def spegni(rotta):
+        def fai(arrivata):
+            if arrivata == rotta:
+                b.durante = None
+                b("no")
+        return fai
+    b("si")
+    b("giro", "--gesti", "1")
+    ident = b.file()["id"]
+    b.durante = spegni("/v1/volta")
+    b("giro", **DOMANI)
+    assert [r for r, _ in b.arrivati] == ["/v1/volta", "/v1/dimentica", "/v1/dimentica"], "dopo il rapporto in ritardo nessuno lo cancella: %s" % b.arrivati
+    assert b.arrivati[-1][1] == {"installazione": ident} and ident not in json.dumps(b.file()), "resta l'id: %s" % b.file()
+    # il no arriva prima dell'invio, mentre il giro ripete una cancellazione vecchia
+    b("si")
+    b("giro", "--gesti", "1")
+    f = b.app / "volta-telemetria.json"
+    f.write_text(json.dumps({**b.file(), "da_cancellare": ["vecchio"]}), encoding="utf-8")
+    b.arrivati.clear()
+    b.durante = spegni("/v1/dimentica")
+    b("giro", **DOMANI)
+    assert not [r for r, _ in b.arrivati if r == "/v1/volta"], "un rapporto parte dopo il no: %s" % b.arrivati
+
+
+CASI = {"TL%02d" % i: f for i, f in enumerate((tl01, tl02, tl03, tl04, tl05, tl06, tl07, tl08, tl09, tl10, tl11), 1)}
 T = "mods/arturo/volta_telemetria.py"
 VELENI = (
     # due controlli, prima e dopo il lucchetto: il veleno li toglie tutti e due
@@ -229,6 +258,8 @@ VELENI = (
     ("TL07", T, '("" if di_prova() else URL)', "URL"),
     ("TL08", T, "            if not spenta():\n", "            if True:\n"),
     ("TL09", T, "if not programma or not programma.is_file():", "if not programma:"),
+    ("TL11", T, "        if tardi:\n            cancella(s[\"id\"])\n            return\n", ""),
+    ("TL11", T, "        if leggi().get(\"id\") != s[\"id\"]:  # un no arrivato intanto\n            return\n", ""),
     ("TL10", "mods/arturo/comandi.js", 'verbo.endsWith("-prova")', "false"),
 )
 

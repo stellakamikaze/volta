@@ -83,6 +83,8 @@ GLOBALE = frozenset((
     "301da88d49fc5f4f6ce0dd63b7f9b840c50149a2b25b27b417638ebdecb78248",
     "1a9f445a124c9e63a407e54ff13bc4c2cd05068d174e34eaec7ab1a06acc71ed",
     "57dfab13dd843f3a29a4b8021866559a7b182e0d315ddec53e89a8ec597d8115",
+    # Il nome di un'altra macchina: il 26/12/2026 stava in tre commenti (#7885).
+    "3f781f71e5b52234d218680fe62a51fce5c20b12f9255841b82e3b0628219aff",
 ))
 # Termini che, con le due parti staccate da uno spazio, sono un comando pubblico e lecito (una CLI col
 # suo sottocomando): contano solo uniti, anche da un punto, un trattino o un carattere invisibile.

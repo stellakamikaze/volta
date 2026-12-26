@@ -20,12 +20,13 @@ distribuire (#5172, 10/11/2026).
       una copia della conversazione SESSIONID in una sessione nuova (claude --bg --resume SESSIONID
       --fork-session), nella cartella della sessione: l'originale resta com'è. Stesso contratto di nasci;
       se la cartella non c'è più risponde {errore}, perché claude cerca lì la conversazione (#5291).
-  python3 volta_sonda.py azione MACCHINA logs|stop|respawn|rm ID [--congedo]
+  python3 volta_sonda.py azione MACCHINA logs|stop|respawn|rm ID [--congedo] [--se-ferma]
       un gesto su una sessione in background. logs: le ultime righe dello schermo, per chi non ha
       trascrizione. respawn (Riavvia) accende prima il servizio di Claude su MACCHINA, come nasci: il
       processo nuovo nasce da lì (#5215). stop, rm e logs non fanno nascere processi e non lo toccano.
       rm e respawn, e stop con --congedo, passano dal controllo fresco sulla macchina (PRIMA, #5636):
-      un rifiuto stampa {errore, rifiutata, viva}. congeda e inizia fermano col controllo del congedo.
+      un rifiuto stampa {errore, rifiutata, viva}. congeda ferma col controllo del congedo, inizia con quello di rispondi.
+      --se-ferma: lo stop della chiusura automatica, col controllo di rispondi (#7885).
   python3 volta_sonda.py congeda MACCHINA ID SESSIONID [--cartella DIR] [--auto]
       il primo tempo della chiusura di una sessione (12/11/2026): claude stop ID, poi la stessa
       conversazione ripresa in background col solo /fine (claude --bg --resume SESSIONID, senza
@@ -993,7 +994,7 @@ uscita = {"claude": cl, "sessioni": sessioni}
 # Il campo c'e solo dove l'hook esiste (#6217): senza hook nessuno giudica, e la riga Permessi non compare.
 if os.path.exists(os.path.join(radice, "hooks", "giudice-permessi.py")):
     uscita["giudice"] = "spento" if os.path.exists(os.path.join(radice, "cache", "giudice-spento")) else "acceso"
-# lo spazio libero della cartella home, in GB (7/12/2026: Amaltea piena rifiutava ogni hc exec)
+# lo spazio libero della cartella home, in GB (7/12/2026: una macchina piena rifiutava ogni hc exec)
 try:
     uscita["libero_gb"] = round(shutil.disk_usage(os.path.expanduser("~")).free / 1e9, 1)
 except OSError:
@@ -2213,7 +2214,7 @@ def dorme(nome):
 
 
 # Sotto questi GB liberi la sonda scrive l'avviso "disco" nel registro, al più una volta ogni DISCO_OGNI secondi
-# per macchina (7/12/2026: con 170 MB liberi Amaltea rispondeva "No space left on device" a ogni hc exec).
+# per macchina (7/12/2026: con 170 MB liberi una macchina rispondeva "No space left on device" a ogni hc exec).
 DISCO_MINIMO = 5
 DISCO_OGNI = 3600
 
@@ -2275,7 +2276,7 @@ def remoto(nome, codice, args=(), attesa=None, entro=None, entrata=None, nudo=No
     La linea persa (linea_persa) non segna la macchina come caduta: prima una sola linea rotta per un
     secondo la faceva leggere col tetto corto di FASI["dorme"] per FASI["riprova"] secondi, e via relay o
     alla riconnessione 2 s non bastano, così restava irraggiungibile 10 minuti (registro 1-7/12/2026, 145
-    episodi su Amaltea accesa). `riprova`: solo per le letture, che si possono ripetere; dopo la linea persa
+    episodi su una macchina accesa). `riprova`: solo per le letture, che si possono ripetere; dopo la linea persa
     aspetta PAUSA_LINEA e ripete una volta, nello stesso tetto. Se anche la seconda perde la linea, la
     macchina è caduta. Una nascita o un gesto non si ripetono mai. Un tempo scaduto la segna solo se muta()."""
     buono = memoria(nome).get("python")
@@ -2801,7 +2802,28 @@ def documento(voci, precedente=None, adesso=None):
         elif v.get("in_lettura"):
             sessioni += [dict(r) for r in (precedente or {}).get("sessioni", []) if r.get("host") == v["host"]]
         elenco.append(voce)
-    return {"versione": VERSIONE_SESSIONI, "letto": adesso, "macchine": elenco, "sessioni": sessioni}
+    return {"versione": VERSIONE_SESSIONI, "letto": adesso, "macchine": elenco, "sessioni": alleggerisci(sessioni)}
+
+
+# readTextFile di Herdr legge al massimo 1 MiB: oltre, Volta terrebbe per sempre l'elenco di prima (#7885). Il margine
+# copre le macchine, le chiavi del documento e il testo che la fine riga di Windows allunga.
+SESSIONI_MAX = 900_000
+
+
+def alleggerisci(sessioni, limite=SESSIONI_MAX):
+    """Le stesse righe sotto `limite` byte: cedono le checklist, dalla più vecchia. Senza checklist nel file, la
+    sessione resta nell'elenco e la sua checklist si rivede al prossimo /inizio."""
+    pesa = lambda x: len(json.dumps(x, ensure_ascii=False).encode("utf-8", "replace")) + 2  # noqa: E731
+    peso = sum(pesa(r) for r in sessioni)
+    if peso <= limite:
+        return sessioni
+    togli = set()
+    for i in sorted((i for i, r in enumerate(sessioni) if r.get("ripartenza")), key=lambda i: sessioni[i]["ripartenza"].get("quando") or 0):
+        if peso <= limite:
+            break
+        peso -= pesa(sessioni[i]["ripartenza"])
+        togli.add(i)
+    return [dict(r, ripartenza=None) if i in togli else r for i, r in enumerate(sessioni)]
 
 
 # sessioni.json si riscrive solo se cambia qualcosa oltre a `letto` (step 5 del piano di revisione, 17/11/2026):
@@ -3189,13 +3211,13 @@ CLAUDE_FUORI_PATH = CLAUDE_FUORI_PATH.replace("#CLAUDE#", CERCA_CLAUDE.strip())
 # Il controllo fresco prima dei gesti forti (#5636, 14/11/2026): Volta decide stop, rm e respawn da un
 # elenco vecchio fino a 90 secondi. Questo script gira sulla macchina della sessione, nella stessa chiamata
 # del gesto: rilegge claude agents --json --all e i processi `claude attach <id>`, poi lancia claude col
-# gesto oppure rifiuta. Argomenti: REGOLA VERBO ID. Le regole:
+# gesto oppure rifiuta. Argomenti: REGOLA VERBO ID [SECONDI]. Le regole:
 #   rm       solo se la sessione non gira (stopped, done, failed, crashed, senza pid) e nessuno la aggancia;
 #   respawn  solo se è in errore (failed, crashed) o stopped: mai una sessione che lavora o è accesa;
 #   congedo  (lo stop del congedo) solo se nessuna scheda la aggancia ancora;
 #   congedo-auto (lo stop della chiusura automatica, #7506) come congedo, e in più mai se la sessione è già
 #            fermata, lavora, aspetta, o se l'elenco non si legge;
-#   risposta (lo stop della risposta della Coda, #5721) solo se nessuna scheda la aggancia e la sessione
+#   risposta (lo stop della risposta della Coda, #5721, di /inizio dopo Cambia progetto e della chiusura automatica a /fine finito) solo se nessuna scheda la aggancia e la sessione
 #            non lavora e non aspetta in un dialogo: lo stop perderebbe il lavoro o la domanda aperta.
 # Un elenco che non si legge ferma rm e respawn; un elenco di processi che non si legge non ferma niente.
 # Il rifiuto esce con codice RIFIUTO e una riga "volta-prima {json}" su stderr: {"motivo", "viva"}.
@@ -3206,6 +3228,7 @@ fine = ".exe" if os.name == "nt" else ""
 #CLAUDE#
 #ELENCO#
 regola, verbo, sid = sys.argv[1:4]
+FINE = time.monotonic() + float(sys.argv[4]) if len(sys.argv) > 4 else None
 cl = trova_claude()
 if not os.path.exists(cl):
     sys.stderr.write("Claude Code non c'è su questa macchina\n"); raise SystemExit(127)
@@ -3419,7 +3442,15 @@ else:
     no("regola sconosciuta: %s" % regola)
 if verbo == "prova":  # solo il controllo, per il /fine scritto nella sessione viva (#7417)
     raise SystemExit(0)
-rc = subprocess.call([cl, verbo, sid], stdin=subprocess.DEVNULL)
+# Il gesto finisce entro il tempo di chi l'ha chiesto (#7885): lì scadeva solo questo Python, e claude rm andava avanti da
+# solo dopo che Volta l'aveva dato per fallito.
+t = None if FINE is None else FINE - time.monotonic()
+try:
+    if t is not None and t < 0.5:
+        raise subprocess.TimeoutExpired(verbo, 0)
+    rc = subprocess.run([cl, verbo, sid], stdin=subprocess.DEVNULL, timeout=t).returncode
+except subprocess.TimeoutExpired:
+    sys.stderr.write("claude %s non ha finito in tempo\n" % verbo); raise SystemExit(1)
 # Dopo claude stop l'elenco toglie subito il pid, ma il processo vive ancora circa un secondo (2.1.352): una ripresa in
 # quel momento trova la sessione "already running" e ne crea una copia (#7651, 18/12/2026). Si torna a processo finito.
 def finito(p, entro=USCITA_S):
@@ -3507,12 +3538,16 @@ def azione(nome, verbo, sid, congedo=False, regola=None):
         if s.get("errore"):
             return {"errore": "il servizio di Claude non parte su %s: %s" % (chi(nome), s["errore"])}
     try:
+        # i secondi che PRIMA ha: meno di quelli di chi la lancia (di là hc exec se ne tiene fino a sei, remoto()), così
+        # claude finisce sempre prima (#7885)
+        tempo = min(ATTESA_AZIONE, int(ATTESA_AZIONE if resta_al_comando() is None else resta_al_comando()))
         if qui and regola:
-            rc, out, err = lancia([sys.executable, "-c", PRIMA, regola, verbo, sid], timeout=ATTESA_AZIONE)
+            rc, out, err = lancia([sys.executable, "-c", PRIMA, regola, verbo, sid, str(tempo - 2)], timeout=ATTESA_AZIONE)
         elif qui:
             rc, out, err = lancia([trova_claude(), verbo, sid], timeout=ATTESA_AZIONE)
         else:
-            rc, out, err = claude_remoto(nome, [verbo, sid], time.monotonic() + ATTESA_AZIONE, regola)
+            rc, out, err = claude_remoto(nome, [verbo, sid] + ([str(tempo - 8 if tempo >= 30 else tempo - 4)] if regola else []),
+                                          time.monotonic() + ATTESA_AZIONE, regola)
     except NonRisponde as e:
         return {"errore": str(e)[:200], "irraggiungibile": True}
     except (OSError, subprocess.SubprocessError) as e:
@@ -3617,12 +3652,13 @@ def inizia(nome, sid_lavoro, session_id, slug, cartella=None):
     """Una sessione in background spostata in un altro progetto riparte da /inizio di quel progetto
     (#5465, 12/11/2026). Come il congedo: claude stop, poi la stessa conversazione ripresa
     col solo /inizio. Volta lo chiede solo a sessione ferma e senza una scheda che la mostri: con la
-    scheda aperta scrive /inizio lì dentro."""
+    scheda aperta scrive /inizio lì dentro. L'elenco di Volta può essere vecchio: se intanto è partito un turno, il
+    controllo di PRIMA (regola risposta) rifiuta, e il cambio resta in attesa della prossima volta che è ferma (#7885)."""
     if not ID.fullmatch(sid_lavoro or "") or not ID.fullmatch(session_id or ""):
         return {"errore": "id di sessione non valido"}
     if not SLUG.fullmatch(slug or ""):
         return {"errore": "il progetto è uno slug: minuscole, numeri e trattini, al più 40 caratteri"}
-    return riprendi_con(nome, sid_lavoro, session_id, "/inizio %s" % slug, cartella)
+    return riprendi_con(nome, sid_lavoro, session_id, "/inizio %s" % slug, cartella, regola="risposta")
 
 
 # La risposta a una sessione in background (#5721). Il tetto lo mette chi scrive (400 la Coda, 1000 la checklist); qui
@@ -3978,12 +4014,12 @@ def main(argv):
         print(json.dumps(esito, ensure_ascii=True))
         return 0 if "errore" not in esito else 1
     if argv and argv[0] == "azione":
-        congedo = "--congedo" in argv[1:]
-        argv = [a for a in argv if a != "--congedo"]
+        congedo, se_ferma = "--congedo" in argv[1:], "--se-ferma" in argv[1:]
+        argv = [a for a in argv if a not in ("--congedo", "--se-ferma")]
         if len(argv) != 4:
-            print("uso: volta_sonda.py azione <macchina> <logs|stop|respawn|rm> <id> [--congedo]")
+            print("uso: volta_sonda.py azione <macchina> <logs|stop|respawn|rm> <id> [--congedo] [--se-ferma]")
             return 2
-        esito = azione(argv[1], argv[2], argv[3], congedo)
+        esito = azione(argv[1], argv[2], argv[3], congedo, "risposta" if se_ferma else None)
         print(json.dumps(esito, ensure_ascii=True))
         return 0 if "errore" not in esito else 1
     if not argv or argv[0] != "volta":

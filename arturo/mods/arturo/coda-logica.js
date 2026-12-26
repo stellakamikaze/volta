@@ -425,17 +425,34 @@ export function cartaDavanti(lista, chiavePrima, at) {
 // (Invio, 1-6, T, F, X, N, C) non fanno niente: prima Invio poteva rispondere alla sessione sbagliata.
 // Le frecce, Esc e il giudice restano. `a` è l'azione di tastoOrchestra.
 export const rigaCambiata = (prima, ora) => Boolean(prima) && prima !== ora;
+// Una carta nuova al posto di quella di prima sulla stessa sessione (#7885): i tasti si fermano allo stesso modo. Non vale se
+// quella di prima non aveva risposte da dare (la minima, mentre il giudice decide): nessun tasto poteva essere per lei.
+export const cartaCambiata = (prima, c) => Boolean(prima && c) && !prima.vista && !c.vista && prima.chiave === c.chiave
+  && !(prima.minima && !(prima.opzioni ?? []).length) && improntaCarta(prima) !== improntaCarta(c);
 export const tastoFermo = (a) => Boolean(a) && !["salta", "indietro", "esci", "giudice", "vista"].includes(a.azione);
 // Le prove di una carta: le immagini si mostrano nella vista, i video si aprono col programma del sistema.
 export const tipoProva = (p) => (/\.(png|jpe?g|gif|webp)$/i.test(String(p ?? "")) ? "immagine" : /\.(mp4|mov)$/i.test(String(p ?? "")) ? "video" : null);
 // Dove arriva la copia di una prova, relativa alla cartella dell'app: Herdr mostra solo le immagini che
-// stanno lì dentro (gpui-kit assets.rs). Una cartella per macchina e sessione, il nome del file ripulito.
+// stanno lì dentro (gpui-kit assets.rs). Una cartella per macchina e sessione, il nome del file ripulito. Davanti al nome
+// l'impronta del percorso intero e dell'ora della carta (#7885): "prima/home.png" e "dopo/home.png" erano la stessa copia,
+// e la persona confrontava due volte la stessa immagine.
 export function copiaProva(c, p) {
   const pulito = (x) => String(x ?? "").replace(/[^0-9A-Za-z._-]+/g, "_").replace(/^\.+/, "_").slice(0, 80) || "_";
   const nome = String(p ?? "").split(/[\\/]/).filter(Boolean).pop();
   if (!nome || !tipoProva(nome)) return null;
-  return `carte/${pulito(c?.host ?? "qui")}/${pulito(String(c?.sessionId || c?.id || "").slice(0, 36))}/${pulito(nome)}`;
+  return `carte/${pulito(c?.host ?? "qui")}/${pulito(String(c?.sessionId || c?.id || "").slice(0, 36))}/${impronta([String(p), c?.quando ?? 0])}-${pulito(nome.slice(-80))}`;
 }
+// Un'impronta corta di un valore, in cifre e lettere: distingue due carte o due percorsi, non è un segreto.
+export function impronta(v) {
+  let a = 5381, b = 52711;
+  for (const x of JSON.stringify(v) ?? "") { const n = x.codePointAt(0); a = (Math.imul(a, 33) ^ n) >>> 0; b = (Math.imul(b, 31) + n) >>> 0; }
+  return a.toString(36) + b.toString(36);
+}
+// Quale richiesta è la carta `c` (#7885): la chiave dice solo la sessione, e due permessi di fila l'hanno uguale. Conta
+// ciò che un tasto può cambiare: l'ora, la domanda, le opzioni e la raccomandata (il giudizio del capo ne aggiunge). Una carta
+// minima non ha un'ora sua: lì vale quello che dice.
+export const improntaDomanda = (c) => (!c || c.vista ? null : impronta([c.minima ? 0 : c.quando ?? 0, c.tipo ?? "", c.domanda ?? ""]));
+export const improntaCarta = (c) => (!c || c.vista ? null : improntaDomanda(c) + impronta([c.opzioni ?? [], c.raccomandazione ?? ""]));
 // Una copia delle prove fallita si riprova (#6112, 19/11/2026): prima l'errore restava per sempre, e la prova
 // non arrivava più finché Volta non ripartiva, anche dopo che la macchina era tornata. Al più PROVA_TENTATIVI
 // copie per prova, l'una PROVA_RIPROVA_MS dopo l'errore dell'altra. `esito` è "copio", "ok" o l'errore;
@@ -448,14 +465,18 @@ export function daCopiare(esito, giro, ora = Date.now()) {
   return (giro?.n ?? 0) < PROVA_TENTATIVI && ora >= (giro?.dopo ?? 0);
 }
 // La risposta della Coda torna alla barra come comando (lo stesso di herdr-app do), col testo in
-// esadecimale: "arturo.coda-rispondi-<chiave>-<esadecimale>". Al più TESTO_NUOVA_MAX caratteri.
-export const comandoRisposta = (chiaveCarta, testo, tetto = TESTO_NUOVA_MAX) => `arturo.coda-rispondi-${chiaveCarta}-${codifica(String(testo ?? "").trim().slice(0, tetto))}`;
+// esadecimale: "arturo.coda-rispondi-<chiave>-<esadecimale>". Al più TESTO_NUOVA_MAX caratteri. `carta`: la carta davanti
+// alla persona, che la barra riconosce dall'impronta in fondo al comando.
+export const comandoRisposta = (chiaveCarta, testo, tetto = TESTO_NUOVA_MAX, carta = null) =>
+  `arturo.coda-rispondi-${chiaveCarta}-${codifica(String(testo ?? "").trim().slice(0, tetto))}${carta ? `-${improntaCarta(carta)}` : ""}`;
 // Il testo scritto con N sulla riga di una sessione (macchina:id): un comando suo, perché solo lui può partire
 // senza carta. Una scelta su una carta sparita nel frattempo non diventa un messaggio di chat (#7322).
 export const comandoRiga = (sessione, testo, tetto = TESTO_NUOVA_MAX) => `arturo.coda-riga-${sessione}-${codifica(String(testo ?? "").trim().slice(0, tetto))}`;
 // Il campo aperto (N o C) è legato alla riga su cui l'hai aperto: se sotto il cursore adesso c'è un'altra
 // riga, Invio non parte (#7322). Un campo senza chiave (aperto prima di questa guardia) passa.
 export const campoSpostato = (scrivo, c) => Boolean(scrivo?.chiave) && scrivo.chiave !== (c?.chiave ?? null);
+// La stessa riga chiede un'altra cosa rispetto a quando hai aperto il campo (#7885): la nota era per la domanda di prima.
+export const domandaCambiata = (scrivo, c) => Boolean(scrivo?.domanda) && scrivo.domanda !== improntaDomanda(c);
 // Il testo di una carta come si legge: un link markdown "[testo](url)" resta il solo testo, o l'indirizzo se
 // il testo è "link"; via il grassetto e il codice. Il testo scritto dall'hook è markdown di Claude.
 export const testoPiano = (t) => String(t ?? "")
@@ -588,10 +609,33 @@ export function dialogoPermesso(schermo) {
 // "Strumento: argomento" (riga_di di giudice-permessi.py, accorciata con "…" oltre il suo tetto). Si confronta
 // senza spazi: il terminale manda a capo un comando lungo anche in mezzo a una parola.
 // Bash: il comando fra le righe tratteggiate è lo stesso, o comincia con quello accorciato della carta.
-// Un file (Write, Edit, NotebookEdit): il nome del file sta nella testa o nella domanda del dialogo.
+// Un file (Write, Edit, NotebookEdit): il percorso sta nella testa del dialogo ed è quello della carta (stessoFile). Il solo
+// nome non basta (#7885): ogni progetto ha un README.md, e la carta di uno approvava il dialogo dell'altro.
 // Il resto: l'argomento sta nel riquadro. Nel dubbio no: Volta non preme e apre la sessione.
+// `cartelle`: dove lavora la sessione (lavoraIn e cartella della sonda), per i percorsi che il dialogo accorcia.
 const senzaSpazi = (t) => String(t ?? "").replace(/\s+/g, "");
-export function permessoCombacia(c, d) {
+const percorso = (t) => senzaSpazi(t).replace(/\\/g, "/").replace(/^\/private(?=\/(tmp|var|etc)(\/|$))/, "").replace(/^[a-z](?=:\/)/, (x) => x.toUpperCase());
+// Il file `arg` della carta, sempre col percorso intero, è quello che il dialogo mostra come `visto`? Il dialogo lo scrive
+// dalla cartella della sessione ("src/a.js", "../../tmp/a.js"), intero se sta altrove, e un percorso più largo della
+// scheda può perdere l'inizio ("…getto/src/a.js"): lì conta ciò che si vede, se c'è almeno una cartella.
+export function stessoFile(arg, visto, cartelle = []) {
+  const a = percorso(arg), v = percorso(visto);
+  if (!a || !v) return false;
+  if (v.includes("…")) {
+    const coda = v.slice(v.lastIndexOf("…") + 1), testa = v.slice(0, v.indexOf("…")).replace(/^(\.\.?\/)+/, "");
+    return /[^/]\//.test(coda) && a.endsWith(coda) && a.slice(0, a.length - coda.length).includes(testa);
+  }
+  if (/^(\/|[A-Za-z]:\/)/.test(v)) return v === a;
+  if (v.startsWith("~/")) return a.endsWith(v.slice(1)) && /^(\/(Users|home)\/[^/]+|\/root|[A-Z]:\/Users\/[^/]+)$/.test(a.slice(0, a.length - v.length + 1));
+  const su = (v.match(/^(?:\.\.\/)*/)[0].length) / 3, resto = v.slice(su * 3).replace(/^\.\//, "");
+  if (!resto || !a.endsWith(`/${resto}`)) return false;
+  const base = a.slice(0, a.length - resto.length - 1);
+  const cc = cartelle.map(percorso).filter(Boolean).map((x) => x.replace(/\/$/, ""));
+  // senza sapere dove lavora la sessione il solo nome non dice quale file è
+  if (!cc.length) return resto.includes("/");
+  return cc.some((x) => x.split("/").slice(0, su ? -su : undefined).join("/") === base);
+}
+export function permessoCombacia(c, d, cartelle = []) {
   if (!c || !d || c.tipo !== "permesso") return false;
   const m = String(c.domanda ?? "").match(/^([^\s:]+): ([\s\S]+)$/);
   if (!m) return false;
@@ -609,8 +653,8 @@ export function permessoCombacia(c, d) {
   const tutto = senzaSpazi([d.tipo, ...d.testa, ...d.corpo, d.domanda].join(" "));
   if (["Write", "Edit", "MultiEdit", "NotebookEdit"].includes(tool)) {
     if (!/\b(file|notebook)\b/i.test(d.tipo)) return false;
-    const nome = corto ? "" : arg.split("/").filter(Boolean).pop() ?? "";
-    return Boolean(nome) && senzaSpazi([...d.testa, d.domanda].join(" ")).includes(nome);
+    // un percorso lungo può andare a capo: si provano le righe della testa da sole e unite a quelle dopo
+    return !corto && d.testa.slice(0, 8).some((_r, i, rr) => [1, 2, 3, 4].some((n) => i + n <= rr.length && stessoFile(arg, rr.slice(i, i + n).join(""), cartelle)));
   }
   return !corto && tutto.includes(arg);
 }
@@ -695,12 +739,19 @@ export const GIA_FATTO = "Già fatto";
 export const SCARTA = "Scarta";
 export const NOTE = "Note";
 export const COMMENTO_MAX = 300;
-export const comandoGesto = (chiaveCarta, gesto, commento = "") => `arturo.coda-gesto-${chiaveCarta}-${codifica(JSON.stringify({
-  g: String(gesto ?? "").trim().slice(0, 120), n: String(commento ?? "").replace(/\s+/g, " ").trim().slice(0, COMMENTO_MAX) }))}`;
+export const comandoGesto = (chiaveCarta, gesto, commento = "", carta = null) => `arturo.coda-gesto-${chiaveCarta}-${codifica(JSON.stringify({
+  g: String(gesto ?? "").trim().slice(0, 300), n: String(commento ?? "").replace(/\s+/g, " ").trim().slice(0, COMMENTO_MAX),
+  ...(carta ? { i: improntaCarta(carta) } : {}) }))}`;
+// Il testo scritto nel Direttore è più lungo di quanto il comando porta: quanti caratteri togliere, o 0 (#7885). Prima si tagliava
+// senza dirlo, e il campo era già vuoto. `gesto` null: il testo per una sessione (comandoRiga).
+export const troppoLungo = (gesto, testo) => {
+  const t = String(testo ?? "").trim();
+  return Math.max(0, gesto == null ? t.length - TESTO_NUOVA_MAX : t.replace(/\s+/g, " ").length - COMMENTO_MAX);
+};
 export function leggiGesto(hex) {
   try {
     const d = JSON.parse(decodifica(hex));
-    return typeof d?.g === "string" && d.g.trim() ? { gesto: d.g.trim(), commento: typeof d.n === "string" ? d.n.trim() : "" } : null;
+    return typeof d?.g === "string" && d.g.trim() ? { gesto: d.g.trim(), commento: typeof d.n === "string" ? d.n.trim() : "", ...(typeof d.i === "string" ? { impronta: d.i } : {}) } : null;
   } catch { return null; }
 }
 export function gestoCoda(c, gesto, commento = "") {

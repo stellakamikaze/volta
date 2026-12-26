@@ -304,8 +304,10 @@ export class Stato {
     const lavorano = quanteLavorano(righe, n("working"));
     return h_flex().size_full().px(SPAZIO.xl).gap(SPAZIO.xl).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(TESTO.etichetta).text_color(t.muted)
       // "scheda", non "sessione" (22/11/2026): le sessioni delle altre macchine ci sono anche senza schede qui
-      // agents() conta le schede con Claude: con una scheda vuota aperta "Nessuna scheda aperta" era falso (#6926)
-      .when(a.length === 0, (el) => el.child(pezzo("stato-sessioni", t.idle, "Nessuna sessione nelle schede")))
+      // agents() conta le schede con Claude: con una scheda vuota aperta "Nessuna scheda aperta" era falso (#6926).
+      // Una scheda agganciata Herdr può non riconoscerla: "Nessuna sessione nelle schede" stava sotto una sessione
+      // aperta e accanto a "4 al lavoro" (26/12/2026). La frase esce solo se non c'è altro da dire, e parla di tutte.
+      .when(a.length === 0 && !lavorano && !sd, (el) => el.child(pezzo("stato-sessioni", t.idle, "Nessuna sessione al lavoro")))
       // col segno del Direttore i conti delle sole schede di qui tacciono: due numeri diversi per "ti aspetta" confondono
       .when(!sd && n("blocked") > 0, (el) => el.child(pezzo("stato-aspettano", t.blocked, div().text_color(t.foreground).child(`${n("blocked")} ti aspett${n("blocked") > 1 ? "ano" : "a"}`))))
       .when(lavorano > 0, (el) => el.child(pezzo("stato-lavoro", t.working, `${lavorano} al lavoro`)))
@@ -348,13 +350,15 @@ export class Benvenuto {
         .child(div().id("benvenuto-titolo").font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Cosa facciamo oggi?"))
         .child(div().id("benvenuto-testo").w_full().whitespace_normal().text_size(TESTO.riga).text_color(t.muted)
           .child(haProgetti
-            ? "Scegli un progetto a sinistra, oppure parti da una di queste richieste."
+            ? `Parti da una di queste richieste, oppure cerca un progetto con ${tasti().apri}.`
             : conArturo(shared("arturo.capacita")) ? "Comincia facendo trovare ad Arturo i tuoi progetti. Oppure scrivigli cosa ti serve, come in una chat."
             : "Scrivi a Claude cosa ti serve, come in una chat.")))
       .when(Boolean(base), (el) => el.child(base))
       .child(h_flex().flex_wrap().gap(SPAZIO.m + 2)
         // due per riga quando entrano (almeno 200 l'una), altrimenti una sotto l'altra
-        .children(visti.map((s, i) => div().flex_1().min_w(200).child(voce(t, s, i === 0)))))
+        // le due carte di una riga sono alte uguali: quella col testo corto restava a metà altezza (26/12/2026)
+        .items_stretch()
+        .children(visti.map((s, i) => v_flex().flex_1().min_w(200).child(voce(t, s, i === 0).flex_1()))))
       .child(h_flex().flex_wrap().gap(SPAZIO.m + 2).items_center()
         // la nascita la fa la barra: il benvenuto sparisce appena nasce uno spazio (suggerimenti.js)
         .child(pulsante("b-nuova", "square-pen", "Nuova richiesta", () => run("arturo.nuova"), !haProgetti ? false : true))

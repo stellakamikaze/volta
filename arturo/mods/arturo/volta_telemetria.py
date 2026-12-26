@@ -212,8 +212,21 @@ def invia() -> None:
     for giorno in sorted(s.get("giorni", {})):
         if giorno >= oggi():
             continue
+        if leggi().get("id") != s["id"]:  # un no arrivato intanto
+            return
         corpo = rapporto(s, giorno)
         esito = 200 if giorno < limite else manda("/v1/volta", corpo)
+        # Un no arrivato mentre il rapporto era in viaggio ha già chiesto la cancellazione, e il rapporto può essere
+        # arrivato dopo: si chiede di nuovo, qualunque sia l'esito (#7885).
+        with lucchetto():
+            t = leggi()
+            tardi = t.get("id") != s["id"]
+            if tardi:
+                t["da_cancellare"] = [*[x for x in t.get("da_cancellare", []) if x != s["id"]], s["id"]]
+                scrivi(t)
+        if tardi:
+            cancella(s["id"])
+            return
         # 400: il server non lo vuole e non lo vorrà mai. Ogni altro esito aspetta il giro dopo, senza insistere.
         if esito != 400 and not 200 <= esito < 300:
             return
