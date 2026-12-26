@@ -1436,6 +1436,8 @@ HZ693 la scheda interattiva dice "Mandata" solo quando la sessione ha ricevuto (
      prima "Mando…", poi "Mandata" o "Riprova" col motivo; chi cambia le scelte intanto non legge "Mandata" sulle nuove.
 HZ694 l'elenco delle note che non si legge lo dice, con Riprova e senza conti (#7885, 26/12/2026, con node e noteui.js vero): "Aperte · 0" e
      "Nessuna nota aperta" escono solo da una lettura buona.
+HZ695 le iniziali di una tessera senza immagine si leggono nei due temi (#7885, 26/12/2026, con node, casa.js e i due temi veri): contrasto
+     almeno 4,5:1 sulla tinta scura, per ogni tono che tinta() può dare.
 """
 from __future__ import annotations
 
@@ -29683,6 +29685,51 @@ def hz694(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_INIZIALI = r"""
+import { G, cx } from "./finto.js";
+const { Casa } = await import("./casa.js");
+const TEMI = JSON.parse(process.env.HZ_TEMI);
+const lum = (c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const mischia = (su, giu, a) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(su.slice(i, i + 2), 16) * a + parseInt(giu.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, "0")).join("");
+const progetti = Array.from({ length: 70 }, (_, i) => ({ chiave: `orto${i}`, titolo: `Orto ${i}` }));
+G.shared["arturo.casa.progetti"] = progetti;
+const out = {};
+for (const [nome, t] of Object.entries(TEMI)) {
+  G.f.theme = () => new Proxy(t, { get: (x, k) => x[k] ?? "#808080" });
+  const c = new Casa();
+  c.init({}, cx);
+  const cerca = (e, giu, l = []) => { if (e?.__x) { const x = e.__x; if (x.figli.length === 1 && typeof x.figli[0] === "string" && /^O\d$/.test(x.figli[0]) && giu) l.push([giu, x.colori[0]]); for (const f of x.figli) cerca(f, x.colori?.at(-1) ?? giu, l); } return l; };
+  const l = cerca(c.render(cx), null);
+  const r = l.map(([giu, su]) => { const a = lum(mischia(su, giu, 0.85)), b = lum(giu); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); });
+  out[nome] = [l.length, Math.round(Math.min(...r) * 100) / 100];
+}
+console.log(JSON.stringify(out));
+process.exit(0);
+"""
+
+
+def hz695(repo: Path, casa: Path) -> str | None:
+    """Le iniziali delle tessere si leggono anche col tema Carta (#7885)."""
+    temi = {}
+    for nome, f in (("Notte", "arturo.json"), ("Carta", "arturo-carta.json")):
+        t = json.loads((repo / "shared/volta/themes" / f).read_text(encoding="utf-8"))
+        temi[nome] = {"background": t["background"], "foreground": t["foreground"], **{k: v for k, v in t["colors"].items() if isinstance(v, str)}}
+    prima = os.environ.get("HZ_TEMI")
+    os.environ["HZ_TEMI"] = json.dumps(temi)
+    try:
+        d, motivo = con_mod_intero(repo, casa, PROVA_INIZIALI)
+    finally:
+        os.environ.pop("HZ_TEMI") if prima is None else os.environ.__setitem__("HZ_TEMI", prima)
+    if d is None:
+        return motivo
+    for nome, (quante, contrasto) in d.items():
+        if quante < 30:
+            return f"{nome}: la prova non trova le iniziali delle tessere ({quante})"
+        if contrasto < 4.5:
+            return f"{nome}: le iniziali di una tessera hanno contrasto {contrasto}:1"
+    return None
+
+
 PROVE_DIALOGHI: dict = {
     "HZ680": hz680,
     "HZ681": hz681,
@@ -29699,6 +29746,7 @@ PROVE_DIALOGHI: dict = {
     "HZ692": hz692,
     "HZ693": hz693,
     "HZ694": hz694,
+    "HZ695": hz695,
 }
 
 
@@ -32358,6 +32406,8 @@ VELENI += [  # dialoghi
     ("HZ693", "shared/volta/mods/arturo/schedaui.js", 'this.mando || Date.now() - (this.mandata', 'Date.now() - (this.mandata'),
     ("HZ694", "shared/volta/mods/arturo/noteui.js", '?.map((x) => x.nota) ?? null;', '?.map((x) => x.nota) ?? [];'),
     ("HZ694", "shared/volta/mods/arturo/noteui.js", '!note ? null : f.id', 'f.id'),
+    ("HZ695", "shared/volta/mods/arturo/casa.js", 'text_color(temaChiaro(t) ? t.background : t.foreground)', 'text_color(t.foreground)'),
+    ("HZ695", "shared/volta/mods/arturo/casa.js", 'text_color(temaChiaro(t) ? t.background : t.foreground)', 'text_color(t.background)'),
 ]
 
 VELENI += [  # python

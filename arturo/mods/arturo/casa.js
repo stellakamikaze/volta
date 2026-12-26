@@ -160,9 +160,10 @@ export class Casa {
       }
       const img = immagine(tt.chiave, this.arrivate);
       if (img) return image(img).w(w).h(h);
-      // 30: le iniziali fanno da immagine, fuori dalla scala del testo
+      // 30: le iniziali fanno da immagine, fuori dalla scala del testo. La tinta è scura nei due temi: col tema chiaro il
+      // colore chiaro è quello dello sfondo (#7885)
       return v_flex().w(w).h(h).items_center().justify_center().bg(tinta(tt.chiave))
-        .child(div().font_family("Arturo Archivo").text_size(30).text_color(t.foreground).opacity(0.85).child(iniziali(tt.titolo)));
+        .child(div().font_family("Arturo Archivo").text_size(30).text_color(temaChiaro(t) ? t.background : t.foreground).opacity(0.85).child(iniziali(tt.titolo)));
     };
 
     // Il cerchio di spunta nell'angolo della tessera (#6681): si vede sotto il puntatore, e su ogni tessera quando
