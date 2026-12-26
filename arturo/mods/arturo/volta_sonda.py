@@ -25,7 +25,7 @@ distribuire (#5172, 10/11/2026).
       trascrizione. respawn (Riavvia) accende prima il servizio di Claude su MACCHINA, come nasci: il
       processo nuovo nasce da lì (#5215). stop, rm e logs non fanno nascere processi e non lo toccano.
       rm e respawn, e stop con --congedo, passano dal controllo fresco sulla macchina (PRIMA, #5636):
-      un rifiuto stampa {errore, rifiutata, viva}. congeda e inizia fermano col controllo del congedo.
+      un rifiuto stampa {errore, rifiutata, viva}. congeda ferma col controllo del congedo, inizia con quello di rispondi.
   python3 volta_sonda.py congeda MACCHINA ID SESSIONID [--cartella DIR] [--auto]
       il primo tempo della chiusura di una sessione (12/11/2026): claude stop ID, poi la stessa
       conversazione ripresa in background col solo /fine (claude --bg --resume SESSIONID, senza
@@ -3195,7 +3195,7 @@ CLAUDE_FUORI_PATH = CLAUDE_FUORI_PATH.replace("#CLAUDE#", CERCA_CLAUDE.strip())
 #   congedo  (lo stop del congedo) solo se nessuna scheda la aggancia ancora;
 #   congedo-auto (lo stop della chiusura automatica, #7506) come congedo, e in più mai se la sessione è già
 #            fermata, lavora, aspetta, o se l'elenco non si legge;
-#   risposta (lo stop della risposta della Coda, #5721) solo se nessuna scheda la aggancia e la sessione
+#   risposta (lo stop della risposta della Coda, #5721, e di /inizio dopo Cambia progetto) solo se nessuna scheda la aggancia e la sessione
 #            non lavora e non aspetta in un dialogo: lo stop perderebbe il lavoro o la domanda aperta.
 # Un elenco che non si legge ferma rm e respawn; un elenco di processi che non si legge non ferma niente.
 # Il rifiuto esce con codice RIFIUTO e una riga "volta-prima {json}" su stderr: {"motivo", "viva"}.
@@ -3617,12 +3617,13 @@ def inizia(nome, sid_lavoro, session_id, slug, cartella=None):
     """Una sessione in background spostata in un altro progetto riparte da /inizio di quel progetto
     (#5465, 12/11/2026). Come il congedo: claude stop, poi la stessa conversazione ripresa
     col solo /inizio. Volta lo chiede solo a sessione ferma e senza una scheda che la mostri: con la
-    scheda aperta scrive /inizio lì dentro."""
+    scheda aperta scrive /inizio lì dentro. L'elenco di Volta può essere vecchio: se intanto è partito un turno, il
+    controllo di PRIMA (regola risposta) rifiuta, e il cambio resta in attesa della prossima volta che è ferma (#7885)."""
     if not ID.fullmatch(sid_lavoro or "") or not ID.fullmatch(session_id or ""):
         return {"errore": "id di sessione non valido"}
     if not SLUG.fullmatch(slug or ""):
         return {"errore": "il progetto è uno slug: minuscole, numeri e trattini, al più 40 caratteri"}
-    return riprendi_con(nome, sid_lavoro, session_id, "/inizio %s" % slug, cartella)
+    return riprendi_con(nome, sid_lavoro, session_id, "/inizio %s" % slug, cartella, regola="risposta")
 
 
 # La risposta a una sessione in background (#5721). Il tetto lo mette chi scrive (400 la Coda, 1000 la checklist); qui

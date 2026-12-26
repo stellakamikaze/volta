@@ -1402,6 +1402,8 @@ HZ500 installa-herdr.sh con un arturo.json che non si legge (#7026, 25/12/2026):
      traceback, e il file resta com'è; corretto, il rilancio tiene le voci della persona. Lo scrive volta_mod.py.
 HZ640 il popup di "Sposta tutto" non conta le sessioni di una macchina che non risponde (#7885, con node e i moduli veri): prima
      ne offriva cinque, e dopo la conferma la barra diceva "Niente da spostare".
+HZ641 Cambia progetto non ferma un turno partito dopo l'ultima lettura (#7885), con volta_sonda.py vera e un claude finto: una
+     sessione che lavora, che aspetta una risposta o che non si legge resta com'è, senza stop; una ferma o finita riparte.
 HZ608 la testata dice lo stato con le parole e il colore della colonna, e il segno della scheda lo segue (#7862, 26/12/2026,
      con node, volta.js, vista e testata veri): una sessione ferma con una carta aperta, o con un errore, diceva
      "Aspetta un tuo comando" in alto e "Ti aspetta" a sinistra. Una che Herdr vede al lavoro resta al lavoro.
@@ -28762,7 +28764,70 @@ def hz640(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_MACCHINE: dict = {"HZ640": hz640}
+# Un claude finto per i gesti sulle sessioni: `agents` stampa elenco.json, `--bg` accende la sessione, e ogni gesto resta in
+# gesti.txt. Con il file `lento` un gesto dura tre secondi e solo allora scrive in finiti.txt.
+CLAUDE_GESTI = r"""import json, os, sys, time
+casa = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+dove = lambda n: os.path.join(casa, n)
+a = sys.argv[1:]
+if a[:1] == ["agents"]:
+    print(open(dove("elenco.json"), encoding="utf-8").read()); sys.exit(0)
+if a[:1] == ["daemon"]:
+    print("control.sock: reachable"); sys.exit(0)
+with open(dove("gesti.txt"), "a", encoding="utf-8") as fh:
+    fh.write(json.dumps(a) + "\n")
+if a[:1] == ["stop"]:  # come claude vero: l'elenco toglie subito il processo
+    v = json.loads(open(dove("elenco.json"), encoding="utf-8").read())
+    open(dove("elenco.json"), "w", encoding="utf-8").write(json.dumps([{k: x for k, x in v[0].items() if k != "pid"}]))
+if a[:1] == ["--bg"]:
+    v = json.loads(open(dove("elenco.json"), encoding="utf-8").read())
+    open(dove("elenco.json"), "w", encoding="utf-8").write(json.dumps([dict(v[0], pid=7, status="busy")]))
+    print("claude attach " + v[0]["id"])
+if os.path.exists(dove("lento")):
+    time.sleep(3)
+    open(dove("finiti.txt"), "a", encoding="utf-8").write(a[0] + "\n")
+"""
+
+
+def gesto_finto(repo: Path, casa: Path, args: list, sessione: dict | None, agganci: str = "", **env) -> tuple[dict, list]:
+    """`volta_sonda.py ARGS` col claude finto, che elenca `sessione` (None: un elenco che non si legge): (json, gesti)."""
+    if not (casa / "bin").exists():
+        claude_finto_ovunque(casa / "bin", CLAUDE_GESTI)
+        for d in ("app", "conf", "lavoro"):
+            (casa / d).mkdir()
+        (casa / "app" / "arturo.json").write_text(json.dumps({"base": str(casa)}), encoding="utf-8")
+    for n in ("gesti.txt", "finiti.txt"):
+        (casa / n).unlink(missing_ok=True)
+    voce = {"id": "aaaa1111", "sessionId": "aaaa1111-bbbb", "kind": "background", "cwd": str(casa / "lavoro"), **(sessione or {})}
+    (casa / "elenco.json").write_text("rotto" if sessione is None else json.dumps([voce]), encoding="utf-8")
+    (casa / "processi.txt").write_text(agganci, encoding="utf-8")
+    r = subprocess.run([sys.executable, str(repo / "shared/volta/mods/arturo/volta_sonda.py"), *args], capture_output=True, text=True,
+                       encoding="utf-8", timeout=120,
+                       env={**os.environ, "PATH": f"{casa / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}", "HOME": str(casa), "USERPROFILE": str(casa),
+                            "HERDR_APP_HOME": str(casa / "app"), "CLAUDE_CONFIG_DIR": str(casa / "conf"), "PYTHONIOENCODING": "utf-8",
+                            "VOLTA_PROCESSI": str(casa / "processi.txt"), **env})
+    gesti = [json.loads(x) for x in (casa / "gesti.txt").read_text(encoding="utf-8").splitlines()] if (casa / "gesti.txt").exists() else []
+    try:
+        return json.loads(r.stdout.strip().splitlines()[-1]), gesti
+    except (ValueError, IndexError):
+        return {"uscita": (r.stderr or r.stdout).strip()[-200:]}, gesti
+
+
+def hz641(repo: Path, casa: Path) -> str | None:
+    """/inizio di un progetto nuovo non interrompe una sessione che nel frattempo si è rimessa al lavoro (#7885)."""
+    argv = ["inizia", "qui", "aaaa1111", "aaaa1111-bbbb", "due-monti", "--cartella", str(casa / "lavoro")]
+    for nome, s in (("che lavora", {"status": "busy", "pid": 9}), ("che aspetta una risposta", {"status": "waiting", "pid": 9}), ("che non si legge", None)):
+        d, g = gesto_finto(repo, casa, argv, s)
+        if g or not d.get("rifiutata") or d.get("fermata") is not False:
+            return f"Cambia progetto ferma una sessione {nome}: claude riceve {g}, {d}"
+    for nome, s in (("ferma", {"status": "idle", "pid": 999999}), ("a turno finito e ritirata", {"state": "done"}), ("già fermata", {"state": "stopped"})):
+        d, g = gesto_finto(repo, casa, argv, s)
+        if not d.get("ok") or g[:1] != [["stop", "aaaa1111"]] or g[-1][-1] != "/inizio due-monti":
+            return f"una sessione {nome} non riparte più da /inizio del progetto nuovo: claude riceve {g}, {d}"
+    return None
+
+
+PROVE_MACCHINE: dict = {"HZ640": hz640, "HZ641": hz641}
 
 
 # --- revisione, permessi, Direttore, destinatario (HZ660-HZ679)
@@ -30280,7 +30345,7 @@ VELENI = [
     ('HZ89', 'shared/volta/mods/arturo/volta.js', '    const liste = [this.vis()?.sessioni, this.dati?.sessioni];', '    const liste = [this.dati?.sessioni];'),
     ('HZ89', 'shared/volta/mods/arturo/terminali.js', ' &&\n    !(tolti[x.address] && Date.now() - tolti[x.address] < TOLTI_MS));', ');'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '    fermata = azione(nome, "stop", sid_lavoro, congedo=True, regola=regola)', '    fermata = {}'),
-    ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', 'return riprendi_con(nome, sid_lavoro, session_id, "/inizio %s" % slug, cartella)', 'return riprendi_con(nome, sid_lavoro, session_id, PROMPT_CONGEDO, cartella)'),
+    ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', 'return riprendi_con(nome, sid_lavoro, session_id, "/inizio %s" % slug, cartella, regola="risposta")', 'return riprendi_con(nome, sid_lavoro, session_id, PROMPT_CONGEDO, cartella)'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '        nome, prompt, None, cartella, riprendi=session_id, stessa=True, lavoro=sid_lavoro, congedo=unica)', '        nome, prompt, None, cartella, riprendi=session_id, lavoro=sid_lavoro, congedo=unica)'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '    if argv and argv[0] == "inizia":\n', '    if False:\n'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '"chiusa": senza and chiusa_senza(s),', '"chiusa": False,'),
@@ -31389,6 +31454,8 @@ VELENI = [
 VELENI += [  # macchine
     ("HZ640", "shared/volta/mods/arturo/sessioni.js", ", ...(s.vecchia ? { vecchia: true } : {}) } : null);", " } : null);"),
     ("HZ640", "shared/volta/mods/arturo/sessioni.js", "(s.vecchia ? { vecchia: true } : {}) } : null);", "{ vecchia: true } } : null);"),
+    ("HZ641", "shared/volta/mods/arturo/volta_sonda.py", '"/inizio %s" % slug, cartella, regola="risposta")', '"/inizio %s" % slug, cartella)'),
+    ("HZ641", "shared/volta/mods/arturo/volta_sonda.py", '"/inizio %s" % slug, cartella, regola="risposta")', '"/inizio %s" % slug, cartella, regola="rm")'),
 ]
 
 VELENI += [  # permessi
