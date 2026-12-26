@@ -4,7 +4,7 @@
 // mette sulla classe.
 
 import { appesa, lascia, tettoDi } from "./tetti.js";
-import { canaleRisposta, gestoCoda, gestoPermesso, giudiceDaRimettere, giudiceDopo, rigaRisposta, scriviA, statoGiudice, testoPerSessione, testoPiano } from "./coda-logica.js";
+import { canaleRisposta, gestoCoda, gestoPermesso, giudiceDaRimettere, giudiceDopo, improntaCarta, rigaRisposta, scriviA, statoGiudice, testoPerSessione, testoPiano } from "./coda-logica.js";
 import { checklistMandata, chiave, dopoRisposta, titolo, vociRipartenza } from "./sessioni.js";
 import { apriChecklist } from "./checklist.js";
 import { esito } from "./config.js";
@@ -13,6 +13,9 @@ import { registra } from "./registro.js";
 import { giudiceSu, registraRisposta, rispondiPermesso, rispondiSessione, scartaCarta, schedeRisposta } from "./risposte.js";
 import { notify, setShared, shared } from "herdr";
 import { terminale } from "./casa.js";
+
+// La carta non è più quella che la persona aveva davanti: la risposta non parte (improntaCarta, #7885).
+const CAMBIATA = { title: "La richiesta è cambiata", body: "La sessione adesso chiede un'altra cosa: leggila nel Direttore e rispondi di nuovo.", level: "warning" };
 
 // I metodi di Volta (volta.js) staccati qui; volta.js li mette sulla classe con Object.assign.
 export const giudice = {
@@ -29,9 +32,16 @@ export const giudice = {
     if (!mm.length) return notify({ title: "Non so chi decide i permessi", body: "Nessuna macchina lo dice: aggiorna Volta.", level: "warning" });
     const fuori = (this.dati?.macchine ?? []).filter((m) => m.irraggiungibile);
     const mio = (this.giudicando = Date.now());
+    // la scelta nuova ferma il recupero di quella vecchia (rimettiGiudice, #7885)
+    this.giudiceScelta = (this.giudiceScelta ?? 0) + 1;
+    const vecchia = this.giudiceInVolo;
     cx.spawn(async (cx) => {
       try {
-        const ee = await Promise.all(mm.map((m) => giudiceSu(m.questa ? "qui" : m.host, stato)));
+        const ee = await Promise.all(mm.map(async (m) => {
+          // una scrittura vecchia già partita su questa macchina finisce prima, o arriverebbe dopo e varrebbe lei
+          if (vecchia?.host === m.host) await vecchia.fine;
+          return giudiceSu(m.questa ? "qui" : m.host, stato);
+        }));
         const nuovo = new Map(mm.map((m, i) => [m.host, ee[i]?.giudice]));
         this.dati = { ...this.dati, macchine: (this.dati?.macchine ?? []).map((m) => (nuovo.get(m.host) ? { ...m, giudice: nuovo.get(m.host) } : m)) };
         const ko = mm.map((m, i) => (ee[i]?.errore ? `${m.macchina ?? m.host}: ${ee[i].errore}` : null)).filter(Boolean);
@@ -56,19 +66,29 @@ export const giudice = {
 
   // Il giudice voluto dall'ultimo G, rimesso sulle macchine che allora non rispondevano (giudiceDaRimettere di
   // coda-logica.js). Gira dopo ogni lettura, una volta alla volta; un host che non risponde ancora resta in lista.
+  // Un G nuovo lo ferma prima della macchina dopo (#7885): senza, il recupero riaccendeva il giudice già spento.
   rimettiGiudice(cx) {
-    if (this.rimetto) return;
+    if (this.rimetto || (this.giudicando && !appesa(this.giudicando, tettoDi("giudice")))) return;
     const mio = (this.rimetto = Date.now());
+    const scelta = this.giudiceScelta;
     cx.spawn(async (cx) => {
       try {
-        if (this.giudiceVoluto === undefined) this.giudiceVoluto = await leggiGiudiceVoluto();
+        if (this.giudiceVoluto === undefined) {
+          const letto = await leggiGiudiceVoluto();
+          if (this.giudiceVoluto === undefined) this.giudiceVoluto = letto;
+        }
+        if (this.giudiceScelta !== scelta) return;
         const v = this.giudiceVoluto;
         if (!v?.mancanti?.length) return;
         const { applica, resta } = giudiceDaRimettere(v, this.dati?.macchine);
         const ancora = [...resta];
         for (const h of applica) {
           const m = (this.dati?.macchine ?? []).find((x) => x.host === h);
-          const r = await giudiceSu(m?.questa ? "qui" : h, v.stato);
+          const fine = giudiceSu(m?.questa ? "qui" : h, v.stato);
+          this.giudiceInVolo = { host: h, fine };
+          const r = await fine;
+          this.giudiceInVolo = null;
+          if (this.giudiceScelta !== scelta) return;
           registra("giudice rimesso", { macchina: h, stato: v.stato, esito: r?.errore ? "errore" : "ok" });
           if (r?.errore) { ancora.push(h); continue; }
           notify({ title: `${m?.macchina ?? nomeMacchina(h)} è tornata`, body: v.stato === "spento" ? "Ho spento il giudice dei permessi anche lì, come avevi chiesto." : "Ho acceso il giudice dei permessi anche lì, come avevi chiesto.", level: "info", timeout: 6000 });
@@ -104,7 +124,9 @@ export const giudice = {
   // che dice il testo; con una scheda qui la risposta si scrive lì; in background la sonda ferma la
   // sessione e la riprende con la risposta. Se non arriva, la sessione si apre come per il dialogo.
   // Ogni risposta va nel registro (volta_carte.py risposta). La carta esce subito dalla Coda.
-  rispondiCoda(k, testo, cx, p = null, riga = false) {
+  // `impronta`: la carta che la persona aveva davanti (improntaCarta). Se intanto la sessione chiede un'altra cosa la
+  // risposta non parte: la chiave macchina:id è la stessa, e un sì dato a un permesso approvava quello dopo (#7885).
+  rispondiCoda(k, testo, cx, p = null, riga = false, impronta = null) {
     const s = this.trovaId(k);
     if (!s || !testo) return;
     const carta = (shared("arturo.coda") ?? []).find((x) => x?.chiave === k);
@@ -112,6 +134,7 @@ export const giudice = {
     // se può partire, mai una sessione che lavora in background (rispondi la fermerebbe a metà turno)
     // una scelta o un gesto su una carta sparita nel frattempo non parte: arriverebbe come testo di chat (#7322)
     if (!carta && !riga) return notify({ title: "Questa carta non c'è più", body: "Il Direttore si rilegge fra poco: scegli di nuovo.", level: "warning" });
+    if (carta && impronta && improntaCarta(carta) !== impronta) return notify(CAMBIATA);
     // la checklist resta in bozza finché la risposta non arriva (dopoRisposta di sessioni.js)
     const esitoChecklist = (ok, errore) => {
       const st = dopoRisposta({ bozze: shared("arturo.checklist.bozze"), mandate: shared("arturo.checklist.mandate"), aperte: shared("arturo.checklist.aperte") },
@@ -135,6 +158,14 @@ export const giudice = {
       this.premi(s, cx);
       notify({ title: perche ? `Scrivi tu in ${titolo(s)}: ${perche}` : `Scrivi in ${titolo(s)}`, body: testoPerSessione(testo), level: perche ? "warning" : "info", timeout: 12000 });
     };
+    // un testo scritto a mano (N su una riga, la checklist) non è una risposta a un permesso, nemmeno se dice "Approva":
+    // il permesso può essere arrivato mentre la persona scriveva (#7885). La carta resta nel Direttore.
+    if (riga && canale === "permesso") {
+      apri("prima c'è un permesso da decidere");
+      esitoChecklist(false, "la sessione aspetta un permesso: decidi lì, poi rimanda");
+      registraRisposta(rigaRisposta(c, testo, canale, "aperta"));
+      return;
+    }
     this.risposte = { ...(this.risposte ?? {}), [k]: Date.now() };
     this.aggiornaCoda();
     if (canale === "permesso") return this.rispondiPermesso(s, c, testo, apri, cx, p);
@@ -191,8 +222,9 @@ export const giudice = {
   // "arturo.coda-gesto-<chiave>-<esadecimale>" (16/11/2026): Già fatto, Scarta, Note o un'opzione col
   // commento di C. gestoCoda() di coda-logica.js dice cosa fa il gesto; Scarta toglie la carta
   // da questa macchina (scartate.json), il resto passa da rispondiCoda.
-  gestoDaCoda(k, gesto, commento, cx) {
+  gestoDaCoda(k, gesto, commento, cx, impronta = null) {
     const c = (shared("arturo.coda") ?? []).find((x) => x?.chiave === k);
+    if (c && impronta && improntaCarta(c) !== impronta) return notify(CAMBIATA);
     const p = gestoCoda(c, gesto, commento);
     if (!p) return notify({ title: c ? "Scrivi la nota prima di Invio" : "Questa carta non c'è più", body: c ? c.domanda : "Il Direttore si rilegge fra poco.", level: "warning" });
     if (p.azione !== "scarta") return this.rispondiCoda(k, p.testo, cx, p);

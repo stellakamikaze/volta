@@ -223,13 +223,13 @@ export class Barra {
     // di ripartire dalla prima riga. Un layout di prima del 15/11 non ha la Coda: lo dice, senza avviso d'errore.
     else if (c === "coda" && senzaCoda(layout())) notify({ title: "Il Direttore non c'è in questa finestra", body: "Questa finestra è di una versione vecchia: aggiorna Volta e riaprila.", level: "warning" });
     else if (c === "coda") { run("layout.select", { stack: STACK, child: CODA }); setShared("arturo.coda.apri", Date.now()); }
-    else if (c === "coda-rispondi") this.volta.rispondiCoda(arg.chiave, decodifica(arg.testo), cx);
+    else if (c === "coda-rispondi") this.volta.rispondiCoda(arg.chiave, decodifica(arg.testo), cx, null, false, arg.impronta);
     else if (c === "coda-riga") this.volta.rispondiCoda(arg.chiave, decodifica(arg.testo), cx, null, true);
     else if (c === "giudice") this.volta.giudice(cx);
     // ⌘⇧S: la checklist della ripartenza (checklist.js); dalla Coda con la chiave della sessione.
     else if (c === "checklist") this.volta.checklist(arg);
     else if (c === "checklist-prova") { const p = leggiProvaChecklist(arg); if (p) setShared("arturo.checklist.prova", { ...p, quando: Date.now() }); }
-    else if (c === "coda-gesto") { const x = leggiGesto(arg.dati); if (x) this.volta.gestoDaCoda(arg.chiave, x.gesto, x.commento, cx); }
+    else if (c === "coda-gesto") { const x = leggiGesto(arg.dati); if (x) this.volta.gestoDaCoda(arg.chiave, x.gesto, x.commento, cx, x.impronta); }
     else if (c === "volta-nuova") this.lungo(c, cx, () => nuovaScheda());
     else if (c === "volta-giro") this.volta.giro(arg, cx);
     else if (c === "volta-aspetta") this.volta.prossimaCheAspetta(cx);

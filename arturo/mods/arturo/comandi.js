@@ -122,8 +122,9 @@ export function instrada(c) {
   if (c === "coda") return { verbo: "coda", arg: null, lungo: false };
   // "giudice": il tasto G dell'Orchestratore, spegne o accende il giudice dei permessi su tutte le macchine.
   if (c === "giudice") return { verbo: "giudice", arg: null, lungo: false };
-  const cr = /^coda-rispondi-([^:]+:[0-9A-Za-z]+)-((?:[0-9a-f]{4})+)$/.exec(c);
-  if (cr) return { verbo: "coda-rispondi", arg: { chiave: cr[1], testo: cr[2] }, lungo: false };
+  // In fondo, se c'è, l'impronta della carta che la persona aveva davanti (improntaCarta, #7885).
+  const cr = /^coda-rispondi-([^:]+:[0-9A-Za-z]+)-((?:[0-9a-f]{4})+)(?:-([0-9a-z]+))?$/.exec(c);
+  if (cr) return { verbo: "coda-rispondi", arg: { chiave: cr[1], testo: cr[2], impronta: cr[3] ?? null }, lungo: false };
   // "coda-riga-<macchina:id>-<esadecimale>": il testo di N sulla riga di una sessione (comandoRiga, #7322).
   const cq = /^coda-riga-([^:]+:[0-9A-Za-z]+)-((?:[0-9a-f]{4})+)$/.exec(c);
   if (cq) return { verbo: "coda-riga", arg: { chiave: cq[1], testo: cq[2] }, lungo: false };

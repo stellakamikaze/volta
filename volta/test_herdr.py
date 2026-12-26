@@ -1406,9 +1406,18 @@ HZ608 la testata dice lo stato con le parole e il colore della colonna, e il seg
 HZ609 "Niente da fare qui" non compare sotto le voci della lista di /inizio (#7862, 26/12/2026, con node e todo.js vero).
 HZ610 la barra di stato dice "Nessuna sessione al lavoro" solo se nessuna lavora e nessuna ti aspetta (26/12/2026, con node e
      testata.js vero): "Nessuna sessione nelle schede" usciva sotto quattro schede aperte e accanto a "4 al lavoro".
+HZ660 il sì dato a un permesso non approva quello arrivato dopo nella stessa sessione (#7885, 26/12/2026, con node, Direttore,
+     barra e giudice.js veri): la chiave macchina:id è la stessa. I tasti aspettano un passo, il comando porta l'impronta
+     della carta e il clic si ferma per un secondo; un permesso solo, che non cambia, si approva con un tasto.
+HZ661 Approva su un file confronta il percorso e non il solo nome (#7885, con node e risposte.js vero): due indice.md di
+     cartelle diverse non si scambiano; relativo, intero, tagliato con "…", a capo, dalla casa e di Windows passano.
+HZ662 "Approva" scritto nella nota della checklist non preme il sì di un permesso (#7885): la sessione si apre, la bozza resta.
 HZ663 ⌘W su una scheda di un'altra macchina dove gira un'altra sessione chiude quella scheda, e la sessione di prima non va in
      congedo (#7885): occupanti() conosceva solo i terminali di questa macchina.
 HZ664 "Chiudi la giornata" scrive /fine nella scheda e nel riquadro davanti al momento del gesto (#7885), mai in un'altra.
+HZ665 il giudice spento dalla persona resta spento anche se il recupero sulle macchine tornate è a metà (#7885).
+HZ666 il Direttore dice quanti caratteri togliere e tiene il testo nel campo (#7885): prima tagliava a 400 o 300 in silenzio.
+HZ667 due prove con lo stesso nome di file si copiano in due immagini (#7885), e una carta nuova rifà la copia.
 """
 from __future__ import annotations
 
@@ -7487,6 +7496,7 @@ def hz132(repo: Path, casa: Path) -> str | None:
     if d["passo"] != [0, 2, 0] or d["davanti"] != [1, 0, 0]:
         return f"il giro delle carte o la carta che resta davanti: {[d['passo'], d['davanti']]}"
     attese = ["immagine", "video", None, "carte/atelier/abc123-s/scatto_1.png", "carte/__x/i/img.jpg", None, None]
+    d["prove"] = [re.sub(r"/[0-9a-z]{8,14}-(?=[^/]+$)", "/", x) if x else x for x in d["prove"]]  # l'impronta davanti al nome: HZ667
     if d["prove"] != attese:
         return f"tipo e copia delle prove (dentro la cartella dell'app, nomi ripuliti): {d['prove']} (atteso {attese})"
     if d["risposta"] != ["coda-rispondi", "atelier:abc123", "sì, procedi è ok"]:
@@ -7522,14 +7532,14 @@ def hz133(repo: Path, casa: Path) -> str | None:
     barra = (mod / "barra.js").read_text(encoding="utf-8")
     for pezzo in ('run("layout.select", { stack: STACK, child: CODA }); setShared("arturo.coda.apri", Date.now());',
                   'else if (c === "coda" && senzaCoda(layout())) notify(',
-                  'else if (c === "coda-rispondi") this.volta.rispondiCoda(arg.chiave, decodifica(arg.testo), cx);'):
+                  'else if (c === "coda-rispondi") this.volta.rispondiCoda(arg.chiave, decodifica(arg.testo), cx, null, false, arg.impronta);'):
         if pezzo not in barra:
             return f"la barra non esegue i comandi della Coda: manca {pezzo[:70]}"
     volta = classe_volta(mod)
     if 'const cc = fondiDoppie(senzaScartate(senzaRisposte(ordineCoda(conCapo(carte(inVista), this.uf)), this.risposte), this.scartate));' not in volta or 'this.scriviSeCambia("arturo.coda", cc);' not in volta:
         return "volta.js non pubblica le carte in ordine in shared arturo.coda"
     coda = (mod / "coda.js").read_text(encoding="utf-8")
-    for pezzo in ('shared("arturo.coda")', 'const a = tastoOrchestra(e.key, c, e.modifiers);', 'run(comandoRisposta(c.chiave, testo));', 'if (a.azione === "esci") return terminale();'):
+    for pezzo in ('shared("arturo.coda")', 'const a = tastoOrchestra(e.key, c, e.modifiers);', 'run(comandoRisposta(c.chiave, testo, undefined, c));', 'if (a.azione === "esci") return terminale();'):
         if pezzo not in coda:
             return f"coda.js non legge le carte o non usa i tasti di sessioni.js: manca {pezzo}"
     return None
@@ -8199,10 +8209,10 @@ def hz143(repo: Path, casa: Path) -> str | None:
             return f"volta.js non esegue i gesti nuovi della Coda: manca {pezzo[:70]}"
     coda = (mod / "coda.js").read_text(encoding="utf-8")
     # dal 22/11/2026 (step 5 del piano del Direttore) i gesti vengono da azioniCarta di coda-logica.js, quieti in fondo
-    for pezzo in ("const a = azioniCarta(c);", "a.quiete.map((v) => this.quieto(", "this.passa(nome, h, cx)", 'if (a.azione === "commenta")', "run(comandoGesto(c.chiave, gesto, commento));"):
+    for pezzo in ("const a = azioniCarta(c);", "a.quiete.map((v) => this.quieto(", "this.passa(nome, h, cx)", 'if (a.azione === "commenta")', "run(comandoGesto(c.chiave, gesto, commento, c));"):
         if pezzo not in coda:
             return f"coda.js non mostra i gesti nuovi o il commento con C: manca {pezzo}"
-    if "this.volta.gestoDaCoda(arg.chiave, x.gesto, x.commento, cx)" not in (mod / "barra.js").read_text(encoding="utf-8") \
+    if "this.volta.gestoDaCoda(arg.chiave, x.gesto, x.commento, cx, x.impronta)" not in (mod / "barra.js").read_text(encoding="utf-8") \
             or '"scartate"]' not in (mod / "risposte.js").read_text(encoding="utf-8"):
         return "barra.js o risposte.js non portano il gesto o le scartate"
     node = shutil.which("node")
@@ -19197,7 +19207,7 @@ def hz211(repo: Path, casa: Path) -> str | None:
     for pezzo, perche in (('      if (c?.vista === "sessione") { if (testo) this.scriviRiga(c.sessione, testo); return; }', "il testo di N non va alla sessione"),
                           ('    run(comandoRiga(sessione, testo));', "N sulla riga non usa il comando della riga (#7322)"),
                           ('      if (campoSpostato(this.scrivo, c)) {', "Invio non controlla che la riga del campo sia ancora quella (#7322)"),
-                          ('    this.scrivo = { gesto, chiave: this.davanti()?.chiave ?? null };', "il campo non ricorda la sua riga (#7322)"),
+                          ('    this.scrivo = { gesto, chiave: c?.chiave ?? null, domanda: improntaDomanda(c) };', "il campo non ricorda la sua riga (#7322)"),
                           ('    if (a.azione === "menu") return this.menu(c);', "M non apre il menu"),
                           ("    run(`arturo.volta-menu-${r.sessione}`);", "il menu non è quello della sessione"),
                           ('  scrivi: ["coda-scrivi", "Scrivi", "N"], stop: ["coda-stop", "Ferma", null],', "la riga di sessione non ha Scrivi"),
@@ -28747,6 +28757,205 @@ PROVE_MACCHINE: dict = {}
 # --- revisione, permessi, Direttore, destinatario (HZ660-HZ679)
 
 
+PROVA_PERMESSO_DOPO = r"""
+import { G, cx, passa } from "./finto.js";
+const { Coda } = await import("./coda.js");
+const { Volta } = await import("./volta.js");
+const { Barra } = await import("./barra.js");
+const { instrada } = await import("./comandi.js");
+const { carte } = await import("./coda-logica.js");
+const sess = (domanda, quando, piu = {}) => ({ id: "aaaa1111", sessionId: "aaaa1111-s", host: "qui", macchina: "Questa", questa: true, tipo: "background", stato: "aspetta",
+  nome: "Orto", progetto: "orto", attach: ["claude", "attach", "aaaa1111"], carta: { tipo: "permesso", quando, domanda, opzioni: [], raccomandazione: "" }, ...piu });
+const ora = G.ora / 1000;
+const A = sess("Bash: ls /orto", ora - 90), B = sess("Bash: rm -rf /orto", ora - 30), minima = sess("", 0, { carta: null, aspetta: "permission prompt" });
+const mostra = (s) => { G.shared["arturo.coda"] = JSON.parse(JSON.stringify(carte([s]))); };
+G.shared["arturo.orchestra"] = { righe: [] };
+const nuova = async (s) => {
+  G.fatti = []; G.avvisi = []; G.sveglie = [];
+  mostra(s);
+  const c = new Coda();
+  c.init({}, cx); c.scroll = { scroll_to_item() {} };
+  c.render(cx); await passa(5000);
+  return c;
+};
+const premi = (c, key) => c.tasto({ key }, c.davanti(), 1, cx);
+const partiti = () => G.fatti.map((x) => x[0]).filter((x) => x.startsWith("arturo.coda-"));
+// la barra riceve il comando con la carta `s` nel Direttore: cosa arriva al dialogo del permesso
+const arriva = async (cmd, s) => {
+  mostra(s); G.avvisi = [];
+  const dati = [];
+  const v = Object.assign(Object.create(Volta.prototype), { dati: { sessioni: [s], macchine: [] }, aggiornaCoda() {}, premi() {}, rispondiPermesso: (_s, c, testo) => dati.push([c.domanda, testo]) });
+  const b = Object.assign(Object.create(Barra.prototype), { volta: v });
+  b.comando(instrada(cmd.replace(/^arturo\./, "")), cx);
+  return { dati, avviso: G.avvisi.map((a) => a.title) };
+};
+const out = {};
+let c = await nuova(A);
+premi(c, "1");
+out.normale = await arriva(partiti()[0], A);
+out.corsa = await arriva(partiti()[0], B);
+c = await nuova(A);
+mostra(B); c.render(cx); await passa(5000);
+premi(c, "1");
+out.cambiata = [partiti().length, G.avvisi.map((a) => a.title)];
+premi(c, "down"); premi(c, "1");
+out.dopo = (await arriva(partiti()[0], B)).dati;
+// il clic partito mentre la carta cambia
+c = await nuova(A);
+mostra(B); c.render(cx); await passa(200);
+c.rispondi(c.davanti(), "Approva");
+out.clic = partiti().length;
+await passa(2000); c.rispondi(c.davanti(), "Approva");
+out.clicDopo = partiti().length;
+// il giudice sta decidendo: la carta minima diventa il permesso, e 1 vale subito
+c = await nuova(minima);
+mostra(A); c.render(cx); await passa(2000);
+premi(c, "1");
+out.minima = partiti().length;
+// la stessa carta riletta più volte non ferma niente
+c = await nuova(A);
+for (let i = 0; i < 3; i++) { mostra(A); c.render(cx); }
+premi(c, "1");
+out.riletta = partiti().length;
+// la nota scritta per la domanda di prima
+const scelta = (domanda, quando) => sess("", 0, { stato: "ferma", chi: "claude", carta: { tipo: "scelta", quando, domanda, opzioni: ["a", "b"], raccomandazione: "" } });
+c = await nuova(scelta("Quale vaso?", ora - 90));
+c.apriCampo("Note"); c.input.v = "quello grande";
+mostra(scelta("Cancello l'orto?", ora - 30)); c.render(cx); await passa(2000);
+c.input.h.submit({}, cx);
+out.nota = [partiti().length, c.input.v];
+console.log(JSON.stringify(out));
+process.exit(0);
+"""
+
+
+def hz660(repo: Path, casa: Path) -> str | None:
+    """Il sì dato a un permesso non approva quello arrivato dopo nella stessa sessione (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_PERMESSO_DOPO)
+    if d is None:
+        return motivo
+    if d["normale"] != {"dati": [["Bash: ls /orto", "Approva"]], "avviso": []}:
+        return f"un permesso solo, che non cambia: Approva non arriva al dialogo: {d['normale']}"
+    if d["cambiata"][0]:
+        return "la carta passa da un permesso all'altro senza un tasto, e 1 approva quello nuovo"
+    if d["corsa"]["dati"]:
+        return f"il sì partito per il permesso di prima approva quello nuovo: {d['corsa']['dati']}"
+    if d["cambiata"][1] != ["La riga è cambiata"] or d["corsa"]["avviso"] != ["La richiesta è cambiata"]:
+        return f"una risposta fermata non dice perché: {d['cambiata']} {d['corsa']}"
+    if d["dopo"] != [["Bash: rm -rf /orto", "Approva"]]:
+        return f"dopo una freccia il permesso nuovo non si approva: {d['dopo']}"
+    if [d["clic"], d["clicDopo"]] != [0, 1]:
+        return f"il clic mentre la carta cambia, e quello dopo due secondi: {[d['clic'], d['clicDopo']]}, atteso [0, 1]"
+    if [d["minima"], d["riletta"]] != [1, 1]:
+        return f"il caso normale chiede un tasto in più (il giudice ha appena deciso, la stessa carta riletta): {[d['minima'], d['riletta']]}"
+    if d["nota"] != [0, "quello grande"]:
+        return f"la nota scritta per la domanda di prima parte per quella nuova, o si perde: {d['nota']}"
+    return None
+
+
+PROVA_FILE_OMONIMI = r"""
+import { G } from "./finto.js";
+import { readFileSync } from "node:fs";
+const { impostaDormi } = await import("./registro.js");
+const { rispondiPermesso } = await import("./risposte.js");
+impostaDormi(async () => {});
+G.f.panes = () => [{ tab: "tb1", terminal: "t1" }];
+G.f.terminals = () => [{ address: "t1", state: "live", argv: ["claude", "attach", "aaaa1111"] }];
+const riga = "─".repeat(40), tratti = "╌".repeat(40);
+const schermo = (tipo, testa, nome) => [riga, ` ${tipo}`, ...testa.map((r) => ` ${r}`), tratti, "  1 ciao", tratti,
+  ` Do you want to make this edit to ${nome}?`, " ❯ 1. Yes", "   2. Yes, allow all edits during this session", "   3. No", "", " Esc to cancel · Tab to amend"].join("\n");
+const tasti = async (domanda, testa, dove, tipo = "Edit file", nome = domanda.split("/").pop()) => {
+  const premuti = [];
+  let visto = 0;
+  G.f.hc = async (a) => {
+    if (a[0] === "keys") { premuti.push(a[2]); return { code: 0, stdout: "" }; }
+    if (a[0] === "read") return { code: 0, stdout: visto++ ? "" : schermo(tipo, testa, nome) };
+    return { code: 0, stdout: JSON.stringify({ state: "live", argv: ["claude", "attach", "aaaa1111"], pid: 1, foreground: { pid: 2, argv: ["claude", "attach", "aaaa1111"] } }) };
+  };
+  const s = { id: "aaaa1111", sessionId: "aaaa1111-s", host: "qui", tipo: "background", attach: ["claude", "attach", "aaaa1111"], ...dove };
+  const r = await rispondiPermesso(s, { tipo: "permesso", domanda }, "si");
+  return premuti.length ? premuti.join() : String(r.errore).split(":")[0];
+};
+const orto = { cartella: "/u/orto", lavoraIn: "/u/orto" }, lunga = "/u/orto/un-percorso-molto-lungo/che-non-entra/nella-scheda/indice.md";
+console.log(JSON.stringify({
+  no: {
+    "un altro progetto": await tasti("Edit: /u/orto/indice.md", ["../melo/indice.md"], orto),
+    "la radice al posto della sottocartella": await tasti("Edit: /u/orto/vasi/indice.md", ["indice.md"], orto),
+    "la sottocartella al posto della radice": await tasti("Edit: /u/orto/indice.md", ["vasi/indice.md"], orto),
+    "indice.md.bak": await tasti("Edit: /u/orto/indice.md", ["indice.md.bak"], orto),
+    "tagliato, un'altra cartella": await tasti(`Edit: ${lunga}`, ["…che-non-entra/nel-campo/indice.md"], orto),
+    "il solo nome, senza sapere la cartella": await tasti("Edit: /u/orto/indice.md", ["indice.md"], {}),
+  },
+  si: {
+    "relativo": await tasti("Edit: /u/orto/vasi/indice.md", ["vasi/indice.md"], orto),
+    "nella cartella": await tasti("Edit: /u/orto/indice.md", ["indice.md"], orto),
+    "un'altra cartella": await tasti("Edit: /u/melo/indice.md", ["../melo/indice.md"], orto),
+    "intero": await tasti("Edit: /u/orto/indice.md", ["/u/orto/indice.md"], {}),
+    "tagliato all'inizio": await tasti(`Edit: ${lunga}`, ["…che-non-entra/nella-scheda/indice.md"], orto),
+    "tagliato in mezzo": await tasti(`Edit: ${lunga}`, ["un-percorso-mol…nella-scheda/indice.md"], orto),
+    "a capo": await tasti(`Edit: ${lunga}`, ["un-percorso-molto-lungo/che-non-", "entra/nella-scheda/indice.md"], orto),
+    "dalla casa": await tasti("Edit: /Users/tizia/.claude/settings.json", ["~/.claude/settings.json"], orto),
+    "in una sottocartella dopo cd": await tasti("Edit: /u/orto/vasi/indice.md", ["indice.md"], { cartella: "/u/orto", lavoraIn: "/u/orto/vasi" }),
+    "con spazi": await tasti("Edit: /u/orto/i miei vasi/indice uno.md", ["i miei vasi/indice uno.md"], orto),
+    "tmp del Mac": await tasti("Write: /tmp/prova/quattro.txt", ["../../../tmp/prova/quattro.txt"], { cartella: "/private/tmp/orto" }, "Create file"),
+    "Windows": await tasti("Edit: C:\\orto\\vasi\\indice.md", ["vasi\\indice.md"], { cartella: "C:\\orto" }, "Edit file", "indice.md"),
+  },
+}));
+process.exit(0);
+"""
+
+
+def hz661(repo: Path, casa: Path) -> str | None:
+    """Approva su un file guarda il percorso, non il solo nome, anche quando il dialogo lo accorcia (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_FILE_OMONIMI)
+    if d is None:
+        return motivo
+    storti = [k for k, v in d["no"].items() if v != "il dialogo nella scheda chiede un'altra cosa"]
+    if storti:
+        return f"la carta di un file approva il dialogo di un altro con lo stesso nome: {', '.join(storti)}"
+    fermi = {k: v for k, v in d["si"].items() if v != "1"}
+    return f"lo stesso file, scritto in un altro modo dal dialogo, non si approva più: {fermi}" if fermi else None
+
+
+PROVA_NOTA_PERMESSO = r"""
+import { G, cx, passa } from "./finto.js";
+const { Volta } = await import("./volta.js");
+const { carte } = await import("./coda-logica.js");
+const s = { id: "aaaa1111", sessionId: "aaaa1111-s", host: "qui", macchina: "Questa", questa: true, tipo: "background", stato: "aspetta", nome: "Orto", progetto: "orto",
+  attach: ["claude", "attach", "aaaa1111"], carta: { tipo: "permesso", quando: 1000, domanda: "Bash: rm -rf /orto", opzioni: [], raccomandazione: "" } };
+const giro = async (testo, riga) => {
+  G.shared["arturo.coda"] = carte([s]);
+  G.shared["arturo.checklist.mandate"] = { "aaaa1111-s": 5 };
+  G.shared["arturo.checklist.bozze"] = { "aaaa1111-s": { quando: 5, inviata: true, testo } };
+  G.avvisi = [];
+  const dati = [], aperte = [];
+  const v = Object.assign(Object.create(Volta.prototype), { dati: { sessioni: [s], macchine: [] }, aggiornaCoda() {}, premi: (x) => aperte.push(x.id), rispondiPermesso: (_s, _c, t) => dati.push(t) });
+  v.rispondiCoda("qui:aaaa1111", testo, cx, null, riga);
+  await passa(100);
+  return { dati, aperte, nascosta: Boolean(v.risposte?.["qui:aaaa1111"]), bozza: G.shared["arturo.checklist.bozze"]?.["aaaa1111-s"] ?? null, avviso: G.avvisi.map((a) => a.title) };
+};
+console.log(JSON.stringify({ checklist: await giro("Approva", true), direttore: await giro("Approva", false) }));
+process.exit(0);
+"""
+
+
+def hz662(repo: Path, casa: Path) -> str | None:
+    """"Approva" scritto nella nota della checklist non preme il sì di un permesso (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_NOTA_PERMESSO)
+    if d is None:
+        return motivo
+    v = d["checklist"]
+    if v["dati"]:
+        return f"il testo scritto a mano vale come risposta al permesso: {v['dati']}"
+    if v["aperte"] != ["aaaa1111"] or v["nascosta"] or "permesso" not in " ".join(v["avviso"]):
+        return f"la sessione col permesso non si apre, la sua carta sparisce o l'avviso non lo dice: {v}"
+    if "permesso" not in json.dumps(v["bozza"], ensure_ascii=False):
+        return f"la bozza della checklist non torna alla persona col motivo: {v['bozza']}"
+    if d["direttore"]["dati"] != ["Approva"]:
+        return f"Approva scelto sulla carta non arriva più al permesso: {d['direttore']}"
+    return None
+
+
 PROVA_CHIUDI_REMOTA = r"""
 import { G, cx, passa } from "./finto.js";
 const { Volta } = await import("./volta.js");
@@ -28791,8 +29000,6 @@ def hz663(repo: Path, casa: Path) -> str | None:
     if d["sua"]["chiuse"] != [["aaaa1111", "chiudi"]]:
         return f"⌘W sulla scheda della sessione che aggancia non la chiude più: {d['sua']}"
     return None
-
-
 
 
 PROVA_SCHEDA_DAVANTI = r"""
@@ -28846,7 +29053,130 @@ def hz664(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_PERMESSI: dict = {"HZ663": hz663, "HZ664": hz664}
+PROVA_GIUDICE_SPENTO = r"""
+import { G, cx, passa } from "./finto.js";
+const { Volta } = await import("./volta.js");
+const giro = async (premiDopo, dalFile = false) => {
+  G.sveglie = []; G.avvisi = [];
+  const vecchia = { stato: "acceso", mancanti: ["torre", "melo"] };
+  // al primo giro la scelta di prima si legge dal file, e ci mette mezzo secondo
+  G.f.readTextFile = async (f) => { if (!f.endsWith("giudice.json")) return null; await cx.sleep(500); return JSON.stringify(vecchia); };
+  const stato = { torre: "spento", melo: "spento", qui: "acceso" }, scritte = [];
+  // ogni scrittura su un'altra macchina ci mette cinque secondi, e vale quando arriva
+  G.f.exec = async (_py, a) => {
+    const i = a.indexOf("giudice", 1);
+    if (i < 0 || !["acceso", "spento"].includes(a.at(-1))) return { code: 0, stdout: "{}" };
+    const [host, v] = a.slice(-2);
+    scritte.push(`${host} ${v}`);
+    if (host !== "qui") await cx.sleep(host === "torre" && scritte.length < 2 ? 5000 : 100);
+    stato[host] = v;
+    return { code: 0, stdout: JSON.stringify({ ok: true, giudice: v }) };
+  };
+  const macchine = ["qui", "torre", "melo"].map((h) => ({ host: h, macchina: h, questa: h === "qui", giudice: stato[h] }));
+  const v = Object.assign(Object.create(Volta.prototype), { dati: { sessioni: [], macchine }, giudiceVoluto: dalFile ? undefined : vecchia, aggiornaCoda() {}, aggiorna() {} });
+  v.rimettiGiudice(cx);
+  if (premiDopo != null) { await passa(premiDopo); v.giudice(cx); await passa(20); v.rimettiGiudice(cx); }
+  await passa(30000);
+  v.rimettiGiudice(cx);
+  await passa(30000);
+  return { stato, visto: v.dati.macchine.map((m) => m.giudice), voluto: v.giudiceVoluto, scritte };
+};
+console.log(JSON.stringify({ solo: await giro(null), spento: await giro(1000), lettura: await giro(450, true) }));
+process.exit(0);
+"""
+
+
+def hz665(repo: Path, casa: Path) -> str | None:
+    """Il giudice spento dalla persona resta spento anche se il recupero di prima è a metà (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_GIUDICE_SPENTO)
+    if d is None:
+        return motivo
+    tutte = lambda v: {"torre": v, "melo": v, "qui": v}  # noqa: E731
+    for nome in ("spento", "lettura"):
+        v = d[nome]
+        if v["stato"] != tutte("spento") or set(v["visto"]) != {"spento"}:
+            return f"la persona ha spento il giudice e il recupero lo riaccende: {v['stato']}, scritture {v['scritte']}"
+    if d["solo"]["stato"] != tutte("acceso") or d["solo"]["voluto"].get("mancanti"):
+        return f"senza un G nuovo il recupero non rimette il giudice sulle macchine tornate: {d['solo']}"
+    return None
+
+
+PROVA_TESTO_LUNGO = r"""
+import { G, cx, passa } from "./finto.js";
+const { Coda } = await import("./coda.js");
+const { carte, leggiGesto } = await import("./coda-logica.js");
+const { instrada } = await import("./comandi.js");
+const { decodifica } = await import("./sessioni.js");
+const s = { id: "aaaa1111", sessionId: "aaaa1111-s", host: "qui", macchina: "Questa", questa: true, tipo: "background", stato: "ferma", chi: "claude", nome: "Orto", progetto: "orto" };
+const conCarta = { ...s, carta: { tipo: "scelta", quando: G.ora / 1000, domanda: "Quale vaso?", opzioni: ["a", "b"], raccomandazione: "" } };
+const invio = async (carta, testo) => {
+  G.fatti = []; G.avvisi = []; G.sveglie = [];
+  G.shared["arturo.coda"] = carta ? carte([conCarta]) : [];
+  G.shared["arturo.orchestra"] = { righe: carta ? [] : [{ vista: "sessione", chiave: "s:qui:aaaa1111", sessione: "qui:aaaa1111", titolo: "Orto", progetto: "orto", host: "qui", fase: "comando", quando: G.ora, frase: { testo: "", colore: "muted" }, verbi: [] }] };
+  const c = new Coda();
+  c.init({}, cx); c.scroll = { scroll_to_item() {} };
+  c.render(cx); await passa(100);
+  c.apriCampo("Note"); c.input.v = testo;
+  c.input.h.submit({}, cx);
+  const cmd = G.fatti.map((x) => x[0]).find((x) => x.startsWith("arturo.coda-"));
+  const r = cmd ? instrada(cmd.replace(/^arturo\./, "")) : null;
+  return { arriva: !r ? null : (r.verbo === "coda-gesto" ? leggiGesto(r.arg.dati).commento : decodifica(r.arg.testo)).length, resta: c.input.v.length, avviso: G.avvisi.map((a) => a.body).join(" ") };
+};
+console.log(JSON.stringify({ riga: await invio(false, "x".repeat(450)), nota: await invio(true, "x".repeat(301)), rigaGiusta: await invio(false, "x".repeat(400)), notaGiusta: await invio(true, "x".repeat(300)) }));
+process.exit(0);
+"""
+
+
+def hz666(repo: Path, casa: Path) -> str | None:
+    """Il Direttore dice quanti caratteri togliere, e non taglia in silenzio (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_TESTO_LUNGO)
+    if d is None:
+        return motivo
+    for k, lungo, via in (("riga", 450, "50 caratteri"), ("nota", 301, "1 carattere ")):
+        v = d[k]
+        if v["arriva"] is not None or v["resta"] != lungo:
+            return f"{k}: di {lungo} caratteri ne arrivano {v['arriva']} e nel campo ne restano {v['resta']}"
+        if f"Togli {via}" not in v["avviso"]:
+            return f"{k}: l'avviso non dice quanti caratteri togliere: {v['avviso']!r}"
+    if [d["rigaGiusta"]["arriva"], d["notaGiusta"]["arriva"], d["rigaGiusta"]["resta"]] != [400, 300, 0]:
+        return f"un testo che sta nel limite non parte intero: {d['rigaGiusta']} {d['notaGiusta']}"
+    return None
+
+
+PROVA_PROVE_OMONIME = r"""
+import { G, cx, passa } from "./finto.js";
+const { Coda } = await import("./coda.js");
+const { copiaProva } = await import("./coda-logica.js");
+const carta = { chiave: "torre:aaaa1111", host: "torre", id: "aaaa1111", sessionId: "aaaa1111-s", quando: 1000, prove: ["/orto/prima/home.png", "/orto/dopo/home.png"] };
+const copiate = [];
+G.f.exec = async (_py, a) => { if (a.includes("prova")) copiate.push(a.slice(-2)); return { code: 0, stdout: '{"ok": true}' }; };
+const c = new Coda();
+c.init({}, cx);
+c.copiaProve(carta, cx); await passa(10);
+c.copiaProve(carta, cx); await passa(10);
+const lungo = `/orto/${"a".repeat(120)}.png`;
+console.log(JSON.stringify({ copiate, dopo: copiaProva({ ...carta, quando: 2000 }, carta.prove[0]) === copiaProva(carta, carta.prove[0]), uguale: copiaProva({ ...carta }, carta.prove[0]) === copiaProva(carta, carta.prove[0]), lungo: copiaProva(carta, lungo) }));
+process.exit(0);
+"""
+
+
+def hz667(repo: Path, casa: Path) -> str | None:
+    """Due prove con lo stesso nome di file restano due immagini (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_PROVE_OMONIME)
+    if d is None:
+        return motivo
+    if [x[0] for x in d["copiate"]] != ["/orto/prima/home.png", "/orto/dopo/home.png"]:
+        return f"di due prove con lo stesso nome se ne copia una sola, o una si copia due volte: {d['copiate']}"
+    if len({x[1] for x in d["copiate"]}) != 2 or not all(x[1].endswith("home.png") for x in d["copiate"]):
+        return f"due prove diverse finiscono nella stessa copia: {d['copiate']}"
+    if d["dopo"] or not d["uguale"]:
+        return "la stessa prova di una carta nuova mostra la copia vecchia, o la destinazione cambia a ogni disegno"
+    if not d["lungo"].endswith(".png"):
+        return f"un nome lungo perde l'estensione, e l'immagine non si mostra: {d['lungo']}"
+    return None
+
+
+PROVE_PERMESSI: dict = {"HZ660": hz660, "HZ661": hz661, "HZ662": hz662, "HZ663": hz663, "HZ664": hz664, "HZ665": hz665, "HZ666": hz666, "HZ667": hz667}
 
 
 # --- revisione, note, checklist, nuova richiesta, unione (HZ680-HZ699)
@@ -29403,8 +29733,8 @@ VELENI = [
     ("HZ209", "shared/volta/mods/arturo/coda-logica.js", '      ...(rac && c.tipo !== "permesso" ? { raccomandazione: rac, capoRac: true } : {}),', '      ...(rac ? { raccomandazione: rac, capoRac: true } : {}),'),
     ("HZ209", "shared/volta/mods/arturo/coda-logica.js", '  if (c?.tipo === "permesso") return "permesso";\n', ""),
     ("HZ210", "shared/volta/mods/arturo/risposte.js", "  const n = scelta === \"si\" ? d.si : d.no;", "  const n = scelta === \"si\" ? 1 : 3;"),
-    ("HZ210", "shared/volta/mods/arturo/risposte.js", "  if (!permessoCombacia(c, d)) return { errore: \"il dialogo nella scheda chiede un'altra cosa: guarda tu\" };\n", ""),
-    ("HZ210", "shared/volta/mods/arturo/risposte.js", '    if (ancora && permessoCombacia(c, ancora)) return { errore: "il dialogo è ancora lì dopo il tasto" };\n', ""),
+    ("HZ210", "shared/volta/mods/arturo/risposte.js", "  if (!permessoCombacia(c, d, cartelle)) return { errore: \"il dialogo nella scheda chiede un'altra cosa: guarda tu\" };\n", ""),
+    ("HZ210", "shared/volta/mods/arturo/risposte.js", '    if (ancora && permessoCombacia(c, ancora, cartelle)) return { errore: "il dialogo è ancora lì dopo il tasto" };\n', ""),
     ("HZ210", "shared/volta/mods/arturo/risposte.js", '  const k = await hc(["keys", a, String(n)]);', '  const k = await hc(["send", a, String(n)]);'),
     ("HZ210", "shared/volta/mods/arturo/giudice.js", '    if (canale === "permesso") return this.rispondiPermesso(s, c, testo, apri, cx, p);\n', ""),
     ("HZ210", "shared/volta/mods/arturo/giudice.js", "    if (!schedeRisposta(s)) this.premi(s, cx, true);\n", ""),
@@ -30161,7 +30491,7 @@ VELENI = [
     ('HZ132', 'shared/volta/mods/arturo/coda-logica.js', '    return { azione: "rispondi", testo: String(oo[n]), scelta: n + 1, accettata: n === ri };', '    return { azione: "rispondi", testo: String(oo[n]), scelta: n + 1, accettata: true };'),
     ('HZ132', 'shared/volta/mods/arturo/coda-logica.js', '    if (ri >= 0) return { azione: "rispondi", testo: String(oo[ri]), scelta: ri + 1, accettata: true };', '    if (oo.length) return { azione: "rispondi", testo: String(oo[0]), scelta: 1, accettata: true };'),
     ('HZ132', 'shared/volta/mods/arturo/coda-logica.js', "  const pulito = (x) => String(x ?? \"\").replace(/[^0-9A-Za-z._-]+/g, \"_\").replace(/^\\.+/, \"_\").slice(0, 80) || \"_\";", "  const pulito = (x) => String(x ?? \"\");"),
-    ('HZ132', 'shared/volta/mods/arturo/comandi.js', '  const cr = /^coda-rispondi-([^:]+:[0-9A-Za-z]+)-((?:[0-9a-f]{4})+)$/.exec(c);', '  const cr = /^coda-rispondi-([^:]+:[0-9A-Za-z]+)-([0-9a-f]+)-$/.exec(c);'),
+    ('HZ132', 'shared/volta/mods/arturo/comandi.js', '  const cr = /^coda-rispondi-([^:]+:[0-9A-Za-z]+)-((?:[0-9a-f]{4})+)(?:-([0-9a-z]+))?$/.exec(c);', '  const cr = /^coda-rispondi-([^:]+:[0-9A-Za-z]+)-([0-9a-f]+)-$/.exec(c);'),
     ('HZ132', 'shared/volta/mods/arturo/coda-logica.js', '(!x.trim() || /^(link|qui)$/i.test(x.trim()) ? u : x)', '(x)'),
     ('HZ132', 'shared/volta/mods/arturo/coda-logica.js', 'new RegExp(`^\\\\s*${i + 1}[\\\\s.):-]+(?=\\\\S)`)', 'new RegExp(`^\\\\s*\\\\d+[\\\\s.):-]*`)'),
     ('HZ133', 'shared/volta/layouts/arturo.json', '"parte": "coda"', '"parte": "casa"'),
@@ -31468,9 +31798,27 @@ VELENI += [  # macchine
 ]
 
 VELENI += [  # permessi
+    ('HZ660', 'shared/volta/mods/arturo/coda.js', '    if (cartaCambiata(this.vistaPrima, c) && prima === this.chiave) { this.cambiata = true; this.cambiataOra = Date.now(); }\n', ''),
+    ('HZ660', 'shared/volta/mods/arturo/giudice.js', '    if (carta && impronta && improntaCarta(carta) !== impronta) return notify(CAMBIATA);\n', ''),
+    ('HZ660', 'shared/volta/mods/arturo/coda.js', '    run(comandoRisposta(c.chiave, testo, undefined, c));', '    run(comandoRisposta(c.chiave, testo));'),
+    ('HZ660', 'shared/volta/mods/arturo/coda.js', '  rispondi(c, testo) {\n    if (this.fermaClic()) return;\n', '  rispondi(c, testo) {\n'),
+    ('HZ660', 'shared/volta/mods/arturo/coda-logica.js', '\n  && !(prima.minima && !(prima.opzioni ?? []).length) && improntaCarta', '\n  && improntaCarta'),
+    ('HZ660', 'shared/volta/mods/arturo/coda-logica.js', 'export const domandaCambiata = (scrivo, c) => Boolean(scrivo?.domanda) &&', 'export const domandaCambiata = (scrivo, c) => false &&'),
+    ('HZ661', 'shared/volta/mods/arturo/coda-logica.js', '  return cc.some((x) => x.split("/").slice(0, su ? -su : undefined).join("/") === base);', '  return true;'),
+    ('HZ661', 'shared/volta/mods/arturo/coda-logica.js', '  if (!cc.length) return resto.includes("/");', '  if (!cc.length) return true;'),
+    ('HZ661', 'shared/volta/mods/arturo/coda-logica.js', '  if (v.includes("…")) {', '  if (false) {'),
+    ('HZ661', 'shared/volta/mods/arturo/coda-logica.js', '[1, 2, 3, 4].some((n) =>', '[1].some((n) =>'),
+    ('HZ661', 'shared/volta/mods/arturo/risposte.js', '  const cartelle = [s.lavoraIn, s.cartella];', '  const cartelle = [s.cartella];'),
+    ('HZ662', 'shared/volta/mods/arturo/giudice.js', '    if (riga && canale === "permesso") {', '    if (false) {'),
     ('HZ663', 'shared/volta/mods/arturo/aggancio.js', '(s.questa || s.host)) out[', 's.questa) out['),
     ('HZ664', 'shared/volta/mods/arturo/aperture.js', 'const davanti = tab ? schedeDiClaude({ ...s, tabs: [tab] }).filter((x) => !x.a || x.a.tab === tab.id) : [];', 'const davanti = tab ? schedeDiClaude(s).sort((x) => (x.a ? -1 : 1)) : [];'),
     ('HZ664', 'shared/volta/mods/arturo/aperture.js', 'davanti.find((x) => x.terminale.address === fuoco) ?? davanti[0]', 'davanti.find((x) => x.a) ?? davanti[0]'),
+    ('HZ665', 'shared/volta/mods/arturo/giudice.js', '          if (this.giudiceScelta !== scelta) return;\n          registra(', '          registra('),
+    ('HZ665', 'shared/volta/mods/arturo/giudice.js', '          if (vecchia?.host === m.host) await vecchia.fine;\n', ''),
+    ('HZ665', 'shared/volta/mods/arturo/giudice.js', '        if (this.giudiceScelta !== scelta) return;\n        const v =', '        const v ='),
+    ('HZ666', 'shared/volta/mods/arturo/coda.js', '      if (via) {', '      if (false) {'),
+    ('HZ667', 'shared/volta/mods/arturo/coda-logica.js', 'impronta([String(p), c?.quando ?? 0])', 'impronta([c?.quando ?? 0])'),
+    ('HZ667', 'shared/volta/mods/arturo/coda-logica.js', 'impronta([String(p), c?.quando ?? 0])', 'impronta([String(p)])'),
 ]
 
 VELENI += [  # dialoghi
