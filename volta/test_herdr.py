@@ -30602,6 +30602,12 @@ manda();
 scegli(2);
 await passa(4000);
 out.cambiata = bottone();
+// Manda premuto appena chiuso il tutto schermo, prima che il pannello riprenda la vista
+G.shared["arturo.scheda.torna"] = { chiave: p.mia(), vista: p.vista, sel: p.sel, mandata: null, mando: null, quando: Date.now() };
+manda();
+await passa(4000);
+out.dopoPiena = bottone();
+await passa(4000);
 // la sessione non c'è più: nessuno risponde
 volta.dati.sessioni = [];
 manda();
@@ -30628,6 +30634,8 @@ def hz693(repo: Path, casa: Path) -> str | None:
         return f"un messaggio arrivato non si dice: {d['arrivata']}"
     if d["cambiata"] != "Manda ad Arturo · 2":
         return f"le scelte cambiate dopo Manda risultano mandate: {d['cambiata']!r}"
+    if d["dopoPiena"] != "Mandata · Manda di nuovo":
+        return f"Manda subito dopo il tutto schermo perde il suo esito: {d['dopoPiena']!r}"
     if d["muta"] != "Mando…" or d["scaduta"] != ["Riprova · 2", True]:
         return f"senza risposta la scheda resta su Mando per sempre, o si dà per mandata: {d['muta']!r}, {d['scaduta']}"
     return None
@@ -33583,6 +33591,7 @@ VELENI += [  # permessi
 ]
 
 VELENI += [  # dialoghi
+    ("HZ693", "shared/volta/mods/arturo/schedaui.js", "    if (!this.piena) this.riprendi(cx);\n", ""),
     ("HZ680", "shared/volta/mods/arturo/operazioni.js", 'const mosso = p !== slug(perdente) ? perdente : v !== slug(vincitore) ? vincitore : null;', 'const mosso = v !== slug(vincitore) ? vincitore : null;'),
     ("HZ680", "shared/volta/mods/arturo/operazioni.js", 'const mosso = p !== slug(perdente) ? perdente : v !== slug(vincitore) ? vincitore : null;', 'const mosso = p !== slug(perdente) ? perdente : null;'),
     ("HZ682", "shared/volta/mods/arturo/compito-logica.js", '? `nuovo--${riga.slug}`', '? `nuovo-${riga.slug}`'),

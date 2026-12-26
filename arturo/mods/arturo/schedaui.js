@@ -204,6 +204,8 @@ export class Laterale {
   testoMessaggio() { return messaggio(this.scheda, this.scelte(), this.note); }
 
   manda(cx) {
+    // il ritorno dal tutto schermo arriva fino a TORNA_MS dopo: preso qui, non cancella l'esito di questo invio (#7885)
+    if (!this.piena) this.riprendi(cx);
     if (!this.scheda) return;
     const testo = this.testoMessaggio();
     // un doppio clic manda una volta sola; dopo si può rimandare, perché l'invio può fallire (lo dice esito())
