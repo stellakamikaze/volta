@@ -1445,7 +1445,7 @@ HZ710 volta_esempio.py (Nuovo progetto, #6982, 26/12/2026): da un database descr
 HZ711 Nuovo progetto chiede dove tenere le cose da fare (#6982, 26/12/2026, con node e il dialogo vero): la domanda una volta sola,
      poi la riga; con una fonte solo la riga; senza bin/dove_task.py il dialogo di prima. Un database vale solo dopo il sì
      sull'esempio, e la descrizione cambiata toglie il sì. La scelta si salva prima del progetto; un rifiuto si dice una volta.
-HZ712 dopo Crea con un database approvato nasce la sessione "Collega il database" (#6982, 27/12/2026, con node, dialogo, barra e
+HZ712 dopo Crea con un database approvato nasce la sessione "Collega il database" (#6982, 26/12/2026, con node, dialogo, barra e
      aperture.js veri): una volta sola, solo a progetto creato, su questa macchina, in coda se ne nasce un'altra, con la guida
      dell'Arturo in uso. Senza bin/collega.py il dialogo e la riga restano quelli di prima.
 HZ660 il sì dato a un permesso non approva quello arrivato dopo nella stessa sessione (#7885, 26/12/2026, con node, Direttore,
