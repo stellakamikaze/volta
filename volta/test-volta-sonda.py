@@ -790,7 +790,7 @@ VELENI = [
     ("VS19", S, 't >= min(pieno, FASI["silenzio"])', 't >= FASI["silenzio"]'),
     ("VS20", MOD + "/volta_sposta.py", ' and g(repo, "cat-file", "-e", gi["testa"] + "^{commit}")[0] != 0:', ":"),
     ("VS20", MOD + "/volta_sposta.py", "(segnate or righe[-1:] or", "(righe[-1:] or"),
-    ("VS18", MOD + "/volta_sposta.py", "cartella, ultima, arrivata):", "cartella, ultima):"),
+    ("VS18", MOD + "/volta_sposta.py", "cartella, ultima, arrivata) if", "cartella, ultima) if"),
     ("VS18", MOD + "/volta_sposta.py", "if any(altrove(c) for c in giro):", "if giro:"),
     ("VS18", MOD + "/volta_sposta.py", 'c.replace("\\\\", "/").split("/") if x]', 'c.split("/") if x]'),
     ("VS18", MOD + "/volta_sposta.py", "        elif os.path.realpath(c) != os.path.realpath(base):\n            arrivata = c\n", ""),

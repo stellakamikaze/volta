@@ -189,9 +189,12 @@ if rel is None:
 # Il lavoro git sta dove la sessione era all'ultimo messaggio: una sessione nata nella base ed entrata in un
 # worktree (EnterWorktree, cd) tiene la trascrizione e la cartella di claude agents nella base, ma l'ultimo
 # cwd della trascrizione è il worktree (provato il 13/11/2026, #5500).
+DI_LATO = re.compile(r'"isSidechain":\s*true')  # la riga di un subagente: può lavorare in un worktree suo
 giro = []
 with open(tr, encoding="utf-8", errors="replace") as fh:
     for riga in fh:
+        if DI_LATO.search(riga):
+            continue
         for m in re.finditer(r'"cwd":\s*"((?:[^"\\]|\\.)*)"', riga):
             c = json.loads('"%s"' % m.group(1))
             if not giro or giro[-1] != c:
@@ -219,16 +222,23 @@ if any(altrove(c) for c in giro):
             arrivata = c
         if arrivata:
             break
-dove_git = None
-for c in (os.path.normpath(os.path.abspath(a["cartella"])), cartella, ultima, arrivata):
-    if c and os.path.isdir(c) and relativo(c) is not None and g(c, "rev-parse", "--is-inside-work-tree")[0] == 0:
-        dove_git = c
-        break
+def in_git(c):
+    return bool(c) and os.path.isdir(c) and relativo(c) is not None and g(c, "rev-parse", "--is-inside-work-tree")[0] == 0
+def radici(c):
+    # la copia di lavoro di c e la cartella .git del suo repository, la stessa per ogni worktree
+    top = os.path.normpath(g(c, "rev-parse", "--show-toplevel")[1])
+    # senza --path-format=absolute, che un git prima della 2.31 non capisce e ripete nell'uscita (#6897)
+    return top, os.path.normpath(os.path.join(top, g(top, "rev-parse", "--git-common-dir")[1]))
+dove_git = next((c for c in (os.path.normpath(os.path.abspath(a["cartella"])), cartella, ultima, arrivata) if in_git(c)), None)
+if dove_git and in_git(ultima):
+    # Nata nel repository ed entrata in un suo worktree (#7885): il lavoro sta lì, e partivano le modifiche che la persona
+    # aveva lasciato nel repository. Un altro repository no: può essere un cd di passaggio
+    lato, comune = radici(ultima)
+    if comune != os.path.join(lato, ".git") and os.path.realpath(comune) == os.path.realpath(radici(dove_git)[1]):
+        dove_git = ultima
 git = None
 if dove_git:
-    top = os.path.normpath(g(dove_git, "rev-parse", "--show-toplevel")[1])
-    # senza --path-format=absolute, che un git prima della 2.31 non capisce e ripete nell'uscita (#6897)
-    comune = os.path.normpath(os.path.join(top, g(top, "rev-parse", "--git-common-dir")[1]))
+    top, comune = radici(dove_git)
     principale = os.path.normpath(os.path.dirname(comune)) if comune.endswith(".git") else top
     if relativo(top) is None or relativo(principale) is None:
         esci(errore="il repository di %s non sta nella base dei progetti (%s)" % (dove_git, base))

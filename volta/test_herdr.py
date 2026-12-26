@@ -1416,6 +1416,9 @@ HZ644 uno stop che fallisce ogni volta non nasconde per sempre una sessione viva
 HZ645 un comando di Claude non sopravvive al tempo massimo del gesto (#7885), con volta_sonda.py vera e un claude finto lento:
      scaduto il tempo il gesto dà errore e il comando è finito anche lui. Prima moriva solo il Python in
      mezzo, e Elimina riusciva dopo che Volta l'aveva detta fallita. In tempo passa come prima, qui e su un'altra macchina.
+HZ646 Sposta porta le modifiche del worktree dove la sessione lavora, non quelle del repository dove è nata (#7885), con LEGGI vera
+     e repository veri: vale solo per un worktree dello stesso repository. Un altro repository visitato in fondo, un
+     worktree tolto o quello di un subagente non cambiano la scelta.
 HZ608 la testata dice lo stato con le parole e il colore della colonna, e il segno della scheda lo segue (#7862, 26/12/2026,
      con node, volta.js, vista e testata veri): una sessione ferma con una carta aperta, o con un errore, diceva
      "Aspetta un tuo comando" in alto e "Ti aspetta" a sinistra. Una che Herdr vede al lavoro resta al lavoro.
@@ -29014,7 +29017,69 @@ def hz645(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_MACCHINE: dict = {"HZ640": hz640, "HZ641": hz641, "HZ642": hz642, "HZ643": hz643, "HZ644": hz644, "HZ645": hz645}
+PROVA_LEGGI_WORKTREE = r'''
+import base64, json, os, subprocess, sys
+mod, casa = sys.argv[1], os.path.realpath(sys.argv[2])
+sys.path.insert(0, mod)
+import volta_sposta as vs
+def g(cwd, *a):
+    subprocess.run(["git", "-c", "user.email=banco@prova", "-c", "user.name=banco", *a], cwd=cwd, check=True, capture_output=True)
+base = os.path.join(casa, "progetti")
+env = {**os.environ, "HERDR_APP_HOME": os.path.join(casa, "herdr"), "CLAUDE_CONFIG_DIR": os.path.join(casa, "claude")}
+os.makedirs(env["HERDR_APP_HOME"])
+top, altro = os.path.join(base, "prova"), os.path.join(base, "altro")
+for d in (top, altro):
+    os.makedirs(d)
+    g(d, "init", "-q", "-b", "main")
+    g(d, "commit", "-q", "--allow-empty", "-m", "uno")
+with open(os.path.join(env["HERDR_APP_HOME"], "arturo.json"), "w") as fh:
+    json.dump({"base": base}, fh)
+w = os.path.join(top, ".claude", "worktrees", "w")
+g(top, "worktree", "add", "-q", "-b", "lato", w)
+g(altro, "worktree", "add", "-q", "-b", "lato", altro + "-w")
+os.makedirs(os.path.join(w, "sotto"))
+def leggi(nome, cartella, *cwd):
+    d = os.path.join(env["CLAUDE_CONFIG_DIR"], "projects", "".join(c if c.isalnum() and c.isascii() else "-" for c in cartella))
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, nome + ".jsonl"), "w") as fh:
+        for c in cwd:
+            fh.write(json.dumps({"type": "user", "isSidechain": c.startswith("lato:"), "cwd": c.replace("lato:", "")}) + "\n")
+    arg = base64.b64encode(json.dumps({"cartella": cartella, "sid": nome}).encode()).decode()
+    r = json.loads(subprocess.run([sys.executable, "-c", vs.LEGGI, arg], capture_output=True, text=True, env=env, timeout=60).stdout.strip().splitlines()[-1])
+    gi = r.get("git") or {}
+    return [r.get("rel"), gi.get("top"), gi.get("ramo"), gi.get("worktree"), gi.get("principale")] if not r.get("errore") else r
+print(json.dumps({"dentro": leggi("dentro", top, top, w), "sotto": leggi("sotto", top, top, os.path.join(w, "sotto")),
+                  "principale": leggi("principale", top, top), "altro": leggi("altro", top, top, altro),
+                  "altro_w": leggi("altro-w", top, top, altro + "-w"),
+                  "tolto": leggi("tolto", top, top, w + "-tolto"), "subagente": leggi("subagente", top, top, "lato:" + w),
+                  "nata_li": leggi("nata-li", w, w, top), "base": leggi("base", base, base, w)}))
+'''
+
+
+def hz646(repo: Path, casa: Path) -> str | None:
+    """LEGGI sceglie il worktree dove la sessione è entrata (#7885)."""
+    if not shutil.which("git"):
+        return None
+    r = subprocess.run([sys.executable, "-I", "-c", PROVA_LEGGI_WORKTREE, str(repo / "shared/volta/mods/arturo"), str(casa)], capture_output=True,
+                       text=True, encoding="utf-8", timeout=120)
+    if r.returncode != 0:
+        return f"LEGGI non gira: {(r.stderr or r.stdout).strip()[-300:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    w = ["prova/.claude/worktrees/w", "lato", True, "prova"]
+    for k, perche in (("dentro", "nata nel repository ed entrata in un suo worktree"), ("sotto", "in una sottocartella del worktree")):
+        if d[k] != ["prova", *w]:
+            return f"di una sessione {perche} Sposta porta le modifiche di {d[k]}"
+    for k, perche in (("principale", "rimasta nel repository"), ("altro", "passata in fondo da un altro repository"),
+                      ("altro_w", "passata in fondo dal worktree di un altro repository"),
+                      ("tolto", "uscita da un worktree tolto"), ("subagente", "con un subagente nel worktree")):
+        if d[k] != ["prova", "prova", "main", False, "prova"]:
+            return f"di una sessione {perche} Sposta porta le modifiche di {d[k]}"
+    if d["nata_li"] != ["prova/.claude/worktrees/w", *w] or d["base"] != [".", *w]:
+        return f"una sessione nata nel worktree, o nella base, non porta più il worktree: {d['nata_li']}, {d['base']}"
+    return None
+
+
+PROVE_MACCHINE: dict = {"HZ640": hz640, "HZ641": hz641, "HZ642": hz642, "HZ643": hz643, "HZ644": hz644, "HZ645": hz645, "HZ646": hz646}
 
 
 # --- revisione, permessi, Direttore, destinatario (HZ660-HZ679)
@@ -31659,6 +31724,10 @@ VELENI += [  # macchine
     ("HZ645", "shared/volta/mods/arturo/volta_sonda.py", 'stdin=subprocess.DEVNULL, timeout=t).returncode', 'stdin=subprocess.DEVNULL).returncode'),
     ("HZ645", "shared/volta/mods/arturo/volta_sonda.py", 'PRIMA, regola, verbo, sid, str(tempo - 2)]', 'PRIMA, regola, verbo, sid, "1"]'),
     ("HZ645", "shared/volta/mods/arturo/volta_sonda.py", 'if tempo >= 30 else tempo - 4)', 'if tempo >= 30 else 60)'),
+    ("HZ646", "shared/volta/mods/arturo/volta_sposta.py", "if dove_git and in_git(ultima):", "if False:"),
+    ("HZ646", "shared/volta/mods/arturo/volta_sposta.py", " and os.path.realpath(comune) == os.path.realpath(radici(dove_git)[1]):", ":"),
+    ("HZ646", "shared/volta/mods/arturo/volta_sposta.py", 'if comune != os.path.join(lato, ".git") and', 'if'),
+    ("HZ646", "shared/volta/mods/arturo/volta_sposta.py", "        if DI_LATO.search(riga):\n            continue\n", ""),
 ]
 
 VELENI += [  # permessi
