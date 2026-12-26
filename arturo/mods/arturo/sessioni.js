@@ -1348,14 +1348,19 @@ export function listaChecklist(ripartenza, vista, legati = null) {
 // Le scelte che restano quando la lista si rifà: un task nuovo nel progetto, uno chiuso altrove, una rilettura
 // che cambia l'ordine. `vecchie`: { [n]: { spunta, gesto, nota, aperta } } sulla lista di prima. Una voce si
 // riconosce dall'ID del task, o dal numero se non ne ha; con un'altra sessione, un'altra fonte o un'altra
-// ripartenza non resta niente. Torna le scelte sui numeri della lista nuova.
+// ripartenza non resta niente. Un task del progetto col titolo cambiato può essere un altro (#7885): resta la nota, che la
+// persona rilegge accanto al titolo, e non la casella né il gesto. Torna le scelte sui numeri della lista nuova.
 export function riportaScelte(prima, dopo, vecchie = {}) {
   const out = {};
   if (!prima || !dopo || prima.fonte !== dopo.fonte || prima.sessione !== dopo.sessione || prima.quando !== dopo.quando) return out;
   const chi = (v) => (Number.isInteger(v.id) ? `#${v.id}` : `n${v.n}`);
   const per = new Map();
-  for (const v of (prima.filoni ?? []).flatMap((f) => f?.voci ?? [])) if (vecchie?.[v.n]) per.set(chi(v), vecchie[v.n]);
-  for (const v of (dopo.filoni ?? []).flatMap((f) => f?.voci ?? [])) if (per.has(chi(v))) out[v.n] = per.get(chi(v));
+  for (const v of (prima.filoni ?? []).flatMap((f) => f?.voci ?? [])) if (vecchie?.[v.n]) per.set(chi(v), [vecchie[v.n], v.testo]);
+  for (const v of (dopo.filoni ?? []).flatMap((f) => f?.voci ?? [])) {
+    if (!per.has(chi(v))) continue;
+    const [x, testo] = per.get(chi(v));
+    out[v.n] = dopo.fonte === "progetto" && testo !== v.testo ? { ...x, spunta: false, gesto: null } : x;
+  }
   return out;
 }
 

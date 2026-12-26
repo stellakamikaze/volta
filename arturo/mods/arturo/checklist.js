@@ -46,7 +46,7 @@ export function apriChecklist(s) {
 const segna = (chi, sid, valore) => setShared(`arturo.checklist.${chi}`, { ...(shared(`arturo.checklist.${chi}`) ?? {}), [sid]: valore });
 // La lista col segno di sessione e ripartenza, per riportaScelte e per la bozza di "Manda".
 export const idLista = (s, l) => (l ? { ...l, sessione: s?.sessionId, quando: s?.ripartenza?.quando ?? null } : null);
-const chiaveLista = (s, l) => (l ? `${s.sessionId}|${l.fonte}|${s.ripartenza?.quando ?? ""}|${l.filoni.flatMap((f) => f.voci.map((v) => `${v.n}:${v.id ?? ""}`)).join(",")}` : null);
+const chiaveLista = (s, l) => (l ? `${s.sessionId}|${l.fonte}|${s.ripartenza?.quando ?? ""}|${l.filoni.flatMap((f) => f.voci.map((v) => `${v.n}:${v.id ?? ""}${l.fonte === "progetto" ? `:${v.testo}` : ""}`)).join(",")}` : null);
 
 // Una scelta parte per la sessione: prima la bozza, che resta finché la risposta non arriva (dopoRisposta di
 // sessioni.js), poi il messaggio. La usa anche la lista nel pannello Da fare (listaui.js).
@@ -88,6 +88,10 @@ export class Checklist {
       const l = s ? listaChecklist(s.ripartenza, this.vista, this.legati) : null;
       const k = s ? chiaveLista(s, l) : null;
       if (this.fuoco != null) { this.campi[this.fuoco]?.focus(); this.fuoco = null; }
+      // Le righe sono le stesse ma i todo sono appena letti: la lista prende i collegamenti, o "Ad Arturo", Scarta e gli
+      // altri gesti su una ripartenza non arriverebbero mai ai todo (#7885)
+      if (k === this.chi && l && this.vista !== this.usata) { this.lista = l; cx.notify(); }
+      this.usata = this.vista;
       if (k === this.chi) { if (s) this.s = s; if (this.riprendi()) cx.notify(); this.provaChecklist(cx); return; }
       if (s && l) this.prepara(s, l);
       else { this.s = s; this.lista = null; this.chi = null; }
