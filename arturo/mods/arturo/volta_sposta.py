@@ -39,6 +39,8 @@ Prima del passo 1 e prima del 3 guarda se la sessione lavora o aspetta un permes
 il git (il turno può aver fatto un commit) e su A la conversazione riparte con MESSAGGIO, che dice cosa è
 cambiato e chiede l'handoff prima di riprendere il lavoro. Una macchina che non dice lo stato della sessione
 ferma tutto: {errore, lavora: true, nonLetto: true} (#6110).
+Nello stesso momento guarda che conversazione ha la sessione: dopo una rotazione parte quella nuova. E prima del 3 che su A
+la stessa conversazione non sia già aperta: in quel caso si ferma, e non tocca nessuna delle due (#7885).
 """
 from __future__ import annotations
 
@@ -348,8 +350,17 @@ print(json.dumps({"ok": True, "byte": os.path.getsize(tr), "pacco": base64.b64en
 '''
 
 # Su A: il pacco da stdin, aperto nella cartella dei progetti. Solo i nomi della sessione, niente "..".
-SCARICA = COMUNE + r'''
+# Una copia accesa qui scrive nella trascrizione che sto per sostituire (#7885): {"errore", "accesa": true}, e niente cambia.
+SCARICA = COMUNE + "\n" + vs.ELENCO.strip() + "\n" + vs.CERCA_CLAUDE.strip() + r'''
 sid = a["sid"]
+if a.get("t"):
+    try:
+        r = subprocess.run([trova_claude(), "agents", "--json", "--all"], capture_output=True, text=True, encoding="utf-8",
+                           errors="replace", stdin=subprocess.DEVNULL, timeout=a["t"])
+        if any(s.get("pid") and s.get("sessionId") == sid for s in elenco(r.stdout) or []):
+            esci(errore="la conversazione è già aperta qui", accesa=True)
+    except (OSError, subprocess.SubprocessError):
+        pass  # Sposta l'ha già chiesto prima dello stop, e là un elenco non letto ferma tutto
 dest = a["progetti"]
 os.makedirs(dest, exist_ok=True)
 dati = base64.b64decode(sys.stdin.read().strip())
@@ -589,8 +600,24 @@ esci(ok=True, messo=bool(out))
 # "nessuno" vale solo dopo un elenco letto davvero (uscita 0 e una lista JSON): claude agents che cade, scade
 # o stampa altro dà {"errore", "nonLetto": true}. Prima un elenco non letto valeva "nessuno", cioè libera:
 # Sposta fermava una sessione a metà turno (#6110, 19/11/2026).
+# Con `lavoro` (l'id del lavoro in background, che non cambia mai) la trova anche dopo una rotazione, che cambia il
+# sessionId, e dà in `sid` la conversazione di adesso (#7885): quella dell'elenco se ha un processo, se no
+# resumeSessionId, come vera() della sonda. Senza una prova `sid` manca, e vale quella che chi chiama ha già.
 TROVA = COMUNE + "\n" + vs.ELENCO.strip() + "\n" + vs.CERCA_CLAUDE.strip() + r'''
 cl = trova_claude()
+def data(x):
+    return max(map(os.path.getmtime, glob.glob(os.path.join(radice, "projects", "*", glob.escape(x) + ".jsonl"))), default=0)
+def adesso(s, lista):
+    if s.get("pid"):
+        return s.get("sessionId")
+    try:
+        with open(os.path.join(radice, "jobs", str(s["id"]), "state.json"), encoding="utf-8") as fh:
+            r = json.load(fh).get("resumeSessionId")
+        if not isinstance(r, str) or not re.fullmatch(r"[0-9A-Za-z-]{4,64}", r) or any(r in (x.get("id"), x.get("sessionId")) for x in lista):
+            return None
+        return r if data(r) > data(str(s.get("sessionId"))) else None
+    except (OSError, ValueError, AttributeError):
+        return None
 visto, letto, guasto = None, False, None
 # `t`: una lettura di claude agents; `entro`: con `vivo`, quanto aspettare in tutto che la sessione riparta
 fine = time.monotonic() + (a.get("entro") or 0)
@@ -605,11 +632,12 @@ while True:
             guasto = (detto[-1] if detto else "uscita %d senza elenco" % r.returncode)[:160]
         else:
             letto = True
-        for s in lista or []:
-            if s.get("sessionId") == a["sid"] and s.get("id"):
-                visto = s
-                if s.get("pid") or not a.get("vivo"):
-                    esci(ok=True, id=s["id"], pid=s.get("pid"), claude=cl, stato=s.get("status") or s.get("state") or "")
+        sue = [s for s in lista or [] if s.get("id") and (s.get("sessionId") == a["sid"] or s["id"] == a.get("lavoro"))]
+        # prima chi ha un processo, poi il lavoro chiesto: la stessa conversazione può avere anche una copia
+        for s in sorted(sue, key=lambda s: (not s.get("pid"), s["id"] != a.get("lavoro"))):
+            visto = s
+            if s.get("pid") or not a.get("vivo"):
+                esci(ok=True, id=s["id"], pid=s.get("pid"), claude=cl, stato=s.get("status") or s.get("state") or "", sid=adesso(s, lista), nascita=s.get("sessionId"))
     except subprocess.TimeoutExpired as e:
         guasto = "timed out dopo %d s" % e.timeout  # str(e) porta il percorso di claude: tagliato, perdeva il motivo
     except (OSError, subprocess.SubprocessError) as e:
@@ -691,11 +719,12 @@ def controlla_git(gi):
     return None
 
 
-def trova(nome, sid, vivo=False):
-    """La sessione `sid` in claude agents su `nome`. Con `vivo` aspetta che riparta, fino a FASI["riparte"]."""
+def trova(nome, sid, vivo=False, lavoro=None):
+    """La sessione `sid` in claude agents su `nome`, o il suo lavoro in background `lavoro`, che dopo una rotazione ha
+    un'altra conversazione. Con `vivo` aspetta che riparta, fino a FASI["riparte"]."""
     if not vivo:
-        return esegui(nome, TROVA, {"sid": sid, "t": vs.FASI["agenti"]})
-    return esegui(nome, TROVA, {"sid": sid, "t": vs.FASI["agenti"], "vivo": True, "entro": vs.FASI["riparte"] - 5},
+        return esegui(nome, TROVA, {"sid": sid, "lavoro": lavoro, "t": vs.FASI["agenti"]})
+    return esegui(nome, TROVA, {"sid": sid, "lavoro": lavoro, "t": vs.FASI["agenti"], "vivo": True, "entro": vs.FASI["riparte"] - 5},
                   timeout=vs.FASI["riparte"])
 
 
@@ -708,10 +737,14 @@ def riprendi_su(nome, sid, cartella, titolo, prompt="", lavoro=None):
     12/11/2026). Su una macchina dove la conversazione non è mai stata, claude --bg --resume.
     `prompt`: il messaggio con cui riparte un turno interrotto; respawn non ne porta, e allora si prova prima
     claude --bg --resume anche dove il lavoro c'è. `lavoro`: l'id del lavoro di partenza. Una sessione ruotata
-    e ferma non si trova per sessionId, e senza l'id restava spenta (#7391, 11/12/2026)."""
+    e ferma non si trova per sessionId, e senza l'id restava spenta (#7391, 11/12/2026).
+    `accesa` accanto all'errore (#7885): all'arrivo la conversazione girava già prima di provare. Non l'ha accesa Sposta,
+    e chi chiama non la ferma."""
     prima = trova(nome, sid)
     if prima.get("errore"):
         return {"errore": prima["errore"]}
+    if prima.get("pid") and not lavoro:
+        return {"errore": "non la riavvio: è già accesa", "accesa": True}
     suo = lavoro if prima.get("nessuno") else prima["id"]
     nata = {}
     if prompt or not suo:
@@ -724,8 +757,8 @@ def riprendi_su(nome, sid, cartella, titolo, prompt="", lavoro=None):
     if suo and not nata:
         r = vs.azione(nome, "respawn", suo, regola="ripresa")
         if r.get("errore"):
-            return {"errore": "claude respawn: %s" % r["errore"]}
-    viva = trova(nome, sid, vivo=True)
+            return dict({"errore": "claude respawn: %s" % r["errore"]}, **({"accesa": True} if r.get("viva") and not prompt else {}))
+    viva = trova(nome, sid, vivo=True, lavoro=suo)
     if viva.get("errore") or viva.get("nessuno"):
         if nata.get("id") and nata.get("attach"):  # ripartita come copia, con un altro sessionId
             return {"id": nata["id"], "attach": nata["attach"], "sessionId": nata.get("sessionId") or sid}
@@ -737,15 +770,15 @@ def riprendi_su(nome, sid, cartella, titolo, prompt="", lavoro=None):
     return {"id": viva["id"], "attach": vs.argv_attach(voce, viva["id"]), "sessionId": sid}
 
 
-def turno(da, sid):
+def turno(da, sid, lavoro=None):
     """Lo stato del turno della sessione `sid` su `da`: {"aMeta": True} se lavora o aspetta un permesso, cioè se
-    claude stop la interrompe. Uno stato che non si legge (la macchina non risponde, claude agents cade) è un
+    claude stop la interrompe, e in `sid` la conversazione che ha adesso. Uno stato che non si legge (la macchina non risponde, claude agents cade) è un
     rifiuto con `nonLetto`: Volta riprova, per un numero limitato di volte (#6110)."""
-    ora = trova(da, sid)
+    ora = trova(da, sid, lavoro=lavoro)
     if ora.get("errore"):
         return {"errore": "non so se lavora su %s (%s): riprovo" % (vs.chi(da), str(ora["errore"])[:140]),
                 "lavora": True, "nonLetto": True}
-    return {"aMeta": vs.stato({"status": ora.get("stato")}) == "lavora" or ora.get("stato") == "waiting"}
+    return {"aMeta": vs.stato({"status": ora.get("stato")}) == "lavora" or ora.get("stato") == "waiting", "sid": ora.get("sid") or sid}
 
 
 # Il messaggio con cui riparte su A una sessione interrotta a metà turno (11/12/2026).
@@ -820,28 +853,42 @@ def _sposta(da, a, id_lavoro, sid, cartella, progetto, titolo, stato):
         return {"errore": "la sessione è già su %s" % vs.chi(a)}
     if not cartella:
         return {"errore": "non so in che cartella gira la sessione"}
-    ora = turno(da, sid)
+    ora = turno(da, sid, id_lavoro)
     if ora.get("errore"):
         return ora
     a_meta = ora["aMeta"]
-    letto = esegui(da, LEGGI, {"cartella": cartella, "sid": sid})
-    if letto.get("errore"):
-        return {"errore": letto["errore"]}
-    pronto = prepara(da, a, letto)
-    if pronto.get("errore"):
-        return {"errore": pronto["errore"]}
-    # Preparare la cartella dura anche minuti: nel frattempo un turno può essere partito o finito.
-    ora = turno(da, sid)
-    if ora.get("errore"):
-        return ora
-    a_meta = a_meta or ora["aMeta"]
+    for _ in range(GIRI_CONVERSAZIONE):
+        # La conversazione che la sessione ha adesso (#7885): dopo una rotazione l'elenco di Volta può dire quella di prima, e
+        # claude stop ferma il lavoro, qualunque conversazione abbia.
+        sid = ora["sid"]
+        letto = esegui(da, LEGGI, {"cartella": cartella, "sid": sid})
+        if letto.get("errore"):
+            return {"errore": letto["errore"]}
+        pronto = prepara(da, a, letto)
+        if pronto.get("errore"):
+            return {"errore": pronto["errore"]}
+        # Preparare la cartella dura anche minuti: nel frattempo un turno può essere partito o finito, o la conversazione
+        # può essere ruotata.
+        ora = turno(da, sid, id_lavoro)
+        if ora.get("errore"):
+            return ora
+        a_meta = a_meta or ora["aMeta"]
+        if ora["sid"] == sid:
+            break
+    else:
+        return {"errore": "la sessione cambia conversazione mentre la preparo: resta su %s, riprova fra poco" % vs.chi(da)}
+    # Una copia già accesa all'arrivo (#7885): Sposta le cambiava la trascrizione sotto, e tornando indietro la fermava.
+    la = trova(a, sid)
+    if la.get("errore") or la.get("pid"):
+        return {"errore": "%s; resta su %s" % ("non so se su %s è già aperta (%s)" % (vs.chi(a), str(la["errore"])[:140]) if la.get("errore") else
+                                             "su %s questa conversazione è già aperta: chiudila lì e riprova" % vs.chi(a), vs.chi(da))}
     gi = letto.get("git")
     # Da qui la sessione si ferma: ogni errore la riprende su DA.
     fermata = vs.azione(da, "stop", id_lavoro)
     if fermata.get("errore"):
         # Una sessione già ferma risponde con un errore, e si va avanti. Se ha ancora un processo, lo stop
         # non l'ha fermata: portarla avanti la lascerebbe viva su due macchine (#5574, 14/11/2026).
-        ora = trova(da, sid)
+        ora = trova(da, sid, lavoro=id_lavoro)
         if ora.get("errore") or ora.get("pid"):
             return {"errore": "claude stop non ferma la sessione su %s: %s; resta lì" % (vs.chi(da), fermata["errore"])}
     applicato = False  # APPLICA è andato: da qui un errore deve anche pulire la cartella su A (#7323)
@@ -903,7 +950,7 @@ def _sposta(da, a, id_lavoro, sid, cartella, progetto, titolo, stato):
     pacco = esegui(da, PACCO, {"trascrizione": letto["trascrizione"], "sid": sid}, timeout=ATTESA_PACCO)
     if pacco.get("errore") or not pacco.get("pacco"):
         return torna("non leggo la conversazione su %s: %s" % (vs.chi(da), pacco.get("errore") or "pacco vuoto"))
-    scarico = esegui(a, SCARICA, {"sid": sid, "progetti": progetti, "ripresa": pacco.get("ripresa") or []}, entrata=pacco["pacco"], timeout=ATTESA_PACCO)
+    scarico = esegui(a, SCARICA, {"sid": sid, "progetti": progetti, "t": vs.FASI["agenti"], "ripresa": pacco.get("ripresa") or []}, entrata=pacco["pacco"], timeout=ATTESA_PACCO)
     if scarico.get("errore") or scarico.get("byte") != pacco["byte"]:
         return torna("la conversazione non arriva intera su %s: %s" % (vs.chi(a), scarico.get("errore") or "%s byte su %s" % (scarico.get("byte"), pacco["byte"])))
     # La ripresa parte dalla cartella della trascrizione, anche per una sessione che lavora in un worktree:
@@ -912,6 +959,9 @@ def _sposta(da, a, id_lavoro, sid, cartella, progetto, titolo, stato):
     # su A (PREPARA), e la sessione ci rientra con EnterWorktree e path, che dalla base funziona (#5875).
     stato["partita"] = True
     nata = riprendi_su(a, sid, dove, titolo, messaggio(da, a, pronto, gi) if a_meta else "")
+    if nata.get("accesa"):
+        # accesa là un attimo fa, con la conversazione appena arrivata: né la fermo né ne accendo un'altra (#7885)
+        return {"errore": "su %s qualcuno l'ha già aperta: continua lì" % vs.chi(a), "nonSiSa": True}
     if nata.get("errore"):
         return torna("non riparte su %s: %s" % (vs.chi(a), nata["errore"]), partita=True)
     fatto = stato["fatto"] = {"id": nata["id"], "sessionId": nata.get("sessionId") or sid, "attach": nata["attach"], "macchina": a or "qui", "cartella": dove}
@@ -930,6 +980,11 @@ def _sposta(da, a, id_lavoro, sid, cartella, progetto, titolo, stato):
     perche = spegni_partenza(da, id_lavoro, sid)
     if perche:
         avvisi.append(perche)
+    # Da spenta una sessione ruotata torna in elenco con la conversazione di nascita (#7885): il segno serve anche lì, o la
+    # riga resta e un clic la riaccende su DA
+    nascita = trova(da, sid, lavoro=id_lavoro).get("nascita")
+    if nascita and nascita != sid:
+        segna(da, {"sid": nascita, "spostata": a or "qui"})
     if mod and not mod.get("vuoto"):
         # il lavoro portato su A, su DA va nello stash (12/12/2026): la cartella torna pulita per il ritorno
         sg = esegui(da, SGOMBRA, {"top": gi["top"], "sid": sid + "-partenza", "impronta": mod["impronta"], "sessione": sid,
@@ -948,6 +1003,7 @@ def _sposta(da, a, id_lavoro, sid, cartella, progetto, titolo, stato):
 
 PAUSA_PARTENZA = 3
 GIRI_PARTENZA = 3
+GIRI_CONVERSAZIONE = 3  # quante volte si prepara l'arrivo, se la conversazione ruota intanto
 
 
 def spegni_partenza(da, id_lavoro, sid):
@@ -959,14 +1015,14 @@ def spegni_partenza(da, id_lavoro, sid):
     None se la partenza è spenta, altrimenti l'avviso. Una partenza che non si legge non vale spenta (#6110):
     l'avviso lo dice."""
     for giro in range(GIRI_PARTENZA):
-        ora = trova(da, sid)
+        ora = trova(da, sid, lavoro=id_lavoro)
         if ora.get("errore"):
             return "su %s non so se la copia di partenza è spenta (%s): controlla da lì" % (vs.chi(da), str(ora["errore"])[:120])
         if ora.get("nessuno") or not ora.get("pid"):
             return None
         vs.azione(da, "stop", ora.get("id") or id_lavoro)
         time.sleep(PAUSA_PARTENZA)
-    ora = trova(da, sid)
+    ora = trova(da, sid, lavoro=id_lavoro)
     if ora.get("errore"):
         return "su %s non so se la copia di partenza è spenta (%s): controlla da lì" % (vs.chi(da), str(ora["errore"])[:120])
     if ora.get("pid"):
@@ -1040,7 +1096,7 @@ def main(argv):
         if not vs.ID.fullmatch(resto[3] or ""):
             print(json.dumps({"errore": "id di sessione non valido", "certo": True}))
             return 1
-        ora = turno(resto[0], resto[3])
+        ora = turno(resto[0], resto[3], resto[2])
         print(json.dumps(ora if ora.get("errore") else {"ok": True}, ensure_ascii=True))
         return 0
     f = opz.get("esito")
