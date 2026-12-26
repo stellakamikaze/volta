@@ -184,7 +184,7 @@ export const NOMI_ELEMENTO = {
   "checklist-corpo": "Elenco dei todo", "checklist-manda": "Manda la scelta", "checklist-tutto": "Su tutto", "ripartenza-corpo": "Elenco dei todo",
   "ripartenza-barra": "Su cosa lavorare, chiusa", "ripartenza-apri": "Apri Su cosa lavorare", "ripartenza-riduci": "Riduci Su cosa lavorare",
   // un errore di lettura (nonLetto di comuni.js)
-  "todo-errore": "Todo non letti", "todo-riprova": "Riprova", "settimana-riprova": "Riprova", "cx-riprova": "Riprova", "checklist-riprova": "Riprova",
+  "todo-errore": "Todo non letti", "todo-riprova": "Riprova", "settimana-riprova": "Riprova", "cx-riprova": "Riprova", "checklist-riprova": "Riprova", "note-riprova": "Riprova",
   // gli altri dialoghi
   "cx-elenco": "Fonti del contesto", "cx-stato": "Stato del contesto", "cx-titolo": "Titolo del contesto", "cx-chiudi": "Chiudi",
   "apri-skill": "Skill", "sk-elenco": "Elenco delle skill", "sk-categorie": "Categorie delle skill",

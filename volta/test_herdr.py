@@ -1434,6 +1434,8 @@ HZ692 riprovare una checklist non riassegna il lavoro (#7885, 26/12/2026, con no
      va, e al secondo Manda un todo già suo non si riscrive.
 HZ693 la scheda interattiva dice "Mandata" solo quando la sessione ha ricevuto (#7885, 26/12/2026, con node, schedaui.js e rispondiCoda veri):
      prima "Mando…", poi "Mandata" o "Riprova" col motivo; chi cambia le scelte intanto non legge "Mandata" sulle nuove.
+HZ694 l'elenco delle note che non si legge lo dice, con Riprova e senza conti (#7885, 26/12/2026, con node e noteui.js vero): "Aperte · 0" e
+     "Nessuna nota aperta" escono solo da una lettura buona.
 """
 from __future__ import annotations
 
@@ -29636,6 +29638,51 @@ def hz693(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_NOTE_GIU = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Note } = await import("./noteui.js");
+let note = null;
+G.f.exec = async (_c, a) => (String(a[1]).includes("nota.json") && note ? { code: 0, stdout: JSON.stringify(note), stderr: "" } : { code: 1, stdout: "", stderr: "" });
+const una = ["n1", JSON.stringify({ id: "n1", testo: "Il titolo è storto", tipo: "idea", stato: "aperta", numero: 1, punto: { x: 1, y: 1 }, finestra: { larghezza: 9, altezza: 9 }, quando: "2026-12-26T10:00:00Z" })];
+const apri = async () => { const n = new Note(); n.init({}, cx); await passa(200); return n; };
+const vedi = (n) => { const e = n.render(cx), x = testi(e).join(" | "); return { nessuna: x.includes("Nessuna nota aperta"), giu: x.includes("Non riesco a leggere le note"), conti: /Aperte · \d/.exec(x)?.[0] ?? null, nota: x.includes("Il titolo è storto"), riprova: Boolean(trovaId(e, "note-riprova")) }; };
+const out = {};
+let n = await apri();
+out.giu = vedi(n);
+note = [una];
+trovaId(n.render(cx), "note-riprova")?.__x.su.on_click({}, cx);
+await passa(200);
+out.dopo = vedi(n);
+note = [];
+out.vuoto = vedi(await apri());
+// la barra di stato riesce a leggere mentre il dialogo è fermo sull'errore
+note = null;
+n = await apri();
+G.shared["arturo.note"] = [JSON.parse(una[1])].map((x) => ({ ...x, progetto: null, filo: [{ chi: "tu", testo: x.testo }] }));
+out.barra = vedi(n);
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz694(repo: Path, casa: Path) -> str | None:
+    """Un guasto di lettura non passa per un elenco di note vuoto (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_NOTE_GIU)
+    if d is None:
+        return motivo
+    piena = {"nessuna": False, "giu": False, "conti": "Aperte · 1", "nota": True, "riprova": False}
+    if d["giu"] != {"nessuna": False, "giu": True, "conti": None, "nota": False, "riprova": True}:
+        return f"le note non si leggono e l'elenco sembra vuoto: {d['giu']}"
+    if d["dopo"] != piena:
+        return f"Riprova non rilegge le note: {d['dopo']}"
+    if d["vuoto"] != {"nessuna": True, "giu": False, "conti": "Aperte · 0", "nota": False, "riprova": False}:
+        return f"un elenco davvero vuoto non lo dice: {d['vuoto']}"
+    if d["barra"] != piena:
+        return f"le note lette dalla barra di stato non tolgono l'errore: {d['barra']}"
+    return None
+
+
 PROVE_DIALOGHI: dict = {
     "HZ680": hz680,
     "HZ681": hz681,
@@ -29651,6 +29698,7 @@ PROVE_DIALOGHI: dict = {
     "HZ691": hz691,
     "HZ692": hz692,
     "HZ693": hz693,
+    "HZ694": hz694,
 }
 
 
@@ -32308,6 +32356,8 @@ VELENI += [  # dialoghi
     ("HZ693", "shared/volta/mods/arturo/schedaui.js", 'this.mandata = stesse ? Date.now() : null;', 'this.mandata = Date.now();'),
     ("HZ693", "shared/volta/mods/arturo/schedaui.js", '    if (!mio && Date.now() - m.quando < tettoDi("rispondi")) return;\n', '    if (!mio) return;\n'),
     ("HZ693", "shared/volta/mods/arturo/schedaui.js", 'this.mando || Date.now() - (this.mandata', 'Date.now() - (this.mandata'),
+    ("HZ694", "shared/volta/mods/arturo/noteui.js", '?.map((x) => x.nota) ?? null;', '?.map((x) => x.nota) ?? [];'),
+    ("HZ694", "shared/volta/mods/arturo/noteui.js", '!note ? null : f.id', 'f.id'),
 ]
 
 VELENI += [  # python
