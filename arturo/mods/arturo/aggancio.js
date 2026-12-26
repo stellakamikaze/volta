@@ -404,13 +404,15 @@ export function passoGiro(ids, corrente, verso) {
   return ids[(i + (verso < 0 ? -1 : 1) + ids.length) % ids.length];
 }
 
-// I terminali di questa macchina dove gira adesso una sessione interattiva (la sonda lo legge dal
+// I terminali dove gira adesso una sessione interattiva (la sonda lo legge dal
 // processo, campo terminale): { indirizzo: sessione }. Vincono su etichetta e argv. Una scheda nata per
 // agganciare una sessione può ospitare dopo un'altra sessione, avviata a mano nella sua shell: allora
 // mostra quella, col suo progetto e la sua macchina (12/11/2026, Porto Ombra al posto di Volta).
+// Dal 26/12/2026 (#7885) anche quelli di un'altra macchina, con l'indirizzo intero ("altra/t13"): la testata li conosceva
+// già (sessioneDavanti) e ⌘W no, così chiudeva la scheda di una sessione e mandava in congedo quella di prima.
 export function occupanti(sessioni) {
   const out = {};
-  for (const s of sessioni ?? []) if (s?.questa && s.tipo !== "background" && s.terminale) out[s.terminale] = s;
+  for (const s of sessioni ?? []) if (s?.terminale && s.tipo !== "background" && (s.questa || s.host)) out[s.questa ? s.terminale : `${s.host}/${s.terminale}`] = s;
   return out;
 }
 

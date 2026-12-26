@@ -36,7 +36,7 @@ import { terminale } from "./casa.js";
 import { config } from "./config.js";
 import { apriFile, nomeMacchina } from "./dati.js";
 import { registra } from "./registro.js";
-import { passoCoda, cartaDavanti, tipoProva, copiaProva, comandoRisposta, testoPiano, etichettaOpzione, CODA_OPZIONI, comandoGesto, comandoRiga, campoSpostato, NOTE, GIA_FATTO, SCARTA, UMANI } from "./coda-logica.js";
+import { passoCoda, cartaDavanti, tipoProva, copiaProva, comandoRisposta, testoPiano, etichettaOpzione, CODA_OPZIONI, comandoGesto, comandoRiga, campoSpostato, cartaCambiata, domandaCambiata, improntaDomanda, troppoLungo, NOTE, GIA_FATTO, SCARTA, UMANI } from "./coda-logica.js";
 import { daQuanto, nomeProgetto, comandoChecklist } from "./sessioni.js";
 
 // I nomi da mostrare dei tipi di carta che solo la persona può chiudere (UMANI di coda-logica.js): il segno della
@@ -105,6 +105,15 @@ export class Coda {
       const gesto = this.scrivo?.gesto ?? NOTE;
       if (campoSpostato(this.scrivo, c)) {
         notify({ title: "La riga è cambiata", body: "Sotto il cursore adesso c'è un'altra riga: il testo resta nel campo. Torna sulla riga giusta e premi Invio.", level: "info", timeout: 5000 });
+        return;
+      }
+      if (domandaCambiata(this.scrivo, c)) {
+        notify({ title: "La richiesta è cambiata", body: "La sessione adesso chiede un'altra cosa. Premi Esc, leggila e riapri la nota: il testo resta nel campo.", level: "info", timeout: 6000 });
+        return;
+      }
+      const via = troppoLungo(c?.vista === "sessione" ? null : gesto, testo);
+      if (via) {
+        notify({ title: "Il testo è troppo lungo", body: `Togli ${via === 1 ? "1 carattere" : `${via} caratteri`} e premi Invio: il testo resta nel campo.`, level: "warning", timeout: 6000 });
         return;
       }
       // su una riga di sessione (N, step 4 del piano) il testo va alla sessione come una risposta della Coda
@@ -254,6 +263,9 @@ export class Coda {
     const c = l[this.at] ?? null;
     this.chiave = c?.chiave ?? null;
     if (rigaCambiata(prima, this.chiave)) this.cambiata = true;
+    // la stessa sessione con un'altra richiesta: la chiave non cambia, la risposta sì (#7885)
+    if (cartaCambiata(this.vistaPrima, c) && prima === this.chiave) { this.cambiata = true; this.cambiataOra = Date.now(); }
+    this.vistaPrima = c;
     return c;
   }
 
@@ -269,13 +281,21 @@ export class Coda {
     cx.notify();
   }
 
+  // La richiesta è cambiata da meno di RICLIC_MS: il clic era per quella di prima (#7885). true se si ferma.
+  fermaClic() {
+    if (Date.now() - (this.cambiataOra ?? 0) >= RICLIC_MS) return false;
+    notify({ title: "La richiesta è cambiata", body: "La sessione adesso chiede un'altra cosa: leggila, poi rispondi.", level: "info", timeout: 4000 });
+    return true;
+  }
+
   // La risposta va alla barra, che la porta alla sessione (rispondiCoda di giudice.js). La riga dopo prende il
   // suo posto: la carta risposta sparisce quando la sessione riparte.
   rispondi(c, testo) {
+    if (this.fermaClic()) return;
     this.scrivo = null;
     this.input.set_value("");
     this.chiave = null;
-    run(comandoRisposta(c.chiave, testo));
+    run(comandoRisposta(c.chiave, testo, undefined, c));
   }
 
   // N sulla riga di una sessione: il comando della riga, l'unico che parte senza carta (#7322).
@@ -288,15 +308,17 @@ export class Coda {
 
   // Un gesto (Già fatto, Scarta, Note, o un'opzione) col commento: gestoDaCoda di giudice.js lo esegue.
   esegui(c, gesto, commento = "") {
+    if (this.fermaClic()) return;
     this.scrivo = null;
     this.input.set_value("");
     this.chiave = null;
-    run(comandoGesto(c.chiave, gesto, commento));
+    run(comandoGesto(c.chiave, gesto, commento, c));
   }
 
   // Il campo: N apre la nota, C il commento per il gesto sotto il cursore.
   apriCampo(gesto) {
-    this.scrivo = { gesto, chiave: this.davanti()?.chiave ?? null };
+    const c = this.davanti();
+    this.scrivo = { gesto, chiave: c?.chiave ?? null, domanda: improntaDomanda(c) };
     this.input.focus();
   }
 
