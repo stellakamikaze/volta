@@ -1412,6 +1412,8 @@ HZ681 la lista della sessione e la checklist non agiscono su un altro todo dopo 
      checklist.js veri): il gesto segue il todo che la voce aveva alla prima lettura, o si spegne.
 HZ682 "Progetto nuovo: atlante" crea atlante anche se esiste il progetto nuovo-atlante (#7885, 26/12/2026, con node, compito.js e
      aperture.js veri), e una richiesta per nuovo-atlante resta sua.
+HZ683 una richiesta in fila nasce sulla macchina scelta quando è stata mandata (#7885, 26/12/2026, con node e aperture.js vero), anche se
+     intanto "Nasce su" cambia o quella macchina sparisce dall'elenco.
 """
 from __future__ import annotations
 
@@ -28944,10 +28946,52 @@ def hz682(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_FILA_MACCHINA = r"""
+import { G, cx, passa } from "./finto.js";
+const { impostaDormi } = await import("./registro.js");
+const { compito } = await import("./aperture.js");
+impostaDormi((ms) => cx.sleep(ms));
+const nascite = [];
+G.f.exec = async (_c, a) => {
+  const i = a.indexOf("nasci");
+  if (i < 0) return { code: 1, stdout: "", stderr: "" };
+  nascite.push([a[i + 1], a.at(-1)]);
+  await cx.sleep(8000);
+  return { code: 0, stdout: JSON.stringify({ id: `aaaa000${nascite.length}`, sessionId: `s${nascite.length}`, attach: ["claude", "attach", "x"] }) };
+};
+const macchine = [{ host: "qui", macchina: "Studio", questa: true }, { host: "torre", macchina: "Torre", giu: false }, { host: "serra", macchina: "Serra", giu: false }];
+G.shared["arturo.volta.macchine"] = macchine;
+const manda = (testo, dove) => { G.shared["arturo.dove"] = dove; cx.spawn(() => compito({ tipo: "senza", slug: "", testo, apri: false })); };
+manda("uno", "qui");
+await passa(1000);
+manda("due", "torre");
+await passa(1000);
+manda("tre", "serra");
+await passa(1000);
+manda("quattro", "qui");
+G.shared["arturo.volta.macchine"] = macchine.slice(0, 2);
+await passa(60000);
+console.log(JSON.stringify(nascite));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz683(repo: Path, casa: Path) -> str | None:
+    """La macchina di una richiesta in fila è quella scelta al suo invio (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_FILA_MACCHINA)
+    if d is None:
+        return motivo
+    if d != [["qui", "uno"], ["torre", "due"], ["serra", "tre"], ["qui", "quattro"]]:
+        return f"una richiesta in fila nasce su una macchina che non è la sua: {d}"
+    return None
+
+
 PROVE_DIALOGHI: dict = {
     "HZ680": hz680,
     "HZ681": hz681,
     "HZ682": hz682,
+    "HZ683": hz683,
 }
 
 
@@ -31574,6 +31618,7 @@ VELENI += [  # dialoghi
     ("HZ681", "shared/volta/mods/arturo/lista.js", ' || v.cambiato', ''),
     ("HZ681", "shared/volta/mods/arturo/checklist.js", '  if (dopo !== prima) setShared("arturo.lista.legati", dopo);\n', ''),
     ("HZ682", "shared/volta/mods/arturo/compito-logica.js", '? `nuovo--${riga.slug}`', '? `nuovo-${riga.slug}`'),
+    ("HZ683", "shared/volta/mods/arturo/aperture.js", 'compitiInFila.push({ ...x, macchina: dove() });', 'compitiInFila.push(x);'),
 ]
 
 VELENI += [  # python

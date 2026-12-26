@@ -299,7 +299,7 @@ let filaNasce = false;
 // Gli argomenti di nasciSu per un compito. Si calcolano prima dell'attesa: fra la fine dell'attesa e
 // nasciSu non c'è nessun await, così un'altra nascita non si infila in mezzo.
 async function nascitaCompito(x) {
-  const d = dove();
+  const d = x.macchina ?? dove();
   if (x.tipo === "progetto") {
     const nome = canonico(x.slug);
     const sua = d === "qui" ? macchinaDelProgetto(shared("arturo.progetti")?.[nome]?.macchine, shared("arturo.volta.macchine")) : null;
@@ -340,7 +340,8 @@ export async function compito(x) {
     return { errore: "troppi compiti in attesa" };
   }
   const prima = compitiInFila.length;
-  compitiInFila.push(x);
+  // la macchina è quella di adesso: quando tocca a lui, "Nasce su" può già servire alla richiesta dopo (#7885)
+  compitiInFila.push({ ...x, macchina: dove() });
   // la fila la svuota chi l'ha fatta partire: gli altri lasciano il compito e tornano. Davanti a lui: i
   // compiti in attesa, senza quello che sta nascendo.
   if (filaPasso) {
