@@ -1410,6 +1410,8 @@ HZ680 Elimina e Unisci toccano solo il progetto dell'anteprima (#7885, 26/12/202
      intanto un'altra finestra lo ha unito a un altro, il sì non passa al progetto che lo contiene.
 HZ681 la lista della sessione e la checklist non agiscono su un altro todo dopo una rinumerazione (#7885, 26/12/2026, con node, todo.js e
      checklist.js veri): il gesto segue il todo che la voce aveva alla prima lettura, o si spegne.
+HZ682 "Progetto nuovo: atlante" crea atlante anche se esiste il progetto nuovo-atlante (#7885, 26/12/2026, con node, compito.js e
+     aperture.js veri), e una richiesta per nuovo-atlante resta sua.
 """
 from __future__ import annotations
 
@@ -16180,7 +16182,7 @@ def hz175(repo: Path, casa: Path) -> str | None:
                 return f"scelteCompito su {k!r}: {d[k]}, atteso {a}"
         if d["serve"] != [True, False, False, False]:
             return f"serveModello chiede il modello quando non serve, o non lo chiede: {d['serve']}"
-        if d["comandi"] != ["arturo.compito-volta", "arturo.compitoapri-nuovo-sagra", "arturo.compito-senza-progetto"]:
+        if d["comandi"] != ["arturo.compito-volta", "arturo.compitoapri-nuovo-", "arturo.compito-senza-progetto"]:
             return f"comandoCompito sbaglia verbo o progetto: {d['comandi']}"
         letti = [{"tipo": "progetto", "slug": "volta", "testo": 'sistema il banco: è rosso #6186 "ora"', "apri": False},
                  {"tipo": "nuovo", "slug": "sagra", "testo": "prepara il preventivo", "apri": True},
@@ -28895,9 +28897,57 @@ def hz681(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_NUOVO_OMONIMO = r"""
+import { G, cx, passa, trovaId } from "./finto.js";
+const { impostaDormi } = await import("./registro.js");
+const { Compito } = await import("./compito.js");
+const { compito } = await import("./aperture.js");
+const { instrada } = await import("./comandi.js");
+const { leggiCompito } = await import("./compito-logica.js");
+impostaDormi((ms) => cx.sleep(ms));
+const nascite = [];
+G.f.exec = async (_c, a) => {
+  if (!a.includes("nasci")) return { code: 1, stdout: "", stderr: "" };
+  nascite.push([a[a.indexOf("--progetto") + 1], a.at(-1)]);
+  return { code: 0, stdout: JSON.stringify({ id: "aaaa0001", sessionId: "s1", attach: ["claude", "attach", "aaaa0001"] }) };
+};
+G.shared["arturo.progetti"] = { "nuovo-atlante": { chiave: "nuovo-atlante", nome: "nuovo-atlante", nomi: ["nuovo-atlante"], titolo: "Nuovo atlante" } };
+G.shared["arturo.casa.progetti"] = [{ chiave: "nuovo-atlante" }];
+const manda = async (testo, riga) => {
+  G.fatti = [];
+  const c = new Compito();
+  c.init({}, cx);
+  c.input.v = testo; c.input.h.change({}, cx);
+  trovaId(c.render(), riga).__x.su.on_click({}, cx);
+  const x = instrada(G.fatti[0][0].replace("arturo.", ""));
+  if (x.verbo !== "compito-vai") throw new Error(`il comando non arriva: ${G.fatti[0][0]}`);
+  cx.spawn(() => compito(leggiCompito(x.arg, G.shared["arturo.progetti"])));
+  await passa(20000);
+};
+await manda("atlante: prepara il preventivo", "compito-r-nuovo-atlante");
+await manda("nuovo atlante: prepara il preventivo", "compito-r-progetto-nuovo-atlante");
+console.log(JSON.stringify(nascite));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz682(repo: Path, casa: Path) -> str | None:
+    """Un progetto nuovo non finisce in uno che si chiama nuovo-qualcosa (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_NUOVO_OMONIMO)
+    if d is None:
+        return motivo
+    if len(d) != 2 or d[0][0] != "atlante" or not d[0][1].startswith("Progetto nuovo atlante: ") or not d[0][1].endswith("prepara il preventivo"):
+        return f"la persona ha scelto Progetto nuovo: atlante, e la richiesta è partita così: {d[:1]}"
+    if d[1][0] != "nuovo-atlante":
+        return f"una richiesta per il progetto nuovo-atlante va altrove: {d[1:]}"
+    return None
+
+
 PROVE_DIALOGHI: dict = {
     "HZ680": hz680,
     "HZ681": hz681,
+    "HZ682": hz682,
 }
 
 
@@ -31523,6 +31573,7 @@ VELENI += [  # dialoghi
     ("HZ681", "shared/volta/mods/arturo/sessioni.js", 'find((x) => firmaTodo(x) === suo)', 'find(() => false)'),
     ("HZ681", "shared/volta/mods/arturo/lista.js", ' || v.cambiato', ''),
     ("HZ681", "shared/volta/mods/arturo/checklist.js", '  if (dopo !== prima) setShared("arturo.lista.legati", dopo);\n', ''),
+    ("HZ682", "shared/volta/mods/arturo/compito-logica.js", '? `nuovo--${riga.slug}`', '? `nuovo-${riga.slug}`'),
 ]
 
 VELENI += [  # python
