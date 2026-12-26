@@ -26,7 +26,8 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      nata, S16 il benvenuto chiede la cartella dei
                                                                      progetti, S17 ramo e cartella di due sessioni che
                                                                      divergono, S18 una sessione aperta in due schede di
-                                                                     misura diversa; uno scatto per passo,
+                                                                     misura diversa, S20 Cerca doppioni chiuso e
+                                                                     riaperto mentre Arturo risponde; uno scatto per passo,
                                                                      esce 0 se verdi. PROVA_ARTURO=<cartella> copia un
                                                                      altro Arturo (un ramo non ancora pubblicato)
                                                                      --solo s13 lancia un solo scenario (S3 vuole
@@ -2156,9 +2157,10 @@ def scenario_piano(b: Banco) -> None:
 
 def rallenta(c: dict, **secondi: float) -> None:
     """Rende lenta la sonda finta: `nascita_dura`, quanto dura una nascita, ed `elenco_dopo`, dopo quanto una sessione
-    nata entra nell'elenco. Senza argomenti torna veloce."""
+    nata entra nell'elenco. `doppioni_dura` rallenta l'Arturo finto: quanto dura Cerca doppioni. Senza argomenti torna
+    tutto veloce."""
     file = Path(c["finti"]) / "finti.json"
-    d = {k: v for k, v in json.loads(file.read_text(encoding="utf-8")).items() if k not in ("nascita_dura", "elenco_dopo")}
+    d = {k: v for k, v in json.loads(file.read_text(encoding="utf-8")).items() if k not in ("nascita_dura", "elenco_dopo", "doppioni_dura")}
     tmp = file.with_name("finti.nuovo")
     scrivi_json(tmp, {**d, **secondi})
     os.replace(tmp, file)
@@ -2306,6 +2308,31 @@ def scenario_stato_unico(b: Banco) -> None:
     b.scatto("aspetta-un-comando")
 
 
+def scenario_riaperto(b: Banco) -> None:
+    """S20, Cerca doppioni chiuso con Esc mentre Arturo calcola e riaperto subito (#6392): il dialogo nuovo ha la sua
+    risposta. La chiamata del primo muore con lui, e il secondo la aspettava per sempre."""
+    dura = 8
+    chiamate = lambda: len(b.arturo("progetti", "doppioni"))
+    b.tasto("cmd-t")
+    b.c_e("casa-doppioni")
+    prima = chiamate()
+    rallenta(b.c, doppioni_dura=dura)
+    b.clic("casa-doppioni")
+    b.c_e("doppioni")
+    b.aspetta(lambda: chiamate() == prima + 1, "la prima domanda ad Arturo")
+    b.scatto("cerca")
+    b.tasto("escape")
+    b.non_c_e("doppioni")
+    b.c_e("casa-doppioni")
+    b.clic("casa-doppioni")
+    b.c_e("doppioni")
+    b.scatto("riaperto")
+    b.aspetta(lambda: b.ids("dp-"), "la risposta nel dialogo riaperto", dura * 3)
+    b.scatto("risposta")
+    b.tasto("escape")
+    b.non_c_e("doppioni")
+
+
 # Un `claude attach` finto (S18), come Claude 2.1.358: tutti i client di una sessione disegnano per l'ultima misura
 # arrivata, che qui sta in un file.
 CLIENTE_FINTO = """const fs = require("fs"), f = process.argv[1], o = process.stdout;
@@ -2367,7 +2394,7 @@ SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scen
            ("S13 le schede", "s13", scenario_scheda), ("S14 più todo e un piano", "s14", scenario_piano),
            ("S15 Lavoraci appena nata", "s15", scenario_lavoraci), ("S16 la cartella dei progetti", "s16", scenario_base),
            ("S17 ramo e cartella", "s17", scenario_luogo), ("S18 due schede di misura diversa", "s18", scenario_misura),
-           ("S19 uno stato solo", "s19", scenario_stato_unico))
+           ("S19 uno stato solo", "s19", scenario_stato_unico), ("S20 Cerca doppioni riaperto", "s20", scenario_riaperto))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -2416,6 +2443,7 @@ VELENI = (
     ("s18", "volta.js", "this.rimisura(visto, cx); }", "}", "la misura della scheda davanti"),
     ("s19", "volta.js", "      frase: fraseStato(s),\n", "", "in alto lo stato della colonna"),
     ("s19", "todo.js", ": cima || lista ? null", ": cima ? null", "todo-vuoto"),
+    ("s20", "sessioni.js", 'if (!v || voloMuto(v, ora)) return { fai: "lancia" };', 'if (!v) return { fai: "lancia" };', "la risposta nel dialogo riaperto"),
     ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
     ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),
     ("s13", "schedaui.js", "if (d && !this.vistaGia(d)) this.apri(true);", "", "a schermo: scheda-titolo"),

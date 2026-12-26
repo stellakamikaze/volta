@@ -70,6 +70,7 @@ export async function annota(dove, errore) {
 let orologio = null;
 /** @param {((ms: number) => Promise<void>) | null} f */
 export function impostaDormi(f) { orologio = typeof f === "function" ? f : null; }
+export const conOrologio = () => orologio !== null;
 
 export async function pausa(ms) {
   if (orologio) {

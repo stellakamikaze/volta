@@ -1488,6 +1488,9 @@ HZ697 i progetti si uniscono e si eliminano dalla tastiera (#7889, 26/12/2026, c
      Maiusc+Tab girano fra i soli pulsanti accesi, nell'ordine disegnato, e Invio preme quello col contorno. L'anteprima
      parte da Annulla: due Invio di fila, o uno tenuto giù, non uniscono niente. In Progetti frecce e testo spengono il
      contorno, senza una scelta Tab resta a Herdr, e l'Invio tenuto su Annulla non apre una sessione.
+HZ698 una chiamata ad Arturo lanciata da una finestra del mod poi chiusa non ferma chi la aspetta (#6392, 26/12/2026, con node, config.js e
+     registro.js veri): dopo VOLO_MUTO_MS senza battito si rilancia. Con chi l'ha lanciata viva resta un processo solo, anche
+     per una risposta lenta. Lo stesso per la cartella di Claude, che config() aspetta a ogni comando. Dal vero: S20.
 HZ681 la lista della sessione e la checklist non agiscono su un altro todo dopo una rinumerazione (#7885, 26/12/2026, con node, todo.js e
      checklist.js veri): il gesto segue il todo che la voce aveva alla prima lettura, o si spegne.
 """
@@ -12303,7 +12306,7 @@ def hz110(repo: Path, casa: Path) -> str | None:
         return "volta.js scrive ancora arturo.volta.errore a ogni giro, e nessuno lo legge"
     dj = testo_di(mod, "dati.js")
     for pezzo, perche in (('if (passo.fai === "appeso") return { ok: false, errore: ARTURO_APPESO };', "un comando appeso non ferma i lanci nuovi"),
-                          ('if (passo.fai === "aspetta") return voli[chiave].p;', "due chiamate uguali lanciano due processi"),
+                          ('if (passo.fai === "aspetta") {\n    const v = voli[chiave];\n', "due chiamate uguali lanciano due processi"),
                           ("if (r.errore === ARTURO_APPESO) voli[chiave] = { da: voli[chiave].da, appeso: Date.now() };", "un comando appeso non si ricorda"),
                           ('exec(c.python, ["-c", LEGGI_CARTELLE, c.base], { timeout: tettoDi("riga") });', "cartelle() non usa il Python di arturo.json o aspetta i 30 s di serie")):
         if pezzo not in dj:
@@ -17942,6 +17945,74 @@ def hz193(repo: Path, casa: Path) -> str | None:
     return None
 
 
+# Le copie del mod come le tratta Herdr (#6392): stessi moduli, ma un'attesa e un exec sono della copia che li ha chiesti, e
+# dopo la sua chiusura non tornano più. La copia di chi chiama la dice AsyncLocalStorage; il tempo corre venti volte.
+PROVA_COPIE = r"""
+import { AsyncLocalStorage } from "node:async_hooks";
+const VELOCE = 20, vero = Date.now, inizio = vero();
+Date.now = () => inizio + (vero() - inizio) * VELOCE;
+const copia = new AsyncLocalStorage(), chiuse = new Set(), lanci = [];
+const dopo = (ms, valore) => new Promise((si) => { const mia = copia.getStore(); setTimeout(() => { if (!chiuse.has(mia)) si(valore); }, ms / VELOCE); });
+globalThis.__exec = (_cmd, args) => {
+  const casa = args[0] === "-c" && String(args[1]).includes("CLAUDE_CONFIG_DIR");
+  lanci.push(`${copia.getStore()}:${casa ? "casa" : args.at(-2)}`);
+  return dopo(casa ? 2000 : 9000, { code: 0, stdout: casa ? '"/c/.claude"' : '{"n":1}', stderr: "" });
+};
+const { arturo, casaClaude } = await import("./config.js");
+const { impostaDormi } = await import("./registro.js");
+impostaDormi((ms) => dopo(ms));
+const entro = (p, ms) => Promise.race([p, new Promise((si) => setTimeout(() => si("fermo"), ms / VELOCE))]);
+const da = (chi, f) => copia.run(chi, f);
+const fuori = {};
+// 1. la cartella di Claude, chiesta da una finestra che si chiude: la seconda la chiede da capo
+da("A", () => { casaClaude("python3"); });
+chiuse.add("A");
+fuori.casa = await entro(da("B", () => casaClaude("python3")), 20000);
+fuori.lanciCasa = lanci.splice(0);
+// 2. la stessa risposta per due finestre vive, lenta: un processo solo
+const due = [da("B", () => arturo("viva", ["--json"], "")), da("C", () => arturo("viva", ["--json"], ""))];
+fuori.vive = await entro(Promise.all(due), 30000);
+fuori.lanciVive = lanci.splice(0);
+// 3. chi l'ha lanciata si chiude a metà: chi aspetta la rilancia, e una terza finestra aspetta quel lancio
+da("D", () => { arturo("persa", ["--json"], ""); });
+await dopo(500);
+const resta = [da("B", () => arturo("persa", ["--json"], "")), da("C", () => arturo("persa", ["--json"], ""))];
+await dopo(1000);
+chiuse.add("D");
+fuori.persa = await entro(Promise.all(resta), 40000);
+fuori.lanciPersa = lanci.splice(0);
+console.log(JSON.stringify(fuori));
+process.exit(0);
+"""
+
+
+def hz698(repo: Path, casa: Path) -> str | None:
+    """Una chiamata ad Arturo lanciata da una finestra del mod poi chiusa non ferma chi la aspetta (#6392)."""
+    node = shutil.which("node")
+    if not node:
+        return None
+    mod = casa / "mod"
+    mod.mkdir()
+    mod_dati(repo, mod)
+    (mod / "herdr.mjs").write_text(HERDR_FINTO.replace("export const exec = async (cmd, args) => {", "export const exec = async (cmd, args) => {\n  return globalThis.__exec(cmd, args);", 1),
+                                   encoding="utf-8")
+    (mod / "prova.mjs").write_text(PROVA_COPIE, encoding="utf-8")
+    r = subprocess.run([node, str(mod / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    if r.returncode != 0:
+        return f"config.js non gira: {(r.stderr or r.stdout).strip()[-300:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    buona = {"ok": True, "json": {"n": 1}}
+    if d["casa"] != "/c/.claude" or d["lanciCasa"] != ["A:casa", "B:casa"]:
+        return f"la cartella di Claude chiesta da una finestra chiusa: {d['casa']}, lanci {d['lanciCasa']}"
+    if d["vive"] != [buona, buona] or d["lanciVive"] != ["B:viva"]:
+        return f"due finestre vive non hanno la stessa risposta da un processo solo: {d['vive']}, lanci {d['lanciVive']}"
+    if d["persa"] != [buona, buona]:
+        return f"chi aspetta una finestra chiusa resta {d['persa']}"
+    if len(d["lanciPersa"]) != 2 or d["lanciPersa"][0] != "D:persa":
+        return f"una chiamata persa si rilancia una volta sola: {d['lanciPersa']}"
+    return None
+
+
 def hz251(repo: Path, casa: Path) -> str | None:
     """I bug minori della revisione del 7/12 (#7325): inCorso spento senza Arturo, invio della nota spento anche dopo
     un'eccezione, voli toccati solo dal loro lancio, un lotto del registro fallito che non salta gli altri, report
@@ -17971,7 +18042,8 @@ def hz251(repo: Path, casa: Path) -> str | None:
         return None
     # voli: una promessa vecchia che torna dopo il rilancio non cancella la voce nuova (prova sul codice vero).
     corpo = dati.split("const voli = {};", 1)[1].split("async function arturoUnaVolta", 1)[0]
-    prova = ("const voli = {};" + corpo.replace("export async function", "async function") + """
+    un_volo = "function volo(p) {" + dati.split("function volo(p) {", 1)[1].split("\n}\n", 1)[0] + "\n}\n"
+    prova = ("const conOrologio = () => false, voli = {};\n" + un_volo + corpo.replace("export async function", "async function") + """
 let vecchia, nuova; const ARTURO_MAX_MS = 1;
 // oltre il tetto voloArturo() rilancia: qui sempre, per avere due lanci della stessa chiave in volo
 function voloArturo() { return { fai: "lancia" }; }
@@ -31018,6 +31090,7 @@ PROVE_DIALOGHI: dict = {
     "HZ696": hz696,
     "HZ697": hz697,
     "HZ681": hz681,
+    "HZ698": hz698,
 }
 
 
@@ -32467,7 +32540,7 @@ VELENI = [
     ('HZ110', 'shared/volta/mods/arturo/sessioni.js', '  if (v.appeso) return ora - v.appeso < ARTURO_PAUSA_MS ? { fai: "appeso" } : { fai: "lancia" };', '  if (v.appeso) return { fai: "lancia" };'),
     ('HZ110', 'shared/volta/mods/arturo/sessioni.js', '  if (ora - v.da < tetto) return { fai: "aspetta" };', '  return { fai: "lancia" };'),
     ('HZ110', 'shared/volta/mods/arturo/sessioni.js', '  return ora - v.da < tetto + ARTURO_PAUSA_MS ? { fai: "appeso" } : { fai: "lancia" };', '  return { fai: "appeso" };'),
-    ('HZ110', 'shared/volta/mods/arturo/config.js', '  if (passo.fai === "aspetta") return voli[chiave].p;\n', ''),
+    ('HZ110', 'shared/volta/mods/arturo/config.js', '  if (passo.fai === "aspetta") {\n', '  if (false) {\n'),
     ('HZ108', 'shared/volta/mods/arturo/congedo-logica.js', '    else if (s.stato === "errore" && !fineErrata(s) &&',
      '    else if (!fineErrata(s) &&'),
     ('HZ280', 'shared/volta/mods/arturo/congedo-logica.js', ' && !((Date.parse(s.persona || "") || 0) > (Date.parse(s.nata || "") || 0) + RIAPERTA_MARGINE_MS)) out.push({ s, fai: "rm", avviso:', ') out.push({ s, fai: "rm", avviso:'),
@@ -33834,6 +33907,10 @@ VELENI += [  # dialoghi
     ("HZ681", "shared/volta/mods/arturo/sessioni.js", 'firmaTodo(x)[0] === suo[0] && (x.progetto ?? null) === suo[1]', 'false'),
     ("HZ681", "shared/volta/mods/arturo/lista.js", ' || v.cambiato', ''),
     ("HZ681", "shared/volta/mods/arturo/checklist.js", '  if (dopo !== prima) setShared("arturo.lista.legati", dopo);\n', ''),
+    ("HZ698", "shared/volta/mods/arturo/config.js", '    const v = voli[chiave];\n    if (!v.battito || !conOrologio()) return v.p;\n', '    const v = voli[chiave];\n    return v.p;\n'),
+    ("HZ698", "shared/volta/mods/arturo/config.js", '    if (!v.battito || !conOrologio()) return v.p;\n    await pausa(VOLO_GUARDA_MS);\n', '    return v.p;\n'),
+    ("HZ698", "shared/volta/mods/arturo/config.js", 'v.battito = Date.now(); await pausa(VOLO_BATTE_MS);', 'await pausa(VOLO_BATTE_MS);'),
+    ("HZ698", "shared/volta/mods/arturo/sessioni.js", 'if (!v || voloMuto(v, ora)) return { fai: "lancia" };', 'if (!v) return { fai: "lancia" };'),
 ]
 
 VELENI += [  # python

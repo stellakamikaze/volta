@@ -248,7 +248,7 @@ export class Doppioni {
     const corpo = this.errore ? div().whitespace_normal().text_size(TESTO.corpo).text_color(t.blocked).child(this.errore)
       : this.coppie === null ? div().text_size(TESTO.riga).text_color(t.muted).child("Cerco i doppioni…")
       : rivedi ? v_flex().id("dp-scartate").max_h(ALTO).overflow_y_scroll().gap(SPAZIO.m).children(scartate.map(rigaScartata))
-      : !l.length ? v_flex().gap(SPAZIO.s)
+      : !l.length ? v_flex().id("dp-vuoto").gap(SPAZIO.s)
         .child(div().text_size(TESTO.riga).text_color(t.foreground).child("Nessun doppione probabile"))
         .child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)
           .child("Se due progetti sono lo stesso e qui non compaiono, uniscili dal tasto destro su uno dei due: Unisci a…"))
