@@ -772,8 +772,8 @@ def riprendi_su(nome, sid, cartella, titolo, prompt="", lavoro=None):
 
 def turno(da, sid, lavoro=None):
     """Lo stato del turno della sessione `sid` su `da`: {"aMeta": True} se lavora o aspetta un permesso, cioè se
-    claude stop la interrompe, e in `sid` la conversazione che ha adesso. Uno stato che non si legge (la macchina non risponde, claude agents cade) è un
-    rifiuto con `nonLetto`: Volta riprova, per un numero limitato di volte (#6110)."""
+    claude stop la interrompe, e in `sid` la conversazione che ha adesso. Uno stato che non si legge (la macchina
+    non risponde, claude agents cade) è un rifiuto con `nonLetto`: Volta riprova, per un numero limitato di volte (#6110)."""
     ora = trova(da, sid, lavoro=lavoro)
     if ora.get("errore"):
         return {"errore": "non so se lavora su %s (%s): riprovo" % (vs.chi(da), str(ora["errore"])[:140]),
@@ -867,6 +867,11 @@ def _sposta(da, a, id_lavoro, sid, cartella, progetto, titolo, stato):
         pronto = prepara(da, a, letto)
         if pronto.get("errore"):
             return {"errore": pronto["errore"]}
+        # Una copia già accesa all'arrivo (#7885): Sposta le cambiava la trascrizione sotto, e tornando indietro la fermava.
+        la = trova(a, sid)
+        if la.get("errore") or la.get("pid"):
+            return {"errore": "%s; resta su %s" % ("non so se su %s è già aperta (%s)" % (vs.chi(a), str(la["errore"])[:140]) if la.get("errore") else
+                                                 "su %s questa conversazione è già aperta: chiudila lì e riprova" % vs.chi(a), vs.chi(da))}
         # Preparare la cartella dura anche minuti: nel frattempo un turno può essere partito o finito, o la conversazione
         # può essere ruotata.
         ora = turno(da, sid, id_lavoro)
@@ -877,11 +882,6 @@ def _sposta(da, a, id_lavoro, sid, cartella, progetto, titolo, stato):
             break
     else:
         return {"errore": "la sessione cambia conversazione mentre la preparo: resta su %s, riprova fra poco" % vs.chi(da)}
-    # Una copia già accesa all'arrivo (#7885): Sposta le cambiava la trascrizione sotto, e tornando indietro la fermava.
-    la = trova(a, sid)
-    if la.get("errore") or la.get("pid"):
-        return {"errore": "%s; resta su %s" % ("non so se su %s è già aperta (%s)" % (vs.chi(a), str(la["errore"])[:140]) if la.get("errore") else
-                                             "su %s questa conversazione è già aperta: chiudila lì e riprova" % vs.chi(a), vs.chi(da))}
     gi = letto.get("git")
     # Da qui la sessione si ferma: ogni errore la riprende su DA.
     fermata = vs.azione(da, "stop", id_lavoro)
