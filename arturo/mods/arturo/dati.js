@@ -28,14 +28,13 @@ export { slug };
 export const SPAZIO_LIBERO = "Senza progetto";
 export const libero = (nome) => slug(nome) === "senza-progetto";
 
-// Uno spazio è un progetto se sta su questo computer, ha un nome scritto e non è lo spazio libero: quello
-// non ha todo e non va fra i progetti della barra.
-export const eProgetto = (s) => Boolean(s) && !s.machine && Boolean(s.named) && !libero(s.name);
+// Il nome del progetto dello spazio `s`, o null. Uno spazio è un progetto se ha un nome scritto e non è lo spazio
+// libero, dovunque stia (#5802): todo e note si leggono da qui per nome, anche se lo spazio è su un'altra macchina.
+// Lo usano le note, la testata e l'elenco dei progetti (#5812, 26/12/2026): prima guardavano solo questo computer.
+export const nomeSpazio = (s) => (s?.named && !libero(s.name) ? s.name : null);
 
-// Il progetto dello spazio `s`, anche su un'altra macchina (#5802), o null. È quello del pannello Da fare: i todo
-// si leggono da qui per nome, dovunque stia lo spazio. Con eProgetto, il pannello restava vuoto
-// davanti a ogni sessione di un'altra macchina (20/12/2026).
-export const progettoSpazio = (s) => (s?.named && !libero(s.name) ? slug(s.name) : null);
+// Lo stesso, come slug: è il progetto del pannello Da fare.
+export const progettoSpazio = (s) => { const n = nomeSpazio(s); return n === null ? null : slug(n); };
 
 // La chiave di un progetto: un nome alternativo ("volta-celeste") porta alla chiave della scheda ("volta"),
 // così il progetto trova il suo spazio e non uno che ha per nome l'alternativo (progettoDi di sessioni.js).
@@ -188,16 +187,17 @@ export function progetti(vista, extra = {}) {
   }
   const noti = shared("arturo.progetti");
   for (const s of spaces()) {
-    if (!eProgetto(s)) continue;
+    if (!nomeSpazio(s)) continue;
     const k = progettoDi(s.name, noti).chiave;
     if (!per.has(k)) per.set(k, { chiave: k, nome: s.name, titolo: bello(s.name), categoria: "", tu: 0, decidi: 0, io: 0, fermo: 0 });
   }
   // Gli spazi si leggono una volta sola: spaces() attraversa il confine con Herdr, e chiamarlo due volte
   // per ognuna delle cento e più voci (cartelle della base comprese) sfora i 50 ms del render.
-  const locali = new Map();
-  for (const s of spaces()) if (!s.machine && !libero(s.name)) { const k = progettoDi(s.name, noti).chiave; if (!locali.has(k)) locali.set(k, s); }
+  // Uno spazio di questo computer vince su quello di un'altra macchina, come in spazioOvunque().
+  const aperti = new Map();
+  for (const s of spaces()) if (!libero(s.name)) { const k = progettoDi(s.name, noti).chiave; if (!aperti.has(k) || (aperti.get(k).machine && !s.machine)) aperti.set(k, s); }
   return [...per.values()]
-    .map((v) => { const s = locali.get(v.chiave); return { ...v, stato: statoSpazio(s), aperto: Boolean(s) }; })
+    .map((v) => { const s = aperti.get(v.chiave); return { ...v, stato: statoSpazio(s), aperto: Boolean(s) }; })
     // L'ordine non cambia da solo (23/11/2026, richiesta: "l'ordine dei progetti non deve cambiare"): per
     // titolo. Prima lo stato dello spazio (lavora, aspetta, finito), i todo e l'ultimo handoff lo rimescolavano
     // a ogni giro. Le sezioni restano: un progetto passa in Adesso quando apri il suo spazio.

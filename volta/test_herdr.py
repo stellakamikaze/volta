@@ -373,8 +373,8 @@ HZ83 nomi di sessioni e progetti (revisione dell'11/11/2026, sessioni.js con nod
      separatori ("-") vale "Senza progetto" e non fa cadere la barra; un nome è automatico solo se manca, è
      l'id, oppure è "<ultimo pezzo della cartella>-xx" con due cifre esadecimali (anche con un percorso di
      Windows e con maiuscole e spazi nella cartella). "bando-57" in un'altra cartella resta il titolo.
-HZ84 lo spazio "Senza progetto" non è un progetto e "Altra conversazione" fa nascere una sessione vera: eProgetto di
-     dati.js (con node) scarta lo spazio "Senza progetto", quelli senza nome e quelli di un'altra macchina
+HZ84 lo spazio "Senza progetto" non è un progetto e "Altra conversazione" fa nascere una sessione vera: nomeSpazio di
+     dati.js (con node) scarta lo spazio "Senza progetto", e quelli senza nome, e tiene quelli di un'altra macchina
      (dal 17/11/2026 "Volta" è il progetto volta), e
      progetti() non lo mette nella barra; il pannello Da fare lo usa per il progetto attivo; il pulsante
      della testata lancia arturo.volta-nuova, che la barra porta a nuovaScheda(), e non più tab.new con claude.
@@ -1118,7 +1118,7 @@ HZ254 firma-locale.sh non mette la password del Mac negli argomenti (rev-5/12, c
       stty finti): con l'identità che non firma da sola, security set-key-partition-list parte senza -k e la
       password scritta sullo stdin non compare nella sua riga di comando, che ps mostra a ogni processo.
 HZ255 il progetto di una nota (rev-5/12 n.5, con node): lo spazio libero "Senza progetto" non dà il progetto alla
-      nota. Il velo (apertura e invio) e progettoAdesso di testata.js passano da eProgetto di dati.js, che lo esclude:
+      nota. Il velo (apertura e invio) e progettoAdesso di testata.js passano da nomeSpazio di dati.js, che lo esclude:
       una nota presa lì resta solo nella cartella, senza un todo nel progetto "Senza progetto".
 HZ256 il capo con Volta chiusa e un'altra macchina che dorme (revisione del 5/12/2026, n.11 e n.12): la sonda
       del capo parte da sessioni.json anche vecchio, così la macchina resta nell'elenco con le sue righe
@@ -9709,16 +9709,16 @@ def hz83(repo: Path, casa: Path) -> str | None:
 
 
 PROVA_SPAZI = r"""
-import { eProgetto, progettoSpazio, spazioOvunque, unisciViste, progetti } from "./dati.mjs";
+import { nomeSpazio, progettoSpazio, spazioOvunque, unisciViste, progetti } from "./dati.mjs";
 const vista = { oggi: "2026-11-11", gruppi: [], progetti: [] };
 console.log(JSON.stringify({
   e: [{ name: "Volta", named: true }, { name: "volta", named: true }, { name: "arturo", named: true }, { name: "arturo", named: false },
       { name: "arturo", named: true, machine: "torre" }, { name: "Volta Celeste", named: true }, null, undefined,
-      { name: "Senza progetto", named: true }].map(eProgetto),
+      { name: "Senza progetto", named: true }].map(nomeSpazio),
   p: [{ name: "volta", named: true }, { name: "arturo", named: true, machine: "torre" }, { name: "arturo", named: false, machine: "torre" },
       { name: "Senza progetto", named: true, machine: "torre" }, null, undefined].map(progettoSpazio),
   o: ["due-monti", "remoto", "mai-visto"].map((n) => spazioOvunque(n)?.id ?? null),
-  chiavi: progetti(vista, { memoria: [] }).map((p) => p.chiave),
+  chiavi: progetti(vista, { memoria: [] }).map((p) => [p.chiave, p.aperto, p.stato]),
   nomi: progetti({ oggi: "2026-12-20", gruppi: [{ tipo: "tu", todo: [{ id: 1, progetto: "Studio Alfa" }, { id: 2, progetto: "sa" }] }, { tipo: "io", todo: [{ id: 3, progetto: "sa" }] }],
     progetti: [{ nome: "Studio Alfa", slug: "", riga: "calcolata", calcolato: true }, { nome: "sa", slug: "", riga: "scritta", calcolato: false }] },
     { memoria: [{ slug: "studio-alfa", alias: ["sa"] }] }).filter((p) => p.chiave === "studio-alfa").map((p) => [p.nome, p.nomi, p.tu, p.io, p.riga]),
@@ -9760,14 +9760,15 @@ def hz84(repo: Path, casa: Path) -> str | None:
     app.mkdir()
     (app / "arturo.json").write_text(json.dumps({"arturo": ["python3", str(casa / "bin" / "arturo")], "radice": str(repo), "base": str(casa)}), encoding="utf-8")
     herdr = {"spaces": [{"id": "s1", "name": "Senza progetto", "named": True, "active": True}, {"id": "s2", "name": "due-monti", "named": True},
-                        {"id": "s3", "name": "senza-nome", "named": False}, {"id": "s4", "name": "remoto", "named": True, "machine": "torre"}]}
+                        {"id": "s3", "name": "senza-nome", "named": False}, {"id": "s4", "name": "remoto", "named": True, "machine": "torre", "status": "working"},
+                        {"id": "s5", "name": "doppio", "named": True, "machine": "torre", "status": "working"}, {"id": "s6", "name": "doppio", "named": True, "status": "blocked"}]}
     r = subprocess.run([node, str(mod / "prova.mjs")], capture_output=True, text=True, timeout=30,
                        env={**os.environ, "HZ_APP": str(app), "HZ_CASA": str(casa / "casa"), "HZ_HERDR": json.dumps(herdr)})
     if r.returncode != 0:
         return f"dati.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
     d = json.loads(r.stdout.strip().splitlines()[-1])
-    if d["e"] != [True, True, True, False, False, True, False, False, False]:
-        return f"eProgetto: {d['e']}"
+    if d["e"] != ["Volta", "volta", "arturo", None, "arturo", "Volta Celeste", None, None, None]:
+        return f"nomeSpazio: {d['e']}"
     if d["p"] != ["volta", "arturo", None, None, None, None]:
         return f"progettoSpazio: {d['p']}: il pannello Da fare resta vuoto davanti a uno spazio di un'altra macchina"
     if d["nomi"] != [["studio-alfa", ["Studio Alfa", "sa"], 2, 1, "scritta"]]:
@@ -9780,8 +9781,11 @@ def hz84(repo: Path, casa: Path) -> str | None:
         return "todo.js: il pannello non legge tutti i nomi del progetto, o nel Direttore non mostra tutti i progetti"
     if d["o"] != ["s2", "s4", None]:
         return f"spazioOvunque: {d['o']}"
-    if d["chiavi"] != ["due-monti"]:
-        return f"fra i progetti della barra: {d['chiavi']}, atteso il solo due-monti"
+    if [x[0] for x in d["chiavi"]] != ["doppio", "due-monti", "remoto"]:
+        return f"fra i progetti della barra: {d['chiavi']}, attesi doppio, due-monti e remoto"
+    per = {x[0]: x[1:] for x in d["chiavi"]}
+    if per["remoto"] != [True, "working"] or per["doppio"] != [True, "blocked"]:
+        return f"lo stato di un progetto aperto altrove, o su due macchine (vince questo computer): {per}"
     return None
 
 
@@ -19646,12 +19650,13 @@ def hz254(repo: Path, casa: Path) -> str | None:
         return f"la password del Mac finisce negli argomenti di security, visibili con ps: {permesso[0]}"
 
 PROVA_PROGETTO_NOTA = r"""
-import { eProgetto } from "./dati.mjs";
+import { nomeSpazio } from "./dati.mjs";
 console.log(JSON.stringify({
-  libero: eProgetto({ name: "Senza progetto", named: true }),
-  progetto: eProgetto({ name: "Ricette", named: true }),
-  altrove: eProgetto({ name: "Ricette", named: true, machine: "win1" }),
-  senzaNome: eProgetto({ name: "", named: false }),
+  libero: nomeSpazio({ name: "Senza progetto", named: true }),
+  liberoAltrove: nomeSpazio({ name: "Senza progetto", named: true, machine: "win1" }),
+  progetto: nomeSpazio({ name: "Ricette", named: true }),
+  altrove: nomeSpazio({ name: "Ricette", named: true, machine: "win1" }),
+  senzaNome: nomeSpazio({ name: "", named: false }),
 }));
 """
 
@@ -19659,11 +19664,11 @@ console.log(JSON.stringify({
 def hz255(repo: Path, casa: Path) -> str | None:
     """Una nota nello spazio libero non va a un progetto "Senza progetto" (rev-5/12 n.5)."""
     mod = repo / "shared/volta/mods/arturo"
-    giusto = "eProgetto(s) ? s.name : null"
+    giusto = "nomeSpazio(s)"
     for nome, quante in (("notaui.js", 2), ("testata.js", 1)):
         testo = (mod / nome).read_text(encoding="utf-8")
         if testo.count(f"progettoNota(c.note_progetto, {giusto})" if nome == "notaui.js" else f"progettoNota(scelto, {giusto})") != quante:
-            return f"{nome} non sceglie il progetto della nota con eProgetto: lo spazio libero diventa un progetto"
+            return f"{nome} non sceglie il progetto della nota con nomeSpazio: lo spazio libero diventa un progetto"
     node = shutil.which("node")
     if not node:
         return None
@@ -19678,8 +19683,8 @@ def hz255(repo: Path, casa: Path) -> str | None:
     if r.returncode != 0:
         return f"dati.js non gira: {(r.stderr or r.stdout).strip()[:160]}"
     g = json.loads(r.stdout.strip().splitlines()[-1])
-    if g != {"libero": False, "progetto": True, "altrove": False, "senzaNome": False}:
-        return f"eProgetto non esclude lo spazio libero o un altro spazio: {g}"
+    if g != {"libero": None, "liberoAltrove": None, "progetto": "Ricette", "altrove": "Ricette", "senzaNome": None}:
+        return f"nomeSpazio non esclude lo spazio libero, o perde lo spazio di un'altra macchina: {g}"
     return None
 
 
@@ -24966,7 +24971,7 @@ let cade = [], scritture = 0;
 const notify = (a) => avvisi.push(a), setShared = () => {}, spaces = () => [{ active: true, name: "Prova" }];
 const props = () => ({ cartella: "/n/1", scatto: false });
 const config = async () => ({ note_progetto: null, chi: "Ada", capacita: { note: true } });
-const progettoNota = () => "prova", eProgetto = () => true, doveNota = async () => ({}), noteAperte = () => [];
+const progettoNota = () => "prova", nomeSpazio = () => "prova", doveNota = async () => ({}), noteAperte = () => [];
 const prossimoNumero = () => 1, sa = () => true, tasti = () => ({ elenco: "X" }), json = (d) => JSON.stringify(d);
 const nota = (x) => ({ dati: { id: "1", numero: 1, testo: x.testo, todo: null }, argv: ["aggiungi"] });
 const todo = async (a) => { todi.push(a); return { ok: true, json: { id: 7 } }; };
@@ -30126,9 +30131,9 @@ VELENI = [
     ('HZ83', 'shared/volta/mods/arturo/sessioni.js', 'const piatto = (x) => String(x ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");', 'const piatto = (x) => String(x ?? "").replace(/[^a-z0-9]/g, "");'),
     ('HZ83', 'shared/volta/mods/arturo/sessioni.js', 'const piatto = (x) => String(x ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");', 'const piatto = (x) => String(x ?? "").toLowerCase();'),
     ('HZ83', 'shared/volta/mods/arturo/sessioni.js', 'const m = /^([\\w.-]+)-[0-9a-f]{2}$/.exec(nome);', 'const m = /^([\\w.-]+)-\\w{2}$/.exec(nome);'),
-    ('HZ84', 'shared/volta/mods/arturo/dati.js', 'export const eProgetto = (s) => Boolean(s) && !s.machine && Boolean(s.named) && !libero(s.name);', 'export const eProgetto = (s) => Boolean(s) && !s.machine && Boolean(s.named);'),
-    ('HZ84', 'shared/volta/mods/arturo/dati.js', 'export const eProgetto = (s) => Boolean(s) && !s.machine && Boolean(s.named) && !libero(s.name);', 'export const eProgetto = (s) => Boolean(s) && Boolean(s.named) && !libero(s.name);'),
-    ('HZ84', 'shared/volta/mods/arturo/dati.js', 'export const eProgetto = (s) => Boolean(s) && !s.machine && Boolean(s.named) && !libero(s.name);', 'export const eProgetto = (s) => Boolean(s) && !s.machine && !libero(s.name);'),
+    ('HZ84', 'shared/volta/mods/arturo/dati.js', 'export const nomeSpazio = (s) => (s?.named && !libero(s.name) ? s.name : null);', 'export const nomeSpazio = (s) => (s?.named ? s.name : null);'),
+    ('HZ84', 'shared/volta/mods/arturo/dati.js', 'export const nomeSpazio = (s) => (s?.named && !libero(s.name) ? s.name : null);', 'export const nomeSpazio = (s) => (s?.named && !s.machine && !libero(s.name) ? s.name : null);'),
+    ('HZ84', 'shared/volta/mods/arturo/dati.js', 'export const nomeSpazio = (s) => (s?.named && !libero(s.name) ? s.name : null);', 'export const nomeSpazio = (s) => (s && !libero(s.name) ? s.name : null);'),
     ('HZ84', 'shared/volta/mods/arturo/dati.js', 'export const libero = (nome) => slug(nome) === "senza-progetto";', 'export const libero = (nome) => nome === "senza-progetto";'),
     ('HZ157', 'shared/volta/mods/arturo/volta_sonda.py', '        if riga:\n            caduta(nome)\n            raise NonRisponde(', '        if False:\n            caduta(nome)\n            raise NonRisponde('),
     ('HZ157', 'shared/volta/mods/arturo/volta_sonda.py', '    ordine = ([buono] + [p for p in PYTHON if p != buono]) if buono in PYTHON else list(PYTHON)', '    ordine = list(PYTHON)'),
@@ -30152,13 +30157,15 @@ VELENI = [
     ('HZ120', 'shared/volta/mods/arturo/volta.js', '    const esatti = (l) => (l ?? []).filter((x) => (nudo ? x.id === id : chiave(x) === id));','    const esatti = (l) => (l ?? []).filter((x) => (nudo ? x.id === id || String(x.sessionId).startsWith(id) : chiave(x) === id));'),
     ('HZ120', 'shared/volta/mods/arturo/volta.js', '    const prefisso = (l) => (nudo ? (l ?? []).filter((x) => String(x.sessionId).startsWith(id)) : []);', '    const prefisso = (l) => [];'),
     ('HZ113', 'shared/volta/mods/arturo/dati.js', 'export const libero = (nome) => slug(nome) === "senza-progetto";', 'export const libero = (nome) => ["senza-progetto", "volta"].includes(slug(nome));'),
-    ('HZ84', 'shared/volta/mods/arturo/dati.js', '    if (!eProgetto(s)) continue;', '    if (s.machine || !s.named) continue;'),
+    ('HZ84', 'shared/volta/mods/arturo/dati.js', '    if (!nomeSpazio(s)) continue;', '    if (s.machine || !s.named) continue;'),
+    ('HZ84', 'shared/volta/mods/arturo/dati.js', 'if (!aperti.has(k) || (aperti.get(k).machine && !s.machine)) aperti.set(k, s);', 'if (!aperti.has(k)) aperti.set(k, s);'),
+    ('HZ84', 'shared/volta/mods/arturo/dati.js', 'for (const s of spaces()) if (!libero(s.name)) { const k', 'for (const s of spaces()) if (!s.machine && !libero(s.name)) { const k'),
     ('HZ84', 'shared/volta/mods/arturo/todo.js', '    return progettoSpazio(spaces().find((x) => x.active));', '    return spaces().find((x) => x.active)?.name ?? null;'),
     ('HZ84', 'shared/volta/mods/arturo/todo.js', '    if (codaMostrata(layout())) return TUTTI;\n', ''),
     ('HZ84', 'shared/volta/mods/arturo/dati.js', 'stessoProgetto(per.get(k), p, conti.get(p.nome)); ', ''),
     ('HZ84', 'shared/volta/mods/arturo/dati.js', 'if (!visti.has(t.id))', 'if (true)'),
     ('HZ84', 'shared/volta/mods/arturo/todo.js', ': spazioOvunque(this.progetto);', ': spazio(this.progetto);'),
-    ('HZ84', 'shared/volta/mods/arturo/dati.js', '(s?.named && !libero(s.name) ? slug(s.name) : null)', '(s?.named && !s.machine && !libero(s.name) ? slug(s.name) : null)'),
+    ('HZ84', 'shared/volta/mods/arturo/dati.js', 'return n === null ? null : slug(n); };', 'return s?.machine || n === null ? null : slug(n); };'),
     ('HZ84', 'shared/volta/mods/arturo/dati.js', '  return spazio(nome, null, m) ?? spaces()', '  return spazio(nome, null, m); spaces()'),
     ('HZ84', 'shared/volta/mods/arturo/barra.js', 'this.lungo(c, cx, () => nuovaScheda());', 'this.lungo(c, cx, () => nuova(""));'),
     ('HZ85', 'shared/volta/mods/arturo/todo.js', 'this.fatti = ancoraFatti(this.fatti, r.json, tutti);', 'this.fatti.clear();'),
@@ -30550,7 +30557,7 @@ VELENI = [
     ("HZ110", "shared/volta/mods/arturo/dati.js", "min(o.get(posti.get(r, n), 0), -os.path.getmtime(p))", "max(o.get(posti.get(r, n), 0), os.path.getmtime(p))"),
     ("HZ110", "shared/volta/mods/arturo/dati.js", "if r in aree and fondo < 6: giro(r, fondo + 1)", "if False: giro(r, fondo + 1)"),
     ("HZ110", "shared/volta/mods/arturo/dati.js", "else: o[posti.get(r, n)] =", "else: o[n] ="),
-    ("HZ255", "shared/volta/mods/arturo/notaui.js", 'const progetto = progettoNota(c.note_progetto, eProgetto(s) ? s.name : null);', 'const progetto = progettoNota(c.note_progetto, s && !s.machine && s.named ? s.name : null);'),
+    ("HZ255", "shared/volta/mods/arturo/notaui.js", 'const progetto = progettoNota(c.note_progetto, nomeSpazio(s));', 'const progetto = progettoNota(c.note_progetto, s && !s.machine && s.named ? s.name : null);'),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", 'const atteso = (t) => `--titolo-atteso=${t.titolo}`;', 'const atteso = (t) => `--titolo=${t.titolo}`;'),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", '...(testo ? ["--", testo] : [])', '...(testo ? [testo] : [])'),
     ("HZ12", "shared/volta/mods/arturo/azioni.js", "if (quando === t.quando) continue;", ""),

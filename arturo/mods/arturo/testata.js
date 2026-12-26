@@ -5,7 +5,7 @@
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, run, agents, spaces, panes, focused, layout, shared, setShared, watchFolder, notify, nextCommand, window } from "herdr";
-import { frase, eProgetto } from "./dati.js";
+import { frase, nomeSpazio } from "./dati.js";
 import { config, casaClaude } from "./config.js";
 import { statoScheda } from "./terminali.js";
 import { PING, daRimandare } from "./comandi.js";
@@ -40,7 +40,7 @@ const segnoInBarra = () => {
 // Il progetto delle note adesso: quello di arturo.json, altrimenti lo spazio aperto (come il velo).
 export function progettoAdesso(scelto) {
   const s = spaces().find((x) => x.active);
-  return progettoNota(scelto, eProgetto(s) ? s.name : null);
+  return progettoNota(scelto, nomeSpazio(s));
 }
 import { voce } from "./suggerimenti.js";
 import { SceltaBase } from "./sceltabase.js";
