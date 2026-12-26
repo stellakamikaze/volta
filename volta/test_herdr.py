@@ -1407,6 +1407,12 @@ HZ641 Cambia progetto non ferma un turno partito dopo l'ultima lettura (#7885), 
 HZ642 la chiusura automatica non ferma un turno partito dopo un /fine di prima (#7885), con node e la Volta vera, poi con
      volta_sonda.py vera e un claude finto sugli argomenti usciti da lì: lo stop di una sessione letta ferma si rifiuta se
      lavora, aspetta o non si legge. Passa se è ferma, finita o già fermata, e la chiusura chiesta da te resta com'era.
+HZ643 se /fine non parte, lo stop di recupero guarda gli agganci come gli altri (#7885), con node e la Volta vera: una sessione
+     riaperta da un altro computer mentre la macchina non rispondeva resta aperta, e l'avviso lo dice. Senza agganci si
+     ferma con l'avviso "chiusa senza /fine", lei e la copia nata a metà.
+HZ644 uno stop che fallisce ogni volta non nasconde per sempre una sessione viva (#7885), con node e la Volta vera: al terzo
+     errore il congedo finisce, la sessione torna nell'elenco e l'avviso porta il motivo. Uno stop riuscito al secondo
+     tentativo chiude come prima, e una macchina che non risponde non consuma i tentativi.
 HZ608 la testata dice lo stato con le parole e il colore della colonna, e il segno della scheda lo segue (#7862, 26/12/2026,
      con node, volta.js, vista e testata veri): una sessione ferma con una carta aperta, o con un errore, diceva
      "Aspetta un tuo comando" in alto e "Ti aspetta" a sinistra. Una che Herdr vede al lavoro resta al lavoro.
@@ -12946,7 +12952,7 @@ def hz141(repo: Path, casa: Path) -> str | None:
     mod = repo / "shared/volta/mods/arturo"
     vj = classe_volta(mod)
     for pezzo, perche in (('} else if (p.fai === "fine" && congedoSullaCopia(c, r?.copia)) {', "dopo la ripresa il congedo non passa alla copia"),
-                          ('if (congedoSullaCopia(c, r?.copia)) await azioneSessione({ ...c, id: r.copia.id, sessionId: r.copia.sessionId }, "stop")',
+                          ('if (congedoSullaCopia(c, r?.copia)) await via({ ...c, id: r.copia.id, sessionId: r.copia.sessionId });',
                            "una copia rimasta senza processo non si ferma")):
         if pezzo not in vj:
             return f"volta.js: {perche}"
@@ -28907,7 +28913,77 @@ def hz642(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_MACCHINE: dict = {"HZ640": hz640, "HZ641": hz641, "HZ642": hz642}
+PROVA_STOP_RECUPERO = PROVA_PASSI_CONGEDO + r"""
+const muta = { errore: "studio non risponde", fermata: false, irraggiungibile: true };
+const con = (fine, stop) => (a) => (a[0] === "congeda" ? fine : stop);
+out.libera = await caso({ tentativi: 3 }, {}, con(muta, { ok: true }));
+out.riaperta = await caso({ tentativi: 3 }, {}, con(muta, { errore: "non la fermo: è aperta in un'altra scheda", rifiutata: true, viva: true }));
+out.copia = await caso({}, {}, con({ errore: "la copia non parte", fermata: true, copia: { id: "bbbb2222", sessionId: "bbbb2222" } }, { ok: true }));
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz643(repo: Path, casa: Path) -> str | None:
+    """Lo stop dopo un /fine non partito non chiude una sessione riaperta altrove (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_STOP_RECUPERO)
+    if d is None:
+        return motivo
+    stop = lambda i: ["azione", "qui", "stop", i, "--congedo"]  # noqa: E731
+    x = d["riaperta"]
+    if x["chiesti"][1:] != [stop("aaaa1111")]:
+        return f"lo stop di recupero parte senza il controllo degli agganci: {x['chiesti'][1:]}"
+    if x["congedo"] or not x["vista"] or len(x["avvisi"]) != 1 or "resta aperta" not in x["avvisi"][0]:
+        return f"una sessione riaperta altrove esce dall'elenco, o l'avviso la dice chiusa: {x}"
+    x = d["libera"]
+    if x["chiesti"][1:] != [stop("aaaa1111")] or (x["congedo"] or {}).get("fase") != "ferma" or "chiusa senza /fine" not in " ".join(x["avvisi"]):
+        return f"senza agganci la sessione non si chiude più quando /fine non parte: {x}"
+    x = d["copia"]
+    if x["chiesti"][1:] != [stop("aaaa1111"), stop("bbbb2222")] or (x["congedo"] or {}).get("fase") != "ferma":
+        return f"la copia nata a metà non si ferma con l'originale: {x}"
+    argv = d["riaperta"]["chiesti"][1]
+    e, g = gesto_finto(repo, casa, argv, {"status": "idle", "pid": 999999}, "/usr/local/bin/claude attach aaaa1111\n")
+    if g or not e.get("rifiutata"):
+        return f"una sessione agganciata si ferma lo stesso: claude riceve {g}, {e}"
+    return None
+
+
+PROVA_STOP_NO = PROVA_PASSI_CONGEDO + r"""
+let n = 0;
+const no = () => ({ errore: "permission denied" });
+out.due = await caso({ senzaFine: true }, {}, no, 2);
+out.tre = await caso({ senzaFine: true }, {}, no, 3);
+out.auto = await caso({ senzaFine: true, auto: true }, {}, no, 3);
+out.poi = await caso({ senzaFine: true }, {}, () => (++n % 2 ? no() : { ok: true }), 5);
+out.muta = await caso({ senzaFine: true }, {}, () => ({ errore: "studio non risponde", irraggiungibile: true }), 5);
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz644(repo: Path, casa: Path) -> str | None:
+    """Dopo tre stop falliti la sessione si rivede, col motivo (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_STOP_NO)
+    if d is None:
+        return motivo
+    for k, salta in (("tre", 0), ("auto", 1)):
+        x = d[k]
+        if len(x["chiesti"]) != 3 or x["congedo"] or x["vista"] != 1 or x["salta"] != salta:
+            return f"dopo tre stop falliti la sessione viva resta nascosta ({k}): {x}"
+        if len(x["avvisi"]) != 1 or "resta aperta" not in x["avvisi"][0] or "permission denied" not in x["avvisi"][0]:
+            return f"l'avviso non dice che la sessione resta aperta, o perché ({k}): {x['avvisi']}"
+    x = d["due"]
+    if not x["congedo"] or x["vista"] or x["avvisi"]:
+        return f"al secondo stop fallito il congedo si arrende già: {x}"
+    for k in ("poi", "muta"):
+        if not d[k]["congedo"] or len(d[k]["chiesti"]) != 5 or d[k]["avvisi"]:
+            return f"tre stop falliti ma non di fila, o una macchina che non risponde, fanno finire il congedo ({k}): {d[k]}"
+    return None
+
+
+PROVE_MACCHINE: dict = {"HZ640": hz640, "HZ641": hz641, "HZ642": hz642, "HZ643": hz643, "HZ644": hz644}
 
 
 # --- revisione, permessi, Direttore, destinatario (HZ660-HZ679)
@@ -30303,7 +30379,7 @@ VELENI = [
     ('HZ281', 'shared/volta/mods/arturo/congedo-logica.js', '      if (fineErrata(s)) return passoCaduto(c, nome, s);\n',
      ''),
     ('HZ282', 'shared/volta/mods/arturo/congedo.js', '      const s = libere[0];', '      const s = scelte[0];'),
-    ('HZ282', 'shared/volta/mods/arturo/congedo.js', '          if (c.auto) this.autoSalta(kc, s);\n', ''),
+    ('HZ282', 'shared/volta/mods/arturo/congedo.js', 'errore: r.errore });\n          if (c.auto) this.autoSalta(kc, s);\n', 'errore: r.errore });\n'),
     ('HZ282', 'shared/volta/mods/arturo/congedo.js', 'esito: "lasciata aperta", errore: r.errore });\n          this.autoSalta(kc, s);\n', 'esito: "lasciata aperta", errore: r.errore });\n'),
     ('HZ282', 'shared/volta/mods/arturo/congedo.js', ' || n.interazione !== (x.interazione || x.ultimo || ""); });', '; });'),
     ('HZ283', 'shared/volta/mods/arturo/congedo.js', 'dura(kc) }); delete this.congedo[kc]; }', 'dura(kc) }); }'),
@@ -31542,6 +31618,13 @@ VELENI += [  # macchine
     ("HZ642", "shared/volta/mods/arturo/volta_sonda.py", '"risposta" if se_ferma else None', '"congedo-auto" if se_ferma else None'),
     ("HZ642", "shared/volta/mods/arturo/volta_sonda.py", '"risposta" if se_ferma else None', 'None'),
     ("HZ642", "shared/volta/mods/arturo/volta.js", ', seFerma: p.fai === "stop" && p.s.stato === "ferma" })', ' })'),
+    ("HZ643", "shared/volta/mods/arturo/congedo.js", 'const via = (x) => azioneSessione(x, "stop", { congedo: true })', 'const via = (x) => azioneSessione(x, "stop")'),
+    ("HZ643", "shared/volta/mods/arturo/congedo.js", '          if (ferma?.rifiutata) {\n', '          if (false) {\n'),
+    ("HZ643", "shared/volta/mods/arturo/congedo.js", '          if (congedoSullaCopia(c, r?.copia)) await via(', '          if (false) await via('),
+    ("HZ644", "shared/volta/mods/arturo/congedo.js", '} else if (stopNo >= CONGEDO_TENTATIVI) {', '} else if (false) {'),
+    ("HZ644", "shared/volta/mods/arturo/congedo.js", '} else if (stopNo >= CONGEDO_TENTATIVI) {', '} else if (stopNo) {'),
+    ("HZ644", "shared/volta/mods/arturo/congedo.js", 'p.fai === "stop" && r?.errore && !r.irraggiungibile ?', 'p.fai === "stop" && r?.errore ?'),
+    ("HZ644", "shared/volta/mods/arturo/congedo.js", '? (Number(c.stopNo) || 0) + 1 : 0;', '? (Number(c.stopNo) || 0) + 1 : Number(c.stopNo) || 0;'),
 ]
 
 VELENI += [  # permessi
