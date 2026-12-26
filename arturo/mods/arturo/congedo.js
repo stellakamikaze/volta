@@ -158,7 +158,7 @@ export const congedo = {
     // un'interattiva partita nella shell di una scheda; le altre schede sono di questa macchina.
     const qui = macchinaQui(this.dati);
     const dove = Object.fromEntries(Object.entries(adesso).map(([a, s]) => [a, s.questa ? qui : s.macchina]));
-    for (const a of Object.keys(dentro)) dove[a] = qui;
+    for (const [a, s] of Object.entries(dentro)) dove[a] = s.questa ? qui : s.macchina;
     const occupate = Object.fromEntries(Object.entries(dentro).map(([a, s]) => [a, chiave(s)]));
     const m = { qui, schede: dove, occupate };
     if (JSON.stringify(m) !== JSON.stringify(shared("arturo.volta.dove") ?? null)) { setShared("arturo.volta.dove", m); scordaFoto(); }

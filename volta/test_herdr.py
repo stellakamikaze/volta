@@ -1406,6 +1406,9 @@ HZ608 la testata dice lo stato con le parole e il colore della colonna, e il seg
 HZ609 "Niente da fare qui" non compare sotto le voci della lista di /inizio (#7862, 26/12/2026, con node e todo.js vero).
 HZ610 la barra di stato dice "Nessuna sessione al lavoro" solo se nessuna lavora e nessuna ti aspetta (26/12/2026, con node e
      testata.js vero): "Nessuna sessione nelle schede" usciva sotto quattro schede aperte e accanto a "4 al lavoro".
+HZ663 ⌘W su una scheda di un'altra macchina dove gira un'altra sessione chiude quella scheda, e la sessione di prima non va in
+     congedo (#7885): occupanti() conosceva solo i terminali di questa macchina.
+HZ664 "Chiudi la giornata" scrive /fine nella scheda e nel riquadro davanti al momento del gesto (#7885), mai in un'altra.
 """
 from __future__ import annotations
 
@@ -28744,7 +28747,106 @@ PROVE_MACCHINE: dict = {}
 # --- revisione, permessi, Direttore, destinatario (HZ660-HZ679)
 
 
-PROVE_PERMESSI: dict = {}
+PROVA_CHIUDI_REMOTA = r"""
+import { G, cx, passa } from "./finto.js";
+const { Volta } = await import("./volta.js");
+const X = { id: "aaaa1111", sessionId: "aaaa1111-s", host: "torre", macchina: "Torre", questa: false, nome: "Orto", stato: "ferma", tipo: "background",
+  attach: ["ssh", "-t", "torre", "claude", "attach", "aaaa1111"] };
+const Y = { id: "bbbb2222", sessionId: "bbbb2222-s", host: "torre", macchina: "Torre", questa: false, nome: "Melo", stato: "ferma", tipo: "interattiva", terminale: "t7" };
+G.shared["arturo.volta.macchine"] = [{ host: "qui", macchina: "Questa", questa: true }, { host: "torre", macchina: "Torre" }];
+G.f.layout = () => ({ id: "radice", children: [{ id: "lavoro", active: "main", children: [{ id: "main" }] }] });
+const scheda = { address: "torre/t7", state: "live", argv: ["/usr/bin/env", "VOLTA_DA=Questa", "claude", "attach", "aaaa1111"], labels: { "arturo.sessione": "qui:aaaa1111" } };
+const altra = { address: "t1", state: "live", argv: ["zsh"] };
+const giro = async (sessioni) => {
+  let aperte = [scheda, altra];
+  G.f.focused = () => ({ tab: "torre/tb7", terminal: "torre/t7" });
+  G.f.terminals = () => aperte;
+  G.f.panes = () => aperte.map((t) => ({ tab: `tab-${t.address}`, terminal: t.address }));
+  G.fatti = [];
+  delete G.shared["arturo.volta.dove"];
+  const chiuse = [], congedate = [];
+  const v = Object.assign(Object.create(Volta.prototype), { dati: { sessioni, macchine: G.shared["arturo.volta.macchine"].map((m) => ({ ...m })) }, avvisi: {}, sposto: {}, apro: {}, veglio: {}, faccio: {}, codaSposta: {},
+    chiedo: {}, anteprime: {}, fare: (s, a) => chiuse.push([s.id, a.verbo]), congeda: (c) => congedate.push(c.id) });
+  v.guardaSchede(cx);
+  v.chiudiDavanti(cx);
+  aperte = [altra];
+  for (let i = 0; i < 3; i++) v.guardaSchede(cx);
+  return { chiuse, congedate, tab: G.fatti.filter((x) => x[0] === "tab.close").length, dove: G.shared["arturo.volta.dove"]?.schede?.["torre/t7"] ?? null };
+};
+console.log(JSON.stringify({ occupata: await giro([X, Y]), sua: await giro([X]) }));
+process.exit(0);
+"""
+
+
+def hz663(repo: Path, casa: Path) -> str | None:
+    """⌘W su una scheda di un'altra macchina chiude la sessione che la testata mostra, non quella di prima (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_CHIUDI_REMOTA)
+    if d is None:
+        return motivo
+    v = d["occupata"]
+    if v["chiuse"] or v["congedate"]:
+        return f"⌘W sulla scheda dove adesso gira un'altra sessione manda in congedo quella di prima: {v}"
+    if v["tab"] != 1:
+        return f"⌘W non chiude la scheda dell'interattiva: {v}"
+    if d["sua"]["chiuse"] != [["aaaa1111", "chiudi"]]:
+        return f"⌘W sulla scheda della sessione che aggancia non la chiude più: {d['sua']}"
+    return None
+
+
+
+
+PROVA_SCHEDA_DAVANTI = r"""
+import { G, passa } from "./finto.js";
+const { chiedi, SUGGERIMENTI } = await import("./aperture.js");
+const fine = SUGGERIMENTI.find((x) => x.id === "fine");
+const vista = (argv) => ({ address: "t1", state: "live", argv });
+const TORRE = ["C:\\Windows\\System32\\OpenSSH\\ssh.exe", "-t", "torre", "C:\\claude.exe", "attach", "aaaa1111"];
+const giro = async ({ argv = TORRE, attiva = "tb1", agente = "tb2", cambia = false, fuoco = "t1" } = {}) => {
+  let davanti = attiva;
+  G.f.spaces = () => [{ id: "s1", name: "orto", active: true, tabs: [{ id: "tb1", active: davanti === "tb1" }, { id: "tb2", active: davanti === "tb2" }] }];
+  G.f.focused = () => ({ space: "s1", tab: davanti, terminal: fuoco });
+  G.f.panes = () => [{ tab: "tb1", terminal: "t1" }, { tab: agente, terminal: "t2" }];
+  G.f.terminals = () => [vista(argv), { address: "t2", state: "live", argv: ["claude"] }];
+  G.f.agents = () => [{ address: "t2", space: "s1", tab: agente, status: "idle" }];
+  const scritti = [];
+  G.f.hc = async (a) => {
+    if (a[0] === "send") { scritti.push(a.slice(1)); return { code: 0, stdout: "" }; }
+    if (a[0] === "get") return { code: 0, stdout: JSON.stringify({ state: "live", argv: ["ssh"], pid: 1, foreground: { pid: 2, argv: ["ssh"] } }) };
+    return { code: 1, stdout: "" };
+  };
+  const p = chiedi(fine);
+  // la persona cambia scheda subito dopo il gesto
+  if (cambia) davanti = "tb2";
+  Promise.resolve(p).catch(() => null);
+  await passa(500);
+  return scritti;
+};
+console.log(JSON.stringify({ ssh: await giro(), cambia: await giro({ cambia: true, fuoco: "t1" }), agente: await giro({ attiva: "tb2", fuoco: "t2" }),
+  shell: await giro({ argv: ["zsh"] }), divisa: await giro({ agente: "tb1" }) }));
+process.exit(0);
+"""
+
+
+def hz664(repo: Path, casa: Path) -> str | None:
+    """"Chiudi la giornata" scrive /fine nella scheda davanti, mai in un'altra dello stesso spazio (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_SCHEDA_DAVANTI)
+    if d is None:
+        return motivo
+    qui = [["t1", "/fine"]]
+    if d["ssh"] != qui:
+        return f"davanti c'è una sessione via ssh, e /fine va altrove: {d['ssh']}"
+    if d["cambia"] != qui:
+        return f"/fine segue la scheda aperta dopo il gesto: {d['cambia']}"
+    if d["agente"] != [["t2", "/fine"]]:
+        return f"/fine non arriva all'agente della scheda davanti: {d['agente']}"
+    if ["t2", "/fine"] in d["shell"]:
+        return "davanti c'è una shell, e /fine chiude la sessione di un'altra scheda"
+    if d["divisa"] != qui:
+        return f"in una scheda divisa /fine non va al riquadro col fuoco: {d['divisa']}"
+    return None
+
+
+PROVE_PERMESSI: dict = {"HZ663": hz663, "HZ664": hz664}
 
 
 # --- revisione, note, checklist, nuova richiesta, unione (HZ680-HZ699)
@@ -30888,7 +30990,7 @@ VELENI = [
     ("HZ39", "shared/volta/mods/arturo/terminali.js", '  if (a?.status) return a.status;\n', '\n'),
     ("HZ39", "shared/volta/mods/arturo/terminali.js", 'x.address === g.terminal && x.app === "claude-code")', 'x.address === g.terminal)'),
     ("HZ39", "shared/volta/mods/arturo/volta.js", '    this.portaInizi();\n    await cx.sleep(0);\n    this.ordinaAgenti();', '    this.portaInizi();'),
-    ("HZ39", "shared/volta/mods/arturo/aperture.js", 'const g = a || !s ? null : schedaAgganciata(s);', 'const g = null;'),
+    ("HZ39", "shared/volta/mods/arturo/aperture.js", '?? davanti[0] ?? {};', '?? {};'),
     ("HZ39", "shared/volta/mods/arturo/dati.js", 'stato: statoSpazio(s)', 'stato: s?.status ?? null'),
     ("HZ39", "shared/volta/mods/arturo/testata.js", 'const st = direttore ? null : statoScheda(s, tab);', 'const st = direttore ? null : s?.status;'),
     ("HZ39", "shared/volta/mods/arturo/terminali.js", 'const volta = g && g.tab === tab?.id ? statoAgganciata(g) : null;', 'const volta = null;'),
@@ -31366,6 +31468,9 @@ VELENI += [  # macchine
 ]
 
 VELENI += [  # permessi
+    ('HZ663', 'shared/volta/mods/arturo/aggancio.js', '(s.questa || s.host)) out[', 's.questa) out['),
+    ('HZ664', 'shared/volta/mods/arturo/aperture.js', 'const davanti = tab ? schedeDiClaude({ ...s, tabs: [tab] }).filter((x) => !x.a || x.a.tab === tab.id) : [];', 'const davanti = tab ? schedeDiClaude(s).sort((x) => (x.a ? -1 : 1)) : [];'),
+    ('HZ664', 'shared/volta/mods/arturo/aperture.js', 'davanti.find((x) => x.terminale.address === fuoco) ?? davanti[0]', 'davanti.find((x) => x.a) ?? davanti[0]'),
 ]
 
 VELENI += [  # dialoghi

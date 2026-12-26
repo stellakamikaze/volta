@@ -4,14 +4,14 @@
 // Staccato da dati.js il 27/11/2026 (#5585): dati.js, config.js, terminali.js e registro.js restano la base e non
 // importano da qui.
 
-import { exec, home, hc, spaces, agents, run, notify, shared, setShared, terminals, focused } from "herdr";
+import { exec, home, hc, spaces, run, notify, shared, setShared, terminals, focused } from "herdr";
 import { ETICHETTA, suaScheda, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, GUARDATA } from "./aggancio.js";
 import { macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, unaPerConversazione, titoloFork, slug, daAgganciare, gruppi, visibili, servizioAcceso, claudeDavanti, nomeProgetto as nomeProgettoDi, sa, senzaArturo } from "./sessioni.js";
 import { tettoDi, entroDi, dormitiDa } from "./tetti.js";
 import { testoTodo, testoObiettivo } from "./coda-logica.js";
 import { promptCompito, avvisoCompito, avvisoAttesa } from "./compito-logica.js";
 import { SPAZIO_LIBERO, canonico, elencoVolta, libero, nomeMacchina, spazio, spazioOvunque } from "./dati.js";
-import { altreMacchine, chiudiSchede, comando, dove, ioQui, mostra, nuda, schedaAgganciata, schedeDi, schedeDiClaude, statoAgganciata } from "./terminali.js";
+import { altreMacchine, chiudiSchede, comando, dove, ioQui, mostra, nuda, schedeDi, schedeDiClaude, statoAgganciata } from "./terminali.js";
 import { annota, pausa, registra } from "./registro.js";
 import { arturo, config, esito, prima, richiesta, trovaProgetti } from "./config.js";
 
@@ -408,16 +408,20 @@ export const SUGGERIMENTI = [
 
 // Esegue un suggerimento: nella conversazione aperta se c'è e non aspetta una risposta, altrimenti in una
 // nuova su questa macchina, qualunque sia "Nasce su": tutti parlano di questa macchina (nuova()).
+// La conversazione aperta è quella della scheda davanti, presa al momento del gesto (#7885): con un'altra scheda dello
+// stesso spazio come ripiego, /fine chiudeva una sessione che la persona non stava guardando.
 export async function chiedi(sug) {
+  const s = spaces().find((x) => x.active && !x.machine);
+  const tab = s?.tabs.find((t) => t.active);
+  const davanti = tab ? schedeDiClaude({ ...s, tabs: [tab] }).filter((x) => !x.a || x.a.tab === tab.id) : [];
+  const fuoco = focused()?.terminal;
   const c = await config();
   // {trova}: la guida di "Trova i miei progetti" che c'è davvero su questa macchina (TROVA_PROGETTI)
   const testo = String(sug.prompt ?? "");
   const prompt = richiesta(testo.includes("{trova}") ? testo.split("{trova}").join(await trovaProgetti(c.radice)) : testo, c.radice);
   if (sug.dove === "nuova") return nuova(prompt, true);
-  const s = spaces().find((x) => x.active && !x.machine);
-  const a = s ? agents().find((x) => x.space === s.id && x.tab === s.tabs.find((t) => t.active)?.id) ?? agents().find((x) => x.space === s.id) : null;
-  // Senza agente di Herdr: la scheda che aggancia una sessione in background, se lo spazio ne ha una.
-  const g = a || !s ? null : schedaAgganciata(s);
+  // un agente di Herdr, oppure la scheda che aggancia una sessione (Herdr lì vede ssh o attach)
+  const { a = null, g = null } = davanti.find((x) => x.terminale.address === fuoco) ?? davanti[0] ?? {};
   if (!a && !g) return nuova(prompt, true);
   if ((a ? a.status : statoAgganciata(g)) === "blocked") return notify({ title: "La sessione aspetta una tua risposta", body: "Rispondi nella conversazione, poi riprova.", level: "warning" });
   if (!a && (await tornataShell(g))) return;
