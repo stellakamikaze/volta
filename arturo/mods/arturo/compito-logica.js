@@ -138,6 +138,12 @@ export function leggiCompito(c, noti = NOTI) {
   // un progetto che la mappa non ha (elenco non ancora letto): /inizio lo trova o lo dice
   return { tipo: "progetto", slug: m[2], testo, apri };
 }
+// Una richiesta che non è partita non perde il testo (#7885): il comando che riapre il dialogo già scritto, col progetto
+// davanti ("nome: richiesta") se il testo non lo dice già.
+export function comandoRiscrivi(x) {
+  const detto = !x?.slug || progettoNuovo(nomeDetto(x.testo)) === x.slug;
+  return `arturo.compitoscritto-${codifica(detto ? x.testo : `${x.slug}: ${x.testo}`)}`;
+}
 // L'avviso di un compito che aspetta il suo turno (#6198). `prima`: i compiti in attesa davanti a lui, senza
 // la sessione che sta nascendo.
 export const avvisoAttesa = (prima) => "Parte quando è nata la sessione di prima."

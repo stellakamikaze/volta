@@ -1422,6 +1422,8 @@ HZ686 due sessioni con la stessa scheda interattiva tengono scelte e note separa
      passando dall'una all'altra mentre una nota non è ancora salvata.
 HZ687 Da fare è del progetto che la testata nomina (#7885, 26/12/2026, con node, todo.js e testata.js veri): una sessione passata a un altro
      progetto senza cambiare spazio porta i suoi todo; un nome che non è un progetto lascia quelli dello spazio.
+HZ688 una Nuova richiesta che non parte non perde il testo (#7885, 26/12/2026, con node, compito.js e aperture.js veri): il clic sull'avviso
+     riapre il dialogo con la richiesta e il suo progetto, col computer spento, senza risposta e a fila piena; mai se la sessione è nata.
 """
 from __future__ import annotations
 
@@ -16260,8 +16262,8 @@ def hz175(repo: Path, casa: Path) -> str | None:
                        'compito: "⌘N"', 'compito: "Ctrl+Shift+N"')),
         ("main.js", ("compito: Compito,",)),
         # dal 10/12/2026 (HZ263) il Direttore non ha più "+ Compito": il compito nuovo parte da ⌘N
-        ("aperture.js", ("return [sua ?? d, promptCompito({ ...x, slug: nome }), nome, null, null, !x.apri];",
-                     'return [d, promptCompito(x, sa((await config()).capacita, "tasks")), x.tipo === "nuovo" ? x.slug : null, null, null, !x.apri];',
+        ("aperture.js", ("return [sua ?? d, promptCompito({ ...x, slug: nome }), nome, null, null, !x.apri, false, x];",
+                     'return [d, promptCompito(x, sa((await config()).capacita, "tasks")), x.tipo === "nuovo" ? x.slug : null, null, null, !x.apri, false, x];',
                      "      if (dietro !== \"zitta\") notify({ title: \"Richiesta partita\"")),
         ("dati.js", ('compito_modello: c.compito_modello === "spento" ? "spento" : "acceso",',)),
         ("compito.js", ("run(comandoCompito(r, this.testo, apri));\n    this.chiudi();",
@@ -29246,6 +29248,79 @@ def hz687(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_RICHIESTA_PERSA = r"""
+import { G, cx, passa } from "./finto.js";
+const { impostaDormi } = await import("./registro.js");
+const { compito, COMPITI_IN_FILA_MAX } = await import("./aperture.js");
+const { Compito } = await import("./compito.js");
+const { instrada } = await import("./comandi.js");
+const { decodifica } = await import("./sessioni.js");
+impostaDormi((ms) => cx.sleep(ms));
+let risposta;
+G.f.exec = async (_c, a) => { if (!a.includes("nasci")) return { code: 1, stdout: "", stderr: "" }; await cx.sleep(2000); return risposta(); };
+const p = (k, titolo) => ({ chiave: k, nome: k, nomi: [k], titolo });
+G.shared["arturo.progetti"] = { orto: p("orto", "Orto"), pero: p("pero", "Il pero") };
+G.shared["arturo.casa.progetti"] = [{ chiave: "orto" }, { chiave: "pero" }];
+// dall'avviso al dialogo riaperto: il testo e la riga proposta
+const riapri = (a) => {
+  if (!a?.action) return null;
+  const x = instrada(a.action.name.replace("arturo.", ""));
+  if (x.verbo !== "compito") return x.verbo;
+  G.f.props = () => ({ testo: decodifica(x.arg) });
+  const c = new Compito();
+  c.init({}, cx);
+  const { righe, at } = c.scelte();
+  return [c.testo, righe[at].tipo, righe[at].slug, (a.timeout ?? 0) >= 60000, /Clicca/.test(a.body)];
+};
+const manda = async (x) => { G.avvisi = []; cx.spawn(() => compito({ apri: false, ...x })); await passa(30000); return riapri(G.avvisi.at(-1)); };
+const giu = () => ({ code: 1, stdout: JSON.stringify({ errore: "Torre è scollegata" }), stderr: "" });
+const out = {};
+risposta = giu;
+out.spento = await manda({ tipo: "progetto", slug: "pero", testo: "guarda la homepage domani" });
+out.detto = await manda({ tipo: "progetto", slug: "pero", testo: "pero: guarda la homepage" });
+out.senza = await manda({ tipo: "senza", slug: "", testo: "guarda la homepage domani" });
+out.nuovo = await manda({ tipo: "nuovo", slug: "atlante", testo: "prepara il preventivo" });
+risposta = () => { throw new Error("timeout"); };
+out.muto = await manda({ tipo: "progetto", slug: "orto", testo: "pota le rose" });
+risposta = () => ({ code: 0, stdout: JSON.stringify({ id: "aaaa0001", sessionId: "s1", attach: ["claude", "attach", "aaaa0001"] }), stderr: "" });
+out.nata = await manda({ tipo: "progetto", slug: "orto", testo: "pota le rose" });
+// nata, ma la scheda non si apre: la richiesta è già nella sessione
+out.nonSiApre = await manda({ tipo: "progetto", slug: "orto", testo: "pota le rose", apri: true });
+out.nonSiApreTitolo = G.avvisi.map((a) => a.title);
+G.avvisi = [];
+for (let i = 0; i <= COMPITI_IN_FILA_MAX; i++) cx.spawn(() => compito({ tipo: "progetto", slug: "orto", testo: `numero ${i}`, apri: false }));
+await passa(100);
+out.piena = riapri(G.avvisi.find((a) => a.title === "Troppe richieste in attesa"));
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz688(repo: Path, casa: Path) -> str | None:
+    """Il testo di una richiesta che non parte si riapre dall'avviso (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_RICHIESTA_PERSA)
+    if d is None:
+        return motivo
+    attesi = {
+        "spento": ["pero: guarda la homepage domani", "progetto", "pero", True, True],
+        "detto": ["pero: guarda la homepage", "progetto", "pero", True, True],
+        "senza": ["guarda la homepage domani", "senza", "", True, True],
+        "muto": ["orto: pota le rose", "progetto", "orto", True, True],
+        "piena": ["orto: numero 8", "progetto", "orto", True, True],
+    }
+    for caso, atteso in attesi.items():
+        if d[caso] != atteso:
+            return f"la richiesta non è partita ({caso}), e dall'avviso si riapre così: {d[caso]}"
+    if (d["nuovo"] or [None])[0] != "atlante: prepara il preventivo":
+        return f"una richiesta per un progetto nuovo perde il nome o il testo: {d['nuovo']}"
+    if d["nata"] != "volta":
+        return f"una richiesta partita offre di riscriverla: {d['nata']}"
+    if d["nonSiApre"] is not None or "La sessione è nata, ma non si apre" not in d["nonSiApreTitolo"]:
+        return f"una richiesta già nella sessione offre di rifarla: {d['nonSiApre']}, {d['nonSiApreTitolo']}"
+    return None
+
+
 PROVE_DIALOGHI: dict = {
     "HZ680": hz680,
     "HZ681": hz681,
@@ -29255,6 +29330,7 @@ PROVE_DIALOGHI: dict = {
     "HZ685": hz685,
     "HZ686": hz686,
     "HZ687": hz687,
+    "HZ688": hz688,
 }
 
 
@@ -31015,7 +31091,7 @@ VELENI = [
     ("HZ66", "shared/volta/mods/arturo/aperture.js", '  if (!n) return {};\n', ''),
     ("HZ66", "shared/volta/mods/arturo/aperture.js", '  if (inNascita(macchina)) return dico(', '  if (false) return dico('),
     ("HZ66", "shared/volta/mods/arturo/aperture.js", '  if (inNascita(macchina)) return dico(', '  if (inNascita()) return dico('),
-    ("HZ66", "shared/volta/mods/arturo/aperture.js", '    if (!copia) notify({ title: titolo, body: errore, level });\n', ""),
+    ("HZ66", "shared/volta/mods/arturo/aperture.js", '    if (!copia) notify({ title: titolo, body: errore, level, ...(x ? daRiscrivere(x, errore) : {}) });\n', ""),
     ("HZ66", "shared/volta/mods/arturo/aperture.js", '    segnaNascita(macchina, da, false);\n', ""),
     ("HZ66", "shared/volta/mods/arturo/aperture.js", '  segnaNascita(macchina, da);\n', ""),
     ("HZ66", "shared/volta/mods/arturo/aperture.js", '  if (macchina !== undefined) return Object.hasOwn(n, macchina);', '  if (macchina !== undefined) return Object.keys(n).length > 0;'),
@@ -31186,7 +31262,7 @@ VELENI = [
     ("HZ248", "shared/volta/mods/arturo/barra.js", "          await cx.sleep(0);\n          try { this.comando(x, cx);", "          try { this.comando(x, cx);"),
     ("HZ248", "shared/volta/mods/arturo/testata.js", "await Promise.race([lavoro, scaduto]);", "await lavoro;"),
     ("HZ249", "shared/volta/mods/arturo/aperture.js", "  if (filaPasso && Date.now() - filaPasso - dormitiDa(filaPasso, sonni) > (filaNasce ? 2 * NASCITA_MAX : NASCITA_MAX)) {", "  if (false) {"),
-    ("HZ249", "shared/volta/mods/arturo/aperture.js", "    if (nasceva) {\n      compitiInFila.shift();", "    {\n      compitiInFila.shift();"),
+    ("HZ249", "shared/volta/mods/arturo/aperture.js", "    if (nasceva) {\n      const x = compitiInFila.shift();", "    {\n      const x = compitiInFila.shift();"),
     ("HZ249", "shared/volta/mods/arturo/aperture.js", "          if (!vivo()) return esito;\n          filaPasso = Date.now();", "          filaPasso = Date.now();"),
     ("HZ500", "shared/volta/installa-herdr.sh", 'if r.returncode == 3:', 'if False:'),
     ("HZ500", "shared/volta/installa-herdr.sh", 'arturo = {"metti": {', 'open(os.path.join(app, "arturo.json"), "w").write("{}")\narturo = {"metti": {'),
@@ -31505,7 +31581,7 @@ VELENI = [
     ('HZ54', 'shared/volta/mods/arturo/aperture.js', '...(copia?.verbo === "fork" ? [copia.sessionId] : []),', ''),
     ('HZ54', 'shared/volta/mods/arturo/aperture.js', '...(copia?.cartella ? ["--cartella", copia.cartella] : []),', ''),
     ('HZ54', 'shared/volta/mods/arturo/aperture.js', '...(copia?.titolo ? ["--titolo", copia.titolo] : []),', ''),
-    ('HZ54', 'shared/volta/mods/arturo/aperture.js', 'if (!copia) notify({ title: titolo, body: errore, level });', 'notify({ title: titolo, body: errore, level });'),
+    ('HZ54', 'shared/volta/mods/arturo/aperture.js', 'if (!copia) notify({ title: titolo, body: errore, level, ...(x', 'notify({ title: titolo, body: errore, level, ...(x'),
     ('HZ54', 'shared/volta/mods/arturo/aperture.js', 'return nasciSu(s.host ?? "qui", "", s.progetto', 'return nasciSu(dove(), "", s.progetto'),
     ('HZ54', 'shared/volta/mods/arturo/aperture.js', '{ verbo: fork ? "fork" : "duplica", sessionId: s.sessionId,', '{ verbo: fork ? "fork" : "duplica", sessionId: s.id,'),
     ('HZ54', 'shared/volta/mods/arturo/aperture.js', 'fork ? titoloFork(s).slice(0, 40) : senzaTitolo(', 'senzaTitolo('),
@@ -31892,6 +31968,10 @@ VELENI += [  # dialoghi
     ("HZ686", "shared/volta/mods/arturo/schedaui.js", ' || (passata && testo)', ''),
     ("HZ687", "shared/volta/mods/arturo/todo.js", 'return !p || p === noti?.[suo]?.chiave ? suo : p;', 'return suo;'),
     ("HZ687", "shared/volta/mods/arturo/todo.js", 's && !s.machine ? shared(', 's ? shared('),
+    ("HZ688", "shared/volta/mods/arturo/aperture.js", '...(x ? daRiscrivere(x, errore) : {}) });', '});'),
+    ("HZ688", "shared/volta/mods/arturo/aperture.js", '      x = null;  // la richiesta è già nella sessione: niente da riscrivere\n', ''),
+    ("HZ688", "shared/volta/mods/arturo/aperture.js", 'notify({ title: "Troppe richieste in attesa", level: "warning", ...daRiscrivere(x, ', 'notify({ title: "Troppe richieste in attesa", level: "warning", body: String('),
+    ("HZ688", "shared/volta/mods/arturo/compito-logica.js", 'codifica(detto ? x.testo : `${x.slug}: ${x.testo}`)', 'codifica(x.testo)'),
 ]
 
 VELENI += [  # python
