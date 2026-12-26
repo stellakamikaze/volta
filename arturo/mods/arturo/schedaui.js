@@ -20,6 +20,7 @@ import { Todo } from "./todo.js";
 import { ICONA, pericolo } from "./comuni.js";
 import { comandoRiga } from "./coda-logica.js";
 import { codaMostrata, nodoLayout } from "./tessere.js";
+import { tettoDi } from "./tetti.js";
 import { SPAZIO, MARGINE, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { leggiScheda, chiaveScheda, mostra, valori, numero, clic, suCasella, segna, proposte, peso, conti, messaggio, annota, quanteNote, TESTO_SCHEDA_MAX } from "./scheda.js";
 
@@ -89,6 +90,8 @@ export class Laterale {
     this.sel = da?.sel ?? { righe: [], ancora: null };
     this.vista = da?.vista ?? { cerca: "", filtri: {}, ordine: null, giu: false, stato: null };
     this.mandata = da?.mandata ?? null;
+    this.mando = da?.mando ?? null;   // { quando, testo } finché la sessione non risponde
+    this.persa = null;                // perché l'ultimo Manda non è arrivato
     this.note = (this.scheda && shared("arturo.scheda.note")?.[this.mia()]) ?? { righe: {}, generale: "" };
     this.sporca = false;
     this.notaDi = null;
@@ -109,7 +112,7 @@ export class Laterale {
     if (!this.scheda || testo === ((n ? this.note.righe[n] : this.note.generale) ?? "")) return;
     this.note = annota(this.note, n, testo);
     this.sporca = true;
-    this.mandata = null;
+    this.mandata = this.persa = null;
     cx.notify();
   }
 
@@ -122,7 +125,7 @@ export class Laterale {
 
   apriPiena() {
     this.salvaNote();
-    openOverlay({ mod: "arturo", props: { parte: "schedapiena", di: this.di, da: { vista: this.vista, sel: this.sel, mandata: this.mandata } },
+    openOverlay({ mod: "arturo", props: { parte: "schedapiena", di: this.di, da: { vista: this.vista, sel: this.sel, mandata: this.mandata, mando: this.mando } },
       kind: "dialog", width: 1, height: 1, frame: "none", modal: true });
   }
 
@@ -140,6 +143,7 @@ export class Laterale {
     const s = this.piena ? this.di : codaMostrata(layout()) ? null : shared("arturo.volta.davanti");
     const sid = buonSid(s);
     this.salvaNote();
+    this.esito(cx);
     if (this.leggo) return;
     this.leggo = true;
     cx.spawn(async (cx) => {
@@ -193,7 +197,7 @@ export class Laterale {
   scegli(azione, cx) {
     if (!this.sel.righe.length) return;
     ricorda("arturo.scheda.scelte", this.mia(), segna(this.scelte(), this.sel.righe, azione));
-    this.mandata = null;
+    this.mandata = this.persa = null;
     cx.notify();
   }
 
@@ -202,13 +206,31 @@ export class Laterale {
   manda(cx) {
     if (!this.scheda) return;
     const testo = this.testoMessaggio();
-    // un doppio clic manda una volta sola; dopo si può rimandare, perché l'invio può fallire (lo dice un avviso)
-    if (!testo || testo.length > TESTO_SCHEDA_MAX || Date.now() - (this.mandata ?? 0) < ANCORA_MS) return;
+    // un doppio clic manda una volta sola; dopo si può rimandare, perché l'invio può fallire (lo dice esito())
+    if (!testo || testo.length > TESTO_SCHEDA_MAX || this.mando || Date.now() - (this.mandata ?? 0) < ANCORA_MS) return;
     // la riga di sessione: la barra la scrive nella scheda o in background, e avvisa se non arriva
     run(comandoRiga(this.di.chiave, testo, TESTO_SCHEDA_MAX));
     run(`arturo.scheda-mandata-${conti(this.scheda, this.scelte()).reduce((s, a) => s + a.quante, 0)}`);
-    this.mandata = Date.now();
+    this.mandata = this.persa = null;
+    this.mando = { quando: Date.now(), testo };
     if (this.piena) return this.chiudi();  // si torna alla sessione, dove il messaggio arriva
+    cx.notify();
+  }
+
+  // Com'è andato "Manda" (#7885): lo scrive la barra in shared arturo.riga.esito (rispondiCoda di giudice.js). Prima la
+  // scheda diceva "Mandata" al clic, anche se la casella aveva un testo e il messaggio non entrava.
+  esito(cx) {
+    const m = this.mando;
+    if (!m) return;
+    const e = shared("arturo.riga.esito");
+    const mio = e?.chiave === this.di?.chiave && e.quando >= m.quando && String(e.testo).trim() === m.testo.trim();
+    if (!mio && Date.now() - m.quando < tettoDi("rispondi")) return;
+    this.mando = null;
+    // scelte cambiate nel frattempo: quelle mandate erano altre, e il pulsante resta "Manda"
+    const stesse = Boolean(this.scheda) && this.testoMessaggio() === m.testo;
+    if (mio && e.ok) this.mandata = stesse ? Date.now() : null;
+    else this.persa = mio ? `Non è arrivata: ${e.errore || "la sessione non ha risposto"}. Scelte e note sono rimaste.`
+      : "Non so se è arrivata: guarda nella sessione prima di rimandare.";
     cx.notify();
   }
 
@@ -298,7 +320,7 @@ export class Laterale {
     const stati = [...c.map((a) => [a.id, `${a.nome} ${a.quante}${a.quante && a.somma ? ` · ${a.somma}` : ""}`]), ["nessuna", `Senza scelta ${d.righe.length - fatte}`]]
       .map(([id, testo]) => filtro(`scheda-${pre}s-${id}`, testo, v.stato === id, () => { v.stato = v.stato === id ? null : id; }));
     const testo = this.testoMessaggio(), troppo = testo.length > TESTO_SCHEDA_MAX, note = quanteNote(this.note);
-    const pronto = Boolean(testo) && !troppo, primo = pronto && !this.mandata;
+    const pronto = Boolean(testo) && !troppo && !this.mando, primo = pronto && !this.mandata;
     const quanto = [fatte ? String(fatte) : "", note ? `${note} ${note === 1 ? "nota" : "note"}` : ""].filter(Boolean).join(" · ");
     const campo = (id, stato) => h_flex().id(id).h(PULSANTE.piccolo + 2).px(SPAZIO.m).items_center().rounded(RAGGIO.controllo).border_1().border_color(t.border).bg(t.background)
       .child(Input.new(stato).flex_1().h_full().text_size(TESTO.etichetta).text_color(t.foreground));
@@ -352,9 +374,9 @@ export class Laterale {
         .child(ferma(h_flex().id(`scheda-${pre}manda`)).h(PULSANTE.grande).items_center().justify_center().rounded(RAGGIO.riga)
           .text_size(TESTO.riga).font_semibold().bg(primo ? t.accent : t.raised).text_color(primo ? t.accent_foreground : pronto ? t.foreground : t.dim)
           .when(pronto, (el) => el.cursor_pointer().hover((s) => s.opacity(0.9)).on_click((_e, cx) => this.manda(cx)))
-          .child(this.mandata ? "Mandata · Manda di nuovo" : quanto ? `Manda ad Arturo · ${quanto}` : "Manda ad Arturo"))
-        .child(div().whitespace_normal().text_size(TESTO.nota).text_color(troppo ? t.blocked : t.dim)
-          .child(troppo ? `Troppo lungo: ${testo.length} caratteri su ${TESTO_SCHEDA_MAX}. Accorcia le note.`
+          .child(this.mando ? "Mando…" : this.mandata ? "Mandata · Manda di nuovo" : this.persa ? `Riprova · ${quanto}` : quanto ? `Manda ad Arturo · ${quanto}` : "Manda ad Arturo"))
+        .child(div().whitespace_normal().text_size(TESTO.nota).text_color(troppo || this.persa ? t.blocked : t.dim)
+          .child(this.persa && !troppo ? this.persa : troppo ? `Troppo lungo: ${testo.length} caratteri su ${TESTO_SCHEDA_MAX}. Accorcia le note.`
             : "Il pannello non esegue niente: scelte e note arrivano nella sessione come messaggio.")));
   }
 }
@@ -378,7 +400,7 @@ export class SchedaPiena extends Laterale {
   close() {
     if (!this.scheda) return;
     this.salvaNote();
-    setShared("arturo.scheda.torna", { chiave: this.mia(), vista: this.vista, sel: this.sel, mandata: this.mandata, quando: Date.now() });
+    setShared("arturo.scheda.torna", { chiave: this.mia(), vista: this.vista, sel: this.sel, mandata: this.mandata, mando: this.mando, quando: Date.now() });
   }
 
   // la larghezza in px del layout, per sapere se un clic cade sulla casella: qui non la dà il nodo "pannello"

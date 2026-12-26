@@ -114,6 +114,8 @@ export const giudice = {
     if (!carta && !riga) return notify({ title: "Questa carta non c'è più", body: "Il Direttore si rilegge fra poco: scegli di nuovo.", level: "warning" });
     // la checklist resta in bozza finché la risposta non arriva (dopoRisposta di sessioni.js)
     const esitoChecklist = (ok, errore) => {
+      // chi ha mandato una riga sa se è arrivata: la scheda interattiva (schedaui.js, #7885) non ha una bozza qui sotto
+      if (riga) setShared("arturo.riga.esito", { chiave: k, testo, ok, errore: errore ?? null, quando: Date.now() });
       const st = dopoRisposta({ bozze: shared("arturo.checklist.bozze"), mandate: shared("arturo.checklist.mandate"), aperte: shared("arturo.checklist.aperte") },
         s.sessionId, { ok, errore, testo });
       if (!st) return;

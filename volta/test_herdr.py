@@ -1432,6 +1432,8 @@ HZ691 la checklist di /inizio prende i collegamenti ai todo appena letti (#7885,
      di Arturo e Scarta lo scrive, senza perdere le scelte già fatte; un titolo cambiato nella lista del progetto toglie il gesto e tiene la nota.
 HZ692 riprovare una checklist non riassegna il lavoro (#7885, 26/12/2026, con node, checklist.js e dopoRisposta veri): "Ad Arturo" ricorda a chi
      va, e al secondo Manda un todo già suo non si riscrive.
+HZ693 la scheda interattiva dice "Mandata" solo quando la sessione ha ricevuto (#7885, 26/12/2026, con node, schedaui.js e rispondiCoda veri):
+     prima "Mando…", poi "Mandata" o "Riprova" col motivo; chi cambia le scelte intanto non legge "Mandata" sulle nuove.
 """
 from __future__ import annotations
 
@@ -29558,6 +29560,82 @@ def hz692(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_SCHEDA_MANDATA = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Laterale } = await import("./schedaui.js");
+const { Volta } = await import("./volta.js");
+const { decodifica } = await import("./sessioni.js");
+const S = JSON.stringify({ id: "prova", versione: "12345678", titolo: "Prova", colonne: [{ id: "nome", nome: "Nome" }], azioni: [{ id: "tieni", nome: "Tieni" }], righe: [{ nome: "uno" }, { nome: "due" }] });
+G.f.readTextFile = async (f) => { if (!f.includes("volta-schede")) return null; return S; };
+G.f.layout = () => ({ id: "radice", children: [{ id: "pannello", size: { px: 340 } }] });
+let vaBene = true;
+G.f.exec = async (_c, a) => { if (!a.includes("rispondi")) return { code: 1, stdout: "", stderr: "" }; await cx.sleep(2000); return vaBene ? { code: 0, stdout: JSON.stringify({ ok: true }) } : { code: 1, stdout: JSON.stringify({ errore: "la macchina è spenta" }) }; };
+const s = { id: "aaaa1111", sessionId: "aaaa1111-s", host: "qui", macchina: "Questa", questa: true, nome: "Giro", stato: "ferma", tipo: "background", attach: ["claude", "attach", "aaaa1111"] };
+const volta = Object.assign(Object.create(Volta.prototype), { dati: { sessioni: [s], macchine: [] }, faccio: {}, codaSposta: {}, aggiornaCoda() {}, premi() {} });
+G.shared["arturo.volta.davanti"] = { chiave: "qui:aaaa1111", sessionId: "aaaa1111-s" };
+const p = new Laterale();
+p.init({}, cx);
+await passa(1200);
+const vedi = () => p.render(cx);
+const bottone = () => testi(trovaId(vedi(), "scheda-manda")).join("");
+const scegli = (n) => { p.sel = { righe: [n], ancora: n }; p.scegli("tieni", cx); };
+let partite = 0;
+const manda = () => {
+  G.fatti = [];
+  p.manda(cx);
+  const l = G.fatti.map(([c]) => /^arturo[.]coda-riga-(.+)-([0-9a-f]+)$/.exec(c)).filter(Boolean);
+  partite += l.length;
+  for (const m of l) volta.rispondiCoda(m[1], decodifica(m[2]), cx, null, true);
+};
+const out = {};
+scegli(1);
+vaBene = false;
+manda();
+out.subito = bottone();
+manda();   // un doppio clic
+await passa(4000);
+out.caduta = [bottone(), testi(vedi()).join(" | ").includes("Non è arrivata: la macchina è spenta"), partite];
+vaBene = true;
+manda();
+out.riprovo = bottone();
+await passa(4000);
+out.arrivata = [bottone(), testi(vedi()).join(" | ").includes("Non è arrivata")];
+await passa(4000);
+manda();
+scegli(2);
+await passa(4000);
+out.cambiata = bottone();
+// la sessione non c'è più: nessuno risponde
+volta.dati.sessioni = [];
+manda();
+await passa(3000);
+out.muta = bottone();
+await passa(20 * 60000);
+out.scaduta = [bottone(), testi(vedi()).join(" | ").includes("Non so se è arrivata")];
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz693(repo: Path, casa: Path) -> str | None:
+    """Mandata si dice solo a messaggio arrivato (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_SCHEDA_MANDATA)
+    if d is None:
+        return motivo
+    if d["subito"] != "Mando…" or d["riprovo"] != "Mando…":
+        return f"prima della risposta la scheda dice già com'è andata: {d['subito']!r}, {d['riprovo']!r}"
+    if d["caduta"] != ["Riprova · 1", True, 1]:
+        return f"un messaggio che non arriva passa per mandato, o parte due volte: {d['caduta']}"
+    if d["arrivata"] != ["Mandata · Manda di nuovo", False]:
+        return f"un messaggio arrivato non si dice: {d['arrivata']}"
+    if d["cambiata"] != "Manda ad Arturo · 2":
+        return f"le scelte cambiate dopo Manda risultano mandate: {d['cambiata']!r}"
+    if d["muta"] != "Mando…" or d["scaduta"] != ["Riprova · 2", True]:
+        return f"senza risposta la scheda resta su Mando per sempre, o si dà per mandata: {d['muta']!r}, {d['scaduta']}"
+    return None
+
+
 PROVE_DIALOGHI: dict = {
     "HZ680": hz680,
     "HZ681": hz681,
@@ -29572,6 +29650,7 @@ PROVE_DIALOGHI: dict = {
     "HZ690": hz690,
     "HZ691": hz691,
     "HZ692": hz692,
+    "HZ693": hz693,
 }
 
 
@@ -32224,6 +32303,11 @@ VELENI += [  # dialoghi
     ("HZ692", "shared/volta/mods/arturo/azioni.js", 'const chi = scelte[v.n].a ?? (t.chi === "io" ? "tu" : "io");', 'const chi = t.chi === "io" ? "tu" : "io";'),
     ("HZ692", "shared/volta/mods/arturo/checklist.js", 'gesto: p.gesto ?? null, a: p.a };', 'gesto: p.gesto ?? null };'),
     ("HZ692", "shared/volta/mods/arturo/sessioni.js", 'export const versoGesto = (v, x) => x?.a ?? (', 'export const versoGesto = (v, x) => ('),
+    ("HZ693", "shared/volta/mods/arturo/giudice.js", '      if (riga) setShared("arturo.riga.esito", {', '      if (false) setShared("arturo.riga.esito", {'),
+    ("HZ693", "shared/volta/mods/arturo/schedaui.js", 'if (mio && e.ok) this.mandata = stesse ? Date.now() : null;', 'if (mio) this.mandata = stesse ? Date.now() : null;'),
+    ("HZ693", "shared/volta/mods/arturo/schedaui.js", 'this.mandata = stesse ? Date.now() : null;', 'this.mandata = Date.now();'),
+    ("HZ693", "shared/volta/mods/arturo/schedaui.js", '    if (!mio && Date.now() - m.quando < tettoDi("rispondi")) return;\n', '    if (!mio) return;\n'),
+    ("HZ693", "shared/volta/mods/arturo/schedaui.js", 'this.mando || Date.now() - (this.mandata', 'Date.now() - (this.mandata'),
 ]
 
 VELENI += [  # python
