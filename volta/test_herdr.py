@@ -1408,6 +1408,8 @@ HZ610 la barra di stato dice "Nessuna sessione al lavoro" solo se nessuna lavora
      testata.js vero): "Nessuna sessione nelle schede" usciva sotto quattro schede aperte e accanto a "4 al lavoro".
 HZ680 Elimina e Unisci toccano solo il progetto dell'anteprima (#7885, 26/12/2026, con node, unisci.js e operazioni.js veri): se
      intanto un'altra finestra lo ha unito a un altro, il sì non passa al progetto che lo contiene.
+HZ681 la lista della sessione e la checklist non agiscono su un altro todo dopo una rinumerazione (#7885, 26/12/2026, con node, todo.js e
+     checklist.js veri): il gesto segue il todo che la voce aveva alla prima lettura, o si spegne.
 """
 from __future__ import annotations
 
@@ -28811,8 +28813,91 @@ def hz680(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_RINUMERATO = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Todo } = await import("./todo.js");
+const { Checklist } = await import("./checklist.js");
+const t = (id, titolo, progetto = "pero") => ({ id, progetto, titolo, chi: "tu", stato: "da fare", quando: "oggi" });
+const prima = [t(42, "Mandare il preventivo"), t(50, "Potare il pero")];
+let aperti = prima;
+const scritte = [];
+G.f.exec = async (_c, a) => {
+  if (!a.includes("todo")) return { code: 1, stdout: "", stderr: "" };
+  const v = a.slice(a.indexOf("todo") + 1), p = v.indexOf("--progetto");
+  if (!v.includes("--json")) { scritte.push(v); return { code: 0, stdout: "ok" }; }
+  return { code: 0, stdout: JSON.stringify({ gruppi: [{ tipo: "tu", todo: p < 0 ? aperti : aperti.filter((x) => x.progetto === v[p + 1]) }], progetti: [] }) };
+};
+G.f.spaces = () => [{ id: "s1", name: "orto", named: true, active: true }];
+G.shared["arturo.progetti"] = Object.fromEntries(["orto", "pero"].map((k) => [k, { chiave: k, nome: k, nomi: [k], titolo: k }]));
+const ripartenza = { quando: 77, progetto: "pero", titolo: "Il giro", partenza: null,
+  filoni: [{ nome: "", voci: [{ n: 1, id: 42, testo: "Chiudere il preventivo", marca: "", sotto: "" }, { n: 2, id: 50, testo: "Potare", marca: "", sotto: "" }] }] };
+G.shared["arturo.volta.davanti"] = { id: "aaaa1111", sessionId: "aaaa1111-s", host: "qui", chiave: "qui:aaaa1111", progetto: "orto", ripartenza, mandata: null };
+const p = new Todo();
+p.init({}, cx);
+await passa(2000);
+const vedi = () => p.render(cx);
+const gesto = async (n) => {
+  scritte.length = 0;
+  trovaId(vedi(), `ls-${n}`)?.__x.su.on_hover(true, cx);
+  const b = trovaId(vedi(), `ls-ok-${n}`);
+  b?.__x.su.on_click({}, cx);
+  await passa(100);
+  p.fatti.clear();
+  return [Boolean(trovaId(vedi(), `ls-${n}`)), b ? scritte.map((x) => x.slice(0, 3)) : null];
+};
+const checklist = async () => {
+  scritte.length = 0;
+  G.f.props = () => ({ parte: "checklist", sessione: { chiave: "qui:aaaa1111", sessionId: "aaaa1111-s", titolo: "Giro", progetto: "pero", ripartenza } });
+  const c = new Checklist();
+  c.init({}, cx);
+  await passa(1200);
+  c.chi = null;   // la lista si rifà coi todo letti, come dopo un gesto
+  await passa(600);
+  c.gesto(1, "fatto", cx);
+  const testo = c.testo();
+  c.manda(cx);
+  await passa(100);
+  return [scritte.map((x) => x.slice(0, 3)), testo];
+};
+const out = {};
+const rileggi = async (l) => { aperti = l; G.shared["arturo.scritto"] = G.ora; await passa(2000); };
+out.prima = await gesto(1);
+// un'altra macchina senza rete aveva già un 42: il preventivo passa al 57
+await rileggi([t(42, "Pagare il fornitore"), prima[1], t(57, "Mandare il preventivo")]);
+out.spostato = await gesto(1);
+out.spostatoChecklist = await checklist();
+// il preventivo non c'è più, e il 42 è di un altro
+await rileggi([t(42, "Pagare il fornitore"), prima[1]]);
+out.cambiato = await gesto(1);
+out.detto = testi(trovaId(vedi(), "ls-1")).join(" | ");
+out.cambiatoChecklist = await checklist();
+out.altra = await gesto(2);
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz681(repo: Path, casa: Path) -> str | None:
+    """Dopo una rinumerazione Fatto non chiude il todo di un'altra voce (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_RINUMERATO)
+    if d is None:
+        return motivo
+    if d["prima"] != [True, [["fatto", "42", "--titolo-atteso=Mandare il preventivo"]]] or d["altra"] != [True, [["fatto", "50", "--titolo-atteso=Potare il pero"]]]:
+        return f"Fatto non chiude il todo della sua voce: {d['prima']}, {d['altra']}"
+    giusto = ["fatto", "57", "--titolo-atteso=Mandare il preventivo"]
+    if d["spostato"] != [True, [giusto]] or d["spostatoChecklist"] != [[giusto], "Già fatto: 1."]:
+        return f"il preventivo ora è il 57, e Fatto chiude altro: {d['spostato']}, {d['spostatoChecklist']}"
+    if d["cambiato"] != [True, None] or d["cambiatoChecklist"] != [[], "Già fatto: 1."]:
+        return f"il 42 è di un altro todo, e la voce agisce su quello o sparisce: {d['cambiato']}, {d['cambiatoChecklist']}"
+    if "è cambiato" not in d["detto"]:
+        return f"una voce senza più il suo todo non lo dice: {d['detto']}"
+    return None
+
+
 PROVE_DIALOGHI: dict = {
     "HZ680": hz680,
+    "HZ681": hz681,
 }
 
 
@@ -29094,8 +29179,8 @@ VELENI = [
     ("HZ361", "shared/volta/mods/arturo/listaui.js", '.w(colonnaNumero(this.fuori.filoni, TESTO.nota, NUMERO.largo, NUMERO.aria))', '.w(NUMERO.largo)'),
     ("HZ361", "shared/volta/mods/arturo/todo.js", '        .when(Boolean(lista), (el) => el.child(lista))\n', ''),
     ("HZ361", "shared/volta/mods/arturo/todo.js", 'return this.progetto === TUTTI || this.lista.todi.has(item.id);', 'return this.progetto === TUTTI;'),
-    ("HZ361", "shared/volta/mods/arturo/lista.js", '!qui.has(v.id) && (!tutti || Boolean(v.todo))', '(!tutti || Boolean(v.todo))'),
-    ("HZ361", "shared/volta/mods/arturo/lista.js", '(!tutti || Boolean(v.todo))', 'true'),
+    ("HZ361", "shared/volta/mods/arturo/lista.js", '!qui.has(v.id) && (!tutti', '(!tutti'),
+    ("HZ361", "shared/volta/mods/arturo/lista.js", '(!tutti || Boolean(v.todo) || v.cambiato)', 'true'),
     ("HZ361", "shared/volta/mods/arturo/lista.js", 'return vociRipartenza(ripartenza).some((v) => Number.isInteger(v.id) && !qui.has(v.id));', 'return vociRipartenza(ripartenza).length > 0;'),
     ("HZ361", "shared/volta/mods/arturo/listaui.js", 'ferma ? null : shared(', 'shared('),
     ("HZ361", "shared/volta/mods/arturo/listaui.js", 'd.ripartenza ?? d.mandata ?? null', 'd.ripartenza ?? null'),
@@ -31434,6 +31519,9 @@ VELENI += [  # permessi
 VELENI += [  # dialoghi
     ("HZ680", "shared/volta/mods/arturo/operazioni.js", 'const mosso = p !== slug(perdente) ? perdente : v !== slug(vincitore) ? vincitore : null;', 'const mosso = v !== slug(vincitore) ? vincitore : null;'),
     ("HZ680", "shared/volta/mods/arturo/operazioni.js", 'const mosso = p !== slug(perdente) ? perdente : v !== slug(vincitore) ? vincitore : null;', 'const mosso = p !== slug(perdente) ? perdente : null;'),
+    ("HZ681", "shared/volta/mods/arturo/sessioni.js", '  if (t.titolo === suo.titolo) return { todo: t };\n', '  return { todo: t };\n'),
+    ("HZ681", "shared/volta/mods/arturo/sessioni.js", 'x.titolo === suo.titolo && x.progetto === suo.progetto', 'false'),
+    ("HZ681", "shared/volta/mods/arturo/lista.js", ' || v.cambiato', ''),
 ]
 
 VELENI += [  # python

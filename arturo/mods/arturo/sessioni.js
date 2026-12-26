@@ -1305,10 +1305,23 @@ export function checklistVuota(progetto, letta, errore) {
   if (errore) return "Non riesco a leggere i todo adesso.";
   return `Nessun todo aperto in ${nomeProgetto(progetto)}.`;
 }
+// Il todo di ogni voce la prima volta che si legge, per ripartenza (#7885). Il numero può passare a un altro todo (due
+// computer senza rete), e il testo della voce lo scrive la sessione: da solo non dice se il todo è ancora quello.
+const LEGATI = new Map();
+function todoDellaVoce(r, v, todi) {
+  const t = todi.get(v.id) ?? null;
+  if (!t) return { todo: null };
+  const k = `${r?.quando}|${r?.progetto}|${v.id}|${v.testo}`;
+  if (!LEGATI.has(k)) LEGATI.set(k, { titolo: t.titolo, progetto: t.progetto });
+  const suo = LEGATI.get(k);
+  if (t.titolo === suo.titolo) return { todo: t };
+  const altrove = [...todi.values()].find((x) => x.titolo === suo.titolo && x.progetto === suo.progetto);
+  return altrove ? { id: altrove.id, todo: altrove } : { todo: null, cambiato: true, marca: "Il suo todo è cambiato" };
+}
 export function listaChecklist(ripartenza, vista) {
   const todi = new Map();
   for (const g of vista?.gruppi ?? []) for (const t of g?.todo ?? []) if (Number.isInteger(t?.id)) todi.set(t.id, t);
-  const lega = (v) => ({ ...v, todo: Number.isInteger(v.id) ? todi.get(v.id) ?? null : null });
+  const lega = (v) => ({ ...v, ...(Number.isInteger(v.id) ? todoDellaVoce(ripartenza, v, todi) : { todo: null }) });
   if (vociRipartenza(ripartenza).length) {
     return { fonte: "ripartenza", partenza: ripartenza.partenza ?? null,
       filoni: ripartenza.filoni.map((f) => ({ nome: f.nome ?? "", voci: (f.voci ?? []).map(lega) })).filter((f) => f.voci.length) };

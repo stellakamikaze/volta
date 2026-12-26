@@ -19,7 +19,7 @@ export function listaFuori(ripartenza, vista, tutti) {
   const l = listaChecklist(ripartenza, tutti);
   if (l?.fonte !== "ripartenza") return null;
   const qui = numeri(vista);
-  const resta = (v) => !Number.isInteger(v.id) || (!qui.has(v.id) && (!tutti || Boolean(v.todo)));
+  const resta = (v) => !Number.isInteger(v.id) || (!qui.has(v.id) && (!tutti || Boolean(v.todo) || v.cambiato));
   const filoni = l.filoni.map((f) => ({ ...f, voci: f.voci.filter(resta) })).filter((f) => f.voci.length);
   return filoni.length ? { fonte: l.fonte, titolo: ripartenza.titolo || "La lista della sessione", filoni } : null;
 }
