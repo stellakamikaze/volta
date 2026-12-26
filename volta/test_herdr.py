@@ -1420,6 +1420,8 @@ HZ685 la risposta scritta resta della sua nota (#7885, 26/12/2026, con node e no
      risposta partita non svuota quella che si scrive intanto in un'altra.
 HZ686 due sessioni con la stessa scheda interattiva tengono scelte e note separate (#7885, 26/12/2026, con node e schedaui.js vero), anche
      passando dall'una all'altra mentre una nota non è ancora salvata.
+HZ687 Da fare è del progetto che la testata nomina (#7885, 26/12/2026, con node, todo.js e testata.js veri): una sessione passata a un altro
+     progetto senza cambiare spazio porta i suoi todo; un nome che non è un progetto lascia quelli dello spazio.
 """
 from __future__ import annotations
 
@@ -9766,7 +9768,7 @@ def hz84(repo: Path, casa: Path) -> str | None:
         return "comandi.js non legge volta-nuova"
     pannello = (mod_dir / "todo.js").read_text(encoding="utf-8")
     corpo = pannello.split("  attivo() {", 1)[-1].split("\n  }\n", 1)[0]
-    if "return progettoSpazio(spaces().find((x) => x.active));" not in corpo or "progettoSpazio," not in pannello.split("\n\n", 2)[1]:
+    if "const s = spaces().find((x) => x.active), suo = progettoSpazio(s);" not in corpo or "progettoSpazio," not in pannello.split("\n\n", 2)[1]:
         return "todo.js: il progetto attivo non passa da progettoSpazio"
     if re.search(r"\bspazio\(", re.sub(r"//.*", "", pannello)):
         return "todo.js: il pannello cerca lo spazio del progetto solo su questo computer"
@@ -29198,6 +29200,52 @@ def hz686(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_STESSO_PROGETTO = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Todo } = await import("./todo.js");
+const { Testata } = await import("./testata.js");
+const lette = [];
+G.f.exec = async (_c, a) => {
+  if (!a.includes("todo")) return { code: 1, stdout: "", stderr: "" };
+  const p = a[a.indexOf("--progetto") + 1];
+  lette.push(p);
+  return { code: 0, stdout: JSON.stringify({ gruppi: [{ tipo: "tu", todo: [{ id: 1, progetto: p, titolo: `Il todo di ${p}`, chi: "tu", stato: "da fare", quando: "oggi" }] }], progetti: [] }) };
+};
+const orto = { chiave: "orto", nome: "orto", nomi: ["orto", "orto-vecchio"], titolo: "Orto" };
+G.shared["arturo.progetti"] = { orto, "orto-vecchio": orto, pero: { chiave: "pero", nome: "pero", nomi: ["pero"], titolo: "Pero" } };
+G.shared["arturo.capacita"] = { arturo: true };
+let spazio = { id: "s1", name: "orto", named: true, active: true, tabs: [{ id: "tb1", active: true }] };
+G.f.spaces = () => [spazio];
+const out = {};
+for (const [nome, progetto, piu] of [["suo", "orto", {}], ["alias", "orto-vecchio", {}], ["passata", "pero", {}], ["cartella", "una-cartella", {}], ["senza", null, {}], ["lontano", "pero", { machine: "torre" }]]) {
+  spazio = { ...spazio, machine: undefined, ...piu };
+  G.shared["arturo.volta.davanti"] = { id: "aaaa1111", sessionId: "aaaa1111-s", host: "qui", chiave: "qui:aaaa1111", titolo: "Giro", progetto };
+  const p = new Todo();
+  lette.length = 0;
+  p.init({}, cx);
+  await passa(2000);
+  out[nome] = [testi(trovaId(new Testata().render(), "testata-titolo")).join(""), p.progetto, testi(p.render(cx)).find((x) => x.startsWith("Il todo di")) ?? null];
+  G.sveglie = [];
+}
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz687(repo: Path, casa: Path) -> str | None:
+    """La testata e Da fare parlano dello stesso progetto (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_STESSO_PROGETTO)
+    if d is None:
+        return motivo
+    if d["passata"] != ["Pero", "pero", "Il todo di pero"]:
+        return f"la testata dice un progetto e Da fare lavora su un altro: {d['passata']}"
+    for caso, titolo in (("suo", "Orto"), ("alias", "Orto"), ("senza", "orto"), ("cartella", "una-cartella"), ("lontano", "Orto")):
+        if d[caso][1:] != ["orto", "Il todo di orto"]:
+            return f"Da fare lascia il progetto dello spazio senza motivo ({caso}): {d[caso]}"
+    return None
+
+
 PROVE_DIALOGHI: dict = {
     "HZ680": hz680,
     "HZ681": hz681,
@@ -29206,6 +29254,7 @@ PROVE_DIALOGHI: dict = {
     "HZ684": hz684,
     "HZ685": hz685,
     "HZ686": hz686,
+    "HZ687": hz687,
 }
 
 
@@ -30786,7 +30835,7 @@ VELENI = [
     ('HZ84', 'shared/volta/mods/arturo/dati.js', '    if (!nomeSpazio(s)) continue;', '    if (s.machine || !s.named) continue;'),
     ('HZ84', 'shared/volta/mods/arturo/dati.js', 'if (!aperti.has(k) || (aperti.get(k).machine && !s.machine)) aperti.set(k, s);', 'if (!aperti.has(k)) aperti.set(k, s);'),
     ('HZ84', 'shared/volta/mods/arturo/dati.js', 'for (const s of spaces()) if (!libero(s.name)) { const k', 'for (const s of spaces()) if (!s.machine && !libero(s.name)) { const k'),
-    ('HZ84', 'shared/volta/mods/arturo/todo.js', '    return progettoSpazio(spaces().find((x) => x.active));', '    return spaces().find((x) => x.active)?.name ?? null;'),
+    ('HZ84', 'shared/volta/mods/arturo/todo.js', 'suo = progettoSpazio(s);', 'suo = s?.name ?? null;'),
     ('HZ84', 'shared/volta/mods/arturo/todo.js', '    if (codaMostrata(layout())) return TUTTI;\n', ''),
     ('HZ84', 'shared/volta/mods/arturo/dati.js', 'stessoProgetto(per.get(k), p, conti.get(p.nome)); ', ''),
     ('HZ84', 'shared/volta/mods/arturo/dati.js', 'if (!visti.has(t.id))', 'if (true)'),
@@ -31841,6 +31890,8 @@ VELENI += [  # dialoghi
     ("HZ686", "shared/volta/mods/arturo/schedaui.js", 'mia() { return `${this.di?.sessionId}|${chiaveScheda(this.scheda)}`; }', 'mia() { return chiaveScheda(this.scheda); }'),
     ("HZ686", "shared/volta/mods/arturo/schedaui.js", '      this.salvaNote();  // prima di cambiare sessione: la nota è di quella di prima\n', ''),
     ("HZ686", "shared/volta/mods/arturo/schedaui.js", ' || (passata && testo)', ''),
+    ("HZ687", "shared/volta/mods/arturo/todo.js", 'return !p || p === noti?.[suo]?.chiave ? suo : p;', 'return suo;'),
+    ("HZ687", "shared/volta/mods/arturo/todo.js", 's && !s.machine ? shared(', 's ? shared('),
 ]
 
 VELENI += [  # python

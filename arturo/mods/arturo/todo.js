@@ -16,6 +16,7 @@ import { theme, spaces, shared, setShared, notify, layout, run } from "herdr";
 import { annota } from "./registro.js";
 import { todo, todoDi, TUTTI, slug, spazioOvunque, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
 import { ARTURO_MAX_MS } from "./config.js";
+import { progettoTestata } from "./sessioni.js";
 import { statoSpazio } from "./terminali.js";
 import { apri, apriPiano, pianoDel, NASCITA_MAX } from "./aperture.js";
 import { ICONA, capsula, colore, gesto, nonLetto, pericolo, pulsante } from "./comuni.js";
@@ -144,7 +145,14 @@ export class Todo {
 
   attivo() {
     if (codaMostrata(layout())) return TUTTI;
-    return progettoSpazio(spaces().find((x) => x.active));
+    const s = spaces().find((x) => x.active), suo = progettoSpazio(s);
+    // Una sessione passata a un altro progetto può restare nella scheda di prima (vista.js): la testata dice il progetto
+    // della sessione, e il pannello lo segue (#7885). La mappa si legge solo quando i due nomi non sono uguali.
+    const davanti = s && !s.machine ? shared("arturo.volta.davanti") : null;
+    if (!davanti?.progetto || slug(davanti.progetto) === suo) return suo;
+    const noti = shared("arturo.progetti");
+    const p = progettoTestata(s.name, davanti, noti)?.chiave;
+    return !p || p === noti?.[suo]?.chiave ? suo : p;
   }
 
   carica(cx) {
