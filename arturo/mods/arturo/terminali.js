@@ -98,6 +98,13 @@ export function statoScheda(s, tab) {
   return volta ?? tab?.status ?? s.status ?? null;
 }
 
+// La scheda mostra una sessione che in colonna ti aspetta o si è fermata con un errore (statiCorti di sessioni.js).
+export function attendeScheda(tab) {
+  const g = tab ? schedaAgganciata({ tabs: [tab] }) : null;
+  const x = g?.host ? shared("arturo.volta.stati")?.[`${g.host}:${g.id.slice(0, 8)}`] : null;
+  return Boolean(x?.attende) || x?.stato === "aspetta";
+}
+
 // Lo stato di uno spazio: quello di Herdr, oppure, per una scheda che aggancia una sessione in background
 // (dove Herdr non vede un agente), quello che legge Volta. Lo usano barra e todo.
 export function statoSpazio(s) {

@@ -7,7 +7,7 @@ import { h_flex, v_flex } from "gpui-base";
 import { theme, run, agents, spaces, panes, focused, layout, shared, setShared, watchFolder, notify, nextCommand, window } from "herdr";
 import { frase, nomeSpazio } from "./dati.js";
 import { config, casaClaude } from "./config.js";
-import { statoScheda } from "./terminali.js";
+import { attendeScheda, statoScheda } from "./terminali.js";
 import { PING, daRimandare } from "./comandi.js";
 import { ICONA, punto, pulsante, pulsanteIcona, colore, apriElenco, segnoNota, tasti, nasceSu, segno, motoDi } from "./comuni.js";
 import { ICONA_SPOSTA } from "./sposta.js";
@@ -68,7 +68,10 @@ export class Testata {
     // lo stato della scheda aperta, non quello dello spazio: uno spazio "ti aspetta" se una sola delle
     // sue schede aspetta, e la testata lo diceva sopra una sessione che lavorava
     const st = direttore ? null : statoScheda(s, tab);
-    const f = st ? frase(st) : null;
+    const davanti = direttore ? null : shared("arturo.volta.davanti");
+    // di una sessione che Volta conosce si ripete la riga della colonna: Herdr dice "ferma" anche di una che ti ha
+    // chiesto qualcosa, e la testata diceva "Aspetta un tuo comando" accanto a "Ti aspetta" (#7862)
+    const f = (tab ? davanti?.frase : null) ?? (st ? frase(st) : null);
     const pannello = trova(layout(), "pannello");
     // il pannello changes di Herdr (#5592): cosa ha cambiato la sessione nei file del progetto
     const cambiamenti = trova(layout(), "cambiamenti");
@@ -81,7 +84,6 @@ export class Testata {
     const macchina = tab ? (dv?.schede?.[term] ?? dv?.qui ?? null) : null;
     // si dice solo una macchina che non è questa, e solo uno stato che il segno accanto non dice già (22/12/2026)
     const altrove = macchina && macchina !== dv?.qui ? macchinaBreve(macchina) : null;
-    const davanti = direttore ? null : shared("arturo.volta.davanti");
     // su quale ramo o in quale cartella, solo se un'altra sessione viva del progetto lavora altrove (#7115)
     const luogo = tab ? davanti?.luogo ?? null : null;
     const sintesi = tab ? sintesiTestata(davanti, tab.named ? tab.name : null) : null;
@@ -134,7 +136,9 @@ export class Schede {
     const tabs = s?.tabs ?? [];
     const fondo = t.background ?? t.surface;
     const scheda = (x, i) => {
-      const fx = x.status ? frase(x.status) : null;
+      // ferma per Herdr, ma in colonna ti aspetta: il segno è quello della colonna (#7862)
+      const sx = !["working", "blocked"].includes(x.status) && attendeScheda(x) ? "blocked" : x.status;
+      const fx = sx ? frase(sx) : null;
       const vediX = x.active || this.sopra === x.id;
       return h_flex().id(`scheda-${x.id}`).flex_none().max_w(LARGA).min_w(0).h(ALTA).pl(SPAZIO.l).pr(SPAZIO.s + 2).gap(SPAZIO.s + 2).items_center().rounded_t(RAGGIO.riga).cursor_pointer()
         .border_t(1).border_l(1).border_r(1)

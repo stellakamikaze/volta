@@ -54,7 +54,8 @@ Scegli gli scenari che passano dalla cosa cambiata. L'elenco è in cima a `volta
 s1 ⌘N · s2 Cerca doppioni · s3 e s4 Unisci (s3 vuole prima s1) · s5 progetto non ancora letto · s6 errore riparabile ·
 s7 Direttore · s8 selezione dei progetti · s9 clic sul gruppo · s10 ⌘⇧↓ · s11 avvisi e Anteprima · s12 stato della
 scheda (vuole prima s10, che crea le sue sessioni) · s13 schede · s14 più todo e un piano · s15 Lavoraci appena nata ·
-s16 cartella dei progetti al primo avvio · s17 ramo e cartella di una sessione · s18 righe spezzate da un'altra finestra.
+s16 cartella dei progetti al primo avvio · s17 ramo e cartella di una sessione · s18 righe spezzate da un'altra finestra ·
+s19 stato uguale in colonna e testata.
 Anche s11 vuole prima s10.
 
 ```

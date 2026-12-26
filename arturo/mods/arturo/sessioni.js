@@ -1143,15 +1143,16 @@ export function conAgenti(dati, agenti, indirizzi) {
 // 25/12/2026 la chiave era il solo id: di una sessione spostata (#5577) restava la copia che non è ferma, e la scheda
 // dell'altra mostrava il suo stato. Un id su più macchine porta `doppio`: le parti senza elenco (schedeDi di terminali.js)
 // sanno così che un'etichetta vecchia col solo id non dice quale copia è (#5634). Una riga vecchia, di una macchina
-// che non risponde, non ha uno stato: porta solo `doppio`.
+// che non risponde, non ha uno stato: porta solo `doppio`. `attende`: ferma, ma la riga della colonna è arancione (ti ha
+// chiesto qualcosa, o un errore): il segno della sua scheda la segue (#7862).
 export function statiCorti(dati) {
-  /** @type {Record<string, { stato?: string, doppio?: true }>} */
+  /** @type {Record<string, { stato?: string, attende?: true, doppio?: true }>} */
   const out = {};
   const l = dati?.sessioni ?? [];
   const d = doppi(l);
   for (const s of l) {
     if (!s.id || (s.vecchia && !d.has(s.id))) continue;
-    out[chiave(s)] = { ...(s.vecchia ? {} : { stato: s.stato }), ...(d.has(s.id) ? { doppio: true } : {}) };
+    out[chiave(s)] = { ...(s.vecchia ? {} : { stato: s.stato }), ...(!s.vecchia && s.stato !== "aspetta" && fraseStato(s).colore === "blocked" ? { attende: true } : {}), ...(d.has(s.id) ? { doppio: true } : {}) };
   }
   return out;
 }
