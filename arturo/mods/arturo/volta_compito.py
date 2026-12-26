@@ -72,7 +72,8 @@ def accetta(risposta: str, noti: set):
     return v if v in noti else None
 
 
-def chiedi(testo: str, righe: list) -> str:
+def chiedi_a(modello: str, istruzione: str, ingresso: str, tetto: float) -> str:
+    """Un giro di `claude -p` senza strumenti, hook, MCP, CLAUDE.md e memoria. Lo usa anche volta_esempio.py (#6982)."""
     fine = ".exe" if os.name == "nt" else ""
     cl = os.environ.get("VOLTA_COMPITO_CLAUDE") or shutil.which("claude") or os.path.expanduser("~/.local/bin/claude" + fine)
     if not os.path.exists(cl):
@@ -81,12 +82,15 @@ def chiedi(testo: str, righe: list) -> str:
     env = dict(os.environ, ARTURO_TITOLO_FIGLIO="1", CLAUDE_CODE_DISABLE_CLAUDE_MDS="1",
                CLAUDE_CODE_DISABLE_AUTO_MEMORY="1", PYTHONIOENCODING="utf-8")
     env.pop("CLAUDECODE", None)
-    r = subprocess.run([cl, "-p", "--model", "haiku", "--tools", "", "--strict-mcp-config", "--no-session-persistence",
-                        "--settings", '{"disableAllHooks":true}', "--system-prompt", ISTRUZIONE],
-                       input="Progetti:\n" + "\n".join(righe) + "\n\nCompito: " + testo + "\n\nLo slug:",
-                       capture_output=True, text=True, encoding="utf-8", errors="replace",
-                       timeout=TETTO, env=env, cwd=os.path.expanduser("~"))
+    r = subprocess.run([cl, "-p", "--model", modello, "--tools", "", "--strict-mcp-config", "--no-session-persistence",
+                        "--settings", '{"disableAllHooks":true}', "--system-prompt", istruzione],
+                       input=ingresso, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       timeout=tetto, env=env, cwd=os.path.expanduser("~"))
     return r.stdout if r.returncode == 0 else ""
+
+
+def chiedi(testo: str, righe: list) -> str:
+    return chiedi_a("haiku", ISTRUZIONE, "Progetti:\n" + "\n".join(righe) + "\n\nCompito: " + testo + "\n\nLo slug:", TETTO)
 
 
 def proponi(file: str, esa: str) -> dict:

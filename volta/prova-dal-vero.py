@@ -27,7 +27,9 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      progetti, S17 ramo e cartella di due sessioni che
                                                                      divergono, S18 una sessione aperta in due schede di
                                                                      misura diversa, S20 Cerca doppioni chiuso e
-                                                                     riaperto mentre Arturo risponde; uno scatto per passo,
+                                                                     riaperto mentre Arturo risponde, S21 Nuovo progetto
+                                                                     chiede dove tenere le cose da fare (vuole un Arturo
+                                                                     con bin/dove_task.py); uno scatto per passo,
                                                                      esce 0 se verdi. PROVA_ARTURO=<cartella> copia un
                                                                      altro Arturo (un ramo non ancora pubblicato)
                                                                      --solo s13 lancia un solo scenario (S3 vuole
@@ -42,15 +44,16 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                   fila va in ordine di arrivo, e chi arriva senza --attendi non la salta (#7828)
 
 Dove sta tutto: ~/.cache/prova-dal-vero/<corsa>/ (app = la casa, base = dove nascono le sessioni, lavoro = la
-cartella di lavoro, Volta Prova.app = il bundle, home = la HOME finta di Arturo, finti = arturo-finto.py e
-sonda-finta.py). Alla chiusura resta solo ~/.cache/prova-dal-vero/esiti/.
+cartella di lavoro, Volta Prova.app = il bundle, home = la HOME finta di Arturo, finti = arturo-finto.py,
+sonda-finta.py e claude-finto.py). Alla chiusura resta solo ~/.cache/prova-dal-vero/esiti/.
 
 La casa finta: la finestra di prova non parla con l'Arturo della persona. In arturo.json la chiave `arturo`
 punta ad arturo-finto.py, che lancia una copia di Arturo con HOME = <corsa>/home; lì ci sono due progetti
 doppioni, fenice-vecchia e fenice, con todo, handoff e schede. La chiave `volta` punta a sonda-finta.py: una
 nascita diventa una riga di <corsa>/nascite.jsonl, l'elenco ha le macchine della sonda vera e le sole sessioni finte
 (#7828), ogni altro gesto è rifiutato.
-Gli argomenti di ogni chiamata stanno in <corsa>/arturo.jsonl e <corsa>/sonda.jsonl.
+Gli argomenti di ogni chiamata stanno in <corsa>/arturo.jsonl e <corsa>/sonda.jsonl. Il modello piccolo degli script
+del mod è claude-finto.py: la prova non chiama nessun modello.
 
 Regole:
   - casa, base, cartella di lavoro e bundle stanno fuori da Documenti, Scrivania e Download: un programma
@@ -102,10 +105,10 @@ LANCIATORI = (("volta-claude.sh", "volta-claude"), ("nascita.sh", "volta-nascita
 # condiviso (lo scrive `prepara`), l'aggiornamento del mod e le cache.
 NON_COPIARE = ("herdr-app.sock", "__pycache__", "*.prima*", "view.json", "shared.json", "volta-mod", "cache", "logs",
                "update-notes-cache.md", "arturo.json", "volta-telemetria.json", "volta-telemetria.lock")
-# La casa finta: i due file che stanno al posto di Arturo e della sonda, le cartelle di Arturo che servono
+# La casa finta: i file che stanno al posto di Arturo, della sonda e del modello piccolo, le cartelle di Arturo che servono
 # alla sua copia, e i due progetti doppioni (il modello è Lab.prepara di tests/test_unisci_2026_11_20.py, nel
 # repository di Arturo).
-FINTI = ("arturo-finto.py", "sonda-finta.py")
+FINTI = ("arturo-finto.py", "sonda-finta.py", "claude-finto.py")
 # scripts/ dal 22/11/2026: la memoria (bin/memoria.py) legge scripts/melchior_recall.py, e Elimina progetto e
 # Nuovo progetto scrivono le schede con lei. Senza, la prova cadeva su un modulo che un'installazione vera ha.
 ARTURO_COPIA = ("bin", "hooks", "scripts")
@@ -370,6 +373,8 @@ def ambiente(c: dict) -> dict:
             "VOLTA_TELEMETRIA_URL")  # un server locale per i dati d'uso: senza, la finestra di prova non manda niente (#7503)
     env = {k: os.environ[k] for k in tieni if os.environ.get(k)}
     env.update(HERDR_APP_HOME=c["casa"], HC_SESSION=c["sessione"], HERDR_PROVA="1")
+    if c.get("finti"):
+        env["VOLTA_COMPITO_CLAUDE"] = str(Path(c["finti"]) / FINTI[2])
     return env
 
 
@@ -2157,10 +2162,10 @@ def scenario_piano(b: Banco) -> None:
 
 def rallenta(c: dict, **secondi: float) -> None:
     """Rende lenta la sonda finta: `nascita_dura`, quanto dura una nascita, ed `elenco_dopo`, dopo quanto una sessione
-    nata entra nell'elenco. `doppioni_dura` rallenta l'Arturo finto: quanto dura Cerca doppioni. Senza argomenti torna
-    tutto veloce."""
+    nata entra nell'elenco. `doppioni_dura` rallenta l'Arturo finto: quanto dura Cerca doppioni. `esempio_dura` rallenta
+    il modello finto: quanto dura l'esempio di Nuovo progetto. Senza argomenti torna tutto veloce."""
     file = Path(c["finti"]) / "finti.json"
-    d = {k: v for k, v in json.loads(file.read_text(encoding="utf-8")).items() if k not in ("nascita_dura", "elenco_dopo", "doppioni_dura")}
+    d = {k: v for k, v in json.loads(file.read_text(encoding="utf-8")).items() if k not in ("nascita_dura", "elenco_dopo", "doppioni_dura", "esempio_dura")}
     tmp = file.with_name("finti.nuovo")
     scrivi_json(tmp, {**d, **secondi})
     os.replace(tmp, file)
@@ -2333,6 +2338,140 @@ def scenario_riaperto(b: Banco) -> None:
     b.non_c_e("doppioni")
 
 
+DESCRIVE = "Una tabella Notion con titolo, cliente e scadenza"
+FONTE_FINTA = "comando = /usr/bin/true\nnome = Airtable\n"
+
+
+def scenario_dove(b: Banco) -> None:
+    """S21, Nuovo progetto chiede dove tenere le cose da fare (#6982). La domanda esce finché non ha una risposta: con soli Tab
+    e Invio si arriva all'esempio, al sì e alla correzione, e dentro la descrizione Tab ed Esc fanno il loro. Dopo il primo
+    Crea resta la riga "I todo vanno in", e con una fonte collegata la riga non si cambia."""
+    home = Path(b.c["home"]) / ".claude"
+    if not (home / "bin" / "dove_task.py").is_file():
+        raise Errore("S21 vuole un Arturo con `arturo progetti dove` (bin/dove_task.py): PROVA_ARTURO=<cartella di Arturo>")
+    scelta, fonte = home / "data" / "todo" / "dove.json", home / "arturo" / "fonte-task.local"
+    domanda = ("np-dove-computer", "np-dove-database")
+    scritte = lambda: [a for a in b.arturo("progetti", "dove") if a[2:3] in (["computer"], ["database"])]
+    chieste = lambda: righe(Path(b.c["finti"]) / "claude.jsonl")
+    scheda = lambda slug: (home / "data" / "memory" / "progetti" / ("progetto-%s.md" % slug)).is_file()
+    eventi, esempi = len(b.registro("nuovo progetto")), len(chieste())
+
+    def apri(*attesi: str) -> None:
+        if not b.visibile("casa-nuovo-progetto"):
+            b.tasto("cmd-t")
+        b.c_e("casa-nuovo-progetto")
+        b.clic("casa-nuovo-progetto")
+        b.c_e("nuovo-progetto", *attesi)
+        time.sleep(0.6)   # il campo del nome prende la tastiera 200 ms dopo
+
+    def invio() -> None:
+        time.sleep(0.5)   # PAUSA_INVIO di comuni.js
+        b.tasto("enter")
+
+    # con soli Tab e Invio: nome, riga, le due scelte, la descrizione su due righe
+    apri("np-dove", *domanda)
+    b.scatto("domanda")
+    b.scrivi("Faro")
+    b.tasto("tab")
+    b.scrivi("Il faro del porto")
+    b.tasto("tab", "tab")
+    invio()
+    b.c_e("np-descrizione", "np-annuncio")
+    b.scrivi(DESCRIVE)
+    b.tasto("enter")
+    b.scrivi("La uso ogni giorno")
+    b.scatto("descrizione")
+    b.tasto("tab")
+    b.c_e("acceso-np-esempio")
+    rallenta(b.c, esempio_dura=2)
+    invio()
+    time.sleep(1)
+    b.scatto("prepara-esempio")
+    b.c_e("np-todo-0", "np-todo-1", "np-todo-2", "acceso-np-esempio-si")
+    b.scatto("esempio")
+    rallenta(b.c)
+    visto = chieste()[esempi:]
+    if len(visto) != 1 or "%s\nLa uso ogni giorno" % DESCRIVE not in visto[0]["testo"]:
+        raise Errore("S21: al modello non è arrivata la descrizione su due righe, una volta sola: %s" % visto)
+    invio()
+    b.c_e("acceso-np-crea")
+    b.non_c_e("np-esempio-si")
+    b.scatto("esempio-approvato")
+    b.tasto("shift-tab")
+    b.c_e("acceso-np-correggi")
+    invio()
+    b.c_e("np-descrizione")
+    b.non_c_e("np-todo")
+    # Esc dentro la descrizione: il primo avvisa, il secondo chiude, e la scelta non è fatta
+    b.tasto("escape")
+    b.c_e("np-avviso", "nuovo-progetto")
+    b.scatto("esc-avvisa")
+    b.tasto("escape")
+    b.non_c_e("nuovo-progetto")
+    if scritte() or scelta.exists() or scheda("faro"):
+        raise Errore("S21: chiuso con Esc, e ad Arturo è arrivato %s" % (scritte() or "un progetto o una scelta"))
+
+    # col mouse, fino a Crea: la domanda c'è ancora, la scelta si salva una volta e prima del progetto. Tutto ingrandito, come
+    # nella finestra bassa di un portatile: scorre il mezzo, e i pulsanti restano a schermo
+    apri("np-dove", *domanda)
+    b.tasto(*["cmd-="] * 5)
+    b.scrivi("Faro")
+    b.tasto("tab")
+    b.scrivi("Il faro del porto")
+    b.clic("np-dove-database")
+    b.c_e("np-descrizione")
+    time.sleep(0.3)
+    b.scrivi(DESCRIVE)
+    b.clic("np-esempio")
+    b.c_e("np-esempio-si")
+    b.scatto("finestra-bassa")
+    b.clic("np-esempio-si")
+    b.non_c_e("np-esempio-si")
+    b.clic("np-crea")
+    b.non_c_e("nuovo-progetto")
+    b.tasto("cmd-0")
+    b.scatto("creato")
+    try:
+        salvata = json.loads(scelta.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        salvata = {}
+    if [salvata.get(k) for k in ("scelta", "strumento", "descrizione")] != ["database", "Notion", DESCRIVE] or not scheda("faro"):
+        raise Errore("S21: dopo Crea la scelta salvata è %s, e la scheda di Faro %s" % (salvata, "c'è" if scheda("faro") else "manca"))
+    ordine = [a[1] for a in b.arturo("progetti") if a[1:2] == ["nuovo"] or a in scritte()]
+    if ordine != ["dove", "nuovo"]:
+        raise Errore("S21: attese la scelta e poi il progetto, trovate %s" % ordine)
+
+    # il secondo progetto: solo la riga
+    apri("np-dove", "np-cambia")
+    b.non_c_e(*domanda, tetto=2)
+    b.scatto("seconda-volta")
+    b.scrivi("Molo")
+    b.tasto("tab")
+    b.scrivi("Il molo nuovo")
+    b.tasto("enter")
+    b.non_c_e("nuovo-progetto")
+    if not scheda("molo") or len(scritte()) != 1:
+        raise Errore("S21: il secondo progetto %s, e la scelta è stata scritta %s volte" % ("c'è" if scheda("molo") else "manca", len(scritte())))
+
+    # una fonte già collegata: la riga dice il suo nome, e non si cambia
+    fonte.parent.mkdir(parents=True, exist_ok=True)
+    fonte.write_text(FONTE_FINTA, encoding="utf-8")
+    try:
+        apri("np-dove")
+        b.non_c_e("np-cambia", *domanda, tetto=2)
+        b.scatto("fonte-collegata")
+        b.tasto("escape")
+        b.non_c_e("nuovo-progetto")
+    finally:
+        fonte.unlink()
+    if len(chieste()) != esempi + 2:
+        raise Errore("S21: attesi due esempi chiesti al modello, trovati %s" % (len(chieste()) - esempi))
+    uso = b.aspetta(lambda: [(e.get("azione"), e.get("tipo")) for e in b.registro("nuovo progetto")[eventi:]][:2] if len(b.registro("nuovo progetto")) >= eventi + 2 else None,
+                    "i due eventi `nuovo progetto` nel registro della finestra", ATTESA_REGISTRO)
+    if uso != [("domanda", "database"), ("riga", None)]:
+        raise Errore("S21: nel registro i due progetti sono %s" % uso)
+
+
 # Un `claude attach` finto (S18), come Claude 2.1.358: tutti i client di una sessione disegnano per l'ultima misura
 # arrivata, che qui sta in un file.
 CLIENTE_FINTO = """const fs = require("fs"), f = process.argv[1], o = process.stdout;
@@ -2394,7 +2533,8 @@ SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scen
            ("S13 le schede", "s13", scenario_scheda), ("S14 più todo e un piano", "s14", scenario_piano),
            ("S15 Lavoraci appena nata", "s15", scenario_lavoraci), ("S16 la cartella dei progetti", "s16", scenario_base),
            ("S17 ramo e cartella", "s17", scenario_luogo), ("S18 due schede di misura diversa", "s18", scenario_misura),
-           ("S19 uno stato solo", "s19", scenario_stato_unico), ("S20 Cerca doppioni riaperto", "s20", scenario_riaperto))
+           ("S19 uno stato solo", "s19", scenario_stato_unico), ("S20 Cerca doppioni riaperto", "s20", scenario_riaperto),
+           ("S21 dove tenere le cose da fare", "s21", scenario_dove))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -2444,6 +2584,10 @@ VELENI = (
     ("s19", "volta.js", "      frase: fraseStato(s),\n", "", "in alto lo stato della colonna"),
     ("s19", "todo.js", ": cima || lista ? null", ": cima ? null", "todo-vuoto"),
     ("s20", "sessioni.js", 'if (!v || voloMuto(v, ora)) return { fai: "lancia" };', 'if (!v) return { fai: "lancia" };', "la risposta nel dialogo riaperto"),
+    ("s21", "nuovoui.js", ', { keystroke: "escape", action: "np.esc", context: CONTESTO }]', "]", "a schermo: np-avviso"),
+    ("s21", "nuovoui.js", "[...tastiPulsanti(CONTESTO), ", "[", "a schermo: "),
+    ("s21", "nuovoui.js", ".w_full().min_h(0).p(", ".w_full().p(", "np-esempio"),
+    ("s21", "dovetaskui.js", "      this.vista = vistaDove(this.dove);\n", '      this.vista = "domanda";\n', "np-dove, np-cambia"),
     ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
     ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),
     ("s13", "schedaui.js", "if (d && !this.vistaGia(d)) this.apri(true);", "", "a schermo: scheda-titolo"),
