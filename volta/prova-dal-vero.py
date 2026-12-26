@@ -1980,7 +1980,7 @@ def scenario_scheda(b: Banco) -> None:
         raise Errore("S13: la sessione non si apre: %s" % out[-200:])
     b.c_e("scheda-titolo", "scheda-tutte", "scheda-manda", tetto=30)
     b.scatto("aperta")
-    scelte = lambda: (shared_di(b.c, "arturo.scheda.scelte") or {}).get("prova@13131313") or {}
+    scelte = lambda: (shared_di(b.c, "arturo.scheda.scelte") or {}).get("%s|prova@13131313" % SCHEDA_SID) or {}
     di = lambda azione: sorted(int(n) for n, a in scelte().items() if a == azione)
     b.clic("scheda-f-tipo-1")   # portable: una riga ogni quattro
     b.clic("scheda-tutte")
@@ -2002,7 +2002,7 @@ def scenario_scheda(b: Banco) -> None:
     b.clic("scheda-a-cancella")
     b.aspetta(lambda: di("cancella") == [1, 3], "Cancella sulle righe 1 e 3")
     b.scatto("scelte")
-    note = lambda: (shared_di(b.c, "arturo.scheda.note") or {}).get("prova@13131313") or {}
+    note = lambda: (shared_di(b.c, "arturo.scheda.note") or {}).get("%s|prova@13131313" % SCHEDA_SID) or {}
     riga(5, 120)
     b.clic("scheda-nota")
     b.scrivi("la tengo solo se scende")

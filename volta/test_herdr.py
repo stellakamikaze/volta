@@ -1420,6 +1420,38 @@ HZ664 "Chiudi la giornata" scrive /fine nella scheda e nel riquadro davanti al m
 HZ665 il giudice spento dalla persona resta spento anche se il recupero sulle macchine tornate è a metà (#7885).
 HZ666 il Direttore dice quanti caratteri togliere e tiene il testo nel campo (#7885): prima tagliava a 400 o 300 in silenzio.
 HZ667 due prove con lo stesso nome di file si copiano in due immagini (#7885), e una carta nuova rifà la copia.
+HZ680 Elimina e Unisci toccano solo il progetto dell'anteprima (#7885, 26/12/2026, con node, unisci.js e operazioni.js veri): se
+     intanto un'altra finestra lo ha unito a un altro, il sì non passa al progetto che lo contiene.
+HZ682 "Progetto nuovo: atlante" crea atlante anche se esiste il progetto nuovo-atlante (#7885, 26/12/2026, con node, compito.js e
+     aperture.js veri), e una richiesta per nuovo-atlante resta sua.
+HZ683 una richiesta in fila nasce sulla macchina scelta quando è stata mandata (#7885, 26/12/2026, con node e aperture.js vero), anche se
+     intanto "Nasce su" cambia o quella macchina sparisce dall'elenco.
+HZ684 la scelta per "Lavoraci con un piano" vale per il todo scelto, non per il suo numero (#7885, 26/12/2026, con node e todo.js vero): se il
+     numero passa a un altro todo la scelta si toglie e un avviso lo dice; una rilettura uguale non la tocca.
+HZ685 la risposta scritta resta della sua nota (#7885, 26/12/2026, con node e notaui.js vero): cambiando nota il campo cambia con lei, e una
+     risposta partita non svuota quella che si scrive intanto in un'altra.
+HZ686 due sessioni con la stessa scheda interattiva tengono scelte e note separate (#7885, 26/12/2026, con node e schedaui.js vero), anche
+     passando dall'una all'altra mentre una nota non è ancora salvata.
+HZ687 Da fare è del progetto che la testata nomina (#7885, 26/12/2026, con node, todo.js e testata.js veri): una sessione passata a un altro
+     progetto senza cambiare spazio porta i suoi todo; un nome che non è un progetto lascia quelli dello spazio.
+HZ688 una Nuova richiesta che non parte non perde il testo (#7885, 26/12/2026, con node, compito.js e aperture.js veri): il clic sull'avviso
+     riapre il dialogo con la richiesta e il suo progetto, col computer spento, senza risposta e a fila piena; mai se la sessione è nata.
+HZ689 una rilettura dei todo che non riesce non cancella la checklist in preparazione (#7885, 26/12/2026, con node e checklist.js vero):
+     restano l'elenco, le scelte e le note, il dialogo lo dice con Riprova, e alla lettura buona si riprende da lì.
+HZ690 il menu Altro tiene il testo se la scrittura non riesce (#7885, 26/12/2026, con node e menu.js vero): la nota, il motivo di Scarta e di
+     Fermo restano nel campo e si riprova con Invio; il menu si chiude solo quando Arturo ha scritto.
+HZ691 la checklist di /inizio prende i collegamenti ai todo appena letti (#7885, 26/12/2026, con node e checklist.js vero): dice "A te" su un todo
+     di Arturo e Scarta lo scrive, senza perdere le scelte già fatte; un titolo cambiato nella lista del progetto toglie il gesto e tiene la nota.
+HZ692 riprovare una checklist non riassegna il lavoro (#7885, 26/12/2026, con node, checklist.js e dopoRisposta veri): "Ad Arturo" ricorda a chi
+     va, e al secondo Manda un todo già suo non si riscrive.
+HZ693 la scheda interattiva dice "Mandata" solo quando la sessione ha ricevuto (#7885, 26/12/2026, con node, schedaui.js e rispondiCoda veri):
+     prima "Mando…", poi "Mandata" o "Riprova" col motivo; chi cambia le scelte intanto non legge "Mandata" sulle nuove.
+HZ694 l'elenco delle note che non si legge lo dice, con Riprova e senza conti (#7885, 26/12/2026, con node e noteui.js vero): "Aperte · 0" e
+     "Nessuna nota aperta" escono solo da una lettura buona.
+HZ695 le iniziali di una tessera senza immagine si leggono nei due temi (#7885, 26/12/2026, con node, casa.js e i due temi veri): contrasto
+     almeno 4,5:1 sulla tinta scura, per ogni tono che tinta() può dare.
+HZ681 la lista della sessione e la checklist non agiscono su un altro todo dopo una rinumerazione (#7885, 26/12/2026, con node, todo.js e
+     checklist.js veri): il gesto segue il todo che la voce aveva alla prima lettura, o si spegne.
 """
 from __future__ import annotations
 
@@ -2462,7 +2494,7 @@ def hz25(repo: Path, casa: Path) -> str | None:
     attesi = {"suggerimenti.js": "else run(comandoSuggerimento(sug.id)); dopo?.(); })",
               "apri.js": "    if (r.tipo === \"sessione\") run(`arturo.volta-${chiaveSessione(r.s)}`);\n    else if (r.tipo === \"progetto\") run(comandoApri(slug(r.nome)));\n    else if (r.tipo === \"nuova\" && r.testo) run(comandoNuova(r.testo));\n    else return;\n    this.chiudi();",
               "revisione.js": ".on_click(() => { run(comandoApri(k)); this.chiudi(); })",
-              "menu.js": "    scrivi(v.argv(testo), v.esito, titolo)\n      .then((ok) => { if (ok && v.parte && progetto) run(comandoTodo(progetto, this.item.id, codifica(titolo))); })\n      .finally(() => this.chiudi());"}
+              "menu.js": "      if (ok && v.parte && progetto) run(comandoTodo(progetto, this.item.id, codifica(titolo)));\n      if (ok || !testo) return this.chiudi();"}
     for nome, pezzo in attesi.items():
         if pezzo not in (mod / nome).read_text(encoding="utf-8"):
             return f"{nome} non aspetta l'azione prima di chiudere"
@@ -9767,7 +9799,7 @@ def hz84(repo: Path, casa: Path) -> str | None:
         return "comandi.js non legge volta-nuova"
     pannello = (mod_dir / "todo.js").read_text(encoding="utf-8")
     corpo = pannello.split("  attivo() {", 1)[-1].split("\n  }\n", 1)[0]
-    if "return progettoSpazio(spaces().find((x) => x.active));" not in corpo or "progettoSpazio," not in pannello.split("\n\n", 2)[1]:
+    if "const s = spaces().find((x) => x.active), suo = progettoSpazio(s);" not in corpo or "progettoSpazio," not in pannello.split("\n\n", 2)[1]:
         return "todo.js: il progetto attivo non passa da progettoSpazio"
     if re.search(r"\bspazio\(", re.sub(r"//.*", "", pannello)):
         return "todo.js: il pannello cerca lo spazio del progetto solo su questo computer"
@@ -14274,7 +14306,7 @@ def hz156(repo: Path, casa: Path) -> str | None:
                      'checklist: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? vociRipartenza(s.ripartenza).length : 0',
                      'chiave: chiave(s), ripartenza: s.ripartenza && !checklistMandata(s, shared("arturo.checklist.mandate")) ? s.ripartenza : null'),
         "checklist.js": ("run(comandoRiga(s.chiave, testo, TESTO_CHECKLIST_MAX));", "const gesti = gestiChecklist(this.lista, this.scelteConNote());",
-                         "try { r = await todo(g.argv); }", "listaChecklist(s.ripartenza, this.vista)",
+                         "try { r = await todo(g.argv); }", "listaChecklist(s.ripartenza, this.vista, this.legati)",
                          'const r = await todoDi(p);',
                          'return this.lista?.fonte === "ripartenza";', 'segna("bozze", s.sessionId, bozza);',
                          'props: { parte: "checklist", sessione: s }, kind: "dialog"',
@@ -16191,7 +16223,7 @@ def hz175(repo: Path, casa: Path) -> str | None:
                 return f"scelteCompito su {k!r}: {d[k]}, atteso {a}"
         if d["serve"] != [True, False, False, False]:
             return f"serveModello chiede il modello quando non serve, o non lo chiede: {d['serve']}"
-        if d["comandi"] != ["arturo.compito-volta", "arturo.compitoapri-nuovo-sagra", "arturo.compito-senza-progetto"]:
+        if d["comandi"] != ["arturo.compito-volta", "arturo.compitoapri-nuovo-", "arturo.compito-senza-progetto"]:
             return f"comandoCompito sbaglia verbo o progetto: {d['comandi']}"
         letti = [{"tipo": "progetto", "slug": "volta", "testo": 'sistema il banco: è rosso #6186 "ora"', "apri": False},
                  {"tipo": "nuovo", "slug": "sagra", "testo": "prepara il preventivo", "apri": True},
@@ -16259,8 +16291,8 @@ def hz175(repo: Path, casa: Path) -> str | None:
                        'compito: "⌘N"', 'compito: "Ctrl+Shift+N"')),
         ("main.js", ("compito: Compito,",)),
         # dal 10/12/2026 (HZ263) il Direttore non ha più "+ Compito": il compito nuovo parte da ⌘N
-        ("aperture.js", ("return [sua ?? d, promptCompito({ ...x, slug: nome }), nome, null, null, !x.apri];",
-                     'return [d, promptCompito(x, sa((await config()).capacita, "tasks")), x.tipo === "nuovo" ? x.slug : null, null, null, !x.apri];',
+        ("aperture.js", ("return [sua ?? d, promptCompito({ ...x, slug: nome }), nome, null, null, !x.apri, false, x];",
+                     'return [d, promptCompito(x, sa((await config()).capacita, "tasks")), x.tipo === "nuovo" ? x.slug : null, null, null, !x.apri, false, x];',
                      "      if (dietro !== \"zitta\") notify({ title: \"Richiesta partita\"")),
         ("dati.js", ('compito_modello: c.compito_modello === "spento" ? "spento" : "acceso",',)),
         ("compito.js", ("run(comandoCompito(r, this.testo, apri));\n    this.chiudi();",
@@ -29184,7 +29216,973 @@ PROVE_PERMESSI: dict = {"HZ660": hz660, "HZ661": hz661, "HZ662": hz662, "HZ663":
 # --- revisione, note, checklist, nuova richiesta, unione (HZ680-HZ699)
 
 
-PROVE_DIALOGHI: dict = {}
+PROVA_ANTEPRIMA_VECCHIA = r"""
+import { G, cx, passa } from "./finto.js";
+const { Unisci } = await import("./unisci.js");
+const { unisci, unisciLotto } = await import("./operazioni.js");
+const { leggiUnisci } = await import("./progetti-logica.js");
+const conto = (p, v, fatto) => ({ perdente: p, vincitore: v, todo: 1, stato: false, handoff: 1, altri_file: 0, rinominati: [], link: 0, terminali: 0,
+  scheda: "nessuna scheda del perdente", fonte: null, avvisi: [], prova: !fatto, fatto, backup: fatto ? "/copia" : null });
+let mandati = [];
+G.f.exec = async (_c, a) => {
+  const i = a.indexOf("unisci");
+  if (i < 0) return { code: 1, stdout: "", stderr: "" };
+  const fatto = !a.includes("--prova");
+  if (fatto) mandati.push([a[i + 1], a[i + 2]]);
+  return { code: 0, stdout: JSON.stringify(conto(a[i + 1], a[i + 2], fatto)), stderr: "" };
+};
+const p = (k, titolo) => ({ chiave: k, nome: k, titolo });
+const prima = { orto: p("orto", "Orto"), serra: p("serra", "Serra"), pero: p("pero", "Pero"), miscellanea: p("miscellanea", "Miscellanea") };
+const out = {};
+for (const [caso, vincitore, dopo] of [["uguale", "miscellanea", prima], ["perdente", "miscellanea", { ...prima, orto: prima.serra }], ["vincitore", "pero", { ...prima, pero: prima.serra }]]) {
+  G.shared["arturo.progetti"] = prima;
+  G.fatti = []; G.avvisi = []; mandati = [];
+  G.f.props = () => ({ perdente: "orto", vincitore });
+  const d = new Unisci();
+  d.init({}, cx);
+  await passa(100);
+  G.shared["arturo.progetti"] = dopo;   // la barra ha riletto i progetti con il dialogo aperto
+  d.unisci(cx);
+  const x = leggiUnisci(String(G.fatti.find((f) => f[0].startsWith("arturo.uniscivai-"))?.[0] ?? "").slice(7));
+  if (x) await unisci(x.perdente, x.vincitore);
+  await passa(1000);
+  out[caso] = { mandati, passo: d.passo, testo: d.vista?.testo ?? "", avvisi: G.avvisi.map((a) => a.title) };
+}
+G.shared["arturo.progetti"] = { ...prima, orto: prima.serra };
+mandati = [];
+const l = await unisciLotto(["orto"], "miscellanea");
+out.lotto = [mandati, l.stato, l.errore?.testo ?? ""];
+console.log(JSON.stringify(out));
+process.exit(0);
+"""
+
+
+def hz680(repo: Path, casa: Path) -> str | None:
+    """Elimina e Unisci non passano a un altro progetto se l'anteprima è vecchia (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_ANTEPRIMA_VECCHIA)
+    if d is None:
+        return motivo
+    if d["uguale"]["mandati"] != [["orto", "miscellanea"]] or d["uguale"]["passo"] != "esito":
+        return f"l'eliminazione confermata non parte: {d['uguale']}"
+    for caso in ("perdente", "vincitore"):
+        x = d[caso]
+        if x["mandati"]:
+            return f"l'anteprima diceva orto, e Arturo ha unito altro ({caso}): {x['mandati']}"
+        if x["passo"] != "esito" or "Serra" not in x["testo"] or not x["avvisi"]:
+            return f"il rifiuto non dice nel dialogo dov'è finito il progetto ({caso}): {x}"
+    if d["lotto"][0] or d["lotto"][1] != "errore" or "Serra" not in d["lotto"][2]:
+        return f"il lotto elimina un progetto diverso da quello scelto: {d['lotto']}"
+    return None
+
+
+PROVA_NUOVO_OMONIMO = r"""
+import { G, cx, passa, trovaId } from "./finto.js";
+const { impostaDormi } = await import("./registro.js");
+const { Compito } = await import("./compito.js");
+const { compito } = await import("./aperture.js");
+const { instrada } = await import("./comandi.js");
+const { leggiCompito } = await import("./compito-logica.js");
+impostaDormi((ms) => cx.sleep(ms));
+const nascite = [];
+G.f.exec = async (_c, a) => {
+  if (!a.includes("nasci")) return { code: 1, stdout: "", stderr: "" };
+  nascite.push([a[a.indexOf("--progetto") + 1], a.at(-1)]);
+  return { code: 0, stdout: JSON.stringify({ id: "aaaa0001", sessionId: "s1", attach: ["claude", "attach", "aaaa0001"] }) };
+};
+G.shared["arturo.progetti"] = { "nuovo-atlante": { chiave: "nuovo-atlante", nome: "nuovo-atlante", nomi: ["nuovo-atlante"], titolo: "Nuovo atlante" } };
+G.shared["arturo.casa.progetti"] = [{ chiave: "nuovo-atlante" }];
+const manda = async (testo, riga) => {
+  G.fatti = [];
+  const c = new Compito();
+  c.init({}, cx);
+  c.input.v = testo; c.input.h.change({}, cx);
+  trovaId(c.render(), riga).__x.su.on_click({}, cx);
+  const x = instrada(G.fatti[0][0].replace("arturo.", ""));
+  if (x.verbo !== "compito-vai") throw new Error(`il comando non arriva: ${G.fatti[0][0]}`);
+  cx.spawn(() => compito(leggiCompito(x.arg, G.shared["arturo.progetti"])));
+  await passa(20000);
+};
+await manda("atlante: prepara il preventivo", "compito-r-nuovo-atlante");
+await manda("nuovo atlante: prepara il preventivo", "compito-r-progetto-nuovo-atlante");
+console.log(JSON.stringify(nascite));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz682(repo: Path, casa: Path) -> str | None:
+    """Un progetto nuovo non finisce in uno che si chiama nuovo-qualcosa (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_NUOVO_OMONIMO)
+    if d is None:
+        return motivo
+    if len(d) != 2 or d[0][0] != "atlante" or not d[0][1].startswith("Progetto nuovo atlante: ") or not d[0][1].endswith("prepara il preventivo"):
+        return f"la persona ha scelto Progetto nuovo: atlante, e la richiesta è partita così: {d[:1]}"
+    if d[1][0] != "nuovo-atlante":
+        return f"una richiesta per il progetto nuovo-atlante va altrove: {d[1:]}"
+    return None
+
+
+PROVA_FILA_MACCHINA = r"""
+import { G, cx, passa } from "./finto.js";
+const { impostaDormi } = await import("./registro.js");
+const { compito } = await import("./aperture.js");
+impostaDormi((ms) => cx.sleep(ms));
+const nascite = [];
+G.f.exec = async (_c, a) => {
+  const i = a.indexOf("nasci");
+  if (i < 0) return { code: 1, stdout: "", stderr: "" };
+  nascite.push([a[i + 1], a.at(-1)]);
+  await cx.sleep(8000);
+  return { code: 0, stdout: JSON.stringify({ id: `aaaa000${nascite.length}`, sessionId: `s${nascite.length}`, attach: ["claude", "attach", "x"] }) };
+};
+const macchine = [{ host: "qui", macchina: "Studio", questa: true }, { host: "torre", macchina: "Torre", giu: false }, { host: "serra", macchina: "Serra", giu: false }];
+G.shared["arturo.volta.macchine"] = macchine;
+const manda = (testo, dove) => { G.shared["arturo.dove"] = dove; cx.spawn(() => compito({ tipo: "senza", slug: "", testo, apri: false })); };
+manda("uno", "qui");
+await passa(1000);
+manda("due", "torre");
+await passa(1000);
+manda("tre", "serra");
+await passa(1000);
+manda("quattro", "qui");
+G.shared["arturo.volta.macchine"] = macchine.slice(0, 2);
+await passa(60000);
+console.log(JSON.stringify(nascite));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz683(repo: Path, casa: Path) -> str | None:
+    """La macchina di una richiesta in fila è quella scelta al suo invio (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_FILA_MACCHINA)
+    if d is None:
+        return motivo
+    if d != [["qui", "uno"], ["torre", "due"], ["serra", "tre"], ["qui", "quattro"]]:
+        return f"una richiesta in fila nasce su una macchina che non è la sua: {d}"
+    return None
+
+
+PROVA_SCELTA_PASSATA = r"""
+import { G, cx, passa, trovaId, testi } from "./finto.js";
+const { Todo } = await import("./todo.js");
+const t = (id, titolo, progetto) => ({ id, progetto, titolo, chi: "tu", stato: "in corso", quando: "oggi" });
+let aperti = [t(42, "Potare il melo", "orto"), t(43, "Seminare", "orto")];
+const nascite = [];
+G.f.exec = async (_c, a) => {
+  if (a.includes("nasci")) nascite.push([a[a.indexOf("--progetto") + 1], a.at(-1)]);
+  if (!a.includes("todo")) return { code: 1, stdout: "", stderr: "" };
+  return { code: 0, stdout: a.includes("--json") ? JSON.stringify({ gruppi: [{ tipo: "tu", todo: aperti }], progetti: [] }) : "ok" };
+};
+// il Direttore davanti: i todo di tutti i progetti
+G.f.layout = () => ({ id: "radice", children: [{ id: "lavoro", active: "coda", children: [{ id: "main" }, { id: "casa" }, { id: "coda" }] }] });
+G.shared["arturo.progetti"] = Object.fromEntries(["orto", "pero"].map((k) => [k, { chiave: k, nome: k, nomi: [k], titolo: k }]));
+const p = new Todo();
+p.init({}, cx);
+await passa(2000);
+const vedi = () => p.render(cx);
+const rileggi = async (l) => { aperti = l; G.shared["arturo.scritto"] = G.ora; await passa(2000); };
+const stato = () => [testi(trovaId(vedi(), "scelta-piano")).join(""), G.avvisi.length];
+trovaId(vedi(), "t-42").__x.su.on_click({}, cx);
+trovaId(vedi(), "t-43").__x.su.on_click({}, cx);
+const out = { scelti: stato() };
+await rileggi([...aperti]);
+out.uguale = stato();
+await rileggi([t(42, "Pagare il fornitore", "pero"), aperti[1]]);
+out.passato = stato();
+out.avviso = G.avvisi.at(-1) ?? null;
+trovaId(vedi(), "scelta-piano").__x.su.on_click({}, cx);
+await passa(5000);
+out.nascite = nascite.map(([a, b]) => [a, b.includes("#42"), b.includes("#43")]);
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz684(repo: Path, casa: Path) -> str | None:
+    """Un piano non parte su un todo che la persona non ha scelto (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_SCELTA_PASSATA)
+    if d is None:
+        return motivo
+    if d["scelti"] != ["Lavoraci con un piano · 2", 0] or d["uguale"] != d["scelti"]:
+        return f"due todo scelti non restano scelti dopo una rilettura uguale: {d['scelti']}, {d['uguale']}"
+    if d["nascite"] != [["orto", False, True]]:
+        return f"il 42 ora è di un altro progetto, e il piano è partito così: {d['nascite']}"
+    if d["passato"] != ["Lavoraci con un piano · 1", 1] or "cambiato nel frattempo" not in str((d["avviso"] or {}).get("body")):
+        return f"una scelta tolta non si dice: {d['passato']}, {d['avviso']}"
+    return None
+
+
+PROVA_RISPOSTE_NOTE = r"""
+import { G, cx, passa, trovaId } from "./finto.js";
+const { Nota } = await import("./notaui.js");
+const una = (id, x) => [id, JSON.stringify({ id, testo: `La nota ${id}`, tipo: "idea", stato: "aperta", numero: x, progetto: null, punto: { x: x * 100, y: 100 }, finestra: { larghezza: 1000, altezza: 800 }, quando: "2026-12-26T10:00:00Z" })];
+const disco = new Map([una("n1", 1), una("n2", 2)]);
+const scritte = [];
+let rotto = false;
+G.f.exec = async (_c, a) => (String(a[1]).includes("nota.json") ? { code: 0, stdout: JSON.stringify([...disco]), stderr: "" } : { code: 1, stdout: "", stderr: "" });
+G.f.writeTextFile = async (f, testo) => {
+  await cx.sleep(1000);
+  if (rotto) throw new Error("disco pieno");
+  const id = /\/(n\d)\/nota\.json$/.exec(f)?.[1];
+  if (!id) return;
+  scritte.push([id, JSON.parse(testo).filo.at(-1).testo, JSON.parse(testo).stato]);
+  disco.set(id, testo);
+};
+G.f.props = () => ({ overlay: 1, py: "python3" });
+const v = new Nota();
+v.init({}, cx);
+await passa(50);
+v.dim = { larghezza: 1000, altezza: 800 };
+const segno = (id) => trovaId(v.render(), `nota-segno-${id}`).__x.su.on_mouse_down({}, cx);
+const premi = (id) => trovaId(v.render(), id).__x.su.on_click({}, cx);
+const campo = () => v.risposta.value();
+const scrivi = (x) => { v.risposta.v = x; };
+const out = {};
+segno("n1"); scrivi("per la prima");
+segno("n2");
+out.seconda = campo();
+scrivi("per la seconda");
+segno("n1");
+out.tornata = campo();
+// la risposta alla prima parte, e intanto la persona torna alla seconda
+premi("nota-rispondi");
+await passa(100);
+segno("n2");
+await passa(3000);
+out.intanto = [campo(), v.aperta?.id];
+segno("n1");
+out.mandata = campo();
+// un clic fuori chiude la scheda, e una scrittura che cade non perde il testo
+scrivi("ancora una");
+rotto = true;
+premi("nota-rispondi");
+await passa(100);
+segno("n1");
+await passa(3000);
+segno("n1");
+out.caduta = campo();
+// Risolta sulla prima mentre la seconda è aperta: la scheda della seconda resta
+rotto = false;
+premi("nota-risolta");
+await passa(100);
+segno("n2");
+await passa(3000);
+out.risolta = [v.aperta?.id ?? null, campo()];
+out.scritte = scritte;
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz685(repo: Path, casa: Path) -> str | None:
+    """Una risposta non passa da una nota all'altra, e non si perde (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_RISPOSTE_NOTE)
+    if d is None:
+        return motivo
+    if d["seconda"] != "" or d["tornata"] != "per la prima":
+        return f"la risposta scritta per la nota 1 passa alla nota 2, o non torna: {d['seconda']!r}, {d['tornata']!r}"
+    if d["intanto"] != ["per la seconda", "n2"] or d["mandata"] != "":
+        return f"la risposta partita dalla nota 1 tocca il testo della nota 2, o resta nel campo: {d['intanto']}, {d['mandata']!r}"
+    if d["caduta"] != "ancora una":
+        return f"una risposta che non si è scritta si perde: {d['caduta']!r}"
+    if d["risolta"] != ["n2", "per la seconda"]:
+        return f"chiudere la nota 1 chiude anche la scheda della nota 2, o ne perde il testo: {d['risolta']}"
+    if d["scritte"] != [["n1", "per la prima", "aperta"], ["n1", "ancora una", "risolta"]]:
+        return f"le risposte non finiscono nella loro nota: {d['scritte']}"
+    return None
+
+
+PROVA_SCHEDA_DOPPIA = r"""
+import { G, cx, passa } from "./finto.js";
+const { Laterale } = await import("./schedaui.js");
+const { decodifica } = await import("./sessioni.js");
+const S = JSON.stringify({ id: "prova", versione: "12345678", titolo: "Prova", colonne: [{ id: "nome", nome: "Nome" }], azioni: [{ id: "tieni", nome: "Tieni" }],
+  righe: [{ nome: "uno" }, { nome: "due" }] });
+const file = {};
+G.f.readTextFile = async (f) => { const t = file[/([^/]+)[.]json$/.exec(f)?.[1]]; if (!t) throw new Error("manca"); return t; };
+G.f.layout = () => ({ id: "radice", children: [{ id: "pannello", size: { px: 340 } }] });
+for (const k of ["aaaaaaaa", "bbbbbbbb"]) file[k] = S;
+const davanti = async (k) => { G.shared["arturo.volta.davanti"] = k && { chiave: `qui:${k}`, sessionId: k }; await passa(2100); };
+const p = new Laterale();
+await davanti(null);
+p.init({}, cx);
+const manda = () => { G.fatti = []; p.manda(cx); return G.fatti.map(([c]) => /^arturo[.]coda-riga-(.+)-([0-9a-f]+)$/.exec(c)).filter(Boolean).map((m) => [m[1], decodifica(m[2])]); };
+const vedi = () => [Object.keys(p.scelte()).length, p.note.generale, p.generale.value(), p.sel.righe.length, p.aperta()];
+const out = {};
+await davanti("aaaaaaaa");
+p.sel = { righe: [1], ancora: 1 };
+p.scegli("tieni", cx);
+p.generale.v = "solo per la prima"; p.generale.h.change({}, cx);
+out.prima = vedi();
+// di fila, senza una sessione senza scheda in mezzo, e con la nota ancora da salvare
+await davanti("bbbbbbbb");
+out.seconda = vedi();
+out.vuota = manda();
+p.sel = { righe: [2], ancora: 2 };
+p.scegli("tieni", cx);
+await davanti(null);
+await davanti("aaaaaaaa");
+out.tornata = vedi();
+out.mandata = manda();
+await davanti("bbbbbbbb");
+out.sua = vedi();
+// una nota scritta mentre il giro sta già leggendo la scheda dell'altra
+let apri;
+G.f.readTextFile = async (f) => { await new Promise((r) => { apri = r; }); return S; };
+G.shared["arturo.volta.davanti"] = { chiave: "qui:aaaaaaaa", sessionId: "aaaaaaaa" };
+await passa(1000);
+p.generale.v = "ultima della seconda"; p.generale.h.change({}, cx);
+apri();
+await passa(10);
+out.inVolo = vedi();
+G.f.readTextFile = async () => S;
+await davanti("bbbbbbbb");
+out.ultima = vedi();
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz686(repo: Path, casa: Path) -> str | None:
+    """Scelte e note di una scheda sono della sua sessione (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_SCHEDA_DOPPIA)
+    if d is None:
+        return motivo
+    prima = "solo per la prima"
+    if d["prima"] != [1, prima, prima, 1, True]:
+        return f"la scheda della prima sessione non tiene scelta e nota: {d['prima']}"
+    if d["seconda"] != [0, "", "", 0, True] or d["vuota"]:
+        return f"la seconda sessione ha la stessa scheda e trova scelte e note della prima: {d['seconda']}, {d['vuota']}"
+    if d["tornata"][:3] != [1, prima, prima] or [x[0] for x in d["mandata"]] != ["qui:aaaaaaaa"] or "Tieni 1" not in d["mandata"][0][1] or prima not in d["mandata"][0][1]:
+        return f"tornando alla prima sessione la scelta o la nota si perde: {d['tornata']}, {d['mandata']}"
+    if d["sua"][:3] != [1, "", ""]:
+        return f"la scelta della seconda sessione si perde: {d['sua']}"
+    if d["inVolo"][:3] != [1, prima, prima]:
+        return f"una nota scritta nel cambio di sessione finisce nell'altra: {d['inVolo']}"
+    if d["ultima"][:2] != [1, "ultima della seconda"]:
+        return f"una nota scritta nel cambio di sessione si perde: {d['ultima']}"
+    return None
+
+
+PROVA_STESSO_PROGETTO = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Todo } = await import("./todo.js");
+const { Testata } = await import("./testata.js");
+const lette = [];
+G.f.exec = async (_c, a) => {
+  if (!a.includes("todo")) return { code: 1, stdout: "", stderr: "" };
+  const p = a[a.indexOf("--progetto") + 1];
+  lette.push(p);
+  return { code: 0, stdout: JSON.stringify({ gruppi: [{ tipo: "tu", todo: [{ id: 1, progetto: p, titolo: `Il todo di ${p}`, chi: "tu", stato: "da fare", quando: "oggi" }] }], progetti: [] }) };
+};
+const orto = { chiave: "orto", nome: "orto", nomi: ["orto", "orto-vecchio"], titolo: "Orto" };
+G.shared["arturo.progetti"] = { orto, "orto-vecchio": orto, pero: { chiave: "pero", nome: "pero", nomi: ["pero"], titolo: "Pero" } };
+G.shared["arturo.capacita"] = { arturo: true };
+let spazio = { id: "s1", name: "orto", named: true, active: true, tabs: [{ id: "tb1", active: true }] };
+G.f.spaces = () => [spazio];
+const out = {};
+for (const [nome, progetto, piu] of [["suo", "orto", {}], ["alias", "orto-vecchio", {}], ["passata", "pero", {}], ["cartella", "una-cartella", {}], ["senza", null, {}], ["lontano", "pero", { machine: "torre" }]]) {
+  spazio = { ...spazio, machine: undefined, ...piu };
+  G.shared["arturo.volta.davanti"] = { id: "aaaa1111", sessionId: "aaaa1111-s", host: "qui", chiave: "qui:aaaa1111", titolo: "Giro", progetto };
+  const p = new Todo();
+  lette.length = 0;
+  p.init({}, cx);
+  await passa(2000);
+  out[nome] = [testi(trovaId(new Testata().render(), "testata-titolo")).join(""), p.progetto, testi(p.render(cx)).find((x) => x.startsWith("Il todo di")) ?? null];
+  G.sveglie = [];
+}
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz687(repo: Path, casa: Path) -> str | None:
+    """La testata e Da fare parlano dello stesso progetto (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_STESSO_PROGETTO)
+    if d is None:
+        return motivo
+    if d["passata"] != ["Pero", "pero", "Il todo di pero"]:
+        return f"la testata dice un progetto e Da fare lavora su un altro: {d['passata']}"
+    for caso, titolo in (("suo", "Orto"), ("alias", "Orto"), ("senza", "orto"), ("cartella", "una-cartella"), ("lontano", "Orto")):
+        if d[caso][1:] != ["orto", "Il todo di orto"]:
+            return f"Da fare lascia il progetto dello spazio senza motivo ({caso}): {d[caso]}"
+    return None
+
+
+PROVA_RICHIESTA_PERSA = r"""
+import { G, cx, passa } from "./finto.js";
+const { impostaDormi } = await import("./registro.js");
+const { compito, COMPITI_IN_FILA_MAX } = await import("./aperture.js");
+const { Compito } = await import("./compito.js");
+const { instrada } = await import("./comandi.js");
+const { decodifica } = await import("./sessioni.js");
+impostaDormi((ms) => cx.sleep(ms));
+let risposta;
+G.f.exec = async (_c, a) => { if (!a.includes("nasci")) return { code: 1, stdout: "", stderr: "" }; await cx.sleep(2000); return risposta(); };
+const p = (k, titolo) => ({ chiave: k, nome: k, nomi: [k], titolo });
+G.shared["arturo.progetti"] = { orto: p("orto", "Orto"), pero: p("pero", "Il pero") };
+G.shared["arturo.casa.progetti"] = [{ chiave: "orto" }, { chiave: "pero" }];
+// dall'avviso al dialogo riaperto: il testo e la riga proposta
+const riapri = (a) => {
+  if (!a?.action) return null;
+  const x = instrada(a.action.name.replace("arturo.", ""));
+  if (x.verbo !== "compito") return x.verbo;
+  G.f.props = () => ({ testo: decodifica(x.arg) });
+  const c = new Compito();
+  c.init({}, cx);
+  const { righe, at } = c.scelte();
+  return [c.testo, righe[at].tipo, righe[at].slug, (a.timeout ?? 0) >= 60000, /Clicca/.test(a.body)];
+};
+const manda = async (x) => { G.avvisi = []; cx.spawn(() => compito({ apri: false, ...x })); await passa(30000); return riapri(G.avvisi.at(-1)); };
+const giu = () => ({ code: 1, stdout: JSON.stringify({ errore: "Torre è scollegata" }), stderr: "" });
+const out = {};
+risposta = giu;
+out.spento = await manda({ tipo: "progetto", slug: "pero", testo: "guarda la homepage domani" });
+out.detto = await manda({ tipo: "progetto", slug: "pero", testo: "pero: guarda la homepage" });
+out.senza = await manda({ tipo: "senza", slug: "", testo: "guarda la homepage domani" });
+out.nuovo = await manda({ tipo: "nuovo", slug: "atlante", testo: "prepara il preventivo" });
+risposta = () => { throw new Error("timeout"); };
+out.muto = await manda({ tipo: "progetto", slug: "orto", testo: "pota le rose" });
+risposta = () => ({ code: 0, stdout: JSON.stringify({ id: "aaaa0001", sessionId: "s1", attach: ["claude", "attach", "aaaa0001"] }), stderr: "" });
+out.nata = await manda({ tipo: "progetto", slug: "orto", testo: "pota le rose" });
+// nata, ma la scheda non si apre: la richiesta è già nella sessione
+out.nonSiApre = await manda({ tipo: "progetto", slug: "orto", testo: "pota le rose", apri: true });
+out.nonSiApreTitolo = G.avvisi.map((a) => a.title);
+G.avvisi = [];
+for (let i = 0; i <= COMPITI_IN_FILA_MAX; i++) cx.spawn(() => compito({ tipo: "progetto", slug: "orto", testo: `numero ${i}`, apri: false }));
+await passa(100);
+out.piena = riapri(G.avvisi.find((a) => a.title === "Troppe richieste in attesa"));
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz688(repo: Path, casa: Path) -> str | None:
+    """Il testo di una richiesta che non parte si riapre dall'avviso (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_RICHIESTA_PERSA)
+    if d is None:
+        return motivo
+    attesi = {
+        "spento": ["pero: guarda la homepage domani", "progetto", "pero", True, True],
+        "detto": ["pero: guarda la homepage", "progetto", "pero", True, True],
+        "senza": ["guarda la homepage domani", "senza", "", True, True],
+        "muto": ["orto: pota le rose", "progetto", "orto", True, True],
+        "piena": ["orto: numero 8", "progetto", "orto", True, True],
+    }
+    for caso, atteso in attesi.items():
+        if d[caso] != atteso:
+            return f"la richiesta non è partita ({caso}), e dall'avviso si riapre così: {d[caso]}"
+    if (d["nuovo"] or [None])[0] != "atlante: prepara il preventivo":
+        return f"una richiesta per un progetto nuovo perde il nome o il testo: {d['nuovo']}"
+    if d["nata"] != "volta":
+        return f"una richiesta partita offre di riscriverla: {d['nata']}"
+    if d["nonSiApre"] is not None or "La sessione è nata, ma non si apre" not in d["nonSiApreTitolo"]:
+        return f"una richiesta già nella sessione offre di rifarla: {d['nonSiApre']}, {d['nonSiApreTitolo']}"
+    return None
+
+
+PROVA_CHECKLIST_GIU = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Checklist } = await import("./checklist.js");
+const t = (id, titolo) => ({ id, progetto: "orto", titolo, chi: "tu", stato: "da fare", quando: "oggi" });
+let aperti = [t(1, "Potare"), t(2, "Seminare")], giu = false;
+G.f.exec = async (_c, a) => (a.includes("todo") && !giu ? { code: 0, stdout: JSON.stringify({ gruppi: [{ tipo: "tu", todo: aperti }], progetti: [] }) } : { code: 1, stdout: "", stderr: "giù" });
+G.f.props = () => ({ parte: "checklist", sessione: { chiave: "qui:aaaa1111", sessionId: "aaaa1111-s", titolo: "Giro", progetto: "orto", ripartenza: null } });
+const c = new Checklist();
+const rileggi = async () => { G.shared["arturo.letto"] = G.ora; await passa(1200); };
+const vedi = () => {
+  const e = c.render(cx), tutto = testi(e).join(" | ");
+  return { voci: c.lista?.filoni.flatMap((f) => f.voci.map((v) => v.testo)) ?? null, testo: c.testo(), nonLetti: tutto.includes("Non riesco a"), riprova: Boolean(trovaId(e, "checklist-riprova")) };
+};
+const out = {};
+giu = true;
+c.init({}, cx);
+await passa(1200);
+out.maiLetta = vedi();
+giu = false;
+await rileggi();
+c.gira(2, cx);
+c.apriNota(1, cx);
+c.campi[1].v = "solo i rami bassi";
+c.generale.v = "entro sera";
+out.prima = vedi();
+giu = true;
+await rileggi();
+out.caduta = vedi();
+giu = false;
+aperti = [t(3, "Annaffiare"), ...aperti];
+trovaId(c.render(cx), "checklist-riprova")?.__x.su.on_click({}, cx);
+await passa(1200);
+out.dopo = vedi();
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz689(repo: Path, casa: Path) -> str | None:
+    """Le note della checklist restano se i todo non si rileggono (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_CHECKLIST_GIU)
+    if d is None:
+        return motivo
+    testo = "Lavora su #2 Seminare. Note: #1 Potare: solo i rami bassi. entro sera"
+    if d["maiLetta"] != {"voci": None, "testo": "", "nonLetti": True, "riprova": True}:
+        return f"senza una lettura buona la checklist non dice che non legge i todo: {d['maiLetta']}"
+    if d["prima"] != {"voci": ["Potare", "Seminare"], "testo": testo, "nonLetti": False, "riprova": False}:
+        return f"la checklist coi todo del progetto: {d['prima']}"
+    if d["caduta"] != {"voci": ["Potare", "Seminare"], "testo": testo, "nonLetti": True, "riprova": True}:
+        return f"una rilettura fallita cancella le scelte, o non si dice: {d['caduta']}"
+    if d["dopo"] != {"voci": ["Annaffiare", "Potare", "Seminare"], "testo": testo, "nonLetti": False, "riprova": False}:
+        return f"alla lettura buona scelte e note non tornano sulle loro righe: {d['dopo']}"
+    return None
+
+
+PROVA_MENU_TESTO = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Azioni } = await import("./menu.js");
+let codice = 0, chiuso = 0;
+const scritti = [];
+G.f.exec = async (_c, a) => { if (a.includes("todo")) scritti.push(a.slice(a.indexOf("todo") + 1)); return { code: codice, stdout: "ok", stderr: codice === 2 ? "Errore: il todo non è più come lo aspettavi" : "giù" }; };
+G.f.closeOverlay = () => { chiuso++; };
+G.f.props = () => ({ overlay: 1, progetto: "orto", todo: { id: 7, titolo: "Potare", chi: "tu", stato: "da fare", quando: "oggi" } });
+const out = {};
+for (const id of ["nota", "scarta", "ferma"]) for (const c of [1, 2]) {
+  chiuso = 0; scritti.length = 0; codice = c;
+  const m = new Azioni();
+  m.init({}, cx);
+  const vedi = () => m.render(cx);
+  trovaId(vedi(), `m-${id}`).__x.su.on_click({}, cx);
+  m.input.v = "una spiegazione lunga";
+  m.input.h.submit({}, cx);
+  await passa(100);
+  const dopo = [chiuso, m.input.value(), testi(vedi()).join(" | ").includes("Non è scritto")];
+  codice = 0;
+  m.input.h.submit({}, cx);
+  await passa(100);
+  (out[id] ??= []).push([dopo, chiuso, scritti.map((x) => x.at(-1))]);
+}
+// un gesto senza testo si chiude com'è sempre stato: non c'è niente da perdere
+chiuso = 0; codice = 1;
+const m = new Azioni();
+m.init({}, cx);
+trovaId(m.render(cx), "m-quando-settimana").__x.su.on_click({}, cx);
+await passa(100);
+out.senza = chiuso;
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz690(repo: Path, casa: Path) -> str | None:
+    """Il testo scritto nel menu Altro non si perde (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_MENU_TESTO)
+    if d is None:
+        return motivo
+    testo = "una spiegazione lunga"
+    for gesto in ("nota", "scarta", "ferma"):
+        for perche, x in zip(("un guasto", "un rifiuto"), d[gesto]):
+            if x[0] != [0, testo, True]:
+                return f"dopo {perche} il menu si chiude e il testo di {gesto} si perde, o non si dice: {x[0]}"
+            if x[1:] != [1, [testo, testo]]:
+                return f"dopo {perche} Invio non riscrive {gesto}, o il menu resta aperto: {x[1:]}"
+    if d["senza"] != 1:
+        return f"un gesto senza testo lascia il menu aperto: {d['senza']}"
+    return None
+
+
+PROVA_CHECKLIST_COLLEGATA = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Checklist } = await import("./checklist.js");
+const t = (id, titolo, chi = "tu") => ({ id, progetto: "orto", titolo, chi, stato: "da fare", quando: "oggi" });
+let aperti = [t(1, "Potare il melo", "io"), t(2, "Seminare le fave")];
+const scritte = [];
+G.f.exec = async (_c, a) => {
+  if (!a.includes("todo")) return { code: 1, stdout: "", stderr: "" };
+  const v = a.slice(a.indexOf("todo") + 1);
+  if (!v.includes("--json")) { scritte.push(v); return { code: 0, stdout: "ok" }; }
+  await cx.sleep(1500);
+  return { code: 0, stdout: JSON.stringify({ gruppi: [{ tipo: "tu", todo: aperti.filter((x) => x.chi === "tu") }, { tipo: "io", todo: aperti.filter((x) => x.chi === "io") }], progetti: [] }) };
+};
+const ripartenza = { quando: 77, progetto: "orto", titolo: "Il giro", partenza: null, filoni: [{ nome: "", voci: [{ n: 1, id: 1, testo: "Il melo", marca: "", sotto: "" }, { n: 2, id: 2, testo: "Le fave", marca: "", sotto: "" }] }] };
+const nuova = (r, sid) => {
+  G.f.props = () => ({ overlay: 1, parte: "checklist", sessione: { chiave: `qui:${sid}`, sessionId: sid, titolo: "Giro", progetto: "orto", ripartenza: r } });
+  const c = new Checklist();
+  c.init({}, cx);
+  return c;
+};
+const etichetta = (c, n) => testi(trovaId(c.render(cx), `ck-g-${n}-chi`)).join("");
+const out = {};
+let c = nuova(ripartenza, "aaaa1111");
+await passa(100);
+c.gesto(2, "scarta", cx);   // prima che i todo si leggano
+c.apriNota(1, cx);
+c.campi[1].v = "solo i rami bassi";
+out.primaDiLeggere = etichetta(c, 1);
+await passa(3000);
+out.letti = [etichetta(c, 1), c.testo()];
+c.manda(cx);
+await passa(100);
+out.scritte = scritte.map((x) => x.slice(0, 3));
+// la lista del progetto: il 2 passa a un altro todo mentre il dialogo è aperto
+scritte.length = 0;
+c = nuova(null, "bbbb2222");
+await passa(3000);
+const n = c.lista.filoni.flatMap((f) => f.voci).find((v) => v.id === 2).n;
+c.gesto(n, "fatto", cx);
+c.apriNota(n, cx);
+c.campi[n].v = "già a novembre";
+aperti = [aperti[0], t(2, "Pagare il fornitore")];
+G.shared["arturo.letto"] = G.ora;
+await passa(3000);
+out.cambiato = c.testo();
+c.manda(cx);
+await passa(100);
+out.scritteDopo = scritte.map((x) => x.slice(0, 3));
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz691(repo: Path, casa: Path) -> str | None:
+    """I gesti della checklist di /inizio arrivano ai todo (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_CHECKLIST_COLLEGATA)
+    if d is None:
+        return motivo
+    if d["primaDiLeggere"] != "Ad Arturo" or d["letti"] != ["A te", "Scartati: 2. Note: 1: solo i rami bassi."]:
+        return f"letti i todo la checklist non li collega alle righe, o perde le scelte: {d['primaDiLeggere']}, {d['letti']}"
+    if d["scritte"] != [["scarta", "2", "--titolo-atteso=Seminare le fave"]]:
+        return f"Scarta nella checklist di /inizio non scrive il todo: {d['scritte']}"
+    if d["cambiato"] != "Note: #2 Pagare il fornitore: già a novembre." or d["scritteDopo"]:
+        return f"Già fatto passa al todo che ha preso quel numero: {d['cambiato']}, {d['scritteDopo']}"
+    return None
+
+
+PROVA_CHECKLIST_RIPROVA = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Checklist } = await import("./checklist.js");
+const { dopoRisposta, decodifica } = await import("./sessioni.js");
+const aperti = [{ id: 1, chi: "tu", titolo: "Potare" }, { id: 2, chi: "io", titolo: "Seminare" }].map((x) => ({ progetto: "orto", stato: "da fare", quando: "oggi", ...x }));
+const scritte = [];
+G.f.exec = async (_c, a) => {
+  if (!a.includes("todo")) return { code: 1, stdout: "", stderr: "" };
+  const v = a.slice(a.indexOf("todo") + 1);
+  if (v[0] === "modifica") { scritte.push([v[1], v.at(-1)]); aperti.find((x) => String(x.id) === v[1]).chi = v.at(-1); return { code: 0, stdout: "ok" }; }
+  return { code: 0, stdout: JSON.stringify({ gruppi: ["tu", "io"].map((k) => ({ tipo: k, todo: aperti.filter((x) => x.chi === k) })), progetti: [] }) };
+};
+G.f.props = () => ({ overlay: 1, parte: "checklist", sessione: { chiave: "qui:aaaa1111", sessionId: "aaaa1111-s", titolo: "Giro", progetto: "orto", ripartenza: null } });
+const nuova = async () => { const c = new Checklist(); c.init({}, cx); await passa(1200); c.chiusi.clear(); return c; };
+const riga = (c, id) => c.lista.filoni.flatMap((f) => f.voci).find((v) => v.id === id).n;
+const premuto = (c, id) => testi(trovaId(c.render(cx), `ck-${riga(c, id)}`)).filter((x) => x.startsWith("Scelto"));
+const mandate = () => G.fatti.map(([x]) => /^arturo[.]coda-riga-.*-([0-9a-f]+)$/.exec(x)?.[1]).filter(Boolean).map(decodifica);
+const cade = (testo) => { const st = dopoRisposta({ bozze: G.shared["arturo.checklist.bozze"] }, "aaaa1111-s", { ok: false, errore: "sta scrivendo", testo }); G.shared["arturo.checklist.bozze"] = st.bozze; };
+let c = await nuova();
+for (const id of [1, 2]) c.gesto(riga(c, id), "chi", cx);
+c.manda(cx);
+await passa(100);
+const out = { prima: [[...scritte], mandate().at(-1)] };
+cade(mandate().at(-1));   // il messaggio non arriva, i todo sono già passati
+scritte.length = 0;
+c = await nuova();
+out.ripresa = [premuto(c, 1), premuto(c, 2)];
+c.manda(cx);
+await passa(100);
+out.dopo = [[...scritte], mandate().at(-1), aperti.map((x) => x.chi)];
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz692(repo: Path, casa: Path) -> str | None:
+    """Un secondo Manda non ridà il todo a chi lo aveva (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_CHECKLIST_RIPROVA)
+    if d is None:
+        return motivo
+    testo = "A Claude: #1 Potare. A me: #2 Seminare."
+    if sorted(d["prima"][0]) != [["1", "io"], ["2", "tu"]] or d["prima"][1] != testo:
+        return f"Ad Arturo e A te non passano i todo: {d['prima']}"
+    if d["dopo"][2] != ["io", "tu"] or d["dopo"][0]:
+        return f"riprovare la checklist rimette i todo a chi li aveva: {d['dopo']}"
+    if d["dopo"][1] != testo or d["ripresa"] != [["Scelto: Ad Arturo"], ["Scelto: A te"]]:
+        return f"la scelta ripresa dice il contrario di quella fatta: {d['ripresa']}, {d['dopo'][1]}"
+    return None
+
+
+PROVA_SCHEDA_MANDATA = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Laterale } = await import("./schedaui.js");
+const { Volta } = await import("./volta.js");
+const { decodifica } = await import("./sessioni.js");
+const S = JSON.stringify({ id: "prova", versione: "12345678", titolo: "Prova", colonne: [{ id: "nome", nome: "Nome" }], azioni: [{ id: "tieni", nome: "Tieni" }], righe: [{ nome: "uno" }, { nome: "due" }] });
+G.f.readTextFile = async (f) => { if (!f.includes("volta-schede")) return null; return S; };
+G.f.layout = () => ({ id: "radice", children: [{ id: "pannello", size: { px: 340 } }] });
+let vaBene = true;
+G.f.exec = async (_c, a) => { if (!a.includes("rispondi")) return { code: 1, stdout: "", stderr: "" }; await cx.sleep(2000); return vaBene ? { code: 0, stdout: JSON.stringify({ ok: true }) } : { code: 1, stdout: JSON.stringify({ errore: "la macchina è spenta" }) }; };
+const s = { id: "aaaa1111", sessionId: "aaaa1111-s", host: "qui", macchina: "Questa", questa: true, nome: "Giro", stato: "ferma", tipo: "background", attach: ["claude", "attach", "aaaa1111"] };
+const volta = Object.assign(Object.create(Volta.prototype), { dati: { sessioni: [s], macchine: [] }, faccio: {}, codaSposta: {}, aggiornaCoda() {}, premi() {} });
+G.shared["arturo.volta.davanti"] = { chiave: "qui:aaaa1111", sessionId: "aaaa1111-s" };
+const p = new Laterale();
+p.init({}, cx);
+await passa(1200);
+const vedi = () => p.render(cx);
+const bottone = () => testi(trovaId(vedi(), "scheda-manda")).join("");
+const scegli = (n) => { p.sel = { righe: [n], ancora: n }; p.scegli("tieni", cx); };
+let partite = 0;
+const manda = () => {
+  G.fatti = [];
+  p.manda(cx);
+  const l = G.fatti.map(([c]) => /^arturo[.]coda-riga-(.+)-([0-9a-f]+)$/.exec(c)).filter(Boolean);
+  partite += l.length;
+  for (const m of l) volta.rispondiCoda(m[1], decodifica(m[2]), cx, null, true);
+};
+const out = {};
+scegli(1);
+vaBene = false;
+manda();
+out.subito = bottone();
+manda();   // un doppio clic
+await passa(4000);
+out.caduta = [bottone(), testi(vedi()).join(" | ").includes("Non è arrivata: la macchina è spenta"), partite];
+vaBene = true;
+manda();
+out.riprovo = bottone();
+await passa(4000);
+out.arrivata = [bottone(), testi(vedi()).join(" | ").includes("Non è arrivata")];
+await passa(4000);
+manda();
+scegli(2);
+await passa(4000);
+out.cambiata = bottone();
+// la sessione non c'è più: nessuno risponde
+volta.dati.sessioni = [];
+manda();
+await passa(3000);
+out.muta = bottone();
+await passa(20 * 60000);
+out.scaduta = [bottone(), testi(vedi()).join(" | ").includes("Non so se è arrivata")];
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz693(repo: Path, casa: Path) -> str | None:
+    """Mandata si dice solo a messaggio arrivato (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_SCHEDA_MANDATA)
+    if d is None:
+        return motivo
+    if d["subito"] != "Mando…" or d["riprovo"] != "Mando…":
+        return f"prima della risposta la scheda dice già com'è andata: {d['subito']!r}, {d['riprovo']!r}"
+    if d["caduta"] != ["Riprova · 1", True, 1]:
+        return f"un messaggio che non arriva passa per mandato, o parte due volte: {d['caduta']}"
+    if d["arrivata"] != ["Mandata · Manda di nuovo", False]:
+        return f"un messaggio arrivato non si dice: {d['arrivata']}"
+    if d["cambiata"] != "Manda ad Arturo · 2":
+        return f"le scelte cambiate dopo Manda risultano mandate: {d['cambiata']!r}"
+    if d["muta"] != "Mando…" or d["scaduta"] != ["Riprova · 2", True]:
+        return f"senza risposta la scheda resta su Mando per sempre, o si dà per mandata: {d['muta']!r}, {d['scaduta']}"
+    return None
+
+
+PROVA_NOTE_GIU = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Note } = await import("./noteui.js");
+let note = null;
+G.f.exec = async (_c, a) => (String(a[1]).includes("nota.json") && note ? { code: 0, stdout: JSON.stringify(note), stderr: "" } : { code: 1, stdout: "", stderr: "" });
+const una = ["n1", JSON.stringify({ id: "n1", testo: "Il titolo è storto", tipo: "idea", stato: "aperta", numero: 1, punto: { x: 1, y: 1 }, finestra: { larghezza: 9, altezza: 9 }, quando: "2026-12-26T10:00:00Z" })];
+const apri = async () => { const n = new Note(); n.init({}, cx); await passa(200); return n; };
+const vedi = (n) => { const e = n.render(cx), x = testi(e).join(" | "); return { nessuna: x.includes("Nessuna nota aperta"), giu: x.includes("Non riesco a leggere le note"), conti: /Aperte · \d/.exec(x)?.[0] ?? null, nota: x.includes("Il titolo è storto"), riprova: Boolean(trovaId(e, "note-riprova")) }; };
+const out = {};
+let n = await apri();
+out.giu = vedi(n);
+note = [una];
+trovaId(n.render(cx), "note-riprova")?.__x.su.on_click({}, cx);
+await passa(200);
+out.dopo = vedi(n);
+note = [];
+out.vuoto = vedi(await apri());
+// la barra di stato riesce a leggere mentre il dialogo è fermo sull'errore
+note = null;
+n = await apri();
+G.shared["arturo.note"] = [JSON.parse(una[1])].map((x) => ({ ...x, progetto: null, filo: [{ chi: "tu", testo: x.testo }] }));
+out.barra = vedi(n);
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz694(repo: Path, casa: Path) -> str | None:
+    """Un guasto di lettura non passa per un elenco di note vuoto (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_NOTE_GIU)
+    if d is None:
+        return motivo
+    piena = {"nessuna": False, "giu": False, "conti": "Aperte · 1", "nota": True, "riprova": False}
+    if d["giu"] != {"nessuna": False, "giu": True, "conti": None, "nota": False, "riprova": True}:
+        return f"le note non si leggono e l'elenco sembra vuoto: {d['giu']}"
+    if d["dopo"] != piena:
+        return f"Riprova non rilegge le note: {d['dopo']}"
+    if d["vuoto"] != {"nessuna": True, "giu": False, "conti": "Aperte · 0", "nota": False, "riprova": False}:
+        return f"un elenco davvero vuoto non lo dice: {d['vuoto']}"
+    if d["barra"] != piena:
+        return f"le note lette dalla barra di stato non tolgono l'errore: {d['barra']}"
+    return None
+
+
+PROVA_INIZIALI = r"""
+import { G, cx } from "./finto.js";
+const { Casa } = await import("./casa.js");
+const TEMI = JSON.parse(process.env.HZ_TEMI);
+const lum = (c) => { const [r, g, b] = [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+const mischia = (su, giu, a) => "#" + [1, 3, 5].map((i) => Math.round(parseInt(su.slice(i, i + 2), 16) * a + parseInt(giu.slice(i, i + 2), 16) * (1 - a)).toString(16).padStart(2, "0")).join("");
+const progetti = Array.from({ length: 70 }, (_, i) => ({ chiave: `orto${i}`, titolo: `Orto ${i}` }));
+G.shared["arturo.casa.progetti"] = progetti;
+const out = {};
+for (const [nome, t] of Object.entries(TEMI)) {
+  G.f.theme = () => new Proxy(t, { get: (x, k) => x[k] ?? "#808080" });
+  const c = new Casa();
+  c.init({}, cx);
+  const cerca = (e, giu, l = []) => { if (e?.__x) { const x = e.__x; if (x.figli.length === 1 && typeof x.figli[0] === "string" && /^O\d$/.test(x.figli[0]) && giu) l.push([giu, x.colori[0]]); for (const f of x.figli) cerca(f, x.colori?.at(-1) ?? giu, l); } return l; };
+  const l = cerca(c.render(cx), null);
+  const r = l.map(([giu, su]) => { const a = lum(mischia(su, giu, 0.85)), b = lum(giu); return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05); });
+  out[nome] = [l.length, Math.round(Math.min(...r) * 100) / 100];
+}
+console.log(JSON.stringify(out));
+process.exit(0);
+"""
+
+
+def hz695(repo: Path, casa: Path) -> str | None:
+    """Le iniziali delle tessere si leggono anche col tema Carta (#7885)."""
+    temi = {}
+    for nome, f in (("Notte", "arturo.json"), ("Carta", "arturo-carta.json")):
+        t = json.loads((repo / "shared/volta/themes" / f).read_text(encoding="utf-8"))
+        temi[nome] = {"background": t["background"], "foreground": t["foreground"], **{k: v for k, v in t["colors"].items() if isinstance(v, str)}}
+    prima = os.environ.get("HZ_TEMI")
+    os.environ["HZ_TEMI"] = json.dumps(temi)
+    try:
+        d, motivo = con_mod_intero(repo, casa, PROVA_INIZIALI)
+    finally:
+        os.environ.pop("HZ_TEMI") if prima is None else os.environ.__setitem__("HZ_TEMI", prima)
+    if d is None:
+        return motivo
+    for nome, (quante, contrasto) in d.items():
+        if quante < 30:
+            return f"{nome}: la prova non trova le iniziali delle tessere ({quante})"
+        if contrasto < 4.5:
+            return f"{nome}: le iniziali di una tessera hanno contrasto {contrasto}:1"
+    return None
+
+
+PROVA_RINUMERATO = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Todo } = await import("./todo.js");
+const { Checklist } = await import("./checklist.js");
+const t = (id, titolo, progetto = "pero") => ({ id, progetto, titolo, chi: "tu", stato: "da fare", quando: "oggi" });
+const prima = [t(42, "Mandare il preventivo"), t(50, "Potare il pero")];
+let aperti = prima;
+const scritte = [];
+G.f.exec = async (_c, a) => {
+  if (!a.includes("todo")) return { code: 1, stdout: "", stderr: "" };
+  const v = a.slice(a.indexOf("todo") + 1), p = v.indexOf("--progetto");
+  if (!v.includes("--json")) { scritte.push(v); return { code: 0, stdout: "ok" }; }
+  return { code: 0, stdout: JSON.stringify({ gruppi: [{ tipo: "tu", todo: p < 0 ? aperti : aperti.filter((x) => x.progetto === v[p + 1]) }], progetti: [] }) };
+};
+G.f.spaces = () => [{ id: "s1", name: "orto", named: true, active: true }];
+G.shared["arturo.progetti"] = Object.fromEntries(["orto", "pero"].map((k) => [k, { chiave: k, nome: k, nomi: [k], titolo: k }]));
+const ripartenza = { quando: 77, progetto: "pero", titolo: "Il giro", partenza: null,
+  filoni: [{ nome: "", voci: [{ n: 1, id: 42, testo: "Chiudere il preventivo", marca: "", sotto: "" }, { n: 2, id: 50, testo: "Potare", marca: "", sotto: "" }] }] };
+G.shared["arturo.volta.davanti"] = { id: "aaaa1111", sessionId: "aaaa1111-s", host: "qui", chiave: "qui:aaaa1111", progetto: "orto", ripartenza, mandata: null };
+const p = new Todo();
+p.init({}, cx);
+await passa(2000);
+const vedi = () => p.render(cx);
+const gesto = async (n) => {
+  scritte.length = 0;
+  trovaId(vedi(), `ls-${n}`)?.__x.su.on_hover(true, cx);
+  const b = trovaId(vedi(), `ls-ok-${n}`);
+  b?.__x.su.on_click({}, cx);
+  await passa(100);
+  p.fatti.clear();
+  return [Boolean(trovaId(vedi(), `ls-${n}`)), b ? scritte.map((x) => x.slice(0, 3)) : null];
+};
+const checklist = async () => {
+  scritte.length = 0;
+  G.f.props = () => ({ parte: "checklist", sessione: { chiave: "qui:aaaa1111", sessionId: "aaaa1111-s", titolo: "Giro", progetto: "pero", ripartenza } });
+  const c = new Checklist();
+  c.init({}, cx);
+  await passa(1200);
+  c.chi = null;   // la lista si rifà coi todo letti, come dopo un gesto
+  await passa(600);
+  c.gesto(1, "fatto", cx);
+  const testo = c.testo();
+  c.manda(cx);
+  await passa(100);
+  return [scritte.map((x) => x.slice(0, 3)), testo];
+};
+const out = {};
+const rileggi = async (l) => { aperti = l; G.shared["arturo.scritto"] = G.ora; await passa(2000); };
+out.prima = await gesto(1);
+// un'altra macchina senza rete aveva già un 42: il preventivo passa al 57
+await rileggi([t(42, "Pagare il fornitore"), prima[1], t(57, "Mandare il preventivo")]);
+out.spostato = await gesto(1);
+out.spostatoChecklist = await checklist();
+// il preventivo non c'è più, e il 42 è di un altro
+// intanto il progetto del 50 è entrato in un altro: è sempre lo stesso todo
+await rileggi([t(42, "Pagare il fornitore"), { ...prima[1], progetto: "melo" }]);
+out.cambiato = await gesto(1);
+out.detto = testi(trovaId(vedi(), "ls-1")).join(" | ");
+out.cambiatoChecklist = await checklist();
+out.altra = await gesto(2);
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz681(repo: Path, casa: Path) -> str | None:
+    """Dopo una rinumerazione Fatto non chiude il todo di un'altra voce (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_RINUMERATO)
+    if d is None:
+        return motivo
+    if d["prima"] != [True, [["fatto", "42", "--titolo-atteso=Mandare il preventivo"]]] or d["altra"] != [True, [["fatto", "50", "--titolo-atteso=Potare il pero"]]]:
+        return f"Fatto non chiude il todo della sua voce: {d['prima']}, {d['altra']}"
+    giusto = ["fatto", "57", "--titolo-atteso=Mandare il preventivo"]
+    if d["spostato"] != [True, [giusto]] or d["spostatoChecklist"] != [[giusto], "Già fatto: 1."]:
+        return f"il preventivo ora è il 57, e Fatto chiude altro: {d['spostato']}, {d['spostatoChecklist']}"
+    if d["cambiato"] != [True, None] or d["cambiatoChecklist"] != [[], "Già fatto: 1."]:
+        return f"il 42 è di un altro todo, e la voce agisce su quello o sparisce: {d['cambiato']}, {d['cambiatoChecklist']}"
+    if "è cambiato" not in d["detto"]:
+        return f"una voce senza più il suo todo non lo dice: {d['detto']}"
+    return None
+
+
+PROVE_DIALOGHI: dict = {
+    "HZ680": hz680,
+    "HZ682": hz682,
+    "HZ683": hz683,
+    "HZ684": hz684,
+    "HZ685": hz685,
+    "HZ686": hz686,
+    "HZ687": hz687,
+    "HZ688": hz688,
+    "HZ689": hz689,
+    "HZ690": hz690,
+    "HZ691": hz691,
+    "HZ692": hz692,
+    "HZ693": hz693,
+    "HZ694": hz694,
+    "HZ695": hz695,
+    "HZ681": hz681,
+}
 
 
 # --- revisione, script Python (HZ700-HZ709)
@@ -29543,8 +30541,8 @@ VELENI = [
     ("HZ361", "shared/volta/mods/arturo/listaui.js", '.w(colonnaNumero(this.fuori.filoni, TESTO.nota, NUMERO.largo, NUMERO.aria))', '.w(NUMERO.largo)'),
     ("HZ361", "shared/volta/mods/arturo/todo.js", '        .when(Boolean(lista), (el) => el.child(lista))\n', ''),
     ("HZ361", "shared/volta/mods/arturo/todo.js", 'return this.progetto === TUTTI || this.lista.todi.has(item.id);', 'return this.progetto === TUTTI;'),
-    ("HZ361", "shared/volta/mods/arturo/lista.js", '!qui.has(v.id) && (!tutti || Boolean(v.todo))', '(!tutti || Boolean(v.todo))'),
-    ("HZ361", "shared/volta/mods/arturo/lista.js", '(!tutti || Boolean(v.todo))', 'true'),
+    ("HZ361", "shared/volta/mods/arturo/lista.js", '!qui.has(v.id) && (!tutti', '(!tutti'),
+    ("HZ361", "shared/volta/mods/arturo/lista.js", '(!tutti || Boolean(v.todo) || v.cambiato)', 'true'),
     ("HZ361", "shared/volta/mods/arturo/lista.js", 'return vociRipartenza(ripartenza).some((v) => Number.isInteger(v.id) && !qui.has(v.id));', 'return vociRipartenza(ripartenza).length > 0;'),
     ("HZ361", "shared/volta/mods/arturo/listaui.js", 'ferma ? null : shared(', 'shared('),
     ("HZ361", "shared/volta/mods/arturo/listaui.js", 'd.ripartenza ?? d.mandata ?? null', 'd.ripartenza ?? null'),
@@ -30842,7 +31840,7 @@ VELENI = [
     ('HZ84', 'shared/volta/mods/arturo/dati.js', '    if (!nomeSpazio(s)) continue;', '    if (s.machine || !s.named) continue;'),
     ('HZ84', 'shared/volta/mods/arturo/dati.js', 'if (!aperti.has(k) || (aperti.get(k).machine && !s.machine)) aperti.set(k, s);', 'if (!aperti.has(k)) aperti.set(k, s);'),
     ('HZ84', 'shared/volta/mods/arturo/dati.js', 'for (const s of spaces()) if (!libero(s.name)) { const k', 'for (const s of spaces()) if (!s.machine && !libero(s.name)) { const k'),
-    ('HZ84', 'shared/volta/mods/arturo/todo.js', '    return progettoSpazio(spaces().find((x) => x.active));', '    return spaces().find((x) => x.active)?.name ?? null;'),
+    ('HZ84', 'shared/volta/mods/arturo/todo.js', 'suo = progettoSpazio(s);', 'suo = s?.name ?? null;'),
     ('HZ84', 'shared/volta/mods/arturo/todo.js', '    if (codaMostrata(layout())) return TUTTI;\n', ''),
     ('HZ84', 'shared/volta/mods/arturo/dati.js', 'stessoProgetto(per.get(k), p, conti.get(p.nome)); ', ''),
     ('HZ84', 'shared/volta/mods/arturo/dati.js', 'if (!visti.has(t.id))', 'if (true)'),
@@ -31022,7 +32020,7 @@ VELENI = [
     ("HZ66", "shared/volta/mods/arturo/aperture.js", '  if (!n) return {};\n', ''),
     ("HZ66", "shared/volta/mods/arturo/aperture.js", '  if (inNascita(macchina)) return dico(', '  if (false) return dico('),
     ("HZ66", "shared/volta/mods/arturo/aperture.js", '  if (inNascita(macchina)) return dico(', '  if (inNascita()) return dico('),
-    ("HZ66", "shared/volta/mods/arturo/aperture.js", '    if (!copia) notify({ title: titolo, body: errore, level });\n', ""),
+    ("HZ66", "shared/volta/mods/arturo/aperture.js", '    if (!copia) notify({ title: titolo, body: errore, level, ...(x ? daRiscrivere(x, errore) : {}) });\n', ""),
     ("HZ66", "shared/volta/mods/arturo/aperture.js", '    segnaNascita(macchina, da, false);\n', ""),
     ("HZ66", "shared/volta/mods/arturo/aperture.js", '  segnaNascita(macchina, da);\n', ""),
     ("HZ66", "shared/volta/mods/arturo/aperture.js", '  if (macchina !== undefined) return Object.hasOwn(n, macchina);', '  if (macchina !== undefined) return Object.keys(n).length > 0;'),
@@ -31193,7 +32191,7 @@ VELENI = [
     ("HZ248", "shared/volta/mods/arturo/barra.js", "          await cx.sleep(0);\n          try { this.comando(x, cx);", "          try { this.comando(x, cx);"),
     ("HZ248", "shared/volta/mods/arturo/testata.js", "await Promise.race([lavoro, scaduto]);", "await lavoro;"),
     ("HZ249", "shared/volta/mods/arturo/aperture.js", "  if (filaPasso && Date.now() - filaPasso - dormitiDa(filaPasso, sonni) > (filaNasce ? 2 * NASCITA_MAX : NASCITA_MAX)) {", "  if (false) {"),
-    ("HZ249", "shared/volta/mods/arturo/aperture.js", "    if (nasceva) {\n      compitiInFila.shift();", "    {\n      compitiInFila.shift();"),
+    ("HZ249", "shared/volta/mods/arturo/aperture.js", "    if (nasceva) {\n      const x = compitiInFila.shift();", "    {\n      const x = compitiInFila.shift();"),
     ("HZ249", "shared/volta/mods/arturo/aperture.js", "          if (!vivo()) return esito;\n          filaPasso = Date.now();", "          filaPasso = Date.now();"),
     ("HZ500", "shared/volta/installa-herdr.sh", 'if r.returncode == 3:', 'if False:'),
     ("HZ500", "shared/volta/installa-herdr.sh", 'arturo = {"metti": {', 'open(os.path.join(app, "arturo.json"), "w").write("{}")\narturo = {"metti": {'),
@@ -31512,7 +32510,7 @@ VELENI = [
     ('HZ54', 'shared/volta/mods/arturo/aperture.js', '...(copia?.verbo === "fork" ? [copia.sessionId] : []),', ''),
     ('HZ54', 'shared/volta/mods/arturo/aperture.js', '...(copia?.cartella ? ["--cartella", copia.cartella] : []),', ''),
     ('HZ54', 'shared/volta/mods/arturo/aperture.js', '...(copia?.titolo ? ["--titolo", copia.titolo] : []),', ''),
-    ('HZ54', 'shared/volta/mods/arturo/aperture.js', 'if (!copia) notify({ title: titolo, body: errore, level });', 'notify({ title: titolo, body: errore, level });'),
+    ('HZ54', 'shared/volta/mods/arturo/aperture.js', 'if (!copia) notify({ title: titolo, body: errore, level, ...(x', 'notify({ title: titolo, body: errore, level, ...(x'),
     ('HZ54', 'shared/volta/mods/arturo/aperture.js', 'return nasciSu(s.host ?? "qui", "", s.progetto', 'return nasciSu(dove(), "", s.progetto'),
     ('HZ54', 'shared/volta/mods/arturo/aperture.js', '{ verbo: fork ? "fork" : "duplica", sessionId: s.sessionId,', '{ verbo: fork ? "fork" : "duplica", sessionId: s.id,'),
     ('HZ54', 'shared/volta/mods/arturo/aperture.js', 'fork ? titoloFork(s).slice(0, 40) : senzaTitolo(', 'senzaTitolo('),
@@ -31902,6 +32900,48 @@ VELENI += [  # permessi
 ]
 
 VELENI += [  # dialoghi
+    ("HZ680", "shared/volta/mods/arturo/operazioni.js", 'const mosso = p !== slug(perdente) ? perdente : v !== slug(vincitore) ? vincitore : null;', 'const mosso = v !== slug(vincitore) ? vincitore : null;'),
+    ("HZ680", "shared/volta/mods/arturo/operazioni.js", 'const mosso = p !== slug(perdente) ? perdente : v !== slug(vincitore) ? vincitore : null;', 'const mosso = p !== slug(perdente) ? perdente : null;'),
+    ("HZ682", "shared/volta/mods/arturo/compito-logica.js", '? `nuovo--${riga.slug}`', '? `nuovo-${riga.slug}`'),
+    ("HZ683", "shared/volta/mods/arturo/aperture.js", 'compitiInFila.push({ ...x, macchina: dove() });', 'compitiInFila.push(x);'),
+    ("HZ684", "shared/volta/mods/arturo/todo.js", '    for (const x of cambiati) scelti.delete(x.id);\n', ''),
+    ("HZ684", "shared/volta/mods/arturo/todo.js", '    if (cambiati.length === 1) notify({', '    if (false) notify({'),
+    ("HZ685", "shared/volta/mods/arturo/notaui.js", '    this.risposta.set_value((n && this.bozze[n.id]) ?? "");\n', ''),
+    ("HZ685", "shared/volta/mods/arturo/notaui.js", 'if (davanti && this.risposta.value() === testo) this.risposta', 'if (true) this.risposta'),
+    ("HZ685", "shared/volta/mods/arturo/notaui.js", 'if (che !== "rispondi" && davanti) this.mostra(null);', 'if (che !== "rispondi") this.mostra(null);'),
+    ("HZ686", "shared/volta/mods/arturo/schedaui.js", 'mia() { return `${this.di?.sessionId}|${chiaveScheda(this.scheda)}`; }', 'mia() { return chiaveScheda(this.scheda); }'),
+    ("HZ686", "shared/volta/mods/arturo/schedaui.js", '      this.salvaNote();  // prima di cambiare sessione: la nota è di quella di prima\n', ''),
+    ("HZ686", "shared/volta/mods/arturo/schedaui.js", ' || (passata && testo)', ''),
+    ("HZ687", "shared/volta/mods/arturo/todo.js", 'return !p || p === noti?.[suo]?.chiave ? suo : p;', 'return suo;'),
+    ("HZ687", "shared/volta/mods/arturo/todo.js", 's && !s.machine ? shared(', 's ? shared('),
+    ("HZ688", "shared/volta/mods/arturo/aperture.js", '...(x ? daRiscrivere(x, errore) : {}) });', '});'),
+    ("HZ688", "shared/volta/mods/arturo/aperture.js", '      x = null;  // la richiesta è già nella sessione: niente da riscrivere\n', ''),
+    ("HZ688", "shared/volta/mods/arturo/aperture.js", 'notify({ title: "Troppe richieste in attesa", level: "warning", ...daRiscrivere(x, ', 'notify({ title: "Troppe richieste in attesa", level: "warning", body: String('),
+    ("HZ688", "shared/volta/mods/arturo/compito-logica.js", 'codifica(detto ? x.testo : `${x.slug}: ${x.testo}`)', 'codifica(x.testo)'),
+    ("HZ689", "shared/volta/mods/arturo/checklist.js", 'if (r.ok || this.vistaP !== p) this.vista = ', 'this.vista = '),
+    ("HZ689", "shared/volta/mods/arturo/checklist.js", '.when(Boolean(this.erroreVista) && !this.galleggia, (el) => el', '.when(false, (el) => el'),
+    ("HZ690", "shared/volta/mods/arturo/menu.js", 'if (ok || !testo) return this.chiudi();', 'return this.chiudi();'),
+    ("HZ690", "shared/volta/mods/arturo/menu.js", '      this.inCorso = false;\n      this.mancato = true;\n', '      this.mancato = true;\n'),
+    ("HZ690", "shared/volta/mods/arturo/menu.js", '      .when(this.mancato, (el) => el', '      .when(false, (el) => el'),
+    ("HZ691", "shared/volta/mods/arturo/checklist.js", 'if (k === this.chi && l && this.vista !== this.usata) { this.lista = l; cx.notify(); }', ''),
+    ("HZ691", "shared/volta/mods/arturo/checklist.js", '${l.fonte === "progetto" ? `:${v.testo}` : ""}', ''),
+    ("HZ691", "shared/volta/mods/arturo/sessioni.js", 'dopo.fonte === "progetto" && testo !== v.testo ? { ...x, spunta: false, gesto: null } : x;', 'x;'),
+    ("HZ692", "shared/volta/mods/arturo/azioni.js", 'const chi = scelte[v.n].a ?? (t.chi === "io" ? "tu" : "io");', 'const chi = t.chi === "io" ? "tu" : "io";'),
+    ("HZ692", "shared/volta/mods/arturo/checklist.js", 'gesto: p.gesto ?? null, a: p.a };', 'gesto: p.gesto ?? null };'),
+    ("HZ692", "shared/volta/mods/arturo/sessioni.js", 'export const versoGesto = (v, x) => x?.a ?? (', 'export const versoGesto = (v, x) => ('),
+    ("HZ693", "shared/volta/mods/arturo/giudice.js", '      if (riga) setShared("arturo.riga.esito", {', '      if (false) setShared("arturo.riga.esito", {'),
+    ("HZ693", "shared/volta/mods/arturo/schedaui.js", 'if (mio && e.ok) this.mandata = stesse ? Date.now() : null;', 'if (mio) this.mandata = stesse ? Date.now() : null;'),
+    ("HZ693", "shared/volta/mods/arturo/schedaui.js", 'this.mandata = stesse ? Date.now() : null;', 'this.mandata = Date.now();'),
+    ("HZ693", "shared/volta/mods/arturo/schedaui.js", '    if (!mio && Date.now() - m.quando < tettoDi("rispondi")) return;\n', '    if (!mio) return;\n'),
+    ("HZ693", "shared/volta/mods/arturo/schedaui.js", 'this.mando || Date.now() - (this.mandata', 'Date.now() - (this.mandata'),
+    ("HZ694", "shared/volta/mods/arturo/noteui.js", '?.map((x) => x.nota) ?? null;', '?.map((x) => x.nota) ?? [];'),
+    ("HZ694", "shared/volta/mods/arturo/noteui.js", '!note ? null : f.id', 'f.id'),
+    ("HZ695", "shared/volta/mods/arturo/casa.js", 'text_color(temaChiaro(t) ? t.background : t.foreground)', 'text_color(t.foreground)'),
+    ("HZ695", "shared/volta/mods/arturo/casa.js", 'text_color(temaChiaro(t) ? t.background : t.foreground)', 'text_color(t.background)'),
+    ("HZ681", "shared/volta/mods/arturo/sessioni.js", 'if (!t || !suo || firmaTodo(t)[0] === suo[0]) return { todo: t };', 'return { todo: t };'),
+    ("HZ681", "shared/volta/mods/arturo/sessioni.js", 'firmaTodo(x)[0] === suo[0] && (x.progetto ?? null) === suo[1]', 'false'),
+    ("HZ681", "shared/volta/mods/arturo/lista.js", ' || v.cambiato', ''),
+    ("HZ681", "shared/volta/mods/arturo/checklist.js", '  if (dopo !== prima) setShared("arturo.lista.legati", dopo);\n', ''),
 ]
 
 VELENI += [  # python

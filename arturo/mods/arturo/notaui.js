@@ -97,6 +97,7 @@ export class Nota {
     this.py = props()?.py ?? "python3";  // già da apriNota(): il velo si può chiudere prima di config()
     this.input = InputState.new({ placeholder: "Cosa non va, o cosa vorresti?" });
     this.input.on("submit", (_e, cx) => this.manda(cx));
+    this.bozze = {};        // { id: testo }: le risposte scritte e non mandate, una per nota (#7885)
     this.risposta = InputState.new({ placeholder: "Rispondi, o scrivi perché la chiudi" });
     this.risposta.on("submit", (_e, cx) => this.azione(cx, "rispondi"));
     segui(true);
@@ -109,7 +110,7 @@ export class Nota {
       await this.ricarica();
       // props.apri: il velo si apre già sulla scheda di quella nota (dall'elenco delle note, noteui.js).
       const apri = props().apri;
-      if (apri) this.aperta = this.aperte.find((n) => n.id === apri) ?? null;
+      if (apri) this.mostra(this.aperte.find((n) => n.id === apri) ?? null);
       cx.notify();
     });
   }
@@ -117,7 +118,17 @@ export class Nota {
   async ricarica() {
     this.tutte = (await leggiTutte(this.py, this.chi)) ?? [];
     this.aperte = noteAperte(this.tutte.map((x) => x.nota), this.progetto);
-    if (this.aperta) this.aperta = this.aperte.find((n) => n.id === this.aperta.id) ?? null;
+    if (!this.aperta) return;
+    const riletta = this.aperte.find((n) => n.id === this.aperta.id);
+    if (riletta) this.aperta = riletta; else this.mostra(null);
+  }
+
+  // Apre la scheda della nota `n`, o la chiude con null. Il campo della risposta è uno solo: il testo scritto resta
+  // della nota di prima e torna con lei (#7885).
+  mostra(n) {
+    if (this.aperta) this.bozze[this.aperta.id] = this.risposta.value();
+    this.aperta = n;
+    this.risposta.set_value((n && this.bozze[n.id]) ?? "");
   }
 
   chiudi() { closeOverlay(props().overlay); }
@@ -224,8 +235,11 @@ export class Nota {
         return;
       }
       if (n.todo != null) setShared("arturo.scritto", Date.now());
-      this.risposta.set_value("");
-      if (che !== "rispondi") this.aperta = null;
+      // intanto la persona può aver aperto un'altra nota, o scritto ancora qui: si toglie solo il testo partito
+      const davanti = this.aperta?.id === n.id;
+      if (davanti && this.risposta.value() === testo) this.risposta.set_value("");
+      else if (!davanti && this.bozze[n.id] === testo) delete this.bozze[n.id];
+      if (che !== "rispondi" && davanti) this.mostra(null);
       await this.ricarica();
       const esito = r.json?.todo_esito ?? "";
       if (esito.startsWith("Attenzione")) notify({ title: `Nota ${n.numero}: il todo non è cambiato`, body: esito, level: "warning", timeout: 6000 });
@@ -287,7 +301,7 @@ export class Nota {
         .on_mouse_down("left", (_e, cx) => {
           cx.stop_propagation();
           if (this.punto) return;
-          this.aperta = scelto ? null : n;
+          this.mostra(scelto ? null : n);
           cx.notify();
         })
         .child(String(n.numero));
@@ -346,7 +360,7 @@ export class Nota {
       })
       .on_mouse_down("left", (e, cx) => {
         if (this.punto) return;
-        if (this.aperta) { this.aperta = null; cx.notify(); return; }
+        if (this.aperta) { this.mostra(null); cx.notify(); return; }
         const b = e.bounds;
         this.punto = { x: e.position.x, y: e.position.y };
         this.misura = { larghezza: b ? b.width : 0, altezza: b ? b.height : 0 };

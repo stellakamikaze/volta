@@ -11,7 +11,7 @@ import { ICONA, capsula, gesto, pulsante } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, ICONA_MISURA, colonnaNumero } from "./misure.js";
 import { testoChecklist, TESTO_CHECKLIST_MAX } from "./sessioni.js";
 import { tettoDi } from "./tetti.js";
-import { consegna, idLista } from "./checklist.js";
+import { consegna, idLista, ricordaTodi } from "./checklist.js";
 import { listaFuori, mancano } from "./lista.js";
 
 // Il numero della voce: un bersaglio come la casella di un todo (todo.js), ma tondo e col numero, perché sceglie e non
@@ -54,7 +54,7 @@ export class ListaDavanti {
 
   prepara(vista, tutti) {
     this.svuota();
-    if (this.s) this.fuori = listaFuori(this.s.ripartenza, vista, tutti);
+    if (this.s) this.fuori = listaFuori(this.s.ripartenza, vista, tutti, ricordaTodi(this.s.ripartenza, vista, tutti));
     for (const f of this.fuori?.filoni ?? []) for (const v of f.voci) if (v.todo) this.todi.add(v.id);
   }
 

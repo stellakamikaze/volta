@@ -8,7 +8,7 @@ import { div } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, props, closeOverlay, shared, run } from "herdr";
 import { config } from "./config.js";
-import { segnoNota, tasti } from "./comuni.js";
+import { segnoNota, tasti, nonLetto } from "./comuni.js";
 import { leggiTutte } from "./notaui.js";
 import { progettoAdesso } from "./testata.js";
 import { righeElenco, contaNote } from "./nota.js";
@@ -28,16 +28,24 @@ export class Note {
     this.proprie = null;    // una lettura sua, se la barra di stato non ha ancora letto
     this.handle = cx.focus_handle();
     cx.timer.after(150, () => this.handle.focus());
+    this.leggi(cx);
+  }
+
+  // Una lettura caduta lascia `proprie` a null: il dialogo lo dice, invece di mostrare un elenco vuoto (#7885).
+  leggi(cx) {
+    this.pronto = false;
+    cx.notify();
     cx.spawn(async (cx) => {
-      const c = await config();
-      this.scelto = c.note_progetto;
-      if (!shared("arturo.note")) this.proprie = ((await leggiTutte(c.python, c.chi)) ?? []).map((x) => x.nota);
-      this.pronto = true;
-      cx.notify();
+      try {
+        const c = await config();
+        this.scelto = c.note_progetto;
+        if (!shared("arturo.note")) this.proprie = (await leggiTutte(c.python, c.chi))?.map((x) => x.nota) ?? null;
+      } finally { this.pronto = true; cx.notify(); }
     });
   }
 
-  note() { return shared("arturo.note") ?? this.proprie ?? []; }
+  // Le note, o null finché una lettura non riesce.
+  note() { return shared("arturo.note") ?? this.proprie; }
 
   chiudi() { closeOverlay(props().overlay); }
 
@@ -54,7 +62,7 @@ export class Note {
       .text_color(scelto ? t.accent_foreground : t.muted)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { this.filtro = f.id; this.espansa = null; cx.notify(); })
-      .child(`${f.etichetta} · ${n}`);
+      .child(n === null ? f.etichetta : `${f.etichetta} · ${n}`);
   }
 
   // Il nome dell'assistente (assistente di sessioni.js).
@@ -101,7 +109,8 @@ export class Note {
     const conta = contaNote(note, progetto);
     const righe = righeElenco(note, progetto, this.filtro, new Date(), this.chi());
     let corpo;
-    if (!this.pronto && !shared("arturo.note")) corpo = div().px(SPAZIO.l).text_size(TESTO.corpo).text_color(t.muted).child("Leggo le note…");
+    if (!this.pronto && !note) corpo = div().px(SPAZIO.l).text_size(TESTO.corpo).text_color(t.muted).child("Leggo le note…");
+    else if (!note) corpo = div().px(SPAZIO.l).child(nonLetto(t, "note-riprova", "Non riesco a leggere le note.", (_e, cx) => this.leggi(cx)));
     else if (!righe.length) corpo = div().px(SPAZIO.l).whitespace_normal().text_size(TESTO.corpo).text_color(t.muted)
       .child(this.filtro === "aperte"
         ? `Nessuna nota aperta. Premi ${k.nota} e clicca il punto della finestra di cui vuoi parlare.`
@@ -113,7 +122,7 @@ export class Note {
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Note sulla finestra"))
         .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.muted)
           .child(`${progetto ? `Le note di ${nomeVisto(progetto, shared("arturo.progetti"))}` : "Le note senza progetto"}. Una nota aperta si apre nel suo punto: lì rispondi, la dai per risolta o la scarti.`)))
-      .child(h_flex().gap(SPAZIO.m).children(FILTRI.map((f) => this.pastiglia(t, f, f.id === "aperte" ? conta.aperte : conta.tutte))))
+      .child(h_flex().gap(SPAZIO.m).children(FILTRI.map((f) => this.pastiglia(t, f, !note ? null : f.id === "aperte" ? conta.aperte : conta.tutte))))
       .child(v_flex().id("note-elenco").flex_1().min_h(0).overflow_y_scrollbar().child(corpo))
       .child(div().text_size(TESTO.etichetta).text_color(t.dim).child(`${k.nota} nuova nota · Esc chiude`));
   }

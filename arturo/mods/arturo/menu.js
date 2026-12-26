@@ -45,6 +45,7 @@ export class Azioni {
     this.scelta = null;
     this.at = -1;   // la voce scelta con le frecce; -1 = nessuna
     this.inCorso = false;
+    this.mancato = false;   // la scrittura non è riuscita: il campo resta col suo testo (#7885)
     this.input = InputState.new({ placeholder: "" });
     this.input.on("submit", (_e, cx) => this.conferma(cx));
     this.handle = cx.focus_handle();
@@ -56,6 +57,7 @@ export class Azioni {
   scegli(v, cx) {
     if (!v.chiede) return this.esegui(v, "", cx);
     this.scelta = v;
+    this.mancato = false;
     this.input.set_value("");
     cx.notify();
     cx.timer.after(60, () => this.input.focus());
@@ -77,9 +79,15 @@ export class Azioni {
     // prima scrive, poi chiude: un overlay chiuso ferma il suo codice al primo await (9/11/2026)
     // dato a Claude, il todo parte: lo fa la barra, che resta viva quando il menu si chiude (#6981)
     const progetto = props()?.progetto;
-    scrivi(v.argv(testo), v.esito, titolo)
-      .then((ok) => { if (ok && v.parte && progetto) run(comandoTodo(progetto, this.item.id, codifica(titolo))); })
-      .finally(() => this.chiudi());
+    cx.spawn(async (cx) => {
+      let ok = false;
+      try { ok = await scrivi(v.argv(testo), v.esito, titolo); } catch (e) { annota("todo scritto", e); }
+      if (ok && v.parte && progetto) run(comandoTodo(progetto, this.item.id, codifica(titolo)));
+      if (ok || !testo) return this.chiudi();
+      this.inCorso = false;
+      this.mancato = true;
+      cx.notify();
+    });
   }
 
   render() {
@@ -101,7 +109,9 @@ export class Azioni {
       .child(div().text_size(TESTO.etichetta).text_color(t.muted).child(this.scelta.chiede.domanda))
       .child(h_flex().h(PULSANTE.grande).px(SPAZIO.m + 2).items_center().rounded(RAGGIO.riga).border_1().border_color(t.accent).bg(t.raised)
         .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.corpo).text_color(t.foreground)))
-      .child(div().text_size(TESTO.nota).text_color(t.dim).child("Invio conferma · Esc chiude"));
+      .when(this.mancato, (el) => el.child(div().whitespace_normal().text_size(TESTO.nota).text_color(t.blocked)
+        .child("Non è scritto, e il testo è ancora qui. Invio riprova. Se il todo è cambiato, copia il testo e riapri il menu dalla sua riga.")))
+      .child(div().text_size(TESTO.nota).text_color(t.dim).child(this.inCorso ? "Scrivo…" : "Invio conferma · Esc chiude"));
     return v_flex().id("azioni").track_focus(this.handle).w_full().p(SPAZIO.m).gap(SPAZIO.s + 2).bg(t.popover)
       // col campo aperto Invio e frecce sono del campo: al menu resta Esc
       .on_key_down((e, cx) => {
