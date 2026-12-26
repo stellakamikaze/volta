@@ -15,7 +15,7 @@ import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, PALLINO } from 
 import { leggiTutte } from "./notaui.js";
 import { apriMenuProgetto } from "./menusessione.js";
 import { macchinaBreve, progettoTestata, sintesiTestata, titoloTestata, conArturo, suggerimentiCon } from "./sessioni.js";
-import { segnoDirettore } from "./coda-logica.js";
+import { segnoDirettore, quanteLavorano } from "./coda-logica.js";
 import { appesa } from "./tetti.js";
 import { codaMostrata } from "./tessere.js";
 import { registra } from "./registro.js";
@@ -34,7 +34,7 @@ const RIMANDA_MAX_MS = 6000;
 const segnoInBarra = () => {
   const coda = shared("arturo.coda");
   const righe = shared("arturo.orchestra")?.righe;
-  return segnoDirettore(Array.isArray(coda) ? coda : [], Array.isArray(righe) ? righe : []);
+  return { sd: segnoDirettore(Array.isArray(coda) ? coda : [], Array.isArray(righe) ? righe : []), righe };
 };
 
 // Il progetto delle note adesso: quello di arturo.json, altrimenti lo spazio aperto (come il velo).
@@ -196,6 +196,7 @@ export class Stato {
       this.py = c.python;
       this.chi = c.chi;
       this.scelto = c.note_progetto;
+      setShared("arturo.note.progetto", this.scelto ?? null);   // per il conto del piede (barra.js)
       await this.leggi();
       cx.notify();
       this.guarda(cx);
@@ -295,17 +296,18 @@ export class Stato {
     const pezzo = (id, c, testo) => h_flex().id(id).gap(SPAZIO.s + 2).items_center().child(punto(c, PALLINO)).child(testo);
     const k = tasti();
     const quante = contaNote(this.note, progettoAdesso(this.scelto)).aperte;
-    const sd = segnoInBarra();
+    const { sd, righe } = segnoInBarra();
+    const lavorano = quanteLavorano(righe, n("working"));
     return h_flex().size_full().px(SPAZIO.xl).gap(SPAZIO.xl).items_center().bg(t.chrome).border_t(1).border_color(t.border).text_size(TESTO.etichetta).text_color(t.muted)
       // "scheda", non "sessione" (22/11/2026): le sessioni delle altre macchine ci sono anche senza schede qui
       // agents() conta le schede con Claude: con una scheda vuota aperta "Nessuna scheda aperta" era falso (#6926)
       .when(a.length === 0, (el) => el.child(pezzo("stato-sessioni", t.idle, "Nessuna sessione nelle schede")))
       // col segno del Direttore i conti delle sole schede di qui tacciono: due numeri diversi per "ti aspetta" confondono
       .when(!sd && n("blocked") > 0, (el) => el.child(pezzo("stato-aspettano", t.blocked, div().text_color(t.foreground).child(`${n("blocked")} ti aspett${n("blocked") > 1 ? "ano" : "a"}`))))
-      .when(n("working") > 0, (el) => el.child(pezzo("stato-lavoro", t.working, `${n("working")} al lavoro`)))
+      .when(lavorano > 0, (el) => el.child(pezzo("stato-lavoro", t.working, `${lavorano} al lavoro`)))
       .when(!sd && n("done") > 0, (el) => el.child(pezzo("stato-finito", t.done, `${n("done")} hanno finito`.replace(/^1 hanno/, "1 ha"))))
       // senza "non ti aspetta" (#6919): la riga della colonna legge la sonda, e può dire "Ti aspetta" della stessa sessione
-      .when(!sd && a.length > 0 && !n("blocked") && !n("working") && !n("done"), (el) => el.child(pezzo("stato-sessioni", t.idle, a.length > 1 ? `${a.length} sessioni aperte` : "1 sessione aperta")))
+      .when(!sd && a.length > 0 && !n("blocked") && !lavorano && !n("done"), (el) => el.child(pezzo("stato-sessioni", t.idle, a.length > 1 ? `${a.length} sessioni aperte` : "1 sessione aperta")))
       .when(quante > 0, (el) => el.child(h_flex().id("stato-note").gap(SPAZIO.s + 2).items_center().cursor_pointer()
         .text_color(t.foreground).hover((s) => s.text_color(t.accent))
         .on_mouse_down("left", (_e, cx) => cx.stop_propagation())

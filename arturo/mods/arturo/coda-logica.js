@@ -464,6 +464,11 @@ export const testoPiano = (t) => String(t ?? "")
 // L'etichetta dell'opzione `i` (da 0): senza il numero davanti se è già il suo ("1 tutte" accanto al tasto 1).
 // La risposta che torna alla sessione resta il testo intero.
 export const etichettaOpzione = (o, i) => testoPiano(o).replace(new RegExp(`^\\s*${i + 1}[\\s.):-]+(?=\\S)`), "");
+// Quante sessioni lavorano, per la barra di stato (26/12/2026): le stesse righe della colonna, su tutte le macchine. Prima
+// contava le schede aperte qui, e con una sessione in background la barra diceva 2 e la colonna 4. `schede` è il conto
+// di Herdr, e vale solo finché la colonna non ha letto le sessioni.
+export const quanteLavorano = (righe, schede = 0) =>
+  (Array.isArray(righe) ? righe.filter((r) => r && !r.vecchia && r.fase === "attiva").length : schede);
 // Il segno del Direttore nella barra di stato (10/12/2026): le sessioni di tutte le macchine ferme su di te.
 // `aspettano` conta domande, permessi ed errori; `finite` le sessioni che hanno finito (gruppo "comando").
 // Torna { aspettano, finite, testo, urgente } o null se non c'è niente: a zero il segno sparisce.

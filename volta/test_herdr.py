@@ -19857,6 +19857,8 @@ console.log(JSON.stringify({
   tutti: m.GRUPPI_ORCHESTRA.map(([k]) => k),
   sezioni: m.SEZIONI_DIRETTORE.map(([k, , g]) => [k, g]),
   pieno: m.segnoDirettore(carte, righe, ora),
+  lavorano: [m.quanteLavorano([...righe, riga(9, "attiva", ore(0), { host: "la" }), riga(10, "attiva", ore(0), { vecchia: true })], 1),
+    m.quanteLavorano([], 3), m.quanteLavorano(undefined, 3)],
   finite: m.segnoDirettore([], [riga(3, "attesa", ore(2)), riga(7, "attesa", ore(3))], ora),
   vuoto: m.segnoDirettore([carte[1]], [riga(1, "attiva", ore(0)), riga(4, "attesa", ore(13)), riga(6, "attesa", ore(1), { vecchia: true })], ora),
 }));
@@ -19867,11 +19869,16 @@ def hz263(repo: Path, casa: Path) -> str | None:
     """Il Direttore stretto (10/12/2026): solo le sessioni ferme su di te, e il segno nella barra che le conta."""
     mod_ = repo / "shared/volta/mods/arturo"
     testata = (mod_ / "testata.js").read_text(encoding="utf-8")
-    for pezzo, perche in (("const sd = segnoInBarra();", "la barra non legge il segno del Direttore"),
+    for pezzo, perche in (("const { sd, righe } = segnoInBarra();", "la barra non legge il segno del Direttore"),
+                          ('const lavorano = quanteLavorano(righe, n("working"));', "il conto di chi lavora non viene dalle righe della colonna"),
+                          ("`${lavorano} al lavoro`", "la barra non scrive il conto di chi lavora"),
+                          ('setShared("arturo.note.progetto", this.scelto ?? null);', "la barra non dice al piede il progetto delle note"),
                           ('registra("direttore", { azione: "segno"', "il clic sul segno non va nel registro d'uso"),
                           ("punto(sd.urgente ? t.blocked : t.done ?? t.accent, PALLINO)", "il segno non cambia colore fra ti aspetta e ha finito")):
         if pezzo not in testata:
             return f"testata.js: {perche}"
+    if 'contaNote(shared("arturo.note"), progettoAdesso(shared("arturo.note.progetto"))).aperte' not in (mod_ / "barra.js").read_text(encoding="utf-8"):
+        return "barra.js: il piede conta note che l'elenco non mostra, e dice un numero diverso dalla barra di stato"
     node = shutil.which("node")
     if not node:
         return None
@@ -19890,6 +19897,8 @@ def hz263(repo: Path, casa: Path) -> str | None:
         return f"gruppiOrchestra tiene sessioni al lavoro, finite o ferme su una domanda da più di 12 ore: {d['gruppi']}"
     if d["pieno"] != {"aspettano": 2, "finite": 1, "testo": "2 ti aspettano · 1 ha finito", "urgente": True}:
         return f"il segno con una domanda, un errore e una finita: {d['pieno']}"
+    if d["lavorano"] != [2, 0, 3]:
+        return f"la barra non conta chi lavora come la colonna (tutte le macchine, le schede solo prima della lettura): {d['lavorano']}"
     if d["finite"] != {"aspettano": 0, "finite": 2, "testo": "2 hanno finito", "urgente": False}:
         return f"il segno con sole finite non è verde: {d['finite']}"
     if d["vuoto"] is not None:
@@ -29182,6 +29191,9 @@ VELENI = [
     ('HZ270', 'shared/volta/mods/arturo/comuni.js', '      .children(this.misure(t))\n', ''),
     ('HZ270', 'shared/volta/mods/arturo/sessioni.js', 'v > adesso + 0.01', 'v > adesso'),
     ('HZ270', 'shared/volta/mods/arturo/sessioni.js', '({ ...(oggetto(persona) ?? {}), [chiave]: valore })', '({ [chiave]: valore })'),
+    ('HZ263', 'shared/volta/mods/arturo/coda-logica.js', 'r && !r.vecchia && r.fase === "attiva"', 'r && r.fase === "attiva"'),
+    ('HZ263', 'shared/volta/mods/arturo/testata.js', 'quanteLavorano(righe, n("working"))', 'n("working")'),
+    ('HZ263', 'shared/volta/mods/arturo/barra.js', 'progettoAdesso(shared("arturo.note.progetto"))', 'null'),
     ('HZ263', 'shared/volta/mods/arturo/coda-logica.js', '  if (r.fase === "attiva") return null;', '  if (r.fase === "attiva") return "comando";'),
     ('HZ203', 'shared/volta/mods/arturo/coda.js', 'const daGuardare = gruppi.filter((g) => !FUORI_CONTO.includes(g.chiave));', 'const daGuardare = gruppi;'),
     ('HZ204', 'shared/volta/mods/arturo/coda-logica.js', '  if (i < 0 && chiavePrima) i = l.findIndex((c) => c?.chiave === gemella(chiavePrima));', ''),
@@ -30486,7 +30498,7 @@ VELENI = [
     ("HZ238", "shared/volta/mods/arturo/todo.js", '"Lavoraci" : this.spazioDi(item)', '"Lavoraci" : spazio(this.progetto)'),
     ("HZ238", "shared/volta/mods/arturo/todo.js", "    const s = this.spazioDi(item);", "    const s = spazio(this.progetto);"),
     ("HZ238", "shared/volta/mods/arturo/todo.js", "spazioOvunque(this.progetto, progetti)", "spazioOvunque(this.progetto)"),
-    ("HZ238", "shared/volta/mods/arturo/testata.js", "const sd = segnoInBarra();", "const sd = segnoInBarra() && segnoInBarra();"),
+    ("HZ238", "shared/volta/mods/arturo/testata.js", "const { sd, righe } = segnoInBarra();", "const { sd, righe } = segnoInBarra() && segnoInBarra();"),
     ("HZ238", "shared/volta/mods/arturo/dati.js", 'progetti !== undefined ? progetti : shared("arturo.progetti")', 'shared("arturo.progetti")'),
     ("HZ239", "shared/volta/mods/arturo/sessioni.js", "    if (/^[0-9A-Za-z_-]+$/.test(id) && !conScheda.has(`qui:${id}`)) ids.add(id);", "    if (/^[0-9A-Za-z_.-]+$/.test(id)) ids.add(id);"),
     ("HZ239", "shared/volta/mods/arturo/volta.js", "        this.dati = conStatiHook(this.dati, this.statiHook);\n", ""),
