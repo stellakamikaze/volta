@@ -1426,6 +1426,8 @@ HZ688 una Nuova richiesta che non parte non perde il testo (#7885, 26/12/2026, c
      riapre il dialogo con la richiesta e il suo progetto, col computer spento, senza risposta e a fila piena; mai se la sessione è nata.
 HZ689 una rilettura dei todo che non riesce non cancella la checklist in preparazione (#7885, 26/12/2026, con node e checklist.js vero):
      restano l'elenco, le scelte e le note, il dialogo lo dice con Riprova, e alla lettura buona si riprende da lì.
+HZ690 il menu Altro tiene il testo se la scrittura non riesce (#7885, 26/12/2026, con node e menu.js vero): la nota, il motivo di Scarta e di
+     Fermo restano nel campo e si riprova con Invio; il menu si chiude solo quando Arturo ha scritto.
 """
 from __future__ import annotations
 
@@ -2468,7 +2470,7 @@ def hz25(repo: Path, casa: Path) -> str | None:
     attesi = {"suggerimenti.js": "else run(comandoSuggerimento(sug.id)); dopo?.(); })",
               "apri.js": "    if (r.tipo === \"sessione\") run(`arturo.volta-${chiaveSessione(r.s)}`);\n    else if (r.tipo === \"progetto\") run(comandoApri(slug(r.nome)));\n    else if (r.tipo === \"nuova\" && r.testo) run(comandoNuova(r.testo));\n    else return;\n    this.chiudi();",
               "revisione.js": ".on_click(() => { run(comandoApri(k)); this.chiudi(); })",
-              "menu.js": "    scrivi(v.argv(testo), v.esito, titolo)\n      .then((ok) => { if (ok && v.parte && progetto) run(comandoTodo(progetto, this.item.id, codifica(titolo))); })\n      .finally(() => this.chiudi());"}
+              "menu.js": "      if (ok && v.parte && progetto) run(comandoTodo(progetto, this.item.id, codifica(titolo)));\n      if (ok || !testo) return this.chiudi();"}
     for nome, pezzo in attesi.items():
         if pezzo not in (mod / nome).read_text(encoding="utf-8"):
             return f"{nome} non aspetta l'azione prima di chiudere"
@@ -29379,6 +29381,60 @@ def hz689(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_MENU_TESTO = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Azioni } = await import("./menu.js");
+let codice = 0, chiuso = 0;
+const scritti = [];
+G.f.exec = async (_c, a) => { if (a.includes("todo")) scritti.push(a.slice(a.indexOf("todo") + 1)); return { code: codice, stdout: "ok", stderr: codice === 2 ? "Errore: il todo non è più come lo aspettavi" : "giù" }; };
+G.f.closeOverlay = () => { chiuso++; };
+G.f.props = () => ({ overlay: 1, progetto: "orto", todo: { id: 7, titolo: "Potare", chi: "tu", stato: "da fare", quando: "oggi" } });
+const out = {};
+for (const id of ["nota", "scarta", "ferma"]) for (const c of [1, 2]) {
+  chiuso = 0; scritti.length = 0; codice = c;
+  const m = new Azioni();
+  m.init({}, cx);
+  const vedi = () => m.render(cx);
+  trovaId(vedi(), `m-${id}`).__x.su.on_click({}, cx);
+  m.input.v = "una spiegazione lunga";
+  m.input.h.submit({}, cx);
+  await passa(100);
+  const dopo = [chiuso, m.input.value(), testi(vedi()).join(" | ").includes("Non è scritto")];
+  codice = 0;
+  m.input.h.submit({}, cx);
+  await passa(100);
+  (out[id] ??= []).push([dopo, chiuso, scritti.map((x) => x.at(-1))]);
+}
+// un gesto senza testo si chiude com'è sempre stato: non c'è niente da perdere
+chiuso = 0; codice = 1;
+const m = new Azioni();
+m.init({}, cx);
+trovaId(m.render(cx), "m-quando-settimana").__x.su.on_click({}, cx);
+await passa(100);
+out.senza = chiuso;
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz690(repo: Path, casa: Path) -> str | None:
+    """Il testo scritto nel menu Altro non si perde (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_MENU_TESTO)
+    if d is None:
+        return motivo
+    testo = "una spiegazione lunga"
+    for gesto in ("nota", "scarta", "ferma"):
+        for perche, x in zip(("un guasto", "un rifiuto"), d[gesto]):
+            if x[0] != [0, testo, True]:
+                return f"dopo {perche} il menu si chiude e il testo di {gesto} si perde, o non si dice: {x[0]}"
+            if x[1:] != [1, [testo, testo]]:
+                return f"dopo {perche} Invio non riscrive {gesto}, o il menu resta aperto: {x[1:]}"
+    if d["senza"] != 1:
+        return f"un gesto senza testo lascia il menu aperto: {d['senza']}"
+    return None
+
+
 PROVE_DIALOGHI: dict = {
     "HZ680": hz680,
     "HZ681": hz681,
@@ -29390,6 +29446,7 @@ PROVE_DIALOGHI: dict = {
     "HZ687": hz687,
     "HZ688": hz688,
     "HZ689": hz689,
+    "HZ690": hz690,
 }
 
 
@@ -32033,6 +32090,9 @@ VELENI += [  # dialoghi
     ("HZ688", "shared/volta/mods/arturo/compito-logica.js", 'codifica(detto ? x.testo : `${x.slug}: ${x.testo}`)', 'codifica(x.testo)'),
     ("HZ689", "shared/volta/mods/arturo/checklist.js", 'if (r.ok || this.vistaP !== p) this.vista = ', 'this.vista = '),
     ("HZ689", "shared/volta/mods/arturo/checklist.js", '.when(Boolean(this.erroreVista) && !this.galleggia, (el) => el', '.when(false, (el) => el'),
+    ("HZ690", "shared/volta/mods/arturo/menu.js", 'if (ok || !testo) return this.chiudi();', 'return this.chiudi();'),
+    ("HZ690", "shared/volta/mods/arturo/menu.js", '      this.inCorso = false;\n      this.mancato = true;\n', '      this.mancato = true;\n'),
+    ("HZ690", "shared/volta/mods/arturo/menu.js", '      .when(this.mancato, (el) => el', '      .when(false, (el) => el'),
 ]
 
 VELENI += [  # python
