@@ -1442,6 +1442,9 @@ HZ700 un registro delle risposte che c'è e non si apre tiene il conto di prima 
 HZ701 sessioni.json sta sotto 1 MiB anche con 24 checklist da 250 voci: cedono le checklist più vecchie, mai le righe (#7885).
 HZ710 volta_esempio.py (Nuovo progetto, #6982, 26/12/2026): da un database descritto a parole tre task inventati col campo da cui
      viene ogni parte, una domanda o un motivo. Senza strumenti; i testi del modello tagliati; mai un'altra forma.
+HZ711 Nuovo progetto chiede dove tenere le cose da fare (#6982, 26/12/2026, con node e il dialogo vero): la domanda una volta sola,
+     poi la riga; con una fonte solo la riga; senza bin/dove_task.py il dialogo di prima. Un database vale solo dopo il sì
+     sull'esempio, e la descrizione cambiata toglie il sì. La scelta si salva prima del progetto; un rifiuto si dice una volta.
 HZ660 il sì dato a un permesso non approva quello arrivato dopo nella stessa sessione (#7885, 26/12/2026, con node, Direttore,
      barra e giudice.js veri): la chiave macchina:id è la stessa. I tasti aspettano un passo, il comando porta l'impronta
      della carta e il clic si ferma per un secondo; un permesso solo, che non cambia, si approva con un tasto.
@@ -16775,7 +16778,7 @@ def hz183(repo: Path, casa: Path) -> str | None:
         if gira({"arturo": lancia_c})["capacita"]["arturo"]:
             return "col lanciatore python3 -c e senza ~/.claude/arturo/radice Volta crede che Arturo ci sia"
         d = gira({"arturo": lanciatore})
-        if d["capacita"] != {"arturo": False, "note": False, "unisci": False, "tasks": False, "elimina": False, "nuovo": False, "rinomina": False}:
+        if d["capacita"] != {"arturo": False, "note": False, "unisci": False, "tasks": False, "elimina": False, "nuovo": False, "rinomina": False, "dove": False}:
             return f"senza il file della CLI Volta crede che Arturo ci sia: {d['capacita']}"
         (casa / "lancia-arturo").write_text("", encoding="utf-8")
         if not gira({"arturo": ["arturo"]})["capacita"]["arturo"]:
@@ -16783,7 +16786,7 @@ def hz183(repo: Path, casa: Path) -> str | None:
         d = gira({"arturo": lanciatore})
         if d["radice"] != f"{home}/.claude" or d["chi"] != "tu":
             return f"senza niente che lo dica, Arturo non sta in ~/.claude o chi non è quello di serie: {d}"
-        if d["capacita"] != {"arturo": True, "note": False, "unisci": False, "tasks": False, "elimina": False, "nuovo": False, "rinomina": False}:
+        if d["capacita"] != {"arturo": True, "note": False, "unisci": False, "tasks": False, "elimina": False, "nuovo": False, "rinomina": False, "dove": False}:
             return f"un Arturo senza note, unione e task dichiara capacità che non ha: {d['capacita']}"
         (home / ".claude/plugins").mkdir(parents=True)
         (home / ".claude/plugins/installed_plugins.json").write_text(json.dumps({"plugins": {"arturo@arturo": [{"installPath": str(voce)}]}}), encoding="utf-8")
@@ -16797,7 +16800,7 @@ def hz183(repo: Path, casa: Path) -> str | None:
         d = gira({"arturo": lanciatore, "chi": "bruno"})
         if d["radice"] != str(plugin) or d["chi"] != "bruno":
             return f"il file ~/.claude/arturo/radice non vince sulla voce del plugin, o chi non si legge: {d}"
-        if d["capacita"] != {"arturo": True, "note": True, "unisci": False, "tasks": False, "elimina": False, "nuovo": False, "rinomina": False}:
+        if d["capacita"] != {"arturo": True, "note": True, "unisci": False, "tasks": False, "elimina": False, "nuovo": False, "rinomina": False, "dove": False}:
             return f"le capacità non vengono dai file dell'Arturo installato: {d['capacita']}"
         if gira({"arturo": lancia_c})["capacita"]["arturo"]:
             return "col lanciatore python3 -c Volta crede Arturo presente anche se la cartella del file non ha bin/arturo"
@@ -16824,7 +16827,7 @@ def hz183(repo: Path, casa: Path) -> str | None:
         (home / ".claude/bin").mkdir(parents=True)
         (home / ".claude/bin/arturo").write_text("", encoding="utf-8")
         d = gira({"radice": str(clone)})
-        if d["capacita"] != {"arturo": True, "note": False, "unisci": True, "tasks": True, "elimina": False, "nuovo": False, "rinomina": False}:
+        if d["capacita"] != {"arturo": True, "note": False, "unisci": True, "tasks": True, "elimina": False, "nuovo": False, "rinomina": False, "dove": False}:
             return f"unisci.py e la skill dei task della persona non danno le loro capacità: {d['capacita']}"
         for storto in ("Bruno Neri", "", 7, "a|b", "x" * 40):
             if gira({"chi": storto})["chi"] != "tu":
@@ -20646,7 +20649,7 @@ def hz224(repo: Path, casa: Path) -> str | None:
             ("menusessione.js", '{ verbo: "rinomina", testo: "Rinomina progetto…" }', 'il menu della tessera non ha "Rinomina progetto…"'),
             ("menusessione.js", 'if (v?.verbo === "rinomina") return comandoRinomina(chiave);', "la voce Rinomina non manda il comando"),
             ("dati.js", "esiste(`${radice}/bin/rinomina.py`)", "la capacità rinomina non guarda bin/rinomina.py"),
-            ("dati.js", "elimina: unisci && elimina, nuovo, rinomina };", "le capacità non dicono rinomina"),
+            ("dati.js", "elimina: unisci && elimina, nuovo, rinomina, dove };", "le capacità non dicono rinomina"),
             ("tessere.js", 'misc ? no("Miscellanea non si rinomina: raccoglie i progetti eliminati.")', "la barra rinomina Miscellanea")):
         if pezzo not in testi[f]:
             return f"{f}: {perche}"
@@ -31155,6 +31158,146 @@ def hz710(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_DOVE = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { NuovoProgetto } = await import("./nuovoui.js");
+const T = (e) => testi(e).join(" | ");
+const VUOTA = { fonte: null, scelta: null, strumento: "", descrizione: "", campi: null };
+const CAMPI = { titolo: "attività", progetto: "cliente", scadenza: "entro", stato: null };
+const ESEMPIO = { esempio: { strumento: "Notion", campi: CAMPI, task: ["Uno", "Due", "Tre"].map((x) => ({ titolo: x, progetto: "Studio Alba", scadenza: "2026-12-31", stato: null })) } };
+// la coda del registro non è esportata: si guardano le righe che ci entrano
+const usi = [], push = Array.prototype.push;
+Array.prototype.push = function (...x) { if (x[0]?.evento === "nuovo progetto") usi[usi.length] = x[0]; return push.apply(this, x); };
+let dove = VUOTA, rifiuto = null, risposta = ESEMPIO, c_e = true, chiamate = [], chiusi = 0;
+G.f.readTextFile = async (p) => (p.endsWith("dove_task.py") && !c_e ? null : p.includes("/bin/") ? "x" : null);
+G.f.closeOverlay = () => { chiusi++; };
+G.shared["arturo.progetti"] = {};
+G.f.exec = async (_c, a) => {
+  const da = a.indexOf("progetti"), v = da < 0 ? [] : a.slice(da + 1);
+  if (a.includes("esempio")) { chiamate.push(["esempio"]); return { code: 0, stdout: JSON.stringify(risposta) }; }
+  if (v[0] === "nuovo") { chiamate.push(["nuovo"]); return { code: 0, stdout: JSON.stringify({ fatto: true, slug: "orto", titolo: "Orto" }) }; }
+  if (v[0] !== "dove") return { code: 1, stdout: "" };
+  if (v.length === 2) return { code: 0, stdout: JSON.stringify(dove) };
+  chiamate.push(v);
+  if (rifiuto) return { code: 2, stdout: JSON.stringify({ fatto: false, rifiuto }) };
+  const di = (k) => (v.includes(k) ? v[v.indexOf(k) + 1] : "");
+  dove = { ...VUOTA, scelta: v[1], strumento: di("--strumento"), descrizione: di("--descrizione") };
+  return { code: 0, stdout: JSON.stringify(dove) };
+};
+const apri = async () => {
+  chiamate = []; chiusi = 0;
+  const d = new NuovoProgetto();
+  d.init({}, cx);
+  await passa(500);
+  d.nome.v = "Orto"; d.cosa.v = "le aiuole";
+  return d;
+};
+const clic = async (d, id) => { trovaId(d.render(), id).__x.su.on_click({}, cx); await passa(50); return T(d.render()); };
+const scrivi = (d, v) => { d.dove.campo.v = v; d.dove.campo.h.change({}, cx); return T(d.render()); };
+const out = {};
+let d = await apri();
+out.prima = T(d.render());
+out.giro = [];
+for (let i = 0; i < 7; i++) { out.giro.push(d.acceso); d.render().__x.azioni["pulsanti.avanti"]({}, cx); d.render(); }
+await clic(d, "np-crea");
+out.creato = [chiamate, chiusi];
+d = await apri();
+out.seconda = T(d.render());
+await clic(d, "np-crea");
+out.secondoCrea = chiamate;
+await clic(d = await apri(), "np-cambia");
+await clic(d, "np-dove-database");
+out.spento = d.pulsanti.some((x) => x.id === "np-esempio");
+out.annuncio = scrivi(d, "Notion: attività, cliente, entro");
+await passa(1000);
+out.esempio = await clic(d, "np-esempio");
+out.acceso = d.acceso;
+d.render().__x.su.on_key_down({ key: "enter", is_held: false }, cx);   // lo stesso Invio, ancora giù
+out.subito = d.dove.approvato;
+await passa(1000);
+d.render().__x.su.on_key_down({ key: "enter", is_held: false }, cx);
+out.approvato = [d.dove.approvato, T(d.render())];
+scrivi(d, "Notion: attività, cliente");
+out.cambiata = [d.dove.approvato, d.dove.esempio];
+await clic(d, "np-crea");
+out.descritto = chiamate;
+await clic(d = await apri(), "np-cambia");
+await clic(d, "np-dove-database");
+out.ripresa = d.dove.testo();
+await clic(d, "np-esempio");
+await clic(d, "np-esempio-si");
+await clic(d, "np-crea");
+out.database = chiamate;
+out.nota = T((await apri()).render());
+dove = VUOTA;
+d = await apri();
+await clic(d, "np-dove-database");
+risposta = { domanda: "Quale colonna dice cosa fare?" };
+scrivi(d, "un foglio");
+out.domanda = await clic(d, "np-esempio");
+risposta = { perche: "il modello non ha risposto" };
+out.caduto = await clic(d, "np-esempio");
+rifiuto = "nella descrizione sembra esserci una password o una chiave: toglila e riprova";
+out.rifiuto = [await clic(d, "np-crea"), chiamate.some((x) => x[0] === "nuovo"), chiusi];
+await clic(d, "np-crea");
+out.avanti = [chiamate.filter((x) => x[0] === "dove").length, chiamate.filter((x) => x[0] === "nuovo").length, chiusi];
+rifiuto = null;
+dove = { ...VUOTA, fonte: "Airtable" };
+d = await apri();
+out.fonte = T(d.render());
+await clic(d, "np-crea");
+out.fonteCrea = chiamate;
+out.usi = usi.map((x) => [x.azione, x.tipo ?? null, x.righe ?? null]);
+G.ora += 120000;
+c_e = false;
+out.vecchio = T((await apri()).render());
+console.log(JSON.stringify(out));
+"""
+
+
+def hz711(repo: Path, casa: Path) -> str | None:
+    """Nuovo progetto chiede dove tenere le cose da fare, una volta sola (#6982)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_DOVE)
+    if d is None:
+        return motivo
+    chiede, riga = "Dove tieni le cose da fare?", "I todo vanno in: questo computer"
+    if chiede not in d["prima"] or riga in d["prima"]:
+        return f"al primo progetto non c'è la domanda: {d['prima']}"
+    if d["giro"] != ["np-nome", "np-cosa", "np-dove-computer", "np-dove-database", "np-crea", "np-chiudi", "np-nome"]:
+        return f"Tab non gira fra campi, scelte e pulsanti: {d['giro']}"
+    if d["creato"] != [[["dove", "computer", "--json"], ["nuovo"]], 1]:
+        return f"Crea non salva la scelta prima del progetto: {d['creato']}"
+    if chiede in d["seconda"] or riga not in d["seconda"] or "Cambia" not in d["seconda"] or d["secondoCrea"] != [["nuovo"]]:
+        return f"al secondo progetto la domanda torna, o la scelta si riscrive: {d['seconda']} {d['secondoCrea']}"
+    if d["spento"] or "Se crei adesso, i todo restano su questo computer" not in d["annuncio"]:
+        return f"senza descrizione l'esempio si può chiedere, o non è detto dove restano i todo: {d['spento']} {d['annuncio']}"
+    for pezzo in ("Esempio inventato: Arturo non ha ancora letto il tuo database", "Uno | attività | cliente: Studio Alba · entro: 31 dicembre", "non trovo lo stato"):
+        if pezzo not in d["esempio"]:
+            return f"nell'esempio manca {pezzo!r}: {d['esempio']}"
+    if d["acceso"] != "np-esempio-si" or d["subito"] or not d["approvato"][0] or "Finché Notion non è collegato" not in d["approvato"][1]:
+        return f"il sì dalla tastiera: {d['acceso']}, {d['subito']}, {d['approvato']}"
+    if d["cambiata"] != [False, None] or d["descritto"] != [["esempio"], ["dove", "computer", "--descrizione", "Notion: attività, cliente", "--json"], ["nuovo"]]:
+        return f"una descrizione cambiata dopo il sì vale ancora come database: {d['cambiata']} {d['descritto']}"
+    if d["ripresa"] != "Notion: attività, cliente":
+        return f"Cambia non riporta la descrizione di prima: {d['ripresa']!r}"
+    base = d["database"][1] if len(d["database"]) == 3 else []
+    if base[:2] != ["dove", "database"] or json.loads(base[base.index("--campi") + 1])["titolo"] != "attività" or base[base.index("--strumento") + 1] != "Notion":
+        return f"il database approvato non arriva ad Arturo coi suoi campi: {d['database']}"
+    if riga not in d["nota"] or "Notion non è ancora collegato" not in d["nota"]:
+        return f"la riga non dice che il database non è collegato: {d['nota']}"
+    if "Quale colonna dice cosa fare?" not in d["domanda"] or "Non riesco a preparare l'esempio: riprova." not in d["caduto"]:
+        return f"una domanda o un modello caduto non si vedono: {d['domanda']} {d['caduto']}"
+    if "Nella descrizione sembra esserci una password" not in d["rifiuto"][0] or d["rifiuto"][1:] != [False, 0] or d["avanti"] != [1, 1, 1]:
+        return f"un rifiuto non ferma il primo Crea, o ferma anche il secondo: {d['rifiuto']} {d['avanti']}"
+    if "I todo vanno in: Airtable" not in d["fonte"] or chiede in d["fonte"] or "Cambia" in d["fonte"] or d["fonteCrea"] != [["nuovo"]]:
+        return f"con una fonte collegata non c'è la sola riga: {d['fonte']} {d['fonteCrea']}"
+    if d["usi"] != [["domanda", "computer", 0], ["riga", None, None], ["domanda", "descritto", 1], ["domanda", "database", 1], ["non salvata", None, None], ["fonte", None, None]]:
+        return f"il registro d'uso: {d['usi']}"
+    if chiede in d["vecchio"] or "I todo vanno in" in d["vecchio"] or "Crea" not in d["vecchio"]:
+        return f"con un Arturo senza dove_task.py il dialogo non è quello di prima: {d['vecchio']}"
+    return None
+
+
 def hz700(repo: Path, casa: Path) -> str | None:
     """Un registro delle risposte che c'è e non si apre non vale zero risposte (#7885)."""
     from datetime import datetime as _dt  # noqa: PLC0415
@@ -31233,7 +31376,7 @@ def hz701(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_PYTHON: dict = {"HZ700": hz700, "HZ701": hz701, "HZ710": hz710}
+PROVE_PYTHON: dict = {"HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -31763,7 +31906,7 @@ VELENI = [
     ('HZ214', 'shared/volta/mods/arturo/progetti-logica.js', '  if (k === MISCELLANEA) return { errore: `${s} è un progetto eliminato, ora in Miscellanea: scegli un altro nome.` };\n', ''),
     ('HZ214', 'shared/volta/mods/arturo/operazioni.js', '    if (eliminazione(v)) avvisa(', '    if (false) avvisa('),
     ('HZ214', 'shared/volta/mods/arturo/unisci.js', '        .when(!via, (el) => el.child(bottone("un-indietro"', '        .when(true, (el) => el.child(bottone("un-indietro"'),
-    ('HZ215', 'shared/volta/mods/arturo/config.js', 'elimina: unisci && elimina, nuovo, rinomina };', 'elimina, nuovo };'),
+    ('HZ215', 'shared/volta/mods/arturo/config.js', 'elimina: unisci && elimina, nuovo, rinomina, dove };', 'elimina, nuovo };'),
     ('HZ215', 'shared/volta/mods/arturo/operazioni.js', '"progetti", "nuovo", String(nome ?? "").trim(),', '"progetti", "nuovo", String(nome ?? ""),'),
     ('HZ215', 'shared/volta/mods/arturo/operazioni.js', '  if (typeof d?.rifiuto === "string" && d.rifiuto.trim()) return { ok: false, testo: d.rifiuto.trim() };\n', ''),
     ('HZ215', 'shared/volta/mods/arturo/barra.js', '    else if (c === "rileggi-progetti") this.carica(cx);\n', ''),
@@ -32086,8 +32229,8 @@ VELENI = [
     ('HZ183', 'shared/volta/mods/arturo/config.js', '    if (typeof p === "string" && p) return casa(p);\n', ''),
     ('HZ183', 'shared/volta/mods/arturo/config.js', '    chi: nomeChi(c.chi),', '    chi: c.chi ?? "ada",'),
     ('HZ183', 'shared/volta/mods/arturo/config.js', '  try { return (await readTextFile(p)) != null; } catch { return false; }', '  return true;'),
-    ('HZ183', 'shared/volta/mods/arturo/config.js', '  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina };', '  const valore = { note, unisci: note, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina };'),
-    ('HZ183', 'shared/volta/mods/arturo/config.js', '  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina };', '  const valore = { note, unisci, tasks: diArturo, elimina: unisci && elimina, nuovo, rinomina };'),
+    ('HZ183', 'shared/volta/mods/arturo/config.js', '  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina, dove };', '  const valore = { note, unisci: note, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina, dove };'),
+    ('HZ183', 'shared/volta/mods/arturo/config.js', '  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina, dove };', '  const valore = { note, unisci, tasks: diArturo, elimina: unisci && elimina, nuovo, rinomina, dove };'),
     ('HZ183', 'shared/volta/mods/arturo/config.js', '  if (!cli) for (const k of', '  if (false) for (const k of'),
     ('HZ183', 'shared/volta/mods/arturo/config.js', "    : (!/[\\\\/]/.test(ultimo) || await esiste(ultimo));", "    : true;"),
     ('HZ183', 'shared/volta/mods/arturo/config.js', 'const lanciatore = comando.includes("-c");', 'const lanciatore = false;'),
@@ -33972,6 +34115,12 @@ VELENI += [  # dialoghi
 ]
 
 VELENI += [  # python
+    ('HZ711', 'shared/volta/mods/arturo/dovetaskui.js', 'const args = this.vista === "domanda" ? daSalvare(this.stato()) : null;', 'const args = null;'),
+    ('HZ711', 'shared/volta/mods/arturo/dovetaskui.js', 'this.esempio = null; this.approvato = false; this.domanda = ""; padre', 'this.domanda = ""; padre'),
+    ('HZ711', 'shared/volta/mods/arturo/dovetask-logica.js', '(!d ? null : d.fonte ? "fonte" : d.scelta', '(!d ? null : d.scelta'),
+    ('HZ711', 'shared/volta/mods/arturo/dovetask-logica.js', 'scelta === "database" && approvato && esempio) {', 'scelta === "database") {'),
+    ('HZ711', 'shared/volta/mods/arturo/nuovoui.js', '    this.acceso = id;\n    this.visto = Date.now();\n', '    this.acceso = id;\n'),
+    ('HZ711', 'shared/volta/mods/arturo/config.js', 'nuovo, rinomina, dove };', 'nuovo, rinomina, dove: true };'),
     ("HZ710", "shared/volta/mods/arturo/volta_esempio.py", "        task.append({p: v if campi[p] else None for p, v in voce.items()})", "        task.append(voce)"),
     ("HZ710", "shared/volta/mods/arturo/volta_esempio.py", "    if len(task) < QUANTI:", "    if not task:"),
     ("HZ710", "shared/volta/mods/arturo/volta_esempio.py", '        return {"domanda": SENZA_TITOLO}', '        return {"perche": "manca"}'),
