@@ -491,7 +491,7 @@ export class Todo {
     const piede = lista ? this.lista.piede(t) : null;
     const scelta = this.piedeScelta(t);
     let corpo;
-    if (!this.progetto) corpo = lista ? null : this.vuoto(t, "Apri un progetto a sinistra: qui vedi cosa c'è da fare e chi lo fa.");
+    if (!this.progetto) corpo = lista ? null : this.vuoto(t, "Apri un progetto: qui vedi cosa c'è da fare e chi lo fa.");
     else if (this.errore) corpo = div().id("todo-errore").px(MARGINE + SPAZIO.m).py(SPAZIO.m + 2)
       .child(nonLetto(t, "todo-riprova", "Non riesco a leggere i todo adesso.", (_e, cx) => { this.errore = null; cx.notify(); this.carica(cx); }, this.errore));
     else if (!this.vista) corpo = this.vuoto(t, "Leggo i todo…");

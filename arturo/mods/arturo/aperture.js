@@ -813,7 +813,8 @@ export async function nasciSu(macchina, prompt, progetto, nomeScheda = null, cop
         progetto, questa: macchina === "qui", host: macchina, attach: nata.attach };
       nate.set(chiaveSessione(s), { s, da: Date.now() });
       if (dietro) {
-        notify({ title: "Richiesta partita", body: `${avvisoCompito(progetto ? nomeProgettoDi(progetto) : null, nomeMacchina(macchina))} Clicca per aprirla.`, level: "info",
+        // "zitta": chi l'ha chiesta (la riparazione di un'unione) lo dice già con un avviso suo
+        if (dietro !== "zitta") notify({ title: "Richiesta partita", body: `${avvisoCompito(progetto ? nomeProgettoDi(progetto) : null, nomeMacchina(macchina))} Clicca per aprirla.`, level: "info",
           ...alClic(s) });
         return { ok: true, id: nata.id };
       }

@@ -993,7 +993,7 @@ uscita = {"claude": cl, "sessioni": sessioni}
 # Il campo c'e solo dove l'hook esiste (#6217): senza hook nessuno giudica, e la riga Permessi non compare.
 if os.path.exists(os.path.join(radice, "hooks", "giudice-permessi.py")):
     uscita["giudice"] = "spento" if os.path.exists(os.path.join(radice, "cache", "giudice-spento")) else "acceso"
-# lo spazio libero della cartella home, in GB (7/12/2026: Amaltea piena rifiutava ogni hc exec)
+# lo spazio libero della cartella home, in GB (7/12/2026: una macchina piena rifiutava ogni hc exec)
 try:
     uscita["libero_gb"] = round(shutil.disk_usage(os.path.expanduser("~")).free / 1e9, 1)
 except OSError:
@@ -2213,7 +2213,7 @@ def dorme(nome):
 
 
 # Sotto questi GB liberi la sonda scrive l'avviso "disco" nel registro, al più una volta ogni DISCO_OGNI secondi
-# per macchina (7/12/2026: con 170 MB liberi Amaltea rispondeva "No space left on device" a ogni hc exec).
+# per macchina (7/12/2026: con 170 MB liberi una macchina rispondeva "No space left on device" a ogni hc exec).
 DISCO_MINIMO = 5
 DISCO_OGNI = 3600
 
@@ -2275,7 +2275,7 @@ def remoto(nome, codice, args=(), attesa=None, entro=None, entrata=None, nudo=No
     La linea persa (linea_persa) non segna la macchina come caduta: prima una sola linea rotta per un
     secondo la faceva leggere col tetto corto di FASI["dorme"] per FASI["riprova"] secondi, e via relay o
     alla riconnessione 2 s non bastano, così restava irraggiungibile 10 minuti (registro 1-7/12/2026, 145
-    episodi su Amaltea accesa). `riprova`: solo per le letture, che si possono ripetere; dopo la linea persa
+    episodi su una macchina accesa). `riprova`: solo per le letture, che si possono ripetere; dopo la linea persa
     aspetta PAUSA_LINEA e ripete una volta, nello stesso tetto. Se anche la seconda perde la linea, la
     macchina è caduta. Una nascita o un gesto non si ripetono mai. Un tempo scaduto la segna solo se muta()."""
     buono = memoria(nome).get("python")

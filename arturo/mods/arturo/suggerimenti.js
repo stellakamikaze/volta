@@ -51,8 +51,8 @@ export class Chiedi {
       .child(v_flex().gap(SPAZIO.s)
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Cosa posso chiedere"))
         .child(div().text_size(TESTO.corpo).text_color(t.muted).child("Un clic e la richiesta parte. Puoi anche scriverla con parole tue.")))
-      .child(v_flex().gap(SPAZIO.m + 2).children(coppie.map((c) => h_flex().gap(SPAZIO.m + 2).children(c.map((s) =>
-        div().flex_1().min_w(0).child(voce(t, s, false, chiudi)))))))
+      .child(v_flex().gap(SPAZIO.m + 2).children(coppie.map((c) => h_flex().items_stretch().gap(SPAZIO.m + 2).children(c.map((s) =>
+        v_flex().flex_1().min_w(0).child(voce(t, s, false, chiudi).flex_1()))))))
       .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Esc chiude"));
   }
 }

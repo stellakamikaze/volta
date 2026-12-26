@@ -265,7 +265,7 @@ export async function riparaUnione(perdente, vincitore, vista) {
     registra("ripara-unione", { perdente, vincitore, esito: "gia-provata" });
     return { errore: "Arturo ha già provato a ripararla nelle ultime sei ore: guarda la sua sessione prima di riprovare." };
   }
-  const n = await nasciSu("qui", testoRipara(perdente, vincitore, vista, c.chi, comandoArturo(c.arturo)), vincitore, `Ripara unione ${perdente}`.slice(0, 60), null, true);
+  const n = await nasciSu("qui", testoRipara(perdente, vincitore, vista, c.chi, comandoArturo(c.arturo)), vincitore, `Ripara unione ${perdente}`.slice(0, 60), null, "zitta");
   registra("ripara-unione", { perdente, vincitore, esito: n.ok ? "nata" : "errore", errore: n.errore, sid: n.id });
   if (!n.ok) return { errore: `La sessione che ripara non è nata: ${n.errore ?? "nessuna risposta"}.` };
   fatte[chiaveRipara(perdente, vincitore)] = Date.now();
