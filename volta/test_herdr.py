@@ -16343,7 +16343,7 @@ def hz175(repo: Path, casa: Path) -> str | None:
         ("main.js", ("compito: Compito,",)),
         # dal 10/12/2026 (HZ263) il Direttore non ha più "+ Compito": il compito nuovo parte da ⌘N
         ("aperture.js", ("return [sua ?? d, promptCompito({ ...x, slug: nome }), nome, null, null, !x.apri, false, x];",
-                     'return [d, promptCompito(x, sa((await config()).capacita, "tasks")), x.tipo === "nuovo" ? x.slug : null, null, null, !x.apri, false, x];',
+                     'return [d, promptCompito(x, sa((await config()).capacita, "tasks")), x.tipo === "nuovo" ? x.slug : null, x.scheda ?? null, null, !x.apri, false, x];',
                      "      if (dietro !== \"zitta\") notify({ title: \"Richiesta partita\"")),
         ("dati.js", ('compito_modello: c.compito_modello === "spento" ? "spento" : "acceso",',)),
         ("compito.js", ("run(comandoCompito(r, this.testo, apri));\n    this.chiudi();",

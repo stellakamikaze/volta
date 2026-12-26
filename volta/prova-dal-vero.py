@@ -2445,6 +2445,7 @@ def scenario_dove(b: Banco) -> None:
         if len(nata) != 1 or nata[0]["macchina"] != "qui" or nata[0]["progetto"] or guida not in nata[0]["prompt"] or not Path(guida).is_file():
             raise Errore("S21: attesa una sessione con la guida %s, trovate %s" % (guida, nata))
         b.aspetta(lambda: davanti(b.c) == nata[0]["id"], "davanti la scheda della sessione che collega il database", 45)
+        b.non_c_e("casa-tessere", tetto=5)   # le tessere, aperte da prima, la coprirebbero
         time.sleep(1)
     b.scatto("creato")
     try:
@@ -2606,7 +2607,7 @@ VELENI = (
     ("s21", "nuovoui.js", ', { keystroke: "escape", action: "np.esc", context: CONTESTO }]', "]", "a schermo: np-avviso"),
     ("s21", "nuovoui.js", "[...tastiPulsanti(CONTESTO), ", "[", "a schermo: "),
     ("s21", "nuovoui.js", ".w_full().min_h(0).p(", ".w_full().p(", "np-esempio"),
-    ("s21", "barra.js", 'else if (c === "collega-database") this.davanti', 'else if (c === "collega-database") this.lungo', "davanti la scheda della sessione"),
+    ("s21", "barra.js", 'else if (c === "collega-database") this.davanti', 'else if (c === "collega-database") this.lungo', "sparire: casa-tessere"),
     ("s21", "dovetaskui.js", "      this.vista = vistaDove(this.dove);\n", '      this.vista = "domanda";\n', "np-dove, np-cambia"),
     ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
     ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),
