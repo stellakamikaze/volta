@@ -1400,6 +1400,8 @@ HZ521 il ponte del microfono che si accende prima che `accendi` abbia finito res
      lancio finto): su un Mac carico `accendi` riscriveva "avvio" sopra, e la barra diceva "collego…" per sempre.
 HZ500 installa-herdr.sh con un arturo.json che non si legge (#7026, 25/12/2026): si ferma con la riga e la copia, senza
      traceback, e il file resta com'è; corretto, il rilancio tiene le voci della persona. Lo scrive volta_mod.py.
+HZ640 il popup di "Sposta tutto" non conta le sessioni di una macchina che non risponde (#7885, con node e i moduli veri): prima
+     ne offriva cinque, e dopo la conferma la barra diceva "Niente da spostare".
 HZ608 la testata dice lo stato con le parole e il colore della colonna, e il segno della scheda lo segue (#7862, 26/12/2026,
      con node, volta.js, vista e testata veri): una sessione ferma con una carta aperta, o con un errore, diceva
      "Aspetta un tuo comando" in alto e "Ti aspetta" a sinistra. Una che Herdr vede al lavoro resta al lavoro.
@@ -28738,7 +28740,29 @@ PROVE = {"HZ608": hz608, "HZ609": hz609, "HZ610": hz610, "HZ630": hz630, "HZ631"
 # --- revisione, Sposta, congedo, Cambia progetto (HZ640-HZ659)
 
 
-PROVE_MACCHINE: dict = {}
+PROVA_CONTO_VECCHIE = r"""
+import { spostabili, perSposta, contoTutto } from "./sposta.js";
+const s = (id, piu = {}) => ({ id, sessionId: `${id}-s`, host: "studio", macchina: "Studio", tipo: "background", stato: "ferma", nome: id, ...piu });
+const l = [s("a1", { vecchia: true }), s("a2", { vecchia: true }), s("a3"), s("a4", { host: "torre", stato: "lavora" })];
+const conto = (x) => [contoTutto(x.map(perSposta), "qui").n, spostabili(x, "qui").length];
+console.log(JSON.stringify({ miste: conto(l), spente: [contoTutto(l.slice(0, 2).map(perSposta), "qui").testo, spostabili(l.slice(0, 2), "qui").length] }));
+process.exit(0);
+"""
+
+
+def hz640(repo: Path, casa: Path) -> str | None:
+    """Il conto del popup di Sposta tutto è quello di chi si sposta davvero (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_CONTO_VECCHIE)
+    if d is None:
+        return motivo
+    if d["spente"] != ["niente da spostare", 0]:
+        return f"con tutte le sessioni su una macchina che non risponde il popup promette: {d['spente']}"
+    if d["miste"] != [2, 2]:
+        return f"il popup ne conta {d['miste'][0]}, la barra ne sposta {d['miste'][1]}"
+    return None
+
+
+PROVE_MACCHINE: dict = {"HZ640": hz640}
 
 
 # --- revisione, permessi, Direttore, destinatario (HZ660-HZ679)
@@ -31363,6 +31387,8 @@ VELENI = [
 # I veleni della revisione con Astra (#7885), un elenco per gruppo.
 
 VELENI += [  # macchine
+    ("HZ640", "shared/volta/mods/arturo/sessioni.js", ", ...(s.vecchia ? { vecchia: true } : {}) } : null);", " } : null);"),
+    ("HZ640", "shared/volta/mods/arturo/sessioni.js", "(s.vecchia ? { vecchia: true } : {}) } : null);", "{ vecchia: true } } : null);"),
 ]
 
 VELENI += [  # permessi
