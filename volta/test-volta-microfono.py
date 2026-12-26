@@ -1,7 +1,11 @@
 #!/usr/bin/env python3
-"""Banco di volta_microfono.sorgente: quale ingresso cattura il ponte. Esce 0 se è tutto verde.
+"""Banco di volta_microfono: quale ingresso cattura il ponte, e i tempi della barra tenuta. Esce 0 se è tutto verde.
 
   python3 volta/test-volta-microfono.py
+  python3 volta/test-volta-microfono.py --avvelena   # rompe i tempi uno alla volta: ogni veleno deve dare il suo rosso
+
+I tempi (ritmo, code, scadenze) si provano con un orologio finto, dentro questo processo: un Mac carico non li
+cambia (#7898). I processi veri provano solo ciò che succede e in che ordine, mai entro quanto.
 """
 import importlib.util
 import json
@@ -14,9 +18,53 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from salti_windows import dichiara  # noqa: E402
 
 QUI = Path(__file__).resolve().parent.parent
-spec = importlib.util.spec_from_file_location("volta_microfono", QUI / "arturo/mods/arturo/volta_microfono.py")
+SCRIPT_MIC = os.environ.get("VOLTA_MIC_SCRIPT") or str(QUI / "arturo/mods/arturo/volta_microfono.py")
+spec = importlib.util.spec_from_file_location("volta_microfono", SCRIPT_MIC)
 m = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
+
+# veleno: (nome, testo di prima, testo rotto, pezzo del rosso atteso)
+VELENI = [
+    ("gli spazi seguono le righe, non l'orologio", "                prossimo = max(prossimo + RIPETE, ora)\n    except",
+     "                prossimo = ora + 0.4\n    except", "gli spazi escono ogni 30 ms"),
+    ("gli spazi persi si recuperano di corsa", "prossimo = max(prossimo + RIPETE, ora)", "prossimo = prossimo + RIPETE",
+     "un ritardo non fa partire una raffica"),
+    ("lo zero non ferma gli spazi", '                    elif verbo == "0":\n                        notizia = 0.0\n', "",
+     "allo zero gli spazi smettono"),
+    ("senza notizie gli spazi continuano", "SENZA_NOTIZIE = 1.5", "SENZA_NOTIZIE = 9.5", "senza notizie gli spazi smettono"),
+    ("il silenzio perso si recupera di corsa", "prossimo = max(prossimo + PASSO, ora - PASSO)", "prossimo = prossimo + PASSO",
+     "a riposo solo zeri"),
+    ("il silenzio va a metà ritmo", "PASSO = 0.02 ", "PASSO = 0.04 ", "a riposo solo zeri"),
+    ("la cattura chiude subito, senza coda", "CODA = 0.4 ", "CODA = 0.0 ", "la cattura chiude dopo la coda"),
+    ("il rilascio perso tiene la cattura aperta", "SENZA_TASTO = 0.5 ", "SENZA_TASTO = 5.0 ", "rilascio perso"),
+    ("gli spazi partono prima dell'audio", "elif (audio or ora - self.primo >= self.ATTESA_AUDIO) and", "elif", "solo quando l'audio passa"),
+    ("con l'audio lento gli spazi non partono", "ATTESA_AUDIO = 1.5", "ATTESA_AUDIO = 50.0", "audio lento"),
+    ("al rilascio il ponte non dice zero", 'self.manda(b"0\\n")', "pass", "al rilascio il ponte dice zero"),
+]
+if sys.argv[1:] == ["--avvelena"]:
+    import subprocess
+    from concurrent.futures import ThreadPoolExecutor
+    if os.name == "nt":
+        dichiara("microfono, veleni", "i tempi della barra si provano solo sul Mac")
+        sys.exit(0)
+    sano = Path(SCRIPT_MIC).read_text(encoding="utf-8")
+
+    def avvelena(veleno: tuple) -> tuple:
+        nome, prima, dopo, atteso = veleno
+        if sano.count(prima) != 1:
+            return nome, "SENZA TESTO (%d volte)" % sano.count(prima)
+        with tempfile.TemporaryDirectory(dir="/tmp") as d:
+            copia = Path(d) / "volta_microfono.py"
+            copia.write_text(sano.replace(prima, dopo), encoding="utf-8")
+            r = subprocess.run([sys.executable, __file__, "--orologio"], capture_output=True, text=True, timeout=60,
+                               env=dict(os.environ, VOLTA_MIC_SCRIPT=str(copia)))
+        preso = r.returncode == 1 and any(x.startswith("ROSSO") and atteso in x for x in r.stdout.splitlines())
+        return nome, "" if preso else "NON ATTACCA: %s" % (r.stdout + r.stderr)[-300:]
+    with ThreadPoolExecutor(4) as e:
+        esiti = list(e.map(avvelena, VELENI))
+    for nome, male in esiti:
+        print("veleno %s: %s" % (nome, male or "preso"))
+    sys.exit(1 if any(male for _, male in esiti) else 0)
 
 BOSE = {"uid": "bose", "nome": "Bose Revolve+ II SoundLink", "trasporto": "blue"}
 AIR = {"uid": "air", "nome": "Microfono MacBook Air", "trasporto": "bltn"}
@@ -84,6 +132,7 @@ import array
 import math
 import random
 import subprocess
+import time
 
 
 def stanza(secondi: float, ampiezza: int = 40, seme: int = 1) -> bytes:
@@ -138,6 +187,253 @@ if os.name == "nt":  # niente SIGHUP, fcntl e /bin/sh: `ricevi` e `ponte` girano
     print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA), rossi))
     sys.exit(1 if rossi else 0)
 
+# I tempi della barra tenuta con un orologio finto (#7898, 26/12/2026). `barra` e `ponte` girano qui dentro: il
+# tempo passa solo quando aspettano in select, quindi un Mac carico non cambia l'esito. `ritardo` finge il Mac
+# carico: un risveglio su cinque arriva tardi di tanto, con la lista dei pronti di prima, come dopo una pausa vera.
+import contextlib
+import io
+import types
+INIZIO = 1000.0
+
+
+class Mondo:
+    """L'orologio, select e i descrittori finti di un giro. `arrivi`: [(secondi dall'inizio, byte)] in ordine."""
+    COMANDO, AUDIO, VERSO, BARRA, CORE = 0, 50, 51, 52, 53
+
+    def __init__(self, arrivi: list, dura: float, ritardo: float = 0.0, audio_dopo: float = 0.2):
+        self.ora, self.giri, self.ritardo, self.audio_dopo = INIZIO, 0, ritardo, audio_dopo
+        self.arrivi, self.fine, self.ferma = [(INIZIO + t, b) for t, b in arrivi], INIZIO + dura, None
+        self.dato = None        # quando la cattura ha il prossimo pezzo, None se è chiusa
+        self.usciti = []        # (secondi dall'inizio, chi, dati)
+        self.muro = time.time()
+
+    def segna(self, chi: str, dati=b"") -> None:
+        self.usciti.append((self.ora - INIZIO, chi, dati))
+
+    def di(self, chi: str) -> list:
+        return [(t, d) for t, c, d in self.usciti if c == chi]
+
+    # time
+    def monotonic(self) -> float:
+        return self.ora
+
+    def time(self) -> float:
+        return self.muro + self.ora - INIZIO
+
+    def sleep(self, s: float) -> None:
+        self.ora += s
+
+    # select
+    def select(self, letti, scritti, _, attesa=None) -> tuple:
+        if scritti:
+            return [], scritti, []
+        self.giri += 1
+        assert self.giri < 200000, "il giro non finisce"
+        prossimi = [self.fine] + [a[0] for a in self.arrivi[:1]] + ([self.dato] if self.dato and self.AUDIO in letti else [])
+        self.ora = max(self.ora, min(prossimi + ([self.ora + attesa] if attesa is not None else [])))
+        pronti = [x for x in letti if (x == self.AUDIO and self.dato and self.dato <= self.ora)
+                  or (x in (self.COMANDO, self) and (self.ora >= self.fine or (self.arrivi and self.arrivi[0][0] <= self.ora)))]
+        if self.giri % 5 == 0:
+            self.ora += self.ritardo
+        if self.ora >= self.fine and self.ferma:
+            self.ferma()
+        return pronti, [], []
+
+    # il socket della barra: `ponte` lo legge finché è vuoto
+    def recv(self, _: int) -> bytes:
+        if self.arrivi and self.arrivi[0][0] <= self.ora:
+            return self.arrivi.pop(0)[1]
+        raise BlockingIOError
+
+    def close(self) -> None:
+        pass
+
+    # os
+    def read(self, fd: int, _: int) -> bytes:
+        if fd == self.AUDIO:
+            if not self.dato or self.dato > self.ora:
+                raise BlockingIOError
+            self.dato = self.ora + 0.01
+            self.segna("audio")
+            return b"\x11\x22" * 160
+        fuori = b""
+        while self.arrivi and self.arrivi[0][0] <= self.ora:
+            fuori += self.arrivi.pop(0)[1]
+        return fuori
+
+    def write(self, fd: int, dati: bytes) -> int:
+        self.segna({self.VERSO: "verso", self.BARRA: "barra"}[fd], bytes(dati))
+        return len(dati)
+
+    def popen(self, argv: list, **_):
+        return Processo(self, argv[0])
+
+
+class Tubo(list):
+    """L'entrata o l'uscita di un processo finto: le righe che dà, e il suo descrittore."""
+    def __init__(self, fd: int, righe=()):
+        super().__init__(righe)
+        self.fileno = lambda: fd
+
+    def close(self) -> None:
+        pass
+
+
+class Processo:
+    def __init__(self, mondo: Mondo, chi: str):
+        self.mondo, self.chi, self.vivo = mondo, chi, True
+        self.stdin = Tubo({"ricevi": mondo.VERSO, "barra": mondo.BARRA}.get(chi, -1))
+        self.stdout = Tubo(mondo.AUDIO, [b'{"esito": "attivo"}\n'] if chi != "cattura" else [])
+        if chi == "cattura":
+            mondo.segna("apre")
+            mondo.dato = mondo.ora + mondo.audio_dopo
+
+    def poll(self):
+        return None if self.vivo else 0
+
+    def terminate(self) -> None:
+        if self.chi == "cattura" and self.vivo:
+            self.mondo.segna("chiude", m.file_pronto().exists())
+            self.mondo.dato = None
+        self.vivo = False
+    kill = terminate
+
+    def wait(self, timeout=None) -> int:
+        self.vivo = False
+        return 0
+
+
+class Sopra:
+    """Un modulo vero con sopra i pezzi finti."""
+    def __init__(self, vero, **finti):
+        self.__dict__.update(finti, vero=vero)
+
+    def __getattr__(self, nome: str):
+        return getattr(self.vero, nome)
+
+
+class CoreFinto:
+    """Il core visto da `barra`: si aggancia sempre, e segna i frame con l'ora finta."""
+    mondo = None
+
+    def __init__(self, _):
+        self.p = types.SimpleNamespace(kill=lambda: None)
+
+    def fd(self) -> int:
+        return Mondo.CORE
+
+    def aggancia(self, terminale: str) -> tuple:
+        self.mondo.segna("aggancia", terminale)
+        return 7, m.AUTOMATICO
+
+    def frame(self, canale: int, tipo: int, dati: bytes) -> None:
+        self.mondo.segna("chiude" if tipo == m.CHIUDE else "spazio", dati)
+
+
+def gira(mondo: Mondo, cosa) -> int:
+    """Esegue `cosa` (cmd_barra o cmd_ponte) nel mondo finto, e rimette i moduli veri."""
+    veri = {n: getattr(m, n) for n in ("time", "select", "os", "subprocess", "signal", "threading", "Core", "apri_comando")}
+    m.time = Sopra(veri["time"], monotonic=mondo.monotonic, time=mondo.time, sleep=mondo.sleep)
+    m.select = types.SimpleNamespace(select=mondo.select)
+    m.os = Sopra(veri["os"], read=mondo.read, write=mondo.write, set_blocking=lambda *_: None)
+    m.subprocess = Sopra(veri["subprocess"], Popen=mondo.popen)
+    m.signal = Sopra(veri["signal"], signal=lambda _, f: setattr(mondo, "ferma", f))
+    # chi ascolta un processo finto finisce subito: in un thread vero scriverebbe nella cartella mentre sparisce
+    m.threading = types.SimpleNamespace(Thread=lambda target, daemon: types.SimpleNamespace(start=target))
+    m.Core, CoreFinto.mondo, m.apri_comando = CoreFinto, mondo, lambda: (mondo, -1)
+    try:
+        with contextlib.redirect_stdout(io.StringIO()):
+            return cosa()
+    finally:
+        for n, v in veri.items():
+            setattr(m, n, v)
+
+
+TEMPI = []
+UN_PELO = 1e-6      # le somme di 0,03 e 0,02 non tornano esatte
+for ritardo in (0.0, 0.08, 0.25):
+    dove = "risvegli in ritardo di %d ms" % (1000 * ritardo)
+    # le righe arrivano come da una rete che trema: una, poi niente per 400 ms, poi tre insieme
+    w = Mondo([(0, b"1 ../altro\n1\n0\n"), (0.1, b"1 t21\n"), (0.5, b"1 t21\n1 t21\n1 t21\n"), (0.9, b"1 t21\n"), (1.1, b"0\n")], 5, ritardo)
+    rc = gira(w, m.cmd_barra)
+    ore = [t for t, _ in w.di("spazio")]
+    buco = max([b - a for a, b in zip(ore, ore[1:])] or [9])
+    # il giro giusto: 1 s a barra tenuta, uno spazio ogni 30 ms, 34 in tutto
+    TEMPI.append(("gli spazi escono ogni 30 ms anche con le righe a gruppi, %s (%d, buco massimo %.0f ms)" % (dove, len(ore), 1000 * buco),
+                  bool(ore) and buco <= m.RIPETE + ritardo + UN_PELO and (ritardo or len(ore) in (33, 34))))
+    TEMPI.append(("un ritardo non fa partire una raffica, %s" % dove, len(ore) <= 34 and max([ore.count(t) for t in ore] or [9]) <= 2))
+    chiude = [t for t, _ in w.di("chiude")]
+    TEMPI.append(("allo zero gli spazi smettono e il canale si chiude, %s (%s)" % (dove, chiude),
+                  len(chiude) == 1 and 1.1 - UN_PELO <= chiude[0] <= 1.1 + ritardo + UN_PELO and max(ore or [9]) <= chiude[0]))
+    TEMPI.append(("un terminale scritto male non si tocca, %s" % dove, [d for _, d in w.di("aggancia")] == ["t21"]))
+    TEMPI.append(("chiuso il collegamento barra esce, %s" % dove, rc == 0))
+    w = Mondo([(0, b"1 t21\n")], 12, ritardo)
+    gira(w, m.cmd_barra)
+    ore, chiude = [t for t, _ in w.di("spazio")], [t for t, _ in w.di("chiude")]
+    TEMPI.append(("rilascio perso: senza notizie gli spazi smettono, %s (%s)" % (dove, chiude),
+                  bool(ore) and len(chiude) == 1 and 1.5 - UN_PELO <= chiude[0] <= 1.5 + m.RIPETE + 2 * ritardo + UN_PELO and ore[-1] <= chiude[0]))
+
+    def ponte_finto(arrivi: list, dura: float, audio_dopo: float = 0.2) -> tuple:
+        """Un giro di `ponte` nel mondo finto: (mondo, esito, resta microfono.pronto)."""
+        w = Mondo(arrivi, dura, ritardo, audio_dopo)
+        with tempfile.TemporaryDirectory() as d:
+            finti = {"VOLTA_CACHE": d, "VOLTA_MIC_CATTURA": '["cattura"]', "VOLTA_MIC_SSH": '["ricevi"]', "VOLTA_MIC_SSH_BARRA": '["barra"]'}
+            prima = {k: os.environ.get(k) for k in finti}
+            os.environ.update(finti)
+            try:
+                (Path(d) / "microfono-rinnovo").write_text("x", encoding="utf-8")
+                rc = gira(w, lambda: m.cmd_ponte("finto"))
+                return w, rc, m.file_pronto().exists()
+            finally:
+                for k, v in prima.items():
+                    os.environ.pop(k) if v is None else os.environ.__setitem__(k, v)
+
+    def tenuta(da: float, a: float, msg: bytes) -> list:
+        """Le ripetizioni della barra, una ogni 30 ms."""
+        return [(da + i * 0.03, msg) for i in range(int((a - da) / 0.03) + 1)]
+
+    w, rc, _ = ponte_finto([], 4)
+    pezzi = w.di("verso")
+    byte = sum(len(b) for _, b in pezzi)
+    insieme = max([sum(1 for t, _ in pezzi if t == x) for x, _ in pezzi] or [99])
+    # 4 s di silenzio sono 128000 byte. Dopo un ritardo escono al massimo tre pezzi insieme: il resto si perde
+    TEMPI.append(("a riposo solo zeri a ritmo di tempo reale, senza raffiche, %s (%d byte, %d pezzi insieme)" % (dove, byte, insieme),
+                  rc == 0 and not any(b.strip(b"\0") for _, b in pezzi) and not w.di("apre") and insieme <= 3
+                  and byte <= 128000 + 2 * len(m.ZERI) and (ritardo or byte >= 128000 - 2 * len(m.ZERI))))
+
+    w, rc, resta = ponte_finto(tenuta(1, 3, b"1 t21") + [(3.02, b"0")], 6)
+    apre, chiude, audio = w.di("apre"), w.di("chiude"), w.di("audio")
+    TEMPI.append(("barra tenuta: la cattura parte una volta e crea microfono.pronto, %s" % dove,
+                  len(apre) == 1 and len(chiude) == 1 and chiude[0][1] is True and not resta))
+    TEMPI.append(("rilascio: la cattura chiude dopo la coda, %s (%s)" % (dove, chiude),
+                  bool(chiude) and 3.02 + m.CODA - UN_PELO <= chiude[0][0] <= 3.02 + 0.4 + 0.1 + 2 * ritardo + UN_PELO and m.CODA >= 0.2))
+    uno, zero = [t for t, d in w.di("barra") if d == b"1 t21\n"], [t for t, d in w.di("barra") if d == b"0\n"]
+    TEMPI.append(("gli spazi di là partono solo quando l'audio passa, %s" % dove, bool(uno and audio) and audio[0][0] <= uno[0] <= audio[0][0] + 0.1))
+    TEMPI.append(("il ponte ripete la barra prima che di là scadano le notizie, %s" % dove,
+                  len(uno) > 5 and max(b - a for a, b in zip(uno, uno[1:])) <= m.Ritmo.OGNI + 0.02 + 2 * ritardo + UN_PELO))
+    TEMPI.append(("al rilascio il ponte dice zero, %s (%s)" % (dove, zero),
+                  len(zero) == 1 and 3.02 - UN_PELO <= zero[0] <= 3.02 + 2 * ritardo + 0.1 and max(uno or [9]) <= zero[0]))
+
+    w, _, _ = ponte_finto(tenuta(1, 4, b"1 t21") + [(4.02, b"0")], 6, audio_dopo=2.5)
+    uno = [t for t, d in w.di("barra") if d == b"1 t21\n"]
+    TEMPI.append(("audio lento: gli spazi partono lo stesso dopo 1,5 s, %s (%s)" % (dove, uno[:1]),
+                  bool(uno) and 2.5 - UN_PELO <= uno[0] <= 2.5 + 0.1 + 2 * ritardo))
+
+    w, _, _ = ponte_finto(tenuta(1, 2, b"1 t21"), 8)
+    chiude, zero = w.di("chiude"), [t for t, d in w.di("barra") if d == b"0\n"]
+    TEMPI.append(("rilascio perso: senza ripetizioni la cattura chiude da sola e di là arriva lo zero, %s (%s, %s)" % (dove, chiude, zero),
+                  len(chiude) == 1 and 2.4 <= chiude[0][0] <= 2.6 + 0.1 + 2 * ritardo and len(zero) == 1 and zero[0] <= chiude[0][0] + UN_PELO))
+
+    w, _, _ = ponte_finto(tenuta(1, 2, b"1") + [(2.02, b"0")], 4)
+    TEMPI.append(("una Volta di prima (`1` senza terminale) non fa scrivere spazi di là, %s" % dove, len(w.di("apre")) == 1 and not w.di("barra")))
+for nome, ok in TEMPI:
+    if not ok:
+        rossi += 1
+        print("ROSSO orologio finto, %s" % nome)
+if sys.argv[1:] == ["--orologio"]:
+    print("%d casi, %d rossi" % (len(TEMPI), rossi))
+    sys.exit(1 if rossi else 0)
+
 # lo stesso dentro `ricevi`, con audio e uscita finti: il file scritto dall'uscita torna allineato e il log lo dice
 with tempfile.TemporaryDirectory() as d:
     d = Path(d)
@@ -146,7 +442,7 @@ with tempfile.TemporaryDirectory() as d:
     uscita = d / "uscita.pcm"
     env = dict(os.environ, VOLTA_CACHE=str(d / "cache"), VOLTA_MIC_AUDIO=str(audio_f), VOLTA_MIC_SILENZIO="3",
                VOLTA_MIC_SUONA=json.dumps(["/bin/sh", "-c", "cat > '%s'" % uscita]))
-    r = subprocess.run([sys.executable, str(QUI / "arturo/mods/arturo/volta_microfono.py"), "ricevi"],
+    r = subprocess.run([sys.executable, SCRIPT_MIC, "ricevi"],
                        input=b"\x07" + quieto, capture_output=True, env=env, timeout=30)
     registro = (d / "cache" / "microfono-ricevi.log")
     scritto = uscita.read_bytes() if uscita.exists() else b""
@@ -169,7 +465,7 @@ with tempfile.TemporaryDirectory() as d:
     env = dict(os.environ, VOLTA_CACHE=str(d / "cache"), VOLTA_MIC_AUDIO=str(audio_f), VOLTA_MIC_SILENZIO="3",
                VOLTA_MIC_SUONA=json.dumps(["/bin/sh", "-c", "cat > /dev/null"]))
     try:
-        r = subprocess.run([sys.executable, str(QUI / "arturo/mods/arturo/volta_microfono.py"), "ricevi"],
+        r = subprocess.run([sys.executable, SCRIPT_MIC, "ricevi"],
                            input=b"", capture_output=True, env=env, timeout=30)
     finally:
         os.close(primo)
@@ -191,15 +487,13 @@ with tempfile.TemporaryDirectory() as d:
         print("ROSSO rotazione dei registri: grande %s, .1 %s, piccolo %r" % (
             grande.exists(), Path(str(grande) + ".1").exists(), piccolo.read_bytes()[:12]))
     # accendi apre il registro passando da ruota
-    with open(QUI / "arturo/mods/arturo/volta_microfono.py", encoding="utf-8") as f:
+    with open(SCRIPT_MIC, encoding="utf-8") as f:
         sorgente_py = f.read()
     for registro in ("microfono.log", "microfono-ricevi.log"):
         if 'ruota(cache() / "%s")' % registro not in sorgente_py:
             rossi += 1
             print("ROSSO %s si apre senza ruota()" % registro)
 # #5335: fuori da macOS accendi risponde senza lanciare il ponte, e volta.js non lo chiama
-import contextlib
-import io
 vecchia = m.sys.platform
 with tempfile.TemporaryDirectory() as d:
     os.environ["VOLTA_CACHE"] = d
@@ -235,7 +529,6 @@ if 'if (window()?.platform !== "macos") {' not in giro or giro.index("platform")
     print("ROSSO volta.js lancia il ponte anche fuori da macOS")
 # #6757: il ponte manda silenzio e apre la cattura solo mentre Volta dice che la barra è tenuta
 import socket
-import time
 FINTA = ("import os, sys, time\nopen(sys.argv[1], 'a').write('%d\\n' % os.getpid())\ntime.sleep(0.2)\n"
          "while True:\n    sys.stdout.buffer.write(b'\\x11\\x22' * 160); sys.stdout.buffer.flush(); time.sleep(0.01)")
 
@@ -248,9 +541,10 @@ def vivo_pid(pid: int) -> bool:
         return False
 
 
-def aspetta(cosa, secondi: float) -> bool:
-    fino = time.time() + secondi
-    while time.time() < fino:
+def aspetta(cosa, secondi: float = 20) -> bool:
+    """Aspetta che `cosa` sia vera. Il tetto serve solo a non restare appesi: di suo il fatto arriva in meno di 2 s."""
+    fino = time.monotonic() + secondi
+    while time.monotonic() < fino:
         if cosa():
             return True
         time.sleep(0.02)
@@ -266,7 +560,7 @@ with tempfile.TemporaryDirectory(dir="/tmp") as d:
     env = dict(os.environ, VOLTA_CACHE=str(cache_p),
                VOLTA_MIC_CATTURA=json.dumps([sys.executable, "-c", FINTA, str(avvii)]),
                VOLTA_MIC_SSH=json.dumps(["/bin/sh", "-c", "cat > '%s'" % uscita]))
-    ponte = subprocess.Popen([sys.executable, str(QUI / "arturo/mods/arturo/volta_microfono.py"), "ponte", "finto"],
+    ponte = subprocess.Popen([sys.executable, SCRIPT_MIC, "ponte", "finto"],
                              env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     sock, pronto = cache_p / "microfono.sock", cache_p / "microfono.pronto"
@@ -277,48 +571,26 @@ with tempfile.TemporaryDirectory(dir="/tmp") as d:
         except OSError:
             pass
 
-    def tieni(secondi: float) -> None:
-        fino = time.time() + secondi
-        while time.time() < fino:
+    def tieni(basta) -> bool:
+        """Manda le ripetizioni della barra finché `basta()`."""
+        def una() -> bool:
             manda(b"1")
-            time.sleep(0.03)
+            return basta()
+        return aspetta(una)
 
     def pids() -> list:
         return [int(x) for x in avvii.read_text().split()] if avvii.exists() else []
     try:
-        PONTE.append(("il ponte apre il socket della barra", aspetta(sock.exists, 5)))
-        # il ritmo si misura dal primo byte arrivato (#6954, 1/12/2026): sul runner carico la ssh finta parte
-        # tardi, e un secondo contato dal socket dava 14720 byte di zeri, sotto la soglia, con il ponte giusto
-        aspetta(lambda: uscita.exists() and uscita.stat().st_size > 0, 5)
-        n0, t0 = (uscita.stat().st_size if uscita.exists() else 0), time.time()
-        # la finestra di un secondo si dorme a passi di 20 ms, come il ponte: se la macchina è carica i passi
-        # durano di più, e la soglia bassa scende di tanto (#7048, 2/12/2026). Col runner a carico 19 su 8
-        # core il ponte giusto dava 11-15 kB/s e il caso bloccava le PR di tutti. Il tetto alto non cambia:
-        # una raffica di recupero resta rossa.
-        passi = 0
-        while time.time() - t0 < 1:
-            time.sleep(0.02)
-            passi += 1
-        durata = max(time.time() - t0, 0.001)
-        lentezza = max(1.0, durata / passi / 0.02)
-        riposo = uscita.read_bytes() if uscita.exists() else b""
-        ritmo = (len(riposo) - n0) / durata
-        giusto = 16000 / lentezza < ritmo < 48000 and not riposo.strip(b"\0")
-        PONTE.append(("a riposo la cattura non gira", not pids() and not pronto.exists()))
-        PONTE.append(("a riposo escono solo zeri, a ritmo di tempo reale", giusto))
-        if not giusto:
-            print("DIAGNOSI #6954: riposo %d byte, %.0f byte/s dal primo, lentezza %.1f, non zeri %d, socket %s, stderr del ponte dopo"
-                  % (len(riposo), ritmo, lentezza, len(riposo.strip(b"\0")), sock.exists()))
-        tieni(0.6)
-        PONTE.append(("barra tenuta: la cattura parte una volta e crea microfono.pronto", len(pids()) == 1 and pronto.exists()))
+        PONTE.append(("il ponte apre il socket della barra", aspetta(sock.exists)))
+        PONTE.append(("a riposo il silenzio arriva di là", aspetta(lambda: uscita.exists() and uscita.stat().st_size >= 6400)))
+        PONTE.append(("a riposo escono solo zeri e la cattura non gira", not uscita.read_bytes().strip(b"\0") and not pids() and not pronto.exists()))
+        PONTE.append(("barra tenuta: la cattura parte e crea microfono.pronto", tieni(lambda: bool(pids()) and pronto.exists())))
         manda(b"0")
-        uno = pids()[0] if pids() else 0
-        PONTE.append(("rilascio: la cattura chiude dopo la coda", vivo_pid(uno) and aspetta(lambda: not vivo_pid(uno), 1.5)
-                      and not pronto.exists()))
-        tieni(0.4)
-        due = pids()[-1] if len(pids()) == 2 else 0
-        PONTE.append(("rilascio perso: senza ripetizioni la cattura chiude da sola", bool(due) and aspetta(lambda: not vivo_pid(due), 1.5)))
-        time.sleep(0.3)
+        PONTE.append(("rilascio: la cattura chiude", aspetta(lambda: not pronto.exists() and not any(vivo_pid(x) for x in pids()))))
+        prima = len(pids())
+        PONTE.append(("la barra tenuta di nuovo riapre la cattura", tieni(lambda: len(pids()) > prima and pronto.exists())))
+        PONTE.append(("rilascio perso: senza ripetizioni la cattura chiude da sola",
+                      aspetta(lambda: not pronto.exists() and not any(vivo_pid(x) for x in pids()))))
         tutto = uscita.read_bytes() if uscita.exists() else b""
         PONTE.append(("la voce arriva, e sempre a campioni interi", b"\x11\x22" in tutto and len(tutto) % 2 == 0
                       and all(i % 2 == 0 for i, c in enumerate(tutto) if c == 0x11)))
@@ -328,7 +600,7 @@ with tempfile.TemporaryDirectory(dir="/tmp") as d:
             ponte.wait(timeout=10)
         except subprocess.TimeoutExpired:
             ponte.kill()
-        if any(n.startswith("a riposo") for n, ok in PONTE if not ok):
+        if not all(ok for _, ok in PONTE):
             print("DIAGNOSI #6954: stderr del ponte: %s" % (ponte.stderr.read() or b"")[-1500:].decode("utf-8", "replace"))
         for p in pids():
             if vivo_pid(p):
@@ -365,7 +637,6 @@ while True:
     frame(0, 0, json.dumps({'id': d['id'], 'result': r}).encode())
     if d['method'] == 'terminal.attach': frame(7, 0, b'schermo')
 """
-SCRIPT_MIC = str(QUI / "arturo/mods/arturo/volta_microfono.py")
 RITMO = []
 
 
@@ -377,6 +648,11 @@ def frames(diario: Path) -> list:
 
 def spazi(diario: Path) -> list:
     return [(o, k) for o, k, b in frames(diario) if b == "20" and k in (0, 6)]
+
+
+def chiuso(diario: Path) -> bool:
+    """L'ultimo frame chiude il canale."""
+    return [k for _, k, _ in frames(diario)][-1:] == [2]
 
 
 def argv_core(diario: Path, *senza: str) -> str:
@@ -398,44 +674,38 @@ with tempfile.TemporaryDirectory(dir="/tmp") as d:
     p = barra(f)
     RITMO.append(("barra risponde attivo", json.loads(p.stdout.readline() or b"{}").get("esito") == "attivo"))
     scrivi(p, b"1 ../altro\n1\n0\n")
-    time.sleep(0.3)
-    RITMO.append(("un terminale scritto male non si tocca", not f.exists() or not f.read_text()))
-    # le righe arrivano come da una rete che trema: una, poi niente per 400 ms, poi tre insieme
-    for attesa, riga in ((0, b"1 t21\n"), (0.4, b"1 t21\n1 t21\n1 t21\n"), (0.4, b"1 t21\n"), (0.2, b"0\n")):
-        time.sleep(attesa)
-        scrivi(p, riga)
-    aspetta(lambda: any(k == 2 for _, k, _ in frames(f)), 3)
-    visti = spazi(f)
-    buchi = [b[0] - a[0] for a, b in zip(visti, visti[1:])]
-    RITMO.append(("gli spazi escono a ritmo anche con le righe a gruppi (%d, buco massimo %.0f ms)" % (len(visti), 1000 * max(buchi or [9])),
-                  len(visti) >= 12 and max(buchi) < 0.15))
-    RITMO.append(("spazi come input automatico, e l'aggancio ha la misura del terminale",
-                  {k for _, k in visti} == {6} and "terminal.attach t21 101" in f.read_text()))
-    time.sleep(0.2)
-    RITMO.append(("rilascio: gli spazi smettono e il canale si chiude", len(spazi(f)) == len(visti) and frames(f)[-1][1] == 2))
-    scrivi(p, b"1 t21\n")
-    chiusi = [k for _, k, _ in frames(f)].count(2)
-    RITMO.append(("rilascio perso: senza notizie gli spazi smettono", aspetta(lambda: len(spazi(f)) > len(visti), 2)
-                  and aspetta(lambda: [k for _, k, _ in frames(f)].count(2) > chiusi, 4)))
+
+    def riga_e_spazi() -> bool:
+        scrivi(p, b"1 t21\n")
+        return len(spazi(f)) >= 5
+    RITMO.append(("barra tenuta: gli spazi escono", aspetta(riga_e_spazi)))
+    scrivi(p, b"0\n")
+    RITMO.append(("rilascio: il canale si chiude", aspetta(lambda: chiuso(f))))
     p.stdin.close()
     try:
-        RITMO.append(("chiuso il collegamento barra esce", p.wait(timeout=5) == 0))
+        RITMO.append(("chiuso il collegamento barra esce", p.wait(timeout=20) == 0))
     except subprocess.TimeoutExpired:
         p.kill()
         RITMO.append(("chiuso il collegamento barra esce", False))
+    # `barra` è uscita: il diario non cresce più
+    RITMO.append(("dopo il rilascio non esce più niente", chiuso(f)))
+    RITMO.append(("spazi come input automatico, e l'aggancio ha la misura del terminale",
+                  {k for _, k in spazi(f)} == {6} and "terminal.attach t21 101" in f.read_text()))
+    RITMO.append(("un terminale scritto male non si tocca",
+                  {r.split()[3] for r in f.read_text().splitlines() if " rpc " in r} == {"t21"}))
 
     f = d / "due"
     p = barra(f, "automatico")
     p.stdout.readline()
     scrivi(p, b"1 t21\n")
-    RITMO.append(("un core senza input automatico riceve tasti", aspetta(lambda: {k for _, k in spazi(f)} == {0}, 3)))
+    RITMO.append(("un core senza input automatico riceve tasti", aspetta(lambda: {k for _, k in spazi(f)} == {0})))
     p.kill()
 
     p = barra(d / "tre", "terminale")
     p.stdout.readline()
     scrivi(p, b"1 t21\n")
     try:
-        RITMO.append(("terminale che non si aggancia: barra esce, e le ripetizioni tornano a Volta", p.wait(timeout=5) == 1))
+        RITMO.append(("terminale che non si aggancia: barra esce, e le ripetizioni tornano a Volta", p.wait(timeout=20) == 1))
     except subprocess.TimeoutExpired:
         p.kill()
         RITMO.append(("terminale che non si aggancia: barra esce, e le ripetizioni tornano a Volta", False))
@@ -453,45 +723,30 @@ with tempfile.TemporaryDirectory(dir="/tmp") as d:
                                                                       sys.executable, SCRIPT_MIC, "barra"])))
     s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
 
-    def tieni_r(msg: bytes, secondi: float, basta=lambda: False) -> float:
-        """Manda `msg` come le ripetizioni, per `secondi` o finché `basta()`; torna l'ora in cui è nato
-        microfono.pronto (0 se mai). L'ora è quella del file: letta quando il ciclo se ne accorge, su un Mac
-        carico arriva dopo il primo spazio e il caso cade per niente."""
-        fino = time.monotonic() + secondi
-        while time.monotonic() < fino and not basta():
-            s.sendto(msg, str(cache_r / "microfono.sock"))
-            time.sleep(0.03)
-        try:
-            return pronto.stat().st_mtime - time.time() + time.monotonic()
-        except OSError:
-            return 0.0
+    def manda_r(msg: bytes) -> None:
+        s.sendto(msg, str(cache_r / "microfono.sock"))
+
+    def tieni_r(msg: bytes, basta) -> bool:
+        """Manda `msg` come le ripetizioni finché `basta()`."""
+        def una() -> bool:
+            manda_r(msg)
+            return basta()
+        return aspetta(una)
+
+    def ferme() -> bool:
+        return not pronto.exists() and not any(vivo_pid(int(x)) for x in (avvii.read_text() if avvii.exists() else "").split())
     try:
-        RITMO.append(("il ponte lancia barra e crea microfono.ritmo", aspetta(ritmo_f.exists, 10)))
-        tieni_r(b"1", 0.5)
-        s.sendto(b"0", str(cache_r / "microfono.sock"))
-        RITMO.append(("una Volta di prima (`1` senza terminale) non fa scrivere spazi di là", not spazi(f)))
-        # la cattura di prima è chiusa: se è lenta a partire microfono.pronto non c'è ancora, e la barra dopo la riuserebbe
-        time.sleep(0.6)   # CODA, 0,4 s, più il giro del ponte
-        aspetta(lambda: not pronto.exists() and not any(vivo_pid(int(x)) for x in (avvii.read_text() if avvii.exists() else "").split()), 5)
-        # la barra resta giù finché di là sono usciti cinque spazi: con un secondo fisso, sul Mac di GitHub gli
-        # avvii della cattura e di `hc connect` lo consumavano quasi tutto (25/12/2026)
-        inizio = time.monotonic()
-        audio_da = tieni_r(b"1 t21", 15, lambda: len(spazi(f)) >= 5 and pronto.exists())
-        s.sendto(b"0", str(cache_r / "microfono.sock"))
-        rilascio = time.monotonic()
-        aspetta(lambda: any(k == 2 for _, k, _ in frames(f)), 3)
-        visti = spazi(f)
-        # dopo ATTESA_AUDIO (1,5 s) gli spazi partono anche senza audio: una cattura più lenta di così non è un errore
-        primo = visti[0][0] - inizio if visti else -1
-        RITMO.append(("barra tenuta: gli spazi escono di là, e solo quando l'audio passa (attesi almeno 5 spazi, il primo dopo "
-                      "l'audio o dopo 1,5 s; avuti %d, il primo a %.2f s, l'audio a %.2f s)" % (len(visti), primo, audio_da - inizio if audio_da else -1),
-                      len(visti) >= 5 and bool(audio_da) and primo > min(audio_da - inizio, 1.5) - 0.02))
-        time.sleep(0.3)
-        # senza lo `0` si fermerebbero da soli, ma SENZA_NOTIZIE secondi dopo
-        RITMO.append(("al rilascio il ponte ferma gli spazi di là", bool(visti) and len(spazi(f)) == len(visti) and visti[-1][0] < rilascio + 1))
+        RITMO.append(("il ponte lancia barra e crea microfono.ritmo", aspetta(ritmo_f.exists)))
+        tieni_r(b"1", pronto.exists)
+        manda_r(b"0")
+        # la cattura di prima deve essere chiusa, o la barra dopo la riuserebbe
+        RITMO.append(("una Volta di prima (`1` senza terminale) non fa scrivere spazi di là", aspetta(ferme) and " rpc " not in f.read_text()))
+        RITMO.append(("barra tenuta: gli spazi escono di là", tieni_r(b"1 t21", lambda: len(spazi(f)) >= 5 and pronto.exists())))
+        manda_r(b"0")
+        RITMO.append(("al rilascio gli spazi di là si fermano e la cattura chiude", aspetta(ferme) and aspetta(lambda: chiuso(f))))
         os.kill(int(segno.read_text()), 9)
         RITMO.append(("barra morta: microfono.ritmo sparisce, e le ripetizioni tornano a Volta",
-                      aspetta(lambda: not ritmo_f.exists(), 3) and ponte.poll() is None))
+                      aspetta(lambda: not ritmo_f.exists()) and ponte.poll() is None))
     except (OSError, ValueError) as e:
         RITMO.append(("il giro intero: %s" % e, False))
     finally:
@@ -505,5 +760,5 @@ for nome, ok in RITMO:
     if not ok:
         rossi += 1
         print("ROSSO ritmo della barra, %s" % nome)
-print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA) + 2 + 4 + len(PONTE) + len(RITMO), rossi))
+print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA) + 2 + 4 + len(TEMPI) + len(PONTE) + len(RITMO), rossi))
 sys.exit(1 if rossi else 0)
