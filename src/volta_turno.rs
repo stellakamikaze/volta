@@ -57,6 +57,11 @@ fn cache_in(cache: Option<PathBuf>, app: Option<PathBuf>, home: &Path) -> PathBu
 }
 
 fn take_in(folder: &Path, pace: Pace) -> Result<Turn, String> {
+    take_with(folder, pace, std::thread::sleep)
+}
+
+/// `second_look`: the pause between the two looks at an old turn. A test waits there for the fact, not for the clock.
+fn take_with(folder: &Path, pace: Pace, second_look: impl Fn(Duration)) -> Result<Turn, String> {
     if let Some(cache) = folder.parent() {
         create_dir_all(cache).map_err(|e| e.to_string())?;
     }
@@ -67,7 +72,7 @@ fn take_in(folder: &Path, pace: Pace) -> Result<Turn, String> {
         }
         if stale(folder, pace.old) {
             // After a sleep of the Mac its owner renews it within a beat: look twice before taking it away.
-            std::thread::sleep(pace.beat.mul_f32(1.5));
+            second_look(pace.beat.mul_f32(1.5));
             if stale(folder, pace.old) {
                 let _ = remove_dir(folder);
                 continue;
@@ -136,7 +141,14 @@ mod tests {
         let folder = folder("vecchio");
         let slept = take_in(&folder, pace(0)).unwrap();
         age(&folder);
-        assert!(take_in(&folder, pace(50)).is_err(), "its owner is alive: it renews after the sleep");
+        // The pause lasts until the owner renews, however late a busy computer wakes it (#7865).
+        let renewed = |_| {
+            let limit = Instant::now() + Duration::from_secs(30);
+            while stale(&folder, pace(0).old) && Instant::now() < limit {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        };
+        assert!(take_with(&folder, pace(50), renewed).is_err(), "its owner is alive: it renews after the sleep");
         drop(slept);
         std::fs::create_dir_all(&folder).unwrap();
         age(&folder);
