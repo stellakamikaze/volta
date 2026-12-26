@@ -1416,6 +1416,8 @@ HZ683 una richiesta in fila nasce sulla macchina scelta quando è stata mandata 
      intanto "Nasce su" cambia o quella macchina sparisce dall'elenco.
 HZ684 la scelta per "Lavoraci con un piano" vale per il todo scelto, non per il suo numero (#7885, 26/12/2026, con node e todo.js vero): se il
      numero passa a un altro todo la scelta si toglie e un avviso lo dice; una rilettura uguale non la tocca.
+HZ685 la risposta scritta resta della sua nota (#7885, 26/12/2026, con node e notaui.js vero): cambiando nota il campo cambia con lei, e una
+     risposta partita non svuota quella che si scrive intanto in un'altra.
 """
 from __future__ import annotations
 
@@ -29040,12 +29042,94 @@ def hz684(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_RISPOSTE_NOTE = r"""
+import { G, cx, passa, trovaId } from "./finto.js";
+const { Nota } = await import("./notaui.js");
+const una = (id, x) => [id, JSON.stringify({ id, testo: `La nota ${id}`, tipo: "idea", stato: "aperta", numero: x, progetto: null, punto: { x: x * 100, y: 100 }, finestra: { larghezza: 1000, altezza: 800 }, quando: "2026-12-26T10:00:00Z" })];
+const disco = new Map([una("n1", 1), una("n2", 2)]);
+const scritte = [];
+let rotto = false;
+G.f.exec = async (_c, a) => (String(a[1]).includes("nota.json") ? { code: 0, stdout: JSON.stringify([...disco]), stderr: "" } : { code: 1, stdout: "", stderr: "" });
+G.f.writeTextFile = async (f, testo) => {
+  await cx.sleep(1000);
+  if (rotto) throw new Error("disco pieno");
+  const id = /\/(n\d)\/nota\.json$/.exec(f)?.[1];
+  if (!id) return;
+  scritte.push([id, JSON.parse(testo).filo.at(-1).testo, JSON.parse(testo).stato]);
+  disco.set(id, testo);
+};
+G.f.props = () => ({ overlay: 1, py: "python3" });
+const v = new Nota();
+v.init({}, cx);
+await passa(50);
+v.dim = { larghezza: 1000, altezza: 800 };
+const segno = (id) => trovaId(v.render(), `nota-segno-${id}`).__x.su.on_mouse_down({}, cx);
+const premi = (id) => trovaId(v.render(), id).__x.su.on_click({}, cx);
+const campo = () => v.risposta.value();
+const scrivi = (x) => { v.risposta.v = x; };
+const out = {};
+segno("n1"); scrivi("per la prima");
+segno("n2");
+out.seconda = campo();
+scrivi("per la seconda");
+segno("n1");
+out.tornata = campo();
+// la risposta alla prima parte, e intanto la persona torna alla seconda
+premi("nota-rispondi");
+await passa(100);
+segno("n2");
+await passa(3000);
+out.intanto = [campo(), v.aperta?.id];
+segno("n1");
+out.mandata = campo();
+// un clic fuori chiude la scheda, e una scrittura che cade non perde il testo
+scrivi("ancora una");
+rotto = true;
+premi("nota-rispondi");
+await passa(100);
+segno("n1");
+await passa(3000);
+segno("n1");
+out.caduta = campo();
+// Risolta sulla prima mentre la seconda è aperta: la scheda della seconda resta
+rotto = false;
+premi("nota-risolta");
+await passa(100);
+segno("n2");
+await passa(3000);
+out.risolta = [v.aperta?.id ?? null, campo()];
+out.scritte = scritte;
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz685(repo: Path, casa: Path) -> str | None:
+    """Una risposta non passa da una nota all'altra, e non si perde (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_RISPOSTE_NOTE)
+    if d is None:
+        return motivo
+    if d["seconda"] != "" or d["tornata"] != "per la prima":
+        return f"la risposta scritta per la nota 1 passa alla nota 2, o non torna: {d['seconda']!r}, {d['tornata']!r}"
+    if d["intanto"] != ["per la seconda", "n2"] or d["mandata"] != "":
+        return f"la risposta partita dalla nota 1 tocca il testo della nota 2, o resta nel campo: {d['intanto']}, {d['mandata']!r}"
+    if d["caduta"] != "ancora una":
+        return f"una risposta che non si è scritta si perde: {d['caduta']!r}"
+    if d["risolta"] != ["n2", "per la seconda"]:
+        return f"chiudere la nota 1 chiude anche la scheda della nota 2, o ne perde il testo: {d['risolta']}"
+    if d["scritte"] != [["n1", "per la prima", "aperta"], ["n1", "ancora una", "risolta"]]:
+        return f"le risposte non finiscono nella loro nota: {d['scritte']}"
+    return None
+
+
 PROVE_DIALOGHI: dict = {
     "HZ680": hz680,
     "HZ681": hz681,
     "HZ682": hz682,
     "HZ683": hz683,
     "HZ684": hz684,
+    "HZ685": hz685,
 }
 
 
@@ -31675,6 +31759,9 @@ VELENI += [  # dialoghi
     ("HZ683", "shared/volta/mods/arturo/aperture.js", 'compitiInFila.push({ ...x, macchina: dove() });', 'compitiInFila.push(x);'),
     ("HZ684", "shared/volta/mods/arturo/todo.js", '    for (const x of cambiati) scelti.delete(x.id);\n', ''),
     ("HZ684", "shared/volta/mods/arturo/todo.js", '    if (cambiati.length === 1) notify({', '    if (false) notify({'),
+    ("HZ685", "shared/volta/mods/arturo/notaui.js", '    this.risposta.set_value((n && this.bozze[n.id]) ?? "");\n', ''),
+    ("HZ685", "shared/volta/mods/arturo/notaui.js", 'if (davanti && this.risposta.value() === testo) this.risposta', 'if (true) this.risposta'),
+    ("HZ685", "shared/volta/mods/arturo/notaui.js", 'if (che !== "rispondi" && davanti) this.mostra(null);', 'if (che !== "rispondi") this.mostra(null);'),
 ]
 
 VELENI += [  # python
