@@ -3190,7 +3190,7 @@ CLAUDE_FUORI_PATH = CLAUDE_FUORI_PATH.replace("#CLAUDE#", CERCA_CLAUDE.strip())
 # Il controllo fresco prima dei gesti forti (#5636, 14/11/2026): Volta decide stop, rm e respawn da un
 # elenco vecchio fino a 90 secondi. Questo script gira sulla macchina della sessione, nella stessa chiamata
 # del gesto: rilegge claude agents --json --all e i processi `claude attach <id>`, poi lancia claude col
-# gesto oppure rifiuta. Argomenti: REGOLA VERBO ID. Le regole:
+# gesto oppure rifiuta. Argomenti: REGOLA VERBO ID [SECONDI]. Le regole:
 #   rm       solo se la sessione non gira (stopped, done, failed, crashed, senza pid) e nessuno la aggancia;
 #   respawn  solo se è in errore (failed, crashed) o stopped: mai una sessione che lavora o è accesa;
 #   congedo  (lo stop del congedo) solo se nessuna scheda la aggancia ancora;
@@ -3207,6 +3207,7 @@ fine = ".exe" if os.name == "nt" else ""
 #CLAUDE#
 #ELENCO#
 regola, verbo, sid = sys.argv[1:4]
+FINE = time.monotonic() + float(sys.argv[4]) if len(sys.argv) > 4 else None
 cl = trova_claude()
 if not os.path.exists(cl):
     sys.stderr.write("Claude Code non c'è su questa macchina\n"); raise SystemExit(127)
@@ -3420,7 +3421,15 @@ else:
     no("regola sconosciuta: %s" % regola)
 if verbo == "prova":  # solo il controllo, per il /fine scritto nella sessione viva (#7417)
     raise SystemExit(0)
-rc = subprocess.call([cl, verbo, sid], stdin=subprocess.DEVNULL)
+# Il gesto finisce entro il tempo di chi l'ha chiesto (#7885): lì scadeva solo questo Python, e claude rm andava avanti da
+# solo dopo che Volta l'aveva dato per fallito.
+t = None if FINE is None else FINE - time.monotonic()
+try:
+    if t is not None and t < 0.5:
+        raise subprocess.TimeoutExpired(verbo, 0)
+    rc = subprocess.run([cl, verbo, sid], stdin=subprocess.DEVNULL, timeout=t).returncode
+except subprocess.TimeoutExpired:
+    sys.stderr.write("claude %s non ha finito in tempo\n" % verbo); raise SystemExit(1)
 # Dopo claude stop l'elenco toglie subito il pid, ma il processo vive ancora circa un secondo (2.1.352): una ripresa in
 # quel momento trova la sessione "already running" e ne crea una copia (#7651, 18/12/2026). Si torna a processo finito.
 def finito(p, entro=USCITA_S):
@@ -3508,12 +3517,16 @@ def azione(nome, verbo, sid, congedo=False, regola=None):
         if s.get("errore"):
             return {"errore": "il servizio di Claude non parte su %s: %s" % (chi(nome), s["errore"])}
     try:
+        # i secondi che PRIMA ha: meno di quelli di chi la lancia (di là hc exec se ne tiene fino a sei, remoto()), così
+        # claude finisce sempre prima (#7885)
+        tempo = min(ATTESA_AZIONE, int(ATTESA_AZIONE if resta_al_comando() is None else resta_al_comando()))
         if qui and regola:
-            rc, out, err = lancia([sys.executable, "-c", PRIMA, regola, verbo, sid], timeout=ATTESA_AZIONE)
+            rc, out, err = lancia([sys.executable, "-c", PRIMA, regola, verbo, sid, str(tempo - 2)], timeout=ATTESA_AZIONE)
         elif qui:
             rc, out, err = lancia([trova_claude(), verbo, sid], timeout=ATTESA_AZIONE)
         else:
-            rc, out, err = claude_remoto(nome, [verbo, sid], time.monotonic() + ATTESA_AZIONE, regola)
+            rc, out, err = claude_remoto(nome, [verbo, sid] + ([str(tempo - 8 if tempo >= 30 else tempo - 4)] if regola else []),
+                                          time.monotonic() + ATTESA_AZIONE, regola)
     except NonRisponde as e:
         return {"errore": str(e)[:200], "irraggiungibile": True}
     except (OSError, subprocess.SubprocessError) as e:

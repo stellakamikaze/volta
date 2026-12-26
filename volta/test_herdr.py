@@ -1413,6 +1413,9 @@ HZ643 se /fine non parte, lo stop di recupero guarda gli agganci come gli altri 
 HZ644 uno stop che fallisce ogni volta non nasconde per sempre una sessione viva (#7885), con node e la Volta vera: al terzo
      errore il congedo finisce, la sessione torna nell'elenco e l'avviso porta il motivo. Uno stop riuscito al secondo
      tentativo chiude come prima, e una macchina che non risponde non consuma i tentativi.
+HZ645 un comando di Claude non sopravvive al tempo massimo del gesto (#7885), con volta_sonda.py vera e un claude finto lento:
+     scaduto il tempo il gesto dà errore e il comando è finito anche lui. Prima moriva solo il Python in
+     mezzo, e Elimina riusciva dopo che Volta l'aveva detta fallita. In tempo passa come prima, qui e su un'altra macchina.
 HZ608 la testata dice lo stato con le parole e il colore della colonna, e il segno della scheda lo segue (#7862, 26/12/2026,
      con node, volta.js, vista e testata veri): una sessione ferma con una carta aperta, o con un errore, diceva
      "Aspetta un tuo comando" in alto e "Ti aspetta" a sinistra. Una che Herdr vede al lavoro resta al lavoro.
@@ -4203,7 +4206,7 @@ def hz41(repo: Path, casa: Path) -> str | None:
     # dal 14/11 sempre da Python, che porta il controllo fresco prima del gesto (PRIMA, #5636)
     rc, d, ch = lancia("azione", "Mac", "respawn", "ffff1111")
     gesti = [c[3] for c in ch if c[:2] == ["exec", "--on"] and c[-1] != "remoto"]
-    if rc != 0 or d.get("ok") is not True or gesti != ["python3"] or ch[-1][-3:] != ["respawn", "respawn", "ffff1111"]:
+    if rc != 0 or d.get("ok") is not True or gesti != ["python3"] or ch[-1][-4:-1] != ["respawn", "respawn", "ffff1111"]:
         return f"Riavvia sul Mac senza claude nel PATH di hc exec: rc {rc}, {d}, {ch}"
     # Un Mac col file del LaunchAgent ma senza il servizio caricato (rev-5/12 n.10): kickstart esce con
     # errore, e SERVIZIO va avanti come senza LaunchAgent invece di aspettare un servizio che non nasce
@@ -5012,7 +5015,7 @@ def hz53(repo: Path, casa: Path) -> str | None:
     if rc != 0 or d != {"ok": True, "riavviata": True} or not riavvii(ch):
         return f"apri --riavvia su Torre: rc {rc}, {d}, {riavvii(ch)}"
     # claude respawn passa dal controllo fresco (PRIMA, #5636): python3, e su Torre python
-    if riavvii(ch)[-1][3] != "python" or riavvii(ch)[-1][-3:] != ["respawn", "respawn", "ffff1111"] or ch.index(riavvii(ch)[0]) < ch.index(servizi(ch)[0]):
+    if riavvii(ch)[-1][3] != "python" or riavvii(ch)[-1][-4:-1] != ["respawn", "respawn", "ffff1111"] or ch.index(riavvii(ch)[0]) < ch.index(servizi(ch)[0]):
         return f"apri --riavvia non accende il servizio prima di claude respawn: {ch}"
     rc, d, ch = lancia("apri", "Rotto", "ffff1111", "--riavvia")
     if rc == 0 or "non si riavvia" not in d.get("errore", "") or riavvii(ch):
@@ -28774,7 +28777,7 @@ def hz640(repo: Path, casa: Path) -> str | None:
 
 
 # Un claude finto per i gesti sulle sessioni: `agents` stampa elenco.json, `--bg` accende la sessione, e ogni gesto resta in
-# gesti.txt. Con il file `lento` un gesto dura tre secondi e solo allora scrive in finiti.txt.
+# gesti.txt. Con il file `lento` un gesto dura i secondi scritti lì, e solo allora scrive in finiti.txt.
 CLAUDE_GESTI = r"""import json, os, sys, time
 casa = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 dove = lambda n: os.path.join(casa, n)
@@ -28793,7 +28796,7 @@ if a[:1] == ["--bg"]:
     open(dove("elenco.json"), "w", encoding="utf-8").write(json.dumps([dict(v[0], pid=7, status="busy")]))
     print("claude attach " + v[0]["id"])
 if os.path.exists(dove("lento")):
-    time.sleep(3)
+    time.sleep(float(open(dove("lento")).read()))
     open(dove("finiti.txt"), "a", encoding="utf-8").write(a[0] + "\n")
 """
 
@@ -28983,7 +28986,35 @@ def hz644(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_MACCHINE: dict = {"HZ640": hz640, "HZ641": hz641, "HZ642": hz642, "HZ643": hz643, "HZ644": hz644}
+def hz645(repo: Path, casa: Path) -> str | None:
+    """Il tempo massimo di rm, respawn e dello stop controllato vale anche per claude (#7885)."""
+    if os.name == "nt":
+        return None  # il claude finto passa da cmd.exe, che lì non porta con sé il figlio
+    argv = ["azione", "qui", "rm", "aaaa1111"]
+    d, g = gesto_finto(repo, casa, argv, {"state": "stopped"})
+    if not d.get("ok") or g != [["rm", "aaaa1111"]]:
+        return f"in tempo il gesto non passa più: {d}, {g}"
+    finiti = casa / "finiti.txt"
+    (casa / "lento").write_text("2", encoding="utf-8")
+    d, g = gesto_finto(repo, casa, ["--entro", "20", *argv], {"state": "stopped"})
+    if not d.get("ok") or not finiti.exists():
+        return f"un gesto di due secondi con venti di tempo non passa: {d}, {g}"
+    (casa / "lento").write_text("6", encoding="utf-8")
+    for nome in ("qui", "torre"):
+        # un hc finto che esegue il comando su questa macchina, come fa hc exec sull'altra
+        (casa / "hc.py").write_text("import subprocess, sys\na = sys.argv[1:]\nif a[0] != 'exec': sys.exit(2)\n"
+                                    "sys.exit(subprocess.call([sys.executable] + a[a.index('-c'):]))\n", encoding="utf-8")
+        d, g = gesto_finto(repo, casa, ["--entro", "6", "azione", nome, "rm", "aaaa1111"], {"state": "stopped"},
+                           VOLTA_HC=json.dumps([sys.executable, str(casa / "hc.py")]))
+        time.sleep(3)
+        if g != [["rm", "aaaa1111"]] or not d.get("errore"):
+            return f"il gesto scaduto non dà errore, o la prova non arriva a claude ({nome}): {d}, {g}"
+        if finiti.exists():
+            return f"il gesto è dato per fallito e claude lo finisce dopo ({nome}): {d}"
+    return None
+
+
+PROVE_MACCHINE: dict = {"HZ640": hz640, "HZ641": hz641, "HZ642": hz642, "HZ643": hz643, "HZ644": hz644, "HZ645": hz645}
 
 
 # --- revisione, permessi, Direttore, destinatario (HZ660-HZ679)
@@ -31625,6 +31656,9 @@ VELENI += [  # macchine
     ("HZ644", "shared/volta/mods/arturo/congedo.js", '} else if (stopNo >= CONGEDO_TENTATIVI) {', '} else if (stopNo) {'),
     ("HZ644", "shared/volta/mods/arturo/congedo.js", 'p.fai === "stop" && r?.errore && !r.irraggiungibile ?', 'p.fai === "stop" && r?.errore ?'),
     ("HZ644", "shared/volta/mods/arturo/congedo.js", '? (Number(c.stopNo) || 0) + 1 : 0;', '? (Number(c.stopNo) || 0) + 1 : Number(c.stopNo) || 0;'),
+    ("HZ645", "shared/volta/mods/arturo/volta_sonda.py", 'stdin=subprocess.DEVNULL, timeout=t).returncode', 'stdin=subprocess.DEVNULL).returncode'),
+    ("HZ645", "shared/volta/mods/arturo/volta_sonda.py", 'PRIMA, regola, verbo, sid, str(tempo - 2)]', 'PRIMA, regola, verbo, sid, "1"]'),
+    ("HZ645", "shared/volta/mods/arturo/volta_sonda.py", 'if tempo >= 30 else tempo - 4)', 'if tempo >= 30 else 60)'),
 ]
 
 VELENI += [  # permessi
