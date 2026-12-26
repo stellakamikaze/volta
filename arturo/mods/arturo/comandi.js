@@ -64,6 +64,8 @@ export function instrada(c) {
   // "nuovoprogetto": il dialogo Nuovo progetto della schermata Progetti (nuovoui.js). "rileggiprogetti": la barra
   // rilegge i progetti, dopo che il dialogo ne ha creato uno (22/11/2026).
   if (c === "nuovoprogetto") return { verbo: "nuovo-progetto", arg: null, lungo: false };
+  // "collegadatabase": la sessione che collega il database approvato in Nuovo progetto (collegaDatabase di aperture.js, #6982).
+  if (c === "collegadatabase") return { verbo: "collega-database", arg: null, lungo: true };
   if (c === "rileggiprogetti") return { verbo: "rileggi-progetti", arg: null, lungo: false };
   if (/^doppioniscarta-(?:[0-9a-f]{4})+-(?:[0-9a-f]{4})+$/.test(c)) return { verbo: "doppioni-scarta", arg: c, lungo: true };
   // "doppioniscartate": la revisione aperta già sull'elenco delle coppie scartate (prove senza tastiera, #6268).
@@ -196,7 +198,7 @@ const PARTI_USO = {
   sessione: ["nuova", "volta-nuova", "conversazione", "volta", "volta-giro", "volta-aspetta", "volta-chiudi", "volta-annulla", "volta-riprendi",
     "volta-menu", "volta-altro", "volta-cambia", "volta-gesto"],
   compito: ["compito", "compito-vai", "lavora-todo"],
-  progetti: ["apri", "progetto", "casa", "casa-chiudi", "nuovo-progetto", "rinomina-progetto", "titolo-progetto", "contesto", "menu-progetto"],
+  progetti: ["apri", "progetto", "casa", "casa-chiudi", "nuovo-progetto", "collega-database", "rinomina-progetto", "titolo-progetto", "contesto", "menu-progetto"],
   coda: ["coda", "coda-rispondi", "coda-riga", "coda-gesto", "giudice"],
   checklist: ["checklist"],
   note: ["nota", "note"],

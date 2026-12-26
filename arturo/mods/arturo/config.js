@@ -199,19 +199,20 @@ async function capacitaDi(radice, comando = []) {
     : (!/[\\/]/.test(ultimo) || await esiste(ultimo));
   // elimina e nuovo (22/11/2026): l'unione in Miscellanea e la scheda di un progetto nuovo, bin/elimina.py e
   // bin/nuovo_progetto.py. Un Arturo di prima unirebbe in Miscellanea anche la cartella del codice.
-  const [note, unisci, diArturo, elimina, nuovo, rinomina, dove] = await Promise.all([
+  const [note, unisci, diArturo, elimina, nuovo, rinomina, dove, collega] = await Promise.all([
     esiste(`${radice}/bin/note_finestra.py`), esiste(`${radice}/bin/unisci.py`),
     esiste(`${radice}/skills/tasks/SKILL.md`),
     esiste(`${radice}/bin/elimina.py`), esiste(`${radice}/bin/nuovo_progetto.py`), esiste(`${radice}/bin/rinomina.py`),
-    esiste(`${radice}/bin/dove_task.py`)]);
+    esiste(`${radice}/bin/dove_task.py`), esiste(`${radice}/bin/collega.py`)]);
   // la skill della persona si cerca solo se Arturo non ha la sua: la cartella di Claude si chiede a un Python (#7848)
   const sue = !diArturo && await esiste(`${await casaClaude(pythonDi(comando))}/skills/tasks/SKILL.md`);
   // rinomina (#6681): bin/rinomina.py, arturo progetti rinomina VECCHIO NUOVO
   // dove (#6982): bin/dove_task.py, arturo progetti dove, la scelta di dove tenere le cose da fare
-  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina, dove };
+  // collega (#6982): bin/collega.py, arturo collega, i todo in un database della persona con shared/collega-database.md
+  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina, dove, collega };
   // Senza la CLI si spengono i gesti che la chiamano. tasks resta: è la skill che Claude legge, non un comando.
   valore.arturo = cli;
-  if (!cli) for (const k of ["note", "unisci", "elimina", "nuovo", "rinomina", "dove"]) valore[k] = false;
+  if (!cli) for (const k of ["note", "unisci", "elimina", "nuovo", "rinomina", "dove", "collega"]) valore[k] = false;
   capacitaLetta = { chiave, quando: Date.now(), valore };
   return valore;
 }

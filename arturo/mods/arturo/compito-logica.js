@@ -158,3 +158,12 @@ export function promptCompito(x, conTasks = true) {
   if (x?.tipo === "nuovo") return `Progetto nuovo ${x.slug}: crea la scheda e la voce dei task (procedura Nuovo progetto di /tasks), poi esegui: ${x.testo}`;
   return String(x?.testo ?? "");
 }
+// La sessione che collega il database approvato in Nuovo progetto (#6982, collegaDatabase di aperture.js). La guida è quella
+// dell'Arturo in uso, e così il comando: chi ha Arturo come plugin non ha niente in ~/.claude/bin.
+export const SCHEDA_COLLEGA = "Collega il database";
+export function testoCollega(radice, python = "python3") {
+  const r = String(radice).replace(/\\/g, "/");
+  return `Collega i miei todo al database che uso già. Leggi per intero ${r}/shared/collega-database.md e segui i passi nell'ordine. `
+    + `Il comando di Arturo qui è ${python} "${r}/bin/arturo": usalo anche dove la guida ne scrive un altro. `
+    + "La descrizione e i campi che ho approvato in Nuovo progetto li stampa quel comando seguito da collega.";
+}

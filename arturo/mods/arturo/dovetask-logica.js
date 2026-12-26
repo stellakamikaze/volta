@@ -20,10 +20,11 @@ export function letturaDove(d) {
 // Cosa mostra il dialogo: "fonte" (un database già collegato: solo la riga), "riga" (scelta già fatta), "domanda", o null.
 export const vistaDove = (d) => (!d ? null : d.fonte ? "fonte" : d.scelta ? "riga" : "domanda");
 
-// La riga "I todo vanno in", con ciò che manca a un database descritto e non collegato.
-export function rigaDove(d) {
+// La riga "I todo vanno in", con ciò che manca a un database descritto e non collegato. `collega`: questo Arturo sa collegarlo.
+export function rigaDove(d, collega = false) {
   if (d.fonte) return { dove: d.fonte, nota: "" };
-  return { dove: "questo computer", nota: d.scelta === "database" ? `${nomeStrumento(d.strumento)} non è ancora collegato.` : "" };
+  return { dove: "questo computer", nota: d.scelta === "database"
+    ? `${nomeStrumento(d.strumento)} non è ancora collegato.${collega ? ' Per collegarlo scrivi ad Arturo "collega il mio database".' : ""}` : "" };
 }
 
 // "database" è il nome che dà volta_esempio.py quando la persona non lo dice.
@@ -62,12 +63,16 @@ export function daSalvare({ scelta, descrizione, esempio, approvato, prima }) {
 }
 
 // Cosa succede premendo Crea adesso, col database scelto. "" quando non c'è niente da dire.
-export function annuncio({ scelta, descrizione, esempio, approvato, prima }) {
+export function annuncio({ scelta, descrizione, esempio, approvato, prima, collega = false }) {
   if (scelta !== "database") return "";
+  if (approvato && esempio && collega) return `Bene. Dopo Crea si apre la sessione che collega ${inMezzo(esempio.strumento)}. Fino ad allora i todo restano su questo computer.`;
   if (approvato && esempio) return `Bene. Finché ${inMezzo(esempio.strumento)} non è collegato, i todo restano su questo computer.`;
   if (prima?.scelta === "database" && testo(descrizione) === prima.descrizione) return "";
   return `Se crei adesso, i todo restano su questo computer${testo(descrizione) ? ". La descrizione resta salvata: la riprendi con Cambia." : "."}`;
 }
+
+// A progetto creato, con un database approvato: la barra fa nascere la sessione che lo collega (collegaDatabase di aperture.js).
+export const COMANDO_COLLEGA = "arturo.collegadatabase";
 
 // "2026-12-31" → "31 dicembre", o "" se non è una data.
 export function giorno(iso) {

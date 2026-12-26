@@ -1,6 +1,6 @@
 // "Dove tieni le cose da fare?" dentro Nuovo progetto (#6982, 26/12/2026): la domanda esce una volta sola per persona, poi resta la
 // riga "I todo vanno in". Chi usa un database lo descrive a parole e vede tre todo inventati, col campo da cui verrebbe ogni
-// parte (volta_esempio.py). Nessuno legge il database: collegarlo è un passo a parte. I conti stanno in dovetask-logica.js.
+// parte (volta_esempio.py). Nessuno legge il database: lo collega, dopo Crea, una sessione (`daCollegare`). I conti stanno in dovetask-logica.js.
 // Serve `arturo progetti dove` (capacità `dove` di config.js): senza, il dialogo resta coi soli due campi.
 
 import { div } from "gpui-kit";
@@ -29,6 +29,8 @@ export class DoveTask {
     this.domanda = "";      // cosa manca alla descrizione, o perché l'esempio non c'è
     this.inVolo = null;     // la descrizione mandata, finché non torna
     this.esempi = 0;
+    this.collega = false;       // questo Arturo ha `arturo collega`
+    this.daCollegare = false;   // salvato un database appena approvato: a progetto creato parte la sessione che lo collega
     this.scroll = ScrollHandle.new();
     this.campo = TextareaState.new({ placeholder: "Una tabella Notion con titolo, cliente, scadenza e uno stato: da fare, in corso, finito" });
     this.campo.set_auto_grow(RIGHE_MIN, RIGHE_MAX);
@@ -39,6 +41,7 @@ export class DoveTask {
       const c = await config();
       if (!c.capacita.dove) return;
       this.py = c.python;
+      this.collega = Boolean(c.capacita.collega);
       const r = await arturo("progetti", ["dove", "--json"], "Arturo non dice dove vanno i todo.");
       this.dove = r.ok ? letturaDove(r.json) : null;
       this.vista = vistaDove(this.dove);
@@ -47,7 +50,7 @@ export class DoveTask {
   }
 
   testo() { return String(this.campo.value() ?? "").trim(); }
-  stato() { return { scelta: this.scelta, descrizione: this.testo(), esempio: this.esempio, approvato: this.approvato, prima: this.dove }; }
+  stato() { return { scelta: this.scelta, descrizione: this.testo(), esempio: this.esempio, approvato: this.approvato, prima: this.dove, collega: this.collega }; }
   // Qualcosa di scritto qui che Esc farebbe perdere.
   scritto() { return this.vista === "domanda" && this.scelta === "database" && this.testo() !== (this.dove?.descrizione ?? ""); }
 
@@ -104,6 +107,7 @@ export class DoveTask {
       const s = letturaSalva(r);
       if (!s.ok) return s;
       this.dove = s.dove;
+      this.daCollegare = this.collega && s.dove.scelta === "database";
     }
     // la scelta è fatta: se il progetto non nasce, il dialogo resta aperto con la riga
     this.uso = { azione: this.vista ?? "senza", ...(this.vista === "domanda" ? { tipo: this.scelta === "database" && !this.approvato && args ? "descritto" : this.scelta, righe: this.esempi } : {}) };
@@ -116,7 +120,7 @@ export class DoveTask {
     if (!this.vista) return null;
     const piccolo = (testo, colore = t.muted) => div().w_full().whitespace_normal().text_size(TESTO.etichetta).text_color(colore).child(testo);
     if (this.vista !== "domanda") {
-      const r = rigaDove(this.dove);
+      const r = rigaDove(this.dove, this.collega);
       return h_flex().id("np-dove").w_full().gap(SPAZIO.m).items_center()
         .child(v_flex().flex_1().min_w(0).gap(SPAZIO.xs)
           .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.foreground).child(`I todo vanno in: ${r.dove}`))

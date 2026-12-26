@@ -529,6 +529,11 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   prima. In una finestra bassa scorre il mezzo del dialogo (`min_h(0)` sulla radice), e Crea resta a schermo: Herdr taglia un
   dialogo oltre l'85% della finestra. Evento d'uso `nuovo progetto`: azione (domanda, riga, fonte, senza, non salvata), tipo
   (computer, database, descritto), righe (esempi chiesti). Banchi HZ710 e HZ711, scenario S21.
+- Dopo Crea con un database approvato si apre da sola la sessione "Collega il database" (26/12/2026, #6982): il dialogo lo
+  dice prima, e a progetto creato manda `arturo.collegadatabase` alla barra (`collegaDatabase` di `aperture.js`). Nasce su
+  questa macchina, davanti, nella fila di ⌘N, con la guida `shared/collega-database.md` e il comando dell'Arturo in uso.
+  Parte una volta per ogni sì sull'esempio: dal progetto dopo la riga dice di scrivere ad Arturo "collega il mio
+  database". Con un Arturo senza `bin/collega.py` non cambia niente. Banco HZ712, scenario S21.
 - Col Direttore o le tessere davanti il clic su una sessione, ⌘↓ e ⌘⇧↓ tornano al terminale (`scopriScheda` di `casa.js`,
   25/12/2026, #7829); Approva e Nega dal Direttore lo lasciano davanti. Banco HZ420, scenario S14.
 - Lavoraci che non arriva a nessuna sessione (un'altra nascita sulla stessa macchina, Claude che aspetta una risposta, il
