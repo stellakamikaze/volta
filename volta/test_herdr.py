@@ -1430,6 +1430,8 @@ HZ690 il menu Altro tiene il testo se la scrittura non riesce (#7885, 26/12/2026
      Fermo restano nel campo e si riprova con Invio; il menu si chiude solo quando Arturo ha scritto.
 HZ691 la checklist di /inizio prende i collegamenti ai todo appena letti (#7885, 26/12/2026, con node e checklist.js vero): dice "A te" su un todo
      di Arturo e Scarta lo scrive, senza perdere le scelte già fatte; un titolo cambiato nella lista del progetto toglie il gesto e tiene la nota.
+HZ692 riprovare una checklist non riassegna il lavoro (#7885, 26/12/2026, con node, checklist.js e dopoRisposta veri): "Ad Arturo" ricorda a chi
+     va, e al secondo Manda un todo già suo non si riscrive.
 """
 from __future__ import annotations
 
@@ -29505,6 +29507,57 @@ def hz691(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_CHECKLIST_RIPROVA = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Checklist } = await import("./checklist.js");
+const { dopoRisposta, decodifica } = await import("./sessioni.js");
+const aperti = [{ id: 1, chi: "tu", titolo: "Potare" }, { id: 2, chi: "io", titolo: "Seminare" }].map((x) => ({ progetto: "orto", stato: "da fare", quando: "oggi", ...x }));
+const scritte = [];
+G.f.exec = async (_c, a) => {
+  if (!a.includes("todo")) return { code: 1, stdout: "", stderr: "" };
+  const v = a.slice(a.indexOf("todo") + 1);
+  if (v[0] === "modifica") { scritte.push([v[1], v.at(-1)]); aperti.find((x) => String(x.id) === v[1]).chi = v.at(-1); return { code: 0, stdout: "ok" }; }
+  return { code: 0, stdout: JSON.stringify({ gruppi: ["tu", "io"].map((k) => ({ tipo: k, todo: aperti.filter((x) => x.chi === k) })), progetti: [] }) };
+};
+G.f.props = () => ({ overlay: 1, parte: "checklist", sessione: { chiave: "qui:aaaa1111", sessionId: "aaaa1111-s", titolo: "Giro", progetto: "orto", ripartenza: null } });
+const nuova = async () => { const c = new Checklist(); c.init({}, cx); await passa(1200); c.chiusi.clear(); return c; };
+const riga = (c, id) => c.lista.filoni.flatMap((f) => f.voci).find((v) => v.id === id).n;
+const premuto = (c, id) => testi(trovaId(c.render(cx), `ck-${riga(c, id)}`)).filter((x) => x.startsWith("Scelto"));
+const mandate = () => G.fatti.map(([x]) => /^arturo[.]coda-riga-.*-([0-9a-f]+)$/.exec(x)?.[1]).filter(Boolean).map(decodifica);
+const cade = (testo) => { const st = dopoRisposta({ bozze: G.shared["arturo.checklist.bozze"] }, "aaaa1111-s", { ok: false, errore: "sta scrivendo", testo }); G.shared["arturo.checklist.bozze"] = st.bozze; };
+let c = await nuova();
+for (const id of [1, 2]) c.gesto(riga(c, id), "chi", cx);
+c.manda(cx);
+await passa(100);
+const out = { prima: [[...scritte], mandate().at(-1)] };
+cade(mandate().at(-1));   // il messaggio non arriva, i todo sono già passati
+scritte.length = 0;
+c = await nuova();
+out.ripresa = [premuto(c, 1), premuto(c, 2)];
+c.manda(cx);
+await passa(100);
+out.dopo = [[...scritte], mandate().at(-1), aperti.map((x) => x.chi)];
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz692(repo: Path, casa: Path) -> str | None:
+    """Un secondo Manda non ridà il todo a chi lo aveva (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_CHECKLIST_RIPROVA)
+    if d is None:
+        return motivo
+    testo = "A Claude: #1 Potare. A me: #2 Seminare."
+    if sorted(d["prima"][0]) != [["1", "io"], ["2", "tu"]] or d["prima"][1] != testo:
+        return f"Ad Arturo e A te non passano i todo: {d['prima']}"
+    if d["dopo"][2] != ["io", "tu"] or d["dopo"][0]:
+        return f"riprovare la checklist rimette i todo a chi li aveva: {d['dopo']}"
+    if d["dopo"][1] != testo or d["ripresa"] != [["Scelto: Ad Arturo"], ["Scelto: A te"]]:
+        return f"la scelta ripresa dice il contrario di quella fatta: {d['ripresa']}, {d['dopo'][1]}"
+    return None
+
+
 PROVE_DIALOGHI: dict = {
     "HZ680": hz680,
     "HZ681": hz681,
@@ -29518,6 +29571,7 @@ PROVE_DIALOGHI: dict = {
     "HZ689": hz689,
     "HZ690": hz690,
     "HZ691": hz691,
+    "HZ692": hz692,
 }
 
 
@@ -32167,6 +32221,9 @@ VELENI += [  # dialoghi
     ("HZ691", "shared/volta/mods/arturo/checklist.js", 'if (k === this.chi && l && this.vista !== this.usata) { this.lista = l; cx.notify(); }', ''),
     ("HZ691", "shared/volta/mods/arturo/checklist.js", '${l.fonte === "progetto" ? `:${v.testo}` : ""}', ''),
     ("HZ691", "shared/volta/mods/arturo/sessioni.js", 'dopo.fonte === "progetto" && testo !== v.testo ? { ...x, spunta: false, gesto: null } : x;', 'x;'),
+    ("HZ692", "shared/volta/mods/arturo/azioni.js", 'const chi = scelte[v.n].a ?? (t.chi === "io" ? "tu" : "io");', 'const chi = t.chi === "io" ? "tu" : "io";'),
+    ("HZ692", "shared/volta/mods/arturo/checklist.js", 'gesto: p.gesto ?? null, a: p.a };', 'gesto: p.gesto ?? null };'),
+    ("HZ692", "shared/volta/mods/arturo/sessioni.js", 'export const versoGesto = (v, x) => x?.a ?? (', 'export const versoGesto = (v, x) => ('),
 ]
 
 VELENI += [  # python

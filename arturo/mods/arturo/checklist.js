@@ -27,7 +27,7 @@ import { ICONA, nonLetto } from "./comuni.js";
 import { annota } from "./registro.js";
 import { todo, todoDi } from "./dati.js";
 import { gestiChecklist } from "./azioni.js";
-import { listaChecklist, legaTodi, checklistVuota, riportaScelte, testoChecklist, nomeProgetto, etichettaGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
+import { listaChecklist, legaTodi, checklistVuota, riportaScelte, testoChecklist, nomeProgetto, etichettaGesto, versoGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
 import { comandoRiga } from "./coda-logica.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, colonnaNumero } from "./misure.js";
 
@@ -161,7 +161,7 @@ export class Checklist {
     if (!stessa) this.generale.set_value("");
     for (const v of l.filoni.flatMap((f) => f.voci)) {
       const p = resta[v.n];
-      this.scelte[v.n] = { spunta: Boolean(p?.spunta), gesto: p?.gesto ?? null };
+      this.scelte[v.n] = { spunta: Boolean(p?.spunta), gesto: p?.gesto ?? null, a: p?.a };
       if (p?.aperta) this.aperte.add(v.n);
       if (!this.campi[v.n]) {
         const x = InputState.new({ placeholder: "Nota per questa riga" });
@@ -255,6 +255,7 @@ export class Checklist {
   gesto(n, g, cx) {
     const x = this.scelte[n];
     x.gesto = x.gesto === g ? null : g;
+    x.a = x.gesto === "chi" ? versoGesto(this.lista.filoni.flatMap((f) => f.voci).find((v) => v.n === n)) : undefined;
     if (x.gesto === "fatto" || x.gesto === "scarta") x.spunta = false;
     this.esci = false;
     cx.notify();
@@ -277,7 +278,7 @@ export class Checklist {
     this.ripresa = r.quando;
     for (const [n, p] of Object.entries(r.scelte)) {
       if (!this.scelte?.[n]) continue;
-      this.scelte[n] = { spunta: Boolean(p.spunta), gesto: p.gesto ?? null };
+      this.scelte[n] = { spunta: Boolean(p.spunta), gesto: p.gesto ?? null, a: p.a };
       if (p.nota) { this.aperte.add(Number(n)); this.campi[n]?.set_value(p.nota); }
     }
     if (r.generale) this.generale.set_value(r.generale);
@@ -424,9 +425,9 @@ export class Checklist {
       .when(Boolean(v.marca) || parto || Boolean(x.gesto), (el) => el.child(h_flex().pl(rientro).gap(SPAZIO.m).items_center().flex_wrap()
         .when(Boolean(v.marca), (e) => e.child(div().text_size(TESTO.nota).text_color(t.muted).child(v.marca)))
         .when(parto, (e) => e.child(div().text_size(TESTO.nota).text_color(t.accent).child("Da dove partirei")))
-        .when(Boolean(x.gesto), (e) => e.child(div().text_size(TESTO.nota).font_semibold().text_color(t.accent).child(`Scelto: ${etichettaGesto(x.gesto, v)}`)))))
+        .when(Boolean(x.gesto), (e) => e.child(div().text_size(TESTO.nota).font_semibold().text_color(t.accent).child(`Scelto: ${etichettaGesto(x.gesto, v, x)}`)))))
       .child(h_flex().pl(rientro).gap(SPAZIO.s + 2).items_center().flex_wrap()
-        .children(GESTI_CHECKLIST.map(([g]) => this.piccolo(t, `ck-g-${v.n}-${g}`, etichettaGesto(g, v), (_e, cx) => this.gesto(v.n, g, cx), x.gesto === g)))
+        .children(GESTI_CHECKLIST.map(([g]) => this.piccolo(t, `ck-g-${v.n}-${g}`, etichettaGesto(g, v, x), (_e, cx) => this.gesto(v.n, g, cx), x.gesto === g)))
         .when(!nota, (e) => e.child(this.piccolo(t, `ck-n-${v.n}`, "+ Nota", (_e, cx) => this.apriNota(v.n, cx)))))
       .when(Boolean(nota), (el) => el.child(div().pl(rientro).child(h_flex().h(30).px(SPAZIO.m).items_center().rounded(RAGGIO.controllo)
         .border_1().border_color(t.accent).bg(t.background)

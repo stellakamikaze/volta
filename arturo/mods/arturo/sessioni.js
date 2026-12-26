@@ -1368,7 +1368,10 @@ export function riportaScelte(prima, dopo, vecchie = {}) {
 // "chi" passa il todo ad Arturo, o alla persona se è già suo. Nel testo per la sessione resta "A Claude": lo legge
 // shared/inizio-risposta.md di Arturo.
 export const GESTI_CHECKLIST = [["fatto", "Già fatto", "Già fatto"], ["scarta", "Scarta", "Scartati"], ["rimanda", "Rimanda", "Rimandati"], ["chi", "Ad Arturo", "A Claude"]];
-export const etichettaGesto = (g, v) => (g === "chi" && v?.todo?.chi === "io" ? "A te" : GESTI_CHECKLIST.find((x) => x[0] === g)?.[1] ?? "");
+// `x`: la scelta della riga. `x.a` ("io" o "tu") è a chi va il todo, fissato quando la persona preme (#7885): riprovando una
+// checklist non arrivata il todo può essere già passato, e "il contrario di adesso" lo ridarebbe a chi lo aveva.
+export const versoGesto = (v, x) => x?.a ?? (v?.todo?.chi === "io" ? "tu" : "io");
+export const etichettaGesto = (g, v, x = null) => (g === "chi" && versoGesto(v, x) === "tu" ? "A te" : GESTI_CHECKLIST.find((x) => x[0] === g)?.[1] ?? "");
 
 // Il testo che torna alla sessione. `lista`: quella di listaChecklist, oppure la sola ripartenza (le prove di
 // prima). `scelte`: { [n]: { spunta, gesto, nota } }; `generale`: la nota in fondo. Solo le righe scelte, in
@@ -1394,8 +1397,8 @@ export function testoChecklist(lista, scelte = {}, generale = "", tutto = false)
   for (const [g, , parola] of GESTI_CHECKLIST) {
     const x = voci.filter((v) => scelte?.[v.n]?.gesto === g);
     if (g === "chi") {
-      const a = x.filter((v) => v.todo?.chi !== "io").map(rif);
-      const b = x.filter((v) => v.todo?.chi === "io").map(rif);
+      const a = x.filter((v) => versoGesto(v, scelte[v.n]) === "io").map(rif);
+      const b = x.filter((v) => versoGesto(v, scelte[v.n]) === "tu").map(rif);
       if (a.length) parti.push(`A Claude: ${a.join(sep)}.`);
       if (b.length) parti.push(`A me: ${b.join(sep)}.`);
     } else if (x.length) parti.push(`${parola}: ${x.map(rif).join(sep)}.`);
