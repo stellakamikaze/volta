@@ -1406,6 +1406,8 @@ HZ608 la testata dice lo stato con le parole e il colore della colonna, e il seg
 HZ609 "Niente da fare qui" non compare sotto le voci della lista di /inizio (#7862, 26/12/2026, con node e todo.js vero).
 HZ610 la barra di stato dice "Nessuna sessione al lavoro" solo se nessuna lavora e nessuna ti aspetta (26/12/2026, con node e
      testata.js vero): "Nessuna sessione nelle schede" usciva sotto quattro schede aperte e accanto a "4 al lavoro".
+HZ680 Elimina e Unisci toccano solo il progetto dell'anteprima (#7885, 26/12/2026, con node, unisci.js e operazioni.js veri): se
+     intanto un'altra finestra lo ha unito a un altro, il sì non passa al progetto che lo contiene.
 """
 from __future__ import annotations
 
@@ -28750,7 +28752,68 @@ PROVE_PERMESSI: dict = {}
 # --- revisione, note, checklist, nuova richiesta, unione (HZ680-HZ699)
 
 
-PROVE_DIALOGHI: dict = {}
+PROVA_ANTEPRIMA_VECCHIA = r"""
+import { G, cx, passa } from "./finto.js";
+const { Unisci } = await import("./unisci.js");
+const { unisci, unisciLotto } = await import("./operazioni.js");
+const { leggiUnisci } = await import("./progetti-logica.js");
+const conto = (p, v, fatto) => ({ perdente: p, vincitore: v, todo: 1, stato: false, handoff: 1, altri_file: 0, rinominati: [], link: 0, terminali: 0,
+  scheda: "nessuna scheda del perdente", fonte: null, avvisi: [], prova: !fatto, fatto, backup: fatto ? "/copia" : null });
+let mandati = [];
+G.f.exec = async (_c, a) => {
+  const i = a.indexOf("unisci");
+  if (i < 0) return { code: 1, stdout: "", stderr: "" };
+  const fatto = !a.includes("--prova");
+  if (fatto) mandati.push([a[i + 1], a[i + 2]]);
+  return { code: 0, stdout: JSON.stringify(conto(a[i + 1], a[i + 2], fatto)), stderr: "" };
+};
+const p = (k, titolo) => ({ chiave: k, nome: k, titolo });
+const prima = { orto: p("orto", "Orto"), serra: p("serra", "Serra"), pero: p("pero", "Pero"), miscellanea: p("miscellanea", "Miscellanea") };
+const out = {};
+for (const [caso, vincitore, dopo] of [["uguale", "miscellanea", prima], ["perdente", "miscellanea", { ...prima, orto: prima.serra }], ["vincitore", "pero", { ...prima, pero: prima.serra }]]) {
+  G.shared["arturo.progetti"] = prima;
+  G.fatti = []; G.avvisi = []; mandati = [];
+  G.f.props = () => ({ perdente: "orto", vincitore });
+  const d = new Unisci();
+  d.init({}, cx);
+  await passa(100);
+  G.shared["arturo.progetti"] = dopo;   // la barra ha riletto i progetti con il dialogo aperto
+  d.unisci(cx);
+  const x = leggiUnisci(String(G.fatti.find((f) => f[0].startsWith("arturo.uniscivai-"))?.[0] ?? "").slice(7));
+  if (x) await unisci(x.perdente, x.vincitore);
+  await passa(1000);
+  out[caso] = { mandati, passo: d.passo, testo: d.vista?.testo ?? "", avvisi: G.avvisi.map((a) => a.title) };
+}
+G.shared["arturo.progetti"] = { ...prima, orto: prima.serra };
+mandati = [];
+const l = await unisciLotto(["orto"], "miscellanea");
+out.lotto = [mandati, l.stato, l.errore?.testo ?? ""];
+console.log(JSON.stringify(out));
+process.exit(0);
+"""
+
+
+def hz680(repo: Path, casa: Path) -> str | None:
+    """Elimina e Unisci non passano a un altro progetto se l'anteprima è vecchia (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_ANTEPRIMA_VECCHIA)
+    if d is None:
+        return motivo
+    if d["uguale"]["mandati"] != [["orto", "miscellanea"]] or d["uguale"]["passo"] != "esito":
+        return f"l'eliminazione confermata non parte: {d['uguale']}"
+    for caso in ("perdente", "vincitore"):
+        x = d[caso]
+        if x["mandati"]:
+            return f"l'anteprima diceva orto, e Arturo ha unito altro ({caso}): {x['mandati']}"
+        if x["passo"] != "esito" or "Serra" not in x["testo"] or not x["avvisi"]:
+            return f"il rifiuto non dice nel dialogo dov'è finito il progetto ({caso}): {x}"
+    if d["lotto"][0] or d["lotto"][1] != "errore" or "Serra" not in d["lotto"][2]:
+        return f"il lotto elimina un progetto diverso da quello scelto: {d['lotto']}"
+    return None
+
+
+PROVE_DIALOGHI: dict = {
+    "HZ680": hz680,
+}
 
 
 # --- revisione, script Python (HZ700-HZ709)
@@ -31369,6 +31432,8 @@ VELENI += [  # permessi
 ]
 
 VELENI += [  # dialoghi
+    ("HZ680", "shared/volta/mods/arturo/operazioni.js", 'const mosso = p !== slug(perdente) ? perdente : v !== slug(vincitore) ? vincitore : null;', 'const mosso = v !== slug(vincitore) ? vincitore : null;'),
+    ("HZ680", "shared/volta/mods/arturo/operazioni.js", 'const mosso = p !== slug(perdente) ? perdente : v !== slug(vincitore) ? vincitore : null;', 'const mosso = p !== slug(perdente) ? perdente : null;'),
 ]
 
 VELENI += [  # python

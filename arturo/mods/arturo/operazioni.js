@@ -169,6 +169,14 @@ export async function unisci(perdente, vincitore, rileggi = null, zitto = false)
   }
   if (no) { avvisa({ title: eliminazione(vincitore) ? "Non elimino" : "Non unisco", body: no, level: "warning" }); return rifiutaUnione(perdente, vincitore, no); }
   const p = canonico(perdente), v = canonico(vincitore);
+  // Un nome che adesso apre un altro progetto (unito da un'altra finestra ad anteprima aperta, #7885): il sì della
+  // persona valeva per quello di prima, e non passa al progetto che lo contiene.
+  const mosso = p !== slug(perdente) ? perdente : v !== slug(vincitore) ? vincitore : null;
+  if (mosso) {
+    const testo = `${mosso} intanto è entrato in ${nomeProgettoDi(canonico(mosso))}. Non ho toccato niente: riapri questa finestra e rifai il conto.`;
+    avvisa({ title: eliminazione(vincitore) ? "Non elimino" : "Non unisco", body: testo, level: "warning" });
+    return rifiutaUnione(perdente, vincitore, testo);
+  }
   // Un'unione in corso non si aspetta qui: nella riga e nel dialogo gli altri Unisci sono spenti finché gira,
   // e una seconda arriva solo da un'altra finestra. Il rifiuto lo dice, e la riga torna ai pulsanti (#6290).
   const ora = shared("arturo.unione");
