@@ -155,7 +155,7 @@ TASTI_NUOVI = ("arturo.muto", "arturo.volta-giro-avanti", "arturo.volta-giro-ind
 # un ⌘O tolto dalla persona non torna.
 TASTI_AGGIUNTI = (("cmd-k", "arturo.apri"),)
 # Comandi che la fonte ha spostato: il tasto che li porta ancora prende il comando nuovo della fonte. ⌘T
-# (ctrl-shift-t) apre le tessere dei progetti, e "Nuova richiesta" è la prima tessera (12/11/2026, #5371).
+# (ctrl-shift-t) apre le tessere dei progetti, e "Sessione vuota" è la prima tessera (12/11/2026, #5371).
 TASTI_SPOSTATI = ("arturo.volta-nuova",)
 # Il tasto che Arturo prende a Herdr (installa-herdr.sh ha lo stesso): la scheda nuova di Herdr (tab.new,
 # una shell) diventa le tessere dei progetti, se quel tasto fa ancora la scheda di Herdr o manca (#5290).

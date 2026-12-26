@@ -2,8 +2,9 @@
 // tinta di un progetto senza immagine. Niente import di Herdr, così il banco le prova con node (casa.js le
 // disegna).
 
-// La prima tessera: "Nuova richiesta". ⌘T e Invio fanno quello che faceva ⌘T prima (12/11/2026).
-export const NUOVA = { tipo: "nuova", chiave: "", titolo: "Nuova richiesta" };
+// La prima tessera: "Sessione vuota". ⌘T e Invio fanno quello che faceva ⌘T prima (12/11/2026). "Nuova richiesta" è
+// solo il dialogo di ⌘N (26/12/2026, #7889).
+export const NUOVA = { tipo: "nuova", chiave: "", titolo: "Sessione vuota" };
 
 // Lo stack del layout che tiene il terminale e le tessere, e i suoi due figli (layouts/arturo.json).
 export const STACK = "lavoro";
@@ -66,9 +67,9 @@ export const nodoLayout = nodo;
 export const MIN_W = 190;
 export const GAP = 14;
 
-// Le tessere per il filtro `f`: prima "Nuova richiesta", poi i progetti nell'ordine della barra (sessioni
+// Le tessere per il filtro `f`: prima "Sessione vuota", poi i progetti nell'ordine della barra (sessioni
 // vive, poi conversazioni aperte, poi per ultima attività). Il filtro cerca nel titolo e nello slug:
-// prima chi comincia così, poi chi lo contiene. Con un filtro "Nuova richiesta" resta solo se il filtro
+// prima chi comincia così, poi chi lo contiene. Con un filtro "Sessione vuota" resta solo se il filtro
 // è vuoto, così Invio apre il primo progetto trovato.
 export function tessere(lista, f) {
   const l = Array.isArray(lista) ? lista.filter((p) => p && p.chiave) : [];
@@ -95,7 +96,7 @@ export function passo(at, tasto, n, col) {
 }
 
 // La selezione di più tessere (#6681, 25/11/2026): le chiavi scelte, nell'ordine di scelta. Ogni gesto torna
-// un Set nuovo, che la parte tiene al posto del vecchio. "Nuova richiesta" (chiave vuota) non si sceglie.
+// un Set nuovo, che la parte tiene al posto del vecchio. "Sessione vuota" (chiave vuota) non si sceglie.
 export function alterna(scelti, chiave) {
   const s = new Set(scelti ?? []);
   if (!chiave) return s;
@@ -106,7 +107,7 @@ export function alterna(scelti, chiave) {
 
 // Le chiavi da `da` ad `a` compresi, nell'ordine delle tessere mostrate (`lista`, già filtrata), a partire da
 // `da`. Con `da` fuori dalle mostrate (nessuna scelta, o nascosta dal filtro) resta solo `a`; con `a` fuori,
-// niente. "Nuova richiesta" resta fuori.
+// niente. "Sessione vuota" resta fuori.
 export function intervallo(lista, da, a) {
   const chiavi = (Array.isArray(lista) ? lista : []).map((t) => t?.chiave).filter(Boolean);
   const j = chiavi.indexOf(a);

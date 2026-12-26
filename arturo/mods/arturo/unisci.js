@@ -3,7 +3,8 @@
 // Tre passi:
 // 1. scegli il progetto che resta (scrivi o frecce, Invio);
 // 2. l'anteprima: Arturo conta cosa passa (arturo progetti unisci … --prova --json) e non scrive niente;
-// 3. il pulsante Unisci, che è il sì della persona. Invio qui non unisce: serve il clic sul pulsante.
+// 3. il pulsante Unisci, che è il sì della persona: un clic, o Tab fino a lui e Invio (#7889). Il contorno parte da
+//    Annulla, quindi Invio da solo non unisce mai.
 // L'unione vera la fa la barra (unisci() di operazioni.js): il dialogo manda il comando e resta aperto a mostrare
 // l'esito, che legge da shared arturo.unione (guarda). Se la persona lo chiude prima, la barra avvisa a fine lavoro.
 // Decisione del 20/11: unione completa, il perdente va in archivio e il suo nome resta valido.
@@ -11,7 +12,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared } from "herdr";
-import { ICONA, pericolo } from "./comuni.js";
+import { ICONA, pericolo, tastiPulsanti, giraPulsanti, passoPulsanti, premiAcceso, contorno } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { scelteUnione, comandoUnisciVai, eliminazione } from "./progetti-logica.js";
 import { progettiPerCompito } from "./compito-logica.js";
@@ -23,6 +24,10 @@ import { unione } from "./operazioni.js";
 // Un conto che Arturo rifiuta per un errore che sa riparare (#6314): il pulsante "Ripara e unisci" manda
 // l'unione alla barra, che fa nascere la sessione che ripara. Il clic è il sì della persona per questa coppia.
 const riparabile = (v) => v?.stato === "rifiuto" && v.tipo === "riparabile";
+
+// Il contesto dei tasti e il pulsante acceso all'inizio di ogni passo: dall'anteprima si parte da Annulla.
+const CONTESTO = "UnisciProgetti";
+const PARTENZA = { anteprima: "un-annulla", esito: "un-chiudi" };
 
 // Uno solo aperto. Con `vincitore` il dialogo parte dall'anteprima (comando arturo.unisciprova-…).
 let aperto = null;
@@ -50,6 +55,8 @@ export class Unisci {
     this.input = InputState.new({ placeholder: "Scrivi o scegli il progetto che resta" });
     this.input.on("change", (_e, cx) => { this.at = 0; cx.notify(); });
     this.input.on("submit", (_e, cx) => this.scegli(cx));
+    // a ogni apertura: rileggere keys.json toglie le regole dei mod
+    cx.bind_keys(tastiPulsanti(CONTESTO));
     this.input.focus();
     cx.timer.after(300, () => { if (this.passo === "scegli") this.input.focus(); else this.handle.focus(); });
     this.handle = cx.focus_handle();
@@ -136,6 +143,7 @@ export class Unisci {
     impostaProgetti(shared("arturo.progetti"));
     const P = this.nomeP;
     const V = this.nomeV;
+    passoPulsanti(this, PARTENZA);
     const l = this.passo === "scegli" ? this.scelte() : [];
     this.at = Math.max(0, Math.min(this.at, l.length - 1));
     const v = this.vista;
@@ -153,13 +161,17 @@ export class Unisci {
       .child(div().flex_1().min_w(0).whitespace_normal().text_size(TESTO.corpo).text_color(t.foreground).child(r.quanto));
 
     // `rosso`: il pulsante Elimina, che sposta la memoria di un progetto in Miscellanea
-    const bottone = (id, testo, azione, forte, acceso = true, rosso = false) => div().id(id).px(SPAZIO.xl).py(SPAZIO.m).rounded(RAGGIO.riga).text_size(TESTO.corpo)
+    const disegna = (id, testo, azione, forte, acceso, rosso) => div().id(id).px(SPAZIO.xl).py(SPAZIO.m).rounded(RAGGIO.riga).text_size(TESTO.corpo)
       .when(forte, (el) => el.font_semibold().bg(acceso ? (rosso ? pericolo(t) : t.accent) : t.raised).text_color(acceso ? (rosso ? t.background : t.accent_foreground) : t.dim))
       .when(!forte, (el) => el.border_1().border_color(t.border).text_color(t.foreground))
       .when(acceso, (el) => el.cursor_pointer().hover((s) => s.opacity(0.9)))
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .on_click((_e, cx) => { if (acceso) azione(cx); })
       .child(testo);
+    const bottone = (id, testo, azione, forte, acceso = true, rosso = false) => {
+      if (acceso) this.pulsanti.push({ id, azione });
+      return contorno(t, id, acceso && this.acceso === id, t.popover, disegna(id, testo, azione, forte, acceso, rosso));
+    };
 
     const via = this.passo !== "scegli" && eliminazione(this.vincitore);
     const titolo = this.passo === "scegli" ? `Unisci ${P} a…`
@@ -224,17 +236,20 @@ export class Unisci {
     const piede = () => {
       if (this.passo === "scegli" || this.passo === "corso") return this.passo === "corso" ? h_flex().child(bottone("un-chiudi", "Chiudi", () => this.chiudi(), false)) : div();
       if (this.passo === "esito") return h_flex().child(bottone("un-chiudi", "Chiudi", () => this.chiudi(), true));
-      return h_flex().gap(SPAZIO.l).items_center()
+      return v_flex().gap(SPAZIO.m).child(h_flex().gap(SPAZIO.s).items_center()
         .when(v?.stato === "anteprima" || riparabile(v), (el) => el.child(bottone("un-vai", riparabile(v) ? (via ? "Ripara ed elimina" : "Ripara e unisci") : via ? "Elimina" : "Unisci",
           (cx) => this.unisci(cx), true, riparabile(v) || Boolean(v?.pronta), via)))
         .when(!via, (el) => el.child(bottone("un-indietro", "Scegli un altro progetto", (cx) => this.indietro(cx), false)))
-        .child(div().flex_1())
-        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Esc chiude"));
+        .child(bottone("un-annulla", "Annulla", () => this.chiudi(), false)))
+        .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Tab cambia pulsante · Invio preme"));
     };
 
-    return v_flex().id("unisci").track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.xl).bg(t.popover)
+    return v_flex().id("unisci").key_context(CONTESTO).track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.xl).bg(t.popover)
+      .on_action("pulsanti.avanti", (_e, cx) => { giraPulsanti(this, 1); cx.notify(); })
+      .on_action("pulsanti.indietro", (_e, cx) => { giraPulsanti(this, -1); cx.notify(); })
       .on_key_down((e, cx) => {
         if (e.key === "escape") return this.chiudi();
+        if (e.key === "enter") return premiAcceso(this, e, cx);
         if (this.passo !== "scegli" || !l.length) return;
         if (e.key === "down") this.at = (this.at + 1) % l.length;
         else if (e.key === "up") this.at = (this.at + l.length - 1) % l.length;

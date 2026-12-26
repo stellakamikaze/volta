@@ -250,7 +250,7 @@ export async function conversazione(nome) {
   return nasciSu(dove(), `/inizio ${nome}`, nome);
 }
 
-// La scheda nuova (Nuova richiesta, la prima tessera di ⌘T, o ⌘T in un layout senza tessere; comando
+// La scheda nuova (Sessione vuota, la prima tessera di ⌘T, o ⌘T in un layout senza tessere; comando
 // arturo.volta-nuova): una sessione di Claude vuota, non una shell. Nasce
 // in background sulla macchina di "Nasce su" e si aggancia nello spazio che la persona sta guardando,
 // col suo progetto; dallo spazio libero, o senza spazio, nasce senza progetto. Parte pulita, senza

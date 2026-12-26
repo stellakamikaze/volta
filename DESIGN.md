@@ -203,7 +203,7 @@ I token vengono da `arturo/themes/arturo.json` e `arturo/themes/arturo-carta.jso
 - **Notte Profonda** (`canvas`): il fondo della finestra dietro tutto.
 - **Strumentazione** (`chrome`): colonna di sinistra, testata, schede, pannello Da fare, barra di stato.
 - **Fondo del Terminale** (`background`): il riquadro della sessione, la scheda aperta, le tessere di ⌘T.
-- **Rialzo** (`raised`): il campo "Cerca o chiedi" e il fondo della tessera "Nuova richiesta".
+- **Rialzo** (`raised`): il campo "Cerca o chiedi" e il fondo della tessera "Sessione vuota".
 - **Popover** (`popover`): finestre e menu sopra la finestra (Cerca, Impostazioni, Nasce su).
 - **Riga Scelta** (`selected`): la riga scelta con la tastiera o la sessione aperta.
 - **Velo di Passaggio** (`hover`): il fondo sotto il puntatore, trasparente.
@@ -319,7 +319,7 @@ Diretti e bassi: un'icona e un verbo. `pulsante()` e `pulsanteIcona()` in `comun
 - **Gesti di una sessione** (`volta.js`): pastiglie a raggio 6 con bordo `border`, che diventa `pericolo(t)` quando chiedono conferma.
 
 ### Cards / Containers
-- **Tessera di ⌘T** (`casa.js`): raggio 10, fondo `background`, bordo `border` (`muted` al passaggio, `ring` da scelta). Sopra l'immagine del progetto a 16:10, o le iniziali in Arturo Archivo su una tinta fra blu notte e viola spento (`tinta()` in `tessere.js`). Sotto, padding 12 e 8: titolo `riga`, poi pallino e frase di stato `etichetta` nel colore dello stato. La prima tessera è "Nuova richiesta", su `raised` con l'icona in `accent`.
+- **Tessera di ⌘T** (`casa.js`): raggio 10, fondo `background`, bordo `border` (`muted` al passaggio, `ring` da scelta). Sopra l'immagine del progetto a 16:10, o le iniziali in Arturo Archivo su una tinta fra blu notte e viola spento (`tinta()` in `tessere.js`). Sotto, padding 12 e 8: titolo `riga`, poi pallino e frase di stato `etichetta` nel colore dello stato. La prima tessera è "Sessione vuota", su `raised` con l'icona in `accent`.
 - **Da dove partire** (`todo.js`): raggio 10, bordo `border`, padding 8 e 12. Titolo `etichetta` semibold in `muted`, casella e todo in `riga`, il motivo in `muted`, Lavoraci piccolo e forte con Scarta e Altro accanto. Il todo della carta non si ripete nell'elenco sotto.
 - **Pannello Da fare**: fondo `chrome`, raggio 10, bordo `border`, titolo "Da fare" in Arturo Archivo 16.
 
@@ -367,7 +367,7 @@ I segni non si muovono: il 12/12/2026 sono usciti `PULSA` e `GIRO_MS`, che nessu
 Dal 25/12/2026 (#5517) ogni parte prende testi, raggi, spazi, pulsanti e icone da `misure.js`, e i colori dal tema. HZ552 boccia un numero o un colore scritto a mano che non sta in questo elenco:
 
 - **Marchio** (`Marchio` in `barra.js`): nome a 17 e stella a 20.
-- **Iniziali delle tessere** a 30 (`casa.js`) e icona di "Nuova richiesta" a 28: stanno al posto dell'immagine.
+- **Iniziali delle tessere** a 30 (`casa.js`) e icona di "Sessione vuota" a 28: stanno al posto dell'immagine.
 - **X delle schede** (`testata.js`): 11 in un quadrato di 17, padding 3.
 - **Schema della guida** (`guida.js`): un disegno in miniatura, con barre alte 5, raggio 3 e distanza 5.
 - **Velo delle note** (`VELO` in `notaui.js`, `#05080c66`): è un'ombra, scura nei due temi.

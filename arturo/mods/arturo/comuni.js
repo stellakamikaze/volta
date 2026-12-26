@@ -322,6 +322,37 @@ export function pulsante(id, icona, testo, azione, forte = false, misura = "gran
     .child(div().text_size(grande ? TESTO.corpo : TESTO.etichetta).child(testo));
 }
 
+// I pulsanti di un dialogo dalla tastiera (#7889, 26/12/2026): Tab e Maiusc+Tab girano fra quelli accesi, nell'ordine
+// disegnato, e Invio preme quello col contorno. Tab lo prende prima la radice di Herdr: per questo serve una
+// regola col contesto della parte. Quella dentro Input passa davanti al Tab del kit, che in un campo a una riga oggi lascia
+// passare il tasto (S8, 26/12/2026). La parte tiene `pulsanti` ([{ id, azione }], riscritto a
+// ogni disegno) e `acceso` (l'id di quello col contorno, o null).
+export const tastiPulsanti = (contesto) => [contesto, `${contesto} > Input`].flatMap((context) =>
+  [{ keystroke: "tab", action: "pulsanti.avanti", context }, { keystroke: "shift-tab", action: "pulsanti.indietro", context }]);
+export function giraPulsanti(d, verso) {
+  const ids = d.pulsanti.map((x) => x.id), i = ids.indexOf(d.acceso);
+  d.acceso = ids.length ? ids[i < 0 ? (verso > 0 ? 0 : ids.length - 1) : (i + verso + ids.length) % ids.length] : null;
+}
+// All'inizio di ogni disegno di un dialogo a passi: a un passo nuovo si accende il suo pulsante di partenza.
+export function passoPulsanti(d, partenza) {
+  d.pulsanti = [];
+  if (d.passo === d.passoVisto) return;
+  d.passoVisto = d.passo;
+  d.visto = Date.now();
+  d.acceso = partenza[d.passo] ?? null;
+}
+// L'Invio che ha portato a un passo arriva anche al passo nuovo, perché il campo lo lascia passare: per questi ms, e
+// finché il tasto resta giù, non preme niente. Così due Invio di fila non danno un sì.
+export const PAUSA_INVIO = 300;
+export function premiAcceso(d, e, cx) {
+  const p = d.pulsanti.find((x) => x.id === d.acceso);
+  if (p && !e.is_held && Date.now() - d.visto >= PAUSA_INVIO) p.azione(cx);
+}
+// Il contorno sta staccato dal pulsante: su quello forte, che ha lo stesso colore, attaccato non si vedrebbe. Spento
+// tiene il suo posto col colore del fondo, così i pulsanti non si spostano.
+export const contorno = (t, id, acceso, fondo, el) => div().flex_none().p(SPAZIO.xs).rounded(RAGGIO.riga + SPAZIO.s).border_2().border_color(acceso ? t.ring : fondo)
+  .when(acceso, (x) => x.id(`acceso-${id}`)).child(el);
+
 // I gesti di una riga (22/12/2026): compaiono sotto il puntatore, sopra la riga, in un riquadro solo. Tre pulsanti
 // col bordo, uno accanto all'altro sopra il testo, non si distinguevano dal titolo né fra loro.
 export const capsula = (t, id) => h_flex().id(id).absolute().p(SPAZIO.xs).gap(SPAZIO.xs).items_center()

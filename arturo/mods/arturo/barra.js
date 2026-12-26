@@ -358,7 +358,7 @@ export class Barra {
         .child(this.errore ? NON_LEGGO : "Non hai ancora progetti. Arturo può cercarli sul tuo computer e proporteli."))
       .when(!this.errore, (el) => el.child(pulsante("trova", "search", "Trova i miei progetti", () => esegui(SUGGERIMENTI[0]), true)));
     // In cima (fase 4 del piano di design, #5371): il campo "Cerca o chiedi" apre la ricerca (⌘K), che trova
-    // sessioni e progetti e manda anche una richiesta scritta; accanto, Nuova richiesta come icona. "Apri un
+    // sessioni e progetti e manda anche una richiesta scritta; accanto, Nuova richiesta come icona, che apre lo stesso dialogo di ⌘N (#7889). "Apri un
     // progetto" stava qui come secondo pulsante: oggi lo fanno la ricerca e le tessere di ⌘T.
     const forte = quanti > 0 || Boolean(this.errore);
     const campo = h_flex().id("cerca").flex_1().min_w(0).h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.m).items_center()
@@ -381,7 +381,7 @@ export class Barra {
         })
         .child(h_flex().gap(SPAZIO.m).items_center()
           .child(campo)
-          .child(pulsanteIcona("nuova", "square-pen", `Nuova richiesta · ${tasti().compito}`, () => nuova(), { forte })))
+          .child(pulsanteIcona("nuova", "square-pen", `Nuova richiesta · ${tasti().compito}`, () => apriCompito(), { forte })))
         .when(fila.length > 0, (el) => el.child(h_flex().flex_wrap().gap(SPAZIO.s + 2).children(fila))))
       .when(Boolean(vuoto), (el) => el.child(vuoto))
       .when(Boolean(v), (el) => el.child(v));
