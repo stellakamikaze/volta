@@ -1419,6 +1419,9 @@ HZ645 un comando di Claude non sopravvive al tempo massimo del gesto (#7885), co
 HZ646 Sposta porta le modifiche del worktree dove la sessione lavora, non quelle del repository dove è nata (#7885), con LEGGI vera
      e repository veri: vale solo per un worktree dello stesso repository. Un altro repository visitato in fondo, un
      worktree tolto o quello di un subagente non cambiano la scelta.
+HZ647 uno Sposta che non riesce non tocca il lavoro di un'altra sessione nella cartella d'arrivo (#7885), con APPLICA vera e
+     repository veri: file suoi già lì fermano tutto prima di scrivere; nati mentre arriva il resto, si toglie solo ciò che
+     è arrivato, senza stash. Una cartella pulita riceve il lavoro come prima.
 HZ608 la testata dice lo stato con le parole e il colore della colonna, e il segno della scheda lo segue (#7862, 26/12/2026,
      con node, volta.js, vista e testata veri): una sessione ferma con una carta aperta, o con un errore, diceva
      "Aspetta un tuo comando" in alto e "Ti aspetta" a sinistra. Una che Herdr vede al lavoro resta al lavoro.
@@ -29079,7 +29082,90 @@ def hz646(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_MACCHINE: dict = {"HZ640": hz640, "HZ641": hz641, "HZ642": hz642, "HZ643": hz643, "HZ644": hz644, "HZ645": hz645, "HZ646": hz646}
+PROVA_APPLICA_ALTRUI = r'''
+import base64, json, os, shutil, subprocess, sys
+mod, casa = sys.argv[1], os.path.realpath(sys.argv[2])
+sys.path.insert(0, mod)
+import volta_sposta as vs
+def g(cwd, *a):
+    return subprocess.run(["git", "-c", "user.email=banco@prova", "-c", "user.name=banco", *a], cwd=cwd, check=True, capture_output=True, text=True).stdout
+top = {}
+for lato in ("da", "a"):
+    base = os.path.join(casa, lato, "progetti")
+    os.makedirs(os.path.join(casa, lato, "herdr"))
+    os.makedirs(base)
+    with open(os.path.join(casa, lato, "herdr", "arturo.json"), "w") as fh:
+        json.dump({"base": base}, fh)
+    top[lato] = os.path.join(base, "prova")
+def scrivi(lato, nome, testo):
+    with open(os.path.join(top[lato], nome), "w") as fh:
+        fh.write(testo)
+os.makedirs(top["da"])
+g(top["da"], "init", "-q", "-b", "main")
+for nome in ("x.txt", "y.txt"):
+    scrivi("da", nome, "uno\n")
+g(top["da"], "add", ".")
+g(top["da"], "commit", "-qm", "uno")
+g(casa, "clone", "-q", top["da"], top["a"])
+testa = g(top["da"], "rev-parse", "HEAD").strip()
+# un git che, mentre la diff arriva, fa scrivere un'altra sessione nella cartella
+finto = os.path.join(casa, "bin")
+os.makedirs(finto)
+with open(os.path.join(finto, "git"), "w") as fh:
+    fh.write("#!%s\nimport os, sys\na = sys.argv[1:]\nif 'apply' in a and '-R' not in a:\n    open(os.path.join(%r, 'suo.txt'), 'w').write('di A')\n"
+             "os.execv(%r, ['git'] + a)\n" % (sys.executable, top["a"], shutil.which("git")))
+os.chmod(os.path.join(finto, "git"), 0o755)
+def lancia(lato, codice, dati, entrata="", path=""):
+    env = {**os.environ, "HERDR_APP_HOME": os.path.join(casa, lato, "herdr"), "CLAUDE_CONFIG_DIR": os.path.join(casa, lato, "claude"),
+           "PATH": path + os.environ["PATH"], "GIT_AUTHOR_NAME": "banco", "GIT_AUTHOR_EMAIL": "banco@prova", "GIT_COMMITTER_NAME": "banco", "GIT_COMMITTER_EMAIL": "banco@prova"}
+    r = subprocess.run([sys.executable, "-c", codice, base64.b64encode(json.dumps(dati).encode()).decode()], capture_output=True, text=True, input=entrata, env=env, timeout=120)
+    return json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else {"errore": r.stderr.strip()[-300:]}
+scrivi("da", "x.txt", "due\n")
+os.remove(os.path.join(top["da"], "y.txt"))
+scrivi("da", "nuovo.txt", "di DA")
+m = lancia("da", vs.MODIFICHE, {"top": "prova", "testa": testa, "limite": vs.LIMITE_MODIFICHE})
+def caso(suoi, path=""):
+    for nome, testo in suoi.items():
+        scrivi("a", nome, testo)
+    r = lancia("a", vs.APPLICA, {"top": "prova", "testa": testa, "impronta": m["impronta"], "sid": "s1"},
+               json.dumps({"diff": m["diff"], "nuovi": m["nuovi"], "voci": m["voci"]}), path)
+    file = {n: open(os.path.join(top["a"], n)).read() for n in sorted(os.listdir(top["a"])) if n != ".git"}
+    out = {"r": r, "file": file, "stash": g(top["a"], "stash", "list").strip()}
+    g(top["a"], "reset", "-q", "--hard")
+    g(top["a"], "clean", "-fdq")
+    if out["stash"]:
+        g(top["a"], "stash", "clear")
+    return out
+print(json.dumps({"stesso": caso({"nuovo.txt": "di A"}), "altro": caso({"suo.txt": "di A"}), "tracciato": caso({"x.txt": "di A\n"}),
+                  "durante": caso({}, finto + os.pathsep), "pulita": caso({})}))
+'''
+
+
+def hz647(repo: Path, casa: Path) -> str | None:
+    """APPLICA lascia com'è il lavoro di chi usa già la cartella (#7885)."""
+    if not shutil.which("git") or os.name == "nt":
+        return None  # il git che si mette in mezzo è uno script con shebang
+    r = subprocess.run([sys.executable, "-I", "-c", PROVA_APPLICA_ALTRUI, str(repo / "shared/volta/mods/arturo"), str(casa)], capture_output=True,
+                       text=True, encoding="utf-8", cwd=str(casa), timeout=240)
+    if r.returncode != 0:
+        return f"APPLICA non gira: {(r.stderr or r.stdout).strip()[-300:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    prima = {"x.txt": "uno\n", "y.txt": "uno\n"}
+    for k, suoi, perche in (("stesso", {"nuovo.txt": "di A"}, "un file con lo stesso nome di uno in arrivo"), ("altro", {"suo.txt": "di A"}, "un file suo"),
+                            ("tracciato", {"x.txt": "di A\n"}, "una modifica allo stesso file"), ("durante", {"suo.txt": "di A"}, "un file nato mentre arriva il resto")):
+        x = d[k]
+        if x["r"].get("ok") or not x["r"].get("errore"):
+            return f"Sposta scrive sopra il lavoro di un'altra sessione ({perche}): {x}"
+        if x["stash"] or x["file"] != {**prima, **suoi}:
+            return f"uno Sposta fallito porta via il lavoro di un'altra sessione ({perche}): {x}"
+        if k != "durante" and "non li tocco" not in x["r"]["errore"]:
+            return f"l'errore non dice che nella cartella c'è il lavoro di qualcun altro ({perche}): {x['r']}"
+    if not d["pulita"]["r"].get("ok") or d["pulita"]["file"] != {"x.txt": "due\n", "nuovo.txt": "di DA"} or d["pulita"]["stash"]:
+        return f"in una cartella pulita il lavoro non arriva più: {d['pulita']}"
+    return None
+
+
+PROVE_MACCHINE: dict = {"HZ640": hz640, "HZ641": hz641, "HZ642": hz642, "HZ643": hz643, "HZ644": hz644, "HZ645": hz645, "HZ646": hz646, "HZ647": hz647}
 
 
 # --- revisione, permessi, Direttore, destinatario (HZ660-HZ679)
@@ -29341,7 +29427,6 @@ VELENI = [
     ("HZ470", "shared/volta/mods/arturo/volta_sposta.py", 'if not out and not a.get("voci"):', 'if False:'),
     ("HZ470", "shared/volta/mods/arturo/volta_sposta.py", ' if rc == 0 and out else (rc, out)\n', '\n'),
     ("HZ470", "shared/volta/mods/arturo/volta_sposta.py", 'uguali a quelle di partenza", dati.get("voci") or [])', 'uguali a quelle di partenza")'),
-    ("HZ470", "shared/volta/mods/arturo/volta_sposta.py", 'indietro("un file nuovo c\'è già qui: %s" % nm[:80])', 'indietro("un file nuovo c\'è già qui: %s" % nm[:80], dati.get("voci") or [])'),
     ("HZ393", "shared/volta/mods/arturo/volta_sposta.py", 'x.lower() in legami or os', 'os'),
     ("HZ393", "shared/volta/mods/arturo/volta_sposta.py", 'x.lower() in legami or os.path.islink(os.path.join(top, x))', 'x.lower() in legami'),
     ("HZ393", "shared/volta/mods/arturo/volta_sposta.py", '".git" in nm.lower().split("/")', '".git" in parti'),
@@ -31728,6 +31813,10 @@ VELENI += [  # macchine
     ("HZ646", "shared/volta/mods/arturo/volta_sposta.py", " and os.path.realpath(comune) == os.path.realpath(radici(dove_git)[1]):", ":"),
     ("HZ646", "shared/volta/mods/arturo/volta_sposta.py", 'if comune != os.path.join(lato, ".git") and', 'if'),
     ("HZ646", "shared/volta/mods/arturo/volta_sposta.py", "        if DI_LATO.search(riga):\n            continue\n", ""),
+    ("HZ647", "shared/volta/mods/arturo/volta_sposta.py", "if rc != 0 or out:\n    esci(errore=\"nella cartella", "if False:\n    esci(errore=\"nella cartella"),
+    ("HZ647", "shared/volta/mods/arturo/volta_sposta.py", "    if messi and d is not None and not set(d + n) - set(dati.get(\"voci\") or []):", "    if True:"),
+    ("HZ647", "shared/volta/mods/arturo/volta_sposta.py", 'gb(top, "apply", "-R", "--index", "--binary", "--whitespace=nowarn", entrata=diff, t=300) if diff else', ''),
+    ("HZ647", "shared/volta/mods/arturo/volta_sposta.py", "    for p in messi:\n        try:", "    for p in []:\n        try:"),
 ]
 
 VELENI += [  # permessi

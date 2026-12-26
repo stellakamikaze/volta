@@ -441,22 +441,40 @@ print(json.dumps({"ok": True, "file": len(d) + len(n), "voci": d + n, "impronta"
 '''
 
 # Su A: diff e file nuovi da stdin, sopra la cartella pulita allo stesso commit. Se l'impronta non torna, il
-# lavoro arrivato va in uno stash: la cartella resta pulita per il prossimo tentativo, e niente si perde.
+# lavoro arrivato va in uno stash: la cartella resta pulita per il prossimo tentativo, e niente si perde. Il lavoro di
+# un'altra sessione resta dov'è (#7885).
 APPLICA = COMUNE + r'''
 top = os.path.normpath(os.path.join(base, a["top"]))
 if g(top, "rev-parse", "HEAD")[1] != a["testa"]:
     esci(errore="la cartella su questa macchina non è al commit della sessione")
+# PREPARA ha visto la cartella pulita, anche minuti fa (#7885): quello che c'è adesso è di un'altra sessione, e lo stash
+# di indietro() glielo portava via. Prima di scrivere si guarda di nuovo.
+rc, out = g(top, "status", "--porcelain")
+if rc != 0 or out:
+    esci(errore="nella cartella ci sono file non salvati che prima non c'erano, forse di un'altra sessione: non li tocco")
 dati = json.loads(sys.stdin.read())
+messi = []  # i file nuovi già scritti
 def indietro(perche, voci=()):
-    # niente da mettere da parte si legge dallo stato, in ogni lingua di git (#7323)
-    rc, out = in_stash(top, a["sid"], voci)
-    messo = rc == 0 and bool(out)
-    esci(errore=perche + ("; il lavoro arrivato è nello stash volta-sposta-%s" % a["sid"][:8] if messo else ""))
+    # Lo stash prende tutta la cartella: solo se c'è soltanto il lavoro arrivato. Se no si toglie quello e basta, che alla
+    # partenza c'è ancora tutto (#7885)
+    d, n = cambiati(top)
+    if messi and d is not None and not set(d + n) - set(dati.get("voci") or []):
+        # niente da mettere da parte si legge dallo stato, in ogni lingua di git (#7323)
+        rc, out = in_stash(top, a["sid"], voci)
+        messo = rc == 0 and bool(out)
+        esci(errore=perche + ("; il lavoro arrivato è nello stash volta-sposta-%s" % a["sid"][:8] if messo else ""))
+    for p in messi:
+        try:
+            os.remove(os.path.join(top, p))
+        except OSError:
+            pass
+    rc, out = gb(top, "apply", "-R", "--index", "--binary", "--whitespace=nowarn", entrata=diff, t=300) if diff else (0, b"")
+    esci(errore=perche + ("; le modifiche arrivate restano nella cartella: %s" % ultima(out) if rc != 0 else ""))
 diff = base64.b64decode(dati.get("diff") or "")
 if diff:
     rc, out = gb(top, "apply", "--index", "--binary", "--whitespace=nowarn", entrata=diff, t=300)
     if rc != 0:
-        indietro("la diff non entra: %s" % ultima(out))
+        esci(errore="la diff non entra: %s" % ultima(out))  # git apply mette tutto o niente
 with tarfile.open(fileobj=io.BytesIO(base64.b64decode(dati.get("nuovi") or "")), mode="r:gz") as t:
     voci = t.getmembers()
     # in minuscole: sui Mac e su Windows .GIT e .git sono la stessa cartella
@@ -476,6 +494,7 @@ with tarfile.open(fileobj=io.BytesIO(base64.b64decode(dati.get("nuovi") or "")),
             indietro("collegamento che esce dalla cartella: %s" % nm[:80])
         if os.path.lexists(os.path.join(top, nm)):
             indietro("un file nuovo c'è già qui: %s" % nm[:80])
+    messi = [m.name for m in voci if not m.isdir()]
     t.extractall(top, members=voci)
 if impronta(top, dati.get("voci") or []) != a["impronta"]:
     indietro("le modifiche arrivate non sono uguali a quelle di partenza", dati.get("voci") or [])
