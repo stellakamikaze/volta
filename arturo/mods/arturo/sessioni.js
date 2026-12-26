@@ -1249,8 +1249,9 @@ export const spostabili = (sessioni, dest) => (sessioni ?? []).filter((s) => !s.
   && s.stato !== "errore" && !nonSiSposta(s) && (s.host ?? "qui") !== dest);
 
 // Quello che passa al popup, che è un'altra copia del mod: i soli campi che servono, non la riga intera.
+// `vecchia` serve al conto: senza, il popup contava le sessioni di una macchina che non risponde (#7885).
 export const perSposta = (s) => (s ? { id: s.id, sessionId: s.sessionId, host: s.host ?? "qui", macchina: s.macchina,
-  tipo: s.tipo, stato: s.stato, titolo: titolo(s), progetto: s.progetto ?? null } : null);
+  tipo: s.tipo, stato: s.stato, titolo: titolo(s), progetto: s.progetto ?? null, ...(s.vecchia ? { vecchia: true } : {}) } : null);
 
 // Il conto di "Sposta tutto" su `dest`, per il popup: "3 sessioni", "3 sessioni, 1 al lavoro".
 export function contoTutto(sessioni, dest) {

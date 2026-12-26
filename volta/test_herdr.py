@@ -1400,6 +1400,37 @@ HZ521 il ponte del microfono che si accende prima che `accendi` abbia finito res
      lancio finto): su un Mac carico `accendi` riscriveva "avvio" sopra, e la barra diceva "collego…" per sempre.
 HZ500 installa-herdr.sh con un arturo.json che non si legge (#7026, 25/12/2026): si ferma con la riga e la copia, senza
      traceback, e il file resta com'è; corretto, il rilancio tiene le voci della persona. Lo scrive volta_mod.py.
+HZ640 il popup di "Sposta tutto" non conta le sessioni di una macchina che non risponde (#7885, con node e i moduli veri): prima
+     ne offriva cinque, e dopo la conferma la barra diceva "Niente da spostare".
+HZ641 Cambia progetto non ferma un turno partito dopo l'ultima lettura (#7885), con volta_sonda.py vera e un claude finto: una
+     sessione che lavora, che aspetta una risposta o che non si legge resta com'è, senza stop; una ferma o finita riparte.
+HZ642 la chiusura automatica non ferma un turno partito dopo un /fine di prima (#7885), con node e la Volta vera, poi con
+     volta_sonda.py vera e un claude finto sugli argomenti usciti da lì: lo stop di una sessione letta ferma si rifiuta se
+     lavora, aspetta o non si legge. Passa se è ferma, finita o già fermata, e la chiusura chiesta da te resta com'era.
+HZ643 se /fine non parte, lo stop di recupero guarda gli agganci come gli altri (#7885), con node e la Volta vera: una sessione
+     riaperta da un altro computer mentre la macchina non rispondeva resta aperta, e l'avviso lo dice. Senza agganci si
+     ferma con l'avviso "chiusa senza /fine", lei e la copia nata a metà.
+HZ644 uno stop che fallisce ogni volta non nasconde per sempre una sessione viva (#7885), con node e la Volta vera: al terzo
+     errore il congedo finisce, la sessione torna nell'elenco e l'avviso porta il motivo. Uno stop riuscito al secondo
+     tentativo chiude come prima, e una macchina che non risponde non consuma i tentativi.
+HZ645 un comando di Claude non sopravvive al tempo massimo del gesto (#7885), con volta_sonda.py vera e un claude finto lento:
+     scaduto il tempo il gesto dà errore e il comando è finito anche lui. Prima moriva solo il Python in
+     mezzo, e Elimina riusciva dopo che Volta l'aveva detta fallita. In tempo passa come prima, qui e su un'altra macchina.
+HZ646 Sposta porta le modifiche del worktree dove la sessione lavora, non quelle del repository dove è nata (#7885), con LEGGI vera
+     e repository veri: vale solo per un worktree dello stesso repository. Un altro repository visitato in fondo, un
+     worktree tolto o quello di un subagente non cambiano la scelta.
+HZ647 uno Sposta che non riesce non tocca il lavoro di un'altra sessione nella cartella d'arrivo (#7885), con APPLICA vera e
+     repository veri: file suoi già lì fermano tutto prima di scrivere; nati mentre arriva il resto, si toglie solo ciò che
+     è arrivato, senza stash. Una cartella pulita riceve il lavoro come prima.
+HZ648 uno Sposta che non riesce non ferma una copia già accesa all'arrivo (#7885), con volta_sposta.py e gli script finti: se la
+     conversazione gira già là, Sposta si ferma prima di toccare la partenza; se si accende dopo, resta accesa e la sua
+     trascrizione non si sostituisce (SCARICA vera). Una copia spenta all'arrivo non ferma niente.
+HZ649 una rotazione mentre Sposta prepara l'arrivo (#7885), con TROVA vera: parte la conversazione nuova, letta e preparata prima
+     dello stop; prima fermava la nuova e portava quella di prima. Se cambia ogni volta Sposta rinuncia senza fermarla.
+     Senza rotazione si legge e si prepara una volta sola.
+HZ650 Sposta porta la conversazione che la sessione ha dopo una rotazione, anche ritirata (#7885), con TROVA vera: claude agents
+     torna a quella di nascita, e quella vera è resumeSessionId di jobs/<id>/state.json. Il segno "spostata" va su tutte e
+     due, o la riga resta alla partenza. Una più vecchia, o di un'altra sessione elencata, non conta.
 HZ608 la testata dice lo stato con le parole e il colore della colonna, e il segno della scheda lo segue (#7862, 26/12/2026,
      con node, volta.js, vista e testata veri): una sessione ferma con una carta aperta, o con un errore, diceva
      "Aspetta un tuo comando" in alto e "Ti aspetta" a sinistra. Una che Herdr vede al lavoro resta al lavoro.
@@ -4081,7 +4112,7 @@ def hz40(repo: Path, casa: Path) -> str | None:
                   "return conFoto(() => conAgenti(d, agents(), (s) => {", "const f = firmaAgenti(agents());"):
         if pezzo not in vj:
             return f"volta.js non usa {pezzo}"
-    if '[c.volta, ...entroDi(verbo === "respawn" ? "respawn" : "azione"), "azione", s.host ?? "qui", verbo, s.id, ...(congedo ? ["--congedo"] : [])]' not in testo_di(mod, "dati.js"):
+    if '[c.volta, ...entroDi(verbo === "respawn" ? "respawn" : "azione"), "azione", s.host ?? "qui", verbo, s.id, ...(congedo ? ["--congedo"] : []), ...(seFerma ? ["--se-ferma"] : [])]' not in testo_di(mod, "dati.js"):
         return "dati.js non passa da volta_sonda.py azione"
     return None
 
@@ -4236,7 +4267,7 @@ def hz41(repo: Path, casa: Path) -> str | None:
     # dal 14/11 sempre da Python, che porta il controllo fresco prima del gesto (PRIMA, #5636)
     rc, d, ch = lancia("azione", "Mac", "respawn", "ffff1111")
     gesti = [c[3] for c in ch if c[:2] == ["exec", "--on"] and c[-1] != "remoto"]
-    if rc != 0 or d.get("ok") is not True or gesti != ["python3"] or ch[-1][-3:] != ["respawn", "respawn", "ffff1111"]:
+    if rc != 0 or d.get("ok") is not True or gesti != ["python3"] or ch[-1][-4:-1] != ["respawn", "respawn", "ffff1111"]:
         return f"Riavvia sul Mac senza claude nel PATH di hc exec: rc {rc}, {d}, {ch}"
     # Un Mac col file del LaunchAgent ma senza il servizio caricato (rev-5/12 n.10): kickstart esce con
     # errore, e SERVIZIO va avanti come senza LaunchAgent invece di aspettare un servizio che non nasce
@@ -5045,7 +5076,7 @@ def hz53(repo: Path, casa: Path) -> str | None:
     if rc != 0 or d != {"ok": True, "riavviata": True} or not riavvii(ch):
         return f"apri --riavvia su Torre: rc {rc}, {d}, {riavvii(ch)}"
     # claude respawn passa dal controllo fresco (PRIMA, #5636): python3, e su Torre python
-    if riavvii(ch)[-1][3] != "python" or riavvii(ch)[-1][-3:] != ["respawn", "respawn", "ffff1111"] or ch.index(riavvii(ch)[0]) < ch.index(servizi(ch)[0]):
+    if riavvii(ch)[-1][3] != "python" or riavvii(ch)[-1][-4:-1] != ["respawn", "respawn", "ffff1111"] or ch.index(riavvii(ch)[0]) < ch.index(servizi(ch)[0]):
         return f"apri --riavvia non accende il servizio prima di claude respawn: {ch}"
     rc, d, ch = lancia("apri", "Rotto", "ffff1111", "--riavvia")
     if rc == 0 or "non si riavvia" not in d.get("errore", "") or riavvii(ch):
@@ -11515,8 +11546,8 @@ vivo = {"ok": True, "id": "a9", "pid": 77, "claude": "claude", "stato": "idle"}
 print(json.dumps({"grande": caso(peso=v.PACCO_MAX + 1), "bundle": caso(bundle="x" * (v.PACCO_MAX + 1)),
                   "limite": v.LIMITE_MODIFICHE <= v.PACCO_MAX * 3 // 4,
                   "sporca": caso(scarica=False),
-                  "tardi": caso(su_a=[vivo, vivo, {"ok": True, "id": "a9", "stato": "done"}]),
-                  "cieca": caso(su_a=[{"errore": "claude agents non dà l'elenco", "nonLetto": True}])}))
+                  "tardi": caso(su_a=[{"ok": True, "nessuno": True}, vivo, vivo, {"ok": True, "id": "a9", "stato": "done"}]),
+                  "cieca": caso(su_a=[{"ok": True, "nessuno": True}, {"errore": "claude agents non dà l'elenco", "nonLetto": True}])}))
 '''
 
 
@@ -11674,6 +11705,8 @@ for nome, stati, stop, pid in (("subito", ["busy"], {}, None), ("dopo", ["idle",
                                ("fino fidata", ["busy", "busy"], {}, None)):
     giro, chiamate = iter(stati), []
     def finto(macchina, codice, dati, entrata=None, timeout=0):
+        if codice is v.TROVA and macchina == "studio":
+            return {"ok": True, "nessuno": True}
         if codice is v.TROVA:
             chiamate.append("trova")
             return {"ok": True, "id": "abcd1234", "claude": "claude", "stato": next(giro, "idle"), "pid": pid}
@@ -12023,7 +12056,7 @@ def hz108(repo: Path, casa: Path) -> str | None:
     for pezzo, perche in (("this.chiudiOrfani(cx); });", "nessun giro chiude i congedi rimasti a metà"),
                           ("congediOrfani(this.dati, this.congedi(), Date.now(), conScheda).find((x) => !this.orfaniNo.has(chiave(x.s)))", "il giro non salta le sessioni già rifiutate"),
                           ("this.orfaniNo.add(chiave(p.s));", "un rm rifiutato si riprova e si ridice a ogni giro"),
-                          ("await azioneSessione(p.s, p.fai, { congedo: true })", "il giro non usa l'azione della sonda col controllo del congedo")):
+                          ("await azioneSessione(p.s, p.fai, { congedo: true, seFerma: ", "il giro non usa l'azione della sonda col controllo del congedo")):
         if pezzo not in vj:
             return f"volta.js: {perche}"
     node = shutil.which("node")
@@ -12986,7 +13019,7 @@ def hz141(repo: Path, casa: Path) -> str | None:
     mod = repo / "shared/volta/mods/arturo"
     vj = classe_volta(mod)
     for pezzo, perche in (('} else if (p.fai === "fine" && congedoSullaCopia(c, r?.copia)) {', "dopo la ripresa il congedo non passa alla copia"),
-                          ('if (congedoSullaCopia(c, r?.copia)) await azioneSessione({ ...c, id: r.copia.id, sessionId: r.copia.sessionId }, "stop")',
+                          ('if (congedoSullaCopia(c, r?.copia)) await via({ ...c, id: r.copia.id, sessionId: r.copia.sessionId });',
                            "una copia rimasta senza processo non si ferma")):
         if pezzo not in vj:
             return f"volta.js: {perche}"
@@ -22298,7 +22331,8 @@ def caso(rompe, anche=None):
         st["chiamate"].append("%s@%s" % (nome, macchina))
         if nome == "SGOMBRA":
             st["sgombra"].append(dict(dati))
-        if "%s@%s" % (nome, macchina) in (rompe, anche):
+        # l'arrivo si guarda anche prima dello stop: lì la prova non rompe niente
+        if "%s@%s" % (nome, macchina) in (rompe, anche) and (nome != "TROVA" or "stop@qui" in st["chiamate"]):
             raise KeyError("pacco")
         if nome == "TROVA":
             return {"ok": True, "nessuno": True} if macchina == "studio" else {"ok": True, "id": "abcd1234", "claude": "claude", "stato": "idle"}
@@ -22362,7 +22396,7 @@ def hz288(repo: Path, casa: Path) -> str | None:
         return f"un'eccezione dentro torna() non dà nonSiSa, o rifà torna() e riapre la sessione su DA: {to}"
     de = t["dentro"]
     if not de["r"].get("nonSiSa") or "caduto" not in (de["r"].get("errore") or "") \
-            or de["chiamate"].count("TROVA@studio") != 1 or "riprendi@qui" in de["chiamate"]:
+            or de["chiamate"].count("TROVA@studio") != 2 or "riprendi@qui" in de["chiamate"]:
         return f"un'eccezione dentro il torna() di un errore previsto non dà nonSiSa, o rifà torna(): {de}"
     return None
 
@@ -28785,7 +28819,614 @@ PROVE = {"HZ608": hz608, "HZ609": hz609, "HZ610": hz610, "HZ630": hz630, "HZ631"
 # --- revisione, Sposta, congedo, Cambia progetto (HZ640-HZ659)
 
 
-PROVE_MACCHINE: dict = {}
+PROVA_CONTO_VECCHIE = r"""
+import { spostabili, perSposta, contoTutto } from "./sposta.js";
+const s = (id, piu = {}) => ({ id, sessionId: `${id}-s`, host: "studio", macchina: "Studio", tipo: "background", stato: "ferma", nome: id, ...piu });
+const l = [s("a1", { vecchia: true }), s("a2", { vecchia: true }), s("a3"), s("a4", { host: "torre", stato: "lavora" })];
+const conto = (x) => [contoTutto(x.map(perSposta), "qui").n, spostabili(x, "qui").length];
+console.log(JSON.stringify({ miste: conto(l), spente: [contoTutto(l.slice(0, 2).map(perSposta), "qui").testo, spostabili(l.slice(0, 2), "qui").length] }));
+process.exit(0);
+"""
+
+
+def hz640(repo: Path, casa: Path) -> str | None:
+    """Il conto del popup di Sposta tutto è quello di chi si sposta davvero (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_CONTO_VECCHIE)
+    if d is None:
+        return motivo
+    if d["spente"] != ["niente da spostare", 0]:
+        return f"con tutte le sessioni su una macchina che non risponde il popup promette: {d['spente']}"
+    if d["miste"] != [2, 2]:
+        return f"il popup ne conta {d['miste'][0]}, la barra ne sposta {d['miste'][1]}"
+    return None
+
+
+# Un claude finto per i gesti sulle sessioni: `agents` stampa elenco.json, `--bg` accende la sessione, e ogni gesto resta in
+# gesti.txt. Con il file `lento` un gesto dura i secondi scritti lì, e solo allora scrive in finiti.txt.
+CLAUDE_GESTI = r"""import json, os, sys, time
+casa = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+dove = lambda n: os.path.join(casa, n)
+a = sys.argv[1:]
+if a[:1] == ["agents"]:
+    print(open(dove("elenco.json"), encoding="utf-8").read()); sys.exit(0)
+if a[:1] == ["daemon"]:
+    print("control.sock: reachable"); sys.exit(0)
+with open(dove("gesti.txt"), "a", encoding="utf-8") as fh:
+    fh.write(json.dumps(a) + "\n")
+if a[:1] == ["stop"]:  # come claude vero: l'elenco toglie subito il processo
+    v = json.loads(open(dove("elenco.json"), encoding="utf-8").read())
+    open(dove("elenco.json"), "w", encoding="utf-8").write(json.dumps([{k: x for k, x in v[0].items() if k != "pid"}]))
+if a[:1] == ["--bg"]:
+    v = json.loads(open(dove("elenco.json"), encoding="utf-8").read())
+    open(dove("elenco.json"), "w", encoding="utf-8").write(json.dumps([dict(v[0], pid=7, status="busy")]))
+    print("claude attach " + v[0]["id"])
+if os.path.exists(dove("lento")):
+    time.sleep(float(open(dove("lento")).read()))
+    open(dove("finiti.txt"), "a", encoding="utf-8").write(a[0] + "\n")
+"""
+
+
+def gesto_finto(repo: Path, casa: Path, args: list, sessione: dict | None, agganci: str = "", **env) -> tuple[dict, list]:
+    """`volta_sonda.py ARGS` col claude finto, che elenca `sessione` (None: un elenco che non si legge): (json, gesti)."""
+    if not (casa / "bin").exists():
+        claude_finto_ovunque(casa / "bin", CLAUDE_GESTI)
+        for d in ("app", "conf", "lavoro"):
+            (casa / d).mkdir()
+        (casa / "app" / "arturo.json").write_text(json.dumps({"base": str(casa)}), encoding="utf-8")
+    for n in ("gesti.txt", "finiti.txt"):
+        (casa / n).unlink(missing_ok=True)
+    voce = {"id": "aaaa1111", "sessionId": "aaaa1111-bbbb", "kind": "background", "cwd": str(casa / "lavoro"), **(sessione or {})}
+    (casa / "elenco.json").write_text("rotto" if sessione is None else json.dumps([voce]), encoding="utf-8")
+    (casa / "processi.txt").write_text(agganci, encoding="utf-8")
+    r = subprocess.run([sys.executable, str(repo / "shared/volta/mods/arturo/volta_sonda.py"), *args], capture_output=True, text=True,
+                       encoding="utf-8", timeout=120,
+                       env={**os.environ, "PATH": f"{casa / 'bin'}{os.pathsep}{os.environ.get('PATH', '')}", "HOME": str(casa), "USERPROFILE": str(casa),
+                            "HERDR_APP_HOME": str(casa / "app"), "CLAUDE_CONFIG_DIR": str(casa / "conf"), "PYTHONIOENCODING": "utf-8",
+                            "VOLTA_PROCESSI": str(casa / "processi.txt"), **env})
+    gesti = [json.loads(x) for x in (casa / "gesti.txt").read_text(encoding="utf-8").splitlines()] if (casa / "gesti.txt").exists() else []
+    try:
+        return json.loads(r.stdout.strip().splitlines()[-1]), gesti
+    except (ValueError, IndexError):
+        return {"uscita": (r.stderr or r.stdout).strip()[-200:]}, gesti
+
+
+def hz641(repo: Path, casa: Path) -> str | None:
+    """/inizio di un progetto nuovo non interrompe una sessione che nel frattempo si è rimessa al lavoro (#7885)."""
+    argv = ["inizia", "qui", "aaaa1111", "aaaa1111-bbbb", "due-monti", "--cartella", str(casa / "lavoro")]
+    for nome, s in (("che lavora", {"status": "busy", "pid": 9}), ("che aspetta una risposta", {"status": "waiting", "pid": 9}), ("che non si legge", None)):
+        d, g = gesto_finto(repo, casa, argv, s)
+        if g or not d.get("rifiutata") or d.get("fermata") is not False:
+            return f"Cambia progetto ferma una sessione {nome}: claude riceve {g}, {d}"
+    for nome, s in (("ferma", {"status": "idle", "pid": 999999}), ("a turno finito e ritirata", {"state": "done"}), ("già fermata", {"state": "stopped"})):
+        d, g = gesto_finto(repo, casa, argv, s)
+        if not d.get("ok") or g[:1] != [["stop", "aaaa1111"]] or g[-1][-1] != "/inizio due-monti":
+            return f"una sessione {nome} non riparte più da /inizio del progetto nuovo: claude riceve {g}, {d}"
+    return None
+
+
+# Un passo del congedo con la Volta vera: `caso` mette una sessione e il suo congedo, fa `giri` passi a due minuti l'uno e dice
+# cosa è arrivato a volta_sonda.py, cosa resta del congedo, gli avvisi e se la sessione si vede.
+PROVA_PASSI_CONGEDO = r"""
+import { G, cx, passa } from "./finto.js";
+const { Barra } = await import("./barra.js");
+const iso = (ms) => new Date(ms).toISOString();
+const caso = async (c, s, risposta = () => ({ ok: true }), giri = 1) => {
+  Object.assign(G, { shared: { "arturo.capacita": { arturo: true } }, avvisi: [], sveglie: [] });
+  const chiesti = [];
+  G.f.exec = async (_c, a) => {
+    const i = a.findIndex((x) => x === "azione" || x === "congeda");
+    if (i < 0) return { code: 1, stdout: "", stderr: "" };
+    chiesti.push(a.slice(i));
+    return { code: 0, stdout: JSON.stringify(risposta(a.slice(i))) };
+  };
+  const b = new Barra();
+  b.carica = () => {};
+  b.init({}, cx);
+  G.sveglie = [];
+  const v = b.volta;
+  v.aggiorna = () => {};
+  const ore = iso(G.ora - 3 * 3600000);
+  v.dati = { macchine: [], sessioni: [{ id: "aaaa1111", sessionId: "aaaa1111-bbbb", host: "qui", macchina: "Questa", questa: true, tipo: "background", nome: "Pota il melo",
+    stato: "ferma", chi: "claude", coda: "Fatto.", interazione: ore, ultimo: ore, attach: ["claude", "attach", "aaaa1111"], ...s }] };
+  G.shared["arturo.volta.congedi"] = { "qui:aaaa1111": { id: "aaaa1111", sessionId: "aaaa1111-bbbb", host: "qui", titolo: "Pota il melo", fase: "attende", da: G.ora, dal: G.ora, ...c } };
+  for (let i = 0; i < giri; i++) { v.passiCongedo(cx); await passa(130000); }
+  // senza giri: il congedo non è più nel registro, e tocca ai congedi rimasti a metà
+  if (!giri) { G.shared["arturo.volta.congedi"] = {}; v.lettaDa = G.ora; await v.chiudiOrfani(cx); }
+  return { chiesti, congedo: Object.values(v.congedi())[0] ?? null, avvisi: G.avvisi.map((a) => `${a.title} | ${a.body}`), vista: v.vis().sessioni.length,
+    salta: Object.keys(v.autoNo ?? {}).length };
+};
+const out = {};
+"""
+
+PROVA_STOP_FRESCO = PROVA_PASSI_CONGEDO + r"""
+const fine = { fineFatta: true }, rifiuto = () => ({ errore: "non la fermo: sta lavorando", rifiutata: true, viva: true });
+out.auto = await caso({ auto: true }, fine);
+out.autoDopo = await caso({ auto: true, fase: "fine", dal: G.ora - 60000 }, { ...fine, ultimo: iso(G.ora - 30000) });
+out.tua = await caso({}, fine);
+out.chiede = await caso({ auto: true, fase: "fine", dal: G.ora - 60000 }, { ...fine, stato: "aspetta" });
+out.rifiutata = await caso({ auto: true }, fine, rifiuto);
+out.orfana = await caso({}, { ...fine, congedo: true }, undefined, 0);
+out.rm = await caso({ auto: true, fase: "ferma", salvata: true }, { ...fine, chiusa: true });
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz642(repo: Path, casa: Path) -> str | None:
+    """Lo stop della chiusura automatica guarda se la sessione è ancora ferma (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_STOP_FRESCO)
+    if d is None:
+        return motivo
+    stop = ["azione", "qui", "stop", "aaaa1111", "--congedo"]
+    for k in ("auto", "autoDopo"):
+        if len(d[k]["chiesti"]) != 1 or d[k]["chiesti"][0][:5] != stop or (d[k]["congedo"] or {}).get("fase") != "ferma":
+            return f"la chiusura automatica non ferma più una sessione che ha finito /fine ({k}): {d[k]}"
+    if d["tua"]["chiesti"] != [stop] or d["chiede"]["chiesti"] != [stop] or d["rm"]["chiesti"] != [["azione", "qui", "rm", "aaaa1111", "--congedo"]]:
+        return f"il controllo in più tocca gli altri gesti: {d['tua']['chiesti']}, {d['chiede']['chiesti']}, {d['rm']['chiesti']}"
+    r = d["rifiutata"]
+    if r["congedo"] or not r["vista"] or not r["salta"] or "resta aperta" not in " ".join(r["avvisi"]):
+        return f"una chiusura automatica rifiutata resta a metà, o torna subito prima in fila: {r}"
+    argv = d["auto"]["chiesti"][0]
+    if d["orfana"]["chiesti"] != [argv]:
+        return f"il congedo rimasto a metà si ferma senza guardare se la sessione lavora: {d['orfana']['chiesti']}"
+    for nome, s in (("che si è rimessa al lavoro", {"status": "busy", "pid": 999999}), ("che aspetta una risposta", {"status": "waiting", "pid": 999999}), ("che non si legge", None)):
+        e, g = gesto_finto(repo, casa, argv, s)
+        if g or not e.get("rifiutata"):
+            return f"la chiusura automatica ferma una sessione {nome}: claude riceve {g}, {e}"
+    for nome, s in (("ferma", {"status": "idle", "pid": 999999}), ("a turno finito e ritirata", {"state": "done"}), ("già fermata", {"state": "stopped"})):
+        e, g = gesto_finto(repo, casa, argv, s)
+        if not e.get("ok") or g != [["stop", "aaaa1111"]]:
+            return f"la chiusura automatica non ferma più una sessione {nome}: claude riceve {g}, {e}"
+    return None
+
+
+PROVA_STOP_RECUPERO = PROVA_PASSI_CONGEDO + r"""
+const muta = { errore: "studio non risponde", fermata: false, irraggiungibile: true };
+const con = (fine, stop) => (a) => (a[0] === "congeda" ? fine : stop);
+out.libera = await caso({ tentativi: 3 }, {}, con(muta, { ok: true }));
+out.riaperta = await caso({ tentativi: 3 }, {}, con(muta, { errore: "non la fermo: è aperta in un'altra scheda", rifiutata: true, viva: true }));
+out.copia = await caso({}, {}, con({ errore: "la copia non parte", fermata: true, copia: { id: "bbbb2222", sessionId: "bbbb2222" } }, { ok: true }));
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz643(repo: Path, casa: Path) -> str | None:
+    """Lo stop dopo un /fine non partito non chiude una sessione riaperta altrove (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_STOP_RECUPERO)
+    if d is None:
+        return motivo
+    stop = lambda i: ["azione", "qui", "stop", i, "--congedo"]  # noqa: E731
+    x = d["riaperta"]
+    if x["chiesti"][1:] != [stop("aaaa1111")]:
+        return f"lo stop di recupero parte senza il controllo degli agganci: {x['chiesti'][1:]}"
+    if x["congedo"] or not x["vista"] or len(x["avvisi"]) != 1 or "resta aperta" not in x["avvisi"][0]:
+        return f"una sessione riaperta altrove esce dall'elenco, o l'avviso la dice chiusa: {x}"
+    x = d["libera"]
+    if x["chiesti"][1:] != [stop("aaaa1111")] or (x["congedo"] or {}).get("fase") != "ferma" or "chiusa senza /fine" not in " ".join(x["avvisi"]):
+        return f"senza agganci la sessione non si chiude più quando /fine non parte: {x}"
+    x = d["copia"]
+    if x["chiesti"][1:] != [stop("aaaa1111"), stop("bbbb2222")] or (x["congedo"] or {}).get("fase") != "ferma":
+        return f"la copia nata a metà non si ferma con l'originale: {x}"
+    argv = d["riaperta"]["chiesti"][1]
+    e, g = gesto_finto(repo, casa, argv, {"status": "idle", "pid": 999999}, "/usr/local/bin/claude attach aaaa1111\n")
+    if g or not e.get("rifiutata"):
+        return f"una sessione agganciata si ferma lo stesso: claude riceve {g}, {e}"
+    return None
+
+
+PROVA_STOP_NO = PROVA_PASSI_CONGEDO + r"""
+let n = 0;
+const no = () => ({ errore: "permission denied" });
+out.due = await caso({ senzaFine: true }, {}, no, 2);
+out.tre = await caso({ senzaFine: true }, {}, no, 3);
+out.auto = await caso({ senzaFine: true, auto: true }, {}, no, 3);
+out.poi = await caso({ senzaFine: true }, {}, () => (++n % 2 ? no() : { ok: true }), 5);
+out.muta = await caso({ senzaFine: true }, {}, () => ({ errore: "studio non risponde", irraggiungibile: true }), 5);
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz644(repo: Path, casa: Path) -> str | None:
+    """Dopo tre stop falliti la sessione si rivede, col motivo (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_STOP_NO)
+    if d is None:
+        return motivo
+    for k, salta in (("tre", 0), ("auto", 1)):
+        x = d[k]
+        if len(x["chiesti"]) != 3 or x["congedo"] or x["vista"] != 1 or x["salta"] != salta:
+            return f"dopo tre stop falliti la sessione viva resta nascosta ({k}): {x}"
+        if len(x["avvisi"]) != 1 or "resta aperta" not in x["avvisi"][0] or "permission denied" not in x["avvisi"][0]:
+            return f"l'avviso non dice che la sessione resta aperta, o perché ({k}): {x['avvisi']}"
+    x = d["due"]
+    if not x["congedo"] or x["vista"] or x["avvisi"]:
+        return f"al secondo stop fallito il congedo si arrende già: {x}"
+    for k in ("poi", "muta"):
+        if not d[k]["congedo"] or len(d[k]["chiesti"]) != 5 or d[k]["avvisi"]:
+            return f"tre stop falliti ma non di fila, o una macchina che non risponde, fanno finire il congedo ({k}): {d[k]}"
+    return None
+
+
+def hz645(repo: Path, casa: Path) -> str | None:
+    """Il tempo massimo di rm, respawn e dello stop controllato vale anche per claude (#7885)."""
+    if os.name == "nt":
+        return None  # il claude finto passa da cmd.exe, che lì non porta con sé il figlio
+    argv = ["azione", "qui", "rm", "aaaa1111"]
+    d, g = gesto_finto(repo, casa, argv, {"state": "stopped"})
+    if not d.get("ok") or g != [["rm", "aaaa1111"]]:
+        return f"in tempo il gesto non passa più: {d}, {g}"
+    finiti = casa / "finiti.txt"
+    (casa / "lento").write_text("2", encoding="utf-8")
+    d, g = gesto_finto(repo, casa, ["--entro", "20", *argv], {"state": "stopped"})
+    if not d.get("ok") or not finiti.exists():
+        return f"un gesto di due secondi con venti di tempo non passa: {d}, {g}"
+    (casa / "lento").write_text("6", encoding="utf-8")
+    for nome in ("qui", "torre"):
+        # un hc finto che esegue il comando su questa macchina, come fa hc exec sull'altra
+        (casa / "hc.py").write_text("import subprocess, sys\na = sys.argv[1:]\nif a[0] != 'exec': sys.exit(2)\n"
+                                    "sys.exit(subprocess.call([sys.executable] + a[a.index('-c'):]))\n", encoding="utf-8")
+        d, g = gesto_finto(repo, casa, ["--entro", "6", "azione", nome, "rm", "aaaa1111"], {"state": "stopped"},
+                           VOLTA_HC=json.dumps([sys.executable, str(casa / "hc.py")]))
+        time.sleep(3)
+        if g != [["rm", "aaaa1111"]] or not d.get("errore"):
+            return f"il gesto scaduto non dà errore, o la prova non arriva a claude ({nome}): {d}, {g}"
+        if finiti.exists():
+            return f"il gesto è dato per fallito e claude lo finisce dopo ({nome}): {d}"
+    return None
+
+
+PROVA_LEGGI_WORKTREE = r'''
+import base64, json, os, subprocess, sys
+mod, casa = sys.argv[1], os.path.realpath(sys.argv[2])
+sys.path.insert(0, mod)
+import volta_sposta as vs
+def g(cwd, *a):
+    subprocess.run(["git", "-c", "user.email=banco@prova", "-c", "user.name=banco", *a], cwd=cwd, check=True, capture_output=True)
+base = os.path.join(casa, "progetti")
+env = {**os.environ, "HERDR_APP_HOME": os.path.join(casa, "herdr"), "CLAUDE_CONFIG_DIR": os.path.join(casa, "claude")}
+os.makedirs(env["HERDR_APP_HOME"])
+top, altro = os.path.join(base, "prova"), os.path.join(base, "altro")
+for d in (top, altro):
+    os.makedirs(d)
+    g(d, "init", "-q", "-b", "main")
+    g(d, "commit", "-q", "--allow-empty", "-m", "uno")
+with open(os.path.join(env["HERDR_APP_HOME"], "arturo.json"), "w") as fh:
+    json.dump({"base": base}, fh)
+w = os.path.join(top, ".claude", "worktrees", "w")
+g(top, "worktree", "add", "-q", "-b", "lato", w)
+g(altro, "worktree", "add", "-q", "-b", "lato", altro + "-w")
+os.makedirs(os.path.join(w, "sotto"))
+def leggi(nome, cartella, *cwd):
+    d = os.path.join(env["CLAUDE_CONFIG_DIR"], "projects", "".join(c if c.isalnum() and c.isascii() else "-" for c in cartella))
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, nome + ".jsonl"), "w") as fh:
+        for c in cwd:
+            fh.write(json.dumps({"type": "user", "isSidechain": c.startswith("lato:"), "cwd": c.replace("lato:", "")}) + "\n")
+    arg = base64.b64encode(json.dumps({"cartella": cartella, "sid": nome}).encode()).decode()
+    r = json.loads(subprocess.run([sys.executable, "-c", vs.LEGGI, arg], capture_output=True, text=True, env=env, timeout=60).stdout.strip().splitlines()[-1])
+    gi = r.get("git") or {}
+    return [r.get("rel"), gi.get("top"), gi.get("ramo"), gi.get("worktree"), gi.get("principale")] if not r.get("errore") else r
+print(json.dumps({"dentro": leggi("dentro", top, top, w), "sotto": leggi("sotto", top, top, os.path.join(w, "sotto")),
+                  "principale": leggi("principale", top, top), "altro": leggi("altro", top, top, altro),
+                  "altro_w": leggi("altro-w", top, top, altro + "-w"),
+                  "tolto": leggi("tolto", top, top, w + "-tolto"), "subagente": leggi("subagente", top, top, "lato:" + w),
+                  "nata_li": leggi("nata-li", w, w, top), "base": leggi("base", base, base, w)}))
+'''
+
+
+def hz646(repo: Path, casa: Path) -> str | None:
+    """LEGGI sceglie il worktree dove la sessione è entrata (#7885)."""
+    if not shutil.which("git"):
+        return None
+    r = subprocess.run([sys.executable, "-I", "-c", PROVA_LEGGI_WORKTREE, str(repo / "shared/volta/mods/arturo"), str(casa)], capture_output=True,
+                       text=True, encoding="utf-8", timeout=120)
+    if r.returncode != 0:
+        return f"LEGGI non gira: {(r.stderr or r.stdout).strip()[-300:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    w = ["prova/.claude/worktrees/w", "lato", True, "prova"]
+    for k, perche in (("dentro", "nata nel repository ed entrata in un suo worktree"), ("sotto", "in una sottocartella del worktree")):
+        if d[k] != ["prova", *w]:
+            return f"di una sessione {perche} Sposta porta le modifiche di {d[k]}"
+    for k, perche in (("principale", "rimasta nel repository"), ("altro", "passata in fondo da un altro repository"),
+                      ("altro_w", "passata in fondo dal worktree di un altro repository"),
+                      ("tolto", "uscita da un worktree tolto"), ("subagente", "con un subagente nel worktree")):
+        if d[k] != ["prova", "prova", "main", False, "prova"]:
+            return f"di una sessione {perche} Sposta porta le modifiche di {d[k]}"
+    if d["nata_li"] != ["prova/.claude/worktrees/w", *w] or d["base"] != [".", *w]:
+        return f"una sessione nata nel worktree, o nella base, non porta più il worktree: {d['nata_li']}, {d['base']}"
+    return None
+
+
+PROVA_APPLICA_ALTRUI = r'''
+import base64, json, os, shutil, subprocess, sys
+mod, casa = sys.argv[1], os.path.realpath(sys.argv[2])
+sys.path.insert(0, mod)
+import volta_sposta as vs
+def g(cwd, *a):
+    return subprocess.run(["git", "-c", "user.email=banco@prova", "-c", "user.name=banco", *a], cwd=cwd, check=True, capture_output=True, text=True).stdout
+top = {}
+for lato in ("da", "a"):
+    base = os.path.join(casa, lato, "progetti")
+    os.makedirs(os.path.join(casa, lato, "herdr"))
+    os.makedirs(base)
+    with open(os.path.join(casa, lato, "herdr", "arturo.json"), "w") as fh:
+        json.dump({"base": base}, fh)
+    top[lato] = os.path.join(base, "prova")
+def scrivi(lato, nome, testo):
+    with open(os.path.join(top[lato], nome), "w") as fh:
+        fh.write(testo)
+os.makedirs(top["da"])
+g(top["da"], "init", "-q", "-b", "main")
+for nome in ("x.txt", "y.txt"):
+    scrivi("da", nome, "uno\n")
+g(top["da"], "add", ".")
+g(top["da"], "commit", "-qm", "uno")
+g(casa, "clone", "-q", top["da"], top["a"])
+testa = g(top["da"], "rev-parse", "HEAD").strip()
+# un git che, mentre la diff arriva, fa scrivere un'altra sessione nella cartella
+finto = os.path.join(casa, "bin")
+os.makedirs(finto)
+with open(os.path.join(finto, "git"), "w") as fh:
+    fh.write("#!%s\nimport os, sys\na = sys.argv[1:]\nif 'apply' in a and '-R' not in a:\n    open(os.path.join(%r, 'suo.txt'), 'w').write('di A')\n"
+             "os.execv(%r, ['git'] + a)\n" % (sys.executable, top["a"], shutil.which("git")))
+os.chmod(os.path.join(finto, "git"), 0o755)
+def lancia(lato, codice, dati, entrata="", path=""):
+    env = {**os.environ, "HERDR_APP_HOME": os.path.join(casa, lato, "herdr"), "CLAUDE_CONFIG_DIR": os.path.join(casa, lato, "claude"),
+           "PATH": path + os.environ["PATH"], "GIT_AUTHOR_NAME": "banco", "GIT_AUTHOR_EMAIL": "banco@prova", "GIT_COMMITTER_NAME": "banco", "GIT_COMMITTER_EMAIL": "banco@prova"}
+    r = subprocess.run([sys.executable, "-c", codice, base64.b64encode(json.dumps(dati).encode()).decode()], capture_output=True, text=True, input=entrata, env=env, timeout=120)
+    return json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else {"errore": r.stderr.strip()[-300:]}
+scrivi("da", "x.txt", "due\n")
+os.remove(os.path.join(top["da"], "y.txt"))
+scrivi("da", "nuovo.txt", "di DA")
+m = lancia("da", vs.MODIFICHE, {"top": "prova", "testa": testa, "limite": vs.LIMITE_MODIFICHE})
+def caso(suoi, path=""):
+    for nome, testo in suoi.items():
+        scrivi("a", nome, testo)
+    r = lancia("a", vs.APPLICA, {"top": "prova", "testa": testa, "impronta": m["impronta"], "sid": "s1"},
+               json.dumps({"diff": m["diff"], "nuovi": m["nuovi"], "voci": m["voci"]}), path)
+    file = {n: open(os.path.join(top["a"], n)).read() for n in sorted(os.listdir(top["a"])) if n != ".git"}
+    out = {"r": r, "file": file, "stash": g(top["a"], "stash", "list").strip()}
+    g(top["a"], "reset", "-q", "--hard")
+    g(top["a"], "clean", "-fdq")
+    if out["stash"]:
+        g(top["a"], "stash", "clear")
+    return out
+print(json.dumps({"stesso": caso({"nuovo.txt": "di A"}), "altro": caso({"suo.txt": "di A"}), "tracciato": caso({"x.txt": "di A\n"}),
+                  "durante": caso({}, finto + os.pathsep), "pulita": caso({})}))
+'''
+
+
+def hz647(repo: Path, casa: Path) -> str | None:
+    """APPLICA lascia com'è il lavoro di chi usa già la cartella (#7885)."""
+    if not shutil.which("git") or os.name == "nt":
+        return None  # il git che si mette in mezzo è uno script con shebang
+    r = subprocess.run([sys.executable, "-I", "-c", PROVA_APPLICA_ALTRUI, str(repo / "shared/volta/mods/arturo"), str(casa)], capture_output=True,
+                       text=True, encoding="utf-8", cwd=str(casa), timeout=240)
+    if r.returncode != 0:
+        return f"APPLICA non gira: {(r.stderr or r.stdout).strip()[-300:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    prima = {"x.txt": "uno\n", "y.txt": "uno\n"}
+    for k, suoi, perche in (("stesso", {"nuovo.txt": "di A"}, "un file con lo stesso nome di uno in arrivo"), ("altro", {"suo.txt": "di A"}, "un file suo"),
+                            ("tracciato", {"x.txt": "di A\n"}, "una modifica allo stesso file"), ("durante", {"suo.txt": "di A"}, "un file nato mentre arriva il resto")):
+        x = d[k]
+        if x["r"].get("ok") or not x["r"].get("errore"):
+            return f"Sposta scrive sopra il lavoro di un'altra sessione ({perche}): {x}"
+        if x["stash"] or x["file"] != {**prima, **suoi}:
+            return f"uno Sposta fallito porta via il lavoro di un'altra sessione ({perche}): {x}"
+        if k != "durante" and "non li tocco" not in x["r"]["errore"]:
+            return f"l'errore non dice che nella cartella c'è il lavoro di qualcun altro ({perche}): {x['r']}"
+    if not d["pulita"]["r"].get("ok") or d["pulita"]["file"] != {"x.txt": "due\n", "nuovo.txt": "di DA"} or d["pulita"]["stash"]:
+        return f"in una cartella pulita il lavoro non arriva più: {d['pulita']}"
+    return None
+
+
+# _sposta vera, con gli altri script finti e TROVA vera sulla partenza ("qui"): legge elenco.json e jobs/ di `casa`. `caso` prende
+# l'elenco di qui, le risposte di TROVA all'arrivo una dopo l'altra, e cosa succede durante PREPARA.
+PROVA_SPOSTA_CHI = r'''
+import base64, json, os, subprocess, sys, time
+mod, casa = sys.argv[1], os.path.realpath(sys.argv[2])
+sys.path.insert(0, mod)
+import volta_sposta as v
+v.PAUSA_PARTENZA = 0
+conf = os.path.join(casa, "conf")
+A, B, L = "aaaa1111-aaaa", "bbbb2222-bbbb", "aaaa1111"
+SPENTA, NESSUNO = {"ok": True, "id": "cccc3333", "claude": "claude", "stato": "done"}, {"ok": True, "nessuno": True, "claude": "claude"}
+ACCESA = dict(SPENTA, pid=77, stato="idle")
+def elenco(*voci):
+    with open(os.path.join(casa, "elenco.json"), "w") as fh:
+        json.dump([dict({"id": L, "kind": "background", "cwd": casa}, **x) for x in voci], fh)
+def lavoro(resume, **eta):
+    """jobs/<L>/state.json con resumeSessionId, e le trascrizioni con la loro età in secondi."""
+    os.makedirs(os.path.join(conf, "jobs", L), exist_ok=True)
+    with open(os.path.join(conf, "jobs", L, "state.json"), "w") as fh:
+        json.dump({"resumeSessionId": resume} if resume else {}, fh)
+    for sid, s in (("A", A), ("B", B)):
+        f = os.path.join(conf, "projects", "p", s + ".jsonl")
+        os.makedirs(os.path.dirname(f), exist_ok=True)
+        if os.path.exists(f):
+            os.remove(f)
+        if sid in eta:
+            open(f, "w").write("{}\n")
+            os.utime(f, (time.time() - eta[sid],) * 2)
+def vero(codice, dati, **env):
+    e = {**os.environ, "PATH": os.path.join(casa, "bin") + os.pathsep + os.environ["PATH"], "CLAUDE_CONFIG_DIR": conf, "HERDR_APP_HOME": os.path.join(casa, "app"), **env}
+    r = subprocess.run([sys.executable, "-c", codice, base64.b64encode(json.dumps(dati).encode()).decode()], capture_output=True, text=True, env=e,
+                       input=env.get("ENTRATA", ""), timeout=60)
+    return json.loads(r.stdout.strip().splitlines()[-1]) if r.stdout.strip() else {"errore": r.stderr.strip()[-300:]}
+def caso(sid, *voci, arrivo=(), prepara=None, dopo_stop=None, scarica=None):
+    st = {"chiamate": [], "arrivo": list(arrivo)}
+    elenco(*voci)
+    def finto(macchina, codice, dati, entrata=None, timeout=0):
+        nome = next(n for n in ("TROVA", "LEGGI", "COMMIT", "PREPARA", "MODIFICHE", "APPLICA", "PACCO", "SCARICA", "SGOMBRA", "SEGNA") if getattr(v, n) is codice)
+        if nome == "TROVA":
+            if macchina == "qui":
+                return vero(codice, dati)
+            if dati.get("vivo"):
+                return dict(ACCESA)
+            st["visto"] = dict(st["arrivo"].pop(0) if st["arrivo"] else NESSUNO)
+            return st["visto"]
+        st["chiamate"].append(" ".join(x for x in ("%s@%s" % (nome, macchina), str(dati.get("sid") or "")) if x))
+        if nome == "PREPARA" and prepara:
+            prepara()
+        return {"LEGGI": {"rel": "prova", "trascrizione": "t", "peso": 1, "git": None}, "PREPARA": {"cartella": "/a", "progetti": "/y"},
+                "PACCO": {"pacco": "QUJD", "byte": 3}, "SCARICA": scarica or {"byte": 3}}.get(nome, {"ok": True})
+    def azione(m, verbo, i, **k):
+        st["chiamate"].append("%s@%s" % (verbo, m))
+        if (verbo, m) == ("respawn", "studio") and st["visto"].get("pid"):
+            return {"errore": "non la riavvio: è accesa", "rifiutata": True, "viva": True}
+        if (verbo, m) == ("stop", "qui"):
+            elenco(*(dopo_stop or [{k: x for k, x in s.items() if k not in ("pid", "status")} for s in voci]))
+        if (verbo, m) == ("respawn", "qui"):
+            elenco(*voci)
+        return {"ok": True}
+    def nasci(nome, *a, **k):
+        if k.get("verifica"):
+            return {"fidata": True}
+        st["chiamate"].append("nasci@%s %s" % (nome, k.get("riprendi")))
+        return {"id": "dddd4444", "sessionId": k.get("riprendi"), "attach": ["claude", "attach", "dddd4444"]}
+    v.esegui, v.vs.azione, v.vs.nasci, v.vs.macchine = finto, azione, nasci, lambda: []
+    r = v.sposta("qui", "studio", L, sid, "/qui/prova", "prova")
+    return {"r": r, "chiamate": st["chiamate"]}
+out = {}
+'''
+
+
+def sposta_chi(repo: Path, casa: Path, prova: str) -> tuple:
+    """PROVA_SPOSTA_CHI più `prova`, col claude finto che stampa elenco.json: (dati, None) o (None, motivo)."""
+    claude_finto_ovunque(casa / "bin", CLAUDE_GESTI)
+    r = subprocess.run([sys.executable, "-I", "-c", PROVA_SPOSTA_CHI + prova + "\nprint(json.dumps(out))\n", str(repo / "shared/volta/mods/arturo"), str(casa)],
+                       capture_output=True, text=True, encoding="utf-8", timeout=240)
+    if r.returncode != 0:
+        return None, f"volta_sposta.py non gira: {(r.stderr or r.stdout).strip()[-300:]}"
+    return json.loads(r.stdout.strip().splitlines()[-1]), None
+
+
+PROVA_ARRIVO_ACCESO = r'''
+lavoro(None, A=10)
+ferma = {"sessionId": A, "pid": 5, "status": "idle"}
+out["accesa"] = caso(A, ferma, arrivo=[ACCESA] * 9)
+out["muta"] = caso(A, ferma, arrivo=[{"errore": "studio non risponde"}] * 9)
+out["durante"] = caso(A, ferma, arrivo=[SPENTA] + [ACCESA] * 9, scarica={"errore": "la conversazione è già aperta qui", "accesa": True})
+out["ultimo"] = caso(A, ferma, arrivo=[SPENTA] + [ACCESA] * 9)
+out["spenta"] = caso(A, ferma, arrivo=[SPENTA] * 9)
+out["mai"] = caso(A, ferma)
+# SCARICA vera: con la copia accesa la trascrizione di là resta quella
+import io, tarfile
+buf = io.BytesIO()
+with tarfile.open(fileobj=buf, mode="w:gz") as t:
+    i = tarfile.TarInfo(A + ".jsonl"); i.size = 5; t.addfile(i, io.BytesIO(b"nuova"))
+dest = os.path.join(conf, "projects", "arrivo")
+os.makedirs(dest)
+def scarica(*voci):
+    for f in os.listdir(dest):
+        os.remove(os.path.join(dest, f))
+    open(os.path.join(dest, A + ".jsonl"), "w").write("vecchia")
+    elenco(*voci)
+    r = vero(v.SCARICA, {"sid": A, "progetti": dest, "t": 20}, ENTRATA=base64.b64encode(buf.getvalue()).decode())
+    return [r.get("byte"), r.get("accesa"), open(os.path.join(dest, A + ".jsonl")).read(), len(os.listdir(dest))]
+out["scarica"] = [scarica({"sessionId": A, "pid": 5}), scarica({"sessionId": A}), scarica({"sessionId": B, "pid": 5})]
+'''
+
+
+def hz648(repo: Path, casa: Path) -> str | None:
+    """Sposta non ferma e non sostituisce una copia già accesa sulla macchina di arrivo (#7885)."""
+    d, motivo = sposta_chi(repo, casa, PROVA_ARRIVO_ACCESO)
+    if d is None:
+        return motivo
+    for k, x in d.items():
+        if k != "scarica" and "stop@studio" in x["chiamate"]:
+            return f"uno Sposta fallito ferma la copia che era già accesa all'arrivo ({k}): {x}"
+    for k, perche in (("accesa", "con la conversazione già aperta all'arrivo"), ("muta", "senza sapere se all'arrivo è già aperta")):
+        if not d[k]["r"].get("errore") or "stop@qui" in d[k]["chiamate"] or any(c.startswith("SCARICA") for c in d[k]["chiamate"]):
+            return f"{perche} Sposta ferma la partenza, o sostituisce la conversazione: {d[k]}"
+    if "già aperta" not in d["accesa"]["r"]["errore"]:
+        return f"l'errore non dice che la conversazione è già aperta all'arrivo: {d['accesa']['r']}"
+    x = d["durante"]
+    if not x["r"].get("errore") or x["r"].get("nonSiSa") or not x["chiamate"][-1].startswith(("nasci@qui", "respawn@qui")):
+        return f"una copia accesa durante lo spostamento non fa tornare la sessione alla partenza: {x}"
+    x = d["ultimo"]
+    if not x["r"].get("nonSiSa") or any(c.startswith(("nasci@", "respawn@")) for c in x["chiamate"]):
+        return f"con la conversazione appena accesa all'arrivo Sposta ne accende un'altra: {x}"
+    for k, come in (("spenta", "respawn@studio"), ("mai", "nasci@studio aaaa1111-aaaa")):
+        if d[k]["r"].get("errore") or come not in d[k]["chiamate"]:
+            return f"con la copia d'arrivo spenta, o mai stata lì, Sposta non passa più ({k}): {d[k]}"
+    if d["scarica"] != [[None, True, "vecchia", 1], [5, None, "nuova", 2], [5, None, "nuova", 2]]:
+        return f"SCARICA sostituisce la trascrizione di una copia accesa, o si ferma su una spenta: {d['scarica']}"
+    return None
+
+
+PROVA_SPOSTA_RUOTA = r'''
+lavoro(None, A=10)
+viva = {"sessionId": A, "pid": 5, "status": "busy"}
+ruotata = {"sessionId": B, "pid": 5, "status": "busy"}
+out["ferma"] = caso(A, dict(viva, status="idle"))
+out["ruota"] = caso(A, viva, prepara=lambda: elenco(ruotata))
+giri = [0]
+def sempre():
+    giri[0] += 1
+    elenco(dict(ruotata, sessionId="eeee555%d-eeee" % giri[0]))
+out["sempre"] = caso(A, viva, prepara=sempre)
+# ritirata durante la preparazione: l'elenco torna alla conversazione di nascita, e senza un segno vale quella di prima
+out["ritirata"] = caso(B, dict(ruotata, status="idle"), prepara=lambda: elenco({"sessionId": A}))
+'''
+
+
+def hz649(repo: Path, casa: Path) -> str | None:
+    """Sposta porta la conversazione che la sessione ha al momento dello stop (#7885)."""
+    d, motivo = sposta_chi(repo, casa, PROVA_SPOSTA_RUOTA)
+    if d is None:
+        return motivo
+    def di(k, nome):
+        return [c for c in d[k]["chiamate"] if c.startswith(nome)]
+    x = d["ruota"]
+    if x["r"].get("errore") or di("ruota", "PACCO") != ["PACCO@qui bbbb2222-bbbb"] or di("ruota", "SCARICA") != ["SCARICA@studio bbbb2222-bbbb"] \
+            or di("ruota", "nasci") != ["nasci@studio bbbb2222-bbbb"]:
+        return f"dopo una rotazione durante la preparazione Sposta porta la conversazione di prima: {x}"
+    if "LEGGI@qui bbbb2222-bbbb" not in x["chiamate"][:x["chiamate"].index("stop@qui")]:
+        return f"la conversazione nuova non si controlla prima dello stop: {x}"
+    x = d["sempre"]
+    if not x["r"].get("errore") or di("sempre", "stop"):
+        return f"una conversazione che cambia a ogni giro si ferma lo stesso: {x}"
+    if d["ferma"]["r"].get("errore") or di("ferma", "LEGGI") != ["LEGGI@qui aaaa1111-aaaa"] or len(di("ferma", "PREPARA")) != 1 or di("ferma", "stop") != ["stop@qui"]:
+        return f"senza rotazione Sposta non passa, o rilegge più volte: {d['ferma']}"
+    if d["ritirata"]["r"].get("errore") or di("ritirata", "PACCO") != ["PACCO@qui bbbb2222-bbbb"]:
+        return f"una sessione ritirata durante la preparazione torna alla conversazione di nascita: {d['ritirata']}"
+    return None
+
+
+PROVA_SPOSTA_RITIRATA = r'''
+def con(resume, *altre, **eta):
+    lavoro(resume, **eta)
+    return caso(A, {"sessionId": A, "state": "done"}, *altre)
+out["ruotata"] = con(B, A=9000, B=10)
+out["mai"] = con(None, A=10)
+out["vecchia"] = con(B, A=10, B=9000)
+out["altrui"] = con(B, {"id": "bbbb2222", "sessionId": B, "state": "done"}, A=9000, B=10)
+out["sparita"] = con(B, A=9000)
+'''
+
+
+def hz650(repo: Path, casa: Path) -> str | None:
+    """Una sessione ruotata e ritirata si sposta con la conversazione che si vede nell'elenco (#7885)."""
+    d, motivo = sposta_chi(repo, casa, PROVA_SPOSTA_RITIRATA)
+    if d is None:
+        return motivo
+    A, B = "aaaa1111-aaaa", "bbbb2222-bbbb"  # noqa: N806
+    for k, sid in (("ruotata", B), ("mai", A), ("vecchia", A), ("altrui", A), ("sparita", A)):
+        x = d[k]
+        atteso = [f"LEGGI@qui {sid}", "PREPARA@studio", "stop@qui", f"PACCO@qui {sid}", f"SCARICA@studio {sid}", f"nasci@studio {sid}", f"SEGNA@studio {sid}", f"SEGNA@qui {sid}"]
+        if sid != A:  # la riga della partenza porta la conversazione di nascita: senza il segno resta, e un clic la riapre lì
+            atteso.append(f"SEGNA@qui {A}")
+        if x["r"].get("errore") or x["r"].get("sessionId") != sid or x["chiamate"] != atteso:
+            return f"di una sessione ritirata ({k}) Sposta non porta la conversazione {sid[:8]}: {x}"
+    return None
+
+
+PROVE_MACCHINE: dict = {"HZ640": hz640, "HZ641": hz641, "HZ642": hz642, "HZ643": hz643, "HZ644": hz644, "HZ645": hz645, "HZ646": hz646, "HZ647": hz647, "HZ648": hz648, "HZ649": hz649, "HZ650": hz650}
 
 
 # --- revisione, permessi, Direttore, destinatario (HZ660-HZ679)
@@ -30510,7 +31151,6 @@ VELENI = [
     ("HZ470", "shared/volta/mods/arturo/volta_sposta.py", 'if not out and not a.get("voci"):', 'if False:'),
     ("HZ470", "shared/volta/mods/arturo/volta_sposta.py", ' if rc == 0 and out else (rc, out)\n', '\n'),
     ("HZ470", "shared/volta/mods/arturo/volta_sposta.py", 'uguali a quelle di partenza", dati.get("voci") or [])', 'uguali a quelle di partenza")'),
-    ("HZ470", "shared/volta/mods/arturo/volta_sposta.py", 'indietro("un file nuovo c\'è già qui: %s" % nm[:80])', 'indietro("un file nuovo c\'è già qui: %s" % nm[:80], dati.get("voci") or [])'),
     ("HZ393", "shared/volta/mods/arturo/volta_sposta.py", 'x.lower() in legami or os', 'os'),
     ("HZ393", "shared/volta/mods/arturo/volta_sposta.py", 'x.lower() in legami or os.path.islink(os.path.join(top, x))', 'x.lower() in legami'),
     ("HZ393", "shared/volta/mods/arturo/volta_sposta.py", '".git" in nm.lower().split("/")', '".git" in parti'),
@@ -30645,8 +31285,8 @@ VELENI = [
     ('HZ298', 'shared/volta/mods/arturo/volta_carte.py', '        return scrivi(dest, dati)\n    except OSError as e:', '        return scrivi(dest, dati)\n    except ValueError as e:'),
     ('HZ298', 'shared/volta/mods/arturo/volta_carte.py', '            os.remove(tmp)\n', '            pass\n'),
     ('HZ299', 'shared/volta/mods/arturo/volta_capo.py', 'REGISTRO = "import base64;exec(base64.b64decode(', 'NIENTE = "import base64;exec(base64.b64decode('),
-    ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', '    a_meta = a_meta or ora["aMeta"]\n', ''),
-    ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', ' or ora.get("stato") == "waiting"}', '}'),
+    ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', '        a_meta = a_meta or ora["aMeta"]\n', ''),
+    ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', ' or ora.get("stato") == "waiting", "sid"', ', "sid"'),
     ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', '        dove, progetti = pronto["base"], pronto["progetti_base"]\n', '        pass\n'),
     ('HZ104', 'shared/volta/mods/arturo/volta_sposta.py', 'messaggio(da, a, pronto, gi) if a_meta else ""', '""'),
     ('HZ104', 'shared/volta/mods/arturo/codasposta.js', 'if (v.dopo > ora ||', 'if (alLavoro(s) || v.dopo > ora ||'),
@@ -31644,7 +32284,7 @@ VELENI = [
     ('HZ281', 'shared/volta/mods/arturo/congedo-logica.js', '      if (fineErrata(s)) return passoCaduto(c, nome, s);\n',
      ''),
     ('HZ282', 'shared/volta/mods/arturo/congedo.js', '      const s = libere[0];', '      const s = scelte[0];'),
-    ('HZ282', 'shared/volta/mods/arturo/congedo.js', '          if (c.auto) this.autoSalta(kc, s);\n', ''),
+    ('HZ282', 'shared/volta/mods/arturo/congedo.js', 'errore: r.errore });\n          if (c.auto) this.autoSalta(kc, s);\n', 'errore: r.errore });\n'),
     ('HZ282', 'shared/volta/mods/arturo/congedo.js', 'esito: "lasciata aperta", errore: r.errore });\n          this.autoSalta(kc, s);\n', 'esito: "lasciata aperta", errore: r.errore });\n'),
     ('HZ282', 'shared/volta/mods/arturo/congedo.js', ' || n.interazione !== (x.interazione || x.ultimo || ""); });', '; });'),
     ('HZ283', 'shared/volta/mods/arturo/congedo.js', 'dura(kc) }); delete this.congedo[kc]; }', 'dura(kc) }); }'),
@@ -31766,7 +32406,7 @@ VELENI = [
     ('HZ89', 'shared/volta/mods/arturo/volta.js', '    const liste = [this.vis()?.sessioni, this.dati?.sessioni];', '    const liste = [this.dati?.sessioni];'),
     ('HZ89', 'shared/volta/mods/arturo/terminali.js', ' &&\n    !(tolti[x.address] && Date.now() - tolti[x.address] < TOLTI_MS));', ');'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '    fermata = azione(nome, "stop", sid_lavoro, congedo=True, regola=regola)', '    fermata = {}'),
-    ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', 'return riprendi_con(nome, sid_lavoro, session_id, "/inizio %s" % slug, cartella)', 'return riprendi_con(nome, sid_lavoro, session_id, PROMPT_CONGEDO, cartella)'),
+    ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', 'return riprendi_con(nome, sid_lavoro, session_id, "/inizio %s" % slug, cartella, regola="risposta")', 'return riprendi_con(nome, sid_lavoro, session_id, PROMPT_CONGEDO, cartella)'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '        nome, prompt, None, cartella, riprendi=session_id, stessa=True, lavoro=sid_lavoro, congedo=unica)', '        nome, prompt, None, cartella, riprendi=session_id, lavoro=sid_lavoro, congedo=unica)'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '    if argv and argv[0] == "inizia":\n', '    if False:\n'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '"chiusa": senza and chiusa_senza(s),', '"chiusa": False,'),
@@ -32873,6 +33513,49 @@ VELENI = [
 # I veleni della revisione con Astra (#7885), un elenco per gruppo.
 
 VELENI += [  # macchine
+    ("HZ640", "shared/volta/mods/arturo/sessioni.js", ", ...(s.vecchia ? { vecchia: true } : {}) } : null);", " } : null);"),
+    ("HZ640", "shared/volta/mods/arturo/sessioni.js", "(s.vecchia ? { vecchia: true } : {}) } : null);", "{ vecchia: true } } : null);"),
+    ("HZ641", "shared/volta/mods/arturo/volta_sonda.py", '"/inizio %s" % slug, cartella, regola="risposta")', '"/inizio %s" % slug, cartella)'),
+    ("HZ641", "shared/volta/mods/arturo/volta_sonda.py", '"/inizio %s" % slug, cartella, regola="risposta")', '"/inizio %s" % slug, cartella, regola="rm")'),
+    ("HZ642", "shared/volta/mods/arturo/congedo.js", '"stop", { congedo: true, seFerma });', '"stop", { congedo: true });'),
+    ("HZ642", "shared/volta/mods/arturo/congedo.js", 'const seFerma = c.auto === true && p.fai', 'const seFerma = p.fai'),
+    ("HZ642", "shared/volta/mods/arturo/congedo.js", ' && p.fai === "stop" && s?.stato === "ferma";', ' && p.fai === "stop";'),
+    ("HZ642", "shared/volta/mods/arturo/volta_sonda.py", '"risposta" if se_ferma else None', '"congedo-auto" if se_ferma else None'),
+    ("HZ642", "shared/volta/mods/arturo/volta_sonda.py", '"risposta" if se_ferma else None', 'None'),
+    ("HZ642", "shared/volta/mods/arturo/volta.js", ', seFerma: p.fai === "stop" && p.s.stato === "ferma" })', ' })'),
+    ("HZ643", "shared/volta/mods/arturo/congedo.js", 'const via = (x) => azioneSessione(x, "stop", { congedo: true })', 'const via = (x) => azioneSessione(x, "stop")'),
+    ("HZ643", "shared/volta/mods/arturo/congedo.js", '          if (ferma?.rifiutata) {\n', '          if (false) {\n'),
+    ("HZ643", "shared/volta/mods/arturo/congedo.js", '          if (congedoSullaCopia(c, r?.copia)) await via(', '          if (false) await via('),
+    ("HZ644", "shared/volta/mods/arturo/congedo.js", '} else if (stopNo >= CONGEDO_TENTATIVI) {', '} else if (false) {'),
+    ("HZ644", "shared/volta/mods/arturo/congedo.js", '} else if (stopNo >= CONGEDO_TENTATIVI) {', '} else if (stopNo) {'),
+    ("HZ644", "shared/volta/mods/arturo/congedo.js", 'p.fai === "stop" && r?.errore && !r.irraggiungibile ?', 'p.fai === "stop" && r?.errore ?'),
+    ("HZ644", "shared/volta/mods/arturo/congedo.js", '? (Number(c.stopNo) || 0) + 1 : 0;', '? (Number(c.stopNo) || 0) + 1 : Number(c.stopNo) || 0;'),
+    ("HZ645", "shared/volta/mods/arturo/volta_sonda.py", 'stdin=subprocess.DEVNULL, timeout=t).returncode', 'stdin=subprocess.DEVNULL).returncode'),
+    ("HZ645", "shared/volta/mods/arturo/volta_sonda.py", 'PRIMA, regola, verbo, sid, str(tempo - 2)]', 'PRIMA, regola, verbo, sid, "1"]'),
+    ("HZ645", "shared/volta/mods/arturo/volta_sonda.py", 'if tempo >= 30 else tempo - 4)', 'if tempo >= 30 else 60)'),
+    ("HZ646", "shared/volta/mods/arturo/volta_sposta.py", "if dove_git and in_git(ultima):", "if False:"),
+    ("HZ646", "shared/volta/mods/arturo/volta_sposta.py", " and os.path.realpath(comune) == os.path.realpath(radici(dove_git)[1]):", ":"),
+    ("HZ646", "shared/volta/mods/arturo/volta_sposta.py", 'if comune != os.path.join(lato, ".git") and', 'if'),
+    ("HZ646", "shared/volta/mods/arturo/volta_sposta.py", "        if DI_LATO.search(riga):\n            continue\n", ""),
+    ("HZ647", "shared/volta/mods/arturo/volta_sposta.py", "if rc != 0 or out:\n    esci(errore=\"nella cartella", "if False:\n    esci(errore=\"nella cartella"),
+    ("HZ647", "shared/volta/mods/arturo/volta_sposta.py", "    if messi and d is not None and not set(d + n) - set(dati.get(\"voci\") or []):", "    if True:"),
+    ("HZ647", "shared/volta/mods/arturo/volta_sposta.py", 'gb(top, "apply", "-R", "--index", "--binary", "--whitespace=nowarn", entrata=diff, t=300) if diff else', ''),
+    ("HZ647", "shared/volta/mods/arturo/volta_sposta.py", "    for p in messi:\n        try:", "    for p in []:\n        try:"),
+    ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", '        if la.get("errore") or la.get("pid"):\n            return {"errore": "%s; resta su', '        if la.get("errore"):\n            return {"errore": "%s; resta su'),
+    ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", '        if la.get("errore") or la.get("pid"):\n            return {"errore": "%s; resta su', '        if la.get("pid"):\n            return {"errore": "%s; resta su'),
+    ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", '        if la.get("errore") or la.get("pid"):\n            return {"errore": "%s; resta su', '        if la.get("errore") or la.get("id"):\n            return {"errore": "%s; resta su'),
+    ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", '    if nata.get("accesa"):\n', '    if False:\n'),
+    ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", 'if any(s.get("pid") and s.get("sessionId") == sid for s in', 'if any(s.get("sessionId") == sid for s in'),
+    ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", 'if any(s.get("pid") and s.get("sessionId") == sid for s in', 'if any(s.get("pid") for s in'),
+    ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", '            esci(errore="la conversazione è già aperta qui", accesa=True)', '            pass'),
+    ("HZ649", "shared/volta/mods/arturo/volta_sposta.py", '        ora = turno(da, sid, id_lavoro)\n        if ora.get("errore"):\n            return ora\n        a_meta', '        ora = turno(da, sid)\n        if ora.get("errore"):\n            return ora\n        a_meta'),
+    ("HZ649", "shared/volta/mods/arturo/volta_sposta.py", '        if ora["sid"] == sid:\n            break\n    else:\n', '        if ora["sid"] == sid:\n            break\n    if False:\n'),
+    ("HZ649", "shared/volta/mods/arturo/volta_sposta.py", '        if ora["sid"] == sid:\n            break\n    else:\n', '        if False:\n            break\n    else:\n'),
+    ("HZ649", "shared/volta/mods/arturo/volta_sposta.py", '            return None\n        return r if data(r)', '            return s.get("sessionId")\n        return r if data(r)'),
+    ("HZ650", "shared/volta/mods/arturo/volta_sposta.py", 'return r if data(r) > data(str(s.get("sessionId"))) else None', 'return None'),
+    ("HZ650", "shared/volta/mods/arturo/volta_sposta.py", 'return r if data(r) > data(str(s.get("sessionId"))) else None', 'return r'),
+    ("HZ650", "shared/volta/mods/arturo/volta_sposta.py", ' or any(r in (x.get("id"), x.get("sessionId")) for x in lista):', ':'),
+    ("HZ650", "shared/volta/mods/arturo/volta_sposta.py", '    if nascita and nascita != sid:\n', '    if False:\n'),
 ]
 
 VELENI += [  # permessi

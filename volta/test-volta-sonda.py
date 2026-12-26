@@ -321,7 +321,7 @@ def vs07(mod: Path, tmp: Path) -> str | None:
 def vs08(mod: Path, tmp: Path) -> str | None:
     volta = classe_volta(mod)
     dati = (mod / "dati.js").read_text(encoding="utf-8")
-    if volta.count("{ congedo: true }") < 2:
+    if volta.count("{ congedo: true, seFerma") < 2:
         return "il congedo o chiudiOrfani non chiedono il controllo (--congedo)"
     if 'if (r?.rifiutata && p.fai !== "rm")' not in volta:
         return "un rifiuto del controllo non chiude il congedo"
@@ -790,7 +790,7 @@ VELENI = [
     ("VS19", S, 't >= min(pieno, FASI["silenzio"])', 't >= FASI["silenzio"]'),
     ("VS20", MOD + "/volta_sposta.py", ' and g(repo, "cat-file", "-e", gi["testa"] + "^{commit}")[0] != 0:', ":"),
     ("VS20", MOD + "/volta_sposta.py", "(segnate or righe[-1:] or", "(righe[-1:] or"),
-    ("VS18", MOD + "/volta_sposta.py", "cartella, ultima, arrivata):", "cartella, ultima):"),
+    ("VS18", MOD + "/volta_sposta.py", "cartella, ultima, arrivata) if", "cartella, ultima) if"),
     ("VS18", MOD + "/volta_sposta.py", "if any(altrove(c) for c in giro):", "if giro:"),
     ("VS18", MOD + "/volta_sposta.py", 'c.replace("\\\\", "/").split("/") if x]', 'c.split("/") if x]'),
     ("VS18", MOD + "/volta_sposta.py", "        elif os.path.realpath(c) != os.path.realpath(base):\n            arrivata = c\n", ""),
@@ -840,7 +840,7 @@ VELENI = [
     ("VS10", S, 'if os.path.exists(os.path.join(radice, "hooks", "giudice-permessi.py")):\n    uscita["giudice"]', 'if True:\n    uscita["giudice"]'),
     ("VS10", S, 'uscita["giudice"] = "spento" if os.path.exists(os.path.join(radice, "cache", "giudice-spento")) else "acceso"',
      'uscita["giudice"] = "acceso"'),
-    ("VS08", MOD + "/volta.js", '      const r = await azioneSessione(p.s, p.fai, { congedo: true })', '      const r = await azioneSessione(p.s, p.fai)'),
+    ("VS08", MOD + "/volta.js", '      const r = await azioneSessione(p.s, p.fai, { congedo: true, seFerma: p.fai === "stop" && p.s.stato === "ferma" })', '      const r = await azioneSessione(p.s, p.fai)'),
     ("VS08", MOD + "/congedo.js", 'if (r?.rifiutata && p.fai !== "rm")', 'if (false)'),
     ("VS08", MOD + "/aperture.js", "  const a = await prepara(s);\n  if (a.errore) return { errore: `La sessione non si riapre",
      "  const a = await prepara(s, true);\n  if (a.errore) return { errore: `La sessione non si riapre"),

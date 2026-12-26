@@ -400,7 +400,7 @@ export class Volta {
     const mio = (this.orfaniLavora = Date.now());
     try {
       // lo stesso controllo fresco del congedo (#5636): rm e stop si rifiutano se la sessione gira o è agganciata
-      const r = await azioneSessione(p.s, p.fai, { congedo: true }).catch((e) => ({ errore: String(e?.message ?? e).slice(0, 160) }));
+      const r = await azioneSessione(p.s, p.fai, { congedo: true, seFerma: p.fai === "stop" && p.s.stato === "ferma" }).catch((e) => ({ errore: String(e?.message ?? e).slice(0, 160) }));
       if (r?.errore) {
         this.orfaniNo.add(chiave(p.s));
         notify({ title: `${titolo(p.s)}: non riesco a chiuderla`, body: r.errore, level: "warning" });
