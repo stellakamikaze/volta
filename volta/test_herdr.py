@@ -1414,6 +1414,8 @@ HZ682 "Progetto nuovo: atlante" crea atlante anche se esiste il progetto nuovo-a
      aperture.js veri), e una richiesta per nuovo-atlante resta sua.
 HZ683 una richiesta in fila nasce sulla macchina scelta quando è stata mandata (#7885, 26/12/2026, con node e aperture.js vero), anche se
      intanto "Nasce su" cambia o quella macchina sparisce dall'elenco.
+HZ684 la scelta per "Lavoraci con un piano" vale per il todo scelto, non per il suo numero (#7885, 26/12/2026, con node e todo.js vero): se il
+     numero passa a un altro todo la scelta si toglie e un avviso lo dice; una rilettura uguale non la tocca.
 """
 from __future__ import annotations
 
@@ -28987,11 +28989,63 @@ def hz683(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_SCELTA_PASSATA = r"""
+import { G, cx, passa, trovaId, testi } from "./finto.js";
+const { Todo } = await import("./todo.js");
+const t = (id, titolo, progetto) => ({ id, progetto, titolo, chi: "tu", stato: "in corso", quando: "oggi" });
+let aperti = [t(42, "Potare il melo", "orto"), t(43, "Seminare", "orto")];
+const nascite = [];
+G.f.exec = async (_c, a) => {
+  if (a.includes("nasci")) nascite.push([a[a.indexOf("--progetto") + 1], a.at(-1)]);
+  if (!a.includes("todo")) return { code: 1, stdout: "", stderr: "" };
+  return { code: 0, stdout: a.includes("--json") ? JSON.stringify({ gruppi: [{ tipo: "tu", todo: aperti }], progetti: [] }) : "ok" };
+};
+// il Direttore davanti: i todo di tutti i progetti
+G.f.layout = () => ({ id: "radice", children: [{ id: "lavoro", active: "coda", children: [{ id: "main" }, { id: "casa" }, { id: "coda" }] }] });
+G.shared["arturo.progetti"] = Object.fromEntries(["orto", "pero"].map((k) => [k, { chiave: k, nome: k, nomi: [k], titolo: k }]));
+const p = new Todo();
+p.init({}, cx);
+await passa(2000);
+const vedi = () => p.render(cx);
+const rileggi = async (l) => { aperti = l; G.shared["arturo.scritto"] = G.ora; await passa(2000); };
+const stato = () => [testi(trovaId(vedi(), "scelta-piano")).join(""), G.avvisi.length];
+trovaId(vedi(), "t-42").__x.su.on_click({}, cx);
+trovaId(vedi(), "t-43").__x.su.on_click({}, cx);
+const out = { scelti: stato() };
+await rileggi([...aperti]);
+out.uguale = stato();
+await rileggi([t(42, "Pagare il fornitore", "pero"), aperti[1]]);
+out.passato = stato();
+out.avviso = G.avvisi.at(-1) ?? null;
+trovaId(vedi(), "scelta-piano").__x.su.on_click({}, cx);
+await passa(5000);
+out.nascite = nascite.map(([a, b]) => [a, b.includes("#42"), b.includes("#43")]);
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz684(repo: Path, casa: Path) -> str | None:
+    """Un piano non parte su un todo che la persona non ha scelto (#7885)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_SCELTA_PASSATA)
+    if d is None:
+        return motivo
+    if d["scelti"] != ["Lavoraci con un piano · 2", 0] or d["uguale"] != d["scelti"]:
+        return f"due todo scelti non restano scelti dopo una rilettura uguale: {d['scelti']}, {d['uguale']}"
+    if d["nascite"] != [["orto", False, True]]:
+        return f"il 42 ora è di un altro progetto, e il piano è partito così: {d['nascite']}"
+    if d["passato"] != ["Lavoraci con un piano · 1", 1] or "cambiato nel frattempo" not in str((d["avviso"] or {}).get("body")):
+        return f"una scelta tolta non si dice: {d['passato']}, {d['avviso']}"
+    return None
+
+
 PROVE_DIALOGHI: dict = {
     "HZ680": hz680,
     "HZ681": hz681,
     "HZ682": hz682,
     "HZ683": hz683,
+    "HZ684": hz684,
 }
 
 
@@ -31619,6 +31673,8 @@ VELENI += [  # dialoghi
     ("HZ681", "shared/volta/mods/arturo/checklist.js", '  if (dopo !== prima) setShared("arturo.lista.legati", dopo);\n', ''),
     ("HZ682", "shared/volta/mods/arturo/compito-logica.js", '? `nuovo--${riga.slug}`', '? `nuovo-${riga.slug}`'),
     ("HZ683", "shared/volta/mods/arturo/aperture.js", 'compitiInFila.push({ ...x, macchina: dove() });', 'compitiInFila.push(x);'),
+    ("HZ684", "shared/volta/mods/arturo/todo.js", '    for (const x of cambiati) scelti.delete(x.id);\n', ''),
+    ("HZ684", "shared/volta/mods/arturo/todo.js", '    if (cambiati.length === 1) notify({', '    if (false) notify({'),
 ]
 
 VELENI += [  # python

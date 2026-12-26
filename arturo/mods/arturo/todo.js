@@ -115,7 +115,7 @@ export class Todo {
     this.toccoS = null;         // il primo clic su Scarta, che aspetta il secondo
     this.partiti = {};          // i todo che Lavoraci sta dando a Claude: { numero: ora della partenza }
     this.sessione = null;
-    this.scelte = {};           // per progetto (o TUTTI): i numeri dei todo scelti. Cambiando progetto restano
+    this.scelte = {};           // per progetto (o TUTTI): { numero: titolo } dei todo scelti. Cambiando progetto restano
     this.inPiano = null;        // il piano che sta nascendo: { da: ora della partenza, max: durata massima, id: i suoi todo }
     cx.timer.every(1500, (cx) => {
       const p = this.attivo();
@@ -157,7 +157,7 @@ export class Todo {
       const tutti = this.lista.mancano(r.json) ? (await todoDi(TUTTI)).json ?? null : null;
       if (p !== this.progetto) return;
       if (lista === this.lista.chi) this.lista.prepara(r.json, tutti);
-      if (r.ok) { this.vista = r.json; this.errore = null; this.fatti = ancoraFatti(this.fatti, r.json, tutti); this.scartati = ancoraFatti(this.scartati, r.json, tutti); }
+      if (r.ok) { this.vista = r.json; this.errore = null; this.riguardaScelti(); this.fatti = ancoraFatti(this.fatti, r.json, tutti); this.scartati = ancoraFatti(this.scartati, r.json, tutti); }
       else { if (r.errore !== this.errore) annota("lettura todo", r.errore); this.errore = r.errore; }
       // un errore chiede alla barra di riscrivere arturo.letto al giro dopo, anche coi todo uguali (12/12/2026)
       if (!r.ok && !shared("arturo.todo.errore")) setShared("arturo.todo.errore", true);
@@ -222,7 +222,17 @@ export class Todo {
     });
   }
 
-  get scelti() { return (this.scelte[this.progetto] ??= new Set()); }
+  get scelti() { return (this.scelte[this.progetto] ??= new Map()); }
+
+  // Un numero può passare a un altro todo, anche di un altro progetto (due computer senza rete, #7885): la scelta vale
+  // per il todo che la persona ha letto, e se non è più quello si toglie.
+  riguardaScelti() {
+    const scelti = this.scelti;
+    const cambiati = (this.vista?.gruppi ?? []).flatMap((g) => g.todo ?? []).filter((x) => scelti.has(x.id) && scelti.get(x.id) !== x.titolo);
+    for (const x of cambiati) scelti.delete(x.id);
+    if (cambiati.length === 1) notify({ title: "Ho tolto un todo dai tuoi scelti", body: "È cambiato nel frattempo: guarda l'elenco prima di sceglierlo di nuovo.", level: "warning" });
+    else if (cambiati.length) notify({ title: `Ho tolto ${cambiati.length} todo dai tuoi scelti`, body: "Sono cambiati nel frattempo: guarda l'elenco prima di sceglierli di nuovo.", level: "warning" });
+  }
 
   // Anche un todo in corso si sceglie: spesso lo è da ieri, e se ci lavora un'altra sessione il piano lo lascia a lei.
   sceglibile(item) { return !this.fatti.has(item.id) && !this.scartati.has(item.id); }
@@ -231,7 +241,7 @@ export class Todo {
 
   scegli(item, cx) {
     if (this.pianifico || !this.sceglibile(item)) return;
-    if (!this.scelti.delete(item.id)) this.scelti.add(item.id);
+    if (!this.scelti.delete(item.id)) this.scelti.set(item.id, item.titolo);
     cx.notify();
   }
 
