@@ -787,8 +787,12 @@ export function voloSposta(v, ora) {
 // "aspetta" la stessa promessa se gira da meno del tetto; "appeso" se gira oltre il tetto o se l'ultimo è
 // rimasto appeso da meno di ARTURO_PAUSA_MS: un processo in più non risponderebbe comunque.
 export const ARTURO_PAUSA_MS = 5 * 60000;
+// Un volo con `battito` (volo() di config.js) che non batte da VOLO_MUTO_MS è di una copia del mod chiusa: la sua risposta
+// non arriva più, e si rilancia subito (#6392).
+export const VOLO_MUTO_MS = 4000;
+export const voloMuto = (v, ora) => Boolean(v?.battito) && ora - v.battito >= VOLO_MUTO_MS;
 export function voloArturo(v, ora, tetto) {
-  if (!v) return { fai: "lancia" };
+  if (!v || voloMuto(v, ora)) return { fai: "lancia" };
   if (v.appeso) return ora - v.appeso < ARTURO_PAUSA_MS ? { fai: "appeso" } : { fai: "lancia" };
   if (ora - v.da < tetto) return { fai: "aspetta" };
   // una promessa che non torna mai (19/11/2026): la voce resta {da, p} per sempre e rispondeva "appeso" a

@@ -1748,7 +1748,7 @@ def vm41(b: Banco):
     (js / "node_modules" / "herdr" / "index.js").write_text(HERDR_CACHE, encoding="utf-8")
     (js / "package.json").write_text('{"type":"module"}', encoding="utf-8")
     mod = QUI.parent / "arturo" / "mods" / "arturo"
-    for f in ("config.js", "aggancio.js", "sessioni.js", "tetti.js"):  # config.js e ciò che importa
+    for f in ("config.js", "registro.js", "aggancio.js", "sessioni.js", "tetti.js"):  # config.js e ciò che importa
         shutil.copy2(str(mod / f), str(js / f))
     windows = str(casa).replace("/", "\\") + "\\.config\\herdr-app"
     for nome, app, attesa in (("di serie", f"{casa}/.config/herdr-app", f"{casa}/.cache"),

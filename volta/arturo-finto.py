@@ -57,6 +57,8 @@ def main(argv: list) -> int:
     env = {k: v for k, v in os.environ.items() if k not in VIA}
     env.update(HOME=str(home), USERPROFILE=str(home), PROJECTS_BASE=str(base), ARTURO_TELEMETRIA="0", ARTURO_MEMORIA="1",
                ARTURO_TODO=str(home / ".claude" / "data" / "todo" / "eventi.jsonl"), PYTHONDONTWRITEBYTECODE="1")
+    if argv[1:3] == ["progetti", "doppioni"]:
+        time.sleep(finti.get("doppioni_dura", 0))   # S20: rallenta() di prova-dal-vero.py
     return subprocess.call([sys.executable, "-B", str(arturo), *argv[1:]], env=env)
 
 

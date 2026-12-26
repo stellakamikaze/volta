@@ -3,7 +3,8 @@
 
 import { readTextFile, appHome, home, exec } from "herdr";
 import { percorsoWindows } from "./aggancio.js";
-import { nomeChi, voloArturo } from "./sessioni.js";
+import { nomeChi, voloArturo, voloMuto } from "./sessioni.js";
+import { conOrologio, pausa } from "./registro.js";
 import { tettoDi } from "./tetti.js";
 
 // arturo.json nella cartella di Herdr: lo scrive installa-herdr.sh.
@@ -135,6 +136,19 @@ async function radiceVoce(py) {
   return null;
 }
 
+// Un lavoro in volo che più copie del mod aspettano insieme (#6392, 26/12/2026). Le copie hanno gli stessi moduli, quindi
+// le stesse variabili, ma ogni exec è della copia che l'ha lanciato: se quella si chiude, la sua promessa non torna più. E
+// chi aspetta la promessa di un'altra copia riprende dentro quella, e si ferma quando lei si chiude. Per questo chi ha
+// lanciato batte ogni secondo finché è vivo (`battito`), e gli altri guardano `esito` con un'attesa loro, mai `p`.
+// Senza l'orologio di main.js (registro.js) non c'è battito, e resta l'attesa su `p`.
+const VOLO_BATTE_MS = 1000, VOLO_GUARDA_MS = 200;
+function volo(p) {
+  const v = { da: Date.now(), p, battito: conOrologio() ? Date.now() : 0, esito: null };
+  p.then((r) => { v.esito = r; });
+  if (v.battito) (async () => { while (!v.esito) { v.battito = Date.now(); await pausa(VOLO_BATTE_MS); } })();
+  return v;
+}
+
 // La cartella di Claude: CLAUDE_CONFIG_DIR se Volta è partita con quella variabile, altrimenti ~/.claude (#6913). Herdr
 // non dà l'ambiente ai mod: lo legge un Python, una volta per copia del mod. Una lettura caduta si rifà alla prossima.
 // `py`: quel Python, per config() che la chiede mentre si legge; gli altri non lo passano.
@@ -144,7 +158,17 @@ let casaLetta = null, casaInVolo = null;
 export async function casaClaude(py = null) {
   if (casaLetta) return casaLetta;
   const python = py ?? (await config()).python;
-  return casaLetta ?? (casaInVolo ??= leggiCasa(python).finally(() => { casaInVolo = null; }));
+  while (!casaLetta && casaInVolo && !voloMuto(casaInVolo, Date.now())) {
+    const v = casaInVolo;
+    if (!v.battito || !conOrologio()) return v.p;
+    await pausa(VOLO_GUARDA_MS);
+    if (v.esito) return v.esito;
+  }
+  if (casaLetta) return casaLetta;
+  const v = casaInVolo = volo(leggiCasa(python));
+  const r = await v.p;
+  if (casaInVolo === v) casaInVolo = null;
+  return r;
 }
 async function leggiCasa(python) {
   try {
@@ -235,9 +259,18 @@ export async function arturo(comando, args, errore) {
   const chiave = JSON.stringify([comando, ...args]);
   const passo = voloArturo(voli[chiave], Date.now(), ARTURO_MAX_MS);
   if (passo.fai === "appeso") return { ok: false, errore: ARTURO_APPESO };
-  if (passo.fai === "aspetta") return voli[chiave].p;
+  if (passo.fai === "aspetta") {
+    const v = voli[chiave];
+    if (!v.battito || !conOrologio()) return v.p;
+    while (!v.esito) {
+      await pausa(VOLO_GUARDA_MS);
+      // chi l'ha lanciato si è chiuso, o il tetto è passato: si decide da capo
+      if (!v.esito && voloArturo(v, Date.now(), ARTURO_MAX_MS).fai !== "aspetta") return arturo(comando, args, errore);
+    }
+    return v.esito;
+  }
   const p = arturoUnaVolta(comando, args, errore);
-  voli[chiave] = { da: Date.now(), p };
+  voli[chiave] = volo(p);
   const r = await p;
   // Solo la voce di questo lancio: una promessa vecchia che torna dopo il rilancio di voloArturo() cancellava
   // o segnava appesa la voce del comando nuovo, ancora in volo (revisione del 7/12, #7325).
