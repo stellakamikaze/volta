@@ -1307,9 +1307,9 @@ export function checklistVuota(progetto, letta, errore) {
 }
 // Il todo di ogni voce la prima volta che si legge, per ripartenza (#7885). Il numero può passare a un altro todo (due
 // computer senza rete), e il testo della voce lo scrive la sessione: da solo non dice se il todo è ancora quello.
-// `legati`: { "<quando>|<progetto>": { [id]: firma } }, in shared arturo.lista.legati (ricordaTodi di checklist.js), perché
+// `legati`: { "<quando>|<progetto>": { [id]: [titolo, progetto] } }, in shared arturo.lista.legati (ricordaTodi di checklist.js), perché
 // ogni finestra è una copia del mod. Torna lo stesso oggetto se non c'è niente di nuovo. Restano due giorni, come le ripartenze.
-const firmaTodo = (t) => `${t.progetto}|${String(t.titolo ?? "").slice(0, 80)}`;
+const firmaTodo = (t) => [String(t.titolo ?? "").slice(0, 80), t.progetto ?? null];
 const chiaveLegati = (r) => `${r?.quando}|${r?.progetto}`;
 export function legaTodi(legati, ripartenza, ...viste) {
   const k = chiaveLegati(ripartenza), suoi = { ...(legati?.[k] ?? {}) };
@@ -1324,8 +1324,9 @@ export function legaTodi(legati, ripartenza, ...viste) {
 }
 function todoDellaVoce(suo, v, todi) {
   const t = todi.get(v.id) ?? null;
-  if (!t || !suo || firmaTodo(t) === suo) return { todo: t };
-  const altrove = [...todi.values()].find((x) => firmaTodo(x) === suo);
+  // stesso titolo in un altro progetto: è lo stesso todo, dopo un'unione o uno spostamento
+  if (!t || !suo || firmaTodo(t)[0] === suo[0]) return { todo: t };
+  const altrove = [...todi.values()].find((x) => firmaTodo(x)[0] === suo[0] && (x.progetto ?? null) === suo[1]);
   return altrove ? { id: altrove.id, todo: altrove } : { todo: null, cambiato: true, marca: "Il suo todo è cambiato" };
 }
 export function listaChecklist(ripartenza, vista, legati = null) {
