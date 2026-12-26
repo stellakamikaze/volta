@@ -2267,19 +2267,22 @@ def scenario_stato_unico(b: Banco) -> None:
              "motivo": "", "opzioni": [], "raccomandazione": "", "prove": [], "link": [], "menu": False}
     lista = {"quando": ora, "progetto": "smalti", "titolo": "Da dove ripartire", "partenza": None,
              "filoni": [{"nome": "Decidi", "voci": [{"n": 1, "id": None, "testo": "Scegliere la copertina", "marca": "", "sotto": ""}]}]}
+    # si aprono mentre lavorano: il clic su una ferma la riprende con un gesto che la sonda finta rifiuta
+    semina_sessioni(b.c, "smalti", {"pvU17862": ("Scelgo la copertina", {}), "pvU27862": ("Conto le tinte", {})})
+    b.c_e("vr-qui-pvU17862", "vr-qui-pvU27862", tetto=45)
+    for ident in ("pvU27862", "pvU17862"):
+        b.clic("vr-qui-" + ident)
+        b.aspetta(lambda: davanti(b.c) == ident, "la scheda di %s davanti" % ident, 45)
     semina_sessioni(b.c, "smalti", {"pvU17862": ("Scelgo la copertina", {"stato": "ferma", "chi": "claude", "carta": carta, "ripartenza": lista}),
                                     "pvU27862": ("Conto le tinte", {"stato": "ferma", "chi": "claude"})})
-    b.c_e("vr-qui-pvU17862", "vr-qui-pvU27862", tetto=45)
-    b.clic("vr-qui-pvU17862")
-    b.aspetta(lambda: davanti(b.c) == "pvU17862", "la scheda della copertina davanti", 45)
-    b.aspetta(lambda: ((shared_di(b.c, "arturo.volta.davanti") or {}).get("frase") or {}).get("testo", "").startswith("Ti aspetta"),
-              "in alto lo stato della colonna", 20)
+    in_alto = lambda inizio: lambda: ((shared_di(b.c, "arturo.volta.davanti") or {}).get("frase") or {}).get("testo", "").startswith(inizio)
+    b.aspetta(in_alto("Ti aspetta"), "in alto lo stato della colonna", 45)
     b.c_e("lista", "testata-stato", tetto=GIRO_BARRA + 30)
     time.sleep(1)
     b.scatto("ti-aspetta")
     b.non_c_e("todo-vuoto")
     b.clic("vr-qui-pvU27862")
-    b.aspetta(lambda: davanti(b.c) == "pvU27862", "la scheda delle tinte davanti", 45)
+    b.aspetta(in_alto("Aspetta un comando"), "in alto l'altra sessione, che aspetta un comando", 45)
     b.c_e("todo-vuoto", tetto=20)
     b.scatto("aspetta-un-comando")
 
