@@ -2394,7 +2394,7 @@ VELENI = (
      "ha ancora Nota"),
     ("s7", "coda.js", "    this.seguiPannello(cx);\n", "", "a schermo: coda, todo-tutti"),
     ("s8", "lotto.js", "fatti.includes(p) ? `lt-fatto-${p}`", "false ? `lt-fatto-${p}`", "a schermo: lt-fatto-"),
-    ("s8", "comuni.js", "[contesto, `${contesto} > Input`]", "[contesto]", "a schermo: acceso-casa-scelta-unisci"),
+    ("s8", "casa.js", "    if (this.scelti.size) cx.bind_keys(tastiPulsanti(CONTESTO));\n", "", "a schermo: acceso-casa-scelta-unisci"),
     ("s8", "lotto.js", 'anteprima: "lt-annulla"', 'anteprima: "lt-vai"', "a schermo: acceso-lt-annulla"),
     ("s9", "vista.js", ".on_click(() => { scopriScheda(); apriTutte(g.chiave, g).catch(", ".on_click(() => { Promise.resolve().catch(", "le schede di A e R1"),
     ("s9", "aperture.js", "dietro: !davanti", "dietro: false", "a schermo: vacc-qui-pvA6710"),

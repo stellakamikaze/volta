@@ -323,8 +323,9 @@ export function pulsante(id, icona, testo, azione, forte = false, misura = "gran
 }
 
 // I pulsanti di un dialogo dalla tastiera (#7889, 26/12/2026): Tab e Maiusc+Tab girano fra quelli accesi, nell'ordine
-// disegnato, e Invio preme quello col contorno. Tab lo prende prima la radice di Herdr, e in un campo il kit: per questo
-// serve una regola col contesto della parte, anche dentro Input. La parte tiene `pulsanti` ([{ id, azione }], riscritto a
+// disegnato, e Invio preme quello col contorno. Tab lo prende prima la radice di Herdr: per questo serve una
+// regola col contesto della parte. Quella dentro Input passa davanti al Tab del kit, che in un campo a una riga oggi lascia
+// passare il tasto (S8, 26/12/2026). La parte tiene `pulsanti` ([{ id, azione }], riscritto a
 // ogni disegno) e `acceso` (l'id di quello col contorno, o null).
 export const tastiPulsanti = (contesto) => [contesto, `${contesto} > Input`].flatMap((context) =>
   [{ keystroke: "tab", action: "pulsanti.avanti", context }, { keystroke: "shift-tab", action: "pulsanti.indietro", context }]);
