@@ -167,3 +167,12 @@ export function testoCollega(radice, python = "python3") {
     + `Il comando di Arturo qui è ${python} "${r}/bin/arturo": usalo anche dove la guida ne scrive un altro. `
     + "La descrizione e i campi che ho approvato in Nuovo progetto li stampa quel comando seguito da collega.";
 }
+// La sessione della copia privata chiesta in Nuovo progetto (#6982, copiaGithub di aperture.js). Il sì sull'elenco sta nella guida, e
+// qui si ripete: la casella da sola non basta a mandare fuori la memoria.
+export const SCHEDA_COPIA = "Copia su GitHub";
+export function testoCopia(radice, python = "python3") {
+  const r = String(radice).replace(/\\/g, "/");
+  return `Voglio una copia privata su GitHub di memoria, todo e riepiloghi. Leggi per intero ${r}/shared/copia-github.md e segui i passi nell'ordine. `
+    + `Il comando di Arturo qui è ${python} "${r}/bin/arturo": usalo anche dove la guida ne scrive un altro. `
+    + "Non creare e non mandare niente prima di avermi mostrato cosa esce dal computer e di avere il mio sì.";
+}

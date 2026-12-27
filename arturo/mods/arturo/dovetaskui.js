@@ -1,15 +1,18 @@
 // "Dove tieni le cose da fare?" dentro Nuovo progetto (#6982, 26/12/2026): la domanda esce una volta sola per persona, poi resta la
 // riga "I todo vanno in". Chi usa un database lo descrive a parole e vede tre todo inventati, col campo da cui verrebbe ogni
 // parte (volta_esempio.py). Nessuno legge il database: lo collega, dopo Crea, una sessione (`daCollegare`). I conti stanno in dovetask-logica.js.
+// Sotto "Su questo computer" una casella, spenta, offre la copia privata su GitHub: non invia niente, dopo Crea apre la sessione
+// che mostra cosa esce e chiede il sì (`daCopiare`, arturo copia).
 // Serve `arturo progetti dove` (capacità `dove` di config.js): senza, il dialogo resta coi soli due campi.
 
-import { div } from "gpui-kit";
+import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, TextareaState, Textarea, ScrollHandle } from "gpui-base";
 import { exec, appHome } from "herdr";
 import { config, conBase, arturo } from "./config.js";
+import { ICONA } from "./comuni.js";
 import { codifica } from "./sessioni.js";
 import { tettoDi, entroDi } from "./tetti.js";
-import { DESCRIZIONE_MAX, letturaDove, vistaDove, rigaDove, letturaEsempio, letturaSalva, daSalvare, annuncio, vistaTodo, mancano, nomeStrumento } from "./dovetask-logica.js";
+import { DESCRIZIONE_MAX, letturaDove, vistaDove, rigaDove, letturaEsempio, letturaSalva, daSalvare, annuncio, vistaTodo, mancano, nomeStrumento, offreCopia } from "./dovetask-logica.js";
 import { SPAZIO, RAGGIO, TESTO, ICONA_MISURA } from "./misure.js";
 
 const RIGHE_MIN = 2, RIGHE_MAX = 5;
@@ -31,6 +34,9 @@ export class DoveTask {
     this.esempi = 0;
     this.collega = false;       // questo Arturo ha `arturo collega`
     this.daCollegare = false;   // salvato un database appena approvato: a progetto creato parte la sessione che lo collega
+    this.offre = false;         // la copia privata si può accendere ed è spenta: la casella si vede
+    this.copia = false;         // la casella
+    this.daCopiare = false;     // creato il progetto, parte la sessione della copia
     this.scroll = ScrollHandle.new();
     this.campo = TextareaState.new({ placeholder: "Una tabella Notion con titolo, cliente, scadenza e uno stato: da fare, in corso, finito" });
     this.campo.set_auto_grow(RIGHE_MIN, RIGHE_MAX);
@@ -42,11 +48,19 @@ export class DoveTask {
       if (!c.capacita.dove) return;
       this.py = c.python;
       this.collega = Boolean(c.capacita.collega);
+      // insieme alla scelta, ma la domanda non l'aspetta
+      if (c.capacita.copia) cx.spawn((cx) => this.leggiCopia(cx));
       const r = await arturo("progetti", ["dove", "--json"], "Arturo non dice dove vanno i todo.");
       this.dove = r.ok ? letturaDove(r.json) : null;
       this.vista = vistaDove(this.dove);
       cx.notify();
     });
+  }
+
+  async leggiCopia(cx) {
+    const r = await arturo("copia", ["--json"], "Arturo non dice se c'è una copia privata.");
+    this.offre = r.ok && offreCopia(r.json);
+    cx.notify();
   }
 
   testo() { return String(this.campo.value() ?? "").trim(); }
@@ -67,6 +81,8 @@ export class DoveTask {
     this.padre.vaiA(quale === "database" && !this.esempio ? "np-descrizione" : `np-dove-${quale}`);
     this.padre.toccato(cx);
   }
+
+  giraCopia(cx) { this.copia = !this.copia; this.padre.vaiA("np-copia"); this.padre.toccato(cx); }
 
   mostra(cx) {
     const testo = this.testo();
@@ -96,6 +112,7 @@ export class DoveTask {
 
   // Prima di creare il progetto. { ok } anche quando non c'è niente da scrivere.
   async salva() {
+    this.daCopiare = this.offre && this.copia && this.scelta === "computer";
     const args = this.vista === "domanda" ? daSalvare(this.stato()) : null;
     if (args) {
       let r = null;
@@ -140,11 +157,25 @@ export class DoveTask {
           .child(div().text_size(TESTO.corpo).text_color(t.foreground).child(nome))
           .child(piccolo(cosa)));
     };
+    // La casella della copia, sotto "Su questo computer" e in linea col suo testo: vale solo per quella scelta.
+    const copia = () => {
+      this.padre.voce("np-copia", (cx) => this.giraCopia(cx));
+      return h_flex().id("np-copia").w_full().pl(SPAZIO.l * 2 + ICONA_MISURA.piccola).pr(SPAZIO.l).py(SPAZIO.m).gap(SPAZIO.l).items_start().rounded(RAGGIO.riga).border_1().cursor_pointer()
+        .border_color(this.padre.acceso === "np-copia" ? t.ring : t.popover).hover((s) => s.bg(t.hover))
+        .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+        .on_click((_e, cx) => this.giraCopia(cx))
+        .child(div().mt(SPAZIO.xs).size(ICONA_MISURA.grande).flex_none().rounded(RAGGIO.controllo - 2).border_1().flex().items_center().justify_center()
+          .border_color(this.copia ? t.accent : t.muted).when(this.copia, (el) => el.bg(t.accent)
+            .child(svg(ICONA("check")).size(ICONA_MISURA.piccola - 2).text_color(t.accent_foreground))))
+        .child(v_flex().flex_1().min_w(0).gap(SPAZIO.xs)
+          .child(div().whitespace_normal().text_size(TESTO.corpo).text_color(t.foreground).child("Tienine una copia privata su GitHub"))
+          .child(piccolo("Memoria, todo e riepiloghi. Dopo Crea si apre una sessione che ti mostra cosa esce e aspetta il tuo sì.")));
+    };
     const dice = annuncio(this.stato());
     // In una finestra bassa scorre il corpo, e annuncio e pulsanti restano a schermo. I pezzi sono figli piatti, ognuno col primo
     // id della tastiera che contiene: così scroll_to_item porta in vista la voce col contorno (come in coda.js).
     const pezzi = [["", div().text_size(TESTO.riga).font_semibold().text_color(t.foreground).child("Dove tieni le cose da fare?")],
-      ...SCELTE.map((s) => [`np-dove-${s[0]}`, scelta(s)]),
+      ...SCELTE.flatMap((s) => [[`np-dove-${s[0]}`, scelta(s)], ...(s[0] === "computer" && this.scelta === "computer" && this.offre ? [["np-copia", copia()]] : [])]),
       ...(this.scelta !== "database" ? [] : this.esempio ? this.vediEsempio(t, piccolo) : this.descrivi(t, piccolo))];
     // chi scrive la descrizione vede anche il pulsante dell'esempio, che le sta sotto
     const con = { "np-correggi": "np-esempio-si", "np-descrizione": "np-esempio" };

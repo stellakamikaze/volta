@@ -9,7 +9,7 @@ import { ETICHETTA, suaScheda, argvScheda, motivoUscita, rigaRilancio, tastiPuli
 import { macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, unaPerConversazione, titoloFork, slug, daAgganciare, gruppi, visibili, servizioAcceso, claudeDavanti, nomeProgetto as nomeProgettoDi, sa, senzaArturo } from "./sessioni.js";
 import { tettoDi, entroDi, dormitiDa } from "./tetti.js";
 import { testoTodo, testoObiettivo } from "./coda-logica.js";
-import { promptCompito, avvisoCompito, avvisoAttesa, comandoRiscrivi, testoCollega, SCHEDA_COLLEGA } from "./compito-logica.js";
+import { promptCompito, avvisoCompito, avvisoAttesa, comandoRiscrivi, testoCollega, SCHEDA_COLLEGA, testoCopia, SCHEDA_COPIA } from "./compito-logica.js";
 import { SPAZIO_LIBERO, canonico, elencoVolta, libero, nomeMacchina, spazio, spazioOvunque } from "./dati.js";
 import { altreMacchine, chiudiSchede, comando, dove, ioQui, mostra, nuda, schedeDi, schedeDiClaude, statoAgganciata } from "./terminali.js";
 import { annota, pausa, registra } from "./registro.js";
@@ -362,6 +362,14 @@ export async function collegaDatabase() {
   const c = await config();
   if (!c.capacita.collega) return { errore: "questo Arturo non collega i database" };
   return compito({ tipo: "senza", slug: "", testo: testoCollega(c.radice, c.python), apri: true, macchina: "qui", scheda: SCHEDA_COLLEGA });
+}
+
+// La sessione "Copia su GitHub" (#6982): dopo Crea, con la casella della copia privata accesa. Come quella del database, e il
+// primo invio lo decide la persona lì dentro, dopo aver visto l'elenco.
+export async function copiaGithub() {
+  const c = await config();
+  if (!c.capacita.copia) return { errore: "questo Arturo non fa la copia privata su GitHub" };
+  return compito({ tipo: "senza", slug: "", testo: testoCopia(c.radice, c.python), apri: true, macchina: "qui", scheda: SCHEDA_COPIA });
 }
 
 // Fa nascere i compiti in fila, uno alla volta. Torna l'esito dell'ultimo.

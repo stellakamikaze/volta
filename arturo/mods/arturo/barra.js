@@ -22,7 +22,7 @@ import { appesa } from "./tetti.js";
 import { leggiGesto } from "./coda-logica.js";
 import { leggiCompito } from "./compito-logica.js";
 import { lavoraSu } from "./todo.js";
-import { apri, nuova, nuovaScheda, conversazione, SUGGERIMENTI, compito, collegaDatabase, apriNata, nataDietro } from "./aperture.js";
+import { apri, nuova, nuovaScheda, conversazione, SUGGERIMENTI, compito, collegaDatabase, copiaGithub, apriNata, nataDietro } from "./aperture.js";
 import { apriCompito } from "./comuni.js";
 import { leggiUnisci, leggiLotto, leggiScartaDoppione } from "./progetti-logica.js";
 import { conArturo } from "./sessioni.js";
@@ -186,6 +186,7 @@ export class Barra {
     // Nuovo progetto (22/11/2026): il dialogo crea il progetto con Arturo, poi chiede alla barra di rileggere.
     else if (c === "nuovo-progetto") apriNuovoProgetto();
     else if (c === "collega-database") this.davanti(c, cx, () => collegaDatabase());
+    else if (c === "copia-github") this.davanti(c, cx, () => copiaGithub());
     else if (c === "rileggi-progetti") this.carica(cx);
     // Rinomina un progetto (#6681): il dialogo chiama Arturo da sé, poi chiede alla barra di rileggere.
     else if (c === "rinomina-progetto") apriRinomina(arg);

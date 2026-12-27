@@ -73,6 +73,11 @@ export function annuncio({ scelta, descrizione, esempio, approvato, prima, colle
 
 // A progetto creato, con un database approvato: la barra fa nascere la sessione che lo collega (collegaDatabase di aperture.js).
 export const COMANDO_COLLEGA = "arturo.collegadatabase";
+// A progetto creato, con la casella della copia privata accesa: la sessione che mostra cosa esce e chiede il sì (copiaGithub).
+export const COMANDO_COPIA = "arturo.copiagithub";
+
+// La risposta di `arturo copia --json`: la casella si offre solo a chi può avere la copia e non ce l'ha già.
+export const offreCopia = (d) => d?.possibile === true && d.accesa === false;
 
 // "2026-12-31" → "31 dicembre", o "" se non è una data.
 export function giorno(iso) {

@@ -195,7 +195,7 @@ export const NOMI_ELEMENTO = {
   "un-chiudi": "Chiudi", "un-indietro": "Scegli un altro progetto", "un-vai": "Unisci", "un-annulla": "Annulla",
   "lt-chiudi": "Chiudi", "lt-indietro": "Scegli un altro progetto", "lt-vai": "Unisci o elimina il lotto", "lt-righe": "Progetti del lotto",
   "np-crea": "Crea il progetto", "np-chiudi": "Chiudi", "np-avviso": "Avviso del nuovo progetto", "np-nome": "Nome del progetto", "np-cosa": "Di cosa si tratta",
-  "np-dove": "Dove vanno i todo", "np-cambia": "Cambia dove vanno i todo", "np-descrizione": "Descrizione del database", "np-esempio": "Mostrami un esempio",
+  "np-dove": "Dove vanno i todo", "np-cambia": "Cambia dove vanno i todo", "np-copia": "Copia privata su GitHub", "np-descrizione": "Descrizione del database", "np-esempio": "Mostrami un esempio",
   "np-manca": "Cosa manca alla descrizione", "np-annuncio": "Dove restano i todo", "np-todo": "Esempio inventato", "np-esempio-si": "Sì, è così", "np-correggi": "Correggo la descrizione",
   "rinomina-progetto": "Rinomina progetto", "rp-vai": "Controlla o rinomina", "rp-chiudi": "Chiudi", "rp-prova": "Cosa cambia",
   "rp-rifiuto": "Rifiuto di Arturo", "rp-avviso": "Avviso della rinomina",
