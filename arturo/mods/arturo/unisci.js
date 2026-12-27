@@ -17,7 +17,7 @@ import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { scelteUnione, comandoUnisciVai, eliminazione } from "./progetti-logica.js";
 import { progettiPerCompito } from "./compito-logica.js";
 import { impostaProgetti, nomeProgetto, slug } from "./sessioni.js";
-import { unione } from "./operazioni.js";
+import { unione, segnaEsitoVisto } from "./operazioni.js";
 // Elimina progetto (22/11/2026): lo stesso dialogo, aperto già sull'anteprima verso Miscellanea (comandoElimina di
 // progetti-logica.js). Cambiano le parole, il pulsante si chiama Elimina e non c'è "Scegli un altro progetto".
 
@@ -121,6 +121,7 @@ export class Unisci {
     if (this.passo === "corso" && r && r.perdente === this.perdente && r.vincitore === this.vincitore && r.quando >= (this.partita ?? Infinity)) {
       this.vista = { stato: r.gia ? "gia" : "errore", testo: String(r.testo || "La barra ha rifiutato l'unione."), righe: [], avvisi: [], backup: null };
       this.passo = "esito";
+      segnaEsitoVisto(r.quando);
       cx.notify();
       return;
     }
@@ -134,6 +135,7 @@ export class Unisci {
       // #6314: l'errore è andato alla sessione che lo ripara
       if (u.stato === "ripara") this.vista = { ...this.vista, stato: "ripara" };
       this.passo = "esito";
+      segnaEsitoVisto(u.quando);
     }
     cx.notify();
   }

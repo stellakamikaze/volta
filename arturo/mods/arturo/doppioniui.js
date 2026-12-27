@@ -21,7 +21,7 @@ import { SPAZIO, TESTO, RAGGIO, ICONA_MISURA } from "./misure.js";
 import { aParole, alContrario, dopoProva, dopoUnione, unioneInCorso } from "./doppioni.js";
 import { comandoUnisciProva, comandoUnisciVai, comandoScartaDoppione, comandoRiprendiDoppione } from "./progetti-logica.js";
 import { impostaProgetti, nomeProgetto, slug } from "./sessioni.js";
-import { doppioniScartati, cercaDoppioni, aspettaRimessa, unione } from "./operazioni.js";
+import { doppioniScartati, cercaDoppioni, aspettaRimessa, unione, segnaEsitoVisto } from "./operazioni.js";
 
 // Ogni quanto il dialogo guarda l'esito dell'unione che la barra sta facendo.
 const UNIONE_GUARDA_MS = 300;
@@ -109,6 +109,7 @@ export class Doppioni {
     const e = dopoUnione(shared("arturo.unione"), this.unioni[k].da, shared("arturo.unione.rifiuto"), this.unioni[k], Date.now());
     if (!e || e.stato === "corso") return;
     this.unioni[k] = { ...this.unioni[k], ...e };
+    segnaEsitoVisto(e.quando);
     cx.notify();
   }
 

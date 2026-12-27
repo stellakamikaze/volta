@@ -32,6 +32,8 @@ DR15 due sessioni firmano insieme: chi trova il suo numero già preso sul remoto
      sovrascrive e prende il numero dopo; il tag dell'altra resta com'era (rev-5/12 n.48).
 DR16 un cambio fuori da arturo/ (gli script, l'app) riceve il suo tag, e un checkout indietro su quei file si ferma: la
      build della notte parte dalla versione firmata (#7404).
+DR17 una macchina raggiunta che non si aggiorna dice ERRORE e il motivo di mod-stato.json, e l'uscita è 1 anche con lo stesso
+     commit; PROGRAMMA porta il motivo nel suo JSON (#7822).
 """
 from __future__ import annotations
 
@@ -557,7 +559,35 @@ def dr14() -> str:
     return ""
 
 
-CASI = {"DR01": dr01, "DR02": dr02, "DR03": dr03, "DR04": dr04, "DR05": dr05, "DR06": dr06, "DR07": dr07, "DR08": dr08, "DR09": dr09, "DR10": dr10,
+def dr17() -> str:
+    """Il motivo di un errore arriva fino alla riga: il 26/12 il MacBook diceva solo "errore 09898b0" (#7822)."""
+    motivo = "git ls-remote: Could not resolve host: github.com"
+    prima = dict(GIRO)
+    try:
+        for giro, atteso in (({"esito": "errore", "motivo": motivo}, motivo), ({"esito": "errore", "passi": ["dal LaunchAgent: errore"]}, "dal LaunchAgent: errore"),
+                             ({"esito": "rifiutato", "motivo": "le schede non partono"}, "le schede non partono")):
+            GIRO.clear()
+            GIRO.update(prima, **giro)
+            rc, out, _ = lancia(["--senza-tester"], MACCHINE[:1], {})
+            riga = next((r for r in out.splitlines() if r.startswith("torre")), "")
+            if "ERRORE" not in riga or atteso not in riga or "abc1234" not in riga or rc != 1:
+                return "una macchina ferma non dice perché: rc %d, %r" % (rc, riga)
+    finally:
+        GIRO.clear()
+        GIRO.update(prima)
+    if lancia(["--senza-tester"], MACCHINE[:1], {})[0] != 0:
+        return "macchine a posto e uscita diversa da 0"
+    with tempfile.TemporaryDirectory() as t:
+        app = Path(t)
+        (app / "volta_mod.py").write_text("import json, sys\nprint('ALLINEATO' if sys.argv[1] == 'controlla' else json.dumps({'esito': 'errore', 'motivo': 'rete giù'}))\n", encoding="utf-8")
+        r = subprocess.run([sys.executable, "-"], input=dr.PROGRAMMA, capture_output=True, text=True, env=dict(os.environ, HERDR_APP_HOME=t), timeout=60)
+        d = json.loads(r.stdout.strip().splitlines()[-1])
+        if d.get("motivo") != "rete giù":
+            return "PROGRAMMA non porta il motivo: %r" % d
+    return ""
+
+
+CASI = {"DR17": dr17, "DR01": dr01, "DR02": dr02, "DR03": dr03, "DR04": dr04, "DR05": dr05, "DR06": dr06, "DR07": dr07, "DR08": dr08, "DR09": dr09, "DR10": dr10,
         "DR11": dr11, "DR12": dr12, "DR13": dr13, "DR14": dr14,
         "DR15": dr15, "DR16": dr16}
 

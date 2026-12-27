@@ -39,15 +39,15 @@ export function dopoProva(vista) {
 // (la barra si ricarica prima di scrivere).
 export function dopoUnione(u, da, rifiuto = null, coppia = null, ora = null) {
   const suo = Boolean(rifiuto) && rifiuto.quando >= da && (!coppia || (rifiuto.perdente === coppia.perdente && rifiuto.vincitore === coppia.vincitore));
-  if (suo && rifiuto.gia) return { stato: "gia", testo: "", backup: null };
-  if (suo) return { stato: "errore", testo: String(rifiuto.testo || "La barra ha rifiutato l'unione."), backup: null };
+  if (suo && rifiuto.gia) return { stato: "gia", testo: "", backup: null, quando: rifiuto.quando };
+  if (suo) return { stato: "errore", testo: String(rifiuto.testo || "La barra ha rifiutato l'unione."), backup: null, quando: rifiuto.quando };
   if (!u || !(u.quando >= da)) return muta(ora, da);
   if (u.stato === "corso") return muta(ora, u.quando) ?? { stato: "corso", testo: "", backup: null };
-  if (u.stato === "fatto") return { stato: "fatto", testo: "", backup: u.vista?.backup ?? null };
+  if (u.stato === "fatto") return { stato: "fatto", testo: "", backup: u.vista?.backup ?? null, quando: u.quando };
   // #6314: "gia" era già unito; "ripara" è nata la sessione di Arturo che ripara l'errore e rifà l'unione
-  if (u.stato === "gia") return { stato: "gia", testo: "", backup: null };
-  if (u.stato === "ripara") return { stato: "ripara", testo: String(u.vista?.testo || ""), backup: u.vista?.backup ?? null };
-  return { stato: "errore", testo: String(u.vista?.testo || "La barra non ha detto com'è andata."), backup: null };
+  if (u.stato === "gia") return { stato: "gia", testo: "", backup: null, quando: u.quando };
+  if (u.stato === "ripara") return { stato: "ripara", testo: String(u.vista?.testo || ""), backup: u.vista?.backup ?? null, quando: u.quando };
+  return { stato: "errore", testo: String(u.vista?.testo || "La barra non ha detto com'è andata."), backup: null, quando: u.quando };
 }
 
 // Il tetto di una barra muta: due volte UNIONE_MS di progetti-logica.js (420 s), più di una riprova (UNIONE_RIPROVA_MS

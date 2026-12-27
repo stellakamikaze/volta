@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco della prova dal vero di Volta (volta/prova-dal-vero.py, arturo-finto.py, sonda-finta.py; 21/11/2026).
 
-  python3 volta/test-volta-prova.py              i casi PV01-PV10, senza aprire nessuna finestra
+  python3 volta/test-volta-prova.py              i casi PV01-PV11, senza aprire nessuna finestra
   python3 volta/test-volta-prova.py --solo PV03  un caso solo
   python3 volta/test-volta-prova.py --avvelena   ogni veleno rompe una copia degli script: il suo caso deve uscire rosso
   python3 volta/test-volta-prova.py --help       questo testo, senza lanciare niente
@@ -44,6 +44,7 @@ I casi lavorano in una cartella temporanea, con la cartella delle prove spostata
 ~/.cache/prova-dal-vero (l'involucro accetta una HOME finta solo lì): prende il lucchetto e toglie la sua cartella.
 I veleni dal vero, con la finestra, stanno in `python3 volta/prova-dal-vero.py --avvelena`.
 Solo libreria standard, Python 3.9+, solo macOS.
+PV11 S18 si ferma subito e lo dice se la finestra di prova non è in primo piano: lì la misura non arriva (#7822).
 """
 from __future__ import annotations
 
@@ -856,10 +857,27 @@ def pv10(volta: Path, tmp: Path) -> str | None:
     return None
 
 
-CASI = {"PV01": pv01, "PV02": pv02, "PV03": pv03, "PV04": pv04, "PV05": pv05, "PV06": pv06, "PV07": pv07,
+def pv11(volta: Path, tmp: Path) -> str | None:
+    """S18 dice da solo che la finestra di prova non è davanti, prima di aspettare una misura che non arriva (#7822)."""
+    m = carica(volta)
+    uscita = lambda pid: "    bundleID=[ NULL ] \n    pid = %d !cgsConnection\n" % pid
+    if not m.in_primo_piano(42, lambda: uscita(42)) or m.in_primo_piano(42, lambda: uscita(420)) or m.in_primo_piano(42, lambda: ""):
+        return "in_primo_piano sbaglia chi è davanti"
+    cartella = tmp / "finti"
+    cartella.mkdir()
+    m.in_primo_piano = lambda *_a: False
+    m.semina_sessioni = lambda *_a: None
+    banco = type("Finto", (), {"c": {"finti": str(cartella), "cartella": str(tmp), "pid": 42}, "c_e": lambda *_a, **_k: None, "clic": lambda *_a, **_k: None})()
+    e = rifiuta(m, lambda: m.scenario_misura(banco), "non è in primo piano")
+    return "S18 con la finestra dietro: %s" % e if e else None
+
+
+CASI = {"PV11": pv11, "PV01": pv01, "PV02": pv02, "PV03": pv03, "PV04": pv04, "PV05": pv05, "PV06": pv06, "PV07": pv07,
         "PV08": pv08, "PV09": pv09, "PV10": pv10}
 
 VELENI = [
+    ("PV11", P, '    if not in_primo_piano(b.c["pid"]):\n        raise', '    if False:\n        raise'),
+    ("PV11", P, "chiedi()) == [str(pid)]", 'chiedi()) != ["0"]'),
     ("PV09", BUILD, "    spazio\n", ""),
     ("PV09", BUILD, '    git -C "$R" add -- "$@"', "    :"),
     ("PV09", BUILD, "      test|build) ", "      test) "),

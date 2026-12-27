@@ -1451,6 +1451,12 @@ HZ712 dopo Crea con un database approvato nasce la sessione "Collega il database
 HZ713 la casella "Tienine una copia privata su GitHub" di Nuovo progetto (#6982, 27/12/2026, con node, dialogo, barra e aperture.js veri):
      spenta di serie, solo con "Su questo computer" e solo se `arturo copia` la dice possibile e spenta. Accesa, a progetto creato apre
      la sessione che mostra cosa esce e chiede il sì. Senza bin/copia.py, o senza risposta, il dialogo di prima.
+HZ714 il clic su un gruppo di sessioni riparte se la finestra del mod che lo agganciava si è chiusa a metà, e non raddoppia le
+     schede se è viva (#7822, 27/12/2026, con node e aperture.js vero).
+HZ715 nessun modulo del mod importa un nome che non usa (#7822).
+HZ716 l'esito di un'unione compare una volta sola (#7822, con node e i dialoghi veri): in Unisci, Cerca doppioni e nel lotto aperti lo
+     dice il dialogo; chiusi, un avviso.
+HZ717 l'avviso di Herdr su un agente che aspetta o ha finito sta in italiano, da src/volta_marchio.rs (#7822).
 HZ660 il sì dato a un permesso non approva quello arrivato dopo nella stessa sessione (#7885, 26/12/2026, con node, Direttore,
      barra e giudice.js veri): la chiave macchina:id è la stessa. I tasti aspettano un passo, il comando porta l'impronta
      della carta e il clic si ferma per un secondo; un permesso solo, che non cambia, si approva con un tasto.
@@ -16548,10 +16554,13 @@ def hz177(repo: Path, casa: Path) -> str | None:
 
 PROVA_UNISCI = r"""
 import { unione, unisci } from "./operazioni.mjs";
+import { impostaDormi } from "./dati.mjs";
 import { eseguiti, avvisi, shared } from "./herdr.mjs";
 const caso = process.env.HZ_CASO;
 const [p, v] = (process.env.HZ_COPPIA || "herdr-arturo volta").split(" ");
+impostaDormi(async () => {});   // l'avviso arriva dopo ESITO_VISTO_MS
 const esito = caso === "prova" ? await unione(p, v, true) : await unisci(p, v);
+await new Promise((r) => setTimeout(r, 20));
 console.log(JSON.stringify({ stato: esito.stato, testo: esito.testo ?? "", pronta: esito.pronta ?? null, eseguiti,
   avvisi: avvisi.map((a) => [a.level, a.title, a.body ?? ""]), unione: shared("arturo.unione") ?? null }));
 """
@@ -18568,9 +18577,9 @@ def hz196(repo: Path, casa: Path) -> str | None:
     """Un'unione rifiutata dalla barra prima di cominciare arriva al dialogo che l'ha chiesta (#6290)."""
     mod_vero = repo / "shared/volta/mods/arturo"
     for file, pezzi in (
-        ("operazioni.js", ('  setShared("arturo.unione.rifiuto", { perdente, vincitore, testo, quando: Date.now(), gia });',
-                     'level: "warning" }); return rifiutaUnione(perdente, vincitore, no); }',
-                     "    return rifiutaUnione(perdente, vincitore, \"Un'unione è già in corso.\");")),
+        ("operazioni.js", ('  setShared("arturo.unione.rifiuto", { perdente, vincitore, testo, quando, gia });',
+                     'level: "warning" }); return rifiutaUnione(perdente, vincitore, no, false, quando); }',
+                     "    return rifiutaUnione(perdente, vincitore, \"Un'unione è già in corso.\", false, quando);")),
         ("doppioniui.js", ('const e = dopoUnione(shared("arturo.unione"), this.unioni[k].da, shared("arturo.unione.rifiuto"), this.unioni[k], Date.now());',)),
         ("unisci.js", ("    this.partita = Date.now();\n    run(comandoUnisciVai(this.perdente, this.vincitore));",
                        'if (this.passo === "corso" && r && r.perdente === this.perdente && r.vincitore === this.vincitore && r.quando >= (this.partita ?? Infinity)) {')),
@@ -18789,6 +18798,7 @@ const [p, v] = process.env.HZ_COPPIA.split(" ");
 let riletto = 0;
 const rileggi = async () => { riletto++; setShared("arturo.progetti", { ...shared("arturo.progetti"), ...JSON.parse(process.env.HZ_DOPO || "{}") }); };
 const esito = await unisci(p, v, rileggi);
+await new Promise((r) => setTimeout(r, 50));   // l'avviso arriva dopo ESITO_VISTO_MS
 const u = shared("arturo.unione") ?? null;
 console.log(JSON.stringify({ stato: esito.stato, testo: esito.testo ?? "", riletto, eseguiti: eseguiti.filter((e) => e[1] !== "-c"),
   avvisi: avvisi.map((a) => [a.level, a.title, a.body ?? ""]), unione: u && [u.perdente, u.vincitore, u.stato],
@@ -20486,6 +20496,7 @@ import { instrada } from "./comandi.mjs";
 import { eseguiti, avvisi, shared } from "./herdr.mjs";
 const [v, ...pp] = process.env.HZ_COPPIA.split(" ");
 const st = await unisciLotto(pp, v, null);
+await new Promise((r) => setTimeout(r, 50));   // l'avviso arriva dopo ESITO_VISTO_MS
 const l = shared("arturo.lotto") ?? null;
 const senza = (c) => c.slice("arturo.".length);
 const vai = s.comandoLottoVai(["uno", "due"], "volta");
@@ -20559,6 +20570,7 @@ const l = ["volta", "uno", "due", "tre"].map((k) => ({ chiave: k, titolo: k }));
 const k = (x) => x.map((y) => [y.chiave, Boolean(y.scelto)]);
 setShared("arturo.lotto", { vincitore: "volta", perdenti: ["tre"], fatti: [], stato: "corso", partito: Date.now(), quando: Date.now() });
 const st = await unisciLotto(["uno", "due"], "volta", null);
+await new Promise((r) => setTimeout(r, 50));   // l'avviso arriva dopo ESITO_VISTO_MS
 const r = shared("arturo.lotto.rifiuto") ?? null;
 console.log(JSON.stringify({ scelte: [k(s.scelteLotto(["due", "uno"], l, "")), k(s.scelteLotto(["uno"], l, "")), k(s.scelteLotto(["due", "uno"], l, "vol"))],
   rifiuto: [Boolean(st.rifiutato), r && [r.vincitore, r.perdenti, /in corso/.test(r.testo)], eseguiti.filter((e) => e[1] !== "-c").length] }));
@@ -20807,7 +20819,7 @@ def hz226(repo: Path, casa: Path) -> str | None:
                           ("  const lista = daAgganciare(g, (s) => schedeDi(s).length > 0);", "apriTutte non salta le sessioni che hanno una scheda"),
                           ("{ qui: true, dietro: !davanti }", "apriTutte non aggancia nello spazio di qui, o porta davanti"),
                           ("  if (!soloDietro && (!lista.length || cera)) await apriSpazio(nome);", "apriTutte fa nascere una sessione nuova anche con sessioni da agganciare"),
-                          ("  if (tuttiInCorso.has(k)) return { agganciate: 0, errori: 0, gia: true };", "un secondo clic sul gruppo mentre il primo aggancia raddoppia le schede")):
+                          ("  if (prima && !voloMuto(prima, Date.now())) return { agganciate: 0, errori: 0, gia: true };", "un secondo clic sul gruppo mentre il primo aggancia raddoppia le schede")):
         if pezzo not in aperture:
             return f"aperture.js: {perche}"
     if ".on_click(() => { scopriScheda(); apriTutte(g.chiave, g)" not in volta:
@@ -27698,7 +27710,9 @@ out.lotto = T(l.render(cx));
 out.rinomina = frasiRinomina(["scheda: progetto-uno.md → progetto-due.md", "riga di stato: sì", "link nelle altre note: 1"]);
 G.f.exec = async (_c, a) => ({ code: 0, stdout: a.includes("unisci") ? JSON.stringify({ ...base, ...fatta }) : "", stderr: "" });
 G.avvisi = [];
+(await import("./registro.js")).impostaDormi(async () => {});   // l'avviso arriva dopo ESITO_VISTO_MS
 await unisci("fenice-vecchia", "fenice");
+await passa(10);
 out.avviso = G.avvisi.at(-1) ?? {};
 console.log(JSON.stringify(out));
 process.exit(0);
@@ -31667,7 +31681,148 @@ def hz701(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_PYTHON: dict = {"HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
+# Il clic su un gruppo di due sessioni: la finestra del mod che aggancia può chiudersi a metà (AsyncLocalStorage dice di chi è un'attesa).
+PROVA_TUTTE = r"""
+import { AsyncLocalStorage } from "node:async_hooks";
+import { G, cx, passa } from "./finto.js";
+const { impostaDormi } = await import("./registro.js");
+const { apriTutte } = await import("./aperture.js");
+const copia = new AsyncLocalStorage(), chiuse = new Set();
+impostaDormi((ms) => new Promise((si) => { const mia = copia.getStore(); cx.sleep(ms).then(() => { if (!chiuse.has(mia)) si(); }); }));
+let lente = true;
+G.f.readTextFile = () => (lente ? new Promise((si) => { const mia = copia.getStore(); cx.sleep(20000).then(() => { if (!chiuse.has(mia)) si(null); }); }) : Promise.resolve(null));
+G.f.spaces = () => [{ id: "s1", name: "orto", named: true, tabs: [] }];
+const s = (id) => ({ id, sessionId: `${id}-aaaa`, host: "qui", macchina: "Questa", questa: true, nome: `Lavoro ${id}`, progetto: "orto", stato: "lavora", tipo: "background", attach: ["claude", "attach", id] });
+const g = { chiave: "orto", titolo: "Orto", sessioni: [s("aaaa1111"), s("bbbb2222")] };
+const esiti = {}, clic = (chi, nome) => copia.run(chi, () => { apriTutte("orto", g).then((r) => { esiti[nome] = r; }, (e) => { esiti[nome] = String(e); }); });
+clic("A", "primo");
+await passa(8000);
+clic("B", "durante");
+await passa(1000);
+chiuse.add("A");
+await passa(8000);
+lente = false;
+clic("B", "dopo");
+for (let i = 0; i < 400 && !esiti.dopo; i++) await passa(300);
+clic("B", "ancora");
+await passa(120000);
+console.log(JSON.stringify(esiti));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz714(repo: Path, casa: Path) -> str | None:
+    """Il clic su un gruppo riparte se la finestra che lo agganciava si è chiusa a metà, e non raddoppia se è viva (#7822)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_TUTTE)
+    if d is None:
+        return motivo
+    if "primo" in d:
+        return f"la prova non prova niente: la finestra chiusa ha risposto: {d['primo']}"
+    if not (d.get("durante") or {}).get("gia"):
+        return f"un secondo clic mentre il primo aggancia ancora parte lo stesso: {d}"
+    for nome in ("dopo", "ancora"):
+        x = d.get(nome)
+        if not isinstance(x, dict) or x.get("gia") or x["agganciate"] + x["errori"] != 2:
+            return f"dopo una finestra chiusa a metà, o un giro finito, il clic sul gruppo non fa niente ({nome}): {d}"
+    return None
+
+
+def import_non_usati(testo: str) -> list:
+    """I nomi importati da un modulo del mod che il suo codice non usa. Una chiave di oggetto (`esito: x`) e una variabile
+    dello stesso nome dichiarata in una funzione non sono un uso."""
+    righe = re.compile(r'^import\s*\{([^}]*)\}\s*from\s*"[^"]+";', re.M)
+    corpo = re.sub(r"(^|\s)//.*$", r"\1", re.sub(r"/\*.*?\*/", "", righe.sub("", testo), flags=re.S), flags=re.M)
+    fuori = []
+    for m in righe.finditer(testo):
+        for nome in (x.split(" as ")[-1].strip() for x in m.group(1).split(",") if x.strip()):
+            usi = [u for u in re.finditer(rf"(?:(?<![\w$.])|(?<=\.\.\.)){re.escape(nome)}(?![\w$])", corpo)
+                   if not (re.match(r"\s*:", corpo[u.end():]) and re.search(r"[{,]\s*$", corpo[:u.start()]))]
+            suoi = re.search(rf"\b(?:const|let)\s+(?:\{{[^}}=]*)?\b{re.escape(nome)}\b|[(,]\s*{re.escape(nome)}\s*(?:,[^()]*)?\)\s*(?:=>|\{{)", corpo)
+            if not usi or (suoi and not re.search(rf"(?<![\w$.]){re.escape(nome)}\(", corpo)):
+                fuori.append(nome)
+    return fuori
+
+
+def hz715(repo: Path, casa: Path) -> str | None:
+    """Nessun modulo del mod importa un nome che non usa (#7822)."""
+    if import_non_usati('import { a, b, c, d } from "./x.js";\n// a\nconst o = { b: 1, e: d };\nfor (const c of o) f(c);\n') != ["a", "b", "c"]:
+        return "il controllo non vede un import usato solo in un commento, come chiave o coperto da una variabile"
+    for f in sorted((repo / "shared/volta/mods/arturo").glob("*.js")):
+        if nomi := import_non_usati(f.read_text(encoding="utf-8")):
+            return f"{f.name} importa e non usa: {', '.join(nomi)}"
+    return None
+
+
+# L'esito di un'unione: con il dialogo aperto lo dice lui, chiuso lo dice un avviso (#7822).
+PROVA_UN_ESITO = r"""
+import { G, cx, passa } from "./finto.js";
+const { impostaDormi } = await import("./registro.js");
+const { unisci, unisciLotto } = await import("./operazioni.js");
+const { Unisci } = await import("./unisci.js");
+const { Doppioni } = await import("./doppioniui.js");
+const { Lotto } = await import("./lotto.js");
+impostaDormi((ms) => cx.sleep(ms));
+const conto = (p, v, fatto) => ({ perdente: p, vincitore: v, todo: 1, stato: false, handoff: 1, altri_file: 0, rinominati: [], link: 0, terminali: 0,
+  scheda: "nessuna scheda del perdente", fonte: null, avvisi: [], prova: !fatto, fatto, backup: fatto ? "/copia" : null });
+G.f.exec = async (_c, a) => {
+  const i = a.indexOf("unisci");
+  if (i < 0) return { code: 1, stdout: "", stderr: "" };
+  const fatto = !a.includes("--prova");
+  if (fatto) await cx.sleep(5000);
+  return { code: 0, stdout: JSON.stringify(conto(a[i + 1], a[i + 2], fatto)), stderr: "" };
+};
+const p = (k, titolo) => ({ chiave: k, nome: k, titolo });
+const out = {};
+const prova = async (nome, apri, parte, chiuso) => {
+  G.shared = { "arturo.capacita": { arturo: true }, "arturo.progetti": { orto: p("orto", "Orto"), pero: p("pero", "Pero") } };
+  G.sveglie = []; G.avvisi = [];
+  const d = apri();
+  await passa(500);
+  parte(d);
+  await passa(2000);
+  if (chiuso) { const suoi = d.__sveglie; G.sveglie = G.sveglie.filter((x) => !suoi.includes(x)); }
+  await passa(10000);
+  out[nome + (chiuso ? "Chiuso" : "Aperto")] = [G.avvisi.length, d.passo ?? Object.values(d.unioni)[0]?.stato];
+};
+const nuovo = (C, props) => () => { G.f.props = () => props; const d = new C(); d.init({}, cx); d.__sveglie = G.sveglie.filter((x) => x.ogni); return d; };
+for (const chiuso of [false, true]) {
+  await prova("unisci", nuovo(Unisci, { perdente: "orto", vincitore: "pero" }), (d) => { d.unisci(cx); cx.spawn(() => unisci("orto", "pero")); }, chiuso);
+  await prova("rifiuto", nuovo(Unisci, { perdente: "orto", vincitore: "pero" }), (d) => { d.unisci(cx); G.shared["arturo.progetti"] = { orto: p("serra", "Serra"), serra: p("serra", "Serra"), pero: p("pero", "Pero") }; cx.spawn(() => unisci("orto", "pero")); }, false);
+  await prova("doppioni", nuovo(Doppioni, {}), (d) => { d.unisci({ chiave: "orto|pero", perdente: "orto", vincitore: "pero" }, cx); cx.timer.after(500, () => cx.spawn(() => unisci("orto", "pero"))); }, chiuso);
+  await prova("lotto", nuovo(Lotto, { scelti: ["orto"], perdenti: ["orto"], vincitore: "pero" }), (d) => { d.passo = "corso"; d.vincitore = "pero"; d.perdenti = ["orto"]; d.partita = Date.now(); cx.spawn(() => unisciLotto(["orto"], "pero")); }, chiuso);
+}
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz716(repo: Path, casa: Path) -> str | None:
+    """L'esito di un'unione compare una volta: nel dialogo aperto, o in un avviso se è chiuso (#7822)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_UN_ESITO)
+    if d is None:
+        return motivo
+    for caso, stato in (("unisci", "esito"), ("rifiuto", "esito"), ("doppioni", "fatto"), ("lotto", "esito")):
+        if d[caso + "Aperto"] != [0, stato]:
+            return f"{caso}: col dialogo aperto l'esito torna anche in un avviso, o il dialogo non lo dice: {d}"
+        if caso != "rifiuto" and d[caso + "Chiuso"][0] != 1:
+            return f"{caso}: col dialogo chiuso l'esito non arriva in un avviso: {d}"
+    return None
+
+
+def hz717(repo: Path, casa: Path) -> str | None:
+    """L'avviso di Herdr su un agente che aspetta, o che ha finito, è in italiano (#7822). Il testo lo prova il test Rust."""
+    radice = Path(__file__).resolve().parents[1]
+    if not (radice / "src/window.rs").is_file():
+        return None
+    corpo = (radice / "src/window.rs").read_text(encoding="utf-8").split("    fn alert(&mut self", 1)[1].split("\n    }\n", 1)[0]
+    if "needs you" in corpo or '{name} finished' in corpo or corpo.count("crate::volta_marchio::") != 3:
+        return "src/window.rs, alert(): l'avviso di un agente è tornato in inglese"
+    return None
+
+
+PROVE_PYTHON: dict = {"HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -31742,6 +31897,17 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ("HZ714", "shared/volta/mods/arturo/aperture.js", "if (prima && !voloMuto(prima, Date.now()))", "if (prima)"),
+    ("HZ714", "shared/volta/mods/arturo/aperture.js", "  if (prima && !voloMuto(prima, Date.now())) return { agganciate: 0, errori: 0, gia: true };\n", ""),
+    ("HZ714", "shared/volta/mods/arturo/aperture.js", "  if (tuttiInCorso.get(k) === v) tuttiInCorso.delete(k);\n", ""),
+    ("HZ715", "shared/volta/mods/arturo/lotto.js", "run, shared }", "run, shared, setShared }"),
+    ("HZ715", "shared/volta/mods/arturo/giudice.js", "import { registra } from", "import { esito } from \"./config.js\";\nimport { registra } from"),
+    ("HZ716", "shared/volta/mods/arturo/operazioni.js", 'if (shared("arturo.unione.visto") !== quando) notify', "notify"),
+    ("HZ716", "shared/volta/mods/arturo/operazioni.js", 'if (shared("arturo.unione.visto") !== quando) notify', "if (false) notify"),
+    ("HZ716", "shared/volta/mods/arturo/unisci.js", "      segnaEsitoVisto(r.quando);\n", ""),
+    ("HZ716", "shared/volta/mods/arturo/unisci.js", "      segnaEsitoVisto(u.quando);\n", ""),
+    ("HZ716", "shared/volta/mods/arturo/doppioniui.js", "    segnaEsitoVisto(e.quando);\n", ""),
+    ("HZ716", "shared/volta/mods/arturo/lotto.js", " segnaEsitoVisto(l.quando); }", " }"),
     ("HZ600", "shared/volta/mods/arturo/config.js", "os.environ.get('CLAUDE_CONFIG_DIR') or '~/.claude')))\"", "'~/.claude')))\""),
     ("HZ600", "shared/volta/mods/arturo/config.js", "return (casaLetta = d.replace(", "return (d.replace("),
     ("HZ601", "shared/volta/mods/arturo/volta_sonda.py", 'if isinstance(d.get("cwd"), str) and not d.get("isSidechain"):', 'if isinstance(d.get("cwd"), str):'),
@@ -32133,7 +32299,7 @@ VELENI = [
     ('HZ224', 'shared/volta/mods/arturo/rinominaui.js', 'const r = await rinominaProgetto(this.chiave, d.slug, !vero, titolo);', 'const r = await rinominaProgetto(this.chiave, d.slug, false, titolo);'),
     ('HZ223', 'shared/volta/mods/arturo/progetti-logica.js', '.filter((x) => s.length > 1 || !s.includes(x.chiave));', ';'),
     ('HZ223', 'shared/volta/mods/arturo/progetti-logica.js', '.filter(Boolean).map((x) => ({ ...x, scelto: true }));', '.filter(Boolean);'),
-    ('HZ223', 'shared/volta/mods/arturo/operazioni.js', '    setShared("arturo.lotto.rifiuto", { vincitore, perdenti: [...perdenti], testo: `Un\'unione è già in corso: ${testo}`, quando: Date.now() });\n', ''),
+    ('HZ223', 'shared/volta/mods/arturo/operazioni.js', '    setShared("arturo.lotto.rifiuto", { vincitore, perdenti: [...perdenti], testo: `Un\'unione è già in corso: ${testo}`, quando });\n', ''),
     ('HZ223', 'shared/volta/mods/arturo/lotto.js', 'return this.perdenti.length > 0 && this.perdenti.every((p) => this.viste[p]?.pronta);', 'return this.perdenti.length > 0;'),
     ('HZ223', 'shared/volta/mods/arturo/casa.js', 'elimina: () => run(uno ? comandoElimina(uno) : comandoLottoProva(sc, MISCELLANEA)),', 'elimina: () => run(comandoElimina(sc[0])),'),
     ('HZ226', 'shared/volta/mods/arturo/sessioni.js', '&& !s.vecchia && !haScheda(s));', '&& !s.vecchia);'),
@@ -32143,7 +32309,7 @@ VELENI = [
     ('HZ226', 'shared/volta/mods/arturo/aperture.js', '  const remoto = !qui && !s.questa && altreMacchine()', '  const remoto = !s.questa && altreMacchine()'),
     ('HZ226', 'shared/volta/mods/arturo/aperture.js', '{ qui: true, dietro: !davanti }', '{ dietro: !davanti }'),
     ('HZ226', 'shared/volta/mods/arturo/aperture.js', '  if (!soloDietro && (!lista.length || cera)) await apriSpazio(nome);', '  await apriSpazio(nome);'),
-    ('HZ226', 'shared/volta/mods/arturo/aperture.js', '  if (tuttiInCorso.has(k)) return { agganciate: 0, errori: 0, gia: true };', ''),
+    ('HZ226', 'shared/volta/mods/arturo/aperture.js', '  if (prima && !voloMuto(prima, Date.now())) return { agganciate: 0, errori: 0, gia: true };', ''),
     ('HZ220', 'shared/volta/mods/arturo/volta_sonda.py', '            if parziale and 0 in pronte and len(pronte) < len(voci):', '            if False:'),
     ('HZ220', 'shared/volta/mods/arturo/volta_sonda.py', '        elif v.get("in_lettura"):\n            sessioni += [dict(r) for r', '        elif v.get("in_lettura"):\n            sessioni += [dict(r, vecchia=True) for r'),
     ('HZ220', 'shared/volta/mods/arturo/volta_sonda.py', '        elif v.get("in_lettura"):\n', '        elif False:\n'),
@@ -32283,13 +32449,13 @@ VELENI = [
     ('HZ207', 'shared/volta/mods/arturo/coda.js', '    const letto = shared("arturo.orchestra") != null;', '    const letto = true;'),
     ('HZ201', 'shared/volta/mods/arturo/volta_sonda.py', '[sys.executable, "-c", AVVIO_LOCALE % max(2, t - 2)], entro, entrata=SONDA)', '[sys.executable, "-c", "T = %d\\n" % max(2, t - 2) + SONDA], entro)'),
     ('HZ201', 'shared/volta/mods/arturo/volta_sonda.py', 'AVVIO_LOCALE = "T = %d\\nimport sys', 'AVVIO_LOCALE = "T0 = %d\\nimport sys'),
-    ('HZ196', 'shared/volta/mods/arturo/operazioni.js', 'level: "warning" }); return rifiutaUnione(perdente, vincitore, no); }', 'level: "warning" }); return { stato: "errore", testo: no }; }'),
-    ('HZ196', 'shared/volta/mods/arturo/operazioni.js', '    return rifiutaUnione(perdente, vincitore, "Un\'unione è già in corso.");', '    return { stato: "errore", testo: "Un\'unione è già in corso." };'),
-    ('HZ196', 'shared/volta/mods/arturo/operazioni.js', '  setShared("arturo.unione.rifiuto", { perdente, vincitore, testo, quando: Date.now(), gia });', '  setShared("arturo.unione", { perdente, vincitore, stato: "errore", vista: { testo }, quando: Date.now() });'),
+    ('HZ196', 'shared/volta/mods/arturo/operazioni.js', 'level: "warning" }); return rifiutaUnione(perdente, vincitore, no, false, quando); }', 'level: "warning" }); return { stato: "errore", testo: no }; }'),
+    ('HZ196', 'shared/volta/mods/arturo/operazioni.js', '    return rifiutaUnione(perdente, vincitore, "Un\'unione è già in corso.", false, quando);', '    return { stato: "errore", testo: "Un\'unione è già in corso." };'),
+    ('HZ196', 'shared/volta/mods/arturo/operazioni.js', '  setShared("arturo.unione.rifiuto", { perdente, vincitore, testo, quando, gia });', '  setShared("arturo.unione", { perdente, vincitore, stato: "errore", vista: { testo }, quando: Date.now() });'),
     ('HZ196', 'shared/volta/mods/arturo/doppioni.js', 'const suo = Boolean(rifiuto) && rifiuto.quando >= da && (', 'const suo = Boolean(rifiuto) && ('),
     ('HZ196', 'shared/volta/mods/arturo/doppioni.js', '(!coppia || (rifiuto.perdente === coppia.perdente && rifiuto.vincitore === coppia.vincitore));', '(!coppia || rifiuto.perdente === coppia.perdente);'),
     ('HZ196', 'shared/volta/mods/arturo/doppioni.js', '(!coppia || (rifiuto.perdente === coppia.perdente && rifiuto.vincitore === coppia.vincitore));', '(!coppia || rifiuto.vincitore === coppia.vincitore);'),
-    ('HZ196', 'shared/volta/mods/arturo/doppioni.js', '  if (suo) return { stato: "errore", testo: String(rifiuto.testo || "La barra ha rifiutato l\'unione."), backup: null };\n', ''),
+    ('HZ196', 'shared/volta/mods/arturo/doppioni.js', '  if (suo) return { stato: "errore", testo: String(rifiuto.testo || "La barra ha rifiutato l\'unione."), backup: null, quando: rifiuto.quando };\n', ''),
     ('HZ196', 'shared/volta/mods/arturo/doppioniui.js', 'this.unioni[k].da, shared("arturo.unione.rifiuto"), this.unioni[k], Date.now());', 'this.unioni[k].da);'),
     ('HZ196', 'shared/volta/mods/arturo/unisci.js', '    this.partita = Date.now();\n', ''),
     ('HZ198', 'shared/volta/mods/arturo/progetti-logica.js', 'return fuori(tipo === "gia_unito" ? "gia" : "rifiuto", testo, extra);', 'return fuori("rifiuto", testo, extra);'),
@@ -32302,7 +32468,7 @@ VELENI = [
     ('HZ198', 'shared/volta/mods/arturo/progetti-logica.js', '  return `/inizio ${v} -- ${testo.slice(0, TESTO_COMPITO_MAX)}`;', '  return `/inizio ${v} -- ${testo}`;'),
     ('HZ198', 'shared/volta/mods/arturo/progetti-logica.js', '=> !(ora - (Number(fatte?.[chiaveRipara(perdente, vincitore)]) || 0) < RIPARA_MS);', '=> true;'),
     ('HZ198', 'shared/volta/mods/arturo/doppioni.js', '  if (vista?.stato === "gia") return { vai: false, gia: true, testo: "" };\n', ''),
-    ('HZ198', 'shared/volta/mods/arturo/doppioni.js', '  if (suo && rifiuto.gia) return { stato: "gia", testo: "", backup: null };\n', ''),
+    ('HZ198', 'shared/volta/mods/arturo/doppioni.js', '  if (suo && rifiuto.gia) return { stato: "gia", testo: "", backup: null, quando: rifiuto.quando };\n', ''),
     ('HZ198', 'shared/volta/mods/arturo/doppioni.js', '  if (u.stato === "ripara") return {', '  if (false) return {'),
     ('HZ198', 'shared/volta/mods/arturo/doppioni.js', '  if (vista?.stato === "rifiuto" && vista.tipo === "riparabile") return { vai: true, testo: "" };', '  if (false) return { vai: true, testo: "" };'),
     ('HZ199', 'shared/volta/mods/arturo/operazioni.js', '  if (no && /^Non conosco il progetto /.test(no) && rileggi) {', '  if (false) {'),
@@ -32322,7 +32488,7 @@ VELENI = [
     ('HZ195', 'shared/volta/mods/arturo/doppioni.js', 'return muta(ora, u.quando) ?? { stato: "corso"', 'return { stato: "corso"'),
     ('HZ195', 'shared/volta/mods/arturo/doppioni.js', 'return muta(ora, u.quando) ?? { stato: "corso"', 'return muta(ora, da) ?? { stato: "corso"'),
     ('HZ195', 'shared/volta/mods/arturo/doppioniui.js', 'this.unioni[k], Date.now());', 'this.unioni[k]);'),
-    ('HZ195', 'shared/volta/mods/arturo/doppioni.js', 'if (u.stato === "fatto") return { stato: "fatto", testo: "", backup: u.vista?.backup ?? null };', 'if (u.stato !== "errore") return { stato: "fatto", testo: "", backup: u.vista?.backup ?? null };'),
+    ('HZ195', 'shared/volta/mods/arturo/doppioni.js', 'if (u.stato === "fatto") return {', 'if (u.stato !== "errore") return {'),
     ('HZ195', 'shared/volta/mods/arturo/doppioni.js', 'x?.stato === "controllo" || x?.stato === "corso");', 'x?.stato === "corso");'),
     ('HZ195', 'shared/volta/mods/arturo/doppioniui.js', '    if (!c || unioneInCorso(this.unioni) || this.unioni[c.chiave]?.stato === "fatto") return;', '    if (!c) return;'),
     ('HZ195', 'shared/volta/mods/arturo/doppioniui.js', '      if (esito.vai) {', '      if (true) {'),
@@ -32577,7 +32743,7 @@ VELENI = [
     ('HZ175', 'shared/volta/volta_mod.py', ', "arturo.compito": ("space.new",),\n', ',\n'),
     ('HZ175', 'shared/volta/volta_mod.py', 'REGISTRO_PER_COMANDO = ("arturo.volta-chiudi", "arturo.compito", ', 'REGISTRO_PER_COMANDO = ("arturo.volta-chiudi", '),
     ('HZ175', 'shared/volta/installa-herdr.sh', '          "arturo.compito": ("space.new",),\n', ''),
-    ('HZ175', 'shared/volta/mods/arturo/aperture.js', '      if (dietro) {\n', '      if (false) {\n'),
+    ('HZ193', 'shared/volta/mods/arturo/aperture.js', '      if (dietro) {\n', '      if (false) {\n'),
     ('HZ175', 'shared/volta/mods/arturo/barra.js', '    else if (c === "compito") apriCompito(arg ? decodifica(arg) : "");\n', ''),
     ('HZ175', 'shared/volta/mods/arturo/compito.js', 'd.slug && this.at === null) this.modello', 'd.slug) this.modello'),
     ('HZ176', 'shared/volta/mods/arturo/volta_compito.py', '    return v if v in noti else None', '    return v'),
@@ -32594,7 +32760,7 @@ VELENI = [
     ('HZ178', 'shared/volta/mods/arturo/operazioni.js', '...(prova ? ["--prova"] : []), "--json"]', '"--json"]'),
     ('HZ178', 'shared/volta/mods/arturo/operazioni.js', '    if (d) return vistaUnione(d, perdente, vincitore);\n', '    if (d && r.code === 0) return vistaUnione(d, perdente, vincitore);\n'),
     ('HZ178', 'shared/volta/mods/arturo/operazioni.js', '  if (via === "fatto") {', '  if (via === "fatto" || via === "ferma") {'),
-    ('HZ178', 'shared/volta/mods/arturo/operazioni.js', '  if (no) { avvisa({ title: eliminazione(vincitore) ? "Non elimino" : "Non unisco", body: no, level: "warning" }); return rifiutaUnione(perdente, vincitore, no); }\n', ''),
+    ('HZ178', 'shared/volta/mods/arturo/operazioni.js', '  if (no) { avvisa({ title: eliminazione(vincitore) ? "Non elimino" : "Non unisco", body: no, level: "warning" }); return rifiutaUnione(perdente, vincitore, no, false, quando); }\n', ''),
     ('HZ178', 'shared/volta/mods/arturo/operazioni.js', '  if (ora?.stato === "corso" && Date.now() - ora.quando < UNIONE_MS) {', '  if (false) {'),
     ('HZ178', 'shared/volta/mods/arturo/operazioni.js', '  if (ora?.stato === "corso" && Date.now() - ora.quando < UNIONE_MS) {', '  if (ora?.stato === "corso") {'),
     ('HZ178', 'shared/volta/mods/arturo/unisci.js', '    if (this.passo !== "anteprima" || !(this.vista?.pronta || riparabile(this.vista))) return;\n', ''),

@@ -142,7 +142,7 @@ async function radiceVoce(py) {
 // lanciato batte ogni secondo finché è vivo (`battito`), e gli altri guardano `esito` con un'attesa loro, mai `p`.
 // Senza l'orologio di main.js (registro.js) non c'è battito, e resta l'attesa su `p`.
 const VOLO_BATTE_MS = 1000, VOLO_GUARDA_MS = 200;
-function volo(p) {
+export function volo(p) {
   const v = { da: Date.now(), p, battito: conOrologio() ? Date.now() : 0, esito: null };
   p.then((r) => { v.esito = r; });
   if (v.battito) (async () => { while (!v.esito) { v.battito = Date.now(); await pausa(VOLO_BATTE_MS); } })();

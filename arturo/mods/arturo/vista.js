@@ -15,7 +15,7 @@ import { apriContesto } from "./contestoui.js";
 import { apriMenuProgetto, apriMenuSessione } from "./menusessione.js";
 import { apriTutte, copiaSessione, spostaScheda } from "./aperture.js";
 import { azioneSessione, cambiaSessione, nomeMacchina, nomiProgetti, slug } from "./dati.js";
-import { chiudiAltrui, chiudiOrfana, chiudiSchede, ioQui, mostra, rinominaSchede, schedeDi } from "./terminali.js";
+import { chiudiAltrui, chiudiOrfana, chiudiSchede, ioQui, rinominaSchede, schedeDi } from "./terminali.js";
 import { div, svg } from "gpui-kit";
 import { focused, layout, notify, panes, run, setShared, settings, shared, spaces, terminals, theme } from "herdr";
 import { h_flex, v_flex } from "gpui-base";

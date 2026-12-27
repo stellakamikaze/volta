@@ -27,7 +27,7 @@ stesso del LaunchAgent delle 6:30. Una macchina senza canale si salta. Il passo 
 parziale) e con --senza-tester. Il LaunchAgent delle 6:30 resta: porta ai tester anche la build nuova.
 
 Exit 0 se tutte le macchine raggiunte hanno lo stesso commit e i tester sono allineati, 1 se i commit sono
-diversi, 2 se una macchina non risponde, 4 se le macchine sono a posto e la pubblicazione per i tester no.
+diversi o una macchina raggiunta non si aggiorna (la riga dice ERRORE e il motivo), 2 se una macchina non risponde, 4 se le macchine sono a posto e la pubblicazione per i tester no.
 """
 from __future__ import annotations
 
@@ -46,6 +46,10 @@ CHIAVE = Path(os.environ.get("VOLTA_CHIAVE_FIRMA") or Path.home() / ".ssh" / "vo
 FIRMATARI = "arturo/firme/volta.allowed_signers"
 TAG = re.compile(r"^refs/tags/(volta-mod-([1-9][0-9]*))$")
 TENTATIVI = 3   # due sessioni che firmano insieme: chi arriva seconda prende il numero dopo
+
+
+# Gli esiti di volta_mod.py con cui una macchina raggiunta resta alla versione di prima, col motivo in mod-stato.json (#7822).
+NON_A_POSTO = ("errore", "rifiutato", "compromesso")
 
 
 class Fermo(Exception):
@@ -226,7 +230,7 @@ try:
 except (OSError, ValueError):
     tasti = {}
 inst = stato.get("installato") or {}
-print(json.dumps({"esito": stato.get("esito"), "commit": inst.get("commit") or inst.get("corta"),
+print(json.dumps({"esito": stato.get("esito"), "motivo": stato.get("motivo"), "commit": inst.get("commit") or inst.get("corta"),
                   "passi": passi, "tasti": {k: tasti.get(k) for k in ("cmd-k", "cmd-t", "ctrl-shift-a", "ctrl-shift-t")}}))
 '''
 
@@ -370,6 +374,9 @@ def main(argv: list) -> int:
             if e.get("errore"):
                 print("%-18s NON RAGGIUNTA · %s" % (etichetta, e["errore"]))
             else:
+                if e.get("esito") in NON_A_POSTO:
+                    print("%-18s ERRORE · %s, resta a %s · %s" % (etichetta, e["esito"], e.get("commit"), e.get("motivo") or "senza motivo: " + " · ".join(e.get("passi") or [])))
+                    continue
                 t = {k: v for k, v in (e.get("tasti") or {}).items() if v}
                 print("%-18s %s %s · %s" % (etichetta, e.get("esito"), e.get("commit"), ", ".join("%s=%s" % kv for kv in t.items())))
         if beta:
@@ -379,7 +386,7 @@ def main(argv: list) -> int:
     commit = {e.get("commit") for e in esiti.values() if not e.get("errore")}
     if any(e.get("errore") for e in esiti.values()):
         return 2
-    if len(commit) != 1:
+    if len(commit) != 1 or any(e.get("esito") in NON_A_POSTO for e in esiti.values()):
         return 1
     return 4 if beta and beta.get("errore") else 0
 

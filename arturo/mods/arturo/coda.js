@@ -31,7 +31,7 @@
 import { div, image, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input, ScrollHandle } from "gpui-base";
 import { theme, shared, run, exec, appHome, notify, layout, readTextFile, writeTextFile } from "herdr";
-import { ICONA, punto, tasti, colore, levetta } from "./comuni.js";
+import { ICONA, punto, colore, levetta } from "./comuni.js";
 import { terminale } from "./casa.js";
 import { config } from "./config.js";
 import { apriFile, nomeMacchina } from "./dati.js";

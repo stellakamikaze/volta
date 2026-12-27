@@ -7,7 +7,6 @@ import { appesa, lascia, tettoDi } from "./tetti.js";
 import { canaleRisposta, gestoCoda, gestoPermesso, giudiceDaRimettere, giudiceDopo, improntaCarta, rigaRisposta, scriviA, statoGiudice, testoPerSessione, testoPiano } from "./coda-logica.js";
 import { checklistMandata, chiave, dopoRisposta, titolo, vociRipartenza } from "./sessioni.js";
 import { apriChecklist } from "./checklist.js";
-import { esito } from "./config.js";
 import { leggiGiudiceVoluto, nomeMacchina, prendiCarteUf, scriviGiudiceVoluto } from "./dati.js";
 import { registra } from "./registro.js";
 import { giudiceSu, registraRisposta, rispondiPermesso, rispondiSessione, scartaCarta, schedeRisposta } from "./risposte.js";

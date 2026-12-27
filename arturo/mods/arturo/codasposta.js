@@ -5,7 +5,6 @@
 import { VOLO_FRESCO_MS, chiave, esitoSposta, riprovaSposta, titolo, voloSposta } from "./sessioni.js";
 import { carte, conCapo, fondiDoppie, ordineCoda, rigaMisura, righeOrchestra, senzaRisposte, senzaScartate, siOggi, statoGiudice, statoMacchine } from "./coda-logica.js";
 import { alLavoro, nonSiSposta, spostabili } from "./sposta.js";
-import { esito } from "./config.js";
 import { nomeMacchina } from "./dati.js";
 import { notify, readTextFile, setShared, shared } from "herdr";
 import { riprendiSposta, spostaSessione, spostamentiInVolo, togliVolo, tracciaSposta } from "./spostamento.js";

@@ -34,6 +34,17 @@ pub(crate) fn core_update_failed(error: &str) -> String {
 /// The turn of `volta_turno.rs` never came: the hourly round of the mod is still updating.
 pub(crate) const CORE_BUSY: &str = "un altro aggiornamento è in corso su questo computer, riprova fra qualche minuto";
 
+/// The toast of an agent that needs the person, or finished (#7822).
+pub(crate) const AN_AGENT: &str = "Un agente";
+
+pub(crate) fn needs_you(name: &str) -> String {
+    format!("{name} ti aspetta")
+}
+
+pub(crate) fn finished(name: &str) -> String {
+    format!("{name} ha finito")
+}
+
 /// After an update. Volta's own version, not Herdr's (`CARGO_PKG_VERSION`).
 pub(crate) fn updated() -> String {
     format!("Volta aggiornata alla {}", env!("VOLTA_VERSIONE"))
@@ -75,10 +86,12 @@ mod tests {
         let texts = [
             NAME.into(), NO_SPACE.into(), RESTART.into(), WHAT_CHANGED.into(), OPEN_UPDATES.into(), CANNOT_RESTART.into(),
             cannot_replace("x"), empty_hint(None), empty_hint(Some("⌘N")), core_update_failed("x"), CORE_BUSY.into(), updated(),
+            needs_you(AN_AGENT), finished(AN_AGENT),
         ];
         for text in texts {
             assert!(!text.to_lowercase().contains("herdr"), "{text}");
         }
+        assert_eq!((needs_you("Claude Code"), finished("Claude Code")), ("Claude Code ti aspetta".into(), "Claude Code ha finito".into()));
         assert_eq!(empty_hint(Some("⌘N")), "Premi ⌘N per aprire uno spazio.");
     }
 }
