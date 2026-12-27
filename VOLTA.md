@@ -771,7 +771,10 @@ Volta ha già più funzioni di quante la persona ne usi (revisione del 22/11/202
 - **Una promessa non si divide fra finestre del mod (#6392, 26/12/2026).** Barra, testata e dialoghi hanno gli stessi moduli, quindi le stesse
   variabili, ma ogni `exec` e ogni attesa sono della finestra che li ha chiesti: se si chiude, la sua promessa non torna più. E chi
   aspetta la promessa di un'altra finestra riprende dentro quella. Chi aspetta un lavoro altrui guarda `esito` con un'attesa sua:
-  `volo()` di `config.js`. Banco HZ698, scenario S20.
+  `volo()` di `config.js`. Banco HZ698, scenario S20. Vale anche per un segno "in corso": con un `finally` resta acceso per
+  sempre, con `volo()` tace e il gesto dopo riparte (HZ714, #7822).
+- **Un esito, un posto solo (#7822, 27/12/2026).** Un dialogo che mostra l'esito di un'unione lo segna con `segnaEsitoVisto(quando)`, e la
+  barra non lo ripete in un avviso. Col dialogo chiuso l'avviso arriva dopo un secondo. Banco HZ716, scenario S3.
 - **Budget del mod.** Un pezzo di codice del mod che gira più di 50 ms in un render, o 500 ms in un evento,
   lo ferma Herdr senza errore (QuickJS, `sandbox.rs`). In node il banco non lo vede. Il calcolo lungo non va
   nel mod; se resta, cede il turno con `await cx.sleep(0)`. Il 22/11/2026 il dialogo dei doppioni restava

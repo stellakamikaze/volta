@@ -74,6 +74,7 @@ import datetime
 import hashlib
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -1215,6 +1216,7 @@ def scenario_unisci(b: Banco) -> None:
         raise Errore("S3: l'anteprima ha già spostato gli handoff")
     b.scatto("anteprima")
 
+    avvisi = b.ids("toast").count("toast")
     b.clic("un-vai")
     b.aspetta(lambda: unioni(), "la chiamata dell'unione vera nel registro di Arturo")
     b.aspetta(lambda: b.handoff(PERDENTE) == 0 and b.handoff(VINCITORE) == 3, "i tre handoff nella cartella di %s" % VINCITORE, 60)
@@ -1224,6 +1226,9 @@ def scenario_unisci(b: Banco) -> None:
         raise Errore("S3: le unioni partite sono %s" % unioni())
     if titoli(b.c, VINCITORE) != ["Chiamare la tipografia", "Lavoro del vincitore", "Mandare le bozze"]:
         raise Errore("S3: dopo l'unione i todo di %s sono %s" % (VINCITORE, titoli(b.c, VINCITORE)))
+    time.sleep(2)   # ESITO_VISTO_MS di operazioni.js, con margine
+    if b.ids("toast").count("toast") > avvisi:
+        raise Errore("S3: l'esito che il dialogo mostra torna anche in un avviso")
     b.scatto("unito")
     b.clic("un-chiudi")
     b.non_c_e("unisci")
@@ -2540,6 +2545,16 @@ setInterval(() => { const m = fs.readFileSync(f, "utf-8"); if (!m || m === prima
 """
 
 
+def in_primo_piano(pid: int, chiedi=None) -> bool:
+    """La finestra di prova è quella davanti su macOS? A schermo bloccato davanti c'è loginwindow."""
+    chiedi = chiedi or (lambda: corri(["/bin/sh", "-c", 'lsappinfo info -only pid "$(lsappinfo front)"'], 10)[1])
+    return re.findall(r"\bpid\b\D*(\d+)", chiedi()) == [str(pid)]
+
+
+SENZA_PRIMO_PIANO = ("la finestra di prova non è in primo piano (schermo bloccato, o un'altra app davanti): lì Volta non rimisura una scheda, "
+                     "e S18 non dice niente. Rilancialo da solo con lo schermo acceso, senza toccare altre finestre")
+
+
 def scenario_misura(b: Banco) -> None:
     """S18, una sessione aperta in due schede di misura diversa (#5626): mentre l'altra resta agganciata, la scheda che
     torna davanti ridà la sua misura."""
@@ -2550,6 +2565,8 @@ def scenario_misura(b: Banco) -> None:
     argv = ["/bin/bash", "-c", "exec -a 'claude attach %s' '%s' -e \"$(cat '%s')\" '%s'" % (ident, node, script, misura)]
     semina_sessioni(b.c, "misure", {ident: ("Leggo le bozze", {"attach": argv}), "pvM25626": ("Conto le pagine", {})})
     b.c_e("vr-qui-%s" % ident, "vr-qui-pvM25626", tetto=45)
+    if not in_primo_piano(b.c["pid"]):
+        raise Errore("S18: " + SENZA_PRIMO_PIANO)
     b.clic("vr-qui-%s" % ident)
     b.aspetta(lambda: davanti(b.c) == ident and misura.is_file() and misura.read_text(), "la scheda delle bozze davanti", 45)
     time.sleep(2)
@@ -2572,7 +2589,12 @@ def scenario_misura(b: Banco) -> None:
         time.sleep(11)   # RIMISURA_OGNI_MS di volta.js
         b.clic("vr-qui-%s" % ident)
         b.aspetta(lambda: davanti(b.c) == ident, "di nuovo la scheda delle bozze davanti", 45)
-        b.aspetta(lambda: misura.read_text() == mia, "la misura della scheda davanti (%s, adesso %s)" % (mia, misura.read_text()), 20)
+        try:
+            b.aspetta(lambda: misura.read_text() == mia, "la misura della scheda davanti (%s, adesso %s)" % (mia, misura.read_text()), 20)
+        except Errore as e:
+            if in_primo_piano(b.c["pid"]):
+                raise
+            raise Errore("S18: %s. %s" % (SENZA_PRIMO_PIANO, e)) from None
         time.sleep(1)
         b.scatto("di-nuovo-intera")
     finally:
@@ -2637,6 +2659,7 @@ VELENI = (
     ("s15", "barra.js", 'this[x.apri ? "davanti" : "lungo"]', "this.lungo", "sparire: casa-tessere"),
     ("s16", "sceltabase.js", "      this.chiede = true;\n", "", "a schermo: benvenuto-base"),
     ("s17", "luogo.js", "if (!viva(s) || !s.progetto) return null;", "return null;", "il ramo in alto"),
+    ("s3", "unisci.js", "      segnaEsitoVisto(u.quando);\n", "", "torna anche in un avviso"),
     ("s18", "volta.js", "this.rimisura(visto, cx); }", "}", "la misura della scheda davanti"),
     ("s19", "volta.js", "      frase: fraseStato(s),\n", "", "in alto lo stato della colonna"),
     ("s19", "todo.js", ": cima || lista ? null", ": cima ? null", "todo-vuoto"),
@@ -2683,7 +2706,7 @@ def tutto(app: str = "build", fino: str | None = None, veleno: tuple | None = No
         if veleno:
             avvelena_mod(c, veleno)
         esiti.mkdir(parents=True, exist_ok=True)
-        lancia()
+        c = lancia()   # col pid della finestra: prepara lo lascia vuoto, e S18 lo cerca
         b = Banco(c, esiti)
         for nome, sigla, scenario in scenari:
             b.scenario, b.n = sigla, 0

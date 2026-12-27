@@ -6,14 +6,14 @@
 
 import { exec, home, hc, spaces, run, notify, shared, setShared, terminals, focused } from "herdr";
 import { ETICHETTA, suaScheda, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, GUARDATA } from "./aggancio.js";
-import { macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, unaPerConversazione, titoloFork, slug, daAgganciare, gruppi, visibili, servizioAcceso, claudeDavanti, nomeProgetto as nomeProgettoDi, sa, senzaArturo } from "./sessioni.js";
+import { macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, unaPerConversazione, titoloFork, daAgganciare, gruppi, visibili, servizioAcceso, claudeDavanti, nomeProgetto as nomeProgettoDi, sa, senzaArturo, voloMuto } from "./sessioni.js";
 import { tettoDi, entroDi, dormitiDa } from "./tetti.js";
 import { testoTodo, testoObiettivo } from "./coda-logica.js";
 import { promptCompito, avvisoCompito, avvisoAttesa, comandoRiscrivi, testoCollega, SCHEDA_COLLEGA, testoCopia, SCHEDA_COPIA } from "./compito-logica.js";
 import { SPAZIO_LIBERO, canonico, elencoVolta, libero, nomeMacchina, spazio, spazioOvunque } from "./dati.js";
 import { altreMacchine, chiudiSchede, comando, dove, ioQui, mostra, nuda, schedeDi, schedeDiClaude, statoAgganciata } from "./terminali.js";
 import { annota, pausa, registra } from "./registro.js";
-import { arturo, config, esito, prima, richiesta, trovaProgetti } from "./config.js";
+import { config, esito, prima, richiesta, trovaProgetti, volo } from "./config.js";
 
 // La sessione agganciata nella scheda `g` (schedaAgganciata di terminali.js) come la elenca Volta, o null: per macchina e
 // id (#6911). Se la scheda non dice la macchina decide l'argv, poi la copia che non è ferma (#5634).
@@ -208,13 +208,20 @@ export async function pianoDel(id) {
 // notifica sola, col conto. Torna { agganciate, errori }. Un secondo clic sullo stesso gruppo mentre il primo
 // aggancia ancora non fa niente: vedrebbe senza scheda le stesse sessioni e le aggancerebbe due volte.
 // `soloDietro` (apri con un todo): lo spazio l'ha già aperto apriSpazio, qui si agganciano le altre, tutte dietro.
-const tuttiInCorso = new Set();
+// Il segno è un volo (config.js) e batte finché la finestra del mod che aggancia è viva: se si chiude a metà la sua promessa non torna
+// più, il segno tace e il clic dopo riparte (#7822). Le sessioni già agganciate hanno la scheda, e daAgganciare le salta.
+const tuttiInCorso = new Map();
 
 export async function apriTutte(nome, g, soloDietro = false) {
   const k = canonico(nome);
-  if (tuttiInCorso.has(k)) return { agganciate: 0, errori: 0, gia: true };
-  tuttiInCorso.add(k);
-  try { return await agganciaTutte(nome, g, soloDietro); } finally { tuttiInCorso.delete(k); }
+  const prima = tuttiInCorso.get(k);
+  if (prima && !voloMuto(prima, Date.now())) return { agganciate: 0, errori: 0, gia: true };
+  const v = volo(agganciaTutte(nome, g, soloDietro).then((r) => ({ r }), (e) => ({ e })));
+  tuttiInCorso.set(k, v);
+  const { r, e } = await v.p;
+  if (tuttiInCorso.get(k) === v) tuttiInCorso.delete(k);
+  if (e) throw e;
+  return r;
 }
 
 async function agganciaTutte(nome, g, soloDietro) {

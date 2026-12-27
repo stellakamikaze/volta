@@ -2,7 +2,7 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
-import { theme, props, openOverlay, closeOverlay, window, exec, home, shared, setShared, notify, run, settings, appHome, readTextFile, writeTextFile, layout } from "herdr";
+import { theme, props, openOverlay, closeOverlay, window, exec, shared, setShared, notify, run, settings, appHome, readTextFile, writeTextFile, layout } from "herdr";
 import * as herdr from "herdr";
 import { cartellaNota, SCATTA } from "./nota.js";
 import { ARTURO_APPESO, casaClaude, config } from "./config.js";

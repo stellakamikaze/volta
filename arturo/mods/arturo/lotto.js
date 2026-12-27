@@ -10,13 +10,13 @@
 
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
-import { theme, props, closeOverlay, openOverlay, run, shared, setShared } from "herdr";
+import { theme, props, closeOverlay, openOverlay, run, shared } from "herdr";
 import { ICONA, pericolo, tastiPulsanti, giraPulsanti, passoPulsanti, premiAcceso, contorno } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { scelteLotto, comandoLottoVai, eliminazione, LOTTO_MAX } from "./progetti-logica.js";
 import { progettiPerCompito } from "./compito-logica.js";
 import { impostaProgetti, nomeProgetto, slug } from "./sessioni.js";
-import { unione } from "./operazioni.js";
+import { unione, segnaEsitoVisto } from "./operazioni.js";
 
 const quanti = (n) => (n === 1 ? "1 progetto" : `${n} progetti`);
 // Le righe dell'anteprima che dicono quanto pesa un progetto: le altre le mostra il dialogo della coppia.
@@ -133,6 +133,7 @@ export class Lotto {
     const r = shared("arturo.lotto.rifiuto");
     if (r && r.vincitore === this.vincitore && stessi(r.perdenti, this.perdenti) && r.quando >= this.partita) {
       this.rifiuto = String(r.testo || "La barra ha rifiutato il lotto.");
+      segnaEsitoVisto(r.quando);
       this.passo = "esito";
       return true;
     }
@@ -140,7 +141,7 @@ export class Lotto {
     if (!l || l.vincitore !== this.vincitore || !stessi(l.perdenti, this.perdenti) || !(l.partito >= this.aperto)) return false;
     if (this.lotto?.quando === l.quando) return false;
     this.lotto = l;
-    if (l.stato !== "corso") this.passo = "esito";
+    if (l.stato !== "corso") { this.passo = "esito"; segnaEsitoVisto(l.quando); }
     return true;
   }
 

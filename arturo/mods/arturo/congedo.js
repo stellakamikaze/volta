@@ -3,18 +3,17 @@
 // sessioni ferme da riprendere, congedare o staccare. Metodi di Volta: volta.js li mette sulla classe.
 
 import { ANNULLA_MS, CONGEDO_MAX_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, SCHEDA_CHIUSA_MS, conAnnullo, congedoSullaCopia, daAnnullare, daCongedare, diProva, inAnnullo, passoCongedo, registroProva, restanti, senzaAnnullo } from "./congedo-logica.js";
-import { ENTRA, ESCE, SCALA_MAX, chiave, chiusa, impostaRipresa, congedoDalVivo, daQuanto, daRiprendere, dimenticata, fase, giaCongedata, macchinaQui, conArturo, ricordaChiuse, ritardo, testoRipresa, titolo, trova, uscenti, visibili, dorme } from "./sessioni.js";
+import { ENTRA, ESCE, SCALA_MAX, chiave, chiusa, impostaRipresa, congedoDalVivo, daQuanto, daRiprendere, dimenticata, giaCongedata, macchinaQui, conArturo, ricordaChiuse, ritardo, testoRipresa, titolo, trova, uscenti, visibili, dorme } from "./sessioni.js";
 import { daStaccare, unisciStaccate, mute, occupanti, sparite, guardateDaTutti, daDi, etichettaVista, segnoCanonico } from "./aggancio.js";
 import { lascia, dormitiDa, tettoDi } from "./tetti.js";
 import { agganciFalliti } from "./aperture.js";
 import { azioneSessione, congedaSessione } from "./dati.js";
-import { config, esito } from "./config.js";
+import { config } from "./config.js";
 import { nuda, schedeAgganciate, scordaFoto, staccaAggancio } from "./terminali.js";
 import { registra } from "./registro.js";
 import { closeOverlay, focused, notify, panes, readTextFile, setShared, shared, terminals, writeTextFile } from "herdr";
 import { movimento } from "./comuni.js";
 import { congedaDalVivo, riprendiDaSola } from "./risposte.js";
-import { terminale } from "./casa.js";
 
 // Ogni quanto si ridisegna la riga "Si chiude fra N s · Annulla" di una sessione appena chiusa (#5883).
 export const OGNI_ANNULLO = 1000;
