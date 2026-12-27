@@ -869,7 +869,20 @@ def pv11(volta: Path, tmp: Path) -> str | None:
     m.semina_sessioni = lambda *_a: None
     banco = type("Finto", (), {"c": {"finti": str(cartella), "cartella": str(tmp), "pid": 42}, "c_e": lambda *_a, **_k: None, "clic": lambda *_a, **_k: None})()
     e = rifiuta(m, lambda: m.scenario_misura(banco), "non è in primo piano")
-    return "S18 con la finestra dietro: %s" % e if e else None
+    if e:
+        return "S18 con la finestra dietro: %s" % e
+    # `tutto` dà agli scenari la corsa di dopo il lancio: quella di prepara non ha il pid, e S18 era rosso sempre
+    visti, corsa = [], {"cartella": str(tmp), "sonda_log": str(tmp / "sonda.jsonl")}
+    m.ESITI = tmp / "esiti"
+    m.prepara, m.lancia = lambda *_a: {**corsa, "pid": None}, lambda: {**corsa, "pid": 42}
+    m.impronta_vera, m.leggi_corsa, m.chiudi = dict, lambda: None, lambda: {"processi": [], "cartelle": []}
+    m.rallenta, m.righe = lambda *_a, **_k: None, lambda *_a: []
+    m.Banco = lambda c, _esiti: type("Finto", (), {"c": c, "scatti": [], "sgombra": lambda *_a: None})()
+    m.SCENARI = (("S18 finto", "s18", lambda b: visti.append(b.c["pid"])),)
+    giro = m.tutto("installata")
+    if visti != [42] or giro["esito"] != "verde":
+        return "gli scenari di `tutto` vedono il pid %s, e il giro dice %s" % (visti, giro)
+    return None
 
 
 CASI = {"PV11": pv11, "PV01": pv01, "PV02": pv02, "PV03": pv03, "PV04": pv04, "PV05": pv05, "PV06": pv06, "PV07": pv07,
@@ -878,6 +891,7 @@ CASI = {"PV11": pv11, "PV01": pv01, "PV02": pv02, "PV03": pv03, "PV04": pv04, "P
 VELENI = [
     ("PV11", P, '    if not in_primo_piano(b.c["pid"]):\n        raise', '    if False:\n        raise'),
     ("PV11", P, "chiedi()) == [str(pid)]", 'chiedi()) != ["0"]'),
+    ("PV11", P, "        c = lancia()", "        lancia()"),
     ("PV09", BUILD, "    spazio\n", ""),
     ("PV09", BUILD, '    git -C "$R" add -- "$@"', "    :"),
     ("PV09", BUILD, "      test|build) ", "      test) "),

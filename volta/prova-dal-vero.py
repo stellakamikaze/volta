@@ -2706,7 +2706,7 @@ def tutto(app: str = "build", fino: str | None = None, veleno: tuple | None = No
         if veleno:
             avvelena_mod(c, veleno)
         esiti.mkdir(parents=True, exist_ok=True)
-        lancia()
+        c = lancia()   # col pid della finestra: prepara lo lascia vuoto, e S18 lo cerca
         b = Banco(c, esiti)
         for nome, sigla, scenario in scenari:
             b.scenario, b.n = sigla, 0
