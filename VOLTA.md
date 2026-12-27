@@ -534,6 +534,11 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   questa macchina, davanti, nella fila di ⌘N, con la guida `shared/collega-database.md` e il comando dell'Arturo in uso.
   Parte una volta per ogni sì sull'esempio: dal progetto dopo la riga dice di scrivere ad Arturo "collega il mio
   database". Con un Arturo senza `bin/collega.py` non cambia niente. Banco HZ712, scenario S21.
+- Sotto "Su questo computer" una casella, spenta di serie, offre la copia privata su GitHub (27/12/2026, #6982). Si vede solo se
+  `arturo copia --json` dice che la copia è possibile e spenta, cioè a chi ha Arturo come plugin. La casella non invia niente: a
+  progetto creato manda `arturo.copiagithub` alla barra (`copiaGithub` di `aperture.js`), e nasce la sessione "Copia su GitHub"
+  con la guida `shared/copia-github.md` di Arturo, che mostra cosa esce e aspetta il sì. Vale solo con "Su questo computer".
+  Con un Arturo senza `bin/copia.py` non c'è. Banco HZ713, scenario S21.
 - Col Direttore o le tessere davanti il clic su una sessione, ⌘↓ e ⌘⇧↓ tornano al terminale (`scopriScheda` di `casa.js`,
   25/12/2026, #7829); Approva e Nega dal Direttore lo lasciano davanti. Banco HZ420, scenario S14.
 - Lavoraci che non arriva a nessuna sessione (un'altra nascita sulla stessa macchina, Claude che aspetta una risposta, il

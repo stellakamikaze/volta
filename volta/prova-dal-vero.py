@@ -437,10 +437,10 @@ def casa_finta(c: dict) -> None:
     cl.mkdir(parents=True)
     for cartella in ARTURO_COPIA:
         shutil.copytree(radice / cartella, cl / cartella, ignore=shutil.ignore_patterns("__pycache__", "*.local"))
-    guida = radice / "shared" / "collega-database.md"   # S21, con un Arturo che collega i database
-    if guida.is_file():
-        (cl / "shared").mkdir()
-        shutil.copyfile(guida, cl / "shared" / guida.name)
+    (cl / "shared").mkdir()
+    for guida in ("collega-database.md", "copia-github.md"):   # S21, con un Arturo che le ha
+        if (radice / "shared" / guida).is_file():
+            shutil.copyfile(radice / "shared" / guida, cl / "shared" / guida)
     finti.mkdir()
     for nome in FINTI:
         shutil.copy2(REPO / "volta" / nome, finti / nome)
@@ -2350,7 +2350,8 @@ def scenario_dove(b: Banco) -> None:
     """S21, Nuovo progetto chiede dove tenere le cose da fare (#6982). La domanda esce finché non ha una risposta: con soli Tab
     e Invio si arriva all'esempio, al sì e alla correzione, e dentro la descrizione Tab ed Esc fanno il loro. Dopo il primo
     Crea resta la riga "I todo vanno in", e con una fonte collegata la riga non si cambia. Se l'Arturo ha bin/collega.py, il
-    Crea col database approvato apre anche la sessione che lo collega, una volta sola."""
+    Crea col database approvato apre anche la sessione che lo collega, una volta sola. Se ha bin/copia.py, sotto "Su questo
+    computer" c'è la casella della copia privata su GitHub: accesa, il Crea apre la sessione che la spiega, e niente altro."""
     home = Path(b.c["home"]) / ".claude"
     if not (home / "bin" / "dove_task.py").is_file():
         raise Errore("S21 vuole un Arturo con `arturo progetti dove` (bin/dove_task.py): PROVA_ARTURO=<cartella di Arturo>")
@@ -2360,6 +2361,8 @@ def scenario_dove(b: Banco) -> None:
     chieste = lambda: righe(Path(b.c["finti"]) / "claude.jsonl")
     scheda = lambda slug: (home / "data" / "memory" / "progetti" / ("progetto-%s.md" % slug)).is_file()
     collega = (home / "bin" / "collega.py").is_file()   # un Arturo di prima: il dialogo resta com'era
+    copia = (home / "bin" / "copia.py").is_file()
+    casella = ("np-copia",) if copia else ()
     nate = lambda: righe(b.c["nascite"])
     prima = len(nate())
     eventi, esempi = len(b.registro("nuovo progetto")), len(chieste())
@@ -2377,14 +2380,20 @@ def scenario_dove(b: Banco) -> None:
         b.tasto("enter")
 
     # con soli Tab e Invio: nome, riga, le due scelte, la descrizione su due righe
-    apri("np-dove", *domanda)
+    apri("np-dove", *domanda, *casella)
     b.scatto("domanda")
     b.scrivi("Faro")
     b.tasto("tab")
     b.scrivi("Il faro del porto")
     b.tasto("tab", "tab")
+    if copia:
+        invio()   # accende la casella, che col database sparisce e non vale
+        time.sleep(0.3)
+        b.scatto("casella-dalla-tastiera")
+        b.tasto("tab")
     invio()
     b.c_e("np-descrizione", "np-annuncio")
+    b.non_c_e("np-copia", tetto=2)
     b.scrivi(DESCRIVE)
     b.tasto("enter")
     b.scrivi("La uso ogni giorno")
@@ -2426,6 +2435,9 @@ def scenario_dove(b: Banco) -> None:
     b.scrivi("Faro")
     b.tasto("tab")
     b.scrivi("Il faro del porto")
+    if copia:
+        b.clic("np-copia")
+        b.scatto("casella-finestra-bassa")
     b.clic("np-dove-database")
     b.c_e("np-descrizione")
     time.sleep(0.3)
@@ -2484,6 +2496,31 @@ def scenario_dove(b: Banco) -> None:
         b.non_c_e("nuovo-progetto")
     finally:
         fonte.unlink()
+    if copia:
+        # "Su questo computer" con la casella accesa: nasce qui la sessione con la guida di questo Arturo, e da Volta parte solo la lettura
+        gia = len(nate())
+        apri("np-dove", "np-cambia")
+        b.scrivi("Boa")
+        b.tasto("tab")
+        b.scrivi("La boa gialla")
+        b.clic("np-cambia")
+        b.c_e(*domanda)
+        b.clic("np-dove-computer")
+        b.c_e("np-copia")
+        b.clic("np-copia")
+        b.scatto("casella-accesa")
+        b.clic("np-crea")
+        b.non_c_e("nuovo-progetto")
+        nata = b.aspetta(lambda: nate()[gia:], "la sessione della copia su GitHub", 45)
+        guida = (home / "shared" / "copia-github.md").as_posix()
+        if len(nata) != 1 or nata[0]["macchina"] != "qui" or nata[0]["progetto"] or guida not in nata[0]["prompt"] or not Path(guida).is_file():
+            raise Errore("S21: attesa una sessione con la guida %s, trovate %s" % (guida, nata))
+        b.aspetta(lambda: davanti(b.c) == nata[0]["id"], "davanti la scheda della sessione della copia", 45)
+        time.sleep(3)
+        b.scatto("copia-creata")
+        altro = [a for a in b.arturo("copia") if a != ["copia", "--json"]]
+        if len(nate()) != gia + 1 or altro or not scheda("boa"):
+            raise Errore("S21: dopo la casella della copia, sessioni %s, comandi ad Arturo %s, scheda di Boa %s" % (nate()[gia:], altro, scheda("boa")))
     if len(chieste()) != esempi + 2:
         raise Errore("S21: attesi due esempi chiesti al modello, trovati %s" % (len(chieste()) - esempi))
     uso = b.aspetta(lambda: [(e.get("azione"), e.get("tipo")) for e in b.registro("nuovo progetto")[eventi:]][:2] if len(b.registro("nuovo progetto")) >= eventi + 2 else None,
@@ -2608,6 +2645,8 @@ VELENI = (
     ("s21", "nuovoui.js", "[...tastiPulsanti(CONTESTO), ", "[", "a schermo: "),
     ("s21", "nuovoui.js", ".w_full().min_h(0).p(", ".w_full().p(", "np-esempio"),
     ("s21", "barra.js", 'else if (c === "collega-database") this.davanti', 'else if (c === "collega-database") this.lungo', "sparire: casa-tessere"),
+    ("s21", "nuovoui.js", "      if (this.dove.daCopiare) run(COMANDO_COPIA);\n", "", "la sessione della copia su GitHub"),
+    ("s21", "dovetaskui.js", ".on_click((_e, cx) => this.giraCopia(cx))", "", "la sessione della copia su GitHub"),
     ("s21", "dovetaskui.js", "      this.vista = vistaDove(this.dove);\n", '      this.vista = "domanda";\n', "np-dove, np-cambia"),
     ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
     ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),

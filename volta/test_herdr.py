@@ -1448,6 +1448,9 @@ HZ711 Nuovo progetto chiede dove tenere le cose da fare (#6982, 26/12/2026, con 
 HZ712 dopo Crea con un database approvato nasce la sessione "Collega il database" (#6982, 26/12/2026, con node, dialogo, barra e
      aperture.js veri): una volta sola, solo a progetto creato, su questa macchina, in coda se ne nasce un'altra, con la guida
      dell'Arturo in uso. Senza bin/collega.py il dialogo e la riga restano quelli di prima.
+HZ713 la casella "Tienine una copia privata su GitHub" di Nuovo progetto (#6982, 27/12/2026, con node, dialogo, barra e aperture.js veri):
+     spenta di serie, solo con "Su questo computer" e solo se `arturo copia` la dice possibile e spenta. Accesa, a progetto creato apre
+     la sessione che mostra cosa esce e chiede il sì. Senza bin/copia.py, o senza risposta, il dialogo di prima.
 HZ660 il sì dato a un permesso non approva quello arrivato dopo nella stessa sessione (#7885, 26/12/2026, con node, Direttore,
      barra e giudice.js veri): la chiave macchina:id è la stessa. I tasti aspettano un passo, il comando porta l'impronta
      della carta e il clic si ferma per un secondo; un permesso solo, che non cambia, si approva con un tasto.
@@ -6662,6 +6665,7 @@ COMANDI = {
     "lavoratodo-due-monti-7626-00490061": ["lavora-todo", {"slug": "due-monti", "id": 7626, "hex": "00490061"}, True],
     "lavoratodo-due-monti-7626-004": [None, None, False],
     "collegadatabase": ["collega-database", None, True], "collegadatabase-x": [None, None, False],
+    "copiagithub": ["copia-github", None, True],
     "nuova": ["nuova", None, True], "dove-qui": ["dove", "qui", False], "dove-Torre": ["dove", "Torre", False],
     "nota": ["nota", None, True], "nota-n12": ["nota", "n12", True], "note": ["note", None, False],
     "versione": ["versione", None, False], "volta-gruppi-macchina": ["gruppi", "macchina", False],
@@ -16782,7 +16786,7 @@ def hz183(repo: Path, casa: Path) -> str | None:
         if gira({"arturo": lancia_c})["capacita"]["arturo"]:
             return "col lanciatore python3 -c e senza ~/.claude/arturo/radice Volta crede che Arturo ci sia"
         d = gira({"arturo": lanciatore})
-        if d["capacita"] != {"arturo": False, "note": False, "unisci": False, "tasks": False, "elimina": False, "nuovo": False, "rinomina": False, "dove": False, "collega": False}:
+        if d["capacita"] != {"arturo": False, "note": False, "unisci": False, "tasks": False, "elimina": False, "nuovo": False, "rinomina": False, "dove": False, "collega": False, "copia": False}:
             return f"senza il file della CLI Volta crede che Arturo ci sia: {d['capacita']}"
         (casa / "lancia-arturo").write_text("", encoding="utf-8")
         if not gira({"arturo": ["arturo"]})["capacita"]["arturo"]:
@@ -16790,7 +16794,7 @@ def hz183(repo: Path, casa: Path) -> str | None:
         d = gira({"arturo": lanciatore})
         if d["radice"] != f"{home}/.claude" or d["chi"] != "tu":
             return f"senza niente che lo dica, Arturo non sta in ~/.claude o chi non è quello di serie: {d}"
-        if d["capacita"] != {"arturo": True, "note": False, "unisci": False, "tasks": False, "elimina": False, "nuovo": False, "rinomina": False, "dove": False, "collega": False}:
+        if d["capacita"] != {"arturo": True, "note": False, "unisci": False, "tasks": False, "elimina": False, "nuovo": False, "rinomina": False, "dove": False, "collega": False, "copia": False}:
             return f"un Arturo senza note, unione e task dichiara capacità che non ha: {d['capacita']}"
         (home / ".claude/plugins").mkdir(parents=True)
         (home / ".claude/plugins/installed_plugins.json").write_text(json.dumps({"plugins": {"arturo@arturo": [{"installPath": str(voce)}]}}), encoding="utf-8")
@@ -16804,7 +16808,7 @@ def hz183(repo: Path, casa: Path) -> str | None:
         d = gira({"arturo": lanciatore, "chi": "bruno"})
         if d["radice"] != str(plugin) or d["chi"] != "bruno":
             return f"il file ~/.claude/arturo/radice non vince sulla voce del plugin, o chi non si legge: {d}"
-        if d["capacita"] != {"arturo": True, "note": True, "unisci": False, "tasks": False, "elimina": False, "nuovo": False, "rinomina": False, "dove": False, "collega": False}:
+        if d["capacita"] != {"arturo": True, "note": True, "unisci": False, "tasks": False, "elimina": False, "nuovo": False, "rinomina": False, "dove": False, "collega": False, "copia": False}:
             return f"le capacità non vengono dai file dell'Arturo installato: {d['capacita']}"
         if gira({"arturo": lancia_c})["capacita"]["arturo"]:
             return "col lanciatore python3 -c Volta crede Arturo presente anche se la cartella del file non ha bin/arturo"
@@ -16831,7 +16835,7 @@ def hz183(repo: Path, casa: Path) -> str | None:
         (home / ".claude/bin").mkdir(parents=True)
         (home / ".claude/bin/arturo").write_text("", encoding="utf-8")
         d = gira({"radice": str(clone)})
-        if d["capacita"] != {"arturo": True, "note": False, "unisci": True, "tasks": True, "elimina": False, "nuovo": False, "rinomina": False, "dove": False, "collega": False}:
+        if d["capacita"] != {"arturo": True, "note": False, "unisci": True, "tasks": True, "elimina": False, "nuovo": False, "rinomina": False, "dove": False, "collega": False, "copia": False}:
             return f"unisci.py e la skill dei task della persona non danno le loro capacità: {d['capacita']}"
         for storto in ("Bruno Neri", "", 7, "a|b", "x" * 40):
             if gira({"chi": storto})["chi"] != "tu":
@@ -20653,7 +20657,7 @@ def hz224(repo: Path, casa: Path) -> str | None:
             ("menusessione.js", '{ verbo: "rinomina", testo: "Rinomina progetto…" }', 'il menu della tessera non ha "Rinomina progetto…"'),
             ("menusessione.js", 'if (v?.verbo === "rinomina") return comandoRinomina(chiave);', "la voce Rinomina non manda il comando"),
             ("dati.js", "esiste(`${radice}/bin/rinomina.py`)", "la capacità rinomina non guarda bin/rinomina.py"),
-            ("dati.js", "elimina: unisci && elimina, nuovo, rinomina, dove, collega };", "le capacità non dicono rinomina"),
+            ("dati.js", "elimina: unisci && elimina, nuovo, rinomina, dove, collega, copia };", "le capacità non dicono rinomina"),
             ("tessere.js", 'misc ? no("Miscellanea non si rinomina: raccoglie i progetti eliminati.")', "la barra rinomina Miscellanea")):
         if pezzo not in testi[f]:
             return f"{f}: {perche}"
@@ -31430,6 +31434,161 @@ def hz712(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_COPIA_GITHUB = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { NuovoProgetto } = await import("./nuovoui.js");
+const { Barra } = await import("./barra.js");
+const { instrada } = await import("./comandi.js");
+const { impostaDormi } = await import("./registro.js");
+impostaDormi((ms) => cx.sleep(ms));
+const T = (e) => testi(e).join(" | ");
+const VUOTA = { fonte: null, scelta: null, strumento: "", descrizione: "", campi: null };
+const SPENTA = { versione: 1, possibile: true, accesa: false, repository: "", ultimo: null, ferma: "" };
+let dove = VUOTA, copia = SPENTA, rc = 0, lenta = 0, cade = false, sa = true, comandi = [], chieste = 0;
+const nascite = [], schede = [];
+G.f.readTextFile = async (p) => (p.endsWith("arturo.json") ? JSON.stringify({ arturo: ["python3", "/altra/arturo/bin/arturo"], radice: "/altra/arturo" })
+  : p === "/altra/arturo/bin/copia.py" ? (sa ? "x" : null) : p.includes("/bin/") ? "x" : null);
+G.f.closeOverlay = () => {};
+G.f.run = (c, x) => { if (String(c).startsWith("arturo.")) comandi.push(c); else if (/\.new$/.test(c)) schede.push(x.tab ?? x.name); };
+G.shared["arturo.progetti"] = {};
+G.shared["arturo.dove"] = "torre";
+G.shared["arturo.volta.macchine"] = [{ host: "qui", macchina: "Studio", questa: true }, { host: "torre", macchina: "Torre", giu: false }];
+G.f.exec = async (_c, a) => {
+  if (a.includes("copia")) { chieste++; await cx.sleep(lenta); return { code: rc, stdout: rc ? "" : JSON.stringify(copia) }; }
+  const n = a.indexOf("nasci");
+  if (n >= 0) {
+    nascite.push(a.slice(n + 1));
+    return { code: 0, stdout: JSON.stringify({ id: `aaaa000${nascite.length}`, sessionId: `s${nascite.length}`, attach: ["claude", "attach", "x"] }) };
+  }
+  const v = a.includes("progetti") ? a.slice(a.indexOf("progetti") + 1) : [];
+  if (v[0] === "nuovo") return cade ? { code: 2, stdout: JSON.stringify({ fatto: false, rifiuto: "il disco è pieno" }) } : { code: 0, stdout: JSON.stringify({ fatto: true, slug: "orto", titolo: "Orto" }) };
+  if (v[0] !== "dove") return { code: 1, stdout: "" };
+  if (v.length > 2) dove = { ...VUOTA, scelta: v[1] };
+  return { code: 0, stdout: JSON.stringify(dove) };
+};
+const apri = async (ms = 500) => {
+  comandi = [];
+  const d = new NuovoProgetto();
+  d.init({}, cx);
+  await passa(ms);
+  d.nome.v = "Orto"; d.cosa.v = "le aiuole";
+  return d;
+};
+const c_e = (d, id = "np-copia") => Boolean(trovaId(d.render(), id));
+const clic = async (d, id) => { trovaId(d.render(), id).__x.su.on_click({}, cx); await passa(50); };
+const crea = async (d) => { comandi = []; await clic(d, "np-crea"); return [...comandi]; };
+const out = {};
+let d = await apri();
+out.testo = T(d.render());
+out.giro = [];
+for (let i = 0; i < 5; i++) { out.giro.push(d.acceso); d.render().__x.azioni["pulsanti.avanti"]({}, cx); d.render(); }
+out.spenta = await crea(d);
+dove = VUOTA;
+d = await apri();
+d.vaiA("np-copia"); d.render();
+await passa(1000);
+d.render().__x.su.on_key_down({ key: "enter", is_held: false }, cx);   // Invio accende la casella, non crea
+await passa(50);
+out.invio = [d.dove.copia, comandi.length, d.acceso];
+out.accesa = await crea(d);
+d = await apri();
+out.riga = [c_e(d), await crea(d)];
+// la stessa scelta di prima, che non si riscrive: la copia parte lo stesso
+d = await apri();
+await clic(d, "np-cambia");
+await clic(d, "np-copia");
+out.cambia = await crea(d);
+// col database la casella non c'è, e quella accesa prima non vale
+d = await apri();
+await clic(d, "np-cambia");
+await clic(d, "np-copia");
+await clic(d, "np-dove-database");
+out.database = [c_e(d), await crea(d)];
+d = await apri();
+await clic(d, "np-cambia");
+await clic(d, "np-copia");
+await clic(d, "np-copia");
+out.ripensata = await crea(d);
+dove = VUOTA;
+d = await apri();
+await clic(d, "np-copia");
+cade = true;
+out.caduto = await crea(d);
+cade = false;
+out.ripreso = await crea(d);
+// a chi non serve, o quando Arturo non risponde, il dialogo è quello di prima
+out.senza = [];
+for (const [x, codice] of [[{ ...SPENTA, accesa: true }, 0], [{ ...SPENTA, possibile: false }, 0], [{}, 0], [SPENTA, 1]]) {
+  dove = VUOTA; copia = x; rc = codice;
+  d = await apri();
+  out.senza.push([c_e(d), c_e(d, "np-dove-computer")]);
+}
+copia = SPENTA; rc = 0; lenta = 5000;
+d = await apri(800);
+out.lenta = [c_e(d, "np-dove-computer"), c_e(d)];
+await passa(6000);
+out.lenta.push(c_e(d));
+lenta = 0;
+const barra = Object.assign(Object.create(Barra.prototype), { chiesto: {} });
+const passo = instrada("copiagithub");
+out.passo = passo;
+barra.comando(passo, cx);
+await passa(30000);
+out.nascite = nascite.map((x) => [x[0], x.includes("--progetto"), x.at(-1)]);
+out.scheda = schede.includes("Copia su GitHub");
+sa = false; chieste = 0;
+G.ora += 120000;
+d = await apri();
+out.vecchio = [c_e(d), c_e(d, "np-dove-computer"), chieste];
+barra.comando(passo, cx);
+await passa(20000);
+out.dopo = nascite.length;
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz713(repo: Path, casa: Path) -> str | None:
+    """La casella della copia privata su GitHub in Nuovo progetto: non invia niente, apre la sessione che chiede il sì (#6982)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_COPIA_GITHUB)
+    if d is None:
+        return motivo
+    solo, copia = ["arturo.rileggiprogetti"], ["arturo.rileggiprogetti", "arturo.copiagithub"]
+    if "Tienine una copia privata su GitHub | Memoria, todo e riepiloghi. Dopo Crea si apre una sessione che ti mostra cosa esce e aspetta il tuo sì." not in d["testo"]:
+        return f"la casella non c'è, o non dice cosa succede dopo Crea: {d['testo']}"
+    if d["giro"] != ["np-nome", "np-cosa", "np-dove-computer", "np-copia", "np-dove-database"]:
+        return f"Tab non passa dalla casella, sotto Su questo computer: {d['giro']}"
+    if d["spenta"] != solo:
+        return f"senza toccare la casella parte la copia: {d['spenta']}"
+    if d["invio"] != [True, 0, "np-copia"] or d["accesa"] != copia:
+        return f"Invio non accende la casella, o la casella accesa non apre la sessione: {d['invio']} {d['accesa']}"
+    if d["riga"] != [False, solo]:
+        return f"al secondo progetto la casella torna, o la sessione riparte: {d['riga']}"
+    if d["cambia"] != copia:
+        return f"con la scelta già salvata la casella non vale: {d['cambia']}"
+    if d["database"] != [False, solo] or d["ripensata"] != solo:
+        return f"la copia parte con un database, o con la casella rispenta: {d['database']} {d['ripensata']}"
+    if d["caduto"] != [] or d["ripreso"] != copia:
+        return f"col progetto caduto la sessione parte, o al Crea dopo non parte più: {d['caduto']} {d['ripreso']}"
+    if d["senza"] != [[False, True]] * 4:
+        return f"la casella si vede con la copia accesa, non possibile o senza risposta, o manca la domanda: {d['senza']}"
+    if d["lenta"] != [True, False, True]:
+        return f"la domanda aspetta la risposta sulla copia: {d['lenta']}"
+    if d["passo"] != {"verbo": "copia-github", "arg": None, "lungo": True}:
+        return f"instrada() non conosce il comando: {d['passo']}"
+    if len(d["nascite"]) != 1 or d["nascite"][0][:2] != ["qui", False]:
+        return f"la sessione non nasce qui, una volta sola: {d['nascite']}"
+    testo = d["nascite"][0][2]
+    if "/altra/arturo/shared/copia-github.md" not in testo or 'python3 "/altra/arturo/bin/arturo"' not in testo or "~" in testo or "il mio sì" not in testo:
+        return f"la sessione non riceve la guida, il comando dell'Arturo in uso o il limite del sì: {testo}"
+    if not d["scheda"]:
+        return "la scheda non si chiama Copia su GitHub"
+    if d["vecchio"] != [False, True, 0] or d["dopo"] != 1:
+        return f"con un Arturo senza bin/copia.py il dialogo non è quello di prima: {d['vecchio']} {d['dopo']}"
+    return None
+
+
 def hz700(repo: Path, casa: Path) -> str | None:
     """Un registro delle risposte che c'è e non si apre non vale zero risposte (#7885)."""
     from datetime import datetime as _dt  # noqa: PLC0415
@@ -31508,7 +31667,7 @@ def hz701(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_PYTHON: dict = {"HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712}
+PROVE_PYTHON: dict = {"HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -32038,7 +32197,7 @@ VELENI = [
     ('HZ214', 'shared/volta/mods/arturo/progetti-logica.js', '  if (k === MISCELLANEA) return { errore: `${s} è un progetto eliminato, ora in Miscellanea: scegli un altro nome.` };\n', ''),
     ('HZ214', 'shared/volta/mods/arturo/operazioni.js', '    if (eliminazione(v)) avvisa(', '    if (false) avvisa('),
     ('HZ214', 'shared/volta/mods/arturo/unisci.js', '        .when(!via, (el) => el.child(bottone("un-indietro"', '        .when(true, (el) => el.child(bottone("un-indietro"'),
-    ('HZ215', 'shared/volta/mods/arturo/config.js', 'elimina: unisci && elimina, nuovo, rinomina, dove, collega };', 'elimina, nuovo };'),
+    ('HZ215', 'shared/volta/mods/arturo/config.js', 'elimina: unisci && elimina, nuovo, rinomina, dove, collega, copia };', 'elimina, nuovo };'),
     ('HZ215', 'shared/volta/mods/arturo/operazioni.js', '"progetti", "nuovo", String(nome ?? "").trim(),', '"progetti", "nuovo", String(nome ?? ""),'),
     ('HZ215', 'shared/volta/mods/arturo/operazioni.js', '  if (typeof d?.rifiuto === "string" && d.rifiuto.trim()) return { ok: false, testo: d.rifiuto.trim() };\n', ''),
     ('HZ215', 'shared/volta/mods/arturo/barra.js', '    else if (c === "rileggi-progetti") this.carica(cx);\n', ''),
@@ -32361,8 +32520,8 @@ VELENI = [
     ('HZ183', 'shared/volta/mods/arturo/config.js', '    if (typeof p === "string" && p) return casa(p);\n', ''),
     ('HZ183', 'shared/volta/mods/arturo/config.js', '    chi: nomeChi(c.chi),', '    chi: c.chi ?? "ada",'),
     ('HZ183', 'shared/volta/mods/arturo/config.js', '  try { return (await readTextFile(p)) != null; } catch { return false; }', '  return true;'),
-    ('HZ183', 'shared/volta/mods/arturo/config.js', '  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina, dove, collega };', '  const valore = { note, unisci: note, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina, dove, collega };'),
-    ('HZ183', 'shared/volta/mods/arturo/config.js', '  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina, dove, collega };', '  const valore = { note, unisci, tasks: diArturo, elimina: unisci && elimina, nuovo, rinomina, dove, collega };'),
+    ('HZ183', 'shared/volta/mods/arturo/config.js', '  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina, dove, collega, copia };', '  const valore = { note, unisci: note, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina, dove, collega, copia };'),
+    ('HZ183', 'shared/volta/mods/arturo/config.js', '  const valore = { note, unisci, tasks: sue || diArturo, elimina: unisci && elimina, nuovo, rinomina, dove, collega, copia };', '  const valore = { note, unisci, tasks: diArturo, elimina: unisci && elimina, nuovo, rinomina, dove, collega, copia };'),
     ('HZ183', 'shared/volta/mods/arturo/config.js', '  if (!cli) for (const k of', '  if (false) for (const k of'),
     ('HZ183', 'shared/volta/mods/arturo/config.js', "    : (!/[\\\\/]/.test(ultimo) || await esiste(ultimo));", "    : true;"),
     ('HZ183', 'shared/volta/mods/arturo/config.js', 'const lanciatore = comando.includes("-c");', 'const lanciatore = false;'),
@@ -34252,7 +34411,7 @@ VELENI += [  # python
     ('HZ711', 'shared/volta/mods/arturo/dovetask-logica.js', '(!d ? null : d.fonte ? "fonte" : d.scelta', '(!d ? null : d.scelta'),
     ('HZ711', 'shared/volta/mods/arturo/dovetask-logica.js', 'scelta === "database" && approvato && esempio) {', 'scelta === "database") {'),
     ('HZ711', 'shared/volta/mods/arturo/nuovoui.js', '    this.acceso = id;\n    this.visto = Date.now();\n', '    this.acceso = id;\n'),
-    ('HZ711', 'shared/volta/mods/arturo/config.js', 'nuovo, rinomina, dove, collega };', 'nuovo, rinomina, dove: true, collega };'),
+    ('HZ711', 'shared/volta/mods/arturo/config.js', 'nuovo, rinomina, dove, collega, copia };', 'nuovo, rinomina, dove: true, collega, copia };'),
     ('HZ712', 'shared/volta/mods/arturo/nuovoui.js', 'if (this.dove.daCollegare) run(COMANDO_COLLEGA);', ''),
     ('HZ712', 'shared/volta/mods/arturo/dovetaskui.js', 'this.daCollegare = this.collega && s.dove.scelta', 'this.daCollegare = s.dove.scelta'),
     ('HZ712', 'shared/volta/mods/arturo/dovetaskui.js', 's.dove.scelta === "database";', 'true;'),
@@ -34260,6 +34419,15 @@ VELENI += [  # python
     ('HZ712', 'shared/volta/mods/arturo/aperture.js', 'x.scheda ?? null, null, !x.apri', 'null, null, !x.apri'),
     ('HZ712', 'shared/volta/mods/arturo/aperture.js', 'testoCollega(c.radice, c.python)', 'testoCollega("~/.claude", c.python)'),
     ('HZ712', 'shared/volta/mods/arturo/barra.js', '    else if (c === "collega-database") this.davanti(c, cx, () => collegaDatabase());\n', ''),
+    ('HZ713', 'shared/volta/mods/arturo/nuovoui.js', 'if (this.dove.daCopiare) run(COMANDO_COPIA);', ''),
+    ('HZ713', 'shared/volta/mods/arturo/dovetaskui.js', 'this.copia = false; ', 'this.copia = true; '),
+    ('HZ713', 'shared/volta/mods/arturo/dovetaskui.js', 'this.offre && this.copia && this.scelta === "computer";', 'this.offre && this.copia;'),
+    ('HZ713', 'shared/volta/mods/arturo/dovetaskui.js', 'if (c.capacita.copia) cx.spawn((cx) => this.leggiCopia(cx));', 'if (c.capacita.copia) await this.leggiCopia(cx);'),
+    ('HZ713', 'shared/volta/mods/arturo/dovetask-logica.js', 'd?.possibile === true && d.accesa === false', 'd?.possibile === true'),
+    ('HZ713', 'shared/volta/mods/arturo/dovetask-logica.js', 'd?.possibile === true && d.accesa === false', 'd?.accesa === false'),
+    ('HZ713', 'shared/volta/mods/arturo/aperture.js', 'testoCopia(c.radice, c.python)', 'testoCopia("~/.claude", c.python)'),
+    ('HZ713', 'shared/volta/mods/arturo/aperture.js', '  if (!c.capacita.copia) return { errore: "questo Arturo non fa la copia privata su GitHub" };\n', ''),
+    ('HZ713', 'shared/volta/mods/arturo/barra.js', '    else if (c === "copia-github") this.davanti(c, cx, () => copiaGithub());\n', ''),
     ("HZ710", "shared/volta/mods/arturo/volta_esempio.py", "        task.append({p: v if campi[p] else None for p, v in voce.items()})", "        task.append(voce)"),
     ("HZ710", "shared/volta/mods/arturo/volta_esempio.py", "    if len(task) < QUANTI:", "    if not task:"),
     ("HZ710", "shared/volta/mods/arturo/volta_esempio.py", '        return {"domanda": SENZA_TITOLO}', '        return {"perche": "manca"}'),
