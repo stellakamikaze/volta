@@ -1457,6 +1457,10 @@ HZ715 nessun modulo del mod importa un nome che non usa (#7822).
 HZ716 l'esito di un'unione compare una volta sola (#7822, con node e i dialoghi veri): in Unisci, Cerca doppioni e nel lotto aperti lo
      dice il dialogo; chiusi, un avviso.
 HZ717 l'avviso di Herdr su un agente che aspetta o ha finito sta in italiano, da src/volta_marchio.rs (#7822).
+HZ718 i lanci di claude -p e dell'Agent SDK (entrypoint sdk-… in sessions/<pid>.json) non entrano nell'elenco (28/12/2026):
+     le prove dei kit di un'altra sessione ne aprivano nove insieme. Una sessione in background, o senza file, resta.
+HZ719 una sessione prova- avviata da un'altra sessione non sta nella colonna, nel giro ⌘↑/⌘↓ né fra le schede aperte dal
+     progetto (28/12/2026, con node), finché qui non ha una scheda; la chiusura automatica la vede ancora.
 HZ660 il sì dato a un permesso non approva quello arrivato dopo nella stessa sessione (#7885, 26/12/2026, con node, Direttore,
      barra e giudice.js veri): la chiave macchina:id è la stessa. I tasti aspettano un passo, il comando porta l'impronta
      della carta e il clic si ferma per un secondo; un permesso solo, che non cambia, si approva con un tasto.
@@ -8671,8 +8675,8 @@ def hz148(repo: Path, casa: Path) -> str | None:
     if "    this.riapri(s);\n    const mio = (this.apro[k] = Date.now());" not in vj:
         return "una sessione chiusa riaperta col clic o con ⌘K resta fuori dall'elenco"
     # vis(), visGiro() e visLista() (l'elenco disegnato, #5883): tutte e tre col registro delle chiuse
-    for pezzo in ("return visibili(this.dati, this.congedi(), this.chiuse());",
-                  "return visibili(this.dati, uscenti(this.congedi(), this.escono, this.forse), this.chiuse());",
+    for pezzo in ("return senzaProve(visibili(this.dati, this.congedi(), this.chiuse()), this.conScheda());",
+                  "visibili(this.dati, uscenti(this.congedi(), this.escono, this.forse), this.chiuse())",
                   "visibili(this.dati, senzaAnnullo(tutti, ora), this.chiuse())"):
         if pezzo not in vj:
             return f"vis(), visGiro() o visLista() non passano il registro delle chiuse a visibili(): manca {pezzo[:60]}"
@@ -14604,8 +14608,8 @@ def hz159(repo: Path, casa: Path) -> str | None:
         return "arturo.volta-annulla non è in TASTI_NUOVI: chi ha già Volta non riceve ⌘Z"
     pezzi = {
         "volta.js": ("const annulla = !c.auto;", "...(annulla ? { annulla: ora + ANNULLA_MS } : {})",
-                     "const lista = gruppi(this.visLista(), modo);", "return visibili(this.dati, this.congedi(), this.chiuse());",
-                     "return conAnnullo(visibili(this.dati, senzaAnnullo(tutti, ora), this.chiuse()), tutti, ora);",
+                     "const lista = gruppi(this.visLista(), modo);", "return senzaProve(visibili(this.dati, this.congedi(), this.chiuse()), this.conScheda());",
+                     "return senzaProve(conAnnullo(visibili(this.dati, senzaAnnullo(tutti, ora), this.chiuse()), tutti, ora), this.conScheda());",
                      ": this.annulla(k, cx);", "cx.timer.every(OGNI_ANNULLO, (cx) => this.giraAnnullo(cx));",
                      "const voce = k ? (inAnnullo(tutti[k], ora) ? [k, tutti[k]] : null) : daAnnullare(tutti, ora);",
                      'setShared("arturo.volta.congedi", resto);\n    delete this.escono[kc];', "if (s) this.premi(s, cx);",
@@ -18126,7 +18130,7 @@ def hz258(repo: Path, casa: Path) -> str | None:
                           ("  if (cera) apriTutte(nome, await gruppoDel(nome), true).catch(() => {});", "apri con un todo non aggancia dietro le altre sessioni, o le aggancia anche senza spazio"),
                           ('.find((g) => !g.raccolta && canonico(g.chiave) === k) ?? null;', "gruppoDel prende il gruppo piegato di una macchina giù o un altro progetto"),
                           ("  const cera = soloDietro || Boolean(spazio(canonico(nome)));", "apriTutte con soloDietro porta davanti la prima sessione"),
-                          ('  const elenco = visibili(await elencoVolta(), shared("arturo.volta.congedi") ?? {}, shared("arturo.volta.chiuse") ?? {});', "gruppoDel non filtra come la colonna: rientrano sessioni in congedo, in chiusura o chiuse da te"),
+                          ('  const elenco = senzaProve(visibili(await elencoVolta(), shared("arturo.volta.congedi") ?? {}, shared("arturo.volta.chiuse") ?? {}));', "gruppoDel non filtra come la colonna: rientrano sessioni in congedo, in chiusura o chiuse da te"),
                           ("  return gruppi(elenco, \"progetto\")", "gruppoDel non usa l'elenco filtrato")):
         if pezzo not in aperture:
             return f"aperture.js: {perche}"
@@ -31811,6 +31815,62 @@ def hz716(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_SENZA_PROVE = r"""
+import { senzaProve, visibili } from "./sessioni.mjs";
+const s = (id, x = {}) => ({ tipo: "background", id, sessionId: `${id}-s`, host: "qui", macchina: "M", stato: "lavora", ultimo: "2026-12-28T09:00:00Z", ...x });
+const dati = { macchine: [1], sessioni: [s("vera", { nome: "prova-inventato" }), s("prova", { nomeDato: "prova-7651" }), s("aperta", { nomeDato: "prova-b" }),
+  s("chiusa", { nomeDato: "prova-c", annullo: "Si chiude fra 9 s · Annulla" }), s("altrove", { nomeDato: "prova-d", host: "atelier" })] };
+const ids = (d) => d.sessioni.map((x) => x.id);
+console.log(JSON.stringify({ con: ids(senzaProve(dati, new Set(["qui:aperta", "qui:altrove"]))), senza: ids(senzaProve(visibili(dati))),
+  resto: senzaProve(dati).macchine, dati: dati.sessioni.length, nullo: senzaProve(null) }));
+"""
+
+
+def hz718(repo: Path, casa: Path) -> str | None:
+    """I lanci di claude -p e dell'Agent SDK non entrano nell'elenco (28/12/2026)."""
+    env, _cache = lotto5(casa)
+    vive = casa / "conf/sessions"
+    vive.mkdir(parents=True)
+    pid = {"kit": 424301, "python": 424302, "persona": 424303, "ignota": 424304, "fondo": 424305}
+    for nome, entrata in (("kit", "sdk-cli"), ("python", "sdk-py"), ("persona", "cli"), ("fondo", "sdk-cli")):
+        (vive / f"{pid[nome]}.json").write_text(json.dumps({"pid": pid[nome], "kind": "interactive", "entrypoint": entrata}), encoding="utf-8")
+
+    def inter(nome):
+        return {"sessionId": f"{nome:x<8}-s", "kind": "interactive", "status": "busy", "pid": pid[nome], "cwd": "/T/kit-testi", "startedAt": time.time() * 1000}
+    try:
+        per = leggi5(repo / "shared/volta/mods/arturo/volta_sonda.py", env,
+                     [inter("kit"), inter("python"), inter("persona"), inter("ignota"), fondo5("fondoxxx", "fondoxxx-s", pid=pid["fondo"])])
+    except RuntimeError as e:
+        return str(e)
+    if sorted(per) != ["fondoxxx", "ignotaxx", "personax"]:
+        return f"l'elenco mostra i lanci di claude -p, o perde una sessione della persona: {sorted(per)}"
+    return None
+
+
+def hz719(repo: Path, casa: Path) -> str | None:
+    """Una sessione prova- avviata da un'altra sessione non sta nella colonna, finché qui non ha una scheda (28/12/2026)."""
+    mod = repo / "shared/volta/mods/arturo"
+    congedo = (mod / "congedo.js").read_text(encoding="utf-8")
+    if len(re.findall(r"return senzaProve\((?:conAnnullo\()?visibili\(.*, this\.conScheda\(\)\);", congedo)) != 3:
+        return "vis(), visLista() o visGiro() mostrano le sessioni di prova di un'altra sessione"
+    if "const elenco = senzaProve(visibili(await elencoVolta()," not in (mod / "aperture.js").read_text(encoding="utf-8"):
+        return "il clic su un progetto apre come schede le sessioni di prova"
+    if "daCongedare(this.dati, adesso," not in congedo:
+        return "la chiusura automatica non vede più le sessioni di prova: resterebbero accese"
+    node = shutil.which("node")
+    if not node:
+        return None
+    copia_sessioni(mod, casa / "sessioni.mjs")
+    (casa / "prova.mjs").write_text(PROVA_SENZA_PROVE, encoding="utf-8")
+    r = subprocess.run([node, str(casa / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=30)
+    if r.returncode != 0:
+        return f"congedo-logica.js non gira: {(r.stderr or r.stdout).strip()[-200:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    if d != {"con": ["vera", "aperta", "chiusa"], "senza": ["vera", "chiusa"], "resto": [1], "dati": 5, "nullo": None}:
+        return f"senzaProve filtra male: {d}"
+    return None
+
+
 def hz717(repo: Path, casa: Path) -> str | None:
     """L'avviso di Herdr su un agente che aspetta, o che ha finito, è in italiano (#7822). Il testo lo prova il test Rust."""
     radice = Path(__file__).resolve().parents[1]
@@ -31822,7 +31882,7 @@ def hz717(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_PYTHON: dict = {"HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
+PROVE_PYTHON: dict = {"HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -31897,6 +31957,14 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ("HZ718", "shared/volta/mods/arturo/volta_sonda.py", "sessioni = [s for s in sessioni if not comandata(s)]\n", ""),
+    ("HZ718", "shared/volta/mods/arturo/volta_sonda.py", '.startswith("sdk-")', ' == "sdk-cli"'),
+    ("HZ718", "shared/volta/mods/arturo/volta_sonda.py", 'if s.get("kind") == "background" or type(s.get("pid")) is not int:\n        return False\n    return str(leggi', 'if type(s.get("pid")) is not int:\n        return False\n    return str(leggi'),
+    ("HZ719", "shared/volta/mods/arturo/congedo-logica.js", "!diProva(s) || s.annullo || conScheda.has(chiave(s))", "!diProva(s) || s.annullo"),
+    ("HZ719", "shared/volta/mods/arturo/congedo-logica.js", "!diProva(s) || s.annullo || conScheda.has(chiave(s))", "!diProva(s) || conScheda.has(chiave(s))"),
+    ("HZ719", "shared/volta/mods/arturo/congedo-logica.js", "!diProva(s) || s.annullo || conScheda.has(chiave(s))", "true"),
+    ("HZ719", "shared/volta/mods/arturo/congedo.js", "return senzaProve(visibili(this.dati, this.congedi(), this.chiuse()), this.conScheda());", "return visibili(this.dati, this.congedi(), this.chiuse());"),
+    ("HZ719", "shared/volta/mods/arturo/aperture.js", "const elenco = senzaProve(visibili(await elencoVolta(), shared(\"arturo.volta.congedi\") ?? {}, shared(\"arturo.volta.chiuse\") ?? {}));", "const elenco = visibili(await elencoVolta(), shared(\"arturo.volta.congedi\") ?? {}, shared(\"arturo.volta.chiuse\") ?? {});"),
     ("HZ714", "shared/volta/mods/arturo/aperture.js", "if (prima && !voloMuto(prima, Date.now()))", "if (prima)"),
     ("HZ714", "shared/volta/mods/arturo/aperture.js", "  if (prima && !voloMuto(prima, Date.now())) return { agganciate: 0, errori: 0, gia: true };\n", ""),
     ("HZ714", "shared/volta/mods/arturo/aperture.js", "  if (tuttiInCorso.get(k) === v) tuttiInCorso.delete(k);\n", ""),

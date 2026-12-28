@@ -273,6 +273,11 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   ma il processo vive ancora circa un secondo, e `claude --bg --resume` in quel momento dice "already running" e
   copia la conversazione. Lo stop che passa da `PRIMA` di `volta_sonda.py` torna a processo finito, al più dopo
   `USCITA_S` secondi. Congedo vero su sessioni di prova: prima 3 copie su 4, dopo 0 su 4. Banco HZ359.
+- Le sessioni di prova avviate da un'altra sessione non stanno nella colonna (28/12/2026). I lanci di `claude -p` e
+  dell'Agent SDK li toglie la sonda (`comandata`: `entrypoint` che comincia per `sdk-` in `sessions/<pid>.json`), quindi
+  non contano neanche nella barra e nel Direttore. Le sessioni in background col nome dato `prova-…` le toglie
+  `senzaProve` di `congedo-logica.js` finché qui non hanno una scheda; la chiusura automatica le elimina come prima.
+  Non provato: le sessioni nate da `claude remote-control` in modo server. Banchi HZ718 e HZ719.
 - La chiusura automatica e l'rm dei congedi rimasti a metà si fermano se l'ultima lettura buona dell'elenco ha più di
   `DATI_VECCHI_MS`, cinque minuti, sonno compreso (25/12/2026, #6906): una sessione ferma in un elenco vecchio può avere
   ripreso a lavorare. Una chiusura automatica che non riesce a scrivere il suo file lascia "automatico saltato" nel

@@ -2,7 +2,7 @@
 // della chiusura (#5883), le schede chiuse che mandano la sessione in congedo, i passi del congedo e le
 // sessioni ferme da riprendere, congedare o staccare. Metodi di Volta: volta.js li mette sulla classe.
 
-import { ANNULLA_MS, CONGEDO_MAX_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, SCHEDA_CHIUSA_MS, conAnnullo, congedoSullaCopia, daAnnullare, daCongedare, diProva, inAnnullo, passoCongedo, registroProva, restanti, senzaAnnullo } from "./congedo-logica.js";
+import { ANNULLA_MS, CONGEDO_MAX_MS, CONGEDO_RIPROVA_MS, CONGEDO_TENTATIVI, SCHEDA_CHIUSA_MS, conAnnullo, congedoSullaCopia, daAnnullare, daCongedare, diProva, inAnnullo, passoCongedo, registroProva, restanti, senzaAnnullo, senzaProve } from "./congedo-logica.js";
 import { ENTRA, ESCE, SCALA_MAX, chiave, chiusa, impostaRipresa, congedoDalVivo, daQuanto, daRiprendere, dimenticata, giaCongedata, macchinaQui, conArturo, ricordaChiuse, ritardo, testoRipresa, titolo, trova, uscenti, visibili, dorme } from "./sessioni.js";
 import { daStaccare, unisciStaccate, mute, occupanti, sparite, guardateDaTutti, daDi, etichettaVista, segnoCanonico } from "./aggancio.js";
 import { lascia, dormitiDa, tettoDi } from "./tetti.js";
@@ -39,9 +39,9 @@ export const congedo = {
     return Object.fromEntries(Object.entries(m).map(([k, c]) => [c?.id ? chiave(c) : k, c]));
   },
 
-  // L'elenco come lo vede chi usa la finestra: senza chiuse e senza sessioni in congedo.
+  // L'elenco come lo vede chi usa la finestra: senza chiuse, sessioni in congedo e prove di un'altra sessione.
   vis() {
-    return visibili(this.dati, this.congedi(), this.chiuse());
+    return senzaProve(visibili(this.dati, this.congedi(), this.chiuse()), this.conScheda());
   },
 
   // Le sessioni chiuse da chi usa la finestra e rimaste in claude agents (chiusaDaTe di sessioni.js, 16/11/2026):
@@ -71,7 +71,7 @@ export const congedo = {
   // usano vis(), e una sessione che si sta chiudendo non entra nei loro elenchi.
   visLista(ora = Date.now()) {
     const tutti = this.congedi();
-    return conAnnullo(visibili(this.dati, senzaAnnullo(tutti, ora), this.chiuse()), tutti, ora);
+    return senzaProve(conAnnullo(visibili(this.dati, senzaAnnullo(tutti, ora), this.chiuse()), tutti, ora), this.conScheda());
   },
 
   // Il conto alla rovescia delle sessioni appena chiuse (#5883): un disegno al secondo finché ce n'è una, e
@@ -117,7 +117,7 @@ export const congedo = {
   // prima del congedo) e quelle con la scheda appena sparita (`forse` di guardaSchede), così un ⌘↓ subito
   // dopo ⌘W non riaggancia la sessione che si sta chiudendo.
   visGiro() {
-    return visibili(this.dati, uscenti(this.congedi(), this.escono, this.forse), this.chiuse());
+    return senzaProve(visibili(this.dati, uscenti(this.congedi(), this.escono, this.forse), this.chiuse()), this.conScheda());
   },
 
   // Una scheda che agganciava una sessione e non c'è più, chiusa da chi usa la finestra (⌘W, la X,
