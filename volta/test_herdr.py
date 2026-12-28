@@ -1461,6 +1461,11 @@ HZ718 i lanci di claude -p e dell'Agent SDK (entrypoint sdk-… in sessions/<pid
      le prove dei kit di un'altra sessione ne aprivano nove insieme. Una sessione in background, o senza file, resta.
 HZ719 una sessione prova- avviata da un'altra sessione non sta nella colonna, nel giro ⌘↑/⌘↓ né fra le schede aperte dal
      progetto (28/12/2026, con node), finché qui non ha una scheda; la chiusura automatica la vede ancora.
+HZ720 i reparti della colonna (#7946, 28/12/2026, con node e reparti.js vero): le aree di cartelle.json, lo slug esatto prima
+     degli alias, i progetti fermi da più di 30 giorni a parte, un reparto chiuso che tiene a vista chi ha una sessione,
+     macchine giù e Senza progetto in fondo. Senza cartelle.json la colonna resta quella di prima.
+HZ721 un progetto trascinato resta dove lo lasci (#7946, 28/12/2026, con node): ordine e reparto d'arrivo, e il file riletto
+     prima di scriverlo.
 HZ660 il sì dato a un permesso non approva quello arrivato dopo nella stessa sessione (#7885, 26/12/2026, con node, Direttore,
      barra e giudice.js veri): la chiave macchina:id è la stessa. I tasti aspettano un passo, il comando porta l'impronta
      della carta e il clic si ferma per un secondo; un permesso solo, che non cambia, si approva con un tasto.
@@ -31871,6 +31876,83 @@ def hz719(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_REPARTI = r"""
+import * as R from "./reparti.mjs";
+const aree = R.leggiAree({ aree: [{ id: "bottega/clienti", titolo: "Bottega · clienti" }, { id: "attrezzi" }, { id: "_archivio" }],
+  cartelle: { faro: { area: "bottega/clienti" }, mappa: { area: "bottega/clienti", progetto: "atlante" }, "faro-sito": { area: "attrezzi", progetto: "atlante" },
+    martello: { area: "attrezzi" }, soffitta: { area: "_archivio" }, diario: { area: "attrezzi" } } });
+const p = (chiave, data = "2026-12-20", alias = []) => ({ chiave, titolo: chiave, data, alias });
+const g = (chiave, x = {}) => ({ chiave, titolo: chiave || "Senza progetto", sessioni: [{ id: chiave }], ...x });
+const progetti = [p("martello"), p("atlante"), p("faro"), p("molo", "2026-10-01"), p("soffitta"), p("lima", "2026-11-28"), p("vite", "2026-11-27"), p("chiodo", ""),
+  p("diario", "2026-12-20", ["faro"])];
+const casa = R.leggiAree({ aree: [{ id: "attrezzi" }], cartelle: { lima: { area: "attrezzi" }, vite: { area: "attrezzi" }, chiodo: { area: "attrezzi" } } });
+const gruppi = [g("faro"), g("ignoto"), g("molo", { nota: "Torre non risponde" }), g(""), g("giu:torre", { raccolta: true })];
+const corto = (r) => r && { r: r.reparti.map((x) => [x.id, x.titolo, x.righe.map((v) => v.chiave + (v.fermo ? "" : "*")).join(" "), x.altri.map((v) => v.chiave).join(" ")]),
+  coda: r.coda.map((x) => x.chiave), nota: r.nota, note: r.reparti.some((x) => x.righe.some((v) => v.nota)) };
+const vuoto = R.leggiOrdine(null);
+const giro = (o, chiusi) => R.reparti(gruppi, progetti, aree, o, chiusi, "2026-11-28");
+const base = giro(vuoto);
+const muovi = (r, k, su) => { const a = R.arrivoProgetto(r, k, su); return a && [a.area, a.ordine.join(" ")]; };
+const tre = R.reparti([], [p("a"), p("b"), p("c"), p("d", "")], { aree: [{ id: "x", titolo: "X" }], di: { a: "x", b: "x", c: "x", d: "x" }, diProgetto: {} }, vuoto, {}, "2026-11-28");
+const dopo = R.ordineDopo({ ordine: { attrezzi: ["martello", "diario"], altri: ["molo", "martello"] }, posto: { faro: "attrezzi" } }, "martello", { area: "altri", ordine: ["martello", "molo"] }, "attrezzi");
+console.log(JSON.stringify({
+  base: corto(base), chiuso: corto(giro(vuoto, { "bottega/clienti": true, altri: true })), soglia: corto(R.reparti([], progetti.slice(5, 8), casa, vuoto, {}, "2026-11-28")),
+  fila: R.inFila(base).map((x) => x.chiave), niente: [R.leggiAree(null), R.leggiAree({ aree: [{ id: "_arrivi" }] }), R.reparti(gruppi, progetti, null, vuoto)],
+  uguali: R.leggiAree({ aree: [{ id: "a/studio", titolo: "Primo" }, { id: "b/studio" }] }).aree.map((a) => a.titolo),
+  rotto: [R.leggiOrdine({ ordine: [1], posto: "x" }), R.leggiOrdine({ ordine: { x: ["a", 3, "a"], y: 1 }, posto: { a: "x", b: 2 } })],
+  muovi: [muovi(tre, "a", "b"), muovi(tre, "c", "a"), muovi(tre, "a", "a"), muovi(tre, "a", "reparto:x"), muovi(tre, "b", "altri:x"), muovi(tre, "a", "manca"), muovi(base, "faro", "martello"), muovi(base, "faro", "reparto:altri")],
+  dopo, torna: R.ordineDopo(dopo, "martello", { area: "attrezzi", ordine: ["diario", "martello"] }, "attrezzi"),
+  mio: corto(giro(R.leggiOrdine({ ordine: { attrezzi: ["martello", "faro"] }, posto: { faro: "attrezzi", molo: "sparita" } }))),
+}));
+"""
+
+
+def reparti_node(repo: Path, casa: Path) -> dict | str | None:
+    node = shutil.which("node")
+    if not node:
+        return None
+    shutil.copy2(repo / "shared/volta/mods/arturo/reparti.js", casa / "reparti.mjs")
+    (casa / "prova.mjs").write_text(PROVA_REPARTI, encoding="utf-8")
+    r = subprocess.run([node, str(casa / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=30)
+    return json.loads(r.stdout.strip().splitlines()[-1]) if r.returncode == 0 else f"reparti.js non gira: {(r.stderr or r.stdout).strip()[-300:]}"
+
+
+def hz720(repo: Path, casa: Path) -> str | None:
+    """I progetti divisi per reparto, anche senza sessioni aperte (#7946)."""
+    d = reparti_node(repo, casa)
+    if not isinstance(d, dict):
+        return d
+    attesi = {
+        "base": {"r": [["bottega/clienti", "Clienti", "atlante faro*", ""], ["attrezzi", "Attrezzi", "diario martello", ""], ["altri", "Altri", "ignoto* lima molo* soffitta", "chiodo vite"]],
+                 "coda": ["", "giu:torre"], "nota": "Torre non risponde", "note": False},
+        "chiuso": {"r": [["bottega/clienti", "Clienti", "faro*", ""], ["attrezzi", "Attrezzi", "diario martello", ""], ["altri", "Altri", "ignoto* molo*", ""]],
+                   "coda": ["", "giu:torre"], "nota": "Torre non risponde", "note": False},
+        "soglia": {"r": [["attrezzi", "Attrezzi", "lima", "chiodo vite"]], "coda": [], "nota": None, "note": False},
+        "fila": ["faro", "ignoto", "molo", "", "giu:torre"], "niente": [None, None, None], "uguali": ["Primo", "b/studio"]}
+    for k, v in attesi.items():
+        if d[k] != v:
+            return f"reparti, {k}: {json.dumps(d[k], ensure_ascii=False)} invece di {json.dumps(v, ensure_ascii=False)}"
+    return None
+
+
+def hz721(repo: Path, casa: Path) -> str | None:
+    """Un progetto trascinato resta dove lo lasci, e il file dell'ordine si riscrive da quello di adesso (#7946)."""
+    d = reparti_node(repo, casa)
+    if not isinstance(d, dict):
+        return d
+    attesi = {
+        "rotto": [{"ordine": {}, "posto": {}}, {"ordine": {"x": ["a"]}, "posto": {"a": "x"}}],
+        "muovi": [["x", "b a c d"], ["x", "c a b d"], None, None, ["x", "a c d b"], None, ["attrezzi", "diario faro martello"], ["altri", "faro chiodo ignoto lima molo soffitta vite"]],
+        "dopo": {"versione": 1, "ordine": {"attrezzi": ["diario"], "altri": ["martello", "molo"]}, "posto": {"faro": "attrezzi", "martello": "altri"}},
+        "torna": {"versione": 1, "ordine": {"attrezzi": ["diario", "martello"], "altri": ["molo"]}, "posto": {"faro": "attrezzi"}}}
+    for k, v in attesi.items():
+        if d[k] != v:
+            return f"trascinamento, {k}: {json.dumps(d[k], ensure_ascii=False)} invece di {json.dumps(v, ensure_ascii=False)}"
+    if d["mio"]["r"] != [["bottega/clienti", "Clienti", "atlante", ""], ["attrezzi", "Attrezzi", "martello faro* diario", ""], ["altri", "Altri", "ignoto* lima molo* soffitta", "chiodo vite"]]:
+        return f"l'ordine scelto a mano non si vede: {d['mio']['r']}"
+    return None
+
+
 def hz717(repo: Path, casa: Path) -> str | None:
     """L'avviso di Herdr su un agente che aspetta, o che ha finito, è in italiano (#7822). Il testo lo prova il test Rust."""
     radice = Path(__file__).resolve().parents[1]
@@ -31882,7 +31964,7 @@ def hz717(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_PYTHON: dict = {"HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
+PROVE_PYTHON: dict = {"HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -31957,6 +32039,19 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ("HZ720", "shared/volta/mods/arturo/reparti.js", '!a.id.startsWith("_") && ', ''),
+    ("HZ720", "shared/volta/mods/arturo/reparti.js", 'for (const mappa of [aree.di, aree.diProgetto]) if (Object.hasOwn(mappa, k)) return mappa[k];\n', ''),
+    ("HZ720", "shared/volta/mods/arturo/reparti.js", '(v.fermo ? !chiuso && !v.vecchio : true)', '!chiuso && !v.vecchio'),
+    ("HZ720", "shared/volta/mods/arturo/reparti.js", 'p.data < limite', 'p.data <= limite'),
+    ("HZ720", "shared/volta/mods/arturo/reparti.js", 'if (g.raccolta) { coda.push(g); continue; }', ''),
+    ("HZ720", "shared/volta/mods/arturo/reparti.js", 'if (sua) nota = sua;', ''),
+    ("HZ720", "shared/volta/mods/arturo/reparti.js", '  if (!valide.length) return null;\n', ''),
+    ("HZ720", "shared/volta/mods/arturo/reparti.js", '(!diProgetto[p] || diProgetto[p] === ALTRI)', 'true'),
+    ("HZ721", "shared/volta/mods/arturo/reparti.js", '< arrivo.tutti.indexOf(sopra)) i++;', '< 0) i++;'),
+    ("HZ721", "shared/volta/mods/arturo/reparti.js", 'ordine[k] = ordine[k].filter((x) => x !== chiave);', ';'),
+    ("HZ721", "shared/volta/mods/arturo/reparti.js", 'if (a.area === naturale) delete posto[chiave];\n  else ', ''),
+    ("HZ721", "shared/volta/mods/arturo/reparti.js", '(dove(a) === dove(b) ? 0 : dove(a) - dove(b)) || ', ''),
+    ("HZ721", "shared/volta/mods/arturo/reparti.js", 'note.has(posto[v.chiave]) ? posto[v.chiave] : null', 'null'),
     ("HZ718", "shared/volta/mods/arturo/volta_sonda.py", "sessioni = [s for s in sessioni if not comandata(s)]\n", ""),
     ("HZ718", "shared/volta/mods/arturo/volta_sonda.py", '.startswith("sdk-")', ' == "sdk-cli"'),
     ("HZ718", "shared/volta/mods/arturo/volta_sonda.py", 'if s.get("kind") == "background" or type(s.get("pid")) is not int:\n        return False\n    return str(leggi', 'if type(s.get("pid")) is not int:\n        return False\n    return str(leggi'),
