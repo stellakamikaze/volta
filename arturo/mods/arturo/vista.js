@@ -409,7 +409,10 @@ export const vista = {
           .on_mouse_down("right", (_e, cx) => { if (apriMenuProgetto(slug(g.chiave), g.titolo)) cx.stop_propagation(); }))
         // coi reparti un progetto si trascina dove lo vuoi; i vecchi no, tornerebbero dietro la loro riga
         .when(progetto && Boolean(g.reparto) && !g.vecchio, (el) => el.on_mouse_down("left", (e) => { this.trascino = { p: g.chiave, titolo: g.titolo, da: e.position, mosso: false, sopra: null }; }))
-        .child(div().id(`vgt-${g.chiave || "senza"}`).flex_1().truncate().font_family("Arturo Archivo").text_size(TESTO.corpo).text_color(g.fermo ? t.muted : t.foreground).child(g.titolo))
+        // dentro un reparto il nome grande è il suo e quello del progetto è piccolo (#7957); fuori, il progetto è il titolo
+        .child(div().id(`vgt-${g.chiave || "senza"}`).flex_1().truncate().text_color(g.fermo ? t.muted : t.foreground)
+          .text_size(g.reparto ? TESTO.etichetta : g.grande ? TESTO.testata : TESTO.corpo)
+          .when(!g.reparto, (el) => el.font_family("Arturo Archivo")).when(Boolean(g.reparto) && !g.fermo, (el) => el.font_semibold()).child(g.titolo))
         .when(g.sessioni.length > 1, (el) => el.child(div().id(`vgn-${g.chiave || "senza"}`).text_size(TESTO.nota).text_color(t.dim).child(String(g.sessioni.length)))))
       .when(Boolean(arrivo), (el) => el.child(div().id(`vgl-${g.chiave || "senza"}`).px(MARGINE + SPAZIO.m).pb(SPAZIO.xs).text_size(TESTO.nota).text_color(t.accent)
         .child(`Lascia qui per spostarla in ${g.titolo}`)))
@@ -476,6 +479,7 @@ export const vista = {
         .child(svg("mods/arturo/microfono.svg").size(ICONA_MISURA.piccola).flex_none().text_color(r.avviso ? t.blocked : t.accent))
         .child(div().text_size(TESTO.nota).text_color(r.avviso ? t.blocked : t.muted).child(r.testo))); })
       .when(Boolean(vecchio), (el) => el.child(div().id("volta-vecchio").px(MARGINE + SPAZIO.m).text_size(TESTO.nota).text_color(t.blocked).child(vecchio)))
+      .when(Boolean(this.divisi?.aree), (el) => el.child(this.interruttore(t)))
       .child(corpo)
       .when(Boolean(gesti), (el) => el.child(gesti.mb(SPAZIO.m + 2)));
   },

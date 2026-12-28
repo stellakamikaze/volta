@@ -257,7 +257,8 @@ export class Impostazioni {
             return h_flex().id(`volta-${k}`).h_full().px(SPAZIO.m).items_center().rounded(RAGGIO.controllo).cursor_pointer().text_size(TESTO.etichetta)
               .text_color(scelto ? t.foreground : t.muted).when(scelto, (el) => el.bg(t.selected)).when(!scelto, (el) => el.hover((st) => st.bg(t.hover)))
               .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-              .on_click((_e, cx) => { setShared("arturo.volta.gruppi", k); cx.notify(); })
+              // per macchina i reparti non ci sono: si passa alla vista Sessioni, o il clic non cambierebbe niente (#7957)
+              .on_click((_e, cx) => { setShared("arturo.volta.gruppi", k); if (k === "macchina") setShared("arturo.volta.vista", "sessioni"); cx.notify(); })
               .child(MODI[k]);
           }))))
       .when(vociMacchina().length > 1, (el) => el
