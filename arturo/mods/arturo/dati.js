@@ -4,11 +4,12 @@
 // Tutte le parti del mod leggono da qui, così dicono le stesse cose con le stesse parole.
 
 import { shared, spaces, readTextFile, exec, writeTextFile, appHome, notify } from "herdr";
-import { arturo, config, cacheVolta, esito } from "./config.js";
+import { arturo, config, cacheVolta, casaClaude, esito } from "./config.js";
 import { registra } from "./registro.js";
 import { slug, progettoDi, normalizza, nomeMacchina as nomeMacchinaDi } from "./sessioni.js";
 import { statoSpazio } from "./terminali.js";
 import { tettoDi, entroDi } from "./tetti.js";
+import { leggiAree, leggiOrdine, ordineDopo } from "./reparti.js";
 
 export const todo = (args) => arturo("todo", args, "Non riesco a leggere i todo di Arturo.");
 
@@ -327,6 +328,33 @@ export async function salvaNomiSchede(visti) {
     if (prima !== dati) await writeTextFile(fileNomiSchede(), dati, prima ?? null);
     return true;
   } catch { return false; }
+}
+
+// I reparti della colonna (#7946, reparti.js): le aree di cartelle.json, che è di Arturo e qui si legge soltanto, e
+// l'ordine scelto a mano in reparti.json. Un file che manca o non si legge vale come vuoto.
+const fileProgetti = async (nome) => `${await casaClaude()}/data/progetti/${nome}.json`;
+const leggiJson = (testo) => { try { return JSON.parse(testo ?? "null"); } catch { return null; } };
+const testoDi = (file) => readTextFile(file).catch(() => null);
+export async function leggiReparti() {
+  const [aree, ordine] = await Promise.all(["cartelle", "reparti"].map(async (n) => leggiJson(await testoDi(await fileProgetti(n)))));
+  return { aree: leggiAree(aree), ordine: leggiOrdine(ordine) };
+}
+
+// Scrive in reparti.json lo spostamento `arrivo` (arrivoProgetto) del progetto `chiave`. Herdr rifiuta la scrittura se il
+// file è cambiato dopo la lettura (un'altra finestra, il giro di git): si rilegge e si riprova. Torna { ordine } o { errore }.
+export async function salvaOrdine(chiave, arrivo, naturale) {
+  const file = await fileProgetti("reparti");
+  let errore = "";
+  for (let i = 0; i < 3; i++) {
+    const prima = await testoDi(file);
+    const dopo = ordineDopo(leggiJson(prima), chiave, arrivo, naturale);
+    try {
+      // una voce per riga: due macchine che spostano progetti diversi si uniscono da sole in git
+      await writeTextFile(file, `${JSON.stringify(dopo, null, 2)}\n`, prima ?? null);
+      return { ordine: leggiOrdine(dopo) };
+    } catch (e) { errore = String(e?.message ?? e).slice(0, 160); }
+  }
+  return { errore };
 }
 
 // Rinomina e Cambia progetto (#5292): volta_sonda.py rinomina o progetto scrive il nome o il progetto

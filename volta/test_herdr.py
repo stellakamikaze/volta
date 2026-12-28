@@ -1466,6 +1466,8 @@ HZ720 i reparti della colonna (#7946, 28/12/2026, con node e reparti.js vero): l
      macchine giù e Senza progetto in fondo. Senza cartelle.json la colonna resta quella di prima.
 HZ721 un progetto trascinato resta dove lo lasci (#7946, 28/12/2026, con node): ordine e reparto d'arrivo, e il file riletto
      prima di scriverlo.
+HZ722 le aree e l'ordine dei reparti si leggono dalla cartella di Claude e arrivano alla colonna (#7946, 28/12/2026, con node,
+     dati.js e barra.js veri): un file cambiato durante la scrittura si rilegge, un trascinamento fatto durante la lettura resta.
 HZ660 il sì dato a un permesso non approva quello arrivato dopo nella stessa sessione (#7885, 26/12/2026, con node, Direttore,
      barra e giudice.js veri): la chiave macchina:id è la stessa. I tasti aspettano un passo, il comando porta l'impronta
      della carta e il clic si ferma per un secondo; un permesso solo, che non cambia, si approva con un tasto.
@@ -3158,7 +3160,7 @@ def copia_microfono(mod: Path, dove: Path) -> Path:
 # I moduli nati da sessioni.js e da dati.js il 25/12/2026 (#7027), col loro padre per primo.
 FAMIGLIA = {
     "sessioni.js": ["sessioni.js", "aggancio.js", "coda-logica.js", "compito-logica.js", "congedo-logica.js", "progetti-logica.js", "tetti.js"],
-    "dati.js": ["dati.js", "config.js", "registro.js", "terminali.js"],
+    "dati.js": ["dati.js", "config.js", "registro.js", "reparti.js", "terminali.js"],
 }
 
 
@@ -31953,6 +31955,77 @@ def hz721(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_REPARTI_FILE = r"""
+import { G, cx } from "./finto.js";
+const file = { "/cl/data/progetti/cartelle.json": JSON.stringify({ aree: [{ id: "attrezzi" }], cartelle: { lima: { area: "attrezzi" }, vite: { area: "attrezzi" } } }) };
+const R = "/cl/data/progetti/reparti.json";
+let intruso = null, scritture = 0, rifiuta = false;
+G.f.exec = async () => ({ code: 0, stdout: JSON.stringify("/cl"), stderr: "" });
+G.f.readTextFile = async (p) => { if (p in file) return file[p]; throw new Error("manca"); };
+G.f.writeTextFile = async (p, testo, atteso) => {
+  scritture++;
+  if (rifiuta) throw new Error("disco pieno");
+  if (intruso) { file[p] = intruso; intruso = null; }
+  if ((file[p] ?? null) !== atteso) throw new Error("stale snapshot");
+  file[p] = testo;
+};
+const D = await import("./dati.js"), { Barra } = await import("./barra.js");
+const out = { vuoto: await D.leggiReparti() };
+out.nuovo = await D.salvaOrdine("vite", { area: "attrezzi", ordine: ["vite", "lima"] }, "attrezzi");
+intruso = JSON.stringify({ versione: 1, ordine: { altri: ["molo"] }, posto: { faro: "attrezzi" } });
+out.corsa = await D.salvaOrdine("lima", { area: "altri", ordine: ["lima", "molo"] }, "attrezzi");
+out.file = JSON.parse(file[R]); out.scritture = scritture;
+out.riletto = (await D.leggiReparti()).ordine;
+rifiuta = true; out.rifiuto = await D.salvaOrdine("lima", { area: "attrezzi", ordine: ["lima"] }, "attrezzi");
+file[R] = "<<<<<<< rotto"; out.rotto = (await D.leggiReparti()).ordine;
+const v = { divisi: null, mosse: 0 };
+const b = Object.assign(Object.create(Barra.prototype), { volta: v, vista: { oggi: "2026-12-28" } });
+const letti = { aree: out.vuoto.aree, ordine: { ordine: { attrezzi: ["vite"] }, posto: {} } }, tutti = [{ chiave: "lima", titolo: "Lima", data: "2026-12-01", alias: ["raspa"], riga: "lunga" }];
+b.mettiReparti(tutti, letti, 0);
+out.colonna = v.divisi; out.disco = JSON.stringify(G.shared["arturo.reparti"]) === JSON.stringify(v.divisi);
+v.divisi = { ...v.divisi, ordine: "trascinato" }; v.mosse = 1;
+b.mettiReparti(tutti, letti, 0); out.durante = v.divisi.ordine;
+b.mettiReparti(tutti, letti, 1); out.dopo = v.divisi.ordine;
+b.mettiReparti(tutti, { aree: null, ordine: letti.ordine }, 1); out.senza = [v.divisi, G.shared["arturo.reparti"]];
+console.log(JSON.stringify(out));
+process.exit(0);
+"""
+
+
+def hz722(repo: Path, casa: Path) -> str | None:
+    """Le aree e l'ordine dei reparti dai file della cartella di Claude fino alla colonna (#7946)."""
+    vero = repo / "shared/volta/mods/arturo"
+    barra, volta = (vero / "barra.js").read_text(encoding="utf-8"), (vero / "volta.js").read_text(encoding="utf-8")
+    for pezzo in ("divisi = await leggiReparti();", "const mosse = this.volta?.mosse;", "this.mettiReparti(tutti, divisi, mosse);", "this.mettiReparti([], null);"):
+        if pezzo not in barra:
+            return f"la barra non porta i reparti alla colonna: manca {pezzo}"
+    if 'this.divisi = shared("arturo.reparti") ?? null;' not in volta:
+        return "all'avvio la colonna non riprende i reparti salvati: crescerebbe dopo qualche secondo"
+    node = shutil.which("node")
+    if not node:
+        return None
+    mod = casa / "reparti"
+    mod.mkdir()
+    mod_intero(repo, mod)
+    (mod / "prova.js").write_text(PROVA_REPARTI_FILE, encoding="utf-8")
+    r = subprocess.run([node, str(mod / "prova.js")], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    if r.returncode != 0 or not r.stdout.strip():
+        return f"i reparti non si leggono: {(r.stderr or r.stdout).strip()[-300:]}"
+    d = json.loads(r.stdout.strip().splitlines()[-1])
+    niente = {"ordine": {}, "posto": {}}
+    corsa = {"ordine": {"altri": ["lima", "molo"]}, "posto": {"faro": "attrezzi", "lima": "altri"}}
+    aree = {"aree": [{"id": "attrezzi", "titolo": "Attrezzi"}], "di": {"lima": "attrezzi", "vite": "attrezzi"}, "diProgetto": {}}
+    letto = {"ordine": {"attrezzi": ["vite"]}, "posto": {}}
+    attesi = {"vuoto": {"aree": aree, "ordine": niente}, "nuovo": {"ordine": {"ordine": {"attrezzi": ["vite", "lima"]}, "posto": {}}},
+              "corsa": {"ordine": corsa}, "file": {"versione": 1, **corsa}, "scritture": 3, "riletto": corsa, "rifiuto": {"errore": "disco pieno"}, "rotto": niente,
+              "colonna": {"aree": aree, "ordine": letto, "progetti": [{"chiave": "lima", "titolo": "Lima", "data": "2026-12-01", "alias": ["raspa"]}], "limite": "2026-11-28"},
+              "disco": True, "durante": "trascinato", "dopo": letto, "senza": [None, None]}
+    for k, v in attesi.items():
+        if d.get(k) != v:
+            return f"reparti dai file, {k}: {json.dumps(d.get(k), ensure_ascii=False)} invece di {json.dumps(v, ensure_ascii=False)}"
+    return None
+
+
 def hz717(repo: Path, casa: Path) -> str | None:
     """L'avviso di Herdr su un agente che aspetta, o che ha finito, è in italiano (#7822). Il testo lo prova il test Rust."""
     radice = Path(__file__).resolve().parents[1]
@@ -31964,7 +32037,7 @@ def hz717(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_PYTHON: dict = {"HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
+PROVE_PYTHON: dict = {"HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -32039,6 +32112,11 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ("HZ722", "shared/volta/mods/arturo/dati.js", "for (let i = 0; i < 3; i++) {\n    const prima = await testoDi(file);", "for (let i = 0; i < 1; i++) {\n    const prima = await testoDi(file);"),
+    ("HZ722", "shared/volta/mods/arturo/dati.js", "`${await casaClaude()}/data/progetti/${nome}.json`", "`/casa/.claude/data/progetti/${nome}.json`"),
+    ("HZ722", "shared/volta/mods/arturo/dati.js", "const leggiJson = (testo) => { try { return JSON.parse(testo ?? \"null\"); } catch { return null; } };", "const leggiJson = (testo) => JSON.parse(testo ?? \"null\");"),
+    ("HZ722", "shared/volta/mods/arturo/barra.js", "prima && mosse !== this.volta.mosse ? prima.ordine : divisi.ordine", "divisi.ordine"),
+    ("HZ722", "shared/volta/mods/arturo/barra.js", 'setShared("arturo.reparti", d);', ";"),
     ("HZ720", "shared/volta/mods/arturo/reparti.js", '!a.id.startsWith("_") && ', ''),
     ("HZ720", "shared/volta/mods/arturo/reparti.js", 'for (const mappa of [aree.di, aree.diProgetto]) if (Object.hasOwn(mappa, k)) return mappa[k];\n', ''),
     ("HZ720", "shared/volta/mods/arturo/reparti.js", '(v.fermo ? !chiuso && !v.vecchio : true)', '!chiuso && !v.vecchio'),

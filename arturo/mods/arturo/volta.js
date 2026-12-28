@@ -195,6 +195,8 @@ export class Volta {
     this.porto = {};       // chiave -> ora di partenza mentre il nome scritto dalla persona va in Claude Code
     this.inizio = {};      // chiave -> ora di partenza mentre la sessione spostata riparte da /inizio (#5465)
     this.trascino = null;  // { s, da, mosso, sopra }: la sessione che la persona sta trascinando su un progetto
+    this.divisi = shared("arturo.reparti") ?? null; // { aree, ordine, progetti, limite } dei reparti, o null: li rilegge la barra
+    this.mosse = 0;        // quanti progetti ha trascinato la persona: una lettura partita prima non rimette l'ordine vecchio
     this.trascinata = 0;   // quando è finito l'ultimo trascinamento: il rilascio sulla riga non è un clic
     this.spostate = {};    // chiave -> slug: spostate da questa finestra, che sola può riprenderle
     this.script = undefined;
