@@ -100,7 +100,7 @@ export class NomeReparto {
     const t = theme();
     const gia = this.gia(), pronto = this.pronto();
     const nota = !this.id ? "Nasce vuoto: i progetti ce li trascini tu. Le cartelle sul disco non cambiano."
-      : this.serie ? `Cambia solo il nome che vedi. Lascia vuoto per tornare a ${this.serie}.` : "Cambia solo il nome che vedi.";
+      : this.serie && this.serie !== this.titolo ? `Cambia solo il nome che vedi. Lascia vuoto per tornare a ${this.serie}.` : "Cambia solo il nome che vedi.";
     return v_flex().id("nome-reparto").track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.l).bg(t.popover)
       .on_key_down((e, cx) => { if (e.key === "escape") { cx.stop_propagation(); this.chiudi(); } })
       .child(div().truncate().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child(this.id ? `Rinomina ${this.titolo}` : "Nuovo reparto"))

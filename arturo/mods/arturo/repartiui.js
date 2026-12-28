@@ -20,6 +20,9 @@ const pezzo = (area) => area.replace(/\//g, "-");
 // si vede se qualcuno li usa.
 export const usoReparti = (gesto) => { registra("reparti", { gesto }); contaUso("progetti"); };
 
+// Dentro un reparto le righe partono dove parte il suo nome, dopo la freccia: si vede che stanno lì dentro.
+export const RIENTRO = SPAZIO.m + ICONA_MISURA.piccola + SPAZIO.s + 2;
+
 const VISTE = { reparti: "Reparti", sessioni: "Sessioni" };
 
 export const repartiui = {
@@ -129,7 +132,7 @@ export const repartiui = {
         .when(this.sopraRep === r.id && !this.trascino?.mosso, (el) => el.child(capsula(t, `repc-${id}`).top(SPAZIO.xs).right(SPAZIO.s)
           .child(gesto(t, `repm-${id}`, svg("mods/arturo/matita.svg").size(ICONA_MISURA.piccola).text_color(t.muted), (_e, cx) => { cx.stop_propagation(); apriNomeReparto(r); }).tooltip("Rinomina il reparto")))))
       .children(r.righe.map(gruppo))
-      .when(!r.tutti.length && !r.chiuso, (el) => el.child(this.rigaReparto(t, `repv-${id}`, `altri:${r.id}`, modo)
+      .when(!r.tutti.length && !r.chiuso, (el) => el.child(this.rigaReparto(t, `repv-${id}`, `altri:${r.id}`, modo).pl(RIENTRO)
         .child(div().text_size(TESTO.etichetta).text_color(t.dim).child("Trascina qui un progetto"))))
       .when(r.altri.length > 0, (el) => el
         .child(this.rigaReparto(t, `repa-${id}`, `altri:${r.id}`, modo, () => { this.altri = { ...this.altri, [r.id]: !vecchi }; usoReparti("altri"); })

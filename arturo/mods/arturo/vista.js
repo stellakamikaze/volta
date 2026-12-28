@@ -21,7 +21,7 @@ import { focused, layout, notify, panes, run, setShared, settings, shared, space
 import { h_flex, v_flex } from "gpui-base";
 import { rigaMicrofono } from "./microfono.js";
 import { contaUso } from "./uso.js";
-import { usoReparti } from "./repartiui.js";
+import { RIENTRO, usoReparti } from "./repartiui.js";
 import { scopriScheda, terminale } from "./casa.js";
 import { CASA, CODA, STACK, nodoLayout } from "./tessere.js";
 
@@ -401,6 +401,7 @@ export const vista = {
         cx.stop_propagation();
       })
       .child(h_flex().id(`vgh-${g.chiave || "senza"}`).mx(MARGINE).px(SPAZIO.m).py(SPAZIO.s + 1).gap(SPAZIO.s + 2).items_center().rounded(RAGGIO.riga)
+        .when(Boolean(g.reparto), (el) => el.pl(RIENTRO))
         .when(attivo, (el) => el.bg(t.selected))
         .when(progetto && !attivo, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)))
         // il clic apre il progetto e aggancia come schede le sue sessioni vive senza scheda (apriTutte, #6686)
