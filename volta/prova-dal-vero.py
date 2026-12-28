@@ -1587,7 +1587,7 @@ def scenario_scelta(b: Banco) -> None:
 # del 13/12/2026, verdi da soli).
 GRUPPO = "aaa-gabbiano"
 GRUPPO_TITOLO = "Aaa gabbiani in volo"   # lo scrive S9 (#6967); resta primo in ordine alfabetico: S13 cerca lì la sua riga
-GRUPPO_ID = {k: "pv%s6710" % k for k in ("A", "B", "R1", "R2", "E")}
+GRUPPO_ID = {k: "pv%s6710" % k for k in ("A", "B", "R1", "R2", "E", "P")}
 
 
 def semina_gruppo(c: dict, *chiavi: str) -> None:
@@ -1598,6 +1598,8 @@ def semina_gruppo(c: dict, *chiavi: str) -> None:
             s = {"stato": "errore", "errore": "finto"} if k == "E" else {"stato": "lavora"}
             if k.startswith("R"):
                 s.update(host="torre", macchina="Torre", questa=False)
+            if k == "P":
+                s["nomeDato"] = "prova-6710"   # una prova avviata da un'altra sessione: non sta nella colonna
             riga = {"quando": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(ora + i)), "id": ident,
                     "sessionId": "67100000-0000-4000-8000-%012d" % (i + 10 * len(k)), "macchina": "qui", "progetto": GRUPPO,
                     "prompt": "prova 6710 %s" % k, "sessione": s}
@@ -1628,8 +1630,9 @@ def etichette(c: dict) -> list:
 def scenario_gruppo(b: Banco) -> None:
     """S9, il clic sul gruppo di un progetto nella colonna (#6686): aggancia come schede le sessioni vive senza
     scheda, anche quelle di un'altra macchina, e lascia fuori quella in errore; la prima viene davanti, le altre
-    restano dietro. Al secondo giro, con due sessioni nuove, un doppio clic rapido aggancia solo le due nuove, una
-    volta ciascuna, e la scheda davanti resta quella di prima."""
+    restano dietro. Una sessione di prova (P, nome prova-) non ha né riga né scheda. Al secondo giro, con due
+    sessioni nuove, un doppio clic rapido aggancia solo le due nuove, una volta ciascuna, e la scheda davanti resta
+    quella di prima."""
     q = lambda k: ("torre:" if k.startswith("R") else "qui:") + GRUPPO_ID[k]
     riga = lambda k: "vr-%s" % q(k).replace(":", "-")
     attese = lambda *chiavi: sorted(q(k) for k in chiavi)
@@ -1644,12 +1647,14 @@ def scenario_gruppo(b: Banco) -> None:
     b.c_e("casa-%s" % GRUPPO, tetto=GIRO_BARRA + 30)
     filtra(b, "")
     b.tasto("escape")
-    semina_gruppo(b.c, "A", "R1", "E")
+    semina_gruppo(b.c, "A", "R1", "E", "P")
     b.sgombra()
     rc, out = comando(b.c, ["do", "arturo.volta-gruppi-progetto"])
     if rc != 0:
         raise Errore("S9: la colonna non si raggruppa per progetto: %s" % out[-200:])
     b.c_e("vgh-%s" % GRUPPO, riga("A"), riga("R1"), riga("E"), tetto=90)
+    if b.visibile(riga("P")):
+        raise Errore("S9: la colonna mostra una sessione di prova avviata da un'altra sessione")
     if nostre():
         raise Errore("S9: prima del clic ci sono già schede di %s: %s" % (GRUPPO, nostre()))
     b.scatto("gruppo")
@@ -2643,6 +2648,7 @@ VELENI = (
     ("s8", "casa.js", "    if (this.scelti.size) cx.bind_keys(tastiPulsanti(CONTESTO));\n", "", "a schermo: acceso-casa-scelta-unisci"),
     ("s8", "lotto.js", 'anteprima: "lt-annulla"', 'anteprima: "lt-vai"', "a schermo: acceso-lt-annulla"),
     ("s9", "vista.js", ".on_click(() => { scopriScheda(); apriTutte(g.chiave, g).catch(", ".on_click(() => { Promise.resolve().catch(", "le schede di A e R1"),
+    ("s9", "congedo-logica.js", "!diProva(s) || s.annullo", "true || s.annullo", "S9: la colonna mostra una sessione di prova"),
     ("s9", "aperture.js", "dietro: !davanti", "dietro: false", "a schermo: vacc-qui-pvA6710"),
     ("s9", "testata.js", 'if (apriMenuProgetto(suo.chiave, suo.titolo, "testata")) cx.stop_propagation();', "", "a schermo: menu-progetto"),
     ("s10", "volta.js", "this.ordineAgenti = f; setAgentOrder([...out]); }", "this.ordineAgenti = f; }", "S10: cmd-] va"),

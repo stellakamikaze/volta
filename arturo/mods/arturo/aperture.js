@@ -7,6 +7,7 @@
 import { exec, home, hc, spaces, run, notify, shared, setShared, terminals, focused } from "herdr";
 import { ETICHETTA, suaScheda, argvScheda, motivoUscita, rigaRilancio, tastiPulizia, percorsoWindows, macchinaIndirizzo, argvRemoto, argvConStato, attachLocale, schedaDelProgetto, GUARDATA } from "./aggancio.js";
 import { macchinaDelProgetto, riparteAlClic, titolo, chiave as chiaveSessione, unaPerConversazione, titoloFork, daAgganciare, gruppi, visibili, servizioAcceso, claudeDavanti, nomeProgetto as nomeProgettoDi, sa, senzaArturo, voloMuto } from "./sessioni.js";
+import { senzaProve } from "./congedo-logica.js";
 import { tettoDi, entroDi, dormitiDa } from "./tetti.js";
 import { testoTodo, testoObiettivo } from "./coda-logica.js";
 import { promptCompito, avvisoCompito, avvisoAttesa, comandoRiscrivi, testoCollega, SCHEDA_COLLEGA, testoCopia, SCHEDA_COPIA } from "./compito-logica.js";
@@ -91,7 +92,7 @@ export async function apri(nome, todoScelto) {
 // altrimenti rientrerebbero come schede a ogni apertura. null se il progetto non ha sessioni.
 async function gruppoDel(nome) {
   const k = canonico(nome);
-  const elenco = visibili(await elencoVolta(), shared("arturo.volta.congedi") ?? {}, shared("arturo.volta.chiuse") ?? {});
+  const elenco = senzaProve(visibili(await elencoVolta(), shared("arturo.volta.congedi") ?? {}, shared("arturo.volta.chiuse") ?? {}));
   return gruppi(elenco, "progetto").find((g) => !g.raccolta && canonico(g.chiave) === k) ?? null;
 }
 

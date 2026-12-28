@@ -77,6 +77,11 @@ export function congedoSullaCopia(c, copia, ora = Date.now()) {
 // prova-… da sola, e Volta la chiudeva senza /fine. Senza nome dato, nessuna sessione è una prova.
 export const PROVA = /^\s*prova-/i;
 export const diProva = (s) => PROVA.test(String(s?.nomeDato ?? ""));
+// L'elenco di visibili() senza le sessioni di prova (28/12/2026: "quando un'altra sessione avvia delle sessioni di
+// test non voglio vederle a lato"). Restano quelle con una scheda aperta qui (`conScheda`, chiavi) e quelle appena
+// chiuse, con la riga Annulla. `dati` del mod le tiene tutte: la chiusura automatica le elimina come prima.
+export const senzaProve = (dati, conScheda = new Set()) => dati &&
+  { ...dati, sessioni: (dati.sessioni ?? []).filter((s) => !diProva(s) || s.annullo || conScheda.has(chiave(s))) };
 
 // Riaperta durante il congedo (#5633, 14/11/2026: quattro sessioni chiuse per sbaglio, riprese a mano con
 // claude --bg --resume e richiuse da Volta due minuti dopo). La sonda dà in `persona` l'ora dell'ultimo

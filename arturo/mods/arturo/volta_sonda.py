@@ -525,6 +525,14 @@ def scrivi(f, d):
         os.replace(tmp, f)
     except OSError:
         pass
+# I lanci di claude -p e dell'Agent SDK (28/12/2026): una sessione che prova dei kit ne apre nove insieme, e
+# claude agents li dà come interattive in cartelle temporanee. Nessuno ci scrive e non si agganciano: fuori
+# dall'elenco. Li dice `entrypoint` in sessions/<pid>.json ("sdk-cli", "sdk-py", "sdk-ts"). Senza file la riga resta.
+def comandata(s):
+    if s.get("kind") == "background" or type(s.get("pid")) is not int:
+        return False
+    return str(leggi(os.path.join(radice, "sessions", "%d.json" % s["pid"])).get("entrypoint") or "").startswith("sdk-")
+sessioni = [s for s in sessioni if not comandata(s)]
 # I giudizi dei permessi (Fase 2 del piano dell'Orchestratore, 20/11/2026): hooks/giudice-permessi.py della
 # config scrive una riga per permesso in cache/giudizi/<sessionId>.jsonl. Da oggi: quanti sì, quanti in tutto,
 # gli ultimi GIUDIZI_SI sì e l'ultimo giudizio. Si leggono solo gli ultimi 64 KB; i tetti li mette giudizi_riga().
