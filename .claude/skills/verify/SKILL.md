@@ -57,7 +57,8 @@ scheda (vuole prima s10, che crea le sue sessioni) · s13 schede · s14 più tod
 s16 cartella dei progetti al primo avvio · s17 ramo e cartella di una sessione · s18 righe spezzate da un'altra finestra ·
 s19 stato uguale in colonna e testata · s20 dialogo chiuso e riaperto mentre Arturo risponde ·
 s21 Nuovo progetto chiede dove tenere le cose da fare (vuole un Arturo con `bin/dove_task.py`: finché quello installato non
-ce l'ha, `PROVA_ARTURO=<clone di Arturo, ramo dev>`).
+ce l'ha, `PROVA_ARTURO=<clone di Arturo, ramo dev>`) · s22 reparti della colonna e progetti trascinati (vuole `prova drag`:
+`--app build` finché l'app installata non ce l'ha).
 Anche s11 vuole prima s10.
 
 ```

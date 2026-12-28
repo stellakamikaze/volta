@@ -622,6 +622,14 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   senza fuoco apre dietro. Dietro vuol dire `focus: false` di `tab.new` e `space.new`, senza `space.select`.
 - L'ordine dei progetti nella colonna è per titolo (23/11/2026, HZ219): `progetti()` di `dati.js` non guarda più
   lo stato degli spazi, i todo né la data dell'handoff, che lo rimescolavano a ogni giro. Le sezioni restano.
+- I reparti della colonna (28/12/2026, #7946, da rivedere il 28/1/2027). Nella vista per progetto i progetti stanno divisi per area, anche
+  quelli senza sessioni. `reparti.js` è la logica pura, `repartiui.js` il disegno e il trascinamento, `gruppo()` di `vista.js` la riga
+  del progetto. Le aree vengono da `data/progetti/cartelle.json` nella cartella di Claude, che Volta legge soltanto: senza quel file, e
+  nella vista per macchina, la colonna resta un elenco. In vista i progetti con una sessione o con un handoff degli ultimi 30 giorni
+  (`VISTA_GG`); gli altri dietro "Altri N progetti". Un reparto chiuso (`arturo.reparti.chiusi`, uno per computer) tiene a vista chi ha una
+  sessione. Un progetto trascinato cambia solo `data/progetti/reparti.json` (ordine e reparto), mai la sua cartella; i vecchi non si
+  trascinano. ⌘↑ e ⌘↓ seguono lo stesso ordine (`inFila`). La copia in `arturo.reparti` fa nascere la colonna già intera. Evento `reparti`
+  con `gesto`: chiudi, apri, altri, sposta, progetto. Banchi HZ720-HZ724, scenario S22.
 - La macchina davanti (17/11/2026, #5881): una sessione in background, o agganciata da un'altra macchina, non
   sa dove sta la persona. Al più ogni minuto, dopo il giro delle note, `volta.js` lancia
   `arturo/mods/arturo/volta_davanti.py giro`: ogni macchina di `hc machine ls` dice da quanto nessuno tocca

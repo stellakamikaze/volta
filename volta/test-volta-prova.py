@@ -420,7 +420,9 @@ def pv04(volta: Path, tmp: Path) -> str | None:
         return "l'ambiente non porta casa, sessione e HERDR_PROVA della corsa: %s" % {k: env.get(k) for k in ("HERDR_APP_HOME", "HC_SESSION", "HERDR_PROVA")}
     if env.get("VOLTA_COMPITO_CLAUDE") != str(finti / "claude-finto.py") or not os.access(volta / "claude-finto.py", os.X_OK):
         return "gli script del mod chiederebbero al modello vero: %s" % env.get("VOLTA_COMPITO_CLAUDE")
-    passate = sorted(k for k in env if k.startswith(("CLAUDE", "ANTHROPIC", "HERDR_UPDATE")))
+    if env.get("CLAUDE_CONFIG_DIR") != str(home / ".claude"):
+        return "il mod leggerebbe e scriverebbe nella cartella di Claude della persona: %s" % env.get("CLAUDE_CONFIG_DIR")
+    passate = sorted(k for k in env if k != "CLAUDE_CONFIG_DIR" and k.startswith(("CLAUDE", "ANTHROPIC", "HERDR_UPDATE")))
     if passate:
         return "alla finestra arrivano le variabili della sessione che lancia: %s" % passate
     if not env.get("HOME") or not env.get("PATH"):
@@ -933,6 +935,7 @@ VELENI = [
     ("PV04", P, "    env = {k: os.environ[k] for k in tieni if os.environ.get(k)}", "    env = dict(os.environ)"),
     ("PV04", P, 'HC_SESSION=c["sessione"], HERDR_PROVA="1")', 'HC_SESSION=c["sessione"])'),
     ("PV04", P, '    if c.get("finti"):\n', "    if False:\n"),
+    ("PV04", P, '    if c.get("home"):\n', "    if False:\n"),
     ("PV04", P, 'NON_COPIARE = ("herdr-app.sock", ', "NON_COPIARE = ("),
     ("PV04", P, '    arturo = {k: vero[k] for k in ("chi",) if k in vero}', "    arturo = dict(vero)"),
     ("PV04", P, 'lead=False, congedo="spento", ripresa="spenta",', "lead=False,"),
