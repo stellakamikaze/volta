@@ -150,7 +150,7 @@ export const NOMI_ELEMENTO = {
   scheda: "Scheda interattiva",
   nuova: "Nuova richiesta", cerca: "Cerca o chiedi", apri: "Apri un progetto", trova: "Trova i miei progetti", "progetti-elenco": "Elenco dei progetti",
   "volta-testa": "Tutte le sessioni", "volta-macchina": "Vista per macchina", "volta-progetto": "Vista per progetto",
-  "volta-elenco": "Elenco delle sessioni", "volta-gesti": "Comandi della sessione", "volta-gesti-chiudi": "Chiudi i comandi",
+  "rep-nota": "Avviso sulle macchine", "volta-elenco": "Elenco delle sessioni", "volta-gesti": "Comandi della sessione", "volta-gesti-chiudi": "Chiudi i comandi",
   chiedi: "Cosa posso chiedere", settimana: "La settimana", note: "Note", guida: "Guida", impostazioni: "Impostazioni",
   "testata-titolo": "Titolo del progetto", "testata-stato": "Stato della sessione",
   dafare: "Mostra o nascondi Da fare", cambiamenti: "Mostra o nascondi cosa è cambiato",
@@ -205,6 +205,8 @@ export const NOMI_ELEMENTO = {
 const PREFISSI = [
   ["todo-elenco-", "Elenco dei todo"], ["scheda-", "Scheda"], ["dove-", "Dove nasce la sessione"], ["macchina-", "Macchina dove nasce la sessione"],
   ["sez-", "Titolo di sezione"],
+  ["rep-", "Reparto"], ["reph-", "Testata del reparto"], ["rept-", "Nome del reparto"], ["repn-", "Conto del reparto"],
+  ["repa-", "Altri progetti del reparto"], ["repl-", "Dove finisce il progetto trascinato"],
   ["vgt-", "Nome del gruppo (macchina o progetto)"], ["vgn-", "Conto del gruppo"], ["vgo-", "Nota del gruppo"],
   ["vt-", "Titolo della sessione"], ["vd-", "Macchina e stato della sessione"], ["vw-", "Avviso della sessione"],
   ["pt-", "Nome del progetto"], ["ps-", "Stato del progetto"],

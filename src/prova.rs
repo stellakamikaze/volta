@@ -1,4 +1,4 @@
-//! VOLTA: `herdr-app prova <elements|key|hold|type|click>`: keys and clicks from
+//! VOLTA: `herdr-app prova <elements|key|hold|type|click|drag>`: keys and clicks from
 //! inside the window, for a test window only.
 //!
 //! A test cannot press keys from outside: the system refuses synthetic input
@@ -39,6 +39,8 @@ const REPEAT_AFTER: u64 = 225;
 const REPEAT_EVERY: u64 = 30;
 /// One request types at most this many characters; the caller splits a longer text.
 pub const MAX_CHARS: usize = 200;
+/// A drag crosses the way in this many moves, each on a frame of its own, like a hand.
+const DRAG_STEPS: u8 = 8;
 
 const HELP: &str = "\
 herdr-app prova: keys and clicks inside a TEST window. The window answers only with
@@ -50,6 +52,8 @@ HERDR_PROVA=1, a HERDR_APP_HOME that is not ~/.config/herdr-app, and an HC_SESSI
   herdr-app prova type <text>                       type into the focused field, at most 200 characters
   herdr-app prova click --id ID [--right]           click the middle of that element
   herdr-app prova click <x> <y> [--right]           click a point, in window pixels
+  herdr-app prova drag --id ID --to ID [--hold]     press on the first element, move to the second, let go
+                                                    (--hold: stay pressed there, for a `shot`; `prova drop` lets go)
 
 An element is a div, h_flex or v_flex with an id of its own. Every answer is JSON;
 an `error` exits 1. `herdr-app shot` after any of these shows the result.
@@ -274,7 +278,35 @@ pub fn esegui(cmd: &Value, f: &mut impl Finestra) -> Result<Value, String> {
             clic(f, at, if right { MouseButton::Right } else { MouseButton::Left })?;
             json!({ "x": f32::from(at.x), "y": f32::from(at.y), "under": under, "button": if right { "right" } else { "left" } })
         }
-        other => return Err(format!("prova: expected elements, key, hold, type or click, got {other:?}")),
+        "drag" => {
+            ridisegna(f)?;
+            let all = trovati(f)?;
+            let centro = |k: &str| {
+                let id = cmd.get(k).and_then(Value::as_str).unwrap_or_default();
+                all.iter().filter(|e| e.id.as_ref() == id).max_by_key(|e| e.order).map(|e| e.bounds.center()).ok_or(format!("prova drag: {id} is not visible"))
+            };
+            let (from, to) = (centro("id")?, centro("to")?);
+            muovi(f, from, None)?;
+            premi(f, from)?;
+            for i in 1..=DRAG_STEPS {
+                let part = f32::from(i) / f32::from(DRAG_STEPS);
+                muovi(f, point(from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part), Some(MouseButton::Left))?;
+                ridisegna(f)?;
+            }
+            // The rows may have moved under the pointer: one more move tells the element that is there now.
+            muovi(f, to, Some(MouseButton::Left))?;
+            if !cmd.get("hold").and_then(Value::as_bool).unwrap_or(false) {
+                lascia(f, to)?;
+            }
+            json!({ "from": [f32::from(from.x), f32::from(from.y)], "to": [f32::from(to.x), f32::from(to.y)] })
+        }
+        "drop" => {
+            let at = f.con(|window, _| window.mouse_position())?;
+            ridisegna(f)?;
+            lascia(f, at)?;
+            json!({ "x": f32::from(at.x), "y": f32::from(at.y) })
+        }
+        other => return Err(format!("prova: expected elements, key, hold, type, click, drag or drop, got {other:?}")),
     };
     // Dirty on the way out: the next frame, and the next `shot`, show the result.
     f.con(|window, _| window.refresh())?;
@@ -298,12 +330,36 @@ fn clic(f: &mut impl Finestra, position: Point<Pixels>, button: MouseButton) -> 
     })
 }
 
+fn muovi(f: &mut impl Finestra, position: Point<Pixels>, pressed_button: Option<MouseButton>) -> Result<(), String> {
+    f.con(move |window, cx| {
+        window.dispatch_event(PlatformInput::MouseMove(MouseMoveEvent { position, pressed_button, modifiers: Modifiers::default() }), cx);
+    })
+}
+
+fn premi(f: &mut impl Finestra, position: Point<Pixels>) -> Result<(), String> {
+    f.con(move |window, cx| {
+        window.dispatch_event(
+            PlatformInput::MouseDown(MouseDownEvent { button: MouseButton::Left, position, modifiers: Modifiers::default(), click_count: 1, first_mouse: false }),
+            cx,
+        );
+    })
+}
+
+fn lascia(f: &mut impl Finestra, position: Point<Pixels>) -> Result<(), String> {
+    f.con(move |window, cx| {
+        window.dispatch_event(
+            PlatformInput::MouseUp(MouseUpEvent { button: MouseButton::Left, position, modifiers: Modifiers::default(), click_count: 1 }),
+            cx,
+        );
+    })
+}
+
 /// `["click", "--id", "x", "--right"]` as the request the window reads.
 pub fn richiesta(args: &[String]) -> Result<Value, String> {
     let flag = |name: &str| args.iter().any(|a| a == name);
     let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1)).cloned();
     let Some(verbo) = args.first().map(String::as_str) else {
-        return Err("prova: expected elements, key, hold, type or click".into());
+        return Err("prova: expected elements, key, hold, type, click, drag or drop".into());
     };
     Ok(match verbo {
         "elements" => json!({ "verbo": "elements", "id": value("--id"), "prefix": value("--prefix") }),
@@ -325,6 +381,11 @@ pub fn richiesta(args: &[String]) -> Result<Value, String> {
                 _ => return Err("prova click: --id ID [--right], or <x> <y> [--right]".into()),
             }
         }
+        "drag" => match (value("--id"), value("--to")) {
+            (Some(id), Some(to)) => json!({ "verbo": "drag", "id": id, "to": to, "hold": flag("--hold") }),
+            _ => return Err("prova drag: --id ID --to ID [--hold]".into()),
+        },
+        "drop" if args.len() == 1 => json!({ "verbo": "drop" }),
         _ => return Err(format!("prova: cannot read {args:?}; herdr-app prova --help")),
     })
 }
@@ -395,6 +456,7 @@ export default class extends View {
   init() { this.input = InputState.new({ value: "", placeholder: "x" }); this.aperto = true; }
   render() {
     return v_flex().id("radice").w_full().h(200).p(10).gap(10)
+      .on_mouse_move(() => { if (this.preso) this.mosse = (this.mosse ?? 0) + 1; })
       .on_key_down((e, cx) => {
         if (e.key === "n" && e.modifiers?.platform) note("cmd-n");
         if (e.key === "down") note("down");
@@ -404,9 +466,12 @@ export default class extends View {
       })
       .child(div().id("bersaglio").w(120).h(30)
         .on_click(() => note("clic"))
+        .on_mouse_down("left", () => { this.preso = true; })
         .on_mouse_down("right", () => note("destro")))
       .child(div().id("campo").w(300).h(30).child(Input.new(this.input).size_full()))
-      .when(this.aperto, (el) => el.child(div().id("dialogo").w(80).h(20)))
+      .when(this.aperto, (el) => el.child(div().id("dialogo").w(80).h(20)
+        .on_hover((h) => { if (h && this.preso) note("sopra"); })
+        .on_mouse_up("left", () => { if (this.preso) note(this.mosse > 5 ? "lasciato" : "saltato"); this.preso = false; })))
       .when(Boolean(this.nuovo), (el) => el.child(div().id("nuovo").w(80).h(20).on_click(() => note("nuovo"))));
   }
 }"#;
@@ -470,6 +535,8 @@ export default class extends View {
         assert_eq!(s(&["click", "10", "20.5"]).unwrap(), json!({ "verbo": "click", "x": 10.0, "y": 20.5, "right": false }));
         assert_eq!(s(&["type", "ciao a tutti"]).unwrap()["text"], "ciao a tutti");
         assert!(s(&["click", "dieci", "20"]).is_err());
+        assert_eq!(s(&["drag", "--id", "a", "--to", "b"]).unwrap(), json!({ "verbo": "drag", "id": "a", "to": "b", "hold": false }));
+        assert!(s(&["drag", "--id", "a"]).is_err());
         assert!(s(&["key"]).is_err());
         assert_eq!(s(&["hold", "space", "3000"]).unwrap(), json!({ "verbo": "hold", "key": "space", "ms": 3000 }));
         assert!(s(&["hold", "space"]).is_err());
@@ -529,6 +596,21 @@ export default class extends View {
         esegui(&json!({ "verbo": "key", "keys": ["f7"] }), &mut visual).unwrap();
         esegui(&json!({ "verbo": "click", "id": "nuovo" }), &mut visual).unwrap();
         assert_eq!(notes.borrow().last().map(String::as_str), Some("nuovo"));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[gpui::test]
+    fn a_drag_presses_moves_and_lets_go(cx: &mut TestAppContext) {
+        let (mut visual, notes, dir, _window) = apri(cx);
+        esegui(&json!({ "verbo": "drag", "id": "bersaglio", "to": "dialogo" }), &mut visual).unwrap();
+        assert_eq!(*notes.borrow(), vec!["sopra", "lasciato"]);
+        notes.borrow_mut().clear();
+        // Held: nothing is let go until `drop`.
+        esegui(&json!({ "verbo": "drag", "id": "bersaglio", "to": "dialogo", "hold": true }), &mut visual).unwrap();
+        assert_eq!(*notes.borrow(), vec!["sopra"]);
+        esegui(&json!({ "verbo": "drop" }), &mut visual).unwrap();
+        assert_eq!(*notes.borrow(), vec!["sopra", "lasciato"]);
+        assert!(esegui(&json!({ "verbo": "drag", "id": "bersaglio", "to": "manca" }), &mut visual).unwrap_err().contains("not visible"));
         let _ = std::fs::remove_dir_all(dir);
     }
 

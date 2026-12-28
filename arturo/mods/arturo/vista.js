@@ -21,6 +21,7 @@ import { focused, layout, notify, panes, run, setShared, settings, shared, space
 import { h_flex, v_flex } from "gpui-base";
 import { rigaMicrofono } from "./microfono.js";
 import { contaUso } from "./uso.js";
+import { usoReparti } from "./repartiui.js";
 import { scopriScheda, terminale } from "./casa.js";
 import { CASA, CODA, STACK, nodoLayout } from "./tessere.js";
 
@@ -366,6 +367,7 @@ export const vista = {
     this.trascino = null;
     if (!tr) return;
     if (tr.mosso) this.trascinata = Date.now();
+    if (tr.p && tr.mosso && g) this.lasciaProgetto(tr, cx); // un progetto, su un altro o su un reparto (repartiui.js)
     const arrivo = g ? arrivoTrascino(tr, g, modo) : null;
     if (arrivo) this.cambia(tr.s, "progetto", arrivo, cx);
     cx.notify();
@@ -381,12 +383,16 @@ export const vista = {
     const attivo = progetto && aperto === slug(g.chiave);
     // Il gruppo dove una sessione trascinata può finire, col puntatore sopra: bordo acceso e la frase.
     const arrivo = this.trascino?.sopra === g.chiave ? arrivoTrascino(this.trascino, g, modo) : null;
-    return v_flex().id(`vg-${g.chiave || "senza"}`).gap(SPAZIO.xs).mx(arrivo ? 4 : 0).rounded(RAGGIO.riquadro)
+    // Un progetto trascinato, invece, finisce sopra o sotto questo: lo dice una linea (repartiui.js, #7946).
+    const lato = g.vecchio ? null : this.lato(g.chiave);
+    const preso = Boolean(this.trascino?.mosso && this.trascino.p) && this.trascino.p === g.chiave;
+    return v_flex().id(`vg-${g.chiave || "senza"}`).relative().when(preso, (el) => el.opacity(0.5)).when(Boolean(g.reparto) && g.sessioni.length > 0, (el) => el.pb(SPAZIO.m)).gap(SPAZIO.xs).mx(arrivo ? 4 : 0).rounded(RAGGIO.riquadro)
       .when(Boolean(arrivo), (el) => el.border_1().border_color(t.accent))
       .on_hover((h, cx) => {
         if (!this.trascino?.mosso) return;
-        if (h) this.trascino.sopra = g.chiave;
-        else if (this.trascino.sopra === g.chiave) this.trascino.sopra = null;
+        const qui = this.bersaglio(g);
+        if (h) this.trascino.sopra = qui;
+        else if (this.trascino.sopra === qui) this.trascino.sopra = null;
         cx.notify();
       })
       .on_mouse_up("left", (_e, cx) => {
@@ -398,14 +404,17 @@ export const vista = {
         .when(attivo, (el) => el.bg(t.selected))
         .when(progetto && !attivo, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)))
         // il clic apre il progetto e aggancia come schede le sue sessioni vive senza scheda (apriTutte, #6686)
-        .when(progetto, (el) => el.on_click(() => { scopriScheda(); apriTutte(g.chiave, g).catch((e) => notify({ title: `Non riesco ad aprire ${g.titolo}`, body: String(e?.message ?? e).slice(0, 160), level: "warning" })); })
+        .when(progetto, (el) => el.on_click(() => { if (this.eraMossa()) return; if (g.fermo) usoReparti("progetto"); scopriScheda(); apriTutte(g.chiave, g).catch((e) => notify({ title: `Non riesco ad aprire ${g.titolo}`, body: String(e?.message ?? e).slice(0, 160), level: "warning" })); })
           // il tasto destro: il menu del progetto (VOCI_PROGETTO di menusessione.js)
           .on_mouse_down("right", (_e, cx) => { if (apriMenuProgetto(slug(g.chiave), g.titolo)) cx.stop_propagation(); }))
-        .child(div().id(`vgt-${g.chiave || "senza"}`).flex_1().truncate().font_family("Arturo Archivo").text_size(TESTO.corpo).text_color(t.foreground).child(g.titolo))
+        // coi reparti un progetto si trascina dove lo vuoi; i vecchi no, tornerebbero dietro la loro riga
+        .when(progetto && Boolean(g.reparto) && !g.vecchio, (el) => el.on_mouse_down("left", (e) => { this.trascino = { p: g.chiave, titolo: g.titolo, da: e.position, mosso: false, sopra: null }; }))
+        .child(div().id(`vgt-${g.chiave || "senza"}`).flex_1().truncate().font_family("Arturo Archivo").text_size(TESTO.corpo).text_color(g.fermo ? t.muted : t.foreground).child(g.titolo))
         .when(g.sessioni.length > 1, (el) => el.child(div().id(`vgn-${g.chiave || "senza"}`).text_size(TESTO.nota).text_color(t.dim).child(String(g.sessioni.length)))))
       .when(Boolean(arrivo), (el) => el.child(div().id(`vgl-${g.chiave || "senza"}`).px(MARGINE + SPAZIO.m).pb(SPAZIO.xs).text_size(TESTO.nota).text_color(t.accent)
         .child(`Lascia qui per spostarla in ${g.titolo}`)))
       .when(Boolean(g.nota), (el) => el.child(div().id(`vgo-${g.chiave || "senza"}`).px(MARGINE + SPAZIO.m).pb(SPAZIO.xs).text_size(TESTO.nota).text_color(t.dim).child(g.nota)))
+      .when(Boolean(lato), (el) => el.child(this.linea(t, lato, g.chiave)))
       .children(mostra.map((s) => this.riga(t, s, modo, cx)))
       .when(g.raccolta && g.sessioni.length > 0, (el) => el.child(h_flex().id(`vf-${g.chiave || "senza"}`).mx(MARGINE).px(SPAZIO.m).py(SPAZIO.s + 1).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).cursor_pointer()
         .hover((st) => st.bg(t.hover))
@@ -428,6 +437,7 @@ export const vista = {
     const t = theme();
     const modo = this.modo();
     const lista = gruppi(this.visLista(), modo);
+    const rep = (this.rep = this.divisa(lista, modo)); // i reparti, o null: la colonna resta un elenco di progetti
     // lo spazio aperto, letto una volta sola: spaces() passa il confine con Herdr, e una chiamata per
     // gruppo faceva sforare il tempo del disegno ("This view could not be re-rendered", 12/11/2026)
     const aperto = progettoDi(spaces().find((x) => x.active)?.name).chiave;
@@ -442,7 +452,7 @@ export const vista = {
     const guasto = this.errore || this.erroreLettura;
     let corpo;
     if (!this.dati) corpo = div().id("volta-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s).text_size(TESTO.corpo).text_color(t.muted).child(guasto ? "Non riesco a leggere le sessioni delle macchine." : "Leggo le sessioni delle macchine…");
-    else if (!lista.length) corpo = div().id("volta-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s).text_size(TESTO.corpo).text_color(t.muted).whitespace_normal().child(conArturo(shared("arturo.capacita"))
+    else if (!lista.length && !rep?.reparti.length) corpo = div().id("volta-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.s).text_size(TESTO.corpo).text_color(t.muted).whitespace_normal().child(conArturo(shared("arturo.capacita"))
       ? `Nessuna sessione aperta. Nuova richiesta ne apre una; un progetto si apre da Cerca (${tasti().apri}) o dalle tessere (${tasti().tessere}).`
       : `Nessuna sessione aperta. Nuova richiesta (${tasti().compito}) ne apre una.`);
     // overflow_y_scroll e non overflow_y_scrollbar, che avvolge l'elenco in un contenitore a cui l'altezza
@@ -455,7 +465,7 @@ export const vista = {
       })
       .on_mouse_up("left", (_e, cx) => { if (this.trascino) this.finisciTrascino(null, modo, cx); })
       .on_hover((h, cx) => { if (!h && this.trascino) this.finisciTrascino(null, modo, cx); })
-      .children(lista.map((g) => this.gruppo(t, g, modo, cx, aperto)));
+      .children(rep ? this.righeReparti(t, rep, modo, cx, aperto) : lista.map((g) => this.gruppo(t, g, modo, cx, aperto)));
     const ultima = this.giroBuono ?? this.dati?.letto;
     const vecchio = this.dati && guasto && ultima ? `Non riesco ad aggiornare: lettura delle ${String(ultima).slice(11, 16)}.` : null;
     const gesti = this.pannello(t);

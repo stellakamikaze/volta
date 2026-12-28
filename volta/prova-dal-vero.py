@@ -29,7 +29,9 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      misura diversa, S20 Cerca doppioni chiuso e
                                                                      riaperto mentre Arturo risponde, S21 Nuovo progetto
                                                                      chiede dove tenere le cose da fare (vuole un Arturo
-                                                                     con bin/dove_task.py); uno scatto per passo,
+                                                                     con bin/dove_task.py), S22 i reparti della colonna
+                                                                     e i progetti trascinati (vuole --app build finché
+                                                                     l'app non ha `prova drag`); uno scatto per passo,
                                                                      esce 0 se verdi. PROVA_ARTURO=<cartella> copia un
                                                                      altro Arturo (un ramo non ancora pubblicato)
                                                                      --solo s13 lancia un solo scenario (S3 vuole
@@ -374,6 +376,9 @@ def ambiente(c: dict) -> dict:
             "VOLTA_TELEMETRIA_URL")  # un server locale per i dati d'uso: senza, la finestra di prova non manda niente (#7503)
     env = {k: os.environ[k] for k in tieni if os.environ.get(k)}
     env.update(HERDR_APP_HOME=c["casa"], HC_SESSION=c["sessione"], HERDR_PROVA="1")
+    if c.get("home"):
+        # la cartella di Claude finta (casaClaude di config.js): il mod ci scrive l'ordine dei reparti (#7946)
+        env["CLAUDE_CONFIG_DIR"] = str(Path(c["home"]) / ".claude")
     if c.get("finti"):
         env["VOLTA_COMPITO_CLAUDE"] = str(Path(c["finti"]) / FINTI[2])
     return env
@@ -777,6 +782,7 @@ def impronta_vera(casa: Path = CASA) -> dict:
             segni["scheda di %s in %s" % (nome, cartella)] = (dati / "memory" / cartella / ("progetto-%s.md" % nome)).exists()
     segni["todo"] = conta(dati / "todo" / "eventi.jsonl", '"%s' % VINCITORE)
     segni["indice degli handoff"] = conta(dati / "handoffs" / "INDEX.md", PERDENTE)
+    segni["ordine dei reparti"] = conta(dati / "progetti" / "reparti.json", '"martello"')
     segni["scarti di Volta"] = conta(volta / "doppioni-scartati.json", VINCITORE)
     try:
         segni["terminali"] = sum(1 for f in (casa / ".claude" / "cache" / "scheda").glob("*.json") if conta(f, PERDENTE))
@@ -2608,6 +2614,99 @@ def scenario_misura(b: Banco) -> None:
         os.waitpid(pid, 0)
 
 
+# S22 (#7946): i progetti dei due reparti finti. Con molo c'è una sessione, soffitta è fermo da mesi.
+REPARTI = {"clienti": ("bussola", "corda", "molo"), "attrezzi": ("lente", "martello", "soffitta")}
+REPARTI_ID = "pvM7946"
+
+
+def riavvia(b: Banco, tema: str | None = None) -> None:
+    """Chiude la finestra di prova e la riapre sulla stessa casa e sullo stesso core, con un altro tema se c'è `tema`."""
+    pid = b.c["pid"]
+    comando(b.c, ["do", "app.quit"], 8)
+    fine = time.time() + ATTESA_USCITA
+    while time.time() < fine and vivo(pid):
+        try:
+            os.waitpid(pid, os.WNOHANG)
+        except ChildProcessError:
+            pass
+        time.sleep(0.2)
+    termina(pid, 3)
+    if tema:
+        layout = Path(b.c["casa"]) / "layouts" / "arturo.json"
+        scrivi_json(layout, {**json.loads(layout.read_text(encoding="utf-8")), "theme": tema})
+    b.c = lancia()
+
+
+def scenario_reparti(b: Banco) -> None:
+    """S22, i reparti nella colonna (#7946): testate, progetti senza sessioni, i vecchi dietro la loro riga; un progetto
+    trascinato in un altro reparto e uno spostato nel suo; un reparto chiuso, che tiene a vista chi ha una sessione. La
+    finestra si riapre col tema chiaro: reparto chiuso e ordine restano. Il clic su un progetto fermo lo apre con /inizio."""
+    progetti = Path(b.c["home"]) / ".claude" / "data" / "progetti"
+    guardia(progetti)
+    progetti.mkdir(parents=True, exist_ok=True)
+    oggi = time.strftime("%Y-%m-%d_00-01")
+    semina_progetti(b.c, tuple((n, "2026-01-10_10-00" if n == "soffitta" else oggi, "guardo.", "prova dei reparti", "prova/%s" % n) for v in REPARTI.values() for n in v))
+    scrivi_json(progetti / "cartelle.json", {"aree": [{"id": "bottega/clienti", "titolo": "Bottega, clienti"}, {"id": "attrezzi", "titolo": "Attrezzi"}],
+                                             "cartelle": {n: {"area": "bottega/clienti" if a == "clienti" else a} for a, v in REPARTI.items() for n in v}})
+    with open(b.c["nascite"], "a", encoding="utf-8") as f:
+        f.write(json.dumps({"quando": time.strftime("%Y-%m-%d %H:%M:%S"), "id": REPARTI_ID, "sessionId": "79460000-0000-4000-8000-000000000001", "macchina": "qui",
+                            "progetto": "molo", "prompt": "prova 7946", "sessione": {"stato": "lavora"}}) + "\n")
+    riavvia(b)   # la barra legge le aree e i progetti all'avvio, poi ogni GIRO_BARRA secondi
+    rc, out = comando(b.c, ["do", "arturo.volta-gruppi-progetto"])
+    if rc != 0:
+        raise Errore("S22: la colonna non si raggruppa per progetto: %s" % out[-200:])
+    riga = "vr-qui-%s" % REPARTI_ID
+    b.c_e("reph-bottega-clienti", "vgh-molo", riga, "vgh-bussola", "vgh-corda", "reph-attrezzi", "vgh-lente", "vgh-martello", "repa-attrezzi", tetto=90)
+    if b.visibile("vgh-soffitta"):
+        raise Errore("S22: un progetto fermo da mesi sta fra quelli in vista")
+    b.scatto("reparti")
+    b.clic("repa-attrezzi")
+    b.c_e("vgh-soffitta")
+    b.scatto("anche-i-vecchi")
+    b.clic("repa-attrezzi")
+    b.non_c_e("vgh-soffitta")
+
+    # in ordine dall'alto in basso, come si vedono
+    fila = lambda: [e["id"][4:] for e in sorted(b.prova("elements", "--prefix", "vgh-")["elements"], key=lambda e: e["y"]) if e["id"][4:] in sum(REPARTI.values(), ())]
+    prima, ordine = len(b.nascite()), progetti / "reparti.json"
+    b.prova("drag", "--id", "vgh-corda", "--to", "vg-martello", "--hold")
+    b.c_e("repl-martello")
+    b.scatto("trascino")
+    b.prova("drop")
+    b.aspetta(lambda: fila() == ["bussola", "molo", "lente", "corda", "martello"], "corda fra lente e martello")
+    b.non_c_e("repl-martello")
+    b.prova("drag", "--id", "vgh-martello", "--to", "vg-lente")
+    atteso = ["bussola", "molo", "martello", "lente", "corda"]
+    b.aspetta(lambda: fila() == atteso, "martello sopra lente")
+    b.aspetta(lambda: conta(ordine, "martello") == 1, "l'ordine in reparti.json")
+    salvato = json.loads(ordine.read_text(encoding="utf-8"))
+    if salvato.get("posto") != {"corda": "attrezzi"} or salvato.get("ordine") != {"attrezzi": ["martello", "lente", "corda", "soffitta"]}:
+        raise Errore("S22: reparti.json dice %s" % salvato)
+    time.sleep(1)
+    if len(b.nascite()) != prima:
+        raise Errore("S22: trascinare un progetto lo ha anche aperto")
+    b.clic("reph-bottega-clienti")
+    b.non_c_e("vgh-bussola")
+    b.c_e("repn-bottega-clienti", "vgh-molo", riga)
+    b.scatto("chiuso")
+    # il registro si scrive a giri: chiudendo la finestra subito, gli ultimi gesti andrebbero persi
+    gesti = lambda *g: b.aspetta(lambda: set(g) <= {r.get("gesto") for r in b.registro("reparti")}, "nel registro i gesti %s" % ", ".join(g), ATTESA_REGISTRO)
+    gesti("altri", "sposta", "chiudi")
+
+    riavvia(b, "arturo-carta")
+    b.c_e("repn-bottega-clienti", "vgh-molo", riga, "vgh-corda", tetto=90)
+    time.sleep(2)   # la barra rilegge i file: l'ordine deve reggere anche dopo
+    if b.visibile("vgh-bussola") or fila() != ["molo", *atteso[2:]]:
+        raise Errore("S22: dopo il riavvio la colonna mostra %s, col reparto %s" % (fila(), "aperto" if b.visibile("vgh-bussola") else "chiuso"))
+    b.scatto("dopo-il-riavvio")
+    b.clic("reph-bottega-clienti")
+    b.c_e("vgh-bussola")
+    b.scatto("chiaro")
+    b.clic("vgh-bussola")
+    b.aspetta(lambda: len(b.nascite()) > prima and b.nascite()[-1].get("progetto") == "bussola", "la nascita dal clic su un progetto fermo", 45)
+    gesti("apri", "progetto")
+
+
 SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
            ("S4 Unisci dalla riga", "s4", scenario_riga), ("S5 Unisci su un progetto non ancora letto", "s5", scenario_rifiuto),
            ("S6 Unisci che si ripara", "s6", scenario_ripara), ("S7 il Direttore", "s7", scenario_direttore),
@@ -2618,7 +2717,7 @@ SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scen
            ("S15 Lavoraci appena nata", "s15", scenario_lavoraci), ("S16 la cartella dei progetti", "s16", scenario_base),
            ("S17 ramo e cartella", "s17", scenario_luogo), ("S18 due schede di misura diversa", "s18", scenario_misura),
            ("S19 uno stato solo", "s19", scenario_stato_unico), ("S20 Cerca doppioni riaperto", "s20", scenario_riaperto),
-           ("S21 dove tenere le cose da fare", "s21", scenario_dove))
+           ("S21 dove tenere le cose da fare", "s21", scenario_dove), ("S22 i reparti", "s22", scenario_reparti))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -2647,7 +2746,9 @@ VELENI = (
     ("s8", "lotto.js", "fatti.includes(p) ? `lt-fatto-${p}`", "false ? `lt-fatto-${p}`", "a schermo: lt-fatto-"),
     ("s8", "casa.js", "    if (this.scelti.size) cx.bind_keys(tastiPulsanti(CONTESTO));\n", "", "a schermo: acceso-casa-scelta-unisci"),
     ("s8", "lotto.js", 'anteprima: "lt-annulla"', 'anteprima: "lt-vai"', "a schermo: acceso-lt-annulla"),
-    ("s9", "vista.js", ".on_click(() => { scopriScheda(); apriTutte(g.chiave, g).catch(", ".on_click(() => { Promise.resolve().catch(", "le schede di A e R1"),
+    ("s9", "vista.js", ".fermo) usoReparti(\"progetto\"); scopriScheda(); apriTutte(g.chiave, g).catch(", ".fermo) usoReparti(\"progetto\"); Promise.resolve().catch(", "le schede di A e R1"),
+    ("s22", "repartiui.js", '        setShared("arturo.reparti.chiusi", chiusi);\n', "", "sparire: vgh-bussola"),
+    ("s22", "vista.js", "if (tr.p && tr.mosso && g) this.lasciaProgetto(tr, cx);", "", "corda fra lente e martello"),
     ("s9", "congedo-logica.js", "!diProva(s) || s.annullo", "true || s.annullo", "S9: la colonna mostra una sessione di prova"),
     ("s9", "aperture.js", "dietro: !davanti", "dietro: false", "a schermo: vacc-qui-pvA6710"),
     ("s9", "testata.js", 'if (apriMenuProgetto(suo.chiave, suo.titolo, "testata")) cx.stop_propagation();', "", "a schermo: menu-progetto"),

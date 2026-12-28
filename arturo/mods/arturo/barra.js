@@ -3,7 +3,8 @@
 import { div, image, svg } from "gpui-kit";
 import { h_flex, v_flex } from "gpui-base";
 import { theme, run, agents, window, shared, setShared, nextCommand, updates, notify, layout } from "herdr";
-import { todo, progetti, cartelle, progettiMemoria, frase } from "./dati.js";
+import { todo, progetti, cartelle, progettiMemoria, frase, leggiReparti, giorniPrima } from "./dati.js";
+import { VISTA_GG } from "./reparti.js";
 import { statiQui } from "./terminali.js";
 import { registra, annota } from "./registro.js";
 import { STACK, CASA, CODA, senzaTessere, senzaCoda, pannelloConArturo, nodoLayout } from "./tessere.js";
@@ -264,13 +265,14 @@ export class Barra {
       // due volte LETTURA_MS (revisione del 7/12, #7325).
       this.ultimaCarica = Math.max(Date.now(), (this.ultimaCarica ?? 0) + 1);
       this.inCorso = false;
-      if (!this.senza) { this.senza = true; this.vista = null; this.errore = null; this.quanti = 0; impostaProgetti({}); setShared("arturo.progetti", {}); setShared("arturo.casa.progetti", []); }
+      if (!this.senza) { this.senza = true; this.vista = null; this.errore = null; this.quanti = 0; impostaProgetti({}); setShared("arturo.progetti", {}); setShared("arturo.casa.progetti", []); this.mettiReparti([], null); }
       return;
     }
     if (this.inCorso && !appesa(this.inCorso, LETTURA_MS)) return;
     const mio = (this.inCorso = this.ultimaCarica = Date.now());
     cx.spawn(async (cx) => {
-      let r = { ok: false, errore: "la lettura dei todo non è riuscita" };
+      let r = { ok: false, errore: "la lettura dei todo non è riuscita" }, divisi = null;
+      const mosse = this.volta?.mosse;
       try {
         // I todo e i progetti dalla memoria di Arturo insieme: sono due processi indipendenti, e in fila il
         // giro aspettava la somma (revisione, 9/12/2026). Con un Arturo che non ha ancora il comando: le
@@ -281,6 +283,7 @@ export class Barra {
           const st = await todo(["progetti", "--json"]);
           this.stati = st.ok ? st.json?.stati ?? {} : {};
         }
+        divisi = await leggiReparti();
       } catch (e) {
         r = { ok: false, errore: String(e?.message ?? e).slice(0, 160) };
       } finally {
@@ -304,6 +307,7 @@ export class Barra {
         impostaProgetti(mappa);
         // in shared solo se cambiano: ogni scrittura ridisegna le parti che le leggono (revisione, 9/12/2026)
         if (JSON.stringify(mappa) !== JSON.stringify(shared("arturo.progetti") ?? null)) setShared("arturo.progetti", mappa);
+        this.mettiReparti(tutti, divisi, mosse);
         // Per le tessere di ⌘T (casa.js): i progetti nell'ordine della barra, con la frase dello stato.
         const casa = tutti.map((p) => ({ chiave: p.chiave, titolo: p.titolo, frase: frase(p.stato, p) }));
         if (JSON.stringify(casa) !== JSON.stringify(shared("arturo.casa.progetti") ?? null)) setShared("arturo.casa.progetti", casa);
@@ -321,6 +325,18 @@ export class Barra {
       else this.errore = r.errore;
       cx.notify();
     });
+  }
+
+  // I reparti per la colonna (#7946): le aree, l'ordine scelto a mano e i progetti in breve. La copia in shared resta su
+  // disco: all'avvio la colonna nasce già intera, e non cresce qualche secondo dopo. `mosse`: quanti progetti erano stati
+  // trascinati quando la lettura è partita; se intanto ne è stato trascinato un altro, l'ordine letto è già vecchio.
+  mettiReparti(tutti, divisi, mosse) {
+    if (!this.volta) return;
+    const prima = this.volta.divisi;
+    const d = divisi?.aree ? { ...divisi, ordine: prima && mosse !== this.volta.mosse ? prima.ordine : divisi.ordine,
+      progetti: tutti.map((p) => ({ chiave: p.chiave, titolo: p.titolo, data: p.data ?? "", alias: p.alias ?? [] })), limite: giorniPrima(this.vista?.oggi, VISTA_GG) } : null;
+    this.volta.divisi = d;
+    if (JSON.stringify(d) !== JSON.stringify(shared("arturo.reparti") ?? null)) setShared("arturo.reparti", d);
   }
 
   // La revisione della settimana si apre da sola alla prima lettura di ogni settimana, se c'è qualcosa

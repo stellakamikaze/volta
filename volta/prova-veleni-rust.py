@@ -30,6 +30,7 @@ FILE = {
         ("guardia", '    let set = |k: &str| env(k).filter(|v| !v.is_empty());\n', '    let set = |k: &str| env(k).filter(|v| !v.is_empty());\n    if true { return Ok(()); }\n', "the_guard_wants_all_three"),
         ("destro", "if right { MouseButton::Right } else { MouseButton::Left })?;", "MouseButton::Left)?;", "a_click_is_the_button_it_says"),
         ("testo", "                if f.con(move |window, cx| window.dispatch_keystroke(tasto_di(c), cx))? {", "                if f.con(move |window, cx| window.dispatch_keystroke(tasto_di(c.to_ascii_lowercase()), cx))? {", "keys_and_text_arrive"),
+        ("trascina", "                muovi(f, point(from.x + (to.x - from.x) * part, from.y + (to.y - from.y) * part), Some(MouseButton::Left))?;\n", "", "a_drag_presses_moves_and_lets_go"),
     ]),
     "update": ("src/update.rs", "update::", [
         ("requisito", '.arg(format!("-R={APP_REQUIREMENT}"))', "", ("real_codesign_refuses_an_ad_hoc_bundle_with_the_requirement", "the_requirement_names_volta_s_certificate_by_fingerprint")),
