@@ -43,6 +43,8 @@ import { congedo, OGNI_ANNULLO, DATI_VECCHI_MS } from "./congedo.js";
 import { codasposta, OGNI } from "./codasposta.js";
 import { giudice } from "./giudice.js";
 import { vista } from "./vista.js";
+import { repartiui } from "./repartiui.js";
+import { inFila } from "./reparti.js";
 import { giroUso } from "./uso.js";
 
 // Ogni quanto si guarda lo stato degli agenti di Herdr (agents(), una lettura in memoria, senza processi).
@@ -194,7 +196,9 @@ export class Volta {
     this.sopra = null;     // la sessione sotto il puntatore: lì compare la X
     this.porto = {};       // chiave -> ora di partenza mentre il nome scritto dalla persona va in Claude Code
     this.inizio = {};      // chiave -> ora di partenza mentre la sessione spostata riparte da /inizio (#5465)
-    this.trascino = null;  // { s, da, mosso, sopra }: la sessione che la persona sta trascinando su un progetto
+    this.trascino = null;  // { s, da, mosso, sopra }: la sessione che la persona sta trascinando su un progetto; { p, titolo, … } un progetto
+    this.altri = {};       // area -> true: i progetti vecchi del reparto in vista, finché la finestra resta aperta
+    this.rep = null;       // i reparti dell'ultimo disegno: il rilascio finisce dove la linea si vedeva
     this.divisi = shared("arturo.reparti") ?? null; // { aree, ordine, progetti, limite } dei reparti, o null: li rilegge la barra
     this.mosse = 0;        // quanti progetti ha trascinato la persona: una lettura partita prima non rimette l'ordine vecchio
     this.trascinata = 0;   // quando è finito l'ultimo trascinamento: il rilascio sulla riga non è un clic
@@ -1181,7 +1185,9 @@ export class Volta {
     const tt = new Map(terminals().map((x) => [x.address, x]));
     const spente = schedeSpente(pannelli.map((a) => tt.get(a) ?? { address: a }), sessioni,
       uscenti(this.congedi(), this.escono, this.forse));
-    return { sessioni, ids: ordineGiro(gruppi(this.visGiro(), this.modo()), this.aperti, conScheda).concat(spente) };
+    // coi reparti il giro segue l'ordine che si vede nella colonna (#7946)
+    const lista = gruppi(this.visGiro(), this.modo()), rep = this.divisa(lista, this.modo());
+    return { sessioni, ids: ordineGiro(rep ? inFila(rep) : lista, this.aperti, conScheda).concat(spente) };
   }
 
   // L'ordine del giro anche per agent.next e agent.prev di Herdr (⌘⇧↑, setAgentOrder, #5587): gli
@@ -1235,3 +1241,4 @@ Object.assign(Volta.prototype, congedo);
 Object.assign(Volta.prototype, codasposta);
 Object.assign(Volta.prototype, giudice);
 Object.assign(Volta.prototype, vista);
+Object.assign(Volta.prototype, repartiui);

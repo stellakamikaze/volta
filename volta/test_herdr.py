@@ -1468,6 +1468,11 @@ HZ721 un progetto trascinato resta dove lo lasci (#7946, 28/12/2026, con node): 
      prima di scriverlo.
 HZ722 le aree e l'ordine dei reparti si leggono dalla cartella di Claude e arrivano alla colonna (#7946, 28/12/2026, con node,
      dati.js e barra.js veri): un file cambiato durante la scrittura si rilegge, un trascinamento fatto durante la lettura resta.
+HZ723 la colonna disegna i reparti (#7946, 28/12/2026, con node e la barra vera): testata che si chiude e resta chiusa in shared,
+     progetti fermi in elenco che si aprono con un clic, i vecchi dietro "Altri N progetti", Senza progetto in fondo, e
+     ⌘↑/⌘↓ nello stesso ordine. Per macchina, o senza aree, l'elenco di prima.
+HZ724 un progetto si trascina nella colonna (#7946, 28/12/2026, con node): la linea dice dove finisce, il rilascio scrive
+     reparti.json e non è un clic, uno sbaglio di scrittura rimette l'ordine di prima. Le sessioni si trascinano come prima.
 HZ660 il sì dato a un permesso non approva quello arrivato dopo nella stessa sessione (#7885, 26/12/2026, con node, Direttore,
      barra e giudice.js veri): la chiave macchina:id è la stessa. I tasti aspettano un passo, il comando porta l'impronta
      della carta e il clic si ferma per un secondo; un permesso solo, che non cambia, si approva con un tasto.
@@ -3156,6 +3161,9 @@ def copia_microfono(mod: Path, dove: Path) -> Path:
     f.write_text((mod / "microfono.js").read_text(encoding="utf-8").replace('from "./sessioni.js";', 'from "./sessioni.mjs";'), encoding="utf-8")
     return f
 
+
+# Ciò che il clic sulla testata di un progetto guarda prima di aprirlo (vista.js, #7946).
+CLIC_GRUPPO = 'if (this.eraMossa()) return; if (g.fermo) usoReparti("progetto"); '
 
 # I moduli nati da sessioni.js e da dati.js il 25/12/2026 (#7027), col loro padre per primo.
 FAMIGLIA = {
@@ -10583,7 +10591,7 @@ def hz90(repo: Path, casa: Path) -> str | None:
         return "la barra ha ancora la sezione dei progetti aperti"
     if 'v_flex().id("volta").flex_1().min_h(0)' not in volta or "tetti(" in volta or 'child("Tutte le sessioni")' in volta:
         return "l'elenco di Volta non prende tutta l'altezza della colonna"
-    if ".when(progetto, (el) => el.on_click(() => { scopriScheda(); apriTutte(g.chiave, g).catch(" not in volta:
+    if '.when(progetto, (el) => el.on_click(() => { ' + CLIC_GRUPPO + 'scopriScheda(); apriTutte(g.chiave, g).catch(' not in volta:
         return "l'intestazione di un gruppo per progetto non apre il progetto"
     if 'bottone("chiedi"' in testata or 'bottone("altra"' in testata:
         return "la testata ha ancora Cosa posso chiedere o Altra conversazione"
@@ -20833,7 +20841,7 @@ def hz226(repo: Path, casa: Path) -> str | None:
                           ("  if (prima && !voloMuto(prima, Date.now())) return { agganciate: 0, errori: 0, gia: true };", "un secondo clic sul gruppo mentre il primo aggancia raddoppia le schede")):
         if pezzo not in aperture:
             return f"aperture.js: {perche}"
-    if ".on_click(() => { scopriScheda(); apriTutte(g.chiave, g)" not in volta:
+    if '.on_click(() => { ' + CLIC_GRUPPO + 'scopriScheda(); apriTutte(g.chiave, g)' not in volta:
         return "volta.js: il clic sul gruppo del progetto non chiama apriTutte"
     node = shutil.which("node")
     if not node:
@@ -32026,6 +32034,149 @@ def hz722(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_COLONNA_REPARTI = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Barra } = await import("./barra.js");
+const { leggiAree, leggiOrdine, inFila } = await import("./reparti.js");
+G.shared["arturo.capacita"] = { arturo: true };
+G.shared["arturo.progetti"] = Object.fromEntries(["orto", "serra", "diario", "zappa", "ignoto"].map((k) => [k, { chiave: k, nome: k, titolo: k[0].toUpperCase() + k.slice(1) }]));
+G.f.spaces = () => [{ id: "s1", name: "orto", named: true, active: true, tabs: [] }];
+G.f.theme = () => new Proxy({}, { get: (_t, k) => String(k) });
+// col Direttore davanti, aprire un progetto riporta al terminale: è il segno che il clic ha aperto
+G.f.layout = () => ({ id: "r", children: [{ id: "lavoro", active: "coda", children: [{ id: "main" }, { id: "casa" }, { id: "coda" }] }] });
+const aperti = () => G.fatti.filter((f) => f[0] === "layout.select" && f[1]?.child === "main").length;
+const file = {}, chiusi = "arturo.reparti.chiusi";
+let rifiuta = false;
+G.f.exec = async () => ({ code: 0, stdout: JSON.stringify("/cl"), stderr: "" });
+G.f.readTextFile = async (p) => { if (p in file) return file[p]; throw new Error("manca"); };
+G.f.writeTextFile = async (p, testo) => { if (rifiuta) throw new Error("disco pieno"); file[p] = testo; };
+const b = new Barra();
+b.carica = () => {};
+b.init({}, cx);
+const v = b.volta;
+await passa(100); // init legge la configurazione, che qui non c'è, e azzera lo script
+v.aggiorna = () => {};
+Object.defineProperty(v, "script", { get: () => "/app/x.py", set() {} });
+const s = (id, progetto, piu = {}) => ({ id, sessionId: `s-${id}`, host: "qui", macchina: "Questa", questa: true, nome: `Lavoro ${id}`, progetto, stato: "lavora", tipo: "background", attach: ["claude"], quando: G.ora, ...piu });
+v.dati = { sessioni: [s("aaaa1111", "orto"), s("bbbb2222", "diario"), s("cccc3333", null)], macchine: [] };
+const p = (chiave, data) => ({ chiave, titolo: chiave[0].toUpperCase() + chiave.slice(1), data, alias: [] });
+v.divisi = { aree: leggiAree({ aree: [{ id: "campo/verde" }, { id: "carta" }], cartelle: { orto: { area: "campo/verde" }, serra: { area: "campo/verde" }, zappa: { area: "campo/verde" }, diario: { area: "carta" } } }),
+  ordine: leggiOrdine(null), progetti: [p("orto", "2026-12-20"), p("serra", "2026-12-20"), p("zappa", "2026-01-01"), p("diario", "2026-12-20"), p("ignoto", "2026-12-20")], limite: "2026-11-28" };
+const T = () => testi(trovaId(b.render(cx), "volta-elenco") ?? trovaId(b.render(cx), "volta-vuoto"));
+const su = (id) => { const e = trovaId(b.render(cx), id); if (!e) throw new Error(`manca ${id}`); return e.__x.su; };
+const clic = (id) => su(id).on_click({}, cx);
+const out = {};
+// si trascina: pressione sulla testata, movimento, puntatore sopra il bersaglio, rilascio
+const prendi = (id) => { su(id).giu_left({ position: { x: 0, y: 0 } }, cx); su("volta-elenco").on_mouse_move({ position: { x: 0, y: 40 } }, cx); };
+const sopra = (id) => su(id).on_hover(true, cx);
+const linee = () => { const giro = (e) => e?.__x ? [...(String(e.__x.id).startsWith("repl-") ? [`${e.__x.id} ${["top", "bottom"].find((m) => e.__x.posto?.[m] === 0)}`] : []), ...e.__x.figli.flatMap(giro)] : []; return giro(b.render(cx)); };
+const ordine = () => T().filter((x) => /^(Verde|Carta|Altri|Orto|Serra|Diario|Ignoto)$/.test(x)).join(" ");
+const sposta = async (da, a) => { prendi(da); sopra(a); const l = linee(); su(a).on_mouse_up({}, cx); await passa(1000); return [l.join(), ordine()]; };
+const casi = {
+  async disegno() {
+    out.tutto = T();
+    out.colori = ["vgt-orto", "vgt-serra"].map((id) => trovaId(b.render(cx), id).__x.colori[0]);
+    clic("repa-campo-verde"); out.vecchi = T().slice(0, 6);
+    clic("repa-campo-verde");
+    clic("reph-campo-verde"); out.chiuso = T().slice(0, 5); out.disco = { ...G.shared[chiusi] };
+    out.giro = v.idsGiro().ids.length;
+    clic("reph-campo-verde"); out.riaperto = [T().length === out.tutto.length, { ...G.shared[chiusi] }];
+    G.fatti = []; clic("vgh-serra"); await passa(200);
+    out.fermo = aperti();
+    v.divisi = { ...v.divisi, ordine: leggiOrdine({ ordine: { altri: ["ignoto"], carta: ["orto", "diario"] }, posto: { orto: "carta" } }) };
+    out.fila = v.idsGiro().ids.map((x) => x.slice(-8));
+    v.dati = { sessioni: [], macchine: [] }; out.senzaSessioni = T().slice(0, 3);
+    const modo = v.modo; v.modo = () => "macchina"; out.macchina = v.divisa([], "macchina"); v.modo = modo;
+    v.divisi = null; out.tester = T()[0].slice(0, 23);
+    v.dati = { sessioni: [s("aaaa1111", "orto"), s("bbbb2222", "diario")], macchine: [] }; out.prima = T().filter((x) => /^[A-Z][a-z]+$/.test(x));
+  },
+  async trascina() {
+    out.inizio = ordine();
+    out.giu = await sposta("vgh-orto", "vg-serra");
+    out.su = await sposta("vgh-orto", "vg-serra");
+    out.altro = await sposta("vgh-serra", "reph-carta");
+    out.file = JSON.parse(file["/cl/data/progetti/reparti.json"]);
+    out.uguale = JSON.stringify(G.shared["arturo.reparti"].ordine) === JSON.stringify(v.divisi.ordine);
+    out.fondo = await sposta("vgh-ignoto", "repa-campo-verde");
+    out.mosse = v.mosse;
+    // lasciato su se stesso: niente linea, e il rilascio non è un clic
+    G.fatti = []; prendi("vgh-orto"); sopra("vg-orto"); out.stesso = linee(); su("vg-orto").on_mouse_up({}, cx); clic("vgh-orto"); await passa(100);
+    out.nonApre = aperti(); await passa(1000); clic("vgh-orto"); await passa(100); out.apre = aperti();
+    // fuori dall'elenco non sposta
+    const era = ordine(); prendi("vgh-orto"); sopra("vg-diario"); su("volta-elenco").on_hover(false, cx); await passa(1000); out.fuori = [ordine() === era, v.trascino];
+    rifiuta = true; G.avvisi = []; const r = await sposta("vgh-diario", "vg-orto"); out.rifiuto = [ordine() === era, G.avvisi.map((a) => a.title)]; rifiuta = false;
+    // i vecchi non si prendono; lasciare su di loro vale come la riga in fondo
+    clic("repa-campo-verde"); out.vecchio = Boolean(su("vgh-zappa").giu_left);
+    await passa(1000); prendi("vgh-diario"); sopra("vg-zappa"); out.suVecchio = [v.trascino.sopra, linee()]; v.trascino = null;
+    // una sessione si trascina come prima, anche su un progetto fermo; su una testata di reparto non succede niente
+    const cambi = []; v.cambia = (x, cosa, valore) => cambi.push([x.id, cosa, valore]);
+    const riga = () => { su("vr-qui-aaaa1111").giu_left({ position: { x: 0, y: 0 } }, cx); su("volta-elenco").on_mouse_move({ position: { x: 0, y: 40 } }, cx); };
+    riga(); sopra("vg-serra"); out.frase = T().find((x) => x.startsWith("Lascia qui")); su("vg-serra").on_mouse_up({}, cx);
+    riga(); su("reph-carta").on_mouse_up({}, cx); out.sessione = [cambi, v.trascino];
+  },
+};
+await casi[process.argv[2]]();
+console.log(JSON.stringify(out));
+process.exit(0);
+"""
+
+
+def colonna_node(repo: Path, casa: Path, caso: str) -> tuple:
+    node = shutil.which("node")
+    if not node:
+        return None, None
+    mod = casa / "colonna"
+    mod.mkdir()
+    mod_intero(repo, mod)
+    finto = (mod / "finto.js").read_text(encoding="utf-8")
+    # dove sta la linea, top(0) o bottom(0), e la pressione di ogni tasto a parte
+    (mod / "finto.js").write_text(finto.replace('else if (m === "w") x.w = a[0];', 'else if (m === "w") x.w = a[0];\n      else if (m === "top" || m === "bottom") (x.posto ??= {})[m] = a[0];\n      else if (m === "on_mouse_down") x.su[`giu_${a[0]}`] = a[1];'), encoding="utf-8")
+    (mod / "prova.js").write_text(PROVA_COLONNA_REPARTI, encoding="utf-8")
+    r = subprocess.run([node, str(mod / "prova.js"), caso], capture_output=True, text=True, encoding="utf-8", timeout=60)
+    if r.returncode != 0 or not r.stdout.strip():
+        return None, f"la colonna coi reparti non si disegna: {(r.stderr or r.stdout).strip()[:700]}"
+    return json.loads(r.stdout.strip().splitlines()[-1]), None
+
+
+def confronta_colonna(d: dict, attesi: dict) -> str | None:
+    for k, v in attesi.items():
+        if d.get(k) != v:
+            return f"colonna, {k}: {json.dumps(d.get(k), ensure_ascii=False)} invece di {json.dumps(v, ensure_ascii=False)}"
+    return None
+
+
+def hz723(repo: Path, casa: Path) -> str | None:
+    """La colonna disegna i reparti, anche coi progetti fermi (#7946)."""
+    d, motivo = colonna_node(repo, casa, "disegno")
+    if d is None:
+        return motivo
+    return confronta_colonna(d, {
+        "tutto": ["Verde", "Orto", "Lavoro aaaa1111", "Sta lavorando", "Serra", "Un altro progetto", "Carta", "Diario", "Lavoro bbbb2222", "Sta lavorando",
+                  "Altri", "Ignoto", "Senza progetto", "Lavoro cccc3333", "Sta lavorando"],
+        "colori": ["foreground", "muted"], "vecchi": ["Verde", "Orto", "Lavoro aaaa1111", "Sta lavorando", "Serra", "Nascondi gli altri progetti"],
+        # chiuso, il reparto tiene a vista chi ha una sessione
+        "chiuso": ["Verde", "3", "Orto", "Lavoro aaaa1111", "Sta lavorando"], "disco": {"campo/verde": True}, "giro": 3, "riaperto": [True, {}],
+        "fermo": 1, "fila": ["aaaa1111", "bbbb2222", "cccc3333"], "senzaSessioni": ["Verde", "Serra", "Un altro progetto"],
+        "macchina": None, "tester": "Nessuna sessione aperta", "prima": ["Diario", "Orto"]})
+
+
+def hz724(repo: Path, casa: Path) -> str | None:
+    """Un progetto si trascina nella colonna e resta dove lo lasci (#7946)."""
+    d, motivo = colonna_node(repo, casa, "trascina")
+    if d is None:
+        return motivo
+    return confronta_colonna(d, {
+        "inizio": "Verde Orto Serra Carta Diario Altri Ignoto",
+        "giu": ["repl-serra bottom", "Verde Serra Orto Carta Diario Altri Ignoto"], "su": ["repl-serra top", "Verde Orto Serra Carta Diario Altri Ignoto"],
+        "altro": ["repl-reph-carta bottom", "Verde Orto Carta Serra Diario Altri Ignoto"],
+        "file": {"versione": 1, "ordine": {"campo/verde": ["orto", "zappa"], "carta": ["serra", "diario"]}, "posto": {"serra": "carta"}},
+        "uguale": True, "fondo": ["repl-repa-campo-verde top", "Verde Orto Ignoto Carta Serra Diario"],
+        # due a trascinamento: una lettura partita prima della scrittura non rimette l'ordine vecchio
+        "mosse": 8, "stesso": [], "nonApre": 0, "apre": 1, "fuori": [True, None], "rifiuto": [True, ["Non riesco a salvare il posto di Diario"]],
+        "vecchio": False, "suVecchio": ["altri:campo/verde", ["repl-repa-campo-verde top"]],
+        "frase": "Lascia qui per spostarla in Serra", "sessione": [[["aaaa1111", "progetto", "serra"]], None]})
+
+
 def hz717(repo: Path, casa: Path) -> str | None:
     """L'avviso di Herdr su un agente che aspetta, o che ha finito, è in italiano (#7822). Il testo lo prova il test Rust."""
     radice = Path(__file__).resolve().parents[1]
@@ -32037,7 +32188,7 @@ def hz717(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_PYTHON: dict = {"HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
+PROVE_PYTHON: dict = {"HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -32112,6 +32263,19 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ('HZ723', 'shared/volta/mods/arturo/vista.js', 'text_color(g.fermo ? t.muted : t.foreground)', 'text_color(t.foreground)'),
+    ('HZ723', 'shared/volta/mods/arturo/vista.js', '!lista.length && !rep?.reparti.length', '!lista.length'),
+    ('HZ723', 'shared/volta/mods/arturo/volta.js', 'rep ? inFila(rep) : lista', 'lista'),
+    ('HZ723', 'shared/volta/mods/arturo/repartiui.js', 'else chiusi[r.id] = true;', ''),
+    ('HZ723', 'shared/volta/mods/arturo/repartiui.js', 'modo !== "progetto" || !d?.aree', '!d?.aree'),
+    ('HZ723', 'shared/volta/mods/arturo/repartiui.js', '...rep.coda.map((g) => this.gruppo(t, g, modo, cx, aperto)),', ''),
+    ('HZ724', 'shared/volta/mods/arturo/repartiui.js', 'a.ordine.indexOf(tr.p) < a.ordine.indexOf(sopra)', 'a.ordine.indexOf(tr.p) > a.ordine.indexOf(sopra)'),
+    ('HZ724', 'shared/volta/mods/arturo/repartiui.js', 'return Boolean(this.trascino?.mosso) || Date.now() - this.trascinata < 500;', 'return false;'),
+    ('HZ724', 'shared/volta/mods/arturo/repartiui.js', 'r.errore ? d.ordine : r.ordine', 'r.ordine ?? this.divisi.ordine'),
+    ('HZ724', 'shared/volta/mods/arturo/repartiui.js', '      this.mosse += 1;\n', ''),
+    ('HZ724', 'shared/volta/mods/arturo/repartiui.js', 'this.trascino?.p && g.vecchio ? `altri:${g.reparto}` : g.chiave', 'g.chiave'),
+    ('HZ724', 'shared/volta/mods/arturo/vista.js', 'if (tr.p && tr.mosso && g)', 'if (tr.p && tr.mosso)'),
+    ('HZ724', 'shared/volta/mods/arturo/vista.js', 'progetto && Boolean(g.reparto) && !g.vecchio', 'progetto && Boolean(g.reparto)'),
     ("HZ722", "shared/volta/mods/arturo/dati.js", "for (let i = 0; i < 3; i++) {\n    const prima = await testoDi(file);", "for (let i = 0; i < 1; i++) {\n    const prima = await testoDi(file);"),
     ("HZ722", "shared/volta/mods/arturo/dati.js", "`${await casaClaude()}/data/progetti/${nome}.json`", "`/casa/.claude/data/progetti/${nome}.json`"),
     ("HZ722", "shared/volta/mods/arturo/dati.js", "const leggiJson = (testo) => { try { return JSON.parse(testo ?? \"null\"); } catch { return null; } };", "const leggiJson = (testo) => JSON.parse(testo ?? \"null\");"),
@@ -32211,7 +32375,7 @@ VELENI = [
     ("HZ555", "shared/volta/mods/arturo/barra.js", 'this[x.apri ? "davanti" : "lungo"]', "this.lungo"),
     ("HZ555", "shared/volta/mods/arturo/barra.js", 'this[x.apri ? "davanti" : "lungo"]', "this.davanti"),
     ("HZ555", "shared/volta/mods/arturo/todo.js", "  scopriScheda();\n  const e = await apri", "  const e = await apri"),
-    ("HZ555", "shared/volta/mods/arturo/vista.js", ".on_click(() => { scopriScheda(); apriTutte(", ".on_click(() => { apriTutte("),
+    ("HZ555", "shared/volta/mods/arturo/vista.js", CLIC_GRUPPO + "scopriScheda(); apriTutte(", CLIC_GRUPPO + "apriTutte("),
     ("HZ554", "shared/volta/mods/arturo/todo.js", '? "Vai" : "Riapri"', '? "Vai" : "Lavoraci"'),
     ("HZ554", "shared/volta/mods/arturo/todo.js", 'testo: "Sessione chiusa"', 'testo: "In corso, ma la sessione è chiusa: Lavoraci la riapre"'),
     ("HZ553", "shared/volta/mods/arturo/testata.js", 'apriMenuProgetto(suo.chiave, suo.titolo, "testata")', "apriMenuProgetto(suo.chiave, suo.titolo)"),
@@ -33555,7 +33719,7 @@ VELENI = [
     ('HZ90', 'shared/volta/mods/arturo/sessioni.js', '(s.host === "qui" ? "" : macchinaBreve(s.macchina))', 'macchinaBreve(s.macchina)'),
     ('HZ90', 'shared/volta/mods/arturo/testata.js', '      .when(arturo, (el) => el.child(bottone("dafare"', '      .child(bottone("altra", "plus", "Altra conversazione", () => run("arturo.volta-nuova")))\n      .when(arturo, (el) => el.child(bottone("dafare"'),
     ('HZ90', 'shared/volta/mods/arturo/testata.js', '    const macchina = tab ? (dv?.schede?.[term] ?? dv?.qui ?? null) : null;', '    const macchina = null;'),
-    ('HZ90', 'shared/volta/mods/arturo/vista.js', '(el) => el.on_click(() => { scopriScheda(); apriTutte(g.chiave, g).catch(', '(el) => el.on_click(() => { scopriScheda(); Promise.resolve().catch('),
+    ('HZ90', 'shared/volta/mods/arturo/vista.js', CLIC_GRUPPO + 'scopriScheda(); apriTutte(g.chiave, g).catch(', CLIC_GRUPPO + 'scopriScheda(); Promise.resolve().catch('),
     ('HZ91', 'shared/volta/mods/arturo/sessioni.js', '  if (noto) return noto;', ''),
     ('HZ91', 'shared/volta/mods/arturo/sessioni.js', '      } else metti(chiaveProgetto(s.progetto), nomeProgetto(s.progetto), s);', '      } else metti(s.progetto ? String(s.progetto) : "", nomeProgetto(s.progetto), s);'),
     ('HZ91', 'shared/volta/mods/arturo/sessioni.js', '  const nomi = (p) => [p, slugDi(nomeProgetto(p))];', '  const nomi = (p) => [p];'),
