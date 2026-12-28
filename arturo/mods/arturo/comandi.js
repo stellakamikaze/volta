@@ -118,6 +118,11 @@ export function instrada(c) {
   if (c === "muto" || c === "muto-acceso" || c === "muto-spento") return { verbo: "muto", arg: c === "muto" ? null : c.endsWith("acceso"), lungo: false };
   // "volta-gruppi-<macchina|progetto>": l'interruttore dell'elenco.
   if (c === "volta-gruppi-macchina" || c === "volta-gruppi-progetto") return { verbo: "gruppi", arg: dopo("volta-gruppi-"), lungo: false };
+  // "volta-vista", "volta-vista-reparti", "volta-vista-sessioni": cosa mostra la colonna (#7957); il primo la gira.
+  if (/^volta-vista(-reparti|-sessioni)?$/.test(c)) return { verbo: "vista", arg: c === "volta-vista" ? null : dopo("volta-vista-"), lungo: false };
+  // "reparto-nuovo-<titolo>", "reparto-rinomina-<id>[-<titolo>]" e "reparto-elimina-<id>": i gesti sui reparti, dal menu e
+  // dal dialogo di repartomenu.js (#7957). Id e titolo in esadecimale: li legge leggiComandoReparto, sull'intero comando.
+  if (/^reparto-(nuovo-(?:[0-9a-f]{4})+|rinomina-(?:[0-9a-f]{4})+(?:-(?:[0-9a-f]{4})+)?|elimina-(?:[0-9a-f]{4})+)$/.test(c)) return { verbo: "reparto", arg: c, lungo: false };
   // "casa": le tessere dei progetti al posto del terminale (⌘T dal 12/11/2026, #5371); "casa-chiudi" torna
   // al terminale (prove senza clic, herdr-app do).
   if (c === "casa" || c === "casa-chiudi") return { verbo: c, arg: null, lungo: false };
@@ -200,7 +205,7 @@ const PARTI_USO = {
   sessione: ["nuova", "volta-nuova", "conversazione", "volta", "volta-giro", "volta-aspetta", "volta-chiudi", "volta-annulla", "volta-riprendi",
     "volta-menu", "volta-altro", "volta-cambia", "volta-gesto"],
   compito: ["compito", "compito-vai", "lavora-todo"],
-  progetti: ["apri", "progetto", "casa", "casa-chiudi", "nuovo-progetto", "collega-database", "copia-github", "rinomina-progetto", "titolo-progetto", "contesto", "menu-progetto"],
+  progetti: ["apri", "progetto", "casa", "casa-chiudi", "nuovo-progetto", "collega-database", "copia-github", "rinomina-progetto", "titolo-progetto", "contesto", "menu-progetto", "reparto", "vista"],
   coda: ["coda", "coda-rispondi", "coda-riga", "coda-gesto", "giudice"],
   checklist: ["checklist"],
   note: ["nota", "note"],

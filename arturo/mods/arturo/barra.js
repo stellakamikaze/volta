@@ -36,6 +36,7 @@ import { apriNuovoProgetto } from "./nuovoui.js";
 import { apriRinomina } from "./rinominaui.js";
 import { chiaveCoppia } from "./doppioni.js";
 import { apriMenuProgetto } from "./menusessione.js";
+import { leggiComandoReparto } from "./repartomenu.js";
 import { instrada, parteUso } from "./comandi.js";
 import { contaUso } from "./uso.js";
 import { apriDatiUso } from "./usoui.js";
@@ -210,7 +211,9 @@ export class Barra {
     else if (c === "nota") this.lungo(c, cx, () => apriNota(arg));
     else if (c === "note") apriElenco();
     else if (c === "versione") { const m = shared("arturo.mod"); notify({ title: rigaMod(m)?.testo ?? "Volta non ha ancora una versione", body: (m?.programmi?.app?.esito === "ricompila" ? m.programmi.app.motivo : null) ?? m?.motivo ?? `Ultimo controllo: ${m?.esito ?? "mai"}.`, level: "info" }); }
-    else if (c === "gruppi") setShared("arturo.volta.gruppi", arg);
+    else if (c === "gruppi") { setShared("arturo.volta.gruppi", arg); if (arg === "macchina") setShared("arturo.volta.vista", "sessioni"); }
+    else if (c === "vista") { this.volta.giraVista(arg); cx.notify(); }
+    else if (c === "reparto") { const x = leggiComandoReparto(arg); if (x) this.volta.cambiaReparto(x, cx); }
     else if (c === "movimento") giraMovimento(arg);
     else if (c === "muto") giraMuto(arg);
     else if (c === "impostazioni") apriImpostazioni();

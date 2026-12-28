@@ -9,7 +9,7 @@ import { registra } from "./registro.js";
 import { slug, progettoDi, normalizza, nomeMacchina as nomeMacchinaDi } from "./sessioni.js";
 import { statoSpazio } from "./terminali.js";
 import { tettoDi, entroDi } from "./tetti.js";
-import { leggiAree, leggiOrdine, ordineDopo } from "./reparti.js";
+import { leggiAree, leggiOrdine } from "./reparti.js";
 
 export const todo = (args) => arturo("todo", args, "Non riesco a leggere i todo di Arturo.");
 
@@ -340,14 +340,16 @@ export async function leggiReparti() {
   return { aree: leggiAree(aree), ordine: leggiOrdine(ordine) };
 }
 
-// Scrive in reparti.json lo spostamento `arrivo` (arrivoProgetto) del progetto `chiave`. Herdr rifiuta la scrittura se il
+// Scrive in reparti.json ciò che `cambia` fa del file letto adesso (ordineDopo, rinominaReparto, nuovoReparto o
+// eliminaReparto di reparti.js); con null non c'è niente da scrivere e vale il file com'è. Herdr rifiuta la scrittura se il
 // file è cambiato dopo la lettura (un'altra finestra, il giro di git): si rilegge e si riprova. Torna { ordine } o { errore }.
-export async function salvaOrdine(chiave, arrivo, naturale) {
+export async function scriviReparti(cambia) {
   const file = await fileProgetti("reparti");
   let errore = "";
   for (let i = 0; i < 3; i++) {
     const prima = await testoDi(file);
-    const dopo = ordineDopo(leggiJson(prima), chiave, arrivo, naturale);
+    const dopo = cambia(leggiJson(prima));
+    if (!dopo) return { ordine: leggiOrdine(leggiJson(prima)) };
     try {
       // una voce per riga: due macchine che spostano progetti diversi si uniscono da sole in git
       await writeTextFile(file, `${JSON.stringify(dopo, null, 2)}\n`, prima ?? null);

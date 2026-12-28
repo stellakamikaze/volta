@@ -29,9 +29,10 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      misura diversa, S20 Cerca doppioni chiuso e
                                                                      riaperto mentre Arturo risponde, S21 Nuovo progetto
                                                                      chiede dove tenere le cose da fare (vuole un Arturo
-                                                                     con bin/dove_task.py), S22 i reparti della colonna
-                                                                     e i progetti trascinati (vuole --app build finché
-                                                                     l'app non ha `prova drag`); uno scatto per passo,
+                                                                     con bin/dove_task.py), S22 i reparti della colonna:
+                                                                     progetti trascinati, un reparto creato e uno
+                                                                     rinominato, vista Reparti o Sessioni (vuole --app
+                                                                     build finché l'app non ha `prova drag`); uno scatto per passo,
                                                                      esce 0 se verdi. PROVA_ARTURO=<cartella> copia un
                                                                      altro Arturo (un ramo non ancora pubblicato)
                                                                      --solo s13 lancia un solo scenario (S3 vuole
@@ -2639,8 +2640,9 @@ def riavvia(b: Banco, tema: str | None = None) -> None:
 
 def scenario_reparti(b: Banco) -> None:
     """S22, i reparti nella colonna (#7946): testate, progetti senza sessioni, i vecchi dietro la loro riga; un progetto
-    trascinato in un altro reparto e uno spostato nel suo; un reparto chiuso, che tiene a vista chi ha una sessione. La
-    finestra si riapre col tema chiaro: reparto chiuso e ordine restano. Il clic su un progetto fermo lo apre con /inizio."""
+    trascinato in un altro reparto e uno spostato nel suo; un reparto creato, riempito e uno rinominato, e l'interruttore
+    fra Reparti e Sessioni (#7957); un reparto chiuso, che tiene a vista chi ha una sessione. La finestra si riapre col
+    tema chiaro: reparto chiuso, ordine e nomi restano. Il clic su un progetto fermo lo apre con /inizio."""
     progetti = Path(b.c["home"]) / ".claude" / "data" / "progetti"
     guardia(progetti)
     progetti.mkdir(parents=True, exist_ok=True)
@@ -2659,6 +2661,10 @@ def scenario_reparti(b: Banco) -> None:
     b.c_e("reph-bottega-clienti", "vgh-molo", riga, "vgh-bussola", "vgh-corda", "reph-attrezzi", "vgh-lente", "vgh-martello", "repa-attrezzi", tetto=90)
     if b.visibile("vgh-soffitta"):
         raise Errore("S22: un progetto fermo da mesi sta fra quelli in vista")
+    # il nome di un progetto parte dove parte quello del suo reparto
+    da = lambda ident: b.prova("elements", "--id", ident)["elements"][0]["x"]
+    if abs(da("vgt-bussola") - da("rept-bottega-clienti")) > 1:
+        raise Errore("S22: bussola parte da %s, il suo reparto da %s" % (da("vgt-bussola"), da("rept-bottega-clienti")))
     b.scatto("reparti")
     b.clic("repa-attrezzi")
     b.c_e("vgh-soffitta")
@@ -2685,16 +2691,56 @@ def scenario_reparti(b: Banco) -> None:
     time.sleep(1)
     if len(b.nascite()) != prima:
         raise Errore("S22: trascinare un progetto lo ha anche aperto")
+
+    # un reparto nuovo nasce vuoto, e un progetto ci si trascina; il nome di un altro si cambia dal tasto destro
+    su_disco = lambda: json.loads(ordine.read_text(encoding="utf-8"))
+    b.clic("volta-rep-nuovo")
+    b.c_e("nome-reparto")
+    time.sleep(0.5)   # il dialogo prende il fuoco dopo 300 ms
+    b.scrivi("Officina")
+    b.scatto("reparto-nuovo")
+    b.tasto("enter")
+    b.non_c_e("nome-reparto")
+    b.c_e("reph-mio-officina", "repv-mio-officina")
+    b.scatto("reparto-vuoto")
+    b.prova("drag", "--id", "vgh-lente", "--to", "repv-mio-officina")
+    b.non_c_e("repv-mio-officina")
+    atteso = ["bussola", "molo", "martello", "corda", "lente"]
+    b.aspetta(lambda: fila() == atteso, "lente nel reparto Officina")
+    b.clic("reph-attrezzi", destro=True)
+    b.c_e("menu-reparto", "mr-rinomina", "mr-nuovo")
+    if b.visibile("mr-elimina"):
+        raise Errore("S22: un reparto di cartelle.json si può eliminare")
+    b.scatto("menu")
+    b.clic("mr-rinomina")
+    b.c_e("nome-reparto")
+    time.sleep(0.5)
+    b.scrivi("Ferramenta")   # il nome di prima nasce scelto: scrivere lo sostituisce
+    b.scatto("rinomina")
+    b.tasto("enter")
+    b.non_c_e("nome-reparto")
+    b.aspetta(lambda: su_disco().get("nomi") == {"attrezzi": "Ferramenta", "mio-officina": "Officina"}, "i nomi in reparti.json")
+    if su_disco().get("nuovi") != ["mio-officina"] or su_disco().get("posto") != {"corda": "attrezzi", "lente": "mio-officina"}:
+        raise Errore("S22: reparti.json dice %s" % su_disco())
+    b.scatto("rinominato")
+
+    # nella vista Sessioni restano solo i progetti con una sessione, senza reparti
+    b.clic("volta-vista-sessioni")
+    b.non_c_e("reph-attrezzi", "vgh-bussola", "volta-rep-nuovo")
+    b.c_e("vgh-molo", riga)
+    b.scatto("vista-sessioni")
+    b.clic("volta-vista-reparti")
+    b.c_e("reph-attrezzi", "vgh-bussola", "volta-rep-nuovo")
     b.clic("reph-bottega-clienti")
     b.non_c_e("vgh-bussola")
     b.c_e("repn-bottega-clienti", "vgh-molo", riga)
     b.scatto("chiuso")
     # il registro si scrive a giri: chiudendo la finestra subito, gli ultimi gesti andrebbero persi
     gesti = lambda *g: b.aspetta(lambda: set(g) <= {r.get("gesto") for r in b.registro("reparti")}, "nel registro i gesti %s" % ", ".join(g), ATTESA_REGISTRO)
-    gesti("altri", "sposta", "chiudi")
+    gesti("altri", "sposta", "nuovo", "rinomina", "vista", "chiudi")
 
     riavvia(b, "arturo-carta")
-    b.c_e("repn-bottega-clienti", "vgh-molo", riga, "vgh-corda", tetto=90)
+    b.c_e("repn-bottega-clienti", "vgh-molo", riga, "vgh-corda", "reph-mio-officina", "vgh-lente", tetto=90)
     time.sleep(2)   # la barra rilegge i file: l'ordine deve reggere anche dopo
     if b.visibile("vgh-bussola") or fila() != ["molo", *atteso[2:]]:
         raise Errore("S22: dopo il riavvio la colonna mostra %s, col reparto %s" % (fila(), "aperto" if b.visibile("vgh-bussola") else "chiuso"))
@@ -2702,6 +2748,15 @@ def scenario_reparti(b: Banco) -> None:
     b.clic("reph-bottega-clienti")
     b.c_e("vgh-bussola")
     b.scatto("chiaro")
+    # il puntatore è rimasto sulla testata: c'è la matita, che apre il dialogo senza chiudere il reparto
+    b.c_e("repm-bottega-clienti")
+    b.clic("repm-bottega-clienti")
+    b.c_e("nome-reparto")
+    time.sleep(0.5)
+    b.scatto("matita")
+    b.tasto("escape")
+    b.non_c_e("nome-reparto")
+    b.c_e("vgh-bussola")
     b.clic("vgh-bussola")
     b.aspetta(lambda: len(b.nascite()) > prima and b.nascite()[-1].get("progetto") == "bussola", "la nascita dal clic su un progetto fermo", 45)
     gesti("apri", "progetto")
@@ -2749,6 +2804,9 @@ VELENI = (
     ("s9", "vista.js", ".fermo) usoReparti(\"progetto\"); scopriScheda(); apriTutte(g.chiave, g).catch(", ".fermo) usoReparti(\"progetto\"); Promise.resolve().catch(", "le schede di A e R1"),
     ("s22", "repartiui.js", '        setShared("arturo.reparti.chiusi", chiusi);\n', "", "sparire: vgh-bussola"),
     ("s22", "vista.js", "if (tr.p && tr.mosso && g) this.lasciaProgetto(tr, cx);", "", "corda fra lente e martello"),
+    ("s22", "repartomenu.js", '    if (nome !== this.titolo) run(comandoReparto(this.id ? "rinomina" : "nuovo", this.id, nome));\n', "", "a schermo: reph-mio-officina"),
+    ("s22", "repartiui.js", '    setShared("arturo.volta.vista", nuova);\n', "", "sparire: reph-attrezzi"),
+    ("s22", "vista.js", "        .when(Boolean(g.reparto), (el) => el.pl(RIENTRO))\n", "", "S22: bussola parte da"),
     ("s9", "congedo-logica.js", "!diProva(s) || s.annullo", "true || s.annullo", "S9: la colonna mostra una sessione di prova"),
     ("s9", "aperture.js", "dietro: !davanti", "dietro: false", "a schermo: vacc-qui-pvA6710"),
     ("s9", "testata.js", 'if (apriMenuProgetto(suo.chiave, suo.titolo, "testata")) cx.stop_propagation();', "", "a schermo: menu-progetto"),

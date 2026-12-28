@@ -1473,6 +1473,9 @@ HZ723 la colonna disegna i reparti (#7946, 28/12/2026, con node e la barra vera)
      ⌘↑/⌘↓ nello stesso ordine. Per macchina, o senza aree, l'elenco di prima.
 HZ724 un progetto si trascina nella colonna (#7946, 28/12/2026, con node): la linea dice dove finisce, il rilascio scrive
      reparti.json e non è un clic, uno sbaglio di scrittura rimette l'ordine di prima. Le sessioni si trascinano come prima.
+HZ725 un reparto si rinomina, si crea vuoto e si elimina, e la colonna passa da Reparti a Sessioni (#7957, 28/12/2026, con node):
+     matita, dialogo e menu veri, un nome già preso che non passa, reparti.json che si riscrive da quello di adesso, un errore
+     di scrittura che rimette il nome di prima, "per macchina" che porta alla vista Sessioni.
 HZ660 il sì dato a un permesso non approva quello arrivato dopo nella stessa sessione (#7885, 26/12/2026, con node, Direttore,
      barra e giudice.js veri): la chiave macchina:id è la stessa. I tasti aspettano un passo, il comando porta l'impronta
      della carta e il clic si ferma per un secondo; un permesso solo, che non cambia, si approva con un tasto.
@@ -6694,7 +6697,8 @@ COMANDI = {
     "nuova": ["nuova", None, True], "dove-qui": ["dove", "qui", False], "dove-Torre": ["dove", "Torre", False],
     "nota": ["nota", None, True], "nota-n12": ["nota", "n12", True], "note": ["note", None, False],
     "versione": ["versione", None, False], "volta-gruppi-macchina": ["gruppi", "macchina", False],
-    "volta-gruppi-progetto": ["gruppi", "progetto", False], "volta-nuova": ["volta-nuova", None, True],
+    "volta-gruppi-progetto": ["gruppi", "progetto", False], "volta-vista": ["vista", None, False], "volta-vista-sessioni": ["vista", "sessioni", False],
+    "reparto-elimina-0061": ["reparto", "reparto-elimina-0061", False], "volta-nuova": ["volta-nuova", None, True],
     "casa": ["casa", None, False], "casa-chiudi": ["casa-chiudi", None, False],
     "volta-menu-ab12": ["volta-menu", "ab12", False], "volta-altro-ab12": ["volta-altro", "ab12", False],
     "volta-cambia-nome-6162-ab12": ["volta-cambia", "volta-cambia-nome-6162-ab12", False],
@@ -31895,6 +31899,7 @@ const p = (chiave, data = "2026-12-20", alias = []) => ({ chiave, titolo: chiave
 const g = (chiave, x = {}) => ({ chiave, titolo: chiave || "Senza progetto", sessioni: [{ id: chiave }], ...x });
 const progetti = [p("martello"), p("atlante"), p("faro"), p("molo", "2026-10-01"), p("soffitta"), p("lima", "2026-11-28"), p("vite", "2026-11-27"), p("chiodo", ""),
   p("diario", "2026-12-20", ["faro"])];
+const omonimo = R.areaDi(p("attrezzi", "", ["faro"]), aree);
 const casa = R.leggiAree({ aree: [{ id: "attrezzi" }], cartelle: { lima: { area: "attrezzi" }, vite: { area: "attrezzi" }, chiodo: { area: "attrezzi" } } });
 const gruppi = [g("faro"), g("ignoto"), g("molo", { nota: "Torre non risponde" }), g(""), g("giu:torre", { raccolta: true })];
 const corto = (r) => r && { r: r.reparti.map((x) => [x.id, x.titolo, x.righe.map((v) => v.chiave + (v.fermo ? "" : "*")).join(" "), x.altri.map((v) => v.chiave).join(" ")]),
@@ -31903,12 +31908,28 @@ const vuoto = R.leggiOrdine(null);
 const giro = (o, chiusi) => R.reparti(gruppi, progetti, aree, o, chiusi, "2026-11-28");
 const base = giro(vuoto);
 const muovi = (r, k, su) => { const a = R.arrivoProgetto(r, k, su); return a && [a.area, a.ordine.join(" ")]; };
+// i reparti rinominati e quelli creati a mano (#7957)
+const nomi = () => {
+  let d = R.nuovoReparto({ ordine: { attrezzi: ["martello"] }, posto: { faro: "attrezzi" } }, "  Città   e còse ");
+  d = R.nuovoReparto(d, "citta e cose"); d = R.nuovoReparto(d, "+++");
+  const nuovi = d.nuovi, id = nuovi[0];
+  d = R.rinominaReparto(d, "bottega/clienti", "Committenti");
+  const elenco = R.elencoReparti(aree, d);
+  const pieno = R.ordineDopo(d, "faro", { area: id, ordine: ["faro"] }, "bottega/clienti");
+  const via = R.eliminaReparto(pieno, id);
+  return { nuovi, elenco: elenco.map((r) => [r.id, r.titolo, r.serie, r.mio === true]), vuoti: R.reparti([], [], aree, d).reparti.map((r) => [r.id, r.mio, r.tutti.length]),
+    pieno: corto(giro(pieno)).r.map((r) => r.slice(0, 3)), via, conserva: [pieno.nomi, pieno.nuovi],
+    serie: R.rinominaReparto(d, "bottega/clienti", " ").nomi["bottega/clienti"] ?? null,
+    rifiuti: [R.rinominaReparto(d, id, " "), R.rinominaReparto(d, "mio-sparito", "X"), R.nuovoReparto(d, " "), R.eliminaReparto(d, "attrezzi")],
+    omonimi: [R.omonimo(elenco, "COMMITTENTI")?.id ?? null, R.omonimo(elenco, "committenti", "bottega/clienti"), R.omonimo(elenco, "altri")?.id ?? null],
+    lungo: R.titoloPulito("a".repeat(90)).length, sporco: R.leggiOrdine({ nomi: { a: " ", b: 3, c: " x " }, nuovi: ["attrezzi", "mio-a", "mio-a", 4] }) };
+};
 const tre = R.reparti([], [p("a"), p("b"), p("c"), p("d", "")], { aree: [{ id: "x", titolo: "X" }], di: { a: "x", b: "x", c: "x", d: "x" }, diProgetto: {} }, vuoto, {}, "2026-11-28");
 const dopo = R.ordineDopo({ ordine: { attrezzi: ["martello", "diario"], altri: ["molo", "martello"] }, posto: { faro: "attrezzi" } }, "martello", { area: "altri", ordine: ["martello", "molo"] }, "attrezzi");
 console.log(JSON.stringify({
   base: corto(base), chiuso: corto(giro(vuoto, { "bottega/clienti": true, altri: true })), soglia: corto(R.reparti([], progetti.slice(5, 8), casa, vuoto, {}, "2026-11-28")),
   fila: R.inFila(base).map((x) => x.chiave), niente: [R.leggiAree(null), R.leggiAree({ aree: [{ id: "_arrivi" }] }), R.reparti(gruppi, progetti, null, vuoto)],
-  uguali: R.leggiAree({ aree: [{ id: "a/studio", titolo: "Primo" }, { id: "b/studio" }] }).aree.map((a) => a.titolo),
+  omonimo, ...nomi(), uguali: R.leggiAree({ aree: [{ id: "a/studio", titolo: "Primo" }, { id: "b/studio" }] }).aree.map((a) => a.titolo),
   rotto: [R.leggiOrdine({ ordine: [1], posto: "x" }), R.leggiOrdine({ ordine: { x: ["a", 3, "a"], y: 1 }, posto: { a: "x", b: 2 } })],
   muovi: [muovi(tre, "a", "b"), muovi(tre, "c", "a"), muovi(tre, "a", "a"), muovi(tre, "a", "reparto:x"), muovi(tre, "b", "altri:x"), muovi(tre, "a", "manca"), muovi(base, "faro", "martello"), muovi(base, "faro", "reparto:altri")],
   dopo, torna: R.ordineDopo(dopo, "martello", { area: "attrezzi", ordine: ["diario", "martello"] }, "attrezzi"),
@@ -31938,7 +31959,7 @@ def hz720(repo: Path, casa: Path) -> str | None:
         "chiuso": {"r": [["bottega/clienti", "Clienti", "faro*", ""], ["attrezzi", "Attrezzi", "diario martello", ""], ["altri", "Altri", "ignoto* molo*", ""]],
                    "coda": ["", "giu:torre"], "nota": "Torre non risponde", "note": False},
         "soglia": {"r": [["attrezzi", "Attrezzi", "lima", "chiodo vite"]], "coda": [], "nota": None, "note": False},
-        "fila": ["faro", "ignoto", "molo", "", "giu:torre"], "niente": [None, None, None], "uguali": ["Primo", "b/studio"]}
+        "fila": ["faro", "ignoto", "molo", "", "giu:torre"], "niente": [None, None, None], "uguali": ["Primo", "b/studio"], "omonimo": "attrezzi"}
     for k, v in attesi.items():
         if d[k] != v:
             return f"reparti, {k}: {json.dumps(d[k], ensure_ascii=False)} invece di {json.dumps(v, ensure_ascii=False)}"
@@ -31950,11 +31971,12 @@ def hz721(repo: Path, casa: Path) -> str | None:
     d = reparti_node(repo, casa)
     if not isinstance(d, dict):
         return d
+    senza = {"nomi": {}, "nuovi": []}
     attesi = {
-        "rotto": [{"ordine": {}, "posto": {}}, {"ordine": {"x": ["a"]}, "posto": {"a": "x"}}],
+        "rotto": [{"ordine": {}, "posto": {}, **senza}, {"ordine": {"x": ["a"]}, "posto": {"a": "x"}, **senza}],
         "muovi": [["x", "b a c d"], ["x", "c a b d"], None, None, ["x", "a c d b"], None, ["attrezzi", "diario faro martello"], ["altri", "faro chiodo ignoto lima molo soffitta vite"]],
-        "dopo": {"versione": 1, "ordine": {"attrezzi": ["diario"], "altri": ["martello", "molo"]}, "posto": {"faro": "attrezzi", "martello": "altri"}},
-        "torna": {"versione": 1, "ordine": {"attrezzi": ["diario", "martello"], "altri": ["molo"]}, "posto": {"faro": "attrezzi"}}}
+        "dopo": {"versione": 1, "ordine": {"attrezzi": ["diario"], "altri": ["martello", "molo"]}, "posto": {"faro": "attrezzi", "martello": "altri"}, **senza},
+        "torna": {"versione": 1, "ordine": {"attrezzi": ["diario", "martello"], "altri": ["molo"]}, "posto": {"faro": "attrezzi"}, **senza}}
     for k, v in attesi.items():
         if d[k] != v:
             return f"trascinamento, {k}: {json.dumps(d[k], ensure_ascii=False)} invece di {json.dumps(v, ensure_ascii=False)}"
@@ -31977,14 +31999,16 @@ G.f.writeTextFile = async (p, testo, atteso) => {
   if ((file[p] ?? null) !== atteso) throw new Error("stale snapshot");
   file[p] = testo;
 };
-const D = await import("./dati.js"), { Barra } = await import("./barra.js");
+const D = await import("./dati.js"), { Barra } = await import("./barra.js"), { eliminaReparto, ordineDopo } = await import("./reparti.js");
+const salva = (k, a, naturale) => D.scriviReparti((d) => ordineDopo(d, k, a, naturale));
 const out = { vuoto: await D.leggiReparti() };
-out.nuovo = await D.salvaOrdine("vite", { area: "attrezzi", ordine: ["vite", "lima"] }, "attrezzi");
+out.nuovo = await salva("vite", { area: "attrezzi", ordine: ["vite", "lima"] }, "attrezzi");
 intruso = JSON.stringify({ versione: 1, ordine: { altri: ["molo"] }, posto: { faro: "attrezzi" } });
-out.corsa = await D.salvaOrdine("lima", { area: "altri", ordine: ["lima", "molo"] }, "attrezzi");
+out.corsa = await salva("lima", { area: "altri", ordine: ["lima", "molo"] }, "attrezzi");
+out.niente = await D.scriviReparti((d) => eliminaReparto(d, "mio-sparito"));
 out.file = JSON.parse(file[R]); out.scritture = scritture;
 out.riletto = (await D.leggiReparti()).ordine;
-rifiuta = true; out.rifiuto = await D.salvaOrdine("lima", { area: "attrezzi", ordine: ["lima"] }, "attrezzi");
+rifiuta = true; out.rifiuto = await salva("lima", { area: "attrezzi", ordine: ["lima"] }, "attrezzi");
 file[R] = "<<<<<<< rotto"; out.rotto = (await D.leggiReparti()).ordine;
 const v = { divisi: null, mosse: 0 };
 const b = Object.assign(Object.create(Barra.prototype), { volta: v, vista: { oggi: "2026-12-28" } });
@@ -32020,11 +32044,11 @@ def hz722(repo: Path, casa: Path) -> str | None:
     if r.returncode != 0 or not r.stdout.strip():
         return f"i reparti non si leggono: {(r.stderr or r.stdout).strip()[-300:]}"
     d = json.loads(r.stdout.strip().splitlines()[-1])
-    niente = {"ordine": {}, "posto": {}}
-    corsa = {"ordine": {"altri": ["lima", "molo"]}, "posto": {"faro": "attrezzi", "lima": "altri"}}
+    niente = {"ordine": {}, "posto": {}, "nomi": {}, "nuovi": []}
+    corsa = {**niente, "ordine": {"altri": ["lima", "molo"]}, "posto": {"faro": "attrezzi", "lima": "altri"}}
     aree = {"aree": [{"id": "attrezzi", "titolo": "Attrezzi"}], "di": {"lima": "attrezzi", "vite": "attrezzi"}, "diProgetto": {}}
     letto = {"ordine": {"attrezzi": ["vite"]}, "posto": {}}
-    attesi = {"vuoto": {"aree": aree, "ordine": niente}, "nuovo": {"ordine": {"ordine": {"attrezzi": ["vite", "lima"]}, "posto": {}}},
+    attesi = {"vuoto": {"aree": aree, "ordine": niente}, "nuovo": {"ordine": {**niente, "ordine": {"attrezzi": ["vite", "lima"]}}}, "niente": {"ordine": corsa},
               "corsa": {"ordine": corsa}, "file": {"versione": 1, **corsa}, "scritture": 3, "riletto": corsa, "rifiuto": {"errore": "disco pieno"}, "rotto": niente,
               "colonna": {"aree": aree, "ordine": letto, "progetti": [{"chiave": "lima", "titolo": "Lima", "data": "2026-12-01", "alias": ["raspa"]}], "limite": "2026-11-28"},
               "disco": True, "durante": "trascinato", "dopo": letto, "senza": [None, None]}
@@ -32062,6 +32086,15 @@ v.dati = { sessioni: [s("aaaa1111", "orto"), s("bbbb2222", "diario"), s("cccc333
 const p = (chiave, data) => ({ chiave, titolo: chiave[0].toUpperCase() + chiave.slice(1), data, alias: [] });
 v.divisi = { aree: leggiAree({ aree: [{ id: "campo/verde" }, { id: "carta" }], cartelle: { orto: { area: "campo/verde" }, serra: { area: "campo/verde" }, zappa: { area: "campo/verde" }, diario: { area: "carta" } } }),
   ordine: leggiOrdine(null), progetti: [p("orto", "2026-12-20"), p("serra", "2026-12-20"), p("zappa", "2026-01-01"), p("diario", "2026-12-20"), p("ignoto", "2026-12-20")], limite: "2026-11-28" };
+// i comandi di una finestra, come li riceve la barra
+const { instrada } = await import("./comandi.js"), { MenuReparto, NomeReparto } = await import("./repartomenu.js"), { Impostazioni } = await import("./comuni.js");
+let aperte = [], chiuse = 0;
+G.f.openOverlay = (o) => { aperte.push(o.props); return "o1"; };
+G.f.closeOverlay = () => { chiuse++; };
+const manda = () => { for (const [c] of G.fatti.splice(0)) if (c.startsWith("arturo.")) b.comando(instrada(c.slice(7)), cx); };
+const reparto = () => G.fatti.filter(([c]) => c.startsWith("arturo.reparto-")).length;
+const finestra = (Parte, p) => { G.f.props = () => ({ overlay: "o1", ...p }); const d = new Parte(); d.init({}, cx); return d; };
+const premi = (d, id) => trovaId(d.render(cx), id).__x.su.on_click({}, cx);
 const T = () => testi(trovaId(b.render(cx), "volta-elenco") ?? trovaId(b.render(cx), "volta-vuoto"));
 const su = (id) => { const e = trovaId(b.render(cx), id); if (!e) throw new Error(`manca ${id}`); return e.__x.su; };
 const clic = (id) => su(id).on_click({}, cx);
@@ -32076,6 +32109,7 @@ const casi = {
   async disegno() {
     out.tutto = T();
     out.colori = ["vgt-orto", "vgt-serra"].map((id) => trovaId(b.render(cx), id).__x.colori[0]);
+    out.misure = ["rept-carta", "vgt-orto", "vgt-senza"].map((id) => { const x = trovaId(b.render(cx), id).__x; return [x.carattere ?? "normale", x.misura]; });
     clic("repa-campo-verde"); out.vecchi = T().slice(0, 6);
     clic("repa-campo-verde");
     clic("reph-campo-verde"); out.chiuso = T().slice(0, 5); out.disco = { ...G.shared[chiusi] };
@@ -32089,6 +32123,43 @@ const casi = {
     const modo = v.modo; v.modo = () => "macchina"; out.macchina = v.divisa([], "macchina"); v.modo = modo;
     v.divisi = null; out.tester = T()[0].slice(0, 23);
     v.dati = { sessioni: [s("aaaa1111", "orto"), s("bbbb2222", "diario")], macchine: [] }; out.prima = T().filter((x) => /^[A-Z][a-z]+$/.test(x));
+  },
+  async nomi() {
+    const disco = () => JSON.parse(file["/cl/data/progetti/reparti.json"]); G.shared["arturo.reparti"] = v.divisi;
+    // la matita compare col puntatore sopra e apre il dialogo; il nome nuovo si vede subito e va nel file
+    out.senzaMatita = trovaId(b.render(cx), "repm-carta");
+    su("reph-carta").on_hover(true, cx); clic("repm-carta"); su("reph-carta").on_hover(false, cx);
+    out.matita = aperte.splice(0);
+    let d = finestra(NomeReparto, out.matita[0]);
+    d.input.set_value("verde"); out.preso = [d.pronto(), testi(d.render(cx)).find((x) => x.startsWith("C'è già"))]; premi(d, "nr-fai"); out.fermo = [reparto(), chiuse];
+    d.input.set_value(" Àrea stampa "); premi(d, "nr-fai"); manda(); out.rinominato = T().includes("Àrea stampa");
+    await passa(1000); out.nomi = disco().nomi;
+    d = finestra(NomeReparto, { id: "carta", titolo: "Àrea stampa" }); d.input.set_value(""); d.input.h.submit({}, cx); manda(); await passa(1000); out.torna = [disco().nomi, T().includes("Carta")];
+    // un reparto nuovo: il +, il dialogo, la riga vuota che fa da bersaglio
+    clic("volta-rep-nuovo"); d = finestra(NomeReparto, aperte.splice(0)[0]); out.vuoto = d.pronto();
+    d.input.set_value("Bosco"); G.avvisi = []; d.input.h.submit({}, cx); manda(); out.avviso = G.avvisi.map((a) => a.title);
+    await passa(1000); out.nuovo = [disco().nuovi, T().slice(T().indexOf("Bosco"), T().indexOf("Bosco") + 4)];
+    prendi("vgh-serra"); sopra("repv-mio-bosco"); out.linea = linee(); su("repv-mio-bosco").on_mouse_up({}, cx); await passa(1000);
+    out.dentro = [disco().posto, trovaId(b.render(cx), "repv-mio-bosco"), T().includes("Trascina qui un progetto")];
+    b.comando(instrada("volta-vista"), cx); out.nonDopp = T().includes("Bosco"); b.comando(instrada("volta-vista-reparti"), cx);
+    G.avvisi = []; b.comando(instrada("reparto-nuovo-0062006f00730063006f"), cx); out.doppio = [G.avvisi.map((a) => a.title), v.divisi.ordine.nuovi.length];
+    // il tasto destro: elimina solo i reparti creati a mano, col secondo clic; il progetto torna al suo
+    su("reph-carta").giu_right({}, cx); let m = finestra(MenuReparto, aperte.splice(0)[0]); out.voci = [m.voci.map((x) => x.verbo)];
+    su("reph-mio-bosco").giu_right({}, cx); m = finestra(MenuReparto, aperte.splice(0)[0]); out.voci.push(m.voci.map((x) => x.verbo));
+    G.shared[chiusi] = { "mio-bosco": true }; premi(m, "mr-elimina"); out.chiede = reparto(); premi(m, "mr-elimina"); manda(); await passa(1000);
+    out.eliminato = [disco().nuovi, disco().posto, G.shared[chiusi], ordine()];
+    // un errore di scrittura rimette il nome di prima
+    rifiuta = true; G.avvisi = []; b.comando({ verbo: "reparto", arg: "reparto-rinomina-00630061007200740061-0058" }, cx); out.subito = T().includes("X"); await passa(1000);
+    out.rifiuto = [T().includes("X"), G.avvisi.map((a) => a.title)]; rifiuta = false;
+    out.sbagliati = ["reparto-nuovo-", "reparto-elimina-0061-0062", "reparto-apri-0061", "volta-vista-altro"].map((x) => instrada(x).verbo);
+  },
+  async viste() {
+    const vista = () => G.shared["arturo.volta.vista"] ?? null, stato = () => [v.visione(), v.modo(), T().includes("Serra"), Boolean(trovaId(b.render(cx), "volta-rep-nuovo"))];
+    out.serie = stato(); clic("volta-vista-sessioni"); out.sessioni = [...stato(), vista(), v.idsGiro().ids.length]; clic("volta-vista-reparti"); out.reparti = stato();
+    b.comando(instrada("volta-gruppi-macchina"), cx); out.macchina = stato(); b.comando(instrada("volta-vista"), cx); out.gira = stato();
+    const i = finestra(Impostazioni, {}); premi(i, "volta-macchina"); out.impostazioni = stato(); premi(i, "volta-progetto"); out.progetto = stato();
+    delete G.shared["arturo.volta.vista"]; G.shared["arturo.volta.gruppi"] = "macchina"; out.chiAveva = v.visione();
+    G.shared["arturo.volta.vista"] = "reparti"; v.divisi = null; out.tester = [v.modo(), trovaId(b.render(cx), "volta-viste")]; b.comando(instrada("volta-vista"), cx); out.ferma = vista();
   },
   async trascina() {
     out.inizio = ordine();
@@ -32130,7 +32201,7 @@ def colonna_node(repo: Path, casa: Path, caso: str) -> tuple:
     mod_intero(repo, mod)
     finto = (mod / "finto.js").read_text(encoding="utf-8")
     # dove sta la linea, top(0) o bottom(0), e la pressione di ogni tasto a parte
-    (mod / "finto.js").write_text(finto.replace('else if (m === "w") x.w = a[0];', 'else if (m === "w") x.w = a[0];\n      else if (m === "top" || m === "bottom") (x.posto ??= {})[m] = a[0];\n      else if (m === "on_mouse_down") x.su[`giu_${a[0]}`] = a[1];'), encoding="utf-8")
+    (mod / "finto.js").write_text(finto.replace('else if (m === "w") x.w = a[0];', 'else if (m === "w") x.w = a[0];\n      else if (m === "font_family") x.carattere = a[0];\n      else if (m === "text_size") x.misura = a[0];\n      else if (m === "top" || m === "bottom") (x.posto ??= {})[m] = a[0];\n      else if (m === "on_mouse_down") x.su[`giu_${a[0]}`] = a[1];'), encoding="utf-8")
     (mod / "prova.js").write_text(PROVA_COLONNA_REPARTI, encoding="utf-8")
     r = subprocess.run([node, str(mod / "prova.js"), caso], capture_output=True, text=True, encoding="utf-8", timeout=60)
     if r.returncode != 0 or not r.stdout.strip():
@@ -32153,7 +32224,7 @@ def hz723(repo: Path, casa: Path) -> str | None:
     return confronta_colonna(d, {
         "tutto": ["Verde", "Orto", "Lavoro aaaa1111", "Sta lavorando", "Serra", "Un altro progetto", "Carta", "Diario", "Lavoro bbbb2222", "Sta lavorando",
                   "Altri", "Ignoto", "Senza progetto", "Lavoro cccc3333", "Sta lavorando"],
-        "colori": ["foreground", "muted"], "vecchi": ["Verde", "Orto", "Lavoro aaaa1111", "Sta lavorando", "Serra", "Nascondi gli altri progetti"],
+        "colori": ["foreground", "muted"], "misure": [["Arturo Archivo", 16], ["normale", 12.5], ["Arturo Archivo", 16]], "vecchi": ["Verde", "Orto", "Lavoro aaaa1111", "Sta lavorando", "Serra", "Nascondi gli altri progetti"],
         # chiuso, il reparto tiene a vista chi ha una sessione
         "chiuso": ["Verde", "3", "Orto", "Lavoro aaaa1111", "Sta lavorando"], "disco": {"campo/verde": True}, "giro": 3, "riaperto": [True, {}],
         "fermo": 1, "fila": ["aaaa1111", "bbbb2222", "cccc3333"], "senzaSessioni": ["Verde", "Serra", "Un altro progetto"],
@@ -32169,12 +32240,55 @@ def hz724(repo: Path, casa: Path) -> str | None:
         "inizio": "Verde Orto Serra Carta Diario Altri Ignoto",
         "giu": ["repl-serra bottom", "Verde Serra Orto Carta Diario Altri Ignoto"], "su": ["repl-serra top", "Verde Orto Serra Carta Diario Altri Ignoto"],
         "altro": ["repl-reph-carta bottom", "Verde Orto Carta Serra Diario Altri Ignoto"],
-        "file": {"versione": 1, "ordine": {"campo/verde": ["orto", "zappa"], "carta": ["serra", "diario"]}, "posto": {"serra": "carta"}},
+        "file": {"versione": 1, "ordine": {"campo/verde": ["orto", "zappa"], "carta": ["serra", "diario"]}, "posto": {"serra": "carta"}, "nomi": {}, "nuovi": []},
         "uguale": True, "fondo": ["repl-repa-campo-verde top", "Verde Orto Ignoto Carta Serra Diario"],
         # due a trascinamento: una lettura partita prima della scrittura non rimette l'ordine vecchio
         "mosse": 8, "stesso": [], "nonApre": 0, "apre": 1, "fuori": [True, None], "rifiuto": [True, ["Non riesco a salvare il posto di Diario"]],
         "vecchio": False, "suVecchio": ["altri:campo/verde", ["repl-repa-campo-verde top"]],
         "frase": "Lascia qui per spostarla in Serra", "sessione": [[["aaaa1111", "progetto", "serra"]], None]})
+
+
+def hz725(repo: Path, casa: Path) -> str | None:
+    """Un reparto si rinomina, si crea e si elimina, e la colonna passa da Reparti a Sessioni (#7957)."""
+    puri = reparti_node(repo, casa)
+    if not isinstance(puri, dict):
+        return puri
+    motivo = confronta_colonna(puri, {
+        "nuovi": ["mio-citta-e-cose", "mio-citta-e-cose-2", "mio-reparto"],
+        "elenco": [["bottega/clienti", "Committenti", "Clienti", False], ["attrezzi", "Attrezzi", "Attrezzi", False], ["mio-citta-e-cose", "Città e còse", "", True],
+                   ["mio-citta-e-cose-2", "citta e cose", "", True], ["mio-reparto", "+++", "", True], ["altri", "Altri", "Altri", False]],
+        "vuoti": [["mio-citta-e-cose", True, 0], ["mio-citta-e-cose-2", True, 0], ["mio-reparto", True, 0]],
+        "pieno": [["bottega/clienti", "Committenti", "atlante"], ["attrezzi", "Attrezzi", "martello diario"], ["mio-citta-e-cose", "Città e còse", "faro*"],
+                  ["mio-citta-e-cose-2", "citta e cose", ""], ["mio-reparto", "+++", ""], ["altri", "Altri", "ignoto* lima molo* soffitta"]],
+        "via": {"versione": 1, "ordine": {"attrezzi": ["martello"]}, "posto": {}, "nomi": {"mio-citta-e-cose-2": "citta e cose", "mio-reparto": "+++", "bottega/clienti": "Committenti"},
+                "nuovi": ["mio-citta-e-cose-2", "mio-reparto"]},
+        "serie": None, "conserva": [{"mio-citta-e-cose": "Città e còse", "mio-citta-e-cose-2": "citta e cose", "mio-reparto": "+++", "bottega/clienti": "Committenti"},
+                                    ["mio-citta-e-cose", "mio-citta-e-cose-2", "mio-reparto"]], "rifiuti": [None] * 4, "omonimi": ["bottega/clienti", None, "altri"], "lungo": 60,
+        "sporco": {"ordine": {}, "posto": {}, "nomi": {"c": "x"}, "nuovi": ["mio-a"]}})
+    if motivo:
+        return motivo
+    for nome in ("nomi", "viste"):
+        (casa / nome).mkdir()
+    d, motivo = colonna_node(repo, casa / "nomi", "nomi")
+    if d is None:
+        return motivo
+    motivo = confronta_colonna(d, {
+        "senzaMatita": None, "matita": [{"parte": "nomereparto", "id": "carta", "titolo": "Carta"}],
+        "preso": [False, "C'è già un reparto Verde: scegli un altro nome."], "fermo": [0, 0], "rinominato": True, "nomi": {"carta": "Àrea stampa"}, "torna": [{}, True],
+        "vuoto": False, "avviso": ["Reparto Bosco creato"], "linea": ["repl-repv-mio-bosco top"], "dentro": [{"serra": "mio-bosco"}, None, False], "nonDopp": False,
+        "nuovo": [["mio-bosco"], ["Bosco", "Trascina qui un progetto", "Altri", "Ignoto"]],
+        "doppio": [["C'è già un reparto Bosco"], 1], "voci": [["rinomina", "nuovo"], ["rinomina", "nuovo", "elimina"]], "chiede": 0,
+        "eliminato": [[], {}, {}, "Verde Orto Serra Carta Diario Altri Ignoto"], "subito": True, "rifiuto": [False, ["Non riesco a rinominare il reparto Carta"]],
+        "sbagliati": [None, None, None, "volta"]})
+    if motivo:
+        return motivo
+    d, motivo = colonna_node(repo, casa / "viste", "viste")
+    if d is None:
+        return motivo
+    reparti, sessioni = ["reparti", "progetto", True, True], ["sessioni", "progetto", False, False]
+    return confronta_colonna(d, {
+        "serie": reparti, "sessioni": [*sessioni, "sessioni", 3], "reparti": reparti, "macchina": ["sessioni", "macchina", False, False], "gira": reparti,
+        "impostazioni": ["sessioni", "macchina", False, False], "progetto": sessioni, "chiAveva": "sessioni", "tester": ["macchina", None], "ferma": "reparti"})
 
 
 def hz717(repo: Path, casa: Path) -> str | None:
@@ -32188,7 +32302,7 @@ def hz717(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_PYTHON: dict = {"HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
+PROVE_PYTHON: dict = {"HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -32263,12 +32377,25 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ('HZ723', 'shared/volta/mods/arturo/vista.js', '.text_size(g.reparto ? TESTO.etichetta : g.grande', '.text_size(g.grande'),
+    ('HZ720', 'shared/volta/mods/arturo/reparti.js', '  if (omonima) return omonima.id;\n', ''),
+    ('HZ725', 'shared/volta/mods/arturo/reparti.js', 'for (let n = 2; o.nuovi.includes(id); n++)', 'for (let n = 2; false; n++)'),
+    ('HZ725', 'shared/volta/mods/arturo/reparti.js', 'if (!r.voci.length && !r.mio) continue;', 'if (!r.voci.length) continue;'),
+    ('HZ725', 'shared/volta/mods/arturo/reparti.js', 'if (a === id) delete o.posto[k];', ''),
+    ('HZ725', 'shared/volta/mods/arturo/reparti.js', 'return { versione: 1, ordine, posto, nomi, nuovi };', 'return { versione: 1, ordine, posto };'),
+    ('HZ725', 'shared/volta/mods/arturo/repartiui.js', ' || this.visione() !== "reparti") return null;', ') return null;'),
+    ('HZ725', 'shared/volta/mods/arturo/repartiui.js', '    if (gia) {', '    if (false) {'),
+    ('HZ725', 'shared/volta/mods/arturo/repartiui.js', '      setShared("arturo.reparti.chiusi", chiusi);\n      return', '      return'),
+    ('HZ725', 'shared/volta/mods/arturo/repartomenu.js', '    if (!this.pronto()) return;\n', ''),
+    ('HZ725', 'shared/volta/mods/arturo/repartomenu.js', 'if (v.conferma && this.chiedo !== v.verbo)', 'if (false)'),
+    ('HZ725', 'shared/volta/mods/arturo/comuni.js', 'if (k === "macchina") setShared("arturo.volta.vista", "sessioni");', ''),
+    ('HZ725', 'shared/volta/mods/arturo/volta.js', 'if (this.divisi?.aree && this.visione() === "reparti") return "progetto";', ''),
     ('HZ723', 'shared/volta/mods/arturo/vista.js', 'text_color(g.fermo ? t.muted : t.foreground)', 'text_color(t.foreground)'),
     ('HZ723', 'shared/volta/mods/arturo/vista.js', '!lista.length && !rep?.reparti.length', '!lista.length'),
     ('HZ723', 'shared/volta/mods/arturo/volta.js', 'rep ? inFila(rep) : lista', 'lista'),
     ('HZ723', 'shared/volta/mods/arturo/repartiui.js', 'else chiusi[r.id] = true;', ''),
     ('HZ723', 'shared/volta/mods/arturo/repartiui.js', 'modo !== "progetto" || !d?.aree', '!d?.aree'),
-    ('HZ723', 'shared/volta/mods/arturo/repartiui.js', '...rep.coda.map((g) => this.gruppo(t, g, modo, cx, aperto)),', ''),
+    ('HZ723', 'shared/volta/mods/arturo/repartiui.js', '...rep.coda.map((g) => this.gruppo(t, { ...g, grande: true }, modo, cx, aperto)),', ''),
     ('HZ724', 'shared/volta/mods/arturo/repartiui.js', 'a.ordine.indexOf(tr.p) < a.ordine.indexOf(sopra)', 'a.ordine.indexOf(tr.p) > a.ordine.indexOf(sopra)'),
     ('HZ724', 'shared/volta/mods/arturo/repartiui.js', 'return Boolean(this.trascino?.mosso) || Date.now() - this.trascinata < 500;', 'return false;'),
     ('HZ724', 'shared/volta/mods/arturo/repartiui.js', 'r.errore ? d.ordine : r.ordine', 'r.ordine ?? this.divisi.ordine'),

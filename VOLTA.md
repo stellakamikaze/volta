@@ -629,7 +629,15 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (`VISTA_GG`); gli altri dietro "Altri N progetti". Un reparto chiuso (`arturo.reparti.chiusi`, uno per computer) tiene a vista chi ha una
   sessione. Un progetto trascinato cambia solo `data/progetti/reparti.json` (ordine e reparto), mai la sua cartella; i vecchi non si
   trascinano. ⌘↑ e ⌘↓ seguono lo stesso ordine (`inFila`). La copia in `arturo.reparti` fa nascere la colonna già intera. Evento `reparti`
-  con `gesto`: chiudi, apri, altri, sposta, progetto. Banchi HZ720-HZ724, scenario S22.
+  con `gesto`: chiudi, apri, altri, sposta, progetto, rinomina, nuovo, elimina, vista. Banchi HZ720-HZ725, scenario S22.
+- I reparti si rinominano, si creano e si alternano alle sessioni (28/12/2026, #7957). `reparti.json` tiene anche `nomi` (reparto e titolo
+  scelto) e `nuovi` (gli id di quelli creati a mano, `mio-…`): `cartelle.json` resta in sola lettura, e un nome tolto fa tornare quello di
+  serie. Si rinomina con la matita sulla testata o col tasto destro; Elimina c'è solo per un reparto creato a mano, vuole un secondo clic e
+  rimanda i progetti al loro reparto di serie. Menu e dialogo (`repartomenu.js`) sono un'altra copia del mod: mandano alla barra
+  `arturo.reparto-<nuovo|rinomina|elimina>-…`, con id e titolo in esadecimale. Ogni gesto passa da `applica()` di `repartiui.js`: la colonna
+  cambia subito e torna com'era se il file non si scrive. L'interruttore è `arturo.volta.vista`, uno per computer (comando
+  `arturo.volta-vista`): in Sessioni la colonna è quella di prima, per progetto o per macchina. Un mod prima di questo, spostando un
+  progetto, toglie `nomi` e `nuovi` dal file: le macchine si aggiornano prima di usarli.
 - La macchina davanti (17/11/2026, #5881): una sessione in background, o agganciata da un'altra macchina, non
   sa dove sta la persona. Al più ogni minuto, dopo il giro delle note, `volta.js` lancia
   `arturo/mods/arturo/volta_davanti.py giro`: ogni macchina di `hc machine ls` dice da quanto nessuno tocca
