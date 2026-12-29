@@ -549,8 +549,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   resta. Una voce per volta: due messaggi insieme finirebbero nella stessa casella. Se la sessione gira senza una scheda
   qui e sta lavorando, il messaggio non parte e la riga lo dice. La lista in testa a Da fare (`listaui.js`) non ha il pulsante. Evento
   d'uso `fai-ora` (ok, errore). Banco HZ729 e HZ730, scenario S24.
-- Lavoraci con un piano (24/12/2026, da rivedere il 24/1/2027): nel pannello Da fare un clic sulla riga sceglie il todo, e
-  con una scelta compare in fondo il pulsante. I todo scelti passano in corso e nasce una sessione nuova, una per
+- Più todo scelti in Da fare (24/12/2026, da rivedere il 24/1/2027): un clic sulla riga o sulla casella sceglie il todo, e con
+  una scelta compaiono in fondo Lavoraci e "Segna come fatti". La casella non segna più fatto (Federico, 29/12/2026: "voglio
+  solo selezionare"). "Segna come fatti" scrive i todo uno alla volta e dice in alto quanti ne ha chiusi, perché un avviso copriva
+  i pulsanti in basso; chi non si segna resta scelto, con un avviso (HZ736). Con Lavoraci i todo scelti passano in corso e nasce una sessione nuova, una per
   progetto, il cui primo messaggio è `/goal` (`testoObiettivo` di `coda-logica.js`): scrive il piano in chat, lo esegue e si
   ferma quando ogni todo è fatto con la sua prova o aspetta la persona. Riceve solo i numeri dei todo, mai i titoli
   (#6898). Una sessione già aperta non si usa: `/goal` ne occupa una intera e toglie l'obiettivo che avesse già. Se la

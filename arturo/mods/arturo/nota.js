@@ -147,7 +147,7 @@ export const SCHERMATE = {
 // i prefissi degli id che portano una chiave (una sessione, un progetto, un todo).
 // Un prefisso può essere l'inizio di un altro ("sposta-" e "sposta-tutto-"): vince il più lungo.
 export const NOMI_ELEMENTO = {
-  scheda: "Scheda interattiva", "ling-fare": "Linguetta Da fare", "todo-nuovo": "Todo appena aggiunto",
+  scheda: "Scheda interattiva", "ling-fare": "Linguetta Da fare", "todo-nuovo": "Todo appena aggiunto", "todo-chiusi": "Todo appena segnati fatti",
   nuova: "Nuova richiesta", cerca: "Cerca o chiedi", apri: "Apri un progetto", trova: "Trova i miei progetti", "progetti-elenco": "Elenco dei progetti",
   "volta-testa": "Tutte le sessioni", "volta-macchina": "Vista per macchina", "volta-progetto": "Vista per progetto",
   "volta-viste": "Reparti o sessioni", "volta-vista-reparti": "Vista dei reparti", "volta-vista-sessioni": "Vista delle sessioni", "volta-rep-nuovo": "Nuovo reparto",
@@ -162,7 +162,7 @@ export const NOMI_ELEMENTO = {
   "todo-titolo": "Titolo di Da fare", "todo-tutti": "Tutti i progetti in Da fare", "todo-riga": "Stato del progetto", "todo-conto": "Conto dei todo per te",
   "todo-aggiungi": "Aggiungi un todo", "nuovo-gemello": "Todo quasi uguale", lista: "Lista della sessione", "lista-testa": "Lista della sessione", "lista-titolo": "Titolo della lista",
   "lista-conto": "Conto della lista", "lista-piede": "Manda la scelta", "lista-avviso": "Cosa arriva alla sessione", "lista-manda": "Manda la scelta",
-  "scelta-piede": "Lavoraci con un piano", "scelta-avviso": "Cosa succede ai todo scelti", "scelta-piano": "Lavoraci con un piano", "scelta-togli": "Togli la scelta",
+  "scelta-piede": "Azioni sui todo scelti", "scelta-avviso": "Cosa succede ai todo scelti", "scelta-piano": "Lavoraci sui todo scelti", "scelta-fatti": "Segna come fatti", "scelta-togli": "Togli la scelta",
   partenza: "Da dove partire", "partenza-lavoraci": "Lavoraci",
   "marchio-nome": "Nome dell'app", "progetti-vuoto": "Elenco dei progetti vuoto", "progetti-errore": "Elenco dei progetti non letto", "dove-etichetta": "Etichetta Nasce su",
   "volta-titolo": "Titolo Tutte le sessioni", "volta-conto": "Conto delle sessioni", "volta-vuoto": "Elenco delle sessioni vuoto",
@@ -221,7 +221,7 @@ const PREFISSI = [
   ["st-", "Titolo del suggerimento"], ["sx-", "Testo del suggerimento"],
   ["vr-", "Riga di sessione"], ["va-", "Azioni della sessione"], ["vc-", "Comandi della sessione"], ["vx-", "Togli la sessione"], ["vf-", "Sessioni ferme"],
   ["vg-", "Comando della sessione"], ["vl-", "Anteprima della sessione"], ["v-", "Sessione"],
-  ["casa-", "Tessera del progetto"], ["p-", "Progetto"], ["g-", "Gruppo di todo"], ["t-", "Todo"], ["c-", "Spunta del todo"],
+  ["casa-", "Tessera del progetto"], ["p-", "Progetto"], ["g-", "Gruppo di todo"], ["t-", "Todo"], ["c-", "Casella del todo"],
   ["l-", "Lavoraci"], ["tx-", "Scarta il todo"], ["m-", "Altro sul todo"], ["s-", "Suggerimento"],
   ["vacc-", "Sessione scelta"], ["vgh-", "Gruppo di sessioni"], ["vgl-", "Arrivo nel gruppo"], ["volta-", "Tutte le sessioni"],
   // il Direttore
