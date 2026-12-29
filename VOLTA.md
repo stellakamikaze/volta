@@ -989,6 +989,9 @@ che tocca uno di questi script.
 - `volta/volta-sync.sh`: se Herdr ha un tag nuovo, rebase del ramo `volta`, build con
   `scripts/package`, controllo dei mod, pubblicazione di pacchetto e `app/latest.json` nel canale.
   Se il rebase va in conflitto, la versione resta quella di prima e lo script lo dice.
+  Senza un tag nuovo costruisce e pubblica lo stesso se il programma è cambiato dalla build pubblicata (`app_cambiata()`:
+  tutto tranne `arturo/`, `volta/`, documenti e CI, più `arturo/firme`). Fino al 29/12/2026 guardava solo il tag di
+  Herdr, e i cambi a `src/` uscivano solo con `--forza` (banco VS25).
   Dopo il rebase controlla anche che `NOTICE` elenchi tutti i file Rust diversi dal tag di Herdr (Apache 2.0:
   ogni file cambiato lo dichiara): un file in più o in meno ferma la corsa con ERRORE e dice quale. Sul tag
   nuovo l'elenco si rifà con `git diff --name-only <tag> HEAD -- '*.rs'` (#6423, banco VS14). Lo stesso
