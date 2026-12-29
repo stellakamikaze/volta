@@ -13,7 +13,8 @@ Lato locale (lo lancia il mod, microfono.js):
   python3 volta_microfono.py spegni           lo chiude
   python3 volta_microfono.py cattura [NOME]   Windows: il microfono in PCM su stdout (lo lancia il ponte)
 Lato remoto (lo lancia il ponte via ssh, o il mod prima di accendere):
-  python3 volta_microfono.py ricevi           suona in BlackHole il PCM che arriva da stdin
+  python3 volta_microfono.py ricevi [prendi]  suona in BlackHole il PCM che arriva da stdin; con `prendi` un altro
+                                              ricevitore vivo cede il posto
   python3 volta_microfono.py ripara           rimette l'ingresso di prima se un ponte è morto male
   python3 volta_microfono.py barra            scrive qui gli spazi della barra tenuta là, a ritmo regolare
 Tutti e due:
@@ -23,7 +24,11 @@ Tutti e due:
 Regole:
   - il ponte locale vive finché il mod lo rinnova: senza un `accendi` per SCADENZA secondi si chiude
     da solo (Volta chiusa, mod fermo, macchina in stop);
-  - `ricevi` non tocca niente se BlackHole manca o se un altro ponte è vivo; salva l'UID dell'ingresso
+  - il microfono virtuale è uno e va alla macchina che la persona sta toccando (#7996, 29/12/2026): il MacBook lo
+    teneva da solo, con nessuno davanti da tre ore, e Balthasar trovava "usato da un'altra macchina". Un ponte
+    nato su una macchina toccata da poco lancia `ricevi prendi`, e quello di prima cede (SIGUSR1). Chi ha ceduto, o ha
+    trovato il posto preso, resta in `riposo` senza ssh, e lo riprende al primo tocco o alla barra tenuta (`riposa`);
+  - `ricevi` senza `prendi` non tocca niente se un altro ponte è vivo, e mai se BlackHole manca; salva l'UID dell'ingresso
     di prima e lo rimette quando il flusso finisce, anche su SIGTERM e SIGHUP. Due `ricevi` partiti
     insieme non passano tutti e due: il primo tiene microfono.lock (`lucchetto`) finché vive;
   - l'ingresso di prima torna solo se l'ingresso attuale è ancora BlackHole: una scelta fatta a mano
@@ -69,7 +74,7 @@ Variabili per i banchi: VOLTA_CACHE, VOLTA_MIC_AUDIO (un file JSON al posto di C
 {"predefinito": uid, "ingressi": [{"uid", "nome", "trasporto"}], "coperchio_chiuso": bool}), VOLTA_MIC_CATTURA, VOLTA_MIC_SUONA e
 VOLTA_MIC_SSH (JSON: l'argv che sostituisce ffmpeg di cattura, ffmpeg di uscita e ssh col comando),
 VOLTA_MIC_SSH_BARRA e VOLTA_MIC_HC (JSON: l'argv al posto di ssh verso `barra` e di `hc connect`),
-VOLTA_MIC_SCADENZA e VOLTA_MIC_SILENZIO (secondi).
+VOLTA_MIC_SCADENZA e VOLTA_MIC_SILENZIO (secondi), VOLTA_MIC_TOCCO (un file: la sua ora è l'ultimo tocco).
 Solo libreria standard, Python 3.8+.
 """
 from __future__ import annotations
@@ -736,7 +741,26 @@ def lucchetto() -> bool:
     return True
 
 
-def cmd_ricevi() -> int:
+OCCUPATO = "microfono usato da un'altra macchina"
+
+
+def fai_cedere() -> bool:
+    """Chiede il posto al ricevitore vivo e aspetta che rimetta l'ingresso e lasci il lucchetto. True se il posto è
+    nostro. Un ricevitore di prima del 29/12/2026 non sa cedere, e SIGUSR1 lo ucciderebbe a metà: gli va TERM."""
+    d = leggi(file_remoto())
+    if nostro(d.get("pid"), "ricevi"):
+        try:
+            os.kill(d["pid"], signal.SIGUSR1 if d.get("cede") else signal.SIGTERM)
+        except OSError:
+            pass
+    for _ in range(60):
+        if lucchetto():
+            return True
+        time.sleep(0.1)
+    return False
+
+
+def cmd_ricevi(prendi: bool = False) -> int:
     def esci(codice: int, **d) -> int:
         print(json.dumps(d, ensure_ascii=True), flush=True)
         return codice
@@ -746,11 +770,11 @@ def cmd_ricevi() -> int:
     bh = virtuale(a)
     if not bh:
         return esci(3, esito="errore", motivo="manca BlackHole")
-    if not lucchetto():
-        return esci(4, esito="errore", motivo="microfono usato da un'altra macchina")
+    if not lucchetto() and not (prendi and fai_cedere()):
+        return esci(4, esito="errore", motivo=OCCUPATO)
     stato = leggi(file_remoto())
     if nostro(stato.get("pid"), "ricevi"):
-        return esci(4, esito="errore", motivo="microfono usato da un'altra macchina")
+        return esci(4, esito="errore", motivo=OCCUPATO)
     if stato:  # un ponte morto male: prima torna il suo ingresso, poi si parte da capo
         rimetti(a, stato)
         file_remoto().unlink(missing_ok=True)
@@ -768,13 +792,21 @@ def cmd_ricevi() -> int:
     attuale = a.predefinito()
     # il virtuale non è mai "prima": se è già l'ingresso (un ponte finito male), dopo torna un ingresso vero
     prima = attuale if attuale != bh["uid"] else (vero(a) or "")
-    stato = {"pid": os.getpid(), "prima": prima, "virtuale": bh["uid"], "da": time.time()}
-    scrivi(file_remoto(), stato)
+    stato = {"pid": os.getpid(), "prima": prima, "virtuale": bh["uid"], "da": time.time(), "cede": True}
 
     def ferma(*_):
         raise SystemExit(0)
+
+    def cedi(*_):
+        try:
+            os.write(1, b'{"esito": "ceduto"}\n')
+        except OSError:
+            pass
+        raise SystemExit(0)
     for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
         signal.signal(s, ferma)
+    signal.signal(signal.SIGUSR1, cedi)     # prima di microfono.json, che dice agli altri che qui si può chiedere
+    scrivi(file_remoto(), stato)
     figlio = None
     try:
         if attuale != bh["uid"] and not a.metti(bh["uid"]):
@@ -800,7 +832,7 @@ def cmd_ricevi() -> int:
     finally:
         # un secondo segnale qui dentro (spegni manda TERM al gruppo, poi il ponte lo manda a ssh) salterebbe
         # rimetti, e l'ingresso resterebbe il virtuale: la pulizia va fino in fondo
-        for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGUSR1):
             signal.signal(s, signal.SIG_IGN)
         if figlio and figlio.poll() is None:
             figlio.kill()
@@ -1219,11 +1251,78 @@ class Ritmo:
                 p.kill()
 
 
-def cmd_ponte(target: str) -> int:
-    """Il processo che tiene il ponte: silenzio o cattura | ssh. Lo lancia `accendi`, staccato da Volta.
+TOCCATA = 60.0      # secondi: una macchina toccata da meno ha davanti la persona, e il suo ponte prende il posto
 
-    ssh resta acceso e riceve sempre audio: silenzio (ZERI ogni PASSO) a barra rilasciata, il microfono a barra
-    tenuta. Così il ricevitore là non scade per SILENZIO, e il microfono qui è aperto solo quando serve."""
+
+def ultimo_tocco() -> float | None:
+    """L'ora dell'ultimo tasto o movimento del mouse su questa macchina, o None se non si sa."""
+    finta = os.environ.get("VOLTA_MIC_TOCCO")
+    try:
+        if finta:
+            return os.stat(finta).st_mtime
+        import ctypes
+        if os.name == "nt":
+            class Ultimo(ctypes.Structure):
+                _fields_ = [("misura", ctypes.c_uint), ("ora", ctypes.c_uint)]
+            u = Ultimo(ctypes.sizeof(Ultimo), 0)
+            if not ctypes.windll.user32.GetLastInputInfo(ctypes.byref(u)):
+                return None
+            fermo = ((ctypes.windll.kernel32.GetTickCount() - u.ora) & 0xFFFFFFFF) / 1000
+        else:
+            cg = ctypes.CDLL("/System/Library/Frameworks/ApplicationServices.framework/ApplicationServices")
+            f = cg.CGEventSourceSecondsSinceLastEventType
+            f.restype, f.argtypes = ctypes.c_double, [ctypes.c_int32, ctypes.c_uint32]
+            fermo = f(1, 0xFFFFFFFF)    # lo stato dell'hardware, qualunque evento: non chiede permessi
+        return time.time() - fermo
+    except (OSError, AttributeError):
+        return None
+
+
+def senza_rinnovo() -> bool:
+    """Il mod non rinnova più il ponte: Volta chiusa, mod fermo, macchina in stop."""
+    try:
+        return time.time() - file_rinnovo().stat().st_mtime > SCADENZA
+    except OSError:
+        return True
+
+
+def messaggi(comando, chiave: bytes):
+    """I messaggi arrivati da Volta, senza la chiave (su Windows); chi non la sa non viene ascoltato."""
+    while True:
+        try:
+            msg = comando.recv(64).strip()
+        except OSError:     # niente da leggere
+            return
+        if msg.startswith(chiave):
+            yield msg[len(chiave):]
+
+
+def riposa(stato: dict, comando, chiave: bytes, fermo: dict) -> None:
+    """Il microfono di là è di un'altra macchina: niente ssh e niente cattura, finché la persona non torna a
+    toccare questa, tiene la barra, o il ponte non va chiuso."""
+    da = time.time()
+    scrivi(file_locale(), dict(stato, stato="riposo", motivo="lo usa un'altra macchina"))
+    while fermo["motivo"] is None:
+        if senza_rinnovo():
+            fermo["motivo"] = "spento"
+            return
+        if comando is None:
+            time.sleep(0.5)
+        else:
+            select.select([comando], [], [], 0.5)
+            for msg in messaggi(comando, chiave):
+                if msg == b"x":
+                    fermo["motivo"] = "spento"
+                elif msg[:1] == b"1":
+                    return
+        tocco = ultimo_tocco()
+        if tocco is not None and tocco > da:
+            return
+
+
+def cmd_ponte(target: str) -> int:
+    """Il processo che tiene il ponte. Lo lancia `accendi`, staccato da Volta. Vive quanto la scheda guardata: se il
+    microfono di là passa a un'altra macchina aspetta in `riposa`, poi riparte."""
     stato = {"pid": os.getpid(), "target": target, "stato": "avvio", "da": time.time()}
     scrivi(file_locale(), stato)
     file_pronto().unlink(missing_ok=True)
@@ -1242,8 +1341,6 @@ def cmd_ponte(target: str) -> int:
         nome = sorgente(audio())
         stato["ingresso"] = nome or "predefinito"
         cattura = comando_cattura(ff, nome)
-    ssh = finto("VOLTA_MIC_SSH") or argv_ssh(target, "ricevi")
-    errori = cache() / "microfono.err"
     fermo = {"motivo": None}
 
     def ferma(*_):
@@ -1267,7 +1364,52 @@ def cmd_ponte(target: str) -> int:
         scrivi(file_locale(), stato)
     else:
         comando, inode = apri_comando() or (None, None)
-    with open(errori, "wb") as err:
+    tocco = ultimo_tocco()
+    prendi = tocco is not None and time.time() - tocco < TOCCATA
+    try:
+        while True:
+            giro_ponte(target, stato, cattura, comando, chiave, fermo, prendi)
+            if fermo["motivo"] not in ("ceduto", OCCUPATO):
+                break
+            fermo["motivo"] = None
+            riposa(stato, comando, chiave, fermo)
+            if fermo["motivo"] is not None:
+                break
+            prendi = True
+            scrivi(file_locale(), stato)
+    finally:
+        if porta is not None:
+            comando.close()
+            os.close(porta)     # con lui sparisce microfono.porta
+        elif comando is not None:
+            comando.close()
+            try:  # solo il suo: un ponte nuovo può averne già aperto un altro allo stesso posto
+                if os.stat(str(file_comando())).st_ino == inode:
+                    file_comando().unlink()
+            except OSError:
+                pass
+    if fermo["motivo"] == "spento":
+        file_locale().unlink(missing_ok=True)
+        return 0
+    motivo = fermo["motivo"]
+    if motivo == "caduto":
+        try:
+            motivo = perche((cache() / "microfono.err").read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            motivo = "il ponte si è chiuso"
+    scrivi(file_locale(), dict(stato, stato="errore", motivo=motivo, fine=time.time()))
+    return 1
+
+
+def giro_ponte(target: str, stato: dict, cattura: list, comando, chiave: bytes, fermo: dict, prendi: bool) -> None:
+    """Silenzio o cattura | ssh, finché `fermo["motivo"]` non dice perché basta.
+
+    ssh resta acceso e riceve sempre audio: silenzio (ZERI ogni PASSO) a barra rilasciata, il microfono a barra
+    tenuta. Così il ricevitore là non scade per SILENZIO, e il microfono qui è aperto solo quando serve."""
+    chi = ["prendi"] if prendi else []
+    ssh = finto("VOLTA_MIC_SSH")
+    ssh = ssh + chi if ssh else argv_ssh(target, " ".join(["ricevi"] + chi))
+    with open(cache() / "microfono.err", "wb") as err:
         b = subprocess.Popen(ssh, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err)
         a = Cattura(cattura, err)
         # un banco che finge ssh finge anche questo, o ne fa a meno: mai un ssh vero da una prova
@@ -1285,6 +1427,8 @@ def cmd_ponte(target: str) -> int:
                     continue
                 if d.get("esito") == "attivo":
                     scrivi(file_locale(), dict(stato, stato="attivo"))
+                elif d.get("esito") == "ceduto":
+                    fermo["motivo"] = "ceduto"
                 elif d.get("esito") == "errore":
                     fermo["motivo"] = d.get("motivo") or "errore sull'altra macchina"
         threading.Thread(target=ascolta, daemon=True).start()
@@ -1302,11 +1446,7 @@ def cmd_ponte(target: str) -> int:
                 ora = orologio()
                 if ora >= controllo:
                     controllo = ora + 0.5
-                    try:
-                        if time.time() - file_rinnovo().stat().st_mtime > SCADENZA:
-                            fermo["motivo"] = "spento"
-                            break
-                    except OSError:
+                    if senza_rinnovo():
                         fermo["motivo"] = "spento"
                         break
                 letti = [x for x in (comando, a.fd()) if x is not None]
@@ -1314,20 +1454,11 @@ def cmd_ponte(target: str) -> int:
                 pronti, _, _ = select.select(letti, [], [], attesa)
                 ora = orologio()
                 if comando is not None and comando in pronti:
-                    while True:
-                        try:
-                            msg = comando.recv(64).strip()
-                            if not msg.startswith(chiave):
-                                continue
-                            msg = msg[len(chiave):]
-                            if msg == b"x":     # `spegni` su Windows, dove i segnali non ci sono
-                                fermo["motivo"] = "spento"
-                            a.tasto(msg[:1], ora)
-                            ritmo.tasto(msg, ora)
-                        except (BlockingIOError, InterruptedError):
-                            break
-                        except OSError:
-                            break
+                    for msg in messaggi(comando, chiave):
+                        if msg == b"x":     # `spegni` su Windows, dove i segnali non ci sono
+                            fermo["motivo"] = "spento"
+                        a.tasto(msg[:1], ora)
+                        ritmo.tasto(msg, ora)
                 if a.p is not None and a.fd() in pronti:
                     pezzo = a.leggi()
                     if pezzo and not scrivi_entro(verso, pezzo, 10):
@@ -1346,16 +1477,6 @@ def cmd_ponte(target: str) -> int:
         finally:
             a.chiudi()
             ritmo.chiudi()
-            if porta is not None:
-                comando.close()
-                os.close(porta)     # con lui sparisce microfono.porta
-            elif comando is not None:
-                comando.close()
-                try:  # solo il suo: un ponte nuovo può averne già aperto un altro allo stesso posto
-                    if os.stat(str(file_comando())).st_ino == inode:
-                        file_comando().unlink()
-                except OSError:
-                    pass
             try:
                 scrittura.chiudi() if scrittura else b.stdin.close()
             except OSError:
@@ -1370,24 +1491,16 @@ def cmd_ponte(target: str) -> int:
                 b.wait(timeout=5)
             except subprocess.TimeoutExpired:
                 b.kill()
-    if fermo["motivo"] == "spento":
-        file_locale().unlink(missing_ok=True)
-        return 0
-    motivo = fermo["motivo"]
-    if motivo == "caduto":
-        try:
-            motivo = perche(errori.read_text(encoding="utf-8", errors="replace"))
-        except OSError:
-            motivo = "il ponte si è chiuso"
-    scrivi(file_locale(), dict(stato, stato="errore", motivo=motivo, fine=time.time()))
-    return 1
+
+
+VIVI = ("avvio", "attivo", "riposo")    # gli stati di un ponte col processo vivo
 
 
 def stato_locale() -> dict:
     d = leggi(file_locale())
     if not d:
         return {"stato": "spento"}
-    if d.get("stato") in ("avvio", "attivo") and not nostro(d.get("pid"), "ponte"):
+    if d.get("stato") in VIVI and not nostro(d.get("pid"), "ponte"):
         return {"stato": "errore", "target": d.get("target"), "motivo": "il ponte si è chiuso"}
     return {k: d.get(k) for k in ("stato", "target", "motivo") if d.get(k) is not None}
 
@@ -1407,7 +1520,7 @@ def ferma_windows(d: dict) -> None:
     Se non risponde si chiude il processo: cattura e ssh finiscono da soli, col tubo rotto. Un ponte morto male non
     ha più microfono.porta, e il suo pid non si tocca: può essere già di un altro programma."""
     pid = d.get("pid")
-    if d.get("stato") not in ("avvio", "attivo") or not nostro(pid, "ponte"):
+    if d.get("stato") not in VIVI or not nostro(pid, "ponte"):
         return
     fine = time.time() + 8
     while time.time() < fine and vivo(pid):
@@ -1432,7 +1545,7 @@ def ferma_locale() -> None:
     pid = d.get("pid")
     if os.name == "nt":
         ferma_windows(d)
-    elif d.get("stato") in ("avvio", "attivo") and isinstance(pid, int) and pid > 1:
+    elif d.get("stato") in VIVI and isinstance(pid, int) and pid > 1:
         suo = nostro(pid, "ponte") or (not vivo(pid) and gruppo_vivo(pid))
         if suo and pid != os.getpgrp():
             for segnale, giri in ((signal.SIGTERM, 40), (signal.SIGKILL, 10)):
@@ -1483,7 +1596,7 @@ def cmd_accendi(argv: list) -> int:
     file_rinnovo().write_text(str(time.time()), encoding="utf-8")
     d = leggi(file_locale())
     stesso = d.get("target") == target
-    if stesso and d.get("stato") in ("avvio", "attivo") and nostro(d.get("pid"), "ponte") and not da_cambiare(d):
+    if stesso and d.get("stato") in VIVI and nostro(d.get("pid"), "ponte") and not da_cambiare(d):
         print(json.dumps(stato_locale(), ensure_ascii=True))
         return 0
     # dopo un errore sullo stesso target si riprova solo dopo mezzo minuto: niente raffica di ssh
@@ -1536,7 +1649,7 @@ def main(argv: list) -> int:
     if argv[:1] == ["spegni"]:
         return cmd_spegni()
     if argv[:1] == ["ricevi"]:
-        return cmd_ricevi()
+        return cmd_ricevi(argv[1:] == ["prendi"])
     if argv[:1] == ["barra"]:
         return cmd_barra()
     if argv[:1] == ["ripara"]:

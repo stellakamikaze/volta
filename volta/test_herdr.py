@@ -6243,7 +6243,7 @@ fai("cambio macchina", B, 900500);
 fai("interruttore", B, 901000, true);
 fai("interruttore fermo", B, 902000, true);
 const righe = [rigaMicrofono(null), rigaMicrofono({ stato: "attivo", macchina: "Atelier", qui: "MacBook Air" }), rigaMicrofono({ stato: "avvio", macchina: "Atelier" }),
-  rigaMicrofono({ stato: "errore", macchina: "Atelier", motivo: "manca BlackHole" }), rigaMicrofono({ spento: true }), rigaMicrofono({ stato: "spento" })];
+  rigaMicrofono({ stato: "errore", macchina: "Atelier", motivo: "manca BlackHole" }), rigaMicrofono({ spento: true }), rigaMicrofono({ stato: "spento" }), rigaMicrofono({ stato: "riposo", macchina: "Atelier" })];
 console.log(JSON.stringify({ b, giro, schede, righe }));
 """
 
@@ -6294,7 +6294,8 @@ def hz63(repo: Path, casa: Path) -> str | None:
             return f"passo, la scheda servita: attesa {schede}, avuta {v['schede']}"
         righe = [None, {"testo": "Microfono: MacBook Air → Atelier"}, {"testo": "Microfono: collego Atelier…"},
                  {"testo": "Microfono: manca BlackHole (Atelier)", "avviso": True},
-                 {"testo": "Microfono: spento, le sessioni delle altre macchine sentono il loro"}, None]
+                 {"testo": "Microfono: spento, le sessioni delle altre macchine sentono il loro"}, None,
+                 {"testo": "Microfono: lo usa un'altra macchina, torna qui al primo tocco"}]
         if v["righe"] != righe:
             return f"rigaMicrofono: avuto {v['righe']}"
     # volta_microfono.py con l'audio finto: un file JSON al posto di CoreAudio. Il ricevitore gira solo sui Mac
@@ -34250,7 +34251,7 @@ VELENI = [
     ('HZ79', 'shared/volta/mods/arturo/volta_microfono.py', '        suo = nostro(pid, "ponte") or (not vivo(pid) and gruppo_vivo(pid))', '        suo = nostro(pid, "ponte")'),
     ('HZ79', 'shared/volta/mods/arturo/volta_microfono.py', '        suo = nostro(pid, "ponte") or (not vivo(pid) and gruppo_vivo(pid))', '        suo = True'),
     ('HZ79', 'shared/volta/mods/arturo/volta_microfono.py', '                    os.killpg(pid, segnale)', '                    os.kill(pid, segnale)'),
-    ('HZ79', 'shared/volta/mods/arturo/volta_microfono.py', '    if d.get("stato") in ("avvio", "attivo") and not nostro(d.get("pid"), "ponte"):', '    if d.get("stato") in ("avvio", "attivo") and not vivo(d.get("pid")):'),
+    ('HZ79', 'shared/volta/mods/arturo/volta_microfono.py', '    if d.get("stato") in VIVI and not nostro(d.get("pid"), "ponte"):', '    if d.get("stato") in VIVI and not vivo(d.get("pid")):'),
     ('HZ79', 'shared/volta/mods/arturo/volta_microfono.py', '                if not gruppo_vivo(pid):\n                    break\n    file_locale().unlink(missing_ok=True)', '                if not gruppo_vivo(pid):\n                    break\n        return\n    file_locale().unlink(missing_ok=True)'),
     ('HZ80', 'shared/volta/mods/arturo/volta_microfono.py', '    if "permission denied (publickey" in t or "host key verification failed" in t:\n        return "l\'altra macchina non accetta la chiave ssh di questa"\n', ''),
     ('HZ80', 'shared/volta/mods/arturo/volta_microfono.py', '    if "permission denied (publickey" in t or "host key verification failed" in t:', '    if "host key verification failed" in t:'),
@@ -34400,12 +34401,12 @@ VELENI = [
     ("HZ65", "shared/volta/mods/arturo/aperture.js", "    notify({ title: \"Ho riaperto la sessione\", body: \"Riprova fra qualche secondo.\", level: \"warning\" });\n", ""),
     ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "            figlio.kill()\n        rimetti(a, stato)\n", "            figlio.kill()\n"),
     ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "    if nostro(stato.get(\"pid\"), \"ricevi\"):\n        return esci(4,", "    if False:\n        return esci(4,"),
-    ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "    if not lucchetto():\n        return esci(4,", "    if False:\n        return esci(4,"),
+    ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "    if not lucchetto() and not (prendi and fai_cedere()):\n        return esci(4,", "    if False:\n        return esci(4,"),
     ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "    if not bh:\n        return esci(3, esito=\"errore\", motivo=\"manca BlackHole\")\n", "    bh = bh or a.ingressi()[0]\n"),
     ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "    if not messo or a.predefinito() != messo:\n        return False\n    uid = vero(", "    if not messo:\n        return False\n    uid = vero("),
     ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "            if not pronto:\n                break\n", "            if not pronto:\n                continue\n"),
-    ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "                    if time.time() - file_rinnovo().stat().st_mtime > SCADENZA:", "                    if time.time() - file_rinnovo().stat().st_mtime > SCADENZA * 1000:"),
-    ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "    if stesso and d.get(\"stato\") in (\"avvio\", \"attivo\") and nostro(d.get(\"pid\"), \"ponte\") and not da_cambiare(d):\n        print(json.dumps(stato_locale(), ensure_ascii=True))\n        return 0\n", ""),
+    ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "        return time.time() - file_rinnovo().stat().st_mtime > SCADENZA\n", "        return time.time() - file_rinnovo().stat().st_mtime > SCADENZA * 1000\n"),
+    ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "    if stesso and d.get(\"stato\") in VIVI and nostro(d.get(\"pid\"), \"ponte\") and not da_cambiare(d):\n        print(json.dumps(stato_locale(), ensure_ascii=True))\n        return 0\n", ""),
     ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "                elif d.get(\"esito\") == \"errore\":\n                    fermo[\"motivo\"] = d.get(\"motivo\") or \"errore sull'altra macchina\"\n", ""),
     ("HZ63", "shared/volta/mods/arturo/microfono.js", " || a[4] !== \"attach\") return null;", ") return null;"),
     ("HZ63", "shared/volta/mods/arturo/microfono.js", "if (!s || s.questa || ", "if (!s || "),

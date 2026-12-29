@@ -280,9 +280,14 @@ def banco_windows() -> list:
     return esiti
 
 
-if os.name == "nt":  # niente SIGHUP, fcntl e /bin/sh: `ricevi` e `ponte` girano solo sul Mac
-    dichiara("microfono, una parte", "il ponte del microfono c'è solo sul Mac: su Windows si provano ingressi e allineamento")
-    print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA), rossi))
+if os.name == "nt":  # il lato che riceve vuole BlackHole, fcntl e i segnali: gira solo sul Mac
+    dichiara("microfono, una parte", "`ricevi`, `barra` e l'orologio finto girano solo sul Mac: qui si provano ingressi, allineamento e il ponte di Windows")
+    WIN = banco_windows()
+    for nome, ok in WIN:
+        if not ok:
+            rossi += 1
+            print("ROSSO Windows, %s" % nome)
+    print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA) + len(WIN), rossi))
     sys.exit(1 if rossi else 0)
 
 # I tempi della barra tenuta con un orologio finto (#7898, 26/12/2026). `barra` e `ponte` girano qui dentro: il
@@ -858,5 +863,59 @@ for nome, ok in RITMO:
     if not ok:
         rossi += 1
         print("ROSSO ritmo della barra, %s" % nome)
-print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA) + 2 + 4 + len(TEMPI) + len(PONTE) + len(RITMO), rossi))
+# #7996: il microfono di là è uno, e va alla macchina toccata per ultima. Due macchine finte e un ricevitore vero,
+# ognuno con la sua cartella; l'ultimo tocco di una macchina è l'ora di un file.
+CESSIONE = []
+with tempfile.TemporaryDirectory(dir="/tmp") as d:
+    d = Path(d)
+    f_audio = d / "audio.json"
+    f_audio.write_text(json.dumps({"predefinito": "usb", "ingressi": [USB, BUCO]}), encoding="utf-8")
+    MACCHINE = {}
+    for nome, fermo in (("a", 0), ("b", 3600)):
+        (d / nome).mkdir()
+        tocco = d / (nome + ".tocco")
+        tocco.touch()
+        os.utime(tocco, (time.time() - fermo,) * 2)
+        MACCHINE[nome] = dict(os.environ, VOLTA_CACHE=str(d / nome), VOLTA_MIC_TOCCO=str(tocco), VOLTA_MIC_AUDIO=str(f_audio),
+                              VOLTA_MIC_CATTURA=json.dumps(["false"]), VOLTA_MIC_SUONA=json.dumps(["/bin/sh", "-c", "cat > /dev/null"]),
+                              VOLTA_MIC_SSH=json.dumps(["/usr/bin/env", "VOLTA_CACHE=%s" % (d / "la"), sys.executable, SCRIPT_MIC, "ricevi"]))
+
+    def di_mic(nome: str, *argv: str) -> dict:
+        r = subprocess.run([sys.executable, SCRIPT_MIC, *argv], env=MACCHINE[nome], capture_output=True, text=True, timeout=40)
+        return json.loads(r.stdout.strip().splitlines()[-1])
+
+    def sta(nome: str) -> str:
+        return m.leggi(d / nome / "microfono-locale.json").get("stato", "spento")
+
+    def ingresso_di_la() -> str:
+        return m.leggi(f_audio).get("predefinito")
+    try:
+        di_mic("a", "accendi", "la")
+        CESSIONE.append(("la macchina toccata prende il microfono", aspetta(lambda: sta("a") == "attivo") and ingresso_di_la() == "bh"))
+        di_mic("b", "accendi", "la")
+        CESSIONE.append(("una macchina che nessuno tocca non lo ruba, e aspetta", aspetta(lambda: sta("b") == "riposo") and sta("a") == "attivo"))
+        pid_b = m.leggi(d / "b/microfono-locale.json").get("pid")
+        CESSIONE.append(("accendi rinnova anche un ponte a riposo", di_mic("b", "accendi", "la").get("stato") == "riposo"
+                         and m.leggi(d / "b/microfono-locale.json").get("pid") == pid_b))
+        os.utime(d / "b.tocco")
+        CESSIONE.append(("al primo tocco il microfono passa a lei, e l'altra aspetta",
+                         aspetta(lambda: sta("b") == "attivo" and sta("a") == "riposo") and aspetta(lambda: ingresso_di_la() == "bh")))
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        s.sendto(b"1", str(d / "a/microfono.sock"))
+        s.close()
+        CESSIONE.append(("la barra tenuta lo riprende", aspetta(lambda: sta("a") == "attivo" and sta("b") == "riposo")))
+        di_mic("b", "spegni")
+        CESSIONE.append(("spegni chiude un ponte a riposo, e l'altro resta", sta("b") == "spento" and sta("a") == "attivo" and not m.vivo(pid_b)))
+        di_mic("a", "spegni")
+        CESSIONE.append(("alla fine torna l'ingresso di prima", aspetta(lambda: ingresso_di_la() == "usb") and not (d / "la/microfono.json").exists()))
+    finally:
+        for nome in MACCHINE:
+            di_mic(nome, "spegni")
+if m.ultimo_tocco() is not None and not 0 <= time.time() - m.ultimo_tocco() < 10 ** 8:
+    CESSIONE.append(("l'ultimo tocco di questo Mac non è un'ora sensata", False))
+for nome, ok in CESSIONE:
+    if not ok:
+        rossi += 1
+        print("ROSSO cessione, %s" % nome)
+print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA) + 2 + 4 + len(TEMPI) + len(PONTE) + len(RITMO) + len(CESSIONE), rossi))
 sys.exit(1 if rossi else 0)
