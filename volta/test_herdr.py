@@ -1478,6 +1478,9 @@ HZ725 un reparto si rinomina, si crea vuoto e si elimina, e la colonna passa da 
      di scrittura che rimette il nome di prima, "per macchina" che porta alla vista Sessioni.
 HZ726 il perché di una riga della scheda (#7987, 29/12/2026, con node e schedaui.js vero): con una riga sola selezionata
      compare per intero sotto l'elenco, di lato e a tutto schermo, col pulsante che apre il suo link; solo https.
+HZ727 una scheda riscritta con lo stesso id tiene le scelte e le note della persona (#7987, 29/12/2026, con node e schedaui.js
+     vero): seguono il nome della riga anche se cambia posto o se davanti c'è un'altra sessione; un nome doppio, un'azione
+     sparita, una nota già arrivata e un elenco diverso non portano niente.
 HZ660 il sì dato a un permesso non approva quello arrivato dopo nella stessa sessione (#7885, 26/12/2026, con node, Direttore,
      barra e giudice.js veri): la chiave macchina:id è la stessa. I tasti aspettano un passo, il comando porta l'impronta
      della carta e il clic si ferma per un secondo; un permesso solo, che non cambia, si approva con un tasto.
@@ -19344,8 +19347,9 @@ def hz210(repo: Path, casa: Path) -> str | None:
     # #6905: hc send rifiutato, poi --force solo se lo schermo riletto ha la casella vuota e nessun dialogo
     (mod / "forza.mjs").write_text(PROVA_FORZA, encoding="utf-8")
 
-    def forza(schermi):
-        env = dict(os.environ, HZ_APP=str(app), HZ_CASA=str(casa), HZ_HERDR=herdr, HZ_HC_READ=json.dumps({"t1": schermi}), HZ_HC_ROTTO="send")
+    def forza(schermi, finestre=herdr, rotto="send"):
+        env = dict(os.environ, HZ_APP=str(app), HZ_CASA=str(casa), HZ_HERDR=finestre, HZ_HC_READ=json.dumps({"t1": schermi, "t2": schermi}), HZ_HC_ROTTO=rotto,
+                   HZ_SHARED=json.dumps({"arturo.volta.macchine": [{"host": "qui", "macchina": "Torre", "questa": True}, {"host": "faro", "macchina": "Faro"}]}))
         r = subprocess.run([node, str(mod / "forza.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=60, env=env, cwd=str(mod))
         if r.returncode != 0:
             raise RuntimeError((r.stderr or r.stdout).strip()[-200:])
@@ -19354,12 +19358,21 @@ def hz210(repo: Path, casa: Path) -> str | None:
     try:
         dialogo = forza([SCHERMO_CASELLA, SCHERMO_BASH])
         libera = forza([SCHERMO_CASELLA, SCHERMO_CASELLA])
+        # la scheda l'ha aperta la finestra di un'altra macchina: la risposta di una persona ci entra lo stesso (29/12/2026)
+        faro = {"address": "t1", "argv": ["/usr/bin/env", "VOLTA_DA=Faro", "claude", "attach", "aaaa1111"]}
+        torre = {"address": "t2", "argv": ["claude", "attach", "aaaa1111"]}
+        altrui = forza([SCHERMO_CASELLA], json.dumps({"terminals": [faro], "panes": [{"terminal": "t1", "tab": "tb1"}]}), "")
+        prima_mia = forza([SCHERMO_CASELLA], json.dumps({"terminals": [faro, torre], "panes": [{"terminal": "t1", "tab": "tb1"}, {"terminal": "t2", "tab": "tb2"}]}), "")
     except (RuntimeError, ValueError, OSError) as e:
         return f"scriviRisposta non gira con Herdr finto: {e}"
     if ["send", "--force", "t1", "2 orario"] in dialogo["inviati"] or "dialogo di permesso" not in str(dialogo["r"].get("errore", "")):
         return f"hc send --force risponde a un dialogo di permesso comparso dopo il rifiuto (#6905): {dialogo}"
     if ["send", "--force", "t1", "2 orario"] not in libera["inviati"]:
         return f"con la casella vuota dopo il rifiuto la risposta non riprova con --force: {libera}"
+    if [x for x in altrui["inviati"] if x[0] == "send"] != [["send", "t1", "2 orario"]]:
+        return f"una scheda aperta da un'altra finestra rifiuta la risposta della persona: {altrui}"
+    if [x for x in prima_mia["inviati"] if x[0] == "send"] != [["send", "t2", "2 orario"]]:
+        return f"con una scheda di questa finestra la risposta va in quella di un'altra: {prima_mia}"
     return None
 
 
@@ -30751,6 +30764,83 @@ def hz726(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_SCHEDA_RISCRITTA = r"""
+import { G, cx, passa } from "./finto.js";
+const { Laterale } = await import("./schedaui.js");
+const scheda = (versione, righe, id = "prova", azioni = ["tieni", "via"]) => JSON.stringify({ id, versione, titolo: "Prova", colonne: [{ id: "nome", nome: "Nome" }],
+  azioni: azioni.map((a) => ({ id: a, nome: a })), righe: righe.map(([nome, scelta]) => ({ nome, scelta })) });
+const file = {};
+G.f.readTextFile = async (f) => { const t = file[/([^/]+)[.]json$/.exec(f)?.[1]]; if (!t) throw new Error("manca"); return t; };
+G.f.layout = () => ({ id: "radice", children: [{ id: "pannello", size: { px: 340 } }] });
+const davanti = async (k) => { G.shared["arturo.volta.davanti"] = k && { chiave: `qui:${k}`, sessionId: k }; await passa(2100); };
+const p = new Laterale();
+await davanti(null);
+p.init({}, cx);
+const vedi = () => [p.scheda?.versione, { ...p.scelte() }, { ...p.note.righe }, p.note.generale, p.generale.value()];
+const scegli = (n, a) => { p.sel = { righe: [n], ancora: n }; p.scegli(a, cx); };
+const out = {};
+file.aaaaaaaa = scheda("00000001", [["uno", "tieni"], ["due", "tieni"], ["tre", "tieni"], ["doppio"], ["doppio"], ["sei"]]);
+await davanti("aaaaaaaa");
+scegli(1, "via"); scegli(3, null); scegli(5, "via"); scegli(6, "via");
+p.note = { righe: { 3: "nota del tre", 5: "nota del doppio" }, generale: "" }; p.sporca = true;
+p.generale.v = "la generale"; p.generale.h.change({}, cx);   // ancora da salvare quando la scheda cambia
+// un'altra riga in cima, due spariti e uno che perde la proposta: i numeri cambiano, i nomi no
+file.aaaaaaaa = scheda("00000002", [["nuovo", "tieni"], ["tre", "tieni"], ["uno", "tieni"], ["due", "via"], ["doppio"], ["doppio"]]);
+await passa(2100);
+out.seconda = vedi();
+// riscritta mentre davanti c'è un'altra sessione
+await davanti("bbbbbbbb");
+file.aaaaaaaa = scheda("00000003", [["uno"], ["tre", "tieni"]]);
+await passa(2100);
+await davanti("aaaaaaaa");
+out.terza = vedi();
+// arrivata: le note non si ripetono, le scelte restano
+G.fatti = [];
+p.manda(cx);
+G.shared["arturo.riga.esito"] = { chiave: "qui:aaaaaaaa", quando: Date.now() + 1, testo: p.mando.testo, ok: true };
+await passa(2100);
+file.aaaaaaaa = scheda("00000004", [["tre", "tieni"], ["uno"]]);
+await passa(2100);
+out.mandata = vedi();
+// un'azione che non c'è più: vale la proposta
+file.aaaaaaaa = scheda("00000005", [["uno", "tieni"], ["tre"]], "prova", ["tieni"]);
+await passa(2100);
+out.azione = vedi();
+// un altro elenco con lo stesso id, e lo stesso nome in un'altra scheda
+p.generale.v = "di prima"; p.generale.h.change({}, cx);
+await passa(1100);
+file.aaaaaaaa = scheda("00000006", [["sette"], ["otto"]]);
+await passa(2100);
+out.altro = vedi();
+file.aaaaaaaa = scheda("00000007", [["uno"], ["tre"]], "altra");
+await passa(2100);
+out.altroId = vedi();
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz727(repo: Path, casa: Path) -> str | None:
+    """Una scheda riscritta tiene scelte e note delle righe con lo stesso nome (#7987)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_SCHEDA_RISCRITTA)
+    if d is None:
+        return motivo
+    generale = "la generale"
+    attesi = {
+        "seconda": ["00000002", {"1": "tieni", "3": "via", "4": "via"}, {"2": "nota del tre"}, generale, generale],
+        "terza": ["00000003", {"1": "via"}, {"2": "nota del tre"}, generale, generale],
+        "mandata": ["00000004", {"2": "via"}, {}, "", ""],
+        "azione": ["00000005", {"1": "tieni"}, {}, "", ""],
+        "altro": ["00000006", {}, {}, "", ""],
+        "altroId": ["00000007", {}, {}, "", ""],
+    }
+    for caso, atteso in attesi.items():
+        if d[caso] != atteso:
+            return f"scheda riscritta, {caso}: atteso {atteso}, avuto {d[caso]}"
+    return None
+
+
 PROVA_SCHEDA_MANDATA = r"""
 import { G, cx, passa, testi, trovaId } from "./finto.js";
 const { Laterale } = await import("./schedaui.js");
@@ -32364,7 +32454,7 @@ def hz717(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_PYTHON: dict = {"HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
+PROVE_PYTHON: dict = {"HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -32440,6 +32530,13 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 VELENI = [
     ('HZ723', 'shared/volta/mods/arturo/vista.js', '.text_size(g.reparto ? TESTO.etichetta : g.grande', '.text_size(g.grande'),
+    ("HZ727", "shared/volta/mods/arturo/schedaui.js", "if (altra) { this.porta(); ", "if (altra) { "),
+    ("HZ727", "shared/volta/mods/arturo/schedaui.js", "if (this.mandata) this.lascia({});", ""),
+    ("HZ727", "shared/volta/mods/arturo/scheda.js", "m.has(k) ? null : i + 1", "i + 1"),
+    ("HZ727", "shared/volta/mods/arturo/scheda.js", "if (a === null) delete scelte[m.get(k)];\n    else if", "if"),
+    ("HZ727", "shared/volta/mods/arturo/scheda.js", "else if (d.azioni.some((x) => x.id === a)) scelte", "else scelte"),
+    ("HZ727", "shared/volta/mods/arturo/scheda.js", " || !l.nomi.some((k) => m.has(k))", ""),
+    ("HZ727", "shared/volta/mods/arturo/scheda.js", "l.filter(([, n]) => scelte[n] !== p[n])", "l"),
     ("HZ726", "shared/volta/mods/arturo/scheda.js", "sel.righe.length === 1 ? d.righe", "sel.righe.length ? d.righe"),
     ("HZ726", "shared/volta/mods/arturo/scheda.js", "link: sito ? r.link : null, sito: sito ?? null", "link: r.link ?? null, sito: sito ?? null"),
     ("HZ726", "shared/volta/mods/arturo/schedaui.js", "await apriFile(perche.link);", ""),
@@ -34000,6 +34097,8 @@ VELENI = [
     ('HZ161', 'shared/volta/mods/arturo/volta_sposta.py', 'ATTESA_PACCO = vs.FASI["pacco"]', 'ATTESA_PACCO = 300'),
     ('HZ161', 'shared/volta/mods/arturo/volta_capo.py', 'ATTESA_MODELLO = FASI["modello"]', 'ATTESA_MODELLO = 300'),
     ('HZ161', 'shared/volta/mods/arturo/volta_carte.py', '        rc, out, err, py = remoto(macchina, LEGGI, [percorso], attesa=ATTESA)', '        rc, out, err, py = remoto(macchina, LEGGI, [percorso], attesa=ATTESA)\n        hc() + ["exec", "--on", macchina]'),
+    ("HZ210", "shared/volta/mods/arturo/risposte.js", "new Set([...terminaliDi(s, true), ...terminaliDi(s)])", "new Set(terminaliDi(s, true))"),
+    ("HZ210", "shared/volta/mods/arturo/risposte.js", "new Set([...terminaliDi(s, true), ...terminaliDi(s)])", "new Set(terminaliDi(s))"),
     ('HZ85', 'shared/volta/mods/arturo/risposte.js', '  for (const a of terminaliDi(s, true)) {', '  for (const a of terminaliDi(s)) {'),
     ('HZ77', 'shared/volta/mods/arturo/terminali.js', '  if (!s?.id || mie(s).length) return [];', '  if (!s?.id || schedeDi(s).length) return [];'),
     ('HZ77', 'shared/volta/mods/arturo/terminali.js', 'includes("/") && !visti.has(x.address) && (x.state', 'includes("/") && (x.state'),

@@ -1995,7 +1995,8 @@ def scenario_scheda(b: Banco) -> None:
     """S13, le schede nel pannello laterale (21/12/2026): la scheda della sessione davanti si apre da sola al posto di
     Da fare; un filtro, Seleziona tutte e un'azione; poi due righe, col clic e con la casella, e l'altra azione; Manda
     lascia l'evento nel registro; "Da fare" la mette da parte. Un clic su una riga ne mostra il perché (29/12/2026, #7987). In mezzo il tutto schermo (24/12/2026, #7805): una nota
-    sulla riga e una generale, la selezione che torna nel pannello, e il testo che la sessione riceve."""
+    sulla riga e una generale, la selezione che torna nel pannello, e il testo che la sessione riceve. Alla fine la scheda
+    si riscrive con una riga in più, e le scelte seguono il nome (29/12/2026, #7987)."""
     ricevuto = Path(b.c["cartella"]) / "scheda-ricevuto.txt"
     togli_gruppo(b.c, GRUPPO)   # se no nel giro intero la sessione nuova è in fondo alla colonna, fuori vista
     ora = time.time()
@@ -2128,6 +2129,15 @@ def scenario_scheda(b: Banco) -> None:
         if pezzo not in arrivato():
             raise Errore("S13: nel messaggio alla sessione manca %s: %s" % (pezzo, arrivato()))
     b.scatto("mandata")
+    # riscritta con una riga in più in cima: le scelte seguono il nome, le note già arrivate non tornano (#7987)
+    b.aspetta(lambda: ((shared_di(b.c, "arturo.scheda.lascito") or {}).get("%s|prova" % SCHEDA_SID) or {}).get("note") == [], "le note mandate fuori dal lascito")
+    scrivi_json(cartella / ("%s.json" % SCHEDA_SID), {**SCHEDA, "versione": "14141414", "righe": [{"nome": "Gioco nuovo", "gb": 1, "tipo": "setup"}] + SCHEDA["righe"]})
+    nuove = lambda: (shared_di(b.c, "arturo.scheda.scelte") or {}).get("%s|prova@14141414" % SCHEDA_SID) or {}
+    attese = {**{str(n): "tieni" for n in range(5, 42, 4)}, "2": "cancella", "4": "cancella"}
+    b.aspetta(lambda: nuove() == attese, "le scelte sulla scheda riscritta, vedo %s" % nuove())
+    b.c_e("scheda-titolo")
+    time.sleep(1)
+    b.scatto("riscritta")
     b.clic("scheda-dafare")
     b.c_e("scheda-riapri", "todo-titolo")
     b.non_c_e("scheda-titolo")
@@ -2867,6 +2877,7 @@ VELENI = (
     ("s13", "scheda.js", "sel.righe.length === 1 ? d.righe", "sel.righe.length > 9 ? d.righe", "a schermo: scheda-perche"),
     ("s13", "schedaui.js", ".when(conPerche && this.notaDi === null, ", ".when(false, ", "S13: col perché l'elenco passa"),
     ("s13", "schedaui.js", "largo() { return this.larga; }", "largo() { return 560; }", "a tutto schermo, vedo"),
+    ("s13", "schedaui.js", "if (altra) { this.porta(); ", "if (altra) { ", "le scelte sulla scheda riscritta"),
     ("s13", "schedaui.js", "    this.azzera(da);\n", "", "il filtro del tutto schermo nel pannello"),
     ("s13", "schedaui.js", "run(comandoRiga(this.di.chiave, testo, TESTO_SCHEDA_MAX));", "run(comandoRiga(this.di.chiave, testo));", "il messaggio intero nella sessione"),
     ("s13", "barra.js", '    else if (c === "scheda-uso") registra("scheda", arg);\n', "", "l'evento della scheda mandata"),

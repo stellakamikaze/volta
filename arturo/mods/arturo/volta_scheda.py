@@ -15,6 +15,7 @@ FILE.json:
 La prima colonna è il nome e prende lo spazio che resta. "scelta" (facoltativa) è l'azione che Claude propone.
 "perche" e "link" (facoltativi, solo https) spiegano la riga: il pannello li mostra sotto l'elenco quando la persona la
 clicca. Per un elenco di proposte ogni riga vuole il suo perché, al più 300 caratteri.
+Se l'elenco cambia, `apri` di nuovo con lo stesso id: le righe con lo stesso nome tengono scelta e nota della persona.
 
 La finestra della persona può stare su un'altra macchina: la scheda va in ~/.cache/volta-schede/<sessione>.json
 qui e su ogni macchina collegata di Herdr, e il mod la legge per la sessione davanti (schedaui.js). Una copia per
