@@ -21616,7 +21616,7 @@ def hz238(repo: Path, casa: Path) -> str | None:
     for metodo in ("  lavoro(item) {", "  parola(item) {"):
         if metodo not in todo or "spazio(" in corpo(todo, metodo):
             return f"todo.js: {metodo.strip()} chiama spazio() per ogni riga"
-    disegno = corpo(todo, "  render() {")
+    disegno = corpo(todo, "  render(_cx, sotto = false) {")
     if disegno.count('shared("arturo.progetti")') != 1 or "this.spazioDisegno = " not in disegno:
         return "todo.js: render() non legge progetti e spazio una volta sola"
     if "spazioOvunque(this.progetto, progetti)" not in disegno:
@@ -31247,6 +31247,8 @@ const S = JSON.stringify({ id: "prova", versione: "12345678", titolo: "Prova", c
 G.f.readTextFile = async (f) => { if (!f.includes("volta-schede")) return null; return S; };
 G.f.layout = () => ({ id: "radice", children: [{ id: "pannello", size: { px: 340 } }] });
 let vaBene = true;
+const avvisi = [];
+G.f.notify = (n) => { avvisi.push(n.title); };
 G.f.exec = async (_c, a) => { if (!a.includes("rispondi")) return { code: 1, stdout: "", stderr: "" }; await cx.sleep(2000); return vaBene ? { code: 0, stdout: JSON.stringify({ ok: true }) } : { code: 1, stdout: JSON.stringify({ errore: "la macchina è spenta" }) }; };
 const s = { id: "aaaa1111", sessionId: "aaaa1111-s", host: "qui", macchina: "Questa", questa: true, nome: "Giro", stato: "ferma", tipo: "background", attach: ["claude", "attach", "aaaa1111"] };
 const volta = Object.assign(Object.create(Volta.prototype), { dati: { sessioni: [s], macchine: [] }, faccio: {}, codaSposta: {}, aggiornaCoda() {}, premi() {} });
@@ -31277,6 +31279,7 @@ vaBene = true;
 manda();
 out.riprovo = bottone();
 await passa(4000);
+out.avvisi = avvisi.filter((x) => x.startsWith("Risposta a"));
 out.arrivata = [bottone(), testi(vedi()).join(" | ").includes("Non è arrivata")];
 await passa(4000);
 manda();
@@ -31319,6 +31322,8 @@ def hz693(repo: Path, casa: Path) -> str | None:
         return f"Manda subito dopo il tutto schermo perde il suo esito: {d['dopoPiena']!r}"
     if d["muta"] != "Mando…" or d["scaduta"] != ["Riprova · 2 scelte", True]:
         return f"senza risposta la scheda resta su Mando per sempre, o si dà per mandata: {d['muta']!r}, {d['scaduta']}"
+    if d["avvisi"]:
+        return f"arrivato il messaggio, un avviso copre Manda: {d['avvisi']}"
     return None
 
 
@@ -32926,6 +32931,7 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ("HZ693", "shared/volta/mods/arturo/giudice.js", "if (r?.ok && riga && daScheda(testo)) return;", ""),
     ("HZ731", "shared/volta/mods/arturo/volta_scheda.py", '[-ALTRE_MAX:] + [', ' + ['),
     ("HZ731", "shared/volta/mods/arturo/volta_scheda.py", 'or not (v or campo == "azioni")', 'or not v'),
     ("HZ731", "shared/volta/mods/arturo/volta_scheda.py", '            if len(resto) == len(liste):', '            if False:'),

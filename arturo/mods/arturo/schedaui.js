@@ -474,7 +474,7 @@ export class Laterale {
       .child(Input.new(stato).flex_1().h_full().text_size(TESTO.etichetta).text_color(t.foreground));
   }
 
-  apriLink(perche) { return (_e, cx) => { cx.spawn(async () => { await apriFile(perche.link); }); }; }
+  versoLink(perche) { return (_e, cx) => { cx.spawn(async () => { await apriFile(perche.link); }); }; }
 
   // Una riga che si apre sul posto: chiusa mostra il commento sotto il nome, aperta il perché, il campo e le azioni.
   rigaPosto(t, { n, r }, { sel, scelte, idee, semplice }) {
@@ -495,7 +495,7 @@ export class Laterale {
           .child(a?.nome ?? (idea ? `${idea.nome}?` : "")))))
       .when(su, (el) => el.child(v_flex().px(SPAZIO.m).pb(SPAZIO.m + 2).gap(SPAZIO.m)
         .when(Boolean(perche?.perche), (x) => x.child(div().id("scheda-perche").whitespace_normal().text_size(TESTO.corpo).text_color(t.foreground).child(perche.perche)))
-        .when(Boolean(perche?.link), (x) => x.child(h_flex().child(this.bottone(t, "scheda-link", `Apri ${perche.sito}`, this.apriLink(perche)))))
+        .when(Boolean(perche?.link), (x) => x.child(h_flex().child(this.bottone(t, "scheda-link", `Apri ${perche.sito}`, this.versoLink(perche)))))
         .child(this.campoTesto(t, "scheda-nota", this.campo))
         .when(d.azioni.length > 0, (x) => x.child(h_flex().flex_wrap().gap(SPAZIO.s + 2).children(d.azioni.map((z) => this.bottone(t, `scheda-a-${z.id}`, z.nome,
           (_e, cx) => this.scegli(scelte[n] === z.id ? null : z.id, cx), { pieno: scelte[n] === z.id, attenzione: z.tono === "attenzione" })))))));
@@ -615,7 +615,7 @@ export class Laterale {
           .child(scelta.quante ? `${scelta.quante === 1 ? d.righe[this.sel.righe[0] - 1]?.[d.colonne[0].id] : `${scelta.quante} selezionate`}${scelta.somma ? ` · ${scelta.somma}` : ""}${nascoste ? ` · ${nascoste} fuori dai filtri` : ""}`
             : conPerche ? "Clicca una riga per leggere il perché e lasciare un commento."
             : "Seleziona le righe: Shift per un intervallo, Cmd o Ctrl per aggiungerne. Con una sola puoi lasciare un commento."))
-         .when(!posto && Boolean(perche?.link), (x) => x.child(this.bottone(t, `scheda-${pre}link`, `Apri ${perche.sito}`, this.apriLink(perche))))))
+         .when(!posto && Boolean(perche?.link), (x) => x.child(this.bottone(t, `scheda-${pre}link`, `Apri ${perche.sito}`, this.versoLink(perche))))))
         .when(!posto && alto > 0, (el) => el.child(div().id(`scheda-${pre}posto`).h(alto).max_w(PERCHE_LARGO).overflow_y_scroll()
           .when(Boolean(perche?.perche), (x) => x.child(div().id(`scheda-${pre}perche`).whitespace_normal().text_size(TESTO.etichetta).text_color(t.foreground).child(perche.perche)))))
         .when(!posto && this.notaDi !== null, (el) => el.child(this.campoTesto(t, `scheda-${pre}nota`, this.campo)))

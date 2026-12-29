@@ -157,7 +157,7 @@ export class Nuovo {
     const testo = this.input.value();
     cx.spawn(async (cx) => {
       const ok = await scrivi(a.argv, a.esito, testo, (frase) => { this.gemello = frase; },
-        // lo dice il pannello, dove il todo compare: l'avviso copriva "Manda ad Arturo" (Federico, 29/12/2026, #7990)
+        // lo dice il pannello, dove il todo compare: l'avviso copriva "Manda ad Arturo" (29/12/2026, #7990)
         () => setShared("arturo.todo.nuovo", { titolo: testo.replace(/\s+/g, " ").trim(), quando: Date.now() }));
       this.inCorso = false;
       if (ok) this.chiudi();

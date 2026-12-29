@@ -170,6 +170,8 @@ export const TESTO_SCHEDA_MAX = 3000;
 // Il messaggio che arriva alla sessione. I nomi delle righe scelte non ci stanno (la casella ha un tetto): i numeri si
 // leggono con `volta_scheda.py nomi`, che rifiuta una versione diversa della scheda. Le note ci sono per intero, col nome
 // della loro riga. `mie`: le righe aggiunte dalla persona, che non contano come scelte. Vuoto se non c'è niente di suo.
+// Un testo scritto qui sotto: il pannello dice da sé che è arrivato, e un avviso coprirebbe "Manda ad Arturo" (#7990).
+export const daScheda = (testo) => /^(Scelte|Note) dalla scheda "/.test(testo);
 export function messaggio(d, scelte, note = {}, mie = []) {
   const c = conti(d, scelte).filter((a) => a.quante);
   const righe = Object.entries(note.righe ?? {}).map(([n, t]) => `riga ${n}, ${corto(riga(d.righe[n - 1]?.[d.colonne[0].id]))}: "${riga(t)}"`);
