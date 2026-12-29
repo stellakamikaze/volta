@@ -2850,7 +2850,7 @@ def scenario_liste(b: Banco) -> None:
     if len(messi) != 3 or any(a[a.index("--progetto") + 1] != VINCITORE for a in messi):
         raise Errore("S23: Arturo ha ricevuto %s" % messi)
     b.scatto("todo")
-    mio = todo_in_vista(b)[0]
+    mio = next(r for r in todo_in_vista(b) if not b.visibile("tb-%s" % r))   # S14 ne lascia uno scelto
     b.clic("tt-%s" % mio)
     b.c_e("tb-%s" % mio)
 
@@ -2877,6 +2877,7 @@ def scenario_liste(b: Banco) -> None:
     b.non_c_e("nuovo")
     b.clic("scheda-riapri")
     b.c_e("scheda-titolo", "scheda-perche", "scheda-nota")
+    b.non_c_e("toast")   # per 4 secondi gli avvisi "Aggiunto" coprono Manda
     b.scatto("idee-di-nuovo")
     b.clic("scheda-manda")
     arrivato = lambda: ricevuto.read_text(encoding="utf-8", errors="replace") if ricevuto.exists() else ""
