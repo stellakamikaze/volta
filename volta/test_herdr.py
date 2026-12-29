@@ -1476,6 +1476,8 @@ HZ724 un progetto si trascina nella colonna (#7946, 28/12/2026, con node): la li
 HZ725 un reparto si rinomina, si crea vuoto e si elimina, e la colonna passa da Reparti a Sessioni (#7957, 28/12/2026, con node):
      matita, dialogo e menu veri, un nome già preso che non passa, reparti.json che si riscrive da quello di adesso, un errore
      di scrittura che rimette il nome di prima, "per macchina" che porta alla vista Sessioni.
+HZ726 il perché di una riga della scheda (#7987, 29/12/2026, con node e schedaui.js vero): con una riga sola selezionata
+     compare per intero sotto l'elenco, di lato e a tutto schermo, col pulsante che apre il suo link; solo https.
 HZ660 il sì dato a un permesso non approva quello arrivato dopo nella stessa sessione (#7885, 26/12/2026, con node, Direttore,
      barra e giudice.js veri): la chiave macchina:id è la stessa. I tasti aspettano un passo, il comando porta l'impronta
      della carta e il clic si ferma per un secondo; un permesso solo, che non cambia, si approva con un tasto.
@@ -25864,7 +25866,7 @@ def hz360(repo: Path, casa: Path) -> str | None:
     scheda = {"id": "prova", "titolo": "Prova", "colonne": [{"id": "nome", "nome": "Nome"},
               {"id": "gb", "nome": "GB", "tipo": "numero", "somma": True, "unita": "GB"}, {"id": "tipo", "nome": "Tipo", "filtro": True}],
               "azioni": [{"id": "tieni", "nome": "Tieni"}, {"id": "via", "nome": "Cancella"}],
-              "righe": [{"nome": "zeta", "gb": 2, "tipo": "setup"}, {"nome": "Perù", "gb": 10.5, "tipo": "steam", "scelta": "via"},
+              "righe": [{"nome": "zeta", "gb": 2, "tipo": "setup"}, {"nome": "Perù", "gb": 10.5, "tipo": "steam", "scelta": "via", "perche": "Mai aperto dal 2024.", "link": "https://esempio.it/peru"},
                         {"nome": "alfa", "tipo": "setup"}, {"nome": "beta", "gb": 3, "tipo": "steam"}]}
     # hc finto: una macchina collegata e una che dorme; hc exec gira qui, con un'altra HOME
     la = casa / "la"
@@ -25902,6 +25904,9 @@ def hz360(repo: Path, casa: Path) -> str | None:
         if cli("nomi", *a).returncode != 1:
             return f"nomi accetta {a}"
     storte = ({"id": "../x"}, {"titolo": ""}, {"righe": []}, {"righe": [{"nome": "a", "gb": "3"}]}, {"righe": [{"nome": "a", "scelta": "boh"}]},
+              {"righe": [{"nome": "a", "perche": "x" * 301}]}, {"righe": [{"nome": "a", "perche": 3}]}, {"righe": [{"nome": "a", "perche": " "}]},
+              *({"righe": [{"nome": "a", "link": x}]} for x in ("http://esempio.it", "file:///Applications", "https://", "https://esempio.it/a b", 3)),
+              *({"colonne": [scheda["colonne"][0], {"id": x, "nome": "N"}]} for x in ("perche", "link", "scelta")),
               {"righe": [{"gb": 3}]}, {"azioni": [{"id": "nessuna", "nome": "N"}]}, {"colonne": scheda["colonne"][:1] * 2})
     for x in storte:
         if cli("apri", str(file), d={**scheda, **x}).returncode != 1:
@@ -30689,6 +30694,63 @@ def hz692(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_SCHEDA_PERCHE = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Laterale, SchedaPiena } = await import("./schedaui.js");
+const S = JSON.stringify({ id: "prova", versione: "12345678", titolo: "Prova", colonne: [{ id: "nome", nome: "Nome" }], azioni: [{ id: "si", nome: "Sì" }],
+  righe: [{ nome: "uno", perche: "Costa poco e si prova in un giorno.", link: "https://esempio.it/uno?a=1" }, { nome: "due", perche: "Il secondo motivo." }, { nome: "tre" }, { nome: "quattro", perche: "Il quarto.", link: "file:///Applications" }] });
+G.f.readTextFile = async (f) => { if (!f.includes("volta-schede")) return null; return S; };
+G.f.layout = () => ({ id: "radice", children: [{ id: "pannello", size: { px: 340 } }] });
+const aperti = [];
+G.f.exec = async (c, a) => { aperti.push([c, ...a]); return { code: 0, stdout: "", stderr: "" }; };
+G.shared["arturo.volta.davanti"] = { chiave: "qui:aaaa1111", sessionId: "aaaa1111-s" };
+const out = {};
+const guarda = async (p, pre) => {
+  const vedi = () => p.render(cx);
+  const pezzo = (id) => { const e = trovaId(vedi(), `scheda-${pre}${id}`); return e ? testi(e).join("") : null; };
+  const con = (...righe) => { p.sel = { righe, ancora: righe[0] ?? null }; p.punta(); return [pezzo("perche"), pezzo("link")]; };
+  const r = { cerca: Boolean(trovaId(vedi(), `scheda-${pre}cerca`)), guida: pezzo("selezione"), niente: con(), una: con(1), due: con(2), senza: con(3), file: con(4), piu: con(1, 2) };
+  con(1);
+  aperti.length = 0;
+  trovaId(vedi(), `scheda-${pre}link`).__x.su.on_click({}, cx);
+  await passa(50);
+  r.aperto = aperti.map((x) => x.at(-1));
+  return r;
+};
+const p = new Laterale();
+p.init({}, cx);
+await passa(1200);
+out.lato = await guarda(p, "");
+G.f.props = () => ({ di: { chiave: "qui:aaaa1111", sessionId: "aaaa1111-s" }, da: null });
+const g = new SchedaPiena();
+g.init({}, cx);
+await passa(1200);
+out.piena = await guarda(g, "piena-");
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz726(repo: Path, casa: Path) -> str | None:
+    """Il perché e il link di una riga sotto l'elenco, di lato e a tutto schermo (#7987)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_SCHEDA_PERCHE)
+    if d is None:
+        return motivo
+    uno = ["Costa poco e si prova in un giorno.", "Apri esempio.it"]
+    atteso = {"niente": [None, None], "una": uno, "due": ["Il secondo motivo.", None], "senza": [None, None],
+              "file": ["Il quarto.", None], "piu": [None, None], "aperto": ["https://esempio.it/uno?a=1"]}
+    for dove in ("lato", "piena"):
+        if "Clicca una riga per leggere il perché" not in (d[dove]["guida"] or ""):
+            return f"{dove}: la scheda non dice che un clic mostra il perché: {d[dove]['guida']}"
+        if d[dove]["cerca"]:
+            return f"{dove}: quattro righe si vedono tutte, e la casella Cerca toglie posto all'elenco"
+        for k, x in atteso.items():
+            if d[dove][k] != x:
+                return f"{dove}, {k}: atteso {x}, avuto {d[dove][k]}"
+    return None
+
+
 PROVA_SCHEDA_MANDATA = r"""
 import { G, cx, passa, testi, trovaId } from "./finto.js";
 const { Laterale } = await import("./schedaui.js");
@@ -32302,7 +32364,7 @@ def hz717(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_PYTHON: dict = {"HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
+PROVE_PYTHON: dict = {"HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -32378,6 +32440,14 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 VELENI = [
     ('HZ723', 'shared/volta/mods/arturo/vista.js', '.text_size(g.reparto ? TESTO.etichetta : g.grande', '.text_size(g.grande'),
+    ("HZ726", "shared/volta/mods/arturo/scheda.js", "sel.righe.length === 1 ? d.righe", "sel.righe.length ? d.righe"),
+    ("HZ726", "shared/volta/mods/arturo/scheda.js", "link: sito ? r.link : null, sito: sito ?? null", "link: r.link ?? null, sito: sito ?? null"),
+    ("HZ726", "shared/volta/mods/arturo/schedaui.js", "await apriFile(perche.link);", ""),
+    ("HZ726", "shared/volta/mods/arturo/schedaui.js", "d.righe.length > CERCA_DA || ", "true || "),
+    ("HZ726", "shared/volta/mods/arturo/schedaui.js", ".when(Boolean(perche?.perche), ", ".when(!this.piena && Boolean(perche?.perche), "),
+    ("HZ360", "shared/volta/mods/arturo/volta_scheda.py", "or len(p) > PERCHE_MAX", ""),
+    ("HZ360", "shared/volta/mods/arturo/volta_scheda.py", 'if r.get("link") is not None and not', 'if False and not'),
+    ("HZ360", "shared/volta/mods/arturo/volta_scheda.py", '        if c["id"] in RISERVATE:', '        if c["id"] == "scelta":'),
     ('HZ720', 'shared/volta/mods/arturo/reparti.js', '  if (omonima) return omonima.id;\n', ''),
     ('HZ725', 'shared/volta/mods/arturo/reparti.js', 'for (let n = 2; o.nuovi.includes(id); n++)', 'for (let n = 2; false; n++)'),
     ('HZ725', 'shared/volta/mods/arturo/reparti.js', 'if (!r.voci.length && !r.mio) continue;', 'if (!r.voci.length) continue;'),

@@ -510,7 +510,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   generale sta sopra il pulsante. Le note arrivano per intero nel messaggio, al più `TESTO_SCHEDA_MAX` caratteri: oltre,
   il pulsante si spegne e dice di accorciarle. `TESTO_RISPOSTA_MAX` di `volta_sonda.py` ripete quel tetto per una
   sessione in background; con 400, com'era, si perdevano anche le note della checklist.
-  Il disegno sta in `schedaui.js`, i calcoli in `scheda.js`. Evento d'uso `scheda` (aperta, mandata). Banco HZ360,
+  Il perché di ogni riga (29/12/2026, #7987): `perche` (al più 300 caratteri) e `link` (solo https, perché va a `open`)
+  stanno nella riga e non in una colonna, che nel pannello stretto schiaccerebbe i nomi. Un clic sulla riga li mostra
+  sotto l'elenco, di lato e a tutto schermo. Una scheda col perché tiene da subito quel posto: `uniform_list` non si fa
+  scorrere da codice, e un elenco che si accorcia al clic nasconde la riga appena cliccata. Fino a 12 righe la casella
+  Cerca non c'è.
+  Il disegno sta in `schedaui.js`, i calcoli in `scheda.js`. Evento d'uso `scheda` (aperta, mandata). Banco HZ360, HZ726,
   scenario S13. Volta non ha un componente web: una pagina HTML nel pannello chiederebbe una patch al core.
 - Lavoraci con un piano (24/12/2026, da rivedere il 24/1/2027): nel pannello Da fare un clic sulla riga sceglie il todo, e
   con una scelta compare in fondo il pulsante. I todo scelti passano in corso e nasce una sessione nuova, una per

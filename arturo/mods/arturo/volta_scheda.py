@@ -10,8 +10,11 @@ FILE.json:
                {"id": "gb", "nome": "GB", "tipo": "numero", "somma": true, "unita": "GB", "largo": 56},
                {"id": "tipo", "nome": "Tipo", "filtro": true, "largo": 84}],
    "azioni": [{"id": "tieni", "nome": "Tieni"}, {"id": "cancella", "nome": "Cancella", "tono": "attenzione"}],
-   "righe": [{"nome": "Indika", "gb": 48.6, "tipo": "setup", "scelta": "tieni"}]}
+   "righe": [{"nome": "Indika", "gb": 48.6, "tipo": "setup", "scelta": "tieni",
+              "perche": "Finito a metà, e il salvataggio c'è ancora.", "link": "https://…"}]}
 La prima colonna è il nome e prende lo spazio che resta. "scelta" (facoltativa) è l'azione che Claude propone.
+"perche" e "link" (facoltativi, solo https) spiegano la riga: il pannello li mostra sotto l'elenco quando la persona la
+clicca. Per un elenco di proposte ogni riga vuole il suo perché, al più 300 caratteri.
 
 La finestra della persona può stare su un'altra macchina: la scheda va in ~/.cache/volta-schede/<sessione>.json
 qui e su ogni macchina collegata di Herdr, e il mod la legge per la sessione davanti (schedaui.js). Una copia per
@@ -35,6 +38,9 @@ ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}\Z")
 SESSIONE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z-]{7,63}\Z")
 RIGHE_MAX = 2000
 AZIONI_MAX = 5
+PERCHE_MAX = 300   # cinque righe nel pannello di lato: di più toglie posto all'elenco
+LINK = re.compile(r"^https://[^\s\"'<>\\]{3,2000}\Z")   # come LINK di scheda.js, che non apre altro
+RISERVATE = {"scelta": "all'azione proposta", "perche": "al perché della riga", "link": "al link della riga"}
 ATTESA_MACCHINA = FASI["chiamata_note"]  # come una chiamata delle note: un file piccolo su un'altra macchina
 
 # Di là: scrive (testo su stdin) o toglie la scheda della sessione argv[1]. Il JSON arriva in ASCII.
@@ -79,8 +85,9 @@ def controlla(d):
         ids = [x.get("id") for x in d[campo]]
         if not all(ID.match(str(i or "")) for i in ids) or len(set(ids)) != len(ids) or not all(x.get("nome") for x in d[campo]):
             raise Errore("%s: ognuna vuole un id suo (minuscole, cifre, trattini) e un nome" % campo)
-    if any(c["id"] == "scelta" for c in d["colonne"]):
-        raise Errore('colonne: "scelta" è riservato all\'azione proposta')
+    for c in d["colonne"]:
+        if c["id"] in RISERVATE:
+            raise Errore('colonne: "%s" è riservato %s' % (c["id"], RISERVATE[c["id"]]))
     if any(a["id"] == "nessuna" for a in d["azioni"]):
         raise Errore('azioni: "nessuna" è riservato alle righe senza scelta')
     azioni = {a["id"] for a in d["azioni"]}
@@ -94,6 +101,11 @@ def controlla(d):
                 raise Errore("riga %d: %s deve essere un %s" % (n, c["id"], "numero" if c.get("tipo") == "numero" else "testo"))
         if r.get("scelta") is not None and r["scelta"] not in azioni:
             raise Errore("riga %d: la scelta %r non è fra le azioni" % (n, r["scelta"]))
+        p = r.get("perche")
+        if p is not None and (not isinstance(p, str) or not p.strip() or len(p) > PERCHE_MAX):
+            raise Errore("riga %d: perche è un testo, al più %d caratteri" % (n, PERCHE_MAX))
+        if r.get("link") is not None and not (isinstance(r["link"], str) and LINK.match(r["link"])):
+            raise Errore("riga %d: link è un indirizzo https" % n)
     pulita = {k: d[k] for k in ("id", "titolo", "sotto", "colonne", "azioni", "righe") if d.get(k) is not None}
     pulita["versione"] = hashlib.sha256(json.dumps(pulita, sort_keys=True).encode()).hexdigest()[:8]
     return pulita

@@ -3,7 +3,7 @@
 // disegno sta in schedaui.js, il file lo scrive volta_scheda.py (che lo controlla: qui si rilegge e basta).
 //
 // { id, versione, titolo, sotto, colonne: [{ id, nome, tipo: "testo"|"numero", largo, filtro, somma, unita }],
-//   azioni: [{ id, nome, tono }], righe: [{ <colonna>: valore, scelta? }] }
+//   azioni: [{ id, nome, tono }], righe: [{ <colonna>: valore, scelta?, perche?, link? }] }
 // Una riga si nomina col suo numero `n`, da 1, nell'ordine del file: ordinare e filtrare non lo cambiano.
 
 export function leggiScheda(testo) {
@@ -67,6 +67,19 @@ export function suCasella(premuto, largo, bordo) {
   const x = premuto?.local_position?.x, w = premuto?.bounds?.width;
   return x != null && x < bordo * (w > 0 && largo > 0 ? w / largo : 1);
 }
+
+// Il perché e il link di una riga (29/12/2026, #7987), da mostrare quando è l'unica selezionata; null se non ne ha.
+// Il link va a `open`, che lancia anche un file o un'app: passa solo un indirizzo https, come LINK di volta_scheda.py.
+const LINK = /^https:\/\/([^\s"'<>\\/?#]+)[^\s"'<>\\]*$/;
+export function spiega(d, sel) {
+  const r = sel.righe.length === 1 ? d.righe[sel.righe[0] - 1] : null;
+  const perche = String(r?.perche ?? "").trim(), sito = LINK.exec(r?.link ?? "")?.[1];
+  return perche || sito ? { perche, link: sito ? r.link : null, sito: sito ?? null } : null;
+}
+export const spiegata = (d) => d.righe.some((r) => r.perche || r.link);
+// Le righe di testo del perché più lungo, a `lettere` per riga: il pannello tiene quel posto da subito, così l'elenco
+// non si accorcia sotto il puntatore a ogni clic.
+export const righePerche = (d, lettere) => Math.ceil(Math.max(0, ...d.righe.map((r) => String(r.perche ?? "").length)) / lettere);
 
 // L'azione sulle righe selezionate; `azione` null toglie la scelta.
 export function segna(scelte, righe, azione) {

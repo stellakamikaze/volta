@@ -11,18 +11,23 @@
 // Stanno in shared arturo.scheda.note e partono col messaggio. "Tutto schermo" apre la stessa scheda in un dialogo
 // grande quanto la finestra (SchedaPiena): il layout non si tocca, e alla chiusura, anche con Esc, il pannello
 // riprende filtri, ordine e selezione da shared arturo.scheda.torna (ogni parte del mod ha la sua memoria).
+//
+// Il perché di una riga (29/12/2026, #7987) compare per intero sotto l'elenco quando è l'unica selezionata, col suo
+// link: una colonna di testo lungo schiaccerebbe i nomi nel pannello stretto. Una scheda col perché tiene da subito
+// il posto del testo e della nota: se no a ogni clic l'elenco si accorcia e la riga cliccata finisce fuori vista.
 
 import { div, svg, uniform_list } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, shared, setShared, run, layout, readTextFile, openOverlay, closeOverlay, props, window } from "herdr";
 import { cacheVolta } from "./config.js";
+import { apriFile } from "./dati.js";
 import { Todo } from "./todo.js";
 import { ICONA, pericolo } from "./comuni.js";
 import { comandoRiga } from "./coda-logica.js";
 import { codaMostrata, nodoLayout } from "./tessere.js";
 import { tettoDi } from "./tetti.js";
 import { SPAZIO, MARGINE, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
-import { leggiScheda, chiaveScheda, mostra, valori, numero, clic, suCasella, segna, proposte, peso, conti, messaggio, annota, quanteNote, TESTO_SCHEDA_MAX } from "./scheda.js";
+import { leggiScheda, chiaveScheda, mostra, valori, numero, clic, suCasella, spiega, spiegata, righePerche, segna, proposte, peso, conti, messaggio, annota, quanteNote, TESTO_SCHEDA_MAX } from "./scheda.js";
 
 const LARGO = 560;       // il massimo del nodo "pannello"
 const NORMALE = 340;       // la misura del nodo "pannello" in layouts/arturo.json
@@ -34,6 +39,10 @@ const RIGA = 30;
 const CASELLA = 16;
 const BORDO_CASELLA = MARGINE + SPAZIO.m + CASELLA + SPAZIO.s;  // a sinistra di qui il clic è sulla casella
 const STATO = 84;          // la colonna con l'azione scelta
+const PERCHE_RIGA = Math.ceil(TESTO.etichetta * 1.62);  // l'interlinea di serie
+const PERCHE_LARGO = 760;  // a tutto schermo una riga più lunga non si legge
+const LETTERE = { lato: 66, piena: 90 };  // quante ne stanno in una riga del perché, con un po' d'aria
+const CERCA_DA = 12;       // fin qui le righe si vedono tutte: la casella Cerca toglierebbe posto e basta
 const RICORDA = 20;        // quante schede tengono le loro scelte
 const ferma = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
 
@@ -285,7 +294,8 @@ export class Laterale {
     const tutte = visti.length > 0 && visti.every((n) => sel.has(n));
     const c = conti(d, scelte);
     const fatte = c.reduce((s, a) => s + a.quante, 0);
-    const scelta = peso(d, this.sel.righe);
+    const scelta = peso(d, this.sel.righe), perche = spiega(d, this.sel), conPerche = spiegata(d);
+    const alto = righePerche(d, this.piena ? LETTERE.piena : LETTERE.lato) * PERCHE_RIGA;
     const nascoste = this.sel.righe.filter((n) => !visti.includes(n)).length;
     const cella = (col, i) => (el) => (i === 0 ? el.flex_1().min_w(0) : el.w(col.largo ?? 84).flex_none()).truncate()
       .when(col.tipo === "numero", (x) => x.text_right());
@@ -346,9 +356,9 @@ export class Laterale {
             : [this.bottone(t, `scheda-${pre}piena`, "Tutto schermo", () => this.apriPiena()),
               this.bottone(t, `scheda-${pre}dafare`, "Da fare", (_e, cx) => { this.apri(false); cx.notify(); })]))
         .when(Boolean(d.sotto), (el) => el.child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted).child(d.sotto)))
-        .child(h_flex().h(PULSANTE.piccolo + 2).px(SPAZIO.m).gap(SPAZIO.s).items_center().rounded(RAGGIO.controllo).border_1().border_color(t.border).bg(t.background)
+        .when(d.righe.length > CERCA_DA || Boolean(v.cerca), (el) => el.child(h_flex().id(`scheda-${pre}cerca`).h(PULSANTE.piccolo + 2).px(SPAZIO.m).gap(SPAZIO.s).items_center().rounded(RAGGIO.controllo).border_1().border_color(t.border).bg(t.background)
           .child(svg(ICONA("search")).size(ICONA_MISURA.piccola).flex_none().text_color(t.dim))
-          .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.etichetta).text_color(t.foreground)))
+          .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.etichetta).text_color(t.foreground))))
         .when(filtri.length > 0, (el) => el.child(h_flex().flex_wrap().gap(SPAZIO.s).children(filtri)))
         .child(h_flex().flex_wrap().gap(SPAZIO.s).children(stati)))
       .child(h_flex().flex_none().mx(MARGINE).px(SPAZIO.m).py(SPAZIO.s).gap(SPAZIO.m).items_center().border_b(1).border_color(t.border)
@@ -365,10 +375,17 @@ export class Laterale {
             .on_item_click((k, cx) => this.premi(Number(k), cx))
           : div().p(SPAZIO.m).text_size(TESTO.corpo).text_color(t.muted).child("Nessuna riga con questi filtri.")))
       .child(v_flex().flex_none().px(MARGINE + SPAZIO.m).py(SPAZIO.l).gap(SPAZIO.m).border_t(1).border_color(t.border)
-        .child(div().id(`scheda-${pre}selezione`).whitespace_normal().text_size(TESTO.etichetta).text_color(nascoste ? t.blocked : t.muted)
+        .child(h_flex().gap(SPAZIO.m).items_center().when(conPerche, (el) => el.min_h(PULSANTE.piccolo))
+         .child(div().id(`scheda-${pre}selezione`).flex_1().min_w(0).whitespace_normal().text_size(TESTO.etichetta).text_color(nascoste ? t.blocked : t.muted)
           .child(scelta.quante ? `${scelta.quante === 1 ? d.righe[this.sel.righe[0] - 1]?.[d.colonne[0].id] : `${scelta.quante} selezionate`}${scelta.somma ? ` · ${scelta.somma}` : ""}${nascoste ? ` · ${nascoste} fuori dai filtri` : ""}`
+            : conPerche ? "Clicca una riga per leggere il perché e scriverle una nota."
             : "Seleziona le righe: Shift per un intervallo, Cmd o Ctrl per aggiungerne. Con una sola puoi scriverle una nota."))
+         .when(Boolean(perche?.link), (el) => el.child(this.bottone(t, `scheda-${pre}link`, `Apri ${perche.sito}`,
+          (_e, cx) => { cx.spawn(async () => { await apriFile(perche.link); }); }))))
+        .when(alto > 0, (el) => el.child(div().id(`scheda-${pre}posto`).h(alto).max_w(PERCHE_LARGO).overflow_y_scroll()
+          .when(Boolean(perche?.perche), (x) => x.child(div().id(`scheda-${pre}perche`).whitespace_normal().text_size(TESTO.etichetta).text_color(t.foreground).child(perche.perche)))))
         .when(this.notaDi !== null, (el) => el.child(campo(`scheda-${pre}nota`, this.campo)))
+        .when(conPerche && this.notaDi === null, (el) => el.child(div().h(PULSANTE.piccolo + 2)))
         .child(h_flex().flex_wrap().gap(SPAZIO.s)
           .children(d.azioni.map((a) => this.bottone(t, `scheda-${pre}a-${a.id}`, a.nome, (_e, cx) => this.scegli(a.id, cx), { spento: !scelta.quante, attenzione: a.tono === "attenzione" })))
           .child(this.bottone(t, `scheda-${pre}a-nessuna`, "Togli scelta", (_e, cx) => this.scegli(null, cx), { spento: !scelta.quante })))
