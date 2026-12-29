@@ -41,7 +41,7 @@ const BORDO_CASELLA = MARGINE + SPAZIO.m + CASELLA + SPAZIO.s;  // a sinistra di
 const STATO = 84;          // la colonna con l'azione scelta
 const PERCHE_RIGA = Math.ceil(TESTO.etichetta * 1.62);  // l'interlinea di serie
 const PERCHE_LARGO = 760;  // a tutto schermo una riga più lunga non si legge
-const LETTERE = { lato: 66, piena: 90 };  // quante ne stanno in una riga del perché, con un po' d'aria
+const LETTERE = { lato: 80, piena: 100 };  // quante ne stanno in una riga del perché, con un po' d'aria
 const CERCA_DA = 12;       // fin qui le righe si vedono tutte: la casella Cerca toglierebbe posto e basta
 const RICORDA = 20;        // quante schede tengono le loro scelte
 const ferma = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
