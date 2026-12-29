@@ -1975,6 +1975,8 @@ SCHEDA = {"id": "prova", "titolo": "Scheda di prova", "sotto": "Quaranta righe f
                       {"id": "tipo", "nome": "Tipo", "filtro": True, "largo": 72}],
           "azioni": [{"id": "tieni", "nome": "Tieni"}, {"id": "cancella", "nome": "Cancella", "tono": "attenzione"}],
           "righe": [{"nome": "Gioco %02d" % n, "gb": n / 2, "tipo": "setup" if n % 4 else "portable"} for n in range(1, 41)]}
+# La riga 5 ha il perché più lungo che volta_scheda.py accetta, e un link: si deve leggere tutto, fino a "fine".
+SCHEDA["righe"][4].update(link="https://esempio.it/gioco-05", perche=("Il salvataggio è di marzo e la storia era quasi finita. " * 6)[:295].rstrip() + " fine")
 # La sessione finta di S13: mostra la casella vuota di Claude Code e scrive in un file quello che riceve (raw, perché
 # una riga del terminale si ferma a 1024 caratteri).
 SCHEDA_AGENTE = ("printf '\\033]7501;state=working:app=claude-code\\033\\\\'; echo 'sessione finta, attach %s'; "
@@ -1992,7 +1994,7 @@ def shared_di(c: dict, chiave: str):
 def scenario_scheda(b: Banco) -> None:
     """S13, le schede nel pannello laterale (21/12/2026): la scheda della sessione davanti si apre da sola al posto di
     Da fare; un filtro, Seleziona tutte e un'azione; poi due righe, col clic e con la casella, e l'altra azione; Manda
-    lascia l'evento nel registro; "Da fare" la mette da parte. In mezzo il tutto schermo (24/12/2026, #7805): una nota
+    lascia l'evento nel registro; "Da fare" la mette da parte. Un clic su una riga ne mostra il perché (29/12/2026, #7987). In mezzo il tutto schermo (24/12/2026, #7805): una nota
     sulla riga e una generale, la selezione che torna nel pannello, e il testo che la sessione riceve."""
     ricevuto = Path(b.c["cartella"]) / "scheda-ricevuto.txt"
     togli_gruppo(b.c, GRUPPO)   # se no nel giro intero la sessione nuova è in fondo alla colonna, fuori vista
@@ -2049,7 +2051,29 @@ def scenario_scheda(b: Banco) -> None:
     b.aspetta(lambda: di("cancella") == [1, 3], "Cancella sulle righe 1 e 3")
     b.scatto("scelte")
     note = lambda: (shared_di(b.c, "arturo.scheda.note") or {}).get("%s|prova@13131313" % SCHEDA_SID) or {}
+    if b.visibile("scheda-perche"):
+        raise Errore("S13: con due righe selezionate c'è il perché di una")
+    # senza ingrandimento: a finestra ingrandita, col perché più lungo, la riga 5 sta sotto il bordo dell'elenco
+    comando(b.c, ["do", "app.zoom_reset"])
+    time.sleep(2)
+    elenco = lambda: b.prova("elements", "--id", "scheda-elenco")["elements"][0]
+    e, zoom = elenco(), 1
+    due = elenco()["height"]
     riga(5, 120)
+    b.c_e("scheda-perche", "scheda-link")
+    if abs(elenco()["height"] - due) > 1:
+        raise Errore("S13: col perché l'elenco passa da %s a %s, e la riga cliccata può sparire" % (due, elenco()["height"]))
+    posto, testo = (b.prova("elements", "--id", "scheda-" + x)["elements"][0] for x in ("posto", "perche"))
+    if testo["y"] + testo["height"] > posto["y"] + posto["height"] + 1:
+        raise Errore("S13: il perché più lungo non sta nel suo posto: %s in %s" % (testo, posto))
+    # il link non si clicca: aprirebbe il browser vero della persona (lo prova HZ726)
+    b.scatto("perche")
+    for _ in range(3):
+        comando(b.c, ["do", "app.zoom_in"])
+    time.sleep(2)
+    e = elenco()
+    zoom = e["width"] / 558
+    b.scatto("perche-ingrandito")
     b.clic("scheda-nota")
     b.scrivi("la tengo solo se scende")
     b.aspetta(lambda: note().get("righe") == {"5": "la tengo solo se scende"}, "la nota della riga 5 in shared")
@@ -2071,6 +2095,7 @@ def scenario_scheda(b: Banco) -> None:
     b.aspetta(lambda: di("cancella") == [1, 3, 7, 8], "Cancella sulle righe 7 e 8 a tutto schermo, vedo %s" % di("cancella"))
     b.clic("scheda-piena-a-nessuna")
     di_piena(5, 90)
+    b.c_e("scheda-piena-perche", "scheda-piena-link")
     b.clic("scheda-piena-generale")
     b.scrivi("decido entro gennaio")
     b.clic("scheda-piena-f-tipo-1")
@@ -2839,6 +2864,8 @@ VELENI = (
     ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
     ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),
     ("s13", "schedaui.js", "if (d && !this.vistaGia(d)) this.apri(true);", "", "a schermo: scheda-titolo"),
+    ("s13", "scheda.js", "sel.righe.length === 1 ? d.righe", "sel.righe.length > 9 ? d.righe", "a schermo: scheda-perche"),
+    ("s13", "schedaui.js", ".when(conPerche && this.notaDi === null, ", ".when(false, ", "S13: col perché l'elenco passa"),
     ("s13", "schedaui.js", "largo() { return this.larga; }", "largo() { return 560; }", "a tutto schermo, vedo"),
     ("s13", "schedaui.js", "    this.azzera(da);\n", "", "il filtro del tutto schermo nel pannello"),
     ("s13", "schedaui.js", "run(comandoRiga(this.di.chiave, testo, TESTO_SCHEDA_MAX));", "run(comandoRiga(this.di.chiave, testo));", "il messaggio intero nella sessione"),
