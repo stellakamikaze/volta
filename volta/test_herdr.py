@@ -30873,7 +30873,7 @@ const frase = () => { const e = trovaId(m.render(cx), "nuovo-gemello"); return e
 const out = {};
 const prova = async (testo, c, e) => { codice = c; errore = e; m.input.v = testo; m.input.h.change?.({}, cx); const prima = frase(); m.input.h.submit({}, cx); await passa(100); return [prima, frase(), m.input.value(), chiuso, avvisi.splice(0)]; };
 out.locale = await prova("Potare 2", 4, "Non aggiunto: simile a #1 Potare, i meli, aperto: aggiungi una nota a quello, o --forza.\n  nota: arturo todo nota 1");
-out.nocodb = await prova("Potare 3", 4, "Errore: GIA' SIMILE: orto/7 (active) \"Potare i \"meli\"\" — nessun task nuovo. Aggiungi il passo a quello");
+out.database = await prova("Potare 3", 4, "Errore: GIA' SIMILE: orto/7 (active) \"Potare i \"meli\"\" — nessun task nuovo. Aggiungi il passo a quello");
 out.altra = await prova("Potare 4", 4, "un'altra forma");
 out.guasto = await prova("Potare 5", 1, "giù");
 out.bene = await prova("Annaffiare", 0, "");
@@ -30891,7 +30891,7 @@ def hz728(repo: Path, casa: Path) -> str | None:
     fine = "Se è un altro lavoro, cambia il titolo."
     attesi = {
         "locale": [None, f'C\'è già un todo quasi uguale: "Potare, i meli". {fine}', "Potare 2", 0, []],
-        "nocodb": [None, f'C\'è già un todo quasi uguale: "Potare i "meli"". {fine}', "Potare 3", 0, []],
+        "database": [None, f'C\'è già un todo quasi uguale: "Potare i "meli"". {fine}', "Potare 3", 0, []],
         "altra": [None, f"C'è già un todo quasi uguale. {fine}", "Potare 4", 0, []],
         "guasto": [None, None, "Potare 5", 0, ["Non riesco a scrivere sui todo"]],
         "bene": [None, None, "Annaffiare", 1, ["Aggiunto"]],
