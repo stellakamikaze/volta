@@ -25848,13 +25848,13 @@ def hz359(repo: Path, casa: Path) -> str | None:
 
 PROVA_SCHEDE_LATO = r"""
 import * as S from %s;
-const d = S.leggiScheda(process.argv[1]);
+const d = S.leggiListe(process.argv[1])[0];
 const n = (l) => l.map((x) => x.n);
 const m = (v, s) => n(S.mostra(d, v, s));
 const vuota = { righe: [], ancora: null }, visti = [3, 1, 2, 4];
 const una = S.clic(vuota, visti, 3), tratto = S.clic(una, visti, 2, { shift: true });
 console.log(JSON.stringify({
-  rotta: [S.leggiScheda("{"), S.leggiScheda(null), S.leggiScheda('{"id":"x"}')],
+  rotta: [S.leggiListe("{"), S.leggiListe(null), S.leggiListe('{"id":"x"}')],
   cerca: [m({ cerca: "perù" }), m({ cerca: "PERU steam" }), m({ filtri: { tipo: "setup" } }), m({ filtri: { tipo: null } }), m({ stato: "via" }, { 2: "via" }), m({ stato: "nessuna" }, { 2: "via" })],
   ordine: [m({ ordine: "gb" }), m({ ordine: "gb", giu: true }), m({ ordine: "nome" })],
   clic: [una.righe, tratto.righe, S.clic(tratto, visti, 1, { piu: true }).righe, S.clic(una, visti, 4, { piu: true }).righe,
@@ -25941,7 +25941,7 @@ def hz360(repo: Path, casa: Path) -> str | None:
         return f"scheda.js non gira: {(r.stderr or r.stdout).strip()[:300]}"
     avuto = json.loads(r.stdout.strip().splitlines()[-1])
     atteso = {
-        "rotta": [None, None, None], "cerca": [[2], [2], [1, 3], [1, 2, 3, 4], [2], [1, 3, 4]],
+        "rotta": [[], [], []], "cerca": [[2], [2], [1, 3], [1, 2, 3, 4], [2], [1, 3, 4]],
         "ordine": [[1, 4, 2, 3], [2, 4, 1, 3], [3, 4, 2, 1]],
         "clic": [[3], [3, 1, 2], [3, 2], [3, 4], [4, 3, 1], [2], [3]],
         "casella": [True, True, True, False, False, False],
@@ -30737,7 +30737,7 @@ const p = new Laterale();
 p.init({}, cx);
 await passa(1200);
 out.lato = await guarda(p, "");
-G.f.props = () => ({ di: { chiave: "qui:aaaa1111", sessionId: "aaaa1111-s" }, da: null });
+G.f.props = () => ({ di: { chiave: "qui:aaaa1111", sessionId: "aaaa1111-s" }, lista: "prova", da: null });
 const g = new SchedaPiena();
 g.init({}, cx);
 await passa(1200);
@@ -30757,7 +30757,8 @@ def hz726(repo: Path, casa: Path) -> str | None:
     atteso = {"niente": [None, None], "una": uno, "due": ["Il secondo motivo.", None], "senza": [None, None],
               "file": ["Il quarto.", None], "piu": [None, None], "aperto": ["https://esempio.it/uno?a=1"]}
     for dove in ("lato", "piena"):
-        if "Clicca una riga per leggere il perché" not in (d[dove]["guida"] or ""):
+        # di lato la riga si apre sul posto, e la guida non serve
+        if dove == "piena" and "Clicca una riga per leggere il perché" not in (d[dove]["guida"] or ""):
             return f"{dove}: la scheda non dice che un clic mostra il perché: {d[dove]['guida']}"
         if d[dove]["cerca"]:
             return f"{dove}: quattro righe si vedono tutte, e la casella Cerca toglie posto all'elenco"
@@ -30894,7 +30895,7 @@ def hz728(repo: Path, casa: Path) -> str | None:
         "database": [None, f'C\'è già un todo quasi uguale: "Potare i "meli"". {fine}', "Potare 3", 0, []],
         "altra": [None, f"C'è già un todo quasi uguale. {fine}", "Potare 4", 0, []],
         "guasto": [None, None, "Potare 5", 0, ["Non riesco a scrivere sui todo"]],
-        "bene": [None, None, "Annaffiare", 1, ["Aggiunto"]],
+        "bene": [None, None, "Annaffiare", 1, []],   # lo dice il pannello: l'avviso copriva Manda
     }
     for caso, atteso in attesi.items():
         if d[caso] != atteso:
@@ -30973,15 +30974,15 @@ def hz693(repo: Path, casa: Path) -> str | None:
         return motivo
     if d["subito"] != "Mando…" or d["riprovo"] != "Mando…":
         return f"prima della risposta la scheda dice già com'è andata: {d['subito']!r}, {d['riprovo']!r}"
-    if d["caduta"] != ["Riprova · 1", True, 1]:
+    if d["caduta"] != ["Riprova · 1 scelta", True, 1]:
         return f"un messaggio che non arriva passa per mandato, o parte due volte: {d['caduta']}"
     if d["arrivata"] != ["Mandata · Manda di nuovo", False]:
         return f"un messaggio arrivato non si dice: {d['arrivata']}"
-    if d["cambiata"] != "Manda ad Arturo · 2":
+    if d["cambiata"] != "Manda ad Arturo · 2 scelte":
         return f"le scelte cambiate dopo Manda risultano mandate: {d['cambiata']!r}"
     if d["dopoPiena"] != "Mandata · Manda di nuovo":
         return f"Manda subito dopo il tutto schermo perde il suo esito: {d['dopoPiena']!r}"
-    if d["muta"] != "Mando…" or d["scaduta"] != ["Riprova · 2", True]:
+    if d["muta"] != "Mando…" or d["scaduta"] != ["Riprova · 2 scelte", True]:
         return f"senza risposta la scheda resta su Mando per sempre, o si dà per mandata: {d['muta']!r}, {d['scaduta']}"
     return None
 
@@ -32594,9 +32595,9 @@ VELENI = [
     ("HZ728", "shared/volta/mods/arturo/menu.js", "{ this.gemello = null; cx.notify(); }", "cx.notify()"),
     ("HZ728", "shared/volta/mods/arturo/azioni.js", '/simile[^"]*"(.+)"/i.exec(errore) ?? ', ""),
     ('HZ723', 'shared/volta/mods/arturo/vista.js', '.text_size(g.reparto ? TESTO.etichetta : g.grande', '.text_size(g.grande'),
-    ("HZ727", "shared/volta/mods/arturo/schedaui.js", "if (altra) { this.porta(); ", "if (altra) { "),
-    ("HZ727", "shared/volta/mods/arturo/schedaui.js", "if (this.mandata) this.lascia({});", ""),
-    ("HZ727", "shared/volta/mods/arturo/schedaui.js", "[this.mia()] ?? {}; }", "[this.mia()] ?? proposte(this.scheda); }"),
+    ("HZ727", "shared/volta/mods/arturo/schedaui.js", "for (const d of tutte) this.porta(d);", ""),
+    ("HZ727", "shared/volta/mods/arturo/schedaui.js", "if (st.mandata && ultima === st.d.versione) this.lascia(st, {}, []);", ""),
+    ("HZ727", "shared/volta/mods/arturo/schedaui.js", 'shared("arturo.scheda.segnate")?.[this.mia(st.d, st.di)]) || {}', 'shared("arturo.scheda.segnate")?.[this.mia(st.d, st.di)]) || (st.d ? proposte(st.d) : {})'),
     ("HZ727", "shared/volta/mods/arturo/schedaui.js", "{ ...this.scelte(), ...prese }", "{ ...prese }"),
     ("HZ727", "shared/volta/mods/arturo/scheda.js", "!scelte[n] && visti", "visti"),
     ("HZ360", "shared/volta/mods/arturo/scheda.js", "&& visti.includes(Number(n))", ""),
@@ -32607,7 +32608,7 @@ VELENI = [
     ("HZ726", "shared/volta/mods/arturo/scheda.js", "link: sito ? r.link : null, sito: sito ?? null", "link: r.link ?? null, sito: sito ?? null"),
     ("HZ726", "shared/volta/mods/arturo/schedaui.js", "await apriFile(perche.link);", ""),
     ("HZ726", "shared/volta/mods/arturo/schedaui.js", "d.righe.length > CERCA_DA || ", "true || "),
-    ("HZ726", "shared/volta/mods/arturo/schedaui.js", ".when(Boolean(perche?.perche), ", ".when(!this.piena && Boolean(perche?.perche), "),
+    ("HZ726", "shared/volta/mods/arturo/schedaui.js", ".when(Boolean(perche?.perche), (x) => x.child(div().id(`scheda-${pre}perche`)", ".when(false, (x) => x.child(div().id(`scheda-${pre}perche`)"),
     ("HZ360", "shared/volta/mods/arturo/volta_scheda.py", "or len(p) > PERCHE_MAX", ""),
     ("HZ360", "shared/volta/mods/arturo/volta_scheda.py", 'if r.get("link") is not None and not', 'if False and not'),
     ("HZ360", "shared/volta/mods/arturo/volta_scheda.py", '        if c["id"] in RISERVATE:', '        if c["id"] == "scelta":'),
@@ -32824,7 +32825,7 @@ VELENI = [
     ("HZ360", "shared/volta/mods/arturo/volta_scheda.py", "entrata=testo or", "entrata="),
     ("HZ360", "shared/volta/mods/arturo/main.js", "todo: Laterale,", "todo: Todo,"),
     ("HZ360", "shared/volta/mods/arturo/scheda.js", "if (vuota) delete righe[n]; else righe[n] = testo;", "righe[n] = testo;"),
-    ("HZ360", "shared/volta/mods/arturo/scheda.js", "if (!c.length && !quanteNote(note)) return \"\";", "if (!c.length) return \"\";"),
+    ("HZ360", "shared/volta/mods/arturo/scheda.js", "if (!c.length && !quanteNote(note) && !mie.length) return \"\";", "if (!c.length) return \"\";"),
     ("HZ360", "shared/volta/mods/arturo/volta_sonda.py", "TESTO_RISPOSTA_MAX = 3000", "TESTO_RISPOSTA_MAX = 400"),
     ("HZ360", "shared/volta/mods/arturo/schedaui.js", "run(comandoRiga(this.di.chiave, testo, TESTO_SCHEDA_MAX));", "run(comandoRiga(this.di.chiave, testo));"),
     ("HZ391", "shared/volta/mods/arturo/volta_sposta.py", '    n = n + list(voci)\n', ''),
@@ -35287,7 +35288,7 @@ VELENI += [  # dialoghi
     ("HZ685", "shared/volta/mods/arturo/notaui.js", '    this.risposta.set_value((n && this.bozze[n.id]) ?? "");\n', ''),
     ("HZ685", "shared/volta/mods/arturo/notaui.js", 'if (davanti && this.risposta.value() === testo) this.risposta', 'if (true) this.risposta'),
     ("HZ685", "shared/volta/mods/arturo/notaui.js", 'if (che !== "rispondi" && davanti) this.mostra(null);', 'if (che !== "rispondi") this.mostra(null);'),
-    ("HZ686", "shared/volta/mods/arturo/schedaui.js", 'mia() { return `${this.di?.sessionId}|${chiaveScheda(this.scheda)}`; }', 'mia() { return chiaveScheda(this.scheda); }'),
+    ("HZ686", "shared/volta/mods/arturo/schedaui.js", 'return `${di?.sessionId}|${chiaveScheda(d)}`; }', 'return chiaveScheda(d); }'),
     ("HZ686", "shared/volta/mods/arturo/schedaui.js", '      this.salvaNote();  // prima di cambiare sessione: la nota è di quella di prima\n', ''),
     ("HZ686", "shared/volta/mods/arturo/schedaui.js", ' || (passata && testo)', ''),
     ("HZ687", "shared/volta/mods/arturo/todo.js", 'return !p || p === noti?.[suo]?.chiave ? suo : p;', 'return suo;'),
@@ -35308,8 +35309,8 @@ VELENI += [  # dialoghi
     ("HZ692", "shared/volta/mods/arturo/checklist.js", 'gesto: p.gesto ?? null, a: p.a };', 'gesto: p.gesto ?? null };'),
     ("HZ692", "shared/volta/mods/arturo/sessioni.js", 'export const versoGesto = (v, x) => x?.a ?? (', 'export const versoGesto = (v, x) => ('),
     ("HZ693", "shared/volta/mods/arturo/giudice.js", '      if (riga) setShared("arturo.riga.esito", {', '      if (false) setShared("arturo.riga.esito", {'),
-    ("HZ693", "shared/volta/mods/arturo/schedaui.js", 'if (mio && e.ok) this.mandata = stesse ? Date.now() : null;', 'if (mio) this.mandata = stesse ? Date.now() : null;'),
-    ("HZ693", "shared/volta/mods/arturo/schedaui.js", 'this.mandata = stesse ? Date.now() : null;', 'this.mandata = Date.now();'),
+    ("HZ693", "shared/volta/mods/arturo/schedaui.js", 'if (mio && e.ok) st.mandata = stesse ? Date.now() : null;', 'if (mio) st.mandata = stesse ? Date.now() : null;'),
+    ("HZ693", "shared/volta/mods/arturo/schedaui.js", 'st.mandata = stesse ? Date.now() : null;', 'st.mandata = Date.now();'),
     ("HZ693", "shared/volta/mods/arturo/schedaui.js", '    if (!mio && Date.now() - m.quando < tettoDi("rispondi")) return;\n', '    if (!mio) return;\n'),
     ("HZ693", "shared/volta/mods/arturo/schedaui.js", 'this.mando || Date.now() - (this.mandata', 'Date.now() - (this.mandata'),
     ("HZ694", "shared/volta/mods/arturo/noteui.js", '?.map((x) => x.nota) ?? null;', '?.map((x) => x.nota) ?? [];'),

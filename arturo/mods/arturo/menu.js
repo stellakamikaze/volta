@@ -13,11 +13,12 @@ import { comandoTodo } from "./comandi.js";
 import { codifica } from "./sessioni.js";
 
 // Scrive con `arturo todo`, avvisa com'è andata e fa rileggere barra e pannello. `gemello`: chi dice alla persona che un
-// todo quasi uguale c'è già, al posto dell'avviso.
-export async function scrivi(argv, esito, titolo, gemello = null) {
+// todo quasi uguale c'è già, al posto dell'avviso. `detto`: chi mostra da sé che è scritto, senza avviso.
+export async function scrivi(argv, esito, titolo, gemello = null, detto = null) {
   const r = await todo(argv);
   if (r.codice === GEMELLO && gemello) { gemello(fraseGemello(r.errore)); return false; }
-  if (r.ok) notify({ title: esito, body: titolo ? titoloTodo(titolo) : undefined, level: "success", timeout: 4000 });
+  if (r.ok && detto) detto();
+  else if (r.ok) notify({ title: esito, body: titolo ? titoloTodo(titolo) : undefined, level: "success", timeout: 4000 });
   else {
     // codice 2: Arturo dice perché non si può, con parole sue. Il resto è un guasto, e va nel registro (#7140)
     const rifiuto = r.codice === 2;
@@ -155,7 +156,9 @@ export class Nuovo {
     cx.notify();
     const testo = this.input.value();
     cx.spawn(async (cx) => {
-      const ok = await scrivi(a.argv, a.esito, testo, (frase) => { this.gemello = frase; });
+      const ok = await scrivi(a.argv, a.esito, testo, (frase) => { this.gemello = frase; },
+        // lo dice il pannello, dove il todo compare: l'avviso copriva "Manda ad Arturo" (Federico, 29/12/2026, #7990)
+        () => setShared("arturo.todo.nuovo", { titolo: testo.replace(/\s+/g, " ").trim(), quando: Date.now() }));
       this.inCorso = false;
       if (ok) this.chiudi();
       else cx.notify();
