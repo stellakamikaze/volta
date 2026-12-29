@@ -11,6 +11,7 @@ quella di Claude Code.
 Lato locale (lo lancia il mod, microfono.js):
   python3 volta_microfono.py accendi TARGET   apre il ponte verso TARGET (il nome ssh), o lo rinnova
   python3 volta_microfono.py spegni           lo chiude
+  python3 volta_microfono.py cattura [NOME]   Windows: il microfono in PCM su stdout (lo lancia il ponte)
 Lato remoto (lo lancia il ponte via ssh, o il mod prima di accendere):
   python3 volta_microfono.py ricevi           suona in BlackHole il PCM che arriva da stdin
   python3 volta_microfono.py ripara           rimette l'ingresso di prima se un ponte è morto male
@@ -55,8 +56,15 @@ Regole:
 Sta nella cartella del mod, come volta_sonda.py: arriva su ogni macchina con l'aggiornamento del mod, e
 il ponte lo trova là allo stesso posto (~/.config/herdr-app/mods/arturo).
 
-Solo macOS per ora: fuori da macOS `accendi` e `ricevi` rispondono che manca il supporto, e volta.js
-non lancia il ponte. microfono.log e microfono-ricevi.log ruotano oltre REGISTRO_MAX (`ruota`).
+Il lato locale gira su macOS e su Windows (#7996, 29/12/2026); il lato remoto (`ricevi`, `barra`) solo su macOS,
+perché il microfono virtuale è BlackHole. Su Linux `accendi` risponde che manca il supporto, e volta.js non lancia
+il ponte. Su Windows cambiano tre cose:
+  - la cattura è `cattura`, waveIn di Windows con ctypes: segue l'ingresso predefinito e non vuole ffmpeg;
+  - Volta parla al ponte in UDP su 127.0.0.1, perché il Python di Windows non apre i socket AF_UNIX. Porta e chiave
+    stanno in microfono.porta: il file sparisce da solo quando il ponte muore, comunque muoia (`apri_porta`), e un
+    messaggio senza la chiave non apre il microfono;
+  - select lì accetta solo socket: fra il ponte e i tubi di cattura e ssh ci sono `Lettura` e `Scrittura`.
+microfono.log e microfono-ricevi.log ruotano oltre REGISTRO_MAX (`ruota`).
 Variabili per i banchi: VOLTA_CACHE, VOLTA_MIC_AUDIO (un file JSON al posto di CoreAudio:
 {"predefinito": uid, "ingressi": [{"uid", "nome", "trasporto"}], "coperchio_chiuso": bool}), VOLTA_MIC_CATTURA, VOLTA_MIC_SUONA e
 VOLTA_MIC_SSH (JSON: l'argv che sostituisce ffmpeg di cattura, ffmpeg di uscita e ssh col comando),
@@ -70,6 +78,7 @@ import json
 import math
 import os
 import re
+import secrets
 import select
 import shutil
 import signal
@@ -118,7 +127,14 @@ def scrivi(f: Path, dati: dict) -> None:
     f.parent.mkdir(parents=True, exist_ok=True)
     tmp = f.with_name(f.name + ".%d.tmp" % os.getpid())
     tmp.write_text(json.dumps(dati, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
-    os.replace(str(tmp), str(f))
+    for giro in range(25):
+        try:
+            os.replace(str(tmp), str(f))
+            return
+        except PermissionError:     # Windows: un altro processo lo sta leggendo in questo istante
+            if os.name != "nt" or giro == 24:
+                raise
+            time.sleep(0.02)
 
 
 REGISTRO_MAX = 512 * 1024   # oltre, un registro del ponte passa a <nome>.1 e riparte vuoto (#5335)
@@ -166,11 +182,17 @@ def vivo(pid) -> bool:
 def nostro(pid, ruolo: str) -> bool:
     """Il pid salvato è ancora questo script in quel ruolo (`ricevi`, `ponte`)? Un pid torna libero e lo
     prende un altro programma: `vivo` da solo lo scambia per un ponte vivo, e l'ingresso resta quello
-    virtuale. Su Windows, o se ps non risponde, vale `vivo`."""
+    virtuale. Se ps non risponde vale `vivo`. Su Windows il ponte vivo tiene aperto microfono.porta; appena nato
+    non l'ha ancora, e per NASCITA secondi vale `vivo`."""
     if not vivo(pid):
         return False
     if os.name == "nt":
-        return True
+        if file_porta().exists():
+            return True
+        try:
+            return time.time() - file_locale().stat().st_mtime < NASCITA
+        except OSError:
+            return False
     try:
         r = subprocess.run(["ps", "-ww", "-o", "command=", "-p", str(pid)], capture_output=True, text=True,
                            errors="replace", stdin=subprocess.DEVNULL, timeout=5)
@@ -180,6 +202,9 @@ def nostro(pid, ruolo: str) -> bool:
     if r.returncode != 0 or not riga:
         return False
     return "volta_microfono" in riga and ruolo in riga.split()
+
+
+NASCITA = 10.0      # secondi entro cui un ponte appena lanciato su Windows apre la sua porta
 
 
 def finto(nome: str):
@@ -303,11 +328,162 @@ class AudioFinto:
         return True
 
 
+class AudioWindows:
+    """Gli ingressi di Windows, da waveIn (winmm) con ctypes: `ingressi` e `predefinito` come Audio, più `apri` per
+    la cattura. L'ingresso predefinito qui non si cambia mai: Windows non fa da ricevitore."""
+
+    MAPPER = 0xFFFFFFFF         # "l'ingresso predefinito", anche quando cambia
+    PREFERITO = 0x2015          # DRVM_MAPPER_PREFERRED_GET
+    IDENTITA, LUNGA = 0x0811, 0x0812    # DRV_QUERYFUNCTIONINSTANCEID e la sua misura
+    REGISTRO = r"SOFTWARE\Microsoft\Windows\CurrentVersion\MMDevices\Audio\Capture\%s\Properties"
+    TRASPORTO = "{a45c254e-df1c-4efd-8020-67d146a850e0},24"     # PKEY_Device_EnumeratorName
+    FORMA = "{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},0"          # PKEY_AudioEndpoint_FormFactor: 4 è un microfono
+
+    def __init__(self):
+        import ctypes
+        from ctypes import wintypes as w
+        self.c, self.w = ctypes, w
+        self.mm = ctypes.WinDLL("winmm")
+        self.mm.waveInMessage.argtypes = [ctypes.c_void_p, w.UINT, ctypes.c_void_p, ctypes.c_void_p]
+
+        class Capacita(ctypes.Structure):
+            _pack_ = 1
+            _fields_ = [("mid", w.WORD), ("pid", w.WORD), ("versione", w.UINT), ("nome", w.WCHAR * 32),
+                        ("formati", w.DWORD), ("canali", w.WORD), ("riserva", w.WORD)]
+        self.Capacita = Capacita
+
+    def _uid(self, i: int) -> str:
+        n = self.w.ULONG(0)
+        if self.mm.waveInMessage(i, self.LUNGA, self.c.addressof(n), None) or not n.value:
+            return ""
+        b = self.c.create_string_buffer(n.value + 2)
+        if self.mm.waveInMessage(i, self.IDENTITA, self.c.addressof(b), n.value):
+            return ""
+        return b.raw.decode("utf-16-le", "replace").split("\0")[0]
+
+    def _trasporto(self, uid: str) -> str:
+        """Il collegamento, con le sigle di CoreAudio che `sorgente` conosce: "blue", "usb ", "bltn". Un ingresso
+        della scheda audio vale come integrato solo se è un microfono: Stereo Mix registra ciò che il computer suona."""
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, self.REGISTRO % uid.rsplit(".", 1)[-1]) as k:
+                tipo = str(winreg.QueryValueEx(k, self.TRASPORTO)[0]).upper()
+                if tipo == "HDAUDIO" and winreg.QueryValueEx(k, self.FORMA)[0] != 4:
+                    return "linea"
+        except OSError:
+            return ""
+        return "blue" if tipo.startswith("BTH") else {"USB": "usb ", "HDAUDIO": "bltn"}.get(tipo, tipo.lower())
+
+    def ingressi(self) -> list:
+        fuori = []
+        for i in range(self.mm.waveInGetNumDevs()):
+            c = self.Capacita()
+            if self.mm.waveInGetDevCapsW(self.c.c_void_p(i), self.c.byref(c), self.c.sizeof(c)) == 0:
+                uid = self._uid(i)
+                fuori.append({"uid": uid or c.nome, "nome": c.nome, "trasporto": self._trasporto(uid), "indice": i})
+        return fuori
+
+    def predefinito(self) -> str:
+        i, stato = self.w.DWORD(self.MAPPER), self.w.DWORD(0)
+        if self.mm.waveInMessage(self.MAPPER, self.PREFERITO, self.c.addressof(i), self.c.addressof(stato)):
+            return ""
+        return next((x["uid"] for x in self.ingressi() if x["indice"] == i.value), "")
+
+    def metti(self, uid: str) -> bool:
+        return False
+
+    def cattura(self, nome: str | None, scrivi_pezzo) -> str:
+        """Registra in PCM 16 kHz mono e passa ogni pezzo a `scrivi_pezzo`, finché quello regge. Torna il motivo
+        per cui ha smesso. `nome` None segue l'ingresso predefinito."""
+        c, w = self.c, self.w
+
+        class Formato(c.Structure):
+            _pack_ = 1
+            _fields_ = [("tipo", w.WORD), ("canali", w.WORD), ("frequenza", w.DWORD), ("al_secondo", w.DWORD),
+                        ("blocco", w.WORD), ("bit", w.WORD), ("altro", w.WORD)]
+
+        class Testa(c.Structure):
+            _fields_ = [("dati", c.c_void_p), ("lunga", w.DWORD), ("registrati", w.DWORD), ("utente", c.c_void_p),
+                        ("stato", w.DWORD), ("giri", w.DWORD), ("prossima", c.c_void_p), ("riserva", c.c_void_p)]
+        k = c.WinDLL("kernel32")
+        k.CreateEventW.restype = w.HANDLE
+        k.CreateEventW.argtypes = [c.c_void_p, w.BOOL, w.BOOL, w.LPCWSTR]
+        k.WaitForSingleObject.argtypes = [w.HANDLE, w.DWORD]
+        mm = self.mm
+        mm.waveInOpen.argtypes = [c.POINTER(c.c_void_p), w.UINT, c.c_void_p, w.HANDLE, c.c_void_p, w.DWORD]
+        for f in ("waveInPrepareHeader", "waveInAddBuffer"):
+            getattr(mm, f).argtypes = [c.c_void_p, c.c_void_p, w.UINT]
+        mm.waveInStart.argtypes = mm.waveInReset.argtypes = mm.waveInClose.argtypes = [c.c_void_p]
+        indice, modo = self.MAPPER, 0x50000     # CALLBACK_EVENT
+        if nome:
+            indice = next((x["indice"] for x in self.ingressi() if x["nome"] == nome), None)
+            if indice is None:
+                return "il microfono %s non c'è più" % nome
+            modo |= 4                           # WAVE_MAPPED: Windows converte al formato chiesto
+        formato = Formato(1, 1, FREQUENZA, 2 * FREQUENZA, 2, 16, 0)
+        evento, h = k.CreateEventW(None, False, False, None), c.c_void_p()
+        esito = mm.waveInOpen(c.byref(h), indice, c.byref(formato), evento, None, modo)
+        if esito:
+            return {2: "nessun microfono su questa macchina", 6: "nessun microfono su questa macchina",
+                    4: "il microfono è occupato da un altro programma",
+                    1: "permesso microfono negato"}.get(esito, "il microfono non si apre (errore %d di Windows)" % esito)
+        pezzi = []
+        try:
+            for _ in range(10):                 # 200 ms di riserva, a pezzi da 20
+                b = c.create_string_buffer(len(ZERI))
+                t = Testa(c.addressof(b), len(ZERI), 0, None, 0, 0, None, None)
+                mm.waveInPrepareHeader(h, c.byref(t), c.sizeof(t))
+                mm.waveInAddBuffer(h, c.byref(t), c.sizeof(t))
+                pezzi.append((t, b))
+            if mm.waveInStart(h):
+                return "il microfono non parte"
+            primo = 0
+            while True:
+                t, b = pezzi[primo]
+                if not t.stato & 1:             # WHDR_DONE
+                    if k.WaitForSingleObject(evento, 3000):
+                        return "il microfono si è fermato"
+                    continue
+                if not scrivi_pezzo(b.raw[:t.registrati]):
+                    return ""
+                if mm.waveInAddBuffer(h, c.byref(t), c.sizeof(t)):
+                    return "il microfono si è staccato"
+                primo = (primo + 1) % len(pezzi)
+        finally:
+            mm.waveInReset(h)
+            mm.waveInClose(h)
+
+
+def cmd_cattura(argv: list) -> int:
+    """Windows: il microfono in PCM su stdout, finché chi legge resta. Il ponte la ferma chiudendo il processo."""
+    if os.name != "nt":
+        print("cattura gira solo su Windows: sul Mac cattura ffmpeg", file=sys.stderr)
+        return 2
+
+    def scrivi_pezzo(b: bytes) -> bool:
+        try:
+            while b:
+                b = b[os.write(1, b):]
+            return True
+        except OSError:
+            return False
+    motivo = AudioWindows().cattura(argv[0] if argv else None, scrivi_pezzo)
+    if motivo:
+        sys.stderr.buffer.write((motivo + "\n").encode("utf-8"))
+        sys.stderr.flush()
+    return 1 if motivo else 0
+
+
 def audio():
-    """L'audio di questa macchina, o None dove non si sa leggerlo (Windows, Linux)."""
+    """L'audio di questa macchina, o None dove non si sa leggerlo (Linux)."""
     file = os.environ.get("VOLTA_MIC_AUDIO")
     if file:
         return AudioFinto(file)
+    if os.name == "nt":
+        try:
+            return AudioWindows()
+        except (OSError, AttributeError):
+            return None
     if sys.platform != "darwin":
         return None
     try:
@@ -414,13 +590,62 @@ def scrivi_entro(fd: int, dati: bytes, secondi: float) -> bool:
         if not pronto:
             return False
         try:
-            scritti = os.write(fd, dati)
+            scritti = os.write(fd, dati) if isinstance(fd, int) else fd.send(dati)
         except BlockingIOError:
             continue
         except OSError:
             return False
         dati = dati[scritti:]
     return True
+
+
+class Lettura:
+    """Windows: il tubo di un processo figlio letto da un socket, perché lì select non accetta i tubi."""
+
+    def __init__(self, tubo):
+        self.qui, di_la = socket.socketpair()
+        self.qui.setblocking(False)
+
+        def passa():
+            try:
+                while True:
+                    b = os.read(tubo.fileno(), 8192)
+                    if not b:
+                        break
+                    di_la.sendall(b)
+            except (OSError, ValueError):
+                pass
+            di_la.close()
+        threading.Thread(target=passa, daemon=True).start()
+
+
+class Scrittura:
+    """Windows: lo stdin di un processo figlio scritto da un socket. Quando il figlio non legge più il socket cade,
+    e chi scrive se ne accorge; `chiudi` consegna ciò che resta e chiude il tubo."""
+
+    def __init__(self, tubo):
+        self.qui, di_la = socket.socketpair()
+        self.qui.setblocking(False)
+
+        def passa():
+            try:
+                while True:
+                    b = di_la.recv(8192)
+                    if not b:
+                        break
+                    while b:
+                        b = b[os.write(tubo.fileno(), b):]
+            except (OSError, ValueError):
+                pass
+            di_la.close()
+            try:
+                tubo.close()
+            except OSError:
+                pass
+        threading.Thread(target=passa, daemon=True).start()
+
+    def chiudi(self) -> None:
+        self.qui.close()
 
 
 class Allineamento:
@@ -516,7 +741,7 @@ def cmd_ricevi() -> int:
         print(json.dumps(d, ensure_ascii=True), flush=True)
         return codice
     a = audio()
-    if a is None:
+    if a is None or isinstance(a, AudioWindows):
         return esci(2, esito="errore", motivo="su questa macchina il ponte del microfono non c'è ancora")
     bh = virtuale(a)
     if not bh:
@@ -723,8 +948,11 @@ def remoto(verbo: str) -> str:
             'echo \'{"esito": "errore", "motivo": "manca python3"}\'')
 
 
+SSH_WIN = r"C:\Windows\System32\OpenSSH\ssh.exe"   # quello con cui volta_sonda.py aggancia le sessioni
+
+
 def argv_ssh(target: str, verbo: str) -> list:
-    return ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
+    return [SSH_WIN if os.name == "nt" and os.path.exists(SSH_WIN) else "ssh", "-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10",
             "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2", target, remoto(verbo)]
 
 
@@ -753,6 +981,11 @@ def comando_cattura(ff: str, nome: str | None) -> list:
             "-ac", "1", "-ar", str(FREQUENZA), "-flush_packets", "1", "-f", "s16le", "-"]
 
 
+def orologio() -> float:
+    """L'orologio del ponte. Su Windows time.monotonic va a scatti di 15 ms, troppi per un pezzo ogni 20."""
+    return time.perf_counter() if os.name == "nt" else time.monotonic()
+
+
 PASSO = 0.02                                  # a barra rilasciata il ponte manda un pezzo di silenzio ogni 20 ms
 ZERI = bytes(2 * FREQUENZA * 20 // 1000)      # 640 byte: 20 ms di silenzio in PCM 16 bit mono
 CODA = 0.4          # secondi di cattura dopo il rilascio della barra: l'ultima parola arriva intera
@@ -772,6 +1005,28 @@ def file_pronto() -> Path:
 def file_ritmo() -> Path:
     """C'è mentre `barra` risponde dall'altra macchina: Volta non manda più le ripetizioni nella scheda."""
     return cache() / "microfono.ritmo"
+
+
+def file_porta() -> Path:
+    """Windows: porta UDP e chiave del ponte, `<porta> <chiave>`. C'è finché il ponte è vivo."""
+    return cache() / "microfono.porta"
+
+
+def apri_porta():
+    """Windows: (socket UDP su 127.0.0.1, descrittore di microfono.porta, chiave), o None se non si apre.
+    Il file è aperto con O_TEMPORARY: lo toglie Windows quando il ponte finisce, anche ucciso. Volta così non
+    trattiene gli spazi per un ponte morto (come `listens` sul Mac)."""
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.bind(("127.0.0.1", 0))
+        s.setblocking(False)
+        chiave = secrets.token_hex(8)
+        fd = os.open(str(file_porta()), os.O_CREAT | os.O_TRUNC | os.O_RDWR | os.O_BINARY | os.O_TEMPORARY, 0o600)
+        os.write(fd, ("%d %s\n" % (s.getsockname()[1], chiave)).encode("ascii"))
+        return s, fd, chiave
+    except OSError as e:
+        print("porta della barra non aperta (%s): %s" % (file_porta(), e), file=sys.stderr, flush=True)
+        return None
 
 
 def apri_comando():
@@ -802,6 +1057,7 @@ class Cattura:
     def __init__(self, argv: list, err):
         self.argv, self.err = argv, err
         self.p = None
+        self.socket = None      # Windows: da dove si legge la cattura
         self.resto = b""
         self.audio = False      # il primo byte della cattura è arrivato
         self.ultimo = 0.0       # l'ultimo `1`
@@ -817,11 +1073,16 @@ class Cattura:
 
     def apri(self) -> None:
         self.p = subprocess.Popen(self.argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=self.err)
-        os.set_blocking(self.p.stdout.fileno(), False)
+        if os.name == "nt":
+            self.socket = Lettura(self.p.stdout).qui
+        else:
+            os.set_blocking(self.p.stdout.fileno(), False)
         self.resto, self.audio = b"", False
 
     def fd(self):
-        return self.p.stdout.fileno() if self.p is not None else None
+        if self.p is None:
+            return None
+        return self.socket or self.p.stdout.fileno()
 
     def scaduta(self, ora: float) -> bool:
         if self.p is None:
@@ -834,8 +1095,8 @@ class Cattura:
 
     def leggi(self) -> bytes:
         try:
-            b = os.read(self.p.stdout.fileno(), 8192)
-        except (BlockingIOError, InterruptedError):
+            b = self.socket.recv(8192) if self.socket else os.read(self.p.stdout.fileno(), 8192)
+        except (BlockingIOError, InterruptedError, ConnectionError):
             return b""
         if not b:
             return b""
@@ -860,7 +1121,11 @@ class Cattura:
             except subprocess.TimeoutExpired:
                 p.kill()
                 p.wait()
-            p.stdout.close()
+            if self.socket:     # il tubo lo legge ancora il filo di Lettura: finisce da sé, il processo è chiuso
+                self.socket.close()
+                self.socket = None
+            else:
+                p.stdout.close()
         file_pronto().unlink(missing_ok=True)
         self.resto, self.audio, self.rilascio = b"", False, None
 
@@ -924,7 +1189,8 @@ class Ritmo:
             p = self.p = subprocess.Popen(self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
         except OSError:
             return
-        os.set_blocking(p.stdin.fileno(), False)
+        if os.name != "nt":     # su Windows il tubo resta bloccante: sono dieci righe corte al secondo, e ssh le legge
+            os.set_blocking(p.stdin.fileno(), False)
 
         def ascolta():
             for riga in p.stdout:
@@ -963,6 +1229,10 @@ def cmd_ponte(target: str) -> int:
     file_pronto().unlink(missing_ok=True)
     file_ritmo().unlink(missing_ok=True)
     cattura = finto("VOLTA_MIC_CATTURA")
+    if not cattura and os.name == "nt":
+        nome = sorgente(audio())
+        stato["ingresso"] = nome or "predefinito"
+        cattura = [sys.executable, str(Path(__file__).resolve()), "cattura"] + ([nome] if nome else [])
     if not cattura:
         ff = ffmpeg()
         if not ff:
@@ -978,16 +1248,34 @@ def cmd_ponte(target: str) -> int:
 
     def ferma(*_):
         fermo["motivo"] = "spento"
-    for s in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
-        signal.signal(s, ferma)
-    comando, inode = apri_comando() or (None, None)
+    for s in ("SIGTERM", "SIGHUP", "SIGINT"):
+        if hasattr(signal, s):      # SIGHUP su Windows non c'è: lì `spegni` lo dice dalla porta
+            signal.signal(getattr(signal, s), ferma)
+    comando = inode = porta = None
+    chiave = b""
+    if os.name == "nt":
+        import ctypes
+        ctypes.WinDLL("winmm").timeBeginPeriod(1)   # senza, le attese vanno a passi di 15 ms
+        aperta = apri_porta()
+        if aperta is None:
+            scrivi(file_locale(), dict(stato, stato="errore", motivo="la porta della barra non si apre", fine=time.time()))
+            return 6
+        comando, porta, c = aperta
+        chiave = c.encode("ascii") + b" "
+        # `spegni` legge di qui dove bussare: microfono.porta è aperto in un modo che il Python non sa leggere
+        stato.update(porta=comando.getsockname()[1], chiave=c)
+        scrivi(file_locale(), stato)
+    else:
+        comando, inode = apri_comando() or (None, None)
     with open(errori, "wb") as err:
         b = subprocess.Popen(ssh, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err)
         a = Cattura(cattura, err)
         # un banco che finge ssh finge anche questo, o ne fa a meno: mai un ssh vero da una prova
         ritmo = Ritmo(finto("VOLTA_MIC_SSH_BARRA") or (["false"] if finto("VOLTA_MIC_SSH") else argv_ssh(target, "barra")))
-        verso = b.stdin.fileno()
-        os.set_blocking(verso, False)
+        scrittura = Scrittura(b.stdin) if os.name == "nt" else None
+        verso = scrittura.qui if scrittura else b.stdin.fileno()
+        if not scrittura:
+            os.set_blocking(verso, False)
 
         def ascolta():  # la prima riga del ricevitore dice se il ponte è su o perché no
             for riga in b.stdout:
@@ -1000,7 +1288,7 @@ def cmd_ponte(target: str) -> int:
                 elif d.get("esito") == "errore":
                     fermo["motivo"] = d.get("motivo") or "errore sull'altra macchina"
         threading.Thread(target=ascolta, daemon=True).start()
-        prossimo = controllo = time.monotonic()
+        prossimo = controllo = orologio()
 
         def caduto():
             time.sleep(0.3)  # lascia arrivare la riga del ricevitore: "manca BlackHole" vale più di "caduto"
@@ -1011,7 +1299,7 @@ def cmd_ponte(target: str) -> int:
                 if a.morta() or b.poll() is not None:
                     caduto()
                     break
-                ora = time.monotonic()
+                ora = orologio()
                 if ora >= controllo:
                     controllo = ora + 0.5
                     try:
@@ -1024,11 +1312,16 @@ def cmd_ponte(target: str) -> int:
                 letti = [x for x in (comando, a.fd()) if x is not None]
                 attesa = 0.1 if a.audio else max(0.0, min(prossimo, controllo) - ora)
                 pronti, _, _ = select.select(letti, [], [], attesa)
-                ora = time.monotonic()
+                ora = orologio()
                 if comando is not None and comando in pronti:
                     while True:
                         try:
                             msg = comando.recv(64).strip()
+                            if not msg.startswith(chiave):
+                                continue
+                            msg = msg[len(chiave):]
+                            if msg == b"x":     # `spegni` su Windows, dove i segnali non ci sono
+                                fermo["motivo"] = "spento"
                             a.tasto(msg[:1], ora)
                             ritmo.tasto(msg, ora)
                         except (BlockingIOError, InterruptedError):
@@ -1053,7 +1346,10 @@ def cmd_ponte(target: str) -> int:
         finally:
             a.chiudi()
             ritmo.chiudi()
-            if comando is not None:
+            if porta is not None:
+                comando.close()
+                os.close(porta)     # con lui sparisce microfono.porta
+            elif comando is not None:
                 comando.close()
                 try:  # solo il suo: un ponte nuovo può averne già aperto un altro allo stesso posto
                     if os.stat(str(file_comando())).st_ino == inode:
@@ -1061,7 +1357,7 @@ def cmd_ponte(target: str) -> int:
                 except OSError:
                     pass
             try:
-                b.stdin.close()
+                scrittura.chiudi() if scrittura else b.stdin.close()
             except OSError:
                 pass
             try:  # col flusso chiuso il ricevitore esce da solo e rimette l'ingresso: TERM solo se non lo fa
@@ -1106,6 +1402,27 @@ def gruppo_vivo(pid: int) -> bool:
         return False
 
 
+def ferma_windows(d: dict) -> None:
+    """Su Windows il ponte si chiude da sé quando glielo dice la sua porta, e così rimette in ordine l'altra macchina.
+    Se non risponde si chiude il processo: cattura e ssh finiscono da soli, col tubo rotto. Un ponte morto male non
+    ha più microfono.porta, e il suo pid non si tocca: può essere già di un altro programma."""
+    pid = d.get("pid")
+    if d.get("stato") not in ("avvio", "attivo") or not nostro(pid, "ponte"):
+        return
+    fine = time.time() + 8
+    while time.time() < fine and vivo(pid):
+        d = leggi(file_locale()) or d       # un ponte appena nato scrive la porta dopo un attimo
+        if d.get("pid") == pid and d.get("porta"):
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.sendto(("%s x" % d.get("chiave")).encode("ascii"), ("127.0.0.1", int(d["porta"])))
+        time.sleep(0.2)
+    if vivo(pid) and file_porta().exists():
+        try:
+            os.kill(pid, signal.SIGTERM)    # su Windows è TerminateProcess
+        except OSError:
+            pass
+
+
 def ferma_locale() -> None:
     """Chiude il ponte e tutto il suo gruppo. Il ponte nasce capo di un gruppo suo (`accendi`,
     start_new_session): se muore male (kill -9) cattura e ssh restano, il microfono resta aperto e
@@ -1113,7 +1430,9 @@ def ferma_locale() -> None:
     il capo non c'è più: finché il gruppo ha un processo quel numero non passa a nessun altro."""
     d = leggi(file_locale())
     pid = d.get("pid")
-    if d.get("stato") in ("avvio", "attivo") and isinstance(pid, int) and pid > 1 and os.name != "nt":
+    if os.name == "nt":
+        ferma_windows(d)
+    elif d.get("stato") in ("avvio", "attivo") and isinstance(pid, int) and pid > 1:
         suo = nostro(pid, "ponte") or (not vivo(pid) and gruppo_vivo(pid))
         if suo and pid != os.getpgrp():
             for segnale, giri in ((signal.SIGTERM, 40), (signal.SIGKILL, 10)):
@@ -1139,15 +1458,26 @@ def da_cambiare(d: dict) -> bool:
     return d.get("ingresso") != (sorgente(audio()) or "predefinito")
 
 
+def lancia_ponte(argv: list, registro):
+    """Il ponte staccato da chi l'ha chiesto. Su Windows fuori dal suo job, se il job lo permette, e con una console
+    nascosta che passa ai figli: senza, python e ssh aprirebbero una finestra (come `stacca` di volta_sposta.py)."""
+    altro = dict(stdin=subprocess.DEVNULL, stdout=registro, stderr=registro)
+    if os.name != "nt":
+        return subprocess.Popen(argv, start_new_session=True, **altro)
+    try:
+        return subprocess.Popen(argv, creationflags=0x01000000 | 0x08000000 | 0x00000200, **altro)
+    except OSError:
+        return subprocess.Popen(argv, creationflags=0x08000000 | 0x00000200, **altro)
+
+
 def cmd_accendi(argv: list) -> int:
     if len(argv) != 1 or argv[0].startswith("-"):
         print("uso: volta_microfono.py accendi <target ssh>")
         return 2
     target = argv[0]
-    # la cattura è avfoundation: fuori da macOS il ponte non parte (i banchi passano una cattura finta)
-    if sys.platform != "darwin" and not finto("VOLTA_MIC_CATTURA"):
-        dove = "Windows" if os.name == "nt" else "questa macchina"
-        print(json.dumps({"stato": "errore", "target": target, "motivo": "su %s il ponte del microfono non c'è ancora" % dove}))
+    # la cattura c'è per macOS e Windows: altrove il ponte non parte (i banchi passano una cattura finta)
+    if sys.platform != "darwin" and os.name != "nt" and not finto("VOLTA_MIC_CATTURA"):
+        print(json.dumps({"stato": "errore", "target": target, "motivo": "su questa macchina il ponte del microfono non c'è ancora"}))
         return 0
     cache().mkdir(parents=True, exist_ok=True)
     file_rinnovo().write_text(str(time.time()), encoding="utf-8")
@@ -1163,8 +1493,7 @@ def cmd_accendi(argv: list) -> int:
     ferma_locale()
     ruota(cache() / "microfono.log")
     registro = open(cache() / "microfono.log", "ab")
-    p = subprocess.Popen([sys.executable, str(Path(__file__).resolve()), "ponte", target], stdin=subprocess.DEVNULL,
-                         stdout=registro, stderr=registro, start_new_session=True)
+    p = lancia_ponte([sys.executable, str(Path(__file__).resolve()), "ponte", target], registro)
     # Il ponte scrive il suo stato da sé. Qui si scrive solo se il file non c'è ancora (#5618): sotto carico questa
     # riga arrivava dopo il ponte, "avvio" copriva "attivo" e Volta diceva "collego…" fino al ponte dopo.
     try:
@@ -1202,6 +1531,8 @@ def main(argv: list) -> int:
         return cmd_accendi(argv[1:])
     if argv[:1] == ["ponte"] and len(argv) == 2:
         return cmd_ponte(argv[1])
+    if argv[:1] == ["cattura"] and len(argv) <= 2:
+        return cmd_cattura(argv[1:])
     if argv[:1] == ["spegni"]:
         return cmd_spegni()
     if argv[:1] == ["ricevi"]:
