@@ -3346,6 +3346,9 @@ def agganci():
                 break
             time.sleep(0.25)
     return n
+CHI = []  # le macchine delle schede contate da conta_agganci: il rifiuto dice dove cercarla (29/12/2026)
+def altra_scheda():
+    no("è aperta in un'altra scheda" + (" (%s)" % ", ".join(CHI) if CHI else ""), True)
 def conta_agganci():
     # Le schede che agganciano sid. Una scheda aperta da un'altra macchina porta VOLTA_DA=<macchina> nella shell
     # che la tiene (argvRemoto di aggancio.js). Se quella macchina è spenta, herdr-core di qui tiene viva la
@@ -3398,7 +3401,9 @@ def conta_agganci():
         return None
     segni = [da(p) for p in attach]
     via = spente() if any(segni) else set()
-    return sum(1 for d in segni if not d or d not in via)
+    conta = [d for d in segni if not d or d not in via]
+    CHI[:] = sorted({d for d in conta if d})
+    return len(conta)
 s = riga()
 stato = (s.get("status") or s.get("state") or "") if s else ""
 ferme = ("stopped", "done", "failed", "crashed")
@@ -3426,7 +3431,7 @@ elif regola == "ripresa":
         no("è accesa" if stato in ferme else detto, True)
 elif regola == "congedo":
     if agganci():
-        no("è aperta in un'altra scheda", True)
+        altra_scheda()
 elif regola == "congedo-auto":
     # la chiusura automatica (#7506, 12/12/2026): nessuno l'ha chiesta, quindi solo su una sessione ferma che
     # l'elenco fresco conferma. "stopped" l'ha fermata qualcun altro (la manutenzione notturna): riaccenderla per
@@ -3438,14 +3443,14 @@ elif regola == "congedo-auto":
     if stato in ("starting", "busy", "working", "running", "waiting", "blocked"):
         no(detto, True)
     if agganci():
-        no("è aperta in un'altra scheda", True)
+        altra_scheda()
 elif regola == "risposta":
     if s is False:
         no("non riesco a leggere lo stato della sessione")
     if s and stato in ("busy", "working", "running", "starting", "waiting", "blocked"):
         no(detto, True)
     if agganci():
-        no("è aperta in un'altra scheda", True)
+        altra_scheda()
 else:
     no("regola sconosciuta: %s" % regola)
 if verbo == "prova":  # solo il controllo, per il /fine scritto nella sessione viva (#7417)

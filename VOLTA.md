@@ -253,6 +253,13 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   `~/.cache/volta/nomi-schede.json` (`leggiNomiSchede` e `salvaNomiSchede` di `dati.js`), e l'ultimo nome dato
   resta fuori dalla finestra degli otto titoli visti. Prima un aggiornamento del mod, o sette titoli rifatti
   dal modello, lasciava la scheda col nome di prima per sempre. Banco HZ197.
+- Una chiusura chiesta dalla persona chiude sempre (29/12/2026). Dal 24 al 29/12 la finestra di un portatile ne aveva rifiutate
+  18. Un comando in sottofondo tiene `claude agents` su "busy" a turno finito: `passoCongedo` aspettava 20 minuti, poi la
+  cartella non fidata faceva rifiutare la chiusura, e la riga tornava. Ora i 20 minuti si contano dall'ultima parola di
+  Claude (`inMoto`), /fine entra anche in una sessione occupata o ritirata (`congedoDalVivo` con `chiesta`), una bozza nella
+  casella si cancella (`svuotaCasella`), e se /fine non entra la sessione si ferma con l'avviso "chiusa senza /fine". La
+  chiusura automatica la lascia ancora aperta. Resta il rifiuto "è aperta in un'altra scheda", che ora dice su quale
+  macchina. Banco HZ737.
 - ⌘W da annullare (17/11/2026, #5883): la scheda si chiude subito, ma /fine, stop e rm aspettano 10 secondi
   (`ANNULLA_MS` di `congedo-logica.js`). La voce del congedo di un gesto della persona porta `annulla`, l'ora in cui
   il congedo parte, e `passoCongedo` aspetta fino ad allora; la chiusura automatica non ha l'attesa. Nei 10

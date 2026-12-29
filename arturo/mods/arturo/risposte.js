@@ -139,7 +139,20 @@ export function argvDalVivo(s, macchine = altreMacchine()) {
   if (!loc || percorsoWindows(loc[0]) || !macchine.some((m) => m.host === s.host && !m.giu)) return s.attach;
   return ["--on", s.host, "--", ...loc];
 }
-export async function congedaDalVivo(s, testo) {
+// Una bozza nella casella (29/12/2026: due lettere battute per sbaglio) fermava la chiusura chiesta dalla persona. Con `svuota`
+// si cancella con Ctrl+U, una riga per volta; con un dialogo o uno schermo senza casella non si tocca niente.
+export const SVUOTA_PROVE = 12;
+async function svuotaCasella(a) {
+  for (let i = 0; i <= SVUOTA_PROVE; i++) {
+    const r = await hc(["read", a]);
+    if (r.code !== 0 || dialogoPermesso(r.stdout) || testoCasella(r.stdout) === null) return false;
+    if (casellaVuota(r.stdout)) return true;
+    if (i === SVUOTA_PROVE || (await hc(["keys", a, "ctrl+u"])).code !== 0) return false;
+    await pausa(300);
+  }
+  return false;
+}
+export async function congedaDalVivo(s, testo, { svuota = false } = {}) {
   if (!Array.isArray(s?.attach) || !s.attach.length) return { errore: "la sessione non ha un aggancio" };
   let a = null;
   try {
@@ -157,6 +170,7 @@ export async function congedaDalVivo(s, testo) {
       w = await scriviNella(a, testo);
       if (w.avanti) await pausa(DAL_VIVO_OGNI);
     }
+    if (!w.ok && w.avanti && svuota && await svuotaCasella(a)) w = await scriviNella(a, testo);
     if (!w.ok) return { errore: w.errore };
     // il testo entra nella conversazione prima che l'aggancio si chiuda
     await pausa(2 * DAL_VIVO_OGNI);
