@@ -305,7 +305,7 @@ Quando la ricerca delle tessere non trova niente, casa.js mostra uno schedario d
 
 ### Buttons
 Diretti e bassi: un'icona e un verbo. `pulsante()` e `pulsanteIcona()` in `comuni.js`.
-- **Shape:** grande alto 36 (`PULSANTE.grande`) con raggio 8; piccolo alto 28 (`PULSANTE.piccolo`) con raggio 6. Dentro una riga della checklist le opzioni sono alte 24 (`PULSANTE.fitto`), con raggio 6 e testo `nota` o `etichetta`; nel Direttore i pulsanti della riga scelta sono piccoli (28).
+- **Shape:** grande alto 36 (`PULSANTE.grande`) con raggio 8; piccolo alto 28 (`PULSANTE.piccolo`) con raggio 6. Dentro una riga della checklist le opzioni sono alte 24 (`PULSANTE.fitto`), con raggio 6 e testo `nota` o `etichetta`; la prima, "Fai ora", parte da sola e ha bordo e testo `accent` in semibold; nel Direttore i pulsanti della riga scelta sono piccoli (28).
 - **Comando in carattere fisso:** la carta di un permesso nel Direttore mostra il comando in Atkinson Hyperlegible Mono 12,5 su `background`, bordo `border`, raggio 6, padding 10 e 8: è codice, non decorazione.
 - **Primary (forte):** fondo `accent`, testo `accent_foreground` in semibold. Al passaggio l'opacità scende a 0,9. Uno solo per zona: Nuova richiesta nella colonna, Lavoraci in "Da dove partire", nel Direttore l'azione della riga scelta (Approva, "Rispondi: …", Apri la sessione), alta 28 col tasto dentro a 11,5 e opacità 0,85.
 - **Tasto nel pulsante:** nel Direttore il tasto sta dentro il pulsante, a destra del testo, in `nota` e `dim` ("Nega 2", "Scrivi N"): non c'è una riga dei tasti in testa.

@@ -15,7 +15,8 @@
 //   checklist   lo stesso elenco come dialogo: ⌘⇧S, il pulsante della testata, la carta della Coda.
 //
 // Una riga: casella "lavoraci adesso" (casella, numero e testo sono un bersaglio solo), poi i gesti Già fatto,
-// Scarta, Rimanda, A Claude (A te se è già di Claude) e "+ Nota". Niente parte finché non si preme "Manda":
+// Scarta, Rimanda, A Claude (A te se è già di Claude) e "+ Nota". "Fai ora" (29/12/2026, #7992, faiora.js) parte da solo:
+// manda alla sessione quella voce, da dare a un subagente, e la lista resta aperta. Il resto non parte finché non si preme "Manda":
 // prima i gesti sui todo con `arturo todo` (gestiChecklist di azioni.js), poi il messaggio alla sessione col
 // comando della riga di sessione (comandoRiga, #7322). Invio manda; nel dialogo Esc con qualcosa di scelto avvisa e solo la
 // seconda chiude. I campi (InputState) nascono in init o nei timer: dentro render() non nascono.
@@ -29,6 +30,8 @@ import { todo, todoDi } from "./dati.js";
 import { gestiChecklist } from "./azioni.js";
 import { listaChecklist, legaTodi, checklistVuota, riportaScelte, testoChecklist, nomeProgetto, etichettaGesto, versoGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
 import { comandoRiga } from "./coda-logica.js";
+import { inViaggio, parteFaiOra, statoFaiOra } from "./faiora.js";
+import { tettoDi } from "./tetti.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, colonnaNumero } from "./misure.js";
 
 // La casella è un bersaglio da cliccare, come quella dei todo (todo.js, DESIGN.md: 18 px, raggio 5).
@@ -77,6 +80,8 @@ export class Checklist {
     this.erroreVista = null;  // l'errore di arturo todo, da dire nel dialogo
     this.mando = false;
     this.tutto = false;       // "Su tutto" (#6685): il testo dice "Lavora su tutto." al posto delle righe spuntate
+    this.partita = null;      // la voce mandata da qui con "Fai ora": { quando, nota }, finché non si sa com'è andata
+    this.vistoOra = null;     // gli stati di "Fai ora" all'ultimo disegno: cambiano fuori di qui, dalla barra
     this.handle = cx.focus_handle();
     this.generale = InputState.new({ placeholder: "Una nota per tutto l'elenco (facoltativa)" });
     this.generale.on("change", (_e, cx) => { this.esci = false; cx.notify(); });
@@ -92,6 +97,7 @@ export class Checklist {
       // altri gesti su una ripartenza non arriverebbero mai ai todo (#7885)
       if (k === this.chi && l && this.vista !== this.usata) { this.lista = l; cx.notify(); }
       this.usata = this.vista;
+      if (this.esitoFaiOra()) cx.notify();
       if (k === this.chi) { if (s) this.s = s; if (this.riprendi()) cx.notify(); this.provaChecklist(cx); return; }
       if (s && l) this.prepara(s, l);
       else { this.s = s; this.lista = null; this.chi = null; }
@@ -196,6 +202,52 @@ export class Checklist {
 
   testo() { return this.lista ? testoChecklist(this.lista, this.scelteConNote(), this.generale?.value() ?? "", this.tutto) : ""; }
 
+  // "Fai ora": lo stato di una voce, e la voce che sta partendo adesso (faiora.js). Li tiene shared, non il dialogo.
+  // Una lettura di shared per disegno e per giro, non una per riga: l'elenco arriva a 300 voci e render() ha 50 ms.
+  leggiPartite() { this.partite = shared("arturo.checklist.partite"); this.inPartenza = inViaggio(this.partite, this.s?.sessionId, tettoDi("rispondi")); }
+  faiOraDi(v) { return statoFaiOra(this.partite, this.s?.sessionId, { fonte: this.lista.fonte, quando: this.s?.ripartenza?.quando ?? null }, v, tettoDi("rispondi")); }
+
+  // Il clic su "Fai ora": parte solo questa voce, con la sua nota, e niente altro cambia. Una per volta (inViaggio).
+  // Un Già fatto o uno Scarta scelto prima sulla stessa riga cade, come in gira().
+  faiOra(v, cx) {
+    this.leggiPartite();
+    if (this.mando || !this.s?.chiave || this.inPartenza || this.faiOraDi(v)?.stato === "partita") return;
+    const x = this.scelte[v.n];
+    if (x.gesto === "fatto" || x.gesto === "scarta") x.gesto = null;
+    const nota = this.campi[v.n]?.value() ?? "", ora = Date.now();
+    const r = parteFaiOra(this.partite, this.s, idLista(this.s, this.lista), v, nota, ora);
+    setShared("arturo.checklist.partite", r.partite);
+    this.esci = false;
+    // il campo della nota sparisce quando la voce arriva: col fuoco lì dentro, dopo Invio non mandava più le altre scelte
+    if (this.aperte.has(v.n)) this.handle.focus();
+    if (r.testo) {
+      this.partita = { quando: ora, nota };
+      run(comandoRiga(this.s.chiave, r.testo, TESTO_CHECKLIST_MAX));
+    }
+    cx.notify();
+  }
+
+  // Com'è andato "Fai ora", dal timer: lo scrive la barra (dopoFaiOra). Arrivata, la riga perde casella e nota, che la
+  // sessione ha già: "Manda" la chiederebbe due volte. Una nota cambiata nel frattempo resta. Vero se c'è da ridisegnare.
+  esitoFaiOra() {
+    if (!this.lista) return false;
+    this.leggiPartite();
+    const voci = this.lista.filoni.flatMap((f) => f.voci), stati = voci.map((v) => this.faiOraDi(v));
+    const i = this.partita ? stati.findIndex((x) => x?.quando === this.partita.quando) : -1;
+    if (i >= 0 && stati[i].stato !== "viaggio") {
+      const n = voci[i].n;
+      if (stati[i].stato === "partita" && this.scelte?.[n]) {
+        this.scelte[n].spunta = false;
+        if ((this.campi[n]?.value() ?? "") === this.partita.nota) { this.campi[n]?.set_value(""); this.aperte.delete(n); }
+      }
+      this.partita = null;
+    }
+    const visto = JSON.stringify(stati);
+    if (visto === this.vistoOra) return false;
+    this.vistoOra = visto;
+    return true;
+  }
+
   // "Su tutto": acceso o spento. Le caselle restano cliccabili, ma col pulsante acceso non entrano nel testo.
   suTutto(cx) {
     this.tutto = !this.tutto;
@@ -209,7 +261,8 @@ export class Checklist {
   // restava fermo su "Mando…" (17/11/2026).
   manda(cx) {
     const testo = this.testo();
-    if (!cx?.spawn || this.mando || !testo || testo.length > TESTO_CHECKLIST_MAX || !this.s?.chiave) return;
+    this.leggiPartite();
+    if (!cx?.spawn || this.mando || this.inPartenza || !testo || testo.length > TESTO_CHECKLIST_MAX || !this.s?.chiave) return;
     const s = this.s;
     const gesti = gestiChecklist(this.lista, this.scelteConNote());
     const ripartenza = this.lista.fonte === "ripartenza" ? s.ripartenza?.quando : null;
@@ -328,9 +381,10 @@ export class Checklist {
     const quante = this.lista.filoni.reduce((a, f) => a + f.voci.length, 0);
     const testa = [this.s.progetto ? nomeProgetto(this.s.progetto) : "", this.s.titolo].filter(Boolean).join(" · ");
     if (!this.aperto()) return this.barra(t, quante, testa);
+    this.leggiPartite();
     const testo = this.testo();
     const troppo = testo.length > TESTO_CHECKLIST_MAX;
-    const pronto = Boolean(testo) && !troppo && !this.mando;
+    const pronto = Boolean(testo) && !troppo && !this.mando && !this.inPartenza;
     const elenco = v_flex().gap(SPAZIO.m).children(this.lista.filoni.map((f, i) => this.filone(t, f, i)));
     const corpo = this.galleggia
       ? div().id("ripartenza-corpo").max_h(ALTO).overflow_y_scroll().child(elenco)
@@ -407,6 +461,7 @@ export class Checklist {
     const via = x.gesto === "fatto" || x.gesto === "scarta";
     const nota = this.aperte.has(v.n) ? this.campi[v.n] : null;
     const parto = this.lista.partenza?.n === v.n;
+    const ora = this.faiOraDi(v);
     // il rientro di marca, gesti e nota: casella + spazio + numero, così stanno sotto il testo
     const numero = colonnaNumero(this.lista.filoni, TESTO.corpo, 22, 5);
     const rientro = CASELLA + SPAZIO.m + 2 + numero + SPAZIO.m;
@@ -427,16 +482,36 @@ export class Checklist {
         .when(parto, (e) => e.child(div().text_size(TESTO.nota).text_color(t.accent).child("Da dove partirei")))
         .when(Boolean(x.gesto), (e) => e.child(div().text_size(TESTO.nota).font_semibold().text_color(t.accent).child(`Scelto: ${etichettaGesto(x.gesto, v, x)}`)))))
       .child(h_flex().pl(rientro).gap(SPAZIO.s + 2).items_center().flex_wrap()
+        .child(this.pulsanteOra(t, v, ora))
         .children(GESTI_CHECKLIST.map(([g]) => this.piccolo(t, `ck-g-${v.n}-${g}`, etichettaGesto(g, v, x), (_e, cx) => this.gesto(v.n, g, cx), x.gesto === g)))
         .when(!nota, (e) => e.child(this.piccolo(t, `ck-n-${v.n}`, "+ Nota", (_e, cx) => this.apriNota(v.n, cx)))))
+      .when(ora?.stato === "errore", (el) => el.child(div().id(`ck-e-${v.n}`).pl(rientro).whitespace_normal().text_size(TESTO.nota).text_color(t.blocked).child(ora.errore)))
       .when(Boolean(nota), (el) => el.child(div().pl(rientro).child(h_flex().h(30).px(SPAZIO.m).items_center().rounded(RAGGIO.controllo)
         .border_1().border_color(t.accent).bg(t.background)
         .child(Input.new(nota).flex_1().h_full().text_size(TESTO.etichetta).text_color(t.foreground)))));
   }
 
+  // "Fai ora", il primo comando della riga. Partita, al suo posto resta l'ora: non c'è più niente da premere.
+  pulsanteOra(t, v, ora) {
+    if (ora?.stato === "partita") {
+      const d = new Date(ora.quando), due = (x) => String(x).padStart(2, "0");
+      return h_flex().id(`ck-p-${v.n}`).flex_none().h(PULSANTE.fitto).pr(SPAZIO.s).gap(SPAZIO.s).items_center()
+        .child(svg(ICONA("check")).size(12).flex_none().text_color(t.accent))
+        .child(div().text_size(TESTO.nota).font_semibold().text_color(t.accent).child(`Partita alle ${due(d.getHours())}:${due(d.getMinutes())}`));
+    }
+    const viaggia = ora?.stato === "viaggio", fermo = viaggia || this.mando || Boolean(this.inPartenza);
+    return div().id(`ck-o-${v.n}`).flex_none().h(PULSANTE.fitto).px(SPAZIO.m).flex().items_center().rounded(RAGGIO.controllo)
+      .text_size(TESTO.nota).font_semibold().border_1().border_color(fermo ? t.border : t.accent).bg(t.background).text_color(fermo ? t.dim : t.accent)
+      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
+      .when(!fermo, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click((_e, cx) => this.faiOra(v, cx)))
+      .child(viaggia ? "Parte…" : "Fai ora");
+  }
+
   piede(t, testo, troppo, pronto) {
+    const viaggia = this.inPartenza;
     const scelte = Object.values(this.scelte ?? {}).filter((x) => x.spunta || x.gesto).length;
     const avviso = this.mando ? "Mando…"
+      : viaggia ? `Mando la ${viaggia.n} alla sessione. Le altre scelte restano qui.`
       : this.esci ? "Le scelte non sono partite. Esc di nuovo chiude senza mandarle."
         : troppo ? `Troppo lungo: ${testo.length} caratteri su ${TESTO_CHECKLIST_MAX}. Accorcia le note.`
           : this.persa ? `Non è arrivata: ${this.persa}. Le scelte sono rimaste: premi Manda per riprovare.`
