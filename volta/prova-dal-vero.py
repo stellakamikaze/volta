@@ -2156,9 +2156,9 @@ def scenario_scheda(b: Banco) -> None:
 
 
 def scenario_piano(b: Banco) -> None:
-    """S14, più todo scelti in Da fare (24/12/2026): un clic sulla riga la sceglie, la casella no, il piede compare
-    solo con una scelta, e "Lavoraci con un piano" fa nascere una sessione con /goal e i numeri dei todo."""
-    for titolo in ("Scegliere la carta per la copertina del numero di primavera", "Chiedere il preventivo", "Rileggere le bozze"):
+    """S14, più todo scelti in Da fare (24/12/2026): un clic sulla riga o sulla casella la sceglie, il piede compare
+    solo con una scelta, "Segna come fatti" chiude i todo scelti, e "Lavoraci" fa nascere una sessione con /goal e i numeri."""
+    for titolo in ("Scegliere la carta per la copertina del numero di primavera", "Chiedere il preventivo", "Rileggere le bozze", "Pagare la tipografia", "Spedire le copie"):
         rc, _out, err = arturo_finto(b.c, "todo", "aggiungi", titolo, "--progetto", VINCITORE, "--quando", "oggi")
         if rc != 0:
             raise Errore("S14: il todo non si aggiunge: %s" % err[-200:])
@@ -2175,6 +2175,23 @@ def scenario_piano(b: Banco) -> None:
     b.aspetta(lambda: len(todo_in_vista(b)) >= 2, "due righe di todo oltre alla carta in cima", GIRO_BARRA + 30)
     b.non_c_e("scelta-piede")
     b.scatto("senza-scelta")
+    # la casella sceglie e non segna fatto; i todo si chiudono solo da "Segna come fatti" (29/12/2026)
+    via = todo_in_vista(b)[-2:]
+    for r in via:
+        b.clic("c-%s" % r)
+        b.c_e("tb-%s" % r)
+    b.scatto("dalla-casella")
+    segnati = lambda: [v[2] for v in b.arturo("todo", "fatto")]
+    if set(segnati()) & set(via):
+        raise Errore("S14: la casella ha segnato fatto un todo: %s" % segnati())
+    b.clic("scelta-fatti")
+    b.aspetta(lambda: not set(via) & set(todo_in_vista(b)), "i due todo segnati fatti fuori dall'elenco", GIRO_BARRA + 30)
+    b.non_c_e("scelta-piede")
+    if not set(via) <= set(segnati()):
+        raise Errore("S14: Segna come fatti ha scritto solo %s, attesi %s" % (segnati(), via))
+    b.c_e("todo-chiusi", tetto=8)
+    b.non_c_e("toast")   # coprirebbe i pulsanti in basso
+    b.scatto("segnati-fatti")
     righe = todo_in_vista(b)[:2]
     for r in righe:
         b.clic("tt-%s" % r)
@@ -3146,7 +3163,8 @@ VELENI = (
     ("s11", "vista.js", '    if (vivo) return run("terminal.peek", { terminal: vivo });\n', "", "a schermo: keep"),
     ("s12", "volta.js", "    cx.timer.every(OGNI_AGENTI, (cx) => this.guardaAgenti(cx));\n", "", "attesa \"lavora\" da Herdr"),
     ("s12", "volta.js", "      this.dati = this.dalVivo(this.dati);\n", "", "dopo il giro della sonda la riga"),
-    ("s14", "todo.js", ".on_click((_e, cx) => this.scegli(item, cx))\n      .when(this.sceglibile(item), (el) => el.cursor_pointer())\n      .when(scelto || sopra", ".when(scelto || sopra", "scelta-piede"),
+    ("s14", "todo.js", ".on_click((_e, cx) => this.scegli(item, cx))\n      .when(this.sceglibile(item), (el) => el.cursor_pointer())\n      .when(scelto || sopra", ".when(scelto || sopra", "a schermo: tb-"),
+    ("s14", "todo.js", "      .when(!fatto, (el) => el.hover((s) => s.border_color(t.accent)))\n", "      .on_mouse_down(\"left\", (_e, cx) => cx.stop_propagation()).on_click(() => {})\n", "a schermo: tb-"),
     ("s14", "aperture.js", ", ...alClic({ host, id: r.id }) });", " });", "la scheda del piano davanti"),
     ("s14", "volta.js", "const avanti = () => { if (!resta) scopriScheda(); };", "const avanti = () => {};", "non vedo la scheda"),
     ("s14", "todo.js", "  if (piano) return run(`arturo.volta-${piano}`);\n", "", "la scheda del piano davanti dopo Vai"),

@@ -1501,6 +1501,8 @@ HZ734 una riga si apre sul posto (#7990, 29/12/2026, con node e schedaui.js vero
      azione accesa e spenta, tratto con Shift; elenco semplice fino a 12 righe e 2 colonne, virtuale oltre le 40.
 HZ735 un todo aggiunto si vede nel pannello e non in un avviso (#7990, 29/12/2026, con node, menu.js e todo.js veri): la
      frase resta sei secondi, un guasto resta un avviso, e la linguetta Da fare non conta i todo fermi.
+HZ736 la casella di un todo sceglie e non segna fatto (Federico, 29/12/2026, con node e todo.js vero): "Segna come fatti", nel
+     piede, scrive i todo scelti e lo dice in alto, senza un avviso sui pulsanti; chi non si segna torna da fare e resta scelto.
 HZ660 il sì dato a un permesso non approva quello arrivato dopo nella stessa sessione (#7885, 26/12/2026, con node, Direttore,
      barra e giudice.js veri): la chiave macchina:id è la stessa. I tasti aspettano un passo, il comando porta l'impronta
      della carta e il clic si ferma per un secondo; un permesso solo, che non cambia, si approva con un tasto.
@@ -1571,7 +1573,7 @@ import unicodedata
 import time
 from pathlib import Path
 
-CASI = ("HZ608", "HZ609", "HZ610", "HZ630", "HZ631", "HZ600", "HZ601", "HZ602", "HZ603", "HZ604", "HZ605", "HZ606", "HZ607", "HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ201", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211", "HZ212", "HZ213", "HZ214", "HZ215", "HZ216", "HZ217", "HZ218", "HZ219", "HZ220", "HZ221", "HZ222", "HZ223", "HZ224", "HZ225", "HZ226", "HZ227", "HZ228", "HZ229", "HZ230", "HZ231", "HZ232", "HZ233", "HZ234", "HZ235", "HZ236", "HZ237", "HZ238", "HZ239", "HZ241", "HZ242", "HZ243", "HZ244", "HZ245", "HZ246", "HZ247", "HZ248", "HZ249", "HZ250", "HZ251", "HZ252", "HZ253", "HZ254", "HZ255", "HZ256", "HZ257", "HZ258", "HZ259", "HZ260", "HZ261", "HZ262", "HZ263", "HZ270", "HZ271", "HZ280", "HZ281", "HZ282", "HZ283", "HZ285", "HZ286", "HZ287", "HZ288", "HZ290", "HZ291", "HZ295", "HZ296", "HZ297", "HZ298", "HZ299", "HZ300", "HZ301", "HZ302", "HZ303", "HZ304", "HZ305", "HZ310", "HZ311", "HZ312", "HZ313", "HZ314", "HZ315", "HZ316", "HZ317", "HZ318", "HZ319", "HZ322", "HZ323", "HZ324", "HZ325", "HZ330", "HZ331", "HZ332", "HZ333", "HZ334", "HZ335", "HZ336", "HZ337", "HZ338", "HZ339", "HZ340", "HZ341", "HZ342", "HZ345", "HZ350", "HZ351", "HZ352", "HZ353", "HZ354", "HZ355", "HZ356", "HZ357", "HZ358", "HZ359", "HZ360", "HZ361", "HZ363", "HZ364", "HZ370", "HZ374", "HZ380", "HZ381", "HZ420", "HZ421", "HZ422", "HZ423", "HZ424", "HZ425", "HZ410", "HZ411", "HZ390", "HZ391", "HZ392", "HZ393", "HZ394", "HZ470", "HZ440", "HZ441", "HZ442", "HZ443", "HZ444", "HZ445", "HZ520", "HZ521", "HZ500", "HZ550", "HZ551", "HZ552", "HZ553", "HZ554", "HZ555", "HZ556", "HZ560", "HZ561", "HZ562", "HZ563", "HZ564")
+CASI = ("HZ736", "HZ608", "HZ609", "HZ610", "HZ630", "HZ631", "HZ600", "HZ601", "HZ602", "HZ603", "HZ604", "HZ605", "HZ606", "HZ607", "HZ01", "HZ02", "HZ03", "HZ04", "HZ05", "HZ06", "HZ07", "HZ08", "HZ09", "HZ10", "HZ11", "HZ12", "HZ13", "HZ14", "HZ15", "HZ16", "HZ17", "HZ18", "HZ19", "HZ20", "HZ21", "HZ22", "HZ23", "HZ24", "HZ25", "HZ26", "HZ27", "HZ28", "HZ29", "HZ30", "HZ31", "HZ32", "HZ33", "HZ34", "HZ35", "HZ36", "HZ37", "HZ38", "HZ39", "HZ40", "HZ41", "HZ42", "HZ43", "HZ44", "HZ45", "HZ46", "HZ47", "HZ48", "HZ49", "HZ50", "HZ51", "HZ52", "HZ53", "HZ54", "HZ55", "HZ56", "HZ57", "HZ58", "HZ59", "HZ60", "HZ61", "HZ62", "HZ63", "HZ64", "HZ65", "HZ66", "HZ67", "HZ68", "HZ69", "HZ70", "HZ71", "HZ72", "HZ73", "HZ74", "HZ75", "HZ76", "HZ77", "HZ78", "HZ79", "HZ80", "HZ81", "HZ82", "HZ83", "HZ84", "HZ85", "HZ86", "HZ87", "HZ88", "HZ89", "HZ90", "HZ91", "HZ92", "HZ93", "HZ94", "HZ95", "HZ96", "HZ97", "HZ98", "HZ99", "HZ100", "HZ101", "HZ102", "HZ103", "HZ104", "HZ105", "HZ106", "HZ107", "HZ108", "HZ110", "HZ111", "HZ113", "HZ114", "HZ115", "HZ116", "HZ117", "HZ118", "HZ119", "HZ120", "HZ121", "HZ122", "HZ123", "HZ124", "HZ125", "HZ126", "HZ127", "HZ128", "HZ129", "HZ130", "HZ131", "HZ132", "HZ133", "HZ134", "HZ135", "HZ136", "HZ137", "HZ138", "HZ139", "HZ140", "HZ141", "HZ143", "HZ144", "HZ145", "HZ146", "HZ147", "HZ148", "HZ149", "HZ150", "HZ151", "HZ152", "HZ153", "HZ154", "HZ155", "HZ156", "HZ157", "HZ158", "HZ159", "HZ160", "HZ161", "HZ162", "HZ163", "HZ164", "HZ165", "HZ166", "HZ167", "HZ168", "HZ169", "HZ170", "HZ171", "HZ172", "HZ173", "HZ174", "HZ175", "HZ176", "HZ177", "HZ178", "HZ179", "HZ180", "HZ181", "HZ182", "HZ183", "HZ184", "HZ185", "HZ186", "HZ187", "HZ188", "HZ189", "HZ190", "HZ191", "HZ192", "HZ193", "HZ194", "HZ195", "HZ196", "HZ197", "HZ198", "HZ199", "HZ200", "HZ201", "HZ203", "HZ204", "HZ205", "HZ206", "HZ207", "HZ208", "HZ209", "HZ210", "HZ211", "HZ212", "HZ213", "HZ214", "HZ215", "HZ216", "HZ217", "HZ218", "HZ219", "HZ220", "HZ221", "HZ222", "HZ223", "HZ224", "HZ225", "HZ226", "HZ227", "HZ228", "HZ229", "HZ230", "HZ231", "HZ232", "HZ233", "HZ234", "HZ235", "HZ236", "HZ237", "HZ238", "HZ239", "HZ241", "HZ242", "HZ243", "HZ244", "HZ245", "HZ246", "HZ247", "HZ248", "HZ249", "HZ250", "HZ251", "HZ252", "HZ253", "HZ254", "HZ255", "HZ256", "HZ257", "HZ258", "HZ259", "HZ260", "HZ261", "HZ262", "HZ263", "HZ270", "HZ271", "HZ280", "HZ281", "HZ282", "HZ283", "HZ285", "HZ286", "HZ287", "HZ288", "HZ290", "HZ291", "HZ295", "HZ296", "HZ297", "HZ298", "HZ299", "HZ300", "HZ301", "HZ302", "HZ303", "HZ304", "HZ305", "HZ310", "HZ311", "HZ312", "HZ313", "HZ314", "HZ315", "HZ316", "HZ317", "HZ318", "HZ319", "HZ322", "HZ323", "HZ324", "HZ325", "HZ330", "HZ331", "HZ332", "HZ333", "HZ334", "HZ335", "HZ336", "HZ337", "HZ338", "HZ339", "HZ340", "HZ341", "HZ342", "HZ345", "HZ350", "HZ351", "HZ352", "HZ353", "HZ354", "HZ355", "HZ356", "HZ357", "HZ358", "HZ359", "HZ360", "HZ361", "HZ363", "HZ364", "HZ370", "HZ374", "HZ380", "HZ381", "HZ420", "HZ421", "HZ422", "HZ423", "HZ424", "HZ425", "HZ410", "HZ411", "HZ390", "HZ391", "HZ392", "HZ393", "HZ394", "HZ470", "HZ440", "HZ441", "HZ442", "HZ443", "HZ444", "HZ445", "HZ520", "HZ521", "HZ500", "HZ550", "HZ551", "HZ552", "HZ553", "HZ554", "HZ555", "HZ556", "HZ560", "HZ561", "HZ562", "HZ563", "HZ564")
 INSTALLA = Path("shared/volta/installa-herdr.sh")
 HOOK = Path("hooks/herdr-stato.sh")
 # Le opzioni che la scheda aggiunge al comando ssh dell'aggancio (argvScheda di aggancio.js, 11/11/2026):
@@ -26350,11 +26352,10 @@ clic(modo === "" ? "partenza" : "t-1"); clic("t-2"); clic("t-3"); clic("t-4"); c
 if (modo === "direttore") clic("t-20");
 out.dopo = [testo("scelta-piede"), scelti()];
 if (modo === "") {
-  // la casella ferma il clic prima della riga, e un todo segnato fatto non parte più
-  let fermato = false;
-  e("c-2").__x.su.on_mouse_down({}, { stop_propagation() { fermato = true; } });
-  clic("c-2");
-  out.casella = [fermato, scelti()];
+  // la casella lascia il clic alla riga, e un todo segnato fatto (dalla lista della sessione) non parte più
+  const su = e("c-2").__x.su;
+  pannello.fatto(TODI[1], cx);
+  out.casella = [!su.on_click && !su.on_mouse_down, scelti()];
   clic("scelta-togli");
   out.tolta = [testo("scelta-piede"), scelti()];
   clic("partenza"); clic("t-3");
@@ -26408,10 +26409,10 @@ def hz363(repo: Path, casa: Path) -> str | None:
     p = d[""]
     if p["prima"] != [None, []]:
         return f"senza scelta il piede si vede: {p['prima']}"
-    if p["dopo"][1] != [1, 2, 3] or not p["dopo"][0].endswith("ogni todo è fatto o aspetta te. | Lavoraci con un piano · 3 | Togli"):
+    if p["dopo"][1] != [1, 2, 3] or not p["dopo"][0].endswith("ogni todo è fatto o aspetta te. | Lavoraci | Segna come fatti | Togli") or not p["dopo"][0].startswith("3 scelti. "):
         return f"la scelta: {p['dopo']}"
     if p["casella"] != [True, [1, 3]]:
-        return f"la casella sceglie la riga, o un todo fatto resta scelto: {p['casella']}"
+        return f"la casella si prende il clic della riga, o un todo fatto resta scelto: {p['casella']}"
     if p["tolta"] != [None, []]:
         return f"Togli lascia la scelta: {p['tolta']}"
     if "Lavoraci" in p["mentre"]:
@@ -26431,12 +26432,12 @@ def hz363(repo: Path, casa: Path) -> str | None:
     if p["scritte"] != ["inizia 1", "inizia 2", "riprendi 1", "riprendi 2"] or p["scelti"] != [1, 2, 3] or p["uso"] != ["arturo.piano-fallito-3"]:
         return f"senza sessione i todo restano in corso, o la scelta si perde: {p['scritte']}, {p['scelti']}, {p['uso']}"
     p = d["appeso"]
-    if "Lavoraci" in p["entro"] or "Lavoraci con un piano · 3" not in p["oltre"] or len(p["nascite"]) != 2:
+    if "Lavoraci" in p["entro"] or "3 scelti. " not in p["oltre"] or len(p["nascite"]) != 2:
         return f"un piano che non torna mai deve bloccare il pannello solo fino alla scadenza: {p['entro']} / {p['oltre']} / {len(p['nascite'])} nascite"
     p = d["direttore"]
     if [x[0] for x in p["nascite"]] != ["orto", "pero"] or "I todo sono #1, #2, #3. " not in p["nascite"][0][1] or "Il todo è #20. " not in p["nascite"][1][1]:
         return f"nel Direttore i progetti si mescolano: {p['nascite']}"
-    if not p["dopo"][0].startswith("Nascono 2 sessioni, una per progetto"):
+    if "Con Lavoraci nascono 2 sessioni, una per progetto" not in p["dopo"][0]:
         return f"il piede non dice quante sessioni nascono: {p['dopo'][0]}"
     return None
 
@@ -30196,7 +30197,7 @@ p.init({}, cx);
 await passa(2000);
 const vedi = () => p.render(cx);
 const rileggi = async (l) => { aperti = l; G.shared["arturo.scritto"] = G.ora; await passa(2000); };
-const stato = () => [testi(trovaId(vedi(), "scelta-piano")).join(""), G.avvisi.length];
+const stato = () => [testi(trovaId(vedi(), "scelta-avviso")).join("").split(".")[0], G.avvisi.length];
 trovaId(vedi(), "t-42").__x.su.on_click({}, cx);
 trovaId(vedi(), "t-43").__x.su.on_click({}, cx);
 const out = { scelti: stato() };
@@ -30219,11 +30220,11 @@ def hz684(repo: Path, casa: Path) -> str | None:
     d, motivo = con_mod_intero(repo, casa, PROVA_SCELTA_PASSATA)
     if d is None:
         return motivo
-    if d["scelti"] != ["Lavoraci con un piano · 2", 0] or d["uguale"] != d["scelti"]:
+    if d["scelti"] != ["2 scelti", 0] or d["uguale"] != d["scelti"]:
         return f"due todo scelti non restano scelti dopo una rilettura uguale: {d['scelti']}, {d['uguale']}"
     if d["nascite"] != [["orto", False, True]]:
         return f"il 42 ora è di un altro progetto, e il piano è partito così: {d['nascite']}"
-    if d["passato"] != ["Lavoraci con un piano · 1", 1] or "cambiato nel frattempo" not in str((d["avviso"] or {}).get("body")):
+    if d["passato"] != ["1 scelto", 1] or "cambiato nel frattempo" not in str((d["avviso"] or {}).get("body")):
         return f"una scelta tolta non si dice: {d['passato']}, {d['avviso']}"
     return None
 
@@ -33028,7 +33029,80 @@ def hz730(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_PYTHON: dict = {"HZ735": hz735, "HZ734": hz734, "HZ733": hz733, "HZ732": hz732, "HZ731": hz731, "HZ730": hz730, "HZ729": hz729, "HZ728": hz728, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
+PROVA_SEGNA_FATTI = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Todo } = await import("./todo.js");
+const t = (id) => ({ id, progetto: "orto", titolo: `Titolo ${id}`, chi: "tu", stato: "da fare", quando: "oggi" });
+let aperti = [1, 2, 3, 4].map(t);
+let guasto = null;
+const scritte = [];
+G.f.exec = async (_c, a) => {
+  if (!a.includes("todo")) return { code: 1, stdout: "", stderr: "" };
+  const v = a.slice(a.indexOf("todo") + 1);
+  if (v[0] !== "fatto") return { code: 0, stdout: JSON.stringify({ gruppi: [{ tipo: "tu", todo: aperti }], progetti: [] }) };
+  scritte.push(v);
+  await cx.sleep(500);
+  if (guasto?.id === v[1]) return { code: guasto.code, stdout: "", stderr: "no" };
+  aperti = aperti.filter((x) => String(x.id) !== v[1]);
+  return { code: 0, stdout: "ok" };
+};
+G.f.spaces = () => [{ id: "s1", name: "orto", named: true, active: true }];
+G.shared["arturo.progetti"] = { orto: { chiave: "orto", nome: "orto", nomi: ["orto"], titolo: "orto" } };
+const p = new Todo();
+p.init({}, cx);
+await passa(100);
+const e = (id) => trovaId(p.render(cx), id);
+const clic = (id) => e(id).__x.su.on_click({}, cx);
+const scelti = () => [1, 2, 3, 4].filter((id) => e(`tb-${id}`));
+const righe = () => [1, 2, 3, 4].filter((id) => e(`t-${id}`));
+const detto = () => { const x = e("todo-chiusi"); return x ? testi(x).join("") : null; };
+const giro = async () => { const n = G.avvisi.length; await passa(4000); const d = detto(); await passa(8000); return [righe(), scelti(), G.avvisi.slice(n).map((x) => [x.title, x.level]), d, detto()]; };
+const out = {};
+clic("t-1"); clic("t-2");
+await passa(5000);
+out.sceglie = [scritte.length, scelti()];
+clic("scelta-fatti");
+out.subito = [Boolean(e("scelta-piede")), scelti()];
+out.due = await giro();
+out.argv = scritte.map((v) => v.join(" "));
+clic("t-3"); clic("t-4");
+guasto = { id: "3", code: 1 };
+clic("scelta-fatti");
+out.meta = await giro();
+out.parola = testi(e("scelta-fatti")).join("");
+guasto = { id: "3", code: 2 };
+clic("scelta-fatti");
+out.cambiato = await giro();
+guasto = null;
+clic("scelta-fatti");
+out.uno = await giro();
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz736(repo: Path, casa: Path) -> str | None:
+    """La casella sceglie, e "Segna come fatti" chiude i todo scelti (29/12/2026)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_SEGNA_FATTI)
+    if d is None:
+        return motivo
+    if d["sceglie"] != [0, [1, 2]]:
+        return f"scegliere un todo lo segna fatto, o non lo sceglie: {d['sceglie']}"
+    if d["subito"] != [False, []]:
+        return f"mentre si segnano fatti il piede resta e si può ripremere: {d['subito']}"
+    if d["argv"] != ["fatto 1 --titolo-atteso=Titolo 1", "fatto 2 --titolo-atteso=Titolo 2"] or d["due"] != [[3, 4], [], [], "Fatti 2 todo", None]:
+        return f"i due scelti non si chiudono, o non si dice nel pannello per sei secondi: {d['argv']}, {d['due']}"
+    if d["meta"] != [[3], [3], [["Fatti 1 todo, 1 no", "warning"]], None, None] or d["parola"] != "Segna come fatto":
+        return f"un todo che non si segna sparisce, perde la scelta o non si dice: {d['meta']}, {d['parola']}"
+    if d["cambiato"] != [[3], [3], [["Non sono riuscito a segnarlo", "warning"]], None, None]:
+        return f"un todo cambiato nel frattempo: {d['cambiato']}"
+    if d["uno"] != [[], [], [], "Fatto: Titolo 3", None]:
+        return f"un todo solo: {d['uno']}"
+    return None
+
+
+PROVE_PYTHON: dict = {"HZ736": hz736, "HZ735": hz735, "HZ734": hz734, "HZ733": hz733, "HZ732": hz732, "HZ731": hz731, "HZ730": hz730, "HZ729": hz729, "HZ728": hz728, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -33122,6 +33196,10 @@ VELENI = [
     ("HZ734", "shared/volta/mods/arturo/schedaui.js", 'this.scegli(scelte[n] === z.id ? null : z.id, cx)', 'this.scegli(z.id, cx)'),
     ("HZ734", "shared/volta/mods/arturo/schedaui.js", 'const POSTO_MAX = 40;', 'const POSTO_MAX = 41;'),
     ("HZ734", "shared/volta/mods/arturo/schedaui.js", 'd.righe.length <= CERCA_DA && d.colonne.length <= 2', 'd.righe.length <= CERCA_DA'),
+    ("HZ736", "shared/volta/mods/arturo/todo.js", "    for (const x of items) this.fatti.add(x.id);\n", ""),
+    ("HZ736", "shared/volta/mods/arturo/todo.js", "Date.now() - this.segnati.quando < NUOVO_MS", "true"),
+    ("HZ736", "shared/volta/mods/arturo/todo.js", "if (r.ok) scelti.delete(x.id);", "scelti.delete(x.id); if (r.ok) ;"),
+    ("HZ736", "shared/volta/mods/arturo/todo.js", "else { this.fatti.delete(x.id); no.push(r); }", "else no.push(r);"),
     ("HZ735", "shared/volta/mods/arturo/menu.js", 'if (r.ok && detto) detto();\n  else if', 'if (r.ok && detto) detto();\n  if'),
     ("HZ735", "shared/volta/mods/arturo/todo.js", 'Date.now() - n.quando < NUOVO_MS', 'n.quando'),
     ("HZ735", "shared/volta/mods/arturo/todo.js", '.filter((g) => g.tipo !== "fermo")', ''),
@@ -33809,7 +33887,7 @@ VELENI = [
     ('HZ195', 'shared/volta/mods/arturo/doppioniui.js', '(cx) => this.unisci(c, cx), true, !occupato)', '(cx) => this.unisci(c, cx), true)'),
     ('HZ195', 'shared/volta/mods/arturo/doppioniui.js', '    if (!c || (this.unioni[c.chiave] && this.unioni[c.chiave].stato !== "errore")) return;', '    if (!c) return;'),
     ('HZ195', 'shared/volta/mods/arturo/doppioniui.js', '        run(comandoUnisciVai(perdente, vincitore));', '        run(comandoUnisciVai(vincitore, perdente));'),
-    ('HZ363', 'shared/volta/mods/arturo/todo.js', '      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())\n', ''),
+    ('HZ363', 'shared/volta/mods/arturo/todo.js', '      .when(!fatto, (el) => el.hover((s) => s.border_color(t.accent)))\n', '      .on_click((_e, cx) => this.fatto(item, cx))\n'),
     ('HZ363', 'shared/volta/mods/arturo/todo.js', 'if (!nata?.ok && !nata?.id) for', 'if (false) for'),
     ('HZ363', 'shared/volta/mods/arturo/todo.js', 'if (!r.ok) { fuori.push(r); continue; }', ''),
     ('HZ363', 'shared/volta/mods/arturo/todo.js', '    const p = this.progettoDi(x);\n', '    const p = "orto";\n'),

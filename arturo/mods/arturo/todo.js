@@ -1,11 +1,12 @@
 // Il pannello "Da fare": i todo del progetto aperto, divisi per chi agisce e, dentro, per quando (fasce.js):
 // in vista oggi e la settimana, "Più avanti" piegato in fondo al gruppo (#7626).
-// Casella: segna fatto. "Lavoraci": segna il todo in corso e lo dà alla sessione aperta del progetto, che lo
+// "Lavoraci" su una riga: segna il todo in corso e lo dà alla sessione aperta del progetto, che lo
 // affida a un subagente (testoTodo di coda-logica.js); senza sessione ne nasce una su quel todo. Finché è in
 // corso la riga dice cosa fa Claude, e /fine lo chiude (#4994). "Scarta": il secondo clic scarta il todo senza
 // chiedere il motivo. "Altro": chi lo fa, quando, fermo, nota, scarta col motivo (menu.js).
-// Un clic sulla riga la sceglie; con una scelta, in fondo c'è "Lavoraci con un piano": una sessione nuova su tutti i todo
-// scelti, con un obiettivo solo (testoObiettivo di coda-logica.js, 24/12/2026).
+// Un clic sulla riga o sulla casella la sceglie, e non segna fatto (29/12/2026). Con una scelta, in fondo ci sono
+// "Lavoraci", una sessione nuova su tutti i todo scelti con un obiettivo solo (testoObiettivo di coda-logica.js,
+// 24/12/2026), e "Segna come fatti".
 // "Aggiungi" in alto: un todo nuovo senza passare da Claude.
 // Col Direttore aperto il pannello elenca i todo di tutti i progetti (TUTTI), e ogni riga dice il suo (#7699).
 // In testa, se la sessione davanti ha una lista con voci di altri progetti, quelle voci (listaui.js, #7778).
@@ -32,7 +33,7 @@ import { toccoDoppio, GIUDICE_TOCCO_MS } from "./coda-logica.js";
 import { lascia } from "./tetti.js";
 
 const ORDINE = ["tu", "decidi", "io", "fermo"];
-// La casella per segnare fatto un todo: un bersaglio da cliccare, più grande delle icone della scala.
+// La casella che sceglie un todo: un bersaglio da cliccare, più grande delle icone della scala.
 const CASELLA = 18;
 // Quanto resta "Aggiunto: …" in alto e il segno sulla riga nuova: la rilettura dell'elenco ne prende un paio.
 const NUOVO_MS = 6000;
@@ -119,6 +120,7 @@ export class Todo {
     this.partiti = {};          // i todo che Lavoraci sta dando a Claude: { numero: ora della partenza }
     this.sessione = null;
     this.scelte = {};           // per progetto (o TUTTI): { numero: titolo } dei todo scelti. Cambiando progetto restano
+    this.segnati = null;        // { testo, quando }: cosa ha appena chiuso "Segna come fatti", scritto in alto per NUOVO_MS
     this.inPiano = null;        // il piano che sta nascendo: { da: ora della partenza, max: durata massima, id: i suoi todo }
     cx.timer.every(1500, (cx) => {
       const p = this.attivo();
@@ -130,7 +132,7 @@ export class Todo {
       // La riga di un todo in corso segue la sessione: lavora, aspetta te, chiusa.
       const sessione = p ? statoSpazio(spazioOvunque(p)) ?? "chiusa" : null;
       if (sessione !== this.sessione) { this.sessione = sessione; cx.notify(); }
-      const nuovo = Boolean(this.nuovo());
+      const nuovo = Boolean(this.nuovo() || this.chiusi());
       if (nuovo !== this.eraNuovo) { this.eraNuovo = nuovo; cx.notify(); }
     });
     this.progetto = this.attivo();
@@ -152,6 +154,9 @@ export class Todo {
     const n = shared("arturo.todo.nuovo");
     return n && Date.now() - n.quando < NUOVO_MS ? n : null;
   }
+
+  // I todo appena chiusi dal piede, finché si dicono: nel pannello, perché un avviso copriva i pulsanti in basso.
+  chiusi() { return this.segnati && Date.now() - this.segnati.quando < NUOVO_MS ? this.segnati.testo : null; }
 
   // Quanti ne conta la linguetta Da fare: quelli che qualcuno può fare adesso, senza i fermi. null prima della lettura.
   quanti() {
@@ -201,6 +206,34 @@ export class Todo {
         this.fatti.delete(t.id);
         if (r.codice !== 2) annota("todo fatto", r.errore);
         notify({ title: r.codice === 2 ? "Questo todo è cambiato nel frattempo" : "Non sono riuscito a segnarlo", body: r.codice === 2 ? "Ho riletto l'elenco: riprova." : "Il todo è ancora da fare: riprova fra poco.", level: "warning" });
+      }
+      this.carica(cx);
+    });
+  }
+
+  // "Segna come fatti", dal piede: i todo scelti, uno dopo l'altro. Quanti sono fatti si
+  // legge in alto nel pannello. Chi non si segna torna da fare e resta scelto, con un avviso solo.
+  segnaFatti(cx) {
+    const items = [...this.daPianificare().values()].flat();
+    if (this.pianifico || !items.length) return;
+    const scelti = this.scelti;
+    for (const x of items) this.fatti.add(x.id);
+    cx.notify();
+    cx.spawn(async (cx) => {
+      const no = [];
+      for (const x of items) {
+        const r = await todo(fatto(x).argv);
+        if (r.ok) scelti.delete(x.id);
+        else { this.fatti.delete(x.id); no.push(r); }
+      }
+      setShared("arturo.scritto", Date.now());
+      const si = items.length - no.length;
+      if (!no.length) this.segnati = { testo: si === 1 ? `Fatto: ${titoloTodo(items[0].titolo)}` : `Fatti ${si} todo`, quando: Date.now() };
+      else {
+        const guasto = no.find((r) => r.codice !== 2);
+        if (guasto) annota("todo fatti", guasto.errore);
+        notify({ title: si ? `Fatti ${si} todo, ${no.length} no` : items.length === 1 ? "Non sono riuscito a segnarlo" : "Non sono riuscito a segnarli", level: "warning",
+          body: guasto ? "Quelli rimasti scelti sono ancora da fare: riprova fra poco." : "Sono cambiati nel frattempo: ho riletto l'elenco, riprova." });
       }
       this.carica(cx);
     });
@@ -311,11 +344,12 @@ export class Todo {
     const quanti = [...gruppi.values()].reduce((n, l) => n + l.length, 0);
     if (!quanti && !this.pianifico) return null;
     const avviso = this.pianifico ? "Segno i todo in corso e apro la sessione…"
-      : `${gruppi.size > 1 ? `Nascono ${gruppi.size} sessioni, una per progetto: ognuna` : "Nasce una sessione che"} scrive il piano e lavora finché ${quanti === 1 ? "il todo è fatto o aspetta" : "ogni todo è fatto o aspetta"} te.`;
+      : `${quanti === 1 ? "1 scelto" : `${quanti} scelti`}. Con Lavoraci ${gruppi.size > 1 ? `nascono ${gruppi.size} sessioni, una per progetto: ognuna` : "nasce una sessione che"} scrive il piano e lavora finché ${quanti === 1 ? "il todo è fatto o aspetta" : "ogni todo è fatto o aspetta"} te.`;
     return v_flex().id("scelta-piede").flex_none().px(MARGINE + SPAZIO.m).py(SPAZIO.m + 2).gap(SPAZIO.m).border_t(1).border_color(t.border)
       .child(div().id("scelta-avviso").whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted).child(avviso))
       .when(!this.pianifico, (el) => el.child(h_flex().gap(SPAZIO.s).items_center()
-        .child(pulsante("scelta-piano", null, `Lavoraci con un piano · ${quanti}`, (_e, cx) => this.piano(cx), true, "piccolo"))
+        .child(pulsante("scelta-piano", null, "Lavoraci", (_e, cx) => this.piano(cx), true, "piccolo"))
+        .child(pulsante("scelta-fatti", null, quanti === 1 ? "Segna come fatto" : "Segna come fatti", (_e, cx) => this.segnaFatti(cx), false, "piccolo"))
         .child(gesto(t, "scelta-togli", "Togli", (_e, cx) => { this.scelti.clear(); cx.notify(); }))));
   }
 
@@ -398,17 +432,16 @@ export class Todo {
       .child(div().id(`tl-testo-${id}`).text_size(TESTO.etichetta).text_color(colore(t, lavoro.colore)).child(lavoro.testo));
   }
 
-  // La casella di un todo. È di 18 px, fuori dalla scala delle icone: è un bersaglio da cliccare, non un segno.
+  // La casella di un todo dice se è scelto, e non segna fatto (29/12/2026): "Segna come fatti" sta nel piede. Il
+  // clic lo prende la riga, o la carta in cima. È di 18 px, fuori dalla scala delle icone: è un bersaglio, non un segno.
   casella(t, item) {
     const fatto = this.fatti.has(item.id);
+    const scelto = this.scelto(item);
     return div().id(`c-${item.id}`).mt(1).size(CASELLA).flex_none().rounded(RAGGIO.controllo - 1).border_1().cursor_pointer()
-      .border_color(fatto ? t.done : t.input).when(fatto, (el) => el.bg(t.done))
+      .border_color(fatto ? t.done : scelto ? t.accent : t.input).when(fatto || scelto, (el) => el.bg(fatto ? t.done : t.accent))
       .flex().items_center().justify_center()
-      .hover((s) => s.border_color(t.done))
-      // la riga sotto sceglie il todo: il clic sulla casella non deve arrivarle
-      .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
-      .on_click((_e, cx) => { if (!fatto && !this.scartati.has(item.id)) this.fatto(item, cx); })
-      .when(fatto, (el) => el.child(svg(ICONA("check")).size(CASELLA - 5).text_color(t.background)));
+      .when(!fatto, (el) => el.hover((s) => s.border_color(t.accent)))
+      .when(fatto || scelto, (el) => el.child(svg(ICONA("check")).size(CASELLA - 5).text_color(fatto ? t.background : t.accent_foreground)));
   }
 
   // Scarta e Altro, nella capsula di una riga e nella carta in cima.
@@ -548,6 +581,7 @@ export class Todo {
           .when(Boolean(this.progetto) && !tutti && !this.errore, (el) => el.child(pulsante("todo-aggiungi", "plus", "Aggiungi",
             () => apriNuovo(info?.nome ?? this.progetto, info?.titolo), false, "piccolo"))))
         .when(Boolean(this.appena), (el) => el.child(div().id("todo-nuovo").pt(SPAZIO.s).truncate().text_size(TESTO.etichetta).text_color(t.done).child(`Aggiunto: ${titoloTodo(this.appena.titolo)}`)))
+        .when(Boolean(this.chiusi()), (el) => el.child(div().id("todo-chiusi").pt(SPAZIO.s).truncate().text_size(TESTO.etichetta).text_color(t.done).child(this.chiusi())))
         .when(Boolean(this.progetto), (el) => {
           // il nome del progetto lo dice già la testata: qui si scrive solo "Tutti i progetti" (22/12/2026)
           return el.when(tutti, (e) => e.child(div().id("todo-tutti").truncate().text_size(TESTO.etichetta).text_color(t.foreground).child(info.titolo)))
