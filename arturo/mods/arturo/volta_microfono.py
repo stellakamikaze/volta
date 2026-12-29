@@ -24,8 +24,8 @@ Tutti e due:
 Regole:
   - il ponte locale vive finché il mod lo rinnova: senza un `accendi` per SCADENZA secondi si chiude
     da solo (Volta chiusa, mod fermo, macchina in stop);
-  - il microfono virtuale è uno e va alla macchina che la persona sta toccando (#7996, 29/12/2026): il MacBook lo
-    teneva da solo, con nessuno davanti da tre ore, e Balthasar trovava "usato da un'altra macchina". Un ponte
+  - il microfono virtuale è uno e va alla macchina che la persona sta toccando (#7996, 29/12/2026): un portatile lo
+    teneva da solo, con nessuno davanti da tre ore, e le altre trovavano "usato da un'altra macchina". Un ponte
     nato su una macchina toccata da poco lancia `ricevi prendi`, e quello di prima cede (SIGUSR1). Chi ha ceduto, o ha
     trovato il posto preso, resta in `riposo` senza ssh, e lo riprende al primo tocco o alla barra tenuta (`riposa`);
   - `ricevi` senza `prendi` non tocca niente se un altro ponte è vivo, e mai se BlackHole manca; salva l'UID dell'ingresso
