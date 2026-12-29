@@ -522,11 +522,23 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   proposte non confermate. "Accetta le N proposte" le prende per le righe a schermo ancora senza scelta. Prima
   entravano da sole: sette Sì proposti sono arrivati come sette Sì di una persona, e una pagina è uscita per quello.
   Le scelte stanno in shared `arturo.scheda.segnate`: `arturo.scheda.scelte`, di prima, può contenere proposte e non si legge.
-  Il disegno sta in `schedaui.js`, i calcoli in `scheda.js`. Evento d'uso `scheda` (aperta, mandata). Banco HZ360, HZ726, HZ727,
-  scenario S13. Volta non ha un componente web: una pagina HTML nel pannello chiederebbe una patch al core.
+  Le linguette (29/12/2026, #7990, da rivedere il 29/1/2027): con almeno una lista il pannello mostra in testa Da fare e una
+  linguetta per lista, fino a cinque per sessione. Nel file della sessione l'ultima lista sta in cima e le altre in `altre`,
+  così un mod di prima ne legge ancora una; `quando` dice l'arrivo e sta fuori dalla versione. Una lista mai vista viene
+  davanti da sola, e ognuna tiene riga aperta, filtri, scelte e commenti mentre se ne guarda un'altra. La × di una lista con
+  qualcosa di non mandato chiede un secondo clic; chiusa, torna solo se Arturo la riapre. `chiudi ID` ne toglie una da
+  riga di comando. Il pannello resta largo finché c'è una lista, poi torna com'era.
+  Fino a 40 righe (`POSTO_MAX`) un clic apre la riga sul posto, col perché, il commento e le azioni; un secondo clic, o Invio nel
+  commento, la richiude. Oltre l'elenco è virtuale, vuole righe alte uguali e resta come sopra, anche a tutto schermo. Con al
+  più 12 righe e 2 colonne spariscono caselle, intestazioni e conti. `azioni` può mancare: è una lista di soli commenti.
+  "Aggiungi una riga" tiene le righe della persona in shared `arturo.scheda.mie`: arrivano nel messaggio come "Righe che
+  aggiungo io", non contano come scelte e non hanno le azioni delle altre righe.
+  Il disegno sta in `schedaui.js`, i calcoli in `scheda.js`. Evento d'uso `scheda` (aperta, mandata). Banco HZ360, HZ726, HZ727 e
+  da HZ731 a HZ734, scenari S13 e S25. Volta non ha un componente web: una pagina HTML nel pannello chiederebbe una patch al core.
 - Aggiungi un todo quasi uguale a uno aperto (29/12/2026, #7990): Arturo lo rifiuta con il codice 4. La finestrella resta
   aperta e nomina il todo che c'è già (`fraseGemello` di `azioni.js`): prima diceva "riprova fra poco", e riprovare non
   serviva mai. Banco HZ728, scenario S23, che prova anche il passaggio fra i todo e una scheda senza perdere niente.
+  Un todo scritto si legge in alto nel pannello per sei secondi (shared `arturo.todo.nuovo`): l'avviso copriva "Manda ad Arturo". Banco HZ735.
 - Lavoraci con un piano (24/12/2026, da rivedere il 24/1/2027): nel pannello Da fare un clic sulla riga sceglie il todo, e
   con una scelta compare in fondo il pulsante. I todo scelti passano in corso e nasce una sessione nuova, una per
   progetto, il cui primo messaggio è `/goal` (`testoObiettivo` di `coda-logica.js`): scrive il piano in chat, lo esegue e si

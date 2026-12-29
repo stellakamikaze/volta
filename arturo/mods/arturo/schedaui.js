@@ -504,7 +504,7 @@ export class Laterale {
   // Le righe della persona e il modo di aggiungerne. Non contano come scelte; un clic le corregge.
   righeMie(t) {
     const pre = this.pre, mie = this.mie(), i = this.st.scrivo;
-    const campo = () => this.campoTesto(t, `scheda-${pre}nuova`, this.nuova);
+    const campo = () => this.campoTesto(t, `scheda-${pre}riga-nuova`, this.nuova);
     return v_flex().flex_none().gap(SPAZIO.xs)
       .children(mie.map((x, j) => (i === j ? campo() : h_flex().id(`scheda-${pre}m-${j}`).px(SPAZIO.m).py(SPAZIO.s + 2).gap(SPAZIO.m + 2).items_center().cursor_pointer().rounded(RAGGIO.riga)
         .text_size(TESTO.corpo).text_color(t.foreground).hover((s) => s.bg(t.hover)).on_click((_e, cx) => this.scriviMia(j, cx))
