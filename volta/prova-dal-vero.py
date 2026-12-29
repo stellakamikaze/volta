@@ -2114,7 +2114,8 @@ def scenario_scheda(b: Banco) -> None:
     b.non_c_e("scheda-piena-titolo")
     b.c_e("ling-l-prova", "scheda-nota")
     dopo = b.prova("elements", "--id", "scheda-elenco")["elements"][0]
-    if any(abs(prima[k] - dopo[k]) > 1 for k in ("x", "y", "width", "height")):
+    # col filtro del tutto schermo la proposta esce di vista, "Accetta" sparisce e l'elenco si allunga: più alto va bene
+    if any(abs(prima[k] - dopo[k]) > 1 for k in ("x", "y", "width")) or dopo["height"] < prima["height"] - 1:
         raise Errore("S13: il pannello non torna com'era: %s, prima %s" % (dopo, prima))
     b.aspetta(lambda: note().get("generale") == "decido entro gennaio", "la nota generale in shared")
     # il filtro messo a tutto schermo vale anche qui: tutte le righe mostrate sono le dieci portable
@@ -3099,7 +3100,7 @@ VELENI = (
     ("s13", "schedaui.js", "vista: da.vista, sel", "sel", "il filtro del tutto schermo nel pannello"),
     ("s13", "schedaui.js", "run(comandoRiga(this.di.chiave, testo, TESTO_SCHEDA_MAX));", "run(comandoRiga(this.di.chiave, testo));", "il messaggio intero nella sessione"),
     ("s25", "schedaui.js", "this.sel.righe[0] === n) return this.scegliRighe([], cx);", "this.sel.righe[0] === n) return;", "sparire: scheda-perche"),
-    ("s25", "schedaui.js", "if (sola) cx.timer.after(FUOCO_MS, () => this.campo.focus());", "", "il commento scritto senza cliccare il campo"),
+    ("s25", "schedaui.js", "if (sola) cx.timer.after(FUOCO_MS, () => this.campo.focus());", "", "nothing took the text"),
     ("s25", "schedaui.js", "this.salvaMie(testo ? [...l.slice(0, i), testo, ...l.slice(i + 1)]", "this.salvaMie(testo ? [...l, testo]", "S25: le righe della persona sono"),
     ("s25", "schedaui.js", "!this.testoMessaggio(st) || st.mandata ? { fai: true, prima: null }", "true ? { fai: true, prima: null }", "S25: un clic solo chiude"),
     ("s25", "schedaui.js", "else if (!this.liste.length && px === LARGO)", "else if (false)", "il pannello di nuovo stretto"),
