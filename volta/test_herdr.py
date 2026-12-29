@@ -33634,7 +33634,7 @@ VELENI = [
     ('HZ153', 'shared/volta/mods/arturo/volta_capo.py', '            prima = lette.get(m["host"])\n', '            prima = None\n'),
     ('HZ153', 'shared/volta/mods/arturo/volta_capo.py', '                                if isinstance(x, dict) and str(x.get("quando", ""))[:19] >= iso(dal)]', '                                if isinstance(x, dict)]'),
     ('HZ153', 'shared/volta/mods/arturo/volta_capo.py', '            if not m.get("irraggiungibile"):\n                avvisi.append(', '            if True:\n                avvisi.append('),
-    ('HZ153', 'shared/volta/mods/arturo/volta_capo.py', '"aspetta una persona o una risposta, segna il task bloccato col motivo, non da fare: così il capo non "', '"aspetta una persona o una risposta, rimettilo da fare: così il capo non "'),
+    ('HZ153', 'shared/volta/mods/arturo/volta_capo.py', '"aspetta una persona o una risposta, segna il task bloccato col motivo, non da fare: così Volta non "', '"aspetta una persona o una risposta, rimettilo da fare: così Volta non "'),
     ('HZ256', 'shared/volta/mods/arturo/volta_capo.py', '        mia = leggi_json(copia)\n        if isinstance(mia, dict) and (not isinstance(d, dict) or os.path.getmtime(copia) >= os.path.getmtime(f)):\n            d = mia\n        elif isinstance(d, dict):\n            scrivi_json(copia, d)\n        else:\n            copia = None\n', '        copia = None\n'),
     ('HZ256', 'shared/volta/mods/arturo/volta_capo.py', '        if isinstance(mia, dict) and (not isinstance(d, dict)', '        if False and (not isinstance(d, dict)'),
     ('HZ256', 'shared/volta/mods/arturo/volta_capo.py', '             for h, v in lette.items() if isinstance(v, list)}', '             for h, v in lette.items() if False}'),
