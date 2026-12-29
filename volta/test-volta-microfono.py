@@ -10,6 +10,7 @@ cambia (#7898). I processi veri provano solo ciò che succede e in che ordine, m
 import importlib.util
 import json
 import os
+import signal
 import sys
 import tempfile
 from pathlib import Path
@@ -39,6 +40,14 @@ VELENI = [
     ("il rilascio perso tiene la cattura aperta", "SENZA_TASTO = 0.5 ", "SENZA_TASTO = 5.0 ", "rilascio perso"),
     ("gli spazi partono prima dell'audio", "elif (audio or ora - self.primo >= self.ATTESA_AUDIO) and", "elif", "solo quando l'audio passa"),
     ("con l'audio lento gli spazi non partono", "ATTESA_AUDIO = 1.5", "ATTESA_AUDIO = 50.0", "audio lento"),
+    ("il risveglio non si riconosce", "if muro - prima > SILENZIO:", "if False:", "dopo il sonno il ponte si rifà"),
+    ("i tentativi si diradano subito", "RIPRESE = (0.0, 1.0, 1.0, 1.0, 2.0,", "RIPRESE = (0.0, 30.0, 1.0, 1.0, 2.0,", "la rete torna 3 s dopo il risveglio"),
+    ("i tentativi non si diradano", "4.0, 8.0, 15.0, 30.0)", "1.0)", "rete giù a lungo"),
+    ("scrivere di continuo fa una raffica", "nuovo - tocco > FERMA:", "nuovo - tocco > 0:", "chi scrive senza sosta"),
+    ("il primo tocco non conta", "nuovo - tocco > FERMA:", "False:", "al primo tocco dopo una pausa"),
+    ("la barra non accorcia l'attesa", "                    barra = True\n", "                    pass\n", "la barra tenuta rifà il ponte"),
+    ("la barra tenuta fa una raffica", "TREGUA = 1.0 ", "TREGUA = 0.0 ", "con la barra tenuta un tentativo al secondo"),
+    ("un collegamento che cade di continuo riparte da capo", 'time.time() - fermo["attivo"] > FERMA', "True", "un ssh che cade di continuo"),
     ("al rilascio il ponte non dice zero", 'self.manda(b"0\\n")', "pass", "al rilascio il ponte dice zero"),
 ]
 if sys.argv[1:] == ["--avvelena"]:
@@ -309,6 +318,14 @@ class Mondo:
         self.dato = None        # quando la cattura ha il prossimo pezzo, None se è chiusa
         self.usciti = []        # (secondi dall'inizio, chi, dati)
         self.muro = time.time()
+        self.giu, self.sonni, self.tocchi, self.dura_ssh = [], [], None, None
+
+    def senza_rete(self) -> bool:
+        return any(da <= self.ora - INIZIO < a for da, a in self.giu)
+
+    def tocco(self) -> float:
+        """L'ora di muro dell'ultimo tocco: `tocchi` in secondi dall'inizio."""
+        return self.muro + max([t for t in self.tocchi if t <= self.ora - INIZIO] or [-3600])
 
     def segna(self, chi: str, dati=b"") -> None:
         self.usciti.append((self.ora - INIZIO, chi, dati))
@@ -338,6 +355,9 @@ class Mondo:
                   or (x in (self.COMANDO, self) and (self.ora >= self.fine or (self.arrivi and self.arrivi[0][0] <= self.ora)))]
         if self.giri % 5 == 0:
             self.ora += self.ritardo
+        # il sonno del computer: il muro salta, l'orologio monotono no
+        while self.sonni and self.sonni[0][0] <= self.ora - INIZIO:
+            self.muro += self.sonni.pop(0)[1]
         if self.ora >= self.fine and self.ferma:
             self.ferma()
         return pronti, [], []
@@ -390,8 +410,15 @@ class Processo:
         if chi == "cattura":
             mondo.segna("apre")
             mondo.dato = mondo.ora + mondo.audio_dopo
+        if chi == "ricevi":
+            mondo.segna("ssh", not mondo.senza_rete())
+            self.nato = mondo.ora
+            if mondo.senza_rete():
+                self.stdout.clear()
 
     def poll(self):
+        if self.chi == "ricevi" and (self.mondo.senza_rete() or (self.mondo.dura_ssh and self.mondo.ora - self.nato > self.mondo.dura_ssh)):
+            self.vivo = False
         return None if self.vivo else 0
 
     def terminate(self) -> None:
@@ -435,7 +462,7 @@ class CoreFinto:
 
 def gira(mondo: Mondo, cosa) -> int:
     """Esegue `cosa` (cmd_barra o cmd_ponte) nel mondo finto, e rimette i moduli veri."""
-    veri = {n: getattr(m, n) for n in ("time", "select", "os", "subprocess", "signal", "threading", "Core", "apri_comando")}
+    veri = {n: getattr(m, n) for n in ("time", "select", "os", "subprocess", "signal", "threading", "Core", "apri_comando", "ultimo_tocco")}
     m.time = Sopra(veri["time"], monotonic=mondo.monotonic, time=mondo.time, sleep=mondo.sleep)
     m.select = types.SimpleNamespace(select=mondo.select)
     m.os = Sopra(veri["os"], read=mondo.read, write=mondo.write, set_blocking=lambda *_: None)
@@ -444,6 +471,8 @@ def gira(mondo: Mondo, cosa) -> int:
     # chi ascolta un processo finto finisce subito: in un thread vero scriverebbe nella cartella mentre sparisce
     m.threading = types.SimpleNamespace(Thread=lambda target, daemon: types.SimpleNamespace(start=target))
     m.Core, CoreFinto.mondo, m.apri_comando = CoreFinto, mondo, lambda: (mondo, -1)
+    if mondo.tocchi is not None:
+        m.ultimo_tocco = mondo.tocco
     try:
         with contextlib.redirect_stdout(io.StringIO()):
             return cosa()
@@ -476,9 +505,10 @@ for ritardo in (0.0, 0.08, 0.25):
     TEMPI.append(("rilascio perso: senza notizie gli spazi smettono, %s (%s)" % (dove, chiude),
                   bool(ore) and len(chiude) == 1 and 1.5 - UN_PELO <= chiude[0] <= 1.5 + m.RIPETE + 2 * ritardo + UN_PELO and ore[-1] <= chiude[0]))
 
-    def ponte_finto(arrivi: list, dura: float, audio_dopo: float = 0.2) -> tuple:
+    def ponte_finto(arrivi: list, dura: float, audio_dopo: float = 0.2, **mondo) -> tuple:
         """Un giro di `ponte` nel mondo finto: (mondo, esito, resta microfono.pronto)."""
         w = Mondo(arrivi, dura, ritardo, audio_dopo)
+        w.__dict__.update(mondo)
         with tempfile.TemporaryDirectory() as d:
             finti = {"VOLTA_CACHE": d, "VOLTA_MIC_CATTURA": '["cattura"]', "VOLTA_MIC_SSH": '["ricevi"]', "VOLTA_MIC_SSH_BARRA": '["barra"]'}
             prima = {k: os.environ.get(k) for k in finti}
@@ -529,6 +559,41 @@ for ritardo in (0.0, 0.08, 0.25):
 
     w, _, _ = ponte_finto(tenuta(1, 2, b"1") + [(2.02, b"0")], 4)
     TEMPI.append(("una Volta di prima (`1` senza terminale) non fa scrivere spazi di là, %s" % dove, len(w.di("apre")) == 1 and not w.di("barra")))
+# #8019: il ponte caduto si rifà da solo. `giu` è la rete che manca, `sonni` il computer che dorme, `tocchi` la persona.
+# Un tentativo è un lancio di ssh: (secondi dall'inizio, riuscito).
+ritardo, scadenza_vera, m.SCADENZA = 0.0, m.SCADENZA, 1e6
+
+
+def tentativi(dura: float, arrivi=(), **mondo) -> list:
+    return ponte_finto(list(arrivi), dura, **{"tocchi": [], **mondo})[0].di("ssh")
+
+
+def su_entro(prove: list, da: float, secondi: float) -> bool:
+    return any(ok and da - UN_PELO <= t <= da + secondi for t, ok in prove)
+
+
+v = tentativi(15, sonni=[(5, 23)])
+TEMPI.append(("dopo il sonno il ponte si rifà subito (%s)" % v, len(v) == 2 and su_entro(v, 5, 1)))
+v = tentativi(15, sonni=[(5, 23)], giu=[(5, 8)])
+TEMPI.append(("la rete torna 3 s dopo il risveglio: il ponte è su entro 5 s (%s)" % v, su_entro(v, 5, 5)))
+v = tentativi(15, giu=[(5, 6)])
+TEMPI.append(("una caduta di rete senza sonno: il ponte è su entro 5 s (%s)" % v, su_entro(v, 5, 5)))
+v = tentativi(620, giu=[(5, 605)])
+TEMPI.append(("rete giù a lungo: i tentativi si diradano a uno ogni 30 s, e poi riesce (%d)" % len(v), 20 <= len(v) <= 30 and su_entro(v, 605, 31)))
+v = tentativi(620, giu=[(5, 605)], tocchi=[float(i) for i in range(620)])
+TEMPI.append(("chi scrive senza sosta non fa partire una raffica (%d)" % len(v), 20 <= len(v) <= 30))
+# i tentativi naturali cadono a 39, 69 e 100 s: a 80 riesce solo chi accorcia la pausa
+v = tentativi(95, giu=[(5, 79)], tocchi=[0, 80])
+TEMPI.append(("al primo tocco dopo una pausa il ponte si rifà (%s)" % v[-2:], su_entro(v, 80, 0.6)))
+v = tentativi(95, tenuta(80, 82, b"1"), giu=[(5, 79)])
+TEMPI.append(("la barra tenuta rifà il ponte (%s)" % v[-2:], su_entro(v, 80, 0.6)))
+v = tentativi(140, tenuta(100, 120, b"1"), giu=[(5, 139)])
+fitti = [b - a for (a, _), (b, _) in zip(v, v[1:]) if a >= 100]
+TEMPI.append(("con la barra tenuta un tentativo al secondo, non una raffica (%d, minimo %.2f s)" % (len(fitti), min(fitti or [0])),
+              len(fitti) >= 5 and min(fitti) >= 1))
+v = tentativi(300, dura_ssh=1.0)
+TEMPI.append(("un ssh che cade di continuo si dirada (%d)" % len(v), 8 <= len(v) <= 20))
+m.SCADENZA = scadenza_vera
 for nome, ok in TEMPI:
     if not ok:
         rossi += 1
@@ -917,5 +982,69 @@ for nome, ok in CESSIONE:
     if not ok:
         rossi += 1
         print("ROSSO cessione, %s" % nome)
-print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA) + 2 + 4 + len(TEMPI) + len(PONTE) + len(RITMO) + len(CESSIONE), rossi))
+# #8019: gli stessi fatti coi processi veri. Il sonno è il ponte fermato (SIGSTOP) mentre il ricevitore di là, senza
+# audio, chiude per SILENZIO; la rete giù è un file che fa fallire l'ssh finto.
+RIPRESA = []
+with tempfile.TemporaryDirectory(dir="/tmp") as d:
+    d = Path(d)
+    f_audio, giu, tocco = d / "audio.json", d / "giu", d / "tocco"
+    f_audio.write_text(json.dumps({"predefinito": "usb", "ingressi": [USB, BUCO]}), encoding="utf-8")
+    tocco.touch()
+    SSH = ('if [ -e "$0" ]; then cat "$0" >&2; exit 255; fi; exec /usr/bin/env VOLTA_CACHE="%s" "%s" "%s" ricevi "$@"'
+           % (d / "la", sys.executable, SCRIPT_MIC))
+    env = dict(os.environ, VOLTA_CACHE=str(d / "qui"), VOLTA_MIC_TOCCO=str(tocco), VOLTA_MIC_AUDIO=str(f_audio), VOLTA_MIC_SILENZIO="1.5",
+               VOLTA_MIC_CATTURA=json.dumps(["false"]), VOLTA_MIC_SUONA=json.dumps(["/bin/sh", "-c", "cat > /dev/null"]),
+               VOLTA_MIC_SSH=json.dumps(["/bin/sh", "-c", SSH, str(giu)]))
+
+    def di_qui(*argv: str) -> dict:
+        r = subprocess.run([sys.executable, SCRIPT_MIC, *argv], env=env, capture_output=True, text=True, timeout=40)
+        return json.loads(r.stdout.strip().splitlines()[-1])
+
+    def qui(campo: str):
+        return m.leggi(d / "qui/microfono-locale.json").get(campo)
+
+    def di_la():
+        return m.leggi(d / "la/microfono.json").get("pid")
+
+    def rifatto(vecchio) -> bool:
+        return qui("stato") == "attivo" and di_la() not in (None, vecchio)
+    try:
+        di_qui("accendi", "la")
+        RIPRESA.append(("il ponte parte", aspetta(lambda: qui("stato") == "attivo" and bool(di_la()))))
+        ponte_pid, la = qui("pid"), di_la()
+        os.kill(ponte_pid, signal.SIGSTOP)
+        RIPRESA.append(("nel sonno il ricevitore di là chiude", aspetta(lambda: di_la() is None)))
+        os.kill(ponte_pid, signal.SIGCONT)
+        sveglio = time.monotonic()
+        RIPRESA.append(("al risveglio il ponte torna attivo entro 5 s", aspetta(lambda: rifatto(la), 5)))
+        print("risveglio finto: ponte di nuovo attivo dopo %.1f s" % (time.monotonic() - sveglio))
+        la = di_la()
+        os.kill(la, 9)
+        RIPRESA.append(("ssh caduto: il ponte torna attivo entro 5 s, ed è lo stesso processo", aspetta(lambda: rifatto(la), 5) and qui("pid") == ponte_pid))
+        giu.write_text("ssh: connect to host la port 22: No route to host\n", encoding="utf-8")
+        os.kill(di_la(), 9)
+        RIPRESA.append(("senza rete il ponte resta vivo e lo dice", aspetta(lambda: qui("stato") == "riprendo") and vivo_pid(ponte_pid)))
+        RIPRESA.append(("accendi non ne apre un altro", di_qui("accendi", "la").get("stato") == "riprendo" and qui("pid") == ponte_pid))
+        RIPRESA.append(("dopo i primi tentativi dice il motivo", aspetta(lambda: qui("motivo") == "l'altra macchina non risponde")))
+        giu.unlink()
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        RIPRESA.append(("tornata la rete, la barra tenuta lo rifà entro 5 s",
+                        aspetta(lambda: (s.sendto(b"1", str(d / "qui/microfono.sock")), qui("stato") == "attivo")[1], 5)))
+        s.close()
+        # una barra col microfono finto rotto ("false") è un errore vero: resta scritto, e il ponte finisce
+        RIPRESA.append(("la cattura che muore resta un errore", aspetta(lambda: qui("stato") == "errore" and not vivo_pid(ponte_pid))))
+        di_qui("spegni")
+        giu.write_text("me@la: Permission denied (publickey).\n", encoding="utf-8")
+        di_qui("accendi", "la")
+        RIPRESA.append(("la chiave ssh rifiutata resta un errore", aspetta(lambda: qui("stato") == "errore") and qui("motivo") == m.CHIAVE))
+    except (OSError, ValueError, TypeError) as e:
+        RIPRESA.append(("il giro intero: %r" % e, False))
+    finally:
+        di_qui("spegni")
+for nome, ok in RIPRESA:
+    if not ok:
+        rossi += 1
+        print("ROSSO ripresa, %s" % nome)
+print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA) + 2 + 4 + len(TEMPI) + len(PONTE) + len(RITMO) + len(CESSIONE)
+                             + len(RIPRESA), rossi))
 sys.exit(1 if rossi else 0)

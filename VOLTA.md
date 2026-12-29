@@ -733,6 +733,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   - Su Windows la cattura è `volta_microfono.py cattura` (waveIn, ingresso predefinito), e la barra tenuta arriva al
     ponte in UDP su 127.0.0.1: porta e chiave stanno in `microfono.porta`, che Windows toglie quando il ponte
     finisce. Vuole l'app nuova: con quella di prima la riga c'è ma la barra non apre il microfono.
+  - Se il collegamento cade, il ponte non muore: si rifà da solo (`riprende`, #8019, 29/12/2026). Al risveglio del computer
+    parte subito, poi a pause da 1 a 30 s; la barra tenuta, o il primo tocco dopo 10 s di pausa, accorciano l'attesa. La
+    riga dice "ricollego", e dal quinto tentativo il motivo. Restano un errore, e si riprovano ogni 30 s, solo i guasti
+    che non passano da soli: manca BlackHole, chiave ssh rifiutata, cattura finita.
   - Il microfono dell'altra macchina è uno, e va al computer che tocchi. Un computer lasciato aperto su una scheda di là
     cede il posto (stato `riposo`) e lo riprende al primo tocco di tastiera o mouse, o alla barra tenuta.
   - Sull'altra macchina servono macOS, BlackHole 2ch (`brew install blackhole-2ch`, chiede la password
