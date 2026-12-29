@@ -182,9 +182,112 @@ for nome, entra, atteso, tolti in ALLINEA:
         rossi += 1
         print("ROSSO %s: tolti %d (attesi %d), livello coda %.1f dB" % (nome, t, tolti, coda(uscito)))
 
-if os.name == "nt":  # niente SIGHUP, fcntl e /bin/sh: `ricevi` e `ponte` girano solo sul Mac
-    dichiara("microfono, una parte", "il ponte del microfono c'è solo sul Mac: su Windows si provano ingressi e allineamento")
-    print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA), rossi))
+def banco_windows() -> list:
+    """#7996: il ponte vero su Windows, con cattura e ssh finti: la porta con la chiave, il microfono aperto solo a
+    barra tenuta, `spegni` che lo chiude, e nessun file rimasto quando il ponte muore ucciso."""
+    import socket
+    import subprocess
+    import time
+    esiti = []
+    FINTA = ("import os, sys, time\nopen(sys.argv[1], 'a').write('%d\\n' % os.getpid())\ntime.sleep(0.2)\n"
+             "while True:\n    os.write(1, b'\\x11\\x22' * 160); time.sleep(0.01)")
+    # l'altra macchina finta: risponde attivo e scrive in un file ciò che arriva
+    LA = ("import os, sys\nprint('{\"esito\": \"attivo\"}', flush=True)\nf = open(sys.argv[1], 'ab', buffering=0)\n"
+          "while True:\n    b = os.read(0, 8192)\n    if not b: break\n    f.write(b)")
+
+    def aspetta(cosa, secondi=20):
+        fine = time.monotonic() + secondi
+        while time.monotonic() < fine:
+            if cosa():
+                return True
+            time.sleep(0.03)
+        return False
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:
+        d = Path(d)
+        cache, avvii, voce, spazi = d / "c", d / "avvii", d / "voce.pcm", d / "spazi"
+        cache.mkdir()
+        env = dict(os.environ, VOLTA_CACHE=str(cache), VOLTA_MIC_CATTURA=json.dumps([sys.executable, "-c", FINTA, str(avvii)]),
+                   VOLTA_MIC_SSH=json.dumps([sys.executable, "-c", LA, str(voce)]),
+                   VOLTA_MIC_SSH_BARRA=json.dumps([sys.executable, "-c", LA, str(spazi)]))
+        porta, pronto, ritmo = cache / "microfono.porta", cache / "microfono.pronto", cache / "microfono.ritmo"
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+
+        def comando(*argv):
+            r = subprocess.run([sys.executable, SCRIPT_MIC, *argv], capture_output=True, text=True, env=env, timeout=40)
+            try:
+                return json.loads(r.stdout.strip().splitlines()[-1])
+            except (ValueError, IndexError):
+                return {"rotto": (r.stdout + r.stderr)[-400:]}
+
+        def stato():
+            return comando("stato").get("locale", {}).get("stato")
+
+        def ponte():
+            return m.leggi(cache / "microfono-locale.json")
+
+        def manda(msg, chiave=None):
+            p = ponte()
+            s.sendto(("%s %s" % (chiave or p.get("chiave"), msg)).encode(), ("127.0.0.1", p["porta"]))
+
+        def tieni(basta, chiave=None, secondi=20):
+            return aspetta(lambda: (manda("1 t21", chiave), basta())[1], secondi)
+
+        def pids():
+            return [int(x) for x in avvii.read_text().split()] if avvii.exists() else []
+
+        def ferme():
+            return not pronto.exists() and not any(m.vivo(x) for x in pids())
+        try:
+            esiti.append(("accendi risponde avvio", comando("accendi", "finto").get("stato") == "avvio"))
+            esiti.append(("il ponte apre la porta e arriva ad attivo", aspetta(porta.exists) and aspetta(lambda: stato() == "attivo")))
+            pid = ponte().get("pid")
+            esiti.append(("un secondo accendi rinnova lo stesso ponte", comando("accendi", "finto").get("stato") == "attivo" and ponte().get("pid") == pid))
+            esiti.append(("il ponte lancia barra e crea microfono.ritmo", aspetta(ritmo.exists)))
+            esiti.append(("a riposo di là arrivano solo zeri e il microfono è chiuso",
+                          aspetta(lambda: voce.exists() and voce.stat().st_size >= 6400) and not voce.read_bytes().strip(b"\0") and not pids()))
+            esiti.append(("senza la chiave il microfono non si apre", not tieni(lambda: bool(pids()), "0" * 16, 1.5)))
+            esiti.append(("barra tenuta: la cattura parte e la voce arriva",
+                          tieni(lambda: pronto.exists() and b"\x11\x22" in voce.read_bytes())))
+            esiti.append(("barra tenuta: di là si scrivono gli spazi", tieni(lambda: spazi.exists() and b"1 t21\n" in spazi.read_bytes())))
+            manda("0")
+            esiti.append(("rilascio: il microfono si chiude, e di là arriva lo zero", aspetta(ferme) and aspetta(lambda: spazi.read_bytes().endswith(b"0\n"))))
+            prima = len(pids())
+            esiti.append(("la barra tenuta di nuovo riapre il microfono", tieni(lambda: len(pids()) > prima and pronto.exists())))
+            esiti.append(("rilascio perso: il microfono si chiude da solo", aspetta(ferme)))
+            tutto = voce.read_bytes()
+            esiti.append(("la voce arriva a campioni interi", all(i % 2 == 0 for i, c in enumerate(tutto) if c == 0x11)))
+            esiti.append(("spegni chiude il ponte e toglie la porta", comando("spegni").get("stato") == "spento" and not m.vivo(pid) and not porta.exists()))
+            # ucciso senza poter ripulire: la porta sparisce lo stesso, e la cattura finisce col tubo rotto
+            comando("accendi", "finto")
+            aspetta(lambda: ponte().get("stato") == "attivo" and "porta" in ponte())
+            prima = len(pids())
+            tieni(lambda: len(pids()) > prima and pronto.exists())
+            os.kill(ponte()["pid"], 9)
+            esiti.append(("ponte ucciso: la porta sparisce e il microfono si chiude",
+                          aspetta(lambda: not porta.exists() and not any(m.vivo(x) for x in pids()))))
+            esiti.append(("ponte ucciso: lo stato lo dice", stato() == "errore"))
+        except (OSError, ValueError, KeyError) as e:
+            esiti.append(("il giro si è rotto: %r" % e, False))
+        finally:
+            comando("spegni")
+            s.close()
+    # la cattura vera, se questa macchina ha un microfono: su un computer di GitHub non c'è
+    a = m.AudioWindows()
+    if a.ingressi():
+        n = []
+        motivo = a.cattura(None, lambda b: (n.append(len(b)), sum(n) < 16000)[1])
+        esiti.append(("mezzo secondo di microfono vero: %r" % motivo, motivo == "" and sum(n) >= 16000))
+    return esiti
+
+
+if os.name == "nt":  # il lato che riceve vuole BlackHole, fcntl e i segnali: gira solo sul Mac
+    dichiara("microfono, una parte", "`ricevi`, `barra` e l'orologio finto girano solo sul Mac: qui si provano ingressi, allineamento e il ponte di Windows")
+    WIN = banco_windows()
+    for nome, ok in WIN:
+        if not ok:
+            rossi += 1
+            print("ROSSO Windows, %s" % nome)
+    print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA) + len(WIN), rossi))
     sys.exit(1 if rossi else 0)
 
 # I tempi della barra tenuta con un orologio finto (#7898, 26/12/2026). `barra` e `ponte` girano qui dentro: il
@@ -493,7 +596,7 @@ with tempfile.TemporaryDirectory() as d:
         if 'ruota(cache() / "%s")' % registro not in sorgente_py:
             rossi += 1
             print("ROSSO %s si apre senza ruota()" % registro)
-# #5335: fuori da macOS accendi risponde senza lanciare il ponte, e volta.js non lo chiama
+# #5335: fuori da macOS e Windows accendi risponde senza lanciare il ponte, e volta.js non lo chiama
 vecchia = m.sys.platform
 with tempfile.TemporaryDirectory() as d:
     os.environ["VOLTA_CACHE"] = d
@@ -521,12 +624,12 @@ with tempfile.TemporaryDirectory() as d:
         os.environ.pop("VOLTA_CACHE", None)
     if r.get("stato") != "errore" or "non c'è ancora" not in (r.get("motivo") or "") or lanciati:
         rossi += 1
-        print("ROSSO accendi fuori da macOS: %r, lanciati %r" % (r, lanciati))
+        print("ROSSO accendi su Linux: %r, lanciati %r" % (r, lanciati))
 vj = (QUI / "arturo/mods/arturo/volta.js").read_text(encoding="utf-8")
 giro = vj[vj.index("async microfono(cx) {"):vj.index("dicoMicrofono(spento, cx) {")]
-if 'if (window()?.platform !== "macos") {' not in giro or giro.index("platform") > giro.index("passo(this.mic"):
+if 'if (!["macos", "windows"].includes(window()?.platform)) {' not in giro or giro.index("platform") > giro.index("passo(this.mic"):
     rossi += 1
-    print("ROSSO volta.js lancia il ponte anche fuori da macOS")
+    print("ROSSO volta.js lancia il ponte anche fuori da macOS e Windows")
 # #6757: il ponte manda silenzio e apre la cattura solo mentre Volta dice che la barra è tenuta
 import socket
 FINTA = ("import os, sys, time\nopen(sys.argv[1], 'a').write('%d\\n' % os.getpid())\ntime.sleep(0.2)\n"
@@ -760,5 +863,59 @@ for nome, ok in RITMO:
     if not ok:
         rossi += 1
         print("ROSSO ritmo della barra, %s" % nome)
-print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA) + 2 + 4 + len(TEMPI) + len(PONTE) + len(RITMO), rossi))
+# #7996: il microfono di là è uno, e va alla macchina toccata per ultima. Due macchine finte e un ricevitore vero,
+# ognuno con la sua cartella; l'ultimo tocco di una macchina è l'ora di un file.
+CESSIONE = []
+with tempfile.TemporaryDirectory(dir="/tmp") as d:
+    d = Path(d)
+    f_audio = d / "audio.json"
+    f_audio.write_text(json.dumps({"predefinito": "usb", "ingressi": [USB, BUCO]}), encoding="utf-8")
+    MACCHINE = {}
+    for nome, fermo in (("a", 0), ("b", 3600)):
+        (d / nome).mkdir()
+        tocco = d / (nome + ".tocco")
+        tocco.touch()
+        os.utime(tocco, (time.time() - fermo,) * 2)
+        MACCHINE[nome] = dict(os.environ, VOLTA_CACHE=str(d / nome), VOLTA_MIC_TOCCO=str(tocco), VOLTA_MIC_AUDIO=str(f_audio),
+                              VOLTA_MIC_CATTURA=json.dumps(["false"]), VOLTA_MIC_SUONA=json.dumps(["/bin/sh", "-c", "cat > /dev/null"]),
+                              VOLTA_MIC_SSH=json.dumps(["/usr/bin/env", "VOLTA_CACHE=%s" % (d / "la"), sys.executable, SCRIPT_MIC, "ricevi"]))
+
+    def di_mic(nome: str, *argv: str) -> dict:
+        r = subprocess.run([sys.executable, SCRIPT_MIC, *argv], env=MACCHINE[nome], capture_output=True, text=True, timeout=40)
+        return json.loads(r.stdout.strip().splitlines()[-1])
+
+    def sta(nome: str) -> str:
+        return m.leggi(d / nome / "microfono-locale.json").get("stato", "spento")
+
+    def ingresso_di_la() -> str:
+        return m.leggi(f_audio).get("predefinito")
+    try:
+        di_mic("a", "accendi", "la")
+        CESSIONE.append(("la macchina toccata prende il microfono", aspetta(lambda: sta("a") == "attivo") and ingresso_di_la() == "bh"))
+        di_mic("b", "accendi", "la")
+        CESSIONE.append(("una macchina che nessuno tocca non lo ruba, e aspetta", aspetta(lambda: sta("b") == "riposo") and sta("a") == "attivo"))
+        pid_b = m.leggi(d / "b/microfono-locale.json").get("pid")
+        CESSIONE.append(("accendi rinnova anche un ponte a riposo", di_mic("b", "accendi", "la").get("stato") == "riposo"
+                         and m.leggi(d / "b/microfono-locale.json").get("pid") == pid_b))
+        os.utime(d / "b.tocco")
+        CESSIONE.append(("al primo tocco il microfono passa a lei, e l'altra aspetta",
+                         aspetta(lambda: sta("b") == "attivo" and sta("a") == "riposo") and aspetta(lambda: ingresso_di_la() == "bh")))
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+        s.sendto(b"1", str(d / "a/microfono.sock"))
+        s.close()
+        CESSIONE.append(("la barra tenuta lo riprende", aspetta(lambda: sta("a") == "attivo" and sta("b") == "riposo")))
+        di_mic("b", "spegni")
+        CESSIONE.append(("spegni chiude un ponte a riposo, e l'altro resta", sta("b") == "spento" and sta("a") == "attivo" and not m.vivo(pid_b)))
+        di_mic("a", "spegni")
+        CESSIONE.append(("alla fine torna l'ingresso di prima", aspetta(lambda: ingresso_di_la() == "usb") and not (d / "la/microfono.json").exists()))
+    finally:
+        for nome in MACCHINE:
+            di_mic(nome, "spegni")
+if m.ultimo_tocco() is not None and not 0 <= time.time() - m.ultimo_tocco() < 10 ** 8:
+    CESSIONE.append(("l'ultimo tocco di questo Mac non è un'ora sensata", False))
+for nome, ok in CESSIONE:
+    if not ok:
+        rossi += 1
+        print("ROSSO cessione, %s" % nome)
+print("%d casi, %d rossi" % (len(CASI) + 3 + len(PONTI) + len(ALLINEA) + 2 + 4 + len(TEMPI) + len(PONTE) + len(RITMO) + len(CESSIONE), rossi))
 sys.exit(1 if rossi else 0)
