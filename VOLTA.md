@@ -737,6 +737,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
     parte subito, poi a pause da 1 a 30 s; la barra tenuta, o il primo tocco dopo 10 s di pausa, accorciano l'attesa. La
     riga dice "ricollego", e dal quinto tentativo il motivo. Restano un errore, e si riprovano ogni 30 s, solo i guasti
     che non passano da soli: manca BlackHole, chiave ssh rifiutata, cattura finita.
+  - Il ponte manda `v` a `barra` ogni 5 s (#8000, 29/12/2026). Dopo 30 s senza righe `barra` finisce: prima, se un portatile
+    usciva dalla rete senza chiudere, restava accesa per ore sull'altra macchina.
   - Il microfono dell'altra macchina è uno, e va al computer che tocchi. Un computer lasciato aperto su una scheda di là
     cede il posto (stato `riposo`) e lo riprende al primo tocco di tastiera o mouse, o alla barra tenuta.
   - Sull'altra macchina servono macOS, BlackHole 2ch (`brew install blackhole-2ch`, chiede la password

@@ -48,6 +48,11 @@ VELENI = [
     ("la barra non accorcia l'attesa", "                    barra = True\n", "                    pass\n", "la barra tenuta rifà il ponte"),
     ("la barra tenuta fa una raffica", "TREGUA = 1.0 ", "TREGUA = 0.0 ", "con la barra tenuta un tentativo al secondo"),
     ("un collegamento che cade di continuo riparte da capo", 'time.time() - fermo["attivo"] > FERMA', "True", "un ssh che cade di continuo"),
+    ("barra non finisce mai", "MUTA = 30.0 ", "MUTA = 3000.0 ", "senza segni di vita barra finisce"),
+    ("barra conta solo il primo segno di vita", 'if verbo == "v" or vita is not None:', 'if verbo == "v" and vita is None:', "coi segni di vita barra resta"),
+    ("barra finisce anche con un ponte di prima", "prossimo, vita = b\"\", None, None, 0.0, 0.0, None", "prossimo, vita = b\"\", None, None, 0.0, 0.0, time.monotonic()",
+     "un ponte di prima"),
+    ("il ponte non dà segni di vita", 'self.manda(b"v\\n")', "pass", "il ponte dà un segno di vita"),
     ("al rilascio il ponte non dice zero", 'self.manda(b"0\\n")', "pass", "al rilascio il ponte dice zero"),
 ]
 if sys.argv[1:] == ["--avvelena"]:
@@ -259,7 +264,7 @@ def banco_windows() -> list:
                           tieni(lambda: pronto.exists() and b"\x11\x22" in voce.read_bytes())))
             esiti.append(("barra tenuta: di là si scrivono gli spazi", tieni(lambda: spazi.exists() and b"1 t21\n" in spazi.read_bytes())))
             manda("0")
-            esiti.append(("rilascio: il microfono si chiude, e di là arriva lo zero", aspetta(ferme) and aspetta(lambda: spazi.read_bytes().endswith(b"0\n"))))
+            esiti.append(("rilascio: il microfono si chiude, e di là arriva lo zero", aspetta(ferme) and aspetta(lambda: b"\n0\n" in spazi.read_bytes())))
             prima = len(pids())
             esiti.append(("la barra tenuta di nuovo riapre il microfono", tieni(lambda: len(pids()) > prima and pronto.exists())))
             esiti.append(("rilascio perso: il microfono si chiude da solo", aspetta(ferme)))
@@ -558,7 +563,21 @@ for ritardo in (0.0, 0.08, 0.25):
                   len(chiude) == 1 and 2.4 <= chiude[0][0] <= 2.6 + 0.1 + 2 * ritardo and len(zero) == 1 and zero[0] <= chiude[0][0] + UN_PELO))
 
     w, _, _ = ponte_finto(tenuta(1, 2, b"1") + [(2.02, b"0")], 4)
-    TEMPI.append(("una Volta di prima (`1` senza terminale) non fa scrivere spazi di là, %s" % dove, len(w.di("apre")) == 1 and not w.di("barra")))
+    TEMPI.append(("una Volta di prima (`1` senza terminale) non fa scrivere spazi di là, %s" % dove, len(w.di("apre")) == 1 and not [d for _, d in w.di("barra") if d != b"v\n"]))
+# #8000: `barra` finisce se il computer di là sparisce senza chiudere, e solo allora
+for nome, arrivi, attesa in (
+        ("senza segni di vita barra finisce dopo 30 s", [(0, b"v\n"), (5, b"v\n")], 35),
+        ("anche sparito a barra tenuta: senza segni di vita barra finisce", [(0, b"v\n"), (5, b"1 t21\n")], 35),
+        ("coi segni di vita barra resta", [(5.0 * i, b"v\n") for i in range(20)], 100),
+        ("un ponte di prima non manda segni di vita: barra resta", [(0, b"1 t21\n"), (0.5, b"0\n")], 100)):
+    w = Mondo(arrivi, 100)
+    rc = gira(w, m.cmd_barra)
+    TEMPI.append(("%s (finita a %.1f s)" % (nome, w.ora - INIZIO), rc == 0 and abs(w.ora - INIZIO - attesa) <= 0.1))
+ritardo = 0.0
+w, _, _ = ponte_finto([], 60)
+ore = [t for t, d in w.di("barra") if d == b"v\n"]
+TEMPI.append(("il ponte dà un segno di vita subito e poi ogni 5 s (%d)" % len(ore),
+              bool(ore) and ore[0] <= 0.1 and max(b - a for a, b in zip(ore, ore[1:] + [60])) <= 6))
 # #8019: il ponte caduto si rifà da solo. `giu` è la rete che manca, `sonni` il computer che dorme, `tocchi` la persona.
 # Un tentativo è un lancio di ssh: (secondi dall'inizio, riuscito).
 ritardo, scadenza_vera, m.SCADENZA = 0.0, m.SCADENZA, 1e6
