@@ -847,6 +847,8 @@ def cmd_ricevi(prendi: bool = False) -> int:
 
 RIPETE = 0.03       # uno spazio ogni 30 ms, la ripetizione del tasto di macOS
 SENZA_NOTIZIE = 1.5  # secondi senza una riga dal ponte dopo i quali `barra` smette: rete caduta, rilascio perso
+BATTITO = 5.0       # ogni quanto il ponte dice `v` a `barra`, anche a barra rilasciata: sono ancora qui
+MUTA = 30.0         # secondi senza una riga dopo i quali `barra` finisce: il computer di là è sparito senza chiudere
 TERMINALE = re.compile(r"t[0-9a-z]{1,31}")
 DATI, CREDITO, CHIUDE, AUTOMATICO = 0, 1, 2, 6   # i tipi di frame di hc connect (src/hc.rs)
 
@@ -922,17 +924,24 @@ def cmd_barra() -> int:
     """Legge da stdin `1 <terminale>` (la barra è tenuta, ripetuto) e `0` (rilasciata), e scrive gli spazi.
 
     Le righe possono arrivare a gruppi o in ritardo: contano solo il primo `1`, lo `0`, e che non passino
-    SENZA_NOTIZIE secondi fra una e l'altra. Il ritmo degli spazi lo dà l'orologio di qui."""
+    SENZA_NOTIZIE secondi fra una e l'altra. Il ritmo degli spazi lo dà l'orologio di qui.
+
+    `v` è il segno di vita del ponte (#8000, 29/12/2026): un portatile che esce dalla rete non chiude ssh, e `barra`
+    restava accesa per ore su una connessione morta. Dopo il primo `v`, MUTA secondi senza righe la fanno finire. Un
+    ponte di prima non lo manda, e per lui non cambia niente."""
     hc = finto("VOLTA_MIC_HC") or [shutil.which("hc") or os.path.expanduser("~/.local/bin/hc"), "connect"]
     core = None
     try:
         core = Core(hc)
         print(json.dumps({"esito": "attivo"}), flush=True)
-        righe, attivo, canale, notizia, prossimo = b"", None, None, 0.0, 0.0
+        righe, attivo, canale, notizia, prossimo, vita = b"", None, None, 0.0, 0.0, None
         while True:
             ora = time.monotonic()
-            pronti, _, _ = select.select([0, core.fd()], [], [], max(0.0, min(prossimo - ora, 1.0)) if canale else None)
+            attesa = max(0.0, min(prossimo - ora, 1.0)) if canale else None if vita is None else max(0.0, vita + MUTA - ora)
+            pronti, _, _ = select.select([0, core.fd()], [], [], attesa)
             ora = time.monotonic()
+            if vita is not None and 0 not in pronti and ora - vita >= MUTA:
+                return 0
             if core.fd() in pronti:
                 core.arriva(ora + 1)
                 if any(c and canale and c == canale[0] and tipo == CHIUDE for c, tipo, _ in core.leggi()):
@@ -944,6 +953,8 @@ def cmd_barra() -> int:
                 *intere, righe = (righe + b).split(b"\n")
                 for riga in intere:
                     verbo, _, terminale = riga.decode("ascii", "replace").strip().partition(" ")
+                    if verbo == "v" or vita is not None:
+                        vita = ora
                     if verbo == "1" and TERMINALE.fullmatch(terminale):
                         notizia = ora
                         if attivo != terminale:
@@ -1181,6 +1192,7 @@ class Ritmo:
 
     Manda `1 <terminale>` da quando l'audio passa (o dopo ATTESA_AUDIO secondi, come il terminale quando
     aspetta microfono.pronto), lo ripete ogni OGNI secondi finché la barra è tenuta, e `0` al rilascio.
+    Ogni BATTITO secondi manda `v`: senza, `barra` finisce da sola (#8000).
     Se ssh cade si riprova dopo RIPROVA secondi, e intanto microfono.ritmo non c'è."""
 
     ATTESA_AUDIO = 1.5
@@ -1192,7 +1204,7 @@ class Ritmo:
         self.p = None
         self.lanciato = -self.RIPROVA
         self.terminale = None
-        self.primo = self.ultimo = self.mandato = 0.0
+        self.primo = self.ultimo = self.mandato = self.battuto = 0.0
         self.scrive = False     # di là gli spazi stanno uscendo
 
     def tasto(self, msg: bytes, ora: float) -> None:
@@ -1220,6 +1232,9 @@ class Ritmo:
             self.chiudi()
         if self.p is None and ora - self.lanciato >= self.RIPROVA:
             self.apri(ora)
+        if self.p is not None and ora - self.battuto >= BATTITO:
+            self.manda(b"v\n")
+            self.battuto = ora
         if self.terminale is None:
             return
         if ora - self.ultimo >= SENZA_TASTO:
@@ -1229,7 +1244,7 @@ class Ritmo:
             self.mandato, self.scrive = ora, True
 
     def apri(self, ora: float) -> None:
-        self.lanciato = ora
+        self.lanciato, self.battuto = ora, ora - BATTITO    # il primo `v` parte subito
         try:
             # niente stderr: microfono.err porta il motivo del ponte dell'audio, e questo ssh non lo decide
             p = self.p = subprocess.Popen(self.argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
