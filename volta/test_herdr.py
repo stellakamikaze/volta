@@ -23488,7 +23488,7 @@ def hz318(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVA_BOZZA = r"""
+PROVA_CASELLA_PIENA = r"""
 import { impostaDormi } from "./dati.mjs";
 import { congedaDalVivo } from "./risposte.mjs";
 import { inviati } from "./herdr.mjs";
@@ -23525,7 +23525,7 @@ def hz737(repo: Path, casa: Path) -> str | None:
     mod = casa / "bozza"
     mod.mkdir()
     mod_dati(repo, mod)
-    (mod / "prova.mjs").write_text(PROVA_BOZZA, encoding="utf-8")
+    (mod / "prova.mjs").write_text(PROVA_CASELLA_PIENA, encoding="utf-8")
     bozza = SCHERMO_CASELLA.replace("\u276f", "\u276f xw", 1)
     for svuota, schermo, attese in (("si", bozza, True), ("no", bozza, False), ("si", SCHERMO_BASH, False), ("si", "nessuna casella", False)):
         env = dict(os.environ, HZ_APP=str(casa), HZ_CASA=str(casa), HZ_HC_RUN=json.dumps({"address": "t9", "state": "live"}), HZ_HC_ROTTO="",
@@ -34414,10 +34414,10 @@ VELENI = [
     ('HZ149', 'shared/volta/mods/arturo/vista.js', ' && !chiusa(s) && mia(t, ioQui(), shared("arturo.volta.macchine"))) return this.fare(s', ' && !chiusa(s)) return this.fare(s'),
     ('HZ146', 'shared/volta/mods/arturo/volta_sonda.py', '    return fine_finita(s) and stato(s) != "aspetta"',
      '    return fine_finita(s)'),
-    ('HZ146', 'shared/volta/mods/arturo/congedo-logica.js', '    const aMeta = s.fineFatta === true && s.stato !== "lavora";',
+    ('HZ146', 'shared/volta/mods/arturo/congedo-logica.js', '    const aMeta = s.fineFatta === true && !inMoto(s, ora);',
      '    const aMeta = false;'),
-    ('HZ147', 'shared/volta/mods/arturo/congedo-logica.js', '    const aMeta = s.fineFatta === true && s.stato !== "lavora";',
-     '    const aMeta = chiestaInFine(s) && s.stato !== "lavora";'),
+    ('HZ147', 'shared/volta/mods/arturo/congedo-logica.js', '    const aMeta = s.fineFatta === true && !inMoto(s, ora);',
+     '    const aMeta = chiestaInFine(s) && !inMoto(s, ora);'),
     ('HZ147', 'shared/volta/mods/arturo/sessioni.js', '  const l = (dati.sessioni ?? []).filter((s) => !chiusa(s) && !inChiusura(s) && !via.has(chiave(s)) && !chiusaDaTe(s, chiuse));', '  const l = (dati.sessioni ?? []).filter((s) => !chiusa(s) && !via.has(chiave(s)) && !chiusaDaTe(s, chiuse));'),
     ('HZ147', 'shared/volta/mods/arturo/sessioni.js', '  for (const c of Object.values(congedi ?? {})) if (c?.copiaDi) via.add(chiave({ host: c.host, id: c.copiaDi }));\n', ''),
     ('HZ147', 'shared/volta/mods/arturo/congedo.js', '      if (p.fai === "fine") scrivi({ fase: "fine", dal: Date.now() });\n', ''),
@@ -34781,7 +34781,7 @@ VELENI = [
     ('HZ91', 'shared/volta/mods/arturo/dati.js', ' if (m.titolo) v.titolo = m.titolo; continue; }', ' continue; }'),
     ('HZ89', 'shared/volta/mods/arturo/sessioni.js', 'const l = (dati.sessioni ?? []).filter((s) => !chiusa(s) && !inChiusura(s) && !via.has(chiave(s)) && !chiusaDaTe(s, chiuse));', 'const l = (dati.sessioni ?? []).filter((s) => !inChiusura(s) && !via.has(chiave(s)) && !chiusaDaTe(s, chiuse));'),
     ('HZ89', 'shared/volta/mods/arturo/aggancio.js', "    if (ind in (adesso ?? {}) || occupate?.[ind] || (tolti?.[ind] && ora - tolti[ind] < TOLTI_MS) || !s?.id || viste.has(chiave(s))) continue;", "    if (ind in (adesso ?? {}) || occupate?.[ind] || !s?.id || viste.has(chiave(s))) continue;"),
-    ('HZ89', 'shared/volta/mods/arturo/congedo-logica.js', '    if (s.stato === "lavora" && ora - da < CONGEDO_MAX_MS) return { fai: "attendi" };', '    if (s.stato === "lavora" && ora - da < 1) return { fai: "attendi" };'),
+    ('HZ89', 'shared/volta/mods/arturo/congedo-logica.js', '    if (inMoto(s, ora) && ora - da < CONGEDO_MAX_MS) return { fai: "attendi" };', '    if (inMoto(s, ora) && ora - da < 1) return { fai: "attendi" };'),
     ('HZ89', 'shared/volta/mods/arturo/congedo-logica.js', '    if (s.stato === "aspetta") return { fai: "stop", fase: "ferma", avviso:', '    if (s.stato === "aspetta") return { fai: "attendi", fase: "ferma", avviso:'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '    argv += ["--resume", a["riprendi"]] + ([] if a.get("stessa") else ["--fork-session"])', '    argv += ["--resume", a["riprendi"], "--fork-session"]'),
     ('HZ89', 'shared/volta/mods/arturo/volta_sonda.py', '    if s.get("state") == "stopped" or s.get("spostata") is True:', '    if s.get("state") == "stopped":'),
