@@ -3,8 +3,9 @@
 # Gira sul Mac che pubblica, di solito dal LaunchAgent giornaliero (volta-agente.sh).
 #
 #   volta-sync.sh              se Herdr ha un tag nuovo: rebase del ramo volta, build, controllo
-#                              dei mod, push del ramo e pubblicazione nel canale
-#   volta-sync.sh --forza      rifà build e pubblicazione anche senza tag nuovo
+#                              dei mod, push del ramo e pubblicazione nel canale. Senza tag nuovo, build e
+#                              pubblicazione se il programma è cambiato dall'ultima build
+#   volta-sync.sh --forza      rifà build e pubblicazione anche se non è cambiato niente
 #   volta-sync.sh --solo-build build e controlli, senza push né pubblicazione (firma ad hoc ammessa)
 #
 # Parte sempre dall'ultima versione firmata, cioè dal tag volta-mod-<N> più alto verificato da firmato.py, mai dalla
@@ -112,9 +113,22 @@ done
 pubblicata=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["version"])' "$canale/app/latest.json" 2>/dev/null || true)
 say "volta su $base · versione firmata $tag_firmato · Herdr ultimo $nuovo · canale ${pubblicata:-vuoto}"
 
+# Il programma è cambiato dalla build pubblicata (29/12/2026): prima contava solo un tag nuovo di Herdr, e i cambi di
+# Volta a src/ restavano fuori finché qualcuno non lanciava --forza. Mod, script, documenti e CI non entrano nel
+# binario; di arturo/ ci entra solo arturo/firme (include_str! di src/update.rs). Senza il commit della build
+# pubblicata non c'è confronto, e si resta alla versione di prima.
+app_cambiata() {
+  local da
+  da=$(cat "$canale/app/$pubblicata/commit" 2>/dev/null) || return 1
+  git rev-parse -q --verify "$da^{commit}" >/dev/null || return 1
+  ! git diff --quiet "$da" volta -- . ':(exclude)arturo' ':(exclude)volta' ':(exclude).claude' ':(exclude).github' ':(exclude)*.md' \
+    || ! git diff --quiet "$da" volta -- arturo/firme
+}
+
 # il canale dice 0.1.15.<build>: conta il tag, cioè i primi tre numeri
 if [[ $base == "$nuovo" && $modo == sync && $(echo "$pubblicata" | cut -d. -f1-3) == "${nuovo#v}" ]]; then
-  fine "ALLINEATA: $nuovo già pubblicata"
+  if app_cambiata; then say "il programma è cambiato dopo $pubblicata: lo ricostruisco da $tag_firmato"
+  else fine "ALLINEATA: $nuovo già pubblicata"; fi
 fi
 
 # Portare volta su un tag nuovo di Herdr riscrive il ramo su GitHub: coi commit non ancora firmati sopra la versione

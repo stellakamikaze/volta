@@ -39,6 +39,8 @@
 # VS22 il tag volta-mod più alto con una chiave estranea, senza firma, o firmato ma ripubblicato con un altro numero: ERRORE
 # VS23 un ramo risolto con la punta non firmata si ignora
 # VS24 un tag v* spinto su origin che Herdr non ha non vale come versione nuova
+# VS25 senza un tag nuovo di Herdr: un cambio al solo mod resta ALLINEATA, un cambio al programma si costruisce e si
+#      pubblica da solo, e la corsa dopo torna ALLINEATA
 #
 #   AGENTE_SCRIPT=<file> test-volta-sync.sh   VS13 su un'altra versione di volta-agente.sh
 #   VECCHIO_SCRIPT=<file> test-volta-sync.sh  gli stessi casi su un'altra versione dello script
@@ -63,7 +65,7 @@ if [[ ${1:-} == --avvelena ]]; then
 fi
 
 rossi=0
-CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08 VS09 VS10 VS11 VS12 VS13 VS14 VS15 VS16 VS17 VS18 VS19 VS20 VS21 VS22 VS23 VS24)
+CASI=(VS01 VS02 VS03 VS04 VS05 VS06 VS07 VS08 VS09 VS10 VS11 VS12 VS13 VS14 VS15 VS16 VS17 VS18 VS19 VS20 VS21 VS22 VS23 VS24 VS25)
 ok() { echo "$1 VERDE"; }
 rossi_casi=" "
 ko() { echo "$1 ROSSO: $2"; rossi=$((rossi + 1)); rossi_casi+="$1 "; }
@@ -505,6 +507,23 @@ corri_nuda
 if [[ -n $esito22 ]]; then ko VS22 "$esito22"
 elif [[ $(cat "$t/rc") != 0 ]]; then ko VS22 "tolto il tag: exit $(cat "$t/rc"): $(tail -1 "$t/out")"
 else ok VS22; fi
+
+# VS25: nessun tag nuovo di Herdr. Il solo mod non rifà la build; un file del programma sì, una volta.
+git clone -q -b volta "$t/origin.git" "$t/app25" && cd "$t/app25"
+mkdir -p arturo && echo uno > arturo/mod25.txt && g add -A && g commit -qm "mod: 25" && g push -q origin volta
+cd "$t"; prima25=$(cat "$latest"); corri; mod25="$(cat "$t/rc") $(tail -1 "$t/out")"; dopo25=$(cat "$latest")
+cd "$t/app25"
+echo uno > programma25.txt && g add -A && g commit -qm "app: 25" && g push -q origin volta
+cd "$t"; corri; rc=$(cat "$t/rc"); fine25=$(tail -1 "$t/out")
+app25="0.6.1.$(( $(git -C "$t/origin.git" rev-list --count volta) + 1000 ))"
+if [[ $mod25 != "0 "*"VOLTA SYNC ALLINEATA"* || $prima25 != "$dopo25" ]]; then ko VS25 "solo mod: exit $mod25"
+elif [[ $rc != 0 ]] || ! grep -q "\"version\": \"$app25\"" "$latest"; then ko VS25 "programma cambiato: exit $rc, atteso $app25: $fine25"
+elif [[ $(cat "$t/canale/app/$app25/commit") != "$(git -C "$t/origin.git" rev-parse volta)" ]]; then ko VS25 "pubblicato un commit diverso dalla punta"
+else
+  corri
+  if [[ $(cat "$t/rc") == 0 ]] && grep -q "VOLTA SYNC ALLINEATA" "$t/out"; then ok VS25
+  else ko VS25 "corsa dopo: exit $(cat "$t/rc"): $(tail -1 "$t/out")"; fi
+fi
 
 # VS11: un ramo risolto cancellato su GitHub non si sceglie più (fetch --prune). Tag v0.7.0 in conflitto,
 # ramo risolto valido spinto e poi cancellato: la corsa finisce in CONFLITTO, non lo pubblica.
