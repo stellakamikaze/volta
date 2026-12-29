@@ -1484,6 +1484,12 @@ HZ727 una scheda riscritta con lo stesso id tiene le scelte e le note della pers
 HZ728 Aggiungi un todo quasi uguale a uno aperto (#7990, 29/12/2026, con node e menu.js vero): Arturo esce con 4 e la finestrella
      resta aperta col titolo scritto e il nome del todo che c'è già, nella forma di ogni fonte, senza "riprova fra poco".
      Cambiando il titolo la frase va via, e un guasto resta un avviso.
+HZ729 "Fai ora" su una riga della checklist (#7992, 29/12/2026, con node e faiora.js vero): il messaggio porta numero, testo,
+     codice e nota di quella sola voce, chiede un subagente in background e ripete i freni; il codice manca se il numero è
+     passato a un altro todo; una voce per volta; l'esito vale solo per quel testo; oltre il tetto di caratteri non parte.
+HZ730 "Fai ora" nel pannello vero (#7992, con node, checklist.js e rispondiCoda veri): un clic manda un messaggio solo, il
+     secondo niente; le altre scelte restano, e dopo Manda parte com'era; un invio che non riesce si legge sulla riga e il
+     pulsante resta; la barra segna l'esito anche a dialogo chiuso.
 HZ660 il sì dato a un permesso non approva quello arrivato dopo nella stessa sessione (#7885, 26/12/2026, con node, Direttore,
      barra e giudice.js veri): la chiave macchina:id è la stessa. I tasti aspettano un passo, il comando porta l'impronta
      della carta e il clic si ferma per un secondo; un permesso solo, che non cambia, si approva con un tasto.
@@ -13877,7 +13883,7 @@ def hz151(repo: Path, casa: Path) -> str | None:
     d = json.loads(cache_lead.read_text(encoding="utf-8"))
     if sorted(d.get("storia") or {}) != ["task:4", "task:6"]:
         return f"la storia dei lead non ha la chiave del task: {d}"
-    # i due lead finiscono (S239: 'Sto aspettando risposta e stop'): nessuna sessione viva, il task resta di Claude
+    # i due lead finiscono (S249: 'Sto aspettando risposta e stop'): nessuna sessione viva, il task resta di Claude
     for h in (12, 15, 19):
         g = giro(ore(16, h))
         if g.get("lead") != []:
@@ -27646,7 +27652,7 @@ def hz442(repo: Path, casa: Path) -> str | None:
 PAROLE_VIE = {"task": "todo", "handoff": "appunti delle sessioni", "fork": "copia", "gesto": "comando", "gesti": "comandi", "mod": "versione",
               "core": "una parte di Volta", "il capo": "Arturo", "in background": "", "compito": "richiesta", "compiti": "richieste", "Claude": "Arturo"}
 # Testi che restano: cosa riceve una sessione, il file per riprenderla, i guai del programma Claude Code, chi usa Volta senza Arturo.
-PAROLE_RESTANO = ("Affidalo a un subagente", "errore di Claude", "Ultima risposta di Claude", "con questo handoff", "Claude esce", "Claude non riesce a leggere",
+PAROLE_RESTANO = ("Affidalo a un subagente", "a un subagente in background", "errore di Claude", "Ultima risposta di Claude", "con questo handoff", "Claude esce", "Claude non riesce a leggere",
                   "apri Claude su", "fidate di Claude", "Claude Code", "crea la scheda e la voce dei task", "A Claude", "non restino todo", "senza Claude",
                   "Claude non compare", "rilanciare Claude", "Scrivi a Claude", "Claude lavora su tutte", "lasci a Claude", "quanti gesti fai", "Claude ci lavora",
                   "compito vuoto", "troppi compiti in attesa", "gesto sconosciuto", "progetto compito nuovo")
@@ -32516,7 +32522,170 @@ def hz717(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_PYTHON: dict = {"HZ728": hz728, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
+PROVA_FAI_ORA = r"""
+import { testoFaiOra, statoFaiOra, inViaggio, parteFaiOra, dopoFaiOra, PARTITA_VALE } from "./faiora.js";
+const s = { sessionId: "s1", chiave: "qui:a" }, T = 400000, ora = 1e12;
+const rip = { fonte: "ripartenza", quando: 77 }, prog = { fonte: "progetto", quando: null };
+const v = { n: 2, id: 22, testo: "Entrare in Fatture in Cloud", todo: { id: 22 } };
+const out = {};
+out.testi = [testoFaiOra(v, " solo  ottobre "), testoFaiOra({ n: 3, id: null, testo: "Chiamare" }), testoFaiOra({ ...v, cambiato: true })];
+const a = parteFaiOra({}, s, rip, v, "", ora);
+const st = (p, l = rip, x = v, o = ora + 1000, sid = "s1") => statoFaiOra(p, sid, l, x, T, o)?.stato ?? null;
+const esito = (ok, piu = {}) => ({ chiave: "qui:a", testo: a.testo, ok, errore: ok ? undefined : "la casella ha una bozza.", ...piu });
+out.viaggio = [st(a.partite), st(a.partite, rip, { ...v, n: 5 }), inViaggio(a.partite, "s1", T, ora + 1000)?.n, inViaggio(a.partite, "s2", T, ora + 1000)];
+out.altrui = [dopoFaiOra(a.partite, esito(true, { testo: "Lavora su 2." })), dopoFaiOra(a.partite, esito(true, { chiave: "qui:b" })), dopoFaiOra(null, esito(true))];
+const ok = dopoFaiOra(a.partite, esito(true)).partite, ko = dopoFaiOra(a.partite, esito(false)).partite;
+out.arrivata = [st(ok), inViaggio(ok, "s1", T, ora + 1000), dopoFaiOra(ok, esito(false)), ok.s1[0].testo];
+out.persa = statoFaiOra(ko, "s1", rip, v, T, ora + 1000);
+out.incerta = statoFaiOra(a.partite, "s1", rip, v, T, ora + T);
+// un /inizio nuovo riparte da capo; mandata la lista, la voce è fra i todo del progetto e resta partita; un'altra sessione no
+out.viste = [st(ok, { ...rip, quando: 78 }), st(ok, prog, { ...v, n: 9, testo: "Il titolo del todo" }), st(ok, rip, v, ora + PARTITA_VALE), st(ok, rip, v, ora + 1000, "s2")];
+// coi todo del progetto: il numero di riga cambia, il titolo no; un altro todo con lo stesso ID non è partito
+const b = parteFaiOra({}, s, prog, v, "", ora).partite;
+out.progetto = [st(b, prog, { ...v, n: 7 }), st(b, prog, { ...v, testo: "Un altro" }), st(b, prog, { n: 2, id: 23, testo: v.testo })];
+const lungo = parteFaiOra(ok, s, rip, { ...v, n: 4 }, "x".repeat(900), ora);
+out.lungo = [lungo.testo, st(lungo.partite, rip, { ...v, n: 4 }), statoFaiOra(lungo.partite, "s1", rip, { n: 4 }, T, ora)?.errore, st(lungo.partite)];
+out.scadute = Object.keys(parteFaiOra({ vecchia: [{ quando: 1, stato: "partita" }] }, s, rip, v, "", ora).partite);
+console.log(JSON.stringify(out));
+"""
+
+
+def hz729(repo: Path, casa: Path) -> str | None:
+    """Fai ora: il messaggio, lo stato di una voce e l'esito (#7992)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_FAI_ORA)
+    if d is None:
+        return motivo
+    intero, senza, cambiato = d["testi"]
+    for pezzo in ('Fai ora la voce 2 della lista: "Entrare in Fatture in Cloud" (todo #22). Nota: solo ottobre. Affida', "a un subagente in background, in questa sessione",
+                  "Invii, pagamenti, cancellazioni e pubblicazioni: preparali e aspetta il mio sì", "Password e codici li metto io"):
+        if pezzo not in intero:
+            return f"nel messaggio di Fai ora manca {pezzo!r}: {intero}"
+    if "#" in senza or "Nota:" in senza or 'la voce 3 della lista: "Chiamare".' not in senza or "#" in cambiato:
+        return f"senza codice o senza nota, o col numero passato a un altro todo: {senza} / {cambiato}"
+    attesi = {
+        "viaggio": ["viaggio", None, 2, None], "altrui": [None, None, None], "arrivata": ["partita", None, None, ""],
+        "persa": {"stato": "errore", "quando": 10 ** 12, "errore": "Non è arrivata: la casella ha una bozza."},
+        "incerta": {"stato": "errore", "quando": 10 ** 12, "errore": "Non so se è arrivata: guarda nella sessione prima di riprovare."},
+        "viste": [None, "partita", None, None], "progetto": ["viaggio", None, None], "scadute": ["s1"],
+    }
+    for k, atteso in attesi.items():
+        if d[k] != atteso:
+            return f"Fai ora, {k}: atteso {atteso}, avuto {d[k]}"
+    if d["lungo"][:2] != ["", "errore"] or "caratteri su 1000" not in (d["lungo"][2] or "") or d["lungo"][3] != "partita":
+        return f"un messaggio troppo lungo parte tagliato, non si dice, o tocca un'altra voce: {d['lungo']}"
+    return None
+
+
+PROVA_FAI_ORA_CLIC = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Checklist } = await import("./checklist.js");
+const { Volta } = await import("./volta.js");
+const { decodifica } = await import("./sessioni.js");
+const t = (id, titolo) => ({ id, progetto: "orto", titolo, chi: "tu", stato: "da fare", quando: "oggi" });
+let risposta = { ok: true };
+const scritti = [];
+G.f.exec = async (_c, a) => {
+  if (a.includes("rispondi")) { scritti.push(a.at(-1)); await cx.sleep(1000); return { code: 0, stdout: JSON.stringify(risposta), stderr: "" }; }
+  if (a.includes("todo")) return { code: 0, stdout: JSON.stringify({ gruppi: [{ tipo: "tu", todo: [t(11, "Entrare in Fatture in Cloud"), t(12, "Potare"), t(13, "Seminare")] }], progetti: [] }), stderr: "" };
+  return { code: 1, stdout: "", stderr: "" };
+};
+let chiusi = 0;
+G.f.closeOverlay = () => { chiusi++; };
+const voce = (n, id, testo) => ({ n, id, testo, marca: "", sotto: "" });
+const ripartenza = { quando: 77, progetto: "orto", titolo: "Il giro", partenza: null, filoni: [{ nome: "", voci: [voce(1, 11, "Entrare in Fatture in Cloud"), voce(2, 12, "Potare"), voce(3, 13, "Seminare")] }] };
+G.f.props = () => ({ overlay: 1, parte: "checklist", sessione: { chiave: "qui:aaaa1111", sessionId: "aaaa1111-s", titolo: "Giro", progetto: "orto", ripartenza } });
+const S = { id: "aaaa1111", sessionId: "aaaa1111-s", host: "qui", macchina: "Questa", questa: true, tipo: "background", stato: "ferma", nome: "Giro", progetto: "orto", attach: ["claude", "attach", "aaaa1111"] };
+const v = Object.assign(Object.create(Volta.prototype), { dati: { sessioni: [S], macchine: [] }, aggiornaCoda() {}, premi() {} });
+// la barra: esegue i comandi della riga che il pannello ha mandato, col suo rispondiCoda
+let letti = 0;
+const barra = () => { for (; letti < G.fatti.length; letti++) { const x = /^arturo[.]coda-riga-(.*)-([0-9a-f]+)$/.exec(G.fatti[letti][0]); if (x) v.rispondiCoda(x[1], decodifica(x[2]), cx, null, true); } };
+const mandati = () => G.fatti.filter(([x]) => x.startsWith("arturo.coda-riga-")).length;
+const apri = async () => { const c = new Checklist(); c.init({}, cx); await passa(1200); return c; };
+const riga = (c, n) => { const e = c.render(cx), p = (id) => { const x = trovaId(e, `${id}-${n}`); return x ? testi(x).join("") : null; }; return [p("ck-o"), Boolean(p("ck-p")), p("ck-e")]; };
+const premi = (c, n) => { const f = trovaId(c.render(cx), `ck-o-${n}`)?.__x.su.on_click; f?.({}, cx); return Boolean(f); };
+const out = {};
+let c = await apri();
+c.gira(1, cx); c.gira(2, cx); c.gesto(3, "rimanda", cx);
+c.apriNota(1, cx); c.campi[1].v = "solo ottobre";
+c.apriNota(2, cx); c.campi[2].v = "i rami bassi";
+c.generale.v = "entro sera";
+const primo = trovaId(c.render(cx), "ck-o-1").__x.su.on_click;
+primo({}, cx); primo({}, cx);   // un doppio clic sullo stesso disegno
+out.parte = [mandati(), riga(c, 1), premi(c, 2), chiusi];
+c.manda(cx);   // Invio mentre la voce viaggia: non si mescola
+await passa(50);
+out.fermo = [mandati(), c.mando];
+barra();
+await passa(2000);
+out.arrivata = [riga(c, 1), premi(c, 1), mandati(), scritti.length, scritti[0]?.slice(0, 76), c.testo(), chiusi, G.shared["arturo.checklist.mandate"] ?? null];
+out.avviso = G.avvisi.map((a) => [a.title, a.body]);
+// riaperto il pannello la voce resta partita
+c = await apri();
+out.riaperto = [riga(c, 1), riga(c, 2)[0]];
+// la sessione rifiuta: lo dice la riga, il pulsante resta, le scelte pure
+risposta = { errore: "sta lavorando" };
+c.gira(3, cx); c.gesto(2, "scarta", cx);
+c.apriNota(2, cx); c.campi[2].v = "i rami bassi";
+premi(c, 2); barra();
+await passa(2000);
+out.persa = [riga(c, 2), c.campi[2].v, c.testo()];
+// si riprova, e il dialogo si chiude prima della risposta: l'esito lo segna la barra
+risposta = { ok: true };
+const da = mandati();
+premi(c, 2); barra();
+await passa(2000);
+c = await apri();
+out.riprovata = [mandati() - da, riga(c, 2)];
+// una sessione che non c'è più
+v.dati.sessioni = [];
+premi(c, 3); barra();
+await passa(600);
+out.sparita = riga(c, 3);
+// Manda resta quello di prima
+v.dati.sessioni = [S];
+c.gira(3, cx);
+c.manda(cx);
+await passa(100);
+barra();
+await passa(2000);
+out.manda = [scritti.at(-1), chiusi, G.shared["arturo.checklist.mandate"]?.["aaaa1111-s"]];
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz730(repo: Path, casa: Path) -> str | None:
+    """Fai ora nel pannello vero: un messaggio per clic, le altre scelte ferme, l'esito sulla riga (#7992)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_FAI_ORA_CLIC)
+    if d is None:
+        return motivo
+    if d["parte"] != [1, ["Parte…", False, None], False, 0]:
+        return f"un doppio clic manda più di un messaggio, la riga non dice Parte…, un'altra parte insieme o il pannello si chiude: {d['parte']}"
+    if d["fermo"] != [1, False]:
+        return f"Manda parte mentre una voce è in viaggio: {d['fermo']}"
+    if d["arrivata"][:4] != [[None, True, None], False, 1, 1]:
+        return f"arrivata, la riga non dice Partita o si può rimandare: {d['arrivata']}"
+    if d["arrivata"][4] != 'Fai ora la voce 1 della lista: "Entrare in Fatture in Cloud" (todo #11). Not':
+        return f"il messaggio alla sessione: {d['arrivata'][4]}"
+    if d["arrivata"][5:] != ["Lavora su 2. Rimandati: 3. Note: 2: i rami bassi. entro sera", 0, None]:
+        return f"Fai ora cambia le altre scelte, chiude il pannello o segna la lista come mandata: {d['arrivata'][5:]}"
+    if d["avviso"] != [["Partita in Giro", "1. Entrare in Fatture in Cloud"]]:
+        return f"l'avviso non dice in breve quale voce è partita: {d['avviso']}"
+    if d["riaperto"] != [[None, True, None], "Fai ora"]:
+        return f"riaperto il pannello la voce non è più partita: {d['riaperto']}"
+    if d["persa"] != [["Fai ora", False, "Non è arrivata: sta lavorando."], "i rami bassi", "Lavora su 3. Note: 2: i rami bassi."]:
+        return f"un invio che non riesce segna la voce partita, non si legge o perde le scelte: {d['persa']}"
+    if d["riprovata"] != [1, [None, True, None]]:
+        return f"dopo un errore Fai ora non si può ripremere, o a dialogo chiuso l'esito si perde: {d['riprovata']}"
+    if d["sparita"] != ["Fai ora", False, "Non è arrivata: la sessione non è più nell'elenco."]:
+        return f"una sessione sparita lascia la voce in viaggio: {d['sparita']}"
+    if d["manda"] != ["Lavora su 3.", 1, 77]:
+        return f"Manda non è più quello di prima: {d['manda']}"
+    return None
+
+
+PROVE_PYTHON: dict = {"HZ730": hz730, "HZ729": hz729, "HZ728": hz728, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -32594,6 +32763,20 @@ VELENI = [
     ("HZ728", "shared/volta/mods/arturo/menu.js", "if (r.codice === GEMELLO && gemello)", "if (false)"),
     ("HZ728", "shared/volta/mods/arturo/menu.js", "{ this.gemello = null; cx.notify(); }", "cx.notify()"),
     ("HZ728", "shared/volta/mods/arturo/azioni.js", '/simile[^"]*"(.+)"/i.exec(errore) ?? ', ""),
+    ("HZ729", "shared/volta/mods/arturo/faiora.js", " && !v.cambiato ? ` (todo", " ? ` (todo"),
+    ("HZ729", "shared/volta/mods/arturo/faiora.js", "ora - r.quando < PARTITA_VALE", "true"),
+    ("HZ729", "shared/volta/mods/arturo/faiora.js", 'r.stato === "viaggio" && ora - r.quando >= tetto', "false"),
+    ("HZ729", "shared/volta/mods/arturo/faiora.js", "r.rip === (l?.quando ?? null) && ", ""),
+    ("HZ729", "shared/volta/mods/arturo/faiora.js", " && (r.titolo === null || r.titolo === v.testo)", ""),
+    ("HZ729", "shared/volta/mods/arturo/faiora.js", " && r.testo === testo);", ");"),
+    ("HZ729", "shared/volta/mods/arturo/faiora.js", "testo.length > TESTO_CHECKLIST_MAX;", "false;"),
+    ("HZ729", "shared/volta/mods/arturo/faiora.js", "Password e codici li metto io", "Password e codici li trovi tu"),
+    ("HZ730", "shared/volta/mods/arturo/checklist.js", "this.inPartenza || this.faiOraDi(v)?.stato", "this.faiOraDi(v)?.stato"),
+    ("HZ730", "shared/volta/mods/arturo/checklist.js", "this.mando || this.inPartenza || !testo", "this.mando || !testo"),
+    ("HZ730", "shared/volta/mods/arturo/checklist.js", "        this.scelte[n].spunta = false;\n", ""),
+    ("HZ730", "shared/volta/mods/arturo/checklist.js", '.when(ora?.stato === "errore", ', ".when(false, "),
+    ("HZ730", "shared/volta/mods/arturo/giudice.js", "const voce = esitoFaiOra(ok, errore);", "const voce = null;"),
+    ("HZ730", "shared/volta/mods/arturo/giudice.js", "if (!s) { esitoFaiOra(false, \"la sessione non è più nell'elenco\"); return; }", "if (!s) return;"),
     ('HZ723', 'shared/volta/mods/arturo/vista.js', '.text_size(g.reparto ? TESTO.etichetta : g.grande', '.text_size(g.grande'),
     ("HZ727", "shared/volta/mods/arturo/schedaui.js", "if (altra) { this.porta(); ", "if (altra) { "),
     ("HZ727", "shared/volta/mods/arturo/schedaui.js", "if (this.mandata) this.lascia({});", ""),
