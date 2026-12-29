@@ -515,7 +515,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   sotto l'elenco, di lato e a tutto schermo. Una scheda col perché tiene da subito quel posto: `uniform_list` non si fa
   scorrere da codice, e un elenco che si accorcia al clic nasconde la riga appena cliccata. Fino a 12 righe la casella
   Cerca non c'è.
-  Il disegno sta in `schedaui.js`, i calcoli in `scheda.js`. Evento d'uso `scheda` (aperta, mandata). Banco HZ360, HZ726,
+  Una scheda riscritta con lo stesso `id` (29/12/2026, #7987) tiene le scelte e le note delle righe che hanno ancora lo
+  stesso nome, anche se cambiano posto (`lascito` ed `eredita` di `scheda.js`). Vale la proposta nuova dove la persona non
+  aveva cambiato niente. Una nota già arrivata alla sessione non torna, e un nome doppio non si porta.
+  Il disegno sta in `schedaui.js`, i calcoli in `scheda.js`. Evento d'uso `scheda` (aperta, mandata). Banco HZ360, HZ726, HZ727,
   scenario S13. Volta non ha un componente web: una pagina HTML nel pannello chiederebbe una patch al core.
 - Lavoraci con un piano (24/12/2026, da rivedere il 24/1/2027): nel pannello Da fare un clic sulla riga sceglie il todo, e
   con una scelta compare in fondo il pulsante. I todo scelti passano in corso e nasce una sessione nuova, una per

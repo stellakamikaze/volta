@@ -12,6 +12,9 @@
 // grande quanto la finestra (SchedaPiena): il layout non si tocca, e alla chiusura, anche con Esc, il pannello
 // riprende filtri, ordine e selezione da shared arturo.scheda.torna (ogni parte del mod ha la sua memoria).
 //
+// Una scheda riscritta con lo stesso id tiene scelte e note delle righe che hanno ancora quel nome (29/12/2026, #7987):
+// stanno in shared arturo.scheda.lascito, per sessione e id. Le note già arrivate alla sessione non si ripetono.
+//
 // Il perché di una riga (29/12/2026, #7987) compare per intero sotto l'elenco quando è l'unica selezionata, col suo
 // link: una colonna di testo lungo schiaccerebbe i nomi nel pannello stretto. Una scheda col perché tiene da subito
 // il posto del testo e della nota: se no a ogni clic l'elenco si accorcia e la riga cliccata finisce fuori vista.
@@ -27,7 +30,7 @@ import { comandoRiga } from "./coda-logica.js";
 import { codaMostrata, nodoLayout } from "./tessere.js";
 import { tettoDi } from "./tetti.js";
 import { SPAZIO, MARGINE, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
-import { leggiScheda, chiaveScheda, mostra, valori, numero, clic, suCasella, spiega, spiegata, righePerche, segna, proposte, peso, conti, messaggio, annota, quanteNote, TESTO_SCHEDA_MAX } from "./scheda.js";
+import { leggiScheda, chiaveScheda, mostra, valori, numero, clic, suCasella, spiega, spiegata, righePerche, segna, proposte, peso, conti, messaggio, annota, quanteNote, lascito, eredita, TESTO_SCHEDA_MAX } from "./scheda.js";
 
 const LARGO = 560;       // il massimo del nodo "pannello"
 const NORMALE = 340;       // la misura del nodo "pannello" in layouts/arturo.json
@@ -94,6 +97,16 @@ export class Laterale {
   // La scheda di questa sessione: la chiave delle sue scelte e delle sue note.
   mia() { return `${this.di?.sessionId}|${chiaveScheda(this.scheda)}`; }
 
+  // Lo stesso elenco nelle sue versioni.
+  filo() { return `${this.di?.sessionId}|${this.scheda.id}`; }
+  lascia(note = this.note) { ricorda("arturo.scheda.lascito", this.filo(), lascito(this.scheda, this.scelte(), note)); }
+  porta() {
+    const e = this.scheda && eredita(this.scheda, shared("arturo.scheda.lascito")?.[this.filo()]);
+    if (!e) return;
+    ricorda("arturo.scheda.scelte", this.mia(), e.scelte);
+    ricorda("arturo.scheda.note", this.mia(), e.note);
+  }
+
   // La vista da capo, o quella che arriva dall'altra misura (`da`), con le note già scritte su questa scheda.
   azzera(da = null) {
     this.sel = da?.sel ?? { righe: [], ancora: null };
@@ -130,6 +143,7 @@ export class Laterale {
     if (!this.sporca || !this.scheda) return;
     this.sporca = false;
     ricorda("arturo.scheda.note", this.mia(), this.note);
+    this.lascia();
   }
 
   apriPiena() {
@@ -169,7 +183,7 @@ export class Laterale {
         const altra = passata || (d && chiaveScheda(d)) !== (this.scheda && chiaveScheda(this.scheda));
         this.scheda = d;
         if (this.piena && !d) return this.chiudi();
-        if (altra) { this.azzera(this.da); this.da = null; }
+        if (altra) { this.porta(); this.azzera(this.da); this.da = null; }
         if (d && !this.vistaGia(d)) this.apri(true);
         cx.notify();
       }
@@ -206,6 +220,7 @@ export class Laterale {
   scegli(azione, cx) {
     if (!this.sel.righe.length) return;
     ricorda("arturo.scheda.scelte", this.mia(), segna(this.scelte(), this.sel.righe, azione));
+    this.lascia();
     this.mandata = this.persa = null;
     cx.notify();
   }
@@ -242,6 +257,7 @@ export class Laterale {
     if (mio && e.ok) this.mandata = stesse ? Date.now() : null;
     else this.persa = mio ? `Non è arrivata: ${e.errore || "la sessione non ha risposto"}. Scelte e note sono rimaste.`
       : "Non so se è arrivata: guarda nella sessione prima di rimandare.";
+    if (this.mandata) this.lascia({});  // la sessione ha le note: una scheda riscritta non le ripete
     cx.notify();
   }
 

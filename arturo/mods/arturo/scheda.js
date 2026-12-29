@@ -125,6 +125,34 @@ const riga = (t) => String(t ?? "").replace(/\s+/g, " ").trim();
 const corto = (t) => (t.length > 60 ? `${t.slice(0, 59).trim()}…` : t);
 export const quanteNote = (note) => Object.keys(note?.righe ?? {}).length + (note?.generale ? 1 : 0);
 
+// Una scheda riscritta con lo stesso id ha un'altra versione e altri numeri di riga (29/12/2026, #7987). Il lascito è ciò
+// che la persona ha messo di suo, per nome di riga: le scelte diverse dalla proposta (null: tolta) e le note. Un nome
+// doppio non dice quale riga è, e resta fuori.
+function perNome(d) {
+  const m = new Map();
+  d.righe.forEach((r, i) => { const k = riga(r[d.colonne[0].id]); m.set(k, m.has(k) ? null : i + 1); });
+  return new Map([...m].filter(([, n]) => n));
+}
+export function lascito(d, scelte, note = {}) {
+  const p = proposte(d), l = [...perNome(d)];
+  return { versione: d.versione, nomi: l.map(([k]) => k), generale: note.generale ?? "",
+    scelte: l.filter(([, n]) => scelte[n] !== p[n]).map(([k, n]) => [k, scelte[n] ?? null]),
+    note: l.filter(([, n]) => note.righe?.[n]).map(([k, n]) => [k, note.righe[n]]) };
+}
+// Scelte e note della versione nuova; null se non c'è niente da portare. Senza una riga in comune è un altro elenco.
+export function eredita(d, l) {
+  const m = perNome(d);
+  if (!l || l.versione === d.versione || !l.nomi.some((k) => m.has(k))) return null;
+  const scelte = proposte(d), righe = {};
+  for (const [k, a] of l.scelte) {
+    if (!m.has(k)) continue;
+    if (a === null) delete scelte[m.get(k)];
+    else if (d.azioni.some((x) => x.id === a)) scelte[m.get(k)] = a;
+  }
+  for (const [k, t] of l.note) if (m.has(k)) righe[m.get(k)] = t;
+  return { scelte, note: { righe, generale: l.generale } };
+}
+
 // Il tetto del messaggio. Con quello di serie di comandoRiga (400) le note, e anche la coda del messaggio con tre
 // azioni, si perdevano. La sonda lo ripete per una sessione in background (TESTO_RISPOSTA_MAX, li lega HZ360).
 export const TESTO_SCHEDA_MAX = 3000;
