@@ -30997,7 +30997,7 @@ await giro();
 out.ferma = vedi()[0];
 file.aaaaaaaa = [lista("a", 1), { ...lista("b", 2), quando: 3 }];
 await giro();
-out.riaperta = vedi();
+out.richiamata = vedi();
 // la ×: con un commento non mandato vuole due clic, e il secondo entro due secondi
 premi("ling-x-b");
 out.unClic = [linguette().length, testi(trovaId(p.render(cx), "ling-x-b")).join("")];
@@ -31037,7 +31037,7 @@ def hz732(repo: Path, casa: Path) -> str | None:
         "niente": [False, 340],
         "prima": [["a", [], {}, {}, "", ""], ["Lista a 3"], 560],
         "seconda": [["b", [], {}, {}, "", ""], ["Lista a 3", "Lista b 3"]],
-        "torno": di_a, "fare": [None, True, 560], "larga": 560, "b": di_b, "ferma": "a", "riaperta": di_b,
+        "torno": di_a, "fare": [None, True, 560], "larga": 560, "b": di_b, "ferma": "a", "richiamata": di_b,
         "unClic": [2, "Sì, chiudi"], "tardi": 2, "chiusa": [None, 1], "restaChiusa": 1,
         "terza": ["Lista a 3", "Lista c 3"], "senzaNiente": 1, "vuoto": [False, 340], "dopo": ["a", 1],
     }
