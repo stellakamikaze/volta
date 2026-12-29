@@ -2930,8 +2930,6 @@ def scenario_linguette(b: Banco) -> None:
     b.c_e("ling-fare", "ling-l-nomi", "scheda-r-5", "scheda-aggiungi", tetto=30)
     if b.visibile("scheda-tutte") or b.visibile("scheda-c-1"):
         raise Errore("S25: un elenco semplice ha le caselle")
-    largo = lambda ident: b.prova("elements", "--id", ident)["elements"][0]["width"]
-
     sua = lambda chiave, d: (shared_di(b.c, "arturo.scheda.%s" % chiave) or {}).get("%s|%s@%s" % (LINGUETTE_SID, d["id"], d["versione"]))
     b.clic("scheda-r-1")
     b.c_e("scheda-perche", "scheda-nota", "scheda-a-si")
@@ -2996,7 +2994,6 @@ def scenario_linguette(b: Banco) -> None:
 
     b.clic("ling-l-temi")
     b.c_e("scheda-cm-2")
-    aperto = largo("scheda-elenco")
     b.clic("ling-x-temi")
     time.sleep(0.5)
     b.scatto("chiudi-conferma")
@@ -3005,12 +3002,15 @@ def scenario_linguette(b: Banco) -> None:
     b.clic("ling-x-temi")
     b.non_c_e("ling-l-temi")
     b.c_e("ling-l-nomi", "todo-titolo")
+    # il bordo sinistro dello stesso elemento: la sua larghezza segue il testo, non il pannello
+    bordo = lambda: next((e["x"] for e in b.prova("elements", "--id", "todo-titolo")["elements"]), 0)
+    aperto = bordo()
     # finché il pannello non sa che è arrivata, la × chiede la conferma: dopo, il lascito non ha più commenti. In
     # arturo.riga.esito c'è ancora l'invio di S13 (29/12/2026, #7990)
     b.aspetta(lambda: ((shared_di(b.c, "arturo.scheda.lascito") or {}).get("%s|nomi" % LINGUETTE_SID) or {}).get("note") == [], "l'esito dell'invio nel pannello", ATTESA_REGISTRO)
     b.clic("ling-x-nomi")
     b.non_c_e("ling-l-nomi", "ling-fare")
-    b.aspetta(lambda: largo("todo-titolo") < aperto - 100, "il pannello di nuovo stretto")
+    b.aspetta(lambda: bordo() > aperto + 100, "il pannello di nuovo stretto")
     b.scatto("senza-liste")
 
 
