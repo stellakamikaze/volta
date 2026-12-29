@@ -539,6 +539,16 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   aperta e nomina il todo che c'è già (`fraseGemello` di `azioni.js`): prima diceva "riprova fra poco", e riprovare non
   serviva mai. Banco HZ728, scenario S23, che prova anche il passaggio fra i todo e una scheda senza perdere niente.
   Un todo scritto si legge in alto nel pannello per sei secondi (shared `arturo.todo.nuovo`): l'avviso copriva "Manda ad Arturo". Banco HZ735.
+- Fai ora (29/12/2026, #7992, da rivedere il 29/1/2027): su ogni riga della checklist (⌘⇧S) un pulsante manda subito alla
+  sessione quella voce sola, da affidare a un subagente in background, e la lista resta aperta. Il messaggio
+  (`testoFaiOra` di `faiora.js`) porta numero, testo, codice e nota, e ripete i freni: invii, pagamenti, cancellazioni e
+  pubblicazioni aspettano un sì, password e codici li mette la persona. Passa da `comandoRiga` come Manda, ma senza
+  bozza: `dopoRisposta` non segna la lista come mandata e le altre scelte restano. L'esito lo scrive la barra
+  (`esitoFaiOra` in `rispondiCoda` di `giudice.js`) in shared `arturo.checklist.partite`, perché il dialogo può chiudersi
+  prima. Partita, la riga mostra l'ora per 12 ore, o fino al prossimo /inizio; non arrivata, dice perché e il pulsante
+  resta. Una voce per volta: due messaggi insieme finirebbero nella stessa casella. Se la sessione gira senza una scheda
+  qui e sta lavorando, il messaggio non parte e la riga lo dice. La lista in testa a Da fare (`listaui.js`) non ha il pulsante. Evento
+  d'uso `fai-ora` (ok, errore). Banco HZ729 e HZ730, scenario S24.
 - Lavoraci con un piano (24/12/2026, da rivedere il 24/1/2027): nel pannello Da fare un clic sulla riga sceglie il todo, e
   con una scelta compare in fondo il pulsante. I todo scelti passano in corso e nasce una sessione nuova, una per
   progetto, il cui primo messaggio è `/goal` (`testoObiettivo` di `coda-logica.js`): scrive il piano in chat, lo esegue e si

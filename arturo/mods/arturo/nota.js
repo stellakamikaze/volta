@@ -234,7 +234,7 @@ const PREFISSI = [
   ["coda-a-", "Risposta della carta"], ["coda-vista-", "Vista"], ["coda-a-apri", "Apri"], ["coda-a-rac", "Rispondi con la raccomandata"], ["coda-a-nota", "Nota"],
   ["coda-a-fatto", "Già fatto"], ["coda-a-scarta", "Scarta"], ["coda-m-", "Macchina"], ["coda-prova-", "Prova della carta"],
   // Su cosa lavorare
-  ["ck-", "Todo da scegliere"], ["ck-t-", "Testo del todo"], ["ck-c-", "Casella del todo"], ["ck-f-", "Filone"], ["ck-fn-", "Nome del filone"], ["ck-g-", "Comando sul todo"], ["ck-n-", "Nota sul todo"],
+  ["ck-", "Todo da scegliere"], ["ck-t-", "Testo del todo"], ["ck-c-", "Casella del todo"], ["ck-f-", "Filone"], ["ck-fn-", "Nome del filone"], ["ck-g-", "Comando sul todo"], ["ck-n-", "Nota sul todo"], ["ck-o-", "Fai ora"], ["ck-p-", "Voce partita"], ["ck-e-", "Voce non arrivata"],
   // gli altri dialoghi e i menu
   ["compito-r-", "Dove parte la richiesta"], ["cp-", "Progetto da scegliere"],
   ["cx-", "Fonte del contesto"], ["cx-t-", "Nome della fonte"], ["cx-d-", "Dettaglio della fonte"], ["cx-v-", "Anteprima della fonte"],
