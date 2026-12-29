@@ -6221,7 +6221,7 @@ def hz64(repo: Path, casa: Path) -> str | None:
 
 
 PROVA_MICROFONO = """
-import { bersaglio, passo, rigaMicrofono, RINNOVO, IN_AVVIO, TENUTA } from %s;
+import { bersaglio, passo, rigaMicrofono, RINNOVO, IN_AVVIO, TENUTA, RIPRENDE, SALTO } from %s;
 const ssh = (id, altro = {}) => ({ id, questa: false, macchina: "Atelier", attach: ["ssh", "-t", "atelier", "/c/claude", "attach", id], ...altro });
 const sessioni = [ssh("aaaa1111"), { id: "bbbb2222", questa: true, macchina: "Qui", attach: ["/c/claude", "attach", "bbbb2222"] },
   ssh("cccc3333", { attach: ["ssh", "-t", "atelier", "top", "-l", "1"] }), ssh("dddd4444", { attach: ["ssh", "-t", "-oProxyCommand=x", "/c/claude", "attach", "dddd4444"] }),
@@ -6251,6 +6251,8 @@ fai("fuoco", A, 1000);
 fai("subito", A, 1000 + IN_AVVIO - 1);
 fai("in avvio", A, 1000 + IN_AVVIO);
 st = { ...st, stato: "attivo" };
+// un giro ogni 2 s tiene fresco `visto`: un salto più lungo di SALTO è un'altra cosa (#8019)
+st = { ...st, visto: 4000 + RINNOVO - 4000 };
 fai("attivo presto", A, 4000 + RINNOVO - 2000);
 fai("altra scheda", { ...A, terminale: "t9" }, 4000 + RINNOVO - 1500);
 fai("attivo rinnovo", A, 3000 + RINNOVO);
@@ -6264,8 +6266,11 @@ fai("cambio macchina", B, 900500);
 fai("interruttore", B, 901000, true);
 fai("interruttore fermo", B, 902000, true);
 const righe = [rigaMicrofono(null), rigaMicrofono({ stato: "attivo", macchina: "Atelier", qui: "MacBook Air" }), rigaMicrofono({ stato: "avvio", macchina: "Atelier" }),
-  rigaMicrofono({ stato: "errore", macchina: "Atelier", motivo: "manca BlackHole" }), rigaMicrofono({ spento: true }), rigaMicrofono({ stato: "spento" }), rigaMicrofono({ stato: "riposo", macchina: "Atelier" })];
-console.log(JSON.stringify({ b, giro, schede, righe }));
+  rigaMicrofono({ stato: "errore", macchina: "Atelier", motivo: "manca BlackHole" }), rigaMicrofono({ spento: true }), rigaMicrofono({ stato: "spento" }), rigaMicrofono({ stato: "riposo", macchina: "Atelier" }),
+  rigaMicrofono({ stato: "riprendo", macchina: "Atelier" }), rigaMicrofono({ stato: "riprendo", macchina: "Atelier", motivo: "l'altra macchina non risponde" })];
+const uno = (stato, visto, adesso) => passo({ ...A, stato, visto, rinnovato: 0 }, A, adesso).azione?.verbo ?? null;
+const ripresa = [uno("attivo", 1000, 3000), uno("attivo", 1000, 1000 + SALTO), uno("riprendo", RIPRENDE - 2000, RIPRENDE - 1), uno("riprendo", RIPRENDE - 2000, RIPRENDE)];
+console.log(JSON.stringify({ b, giro, schede, righe, ripresa }));
 """
 
 
@@ -6316,9 +6321,13 @@ def hz63(repo: Path, casa: Path) -> str | None:
         righe = [None, {"testo": "Microfono: MacBook Air → Atelier"}, {"testo": "Microfono: collego Atelier…"},
                  {"testo": "Microfono: manca BlackHole (Atelier)", "avviso": True},
                  {"testo": "Microfono: spento, le sessioni delle altre macchine sentono il loro"}, None,
-                 {"testo": "Microfono: lo usa un'altra macchina, torna qui al primo tocco"}]
+                 {"testo": "Microfono: lo usa un'altra macchina, torna qui al primo tocco"}, {"testo": "Microfono: ricollego Atelier…"},
+                 {"testo": "Microfono: l'altra macchina non risponde, riprovo (Atelier)", "avviso": True}]
         if v["righe"] != righe:
             return f"rigaMicrofono: avuto {v['righe']}"
+        # #8019: dopo un sonno si guarda subito, e un ponte che si ricollega si richiede ogni RIPRENDE
+        if v["ripresa"] != [None, "accendi", None, "accendi"]:
+            return f"passo dopo un risveglio o in ripresa: avuto {v['ripresa']}"
     # volta_microfono.py con l'audio finto: un file JSON al posto di CoreAudio. Il ricevitore gira solo sui Mac
     # (BlackHole, SIGHUP e SIGTERM con il loro gestore): su Windows questa parte si salta, finché il ponte non
     # arriva lì (#5332).
@@ -34947,7 +34956,7 @@ VELENI = [
     ('HZ79', 'shared/volta/mods/arturo/volta_microfono.py', '                    os.killpg(pid, segnale)', '                    os.kill(pid, segnale)'),
     ('HZ79', 'shared/volta/mods/arturo/volta_microfono.py', '    if d.get("stato") in VIVI and not nostro(d.get("pid"), "ponte"):', '    if d.get("stato") in VIVI and not vivo(d.get("pid")):'),
     ('HZ79', 'shared/volta/mods/arturo/volta_microfono.py', '                if not gruppo_vivo(pid):\n                    break\n    file_locale().unlink(missing_ok=True)', '                if not gruppo_vivo(pid):\n                    break\n        return\n    file_locale().unlink(missing_ok=True)'),
-    ('HZ80', 'shared/volta/mods/arturo/volta_microfono.py', '    if "permission denied (publickey" in t or "host key verification failed" in t:\n        return "l\'altra macchina non accetta la chiave ssh di questa"\n', ''),
+    ('HZ80', 'shared/volta/mods/arturo/volta_microfono.py', '    if "permission denied (publickey" in t or "host key verification failed" in t:\n        return CHIAVE\n', ''),
     ('HZ80', 'shared/volta/mods/arturo/volta_microfono.py', '    if "permission denied (publickey" in t or "host key verification failed" in t:', '    if "host key verification failed" in t:'),
     ('HZ80', 'shared/volta/mods/arturo/volta_microfono.py', '    if "permission denied (publickey" in t or "host key verification failed" in t:', '    if "permission denied (publickey" in t:'),
     ('HZ80', 'shared/volta/mods/arturo/microfono.js', '  if (/\\.exe$/i.test(String(a[3])) || /^[a-z]:[\\\\/]/i.test(String(a[3]))) return null;\n', ''),
@@ -35104,6 +35113,9 @@ VELENI = [
     ("HZ63", "shared/volta/mods/arturo/volta_microfono.py", "                elif d.get(\"esito\") == \"errore\":\n                    fermo[\"motivo\"] = d.get(\"motivo\") or \"errore sull'altra macchina\"\n", ""),
     ("HZ63", "shared/volta/mods/arturo/microfono.js", " || a[4] !== \"attach\") return null;", ") return null;"),
     ("HZ63", "shared/volta/mods/arturo/microfono.js", "if (!s || s.questa || ", "if (!s || "),
+    ("HZ63", "shared/volta/mods/arturo/microfono.js", " || adesso - st.visto >= SALTO) return", ") return"),
+    ("HZ63", "shared/volta/mods/arturo/microfono.js", "st.stato === \"riprendo\" ? RIPRENDE : RINNOVO;", "RINNOVO;"),
+    ("HZ63", "shared/volta/mods/arturo/microfono.js", "if (m.stato === \"riprendo\") return m.motivo ?", "if (m.stato === \"riprendo\") return false ?"),
     ("HZ63", "shared/volta/mods/arturo/microfono.js", "if (!target || target.startsWith(\"-\")) return null;", "if (!target) return null;"),
     ("HZ63", "shared/volta/mods/arturo/microfono.js", "  if (adesso - st.visto > TENUTA) return { st: null, azione: { verbo: \"spegni\" } };", "  if (adesso - st.visto > TENUTA * 1000) return { st: null, azione: { verbo: \"spegni\" } };"),
     ("HZ63", "shared/volta/mods/arturo/microfono.js", "    if (!acceso || st.target !== b.target)", "    if (!acceso)"),

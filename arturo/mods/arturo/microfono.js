@@ -13,6 +13,11 @@ import { macchinaIndirizzo, sessioneDi } from "./aggancio.js";
 export const RINNOVO = 30000;
 export const IN_AVVIO = 2000;
 export const TENUTA = 60000;
+// Il ponte che si ricollega da solo dopo una caduta (#8019): ogni quanto si richiede lo stato, per la riga. E il
+// salto fra due giri che vuol dire computer addormentato, o scheda ritrovata dopo un po': si guarda subito, senza
+// aspettare RINNOVO, perché il ponte può essere finito nel frattempo.
+export const RIPRENDE = 5000;
+export const SALTO = 10000;
 
 // La macchina a cui portare il microfono: { target, macchina, terminale } se il terminale in primo piano aggancia
 // una sessione di un'altra macchina, altrimenti null. La sessione della scheda la dice sessioneDi di aggancio.js:
@@ -47,8 +52,8 @@ export function passo(st, b, adesso, spento = false) {
     if (!acceso || st.target !== b.target)
       return { st: { target: b.target, macchina: b.macchina, terminale: b.terminale, visto: adesso, rinnovato: adesso, stato: "avvio" }, azione: { verbo: "accendi", target: b.target } };
     // un'altra scheda verso la stessa macchina: il ponte resta, e la barra passa a lei
-    const ogni = st.stato === "avvio" ? IN_AVVIO : RINNOVO;
-    if (adesso - st.rinnovato >= ogni) return { st: { ...st, terminale: b.terminale, visto: adesso, rinnovato: adesso }, azione: { verbo: "accendi", target: st.target } };
+    const ogni = st.stato === "avvio" ? IN_AVVIO : st.stato === "riprendo" ? RIPRENDE : RINNOVO;
+    if (adesso - st.rinnovato >= ogni || adesso - st.visto >= SALTO) return { st: { ...st, terminale: b.terminale, visto: adesso, rinnovato: adesso }, azione: { verbo: "accendi", target: st.target } };
     return { st: { ...st, terminale: b.terminale, visto: adesso }, azione: null };
   }
   if (!acceso) return { st: null, azione: null };
@@ -65,6 +70,8 @@ export function rigaMicrofono(m) {
   if (m.spento) return { testo: "Microfono: spento, le sessioni delle altre macchine sentono il loro" };
   if (m.stato === "attivo") return { testo: `Microfono: ${m.qui ?? "questa macchina"} → ${m.macchina}` };
   if (m.stato === "avvio") return { testo: `Microfono: collego ${m.macchina}…` };
+  // caduto e in ripresa: il motivo arriva solo se i primi tentativi non bastano (#8019)
+  if (m.stato === "riprendo") return m.motivo ? { testo: `Microfono: ${m.motivo}, riprovo (${m.macchina})`, avviso: true } : { testo: `Microfono: ricollego ${m.macchina}…` };
   // un'altra macchina toccata dopo questa ha preso il microfono: torna qui da solo (#7996)
   if (m.stato === "riposo") return { testo: "Microfono: lo usa un'altra macchina, torna qui al primo tocco" };
   if (m.stato === "errore") return { testo: `Microfono: ${m.motivo ?? "il ponte si è chiuso"}${m.macchina ? ` (${m.macchina})` : ""}`, avviso: true };

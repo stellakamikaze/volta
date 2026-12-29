@@ -28,6 +28,9 @@ Regole:
     teneva da solo, con nessuno davanti da tre ore, e le altre trovavano "usato da un'altra macchina". Un ponte
     nato su una macchina toccata da poco lancia `ricevi prendi`, e quello di prima cede (SIGUSR1). Chi ha ceduto, o ha
     trovato il posto preso, resta in `riposo` senza ssh, e lo riprende al primo tocco o alla barra tenuta (`riposa`);
+  - se ssh cade il ponte non muore: si ricollega da solo (`riprende`, #8019, 29/12/2026), subito e poi a pause che
+    crescono fino a 30 s. Un risveglio del computer, la barra tenuta o il primo tocco dopo una pausa accorciano
+    l'attesa. Prima il ponte finiva in errore e lo rilanciava il mod: un minuto senza dettatura a coperchio riaperto;
   - `ricevi` senza `prendi` non tocca niente se un altro ponte è vivo, e mai se BlackHole manca; salva l'UID dell'ingresso
     di prima e lo rimette quando il flusso finisce, anche su SIGTERM e SIGHUP. Due `ricevi` partiti
     insieme non passano tutti e due: il primo tiene microfono.lock (`lucchetto`) finché vive;
@@ -988,14 +991,25 @@ def argv_ssh(target: str, verbo: str) -> list:
             "-o", "ServerAliveInterval=5", "-o", "ServerAliveCountMax=2", target, remoto(verbo)]
 
 
+CHIAVE = "l'altra macchina non accetta la chiave ssh di questa"
+
+
+def perche_caduto() -> str:
+    try:
+        return perche((cache() / "microfono.err").read_text(encoding="utf-8", errors="replace"))
+    except OSError:
+        return "il ponte si è chiuso"
+
+
 def perche(testo: str) -> str:
     """L'errore di ffmpeg o di ssh in una frase per la barra."""
     t = testo.lower()
     if "permission denied (publickey" in t or "host key verification failed" in t:
-        return "l'altra macchina non accetta la chiave ssh di questa"
+        return CHIAVE
     if "not authorized" in t or "permission" in t or "input/output error" in t or "failed to create av capture" in t:
         return "permesso microfono negato"
-    if "could not resolve" in t or "connection refused" in t or "timed out" in t:
+    if any(x in t for x in ("could not resolve", "connection refused", "timed out", "no route to host", "unreachable", "not responding",
+                            "connection reset", "broken pipe", "closed by remote host")):
         return "l'altra macchina non risponde"
     righe = [x.strip() for x in testo.splitlines() if x.strip()]
     return righe[-1][:160] if righe else "il ponte si è chiuso"
@@ -1297,6 +1311,50 @@ def messaggi(comando, chiave: bytes):
             yield msg[len(chiave):]
 
 
+# secondi di pausa prima di ogni nuovo tentativo dopo una caduta: fitti all'inizio, che al risveglio il Wi-Fi arriva dopo
+RIPRESE = (0.0, 1.0, 1.0, 1.0, 2.0, 4.0, 8.0, 15.0, 30.0)
+SPIEGA = 5          # da questo tentativo fallito in poi la riga di Volta dice il motivo, non più solo "ricollego"
+TREGUA = 1.0        # secondi fra due ssh, anche con la barra tenuta: niente raffica
+FERMA = 10.0        # secondi senza un tocco dopo i quali il primo tocco vale come un ritorno della persona
+
+
+def riprende(stato: dict, comando, chiave: bytes, fermo: dict, prove: int, motivo: str) -> bool:
+    """ssh è caduto: aspetta il momento di rifarlo. True se si riparte prima della pausa, perché il computer si è
+    svegliato, la persona è tornata a toccarlo o tiene la barra: i tentativi allora ricominciano da capo."""
+    scrivi(file_locale(), dict(stato, stato="riprendo", **({"motivo": motivo} if prove >= SPIEGA else {})))
+    pausa = RIPRESE[min(prove, len(RIPRESE)) - 1]
+    da = giro = time.time()
+    tocco = ultimo_tocco()
+    barra = False
+    while fermo["motivo"] is None:
+        ora = time.time()
+        if ora - giro > SILENZIO:   # l'orologio è saltato: il computer dormiva
+            return True
+        giro = ora
+        if barra and ora - da >= TREGUA:
+            return True
+        if ora - da >= pausa:
+            return False
+        if senza_rinnovo():
+            fermo["motivo"] = "spento"
+            break
+        attesa = min(0.25, pausa - (ora - da))
+        if comando is None:
+            time.sleep(attesa)
+        else:
+            select.select([comando], [], [], attesa)
+            for msg in messaggi(comando, chiave):
+                if msg == b"x":
+                    fermo["motivo"] = "spento"
+                elif msg[:1] == b"1":
+                    barra = True
+        nuovo = ultimo_tocco()
+        if nuovo is not None and tocco is not None and nuovo - tocco > FERMA:
+            return True
+        tocco = nuovo
+    return False
+
+
 def riposa(stato: dict, comando, chiave: bytes, fermo: dict) -> None:
     """Il microfono di là è di un'altra macchina: niente ssh e niente cattura, finché la persona non torna a
     toccare questa, tiene la barra, o il ponte non va chiuso."""
@@ -1322,7 +1380,7 @@ def riposa(stato: dict, comando, chiave: bytes, fermo: dict) -> None:
 
 def cmd_ponte(target: str) -> int:
     """Il processo che tiene il ponte. Lo lancia `accendi`, staccato da Volta. Vive quanto la scheda guardata: se il
-    microfono di là passa a un'altra macchina aspetta in `riposa`, poi riparte."""
+    microfono di là passa a un'altra macchina aspetta in `riposa`, se ssh cade in `riprende`, poi riparte."""
     stato = {"pid": os.getpid(), "target": target, "stato": "avvio", "da": time.time()}
     scrivi(file_locale(), stato)
     file_pronto().unlink(missing_ok=True)
@@ -1364,13 +1422,36 @@ def cmd_ponte(target: str) -> int:
         scrivi(file_locale(), stato)
     else:
         comando, inode = apri_comando() or (None, None)
-    tocco = ultimo_tocco()
-    prendi = tocco is not None and time.time() - tocco < TOCCATA
+
+    def toccata() -> bool:
+        tocco = ultimo_tocco()
+        return tocco is not None and time.time() - tocco < TOCCATA
+    prendi, prove = toccata(), 0
     try:
         while True:
+            fermo["attivo"] = None
             giro_ponte(target, stato, cattura, comando, chiave, fermo, prendi)
+            if fermo["motivo"] == "scaduto":    # rinnovato mentre si chiudeva: al risveglio il mod arriva un attimo dopo
+                fermo["motivo"] = "spento" if senza_rinnovo() else "rete"
+            if fermo["motivo"] == "rete":
+                motivo = perche_caduto()
+                if motivo == CHIAVE:            # non passa da sola: resta un errore
+                    fermo["motivo"] = motivo
+                    break
+                # un collegamento che ha retto ricomincia da capo; uno che cade di continuo no, o sarebbe una raffica
+                if fermo["risveglio"] or (fermo["attivo"] and time.time() - fermo["attivo"] > FERMA):
+                    prove = 0
+                prove += 1
+                fermo["motivo"] = None
+                if riprende(stato, comando, chiave, fermo, prove, motivo):
+                    prove = 1
+                if fermo["motivo"] is not None:
+                    break
+                prendi = toccata()
+                continue
             if fermo["motivo"] not in ("ceduto", OCCUPATO):
                 break
+            prove = 0
             fermo["motivo"] = None
             riposa(stato, comando, chiave, fermo)
             if fermo["motivo"] is not None:
@@ -1391,12 +1472,7 @@ def cmd_ponte(target: str) -> int:
     if fermo["motivo"] == "spento":
         file_locale().unlink(missing_ok=True)
         return 0
-    motivo = fermo["motivo"]
-    if motivo == "caduto":
-        try:
-            motivo = perche((cache() / "microfono.err").read_text(encoding="utf-8", errors="replace"))
-        except OSError:
-            motivo = "il ponte si è chiuso"
+    motivo = perche_caduto() if fermo["motivo"] == "caduto" else fermo["motivo"]
     scrivi(file_locale(), dict(stato, stato="errore", motivo=motivo, fine=time.time()))
     return 1
 
@@ -1405,7 +1481,9 @@ def giro_ponte(target: str, stato: dict, cattura: list, comando, chiave: bytes, 
     """Silenzio o cattura | ssh, finché `fermo["motivo"]` non dice perché basta.
 
     ssh resta acceso e riceve sempre audio: silenzio (ZERI ogni PASSO) a barra rilasciata, il microfono a barra
-    tenuta. Così il ricevitore là non scade per SILENZIO, e il microfono qui è aperto solo quando serve."""
+    tenuta. Così il ricevitore là non scade per SILENZIO, e il microfono qui è aperto solo quando serve.
+    `rete` vuol dire ssh caduto (`cmd_ponte` lo rifà), `caduto` la cattura finita da sola, che resta un errore."""
+    fermo["risveglio"] = False
     chi = ["prendi"] if prendi else []
     ssh = finto("VOLTA_MIC_SSH")
     ssh = ssh + chi if ssh else argv_ssh(target, " ".join(["ricevi"] + chi))
@@ -1426,6 +1504,7 @@ def giro_ponte(target: str, stato: dict, cattura: list, comando, chiave: bytes, 
                 except ValueError:
                     continue
                 if d.get("esito") == "attivo":
+                    fermo["attivo"] = time.time()
                     scrivi(file_locale(), dict(stato, stato="attivo"))
                 elif d.get("esito") == "ceduto":
                     fermo["motivo"] = "ceduto"
@@ -1433,21 +1512,31 @@ def giro_ponte(target: str, stato: dict, cattura: list, comando, chiave: bytes, 
                     fermo["motivo"] = d.get("motivo") or "errore sull'altra macchina"
         threading.Thread(target=ascolta, daemon=True).start()
         prossimo = controllo = orologio()
+        muro = time.time()
 
-        def caduto():
+        def caduto(motivo="rete"):
             time.sleep(0.3)  # lascia arrivare la riga del ricevitore: "manca BlackHole" vale più di "caduto"
             if fermo["motivo"] is None:
-                fermo["motivo"] = "caduto"
+                fermo["motivo"] = motivo
         try:
             while fermo["motivo"] is None:
-                if a.morta() or b.poll() is not None:
+                # l'orologio del muro è saltato (il monotono nel sonno sta fermo): di là il ricevitore ha già chiuso
+                # per SILENZIO, e ssh se ne accorgerebbe solo dopo altri secondi (#8019)
+                prima, muro = muro, time.time()
+                if muro - prima > SILENZIO:
+                    fermo.update(motivo="rete", risveglio=True)
+                    break
+                if a.morta():
+                    caduto("caduto")
+                    break
+                if b.poll() is not None:
                     caduto()
                     break
                 ora = orologio()
                 if ora >= controllo:
                     controllo = ora + 0.5
                     if senza_rinnovo():
-                        fermo["motivo"] = "spento"
+                        fermo["motivo"] = "scaduto"
                         break
                 letti = [x for x in (comando, a.fd()) if x is not None]
                 attesa = 0.1 if a.audio else max(0.0, min(prossimo, controllo) - ora)
@@ -1477,6 +1566,8 @@ def giro_ponte(target: str, stato: dict, cattura: list, comando, chiave: bytes, 
         finally:
             a.chiudi()
             ritmo.chiudi()
+            if fermo["motivo"] == "rete" and b.poll() is None:
+                b.terminate()       # di là non c'è più nessuno da salutare: la chiusura gentile costa 3 s
             try:
                 scrittura.chiudi() if scrittura else b.stdin.close()
             except OSError:
@@ -1493,7 +1584,7 @@ def giro_ponte(target: str, stato: dict, cattura: list, comando, chiave: bytes, 
                 b.kill()
 
 
-VIVI = ("avvio", "attivo", "riposo")    # gli stati di un ponte col processo vivo
+VIVI = ("avvio", "attivo", "riposo", "riprendo")    # gli stati di un ponte col processo vivo
 
 
 def stato_locale() -> dict:
@@ -1599,7 +1690,8 @@ def cmd_accendi(argv: list) -> int:
     if stesso and d.get("stato") in VIVI and nostro(d.get("pid"), "ponte") and not da_cambiare(d):
         print(json.dumps(stato_locale(), ensure_ascii=True))
         return 0
-    # dopo un errore sullo stesso target si riprova solo dopo mezzo minuto: niente raffica di ssh
+    # dopo un errore sullo stesso target si riprova solo dopo mezzo minuto: niente raffica di ssh. Qui arrivano solo gli
+    # errori che non passano da soli (manca BlackHole, chiave ssh, permesso): una caduta di rete la rifà il ponte (#8019)
     if stesso and d.get("stato") == "errore" and time.time() - float(d.get("fine") or 0) < 30:
         print(json.dumps(stato_locale(), ensure_ascii=True))
         return 0
