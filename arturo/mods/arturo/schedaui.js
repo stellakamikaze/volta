@@ -4,13 +4,16 @@
 // porta le scelte nella sessione come messaggio. Il pannello non esegue niente. I calcoli stanno in scheda.js.
 //
 // La scheda si apre da sola quando ne arriva una nuova; "Da fare" e "Scheda" passano dall'una all'altra. Largo LARGO
-// con la scheda, poi torna com'era. Le scelte restano in shared arturo.scheda.scelte finché la scheda non cambia, per
+// con la scheda, poi torna com'era. Le scelte restano in shared arturo.scheda.segnate finché la scheda non cambia, per
 // sessione: due sessioni possono avere la stessa scheda, con la stessa versione (#7885).
 //
 // Le note (24/12/2026, #7805): una per riga, nel campo che compare con una sola riga selezionata, e una generale.
 // Stanno in shared arturo.scheda.note e partono col messaggio. "Tutto schermo" apre la stessa scheda in un dialogo
 // grande quanto la finestra (SchedaPiena): il layout non si tocca, e alla chiusura, anche con Esc, il pannello
 // riprende filtri, ordine e selezione da shared arturo.scheda.torna (ogni parte del mod ha la sua memoria).
+//
+// Quello che Claude propone per una riga si legge in grigio col punto di domanda ("Sì?") e non entra nelle scelte: ci
+// entra solo se la persona segna la riga o preme "Accetta le proposte" (29/12/2026).
 //
 // Una scheda riscritta con lo stesso id tiene scelte e note delle righe che hanno ancora quel nome (29/12/2026, #7987):
 // stanno in shared arturo.scheda.lascito, per sessione e id. Le note già arrivate alla sessione non si ripetono.
@@ -30,7 +33,7 @@ import { comandoRiga } from "./coda-logica.js";
 import { codaMostrata, nodoLayout } from "./tessere.js";
 import { tettoDi } from "./tetti.js";
 import { SPAZIO, MARGINE, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
-import { leggiScheda, chiaveScheda, mostra, valori, numero, clic, suCasella, spiega, spiegata, righePerche, segna, proposte, peso, conti, messaggio, annota, quanteNote, lascito, eredita, TESTO_SCHEDA_MAX } from "./scheda.js";
+import { leggiScheda, chiaveScheda, mostra, valori, numero, clic, suCasella, spiega, spiegata, righePerche, segna, proposte, daAccettare, peso, conti, messaggio, annota, quanteNote, lascito, eredita, TESTO_SCHEDA_MAX } from "./scheda.js";
 
 const LARGO = 560;       // il massimo del nodo "pannello"
 const NORMALE = 340;       // la misura del nodo "pannello" in layouts/arturo.json
@@ -103,7 +106,7 @@ export class Laterale {
   porta() {
     const e = this.scheda && eredita(this.scheda, shared("arturo.scheda.lascito")?.[this.filo()]);
     if (!e) return;
-    ricorda("arturo.scheda.scelte", this.mia(), e.scelte);
+    ricorda("arturo.scheda.segnate", this.mia(), e.scelte);
     ricorda("arturo.scheda.note", this.mia(), e.note);
   }
 
@@ -215,11 +218,18 @@ export class Laterale {
 
   largo() { return nodoLayout(layout(), "pannello")?.size?.px; }
 
-  scelte() { return (shared("arturo.scheda.scelte") ?? {})[this.mia()] ?? proposte(this.scheda); }
+  scelte() { return (shared("arturo.scheda.segnate") ?? {})[this.mia()] ?? {}; }
 
   scegli(azione, cx) {
     if (!this.sel.righe.length) return;
-    ricorda("arturo.scheda.scelte", this.mia(), segna(this.scelte(), this.sel.righe, azione));
+    ricorda("arturo.scheda.segnate", this.mia(), segna(this.scelte(), this.sel.righe, azione));
+    this.lascia();
+    this.mandata = this.persa = null;
+    cx.notify();
+  }
+
+  accetta(prese, cx) {
+    ricorda("arturo.scheda.segnate", this.mia(), { ...this.scelte(), ...prese });
     this.lascia();
     this.mandata = this.persa = null;
     cx.notify();
@@ -312,6 +322,7 @@ export class Laterale {
     const fatte = c.reduce((s, a) => s + a.quante, 0);
     const scelta = peso(d, this.sel.righe), perche = spiega(d, this.sel), conPerche = spiegata(d);
     const alto = righePerche(d, this.piena ? LETTERE.piena : LETTERE.lato) * PERCHE_RIGA;
+    const idee = proposte(d), prese = daAccettare(d, scelte, visti), quante = Object.keys(prese).length;
     const nascoste = this.sel.righe.filter((n) => !visti.includes(n)).length;
     const cella = (col, i) => (el) => (i === 0 ? el.flex_1().min_w(0) : el.w(col.largo ?? 84).flex_none()).truncate()
       .when(col.tipo === "numero", (x) => x.text_right());
@@ -328,7 +339,7 @@ export class Laterale {
       .child(`${col.nome}${v.ordine === col.id ? (v.giu ? " ↓" : " ↑") : ""}`);
 
     const riga = ({ n, r }) => {
-      const a = d.azioni.find((x) => x.id === scelte[n]);
+      const a = d.azioni.find((x) => x.id === scelte[n]), idea = d.azioni.find((x) => x.id === idee[n]);
       return h_flex().w_full().h(RIGA).px(SPAZIO.m).gap(SPAZIO.m).items_center().cursor_pointer().rounded(RAGGIO.controllo)
         .when(sel.has(n), (el) => el.bg(t.selected)).when(!sel.has(n), (el) => el.hover((s) => s.bg(t.hover)))
         .text_size(TESTO.etichetta).text_color(t.foreground)
@@ -338,7 +349,7 @@ export class Laterale {
         // la nota per intero dove c'è posto, nel pannello stretto il suo segno
         .child(this.piena ? div().flex_1().min_w(0).truncate().text_color(t.muted).child(this.note.righe[n] ?? "")
           : div().size(ICONA_MISURA.piccola).flex_none().when(Boolean(this.note.righe[n]), (el) => el.child(svg(ICONA("square-pen")).size(ICONA_MISURA.piccola).text_color(t.accent))))
-        .child(div().w(STATO).flex_none().truncate().text_color(!a ? t.dim : a.tono === "attenzione" ? pericolo(t) : t.accent).child(a?.nome ?? "—"));
+        .child(div().w(STATO).flex_none().truncate().text_color(!a ? t.dim : a.tono === "attenzione" ? pericolo(t) : t.accent).child(a?.nome ?? (idea ? `${idea.nome}?` : "—")));
     };
 
     // un filtro per valore: un clic lo accende, un altro lo spegne
@@ -404,7 +415,8 @@ export class Laterale {
         .when(conPerche && this.notaDi === null, (el) => el.child(div().h(PULSANTE.piccolo + 2)))
         .child(h_flex().flex_wrap().gap(SPAZIO.s)
           .children(d.azioni.map((a) => this.bottone(t, `scheda-${pre}a-${a.id}`, a.nome, (_e, cx) => this.scegli(a.id, cx), { spento: !scelta.quante, attenzione: a.tono === "attenzione" })))
-          .child(this.bottone(t, `scheda-${pre}a-nessuna`, "Togli scelta", (_e, cx) => this.scegli(null, cx), { spento: !scelta.quante })))
+          .child(this.bottone(t, `scheda-${pre}a-nessuna`, "Togli scelta", (_e, cx) => this.scegli(null, cx), { spento: !scelta.quante }))
+          .when(quante > 0, (el) => el.child(this.bottone(t, `scheda-${pre}accetta`, quante === 1 ? "Accetta la proposta" : `Accetta le ${quante} proposte`, (_e, cx) => this.accetta(prese, cx)))))
         .child(campo(`scheda-${pre}generale`, this.generale))
         .child(ferma(h_flex().id(`scheda-${pre}manda`)).h(PULSANTE.grande).items_center().justify_center().rounded(RAGGIO.riga)
           .text_size(TESTO.riga).font_semibold().bg(primo ? t.accent : t.raised).text_color(primo ? t.accent_foreground : pronto ? t.foreground : t.dim)

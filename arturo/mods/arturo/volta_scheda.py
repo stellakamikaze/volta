@@ -12,7 +12,8 @@ FILE.json:
    "azioni": [{"id": "tieni", "nome": "Tieni"}, {"id": "cancella", "nome": "Cancella", "tono": "attenzione"}],
    "righe": [{"nome": "Indika", "gb": 48.6, "tipo": "setup", "scelta": "tieni",
               "perche": "Finito a metà, e il salvataggio c'è ancora.", "link": "https://…"}]}
-La prima colonna è il nome e prende lo spazio che resta. "scelta" (facoltativa) è l'azione che Claude propone.
+La prima colonna è il nome e prende lo spazio che resta. "scelta" (facoltativa) è l'azione che Claude propone:
+si vede in grigio col punto di domanda e non conta come una scelta finché la persona non la segna o la accetta.
 "perche" e "link" (facoltativi, solo https) spiegano la riga: il pannello li mostra sotto l'elenco quando la persona la
 clicca. Per un elenco di proposte ogni riga vuole il suo perché, al più 300 caratteri.
 Se l'elenco cambia, `apri` di nuovo con lo stesso id: le righe con lo stesso nome tengono scelta e nota della persona.

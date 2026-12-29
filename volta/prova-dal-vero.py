@@ -1976,6 +1976,8 @@ SCHEDA = {"id": "prova", "titolo": "Scheda di prova", "sotto": "Quaranta righe f
           "azioni": [{"id": "tieni", "nome": "Tieni"}, {"id": "cancella", "nome": "Cancella", "tono": "attenzione"}],
           "righe": [{"nome": "Gioco %02d" % n, "gb": n / 2, "tipo": "setup" if n % 4 else "portable"} for n in range(1, 41)]}
 # La riga 5 ha il perché più lungo che volta_scheda.py accetta, e un link: si deve leggere tutto, fino a "fine".
+# La riga 2 ha una proposta che nessuno accetta: si vede "Tieni?" e non entra mai nelle scelte.
+SCHEDA["righe"][1]["scelta"] = "tieni"
 SCHEDA["righe"][4].update(link="https://esempio.it/gioco-05", perche=("Il salvataggio è di marzo e la storia era quasi finita. " * 6)[:295].rstrip() + " fine")
 # La sessione finta di S13: mostra la casella vuota di Claude Code e scrive in un file quello che riceve (raw, perché
 # una riga del terminale si ferma a 1024 caratteri).
@@ -2029,7 +2031,7 @@ def scenario_scheda(b: Banco) -> None:
         raise Errore("S13: la sessione non si apre: %s" % out[-200:])
     b.c_e("scheda-titolo", "scheda-tutte", "scheda-manda", tetto=30)
     b.scatto("aperta")
-    scelte = lambda: (shared_di(b.c, "arturo.scheda.scelte") or {}).get("%s|prova@13131313" % SCHEDA_SID) or {}
+    scelte = lambda: (shared_di(b.c, "arturo.scheda.segnate") or {}).get("%s|prova@13131313" % SCHEDA_SID) or {}
     di = lambda azione: sorted(int(n) for n, a in scelte().items() if a == azione)
     b.clic("scheda-f-tipo-1")   # portable: una riga ogni quattro
     b.clic("scheda-tutte")
@@ -2132,7 +2134,7 @@ def scenario_scheda(b: Banco) -> None:
     # riscritta con una riga in più in cima: le scelte seguono il nome, le note già arrivate non tornano (#7987)
     b.aspetta(lambda: ((shared_di(b.c, "arturo.scheda.lascito") or {}).get("%s|prova" % SCHEDA_SID) or {}).get("note") == [], "le note mandate fuori dal lascito")
     scrivi_json(cartella / ("%s.json" % SCHEDA_SID), {**SCHEDA, "versione": "14141414", "righe": [{"nome": "Gioco nuovo", "gb": 1, "tipo": "setup"}] + SCHEDA["righe"]})
-    nuove = lambda: (shared_di(b.c, "arturo.scheda.scelte") or {}).get("%s|prova@14141414" % SCHEDA_SID) or {}
+    nuove = lambda: (shared_di(b.c, "arturo.scheda.segnate") or {}).get("%s|prova@14141414" % SCHEDA_SID) or {}
     attese = {**{str(n): "tieni" for n in range(5, 42, 4)}, "2": "cancella", "4": "cancella"}
     b.aspetta(lambda: nuove() == attese, "le scelte sulla scheda riscritta, vedo %s" % nuove())
     b.c_e("scheda-titolo")
