@@ -1481,6 +1481,9 @@ HZ726 il perché di una riga della scheda (#7987, 29/12/2026, con node e schedau
 HZ727 una scheda riscritta con lo stesso id tiene le scelte e le note della persona (#7987, 29/12/2026, con node e schedaui.js
      vero): seguono il nome della riga anche se cambia posto o se davanti c'è un'altra sessione; un nome doppio, un'azione
      sparita, una nota già arrivata e un elenco diverso non portano niente.
+HZ728 Aggiungi un todo quasi uguale a uno aperto (#7990, 29/12/2026, con node e menu.js vero): Arturo esce con 4 e la finestrella
+     resta aperta col titolo scritto e il nome del todo che c'è già, nella forma di ogni fonte, senza "riprova fra poco".
+     Cambiando il titolo la frase va via, e un guasto resta un avviso.
 HZ660 il sì dato a un permesso non approva quello arrivato dopo nella stessa sessione (#7885, 26/12/2026, con node, Direttore,
      barra e giudice.js veri): la chiave macchina:id è la stessa. I tasti aspettano un passo, il comando porta l'impronta
      della carta e il clic si ferma per un secondo; un permesso solo, che non cambia, si approva con un tasto.
@@ -30855,6 +30858,50 @@ def hz727(repo: Path, casa: Path) -> str | None:
     return None
 
 
+PROVA_GEMELLO = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Nuovo } = await import("./menu.js");
+let codice = 4, errore = "", chiuso = 0;
+const avvisi = [];
+G.f.exec = async (_c, a) => (a.includes("aggiungi") ? { code: codice, stdout: codice ? "" : "Aggiunto #2", stderr: errore } : { code: 0, stdout: "", stderr: "" });
+G.f.closeOverlay = () => { chiuso++; };
+G.f.notify = (n) => { avvisi.push(n.title); };
+G.f.props = () => ({ overlay: 1, progetto: "orto", titolo: "Orto" });
+const m = new Nuovo();
+m.init({}, cx);
+const frase = () => { const e = trovaId(m.render(cx), "nuovo-gemello"); return e ? testi(e).join("") : null; };
+const out = {};
+const prova = async (testo, c, e) => { codice = c; errore = e; m.input.v = testo; m.input.h.change?.({}, cx); const prima = frase(); m.input.h.submit({}, cx); await passa(100); return [prima, frase(), m.input.value(), chiuso, avvisi.splice(0)]; };
+out.locale = await prova("Potare 2", 4, "Non aggiunto: simile a #1 Potare, i meli, aperto: aggiungi una nota a quello, o --forza.\n  nota: arturo todo nota 1");
+out.database = await prova("Potare 3", 4, "Errore: GIA' SIMILE: orto/7 (active) \"Potare i \"meli\"\" — nessun task nuovo. Aggiungi il passo a quello");
+out.altra = await prova("Potare 4", 4, "un'altra forma");
+out.guasto = await prova("Potare 5", 1, "giù");
+out.bene = await prova("Annaffiare", 0, "");
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz728(repo: Path, casa: Path) -> str | None:
+    """Un todo quasi uguale a uno aperto: la finestrella dice quale, e non chiede di riprovare (#7990)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_GEMELLO)
+    if d is None:
+        return motivo
+    fine = "Se è un altro lavoro, cambia il titolo."
+    attesi = {
+        "locale": [None, f'C\'è già un todo quasi uguale: "Potare, i meli". {fine}', "Potare 2", 0, []],
+        "database": [None, f'C\'è già un todo quasi uguale: "Potare i "meli"". {fine}', "Potare 3", 0, []],
+        "altra": [None, f"C'è già un todo quasi uguale. {fine}", "Potare 4", 0, []],
+        "guasto": [None, None, "Potare 5", 0, ["Non riesco a scrivere sui todo"]],
+        "bene": [None, None, "Annaffiare", 1, ["Aggiunto"]],
+    }
+    for caso, atteso in attesi.items():
+        if d[caso] != atteso:
+            return f"un todo quasi uguale, {caso}: atteso {atteso}, avuto {d[caso]}"
+    return None
+
+
 PROVA_SCHEDA_MANDATA = r"""
 import { G, cx, passa, testi, trovaId } from "./finto.js";
 const { Laterale } = await import("./schedaui.js");
@@ -32468,7 +32515,7 @@ def hz717(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_PYTHON: dict = {"HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
+PROVE_PYTHON: dict = {"HZ728": hz728, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -32543,6 +32590,9 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ("HZ728", "shared/volta/mods/arturo/menu.js", "if (r.codice === GEMELLO && gemello)", "if (false)"),
+    ("HZ728", "shared/volta/mods/arturo/menu.js", "{ this.gemello = null; cx.notify(); }", "cx.notify()"),
+    ("HZ728", "shared/volta/mods/arturo/azioni.js", '/simile[^"]*"(.+)"/i.exec(errore) ?? ', ""),
     ('HZ723', 'shared/volta/mods/arturo/vista.js', '.text_size(g.reparto ? TESTO.etichetta : g.grande', '.text_size(g.grande'),
     ("HZ727", "shared/volta/mods/arturo/schedaui.js", "if (altra) { this.porta(); ", "if (altra) { "),
     ("HZ727", "shared/volta/mods/arturo/schedaui.js", "if (this.mandata) this.lascia({});", ""),
