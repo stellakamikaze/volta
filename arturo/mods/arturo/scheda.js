@@ -88,9 +88,14 @@ export function segna(scelte, righe, azione) {
   return s;
 }
 
-// Le scelte con cui una scheda si apre: quelle che Claude propone nel campo `scelta` di una riga.
+// Quello che Claude propone nel campo `scelta` di una riga. Si vede, ma non è una scelta: la scheda si apre senza scelte
+// e il messaggio conta solo le righe segnate dalla persona. Prima le due cose erano una sola: sette Sì proposti sono
+// arrivati come sette Sì della persona, e una sessione ha pubblicato una pagina mai chiesta (29/12/2026).
 export const proposte = (d) => Object.fromEntries(d.righe.map((r, i) => [i + 1, r.scelta])
   .filter(([, a]) => d.azioni.some((x) => x.id === a)));
+
+// Le proposte prese dalla persona col pulsante, fra le righe `visti` che non hanno ancora una scelta.
+export const daAccettare = (d, scelte, visti) => Object.fromEntries(Object.entries(proposte(d)).filter(([n]) => !scelte[n] && visti.includes(Number(n))));
 
 // Quante righe e quanto sommano, per la colonna con `somma`. "3 righe · 52,1 GB"
 export function peso(d, righe) {
@@ -126,7 +131,7 @@ const corto = (t) => (t.length > 60 ? `${t.slice(0, 59).trim()}…` : t);
 export const quanteNote = (note) => Object.keys(note?.righe ?? {}).length + (note?.generale ? 1 : 0);
 
 // Una scheda riscritta con lo stesso id ha un'altra versione e altri numeri di riga (29/12/2026, #7987). Il lascito è ciò
-// che la persona ha messo di suo, per nome di riga: le scelte diverse dalla proposta (null: tolta) e le note. Un nome
+// che la persona ha messo di suo, per nome di riga: le scelte e le note. Un nome
 // doppio non dice quale riga è, e resta fuori.
 function perNome(d) {
   const m = new Map();
@@ -134,20 +139,18 @@ function perNome(d) {
   return new Map([...m].filter(([, n]) => n));
 }
 export function lascito(d, scelte, note = {}) {
-  const p = proposte(d), l = [...perNome(d)];
+  const l = [...perNome(d)];
   return { versione: d.versione, nomi: l.map(([k]) => k), generale: note.generale ?? "",
-    scelte: l.filter(([, n]) => scelte[n] !== p[n]).map(([k, n]) => [k, scelte[n] ?? null]),
+    scelte: l.map(([k, n]) => [k, scelte[n]]),
     note: l.filter(([, n]) => note.righe?.[n]).map(([k, n]) => [k, note.righe[n]]) };
 }
 // Scelte e note della versione nuova; null se non c'è niente da portare. Senza una riga in comune è un altro elenco.
 export function eredita(d, l) {
   const m = perNome(d);
   if (!l || l.versione === d.versione || !l.nomi.some((k) => m.has(k))) return null;
-  const scelte = proposte(d), righe = {};
+  const scelte = {}, righe = {};
   for (const [k, a] of l.scelte) {
-    if (!m.has(k)) continue;
-    if (a === null) delete scelte[m.get(k)];
-    else if (d.azioni.some((x) => x.id === a)) scelte[m.get(k)] = a;
+    if (m.has(k) && d.azioni.some((x) => x.id === a)) scelte[m.get(k)] = a;
   }
   for (const [k, t] of l.note) if (m.has(k)) righe[m.get(k)] = t;
   return { scelte, note: { righe, generale: l.generale } };
@@ -164,9 +167,9 @@ export function messaggio(d, scelte, note = {}) {
   const c = conti(d, scelte).filter((a) => a.quante);
   const righe = Object.entries(note.righe ?? {}).map(([n, t]) => `riga ${n}, ${corto(riga(d.righe[n - 1]?.[d.colonne[0].id]))}: "${riga(t)}"`);
   if (!c.length && !quanteNote(note)) return "";
-  const senza = d.righe.length - c.reduce((s, a) => s + a.quante, 0);
+  const senza = d.righe.length - c.reduce((s, a) => s + a.quante, 0), idee = Object.keys(proposte(d)).filter((n) => !scelte[n]).length;
   return (c.length
-    ? `Scelte dalla scheda "${d.titolo}": ${c.map((a) => `${a.nome} ${a.quante}${a.somma ? ` (${a.somma})` : ""}`).join(", ")}, senza scelta ${senza}. `
+    ? `Scelte dalla scheda "${d.titolo}": ${c.map((a) => `${a.nome} ${a.quante}${a.somma ? ` (${a.somma})` : ""}`).join(", ")}, senza scelta ${senza}${idee ? ` (${idee} con la tua proposta, che non ho confermato)` : ""}. `
       + `Leggi i nomi con: python3 ~/.config/herdr-app/mods/arturo/volta_scheda.py nomi ${chiaveScheda(d)} ${c.map((a) => `${a.id}=${intervalli(a.righe)}`).join(" ")} `
     : `Note dalla scheda "${d.titolo}" (${chiaveScheda(d)}), nessuna riga scelta. `)
     + (note.generale ? `Nota generale: "${riga(note.generale)}". ` : "")

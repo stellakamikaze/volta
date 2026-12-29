@@ -32,7 +32,9 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      con bin/dove_task.py), S22 i reparti della colonna:
                                                                      progetti trascinati, un reparto creato e uno
                                                                      rinominato, vista Reparti o Sessioni (vuole --app
-                                                                     build finché l'app non ha `prova drag`), S24 Fai ora su
+                                                                     build finché l'app non ha `prova drag`), S23 un todo
+                                                                     aggiunto dal pannello e una scheda di idee: si passa
+                                                                     dall'uno all'altra senza perdere niente, S24 Fai ora su
                                                                      una riga della checklist; uno scatto per passo,
                                                                      esce 0 se verdi. PROVA_ARTURO=<cartella> copia un
                                                                      altro Arturo (un ramo non ancora pubblicato)
@@ -562,6 +564,9 @@ def casa_di_prova(c: dict) -> None:
     anno, settimana, _giorno = datetime.date.today().isocalendar()
     scrivi_json(casa / "shared.json", {"layout": "arturo", "frame.welcomed": "skipped", "arturo.guida": "vista",
                                        "arturo.settimana": "%d-W%02d" % (anno, settimana)})
+    # La domanda sui dati d'uso risulta già fatta: il suo avviso arriva dopo qualche minuto e copre i pulsanti in fondo al
+    # pannello, e S14 dopo S13 usciva rosso (29/12/2026).
+    scrivi_json(casa / "volta-telemetria.json", {"chiesta": datetime.date.today().isoformat()})
 
 
 def bundle_di_prova(bundle: Path, lavoro: Path, app: str) -> None:
@@ -1977,6 +1982,8 @@ SCHEDA = {"id": "prova", "titolo": "Scheda di prova", "sotto": "Quaranta righe f
           "azioni": [{"id": "tieni", "nome": "Tieni"}, {"id": "cancella", "nome": "Cancella", "tono": "attenzione"}],
           "righe": [{"nome": "Gioco %02d" % n, "gb": n / 2, "tipo": "setup" if n % 4 else "portable"} for n in range(1, 41)]}
 # La riga 5 ha il perché più lungo che volta_scheda.py accetta, e un link: si deve leggere tutto, fino a "fine".
+# La riga 2 ha una proposta che nessuno accetta: si vede "Tieni?" e non entra mai nelle scelte.
+SCHEDA["righe"][1]["scelta"] = "tieni"
 SCHEDA["righe"][4].update(link="https://esempio.it/gioco-05", perche=("Il salvataggio è di marzo e la storia era quasi finita. " * 6)[:295].rstrip() + " fine")
 # La sessione finta di S13: mostra la casella vuota di Claude Code e scrive in un file quello che riceve (raw, perché
 # una riga del terminale si ferma a 1024 caratteri).
@@ -2030,7 +2037,7 @@ def scenario_scheda(b: Banco) -> None:
         raise Errore("S13: la sessione non si apre: %s" % out[-200:])
     b.c_e("scheda-titolo", "scheda-tutte", "scheda-manda", tetto=30)
     b.scatto("aperta")
-    scelte = lambda: (shared_di(b.c, "arturo.scheda.scelte") or {}).get("%s|prova@13131313" % SCHEDA_SID) or {}
+    scelte = lambda: (shared_di(b.c, "arturo.scheda.segnate") or {}).get("%s|prova@13131313" % SCHEDA_SID) or {}
     di = lambda azione: sorted(int(n) for n, a in scelte().items() if a == azione)
     b.clic("scheda-f-tipo-1")   # portable: una riga ogni quattro
     b.clic("scheda-tutte")
@@ -2133,7 +2140,7 @@ def scenario_scheda(b: Banco) -> None:
     # riscritta con una riga in più in cima: le scelte seguono il nome, le note già arrivate non tornano (#7987)
     b.aspetta(lambda: ((shared_di(b.c, "arturo.scheda.lascito") or {}).get("%s|prova" % SCHEDA_SID) or {}).get("note") == [], "le note mandate fuori dal lascito")
     scrivi_json(cartella / ("%s.json" % SCHEDA_SID), {**SCHEDA, "versione": "14141414", "righe": [{"nome": "Gioco nuovo", "gb": 1, "tipo": "setup"}] + SCHEDA["righe"]})
-    nuove = lambda: (shared_di(b.c, "arturo.scheda.scelte") or {}).get("%s|prova@14141414" % SCHEDA_SID) or {}
+    nuove = lambda: (shared_di(b.c, "arturo.scheda.segnate") or {}).get("%s|prova@14141414" % SCHEDA_SID) or {}
     attese = {**{str(n): "tieni" for n in range(5, 42, 4)}, "2": "cancella", "4": "cancella"}
     b.aspetta(lambda: nuove() == attese, "le scelte sulla scheda riscritta, vedo %s" % nuove())
     b.c_e("scheda-titolo")
@@ -2798,6 +2805,89 @@ def scenario_reparti(b: Banco) -> None:
     gesti("apri", "progetto")
 
 
+LISTE_ID, LISTE_SID = "pvliste", "23232323-2323-4323-8323-232323232323"
+LISTE = {"id": "idee", "titolo": "Cinque idee per Fenice",
+         "colonne": [{"id": "nome", "nome": "Idea"}],
+         "azioni": [{"id": "si", "nome": "Sì"}, {"id": "no", "nome": "No", "tono": "attenzione"}],
+         "righe": [{"nome": "Idea numero %d" % n, "perche": "Serve a chi stampa la copertina, e costa un pomeriggio."} for n in range(1, 6)]}
+
+
+def scenario_liste(b: Banco) -> None:
+    """S23, i todo e una lista di Arturo nello stesso pannello (29/12/2026, #7990): un todo aggiunto dal pannello arriva ad
+    Arturo e compare nell'elenco, e uno quasi uguale a un altro dice a quale somiglia; poi arriva una scheda di idee, e passando a Da fare e tornando restano la riga scelta,
+    la scelta, la nota e il todo scelto. Manda porta scelta e nota nella sessione."""
+    ricevuto = Path(b.c["cartella"]) / "liste-ricevuto.txt"
+    togli_gruppo(b.c, GRUPPO)
+    with open(b.c["nascite"], "a", encoding="utf-8") as f:
+        f.write(json.dumps({"quando": time.strftime("%Y-%m-%d %H:%M:%S"), "id": LISTE_ID, "sessionId": LISTE_SID,
+                            "macchina": "qui", "progetto": VINCITORE, "prompt": "cinque idee",
+                            "sessione": {"stato": "lavora", "risposta": "risposta finta",
+                                         "attach": ["/bin/sh", "-c", SCHEDA_AGENTE % (LISTE_ID, ricevuto)]}}) + "\n")
+    b.c_e("vr-qui-%s" % LISTE_ID, tetto=45)
+    b.clic("vr-qui-%s" % LISTE_ID)
+    b.aspetta(lambda: davanti(b.c) == LISTE_ID, "la sessione delle idee davanti", 45)
+    b.c_e("todo-titolo", "todo-aggiungi", tetto=GIRO_BARRA + 30)
+    gia = len(todo_in_vista(b))
+
+    def aggiungi(testo: str) -> None:
+        b.clic("todo-aggiungi")
+        b.c_e("nuovo")
+        time.sleep(0.5)   # il campo prende il fuoco dopo 300 ms
+        b.scrivi(testo)
+        b.tasto("enter")
+    aggiungi("Scegliere la carta della copertina")
+    b.non_c_e("nuovo", tetto=30)
+    # un titolo quasi uguale: Arturo lo rifiuta, e la finestrella resta aperta e dice qual è il todo che c'è già
+    aggiungi("Scegliere la carta della copertina 2")
+    b.c_e("nuovo-gemello", tetto=30)
+    b.scatto("quasi-uguale")
+    b.tasto("cmd-a")
+    b.scrivi("Telefonare in tipografia")
+    b.non_c_e("nuovo-gemello")
+    b.tasto("enter")
+    b.non_c_e("nuovo", tetto=30)
+    b.aspetta(lambda: len(todo_in_vista(b)) == gia + 2, "i due todo nuovi nell'elenco", 30)
+    messi = [a for a in b.arturo("todo", "aggiungi") if "--" in a]
+    if len(messi) != 3 or any(a[a.index("--progetto") + 1] != VINCITORE for a in messi):
+        raise Errore("S23: Arturo ha ricevuto %s" % messi)
+    b.scatto("todo")
+    mio = next(r for r in todo_in_vista(b) if not b.visibile("tb-%s" % r))   # S14 ne lascia uno scelto
+    b.clic("tt-%s" % mio)
+    b.c_e("tb-%s" % mio)
+
+    cartella = Path(b.c["casa"]) / "cache" / "volta-schede"
+    guardia(cartella)
+    cartella.mkdir(parents=True, exist_ok=True)
+    scrivi_json(cartella / ("%s.json" % LISTE_SID), {**LISTE, "versione": "23232323"})
+    b.c_e("scheda-titolo", "scheda-manda", tetto=30)
+    b.scatto("idee")
+    e = b.prova("elements", "--id", "scheda-elenco")["elements"][0]
+    b.prova("click", str(e["x"] + 120), str(e["y"] + 4 + 30 * 1.5))
+    b.c_e("scheda-perche", "scheda-nota")
+    b.clic("scheda-nota")
+    b.scrivi("solo per la primavera")
+    b.clic("scheda-a-%s" % LISTE["azioni"][0]["id"])
+    b.scatto("commentata")
+    b.clic("scheda-dafare")
+    b.c_e("scheda-riapri", "todo-titolo", "tb-%s" % mio)
+    b.non_c_e("scheda-titolo")
+    b.scatto("todo-con-idee")
+    b.clic("todo-aggiungi")
+    b.c_e("nuovo")
+    b.tasto("escape")
+    b.non_c_e("nuovo")
+    b.clic("scheda-riapri")
+    b.c_e("scheda-titolo", "scheda-perche", "scheda-nota")
+    b.non_c_e("toast")   # per 4 secondi gli avvisi "Aggiunto" coprono Manda
+    b.scatto("idee-di-nuovo")
+    b.clic("scheda-manda")
+    arrivato = lambda: ricevuto.read_text(encoding="utf-8", errors="replace") if ricevuto.exists() else ""
+    b.aspetta(lambda: "solo per la primavera" in arrivato(), "il commento nella sessione, arriva %r" % arrivato()[-300:], ATTESA_REGISTRO)
+    if LISTE["righe"][1]["nome"] not in arrivato() or "%s 1" % LISTE["azioni"][0]["nome"] not in arrivato():
+        raise Errore("S23: alla sessione è arrivato %s" % arrivato())
+    b.scatto("mandate")
+
+
 # S24 (#7992): due sessioni finte con la lista di /inizio. La prima ha la casella vuota e scrive in un file quello che
 # riceve, come in S13; la seconda ha una bozza nella casella, e Volta non ci scrive sopra.
 ORA_ID, ORA_PIENA = "pvO17992", "pvO27992"
@@ -2881,6 +2971,7 @@ SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scen
            ("S17 ramo e cartella", "s17", scenario_luogo), ("S18 due schede di misura diversa", "s18", scenario_misura),
            ("S19 uno stato solo", "s19", scenario_stato_unico), ("S20 Cerca doppioni riaperto", "s20", scenario_riaperto),
            ("S21 dove tenere le cose da fare", "s21", scenario_dove), ("S22 i reparti", "s22", scenario_reparti),
+           ("S23 todo e lista insieme", "s23", scenario_liste),
            ("S24 Fai ora", "s24", scenario_fai_ora))
 
 
@@ -2949,6 +3040,8 @@ VELENI = (
     ("s21", "nuovoui.js", "      if (this.dove.daCopiare) run(COMANDO_COPIA);\n", "", "la sessione della copia su GitHub"),
     ("s21", "dovetaskui.js", ".on_click((_e, cx) => this.giraCopia(cx))", "", "la sessione della copia su GitHub"),
     ("s21", "dovetaskui.js", "      this.vista = vistaDove(this.dove);\n", '      this.vista = "domanda";\n', "np-dove, np-cambia"),
+    ("s23", "menu.js", "(frase) => { this.gemello = frase; }", "null", "a schermo: nuovo-gemello"),
+    ("s23", "schedaui.js", "  apri(aperta) {\n", "  apri(aperta) {\n    this.azzera();\n", "a schermo: scheda-titolo, scheda-perche"),
     ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
     ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),
     ("s13", "schedaui.js", "if (d && !this.vistaGia(d)) this.apri(true);", "", "a schermo: scheda-titolo"),

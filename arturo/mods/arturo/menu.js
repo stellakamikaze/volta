@@ -7,14 +7,16 @@ import { theme, props, closeOverlay, openOverlay, notify, setShared, run } from 
 import { annota } from "./registro.js";
 import { todo, titoloTodo } from "./dati.js";
 import { ICONA, pericolo, tastiMenu } from "./comuni.js";
-import { azioni, aggiungi, CHI, QUANDO } from "./azioni.js";
+import { azioni, aggiungi, fraseGemello, GEMELLO, CHI, QUANDO } from "./azioni.js";
 import { TESTO, SPAZIO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { comandoTodo } from "./comandi.js";
 import { codifica } from "./sessioni.js";
 
-// Scrive con `arturo todo`, avvisa com'è andata e fa rileggere barra e pannello.
-export async function scrivi(argv, esito, titolo) {
+// Scrive con `arturo todo`, avvisa com'è andata e fa rileggere barra e pannello. `gemello`: chi dice alla persona che un
+// todo quasi uguale c'è già, al posto dell'avviso.
+export async function scrivi(argv, esito, titolo, gemello = null) {
   const r = await todo(argv);
+  if (r.codice === GEMELLO && gemello) { gemello(fraseGemello(r.errore)); return false; }
   if (r.ok) notify({ title: esito, body: titolo ? titoloTodo(titolo) : undefined, level: "success", timeout: 4000 });
   else {
     // codice 2: Arturo dice perché non si può, con parole sue. Il resto è un guasto, e va nel registro (#7140)
@@ -135,8 +137,9 @@ export class Nuovo {
     this.chi = "tu";
     this.quando = "settimana";
     this.inCorso = false;
+    this.gemello = null;   // la frase sul todo quasi uguale: resta finché il titolo non cambia
     this.input = InputState.new({ placeholder: "Cosa c'è da fare?" });
-    this.input.on("change", (_e, cx) => cx.notify());
+    this.input.on("change", (_e, cx) => { this.gemello = null; cx.notify(); });
     this.input.on("submit", (_e, cx) => this.aggiungi(cx));
     this.input.focus();
     cx.timer.after(300, () => this.input.focus());
@@ -152,7 +155,7 @@ export class Nuovo {
     cx.notify();
     const testo = this.input.value();
     cx.spawn(async (cx) => {
-      const ok = await scrivi(a.argv, a.esito, testo);
+      const ok = await scrivi(a.argv, a.esito, testo, (frase) => { this.gemello = frase; });
       this.inCorso = false;
       if (ok) this.chiudi();
       else cx.notify();
@@ -182,6 +185,7 @@ export class Nuovo {
       .child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).border_1().border_color(t.accent).bg(t.raised)
         .child(svg(ICONA("plus")).size(ICONA_MISURA.grande).text_color(t.muted))
         .child(Input.new(this.input).flex_1().h_full().text_size(TESTO.riga).text_color(t.foreground)))
+      .when(Boolean(this.gemello), (el) => el.child(div().id("nuovo-gemello").whitespace_normal().text_size(TESTO.etichetta).text_color(t.blocked).child(this.gemello)))
       .child(this.scelte(t, "Chi lo fa", CHI, this.chi, (v) => { this.chi = v; }))
       .child(this.scelte(t, "Quando", QUANDO, this.quando, (v) => { this.quando = v; }))
       .child(h_flex().gap(SPAZIO.m + 2).items_center()

@@ -1481,6 +1481,9 @@ HZ726 il perché di una riga della scheda (#7987, 29/12/2026, con node e schedau
 HZ727 una scheda riscritta con lo stesso id tiene le scelte e le note della persona (#7987, 29/12/2026, con node e schedaui.js
      vero): seguono il nome della riga anche se cambia posto o se davanti c'è un'altra sessione; un nome doppio, un'azione
      sparita, una nota già arrivata e un elenco diverso non portano niente.
+HZ728 Aggiungi un todo quasi uguale a uno aperto (#7990, 29/12/2026, con node e menu.js vero): Arturo esce con 4 e la finestrella
+     resta aperta col titolo scritto e il nome del todo che c'è già, nella forma di ogni fonte, senza "riprova fra poco".
+     Cambiando il titolo la frase va via, e un guasto resta un avviso.
 HZ729 "Fai ora" su una riga della checklist (#7992, 29/12/2026, con node e faiora.js vero): il messaggio porta numero, testo,
      codice e nota di quella sola voce, chiede un subagente in background e ripete i freni; il codice manca se il numero è
      passato a un altro todo; una voce per volta; l'esito vale solo per quel testo; oltre il tetto di caratteri non parte.
@@ -25864,7 +25867,7 @@ console.log(JSON.stringify({
     S.clic({ righe: [4], ancora: 3 }, visti, 1, { shift: true, piu: true }).righe, S.clic(vuota, visti, 2, { shift: true }).righe, S.clic(tratto, visti, 3, { shift: true }).righe],
   casella: [[28, 558], [38, 558], [50, 781], [60, 781], [300, 781]].map(([x, width]) => S.suCasella({ local_position: { x, y: 0 }, bounds: { width } }, 560, 40)).concat(S.suCasella(null, 560, 40)),
   segna: [S.segna({ 1: "tieni" }, [1, 2], "via"), S.segna({ 1: "tieni", 2: "via" }, [1], null)],
-  proposte: S.proposte(d), intervalli: [S.intervalli([7, 2, 1, 3]), S.intervalli([10, 9, 4])], peso: S.peso(d, [1, 2]),
+  proposte: S.proposte(d), accetta: [S.daAccettare(d, {}, [1, 2]), S.daAccettare(d, { 2: "tieni" }, [1, 2]), S.daAccettare(d, {}, [1])], intervalli: [S.intervalli([7, 2, 1, 3]), S.intervalli([10, 9, 4])], peso: S.peso(d, [1, 2]),
   messaggio: S.messaggio(d, { 1: "via", 2: "via", 4: "tieni" }), niente: S.messaggio(d, {}),
   annota: [S.annota(null, 2, "troppo  cara"), S.annota({ righe: { 2: "a", 3: "b" }, generale: "c" }, 2, "  "), S.annota({ righe: { 2: "a" } }, null, "tutte"), S.annota({ righe: { 2: "a" }, generale: "c" }, null, " ")],
   quanteNote: [S.quanteNote(null), S.quanteNote({ righe: { 2: "a", 3: "b" }, generale: "c" })],
@@ -25878,7 +25881,7 @@ def hz360(repo: Path, casa: Path) -> str | None:
     rilegge i nomi; scheda.js filtra, ordina, seleziona e scrive il messaggio; il mod le mostra al posto di Da fare."""
     mod = repo / "shared/volta/mods/arturo"
     for nome, pezzo in (("main.js", "todo: Laterale,"), ("barra.js", 'else if (c === "scheda-uso") registra("scheda", arg);'),
-                        ("schedaui.js", "piu: casella || Boolean(m.platform || m.control)"), ("schedaui.js", ".on_item_click((k, cx) => this.premi(Number(k), cx))"), ("schedaui.js", "run(comandoRiga(this.di.chiave, testo, TESTO_SCHEDA_MAX));"), ("main.js", "schedapiena: SchedaPiena,"),
+                        ("schedaui.js", "piu: casella || Boolean(m.platform || m.control)"), ("schedaui.js", "a?.nome ?? (idea ? `${idea.nome}?` : \"—\")"), ("schedaui.js", ".on_item_click((k, cx) => this.premi(Number(k), cx))"), ("schedaui.js", "run(comandoRiga(this.di.chiave, testo, TESTO_SCHEDA_MAX));"), ("main.js", "schedapiena: SchedaPiena,"),
                         ("schedaui.js", 'codaMostrata(layout()) ? null : shared("arturo.volta.davanti")')):
         if pezzo not in (mod / nome).read_text(encoding="utf-8"):
             return f"{nome}: manca {pezzo}"
@@ -25948,7 +25951,7 @@ def hz360(repo: Path, casa: Path) -> str | None:
         "ordine": [[1, 4, 2, 3], [2, 4, 1, 3], [3, 4, 2, 1]],
         "clic": [[3], [3, 1, 2], [3, 2], [3, 4], [4, 3, 1], [2], [3]],
         "casella": [True, True, True, False, False, False],
-        "segna": [{"1": "via", "2": "via"}, {"2": "via"}], "proposte": {"2": "via"}, "intervalli": ["1-3,7", "4,9-10"],
+        "segna": [{"1": "via", "2": "via"}, {"2": "via"}], "proposte": {"2": "via"}, "accetta": [{"2": "via"}, {}, {}], "intervalli": ["1-3,7", "4,9-10"],
         "peso": {"quante": 2, "somma": "12,5 GB"}, "niente": "",
         "annota": [{"righe": {"2": "troppo  cara"}, "generale": ""}, {"righe": {"3": "b"}, "generale": "c"},
                    {"righe": {"2": "a"}, "generale": "tutte"}, {"righe": {"2": "a"}, "generale": ""}],
@@ -30771,7 +30774,7 @@ def hz726(repo: Path, casa: Path) -> str | None:
 
 
 PROVA_SCHEDA_RISCRITTA = r"""
-import { G, cx, passa } from "./finto.js";
+import { G, cx, passa, testi, trovaId } from "./finto.js";
 const { Laterale } = await import("./schedaui.js");
 const scheda = (versione, righe, id = "prova", azioni = ["tieni", "via"]) => JSON.stringify({ id, versione, titolo: "Prova", colonne: [{ id: "nome", nome: "Nome" }],
   azioni: azioni.map((a) => ({ id: a, nome: a })), righe: righe.map(([nome, scelta]) => ({ nome, scelta })) });
@@ -30786,7 +30789,10 @@ const vedi = () => [p.scheda?.versione, { ...p.scelte() }, { ...p.note.righe }, 
 const scegli = (n, a) => { p.sel = { righe: [n], ancora: n }; p.scegli(a, cx); };
 const out = {};
 file.aaaaaaaa = scheda("00000001", [["uno", "tieni"], ["due", "tieni"], ["tre", "tieni"], ["doppio"], ["doppio"], ["sei"]]);
+// una versione prima metteva le proposte fra le scelte, in un altro posto: di lì non si legge più
+G.shared["arturo.scheda.scelte"] = { "aaaaaaaa|prova@00000001": { 1: "tieni", 2: "tieni", 3: "tieni" } };
 await davanti("aaaaaaaa");
+out.aperta = [vedi(), testi(trovaId(p.render(cx), "scheda-accetta")).join(""), p.testoMessaggio()];
 scegli(1, "via"); scegli(3, null); scegli(5, "via"); scegli(6, "via");
 p.note = { righe: { 3: "nota del tre", 5: "nota del doppio" }, generale: "" }; p.sporca = true;
 p.generale.v = "la generale"; p.generale.h.change({}, cx);   // ancora da salvare quando la scheda cambia
@@ -30808,7 +30814,7 @@ await passa(2100);
 file.aaaaaaaa = scheda("00000004", [["tre", "tieni"], ["uno"]]);
 await passa(2100);
 out.mandata = vedi();
-// un'azione che non c'è più: vale la proposta
+// un'azione che non c'è più: la riga torna senza scelta
 file.aaaaaaaa = scheda("00000005", [["uno", "tieni"], ["tre"]], "prova", ["tieni"]);
 await passa(2100);
 out.azione = vedi();
@@ -30821,6 +30827,13 @@ out.altro = vedi();
 file.aaaaaaaa = scheda("00000007", [["uno"], ["tre"]], "altra");
 await passa(2100);
 out.altroId = vedi();
+// le proposte entrano nelle scelte solo col pulsante, e solo dove la persona non ha già scelto
+file.aaaaaaaa = scheda("00000008", [["a", "tieni"], ["b", "tieni"], ["c"]], "terzo");
+await passa(2100);
+scegli(1, "via");
+out.conto = p.testoMessaggio().split(". ")[0];
+trovaId(p.render(cx), "scheda-accetta").__x.su.on_click({}, cx);
+out.accettate = [vedi()[1], Boolean(trovaId(p.render(cx), "scheda-accetta"))];
 console.log(JSON.stringify(out));
 if (G.guasto) { console.error(G.guasto); process.exit(1); }
 process.exit(0);
@@ -30828,22 +30841,70 @@ process.exit(0);
 
 
 def hz727(repo: Path, casa: Path) -> str | None:
-    """Una scheda riscritta tiene scelte e note delle righe con lo stesso nome (#7987)."""
+    """Una scheda riscritta tiene scelte e note delle righe con lo stesso nome (#7987), e quello che Claude propone non è
+    una scelta: la scheda si apre vuota, anche se una versione prima aveva scritto altro (29/12/2026)."""
     d, motivo = con_mod_intero(repo, casa, PROVA_SCHEDA_RISCRITTA)
     if d is None:
         return motivo
     generale = "la generale"
     attesi = {
-        "seconda": ["00000002", {"1": "tieni", "3": "via", "4": "via"}, {"2": "nota del tre"}, generale, generale],
+        "aperta": [["00000001", {}, {}, "", ""], "Accetta le 3 proposte", ""],
+        "seconda": ["00000002", {"3": "via"}, {"2": "nota del tre"}, generale, generale],
         "terza": ["00000003", {"1": "via"}, {"2": "nota del tre"}, generale, generale],
         "mandata": ["00000004", {"2": "via"}, {}, "", ""],
-        "azione": ["00000005", {"1": "tieni"}, {}, "", ""],
+        "azione": ["00000005", {}, {}, "", ""],
         "altro": ["00000006", {}, {}, "", ""],
         "altroId": ["00000007", {}, {}, "", ""],
+        "conto": 'Scelte dalla scheda "Prova": via 1, senza scelta 2 (1 con la tua proposta, che non ho confermato)',
+        "accettate": [{"1": "via", "2": "tieni"}, False],
     }
     for caso, atteso in attesi.items():
         if d[caso] != atteso:
             return f"scheda riscritta, {caso}: atteso {atteso}, avuto {d[caso]}"
+    return None
+
+
+PROVA_GEMELLO = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Nuovo } = await import("./menu.js");
+let codice = 4, errore = "", chiuso = 0;
+const avvisi = [];
+G.f.exec = async (_c, a) => (a.includes("aggiungi") ? { code: codice, stdout: codice ? "" : "Aggiunto #2", stderr: errore } : { code: 0, stdout: "", stderr: "" });
+G.f.closeOverlay = () => { chiuso++; };
+G.f.notify = (n) => { avvisi.push(n.title); };
+G.f.props = () => ({ overlay: 1, progetto: "orto", titolo: "Orto" });
+const m = new Nuovo();
+m.init({}, cx);
+const frase = () => { const e = trovaId(m.render(cx), "nuovo-gemello"); return e ? testi(e).join("") : null; };
+const out = {};
+const prova = async (testo, c, e) => { codice = c; errore = e; m.input.v = testo; m.input.h.change?.({}, cx); const prima = frase(); m.input.h.submit({}, cx); await passa(100); return [prima, frase(), m.input.value(), chiuso, avvisi.splice(0)]; };
+out.locale = await prova("Potare 2", 4, "Non aggiunto: simile a #1 Potare, i meli, aperto: aggiungi una nota a quello, o --forza.\n  nota: arturo todo nota 1");
+out.database = await prova("Potare 3", 4, "Errore: GIA' SIMILE: orto/7 (active) \"Potare i \"meli\"\" — nessun task nuovo. Aggiungi il passo a quello");
+out.altra = await prova("Potare 4", 4, "un'altra forma");
+out.guasto = await prova("Potare 5", 1, "giù");
+out.bene = await prova("Annaffiare", 0, "");
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz728(repo: Path, casa: Path) -> str | None:
+    """Un todo quasi uguale a uno aperto: la finestrella dice quale, e non chiede di riprovare (#7990)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_GEMELLO)
+    if d is None:
+        return motivo
+    fine = "Se è un altro lavoro, cambia il titolo."
+    attesi = {
+        "locale": [None, f'C\'è già un todo quasi uguale: "Potare, i meli". {fine}', "Potare 2", 0, []],
+        "database": [None, f'C\'è già un todo quasi uguale: "Potare i "meli"". {fine}', "Potare 3", 0, []],
+        "altra": [None, f"C'è già un todo quasi uguale. {fine}", "Potare 4", 0, []],
+        "guasto": [None, None, "Potare 5", 0, ["Non riesco a scrivere sui todo"]],
+        "bene": [None, None, "Annaffiare", 1, ["Aggiunto"]],
+    }
+    for caso, atteso in attesi.items():
+        if d[caso] != atteso:
+            return f"un todo quasi uguale, {caso}: atteso {atteso}, avuto {d[caso]}"
     return None
 
 
@@ -32623,7 +32684,7 @@ def hz730(repo: Path, casa: Path) -> str | None:
     return None
 
 
-PROVE_PYTHON: dict = {"HZ730": hz730, "HZ729": hz729, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
+PROVE_PYTHON: dict = {"HZ730": hz730, "HZ729": hz729, "HZ728": hz728, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -32698,6 +32759,9 @@ def prova(repo: Path, solo: str | None = None) -> list[str]:
 
 
 VELENI = [
+    ("HZ728", "shared/volta/mods/arturo/menu.js", "if (r.codice === GEMELLO && gemello)", "if (false)"),
+    ("HZ728", "shared/volta/mods/arturo/menu.js", "{ this.gemello = null; cx.notify(); }", "cx.notify()"),
+    ("HZ728", "shared/volta/mods/arturo/azioni.js", '/simile[^"]*"(.+)"/i.exec(errore) ?? ', ""),
     ("HZ729", "shared/volta/mods/arturo/faiora.js", " && !v.cambiato ? ` (todo", " ? ` (todo"),
     ("HZ729", "shared/volta/mods/arturo/faiora.js", "ora - r.quando < PARTITA_VALE", "true"),
     ("HZ729", "shared/volta/mods/arturo/faiora.js", 'r.stato === "viaggio" && ora - r.quando >= tetto', "false"),
@@ -32715,11 +32779,13 @@ VELENI = [
     ('HZ723', 'shared/volta/mods/arturo/vista.js', '.text_size(g.reparto ? TESTO.etichetta : g.grande', '.text_size(g.grande'),
     ("HZ727", "shared/volta/mods/arturo/schedaui.js", "if (altra) { this.porta(); ", "if (altra) { "),
     ("HZ727", "shared/volta/mods/arturo/schedaui.js", "if (this.mandata) this.lascia({});", ""),
+    ("HZ727", "shared/volta/mods/arturo/schedaui.js", "[this.mia()] ?? {}; }", "[this.mia()] ?? proposte(this.scheda); }"),
+    ("HZ727", "shared/volta/mods/arturo/schedaui.js", "{ ...this.scelte(), ...prese }", "{ ...prese }"),
+    ("HZ727", "shared/volta/mods/arturo/scheda.js", "!scelte[n] && visti", "visti"),
+    ("HZ360", "shared/volta/mods/arturo/scheda.js", "&& visti.includes(Number(n))", ""),
     ("HZ727", "shared/volta/mods/arturo/scheda.js", "m.has(k) ? null : i + 1", "i + 1"),
-    ("HZ727", "shared/volta/mods/arturo/scheda.js", "if (a === null) delete scelte[m.get(k)];\n    else if", "if"),
-    ("HZ727", "shared/volta/mods/arturo/scheda.js", "else if (d.azioni.some((x) => x.id === a)) scelte", "else scelte"),
+    ("HZ727", "shared/volta/mods/arturo/scheda.js", "if (m.has(k) && d.azioni.some((x) => x.id === a)) scelte", "if (m.has(k)) scelte"),
     ("HZ727", "shared/volta/mods/arturo/scheda.js", " || !l.nomi.some((k) => m.has(k))", ""),
-    ("HZ727", "shared/volta/mods/arturo/scheda.js", "l.filter(([, n]) => scelte[n] !== p[n])", "l"),
     ("HZ726", "shared/volta/mods/arturo/scheda.js", "sel.righe.length === 1 ? d.righe", "sel.righe.length ? d.righe"),
     ("HZ726", "shared/volta/mods/arturo/scheda.js", "link: sito ? r.link : null, sito: sito ?? null", "link: r.link ?? null, sito: sito ?? null"),
     ("HZ726", "shared/volta/mods/arturo/schedaui.js", "await apriFile(perche.link);", ""),

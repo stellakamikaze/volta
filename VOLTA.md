@@ -516,10 +516,17 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   scorrere da codice, e un elenco che si accorcia al clic nasconde la riga appena cliccata. Fino a 12 righe la casella
   Cerca non c'è.
   Una scheda riscritta con lo stesso `id` (29/12/2026, #7987) tiene le scelte e le note delle righe che hanno ancora lo
-  stesso nome, anche se cambiano posto (`lascito` ed `eredita` di `scheda.js`). Vale la proposta nuova dove la persona non
-  aveva cambiato niente. Una nota già arrivata alla sessione non torna, e un nome doppio non si porta.
+  stesso nome, anche se cambiano posto (`lascito` ed `eredita` di `scheda.js`). Una nota già arrivata alla sessione non torna, e un nome doppio non si porta.
+  Una proposta non è una scelta (29/12/2026): la `scelta` scritta nel file si vede in grigio col punto di domanda
+  ("Sì?"), la scheda si apre senza scelte e il messaggio conta solo le righe segnate dalla persona, col numero delle
+  proposte non confermate. "Accetta le N proposte" le prende per le righe a schermo ancora senza scelta. Prima
+  entravano da sole: sette Sì proposti sono arrivati come sette Sì di una persona, e una pagina è uscita per quello.
+  Le scelte stanno in shared `arturo.scheda.segnate`: `arturo.scheda.scelte`, di prima, può contenere proposte e non si legge.
   Il disegno sta in `schedaui.js`, i calcoli in `scheda.js`. Evento d'uso `scheda` (aperta, mandata). Banco HZ360, HZ726, HZ727,
   scenario S13. Volta non ha un componente web: una pagina HTML nel pannello chiederebbe una patch al core.
+- Aggiungi un todo quasi uguale a uno aperto (29/12/2026, #7990): Arturo lo rifiuta con il codice 4. La finestrella resta
+  aperta e nomina il todo che c'è già (`fraseGemello` di `azioni.js`): prima diceva "riprova fra poco", e riprovare non
+  serviva mai. Banco HZ728, scenario S23, che prova anche il passaggio fra i todo e una scheda senza perdere niente.
 - Fai ora (29/12/2026, #7992, da rivedere il 29/1/2027): su ogni riga della checklist (⌘⇧S) un pulsante manda subito alla
   sessione quella voce sola, da affidare a un subagente in background, e la lista resta aperta. Il messaggio
   (`testoFaiOra` di `faiora.js`) porta numero, testo, codice e nota, e ripete i freni: invii, pagamenti, cancellazioni e

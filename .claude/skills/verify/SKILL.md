@@ -59,7 +59,8 @@ s19 stato uguale in colonna e testata · s20 dialogo chiuso e riaperto mentre Ar
 s21 Nuovo progetto chiede dove tenere le cose da fare (vuole un Arturo con `bin/dove_task.py`: finché quello installato non
 ce l'ha, `PROVA_ARTURO=<clone di Arturo, ramo dev>`) · s22 reparti della colonna: progetti trascinati, un reparto creato e uno
 rinominato, vista Reparti o Sessioni (vuole `prova drag`:
-`--app build` finché l'app installata non ce l'ha) · s24 Fai ora su una riga della checklist (una sessione che riceve, una che non può).
+`--app build` finché l'app installata non ce l'ha) · s23 un todo aggiunto dal pannello, poi una scheda e ritorno ·
+s24 Fai ora su una riga della checklist (una sessione che riceve, una che non può).
 Anche s11 vuole prima s10.
 
 ```

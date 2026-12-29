@@ -75,6 +75,14 @@ export function aggiungi({ titolo, progetto, chi = "tu", quando = "settimana" })
   return { argv: ["aggiungi", "--progetto", progetto, "--chi", chi, "--quando", quando, "--", testo], esito: "Aggiunto" };
 }
 
+// Arturo non aggiunge un todo quasi uguale a uno aperto: esce con 4 e lo nomina, ogni fonte a modo suo ("simile a #1
+// Titolo, aperto: …" o "GIA' SIMILE: general/1 (active) "Titolo" — …"). Riprovare non serve, un titolo diverso sì (#7990).
+export const GEMELLO = 4;
+export function fraseGemello(errore) {
+  const m = /simile[^"]*"(.+)"/i.exec(errore) ?? /simile a #\d+ (.+), (?:aperto|in corso|fermo)\b/i.exec(errore);
+  return `C'è già un todo quasi uguale${m ? `: "${m[1]}"` : ""}. Se è un altro lavoro, cambia il titolo.`;
+}
+
 // I gesti della checklist di Volta (checklist.js, 17/11/2026) sulle righe legate a un todo: gli argv di
 // `arturo todo`, gli stessi del pannello e del menu Altro. `scelte`: { [n]: { gesto, nota } }. Scarta porta la
 // nota della riga come motivo, altrimenti SCARTATA_DALLA_CHECKLIST. Una riga senza todo legato non ha gesti qui:
