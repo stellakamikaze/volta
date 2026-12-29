@@ -2,7 +2,7 @@
 
   python3 volta_scheda.py apri FILE.json [--sessione ID]   controlla la scheda e la mostra accanto alla sessione
   python3 volta_scheda.py nomi ID@VERSIONE AZIONE=1-3,7 …  le righe scelte, coi valori (dal messaggio della persona)
-  python3 volta_scheda.py chiudi [--sessione ID]           toglie la scheda della sessione
+  python3 volta_scheda.py chiudi [ID] [--sessione ID]      toglie quella lista, o tutte quelle della sessione
 
 FILE.json:
   {"id": "giochi", "titolo": "Giochi", "sotto": "una riga facoltativa",
@@ -17,6 +17,8 @@ si vede in grigio col punto di domanda e non conta come una scelta finché la pe
 "perche" e "link" (facoltativi, solo https) spiegano la riga: il pannello li mostra sotto l'elenco quando la persona la
 clicca. Per un elenco di proposte ogni riga vuole il suo perché, al più 300 caratteri.
 Se l'elenco cambia, `apri` di nuovo con lo stesso id: le righe con lo stesso nome tengono scelta e nota della persona.
+Con un id nuovo la lista si aggiunge: il pannello ne tiene cinque per sessione, una linguetta ciascuna (29/12/2026, #7990).
+Senza "azioni" è una lista di soli commenti. La persona può aggiungere righe sue: arrivano nel messaggio.
 
 La finestra della persona può stare su un'altra macchina: la scheda va in ~/.cache/volta-schede/<sessione>.json
 qui e su ogni macchina collegata di Herdr, e il mod la legge per la sessione davanti (schedaui.js). Una copia per
@@ -29,6 +31,7 @@ import json
 import os
 import re
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 # Niente .pyc nella cartella del mod: Herdr lo ricaricherebbe (vedi volta_note.py).
 sys.dont_write_bytecode = True
@@ -40,6 +43,7 @@ ID = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}\Z")
 SESSIONE = re.compile(r"^[0-9A-Za-z][0-9A-Za-z-]{7,63}\Z")
 RIGHE_MAX = 2000
 AZIONI_MAX = 5
+ALTRE_MAX = 4   # le liste di una sessione oltre all'ultima: di più, le linguette non si leggono
 PERCHE_MAX = 300   # quattro righe nel pannello di lato: di più toglie posto all'elenco
 LINK = re.compile(r"^https://[^\s\"'<>\\]{3,2000}\Z")   # come LINK di scheda.js, che non apre altro
 RISERVATE = {"scelta": "all'azione proposta", "perche": "al perché della riga", "link": "al link della riga"}
@@ -77,9 +81,10 @@ def controlla(d):
         raise Errore("id: minuscole, cifre e trattini")
     if not str(d.get("titolo") or "").strip():
         raise Errore("manca il titolo")
+    d = {**d, "azioni": d.get("azioni") or []}
     for campo in ("colonne", "azioni", "righe"):
-        v = d.get(campo)
-        if not isinstance(v, list) or not v or not all(isinstance(x, dict) for x in v):
+        v = d[campo] if campo == "azioni" else d.get(campo)
+        if not isinstance(v, list) or not (v or campo == "azioni") or not all(isinstance(x, dict) for x in v):
             raise Errore("%s: un elenco di oggetti, non vuoto" % campo)
     if len(d["righe"]) > RIGHE_MAX or len(d["azioni"]) > AZIONI_MAX:
         raise Errore("al più %d righe e %d azioni" % (RIGHE_MAX, AZIONI_MAX))
@@ -108,9 +113,20 @@ def controlla(d):
             raise Errore("riga %d: perche è un testo, al più %d caratteri" % (n, PERCHE_MAX))
         if r.get("link") is not None and not (isinstance(r["link"], str) and LINK.match(r["link"])):
             raise Errore("riga %d: link è un indirizzo https" % n)
-    pulita = {k: d[k] for k in ("id", "titolo", "sotto", "colonne", "azioni", "righe") if d.get(k) is not None}
+    pulita = {k: d[k] for k in ("id", "titolo", "sotto", "colonne", "azioni", "righe") if d.get(k) not in (None, [])}
     pulita["versione"] = hashlib.sha256(json.dumps(pulita, sort_keys=True).encode()).hexdigest()[:8]
     return pulita
+
+
+def aperte(file):
+    """Le liste della sessione, dalla più vecchia: il file ha in cima l'ultima, che anche un mod di prima sa leggere."""
+    try:
+        with open(file, encoding="utf-8") as f:
+            base = json.load(f)
+        altre = base.pop("altre", None) or []
+        return [x for x in [*altre, base] if isinstance(x, dict) and x.get("id")]
+    except (OSError, ValueError, AttributeError, TypeError):
+        return []
 
 
 def ovunque(sessione, testo):
@@ -180,25 +196,35 @@ def main(argv):
         if argv[:1] == ["nomi"] and len(argv) > 2:
             nomi(argv[1], argv[2:])
             return 0
-        if not (argv[:1] == ["apri"] and len(argv) == 2 or argv == ["chiudi"]):
+        if not (argv[:1] == ["apri"] and len(argv) == 2 or argv[:1] == ["chiudi"] and len(argv) < 3):
             print(__doc__, file=sys.stderr)
             return 2
         if not SESSIONE.match(sessione):
             raise Errore("manca la sessione: lancia da una sessione di Claude Code, o usa --sessione ID")
         mio = os.path.join(cartella(), sessione + ".json")
-        d = None
+        d, liste = None, aperte(mio)
         if argv[0] == "apri":
             with open(argv[1], encoding="utf-8") as f:
                 d = controlla(json.load(f))
             scrivi_atomico(os.path.join(cartella(), "archivio", "%s@%s.json" % (d["id"], d["versione"])), d)
-            scrivi_atomico(mio, d)
+            liste = [x for x in liste if x["id"] != d["id"]][-ALTRE_MAX:] + [{**d, "quando": int(time.time() * 1000)}]
+        elif len(argv) == 2:
+            resto = [x for x in liste if x["id"] != argv[1]]
+            if len(resto) == len(liste):
+                raise Errore("la sessione non ha una lista %s" % argv[1])
+            liste = resto
+        else:
+            liste = []
+        intero = {**liste[-1], **({"altre": liste[:-1]} if liste[1:] else {})} if liste else None
+        if intero:
+            scrivi_atomico(mio, intero)
         elif os.path.exists(mio):
             os.remove(mio)
-        esiti = ovunque(sessione, json.dumps(d) if d else "")
+        esiti = ovunque(sessione, json.dumps(intero) if intero else "")
     except (Errore, OSError, ValueError) as e:
         print("scheda: %s" % e, file=sys.stderr)
         return 1
-    print(json.dumps({"scheda": "%s@%s" % (d["id"], d["versione"]) if d else None, "righe": len(d["righe"]) if d else 0,
+    print(json.dumps({"scheda": "%s@%s" % (d["id"], d["versione"]) if d else None, "righe": len(d["righe"]) if d else 0, "liste": len(liste),
                       "macchine": {"qui": "ok", **esiti}}))
     return 0
 

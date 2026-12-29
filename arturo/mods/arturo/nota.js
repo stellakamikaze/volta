@@ -147,7 +147,7 @@ export const SCHERMATE = {
 // i prefissi degli id che portano una chiave (una sessione, un progetto, un todo).
 // Un prefisso può essere l'inizio di un altro ("sposta-" e "sposta-tutto-"): vince il più lungo.
 export const NOMI_ELEMENTO = {
-  scheda: "Scheda interattiva",
+  scheda: "Scheda interattiva", "ling-fare": "Linguetta Da fare", "todo-nuovo": "Todo appena aggiunto",
   nuova: "Nuova richiesta", cerca: "Cerca o chiedi", apri: "Apri un progetto", trova: "Trova i miei progetti", "progetti-elenco": "Elenco dei progetti",
   "volta-testa": "Tutte le sessioni", "volta-macchina": "Vista per macchina", "volta-progetto": "Vista per progetto",
   "volta-viste": "Reparti o sessioni", "volta-vista-reparti": "Vista dei reparti", "volta-vista-sessioni": "Vista delle sessioni", "volta-rep-nuovo": "Nuovo reparto",
@@ -205,7 +205,7 @@ export const NOMI_ELEMENTO = {
   "du-si": "Sì, mandali", "du-no": "No", "du-spegni": "Spegni e cancella i dati", "du-mostra": "Fammi vedere cosa parte", "du-indietro": "Torna all'elenco", "du-corpo": "Elenco dei dati d'uso",
 };
 const PREFISSI = [
-  ["todo-elenco-", "Elenco dei todo"], ["scheda-", "Scheda"], ["dove-", "Dove nasce la sessione"], ["macchina-", "Macchina dove nasce la sessione"],
+  ["todo-elenco-", "Elenco dei todo"], ["scheda-", "Scheda"], ["ling-l-", "Linguetta di una lista"], ["ling-x-", "Chiudi la lista"], ["dove-", "Dove nasce la sessione"], ["macchina-", "Macchina dove nasce la sessione"],
   ["sez-", "Titolo di sezione"],
   ["rep-", "Reparto"], ["reph-", "Testata del reparto"], ["rept-", "Nome del reparto"], ["repn-", "Conto del reparto"],
   ["repc-", "Comandi del reparto"], ["repm-", "Rinomina il reparto"], ["repv-", "Reparto vuoto"], ["mr-", "Voce del menu del reparto"],

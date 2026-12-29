@@ -35,7 +35,8 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      build finché l'app non ha `prova drag`), S23 un todo
                                                                      aggiunto dal pannello e una scheda di idee: si passa
                                                                      dall'uno all'altra senza perdere niente, S24 Fai ora su
-                                                                     una riga della checklist; uno scatto per passo,
+                                                                     una riga della checklist, S25 due liste nelle
+                                                                     linguette; uno scatto per passo,
                                                                      esce 0 se verdi. PROVA_ARTURO=<cartella> copia un
                                                                      altro Arturo (un ramo non ancora pubblicato)
                                                                      --solo s13 lancia un solo scenario (S3 vuole
@@ -1974,13 +1975,13 @@ def scenario_dal_vivo(b: Banco) -> None:
     b.scatto("dopo-il-giro")
 
 
-# La scheda di S13: 40 righe, più di quante ne stanno a schermo.
+# La scheda di S13: 41 righe, una più di POSTO_MAX di schedaui.js: l'elenco è quello virtuale, con le caselle.
 SCHEDA_ID, SCHEDA_SID = "pvscheda", "13131313-1313-4313-8313-131313131313"
-SCHEDA = {"id": "prova", "titolo": "Scheda di prova", "sotto": "Quaranta righe finte.",
+SCHEDA = {"id": "prova", "titolo": "Scheda di prova", "sotto": "Quarantuno righe finte.",
           "colonne": [{"id": "nome", "nome": "Gioco"}, {"id": "gb", "nome": "GB", "tipo": "numero", "somma": True, "unita": "GB", "largo": 52},
                       {"id": "tipo", "nome": "Tipo", "filtro": True, "largo": 72}],
           "azioni": [{"id": "tieni", "nome": "Tieni"}, {"id": "cancella", "nome": "Cancella", "tono": "attenzione"}],
-          "righe": [{"nome": "Gioco %02d" % n, "gb": n / 2, "tipo": "setup" if n % 4 else "portable"} for n in range(1, 41)]}
+          "righe": [{"nome": "Gioco %02d" % n, "gb": n / 2, "tipo": "setup" if n % 4 else "portable"} for n in range(1, 42)]}
 # La riga 5 ha il perché più lungo che volta_scheda.py accetta, e un link: si deve leggere tutto, fino a "fine".
 # La riga 2 ha una proposta che nessuno accetta: si vede "Tieni?" e non entra mai nelle scelte.
 SCHEDA["righe"][1]["scelta"] = "tieni"
@@ -2002,7 +2003,7 @@ def shared_di(c: dict, chiave: str):
 def scenario_scheda(b: Banco) -> None:
     """S13, le schede nel pannello laterale (21/12/2026): la scheda della sessione davanti si apre da sola al posto di
     Da fare; un filtro, Seleziona tutte e un'azione; poi due righe, col clic e con la casella, e l'altra azione; Manda
-    lascia l'evento nel registro; "Da fare" la mette da parte. Un clic su una riga ne mostra il perché (29/12/2026, #7987). In mezzo il tutto schermo (24/12/2026, #7805): una nota
+    lascia l'evento nel registro. Un clic su una riga ne mostra il perché (29/12/2026, #7987). In mezzo il tutto schermo (24/12/2026, #7805): una nota
     sulla riga e una generale, la selezione che torna nel pannello, e il testo che la sessione riceve. Alla fine la scheda
     si riscrive con una riga in più, e le scelte seguono il nome (29/12/2026, #7987)."""
     ricevuto = Path(b.c["cartella"]) / "scheda-ricevuto.txt"
@@ -2035,7 +2036,7 @@ def scenario_scheda(b: Banco) -> None:
     rc, out = comando(b.c, ["do", "arturo.volta-%s" % SCHEDA_ID])
     if rc != 0:
         raise Errore("S13: la sessione non si apre: %s" % out[-200:])
-    b.c_e("scheda-titolo", "scheda-tutte", "scheda-manda", tetto=30)
+    b.c_e("ling-l-prova", "scheda-tutte", "scheda-manda", tetto=30)
     b.scatto("aperta")
     scelte = lambda: (shared_di(b.c, "arturo.scheda.segnate") or {}).get("%s|prova@13131313" % SCHEDA_SID) or {}
     di = lambda azione: sorted(int(n) for n, a in scelte().items() if a == azione)
@@ -2112,9 +2113,10 @@ def scenario_scheda(b: Banco) -> None:
     prima = b.prova("elements", "--id", "scheda-elenco")["elements"][0]
     b.clic("scheda-piena-laterale")
     b.non_c_e("scheda-piena-titolo")
-    b.c_e("scheda-titolo", "scheda-nota")
+    b.c_e("ling-l-prova", "scheda-nota")
     dopo = b.prova("elements", "--id", "scheda-elenco")["elements"][0]
-    if any(abs(prima[k] - dopo[k]) > 1 for k in ("x", "y", "width", "height")):
+    # col filtro del tutto schermo la proposta esce di vista, "Accetta" sparisce e l'elenco si allunga: più alto va bene
+    if any(abs(prima[k] - dopo[k]) > 1 for k in ("x", "y", "width")) or dopo["height"] < prima["height"] - 1:
         raise Errore("S13: il pannello non torna com'era: %s, prima %s" % (dopo, prima))
     b.aspetta(lambda: note().get("generale") == "decido entro gennaio", "la nota generale in shared")
     # il filtro messo a tutto schermo vale anche qui: tutte le righe mostrate sono le dieci portable
@@ -2143,12 +2145,12 @@ def scenario_scheda(b: Banco) -> None:
     nuove = lambda: (shared_di(b.c, "arturo.scheda.segnate") or {}).get("%s|prova@14141414" % SCHEDA_SID) or {}
     attese = {**{str(n): "tieni" for n in range(5, 42, 4)}, "2": "cancella", "4": "cancella"}
     b.aspetta(lambda: nuove() == attese, "le scelte sulla scheda riscritta, vedo %s" % nuove())
-    b.c_e("scheda-titolo")
+    b.c_e("ling-l-prova")
     time.sleep(1)
     b.scatto("riscritta")
-    b.clic("scheda-dafare")
-    b.c_e("scheda-riapri", "todo-titolo")
-    b.non_c_e("scheda-titolo")
+    b.clic("ling-fare")
+    b.c_e("ling-l-prova", "todo-titolo")
+    b.non_c_e("scheda-manda")
     b.scatto("dafare")
     comando(b.c, ["do", "app.zoom_reset"])
 
@@ -2814,8 +2816,8 @@ LISTE = {"id": "idee", "titolo": "Cinque idee per Fenice",
 
 def scenario_liste(b: Banco) -> None:
     """S23, i todo e una lista di Arturo nello stesso pannello (29/12/2026, #7990): un todo aggiunto dal pannello arriva ad
-    Arturo e compare nell'elenco, e uno quasi uguale a un altro dice a quale somiglia; poi arriva una scheda di idee, e passando a Da fare e tornando restano la riga scelta,
-    la scelta, la nota e il todo scelto. Manda porta scelta e nota nella sessione."""
+    Arturo e compare nell'elenco, e uno quasi uguale a un altro dice a quale somiglia; poi arriva una scheda di idee, e passando a Da fare e tornando restano la riga aperta,
+    la scelta, il commento e il todo scelto. Che il todo è scritto lo dice il pannello, senza un avviso sopra Manda. Manda porta scelta e nota nella sessione."""
     ricevuto = Path(b.c["cartella"]) / "liste-ricevuto.txt"
     togli_gruppo(b.c, GRUPPO)
     with open(b.c["nascite"], "a", encoding="utf-8") as f:
@@ -2827,6 +2829,7 @@ def scenario_liste(b: Banco) -> None:
     b.clic("vr-qui-%s" % LISTE_ID)
     b.aspetta(lambda: davanti(b.c) == LISTE_ID, "la sessione delle idee davanti", 45)
     b.c_e("todo-titolo", "todo-aggiungi", tetto=GIRO_BARRA + 30)
+    b.c_e("partenza-todo", tetto=30)   # il pannello segue la sessione un giro dopo: prima, Aggiungi scrive nel progetto di S13
     gia = len(todo_in_vista(b))
 
     def aggiungi(testo: str) -> None:
@@ -2835,8 +2838,13 @@ def scenario_liste(b: Banco) -> None:
         time.sleep(0.5)   # il campo prende il fuoco dopo 300 ms
         b.scrivi(testo)
         b.tasto("enter")
+    avvisi = toast(b)
     aggiungi("Scegliere la carta della copertina")
     b.non_c_e("nuovo", tetto=30)
+    b.c_e("todo-nuovo", tetto=5)
+    b.scatto("aggiunto")
+    if toast(b) > avvisi:
+        raise Errore("S23: l'avviso Aggiunto copre ancora il pannello")
     # un titolo quasi uguale: Arturo lo rifiuta, e la finestrella resta aperta e dice qual è il todo che c'è già
     aggiungi("Scegliere la carta della copertina 2")
     b.c_e("nuovo-gemello", tetto=30)
@@ -2859,26 +2867,24 @@ def scenario_liste(b: Banco) -> None:
     guardia(cartella)
     cartella.mkdir(parents=True, exist_ok=True)
     scrivi_json(cartella / ("%s.json" % LISTE_SID), {**LISTE, "versione": "23232323"})
-    b.c_e("scheda-titolo", "scheda-manda", tetto=30)
+    b.c_e("ling-l-idee", "scheda-manda", tetto=30)
     b.scatto("idee")
-    e = b.prova("elements", "--id", "scheda-elenco")["elements"][0]
-    b.prova("click", str(e["x"] + 120), str(e["y"] + 4 + 30 * 1.5))
+    b.clic("scheda-r-2")
     b.c_e("scheda-perche", "scheda-nota")
     b.clic("scheda-nota")
     b.scrivi("solo per la primavera")
     b.clic("scheda-a-%s" % LISTE["azioni"][0]["id"])
     b.scatto("commentata")
-    b.clic("scheda-dafare")
-    b.c_e("scheda-riapri", "todo-titolo", "tb-%s" % mio)
-    b.non_c_e("scheda-titolo")
+    b.clic("ling-fare")
+    b.c_e("ling-l-idee", "todo-titolo", "tb-%s" % mio)
+    b.non_c_e("scheda-manda")
     b.scatto("todo-con-idee")
     b.clic("todo-aggiungi")
     b.c_e("nuovo")
     b.tasto("escape")
     b.non_c_e("nuovo")
-    b.clic("scheda-riapri")
-    b.c_e("scheda-titolo", "scheda-perche", "scheda-nota")
-    b.non_c_e("toast")   # per 4 secondi gli avvisi "Aggiunto" coprono Manda
+    b.clic("ling-l-idee")
+    b.c_e("scheda-manda", "scheda-perche", "scheda-nota")
     b.scatto("idee-di-nuovo")
     b.clic("scheda-manda")
     arrivato = lambda: ricevuto.read_text(encoding="utf-8", errors="replace") if ricevuto.exists() else ""
@@ -2960,6 +2966,127 @@ def scenario_fai_ora(b: Banco) -> None:
     b.non_c_e("checklist-corpo")
 
 
+# S25 (#7990): due liste nella stessa sessione. La seconda è di soli commenti e ha un titolo lungo.
+LINGUETTE_ID, LINGUETTE_SID = "pvlingue", "25252525-2525-4525-8525-252525252525"
+NOMI = {"id": "nomi", "titolo": "Cinque nomi per la collana", "versione": "25250001", "quando": 1,
+        "colonne": [{"id": "nome", "nome": "Nome"}, {"id": "tono", "nome": "Tono"}],
+        "azioni": [{"id": "si", "nome": "Sì"}, {"id": "dopo", "nome": "Più avanti"}, {"id": "no", "nome": "No", "tono": "attenzione"}],
+        "righe": [{"nome": "Nome numero %d" % n, "tono": "serio" if n % 2 else "leggero", "perche": "Si legge bene sul dorso, e nessun altro editore lo usa."} for n in range(1, 6)]}
+TEMI = {"id": "temi", "titolo": "I temi da coprire nel primo anno di uscite", "versione": "25250002", "quando": 2,
+        "colonne": [{"id": "nome", "nome": "Tema"}], "righe": [{"nome": "Tema numero %d" % n} for n in range(1, 5)]}
+
+
+def scenario_linguette(b: Banco) -> None:
+    """S25, le linguette del pannello (29/12/2026, #7990): un clic su una riga la apre e un altro la richiude; il commento
+    si scrive appena la riga è aperta; una riga della persona si aggiunge, si corregge e si toglie; una seconda lista
+    viene davanti e la prima resta com'era, anche dopo aver riaperto la finestra; Manda porta le righe della persona a
+    parte; la × di una lista con qualcosa da mandare chiede un secondo clic, e senza liste il pannello torna stretto."""
+    ricevuto = Path(b.c["cartella"]) / "linguette-ricevuto.txt"
+    togli_gruppo(b.c, GRUPPO)
+    with open(b.c["nascite"], "a", encoding="utf-8") as f:
+        f.write(json.dumps({"quando": time.strftime("%Y-%m-%d %H:%M:%S"), "id": LINGUETTE_ID, "sessionId": LINGUETTE_SID,
+                            "macchina": "qui", "progetto": GRUPPO, "prompt": "nomi per la collana",
+                            "sessione": {"stato": "lavora", "risposta": "risposta finta",
+                                         "attach": ["/bin/sh", "-c", SCHEDA_AGENTE % (LINGUETTE_ID, ricevuto)]}}) + "\n")
+
+    def apri() -> None:
+        b.c_e("vr-qui-%s" % LINGUETTE_ID, tetto=60)
+        b.clic("vr-qui-%s" % LINGUETTE_ID)
+        b.aspetta(lambda: davanti(b.c) == LINGUETTE_ID, "la sessione dei nomi davanti", 45)
+    apri()
+    b.non_c_e("ling-fare")
+    cartella = Path(b.c["casa"]) / "cache" / "volta-schede"
+    guardia(cartella)
+    cartella.mkdir(parents=True, exist_ok=True)
+    file = cartella / ("%s.json" % LINGUETTE_SID)
+    scrivi_json(file, NOMI)
+    b.c_e("ling-fare", "ling-l-nomi", "scheda-r-5", "scheda-aggiungi", tetto=30)
+    if b.visibile("scheda-tutte") or b.visibile("scheda-c-1"):
+        raise Errore("S25: un elenco semplice ha le caselle")
+    sua = lambda chiave, d: (shared_di(b.c, "arturo.scheda.%s" % chiave) or {}).get("%s|%s@%s" % (LINGUETTE_SID, d["id"], d["versione"]))
+    b.clic("scheda-r-1")
+    b.c_e("scheda-perche", "scheda-nota", "scheda-a-si")
+    b.clic("scheda-r-1")
+    b.non_c_e("scheda-perche")
+    b.clic("scheda-r-1")
+    b.c_e("scheda-nota")
+    time.sleep(0.5)   # il campo prende il fuoco dopo FUOCO_MS
+    b.scrivi("piace anche a chi stampa")
+    b.aspetta(lambda: (sua("note", NOMI) or {}).get("righe") == {"1": "piace anche a chi stampa"}, "il commento scritto senza cliccare il campo")
+    b.clic("scheda-a-si")
+    b.aspetta(lambda: sua("segnate", NOMI) == {"1": "si"}, "la scelta della riga 1")
+    b.scatto("riga-aperta")
+    b.clic("scheda-nota")
+    b.tasto("enter")
+    b.non_c_e("scheda-perche")
+    b.c_e("scheda-cm-1")
+
+    def mia(ident: str, testo: str) -> None:
+        b.clic(ident)
+        b.c_e("scheda-riga-nuova")
+        time.sleep(0.5)
+        b.tasto("cmd-a")
+        b.scrivi(testo)
+        b.tasto("enter")
+        b.non_c_e("scheda-riga-nuova")
+    mia("scheda-aggiungi", "Un nome mio")
+    mia("scheda-aggiungi", "Un nome da togliere")
+    b.c_e("scheda-m-0", "scheda-m-1")
+    mia("scheda-m-0", "Un nome mio, corretto")
+    b.clic("scheda-mx-1")
+    b.non_c_e("scheda-m-1")
+    if sua("mie", NOMI) != ["Un nome mio, corretto"]:
+        raise Errore("S25: le righe della persona sono %s" % sua("mie", NOMI))
+    b.scatto("riga-mia")
+
+    scrivi_json(file, {**TEMI, "altre": [NOMI]})
+    b.c_e("ling-l-temi", "ling-l-nomi", tetto=30)
+    b.non_c_e("scheda-m-0", "scheda-r-5")
+    b.clic("scheda-r-2")
+    b.c_e("scheda-nota")
+    if [i for i in b.ids("scheda-a-") if i]:
+        raise Errore("S25: una lista senza azioni ha i pulsanti %s" % b.ids("scheda-a-"))
+    time.sleep(0.5)
+    b.scrivi("questo per primo")
+    b.aspetta(lambda: (sua("note", TEMI) or {}).get("righe") == {"2": "questo per primo"}, "il commento sulla seconda lista")
+    b.scatto("due-liste")
+    b.clic("ling-l-nomi")
+    b.c_e("scheda-m-0", "scheda-cm-1", "scheda-r-5")
+
+    riavvia(b, "arturo-carta")
+    apri()
+    b.c_e("ling-l-temi", "ling-l-nomi", "scheda-m-0", "scheda-cm-1", tetto=60)
+    b.clic("scheda-r-1")
+    b.c_e("scheda-perche")
+    b.scatto("chiaro")
+    b.clic("scheda-manda")
+    arrivato = lambda: ricevuto.read_text(encoding="utf-8", errors="replace") if ricevuto.exists() else ""
+    b.aspetta(lambda: "piace anche a chi stampa" in arrivato(), "il commento nella sessione, arriva %r" % arrivato()[-300:], ATTESA_REGISTRO)
+    if 'Righe che aggiungo io: "Un nome mio, corretto"' not in arrivato() or "Sì 1" not in arrivato():
+        raise Errore("S25: alla sessione è arrivato %s" % arrivato())
+
+    b.clic("ling-l-temi")
+    b.c_e("scheda-cm-2")
+    b.clic("ling-x-temi")
+    time.sleep(0.5)
+    b.scatto("chiudi-conferma")
+    if not b.visibile("ling-l-temi"):
+        raise Errore("S25: un clic solo chiude una lista col commento non mandato")
+    b.clic("ling-x-temi")
+    b.non_c_e("ling-l-temi")
+    b.c_e("ling-l-nomi", "todo-titolo")
+    # il bordo sinistro dello stesso elemento: la sua larghezza segue il testo, non il pannello
+    bordo = lambda: next((e["x"] for e in b.prova("elements", "--id", "todo-titolo")["elements"]), 0)
+    aperto = bordo()
+    # finché il pannello non sa che è arrivata, la × chiede la conferma: dopo, il lascito non ha più commenti. In
+    # arturo.riga.esito c'è ancora l'invio di S13 (29/12/2026, #7990)
+    b.aspetta(lambda: ((shared_di(b.c, "arturo.scheda.lascito") or {}).get("%s|nomi" % LINGUETTE_SID) or {}).get("note") == [], "l'esito dell'invio nel pannello", ATTESA_REGISTRO)
+    b.clic("ling-x-nomi")
+    b.non_c_e("ling-l-nomi", "ling-fare")
+    b.aspetta(lambda: bordo() > aperto + 100, "il pannello di nuovo stretto")
+    b.scatto("senza-liste")
+
+
 SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
            ("S4 Unisci dalla riga", "s4", scenario_riga), ("S5 Unisci su un progetto non ancora letto", "s5", scenario_rifiuto),
            ("S6 Unisci che si ripara", "s6", scenario_ripara), ("S7 il Direttore", "s7", scenario_direttore),
@@ -2972,7 +3099,7 @@ SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scen
            ("S19 uno stato solo", "s19", scenario_stato_unico), ("S20 Cerca doppioni riaperto", "s20", scenario_riaperto),
            ("S21 dove tenere le cose da fare", "s21", scenario_dove), ("S22 i reparti", "s22", scenario_reparti),
            ("S23 todo e lista insieme", "s23", scenario_liste),
-           ("S24 Fai ora", "s24", scenario_fai_ora))
+           ("S24 Fai ora", "s24", scenario_fai_ora), ("S25 le linguette", "s25", scenario_linguette))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -3041,16 +3168,22 @@ VELENI = (
     ("s21", "dovetaskui.js", ".on_click((_e, cx) => this.giraCopia(cx))", "", "la sessione della copia su GitHub"),
     ("s21", "dovetaskui.js", "      this.vista = vistaDove(this.dove);\n", '      this.vista = "domanda";\n', "np-dove, np-cambia"),
     ("s23", "menu.js", "(frase) => { this.gemello = frase; }", "null", "a schermo: nuovo-gemello"),
-    ("s23", "schedaui.js", "  apri(aperta) {\n", "  apri(aperta) {\n    this.azzera();\n", "a schermo: scheda-titolo, scheda-perche"),
+    ("s23", "schedaui.js", "  apri(d) {\n", "  apri(d) {\n    this.stati.clear();\n", "a schermo: scheda-manda, scheda-perche"),
+    ("s23", "menu.js", "if (r.ok && detto) detto();\n  else if", "if", "a schermo: todo-nuovo"),
     ("s13", "scheda.js", "(w > 0 && largo > 0 ? w / largo : 1)", "1", "Cancella sulle righe 1 e 3"),
-    ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: scheda-titolo"),
-    ("s13", "schedaui.js", "if (d && !this.vistaGia(d)) this.apri(true);", "", "a schermo: scheda-titolo"),
+    ("s13", "barra.js", "      chiamaScheda().catch(() => {});\n", "", "a schermo: ling-l-prova"),
+    ("s13", "schedaui.js", "if (nuova) this.apri(nuova);", "if (false) this.apri(nuova);", "a schermo: ling-l-prova"),
     ("s13", "scheda.js", "sel.righe.length === 1 ? d.righe", "sel.righe.length > 9 ? d.righe", "a schermo: scheda-perche"),
-    ("s13", "schedaui.js", ".when(conPerche && this.notaDi === null, ", ".when(false, ", "S13: col perché l'elenco passa"),
+    ("s13", "schedaui.js", ".when(!posto && conPerche && this.notaDi === null, ", ".when(false, ", "S13: col perché l'elenco passa"),
     ("s13", "schedaui.js", "largo() { return this.larga; }", "largo() { return 560; }", "a tutto schermo, vedo"),
-    ("s13", "schedaui.js", "if (altra) { this.porta(); ", "if (altra) { ", "le scelte sulla scheda riscritta"),
-    ("s13", "schedaui.js", "    this.azzera(da);\n", "", "il filtro del tutto schermo nel pannello"),
+    ("s13", "schedaui.js", "for (const d of tutte) this.porta(d);", "", "le scelte sulla scheda riscritta"),
+    ("s13", "schedaui.js", "vista: da.vista, sel", "sel", "il filtro del tutto schermo nel pannello"),
     ("s13", "schedaui.js", "run(comandoRiga(this.di.chiave, testo, TESTO_SCHEDA_MAX));", "run(comandoRiga(this.di.chiave, testo));", "il messaggio intero nella sessione"),
+    ("s25", "schedaui.js", "this.sel.righe[0] === n) return this.scegliRighe([], cx);", "this.sel.righe[0] === n) return;", "sparire: scheda-perche"),
+    ("s25", "schedaui.js", "if (sola) cx.timer.after(FUOCO_MS, () => this.campo.focus());", "", "nothing took the text"),
+    ("s25", "schedaui.js", "this.salvaMie(testo ? [...l.slice(0, i), testo, ...l.slice(i + 1)]", "this.salvaMie(testo ? [...l, testo]", "sparire: scheda-m-1"),
+    ("s25", "schedaui.js", "!this.testoMessaggio(st) || st.mandata ? { fai: true, prima: null }", "true ? { fai: true, prima: null }", "S25: un clic solo chiude"),
+    ("s25", "schedaui.js", "else if (!this.liste.length && px === LARGO)", "else if (false)", "il pannello di nuovo stretto"),
     ("s13", "barra.js", '    else if (c === "scheda-uso") registra("scheda", arg);\n', "", "l'evento della scheda mandata"),
 )
 

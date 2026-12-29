@@ -34,6 +34,8 @@ import { lascia } from "./tetti.js";
 const ORDINE = ["tu", "decidi", "io", "fermo"];
 // La casella per segnare fatto un todo: un bersaglio da cliccare, più grande delle icone della scala.
 const CASELLA = 18;
+// Quanto resta "Aggiunto: …" in alto e il segno sulla riga nuova: la rilettura dell'elenco ne prende un paio.
+const NUOVO_MS = 6000;
 // Quanto dura al massimo lavoraSu: la scrittura del todo e il suo ritorno a da fare, l'attesa di una sessione che sta
 // già nascendo, poi la nascita della sua. Mandare il testo a una sessione aperta dura meno.
 const LAVORA_MAX = 2 * ARTURO_MAX_MS + 2 * NASCITA_MAX;
@@ -128,6 +130,8 @@ export class Todo {
       // La riga di un todo in corso segue la sessione: lavora, aspetta te, chiusa.
       const sessione = p ? statoSpazio(spazioOvunque(p)) ?? "chiusa" : null;
       if (sessione !== this.sessione) { this.sessione = sessione; cx.notify(); }
+      const nuovo = Boolean(this.nuovo());
+      if (nuovo !== this.eraNuovo) { this.eraNuovo = nuovo; cx.notify(); }
     });
     this.progetto = this.attivo();
     this.lista.giro(this.progetto === TUTTI);
@@ -141,6 +145,18 @@ export class Todo {
     this.vista = null;  // mai i todo del progetto di prima sotto il nome di quello nuovo
     this.lista.svuota();
     this.limiti = {};   // quante voci mostra un gruppo, dopo "Mostra le altre"
+  }
+
+  // Il todo appena scritto dalla finestrella Aggiungi (menu.js), finché si segnala.
+  nuovo() {
+    const n = shared("arturo.todo.nuovo");
+    return n && Date.now() - n.quando < NUOVO_MS ? n : null;
+  }
+
+  // Quanti ne conta la linguetta Da fare: quelli che qualcuno può fare adesso, senza i fermi. null prima della lettura.
+  quanti() {
+    if (!this.vista || this.errore) return null;
+    return (this.vista.gruppi ?? []).filter((g) => g.tipo !== "fermo").flatMap((g) => g.todo ?? []).filter((x) => this.sceglibile(x)).length;
   }
 
   attivo() {
@@ -355,11 +371,12 @@ export class Todo {
     const scaduto = typeof item.giorni === "number" && item.giorni < 0;
     const quando = item.scadenza_testo ? `${item.scadenza_testo}${scaduto && item.quando === "più avanti" ? " · era rimandato" : ""}` : "";
     const lavoro = this.lavoro(item);
+    const nuovo = this.appena?.titolo === item.titolo;
     return h_flex().id(`t-${item.id}`).relative().mx(MARGINE).px(SPAZIO.m).py(SPAZIO.m).gap(SPAZIO.m + 2).items_start().rounded(RAGGIO.riga)
       .on_hover((h, cx) => { this.sopra = h ? item.id : this.sopra === item.id ? null : this.sopra; cx.notify(); })
       .on_click((_e, cx) => this.scegli(item, cx))
       .when(this.sceglibile(item), (el) => el.cursor_pointer())
-      .when(scelto || sopra, (el) => el.bg(scelto ? t.selected : t.hover))
+      .when(scelto || sopra || nuovo, (el) => el.bg(scelto || nuovo ? t.selected : t.hover))
       .when(scelto, (el) => el.child(this.segnoScelto(t, item)))
       .child(this.casella(t, item))
       .child(v_flex().flex_1().min_w(0).gap(SPAZIO.xs + 1)
@@ -490,8 +507,10 @@ export class Todo {
     return div().id("todo-vuoto").px(MARGINE + SPAZIO.m).py(SPAZIO.m + 2).whitespace_normal().text_size(TESTO.corpo).text_color(t.muted).child(testo);
   }
 
-  render() {
+  // `sotto`: vero quando il pannello ha le linguette (schedaui.js), che portano già il nome e la cornice.
+  render(_cx, sotto = false) {
     const t = theme();
+    this.appena = this.nuovo();
     const progetti = this.progetto || this.lista.fuori ? shared("arturo.progetti") : null;
     this.spazioDisegno = this.progetto ? spazioOvunque(this.progetto, progetti) ?? null : null;
     const tutti = this.progetto === TUTTI;
@@ -521,12 +540,14 @@ export class Todo {
     }
     // Il pannello ha il raggio del riquadro della sessione (radius 10 in layouts/arturo.json); titolo,
     // carta in cima, gruppi e righe partono tutti da MARGINE + SPAZIO.m, come nella colonna di sinistra.
-    return v_flex().size_full().bg(t.chrome).rounded(RAGGIO.riquadro).border_1().border_color(t.border)
+    return v_flex().size_full().when(!sotto, (el) => el.bg(t.chrome).rounded(RAGGIO.riquadro).border_1().border_color(t.border))
       .child(v_flex().pl(MARGINE + SPAZIO.m).pr(MARGINE).pt(SPAZIO.l).pb(SPAZIO.m + 2).gap(SPAZIO.xs)
         .child(h_flex().items_center().gap(SPAZIO.m)
-          .child(div().id("todo-titolo").flex_1().font_family("Arturo Archivo").text_size(TESTO.testata).text_color(t.foreground).child("Da fare"))
+          .child(sotto ? div().id("todo-titolo").flex_1().text_size(TESTO.corpo).text_color(t.muted).child("I todo di questo progetto")
+            : div().id("todo-titolo").flex_1().font_family("Arturo Archivo").text_size(TESTO.testata).text_color(t.foreground).child("Da fare"))
           .when(Boolean(this.progetto) && !tutti && !this.errore, (el) => el.child(pulsante("todo-aggiungi", "plus", "Aggiungi",
             () => apriNuovo(info?.nome ?? this.progetto, info?.titolo), false, "piccolo"))))
+        .when(Boolean(this.appena), (el) => el.child(div().id("todo-nuovo").pt(SPAZIO.s).truncate().text_size(TESTO.etichetta).text_color(t.done).child(`Aggiunto: ${titoloTodo(this.appena.titolo)}`)))
         .when(Boolean(this.progetto), (el) => {
           // il nome del progetto lo dice già la testata: qui si scrive solo "Tutti i progetti" (22/12/2026)
           return el.when(tutti, (e) => e.child(div().id("todo-tutti").truncate().text_size(TESTO.etichetta).text_color(t.foreground).child(info.titolo)))

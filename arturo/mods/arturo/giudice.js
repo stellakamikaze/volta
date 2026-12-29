@@ -5,6 +5,7 @@
 
 import { appesa, lascia, tettoDi } from "./tetti.js";
 import { canaleRisposta, gestoCoda, gestoPermesso, giudiceDaRimettere, giudiceDopo, improntaCarta, rigaRisposta, scriviA, statoGiudice, testoPerSessione, testoPiano } from "./coda-logica.js";
+import { daScheda } from "./scheda.js";
 import { checklistMandata, chiave, dopoRisposta, titolo, vociRipartenza } from "./sessioni.js";
 import { apriChecklist } from "./checklist.js";
 import { dopoFaiOra } from "./faiora.js";
@@ -194,6 +195,7 @@ export const giudice = {
       registraRisposta(rigaRisposta(c, p?.scelta ?? testo, canale, r?.ok ? "ok" : "errore", r?.errore, p?.nota));
       registra("risposta", { macchina: s.host ?? "qui", sid: s.id, esito: r?.ok ? "ok" : "errore", errore: r?.errore });
       if (r?.ok && voce) return notify({ title: `Partita in ${titolo(s)}`, body: `${voce.n}. ${voce.voce}`, level: "info", timeout: 6000 });
+      if (r?.ok && riga && daScheda(testo)) return;
       if (r?.ok) return notify({ title: `Risposta a ${titolo(s)}`, body: testo.length > 400 ? `${testo.slice(0, 399)}…` : testo, level: "info", timeout: 6000 });
       // non è arrivata: la carta torna in Coda e la sessione si apre, col testo da scrivere
       this.risposte = { ...(this.risposte ?? {}) };

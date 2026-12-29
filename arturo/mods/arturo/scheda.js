@@ -3,17 +3,24 @@
 // disegno sta in schedaui.js, il file lo scrive volta_scheda.py (che lo controlla: qui si rilegge e basta).
 //
 // { id, versione, titolo, sotto, colonne: [{ id, nome, tipo: "testo"|"numero", largo, filtro, somma, unita }],
-//   azioni: [{ id, nome, tono }], righe: [{ <colonna>: valore, scelta?, perche?, link? }] }
+//   azioni?: [{ id, nome, tono }], righe: [{ <colonna>: valore, scelta?, perche?, link? }] }
+// Senza azioni è una lista di soli commenti. Il file della sessione tiene più liste (29/12/2026, #7990): in cima l'ultima
+// arrivata, le altre in `altre`, dalla più vecchia; `quando` dice l'arrivo.
 // Una riga si nomina col suo numero `n`, da 1, nell'ordine del file: ordinare e filtrare non lo cambiano.
 
-export function leggiScheda(testo) {
-  let d;
-  try { d = JSON.parse(testo ?? "null"); } catch { return null; }
-  const buona = d && d.id && d.versione && [d.colonne, d.azioni, d.righe].every((x) => Array.isArray(x) && x.length);
-  return buona ? d : null;
+export function leggiListe(testo) {
+  let base;
+  try { base = JSON.parse(testo ?? "null"); } catch { return []; }
+  if (!base || typeof base !== "object") return [];
+  const { altre, ...ultima } = base;
+  return [...(Array.isArray(altre) ? altre : []), ultima]
+    .filter((d) => d?.id && d.versione && [d.colonne, d.righe].every((x) => Array.isArray(x) && x.length))
+    .map((d) => ({ ...d, azioni: Array.isArray(d.azioni) ? d.azioni : [] }));
 }
 
 export const chiaveScheda = (d) => `${d.id}@${d.versione}`;
+// Un arrivo: la stessa lista riaperta uguale ha un altro `quando`, e torna davanti.
+export const segnoLista = (d) => `${chiaveScheda(d)}|${d.quando ?? ""}`;
 
 const piano = (v) => String(v ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
@@ -138,13 +145,13 @@ function perNome(d) {
   d.righe.forEach((r, i) => { const k = riga(r[d.colonne[0].id]); m.set(k, m.has(k) ? null : i + 1); });
   return new Map([...m].filter(([, n]) => n));
 }
-export function lascito(d, scelte, note = {}) {
+export function lascito(d, scelte, note = {}, mie = []) {
   const l = [...perNome(d)];
-  return { versione: d.versione, nomi: l.map(([k]) => k), generale: note.generale ?? "",
+  return { versione: d.versione, nomi: l.map(([k]) => k), generale: note.generale ?? "", mie,
     scelte: l.map(([k, n]) => [k, scelte[n]]),
     note: l.filter(([, n]) => note.righe?.[n]).map(([k, n]) => [k, note.righe[n]]) };
 }
-// Scelte e note della versione nuova; null se non c'è niente da portare. Senza una riga in comune è un altro elenco.
+// Scelte, note e righe della persona per la versione nuova (una riga sua che ora sta nell'elenco non si ripete); null se non c'è niente da portare. Senza una riga in comune è un altro elenco.
 export function eredita(d, l) {
   const m = perNome(d);
   if (!l || l.versione === d.versione || !l.nomi.some((k) => m.has(k))) return null;
@@ -153,7 +160,7 @@ export function eredita(d, l) {
     if (m.has(k) && d.azioni.some((x) => x.id === a)) scelte[m.get(k)] = a;
   }
   for (const [k, t] of l.note) if (m.has(k)) righe[m.get(k)] = t;
-  return { scelte, note: { righe, generale: l.generale } };
+  return { scelte, note: { righe, generale: l.generale }, mie: (l.mie ?? []).filter((x) => !m.has(riga(x))) };
 }
 
 // Il tetto del messaggio. Con quello di serie di comandoRiga (400) le note, e anche la coda del messaggio con tre
@@ -162,16 +169,19 @@ export const TESTO_SCHEDA_MAX = 3000;
 
 // Il messaggio che arriva alla sessione. I nomi delle righe scelte non ci stanno (la casella ha un tetto): i numeri si
 // leggono con `volta_scheda.py nomi`, che rifiuta una versione diversa della scheda. Le note ci sono per intero, col nome
-// della loro riga. Vuoto senza scelte e senza note.
-export function messaggio(d, scelte, note = {}) {
+// della loro riga. `mie`: le righe aggiunte dalla persona, che non contano come scelte. Vuoto se non c'è niente di suo.
+// Un testo scritto qui sotto: il pannello dice da sé che è arrivato, e un avviso coprirebbe "Manda ad Arturo" (#7990).
+export const daScheda = (testo) => /^(Scelte|Note) dalla scheda "/.test(testo);
+export function messaggio(d, scelte, note = {}, mie = []) {
   const c = conti(d, scelte).filter((a) => a.quante);
   const righe = Object.entries(note.righe ?? {}).map(([n, t]) => `riga ${n}, ${corto(riga(d.righe[n - 1]?.[d.colonne[0].id]))}: "${riga(t)}"`);
-  if (!c.length && !quanteNote(note)) return "";
+  if (!c.length && !quanteNote(note) && !mie.length) return "";
   const senza = d.righe.length - c.reduce((s, a) => s + a.quante, 0), idee = Object.keys(proposte(d)).filter((n) => !scelte[n]).length;
   return (c.length
     ? `Scelte dalla scheda "${d.titolo}": ${c.map((a) => `${a.nome} ${a.quante}${a.somma ? ` (${a.somma})` : ""}`).join(", ")}, senza scelta ${senza}${idee ? ` (${idee} con la tua proposta, che non ho confermato)` : ""}. `
       + `Leggi i nomi con: python3 ~/.config/herdr-app/mods/arturo/volta_scheda.py nomi ${chiaveScheda(d)} ${c.map((a) => `${a.id}=${intervalli(a.righe)}`).join(" ")} `
-    : `Note dalla scheda "${d.titolo}" (${chiaveScheda(d)}), nessuna riga scelta. `)
+    : `Note dalla scheda "${d.titolo}" (${chiaveScheda(d)})${d.azioni.length ? ", nessuna riga scelta" : ""}. `)
+    + (mie.length ? `Righe che aggiungo io: ${mie.map((x) => `"${riga(x)}"`).join("; ")}. ` : "")
     + (note.generale ? `Nota generale: "${riga(note.generale)}". ` : "")
     + (righe.length ? `Note sulle righe: ${righe.join("; ")}. ` : "")
     + "La scheda non ha eseguito niente: prima di un'azione che non si annulla mostrami l'elenco coi nomi e aspetta il mio sì.";
