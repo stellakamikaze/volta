@@ -527,6 +527,16 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
 - Aggiungi un todo quasi uguale a uno aperto (29/12/2026, #7990): Arturo lo rifiuta con il codice 4. La finestrella resta
   aperta e nomina il todo che c'è già (`fraseGemello` di `azioni.js`): prima diceva "riprova fra poco", e riprovare non
   serviva mai. Banco HZ728, scenario S23, che prova anche il passaggio fra i todo e una scheda senza perdere niente.
+- Fai ora (29/12/2026, #7992, da rivedere il 29/1/2027): su ogni riga della checklist (⌘⇧S) un pulsante manda subito alla
+  sessione quella voce sola, da affidare a un subagente in background, e la lista resta aperta. Il messaggio
+  (`testoFaiOra` di `faiora.js`) porta numero, testo, codice e nota, e ripete i freni: invii, pagamenti, cancellazioni e
+  pubblicazioni aspettano un sì, password e codici li mette la persona. Passa da `comandoRiga` come Manda, ma senza
+  bozza: `dopoRisposta` non segna la lista come mandata e le altre scelte restano. L'esito lo scrive la barra
+  (`esitoFaiOra` in `rispondiCoda` di `giudice.js`) in shared `arturo.checklist.partite`, perché il dialogo può chiudersi
+  prima. Partita, la riga mostra l'ora per 12 ore, o fino al prossimo /inizio; non arrivata, dice perché e il pulsante
+  resta. Una voce per volta: due messaggi insieme finirebbero nella stessa casella. Se la sessione gira senza una scheda
+  qui e sta lavorando, il messaggio non parte e la riga lo dice. La lista in testa a Da fare (`listaui.js`) non ha il pulsante. Evento
+  d'uso `fai-ora` (ok, errore). Banco HZ729 e HZ730, scenario S24.
 - Lavoraci con un piano (24/12/2026, da rivedere il 24/1/2027): nel pannello Da fare un clic sulla riga sceglie il todo, e
   con una scelta compare in fondo il pulsante. I todo scelti passano in corso e nasce una sessione nuova, una per
   progetto, il cui primo messaggio è `/goal` (`testoObiettivo` di `coda-logica.js`): scrive il piano in chat, lo esegue e si
@@ -695,9 +705,15 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   una scheda locale che aggancia con ssh, le ripetizioni passano dalla rete come prima.
   Per misurarlo: un terminale di là che annota l'ora di ogni byte, e `herdr-app prova hold space 3000`.
   Guida del ponte (#5335, 26/11/2026):
-  - Sul computer che hai davanti servono macOS, ffmpeg (`brew install ffmpeg`), il permesso Microfono per
-    Volta e la chiave ssh verso l'altra macchina. Su Windows e Linux Volta non accende il ponte e non
+  - Sul computer che hai davanti serve la chiave ssh verso l'altra macchina. Se è un Mac servono anche ffmpeg
+    (`brew install ffmpeg`) e il permesso Microfono per Volta. Su Windows (#7996, 29/12/2026) basta che in
+    Impostazioni di Windows le app desktop possano usare il microfono. Su Linux Volta non accende il ponte e non
     mostra la riga.
+  - Su Windows la cattura è `volta_microfono.py cattura` (waveIn, ingresso predefinito), e la barra tenuta arriva al
+    ponte in UDP su 127.0.0.1: porta e chiave stanno in `microfono.porta`, che Windows toglie quando il ponte
+    finisce. Vuole l'app nuova: con quella di prima la riga c'è ma la barra non apre il microfono.
+  - Il microfono dell'altra macchina è uno, e va al computer che tocchi. Un computer lasciato aperto su una scheda di là
+    cede il posto (stato `riposo`) e lo riprende al primo tocco di tastiera o mouse, o alla barra tenuta.
   - Sull'altra macchina servono macOS, BlackHole 2ch (`brew install blackhole-2ch`, chiede la password
     di amministratore), ffmpeg e python3. Finché il ponte è acceso l'ingresso audio predefinito di là è
     BlackHole: una chiamata o una registrazione su quella macchina in quel momento sente la tua voce, e

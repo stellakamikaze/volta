@@ -132,7 +132,7 @@ pub(crate) struct Microphone<'a> {
 /// machine (`terminale` in shared `arturo.microfono`, written by volta.js): a space held in any other
 /// terminal types as before and does not open the microphone (revisione del 5/12/2026).
 pub(crate) fn microphone_state(address: &str) -> Microphone<'_> {
-    if !cfg!(unix) || !serves(crate::mods::shared("arturo.microfono").as_ref(), address) {
+    if !cfg!(any(unix, windows)) || !serves(crate::mods::shared("arturo.microfono").as_ref(), address) {
         return Microphone::default();
     }
     state_in(&microphone_dir(), address)
@@ -141,7 +141,7 @@ pub(crate) fn microphone_state(address: &str) -> Microphone<'_> {
 /// `microfono.ritmo` is there while the other machine answers. Only a terminal of that machine's core
 /// ("studio/t21") can be typed into from there.
 fn state_in<'a>(dir: &std::path::Path, address: &'a str) -> Microphone<'a> {
-    let bridge = listens(&dir.join("microfono.sock"));
+    let bridge = listens(dir);
     let paced = address.split_once('/').map(|(_, id)| id).filter(|_| bridge && dir.join("microfono.ritmo").exists());
     Microphone { bridge, ready: dir.join("microfono.pronto").exists(), paced }
 }
@@ -156,11 +156,41 @@ pub(crate) fn message(signal: &[u8], paced: Option<&str>) -> Vec<u8> {
 
 /// Volta (#7081): whether a program listens on the socket. A bridge that dies leaves its file behind, and
 /// with `exists()` every held space waited a second and a half for it. `connect` sends nothing.
-fn listens(_socket: &std::path::Path) -> bool {
+/// On Windows the bridge listens on a local UDP port written in `microfono.porta` (#7996): the system
+/// removes that file when the bridge ends, however it ends, so the file alone says it is alive.
+fn listens(_dir: &std::path::Path) -> bool {
     #[cfg(unix)]
-    return std::os::unix::net::UnixDatagram::unbound().is_ok_and(|s| s.connect(_socket).is_ok());
-    #[cfg(not(unix))]
+    return std::os::unix::net::UnixDatagram::unbound().is_ok_and(|s| s.connect(_dir.join("microfono.sock")).is_ok());
+    #[cfg(windows)]
+    return port_in(_dir).is_some();
+    #[cfg(not(any(unix, windows)))]
     false
+}
+
+/// Volta (#7996): the port and the key in `microfono.porta`, `<port> <key>`.
+#[cfg(any(windows, test))]
+fn port(text: &str) -> Option<(u16, &str)> {
+    let (port, key) = text.trim_end().split_once(' ')?;
+    let port = port.parse().ok().filter(|p| *p != 0)?;
+    (!key.is_empty() && key.bytes().all(|b| b.is_ascii_hexdigit())).then_some((port, key))
+}
+
+#[cfg(windows)]
+fn port_in(dir: &std::path::Path) -> Option<(u16, String)> {
+    let text = std::fs::read_to_string(dir.join("microfono.porta")).ok()?;
+    port(&text).map(|(p, key)| (p, key.to_owned()))
+}
+
+/// Volta (#7996): the message to the port of the bridge in `dir`, with its key in front: without it any
+/// program of this machine could open the microphone.
+#[cfg(windows)]
+fn send_to_port(dir: &std::path::Path, msg: &[u8]) {
+    if let Some((port, key)) = port_in(dir)
+        && let Ok(s) = std::net::UdpSocket::bind(("127.0.0.1", 0))
+        && s.set_nonblocking(true).is_ok()
+    {
+        let _ = s.send_to(&[key.as_bytes(), b" ", msg].concat(), ("127.0.0.1", port));
+    }
 }
 
 /// Volta: whether the bridge described by `m` (shared `arturo.microfono`) serves the terminal at `address`.
@@ -177,6 +207,8 @@ pub(crate) fn microphone_signal(_msg: &[u8]) {
     {
         let _ = s.send_to(_msg, microphone_dir().join("microfono.sock"));
     }
+    #[cfg(windows)]
+    send_to_port(&microphone_dir(), _msg);
 }
 
 #[cfg(test)]
@@ -248,21 +280,51 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn held_space_ignores_the_socket_of_a_dead_bridge() {
-        let socket = std::env::temp_dir().join(format!("volta-mic-{}.sock", std::process::id()));
-        let _ = std::fs::remove_file(&socket);
-        assert!(!super::listens(&socket), "no file");
+        let dir = std::env::temp_dir().join(format!("volta-mic-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let socket = dir.join("microfono.sock");
+        assert!(!super::listens(&dir), "no file");
         let bridge = std::os::unix::net::UnixDatagram::bind(&socket).unwrap();
-        assert!(super::listens(&socket));
+        assert!(super::listens(&dir));
         drop(bridge);
         assert!(socket.exists(), "the file stays");
         // Another test that starts a program holds a copy of the descriptor between fork and exec: on 25/12/2026
         // the socket still answered right after the drop, in CI. Nobody may read it once those copies are gone.
         let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
-        while super::listens(&socket) && std::time::Instant::now() < end {
+        while super::listens(&dir) && std::time::Instant::now() < end {
             std::thread::sleep(std::time::Duration::from_millis(10));
         }
-        assert!(!super::listens(&socket), "and nobody reads it");
-        std::fs::remove_file(&socket).unwrap();
+        assert!(!super::listens(&dir), "and nobody reads it");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn held_space_reads_the_port_and_the_key_of_the_bridge() {
+        assert_eq!(super::port("50123 00ff12ab\n"), Some((50123, "00ff12ab")));
+        for wrong in ["", "50123", "50123 ", "0 00ff", "70000 00ff", "50123 altro", "x 00ff"] {
+            assert_eq!(super::port(wrong), None, "{wrong:?}");
+        }
+    }
+
+    /// #7996: on Windows the bridge listens on a local port, and the held space reaches it with the key.
+    #[cfg(windows)]
+    #[test]
+    fn held_space_reaches_the_bridge_on_windows() {
+        let dir = std::env::temp_dir().join(format!("volta-mic-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        assert_eq!(super::state_in(&dir, "studio/t21"), super::Microphone::default(), "no bridge");
+        let bridge = std::net::UdpSocket::bind(("127.0.0.1", 0)).unwrap();
+        bridge.set_read_timeout(Some(std::time::Duration::from_secs(5))).unwrap();
+        std::fs::write(dir.join("microfono.porta"), format!("{} 00ff12ab\n", bridge.local_addr().unwrap().port())).unwrap();
+        std::fs::write(dir.join("microfono.ritmo"), "").unwrap();
+        assert_eq!(super::state_in(&dir, "studio/t21"), super::Microphone { bridge: true, ready: false, paced: Some("t21") });
+        super::send_to_port(&dir, &super::message(b"1", Some("t21")));
+        let mut buf = [0u8; 64];
+        let n = bridge.recv(&mut buf).unwrap();
+        assert_eq!(&buf[..n], b"00ff12ab 1 t21");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     /// #6659: over a Wi-Fi the repeats came with gaps of 200 ms, and Claude Code stopped listening mid-sentence.
