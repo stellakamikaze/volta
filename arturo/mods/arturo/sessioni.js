@@ -573,9 +573,11 @@ export function daAgganciare(g, haScheda = () => false, tetto = 12) {
 export const chiusa = (s) => Boolean(s) && s.tipo === "background" && s.chiusa === true;
 export const dorme = (s) => Boolean(s) && s.tipo === "background" && s.dorme === true && !chiusa(s);
 // Il congedo scrive /fine nella sessione viva (#7228, difetto 2): una sessione in background con il processo,
-// ferma o in attesa e con l'aggancio. Al lavoro aspetta il giro dopo; ritirata o in errore non si sveglia.
-export const congedoDalVivo = (s) => Boolean(s) && s.tipo === "background" && !s.vecchia && !chiusa(s) && !dorme(s) &&
-  s.stato !== "errore" && s.stato !== "lavora" && Array.isArray(s.attach) && s.attach.length > 0;
+// ferma o in attesa e con l'aggancio. Al lavoro aspetta il giro dopo; ritirata o in errore non si sveglia. Con `chiesta`
+// (l'ha chiusa la persona, 29/12/2026) vale anche al lavoro, perché l'attesa di passoCongedo è già finita, e ritirata:
+// claude attach la riaccende. Prima quelle chiusure erano rifiutate, e la sessione tornava nell'elenco dopo 20 minuti.
+export const congedoDalVivo = (s, chiesta = false) => Boolean(s) && s.tipo === "background" && !s.vecchia && !chiusa(s) && (chiesta || !dorme(s)) &&
+  s.stato !== "errore" && (chiesta || s.stato !== "lavora") && Array.isArray(s.attach) && s.attach.length > 0;
 // /fine ha salvato (#7506, 12/12/2026): è l'ultimo messaggio della persona, il turno è chiuso da un testo di Claude e
 // non da un errore. È l'unica regola per dire "salvata": la usano passoCongedo, inChiusura e congediOrfani, e
 // fine_finita() di volta_sonda.py. `chi` da solo non basta, perché anche un errore API con un testo lo mette a "claude".

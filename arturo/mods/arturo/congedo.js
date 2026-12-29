@@ -282,8 +282,8 @@ export const congedo = {
         delete this.congedo[kc];
         // una cartella non fidata con la sessione viva (#7228, difetto 2): /fine va nella sessione com'è,
         // senza stop prima. La fase resta "fine": passoCongedo la ferma a turno finito, come dopo la ripresa.
-        if (r?.rifiutata && r.fiducia && r.prompt && p.fai === "fine" && congedoDalVivo(s)) {
-          const v = await congedaDalVivo({ ...s, id: s.id }, r.prompt).catch((e) => ({ errore: String(e?.message ?? e).slice(0, 120) }));
+        if (r?.rifiutata && r.fiducia && r.prompt && p.fai === "fine" && congedoDalVivo(s, !c.auto && !(r.sparita && dorme(s)))) {
+          const v = await congedaDalVivo({ ...s, id: s.id }, r.prompt, { svuota: !c.auto }).catch((e) => ({ errore: String(e?.message ?? e).slice(0, 120) }));
           if (v?.ok) {
             registra("congedo", { macchina: s.host, sid: s.id, esito: "dal vivo" });
             scrivi({ fase: "fine", dal: Date.now() });
@@ -293,9 +293,10 @@ export const congedo = {
           }
           registra("congedo", { macchina: s.host, sid: s.id, esito: "dal vivo fallito", errore: v?.errore });
         }
-        // la cartella non c'è più e la sessione non ha un processo (#7506): niente da tenere vivo, e rifiutare la
-        // lasciava impossibile da chiudere. Se l'ha chiusa la persona, si chiude con l'avviso "senza /fine".
-        if (r?.sparita && !c.auto && dorme(s)) r = { errore: r.errore, fermata: false };
+        // la persona ha chiesto di chiuderla, e /fine non entra da nessuna parte (cartella non fidata o sparita, un
+        // dialogo aperto): si ferma lo stesso, con l'avviso "chiusa senza /fine". Fino al 29/12/2026 il rifiuto la
+        // rimetteva nell'elenco a ogni chiusura (sette volte in un giorno). La chiusura automatica la lascia aperta.
+        if (r?.rifiutata && r.fiducia && !c.auto && p.fai === "fine") r = { errore: "Non sono riuscito a salvarla con /fine. La conversazione resta su disco.", fermata: false };
         // /fine lavora adesso (#7492): l'attesa non consuma i tentativi, se no al quarto giro lo stop lo tagliava a
         // metà. Vale fino a CONGEDO_MAX_MS dalla chiusura, lo stesso tetto di un /fine che non finisce.
         const lavora = r?.inCorso === true && Date.now() - (Number(c.da) || 0) < CONGEDO_MAX_MS;

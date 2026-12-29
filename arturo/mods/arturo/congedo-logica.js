@@ -135,6 +135,15 @@ export const FINE_TAGLIATO_MS = 60000;
 const passoCaduto = (c, nome, s) => (c.auto
   ? { fai: "togli", lasciata: true, perche: `/fine si è fermato (${percheCaduto(s)}): la sessione resta aperta.` }
   : { fai: "stop", fase: "ferma", avviso: fineCaduto(nome, s) });
+// Occupata solo da un comando in sottofondo (29/12/2026): il turno è finito, ma claude agents dice "busy" finché quel comando
+// vive, anche per un giorno intero. Dopo CONGEDO_MAX_MS dall'ultima parola la chiusura non aspetta più.
+const turnoFinito = (s) => s.chi === "claude" && tempo(s) > 0;
+const inMoto = (s, ora) => s.stato === "lavora" && !(turnoFinito(s) && ora - tempo(s) >= CONGEDO_MAX_MS);
+// /fine ha finito e tace da FINE_FERMA_MS, con un comando in sottofondo ancora vivo: è salvata, non al lavoro. Cinque minuti,
+// perché dopo una frase Claude può scrivere a lungo un file, e la trascrizione non si muove finché non ha finito.
+export const FINE_FERMA_MS = 5 * 60000;
+const fineConSottofondo = (s, dal, ora) => s.stato === "lavora" && fineFinita(s) && turnoFinito(s) && !lavoroInCorso(s.coda) &&
+  tempo(s) > dal - 5000 && ora - tempo(s) >= FINE_FERMA_MS;
 export function passoCongedo(c, s, ora = Date.now()) {
   if (inAnnullo(c, ora)) return { fai: "attendi" };
   const da = Number(c?.da) || ora, dal = Number(c?.dal) || da;
@@ -152,13 +161,13 @@ export function passoCongedo(c, s, ora = Date.now()) {
     // rifiuta l'rm di chi aspetta una risposta. Una ricarica del mod a metà congedo rifaceva /fine (16/11).
     // un /fine caduto su un errore API (limite d'uso, connessione persa, 12/12/2026) non ha salvato: stop senza rm
     // un /fine tagliato a metà (#7506) si rifà una volta sola, poi stop senza rm
-    const aMeta = s.fineFatta === true && s.stato !== "lavora";
+    const aMeta = s.fineFatta === true && !inMoto(s, ora);
     if (aMeta) {
       if (fineFinita(s)) return { fai: "stop", fase: "ferma", salvata: true };
       if (fineErrata(s)) return passoCaduto(c, nome, s);
       if (s.stato === "aspetta" || c.rifatta) return { fai: "stop", fase: "ferma", avviso: (s.stato === "aspetta" ? fineChiesto : fineTagliato)(nome) };
     }
-    if (s.stato === "lavora" && ora - da < CONGEDO_MAX_MS) return { fai: "attendi" };
+    if (inMoto(s, ora) && ora - da < CONGEDO_MAX_MS) return { fai: "attendi" };
     // senza Arturo (F5, #6827) non c'è /fine: la sessione si ferma, e senza salvata non c'è rm (resta in claude agents)
     if (c.senzaFine) return { fai: "stop", fase: "ferma" };
     // la macchina non ha risposto a congeda (#6904): /fine si riprova dopo CONGEDO_RIPROVA_MS
@@ -180,6 +189,7 @@ export function passoCongedo(c, s, ora = Date.now()) {
     // senza processo dopo lo stop di Volta: claude agents la dice "stopped" o la lascia "done" (dorme)
     if (chiusa(s) || dorme(s)) return ora - dal > CONGEDO_SENZA_FINE_MS ? { fai: "togli", avviso: caduta ? `${nome}: /fine si è fermato (${percheCaduto(s)}). L'ho lasciata chiusa senza salvataggio.` : `${nome} non è ripartita per /fine: l'ho lasciata chiusa senza salvataggio.` } : { fai: "attendi" };
     if (s.stato === "aspetta") return { fai: "stop", fase: "ferma", avviso: fineChiesto(nome) };
+    if (fineConSottofondo(s, dal, ora)) return { fai: "stop", fase: "ferma", salvata: true };
     if (s.stato === "lavora") return ora - dal > CONGEDO_MAX_MS ? { fai: "stop", fase: "ferma", avviso: `${nome}: /fine non ha finito in 20 minuti, l'ho fermata.` } : { fai: "attendi" };
     // /fine finito su un errore API dopo la ripresa (12/12/2026): la riga d'errore fa andare avanti la
     // trascrizione, e Volta lo dava per salvato e faceva claude rm. Si ferma senza rm, e lo dice.
