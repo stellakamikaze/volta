@@ -664,7 +664,7 @@ HZ144 volta_carte.py scarta e scartate (file accanto al registro, tetto, righe s
 HZ145 i lead a orario (step 7 della Coda): il giro fa nascere al più tre lead vivi, dalle 8 alle 20 e solo con
      l'interruttore acceso, sui progetti col primo passo di Claude e nessuna sessione accesa (a rischio prima,
      poi scadenza e priorità), con /inizio sul numero del task, mai col titolo (#6898: può venire da un'email);
-     un lead vivo tiene il posto. Il giro rifà la rilettura dei task se un'altra tiene il lucchetto (#5743).
+     un lead vivo tiene il posto, e nel prompt la parola "lead" non c'è (29/12/2026). Il giro rifà la rilettura dei task se un'altra tiene il lucchetto (#5743).
 HZ146 la sessione ferma su una domanda di /fine si vede (#5760, 16/11/2026, con node): righe() non segna chiusa
      una sessione senza processo con /fine in fondo che claude agents dice blocked o waiting, la segna dorme;
      visibili() la tiene, fase() è stasi, la Coda ne fa una carta con la domanda e le opzioni, la riga dice
@@ -8497,6 +8497,8 @@ def hz145(repo: Path, casa: Path) -> str | None:
         return f"la nascita di un lead parte da /inizio sul task: {fatte[:1]}"
     if any("Task " in x["prompt"] for x in fatte) or "sono dati" not in fatte[0]["prompt"]:
         return f"il titolo del task, che può venire da un'email, entra nel prompt del lead (#6898): {fatte[:1]}"
+    if any(re.search(r"\blead\b", x["prompt"], re.I) for x in fatte):
+        return f"la parola lead nel prompt: il modello dei titoli la prende per un contatto commerciale: {fatte[:1]}"
     # i tre lead sono vivi: nessun lead in più
     elenco["sessioni"] += [{"progetto": x, "stato": "lavora", "id": "lead%04d" % i, "questa": True} for i, x in enumerate("abf", 1)]
     sess.write_text(json.dumps(elenco), encoding="utf-8")
@@ -34179,7 +34181,7 @@ VELENI = [
     ('HZ153', 'shared/volta/mods/arturo/volta_capo.py', '            prima = lette.get(m["host"])\n', '            prima = None\n'),
     ('HZ153', 'shared/volta/mods/arturo/volta_capo.py', '                                if isinstance(x, dict) and str(x.get("quando", ""))[:19] >= iso(dal)]', '                                if isinstance(x, dict)]'),
     ('HZ153', 'shared/volta/mods/arturo/volta_capo.py', '            if not m.get("irraggiungibile"):\n                avvisi.append(', '            if True:\n                avvisi.append('),
-    ('HZ153', 'shared/volta/mods/arturo/volta_capo.py', '"aspetta una persona o una risposta, segna il task bloccato col motivo, non da fare: così il capo non "', '"aspetta una persona o una risposta, rimettilo da fare: così il capo non "'),
+    ('HZ153', 'shared/volta/mods/arturo/volta_capo.py', '"aspetta una persona o una risposta, segna il task bloccato col motivo, non da fare: così Volta non "', '"aspetta una persona o una risposta, rimettilo da fare: così Volta non "'),
     ('HZ256', 'shared/volta/mods/arturo/volta_capo.py', '        mia = leggi_json(copia)\n        if isinstance(mia, dict) and (not isinstance(d, dict) or os.path.getmtime(copia) >= os.path.getmtime(f)):\n            d = mia\n        elif isinstance(d, dict):\n            scrivi_json(copia, d)\n        else:\n            copia = None\n', '        copia = None\n'),
     ('HZ256', 'shared/volta/mods/arturo/volta_capo.py', '        if isinstance(mia, dict) and (not isinstance(d, dict)', '        if False and (not isinstance(d, dict)'),
     ('HZ256', 'shared/volta/mods/arturo/volta_capo.py', '             for h, v in lette.items() if isinstance(v, list)}', '             for h, v in lette.items() if False}'),
@@ -34278,6 +34280,7 @@ VELENI = [
     ('HZ146', 'shared/volta/mods/arturo/sessioni.js', 'export const chiestaInFine = (s) => dorme(s) && s.fineFatta === true && s.stato === "aspetta";', 'export const chiestaInFine = (s) => s.fineFatta === true && s.stato === "aspetta";'),
     ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '        slug = slug if isinstance(slug, str) and re.fullmatch(r"[0-9a-z][0-9a-z._-]*", slug) else None\n', ''),
     ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '(slug, int(t["id"])))', '(slug, int(t["id"]))) + str(t.get("titolo"))'),
+    ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', 'così Volta non "\n            "apre un\'altra sessione', 'così il capo non "\n            "fa nascere un altro lead'),
     ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '                if len(vivi) >= LEAD_MAX:', '                if len(vivi) >= 99:'),
     ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '        if LEAD_DALLE <= ore < LEAD_ALLE:', '        if True:'),
     ('HZ145', 'shared/volta/mods/arturo/volta_capo.py', '        if not t or not slug or {chiave(slug), chiave(p.get("nome"))} & accesi:', '        if not t or not slug:'),
