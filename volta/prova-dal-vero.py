@@ -32,7 +32,8 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      con bin/dove_task.py), S22 i reparti della colonna:
                                                                      progetti trascinati, un reparto creato e uno
                                                                      rinominato, vista Reparti o Sessioni (vuole --app
-                                                                     build finché l'app non ha `prova drag`); uno scatto per passo,
+                                                                     build finché l'app non ha `prova drag`), S24 Fai ora su
+                                                                     una riga della checklist; uno scatto per passo,
                                                                      esce 0 se verdi. PROVA_ARTURO=<cartella> copia un
                                                                      altro Arturo (un ramo non ancora pubblicato)
                                                                      --solo s13 lancia un solo scenario (S3 vuole
@@ -935,7 +936,7 @@ def senza_finestra() -> dict:
 
 
 # I dialoghi che possono coprire la finestra: la radice di ognuno (l'id del suo `div` più esterno).
-DIALOGHI = ("settimana-elenco", "compito", "doppioni", "unisci", "lotto", "nuovo-progetto", "rinomina-progetto", "menu-progetto", "menu-sessione", "azioni", "nuovo")
+DIALOGHI = ("checklist-corpo", "settimana-elenco", "compito", "doppioni", "unisci", "lotto", "nuovo-progetto", "rinomina-progetto", "menu-progetto", "menu-sessione", "azioni", "nuovo")
 ATTESA_PASSO = 20      # secondi perché l'effetto di un gesto si veda
 ATTESA_REGISTRO = 60   # secondi perché la finestra scriva i suoi eventi nel registro
 
@@ -2797,6 +2798,78 @@ def scenario_reparti(b: Banco) -> None:
     gesti("apri", "progetto")
 
 
+# S24 (#7992): due sessioni finte con la lista di /inizio. La prima ha la casella vuota e scrive in un file quello che
+# riceve, come in S13; la seconda ha una bozza nella casella, e Volta non ci scrive sopra.
+ORA_ID, ORA_PIENA = "pvO17992", "pvO27992"
+
+
+def scenario_fai_ora(b: Banco) -> None:
+    """S24, Fai ora (#7992): un clic sulla riga manda alla sessione quella voce sola, con la sua nota, e il pannello resta
+    aperto con le altre scelte; la riga dice Partita anche riaperta, e Invio manda il resto. In una sessione che non può ricevere la riga dice
+    perché e il pulsante resta."""
+    ricevuto = Path(b.c["cartella"]) / "fai-ora-ricevuto.txt"
+    voci = ("Entrare in Fatture in Cloud e scaricare la fattura di ottobre", "Rispondere al preventivo della tipografia", "Archiviare il contratto firmato")
+    lista = {"quando": time.time(), "progetto": "tinte", "titolo": "Il giro di oggi", "partenza": None,
+             "filoni": [{"nome": "Prepara", "voci": [{"n": i, "id": 4100 + i, "testo": x, "marca": "", "sotto": ""} for i, x in enumerate(voci, 1)]}]}
+    agente = SCHEDA_AGENTE % (ORA_ID, ricevuto)
+    piena = (SCHEDA_AGENTE % (ORA_PIENA, os.devnull)).replace("❯ ", "❯ una frase lasciata a metà")
+    semina_sessioni(b.c, "tinte", {i: (nome, {"risposta": "risposta finta", "ripartenza": lista, "attach": ["/bin/sh", "-c", a]})
+                                   for i, nome, a in ((ORA_ID, "Il giro di oggi", agente), (ORA_PIENA, "La casella piena", piena))})
+    b.c_e("vr-qui-%s" % ORA_ID, "vr-qui-%s" % ORA_PIENA, tetto=45)
+
+    def apri(ident: str) -> None:
+        b.clic("vr-qui-%s" % ident)
+        b.aspetta(lambda: davanti(b.c) == ident, "la scheda di %s davanti" % ident, 45)
+        b.aspetta(lambda: "attach %s" % ident in schermo(b.c, ident), "la sessione finta nella scheda", 30)
+        b.tasto("cmd-shift-s")
+        b.c_e("checklist-corpo", "ck-o-1", "ck-o-2", "ck-o-3")
+
+    apri(ORA_ID)
+    b.clic("ck-t-2")
+    b.clic("ck-n-1")
+    time.sleep(1)   # il campo prende il fuoco al giro dopo (apriNota di checklist.js)
+    b.scrivi("solo il PDF")
+    b.scatto("prima")
+    b.clic("ck-o-1")
+    b.c_e("ck-p-1", tetto=30)
+    b.c_e("ck-n-1", tetto=5)   # la nota è partita con la voce: il campo si chiude, e Manda non la ripete
+    b.scatto("partita")
+    if not b.visibile("checklist-corpo") or not b.visibile("ck-o-2") or not b.visibile("ck-o-3") or b.visibile("ck-o-1"):
+        raise Errore("S24: dopo Fai ora il pannello si chiude, parte un'altra voce o la prima si può rimandare: %s" % b.ids("ck-"))
+    arrivato = ricevuto.read_text(encoding="utf-8", errors="replace") if ricevuto.exists() else ""
+    for pezzo in ('Fai ora la voce 1 della lista: "%s" (todo #4101). Nota: solo il PDF.' % voci[0], "a un subagente in background", "dimmi l'esito."):
+        if arrivato.count(pezzo) != 1:
+            raise Errore("S24: nella sessione %r c'è %s volte: %s" % (pezzo, arrivato.count(pezzo), arrivato))
+    b.aspetta(lambda: any(r.get("esito") == "ok" for r in b.registro("fai-ora")), "l'evento fai-ora nel registro", ATTESA_REGISTRO)
+    b.tasto("escape")
+    b.non_c_e("checklist-corpo")
+    b.tasto("cmd-shift-s")
+    b.c_e("ck-p-1", "ck-o-2")
+    b.scatto("riaperto")
+    # un'altra voce, poi Invio: Manda porta la sola scelta rimasta, senza la nota già partita
+    b.clic("ck-t-2")
+    b.clic("ck-n-3")
+    time.sleep(1)
+    b.scrivi("nella cartella nuova")
+    b.clic("ck-o-3")
+    b.c_e("ck-p-3", "ck-n-3", tetto=30)
+    b.tasto("enter")
+    b.non_c_e("checklist-corpo")
+    b.aspetta(lambda: "Lavora su 2." in ricevuto.read_text(encoding="utf-8", errors="replace"), "le altre scelte arrivate con Manda", 30)
+    arrivato = ricevuto.read_text(encoding="utf-8", errors="replace")
+    if arrivato.count("Fai ora la voce ") != 2 or "Note:" in arrivato:
+        raise Errore("S24: Manda ripete una voce già partita: %s" % arrivato)
+
+    apri(ORA_PIENA)
+    b.clic("ck-o-1")
+    b.c_e("ck-e-1", tetto=30)
+    b.scatto("non-arrivata")
+    if b.visibile("ck-p-1") or not b.visibile("ck-o-1"):
+        raise Errore("S24: una voce non arrivata risulta partita, o non si può riprovare: %s" % b.ids("ck-"))
+    b.tasto("escape")
+    b.non_c_e("checklist-corpo")
+
+
 SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
            ("S4 Unisci dalla riga", "s4", scenario_riga), ("S5 Unisci su un progetto non ancora letto", "s5", scenario_rifiuto),
            ("S6 Unisci che si ripara", "s6", scenario_ripara), ("S7 il Direttore", "s7", scenario_direttore),
@@ -2807,7 +2880,8 @@ SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scen
            ("S15 Lavoraci appena nata", "s15", scenario_lavoraci), ("S16 la cartella dei progetti", "s16", scenario_base),
            ("S17 ramo e cartella", "s17", scenario_luogo), ("S18 due schede di misura diversa", "s18", scenario_misura),
            ("S19 uno stato solo", "s19", scenario_stato_unico), ("S20 Cerca doppioni riaperto", "s20", scenario_riaperto),
-           ("S21 dove tenere le cose da fare", "s21", scenario_dove), ("S22 i reparti", "s22", scenario_reparti))
+           ("S21 dove tenere le cose da fare", "s21", scenario_dove), ("S22 i reparti", "s22", scenario_reparti),
+           ("S24 Fai ora", "s24", scenario_fai_ora))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -2837,6 +2911,10 @@ VELENI = (
     ("s8", "casa.js", "    if (this.scelti.size) cx.bind_keys(tastiPulsanti(CONTESTO));\n", "", "a schermo: acceso-casa-scelta-unisci"),
     ("s8", "lotto.js", 'anteprima: "lt-annulla"', 'anteprima: "lt-vai"', "a schermo: acceso-lt-annulla"),
     ("s9", "vista.js", ".fermo) usoReparti(\"progetto\"); scopriScheda(); apriTutte(g.chiave, g).catch(", ".fermo) usoReparti(\"progetto\"); Promise.resolve().catch(", "le schede di A e R1"),
+    ("s24", "checklist.js", ".on_click((_e, cx) => this.faiOra(v, cx))", "", "a schermo: ck-p-1"),
+    ("s24", "checklist.js", "    if (this.aperte.has(v.n)) this.handle.focus();\n", "", "sparire: checklist-corpo"),
+    ("s24", "giudice.js", "const voce = esitoFaiOra(ok, errore);", "const voce = null;", "a schermo: ck-p-1"),
+    ("s24", "checklist.js", '.when(ora?.stato === "errore", ', ".when(false, ", "a schermo: ck-e-1"),
     ("s22", "repartiui.js", '        setShared("arturo.reparti.chiusi", chiusi);\n', "", "sparire: vgh-bussola"),
     ("s22", "vista.js", "if (tr.p && tr.mosso && g) this.lasciaProgetto(tr, cx);", "", "corda fra lente e martello"),
     ("s22", "repartomenu.js", '    if (nome !== this.titolo) run(comandoReparto(this.id ? "rinomina" : "nuovo", this.id, nome));\n', "", "a schermo: reph-mio-officina"),

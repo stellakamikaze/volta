@@ -7,6 +7,7 @@ import { appesa, lascia, tettoDi } from "./tetti.js";
 import { canaleRisposta, gestoCoda, gestoPermesso, giudiceDaRimettere, giudiceDopo, improntaCarta, rigaRisposta, scriviA, statoGiudice, testoPerSessione, testoPiano } from "./coda-logica.js";
 import { checklistMandata, chiave, dopoRisposta, titolo, vociRipartenza } from "./sessioni.js";
 import { apriChecklist } from "./checklist.js";
+import { dopoFaiOra } from "./faiora.js";
 import { leggiGiudiceVoluto, nomeMacchina, prendiCarteUf, scriviGiudiceVoluto } from "./dati.js";
 import { registra } from "./registro.js";
 import { giudiceSu, registraRisposta, rispondiPermesso, rispondiSessione, scartaCarta, schedeRisposta } from "./risposte.js";
@@ -127,7 +128,16 @@ export const giudice = {
   // risposta non parte: la chiave macchina:id è la stessa, e un sì dato a un permesso approvava quello dopo (#7885).
   rispondiCoda(k, testo, cx, p = null, riga = false, impronta = null) {
     const s = this.trovaId(k);
-    if (!s || !testo) return;
+    // una voce partita con "Fai ora" (#7992) sa com'è andata anche a dialogo chiuso, e anche se la sessione non c'è più
+    const esitoFaiOra = (ok, errore) => {
+      const x = riga ? dopoFaiOra(shared("arturo.checklist.partite"), { chiave: k, testo, ok, errore }) : null;
+      if (!x) return null;
+      setShared("arturo.checklist.partite", x.partite);
+      registra("fai-ora", { macchina: s?.host ?? "qui", sid: s?.id, esito: ok ? "ok" : "errore", ...(ok ? {} : { errore }) });
+      return x.riga;
+    };
+    if (!s) { esitoFaiOra(false, "la sessione non è più nell'elenco"); return; }
+    if (!testo) return;
     const carta = (shared("arturo.coda") ?? []).find((x) => x?.chiave === k);
     // senza carta il testo viene da N sulla riga di una sessione (step 4 del piano, 22/11/2026): scriviA dice
     // se può partire, mai una sessione che lavora in background (rispondi la fermerebbe a metà turno)
@@ -138,9 +148,10 @@ export const giudice = {
     const esitoChecklist = (ok, errore) => {
       // chi ha mandato una riga sa se è arrivata: la scheda interattiva (schedaui.js, #7885) non ha una bozza qui sotto
       if (riga) setShared("arturo.riga.esito", { chiave: k, testo, ok, errore: errore ?? null, quando: Date.now() });
+      const voce = esitoFaiOra(ok, errore);
       const st = dopoRisposta({ bozze: shared("arturo.checklist.bozze"), mandate: shared("arturo.checklist.mandate"), aperte: shared("arturo.checklist.aperte") },
         s.sessionId, { ok, errore, testo });
-      if (!st) return;
+      if (!st) return voce;
       setShared("arturo.checklist.bozze", st.bozze);
       setShared("arturo.checklist.mandate", st.mandate);
       setShared("arturo.checklist.aperte", st.aperte);
@@ -179,9 +190,10 @@ export const giudice = {
     cx.spawn(async (cx) => {
       let r;
       try { r = await rispondiSessione(s, testoPerSessione(testo), canale); } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 160) }; }
-      esitoChecklist(Boolean(r?.ok), r?.errore);
+      const voce = esitoChecklist(Boolean(r?.ok), r?.errore);
       registraRisposta(rigaRisposta(c, p?.scelta ?? testo, canale, r?.ok ? "ok" : "errore", r?.errore, p?.nota));
       registra("risposta", { macchina: s.host ?? "qui", sid: s.id, esito: r?.ok ? "ok" : "errore", errore: r?.errore });
+      if (r?.ok && voce) return notify({ title: `Partita in ${titolo(s)}`, body: `${voce.n}. ${voce.voce}`, level: "info", timeout: 6000 });
       if (r?.ok) return notify({ title: `Risposta a ${titolo(s)}`, body: testo.length > 400 ? `${testo.slice(0, 399)}…` : testo, level: "info", timeout: 6000 });
       // non è arrivata: la carta torna in Coda e la sessione si apre, col testo da scrivere
       this.risposte = { ...(this.risposte ?? {}) };
