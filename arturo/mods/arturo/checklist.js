@@ -500,7 +500,7 @@ export class Checklist {
         .child(div().text_size(TESTO.nota).font_semibold().text_color(t.accent).child(`Partita alle ${due(d.getHours())}:${due(d.getMinutes())}`));
     }
     const viaggia = ora?.stato === "viaggio", fermo = viaggia || this.mando || Boolean(this.inPartenza);
-    return div().id(`ck-o-${v.n}`).flex_none().px(SPAZIO.m).h(PULSANTE.fitto).flex().items_center().rounded(RAGGIO.controllo)
+    return div().id(`ck-o-${v.n}`).flex_none().h(PULSANTE.fitto).px(SPAZIO.m).flex().items_center().rounded(RAGGIO.controllo)
       .text_size(TESTO.nota).font_semibold().border_1().border_color(fermo ? t.border : t.accent).bg(t.background).text_color(fermo ? t.dim : t.accent)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
       .when(!fermo, (el) => el.cursor_pointer().hover((st) => st.bg(t.hover)).on_click((_e, cx) => this.faiOra(v, cx)))
