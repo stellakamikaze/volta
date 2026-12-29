@@ -3005,7 +3005,9 @@ def scenario_linguette(b: Banco) -> None:
     b.clic("ling-x-temi")
     b.non_c_e("ling-l-temi")
     b.c_e("ling-l-nomi", "todo-titolo")
-    b.aspetta(lambda: b.visibile("ling-l-nomi") and shared_di(b.c, "arturo.riga.esito"), "l'esito dell'invio")
+    # finché il pannello non sa che è arrivata, la × chiede la conferma: dopo, il lascito non ha più commenti. In
+    # arturo.riga.esito c'è ancora l'invio di S13 (29/12/2026, #7990)
+    b.aspetta(lambda: ((shared_di(b.c, "arturo.scheda.lascito") or {}).get("%s|nomi" % LINGUETTE_SID) or {}).get("note") == [], "l'esito dell'invio nel pannello", ATTESA_REGISTRO)
     b.clic("ling-x-nomi")
     b.non_c_e("ling-l-nomi", "ling-fare")
     b.aspetta(lambda: largo("todo-titolo") < aperto - 100, "il pannello di nuovo stretto")
@@ -3101,7 +3103,7 @@ VELENI = (
     ("s13", "schedaui.js", "run(comandoRiga(this.di.chiave, testo, TESTO_SCHEDA_MAX));", "run(comandoRiga(this.di.chiave, testo));", "il messaggio intero nella sessione"),
     ("s25", "schedaui.js", "this.sel.righe[0] === n) return this.scegliRighe([], cx);", "this.sel.righe[0] === n) return;", "sparire: scheda-perche"),
     ("s25", "schedaui.js", "if (sola) cx.timer.after(FUOCO_MS, () => this.campo.focus());", "", "nothing took the text"),
-    ("s25", "schedaui.js", "this.salvaMie(testo ? [...l.slice(0, i), testo, ...l.slice(i + 1)]", "this.salvaMie(testo ? [...l, testo]", "S25: le righe della persona sono"),
+    ("s25", "schedaui.js", "this.salvaMie(testo ? [...l.slice(0, i), testo, ...l.slice(i + 1)]", "this.salvaMie(testo ? [...l, testo]", "sparire: scheda-m-1"),
     ("s25", "schedaui.js", "!this.testoMessaggio(st) || st.mandata ? { fai: true, prima: null }", "true ? { fai: true, prima: null }", "S25: un clic solo chiude"),
     ("s25", "schedaui.js", "else if (!this.liste.length && px === LARGO)", "else if (false)", "il pannello di nuovo stretto"),
     ("s13", "barra.js", '    else if (c === "scheda-uso") registra("scheda", arg);\n', "", "l'evento della scheda mandata"),
