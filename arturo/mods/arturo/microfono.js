@@ -65,6 +65,8 @@ export function rigaMicrofono(m) {
   if (m.spento) return { testo: "Microfono: spento, le sessioni delle altre macchine sentono il loro" };
   if (m.stato === "attivo") return { testo: `Microfono: ${m.qui ?? "questa macchina"} → ${m.macchina}` };
   if (m.stato === "avvio") return { testo: `Microfono: collego ${m.macchina}…` };
+  // un'altra macchina toccata dopo questa ha preso il microfono: torna qui da solo (#7996)
+  if (m.stato === "riposo") return { testo: "Microfono: lo usa un'altra macchina, torna qui al primo tocco" };
   if (m.stato === "errore") return { testo: `Microfono: ${m.motivo ?? "il ponte si è chiuso"}${m.macchina ? ` (${m.macchina})` : ""}`, avviso: true };
   return null;
 }
