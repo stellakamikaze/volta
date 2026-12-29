@@ -19347,8 +19347,9 @@ def hz210(repo: Path, casa: Path) -> str | None:
     # #6905: hc send rifiutato, poi --force solo se lo schermo riletto ha la casella vuota e nessun dialogo
     (mod / "forza.mjs").write_text(PROVA_FORZA, encoding="utf-8")
 
-    def forza(schermi):
-        env = dict(os.environ, HZ_APP=str(app), HZ_CASA=str(casa), HZ_HERDR=herdr, HZ_HC_READ=json.dumps({"t1": schermi}), HZ_HC_ROTTO="send")
+    def forza(schermi, finestre=herdr, rotto="send"):
+        env = dict(os.environ, HZ_APP=str(app), HZ_CASA=str(casa), HZ_HERDR=finestre, HZ_HC_READ=json.dumps({"t1": schermi, "t2": schermi}), HZ_HC_ROTTO=rotto,
+                   HZ_SHARED=json.dumps({"arturo.volta.macchine": [{"host": "qui", "macchina": "Torre", "questa": True}, {"host": "faro", "macchina": "Faro"}]}))
         r = subprocess.run([node, str(mod / "forza.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=60, env=env, cwd=str(mod))
         if r.returncode != 0:
             raise RuntimeError((r.stderr or r.stdout).strip()[-200:])
@@ -19357,12 +19358,21 @@ def hz210(repo: Path, casa: Path) -> str | None:
     try:
         dialogo = forza([SCHERMO_CASELLA, SCHERMO_BASH])
         libera = forza([SCHERMO_CASELLA, SCHERMO_CASELLA])
+        # la scheda l'ha aperta la finestra di un'altra macchina: la risposta di una persona ci entra lo stesso (29/12/2026)
+        faro = {"address": "t1", "argv": ["/usr/bin/env", "VOLTA_DA=Faro", "claude", "attach", "aaaa1111"]}
+        torre = {"address": "t2", "argv": ["claude", "attach", "aaaa1111"]}
+        altrui = forza([SCHERMO_CASELLA], json.dumps({"terminals": [faro], "panes": [{"terminal": "t1", "tab": "tb1"}]}), "")
+        prima_mia = forza([SCHERMO_CASELLA], json.dumps({"terminals": [faro, torre], "panes": [{"terminal": "t1", "tab": "tb1"}, {"terminal": "t2", "tab": "tb2"}]}), "")
     except (RuntimeError, ValueError, OSError) as e:
         return f"scriviRisposta non gira con Herdr finto: {e}"
     if ["send", "--force", "t1", "2 orario"] in dialogo["inviati"] or "dialogo di permesso" not in str(dialogo["r"].get("errore", "")):
         return f"hc send --force risponde a un dialogo di permesso comparso dopo il rifiuto (#6905): {dialogo}"
     if ["send", "--force", "t1", "2 orario"] not in libera["inviati"]:
         return f"con la casella vuota dopo il rifiuto la risposta non riprova con --force: {libera}"
+    if [x for x in altrui["inviati"] if x[0] == "send"] != [["send", "t1", "2 orario"]]:
+        return f"una scheda aperta da un'altra finestra rifiuta la risposta della persona: {altrui}"
+    if [x for x in prima_mia["inviati"] if x[0] == "send"] != [["send", "t2", "2 orario"]]:
+        return f"con una scheda di questa finestra la risposta va in quella di un'altra: {prima_mia}"
     return None
 
 
@@ -34087,6 +34097,8 @@ VELENI = [
     ('HZ161', 'shared/volta/mods/arturo/volta_sposta.py', 'ATTESA_PACCO = vs.FASI["pacco"]', 'ATTESA_PACCO = 300'),
     ('HZ161', 'shared/volta/mods/arturo/volta_capo.py', 'ATTESA_MODELLO = FASI["modello"]', 'ATTESA_MODELLO = 300'),
     ('HZ161', 'shared/volta/mods/arturo/volta_carte.py', '        rc, out, err, py = remoto(macchina, LEGGI, [percorso], attesa=ATTESA)', '        rc, out, err, py = remoto(macchina, LEGGI, [percorso], attesa=ATTESA)\n        hc() + ["exec", "--on", macchina]'),
+    ("HZ210", "shared/volta/mods/arturo/risposte.js", "new Set([...terminaliDi(s, true), ...terminaliDi(s)])", "new Set(terminaliDi(s, true))"),
+    ("HZ210", "shared/volta/mods/arturo/risposte.js", "new Set([...terminaliDi(s, true), ...terminaliDi(s)])", "new Set(terminaliDi(s))"),
     ('HZ85', 'shared/volta/mods/arturo/risposte.js', '  for (const a of terminaliDi(s, true)) {', '  for (const a of terminaliDi(s)) {'),
     ('HZ77', 'shared/volta/mods/arturo/terminali.js', '  if (!s?.id || mie(s).length) return [];', '  if (!s?.id || schedeDi(s).length) return [];'),
     ('HZ77', 'shared/volta/mods/arturo/terminali.js', 'includes("/") && !visti.has(x.address) && (x.state', 'includes("/") && (x.state'),

@@ -82,8 +82,11 @@ const scriviNome = (s, nome) => scriviComando(s, `/rename ${nome}`);
 // c'è un dialogo aperto: se hc send rifiuta la scheda perché la conversazione aspetta la persona
 // (stato blocked dopo una domanda), si riprova una volta con --force.
 async function scriviRisposta(s, testo) {
-  const schede = terminaliDi(s, true);
-  if (!schede.length) return { errore: "la scheda della sessione l'ha aperta un'altra finestra", mancata: true };
+  // Prima le schede di questa finestra, poi quelle aperte dalla finestra di un'altra macchina: la risposta la manda una
+  // persona, da una finestra sola. Il limite alle proprie (#5810) vale per /rename e /inizio, che partirebbero da tutte e
+  // due; qui faceva perdere le scelte di una scheda interattiva (29/12/2026).
+  const schede = [...new Set([...terminaliDi(s, true), ...terminaliDi(s)])];
+  if (!schede.length) return { errore: "la sessione non ha una scheda aperta", mancata: true };
   let errore = "la scheda ha solo la shell, senza Claude", mancata = true;
   for (const a of schede) {
     if (await nuda(a)) continue;
