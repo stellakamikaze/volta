@@ -3163,7 +3163,7 @@ VELENI = (
     ("s11", "vista.js", '    if (vivo) return run("terminal.peek", { terminal: vivo });\n', "", "a schermo: keep"),
     ("s12", "volta.js", "    cx.timer.every(OGNI_AGENTI, (cx) => this.guardaAgenti(cx));\n", "", "attesa \"lavora\" da Herdr"),
     ("s12", "volta.js", "      this.dati = this.dalVivo(this.dati);\n", "", "dopo il giro della sonda la riga"),
-    ("s14", "todo.js", ".on_click((_e, cx) => this.scegli(item, cx))\n      .when(this.sceglibile(item), (el) => el.cursor_pointer())\n      .when(scelto || sopra", ".when(scelto || sopra", "scelta-piede"),
+    ("s14", "todo.js", ".on_click((_e, cx) => this.scegli(item, cx))\n      .when(this.sceglibile(item), (el) => el.cursor_pointer())\n      .when(scelto || sopra", ".when(scelto || sopra", "a schermo: tb-"),
     ("s14", "todo.js", "      .when(!fatto, (el) => el.hover((s) => s.border_color(t.accent)))\n", "      .on_mouse_down(\"left\", (_e, cx) => cx.stop_propagation()).on_click(() => {})\n", "a schermo: tb-"),
     ("s14", "aperture.js", ", ...alClic({ host, id: r.id }) });", " });", "la scheda del piano davanti"),
     ("s14", "volta.js", "const avanti = () => { if (!resta) scopriScheda(); };", "const avanti = () => {};", "non vedo la scheda"),
