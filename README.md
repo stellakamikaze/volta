@@ -8,6 +8,36 @@ Volta è un fork di [Herdr](https://github.com/herdrdev/herdr-app), di Ogulcan C
 
 È una beta e cambia spesso: chi la mantiene la usa ogni giorno.
 
+![La finestra di Volta: a sinistra i progetti divisi in reparti con le loro sessioni, al centro una sessione di Claude Code che corregge un capitolo, a destra le cose da fare del progetto](docs/img/finestra.png)
+
+## Com'è fatta
+
+Nelle schermate i progetti, le sessioni e i testi sono inventati. Le cose da fare, i reparti e il pannello di destra arrivano con [Arturo](#con-arturo).
+
+**Il Direttore (⌘J)** mette in fila le sessioni che aspettano una tua risposta. Rispondi da lì, senza aprirle: sotto ogni domanda trovi le scelte, con quella consigliata per prima.
+
+![Il Direttore: quattro sessioni aspettano, e quella aperta propone due preventivi con la risposta consigliata](docs/img/direttore-scelta.png)
+
+Quando una sessione chiede un permesso, leggi il comando intero e il motivo per cui si è fermata, poi approvi o neghi.
+
+![Il Direttore con un permesso: il comando che cancella una cartella, il motivo e i pulsanti Approva e Nega](docs/img/direttore-permesso.png)
+
+**Una nuova richiesta (⌘N)** parte da una frase. Volta propone il progetto dalle parole che scrivi, e la sessione nasce senza toglierti da dove sei.
+
+![La finestra Nuova richiesta: una frase scritta e il progetto proposto dal testo](docs/img/nuova-richiesta.png)
+
+**Tutti i progetti (⌘T)** stanno in una schermata sola, e ognuno dice se aspetta te.
+
+![La schermata Progetti con sei tessere, ognuna con quello che aspetta](docs/img/progetti.png)
+
+**Le schede** sono elenchi che Claude ti prepara accanto alla sessione. Segni una scelta per riga, aggiungi un commento se serve, e mandi tutto insieme.
+
+![Una scheda con diciotto foto: per ognuna la proposta di Claude, e sotto la riga scelta il suo perché](docs/img/scheda.png)
+
+**Il tema chiaro** ha le stesse parti di quello scuro.
+
+![La stessa finestra col tema chiaro](docs/img/tema-chiaro.png)
+
 ## Cosa serve
 
 - Un Mac con processore Apple (M1 o successivi). Windows e i Mac Intel per ora non hanno una versione pubblica;
