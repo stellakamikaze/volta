@@ -8,6 +8,36 @@ Volta is a fork of [Herdr](https://github.com/herdrdev/herdr-app), by Ogulcan Ce
 
 Volta is in beta and changes often: its maintainer uses it every day. The interface is in Italian.
 
+![The Volta window: on the left the projects, grouped in sections with their sessions; in the middle a Claude Code session fixing a chapter; on the right the project's to-dos](docs/img/finestra.png)
+
+## What it looks like
+
+The projects, sessions and texts in these screenshots are made up. To-dos, sections and the right-hand panel come with [Arturo](#with-arturo).
+
+**The Director (⌘J)** lines up the sessions waiting for you. You answer from there, without opening them: each question comes with its options, the recommended one first.
+
+![The Director: four sessions are waiting, and the open one offers two quotes with a recommended answer](docs/img/direttore-scelta.png)
+
+When a session asks for permission, you read the full command and why it stopped, then approve or deny.
+
+![The Director with a permission request: the command that deletes a folder, the reason, and the Approve and Deny buttons](docs/img/direttore-permesso.png)
+
+**A new request (⌘N)** starts from one sentence. Volta suggests the project from what you type, and the session starts while you stay where you are.
+
+![The new request dialog: a sentence and the project suggested from it](docs/img/nuova-richiesta.png)
+
+**All projects (⌘T)** share one screen, and each says whether it is waiting for you.
+
+![The projects screen with six tiles, each showing what it is waiting for](docs/img/progetti.png)
+
+**Lists** are prepared by Claude next to the session. You mark a choice on each row, add a comment if you need to, and send everything at once.
+
+![A list of eighteen photos: Claude's suggestion for each one, with the reason under the selected row](docs/img/scheda.png)
+
+**The light theme** has the same parts as the dark one.
+
+![The same window in the light theme](docs/img/tema-chiaro.png)
+
 ## Requirements
 
 - A Mac with Apple silicon (M1 or later). Windows and Intel Macs have no public build yet;
