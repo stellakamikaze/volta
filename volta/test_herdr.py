@@ -971,7 +971,8 @@ HZ208 titolo() di sessioni.js toglie la punteggiatura in testa a un titolo già 
 HZ209 il dialogo dei permessi (step 4 del piano dell'Orchestratore, #5501, con node): dialogoPermesso legge le due
       catture vere del 22/11 (Bash col No al 4, file nuovo col No al 3 e un'opzione su due righe), un dialogo
       vecchio più su nella storia non conta; permessoCombacia vuole lo stesso comando o lo stesso file, e un
-      dialogo Bash non risponde a una carta di file; la carta di un permesso ha Approva e Nega senza
+      dialogo Bash non risponde a una carta di file; Approva vuole permessoUguale (#8042): niente carta accorciata, a capo
+      o spazi che la carta non mostra, indirizzo che è solo l'inizio di un altro, strumento MCP; la carta di un permesso ha Approva e Nega senza
       raccomandata, nemmeno dal capo; canaleRisposta dà "permesso".
 HZ210 rispondiPermesso di dati.js (con Herdr finto): preme il numero di Yes o di No letto dallo schermo, senza
       Invio; con un altro comando nel dialogo, senza dialogo o col dialogo ancora lì dopo il tasto non preme o lo
@@ -1240,7 +1241,7 @@ HZ341 il segno di un'apertura si rinnova ogni 5 s; uno orfano ferma il clic per 
 HZ322 lo stash sulla partenza (SGOMBRA con `sessione`) non parte se un'altra sessione viva usa quella copia di
      lavoro (13/12/2026): conta la cartella di claude agents e l'ultimo cwd della trascrizione, anche in una
      sottocartella; un worktree suo, una sessione ferma o uscita di lì non contano; un elenco o una trascrizione
-     che non si legge vale come una cartella in uso; la riga resta sotto gli 8191 caratteri di cmd.exe
+     che non si legge vale come una cartella in uso, e così la sessione spostata se lì è ancora accesa (#8042); la riga resta sotto gli 8191 caratteri di cmd.exe
 HZ323 APPLICA sulla macchina di arrivo (13/12/2026, git vero): un file ignorato già presente resta com'è, un
      collegamento verso fuori non si scrive, un'impronta diversa manda tutto nello stash; MODIFICHE si ferma su un
      commit fatto dopo la lettura
@@ -1429,7 +1430,7 @@ HZ647 uno Sposta che non riesce non tocca il lavoro di un'altra sessione nella c
      repository veri: file suoi già lì fermano tutto prima di scrivere; nati mentre arriva il resto, si toglie solo ciò che
      è arrivato, senza stash. Una cartella pulita riceve il lavoro come prima.
 HZ648 uno Sposta che non riesce non ferma una copia già accesa all'arrivo (#7885), con volta_sposta.py e gli script finti: se la
-     conversazione gira già là, Sposta si ferma prima di toccare la partenza; se si accende dopo, resta accesa e la sua
+     conversazione gira già là, Sposta si ferma prima di toccare la partenza e la cartella di là (#8042); se si accende dopo, resta accesa e la sua
      trascrizione non si sostituisce (SCARICA vera). Una copia spenta all'arrivo non ferma niente.
 HZ649 una rotazione mentre Sposta prepara l'arrivo (#7885), con TROVA vera: parte la conversazione nuova, letta e preparata prima
      dello stop; prima fermava la nuova e portava quella di prima. Se cambia ogni volta Sposta rinuncia senza fermarla.
@@ -2222,7 +2223,8 @@ console.log(JSON.stringify({
   piena: nota({ ...base, testo: "  Il   pulsante è troppo piccolo ", progetto: "prova", scatto: true }),
   vuota: nota({ ...base, testo: "   ", progetto: "prova" }),
   senza: nota({ ...base, testo: "ciao", progetto: null }),
-  cartella: cartellaNota("/casa/.claude", new Date(2026, 10, 9, 9, 5, 7)),
+  cartella: cartellaNota("/casa/.claude", new Date(2026, 10, 9, 9, 5, 7), 0.5),
+  diverse: new Set(Array.from({ length: 20 }, () => cartellaNota("/c", new Date(2026, 10, 9, 9, 5, 7)))).size > 1,
   scelto: progettoNota("arturo", "ricette"), aperto: progettoNota(null, "ricette"),
 }));
 """
@@ -2261,7 +2263,9 @@ def hz14(repo: Path, casa: Path) -> str | None:
         return f"nota.json non porta testo, punto, finestra e progetto: {d}"
     if g["senza"]["dati"]["screenshot"] is not None:
         return "nota.json dichiara uno screenshot che non c'è"
-    if g["cartella"] != "/casa/.claude/data/note-finestra/2026-11-09_09-05-07":
+    if not g["diverse"]:
+        return "due note aperte nello stesso secondo hanno la stessa cartella (#8042)"
+    if g["cartella"] != "/casa/.claude/data/note-finestra/2026-11-09_09-05-07-i000":
         return f"cartella della nota sbagliata: {g['cartella']}"
     if (g["scelto"], g["aperto"]) != ("arturo", "ricette"):
         return "il progetto delle note non preferisce note_progetto al progetto aperto"
@@ -11643,8 +11647,8 @@ vivo = {"ok": True, "id": "a9", "pid": 77, "claude": "claude", "stato": "idle"}
 print(json.dumps({"grande": caso(peso=v.PACCO_MAX + 1), "bundle": caso(bundle="x" * (v.PACCO_MAX + 1)),
                   "limite": v.LIMITE_MODIFICHE <= v.PACCO_MAX * 3 // 4,
                   "sporca": caso(scarica=False),
-                  "tardi": caso(su_a=[{"ok": True, "nessuno": True}, vivo, vivo, {"ok": True, "id": "a9", "stato": "done"}]),
-                  "cieca": caso(su_a=[{"ok": True, "nessuno": True}, {"errore": "claude agents non dà l'elenco", "nonLetto": True}])}))
+                  "tardi": caso(su_a=[{"ok": True, "nessuno": True}, {"ok": True, "nessuno": True}, vivo, vivo, {"ok": True, "id": "a9", "stato": "done"}]),
+                  "cieca": caso(su_a=[{"ok": True, "nessuno": True}, {"ok": True, "nessuno": True}, {"errore": "claude agents non dà l'elenco", "nonLetto": True}])}))
 '''
 
 
@@ -12511,6 +12515,15 @@ def hz111(repo: Path, casa: Path) -> str | None:
         return "il file d'esito non c'è appena partito lo spostamento"
     if prima.get("finito") is not False:
         return f"il file d'esito dice finito prima della fine: {prima}"
+    # finché lavora non ne parte un secondo (#8042): né dal controllo prima di chiudere le schede, né se è già partito
+    time.sleep(1)
+    secondi = []
+    for in_piu, e in ((["--controlla"], env), ([], {**env, "VOLTA_SPOSTA_FIGLIO": "1", "VOLTA_SPOSTA_FINTO": json.dumps({"esito": {"id": "n2"}})})):
+        chi = ["abcd1234", "abcd1234-0000"]  # id veri: --controlla rifiuta gli altri prima di guardare
+        r = subprocess.run(argv[:5] + chi + argv[7:-2] + in_piu, capture_output=True, text=True, encoding="utf-8", timeout=30, env=e)
+        secondi.append(json.loads(r.stdout.strip().splitlines()[-1]))
+    if any(not (x.get("lavora") is True and x.get("nonLetto") is True and "non è ancora finito" in str(x.get("errore"))) for x in secondi):
+        return f"un secondo spostamento parte mentre il primo lavora: {secondi}"
     fine = None
     for _ in range(60):
         time.sleep(0.25)
@@ -12523,6 +12536,10 @@ def hz111(repo: Path, casa: Path) -> str | None:
             break
     if fine != {"id": "n1", "sessionId": "s1", "attach": ["claude", "attach", "n1"], "finito": True}:
         return f"il figlio staccato non scrive l'esito finito: {fine}"
+    r = subprocess.run(argv[:-2], capture_output=True, text=True, encoding="utf-8", timeout=30,
+                       env={**env, "VOLTA_SPOSTA_FINTO": json.dumps({"esito": {"id": "n2"}})})
+    if json.loads(r.stdout.strip().splitlines()[-1]) != {"id": "n2"}:
+        return f"finito il primo spostamento il secondo non parte: {r.stdout.strip()[-200:]}"
     rotto = casa / "sposta" / "s2.json"
     env2 = {**env, "VOLTA_SPOSTA_FINTO": json.dumps({"rompi": True})}
     subprocess.run(argv[:-1] + [str(rotto)], capture_output=True, text=True, timeout=30, env=env2)
@@ -14864,10 +14881,11 @@ const caselle = [testoCasella(box("❯ ")), testoCasella(box("❯ ciao note")),
 const perche = [percheNonEntra(box("❯ ")), percheNonEntra(box("❯ ciao")), percheNonEntra("x")];
 const vuote = [casellaVuota(box("❯ ")), casellaVuota(box("❯ ciao"))];
 const riga = rigaRisposta({ chiave: "k" }, "x".repeat(900), "scheda", "ok").scelta.length;
+const errori = [perche[1], "hc send non scrive: x"].map((e) => rigaRisposta({ chiave: "k" }, "x", "scheda", "errore", e).errore);
 // il suggerimento grigio sparisce al tasto di prova; una bozza vera resta con la x; una casella vuota non si prova
 const sugg = [eraSuggerimento(box("❯ 1 fatto, 7 scarta, 6"), box("❯ x")), eraSuggerimento(box("❯ una bozza"), box("❯ una bozzax")),
               eraSuggerimento(box("❯ "), box("❯ x")), eraSuggerimento(box("❯ x"), box("❯ xx")), eraSuggerimento(box("❯ ciao"), "niente")];
-console.log(JSON.stringify({ ok, ko, altro, niente, doppia, persa, ripresa, inViaggio, caselle, perche, vuote, riga, sugg }));
+console.log(JSON.stringify({ ok, ko, altro, niente, doppia, persa, ripresa, inViaggio, caselle, perche, vuote, riga, errori, sugg }));
 """
 
 
@@ -15083,6 +15101,8 @@ def hz160(repo: Path, casa: Path) -> str | None:
         return f"testoCasella o casellaVuota non leggono la casella: {[d['caselle'], d['vuote']]}"
     if d["perche"][0] is not None or d["perche"][1] != 'nella casella c\'è già un testo: "ciao"' or not str(d["perche"][2]).startswith("la scheda non mostra la casella"):
         return f"percheNonEntra non dice cosa blocca la risposta: {d['perche']}"
+    if d["errori"] != ["nella casella c'è già un testo", "hc send non scrive: x"]:
+        return f"la bozza della persona finisce nel registro delle risposte (#8042): {d['errori']}"
     if d["riga"] != 900:
         return f"il registro taglia ancora la scelta della checklist: {d['riga']} caratteri su 900"
     if d["sugg"] != [True, False, False, False, False]:
@@ -19278,13 +19298,38 @@ console.log(JSON.stringify({
     m.permessoCombacia(carta("Write: /tmp/x/tre.txt"), db), m.permessoCombacia(carta("Bash: ln -s ./uno.txt ./tre.txt"), df),
     m.permessoCombacia({ tipo: "scelta", domanda: "Bash: ln -s ./uno.txt ./tre.txt" }, db), m.permessoCombacia(carta("Bash: ln -s ./uno.txt ./tre.txt"), null),
     m.permessoCombacia(carta("Grep: ./tre.txt"), db),
-    m.permessoCombacia(carta("Write: /tmp/x/tre.txt"), { tipo: "Fetch", testa: ["https://e.com/tre.txt"], corpo: [], domanda: "Do you want to allow Claude to fetch this content?" })],
+    m.permessoCombacia(carta("Write: /tmp/x/tre.txt"), { tipo: "Fetch", testa: ["/tmp/x/tre.txt"], corpo: [], domanda: "Do you want to allow Claude to fetch this content?" })],
+  uguale: JSON.parse(sc.uguale).map(([domanda, tipo, testa, righe]) => m.permessoUguale(carta(domanda), m.dialogoPermesso([
+    "─".repeat(40), ` ${tipo}`, ...testa.map((r) => ` ${r}`), "╌".repeat(40), ...righe.map((r) => ` ${r}`), "╌".repeat(40),
+    " Do you want to proceed?", " ❯ 1. Yes", "   2. No", "", " Esc to cancel"].join("\n")), ["/x/p"])),
   carta: [c.opzioni, c.raccomandazione], capo: [capo.opzioni, capo.raccomandazione ?? "", capo.capoRac ?? false],
   canali: [m.canaleRisposta({ id: "p1" }, c, 1), m.canaleRisposta({ id: "p1", stato: "aspetta" }, { tipo: "scelta", blocco: true }, 1)],
   gesti: [m.gestoPermesso("Approva"), m.gestoPermesso(" Nega "), m.gestoPermesso("Approva · Nota: x"), m.gestoPermesso("")],
   tasti: [m.tastoCoda("1", c), m.tastoCoda("2", c), m.tastoCoda("enter", c)],
 }));
 """
+
+
+# (caso, si può approvare, domanda della carta, tipo, righe di testa, righe del comando) in un riquadro largo 40 (#8042)
+UGUALI = [
+    ("lo stesso comando", True, "Bash: git push origin main", "Bash command", ["Spinge"], ["git push origin main"]),
+    ("un comando mandato a capo dalla larghezza", True, "Bash: git commit -m prova --no-verify --amend", "Bash command", [],
+     ["git commit -m prova --no-verify", "--amend"]),
+    ("una parola spezzata a riga piena", True, "Bash: cat /tmp/abcdefghijklmnopqrstuvwxyz0123456789", "Bash command", [],
+     ["cat /tmp/abcdefghijklmnopqrstuvwxyz012", "3456789"]),
+    ("una carta accorciata", False, "Bash: rm -rf ./build…", "Bash command", [], ["rm -rf ./build ./src"]),
+    ("un comando che finisce coi puntini, come una carta accorciata", False, "Bash: echo ciao…", "Bash command", [], ["echo ciao…"]),
+    ("un percorso con uno spazio in meno", False, "Bash: rm -rf './a b'", "Bash command", [], ["rm -rf './ab'"]),
+    ("due spazi fra virgolette", False, "Bash: rm 'a b'", "Bash command", [], ["rm 'a  b'"]),
+    ("un a capo del comando", False, "Bash: echo fatto rm -rf src", "Bash command", [], ["echo fatto", "rm -rf src"]),
+    ("una riga vuota nel comando", False, "Bash: echo fatto rm -rf src", "Bash command", [], ["echo fatto", "", "rm -rf src"]),
+    ("due righe corte senza spazio fra loro", False, "Bash: echo ab", "Bash command", [], ["echo a", "b"]),
+    ("lo stesso file", True, "Edit: /x/p/src/a b.js", "Edit file", ["src/a b.js"], ["1 x"]),
+    ("un file con uno spazio in meno", False, "Edit: /x/p/src/a b.js", "Edit file", ["src/ab.js"], ["1 x"]),
+    ("lo stesso indirizzo", True, "WebFetch: https://e.com/a", "Fetch", ["https://e.com/a"], ["x"]),
+    ("un indirizzo più lungo", False, "WebFetch: https://e.com/a", "Fetch", ["https://e.com/a/togli"], ["x"]),
+    ("uno strumento MCP", False, "mcp__posta__manda: https://e.com/a", "Tool use", ["https://e.com/a"], ["x"]),
+]
 
 
 def hz209(repo: Path, casa: Path) -> str | None:
@@ -19295,7 +19340,8 @@ def hz209(repo: Path, casa: Path) -> str | None:
     copia = casa / "sessioni-permesso.mjs"
     copia_sessioni(repo / "shared/volta/mods/arturo", copia)
     sc = casa / "schermi.json"
-    sc.write_text(json.dumps({"bash": SCHERMO_BASH, "file": SCHERMO_FILE, "casella": SCHERMO_CASELLA}), encoding="utf-8")
+    sc.write_text(json.dumps({"bash": SCHERMO_BASH, "file": SCHERMO_FILE, "casella": SCHERMO_CASELLA,
+                              "uguale": json.dumps([[q, t, a, b] for _, _, q, t, a, b in UGUALI])}), encoding="utf-8")
     r = subprocess.run([node, "--input-type=module", "-e", PROVA_DIALOGO, "--", copia.as_uri(), str(sc)],
                        capture_output=True, text=True, encoding="utf-8", timeout=30)
     if r.returncode != 0:
@@ -19309,6 +19355,9 @@ def hz209(repo: Path, casa: Path) -> str | None:
         return f"un dialogo vecchio più su nella storia, o la casella vuota, valgono come dialogo aperto: {d['vecchio']} {d['casella']}"
     if d["combacia"] != [True, True, False, False, True, False, False, False, False, False, False, False]:
         return f"permessoCombacia sbaglia (stesso comando, accorciato, altro, prefisso, file, altro file, file su Bash, Bash su file, non permesso, senza dialogo, Grep su Bash, file su un dialogo web): {d['combacia']}"
+    storti = [nome for (nome, vero, *_), v in zip(UGUALI, d["uguale"]) if v is not vero]
+    if storti or len(d["uguale"]) != len(UGUALI):
+        return f"permessoUguale sbaglia su: {', '.join(storti)}"
     if d["carta"] != [["Approva", "Nega"], ""] or d["capo"] != [["Approva", "Nega"], "", False]:
         return f"la carta di un permesso non ha Approva e Nega, o ha una raccomandata (Invio approverebbe): {d['carta']} {d['capo']}"
     if d["canali"] != ["permesso", "dialogo"]:
@@ -19328,7 +19377,7 @@ import { inviati } from "./herdr.mjs";
 impostaDormi(async () => {});
 const attach = ["claude", "attach", "aaaa1111"];
 const s = { id: "aaaa1111", sessionId: "aaaa1111-bbbb", host: "qui", tipo: "background", attach };
-const r = await rispondiPermesso(s, { tipo: "permesso", domanda: process.env.HZ_DOMANDA }, process.env.HZ_SCELTA);
+const r = await rispondiPermesso(s, { tipo: "permesso", domanda: process.env.HZ_DOMANDA }, process.env.HZ_SCELTA, () => process.env.HZ_VALE !== "no");
 console.log(JSON.stringify({ r, tasti: inviati.filter((a) => a[0] === "keys" || a[0] === "send") }));
 """
 
@@ -19339,7 +19388,7 @@ def hz210(repo: Path, casa: Path) -> str | None:
     volta = classe_volta(mod_)
     for pezzo, perche in (('    if (canale === "permesso") return this.rispondiPermesso(s, c, testo, apri, cx, p);', "rispondiCoda non passa i permessi a rispondiPermesso"),
                           ("    if (!schedeRisposta(s)) this.premi(s, cx, true);", "senza scheda il permesso non apre la sessione"),
-                          ("      try { r = await rispondiPermesso(s, c, g); }", "volta.js non chiama rispondiPermesso di dati.js"),
+                          ("      try { r = await rispondiPermesso(s, c, g, vale); }", "volta.js non chiama rispondiPermesso di dati.js"),
                           ('      apri(r?.errore ?? "il dialogo non ha risposto");', "un tasto che non parte non riapre la sessione"),
                           ('      registraRisposta(rigaRisposta(c, testo, "permesso", r?.ok ? "ok" : "errore", r?.errore));', "la risposta a un permesso non va nel registro")):
         if pezzo not in volta:
@@ -19356,8 +19405,8 @@ def hz210(repo: Path, casa: Path) -> str | None:
     herdr = json.dumps({"terminals": [{"address": "t1", "argv": ["claude", "attach", "aaaa1111"]}], "panes": [{"terminal": "t1", "tab": "tb1"}]})
     giusto = "Bash: ln -s ./uno.txt ./tre.txt"
 
-    def premi(schermi, domanda=giusto, scelta="si", con_scheda=True):
-        env = dict(os.environ, HZ_APP=str(app), HZ_CASA=str(casa), HZ_DOMANDA=domanda, HZ_SCELTA=scelta,
+    def premi(schermi, domanda=giusto, scelta="si", con_scheda=True, vale="si"):
+        env = dict(os.environ, HZ_VALE=vale, HZ_APP=str(app), HZ_CASA=str(casa), HZ_DOMANDA=domanda, HZ_SCELTA=scelta,
                    HZ_HERDR=herdr if con_scheda else "{}", HZ_HC_READ=json.dumps({"t1": schermi}))
         r = subprocess.run([node, str(mod / "prova.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=60, env=env, cwd=str(mod))
         if r.returncode != 0:
@@ -19372,6 +19421,9 @@ def hz210(repo: Path, casa: Path) -> str | None:
         senza = premi([SCHERMO_CASELLA])
         resta = premi([SCHERMO_BASH])
         manca = premi([SCHERMO_BASH], con_scheda=False)
+        corta = premi([SCHERMO_BASH, SCHERMO_CASELLA], domanda="Bash: ln -s ./uno…")
+        corta_no = premi([SCHERMO_BASH, SCHERMO_CASELLA], domanda="Bash: ln -s ./uno…", scelta="no")
+        cambiata = premi([SCHERMO_BASH, SCHERMO_CASELLA], vale="no")
     except (RuntimeError, ValueError, OSError) as e:
         return f"rispondiPermesso non gira con Herdr finto: {e}"
     if si["r"] != {"ok": True, "tasto": 1} or si["tasti"] != [["keys", "t1", "1"]]:
@@ -19380,7 +19432,9 @@ def hz210(repo: Path, casa: Path) -> str | None:
         return f"Nega non preme il numero del No letto dallo schermo (4 su un Bash): {no}"
     if file_no["tasti"] != [["keys", "t1", "3"]]:
         return f"Nega su un file non preme il 3 del suo dialogo: {file_no}"
-    for nome, x, dice in (("un altro comando", altro, "altra cosa"), ("senza dialogo", senza, "non vedo il dialogo"), ("senza scheda", manca, "non si è aperta")):
+    if corta_no["tasti"] != [["keys", "t1", "4"]]:
+        return f"Nega su una carta accorciata non arriva: {corta_no}"
+    for nome, x, dice in (("una carta accorciata", corta, "non mostrava tutta"), ("una richiesta cambiata", cambiata, "è cambiata"), ("un altro comando", altro, "altra cosa"), ("senza dialogo", senza, "non vedo il dialogo"), ("senza scheda", manca, "non si è aperta")):
         if x["tasti"] or dice not in str(x["r"].get("errore", "")):
             return f"{nome}: rispondiPermesso preme lo stesso o non dice perché: {x}"
     if "ancora lì" not in str(resta["r"].get("errore", "")):
@@ -22335,13 +22389,15 @@ sys.path.insert(0, sys.argv[1])
 import volta_sposta as v
 v.PAUSA_PARTENZA = 0
 GI = {"top": "prova", "ramo": "main", "testa": "c1", "remoto": "c1", "principale": "prova", "worktree": False}
-def caso(vuoto=False, sgombra=None):
+def caso(vuoto=False, sgombra=None, partenza=None):
     st = {"chiamate": [], "sgombra": []}
     def finto(macchina, codice, dati, entrata=None, timeout=0):
         nome = next(n for n in ("TROVA", "LEGGI", "COMMIT", "PREPARA", "MODIFICHE", "APPLICA", "PACCO", "SCARICA",
                                 "SGOMBRA", "SEGNA") if getattr(v, n) is codice)
         st["chiamate"].append("%s@%s" % (nome, macchina))
         if nome == "TROVA":
+            if macchina != "studio" and partenza and "SEGNA@qui" in st["chiamate"]:
+                return dict(partenza)
             return {"ok": True, "nessuno": True} if macchina == "studio" else {"ok": True, "id": "abcd1234", "claude": "claude", "stato": "idle"}
         if nome == "LEGGI":
             return {"rel": "prova", "trascrizione": "t", "peso": 1, "git": dict(GI)}
@@ -22362,7 +22418,8 @@ def caso(vuoto=False, sgombra=None):
     v.riprendi_su = lambda nome, sid, cartella, titolo, *a: {"id": "n1", "attach": ["claude", "attach", "n1"]}
     r = v.sposta("qui", "studio", "abcd1234", "abcd1234-0000", "/qui/prova", "prova")
     return {"r": r, "sgombra": st["sgombra"]}
-print(json.dumps({"bene": caso(), "vuoto": caso(vuoto=True), "cambiata": caso(sgombra={"errore": "la cartella è cambiata"})}))
+print(json.dumps({"bene": caso(), "vuoto": caso(vuoto=True), "cambiata": caso(sgombra={"errore": "la cartella è cambiata"}),
+                  "accesa": caso(partenza={"ok": True, "id": "abcd1234", "pid": 7}), "muta": caso(partenza={"errore": "non risponde"})}))
 '''
 
 # SGOMBRA con l'impronta su una cartella vera: con l'impronta di MODIFICHE mette da parte, con un'altra no.
@@ -22426,6 +22483,9 @@ def hz286(repo: Path, casa: Path) -> str | None:
     c = t["cambiata"]
     if not c["r"].get("attach") or "cartella di partenza" not in (c["r"].get("avviso") or ""):
         return f"uno stash della partenza che non riesce non arriva come avviso: {c}"
+    for k in ("accesa", "muta"):
+        if t[k]["sgombra"] or not t[k]["r"].get("attach") or "restano anche nella cartella di partenza" not in (t[k]["r"].get("avviso") or ""):
+            return f"con la partenza ancora accesa, o che non si legge, lo stash le toglie i file (#8042): {t[k]}"
     if not shutil.which("git"):
         return None
     r = subprocess.run([sys.executable, "-I", "-c", PROVA_SGOMBRA_IMPRONTA, str(mod), str(casa)], capture_output=True, text=True,
@@ -22582,7 +22642,7 @@ def hz288(repo: Path, casa: Path) -> str | None:
         return f"un'eccezione dentro torna() non dà nonSiSa, o rifà torna() e riapre la sessione su DA: {to}"
     de = t["dentro"]
     if not de["r"].get("nonSiSa") or "caduto" not in (de["r"].get("errore") or "") \
-            or de["chiamate"].count("TROVA@studio") != 2 or "riprendi@qui" in de["chiamate"]:
+            or de["chiamate"].count("TROVA@studio") != 3 or "riprendi@qui" in de["chiamate"]:
         return f"un'eccezione dentro il torna() di un errore previsto non dà nonSiSa, o rifà torna(): {de}"
     return None
 
@@ -24850,8 +24910,9 @@ def caso(voci, cwd=None, testo=None):
     return [bool(r.get("messo")), restano, r.get("errore")]
 ALTRA = "9999abcd-0000-4000-8000-000000000000"
 out = {
-    "sola": caso([voce(MIA, top)]),
-    "base": caso([voce(MIA, top), voce(ALTRA, base)], [base, os.path.join(top, "sotto")]),
+    "sola": caso([voce(MIA, top, None)]),
+    "accesa": caso([voce(MIA, top)]),
+    "base": caso([voce(MIA, top, None), voce(ALTRA, base)], [base, os.path.join(top, "sotto")]),
     "nata": caso([voce(ALTRA, top)], [top, base]),
     "sparita": caso([voce(ALTRA, base)], [os.path.join(top, "non", "esiste")]),
     "uscita": caso([voce(ALTRA, base)], [top, base]),
@@ -24888,6 +24949,8 @@ def hz322(repo: Path, casa: Path) -> str | None:
                       ("ferma", "l'altra sessione non ha un processo"), ("worktree", "l'altra sessione sta in un worktree suo")):
         if g[k] != [True, False, None]:
             return f"lo stash della partenza non parte anche se {perche}: {g[k]}"
+    if g["accesa"] != [False, True, "la sessione spostata qui è ancora accesa"]:
+        return f"lo stash della partenza porta via i file alla sessione spostata, che lì è ancora accesa (#8042): {g['accesa']}"
     if g["riga"] > 8191:
         return f"SGOMBRA non sta più in una riga di cmd.exe: {g['riga']} caratteri"
     return None
@@ -25871,7 +25934,7 @@ def hz358(repo: Path, casa: Path) -> str | None:
     mod = repo / "shared/volta/mods/arturo"
     vj = (mod / "volta.js").read_text(encoding="utf-8")
     for pezzo, perche in (("      this.riagganciaDavanti(cx);\n", "nessun giro guarda la scheda in primo piano"),
-                          ("        if (!this.errore && !this.letturaErrore) this.lettaDa = t0;", "l'ora dell'ultima lettura buona non si segna")):
+                          ("        if (!this.errore && this.letturaBuona) this.lettaDa = t0;", "l'ora dell'ultima lettura buona non si segna")):
         if pezzo not in vj:
             return f"volta.js: {perche}"
     node = shutil.which("node")
@@ -26861,6 +26924,18 @@ for (const [nome, piu] of Object.entries({ fresca: { lettaDa: 0 }, vecchia: { le
   out.registro = scritti.filter((e) => e.evento === "congedo").map((e) => [e.esito, e.errore]);
 }
 {
+  // un elenco che manca, vuoto o a metà non è una lettura buona, anche se i dati di prima restano (#8042)
+  const leggi = G.f.readTextFile, v = nuova({ file: "/c/sessioni.json", entra() {}, avvisaFinite() {} });
+  const buono = JSON.stringify({ versione: 1, sessioni: [], macchine: [] });
+  out.letture = [];
+  for (const t of [buono, null, "", '{"sessioni": [', buono, buono]) {
+    G.f.readTextFile = async (f) => (f === "/c/sessioni.json" ? t : leggi(f));
+    try { await v.leggi({ ...cx, sleep: async () => {} }); } catch (e) { out.letture.push(String(e?.message ?? e)); continue; }
+    out.letture.push(v.letturaBuona);
+  }
+  G.f.readTextFile = leggi;
+}
+{
   const n = chiamate.length;
   await azioneSessione({ id: "aaaa1111" }, "stop");
   const e = await azioneSessione({ id: "aaaa1111" }, "respawn");
@@ -26893,6 +26968,8 @@ def hz424(repo: Path, casa: Path) -> str | None:
         return f"il registro della chiusura automatica che non si scrive non lascia una riga sola: {d['registro']}"
     if d["azione"] != [["azione", "qui", "stop", "aaaa1111"], "questa macchina non risponde (tempo scaduto)"]:
         return f"un gesto su una sessione senza macchina non vale per questa: {d['azione']}"
+    if d["letture"] != [True, False, False, False, True, True]:
+        return f"un elenco assente, vuoto o a metà vale come appena letto (#8042): {d['letture']}"
     vj = (repo / "shared/volta/mods/arturo/volta.js").read_text(encoding="utf-8")
     return None if "    this.lettaDa = 0;" in vj else "prima della prima lettura buona l'elenco di ieri vale come fresco"
 
@@ -28369,7 +28446,7 @@ def hz600(repo: Path, casa: Path) -> str | None:
         base = dove.as_posix()
         if d["guardate"] != [f"{base}/data/note-finestra"]:
             return f"{nome}: la barra di stato guarda {d['guardate']}, non le note in {base}"
-        if not str(d["cartella"]).startswith(f"{base}/data/note-finestra/2"):
+        if not re.fullmatch(r"\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d-[0-9a-z]{4}", str(d["cartella"]).removeprefix(f"{base}/data/note-finestra/")):
             return f"{nome}: la nota nuova va in {d['cartella']}"
         if d["note"] != 1 or d["stato"] != "risolta" or json.loads((note / "nota.json").read_text(encoding="utf-8")).get("stato") != "risolta":
             return f"{nome}: il velo legge {d['note']} note, e Risolta dice {d['stato']}"
@@ -29613,8 +29690,9 @@ lavoro(None, A=10)
 ferma = {"sessionId": A, "pid": 5, "status": "idle"}
 out["accesa"] = caso(A, ferma, arrivo=[ACCESA] * 9)
 out["muta"] = caso(A, ferma, arrivo=[{"errore": "studio non risponde"}] * 9)
-out["durante"] = caso(A, ferma, arrivo=[SPENTA] + [ACCESA] * 9, scarica={"errore": "la conversazione è già aperta qui", "accesa": True})
-out["ultimo"] = caso(A, ferma, arrivo=[SPENTA] + [ACCESA] * 9)
+out["durante"] = caso(A, ferma, arrivo=[SPENTA] * 2 + [ACCESA] * 9, scarica={"errore": "la conversazione è già aperta qui", "accesa": True})
+out["ultimo"] = caso(A, ferma, arrivo=[SPENTA] * 2 + [ACCESA] * 9)
+out["preparando"] = caso(A, ferma, arrivo=[SPENTA] + [ACCESA] * 9)
 out["spenta"] = caso(A, ferma, arrivo=[SPENTA] * 9)
 out["mai"] = caso(A, ferma)
 # SCARICA vera: con la copia accesa la trascrizione di là resta quella
@@ -29631,7 +29709,32 @@ def scarica(*voci):
     elenco(*voci)
     r = vero(v.SCARICA, {"sid": A, "progetti": dest, "t": 20}, ENTRATA=base64.b64encode(buf.getvalue()).decode())
     return [r.get("byte"), r.get("accesa"), open(os.path.join(dest, A + ".jsonl")).read(), len(os.listdir(dest))]
+def rovinato(fai):
+    global buf
+    prima, buf = buf, io.BytesIO()
+    fai(buf)
+    os.makedirs(os.path.join(dest, A), exist_ok=True)
+    for f in os.listdir(dest):
+        if f != A:
+            os.remove(os.path.join(dest, f))
+    open(os.path.join(dest, A + ".jsonl"), "w").write("vecchia")
+    r = vero(v.SCARICA, {"sid": A, "progetti": dest}, ENTRATA=base64.b64encode(buf.getvalue()).decode())
+    buf = prima
+    return [bool(r.get("errore")), open(os.path.join(dest, A + ".jsonl")).read(), sorted(os.listdir(dest)) == [A, A + ".jsonl"]]
+def con_link(b):
+    with tarfile.open(fileobj=b, mode="w:gz") as t:
+        i = tarfile.TarInfo(A + ".jsonl"); i.size = 5; t.addfile(i, io.BytesIO(b"nuova"))
+        i = tarfile.TarInfo(A + "/link"); i.type = tarfile.SYMTYPE; i.linkname = "x"; t.addfile(i)
+def tagliato(b):
+    q = io.BytesIO()
+    with tarfile.open(fileobj=q, mode="w:gz") as t:
+        i = tarfile.TarInfo(A + ".jsonl"); i.size = 200000; t.addfile(i, io.BytesIO(os.urandom(200000)))
+    b.write(q.getvalue()[:90000])
+def senza(b):
+    with tarfile.open(fileobj=b, mode="w:gz") as t:
+        i = tarfile.TarInfo(A); i.type = tarfile.DIRTYPE; t.addfile(i)
 out["scarica"] = [scarica({"sessionId": A, "pid": 5}), scarica({"sessionId": A}), scarica({"sessionId": B, "pid": 5})]
+out["rovinati"] = [rovinato(con_link), rovinato(tagliato), rovinato(senza)]
 '''
 
 
@@ -29641,11 +29744,15 @@ def hz648(repo: Path, casa: Path) -> str | None:
     if d is None:
         return motivo
     for k, x in d.items():
-        if k != "scarica" and "stop@studio" in x["chiamate"]:
+        if k not in ("scarica", "rovinati") and "stop@studio" in x["chiamate"]:
             return f"uno Sposta fallito ferma la copia che era già accesa all'arrivo ({k}): {x}"
     for k, perche in (("accesa", "con la conversazione già aperta all'arrivo"), ("muta", "senza sapere se all'arrivo è già aperta")):
         if not d[k]["r"].get("errore") or "stop@qui" in d[k]["chiamate"] or any(c.startswith("SCARICA") for c in d[k]["chiamate"]):
             return f"{perche} Sposta ferma la partenza, o sostituisce la conversazione: {d[k]}"
+        if any(c.startswith("PREPARA") for c in d[k]["chiamate"]):
+            return f"{perche} Sposta cambia lo stesso la cartella dove lavora (#8042): {d[k]}"
+    if not d["preparando"]["r"].get("errore") or "stop@qui" in d["preparando"]["chiamate"]:
+        return f"una copia accesa all'arrivo durante la preparazione non ferma Sposta: {d['preparando']}"
     if "già aperta" not in d["accesa"]["r"]["errore"]:
         return f"l'errore non dice che la conversazione è già aperta all'arrivo: {d['accesa']['r']}"
     x = d["durante"]
@@ -29659,6 +29766,8 @@ def hz648(repo: Path, casa: Path) -> str | None:
             return f"con la copia d'arrivo spenta, o mai stata lì, Sposta non passa più ({k}): {d[k]}"
     if d["scarica"] != [[None, True, "vecchia", 1], [5, None, "nuova", 2], [5, None, "nuova", 2]]:
         return f"SCARICA sostituisce la trascrizione di una copia accesa, o si ferma su una spenta: {d['scarica']}"
+    if d["rovinati"] != [[True, "vecchia", True]] * 3:
+        return f"un pacco rifiutato, tagliato o vuoto toglie di mezzo la conversazione che c'era (#8042): {d['rovinati']}"
     return None
 
 
@@ -33875,7 +33984,10 @@ VELENI = [
     ('HZ345', 'shared/volta/mods/arturo/menu.js', '        if (this.scelta && e.key !== "escape") return;\n', ''),
     ('HZ285', 'shared/volta/mods/arturo/spostamento.js', 'dal + dormiti, Date.now(), nomeMacchina(macchina)', 'dal, Date.now(), nomeMacchina(macchina)'),
     ('HZ285', 'shared/volta/mods/arturo/spostamento.js', 'let dormiti = Number(v.dormiti) || 0,', 'let dormiti = 0,'),
-    ('HZ286', 'shared/volta/mods/arturo/volta_sposta.py', '    if mod and not mod.get("vuoto"):\n', '    if False:\n'),
+    ('HZ286', 'shared/volta/mods/arturo/volta_sposta.py', '    elif mod and not mod.get("vuoto"):\n', '    elif False:\n'),
+    ('HZ111', 'shared/volta/mods/arturo/volta_sposta.py', '                mio = False\n', '                pass\n'),
+    ('HZ111', 'shared/volta/mods/arturo/volta_sposta.py', '        ora = turno(resto[0], resto[3], resto[2]) if mio else IN_CORSO', '        ora = turno(resto[0], resto[3], resto[2])'),
+    ('HZ111', 'shared/volta/mods/arturo/volta_sposta.py', '            if not mio:\n                esito = IN_CORSO', '            if False:\n                esito = IN_CORSO'),
     ('HZ286', 'shared/volta/mods/arturo/volta_sposta.py', 'if a.get("impronta") and impronta(top, voci) != a["impronta"]:', 'if False:'),
     ('HZ287', 'shared/volta/mods/arturo/codasposta.js', '      if (this.faccio[k]) continue;\n', ''),
     ('HZ287', 'shared/volta/mods/arturo/volta.js', '(this.faccio[k] = "allinea")', '"allinea"'),
@@ -34057,6 +34169,15 @@ VELENI = [
     ("HZ209", "shared/volta/mods/arturo/coda-logica.js", "  const no = opzioni.find((o) => /^No\\b/.test(o.testo))?.n ?? null;", "  const no = opzioni[1]?.n ?? null;"),
     ("HZ209", "shared/volta/mods/arturo/coda-logica.js", "    return corto ? cmd.startsWith(arg) : cmd === arg;", "    return cmd.startsWith(arg);"),
     ("HZ209", "shared/volta/mods/arturo/coda-logica.js", "  if (/^Bash\\b/.test(d.tipo)) return false;\n", ""),
+    ("HZ209", "shared/volta/mods/arturo/coda-logica.js", "  if (/…$/.test(arg)) return false;\n", ""),
+    ("HZ209", "shared/volta/mods/arturo/coda-logica.js", '  if (tool === "Bash") return comandoVisto(arg, d.righe ?? [], d.larga ?? 0);', '  if (tool === "Bash") return true;'),
+    ("HZ209", "shared/volta/mods/arturo/coda-logica.js", '        if (prima + 1 + t.split(" ")[0].length <= larga - 2) return false;\n', ""),
+    ("HZ209", "shared/volta/mods/arturo/coda-logica.js", "      } else if (prima < larga - 4) return false;", "      }"),
+    ("HZ209", "shared/volta/mods/arturo/coda-logica.js", "stessoFile(arg, rr.slice(i, i + n).join(fra), cartelle, true)", "stessoFile(arg, rr.slice(i, i + n).join(fra), cartelle)"),
+    ("HZ209", "shared/volta/mods/arturo/coda-logica.js", '(r) => r === arg || r.includes(`"${arg}"`)', "(r) => r.includes(arg)"),
+    ("HZ209", "shared/volta/mods/arturo/coda-logica.js", 'return tool === "WebFetch" && /^Fetch', 'return tool !== "Bash" && /^(Tool use|Fetch)'),
+    ("HZ210", "shared/volta/mods/arturo/risposte.js", '  if (scelta === "si" && !permessoUguale(c, d, cartelle)) return { errore: "la carta non mostrava tutta la richiesta: leggila e approva lì" };\n', ""),
+    ("HZ210", "shared/volta/mods/arturo/risposte.js", '  if (!vale()) return { errore: "intanto la richiesta è cambiata: guarda tu" };\n', ""),
     ("HZ209", "shared/volta/mods/arturo/coda-logica.js", '    if (!/\\b(file|notebook)\\b/i.test(d.tipo)) return false;\n', ""),
     ("HZ209", "shared/volta/mods/arturo/coda-logica.js", '      ...(permesso ? { raccomandazione: "" } : {}), origine: "sessione",', '      origine: "sessione",'),
     ("HZ209", "shared/volta/mods/arturo/coda-logica.js", '      ...(rac && c.tipo !== "permesso" ? { raccomandazione: rac, capoRac: true } : {}),', '      ...(rac ? { raccomandazione: rac, capoRac: true } : {}),'),
@@ -34194,6 +34315,8 @@ VELENI = [
     ('HZ424', 'shared/volta/mods/arturo/congedo.js', 'if (errore !== this.autoErrore) registra(', 'registra('),
     ('HZ424', 'shared/volta/mods/arturo/dati.js', '"azione", s.host ?? "qui", verbo', '"azione", s.host, verbo'),
     ('HZ424', 'shared/volta/mods/arturo/volta.js', '    this.lettaDa = 0;', '    this.lettaDa = undefined;'),
+    ('HZ424', 'shared/volta/mods/arturo/volta.js', '    this.letturaBuona = false;', '    this.letturaBuona = true;'),
+    ('HZ424', 'shared/volta/mods/arturo/volta.js', '      this.letturaBuona = Boolean(testo);', '      this.letturaBuona = true;'),
     ('HZ420', 'shared/volta/mods/arturo/volta.js', 'const avanti = () => { if (!resta) scopriScheda(); };', 'const avanti = () => {};'),
     ('HZ420', 'shared/volta/mods/arturo/volta.js', 'const avanti = () => { if (!resta) scopriScheda(); };', 'const avanti = () => scopriScheda();'),
     ('HZ420', 'shared/volta/mods/arturo/volta.js', '=== "string") { avanti(); mostra(', '=== "string") { mostra('),
@@ -35523,6 +35646,9 @@ VELENI = [
     ("HZ12", "shared/volta/mods/arturo/menu.js", "if (ok && v.parte && progetto)", "if (v.parte && progetto)"),
     ("HZ67", "shared/volta/mods/arturo/comandi.js", 'return { verbo: "lavora-todo",', 'return { verbo: "compito",'),
     ("HZ14", "shared/volta/mods/arturo/nota.js", "if (!t) return null;", ""),
+    ("HZ14", "shared/volta/mods/arturo/nota.js", "caso = Math.random()", "caso = 0.5"),
+    ("HZ600", "shared/volta/mods/arturo/nota.js", '${quando}-${Math.floor(caso * 36 ** 4).toString(36).padStart(4, "0")}', "${quando}"),
+    ("HZ160", "shared/volta/mods/arturo/coda-logica.js", "{ errore: senzaBozza(errore).slice(0, 160) }", "{ errore: String(errore).slice(0, 160) }"),
     ("HZ14", "shared/volta/mods/arturo/nota.js", '"--chi", "io"', '"--chi", "tu"'),
     ("HZ13", "shared/volta/arturo-app.sh", 'python3 - "$plist" "$copia/arturo-app.sh"', 'python3 - "$plist" "$qui/arturo-app.sh"'),
     ("HZ13", "shared/volta/arturo-app.sh", '-c "Set :CFBundleIdentifier $ID"', '-c "Set :CFBundleIdentifier dev.herdr.app"'),
@@ -36113,8 +36239,9 @@ VELENI = [
     ('HZ322', 'shared/volta/mods/arturo/volta_sposta.py', 'for c in (s.get("cwd"), ultimo):', 'for c in (ultimo,):'),
     ('HZ322', 'shared/volta/mods/arturo/volta_sposta.py', 'if rc != 0 or vero(suo) == qui:', 'if True:'),
     ('HZ322', 'shared/volta/mods/arturo/volta_sposta.py', '            while not os.path.isdir(p):\n                p = os.path.dirname(p)\n', '            if not os.path.isdir(p):\n                continue\n'),
-    ('HZ322', 'shared/volta/mods/arturo/volta_sposta.py', 'if not s.get("pid") or s.get("sessionId") == mia:', 'if s.get("sessionId") == mia:'),
-    ('HZ322', 'shared/volta/mods/arturo/volta_sposta.py', 'if not s.get("pid") or s.get("sessionId") == mia:', 'if not s.get("pid"):'),
+    ('HZ322', 'shared/volta/mods/arturo/volta_sposta.py', '        if not s.get("pid"):\n            continue\n', ''),
+    ('HZ322', 'shared/volta/mods/arturo/volta_sposta.py', '            return "la sessione spostata qui è ancora accesa"\n', '            continue\n'),
+    ('HZ286', 'shared/volta/mods/arturo/volta_sposta.py', '    if mod and not mod.get("vuoto") and accesa:\n', '    if False:\n'),
     ('HZ322', 'shared/volta/mods/arturo/volta_sposta.py', '        if not ultimo:\n            return "non so se', '        if False:\n            return "non so se'),
     ('HZ322', 'shared/volta/mods/arturo/volta_sposta.py', '    if vive is None:\n        return "non so se', '    if vive is None:\n        return None\n        return "non so se'),
     ('HZ322', 'shared/volta/mods/arturo/volta_sposta.py', '        pezzo *= 4\n', '        return None\n'),
@@ -36167,9 +36294,14 @@ VELENI += [  # macchine
     ("HZ647", "shared/volta/mods/arturo/volta_sposta.py", "    if messi and d is not None and not set(d + n) - set(dati.get(\"voci\") or []):", "    if True:"),
     ("HZ647", "shared/volta/mods/arturo/volta_sposta.py", 'gb(top, "apply", "-R", "--index", "--binary", "--whitespace=nowarn", entrata=diff, t=300) if diff else', ''),
     ("HZ647", "shared/volta/mods/arturo/volta_sposta.py", "    for p in messi:\n        try:", "    for p in []:\n        try:"),
-    ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", '        if la.get("errore") or la.get("pid"):\n            return {"errore": "%s; resta su', '        if la.get("errore"):\n            return {"errore": "%s; resta su'),
-    ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", '        if la.get("errore") or la.get("pid"):\n            return {"errore": "%s; resta su', '        if la.get("pid"):\n            return {"errore": "%s; resta su'),
-    ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", '        if la.get("errore") or la.get("pid"):\n            return {"errore": "%s; resta su', '        if la.get("errore") or la.get("id"):\n            return {"errore": "%s; resta su'),
+    ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", '    if la.get("pid"):\n        return {"errore": "su %s questa', '    if False:\n        return {"errore": "su %s questa'),
+    ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", '    if la.get("errore"):\n        return {"errore": "non so se su', '    if False:\n        return {"errore": "non so se su'),
+    ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", '    if la.get("pid"):\n        return {"errore": "su %s questa', '    if la.get("id"):\n        return {"errore": "su %s questa'),
+    ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", '            return occupato\n        pronto = prepara(da, a, letto)', '            pass\n        pronto = prepara(da, a, letto)'),
+    ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", '            return occupato\n        # Preparare', '            pass\n        # Preparare'),
+    ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", '        t.extractall(prova)\n', '        t.extractall(dest)\n'),
+    ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", 'prova = tempfile.mkdtemp(prefix=".volta-", dir=dest)\n', 'prova = tempfile.mkdtemp(prefix=".volta-", dir=dest)\nos.rename(os.path.join(dest, sid + ".jsonl"), os.path.join(dest, "via"))\n'),
+    ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", '        esci(errore="nel pacco manca la conversazione")\n', '        pass\n'),
     ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", '    if nata.get("accesa"):\n', '    if False:\n'),
     ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", 'if any(s.get("pid") and s.get("sessionId") == sid for s in', 'if any(s.get("sessionId") == sid for s in'),
     ("HZ648", "shared/volta/mods/arturo/volta_sposta.py", 'if any(s.get("pid") and s.get("sessionId") == sid for s in', 'if any(s.get("pid") for s in'),
@@ -36194,7 +36326,7 @@ VELENI += [  # permessi
     ('HZ661', 'shared/volta/mods/arturo/coda-logica.js', '  return cc.some((x) => x.split("/").slice(0, su ? -su : undefined).join("/") === base);', '  return true;'),
     ('HZ661', 'shared/volta/mods/arturo/coda-logica.js', '  if (!cc.length) return resto.includes("/");', '  if (!cc.length) return true;'),
     ('HZ661', 'shared/volta/mods/arturo/coda-logica.js', '  if (v.includes("…")) {', '  if (false) {'),
-    ('HZ661', 'shared/volta/mods/arturo/coda-logica.js', '[1, 2, 3, 4].some((n) =>', '[1].some((n) =>'),
+    ('HZ661', 'shared/volta/mods/arturo/coda-logica.js', '[1, 2, 3, 4].some((n) => i + n <= rr.length && stessoFile(', '[1].some((n) => i + n <= rr.length && stessoFile('),
     ('HZ661', 'shared/volta/mods/arturo/risposte.js', '  const cartelle = [s.lavoraIn, s.cartella];', '  const cartelle = [s.cartella];'),
     ('HZ662', 'shared/volta/mods/arturo/giudice.js', '    if (riga && canale === "permesso") {', '    if (false) {'),
     ('HZ663', 'shared/volta/mods/arturo/aggancio.js', '(s.questa || s.host)) out[', 's.questa) out['),

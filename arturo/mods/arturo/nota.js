@@ -5,12 +5,14 @@
 
 const due = (n) => String(n).padStart(2, "0");
 
-// La cartella di una nota: <cartella di Claude>/data/note-finestra/AAAA-MM-GG_HH-MM-SS. `claude` è casaClaude() di
+// La cartella di una nota: <cartella di Claude>/data/note-finestra/AAAA-MM-GG_HH-MM-SS-<quattro lettere o cifre>. In fondo
+// il caso (#8042): due note aperte nello stesso secondo, anche su due macchine, avevano lo stesso nome, e il giro delle note
+// ne faceva una sola. Le note di prima senza la coda valgono come le altre. `claude` è casaClaude() di
 // config.js (#6913): con CLAUDE_CONFIG_DIR le note stanno lì, come per volta_note.py e per arturo note.
 export const cartellaNote = (claude) => `${claude}/data/note-finestra`;
-export function cartellaNota(claude, d = new Date()) {
+export function cartellaNota(claude, d = new Date(), caso = Math.random()) {
   const quando = `${d.getFullYear()}-${due(d.getMonth() + 1)}-${due(d.getDate())}_${due(d.getHours())}-${due(d.getMinutes())}-${due(d.getSeconds())}`;
-  return `${cartellaNote(claude)}/${quando}`;
+  return `${cartellaNote(claude)}/${quando}-${Math.floor(caso * 36 ** 4).toString(36).padStart(4, "0")}`;
 }
 
 // La cartella di un velo chiuso senza nota (Esc, annulla, o solo una risposta a una nota esistente): apriNota()

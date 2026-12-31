@@ -365,11 +365,13 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (se manca, `volta.js` la apre col clic di sempre, anche su un'altra macchina), legge lo schermo fino a 15 s,
   legge il dialogo con `dialogoPermesso` di `coda-logica.js` e controlla con `permessoCombacia` che chieda la
   stessa cosa della carta: lo stesso comando Bash (senza spazi, o il suo inizio se la carta è accorciata con
-  "…"), lo stesso file col suo percorso (`stessoFile`, #7885: il dialogo lo scrive dalla cartella della sessione e può
+  "…"; per Approva non basta, vedi sotto), lo stesso file col suo percorso (`stessoFile`, #7885: il dialogo lo scrive dalla cartella della sessione e può
   tagliarne l'inizio; il solo nome non basta). La carta davanti alla persona viaggia nel comando con la sua
   impronta (`improntaCarta`): se la sessione intanto chiede un'altra cosa, la risposta non parte. Poi preme il numero di Yes o di No letto dallo schermo e rilegge: il dialogo deve
   essere sparito. Ogni dubbio non preme niente: la sessione si apre e la carta torna. Una nota su un permesso
-  apre la sessione. Sulla riga di una sessione "Scrivi · N" manda un testo alla sessione (stessi canali della
+  apre la sessione. Approva chiede di più (#8042, `permessoUguale`): la carta deve aver mostrato tutta la richiesta. Una
+  carta accorciata, un comando su più righe o con spazi diversi, uno strumento MCP si approvano nella loro scheda, che si
+  apre. Subito prima del tasto la richiesta della sessione dev'essere ancora quella della carta. Sulla riga di una sessione "Scrivi · N" manda un testo alla sessione (stessi canali della
   Coda; `scriviA` rifiuta una sessione che lavora in background senza scheda qui, perché `rispondi` la
   fermerebbe, e una macchina che non risponde) e "Menu · M" apre il menu del tasto destro. In testa lo stato
   delle macchine (`statoMacchine`, in shared `arturo.orchestra.macchine`): questa prima, chi non risponde e da
@@ -848,6 +850,8 @@ Volta ha già più funzioni di quante la persona ne usi (revisione del 22/11/202
 - **Potatura mensile.** Il primo lunedì del mese: `python3 arturo/mods/arturo/volta_registro.py riassunto
   --ore 720 --tutte` (30 giorni, tutte le macchine). Una funzione con zero eventi in 30 giorni si spegne di
   serie nel commit della potatura, e la sua voce passa da questo file a una riga sola, "spenta il <data>".
+  Il registro tiene 35 giorni (`TENUTA`, #8042). Fino al 31/12/2026 ne teneva 14: il 4/1/2027 non ci sono ancora 30 giorni
+  da leggere, e zero eventi non vuol dire che nessuno la usa. La prima potatura è quella dell'1/2/2027.
   Una funzione con la data di revisione scaduta e nessun evento si pota allo stesso modo. Nella scheda del
   progetto restano solo i gotcha delle funzioni accese.
 - **Una promessa non si divide fra finestre del mod (#6392, 26/12/2026).** Barra, testata e dialoghi hanno gli stessi moduli, quindi le stesse
@@ -1002,7 +1006,8 @@ che tocca uno di questi script.
   ruotano a ogni `volta_mod.py controlla`: oltre 1 MB la copia va in `<nome>.1.log`, fino a `.3`, e il file
   si svuota sul posto, perché launchd lo tiene aperto in coda.
 - Ogni riga del registro (`volta_registro.py`) porta `livello`: debug, info, avviso, errore. Senza, viene
-  dall'esito (ok è info, ripiego è avviso, il resto è errore). `riassunto --livello avviso` tiene avvisi ed
+  dall'esito (ok è info, ripiego è avviso, il resto è errore). La bozza che la persona ha nella casella sta nell'avviso a
+  schermo, mai nei registri (`BOZZA` qui, `senzaBozza` in `coda-logica.js`, #8042). `riassunto --livello avviso` tiene avvisi ed
   errori, anche sulle altre macchine con `--tutte`.
 - Il giro di `volta.js` scrive "giro exec" (quanto ha aspettato `volta_sonda.py volta`) e "giro lettura"
   (quanto la lettura di `sessioni.json`), a livello debug, prima del "giro" (D3, 24/11/2026). Se exec non
@@ -1257,8 +1262,9 @@ I tre file stanno in `volta/beta/`. Nel repository dei tester stanno alla radice
 - **`installa.sh`, nell'ordine.** Controlla i prerequisiti e li dice tutti insieme, ognuno col rimedio: Mac
   con processore Apple, strumenti da riga di comando, `python3`, `gh` con l'accesso, accesso al repository,
   Claude Code, plugin Arturo 0.2.20 o successivo con `~/.claude/arturo/radice`. Con un prerequisito rosso
-  non scrive niente. Poi clona il repository con l'accesso di `gh`, scrive le voci di `arturo.json` che
-  mancano, scarica l'app con `volta_mod.py specchio`, controlla la firma, mette `~/Applications/Volta.app`,
+  non scrive niente. Poi clona il repository con l'accesso di `gh` al tag `volta-mod-<N>` più alto e ne controlla la
+  firma con le chiavi scritte nell'installatore (`FIRMATARI_VOLTA`, come `volta/install.sh`; #8042, banco VB09), prima
+  di eseguire un file del clone. Scrive le voci di `arturo.json` che mancano, scarica l'app con `volta_mod.py specchio`, controlla la firma, mette `~/Applications/Volta.app`,
   installa il core di Herdr se manca, lancia `arturo/installa-herdr.sh` in modo plugin, accende il controllo
   orario (`attiva` e `controlla --forza`), mette `volta-beta` e apre Volta.
 - **Voci di `arturo.json`, solo se mancano:** `ripresa: "spenta"`, `compito_modello: "spento"`,
@@ -1280,9 +1286,10 @@ I tre file stanno in `volta/beta/`. Nel repository dei tester stanno alla radice
   `disinstalla [--si]` lancia `disinstalla.sh`.
 - **`disinstalla.sh`.** Senza `--si` chiede conferma, e senza terminale non toglie niente. Toglie app,
   ricevute degli aggiornamenti, controllo orario, `~/.cache/volta`, registro e collegamenti (`herdr-app`
-  solo se porta a Volta). Sposta `~/.config/herdr-app` in `~/.config/herdr-app.tolta-<data>`. Lascia Claude
+  solo se porta a Volta). Accanto all'app toglie solo i nomi che scrive Volta (`.new`, `.new.json`, `.old`, `.installa`,
+  `.scarico`, tutti `.noindex`): un `Volta.app.zip` o `.backup` resta (#8042). Sposta `~/.config/herdr-app` in `~/.config/herdr-app.tolta-<data>`. Lascia Claude
   Code, Arturo e il core.
-- **Variabili del banco:** `VOLTA_BETA_SORGENTE` (indirizzo git al posto di GitHub), `VOLTA_BETA_SISTEMA`,
+- **Variabili del banco:** `VOLTA_BETA_SORGENTE` (indirizzo git al posto di GitHub), `VOLTA_BETA_FIRMATARI`, `VOLTA_BETA_SISTEMA`,
   `VOLTA_BETA_NON_APRIRE=1`, più `VOLTA_AGENTE_PROVA` di `volta_mod.py`.
 
 - **Guida e README dei tester** (`volta/beta/GUIDA.md`, `volta/beta/README.md`, 21/11/2026): prerequisiti,
@@ -1293,7 +1300,7 @@ I tre file stanno in `volta/beta/`. Nel repository dei tester stanno alla radice
   riavvio notturno sono quelle delle costanti; nessun nome interno. Chi cambia un comando, un tasto o una
   costante aggiorna anche la guida, altrimenti VB06 esce rosso.
 
-Banco: `python3 volta/test-volta-beta.py` (VB01-VB06, anche con `--avvelena`): casa finta, `gh`, `codesign`,
+Banco: `python3 volta/test-volta-beta.py` (VB01-VB09, anche con `--avvelena`): casa finta, `gh`, `codesign`,
 `curl` e `open` finti, il repository dei tester in una cartella git locale. Solo sul Mac. Sonda dal vero del
 20/11/2026 sul Mac fisso: i prerequisiti passano tutti e l'installatore si ferma sull'accesso a un
 repository che non esiste, senza scrivere niente. La prova intera è quella su utente pulito.

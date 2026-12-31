@@ -76,13 +76,16 @@ def rg01(mod: Path, tmp: Path) -> str | None:
         {"evento": "giro", "esito": "tetto", "errore": "prima riga\nseconda riga", "ms": -5},
         {"evento": "apri", "sid": "ab;rm -rf /x" + "9" * 30, "terminale": "atelier/t13", "progetto": "volta"},
         {"evento": "", "ms": 3}, {"ms": 3},
-        {"evento": "direttore", "azione": "pulsante", "gesto": "opzione 1", "tipo": "permesso", "testo": "risposta della persona"})) + "\nnon json\n"
+        {"evento": "direttore", "azione": "pulsante", "gesto": "opzione 1", "tipo": "permesso", "testo": "risposta della persona"},
+        {"evento": "risposta", "esito": "errore", "errore": "Scrivi tu: nella casella c'è già un testo: \"cara Ada, il \"no\" di ieri\""})) + "\nnon json\n"
     rc, out = cli(mod, reg, "scrivi", stdin=testo)
-    if rc != 0 or json.loads(out).get("scritte") != 4:
+    if rc != 0 or json.loads(out).get("scritte") != 5:
         return f"scrivi: rc {rc}, {out.strip()[:120]}"
     r = righe(reg)
     if any("prompt" in x for x in r):
         return "un campo non ammesso (prompt) entra nel registro"
+    if r[4].get("errore") != "Scrivi tu: nella casella c'è già un testo":
+        return f"la bozza della persona entra nel registro (#8042): {r[4].get('errore')}"
     if r[1].get("errore") != "prima riga" or "ms" in r[1]:
         return f"errore non alla prima riga o durata negativa tenuta: {r[1]}"
     if r[2].get("sid") != "abrm-rfx9999":
@@ -118,7 +121,8 @@ def rg03(mod: Path, tmp: Path) -> str | None:
     reg = tmp / "reg"
     reg.mkdir()
     giorno = lambda d: time.strftime("%Y-%m-%d", time.localtime(time.time() - d * 86400))  # noqa: E731
-    vecchio, recente = reg / f"eventi-{giorno(20)}.jsonl", reg / f"eventi-{giorno(3)}.jsonl"
+    # 31 giorni restano: la potatura del mese ne legge 30 (#8042)
+    vecchio, recente = reg / f"eventi-{giorno(40)}.jsonl", reg / f"eventi-{giorno(31)}.jsonl"
     vecchio.write_text("{}\n", encoding="utf-8")
     recente.write_text("{}\n", encoding="utf-8")
     rc, out = cli(mod, reg, "scrivi", stdin=json.dumps({"evento": "giro"}))
@@ -457,7 +461,9 @@ VELENI = [
     ("RG01", R, "        if v is None or isinstance(v, (dict, list)):\n", "        if False:\n"),
     ("RG01", R, "    for k, n in CAMPI.items():", "    for k, n in {**CAMPI, **{x: 999 for x in d}}.items():"),
     ("RG01", R, '"servizio": 20,\n         "terminale": 40, "progetto": 40, "livello": 8,', '"servizio": 20,\n         "livello": 8,'),
-    ("RG01", R, '            v = (v.strip().splitlines() or [""])[0]', "            pass"),
+    ("RG01", R, '            v = BOZZA.sub(r"\\1", (v.strip().splitlines() or [""])[0])', "            pass"),
+    ("RG01", R, 'BOZZA.sub(r"\\1", (v.strip().splitlines() or [""])[0])', '(v.strip().splitlines() or [""])[0]'),
+    ("RG03", R, "TENUTA = 35", "TENUTA = 14"),
     ("RG02", R, '        r["ora"] = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(quando / 1000))', "        pass"),
     ("RG03", R, "        if not f.exists():\n            togli_vecchi(c, adesso)", "        if False:\n            togli_vecchi(c, adesso)"),
     ("RG04", R, "    return s[min(len(s) - 1, max(0, math.ceil(q * len(s)) - 1))] if s else 0", "    return s[min(len(s) - 1, int(q * len(s)))] if s else 0"),

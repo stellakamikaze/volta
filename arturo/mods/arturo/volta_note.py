@@ -1,6 +1,6 @@
 """Volta: le note sulla finestra uguali su tutte le macchine di Herdr (12/11/2026).
 
-Una nota (⌘⇧N) è una cartella ~/.claude/data/note-finestra/<data-ora>/ con nota.json e finestra.png, sulla
+Una nota (⌘⇧N) è una cartella ~/.claude/data/note-finestra/<data-ora>-<caso>/ con nota.json e finestra.png, sulla
 macchina dove nasce. Questo script la porta sulle altre macchine di `hc machine ls` e riporta qui le loro:
 così Claude la trova con `arturo note` dovunque lavori, e la finestra di ogni macchina la mostra.
 

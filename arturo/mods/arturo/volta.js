@@ -658,6 +658,7 @@ export class Volta {
     // Un file a metà (JSON rotto) resta muto: la sonda lo riscrive fra poco. Un errore di lettura (permesso,
     // disco) va nel registro, una riga per errore nuovo (#7023 S7); in entrambi resta l'ultima lettura buona.
     let testo = null;
+    this.letturaBuona = false;  // vero solo con un elenco intero, anche uguale a prima: lettaDa dipende da qui (#8042)
     try {
       testo = await readTextFile(this.file);
       if (this.letturaErrore) this.letturaErrore = null;
@@ -676,6 +677,7 @@ export class Volta {
         this.testoLetto = testo;
         this.lettoIl = Date.now();
       }
+      this.letturaBuona = Boolean(testo);
     } catch { /* un file a metà: resta l'ultima lettura buona */ }
     // un file di una versione che questo mod non conosce (una sonda più nuova del mod, #5584): si legge lo
     // stesso, e il registro lo dice una volta
@@ -956,7 +958,7 @@ export class Volta {
         if (this.giroN === giro) this.inCorso = false;
         await this.leggiSenzaFermarsi(cx);
         // quando è partita l'ultima lettura buona (riagganciaDavanti, e DATI_VECCHI_MS di congedo.js)
-        if (!this.errore && !this.letturaErrore) this.lettaDa = t0;
+        if (!this.errore && this.letturaBuona) this.lettaDa = t0;
         registra("giro lettura", { ms: Date.now() - t1, livello: "debug" });
       } finally {
         if (this.giroN === giro) this.inCorso = false;

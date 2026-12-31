@@ -30,7 +30,7 @@ I passi, in quest'ordine:
      senza macchina. Prima ferma su A una copia partita in ritardo; se su A non si legge o la copia non si
      ferma, non la riprende su DA e risponde con `nonSiSa`, per non tenerla viva su due macchine (rev-5/12 n.20).
   6. segna le due copie e guarda che su DA la copia ferma non abbia un processo: una riaccesa da un aggancio
-     aperto altrove si ferma di nuovo (spegni_partenza, #5875). Le modifiche portate su A, su DA vanno nello
+     aperto altrove si ferma di nuovo (spegni_partenza, #5875). Se resta accesa, la cartella non si tocca (#8042). Le modifiche portate su A, su DA vanno nello
      stash "volta-sposta-<sessionId>-partenza" (12/12/2026): la cartella torna pulita per il ritorno, e un
      avviso dice il nome dello stash.
 Su DA la trascrizione resta com'è. Mai claude rm.
@@ -39,12 +39,14 @@ Prima del passo 1 e prima del 3 guarda se la sessione lavora o aspetta un permes
 il git (il turno può aver fatto un commit) e su A la conversazione riparte con MESSAGGIO, che dice cosa è
 cambiato e chiede l'handoff prima di riprendere il lavoro. Una macchina che non dice lo stato della sessione
 ferma tutto: {errore, lavora: true, nonLetto: true} (#6110).
-Nello stesso momento guarda che conversazione ha la sessione: dopo una rotazione parte quella nuova. E prima del 3 che su A
+Uno spostamento alla volta su questo computer (uno_per_volta, #8042).
+Nello stesso momento guarda che conversazione ha la sessione: dopo una rotazione parte quella nuova. E prima del 2 e del 3 che su A
 la stessa conversazione non sia già aperta: in quel caso si ferma, e non tocca nessuna delle due (#7885).
 """
 from __future__ import annotations
 
 import base64
+import contextlib
 import json
 import os
 import subprocess
@@ -365,18 +367,35 @@ dest = a["progetti"]
 os.makedirs(dest, exist_ok=True)
 dati = base64.b64decode(sys.stdin.read().strip())
 ora = time.strftime("%Y%m%d-%H%M%S")
-for nome in (sid + ".jsonl", sid):
-    p = os.path.join(dest, nome)
-    if os.path.exists(p):
-        os.rename(p, p + ".prima-" + ora)
-with tarfile.open(fileobj=io.BytesIO(dati), mode="r:gz") as t:
-    for m in t.getmembers():
-        n = m.name.replace("\\", "/")
-        if ".." in n.split("/") or n.startswith("/") or not (n == sid + ".jsonl" or n == sid or n.startswith(sid + "/")):
-            esci(errore="nome inatteso nel pacco: %s" % n[:80])
-        if not (m.isfile() or m.isdir()):
-            esci(errore="voce inattesa nel pacco: %s" % n[:80])
-    t.extractall(dest)
+# Il pacco si apre in una cartella a parte, e la copia di prima si sposta solo quando quello è intero (#8042): un pacco
+# rifiutato o il disco pieno la lasciavano sotto il nome .prima-<ora>, dove Claude non la trova.
+prova = tempfile.mkdtemp(prefix=".volta-", dir=dest)
+fatti = []  # (da, a) di ogni rinomina riuscita
+try:
+    with tarfile.open(fileobj=io.BytesIO(dati), mode="r:gz") as t:
+        for m in t.getmembers():
+            n = m.name.replace("\\", "/")
+            if ".." in n.split("/") or n.startswith("/") or not (n == sid + ".jsonl" or n == sid or n.startswith(sid + "/")):
+                esci(errore="nome inatteso nel pacco: %s" % n[:80])
+            if not (m.isfile() or m.isdir()):
+                esci(errore="voce inattesa nel pacco: %s" % n[:80])
+        t.extractall(prova)
+    if not os.path.isfile(os.path.join(prova, sid + ".jsonl")):
+        esci(errore="nel pacco manca la conversazione")
+    passi = []
+    for nome in (sid + ".jsonl", sid):
+        p = os.path.join(dest, nome)
+        passi += [(p, p + ".prima-" + ora)] if os.path.exists(p) else []
+        passi += [(os.path.join(prova, nome), p)] if os.path.exists(os.path.join(prova, nome)) else []
+    for x, y in passi:
+        os.rename(x, y)
+        fatti.append((x, y))
+except Exception as e:
+    for x, y in reversed(fatti):
+        os.rename(y, x)
+    esci(errore="il pacco non si apre: %s" % str(e)[:120])
+finally:
+    shutil.rmtree(prova, ignore_errors=True)
 if a.get("ripresa"):
     # senza, su A il conto dei tentativi ripartirebbe da zero (#5980). Se non si scrive, la sessione arriva lo stesso
     try:
@@ -558,8 +577,10 @@ def in_uso(top, mia):
     vero = lambda p: os.path.normcase(os.path.realpath(p))
     qui = vero(top)
     for s in vive:
-        if not s.get("pid") or s.get("sessionId") == mia:
+        if not s.get("pid"):
             continue
+        if s.get("sessionId") == mia:  # riaccesa da un aggancio aperto altrove: lavora ancora su questi file (#8042)
+            return "la sessione spostata qui è ancora accesa"
         try:
             ultimo = ultimo_cwd(str(s.get("sessionId") or ""))
         except OSError:
@@ -820,6 +841,16 @@ def prepara(da, a, letto):
                                "clone": vs.FASI["clone"]}, entrata=bundle, timeout=vs.FASI["prepara"])
 
 
+def gia_aperta(da, a, sid):
+    """L'errore se su A la conversazione è già accesa, o se non si sa; None se è libera."""
+    la = trova(a, sid)
+    if la.get("errore"):
+        return {"errore": "non so se su %s è già aperta (%s); resta su %s" % (vs.chi(a), str(la["errore"])[:140], vs.chi(da))}
+    if la.get("pid"):
+        return {"errore": "su %s questa conversazione è già aperta: chiudila lì e riprova; resta su %s" % (vs.chi(a), vs.chi(da))}
+    return None
+
+
 def sposta(da, a, id_lavoro, sid, cartella, progetto=None, titolo=None):
     """Lo spostamento, con le eccezioni non previste (12/12/2026). Prima le prendeva solo main(), con un errore
     secco: dopo claude stop la sessione restava ferma su DA, e la cartella su A sporca. Ora un'eccezione dopo
@@ -864,14 +895,17 @@ def _sposta(da, a, id_lavoro, sid, cartella, progetto, titolo, stato):
         letto = esegui(da, LEGGI, {"cartella": cartella, "sid": sid})
         if letto.get("errore"):
             return {"errore": letto["errore"]}
+        # Una copia già accesa all'arrivo (#7885): Sposta le cambiava la trascrizione sotto, e tornando indietro la fermava. Si
+        # guarda prima di preparare la cartella, che è quella dove lavora (#8042), e di nuovo dopo, che possono essere minuti.
+        occupato = gia_aperta(da, a, sid)
+        if occupato:
+            return occupato
         pronto = prepara(da, a, letto)
         if pronto.get("errore"):
             return {"errore": pronto["errore"]}
-        # Una copia già accesa all'arrivo (#7885): Sposta le cambiava la trascrizione sotto, e tornando indietro la fermava.
-        la = trova(a, sid)
-        if la.get("errore") or la.get("pid"):
-            return {"errore": "%s; resta su %s" % ("non so se su %s è già aperta (%s)" % (vs.chi(a), str(la["errore"])[:140]) if la.get("errore") else
-                                                 "su %s questa conversazione è già aperta: chiudila lì e riprova" % vs.chi(a), vs.chi(da))}
+        occupato = gia_aperta(da, a, sid)
+        if occupato:
+            return occupato
         # Preparare la cartella dura anche minuti: nel frattempo un turno può essere partito o finito, o la conversazione
         # può essere ruotata.
         ora = turno(da, sid, id_lavoro)
@@ -977,15 +1011,18 @@ def _sposta(da, a, id_lavoro, sid, cartella, progetto, titolo, stato):
     perche = segna(da, {"sid": sid, "spostata": a or "qui"})
     if perche:
         avvisi.append("su %s la copia ferma non è segnata come spostata (%s): non riaprirla da lì" % (vs.chi(da), perche))
-    perche = spegni_partenza(da, id_lavoro, sid)
-    if perche:
-        avvisi.append(perche)
+    accesa = spegni_partenza(da, id_lavoro, sid)
+    if accesa:
+        avvisi.append(accesa)
     # Da spenta una sessione ruotata torna in elenco con la conversazione di nascita (#7885): il segno serve anche lì, o la
     # riga resta e un clic la riaccende su DA
     nascita = trova(da, sid, lavoro=id_lavoro).get("nascita")
     if nascita and nascita != sid:
         segna(da, {"sid": nascita, "spostata": a or "qui"})
-    if mod and not mod.get("vuoto"):
+    if mod and not mod.get("vuoto") and accesa:
+        # una partenza accesa, o che non si legge, può lavorare ancora su quei file: non si toccano (#8042)
+        avvisi.append("su %s le modifiche portate restano anche nella cartella di partenza" % vs.chi(da))
+    elif mod and not mod.get("vuoto"):
         # il lavoro portato su A, su DA va nello stash (12/12/2026): la cartella torna pulita per il ritorno
         sg = esegui(da, SGOMBRA, {"top": gi["top"], "sid": sid + "-partenza", "impronta": mod["impronta"], "sessione": sid,
                                   "t": vs.FASI["agenti"]}, timeout=ATTESA_PACCO)
@@ -1038,6 +1075,39 @@ def segna(nome, dati):
         if r.get("ok"):
             return None
     return r.get("errore") or "nessuna risposta"
+
+
+@contextlib.contextmanager
+def uno_per_volta():
+    """Uno spostamento alla volta su questo computer (#8042): vero se tocca a chi chiama. Volta smette di aspettare dopo 25
+    minuti e passa al prossimo della coda, ma lo spostamento di prima può lavorare ancora nello stesso repository. Il lock
+    del sistema dura quanto il processo. Se il file non si può scrivere si va avanti, come prima."""
+    fd, mio = None, True
+    try:
+        d = vs.registro.cartella()
+        os.makedirs(d, exist_ok=True)
+        fd = os.open(os.path.join(d, "sposta.lock"), os.O_CREAT | os.O_RDWR, 0o600)
+    except OSError:
+        pass
+    try:
+        if fd is not None:
+            try:
+                if os.name == "nt":
+                    import msvcrt
+                    msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                mio = False
+        yield mio
+    finally:
+        if fd is not None:
+            os.close(fd)
+
+
+# `lavora` e `nonLetto`: la coda di Volta riprova ogni minuto per un po', poi lo dice (riprovaSposta di sessioni.js)
+IN_CORSO = {"errore": "uno spostamento di prima non è ancora finito: riprovo", "lavora": True, "nonLetto": True}
 
 
 def scrivi_esito(f, d):
@@ -1096,7 +1166,9 @@ def main(argv):
         if not vs.ID.fullmatch(resto[3] or ""):
             print(json.dumps({"errore": "id di sessione non valido", "certo": True}))
             return 1
-        ora = turno(resto[0], resto[3], resto[2])
+        with uno_per_volta() as mio:
+            pass
+        ora = turno(resto[0], resto[3], resto[2]) if mio else IN_CORSO
         print(json.dumps(ora if ora.get("errore") else {"ok": True}, ensure_ascii=True))
         return 0
     f = opz.get("esito")
@@ -1110,14 +1182,17 @@ def main(argv):
         return 0
     try:
         finto = os.environ.get("VOLTA_SPOSTA_FINTO")  # solo per le prove: {"dorme": s, "esito": {...}} o {"rompi": true}
-        if finto:
-            f_ = json.loads(finto)
-            time.sleep(float(f_.get("dorme") or 0))
-            if f_.get("rompi"):
-                raise RuntimeError("rotto per prova")
-            esito = f_.get("esito") or {}
-        else:
-            esito = sposta(resto[0], resto[1], resto[2], resto[3], opz.get("cartella"), opz.get("progetto"), opz.get("titolo"))
+        with uno_per_volta() as mio:
+            if not mio:
+                esito = IN_CORSO
+            elif finto:
+                f_ = json.loads(finto)
+                time.sleep(float(f_.get("dorme") or 0))
+                if f_.get("rompi"):
+                    raise RuntimeError("rotto per prova")
+                esito = f_.get("esito") or {}
+            else:
+                esito = sposta(resto[0], resto[1], resto[2], resto[3], opz.get("cartella"), opz.get("progetto"), opz.get("titolo"))
     except Exception as e:  # il file d'esito deve dire finito anche quando lo spostamento cade
         esito = {"errore": ("lo spostamento è caduto: %s" % e)[:200]}
     if f:
