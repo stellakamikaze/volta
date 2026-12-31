@@ -102,6 +102,21 @@ async function scriviRisposta(s, testo) {
   return { errore, ...(mancata ? { mancata } : {}) };
 }
 
+// hc send tiene fermo l'invio finché crede che la persona abbia una bozza: fino a draft_wait secondi (60) dal suo ultimo
+// tasto. La crede aperta anche a casella vuota, se il testo è uscito senza Invio, Ctrl+U o backspace: un numero premuto in
+// un dialogo, Esc Esc, Ctrl+W (#8062, 31/12/2026: 21 secondi fra Manda e l'arrivo). Un Ctrl+U lo libera, e a casella vuota
+// non toglie niente. Prima Ctrl+E, che non cambia il testo: hc keys lo trattiene finché la persona ha smesso da tre
+// secondi. Così la rilettura vede chi si è messo a scrivere intanto, e Ctrl+U non gli cancella la frase.
+// Torna il motivo per non scrivere, o null. Uno schermo senza casella (un dialogo) lo giudica hc send, come prima.
+async function liberaInvio(a, prima) {
+  if ((await hc(["keys", a, "ctrl+e"])).code !== 0) return null;
+  const dopo = await hc(["read", a]);
+  if (dopo.code !== 0 || dialogoPermesso(dopo.stdout) || testoCasella(dopo.stdout) === null) return null;
+  if (testoCasella(dopo.stdout) !== "" && testoCasella(dopo.stdout) !== testoCasella(prima)) return percheNonEntra(dopo.stdout);
+  await hc(["keys", a, "ctrl+u"]);
+  return null;
+}
+
 // Scrive `testo` nel terminale `a` con Claude dentro, a casella vuota. Torna { ok }, { errore } oppure
 // { errore, avanti: true } quando lo schermo non lo lascia entrare e si può provare un altro terminale.
 // `mancata` (#7598) vuol dire che il testo di sicuro non è entrato; senza, l'esito di un errore è incerto.
@@ -110,6 +125,8 @@ async function scriviNella(a, testo) {
   if (schermo.code !== 0) return { errore: "hc read non legge la scheda", avanti: true };
   const perche = percheNonEntra(schermo.stdout);
   if (perche && !(await soloSuggerimento(a, schermo.stdout))) return { errore: perche, avanti: true };
+  const scrive = await liberaInvio(a, schermo.stdout);
+  if (scrive) return { errore: scrive, mancata: true };
   let r = await hc(["send", a, testo]);
   if (r.code !== 0) {
     // prima di --force si rilegge lo schermo (F8, #6905): dopo il rifiuto può essere comparso un dialogo di

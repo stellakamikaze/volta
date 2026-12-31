@@ -1,7 +1,7 @@
 // "Fai ora" su una riga della checklist (#7992, 29/12/2026). Richiesta: "vorrei clicca su task 'entra in fattura in cloud'
 // e far partire un subagente in questa sessione per svolgere quel compito". Un clic manda subito alla sessione quella
 // sola voce, da affidare a un subagente in background; il resto del pannello non si muove.
-// Modulo puro, senza herdr, come lista.js: lo prova il banco con node (HZ729). Il disegno sta in checklist.js, l'esito
+// Modulo puro, senza herdr, come lista.js: lo prova il banco con node (HZ729). Il disegno sta in checklist.js e in listaui.js, l'esito
 // lo segna rispondiCoda di giudice.js, che gira nella barra: il dialogo può chiudersi prima della risposta.
 //
 // `partite` (shared arturo.checklist.partite): { [sessionId]: [{ quando, chiave, rip, n, id, voce, titolo, testo, stato, errore? }] }
@@ -14,6 +14,9 @@ import { TESTO_CHECKLIST_MAX } from "./sessioni.js";
 
 // Dopo mezza giornata una voce ancora aperta si può rimandare: il subagente di stamattina ha finito da un pezzo.
 export const PARTITA_VALE = 12 * 3600 * 1000;
+
+// L'ora di un invio, come la dice la riga: "Partita alle 10:05".
+export const alle = (ms) => { const d = new Date(ms); return [d.getHours(), d.getMinutes()].map((x) => String(x).padStart(2, "0")).join(":"); };
 
 const pulito = (x) => String(x ?? "").replace(/\s+/g, " ").trim();
 const vive = (righe, ora) => (Array.isArray(righe) ? righe : []).filter((r) => r && ora - r.quando < PARTITA_VALE);
@@ -55,18 +58,23 @@ export const inViaggio = (partite, sid, tetto, ora = Date.now()) =>
   vive(partite?.[sid], ora).find((r) => r.stato === "viaggio" && ora - r.quando < tetto) ?? null;
 
 // Il clic: la voce passa in viaggio, o in errore se il messaggio è troppo lungo. Torna { partite, testo }, con testo ""
-// se non c'è niente da mandare. `s`: { sessionId, chiave }.
-export function parteFaiOra(partite, s, l, v, nota, ora = Date.now()) {
+// se non c'è niente da mandare. `s`: { sessionId, chiave }. `muta`: vedi esitoMuto.
+export function parteFaiOra(partite, s, l, v, nota, ora = Date.now(), muta = false) {
   const testo = testoFaiOra(v, nota);
   const troppo = testo.length > TESTO_CHECKLIST_MAX;
   const altre = Object.fromEntries(Object.entries(partite ?? {}).map(([k, x]) => [k, vive(x, ora)]).filter(([, x]) => x.length));
   const mie = altre[s.sessionId] ?? [];
   const prima = suaDi(mie, l, v);
   const riga = { quando: ora, chiave: s.chiave, rip: l?.fonte === "progetto" ? null : l?.quando ?? null, n: v.n,
-    id: Number.isInteger(v.id) && !v.cambiato ? v.id : null, voce: pulito(v.testo), titolo: l?.fonte === "progetto" ? v.testo : null, testo: troppo ? "" : testo,
+    id: Number.isInteger(v.id) && !v.cambiato ? v.id : null, voce: pulito(v.testo), titolo: l?.fonte === "progetto" ? v.testo : null, testo: troppo ? "" : testo, ...(muta ? { muta } : {}),
     ...(troppo ? { stato: "errore", errore: `Non è partita: il messaggio ha ${testo.length} caratteri su ${TESTO_CHECKLIST_MAX}. Accorcia la nota.` } : { stato: "viaggio" }) };
   return { partite: { ...altre, [s.sessionId]: [...mie.filter((r) => r !== prima), riga] }, testo: troppo ? "" : testo };
 }
+
+// Vero se il messaggio `testo` l'ha mandato la lista di Da fare (`muta`, su una partita o sulla bozza di "Manda"): che è
+// arrivato lo dice la riga, e un avviso coprirebbe "Manda" per sei secondi (#8062). Dal dialogo l'avviso serve ancora.
+export const esitoMuto = (partite, bozze, sid, testo) => [...(partite?.[sid] ?? []), bozze?.[sid]]
+  .some((r) => r?.muta && String(r.testo ?? "").trim() === String(testo ?? "").trim());
 
 // La risposta di rispondiCoda: { chiave, testo, ok, errore }. Vale per la voce in viaggio con quel testo; ogni altro
 // messaggio (Manda, una carta del Direttore, una scheda) passa di lì e non la tocca. Torna { partite, riga }, o null.

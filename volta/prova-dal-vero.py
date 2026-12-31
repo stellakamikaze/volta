@@ -36,7 +36,8 @@ persona non viene mai toccata: né la sua casa, né il suo core, né il suo bund
                                                                      aggiunto dal pannello e una scheda di idee: si passa
                                                                      dall'uno all'altra senza perdere niente, S24 Fai ora su
                                                                      una riga della checklist, S25 due liste nelle
-                                                                     linguette; uno scatto per passo,
+                                                                     linguette, S26 la lista della sessione in Da
+                                                                     fare; uno scatto per passo,
                                                                      esce 0 se verdi. PROVA_ARTURO=<cartella> copia un
                                                                      altro Arturo (un ramo non ancora pubblicato)
                                                                      --solo s13 lancia un solo scenario (S3 vuole
@@ -2386,7 +2387,7 @@ def scenario_stato_unico(b: Banco) -> None:
                                     "pvU27862": ("Conto le tinte", {"stato": "ferma", "chi": "claude"})})
     in_alto = lambda inizio: lambda: ((shared_di(b.c, "arturo.volta.davanti") or {}).get("frase") or {}).get("testo", "").startswith(inizio)
     b.aspetta(in_alto("Ti aspetta"), "in alto lo stato della colonna", 45)
-    b.c_e("lista", "testata-stato", tetto=GIRO_BARRA + 30)
+    b.c_e("lista-testa", "testata-stato", tetto=GIRO_BARRA + 30)
     time.sleep(1)
     b.scatto("ti-aspetta")
     b.non_c_e("todo-vuoto")
@@ -3104,6 +3105,135 @@ def scenario_linguette(b: Banco) -> None:
     b.scatto("senza-liste")
 
 
+# S26 (#8062): una lista come quella di /monitor, con voci di altri progetti e una senza todo. L'ultima resta sul bordo
+# in basso del pannello: aprendola, la nota deve comparire tutta sopra il piede.
+LISTA_ID, LISTA_CASA, LISTA_FUORI = "pvS18062", "vernici", "fornitori-di-stampa"
+LISTA_VOCI = ("Mandare il preventivo della tipografia", "Scaricare la fattura di ottobre da Fatture in Cloud e girarla allo studio",
+              "Chiedere le prove colore", "Confermare la consegna di gennaio", "Scegliere la carta della copertina",
+              "Rispondere sul formato della collana", "Prenotare il corriere per le copie staffetta", "Controllare il conto delle risme",
+              "Archiviare il contratto firmato", "Aggiornare il calendario delle uscite")
+LISTA_PERCHE = {2: "Lo studio la aspetta da lunedì: senza, il trimestre non si chiude.",
+                10: "La data del terzo titolo è cambiata due volte, e nel calendario c'è ancora la prima: chi lo legge prenota la tipografia nel mese sbagliato."}
+LISTA_NOTA = "solo il PDF, e chiedi a Marta se manca quella di settembre"
+ARRIVO_MAX = 3.0   # Federico, 31/12/2026: "non manda subito". Erano 21 secondi
+
+
+def scenario_lista_davanti(b: Banco) -> None:
+    """S26, la lista della sessione in Da fare (#8062): una voce con la sua nota parte con un clic e arriva entro tre secondi,
+    anche dopo un tasto battuto nella scheda; le righe restano dove sono dopo Fai ora, dopo Manda e quando un todo si chiude; Invio nella
+    nota la chiude e i tasti della finestra vanno ancora; una riga in fondo si apre tutta sopra il piede."""
+    ricevuto = Path(b.c["cartella"]) / "lista-ricevuto.txt"
+    for testo in LISTA_VOCI[:-1]:
+        rc, _out, err = arturo_finto(b.c, "todo", "aggiungi", testo, "--progetto", LISTA_FUORI)
+        if rc != 0:
+            raise Errore("S26: il todo non si aggiunge: %s" % err[-200:])
+    rc, out, _err = arturo_finto(b.c, "todo", "lista", "--progetto", LISTA_FUORI, "--json")
+    todi = {x["titolo"]: x["id"] for g in json.loads(out).get("gruppi") or [] for x in g.get("todo") or []}
+    voci = [{"n": n, "id": todi.get(x), "testo": x, "marca": "Scade domani" if n == 3 else "",
+             "sotto": LISTA_PERCHE.get(n, "")} for n, x in enumerate(LISTA_VOCI, 1)]
+    if sum(v["id"] is None for v in voci) != 1:
+        raise Errore("S26: i todo della lista sono %s" % todi)
+    lista = {"quando": time.time(), "progetto": LISTA_CASA, "titolo": "Monitor di oggi", "partenza": None,
+             "filoni": [{"nome": "Prepara", "voci": voci[:4]}, {"nome": "Rispondi", "voci": voci[4:]}]}
+    semina_sessioni(b.c, LISTA_CASA, {LISTA_ID: ("Il monitor di oggi", {"risposta": "risposta finta", "ripartenza": lista,
+                                                                       "attach": ["/bin/sh", "-c", SCHEDA_AGENTE % (LISTA_ID, ricevuto)]})})
+    b.c_e("vr-qui-%s" % LISTA_ID, tetto=45)
+    b.clic("vr-qui-%s" % LISTA_ID)
+    b.aspetta(lambda: davanti(b.c) == LISTA_ID, "la scheda di %s davanti" % LISTA_ID, 45)
+    b.aspetta(lambda: "attach %s" % LISTA_ID in schermo(b.c, LISTA_ID), "la sessione finta nella scheda", 30)
+    b.c_e("lista-testa", "ls-1", "ls-p-1", "lista-piede", tetto=GIRO_BARRA + 30)
+    arrivato = lambda: ricevuto.read_text(encoding="utf-8", errors="replace") if ricevuto.exists() else ""
+    misura = lambda ident: next(iter(b.prova("elements", "--id", ident).get("elements") or []), None)
+
+    def righe_ferme() -> dict:
+        """Dove sta ogni riga: il testo, che c'è sempre, col suo bordo in alto."""
+        return {e["id"]: round(e["y"]) for e in b.prova("elements", "--prefix", "ls-t-").get("elements") or []}
+
+    def parte(ident: str, pezzo: str) -> None:
+        """Un clic su `ident`: `pezzo` arriva alla sessione entro ARRIVO_MAX."""
+        da = time.time()
+        b.clic(ident)
+        while pezzo not in arrivato():
+            if time.time() - da > ARRIVO_MAX:
+                b.scatto("rosso")
+                raise Errore("S26: dopo %s secondi alla sessione non è arrivato %r: %r" % (ARRIVO_MAX, pezzo, arrivato()[-300:]))
+            time.sleep(0.05)
+        print("S26: %s arriva in %.1f s" % (ident, time.time() - da), file=sys.stderr)
+
+    avvisi = toast(b)
+    # un tasto battuto nella scheda e mai mandato: per il core è una bozza, e l'invio aspettava fino a un minuto
+    b.scrivi("k")
+    b.aspetta(lambda: "k" in arrivato(), "il tasto nella sessione")
+    b.scatto("lista")
+    b.clic("ls-n-1")
+    b.c_e("lista-manda", "ls-o-1")
+    b.scatto("capsula")
+    b.clic("ls-n-1")
+    b.non_c_e("lista-manda")
+
+    b.clic("ls-t-2")
+    b.c_e("ls-c-2", "ls-s-2", "ls-o-2", "ls-ok-2")
+    time.sleep(0.5)   # il campo prende il fuoco dopo FUOCO_MS
+    b.scrivi(LISTA_NOTA)
+    b.scatto("riga-aperta")
+    b.tasto("enter")
+    b.non_c_e("ls-c-2")
+    b.c_e("ls-m-2")
+    b.tasto("cmd-n")   # il campo col fuoco è sparito: i tasti della finestra devono andare ancora
+    b.c_e("compito")
+    b.tasto("escape")
+    b.non_c_e("compito")
+    b.scatto("nota-chiusa")
+
+    prima = righe_ferme()
+    parte("ls-o-2", 'Fai ora la voce 2 della lista: "%s" (todo #%s). Nota: %s.' % (LISTA_VOCI[1], voci[1]["id"], LISTA_NOTA))
+    b.c_e("ls-v-2", "ls-m-2", tetto=5)
+    b.scatto("partita")
+    if righe_ferme() != prima:
+        raise Errore("S26: dopo Fai ora le righe si muovono: %s, prima %s" % (righe_ferme(), prima))
+
+    b.clic("ls-n-1")
+    b.clic("ls-n-3")
+    b.clic("lista-generale")
+    b.scrivi("entro stasera, e se una voce aspetta qualcuno scrivimi chi e da quando")
+    b.c_e("lista-manda")
+    b.scatto("piede-lungo")
+    prima = righe_ferme()
+    parte("lista-manda", "Lavora su 1 3.")
+    b.c_e("ls-v-1", "ls-v-3", tetto=5)
+    b.non_c_e("lista-manda")
+    b.scatto("mandata")
+    if righe_ferme() != prima:
+        raise Errore("S26: dopo Manda le righe si muovono: %s, prima %s" % (righe_ferme(), prima))
+    if "entro stasera" not in arrivato() or arrivato().count(LISTA_NOTA) != 1:
+        raise Errore("S26: alla sessione è arrivato %s" % arrivato())
+
+    # un todo chiuso altrove e uno da qui: le righe restano al loro posto e lo dicono. Il Fatto fa rileggere subito i todo:
+    # da solo il pannello li rilegge ogni GIRO_BARRA secondi
+    rc, _out, err = arturo_finto(b.c, "todo", "fatto", str(voci[3]["id"]))
+    if rc != 0:
+        raise Errore("S26: il todo non si chiude: %s" % err[-200:])
+    b.clic("ls-n-5")
+    b.clic("ls-ok-5")
+    b.c_e("ls-st-5", "ls-st-4", tetto=30)
+    if toast(b) > avvisi:
+        raise Errore("S26: un avviso copre il piede per dire ciò che la riga dice già")
+    b.scatto("chiuse")
+    if righe_ferme() != prima:
+        raise Errore("S26: un todo chiuso muove le righe: %s, prima %s" % (righe_ferme(), prima))
+
+    # l'ultima riga in vista: aperta, i suoi gesti stanno sopra il piede
+    piede = misura("lista-piede")["y"]
+    ultima = max((e["y"], e["id"]) for e in b.prova("elements", "--prefix", "ls-t-")["elements"] if e["y"] + e["height"] < piede)[1][5:]
+    b.clic("ls-t-%s" % ultima)
+    b.c_e("ls-c-%s" % ultima, "ls-o-%s" % ultima)
+    time.sleep(0.5)
+    b.scatto("in-fondo")
+    fondo = misura("ls-o-%s" % ultima)
+    if fondo["y"] + fondo["height"] > misura("lista-piede")["y"]:
+        raise Errore("S26: la nota della riga %s nasce sotto il piede: %s" % (ultima, fondo))
+
+
 SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
            ("S4 Unisci dalla riga", "s4", scenario_riga), ("S5 Unisci su un progetto non ancora letto", "s5", scenario_rifiuto),
            ("S6 Unisci che si ripara", "s6", scenario_ripara), ("S7 il Direttore", "s7", scenario_direttore),
@@ -3116,7 +3246,8 @@ SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scen
            ("S19 uno stato solo", "s19", scenario_stato_unico), ("S20 Cerca doppioni riaperto", "s20", scenario_riaperto),
            ("S21 dove tenere le cose da fare", "s21", scenario_dove), ("S22 i reparti", "s22", scenario_reparti),
            ("S23 todo e lista insieme", "s23", scenario_liste),
-           ("S24 Fai ora", "s24", scenario_fai_ora), ("S25 le linguette", "s25", scenario_linguette))
+           ("S24 Fai ora", "s24", scenario_fai_ora), ("S25 le linguette", "s25", scenario_linguette),
+           ("S26 la lista della sessione", "s26", scenario_lista_davanti))
 
 
 # I veleni dal vero: (scenario, file del mod, testo giusto, testo rotto, cosa deve dire il rosso). Ognuno rompe
@@ -3202,6 +3333,11 @@ VELENI = (
     ("s25", "schedaui.js", "this.salvaMie(testo ? [...l.slice(0, i), testo, ...l.slice(i + 1)]", "this.salvaMie(testo ? [...l, testo]", "sparire: scheda-m-1"),
     ("s25", "schedaui.js", "!this.testoMessaggio(st) || st.mandata ? { fai: true, prima: null }", "true ? { fai: true, prima: null }", "S25: un clic solo chiude"),
     ("s25", "schedaui.js", "else if (!this.liste.length && px === LARGO)", "else if (false)", "il pannello di nuovo stretto"),
+    ("s26", "risposte.js", "  const scrive = await liberaInvio(a, schermo.stdout);\n", "  const scrive = null;\n", "secondi alla sessione non è arrivato 'Fai ora"),
+    ("s26", "giudice.js", "      if (r?.ok && muto) return;\n", "", "lista-manda is covered by toast"),
+    ("s26", "lista.js", "viste?.has(v.n) || ", "", "a schermo: ls-st-5, ls-st-4"),
+    ("s26", "listaui.js", "      this.pannello.mostraRiga(n);\n", "", "a schermo: ls-c-10, ls-o-10"),
+    ("s26", "listaui.js", "    x.dette[n] = nota;\n", "", "a schermo: ls-v-2, ls-m-2"),
     ("s13", "barra.js", '    else if (c === "scheda-uso") registra("scheda", arg);\n', "", "l'evento della scheda mandata"),
 )
 
