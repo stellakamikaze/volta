@@ -12,7 +12,7 @@
 // In testa, se la sessione davanti ha una lista con voci di altri progetti, quelle voci (listaui.js, #7778).
 
 import { div, svg } from "gpui-kit";
-import { h_flex, v_flex } from "gpui-base";
+import { h_flex, v_flex, ScrollHandle } from "gpui-base";
 import { theme, spaces, shared, setShared, notify, layout, run } from "herdr";
 import { annota } from "./registro.js";
 import { todo, todoDi, TUTTI, slug, spazioOvunque, progettoSpazio, PAROLE, titoloTodo } from "./dati.js";
@@ -111,6 +111,7 @@ export class Todo {
     this.vista = null;
     this.errore = null;
     this.lista = new ListaDavanti(this);
+    this.fuoco = cx.focus_handle();  // dove torna il fuoco quando si chiude la nota di una voce (listaui.js)
     this.piega();
     this.sopra = null;
     this.letto = null;
@@ -147,7 +148,11 @@ export class Todo {
     this.vista = null;  // mai i todo del progetto di prima sotto il nome di quello nuovo
     this.lista.svuota();
     this.limiti = {};   // quante voci mostra un gruppo, dopo "Mostra le altre"
+    this.scorri = ScrollHandle.new();  // nuovo a ogni progetto: l'elenco riparte dall'alto
   }
+
+  // Porta in vista una voce della lista appena aperta: in fondo all'elenco la nota nasceva sotto il piede.
+  mostraRiga(n) { const i = this.lista.posti?.[n]; if (i !== undefined) this.scorri.scroll_to_item(i); }
 
   // Il todo appena scritto dalla finestrella Aggiungi (menu.js), finché si segnala.
   nuovo() {
@@ -183,9 +188,10 @@ export class Todo {
     cx.spawn(async (cx) => {
       const r = await todoDi(p);
       // i todo di tutti i progetti si leggono solo se la lista della sessione davanti ne ha uno che qui manca
-      const tutti = this.lista.mancano(r.json) ? (await todoDi(TUTTI)).json ?? null : null;
+      const servono = this.lista.mancano(r.json);
+      const tutti = servono ? (await todoDi(TUTTI)).json ?? null : null;
       if (p !== this.progetto) return;
-      if (lista === this.lista.chi) this.lista.prepara(r.json, tutti);
+      if (lista === this.lista.chi) this.lista.prepara(r.json, tutti, !r.ok || (servono && !tutti));
       if (r.ok) { this.vista = r.json; this.errore = null; this.riguardaScelti(); this.fatti = ancoraFatti(this.fatti, r.json, tutti); this.scartati = ancoraFatti(this.scartati, r.json, tutti); }
       else { if (r.errore !== this.errore) annota("lettura todo", r.errore); this.errore = r.errore; }
       // un errore chiede alla barra di riscrivere arturo.letto al giro dopo, anche coi todo uguali (12/12/2026)
@@ -589,8 +595,9 @@ export class Todo {
             .when(Boolean(perTe), (e) => e.child(div().id("todo-conto").pt(SPAZIO.s).whitespace_normal().text_size(TESTO.etichetta).text_color(t.foreground).child(perTe)));
         }))
       // Uno scorrimento per progetto: cambiando progetto l'elenco riparte dall'alto.
-      .child(v_flex().id(`todo-elenco-${this.progetto ?? ""}`).flex_1().min_h(0).overflow_y_scrollbar().pb(SPAZIO.l)
-        .when(Boolean(lista), (el) => el.child(lista))
+      .child(v_flex().id(`todo-elenco-${this.progetto ?? ""}`).flex_1().min_h(0).overflow_y_scrollbar().track_scroll(this.scorri).pb(SPAZIO.l)
+        // primi figli diretti dell'elenco: mostraRiga conta su questo
+        .when(Boolean(lista), (el) => el.children(lista))
         // la carta scorre con l'elenco: ferma in cima, su una finestra bassa lasciava poche righe (#7626)
         .when(Boolean(cima), (el) => el.child(div().px(MARGINE).pb(SPAZIO.m).child(cima)))
         .when(Boolean(corpo), (el) => el.child(corpo)))

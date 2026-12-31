@@ -1,7 +1,7 @@
 // "Fai ora" su una riga della checklist (#7992, 29/12/2026). Richiesta: "vorrei clicca su task 'entra in fattura in cloud'
 // e far partire un subagente in questa sessione per svolgere quel compito". Un clic manda subito alla sessione quella
 // sola voce, da affidare a un subagente in background; il resto del pannello non si muove.
-// Modulo puro, senza herdr, come lista.js: lo prova il banco con node (HZ729). Il disegno sta in checklist.js, l'esito
+// Modulo puro, senza herdr, come lista.js: lo prova il banco con node (HZ729). Il disegno sta in checklist.js e in listaui.js, l'esito
 // lo segna rispondiCoda di giudice.js, che gira nella barra: il dialogo può chiudersi prima della risposta.
 //
 // `partite` (shared arturo.checklist.partite): { [sessionId]: [{ quando, chiave, rip, n, id, voce, titolo, testo, stato, errore? }] }
@@ -14,6 +14,9 @@ import { TESTO_CHECKLIST_MAX } from "./sessioni.js";
 
 // Dopo mezza giornata una voce ancora aperta si può rimandare: il subagente di stamattina ha finito da un pezzo.
 export const PARTITA_VALE = 12 * 3600 * 1000;
+
+// L'ora di un invio, come la dice la riga: "Partita alle 10:05".
+export const alle = (ms) => { const d = new Date(ms); return [d.getHours(), d.getMinutes()].map((x) => String(x).padStart(2, "0")).join(":"); };
 
 const pulito = (x) => String(x ?? "").replace(/\s+/g, " ").trim();
 const vive = (righe, ora) => (Array.isArray(righe) ? righe : []).filter((r) => r && ora - r.quando < PARTITA_VALE);

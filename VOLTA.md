@@ -398,8 +398,10 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   torna com'era all'uscita (`pannelloConCoda` di `tessere.js`, chiamato dal timer di `coda.js`). Davanti a un
   progetto mostra solo i suoi, sotto tutti i nomi che ha nella fonte (`nomi`, `todoDi`). Un'eccezione (23/12/2026, #7778):
   se la sessione davanti ha una lista (`ripartenza`, da /inizio o dal report di /monitor) con voci che il progetto non
-  mostra, stanno in testa in un gruppo che si piega (`lista.js`, `listaui.js`). Un clic sceglie, Manda porta i numeri
-  alla sessione come la checklist; Fatto, Scarta e Altro vanno sul todo vero. Mandata, la lista resta piegata. Banco HZ361.
+  mostra, stanno in testa in un gruppo che si piega (`lista.js`, `listaui.js`). Manda porta alla sessione i
+  numeri scelti e le note, come la checklist; Fatto, Scarta e Altro vanno sul todo vero. Dal 31/12/2026 (#8062) un clic apre la
+  riga col perché, la nota e Fai ora, e le righe non si muovono: una voce chiusa altrove o già mandata resta al suo posto e lo
+  dice (`viste` di `listaFuori`), e la lista non si piega da sola dopo Manda. Banco HZ361 e HZ739.
   Intanto la testata dice "Direttore" e niente della scheda nascosta, la barra in basso dice "Direttore ·
   N". La barra dice "Nessuna scheda aperta" al posto di "Nessuna sessione aperta". Banco HZ212. La sonda finta
   della prova dal vero accetta in `nascite.jsonl` un campo `sessione` che cambia i campi della sessione finta
@@ -554,7 +556,7 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   (`esitoFaiOra` in `rispondiCoda` di `giudice.js`) in shared `arturo.checklist.partite`, perché il dialogo può chiudersi
   prima. Partita, la riga mostra l'ora per 12 ore, o fino al prossimo /inizio; non arrivata, dice perché e il pulsante
   resta. Una voce per volta: due messaggi insieme finirebbero nella stessa casella. Se la sessione gira senza una scheda
-  qui e sta lavorando, il messaggio non parte e la riga lo dice. La lista in testa a Da fare (`listaui.js`) non ha il pulsante. Evento
+  qui e sta lavorando, il messaggio non parte e la riga lo dice. La lista in testa a Da fare (`listaui.js`) ha lo stesso pulsante e lo stesso stato (#8062). Evento
   d'uso `fai-ora` (ok, errore). Banco HZ729 e HZ730, scenario S24.
 - Più todo scelti in Da fare (24/12/2026, da rivedere il 24/1/2027): un clic sulla riga o sulla casella sceglie il todo, e con
   una scelta compaiono in fondo Lavoraci e "Segna come fatti". La casella non segna più fatto (Federico, 29/12/2026: "voglio

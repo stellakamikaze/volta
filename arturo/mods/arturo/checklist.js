@@ -30,7 +30,7 @@ import { todo, todoDi } from "./dati.js";
 import { gestiChecklist } from "./azioni.js";
 import { listaChecklist, legaTodi, checklistVuota, riportaScelte, testoChecklist, nomeProgetto, etichettaGesto, versoGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
 import { comandoRiga } from "./coda-logica.js";
-import { inViaggio, parteFaiOra, statoFaiOra } from "./faiora.js";
+import { alle, inViaggio, parteFaiOra, statoFaiOra } from "./faiora.js";
 import { tettoDi } from "./tetti.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, colonnaNumero } from "./misure.js";
 
@@ -494,10 +494,9 @@ export class Checklist {
   // "Fai ora", il primo comando della riga. Partita, al suo posto resta l'ora: non c'è più niente da premere.
   pulsanteOra(t, v, ora) {
     if (ora?.stato === "partita") {
-      const d = new Date(ora.quando), due = (x) => String(x).padStart(2, "0");
       return h_flex().id(`ck-p-${v.n}`).flex_none().h(PULSANTE.fitto).pr(SPAZIO.s).gap(SPAZIO.s).items_center()
         .child(svg(ICONA("check")).size(12).flex_none().text_color(t.accent))
-        .child(div().text_size(TESTO.nota).font_semibold().text_color(t.accent).child(`Partita alle ${due(d.getHours())}:${due(d.getMinutes())}`));
+        .child(div().text_size(TESTO.nota).font_semibold().text_color(t.accent).child(`Partita alle ${alle(ora.quando)}`));
     }
     const viaggia = ora?.stato === "viaggio", fermo = viaggia || this.mando || Boolean(this.inPartenza);
     return div().id(`ck-o-${v.n}`).flex_none().h(PULSANTE.fitto).px(SPAZIO.m).flex().items_center().rounded(RAGGIO.controllo)
