@@ -3139,6 +3139,8 @@ const letture = JSON.parse(process.env.HZ_HC_GET || "{}");
 const schermi = JSON.parse(process.env.HZ_HC_READ || "{}");
 export const hc = async (a) => {
   inviati.push(a);
+  // HZ_TRATTENUTO: hc keys ctrl+u torna dopo tre secondi, perché la persona sta scrivendo (HZ738)
+  if (a[0] === "keys" && a[2] === "ctrl+u" && process.env.HZ_TRATTENUTO) { const ora = Date.now; Date.now = () => ora() + 3000; }
   const l = a[0] === "get" ? letture[a[1]] : null;
   if (l) return { code: 0, stdout: JSON.stringify(l.length > 1 ? l.shift() : l[0]), stderr: "" };
   // HZ_HC_READ: { <terminale>: schermo } per hc read
@@ -26156,8 +26158,8 @@ def hz738(repo: Path, casa: Path) -> str | None:
     if scritta is None:
         return "lo schermo di prova con la casella vuota non ha un solo ❯"
 
-    def manda(*schermi) -> dict:
-        env = dict(os.environ, HZ_APP=str(app), HZ_CASA=str(casa), HZ_HERDR=herdr, HZ_HC_READ=json.dumps({"t1": list(schermi)}))
+    def manda(*schermi, trattenuto: str = "") -> dict:
+        env = dict(os.environ, HZ_APP=str(app), HZ_CASA=str(casa), HZ_HERDR=herdr, HZ_HC_READ=json.dumps({"t1": list(schermi)}), HZ_TRATTENUTO=trattenuto)
         r = subprocess.run([node, str(mod / "libera.mjs")], capture_output=True, text=True, encoding="utf-8", timeout=60, env=env, cwd=str(mod))
         if r.returncode != 0:
             raise RuntimeError((r.stderr or r.stdout).strip()[-200:])
@@ -26166,6 +26168,8 @@ def hz738(repo: Path, casa: Path) -> str | None:
 
     try:
         vuota, scrive, dialogo = manda(SCHERMO_CASELLA), manda(SCHERMO_CASELLA, scritta), manda(SCHERMO_CASELLA, SCHERMO_BASH)
+        dopo = manda(SCHERMO_CASELLA, SCHERMO_CASELLA, scritta, trattenuto="1")
+        lenta = manda(SCHERMO_CASELLA, trattenuto="1")
     except (RuntimeError, ValueError, OSError) as e:
         return f"scriviRisposta non gira con Herdr finto: {e}"
     passi = [["read", "t1"], ["keys", "t1", "ctrl+e"], ["read", "t1"], ["keys", "t1", "ctrl+u"], ["send", "t1", "2 orario"]]
@@ -26175,6 +26179,11 @@ def hz738(repo: Path, casa: Path) -> str | None:
         return f"la persona si è messa a scrivere e Volta le cancella la frase, o ci manda sopra il messaggio: {scrive}"
     if dialogo["fatti"] != [*passi[:3], passi[4]]:
         return f"con un dialogo comparso intanto parte Ctrl+U, o l'invio non passa più da hc send: {dialogo}"
+    rimette = [*passi[:4], ["keys", "t1", "ctrl+y"], ["read", "t1"]]
+    if dopo["fatti"] != rimette or "già un testo" not in str(dopo["r"].get("errore", "")):
+        return f"la persona comincia a scrivere dopo la rilettura e Ctrl+U le cancella la frase: {dopo}"
+    if lenta["fatti"] != [*rimette, passi[4]] or lenta["r"] != {"ok": True}:
+        return f"su una macchina lenta, a casella vuota, il messaggio non parte più: {lenta}"
     if 'come: canale, ms: Date.now() - da, esito:' not in (repo / "shared/volta/mods/arturo/giudice.js").read_text(encoding="utf-8"):
         return "il registro non dice quanto ci ha messo una risposta ad arrivare"
     return None
@@ -34137,7 +34146,10 @@ VELENI = [
     ("HZ374", "shared/volta/mods/arturo/volta.js", 'spaces().filter((x) => (x.machine ?? null) === dove)', 'spaces()'),
     ("HZ374", "shared/volta/mods/arturo/volta.js", '  if (!sp.active) run("space.select", { id: sp.id });\n  run("terminal.keep"', '  run("terminal.keep"'),
     ("HZ374", "shared/volta/mods/arturo/volta.js", 'if (!sp) { run("terminal.peek", { terminal: indirizzo }); return true; }', 'if (!sp) return false;'),
-    ("HZ738", "shared/volta/mods/arturo/risposte.js", '  await hc(["keys", a, "ctrl+u"]);\n  return null;\n', '  return null;\n'),
+    ("HZ738", "shared/volta/mods/arturo/risposte.js", '  await hc(["keys", a, "ctrl+u"]);\n  if (Date', '  if (Date'),
+    ("HZ738", "shared/volta/mods/arturo/risposte.js", '  await hc(["keys", a, "ctrl+y"]);\n', ''),
+    ("HZ738", "shared/volta/mods/arturo/risposte.js", 'Date.now() - da < TRATTENUTO_MS', 'true'),
+    ("HZ738", "shared/volta/mods/arturo/risposte.js", 'testoCasella(poi.stdout) === testoCasella(prima) ? null', 'true ? null'),
     ("HZ738", "shared/volta/mods/arturo/risposte.js", 'testoCasella(dopo.stdout) !== "" && testoCasella(dopo.stdout) !== testoCasella(prima)', 'false'),
     ("HZ738", "shared/volta/mods/arturo/risposte.js", 'dialogoPermesso(dopo.stdout) || testoCasella(dopo.stdout) === null', 'false'),
     ("HZ738", "shared/volta/mods/arturo/giudice.js", 'come: canale, ms: Date.now() - da, ', ''),

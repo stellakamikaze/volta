@@ -107,14 +107,25 @@ async function scriviRisposta(s, testo) {
 // un dialogo, Esc Esc, Ctrl+W (#8062, 31/12/2026: 21 secondi fra Manda e l'arrivo). Un Ctrl+U lo libera, e a casella vuota
 // non toglie niente. Prima Ctrl+E, che non cambia il testo: hc keys lo trattiene finché la persona ha smesso da tre
 // secondi. Così la rilettura vede chi si è messo a scrivere intanto, e Ctrl+U non gli cancella la frase.
+// Resta chi comincia a scrivere subito dopo la rilettura (#8067, misurato il 31/12/2026: nei primi 10 ms): hc keys trattiene
+// Ctrl+U finché ha smesso, poi gli cancella tutta la frase, e ucciderlo non lo ferma. Un Ctrl+U tornato tardi vuol dire
+// quello: Ctrl+Y di Claude Code rimette la frase, e il messaggio non parte.
 // Torna il motivo per non scrivere, o null. Uno schermo senza casella (un dialogo) lo giudica hc send, come prima.
+const TRATTENUTO_MS = 1500;  // Ctrl+U arriva in 50 ms; trattenuto, in tre secondi o più
 async function liberaInvio(a, prima) {
   if ((await hc(["keys", a, "ctrl+e"])).code !== 0) return null;
   const dopo = await hc(["read", a]);
   if (dopo.code !== 0 || dialogoPermesso(dopo.stdout) || testoCasella(dopo.stdout) === null) return null;
   if (testoCasella(dopo.stdout) !== "" && testoCasella(dopo.stdout) !== testoCasella(prima)) return percheNonEntra(dopo.stdout);
+  const da = Date.now();
   await hc(["keys", a, "ctrl+u"]);
-  return null;
+  if (Date.now() - da < TRATTENUTO_MS) return null;
+  await hc(["keys", a, "ctrl+y"]);
+  await pausa(300);
+  const poi = await hc(["read", a]);
+  if (poi.code !== 0) return "hc read non legge la scheda";
+  // casella ancora vuota: era solo lenta la macchina, e non c'era niente da rimettere
+  return testoCasella(poi.stdout) === testoCasella(prima) ? null : percheNonEntra(poi.stdout);
 }
 
 // Scrive `testo` nel terminale `a` con Claude dentro, a casella vuota. Torna { ok }, { errore } oppure
