@@ -188,12 +188,14 @@ export const giudice = {
       registraRisposta(rigaRisposta(c, p?.scelta ?? testo, canale, "aperta", null, p?.nota));
       return;
     }
+    const da = Date.now();
     cx.spawn(async (cx) => {
       let r;
       try { r = await rispondiSessione(s, testoPerSessione(testo), canale); } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 160) }; }
       const voce = esitoChecklist(Boolean(r?.ok), r?.errore);
       registraRisposta(rigaRisposta(c, p?.scelta ?? testo, canale, r?.ok ? "ok" : "errore", r?.errore, p?.nota));
-      registra("risposta", { macchina: s.host ?? "qui", sid: s.id, esito: r?.ok ? "ok" : "errore", errore: r?.errore });
+      // ms: quanto è passato fra il gesto e l'arrivo (#8062). Senza, un invio lento non lasciava traccia
+      registra("risposta", { macchina: s.host ?? "qui", sid: s.id, come: canale, ms: Date.now() - da, esito: r?.ok ? "ok" : "errore", errore: r?.errore });
       if (r?.ok && voce) return notify({ title: `Partita in ${titolo(s)}`, body: `${voce.n}. ${voce.voce}`, level: "info", timeout: 6000 });
       if (r?.ok && riga && daScheda(testo)) return;
       if (r?.ok) return notify({ title: `Risposta a ${titolo(s)}`, body: testo.length > 400 ? `${testo.slice(0, 399)}…` : testo, level: "info", timeout: 6000 });
