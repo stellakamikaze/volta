@@ -16,7 +16,7 @@ import { testoChecklist, TESTO_CHECKLIST_MAX } from "./sessioni.js";
 import { comandoRiga } from "./coda-logica.js";
 import { tettoDi } from "./tetti.js";
 import { consegna, idLista, ricordaTodi } from "./checklist.js";
-import { alle, inViaggio, parteFaiOra, statoFaiOra } from "./faiora.js";
+import { alle, bozzaInViaggio, inViaggio, OCCUPATA, parteFaiOra, statoFaiOra } from "./faiora.js";
 import { listaFuori, mancano } from "./lista.js";
 import { TUTTI } from "./dati.js";
 
@@ -152,9 +152,10 @@ export class ListaDavanti {
     if (x.aperte.has(n)) return this.chiudi(n, cx, !this.nota(n));
     x.aperte.add(n);
     x.campi[n] ??= this.campo("Nota per questa voce", (cx) => this.chiudi(n, cx));
-    // una voce già partita con "Fai ora" si apre senza sceglierla: "Manda" la chiederebbe due volte
+    // una voce già partita, con "Fai ora" o con "Manda", si apre senza sceglierla: "Manda" la chiederebbe due volte. Chi la
+    // vuole rimandare preme il numero
     this.leggiPartite();
-    if (!x.mando && !this.fine(v) && !["viaggio", "partita"].includes(this.ora(v)?.stato)) { x.scelte.add(n); x.errore = null; }
+    if (!x.mando && !this.fine(v) && !x.mandate[n] && !["viaggio", "partita"].includes(this.ora(v)?.stato)) { x.scelte.add(n); x.errore = null; }
     cx.timer.after(FUOCO_MS, () => {
       if (!x.aperte.has(n) || x !== this.stati[this.chi]) return;
       x.campi[n].focus();
@@ -173,13 +174,28 @@ export class ListaDavanti {
   }
 
   // "Fai ora" lo tiene shared, non il pannello: vale anche per chi l'ha premuto nella checklist. Una lettura per disegno.
-  leggiPartite() { this.partite = shared("arturo.checklist.partite"); this.inPartenza = inViaggio(this.partite, this.s?.sessionId, tettoDi("rispondi")); }
+  // `occupata`: viaggia un "Manda", di qui o di un altro pannello.
+  leggiPartite() {
+    this.partite = shared("arturo.checklist.partite");
+    this.inPartenza = inViaggio(this.partite, this.s?.sessionId, tettoDi("rispondi"));
+    this.occupata = bozzaInViaggio(shared("arturo.checklist.bozze"), this.s?.sessionId, tettoDi("rispondi"));
+  }
   ora(v) { return statoFaiOra(this.partite, this.s?.sessionId, idLista(this.s, this.fuori), v, tettoDi("rispondi")); }
 
-  faiOra(v, cx) {
-    const x = this.stato;
+  // Prima di ogni invio (#8067): il timer passa ogni secondo e mezzo, e intanto la sessione può aver riscritto la lista, o
+  // una voce può essere arrivata. Falso se la lista a schermo non è più quella: si rilegge e non parte niente.
+  fresca(cx) {
+    const g = this.giro(this.pannello.progetto === TUTTI);
+    if (g === "leggi") this.pannello.carica(cx);
+    if (g) cx.notify();
     this.leggiPartite();
-    if (x.mando || this.inPartenza || this.fine(v) || this.ora(v)?.stato === "partita") return;
+    return g !== "leggi";
+  }
+
+  faiOra(v, cx) {
+    if (!this.fresca(cx)) return;
+    const x = this.stato;
+    if (x.mando || this.occupata || this.inPartenza || this.fine(v) || this.ora(v)?.stato === "partita") return;
     const nota = this.nota(v.n), quando = Date.now();
     const r = parteFaiOra(this.partite, this.s, idLista(this.s, this.fuori), v, nota, quando, true);
     setShared("arturo.checklist.partite", r.partite);
@@ -191,11 +207,11 @@ export class ListaDavanti {
   }
 
   manda(cx) {
+    if (!this.fresca(cx)) return;
     const x = this.stato;
-    this.leggiPartite();
     const scelte = this.scelte(), generale = x.generale.value().trim();
     const testo = this.fuori ? testoChecklist(this.fuori, scelte, generale) : "";
-    if (x.mando || this.inPartenza || !testo || testo.length > TESTO_CHECKLIST_MAX) return;
+    if (x.mando || this.occupata || this.inPartenza || !testo || testo.length > TESTO_CHECKLIST_MAX) return;
     x.mando = Date.now();
     x.errore = null;
     x.parte = { scelte, generale };
@@ -225,17 +241,18 @@ export class ListaDavanti {
   }
 
   // Com'è andato "Manda": la bozza esce quando la risposta arriva, e resta con l'errore se non arriva (dopoRisposta di
-  // sessioni.js). Scelte e note si tolgono solo quando è arrivata. Vero se c'è da ridisegnare.
+  // sessioni.js). Scelte e note si tolgono solo quando è arrivata: al suo posto può esserci la bozza di un altro invio, e
+  // allora non si sa. Vero se c'è da ridisegnare.
   esito() {
     const x = this.chi && this.stati[this.chi];
     if (!x?.mando) return false;
     const b = shared("arturo.checklist.bozze")?.[this.s.sessionId];
     const mia = b?.quando === x.mando;
     if (mia && !b.errore && Date.now() - x.mando < tettoDi("rispondi")) return false;
-    if (!mia) {
+    if (!b) {
       for (const [n, s] of Object.entries(x.parte.scelte)) { if (s.spunta) x.mandate[n] = Date.now(); this.arrivata(x, n, s.nota); }
       if (x.generale.value().trim() === x.parte.generale) x.generale.set_value("");
-    } else x.errore = b.errore ? `Non è arrivata: ${b.errore}. Scelte e note sono rimaste.` : "Non so se è arrivata: guarda nella sessione prima di rimandare.";
+    } else x.errore = mia && b.errore ? `Non è arrivata: ${b.errore}. Scelte e note sono rimaste.` : "Non so se è arrivata: guarda nella sessione prima di rimandare.";
     x.mando = x.parte = null;
     return true;
   }
@@ -251,7 +268,7 @@ export class ListaDavanti {
       else x.errore = `Voce ${voci[i].n}. ${stati[i].errore}`;
       x.partita = null;
     }
-    const visto = JSON.stringify([this.chi, stati, this.inPartenza?.quando ?? null]);
+    const visto = JSON.stringify([this.chi, stati, this.inPartenza?.quando ?? null, this.occupata?.quando ?? null]);
     if (visto === this.vistoOra) return false;
     this.vistoOra = visto;
     return true;
@@ -281,7 +298,7 @@ export class ListaDavanti {
   // I gesti di una voce, nella capsula sotto il puntatore o dentro la riga aperta. "Fai ora" sparisce quando è partita.
   gesti(t, v) {
     if (this.fine(v)) return [];
-    const p = this.pannello, ora = this.ora(v), fermo = Boolean(this.stato.mando || this.inPartenza);
+    const p = this.pannello, ora = this.ora(v), fermo = Boolean(this.stato.mando || this.occupata || this.inPartenza);
     return [
       ...(ora?.stato === "partita" ? [] : [gesto(t, `ls-o-${v.n}`, "Fai ora", (_e, cx) => this.faiOra(v, cx), fermo ? t.dim : t.accent)]),
       ...(v.todo ? [gesto(t, `ls-ok-${v.n}`, "Fatto", (_e, cx) => p.fatto(v.todo, cx)), ...p.altri(t, v.todo)] : []),
@@ -356,15 +373,15 @@ export class ListaDavanti {
     const quante = Object.values(scelte).filter((s) => s.spunta).length;
     const testo = testoChecklist(this.fuori, scelte, x.generale.value());
     if (!x.aperta && !testo && !x.errore && !x.mando) return null;
-    const troppo = testo.length > TESTO_CHECKLIST_MAX, viaggia = this.inPartenza;
+    const troppo = testo.length > TESTO_CHECKLIST_MAX, viaggia = this.inPartenza, fermo = Boolean(x.mando || this.occupata || viaggia);
     const avviso = x.mando ? "Mando…" : viaggia ? `Mando la ${viaggia.n} alla sessione. Il resto rimane qui.`
-      : x.errore ?? (troppo ? "È troppo lungo per un messaggio solo: togli una voce o accorcia le note."
+      : this.occupata ? OCCUPATA : x.errore ?? (troppo ? "È troppo lungo per un messaggio solo: togli una voce o accorcia le note."
         : testo ? `Arriva alla sessione: ${corto(testo)}` : "Scegli una voce, o scrivi una nota.");
-    const rosso = !x.mando && !viaggia && (Boolean(x.errore) || troppo);
+    const rosso = !fermo && (Boolean(x.errore) || troppo);
     return v_flex().id("lista-piede").flex_none().px(MARGINE + SPAZIO.m).py(SPAZIO.m + 2).gap(SPAZIO.m).border_t(1).border_color(t.border)
       .child(this.campoTesto(t, "lista-generale", x.generale))
       .child(h_flex().min_h(PULSANTE.piccolo).gap(SPAZIO.m).items_center()
         .child(div().id("lista-avviso").flex_1().min_w(0).whitespace_normal().text_size(TESTO.etichetta).text_color(rosso ? t.blocked : t.muted).child(avviso))
-        .when(Boolean(testo) && !x.mando && !viaggia && !troppo, (el) => el.child(pulsante("lista-manda", null, quante ? `Manda · ${quante}` : "Manda", (_e, cx) => this.manda(cx), true, "piccolo"))));
+        .when(Boolean(testo) && !fermo && !troppo, (el) => el.child(pulsante("lista-manda", null, quante ? `Manda · ${quante}` : "Manda", (_e, cx) => this.manda(cx), true, "piccolo"))));
   }
 }

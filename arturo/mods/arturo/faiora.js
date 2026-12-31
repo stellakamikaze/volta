@@ -57,6 +57,14 @@ export function statoFaiOra(partite, sid, l, v, tetto, ora = Date.now()) {
 export const inViaggio = (partite, sid, tetto, ora = Date.now()) =>
   vive(partite?.[sid], ora).find((r) => r.stato === "viaggio" && ora - r.quando < tetto) ?? null;
 
+// La bozza di "Manda" ancora in viaggio verso la sessione, o null (#8067). Finché c'è non parte altro, dalla lista di Da
+// fare come dalla checklist: la bozza è una per sessione, e la seconda copriva l'errore della prima, che perdeva le note.
+export function bozzaInViaggio(bozze, sid, tetto, ora = Date.now()) {
+  const b = bozze?.[sid];
+  return b && !b.errore && ora - b.quando < tetto ? b : null;
+}
+export const OCCUPATA = "Un altro messaggio sta arrivando a questa sessione. Scelte e note restano qui.";
+
 // Il clic: la voce passa in viaggio, o in errore se il messaggio è troppo lungo. Torna { partite, testo }, con testo ""
 // se non c'è niente da mandare. `s`: { sessionId, chiave }. `muta`: vedi esitoMuto.
 export function parteFaiOra(partite, s, l, v, nota, ora = Date.now(), muta = false) {
