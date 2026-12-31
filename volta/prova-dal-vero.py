@@ -3112,6 +3112,8 @@ LISTA_VOCI = ("Mandare il preventivo della tipografia", "Scaricare la fattura di
               "Chiedere le prove colore", "Confermare la consegna di gennaio", "Scegliere la carta della copertina",
               "Rispondere sul formato della collana", "Prenotare il corriere per le copie staffetta", "Controllare il conto delle risme",
               "Archiviare il contratto firmato", "Aggiornare il calendario delle uscite")
+LISTA_PERCHE = {2: "Lo studio la aspetta da lunedì: senza, il trimestre non si chiude.",
+                10: "La data del terzo titolo è cambiata due volte, e nel calendario c'è ancora la prima: chi lo legge prenota la tipografia nel mese sbagliato."}
 LISTA_NOTA = "solo il PDF, e chiedi a Marta se manca quella di settembre"
 ARRIVO_MAX = 3.0   # Federico, 31/12/2026: "non manda subito". Erano 21 secondi
 
@@ -3119,7 +3121,7 @@ ARRIVO_MAX = 3.0   # Federico, 31/12/2026: "non manda subito". Erano 21 secondi
 def scenario_lista_davanti(b: Banco) -> None:
     """S26, la lista della sessione in Da fare (#8062): una voce con la sua nota parte con un clic e arriva entro tre secondi,
     anche dopo un tasto battuto nella scheda; le righe restano dove sono dopo Fai ora, dopo Manda e quando un todo si chiude; Invio nella
-    nota la chiude e il fuoco torna al pannello; una riga in fondo si apre tutta sopra il piede."""
+    nota la chiude e i tasti della finestra vanno ancora; una riga in fondo si apre tutta sopra il piede."""
     ricevuto = Path(b.c["cartella"]) / "lista-ricevuto.txt"
     for testo in LISTA_VOCI[:-1]:
         rc, _out, err = arturo_finto(b.c, "todo", "aggiungi", testo, "--progetto", LISTA_FUORI)
@@ -3128,7 +3130,7 @@ def scenario_lista_davanti(b: Banco) -> None:
     rc, out, _err = arturo_finto(b.c, "todo", "lista", "--progetto", LISTA_FUORI, "--json")
     todi = {x["titolo"]: x["id"] for g in json.loads(out).get("gruppi") or [] for x in g.get("todo") or []}
     voci = [{"n": n, "id": todi.get(x), "testo": x, "marca": "Scade domani" if n == 3 else "",
-             "sotto": "Lo studio la aspetta da lunedì: senza, il trimestre non si chiude." if n == 2 else ""} for n, x in enumerate(LISTA_VOCI, 1)]
+             "sotto": LISTA_PERCHE.get(n, "")} for n, x in enumerate(LISTA_VOCI, 1)]
     if sum(v["id"] is None for v in voci) != 1:
         raise Errore("S26: i todo della lista sono %s" % todi)
     lista = {"quando": time.time(), "progetto": LISTA_CASA, "titolo": "Monitor di oggi", "partenza": None,
@@ -3177,7 +3179,7 @@ def scenario_lista_davanti(b: Banco) -> None:
     b.tasto("enter")
     b.non_c_e("ls-c-2")
     b.c_e("ls-m-2")
-    b.tasto("cmd-n")   # col fuoco sul campo sparito i tasti non andavano da nessuna parte
+    b.tasto("cmd-n")   # il campo col fuoco è sparito: i tasti della finestra devono andare ancora
     b.c_e("compito")
     b.tasto("escape")
     b.non_c_e("compito")
@@ -3334,9 +3336,8 @@ VELENI = (
     ("s26", "risposte.js", "  const scrive = await liberaInvio(a, schermo.stdout);\n", "  const scrive = null;\n", "secondi alla sessione non è arrivato 'Fai ora"),
     ("s26", "giudice.js", "      if (r?.ok && muto) return;\n", "", "lista-manda is covered by toast"),
     ("s26", "lista.js", "viste?.has(v.n) || ", "", "a schermo: ls-st-5, ls-st-4"),
-    ("s26", "listaui.js", "    this.pannello.fuoco.focus();\n", "", "a schermo: compito"),
-    ("s26", "listaui.js", "      this.pannello.mostraRiga(n);\n", "", "nasce sotto il piede"),
-    ("s26", "listaui.js", "      x.dette[n] = nota;\n", "", "a schermo: ls-v-2, ls-m-2"),
+    ("s26", "listaui.js", "      this.pannello.mostraRiga(n);\n", "", "a schermo: ls-c-10, ls-o-10"),
+    ("s26", "listaui.js", "    x.dette[n] = nota;\n", "", "a schermo: ls-v-2, ls-m-2"),
     ("s13", "barra.js", '    else if (c === "scheda-uso") registra("scheda", arg);\n', "", "l'evento della scheda mandata"),
 )
 
