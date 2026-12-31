@@ -6,7 +6,7 @@
 import { exec, appHome, hc, terminals } from "herdr";
 import { attachLocale, percorsoWindows } from "./aggancio.js";
 import { claudeDavanti, daIniziare, daPortare } from "./sessioni.js";
-import { casellaVuota, eraSuggerimento, nonForzare, PROVA_SUGGERIMENTO, testoCasella, dialogoPermesso, percheNonEntra, permessoCombacia } from "./coda-logica.js";
+import { casellaVuota, eraSuggerimento, nonForzare, PROVA_SUGGERIMENTO, testoCasella, dialogoPermesso, percheNonEntra, permessoCombacia, permessoUguale } from "./coda-logica.js";
 import { entroDi, tettoDi } from "./tetti.js";
 import { altreMacchine, nuda, terminaliDi } from "./terminali.js";
 import { cambiaSessione, nomeMacchina } from "./dati.js";
@@ -208,9 +208,11 @@ export async function rispondiSessione(s, testo, canale) {
 // stessa cosa della carta (permessoCombacia di coda-logica.js) e preme il numero di Yes o di No letto dallo
 // schermo: il tasto sceglie subito, senza Invio (VOLTA.md, step 1). Poi rilegge: il dialogo deve essere
 // sparito. Ogni dubbio torna { errore } senza aver premuto niente. Torna { ok, tasto } | { errore }.
+// Il sì parte solo se la carta mostrava tutta la richiesta (permessoUguale) e se `vale()`, chiesto subito prima del tasto,
+// dice che la richiesta della sessione è ancora quella (#8042): un comando identico chiesto dopo è un'altra richiesta.
 export const PERMESSO_ENTRO_MS = 15000;
 export const PERMESSO_OGNI_MS = 500;
-export async function rispondiPermesso(s, c, scelta) {
+export async function rispondiPermesso(s, c, scelta, vale = () => true) {
   let d = null, a = null, vuota = true;
   for (let t = 0; t <= PERMESSO_ENTRO_MS && !d; t += PERMESSO_OGNI_MS) {
     for (const x of terminaliDi(s)) {
@@ -228,8 +230,10 @@ export async function rispondiPermesso(s, c, scelta) {
   // il dialogo scrive i percorsi dalla cartella dove la sessione lavora adesso, o da quella dove è nata
   const cartelle = [s.lavoraIn, s.cartella];
   if (!permessoCombacia(c, d, cartelle)) return { errore: "il dialogo nella scheda chiede un'altra cosa: guarda tu" };
+  if (scelta === "si" && !permessoUguale(c, d, cartelle)) return { errore: "la carta non mostrava tutta la richiesta: leggila e approva lì" };
   const n = scelta === "si" ? d.si : d.no;
   if (!n) return { errore: `nel dialogo non trovo ${scelta === "si" ? "Yes" : "No"}` };
+  if (!vale()) return { errore: "intanto la richiesta è cambiata: guarda tu" };
   const k = await hc(["keys", a, String(n)]);
   if (k.code !== 0) return { errore: "il tasto non arriva alla scheda" };
   await pausa(PERMESSO_OGNI_MS * 2);

@@ -569,7 +569,8 @@ export const motivoPermesso = (m) => testoPiano(String(m ?? "")).replace(/\s*\(F
 // contenuto fra due righe tratteggiate (╌), la domanda "Do you want to …?", le opzioni numerate (un'opzione
 // lunga va a capo su una riga rientrata) e "Esc to cancel". Il dialogo vale solo se "Esc to cancel" è fra le
 // ultime DIALOGO_CODA righe non vuote: uno vecchio, rimasto più su nella storia, non conta.
-// Torna { tipo, testa, corpo, domanda, opzioni: [{ n, testo }], si, no } oppure null. `si` è il numero di
+// Torna { tipo, testa, corpo, righe, larga, domanda, opzioni: [{ n, testo }], si, no } oppure null. `righe` è il corpo
+// com'è sullo schermo e `larga` la larghezza del riquadro: servono a permessoUguale. `si` è il numero di
 // "Yes", `no` quello di "No": il numero del No cambia col dialogo, e si legge sempre dallo schermo.
 export const DIALOGO_CODA = 6;
 export function dialogoPermesso(schermo) {
@@ -599,10 +600,11 @@ export function dialogoPermesso(schermo) {
   const tratti = blocco.map((r, i) => (/^\s*╌{8,}/.test(r) ? i : -1)).filter((i) => i >= 0);
   const prima = tratti.length ? tratti[0] : blocco.length;
   const testa = blocco.slice(0, prima).map((r) => r.trim()).filter(Boolean);
-  const corpo = tratti.length >= 2 ? blocco.slice(tratti[0] + 1, tratti[1]).map((r) => r.trim()).filter(Boolean) : [];
+  const righe = tratti.length >= 2 ? blocco.slice(tratti[0] + 1, tratti[1]) : [];
+  const corpo = righe.map((r) => r.trim()).filter(Boolean);
   const si = opzioni.find((o) => /^Yes$/.test(o.testo))?.n ?? null;
   const no = opzioni.find((o) => /^No\b/.test(o.testo))?.n ?? null;
-  return { tipo: testa[0] ?? "", testa: testa.slice(1), corpo, domanda: rr[q].trim(), opzioni, si, no };
+  return { tipo: testa[0] ?? "", testa: testa.slice(1), corpo, righe, larga: tratti.length ? blocco[tratti[0]].length : 0, domanda: rr[q].trim(), opzioni, si, no };
 }
 
 // Il dialogo sullo schermo chiede la stessa cosa della carta? La carta del giudice ha per domanda
@@ -614,12 +616,13 @@ export function dialogoPermesso(schermo) {
 // Il resto: l'argomento sta nel riquadro. Nel dubbio no: Volta non preme e apre la sessione.
 // `cartelle`: dove lavora la sessione (lavoraIn e cartella della sonda), per i percorsi che il dialogo accorcia.
 const senzaSpazi = (t) => String(t ?? "").replace(/\s+/g, "");
-const percorso = (t) => senzaSpazi(t).replace(/\\/g, "/").replace(/^\/private(?=\/(tmp|var|etc)(\/|$))/, "").replace(/^[a-z](?=:\/)/, (x) => x.toUpperCase());
+const percorso = (t, esatto = false) => (esatto ? String(t ?? "").trim() : senzaSpazi(t)).replace(/\\/g, "/").replace(/^\/private(?=\/(tmp|var|etc)(\/|$))/, "").replace(/^[a-z](?=:\/)/, (x) => x.toUpperCase());
 // Il file `arg` della carta, sempre col percorso intero, è quello che il dialogo mostra come `visto`? Il dialogo lo scrive
 // dalla cartella della sessione ("src/a.js", "../../tmp/a.js"), intero se sta altrove, e un percorso più largo della
 // scheda può perdere l'inizio ("…getto/src/a.js"): lì conta ciò che si vede, se c'è almeno una cartella.
-export function stessoFile(arg, visto, cartelle = []) {
-  const a = percorso(arg), v = percorso(visto);
+// `esatto`: contano anche gli spazi del percorso (permessoUguale).
+export function stessoFile(arg, visto, cartelle = [], esatto = false) {
+  const a = percorso(arg, esatto), v = percorso(visto, esatto);
   if (!a || !v) return false;
   if (v.includes("…")) {
     const coda = v.slice(v.lastIndexOf("…") + 1), testa = v.slice(0, v.indexOf("…")).replace(/^(\.\.?\/)+/, "");
@@ -630,7 +633,7 @@ export function stessoFile(arg, visto, cartelle = []) {
   const su = (v.match(/^(?:\.\.\/)*/)[0].length) / 3, resto = v.slice(su * 3).replace(/^\.\//, "");
   if (!resto || !a.endsWith(`/${resto}`)) return false;
   const base = a.slice(0, a.length - resto.length - 1);
-  const cc = cartelle.map(percorso).filter(Boolean).map((x) => x.replace(/\/$/, ""));
+  const cc = cartelle.map((x) => percorso(x, esatto)).filter(Boolean).map((x) => x.replace(/\/$/, ""));
   // senza sapere dove lavora la sessione il solo nome non dice quale file è
   if (!cc.length) return resto.includes("/");
   return cc.some((x) => x.split("/").slice(0, su ? -su : undefined).join("/") === base);
@@ -657,6 +660,42 @@ export function permessoCombacia(c, d, cartelle = []) {
     return !corto && d.testa.slice(0, 8).some((_r, i, rr) => [1, 2, 3, 4].some((n) => i + n <= rr.length && stessoFile(arg, rr.slice(i, i + n).join(""), cartelle)));
   }
   return !corto && tutto.includes(arg);
+}
+
+// Il comando `arg` della carta è quello delle `righe` del riquadro, spazi compresi? La carta scrive ogni spazio e ogni a
+// capo come uno spazio solo, quindi due comandi diversi possono avere la stessa carta. Un a capo del riquadro passa solo se
+// lo ha fatto la larghezza: a una riga piena (parola spezzata), o prima di una parola che non ci stava. Un a capo del
+// comando, o due spazi di fila, la persona non li ha visti.
+function comandoVisto(arg, righe, larga) {
+  let i = 0, prima = null;
+  for (const r of righe) {
+    const t = r.trim();
+    if (!t) return false;
+    if (prima !== null) {
+      if (arg[i] === " ") {
+        if (prima + 1 + t.split(" ")[0].length <= larga - 2) return false;
+        i++;
+      } else if (prima < larga - 4) return false;
+    }
+    if (!arg.startsWith(t, i)) return false;
+    i += t.length;
+    prima = r.trimEnd().length;
+  }
+  return i > 0 && i === arg.length;
+}
+// Approva vuole di più di permessoCombacia (#8042): la persona deve aver letto sulla carta tutto ciò che il dialogo chiede.
+// Una carta accorciata, spazi diversi, o un permesso di cui la carta dice solo un campo (gli strumenti MCP) si approvano
+// nella loro scheda. Per Nega basta permessoCombacia: un no di troppo non fa partire niente.
+export function permessoUguale(c, d, cartelle = []) {
+  if (!permessoCombacia(c, d, cartelle)) return false;
+  const [, tool, visto] = String(c.domanda).match(/^([^\s:]+): ([\s\S]+)$/), arg = visto.trim();
+  if (/…$/.test(arg)) return false;
+  if (tool === "Bash") return comandoVisto(arg, d.righe ?? [], d.larga ?? 0);
+  if (["Write", "Edit", "MultiEdit", "NotebookEdit"].includes(tool))
+    return d.testa.slice(0, 8).some((_r, i, rr) => [1, 2, 3, 4].some((n) => i + n <= rr.length
+      && ["", " "].some((fra) => stessoFile(arg, rr.slice(i, i + n).join(fra), cartelle, true))));
+  // un indirizzo intero, non l'inizio di un altro
+  return tool === "WebFetch" && /^Fetch\b/.test(d.tipo) && [...d.testa, ...d.corpo].some((r) => r === arg || r.includes(`"${arg}"`));
 }
 
 // Quale opzione è la risposta `testo` sulla carta `c` e se segue la raccomandazione: { numero, accettata }.

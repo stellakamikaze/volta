@@ -220,9 +220,11 @@ export const giudice = {
       return;
     }
     if (!schedeRisposta(s)) this.premi(s, cx, true);
+    // aprire la scheda può durare secondi: se intanto la sessione ha un'altra carta, o nessuna, il tasto non parte (#8042)
+    const vale = () => this.trovaId(k)?.carta?.quando === s.carta?.quando;
     cx.spawn(async (cx) => {
       let r;
-      try { r = await rispondiPermesso(s, c, g); } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 160) }; }
+      try { r = await rispondiPermesso(s, c, g, vale); } catch (e) { r = { errore: String(e?.message ?? e).slice(0, 160) }; }
       registraRisposta(rigaRisposta(c, testo, "permesso", r?.ok ? "ok" : "errore", r?.errore));
       registra("permesso", { macchina: s.host ?? "qui", sid: s.id, gesto: g, esito: r?.ok ? "ok" : "errore", errore: r?.errore, tasto: r?.tasto });
       if (r?.ok) return notify({ title: g === "si" ? `Approvato in ${titolo(s)}` : `Negato in ${titolo(s)}`, body: testoPiano(c.domanda), level: "info", timeout: 6000 });
