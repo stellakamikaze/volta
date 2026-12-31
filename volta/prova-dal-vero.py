@@ -3115,13 +3115,15 @@ LISTA_VOCI = ("Mandare il preventivo della tipografia", "Scaricare la fattura di
 LISTA_PERCHE = {2: "Lo studio la aspetta da lunedì: senza, il trimestre non si chiude.",
                 10: "La data del terzo titolo è cambiata due volte, e nel calendario c'è ancora la prima: chi lo legge prenota la tipografia nel mese sbagliato."}
 LISTA_NOTA = "solo il PDF, e chiedi a Marta se manca quella di settembre"
+LISTA_GENERALE = "domani lo studio chiude alle 13"
 ARRIVO_MAX = 3.0   # Federico, 31/12/2026: "non manda subito". Erano 21 secondi
 
 
 def scenario_lista_davanti(b: Banco) -> None:
     """S26, la lista della sessione in Da fare (#8062): una voce con la sua nota parte con un clic e arriva entro tre secondi,
     anche dopo un tasto battuto nella scheda; le righe restano dove sono dopo Fai ora, dopo Manda e quando un todo si chiude; Invio nella
-    nota la chiude e i tasti della finestra vanno ancora; una riga in fondo si apre tutta sopra il piede."""
+    nota la chiude e i tasti della finestra vanno ancora; una riga in fondo si apre tutta sopra il piede. La sola nota generale
+    la conferma il piede, e un invio a lista piegata lo dice un avviso (#8067)."""
     ricevuto = Path(b.c["cartella"]) / "lista-ricevuto.txt"
     for testo in LISTA_VOCI[:-1]:
         rc, _out, err = arturo_finto(b.c, "todo", "aggiungi", testo, "--progetto", LISTA_FUORI)
@@ -3232,6 +3234,31 @@ def scenario_lista_davanti(b: Banco) -> None:
     fondo = misura("ls-o-%s" % ultima)
     if fondo["y"] + fondo["height"] > misura("lista-piede")["y"]:
         raise Errore("S26: la nota della riga %s nasce sotto il piede: %s" % (ultima, fondo))
+    b.clic("ls-t-%s" % ultima)
+    b.non_c_e("ls-c-%s" % ultima)
+
+    # la sola nota generale non ha una riga che dica com'è andata: lo dice il piede (#8067)
+    b.clic("lista-generale")
+    b.scrivi(LISTA_GENERALE)
+    b.c_e("lista-manda")
+    b.non_c_e("lista-mandata")
+    parte("lista-manda", LISTA_GENERALE)
+    b.non_c_e("lista-manda")
+    b.c_e("lista-mandata", tetto=5)
+    b.scatto("nota-generale")
+    if toast(b) > avvisi:
+        raise Errore("S26: un avviso ripete ciò che il piede dice già")
+
+    # con la lista piegata l'esito non si legge da nessuna parte: deve uscire l'avviso
+    b.clic("ls-n-6")
+    b.clic("lista-testa")
+    b.non_c_e("ls-t-6")
+    b.c_e("lista-manda")
+    parte("lista-manda", "Lavora su 6.")
+    b.aspetta(lambda: toast(b) > avvisi, "l'avviso di un invio a lista piegata", 5)
+    b.scatto("piegata")
+    b.clic("lista-testa")
+    b.c_e("ls-v-6")
 
 
 SCENARI = (("S1 ⌘N", "s1", scenario_compito), ("S2 Cerca doppioni", "s2", scenario_doppioni), ("S3 Unisci a…", "s3", scenario_unisci),
@@ -3334,7 +3361,9 @@ VELENI = (
     ("s25", "schedaui.js", "!this.testoMessaggio(st) || st.mandata ? { fai: true, prima: null }", "true ? { fai: true, prima: null }", "S25: un clic solo chiude"),
     ("s25", "schedaui.js", "else if (!this.liste.length && px === LARGO)", "else if (false)", "il pannello di nuovo stretto"),
     ("s26", "risposte.js", "  const scrive = await liberaInvio(a, schermo.stdout);\n", "  const scrive = null;\n", "secondi alla sessione non è arrivato 'Fai ora"),
-    ("s26", "giudice.js", "      if (r?.ok && muto) return;\n", "", "lista-manda is covered by toast"),
+    ("s26", "giudice.js", "      if (r?.ok && muto && listaInVista(s.sessionId)) return;\n", "", "lista-manda is covered by toast"),
+    ("s26", "giudice.js", "muto && listaInVista(s.sessionId)", "muto", "l'avviso di un invio a lista piegata"),
+    ("s26", "listaui.js", "      x.mandata = Date.now();\n", "", "a schermo: lista-mandata"),
     ("s26", "lista.js", "viste?.has(v.n) || ", "", "a schermo: ls-st-5, ls-st-4"),
     ("s26", "listaui.js", "      this.pannello.mostraRiga(n);\n", "", "a schermo: ls-c-10, ls-o-10"),
     ("s26", "listaui.js", "    x.dette[n] = nota;\n", "", "a schermo: ls-v-2, ls-m-2"),

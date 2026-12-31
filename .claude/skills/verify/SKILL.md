@@ -62,7 +62,8 @@ rinominato, vista Reparti o Sessioni (vuole `prova drag`:
 `--app build` finché l'app installata non ce l'ha) · s23 un todo aggiunto dal pannello, poi una scheda e ritorno ·
 s24 Fai ora su una riga della checklist (una sessione che riceve, una che non può) ·
 s25 le linguette: due liste in una sessione, riga aperta sul posto, righe della persona, la × che chiede conferma ·
-s26 la lista della sessione in Da fare: nota, Fai ora, Manda, tempo d'arrivo e righe ferme.
+s26 la lista della sessione in Da fare: nota, Fai ora, Manda, tempo d'arrivo e righe ferme, la sola nota generale e un
+invio a lista piegata.
 Anche s11 vuole prima s10.
 
 ```

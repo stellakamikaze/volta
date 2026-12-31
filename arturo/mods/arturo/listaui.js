@@ -415,9 +415,10 @@ export class ListaDavanti {
     const testo = testoChecklist(this.fuori, scelte, x.generale.value());
     if (!x.aperta && !testo && !x.errore && !x.mando) return null;
     const troppo = testo.length > TESTO_CHECKLIST_MAX, viaggia = this.inPartenza, fermo = Boolean(x.mando || this.occupata || viaggia);
+    const mandata = !x.mando && !viaggia && !this.occupata && !x.errore && !testo && x.mandata;
     const avviso = x.mando ? "Mando…" : viaggia ? `Mando la ${viaggia.n} alla sessione. Il resto rimane qui.`
       : this.occupata ? OCCUPATA : x.errore ?? (troppo ? "È troppo lungo per un messaggio solo: togli una voce o accorcia le note."
-        : testo ? `Arriva alla sessione: ${corto(testo)}` : x.mandata ? `Mandata alle ${alle(x.mandata)}.` : "Scegli una voce, o scrivi una nota.");
+        : testo ? `Arriva alla sessione: ${corto(testo)}` : mandata ? div().id("lista-mandata").child(`Mandata alle ${alle(mandata)}.`) : "Scegli una voce, o scrivi una nota.");
     const rosso = !fermo && (Boolean(x.errore) || troppo);
     return v_flex().id("lista-piede").flex_none().px(MARGINE + SPAZIO.m).py(SPAZIO.m + 2).gap(SPAZIO.m).border_t(1).border_color(t.border)
       .child(this.campoTesto(t, "lista-generale", x.generale))
