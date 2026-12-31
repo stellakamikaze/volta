@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Banco dell'installazione dei tester (volta/beta): casa finta, programmi finti, niente rete, niente Volta vera.
 
-  python3 volta/test-volta-beta.py              VB01-VB08 sugli script veri
+  python3 volta/test-volta-beta.py              VB01-VB09 sugli script veri
   python3 volta/test-volta-beta.py --avvelena   ogni veleno rompe una copia degli script: il suo caso deve uscire rosso
 
 VB01 prerequisiti: su un Mac Intel si ferma subito; quello che manca (gh, l'accesso di gh, l'accesso al
@@ -27,6 +27,9 @@ VB08 il core senza le variabili di Claude (#6748): lanciati da una sessione di C
      volta_mod.py chiamano hc e aprono Volta senza CLAUDE*, tranne CLAUDE_CONFIG_DIR; il permesso dato dopo l'avvio
      del core arriva alle schede perché il core si ferma e riparte; con schede aperte `core` non lo ferma senza --si;
      stato riconosce un core partito da Claude
+VB09 la fonte firmata (#8042): i firmatari scritti in installa.sh sono quelli di volta.allowed_signers; si installa il
+     tag più alto, non la punta di main; un tag di un'altra chiave, senza firma o ripubblicato con un altro nome ferma
+     tutto prima di eseguire un file del clone, e nella casa non nasce niente
 VB06 guida e README dei tester: ogni comando, percorso, tasto e frase citati stanno negli script; il comando
      di una riga è quello dell'installatore; i numeri (versione di Arturo, riavvio notturno) sono quelli veri;
      nessun nome interno (persone, macchine, file, task); virgolette dritte, niente lineetta, niente punto e virgola
@@ -48,7 +51,7 @@ import unicodedata
 from pathlib import Path
 
 RADICE = Path(__file__).resolve().parents[1]
-CASI = ["VB01", "VB02", "VB03", "VB04", "VB05", "VB06", "VB07", "VB08"]
+CASI = ["VB01", "VB02", "VB03", "VB04", "VB05", "VB06", "VB07", "VB08", "VB09"]
 REPO = "tester/volta-beta"
 REQUISITO = '-R=identifier "org.stellakamikaze.volta-celeste" and certificate leaf = H"cb7b0dbe5ae84b0ed9bb6532ea1ef3a82402eaba"'
 
@@ -191,6 +194,8 @@ class Banco:
             "USER": "Prova.Tester", "LOGNAME": "Prova.Tester", "LANG": "it_IT.UTF-8", "TMPDIR": str(t),
             "VOLTA_BETA_REPO": REPO, "VOLTA_BETA_SORGENTE": self.dist.as_uri(), "VOLTA_AGENTE_PROVA": str(self.dati / "agenti"),
             "HERDR_RELEASES_URL": "https://canale.finto",
+            # la chiave del banco al posto di FIRMATARI_VOLTA scritte in installa.sh (VB09)
+            "VOLTA_BETA_FIRMATARI": str(self.dist / "arturo" / "firme" / "volta.allowed_signers"),
             # la linea fra i core (volta_mod.linea_core) non chiama launchctl dentro il banco
             "VOLTA_LINEA_PROVA": "1",
         }
@@ -709,6 +714,13 @@ def vb05(radice: Path) -> str | None:
         return "l'installazione non riesce: %s" % out[-400:]
     ricevuta = b.casa / "Applications" / "Volta.app.new.json.noindex"
     ricevuta.write_text("{}", encoding="utf-8")
+    # ciò che gli aggiornamenti lasciano accanto all'app va via, i file della persona col suo nome no (#8042)
+    vicini = [ricevuta.with_name("Volta.app." + n + ".noindex") for n in ("new", "old", "installa", "scarico")]
+    for f in vicini:
+        f.mkdir()
+    personali = [ricevuta.with_name("Volta.app." + n) for n in ("backup", "zip")]
+    personali[0].mkdir()
+    personali[1].write_text("mio", encoding="utf-8")
     registro = b.casa / "Library" / "Logs" / "volta-mod.log"
     registro.parent.mkdir(parents=True)
     registro.write_text("riga\n", encoding="utf-8")
@@ -724,7 +736,10 @@ def vb05(radice: Path) -> str | None:
     rc, out = b.beta("disinstalla", "--si")
     if rc != 0 or "VOLTA TOLTA" not in out:
         return "disinstalla --si non esce 0: rc %d, %s" % (rc, out[-400:])
-    for p in (b.app, ricevuta, b.plist, b.casa / ".cache" / "volta", b.casa / ".local" / "bin" / "volta-beta", b.casa / ".local" / "bin" / "herdr-app",
+    for p in personali:
+        if not p.exists():
+            return "la disinstallazione cancella un file della persona: %s" % p.name
+    for p in (b.app, ricevuta, *vicini, b.plist, b.casa / ".cache" / "volta", b.casa / ".local" / "bin" / "volta-beta", b.casa / ".local" / "bin" / "herdr-app",
               b.casa / ".local" / "share" / "volta-beta", comando, registro, *registri, b.app_home):
         if p.exists() or p.is_symlink():
             return "dopo la disinstallazione resta %s" % p.name
@@ -908,10 +923,66 @@ def vb06(radice: Path) -> str | None:
     return None
 
 
-PROVE = {"VB01": vb01, "VB02": vb02, "VB03": vb03, "VB04": vb04, "VB05": vb05, "VB06": vb06, "VB07": vb07, "VB08": vb08}
+FUTURO = "from __future__ import annotations\n"
+
+
+def vb09(radice: Path) -> str | None:
+    testo = (radice / "volta" / "beta" / "installa.sh").read_text(encoding="utf-8")
+    m = re.search(r"^FIRMATARI_VOLTA='([^']*)'$", testo, re.M)
+    vere = [r for r in (RADICE / "arturo" / "firme" / "volta.allowed_signers").read_text(encoding="utf-8").splitlines()
+            if r.strip() and not r.startswith("#")]
+    if not m or m.group(1).splitlines() != vere:
+        return "FIRMATARI_VOLTA di installa.sh non è uguale a arturo/firme/volta.allowed_signers"
+    # la punta di main più avanti del tag, senza firma: il suo volta_mod.py non gira
+    b = nuovo(radice)
+    segno = b.dati / "codice-non-firmato"
+    script = b.dist / "arturo" / "volta_mod.py"
+    script.write_text(script.read_text(encoding="utf-8").replace(FUTURO, FUTURO + "open(%r, 'w').close()\n" % str(segno), 1), encoding="utf-8")
+    g(b.dist, "add", "-A")
+    g(b.dist, "commit", "-q", "-m", "un commit senza tag")
+    rc, out = b.installa(VOLTA_BETA_NON_APRIRE="1")
+    if segno.exists() or rc != 0:
+        return "l'installatore esegue la punta di main invece del tag firmato: rc %d, %s" % (rc, out[-300:])
+    # ogni tag più alto con una firma che non va ferma tutto
+    altra = b.dati / "chiave-altra"
+    subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", "altra", "-f", str(altra)], check=True)
+    ssh = ("-c", "gpg.format=ssh", "-c", "user.signingkey=")
+    for nome, fai in (
+            ("firmato da un'altra chiave", lambda d: g(d, *ssh[:3], ssh[3] + str(altra), "tag", "-s", "-m", "volta-mod-99", "volta-mod-99")),
+            ("senza firma", lambda d: g(d, "tag", "-a", "-m", "volta-mod-99", "volta-mod-99")),
+            ("leggero", lambda d: g(d, "tag", "volta-mod-99")),
+            ("firmato e ripubblicato con un altro nome", lambda d: g(d, "update-ref", "refs/tags/volta-mod-99", g(d, "rev-parse", "refs/tags/volta-mod-1")))):
+        b = nuovo(radice)
+        script = b.dist / "arturo" / "volta_mod.py"
+        script.write_text(script.read_text(encoding="utf-8").replace(FUTURO, FUTURO + "open(%r, 'w').close()\n" % str(segno), 1), encoding="utf-8")
+        g(b.dist, "add", "-A")
+        g(b.dist, "commit", "-q", "-m", "seconda versione")
+        fai(b.dist)
+        rc, out = b.installa()
+        if rc != 1 or "il mod volta-mod-99 non ha la firma di Volta" not in out or segno.exists():
+            return "un tag %s passa: rc %d, codice eseguito %s, %s" % (nome, rc, segno.exists(), out[-200:])
+        if b.niente():
+            return "dopo un tag %s: %s" % (nome, b.niente())
+    # senza un tag non si ripiega sul ramo
+    b = nuovo(radice)
+    g(b.dist, "tag", "-d", "volta-mod-1")
+    rc, out = b.installa()
+    if rc != 1 or "non trovo un mod pubblicato" not in out:
+        return "senza un tag del mod l'installatore va avanti: rc %d, %s" % (rc, out[-200:])
+    return None
+
+
+PROVE = {"VB01": vb01, "VB02": vb02, "VB03": vb03, "VB04": vb04, "VB05": vb05, "VB06": vb06, "VB07": vb07, "VB08": vb08, "VB09": vb09}
 
 # (caso, file, testo giusto, testo rotto): il caso deve uscire rosso sulla copia rotta
 VELENI = [
+    ('VB05', 'volta/beta/disinstalla.sh', 'for resto in "$app.new.noindex" "$app.new.json.noindex" "$app.old.noindex" "$app.installa.noindex" "$app.scarico.noindex"; do', 'for resto in "$app".*; do'),
+    ('VB05', 'volta/beta/disinstalla.sh', ' "$app.old.noindex"', ''),
+    ('VB09', 'volta/beta/installa.sh', 'clone --quiet --depth 1 --branch "$tag"', 'clone --quiet --depth 1 --branch "$ramo"'),
+    ('VB09', 'volta/beta/installa.sh', '  if [ "$firma_ok" != 1 ]; then', '  if false; then'),
+    ('VB09', 'volta/beta/installa.sh', ' && [ "$dentro" = "$tag" ]', ''),
+    ('VB09', 'volta/beta/installa.sh', 'verify-tag "$tag" >/dev/null 2>&1 </dev/null; then', 'verify-tag "$tag" >/dev/null 2>&1 </dev/null || true; then'),
+    ('VB09', 'volta/beta/installa.sh', 'volta-firma namespaces="git" ssh-ed25519 AAAA', 'volta-firma namespaces="git" ssh-ed25519 BAAA'),
     ('VB08', 'arturo/volta_mod.py', 'if __name__ == "__main__":\n    senza_claude()', 'if __name__ == "__main__":'),
     ('VB08', 'volta/beta/installa.sh', '      [ "$v" = CLAUDE_CONFIG_DIR ] || unset "$v"', '      :'),
     ('VB08', 'volta/beta/installa.sh', '      [ "$v" = CLAUDE_CONFIG_DIR ] || unset "$v"', '      unset "$v"'),

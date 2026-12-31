@@ -5,7 +5,7 @@
 #   gh release download --repo stellakamikaze/volta-beta --pattern installa.sh --output - | sh
 #
 # Cosa fa, nell'ordine: controlla i prerequisiti (e li dice tutti insieme, col rimedio), clona il repository
-# dei tester con l'accesso di gh, scrive in arturo.json le voci che mancano, scarica l'app con lo specchio
+# dei tester con l'accesso di gh al tag volta-mod-<N> più alto, ne controlla la firma, scrive in arturo.json le voci che mancano, scarica l'app con lo specchio
 # di volta_mod.py, controlla la firma e la mette in ~/Applications/Volta.app, installa il core di Herdr se
 # manca, mette layout, tema, mod e tasti (arturo/installa-herdr.sh in modo plugin), accende il controllo
 # orario, mette il comando volta-beta, con i progetti in Documenti prova che Herdr Core li legga, e apre
@@ -14,7 +14,7 @@
 #
 # Variabili: VOLTA_BETA_REPO (proprietario/nome del repository dei tester), VOLTA_BETA_RAMO (main).
 # Per il banco (volta/test-volta-beta.py): VOLTA_BETA_SORGENTE (l'indirizzo git da clonare al posto di
-# GitHub), VOLTA_BETA_SISTEMA (mac-arm, mac-intel, altro), VOLTA_BETA_NON_APRIRE=1, HERDR_RELEASES_URL (il
+# GitHub), VOLTA_BETA_FIRMATARI (un file di chiavi al posto di FIRMATARI_VOLTA), VOLTA_BETA_SISTEMA (mac-arm, mac-intel, altro), VOLTA_BETA_NON_APRIRE=1, HERDR_RELEASES_URL (il
 # canale del core), più quelle di volta_mod.py (VOLTA_AGENTE_PROVA, VOLTA_NO_AGENTE).
 set -eu
 
@@ -24,8 +24,22 @@ set -eu
 # volta_mod.py e l'app.
 REQUISITO_FILE=arturo/firme/volta-app.requisito
 ARTURO_MINIMO=0.2.20
+# Le chiavi che firmano i tag volta-mod-<N>, scritte qui e non lette dal clone, come in volta/install.sh (#8042).
+# Uguali a arturo/firme/volta.allowed_signers (banco VB09).
+FIRMATARI_VOLTA='volta-fisso namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIMxigdTwbY7QlBMadn1asHr6iiK+Jv0PMPkTQhl0ZVMw
+volta-firma namespaces="git" ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEAmRA34WusYdcwiGvyjByLcms7SxOBTP4ASXRMV7PCX'
 
 say() { printf '%s\n' "$*"; }
+# git verso il repository dei tester: l'accesso a GitHub è quello di gh, passato per questo solo comando (~/.gitconfig
+# non si tocca)
+git_tester() {
+  case "$sorgente" in
+    https://github.com/*)
+      GIT_TERMINAL_PROMPT=0 git -c credential.https://github.com.helper= \
+        -c "credential.https://github.com.helper=!gh auth git-credential" "$@" 2>&1 </dev/null ;;
+    *) GIT_TERMINAL_PROMPT=0 git "$@" 2>&1 </dev/null ;;
+  esac
+}
 
 # Tutto dentro una funzione: letto da una pipe, lo script parte solo quando è arrivato per intero.
 principale() {
@@ -142,17 +156,34 @@ PY
   mkdir -p "$cache" "$apps" "$HOME/.local/bin"
   rm -rf "$fonte"
   trap 'rm -rf "$fonte" "$lavoro"' EXIT
-  case "$sorgente" in
-    https://github.com/*)
-      # l'accesso è quello di gh, passato a git per questo solo comando: ~/.gitconfig non si tocca
-      clone=$(GIT_TERMINAL_PROMPT=0 git -c credential.https://github.com.helper= \
-        -c "credential.https://github.com.helper=!gh auth git-credential" \
-        clone --quiet --depth 1 --branch "$ramo" "$sorgente" "$fonte" 2>&1 </dev/null) || {
-        say "VOLTA ERRORE: non riesco a clonare $sorgente: $clone"; exit 1; } ;;
-    *)
-      clone=$(GIT_TERMINAL_PROMPT=0 git clone --quiet --depth 1 --branch "$ramo" "$sorgente" "$fonte" 2>&1 </dev/null) || {
-        say "VOLTA ERRORE: non riesco a clonare $sorgente: $clone"; exit 1; } ;;
-  esac
+  # Si parte dal tag del mod più alto, non dalla punta di $ramo: il tag è firmato, un commit del ramo no (#8042).
+  elenco=$(git_tester ls-remote --tags --refs "$sorgente" 'volta-mod-*') || {
+    say "VOLTA ERRORE: non riesco a raggiungere $sorgente: $elenco"; exit 1; }
+  tag=$(printf '%s\n' "$elenco" | sed -n 's|.*refs/tags/volta-mod-\([0-9][0-9]*\)$|\1|p' | sort -n | tail -n 1)
+  [ -n "$tag" ] || { say "VOLTA ERRORE: in $repo non trovo un mod pubblicato. Segnalalo a chi ti ha invitato."; exit 1; }
+  tag=volta-mod-$tag
+  clone=$(git_tester clone --quiet --depth 1 --branch "$tag" "$sorgente" "$fonte") || {
+    say "VOLTA ERRORE: non riesco a clonare $sorgente: $clone"; exit 1; }
+  # La firma prima di usare o eseguire qualunque file del clone. Gli stessi controlli di volta/install.sh: una firma SSH
+  # di FIRMATARI_VOLTA (verify-tag accetterebbe anche una GPG), sull'ultimo marcatore e col nome del tag scritto dentro.
+  firmatari=$(mktemp "${TMPDIR:-/tmp}/volta-firmatari.XXXXXX")
+  if [ -n "${VOLTA_BETA_FIRMATARI:-}" ]; then cat "$VOLTA_BETA_FIRMATARI" > "$firmatari"
+  else printf '%s\n' "$FIRMATARI_VOLTA" > "$firmatari"; fi
+  oggetto=$(git -C "$fonte" cat-file tag "$tag" 2>/dev/null </dev/null || true)
+  ultima=$(printf '%s\n' "$oggetto" \
+    | grep -E '^-----BEGIN (PGP SIGNATURE|PGP MESSAGE|SIGNED MESSAGE|SSH SIGNATURE)-----' | tail -n 1)
+  dentro=$(printf '%s\n' "$oggetto" | sed -n 's/^tag //p' | head -n 1)
+  firma_ok=0
+  if [ "$ultima" = '-----BEGIN SSH SIGNATURE-----' ] && [ "$dentro" = "$tag" ] \
+      && git -C "$fonte" -c gpg.format=ssh -c gpg.ssh.allowedSignersFile="$firmatari" verify-tag "$tag" >/dev/null 2>&1 </dev/null; then
+    firma_ok=1
+  fi
+  rm -f "$firmatari"
+  if [ "$firma_ok" != 1 ]; then
+    say "VOLTA ERRORE: il mod $tag non ha la firma di Volta. Non installo niente. Segnalalo a chi ti ha invitato."
+    rm -rf "$fonte"; rmdir "$cache" 2>/dev/null || true
+    exit 1
+  fi
   for f in arturo/installa-herdr.sh arturo/volta_mod.py "$REQUISITO_FILE" arturo/firme/volta.allowed_signers \
       volta-beta disinstalla.sh installa.sh; do
     [ -f "$fonte/$f" ] || { say "VOLTA ERRORE: nel repository manca $f. Segnalalo a chi ti ha invitato."; exit 1; }

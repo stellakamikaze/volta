@@ -54,10 +54,11 @@ elif [ -z "${VOLTA_AGENTE_PROVA:-}" ] && [ -z "${VOLTA_NO_AGENTE:-}" ]; then
   done
 fi
 
-# 3. L'app, con le ricevute degli aggiornamenti accanto (Volta.app.new.json.noindex e simili).
+# 3. L'app, con ciò che Volta le scrive accanto: la versione scaricata, la sua ricevuta e quella di prima (beside in
+# src/update.rs), le cartelle di lavoro degli installatori. Un Volta.app.zip o .backup è della persona e resta (#8042).
 tolti=""
 if [ -d "$app" ]; then rm -rf "$app"; tolti="$tolti l'app,"; fi
-for resto in "$app".*; do
+for resto in "$app.new.noindex" "$app.new.json.noindex" "$app.old.noindex" "$app.installa.noindex" "$app.scarico.noindex"; do
   if [ -e "$resto" ]; then rm -rf "$resto"; fi
 done
 
