@@ -30,7 +30,7 @@ import { todo, todoDi } from "./dati.js";
 import { gestiChecklist } from "./azioni.js";
 import { listaChecklist, legaTodi, checklistVuota, riportaScelte, testoChecklist, nomeProgetto, etichettaGesto, versoGesto, bozzaPersa, GESTI_CHECKLIST, TESTO_CHECKLIST_MAX } from "./sessioni.js";
 import { comandoRiga } from "./coda-logica.js";
-import { alle, inViaggio, parteFaiOra, statoFaiOra } from "./faiora.js";
+import { alle, bozzaInViaggio, inViaggio, OCCUPATA, parteFaiOra, statoFaiOra } from "./faiora.js";
 import { tettoDi } from "./tetti.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, colonnaNumero } from "./misure.js";
 
@@ -204,14 +204,21 @@ export class Checklist {
 
   // "Fai ora": lo stato di una voce, e la voce che sta partendo adesso (faiora.js). Li tiene shared, non il dialogo.
   // Una lettura di shared per disegno e per giro, non una per riga: l'elenco arriva a 300 voci e render() ha 50 ms.
-  leggiPartite() { this.partite = shared("arturo.checklist.partite"); this.inPartenza = inViaggio(this.partite, this.s?.sessionId, tettoDi("rispondi")); }
+  // `occupata`: viaggia un "Manda" per questa sessione, di qui o della lista in Da fare (#8067).
+  leggiPartite() {
+    this.partite = shared("arturo.checklist.partite");
+    this.inPartenza = inViaggio(this.partite, this.s?.sessionId, tettoDi("rispondi"));
+    this.occupata = bozzaInViaggio(shared("arturo.checklist.bozze"), this.s?.sessionId, tettoDi("rispondi"));
+  }
   faiOraDi(v) { return statoFaiOra(this.partite, this.s?.sessionId, { fonte: this.lista.fonte, quando: this.s?.ripartenza?.quando ?? null }, v, tettoDi("rispondi")); }
 
   // Il clic su "Fai ora": parte solo questa voce, con la sua nota, e niente altro cambia. Una per volta (inViaggio).
   // Un Già fatto o uno Scarta scelto prima sulla stessa riga cade, come in gira().
+  // Prima si guarda com'è andata quella di prima: `partita` è una sola, e la voce arrivata restava scelta (#8067).
   faiOra(v, cx) {
+    if (this.esitoFaiOra()) cx.notify();
     this.leggiPartite();
-    if (this.mando || !this.s?.chiave || this.inPartenza || this.faiOraDi(v)?.stato === "partita") return;
+    if (this.mando || !this.s?.chiave || this.occupata || this.inPartenza || this.faiOraDi(v)?.stato === "partita") return;
     const x = this.scelte[v.n];
     if (x.gesto === "fatto" || x.gesto === "scarta") x.gesto = null;
     const nota = this.campi[v.n]?.value() ?? "", ora = Date.now();
@@ -242,7 +249,7 @@ export class Checklist {
       }
       this.partita = null;
     }
-    const visto = JSON.stringify(stati);
+    const visto = JSON.stringify([stati, this.occupata?.quando ?? null]);
     if (visto === this.vistoOra) return false;
     this.vistoOra = visto;
     return true;
@@ -260,9 +267,10 @@ export class Checklist {
   // gesto che manda (clic, Invio): Herdr vieta di tenere un cx e usarlo dopo, e con quello di render() l'invio
   // restava fermo su "Mando…" (17/11/2026).
   manda(cx) {
+    if (this.esitoFaiOra()) cx?.notify();
     const testo = this.testo();
     this.leggiPartite();
-    if (!cx?.spawn || this.mando || this.inPartenza || !testo || testo.length > TESTO_CHECKLIST_MAX || !this.s?.chiave) return;
+    if (!cx?.spawn || this.mando || this.occupata || this.inPartenza || !testo || testo.length > TESTO_CHECKLIST_MAX || !this.s?.chiave) return;
     const s = this.s;
     const gesti = gestiChecklist(this.lista, this.scelteConNote());
     const ripartenza = this.lista.fonte === "ripartenza" ? s.ripartenza?.quando : null;
@@ -274,6 +282,7 @@ export class Checklist {
     cx.notify();
     cx.spawn(async (cx) => {
       const errori = [];
+      let via = false;
       try {
         for (const g of gesti) {
           let r;
@@ -282,18 +291,21 @@ export class Checklist {
           if (!r.ok && r.codice !== 2) annota("checklist", r.errore);
         }
         if (gesti.length) setShared("arturo.scritto", Date.now());
-        consegna(s, bozza, testo);
+        // mentre i todo si chiudevano può essere partito un altro messaggio: la sua bozza non si copre
+        this.leggiPartite();
+        via = !this.occupata && !this.inPartenza;
+        if (via) consegna(s, bozza, testo);
         if (errori.length) notify({ title: "Alcuni todo non sono cambiati", body: errori.join(" · ").slice(0, 300), level: "warning" });
       } catch (e) {
         annota("checklist", e);
         notify({ title: "La checklist non è partita", body: "Le scelte non sono arrivate alla sessione: riprova.", level: "warning" });
       } finally {
         this.mando = false;
-        this.chi = null;   // la lista si rifà al giro dopo, coi task riletti, e le scelte ripartono da zero
-        this.azzera = true;
+        this.chi = null;   // la lista si rifà al giro dopo, coi task riletti
+        this.azzera = via;   // le scelte ripartono da zero solo se il messaggio è partito
         cx.notify();
       }
-      this.chiudi();
+      if (via) this.chiudi();
     });
   }
 
@@ -384,7 +396,7 @@ export class Checklist {
     this.leggiPartite();
     const testo = this.testo();
     const troppo = testo.length > TESTO_CHECKLIST_MAX;
-    const pronto = Boolean(testo) && !troppo && !this.mando && !this.inPartenza;
+    const pronto = Boolean(testo) && !troppo && !this.mando && !this.occupata && !this.inPartenza;
     const elenco = v_flex().gap(SPAZIO.m).children(this.lista.filoni.map((f, i) => this.filone(t, f, i)));
     const corpo = this.galleggia
       ? div().id("ripartenza-corpo").max_h(ALTO).overflow_y_scroll().child(elenco)
@@ -498,7 +510,7 @@ export class Checklist {
         .child(svg(ICONA("check")).size(12).flex_none().text_color(t.accent))
         .child(div().text_size(TESTO.nota).font_semibold().text_color(t.accent).child(`Partita alle ${alle(ora.quando)}`));
     }
-    const viaggia = ora?.stato === "viaggio", fermo = viaggia || this.mando || Boolean(this.inPartenza);
+    const viaggia = ora?.stato === "viaggio", fermo = viaggia || this.mando || Boolean(this.occupata || this.inPartenza);
     return div().id(`ck-o-${v.n}`).flex_none().h(PULSANTE.fitto).px(SPAZIO.m).flex().items_center().rounded(RAGGIO.controllo)
       .text_size(TESTO.nota).font_semibold().border_1().border_color(fermo ? t.border : t.accent).bg(t.background).text_color(fermo ? t.dim : t.accent)
       .on_mouse_down("left", (_e, cx) => cx.stop_propagation())
@@ -511,6 +523,7 @@ export class Checklist {
     const scelte = Object.values(this.scelte ?? {}).filter((x) => x.spunta || x.gesto).length;
     const avviso = this.mando ? "Mando…"
       : viaggia ? `Mando la ${viaggia.n} alla sessione. Le altre scelte restano qui.`
+      : this.occupata ? OCCUPATA
       : this.esci ? "Le scelte non sono partite. Esc di nuovo chiude senza mandarle."
         : troppo ? `Troppo lungo: ${testo.length} caratteri su ${TESTO_CHECKLIST_MAX}. Accorcia le note.`
           : this.persa ? `Non è arrivata: ${this.persa}. Le scelte sono rimaste: premi Manda per riprovare.`

@@ -9,16 +9,17 @@
 
 import { div, svg } from "gpui-kit";
 import { h_flex, v_flex, InputState, Input } from "gpui-base";
-import { shared, setShared, run } from "herdr";
+import { shared, setShared, run, layout } from "herdr";
 import { ICONA, capsula, gesto, pulsante } from "./comuni.js";
 import { SPAZIO, MARGINE, RAGGIO, TESTO, PULSANTE, ICONA_MISURA, colonnaNumero } from "./misure.js";
 import { testoChecklist, TESTO_CHECKLIST_MAX } from "./sessioni.js";
 import { comandoRiga } from "./coda-logica.js";
 import { tettoDi } from "./tetti.js";
 import { consegna, idLista, ricordaTodi } from "./checklist.js";
-import { alle, inViaggio, parteFaiOra, statoFaiOra } from "./faiora.js";
+import { alle, bozzaInViaggio, esitoPartita, inViaggio, OCCUPATA, parteFaiOra, statoFaiOra } from "./faiora.js";
 import { listaFuori, mancano } from "./lista.js";
 import { TUTTI } from "./dati.js";
+import { codaMostrata, nodoLayout } from "./tessere.js";
 
 // Il numero della voce: un bersaglio come la casella di un todo (todo.js), ma tondo e col numero, perché sceglie e non
 // segna fatto. Largo quanto il numero più lungo della lista (colonnaNumero).
@@ -26,10 +27,19 @@ const NUMERO = { alto: 20, largo: 26, aria: 8 };
 const STATO = 18;          // la riga di stato, alta uguale anche vuota
 const FUOCO_MS = 60;       // il campo di una riga appena aperta esiste dal disegno dopo
 const SEGUI_MS = 500;      // ogni quanto si guarda com'è andato un invio: il timer del pannello lo diceva tardi
+const STATI_MS = 2 * 24 * 3600 * 1000;  // dopo due giorni una lista non più guardata si dimentica, se non ha niente di scritto
 const AVVISO_MAX = 120;    // quanto si vede, nel piede, del messaggio che parte
 
 const ferma = (el) => el.on_mouse_down("left", (_e, cx) => cx.stop_propagation());
 const corto = (x) => (x.length > AVVISO_MAX ? `${x.slice(0, AVVISO_MAX).trimEnd()}…` : x);
+
+// Vero se adesso la persona vede la lista della sessione `sid`, aperta: solo allora l'esito di un invio basta scriverlo lì
+// (#8067). Lo chiede la barra quando il messaggio arriva, anche mezzo minuto dopo il clic.
+export function listaInVista(sid) {
+  const lay = layout();
+  return shared("arturo.volta.davanti")?.sessionId === sid && shared("arturo.lista.aperta") === sid
+    && !codaMostrata(lay) && !nodoLayout(lay, "pannello")?.hidden && !shared("arturo.scheda.aperte")?.[sid]?.davanti;
+}
 
 export class ListaDavanti {
   constructor(pannello) {
@@ -43,6 +53,22 @@ export class ListaDavanti {
   // `fuori`: le voci da mostrare (listaFuori). `todi`: i numeri dei loro todo, che il pannello chiede per ogni riga.
   svuota() { this.fuori = null; this.todi = new Set(); }
 
+  // Quale lista è a schermo, aperta: la legge listaInVista.
+  segnaAperta() {
+    const sid = this.fuori && this.stato.aperta ? this.s.sessionId : null;
+    if ((shared("arturo.lista.aperta") ?? null) !== sid) setShared("arturo.lista.aperta", sid);
+  }
+
+  // Le liste che la persona non guarda da STATI_MS escono, salvo quelle con una nota o con un invio di cui non si sa ancora.
+  dimentica(chi) {
+    const ora = Date.now();
+    if (this.stati[this.chi]) this.stati[this.chi].vista = ora;
+    for (const [k, x] of Object.entries(this.stati)) {
+      const suo = x.mando || x.partita || [x.generale, ...Object.values(x.campi)].some((c) => (c.value() ?? "").trim());
+      if (k !== chi && !suo && ora - x.vista > STATI_MS) delete this.stati[k];
+    }
+  }
+
   // Dal timer del pannello. `ferma`: nel Direttore la sessione non è davanti. Torna "leggi" se la lista è un'altra,
   // "disegna" se è cambiato solo il suo stato, null se niente.
   giro(ferma) {
@@ -50,11 +76,13 @@ export class ListaDavanti {
     const r = d?.sessionId && d.chiave ? d.ripartenza ?? d.mandata ?? null : null;
     const chi = r ? `${d.sessionId}|${r.quando}` : null;
     if (chi !== this.chi) {
+      this.dimentica(chi);
       this.svuota();
       Object.assign(this, { chi, s: r ? { chiave: d.chiave, sessionId: d.sessionId, ripartenza: r } : null });
       // Una lista già mandata la prima volta che si vede sta piegata. Poi aperta e chiusa le decide la persona: piegarla
       // dopo "Manda" toglieva le righe da sotto il puntatore.
       if (r) this.stato.aperta ??= Boolean(d.ripartenza);
+      this.segnaAperta();
       return "leggi";
     }
     const mandata = this.esito(), ora = this.esitoOra();
@@ -64,6 +92,8 @@ export class ListaDavanti {
   // I campi nascono qui, dal timer, e in premi(), da un clic: Herdr vieta di crearli mentre disegna.
   nuovo() {
     const x = { scelte: new Set(), aperte: new Set(), aperta: null, mando: null, errore: null,
+      vista: Date.now(),   // l'ultima volta davanti (dimentica)
+      mandata: null,  // quando è arrivato l'ultimo "Manda": lo dice il piede, che con la sola nota generale nessuna riga può
       campi: {},      // il campo nota di ogni riga aperta almeno una volta
       viste: {},      // per progetto aperto: i numeri già mostrati, che non spariscono più
       todi: {},       // l'ultimo todo letto di ogni voce: una riga chiusa altrove dice ancora il suo progetto
@@ -88,6 +118,12 @@ export class ListaDavanti {
   voci() { return this.fuori?.filoni.flatMap((f) => f.voci) ?? []; }
   nota(n) { return (this.stato.campi[n]?.value() ?? "").trim(); }
 
+  // Le voci con qualcosa della persona, o in viaggio: non escono dall'elenco cambiando progetto, o "Manda" le perderebbe.
+  tenute() {
+    const x = this.stato;
+    return [...x.scelte, ...Object.keys(x.campi).map(Number).filter((n) => this.nota(n)), ...Object.keys(x.parte?.scelte ?? {}).map(Number), ...(x.partita ? [x.partita.n] : [])];
+  }
+
   mancano(vista) { return Boolean(this.s) && mancano(this.s.ripartenza, vista); }
 
   // `caduta`: una lettura non è riuscita. L'elenco mostrato resta: da una lettura a metà una voce sembrerebbe chiusa.
@@ -96,7 +132,7 @@ export class ListaDavanti {
     if (!this.s) return this.svuota();
     if (caduta && this.fuori) return;
     const x = this.stato, p = this.pannello, rip = this.s.ripartenza, dove = p.progetto ?? "";
-    this.fuori = listaFuori(rip, vista, tutti, ricordaTodi(rip, vista, tutti), x.viste[dove]);
+    this.fuori = listaFuori(rip, vista, tutti, ricordaTodi(rip, vista, tutti), new Set([...(x.viste[dove] ?? []), ...this.tenute()]));
     this.todi = new Set();
     for (const v of this.voci()) {
       if (v.todo) x.todi[v.n] = v.todo;
@@ -107,7 +143,9 @@ export class ListaDavanti {
       const suo = this.todoDi(v);
       if (suo) this.todi.add(suo.id);
     }
-    if (!caduta) x.viste[dove] = new Set([...(x.viste[dove] ?? []), ...this.voci().map((v) => v.n)]);
+    // anche a lettura caduta: una riga mostrata non sparisce quando poi i todo si leggono
+    x.viste[dove] = new Set([...(x.viste[dove] ?? []), ...this.voci().map((v) => v.n)]);
+    this.segnaAperta();
   }
 
   // Vero se la riga del todo `id` è a schermo: com'è andata lo dice lei.
@@ -152,9 +190,10 @@ export class ListaDavanti {
     if (x.aperte.has(n)) return this.chiudi(n, cx, !this.nota(n));
     x.aperte.add(n);
     x.campi[n] ??= this.campo("Nota per questa voce", (cx) => this.chiudi(n, cx));
-    // una voce già partita con "Fai ora" si apre senza sceglierla: "Manda" la chiederebbe due volte
+    // una voce già partita, con "Fai ora" o con "Manda", si apre senza sceglierla: "Manda" la chiederebbe due volte. Chi la
+    // vuole rimandare preme il numero
     this.leggiPartite();
-    if (!x.mando && !this.fine(v) && !["viaggio", "partita"].includes(this.ora(v)?.stato)) { x.scelte.add(n); x.errore = null; }
+    if (!x.mando && !this.fine(v) && !x.mandate[n] && !["viaggio", "partita"].includes(this.ora(v)?.stato)) { x.scelte.add(n); x.errore = null; }
     cx.timer.after(FUOCO_MS, () => {
       if (!x.aperte.has(n) || x !== this.stati[this.chi]) return;
       x.campi[n].focus();
@@ -173,13 +212,28 @@ export class ListaDavanti {
   }
 
   // "Fai ora" lo tiene shared, non il pannello: vale anche per chi l'ha premuto nella checklist. Una lettura per disegno.
-  leggiPartite() { this.partite = shared("arturo.checklist.partite"); this.inPartenza = inViaggio(this.partite, this.s?.sessionId, tettoDi("rispondi")); }
+  // `occupata`: viaggia un "Manda", di qui o di un altro pannello.
+  leggiPartite() {
+    this.partite = shared("arturo.checklist.partite");
+    this.inPartenza = inViaggio(this.partite, this.s?.sessionId, tettoDi("rispondi"));
+    this.occupata = bozzaInViaggio(shared("arturo.checklist.bozze"), this.s?.sessionId, tettoDi("rispondi"));
+  }
   ora(v) { return statoFaiOra(this.partite, this.s?.sessionId, idLista(this.s, this.fuori), v, tettoDi("rispondi")); }
 
-  faiOra(v, cx) {
-    const x = this.stato;
+  // Prima di ogni invio (#8067): il timer passa ogni secondo e mezzo, e intanto la sessione può aver riscritto la lista, o
+  // una voce può essere arrivata. Falso se la lista a schermo non è più quella: si rilegge e non parte niente.
+  fresca(cx) {
+    const g = this.giro(this.pannello.progetto === TUTTI);
+    if (g === "leggi") this.pannello.carica(cx);
+    if (g) cx.notify();
     this.leggiPartite();
-    if (x.mando || this.inPartenza || this.fine(v) || this.ora(v)?.stato === "partita") return;
+    return g !== "leggi";
+  }
+
+  faiOra(v, cx) {
+    if (!this.fresca(cx)) return;
+    const x = this.stato;
+    if (x.mando || this.occupata || this.inPartenza || this.fine(v) || this.ora(v)?.stato === "partita") return;
     const nota = this.nota(v.n), quando = Date.now();
     const r = parteFaiOra(this.partite, this.s, idLista(this.s, this.fuori), v, nota, quando, true);
     setShared("arturo.checklist.partite", r.partite);
@@ -191,11 +245,11 @@ export class ListaDavanti {
   }
 
   manda(cx) {
+    if (!this.fresca(cx)) return;
     const x = this.stato;
-    this.leggiPartite();
     const scelte = this.scelte(), generale = x.generale.value().trim();
     const testo = this.fuori ? testoChecklist(this.fuori, scelte, generale) : "";
-    if (x.mando || this.inPartenza || !testo || testo.length > TESTO_CHECKLIST_MAX) return;
+    if (x.mando || this.occupata || this.inPartenza || !testo || testo.length > TESTO_CHECKLIST_MAX) return;
     x.mando = Date.now();
     x.errore = null;
     x.parte = { scelte, generale };
@@ -225,33 +279,37 @@ export class ListaDavanti {
   }
 
   // Com'è andato "Manda": la bozza esce quando la risposta arriva, e resta con l'errore se non arriva (dopoRisposta di
-  // sessioni.js). Scelte e note si tolgono solo quando è arrivata. Vero se c'è da ridisegnare.
+  // sessioni.js). Scelte e note si tolgono solo quando è arrivata: al suo posto può esserci la bozza di un altro invio, e
+  // allora non si sa. Vero se c'è da ridisegnare.
   esito() {
     const x = this.chi && this.stati[this.chi];
     if (!x?.mando) return false;
     const b = shared("arturo.checklist.bozze")?.[this.s.sessionId];
     const mia = b?.quando === x.mando;
     if (mia && !b.errore && Date.now() - x.mando < tettoDi("rispondi")) return false;
-    if (!mia) {
+    if (!b) {
       for (const [n, s] of Object.entries(x.parte.scelte)) { if (s.spunta) x.mandate[n] = Date.now(); this.arrivata(x, n, s.nota); }
       if (x.generale.value().trim() === x.parte.generale) x.generale.set_value("");
-    } else x.errore = b.errore ? `Non è arrivata: ${b.errore}. Scelte e note sono rimaste.` : "Non so se è arrivata: guarda nella sessione prima di rimandare.";
+      x.mandata = Date.now();
+    } else x.errore = mia && b.errore ? `Non è arrivata: ${b.errore}. Scelte e note sono rimaste.` : "Non so se è arrivata: guarda nella sessione prima di rimandare.";
     x.mando = x.parte = null;
     return true;
   }
 
   // Com'è andato "Fai ora": lo scrive la barra (dopoFaiOra di faiora.js). Vero se c'è da ridisegnare.
   esitoOra() {
-    if (!this.fuori) return false;
+    if (!this.s) return false;
     this.leggiPartite();
-    const x = this.stato, voci = this.voci(), stati = voci.map((v) => this.ora(v));
-    const i = x.partita ? stati.findIndex((s) => s?.quando === x.partita.quando) : -1;
-    if (i >= 0 && stati[i].stato !== "viaggio") {
-      if (stati[i].stato === "partita") this.arrivata(x, voci[i].n, x.partita.nota);
-      else x.errore = `Voce ${voci[i].n}. ${stati[i].errore}`;
-      x.partita = null;
+    const x = this.stato;
+    if (x.partita) {
+      const { n, quando, nota } = x.partita, r = esitoPartita(this.partite, this.s.sessionId, quando, tettoDi("rispondi"));
+      if (r?.stato === "partita") this.arrivata(x, n, nota);
+      else if (r?.stato === "errore") x.errore = `Voce ${n}. ${r.errore}`;
+      if (r?.stato !== "viaggio") x.partita = null;
     }
-    const visto = JSON.stringify([this.chi, stati, this.inPartenza?.quando ?? null]);
+    if (!this.fuori) return false;
+    const stati = this.voci().map((v) => this.ora(v));
+    const visto = JSON.stringify([this.chi, stati, this.inPartenza?.quando ?? null, this.occupata?.quando ?? null]);
     if (visto === this.vistoOra) return false;
     this.vistoOra = visto;
     return true;
@@ -281,7 +339,7 @@ export class ListaDavanti {
   // I gesti di una voce, nella capsula sotto il puntatore o dentro la riga aperta. "Fai ora" sparisce quando è partita.
   gesti(t, v) {
     if (this.fine(v)) return [];
-    const p = this.pannello, ora = this.ora(v), fermo = Boolean(this.stato.mando || this.inPartenza);
+    const p = this.pannello, ora = this.ora(v), fermo = Boolean(this.stato.mando || this.occupata || this.inPartenza);
     return [
       ...(ora?.stato === "partita" ? [] : [gesto(t, `ls-o-${v.n}`, "Fai ora", (_e, cx) => this.faiOra(v, cx), fermo ? t.dim : t.accent)]),
       ...(v.todo ? [gesto(t, `ls-ok-${v.n}`, "Fatto", (_e, cx) => p.fatto(v.todo, cx)), ...p.altri(t, v.todo)] : []),
@@ -334,7 +392,7 @@ export class ListaDavanti {
     const quante = this.voci().filter((v) => !this.fine(v)).length;
     const out = [h_flex().id("lista-testa").flex_none().mx(MARGINE).mb(SPAZIO.xs).px(SPAZIO.m).py(SPAZIO.s + 2).gap(SPAZIO.m).items_center().rounded(RAGGIO.riga).cursor_pointer()
       .hover((s) => s.bg(t.hover))
-      .on_click((_e, cx) => { x.aperta = !x.aperta; cx.notify(); })
+      .on_click((_e, cx) => { x.aperta = !x.aperta; this.segnaAperta(); cx.notify(); })
       .child(div().id("lista-titolo").flex_1().min_w(0).truncate().text_size(TESTO.corpo).font_semibold().text_color(t.foreground).child(this.fuori.titolo))
       .child(div().id("lista-conto").text_size(TESTO.etichetta).text_color(t.muted).child(String(quante)))
       .child(svg(ICONA(x.aperta ? "chevron-down" : "chevron-right")).size(ICONA_MISURA.piccola).text_color(t.dim))];
@@ -356,15 +414,16 @@ export class ListaDavanti {
     const quante = Object.values(scelte).filter((s) => s.spunta).length;
     const testo = testoChecklist(this.fuori, scelte, x.generale.value());
     if (!x.aperta && !testo && !x.errore && !x.mando) return null;
-    const troppo = testo.length > TESTO_CHECKLIST_MAX, viaggia = this.inPartenza;
+    const troppo = testo.length > TESTO_CHECKLIST_MAX, viaggia = this.inPartenza, fermo = Boolean(x.mando || this.occupata || viaggia);
+    const mandata = !x.mando && !viaggia && !this.occupata && !x.errore && !testo && x.mandata;
     const avviso = x.mando ? "Mando…" : viaggia ? `Mando la ${viaggia.n} alla sessione. Il resto rimane qui.`
-      : x.errore ?? (troppo ? "È troppo lungo per un messaggio solo: togli una voce o accorcia le note."
-        : testo ? `Arriva alla sessione: ${corto(testo)}` : "Scegli una voce, o scrivi una nota.");
-    const rosso = !x.mando && !viaggia && (Boolean(x.errore) || troppo);
+      : this.occupata ? OCCUPATA : x.errore ?? (troppo ? "È troppo lungo per un messaggio solo: togli una voce o accorcia le note."
+        : testo ? `Arriva alla sessione: ${corto(testo)}` : mandata ? div().id("lista-mandata").child(`Mandata alle ${alle(mandata)}.`) : "Scegli una voce, o scrivi una nota.");
+    const rosso = !fermo && (Boolean(x.errore) || troppo);
     return v_flex().id("lista-piede").flex_none().px(MARGINE + SPAZIO.m).py(SPAZIO.m + 2).gap(SPAZIO.m).border_t(1).border_color(t.border)
       .child(this.campoTesto(t, "lista-generale", x.generale))
       .child(h_flex().min_h(PULSANTE.piccolo).gap(SPAZIO.m).items_center()
         .child(div().id("lista-avviso").flex_1().min_w(0).whitespace_normal().text_size(TESTO.etichetta).text_color(rosso ? t.blocked : t.muted).child(avviso))
-        .when(Boolean(testo) && !x.mando && !viaggia && !troppo, (el) => el.child(pulsante("lista-manda", null, quante ? `Manda · ${quante}` : "Manda", (_e, cx) => this.manda(cx), true, "piccolo"))));
+        .when(Boolean(testo) && !fermo && !troppo, (el) => el.child(pulsante("lista-manda", null, quante ? `Manda · ${quante}` : "Manda", (_e, cx) => this.manda(cx), true, "piccolo"))));
   }
 }

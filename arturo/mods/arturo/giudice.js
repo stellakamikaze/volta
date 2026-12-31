@@ -9,6 +9,7 @@ import { daScheda } from "./scheda.js";
 import { checklistMandata, chiave, dopoRisposta, titolo, vociRipartenza } from "./sessioni.js";
 import { apriChecklist } from "./checklist.js";
 import { dopoFaiOra, esitoMuto } from "./faiora.js";
+import { listaInVista } from "./listaui.js";
 import { leggiGiudiceVoluto, nomeMacchina, prendiCarteUf, scriviGiudiceVoluto } from "./dati.js";
 import { registra } from "./registro.js";
 import { giudiceSu, registraRisposta, rispondiPermesso, rispondiSessione, scartaCarta, schedeRisposta } from "./risposte.js";
@@ -197,7 +198,7 @@ export const giudice = {
       registraRisposta(rigaRisposta(c, p?.scelta ?? testo, canale, r?.ok ? "ok" : "errore", r?.errore, p?.nota));
       // ms: quanto è passato fra il gesto e l'arrivo (#8062). Senza, un invio lento non lasciava traccia
       registra("risposta", { macchina: s.host ?? "qui", sid: s.id, come: canale, ms: Date.now() - da, esito: r?.ok ? "ok" : "errore", errore: r?.errore });
-      if (r?.ok && muto) return;
+      if (r?.ok && muto && listaInVista(s.sessionId)) return;
       if (r?.ok && voce) return notify({ title: `Partita in ${titolo(s)}`, body: `${voce.n}. ${voce.voce}`, level: "info", timeout: 6000 });
       if (r?.ok && riga && daScheda(testo)) return;
       if (r?.ok) return notify({ title: `Risposta a ${titolo(s)}`, body: testo.length > 400 ? `${testo.slice(0, 399)}…` : testo, level: "info", timeout: 6000 });

@@ -404,7 +404,12 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   numeri scelti e le note, come la checklist; Fatto, Scarta e Altro vanno sul todo vero. Dal 31/12/2026 (#8062) un clic apre la
   riga col perché, la nota e Fai ora, e le righe non si muovono: una voce chiusa altrove o già mandata resta al suo posto e lo
   dice (`viste` di `listaFuori`), e la lista non si piega da sola dopo Manda. Un esito che si legge sulla riga non ha un avviso, che per sei secondi copriva
-  Manda (`esitoMuto` di `faiora.js`, `mostra` di `listaui.js`). Banco HZ361 e HZ739, scenario S26.
+  Manda (`esitoMuto` di `faiora.js`, `mostra` di `listaui.js`). Se però quando il messaggio arriva la lista non è in vista
+  (piegata, pannello nascosto, un'altra sessione davanti), l'avviso esce: lo decide `listaInVista` all'arrivo, non al clic
+  (#8067). La sola nota generale la conferma il piede, "Mandata alle". Un messaggio alla volta per sessione: mentre uno
+  viaggia, lista e checklist lo dicono e non mandano (`bozzaInViaggio` di `faiora.js`). Se chi scrive comincia una frase nell'istante
+  in cui `liberaInvio` di `risposte.js` svuota la casella, Ctrl+Y gliela rimette e il messaggio non parte.
+  Banco HZ361, HZ738, HZ739, HZ740 e HZ741, scenario S26.
   Intanto la testata dice "Direttore" e niente della scheda nascosta, la barra in basso dice "Direttore ·
   N". La barra dice "Nessuna scheda aperta" al posto di "Nessuna sessione aperta". Banco HZ212. La sonda finta
   della prova dal vero accetta in `nascite.jsonl` un campo `sessione` che cambia i campi della sessione finta
