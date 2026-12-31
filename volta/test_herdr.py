@@ -22637,7 +22637,7 @@ def hz288(repo: Path, casa: Path) -> str | None:
         return f"un'eccezione dentro torna() non dà nonSiSa, o rifà torna() e riapre la sessione su DA: {to}"
     de = t["dentro"]
     if not de["r"].get("nonSiSa") or "caduto" not in (de["r"].get("errore") or "") \
-            or de["chiamate"].count("TROVA@studio") != 2 or "riprendi@qui" in de["chiamate"]:
+            or de["chiamate"].count("TROVA@studio") != 3 or "riprendi@qui" in de["chiamate"]:
         return f"un'eccezione dentro il torna() di un errore previsto non dà nonSiSa, o rifà torna(): {de}"
     return None
 
@@ -36109,7 +36109,7 @@ VELENI += [  # permessi
     ('HZ661', 'shared/volta/mods/arturo/coda-logica.js', '  return cc.some((x) => x.split("/").slice(0, su ? -su : undefined).join("/") === base);', '  return true;'),
     ('HZ661', 'shared/volta/mods/arturo/coda-logica.js', '  if (!cc.length) return resto.includes("/");', '  if (!cc.length) return true;'),
     ('HZ661', 'shared/volta/mods/arturo/coda-logica.js', '  if (v.includes("…")) {', '  if (false) {'),
-    ('HZ661', 'shared/volta/mods/arturo/coda-logica.js', '[1, 2, 3, 4].some((n) =>', '[1].some((n) =>'),
+    ('HZ661', 'shared/volta/mods/arturo/coda-logica.js', '[1, 2, 3, 4].some((n) => i + n <= rr.length && stessoFile(', '[1].some((n) => i + n <= rr.length && stessoFile('),
     ('HZ661', 'shared/volta/mods/arturo/risposte.js', '  const cartelle = [s.lavoraIn, s.cartella];', '  const cartelle = [s.cartella];'),
     ('HZ662', 'shared/volta/mods/arturo/giudice.js', '    if (riga && canale === "permesso") {', '    if (false) {'),
     ('HZ663', 'shared/volta/mods/arturo/aggancio.js', '(s.questa || s.host)) out[', 's.questa) out['),
