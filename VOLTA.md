@@ -847,6 +847,8 @@ Volta ha già più funzioni di quante la persona ne usi (revisione del 22/11/202
 - **Potatura mensile.** Il primo lunedì del mese: `python3 arturo/mods/arturo/volta_registro.py riassunto
   --ore 720 --tutte` (30 giorni, tutte le macchine). Una funzione con zero eventi in 30 giorni si spegne di
   serie nel commit della potatura, e la sua voce passa da questo file a una riga sola, "spenta il <data>".
+  Il registro tiene 35 giorni (`TENUTA`, #8042). Fino al 31/12/2026 ne teneva 14: il 4/1/2027 non ci sono ancora 30 giorni
+  da leggere, e zero eventi non vuol dire che nessuno la usa. La prima potatura è quella dell'1/2/2027.
   Una funzione con la data di revisione scaduta e nessun evento si pota allo stesso modo. Nella scheda del
   progetto restano solo i gotcha delle funzioni accese.
 - **Una promessa non si divide fra finestre del mod (#6392, 26/12/2026).** Barra, testata e dialoghi hanno gli stessi moduli, quindi le stesse
@@ -1001,7 +1003,8 @@ che tocca uno di questi script.
   ruotano a ogni `volta_mod.py controlla`: oltre 1 MB la copia va in `<nome>.1.log`, fino a `.3`, e il file
   si svuota sul posto, perché launchd lo tiene aperto in coda.
 - Ogni riga del registro (`volta_registro.py`) porta `livello`: debug, info, avviso, errore. Senza, viene
-  dall'esito (ok è info, ripiego è avviso, il resto è errore). `riassunto --livello avviso` tiene avvisi ed
+  dall'esito (ok è info, ripiego è avviso, il resto è errore). La bozza che la persona ha nella casella sta nell'avviso a
+  schermo, mai nei registri (`BOZZA` qui, `senzaBozza` in `coda-logica.js`, #8042). `riassunto --livello avviso` tiene avvisi ed
   errori, anche sulle altre macchine con `--tutte`.
 - Il giro di `volta.js` scrive "giro exec" (quanto ha aspettato `volta_sonda.py volta`) e "giro lettura"
   (quanto la lettura di `sessioni.json`), a livello debug, prima del "giro" (D3, 24/11/2026). Se exec non

@@ -715,7 +715,7 @@ export function rigaRisposta(c, testo, canale, esito, errore = null, nota = "") 
     tipo: c?.tipo ?? null, canale, esito, raccomandazione: c?.raccomandazione || null,
     scelta: String(testo ?? "").trim().slice(0, TESTO_CHECKLIST_MAX), numero, accettata, capo: Boolean(c?.capoRac),
     ...(nota ? { nota: String(nota).slice(0, COMMENTO_MAX) } : {}),
-    ...(errore ? { errore: String(errore).slice(0, 160) } : {}) };
+    ...(errore ? { errore: senzaBozza(errore).slice(0, 160) } : {}) };
 }
 // Una carta appena risposta esce dalla Coda subito, senza aspettare la sonda dopo: altrimenti la vista
 // la rimostra e un secondo tasto risponde due volte. Torna se la sessione scrive una carta nuova (quando
@@ -875,3 +875,6 @@ export function percheNonEntra(schermo) {
   if (t === null) return "la scheda non mostra la casella di Claude Code (un dialogo, o la sessione non \u00e8 pronta)";
   return `nella casella c'\u00e8 gi\u00e0 un testo: "${t.slice(0, 80)}"`;
 }
+// Lo stesso errore senza la bozza della persona, per i registri (#8042): il testo resta nell'avviso a schermo. Il registro
+// eventi lo toglie da s\u00e9 (pulisci di volta_registro.py).
+export const senzaBozza = (e) => String(e).replace(/(c'\u00e8 gi\u00e0 un testo): "[\s\S]*$/, "$1");

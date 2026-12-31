@@ -31,7 +31,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True  # come gli altri script del mod: niente __pycache__ nella cartella (#5556)
 
-TENUTA = 14
+TENUTA = 35  # la potatura del mese legge 30 giorni (VOLTA.md): con 14 una funzione usata poteva sembrare ferma (#8042)
 # come e servizio dell'evento apri (step 5 del piano, 17/11/2026): com'è andato il clic e se prepara è servito
 CAMPI = {"ora": 32, "fonte": 20, "evento": 40, "macchina": 60, "sid": 12, "esito": 20, "errore": 160, "come": 20, "servizio": 20,
          "terminale": 40, "progetto": 40, "livello": 8,
@@ -53,6 +53,9 @@ LIVELLI = ("debug", "info", "avviso", "errore")
 # i campi in millisecondi: ms (la durata) e visibile (dal clic a Claude nella scheda, evento apri)
 DURATE = ("ms", "visibile")
 ID = re.compile(r"[^0-9A-Za-z-]")
+# La bozza che la persona ha nella casella sta nell'errore mostrato a schermo (percheNonEntra di coda-logica.js), e qui no:
+# il registro finisce anche nell'archivio di diagnosi (#8042)
+BOZZA = re.compile(r"""(c'è già un testo): ".*""", re.S)
 
 
 def cartella() -> Path:
@@ -76,7 +79,7 @@ def pulisci(d) -> dict | None:
             continue
         v = str(v)
         if k == "errore":
-            v = (v.strip().splitlines() or [""])[0]
+            v = BOZZA.sub(r"\1", (v.strip().splitlines() or [""])[0])
         if k == "sid":
             v = ID.sub("", v)
         r[k] = v[:n]

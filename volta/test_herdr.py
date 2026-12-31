@@ -2218,7 +2218,8 @@ console.log(JSON.stringify({
   piena: nota({ ...base, testo: "  Il   pulsante è troppo piccolo ", progetto: "prova", scatto: true }),
   vuota: nota({ ...base, testo: "   ", progetto: "prova" }),
   senza: nota({ ...base, testo: "ciao", progetto: null }),
-  cartella: cartellaNota("/casa/.claude", new Date(2026, 10, 9, 9, 5, 7)),
+  cartella: cartellaNota("/casa/.claude", new Date(2026, 10, 9, 9, 5, 7), 0.5),
+  diverse: new Set(Array.from({ length: 20 }, () => cartellaNota("/c", new Date(2026, 10, 9, 9, 5, 7)))).size > 1,
   scelto: progettoNota("arturo", "ricette"), aperto: progettoNota(null, "ricette"),
 }));
 """
@@ -2257,7 +2258,9 @@ def hz14(repo: Path, casa: Path) -> str | None:
         return f"nota.json non porta testo, punto, finestra e progetto: {d}"
     if g["senza"]["dati"]["screenshot"] is not None:
         return "nota.json dichiara uno screenshot che non c'è"
-    if g["cartella"] != "/casa/.claude/data/note-finestra/2026-11-09_09-05-07":
+    if not g["diverse"]:
+        return "due note aperte nello stesso secondo hanno la stessa cartella (#8042)"
+    if g["cartella"] != "/casa/.claude/data/note-finestra/2026-11-09_09-05-07-i000":
         return f"cartella della nota sbagliata: {g['cartella']}"
     if (g["scelto"], g["aperto"]) != ("arturo", "ricette"):
         return "il progetto delle note non preferisce note_progetto al progetto aperto"
@@ -14873,10 +14876,11 @@ const caselle = [testoCasella(box("❯ ")), testoCasella(box("❯ ciao note")),
 const perche = [percheNonEntra(box("❯ ")), percheNonEntra(box("❯ ciao")), percheNonEntra("x")];
 const vuote = [casellaVuota(box("❯ ")), casellaVuota(box("❯ ciao"))];
 const riga = rigaRisposta({ chiave: "k" }, "x".repeat(900), "scheda", "ok").scelta.length;
+const errori = [perche[1], "hc send non scrive: x"].map((e) => rigaRisposta({ chiave: "k" }, "x", "scheda", "errore", e).errore);
 // il suggerimento grigio sparisce al tasto di prova; una bozza vera resta con la x; una casella vuota non si prova
 const sugg = [eraSuggerimento(box("❯ 1 fatto, 7 scarta, 6"), box("❯ x")), eraSuggerimento(box("❯ una bozza"), box("❯ una bozzax")),
               eraSuggerimento(box("❯ "), box("❯ x")), eraSuggerimento(box("❯ x"), box("❯ xx")), eraSuggerimento(box("❯ ciao"), "niente")];
-console.log(JSON.stringify({ ok, ko, altro, niente, doppia, persa, ripresa, inViaggio, caselle, perche, vuote, riga, sugg }));
+console.log(JSON.stringify({ ok, ko, altro, niente, doppia, persa, ripresa, inViaggio, caselle, perche, vuote, riga, errori, sugg }));
 """
 
 
@@ -15092,6 +15096,8 @@ def hz160(repo: Path, casa: Path) -> str | None:
         return f"testoCasella o casellaVuota non leggono la casella: {[d['caselle'], d['vuote']]}"
     if d["perche"][0] is not None or d["perche"][1] != 'nella casella c\'è già un testo: "ciao"' or not str(d["perche"][2]).startswith("la scheda non mostra la casella"):
         return f"percheNonEntra non dice cosa blocca la risposta: {d['perche']}"
+    if d["errori"] != ["nella casella c'è già un testo", "hc send non scrive: x"]:
+        return f"la bozza della persona finisce nel registro delle risposte (#8042): {d['errori']}"
     if d["riga"] != 900:
         return f"il registro taglia ancora la scelta della checklist: {d['riga']} caratteri su 900"
     if d["sugg"] != [True, False, False, False, False]:
@@ -25923,7 +25929,7 @@ def hz358(repo: Path, casa: Path) -> str | None:
     mod = repo / "shared/volta/mods/arturo"
     vj = (mod / "volta.js").read_text(encoding="utf-8")
     for pezzo, perche in (("      this.riagganciaDavanti(cx);\n", "nessun giro guarda la scheda in primo piano"),
-                          ("        if (!this.errore && !this.letturaErrore) this.lettaDa = t0;", "l'ora dell'ultima lettura buona non si segna")):
+                          ("        if (!this.errore && this.letturaBuona) this.lettaDa = t0;", "l'ora dell'ultima lettura buona non si segna")):
         if pezzo not in vj:
             return f"volta.js: {perche}"
     node = shutil.which("node")
@@ -26865,6 +26871,18 @@ for (const [nome, piu] of Object.entries({ fresca: { lettaDa: 0 }, vecchia: { le
   out.registro = scritti.filter((e) => e.evento === "congedo").map((e) => [e.esito, e.errore]);
 }
 {
+  // un elenco che manca, vuoto o a metà non è una lettura buona, anche se i dati di prima restano (#8042)
+  const leggi = G.f.readTextFile, v = nuova({ file: "/c/sessioni.json", entra() {}, avvisaFinite() {} });
+  const buono = JSON.stringify({ versione: 1, sessioni: [], macchine: [] });
+  out.letture = [];
+  for (const t of [buono, null, "", '{"sessioni": [', buono, buono]) {
+    G.f.readTextFile = async (f) => (f === "/c/sessioni.json" ? t : leggi(f));
+    try { await v.leggi({ ...cx, sleep: async () => {} }); } catch (e) { out.letture.push(String(e?.message ?? e)); continue; }
+    out.letture.push(v.letturaBuona);
+  }
+  G.f.readTextFile = leggi;
+}
+{
   const n = chiamate.length;
   await azioneSessione({ id: "aaaa1111" }, "stop");
   const e = await azioneSessione({ id: "aaaa1111" }, "respawn");
@@ -26897,6 +26915,8 @@ def hz424(repo: Path, casa: Path) -> str | None:
         return f"il registro della chiusura automatica che non si scrive non lascia una riga sola: {d['registro']}"
     if d["azione"] != [["azione", "qui", "stop", "aaaa1111"], "questa macchina non risponde (tempo scaduto)"]:
         return f"un gesto su una sessione senza macchina non vale per questa: {d['azione']}"
+    if d["letture"] != [True, False, False, False, True, True]:
+        return f"un elenco assente, vuoto o a metà vale come appena letto (#8042): {d['letture']}"
     vj = (repo / "shared/volta/mods/arturo/volta.js").read_text(encoding="utf-8")
     return None if "    this.lettaDa = 0;" in vj else "prima della prima lettura buona l'elenco di ieri vale come fresco"
 
@@ -28373,7 +28393,7 @@ def hz600(repo: Path, casa: Path) -> str | None:
         base = dove.as_posix()
         if d["guardate"] != [f"{base}/data/note-finestra"]:
             return f"{nome}: la barra di stato guarda {d['guardate']}, non le note in {base}"
-        if not str(d["cartella"]).startswith(f"{base}/data/note-finestra/2"):
+        if not re.fullmatch(r"\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d-[0-9a-z]{4}", str(d["cartella"]).removeprefix(f"{base}/data/note-finestra/")):
             return f"{nome}: la nota nuova va in {d['cartella']}"
         if d["note"] != 1 or d["stato"] != "risolta" or json.loads((note / "nota.json").read_text(encoding="utf-8")).get("stato") != "risolta":
             return f"{nome}: il velo legge {d['note']} note, e Risolta dice {d['stato']}"
@@ -34078,6 +34098,8 @@ VELENI = [
     ('HZ424', 'shared/volta/mods/arturo/congedo.js', 'if (errore !== this.autoErrore) registra(', 'registra('),
     ('HZ424', 'shared/volta/mods/arturo/dati.js', '"azione", s.host ?? "qui", verbo', '"azione", s.host, verbo'),
     ('HZ424', 'shared/volta/mods/arturo/volta.js', '    this.lettaDa = 0;', '    this.lettaDa = undefined;'),
+    ('HZ424', 'shared/volta/mods/arturo/volta.js', '    this.letturaBuona = false;', '    this.letturaBuona = true;'),
+    ('HZ424', 'shared/volta/mods/arturo/volta.js', '      this.letturaBuona = Boolean(testo);', '      this.letturaBuona = true;'),
     ('HZ420', 'shared/volta/mods/arturo/volta.js', 'const avanti = () => { if (!resta) scopriScheda(); };', 'const avanti = () => {};'),
     ('HZ420', 'shared/volta/mods/arturo/volta.js', 'const avanti = () => { if (!resta) scopriScheda(); };', 'const avanti = () => scopriScheda();'),
     ('HZ420', 'shared/volta/mods/arturo/volta.js', '=== "string") { avanti(); mostra(', '=== "string") { mostra('),
@@ -35407,6 +35429,9 @@ VELENI = [
     ("HZ12", "shared/volta/mods/arturo/menu.js", "if (ok && v.parte && progetto)", "if (v.parte && progetto)"),
     ("HZ67", "shared/volta/mods/arturo/comandi.js", 'return { verbo: "lavora-todo",', 'return { verbo: "compito",'),
     ("HZ14", "shared/volta/mods/arturo/nota.js", "if (!t) return null;", ""),
+    ("HZ14", "shared/volta/mods/arturo/nota.js", "caso = Math.random()", "caso = 0.5"),
+    ("HZ600", "shared/volta/mods/arturo/nota.js", '${quando}-${Math.floor(caso * 36 ** 4).toString(36).padStart(4, "0")}', "${quando}"),
+    ("HZ160", "shared/volta/mods/arturo/coda-logica.js", "{ errore: senzaBozza(errore).slice(0, 160) }", "{ errore: String(errore).slice(0, 160) }"),
     ("HZ14", "shared/volta/mods/arturo/nota.js", '"--chi", "io"', '"--chi", "tu"'),
     ("HZ13", "shared/volta/arturo-app.sh", 'python3 - "$plist" "$copia/arturo-app.sh"', 'python3 - "$plist" "$qui/arturo-app.sh"'),
     ("HZ13", "shared/volta/arturo-app.sh", '-c "Set :CFBundleIdentifier $ID"', '-c "Set :CFBundleIdentifier dev.herdr.app"'),
