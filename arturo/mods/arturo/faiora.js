@@ -44,7 +44,15 @@ function suaDi(righe, l, v) {
 
 // Lo stato di una voce: null, { stato: "viaggio" | "partita" | "errore", quando, errore? }.
 export function statoFaiOra(partite, sid, l, v, tetto, ora = Date.now()) {
-  const r = suaDi(vive(partite?.[sid], ora), l, v);
+  return comeVa(suaDi(vive(partite?.[sid], ora), l, v), tetto, ora);
+}
+
+// Lo stesso per la voce partita all'ora `quando`, senza cercarla fra le righe a schermo: cambiando progetto può non esserci
+// più, e chi l'ha mandata deve sapere lo stesso com'è andata (#8067).
+export const esitoPartita = (partite, sid, quando, tetto, ora = Date.now()) =>
+  comeVa(vive(partite?.[sid], ora).find((r) => r.quando === quando) ?? null, tetto, ora);
+
+function comeVa(r, tetto, ora) {
   if (!r) return null;
   if (r.stato === "viaggio" && ora - r.quando >= tetto) {
     return { stato: "errore", quando: r.quando, errore: "Non so se è arrivata: guarda nella sessione prima di riprovare." };
@@ -80,7 +88,8 @@ export function parteFaiOra(partite, s, l, v, nota, ora = Date.now(), muta = fal
 }
 
 // Vero se il messaggio `testo` l'ha mandato la lista di Da fare (`muta`, su una partita o sulla bozza di "Manda"): che è
-// arrivato lo dice la riga, e un avviso coprirebbe "Manda" per sei secondi (#8062). Dal dialogo l'avviso serve ancora.
+// arrivato lo dice la riga, e un avviso coprirebbe "Manda" per sei secondi (#8062). Dal dialogo l'avviso serve ancora, e
+// serve se quando arriva la persona non ha la lista davanti (listaInVista di listaui.js, #8067).
 export const esitoMuto = (partite, bozze, sid, testo) => [...(partite?.[sid] ?? []), bozze?.[sid]]
   .some((r) => r?.muta && String(r.testo ?? "").trim() === String(testo ?? "").trim());
 

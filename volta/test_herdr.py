@@ -1272,6 +1272,8 @@ HZ739 la lista della sessione davanti con note, Fai ora e righe ferme (#8062, 31
       apre la riga col perché, la nota e i gesti; Manda porta numeri, note e nota generale; una voce chiusa resta al suo posto.
 HZ740 i rilievi di Astra sulla lista della sessione (#8067, 31/12/2026, col pannello e la checklist veri): una voce già partita
       non riparte, un messaggio per volta alla stessa sessione, una nota non arrivata resta, una lista riscritta si rilegge.
+HZ741 l'esito di un invio si legge sempre (#8067, 31/12/2026, col pannello vero): sulla riga, nel piede, o in un avviso se la
+      lista non è in vista; una voce con una nota non esce dall'elenco cambiando progetto; le liste vecchie si dimenticano.
 HZ361 la lista della sessione davanti nel pannello Da fare (#7778, 23/12/2026), con node e il pannello vero: in testa solo
       le voci che il progetto aperto non mostra, coi numeri della lista; un clic sceglie, Manda porta i numeri alla
       sessione e una scelta non arrivata resta; Fatto e Altro vanno sul todo vero. Senza lista il pannello è quello di prima.
@@ -26329,7 +26331,7 @@ def hz361(repo: Path, casa: Path) -> str | None:
         return f"una scelta rifiutata non torna, o non dice perché: {p['rifiuto']}"
     if p["partite"] != [["qui:aaaa1111", "Lavora su 1 5."]] * 2:
         return f"alla sessione non arrivano i numeri della lista: {p['partite']}"
-    if p["arrivata"] != ["Scegli una voce, o scrivi una nota.", [1, 3, 5], "Monitor di oggi | 3"] or p["piegata"]:
+    if not re.fullmatch(r"Mandata alle \d\d:\d\d[.]", p["arrivata"][0]) or p["arrivata"][1:] != [[1, 3, 5], "Monitor di oggi | 3"] or p["piegata"]:
         return f"dopo l'arrivo la lista deve restare aperta e senza scelte: {p['arrivata']}, {p['piegata']}"
     if p["nata"] != [True, False]:
         return f"in un pannello nuovo una lista già mandata non sta piegata: {p['nata']}"
@@ -33636,7 +33638,114 @@ def hz740(repo: Path, casa: Path) -> str | None:
     return "; ".join(f"{frase}: {d[k]}" for k, (atteso, frase) in attesi.items() if d[k] != atteso) or None
 
 
-PROVE_PYTHON: dict = {"HZ740": hz740, "HZ739": hz739, "HZ738": hz738, "HZ736": hz736, "HZ735": hz735, "HZ734": hz734, "HZ733": hz733, "HZ732": hz732, "HZ731": hz731, "HZ730": hz730, "HZ729": hz729, "HZ728": hz728, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
+PROVA_ESITO_IN_VISTA = TESTA_LISTA + r"""
+await nuova(199);
+const vecchia = p.lista.chi;
+// Dove sta guardando la persona quando il messaggio arriva. `dopo`: cosa fa fra il clic e l'arrivo. Torna gli avvisi di riuscita.
+let nascosto = false, q = 200;
+G.f.layout = () => ({ id: "radice", children: [{ id: "pannello", hidden: nascosto }] });
+const riuscite = async (dopo, parte, tardi = 0) => {
+  await nuova(q++);
+  G.avvisi.length = 0;
+  parte();
+  barra();
+  await passa(tardi);
+  dopo();
+  await passa(2000);
+  return G.avvisi.map((a) => a.title);
+};
+const conManda = () => { clic("ls-n-1"); clic("lista-manda"); };
+const conOra = () => { clic("ls-1"); clic("ls-o-1"); };
+out.vista = [await riuscite(() => {}, conManda), await riuscite(() => {}, conOra)];
+out.piegata = [await riuscite(() => clic("lista-testa"), conManda), await riuscite(() => clic("lista-testa"), conOra)];
+out.nascosta = await riuscite(() => { nascosto = true; }, conManda);
+nascosto = false;
+out.altrove = await riuscite(() => { v.davanti(null); }, conManda, 650);   // un attimo prima dell'arrivo: il pannello non lo sa ancora
+out.linguetta = await riuscite(() => { G.shared["arturo.scheda.aperte"] = { [SID]: { viste: [], chiuse: [], davanti: "idee" } }; }, conManda);
+delete G.shared["arturo.scheda.aperte"];
+risposta = { errore: "no" };
+// solo la nota generale: nessuna riga lo può dire, lo dice il piede; poi una scelta nuova prende il suo posto
+await nuova(q++);
+scrivi(note().generale, "entro sera");
+clic("lista-manda"); barra();
+await passa(1700);
+out.generale = [testo("lista-avviso").replace(/[0-9]+:[0-9]+/, "ORA"), note().generale.v];
+clic("ls-n-3");
+out.poi = testo("lista-avviso");
+// si cambia progetto con una nota scritta e una voce scelta: restano nell'elenco, e Manda le porta
+const spazio = (nome) => { G.f.spaces = () => [{ id: "s1", name: nome, named: true, active: true }]; };
+ripartenza.filoni[0].voci[4] = voce(5, 1);
+const vera = async () => { risposta = { ok: true }; S.ripartenza = { ...ripartenza, quando: q++ }; v.davanti("t1"); await passa(1700); };
+await vera();
+clic("ls-1"); scrivi(note().campi[1], "nota del melo"); clic("ls-1");
+clic("ls-n-4");
+spazio("melo");
+await passa(1700);
+out.cambio = [righe(), testo("ls-m-1"), testo("lista-avviso")];
+// Fai ora arriva mentre l'elenco del progetto nuovo si sta leggendo: la voce si chiude lo stesso
+spazio("orto");
+await vera();
+clic("ls-2"); scrivi(note().campi[2], "nota del pero");
+clic("ls-o-2");
+const exec = G.f.exec;
+let lente = true;
+G.f.exec = async (x, a) => { if (lente) await cx.sleep(a.includes("todo") ? 9000 : 2500); return exec(x, a); };
+barra();
+spazio("melo");
+await passa(5000);
+out.inLettura = [p.lista.fuori === null, note().partita, note().campi[2].v, [...note().scelte]];
+lente = false;
+await passa(9000);
+spazio("orto");
+// la prima lettura cade: le righe mostrate restano anche quando i todo si leggono
+await passa(1700);
+giu = true;
+const p3 = new Todo();
+p3.init({}, cx);
+await passa(100);
+const tre = di(p3), ci = () => [1, 2, 3, 4, 5].filter((n) => tre.e(`ls-${n}`));
+out.caduta = [ci()];
+giu = false;
+await rileggi();
+out.caduta.push(ci());
+// le liste vecchie escono dalla memoria, quella con una nota no
+await nuova(q++);
+scrivi(note().generale, "da tenere");
+const tenuta = p.lista.chi;
+await nuova(q++);
+G.ora += 3 * 24 * 3600 * 1000;
+await nuova(q++);
+const mie = Object.keys(p.lista.stati);
+out.memoria = [mie.includes(tenuta), mie.includes(p.lista.chi), mie.includes(vecchia)];
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz741(repo: Path, casa: Path) -> str | None:
+    """L'esito di un invio si legge sempre, e le righe con qualcosa di suo non spariscono (#8067)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_ESITO_IN_VISTA)
+    if d is None:
+        return motivo
+    arrivata = ["Risposta a Giro"]
+    attesi = {
+        "vista": ([[], []], "un avviso copre Manda per dire ciò che la riga dice già"),
+        "piegata": ([arrivata, ["Partita in Giro"]], "a lista piegata un messaggio arrivato non si dice"),
+        "nascosta": (arrivata, "a pannello nascosto un messaggio arrivato non si dice"),
+        "altrove": (arrivata, "con un'altra sessione davanti un messaggio arrivato non si dice"),
+        "linguetta": (arrivata, "con una linguetta davanti alla lista un messaggio arrivato non si dice"),
+        "generale": (["Mandata alle ORA.", ""], "una nota generale da sola non ha una conferma"),
+        "poi": ("Arriva alla sessione: Lavora su 3.", "la conferma copre il messaggio che sta per partire"),
+        "cambio": ([["1", "2", "3", "4", "5"], '"nota del melo"', "Arriva alla sessione: Lavora su 1 4. Note: 1: nota del melo."], "cambiando progetto una voce con la nota esce dall'elenco"),
+        "inLettura": ([True, None, "", []], "cambiando progetto l'esito di Fai ora non si chiude più"),
+        "caduta": ([[1, 2, 3, 4, 5]] * 2, "le righe mostrate a lettura caduta poi spariscono"),
+        "memoria": ([True, True, False], "le liste vecchie restano in memoria, o ne esce una con la nota"),
+    }
+    return "; ".join(f"{frase}: {d[k]}" for k, (atteso, frase) in attesi.items() if d[k] != atteso) or None
+
+
+PROVE_PYTHON: dict = {"HZ741": hz741, "HZ740": hz740, "HZ739": hz739, "HZ738": hz738, "HZ736": hz736, "HZ735": hz735, "HZ734": hz734, "HZ733": hz733, "HZ732": hz732, "HZ731": hz731, "HZ730": hz730, "HZ729": hz729, "HZ728": hz728, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -34032,6 +34141,18 @@ VELENI = [
     ("HZ738", "shared/volta/mods/arturo/risposte.js", 'testoCasella(dopo.stdout) !== "" && testoCasella(dopo.stdout) !== testoCasella(prima)', 'false'),
     ("HZ738", "shared/volta/mods/arturo/risposte.js", 'dialogoPermesso(dopo.stdout) || testoCasella(dopo.stdout) === null', 'false'),
     ("HZ738", "shared/volta/mods/arturo/giudice.js", 'come: canale, ms: Date.now() - da, ', ''),
+    ("HZ741", 'shared/volta/mods/arturo/giudice.js', 'muto && listaInVista(s.sessionId)) return;', 'muto) return;'),
+    ("HZ741", 'shared/volta/mods/arturo/listaui.js', ' && shared("arturo.lista.aperta") === sid\n', '\n'),
+    ("HZ741", 'shared/volta/mods/arturo/listaui.js', 'shared("arturo.volta.davanti")?.sessionId === sid && ', ''),
+    ("HZ741", 'shared/volta/mods/arturo/listaui.js', ' && !nodoLayout(lay, "pannello")?.hidden', ''),
+    ("HZ741", 'shared/volta/mods/arturo/listaui.js', ' && !shared("arturo.scheda.aperte")?.[sid]?.davanti', ''),
+    ("HZ741", 'shared/volta/mods/arturo/listaui.js', 'x.aperta = !x.aperta; this.segnaAperta();', 'x.aperta = !x.aperta;'),
+    ("HZ741", 'shared/volta/mods/arturo/listaui.js', '      x.mandata = Date.now();\n', ''),
+    ("HZ741", 'shared/volta/mods/arturo/listaui.js', ', ...this.tenute()]', ']'),
+    ("HZ741", 'shared/volta/mods/arturo/listaui.js', '    x.viste[dove] = new Set([...(x.viste[dove] ?? []), ...this.voci()', '    if (!caduta) x.viste[dove] = new Set([...(x.viste[dove] ?? []), ...this.voci()'),
+    ("HZ741", 'shared/volta/mods/arturo/listaui.js', '    if (!this.s) return false;\n    this.leggiPartite();\n', '    if (!this.fuori) return false;\n    this.leggiPartite();\n'),
+    ("HZ741", 'shared/volta/mods/arturo/listaui.js', '&& ora - x.vista > STATI_MS', '&& false'),
+    ("HZ741", 'shared/volta/mods/arturo/listaui.js', 'k !== chi && !suo && ', 'k !== chi && '),
     ("HZ740", 'shared/volta/mods/arturo/listaui.js', '    const mandata = this.esito(), ora = this.esitoOra();\n', '    const mandata = this.esito(), ora = false;\n'),
     ("HZ740", 'shared/volta/mods/arturo/listaui.js', ' && !x.mandate[n] && ', ' && '),
     ("HZ740", 'shared/volta/mods/arturo/listaui.js', 'x.mando || this.occupata || this.inPartenza || !testo', 'x.mando || this.inPartenza || !testo'),
@@ -34055,12 +34176,12 @@ VELENI = [
     ("HZ739", "shared/volta/mods/arturo/listaui.js", '      if (this.giaPartita(v)) continue;\n', ''),
     ("HZ739", "shared/volta/mods/arturo/listaui.js", 'v, nota, quando, true);', 'v, nota, quando);'),
     ("HZ739", "shared/volta/mods/arturo/listaui.js", 'testo, muta: true }', 'testo }'),
-    ("HZ739", "shared/volta/mods/arturo/giudice.js", '      if (r?.ok && muto) return;\n', ''),
+    ("HZ739", "shared/volta/mods/arturo/giudice.js", '      if (r?.ok && muto && listaInVista(s.sessionId)) return;\n', ''),
     ("HZ739", "shared/volta/mods/arturo/todo.js", 'if (r.ok && !detto) notify', 'if (r.ok) notify'),
     ("HZ739", "shared/volta/mods/arturo/listaui.js", 'return this.chiudi(n, cx, !this.nota(n));', 'return this.chiudi(n, cx);'),
     ("HZ739", "shared/volta/mods/arturo/listaui.js", '!fermo && !troppo, (el)', '!x.mando && !troppo, (el)'),
     ("HZ739", "shared/volta/mods/arturo/listaui.js", '    this.segui(cx);\n    cx.notify();\n  }\n\n  manda(cx) {', '    cx.notify();\n  }\n\n  manda(cx) {'),
-    ("HZ739", "shared/volta/mods/arturo/listaui.js", 'else x.errore = `Voce ${voci[i].n}. ${stati[i].errore}`;', 'else ;'),
+    ("HZ739", "shared/volta/mods/arturo/listaui.js", 'else if (r?.stato === "errore") x.errore = `Voce ${n}. ${r.errore}`;', ''),
     ("HZ361", "shared/volta/mods/arturo/misure.js", 'String(v.n).length', '1'),
     ("HZ361", "shared/volta/mods/arturo/checklist.js", '.w(numero).flex_none()', '.w(22).flex_none()'),
     ("HZ361", "shared/volta/mods/arturo/listaui.js", '.w(colonnaNumero(this.fuori.filoni, TESTO.nota, NUMERO.largo, NUMERO.aria))', '.w(NUMERO.largo)'),
