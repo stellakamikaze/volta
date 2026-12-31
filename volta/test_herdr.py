@@ -10013,7 +10013,7 @@ def hz85(repo: Path, casa: Path) -> str | None:
     if "ancoraFatti }" not in pannello.split("\n\n", 2)[1]:
         return "todo.js non importa ancoraFatti"
     fatto = pannello.split("  fatto(t, cx) {", 1)[-1].split("\n  }\n", 1)[0]
-    scrive, chiama, avvisa = fatto.find('setShared("arturo.scritto", Date.now());'), fatto.find("await todo(fatto(t).argv);"), fatto.find("if (r.ok) notify(")
+    scrive, chiama, avvisa = fatto.find('setShared("arturo.scritto", Date.now());'), fatto.find("await todo(fatto(t).argv);"), fatto.find("if (r.ok && !detto) notify(")
     if not 0 <= chiama < scrive < avvisa:
         return "todo.js: dopo un todo segnato fatto la barra non rilegge i conti (arturo.scritto)"
     if 'const scritto = shared("arturo.scritto") ?? "";' not in (mod_dir / "barra.js").read_text(encoding="utf-8"):
@@ -33299,6 +33299,7 @@ barra();
 await passa(1300);
 out.mandato = [scritti.at(-1), righe(), testo("ls-m-1"), note().campi[1].v, note().generale.v, testo("lista-manda")];
 // Fai ora: parte solo quella voce con la sua nota, e l'esito si legge sulla riga
+await passa(300);   // il giro di Manda finisce: se no cade insieme alla risposta
 clic("ls-2");
 scrivi(note().campi[2], "la fattura di ottobre");
 clic("ls-n-4");
@@ -33306,7 +33307,10 @@ clic("ls-o-2"); clic("ls-o-2");
 out.viaggio = [righe()[1], testo("lista-avviso"), testo("lista-manda")];
 barra();
 const prima = scritti.length;
-await passa(1300);
+// arrivata, e il giro che toglie scelta e nota deve ancora passare: Manda non la ripete
+for (let i = 0; i < 100 && !testo("ls-v-2"); i++) await passa(10);
+out.appena = [righe()[1], testo("lista-manda"), testo("lista-avviso")];
+await passa(590);
 out.ora = [scritti.length - prima, scritti.at(-1).slice(0, 80), righe()[1], testo("ls-o-2"), testo("lista-manda")];
 risposta = { errore: "sta lavorando" };
 clic("ls-5");
@@ -33330,6 +33334,7 @@ out.gesti = testo("ls-ok-4");   // coi todo non letti la voce tiene i suoi gesti
 giu = false;
 await rileggi();
 out.dopo = righe();
+out.avvisi = G.avvisi.map((a) => a.title).filter((x) => /^(Partita in|Risposta a|Fatto)/.test(x));
 console.log(JSON.stringify(out));
 if (G.guasto) { console.error(G.guasto); process.exit(1); }
 process.exit(0);
@@ -33357,10 +33362,14 @@ def hz739(repo: Path, casa: Path) -> str | None:
         return f"mentre una voce viaggia la riga non lo dice, o un altro invio può partire: {d['viaggio']}"
     if d["ora"] != [1, 'Fai ora la voce 2 della lista: "Voce 2" (todo #21). Nota: la fattura di ottobre.', "2+ Partita", None, "Manda · 1"]:
         return f"Fai ora non manda una volta sola la sua voce, o tocca le altre: {d['ora']}"
+    if d["appena"] != ["2+ Partita", "Manda · 1", "Arriva alla sessione: Lavora su 4."]:
+        return f"una voce appena arrivata partirebbe di nuovo con Manda: {d['appena']}"
+    if d["avvisi"]:
+        return f"un avviso copre Manda per dire ciò che la riga dice già: {d['avvisi']}"
     if d["persa"] != ["5+ Non è arrivata", "Voce 5. Non è arrivata: sta lavorando.", "Fai ora"]:
         return f"una voce non arrivata non lo dice, o non si può riprovare: {d['persa']}"
     fermo = ["1 Mandata", "2+ Chiuso", "3+ Fatto", "4", "5 Non è arrivata"]
-    if d["fermo"] != [fermo, "pero", "3"]:
+    if d["fermo"] != [fermo, "· pero", "3"]:
         return f"una voce chiusa sparisce o non dice come: {d['fermo']}"
     if d["giu"] != fermo or d["dopo"] != fermo or d["gesti"] != "Fatto":
         return f"con una lettura caduta le righe si muovono: {d['giu']}, {d['dopo']}"
@@ -33769,6 +33778,11 @@ VELENI = [
     ("HZ739", "shared/volta/mods/arturo/listaui.js", 'if (spunta || nota) out[v.n]', 'if (spunta) out[v.n]'),
     ("HZ739", "shared/volta/mods/arturo/listaui.js", '=== nota) x.campi[n]?.set_value("");', '=== nota) ;'),
     ("HZ739", "shared/volta/mods/arturo/listaui.js", 'x.dette[n] = nota;', ''),
+    ("HZ739", "shared/volta/mods/arturo/listaui.js", '      if (this.giaPartita(v)) continue;\n', ''),
+    ("HZ739", "shared/volta/mods/arturo/listaui.js", 'v, nota, quando, true);', 'v, nota, quando);'),
+    ("HZ739", "shared/volta/mods/arturo/listaui.js", 'testo, muta: true }', 'testo }'),
+    ("HZ739", "shared/volta/mods/arturo/giudice.js", '      if (r?.ok && muto) return;\n', ''),
+    ("HZ739", "shared/volta/mods/arturo/todo.js", 'if (r.ok && !detto) notify', 'if (r.ok) notify'),
     ("HZ739", "shared/volta/mods/arturo/listaui.js", 'return this.chiudi(n, cx, !this.nota(n));', 'return this.chiudi(n, cx);'),
     ("HZ739", "shared/volta/mods/arturo/listaui.js", '!x.mando && !viaggia && !troppo, (el)', '!x.mando && !troppo, (el)'),
     ("HZ739", "shared/volta/mods/arturo/listaui.js", '    this.segui(cx);\n    cx.notify();\n  }\n\n  manda(cx) {', '    cx.notify();\n  }\n\n  manda(cx) {'),
@@ -35091,7 +35105,7 @@ VELENI = [
     ('HZ84', 'shared/volta/mods/arturo/barra.js', 'this.lungo(c, cx, () => nuovaScheda());', 'this.lungo(c, cx, () => nuova(""));'),
     ('HZ85', 'shared/volta/mods/arturo/todo.js', 'this.fatti = ancoraFatti(this.fatti, r.json, tutti);', 'this.fatti.clear();'),
     ('HZ85', 'shared/volta/mods/arturo/todo.js', 'this.fatti = ancoraFatti(this.fatti, r.json, tutti);', ''),
-    ('HZ85', 'shared/volta/mods/arturo/todo.js', '      setShared("arturo.scritto", Date.now());\n      if (r.ok) notify(', '      if (r.ok) notify('),
+    ('HZ85', 'shared/volta/mods/arturo/todo.js', '      setShared("arturo.scritto", Date.now());\n      if (r.ok && !detto) notify(', '      if (r.ok) notify('),
     ('HZ85', 'shared/volta/mods/arturo/azioni.js', '.filter((id) => vivi.has(id)));', ');'),
     ('HZ85', 'shared/volta/mods/arturo/azioni.js', '  return new Set([...(fatti ?? [])].filter((id) => vivi.has(id)));', '  return new Set();'),
     ('HZ85', 'shared/volta/mods/arturo/azioni.js', '  return new Set([...(fatti ?? [])].filter((id) => vivi.has(id)));', '  for (const id of fatti ?? []) if (!vivi.has(id)) fatti.delete(id);\n  return fatti ?? new Set();'),

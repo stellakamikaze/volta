@@ -201,14 +201,15 @@ export class Todo {
   }
 
   fatto(t, cx) {
+    const detto = this.lista.mostra(t.id);  // lo dice la riga: l'avviso coprirebbe "Manda" (#8062)
     this.fatti.add(t.id);
     cx.notify();
     cx.spawn(async (cx) => {
       const r = await todo(fatto(t).argv);
       // la barra rilegge i conti subito, come dopo ogni altro gesto del pannello
       setShared("arturo.scritto", Date.now());
-      if (r.ok) notify({ title: "Fatto", body: t.titolo, level: "success", timeout: 4000 });
-      else {
+      if (r.ok && !detto) notify({ title: "Fatto", body: t.titolo, level: "success", timeout: 4000 });
+      else if (!r.ok) {
         this.fatti.delete(t.id);
         if (r.codice !== 2) annota("todo fatto", r.errore);
         notify({ title: r.codice === 2 ? "Questo todo è cambiato nel frattempo" : "Non sono riuscito a segnarlo", body: r.codice === 2 ? "Ho riletto l'elenco: riprova." : "Il todo è ancora da fare: riprova fra poco.", level: "warning" });
@@ -253,10 +254,11 @@ export class Todo {
     this.toccoS = tt.prima;
     cx.notify();
     if (!tt.fai) { cx.timer.after(GIUDICE_TOCCO_MS + 100, (cx) => cx.notify()); return; }
+    const detto = this.lista.mostra(item.id) ? () => {} : null;
     this.scartati.add(item.id);
     const g = scarta(item);
     cx.spawn(async (cx) => {
-      if (!(await scrivi(g.argv, g.esito, item.titolo))) this.scartati.delete(item.id);
+      if (!(await scrivi(g.argv, g.esito, item.titolo, null, detto))) this.scartati.delete(item.id);
       this.carica(cx);
     });
   }

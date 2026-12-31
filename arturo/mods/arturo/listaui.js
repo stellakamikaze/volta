@@ -71,7 +71,7 @@ export class ListaDavanti {
       mandate: {},    // quando è partita ogni voce mandata con "Manda"
       dette: {},      // la nota arrivata alla sessione: resta sotto la riga, che così non cambia altezza
       parte: null,    // cosa sta portando "Manda": { scelte, generale }
-      partita: null };  // la voce mandata da qui con "Fai ora": { quando, nota }, finché non si sa com'è andata
+      partita: null };  // la voce mandata da qui con "Fai ora": { n, quando, nota }, finché non si sa com'è andata
     x.generale = this.campo("Una nota per tutta la lista", (cx) => this.manda(cx));
     return x;
   }
@@ -110,6 +110,9 @@ export class ListaDavanti {
     if (!caduta) x.viste[dove] = new Set([...(x.viste[dove] ?? []), ...this.voci().map((v) => v.n)]);
   }
 
+  // Vero se la riga del todo `id` è a schermo: com'è andata lo dice lei.
+  mostra(id) { return Boolean(this.fuori && this.stato.aperta && this.voci().some((v) => v.todo?.id === id)); }
+
   todoDi(v) { return v.todo ?? (v.cambiato ? null : this.stato.todi[v.n] ?? null); }
 
   // Come si è chiusa una voce, o null: su una voce chiusa non si lavora più e "Manda" non la porta.
@@ -119,10 +122,14 @@ export class ListaDavanti {
     return v.cambiato ? null : this.stato.chiuse[v.n] ?? null;
   }
 
+  // Arrivata con "Fai ora", ma il giro che toglie scelta e nota (esitoOra) deve ancora passare: "Manda" la ripeterebbe.
+  giaPartita(v) { return this.stato.partita?.n === v.n && this.ora(v)?.stato === "partita"; }
+
   // Le scelte come le vuole testoChecklist. Una nota parte anche senza la scelta, come nella checklist.
   scelte() {
     const out = {};
     for (const v of this.voci()) {
+      if (this.giaPartita(v)) continue;
       const spunta = this.stato.scelte.has(v.n) && !this.fine(v), nota = this.nota(v.n);
       if (spunta || nota) out[v.n] = { spunta, gesto: null, nota };
     }
@@ -174,10 +181,10 @@ export class ListaDavanti {
     this.leggiPartite();
     if (x.mando || this.inPartenza || this.fine(v) || this.ora(v)?.stato === "partita") return;
     const nota = this.nota(v.n), quando = Date.now();
-    const r = parteFaiOra(this.partite, this.s, idLista(this.s, this.fuori), v, nota, quando);
+    const r = parteFaiOra(this.partite, this.s, idLista(this.s, this.fuori), v, nota, quando, true);
     setShared("arturo.checklist.partite", r.partite);
     x.errore = null;
-    x.partita = { quando, nota };
+    x.partita = { n: v.n, quando, nota };
     if (r.testo) run(comandoRiga(this.s.chiave, r.testo, TESTO_CHECKLIST_MAX));
     this.segui(cx);
     cx.notify();
@@ -192,7 +199,7 @@ export class ListaDavanti {
     x.mando = Date.now();
     x.errore = null;
     x.parte = { scelte, generale };
-    consegna(this.s, { quando: x.mando, ripartenza: this.s.ripartenza.quando, lista: idLista(this.s, this.fuori), scelte, generale, tutto: false, testo }, testo);
+    consegna(this.s, { quando: x.mando, ripartenza: this.s.ripartenza.quando, lista: idLista(this.s, this.fuori), scelte, generale, tutto: false, testo, muta: true }, testo);
     this.segui(cx);
     cx.notify();
   }
@@ -250,22 +257,24 @@ export class ListaDavanti {
     return true;
   }
 
-  // Lo stato di una voce, uno solo: chiusa, partita, mandata, chi ci lavora, quando scade.
+  // Lo stato di una voce, uno solo: chiusa, partita, mandata, chi ci lavora, quando scade. Com'è andata sta prima del
+  // progetto: dopo un clic su "Fai ora" il puntatore è ancora lì, e la capsula copre la fine della riga.
   statoRiga(t, v) {
     const p = this.pannello, todo = this.todoDi(v), fine = this.fine(v), ora = this.ora(v), mandata = this.stato.mandate[v.n];
     const lavoro = v.todo && !fine ? p.lavoro(v.todo) : null;
     const tardi = typeof v.todo?.giorni === "number" && v.todo.giorni < 0;
     const dice = (id, testo, colore) => div().id(id).flex_none().text_color(colore).child(testo);
-    let cosa = null;
-    if (fine) cosa = dice(`ls-st-${v.n}`, fine, t.muted);
-    else if (ora?.stato === "viaggio") cosa = dice(`ls-st-${v.n}`, "Parte…", t.muted);
-    else if (ora?.stato === "partita") cosa = dice(`ls-v-${v.n}`, `Partita alle ${alle(ora.quando)}`, t.accent);
-    else if (ora?.stato === "errore" && !(mandata > ora.quando)) cosa = dice(`ls-e-${v.n}`, ora.errore.split(":")[0], t.blocked);
-    else if (mandata) cosa = dice(`ls-v-${v.n}`, `Mandata alle ${alle(mandata)}`, t.accent);
+    let esito = null, cosa = null;
+    if (fine) esito = dice(`ls-st-${v.n}`, fine, t.muted);
+    else if (ora?.stato === "viaggio") esito = dice(`ls-st-${v.n}`, "Parte…", t.muted);
+    else if (ora?.stato === "partita") esito = dice(`ls-v-${v.n}`, `Partita alle ${alle(ora.quando)}`, t.accent);
+    else if (ora?.stato === "errore" && !(mandata > ora.quando)) esito = dice(`ls-e-${v.n}`, ora.errore.split(":")[0], t.blocked);
+    else if (mandata) esito = dice(`ls-v-${v.n}`, `Mandata alle ${alle(mandata)}`, t.accent);
     else if (lavoro) cosa = p.segnoLavoro(t, `ls-l-${v.n}`, lavoro);
     else if (v.marca) cosa = dice(`ls-q-${v.n}`, todo ? `· ${v.marca}` : v.marca, tardi ? t.blocked : t.muted);
     return h_flex().h(STATO).gap(SPAZIO.s).items_center().text_size(TESTO.etichetta).text_color(t.muted)
-      .when(Boolean(todo), (el) => el.child(div().id(`ls-p-${v.n}`).min_w(0).truncate().child(p.nomeProgetto(todo))))
+      .when(Boolean(esito), (el) => el.child(esito))
+      .when(Boolean(todo), (el) => el.child(div().id(`ls-p-${v.n}`).min_w(0).truncate().child(`${esito ? "· " : ""}${p.nomeProgetto(todo)}`)))
       .when(Boolean(cosa), (el) => el.child(cosa));
   }
 
@@ -297,7 +306,7 @@ export class ListaDavanti {
     const chi = v.todo ? v.id : `n${v.n}`;
     const sopra = p.sopra === chi, su = x.aperte.has(v.n);
     const via = Boolean(this.fine(v));
-    const scelta = x.scelte.has(v.n) && !via;
+    const scelta = x.scelte.has(v.n) && !via && !this.giaPartita(v);
     const nota = this.nota(v.n) || x.dette[v.n];
     const gesti = sopra && !su ? this.gesti(t, v) : [];
     return h_flex().id(`ls-${v.n}`).relative().mx(MARGINE).mb(SPAZIO.xs).px(SPAZIO.m).py(SPAZIO.m).gap(SPAZIO.m).items_start().rounded(RAGGIO.riga).cursor_pointer()

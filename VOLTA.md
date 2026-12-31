@@ -401,7 +401,8 @@ che mostra e apre le sessioni di Claude Code di tutte le macchine. Basata su Her
   mostra, stanno in testa in un gruppo che si piega (`lista.js`, `listaui.js`). Manda porta alla sessione i
   numeri scelti e le note, come la checklist; Fatto, Scarta e Altro vanno sul todo vero. Dal 31/12/2026 (#8062) un clic apre la
   riga col perché, la nota e Fai ora, e le righe non si muovono: una voce chiusa altrove o già mandata resta al suo posto e lo
-  dice (`viste` di `listaFuori`), e la lista non si piega da sola dopo Manda. Banco HZ361 e HZ739.
+  dice (`viste` di `listaFuori`), e la lista non si piega da sola dopo Manda. Un esito che si legge sulla riga non ha un avviso, che per sei secondi copriva
+  Manda (`esitoMuto` di `faiora.js`, `mostra` di `listaui.js`). Banco HZ361 e HZ739, scenario S26.
   Intanto la testata dice "Direttore" e niente della scheda nascosta, la barra in basso dice "Direttore ·
   N". La barra dice "Nessuna scheda aperta" al posto di "Nessuna sessione aperta". Banco HZ212. La sonda finta
   della prova dal vero accetta in `nascite.jsonl` un campo `sessione` che cambia i campi della sessione finta
