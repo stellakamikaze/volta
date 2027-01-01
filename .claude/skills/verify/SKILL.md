@@ -43,6 +43,8 @@ trova.
 - Prima di lanciare cerca con grep, nei `VELENI` dei banchi e di `prova-dal-vero.py`, le righe che hai cambiato: un
   veleno che cita il testo di prima esce rosso con "senza testo".
   Una riga di `volta_mod.py` la citano anche `test_herdr.py` e `test-volta-beta.py`.
+- Prima del push `python3 volta/igiene.py --repo . --commit HEAD --intervallo origin/volta..HEAD`: il repository è pubblico, e
+  nei casi vanno solo progetti inventati (vasi, melo, orto), mai slug veri presi dalla memoria.
 - Windows: `gh workflow run volta.yml -R stellakamikaze/volta --ref <ramo> -f sistema=windows` lancia i banchi Python su
   sei computer di GitHub. Serve se cambi un ramo di Windows o un caso che lì si salta; i dettagli stanno in `VOLTA.md`.
 - Una correzione porta un caso nuovo che esce rosso sul codice di prima, e il suo veleno
@@ -60,7 +62,7 @@ s21 Nuovo progetto chiede dove tenere le cose da fare (vuole un Arturo con `bin/
 ce l'ha, `PROVA_ARTURO=<clone di Arturo, ramo dev>`) · s22 reparti della colonna: progetti trascinati, un reparto creato e uno
 rinominato, vista Reparti o Sessioni (vuole `prova drag`:
 `--app build` finché l'app installata non ce l'ha) · s23 un todo aggiunto dal pannello, poi una scheda e ritorno ·
-s24 Fai ora su una riga della checklist (una sessione che riceve, una che non può) ·
+s24 Fai ora su una riga della checklist (una sessione che riceve, una che non può), ed Esc che avvisa con scelte fatte ·
 s25 le linguette: due liste in una sessione, riga aperta sul posto, righe della persona, la × che chiede conferma ·
 s26 la lista della sessione in Da fare: nota, Fai ora, Manda, tempo d'arrivo e righe ferme, la sola nota generale e un
 invio a lista piegata.

@@ -1588,6 +1588,12 @@ def scenario_scelta(b: Banco) -> None:
     if [a for a in vere("rinomina") if a[2:3] == [NELLA_BASE]] or not (Path(b.c["base"]) / NELLA_BASE).is_dir():
         raise Errore("S8: la rinomina di %s, che ha la cartella nella base, è passata" % NELLA_BASE)
     b.scatto("rifiuto-base")
+    # il nome scritto non è salvato: il primo Esc avvisa, il secondo chiude (#8085)
+    b.tasto("escape")
+    time.sleep(1)
+    b.scatto("rinomina-esc")
+    if not b.visibile("rinomina-progetto") or not b.visibile("rp-avviso"):
+        raise Errore("S8: con un nome scritto il primo Esc chiude Rinomina, o non avvisa: %s" % b.ids("rp-"))
     b.tasto("escape")
     b.non_c_e("rinomina-progetto")
     b.c_e("casa-%s" % NELLA_BASE)
@@ -2940,9 +2946,18 @@ def scenario_fai_ora(b: Banco) -> None:
 
     apri(ORA_ID)
     b.clic("ck-t-2")
+    # con una scelta fatta il primo Esc avvisa e basta: lo chiudeva Herdr prima che la lista lo sapesse (#8085)
+    b.tasto("escape")
+    time.sleep(1)
+    b.scatto("esc-avvisa")
+    if not b.visibile("checklist-corpo") or not b.visibile("checklist-esci"):
+        raise Errore("S24: con una scelta fatta il primo Esc chiude la lista, o non avvisa: %s" % b.ids("c"))
     b.clic("ck-n-1")
     time.sleep(1)   # il campo prende il fuoco al giro dopo (apriNota di checklist.js)
     b.scrivi("solo il PDF")
+    b.non_c_e("checklist-esci")   # una battuta ricomincia il conto
+    b.tasto("escape")      # dal campo della nota vale lo stesso
+    b.c_e("checklist-esci", "checklist-corpo")
     b.scatto("prima")
     b.clic("ck-o-1")
     b.c_e("ck-p-1", tetto=30)
@@ -2955,6 +2970,8 @@ def scenario_fai_ora(b: Banco) -> None:
         if arrivato.count(pezzo) != 1:
             raise Errore("S24: nella sessione %r c'è %s volte: %s" % (pezzo, arrivato.count(pezzo), arrivato))
     b.aspetta(lambda: any(r.get("esito") == "ok" for r in b.registro("fai-ora")), "l'evento fai-ora nel registro", ATTESA_REGISTRO)
+    b.tasto("escape")      # la voce 2 è ancora scelta: il primo avvisa, il secondo chiude
+    b.c_e("checklist-esci", "checklist-corpo")
     b.tasto("escape")
     b.non_c_e("checklist-corpo")
     b.tasto("cmd-shift-s")
@@ -3303,9 +3320,11 @@ VELENI = (
     ("s8", "lotto.js", "fatti.includes(p) ? `lt-fatto-${p}`", "false ? `lt-fatto-${p}`", "a schermo: lt-fatto-"),
     ("s8", "casa.js", "    if (this.scelti.size) cx.bind_keys(tastiPulsanti(CONTESTO));\n", "", "a schermo: acceso-casa-scelta-unisci"),
     ("s8", "lotto.js", 'anteprima: "lt-annulla"', 'anteprima: "lt-vai"', "a schermo: acceso-lt-annulla"),
+    ("s8", "rinominaui.js", "    cx.bind_keys(TASTI);\n", "", "il primo Esc chiude Rinomina"),
     ("s9", "vista.js", ".fermo) usoReparti(\"progetto\"); scopriScheda(); apriTutte(g.chiave, g).catch(", ".fermo) usoReparti(\"progetto\"); Promise.resolve().catch(", "le schede di A e R1"),
     ("s24", "checklist.js", ".on_click((_e, cx) => this.faiOra(v, cx))", "", "a schermo: ck-p-1"),
-    ("s24", "checklist.js", "    if (this.aperte.has(v.n)) this.handle.focus();\n", "", "sparire: checklist-corpo"),
+    ("s24", "checklist.js", "    if (this.aperte.has(v.n)) this.handle.focus();\n", "", "a schermo: checklist-esci"),
+    ("s24", "checklist.js", "if (!this.galleggia) cx.bind_keys(TASTI);", "", "il primo Esc chiude la lista"),
     ("s24", "giudice.js", "const voce = esitoFaiOra(ok, errore);", "const voce = null;", "a schermo: ck-p-1"),
     ("s24", "checklist.js", '.when(ora?.stato === "errore", ', ".when(false, ", "a schermo: ck-e-1"),
     ("s22", "repartiui.js", '        setShared("arturo.reparti.chiusi", chiusi);\n', "", "sparire: vgh-bussola"),

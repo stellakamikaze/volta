@@ -1274,6 +1274,10 @@ HZ740 i rilievi di Astra sulla lista della sessione (#8067, 31/12/2026, col pann
       non riparte, un messaggio per volta alla stessa sessione, una nota non arrivata resta, una lista riscritta si rilegge.
 HZ741 l'esito di un invio si legge sempre (#8067, 31/12/2026, col pannello vero): sulla riga, nel piede, o in un avviso se la
       lista non è in vista; una voce con una nota non esce dall'elenco cambiando progetto; le liste vecchie si dimenticano.
+HZ742 Esc con qualcosa da perdere avvisa, e solo il secondo chiude (#8085, 1/1/2027, con Su cosa lavorare e Rinomina progetto
+      veri): il tasto passa da una regola del dialogo, perché senza lo prende Herdr e chiude al primo colpo.
+HZ743 il nome di un progetto senza titolo (#8085, 1/1/2027, con node): le parole comuni restano minuscole ("Vasi di
+      terra"), le sigle di due lettere no, e dati.js e sessioni.js danno lo stesso nome.
 HZ361 la lista della sessione davanti nel pannello Da fare (#7778, 23/12/2026), con node e il pannello vero: in testa solo
       le voci che il progetto aperto non mostra, coi numeri della lista; un clic sceglie, Manda porta i numeri alla
       sessione e una scelta non arrivata resta; Fatto e Altro vanno sul todo vero. Senza lista il pannello è quello di prima.
@@ -22925,7 +22929,7 @@ def hz300(repo: Path, casa: Path) -> str | None:
     for pezzo, perche in (("      this.lettaDi = p;\n", "la lettura finita non lascia il segno: il dialogo resta su \"Leggo…\""),
                           ('const errore = r.ok ? null : (r.errore ?? "errore della CLI");', "l'errore di arturo todo non arriva al dialogo"),
                           ("child(checklistVuota(this.s?.progetto, this.lettaDi, null))", "il dialogo senza voci non passa da checklistVuota"),
-                          ('else if (e.key === "enter" && !e.modifiers?.shift && !e.modifiers?.alt) this.manda(cx);', "Invio da solo non manda, e il piede dice \"Invio manda\"")):
+                          ('if (e.key !== "enter" || e.modifiers?.shift || e.modifiers?.alt) return;\n        this.manda(cx);', "Invio da solo non manda, e il piede dice \"Invio manda\"")):
         if pezzo not in ck:
             return f"checklist.js: {perche}"
     node = shutil.which("node")
@@ -33778,7 +33782,100 @@ def hz741(repo: Path, casa: Path) -> str | None:
     return "; ".join(f"{frase}: {d[k]}" for k, (atteso, frase) in attesi.items() if d[k] != atteso) or None
 
 
-PROVE_PYTHON: dict = {"HZ741": hz741, "HZ740": hz740, "HZ739": hz739, "HZ738": hz738, "HZ736": hz736, "HZ735": hz735, "HZ734": hz734, "HZ733": hz733, "HZ732": hz732, "HZ731": hz731, "HZ730": hz730, "HZ729": hz729, "HZ728": hz728, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
+PROVA_ESC_AVVISA = r"""
+import { G, cx, passa, testi, trovaId } from "./finto.js";
+const { Checklist } = await import("./checklist.js");
+const { RinominaProgetto } = await import("./rinominaui.js");
+let chiusi = 0;
+G.f.closeOverlay = () => { chiusi++; };
+G.f.exec = async () => ({ code: 1, stdout: "", stderr: "" });
+// Esc come lo consegna Herdr: la regola del dialogo, se c'è e vale nel suo contesto; altrimenti overlay.close, che chiude
+const esc = (d, id) => {
+  const e = trovaId(d.render(cx), id).__x, r = (d.tasti ?? []).find((x) => x.keystroke === "escape");
+  if (r && e.contesto && r.context === e.contesto && e.azioni?.[r.action]) e.azioni[r.action]({}, cx); else chiusi++;
+  return chiusi;
+};
+const nasce = (d) => { G.tasti = []; d.init({}, cx); d.tasti = G.tasti; return d; };
+const voce = (n, testo) => ({ n, id: n + 10, testo, marca: "", sotto: "" });
+const ripartenza = { quando: 77, progetto: "orto", titolo: "Il giro", partenza: null, filoni: [{ nome: "", voci: [voce(1, "Potare"), voce(2, "Seminare")] }] };
+const sessione = { chiave: "qui:aaaa1111", sessionId: "aaaa1111-s", titolo: "Giro", progetto: "orto", ripartenza };
+const lista = async () => { chiusi = 0; G.f.props = () => ({ overlay: 1, parte: "checklist", sessione }); const c = nasce(new Checklist()); await passa(1200); return c; };
+const avviso = (c) => { const x = trovaId(c.render(cx), "checklist-esci"); return x ? testi(x).join("") : null; };
+const out = {};
+let c = await lista();
+out.vuota = esc(c, "checklist");
+c = await lista();
+c.gira(1, cx);
+out.scelta = [avviso(c), esc(c, "checklist"), avviso(c), esc(c, "checklist")];
+c = await lista();
+c.gira(1, cx); esc(c, "checklist"); c.gira(2, cx);
+out.ricomincia = [avviso(c), esc(c, "checklist"), esc(c, "checklist")];
+c = await lista();
+c.apriNota(1, cx); c.campi[1].v = "i rami bassi"; c.campi[1].h.change({}, cx);
+out.nota = [esc(c, "checklist"), esc(c, "checklist")];
+// un altro messaggio in viaggio verso la sessione: la sua frase non copre l'avviso
+c = await lista();
+c.gira(1, cx); c.leggiPartite = function () { this.occupata = true; };
+out.occupata = [esc(c, "checklist"), avviso(c)];
+// il blocco sovrapposto alla sessione non è un dialogo: Esc resta al terminale
+G.f.props = () => ({ parte: "ripartenza" });
+G.shared["arturo.volta.davanti"] = sessione;
+c = nasce(new Checklist()); await passa(1200);
+out.blocco = [trovaId(c.render(cx), "ripartenza").__x.contesto ?? null, c.tasti.length];
+const nome = (v) => { chiusi = 0; G.f.props = () => ({ overlay: 1, parte: "rinominaprogetto", chiave: "orto", titolo: "Orto" }); const d = nasce(new RinominaProgetto()); if (v) { d.nome.v = v; d.nome.h.change({}, cx); } return d; };
+let d = nome(null);
+out.stesso = esc(d, "rinomina-progetto");
+d = nome("Orto grande");
+out.nuovo = [esc(d, "rinomina-progetto"), testi(trovaId(d.render(cx), "rp-avviso") ?? "").join(""), esc(d, "rinomina-progetto")];
+console.log(JSON.stringify(out));
+if (G.guasto) { console.error(G.guasto); process.exit(1); }
+process.exit(0);
+"""
+
+
+def hz742(repo: Path, casa: Path) -> str | None:
+    """Esc con qualcosa da perdere avvisa, e solo il secondo chiude (#8085)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_ESC_AVVISA)
+    if d is None:
+        return motivo
+    frase = "Le scelte non sono partite. Esc di nuovo chiude senza mandarle."
+    attesi = {
+        "vuota": (1, "senza scelte il primo Esc non chiude la lista"),
+        "scelta": ([None, 0, frase, 1], "con una scelta il primo Esc chiude la lista, non avvisa, o il secondo non chiude"),
+        "ricomincia": ([None, 0, 1], "una scelta nuova dopo l'avviso non ricomincia il conto"),
+        "nota": ([0, 1], "con la sola nota il primo Esc chiude"),
+        "occupata": ([0, frase], "con un altro messaggio in viaggio l'avviso di Esc non si legge"),
+        "blocco": ([None, 0], "il blocco sovrapposto prende Esc al terminale"),
+        "stesso": (1, "col nome di prima Esc non chiude Rinomina"),
+        "nuovo": ([0, "Premi di nuovo Esc per chiudere senza rinominare.", 1], "con un nome nuovo il primo Esc chiude Rinomina, o non avvisa"),
+    }
+    return "; ".join(f"{testo}: {d[k]}" for k, (atteso, testo) in attesi.items() if d[k] != atteso) or None
+
+
+PROVA_PAROLE_COMUNI = r"""
+import "./finto.js";
+const { nomeProgetto } = await import("./sessioni.js");
+const { bello } = await import("./dati.js");
+const nomi = ["vasi-di-terra", "la-siepe-bassa", "orto-e-melo", "un-muro-al-vento", "casa_in_collina", "orto-zk", "uf", "zk-serra", "note-ai", "di", "Vasi DI terra"];
+console.log(JSON.stringify([nomi.map((n) => nomeProgetto(n)), nomi.map((n) => bello({ nome: n })), bello("vasi-di-terra (area: lavoro)"), bello("-")]));
+process.exit(0);
+"""
+
+
+def hz743(repo: Path, casa: Path) -> str | None:
+    """Le parole comuni di un progetto senza titolo restano minuscole, le sigle no (#8085)."""
+    d, motivo = con_mod_intero(repo, casa, PROVA_PAROLE_COMUNI)
+    if d is None:
+        return motivo
+    attesi = ["Vasi di terra", "La siepe bassa", "Orto e melo", "Un muro al vento", "Casa in collina", "Orto ZK", "UF",
+              "ZK serra", "Note AI", "Di", "Vasi DI terra"]
+    for chi, nomi in (("nomeProgetto", d[0]), ("bello", d[1])):
+        if nomi != attesi:
+            return f"{chi}: {[(a, b) for a, b in zip(nomi, attesi) if a != b]}"
+    return None if d[2:] == ["Vasi di terra", "Senza nome"] else f"bello: {d[2:]}"
+
+
+PROVE_PYTHON: dict = {"HZ743": hz743, "HZ742": hz742, "HZ741": hz741, "HZ740": hz740, "HZ739": hz739, "HZ738": hz738, "HZ736": hz736, "HZ735": hz735, "HZ734": hz734, "HZ733": hz733, "HZ732": hz732, "HZ731": hz731, "HZ730": hz730, "HZ729": hz729, "HZ728": hz728, "HZ727": hz727, "HZ726": hz726, "HZ725": hz725, "HZ723": hz723, "HZ724": hz724, "HZ722": hz722, "HZ720": hz720, "HZ721": hz721, "HZ718": hz718, "HZ719": hz719, "HZ714": hz714, "HZ715": hz715, "HZ716": hz716, "HZ717": hz717, "HZ700": hz700, "HZ701": hz701, "HZ710": hz710, "HZ711": hz711, "HZ712": hz712, "HZ713": hz713}
 
 
 for gruppo in (PROVE_MACCHINE, PROVE_PERMESSI, PROVE_DIALOGHI, PROVE_PYTHON):
@@ -34181,6 +34278,17 @@ VELENI = [
     ("HZ738", "shared/volta/mods/arturo/risposte.js", ' && ora.length > bozza.length + 1 ? bozza.length : -1', ' ? -1 : -1'),
     ("HZ738", "shared/volta/mods/arturo/risposte.js", '...Array(posto).fill("right"), ', ''),
     ("HZ738", "shared/volta/mods/arturo/giudice.js", 'come: canale, ms: Date.now() - da, ', ''),
+    ('HZ742', 'shared/volta/mods/arturo/checklist.js', 'if (!this.galleggia) cx.bind_keys(TASTI);', ''),
+    ('HZ742', 'shared/volta/mods/arturo/checklist.js', 'if (!this.galleggia) cx.bind_keys(TASTI);', 'cx.bind_keys(TASTI);'),
+    ('HZ742', 'shared/volta/mods/arturo/checklist.js', '.id("checklist").key_context(CONTESTO)', '.id("checklist")'),
+    ('HZ742', 'shared/volta/mods/arturo/checklist.js', 'if (!this.testo() || this.esci) return this.chiudi();', 'return this.chiudi();'),
+    ('HZ742', 'shared/volta/mods/arturo/checklist.js', 'if (!this.testo() || this.esci) return this.chiudi();', 'if (this.esci) return this.chiudi();'),
+    ('HZ742', 'shared/volta/mods/arturo/checklist.js', ': this.esci ? "Le scelte', ': this.esci && !this.occupata ? "Le scelte'),
+    ('HZ742', 'shared/volta/mods/arturo/rinominaui.js', '    cx.bind_keys(TASTI);\n', ''),
+    ('HZ742', 'shared/volta/mods/arturo/rinominaui.js', 'if (cambiato && !this.esci && !this.corso)', 'if (false)'),
+    ('HZ743', 'shared/volta/mods/arturo/sessioni.js', ' && !COMUNI.has(w)', ''),
+    ('HZ743', 'shared/volta/mods/arturo/sessioni.js', '(w.length <= 2 && !COMUNI.has(w) ? w.toUpperCase() : w)', 'w'),
+    ('HZ743', 'shared/volta/mods/arturo/dati.js', 'return daSlug(s) || "Senza nome";', 'return s || "Senza nome";'),
     ("HZ741", 'shared/volta/mods/arturo/giudice.js', 'muto && listaInVista(s.sessionId)) return;', 'muto) return;'),
     ("HZ741", 'shared/volta/mods/arturo/listaui.js', ' && shared("arturo.lista.aperta") === sid\n', '\n'),
     ("HZ741", 'shared/volta/mods/arturo/listaui.js', 'shared("arturo.volta.davanti")?.sessionId === sid && ', ''),
@@ -35502,7 +35610,7 @@ VELENI = [
     ("HZ22", "shared/volta/keys-ctrl.json", '"ctrl-w": "arturo.volta-chiudi"', '"ctrl-w": "tab.close"'),
     ("HZ86", "shared/volta/mods/arturo/volta.js", "    if (s) { this.scopri(s); this.premi(s, cx); }", "    if (s) this.premi(s, cx);"),
     ("HZ86", "shared/volta/mods/arturo/aggancio.js", '  const occ = memo.occ[terminale.address];\n  if (occ) return occ;\n', ''),
-    ('HZ83', 'shared/volta/mods/arturo/sessioni.js', '  return t ? t[0].toUpperCase() + t.slice(1) : SENZA;', '  return t[0].toUpperCase() + t.slice(1);'),
+    ('HZ83', 'shared/volta/mods/arturo/sessioni.js', '  return daSlug(s) || SENZA;', '  return daSlug(s);'),
     ('HZ83', 'shared/volta/mods/arturo/sessioni.js', '  return ultimo ? piatto(m[1]) === piatto(ultimo) : true;', '  return true;'),
     ('HZ83', 'shared/volta/mods/arturo/sessioni.js', '  return ultimo ? piatto(m[1]) === piatto(ultimo) : true;', '  return ultimo ? m[1] === ultimo : true;'),
     ('HZ83', 'shared/volta/mods/arturo/sessioni.js', '  return ultimo ? piatto(m[1]) === piatto(ultimo) : true;', '  return ultimo ? piatto(m[1]) === piatto(ultimo) : false;'),
@@ -36378,7 +36486,7 @@ VELENI = [
     ('HZ251', 'shared/volta/mods/arturo/barra.js', '      this.inCorso = false;\n      if (!this.senza)', '      if (!this.senza)'),
     ("HZ300", "shared/volta/mods/arturo/sessioni.js", '  if (letta !== progetto) return "Leggo i todo del progetto…";\n', '  return "Leggo i todo del progetto…";\n'),
     ("HZ300", "shared/volta/mods/arturo/checklist.js", "      this.lettaDi = p;\n", ""),
-    ("HZ300", "shared/volta/mods/arturo/checklist.js", 'else if (e.key === "enter" && !e.modifiers?.shift && !e.modifiers?.alt) this.manda(cx);', 'else if (e.key === "enter" && (e.modifiers?.platform || e.modifiers?.control)) this.manda(cx);'),
+    ("HZ300", "shared/volta/mods/arturo/checklist.js", 'if (e.key !== "enter" || e.modifiers?.shift || e.modifiers?.alt) return;', 'if (e.key !== "enter" || !(e.modifiers?.platform || e.modifiers?.control)) return;'),
     ("HZ301", "shared/volta/mods/arturo/lotto.js", '${fatti.length === 1 ? "ora è" : "ora sono"} ${V}', 'ora sono ${V}'),
     ("HZ301", "shared/volta/mods/arturo/lotto.js", '${fatti.length === 1 ? "eliminato" : "eliminati"}', 'eliminati'),
     ("HZ301", "shared/volta/mods/arturo/testata.js", "Cosa posso chiedere, in basso a sinistra", "Cosa posso chiedere, in alto"),

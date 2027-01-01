@@ -39,6 +39,9 @@ const CASELLA = 18;
 // Il blocco sovrapposto: largo quanto una colonna di lettura, l'elenco scorre oltre ALTO px.
 const LARGO = 460;
 const ALTO = 420;
+// Esc sta fra le regole perché senza lo prende Herdr, che chiude il dialogo al primo colpo anche con scelte fatte (compito.js).
+const CONTESTO = "SuCosaLavorare";
+const TASTI = [{ keystroke: "escape", action: "checklist.esc", context: CONTESTO }];
 
 // `s`: { chiave, sessionId, titolo, progetto, ripartenza }, da checklist() di giudice.js.
 export function apriChecklist(s) {
@@ -83,6 +86,7 @@ export class Checklist {
     this.partita = null;      // la voce mandata da qui con "Fai ora": { quando, nota }, finché non si sa com'è andata
     this.vistoOra = null;     // gli stati di "Fai ora" all'ultimo disegno: cambiano fuori di qui, dalla barra
     this.handle = cx.focus_handle();
+    if (!this.galleggia) cx.bind_keys(TASTI);
     this.generale = InputState.new({ placeholder: "Una nota per tutto l'elenco (facoltativa)" });
     this.generale.on("change", (_e, cx) => { this.esci = false; cx.notify(); });
     this.generale.on("submit", (_e, cx) => this.manda(cx));
@@ -106,7 +110,8 @@ export class Checklist {
     };
     giro(cx);
     cx.timer.every(500, giro);
-    if (!this.galleggia) cx.timer.after(150, () => this.handle.focus());
+    // subito e di nuovo dopo: fino al fuoco Invio non manda ed Esc chiude senza avvisare
+    if (!this.galleggia) { this.handle.focus(); cx.timer.after(150, () => this.handle.focus()); }
   }
 
   // La sessione davanti, da volta.js davanti(): chiave, progetto e ripartenza ancora da mandare.
@@ -403,14 +408,13 @@ export class Checklist {
       : div().id("checklist-corpo").flex_1().overflow_y_scroll().px(SPAZIO.xxl - SPAZIO.m).pb(SPAZIO.l).child(elenco);
     const radice = this.galleggia
       ? v_flex().id("ripartenza").w(LARGO).px(SPAZIO.l).pt(SPAZIO.m).pb(SPAZIO.s).gap(SPAZIO.m)
-      : v_flex().id("checklist").size_full().bg(t.popover);
+      : v_flex().id("checklist").key_context(CONTESTO).on_action("checklist.esc", (_e, cx) => this.esc(cx)).size_full().bg(t.popover);
     const fonte = this.lista.fonte === "ripartenza" ? "La ripartenza di /inizio" : `I todo del progetto · ${quante}`;
     return radice.track_focus(this.handle)
       .on_key_down((e, cx) => {
-        if (e.key === "escape" && !this.galleggia) this.esc(cx);
         // Invio da solo manda, come dice il piede (12/12/2026): le caselle si scelgono col clic e il fuoco resta qui
-        else if (e.key === "enter" && !e.modifiers?.shift && !e.modifiers?.alt) this.manda(cx);
-        else return;
+        if (e.key !== "enter" || e.modifiers?.shift || e.modifiers?.alt) return;
+        this.manda(cx);
         cx.stop_propagation();
       })
       .child(this.galleggia
@@ -522,9 +526,9 @@ export class Checklist {
     const viaggia = this.inPartenza;
     const scelte = Object.values(this.scelte ?? {}).filter((x) => x.spunta || x.gesto).length;
     const avviso = this.mando ? "Mando…"
+      : this.esci ? "Le scelte non sono partite. Esc di nuovo chiude senza mandarle."
       : viaggia ? `Mando la ${viaggia.n} alla sessione. Le altre scelte restano qui.`
       : this.occupata ? OCCUPATA
-      : this.esci ? "Le scelte non sono partite. Esc di nuovo chiude senza mandarle."
         : troppo ? `Troppo lungo: ${testo.length} caratteri su ${TESTO_CHECKLIST_MAX}. Accorcia le note.`
           : this.persa ? `Non è arrivata: ${this.persa}. Le scelte sono rimaste: premi Manda per riprovare.`
           : testo ? `Arriva alla sessione: ${testo}` : "Spunta su cosa lavorare, o scegli Già fatto, Scarta, Rimanda, o Su tutto.";
@@ -533,7 +537,7 @@ export class Checklist {
       .when(this.galleggia, (el) => el.pt(SPAZIO.s))
       .when(!this.galleggia, (el) => el.child(h_flex().h(PULSANTE.grande).px(SPAZIO.l).items_center().rounded(RAGGIO.riga).border_1().border_color(t.border).bg(t.raised)
         .child(Input.new(this.generale).flex_1().h_full().text_size(TESTO.corpo).text_color(t.foreground))))
-      .child(div().whitespace_normal().text_size(TESTO.nota).text_color(troppo || this.esci || this.persa ? t.blocked : t.dim).child(avviso))
+      .child(div().id(this.esci ? "checklist-esci" : "checklist-avviso").whitespace_normal().text_size(TESTO.nota).text_color(troppo || this.esci || this.persa ? t.blocked : t.dim).child(avviso))
       // "Su tutto" (#6685): acceso, la sessione fa una passata su tutto l'elenco al posto delle righe spuntate
       .child(h_flex().gap(SPAZIO.s + 2).items_center()
         .child(this.piccolo(t, "checklist-tutto", "Su tutto", (_e, cx) => this.suTutto(cx), this.tutto))
