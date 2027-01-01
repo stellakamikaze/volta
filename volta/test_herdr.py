@@ -1274,8 +1274,9 @@ HZ740 i rilievi di Astra sulla lista della sessione (#8067, 31/12/2026, col pann
       non riparte, un messaggio per volta alla stessa sessione, una nota non arrivata resta, una lista riscritta si rilegge.
 HZ741 l'esito di un invio si legge sempre (#8067, 31/12/2026, col pannello vero): sulla riga, nel piede, o in un avviso se la
       lista non è in vista; una voce con una nota non esce dall'elenco cambiando progetto; le liste vecchie si dimenticano.
-HZ742 Esc con qualcosa da perdere avvisa, e solo il secondo chiude (#8085, 1/1/2027, con Su cosa lavorare e Rinomina progetto
-      veri): il tasto passa da una regola del dialogo, perché senza lo prende Herdr e chiude al primo colpo.
+HZ742 Esc e il clic fuori, con qualcosa da perdere, avvisano, e solo il secondo chiude (#8085 e #8089, 1/1/2027, con Su cosa
+      lavorare, Nuova richiesta, Nuovo progetto e Rinomina progetto veri): senza la regola del dialogo e senza `modal` li
+      prende Herdr, che chiude al primo colpo. Un clic sul selettore della macchina, sopra Nuova richiesta, non conta.
 HZ743 il nome di un progetto senza titolo (#8085, 1/1/2027, con node): le parole comuni restano minuscole ("Vasi di
       terra"), le sigle di due lettere no, e dati.js e sessioni.js danno lo stesso nome.
 HZ361 la lista della sessione davanti nel pannello Da fare (#7778, 23/12/2026), con node e il pannello vero: in testa solo
@@ -16447,7 +16448,7 @@ def hz175(repo: Path, casa: Path) -> str | None:
     for file, pezzi in (
         ("barra.js", ('else if (c === "compito") apriCompito(arg ? decodifica(arg) : "");',
                       'else if (c === "compito-vai") { const x = leggiCompito(arg, shared("arturo.progetti")); if (x) this[x.apri ? "davanti" : "lungo"](c, cx, () => compito(x)); }')),
-        ("comuni.js", ('compitoAperto = openOverlay({ mod: "arturo", props: { parte: "compito", testo }, kind: "dialog", width: 560 });',
+        ("comuni.js", ('compitoAperto = openOverlay({ mod: "arturo", props: { parte: "compito", testo }, kind: "dialog", width: 560, modal: true });',
                        'compito: "⌘N"', 'compito: "Ctrl+Shift+N"')),
         ("main.js", ("compito: Compito,",)),
         # dal 10/12/2026 (HZ263) il Direttore non ha più "+ Compito": il compito nuovo parte da ⌘N
@@ -24741,7 +24742,7 @@ def hz342(repo: Path, casa: Path) -> str | None:
         return d
     if d["passi"] != [1, 1, 1, 2]:
         return f"Esc: senza testo deve chiudere, col testo al secondo, e una battuta ricomincia il conto: {d['passi']}"
-    if "Premi di nuovo Esc" not in d["avviso"] or d["fermati"] != 2:
+    if "Un altro Esc o un clic fuori chiude" not in d["avviso"] or d["fermati"] != 2:
         return f"il primo Esc non avvisa, o lascia passare il tasto al dialogo: {d['fermati']}, {d['avviso']}"
     return None
 
@@ -33818,7 +33819,9 @@ const { apriChecklist } = await import("./checklist.js");
 let modale = null;
 G.f.openOverlay = (o) => { modale = o.modal === true; return 1; };
 apriChecklist(sessione);
-const fuori = (c, piu = {}) => { const f = trovaId(c.render(cx), "checklist").__x.su.on_mouse_down_out; if (!modale) chiusi++; else f?.({ button: "left", click_count: 1, ...piu }, cx); return chiusi; };
+let fermati = 0;
+const cxFuori = { ...cx, stop_propagation: () => { fermati++; } };
+const fuori = (c, piu = {}, id = "checklist") => { const f = trovaId(c.render(cx), id).__x.su.on_mouse_down_out; if (!modale) chiusi++; else f?.({ button: "left", click_count: 1, ...piu }, cxFuori); return chiusi; };
 c = await lista();
 out.fuoriVuota = [fuori(c, { button: "right" }), fuori(c)];
 c = await lista();
@@ -33840,6 +33843,53 @@ let d = nome(null);
 out.stesso = esc(d, "rinomina-progetto");
 d = nome("Orto grande");
 out.nuovo = [esc(d, "rinomina-progetto"), testi(trovaId(d.render(cx), "rp-avviso") ?? "").join(""), esc(d, "rinomina-progetto")];
+// i tre dialoghi dove si scrive, aperti come li apre Volta (#8089): { opzioni, nascita, testo scritto, avviso }
+const { Compito } = await import("./compito.js");
+const { NuovoProgetto } = await import("./nuovoui.js");
+const { apriCompito, apriSceltaMacchina, SceltaMacchina } = await import("./comuni.js");
+const { apriNuovoProgetto } = await import("./nuovoui.js");
+const { apriRinomina } = await import("./rinominaui.js");
+const tre = {
+  compito: ["compito", () => apriCompito(), () => new Compito(), (d) => d.input, "Pota il melo"],
+  progetto: ["nuovo-progetto", () => apriNuovoProgetto(), () => new NuovoProgetto(), (d) => d.nome, "Melo"],
+  rinomina: ["rinomina-progetto", () => apriRinomina("orto", "Orto"), () => new RinominaProgetto(), (d) => d.nome, "Orto grande"],
+};
+const scritto = async (k, testo = tre[k][4]) => {
+  const [, apri, crea, campo] = tre[k];
+  modale = null; apri();
+  chiusi = 0; fermati = 0; G.f.props = () => ({ overlay: 1, chiave: "orto", titolo: "Orto" });
+  const d = nasce(crea()); await passa(400);
+  if (testo) { campo(d).v = testo; campo(d).h.change({}, cx); }
+  return d;
+};
+const dice = (d, id) => testi(trovaId(d.render(cx), id)).find((x) => x.includes("un clic fuori chiude")) ?? null;
+for (const k of Object.keys(tre)) {
+  const id = tre[k][0];
+  d = await scritto(k, "");
+  const vuoto = [fuori(d, { button: "right" }, id), fuori(d, {}, id)];
+  d = await scritto(k);
+  const pieno = [dice(d, id), fuori(d, { button: "right" }, id), dice(d, id), fuori(d, {}, id), dice(d, id), fuori(d, { click_count: 2 }, id), fuori(d, {}, id), fermati];
+  d = await scritto(k);
+  out[`fuori-${k}`] = [vuoto, pieno, [esc(d, id), fuori(d, {}, id)]];
+}
+// "Nasce su" sta sopra Nuova richiesta: un clic lì non è un clic fuori. Chiuso il selettore torna a contare; se apre il dialogo
+// che aggiunge una macchina, conta di nuovo quando si tocca Nuova richiesta
+const sopra = async (come) => {
+  d = await scritto("compito");
+  apriSceltaMacchina();
+  const s = new SceltaMacchina(); s.init({}, cx);
+  modale = true;
+  const passi = [fuori(d, {}, "compito"), dice(d, "compito")];
+  if (come) s.aggiungi();
+  await s.close?.(cx); chiusi = 0;
+  passi.push(fuori(d, {}, "compito"), Boolean(dice(d, "compito")));
+  if (come === "clic") trovaId(d.render(cx), "compito").__x.su.on_mouse_down?.({}, cx);
+  if (come === "tasto") { d.input.v += "!"; d.input.h.change({}, cx); }
+  if (come === "riapre") d = await scritto("compito", "");   // vuota: il clic chiude
+  if (come) passi.push(fuori(d, {}, "compito"), Boolean(dice(d, "compito")));
+  return passi;
+};
+out.sopra = [await sopra(""), await sopra("clic"), await sopra("tasto"), await sopra("riapre")];
 console.log(JSON.stringify(out));
 if (G.guasto) { console.error(G.guasto); process.exit(1); }
 process.exit(0);
@@ -33847,7 +33897,7 @@ process.exit(0);
 
 
 def hz742(repo: Path, casa: Path) -> str | None:
-    """Esc con qualcosa da perdere avvisa, e solo il secondo chiude (#8085)."""
+    """Esc e il clic fuori, con qualcosa da perdere, avvisano, e solo il secondo chiude (#8085, #8089)."""
     d, motivo = con_mod_intero(repo, casa, PROVA_ESC_AVVISA)
     if d is None:
         return motivo
@@ -33863,8 +33913,13 @@ def hz742(repo: Path, casa: Path) -> str | None:
         "occupata": ([0, frase], "con un altro messaggio in viaggio l'avviso di Esc non si legge"),
         "blocco": ([None, 0], "il blocco sovrapposto prende Esc al terminale"),
         "stesso": (1, "col nome di prima Esc non chiude Rinomina"),
-        "nuovo": ([0, "Premi di nuovo Esc per chiudere senza rinominare.", 1], "con un nome nuovo il primo Esc chiude Rinomina, o non avvisa"),
+        "nuovo": ([0, "Un altro Esc o un clic fuori chiude senza rinominare.", 1], "con un nome nuovo il primo Esc chiude Rinomina, o non avvisa"),
+        "sopra": ([[0, None, 0, True]] + [[0, None, 0, False, 0, True]] * 2 + [[0, None, 0, False, 1, False]], "un clic sul selettore della macchina, sopra Nuova richiesta, vale un clic fuori, o dopo non vale più"),
     }
+    for k, nome, fine in (("compito", "Nuova richiesta", "far partire la richiesta"), ("progetto", "Nuovo progetto", "creare il progetto"), ("rinomina", "Rinomina progetto", "rinominare")):
+        dice = f"Un altro Esc o un clic fuori chiude senza {fine}."
+        attesi[f"fuori-{k}"] = ([[0, 1], [None, 0, None, 0, dice, 0, 1, 0], [0, 1]],
+                                f"{nome}: un clic fuori butta via il testo scritto, non avvisa, conta un doppio clic o il tasto destro, o a campo vuoto non chiude")
     return "; ".join(f"{testo}: {d[k]}" for k, (atteso, testo) in attesi.items() if d[k] != atteso) or None
 
 
@@ -34301,8 +34356,23 @@ VELENI = [
     ('HZ742', 'shared/volta/mods/arturo/checklist.js', 'if (!this.testo() || this.esci) return this.chiudi();', 'if (this.esci) return this.chiudi();'),
     ('HZ742', 'shared/volta/mods/arturo/checklist.js', ': this.esci ? "Le scelte', ': this.esci && !this.occupata ? "Le scelte'),
     ('HZ742', 'shared/volta/mods/arturo/checklist.js', 'height: 0.82, modal: true });', 'height: 0.82 });'),
-    ('HZ742', 'shared/volta/mods/arturo/checklist.js', 'e.button === "left" && ', ''),
-    ('HZ742', 'shared/volta/mods/arturo/checklist.js', '&& !(e.click_count > 1)', ''),
+    ('HZ742', 'shared/volta/mods/arturo/comuni.js', 'e.button === "left" && ', ''),
+    ('HZ742', 'shared/volta/mods/arturo/comuni.js', '&& !(e.click_count > 1)', ''),
+    ('HZ742', 'shared/volta/mods/arturo/comuni.js', 'testo }, kind: "dialog", width: 560, modal: true });', 'testo }, kind: "dialog", width: 560 });'),
+    ('HZ742', 'shared/volta/mods/arturo/nuovoui.js', 'width: 520, modal: true });', 'width: 520 });'),
+    ('HZ742', 'shared/volta/mods/arturo/rinominaui.js', 'width: 520, modal: true });', 'width: 520 });'),
+    ('HZ742', 'shared/volta/mods/arturo/compito.js', '      .on_mouse_down_out((e, cx) => this.fuori(e, cx))\n', ''),
+    ('HZ742', 'shared/volta/mods/arturo/nuovoui.js', '      .on_mouse_down_out((e, cx) => this.fuori(e, cx))\n', ''),
+    ('HZ742', 'shared/volta/mods/arturo/rinominaui.js', '      .on_mouse_down_out((e, cx) => this.fuori(e, cx))\n', ''),
+    ('HZ742', 'shared/volta/mods/arturo/compito.js', 'this.annulla(cx, false); }', 'this.annulla(cx); }'),
+    ('HZ742', 'shared/volta/mods/arturo/nuovoui.js', 'this.annulla(cx, false); }', 'this.annulla(cx); }'),
+    ('HZ742', 'shared/volta/mods/arturo/nuovoui.js', 'if (scritto && !this.esci && !this.corso)', 'if (false)'),
+    ('HZ742', 'shared/volta/mods/arturo/compito.js', 'if (clicFuori(e) && !shared(SOPRA))', 'if (clicFuori(e))'),
+    ('HZ742', 'shared/volta/mods/arturo/compito.js', '      .on_mouse_down("left", () => this.toccato())\n', ''),
+    ('HZ742', 'shared/volta/mods/arturo/compito.js', 'this.battuta = Date.now(); this.toccato(); cx.notify();', 'this.battuta = Date.now(); cx.notify();'),
+    ('HZ742', 'shared/volta/mods/arturo/compito.js', '    this.davanti = progettoDavanti();\n    this.toccato();\n', '    this.davanti = progettoDavanti();\n'),
+    ('HZ742', 'shared/volta/mods/arturo/comuni.js', '  close() { setShared(SOPRA, this.aggiunge === true); }\n', ''),
+    ('HZ742', 'shared/volta/mods/arturo/comuni.js', 'setShared(SOPRA, this.aggiunge === true);', 'setShared(SOPRA, false);'),
     ('HZ742', 'shared/volta/mods/arturo/checklist.js', 'return v_flex().id("checklist").on_mouse_down_out((e, cx) => this.fuori(e, cx))', 'return v_flex().id("checklist")'),
     ('HZ742', 'shared/volta/mods/arturo/rinominaui.js', '    cx.bind_keys(TASTI);\n', ''),
     ('HZ742', 'shared/volta/mods/arturo/rinominaui.js', 'if (cambiato && !this.esci && !this.corso)', 'if (false)'),
@@ -34488,7 +34558,7 @@ VELENI = [
     ('HZ26', 'shared/volta/mods/arturo/nota.js', 'if (pannello && p.x >= pannello.x - gap / 2)', 'if (pannello && p.x >= main.x + main.larghezza + gap / 2)'),
     ('HZ235', 'shared/volta/mods/arturo/comuni.js', 'run("mod.open", { name: "machine-add" });', 'run("mod.open", { name: "machine" });'),
     ('HZ235', 'shared/volta/mods/arturo/comuni.js', 'voce("imp-macchina").h(PULSANTE.piccolo).items_center()\n        .on_click(() => { apriAggiungiMacchina(); this.chiudi(); })', 'voce("imp-macchina").h(PULSANTE.piccolo).items_center()\n        .on_click(() => { this.chiudi(); apriAggiungiMacchina(); })'),
-    ('HZ235', 'shared/volta/mods/arturo/comuni.js', 'aggiungi() { apriAggiungiMacchina(); this.chiudi(); }', 'aggiungi() { this.chiudi(); }'),
+    ('HZ235', 'shared/volta/mods/arturo/comuni.js', 'this.aggiunge = true; apriAggiungiMacchina(); ', 'this.aggiunge = true; '),
     ('HZ234', 'shared/volta/mods/arturo/nota.js', '  if (!APERTE.has(n.stato)) return { errore: `la nota ${n.id} è già ${n.stato}` };\n', ''),
     ('HZ234', 'shared/volta/mods/arturo/nota.js', '    if (!v) return { errore: "scrivi la risposta" };\n', ''),
     ('HZ234', 'shared/volta/mods/arturo/nota.js', 'riassunto: stato === "risolta" ? (t || null) : null,', 'riassunto: null,'),

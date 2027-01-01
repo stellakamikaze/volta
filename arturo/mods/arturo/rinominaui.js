@@ -11,7 +11,7 @@
 import { div, svg } from "gpui-kit";
 import { v_flex, h_flex, InputState, Input } from "gpui-base";
 import { theme, props, closeOverlay, openOverlay, run, shared, setShared, notify } from "herdr";
-import { ICONA } from "./comuni.js";
+import { ICONA, clicFuori } from "./comuni.js";
 import { SPAZIO, TESTO, RAGGIO, PULSANTE, ICONA_MISURA } from "./misure.js";
 import { rinominaDa, COMANDO_RILEGGI_PROGETTI } from "./progetti-logica.js";
 import { nomeNuovo, nomeProgetto, slug } from "./sessioni.js";
@@ -27,7 +27,7 @@ export function apriRinomina(chiave, titolo = "", solo = false) {
   const k = slug(chiave);
   if (!k) return false;
   if (aperto) closeOverlay(aperto);
-  aperto = openOverlay({ mod: "arturo", props: { parte: "rinominaprogetto", solo, chiave: k, titolo: titolo || shared("arturo.progetti")?.[k]?.titolo || nomeProgetto(k) }, kind: "dialog", width: 520 });
+  aperto = openOverlay({ mod: "arturo", props: { parte: "rinominaprogetto", solo, chiave: k, titolo: titolo || shared("arturo.progetti")?.[k]?.titolo || nomeProgetto(k) }, kind: "dialog", width: 520, modal: true });
   return true;
 }
 
@@ -53,6 +53,15 @@ export class RinominaProgetto {
 
   // Il segno della chiusura: la schermata Progetti che ha aperto il dialogo ridà la tastiera al suo campo (casa.js).
   chiudi() { closeOverlay(props().overlay); }
+
+  // Esc e il clic fuori chiudono; con un nome cambiato la prima volta avvisano, la seconda chiudono.
+  annulla(cx) {
+    const cambiato = this.nome.value().trim() !== this.titolo;
+    if (cambiato && !this.esci && !this.corso) { this.esci = true; this.errore = "Un altro Esc o un clic fuori chiude senza rinominare."; cx.notify(); return; }
+    this.chiudi();
+  }
+
+  fuori(e, cx) { if (clicFuori(e)) this.annulla(cx); }
 
   // { slug } del nome scritto, oppure { errore }.
   scelta() {
@@ -126,12 +135,8 @@ export class RinominaProgetto {
       : div().id("rp-rifiuto").whitespace_normal().text_size(TESTO.corpo).text_color(t.blocked).child(this.prova.testo);
     const avviso = this.errore || d.errore || "";
     return v_flex().id("rinomina-progetto").key_context(CONTESTO).track_focus(this.handle).w_full().p(SPAZIO.xxl).gap(SPAZIO.xl).bg(t.popover)
-      // Esc chiude; con un nome cambiato il primo Esc avvisa e il secondo chiude
-      .on_action("rinomina.esc", (_e, cx) => {
-        const cambiato = this.nome.value().trim() !== this.titolo;
-        if (cambiato && !this.esci && !this.corso) { this.esci = true; this.errore = "Premi di nuovo Esc per chiudere senza rinominare."; cx.notify(); return; }
-        this.chiudi();
-      })
+      .on_mouse_down_out((e, cx) => this.fuori(e, cx))
+      .on_action("rinomina.esc", (_e, cx) => this.annulla(cx))
       .child(v_flex().gap(SPAZIO.s)
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child(`Rinomina ${this.titolo}`))
         .child(div().whitespace_normal().text_size(TESTO.etichetta).text_color(t.muted)

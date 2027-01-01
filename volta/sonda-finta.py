@@ -7,7 +7,8 @@ argomenti:
   volta …    l'elenco delle sessioni: passa alla sonda vera del mod di prova, che legge soltanto. Dell'elenco restano
              le macchine; le sessioni vere si tolgono, perché mandano avvisi loro e i titoli finiscono negli scatti
              (#7828), e al loro posto entrano quelle nate per finta. Con la chiave `elenco_dopo` di finti.json una
-             nata ci entra solo dopo quei secondi, come dalla sonda vera;
+             nata ci entra solo dopo quei secondi, come dalla sonda vera. Con la chiave `altra_macchina` ne ha una in
+             più, inventata: il selettore "Nasce su" c'è solo con almeno due;
   nasci …    non fa nascere niente: scrive una riga in nascite.jsonl e risponde come la sonda vera
              ({"id", "sessionId", "attach", "macchina", "progetto", "cartella"}). Con la chiave `nascita_dura` di
              finti.json risponde dopo quei secondi;
@@ -79,6 +80,8 @@ def solo_finte(elenco: dict, finti: dict) -> dict:
         return elenco
     questa = next((m.get("macchina") for m in elenco.get("macchine") or [] if isinstance(m, dict) and m.get("questa")), None) or "qui"
     elenco["sessioni"] = []
+    if finti.get("altra_macchina"):
+        elenco["macchine"] = [*(elenco.get("macchine") or []), {"host": "serra", "macchina": "Serra", "questa": False}]
     for n in nate(finti):
         # l'ora della nascita, non quella di adesso: l'elenco non cambia da un giro all'altro
         try:
