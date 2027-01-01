@@ -44,8 +44,9 @@ const CONTESTO = "SuCosaLavorare";
 const TASTI = [{ keystroke: "escape", action: "checklist.esc", context: CONTESTO }];
 
 // `s`: { chiave, sessionId, titolo, progetto, ripartenza }, da checklist() di giudice.js.
+// `modal`: il clic fuori non lo chiude Herdr ma fuori(), che con scelte fatte avvisa come Esc (1/1/2027, #8085).
 export function apriChecklist(s) {
-  openOverlay({ mod: "arturo", props: { parte: "checklist", sessione: s }, kind: "dialog", width: 760, height: 0.82 });
+  openOverlay({ mod: "arturo", props: { parte: "checklist", sessione: s }, kind: "dialog", width: 760, height: 0.82, modal: true });
 }
 
 // Un segno per sessione in shared arturo.checklist.<chi>: { [sessionId]: valore }.
@@ -378,6 +379,9 @@ export class Checklist {
     if (p.manda) this.manda(cx);
   }
 
+  // Un clic fuori dal dialogo vale Esc. Il secondo colpo di un doppio clic no: chiuderebbe prima di aver letto l'avviso.
+  fuori(e, cx) { if (e.button === "left" && !(e.click_count > 1)) this.esc(cx); }
+
   // Esc nel dialogo: chiude subito se non c'è niente da perdere, altrimenti la prima volta avvisa.
   esc(cx) {
     if (!this.testo() || this.esci) return this.chiudi();
@@ -389,7 +393,7 @@ export class Checklist {
     const t = theme();
     if (!this.s || !this.lista) {
       if (this.galleggia) return div();   // niente sessione con un progetto o niente da fare: niente blocco
-      return v_flex().id("checklist").size_full().bg(t.popover).p(SPAZIO.xxl).gap(SPAZIO.m)
+      return v_flex().id("checklist").on_mouse_down_out((e, cx) => this.fuori(e, cx)).size_full().bg(t.popover).p(SPAZIO.xxl).gap(SPAZIO.m)
         .child(div().font_family("Arturo Archivo").text_size(TESTO.titolo).text_color(t.foreground).child("Su cosa lavorare"))
         .child(this.erroreVista && this.lettaDi === this.s?.progetto
           ? this.riprova(t, checklistVuota(this.s?.progetto, this.lettaDi, this.erroreVista))
@@ -408,7 +412,7 @@ export class Checklist {
       : div().id("checklist-corpo").flex_1().overflow_y_scroll().px(SPAZIO.xxl - SPAZIO.m).pb(SPAZIO.l).child(elenco);
     const radice = this.galleggia
       ? v_flex().id("ripartenza").w(LARGO).px(SPAZIO.l).pt(SPAZIO.m).pb(SPAZIO.s).gap(SPAZIO.m)
-      : v_flex().id("checklist").key_context(CONTESTO).on_action("checklist.esc", (_e, cx) => this.esc(cx)).size_full().bg(t.popover);
+      : v_flex().id("checklist").key_context(CONTESTO).on_action("checklist.esc", (_e, cx) => this.esc(cx)).on_mouse_down_out((e, cx) => this.fuori(e, cx)).size_full().bg(t.popover);
     const fonte = this.lista.fonte === "ripartenza" ? "La ripartenza di /inizio" : `I todo del progetto · ${quante}`;
     return radice.track_focus(this.handle)
       .on_key_down((e, cx) => {
@@ -526,7 +530,7 @@ export class Checklist {
     const viaggia = this.inPartenza;
     const scelte = Object.values(this.scelte ?? {}).filter((x) => x.spunta || x.gesto).length;
     const avviso = this.mando ? "Mando…"
-      : this.esci ? "Le scelte non sono partite. Esc di nuovo chiude senza mandarle."
+      : this.esci ? "Le scelte non sono partite. Un altro Esc o un clic fuori chiude senza mandarle."
       : viaggia ? `Mando la ${viaggia.n} alla sessione. Le altre scelte restano qui.`
       : this.occupata ? OCCUPATA
         : troppo ? `Troppo lungo: ${testo.length} caratteri su ${TESTO_CHECKLIST_MAX}. Accorcia le note.`
